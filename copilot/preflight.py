@@ -113,7 +113,7 @@ def _install_maps_fix(root: Path) -> str:
 
 
 def run_checks(
-    map_name: str | None = "Simple64",
+    map_name: str = "Simple64",
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
 ) -> Report:
@@ -182,9 +182,6 @@ def run_checks(
         )
     checks.append(Check("game binary", True, f"Base{build}: {binary}"))
     report.binary = binary
-
-    if map_name is None:
-        return report
 
     maps_dir = _maps_dir(root)
     if not maps_dir.is_dir():

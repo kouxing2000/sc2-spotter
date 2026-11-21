@@ -32,14 +32,76 @@
 7. **第 13 节 守则 4**：spike 不是产品代码，S2 和 S3 直接调用 `unit.move()`。Phase 1 写“`ledger.py` 之外没有指令调用”的 grep 测试时，范围限定在 `copilot/`。
 8. **第 11 节 项目结构**：Phase 0 只建了用得到的部分，即 `copilot/{main,preflight}.py`、`spikes/`、`tests/` 和 `docs/`。`config/`、`builds/`、`scenarios/` 以及 `copilot/` 下 lease、intent、micro 等子包留到 Phase 1 第一项“项目骨架、配置加载、CLI play”。
 
-**闸门 G0**：还没开始。StarCraft II 仍在下载，S1–S7 都没运行过。目前只验证了：七个 spike 在缺少游戏时都以退出码 3 结束、不启动游戏；preflight 和 burnysc2 在同一个假安装目录上找到同一张 Simple64；S3 的 a/b/c 判定逻辑有单元测试。
+**闸门 G0**：见下一节，结果是 BLOCKED。
 
 **已知问题**
 
 - preflight 分不清下载完成和下载中途。2026-11-20 下载进行时，`Versions/Base98745/SC2.app/Contents/MacOS/SC2` 已经存在（目录约 9.1 GB），所以放好地图后 preflight 可能在下载完成前就显示 READY。以 Battle.net 显示安装完成为准。
-- StarCraft II 5.0.17.98745 的 Mac 可执行文件只有 x86_64（`lipo -archs`），在 M4 Pro 上经 Rosetta 2 运行；本机 Rosetta 可用（`arch -x86_64 /usr/bin/true` 退出码 0）。
+- （仅 Mac）StarCraft II 5.0.17.98745 的 Mac 可执行文件只有 x86_64（`lipo -archs`），在 M4 Pro 上经 Rosetta 2 运行；本机 Rosetta 可用（`arch -x86_64 /usr/bin/true` 退出码 0）。
   - 苹果说 macOS 27 是完整支持 Rosetta 的最后一版。从 macOS 28（预计 2027 年秋）起，Rosetta 只保留给“部分老旧、不再维护的游戏”，StarCraft II 是否在内未知。
   - 升级到 macOS 28 之前，先确认 Blizzard 是否发布了 Apple silicon 原生版。
 - spike 的游戏内逻辑（S1–S7 的 `spike_step`）没有在真实对局里跑过，第一次运行可能暴露 API 用法错误；出错时看对应运行目录里的 `events.jsonl`。
 - S6 的键盘监听在 macOS 上能否稳定运行，要等实测：pynput 在后台线程处理按键，部分 macOS 版本上出现过兼容问题。
-- 依赖设了上限：burnysc2 `<7.4`（preflight 照搬了 7.3 的路径和地图查找逻辑），pynput `<1.9`（S6 覆盖了它的私有方法）。升级前先核对这两处。
+- 依赖设了上限：burnysc2 `<7.4`（preflight 照搬了 7.3 的路径和地图查找逻辑），pynput `<1.9`（S6 覆盖了它的私有成员）。升级前先核对这两处。
+
+## Phase 0 — 闸门 G0（2026-11-21）：BLOCKED，项目暂停
+
+**做了什么**
+
+- 游戏装完后，把 Melee 地图包复制到 `$SC2PATH/Maps/Melee/`，preflight 为 READY。
+- 第一次 S1 失败后，保留 stderr 单独启动了一次（09:02）。Steven 经 Battle.net 正常启动过游戏后，第二次 S1 同样失败。之后又试了经 LaunchServices（`open -n -a`）启动、8 种参数组合，最后让 Battle.net 带 `-listen` 启动游戏。
+- 为最后一种方式写过一个“连接已在运行的游戏”的 harness 模式。端口一直没打开，这个模式从未连上，已经从代码里删掉。它的改动还留在这台 Mac 本地仓库的 `git stash` 里（`parked: attach-mode experiment`），不要恢复：它的 preflight 要求 5001 端口有应答，在这个 build 上会让每个 spike 都以退出码 3 结束。代码保持 4515f3e 的子进程启动方式，只删掉了 preflight 里一个没人用的 `map_name=None` 分支。
+- 找 5.0.15 录像的工作开始后被叫停，没有下载任何录像。
+
+**闸门结果：BLOCKED。** S1 失败，S2–S7 没有运行。这台 Mac 上的 StarCraft II 5.0.17.98745 开不了 bot API。
+
+- 证据（细节和原始数字在 `docs/spike-results.md` 的 S1 小节）：
+  - 直接启动：8 种参数组合全部以退出码 1 退出，包括不带参数、只带 Battle.net 自己的 `-launch -uid s2`。其中 7 种在 1 秒内退出，第一次冷启动用了 6.6 秒。两次 S1 都是 `TimeoutError: Websocket`，0 步。
+  - Battle.net 带 `-listen 127.0.0.1 -port 5001` 启动：游戏能正常运行，但端口 5001 一直没有打开，进程只监听 6119。
+  - `strings` 在 Base98745 的可执行文件里找不到 bot API 的名字：`SC2APIProtocol`、`sc2api`、`RequestPing`、`ResponseObservation` 都是 0 次，而普通字符串都能读到。
+  - 第三方项目 mpsc2 在 2026-11-01 对 Mac 版 5.0.17.98310 记录了同样的现象：9 种直接启动都以退出码 1 退出，代码段里也没有 API 的标记。
+- 仍然成立的验证：七个 spike 在缺少游戏时都以退出码 3 结束、不启动游戏；preflight 在真实安装上为 READY；S3 的 a/b/c 判定逻辑和 run_spike 的 FAIL 判定有单元测试。
+
+**恢复计划**
+
+首选：Windows PC。Steven 有了 Windows 电脑后在上面恢复。mpsc2 的 README 把 Windows 5.0.15 / Base98370 列为支持的版本（审查时读到，没有在本机验证）。同一份 README 说，在那个 build 上显式传 `-dataVersion` 会让离线聊天崩溃，固定版本时要留意 S5。
+
+1. 先确认装好的 build 带 bot API，再做别的：在 `Versions\Base*\SC2_x64.exe` 里搜 `SC2APIProtocol`，然后跑 S1。Mac 版 5.0.17 没有 API，不能假定 Windows 版一定有。
+2. 要改的地方（现在不写代码）：
+   - `SC2PATH` 默认值：burnysc2 在 Windows 上默认 `C:\Program Files (x86)\StarCraft II`，可执行文件是 `Versions\Base<build>\SC2_x64.exe`，工作目录是 `Support64`，Battle.net 的 `ExecuteInfo.txt` 在 `Documents\StarCraft II\`。
+     - preflight 里的 `DEFAULT_SC2PATH`（外置硬盘）、`MAC_BINARY`（`SC2.app/Contents/MacOS/SC2`）和 `EXECUTE_INFO`（`Library/Application Support/…`）都是 Mac 专用，要按系统区分。
+     - `/Volumes` 挂载检查遇到 Windows 路径不会触发。
+     - `meta.json` 里的可执行文件架构是用 `lipo` 取的，Windows 上没有这个命令。
+   - 语音：`say -v Tingting` 要换成 Windows 的语音合成，例如 PowerShell 调 `System.Speech`（SAPI），或者 pyttsx3（SAPI5），配中文语音（例如 Microsoft Huihui）。中文语音包要在 Windows 设置里另外安装。
+     - 播放仍然不能阻塞 `on_step`（守则 5），要放在单独的进程或线程里。
+     - S6 用 `say -v '?'` 检查语音是否存在，这一项也要换。
+   - 热键：S6 的 `SideButtonListener` 是 macOS 事件 tap 的子类，覆盖了 pynput 的私有类属性 `_EVENTS` 和私有方法 `_handle_message`，只在 macOS 上需要。
+     - `spikes/s6_input_voice.py` 在模块开头 `import Quartz`，而 `pyobjc-framework-quartz` 只在 macOS 上安装（`uv.lock` 里的 `sys_platform == 'darwin'`）。`tests/test_spikes_fail_fast.py` 会导入每个 spike，所以在 Windows 上 pytest 一开始就会因为 `ModuleNotFoundError` 失败，要先把这个导入挪到只在 macOS 上执行的地方。
+     - Windows 上 pynput 的公开 API 直接把侧键报成 `Button.x1` 和 `Button.x2`，这个子类可以不要。pynput `<1.9` 的上限理由因此只对 Mac 成立。
+     - S6 的权限检查（辅助功能、输入监控）是 macOS 专用，Windows 不需要。
+     - 但 SC2 如果以管理员身份运行，普通权限的监听可能收不到它前台时的按键（Windows 的 UIPI），S6 要验证这一点。
+   - 文档：README 的安装和权限两节，以及 `docs/manual-test.md` 的通用准备和 S6，都是按 Mac 写的，要改。
+   - 设计文档里按 macOS 写的地方，实现时逐条记为偏差：第 2 节（系统、pynput 权限、`say`）、第 7 节（热键）、第 8 节（`say` 子进程）、第 10 节（配置里的 `voice: Tingting`）、第 12 节（S6 的通过标准）。
+3. 不再适用：Rosetta 的支持期限问题，以及外置硬盘的说明（`DEFAULT_SC2PATH`、挂载检查、`Backup` 盘）。
+
+备选：Mac 加旧版本 5.0.15（Base96883）。成本和风险都比 Windows 高。
+
+- 做法分两步：
+  1. 拿到 Base96883 的文件：在游戏里打开一个用 5.0.15（Base96883）录的录像，让客户端下载这个版本。
+  2. 另建一个游戏目录，让里面的 build 元数据（`.build.info`）和 Base96883 匹配，再把 `SC2PATH` 指过去。
+- 依据：
+  - mpsc2 的 README 把它列为在 macOS 上测试过的 build，验证记录的日期是 2026-11-01。记录里 API 报告的版本是 `game_version` 5.0.15.96883，`data_version` 是 `B49DA51995BA9767F4C624034C211342`。
+  - mpsc2 能用的配置正是一个单独的引擎目录：记录里 `retail_installation_replaced: false`，build config 是 `275c3e0594f089a29a5d7b1f470511a3`。这个目录是用它自己的工具 `prepare-macos-compat` 做的，那是第三方代码，没有审查过，这里也没有用。
+- 风险：
+  - 只把 Base96883 下载进现有安装（`.build.info` 是 98745），正是 mpsc2 记录的失败情况：完整的 Base96883 程序配上新版本的 build 元数据，在 API 启动前就退出了。所以光打开录像不够，还要做第 2 步，而我们没有现成的工具。
+  - Mac 客户端不一定还提供这个版本的下载。mpsc2 还记录过，零售版更新后现有安装里 Base96883 的可执行文件被删掉了（`executable_present: false`），以后的 Battle.net 更新也可能再删一次。
+  - 旧版本也可能拒绝直接启动。
+  - burnysc2 方面：
+    - 单独目录里只有 Base96883 时，burnysc2 和 preflight 都会选中它，启动代码不用改。
+    - 要传 data hash（`-dataVersion`）的话，最省事的是在 `sc2.versions.VERSIONS` 里补一条 5.0.15.96883 的记录，再用 `run_game(sc2_version=...)`。`sc2process` 读的就是这个列表，而 burnysc2 7.3 自带的版本表只到 5.0.14.94137。
+    - `paths.latest_executeble` 找不到指定的 `Base*` 目录时，会悄悄退回最新的那个，结果又回到同样 180 秒无声超时的老问题。
+
+**已知问题**
+
+- SC2 启动后马上退出时，burnysc2 7.3 仍会等满 180 秒才报 `TimeoutError: Websocket`：它不检查子进程是否还活着，而且把 SC2 的 stderr 丢掉。人工 spike 遇到这种情况时，终端会安静 3 分钟，看起来像卡住。
+- Battle.net 里 StarCraft II 的「Additional command line arguments」还填着 `-listen 127.0.0.1 -port 5001 -displayMode 0`。在这个 build 上它不起作用，正常玩之前可以清掉。

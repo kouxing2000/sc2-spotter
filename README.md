@@ -4,6 +4,8 @@
 
 **当前阶段：Phase 0（验证 spike）。** 已有 `copilot preflight` 和七个 spike（S1–S7）；`play` 和 `scenario` 在 Phase 1 加入。
 
+**已暂停（2026-11-21）。** 这台 Mac 上的 StarCraft II 5.0.17 开不了 bot API，闸门 G0 是 BLOCKED。计划换到 Windows PC 上继续，证据和恢复计划见 [`docs/progress.md`](docs/progress.md)。
+
 ## 1. 安装 StarCraft II（外置硬盘）
 
 1. 安装 Battle.net 客户端并登录，安装 StarCraft II（免费版即可）。

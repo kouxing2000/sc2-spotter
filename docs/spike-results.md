@@ -8,26 +8,28 @@
 
 | 项 | 值 |
 | --- | --- |
-| macOS | |
+| macOS | 27.2.1 |
 | 芯片 | Apple Silicon M4 Pro |
-| StarCraft II build（`Base` 号 / `base_build`） | |
-| SC2 可执行文件架构（`sc2_binary_archs`） | |
-| `SC2PATH` | |
-| burnysc2 / pynput / Python | |
+| StarCraft II build（`Base` 号 / `base_build`） | Base98745（5.0.17.98745，来自 `.build.info`）；`base_build` 要等对局真正开始才有 |
+| SC2 可执行文件架构（`sc2_binary_archs`） | x86_64（经 Rosetta 2 运行） |
+| `SC2PATH` | `/Volumes/Backup/Games/StarCraft II`（项目默认值） |
+| burnysc2 / pynput / Python | 7.3.0 / 1.8.2 / 3.12.12 |
 
 ## 闸门 G0 汇总
+
+**G0 状态：BLOCKED（2026-11-21）**，项目暂停，恢复计划见 `docs/progress.md`。
 
 S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方案 B（2v2 共享控制）。S3 的结论写回设计文档第 5 节。S4–S6 失败时按各节写好的备选方案处理，不阻塞。
 
 | Spike | 结论 | 运行目录 | 日期 |
 | --- | --- | --- | --- |
-| S1 环境 | | | |
-| S2 共控 | | | |
-| S3 人类动作可见性 | | | |
-| S4 标注 | | | |
-| S5 聊天 | | | |
-| S6 输入与语音 | | | |
-| S7 性能 | | | |
+| S1 环境 | FAIL：这个 build 开不了 bot API，见 S1 小节 | `runs/spikes/s1-20261121-085850`、`runs/spikes/s1-20261121-090956` | 2026-11-21 |
+| S2 共控 | 未运行（G0 BLOCKED） | | |
+| S3 人类动作可见性 | 未运行（G0 BLOCKED） | | |
+| S4 标注 | 未运行（G0 BLOCKED） | | |
+| S5 聊天 | 未运行（G0 BLOCKED） | | |
+| S6 输入与语音 | 未运行（G0 BLOCKED） | | |
+| S7 性能 | 未运行（G0 BLOCKED） | | |
 
 ---
 
@@ -35,14 +37,76 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
 
 - 命令：`uv run copilot spike s1`（无人值守，约 1 分钟）
 - 通过标准：游戏窗口打开，运行 60 秒游戏时间无报错（summary 里 `verdict: PASS`，`result: Tie`）。
-- 结论：
-- 证据：`status_prints`=，`game_seconds`=，`wall_seconds`=，`error`=
-- 日志片段：
+- 结论：**FAIL，闸门 G0 BLOCKED（2026-11-21）**。这台 Mac 上的 StarCraft II 5.0.17.98745 开不了 bot API：
+  - 不是由 Battle.net 启动时，SC2 会以退出码 1 自行退出。
+  - 由 Battle.net 带 `-listen` 启动时，游戏能运行，但不打开 API 端口。
+  - 项目暂停，恢复计划见 `docs/progress.md`。
+
+**两次 spike 运行**
+
+| 运行目录 | 开始 | `error` | `steps` | `wall_seconds` |
+| --- | --- | --- | --- | --- |
+| `runs/spikes/s1-20261121-085850` | 08:58 | `TimeoutError: Websocket` | 0 | 180.3 |
+| `runs/spikes/s1-20261121-090956` | 09:09 | `TimeoutError: Websocket` | 0 | 180.3 |
+
+- SC2 子进程（pid 18336、34213）启动 1–2 秒后就退出了，留在 spike 进程下成了僵尸进程（`<defunct>`）。burnysc2 7.3 的 `_connect` 不检查子进程是否还活着，于是一直重试到 180 秒才报 `TimeoutError`。
+- 第二次运行前，Steven 从 Battle.net 启动游戏进入主菜单后退出，`Variables.txt` 和 `Accounts/` 都已生成。所以“游戏从未正常启动过”不是原因。
+- 系统日志里是正常退出（launchservicesd 记 `QUITTING`，WindowServer 记 `Process death`）。没有崩溃报告，没有 abort；同一时段 280 条 deny/sandbox 日志里，没有一条涉及 SC2。
+- 每次失败的启动都留下一个 0 字节的 `GameLogs/… SystemInfo.txt`。
+  - Steven 09:06 经 Battle.net 的正常启动，`SystemInfo.txt` 有 1835 字节，`Graphics.txt` 记录的参数是 `-sso=1 -launch -uid s2`，父进程是 `/sbin/launchd`。
+  - 两次启动的可执行文件、架构（x86_64）和电脑名（带空格）都相同，所以电脑名不是原因。
 
 ```text
+2026-11-21 09:01:50.405 -08:00 | INFO     | sc2.sc2process:_close_connection:243 - Closing connection at 65325...
+2026-11-21 09:01:50.405 -08:00 | ERROR    | sc2.sc2process:_clean:269 - KILLED
+  steps: 0
+  error: TimeoutError: Websocket
+  verdict: FAIL
 ```
 
-- 后续动作：
+**换启动方式和参数**
+
+- 保留 stderr，按 burnysc2 的参数单独启动一次（09:02，在两次 S1 之间）：2.2 秒后以退出码 1 退出，stdout 和 stderr 都是空的。
+- 经 LaunchServices 启动（09:14）：`open -n -a "…/Base98745/SC2.app" --args <burnysc2 的参数>`。SC2（pid 45170，`launchedByLS=1`）约 0.3 秒后退出，端口一直拒绝连接。所以启动方式不是原因。
+- 参数排查（09:17）：每次都直接启动可执行文件，保留 stdout 和 stderr，每 1 秒检查一次。8 种组合全部以退出码 1 退出，结束后没有残留进程。
+
+  | 情况 | 参数 | 退出码 | 存活（秒） | API 应答 | stdout / stderr | 新 `SystemInfo.txt` |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | A | 不带参数 | 1 | 6.6 | （不监听） | 空 / 空 | 0 字节 |
+  | B | `-listen 127.0.0.1 -port N` | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+  | C | B + `-dataDir <SC2PATH>` | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+  | D | B + `-tempDir <临时目录>` | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+  | E | B + `-verbose` | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+  | F | burnysc2 的全部参数 | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+  | G | `-launch -uid s2` + `-listen -port N` | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+  | H | `-launch -uid s2`（不监听） | 1 | ≤1.0 | 无 | 空 / 空 | 0 字节 |
+
+  - 8 个进程在系统日志里的表现相同：每个 64 行 SC2 日志，然后是 `Process death`，没有弹窗或 abort。
+  - A 是第一次冷启动，写出 `SystemInfo.txt` 之前用了约 6 秒，之后不到 1 秒就退出了。
+  - `-sso=1` 没有测试，它需要 Battle.net 提供的登录凭据。
+
+**Battle.net 带 `-listen` 启动（09:26–09:32）**
+
+- Battle.net 的「Additional command line arguments」填的是 `-listen 127.0.0.1 -port 5001 -displayMode 0`。游戏以 `-sso=1 -listen 127.0.0.1 -port 5001 -displayMode 0 -launch -uid s2` 启动了两次（pid 64901、67466），都能正常运行。
+- 两个进程都只监听 `127.0.0.1:6119`，它对 `/sws` 返回 HTTP 404，不是 bot API。`lsof` 每 3 秒查一次，09:27–09:32 之间任何进程都没有监听 5001。
+- 09:28:31 还有一次启动留下了 0 字节的 `SystemInfo.txt`，按上面的规律是一次失败的启动。来源不明：那段时间 Claude 只在读日志和查端口，没有启动 SC2。8 秒后，09:28:39 的 pid 67466 正常运行。
+
+**可执行文件里没有 bot API**
+
+- 对 `Versions/Base98745/SC2.app/Contents/MacOS/SC2` 跑 `strings -a`，共 841944 行：
+  - 下面这些都是 0 次：`SC2APIProtocol`、`sc2api`、`RequestPing`、`ResponseObservation`、`dataDir`、`tempDir`。前四个是 API 的 protobuf 名字，后两个是 API 模式的启动参数。
+  - 普通字符串都能读到：`displayMode` 37 次、`websocket` 50 次、`-sso` 3 次，所以文件没有被整体加密或压缩。
+  - `listen`、`port`、`ipv6` 只在 `browserDialog` 附近出现，像是游戏内浏览器的设置。
+- 监督方的独立检查结果相同：`SC2APIProtocol`、`RequestPing` 都是 0 次，对照词 `StarCraft` 27 次。
+- 推断：这个 build 没有编译进 bot API。直接启动后退出、带 `-listen` 也不开端口，都和这个推断一致。
+
+**第三方对照（只读，没有安装或运行其中任何东西）**
+
+- mpsc2 的验证记录 `evidence/2026-11-01/macos-98310-startup.json`（<https://github.com/devindeng94/mpsc2>）：Mac 版 5.0.17.98310 上，9 种直接启动方式都以退出码 1 退出，API 没有起来；代码段里也找不到 `sc2api`、`RequestCreateGame`、`RequestPing` 等标记。这和我们 Base98745 的现象一致。
+- <https://github.com/padillac/MacOS-Starcraft-4.10-Init-Crash-Fix>：
+  - 它说 5.0.17（Base98310）在 API 模式下“以状态 1 退出且什么都不打印”，作者没有调查原因。
+  - 它修的是 4.10 的另一种崩溃：SIGABRT，`libc++abi: __cxa_guard_acquire detected recursive initialization`。我们这边没有这类痕迹：退出码是 1 而不是 SIGABRT，没有崩溃报告，08:58–09:15 的 7777 条相关日志里也没有 `libc++abi` 或 abort。所以它的 dylib 修补不适用。
+- 另外：GameLogs 里 09:12:13、09:12:26 有两个 0 字节的 `SystemInfo.txt`（pid 39675、40467），来源不明。那时第二次 S1 还在等超时（09:09:56–09:12:56），但 burnysc2 每次运行只启动一次 SC2，那个进程是 34213；Claude 在那段时间只读日志，没有启动 SC2。
 
 ## S2 共控【需人工】
 

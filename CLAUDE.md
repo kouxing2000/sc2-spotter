@@ -9,6 +9,7 @@
 - 地图放 `$SC2PATH/Maps/`。含 Simple64 的 Melee 地图包已下载解压在 `~/Downloads/sc2-map-packs/Melee/`。
 - 一切需要游戏运行的步骤先跑 `uv run copilot preflight`；它报 NOT READY 时 spike 以退出码 3 结束，不会启动游戏。
 - 不往 `/Applications` 写任何东西。
+- 项目暂停：这台 Mac 上的 SC2 5.0.17.98745 没有 bot API，spike 都跑不起来（闸门 G0 BLOCKED）。恢复计划（首选 Windows PC）见 `docs/progress.md`，恢复前不要再在这台 Mac 上跑 spike。
 
 ## 常用命令
 
