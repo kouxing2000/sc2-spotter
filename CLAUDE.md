@@ -1,0 +1,47 @@
+# SC2 Copilot
+
+设计文档 `docs/design.md` 是规格，以它为准。阶段进度和与规格的偏差记在 `docs/progress.md`，spike 结论记在 `docs/spike-results.md`，需要 Steven 在键盘前做的步骤写在 `docs/manual-test.md`。
+
+## 本机事实（规格里没有）
+
+- Mac：Apple Silicon M4 Pro，macOS 27。
+- StarCraft II 装在外置硬盘：`SC2PATH=/Volumes/Backup/Games/StarCraft II`。这是 `copilot/preflight.py` 里的 `DEFAULT_SC2PATH`，环境变量 `SC2PATH` 可覆盖；`copilot` 启动对局前会把它写进环境，burnysc2 因此用同一个目录。
+- 地图放 `$SC2PATH/Maps/`。含 Simple64 的 Melee 地图包已下载解压在 `~/Downloads/sc2-map-packs/Melee/`。
+- 一切需要游戏运行的步骤先跑 `uv run copilot preflight`；它报 NOT READY 时 spike 以退出码 3 结束，不会启动游戏。
+- 不往 `/Applications` 写任何东西。
+
+## 常用命令
+
+```bash
+uv sync                          # 安装依赖（uv 只解析发布超过 7 天的版本）
+uv run copilot preflight         # 检查 SC2、硬盘挂载和 Simple64
+uv run copilot spike             # 列出 S1–S7
+uv run copilot spike s3          # 运行某个 spike，证据写入 runs/spikes/
+uv run ruff check . && uv run mypy copilot spikes && uv run pytest
+```
+
+## 第 13 节：Claude Code 执行守则与未决问题（原样摘自 `docs/design.md`）
+
+把本节原样放进仓库的 `CLAUDE.md`。
+
+**守则**
+
+1. 严格按 Phase 顺序做，闸门不过不往下走。每个 Phase 结束时在 `docs/progress.md` 写一段：做了什么、闸门结果、已知问题。
+2. 遇到【需人工】步骤：先把脚本写好、能一条命令启动，再停下，告诉 Steven 要运行什么、在游戏里做什么、观察什么，等他反馈。不要假设结果。
+3. 所有 SC2 枚举名（`UnitTypeId`、`AbilityId`、`EffectId`、`UpgradeId`、`BuffId`）必须在已安装的 burnysc2 里用 `grep` 或 Python 实际查证后再写。游戏数值（半径、冷却、射程）优先从 API 的 game data 读（`self.game_data`、`unit.ground_range`），读不到则写进配置并标注“待核实”。
+4. 发指令只能经过 `CommandLedger`。任何模块直接调 `unit.move()` 等都是 bug。可以加一个测试 grep 源码，确保 `ledger.py` 之外没有指令调用。
+5. `on_step` 里禁止阻塞：不调 `time.sleep`、同步网络请求、同步写大文件、`subprocess.run`。
+6. 只在 python-sc2 启动的本地离线局里运行。不读游戏内存、不模拟键鼠、不连 Battle.net。除了往 `Maps/` 放地图，不修改 SC2 安装目录。
+7. 新增行为时必须同时加：配置项（默认值）、单测、一个场景、标注颜色和标签。
+8. 提交前跑 `ruff check`、`mypy copilot`、`pytest`。
+9. 设计与实际 API 冲突时，以 API 为准，在 `docs/progress.md` 里记录偏差和理由，不要静默改变行为。
+
+**未决问题（开工前或 Phase 0 中由 Steven 确认）**
+
+- [x] 主玩种族？文档默认人族，影响默认行为和示例 build。答：人族（按文档默认）。
+- [x] Mac 是 Apple Silicon 还是 Intel？有没有鼠标侧键和 F13–F16？没有的话热键换成什么？答：Apple Silicon（M4 Pro）；有侧键鼠标和 F13–F16，热键保持文档默认。
+- [x] 第一版微操的优先顺序是否同意（躲技能 → 躲毒爆 → 闪烁 → 后撤）？答：同意。
+- [x] 默认每次接管时长（1.2–2.0 秒）和抢回后冷却（3 秒）是否合适？答：同意。
+- [x] 语音用普通话（Tingting）还是英文？答：普通话（Tingting）。
+- [x] 提供自己常用的 build order，还是先用示例？答：先用示例。
+- [x] （Phase 0 补充）StarCraft II 装在哪里？答：外置硬盘，`SC2PATH=/Volumes/Backup/Games/StarCraft II`（Phase 0 准备时仍在下载）；地图放 `$SC2PATH/Maps/`。

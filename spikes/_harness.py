@@ -1,0 +1,243 @@
+"""Shared plumbing for the Phase 0 spikes: preflight, run folder, JSONL events, run_game."""
+
+from __future__ import annotations
+
+import importlib.metadata
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+import traceback
+from collections.abc import Callable, Iterable, Iterator
+from datetime import datetime
+from pathlib import Path
+from typing import Any, ClassVar
+
+from google.protobuf.json_format import MessageToDict
+from sc2 import maps
+from sc2.bot_ai import BotAI
+from sc2.data import Difficulty, Race, Result
+from sc2.main import run_game
+from sc2.player import Bot, Computer
+
+from copilot.preflight import EXIT_PREFLIGHT_FAILED, require
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RUNS_DIR = REPO_ROOT / "runs" / "spikes"
+MAP_NAME = "Simple64"
+LOOPS_PER_SECOND = 22.4
+
+VERDICT_PASS = "PASS"
+VERDICT_FAIL = "FAIL"
+VERDICT_HUMAN = "NEEDS HUMAN CONFIRMATION"
+
+
+class EventLog:
+    """One JSON object per line; line-buffered so a crash keeps everything up to it."""
+
+    def __init__(self, path: Path | None) -> None:
+        self.path = path
+        self._fh = path.open("a", buffering=1, encoding="utf-8") if path else None
+
+    def emit(self, event: str, **fields: Any) -> None:
+        if self._fh is None:
+            return
+        record = {"wall": round(time.time(), 3), "event": event, **fields}
+        self._fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+
+    def close(self) -> None:
+        if self._fh is not None:
+            self._fh.close()
+            self._fh = None
+
+
+class SpikeBot(BotAI):
+    """Base for spike bots.
+
+    Subclasses set ``spike_id`` and implement ``spike_step`` and ``summary``.
+    """
+
+    spike_id: ClassVar[str] = "s?"
+    # sc2/main.py copies this onto the client before join_game; setting it later has no effect.
+    raw_affects_selection = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.log = EventLog(None)
+        self.result: Result | None = None
+        self.steps = 0
+
+    async def on_start(self) -> None:
+        self.log.emit(
+            "start",
+            player_id=self.player_id,
+            map=self.game_info.map_name,
+            base_build=self.base_build,
+            raw_affects_selection=self.client.raw_affects_selection,
+            game_step=self.client.game_step,
+            realtime=self.realtime,
+        )
+
+    async def on_step(self, iteration: int) -> None:
+        self.steps += 1
+        await self.spike_step(iteration)
+
+    async def spike_step(self, iteration: int) -> None:
+        raise NotImplementedError
+
+    async def on_end(self, game_result: Result) -> None:
+        self.result = game_result
+        self.log.emit(
+            "end", result=game_result.name, game_time=round(self.time, 2), steps=self.steps
+        )
+
+    def summary(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def cleanup(self) -> None:
+        """Release threads/processes the spike started; called once the game is over."""
+
+    # Helpers -------------------------------------------------------------
+
+    def banner(self, lines: Iterable[str], color: tuple[int, int, int] = (255, 255, 0)) -> None:
+        """Draw lines of text near the top-left of the game window."""
+        for i, line in enumerate(lines):
+            self.client.debug_text_screen(line, (0.01, 0.08 + 0.025 * i), color=color, size=14)
+
+    def selected_tags(self) -> set[int]:
+        return {u.tag for u in self.all_own_units if u.is_selected}
+
+
+def raw_actions(bot: BotAI) -> Iterator[dict[str, Any]]:
+    """Every action proto in this observation (and the skipped one burnysc2 merged), as dicts.
+
+    Unlike ``self.state.actions``, which keeps only ``action_raw``, this includes
+    ``action_ui``, ``action_feature_layer``, ``action_render`` and ``action_chat``.
+    """
+    state = bot.state
+    sources = []
+    if state.previous_observation is not None:
+        sources.append(state.previous_observation.actions)
+    sources.append(state.response_observation.actions)
+    for actions in sources:
+        for action in actions:
+            yield MessageToDict(action, preserving_proto_field_name=True)
+
+
+def percentiles(values: list[float]) -> dict[str, float | int]:
+    if not values:
+        return {"n": 0}
+    ordered = sorted(values)
+
+    def pick(q: float) -> float:
+        return round(ordered[min(len(ordered) - 1, int(q * len(ordered)))], 3)
+
+    return {"n": len(ordered), "p50": pick(0.50), "p95": pick(0.95), "max": round(ordered[-1], 3)}
+
+
+def _binary_archs(binary: Path | None) -> str:
+    if binary is None:
+        return "unknown"
+    try:
+        out = subprocess.run(
+            ["lipo", "-archs", str(binary)], capture_output=True, text=True, timeout=10
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"lipo failed: {e}"
+    return out.stdout.strip() or out.stderr.strip()
+
+
+def _new_run_dir(spike_id: str) -> Path:
+    run_dir = RUNS_DIR / f"{spike_id}-{datetime.now():%Y%m%d-%H%M%S}"
+    run_dir.mkdir(parents=True, exist_ok=False)
+    return run_dir
+
+
+def run_spike(
+    bot: SpikeBot,
+    *,
+    opponent: Computer | None = None,
+    game_time_limit: int | None = None,
+    extra_preflight: Callable[[], str | None] | None = None,
+) -> int:
+    """Preflight, launch Simple64 in realtime, collect the bot's summary. Returns an exit code.
+
+    0: ran and the verdict is not FAIL; 1: the game errored or the verdict is FAIL;
+    3: the environment is missing something (nothing was launched).
+    """
+    report = require(MAP_NAME)
+    if extra_preflight is not None:
+        problem = extra_preflight()
+        if problem:
+            print(f"Preflight for {bot.spike_id} failed:\n  {problem}", flush=True)
+            return EXIT_PREFLIGHT_FAILED
+
+    run_dir = _new_run_dir(bot.spike_id)
+    bot.log = EventLog(run_dir / "events.jsonl")
+    meta = {
+        "spike": bot.spike_id,
+        "started": datetime.now().isoformat(timespec="seconds"),
+        "python": sys.version.split()[0],
+        "macos": platform.mac_ver()[0],
+        "machine": platform.machine(),
+        "burnysc2": importlib.metadata.version("burnysc2"),
+        "pynput": importlib.metadata.version("pynput"),
+        "sc2path": os.environ.get("SC2PATH"),
+        "sc2_binary": str(report.binary),
+        "sc2_binary_archs": _binary_archs(report.binary),
+        "map": str(report.map_path),
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(f"\n[{bot.spike_id}] evidence folder: {run_dir}", flush=True)
+
+    opponent = opponent or Computer(Race.Zerg, Difficulty.VeryEasy)
+    started = time.perf_counter()
+    error: str | None = None
+    try:
+        run_game(
+            maps.get(MAP_NAME),
+            [Bot(Race.Terran, bot), opponent],
+            realtime=True,
+            save_replay_as=str(run_dir / "replay.SC2Replay"),
+            game_time_limit=game_time_limit,
+        )
+    except KeyboardInterrupt:
+        error = "interrupted with Ctrl+C"
+    except Exception as e:
+        error = f"{type(e).__name__}: {e}"
+        bot.log.emit("error", error=error, traceback=traceback.format_exc())
+    finally:
+        bot.cleanup()
+
+    summary: dict[str, Any] = {
+        "spike": bot.spike_id,
+        "result": bot.result.name if bot.result else None,
+        "wall_seconds": round(time.perf_counter() - started, 1),
+        "game_seconds": round(bot.time, 1) if bot.steps else 0.0,
+        "steps": bot.steps,
+        "error": error,
+    }
+    try:
+        summary.update(bot.summary())
+    except Exception as e:
+        summary["summary_error"] = f"{type(e).__name__}: {e}"
+    if error is None and bot.steps == 0:
+        # burnysc2 catches an on_start exception, logs it to the terminal and ends the game.
+        summary["error"] = "game ended before the first on_step (on_start raised? see terminal)"
+    if summary["error"] or "summary_error" in summary:
+        summary["verdict"] = VERDICT_FAIL
+    bot.log.emit("summary", **summary)
+    bot.log.close()
+    (run_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False, default=str) + "\n"
+    )
+
+    print(f"\n[{bot.spike_id}] summary ({run_dir / 'summary.json'}):")
+    for key, value in summary.items():
+        print(f"  {key}: {value}")
+    print(
+        f"\nRecord the outcome under {bot.spike_id.upper()} in docs/spike-results.md.", flush=True
+    )
+    return 1 if summary.get("verdict") == VERDICT_FAIL else 0

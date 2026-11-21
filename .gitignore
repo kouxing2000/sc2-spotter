@@ -1,0 +1,12 @@
+# Per-run evidence (events, replays); summaries worth keeping go into docs/spike-results.md.
+runs/
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+TODO.md
+dist/
+.claude/settings.local.json

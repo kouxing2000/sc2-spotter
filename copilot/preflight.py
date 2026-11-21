@@ -1,0 +1,238 @@
+"""Fail-fast checks that StarCraft II and a map are where burnysc2 will look for them.
+
+burnysc2 resolves the install lazily and, when something is missing, either calls
+``sys.exit(1)`` after a one-line log or raises a bare ``ValueError``/``KeyError``. These
+checks run first and say what is missing and how to fix it.
+
+The resolution mirrors ``sc2/paths.py`` and ``sc2/maps.py`` (burnysc2 7.3.0); ``require``
+exports ``SC2PATH`` so burnysc2 resolves the same root instead of falling back to
+Battle.net's ``ExecuteInfo.txt`` or ``/Applications``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# This Mac's install lives on an external drive (owner decision, docs/progress.md).
+# The SC2PATH environment variable overrides it.
+DEFAULT_SC2PATH = Path("/Volumes/Backup/Games/StarCraft II")
+
+MAC_BINARY = Path("SC2.app/Contents/MacOS/SC2")
+EXECUTE_INFO = Path("Library/Application Support/Blizzard/StarCraft II/ExecuteInfo.txt")
+
+MAP_STAGING_DIR = Path.home() / "Downloads" / "sc2-map-packs" / "Melee"
+MAP_PACK_URL = "https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip"
+MAP_PACK_PASSWORD = "iagreetotheeula"
+
+EXIT_PREFLIGHT_FAILED = 3
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    ok: bool
+    detail: str
+    fix: str = ""
+
+
+@dataclass
+class Report:
+    root: Path
+    source: str
+    checks: list[Check] = field(default_factory=list)
+    hints: list[str] = field(default_factory=list)
+    binary: Path | None = None
+    map_path: Path | None = None
+
+    @property
+    def ok(self) -> bool:
+        return bool(self.checks) and all(c.ok for c in self.checks)
+
+
+def resolve_root(env: Mapping[str, str]) -> tuple[Path, str]:
+    """Return the StarCraft II root and where it came from."""
+    value = env.get("SC2PATH", "").strip()
+    if value:
+        return Path(value).expanduser(), "SC2PATH environment variable"
+    return DEFAULT_SC2PATH, "project default (DEFAULT_SC2PATH in copilot/preflight.py)"
+
+
+def battle_net_reported_root(home: Path) -> Path | None:
+    """The install root Battle.net recorded after the game's first launch, if any."""
+    info = home / EXECUTE_INFO
+    if not info.is_file():
+        return None
+    match = re.search(r" = (.*)Versions", info.read_text(errors="replace"))
+    return Path(match.group(1)) if match else None
+
+
+def base_build_dirs(versions: Path) -> tuple[list[tuple[int, Path]], list[Path]]:
+    """(numeric Base<build> folders, other Base* folders); burnysc2 crashes on the latter."""
+    builds, odd = [], []
+    for p in sorted(versions.iterdir()):
+        if p.is_dir() and p.name.startswith("Base"):
+            if p.name[4:].isdigit():
+                builds.append((int(p.name[4:]), p))
+            else:
+                odd.append(p)
+    return builds, odd
+
+
+def _maps_dir(root: Path) -> Path:
+    # burnysc2 takes "maps" when it exists, else "Maps". Compare real entry names so a
+    # case-insensitive volume reports the folder as it is spelled on disk.
+    names = set(os.listdir(root)) if root.is_dir() else set()
+    return root / "maps" if "maps" in names else root / "Maps"
+
+
+def find_map(maps_dir: Path, name: str) -> Path | None:
+    """Search the same two folder depths burnysc2's ``maps.get`` searches."""
+    for entry in sorted(maps_dir.iterdir()):
+        if entry.is_dir():
+            for f in sorted(entry.iterdir()):
+                if f.is_file() and f.suffix == ".SC2Map" and f.stem == name:
+                    return f
+        elif entry.is_file() and entry.suffix == ".SC2Map" and entry.stem == name:
+            return entry
+    return None
+
+
+def _install_maps_fix(root: Path) -> str:
+    target = _maps_dir(root)
+    if MAP_STAGING_DIR.is_dir():
+        return f'mkdir -p "{target}" && cp -R "{MAP_STAGING_DIR}" "{target}/"'
+    return (
+        f"download {MAP_PACK_URL} (zip password: {MAP_PACK_PASSWORD}), unzip it, "
+        f'then copy its Melee/ folder into "{target}/"'
+    )
+
+
+def run_checks(
+    map_name: str | None = "Simple64",
+    env: Mapping[str, str] | None = None,
+    home: Path | None = None,
+) -> Report:
+    """Run the checks in dependency order, stopping at the first failure."""
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else home
+    root, source = resolve_root(env)
+    checks: list[Check] = []
+    hints: list[str] = []
+    report = Report(root=root, source=source, checks=checks, hints=hints)
+
+    reported = battle_net_reported_root(home)
+    if reported is not None and reported.resolve() != root.resolve():
+        hints.append(
+            f"Battle.net's ExecuteInfo.txt says StarCraft II is at {reported}; "
+            f'if that is the real install, run with SC2PATH="{reported}"'
+        )
+
+    def fail(name: str, detail: str, fix: str) -> Report:
+        checks.append(Check(name, False, detail, fix))
+        return report
+
+    parts = root.parts
+    if len(parts) >= 3 and parts[1] == "Volumes":
+        volume = Path("/Volumes", parts[2])
+        if not volume.is_dir():
+            return fail(
+                "drive mounted",
+                f"external drive '{parts[2]}' is not mounted ({volume} does not exist)",
+                f"connect and mount the '{parts[2]}' drive, then rerun; "
+                "or set SC2PATH to the install's real location",
+            )
+        checks.append(Check("drive mounted", True, str(volume)))
+
+    if not root.is_dir():
+        return fail(
+            "StarCraft II folder",
+            f"{root} does not exist",
+            f'install StarCraft II with the Battle.net app into "{root}" (free edition is enough), '
+            "or set SC2PATH to where it is installed",
+        )
+    checks.append(Check("StarCraft II folder", True, str(root)))
+
+    versions = root / "Versions"
+    builds, odd = base_build_dirs(versions) if versions.is_dir() else ([], [])
+    if odd:
+        # sc2/paths.py:latest_executeble runs int() on every Base* suffix.
+        return fail(
+            "game binary",
+            f"{odd[0]} is not a Base<number> folder; burnysc2 would crash on it",
+            "let Battle.net finish updating; if the folder stays, move it out of Versions/",
+        )
+    if not builds:
+        return fail(
+            "game binary",
+            f"no {versions}/Base<build> folder, so the install is incomplete",
+            "let Battle.net finish installing or updating StarCraft II, then rerun",
+        )
+    build, base_dir = max(builds)
+    binary = base_dir / MAC_BINARY
+    if not (binary.is_file() and os.access(binary, os.X_OK)):
+        return fail(
+            "game binary",
+            f"{binary} is missing or not executable",
+            "repair the install in the Battle.net app (gear icon -> Scan and Repair)",
+        )
+    checks.append(Check("game binary", True, f"Base{build}: {binary}"))
+    report.binary = binary
+
+    if map_name is None:
+        return report
+
+    maps_dir = _maps_dir(root)
+    if not maps_dir.is_dir():
+        return fail(
+            "maps folder",
+            f"{maps_dir} does not exist",
+            _install_maps_fix(root),
+        )
+    checks.append(Check("maps folder", True, str(maps_dir)))
+
+    found = find_map(maps_dir, map_name)
+    if found is None:
+        return fail(
+            f"map {map_name}",
+            f"no {map_name}.SC2Map in {maps_dir} or its direct subfolders",
+            _install_maps_fix(root),
+        )
+    checks.append(Check(f"map {map_name}", True, str(found)))
+    report.map_path = found
+    return report
+
+
+def format_report(report: Report) -> str:
+    lines = [f"StarCraft II preflight: SC2PATH={report.root}  (from {report.source})"]
+    for c in report.checks:
+        lines.append(f"  [{'ok' if c.ok else 'FAIL'}] {c.name}: {c.detail}")
+        if not c.ok and c.fix:
+            lines.append(f"         fix: {c.fix}")
+    lines.extend(f"  note: {h}" for h in report.hints)
+    lines.append("  result: READY" if report.ok else "  result: NOT READY")
+    return "\n".join(lines)
+
+
+def require(map_name: str = "Simple64") -> Report:
+    """Print the report; exit with EXIT_PREFLIGHT_FAILED unless everything is in place."""
+    report = run_checks(map_name)
+    print(format_report(report), flush=True)
+    if not report.ok:
+        raise SystemExit(EXIT_PREFLIGHT_FAILED)
+    os.environ["SC2PATH"] = str(report.root)
+    return report
+
+
+def main() -> int:
+    report = run_checks("Simple64")
+    print(format_report(report))
+    return 0 if report.ok else EXIT_PREFLIGHT_FAILED
+
+
+if __name__ == "__main__":
+    sys.exit(main())
