@@ -137,9 +137,29 @@ def percentiles(values: list[float]) -> dict[str, float | int]:
     return {"n": len(ordered), "p50": pick(0.50), "p95": pick(0.95), "max": round(ordered[-1], 3)}
 
 
+_PE_MACHINES = {0x8664: "x86_64", 0x014C: "i386", 0xAA64: "arm64"}
+
+
+def _pe_machine(binary: Path) -> str:
+    """CPU type from a Windows executable's PE header (what `lipo -archs` gives on macOS)."""
+    try:
+        with binary.open("rb") as f:
+            f.seek(0x3C)
+            pe_offset = int.from_bytes(f.read(4), "little")
+            f.seek(pe_offset)
+            if f.read(4) != b"PE\0\0":
+                return "not a PE file"
+            machine = int.from_bytes(f.read(2), "little")
+    except OSError as e:
+        return f"unreadable: {e}"
+    return _PE_MACHINES.get(machine, f"machine 0x{machine:04x}")
+
+
 def _binary_archs(binary: Path | None) -> str:
     if binary is None:
         return "unknown"
+    if sys.platform == "win32":
+        return _pe_machine(binary)
     try:
         out = subprocess.run(
             ["lipo", "-archs", str(binary)], capture_output=True, text=True, timeout=10
@@ -180,6 +200,7 @@ def run_spike(
         "spike": bot.spike_id,
         "started": datetime.now().isoformat(timespec="seconds"),
         "python": sys.version.split()[0],
+        "os": platform.platform(),
         "macos": platform.mac_ver()[0],
         "machine": platform.machine(),
         "burnysc2": importlib.metadata.version("burnysc2"),

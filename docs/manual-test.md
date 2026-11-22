@@ -195,6 +195,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
    - `TcpTestSucceeded : True`，而且 `HasExited` 是 `False`：API 端口开了。Mac 上就是卡在这一步。
    - `TcpTestSucceeded : False`，或者 `HasExited` 是 `True`（游戏已经退出，后面那行是退出码；Mac 上是 1）：把这个 PowerShell 窗口里的全部输出原样拷下来。
    - 最后运行 `Stop-Process -Id $p.Id` 关掉游戏（游戏已经退出时这一行会报错，不用管）。
+   - Battle.net 装的游戏语言不是英文时，第一次这样启动会先弹出“Preparing game data”窗口，下载约 3.6 GB 英文数据，速度可能只有 1 MB/s 左右。下载完之前端口不会开，不要点 Cancel。下完以后再启动，几秒钟端口就开了。见 `docs/progress.md` 的“Windows 环境准备”。
 9. 中文语音（S6 才用到，可以晚点装）：设置 → 时间和语言 → 语言 → 添加首选语言 → 中文（简体），勾选“文本到语音转换”，取消勾选“设置为我的 Windows 显示语言”（除非你想把系统界面也换成中文）。装好后系统里会有中文语音（例如 Microsoft Huihui）。
 10. 在 `sc2_assist` 目录里运行 `claude`，按提示在浏览器里登录，把第 8 步的结果告诉它。接下来按 `docs/progress.md` 的恢复计划走：先把 preflight 改成认 Windows，再跑 S1。preflight 现在只认 Mac，没改之前在 Windows 上跑 spike 会以退出码 3 结束，那不说明 Windows 没有 API，也不要去 Battle.net 里修复安装。
 

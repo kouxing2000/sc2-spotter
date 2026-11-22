@@ -6,7 +6,7 @@ checks run first and say what is missing and how to fix it.
 
 The resolution mirrors ``sc2/paths.py`` and ``sc2/maps.py`` (burnysc2 7.3.0); ``require``
 exports ``SC2PATH`` so burnysc2 resolves the same root instead of falling back to
-Battle.net's ``ExecuteInfo.txt`` or ``/Applications``.
+Battle.net's ``ExecuteInfo.txt`` or its own per-OS default.
 """
 
 from __future__ import annotations
@@ -18,12 +18,40 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# This Mac's install lives on an external drive (owner decision, docs/progress.md).
-# The SC2PATH environment variable overrides it.
-DEFAULT_SC2PATH = Path("/Volumes/Backup/Games/StarCraft II")
 
-MAC_BINARY = Path("SC2.app/Contents/MacOS/SC2")
-EXECUTE_INFO = Path("Library/Application Support/Blizzard/StarCraft II/ExecuteInfo.txt")
+@dataclass(frozen=True)
+class Layout:
+    """Where one OS keeps what burnysc2 needs (``BASEDIR``/``BINPATH``/``USERPATH``/``CWD``)."""
+
+    name: str
+    default_root: Path
+    binary: Path  # relative to Versions/Base<build>/
+    execute_info: Path  # Battle.net's record of the install, relative to the home folder
+    cwd: str | None  # folder under the root that burnysc2 starts SC2 in
+    mount_check: bool  # whether a /Volumes/<drive>/... root needs its drive mounted
+
+
+# Steven's Mac keeps the install on an external drive (owner decision, docs/progress.md).
+MAC = Layout(
+    name="macOS",
+    default_root=Path("/Volumes/Backup/Games/StarCraft II"),
+    binary=Path("SC2.app/Contents/MacOS/SC2"),
+    execute_info=Path("Library/Application Support/Blizzard/StarCraft II/ExecuteInfo.txt"),
+    cwd=None,
+    mount_check=True,
+)
+
+# Windows (Boot Camp on an Intel Mac): Battle.net's and burnysc2's default location.
+WINDOWS = Layout(
+    name="Windows",
+    default_root=Path("C:/Program Files (x86)/StarCraft II"),
+    binary=Path("SC2_x64.exe"),
+    execute_info=Path("Documents/StarCraft II/ExecuteInfo.txt"),
+    cwd="Support64",
+    mount_check=False,
+)
+
+LAYOUTS = {"darwin": MAC, "win32": WINDOWS}
 
 MAP_STAGING_DIR = Path.home() / "Downloads" / "sc2-map-packs" / "Melee"
 MAP_PACK_URL = "https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip"
@@ -54,17 +82,22 @@ class Report:
         return bool(self.checks) and all(c.ok for c in self.checks)
 
 
-def resolve_root(env: Mapping[str, str]) -> tuple[Path, str]:
+def current_layout() -> Layout | None:
+    """The layout for this OS, or None where the project does not run (e.g. Linux)."""
+    return LAYOUTS.get(sys.platform)
+
+
+def resolve_root(env: Mapping[str, str], layout: Layout) -> tuple[Path, str]:
     """Return the StarCraft II root and where it came from."""
     value = env.get("SC2PATH", "").strip()
     if value:
         return Path(value).expanduser(), "SC2PATH environment variable"
-    return DEFAULT_SC2PATH, "project default (DEFAULT_SC2PATH in copilot/preflight.py)"
+    return layout.default_root, f"project default for {layout.name} (copilot/preflight.py)"
 
 
-def battle_net_reported_root(home: Path) -> Path | None:
+def battle_net_reported_root(home: Path, layout: Layout) -> Path | None:
     """The install root Battle.net recorded after the game's first launch, if any."""
-    info = home / EXECUTE_INFO
+    info = home / layout.execute_info
     if not info.is_file():
         return None
     match = re.search(r" = (.*)Versions", info.read_text(errors="replace"))
@@ -102,13 +135,18 @@ def find_map(maps_dir: Path, name: str) -> Path | None:
     return None
 
 
-def _install_maps_fix(root: Path) -> str:
+def _install_maps_fix(root: Path, layout: Layout) -> str:
     target = _maps_dir(root)
     if MAP_STAGING_DIR.is_dir():
+        if layout is WINDOWS:
+            return (
+                f'PowerShell: New-Item -ItemType Directory -Force "{target}"; '
+                f'Copy-Item -Recurse "{MAP_STAGING_DIR}" "{target}"'
+            )
         return f'mkdir -p "{target}" && cp -R "{MAP_STAGING_DIR}" "{target}/"'
     return (
         f"download {MAP_PACK_URL} (zip password: {MAP_PACK_PASSWORD}), unzip it, "
-        f'then copy its Melee/ folder into "{target}/"'
+        f'then copy the Melee folder that holds Simple64.SC2Map into "{target}"'
     )
 
 
@@ -116,16 +154,30 @@ def run_checks(
     map_name: str = "Simple64",
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
+    layout: Layout | None = None,
 ) -> Report:
     """Run the checks in dependency order, stopping at the first failure."""
     env = os.environ if env is None else env
     home = Path.home() if home is None else home
-    root, source = resolve_root(env)
+    layout = current_layout() if layout is None else layout
+    if layout is None:
+        report = Report(root=Path(env.get("SC2PATH", "")), source="unsupported OS")
+        report.checks.append(
+            Check(
+                "operating system",
+                False,
+                f"sys.platform is {sys.platform!r}; the project runs on macOS or Windows",
+                "run on macOS or Windows",
+            )
+        )
+        return report
+
+    root, source = resolve_root(env, layout)
     checks: list[Check] = []
     hints: list[str] = []
     report = Report(root=root, source=source, checks=checks, hints=hints)
 
-    reported = battle_net_reported_root(home)
+    reported = battle_net_reported_root(home, layout)
     if reported is not None and reported.resolve() != root.resolve():
         hints.append(
             f"Battle.net's ExecuteInfo.txt says StarCraft II is at {reported}; "
@@ -137,7 +189,7 @@ def run_checks(
         return report
 
     parts = root.parts
-    if len(parts) >= 3 and parts[1] == "Volumes":
+    if layout.mount_check and len(parts) >= 3 and parts[1] == "Volumes":
         volume = Path("/Volumes", parts[2])
         if not volume.is_dir():
             return fail(
@@ -157,6 +209,7 @@ def run_checks(
         )
     checks.append(Check("StarCraft II folder", True, str(root)))
 
+    repair = "repair the install in the Battle.net app (gear icon -> Scan and Repair)"
     versions = root / "Versions"
     builds, odd = base_build_dirs(versions) if versions.is_dir() else ([], [])
     if odd:
@@ -173,23 +226,18 @@ def run_checks(
             "let Battle.net finish installing or updating StarCraft II, then rerun",
         )
     build, base_dir = max(builds)
-    binary = base_dir / MAC_BINARY
+    binary = base_dir / layout.binary
     if not (binary.is_file() and os.access(binary, os.X_OK)):
-        return fail(
-            "game binary",
-            f"{binary} is missing or not executable",
-            "repair the install in the Battle.net app (gear icon -> Scan and Repair)",
-        )
+        return fail("game binary", f"{binary} is missing or not executable", repair)
+    if layout.cwd is not None and not (root / layout.cwd).is_dir():
+        # burnysc2 starts SC2 with this working directory; its DLLs live there.
+        return fail("game binary", f"{root / layout.cwd} does not exist", repair)
     checks.append(Check("game binary", True, f"Base{build}: {binary}"))
     report.binary = binary
 
     maps_dir = _maps_dir(root)
     if not maps_dir.is_dir():
-        return fail(
-            "maps folder",
-            f"{maps_dir} does not exist",
-            _install_maps_fix(root),
-        )
+        return fail("maps folder", f"{maps_dir} does not exist", _install_maps_fix(root, layout))
     checks.append(Check("maps folder", True, str(maps_dir)))
 
     found = find_map(maps_dir, map_name)
@@ -197,7 +245,7 @@ def run_checks(
         return fail(
             f"map {map_name}",
             f"no {map_name}.SC2Map in {maps_dir} or its direct subfolders",
-            _install_maps_fix(root),
+            _install_maps_fix(root, layout),
         )
     checks.append(Check(f"map {map_name}", True, str(found)))
     report.map_path = found

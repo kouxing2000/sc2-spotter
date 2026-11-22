@@ -11,6 +11,10 @@ macOS detail: pynput 1.8 reports every non-left/right mouse button as ``Button.m
 (pynput/mouse/_darwin.py), so a listen-only tap subclass reads the raw button number
 (2 = middle, 3 = mouse4, 4 = mouse5). Printable keys are counted, never logged by content.
 Steps: docs/manual-test.md.
+
+macOS only so far: Quartz (pyobjc) is installed only on macOS, so it is imported inside a
+platform check, and on other systems the S6 preflight stops before SC2 starts. The Windows
+port (pynput's Button.x1/x2, a SAPI voice instead of `say`) is in docs/progress.md.
 """
 
 from __future__ import annotations
@@ -21,7 +25,6 @@ import sys
 import time
 from typing import Any
 
-import Quartz
 from pynput import keyboard, mouse
 
 from spikes._harness import VERDICT_HUMAN, SpikeBot, percentiles, raw_actions, run_spike
@@ -48,19 +51,37 @@ SPOKEN = {
 InputEvent = tuple[float, str, str, bool]  # (perf_counter, kind, name, injected)
 
 
-class SideButtonListener(mouse.Listener):
-    """Listen-only tap for 'other' mouse buttons that reports the raw button number."""
+NOT_PORTED = (
+    "S6 is written for macOS (Quartz event tap, `say -v Tingting`, macOS privacy settings); "
+    "its Windows port is still to do (docs/progress.md, Windows resume plan: hotkeys and voice)"
+)
 
-    _EVENTS = Quartz.CGEventMaskBit(Quartz.kCGEventOtherMouseDown)
+if sys.platform == "darwin":
+    import Quartz
 
-    def __init__(self, sink: queue.SimpleQueue[InputEvent]) -> None:
-        super().__init__()
-        self._sink = sink
+    class SideButtonListener(mouse.Listener):
+        """Listen-only tap for 'other' mouse buttons that reports the raw button number."""
 
-    def _handle_message(self, _proxy, event_type, event, _refcon, injected):
-        number = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGMouseEventButtonNumber)
-        name = BUTTON_NAMES.get(number, f"button{number}")
-        self._sink.put((time.perf_counter(), "mouse", name, bool(injected)))
+        _EVENTS = Quartz.CGEventMaskBit(Quartz.kCGEventOtherMouseDown)
+
+        def __init__(self, sink: queue.SimpleQueue[InputEvent]) -> None:
+            super().__init__()
+            self._sink = sink
+
+        def _handle_message(self, _proxy, event_type, event, _refcon, injected):
+            number = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGMouseEventButtonNumber)
+            name = BUTTON_NAMES.get(number, f"button{number}")
+            self._sink.put((time.perf_counter(), "mouse", name, bool(injected)))
+
+else:
+    # pyobjc is macOS-only. check_input_and_voice returns before touching Quartz off macOS.
+    Quartz: Any = None
+
+
+def side_button_listener(sink: queue.SimpleQueue[InputEvent]) -> mouse.Listener:
+    if sys.platform == "darwin":
+        return SideButtonListener(sink)
+    raise RuntimeError(NOT_PORTED)
 
 
 def key_name(key: keyboard.Key | keyboard.KeyCode | None) -> str:
@@ -73,6 +94,8 @@ def key_name(key: keyboard.Key | keyboard.KeyCode | None) -> str:
 
 def check_input_and_voice() -> str | None:
     """Before SC2 launches: fail if the terminal lacks input permission or the voice is missing."""
+    if sys.platform != "darwin":
+        return NOT_PORTED
     # No listener.wait(): it has no timeout and never returns if the listener thread dies
     # before it is ready. A dead thread after the grace period means the tap failed.
     listener = keyboard.Listener()
@@ -105,7 +128,7 @@ class S6InputVoice(SpikeBot):
         super().__init__()
         self.events: queue.SimpleQueue[InputEvent] = queue.SimpleQueue()
         self.kb: keyboard.Listener | None = None
-        self.mouse: SideButtonListener | None = None
+        self.mouse: mouse.Listener | None = None
         self.proc: subprocess.Popen[bytes] | None = None
         self.seen: dict[str, int] = {}
         self.popen_ms: list[float] = []
@@ -126,7 +149,7 @@ class S6InputVoice(SpikeBot):
             self.events.put((time.perf_counter(), "key", key_name(key), False))
 
         self.kb = keyboard.Listener(on_press=on_press)
-        self.mouse = SideButtonListener(self.events)
+        self.mouse = side_button_listener(self.events)
         # Not wait(): it can block forever, and on_start runs inside the game loop.
         self.kb.start()
         self.mouse.start()

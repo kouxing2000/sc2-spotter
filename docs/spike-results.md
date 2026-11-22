@@ -6,30 +6,30 @@
 
 第一次运行任意 spike 后填写；数值来自运行目录的 `meta.json` 和 `events.jsonl` 里的 `start` 事件。
 
-| 项 | 值 |
-| --- | --- |
-| macOS | 27.2.1 |
-| 芯片 | Apple Silicon M4 Pro |
-| StarCraft II build（`Base` 号 / `base_build`） | Base98745（5.0.17.98745，来自 `.build.info`）；`base_build` 要等对局真正开始才有 |
-| SC2 可执行文件架构（`sc2_binary_archs`） | x86_64（经 Rosetta 2 运行） |
-| `SC2PATH` | `/Volumes/Backup/Games/StarCraft II`（项目默认值） |
-| burnysc2 / pynput / Python | 7.3.0 / 1.8.2 / 3.12.12 |
+| 项 | Mac（2026-11-21，G0 BLOCKED） | Windows（2026-11-22 起） |
+| --- | --- | --- |
+| 系统 | macOS 27.2.1 | Windows 10 家庭版 22H2（`Windows-10-10.0.19045-SP0`），Boot Camp |
+| 机器 | Apple Silicon M4 Pro | MacBookPro15,1：Intel Core i9-8950HK，16 GB，Radeon Pro 560X |
+| StarCraft II build（`Base` 号 / `base_build`） | Base98745（5.0.17.98745，来自 `.build.info`）；没进过对局，所以没有 `base_build` | Base98745；API 报告 `game_version` 5.0.17.98745，`base_build` 98745，`data_version` `7360F2797C4A59583C27507DFCCC48C6` |
+| SC2 可执行文件架构（`sc2_binary_archs`） | x86_64（经 Rosetta 2 运行） | x86_64（PE 头） |
+| `SC2PATH` | `/Volumes/Backup/Games/StarCraft II`（项目默认值） | `C:\Program Files (x86)\StarCraft II`（项目默认值） |
+| burnysc2 / pynput / Python | 7.3.0 / 1.8.2 / 3.12.12 | 7.3.0 / 1.8.2 / 3.12.16 |
 
 ## 闸门 G0 汇总
 
-**G0 状态：BLOCKED（2026-11-21）**，项目暂停，恢复计划见 `docs/progress.md`。
+**G0 状态：进行中（2026-11-22，Windows）**。S1、S7 通过；S2、S3、S5 需要 Steven 操作，S4 要他看一眼画面，S6 还没移植到 Windows。Mac 上的 BLOCKED 记录（2026-11-21）留在 S1 小节，恢复经过见 `docs/progress.md`。
 
 S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方案 B（2v2 共享控制）。S3 的结论写回设计文档第 5 节。S4–S6 失败时按各节写好的备选方案处理，不阻塞。
 
 | Spike | 结论 | 运行目录 | 日期 |
 | --- | --- | --- | --- |
-| S1 环境 | FAIL：这个 build 开不了 bot API，见 S1 小节 | `runs/spikes/s1-20261121-085850`、`runs/spikes/s1-20261121-090956` | 2026-11-21 |
-| S2 共控 | 未运行（G0 BLOCKED） | | |
-| S3 人类动作可见性 | 未运行（G0 BLOCKED） | | |
-| S4 标注 | 未运行（G0 BLOCKED） | | |
-| S5 聊天 | 未运行（G0 BLOCKED） | | |
-| S6 输入与语音 | 未运行（G0 BLOCKED） | | |
-| S7 性能 | 未运行（G0 BLOCKED） | | |
+| S1 环境 | Windows：**PASS**。Mac：FAIL，这个 build 开不了 bot API | Windows：`runs/spikes/s1-20261122-093143`；Mac：`runs/spikes/s1-20261121-085850`、`runs/spikes/s1-20261121-090956` | 2026-11-22 / 2026-11-21 |
+| S2 共控 | 未运行（需要 Steven 操作） | | |
+| S3 人类动作可见性 | 未运行（需要 Steven 操作） | | |
+| S4 标注 | 未运行（需要 Steven 看一眼画面） | | |
+| S5 聊天 | 未运行（需要 Steven 操作） | | |
+| S6 输入与语音 | 未运行：还没移植到 Windows，在 Windows 上停在 S6 自己的 preflight | | |
+| S7 性能 | **PASS**（测量值见 S7 小节） | `runs/spikes/s7-20261122-093314` | 2026-11-22 |
 
 ---
 
@@ -37,6 +37,32 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
 
 - 命令：`uv run copilot spike s1`（无人值守，约 1 分钟）
 - 通过标准：游戏窗口打开，运行 60 秒游戏时间无报错（summary 里 `verdict: PASS`，`result: Tie`）。
+
+### Windows（2026-11-22）：PASS
+
+- 运行目录 `runs/spikes/s1-20261122-093143`，09:31 从 Claude 桌面版里运行。
+- preflight 为 READY，用的是 Windows 布局：`Versions\Base98745\SC2_x64.exe`、`Support64`、`Maps\Melee\Simple64.SC2Map`。
+- 09:31:49 客户端 `launched`，09:32:01 `in_game`，大约 12 秒进局。
+- 每 5 秒打印一次状态，共 12 次。补给一直是 12/15，晶体矿从 50 涨到 625；S1 的 bot 不造单位，所以这是预期的。
+- 结束时 `Result for player 1 - Bot S1Env(Terran): Tie`，存下了 replay，SC2 正常退出（`Status.quit`）。
+
+```text
+  result: Tie
+  wall_seconds: 83.5
+  game_seconds: 59.8
+  steps: 334
+  error: None
+  status_prints: 12
+  verdict: PASS
+```
+
+- 在 S1 之前，已经确认过 API 本身能用：
+  - 端口检查：`RequestPing`、`RequestAvailableMaps`、`RequestQuit` 都有应答。
+  - burnysc2 冒烟局：读到 `game_data`，造 SCV 的指令生效。
+  - 经过见 `docs/progress.md` 的“Windows 环境准备”。
+
+### Mac（2026-11-21）：FAIL
+
 - 结论：**FAIL，闸门 G0 BLOCKED（2026-11-21）**。这台 Mac 上的 StarCraft II 5.0.17.98745 开不了 bot API：
   - 不是由 Battle.net 启动时，SC2 会以退出码 1 自行退出。
   - 由 Battle.net 带 `-listen` 启动时，游戏能运行，但不打开 API 端口。
@@ -211,11 +237,22 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
 - 命令：`uv run copilot spike s7`（无人值守，90 秒）
 - 记录（来自 summary 的 `phases`）：
 
+- 运行：Windows，2026-11-22 09:33，从 Claude 桌面版里运行。运行目录 `runs/spikes/s7-20261122-093314`。
+  - 结果：`verdict: PASS`，`result: Tie`，游戏时间 90.0 秒，墙钟 112.8 秒，共 1175 步。
+
 | game_step | steps_per_s | loops_per_s | loops_per_step_mean | steps_with_extra_loops | interval_ms p50 / p95 / max | burnysc2_step_ms p50 / p95 / max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 4 | | | | | | |
-| 2 | | | | | | |
-| 1 | | | | | | |
+| 4 | 5.51 | 22.02 | 4.0 | 0 | 182.5 / 188.0 / 200.8 | 0.10 / 0.19 / 0.33 |
+| 2 | 11.02 | 22.03 | 2.0 | 0 | 90.8 / 97.5 / 118.6 | 0.13 / 0.27 / 0.47 |
+| 1 | 22.21 | 22.21 | 1.0 | 0 | 46.5 / 53.4 / 80.2 | 0.16 / 0.32 / 0.58 |
 
 - 说明：`burnysc2_step_ms` 只含 burnysc2 的 `issue_events` 和 `on_step`；观测往返、状态解析和发送指令都算在 `interval_ms` 里。
-- 结论：Phase 1 采用的 `game_step` 是：（理由：躲技能目标反应时间 < 150 ms，第 3 节）
+- 读法：
+  - 三档都跟得上游戏时间：每秒推进约 22 个 loop，`steps_with_extra_loops` 都是 0。
+  - step 间隔基本就是 `game_step / 22.4` 秒；burnysc2 自己每步不到 1 ms。
+  - 这是空的 `on_step`，在 Simple64 开局、单位很少的情况下测的。真实对局里单位多，观测解析和微操逻辑会让每步变慢。
+- 结论（建议，由 Phase 1 定）：
+  - 默认的 `game_step=4`，p50 是 182 ms，达不到第 3 节“躲技能反应 < 150 ms”的目标。
+  - `game_step=2`：p95 97 ms，留给逻辑的余量约 50 ms。
+  - `game_step=1`：p95 53 ms，但步数和观测解析量都是 2 的两倍。
+  - 建议 Phase 1 先用 2，在有真实单位数的场景里再测一次 step 的耗时；如果余量不够，再看是否改成 1。
