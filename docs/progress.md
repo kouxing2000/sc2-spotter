@@ -309,7 +309,39 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
     - `voice_exits` 里只有 `0` 和 `interrupted`。
     - 偏差第 10 条（S6 在 Windows 上不能运行）不再适用：S6 已经移植（2026-11-22，见 `spikes/s6_input_voice.py` 和 `tests/test_s6_windows.py`）。现在在这台机器上运行会停在 preflight，因为还没装中文语音。
 
+## Phase 0 — 闸门 G0 通过（2026-11-22，Windows）
+
+**做了什么**
+
+- Steven 在自己的 PowerShell 里跑了 S2–S6，Claude 读运行目录的数据，问清人眼观察的部分，结果写进 `docs/spike-results.md`。
+- 跑的过程中改了这些：
+  - S3 放慢节奏（偏差第 11 条）。
+  - 屏幕提示改大并加阴影。
+  - S5 的提示改成 ASCII。
+  - `meta.json` 和 `summary.json` 改用 UTF-8 写：S5 的中文聊天让 cp1252 写入失败，`summary.json` 是空的。
+  - S6 移植到 Windows（偏差第 13–17 条，由子代理完成，Claude 审过）。
+
+**闸门 G0：通过**
+
+| Spike | 结论 |
+| --- | --- |
+| S1 环境 | PASS |
+| S2 共控 | PASS：bot 指令生效（17/20，没生效的都是在农民造建筑时），人类的选中和编队没被改变；不需要方案 B |
+| S3 人类动作可见性 | (a)：人类命令带 `unit_tags`，可见；bot 自己的指令也会出现在 actions 里。已写回设计文档第 5 节 |
+| S4 标注 | PASS：圆圈和 ASCII 文字可见；中文和 ✓ 整串不显示，标签改用 ASCII（偏差第 12 条） |
+| S5 聊天 | PASS：`!test` 和中文都能从 `self.state.chat` 读到 |
+| S6 输入与语音 | PASS：侧键能收到，SC2 不响应它们；中文语音不阻塞、不卡顿。F13–F16 没测 |
+| S7 性能 | PASS：`game_step` 为 4、2、1 时，step 间隔 p50 分别是 182、91、47 ms；建议 Phase 1 先用 2 |
+
 **已知问题**
 
-- S1、S7 和冒烟局都是从 Claude 桌面版里运行的。在 Steven 自己的 PowerShell 里，burnysc2 会不会遇到 09:01 那次的 `D3DCompiler_42.dll` 对话框，还没有验证。S2–S5 由 Steven 在自己的终端里运行，第一次运行就能说明问题。
+- 第 7 节的热键是 `mouse5` 总开关、`mouse4` 语音静音、`F13`–`F16` 切换四种微操。这台 MacBook 的键盘没有 F13–F16，Steven 也很少用侧键。热键怎么配，要在 Phase 2 做 `control/hotkeys.py` 之前请 Steven 定；聊天命令（`!on`/`!off`、`!dodge on|off` 等）不依赖这些键，可以保底。
+- S2 里，正在造建筑的农民没有被 bot 的移动指令打断。Phase 1 的租约要排除正在建造的农民，或者检查指令有没有生效。
+- 每句语音都要先启动 PowerShell，约 0.4–0.5 秒后才出声。Phase 3 可以改成常驻的朗读进程。
+- `Rate 2` 的语速 Steven 听过，没有提出问题，但没有和 Mac 的 `say -r 220` 对比过。
+- Phase 1 的范围，以及从哪一项开始，还没定。
+
+**之前的已知问题（Phase 0 移植时记录）**
+
+- （已解决）S1、S7 和冒烟局都是从 Claude 桌面版里运行的，当时不知道在 Steven 自己的 PowerShell 里，burnysc2 会不会遇到 09:01 那次的 `D3DCompiler_42.dll` 对话框。S2–S6 都是 Steven 在自己的 PowerShell 里跑的，游戏都正常进局，没有出现这个对话框。所以那次只是英文数据还没下完时的副作用。
 - 每次运行的终端里都有两行 `Saved replay`（burnysc2 7.3 存了两次 replay），文件只有一个，不影响结果。

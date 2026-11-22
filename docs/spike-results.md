@@ -17,7 +17,10 @@
 
 ## 闸门 G0 汇总
 
-**G0 状态：进行中（2026-11-22，Windows）**。S1、S2、S7 通过，S3 的结论是 (a)。闸门要求的 S1–S3 都已经有结论。S4 通过（标签改用 ASCII），S5 通过。只剩 S6：已经移植到 Windows，等 Steven 装好中文语音再跑。Mac 上的 BLOCKED 记录（2026-11-21）留在 S1 小节，恢复经过见 `docs/progress.md`。
+**G0 状态：通过（2026-11-22，Windows）**。
+- S1、S2、S7 通过；S3 的结论是 (a)，已写回设计文档第 5 节。
+- S4 通过，标签改用 ASCII；S5 通过；S6 通过，F13–F16 没测。
+- S2 没有失败，不需要改走方案 B。Mac 上的 BLOCKED 记录（2026-11-21）留在 S1 小节，恢复经过见 `docs/progress.md`。
 
 S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方案 B（2v2 共享控制）。S3 的结论写回设计文档第 5 节。S4–S6 失败时按各节写好的备选方案处理，不阻塞。
 
@@ -28,7 +31,7 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
 | S3 人类动作可见性 | **(a)**：人类命令可见并带 `unit_tags`；bot 自己的指令也会出现，要过滤 | `runs/spikes/s3-20261122-095356`（第 1 次 `s3-20261122-094648` 作废） | 2026-11-22 |
 | S4 标注 | **PASS**：圆圈和 ASCII 文字可见；含中文或 ✓ 的文字整串不显示，标签改用 ASCII | `runs/spikes/s4-20261122-095944` | 2026-11-22 |
 | S5 聊天 | **PASS**：`!test` 和中文都能从 `self.state.chat` 读到 | `runs/spikes/s5-20261122-100627` | 2026-11-22 |
-| S6 输入与语音 | 未运行：已经移植到 Windows（2026-11-22），但要先装中文语音，否则停在 S6 的 preflight | | |
+| S6 输入与语音 | **PASS**（F13–F16 未测）：侧键能收到，SC2 不响应它们；中文语音不阻塞、不卡顿 | `runs/spikes/s6-20261122-103053` | 2026-11-22 |
 | S7 性能 | **PASS**（测量值见 S7 小节） | `runs/spikes/s7-20261122-093314` | 2026-11-22 |
 
 ---
@@ -270,23 +273,35 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
 ## S6 输入与语音【需人工】
 
 - 命令：`uv run copilot spike s6`（2 分钟）
-- 通过标准：SC2 在前台时 pynput 能收到 `mouse5` / `F13`；这些键不触发 SC2 自身功能；`say -v Tingting` 非阻塞播放且不造成卡顿。
+- 通过标准：SC2 在前台时 pynput 能收到 `mouse5` / `F13`；这些键不触发 SC2 自身功能；`say -v Tingting` 非阻塞播放且不造成卡顿。Windows 上语音换成 SAPI，另加三条标准，见 `docs/progress.md` 偏差第 14、17 条。
+- 运行：Windows，2026-11-22 10:30，Steven 操作，`runs/spikes/s6-20261122-103053`。
+  - 游戏时间 119.8 秒，670 步，`error: None`。
+  - 语音：`Microsoft Huihui Desktop`（SAPI5，zh-CN），`Rate 2`。
+  - 运行前 Steven 在“设置 → 语音”里把语音语言设成中文（简体，中国），系统随之装上了 Huihui Desktop，以及 OneCore 的 Huihui、Kangkang、Yaoyao。
+  - S6 的 preflight 通过：没有管理员权限，键盘和鼠标钩子都在运行，静音试读成功。
 
 | 输入 | pynput 收到（次数） | SC2 有没有反应 | `sc2_action_after_input` 记录 |
 | --- | --- | --- | --- |
-| F13 | | | |
-| F14 | | | |
-| F15 | | | |
-| F16 | | | |
-| mouse4 | | | |
-| mouse5 | | | |
+| F13 | 0（没测：MacBook 键盘没有这个键） | — | — |
+| F14 | 0（同上） | — | — |
+| F15 | 0（同上） | — | — |
+| F16 | 0（同上） | — | — |
+| mouse4 | 3 | 没有（Steven：“No, only the voice”） | 0 |
+| mouse5 | 2 | 没有（同上） | 0 |
 
-- 侧键实际发出的输入（`other_inputs_seen`，鼠标驱动可能把侧键映射成别的键）：
-- `say_popen_ms`：p50= p95= max=
-- `step_interval_ms_speaking` 与 `step_interval_ms_silent`：p50 / p95 / max =
-- `queue_latency_ms`（按键到 on_step 看见）：p50= p95=
-- 播放时是否感到卡顿（Steven）：
-- 结论：（键冲突或收不到时在配置里换键，第 7 节）
+- 5 次侧键按下时，前台都是 `SC2_x64.exe`，`injected` 都是 false。
+  - `foreground_when_input_seen` 里还有 55 次 `claude.exe`：那是 Steven 在 Claude 里打字，只记了次数，没记内容。
+  - `spike_elevated`、`sc2_elevated` 都是 false，`uipi_risk` 为 false。
+- 侧键实际发出的输入（`other_inputs_seen`，鼠标驱动可能把侧键映射成别的键）：侧键被正确识别成 `mouse4` / `mouse5`（`Button.x1` / `x2`），没有映射成别的键。`other_inputs_seen` 里的 printable、space、backspace、enter 都是打字。
+- `say_popen_ms`：p50=3.1 p95=3.8 max=3.8（12 句），低于 Windows 的 10 ms 标准。
+- `voice_exits`：`0` 10 次，`interrupted` 2 次，没有失败。
+- `step_interval_ms_speaking` 与 `step_interval_ms_silent`：p50 / p95 / max = 181.5 / 188.0 / 199.9 与 181.6 / 187.9 / 207.1，播放时和不播放时没有差别。
+- `queue_latency_ms`（按键到 on_step 看见）：p50=96 p95=180。上限就是 `game_step=4` 的 step 间隔（约 182 ms）；`game_step=2` 时会减半。
+- 播放时是否感到卡顿（Steven）：没有。中文播放正常（“sound good”）。`Rate 2` 的语速 Steven 没有提出问题。
+- 结论：**PASS（F13–F16 未测）**。
+  - SC2 在前台时，侧键能收到，SC2 对它们没有任何反应。
+  - 中文语音不阻塞，也不造成卡顿。
+  - F13–F16 在这台 Windows 上没法测，见 `docs/progress.md` 的已知问题。第 7 节的热键是否改成侧键为主，要等 Steven 决定。
 
 ## S7 性能
 
