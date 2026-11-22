@@ -37,6 +37,7 @@ class BehaviorBase:
     """Copies the common settings from the behavior's config section."""
 
     id: str = ""
+    macro: bool = False  # auto-macro behaviors: own lease cap, off/remind/auto mode
 
     def __init__(self, cfg: BehaviorConfig) -> None:
         self.cfg = cfg
@@ -48,14 +49,23 @@ class BehaviorBase:
         self.color = cfg.color
         self.label = cfg.label
 
-    def request(self, tag: int, reason: str = "") -> LeaseRequest:
+    def request(
+        self,
+        tag: int,
+        reason: str = "",
+        restore: RestoreMode | None = None,
+        max_loops: int | None = None,
+    ) -> LeaseRequest:
+        """A lease request with this behavior's settings; `restore` and `max_loops` override
+        them for one request (auto_repair: toggles keep, repairs go back to mining)."""
         return LeaseRequest(
             tag=tag,
             behavior=self.id,
             priority=self.priority,
-            max_loops=self.cfg.max_loops,
-            restore=self.restore,
+            max_loops=self.cfg.max_loops if max_loops is None else max_loops,
+            restore=self.restore if restore is None else restore,
             emergency=self.emergency,
             min_human_quiet_loops=self.cfg.min_human_quiet_loops,
             reason=reason,
+            macro=self.macro,
         )

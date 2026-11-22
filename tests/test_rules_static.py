@@ -86,6 +86,10 @@ COMMAND_CALLS = re.compile(
 )
 
 
+# Lines that match the pattern but are not unit commands, by file (kept short on purpose).
+NOT_UNIT_COMMANDS = {"control/hotkeys.py": {"listener.stop()"}}  # pynput listener thread
+
+
 def test_rule4_only_the_ledger_issues_unit_commands() -> None:
     offenders = [
         f"{p.relative_to(PACKAGE)}:{n}: {line.strip()}"
@@ -93,6 +97,7 @@ def test_rule4_only_the_ledger_issues_unit_commands() -> None:
         if p != LEDGER
         for n, line in code_lines(p)
         if COMMAND_CALLS.search(line)
+        and line.strip() not in NOT_UNIT_COMMANDS.get(p.relative_to(PACKAGE).as_posix(), set())
     ]
     assert offenders == []
 

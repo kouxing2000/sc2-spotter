@@ -48,6 +48,14 @@ class UnitView:
     is_constructing: bool = False  # an SCV building something (S2: it ignored bot moves)
     facing: float = 0.0  # radians
     orders: tuple[OrderView, ...] = ()
+    ground_range: float = 0.0  # weapon range against ground (game data), 0 = cannot attack
+    shield: float = 0.0
+    build_progress: float = 1.0  # structures: 1.0 when finished
+    assigned_harvesters: int = 0  # townhalls and gas buildings
+    ideal_harvesters: int = 0
+    is_carrying: bool = False  # a worker carrying minerals or gas
+    is_mechanical: bool = False
+    health_max: float = 0.0
 
     @property
     def is_idle(self) -> bool:
@@ -76,6 +84,24 @@ class ObservedCommand:
     target_point: Point | None = None
     target_tag: int | None = None
     queue: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedToggle:
+    """One `action_raw.toggle_autocast` from the observation (ours echo back, like commands)."""
+
+    game_loop: int
+    ability_id: int
+    unit_tags: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BaseInfo:
+    """The main base, fixed for the game (auto_supply places depots from it)."""
+
+    start: Point
+    ramp: Point | None  # top of the main ramp
+    minerals: Point | None  # center of the main base's mineral fields
 
 
 class Terrain(Protocol):
@@ -107,6 +133,15 @@ class Snapshot:
     supply_cap: float = 0
     army_count: int = 0
     terrain: Terrain = field(default_factory=OpenTerrain)
+    upgrades: frozenset[str] = frozenset()  # UpgradeId names researched by us
+    chat: tuple[str, ...] = ()  # our own player's chat messages since the last step (S5)
+    toggles: tuple[ObservedToggle, ...] = ()  # autocast toggles since the last step
+    mineral_fields: Mapping[int, Point] = field(default_factory=dict)  # tag -> position
+    base: BaseInfo | None = None
+
+    @property
+    def supply_left(self) -> float:
+        return self.supply_cap - self.supply_used
 
     def alive(self, tag: int) -> bool:
         return tag in self.own and tag not in self.dead
@@ -159,14 +194,23 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         is_constructing=own and unit.is_constructing_scv,
         facing=unit.facing,
         orders=_order_views(unit) if own else (),
+        ground_range=unit.ground_range if unit.can_attack_ground else 0.0,
+        shield=unit.shield,
+        build_progress=unit.build_progress if unit.is_structure else 1.0,
+        assigned_harvesters=unit.assigned_harvesters if own and unit.is_structure else 0,
+        ideal_harvesters=unit.ideal_harvesters if own and unit.is_structure else 0,
+        is_carrying=own and unit.is_carrying_resource,
+        is_mechanical=unit.is_mechanical,
+        health_max=unit.health_max,
     )
 
 
 class SnapshotBuilder:
     """Builds one Snapshot per step and remembers enemy positions for the next one."""
 
-    def __init__(self) -> None:
+    def __init__(self, base: BaseInfo | None = None) -> None:
         self._enemy_last: dict[int, Point] = {}
+        self.base = base
 
     def take(self, bot: BotAI, step: int, terrain: Terrain | None = None) -> Snapshot:
         own = {u.tag: _unit_view(u, own=True) for u in bot.all_own_units}
@@ -216,4 +260,12 @@ class SnapshotBuilder:
                 1 for u in own.values() if not u.is_structure and u.type_name not in NON_ARMY_TYPES
             ),
             terrain=terrain if terrain is not None else GridTerrain(bot),
+            upgrades=frozenset(u.name for u in state.upgrades),
+            chat=tuple(m.message for m in state.chat if m.player_id == bot.player_id),
+            toggles=tuple(
+                ObservedToggle(a.game_loop, a.ability_id, tuple(a.unit_tags))
+                for a in state.actions_toggle_autocast
+            ),
+            mineral_fields={m.tag: (m.position.x, m.position.y) for m in bot.mineral_field},
+            base=self.base,
         )

@@ -12,11 +12,15 @@ from typing import Protocol
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 
+from copilot.coach.voice import Voice
 from copilot.config import Config
+from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink
+from copilot.macro.auto_supply import AutoSupply
+from copilot.micro.geometry import add, normalize, scale, sub
 from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
-from copilot.snapshot import GridTerrain, SnapshotBuilder
+from copilot.snapshot import BaseInfo, GridTerrain, Point, SnapshotBuilder
 from copilot.telemetry.log import NullTelemetry, Telemetry
 
 
@@ -36,8 +40,12 @@ class CopilotBot(BotAI):
         cfg: Config,
         telemetry: Telemetry | None = None,
         scenario: ScenarioHooks | None = None,
+        interactive: bool = False,
     ) -> None:
+        """`interactive`: a human plays (play, the drill): voice and hotkeys are on."""
         super().__init__()
+        self.interactive = interactive
+        self.hotkeys: HotkeyListener | None = None
         self.cfg = cfg
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.scenario = scenario
@@ -50,6 +58,7 @@ class CopilotBot(BotAI):
 
     async def on_start(self) -> None:
         self.client.game_step = self.cfg.game.game_step
+        self._builder.base = self._base_info()
         self.telemetry.emit(
             "start",
             map=self.game_info.map_name,
@@ -59,6 +68,15 @@ class CopilotBot(BotAI):
             raw_affects_selection=self.client.raw_affects_selection,
             realtime=self.realtime,
         )
+        if self.interactive:
+            if self.cfg.voice.enabled:
+                self.copilot.speaker = Voice(self.cfg.voice)
+            if self.cfg.hotkeys.enabled:
+                self.hotkeys = HotkeyListener(self.cfg.hotkeys)
+                for problem in self.hotkeys.start():
+                    print(f"[copilot] {problem}", flush=True)
+                    self.telemetry.emit("hotkeys_problem", problem=problem)
+                self.telemetry.emit("hotkeys", bindings=self.hotkeys.bindings)
         if self.scenario is not None:
             await self.scenario.on_start(self)
 
@@ -69,13 +87,85 @@ class CopilotBot(BotAI):
         started = time.perf_counter()
         snap = self._builder.take(self, iteration, self._terrain)
         self.sink.begin_frame()
-        self.copilot.step(snap)
+        pressed = self.hotkeys.drain() if self.hotkeys is not None else []
+        self.copilot.step(snap, pressed)
         if self.cfg.overlay.enabled:
             draw(self.client, snap, self.copilot, self.cfg.overlay)
         self.copilot.record_step_ms((time.perf_counter() - started) * 1000, snap.loop)
+        # Awaited requests, outside the timed pipeline and only when something is queued.
+        await self.sink.flush()
+        await self._answer_placement()
+
+    def _base_info(self) -> BaseInfo:
+        start = self.start_location
+        ramp: Point | None = None
+        try:
+            top = self.main_base_ramp.top_center
+            ramp = (top.x, top.y)
+        except Exception:  # some maps have no ramp burnysc2 can find
+            ramp = None
+        fields = [m.position for m in self.mineral_field if m.distance_to(start) < 12]
+        minerals = (
+            (sum(p.x for p in fields) / len(fields), sum(p.y for p in fields) / len(fields))
+            if fields
+            else None
+        )
+        return BaseInfo((start.x, start.y), ramp, minerals)
+
+    def depot_search_point(self, supply: AutoSupply) -> Point:
+        """Where to look for a depot spot: `base_offset` from the start location, away from the
+        mineral line and the ramp (Steven: in the main, away from the ramp)."""
+        base = self._builder.base
+        if base is None:
+            return (self.start_location.x, self.start_location.y)
+        away = (0.0, 0.0)
+        for p in (base.minerals, base.ramp):
+            if p is not None:
+                away = add(away, normalize(sub(base.start, p)) or (0.0, 0.0))
+        direction = normalize(away)
+        if direction is None:
+            center = self.game_info.map_center
+            direction = normalize(sub((center.x, center.y), base.start)) or (1.0, 0.0)
+        return add(base.start, scale(direction, supply.supply.base_offset))
+
+    async def _answer_placement(self) -> None:
+        supply = self.copilot.behaviors.get("auto_supply")
+        if not isinstance(supply, AutoSupply) or not supply.placement_wanted:
+            return
+        if supply.placement is not None:
+            return
+        from sc2.ids.unit_typeid import UnitTypeId
+        from sc2.position import Point2
+
+        near = self.depot_search_point(supply)
+        started = time.perf_counter()
+        spot = await self.find_placement(
+            UnitTypeId.SUPPLYDEPOT,
+            near=Point2(near),
+            max_distance=supply.supply.placement_distance,
+            random_alternative=False,
+            placement_step=2,
+        )
+        supply.placement = (spot.x, spot.y) if spot is not None else None
+        supply.placement_wanted = False
+        self.telemetry.emit(
+            "placement",
+            loop=self.state.game_loop,
+            near=near,
+            spot=supply.placement,
+            ms=round((time.perf_counter() - started) * 1000, 2),
+        )
+
+    def close(self) -> None:
+        """Stop the hotkey threads and any voice line; safe to call more than once."""
+        if self.hotkeys is not None:
+            self.hotkeys.shutdown()
+            self.hotkeys = None
+        self.copilot.speaker.close()
 
     async def on_end(self, game_result: Result) -> None:
         self.result = game_result
+        self.close()
         self.telemetry.emit(
             "end", result=game_result.name, game_time=round(self.time, 2), steps=self.steps
         )

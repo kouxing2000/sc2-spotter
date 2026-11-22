@@ -28,12 +28,15 @@ lease:
   # group order at the end. Fewer units: an instant take-back with human_cooldown_s, as before.
   # 0 turns it off (every command takes back). Steven, 2026-11-22: "No, keep helping".
   group_order_min_units: 3
+  # Macro leases (idle_worker, auto_repair, auto_supply) have their own cap; max_concurrent and
+  # max_fraction count micro leases only (SCVs are not army, so the share would block them).
+  macro_max_concurrent: 2
 
 intent:
   # Signal B (order diffing) skips the first steps after a bot command (section 5: 2 frames).
   order_grace_steps: 2
   point_tolerance: 0.75     # target point moved further than this -> human override
-  arrive_tolerance: 0.5     # idle within this of the bot's move target -> arrived, not overridden
+  arrive_tolerance: 0.5     # idle within this of the bot's move target -> arrived; farther -> stalled, re-send
   # Signal B on units without a lease (to feed min_human_quiet_ms). Off: with S3 result (a)
   # signal A already sees every human command, and natural order changes (auto-acquire,
   # mining) would look like human commands. See docs/progress.md, Phase 1 deviations.
@@ -49,6 +52,9 @@ behaviors:
     restore: prior
     color: [255, 64, 64]
     label: AI-dodge
+    margin: 0.5               # trigger: effect radius + unit radius + margin (section 6)
+    done_extra: 0.5           # done when this much further out than the trigger edge
+    min_flee: 1.0             # shortest move target
   baneling_split:
     enabled: true
     priority: 90
@@ -73,6 +79,11 @@ behaviors:
     hp_threshold: 0.35
     color: [64, 160, 255]
     label: AI-retreat
+    min_range: 4.0            # ranged units only: ground_range >= this (game data)
+    trigger_extra: 1.0        # trigger: an enemy within own range + this (edge to edge)
+    clear_extra: 2.0          # done: every enemy beyond its own range + this
+    behind_distance: 2.0      # target: this far behind the army centroid, away from the enemy
+    prefer_medivac: true      # or the nearest own medivac, when there is one
   blink_back:
     enabled: true
     priority: 80
@@ -81,15 +92,112 @@ behaviors:
     restore: idle
     color: [200, 64, 255]
     label: AI-blink
+    units: [STALKER]
+    hp_threshold: 0.5         # shields at 0 and health below this
+    shield_below: 1.0         # shields under this count as 0 (debug cannot set exactly 0)
+    distance: 8.0             # blink range, unverified
+    cooldown_s: 7.0           # blink cooldown, unverified (tracked locally, no ability query)
+    enemy_range: 12.0         # "back" is away from the enemies within this
+    upgrade: BLINKTECH
+  # Steven, 2026-11-22: idle army near a fight joins it with one attack-move (deviation 51).
+  # !join on|off in game.
+  auto_join:
+    enabled: true
+    priority: 40
+    max_duration_s: 0.5
+    min_human_quiet_ms: 5000   # units you ordered in the last 5 s stay where you put them
+    restore: keep              # it keeps fighting on its own
+    color: [255, 120, 200]
+    label: AI-join
+    fight_range: 8.0           # a visible enemy army unit this close to any of ours: a fight
+    join_radius: 12.0          # idle units this close to such an enemy join
+    min_health: 0.35           # hurt units stay out (low_hp_retreat pulled them out)
+    skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG]  # and hold position
+
+# Auto macro (Steven, 2026-11-22; docs/progress.md deviation 36). mode: off | remind (voice only)
+# | auto (acts through leases). Switch in game with !work / !repair / !supply off|remind|auto.
+macro:
+  idle_worker:
+    mode: auto
+    priority: 20
+    max_duration_s: 1.0
+    min_human_quiet_ms: 5000   # leave an SCV the human ordered recently (parked on purpose?)
+    restore: keep
+    color: [120, 255, 120]
+    label: AI-work
+    idle_s: 6.0                # idle this long, then it is sent to mine (Steven: 3 s was too short)
+    human_park_s: 60.0         # an SCV you moved/stopped/held yourself is left alone this long
+    escort_radius: 6.0         # Steven: an SCV this close to own tanks/machines is on repair duty
+    remind_cooldown_s: 10.0
+  auto_repair:
+    mode: auto
+    priority: 10
+    max_duration_s: 0.5
+    min_human_quiet_ms: 0
+    restore: keep
+    color: [255, 255, 120]
+    label: AI-repair
+    damaged_below: 0.9         # repair (and remind) a finished structure or machine below this
+    remind_cooldown_s: 15.0
+    # Steven, 2026-11-22: pull a miner to repair. SC2's autocast only uses idle SCVs, so the
+    # copilot leases the nearest mining SCV, repairs, then sends it back to mining (prior).
+    pull_miner: true
+    repaired_above: 0.99       # stop at this health
+    repair_min_minerals: 50    # repair costs minerals: stop below this
+    repair_max_s: 30.0         # one repair lease; it re-checks and continues after
+    repairers_per_target: 1
+    escort_radius: 6.0         # escort SCVs (near the target, not mining) repair first, then stay
+    home_radius: 20.0          # miners are pulled only for targets this close to a townhall
+  auto_supply:
+    mode: auto
+    priority: 30
+    max_duration_s: 8.0        # walk to the spot and start; the SCV then builds on its own
+    min_human_quiet_ms: 3000
+    restore: keep
+    color: [120, 200, 255]
+    label: AI-supply
+    early_supply_left: 3       # section 8 supply_soon thresholds
+    late_supply_left: 6
+    late_from_cap: 31          # "later" from this supply cap on (unverified)
+    min_minerals: 100
+    base_offset: 7.0           # depot spot: this far from the start, away from ramp and minerals
+    placement_distance: 12
+    remind_cooldown_s: 8.0
+    blocked_cooldown_s: 5.0
 
 threats:
-  effects: {}               # EffectId name -> radius; filled in with effect_dodge
+  # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the
+  # radius in the observation wins when it is not 0). Names checked against burnysc2 at load.
+  effects:
+    PSISTORMPERSISTENT: 1.5     # psionic storm
+    RAVAGERCORROSIVEBILECP: 0.5 # ravager corrosive bile, before it lands
+    NUKEPERSISTENT: 8.0         # tactical nuke target
+    LURKERMP: 0.5               # lurker spines (one position per spine segment)
   banelings: [BANELING]     # enemy unit types baneling_split runs from
 
-# Phase 2 decides the keys with Steven (this laptop has no F13-F16); unused in Phase 1.
-hotkeys: { master: mouse5, mute: mouse4, dodge: f13, split: f14, retreat: f15, blink: f16 }
-# Phase 3; macOS values (docs/progress.md deviation 16). Unused in Phase 1.
-voice: { enabled: true, voice: Tingting, rate: 220, min_gap_s: 2.5, lang: zh }
+# Steven, 2026-11-22: side buttons + chat. mouse5 turns the copilot on/off (kill switch),
+# mouse4 mutes the voice; behaviors are switched with chat commands (!split off, ...). Any
+# entry can name a keyboard key instead (f1-f24, a-z, 0-9), or null for none.
+hotkeys:
+  enabled: true
+  master: mouse5
+  mute: mouse4
+  dodge: null
+  split: null
+  retreat: null
+  blink: null
+  join: null
+# Phase 2 minimal voice (Steven chose it for the remind mode); Phase 3 adds the full queue.
+# macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of
+# windows_culture, SAPI Rate windows_rate (-10..10; 2 is about say -r 220, unverified).
+voice:
+  enabled: true
+  voice: Tingting
+  rate: 220
+  windows_culture: zh-CN
+  windows_rate: 2
+  min_gap_s: 2.5           # between reminders; on/off announcements interrupt instead
+  lang: zh
 overlay:
   enabled: true
   status_size: 16

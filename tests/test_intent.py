@@ -8,6 +8,7 @@ from copilot.intent.detector import SIGNAL_A, SIGNAL_B, IntentDetector
 from copilot.lease.ledger import CommandLedger
 from copilot.lease.models import (
     ATTACK_ATTACK,
+    HOLDPOSITION_HOLD,
     MOVE_MOVE,
     STOP_STOP,
     Command,
@@ -89,7 +90,7 @@ def test_signal_b_different_ability_or_target() -> None:
     detector, _ = make()
     cases = {
         "same": (unit(1, orders=[order(MOVE_MOVE, (40.5, 30.2))]), set()),
-        "other ability": (unit(1, orders=[order(ATTACK_ATTACK, (40.0, 30.0))]), {1}),
+        "other ability": (unit(1, orders=[order(HOLDPOSITION_HOLD)]), {1}),
         "target moved": (unit(1, orders=[order(MOVE_MOVE, (41.0, 30.0))]), {1}),
     }
     for name, (marine, expected) in cases.items():
@@ -107,12 +108,31 @@ def test_signal_b_target_unit_changed() -> None:
     assert detector.detect(snapshot([other], step=20), {1: lease(1, attack)}).tags == {1}
 
 
-def test_signal_b_idle_at_the_move_target_is_arrival_not_a_stop() -> None:
+def test_signal_b_idle_is_not_a_take_back_but_short_of_target_is_stalled() -> None:
+    """Storm scenario 2026-11-22: bumped marines stop short; a human stop shows in signal A."""
     detector, _ = make()
-    arrived = unit(1, pos=(40.3, 30.2))
-    short = unit(1, pos=(38.0, 30.0))
-    assert detector.detect(snapshot([arrived], step=20), {1: lease(1)}).tags == set()
-    assert detector.detect(snapshot([short], step=20), {1: lease(1)}).tags == {1}
+    arrived = detector.detect(snapshot([unit(1, pos=(40.3, 30.2))], step=20), {1: lease(1)})
+    short = detector.detect(snapshot([unit(1, pos=(38.0, 30.0))], step=20), {1: lease(1)})
+    assert arrived.tags == set() and arrived.stalled == set()
+    assert short.tags == set() and short.stalled == {1}
+
+
+def test_signal_b_auto_acquire_after_a_move_is_stalled_not_a_take_back() -> None:
+    detector, _ = make()
+    marine = unit(1, orders=[order(ATTACK_ATTACK, target=555)])  # idle marine found a target
+    result = detector.detect(snapshot([marine], step=20), {1: lease(1)})
+    assert result.tags == set() and result.stalled == {1}
+    # SC2 attack-moves a damaged idle unit toward the source: also stalled, not a take-back.
+    reacting = unit(1, orders=[order(ATTACK_ATTACK, (70.0, 70.0))])
+    result = detector.detect(snapshot([reacting], step=20), {1: lease(1)})
+    assert result.tags == set() and result.stalled == {1}
+    # The human's own attack-move arrives in signal A.
+    human = observed(150, ATTACK_ATTACK, [1], (70.0, 70.0))
+    result = detector.detect(snapshot([reacting], step=20, commands=[human]), {1: lease(1)})
+    assert result.tags == {1} and result.sources == {1: SIGNAL_A}
+    hold = unit(1, orders=[order(HOLDPOSITION_HOLD)])  # no natural cause: signal B
+    result = detector.detect(snapshot([hold], step=20), {1: lease(1)})
+    assert result.tags == {1} and result.details[1].startswith("ability 18")
 
 
 def test_signal_b_needs_a_bot_command_first() -> None:

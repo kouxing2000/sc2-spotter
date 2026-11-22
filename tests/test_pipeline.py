@@ -178,3 +178,19 @@ def test_summary_counts() -> None:
     assert split["human_override_rate"] == 0.25
     assert summary["override_signals"] == {"A": 1}
     assert summary["ledger"]["refused"] == 0
+
+
+def test_stalled_leased_unit_gets_its_command_again_not_a_take_back() -> None:
+    """A leased marine that stops short (bumped) is not the human's: the bot re-sends its move."""
+    from dataclasses import replace
+
+    game = fight()
+    game.tick()
+    tag = min(game.copilot.manager.leases)
+    for _ in range(3):  # past the grace steps; the move target stays the same
+        game.tick()
+    game.own[tag] = replace(game.own[tag], orders=())  # stopped short, no human command
+    _, sent = game.tick()
+    assert tag in game.copilot.manager.leases
+    assert tag in {t for t, _ in sent}
+    assert releases(game, "human_override") == []

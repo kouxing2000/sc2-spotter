@@ -25,6 +25,11 @@ class Command:
     ability_id: int
     target_point: Point | None = None
     target_tag: int | None = None
+    toggle: bool = False  # toggle the ability's autocast instead of using it (auto_repair)
+
+    @classmethod
+    def toggle_autocast(cls, ability_id: int) -> Command:
+        return cls(ability_id, toggle=True)
 
     @classmethod
     def move_to(cls, p: Point) -> Command:
@@ -101,6 +106,7 @@ class LeaseRequest:
     emergency: bool = False
     min_human_quiet_loops: int = 0
     reason: str = ""  # what triggered it, for telemetry
+    macro: bool = False  # counted against lease.macro_max_concurrent, not rule 5's army share
 
 
 @dataclass
@@ -118,6 +124,8 @@ class Lease:
     # the bot re-sends its own command the unit follows that order (signal B must not fire).
     group_order_step: int | None = None
     group_orders: int = 0
+    resend: bool = False  # send the behavior's next command even if it repeats the last one
+    macro: bool = False
 
     def following_group_order(self) -> bool:
         """The unit runs the human's group order and the bot has not re-asserted since."""

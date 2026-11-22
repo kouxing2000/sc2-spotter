@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from copilot.config import OverlayConfig
-from copilot.micro.registry import BEHAVIOR_IDS
+from copilot.micro.registry import BEHAVIOR_IDS, MACRO_IDS
 
 if TYPE_CHECKING:
     from sc2.client import Client
@@ -25,6 +25,10 @@ SHORT_NAMES = {
     "baneling_split": "split",
     "low_hp_retreat": "retreat",
     "blink_back": "blink",
+    "auto_join": "join",
+    "idle_worker": "work",
+    "auto_repair": "repair",
+    "auto_supply": "supply",
 }
 STATUS_POS = (0.01, 0.01)
 SHADOW_OFFSET = (0.0012, 0.0016)
@@ -34,7 +38,14 @@ RING_MARGIN = 0.5
 LABEL_LIFT = 1.0
 
 
-def status_line(master: bool, switches: dict[str, bool], implemented: set[str], leased: int) -> str:
+def status_line(
+    master: bool,
+    switches: dict[str, bool],
+    implemented: set[str],
+    leased: int,
+    muted: bool = False,
+    modes: dict[str, str] | None = None,
+) -> str:
     parts = []
     for behavior_id in BEHAVIOR_IDS:
         if behavior_id not in implemented:
@@ -42,7 +53,11 @@ def status_line(master: bool, switches: dict[str, bool], implemented: set[str], 
         else:
             state = "on" if switches.get(behavior_id, False) else "off"
         parts.append(f"{SHORT_NAMES[behavior_id]}:{state}")
-    return f"Copilot {'ON' if master else 'OFF'} | {' '.join(parts)} | leased {leased}"
+    line = f"Copilot {'ON' if master else 'OFF'} | {' '.join(parts)}"
+    if modes:
+        line += " | " + " ".join(f"{SHORT_NAMES[m]}:{modes[m]}" for m in MACRO_IDS if m in modes)
+    line += f" | leased {leased}"
+    return line + " | voice:off" if muted else line
 
 
 def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -> None:
@@ -66,6 +81,8 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         dict(copilot.switches.items()),
         set(copilot.behaviors),
         len(leases),
+        copilot.speaker.muted,
+        dict(copilot.switches.modes()),
     )
     color = STATUS_COLOR if copilot.switches.master else STATUS_COLOR_OFF
     shadow = (STATUS_POS[0] + SHADOW_OFFSET[0], STATUS_POS[1] + SHADOW_OFFSET[1])

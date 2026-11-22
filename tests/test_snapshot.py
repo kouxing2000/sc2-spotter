@@ -13,14 +13,22 @@ from copilot.snapshot import OpenTerrain, SnapshotBuilder
 
 def fake_bot(commands: list[ActionRawUnitCommand], enemies: list[Any] = ()) -> Any:  # type: ignore[assignment]
     state = SimpleNamespace(
-        game_loop=880, actions_unit_commands=commands, effects=set(), dead_units={7}
+        game_loop=880,
+        actions_unit_commands=commands,
+        effects=set(),
+        dead_units={7},
+        upgrades=set(),
+        chat=[],
+        actions_toggle_autocast=[],
     )
     return SimpleNamespace(
         all_own_units=[],
         enemy_units=list(enemies),
         all_units=[],
+        mineral_field=[],
         state=state,
         time=880 / 22.4,
+        player_id=1,
         minerals=50,
         vespene=0,
         supply_used=12,
@@ -57,6 +65,12 @@ def test_enemy_previous_positions_come_from_the_last_snapshot() -> None:
         is_flying = False
         is_burrowed = False
         facing = 0.0
+        can_attack_ground = True
+        ground_range = 0.25
+        shield = 0.0
+        build_progress = 1.0
+        is_mechanical = False
+        health_max = 30.0
 
         def __init__(self, x: float) -> None:
             self.position3d = SimpleNamespace(x=x, y=50.0, z=10.0)

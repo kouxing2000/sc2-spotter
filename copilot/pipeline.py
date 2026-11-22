@@ -12,10 +12,14 @@ Coach (7) arrives in Phase 3; overlay (8) and telemetry (9) live in the bot and 
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
-from copilot.config import Config
+from copilot.coach.messages import Messages, load_messages
+from copilot.coach.voice import NullSpeaker, Speaker
+from copilot.config import Config, MacroMode
+from copilot.control.chat import ControlAction, hotkey_action, parse_chat
 from copilot.control.switches import SwitchBoard
 from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
@@ -45,8 +49,12 @@ class Copilot:
         sink: CommandSink,
         telemetry: Telemetry | None = None,
         behaviors: dict[str, Behavior] | None = None,
+        speaker: Speaker | None = None,
+        messages: Messages | None = None,
     ) -> None:
         self.cfg = cfg
+        self.speaker: Speaker = speaker if speaker is not None else NullSpeaker()
+        self.messages = messages if messages is not None else load_messages()
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.stats = RunStats()
         self.switches = SwitchBoard(cfg)
@@ -80,9 +88,49 @@ class Copilot:
                 self.switches.set(behavior_id, on)
             self.event("switch", loop=snap.loop, behavior=behavior_id or "master", on=on)
 
+    def _apply_control(self, action: ControlAction, source: str, snap: Snapshot) -> None:
+        """A chat command or hotkey: flip a switch now (this step's tick sees it) and say so."""
+        say = self.speaker.say
+        if action.kind == "master":
+            on = not self.switches.master if action.on is None else action.on
+            self.switches.set_master(on)
+            say(self.messages.copilot_on if on else self.messages.copilot_off, urgent=True)
+        elif action.kind == "behavior" and action.target is not None:
+            on = not self.switches.enabled(action.target) if action.on is None else action.on
+            self.switches.set(action.target, on)
+            say(self.messages.switched(action.target, on), urgent=True)
+        elif action.kind == "mode" and action.target is not None and action.mode is not None:
+            mode = cast(MacroMode, action.mode)
+            self.switches.set_mode(action.target, mode)
+            on = mode == "auto"
+            say(self.messages.mode_changed(action.target, mode), urgent=True)
+        elif action.kind == "voice":
+            on = self.speaker.muted if action.on is None else action.on
+            self.speaker.muted = not on
+            if on:
+                say(self.messages.voice_on, urgent=True)
+        elif action.kind == "status":
+            on = self.switches.master
+            line = self.messages.status_line(on, self.switches.items(), self.switches.modes())
+            say(line, urgent=True)
+        else:
+            on = None
+            say(self.messages.unknown_command)
+        self.event(
+            "control",
+            loop=snap.loop,
+            source=source,
+            mode=action.mode,
+            action=action.kind,  # not `kind`: that is the record type
+            target=action.target,
+            on=on,
+            text=action.text,
+        )
+
     # ------------------------------------------------------------ the step
 
-    def step(self, snap: Snapshot) -> StepReport:
+    def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
+        """One pipeline step. `hotkeys`: action names pressed since the last step."""
         self.ledger.begin_frame(snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)
@@ -106,13 +154,42 @@ class Copilot:
                 bot_loop=bot_loop,
                 deliberate=deliberate,
             )
-        report.overridden = self.manager.human_override(detection.tags, snap, detection.sources)
+        report.overridden = self.manager.human_override(
+            detection.tags, snap, detection.sources, detection.details
+        )
         self.ledger.block(detection.tags)
+        for toggle in snap.toggles:
+            human, _ = self.ledger.split_toggle(toggle)
+            mine = sorted(t for t in human if t in snap.own)
+            if mine:
+                self.event("human_toggle", loop=snap.loop, ability=toggle.ability_id, tags=mine)
+                for listener in self.behaviors.values():
+                    note = getattr(listener, "note_human_toggles", None)
+                    if note is not None:
+                        note(toggle.ability_id, mine)
+        for observed in detection.human_commands:
+            for tag in observed.unit_tags:
+                if tag not in snap.own:
+                    continue
+                for listener in self.behaviors.values():
+                    note = getattr(listener, "note_human_command", None)
+                    if note is not None:
+                        note(tag, observed, snap.loop)
+        for tag in detection.stalled:
+            lease = self.manager.leases.get(tag)
+            if lease is not None:
+                lease.resend = True
         for tag, observed in detection.group_kept.items():
             if self.manager.keep_through_group_order(tag, observed, snap):
                 report.group_kept.append(tag)
 
         self._apply_switches(snap)
+        for message in snap.chat:
+            action = parse_chat(message)
+            if action is not None:
+                self._apply_control(action, "chat", snap)
+        for name in hotkeys:
+            self._apply_control(hotkey_action(name), "hotkey", snap)
 
         report.ended = self.manager.tick(snap, self.behaviors, self.switches, self.ledger)
 
@@ -123,6 +200,9 @@ class Copilot:
                 for request in candidate.find_triggers(snap):
                     if self.manager.try_acquire(request, snap, self.switches).accepted:
                         report.acquired.append(request.tag)
+
+        if self.switches.master:
+            self._remind(snap)
 
         for lease in self.manager.active():
             unit = snap.own.get(lease.tag)
@@ -136,6 +216,7 @@ class Copilot:
             issued = self.ledger.issue(lease.tag, command, snap.loop, snap.step)
             if issued is not None:
                 lease.last_issued = issued
+                lease.resend = False
                 report.issued.append((lease.tag, command))
                 if reassert:
                     self.event(
@@ -147,9 +228,20 @@ class Copilot:
                     )
         return report
 
+    def _remind(self, snap: Snapshot) -> None:
+        """Macro behaviors in remind mode speak instead of acting (deviation 36)."""
+        for behavior_id, mode in self.switches.modes():
+            if mode != "remind":
+                continue
+            remind = getattr(self.behaviors.get(behavior_id), "remind", None)
+            key = remind(snap) if remind is not None else None
+            if key is not None:
+                spoken = self.speaker.say(self.messages.reminder(key))
+                self.event("remind", loop=snap.loop, behavior=behavior_id, key=key, spoken=spoken)
+
     def _repeats_last(self, command: Command, lease: Lease) -> bool:
         last = lease.last_issued
-        if last is None or lease.following_group_order():
+        if last is None or lease.resend or lease.following_group_order():
             return False  # a group order replaced the bot's command in the game: send again
         sent = last.command
         if sent.ability_id != command.ability_id or sent.target_tag != command.target_tag:

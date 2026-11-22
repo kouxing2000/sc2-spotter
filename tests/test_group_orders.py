@@ -124,7 +124,7 @@ def test_latest_group_order_is_kept() -> None:
 
 def test_signal_b_ignores_a_unit_following_the_group_order() -> None:
     d, _ = detector()
-    marine = unit(1, orders=[order(ATTACK_ATTACK, (60.0, 60.0))])  # the group order, not MOVE
+    marine = unit(1, orders=[order(MOVE_MOVE, (60.0, 60.0))])  # the group order's move
     following = lease(1, step=5)
     following.group_order_step = 6  # the group order came after the bot's last command
     assert d.detect(snapshot([marine], step=20), {1: following}).tags == set()

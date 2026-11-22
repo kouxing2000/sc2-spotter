@@ -7,8 +7,17 @@ control runs).
 
 from __future__ import annotations
 
-from copilot.config import Config
-from copilot.micro.registry import BEHAVIOR_IDS
+from copilot.config import Config, MacroMode
+
+# Micro behaviors (on/off) and auto-macro behaviors (off/remind/auto), in display order.
+BEHAVIOR_IDS: tuple[str, ...] = (
+    "effect_dodge",
+    "baneling_split",
+    "low_hp_retreat",
+    "blink_back",
+    "auto_join",
+)
+MACRO_IDS: tuple[str, ...] = ("idle_worker", "auto_repair", "auto_supply")
 
 
 class SwitchBoard:
@@ -16,9 +25,25 @@ class SwitchBoard:
         self.master = True
         by_id = cfg.behaviors.by_id()
         self._enabled = {bid: by_id[bid].enabled for bid in BEHAVIOR_IDS}
+        macro = cfg.macro.by_id()
+        self._modes: dict[str, MacroMode] = {mid: macro[mid].mode for mid in MACRO_IDS}
 
     def enabled(self, behavior_id: str) -> bool:
+        """May the behavior take leases? Micro: its switch; macro: mode auto."""
+        if behavior_id in self._modes:
+            return self._modes[behavior_id] == "auto"
         return self._enabled.get(behavior_id, False)
+
+    def mode(self, behavior_id: str) -> MacroMode:
+        return self._modes[behavior_id]
+
+    def set_mode(self, behavior_id: str, mode: MacroMode) -> None:
+        if behavior_id not in self._modes:
+            raise KeyError(f"unknown macro behavior {behavior_id!r}")
+        self._modes[behavior_id] = mode
+
+    def modes(self) -> list[tuple[str, MacroMode]]:
+        return list(self._modes.items())
 
     def set(self, behavior_id: str, on: bool) -> None:
         if behavior_id not in self._enabled:

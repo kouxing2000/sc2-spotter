@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from copilot.snapshot import Point, Terrain, distance
 
@@ -79,15 +79,17 @@ def safe_point(
     dist: float,
     terrain: Terrain,
     fan: Sequence[float] = FAN_DEGREES,
+    accept: Callable[[Point], bool] | None = None,
 ) -> Point | None:
     """The first point `dist` from origin, along direction rotated by each fan angle in turn, that
-    is reachable on pathable ground; None when every angle is blocked (give up, section 6)."""
+    is reachable on pathable ground and passes `accept` (e.g. outside every danger zone); None when
+    every angle is blocked (give up, section 6)."""
     unit = normalize(direction)
     if unit is None:
         return None
     for degrees in fan:
         candidate = add(origin, scale(rotate(unit, degrees), dist))
-        if path_clear(origin, candidate, terrain):
+        if path_clear(origin, candidate, terrain) and (accept is None or accept(candidate)):
             return candidate
     return None
 

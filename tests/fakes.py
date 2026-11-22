@@ -6,12 +6,15 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from copilot.coach.voice import RecordingSpeaker
 from copilot.config import Config, load_config, with_overrides
 from copilot.lease.models import STOP_STOP, Command
 from copilot.pipeline import Copilot
 from copilot.snapshot import (
     NON_ARMY_TYPES,
+    EffectView,
     ObservedCommand,
+    ObservedToggle,
     OpenTerrain,
     OrderView,
     Point,
@@ -47,6 +50,10 @@ def enemy(tag: int, pos: Point, type_name: str = "BANELING", facing: float = 0.0
     return UnitView(tag=tag, type_name=type_name, position=pos, facing=facing)
 
 
+def effect(name: str, *positions: Point, radius: float = 1.5, enemy: bool = True) -> EffectView:
+    return EffectView(name, tuple(positions), radius, enemy)
+
+
 def observed(
     game_loop: int,
     ability: int,
@@ -75,11 +82,18 @@ def snapshot(
     dead: Iterable[int] = (),
     terrain: Terrain | None = None,
     army_count: int | None = None,
+    effects: Iterable[EffectView] = (),
+    chat: Iterable[str] = (),
+    minerals: int = 0,
+    supply: tuple[float, float] = (0, 0),
+    mineral_fields: dict[int, Point] | None = None,
+    toggles: Iterable[ObservedToggle] = (),
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
     if positions is None:
         positions = {u.tag: u.position for u in (*own_map.values(), *enemy_list)}
+        positions.update(mineral_fields or {})  # minerals are visible units in the game
     if army_count is None:
         army_count = sum(
             1 for u in own_map.values() if not u.is_structure and u.type_name not in NON_ARMY_TYPES
@@ -93,6 +107,13 @@ def snapshot(
         enemy_prev=enemy_prev or {},
         positions=positions,
         commands=tuple(commands),
+        effects=tuple(effects),
+        chat=tuple(chat),
+        minerals=minerals,
+        supply_used=supply[0],
+        supply_cap=supply[1],
+        mineral_fields=mineral_fields or {},
+        toggles=tuple(toggles),
         dead=frozenset(dead),
         army_count=army_count,
         terrain=terrain or OpenTerrain(),
@@ -142,7 +163,8 @@ class Game:
         self.cfg = cfg or config()
         self.sink = FakeSink()
         self.telemetry = MemoryTelemetry()
-        self.copilot = Copilot(self.cfg, self.sink, self.telemetry)
+        self.speaker = RecordingSpeaker()
+        self.copilot = Copilot(self.cfg, self.sink, self.telemetry, speaker=self.speaker)
         self.step_loops = step_loops or self.cfg.game.game_step
         self.loop = 100
         self.step_index = 0
@@ -152,6 +174,14 @@ class Game:
         self._echoes: list[ObservedCommand] = []
         self.human: list[ObservedCommand] = []
         self.dead: set[int] = set()
+        self.effects: list[EffectView] = []
+        self.chat: list[str] = []
+        self.minerals = 0
+        self.supply: tuple[float, float] = (0, 0)
+        self.mineral_fields: dict[int, Point] = {}
+        self.toggles: list[ObservedToggle] = []
+        self._toggle_echoes: list[ObservedToggle] = []
+        self.hotkeys: list[str] = []
 
     def add(self, *units: UnitView) -> None:
         for u in units:
@@ -186,14 +216,26 @@ class Game:
             commands=[*self._echoes, *self.human],
             enemy_prev=self._enemy_prev,
             dead=self.dead,
+            effects=self.effects,
+            chat=self.chat,
+            minerals=self.minerals,
+            supply=self.supply,
+            mineral_fields=self.mineral_fields,
+            toggles=[*self._toggle_echoes, *self.toggles],
         )
         before = len(self.sink.sent)
-        self.copilot.step(snap)
+        self.copilot.step(snap, self.hotkeys)
+        self.chat, self.hotkeys, self.toggles = [], [], []
         sent = self.sink.sent[before:]
-        self._echoes = [echo_of(tag, cmd, self.loop) for tag, cmd in sent]
+        # Unit commands echo as unit commands; autocast toggles echo as toggle actions (S3, and
+        # the macro scenario: 20 sent, 20 echoed).
+        self._echoes = [echo_of(tag, cmd, self.loop) for tag, cmd in sent if not cmd.toggle]
+        self._toggle_echoes = [
+            ObservedToggle(self.loop, cmd.ability_id, (tag,)) for tag, cmd in sent if cmd.toggle
+        ]
         for tag, cmd in sent:
-            if tag not in self.own:
-                continue
+            if tag not in self.own or cmd.toggle:
+                continue  # an autocast toggle does not change the unit's order
             if cmd.ability_id == STOP_STOP:
                 orders: tuple[OrderView, ...] = ()
             else:

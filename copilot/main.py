@@ -1,8 +1,10 @@
 """`copilot` command line (docs/design.md section 11).
 
 copilot preflight                      check SC2, the map folder and Simple64
+copilot keytest [--seconds 30]         show how each mouse button / key press is named
 copilot play [--race terran] [--vs zerg] [--difficulty Medium] [--map Simple64] [--config F]
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
+copilot scenario storm [--effect storm|bile] [--trials N]
 copilot spike [sN]                     Phase 0 spikes
 """
 
@@ -68,7 +70,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     from copilot.runner import run_copilot_game
 
     cfg = _load(args)
-    outcome = run_copilot_game(cfg, realtime=True)
+    outcome = run_copilot_game(cfg, realtime=True, interactive=True)
     return 1 if outcome.error else 0
 
 
@@ -80,13 +82,27 @@ def _cmd_scenario(args: argparse.Namespace) -> int:
     module = importlib.import_module(SCENARIOS[args.name][0])
     default = COMPARE_TRIALS if args.compare else DRILL_WAVES if args.drill else 1
     trials = args.trials if args.trials is not None else default
-    return int(module.run(cfg, compare=args.compare, trials=trials, gap=args.gap, drill=args.drill))
+    return int(
+        module.run(
+            cfg,
+            compare=args.compare,
+            trials=trials,
+            gap=args.gap,
+            drill=args.drill,
+            effect=args.effect,
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="copilot", description="SC2 Copilot")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("preflight", help="check that StarCraft II and the Simple64 map are in place")
+    keytest = sub.add_parser(
+        "keytest", help="show what the copilot sees when you press a mouse button or key"
+    )
+    keytest.add_argument("--seconds", type=float, default=30.0, help="how long to listen")
+    keytest.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     play = sub.add_parser("play", help="play a realtime game vs the computer with the copilot")
     play.add_argument("--race", help="your race (default: game.race in the config)")
@@ -96,7 +112,9 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     scenario = sub.add_parser("scenario", help="run an unattended scenario test")
-    scenario.add_argument("name", choices=sorted(SCENARIOS), metavar="NAME", help="banelings")
+    scenario.add_argument(
+        "name", choices=sorted(SCENARIOS), metavar="NAME", help=", ".join(sorted(SCENARIOS))
+    )
     scenario.add_argument(
         "--compare", action="store_true", help="alternate behavior on/off trials (5 each)"
     )
@@ -108,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
         "--drill",
         action="store_true",
         help="banelings: realtime waves near your base, for the manual grab-back check",
+    )
+    scenario.add_argument(
+        "--effect", choices=["storm", "bile"], help="storm: which effect to cast (default storm)"
     )
     scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
@@ -123,6 +144,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "preflight":
         return preflight.main()
+    if args.command == "keytest":
+        from copilot.control.hotkeys import run_keytest
+
+        return run_keytest(_load(args).hotkeys, args.seconds)
     if args.command == "play":
         return _cmd_play(args)
     if args.command == "scenario":

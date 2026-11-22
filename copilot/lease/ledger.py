@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.lease.models import Command, IssuedCommand
-from copilot.snapshot import ObservedCommand, distance
+from copilot.snapshot import ObservedCommand, ObservedToggle, distance
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -127,11 +127,36 @@ class CommandLedger:
                 self.stats.echo_loop_delta[observed.game_loop - record.loop] += 1
         return human, echo
 
+    def split_toggle(self, observed: ObservedToggle) -> tuple[set[int], set[int]]:
+        """(human tags, echo tags) of an observed autocast toggle; consumes matched records."""
+        human: set[int] = set()
+        echo: set[int] = set()
+        for tag in observed.unit_tags:
+            record = next(
+                (
+                    r
+                    for r in self._pending
+                    if r.tag == tag
+                    and r.command.toggle
+                    and r.command.ability_id == observed.ability_id
+                    and 0 <= observed.game_loop - r.loop <= self.match_loops
+                ),
+                None,
+            )
+            if record is None:
+                human.add(tag)
+            else:
+                self._pending.remove(record)
+                echo.add(tag)
+                self.stats.echoes += 1
+        return human, echo
+
     def _match(self, tag: int, observed: ObservedCommand) -> IssuedCommand | None:
         for record in self._pending:
             cmd = record.command
             if (
-                record.tag == tag
+                not cmd.toggle
+                and record.tag == tag
                 and cmd.ability_id == observed.ability_id
                 and 0 <= observed.game_loop - record.loop <= self.match_loops
                 and cmd.target_tag == observed.target_tag
@@ -153,6 +178,7 @@ class BurnySink:
     def __init__(self, bot: BotAI) -> None:
         self._bot = bot
         self._units: dict[int, Unit] | None = None
+        self._toggles: list[tuple[int, Unit]] = []  # (ability, unit), sent by flush()
 
     def begin_frame(self) -> None:
         self._units = None  # built on the first send of a frame
@@ -167,6 +193,9 @@ class BurnySink:
         unit = self._units.get(tag)
         if unit is None or not unit.is_mine:
             return False
+        if command.toggle:
+            self._toggles.append((command.ability_id, unit))
+            return True
         target: Point2 | Unit | None = None
         if command.target_point is not None:
             target = Point2(command.target_point)
@@ -175,3 +204,17 @@ class BurnySink:
             if target is None:
                 return False
         return bool(self._bot.do(UnitCommand(AbilityId(command.ability_id), unit, target=target)))
+
+    async def flush(self) -> None:
+        """Send the autocast toggles queued this step (an awaited request; only when there are
+        any). burnysc2 sends toggles with their own RequestAction, not through `do`."""
+        if not self._toggles:
+            return
+        from sc2.ids.ability_id import AbilityId
+
+        by_ability: dict[int, list[Unit]] = {}
+        for ability, unit in self._toggles:
+            by_ability.setdefault(ability, []).append(unit)
+        self._toggles = []
+        for ability, units in by_ability.items():
+            await self._bot.client.toggle_autocast(units, AbilityId(ability))

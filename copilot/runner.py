@@ -64,6 +64,7 @@ def run_copilot_game(
     scenario: ScenarioHooks | None = None,
     game_time_limit: int | None = None,
     print_summary: bool = True,
+    interactive: bool = False,
 ) -> GameOutcome:
     """Preflight (exit code 3 when SC2 or the map is missing), then one game against the
     configured Computer opponent."""
@@ -77,7 +78,7 @@ def run_copilot_game(
     run_dir = new_run_dir(run_prefix)
     (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
-    bot = CopilotBot(cfg, telemetry, scenario)
+    bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
     print(f"\n[copilot] run folder: {run_dir}", flush=True)
 
     opponent = Computer(
@@ -98,6 +99,8 @@ def run_copilot_game(
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
         telemetry.emit("error", error=error, traceback=traceback.format_exc())
+    finally:
+        bot.close()
 
     summary = bot.copilot.summary()
     outcome = GameOutcome(

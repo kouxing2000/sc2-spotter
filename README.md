@@ -2,7 +2,7 @@
 
 在 Mac 上本地运行的星际争霸 II 副驾驶：人和 bot 同时控制同一方，bot 只在触发条件出现时短暂接管单个兵做微操，人一下命令就交还；另外用中文语音提示运营。只用于 python-sc2 启动的本地对电脑局，所有状态和指令都走 Blizzard 官方 bot API。完整设计见 [`docs/design.md`](docs/design.md)。
 
-**当前阶段：Phase 1（核心租约 + `baneling_split`）已完成，闸门 G1 在 2026-11-22 通过；Phase 2 等 Steven 说开始。** 已有 `copilot preflight`、`play`、`scenario banelings` 和七个 spike（S1–S7）。进度见 [`docs/progress.md`](docs/progress.md)。
+**当前阶段：Phase 2（其余微操行为、控制面、自动运营）代码已完成，等闸门 G2 的人工部分。** Phase 1 的闸门 G1 在 2026-11-22 通过。 已有 `copilot preflight`、`play`、`scenario banelings` 和七个 spike（S1–S7）。进度见 [`docs/progress.md`](docs/progress.md)。
 
 **已暂停（2026-11-21）。** 这台 Mac 上的 StarCraft II 5.0.17 开不了 bot API，闸门 G0 是 BLOCKED。同一 build 的 Windows 版里有 API 的代码，计划在一台 Intel Mac 上用 Boot Camp 装 Windows 10 继续：装机步骤见 [`docs/manual-test.md`](docs/manual-test.md) 的“Windows 环境准备”，证据和恢复计划见 [`docs/progress.md`](docs/progress.md)。
 
@@ -74,7 +74,13 @@ uv run copilot play --vs zerg --difficulty Medium      # 对电脑打一局（re
 uv run copilot scenario banelings --compare            # 10 个陆战队对 4 个毒爆，拉散开 / 关各 5 次（闸门 G1）
 uv run copilot scenario banelings --compare --gap 6    # 毒爆从 6 格外冲来（默认 4）
 uv run copilot scenario banelings --drill              # realtime 练习：在你的基地外练抢回
+uv run copilot scenario storm --trials 5               # 敌方闪电风暴，effect_dodge 4 帧内躲
+uv run copilot scenario lowhp --trials 5               # 残血陆战队后撤（low_hp_retreat）
+uv run copilot scenario blink --trials 5               # 残血追猎闪回（blink_back，神族）
+uv run copilot scenario macro                          # 空闲农民、自动补给站、自动修理
 ```
+
+游戏里：鼠标前侧键（mouse5）开关副驾，后侧键（mouse4）静音；聊天命令 `!on`、`!off`、`!split off`、`!supply remind`、`!status` 等见 [`docs/manual-test.md`](docs/manual-test.md)。
 
 配置在 [`config/default.yaml`](config/default.yaml)，`--config my.yaml` 只需写要改的键。每局的证据在 `runs/<时间>/`：`events.jsonl`、`summary.json`、`config.snapshot.yaml`、`replay.SC2Replay`。
 

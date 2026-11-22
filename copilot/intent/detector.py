@@ -6,9 +6,14 @@ is first split by `CommandLedger.split`; the tags that match no ledger record ar
 
 Signal B (fallback): for each leased unit, its current order against the last command the bot
 sent it. A different ability, a different target unit, or a target point moved by more than
-`point_tolerance` means the human took over; so does going idle short of a move target. The
-first `order_grace_steps` steps after a command are skipped while it takes effect. On units
-without a lease, signal B is off by default (`intent.signal_b_unleased`): signal A already sees
+`point_tolerance` means the human took over. Two changes happen without any human and are not
+take-backs (storm scenario, 2026-11-22: 7 false take-backs in 3 trials, then 2 per 5): going
+idle (arrived, or stopped short when bumped), and an attack order while the bot had sent a
+move (auto-acquire once idle, or SC2 attack-moving a damaged idle unit toward the source).
+Those units are reported in `stalled` (unless idle at the bot's target), so the bot sends its
+command again. A human stop, attack or attack-move shows up in signal A (S3). The first
+`order_grace_steps` steps after a command are skipped while it takes effect. On units without
+a lease, signal B is off by default (`intent.signal_b_unleased`): signal A already sees
 their human commands, and natural order changes (auto-acquire, mining) would read as human ones.
 
 Selecting units is not a command (S3: selection produces no action), so it never counts.
@@ -29,7 +34,7 @@ from dataclasses import dataclass, field
 
 from copilot.config import IntentConfig
 from copilot.lease.ledger import CommandLedger
-from copilot.lease.models import MOVE_MOVE, Lease
+from copilot.lease.models import ATTACK_ATTACK, Lease
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
 SIGNAL_A = "A"
@@ -45,6 +50,9 @@ def group_size(observed: ObservedCommand, snap: Snapshot) -> int:
 class Detection:
     tags: set[int] = field(default_factory=set)  # units the human commanded (own units only)
     sources: dict[int, str] = field(default_factory=dict)  # tag -> "A" or "B"
+    details: dict[int, str] = field(default_factory=dict)  # tag -> which signal-B rule fired
+    # Leased units that went idle short of the bot's target or auto-acquired: re-send.
+    stalled: set[int] = field(default_factory=set)
     human_commands: list[ObservedCommand] = field(default_factory=list)
     # Leased units in a human group order: tag -> the latest such order (lease keeps running).
     group_kept: dict[int, ObservedCommand] = field(default_factory=dict)
@@ -103,36 +111,58 @@ class IntentDetector:
             if tag in result.tags or tag in result.group_kept or lease.following_group_order():
                 continue
             unit = snap.own.get(tag)
-            if unit is not None and self._overridden(unit, lease, snap):
+            if unit is None:
+                continue
+            if self._stalled(unit, lease, snap):
+                result.stalled.add(tag)
+                continue
+            why = self._override_reason(unit, lease, snap)
+            if why is not None:
                 result.tags.add(tag)
                 result.sources[tag] = SIGNAL_B
+                result.details[tag] = why
 
         if self.cfg.signal_b_unleased:
             self._unleased_changes(snap, leases, result, skip=set(echo_loops) | group_tags)
         return result
 
-    def _overridden(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+    def _stalled(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        """Idle short of the bot's move target, or attacking after a bot move: not the human."""
         issued = lease.last_issued
         if issued is None or snap.step - issued.step <= self.cfg.order_grace_steps:
             return False
-        sent = issued.command
-        order = unit.order
+        sent, order = issued.command, unit.order
         if order is None:
-            arrived = (
-                sent.ability_id == MOVE_MOVE
-                and sent.target_point is not None
+            return not (
+                sent.target_point is not None
                 and distance(unit.position, sent.target_point) <= self.cfg.arrive_tolerance
             )
-            return not arrived  # idle short of the target: the human pressed stop
+        return order.ability_id == ATTACK_ATTACK and sent.ability_id != ATTACK_ATTACK
+
+    def _override_reason(self, unit: UnitView, lease: Lease, snap: Snapshot) -> str | None:
+        """Which signal-B rule says the human took this leased unit over, or None."""
+        issued = lease.last_issued
+        if issued is None or snap.step - issued.step <= self.cfg.order_grace_steps:
+            return None
+        sent = issued.command
+        order = unit.order
+        if order is None or (
+            order.ability_id == ATTACK_ATTACK and sent.ability_id != ATTACK_ATTACK
+        ):
+            return None  # idle or the game's own attack: see _stalled
         if order.ability_id != sent.ability_id:
-            return True
+            kind = "point" if order.target_point else "unit" if order.target_tag else "none"
+            return f"ability {order.ability_id} target {kind} (sent {sent.ability_id})"
         if sent.target_tag is not None and order.target_tag != sent.target_tag:
-            return True
-        return (
+            return "target_unit"
+        if (
             sent.target_point is not None
             and order.target_point is not None
             and distance(order.target_point, sent.target_point) > self.cfg.point_tolerance
-        )
+        ):
+            moved = distance(order.target_point, sent.target_point)
+            return f"target_point moved {moved:.2f}"
+        return None
 
     def _unleased_changes(
         self, snap: Snapshot, leases: Mapping[int, Lease], result: Detection, skip: set[int]

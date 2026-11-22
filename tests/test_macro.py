@@ -1,0 +1,392 @@
+"""Auto-macro behaviors (deviation 36): idle_worker, auto_supply, auto_repair, and their modes."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from fakes import FakeSink, Game, config, snapshot, unit
+
+from copilot.config import seconds_to_loops
+from copilot.lease.ledger import CommandLedger
+from copilot.lease.models import Command, Lease, OrderSnapshot
+from copilot.macro.auto_repair import EFFECT_REPAIR_SCV, AutoRepair
+from copilot.macro.auto_supply import GATHERING, TERRANBUILD_SUPPLYDEPOT, AutoSupply
+from copilot.macro.idle_worker import HARVEST_GATHER_SCV, IdleWorker
+from copilot.overlay.draw import status_line
+from copilot.snapshot import ObservedToggle, OrderView, UnitView
+
+CFG = config()
+# idle_worker alone: auto_repair toggles also take macro lease slots.
+NO_REPAIR = config({"macro": {"auto_repair": {"mode": "off"}}})
+GATHER = next(iter(GATHERING))
+IDLE_LOOPS = seconds_to_loops(CFG.macro.idle_worker.idle_s)
+
+
+def cc(tag: int = 100, pos: tuple[float, float] = (30.0, 30.0), assigned: int = 12) -> UnitView:
+    return unit(
+        tag,
+        "COMMANDCENTER",
+        pos=pos,
+        is_structure=True,
+        assigned_harvesters=assigned,
+        ideal_harvesters=16,
+        radius=2.75,
+    )
+
+
+def scv(
+    tag: int, pos: tuple[float, float] = (32.0, 32.0), gathering: bool = False, **kw: object
+) -> UnitView:
+    orders = (OrderView(GATHER, target_tag=900),) if gathering else ()
+    return unit(tag, "SCV", pos=pos, orders=orders, **kw)  # type: ignore[arg-type]
+
+
+MINERALS = {900: (25.0, 30.0), 901: (25.0, 32.0), 950: (70.0, 70.0)}
+
+
+def lease(behavior: str, tag: int = 1) -> Lease:
+    return Lease(tag, behavior, 20, 100, 22, OrderSnapshot(None), "keep")
+
+
+# ---------------------------------------------------------------- defaults and modes
+
+
+def test_defaults_are_auto_with_keep_and_labels() -> None:
+    for cfg in CFG.macro.by_id().values():
+        assert cfg.mode == "auto" and cfg.restore == "keep" and cfg.label.isascii()
+    assert CFG.lease.macro_max_concurrent == 2
+
+
+def test_status_line_shows_modes() -> None:
+    line = status_line(True, {}, set(), 0, modes={"idle_worker": "auto", "auto_supply": "remind"})
+    assert "| work:auto supply:remind | leased 0" in line
+
+
+# ---------------------------------------------------------------- idle_worker
+
+
+def test_idle_worker_waits_idle_s_then_sends_to_minerals() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    own = [cc(), scv(1)]
+    assert worker.find_triggers(snapshot(own, loop=100, mineral_fields=MINERALS)) == []
+    assert (
+        worker.find_triggers(snapshot(own, loop=100 + IDLE_LOOPS - 1, mineral_fields=MINERALS))
+        == []
+    )
+    (request,) = worker.find_triggers(snapshot(own, loop=100 + IDLE_LOOPS, mineral_fields=MINERALS))
+    assert request.tag == 1 and request.macro and request.restore == "keep"
+    snap = snapshot(own, loop=100 + IDLE_LOOPS, mineral_fields=MINERALS)
+    command = worker.step(own[1], lease("idle_worker"), snap)
+    assert command == Command(HARVEST_GATHER_SCV, target_tag=901)  # nearest field at that base
+
+
+def test_idle_worker_prefers_a_base_with_room_and_skips_busy_or_building() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    full = cc(100, (30.0, 30.0), assigned=16)
+    room = cc(101, (70.0, 75.0), assigned=4)
+    lone = scv(1)
+    snap = snapshot([full, room, lone], mineral_fields=MINERALS)
+    assert worker.mineral_for(lone, snap) == 950
+    busy = IdleWorker(CFG.macro.idle_worker)
+    builders = [cc(), scv(1, gathering=True), scv(2, is_constructing=True)]
+    for loop in (100, 100 + IDLE_LOOPS):
+        assert busy.find_triggers(snapshot(builders, loop=loop, mineral_fields=MINERALS)) == []
+
+
+def test_idle_worker_remind_once_per_cooldown() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    own = [cc(), scv(1)]
+    worker.observe(snapshot(own, loop=100))
+    assert worker.remind(snapshot(own, loop=100 + IDLE_LOOPS)) == "idle_worker"
+    assert worker.remind(snapshot(own, loop=100 + IDLE_LOOPS + 10)) is None
+    later = 100 + IDLE_LOOPS + seconds_to_loops(CFG.macro.idle_worker.remind_cooldown_s)
+    assert worker.remind(snapshot(own, loop=later)) == "idle_worker"
+
+
+def test_macro_cap_two_and_no_army_needed_keep_restores_nothing() -> None:
+    game = Game(NO_REPAIR)
+    game.add(cc(), *[scv(t, (32.0, 30.0 + t)) for t in (1, 2, 3)])
+    game.mineral_fields = MINERALS
+    first: list[int] = []
+    for _ in range(IDLE_LOOPS // game.step_loops + 3):
+        _, sent = game.tick()
+        first = [t for t, c in sent if c.ability_id == HARVEST_GATHER_SCV]
+        if first:
+            break
+    assert len(first) == 2  # macro_max_concurrent, with no army at all
+    for _ in range(3):
+        game.tick()
+    releases = [e for e in game.telemetry.of("lease") if e["event"] == "release"]
+    assert releases and all(e["restore"] is None for e in releases)  # keep: nothing sent
+    assert len([c for _, c in game.sink.sent if c.ability_id == HARVEST_GATHER_SCV]) == 3
+
+
+def test_scv_the_human_parked_is_left_alone_for_human_park_s() -> None:
+    """Steven's game 2026-11-22: an SCV he moved to a build spot was pulled to mine."""
+    game = Game(NO_REPAIR)
+    game.add(cc(), scv(1))
+    game.mineral_fields = MINERALS
+    game.human_command(1, [1], (40.0, 40.0))  # SMART on the ground: walk there
+    game.own[1] = replace(game.own[1], orders=())  # arrived, waiting for the build order
+    park = seconds_to_loops(CFG.macro.idle_worker.human_park_s)
+    while game.loop < 100 + park - game.step_loops:
+        _, sent = game.tick()
+        assert not [c for _, c in sent if c.ability_id == HARVEST_GATHER_SCV]
+    # Once the park time is over it counts as idle, and gets the usual idle_s wait.
+    for _ in range(IDLE_LOOPS // game.step_loops + 3):
+        game.tick()
+    assert [c.ability_id for _, c in game.sink.sent] == [HARVEST_GATHER_SCV]
+
+
+def test_idle_after_a_build_or_a_mineral_click_is_not_parked() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    from fakes import observed
+
+    from copilot.macro.auto_supply import TERRANBUILD_SUPPLYDEPOT
+
+    worker.note_human_command(1, observed(90, TERRANBUILD_SUPPLYDEPOT, [1], (40.0, 40.0)), 90)
+    worker.note_human_command(2, observed(90, 1, [2], target=900), 90)  # right-click a mineral
+    worker.note_human_command(3, observed(90, 18, [3]), 90)  # hold: parked
+    own = [cc(), scv(1), scv(2, (33.0, 32.0)), scv(3, (34.0, 32.0))]
+    worker.observe(snapshot(own, loop=100, mineral_fields=MINERALS))
+    later = snapshot(own, loop=100 + IDLE_LOOPS, mineral_fields=MINERALS)
+    assert sorted(r.tag for r in worker.find_triggers(later)) == [1, 2]
+
+
+def test_idle_s_is_six_seconds_now() -> None:
+    assert CFG.macro.idle_worker.idle_s == 6.0  # Steven: 3 s was too short
+    assert CFG.macro.idle_worker.human_park_s == 60.0
+
+
+# ---------------------------------------------------------------- auto_supply
+
+
+def supply_snap(
+    left: float,
+    cap: float = 15,
+    minerals: int = 120,
+    own: list[UnitView] | None = None,
+    loop: int = 100,
+):  # type: ignore[no-untyped-def]
+    units = (
+        own
+        if own is not None
+        else [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True)]
+    )
+    return snapshot(units, minerals=minerals, supply=(cap - left, cap), loop=loop)
+
+
+def test_auto_supply_thresholds_minerals_and_placement() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    assert supply.find_triggers(supply_snap(left=4)) == []  # early threshold 3
+    assert supply.find_triggers(supply_snap(left=3, minerals=99)) == []
+    assert supply.find_triggers(supply_snap(left=3)) == [] and supply.placement_wanted
+    supply.placement = (34.0, 34.0)
+    (request,) = supply.find_triggers(supply_snap(left=3))
+    assert request.tag == 1  # mining and nearest the spot
+    assert supply.find_triggers(supply_snap(left=6, cap=46)) != []  # later: threshold 6
+    assert supply.find_triggers(supply_snap(left=0, cap=200)) == []
+
+
+def test_auto_supply_builds_once_then_waits() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    supply.placement = (34.0, 34.0)
+    snap = supply_snap(left=2)
+    builder = snap.own[1]
+    command = supply.step(builder, lease("auto_supply"), snap)
+    assert command == Command(TERRANBUILD_SUPPLYDEPOT, target_point=(34.0, 34.0))
+    assert supply.placement is None  # a fresh spot next time
+    assert supply.in_progress(supply_snap(left=2, loop=110))  # just ordered
+    walking = replace(builder, orders=(OrderView(TERRANBUILD_SUPPLYDEPOT, None, (34.0, 34.0)),))
+    assert supply.in_progress(supply_snap(left=2, own=[cc(), walking], loop=500))
+    depot = unit(300, "SUPPLYDEPOT", is_structure=True, build_progress=0.4)
+    assert supply.in_progress(supply_snap(left=2, own=[cc(), depot], loop=500))
+    assert not supply.in_progress(supply_snap(left=2, loop=500))
+
+
+def test_auto_supply_done_once_constructing() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    held = lease("auto_supply")
+    from copilot.lease.models import IssuedCommand
+
+    held.last_issued = IssuedCommand(1, Command(TERRANBUILD_SUPPLYDEPOT, (34.0, 34.0)), 100, 10)
+    snap = supply_snap(left=2)
+    snap = snap.__class__(**{**snap.__dict__, "step": 11})
+    assert not supply.done(scv(1, gathering=True), held, snap)
+    assert supply.done(scv(1, is_constructing=True), held, snap)
+
+
+def test_auto_supply_remind_keys() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    assert supply.remind(supply_snap(left=0)) == "supply_blocked"
+    assert supply.remind(supply_snap(left=3, loop=500)) == "supply_soon"
+    assert supply.remind(supply_snap(left=3, loop=510)) is None  # cooldown
+
+
+# ---------------------------------------------------------------- auto_repair
+
+
+def test_auto_repair_toggles_each_scv_once_and_respects_the_human() -> None:
+    repair = AutoRepair(CFG.macro.auto_repair)
+    own = [cc(), scv(1), scv(2), scv(3)]
+    assert [r.tag for r in repair.find_triggers(snapshot(own))] == [1, 2, 3]
+    command = repair.step(own[1], lease("auto_repair", 1), snapshot(own))
+    assert command == Command(EFFECT_REPAIR_SCV, toggle=True)
+    repair.note_human_toggles(EFFECT_REPAIR_SCV, [2])
+    repair.note_human_toggles(999, [3])  # another ability: ignored
+    assert [r.tag for r in repair.find_triggers(snapshot(own))] == [3]
+
+
+def test_auto_repair_remind_for_unrepaired_damage() -> None:
+    repair = AutoRepair(CFG.macro.auto_repair)
+    hurt = replace(cc(), health_percentage=0.5)
+    assert repair.remind(snapshot([hurt, scv(1)])) == "repair"
+    fixing = replace(scv(2), orders=(OrderView(EFFECT_REPAIR_SCV, target_tag=100),))
+    fresh = AutoRepair(CFG.macro.auto_repair)
+    assert fresh.remind(snapshot([hurt, fixing])) is None
+
+
+def test_toggle_goes_through_the_ledger_and_echoes_are_filtered() -> None:
+    sink = FakeSink()
+    ledger = CommandLedger(sink, {1}.__contains__, 8)
+    assert ledger.issue(1, Command.toggle_autocast(EFFECT_REPAIR_SCV), 100, 10) is not None
+    assert ledger.issue(2, Command.toggle_autocast(EFFECT_REPAIR_SCV), 100, 10) is None  # no lease
+    echo = ObservedToggle(100, EFFECT_REPAIR_SCV, (1,))
+    assert ledger.split_toggle(echo) == (set(), {1})
+    assert ledger.split_toggle(ObservedToggle(102, EFFECT_REPAIR_SCV, (1,))) == ({1}, set())
+
+
+def test_human_toggle_in_the_pipeline_reaches_auto_repair() -> None:
+    game = Game()
+    game.add(cc(), scv(1), scv(2), scv(3))
+    game.toggles = [ObservedToggle(99, EFFECT_REPAIR_SCV, (3,))]
+    game.tick()
+    repair = game.copilot.behaviors["auto_repair"]
+    assert isinstance(repair, AutoRepair) and repair.human_toggled == {3}
+    assert game.telemetry.of("human_toggle")[0]["tags"] == [3]
+    for _ in range(4):
+        game.tick()
+    toggled = {t for t, c in game.sink.sent if c.toggle}
+    assert toggled == {1, 2}
+
+
+# ---------------------------------------------------------------- modes in the pipeline
+
+
+def test_remind_mode_speaks_instead_of_acting_and_off_is_silent() -> None:
+    game = Game()
+    game.add(cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True))
+    game.minerals, game.supply = 150, (13, 15)
+    game.chat = ["!supply remind", "!repair off", "!work off"]
+    game.tick()
+    assert game.copilot.switches.mode("auto_supply") == "remind"
+    held = game.copilot.manager.leases.values()
+    assert not [lease for lease in held if lease.behavior == "auto_supply"]
+    spoken = [text for text, _ in game.speaker.lines]
+    assert "快卡人口了" in spoken and "自动补给站：提醒" in spoken
+    game.chat = ["!supply off"]
+    game.tick()
+    before = len(game.speaker.lines)
+    for _ in range(10):
+        game.tick()
+    assert len(game.speaker.lines) == before
+    assert game.telemetry.of("control")[-1]["mode"] == "off"
+
+
+# ---------------------------------------------------------------- repair duty (Steven, 2026-11-22)
+
+
+def tank(tag: int, pos: tuple[float, float], hp: float = 1.0) -> UnitView:
+    return unit(tag, "SIEGETANK", pos=pos, is_mechanical=True, health_percentage=hp, radius=0.875)
+
+
+def test_idle_scv_with_the_tanks_is_on_repair_duty_not_idle() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    escort = scv(1, (80.0, 80.0))
+    lonely = scv(2, (60.0, 60.0))
+    own = [cc(), tank(500, (82.0, 80.0)), escort, lonely]
+    worker.observe(snapshot(own, loop=100, mineral_fields=MINERALS))
+    later = snapshot(own, loop=100 + IDLE_LOOPS, mineral_fields=MINERALS)
+    assert [r.tag for r in worker.find_triggers(later)] == [2]
+
+
+def repair_game(hp: float = 0.5) -> Game:
+    game = Game(NO_WORK)
+    game.minerals = 200
+    game.mineral_fields = MINERALS
+    near, far = scv(1, (30.0, 33.0), gathering=True), scv(2, (36.0, 33.0), gathering=True)
+    game.add(replace(cc(), health_percentage=hp), near, far)
+    return game
+
+
+NO_WORK = config({"macro": {"idle_worker": {"mode": "off"}, "auto_supply": {"mode": "off"}}})
+
+
+def test_pull_a_miner_to_repair_a_building_at_home_then_back_to_mining() -> None:
+    game = repair_game()
+    _, sent = game.tick()
+    repairs = [(t, c) for t, c in sent if c.ability_id == EFFECT_REPAIR_SCV and not c.toggle]
+    assert repairs == [(1, Command(EFFECT_REPAIR_SCV, target_tag=100))]  # one, the nearest miner
+    lease = game.copilot.manager.leases[1]
+    assert lease.restore == "prior" and lease.max_loops == seconds_to_loops(30.0)
+    game.tick()
+    game.own[100] = replace(game.own[100], health_percentage=1.0)  # repaired
+    _, sent = game.tick()
+    assert (1, Command(GATHER, target_tag=900)) in sent  # back to its mineral
+    assert 1 not in game.copilot.manager.leases
+
+
+def test_repair_stops_when_minerals_run_low() -> None:
+    game = repair_game()
+    game.minerals = 49
+    _, sent = game.tick()
+    assert not [c for _, c in sent if c.ability_id == EFFECT_REPAIR_SCV and not c.toggle]
+    game.minerals = 200
+    # The autocast-toggle leases of the first step left both SCVs in the 1 s cooldown.
+    for _ in range(15):
+        game.tick()
+        if 1 in game.copilot.manager.leases:
+            break
+    assert game.copilot.manager.leases[1].restore == "prior"
+    game.minerals = 10
+    _, sent = game.tick()
+    assert 1 not in game.copilot.manager.leases  # done: broke, back to mining
+    assert (1, Command(GATHER, target_tag=900)) in sent
+
+
+def test_escort_scv_repairs_the_tank_and_stays_with_it() -> None:
+    game = Game(NO_WORK)
+    game.minerals = 200
+    game.add(
+        cc(),
+        tank(500, (80.0, 80.0), hp=0.4),
+        scv(1, (81.5, 80.0)),
+        scv(2, (30.0, 33.0), gathering=True),
+    )
+    _, sent = game.tick()
+    repairs = [(t, c) for t, c in sent if c.ability_id == EFFECT_REPAIR_SCV and not c.toggle]
+    assert repairs == [(1, Command(EFFECT_REPAIR_SCV, target_tag=500))]
+    assert game.copilot.manager.leases[1].restore == "keep"
+    game.own[500] = replace(game.own[500], health_percentage=1.0)
+    _, sent = game.tick()
+    assert 1 not in game.copilot.manager.leases and not [t for t, _ in sent if t == 1]
+
+
+def test_no_miner_is_pulled_across_the_map() -> None:
+    game = Game(NO_WORK)
+    game.minerals = 200
+    game.add(cc(), tank(500, (80.0, 80.0), hp=0.4), scv(2, (30.0, 33.0), gathering=True))
+    for _ in range(3):
+        _, sent = game.tick()
+        assert not [c for _, c in sent if c.ability_id == EFFECT_REPAIR_SCV and not c.toggle]
+
+
+def test_keep_after_a_group_order_restores_the_group_order() -> None:
+    from copilot.lease.manager import restore_command
+
+    held = Lease(1, "auto_repair", 10, 100, 600, OrderSnapshot(None), "keep")
+    snap = snapshot([scv(1)])
+    assert restore_command(held, snap) is None
+    held.prior = OrderSnapshot(1, None, (60.0, 60.0))  # the human's group right-click
+    held.group_order_step = 12
+    assert restore_command(held, snap) == Command(1, target_point=(60.0, 60.0))

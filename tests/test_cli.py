@@ -51,7 +51,9 @@ def test_bad_cli_value_is_rejected_before_preflight(
 def test_scenario_options(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, object] = {}
 
-    def fake_run(cfg: object, *, compare: bool, trials: int, gap: float | None, drill: bool) -> int:
+    def fake_run(
+        cfg: object, *, compare: bool, trials: int, gap: float | None, drill: bool, **_: object
+    ) -> int:
         seen.clear()
         seen.update(compare=compare, trials=trials, gap=gap, drill=drill)
         return 0

@@ -6,10 +6,31 @@ These modules are the test rig, not the copilot: they spawn units and order the 
 the copilot's CommandLedger.
 """
 
-# name -> (module, one-line description). Each module has run(cfg, compare=..., trials=...).
+# name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
+# ignores the CLI options it does not use.
 SCENARIOS: dict[str, tuple[str, str]] = {
     "banelings": (
         "scenarios.banelings",
         "10 marines vs 4 banelings; --compare: baneling_split on/off, 5 trials each",
+    ),
+    "storm": (
+        "scenarios.storm",
+        "enemy storm (or --effect bile) on idle marines; effect_dodge within 4 frames",
+    ),
+    "lowhp": (
+        "scenarios.lowhp",
+        "a hurt marine under attack: low_hp_retreat backs it off within max_duration_s",
+    ),
+    "blink": (
+        "scenarios.blink",
+        "a hurt, shieldless stalker under attack (plays Protoss): blink_back blinks it away",
+    ),
+    "macro": (
+        "scenarios.macro",
+        "idle SCVs get jobs, a supply depot is built in time, a damaged CC is repaired",
+    ),
+    "join": (
+        "scenarios.join",
+        "idle marines near a fight join it (auto_join), marines far away stay",
     ),
 }

@@ -1,0 +1,29 @@
+# Voice lines (docs/design.md section 8). Mandarin; {name} and {state} are filled in by the code.
+copilot_on: 副驾开启
+copilot_off: 副驾关闭
+voice_on: 语音开启
+behavior_on: "{name}开"
+behavior_off: "{name}关"
+status: "副驾{state}：{behaviors}"
+unknown_command: 命令没听懂
+"on": 开     # quoted: bare on/off are booleans in YAML 1.1
+"off": 关
+mode_set: "{name}：{mode}"
+modes:
+  "off": 关
+  remind: 提醒
+  auto: 自动
+reminders:
+  idle_worker: 有农民闲着
+  supply_soon: 快卡人口了
+  supply_blocked: 卡人口！
+  repair: 有建筑受伤，记得修
+names:
+  effect_dodge: 躲技能
+  baneling_split: 拉散
+  low_hp_retreat: 后撤
+  blink_back: 闪烁
+  auto_join: 参战
+  idle_worker: 空闲农民
+  auto_repair: 自动修理
+  auto_supply: 自动补给站

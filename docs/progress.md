@@ -675,3 +675,396 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
   - 自动修理是“切换”，现在的状态可能看不到；
   - G2 还没有这三项的验收标准。
 - 什么时候提交：等 Steven 说。
+
+## Phase 2 — 开始（2026-11-22）
+
+- Steven 说开始 Phase 2：原话 "go"，经主会话转达。
+- Phase 1 先在 worktree 分支 `claude/heuristic-bell-b1821e` 提交成一个检查点：d3e3bfa（他选了“Commit Phase 1 now”）。没有 push，也没有合并。
+
+**开工前 Steven 的回答**（2026-11-22，在本会话里用选择题问的）
+
+- 热键：选 “Side buttons + chat”。
+  - `mouse5` 是总开关，`mouse4` 是语音静音，和设计第 7 节的默认一样。
+  - 切换各个行为用聊天命令。`F13`–`F16` 不用：这台笔记本没有这几个键。
+  - S6 证明了 SC2 在前台时，pynput 能收到 `mouse4` / `mouse5`（Windows 上是 `Button.x1` / `Button.x2`），而 SC2 自己对这两个键没有反应。
+- `effect_dodge`：选 “Start of Phase 2”，Phase 2 第一个做，连同第 10 节的 `storm` 场景。
+- 自动运营行为的 `remind` 档：选 “Minimal voice now”。Phase 2 先做一个最小的中文语音：用 S6 验证过的 SAPI 方式，限频。Phase 3 再换成完整的语音队列。
+
+**Phase 2 的顺序**
+
+1. `effect_dodge` 和 `storm` 场景。
+2. `low_hp_retreat`、`blink_back` 和它们的场景。
+   - `blink_back` 只对神族追猎者有用，Steven 玩人族，场景要用 `--race protoss` 跑。
+3. 聊天命令、侧键热键、总开关（kill switch）。
+4. 最小语音：开关状态的播报和 `remind` 档要用。
+5. 三个自动运营行为：`idle_worker`、`auto_repair`、`auto_supply`，各有 off / remind / auto 三档（偏差第 36 条）。
+6. 恢复策略 prior / idle / hold：Phase 1 已经实现，也有单测（`tests/test_lease_manager.py`）。
+7. 闸门 G2：自动部分先跑，然后把人工步骤写进 `docs/manual-test.md`。
+
+### Phase 2 第 1 步：`effect_dodge` 和 `storm` 场景（2026-11-22）
+
+**做了什么**
+
+- `copilot/micro/behaviors/effect_dodge.py`：
+  - 触发：己方地面非建筑单位，在敌方危险效果的半径 + 单位半径 + `margin`（0.5）以内。
+  - 每步：离开最近的危险点，走到所有危险区之外的位置。安全点照第 6 节的扇形（±30/60/90°）找。如果每个方向都会落进另一块危险区，再试 1.5 倍、2 倍的距离。
+  - 结束：离每块危险区都比触发边界再远 `done_extra`（0.5）。
+  - 默认值：优先级 100，emergency，最长 1.5 秒，恢复 `prior`，`min_human_quiet_ms` 0。标签 `AI-dodge`，红色。
+- 危险效果表 `threats.effects`：
+  - 四项，名字都在加载时对照 burnysc2 7.3.0 检查过：`PSISTORMPERSISTENT` 1.5、`RAVAGERCORROSIVEBILECP` 0.5、`NUKEPERSISTENT` 8.0、`LURKERMP` 0.5。
+  - 这些半径待核实，只在观测报告的半径是 0 时才用；观测里有半径时，以观测为准（守则 3）。
+- `scenarios/storm.py`（`copilot scenario storm [--effect storm|bile] [--trials N]`）：
+  - 每次试验：8 个陆战队，6 格外一个敌方高阶圣堂武士，满能量，在 `debug_control_enemy` 下对陆战队中心放闪电风暴。
+  - 开局先开了 `debug_tech_tree` 和 `debug_upgrade`，闪电风暴放得出来。没测过不开这两项行不行。
+  - `--effect bile` 改用破坏者的腐蚀胆汁，不需要研究。
+  - 场景共用的函数挪到了 `scenarios/common.py`。
+- 测试：`tests/test_effect_dodge.py` 12 个。
+
+**`storm` 场景结果**（最终代码，各 5 次）
+
+| 运行目录 | 每次从看到闪电到第一条躲闪指令（帧） | 平均存活（共 8 个） | 判定 |
+| --- | --- | --- | --- |
+| `runs/scenario-storm-20261122-131441` | 0 0 0 0 0 | 8.0 | PASS |
+| `runs/scenario-storm-20261122-131518` | 0 0 0 0 0 | 7.6 | PASS |
+
+- 验收标准是第 10 节的“触发后 4 帧内发出躲闪指令”。第一条躲闪指令就在第一次观测到闪电的同一步发出（0 帧）。
+- `on_step` p95 约 2.8 ms，没有租约超过 `max_loops`。
+- 同一时间的 `scenario banelings --compare`（`runs/scenario-banelings-20261122-131554`）：开 / 关 4.4 / 0.0，+4.4，PASS，误判的抢回 0 次。
+
+**场景暴露的问题：信号 B 误判，已改**
+
+- 第一次跑 storm 时没有人操作，却有 3 次“人类抢回”（`runs/scenario-storm-20261122-130429`），全是信号 B。为了查原因，信号 B 现在会把是哪条规则判的写进释放事件（`signal_detail`）。
+- 原因有三种，都是游戏自己的行为：
+  - 躲闪的陆战队被挤住、停在离目标点不到的地方，变成空闲，被当成人类按了停止；
+  - 空闲以后自动索敌，命令变成对单位的攻击；
+  - 停在闪电里挨打时，SC2 让它朝伤害来源 attack-move（命令是对一个点的 `ATTACK_ATTACK`）。
+- 改法：
+  - 被租用的单位如果空闲（而且不在 bot 的目标点上），或者在 bot 发了移动之后出现攻击命令，就不算抢回，而算“卡住”（`Detection.stalled`）。这一步 bot 重发行为的指令，不按“和上一条一样”跳过。
+  - 人类的停止、攻击、attack-move 都会出现在信号 A 里：S3 看到过，B 局和两轮练习里每一次人类命令也都是这样。
+- 效果：
+  - 误判从 3 次中的 7 次（3 次试验），降到 10 次试验共 1 次（约 100 次租约）。
+  - 卡住的兵重新拿到指令，storm 的平均存活从 5.7 升到 7.6–8.0。
+- 剩下的那 1 次是 `target_point moved 1.13`：bot 的移动目标在游戏里被改了 1.13（容差 0.75），多半是 SC2 把一个不好走到的目标点挪了一下。记为已知问题，没有调大容差。
+
+**与设计文档的偏差（守则 9）**
+
+37. **第 5 节 信号 B 收窄**：
+    - 被租用的单位空闲，或者在 bot 发了移动之后出现攻击命令，都不再算抢回。不在 bot 目标点上时算“卡住”，重发 bot 的指令（`arrive_tolerance` 现在用来分“到了”和“卡住”）。
+    - 设计原文“单位变为空闲……否则视为人类发了 stop”不再成立。
+    - 理由：storm 场景里，这几种变化都是游戏自己造成的。人类的这些命令都出现在信号 A 里（S3 的结论 (a)）。
+38. **第 6 节 `effect_dodge` 的细节**：
+    - “已在所有危险区外 + 0.5”取成“比触发边界再远 `done_extra`”。这样刚出来的兵不会在边界上就被释放、又被恢复的命令带回去。
+    - 找不到安全点时，再试 1.5 倍、2 倍的距离。
+    - 观测报告的半径优先，配置里的半径只是后备。
+    - 第 10 节的 `storm` 场景里加了 `--effect bile` 作后备，结果没用上：闪电风暴放得出来。
+
+### Phase 2 第 2 步：`low_hp_retreat`、`blink_back` 和它们的场景（2026-11-22）
+
+**做了什么**
+
+- 快照里多了三项：
+  - 单位的 `ground_range`（武器对地射程，来自 game data；打不了地面时是 0）；
+  - `shield`；
+  - 我方已研究的升级（`Snapshot.upgrades`）。
+- `low_hp_retreat`（`copilot/micro/behaviors/low_hp_retreat.py`）：
+  - 适用：远程地面单位，`ground_range ≥ 4`。
+  - 触发：血量低于 0.35，而且有敌人在自己的射程 + 1 以内（边到边量，和 SC2 量射程的方式一样）。
+  - 每步：走到己方军队重心后方 2 格（背离敌人）。有医疗艇时，优先去最近的医疗艇。
+  - 结束：每个能打地面的敌人都在它的射程 + 2 以外。
+  - 默认值：优先级 50，最长 2 秒，恢复 `idle`。标签 `AI-retreat`。
+- `blink_back`（`copilot/micro/behaviors/blink_back.py`）：
+  - 适用：追猎者。要研究过 `BLINKTECH`，查快照里的升级，不每步去问可用技能。
+  - 触发：护盾低于 1（`shield_below`，等于 0 的意思），而且血量低于 0.5。
+  - 每步：朝背离最近敌人的方向放一次 `EFFECT_BLINK_STALKER`（1442），距离 8（待核实）。
+  - 冷却在本地按单位记，7 秒（待核实）。
+  - 结束：发出指令后的下一步。默认值：优先级 80，最长 0.3 秒，恢复 `idle`。标签 `AI-blink`。
+- 四个微操行为现在都做完了。状态行显示 `dodge:on split:on retreat:on blink:on`。
+- 场景（`scenarios/lowhp.py`）：
+  - 每次试验：5 个己方单位，其中一个（受害者）的血量设成 30%。8 格外生成 3 个敌方陆战队，冲向这一组。
+  - `copilot scenario lowhp`：人族，陆战队，应该由 `low_hp_retreat` 接管。
+  - `copilot scenario blink`：神族，追猎者，受害者的护盾也打掉，应该由 `blink_back` 接管。开了 `debug_tech_tree` 和 `debug_upgrade`，Blink 已研究。
+- 测试：`tests/test_retreat_blink.py` 共 11 个。
+
+**场景结果**（各 5 次，第 10 节“触发后撤，且租约在 max_duration_s 内结束”）
+
+| 场景 | 运行目录 | 结果 |
+| --- | --- | --- |
+| `lowhp` | `runs/scenario-lowhp-20261122-133717` | PASS。5 次都由 `low_hp_retreat` 接管，租约 18–30 个 loop（上限 45），离敌人从 6.5 变成 7.7–8.0 |
+| `blink` | `runs/scenario-blink-20261122-132440` | PASS。5 次都由 `blink_back` 接管，每次闪了 8.0，离敌人从 7.3 变成 14.5，租约 4 个 loop（上限 7） |
+
+- 跑的过程中改了：
+  - debug 设不了护盾正好为 0（设成 0 时，游戏里护盾还是满的 80），所以场景设成 0.5，行为把“低于 1”当作 0。
+  - 场景每步先于副驾运行，第一次看到租约时，闪烁已经发生了。所以改成用租约开始前一步的位置来量。
+- 有一次 `lowhp` 的 SC2 启动没连上（`TimeoutError: Websocket`，0 步），重跑就通过了。这是 Phase 0 记下的启动问题，和代码无关。
+
+### Phase 2 第 3、4 步：聊天命令、侧键热键、总开关、最小语音（2026-11-22）
+
+**做了什么**
+
+- 聊天命令（`copilot/control/chat.py`）：
+  - 第 7 节的全部命令：`!on` / `!off`；`!dodge` / `!split` / `!retreat` / `!blink`，后面跟 `on|off`；`!voice on|off`；`!status`。不认识的命令播报“命令没听懂”。
+  - 只读自己这一方的消息（S5）。不以 `!` 开头的是普通聊天，不理。
+- 热键（`copilot/control/hotkeys.py`）：
+  - 按 Steven 的选择：`mouse5` 是总开关，`mouse4` 是语音静音，各个行为不绑键（配置里是 `null`），用聊天命令切换。
+  - pynput 的监听线程只往队列里放动作名，每步由流水线取走（守则 5）。
+  - 配置 `hotkeys` 里任何一项也可以改成键盘键（f1–f24、a–z、0–9）。名字不认识或两个动作用同一个键，加载时报错。
+- 总开关：
+  - 聊天命令和热键都在流水线的 Controls 那一步生效，也就是同一步的 tick 之前。所以 `!off` 或者按 `mouse5`，所有租约都在同一帧以 DISABLED 结束（按各自的策略恢复），之后不再接管。这是闸门 G2 的“kill switch 按下后同一帧内无任何租约”，有单测。
+  - 关的时候播报“副驾关闭”，开的时候播报“副驾开启”。
+- 最小语音（`copilot/coach/voice.py`）：
+  - Windows 用 S6 的做法：PowerShell 跑固定的 System.Speech 脚本，要说的文字放在环境变量里。macOS 用 `say`。
+  - 同时只播一句。开关的播报（urgent）会打断正在播的句子；别的句子如果正在播或离上一句不到 `min_gap_s`（2.5 秒），就丢掉。只用 Popen 启动，从不等待。
+  - 文案放在 `config/messages.zh.yaml`。注意 YAML 1.1 里不加引号的 `on`/`off` 会变成布尔值，所以这两个键加了引号，有回归测试。
+  - Phase 3 再换成完整的语音队列。
+- 状态行静音时，末尾多一段 ` | voice:off`。
+- 语音和热键只在有人操作时打开（`copilot play` 和 `--drill`）。无人值守的场景不说话，也不监听按键。
+- 测试：`tests/test_controls.py` 共 25 个。pytest 一共 331 个，全部通过。
+- 冒烟测试：不需要人跑了一波练习（`runs/drill-banelings-20261122-134215`）。监听器起来了，绑定是 `{mouse5: master, mouse4: mute}`，没有报错；游戏和进程都正常退出。按键和语音要等 Steven 在 G2 人工测试里确认。
+
+**与设计文档的偏差（守则 9）**
+
+39. **第 6 节 `blink_back` 的“护盾 = 0”**：取成“护盾低于 `shield_below`（1.0）”。理由：debug 设不了护盾正好为 0；真实对局里不到 1 点护盾和 0 没有区别。
+40. **第 7 节 热键**：
+    - 只绑了 `mouse5` 和 `mouse4`，F13–F16 不用（Steven 2026-11-22 的选择）。
+    - macOS 上侧键要用 S6 的事件 tap（偏差第 4 条），还没搬进 `copilot/`，所以在 Mac 上侧键绑定不启动（会提示），只能用聊天命令。
+    - `!status` 播报全部开关。
+41. **第 8 节 语音**：
+    - Phase 2 先做了最小版本：一次一句，开关的播报能打断，其余的限频，超出就丢，不排队。
+    - Windows 的语音参数（`windows_culture`、`windows_rate`）是新加的配置项（偏差第 16 条说过要按系统分两组）。
+
+### Phase 2 第 5 步：三个自动运营行为（2026-11-22）
+
+**做了什么**（`copilot/macro/`）
+
+- 共同的部分：
+  - 三个行为都是普通的 Behavior，经租约和 `CommandLedger` 下指令。
+  - 默认 `mode: auto`（Steven 要的）。`remind` 档只播报，`off` 档什么都不做。
+  - 聊天命令切换：`!work`、`!repair`、`!supply`，后面跟 `off|remind|auto`。`!status` 也会播报这三项。
+  - 状态行多了一段：`| work:auto repair:auto supply:auto |`。
+  - 标签和颜色：`AI-work` 绿、`AI-repair` 黄、`AI-supply` 浅蓝。
+- `idle_worker`：
+  - SCV 空闲满 `idle_s`（3 秒）后，派去最近一个还有空位的基地采矿（`HARVEST_GATHER_SCV`）。判断“有空位”用 `assigned_harvesters` < `ideal_harvesters`，和 burnysc2 的 `distribute_workers` 一样。没有空位就去最近的基地。
+  - 人类 5 秒内命令过的 SCV 不碰（`min_human_quiet_ms` 5000），也许是他故意停在那里的。
+- `auto_supply`：
+  - 触发：`supply_cap` < 200；剩余人口早期 ≤ 3，`supply_cap` 到 31 以后 ≤ 6（31 待定）；没有补给站在建或刚下令；晶矿 ≥ 100。
+  - 租一个正在采矿、手里没拿着矿的 SCV，去造补给站（`TERRANBUILD_SUPPLYDEPOT`）。
+  - 位置：从出生点朝背离矿区和坡道的方向走 7 格，在那附近用 burnysc2 的 `find_placement` 找。这是一次异步查询，由 `CopilotBot` 在流水线之外做，只在需要造补给站的时候查。用时记在 `placement` 事件里。
+  - SCV 一开工，租约就结束（恢复 `keep`）。补给站造完，SCV 空闲了，由 `idle_worker` 送回去采矿。
+- `auto_repair`：
+  - 对每个 SCV 打开 SC2 自带的修理自动施放。切换走 `CommandLedger`；`BurnySink.flush` 在这一步之后用 burnysc2 的 `client.toggle_autocast` 发出去；切换的回声单独过滤（`split_toggle`）。
+  - 人类自己切换过的 SCV（观测里的人类 `toggle_autocast`），之后不再碰。
+  - 从 auto 切到 off 时，已经打开的自动施放不会再关上。
+- 加了恢复策略 `keep`：结束时什么都不发，单位接着干它的事（采矿、造建筑）。
+- 加了 `lease.macro_max_concurrent`（2）：运营类租约单独计数；审核规则 5 的 `max_concurrent` 和 `max_fraction` 只数微操类租约。
+- 测试：`tests/test_macro.py` 16 个。pytest 一共 347 个，全部通过；ruff、`ruff format --check`、mypy（也加 `--platform darwin`）都通过。
+
+**`macro` 场景**（`copilot scenario macro`，`runs/scenario-macro-20261122-140243`）
+
+| 部分 | 结果 |
+| --- | --- |
+| 空闲农民 | PASS：生成的 3 个空闲 SCV 分别在 3.21、3.21、3.30 秒后去采矿（`idle_s` 3.0） |
+| 补给站 | PASS：0:10 开工，0:31 造完，始终只有一个在建；人口上限 15 → 23；造的 SCV 在造完 3.84 秒后回去采矿 |
+| 修理 | **FAIL**：15 次自动施放切换都发出去了，也都有回声；但指挥中心被打到 50%（750）以后，20 秒里血量一直没涨 |
+
+- 跟着查了一次（临时脚本，`runs/check-repair-idle-20261122-140337`）：
+  - 把 `idle_worker` 关掉，在受伤的指挥中心旁边放一个空闲的 SCV。
+  - 自动施放打开后，这个 SCV 3.6 秒内就开始修（它的命令变成 `EFFECT_REPAIR_SCV`）。指挥中心的血量从 794 涨到 1094（约 21 点/秒）。
+- 结论：
+  - 通过 raw API 切换自动施放是有效的。
+  - 但 SC2 的自动修理只让空闲的 SCV 去修，不会让正在采矿的 SCV 停下来修；而 `idle_worker` 3 秒内就会把空闲的 SCV 派去采矿。所以实战里自动施放很少能修到东西。
+  - 要真正做到“自动修理”，得自己写：租附近一个正在采矿的 SCV 去修，修好再回去采矿，并设一个最低矿量。这会花矿，也会让 SCV 离开矿区。Steven 选了这样做，见下一节。
+
+**最终代码上重跑全部场景**（2026-11-22 14:04–14:05，运营行为都开着）
+
+| 场景 | 运行目录 | 结果 |
+| --- | --- | --- |
+| `banelings --compare` | `runs/scenario-banelings-20261122-140416` | PASS：开 / 关 3.8 / 0.0，+3.8，误判的抢回 0 次 |
+| `storm --trials 5` | `runs/scenario-storm-20261122-140439` | PASS：每次 0 帧，平均存活 7.8 / 8；信号 B 误判 1 次（2%） |
+| `lowhp --trials 5` | `runs/scenario-lowhp-20261122-140503` | PASS |
+| `blink --trials 5` | `runs/scenario-blink-20261122-140523` | PASS |
+| `macro` | `runs/scenario-macro-20261122-140243` | 空闲农民、补给站 PASS；修理 FAIL（见上）。拉矿工修理以后重跑，PASS（见下一节） |
+
+**闸门 G2**（设计第 12 节）
+
+- 设计里的标准：
+  - 【需人工】对 Medium / Hard 电脑实打 3 局。
+  - kill switch 按下后，同一帧内没有任何租约。
+  - 记下每个行为的抢回率，超过 30% 的要调参或者默认关掉。
+- 自动部分：
+  - kill switch 同一帧清空所有租约：单测通过（`tests/test_controls.py::test_kill_switch_ends_every_lease_in_the_same_frame`，以及热键版本）。
+  - 每个行为一个场景：都通过，只有 `auto_repair` 例外（见上）。
+- 人工部分：还没做。步骤写在 `docs/manual-test.md` 的“Phase 2 — 闸门 G2 人工部分”。
+- 偏差第 36 条说过，设计的 G2 里没有三个运营行为的标准。建议的标准：用上面的 `macro` 场景，人工那几局里再看有没有干扰。要 Steven 同意。
+
+**与设计文档的偏差（守则 9）**
+
+42. **第 4 节 恢复策略**：加了 `keep`（结束时什么都不发，单位接着干它的事），给运营类行为用。
+43. **第 4 节 审核规则 5**：
+    - 运营类租约单独计数，上限 `lease.macro_max_concurrent`（2）；`max_concurrent` 和 `max_fraction` 只数微操类租约。
+    - 理由：农民不算军队，按军队比例算的话，开局一个农民也租不到。
+44. **`auto_supply` 的租约**：SCV 开工就结束（恢复 `keep`），不等补给站造完。人族 SCV 要从头到尾跟着造，二十来秒，比租约长得多。造完后由 `idle_worker` 送回去采矿，场景里 3.84 秒。
+45. **找位置**：放在 `CopilotBot` 里，在流水线之外 await `find_placement`，只在 `auto_supply` 需要的时候查，用时单独记。守则 5 禁止的是同步阻塞；这是 burnysc2 本来的异步请求，只偶尔发生。
+46. **切换自动施放的通道**：`Command(toggle=True)` 照样经 `CommandLedger` 审核，“没有租约就不下指令”仍然成立。`BurnySink.flush` 在流水线之后 await `client.toggle_autocast`。回声按单位、技能和 `game_loop` 窗口单独匹配。守则 4 的 grep 测试也把 `.actions(` 之类的调用挡在了 `ledger.py` 之外。
+47. **`remind` 档的播报**：
+    - 空闲农民用新的一句“有农民闲着”。第 8 节的 `worker_idle`（“补农民”）说的是“该造农民了”，不是农民闲着，意思对不上。
+    - 补给站用第 8 节的 `supply_soon`（“快卡人口了”）和 `supply_blocked`（“卡人口！”）。
+    - 修理用新的一句“有建筑受伤，记得修”。
+
+**已知问题**
+
+- （已解决）自动修理在实战里基本不起作用。Steven 选了拉矿工修理，见下一节。
+- `auto_supply`：
+  - 花的是 Steven 的矿，可能和他的 build order 冲突。`!supply off` 或 `!supply remind` 能关掉，场景里没有遇到问题。
+  - 补给站的位置只在 Simple64 上看过，天梯图上离矿区、坡道多远合适，要实战看。
+- `idle_worker`：故意停在某处 5 秒以上的 SCV（比如堵口、侦察完回来）会被派去采矿。要停着的话，给它下 hold 或者 `!work off`。
+- `auto_repair` 从 auto 切到 off，已经打开的自动施放不会关上。
+- 开局时，`auto_repair` 每步占用最多 2 个运营类租约名额，逐个切换 SCV，大约半秒；这段时间里另外两个运营行为要等名额。
+
+### Phase 2 第 5 步补充：拉矿工修理、跟着机械部队的农民（2026-11-22）
+
+**Steven 的决定**
+
+- 问他自动修理怎么做（SC2 的自动施放只让空闲的 SCV 修），他选了 “Pull a miner to repair”。
+- 他又补充：“sometimes we pull miner out with our tanks or 机械，they should not be deems as idle, they focus on repair work”。也就是说，跟着坦克等机械部队拉出去的农民是在做修理，不算空闲。
+
+**改了什么**
+
+- `auto_repair`（`copilot/macro/auto_repair.py`）在自动施放之外，加了修理租约：
+  - 目标：建造完成的建筑或机械单位（不含农民），血量低于 `damaged_below`（0.9），而且修它的 SCV 不到 `repairers_per_target`（1）个；晶矿要 ≥ `repair_min_minerals`（50）。
+  - 先找随军的 SCV：不在采矿、离目标 `escort_radius`（6）以内的那个。修完恢复 `keep`，留在部队里。
+  - 找不到的话，只有目标在某个基地 `home_radius`（20）以内时，才拉最近一个正在采矿的 SCV（手里没拿矿的优先）。修完恢复 `prior`，回去采矿。不会把矿工拉过整张地图送到前线。
+  - 每条租约只发一条 `EFFECT_REPAIR_SCV`。目标修到 `repaired_above`（0.99）、目标没了、或者晶矿低于 50 时结束。最长 `repair_max_s`（30 秒），到了以后重新检查，再接着修。
+- `idle_worker`：离己方机械部队（不算建筑和农民）`escort_radius`（6）以内的空闲 SCV，算在做修理，不派去采矿。auto_repair 给它们开了修理的自动施放，空闲时它们会自己修附近的机械单位。
+- 恢复 `keep` 的租约中途如果收到过人类的整组命令（偏差第 35 条），结束时改为把那条整组命令还给单位，不再什么都不发。
+- 新配置项：
+  - `macro.auto_repair`：`pull_miner`、`repaired_above`、`repair_min_minerals`、`repair_max_s`、`repairers_per_target`、`escort_radius`、`home_radius`；
+  - `macro.idle_worker`：`escort_radius`。
+- 测试：`tests/test_macro.py` 新加 6 个：
+  - 随军的 SCV 不算空闲；
+  - 拉矿工修基地，修完回原来的矿；
+  - 晶矿不够就停；
+  - 随军的 SCV 修坦克，修完留下；
+  - 不把矿工拉到前线；
+  - `keep` 租约收到过整组命令时，结束时还给它整组命令。
+
+  测试用的假游戏也改了三处：自动施放切换不会改变单位的命令；切换的回声是切换动作，不是 unit command；矿也算可见单位。
+
+  pytest 一共 353 个，全部通过；ruff、mypy 都通过。
+
+**`macro` 场景重跑**（`runs/scenario-macro-20261122-143626`）：PASS
+
+- 修理：指挥中心被打到 750 以后，20 秒里修到 1167（约 21 点/秒，就是一个 SCV 的速度）。
+- 空闲农民：3.21–3.30 秒去采矿。
+- 补给站：0:10 开工，0:31 造完，造的 SCV 3.75 秒后回去采矿。
+- ledger 发出 21 条，回声 21 条；误判的抢回 0 次。
+
+**与设计文档的偏差（守则 9）**
+
+48. **`auto_repair` 拉矿工修理**（Steven 2026-11-22）：原来的方案是优先用 SC2 的自动施放、不写自己的修理逻辑。实测自动施放只用空闲的 SCV，所以加了修理租约：先用随军的 SCV，没有的话只在基地附近拉矿工，修完回去采矿。这会花矿（低于 50 不修），也会让 SCV 暂时离开矿区。
+49. **`idle_worker` 的“空闲”**（Steven 2026-11-22）：离己方机械部队 6 格以内的 SCV 不算空闲。
+
+**已知问题**
+
+- 开局时 `auto_repair` 给每个 SCV 切换自动施放的那一步租约结束后，这个 SCV 进入 1 秒的普通冷却。这 1 秒里如果有建筑受伤，第一次修理会晚最多 1 秒才开始。
+- 判断“随军”只看离机械部队的距离（6 格）。主矿里停着坦克时，旁边空闲的 SCV 也不会被派去采矿。
+- 修理租约不看周围有没有敌人；在火力下修，SCV 可能会死。拉矿工只限基地附近，算是部分缓解。
+
+### Phase 2：G2 第一局（2026-11-22），修了“去造建筑的 SCV 被拉回去采矿”
+
+**Steven 的第一局**（`runs/20261122-145250`）
+
+- 对 Medium 虫族，胜，游戏时间 798 秒。`on_step` p95 是 7.7 ms（预算 20 ms）。
+- 每个行为的接管次数和抢回率：
+
+  | 行为 | 接管 | 抢回率 |
+  | --- | --- | --- |
+  | `baneling_split` | 45 | 0% |
+  | `effect_dodge` | 9 | 11% |
+  | `low_hp_retreat` | 200 | 2% |
+  | `idle_worker` | 25 | 0% |
+  | `auto_supply` | 10 | 0% |
+  | `auto_repair` | 31 | 0% |
+
+  都在 30% 以下。另外：保住租约的整组命令 123 次，意外的覆盖（`superseded_human_commands`）0 次。
+
+**Steven 报告的问题**
+
+- 原话："sometimes I had a problem to assign scv a build task, it kept got pulled to mine"、"the idle time seems too short"。也就是：想派一个 SCV 去造建筑，它老被拉回去采矿；空闲时间判得太短。
+- 查日志：
+  - 25 次 `idle_worker` 接管里，有 8 次接管的 SCV 是他在 5–10 秒前右键到某处的。
+  - 其中 3 次，他在副驾把 SCV 派去采矿之后 0.5–2.9 秒，又给了它造建筑的命令：4:17 工厂，5:46 军械库，10:10 星港。
+  - 经过是：他先把 SCV 走到要造的位置，再去挑建筑、找位置。这段时间里 SCV 空闲超过 3 秒，离他上次下命令也超过 5 秒，副驾就把它派走了。
+
+**改了什么**
+
+- `idle_worker`：SCV 收到的最后一条人类命令如果是让它停在某处（右键或移动到地面、停止、hold、巡逻、attack-move），之后 `human_park_s`（60 秒）内不碰它。60 秒过后再算空闲，还要再等 `idle_s`。
+  - 自己变空闲的 SCV 照常处理：造完建筑的、新造出来没有集结点的、右键过矿的。
+  - 流水线把每条人类命令交给想知道的行为（`note_human_command`）；审核规则 4 只记时间，不记是什么命令。
+- `idle_s` 从 3 秒改成 6 秒（Steven 觉得 3 秒太短）。
+- 测试：
+  - 改了两个：停着的 SCV 60 秒内不碰；运营类租约名额在开始的那一步检查。
+  - 新加两个：造完建筑或右键过矿之后变空闲的，不算停着；默认值是 6 秒和 60 秒。
+  - pytest 一共 357 个，全部通过。
+- `macro` 场景重跑（`runs/scenario-macro-20261122-151135`）：PASS。空闲 SCV 6.16–6.25 秒后去采矿；造补给站的 SCV 造完 6.61 秒后回去采矿；修理也正常。
+
+**与设计文档的偏差（守则 9）**
+
+50. **`idle_worker` 的空闲判定**（Steven 2026-11-22）：
+    - 空闲时间改成 6 秒。
+    - 人类自己让它停下的 SCV，60 秒内不派走。
+    - 理由：G2 第一局里，SCV 被走到建造位置后，在 Steven 下造建筑命令之前就被拉回去采矿。
+
+**Steven 提出、还没做的**
+
+- 部队“没有自动加入附近的战斗”，希望更积极。这是新的行为，方案要他定（见本节以后的记录）。
+- 没听到“下一步造什么、升级什么”的播报。这是 Phase 3（语音教练、build order），还没做。Steven 说先专心做 Phase 2。
+
+### Phase 2：加了 `auto_join`，让附近空闲的部队加入战斗（2026-11-22）
+
+**Steven 的要求**
+
+- 原话："sometimes the army just not auto join near war, wondering is there a way to let them to join more 积极点"。也就是：附近打起来时，部队有时不会自动加入，希望更积极一些。
+- 给他看了方案以后，他选了 “Yes, add it”。
+
+**做了什么**（`copilot/micro/behaviors/auto_join.py`）
+
+- 什么算战斗：一个能打地面的敌方部队单位（不算农民和建筑），离我方任何单位在 `fight_range`（8）以内。
+- 谁加入：在这样一个敌人 `join_radius`（12）以内、空闲、能打地面的我方部队单位。
+- 怎么加入：对那个敌人的位置发一次 attack-move。下一步租约就结束，恢复 `keep`，之后它自己接着打。
+- 不动这些单位：
+  - 人类下过 hold 的（直到他下一条命令为止）；
+  - 人类 5 秒内命令过的（审核规则 4，`min_human_quiet_ms` 5000）；
+  - 架起来的坦克、埋下的寡妇雷、架起来的解放者（`skip_types`）；
+  - 血量低于 0.35 的（`low_hp_retreat` 刚把它拉出来）；
+  - 农民、建筑、空中单位、打不了地面的单位。
+- 优先级 40：其他微操行为（后撤 50 起）都比它优先。
+- 标签 `AI-join`，粉色。开关：`!join on|off`，状态行显示 `join:on`，语音名字是“参战”。
+
+**场景和测试**
+
+- `copilot scenario join`（`runs/scenario-join-20261122-152014`）：PASS，3/3。
+  - 每次：3 个陆战队在前面挨跳虫打；9 格外 4 个空闲的陆战队，4 个都加入了；25 格外 2 个，一个都没加入。
+- 测试：`tests/test_auto_join.py` 共 9 个。pytest 一共 365 个，全部通过；ruff、mypy 都通过。
+- 场景抓到两处和别的行为打架，都改了：
+  1. 拉散刚结束，陆战队空闲了，`auto_join` 又让它 attack-move 冲回毒爆，把拉散的效果抵掉了：`banelings` 的差从 +3.8 降到 +2.2。
+     - 改成：毒爆（`threats.banelings`）不算加入战斗的理由，也不往毒爆那里冲。射程内的陆战队照样会打它。
+  2. 电脑在地图中间侦察的领主也被当成了战斗，对照组的陆战队去追领主、走散了，对照组从 0 变成 2.2。
+     - 改成：只有能打地面的敌人才算战斗。
+     - 改完后 `banelings --compare`（`runs/scenario-banelings-20261122-151949`）：开 / 关 4.6 / 0.0，+4.6，对照组又回到 0。
+- `auto_join` 开着重跑其余场景，都通过：
+  - `lowhp`（`runs/scenario-lowhp-20261122-152043`）
+  - `blink`（`runs/scenario-blink-20261122-152103`）
+  - `storm`（`runs/scenario-storm-20261122-152124`）：0 帧，8.0 / 8
+  - `macro`（`runs/scenario-macro-20261122-152146`）
+
+**与设计文档的偏差（守则 9）**
+
+51. **新行为 `auto_join`**（Steven 2026-11-22）：
+    - 设计里没有这一项。设计的出发点是副驾只短暂接管个别兵，不指挥部队；这个行为会让附近空闲的部队冲进战斗。
+    - 仍然走租约（每次一步）和审核规则，也有 `max_fraction` 的上限。
+    - 不动人类刚安排好的单位：hold 的，5 秒内命令过的，架起来的。
+
+**已知问题**
+
+- 判断“空闲”就是看有没有命令。按住 hold 的单位要靠记住人类的 hold 命令来认出来，因为观测里看不出 hold 状态（待核实）。
+- 它会把附近空闲的部队都拉进战斗，也包括你故意留在后面的（如果离你下命令已经超过 5 秒）。要留住，就给它们下 hold，或者用 `!join off`。

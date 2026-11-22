@@ -85,6 +85,9 @@ class Ended:
 
 def restore_command(lease: Lease, snap: Snapshot) -> Command | None:
     """The command that puts the unit back (section 4, restore strategies)."""
+    if lease.restore == "keep" and lease.group_order_step is None:
+        return None  # macro behaviors: the unit carries on
+    # keep, after a human group order ran through the lease: give the unit that order (prior).
     if lease.restore == "idle":
         return Command.halt()
     if lease.restore == "hold":
@@ -146,7 +149,11 @@ class LeaseManager:
         self.last_human_loop[tag] = max(loop, self.last_human_loop.get(tag, loop))
 
     def human_override(
-        self, tags: Iterable[int], snap: Snapshot, sources: Mapping[int, str] | None = None
+        self,
+        tags: Iterable[int],
+        snap: Snapshot,
+        sources: Mapping[int, str] | None = None,
+        details: Mapping[int, str] | None = None,
     ) -> list[Ended]:
         """The human commanded these units: end their leases at once, without restoring."""
         ended = []
@@ -158,7 +165,9 @@ class LeaseManager:
             self._human_cooldown_until[tag] = snap.loop + self.human_cooldown_loops
             self._cooldown_until.pop(tag, None)
             item = Ended(lease, EndReason.HUMAN_OVERRIDE, snap.loop, None)
-            self._emit_release(item, signal=(sources or {}).get(tag, ""))
+            self._emit_release(
+                item, signal=(sources or {}).get(tag, ""), detail=(details or {}).get(tag, "")
+            )
             ended.append(item)
         return ended
 
@@ -266,6 +275,7 @@ class LeaseManager:
             prior=prior,
             restore=req.restore,
             unit_type=unit.type_name,
+            macro=req.macro,
         )
         self._on_event(
             "lease",
@@ -297,8 +307,14 @@ class LeaseManager:
         if last_human is not None and loop - last_human <= req.min_human_quiet_loops:
             return Decision(False, 4, "human commanded it too recently")
         old = self.leases.get(tag)
-        if old is None:
-            active = len(self.leases)
+        if old is None and req.macro:
+            if (
+                sum(1 for lease in self.leases.values() if lease.macro)
+                >= self.cfg.macro_max_concurrent
+            ):
+                return Decision(False, 5, "macro_max_concurrent reached")
+        elif old is None:
+            active = sum(1 for lease in self.leases.values() if not lease.macro)
             if active >= self.cfg.max_concurrent:
                 return Decision(False, 5, "max_concurrent reached")
             if active >= snap.army_count * self.cfg.max_fraction:
@@ -311,7 +327,7 @@ class LeaseManager:
 
     # ------------------------------------------------------------ telemetry
 
-    def _emit_release(self, item: Ended, signal: str = "") -> None:
+    def _emit_release(self, item: Ended, signal: str = "", detail: str = "") -> None:
         lease = item.lease
         fields: dict[str, Any] = {
             "loop": item.loop,
@@ -326,4 +342,6 @@ class LeaseManager:
         }
         if signal:
             fields["signal"] = signal
+        if detail:
+            fields["signal_detail"] = detail
         self._on_event("lease", **fields)
