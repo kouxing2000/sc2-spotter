@@ -122,3 +122,38 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
 
 - SC2 启动后马上退出时，burnysc2 7.3 仍会等满 180 秒才报 `TimeoutError: Websocket`：它不检查子进程是否还活着，而且把 SC2 的 stderr 丢掉。人工 spike 遇到这种情况时，终端会安静 3 分钟，看起来像卡住。
 - Battle.net 里 StarCraft II 的「Additional command line arguments」还填着 `-listen 127.0.0.1 -port 5001 -displayMode 0`。在这个 build 上它不起作用，正常玩之前可以清掉。
+
+## Windows 环境准备（2026-11-21，Intel Mac + Boot Camp）
+
+还在 Phase 0，闸门 G0 仍是 BLOCKED。这一段只记装机，没有改代码，也没有启动游戏。
+
+**机器**：MacBookPro15,1（2018 款 15 英寸），Intel Core i9-8950HK，16 GB 内存，Radeon Pro 560X；Windows 10 家庭版 22H2（10.0.19045），64 位，C 盘空闲约 175 GB。
+
+**做了什么**（对应 `docs/manual-test.md`“Windows 环境准备”第三段）
+
+- 第 1 步：Battle.net 正在把 StarCraft II 装进 `C:\Program Files (x86)\StarCraft II`，写这段时盘上约 5.6 GB。`Versions\` 下只有 `Base98745`。
+  - `Versions\Base98745\SC2_x64.exe` 已经下载完整：64,977,104 字节，MD5 `30a283a93b79ba7ae5f5162aa547648e`，和恢复计划里从 CDN 取的那份相同。字符串计数也相同：`SC2APIProtocol` 305 次，`sc2api` 4 次，`RequestPing`、`RequestCreateGame`、`RequestJoinGame`、`ResponseObservation` 各 2 次。
+  - Battle.net 的游戏语言是简体中文（`.product.db` 里是 `zhCN`）。
+- 第 2 步：Git for Windows 2.56.1 已装，`core.autocrlf = true`。仓库在 `C:\Users\flash\workspaces\git\sc2_assist`，和 `origin/master` 一致。
+- 第 3 步：uv 0.13.9 装在 `C:\Users\flash\.local\bin`。`uv sync` 装了 CPython 3.12.16 和 35 个包（burnysc2 7.3.0、pynput 1.8.2 等，和 `uv.lock` 一致）。Python 的位置见下面的“AppData 重定向”。
+- 第 7 步：`Melee.zip` 的 SHA-256 和 Mac 那份相同（`aaf7f8a2…4a93`）。用 Python 的 `zipfile` 解压到 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，和 Mac 的 `MAP_STAGING_DIR` 布局一样，没有多套一层。9 张图复制到了 `Maps\Melee\`，包括 `Simple64.SC2Map`。SC2 目录的权限是 `BUILTIN\Users` 完全控制，不需要管理员。
+- 检查：`ruff check .` 和 `mypy copilot spikes` 都通过；pytest 23 个通过，2 个失败（见下）。
+
+**AppData 重定向（Claude 桌面版）**
+
+- Claude 桌面版是打包应用（MSIX，包名 `Claude_pzs8sxrjxfjjc`）。它启动的命令往 `%APPDATA%`、`%LOCALAPPDATA%` 写的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。
+- uv 默认把 Python 装进 `%APPDATA%\uv\python`，再建一个 `cpython-3.12-…` 目录联接（junction）指向它。联接指向的是真实路径，那里没有文件，所以第一次 `uv sync` 报 `Missing expected target directory for Python minor version link`。就算装上了，`.venv\pyvenv.cfg` 指向的 Python 在 app 外面也找不到。
+- 做法：Python 改装到 `C:\Users\flash\.local\share\uv\python`，并设了用户环境变量 `UV_PYTHON_INSTALL_DIR` 指向它；装在 `AppData` 里的那份已经用 `uv python uninstall` 删掉。`.venv` 的 `home` 现在是 `C:\Users\flash\.local\share\uv\python\cpython-3.12-windows-x86_64-none`，app 里外都能用。
+- uv 的下载缓存还在被重定向的 `%LOCALAPPDATA%\uv\cache`。影响只是在 app 外第一次 `uv sync` 时要重新下载。
+- 没有验证：用户环境变量（uv 安装器往 `Path` 里加的 `.local\bin`，以及 `UV_PYTHON_INSTALL_DIR`）在 app 外面是否生效。从 app 外运行脚本检查的做法被权限拦下了。
+
+**pytest 的两个失败**（都是 Mac 的假设，属于恢复计划第 2 步“第一次改动”）
+
+- `tests/test_spikes_fail_fast.py::test_spike_fails_fast_without_sc2[s6]`：`spikes/s6_input_voice.py` 开头的 `import Quartz`，恢复计划已经写到。
+- `tests/test_preflight.py::test_battle_net_location_hint`：恢复计划里没有这一项。测试里的 `ExecuteInfo.txt` 写的是 Mac 路径 `/Volumes/Other/StarCraft II/…`，preflight 在 Windows 上用 `Path` 把它打印成 `\Volumes\Other\StarCraft II`，测试的子串匹配不上。改 preflight 的 `EXECUTE_INFO` 时一起改这个测试。
+
+**没做的**
+
+- 第 4 步 Claude Code CLI：安装命令被权限拦下。桌面版已经能做所有事，不装也可以。
+- 第 9 步中文语音：要用管理员权限改系统设置，留给 Steven；只有 S6 用到。现在系统里只有英文语音（David、Zira、Mark）。
+- 第 1 步的“启动一次进主菜单”和第 8 步的端口检查：等下载完成后再做。

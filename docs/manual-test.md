@@ -180,6 +180,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 1. 从 Blizzard 官网下载 Battle.net，登录后安装 StarCraft II。装好后从 Battle.net 启动一次游戏，进到主菜单再退出，确认游戏本身能正常运行。
 2. 安装 Git for Windows（git-scm.com/downloads/win）。有了它，Claude Code 用它自带的 Git Bash 执行命令；没有的话只能用 PowerShell。
 3. 安装 uv：打开 PowerShell，运行 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`。
+   - 在 Claude 桌面版里装时，uv 管理的 Python 不能放在 `AppData`：桌面版会把写进 `AppData` 的文件重定向到它自己的目录，`uv sync` 会失败。先设好用户环境变量 `UV_PYTHON_INSTALL_DIR`（例如 `C:\Users\<你>\.local\share\uv\python`），再跑 `uv sync`。原因见 `docs/progress.md` 的“Windows 环境准备”。
 4. 安装 Claude Code：在 PowerShell 里运行 `irm https://claude.ai/install.ps1 | iex`。
 5. 关掉 PowerShell 再打开一个新的，运行 `claude --version` 和 `uv --version`，都能打印版本号就装好了。
 6. 取出代码：在 PowerShell 里进入你想放代码的目录，运行 `git clone https://github.com/kouxing2000/sc2_assist.git`。这个仓库是私有的，第一次会弹出浏览器让你登录 GitHub。然后 `cd sc2_assist`，运行 `uv sync`。

@@ -13,6 +13,14 @@
 - 不往 `/Applications` 写任何东西。
 - 项目暂停：这台 Mac 上的 SC2 5.0.17.98745 没有 bot API，spike 都跑不起来（闸门 G0 BLOCKED）。同一 build 的 Windows 版里有 API 的代码，恢复计划（首选 Intel Mac 上的 Windows 10）见 `docs/progress.md`，装机步骤见 `docs/manual-test.md` 的“Windows 环境准备”。恢复前不要再在这台 Mac 上跑 spike。
 
+## Windows 机器上的事实（2018 款 MacBook Pro，Boot Camp，Windows 10）
+
+详情见 `docs/progress.md` 的“Windows 环境准备”一节。
+
+- Claude 桌面版是打包应用，它启动的命令写进 `%APPDATA%` 和 `%LOCALAPPDATA%` 的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`，app 外面看不到。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。工具的安装位置和数据不要放进 `AppData`。
+- uv 在 `C:\Users\flash\.local\bin`，它管理的 Python 在 `C:\Users\flash\.local\share\uv\python`（用户环境变量 `UV_PYTHON_INSTALL_DIR`）。在 app 里装或找 Python 前，确认当前 shell 里有这个变量；没有就先 `$env:UV_PYTHON_INSTALL_DIR = "C:\Users\flash\.local\share\uv\python"`，否则 uv 会装进被重定向的 `AppData`。新开的 shell 也要先把 `C:\Users\flash\.local\bin` 加进 `$env:Path`，直到 app 重启。
+- 地图包解压在 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，已复制到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\`。SC2 目录对 `Users` 组是完全控制，往 `Maps\` 放地图不需要管理员。
+
 ## 常用命令
 
 ```bash
