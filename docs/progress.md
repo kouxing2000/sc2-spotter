@@ -64,10 +64,27 @@
 
 **恢复计划**
 
-首选：Windows PC。Steven 有了 Windows 电脑后在上面恢复。mpsc2 的 README 把 Windows 5.0.15 / Base98370 列为支持的版本（审查时读到，没有在本机验证）。同一份 README 说，在那个 build 上显式传 `-dataVersion` 会让离线聊天崩溃，固定版本时要留意 S5。
+首选：Windows。计划是在另一台 Intel Mac 笔记本上用 Boot Camp 装 Windows 10，步骤见 `docs/manual-test.md` 的“Windows 环境准备”。mpsc2 的 README 把 Windows 5.0.15 / Base98370 列为支持的版本（审查时读到，没有在本机验证）。同一份 README 说，在那个 build 上显式传 `-dataVersion` 会让离线聊天崩溃，固定版本时要留意 S5。
 
-1. 先确认装好的 build 带 bot API，再做别的：在 `Versions\Base*\SC2_x64.exe` 里搜 `SC2APIProtocol`，然后跑 S1。Mac 版 5.0.17 没有 API，不能假定 Windows 版一定有。
-2. 要改的地方（现在不写代码）：
+Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用 Windows 机器）：
+
+- Blizzard 公开的版本服务器（`us.patch.battle.net:1119/s2/versions`）显示 us、eu、kr、tw 的现役 build 都是 5.0.17.98745，Windows 和 Mac 共用同一份 build 配置（`7a5f5cc89bdea88ce578d43e6834dd26`）。
+- 按这份 build 的安装清单，从 Blizzard CDN 取下 Windows 版 `Versions/Base98745/SC2_x64.exe`：64,977,104 字节，解码后的 MD5 等于清单里的内容键 `30a283a93b79ba7ae5f5162aa547648e`。同一份清单里 Mac 版主程序的 MD5（`d4496dee5643dcd9fb1017891fcfa748`）和大小与本机安装的完全一致，说明清单读对了。
+- 字符串计数：
+
+  | 字符串 | Windows `SC2_x64.exe` | Mac `SC2.app/Contents/MacOS/SC2` |
+  | --- | --- | --- |
+  | `SC2APIProtocol` | 305 | 0 |
+  | `sc2api` | 4 | 0 |
+  | `RequestPing`、`RequestCreateGame`、`RequestJoinGame`、`ResponseObservation` | 各 2 | 各 0 |
+  | `StarCraft`（对照） | 455 | 27 |
+
+- 结论：5.0.17 只在 Mac 版里去掉了 API。这证明 API 的代码在 Windows 版里，不证明运行时一定连得上。
+- 这个 exe 的 PE 头写的最低系统版本是 5.2，PE 头不拦 Windows 10。Battle.net 商店页把 Windows 10 列为推荐系统。
+
+1. 在 Windows 上先做不用改代码的端口检查（`docs/manual-test.md`“Windows 环境准备”第三段第 8 步）：以 `Support64` 为工作目录直接启动 `Versions\Base98745\SC2_x64.exe -listen 127.0.0.1 -port 5001 -displayMode 0 -dataDir <SC2 目录>`（和 burnysc2 的启动方式一样），再用 `Test-NetConnection 127.0.0.1 -Port 5001` 看端口开没开，并看进程是不是已经退出。Mac 上就是这一步失败的。装上的 build 如果不是 5.0.17.98745，先在 `Versions\Base*\SC2_x64.exe` 里搜 `SC2APIProtocol`。
+   - 现在还不能直接跑 S1：preflight 只认 Mac。在 Windows 上不设 `SC2PATH` 时它报外置硬盘 `Backup` 没挂载；设了 `SC2PATH` 时它找 `SC2.app/Contents/MacOS/SC2`，报可执行文件缺失并建议在 Battle.net 里“扫描和修复”。两种情况都以退出码 3 结束，不说明 Windows 没有 API，也不要去修复安装。
+2. 端口检查通过后再写代码。第一次改动要同时改 preflight（下面第一项）和 S6 的 `import Quartz`（热键一项的第一条），否则 Windows 上 pytest 不全绿，提交前的检查过不了；改完再跑 S1 和 S7。其余各项在跑到用它的 spike 之前改：
    - `SC2PATH` 默认值：burnysc2 在 Windows 上默认 `C:\Program Files (x86)\StarCraft II`，可执行文件是 `Versions\Base<build>\SC2_x64.exe`，工作目录是 `Support64`，Battle.net 的 `ExecuteInfo.txt` 在 `Documents\StarCraft II\`。
      - preflight 里的 `DEFAULT_SC2PATH`（外置硬盘）、`MAC_BINARY`（`SC2.app/Contents/MacOS/SC2`）和 `EXECUTE_INFO`（`Library/Application Support/…`）都是 Mac 专用，要按系统区分。
      - `/Volumes` 挂载检查遇到 Windows 路径不会触发。
@@ -76,7 +93,7 @@
      - 播放仍然不能阻塞 `on_step`（守则 5），要放在单独的进程或线程里。
      - S6 用 `say -v '?'` 检查语音是否存在，这一项也要换。
    - 热键：S6 的 `SideButtonListener` 是 macOS 事件 tap 的子类，覆盖了 pynput 的私有类属性 `_EVENTS` 和私有方法 `_handle_message`，只在 macOS 上需要。
-     - `spikes/s6_input_voice.py` 在模块开头 `import Quartz`，而 `pyobjc-framework-quartz` 只在 macOS 上安装（`uv.lock` 里的 `sys_platform == 'darwin'`）。`tests/test_spikes_fail_fast.py` 会导入每个 spike，所以在 Windows 上 pytest 一开始就会因为 `ModuleNotFoundError` 失败，要先把这个导入挪到只在 macOS 上执行的地方。
+     - `spikes/s6_input_voice.py` 在模块开头 `import Quartz`，而 `pyobjc-framework-quartz` 只在 macOS 上安装（`uv.lock` 里的 `sys_platform == 'darwin'`）。`tests/test_spikes_fail_fast.py` 会在测试里逐个导入 spike，所以在 Windows 上 s6 那一项会因为 `ModuleNotFoundError` 失败，要先把这个导入挪到只在 macOS 上执行的地方。
      - Windows 上 pynput 的公开 API 直接把侧键报成 `Button.x1` 和 `Button.x2`，这个子类可以不要。pynput `<1.9` 的上限理由因此只对 Mac 成立。
      - S6 的权限检查（辅助功能、输入监控）是 macOS 专用，Windows 不需要。
      - 但 SC2 如果以管理员身份运行，普通权限的监听可能收不到它前台时的按键（Windows 的 UIPI），S6 要验证这一点。

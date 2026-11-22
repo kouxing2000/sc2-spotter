@@ -2,14 +2,16 @@
 
 设计文档 `docs/design.md` 是规格，以它为准。阶段进度和与规格的偏差记在 `docs/progress.md`，spike 结论记在 `docs/spike-results.md`，需要 Steven 在键盘前做的步骤写在 `docs/manual-test.md`。
 
-## 本机事实（规格里没有）
+## M4 Mac 上的事实（规格里没有）
+
+下面几条只对 Steven 的 M4 Mac 成立。在 Windows（一台 Intel Mac 上用 Boot Camp 装的 Windows 10）上恢复时，以 `docs/progress.md` 的恢复计划为准：SC2 装在 `C:\Program Files (x86)\StarCraft II`，preflight 现在只认 Mac，在 Windows 上以退出码 3 结束，要先改它才能跑 spike。
 
 - Mac：Apple Silicon M4 Pro，macOS 27。
 - StarCraft II 装在外置硬盘：`SC2PATH=/Volumes/Backup/Games/StarCraft II`。这是 `copilot/preflight.py` 里的 `DEFAULT_SC2PATH`，环境变量 `SC2PATH` 可覆盖；`copilot` 启动对局前会把它写进环境，burnysc2 因此用同一个目录。
 - 地图放 `$SC2PATH/Maps/`。含 Simple64 的 Melee 地图包已下载解压在 `~/Downloads/sc2-map-packs/Melee/`。
 - 一切需要游戏运行的步骤先跑 `uv run copilot preflight`；它报 NOT READY 时 spike 以退出码 3 结束，不会启动游戏。
 - 不往 `/Applications` 写任何东西。
-- 项目暂停：这台 Mac 上的 SC2 5.0.17.98745 没有 bot API，spike 都跑不起来（闸门 G0 BLOCKED）。恢复计划（首选 Windows PC）见 `docs/progress.md`，恢复前不要再在这台 Mac 上跑 spike。
+- 项目暂停：这台 Mac 上的 SC2 5.0.17.98745 没有 bot API，spike 都跑不起来（闸门 G0 BLOCKED）。同一 build 的 Windows 版里有 API 的代码，恢复计划（首选 Intel Mac 上的 Windows 10）见 `docs/progress.md`，装机步骤见 `docs/manual-test.md` 的“Windows 环境准备”。恢复前不要再在这台 Mac 上跑 spike。
 
 ## 常用命令
 
