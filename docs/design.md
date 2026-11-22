@@ -19,6 +19,9 @@ SC2 Copilot 是一个在 Mac 上本地运行的星际争霸 II 副驾驶：人�
 
 - 天梯 / Battle.net 对战。只在 python-sc2 启动的本地对电脑局里用。
 - 宏观自动化（自动造农民、自动造建筑）。人自己运营，bot 只提醒。
+  - 2026-11-22 Steven 改了这一条：Phase 2 加三个可以开关的自动运营行为：空闲农民去采矿、SCV 自动修理、自动造补给站，见第 12 节 Phase 2 和 `docs/progress.md` 偏差第 36 条。
+  - 它们和微操行为一样，经租约和 `CommandLedger` 下指令，“没有租约就不下指令”仍然成立。
+  - 自动造农民、按 build order 自动造建筑仍然不做。
 - 截屏识别、读内存、模拟键鼠。所有状态和指令都走 Blizzard 官方 bot API。
 - 机器学习训练。
 
@@ -423,6 +426,11 @@ uv run copilot spike s3                         # 运行 Phase 0 某个验证脚
 - [ ] `low_hp_retreat`、`blink_back`，及对应场景。
 - [ ] 恢复策略 prior / idle / hold 全部实现并有测试。
 - [ ] 热键、聊天命令、kill switch。
+- [ ] 三个自动运营行为（Steven 2026-11-22 加，G1 通过后做）：`idle_worker`（空闲农民去最近还有空位的矿上采矿）、`auto_repair`（SCV 自动修理，优先打开 SC2 自带的修理自动施放）、`auto_supply`（快卡人口时租一个采矿农民，在主基地离坡道远的地方造补给站，造完回去采矿）。
+  - 每个都经租约和 `CommandLedger` 下指令。
+  - 按守则 7，每个都有：配置项（带默认值）、单测、一个场景、ASCII 标签和颜色。
+  - 每个都有三档开关：off / remind（只语音提醒，用第 8 节的 `worker_idle`、`supply_soon`、`supply_blocked`）/ auto。默认 auto，这是 Steven 要的。
+  - 细节和风险见 `docs/progress.md` 偏差第 36 条。
 
 **闸门 G2**：【需人工】实打 3 局对 Medium/Hard 电脑；kill switch 按下后同一帧内无任何租约；各行为抢回率记录在案，> 30% 的调参或默认关闭。
 

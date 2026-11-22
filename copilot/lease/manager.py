@@ -1,0 +1,329 @@
+"""LeaseManager: the only module that decides whether the bot may touch a unit (section 4).
+
+Pure Python. Each tag is in exactly one state: FREE, LEASED, COOLDOWN or HUMAN_COOLDOWN.
+
+try_acquire checks, in order (the first that fails rejects; numbers match the spec):
+  0. (added) the unit is ours, alive, and not an SCV that is constructing (S2: such an SCV
+     ignored bot move commands)
+  1. the master switch and the behavior's switch are on
+  2. not in HUMAN_COOLDOWN
+  3. not in COOLDOWN, unless the request is an emergency
+  4. the human's last command to the unit is older than the behavior's min_human_quiet_ms
+  5. active leases < max_concurrent and < army units x max_fraction (new leases only: a
+     preemption does not change the count)
+  6. a unit leased by another behavior is taken over only by a higher priority; the old lease
+     ends PREEMPTED, sends nothing, and hands its `prior` to the new one
+
+Releasing: DONE / TIMEOUT / DISABLED send the restore command through the ledger while the lease
+is still active (it is the lease's last command), then the unit cools down. HUMAN_OVERRIDE sends
+nothing (the human's command is the newest intent) and starts HUMAN_COOLDOWN. UNIT_DIED sends
+nothing.
+
+Group orders (Steven, 2026-11-22): a leased unit in a human order to many units keeps its lease
+(`keep_through_group_order`): no HUMAN_COOLDOWN, and the group order replaces `prior`, so the
+restore at the end puts the unit on the human's newest order instead of its pre-lease one.
+
+Timeouts look one step ahead: a lease is ended on the last tick before its deadline would pass,
+so with ticks every `step_loops` no lease lasts longer than `max_loops` (invariant 3).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from copilot.config import LeaseConfig, seconds_to_loops
+from copilot.lease.models import (
+    RESTORING_REASONS,
+    Command,
+    EndReason,
+    IssuedCommand,
+    Lease,
+    LeaseRequest,
+    OrderSnapshot,
+    TagState,
+)
+from copilot.snapshot import ObservedCommand, Snapshot, UnitView
+
+EventSink = Callable[..., None]
+
+
+class Ledger(Protocol):
+    def issue(self, tag: int, command: Command, loop: int, step: int) -> IssuedCommand | None: ...
+
+
+class Switches(Protocol):
+    @property
+    def master(self) -> bool: ...
+
+    def enabled(self, behavior_id: str) -> bool: ...
+
+
+class DoneCheck(Protocol):
+    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool: ...
+
+
+@dataclass(frozen=True)
+class Decision:
+    accepted: bool
+    rule: int  # 0 when accepted, else the rule that rejected it
+    why: str
+
+
+ACCEPTED = Decision(True, 0, "accepted")
+
+
+@dataclass(frozen=True)
+class Ended:
+    lease: Lease
+    reason: EndReason
+    loop: int
+    restore: Command | None  # the command sent at the end, if any
+
+
+def restore_command(lease: Lease, snap: Snapshot) -> Command | None:
+    """The command that puts the unit back (section 4, restore strategies)."""
+    if lease.restore == "idle":
+        return Command.halt()
+    if lease.restore == "hold":
+        return Command.hold()
+    prior = lease.prior
+    if prior.ability_id is None:
+        return None  # it was idle: send nothing
+    if prior.target_tag is not None:
+        if prior.target_tag in snap.positions:
+            return Command(prior.ability_id, target_tag=prior.target_tag)
+        if prior.target_last_point is not None:
+            return Command.attack_move_to(prior.target_last_point)
+        return None
+    if prior.target_point is not None:
+        return Command(prior.ability_id, target_point=prior.target_point)
+    return Command(prior.ability_id)
+
+
+def _no_event(kind: str, /, **fields: Any) -> None:
+    pass
+
+
+class LeaseManager:
+    def __init__(
+        self, cfg: LeaseConfig, step_loops: int = 1, on_event: EventSink = _no_event
+    ) -> None:
+        self.cfg = cfg
+        self.step_loops = max(1, step_loops)
+        self._on_event = on_event
+        self.leases: dict[int, Lease] = {}
+        self._cooldown_until: dict[int, int] = {}
+        self._human_cooldown_until: dict[int, int] = {}
+        self.last_human_loop: dict[int, int] = {}
+        self.cooldown_loops = seconds_to_loops(cfg.cooldown_s)
+        self.human_cooldown_loops = seconds_to_loops(cfg.human_cooldown_s)
+        self.rejections: Counter[tuple[str, int]] = Counter()
+
+    # ------------------------------------------------------------ queries
+
+    def is_leased(self, tag: int) -> bool:
+        return tag in self.leases
+
+    def state(self, tag: int, loop: int) -> TagState:
+        if tag in self.leases:
+            return TagState.LEASED
+        if self._human_cooldown_until.get(tag, -1) > loop:
+            return TagState.HUMAN_COOLDOWN
+        if self._cooldown_until.get(tag, -1) > loop:
+            return TagState.COOLDOWN
+        return TagState.FREE
+
+    def active(self) -> list[Lease]:
+        return sorted(self.leases.values(), key=lambda lease: (-lease.priority, lease.tag))
+
+    # ------------------------------------------------------------ human
+
+    def note_human_command(self, tag: int, loop: int) -> None:
+        """Rule 4 input: the human commanded this unit at `loop` (leased or not)."""
+        self.last_human_loop[tag] = max(loop, self.last_human_loop.get(tag, loop))
+
+    def human_override(
+        self, tags: Iterable[int], snap: Snapshot, sources: Mapping[int, str] | None = None
+    ) -> list[Ended]:
+        """The human commanded these units: end their leases at once, without restoring."""
+        ended = []
+        for tag in tags:
+            self.note_human_command(tag, snap.loop)
+            if tag not in self.leases:
+                continue
+            lease = self.leases.pop(tag)
+            self._human_cooldown_until[tag] = snap.loop + self.human_cooldown_loops
+            self._cooldown_until.pop(tag, None)
+            item = Ended(lease, EndReason.HUMAN_OVERRIDE, snap.loop, None)
+            self._emit_release(item, signal=(sources or {}).get(tag, ""))
+            ended.append(item)
+        return ended
+
+    def keep_through_group_order(self, tag: int, observed: ObservedCommand, snap: Snapshot) -> bool:
+        """A human group order reached a leased unit: the lease runs on and will restore that
+        order. Returns False if the unit is not leased."""
+        lease = self.leases.get(tag)
+        if lease is None:
+            return False
+        last = snap.positions.get(observed.target_tag) if observed.target_tag else None
+        lease.prior = OrderSnapshot(
+            observed.ability_id, observed.target_tag, observed.target_point, last
+        )
+        lease.group_order_step = snap.step
+        lease.group_orders += 1
+        self._on_event(
+            "group_order_kept",
+            loop=snap.loop,
+            game_loop=observed.game_loop,
+            tag=tag,
+            behavior=lease.behavior,
+            ability=observed.ability_id,
+            units=sum(1 for t in observed.unit_tags if snap.alive(t)),
+            tags_in_command=len(observed.unit_tags),
+            queue=observed.queue,
+        )
+        return True
+
+    # ------------------------------------------------------------ tick
+
+    def tick(
+        self,
+        snap: Snapshot,
+        behaviors: Mapping[str, DoneCheck],
+        switches: Switches,
+        ledger: Ledger,
+    ) -> list[Ended]:
+        """End leases whose unit died, whose behavior was switched off, that are done, or whose
+        time is up (looking one step ahead)."""
+        ended = []
+        for lease in list(self.leases.values()):
+            prior = lease.prior
+            if prior.target_tag is not None and prior.target_tag in snap.positions:
+                prior.target_last_point = snap.positions[prior.target_tag]
+            unit = snap.own.get(lease.tag)
+            behavior = behaviors.get(lease.behavior)
+            if unit is None or lease.tag in snap.dead:
+                reason = EndReason.UNIT_DIED
+            elif behavior is None or not (switches.master and switches.enabled(lease.behavior)):
+                reason = EndReason.DISABLED
+            elif behavior.done(unit, lease, snap):
+                reason = EndReason.DONE
+            elif snap.loop + self.step_loops > lease.deadline:
+                reason = EndReason.TIMEOUT
+            else:
+                continue
+            ended.append(self.release(lease.tag, reason, snap, ledger))
+        return ended
+
+    def release(self, tag: int, reason: EndReason, snap: Snapshot, ledger: Ledger) -> Ended:
+        lease = self.leases[tag]
+        sent: Command | None = None
+        if reason in RESTORING_REASONS:
+            command = restore_command(lease, snap)
+            if command is not None and ledger.issue(tag, command, snap.loop, snap.step):
+                sent = command
+        del self.leases[tag]  # after the restore: it is the lease's last command
+        if reason is EndReason.UNIT_DIED:
+            self._cooldown_until.pop(tag, None)
+            self._human_cooldown_until.pop(tag, None)
+            self.last_human_loop.pop(tag, None)
+        elif reason is EndReason.HUMAN_OVERRIDE:
+            self._human_cooldown_until[tag] = snap.loop + self.human_cooldown_loops
+        else:
+            self._cooldown_until[tag] = snap.loop + self.cooldown_loops
+        item = Ended(lease, reason, snap.loop, sent)
+        self._emit_release(item)
+        return item
+
+    def release_all(self, reason: EndReason, snap: Snapshot, ledger: Ledger) -> list[Ended]:
+        return [self.release(tag, reason, snap, ledger) for tag in list(self.leases)]
+
+    # ------------------------------------------------------------ acquire
+
+    def try_acquire(self, req: LeaseRequest, snap: Snapshot, switches: Switches) -> Decision:
+        decision = self._review(req, snap, switches)
+        if not decision.accepted:
+            self.rejections[(req.behavior, decision.rule)] += 1
+            return decision
+        unit = snap.own[req.tag]
+        old = self.leases.get(req.tag)
+        if old is not None:
+            # Rule 6: the old lease ends without a command and hands over what to restore.
+            del self.leases[req.tag]
+            self._emit_release(Ended(old, EndReason.PREEMPTED, snap.loop, None))
+            prior = old.prior
+        else:
+            prior = OrderSnapshot.of(unit, snap.positions)
+        self.leases[req.tag] = Lease(
+            tag=req.tag,
+            behavior=req.behavior,
+            priority=req.priority,
+            start_loop=snap.loop,
+            max_loops=req.max_loops,
+            prior=prior,
+            restore=req.restore,
+            unit_type=unit.type_name,
+        )
+        self._on_event(
+            "lease",
+            loop=snap.loop,
+            tag=req.tag,
+            unit_type=unit.type_name,
+            behavior=req.behavior,
+            event="acquire",
+            reason=req.reason,
+            preempted=old.behavior if old is not None else None,
+            prior_ability=prior.ability_id,
+        )
+        return ACCEPTED
+
+    def _review(self, req: LeaseRequest, snap: Snapshot, switches: Switches) -> Decision:
+        tag, loop = req.tag, snap.loop
+        unit = snap.own.get(tag)
+        if unit is None or tag in snap.dead or unit.is_structure:
+            return Decision(False, 0, "not an own living unit")
+        if unit.is_constructing:
+            return Decision(False, 0, "SCV is constructing")
+        if not (switches.master and switches.enabled(req.behavior)):
+            return Decision(False, 1, "switched off")
+        if self._human_cooldown_until.get(tag, -1) > loop:
+            return Decision(False, 2, "human cooldown")
+        if self._cooldown_until.get(tag, -1) > loop and not req.emergency:
+            return Decision(False, 3, "cooldown")
+        last_human = self.last_human_loop.get(tag)
+        if last_human is not None and loop - last_human <= req.min_human_quiet_loops:
+            return Decision(False, 4, "human commanded it too recently")
+        old = self.leases.get(tag)
+        if old is None:
+            active = len(self.leases)
+            if active >= self.cfg.max_concurrent:
+                return Decision(False, 5, "max_concurrent reached")
+            if active >= snap.army_count * self.cfg.max_fraction:
+                return Decision(False, 5, "max_fraction of the army reached")
+        elif old.behavior == req.behavior:
+            return Decision(False, 6, "already leased by this behavior")
+        elif req.priority <= old.priority:
+            return Decision(False, 6, f"leased by {old.behavior} at equal or higher priority")
+        return ACCEPTED
+
+    # ------------------------------------------------------------ telemetry
+
+    def _emit_release(self, item: Ended, signal: str = "") -> None:
+        lease = item.lease
+        fields: dict[str, Any] = {
+            "loop": item.loop,
+            "tag": lease.tag,
+            "unit_type": lease.unit_type,
+            "behavior": lease.behavior,
+            "event": "release",
+            "reason": item.reason.value,
+            "duration_loops": item.loop - lease.start_loop,
+            "max_loops": lease.max_loops,
+            "restore": item.restore.ability_id if item.restore is not None else None,
+        }
+        if signal:
+            fields["signal"] = signal
+        self._on_event("lease", **fields)

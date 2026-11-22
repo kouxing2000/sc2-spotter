@@ -1,0 +1,100 @@
+# SC2 Copilot defaults (docs/design.md section 10). Override with `copilot play --config my.yaml`:
+# the override file only needs the keys it changes; it is deep-merged onto this file.
+# Every UnitTypeId name below is checked against the installed burnysc2 when the file loads.
+# Values marked "unverified" are guesses to be checked against game data (rule 3).
+
+game:
+  race: terran              # the human's side
+  opponent: { race: zerg, difficulty: Medium }
+  map: Simple64
+  save_replays: true
+  # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),
+  # 1 -> 47 ms. The dodge budget (section 3) is < 150 ms, so 2.
+  game_step: 2
+
+lease:
+  max_concurrent: 12
+  max_fraction: 0.4
+  cooldown_s: 1.0
+  human_cooldown_s: 3.0
+  # Window for matching the bot's own commands when they echo back in observation actions.
+  # S3: the echo carried the very loop the bot sent at; realtime can add a loop or two.
+  ledger_match_loops: 8
+  # A behavior's new command is not re-sent while it matches the last one sent (same ability,
+  # target point within this distance). Keeps signal B usable and the echo stream small.
+  reissue_min_distance: 1.0
+  # A human command to at least this many living units at once (box select, control group) does not
+  # take leased units back: the lease runs on, re-sends its own command, and restores that
+  # group order at the end. Fewer units: an instant take-back with human_cooldown_s, as before.
+  # 0 turns it off (every command takes back). Steven, 2026-11-22: "No, keep helping".
+  group_order_min_units: 3
+
+intent:
+  # Signal B (order diffing) skips the first steps after a bot command (section 5: 2 frames).
+  order_grace_steps: 2
+  point_tolerance: 0.75     # target point moved further than this -> human override
+  arrive_tolerance: 0.5     # idle within this of the bot's move target -> arrived, not overridden
+  # Signal B on units without a lease (to feed min_human_quiet_ms). Off: with S3 result (a)
+  # signal A already sees every human command, and natural order changes (auto-acquire,
+  # mining) would look like human commands. See docs/progress.md, Phase 1 deviations.
+  signal_b_unleased: false
+
+behaviors:
+  effect_dodge:
+    enabled: true
+    priority: 100
+    emergency: true
+    max_duration_s: 1.5
+    min_human_quiet_ms: 0
+    restore: prior
+    color: [255, 64, 64]
+    label: AI-dodge
+  baneling_split:
+    enabled: true
+    priority: 90
+    max_duration_s: 1.2
+    min_human_quiet_ms: 400
+    restore: prior
+    color: [255, 160, 0]
+    label: AI-split
+    units: [MARINE, MARAUDER]
+    trigger_range: 4.0        # enemy baneling this close (center to center) and approaching
+    clear_range: 5.0          # done when no baneling is this close
+    flee_distance: 2.5        # how far ahead of the unit each move target is
+    split_radius: 2.2         # repel from own units this close; baneling splash, unverified
+    split_weight: 1.0         # weight of the repulsion against "away from the baneling"
+    approach_min_closing: 0.02  # distance shrink per observation that counts as approaching
+  low_hp_retreat:
+    enabled: true
+    priority: 50
+    max_duration_s: 2.0
+    min_human_quiet_ms: 400
+    restore: idle
+    hp_threshold: 0.35
+    color: [64, 160, 255]
+    label: AI-retreat
+  blink_back:
+    enabled: true
+    priority: 80
+    max_duration_s: 0.3
+    min_human_quiet_ms: 400
+    restore: idle
+    color: [200, 64, 255]
+    label: AI-blink
+
+threats:
+  effects: {}               # EffectId name -> radius; filled in with effect_dodge
+  banelings: [BANELING]     # enemy unit types baneling_split runs from
+
+# Phase 2 decides the keys with Steven (this laptop has no F13-F16); unused in Phase 1.
+hotkeys: { master: mouse5, mute: mouse4, dodge: f13, split: f14, retreat: f15, blink: f16 }
+# Phase 3; macOS values (docs/progress.md deviation 16). Unused in Phase 1.
+voice: { enabled: true, voice: Tingting, rate: 220, min_gap_s: 2.5, lang: zh }
+overlay:
+  enabled: true
+  status_size: 16
+  label_size: 12
+strategist: { enabled: false, model: claude-haiku-5-5, interval_s: 45 }
+
+telemetry:
+  perf_every_steps: 100     # one on_step p50/p95/max record per this many steps

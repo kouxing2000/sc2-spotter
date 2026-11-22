@@ -231,3 +231,89 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 4. 用管理员身份打开命令提示符，运行 `D:\setup.exe /product server`（`D:` 换成 ISO 的盘符）。窗口里会出现“Windows Server”字样，但装上的仍是 Windows 11。
 5. “更改安装程序下载更新的方式”选“暂时不”，然后选择保留个人文件和应用。升级过程中保持插电，不要按 Option。
 6. 升级完成后运行 `winver` 确认版本。硬件驱动有问题时，运行 U 盘里的 `WindowsSupport\BootCamp\Setup.exe`（没有 `WindowsSupport` 这一级就是 `BootCamp\Setup.exe`；U 盘根目录的 `setup.exe` 是 Windows 安装程序，不要运行它），选“修复”，再跑一遍 Apple Software Update 和 Windows 更新。
+
+---
+
+## Phase 1 — 闸门 G1 人工部分
+
+- 目的：
+  - 给一两个兵下命令，就能立刻把它抢回来。
+  - 给整组下命令（3 个兵以上），副驾不退出，接着帮忙，然后把兵交给你的命令（Steven 2026-11-22 定的，见 `docs/progress.md` 偏差第 35 条）。
+  - 真实对局里 `on_step` 的 p95 < 20 ms。
+- 共两步：A 是练习，约 3 分钟；B 是正常打一局，10–15 分钟。
+- 进度（2026-11-22）：闸门 G1 已通过。
+  - A、B 各跑过一次。之后改成“整组命令不抢回”，A 又按下面的新步骤重跑了一次（`runs/drill-banelings-20261122-124823`）。
+  - 结果见 `docs/progress.md` 的“Phase 1 — 闸门 G1 人工部分”和“Phase 1 — 闸门 G1 通过”。
+  - 下面的步骤留作以后改动副驾时复查用。
+- Phase 1 的代码在 worktree 里，还没合并，所以要在 worktree 目录里运行（它有自己的 `.venv`）。
+
+**准备**
+
+1. 打开 PowerShell，进入 worktree：`cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\heuristic-bell-b1821e`
+2. 运行 `C:\Users\flash\.local\bin\uv.exe run copilot preflight`，最后一行应该是 `result: READY`。
+3. 游戏窗口出现后先点一下窗口内部，让它获得焦点。
+
+**A. 练习（6 波，两波一组）**
+
+- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot scenario banelings --drill --gap 4`
+- 每波：
+  - 你主基地外大约 12 格（朝地图中央方向）出现 10 个陆战队，镜头会自动跳过去。
+  - 左上角黄字写着这一波做什么（`DRILL wave n/6`），有 8 秒准备时间。
+  - 然后 4 个毒爆冲过来。被副驾接管的陆战队身上有橙色圆圈和 `AI-split` 字样。最上面一行绿字是状态行：`Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2`。
+- 第 1、2 波（watch）：手不要动，只看。
+  - 带圈的陆战队应该躲开毒爆、互相散开，1 秒左右以后圆圈消失，副驾交还控制。
+- 第 3、4 波（single）：抢回一个兵。
+  - 圆圈一出现，只点选一个带圈的陆战队（单击它，不要框选），再右键地面。
+  - 圆圈应该马上消失（下一帧），这个兵照你的命令走。
+  - 之后大约 3 秒内，即使毒爆还在旁边，副驾也不会再接管它。
+  - 两个兵一起选中再下命令，也算抢回。
+- 第 5、6 波（group）：给整组下命令。
+  - 准备时间里先框选全部 10 个陆战队，等着。
+  - 圆圈一出现，就右键地面或者 A 键攻击移动，对整组下命令。
+  - 带圈的陆战队不会马上听你的：圆圈还在，它们继续躲毒爆。一般半秒左右，最多从圆圈出现算起 1.2 秒，圆圈消失后它们就去执行你的命令。
+  - 没带圈的陆战队马上照你的命令走。其中有的可能在你下令之后才被接管、出现圆圈：同样是先躲毒爆，再执行你的命令。
+- 其中一波，只点选一个带圈的陆战队，不下命令：圆圈应该还在，只选中不算抢回。
+- 6 波结束后，游戏自动退出，终端打印摘要。
+
+**A 要记的**
+
+- 终端每波一行：`survivors …, leases …, human overrides …, group orders kept …`。
+  - 第 3、4 波的 `human overrides` 应该大于 0。
+  - 第 5、6 波的 `group orders kept` 应该大于 0，`human overrides` 应该是 0（除非你在这两波里也单独点了一个兵）。
+- 摘要里的这些行：
+  - `overrides by signal: A n`（可能还有 `B n`）
+  - `group orders that kept a lease: …`
+  - `on_step: p50 … p95 …`
+  - 有没有 `human commands overwritten by a bot command …`
+- 运行目录（`runs\drill-banelings-<时间>`）。
+- 你的观察：
+  1. 第 3、4 波：单独下命令的兵有没有不听你的，或者 3 秒内又被副驾拉走？
+  2. 第 5、6 波：带圈的兵是不是躲完毒爆就去执行你的整组命令？有没有一直不听你的，或者圆圈消失后停在原地、跑回原来的地方？
+  3. 只点选、不下命令时，圆圈有没有消失？
+  4. 你的选中或编队有没有自己变？
+  5. 有没有卡顿？圆圈、标签、状态行能看清吗？
+
+**B. 正常打一局**
+
+- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
+- 像平常一样用人族打，多出一些陆战队。
+  - Medium 的电脑不一定会出毒爆（它的 build 是随机的）。没有毒爆时副驾不会接管任何兵，状态行一直是 `leased 0`。这一局照样有用：看 `on_step` 和副驾有没有干扰你。
+  - 出了毒爆的话，像 A 一样观察圆圈。单独点一两个带圈的兵下命令能马上抢回；对整组下命令，副驾会先躲完再交给你的命令。
+- 结束：赢、输，或者 F10 → Surrender。终端会打印 `Copilot post-game summary`。在终端按 Ctrl+C 也会写出摘要，不过 `error` 一栏会记成中断。
+
+**B 要记的**
+
+- 整个摘要块，尤其是：
+  - `on_step: p50 … p95 … max …`。闸门要求 p95 < 20 ms，后面写着 `ok` 或 `OVER the 20 ms budget`。
+  - `baneling_split` 的接管次数和 `human override %`。
+  - `ledger: … refused`（应该是 0）。
+  - 有没有 `group orders that kept a lease`、`human commands overwritten by a bot command …` 这两行。
+- 运行目录（`runs\<时间>`）。
+- 你的观察：副驾有没有动过你没想让它动的兵？状态行能不能看到？
+
+**失败时**
+
+- 单独下命令的兵不听你的，或者抢回后 3 秒内又被接管：抢回失败，G1 不通过。
+- 整组命令以后，带圈的兵过了 1.2 秒还不执行你的命令，或者去了别处：编组命令的处理有问题。
+- 遇到上面两种情况，把是第几波、大概在第几秒告诉 Claude，它会去对照 `events.jsonl`。
+- p95 ≥ 20 ms：把摘要原样贴过来。

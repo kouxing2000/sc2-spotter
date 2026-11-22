@@ -1,0 +1,130 @@
+"""Lease data model (docs/design.md section 4)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import Enum
+
+from sc2.ids.ability_id import AbilityId
+
+from copilot.config import RestoreMode
+from copilot.snapshot import Point, UnitView
+
+# Exact ability ids the lease layer itself sends (checked against burnysc2 in tests).
+MOVE_MOVE = AbilityId.MOVE_MOVE.value
+STOP_STOP = AbilityId.STOP_STOP.value
+HOLDPOSITION_HOLD = AbilityId.HOLDPOSITION_HOLD.value
+ATTACK_ATTACK = AbilityId.ATTACK_ATTACK.value
+
+
+@dataclass(frozen=True, slots=True)
+class Command:
+    """One unit command, by exact ability id. Only `CommandLedger` turns it into a game action."""
+
+    ability_id: int
+    target_point: Point | None = None
+    target_tag: int | None = None
+
+    @classmethod
+    def move_to(cls, p: Point) -> Command:
+        return cls(MOVE_MOVE, target_point=(float(p[0]), float(p[1])))
+
+    @classmethod
+    def attack_move_to(cls, p: Point) -> Command:
+        return cls(ATTACK_ATTACK, target_point=(float(p[0]), float(p[1])))
+
+    @classmethod
+    def halt(cls) -> Command:
+        return cls(STOP_STOP)
+
+    @classmethod
+    def hold(cls) -> Command:
+        return cls(HOLDPOSITION_HOLD)
+
+
+@dataclass(frozen=True, slots=True)
+class IssuedCommand:
+    tag: int
+    command: Command
+    loop: int  # snapshot loop the command was sent at
+    step: int
+
+
+@dataclass
+class OrderSnapshot:
+    """The unit's order before the lease, to put back when it ends (restore "prior")."""
+
+    ability_id: int | None  # None = idle
+    target_tag: int | None = None
+    target_point: Point | None = None
+    # Where the target unit was last seen: restore attack-moves here if the target is gone.
+    target_last_point: Point | None = None
+
+    @classmethod
+    def of(cls, unit: UnitView, positions: Mapping[int, Point] | None = None) -> OrderSnapshot:
+        order = unit.order
+        if order is None:
+            return cls(None)
+        last = (positions or {}).get(order.target_tag) if order.target_tag is not None else None
+        return cls(order.ability_id, order.target_tag, order.target_point, last)
+
+
+class EndReason(Enum):
+    DONE = "done"
+    TIMEOUT = "timeout"
+    HUMAN_OVERRIDE = "human_override"
+    UNIT_DIED = "unit_died"
+    DISABLED = "disabled"
+    PREEMPTED = "preempted"
+
+
+# Reasons that end with the restore command (the lease's last command). A human override keeps
+# the human's new command, a dead unit takes no command, a preempted lease hands over its prior.
+RESTORING_REASONS = frozenset({EndReason.DONE, EndReason.TIMEOUT, EndReason.DISABLED})
+
+
+class TagState(Enum):
+    FREE = "free"
+    LEASED = "leased"
+    COOLDOWN = "cooldown"
+    HUMAN_COOLDOWN = "human_cooldown"
+
+
+@dataclass(frozen=True, slots=True)
+class LeaseRequest:
+    tag: int
+    behavior: str
+    priority: int
+    max_loops: int
+    restore: RestoreMode
+    emergency: bool = False
+    min_human_quiet_loops: int = 0
+    reason: str = ""  # what triggered it, for telemetry
+
+
+@dataclass
+class Lease:
+    tag: int
+    behavior: str
+    priority: int
+    start_loop: int
+    max_loops: int
+    prior: OrderSnapshot
+    restore: RestoreMode
+    unit_type: str = ""
+    last_issued: IssuedCommand | None = None
+    # Step of the latest human group order this lease ran through (it replaced `prior`); until
+    # the bot re-sends its own command the unit follows that order (signal B must not fire).
+    group_order_step: int | None = None
+    group_orders: int = 0
+
+    def following_group_order(self) -> bool:
+        """The unit runs the human's group order and the bot has not re-asserted since."""
+        if self.group_order_step is None:
+            return False
+        return self.last_issued is None or self.last_issued.step <= self.group_order_step
+
+    @property
+    def deadline(self) -> int:
+        return self.start_loop + self.max_loops

@@ -345,3 +345,333 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
 
 - （已解决）S1、S7 和冒烟局都是从 Claude 桌面版里运行的，当时不知道在 Steven 自己的 PowerShell 里，burnysc2 会不会遇到 09:01 那次的 `D3DCompiler_42.dll` 对话框。S2–S6 都是 Steven 在自己的 PowerShell 里跑的，游戏都正常进局，没有出现这个对话框。所以那次只是英文数据还没下完时的副作用。
 - 每次运行的终端里都有两行 `Saved replay`（burnysc2 7.3 存了两次 replay），文件只有一个，不影响结果。
+
+## Phase 1 — 核心租约 + baneling_split（2026-11-22，Windows）
+
+代码在 worktree 分支 `claude/heuristic-bell-b1821e`（从 `windows-setup` 的 1a9f811 快进而来），还没有提交。
+
+**做了什么**（第 12 节 Phase 1 清单）
+
+- 项目骨架、配置、CLI：
+  - `config/default.yaml`：第 10 节的全部键，外加实现需要的键（见偏差第 31 条）。`copilot/config.py` 用 pydantic 校验：未知键报错，`UnitTypeId` 名字在加载时对照已安装的 burnysc2 检查（守则 3），标注文字必须是 ASCII（S4）。`--config` 文件深度合并到默认值上。
+  - `copilot play [--race] [--vs] [--difficulty] [--map] [--config]`：realtime，对电脑。
+  - `copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]`。
+  - 新依赖 pydantic 2.14.3、PyYAML 6.0.3（第 2 节列了，Phase 0 没装）。`pyproject.toml` 把 `scenarios` 加进包。
+- 核心（全部纯 Python，可离线测试）：
+  - `copilot/snapshot.py`：`Snapshot` 和只读视图 `UnitView`、`OrderView`、`ObservedCommand`、`EffectView`；`SnapshotBuilder` 是唯一碰 burnysc2 对象的地方，还记住敌方单位上一帧的位置（判断毒爆“靠近”）。
+  - `copilot/lease/`：`models.py`（`Command`、`Lease`、`OrderSnapshot`、`EndReason`、`TagState`、`LeaseRequest`），`manager.py`（`LeaseManager`：审核规则 1–6 加规则 0、状态机、超时、恢复策略 prior / idle / hold），`ledger.py`（`CommandLedger` 和 `BurnySink`）。
+  - `copilot/intent/detector.py`：信号 A（观测里的 `action_raw.unit_command`，先经 ledger 去掉 bot 自己的回声）和信号 B（已租用单位的命令差异），取并集。
+  - `copilot/pipeline.py`：第 3 节的步骤 1–6，按固定顺序；`copilot/bot.py` 的 `CopilotBot` 只负责建快照、跑流水线、画标注、计时。
+- 行为：`baneling_split`（`copilot/micro/behaviors/baneling_split.py`），几何函数在 `copilot/micro/geometry.py`（安全点 ±30/60/90°、排斥向量、通行检查）。按守则 7 同时有配置项、单测、场景（`scenarios/banelings.py`）、颜色（橙色 `[255, 160, 0]`）和标签（`AI-split`）。
+- 标注、日志、摘要：
+  - `copilot/overlay/draw.py`：每个被租用的单位画圆圈和 `AI-split`；左上角状态行 `Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2`（`--` 表示这个行为还没做）。
+  - `copilot/telemetry/log.py`：`emit` 只往队列里放，后台线程写 `events.jsonl`（守则 5）。
+  - `copilot/telemetry/summary.py`：赛后在终端打印各行为接管次数、抢回率（> 30% 会标出来）、平均时长、超出 `max_loops` 的次数、`on_step` p50 / p95 / max（和 20 ms 预算比），以及 ledger 的发出 / 回声 / 拒绝计数。
+  - 每局一个目录 `runs/<时间>/`（场景是 `runs/scenario-banelings-<时间>/`）：`events.jsonl`、`replay.SC2Replay`、`config.snapshot.yaml`、`summary.json`，场景另有 `scenario.json`。
+- 测试：pytest 265 个，全部通过；`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`mypy --platform darwin copilot spikes scenarios` 都通过。和守则、不变量对应的测试：
+  - 不变量 1（没租约就不发指令；恢复指令是最后一条）：`tests/test_ledger.py`、`tests/test_lease_manager.py::test_restore_prior_point_order_is_reissued_while_still_leased`、`tests/test_pipeline.py::test_invariant1_restore_is_the_last_command`。
+  - 不变量 2（人类抢回的那一帧不再收到 bot 指令，包括恢复）：`tests/test_ledger.py::test_invariant2_*`、`tests/test_pipeline.py::test_invariant2_*`。
+  - 不变量 3（租约不超过 `max_loops`）：`tests/test_lease_manager.py::test_invariant3_*`（`game_step` 1/2/4 × 4 种时长 × 3 种起点）。
+  - 审核规则 0–6 各有测试（`tests/test_lease_manager.py::test_rule*`），还有一条测规则的先后顺序。
+  - 守则 3：配置里的枚举名和 ability 常量对照 burnysc2（`tests/test_rules_static.py`）。守则 4：grep `copilot/`，`ledger.py` 之外没有 `.move(`、`.do(`、`UnitCommand(` 等。守则 5：`copilot/` 里没有 `time.sleep`、同步 `subprocess`、网络调用，`on_step` 路径上的模块不写文件。
+  - `tests/test_pipeline.py` 用 `tests/fakes.py` 的小假游戏把整条流水线跑起来：上一帧的指令在下一帧回声，人类指令带 tag。
+
+**闸门 G1**
+
+| 项 | 结果 |
+| --- | --- |
+| `pytest` 全绿 | 通过（265 个） |
+| `scenario banelings --compare` 存活数明显优于对照 | **通过**：毒爆出生距离 4.0，开 / 关 3.8 / 0.0，+3.8（Steven 2026-11-22 定用 4，见下表和偏差第 34 条）。6.0 时 +0.8，没通过 |
+| 【需人工】实打一局：一下命令就抢回；`on_step` p95 < 20 ms | **通过**（2026-11-22）。B 局抢回即时，p95 4.9 ms；改成整组命令不抢回（偏差第 35 条）以后重跑了练习 A。见“Phase 1 — 闸门 G1 人工部分”和“Phase 1 — 闸门 G1 通过” |
+
+`scenario banelings --compare`（现在默认 `--gap 4`）：同一局里轮流开、关 `baneling_split`，各 5 次；每次在地图中央放 10 个陆战队（不给命令，没有人操作），再在 `--gap` 远处放 4 个毒爆，用 `debug_control_enemy` 让它们 attack-move 冲向陆战队。“明显优于”定成平均多活 2 个（`MIN_GAIN`）。结果（2026-11-22，最终代码，毒爆从西边沿一条全程可通行的直线冲过来）：
+
+| 毒爆出生距离 | 开（每次存活） | 关（每次存活） | 开 / 关 平均 | 差 | 判定 | 运行目录 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **4.0（= `trigger_range`，G1 用这个）** | 3 4 5 2 5 | 0 0 0 0 0 | 3.8 / 0.0 | +3.8 | PASS | `runs/scenario-banelings-20261122-112514` |
+| 5.0 | 5 2 5 5 6 | 3 3 1 3 3 | 4.6 / 2.6 | +2.0 | PASS（刚好） | `runs/scenario-banelings-20261122-112545` |
+| 6.0（原来的默认值） | 6 4 5 3 4 | 4 3 3 4 4 | 4.4 / 3.6 | +0.8 | FAIL | `runs/scenario-banelings-20261122-112617` |
+| 7.0 | 7 7 6 6 7 | 6 5 8 5 8 | 6.6 / 6.4 | +0.2 | FAIL | `runs/scenario-banelings-20261122-112649` |
+
+- 读法：毒爆真的撞上陆战队时（4.0、5.0），拉散明显有用；出生得远时，10 个陆战队在毒爆冲到之前就能打掉大部分，开和关差不多（+0.8、+0.2，每组 5 次，在噪声范围内）。这组几何下没有一个距离是“开”比“关”差。
+- 所有 40 次试验里：误判的人类抢回 0 次（没有人操作，所以任何抢回都是误判）；ledger 发出的每一条都匹配到了回声（`echo_loop_delta` 全是 0），没有被拒绝的指令；`on_step` p95 约 2 ms（约 30 个己方单位），没有租约超出 `max_loops`。
+- 之前的运行作废，但要记下来。旧代码的出生点是“中心 + (gap, 0)”，不可通行时由找点函数就近挪开，所以实际距离和要求的不一样，毒爆都从东边来：
+  - `111510`（要求 6.0，实际 7.0，点 (51, 46)）：开 / 关 7.6 / 9.0，−1.4。这是第一次 `--compare`，FAIL。
+  - 探索：`111636`（要求 3.5，实际 3.64）4.8 / 0.6；`111812`（要求 4.0，实际 4.12）4.0 / 1.0；`111717`（要求 5.0，实际 5.10）6.4 / 5.0。
+  - 改成按方向找点的中间版本：`112304`、`112337` 的毒爆生在南边、隔着地形，要绕路，开和关都是 10 / 10（还没冲到就被打光了）。
+  - 于是改成 `spawn_spot`：出生点离陆战队正好 `gap`，中间整条直线可通行，实际距离写进 `scenario.json`。上表是这个版本的结果。
+  - 运行目录都在 `runs/scenario-banelings-20261122-<时间>/`。
+- 也试了“优先租最挤的陆战队”而不是“最近的”（只在临时脚本里改，没进代码）：东边 4.12 时 3.8 / 1.0（+2.8），东边 7.0 时 8.4 / 9.0（−0.6）。和原来的差别在噪声内，所以没采用。
+- Steven 的决定（2026-11-22，经主会话转达，原话 "use 4"）：G1 用 4.0。
+  - 理由（当时给他的建议）：毒爆出现在行为本来要反应的距离上，相当于从迷雾里或沿着菌毯冲出来，这样测的才是“拉散能不能救下陆战队”。6.0、7.0 时陆战队自己就能打掉大部分毒爆，这个场景测不出拉散的作用。
+  - 场景的默认值（`scenarios/banelings.py` 的 `DEFAULT_GAP`）随之从 6.0 改成 4.0，`copilot scenario banelings --compare` 不加参数就是 G1 的设置。6.0、7.0 的数字留在表里，作为“毒爆远处出现时拉散没有可测出的好处”的记录。
+  - 改默认值以后没有再跑一次：表里 4.0 那一行就是 `--gap 4` 跑的，非练习模式的场景代码和现在相同（之后只改了 `--drill` 的出生方向）。当时 Steven 可能正要开始人工测试，不再另开一个 SC2。
+
+**与设计文档的偏差（守则 9）**
+
+18. **第 11 节 项目结构**：多了 `copilot/pipeline.py`（纯 Python 的流水线，`bot.py` 只做 burnysc2 适配）、`copilot/runner.py`（preflight、运行目录、`run_game`、摘要）和 `copilot/control/switches.py`（开关状态；场景用它切换行为，Phase 2 的热键和聊天命令也会用）。还没有的：`config/messages.zh.yaml`、`builds/`、`coach/`（Phase 3），`control/hotkeys.py`、`control/chat.py`（Phase 2），`strategist/`（Phase 4）。`copilot play` 还没有 `--build`（Phase 3）。
+19. **第 4、6 节 类型**：快照里是冻结的 dataclass 视图，行为的 `step`、`done` 拿到的是 `UnitView`，不是 burnysc2 的 `Unit`。理由：第 10 节要求全部离线单测；行为手里没有能下指令的对象，守则 4 在结构上就成立。
+20. **第 4 节 审核规则**：
+    - 加了规则 0：必须是己方活着的非建筑单位，并且不是正在建造的农民（S2：建造中的农民不理 bot 的移动）。
+    - 规则 5 只对新租约检查。抢占不改变租约数，否则达到上限时，高优先级的躲技能抢不走已经被拉散占用的兵。
+    - 规则 4 的“人类上次下命令”用 bot 看到它的那一帧的 loop（比人类实际下命令晚最多一个 `game_step`），所以安静期只会更严。
+21. **第 4 节 超时**：提前一步结束。下一次 tick 会超过期限时，这一次就以 TIMEOUT 结束，所以在每 `game_step` 个 loop 一次 tick 的情况下，租约时长不超过 `max_loops`（不变量 3），实际最多短 `game_step − 1` 个 loop。realtime 跳帧时仍可能超出，摘要里的 `over_max_loops` 会记下来（目前所有运行都是 0）。
+22. **第 5 节 回声匹配**：同一个 tag、bot 实际发出的 ability、同一个目标（点在 0.05 以内，或同一个目标单位），并且 action 自带的 `game_loop` 在“发出的 loop”到“发出的 loop + `ledger_match_loops`（8）”之间。每条记录只匹配一次回声。设计里写的是“最近 N 帧”，S3 建议对比 `game_loop`，这里两个都用：按 `game_loop` 对比，窗口取 N。实测（非 realtime 场景和 realtime 练习）每条回声的差都是 0。
+23. **第 5 节 信号 B 用于未租用单位**：实现了，默认关（`intent.signal_b_unleased: false`）。S3 的结论是 (a)，信号 A 已经能看到人类给每个单位下的命令；而未租用单位的命令本来就会自己变（自动索敌、采矿往返），开着的话，打仗时几乎每个兵都会被当成“刚被人类命令过”，规则 4 会让拉散一个兵也租不到。
+24. **第 5 节 信号 B 的“开头 2 帧”**：按 `on_step` 的步数算（`intent.order_grace_steps: 2`）。
+25. **第 3 节 步骤 6**：行为新给的指令和上一条相同（同一个 ability，目标点相差小于 `lease.reissue_min_distance` 1.0）时不再重发。每帧都重发的话，信号 B 永远在宽限期里，回声也会翻倍。
+26. **第 10 节 日志格式**：JSONL 每条用 `kind` 表示记录类型，因为租约记录自己就有第 10 节规定的 `event: acquire|release` 字段（第一次实现时两者重名，测试抓到了）。另外还记 `human_command`、`command_refused`、`superseded_human_command`、`switch`、`perf`、`trial` 等。运行目录里另有 `summary.json`。
+27. **第 10 节 场景**：
+    - 开、关各 5 次是在同一局里轮流跑的，不是 10 局，这样快（约 30 秒一组），开局到中期的差别也均匀分到两组。
+    - 对手是 VeryEasy 的虫族，中央的战斗全部用 debug 生成。毒爆由场景代码通过 `debug_control_enemy` 命令（`scenarios/` 是测试装置，只命令对方的单位；己方单位只经过 `CommandLedger`）。
+    - 毒爆出生距离 `--gap`（默认 4.0，见第 34 条）决定结果，见上表。“明显优于”定成平均多活 2 个。
+    - 加了 `--drill`：realtime，在 Steven 主基地外面，给人工检查抢回用，不在设计里。
+28. **第 7 节 标注**：偏差第 12 条的具体写法：标签 `AI-split`（以后 `AI-dodge`、`AI-retreat`、`AI-blink`），状态行 `Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2`，`--` 是还没做的行为。每个行为的颜色在配置里。
+29. **第 3 节 `game_step`**：配置 `game.game_step: 2`（S7 的建议，step 间隔约 91 ms）。
+30. **第 3 节 性能计时**：摘要里的 `on_step` 时间只算 copilot 自己（建快照、流水线、标注），不含场景装置，也不含 burnysc2 解析观测的时间。
+31. **第 10 节 配置**：比设计多的键：`intent.*`、`lease.reissue_min_distance`、各行为的 `emergency`、`min_human_quiet_ms`、`color`、`label`，`baneling_split` 的参数（`units`、`trigger_range`、`clear_range`、`flee_distance`、`split_radius`（2.2，毒爆溅射半径，待核实）、`split_weight`、`approach_min_closing`），`threats.banelings`，`overlay` 的字号，`telemetry.perf_every_steps`。
+32. **第 6 节 `baneling_split` 的细节**：距离都是圆心到圆心；“朝本单位靠近”是和上一次观测比距离缩短了至少 `approach_min_closing`（0.02），第一次看到时用朝向（60° 以内）；同一帧有多个请求时，离毒爆近的先审（规则 5 的名额先给最危险的）。
+33. **第 12 节 Phase 1 范围**：只做了 `baneling_split`。Phase 1 的标题是“一个行为”，G1 只测毒爆场景。`effect_dodge` 没有出现在 Phase 2 的清单里，它放在哪个阶段要 Steven 定（建议 Phase 2 开头，连同 `storm` 场景）。
+34. **第 10 节 banelings 场景的毒爆出生距离**：设计只写了“10 个陆战队 vs 4 个冲过来的毒爆”，没有定距离，而结果取决于它（4.0 时 +3.8，6.0 时 +0.8，7.0 时 +0.2）。G1 用 4.0，即 `trigger_range`，是 Steven 2026-11-22 定的，也是场景的默认值。所以 G1 的自动部分通过，只说明毒爆冲到陆战队身边时拉散能救下陆战队；不说明毒爆从远处冲来时也有好处。
+
+**已知问题**
+
+- G1 按 4.0 通过，但毒爆出生在 6.0 及以外时，拉散没有可测出的好处。原因：规则 5 让 10 个陆战队里最多租 4 个，而且先租离毒爆最近的，它们正是在开枪的那几个；6.0 时 34 次租约里有 11 次是撑满 1.2 秒才超时结束。可以试的方向（等有真实对局的抢回率数据再定）：更短的逃跑距离或租约时长；先租后排、挤在一起的兵；毒爆在撞上之前就会被打死时不触发。
+- 结果对毒爆冲来的方向和路线很敏感：同样是 7.0 远、关掉行为，从东边过来时平均活 9.0 个（作废的 `111510`），从西边沿直线冲来时只活 6.4 个。
+- 人类命令和 bot 命令几乎同时下给同一个兵时，如果游戏先执行人类的、后执行 bot 的，bot 的命令会盖掉人类的。不违反不变量 2 就没法修（不能替人类重发）。这种情况记为 `superseded_human_command`，摘要里会单独列一行。
+- 信号 B 的误判：被租用的兵被别的单位挡住、停在离目标点超过 0.5 的地方时，会被当成人类按了停止。会算进抢回率，摘要里 `overrides by signal: B` 能看出来。场景里一次都没有出现。
+- 恢复只恢复 `orders[0]`，排队的后续命令会丢（设计如此）。
+- 这些数字都是从 Claude 桌面版里跑的。realtime 只跑过两波 `--drill` 冒烟测试（不需要人），真实对局里的 `on_step` 和抢回还要看人工部分。
+- `copilot play` 没有时间上限，赢、输、投降（F10 → Surrender）或在终端按 Ctrl+C 结束；Ctrl+C 也会写出摘要（`error` 一栏会记 `interrupted`）。
+
+## Phase 1 — 闸门 G1 人工部分（2026-11-22）；改成“整组命令不抢回”
+
+**第一轮人工测试**（Steven 在自己的 PowerShell 里跑，步骤是当时 `docs/manual-test.md` 的版本）
+
+- A 抢回练习：`runs/drill-banelings-20261122-115340`。
+  - 6 波，毒爆距离 4.0，每波存活 0 / 10 / 4 / 2 / 7 / 7。
+  - 35 次接管，平均 0.57 秒（done 12、timeout 7、unit_died 16）。
+  - 人类抢回 0 次：这一轮练习里没有触发抢回，抢回是在 B 里看到的。
+  - `on_step` p50 0.87 / p95 1.6 / max 3.1 ms。ledger 发出 100 条，回声 100 条，拒绝 0 条。
+  - Steven 没看到坏掉的地方。他问的是：自己正在操作的兵，副驾能不能也帮忙。
+- B 正常打一局：`runs/20261122-121715`，对 Medium 虫族，胜，游戏时间 724 秒。
+  - `on_step` p50 2.2 / p95 4.9 / max 43.0 ms（8106 步），低于 20 ms 的预算。
+  - ledger 发出 33 条，回声 33 条，拒绝 0 条；`superseded_human_commands` 0。
+  - `baneling_split` 接管 11 次，都在 loop 7780–7980 的一次战斗里。其中 7 次以 human_override 结束（信号 A 6 次，信号 B 1 次），done 2 次，timeout 2 次。抢回是即时的。
+  - 每一次 A 信号的抢回都来自对整组 7 个兵的命令：loop 7808 是 `SMART`（7 个 tag），7832 是 `ATTACK_ATTACK`（7 个 tag）。大约 0.6 秒内租约全部结束。
+  - 之后 HUMAN_COOLDOWN（审核规则 2）拒绝了 128 次请求，“人类刚下过命令”（规则 4）拒绝了 27 次，所以这次战斗里副驾基本不再帮忙了。
+  - 信号 B 的那一次（loop 7906，接管 6 个 loop 后）附近没有人类命令，可能是误判（兵被挡住、停在离目标点超过 0.5 的地方），见已知问题。
+
+**Steven 的决定**（2026-11-22，经主会话转达）
+
+- 问他：“对整组下的命令，还算抢回吗？”他答：“No, keep helping”（不算，继续帮忙）。
+- 单独给一个兵下命令，还是要马上让给他（他之前就这么说过）；3 秒的抢回冷却也保留，只用于这种命令。
+
+**改了什么**
+
+- 配置 `lease.group_order_min_units`，默认 3；0 表示关掉，每条人类命令都算抢回。
+- 一条人类命令带的单位 tag 不少于这个数时，就是“整组命令”：
+  - `IntentDetector` 不把整组里被租用的兵算作抢回，而是放进 `Detection.group_kept`。整组里没被租用的兵不算抢回，也不记“人类上次下命令”的时间，所以规则 4 的 400 ms 安静期不管整组命令。
+  - 同一步里，单独给这个兵的命令比整组命令优先，照样算抢回。
+  - `LeaseManager.keep_through_group_order`：租约继续，不进 HUMAN_COOLDOWN；用整组命令替换租约的 `prior`，所以租约结束时恢复的是这条整组命令，不是接管前的命令。
+  - 流水线：SC2 会马上让这个兵执行整组命令，所以同一步里行为的指令要经 `CommandLedger` 重发（不再按“和上一条一样”跳过），记为 `group_order_reassert` 事件。
+  - 信号 B：这个兵在执行整组命令、bot 还没重发之前（`Lease.following_group_order()`），信号 B 不判它。
+- 日志和摘要：
+  - `group_order_kept`、`group_order_reassert` 事件。
+  - `human_command` 事件多一个 `group` 字段。
+  - `superseded_human_command` 事件多一个 `deliberate` 字段：被租用的兵收到整组命令，又被 bot 的命令盖掉，算故意的。
+  - 摘要的 `superseded_human_commands` 只数意外的覆盖；故意的另记 `superseded_group_orders`，另有 `group_orders_kept`、`group_order_reasserts`，终端里打印成一行 `group orders that kept a lease: …`。
+- 练习（`--drill`）改成每两波一个任务：1–2 波只看，3–4 波单独抢回一个兵，5–6 波对整组下命令。屏幕上的提示和每波记录（`drill_task`、`group_orders_kept`）随之改了。`docs/manual-test.md` 的 A 步骤已更新。
+- 测试：`tests/test_group_orders.py` 共 15 个。
+  - 整组命令保住租约、重发指令，结束时恢复成整组命令。
+  - 1–2 个兵的命令照样抢回，并有 3 秒冷却。
+  - 同一步里单独命令优先；门槛设成 0 就关掉。
+  - 信号 B 等到 bot 重发之后才恢复判断；`superseded` 分出意外和故意两种。
+  - 摘要的计数，练习的提示文字。
+- pytest 共 280 个，全部通过；ruff、`ruff format --check`、mypy（也加 `--platform darwin`）都通过。另外不需要人跑了一波练习（`runs/drill-banelings-20261122-123949`，watch 任务），能正常运行：ledger 35 / 35，`on_step` p95 3.2 ms。
+
+**与设计文档的偏差（守则 9）**
+
+35. **第 4、5 节 整组命令不抢回**（Steven 2026-11-22）。
+    - 设计的写法：任何人类命令都立刻结束租约、不恢复命令，并进入 3 秒的 HUMAN_COOLDOWN；同一帧内这个兵不再收到 bot 的任何指令（不变量 2）。
+    - 现在的写法：只有给少于 `lease.group_order_min_units`（3）个兵的命令才这样处理。整组命令下：
+      - 租约继续，bot 在同一步重发自己的指令，所以不变量 2 只对抢回成立；
+      - 租约结束时恢复这条整组命令（恢复策略 `prior` 的“原命令”换成人类最新的整组命令；`idle`、`hold` 不变）；
+      - 不进 HUMAN_COOLDOWN，也不算规则 4 的“人类上次下命令”；
+      - 信号 B 在 bot 重发之前不判这个兵。
+    - 理由：B 局里每次抢回都来自整组的右键或 A 键，副驾在最需要它的时候被关掉了。
+    - 规则 4 不管整组命令，是根据“keep helping”推出来的，Steven 没有单独说过。要恢复的话，只需要让整组命令里没被租用的兵照常记时间。
+
+**闸门 G1 现状**
+
+- `pytest` 全绿：通过。
+- `scenario banelings --compare`：在 4.0 时通过（偏差第 34 条）。这次改动只影响有人下命令的情况，没有重跑无人值守的场景。
+- 人工部分：
+  - 第一轮：抢回是即时的（B 里有 7 次）。B 的 `on_step` p95 是 4.9 ms，低于 20 ms，通过。
+  - 改成整组命令不抢回之后，要 Steven 按新的 A 步骤（`docs/manual-test.md`）重跑一次练习。确认单独抢回和整组命令都对，G1 才算完。
+
+**已知问题**
+
+- 整组命令覆盖面很大：框选了 3 个兵以上、其实只想救其中一个时，副驾不会让出来。要马上拿回一个兵，得单独点它（或者只选一两个）再下命令。
+- 整组命令的 shift 排队（`queue=True`）也照样替换 `prior`。恢复时作为普通命令发出，原来排在后面的命令会丢。
+- B 局里信号 B 的那一次抢回可能是误判。现在还不能分辨，摘要里的 `overrides by signal: B` 会继续记。
+- 恢复成整组命令时，如果那条命令的目标单位已经不在，就照第 4 节，改成对它最后的位置 attack-move。
+
+## Phase 2 计划变更（2026-11-22）：加三个自动运营行为
+
+只记录决定和方案，还没实现。按守则 1，等闸门 G1 通过（还差 Steven 重跑练习 A）后，在 Phase 2 里做。
+
+**Steven 的决定**（经主会话转达）
+
+- 原话："can you also make sure there is no idle farmer, if any idle give it job, and with auto fix, and with auto build the house avoid life limit"。
+  - 意思是：不让农民闲着，闲了就给它活干；自动修理；自动造补给站，免得卡人口。
+- 问他：“在 Phase 2、G1 通过以后，作为可以开关的自动行为加进来？”答："Yes, Phase 2"。
+
+**与设计文档的偏差（守则 9）**
+
+36. **第 1 节 非目标“宏观自动化”**：Steven 2026-11-22 改了。
+    - Phase 2 加三个自动运营行为：`idle_worker`、`auto_repair`、`auto_supply`。
+    - 设计文档第 1 节保留原文，加了注；第 12 节的 Phase 2 清单加了这一项。
+    - 自动造农民、按 build order 自动造建筑仍然不做。
+    - 对三个行为都成立：
+      - 和微操行为一样，经租约和 `CommandLedger` 下指令。“没有租约就不下指令”和人类抢回的规则照旧。
+      - 按守则 7，每个都有：配置项（带默认值）、单测、一个场景、ASCII 标签和颜色。
+      - 每个都有三档开关：`off` / `remind` / `auto`，默认 `auto`（Steven 要的）。`remind` 只语音提醒，用第 8 节的教练规则：`worker_idle`（空闲农民）、`supply_soon` 和 `supply_blocked`（补给）。修理没有现成的规则，要新加一条。
+
+**提议的默认做法**（Steven 看过；实现时再细化，所有枚举名届时再查一遍）
+
+- `idle_worker`（标签 `AI-work`）：
+  - 一个 SCV 空闲约 3 秒，就派它去最近一个矿上还有空位的基地采矿：对那块矿下 `HARVEST_GATHER_SCV`（295）。
+  - 人类最近几秒刚命令过的 SCV 跳过（`min_human_quiet_ms`，建议 3000，待定），也许是他故意停在那里的。
+  - 正在建造的 SCV 本来就被审核规则 0 排除；MULE 不管。
+  - 命令生效后租约就结束。原来是空闲，恢复时什么都不发，采矿命令会一直保留。
+  - 待核实：判断“还有空位”要用基地的 `assigned_harvesters` 和 `ideal_harvesters`。
+- `auto_repair`（标签 `AI-repair`）：
+  - 优先打开 SC2 自带的 SCV 修理自动施放（autocast），不自己写修理逻辑。
+  - 查证（2026-11-22，burnysc2 7.3.0）：raw API 可以切换自动施放，`client.toggle_autocast(units, AbilityId.EFFECT_REPAIR_SCV)`，ability 316。人类切换自动施放的动作也会出现在观测的 actions 里（`ActionRawToggleAutocast`）。
+  - 实现前要解决或在游戏里核实：
+    1. 这是“切换”，不是“打开”。观测里好像看不到某个 SCV 的自动施放现在是开还是关（待核实），所以 bot 要自己记每个 SCV 的状态。新造的 SCV 默认是关的。
+    2. 人类自己切换过的 SCV，bot 尊重他的选择，不再切回去。
+    3. 切换自动施放不是 unit command，`CommandLedger` 要加一条切换的通道，而且也要在（一步长的）租约下发，“没有租约就不下指令”才成立。
+    4. `client.toggle_autocast` 会马上单独发一次请求，要在 `on_step` 里等一次往返。一步里的切换要合成一次发，守则 5 的时间预算要量。
+    5. 修理花矿，这是 SC2 自己的修理在花。
+  - 通过 raw API 切换以后，自动修理到底管不管用，要在游戏里核实。不管用的话，备选是自己写：租一个附近的 SCV，对受伤的机械单位或建筑下 `EFFECT_REPAIR_SCV`，并设一个最低矿量。
+- `auto_supply`（标签 `AI-supply`）：
+  - 触发条件全部满足才造：
+    - `supply_left` 早期 ≤ 3、后期 ≤ 6（和教练规则 `supply_soon` 一样，按 `supply_cap` 分段）；
+    - 没有补给站在建；
+    - `supply_cap < 200`；
+    - 晶矿 ≥ 100。
+  - 做法：租一个正在采矿的 SCV（最好是手里没拿着矿的），在主基地里离坡道远的地方造补给站（`TERRANBUILD_SUPPLYDEPOT`，319），造完回去采矿。
+  - 已知风险：花 Steven 的矿，和他的 build order 冲突。开关要容易关。
+  - 实现前要定：
+    1. 时长：人族 SCV 要从头到尾跟着造，补给站要造二十来秒，比现在的租约上限（≤ 2 秒）长得多。三个选项：
+       - a) 这个行为用很长的租约；
+       - b) 开工就结束租约、什么都不恢复，造完 SCV 空闲了，交给 `idle_worker` 送回去采矿；
+       - c) 造的命令后面用 shift 排一条采矿。
+       要注意：恢复 `prior`（采矿）可能会打断正在造的建筑。S2 里正在造建筑的 SCV 不理 bot 的移动，但对采矿命令会怎样还没测过。
+    2. 找位置：burnysc2 的 `find_placement` 是一次异步查询（要往返）。最好开局时先算好主基地里的几个候选点，用的时候再查能不能放，不要每步都在 `on_step` 里查。
+- 三个行为共同的问题（实现前要定）：
+  1. **审核规则 5 会拦住它们**。`max_fraction` 按军队单位数算，农民不算军队，开局几乎没有军队时“活跃租约数 < 军队数 × 0.4”永远不成立，农民一个都租不到。运营类的租约需要单独的上限（例如同时最多 2 个），不和军队的比例共用。
+  2. **`remind` 要先有语音**。语音队列和教练规则是 Phase 3 的内容。要么 Phase 2 先做一个最小的语音提醒，要么在 Phase 3 之前 `remind` 暂时只在画面上显示文字。这个要问 Steven。
+  3. **三档开关怎么切**：Phase 2 的聊天命令里加 `!work`、`!repair`、`!supply`，每个跟 `off|remind|auto`；状态行也要显示这三项。
+  4. **闸门 G2 的验收标准里还没有这三项**。建议每个行为一个场景：
+     - `idle_worker`：空闲的 SCV 4 秒内被派去采矿；
+     - `auto_repair`：受伤的建筑被修好；
+     - `auto_supply`：一段 5 分钟的脚本化运营里，`auto` 档下一次都没卡人口。
+     人工那几局再记下每个行为的抢回率。要和 Steven 定。
+
+## Phase 1 — 闸门 G1 通过（2026-11-22）
+
+**第二轮人工测试：按新步骤重跑练习 A**（整组命令不抢回之后）
+
+- 运行目录 `runs/drill-banelings-20261122-124823`。Steven 的结论原话："runned ,check, seems good"。
+- 6 波，毒爆距离 4.0，每波存活 1 / 8 / 1 / 2 / 9 / 3，没有超时。游戏时间 94 秒，36 次接管，平均 0.68 秒，最长 26 个 loop（上限 27）。
+- 每波的“抢回 / 整组命令保住租约”：
+
+  | 波 | 任务 | 抢回 | 整组命令保住租约 |
+  | --- | --- | --- | --- |
+  | 1 | watch | 0 | 0 |
+  | 2 | watch | 0 | 6 |
+  | 3 | single | 0 | 5 |
+  | 4 | single | 2 | 6 |
+  | 5 | group | 0 | 0 |
+  | 6 | group | 0 | 0 |
+
+- Steven 没完全按每波的任务做：第 2–4 波下了整组命令，单独抢回只在第 4 波，第 5、6 波没有命令落在租约期间。两种情况还是都测到了：
+  - 单独抢回：2 次 human_override（信号 A）。之后 HUMAN_COOLDOWN（规则 2）拒绝了 22 次，冷却生效。
+  - 整组命令保住租约：`group_orders_kept` 17 次，`group_order_reasserts` 31 次。
+- `superseded_human_commands` 0。`on_step` p50 1.4 / p95 3.4 / max 6.7 ms。
+- ledger 发出 149 条，回声 149 条，拒绝 0 条。`echo_loop_delta` 0 有 133 次，1 有 16 次：realtime 下回声有时晚一个 loop，在 8 个 loop 的窗口内。
+- “只点选、不下命令”在数据里看不出来（选中本来就不产生 action），Steven 没报告问题。
+
+**`superseded_group_orders: 1` 是什么**（对照 `events.jsonl`）
+
+- 事情经过，都在第 2 波：
+  - loop 520：陆战队 `4317773826` 被租用。
+  - loop 525：Steven 对 6 个兵右键，其中 3 个是被租用的兵，都保住了租约。
+  - loop 532：同一个毒爆炸死了 `4323016706` 和 `4324065282`。
+  - 游戏 loop 532：Steven 又右键。这条命令仍然带着 3 个 tag，可其中两个兵刚死，活着的只有 `4317773826`。
+  - bot 在 loop 532 发出的移动指令，在 loop 533 执行，正好晚他的点击一个 loop。
+- 这一条本身是正确的记账。按当时的规则（数命令里的 tag），这是对一个被租用兵的整组命令，租约本来就会重发自己的指令，所以算“故意”。
+- 但它暴露了一个 bug。门槛数的是命令里所有的 tag，包括刚死的兵：
+  - 他在游戏 loop 532、536、540 的三次右键，实际上都只命令了一个活着的兵，按 Steven 的规则该立即抢回，却被当成了整组命令；
+  - 这个兵一直被副驾拿着，到 loop 544 租约才结束（done），大约多拿了 0.45 秒。Steven 没注意到。
+- 已修：
+  - 门槛只数命令里还活着的己方单位（`copilot/intent/detector.py` 的 `group_size`）。
+  - `group_order_kept` 事件的 `units` 记活着的单位数，`tags_in_command` 记命令里原有的 tag 数。
+  - 回归测试 `tests/test_group_orders.py::test_dead_units_in_the_command_do_not_make_it_a_group` 按这一次的情形写。
+- 修过以后，没有再在游戏里验证。改动只会让“一两个兵的命令立即抢回”这条路走得更多，而这条路已经在 B 局和这次练习里验证过。pytest 281 个全部通过。
+
+**闸门 G1：通过**（2026-11-22，按设计第 12 节）
+
+| 标准 | 结果 |
+| --- | --- |
+| `pytest` 全绿 | 通过：281 个；ruff、`ruff format --check`、mypy（也加 `--platform darwin`）都通过 |
+| `scenario banelings --compare` 存活数明显优于对照 | 通过：毒爆出生距离 4.0（偏差第 34 条），开 / 关 3.8 / 0.0，+3.8 |
+| 【需人工】实打一局，确认“一下命令就抢回” | 通过。B 局 7 次抢回都是即时的；改成整组命令不抢回以后，单个兵的抢回在练习 A 重跑里有 2 次，之后 3 秒冷却生效。整组命令按 Steven 的要求保住租约（17 次）。Steven：“seems good” |
+| 【需人工】赛后摘要 `on_step` p95 < 20 ms | 通过：B 局（12 分钟，对 Medium 虫族）4.9 ms；练习 3.4 ms |
+
+## Phase 1 结束
+
+**做了什么**
+
+- Phase 1 清单五项全部做完：
+  1. 项目骨架、配置、`copilot play`。
+  2. `Snapshot`、`LeaseManager`、`CommandLedger`、`IntentDetector`（按 S3 的结论 (a)）。
+  3. `baneling_split`（有场景、配置、单测、标注颜色和标签）。
+  4. 游戏内标注、后台写日志、赛后摘要。
+  5. 第 4 节三条不变量和审核规则 1–6 的单测。
+- 详情见本文件上面三节：“Phase 1 — 核心租约 + baneling_split”、“Phase 1 — 闸门 G1 人工部分”、本节。
+- 加了两样设计里没有、为闸门服务的东西：`scenario banelings --drill`（realtime 练习）和 `--gap`。
+- Steven 在 Phase 1 里定的三件事：
+  - G1 用毒爆距离 4（偏差第 34 条）；
+  - 整组命令不抢回（偏差第 35 条）；
+  - Phase 2 加三个自动运营行为（偏差第 36 条）。
+- 本阶段的偏差是第 18–36 条。
+
+**闸门结果**：G1 通过（见上表）。
+
+**已知问题**（带到 Phase 2）
+
+- 毒爆出生在 6.0 及以外时，拉散没有可测出的好处。调参要等有更多真实对局的抢回率数据。
+- 审核规则 4 不管整组命令，是从 "keep helping" 推出来的，Steven 没有单独确认过。要恢复的话，只需要让整组命令里没被租用的兵照常记时间。
+- 框选 3 个以上的兵、其实只想救其中一个时，副驾不会让出来；要单独点那个兵。
+- 刚才修的“死兵的 tag 也算进门槛”还没在游戏里验证过，Phase 2 的第一局人工测试顺带看一下。
+- 信号 B 可能误判（兵被挡住、停在目标点 0.5 以外）。B 局有一次可疑的，摘要里的 `overrides by signal: B` 会继续记。
+- 人类和 bot 几乎同时给同一个兵下命令、游戏先执行人类的时，bot 会盖掉人类的命令。这种意外覆盖记在 `superseded_human_commands` 里，两轮人工测试都是 0。
+- 整组命令的 shift 排队也照样替换 `prior`；恢复时只恢复 `orders[0]`。
+- 所有代码都还在 worktree 分支 `claude/heuristic-bell-b1821e` 上，没有提交，也没有合并到 `windows-setup` 或 `master`。
+
+**进入 Phase 2 之前要 Steven 定的**
+
+- 什么时候开始 Phase 2：等他说。
+- `effect_dodge` 放在哪个阶段：它在 Phase 1 的清单那一行里，但 Phase 1 的标题是“一个行为”，Phase 2 的清单里也没有它。建议放在 Phase 2 开头，连同 `storm` 场景。
+- 热键：这台笔记本没有 F13–F16，Steven 也很少用侧键。这是 Phase 2 `control/hotkeys.py` 之前的问题；聊天命令是保底。
+- 三个自动运营行为实现前的问题（偏差第 36 条）：
+  - 规则 5 会拦住给农民的租约；
+  - `remind` 档要先有语音；
+  - 补给站要造二十来秒，比租约长得多；
+  - 自动修理是“切换”，现在的状态可能看不到；
+  - G2 还没有这三项的验收标准。
+- 什么时候提交：等 Steven 说。

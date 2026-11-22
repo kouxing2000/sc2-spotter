@@ -1,0 +1,73 @@
+"""In-game overlay (section 7) with debug draw: a circle and a label on every leased unit, and a
+status line in the top-left corner.
+
+All text is ASCII: S4 showed that SC2 drops a whole debug string containing any non-ASCII
+character (docs/progress.md deviation 12). "AI-split" stands for the spec's "AI·散", and
+`Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2` for
+`Copilot ON | 躲✓ 散✓ 撤✗ 闪✓ | 接管 2` ("--" = not implemented yet).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from copilot.config import OverlayConfig
+from copilot.micro.registry import BEHAVIOR_IDS
+
+if TYPE_CHECKING:
+    from sc2.client import Client
+
+    from copilot.pipeline import Copilot
+    from copilot.snapshot import Snapshot
+
+SHORT_NAMES = {
+    "effect_dodge": "dodge",
+    "baneling_split": "split",
+    "low_hp_retreat": "retreat",
+    "blink_back": "blink",
+}
+STATUS_POS = (0.01, 0.01)
+SHADOW_OFFSET = (0.0012, 0.0016)
+STATUS_COLOR = (0, 255, 0)
+STATUS_COLOR_OFF = (255, 80, 80)
+RING_MARGIN = 0.5
+LABEL_LIFT = 1.0
+
+
+def status_line(master: bool, switches: dict[str, bool], implemented: set[str], leased: int) -> str:
+    parts = []
+    for behavior_id in BEHAVIOR_IDS:
+        if behavior_id not in implemented:
+            state = "--"
+        else:
+            state = "on" if switches.get(behavior_id, False) else "off"
+        parts.append(f"{SHORT_NAMES[behavior_id]}:{state}")
+    return f"Copilot {'ON' if master else 'OFF'} | {' '.join(parts)} | leased {leased}"
+
+
+def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -> None:
+    from sc2.position import Point3
+
+    leases = copilot.manager.active()
+    for lease in leases:
+        unit = snap.own.get(lease.tag)
+        behavior = copilot.behaviors.get(lease.behavior)
+        if unit is None or behavior is None:
+            continue
+        x, y = unit.position
+        client.debug_sphere_out(
+            Point3((x, y, unit.height)), unit.radius + RING_MARGIN, color=behavior.color
+        )
+        client.debug_text_world(
+            behavior.label, Point3((x, y, unit.height + LABEL_LIFT)), behavior.color, cfg.label_size
+        )
+    line = status_line(
+        copilot.switches.master,
+        dict(copilot.switches.items()),
+        set(copilot.behaviors),
+        len(leases),
+    )
+    color = STATUS_COLOR if copilot.switches.master else STATUS_COLOR_OFF
+    shadow = (STATUS_POS[0] + SHADOW_OFFSET[0], STATUS_POS[1] + SHADOW_OFFSET[1])
+    client.debug_text_screen(line, shadow, color=(0, 0, 0), size=cfg.status_size)
+    client.debug_text_screen(line, STATUS_POS, color=color, size=cfg.status_size)

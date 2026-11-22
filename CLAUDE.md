@@ -34,7 +34,10 @@ uv sync                          # 安装依赖（uv 只解析发布超过 7 天
 uv run copilot preflight         # 检查 SC2、硬盘挂载和 Simple64
 uv run copilot spike             # 列出 S1–S7
 uv run copilot spike s3          # 运行某个 spike，证据写入 runs/spikes/
-uv run ruff check . && uv run mypy copilot spikes && uv run pytest
+uv run copilot play             # 对电脑打一局（realtime），赛后打印摘要，证据写入 runs/<时间>/
+uv run copilot scenario banelings --compare [--gap 4]   # 闸门 G1 的自动部分（无人值守）
+uv run copilot scenario banelings --drill               # 抢回练习（需人工，realtime）
+uv run ruff check . && uv run mypy copilot spikes scenarios && uv run pytest
 ```
 
 ## 第 13 节：Claude Code 执行守则与未决问题（原样摘自 `docs/design.md`）
