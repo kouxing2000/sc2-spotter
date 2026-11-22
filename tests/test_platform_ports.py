@@ -1,4 +1,4 @@
-"""Per-OS pieces outside preflight: the exe architecture in meta.json, and S6 off macOS."""
+"""Per-OS pieces outside preflight: the exe architecture in meta.json, and S6 on other OSes."""
 
 from __future__ import annotations
 
@@ -38,11 +38,18 @@ def test_binary_archs_reads_the_pe_header_on_windows(
     assert _harness._binary_archs(write_pe(tmp_path / "SC2_x64.exe", 0x8664)) == "x86_64"
 
 
-@pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_s6_stops_at_its_preflight_off_macos(
+@pytest.mark.parametrize("platform", ["linux", "freebsd14"])
+def test_s6_stops_at_its_preflight_off_macos_and_windows(
     monkeypatch: pytest.MonkeyPatch, platform: str
 ) -> None:
     monkeypatch.setattr(sys, "platform", platform)
     assert s6_input_voice.check_input_and_voice() == s6_input_voice.NOT_PORTED
     with pytest.raises(RuntimeError):
         s6_input_voice.side_button_listener(s6_input_voice.queue.SimpleQueue())
+
+
+def test_s6_windows_preflight_does_not_say_not_ported(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Full Windows preflight cases, with pynput and PowerShell stubbed: tests/test_s6_windows.py.
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(s6_input_voice, "_check_windows", lambda: None)
+    assert s6_input_voice.check_input_and_voice() is None

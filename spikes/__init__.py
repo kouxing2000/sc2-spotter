@@ -10,6 +10,9 @@ SPIKES: dict[str, tuple[str, str]] = {
     "s3": ("spikes.s3_actions", "human-action visibility [needs human]: actions / is_selected log"),
     "s4": ("spikes.s4_overlay", "overlay: debug spheres, world text, screen text in realtime"),
     "s5": ("spikes.s5_chat", "chat [needs human]: type !test, bot reads self.state.chat"),
-    "s6": ("spikes.s6_input_voice", "input and voice [needs human]: F13-F16, mouse4/5, say"),
+    "s6": (
+        "spikes.s6_input_voice",
+        "input and voice [needs human]: F13-F16, mouse4/5, Mandarin voice (say / SAPI)",
+    ),
     "s7": ("spikes.s7_perf", "performance: empty on_step cadence and cost at game_step 4/2/1"),
 }

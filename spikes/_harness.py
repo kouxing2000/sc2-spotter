@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.metadata
+import io
 import json
 import os
 import platform
@@ -28,6 +29,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 RUNS_DIR = REPO_ROOT / "runs" / "spikes"
 MAP_NAME = "Simple64"
 LOOPS_PER_SECOND = 22.4
+
+# On-screen prompts (SpikeBot.banner): screen fractions and font size.
+BANNER_X, BANNER_Y = 0.01, 0.08
+BANNER_LINE_GAP = 0.045
+BANNER_SIZE = 22
+BANNER_SHADOW_OFFSET = (0.0015, 0.002)
 
 VERDICT_PASS = "PASS"
 VERDICT_FAIL = "FAIL"
@@ -102,9 +109,16 @@ class SpikeBot(BotAI):
     # Helpers -------------------------------------------------------------
 
     def banner(self, lines: Iterable[str], color: tuple[int, int, int] = (255, 255, 0)) -> None:
-        """Draw lines of text near the top-left of the game window."""
+        """Draw lines of text near the top-left of the game window.
+
+        Each line is drawn twice: a black copy offset down-right first, then the colored text,
+        so it stays readable over bright terrain (size 14 without a shadow was hard to read).
+        """
         for i, line in enumerate(lines):
-            self.client.debug_text_screen(line, (0.01, 0.08 + 0.025 * i), color=color, size=14)
+            x, y = BANNER_X, BANNER_Y + BANNER_LINE_GAP * i
+            shadow = (x + BANNER_SHADOW_OFFSET[0], y + BANNER_SHADOW_OFFSET[1])
+            self.client.debug_text_screen(line, shadow, color=(0, 0, 0), size=BANNER_SIZE)
+            self.client.debug_text_screen(line, (x, y), color=color, size=BANNER_SIZE)
 
     def selected_tags(self) -> set[int]:
         return {u.tag for u in self.all_own_units if u.is_selected}
@@ -169,6 +183,13 @@ def _binary_archs(binary: Path | None) -> str:
     return out.stdout.strip() or out.stderr.strip()
 
 
+def write_json(path: Path, data: Any) -> None:
+    """Write UTF-8 JSON. Path.write_text's default is the locale codec (cp1252 on this Windows),
+    which raised UnicodeEncodeError on S5's Chinese chat and left summary.json empty."""
+    text = json.dumps(data, indent=2, ensure_ascii=False, default=str) + "\n"
+    path.write_text(text, encoding="utf-8")
+
+
 def _new_run_dir(spike_id: str) -> Path:
     run_dir = RUNS_DIR / f"{spike_id}-{datetime.now():%Y%m%d-%H%M%S}"
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -188,6 +209,9 @@ def run_spike(
     3: the environment is missing something (nothing was launched).
     """
     report = require(MAP_NAME)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # Piped output on Windows is cp1252: escape what it can't encode (e.g. Chinese chat).
+        sys.stdout.reconfigure(errors="backslashreplace")
     if extra_preflight is not None:
         problem = extra_preflight()
         if problem:
@@ -210,7 +234,7 @@ def run_spike(
         "sc2_binary_archs": _binary_archs(report.binary),
         "map": str(report.map_path),
     }
-    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    write_json(run_dir / "meta.json", meta)
     print(f"\n[{bot.spike_id}] evidence folder: {run_dir}", flush=True)
 
     opponent = opponent or Computer(Race.Zerg, Difficulty.VeryEasy)
@@ -251,9 +275,7 @@ def run_spike(
         summary["verdict"] = VERDICT_FAIL
     bot.log.emit("summary", **summary)
     bot.log.close()
-    (run_dir / "summary.json").write_text(
-        json.dumps(summary, indent=2, ensure_ascii=False, default=str) + "\n"
-    )
+    write_json(run_dir / "summary.json", summary)
 
     print(f"\n[{bot.spike_id}] summary ({run_dir / 'summary.json'}):")
     for key, value in summary.items():

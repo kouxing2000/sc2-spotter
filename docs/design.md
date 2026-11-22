@@ -130,6 +130,18 @@ class EndReason(Enum):
 
 “人一下命令 bot 就退出”取决于能否可靠地识别人类命令。采用两层信号，Phase 0 的 S3 决定主信号是哪一个。
 
+**S3 结论（2026-11-22，Windows，SC2 5.0.17.98745，burnysc2 7.3.0）：(a) 人类命令可见，并且带 `unit_tags`。信号 A 是主信号。** 证据见 `docs/spike-results.md` 的 S3 小节。
+
+- 测过的人类命令都以 `action_raw.unit_command` 出现，并带被命令单位的 tag：右键（`SMART`）、`STOP_STOP`、造农民、`ATTACK_ATTACK`、造建筑。
+  - 先按编队键调出编队再右键，指令里带的是编队里每个单位的 tag。
+  - Shift 排队的指令 `queue_command=True`。
+  - 没有出现不带 tags 的人类命令。所以下面“用 `is_selected` 补全”那一条不需要实现。
+- 选中和调出编队本身不产生任何 action（观测里没有 `action_ui`）。这符合“仅选中不算抢回”。
+- bot 自己的 raw 指令会出现在下一次观测的 actions 里：同一个 tag、同一个 ability、同一个目标，`game_loop` 字段等于发指令的那个 loop。所以 `CommandLedger` 过滤是必需的。
+  - 匹配时要用 bot 实际发出的 ability：例如 burnysc2 的 `move` 发的是 `MOVE_MOVE`，人类右键是 `SMART`。
+  - 用 action 自带的 `game_loop` 和 ledger 记的发出 loop 对比，比用“最近 N 帧”更准。
+- 每条 action 带 `game_loop`，人类命令在发出后的下一次观测里就能看到（实测：877 发出，880 看到）。
+
 **信号 A（首选）：观测里的 actions**
 
 SC2 API 的 `ResponseObservation.actions` 是“本玩家自上次观测以来执行的动作”，burnysc2 解析为 `self.state.actions` / `self.state.actions_unit_commands`（含 `exact_id`、`unit_tags`、目标）。如果人类在界面上下的命令也出现在这里，就是最干净的抢回信号。

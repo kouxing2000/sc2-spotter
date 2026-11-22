@@ -17,7 +17,10 @@
 
 详情见 `docs/progress.md` 的“Windows 环境准备”一节。
 
-- SC2 装在 `C:\Program Files (x86)\StarCraft II`（`WINDOWS.default_root`）。`uv run copilot preflight` 为 READY，S1、S7 已通过（2026-11-22）。S6 还没移植，在 Windows 上会以退出码 3 结束。
+- SC2 装在 `C:\Program Files (x86)\StarCraft II`（`WINDOWS.default_root`）。`uv run copilot preflight` 为 READY。2026-11-22 的结果：S1、S2、S4、S5、S7 通过，S3 的结论是 (a)。S6 已经移植到 Windows，但要先在系统设置里装中文的“文本到语音转换”（SAPI5 Desktop 语音），否则停在 S6 的 preflight（退出码 3）。
+- Steven 跑 spike 时（会启动 SC2，并占用 `.venv\Scripts\copilot.exe`），不要改 `pyproject.toml`，也不要跑会重装项目的 `uv` 命令：uv 会因为 `copilot.exe` 被占用而失败。
+- 游戏里的调试文字只能用 ASCII：含中文、`·`、✓ 的字符串整串都不画（S4）。
+- 写文件一律显式用 `encoding="utf-8"`：这台 Windows 的默认编码是 cp1252，写中文会抛 `UnicodeEncodeError`（S5 的 `summary.json` 就是这样坏的）。
 
 - Claude 桌面版是打包应用，它启动的命令写进 `%APPDATA%` 和 `%LOCALAPPDATA%` 的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`，app 外面看不到。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。工具的安装位置和数据不要放进 `AppData`。
 - uv 在 `C:\Users\flash\.local\bin`，它管理的 Python 在 `C:\Users\flash\.local\share\uv\python`（用户环境变量 `UV_PYTHON_INSTALL_DIR`）。在 app 里装或找 Python 前，确认当前 shell 里有这个变量；没有就先 `$env:UV_PYTHON_INSTALL_DIR = "C:\Users\flash\.local\share\uv\python"`，否则 uv 会装进被重定向的 `AppData`。新开的 shell 也要先把 `C:\Users\flash\.local\bin` 加进 `$env:Path`，直到 app 重启。

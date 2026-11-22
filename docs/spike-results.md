@@ -17,18 +17,18 @@
 
 ## 闸门 G0 汇总
 
-**G0 状态：进行中（2026-11-22，Windows）**。S1、S7 通过；S2、S3、S5 需要 Steven 操作，S4 要他看一眼画面，S6 还没移植到 Windows。Mac 上的 BLOCKED 记录（2026-11-21）留在 S1 小节，恢复经过见 `docs/progress.md`。
+**G0 状态：进行中（2026-11-22，Windows）**。S1、S2、S7 通过，S3 的结论是 (a)。闸门要求的 S1–S3 都已经有结论。S4 通过（标签改用 ASCII），S5 通过。只剩 S6：已经移植到 Windows，等 Steven 装好中文语音再跑。Mac 上的 BLOCKED 记录（2026-11-21）留在 S1 小节，恢复经过见 `docs/progress.md`。
 
 S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方案 B（2v2 共享控制）。S3 的结论写回设计文档第 5 节。S4–S6 失败时按各节写好的备选方案处理，不阻塞。
 
 | Spike | 结论 | 运行目录 | 日期 |
 | --- | --- | --- | --- |
 | S1 环境 | Windows：**PASS**。Mac：FAIL，这个 build 开不了 bot API | Windows：`runs/spikes/s1-20261122-093143`；Mac：`runs/spikes/s1-20261121-085850`、`runs/spikes/s1-20261121-090956` | 2026-11-22 / 2026-11-21 |
-| S2 共控 | 未运行（需要 Steven 操作） | | |
-| S3 人类动作可见性 | 未运行（需要 Steven 操作） | | |
-| S4 标注 | 未运行（需要 Steven 看一眼画面） | | |
-| S5 聊天 | 未运行（需要 Steven 操作） | | |
-| S6 输入与语音 | 未运行：还没移植到 Windows，在 Windows 上停在 S6 自己的 preflight | | |
+| S2 共控 | **PASS**：bot 指令生效（17/20），人类的选中和编队没被改变 | `runs/spikes/s2-20261122-093958` | 2026-11-22 |
+| S3 人类动作可见性 | **(a)**：人类命令可见并带 `unit_tags`；bot 自己的指令也会出现，要过滤 | `runs/spikes/s3-20261122-095356`（第 1 次 `s3-20261122-094648` 作废） | 2026-11-22 |
+| S4 标注 | **PASS**：圆圈和 ASCII 文字可见；含中文或 ✓ 的文字整串不显示，标签改用 ASCII | `runs/spikes/s4-20261122-095944` | 2026-11-22 |
+| S5 聊天 | **PASS**：`!test` 和中文都能从 `self.state.chat` 读到 | `runs/spikes/s5-20261122-100627` | 2026-11-22 |
+| S6 输入与语音 | 未运行：已经移植到 Windows（2026-11-22），但要先装中文语音，否则停在 S6 的 preflight | | |
 | S7 性能 | **PASS**（测量值见 S7 小节） | `runs/spikes/s7-20261122-093314` | 2026-11-22 |
 
 ---
@@ -138,77 +138,133 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
 
 - 命令：`uv run copilot spike s2`（约 2 分钟）
 - 通过标准：人类操作正常；bot 指令生效；人类的选中和编队不被 bot 改变。
+- 运行：Windows，2026-11-22 09:39，Steven 操作。运行目录 `runs/spikes/s2-20261122-093958`。
+  - 游戏时间 105.0 秒，墙钟 127.1 秒，587 步，`error: None`，`result: Tie`。
 - 自动检查（summary）：
-  - `bot_moves`=，`bot_moves_effective`=
-  - `selection_changed_during_bot_move_loops`=（应为空，或能用人类当时的操作解释）
-  - `bot_unit_became_selected_loops`=（应为空）
-  - `ui_data_present`=（观测里是否带编队信息）
-- Steven 的观察：
-  - Phase A 人类操作是否正常：
-  - Phase B 选中框是否被 bot 改变：
-  - 编队 1 是否被 bot 改变：
-- 结论：（PASS / FAIL；FAIL 则停止并决定是否改走方案 B）
+  - `bot_moves`=20，`bot_moves_effective`=17。
+    - 没生效的是前 3 次（loop 1008、1076、1144，游戏时间 0:45–0:51）。3 次之后，`BOT` 农民的指令都还是 `TERRANBUILD_REFINERY`：它正在造精炼厂，bot 的移动指令没有把它打断。
+    - 从 loop 1212（0:54）起，17 次全部生效（`order_after: MOVE`）。
+  - `selection_changed_during_bot_move_loops`=[1480]。可以用人类当时的操作解释：
+    - 选中在 loop 1492 变化，是 bot 下指令后 12 个 loop（约 0.5 秒），换成了另一个单位，不是 `BOT` 农民。
+    - Phase B 里人类的选中一共变了 21 次，大约每秒一次，都是 Steven 自己在点选。
+  - `bot_unit_became_selected_loops`=[]：bot 的指令从没让 `BOT` 农民进入人类的选中。
+    - loop 1344 和 1616 两次，是 Steven 自己选中了 `BOT` 农民（`bot_unit_selected_before: true`）。bot 的移动照样生效，选中也没变。
+  - `ui_data_present`=false：观测里没有编队信息（`control_group_snapshots_logged`=false），编队 1 是否被改变只能靠人眼。
+- Steven 的观察（2026-11-22）：
+  - Phase A 人类操作是否正常：正常（“S2 I tested seems good”）。
+  - Phase B 选中框是否被 bot 改变：没有（“No, all fine”）。
+  - 编队 1 是否被 bot 改变：没有（同上）。
+  - `BOT` 农民造精炼厂，是不是 Steven 在 Phase A 下的指令：没有回答，待确认。
+  - 是否在 Steven 自己的 PowerShell（app 外面）里运行，有没有出现 `D3DCompiler_42.dll` 对话框：没有回答，待确认。
+- 对 Phase 1 的影响：正在造建筑的农民，bot 的移动可能打断不了（或者 bot 不该去打断）。租约选单位时要排除正在执行建造指令的农民，或者检查指令有没有生效。
+- 结论：**PASS（2026-11-22）**。人类操作正常；bot 指令生效（17/20，没生效的 3 次都发生在农民造建筑时）；人类的选中和编队没有被 bot 改变。不需要改走方案 B。
 - 日志片段：
 
 ```text
+{"event":"bot_move_check","loop":1008,"effective":false,"order_after":"TERRANBUILD_REFINERY","selection_unchanged":true}
+{"event":"bot_move_check","loop":1212,"effective":true,"order_after":"MOVE","selection_unchanged":true}
+{"event":"bot_move_check","loop":1480,"effective":true,"order_after":"MOVE","selection_unchanged":false,"selected_after":[4316987393]}
+{"event":"selection","phase":"B","loop":1492,"added":[4316987393],"removed":[4314628097],"includes_bot_unit":false}
 ```
 
 ## S3 人类动作可见性【需人工】
 
-- 命令：`uv run copilot spike s3`（72 秒）
+- 命令：`uv run copilot spike s3`（177 秒；第 1 次运行时是 72 秒的旧时间表，见 `docs/progress.md` 偏差第 11 条）
 - 结论三选一：
   - (a) 人类命令带 `unit_tags`，可见
   - (b) 可见但不带 tags，需要用 `is_selected` 补全
   - (c) 不可见，只用信号 B
-- summary 的建议：`suggested_outcome`=
+- 第 1 次运行（Windows，2026-11-22 09:46，`runs/spikes/s3-20261122-094648`）作废：
+  - Steven 说游戏里的提示字看不清，操作和时间窗对不上。例如 `quiet` 窗口里有 4 条人类指令，`h_move_one` 窗口里一条也没有，`select_only` 窗口里有 3 条。
+  - 能看出来的只有一点：抓到的人类指令都带 `unit_tags`（`raw_unit_commands_with_tags` 等于 `raw_unit_commands`），没有一条不带 tags。
+  - 之后把 `SpikeBot.banner` 的字号从 14 调到 22，加了黑色阴影，行距从 0.025 调到 0.045，再重跑。
+- 第 2 次运行（Windows，2026-11-22 09:53，新时间表，`runs/spikes/s3-20261122-095356`）：
+  - 游戏时间 177.0 秒，墙钟 202.4 秒，990 步，`error: None`，`result: Tie`，没有 `action_errors`。
+- summary 的建议：`suggested_outcome`=“(a) human commands visible with unit_tags”。
+  - 7 个 `h_*` 窗口都有 unit command，全部带 tags。
+  - `command_windows_with_untagged_commands` 和 `command_windows_without_unit_commands` 都是空的。
 - 各窗口计数（`per_window`）：
 
 | 窗口 | actions | raw_unit_commands（带 tags / 不带） | 其他种类（kind:…） | selection_changes |
 | --- | --- | --- | --- | --- |
-| quiet | | | | |
-| h_move_one | | | | |
-| h_move_box | | | | |
-| h_stop | | | | |
-| select_only | | | | |
-| h_train | | | | |
-| h_attack_move | | | | |
-| bot_only | | | | |
-| h_group | | | | |
-| h_queue | | | | |
+| ready | 0 | 0 | — | 1 |
+| pause（10 段合计） | 2 | 2（2 / 0） | — | 11 |
+| quiet | 1 | 1（1 / 0） | — | 3 |
+| h_move_one | 5 | 5（5 / 0） | — | 3 |
+| h_move_box | 2 | 2（2 / 0） | — | 3 |
+| h_stop | 2 | 2（2 / 0） | — | 0 |
+| select_only | 0 | 0 | — | 11 |
+| h_train | 3 | 3（3 / 0） | — | 3 |
+| h_attack_move | 1 | 1（1 / 0） | — | 3 |
+| bot_only | 6 | 6（6 / 0） | — | 4 |
+| h_group | 1 | 1（1 / 0） | — | 2 |
+| h_queue | 2 | 2（2 / 0） | — | 1 |
 
-- bot 自己的 raw 指令是否出现在 actions 里（`bot_command_echoed_in_actions`）：
-- 只选中、不下命令是否产生 unit command（`select_only_produced_unit_commands`）：
-- Steven 确认每个 h_* 步骤都做了：（是 / 漏了哪些）
-- 最终结论：
-- 写回设计文档第 5 节：（已写 / 待写）
-- 日志片段（一条人类命令的 `obs_action` 原文）：
+- 每一步看到的人类指令（`parsed_unit_command`）：
+  - `h_move_one`：`SMART`，带被点的那个农民的 tag 和目标点。这个窗口里还有 Steven 多下的 2 次 `COMMANDCENTERTRAIN_SCV`。
+  - `h_move_box`：`SMART`，3 个农民的 tag 都在一条指令里。
+  - `h_stop`：`STOP_STOP`，同样 3 个 tag。
+  - `h_train`：`COMMANDCENTERTRAIN_SCV`，带主基地的 tag。另有 Steven 多下的 `SMART` 和 `TERRANBUILD_SUPPLYDEPOT`。
+  - `h_attack_move`：`ATTACK_ATTACK`，带农民的 tag 和目标点。
+  - `h_group`（点主基地，按 1 调出编队，右键地面）：`SMART`，带编队 1 的 2 个农民的 tag。通过编队下的命令也能解析出具体单位。
+  - `h_queue`：2 条 `SMART`，`queue=True`，Shift 排队可以分辨。
+- “其他种类”一栏全是 0：观测里没有 `action_ui`，也没有 camera 或 feature-layer 动作，只有 `action_raw`。选中和调出编队本身不产生 action，只能从 `is_selected` 看到。
+- `quiet` 和 `bot_only` 里也有人类指令（造农民、造精炼厂等），是 Steven 多做的操作，不影响结论。
+- bot 自己的 raw 指令是否出现在 actions 里（`bot_command_echoed_in_actions`）：**会**。
+  - bot 在 loop 2960 发出 `MOVE_MOVE`，loop 2964 的观测里就出现了同一条（`game_loop: 2960`，同一个 tag、同一个目标点）。
+  - bot 的这条移动是 `MOVE_MOVE`（ability 16），人类右键是 `SMART`（ability 1），但人类按 M 也会是 `MOVE`，所以不能只靠 ability 区分。
+- 只选中、不下命令是否产生 unit command（`select_only_produced_unit_commands`）：0（这个窗口里选中变了 11 次）。
+- Steven 确认每个 h_* 步骤都做了：Steven 说 “done”，没有逐条确认。每个 `h_*` 窗口都出现了对应类型的指令，从记录看每一步都做了。
+- 最终结论：**(a) 人类命令可见，并且带 `unit_tags`**。信号 A 作为主信号，不需要用 `is_selected` 补全；bot 自己的指令会出现在 actions 里，必须用 `CommandLedger` 过滤。
+- 写回设计文档第 5 节：已写（2026-11-22）。
+- 日志片段（一条人类命令和 bot 自己那条指令的 `obs_action` 原文）：
 
 ```json
+{"event": "obs_action", "window": "h_move_one", "loop": 880, "action": {"action_raw": {"unit_command": {"ability_id": 1, "target_world_space_pos": {"x": 59.54541, "y": 33.37085}, "unit_tags": ["4316987393"]}}, "game_loop": 877}}
+{"event": "obs_action", "window": "bot_only", "loop": 2964, "action": {"action_raw": {"unit_command": {"ability_id": 16, "target_world_space_pos": {"x": 59.25952, "y": 27.333252}, "unit_tags": ["4314103809"]}}, "game_loop": 2960}}
 ```
 
 ## S4 标注
 
 - 命令：`uv run copilot spike s4`（60 秒，需要看一眼画面）
 - 通过标准：画面上可见。
-- 观察：
-  - 农民和主基地的彩色圆圈（`debug_sphere_out`）：
-  - 农民头上的 ASCII 标签 `AI-4`…（`debug_text_world`）：
-  - 中文标签 `AI·躲` / `AI·散`…：（正常显示 / 方框 / 不显示）
-  - 左上角 ASCII 状态行（`debug_text_screen`）：
-  - 左上角中文和 ✓ 状态行：
-- 结论：（不可见则改用本地网页状态页 `http://127.0.0.1:8765`；中文不显示则标签改用 ASCII）
-- 截图（可选）：
+- 运行：Windows，2026-11-22 09:59，`runs/spikes/s4-20261122-095944`。
+  - 游戏时间 59.8 秒，334 步，每一步都画了（`draw_steps` 334），`error: None`。
+  - S4 只画图，不给任何单位下指令：农民照常采矿，没有单位被“接管”，标签和 `leased 2` 都是演示文字。Steven 注意到农民没被移动，这是预期的。
+- 观察（Steven，2026-11-22）：
+  - 农民和主基地的彩色圆圈（`debug_sphere_out`）：看得见。
+  - 农民头上的 ASCII 标签 `AI-4`…，以及主基地上的 `CC ascii`（`debug_text_world`）：看得见。
+  - 中文标签 `AI·躲` / `AI·散`…：**不显示**。整条都没有，连前面的 `AI` 也没有。
+  - 左上角 ASCII 状态行（`debug_text_screen`）：看得见。
+  - 左上角中文和 ✓ 状态行（`Copilot ON | 躲✓ 散✓ 撤✗ 闪✓ | 接管 2`）：**不显示**，整行都没有。
+- 推断：
+  - 含非 ASCII 字符（中文、`·`、✓、✗）的调试文字，整串都不画，不是显示成方框。
+  - 这局游戏按英文运行（`Variables.txt` 是 `enUS`）。换成中文环境会不会不一样，没有测。
+- 结论：**PASS，但标签要改用 ASCII**。
+  - 圆圈和 ASCII 文字在 realtime 对局里看得见，不需要改用本地网页状态页。
+  - 第 7 节的中文标签和 ✓/✗ 状态行要改成纯 ASCII，见 `docs/progress.md` 偏差第 12 条。
+- 截图：没有。
 
 ## S5 聊天【需人工】
 
 - 命令：`uv run copilot spike s5`（60 秒）
 - 通过标准：`self.state.chat` 读到 `!test`。
-- 证据：`expected_received`=；`messages` 里的 `player_id` / `own_player`：；`action_chat_entries`：
-- 中文消息是否原样收到（可选步骤）：
-- 结论：
+- 运行：Windows，2026-11-22 10:06，Steven 操作，`runs/spikes/s5-20261122-100627`。游戏时间 59.9 秒，334 步，`error: None`，`verdict: PASS`。
+- 证据：
+  - `expected_received`=true。游戏时间 13.0 秒时 `self.state.chat` 里出现 `!test`。
+  - `messages` 里的 `player_id` / `own_player`：两条都是 `player_id` 1，`own_player` true。bot 读到的是自己这一方（也就是人类）发的消息。
+  - `action_chat_entries`：空。聊天不出现在观测的 actions 里，只能从 `self.state.chat` 读。
+- 中文消息是否原样收到（可选步骤）：收到了。41.2 秒时收到 `" 你好"`，UTF-8 字节 `20 E4 BD A0 E5 A5 BD 20`，原样到达。用 Windows PowerShell 5.1 的 `Get-Content` 看文件时，会显示成 `ä½ å¥½`，那只是它默认不按 UTF-8 读，数据本身没问题。
+- 运行中暴露的问题：`summary.json` 是 0 字节。
+  - 原因：harness 用 `Path.write_text` 写 `summary.json` 时没指定编码，Windows 上默认 cp1252，写中文时抛 `UnicodeEncodeError`。在这台机器上能复现。
+  - 已修：`write_json` 一律用 UTF-8 写，并加了测试。管道输出时，打印不了的字符改为转义，不再报错。
+  - 这一次的 `summary.json` 是从 `events.jsonl` 里的 `summary` 事件重建的。
+- 结论：**PASS**。`!test` 能从 `self.state.chat` 读到，中文也原样到达。第 7 节的聊天命令可以按设计用 `self.state.chat` 实现。
 - 日志片段：
 
 ```text
+{"event": "chat", "game_time": 13.04, "player_id": 1, "own_player": true, "message": "!test"}
+{"event": "chat", "game_time": 41.16, "player_id": 1, "own_player": true, "message": " 你好"}
 ```
 
 ## S6 输入与语音【需人工】

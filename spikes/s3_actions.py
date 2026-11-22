@@ -1,6 +1,9 @@
 """S3 human-action visibility [needs human]: are the human's UI commands visible to the bot?
 
-A fixed schedule of windows prompts the human (on screen and in the terminal). For every
+A fixed schedule of windows prompts the human (on screen and in the terminal): a ready window,
+then each step preceded by a short pause that shows the next instruction. Pause windows are
+counted under "pause" and never as a step, so a late click spills into the pause instead of
+the next step (the first Windows run, with back-to-back 6 s steps, drifted out of sync). For every
 observation the spike logs the raw ``observation.actions`` protos (all interfaces, not only
 the ``action_raw`` part burnysc2 parses), burnysc2's ``actions_unit_commands``,
 ``action_errors``, and every change in the set of ``is_selected`` units. In the ``bot_only``
@@ -26,20 +29,37 @@ from sc2.position import Point2
 
 from spikes._harness import VERDICT_HUMAN, SpikeBot, raw_actions, run_spike
 
-# (label, seconds, prompt). Labels starting with "h_" ask the human for a command.
-WINDOWS: list[tuple[str, float, str]] = [
-    ("ready", 10.0, "Get ready: box-select 2 SCVs and press Ctrl+1."),
-    ("quiet", 6.0, "Hands OFF: do nothing (baseline)."),
-    ("h_move_one", 6.0, "Click ONE SCV, then right-click the ground."),
-    ("h_move_box", 6.0, "Box-select 3+ SCVs, then right-click the ground."),
-    ("h_stop", 6.0, "With SCVs still selected, press S (Stop)."),
-    ("select_only", 6.0, "Box-select some SCVs. Give NO order."),
-    ("h_train", 6.0, "Click the Command Center and train one SCV."),
-    ("h_attack_move", 6.0, "Select an SCV, press A, then left-click the ground."),
-    ("bot_only", 6.0, "Hands OFF: the BOT moves one SCV now."),
-    ("h_group", 6.0, "Click the Command Center, press 1, then right-click the ground."),
-    ("h_queue", 6.0, "Select an SCV, Shift+right-click two points."),
+READY_S = 15.0
+STEP_S = 12.0
+PAUSE_S = 4.0
+READY = "ready"
+PAUSE = "pause"
+
+# (label, prompt) per step, in order. Labels starting with "h_" ask the human for a command.
+STEPS: list[tuple[str, str]] = [
+    ("quiet", "Hands OFF: do nothing (baseline)."),
+    ("h_move_one", "Click ONE SCV, then right-click the ground."),
+    ("h_move_box", "Box-select 3+ SCVs, then right-click the ground."),
+    ("h_stop", "With SCVs still selected, press S (Stop)."),
+    ("select_only", "Box-select some SCVs. Give NO order."),
+    ("h_train", "Click the Command Center and train one SCV."),
+    ("h_attack_move", "Select an SCV, press A, then left-click the ground."),
+    ("bot_only", "Hands OFF: the BOT moves one SCV now."),
+    ("h_group", "Click the Command Center, press 1, then right-click the ground."),
+    ("h_queue", "Select an SCV, Shift+right-click two points."),
 ]
+
+
+def build_windows() -> list[tuple[str, float, str]]:
+    """(label, seconds, prompt): ready, then (pause, step) for every step."""
+    windows = [(READY, READY_S, "Box-select 2 SCVs and press Ctrl+1.")]
+    for label, prompt in STEPS:
+        windows.append((PAUSE, PAUSE_S, prompt))  # a pause shows the step it leads into
+        windows.append((label, STEP_S, prompt))
+    return windows
+
+
+WINDOWS = build_windows()
 DURATION_S = int(sum(w[1] for w in WINDOWS)) + 2
 OUTCOME_A = "(a) human commands visible with unit_tags"
 OUTCOME_B = "(b) visible, but some lack unit_tags: complete them with is_selected"
@@ -59,6 +79,23 @@ def window_at(t: float) -> tuple[int, str, str, float]:
 
 
 COMMAND_WINDOWS = [w[0] for w in WINDOWS if w[0].startswith("h_")]
+
+
+def step_number(index: int) -> int:
+    """1-based step number of WINDOWS[index] (a pause has the number of the step it leads into)."""
+    return sum(1 for w in WINDOWS[: index + 1] if w[0] not in (READY, PAUSE)) + (
+        1 if WINDOWS[index][0] == PAUSE else 0
+    )
+
+
+def banner_lines(index: int, left: float) -> list[str]:
+    label, _, prompt = WINDOWS[index]
+    n = f"{step_number(index)}/{len(STEPS)}"
+    if label == READY:
+        return [f"S3 GET READY - {left:.0f}s", f"DO: {prompt}"]
+    if label == PAUSE:
+        return [f"S3 PAUSE - step {n} starts in {left:.0f}s. Wait.", f"NEXT: {prompt}"]
+    return [f"S3 STEP {n} - {left:.0f}s left", f"DO: {prompt}"]
 
 
 def suggest_outcome(per_window: Mapping[str, Mapping[str, int]]) -> dict[str, Any]:
@@ -121,20 +158,12 @@ class S3Actions(SpikeBot):
         index, label, prompt, left = window_at(self.time)
         if index != self.current:
             self.current = index
-            nxt = WINDOWS[index + 1][2] if index + 1 < len(WINDOWS) else "(end)"
-            print(
-                f"[s3] {self.time:5.1f}s  STEP {index}/{len(WINDOWS) - 1} [{label}]: {prompt}"
-                f"   next: {nxt}",
-                flush=True,
-            )
+            print(f"[s3] {self.time:5.1f}s  " + " | ".join(banner_lines(index, left)), flush=True)
             self.log.emit(
                 "window", index=index, label=label, prompt=prompt, loop=self.state.game_loop
             )
         self.banner(
-            [
-                f"S3 STEP {index}/{len(WINDOWS) - 1} ({left:.0f}s): {prompt}",
-                "next: " + (WINDOWS[index + 1][2] if index + 1 < len(WINDOWS) else "(end)"),
-            ]
+            banner_lines(index, left), color=(255, 160, 0) if label == PAUSE else (255, 255, 0)
         )
 
         loop = self.state.game_loop

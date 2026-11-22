@@ -47,28 +47,29 @@
 
 ## S3 人类动作可见性
 
-- 命令：`uv run copilot spike s3`
-- 时长：72 秒
+- 命令：`uv run copilot spike s3`（Windows 上用 `C:\Users\flash\.local\bin\uv.exe run copilot spike s3`）
+- 时长：177 秒（约 3 分钟）
 - 目的：确定人类命令能不能从观测里看到（结论 a / b / c），以及 bot 自己的 raw 指令会不会混进来。
 
-先通读下面这张时间表。每个步骤只有 6 秒，在当前步骤时间内做完，屏幕上同时会显示下一步要做什么。
+先通读下面这张时间表。开头有 15 秒准备时间。之后每一步之前有 4 秒暂停：屏幕上显示橙色的 `S3 PAUSE` 和下一步要做什么，这段时间里手不要动。暂停里的操作只算进 `pause`，不算进任何一步。每一步有 12 秒，屏幕上显示黄色的 `S3 STEP n/10` 和 `DO: …`。终端里每换一个窗口也会打印一行同样的内容。
 
 | 步骤 | 游戏时间 | 窗口 | 要做的事 |
 | --- | --- | --- | --- |
-| 0 | 0:00–0:10 | `ready` | 准备：框选 2 个农民，按 Ctrl+1 |
-| 1 | 0:10–0:16 | `quiet` | 手离开键鼠，什么都不做（基线） |
-| 2 | 0:16–0:22 | `h_move_one` | 点选 1 个农民，右键点地面 |
-| 3 | 0:22–0:28 | `h_move_box` | 框选 3 个以上农民，右键点地面 |
-| 4 | 0:28–0:34 | `h_stop` | 保持这些农民选中，按 S（停止） |
-| 5 | 0:34–0:40 | `select_only` | 框选几个农民，不下任何命令 |
-| 6 | 0:40–0:46 | `h_train` | 点主基地，造 1 个农民 |
-| 7 | 0:46–0:52 | `h_attack_move` | 选 1 个农民，按 A，再左键点地面 |
-| 8 | 0:52–0:58 | `bot_only` | 手离开键鼠：这一步由 bot 自己移动一个农民 |
-| 9 | 0:58–1:04 | `h_group` | 点主基地，按 1，再右键点地面 |
-| 10 | 1:04–1:10 | `h_queue` | 选 1 个农民，按住 Shift 右键点两个不同的位置 |
+| 准备 | 0:00–0:15 | `ready` | 框选 2 个农民，按 Ctrl+1 |
+| 1 | 0:19–0:31 | `quiet` | 手离开键鼠，什么都不做（基线） |
+| 2 | 0:35–0:47 | `h_move_one` | 点选 1 个农民，右键点地面 |
+| 3 | 0:51–1:03 | `h_move_box` | 框选 3 个以上农民，右键点地面 |
+| 4 | 1:07–1:19 | `h_stop` | 保持这些农民选中，按 S（停止） |
+| 5 | 1:23–1:35 | `select_only` | 框选几个农民，不下任何命令 |
+| 6 | 1:39–1:51 | `h_train` | 点主基地，造 1 个农民 |
+| 7 | 1:55–2:07 | `h_attack_move` | 选 1 个农民，按 A，再左键点地面 |
+| 8 | 2:11–2:23 | `bot_only` | 手离开键鼠：这一步由 bot 自己移动一个农民 |
+| 9 | 2:27–2:39 | `h_group` | 点主基地，按 1，再右键点地面 |
+| 10 | 2:43–2:55 | `h_queue` | 选 1 个农民，按住 Shift 右键点两个不同的位置 |
 
 要点：
 
+- 每一步只做一次，做完就停手，等下一次暂停。
 - 漏了或做错了某一步，就等它结束后整个重跑一次，这样每个窗口里只有那一种操作。
 - 用默认快捷键：S 是停止，A 是攻击移动，Ctrl+数字编队。
 
@@ -115,28 +116,49 @@
 
 - 命令：`uv run copilot spike s6`
 - 时长：2 分钟
-- 目的：游戏在前台时，pynput 能否收到 F13–F16 和鼠标侧键；这些键会不会触发游戏自身功能；`say -v Tingting` 播放时游戏是否卡顿。
+- 目的：游戏在前台时，pynput 能否收到 F13–F16 和鼠标侧键；这些键会不会触发游戏自身功能；中文语音播放时游戏是否卡顿。语音在 Mac 上是 `say -v Tingting`，在 Windows 上是 SAPI 的中文语音（例如 Microsoft Huihui Desktop），由 PowerShell 播放。
 
-**先做一次的准备**
+**先做一次的准备（Mac）**
 
 1. 系统设置 → 隐私与安全性 → 辅助功能：打开你运行命令的终端 App（Terminal 或 iTerm 等）。
 2. 系统设置 → 隐私与安全性 → 输入监控：同一个终端 App 也打开。
 3. 退出并重新打开这个终端。缺权限时，spike 在启动游戏前会以退出码 3 结束，并说明要开哪一项。
 4. 用 Logitech Options+ 之类的鼠标软件给侧键改过功能的话，先不用改回来。spike 会记录侧键实际发出的是什么。
 
+**先做一次的准备（Windows）**
+
+1. 装中文语音（要管理员权限）：设置 → 时间和语言 → 语言。
+   - “中文(中华人民共和国)”已经在首选语言列表里（2026-11-22 查过），但系统里还没有中文语音：点它 → “选项”，在语音（“语音”或“文本到语音转换”）那一项点“下载”。
+   - 列表里没有中文的话：“添加首选语言” → 中文（简体，中国），勾选“文本到语音转换”，取消勾选“设置为我的 Windows 显示语言”。
+2. 在 PowerShell 里进入仓库目录，运行 `uv run copilot spike s6`。游戏启动前，S6 的 preflight 会：
+   - 打印 `[s6] this process is elevated` 或 `not elevated`。终端不需要“以管理员身份运行”：spike 启动的 SC2 和它是同一个权限级别。
+   - 检查键盘和鼠标的全局监听能否运行。Windows 上不需要隐私权限。
+   - 打印用的中文语音，例如 `[s6] voice: Microsoft Huihui Desktop (zh-CN)`，再用同一条命令静音试读一句。
+   - 没有可用的中文语音时，以退出码 3 结束，并说明怎么装。如果它说中文语音只有 OneCore 版本（System.Speech 用不了），先停下，把这段话原样记进 `docs/spike-results.md` 的 S6 小节，不要手动改注册表。
+3. 鼠标软件同 Mac 第 4 条：改过侧键的功能也先不用改回来。
+4. 键盘：F13–F16 要用带这几个键的外接键盘，MacBook Pro 自带的键盘没有。Boot Camp 的键盘驱动可能把 Apple 键盘的 F13–F15 换成 Print Screen、Scroll Lock、Pause，这时它们出现在 `other_inputs_seen` 里（`print_screen`、`scroll_lock`、`pause`）。SC2 可能把 Print Screen 当截图键、Pause 当暂停键，按的时候注意游戏有没有截图或暂停。
+
 **步骤**
 
 5. 运行命令，点一下游戏窗口让它获得焦点。
 6. 依次按下面的键，每个键之间停 2 秒：F13、F14、F15、F16、鼠标后侧键（mouse4）、鼠标前侧键（mouse5）。
-   - 每收到一个，终端打印一行，并播报“收到 F13”“收到 侧键四”等。
+   - 每收到一个，终端打印一行，并播报“收到 F13”“收到 侧键四”等。Windows 上这一行末尾还有当时的前台程序，应该是 `foreground SC2_x64.exe`。
    - 左上角的 `Not seen yet:` 列表会逐个变短。
 7. 每按一个键，看游戏有没有反应：视角跳动、选中变化、弹出菜单、声音、编队变化等。
 8. 游戏时间 0:05 起，每 15 秒会播放一句较长的中文。播放时移动农民、滚动视角，感觉一下画面和操作有没有卡顿。
+   - Windows 上每句语音由一个新的 PowerShell 进程播放，按键后大约半秒到一秒才出声（PowerShell 启动和加载语音库）。这不算失败，要看的是游戏卡不卡。
 9. 2:00 游戏自动结束。
 
-**记录**：`target_keys_seen`、`mouse_buttons_seen`、`other_inputs_seen`（侧键没被识别成 mouse4/mouse5 时，看这里收到的是什么）、`say_popen_ms`、`step_interval_ms_speaking` 和 `step_interval_ms_silent`、`sc2_actions_within_0.5s_of_an_input`，以及你对“游戏有没有对这些键做出反应”和“播放时有没有卡顿”的判断。
+**记录**：`target_keys_seen`、`mouse_buttons_seen`、`other_inputs_seen`（侧键没被识别成 mouse4/mouse5 时，看这里收到的是什么）、`say_popen_ms`、`voice_exits`、`step_interval_ms_speaking` 和 `step_interval_ms_silent`、`sc2_actions_within_0.5s_of_an_input`，以及你对“游戏有没有对这些键做出反应”和“播放时有没有卡顿”的判断。
 
-**异常情况**：spike 进程意外退出（启动监听时或按键时），或 summary 里 `listeners_alive_after_1s` 有 `false`，就把终端里的报错完整复制到 `docs/spike-results.md` 的 S6 小节。
+- Windows 上再记：`voice`、`foreground_when_input_seen`（按键时的前台程序，应该都是 `SC2_x64.exe`）、`spike_elevated`、`sc2_elevated`、`uipi_risk`。
+- `voice_exits` 里应该只有 `"0"`（正常播完）和 `interrupted`（被下一句打断）。有别的退出码，说明那几句没有播出来。
+
+**异常情况**：
+
+- spike 进程意外退出（启动监听时或按键时），或 summary 里 `listeners_alive_after_1s` 有 `false`，就把终端里的报错完整复制到 `docs/spike-results.md` 的 S6 小节。
+- Windows：终端出现 `WARNING: SC2 elevated=...`，或 summary 里 `uipi_risk` 是 `true`，说明 SC2 以比 spike 高的权限运行，Windows 可能不把它前台时的按键交给 spike（UIPI）。把这一行复制下来。
+- Windows：终端出现 `voice line not started`，或 `voice_exits` 里有 `popen_error`，多半是 Windows Defender 拦下了 PowerShell 命令。看“Windows 安全中心 → 病毒和威胁防护 → 保护历史记录”，把记录和终端里的报错一起抄下来。
 
 ---
 

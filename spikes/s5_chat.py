@@ -63,7 +63,8 @@ class S5Chat(SpikeBot):
             self.banner(
                 [
                     f"S5: {EXPECTED} received. Game ends in {left:.0f}s.",
-                    "Optional: Shift+Enter, type 中文测试, Enter.",
+                    # ASCII only: SC2 drops any debug text that contains Chinese (S4, 2026-11-22).
+                    "Optional: Shift+Enter, type a short Chinese message, Enter.",
                 ],
                 color=(0, 255, 0),
             )

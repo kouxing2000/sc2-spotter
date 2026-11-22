@@ -288,6 +288,27 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
 9. **第 2 节 平台**：设计按 macOS 写。现在 preflight 同时支持 macOS 和 Windows；Windows 的默认安装路径用 Battle.net 和 burnysc2 的默认值。理由：Mac 版 5.0.17 没有 bot API（G0 BLOCKED），项目改到 Windows 上继续（恢复计划）。
 10. **第 12 节 S6**：在 Windows 上暂时不能运行，会在启动 SC2 之前以退出码 3 结束，说明还没移植。第 7、8 节的热键和 `say` 语音在 Windows 上的实现，等跑 S6 之前再定，到时逐条记为偏差。
 
+11. **第 12 节 S3 时长（改了偏差第 5 条）**：原来是 10 秒准备加 10 个连续的 6 秒窗口，共 72 秒。现在是 15 秒准备，每一步 12 秒，每一步之前加 4 秒暂停，共 177 秒。理由：Windows 上第一次运行时 Steven 跟不上节奏，提示字也看不清，操作和窗口对不上（`runs/spikes/s3-20261122-094648`）。暂停窗口里的操作单独记在 `pause` 下，不算进任何一步，所以晚了一点的点击不会落进下一步。另外，所有 spike 的屏幕提示（`SpikeBot.banner`）字号从 14 调到 22，并加了黑色阴影。
+12. **第 7 节 游戏内标注**：单位标签（“AI·躲”“AI·散”）和状态行（`Copilot ON | 躲✓ 散✓ 撤✗ 闪✓ | 接管 2`）改用纯 ASCII，具体写法在 Phase 2 实现标注时定，例如 `AI-dodge`、`dodge:on`。理由：S4（2026-11-22）里，含中文、`·`、✓ 或 ✗ 的调试文字整串都不显示，纯 ASCII 的文字和圆圈都正常。这正是 S4 小节预先写好的备选方案。
+13. **第 7 节 热键（Windows）**：
+    - pynput 1.8.2 在 Windows 上直接把侧键报成 `Button.x1`（mouse4）和 `Button.x2`（mouse5），F13–F16 是 `Key.f13`–`Key.f16`。S6 用普通的 `mouse.Listener`；覆盖私有成员的事件 tap 子类只在 Mac 上用。
+    - Windows 不需要隐私权限。S6 的 preflight 改为检查键盘和鼠标钩子能不能运行，并记录 spike 是否以管理员权限运行；游戏中每秒记一次前台程序，以及它是否以管理员权限运行。
+    - `SC2_x64.exe` 的清单是 `asInvoker`，burnysc2 用 `subprocess.Popen` 启动它，所以 SC2 和 spike 的权限相同，正常情况下 UIPI 不会拦按键。
+14. **第 8 节 语音（Windows）**：
+    - `say -v Tingting` 换成 PowerShell 5.1 的 System.Speech（SAPI5）。每句仍然是一个 `subprocess.Popen` 子进程，用第一个启用的 zh-CN 语音（例如 Microsoft Huihui Desktop），`Rate = 2`（按 `say -r 220` 估的，待核实）。
+    - PowerShell 脚本是固定的，用 `-EncodedCommand` 传进去；要说的文字放在环境变量 `S6_VOICE_TEXT` 里，不进命令行。理由有两条：
+      - 移植时 Defender 把两条测试用的 `-EncodedCommand` 命令（09:54）判成 `Trojan:Win32/Commando.C!ml`，拒绝启动。
+      - 同一个进程里第一次出现的命令行，Popen 要约 30 ms；重复的命令行只要 2–4 ms。
+    - 代价：每句都要先启动 PowerShell、加载语音库，约 0.4–0.5 秒后才出声。Phase 3 的 `coach/voice.py` 可以改成常驻的朗读进程。
+    - Defender 以后要是拦下某一句，S6 只丢掉这一句（记为 `popen_error`），游戏不受影响。
+15. **第 8 节 中文语音**：System.Speech 只认 SAPI5 的 Desktop 语音（`HKLM\SOFTWARE\Microsoft\Speech\Voices`），看不到 OneCore 语音（`Speech_OneCore`）。系统里只有 OneCore 的中文语音时，S6 的 preflight 停下并说明原因，不改注册表。
+16. **第 10 节 配置**：`voice: Tingting`、`rate: 220` 是 macOS 的值。Windows 上对应的是语音的文化名（zh-CN）和 SAPI 的 Rate（-10 到 10）。Phase 3 写配置时，按系统给两组默认值。
+17. **第 12 节 S6**：Windows 上的通过标准多三条：
+    - 按键时前台是 `SC2_x64.exe`，`uipi_risk` 为 false。
+    - `say_popen_ms` 的 p95 低于 10 ms（Mac 上仍是远低于 5 ms）。
+    - `voice_exits` 里只有 `0` 和 `interrupted`。
+    - 偏差第 10 条（S6 在 Windows 上不能运行）不再适用：S6 已经移植（2026-11-22，见 `spikes/s6_input_voice.py` 和 `tests/test_s6_windows.py`）。现在在这台机器上运行会停在 preflight，因为还没装中文语音。
+
 **已知问题**
 
 - S1、S7 和冒烟局都是从 Claude 桌面版里运行的。在 Steven 自己的 PowerShell 里，burnysc2 会不会遇到 09:01 那次的 `D3DCompiler_42.dll` 对话框，还没有验证。S2–S5 由 Steven 在自己的终端里运行，第一次运行就能说明问题。
