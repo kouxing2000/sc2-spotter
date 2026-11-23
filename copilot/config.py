@@ -14,6 +14,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sc2.constants import FakeEffectID
 from sc2.data import Difficulty, Race
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
@@ -227,6 +228,18 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     # Steven, 2026-11-22: SCVs pulled out with tanks and other machines are on repair duty,
     # not idle. An idle SCV this close to an own mechanical army unit is left alone.
     escort_radius: float = Field(default=6.0, ge=0.0)
+    # Steven, 2026-11-22 (G3 game): "the scv after build the supply should go back
+    # immediately". An SCV that goes idle right after one of these build orders (it just
+    # finished) is sent to mine at once instead of after idle_s. AbilityId names.
+    quick_return_after: list[str] = ["TERRANBUILD_SUPPLYDEPOT"]
+
+    @field_validator("quick_return_after")
+    @classmethod
+    def _abilities(cls, v: list[str]) -> list[str]:
+        unknown = [n for n in v if n not in AbilityId.__members__]
+        if unknown:
+            raise ValueError(f"not an AbilityId name in the installed burnysc2: {unknown}")
+        return v
 
 
 class AutoRepairConfig(MacroBehaviorConfig):
@@ -249,15 +262,42 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     late_supply_left: int = Field(default=6, ge=0)  # ... 6 later
     late_from_cap: int = Field(default=31, ge=0)  # "later" from this supply_cap on, unverified
     min_minerals: int = Field(default=100, ge=0)
+    # Keep ahead of the supply rate (Steven's game 2026-11-22: 5 blocks, 32 s, with one depot at
+    # a time once production grew): want supply left + supply on the way >= the supply the
+    # next `lead_s` will use at the rate of the last `rate_window_s`, + `margin`.
+    rate_window_s: float = Field(default=30.0, gt=0.0)
+    lead_s: float = Field(default=25.0, ge=0.0)  # order to supply: 21 s build + walking, unverified
+    margin: int = Field(default=2, ge=0)  # free supply to keep after the opening
+    max_depots: int = Field(default=3, ge=1)  # on the way at once
+    depot_supply: int = Field(default=8, ge=1)  # supply a depot gives, unverified
     base_offset: float = Field(default=7.0, gt=0.0)  # search near here, away from ramp+minerals
     placement_distance: int = Field(default=12, ge=1)
-    blocked_cooldown_s: float = Field(default=5.0, ge=0.0)  # remind: section 8 supply_blocked
+
+
+class AutoWorkerConfig(MacroBehaviorConfig):
+    """Steven, 2026-11-22: an idle townhall trains SCVs up to the target (deviation 67)."""
+
+    idle_s: float = Field(default=0.5, ge=0.0)  # a townhall idle this long
+    min_minerals: int = Field(default=50, ge=0)  # an SCV's cost, unverified
+    per_base: int = Field(default=16, ge=0)  # the same target as coach.worker_idle
+    per_gas: int = Field(default=3, ge=0)
+    max_workers: int = Field(default=70, ge=0)
+    townhalls: list[str] = ["COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"]
+    gas_buildings: list[str] = ["REFINERY", "REFINERYRICH"]
+
+    @field_validator("townhalls", "gas_buildings")
+    @classmethod
+    def _types(cls, v: list[str]) -> list[str]:
+        return _check_unit_types(v)
 
 
 class MacroConfig(_Strict):
     idle_worker: IdleWorkerConfig
     auto_repair: AutoRepairConfig
     auto_supply: AutoSupplyConfig
+    auto_worker: AutoWorkerConfig = AutoWorkerConfig(
+        priority=25, max_duration_s=0.5, color=(255, 255, 120), label="AI-scv"
+    )
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}
@@ -309,6 +349,8 @@ class ThreatsConfig(_Strict):
 class OverlayConfig(_Strict):
     enabled: bool = True
     status_size: int = Field(default=16, ge=6, le=40)
+    # the coach's Next: / Make: lines (Steven, G3 game: "the text is small")
+    coach_size: int = Field(default=24, ge=6, le=48)
     label_size: int = Field(default=12, ge=6, le=40)
 
 
@@ -367,14 +409,266 @@ class VoiceConfig(_Strict):
     rate: int = 220
     windows_culture: str = "zh-CN"
     windows_rate: int = Field(default=2, ge=-10, le=10)
-    min_gap_s: float = Field(default=2.5, ge=0.0)
+    # Hotkeys in a line ("B B") are said one by one at this SAPI PromptRate (Steven: too fast)
+    keys_rate: Literal["Medium", "Slow", "ExtraSlow"] = "Slow"
+    min_gap_s: float = Field(default=2.5, ge=0.0)  # between line starts (section 8)
+    queue_max: int = Field(default=3, ge=1)  # section 8: at most 3 waiting lines
+    # A waiting line this old is dropped: it may no longer be true (not in section 8).
+    max_queue_age_s: float = Field(default=5.0, gt=0.0)
     lang: Literal["zh"] = "zh"
+
+
+# ---------------------------------------------------------------- coach (section 8, Phase 3)
+
+
+def _check_items(names: list[str]) -> list[str]:
+    """Build-order items and hotkey keys: UnitTypeId or UpgradeId names (section 8)."""
+    known = set(UnitTypeId.__members__) | set(UpgradeId.__members__)
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        raise ValueError(f"not a UnitTypeId or UpgradeId name in the installed burnysc2: {unknown}")
+    return names
+
+
+class CoachRuleConfig(_Strict):
+    """One section 8 rule: its own cooldown, and a priority for the voice queue (higher first;
+    on/off announcements are above every rule)."""
+
+    enabled: bool = True
+    cooldown_s: float = Field(default=10.0, ge=0.0)
+    priority: int = Field(default=50, ge=0, le=99)
+    # G3 game (2026-11-22): 176 lines in 12 minutes, mostly the same reminders ignored over
+    # and over. While the condition holds, each repeat waits `backoff` times longer, up to
+    # max_cooldown_s; it starts again from cooldown_s once the condition has cleared.
+    backoff: float = Field(default=1.0, ge=1.0)
+    max_cooldown_s: float = Field(default=60.0, ge=0.0)
+
+
+class SupplySoonConfig(CoachRuleConfig):
+    cooldown_s: float = Field(default=8.0, ge=0.0)
+    priority: int = Field(default=70, ge=0, le=99)
+    early_supply_left: int = Field(default=3, ge=0)  # section 8: 3 early ...
+    late_supply_left: int = Field(default=6, ge=0)  # ... 6 later
+    late_from_cap: int = Field(default=31, ge=0)  # "later" from this supply_cap on, unverified
+
+
+class SupplyBlockedConfig(CoachRuleConfig):
+    cooldown_s: float = Field(default=5.0, ge=0.0)
+    priority: int = Field(default=90, ge=0, le=99)
+
+
+class IdleProductionConfig(CoachRuleConfig):
+    backoff: float = Field(default=2.0, ge=1.0)
+    idle_s: float = Field(default=3.0, ge=0.0)
+    # production structure -> the units to suggest when the build has no `army:` (first one
+    # it can make and you can afford); costs come from the game data at the start
+    structures: dict[str, list[str]] = {
+        "BARRACKS": ["MARINE"],
+        "FACTORY": ["HELLION", "WIDOWMINE"],
+        "STARPORT": ["VIKINGFIGHTER", "MEDIVAC"],
+    }
+
+    @field_validator("structures")
+    @classmethod
+    def _structures(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
+        _check_unit_types(list(v))
+        for units in v.values():
+            _check_unit_types(units)
+        return v
+
+
+class WorkerIdleConfig(CoachRuleConfig):
+    backoff: float = Field(default=2.0, ge=1.0)
+    idle_s: float = Field(default=3.0, ge=0.0)  # a townhall idle this long
+    per_base: int = Field(default=16, ge=0)
+    per_gas: int = Field(default=3, ge=0)
+    max_workers: int = Field(default=70, ge=0)
+    worker: str = "SCV"
+    townhalls: list[str] = ["COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"]
+    gas_buildings: list[str] = ["REFINERY", "REFINERYRICH"]
+
+    @field_validator("townhalls", "gas_buildings")
+    @classmethod
+    def _types(cls, v: list[str]) -> list[str]:
+        return _check_unit_types(v)
+
+    @field_validator("worker")
+    @classmethod
+    def _worker(cls, v: str) -> str:
+        return _check_unit_types([v])[0]
+
+
+class BankMineralsConfig(CoachRuleConfig):
+    cooldown_s: float = Field(default=15.0, ge=0.0)
+    backoff: float = Field(default=2.0, ge=1.0)
+    minerals: int = Field(default=600, ge=0)
+    for_s: float = Field(default=5.0, ge=0.0)
+
+
+class EnergyReadyConfig(CoachRuleConfig):
+    cooldown_s: float = Field(default=12.0, ge=0.0)
+    backoff: float = Field(default=2.0, ge=1.0)
+    # caster -> energy; the line is messages `energy.<caster>` (section 8: race dependent)
+    casters: dict[str, float] = {"ORBITALCOMMAND": 50.0}
+
+    @field_validator("casters")
+    @classmethod
+    def _casters(cls, v: dict[str, float]) -> dict[str, float]:
+        _check_unit_types(list(v))
+        return v
+
+
+class BuildNextConfig(CoachRuleConfig):
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # once per step instead
+    supply_ahead: int = Field(default=2, ge=0)
+    time_ahead_s: float = Field(default=10.0, ge=0.0)
+
+
+class BuildBehindConfig(CoachRuleConfig):
+    cooldown_s: float = Field(default=20.0, ge=0.0)
+    priority: int = Field(default=80, ge=0, le=99)
+    backoff: float = Field(default=2.0, ge=1.0)
+    behind_s: float = Field(default=15.0, ge=0.0)
+
+
+class CoachConfig(_Strict):
+    enabled: bool = True
+    interval_s: float = Field(default=0.5, gt=0.0)  # section 8: rules every 0.5 s
+    build: str | None = None  # builds/*.yaml (repo-relative or absolute); `play --build`
+    # Count these as the same item for the build order (a CC that became an orbital still
+    # counts as a CC built; a lowered depot is a depot).
+    aliases: dict[str, list[str]] = {
+        "COMMANDCENTER": [
+            "ORBITALCOMMAND",
+            "PLANETARYFORTRESS",
+            "COMMANDCENTERFLYING",
+            "ORBITALCOMMANDFLYING",
+        ],
+        "ORBITALCOMMAND": ["ORBITALCOMMANDFLYING"],
+        "SUPPLYDEPOT": ["SUPPLYDEPOTLOWERED"],
+        "BARRACKS": ["BARRACKSFLYING"],
+        "FACTORY": ["FACTORYFLYING"],
+        "STARPORT": ["STARPORTFLYING"],
+        "REFINERY": ["REFINERYRICH"],
+        "SIEGETANK": ["SIEGETANKSIEGED"],
+        "WIDOWMINE": ["WIDOWMINEBURROWED"],
+        "VIKINGFIGHTER": ["VIKINGASSAULT"],
+        "LIBERATOR": ["LIBERATORAG"],
+        "THOR": ["THORAP"],
+    }
+    # Supply buildings: supply_soon stays quiet while one is being built (section 8). Not
+    # townhalls: a command center takes about 71 s and would silence it all that time.
+    supply_providers: list[str] = ["SUPPLYDEPOT", "PYLON", "OVERLORD"]
+    # Build steps the coach leaves to auto_supply while it is on auto (Steven: auto supply is
+    # enough): not announced, counted as done.
+    auto_supply_items: list[str] = ["SUPPLYDEPOT"]
+    # Phase 3 requirement (Steven, 2026-11-22): say the hotkeys with "next". SC2 Standard
+    # layout, which Steven uses; every key unverified until checked in the game (G3).
+    hotkeys: dict[str, str] = {}
+    # Quieter (Steven chose it after game 3: up to 16 lines in a minute): these rules together
+    # say at most max_per_min lines in any 60 s; build steps and supply are never held back.
+    max_per_min: int = Field(default=6, ge=1)
+    capped: list[str] = ["idle_production", "worker_idle", "bank_minerals", "energy_ready"]
+    color: tuple[int, int, int] = (255, 255, 255)  # the "Next:" line under the status line
+    make_color: tuple[int, int, int] = (255, 220, 120)  # the "Make:" line under it
+    make_line_s: float = Field(default=10.0, gt=0.0)  # how long "Make:" stays up
+    # Army shares when the build has no `army:` (unit -> share); empty: the first unit of
+    # idle_production.structures the building can make.
+    army: dict[str, float] = {}
+    # ASCII names on screen; other units: the UnitTypeId name in title case
+    labels: dict[str, str] = {
+        "SIEGETANK": "Siege Tank",
+        "WIDOWMINE": "Widow Mine",
+        "VIKINGFIGHTER": "Viking",
+        "HELLIONTANK": "Hellbat",
+        "BATTLECRUISER": "Battlecruiser",
+    }
+    supply_soon: SupplySoonConfig = SupplySoonConfig()
+    supply_blocked: SupplyBlockedConfig = SupplyBlockedConfig()
+    idle_production: IdleProductionConfig = IdleProductionConfig()
+    worker_idle: WorkerIdleConfig = WorkerIdleConfig()
+    bank_minerals: BankMineralsConfig = BankMineralsConfig()
+    energy_ready: EnergyReadyConfig = EnergyReadyConfig()
+    build_next: BuildNextConfig = BuildNextConfig()
+    build_behind: BuildBehindConfig = BuildBehindConfig()
+
+    @field_validator("aliases")
+    @classmethod
+    def _aliases(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
+        _check_unit_types(list(v))
+        for names in v.values():
+            _check_unit_types(names)
+        return v
+
+    @field_validator("army")
+    @classmethod
+    def _army(cls, v: dict[str, float]) -> dict[str, float]:
+        _check_unit_types(list(v))
+        if any(share <= 0 for share in v.values()):
+            raise ValueError("army shares must be positive")
+        return v
+
+    @field_validator("labels")
+    @classmethod
+    def _labels(cls, v: dict[str, str]) -> dict[str, str]:
+        _check_unit_types(list(v))
+        for label in v.values():
+            _check_ascii(label)
+        return v
+
+    @field_validator("supply_providers", "auto_supply_items")
+    @classmethod
+    def _types(cls, v: list[str]) -> list[str]:
+        return _check_unit_types(v)
+
+    @field_validator("hotkeys")
+    @classmethod
+    def _hotkeys(cls, v: dict[str, str]) -> dict[str, str]:
+        _check_items(list(v))
+        for keys in v.values():
+            _check_ascii(keys)
+        return v
+
+    @model_validator(mode="after")
+    def _capped(self) -> CoachConfig:
+        unknown = sorted(set(self.capped) - set(self.rules()))
+        if unknown:
+            raise ValueError(f"coach.capped: unknown rules {unknown}")
+        return self
+
+    def rules(self) -> dict[str, CoachRuleConfig]:
+        return {
+            "supply_blocked": self.supply_blocked,
+            "build_behind": self.build_behind,
+            "supply_soon": self.supply_soon,
+            "idle_production": self.idle_production,
+            "worker_idle": self.worker_idle,
+            "bank_minerals": self.bank_minerals,
+            "energy_ready": self.energy_ready,
+            "build_next": self.build_next,
+        }
 
 
 class _Later(BaseModel):
     """Sections owned by later phases: kept and validated loosely until they are implemented."""
 
     model_config = ConfigDict(extra="allow", frozen=True)
+
+
+class AutoGroupConfig(_Strict):
+    """Steven, 2026-11-22: all army in control group 1, new units added (deviation 66)."""
+
+    enabled: bool = True
+    group: int = Field(default=1, ge=0, le=9)
+    # Holds the human's selection for a moment (saved, then recalled): its old content is lost.
+    temp_group: int = Field(default=9, ge=0, le=9)
+    min_interval_s: float = Field(default=2.0, ge=0.0)
+
+    @model_validator(mode="after")
+    def _groups(self) -> AutoGroupConfig:
+        if self.group == self.temp_group:
+            raise ValueError("auto_group: group and temp_group must differ")
+        return self
 
 
 class Config(_Strict):
@@ -386,6 +680,8 @@ class Config(_Strict):
     threats: ThreatsConfig = ThreatsConfig()
     hotkeys: HotkeysConfig = HotkeysConfig()
     voice: VoiceConfig = VoiceConfig()
+    coach: CoachConfig = CoachConfig()
+    auto_group: AutoGroupConfig = AutoGroupConfig()
     overlay: OverlayConfig = OverlayConfig()
     strategist: _Later = _Later()
     telemetry: TelemetryConfig = TelemetryConfig()

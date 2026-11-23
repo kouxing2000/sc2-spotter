@@ -1,0 +1,37 @@
+# Example build (docs/design.md section 8). Steven chose to start with the example; replace it
+# with your own later. `copilot play --build builds/terran_211.yaml`.
+#
+# Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
+# UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).
+# A step is done when you have as many of the item as the steps up to it ask for (on top of what
+# the game starts with), counting ones on the way. Upgrades: done once research starts.
+# While auto_supply is on auto, the copilot builds the depots: depot steps are skipped.
+name: "人族 2-1-1 标准开局（示例）"
+race: terran
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { time: "1:45", item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 22, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 26, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 28, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 32, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 34, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 38, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 42, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 46, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 50, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
+# What to make when a production building is idle (Steven, G3 game: "it didn't tell me which
+# army I should build"): each unit's share of the army. The coach names the unit furthest
+# below its share that the idle building can make now (tech lab, armory) and you can afford.
+army:
+  MARINE: 10
+  MARAUDER: 3
+  MEDIVAC: 2
+  SIEGETANK: 2
+  WIDOWMINE: 2
+  VIKINGFIGHTER: 1

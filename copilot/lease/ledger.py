@@ -9,6 +9,8 @@
   loop the bot sent at (S3 measured 0). Each record matches at most one echo.
 - `BurnySink` is the one place that builds a burnysc2 `UnitCommand`. A test greps `copilot/`
   to make sure no other module does.
+- `send_ui`: auto_group's control-group actions (not unit commands, no lease); the sink sends
+  them as one RequestAction, so they happen in the same game loop.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
-from copilot.lease.models import Command, IssuedCommand
+from copilot.lease.models import Command, GroupAction, IssuedCommand
 from copilot.snapshot import ObservedCommand, ObservedToggle, distance
 
 if TYPE_CHECKING:
@@ -37,6 +39,8 @@ EventSink = Callable[..., None]
 class CommandSink(Protocol):
     def send(self, tag: int, command: Command) -> bool: ...
 
+    def send_ui(self, actions: list[GroupAction]) -> bool: ...
+
 
 @dataclass
 class LedgerStats:
@@ -45,6 +49,7 @@ class LedgerStats:
     send_failed: int = 0
     echoes: int = 0
     echoes_missing: int = 0  # sent, never seen in the actions (dropped by burnysc2 or rejected)
+    ui_requests: int = 0  # auto_group's control-group requests
     echo_loop_delta: Counter[int] = field(default_factory=Counter)
 
     def as_dict(self) -> dict[str, Any]:
@@ -111,6 +116,11 @@ class CommandLedger:
         self._pending.append(record)
         self.stats.issued += 1
         return record
+
+    def send_ui(self, actions: list[GroupAction]) -> bool:
+        """Control-group UI actions, sent together (auto_group)."""
+        self.stats.ui_requests += 1
+        return self._sink.send_ui(actions)
 
     def split(self, observed: ObservedCommand) -> tuple[set[int], set[int]]:
         """(human tags, echo tags) of one observed unit command; consumes matched records."""
@@ -179,6 +189,8 @@ class BurnySink:
         self._bot = bot
         self._units: dict[int, Unit] | None = None
         self._toggles: list[tuple[int, Unit]] = []  # (ability, unit), sent by flush()
+        self._ui: list[GroupAction] = []  # sent by flush(), as one request
+        self.ui_errors = 0  # UI requests the game refused (e.g. no feature layer)
 
     def begin_frame(self) -> None:
         self._units = None  # built on the first send of a frame
@@ -205,9 +217,16 @@ class BurnySink:
                 return False
         return bool(self._bot.do(UnitCommand(AbilityId(command.ability_id), unit, target=target)))
 
+    def send_ui(self, actions: list[GroupAction]) -> bool:
+        self._ui.extend(actions)
+        return True
+
     async def flush(self) -> None:
-        """Send the autocast toggles queued this step (an awaited request; only when there are
-        any). burnysc2 sends toggles with their own RequestAction, not through `do`."""
+        """Send the autocast toggles and UI actions queued this step (awaited requests; only
+        when there are any). burnysc2 sends toggles with their own RequestAction, not `do`."""
+        if self._ui:
+            actions, self._ui = self._ui, []
+            await self._send_ui(actions)
         if not self._toggles:
             return
         from sc2.ids.ability_id import AbilityId
@@ -218,3 +237,24 @@ class BurnySink:
         self._toggles = []
         for ability, units in by_ability.items():
             await self._bot.client.toggle_autocast(units, AbilityId(ability))
+
+    async def _send_ui(self, actions: list[GroupAction]) -> None:
+        from s2clientprotocol import sc2api_pb2 as sc_pb
+        from s2clientprotocol import ui_pb2
+
+        group = ui_pb2.ActionControlGroup
+        out = []
+        for a in actions:
+            if a.kind == "select_army":
+                ui = ui_pb2.ActionUI(select_army=ui_pb2.ActionSelectArmy(selection_add=False))
+            else:
+                kind = group.Set if a.kind == "set" else group.Recall
+                ui = ui_pb2.ActionUI(control_group=group(action=kind, control_group_index=a.group))
+            out.append(sc_pb.Action(action_ui=ui))
+        response = await self._bot.client._execute(action=sc_pb.RequestAction(actions=out))
+        results = list(response.action.result)
+        if any(r != 1 for r in results):  # 1 = Success (error_pb2.ActionResult)
+            self.ui_errors += 1
+            emit = getattr(self._bot, "telemetry", None)
+            if emit is not None:
+                emit.emit("ui_error", results=results, actions=[a.kind for a in actions])

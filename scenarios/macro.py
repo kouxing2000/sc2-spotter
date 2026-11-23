@@ -4,10 +4,22 @@
           (HARVEST_GATHER_SCV) within idle_s + JOB_SLACK_S (idle_worker)
   supply  the game starts at 12/15, at the early threshold: the copilot must start a supply depot,
           never two at once, finish it, and the builder must be back mining within
-          idle_s + JOB_SLACK_S of the depot finishing (auto_supply, then idle_worker)
+          JOB_SLACK_S of the depot finishing (auto_supply, then idle_worker's quick return:
+          Steven, G3 game 2026-11-22, "should go back immediately")
   repair  damage the Command Center to REPAIR_FRACTION; its health must go up within
           REPAIR_WAIT_S. All SCVs are mining, so SC2's autocast does nothing here (verified
           2026-11-22); auto_repair has to pull a miner (Steven's choice, 2026-11-22).
+  scv     the idle Command Center must start an SCV within its idle_s + JOB_SLACK_S of the
+          moment one is possible (idle, 50 minerals, 1 supply left; the 3 spawned SCVs fill
+          the supply at first) (auto_worker; Steven, after game 3)
+  load    a mid-game supply cap (LOAD_DEPOTS more depots: past the opening's one-at-a-time
+          rule, as in Steven's game 3, blocked from cap 54 on) and 5000 minerals, then
+          marines faster and faster, as production grows in a game: one
+          every LOAD_START_EVERY_S, down to every LOAD_EVERY_S (0.5 supply/s) over
+          LOAD_RAMP_S, for LOAD_S in all; auto_supply must keep up, supply blocked at most
+          LOAD_BLOCK_OK_S (Steven's game 3: one depot at a time, blocked 5 times). A jump
+          straight to 0.5/s with 5 left cannot be covered by any depot timing (21 s to build):
+          the first try did that and was blocked 13 s before the depots landed.
 
 Each part reports PASS / FAIL with its numbers; the scenario passes when all three do.
 """
@@ -35,6 +47,13 @@ SUPPLY_WAIT_S = 60.0  # minerals for the depot, walking, 21 s of building
 REPAIR_FRACTION = 0.5
 REPAIR_WAIT_S = 20.0
 LIFE = 2
+LOAD_DEPOTS = 2
+LOAD_START_EVERY_S = 6.0
+LOAD_EVERY_S = 2.0
+LOAD_RAMP_S = 40.0
+LOAD_S = 100.0
+LOAD_BLOCK_OK_S = 1.0
+TRAIN_SCV = AbilityId.COMMANDCENTERTRAIN_SCV
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 DEPOTS = {UnitTypeId.SUPPLYDEPOT, UnitTypeId.SUPPLYDEPOTLOWERED}
 
@@ -60,12 +79,22 @@ class Results:
     cc_health_end: float | None = None
     repair_toggles: int = 0
     repair_ok: bool = False
+    scv_after_s: float | None = None
+    scv_ok: bool = False
+    load_marines: int = 0
+    load_depots_at_once_max: int = 0
+    load_supply_blocked_s: float | None = None
+    load_ok: bool = False
     notes: list[str] = field(default_factory=list)
 
 
 class MacroScenario:
-    def __init__(self, idle_s: float) -> None:
+    def __init__(self, idle_s: float, scv_idle_s: float = 0.5) -> None:
         self.idle_s = idle_s
+        self.scv_idle_s = scv_idle_s
+        self._load_next = 0.0
+        self._load_blocked_start = 0
+        self._scv_possible_since: float | None = None
         self.results = Results()
         self.phase = "idle"
         self.since = 0.0
@@ -98,6 +127,17 @@ class MacroScenario:
         depots = [u for u in bot.structures if u.type_id in DEPOTS]
         building = [d for d in depots if d.build_progress < 1.0]
         r.depots_at_once_max = max(r.depots_at_once_max, len(building))
+        if r.scv_after_s is None and bot.townhalls:
+            th = bot.townhalls.first
+            if any(o.ability.exact_id == TRAIN_SCV for o in th.orders):
+                since = self._scv_possible_since if self._scv_possible_since is not None else t
+                r.scv_after_s = round(t - since, 2)
+                r.scv_ok = r.scv_after_s <= self.scv_idle_s + JOB_SLACK_S
+            elif not th.orders and bot.supply_left >= 1 and bot.minerals >= 50:
+                if self._scv_possible_since is None:
+                    self._scv_possible_since = t
+            else:
+                self._scv_possible_since = None  # not possible (yet): start over
         if building and r.depot_started_time is None:
             r.depot_started_time = round(t, 2)
         if (
@@ -140,7 +180,7 @@ class MacroScenario:
                     r.supply_ok = (
                         r.depots_at_once_max == 1
                         and r.builder_job_after_s is not None
-                        and r.builder_job_after_s <= self.idle_s + JOB_SLACK_S
+                        and r.builder_job_after_s <= JOB_SLACK_S
                     )
                     await self._start_repair(bot)
             elif t - self.since > SUPPLY_WAIT_S:
@@ -160,9 +200,41 @@ class MacroScenario:
                     and r.cc_health_end is not None
                     and r.cc_health_end > r.cc_health_start + 1
                 )
-                self.finished = True
-                bot.telemetry.emit("macro_results", **asdict(r))
-                await bot.client.leave()
+                await bot.client.debug_all_resources()
+                th = bot.townhalls.first
+                for _ in range(LOAD_DEPOTS):
+                    spot = await bot.find_placement(
+                        UnitTypeId.SUPPLYDEPOT,
+                        near=th.position.towards(bot.game_info.map_center, -9),
+                        max_distance=15,
+                    )
+                    if spot is not None:
+                        await bot.client.debug_create_unit(
+                            [(UnitTypeId.SUPPLYDEPOT, 1, spot, player(bot.player_id))]
+                        )
+                self._load_blocked_start = bot.copilot.stats.supply_blocked_loops
+                self.phase, self.since, self._load_next = "load", t, t
+            return
+
+        if self.phase == "load":
+            r.load_depots_at_once_max = max(r.load_depots_at_once_max, len(building))
+            if t - self.since < LOAD_S:
+                if t >= self._load_next:
+                    spot = bot.townhalls.first.position.towards(bot.game_info.map_center, 6)
+                    await bot.client.debug_create_unit(
+                        [(UnitTypeId.MARINE, 1, spot, player(bot.player_id))]
+                    )
+                    r.load_marines += 1
+                    ramp = min(1.0, (t - self.since) / LOAD_RAMP_S)
+                    every = LOAD_START_EVERY_S + (LOAD_EVERY_S - LOAD_START_EVERY_S) * ramp
+                    self._load_next += every
+                return
+            blocked = bot.copilot.stats.supply_blocked_loops - self._load_blocked_start
+            r.load_supply_blocked_s = round(blocked / 22.4, 1)
+            r.load_ok = r.load_supply_blocked_s <= LOAD_BLOCK_OK_S
+            self.finished = True
+            bot.telemetry.emit("macro_results", **asdict(r))
+            await bot.client.leave()
 
     async def _start_repair(self, bot: CopilotBot) -> None:
         cc = bot.townhalls.first
@@ -174,15 +246,16 @@ class MacroScenario:
 
     def report(self) -> dict[str, Any]:
         r = self.results
-        verdict = "PASS" if (r.idle_ok and r.supply_ok and r.repair_ok) else "FAIL"
+        parts = (r.idle_ok, r.supply_ok, r.repair_ok, r.scv_ok, r.load_ok)
+        verdict = "PASS" if all(parts) else "FAIL"
         return {"scenario": "macro", "verdict": verdict, **asdict(r)}
 
 
 def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
     cfg = with_overrides(cfg, {"game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}}})
-    scenario = MacroScenario(cfg.macro.idle_worker.idle_s)
+    scenario = MacroScenario(cfg.macro.idle_worker.idle_s, cfg.macro.auto_worker.idle_s)
     outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-macro", scenario=scenario, game_time_limit=160
+        cfg, realtime=False, run_prefix="scenario-macro", scenario=scenario, game_time_limit=280
     )
     results = scenario.report()
     results["game_error"] = outcome.error
@@ -201,6 +274,12 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         "cc_health_end",
         "repair_toggles",
         "repair_ok",
+        "scv_after_s",
+        "scv_ok",
+        "load_marines",
+        "load_depots_at_once_max",
+        "load_supply_blocked_s",
+        "load_ok",
         "notes",
         "verdict",
     ):

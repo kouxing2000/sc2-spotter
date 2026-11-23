@@ -1,22 +1,41 @@
 """auto_supply: build a supply depot before supply runs out (Steven: "avoid life limit").
 
-Trigger (all of them): supply_cap < 200; supply_left <= `early_supply_left` (3) while supply_cap is
-below `late_from_cap`, else <= `late_supply_left` (6) (section 8's supply_soon thresholds); no
-depot under construction or ordered; minerals >= `min_minerals` (100); a placement is known.
+Trigger (all of them): supply_cap < 200; minerals >= `min_minerals` (100); a placement is known;
+and, by phase:
+  - the opening (supply_cap below `late_from_cap`, 31): the old rule. One depot at a time,
+    when supply_left <= `early_supply_left` (3).
+  - after it: fewer than `max_depots` (3) on the way, and
+        supply_left + depot_supply x (on the way) <= max(late_supply_left, rate x lead_s + margin)
+    i.e. at the rate seen, keep `margin` (2) free when a depot ordered now would land
+    (`lead_s` 25 s: 21 s to build plus walking). Every depot on the way lands before that.
+rate is how fast supply_used rose: the larger of the last `rate_window_s` (30 s) and its last
+third (10 s), so a jump in production counts at once.
+Why (Steven's game 2026-11-22): one depot at a time, 5 blocks and 32 s from minute 5 on. The
+macro scenario's load part (production ramping up to 0.5 supply/s) then showed: with margin 1
+the rate seen ran a little behind a ramp and left short blocks, so margin 2; a projection
+that also ordered for gaps before the depots on the way land only over-ordered (3 depots at
+15/15 in the opening) without closing those gaps; and the opening keeps one depot at a time.
+"On the way": unfinished depots or SCVs carrying the order (the larger of the two, since a
+building SCV keeps its order), plus orders just sent that the observation does not show yet.
 
 Placement: the bot (copilot/bot.py) answers `placement_wanted` with burnysc2's `find_placement`
 near the main base, `base_offset` from the start location away from both the ramp and the
 mineral line; it is an awaited query, so it runs outside the pipeline and only when wanted.
+Spots of depots ordered but not yet started are `reserved`: the bot looks further on rather
+than send a second SCV to the same spot.
 
 The lease takes a mining SCV (not carrying, if possible) nearest the spot and sends one
 TERRANBUILD_SUPPLYDEPOT. It ends as soon as the SCV is constructing (a Terran SCV builds for the
 whole build time, much longer than a lease), with restore "keep"; when the depot is done the SCV
 goes idle and idle_worker sends it back to mining.
-remind mode: the "supply_blocked" line at 0 supply left, "supply_soon" at the threshold
-(section 8's wording, in config/messages.zh.yaml).
+remind mode (Phase 3): auto_supply says nothing itself; the coach's supply_soon /
+supply_blocked rules speak whenever auto_supply is not on auto (copilot/coach/rules.py).
 """
 
 from __future__ import annotations
+
+import math
+from collections import deque
 
 from sc2.ids.ability_id import AbilityId
 
@@ -28,7 +47,9 @@ from copilot.snapshot import Point, Snapshot, UnitView, distance
 TERRANBUILD_SUPPLYDEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 GATHERING = frozenset({AbilityId.HARVEST_GATHER_SCV.value, AbilityId.HARVEST_RETURN_SCV.value})
 DEPOTS = frozenset({"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED"})
-ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "in progress" this long
+ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
+RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
+MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
 
 
 class AutoSupply(MacroBase):
@@ -39,31 +60,90 @@ class AutoSupply(MacroBase):
         self.supply = cfg
         self.placement: Point | None = None  # filled in by the bot
         self.placement_wanted = False
-        self._ordered_loop: int | None = None
+        self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
+        self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
+        self._history_loop = -1
 
     def threshold(self, snap: Snapshot) -> int:
         if snap.supply_cap < self.supply.late_from_cap:
             return self.supply.early_supply_left
         return self.supply.late_supply_left
 
+    def rate(self, snap: Snapshot) -> float:
+        """Supply per second: the larger of the whole window and its last third (0 until there
+        is MIN_RATE_SPAN_S of history)."""
+        if snap.loop != self._history_loop:
+            self._history_loop = snap.loop
+            self._history.append((snap.time, snap.supply_used))
+            while self._history and snap.time - self._history[0][0] > self.supply.rate_window_s:
+                self._history.popleft()
+        best = 0.0
+        for window in (self.supply.rate_window_s, self.supply.rate_window_s / 3):
+            since = [(t, used) for t, used in self._history if snap.time - t <= window]
+            first_time, first_used = since[0]
+            span = snap.time - first_time
+            if span >= MIN_RATE_SPAN_S:
+                best = max(best, (snap.supply_used - first_used) / span)
+        return best
+
+    def on_the_way(self, snap: Snapshot) -> int:
+        """Depots on the way: unfinished ones or SCVs carrying the order, the larger of the two
+        (an SCV keeps the order while it builds, and `is_constructing` is set from the order, so
+        walking and building look alike), plus orders just sent that the observation does not
+        show yet. Also drops the reservation of a spot once a depot stands there."""
+        settle, keep = seconds_to_loops(ORDER_SETTLE_S), seconds_to_loops(RESERVE_S)
+        unfinished = [
+            u.position
+            for u in snap.own.values()
+            if u.type_name in DEPOTS and u.build_progress < 1.0
+        ]
+        ordered = sum(
+            1
+            for u in snap.own.values()
+            if any(o.ability_id == TERRANBUILD_SUPPLYDEPOT for o in u.orders)
+        )
+        unseen = 0
+        for tag, (loop, spot) in list(self._sent.items()):
+            unit = snap.own.get(tag)
+            has_order = unit is not None and any(
+                o.ability_id == TERRANBUILD_SUPPLYDEPOT for o in unit.orders
+            )
+            placed = any(distance(p, spot) < 1.0 for p in unfinished)
+            age = snap.loop - loop
+            if placed or age > keep or (age >= settle and not has_order):
+                del self._sent[tag]  # standing, gone, or given up: no longer reserved
+            elif not has_order:
+                unseen += 1
+        return max(len(unfinished), ordered) + unseen
+
     def in_progress(self, snap: Snapshot) -> bool:
-        if self._ordered_loop is not None:
-            if snap.loop - self._ordered_loop < seconds_to_loops(ORDER_SETTLE_S):
-                return True
-            self._ordered_loop = None
-        for u in snap.own.values():
-            if u.type_name in DEPOTS and u.build_progress < 1.0:
-                return True
-            if u.order is not None and u.order.ability_id == TERRANBUILD_SUPPLYDEPOT:
-                return True
-        return False
+        return self.on_the_way(snap) > 0
+
+    def ahead(self, snap: Snapshot) -> int:
+        """After the opening: supply to have in hand (left + on the way) when a depot ordered now
+        would land: rate x lead_s + margin, at least late_supply_left."""
+        s = self.supply
+        need = self.rate(snap) * s.lead_s + s.margin
+        return max(self.threshold(snap), math.ceil(need - 1e-9))  # 3.0000000001 is 3
 
     def needed(self, snap: Snapshot) -> bool:
-        return (
-            snap.supply_cap < 200
-            and snap.supply_left <= self.threshold(snap)
-            and not self.in_progress(snap)
-        )
+        """See the module docstring: the old rule in the opening, keeping ahead after it."""
+        s = self.supply
+        if snap.supply_cap >= 200:
+            return False
+        rate_ahead = self.ahead(snap)  # also keeps the rate history going in the opening
+        coming = self.on_the_way(snap)
+        opening = snap.supply_cap < s.late_from_cap
+        if coming >= (1 if opening else s.max_depots):
+            return False
+        if snap.supply_cap + s.depot_supply * coming >= 200:
+            return False
+        in_hand = snap.supply_left + s.depot_supply * coming
+        return in_hand <= (self.threshold(snap) if opening else rate_ahead)
+
+    def reserved(self) -> list[Point]:
+        """Spots of depots ordered but not started: the bot does not place another there."""
+        return [spot for _, spot in self._sent.values()]
 
     def builder(self, snap: Snapshot, spot: Point) -> UnitView | None:
         mining = [u for u in self.workers(snap) if u.order and u.order.ability_id in GATHERING]
@@ -81,26 +161,18 @@ class AutoSupply(MacroBase):
         unit = self.builder(snap, self.placement)
         if unit is None:
             return []
-        left = snap.supply_left
-        return [self.request(unit.tag, reason=f"supply {left:.0f} left, depot at {self.placement}")]
+        left, coming = snap.supply_left, self.on_the_way(snap)
+        reason = f"supply {left:.0f} left, {coming} on the way, depot at {self.placement}"
+        return [self.request(unit.tag, reason=reason)]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None or self.placement is None:
             return None
         spot, self.placement = self.placement, None  # used once; find a fresh one next time
-        self._ordered_loop = snap.loop
+        self._sent[unit.tag] = (snap.loop, spot)
         self.placement_wanted = False
         return Command(TERRANBUILD_SUPPLYDEPOT, target_point=spot)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
         return issued is not None and snap.step > issued.step and unit.is_constructing
-
-    def remind(self, snap: Snapshot) -> str | None:
-        if snap.supply_cap >= 200 or self.in_progress(snap):
-            return None
-        if snap.supply_left <= 0:
-            return self.reminder("supply_blocked", snap, self.supply.blocked_cooldown_s)
-        if snap.supply_left <= self.threshold(snap):
-            return self.reminder("supply_soon", snap)
-        return None

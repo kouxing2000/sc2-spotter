@@ -76,3 +76,28 @@ def test_over_max_and_empty_summary() -> None:
 def test_percentiles() -> None:
     assert percentiles([]) == {"n": 0}
     assert percentiles([3.0, 1.0, 2.0]) == {"n": 3, "p50": 2.0, "p95": 3.0, "max": 3.0}
+
+
+def test_supply_blocked_time_and_episodes() -> None:
+    stats = RunStats()
+    assert stats.record_supply(100, 3, 15) is None
+    assert stats.record_supply(102, 0, 15) is True  # blocked
+    assert stats.record_supply(146, 0, 15) is None
+    assert stats.record_supply(148, 8, 23) is False  # a depot finished
+    assert stats.record_supply(200, 0, 200) is None  # at 200 it is not a block
+    assert stats.record_supply(202, 0, 23) is True
+    assert stats.record_supply(224, 2, 31) is False
+    summary = stats.summary()
+    assert summary["supply_blocks"] == 2
+    assert summary["supply_blocked_s"] == round((46 + 22) / 22.4, 1)
+    assert "supply blocked: 3.0 s in total, 2 times" in format_summary(summary)
+    assert "supply blocked: never" in format_summary(RunStats().summary())
+
+
+def test_kill_switch_leases_left_is_flagged() -> None:
+    stats = RunStats()
+    stats.emit("kill_switch", loop=10, leases_left=0)
+    stats.emit("kill_switch", loop=90, leases_left=2)
+    text = format_summary(stats.summary())
+    assert "kill switch: turned off 2 times, leases left in that frame: 2  <-- G2 FAIL" in text
+    assert "kill switch" not in format_summary(RunStats().summary())

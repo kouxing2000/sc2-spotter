@@ -128,6 +128,8 @@ macro:
     idle_s: 6.0                # idle this long, then it is sent to mine (Steven: 3 s was too short)
     human_park_s: 60.0         # an SCV you moved/stopped/held yourself is left alone this long
     escort_radius: 6.0         # Steven: an SCV this close to own tanks/machines is on repair duty
+    # Steven (G3 game): the SCV that built a depot goes back to mining at once, not after idle_s
+    quick_return_after: [TERRANBUILD_SUPPLYDEPOT]
     remind_cooldown_s: 10.0
   auto_repair:
     mode: auto
@@ -160,10 +162,33 @@ macro:
     late_supply_left: 6
     late_from_cap: 31          # "later" from this supply cap on (unverified)
     min_minerals: 100
+    # The opening (cap below late_from_cap): one depot at a time at early_supply_left. After it,
+    # keep ahead of how fast supply rises (Steven's game: blocked 5 times with one at a time):
+    # up to max_depots on the way: supply left + on the way <= rate x lead_s + margin -> one more.
+    rate_window_s: 30.0
+    lead_s: 25.0               # from the order to the supply: 21 s building + walking (unverified)
+    margin: 2                  # free supply to keep (after the opening)
+    max_depots: 3              # depots on the way at once
+    depot_supply: 8            # unverified
     base_offset: 7.0           # depot spot: this far from the start, away from ramp and minerals
     placement_distance: 12
-    remind_cooldown_s: 8.0
-    blocked_cooldown_s: 5.0
+    # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
+
+  # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target
+  # (16 per base + 3 per refinery, at most 70). One at a time, nothing queued. !scv off|remind|auto
+  auto_worker:
+    mode: auto
+    priority: 25
+    max_duration_s: 0.5
+    min_human_quiet_ms: 3000   # leave a command center you just ordered (cancelled, upgrading)
+    restore: keep
+    color: [255, 255, 120]
+    label: AI-scv
+    idle_s: 0.5
+    min_minerals: 50           # an SCV's cost (unverified)
+    per_base: 16
+    per_gas: 3
+    max_workers: 70
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the
@@ -187,7 +212,8 @@ hotkeys:
   retreat: null
   blink: null
   join: null
-# Phase 2 minimal voice (Steven chose it for the remind mode); Phase 3 adds the full queue.
+# Voice (section 8): one line at a time, a queue of queue_max lines by priority, min_gap_s
+# between line starts; a higher-priority line interrupts the current one.
 # macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of
 # windows_culture, SAPI Rate windows_rate (-10..10; 2 is about say -r 220, unverified).
 voice:
@@ -196,11 +222,108 @@ voice:
   rate: 220
   windows_culture: zh-CN
   windows_rate: 2
-  min_gap_s: 2.5           # between reminders; on/off announcements interrupt instead
+  keys_rate: Slow           # hotkeys (B B) one by one at this SAPI rate: Medium | Slow | ExtraSlow
+  min_gap_s: 2.5           # between line starts; on/off announcements interrupt instead
+  queue_max: 3             # waiting lines; past this the oldest lowest-priority one goes
+  max_queue_age_s: 5.0     # a line waiting longer than this is dropped (stale)
   lang: zh
+coach:
+  enabled: true
+  interval_s: 0.5           # section 8: the rules run every 0.5 s
+  build: null               # e.g. builds/terran_211.yaml; or `copilot play --build ...`
+  # Quieter (Steven, after game 3): these reminders together at most max_per_min a minute;
+  # build steps and supply warnings are never held back.
+  max_per_min: 6
+  capped: [idle_production, worker_idle, bank_minerals, energy_ready]
+  color: [255, 255, 255]    # the "Next: ..." line under the status line
+  make_color: [255, 220, 120]  # the "Make: ..." line (which unit to make) under it
+  make_line_s: 10.0         # how long "Make:" stays on screen
+  army: {}                  # unit -> share when the build has no army: section (Steven: which army)
+  # Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout, which Steven uses.
+  # All unverified: check each in the game before relying on it (G3). Structures: SCV first
+  # (B = basic, V = advanced); morphs, add-ons, units and research: the building first.
+  hotkeys:
+    SUPPLYDEPOT: B S
+    BARRACKS: B B
+    REFINERY: B R
+    COMMANDCENTER: B C
+    ENGINEERINGBAY: B E
+    BUNKER: B U
+    MISSILETURRET: B T
+    SENSORTOWER: B N
+    FACTORY: V F
+    STARPORT: V S
+    ARMORY: V A
+    GHOSTACADEMY: V G
+    FUSIONCORE: V C
+    ORBITALCOMMAND: O
+    PLANETARYFORTRESS: P
+    BARRACKSREACTOR: C
+    BARRACKSTECHLAB: X
+    FACTORYREACTOR: C
+    FACTORYTECHLAB: X
+    STARPORTREACTOR: C
+    STARPORTTECHLAB: X
+    MARINE: A
+    MARAUDER: D
+    REAPER: R
+    HELLION: E
+    WIDOWMINE: D
+    SIEGETANK: S
+    CYCLONE: C
+    VIKINGFIGHTER: V
+    MEDIVAC: D
+    LIBERATOR: N
+    STIMPACK: T
+    SHIELDWALL: C             # combat shield
+    PUNISHERGRENADES: G       # concussive shells
+    TERRANINFANTRYWEAPONSLEVEL1: E
+    TERRANINFANTRYARMORSLEVEL1: A
+    GHOST: G
+    THOR: T
+    HELLIONTANK: R
+    RAVEN: R
+    BANSHEE: E
+    BATTLECRUISER: B
+  # Rules (section 8). cooldown_s per rule; priority for the voice queue (higher first).
+  # backoff (G3 game: 176 lines in 12 min): while the condition holds, each repeat waits
+  # backoff times longer, up to max_cooldown_s; back to cooldown_s once it has cleared.
+  supply_blocked: { enabled: true, cooldown_s: 5.0, priority: 90 }
+  build_behind: { enabled: true, cooldown_s: 20.0, priority: 80, behind_s: 15.0, backoff: 2.0, max_cooldown_s: 60.0 }
+  supply_soon:              # quiet while auto_supply is on auto (Steven, 2026-11-22)
+    enabled: true
+    cooldown_s: 8.0
+    priority: 70
+    early_supply_left: 3
+    late_supply_left: 6
+    late_from_cap: 31       # "later" from this supply cap on, unverified
+  idle_production:
+    enabled: true
+    cooldown_s: 10.0
+    priority: 50
+    idle_s: 3.0
+    backoff: 2.0
+    max_cooldown_s: 60.0
+    # what to suggest without a build army: section (the first the building can make)
+    structures: { BARRACKS: [MARINE], FACTORY: [HELLION, WIDOWMINE], STARPORT: [VIKINGFIGHTER, MEDIVAC] }
+  worker_idle: { enabled: true, cooldown_s: 10.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, idle_s: 3.0, per_base: 16, per_gas: 3, max_workers: 70 }
+  bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
+  energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, casters: { ORBITALCOMMAND: 50 } }
+  build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
+# Steven, 2026-11-22: every army unit in control group 1, new ones added (deviation 66).
+# The API can only group the current selection: the copilot saves your selection in
+# temp_group, selects all army (F2), sets `group`, and recalls temp_group, all in one game
+# loop. temp_group's old content is lost. Needs a small feature-layer interface (on when
+# enabled). In game: !group on|off.
+auto_group:
+  enabled: true
+  group: 1
+  temp_group: 9
+  min_interval_s: 2.0     # at most this often (all army goes in: select_army cannot leave any out)
 overlay:
   enabled: true
   status_size: 16
+  coach_size: 24           # the Next: / Make: lines (Steven: the text was small)
   label_size: 12
 strategist: { enabled: false, model: claude-haiku-5-5, interval_s: 45 }
 

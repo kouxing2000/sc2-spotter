@@ -10,11 +10,12 @@ from fakes import Game, config, enemy, unit
 from pydantic import ValidationError
 
 from copilot.coach.messages import load_messages
-from copilot.coach.voice import TEXT_ENV, Voice, voice_argv
+from copilot.coach.voice import TEXT_ENV, voice_argv
 from copilot.config import HotkeysConfig, VoiceConfig
 from copilot.control.chat import ControlAction, hotkey_action, parse_chat
 from copilot.control.hotkeys import HotkeyListener, keyboard_key_name, mouse_button_name
 from copilot.overlay.draw import status_line
+from copilot.telemetry.summary import format_summary
 
 MESSAGES = load_messages()
 
@@ -177,65 +178,7 @@ def test_status_line_shows_mute() -> None:
 # ---------------------------------------------------------------- minimal voice
 
 
-class FakeProc:
-    def __init__(self) -> None:
-        self.running = True
-        self.terminated = False
-
-    def poll(self) -> int | None:
-        return None if self.running else 0
-
-    def terminate(self) -> None:
-        self.terminated = True
-        self.running = False
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 100.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-def make_voice() -> tuple[
-    Voice, list[FakeProc], list[tuple[list[str], dict[str, str] | None]], Clock
-]:
-    procs: list[FakeProc] = []
-    calls: list[tuple[list[str], dict[str, str] | None]] = []
-    clock = Clock()
-
-    def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeProc:
-        calls.append((argv, env))
-        procs.append(FakeProc())
-        return procs[-1]
-
-    return Voice(VoiceConfig(min_gap_s=2.5), popen=popen, clock=clock), procs, calls, clock
-
-
-def test_voice_one_line_at_a_time_and_urgent_interrupts() -> None:
-    voice, procs, _, clock = make_voice()
-    assert voice.say("一")
-    assert not voice.say("二")  # still speaking: dropped
-    assert voice.say("副驾关闭", urgent=True) and procs[0].terminated
-    procs[-1].running = False
-    clock.now += 1.0
-    assert not voice.say("三")  # within min_gap_s
-    clock.now += 2.0
-    assert voice.say("四")
-    assert voice.started == 3 and voice.dropped == 2
-
-
-def test_voice_mute_and_popen_errors() -> None:
-    voice, _, _, _ = make_voice()
-    voice.muted = True
-    assert not voice.say("一", urgent=True)
-
-    def broken(*_: Any, **__: Any) -> Any:
-        raise OSError("Access is denied")
-
-    v = Voice(VoiceConfig(), popen=broken)
-    assert not v.say("一") and v.errors == 1
+# The voice queue's tests are in tests/test_voice.py.
 
 
 def test_windows_command_line_never_carries_the_text(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,3 +231,17 @@ def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hotkeys, "run_keytest", fake)
     assert cli.main(["keytest", "--seconds", "5"]) == 0
     assert seen == {"bindings": {"mouse5": "master", "mouse4": "mute"}, "seconds": 5.0}
+
+
+def test_kill_switch_is_measured_for_the_summary() -> None:
+    game = fight()
+    game.hotkeys = ["master"]
+    game.tick()
+    game.hotkeys = ["master"]
+    game.tick()  # back on: not counted
+    assert [e["leases_left"] for e in game.telemetry.of("kill_switch")] == [0]
+    summary = game.copilot.stats.summary()
+    assert summary["kill_switch_offs"] == 1 and summary["kill_switch_leases_left"] == 0
+    text = format_summary(summary)
+    assert "kill switch: turned off 1 times, leases left in that frame: 0" in text
+    assert "G2 FAIL" not in text

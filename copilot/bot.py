@@ -12,6 +12,7 @@ from typing import Protocol
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 
+from copilot.coach.facts import read_game_facts
 from copilot.coach.voice import Voice
 from copilot.config import Config
 from copilot.control.hotkeys import HotkeyListener
@@ -22,6 +23,10 @@ from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
 from copilot.snapshot import BaseInfo, GridTerrain, Point, SnapshotBuilder
 from copilot.telemetry.log import NullTelemetry, Telemetry
+
+DEPOT_SIZE = 2.0  # a depot's footprint is 2x2
+# Where to look for a depot spot when the nearest one is reserved for an SCV on its way.
+PLACEMENT_TRIES = ((0.0, 0.0), (4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0), (4.0, 4.0))
 
 
 class ScenarioHooks(Protocol):
@@ -68,9 +73,19 @@ class CopilotBot(BotAI):
             raw_affects_selection=self.client.raw_affects_selection,
             realtime=self.realtime,
         )
+        coach = self.copilot.coach
+        facts = read_game_facts(self, coach.wanted_units(), coach.wanted_upgrades())
+        coach.set_facts(facts)
+        self.telemetry.emit(
+            "game_facts",
+            creation=dict(facts.creation),
+            research=dict(facts.research),
+            costs={k: list(v) for k, v in facts.costs.items()},
+        )
         if self.interactive:
             if self.cfg.voice.enabled:
-                self.copilot.speaker = Voice(self.cfg.voice)
+                # game seconds: the queue's gaps and ages follow the game (pauses included)
+                self.copilot.speaker = Voice(self.cfg.voice, clock=lambda: self.time)
             if self.cfg.hotkeys.enabled:
                 self.hotkeys = HotkeyListener(self.cfg.hotkeys)
                 for problem in self.hotkeys.start():
@@ -139,13 +154,22 @@ class CopilotBot(BotAI):
 
         near = self.depot_search_point(supply)
         started = time.perf_counter()
-        spot = await self.find_placement(
-            UnitTypeId.SUPPLYDEPOT,
-            near=Point2(near),
-            max_distance=supply.supply.placement_distance,
-            random_alternative=False,
-            placement_step=2,
-        )
+        reserved = supply.reserved()  # depots ordered but not started yet
+        spot = None
+        for dx, dy in PLACEMENT_TRIES:
+            found = await self.find_placement(
+                UnitTypeId.SUPPLYDEPOT,
+                near=Point2((near[0] + dx, near[1] + dy)),
+                max_distance=supply.supply.placement_distance,
+                random_alternative=False,
+                placement_step=2,
+            )
+            if found is not None and all(
+                abs(found.x - r[0]) >= DEPOT_SIZE or abs(found.y - r[1]) >= DEPOT_SIZE
+                for r in reserved
+            ):
+                spot = found
+                break
         supply.placement = (spot.x, spot.y) if spot is not None else None
         supply.placement_wanted = False
         self.telemetry.emit(

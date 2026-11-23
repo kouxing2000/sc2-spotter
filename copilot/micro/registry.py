@@ -6,6 +6,7 @@ from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
 from copilot.macro.auto_repair import AutoRepair
 from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.idle_worker import IdleWorker
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
@@ -31,6 +32,7 @@ def build_behaviors(cfg: Config) -> dict[str, Behavior]:
         AutoSupply(cfg.macro.auto_supply),
         IdleWorker(cfg.macro.idle_worker),
         AutoRepair(cfg.macro.auto_repair),
+        AutoWorker(cfg.macro.auto_worker),
     ]
     behaviors.sort(key=lambda b: -b.priority)
     return {b.id: b for b in behaviors}

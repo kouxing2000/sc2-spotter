@@ -11,6 +11,8 @@ import json
 import sys
 import time
 import traceback
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +25,37 @@ from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.summary import format_summary
 
 RUNS_DIR = REPO_ROOT / "runs"
+# auto_group's feature layer: as small as SC2 takes; only the UI part of it is used.
+FEATURE_LAYER = {"width": 24, "screen": 24, "minimap": 16}
+
+
+@contextmanager
+def feature_layer_interface(enabled: bool) -> Iterator[None]:
+    """auto_group needs the feature-layer interface: with raw only, SC2 answers every UI
+    action (select_army, control groups) with Error and sends no ui_data (spike 2026-11-22).
+    burnysc2 7.3 builds the InterfaceOptions inside Client.join_game with no option for it,
+    so the constructor it calls is wrapped while the game starts (deviation 66)."""
+    if not enabled:
+        yield
+        return
+    import sc2.client as client_module
+
+    proto = client_module.sc_pb
+    real = proto.InterfaceOptions
+
+    def with_feature_layer(*args: Any, **kwargs: Any) -> Any:
+        opts = real(*args, **kwargs)
+        layer = opts.feature_layer
+        layer.width = FEATURE_LAYER["width"]
+        layer.resolution.x = layer.resolution.y = FEATURE_LAYER["screen"]
+        layer.minimap_resolution.x = layer.minimap_resolution.y = FEATURE_LAYER["minimap"]
+        return opts
+
+    setattr(proto, "InterfaceOptions", with_feature_layer)  # noqa: B010 (mypy: a proto class)
+    try:
+        yield
+    finally:
+        setattr(proto, "InterfaceOptions", real)  # noqa: B010
 
 
 @dataclass
@@ -87,13 +120,14 @@ def run_copilot_game(
     started = time.perf_counter()
     error: str | None = None
     try:
-        run_game(
-            maps.get(cfg.game.map),
-            [Bot(Race[cfg.game.race.capitalize()], bot), opponent],
-            realtime=realtime,
-            save_replay_as=str(run_dir / "replay.SC2Replay") if cfg.game.save_replays else None,
-            game_time_limit=game_time_limit,
-        )
+        with feature_layer_interface(cfg.auto_group.enabled):
+            run_game(
+                maps.get(cfg.game.map),
+                [Bot(Race[cfg.game.race.capitalize()], bot), opponent],
+                realtime=realtime,
+                save_replay_as=str(run_dir / "replay.SC2Replay") if cfg.game.save_replays else None,
+                game_time_limit=game_time_limit,
+            )
     except KeyboardInterrupt:
         error = "interrupted with Ctrl+C"
     except Exception as e:

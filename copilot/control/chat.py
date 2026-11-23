@@ -5,7 +5,9 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !on / !off                         master switch (the kill switch)
   !dodge|!split|!retreat|!blink|!join on|off   one micro behavior
   !voice on|off                      voice (mute)
-  !work|!repair|!supply off|remind|auto   an auto-macro behavior's mode (deviation 36)
+  !coach on|off                      the coach's reminders (section 8); voice stays on
+  !group on|off                      auto_group: all army in control group 1
+  !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36)
   !status                            say the current switch states
 
 S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
@@ -25,13 +27,18 @@ BEHAVIOR_WORDS = {
     "join": "auto_join",
 }
 ON_OFF = {"on": True, "off": False}
-MACRO_WORDS = {"work": "idle_worker", "repair": "auto_repair", "supply": "auto_supply"}
+MACRO_WORDS = {
+    "work": "idle_worker",
+    "repair": "auto_repair",
+    "supply": "auto_supply",
+    "scv": "auto_worker",
+}
 MODES = ("off", "remind", "auto")
 
 
 @dataclass(frozen=True)
 class ControlAction:
-    kind: str  # "master" | "behavior" | "mode" | "voice" | "status" | "unknown"
+    kind: str  # master | behavior | mode | voice | coach | group | status | unknown
     target: str | None = None  # behavior id for "behavior"
     on: bool | None = None  # None: toggle (hotkeys)
     text: str = ""  # the original message, for "unknown"
@@ -57,6 +64,10 @@ def parse_chat(message: str) -> ControlAction | None:
         on = ON_OFF[args[0]]
         if head == "voice":
             return ControlAction("voice", on=on)
+        if head == "coach":
+            return ControlAction("coach", on=on)
+        if head == "group":
+            return ControlAction("group", on=on)
         if head in BEHAVIOR_WORDS:
             return ControlAction("behavior", target=BEHAVIOR_WORDS[head], on=on)
     return ControlAction("unknown", text=text)

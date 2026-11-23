@@ -28,6 +28,8 @@ class Messages:
     modes: dict[str, str] = field(default_factory=dict)
     reminders: dict[str, str] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
+    unit_names: dict[str, str] = field(default_factory=dict)  # UnitTypeId name -> words
+    energy: dict[str, str] = field(default_factory=dict)  # caster -> energy_ready line
 
     def name(self, behavior_id: str) -> str:
         return self.names.get(behavior_id, behavior_id)
@@ -40,6 +42,16 @@ class Messages:
 
     def reminder(self, key: str) -> str:
         return self.reminders.get(key, key)
+
+    def unit_name(self, type_name: str) -> str:
+        return self.unit_names.get(type_name, type_name)
+
+    def energy_line(self, caster: str) -> str:
+        return self.energy.get(caster, self.reminder("energy_ready"))
+
+    def build_line(self, key: str, name: str) -> str:
+        """build_next / build_behind; the voice says the hotkeys after it."""
+        return self.reminder(key).format(name=name)
 
     def status_line(
         self,

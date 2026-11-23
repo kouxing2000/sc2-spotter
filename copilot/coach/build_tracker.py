@@ -1,0 +1,232 @@
+"""Build orders (`builds/*.yaml`) and where the human is in one (section 8).
+
+A build is a list of steps; each fires at a supply (`supply: 16`) or a game time
+(`time: "1:45"`), names an `item` (a UnitTypeId or UpgradeId name, checked when the file loads)
+and the words to say (`say`, Mandarin). `label` is the ASCII text for the screen (S4); the item
+name when left out. An optional `army:` maps unit names to their share of the army (Steven, G3
+game: "it didn't tell me which army I should build"): an idle production building is told to
+make the unit furthest below its share.
+
+A step is done when the human has as many of the item as the steps up to it ask for, on top of
+what the game started with: finished ones, plus those on the way (section 8: count +
+already_pending). "On the way" follows burnysc2's `already_pending`: orders with the item's
+creation ability (an SCV walking to build it or building it, a barracks training it, a CC
+morphing into it), and unfinished structures; the larger of the two, so an SCV building a depot
+is one depot, not two. An upgrade is done when researched or being researched. Done is sticky:
+a destroyed building does not reopen its step. Steps are done in any order; the current step is
+the first one not done.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.ids.upgrade_id import UpgradeId
+
+from copilot.coach.facts import GameFacts
+from copilot.config import REPO_ROOT
+from copilot.snapshot import Snapshot
+
+RACES = ("terran", "protoss", "zerg")
+
+
+@dataclass(frozen=True)
+class BuildStep:
+    index: int
+    item: str
+    kind: Literal["unit", "upgrade"]
+    say: str
+    label: str  # ASCII
+    supply: int | None = None
+    time_s: float | None = None
+    count: int = 1  # how many of `item` the steps up to and including this one ask for
+
+    def when(self) -> str:
+        """ASCII: "@16" or "@1:45"."""
+        if self.supply is not None:
+            return f"@{self.supply}"
+        seconds = round(self.time_s or 0.0)
+        return f"@{seconds // 60}:{seconds % 60:02d}"
+
+
+@dataclass(frozen=True)
+class BuildOrder:
+    name: str
+    race: str
+    steps: tuple[BuildStep, ...]
+    army: tuple[tuple[str, float], ...] = ()  # unit name -> share (any positive weights)
+
+    def unit_items(self) -> set[str]:
+        return {s.item for s in self.steps if s.kind == "unit"}
+
+    def upgrade_items(self) -> set[str]:
+        return {s.item for s in self.steps if s.kind == "upgrade"}
+
+
+def parse_time(value: Any) -> float:
+    """ "1:45" or 105 -> 105.0 game seconds."""
+    if isinstance(value, bool):
+        raise ValueError(f"not a game time: {value!r}")
+    if isinstance(value, int | float):
+        return float(value)
+    if isinstance(value, str) and ":" in value:
+        minutes, seconds = value.split(":", 1)
+        if minutes.strip().isdigit() and seconds.strip().isdigit():
+            return int(minutes) * 60.0 + int(seconds)
+    raise ValueError(f'not a game time (use "m:ss" or seconds): {value!r}')
+
+
+def resolve_path(path: str | Path) -> Path:
+    p = Path(path)
+    return p if p.is_absolute() or p.exists() else REPO_ROOT / p
+
+
+def load_build(path: str | Path) -> BuildOrder:
+    """Read and check a build file; every problem names the file and the step."""
+    file = resolve_path(path)
+    data = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{file}: the top level must be a mapping")
+    race = str(data.get("race", "")).lower()
+    if race not in RACES:
+        raise ValueError(f"{file}: race must be one of {RACES}, got {data.get('race')!r}")
+    raw_steps = data.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise ValueError(f"{file}: steps must be a non-empty list")
+    seen: Counter[str] = Counter()
+    steps = []
+    for i, raw in enumerate(raw_steps):
+        where = f"{file}: step {i + 1}"
+        if not isinstance(raw, dict):
+            raise ValueError(f"{where}: must be a mapping")
+        unknown = sorted(set(raw) - {"supply", "time", "item", "say", "label"})
+        if unknown:
+            raise ValueError(f"{where}: unknown keys {unknown}")
+        item = str(raw.get("item", ""))
+        if item in UnitTypeId.__members__:
+            kind: Literal["unit", "upgrade"] = "unit"
+        elif item in UpgradeId.__members__:
+            kind = "upgrade"
+        else:
+            raise ValueError(f"{where}: item {item!r} is not a UnitTypeId or UpgradeId name")
+        if ("supply" in raw) == ("time" in raw):
+            raise ValueError(f"{where}: give exactly one of supply or time")
+        supply = raw.get("supply")
+        if supply is not None and (isinstance(supply, bool) or not isinstance(supply, int)):
+            raise ValueError(f"{where}: supply must be a whole number, got {supply!r}")
+        time_s = parse_time(raw["time"]) if "time" in raw else None
+        say = str(raw.get("say", "")).strip()
+        if not say:
+            raise ValueError(f"{where}: say (the words to speak) is missing")
+        label = str(raw.get("label", item))
+        if not label.isascii():
+            raise ValueError(f"{where}: label must be ASCII (S4), got {label!r}")
+        seen[item] += 1
+        steps.append(BuildStep(i, item, kind, say, label, supply, time_s, seen[item]))
+    army = data.get("army") or {}
+    if not isinstance(army, dict):
+        raise ValueError(f"{file}: army must be a mapping of unit name to share")
+    for unit, share in army.items():
+        if unit not in UnitTypeId.__members__:
+            raise ValueError(f"{file}: army: {unit!r} is not a UnitTypeId name")
+        if isinstance(share, bool) or not isinstance(share, int | float) or share <= 0:
+            raise ValueError(f"{file}: army: the share of {unit} must be a positive number")
+    shares = tuple((str(u), float(s)) for u, s in army.items())
+    return BuildOrder(str(data.get("name", file.stem)), race, tuple(steps), shares)
+
+
+@dataclass(frozen=True)
+class BuildStatus:
+    current: BuildStep | None
+    near: bool  # within the announce window (supply_ahead / time_ahead_s)
+    due: bool  # its supply or time is reached
+    due_for_s: float  # how long the current step has been due (0 when not due)
+    completed: tuple[BuildStep, ...]  # done in this update
+
+
+class BuildTracker:
+    def __init__(
+        self,
+        order: BuildOrder,
+        facts: GameFacts | None = None,
+        aliases: Mapping[str, list[str]] | None = None,
+        supply_ahead: int = 2,
+        time_ahead_s: float = 10.0,
+    ) -> None:
+        self.order = order
+        self.facts = facts if facts is not None else GameFacts()
+        self.aliases = aliases or {}
+        self.supply_ahead = supply_ahead
+        self.time_ahead_s = time_ahead_s
+        self.done: set[int] = set()
+        self.done_at: dict[int, float] = {}  # step index -> game seconds
+        self._start: dict[str, int] | None = None
+        self._current: int | None = None
+        self._due_since: float | None = None
+
+    def have(self, item: str, snap: Snapshot) -> int:
+        """Finished, plus on the way (see the module docstring)."""
+        names = {item, *self.aliases.get(item, [])}
+        creation = self.facts.creation.get(item)
+        finished = unfinished = ordered = 0
+        for u in snap.own.values():
+            if u.type_name in names:
+                if u.build_progress >= 1.0:
+                    finished += 1
+                else:
+                    unfinished += 1
+            if creation is not None:
+                ordered += sum(1 for o in u.orders if o.ability_id == creation)
+        return finished + max(unfinished, ordered)
+
+    def researched(self, item: str, snap: Snapshot) -> bool:
+        if item in snap.upgrades:
+            return True
+        research = self.facts.research.get(item)
+        return research is not None and any(
+            o.ability_id == research for u in snap.own.values() for o in u.orders
+        )
+
+    def complete(self, step: BuildStep, snap: Snapshot) -> bool:
+        if step.kind == "upgrade":
+            return self.researched(step.item, snap)
+        start = (self._start or {}).get(step.item, 0)
+        return self.have(step.item, snap) >= start + step.count
+
+    def reached(self, step: BuildStep, snap: Snapshot, ahead: bool) -> bool:
+        if step.supply is not None:
+            return snap.supply_used >= step.supply - (self.supply_ahead if ahead else 0)
+        time_s = step.time_s or 0.0
+        return snap.time >= time_s - (self.time_ahead_s if ahead else 0.0)
+
+    def update(
+        self, snap: Snapshot, skip: Callable[[BuildStep], bool] | None = None
+    ) -> BuildStatus:
+        if self._start is None:  # what the game started with (a CC, 12 SCVs)
+            self._start = {item: self.have(item, snap) for item in self.order.unit_items()}
+        completed = []
+        for step in self.order.steps:
+            if step.index in self.done:
+                continue
+            if (skip is not None and skip(step)) or self.complete(step, snap):
+                self.done.add(step.index)
+                self.done_at[step.index] = snap.time
+                completed.append(step)
+        current = next((s for s in self.order.steps if s.index not in self.done), None)
+        if current is None:
+            self._current, self._due_since = None, None
+            return BuildStatus(None, False, False, 0.0, tuple(completed))
+        if current.index != self._current:
+            self._current, self._due_since = current.index, None
+        due = self.reached(current, snap, ahead=False)
+        if due and self._due_since is None:
+            self._due_since = snap.time
+        due_for = snap.time - self._due_since if self._due_since is not None else 0.0
+        near = self.reached(current, snap, ahead=True)
+        return BuildStatus(current, near, due, due_for, tuple(completed))

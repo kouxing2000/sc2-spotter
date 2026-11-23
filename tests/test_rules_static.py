@@ -57,6 +57,21 @@ def test_rule3_config_unit_names_exist() -> None:
     assert set(cfg.threats.effects) <= set(EffectId.__members__)
 
 
+def test_rule3_coach_names_exist() -> None:
+    """Coach config is checked when it loads; the messages file's unit keys are checked here."""
+    from sc2.ids.upgrade_id import UpgradeId
+
+    from copilot.coach.messages import load_messages
+
+    messages = load_messages()
+    assert set(messages.energy) | set(messages.unit_names) <= set(UnitTypeId.__members__)
+    coach = load_config().coach
+    known = set(UnitTypeId.__members__) | set(UpgradeId.__members__)
+    assert set(coach.hotkeys) <= known
+    assert set(coach.energy_ready.casters) <= set(messages.energy)  # every caster has a line
+    assert set(coach.idle_production.structures) <= set(messages.unit_names)
+
+
 def test_rule3_ability_constants_are_the_named_abilities() -> None:
     assert models.MOVE_MOVE == AbilityId.MOVE_MOVE.value == 16
     assert AbilityId.STOP_STOP.value == models.STOP_STOP

@@ -17,7 +17,7 @@ BEHAVIOR_IDS: tuple[str, ...] = (
     "blink_back",
     "auto_join",
 )
-MACRO_IDS: tuple[str, ...] = ("idle_worker", "auto_repair", "auto_supply")
+MACRO_IDS: tuple[str, ...] = ("idle_worker", "auto_repair", "auto_supply", "auto_worker")
 
 
 class SwitchBoard:

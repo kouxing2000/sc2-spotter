@@ -293,7 +293,7 @@ class LeaseManager:
     def _review(self, req: LeaseRequest, snap: Snapshot, switches: Switches) -> Decision:
         tag, loop = req.tag, snap.loop
         unit = snap.own.get(tag)
-        if unit is None or tag in snap.dead or unit.is_structure:
+        if unit is None or tag in snap.dead or (unit.is_structure and not req.structure):
             return Decision(False, 0, "not an own living unit")
         if unit.is_constructing:
             return Decision(False, 0, "SCV is constructing")

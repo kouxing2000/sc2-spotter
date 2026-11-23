@@ -56,6 +56,8 @@ class UnitView:
     is_carrying: bool = False  # a worker carrying minerals or gas
     is_mechanical: bool = False
     health_max: float = 0.0
+    energy: float = 0.0  # casters (orbital command): the coach's energy_ready
+    addon: str | None = None  # own barracks/factory/starport: "TECHLAB", "REACTOR" or None
 
     @property
     def is_idle(self) -> bool:
@@ -138,6 +140,10 @@ class Snapshot:
     toggles: tuple[ObservedToggle, ...] = ()  # autocast toggles since the last step
     mineral_fields: Mapping[int, Point] = field(default_factory=dict)  # tag -> position
     base: BaseInfo | None = None
+    # The human's UI (only with the feature-layer interface, see auto_group): control group
+    # index -> unit count, and the owner (player_relative, 1 = us) of each selected unit.
+    ui_groups: Mapping[int, int] = field(default_factory=dict)
+    selection: tuple[int, ...] = ()
 
     @property
     def supply_left(self) -> float:
@@ -179,6 +185,22 @@ def _order_views(unit: Unit) -> tuple[OrderView, ...]:
     return tuple(views)
 
 
+def _selection(ui: object) -> tuple[int, ...]:
+    """player_relative of each selected unit, from ObservationUI's panel (empty: none)."""
+    panel = ui.WhichOneof("panel")  # type: ignore[attr-defined]
+    if panel is None:
+        return ()
+    if panel == "multi":
+        return tuple(u.player_relative for u in ui.multi.units)  # type: ignore[attr-defined]
+    return (getattr(ui, panel).unit.player_relative,)
+
+
+def _addon(unit: Unit) -> str | None:
+    if not unit.is_structure or not unit.has_add_on:
+        return None
+    return "TECHLAB" if unit.has_techlab else "REACTOR" if unit.has_reactor else None
+
+
 def _unit_view(unit: Unit, own: bool) -> UnitView:
     p = unit.position3d
     return UnitView(
@@ -202,6 +224,8 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         is_carrying=own and unit.is_carrying_resource,
         is_mechanical=unit.is_mechanical,
         health_max=unit.health_max,
+        energy=unit.energy if own else 0.0,
+        addon=_addon(unit) if own else None,
     )
 
 
@@ -268,4 +292,6 @@ class SnapshotBuilder:
             ),
             mineral_fields={m.tag: (m.position.x, m.position.y) for m in bot.mineral_field},
             base=self.base,
+            ui_groups={g.control_group_index: g.count for g in state.observation.ui_data.groups},
+            selection=_selection(state.observation.ui_data),
         )

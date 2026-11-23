@@ -1,6 +1,9 @@
 """Post-game summary (section 10): per behavior, how often it took a unit, how often the human
 took it back (the override rate; > 30 % means it gets in the way), how long leases lasted, and
-on_step timing against the 20 ms budget (gate G1 wants p95 < 20 ms)."""
+on_step timing against the 20 ms budget (gate G1 wants p95 < 20 ms).
+
+Phase 3 (gate G3): the coach's lines per rule, and for each supply block how long before it
+the first supply_soon warning was spoken since the block before it (G3: at least 5 s)."""
 
 from __future__ import annotations
 
@@ -11,6 +14,8 @@ from copilot.config import LOOPS_PER_SECOND
 
 OVERRIDE_RATE_LIMIT = 0.30
 ON_STEP_P95_BUDGET_MS = 20.0
+SUPPLY_WARN_LEAD_S = 5.0  # gate G3: the supply warning at least this long before the block
+SUPPLY_WARN_WINDOW_S = 60.0  # a warning older than this does not count for a block
 
 
 def percentiles(values: list[float]) -> dict[str, float | int]:
@@ -38,6 +43,17 @@ class RunStats:
         self.group_orders_kept = 0
         self.group_order_reasserts = 0
         self.step_ms: list[float] = []
+        # Supply blocks (0 supply left below 200): does auto_supply keep up? (Steven, G2)
+        self.supply_blocked_loops = 0
+        self.supply_blocks = 0
+        self._supply_last: tuple[int, bool] | None = None  # (loop, blocked) at the last step
+        self.block_start_loops: list[int] = []
+        self.block_end_loops: list[int] = []
+        self.supply_warn_loops: list[int] = []  # supply_soon lines that were spoken
+        self.coach_lines: dict[str, Counter[str]] = defaultdict(Counter)  # rule -> why
+        self.ui_errors = 0  # control-group requests the game refused
+        self.kill_switch_offs = 0
+        self.kill_switch_leases_left = 0  # leases still there in the frame it went off (G2: 0)
 
     def emit(self, kind: str, /, **fields: Any) -> None:
         if kind == "superseded_human_command":
@@ -49,6 +65,16 @@ class RunStats:
             self.group_orders_kept += 1
         elif kind == "group_order_reassert":
             self.group_order_reasserts += 1
+        elif kind == "ui_error":
+            self.ui_errors += 1
+        elif kind == "coach":
+            rule = str(fields.get("rule"))
+            self.coach_lines[rule]["spoken" if fields.get("spoken") else "not_spoken"] += 1
+            if rule == "supply_soon" and fields.get("spoken"):
+                self.supply_warn_loops.append(int(fields.get("loop", 0)))
+        elif kind == "kill_switch":
+            self.kill_switch_offs += 1
+            self.kill_switch_leases_left += int(fields.get("leases_left", 0))
         if kind != "lease":
             return
         behavior = str(fields.get("behavior"))
@@ -63,6 +89,41 @@ class RunStats:
             self.over_max[behavior] += 1
         if reason == "human_override":
             self.override_signals[str(fields.get("signal") or "?")] += 1
+
+    def record_supply(self, loop: int, supply_left: float, supply_cap: float) -> bool | None:
+        """Track time at 0 supply left (cap below 200). Returns True when a block starts,
+        False when one ends, None otherwise."""
+        blocked = 0 < supply_cap < 200 and supply_left <= 0
+        change: bool | None = None
+        if self._supply_last is not None:
+            last_loop, was = self._supply_last
+            if was:
+                self.supply_blocked_loops += loop - last_loop
+            if blocked != was:
+                change = blocked
+        elif blocked:
+            change = True
+        if change:
+            self.supply_blocks += 1
+            self.block_start_loops.append(loop)
+        elif change is False:
+            self.block_end_loops.append(loop)
+        self._supply_last = (loop, blocked)
+        return change
+
+    def supply_warnings(self) -> dict[str, Any]:
+        """Per supply block: seconds from the first spoken supply_soon since the block before
+        it ended (at most SUPPLY_WARN_WINDOW_S back) to the block; None: no warning."""
+        window = SUPPLY_WARN_WINDOW_S * LOOPS_PER_SECOND
+        leads: list[float | None] = []
+        for i, block in enumerate(self.block_start_loops):
+            since = block - window
+            if i > 0 and i - 1 < len(self.block_end_loops):
+                since = max(since, self.block_end_loops[i - 1])
+            before = [w for w in self.supply_warn_loops if since <= w <= block]
+            leads.append(round((block - min(before)) / LOOPS_PER_SECOND, 1) if before else None)
+        ahead = sum(1 for lead in leads if lead is not None and lead >= SUPPLY_WARN_LEAD_S)
+        return {"blocks": len(leads), "warned_ahead": ahead, "leads_s": leads}
 
     def record_step_ms(self, ms: float) -> None:
         self.step_ms.append(ms)
@@ -96,6 +157,13 @@ class RunStats:
             "group_orders_kept": self.group_orders_kept,
             "group_order_reasserts": self.group_order_reasserts,
             "on_step_ms": percentiles(self.step_ms),
+            "supply_blocked_s": round(self.supply_blocked_loops / LOOPS_PER_SECOND, 1),
+            "supply_blocks": self.supply_blocks,
+            "coach": {rule: dict(c) for rule, c in sorted(self.coach_lines.items())},
+            "supply_warnings": self.supply_warnings(),
+            "ui_errors": self.ui_errors,
+            "kill_switch_offs": self.kill_switch_offs,
+            "kill_switch_leases_left": self.kill_switch_leases_left,
         }
         if extra:
             out.update(extra)
@@ -123,6 +191,21 @@ def format_summary(summary: dict[str, Any]) -> str:
         )
         releases = ", ".join(f"{k} {v}" for k, v in sorted(b["releases"].items()))
         lines.append(f"    ended: {releases or 'none'}; over max_loops: {b['over_max_loops']}")
+    lines.extend(_coach_lines(summary))
+    if summary.get("kill_switch_offs"):
+        left = summary.get("kill_switch_leases_left", 0)
+        lines.append(
+            f"  kill switch: turned off {summary['kill_switch_offs']} times, "
+            f"leases left in that frame: {left}" + ("  <-- G2 FAIL" if left else "")
+        )
+    if "supply_blocks" in summary:
+        if summary["supply_blocks"]:
+            lines.append(
+                f"  supply blocked: {summary['supply_blocked_s']} s in total, "
+                f"{summary['supply_blocks']} times"
+            )
+        else:
+            lines.append("  supply blocked: never")
     step = summary.get("on_step_ms", {})
     if step.get("n"):
         verdict = "ok" if step["p95"] < ON_STEP_P95_BUDGET_MS else "OVER the 20 ms budget"
@@ -153,3 +236,40 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"{summary['superseded_human_commands']}"
         )
     return "\n".join(lines)
+
+
+def _coach_lines(summary: dict[str, Any]) -> list[str]:
+    lines = []
+    coach = summary.get("coach") or {}
+    if coach:
+        spoken = sum(c.get("spoken", 0) for c in coach.values())
+        missed = sum(c.get("not_spoken", 0) for c in coach.values())
+        per_rule = ", ".join(f"{rule} {c.get('spoken', 0)}" for rule, c in coach.items())
+        lines.append(f"  coach: {spoken} lines spoken ({per_rule}), {missed} not spoken")
+    build = summary.get("build")
+    if build:
+        current = build.get("current")
+        lines.append(
+            f"  build: {build['done']}/{build['steps']} steps done"
+            + (f" (next: {current})" if current else "")
+        )
+    group = summary.get("auto_group")
+    if group and (group.get("done") or group.get("skipped_steps")):
+        skipped = ", ".join(f"{k} {v}" for k, v in sorted(group["skipped_steps"].items()))
+        lines.append(
+            f"  auto group: army put in the group {group['done']} times"
+            + (f" ({summary['ui_errors']} refused by the game)" if summary.get("ui_errors") else "")
+            + (f"; steps waited ({skipped})" if skipped else "")
+        )
+    warnings = summary.get("supply_warnings") or {}
+    blocks = warnings.get("blocks", 0)
+    if blocks:
+        leads = ", ".join("none" if v is None else f"{v} s" for v in warnings["leads_s"])
+        line = (
+            f"  supply warnings: {warnings['warned_ahead']} of {blocks} blocks warned "
+            f">= {SUPPLY_WARN_LEAD_S:.0f} s ahead (leads: {leads})"
+        )
+        if summary.get("auto_supply_mode") == "auto":
+            line += "; supply reminders are off while auto_supply is on auto"
+        lines.append(line)
+    return lines

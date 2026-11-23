@@ -6,7 +6,9 @@ Order (section 3), so that a human override is handled before any new takeover:
                                 keep_through_group_order (group orders keep the lease)
   3 Controls (switches)       4 LeaseManager.tick (ends leases, sends restores)
   5 find_triggers/try_acquire 6 Behavior.step -> CommandLedger.issue
-Coach (7) arrives in Phase 3; overlay (8) and telemetry (9) live in the bot and telemetry/.
+  7 Coach (section 8): rules -> the voice queue; the queue is pumped last, every step
+Overlay (8) and telemetry (9) live in the bot and telemetry/. The coach runs whether the
+master switch is on or off: the kill switch is about units, mute is about the voice.
 """
 
 from __future__ import annotations
@@ -16,9 +18,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+from copilot.coach.build_tracker import BuildOrder, load_build
 from copilot.coach.messages import Messages, load_messages
+from copilot.coach.rules import Coach
 from copilot.coach.voice import NullSpeaker, Speaker
 from copilot.config import Config, MacroMode
+from copilot.control.auto_group import AutoGroup
 from copilot.control.chat import ControlAction, hotkey_action, parse_chat
 from copilot.control.switches import SwitchBoard
 from copilot.intent.detector import Detection, IntentDetector
@@ -51,6 +56,7 @@ class Copilot:
         behaviors: dict[str, Behavior] | None = None,
         speaker: Speaker | None = None,
         messages: Messages | None = None,
+        build: BuildOrder | None = None,
     ) -> None:
         self.cfg = cfg
         self.speaker: Speaker = speaker if speaker is not None else NullSpeaker()
@@ -66,6 +72,12 @@ class Copilot:
         self.detector = IntentDetector(
             cfg.intent, self.ledger, group_min_units=cfg.lease.group_order_min_units
         )
+        if build is None and cfg.coach.build:
+            build = load_build(cfg.coach.build)
+        if build is not None and build.race != cfg.game.race:
+            raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+        self.coach = Coach(cfg.coach, self.messages, build=build)
+        self.auto_group = AutoGroup(cfg.auto_group)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
 
@@ -109,9 +121,26 @@ class Copilot:
             self.speaker.muted = not on
             if on:
                 say(self.messages.voice_on, urgent=True)
+        elif action.kind == "group":
+            on = not self.auto_group.enabled if action.on is None else action.on
+            if on and not self.auto_group.available:
+                on = False  # no feature layer this game: the UI actions would all fail
+                say(self.messages.reminder("group_unavailable"), urgent=True)
+            else:
+                say(self.messages.switched("auto_group", on), urgent=True)
+            self.auto_group.enabled = on
+        elif action.kind == "coach":
+            on = not self.coach.enabled if action.on is None else action.on
+            self.coach.enabled = on
+            say(self.messages.switched("coach", on), urgent=True)
         elif action.kind == "status":
             on = self.switches.master
-            line = self.messages.status_line(on, self.switches.items(), self.switches.modes())
+            items = [
+                *self.switches.items(),
+                ("auto_group", self.auto_group.enabled),
+                ("coach", self.coach.enabled),
+            ]
+            line = self.messages.status_line(on, items, self.switches.modes())
             say(line, urgent=True)
         else:
             on = None
@@ -131,6 +160,15 @@ class Copilot:
 
     def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
         """One pipeline step. `hotkeys`: action names pressed since the last step."""
+        change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap)
+        if change is not None:
+            self.telemetry.emit(
+                "supply_block",
+                loop=snap.loop,
+                event="start" if change else "end",
+                supply_used=snap.supply_used,
+                supply_cap=snap.supply_cap,
+            )
         self.ledger.begin_frame(snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)
@@ -183,6 +221,7 @@ class Copilot:
             if self.manager.keep_through_group_order(tag, observed, snap):
                 report.group_kept.append(tag)
 
+        master_was_on = self.switches.master
         self._apply_switches(snap)
         for message in snap.chat:
             action = parse_chat(message)
@@ -192,6 +231,9 @@ class Copilot:
             self._apply_control(hotkey_action(name), "hotkey", snap)
 
         report.ended = self.manager.tick(snap, self.behaviors, self.switches, self.ledger)
+        if master_was_on and not self.switches.master:
+            # Gate G2: no lease may survive the frame the kill switch went off in.
+            self.event("kill_switch", loop=snap.loop, leases_left=len(self.manager.leases))
 
         if self.switches.master:
             for behavior_id, candidate in self.behaviors.items():
@@ -203,6 +245,24 @@ class Copilot:
 
         if self.switches.master:
             self._remind(snap)
+        if self.switches.master and self.auto_group.enabled:
+            actions, record = self.auto_group.step(snap)
+            if actions and self.ledger.send_ui(actions) and record is not None:
+                self.event("auto_group", loop=snap.loop, **record)
+        modes = dict(self.switches.modes())
+        for reminder in self.coach.step(snap, modes["auto_supply"], modes["auto_worker"]):
+            self.speaker.say(
+                reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
+            )
+        for build_step in self.coach.drain_completed():
+            self.event(
+                "build_step",
+                loop=snap.loop,
+                index=build_step.index,
+                item=build_step.item,
+                time=round(snap.time, 1),
+                supply=snap.supply_used,
+            )
 
         for lease in self.manager.active():
             unit = snap.own.get(lease.tag)
@@ -226,18 +286,30 @@ class Copilot:
                         behavior=lease.behavior,
                         ability=command.ability_id,
                     )
+        self.speaker.pump()
+        for outcome in self.speaker.drain_outcomes():
+            if outcome.rule is not None:  # coach and remind-mode lines (section 10)
+                self.event(
+                    "coach",
+                    loop=snap.loop,
+                    rule=outcome.rule,
+                    text=outcome.text,
+                    spoken=outcome.spoken,
+                    why=outcome.why,
+                )
         return report
 
     def _remind(self, snap: Snapshot) -> None:
-        """Macro behaviors in remind mode speak instead of acting (deviation 36)."""
+        """Macro behaviors in remind mode speak instead of acting (deviation 36), through the
+        coach's queue at the default priority. auto_supply has no remind of its own: the
+        coach's supply_soon / supply_blocked speak whenever it is not on auto."""
         for behavior_id, mode in self.switches.modes():
             if mode != "remind":
                 continue
             remind = getattr(self.behaviors.get(behavior_id), "remind", None)
             key = remind(snap) if remind is not None else None
             if key is not None:
-                spoken = self.speaker.say(self.messages.reminder(key))
-                self.event("remind", loop=snap.loop, behavior=behavior_id, key=key, spoken=spoken)
+                self.speaker.say(self.messages.reminder(key), priority=50, rule=key)
 
     def _repeats_last(self, command: Command, lease: Lease) -> bool:
         last = lease.last_issued
@@ -265,5 +337,14 @@ class Copilot:
         for (behavior, rule), count in sorted(self.manager.rejections.items()):
             rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
         return self.stats.summary(
-            {"ledger": self.ledger.stats.as_dict(), "rejections_by_rule": rejections}
+            {
+                "ledger": self.ledger.stats.as_dict(),
+                "rejections_by_rule": rejections,
+                "auto_supply_mode": self.switches.mode("auto_supply"),
+                "build": self.coach.build_summary(),
+                "auto_group": {
+                    "done": self.auto_group.done,
+                    "skipped_steps": dict(self.auto_group.skipped),
+                },
+            }
         )

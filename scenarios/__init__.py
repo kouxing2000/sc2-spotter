@@ -33,4 +33,16 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.join",
         "idle marines near a fight join it (auto_join), marines far away stay",
     ),
+    "coach": (
+        "scenarios.coach",
+        "a staged opening: every coach rule speaks, the supply block is warned >= 5 s ahead",
+    ),
+    "group": (
+        "scenarios.group",
+        "auto_group: all army lands in control group 1 and the selection comes back",
+    ),
+    "sandbox": (
+        "scenarios.sandbox",
+        "realtime, you play: an army from the start and enemy waves every 40 s (G2 check)",
+    ),
 }

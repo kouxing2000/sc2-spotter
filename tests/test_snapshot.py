@@ -5,14 +5,20 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+from s2clientprotocol import ui_pb2
 from sc2.game_state import ActionRawUnitCommand
 from sc2.position import Point2
 
 from copilot.snapshot import OpenTerrain, SnapshotBuilder
 
 
-def fake_bot(commands: list[ActionRawUnitCommand], enemies: list[Any] = ()) -> Any:  # type: ignore[assignment]
+def fake_bot(
+    commands: list[ActionRawUnitCommand],
+    enemies: list[Any] = (),  # type: ignore[assignment]
+    ui: ui_pb2.ObservationUI | None = None,
+) -> Any:
     state = SimpleNamespace(
+        observation=SimpleNamespace(ui_data=ui if ui is not None else ui_pb2.ObservationUI()),
         game_loop=880,
         actions_unit_commands=commands,
         effects=set(),
@@ -81,3 +87,19 @@ def test_enemy_previous_positions_come_from_the_last_snapshot() -> None:
     assert first.enemy_prev == {}
     assert second.enemy_prev == {900: (55.0, 50.0)}
     assert second.enemies[0].position == (54.6, 50.0) and second.enemies[0].orders == ()
+
+
+def test_control_groups_and_the_selection_owner_come_from_ui_data() -> None:
+    """auto_group reads these (feature-layer interface; spike 2026-11-22)."""
+    ui = ui_pb2.ObservationUI()
+    group = ui.groups.add()
+    group.control_group_index, group.leader_unit_type, group.count = 1, 48, 6
+    ui.multi.units.add(unit_type=48, player_relative=1)
+    ui.multi.units.add(unit_type=105, player_relative=4)
+    snap = SnapshotBuilder().take(fake_bot([], ui=ui), step=3, terrain=OpenTerrain())
+    assert snap.ui_groups == {1: 6} and snap.selection == (1, 4)
+    single = ui_pb2.ObservationUI()
+    single.production.unit.player_relative = 1
+    assert SnapshotBuilder().take(fake_bot([], ui=single), 3, OpenTerrain()).selection == (1,)
+    none = SnapshotBuilder().take(fake_bot([]), 3, OpenTerrain())
+    assert none.selection == () and none.ui_groups == {}

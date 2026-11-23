@@ -38,6 +38,7 @@ class BehaviorBase:
 
     id: str = ""
     macro: bool = False  # auto-macro behaviors: own lease cap, off/remind/auto mode
+    structures: bool = False  # leases buildings (auto_worker), not units
 
     def __init__(self, cfg: BehaviorConfig) -> None:
         self.cfg = cfg
@@ -68,4 +69,5 @@ class BehaviorBase:
             min_human_quiet_loops=self.cfg.min_human_quiet_loops,
             reason=reason,
             macro=self.macro,
+            structure=self.structures,
         )

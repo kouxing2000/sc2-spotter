@@ -72,3 +72,31 @@ def test_scenario_options(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cli.main(["scenario", "banelings", "--drill", "--trials", "1"]) == 0
     assert seen["trials"] == 1
     assert cli.main(["scenario", "banelings", "--drill", "--compare"]) == cli.EXIT_CONFIG_ERROR
+
+
+def test_play_build_is_checked_before_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
+    zerg = tmp_path / "zerg.yaml"
+    zerg.write_text(
+        "race: zerg\nsteps:\n  - { supply: 13, item: OVERLORD, say: x }\n", encoding="utf-8"
+    )
+    for build, problem in [(zerg, "is for zerg"), (tmp_path / "missing.yaml", "missing.yaml")]:
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["play", "--build", str(build)])
+        assert exc.value.code == cli.EXIT_CONFIG_ERROR
+        assert problem in capsys.readouterr().err
+    assert not (tmp_path / "runs").exists()
+
+
+def test_play_build_reaches_the_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, object] = {}
+
+    def fake_game(cfg: object, **kw: object) -> object:
+        seen["build"] = cfg.coach.build  # type: ignore[attr-defined]
+        return type("Outcome", (), {"error": None})()
+
+    monkeypatch.setattr(runner, "run_copilot_game", fake_game)
+    assert cli.main(["play", "--build", "builds/terran_211.yaml"]) == 0
+    assert str(seen["build"]).replace("\\", "/") == "builds/terran_211.yaml"

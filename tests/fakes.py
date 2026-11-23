@@ -8,7 +8,7 @@ from typing import Any
 
 from copilot.coach.voice import RecordingSpeaker
 from copilot.config import Config, load_config, with_overrides
-from copilot.lease.models import STOP_STOP, Command
+from copilot.lease.models import STOP_STOP, Command, GroupAction
 from copilot.pipeline import Copilot
 from copilot.snapshot import (
     NON_ARMY_TYPES,
@@ -88,6 +88,8 @@ def snapshot(
     supply: tuple[float, float] = (0, 0),
     mineral_fields: dict[int, Point] | None = None,
     toggles: Iterable[ObservedToggle] = (),
+    selection: Iterable[int] = (),
+    time: float | None = None,
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
@@ -101,7 +103,7 @@ def snapshot(
     return Snapshot(
         loop=loop,
         step=step,
-        time=loop / 22.4,
+        time=loop / 22.4 if time is None else time,
         own=own_map,
         enemies=enemy_list,
         enemy_prev=enemy_prev or {},
@@ -117,6 +119,7 @@ def snapshot(
         dead=frozenset(dead),
         army_count=army_count,
         terrain=terrain or OpenTerrain(),
+        selection=tuple(selection),
     )
 
 
@@ -124,6 +127,7 @@ def snapshot(
 class FakeSink:
     sent: list[tuple[int, Command]] = field(default_factory=list)
     fail: set[int] = field(default_factory=set)
+    ui: list[list[GroupAction]] = field(default_factory=list)
 
     def send(self, tag: int, command: Command) -> bool:
         if tag in self.fail:
@@ -133,6 +137,10 @@ class FakeSink:
 
     def to(self, tag: int) -> list[Command]:
         return [c for t, c in self.sent if t == tag]
+
+    def send_ui(self, actions: list[GroupAction]) -> bool:
+        self.ui.append(list(actions))
+        return True
 
 
 class FakeSwitches:
@@ -182,6 +190,7 @@ class Game:
         self.toggles: list[ObservedToggle] = []
         self._toggle_echoes: list[ObservedToggle] = []
         self.hotkeys: list[str] = []
+        self.selection: tuple[int, ...] = (1,)  # the human has one of his units selected
 
     def add(self, *units: UnitView) -> None:
         for u in units:
@@ -222,6 +231,7 @@ class Game:
             supply=self.supply,
             mineral_fields=self.mineral_fields,
             toggles=[*self._toggle_echoes, *self.toggles],
+            selection=self.selection,
         )
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)

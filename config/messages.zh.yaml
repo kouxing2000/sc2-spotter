@@ -18,6 +18,42 @@ reminders:
   supply_soon: 快卡人口了
   supply_blocked: 卡人口！
   repair: 有建筑受伤，记得修
+  # the coach (section 8)
+  idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
+  worker_idle: 补农民
+  bank_minerals: 晶矿多了，花钱
+  group_unavailable: 这局没开自动编队，下一局在配置里打开
+  energy_ready: 能量满了
+  # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
+  build_next: "下一步：{name}"
+  build_behind: "落后了：{name}"
+energy:
+  ORBITALCOMMAND: 可以扔矿骡
+  QUEEN: 注卵
+  NEXUS: 星空加速
+unit_names:
+  MARINE: 陆战队
+  MARAUDER: 掠夺者
+  REAPER: 死神
+  GHOST: 幽灵
+  HELLION: 恶火
+  HELLIONTANK: 恶蝠
+  WIDOWMINE: 寡妇雷
+  SIEGETANK: 坦克
+  CYCLONE: 飓风
+  THOR: 雷神
+  VIKINGFIGHTER: 维京
+  MEDIVAC: 医疗运输机
+  LIBERATOR: 解放者
+  RAVEN: 渡鸦
+  BANSHEE: 女妖
+  BATTLECRUISER: 大和
+  BARRACKS: 兵营
+  FACTORY: 工厂
+  STARPORT: 星港
+  GATEWAY: 传送门
+  ROBOTICSFACILITY: 机械台
+  STARGATE: 星门
 names:
   effect_dodge: 躲技能
   baneling_split: 拉散
@@ -27,3 +63,6 @@ names:
   idle_worker: 空闲农民
   auto_repair: 自动修理
   auto_supply: 自动补给站
+  auto_worker: 自动造农民
+  coach: 教练
+  auto_group: 自动编队

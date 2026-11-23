@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from fakes import FakeSink, Game, config, snapshot, unit
+from sc2.ids.ability_id import AbilityId
 
 from copilot.config import seconds_to_loops
 from copilot.lease.ledger import CommandLedger
@@ -101,6 +102,51 @@ def test_idle_worker_remind_once_per_cooldown() -> None:
     assert worker.remind(snapshot(own, loop=100 + IDLE_LOOPS + 10)) is None
     later = 100 + IDLE_LOOPS + seconds_to_loops(CFG.macro.idle_worker.remind_cooldown_s)
     assert worker.remind(snapshot(own, loop=later)) == "idle_worker"
+
+
+def building(tag: int, ability: int) -> UnitView:
+    order = OrderView(ability, target_point=(36.0, 36.0))
+    return unit(tag, "SCV", pos=(32.0, 32.0), orders=(order,), is_constructing=True)
+
+
+def test_a_depot_builder_goes_back_to_mining_at_once() -> None:
+    """Steven, G3 game 2026-11-22: "the scv after build the supply should go back immediately"."""
+    worker = IdleWorker(CFG.macro.idle_worker)
+    for loop in (100, 102, 104):
+        builder = building(1, TERRANBUILD_SUPPLYDEPOT)
+        assert (
+            worker.find_triggers(snapshot([cc(), builder], loop=loop, mineral_fields=MINERALS))
+            == []
+        )
+    found = worker.find_triggers(snapshot([cc(), scv(1)], loop=106, mineral_fields=MINERALS))
+    assert [r.tag for r in found] == [1]
+
+
+def test_other_builders_still_wait_idle_s() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    rax = AbilityId.TERRANBUILD_BARRACKS.value
+    worker.find_triggers(snapshot([cc(), building(1, rax)], loop=100, mineral_fields=MINERALS))
+    assert worker.find_triggers(snapshot([cc(), scv(1)], loop=102, mineral_fields=MINERALS)) == []
+    later = snapshot([cc(), scv(1)], loop=102 + IDLE_LOOPS, mineral_fields=MINERALS)
+    assert [r.tag for r in worker.find_triggers(later)] == [1]
+
+
+def test_quick_return_only_right_after_the_depot() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    worker.find_triggers(
+        snapshot([cc(), building(1, TERRANBUILD_SUPPLYDEPOT)], loop=100, mineral_fields=MINERALS)
+    )
+    for loop in range(102, 160, 2):  # mining for a while
+        worker.observe(snapshot([cc(), scv(1, gathering=True)], loop=loop))
+    assert worker.find_triggers(snapshot([cc(), scv(1)], loop=160, mineral_fields=MINERALS)) == []
+
+
+def test_quick_return_after_is_checked() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="AbilityId"):
+        config({"macro": {"idle_worker": {"quick_return_after": ["TERRANBUILD_DEPOT"]}}})
 
 
 def test_macro_cap_two_and_no_army_needed_keep_restores_nothing() -> None:
@@ -216,11 +262,7 @@ def test_auto_supply_done_once_constructing() -> None:
     assert supply.done(scv(1, is_constructing=True), held, snap)
 
 
-def test_auto_supply_remind_keys() -> None:
-    supply = AutoSupply(CFG.macro.auto_supply)
-    assert supply.remind(supply_snap(left=0)) == "supply_blocked"
-    assert supply.remind(supply_snap(left=3, loop=500)) == "supply_soon"
-    assert supply.remind(supply_snap(left=3, loop=510)) is None  # cooldown
+# auto_supply's remind mode is the coach's supply_soon / supply_blocked: tests/test_coach.py
 
 
 # ---------------------------------------------------------------- auto_repair
@@ -390,3 +432,149 @@ def test_keep_after_a_group_order_restores_the_group_order() -> None:
     held.prior = OrderSnapshot(1, None, (60.0, 60.0))  # the human's group right-click
     held.group_order_step = 12
     assert restore_command(held, snap) == Command(1, target_point=(60.0, 60.0))
+
+
+# ---------------------------------------------------------------- auto_supply keeps up (game 3)
+
+
+def rising(
+    supply: AutoSupply, rate: float, end_used: float, cap: float, own: list[UnitView]
+) -> None:
+    """Feed 30 s of history with supply rising at `rate` per second, ending at `end_used`."""
+    for i in range(31):
+        t = 100.0 + i
+        used = end_used - rate * (130.0 - t)
+        supply.rate(snapshot(own, supply=(used, cap), loop=round(t * 22.4), time=t))
+
+
+def test_the_opening_keeps_one_depot_at_a_time_at_3_left() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    own = [cc(), scv(1, gathering=True)]
+    rising(supply, 0.4, 12, 15, own)  # even with supply rising fast
+    at = {"loop": 2912, "time": 130.0}
+    assert not supply.needed(snapshot(own, supply=(11, 15), **at))  # 4 left
+    assert supply.needed(snapshot(own, supply=(12, 15), **at))  # 3 left
+    building = unit(200, "SUPPLYDEPOT", is_structure=True, build_progress=0.3)
+    assert not supply.needed(snapshot([*own, building], supply=(15, 15), **at))  # one at a time
+
+
+def test_auto_supply_orders_the_next_depot_before_supply_runs_out() -> None:
+    def needed(progress: float, left: float, rate: float = 0.4) -> bool:
+        supply = AutoSupply(CFG.macro.auto_supply)
+        depot = unit(200, "SUPPLYDEPOT", is_structure=True, build_progress=progress)
+        own = [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True), depot]
+        rising(supply, rate, 76 - left, 76, own)  # about four barracks of marines
+        return supply.needed(snapshot(own, supply=(76 - left, 76), loop=2912, time=130.0))
+
+    # 0.4 x 25 + 2 = 12 in hand: with one depot coming (8), the next one at 4 left
+    assert not needed(0.3, 5) and needed(0.3, 4) and needed(0.8, 4)
+    assert not needed(0.3, 3, rate=0.3)  # slower: 0.3 x 25 + 2 = 9.5 -> 10: at 2 left
+    assert needed(0.3, 2, rate=0.3)
+    supply = AutoSupply(CFG.macro.auto_supply)
+    three = [unit(200 + i, "SUPPLYDEPOT", is_structure=True, build_progress=0.1) for i in range(3)]
+    assert not supply.needed(snapshot([cc(), *three], supply=(76, 76)))  # max_depots on the way
+
+
+def test_a_just_sent_depot_counts_and_its_spot_is_reserved() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    supply.placement = (34.0, 34.0)
+    snap = supply_snap(left=3)
+    (request,) = supply.find_triggers(snap)
+    held = lease("auto_supply", request.tag)
+    command = supply.step(scv(request.tag, gathering=True), held, snap)
+    assert command is not None and supply.reserved() == [(34.0, 34.0)]
+    assert supply.on_the_way(supply_snap(left=3, loop=102)) == 1  # not in the orders yet
+    build = (OrderView(TERRANBUILD_SUPPLYDEPOT, target_point=(34.0, 34.0)),)
+    walking = unit(1, "SCV", pos=(32.0, 32.0), orders=build)
+    assert supply.on_the_way(supply_snap(left=3, own=[cc(), walking], loop=120)) == 1
+    started = unit(1, "SCV", pos=(34.0, 34.0), orders=build, is_constructing=True)
+    depot = unit(200, "SUPPLYDEPOT", pos=(34.0, 34.0), is_structure=True, build_progress=0.01)
+    assert supply.on_the_way(supply_snap(left=3, own=[cc(), started, depot], loop=200)) == 1
+    assert supply.reserved() == []  # building now: the spot is taken for real
+
+
+# ---------------------------------------------------------------- auto_worker (Steven, game 3)
+
+from copilot.macro.auto_worker import AutoWorker, train_ability  # noqa: E402
+
+TRAIN_SCV = AbilityId.COMMANDCENTERTRAIN_SCV.value
+
+
+def miners(n: int) -> list[UnitView]:
+    return [scv(i, (32.0, 30.0 + i * 0.1), gathering=True) for i in range(1, n + 1)]
+
+
+def test_train_ability_comes_from_burnysc2() -> None:
+    assert train_ability("COMMANDCENTER") == train_ability("ORBITALCOMMAND") == TRAIN_SCV
+
+
+def test_an_idle_command_center_trains_one_scv_at_a_time() -> None:
+    worker = AutoWorker(CFG.macro.auto_worker)
+    own = [cc(), *miners(12)]
+    assert worker.find_triggers(snapshot(own, loop=100, minerals=50, supply=(12, 15))) == []
+    later = snapshot(own, loop=100 + 12, minerals=50, supply=(12, 15))  # idle 0.5 s
+    (request,) = worker.find_triggers(later)
+    assert request.tag == 100 and request.structure and request.macro
+    lease_ = lease("auto_worker", 100)
+    assert worker.step(cc(), lease_, later) == Command(TRAIN_SCV)
+
+
+def test_no_scv_when_poor_blocked_at_target_or_busy() -> None:
+    def ask(
+        own: list[UnitView], minerals: int = 50, supply: tuple[float, float] = (12, 15)
+    ) -> list:  # type: ignore[type-arg]
+        worker = AutoWorker(CFG.macro.auto_worker)
+        worker.find_triggers(snapshot(own, loop=100, minerals=minerals, supply=supply))
+        return worker.find_triggers(snapshot(own, loop=130, minerals=minerals, supply=supply))
+
+    assert ask([cc(), *miners(12)], minerals=49) == []
+    assert ask([cc(), *miners(12)], supply=(15, 15)) == []
+    assert ask([cc(), *miners(16)]) == []  # 16 per base
+    refinery = unit(400, "REFINERY", is_structure=True, ideal_harvesters=3)
+    assert len(ask([cc(), refinery, *miners(16)])) == 1  # + 3 per gas
+    mined_out = unit(400, "REFINERY", is_structure=True, ideal_harvesters=0)
+    assert ask([cc(), mined_out, *miners(16)]) == []  # ideal_harvesters: nothing left there
+    busy = replace(cc(), orders=(OrderView(TRAIN_SCV),))
+    assert ask([busy, *miners(12)]) == []
+    other = replace(cc(101, (60.0, 60.0)), orders=(OrderView(TRAIN_SCV),))
+    assert len(ask([cc(), other, *miners(30)])) == 1  # 30 + 1 training, target 32: one more
+    assert ask([cc(), other, *miners(31)]) == []  # 31 + 1 training = 32: done
+
+
+def test_pipeline_trains_scvs_and_the_coach_says_nothing_on_auto() -> None:
+    game = Game(NO_REPAIR)
+    game.add(cc(), *miners(12))
+    game.mineral_fields = MINERALS
+    game.minerals, game.supply = 100, (12, 23)
+    for _ in range(40):  # about 3.6 s
+        game.tick()
+    trains = [(tag, c) for tag, c in game.sink.sent if c.ability_id == TRAIN_SCV]
+    assert trains == [(100, Command(TRAIN_SCV))]  # one, then the CC is busy
+    assert not [e for e in game.telemetry.of("coach") if e["rule"] == "worker_idle"]
+    remind = Game(config({"macro": {"auto_worker": {"mode": "remind"}}}))
+    remind.add(cc(), *miners(12))
+    remind.minerals, remind.supply = 100, (12, 23)
+    for _ in range(40):
+        remind.tick()
+    assert not [c for _, c in remind.sink.sent if c.ability_id == TRAIN_SCV]
+    assert [e["text"] for e in remind.telemetry.of("coach") if e["rule"] == "worker_idle"]
+
+
+def test_a_sudden_rise_counts_at_once() -> None:
+    supply = AutoSupply(CFG.macro.auto_supply)
+    own = [cc(), scv(1, gathering=True)]
+    for i in range(31):  # flat for 20 s, then 0.5 per second for 10 s
+        t = 100.0 + i
+        used = 40 + max(0.0, (t - 120.0) * 0.5)
+        supply.rate(snapshot(own, supply=(used, 60), loop=round(t * 22.4), time=t))
+    assert supply.rate(snapshot(own, supply=(45, 60), loop=round(130 * 22.4), time=130.0)) == 0.5
+
+
+def test_a_newly_trained_scv_goes_to_mine_at_once() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker)
+    worker.find_triggers(snapshot([cc(), *miners(12)], loop=100, mineral_fields=MINERALS))
+    fresh = scv(50, (31.0, 33.0))  # just out of the CC, no rally
+    found = worker.find_triggers(
+        snapshot([cc(), *miners(12), fresh], loop=102, mineral_fields=MINERALS)
+    )
+    assert [r.tag for r in found] == [50]

@@ -29,8 +29,12 @@ SHORT_NAMES = {
     "idle_worker": "work",
     "auto_repair": "repair",
     "auto_supply": "supply",
+    "auto_worker": "scv",
 }
 STATUS_POS = (0.01, 0.01)
+# The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
+NEXT_POS = (0.01, 0.04)  # "Next: Barracks [B B] @16"
+MAKE_POS = (0.01, 0.08)  # "Make: Marauder [D] at Barracks"
 SHADOW_OFFSET = (0.0012, 0.0016)
 STATUS_COLOR = (0, 255, 0)
 STATUS_COLOR_OFF = (255, 80, 80)
@@ -45,6 +49,8 @@ def status_line(
     leased: int,
     muted: bool = False,
     modes: dict[str, str] | None = None,
+    coach: bool = True,
+    group: bool = True,
 ) -> str:
     parts = []
     for behavior_id in BEHAVIOR_IDS:
@@ -57,6 +63,10 @@ def status_line(
     if modes:
         line += " | " + " ".join(f"{SHORT_NAMES[m]}:{modes[m]}" for m in MACRO_IDS if m in modes)
     line += f" | leased {leased}"
+    if not coach:
+        line += " | coach:off"
+    if not group:
+        line += " | group:off"
     return line + " | voice:off" if muted else line
 
 
@@ -83,8 +93,19 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         len(leases),
         copilot.speaker.muted,
         dict(copilot.switches.modes()),
+        copilot.coach.enabled,
+        copilot.auto_group.enabled,
     )
     color = STATUS_COLOR if copilot.switches.master else STATUS_COLOR_OFF
     shadow = (STATUS_POS[0] + SHADOW_OFFSET[0], STATUS_POS[1] + SHADOW_OFFSET[1])
     client.debug_text_screen(line, shadow, color=(0, 0, 0), size=cfg.status_size)
     client.debug_text_screen(line, STATUS_POS, color=color, size=cfg.status_size)
+    coach = copilot.cfg.coach
+    for text, pos, color in (
+        (copilot.coach.next_line, NEXT_POS, coach.color),
+        (copilot.coach.make_line, MAKE_POS, coach.make_color),
+    ):
+        if text:
+            shadow = (pos[0] + SHADOW_OFFSET[0] * 1.5, pos[1] + SHADOW_OFFSET[1] * 1.5)
+            client.debug_text_screen(text, shadow, color=(0, 0, 0), size=cfg.coach_size)
+            client.debug_text_screen(text, pos, color=color, size=cfg.coach_size)

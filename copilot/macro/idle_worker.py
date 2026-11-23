@@ -13,7 +13,12 @@ An SCV the human parked himself (his last order to it was a move or right-click 
 stop, hold, patrol or attack-move) is left alone for `human_park_s` (60 s) after that order:
 Steven's game 2026-11-22 showed SCVs moved to a build spot being pulled to mine just before he
 placed the building. An SCV that went idle on its own (finished a building, new without a
-rally) gets a job after `idle_s` (6 s).
+rally) gets a job after `idle_s` (6 s), except a builder that just finished one of
+`quick_return_after` (a supply depot): it goes back at once (Steven, G3 game 2026-11-22: "the
+scv after build the supply should go back immediately"). "Just finished": idle within
+QUICK_GRACE_S of the last step it had that build order (it keeps the order while it builds).
+A newly trained SCV that is idle (no rally: auto_worker sets none) goes at once too (review
+2026-11-22: otherwise every auto-trained SCV stood 6 s).
 remind mode: "有农民闲着" while any SCV has been idle for `idle_s`.
 """
 
@@ -40,6 +45,7 @@ PARKING = frozenset(
     )
 )
 MINERAL_RADIUS = 10.0
+QUICK_GRACE_S = 1.0
 
 
 class IdleWorker(MacroBase):
@@ -53,6 +59,10 @@ class IdleWorker(MacroBase):
         self._observed_loop = -1
         self.park_loops = seconds_to_loops(cfg.human_park_s)
         self.parked_at: dict[int, int] = {}  # SCV tag -> loop of the human order that parked it
+        self.quick = frozenset(AbilityId[name].value for name in cfg.quick_return_after)
+        self.quick_grace = seconds_to_loops(QUICK_GRACE_S)
+        self.building_at: dict[int, int] = {}  # SCV tag -> last loop with a quick build order
+        self.seen: set[int] | None = None  # workers seen before (None: no step yet)
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         """The pipeline reports every human order to an own unit (rule 4 keeps the time only)."""
@@ -75,13 +85,33 @@ class IdleWorker(MacroBase):
         if snap.loop == self._observed_loop:
             return
         self._observed_loop = snap.loop
+        for u in snap.own.values():
+            if u.type_name in self.unit_types and u.order and u.order.ability_id in self.quick:
+                self.building_at[u.tag] = snap.loop
         mech = [m.position for m in mech_army(snap)]
         idle = {
             u.tag
             for u in self.workers(snap)
             if u.is_idle and not self.escorting(u.position, mech) and not self.parked(u.tag, snap)
         }
-        self.idle_since = {t: self.idle_since.get(t, snap.loop) for t in idle}
+        since = {}
+        for tag in idle:
+            if tag in self.idle_since:
+                since[tag] = self.idle_since[tag]
+            elif tag in self.building_at:  # just finished a depot: no waiting
+                since[tag] = snap.loop - self.idle_loops
+            else:
+                since[tag] = snap.loop
+        new = set() if self.seen is None else {t for t in idle if t not in self.seen}
+        for tag in new:  # just trained (auto_worker has no rally): straight to mining
+            since.setdefault(tag, snap.loop - self.idle_loops)
+            since[tag] = min(since[tag], snap.loop - self.idle_loops)
+        mine = {u.tag for u in snap.own.values() if u.type_name in self.unit_types}
+        self.seen = (self.seen or set()) | mine  # building ones too
+        self.idle_since = since
+        self.building_at = {
+            t: at for t, at in self.building_at.items() if snap.loop - at <= self.quick_grace
+        }
 
     def escorting(self, p: tuple[float, float], mech: list[tuple[float, float]]) -> bool:
         return any(distance(p, m) <= self.idle_cfg.escort_radius for m in mech)

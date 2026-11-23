@@ -25,7 +25,7 @@
 - Claude 桌面版是打包应用，它启动的命令写进 `%APPDATA%` 和 `%LOCALAPPDATA%` 的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`，app 外面看不到。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。工具的安装位置和数据不要放进 `AppData`。
 - uv 在 `C:\Users\flash\.local\bin`，它管理的 Python 在 `C:\Users\flash\.local\share\uv\python`（用户环境变量 `UV_PYTHON_INSTALL_DIR`）。在 app 里装或找 Python 前，确认当前 shell 里有这个变量；没有就先 `$env:UV_PYTHON_INSTALL_DIR = "C:\Users\flash\.local\share\uv\python"`，否则 uv 会装进被重定向的 `AppData`。新开的 shell 也要先把 `C:\Users\flash\.local\bin` 加进 `$env:Path`，直到 app 重启。
 - 地图包解压在 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，已复制到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\`。SC2 目录对 `Users` 组是完全控制，往 `Maps\` 放地图不需要管理员。
-- bot API 在这台机器上能用：2026-11-22 的端口检查通过，版本 5.0.17.98745，`data_version` `7360F2797C4A59583C27507DFCCC48C6`。Battle.net 装的是中文（zhCN），绕过 Battle.net 启动时游戏按英文运行（`Documents\StarCraft II\Variables.txt` 里是 `enUS`）。约 3.6 GB 的英文数据已经下载到本地；以后 SC2 打补丁，第一次启动可能又要先下载，这期间端口不开，不要当成 API 坏了。复查用 `runs/port-check/port_check.ps1`（不进 git）。
+- bot API 在这台机器上能用：2026-11-22 的端口检查通过，版本 5.0.17.98745，`data_version` `7360F2797C4A59583C27507DFCCC48C6`。Battle.net 装的是中文（zhCN），绕过 Battle.net 启动时游戏按 `Documents\StarCraft II\Variables.txt` 的 `localeidassets` / `localeiddata` 运行。原来是 `enUS`，2026-11-22 按 Steven 的要求改成了 `zhCN`（备份 `Variables.enUS-backup-20261122.txt`）。约 3.6 GB 的英文数据已经下载到本地；以后 SC2 打补丁，第一次启动可能又要先下载，这期间端口不开，不要当成 API 坏了。复查用 `runs/port-check/port_check.ps1`（不进 git）。
 
 ## 常用命令
 

@@ -1068,3 +1068,514 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
 
 - 判断“空闲”就是看有没有命令。按住 hold 的单位要靠记住人类的 hold 命令来认出来，因为观测里看不出 hold 状态（待核实）。
 - 它会把附近空闲的部队都拉进战斗，也包括你故意留在后面的（如果离你下命令已经超过 5 秒）。要留住，就给它们下 hold，或者用 `!join off`。
+
+### Phase 2：G2 后两局改用沙盒（2026-11-22）
+
+**Steven 的要求**
+
+- 原话："What G2 should cover, I don't want play the whole game"、"can we avoid start from beginning maybe just a saved game with army already?"。也就是：不想再从头打整局，最好直接从一个已经有部队的局面开始。
+- SC2 的 API 只能开新局或者看录像，不能从存档接着打。所以改成开局用调试命令直接摆出局面。
+
+**做了什么**
+
+- 新场景 `copilot scenario sandbox`（`scenarios/sandbox.py`），realtime，人来玩：
+  - 开局在主基地前面刷出 16 个陆战队、4 个掠夺者、2 辆坦克、1 架医疗运输机和 3 个空闲的 SCV；5000 矿和气；在主基地放 5 个补给站。
+  - 30 秒后来第一波，之后每 40 秒一波，三种轮流：10 跳虫 + 8 毒爆；4 蟑螂 + 2 破坏者（每 4 秒往部队中间放腐蚀胆汁）；4 刺蛇 + 8 跳虫。
+  - 波次是对手的单位，用 `debug_control_enemy` 让它们 attack-move 冲向部队中心，和别的场景一样。对手是 VeryEasy 电脑，它自己的部队很少，打的主要是这些波次。
+  - 左上角黄字显示下一波还有几秒。F10 认输结束（显示 Defeat），20 分钟后自动结束；赛后摘要照常打印。
+  - `--waves N`：只来 N 波，敌人清完 15 秒后自己结束（无人值守试跑用）。
+- 赛后摘要加了一行 `kill switch: turned off N times, leases left in that frame: M`：
+  - 每次总开关从开变关，那一帧结束时还剩几个租约（`kill_switch` 事件）。G2 要求是 0，不是 0 会标 `<-- G2 FAIL`。
+  - 以前只能靠眼睛看兵身上的圈有没有消失。
+- 测试：新加 2 个（`test_kill_switch_is_measured_for_the_summary`、`test_kill_switch_leases_left_is_flagged`）。pytest 一共 368 个，全部通过；ruff、mypy 都通过。
+
+**试跑**
+
+- 不用 realtime、`--waves 2` 跑同一个场景（`runs/sandbox-fast-20261122-160552`）：
+  - 接管次数：`baneling_split` 14，`effect_dodge` 23，`low_hp_retreat` 4，`auto_join` 50，`auto_repair` 15。抢回率都是 0%。
+  - 人类命令 0 条；没有卡过人口。
+- 试跑时改了两处：
+  1. 第一次试跑卡了 44.7 秒人口：调试刷出来的部队约 47 人口，开局上限只有 15。改成开局放 5 个补给站。
+  2. 第一波原来只有 4 只毒爆，全被陆战队和坦克在 `trigger_range`（4）外打死了，一次拉散都没有。改成 8 只。
+- 两次 realtime 试跑（`runs/sandbox-20261122-155811`、`runs/sandbox-20261122-160020`）的日志里有 34 条和 72 条人类命令，例如选一队兵连续右键、架坦克、医疗运输机卸载、造 SCV、造补给站。
+  - bot 自己的命令都对上了回声（`echoes_missing` 0），所以不是 bot 的命令被当成了人类命令。
+  - 同样的场景不用 realtime 跑，人类命令是 0 条。看起来是试跑时有人在游戏窗口里操作。
+  - 这两次不算 G2 的证据。
+
+**与设计文档的偏差（守则 9）**
+
+52. **闸门 G2 的“实打 3 局”**（Steven 2026-11-22）：
+    - 第 1 局是整局：对 Medium 虫族，`runs/20261122-145250`，见上面“G2 第一局”。
+    - 后两局换成两次沙盒，每次至少 5 波，见 `docs/manual-test.md` 的 G2 一节。
+    - 理由：Steven 不想再打整局。
+    - 沙盒覆盖：每个微操行为、kill switch、聊天命令和热键、语音、修理、跟着坦克的 SCV、停着的 SCV、`auto_join` 和 hold。
+    - 沙盒覆盖不到：开局和前期运营。补给站是送的，`auto_supply` 很少需要动；开局的空闲农民也没有。这些在第 1 局里有数据（`idle_worker` 25 次、`auto_supply` 10 次，抢回率 0%）。
+    - 对手是 VeryEasy 电脑加调试刷出来的波次，不是 Medium / Hard 电脑的完整对局。
+
+**已知问题**
+
+- 沙盒的结果总是 Defeat：认输和 `leave()` 都算输。
+- 不用 realtime 的一次试跑（`runs/sandbox-fast-20261122-160438`）里，`effect_dodge` 有 1 次抢回是信号 B（`target_point moved 1.33`），附近没有人类命令。和前面记的信号 B 误判是同一类：兵被挡住或被推开，停在离目标点超过容差的地方。
+
+**Steven 的沙盒（`runs/sandbox-20261122-163056`）**
+
+- 打了 11 波，游戏时间 466.6 秒，结果 Victory（他用部队把电脑的基地也打掉了）。Steven 的评价："looks good"。
+- 他在沙盒里也正常运营：造了兵营、工厂、星港、指挥中心，训练了陆战队、掠夺者、SCV。所以 `idle_worker`、`auto_supply` 也有动作。
+- 每个行为的接管次数和抢回率：
+
+  | 行为 | 接管 | 抢回率 |
+  | --- | --- | --- |
+  | `auto_join` | 209 | 0% |
+  | `baneling_split` | 86 | 0% |
+  | `low_hp_retreat` | 63 | 0% |
+  | `auto_repair` | 34 | 3% |
+  | `effect_dodge` | 27 | 0% |
+  | `idle_worker` | 8 | 0% |
+  | `auto_supply` | 4 | 0% |
+
+  都在 30% 以下。唯一一次抢回是 `auto_repair` 的信号 B（`target_unit`）。
+- `on_step`：p95 6.9 ms，max 41.2 ms（只有一次超过 20 ms）。
+- 人类命令 287 条；保住租约的整组命令 3 次；意外的覆盖 0 次；ledger 839 条里 3 条没有回声。
+- `idle_worker` 派走的 8 个 SCV：离他上一次命令这个 SCV 都超过 42 秒，都是造完建筑以后才闲下来的。没有派走他停着的 SCV。
+- `baneling_split` 86 次里有 37 次是超时结束（`max_duration_s` 1.2 秒到了，毒爆还在附近），不算抢回。
+- 摘要里的 `supply blocked: 0.1 s, 1 times` 是开局第一帧：送的补给站还没全部算进人口上限。
+
+**没有覆盖到的**
+
+- 这一局里没有按过总开关（G4 / mouse5），也没有按静音、打聊天命令：日志里 `control` 和 `kill_switch` 事件都是 0 个。
+- 第 1 局（`runs/20261122-145250`）里也没有。到现在为止，游戏里还没按过一次 kill switch。
+- 现有的证据：
+  - `copilot keytest` 确认 G4 是 mouse5，热键线程能收到；
+  - 单测：`test_kill_switch_ends_every_lease_in_the_same_frame`，以及 `test_hotkey_master_toggles_off_and_on`。
+- 闸门 G2 写的是“kill switch 按下后同一帧内无任何租约”，这一条还要在游戏里按一次确认。
+
+**闸门 G2 的状态**：kill switch 的游戏内检查 Steven 决定跳过（偏差 53），G2 通过，见下一节。
+
+## Phase 2 — 闸门 G2 通过（2026-11-22）
+
+**Steven 的决定**
+
+- 问他要不要在沙盒里花 2 分钟按一次 kill switch，他问为什么要测（"why I want test kill switch"）。
+- 解释了：kill switch 的每一段都已经验证过（S6：SC2 在前台时侧键能收到；单测：同一帧放掉所有租约，关着时不接管），只是还没在真实战斗里整条链路按过一次。
+- 他选了 "Skip, start Phase 3"。
+
+**与设计文档的偏差（守则 9）**
+
+53. **闸门 G2 的 kill switch 检查**（Steven 2026-11-22）：
+    - 没有在游戏里按过。
+    - 证据：S6（`runs/spikes/s6-20261122-103053`，SC2 在前台时 pynput 收到 mouse5，SC2 自己不响应）、`copilot keytest`（G4 是 mouse5）、单测 `test_kill_switch_ends_every_lease_in_the_same_frame`、`test_hotkey_master_toggles_off_and_on`、`test_kill_switch_is_measured_for_the_summary`。
+    - 以后哪一局按了，摘要会打印 `kill switch: ... leases left in that frame: N`；N 不是 0 就是 bug。
+
+**闸门 G2：通过**（2026-11-22，按设计第 12 节，加偏差 52、53）
+
+| 标准 | 结果 |
+| --- | --- |
+| 【需人工】实打 3 局对 Medium / Hard 电脑 | 第 1 局整局（Medium 虫族，胜，798 秒）；后两局换成一次 11 波的沙盒（466 秒，胜）。偏差 52 |
+| kill switch 按下后同一帧内无任何租约 | 单测通过；游戏内没按过，Steven 跳过。偏差 53 |
+| 各行为抢回率记录在案，> 30% 的调参或默认关闭 | 两局里最高 11%（第 1 局 `effect_dodge`，9 次里 1 次），没有超过 30% 的 |
+| `on_step` p95 < 20 ms | 第 1 局 7.7 ms，沙盒 6.9 ms |
+
+## Phase 2 结束
+
+**做了什么**
+
+- 设计第 12 节 Phase 2 的清单全部做完：
+  1. `low_hp_retreat`、`blink_back`，以及它们的场景（`lowhp`、`blink`）。
+  2. 恢复策略 prior / idle / hold / keep，都有测试。
+  3. 热键（侧键）、聊天命令、kill switch，`copilot keytest`。
+  4. 三个自动运营行为 `idle_worker`、`auto_supply`、`auto_repair`，三档开关 off / remind / auto，默认 auto，有 `macro` 场景。
+- 另外做了：
+  - `effect_dodge` 和 `storm` 场景（Steven 定的放在 Phase 2 开头）；
+  - 最小语音（SAPI，开关和模式变化时说话）；
+  - `auto_join`（Steven 要的，偏差 51）；
+  - 赛后摘要的 `supply blocked` 和 `kill switch` 两行；
+  - `copilot scenario sandbox`（G2 用，偏差 52）。
+- 本阶段的偏差是第 37–53 条。
+- 测试：pytest 368 个，全部通过；ruff、mypy 都通过。场景都通过：`banelings --compare` +4.6，`storm` 0 帧 8.0 / 8，`lowhp`、`blink`、`macro`，`join` 3 / 3。
+
+**闸门结果**：G2 通过（见上表）。
+
+**已知问题**（带到 Phase 3）
+
+- 信号 B 偶尔误判：兵被挡住或被推开，停在离目标点超过容差的地方，会被当成人类抢回。两局里各 1 次，沙盒试跑 1 次。
+- `auto_join` 会把附近空闲的部队都拉进战斗，包括故意留在后面的；要留住就 hold 或 `!join off`。hold 状态是靠记住人类的 hold 命令认出来的（待核实）。
+- `baneling_split` 在沙盒里 86 次有 37 次超时结束：1.2 秒到了毒爆还在附近。不算抢回，没有调。
+- `auto_supply` 一次只造一个补给站。Steven 说够用。
+- kill switch 没在游戏里按过（偏差 53）。
+- 提交：Phase 2 的主体在 `318cb51`。之后的改动（`supply blocked`、`kill switch` 摘要、沙盒、这些文档）还没有提交。
+
+## Phase 3 的需求记录（2026-11-22）
+
+Phase 3 要等闸门 G2 通过，并且 Steven 说开始以后才做。下面是 Steven 已经提出、到时要做进去的：
+
+- G2 第一局后，Steven 说没听到“下一步造什么、升级什么”的播报。这就是第 8 节的 `build_next` / `build_behind` 加 build order。
+  - build 文件里的每一步可以是建筑，也可以是升级（`UpgradeId`），例如 stim、战斗盾、+1。
+- 同时报快捷键（原话“同时提醒快捷键”）：提醒下一步时一并说出怎么按，例如“下一步：兵营，B B”。画面上也显示同样的文字，用 ASCII，例如 `Next: Barracks [B B]`。
+  - 按键放在配置里的一张快捷键表中，默认是 SC2 的 Standard 布局。按键要在游戏里核实后再用。
+  - Steven 用的是默认快捷键，也就是 Standard 布局（2026-11-22 确认）。
+- 补给：Steven 说自动造补给站已经够了（“we should be good”）。`auto_supply` 是 auto 档（默认）时，教练不播补给的提醒（`supply_soon` / `supply_blocked`）；只有切到 off 或 remind 档时才播。
+  - `auto_supply` 一次只造一个补给站，担心后期跟不上。Steven 说他上一局里自动补给站表现很好（“auto supply in my last game was good”），不用再测。
+  - 赛后摘要里加了一行 `supply blocked`：卡人口的总时长和次数（`supply_blocked_s`、`supply_blocks`，以及 `supply_block` 事件）。G3 要看“卡人口提醒比实际卡住早至少 5 秒”，也用得上。
+
+
+## Phase 3 — 语音教练（2026-11-22）
+
+- Steven 在 G2 通过后说 "Skip, start Phase 3"。
+- 设计第 12 节 Phase 3 的清单两项：
+  1. `voice.py` 的队列、优先级、冷却、静音；
+  2. 第 8 节全部规则、build tracker、一个示例 build。
+- 加上本文件“Phase 3 的需求记录”里 Steven 的要求：
+  - 提醒下一步时一起说快捷键；
+  - 自动补给站开着时，不播补给的提醒。
+
+**做了什么**
+
+- `copilot/coach/voice.py`：语音队列。
+  - 一次只说一句。新的一句优先级更高时，打断正在说的；否则排队。
+  - 最多排 3 句，超出时丢掉最旧的、优先级最低的。
+  - 两句开头之间至少 2.5 秒；开关的播报（`URGENT`）不等。
+  - 静音时停掉正在说的，清空队列。
+  - 每一句的结果（说了没有、为什么）交给流水线写日志。
+- `copilot/coach/rules.py`：`Coach`，每 0.5 秒游戏时间评估一次第 8 节的 8 条规则。
+  - 每条规则有自己的冷却和优先级。
+  - 优先级：`supply_blocked` 90 > `build_behind` 80 > `supply_soon` 70 > 其余 50。
+- `copilot/coach/build_tracker.py`：读 `builds/*.yaml`，加载时校验，再判断现在做到哪一步。
+  - 校验：`item` 必须是 `UnitTypeId` 或 `UpgradeId` 的名字；`supply` 和 `time` 只能给一个；`say` 必填；`label` 要 ASCII。
+  - 完成判定：已有的数量加上在路上的，减去开局就有的。在路上的就是 burnysc2 `already_pending` 的做法：带这个东西的创建 ability 的命令，以及没造完的建筑，两个取大的。
+- `copilot/coach/facts.py`：开局时从 game data 读三样东西（守则 3），不手写。
+  - 每种单位的创建 ability：SCV 的建造命令、兵营的训练命令、指挥中心升轨道；
+  - 每个升级的研究 ability；
+  - 单位的价格。
+- `builds/terran_211.yaml`：示例 build，人族 2-1-1，16 步，其中 3 步是升级（兴奋剂、步兵攻击一级、战斗盾）。每步有中文的 `say`，和画面上用的 ASCII `label`。
+- 快捷键（Steven："同时提醒快捷键"）：
+  - `config/default.yaml` 的 `coach.hotkeys`：SC2 Standard 布局的键表，每一项都待核实，G3 里由 Steven 确认。
+  - `build_next` 说“下一步：兵营，B B”；`build_behind` 说“落后了：该造兵营，B B”。升级步骤说“该研究”。
+  - 状态行下面多一行 `Next: Barracks [B B] @16`；落后时加 `BEHIND`。
+- 聊天命令 `!coach on|off`：只关教练的提醒，开关的播报照常。状态行显示 `| coach:off`，`!status` 也会报。
+- `copilot play --build builds/terran_211.yaml`：build 文件在启动 SC2 之前就校验；种族不对直接报错（退出码 2）。
+- 日志和摘要：
+  - 每一句提醒记一条 `coach` 事件 `{loop, rule, text, spoken, why}`（第 10 节）；build 每完成一步记一条 `build_step`。
+  - 赛后摘要加三行：
+    - `coach:`：每条规则说了几次；
+    - `build:`：做完几步；
+    - `supply warnings:`：每次卡人口之前，第一次提醒早了几秒。这是 G3 第 2 条的量法。
+- 新场景 `copilot scenario coach`：无人值守，不用 realtime。
+  - 用调试命令把开局一步步推进，8 条规则都要说出来。
+  - 语音用真的队列，配一个假的进程，按游戏时间“说话”。
+- 测试：
+  - 新加 `tests/test_voice.py`（9 个）、`tests/test_coach.py`（32 个），`test_cli` 加 2 个，`test_rules_static` 加 1 个。
+  - 去掉了 Phase 2 的两个旧测试：语音“说话时丢掉新的一句”（现在是排队），以及 `auto_supply` 的 remind。
+  - pytest 一共 409 个，全部通过；ruff、mypy 都通过。
+
+**场景结果**
+
+- `copilot scenario coach`（`runs/scenario-coach-20261122-170236`）：PASS。
+  - 开局读到的 game data：建造补给站、兵营的 ability，升轨道的 ability，陆战队和 SCV 的训练，兴奋剂的研究，陆战队 50 / 0。
+  - 55 秒里说了 19 句，8 条规则都说了：`worker_idle` 6，`supply_soon` 3，`build_next` 3，`idle_production` 2，`bank_minerals` 2，`supply_blocked`、`build_behind`、`energy_ready` 各 1。
+  - 第一句“快卡人口了”在 0 秒，24.1 秒卡住：提前 24.1 秒，G3 要的是至少 5 秒。
+  - 说到了“下一步：补给站，B S”“下一步：兵营，B B”“下一步：气矿，B R”。
+  - 两句之间最少 2.5 秒；24.1 秒的“卡人口！”打断了 23.6 秒开始的“补农民”。
+  - `on_step` p95 0.9 ms。
+- 教练开着重跑其余场景，都通过，`on_step` p95 都在 2 ms 以下：`macro`（`runs/scenario-macro-20261122-170411`）、`storm`（`runs/scenario-storm-20261122-170430`）、`join`（`runs/scenario-join-20261122-170446`）。
+- 第一次跑是 FAIL（`runs/scenario-coach-20261122-170105`）：
+  - `find_placement` 找不到轨道指挥部的位置，因为它是升级出来的，不能直接造。改成按指挥中心的大小找位置。
+  - 卡人口的提前量原来是从最后一次提醒算的，量出来 8.0 秒，其实 24 秒前就提醒过了。改成从上一次卡人口结束以后的第一次提醒算。
+
+**与设计文档的偏差（守则 9）**
+
+54. **语音队列**（第 8 节）：
+    - 多了两条：排队超过 `voice.max_queue_age_s`（5 秒）的不说，因为可能已经不对了；同一条规则的新一句替换它还在排队的旧一句。
+    - “全局最小间隔 2.5 秒”按两句的开头算。
+    - 语音的时钟用游戏时间：游戏暂停时队列也停。
+55. **补给的提醒**（Steven 2026-11-22）：
+    - `auto_supply` 在 auto 档时，`supply_soon` 和 `supply_blocked` 不播。
+    - `auto_supply` 自己的 remind 删了，由教练的这两条规则代替。所以 `auto_supply` 的 off 和 remind 现在一样：都不造，教练都提醒。
+    - 配置里 `auto_supply` 的 `blocked_cooldown_s` 和 `remind_cooldown_s` 一起去掉了。
+    - build 里的补给站步骤，在 auto 档时算作完成，不提醒（`coach.auto_supply_items`）。
+56. **快捷键**（Steven 2026-11-22）：
+    - `build_next` / `build_behind` 带上快捷键，画面上有 `Next:` 一行。设计里没有这些。
+    - 键表是 Standard 布局，每一项都待核实。
+57. **`idle_production`、`worker_idle` 的细节**：
+    - `idle_production`：
+      - “最便宜的兵”是配置里每种建筑的一张单位表（不需要挂件的），价格从 game data 读；
+      - 卡人口时不报（那时 `supply_blocked` 会报）。
+    - `worker_idle`：
+      - 主城要空闲 3 秒（设计没给时间）；
+      - 钱不够造一个 SCV 时不报。
+    - `energy_ready` 默认只有人族的轨道指挥部。Steven 打人族；皇后和星灵枢纽的文案已经在 messages 里，加进 `coach.energy_ready.casters` 就能用。
+    - `idle_production` 和 `worker_idle` 的建筑表也只写了人族。
+58. **build tracker**：
+    - 开局就有的数量按第一帧算（1 个指挥中心、12 个 SCV）。
+    - 完成了就算完成，建筑被打掉也不退回。
+    - 步骤可以不按顺序完成；当前步是第一个没完成的。
+    - `build_behind` 的 15 秒从“这一步成了当前步、并且到点”开始算，不从它自己的到点时间算。否则前面一步晚了，后面每一步一上来就是“落后了”。
+59. **教练不受总开关管**：kill switch 管的是兵，静音管的是声音。总开关关了以后，教练照常提醒。要它安静，用 `!coach off` 或 G5。
+60. **沙盒里关掉 `bank_minerals`**：调试给了 5000 矿，否则每 15 秒说一次“晶矿多了”。
+
+**已知问题**
+
+- 快捷键都没在游戏里核实过（G3 里核实）。
+- 场景里主城一直空闲，`worker_idle` 55 秒说了 6 次（冷却 10 秒）。真实对局里如果常常忘了造农民，可能嫌吵。G3 看 Steven 的感受。
+- `supply_soon` 的阈值和设计一样（3，上限 31 以后是 6）。提前量够不够要看真实对局：场景里的人口是调试一下子加上去的，不能代表真实的速度。
+- 示例 build 是示例，不是 Steven 自己的 build（他选的“先用示例”）。
+
+**闸门 G3**
+
+- 规则单测全绿：通过（409 个）。
+- 【需人工】：等 Steven 实打一局，步骤在 `docs/manual-test.md` 的“Phase 3 — 闸门 G3 人工部分”。
+
+
+### Phase 3：造完补给站的 SCV 马上回去采矿（2026-11-22）
+
+**Steven 的要求**
+
+- G3 那一局（`runs/20261122-171541`）打到一半时说："the scv after build the supply should go back immediately"。也就是：造完补给站的 SCV 应该马上回去采矿。
+- 日志里的情况：
+  - `auto_supply` 派的 SCV 在 loop 383 开始造补给站；
+  - loop 905 补给站造完（人口上限 15 → 23），SCV 闲下来；
+  - loop 1049 `idle_worker` 才把它派回去采矿，中间 6.4 秒。所有空闲的 SCV 都要等 `idle_s`（6 秒）。
+
+**改了什么**（`copilot/macro/idle_worker.py`）
+
+- 新配置 `macro.idle_worker.quick_return_after`，默认 `[TERRANBUILD_SUPPLYDEPOT]`（AbilityId 名字，加载时校验）。
+- 一个 SCV 在带着这种建造命令的最后一步之后 1 秒内（`QUICK_GRACE_S`）闲下来，就是刚造完，下一步直接派去采矿，不等 `idle_s`。SCV 造的时候一直带着这条命令，所以这样认得出来。
+- 不管是 `auto_supply` 派的，还是 Steven 自己派去造补给站的 SCV，都一样。
+- 别的建筑（兵营、工厂……）造完仍然等 6 秒：Steven 只说了补给站，造完别的建筑可能还要接着用这个 SCV。要加的话，把 ability 名字加进 `quick_return_after`。
+- 停着的（`human_park_s`）、跟着机械部队的 SCV 照旧不动。
+- 测试：新加 4 个：
+  - 造补给站的 SCV 一闲下来，下一步就派走；
+  - 造兵营的 SCV 还是等 6 秒；
+  - 造完补给站去采矿、过了一阵再闲下来的，照常等；
+  - 配置里的名字要校验。
+- pytest 一共 413 个，全部通过；ruff、mypy 都通过。
+- `macro` 场景的补给站检查从“`idle_s` + 2 秒内回去采矿”改成“2 秒内”。Steven 正在打的时候不能开 SCV 场景，等他打完再重跑。
+
+**与设计文档的偏差（守则 9）**
+
+61. **造完补给站的 SCV 马上回去采矿**（Steven 2026-11-22）：
+    - `idle_worker` 对刚造完 `quick_return_after` 里那些建筑的 SCV 不等 `idle_s`。
+    - 设计第 12 节只说“空闲农民去采矿”，没有说等多久；`idle_s` 6 秒是偏差 50 定的。
+
+
+### Phase 3：G3 第一局（2026-11-22），改了快捷键的读法、兵种建议、提醒的退避
+
+**Steven 的第一局**（`runs/20261122-171541`）
+
+- 对 Medium 虫族，胜，游戏时间 730 秒。`on_step` p95 10.3 ms。用了 `--build builds/terran_211.yaml`，16 步全部做完。
+- 自动补给站一直开着（auto），所以没有补给的提醒。卡了 4 次人口，一共 17.2 秒。G3 的“提前 5 秒提醒”这一局量不了。
+- 副驾各行为抢回率都是 0%。
+- 教练说了 176 句，平均 4 秒一句；6 分钟以后差不多每 2.5 秒一句。大多是同样的提醒一直没人理：
+
+  | 规则 | 次数 |
+  | --- | --- |
+  | `idle_production` | 53 |
+  | `worker_idle` | 50 |
+  | `bank_minerals` | 25 |
+  | `energy_ready` | 24 |
+  | `build_behind` | 15 |
+  | `build_next` | 7 |
+
+**Steven 的反馈**
+
+1. "the scv after build the supply should go back immediately"：造完补给站的 SCV 应该马上回去采矿。见上一节。
+2. "seems sometimes I cannot tell which build shortcut, it is too fast, the text is small"：快捷键说得太快，听不清；画面上的字太小。
+3. "seems it didn't tell me which army I should build"：没告诉他该造什么兵。
+
+**改了什么**
+
+- 快捷键单独说、说得慢（`copilot/coach/voice.py`）：
+  - 话和快捷键分开传，快捷键在第二个环境变量里，命令行还是固定的（S6）。
+  - Windows：先用正常语速说话，停一下，再用 `voice.keys_rate`（默认 Slow）一个键一个键地说，键与键之间停一下。用 PromptBuilder，文化设成语音自己的（zh-CN），否则可能换成别的语音。
+  - 2026-11-22 在这台机器上输出成 WAV 核实过：用的是 Microsoft Huihui Desktop；“下一步：兵营”加 B B 一共 3.6 秒，原来整句一起说是 2.6 秒。
+  - 日志里的文字照旧是“下一步：兵营，B B”。
+- 画面上的字变大：`Next:` 一行和新的 `Make:` 一行用 `overlay.coach_size`（默认 24，状态行是 16）。沙盒的黄字挪到下面（y 0.12）。
+- 告诉他造什么兵（`idle_production`）：
+  - 现在说“兵营空闲：造掠夺者”，再慢慢说快捷键“D”。画面上显示 `Make: Marauder [D] at Barracks`，10 秒。
+  - 选兵的办法：
+    1. 只考虑这个建筑现在能造的兵：要科技挂件的看有没有挂件，要别的建筑的（比如恶蝠要军械库）看有没有，钱和气要够。哪个建筑能造什么、要什么，从 burnysc2 的 `TRAIN_INFO` 读。
+    2. build 文件里新加了 `army:`，写每种兵在部队里占的份额。示例 build 是陆战队 10、掠夺者 3、医疗运输机 2、坦克 2、寡妇雷 2、维京 1。
+    3. 在能造的兵里，选离自己份额差得最多的；差得一样多时选便宜的。架起来的坦克、埋下的寡妇雷、正在造的都算数。
+    4. 没写 `army:` 时（也没写 `coach.army`），选 `idle_production.structures` 里第一个能造的。
+  - 观测里新加了建筑的挂件（`UnitView.addon`）。
+- 提醒的退避（所有规则都有 `backoff`、`max_cooldown_s`）：
+  - 条件一直成立时，每重复一次，等的时间翻倍，最多 60 秒；条件消失一次就从头算。
+  - 默认对 `idle_production`、`worker_idle`、`bank_minerals`、`energy_ready`、`build_behind` 打开（`backoff: 2`）。卡人口的两条不退避。
+  - 粗算：上一局 6 分钟以后那段，这几条大约从 130 句降到 30 句左右。
+- “落后了”的说法改成“落后了：{步骤}”，例如“落后了：开分矿”。原来是“落后了：该造开分矿”“该造升轨道”，不通。
+- 测试：新加 7 个（选兵、算数、没有份额时、`Make:` 一行、退避、build 文件的 `army:` 校验、快捷键分开传）。pytest 一共 420 个，全部通过；ruff、mypy 都通过。
+- 场景：
+  - `coach`（`runs/scenario-coach-20261122-173816`）：PASS。说了 17 句；`worker_idle` 从 6 次降到 3 次（退避）。兵营空闲时说“兵营空闲：造陆战队，A”。
+  - `macro`（`runs/scenario-macro-20261122-173835`）：PASS。造补给站的 SCV 造完 0.81 秒就回去采矿，原来是 6.61 秒。
+
+**与设计文档的偏差（守则 9）**
+
+62. **快捷键单独、慢速地说**（Steven 2026-11-22）：设计第 8 节没有快捷键；语音脚本改成 PromptBuilder（偏差 14、15 的固定命令行不变）。
+63. **`idle_production` 说兵种**（Steven 2026-11-22）：
+    - 设计里只说“兵营空闲”。
+    - 现在加上该造的兵和它的快捷键，按 build 的 `army:` 份额选。`army:` 是 build 文件格式新加的一节。
+64. **提醒退避**（G3 第一局的数据）：
+    - 设计第 8 节只有固定冷却。
+    - 加了 `backoff` / `max_cooldown_s`，五条规则默认打开。
+65. **`build_behind` 的说法**：“落后了：{步骤}”，不再用设计例子里的“该造”。
+
+**Steven 新提的：自动编队**（他选了只做 group 1，见下一节）
+
+- 原话："能不能帮我做自动编队？比如说：把所有的兵都放在 group 1，把所有的建筑都放在 group 4，把基地放在 group 0。"；"新造出来的兵自动加入"。
+- 查了 API（s2clientprotocol 的 `ActionUI`）：
+  - 编队命令（Set / Append / Recall）只作用在“当前选中”的单位上。
+  - 能选中单位的 UI 命令只有：全部部队（`select_army`，等于 F2）、空闲农民、幼虫、传送门。没有“选中所有建筑”或“选中基地”。
+  - 编队的内容可以读（`ObservationUI.groups`：编号、领头单位、数量），但不能直接写。
+- 所以：
+  - group 1（所有部队，新兵自动加入）做得到。办法是同一步里连发：
+    1. 把他当前的选中存进一个空闲的编队（例如 9）；
+    2. `select_army`；
+    3. 设为 group 1；
+    4. 召回 9，恢复他原来的选中。
+    - 代价：他的选中在那一帧里被改过又恢复，tab 子组的位置会回到第一组；编队 9 会被占用。要先做一个 spike 确认他察觉不到。
+  - group 4（建筑）、group 0（基地）：用现在的接口做不到。要选中建筑，只能开 feature layer，用屏幕坐标点选，而且建筑要在屏幕上；或者打开 `raw_affects_selection`，那样副驾每条命令都会改他的选中（S2 的结论，偏差 2）。
+- 和设计的冲突：S2 的通过标准之一是“bot 不改变人类的选中和编队”。这一项要 Steven 明确同意才做。
+
+
+### Phase 3：自动编队 `auto_group`（2026-11-22）
+
+**Steven 的决定**
+
+- 给他看了上一节查到的情况：只有 group 1（所有部队）做得到，而且会碰一下他的选中、占用编队 9。他选了 "Yes, group 1 only"。
+
+**spike**（无人值守，不用 realtime；脚本在 scratchpad，不进 git）
+
+- 只开 raw 接口时（`runs/spike-group-*`）：每个 UI 命令都返回 `Error`，`ui_data` 是空的。
+- 加一个很小的 feature layer（24×24，小地图 16×16）以后（`runs/spike-group-fl-20261122-174554`）：
+  - 4 个命令都成功；
+  - group 1 先是 4 个陆战队，加了 2 个掠夺者再做一次以后是 6 个；
+  - 当替身的选中（一个 SCV）每次都恢复了；编队 9 里是那个 SCV。
+
+**做了什么**
+
+- `copilot/control/auto_group.py`：有新的部队单位出现时，同一个请求里连发 4 个 UI 命令，在同一个 game loop 里执行：
+  1. 把他当前的选中存进 `temp_group`（9）；
+  2. `select_army`（等于 F2）；
+  3. 设为 `group`（1）；
+  4. 召回 9，恢复他原来的选中。
+- 什么算部队：不是建筑、不是农民（SCV、MULE 等），也不在 `auto_group.exclude` 里的单位。
+- 最多每 `min_interval_s`（2 秒）一次。期间出来的新兵等下一次一起加。
+- 不做的时候（等他下一步的选中再做）：
+  - 他什么都没选中：第 4 步会选中编队 9 里原来的东西；
+  - 选中了不是我们的单位（敌人、中立）：存不进编队。
+- 只在总开关开着时做；聊天 `!group on|off`，关着时状态行显示 `| group:off`，`!status` 也会报。
+- UI 命令也走 `CommandLedger`（`send_ui`），由 `BurnySink` 在 `flush()` 里作为一个 RequestAction 发出去。
+- 观测里新加了 `ui_groups`（编队 → 数量）和 `selection`（每个选中单位的归属）。
+- `copilot/runner.py` 的 `feature_layer_interface`：auto_group 开着时，在开局 join 的那一刻给 burnysc2 的 InterfaceOptions 加上 feature layer，开完局就还原。
+- 赛后摘要加一行 `auto group: army put in the group N times; steps waited (...)`。
+- 测试：
+  - 新加 `tests/test_auto_group.py`（9 个），`test_snapshot` 加 1 个；
+  - 测试用的 `Game` 默认带一个“人类选中了自己的单位”。
+  - pytest 一共 430 个，全部通过；ruff、mypy 都通过。
+- 新场景 `copilot scenario group`（`runs/scenario-group-20261122-175005`）：PASS。
+  - 场景先选中一个空闲 SCV，代替人类的选中。
+  - 4 秒：group 1 里 4 个；8.5 秒：group 1 里 7 个（4 个陆战队、2 个掠夺者、1 辆坦克）。
+  - 两次之后选中的都还是那个 SCV。
+- feature layer 的开销：
+  - `coach` 场景不用 realtime 跑，墙钟 17.1 秒，没开时是 17.0 秒；
+  - realtime 的沙盒（`runs/sandbox-20261122-175049`，1 波）：45.1 秒游戏时间里 501 步，每秒 11.1 步（game_step 2 时满速是 11.2）；`on_step` p95 2.4 ms。
+
+**与设计文档的偏差（守则 9）**
+
+66. **自动编队**（Steven 2026-11-22）：
+    - 设计里没有这一项，而且和 S2 的通过标准冲突：“bot 不改变人类的选中和编队”。Steven 明确要了 group 1，知道代价。
+    - 代价：
+      - 编队 1 被改写成所有部队；
+      - 编队 9 被拿来临时存选中，原来的内容没了；
+      - 他的选中在同一帧里被换掉又还原，tab 子组的位置会回到第一组；
+      - bot 的连接多开了一个小 feature layer。burnysc2 没有这个选项，是在开局那一刻替换它用的 InterfaceOptions。
+    - group 4（所有建筑）和 group 0（基地）做不到：API 没有能选中建筑的 UI 命令，只有 `select_army`、空闲农民、幼虫、传送门。
+
+**已知问题**
+
+- 人类那边能不能察觉，还没在真实对局里看过：选中闪一下、控制组栏里多出编队 9、音效。G3 下一局一起看。
+- 他什么都没选中的时候不会编，一直等到他选中自己的单位。开局就是这样。
+- 他自己把编队 1 改成一小队的话，下一个新兵出来时又会被改回所有部队。他要的就是这样，但可能会意外。
+
+
+### Phase 3：G3 第二局（2026-11-22），改了自动补给站、加了自动造农民、教练更安静，游戏换成中文
+
+**Steven 的第二局**（`runs/20261122-183337`）
+
+- 对 Medium 虫族，胜，游戏时间 649 秒。`on_step` p95 9.4 ms。Steven："GOOD, SO FAR"。
+- 自动补给站开着（auto），所以这一局也没量到“提前 5 秒提醒”。
+- 日志里看到的：
+  - 教练说了 91 句，平均 7 秒一句。上一局是 176 句，4 秒一句，退避起作用了。最多的一分钟（第 4 分钟）16 句。
+  - 自动编队做了 59 次，没有一次因为选中不对而等，部队最多 44 个。
+    - 8 分钟以后他有很多次对整支部队下命令，命令里的单位数正好等于部队数（43/43、45/45），他用了编队 1（或 F2）。
+    - 有 15 次，编之前编队 1 比部队少几个：那是 2 秒间隔里刚出来的兵，下一次编就加进去了。
+  - 造完补给站的 SCV 在下令后 23–26 秒回去采矿，也就是走过去加 21 秒建造。不再多等 6 秒。
+  - build 做完 15/16 步，步兵攻击一级没做；“落后了：工程站”说了 5 次。
+  - 兵营空闲时建议的兵：陆战队 23 次，寡妇雷 4 次，医疗运输机 1 次。
+  - **卡人口 5 次，一共 32 秒，都在 5:40 到 8:55 之间。** `auto_supply` 一次只造一个补给站，剩 6 人口才造。到了中期，几个兵营和工厂一起出兵，13–18 秒就把这 6 人口用完；补给站要 21 秒，再加上走过去的时间。每次都是：下令 → 约 13 秒后卡住 → 补给站造好 → 才下令造下一个。
+  - 轨道指挥部能量满了提醒 12 次，主城空闲（“补农民”）提醒 20 次。
+
+**Steven 选的改进**（给了他 4 个选项，他选了 3 个）："Smarter auto supply"、"Auto SCV production"、"Quieter coach"。没选 "Auto MULE"。
+
+**1. 自动补给站跟得上出兵速度**（`copilot/macro/auto_supply.py`）
+
+- 开局（人口上限低于 31）：照旧，一次一个，剩 3 人口时造。
+- 开局以后：
+  - 规则：剩余人口 + 8 ×（在路上的补给站） ≤ max(6, 速度 × 25 秒 + 2) 时，再造一个，最多同时 3 个在路上。
+  - “速度”是最近 30 秒、和最近 10 秒里人口上涨的速度，取大的那个，突然多出兵也能马上算进去。
+  - 25 秒是从下令到补给站造好：21 秒建造，加上走过去。
+- 已经下令、还没开工的补给站，位置先占着（`reserved`），bot 找位置时跳过它们，不会派第二个 SCV 去同一个地方。
+- 改的过程（`macro` 场景新加了 `load` 一段：调试给钱，兵越出越快，最快每 2 秒一个，也就是每秒 0.5 人口）：
+  1. 第一版是兵一下子就按满速出，剩 5 人口开始，卡了 15.4 秒。这种情况谁都救不了：补给站要 21 秒才造好。场景改成慢慢加速，像真实对局里一样。
+  2. 第二版卡 3.4 秒：速度是估出来的，加速时估得偏慢，margin 1 不够。
+  3. 试过按每个补给站各自的落地时间往前推算，反而在开局卡人口时一下造了 3 个，也没把空档补上，退回去了。
+  4. 定下来的是上面那条规则，开局以后 margin 用 2。`load` 一段卡人口 0.0 秒（`runs/scenario-macro-20261122-201853`），最多同时 2 个补给站在路上。
+- 新配置：`rate_window_s` 30、`lead_s` 25、`margin` 2、`max_depots` 3、`depot_supply` 8。
+
+**2. 自动造农民 `auto_worker`**（`copilot/macro/auto_worker.py`）
+
+- 主城（指挥中心、轨道、行星要塞）空闲 0.5 秒，农民（活着的加上正在造的）少于目标，钱够 50、人口至少剩 1 时，就造一个 SCV。
+  - 目标和教练的 `worker_idle` 一样：每个基地 16，每个气矿 3，最多 70。
+- 一次只造一个，不排队，不会把钱压在队列里。他照样可以在后面排升轨道或行星要塞。
+- 租约直接租主城：这是唯一一个租建筑的行为，`structures = True`。审核规则 0 原来不允许租建筑，现在要请求带 `structure` 才行。
+  - 造 SCV 的 ability 从 burnysc2 的 `TRAIN_INFO` 读。
+  - 5 秒内被人类命令过的主城不动（审核规则 4，`min_human_quiet_ms` 3000）。
+- 和别的自动运营一样有三档 off / remind / auto，默认 auto。聊天 `!scv off|remind|auto`；状态行显示 `scv:auto`；标签 `AI-scv`，黄色。
+- auto 档时，教练的“补农民”不说；remind 或 off 档时照常说。
+- `macro` 场景新加了 `scv` 一段：从能造的那一刻起，0.09 秒就开始造。
+
+**3. 教练更安静**
+
+- 四条可以等的提醒（`idle_production`、`worker_idle`、`bank_minerals`、`energy_ready`）加在一起，任何 60 秒里最多说 `coach.max_per_min`（6）句。
+- 被压下的那句不算说过，有空位了下一次评估就会说。
+- build 的步骤和人口的提醒不受这个限制。
+
+**4. 游戏里的文字是英文**
+
+- Steven 问："why my game text language is still english, I thought I changed to chinese already in game setting"。
+- 原因：
+  - 副驾启动 SC2 时绕过了 Battle.net，burnysc2 也不传语言参数。这时 SC2 的语言来自 `Documents\StarCraft II\Variables.txt` 里的 `localeidassets`、`localeiddata`，两个都是 `enUS`。
+  - SC2 每次启动都会重写这个文件，18:33:41 那次写的也是 enUS。
+  - 他在 Battle.net 里改的中文，只对从 Battle.net 启动的游戏有效。
+- 他同意以后，把这两项改成了 `zhCN`。
+  - 原文件备份为 `Variables.enUS-backup-20261122.txt`，在同一个文件夹里。
+  - 改之前确认 SC2 没在运行。
+- 然后无人值守跑了一次 `scenario group`（`runs/scenario-group-20261122-200038`）：
+  - 16 秒就开了局，没有下载，中文数据本来就装着；
+  - 结束后 SC2 重写的文件里还是 zhCN。
+  - 画面上是不是中文，要 Steven 下一局看。
+
+**测试**：新加的有 `auto_worker` 的 5 个、`auto_supply` 的 4 个、教练限流的 2 个、registry 的更新。pytest 一共 440 个，全部通过；ruff、mypy 都通过。
+
+**与设计文档的偏差（守则 9）**
+
+67. **`auto_supply` 按出兵速度造补给站**（Steven 2026-11-22，看了第二局的日志后选的）：
+    - 开局以后可以同时造多个补给站，按人口上涨的速度提前下令。
+    - 开局还是一次一个。
+68. **新行为 `auto_worker`**（Steven 2026-11-22）：
+    - 设计里没有，也是第一个租建筑的行为。
+    - 规则 0 改成：只有请求带 `structure` 的才能租建筑。
+69. **教练限流**：
+    - 设计第 8 节只有“全局最小间隔 2.5 秒”。
+    - 加了 `max_per_min`：四条低优先级的提醒加在一起，每分钟最多 6 句。
+
+**下一步（Steven 2026-11-22）**："after you review and commit, next steps consider how to support other 2 种族"，"and how to select different 战术"。也就是：审查并提交以后，考虑怎么支持另外两个种族，以及怎么选不同的战术。

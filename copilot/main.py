@@ -3,8 +3,10 @@
 copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
 copilot play [--race terran] [--vs zerg] [--difficulty Medium] [--map Simple64] [--config F]
+             [--build builds/terran_211.yaml]   the coach follows this build order
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N]
+copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot spike [sN]                     Phase 0 spikes
 """
 
@@ -63,7 +65,16 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         game["opponent"] = opponent
     if game:
         changes["game"] = game
-    return with_overrides(cfg, changes) if changes else cfg
+    if getattr(args, "build", None):
+        changes["coach"] = {"build": str(args.build)}
+    cfg = with_overrides(cfg, changes) if changes else cfg
+    if cfg.coach.build:  # fail now, not after SC2 has started
+        from copilot.coach.build_tracker import load_build
+
+        build = load_build(cfg.coach.build)
+        if build.race != cfg.game.race:
+            raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+    return cfg
 
 
 def _cmd_play(args: argparse.Namespace) -> int:
@@ -90,6 +101,7 @@ def _cmd_scenario(args: argparse.Namespace) -> int:
             gap=args.gap,
             drill=args.drill,
             effect=args.effect,
+            waves=args.waves,
         )
     )
 
@@ -110,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument("--difficulty", help="computer difficulty, e.g. Easy, Medium, Hard")
     play.add_argument("--map", help="map name (default: game.map, Simple64)")
     play.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    play.add_argument(
+        "--build", type=Path, help="build order for the coach, e.g. builds/terran_211.yaml"
+    )
 
     scenario = sub.add_parser("scenario", help="run an unattended scenario test")
     scenario.add_argument(
@@ -130,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     scenario.add_argument(
         "--effect", choices=["storm", "bile"], help="storm: which effect to cast (default storm)"
     )
+    scenario.add_argument("--waves", type=int, help="sandbox: stop after this many waves")
     scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")

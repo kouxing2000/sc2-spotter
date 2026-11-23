@@ -49,6 +49,14 @@ class Command:
 
 
 @dataclass(frozen=True, slots=True)
+class GroupAction:
+    """One UI action on the human's control groups (auto_group); sent by the ledger's sink."""
+
+    kind: str  # "set" (group := selection) | "recall" (selection := group) | "select_army"
+    group: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class IssuedCommand:
     tag: int
     command: Command
@@ -107,6 +115,7 @@ class LeaseRequest:
     min_human_quiet_loops: int = 0
     reason: str = ""  # what triggered it, for telemetry
     macro: bool = False  # counted against lease.macro_max_concurrent, not rule 5's army share
+    structure: bool = False  # may lease a building (auto_worker's townhalls)
 
 
 @dataclass
