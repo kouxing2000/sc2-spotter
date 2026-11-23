@@ -1,0 +1,77 @@
+# Terran settings (copilot.config.RaceConfig). The game facts (SCV, depots, command centers,
+# aliases) are in copilot/races/terran.py; the voice words in terran.zh.yaml. Loaded into
+# `races.terran`; an override file can change them under `races: { terran: ... }`.
+
+# `copilot play` without --build: opponent race -> build key (builds/terran/; random: fallback).
+# Steven: "how to select different 战术".
+default_builds: { zerg: 3rax, protoss: "111", terran: "211", random: "211" }
+
+# idle_production: the buildings it watches -> what to suggest when the build has no army
+# shares (the first the building can make and you can afford).
+suggest: { BARRACKS: [MARINE], FACTORY: [HELLION, WIDOWMINE], STARPORT: [VIKINGFIGHTER, MEDIVAC] }
+
+# energy_ready: caster -> energy (the line: energy.ORBITALCOMMAND in terran.zh.yaml)
+casters: { ORBITALCOMMAND: 50 }
+
+# Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout, which Steven uses.
+# All unverified: check each in the game before relying on it (G3). Structures: SCV first
+# (B = basic, V = advanced); morphs, add-ons, units and research: the building first.
+hotkeys:
+  SUPPLYDEPOT: B S
+  BARRACKS: B B
+  REFINERY: B R
+  COMMANDCENTER: B C
+  ENGINEERINGBAY: B E
+  BUNKER: B U
+  MISSILETURRET: B T
+  SENSORTOWER: B N
+  FACTORY: V F
+  STARPORT: V S
+  ARMORY: V A
+  GHOSTACADEMY: V G
+  FUSIONCORE: V C
+  ORBITALCOMMAND: O
+  PLANETARYFORTRESS: P
+  BARRACKSREACTOR: C
+  BARRACKSTECHLAB: X
+  FACTORYREACTOR: C
+  FACTORYTECHLAB: X
+  STARPORTREACTOR: C
+  STARPORTTECHLAB: X
+  MARINE: A
+  MARAUDER: D
+  REAPER: R
+  HELLION: E
+  WIDOWMINE: D
+  SIEGETANK: S
+  CYCLONE: C
+  VIKINGFIGHTER: V
+  MEDIVAC: D
+  LIBERATOR: N
+  STIMPACK: T
+  SHIELDWALL: C             # combat shield
+  PUNISHERGRENADES: G       # concussive shells
+  TERRANINFANTRYWEAPONSLEVEL1: E
+  TERRANINFANTRYARMORSLEVEL1: A
+  GHOST: G
+  THOR: T
+  HELLIONTANK: R
+  RAVEN: R
+  BANSHEE: E
+  BATTLECRUISER: B
+
+# ASCII names on screen; other units: the UnitTypeId name in title case
+labels:
+  SIEGETANK: Siege Tank
+  WIDOWMINE: Widow Mine
+  VIKINGFIGHTER: Viking
+  HELLIONTANK: Hellbat
+  BATTLECRUISER: Battlecruiser
+
+# Terran uses the shared behaviors / macro defaults in config/default.yaml as they are.
+
+# copilot autotest: leases each Terran behavior must take in a 5-minute game (seen in 3
+# realtime games: auto_worker 4, the 12 -> 16 SCVs; auto_supply 1, the opening depot;
+# idle_worker 1, its builder back to mining; auto_repair 16+, one autocast toggle per SCV)
+autotest:
+  min_acquires: { auto_worker: 4, auto_supply: 1, idle_worker: 1, auto_repair: 12 }

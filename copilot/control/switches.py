@@ -21,12 +21,20 @@ MACRO_IDS: tuple[str, ...] = ("idle_worker", "auto_repair", "auto_supply", "auto
 
 
 class SwitchBoard:
-    def __init__(self, cfg: Config) -> None:
+    def __init__(self, cfg: Config, macro_modes: dict[str, MacroMode] | None = None) -> None:
+        """`macro_modes`: the race's macro behaviors and their starting modes (the pipeline
+        passes those it built: Protoss has no auto_repair, and may have its own); None: the
+        shared MACRO_IDS from `cfg.macro`."""
         self.master = True
         by_id = cfg.behaviors.by_id()
         self._enabled = {bid: by_id[bid].enabled for bid in BEHAVIOR_IDS}
-        macro = cfg.macro.by_id()
-        self._modes: dict[str, MacroMode] = {mid: macro[mid].mode for mid in MACRO_IDS}
+        if macro_modes is None:
+            macro = cfg.macro.by_id()
+            macro_modes = {mid: macro[mid].mode for mid in MACRO_IDS}
+        self._modes: dict[str, MacroMode] = dict(macro_modes)
+
+    def has_mode(self, behavior_id: str) -> bool:
+        return behavior_id in self._modes
 
     def enabled(self, behavior_id: str) -> bool:
         """May the behavior take leases? Micro: its switch; macro: mode auto."""
@@ -35,7 +43,8 @@ class SwitchBoard:
         return self._enabled.get(behavior_id, False)
 
     def mode(self, behavior_id: str) -> MacroMode:
-        return self._modes[behavior_id]
+        """The mode; "off" for a macro behavior the race does not have."""
+        return self._modes.get(behavior_id, "off")
 
     def set_mode(self, behavior_id: str, mode: MacroMode) -> None:
         if behavior_id not in self._modes:

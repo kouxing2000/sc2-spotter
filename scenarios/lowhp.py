@@ -25,6 +25,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
+from copilot.races import supported
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import find_pathable, player, spawn_spot
 
@@ -72,7 +73,10 @@ class Trial:
 class LowHpScenario:
     def __init__(self, mode: str, trials: int) -> None:
         self.mode = mode
-        self.unit_type, self.expected, _ = MODES[mode]
+        self.unit_type, self.expected, race = MODES[mode]
+        # blink plays Protoss: until Protoss has a RaceProfile only the micro behaviors run (the
+        # copilot would refuse the race); once it has one, everything runs, as for lowhp.
+        self.micro_only = race not in supported()
         self.planned = trials
         self.trials: list[Trial] = []
         self.phase = "setup"

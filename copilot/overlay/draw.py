@@ -30,6 +30,9 @@ SHORT_NAMES = {
     "auto_repair": "repair",
     "auto_supply": "supply",
     "auto_worker": "scv",
+    # the races' own (Steven, 2026-11-22: "Yes, both"); built in copilot/races/<race>.py
+    "auto_chrono": "chrono",
+    "auto_inject": "inject",
 }
 STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
@@ -61,7 +64,9 @@ def status_line(
         parts.append(f"{SHORT_NAMES[behavior_id]}:{state}")
     line = f"Copilot {'ON' if master else 'OFF'} | {' '.join(parts)}"
     if modes:
-        line += " | " + " ".join(f"{SHORT_NAMES[m]}:{modes[m]}" for m in MACRO_IDS if m in modes)
+        # the shared ones first, then a race's own (by id: ASCII, S4)
+        order = [m for m in MACRO_IDS if m in modes] + [m for m in modes if m not in MACRO_IDS]
+        line += " | " + " ".join(f"{SHORT_NAMES.get(m, m)}:{modes[m]}" for m in order)
     line += f" | leased {leased}"
     if not coach:
         line += " | coach:off"

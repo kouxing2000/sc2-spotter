@@ -63,13 +63,14 @@ def test_rule3_coach_names_exist() -> None:
 
     from copilot.coach.messages import load_messages
 
-    messages = load_messages()
-    assert set(messages.energy) | set(messages.unit_names) <= set(UnitTypeId.__members__)
-    coach = load_config().coach
+    cfg = load_config()
     known = set(UnitTypeId.__members__) | set(UpgradeId.__members__)
-    assert set(coach.hotkeys) <= known
-    assert set(coach.energy_ready.casters) <= set(messages.energy)  # every caster has a line
-    assert set(coach.idle_production.structures) <= set(messages.unit_names)
+    for race, settings in cfg.races.items():  # config/races/<race>.yaml and <race>.zh.yaml
+        messages = load_messages(race=race)
+        assert set(messages.energy) | set(messages.unit_names) <= set(UnitTypeId.__members__)
+        assert set(settings.hotkeys) <= known
+        assert set(settings.casters) <= set(messages.energy)  # every caster has a line
+        assert set(settings.suggest) <= set(messages.unit_names)
 
 
 def test_rule3_ability_constants_are_the_named_abilities() -> None:
@@ -169,3 +170,27 @@ def test_rule5_on_step_path_writes_no_files(part: str) -> None:
 def test_raw_affects_selection_is_set_on_the_class() -> None:
     """Deviation 2: burnysc2 reads it once before join_game."""
     assert CopilotBot.raw_affects_selection is False
+
+
+def test_rule4_the_synthetic_human_is_the_one_test_only_exception() -> None:
+    """scenarios/synthetic_human.py orders own units outside the ledger on purpose (it plays
+    the human; deviation 72). The copilot itself never imports it, and it refuses to run
+    outside an unattended scenario."""
+    from types import SimpleNamespace
+
+    from scenarios.synthetic_human import NotATestRun, SyntheticHuman
+
+    importers = [
+        f"{p.relative_to(PACKAGE)}"
+        for p in sources()
+        if "synthetic_human" in p.read_text(encoding="utf-8")
+    ]
+    assert importers == []
+    for bot in (
+        SimpleNamespace(scenario=None, interactive=False),  # copilot play has no scenario
+        SimpleNamespace(scenario=object(), interactive=True),  # a human plays (sandbox, drill)
+    ):
+        with pytest.raises(NotATestRun):
+            SyntheticHuman(bot)  # type: ignore[arg-type]
+    rig = SyntheticHuman(SimpleNamespace(scenario=object(), interactive=False))  # type: ignore[arg-type]
+    assert rig.sent == []

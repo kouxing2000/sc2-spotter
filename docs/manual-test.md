@@ -412,8 +412,8 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 **命令**
 
-- `C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium --build builds/terran_211.yaml`
-- `--build` 是教练跟的 build order，用的是示例 `builds/terran_211.yaml`（人族 2-1-1）。不加 `--build` 的话，只有通用的提醒，没有“下一步”。
+- `C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium --build 211`
+- `--build` 是教练跟的 build order，用的是示例 `builds/terran/211.yaml`（key `211`，人族 2-1-1）。不加 `--build` 的话，只有通用的提醒，没有“下一步”。
 
 **开局先在聊天里打 `!supply remind`**
 
@@ -527,3 +527,39 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
   2. 打到一半 `!build 211`：已经造好的步骤不再提醒，从下一步接着说。
   3. `!army list`，再 `!army mech`：之后兵营 / 工厂空闲时，建议的兵换成机械化那一套。
 - 这三个 build 都是示例。你自己的 build：复制一个文件，改 `key`、`name`、`steps`、`army`，放进 `builds/` 就能用。
+
+
+## 早上的清单（Steven，2026-11-23）
+
+昨晚你不在，能自动测的都测了：`scenario cocontrol` 测抢回，`copilot autotest` 无人值守打整局，见 `docs/progress.md` 的“测试工具”一节。下面这些只有你能判断。闸门都还记成“自动测试通过，等 Steven 确认”。
+
+**0. 先批准提交**
+
+- 第 1 步（每个种族一套文件）和测试工具都还没提交：会话的权限检查拦下了 `git commit`。
+- 你看过以后，在分支 `claude/heuristic-bell-b1821e` 的那个会话里说“提交”就行。
+
+**1. 每个种族打一局**
+
+- 人族：`C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
+  - 不加 `--build`：人族打虫族跟 `3rax`。
+- 神族、虫族：等那两个会话做完，`play --race protoss` / `--race zerg`。
+  - 现在会直接报“not supported yet”，退出码 2。
+- 别的会话正在跑游戏时，`play` 会以退出码 4 结束，并说是谁在跑。等一下再开。
+
+**2. 只能凭感觉的**
+
+- 卡不卡：打的时候有没有顿一下（on_step 的数字看摘要，但感觉要你说）。
+- 看得清吗：Next / Make 两行字、状态行、单位头上的标签。
+- 副驾有没有碍事：
+  - 抢回来的单位有没有又被拉走；
+  - 编队命令（三个以上单位一起）有没有被打断；
+  - 自动编队有没有把你的选择弄乱；
+  - 语音是不是太吵。
+- 你自己做一遍抢回练习（单个抢回、编队命令、只选择不下命令），看跟 `cocontrol` 测的是不是一样。
+
+**3. G3 还差的一项：提前 5 秒提醒卡人口**
+
+- 开局在聊天里打 `!supply remind`：自动补给站只提醒，不自己造。
+- 故意晚造补给站。
+- 看“快卡人口了”是不是在真卡住（0 人口）之前至少 5 秒说的。
+- 赛后摘要里有一行 `supply warnings: ... warned >= 5 s ahead (leads: ...)`。

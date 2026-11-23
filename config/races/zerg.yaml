@@ -1,0 +1,3 @@
+# Zerg settings: NOT SUPPORTED YET (copilot/races/zerg.py has no PROFILE). The Zerg
+# session fills this in; see terran.yaml for the keys (copilot.config.RaceConfig): default_builds,
+# suggest, casters, hotkeys, labels, and behaviors: / macro: to replace shared defaults for Zerg.

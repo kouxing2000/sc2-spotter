@@ -30,6 +30,10 @@ whole build time, much longer than a lease), with restore "keep"; when the depot
 goes idle and idle_worker sends it back to mining.
 remind mode (Phase 3): auto_supply says nothing itself; the coach's supply_soon /
 supply_blocked rules speak whenever auto_supply is not on auto (copilot/coach/rules.py).
+
+The building, its order and the worker are the race's (`supply_item`, `supply_build`,
+`worker`, `mining` in copilot/races/<race>.py): Terran's depot, TERRANBUILD_SUPPLYDEPOT, SCV.
+A race whose supply is made differently subclasses this in its own module.
 """
 
 from __future__ import annotations
@@ -37,16 +41,12 @@ from __future__ import annotations
 import math
 from collections import deque
 
-from sc2.ids.ability_id import AbilityId
-
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
+from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
-TERRANBUILD_SUPPLYDEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
-GATHERING = frozenset({AbilityId.HARVEST_GATHER_SCV.value, AbilityId.HARVEST_RETURN_SCV.value})
-DEPOTS = frozenset({"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED"})
 ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
 RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
 MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
@@ -55,9 +55,12 @@ MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
 class AutoSupply(MacroBase):
     id = "auto_supply"
 
-    def __init__(self, cfg: AutoSupplyConfig) -> None:
-        super().__init__(cfg)
+    def __init__(self, cfg: AutoSupplyConfig, race: RaceProfile) -> None:
+        super().__init__(cfg, race)
         self.supply = cfg
+        self.build_ability = race.supply_build_id  # TERRANBUILD_SUPPLYDEPOT
+        self.depots = race.same_as(race.supply_item)  # SUPPLYDEPOT, SUPPLYDEPOTLOWERED
+        self.mining = race.mining_ids
         self.placement: Point | None = None  # filled in by the bot
         self.placement_wanted = False
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
@@ -95,18 +98,15 @@ class AutoSupply(MacroBase):
         unfinished = [
             u.position
             for u in snap.own.values()
-            if u.type_name in DEPOTS and u.build_progress < 1.0
+            if u.type_name in self.depots and u.build_progress < 1.0
         ]
-        ordered = sum(
-            1
-            for u in snap.own.values()
-            if any(o.ability_id == TERRANBUILD_SUPPLYDEPOT for o in u.orders)
-        )
+        build = self.build_ability
+        ordered = sum(1 for u in snap.own.values() if any(o.ability_id == build for o in u.orders))
         unseen = 0
         for tag, (loop, spot) in list(self._sent.items()):
             unit = snap.own.get(tag)
             has_order = unit is not None and any(
-                o.ability_id == TERRANBUILD_SUPPLYDEPOT for o in unit.orders
+                o.ability_id == self.build_ability for o in unit.orders
             )
             placed = any(distance(p, spot) < 1.0 for p in unfinished)
             age = snap.loop - loop
@@ -146,7 +146,7 @@ class AutoSupply(MacroBase):
         return [spot for _, spot in self._sent.values()]
 
     def builder(self, snap: Snapshot, spot: Point) -> UnitView | None:
-        mining = [u for u in self.workers(snap) if u.order and u.order.ability_id in GATHERING]
+        mining = [u for u in self.workers(snap) if u.order and u.order.ability_id in self.mining]
         empty = [u for u in mining if not u.is_carrying]
         pool = empty or mining
         return min(pool, key=lambda u: distance(u.position, spot)) if pool else None
@@ -171,7 +171,7 @@ class AutoSupply(MacroBase):
         spot, self.placement = self.placement, None  # used once; find a fresh one next time
         self._sent[unit.tag] = (snap.loop, spot)
         self.placement_wanted = False
-        return Command(TERRANBUILD_SUPPLYDEPOT, target_point=spot)
+        return Command(self.build_ability, target_point=spot)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued

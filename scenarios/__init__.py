@@ -3,7 +3,9 @@ debug commands on Simple64 and runs it unattended, without realtime.
 
 These modules are the test rig, not the copilot: they spawn units and order the opponent's units
 (under `debug_control_enemy`) directly. They never order our own units; those only move through
-the copilot's CommandLedger.
+the copilot's CommandLedger. One documented exception: `synthetic_human.py` orders our units
+the way the human does, outside the ledger on purpose, so that the copilot sees a human command
+(`scenario cocontrol`, `copilot autotest`; deviation 72). copilot/ never imports it.
 """
 
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
@@ -45,4 +47,15 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.sandbox",
         "realtime, you play: an army from the start and enemy waves every 40 s (G2 check)",
     ),
+    "cocontrol": (
+        "scenarios.cocontrol",
+        "a synthetic human takes back a lease: single, group order, selection, unleased unit",
+    ),
+    #
+    # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
+    #
+    #
+    #
+    # ---- Zerg scenarios: the Zerg session adds its entries below this line ----
+    #
 }

@@ -24,12 +24,14 @@ from copilot.pipeline import Copilot
 from copilot.snapshot import BaseInfo, GridTerrain, Point, SnapshotBuilder
 from copilot.telemetry.log import NullTelemetry, Telemetry
 
-DEPOT_SIZE = 2.0  # a depot's footprint is 2x2
 # Where to look for a depot spot when the nearest one is reserved for an SCV on its way.
 PLACEMENT_TRIES = ((0.0, 0.0), (4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0), (4.0, 4.0))
 
 
 class ScenarioHooks(Protocol):
+    """A scenario may also set `micro_only = True`: the copilot runs only its micro behaviors
+    (no macro, a silent coach), e.g. to test blink_back as Protoss before Protoss is supported."""
+
     async def on_start(self, bot: CopilotBot) -> None: ...
 
     async def on_step(self, bot: CopilotBot) -> None: ...
@@ -55,7 +57,8 @@ class CopilotBot(BotAI):
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.scenario = scenario
         self.sink = BurnySink(self)
-        self.copilot = Copilot(cfg, self.sink, self.telemetry)
+        micro_only = bool(getattr(scenario, "micro_only", False))
+        self.copilot = Copilot(cfg, self.sink, self.telemetry, micro_only=micro_only)
         self._builder = SnapshotBuilder()
         self._terrain = GridTerrain(self)
         self.result: Result | None = None
@@ -155,18 +158,18 @@ class CopilotBot(BotAI):
         near = self.depot_search_point(supply)
         started = time.perf_counter()
         reserved = supply.reserved()  # depots ordered but not started yet
+        size = supply.race.supply_footprint  # a depot is 2x2
         spot = None
         for dx, dy in PLACEMENT_TRIES:
             found = await self.find_placement(
-                UnitTypeId.SUPPLYDEPOT,
+                UnitTypeId[supply.race.supply_item],
                 near=Point2((near[0] + dx, near[1] + dy)),
                 max_distance=supply.supply.placement_distance,
                 random_alternative=False,
                 placement_step=2,
             )
             if found is not None and all(
-                abs(found.x - r[0]) >= DEPOT_SIZE or abs(found.y - r[1]) >= DEPOT_SIZE
-                for r in reserved
+                abs(found.x - r[0]) >= size or abs(found.y - r[1]) >= size for r in reserved
             ):
                 spot = found
                 break

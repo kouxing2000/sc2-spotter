@@ -1680,3 +1680,302 @@ Steven："next steps consider how to support other 2 种族"，"and how to selec
     - 设计第 8 节只有 `--build` 一个文件。
     - 现在加了 build 库、短名字、每个对局的默认、游戏里换 build 和换部队；build 文件格式多了 `key`、`vs`、`description`、`armies`。
     - 不加 `--build` 也会跟一个 build（对局的默认），不想跟就用 `--build none`。
+
+
+## 每个种族一套文件（Per-race files，2026-11-22）
+
+Steven："after commit, can you ask your parent agent to assign tasks of Protoss and Zerg support"，"let parent decide, maybe it can assign multiple agents to do it"。主会话把第 1 步交给这个会话：先把“种族资料”做成共用的结构，人族搬进去，神族、虫族先放空壳。之后神族、虫族各开一个会话，同时做，互不改同一个文件。
+
+**做了什么**
+
+- `copilot/races/`：每个种族一个模块，共用代码只通过 `copilot.races.get_race(name)` 拿种族资料。
+  - `base.py`：`RaceProfile`，种族的游戏事实，包括：
+    - 农民、采矿的 ability、主城、哪些主城造农民、气矿建筑；
+    - 人口建筑、造它的 ability、占地大小，`supply_providers`；
+    - 造完马上回去采矿的 build 指令（`quick_return_after`）、别名（`aliases`）；
+    - `macro`：这个种族有哪些自动运营行为，由它自己构造；
+    - `chat_words`：种族自己的 `!词`；`coach`：需要时换成种族自己的 Coach 子类。
+    - `problems()` 检查每个名字在 burnysc2 里有没有（守则 3）。
+  - `terran.py`：人族的 `PROFILE`，内容就是原来写死在代码和配置里的那些，行为不变。
+  - `protoss.py`、`zerg.py`：空壳，`PROFILE = None`。
+    - `get_race("protoss")` 抛 `RaceNotSupported`。
+    - `copilot play --race protoss` 在启动 SC2 之前就报错（退出码 2），不会不声不响地少了运营和教练。`random` 也一样。
+    - 空壳的说明里列了已经在 burnysc2 7.3.0 里查过的名字。
+- `config/races/<race>.yaml`：种族可调的设置（`copilot.config.RaceConfig`）。
+  - 键：`default_builds`、`suggest`（idle_production 看哪些建筑、没有部队份额时建议造什么）、`casters`、`hotkeys`、`labels`。
+  - 还有 `behaviors:` / `macro:`：玩这个种族时替换共用的默认值。例如神族可以在这里改 `macro.auto_supply.lead_s`（水晶塔的建造时间），不用改 `config/default.yaml`。
+  - 种族只有自己才有的设置（比如自动星空加速的配置）：在自己的模块里继承 `RaceConfig`，赋给 `SETTINGS`，读配置时就用它校验。
+  - 覆盖文件里可以写 `races: { terran: { ... } }`。
+- `config/races/<race>.zh.yaml`：种族的语音用词（`unit_names`、`energy`，也可以加 `names`、`reminders`），玩这个种族时合并到 `config/messages.zh.yaml` 上。
+- `builds/<race>/`：每个种族一个文件夹。
+  - 人族的三个示例 build 搬到 `builds/terran/211.yaml`、`3rax.yaml`、`111.yaml`；key 没变。
+  - 放错文件夹的 build（比如 `builds/terran/` 里放了虫族的）会报出来、跳过。
+  - `!build list` 现在按文件名排：111，211，3rax。
+- 共用代码改成读种族资料：
+  - `idle_worker`、`auto_supply`、`auto_worker`、`auto_repair`：构造时传 `RaceProfile`。
+  - 教练：农民、主城、气矿、人口建筑、别名、快捷键、标签、建议、施法单位，都从种族来。
+  - `bot.py`：放人口建筑的位置按种族的建筑和占地找。
+  - 开关：宏观行为的模式只给这个种族真有的行为。
+    - 神族打 `!repair auto` 会说“这个种族没有自动修理”，不会报错。
+    - 种族自己的 `!词` 由 `chat_words` 加进来。
+- `micro_only`：只开微操，没有运营，教练不说话。
+  - `scenario blink` 用它：玩神族测闪烁。等神族有了 `PROFILE`，它自己会变回全开。
+- Snapshot 的单位多了 `buffs`（自己单位的 BuffId 名字）。
+  - 两个种族多半都要用：星空加速看 `CHRONOBOOSTENERGYCOST`，注卵看 `QUEENSPAWNLARVATIMER`。
+  - 先加上，免得两个会话同时改 `snapshot.py`。
+
+**测试**
+
+- 新加：
+  - `tests/test_races.py`：所有种族共用的约定。
+    - 有 `PROFILE` 的种族：名字都在 burnysc2 里；主城真能造农民；自动运营行为都有标签、语音名字和 `!词`；默认 build 都存在；施法单位都有语音；能跑一局假游戏。
+    - 没有 `PROFILE` 的：`get_race`、`Copilot`、`copilot play` 都报错。
+    - 还测了 `micro_only`、种族覆盖、配置写错时报错、`chat_words`、Coach 子类。
+  - `tests/test_race_terran.py`：人族的值和搬家前一样。
+  - `tests/test_race_protoss.py`、`tests/test_race_zerg.py`：现在只测“还不支持”。
+  - `tests/test_snapshot.py`：`buffs`。
+- 原来的测试改成用新的位置：
+  - `CFG.coach.hotkeys` 改成 `CFG.race.hotkeys`；
+  - 行为构造时多传一个 `TERRAN`；
+  - build 路径改了；`!build list` 的顺序改了。
+- pytest 一共 498 个，全部通过；ruff、mypy 都通过。
+- 场景重跑：
+  - `macro` PASS：SCV 6.0 秒内去采矿、补给站、修理、0.09 秒造 SCV；加压时卡人口 0.0 秒。
+  - `coach` PASS：每条规则都说了；卡人口提前 24.1 秒提醒。
+  - `blink` PASS：神族，`micro_only`。
+
+**与设计文档的偏差（守则 9）**
+
+71. **种族资料分文件**（Steven 2026-11-22 要支持另外两个种族）：
+    - 设计第 10 节的配置里，人族的名字写在共用的段落里：
+      - `macro.*.units`、`idle_worker.quick_return_after`、`auto_worker.townhalls` / `gas_buildings`；
+      - `coach.default_builds` / `aliases` / `supply_providers` / `auto_supply_items` / `hotkeys` / `labels`；
+      - `idle_production.structures`、`worker_idle.worker` / `townhalls` / `gas_buildings`、`energy_ready.casters`。
+    - 现在这些键都没有了：
+      - 游戏事实搬到 `copilot/races/<race>.py`，不再能在配置里改；
+      - 可调的搬到 `config/races/<race>.yaml`（`idle_production.structures` 改名叫 `suggest`）。
+    - 写了旧键的覆盖文件会在启动时报错（未知键），要改成 `races: { terran: ... }`。
+    - `builds/` 分了种族文件夹。
+
+### 神族、虫族会话：各自能改哪些文件
+
+两个会话都从分支 `claude/heuristic-bell-b1821e` 上第 1 步的提交开始，各开自己的 worktree。
+
+**神族会话只改这些（可以新建）：**
+
+- `copilot/races/protoss.py`，或者新建的 `copilot/races/protoss_*.py`（神族自己的行为、Coach 子类）
+- `config/races/protoss.yaml`、`config/races/protoss.zh.yaml`
+- `builds/protoss/`
+- `tests/test_race_protoss.py`，或者新建的 `tests/test_race_protoss_*.py`
+- 新建的 `scenarios/protoss_*.py`
+- `docs/races/protoss.md`：神族的进度、偏差（编号 P1、P2……）、需要 Steven 做的人工步骤
+
+**虫族会话只改这些（可以新建）：**
+
+- `copilot/races/zerg.py`，或者新建的 `copilot/races/zerg_*.py`
+- `config/races/zerg.yaml`、`config/races/zerg.zh.yaml`
+- `builds/zerg/`
+- `tests/test_race_zerg.py`，或者新建的 `tests/test_race_zerg_*.py`
+- 新建的 `scenarios/zerg_*.py`
+- `docs/races/zerg.md`（偏差编号 Z1、Z2……）
+
+**共用文件里可以追加的，只有一处：**
+
+- `scenarios/__init__.py` 的 `SCENARIOS`：写在自己种族标好的那一行下面（“Protoss scenarios: ... below this line” / “Zerg scenarios: ...”）。两块之间隔了几行，两边合并不会冲突。
+
+**其他文件都不要改。**
+
+- 特别是：
+  - `copilot/races/base.py`、`copilot/races/__init__.py`；
+  - `copilot/config.py`、`config/default.yaml`、`config/messages.zh.yaml`；
+  - `copilot/pipeline.py`、`copilot/bot.py`、`copilot/snapshot.py`；
+  - `copilot/coach/`、`copilot/macro/`、`copilot/micro/`、`copilot/control/`；
+  - `tests/test_races.py`、`tests/fakes.py`、`CLAUDE.md`、`pyproject.toml`；
+  - `docs/progress.md`、`docs/manual-test.md`。
+- 需要共用代码加一个钩子时，先发消息给主会话，由一个会话统一改，不要两边各改一份。
+- 大多数情况不用改共用代码：
+  - 行为不一样：在自己的模块里继承共用的类（`AutoSupply`、`AutoWorker`、`IdleWorker`、`Coach`），由 `PROFILE.macro` / `PROFILE.coach` 用上。
+  - 数值不一样：写在自己 yaml 的 `macro:` / `behaviors:` 里。
+  - 自己的新行为：配置放在 `SETTINGS` 子类里，`!词` 放在 `chat_words` 里，语音名字放在 `<race>.zh.yaml` 的 `names` 里。
+
+**每个种族的测试怎么跑**
+
+- 神族：`uv run pytest tests/test_race_protoss.py tests/test_races.py`
+- 虫族：`uv run pytest tests/test_race_zerg.py tests/test_races.py`
+- `test_races.py` 是共用的约定：`PROFILE` 一填好，它就把这个种族当成“已支持”来检查，不用改它。
+- 提交前照守则 8 跑全部：`uv run ruff check . && uv run mypy copilot spikes scenarios && uv run pytest`。
+
+**G3**：见下一节“Steven 不在时做的决定”。
+
+**两个种族都要用的测试工具（下一节）**
+
+- 每局游戏自动拿机器锁（`copilot/game_lock.py`）。别的 worktree 正在跑游戏时，`copilot play` / `scenario` / `autotest` 立刻以退出码 4 结束，不启动 SC2。先做不要游戏的事，过一会儿再试，不要用 sleep 循环等。
+- 合成人类：`scenarios/synthetic_human.py`，自己的场景可以 `import` 来用，不要改它。
+- `copilot autotest --race <race>`：自己种族的门槛写在自己 yaml 的 `autotest:` 下，例如 `autotest: { min_acquires: { auto_chrono: 5 } }`。
+
+
+## Steven 不在时做的决定（2026-11-22 晚上）
+
+Steven 对主会话说过：
+- "I still step away, just try to make call based on what we have done for terrian"（我还不在，照人族那样做的来定）；
+- "I will step away for tonight, you have to figure out the testing strategy yourself"（今晚我不在，测试怎么做你们自己想）。
+
+下面这些是照这两句话、参照人族的做法定的，都等 Steven 回来确认：
+
+1. **自动星空加速、自动注卵：默认 auto。**
+   - 主会话问他：“For Protoss and Zerg, should the copilot auto-cast Chrono Boost and Queen injects?”他答："Yes, both"。
+   - 人族那边，他没要自动扔矿骡。
+   - 两个都要能切换 off / remind / auto，只通过租约和账本发指令；守则 7 的配置、单测、场景、ASCII 标签和颜色都要有。
+   - 做在各自种族的文件里：神族 `auto_chrono`（`!chrono`），虫族 `auto_inject`（`!inject`）。写法见 `copilot/races/protoss.py`、`zerg.py` 的说明。
+   - 状态行的短名字（`chrono`、`inject`）已经加在 `copilot/overlay/draw.py`。
+2. **提交：没有提交。**
+   - 主会话转达，本地分支上的提交不用每次等 Steven 批准。
+   - 但这个会话的权限检查拦下了 `git commit`，不能绕过去。
+   - 所以第 1 步和这一节的测试工具都还在工作区里，没有提交，要 Steven 批准。
+3. **G3：自动测试通过，等 Steven 确认。**
+   - 跟 G0、G1 一样定。
+   - 还有一项没量：卡人口要至少提前 5 秒提醒。
+     - `coach` 场景里提前了 24.1 秒，但真人对局里还没量。
+     - 下一局人工对局开 `!supply remind` 量（`docs/manual-test.md` 早上的清单）。
+   - 依据是 Steven 说的 "GOOD, SO FAR"。是他不在时定的。
+4. **晚上定的闸门，一律记成“自动测试通过，等 Steven 确认”，不写 PASS。**
+   - 【需人工】的步骤今晚用自动测试代替：co-control 场景、autotest。
+   - 只有人能判断的，留成早上的清单。
+5. `scenario cocontrol` 关掉 auto_supply 和 auto_worker：它们的租约会占满两个运营名额（规则 5），修理租约要排队。
+6. autotest 的门槛按今晚的人族对局定（下面“autotest 校准”）。
+
+## 测试工具：机器锁、合成人类、co-control 场景、autotest（2026-11-22 晚上）
+
+主会话按 Steven 的话（“测试怎么做你们自己想”）要的，两个种族的会话都会用，所以放进第 1 步。
+
+**机器锁 `copilot/game_lock.py`**
+
+- 整台机器同时只跑一局 SC2，不管哪个 worktree、哪个会话。
+- 启动 SC2 之前独占创建 `C:\Users\flash\.sc2-copilot-game.lock`，写进：谁（worktree 文件夹和命令）、pid、时间。游戏结束后删掉。
+- 被别人拿着：立刻报错，不等。`copilot play` / `scenario` / `autotest` 以退出码 4 结束，SC2 不启动。
+- 30 分钟没更新的锁算过期，可以拿走。拿着锁的进程每 60 秒在后台线程里碰一下文件，所以 40 分钟的长局不会被当成过期。这些都不在 on_step 里（守则 5）。
+- 一个命令跑好几局（`banelings --compare`、`autotest --games 3`）：整个命令拿一次锁，局与局之间别人插不进来。
+- 只删自己的锁（文件里有 token）。
+- 测试从不碰真的锁：`tests/conftest.py` 把它指到临时文件。
+
+**合成人类 `scenarios/synthetic_human.py`**
+
+- 用 raw API 给自己的单位下命令，就像人一样：
+  - 一条 `ActionRawUnitCommand` 带上所有单位的 tag 和 `queue_command`，三个以上单位就是框选的编队命令；
+  - 也能只做选择：选全部部队、调出控制组、选空闲农民。
+- 故意不经过 CommandLedger，所以 IntentDetector 把它当成人的命令。S3 的结论：人和 bot 的命令在观察里一样，只有账本分得出。
+- 守则 4 唯一的例外，只用于测试：
+  - 不在 `scenario` 里（`bot.scenario` 为空）、或者是有人在玩的局（`interactive`），它拒绝创建；
+  - `copilot/` 里没有任何代码引用它（`tests/test_rules_static.py` 检查）；
+  - 不模拟键鼠（守则 6）。
+- 第一版用 burnysc2 的 `do()`。MOVE 被拆成每个单位一条，编队命令变成了三次单兵抢回。改成自己发一条 raw action。
+
+**`copilot scenario cocontrol [--trials N]`**：抢回练习的自动版（不是 realtime）
+
+- 用 auto_repair 的修理租约：把指挥中心打到一半血，副驾拉一个采矿的 SCV 去修，租约最长 30 秒。修理租约期间，合成人类每轮做四件事：
+  - `single`：右键这个 SCV 去点矿。
+    - 要立刻放（3 步以内 human_override）；
+    - 3 秒 HUMAN_COOLDOWN，期间不能再被租。
+  - `group`：这个 SCV 加两个采矿的一起移动（≥ 3 个）。
+    - 租约要保留（group_orders_kept +1，不算抢回）；
+    - bot 要重发修理（group_order_reasserts +1）；
+    - 修完以后要恢复编队命令（SCV 走向人点的位置）。
+  - `select`：只选择，不下命令。租约不动，不算抢回。
+  - `unleased`：移动一个没被租的 SCV。租约都不变，这个 SCV 5 秒内（idle_worker 的 min_human_quiet_ms）不能被租。
+- 每轮报的计数和 `banelings --drill` 一样：人抢回几次、编队命令保留几次；另外加了 bot 重发几次、被覆盖的人类命令几次。
+- 结果：`--trials 3` 一共 12 轮，全部 PASS。
+  - `single`：放开要 2 步，冷却 2.95 秒；
+  - `group`：保留 1 次，重发 2 次，租约结束 0.09 秒后恢复编队命令；
+  - `select`、`unleased`：都是 0 次抢回、0 次编队。
+- 调试中发现两件事，都是对的行为：
+  - 停在原地、开着自动修理的 SCV 会自己修，副驾就不派修理租约了。所以每轮结束时，合成人类把它动过的 SCV 送回去采矿。
+  - 运营名额（规则 5）被造补给站、造 SCV 占着时，修理要排队。所以场景里关掉了这两个。
+
+**`copilot autotest`**：无人值守的整局
+
+- 命令：`copilot autotest --race terran --vs zerg --difficulty Medium [--build KEY] --games N [--fast] [--minutes M]`。
+- 没人玩，只开副驾的自动行为，对电脑打 `autotest.minutes`（5）分钟的游戏时间，然后 bot 离开。为什么是 5 分钟，见下面“autotest 校准”。
+  - 默认 realtime；`--fast` 不开 realtime，用来快速冒烟，这时不检查 on_step。
+- 一个只读的探针（不发命令）记下：
+  - `min_workers` 里那几分钟的农民数（另外，游戏打得够久的话，也记 4、6、8 分钟的，只报告、不检查）；
+  - 空闲农民秒数（每一步没有命令的农民数乘时间，加起来）。
+- 每局检查：
+  - 没有错误；
+  - on_step p95 < 20 ms（只在 realtime）；
+  - 账本 refused 0、echoes_missing 0；
+  - 空闲农民秒数、卡人口秒数；
+  - `min_workers` 里那几分钟的农民数（2、4 分钟）；
+  - 每个行为至少租了几次（`min_acquires`，种族可以加自己的，比如 auto_chrono、auto_inject）。
+- 门槛在 `config/default.yaml` 的 `autotest:`；种族自己 yaml 的 `autotest:` 可以替换。
+- 结果在 `runs/autotest/<时间>/`：每局一个文件夹，`results.jsonl`（每局一行），`results.txt`（每局一行摘要），`thresholds.json`。
+
+**与设计文档的偏差（守则 9）**
+
+72. **今晚的测试工具**（Steven 不在，“测试怎么做你们自己想”）：
+    - 设计里没有合成人类、co-control 场景、autotest 和机器锁。
+    - 合成人类是守则 4 唯一的、只用于测试的例外，原因和限制见上。
+    - 守则 2 的人工步骤没有省掉：早上的清单（`docs/manual-test.md`）还要 Steven 做；自动测试只是先把能自动查的查了。
+
+**新测试**
+
+- `tests/test_game_lock.py`（8 个）、`tests/test_autotest.py`（13 个）、`tests/conftest.py`；
+- `tests/test_rules_static.py`：合成人类只用于测试；
+- `tests/test_races.py`：状态行显示种族自己的行为。
+- pytest 一共 520 个，全部通过；ruff、mypy 都通过。
+
+
+### autotest 校准（2026-11-22 晚上，人族，realtime）
+
+**第一轮：先用猜的门槛，每局 8.5 分钟**
+
+- 打了 3 局：对虫族 Medium 2 局，对神族 Medium 1 局。
+- 结果在 `runs/autotest/20261122-215249`、`20261122-220711`。
+- 3 局都没打到 8 分钟：6.1、7.5、7.7 分钟时基地就被拆光了。没人造兵，Medium 的第一波进攻在 5.9 分钟以后。
+- 数据：
+  - on_step p95：1.6–1.9 ms；
+  - 账本：refused 0，echoes_missing 0；
+  - 空闲农民：0.1–0.4 农民·秒；
+  - 农民数：4 分钟 16 个，6 分钟 15–16 个。一片矿 16 个是 auto_worker 的目标（16 个矿位，加每个气矿 3 个；没造气矿）。
+- 卡人口 11.7–17.1 秒，其中两种：
+  - 开局 5.8–6.7 秒：100 块钱的补给站在第 13 秒下令，第 36 秒造好；人口在第 30 秒到 15/15；
+  - 剩下的是最后基地被拆、人口上限从 23 掉到 8 的时候。
+
+**门槛（`config/default.yaml` 的 `autotest:`，人族的租约次数在 `config/races/terran.yaml`）**
+
+| 项 | 门槛 | 看到的 |
+| --- | --- | --- |
+| 每局时长 | 5 分钟（第一波进攻以前） | 进攻在 5.9 分钟以后 |
+| on_step p95（只在 realtime） | < 20 ms | 1.6–1.9 ms |
+| 账本 refused / echoes_missing | 0 / 0 | 0 / 0 |
+| 空闲农民 | ≤ 10 农民·秒 | 0.1–0.4 |
+| 卡人口 | ≤ 8 秒 | 5.5–6.8（只有开局） |
+| 农民数 | 2 分钟、4 分钟都 ≥ 16 | 16、16 |
+| 人族租约次数 | auto_worker ≥ 4，auto_supply ≥ 1，idle_worker ≥ 1，auto_repair ≥ 12 | 4、1、1、16 |
+
+- 6、8 分钟的农民数：对 Medium 无人值守测不了，打不到那时候。
+  - 游戏打得够久就会报告。
+  - 要检查的话：`--difficulty VeryEasy --minutes 8.5`，并在覆盖文件里写 `autotest: { min_workers: { 4: 16, 6: 16, 8: 16 } }`。
+
+**第二轮：用定好的门槛，每局 5 分钟**
+
+- 又打了同样的 3 局，3 局都 PASS（`runs/autotest/20261122-221821`、`20261122-222908`）：
+  - p95 1.67–1.72 ms；
+  - refused 0，missing 0；
+  - 空闲 0.1 农民·秒；
+  - 卡人口 5.5–6.8 秒；
+  - 农民 2 分钟 16、4 分钟 16；
+  - 租约 auto_repair 16、auto_supply 1、auto_worker 4、idle_worker 1。
+- 结果写“Defeat”：5 分钟时 bot 自己离开，算输。
+
+**发现（没改，等 Steven 定）**
+
+- 开局每局都卡 5.5–6.8 秒人口。
+- 原因：开局的规则是剩 3 人口、有 100 块钱时造补给站。第一个补给站第 13 秒才下令，SCV 又一直在造，第 30 秒就满了 15/15。
+- 下令早一点，或者先停一个 SCV，就能不卡。这会改开局的运营，等 Steven 定要不要。
+
+**这一节的测试命令**
+
+- `copilot autotest --race terran --vs zerg --difficulty Medium --games 2`
+- `copilot autotest --race terran --vs protoss --difficulty Medium --games 1`
+- 冒烟：`copilot autotest --fast --minutes 2`（几十秒，不检查 on_step）。
+- 抢回：`copilot scenario cocontrol --trials 3`。

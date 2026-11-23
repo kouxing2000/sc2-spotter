@@ -23,16 +23,18 @@ from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.rules import Coach
 from copilot.coach.voice import NullSpeaker, Speaker
-from copilot.config import Config, MacroMode
+from copilot.config import Config, MacroMode, RaceConfig
 from copilot.control.auto_group import AutoGroup
-from copilot.control.chat import ControlAction, hotkey_action, parse_chat
-from copilot.control.switches import SwitchBoard
+from copilot.control.chat import MACRO_WORDS, ControlAction, hotkey_action, parse_chat
+from copilot.control.switches import MACRO_IDS, SwitchBoard
 from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease
+from copilot.macro.base import MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
+from copilot.races import RaceProfile, get_race
 from copilot.snapshot import Snapshot, distance
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.summary import RunStats, percentiles
@@ -59,14 +61,32 @@ class Copilot:
         messages: Messages | None = None,
         build: BuildOrder | None = None,
         library: Library | None = None,
+        micro_only: bool = False,
     ) -> None:
+        """The race played (cfg.game.race) must have a RaceProfile (copilot/races/): a race
+        without one raises RaceNotSupported here, before the game starts. `micro_only`: only
+        the micro behaviors, no macro and a silent coach, for any race (a scenario that tests
+        micro with a race the copilot does not support yet: `scenario blink`)."""
+        self.race: RaceProfile | None = None if micro_only else get_race(cfg.game.race)
+        cfg = cfg.for_race()  # the race's behaviors / macro overrides (config/races/)
         self.cfg = cfg
         self.speaker: Speaker = speaker if speaker is not None else NullSpeaker()
-        self.messages = messages if messages is not None else load_messages()
+        self.messages = messages if messages is not None else load_messages(race=cfg.game.race)
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.stats = RunStats()
-        self.switches = SwitchBoard(cfg)
-        self.behaviors = behaviors if behaviors is not None else build_behaviors(cfg)
+        if behaviors is None:
+            self.behaviors = build_behaviors(cfg, self.race)
+            built = {
+                b.id: b.macro_cfg.mode for b in self.behaviors.values() if isinstance(b, MacroBase)
+            }
+            # the shared ones in their usual order (!status, overlay), then the race's own
+            order = [m for m in MACRO_IDS if m in built] + [m for m in built if m not in MACRO_IDS]
+            self.switches = SwitchBoard(cfg, {m: built[m] for m in order})
+        else:  # tests: the shared switches
+            self.behaviors = behaviors
+            self.switches = SwitchBoard(cfg)
+        words = self.race.chat_words if self.race is not None else {}
+        self.macro_words = {**MACRO_WORDS, **words}
         self.manager = LeaseManager(cfg.lease, step_loops=cfg.game.game_step, on_event=self.event)
         self.ledger = CommandLedger(
             sink, self.manager.is_leased, cfg.lease.ledger_match_loops, on_event=self.event
@@ -78,7 +98,12 @@ class Copilot:
             build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
-        self.coach = Coach(cfg.coach, self.messages, build=build)
+        coach_class = (self.race.coach if self.race is not None else None) or Coach
+        # micro_only may play a race without settings (random): an empty RaceConfig then
+        settings = cfg.race if self.race is not None else cfg.races.get(cfg.game.race)
+        self.coach = coach_class(
+            cfg.coach, self.messages, self.race, settings or RaceConfig(), build=build
+        )
         self.library = library if library is not None else load_library()
         mine = self.library.for_race(cfg.game.race)
         self.coach.also_want(
@@ -122,9 +147,14 @@ class Copilot:
             say(self.messages.switched(action.target, on), urgent=True)
         elif action.kind == "mode" and action.target is not None and action.mode is not None:
             mode = cast(MacroMode, action.mode)
-            self.switches.set_mode(action.target, mode)
-            on = mode == "auto"
-            say(self.messages.mode_changed(action.target, mode), urgent=True)
+            if self.switches.has_mode(action.target):
+                self.switches.set_mode(action.target, mode)
+                on = mode == "auto"
+                say(self.messages.mode_changed(action.target, mode), urgent=True)
+            else:  # e.g. !repair as Protoss: the race has no such behavior
+                on = None
+                name = self.messages.name(action.target)
+                say(self.messages.reminder("not_for_race").format(name=name), urgent=True)
         elif action.kind == "voice":
             on = self.speaker.muted if action.on is None else action.on
             self.speaker.muted = not on
@@ -277,7 +307,7 @@ class Copilot:
         master_was_on = self.switches.master
         self._apply_switches(snap)
         for message in snap.chat:
-            action = parse_chat(message)
+            action = parse_chat(message, self.macro_words)
             if action is not None:
                 self._apply_control(action, "chat", snap)
         for name in hotkeys:
@@ -302,8 +332,8 @@ class Copilot:
             actions, record = self.auto_group.step(snap)
             if actions and self.ledger.send_ui(actions) and record is not None:
                 self.event("auto_group", loop=snap.loop, **record)
-        modes = dict(self.switches.modes())
-        for reminder in self.coach.step(snap, modes["auto_supply"], modes["auto_worker"]):
+        modes = self.switches
+        for reminder in self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker")):
             self.speaker.say(
                 reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
             )

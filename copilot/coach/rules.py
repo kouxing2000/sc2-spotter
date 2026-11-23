@@ -26,6 +26,12 @@ Steven, 2026-11-22 (Phase 3 requirements in docs/progress.md):
   - a cap (game 3: up to 16 lines in a minute): the `capped` rules together say at most
     `max_per_min` lines in any 60 s; a held-back line is not counted as said, so it comes
     back at the next evaluation once there is room
+
+By race (docs/progress.md, deviation 71): the worker, its townhalls, the gas and supply
+buildings and the aliases come from the RaceProfile (copilot/races/<race>.py); what
+idle_production watches and suggests (`suggest`), the casters, the hotkeys and the screen labels
+from its RaceConfig (config/races/<race>.yaml). A race whose rules differ subclasses Coach in
+its own module (RaceProfile.coach).
 """
 
 from __future__ import annotations
@@ -38,7 +44,8 @@ from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, Buil
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages
 from copilot.coach.voice import full_text
-from copilot.config import CoachConfig, CoachRuleConfig
+from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
+from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
 
 Line = tuple[str, str | None]  # words, hotkeys
@@ -61,12 +68,21 @@ class Coach:
         self,
         cfg: CoachConfig,
         messages: Messages,
+        race: RaceProfile | None,
+        settings: RaceConfig,
         facts: GameFacts | None = None,
         build: BuildOrder | None = None,
     ) -> None:
+        """`race` None (micro_only): the coach is off and stays quiet."""
         self.cfg = cfg
         self.messages = messages
-        self.enabled = cfg.enabled
+        self.race = race
+        self.settings = settings
+        self.hotkeys = settings.hotkeys
+        self.aliases: dict[str, list[str]] = (
+            {k: list(v) for k, v in race.aliases.items()} if race is not None else {}
+        )
+        self.enabled = cfg.enabled and race is not None
         self.facts = facts if facts is not None else GameFacts()
         self.build = build
         self._first: Snapshot | None = None  # the game's first snapshot (start counts)
@@ -81,7 +97,7 @@ class Coach:
         self._streak: dict[str, int] = {}  # rule -> times fired while its condition held
         self._capped_times: deque[float] = deque()  # when capped rules spoke, last 60 s
         self.held_back = 0
-        self.trains = train_table(cfg.idle_production.structures)
+        self.trains = train_table(settings.suggest)
         self._train_ability = {
             u: t.ability for table in self.trains.values() for u, t in table.items()
         }
@@ -93,8 +109,10 @@ class Coach:
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
         self._completed: list[BuildStep] = []  # build steps done, not yet drained
+        # supply buildings (no townhalls: a CC takes about 71 s and would silence supply_soon)
+        self._supply_providers = sorted(race.supply_providers) if race is not None else []
         self._providers = {
-            name for p in cfg.supply_providers for name in (p, *cfg.aliases.get(p, []))
+            name for p in self._supply_providers for name in (p, *self.aliases.get(p, []))
         }
 
     def _tracker(self, build: BuildOrder | None) -> BuildTracker | None:
@@ -104,7 +122,7 @@ class Coach:
         return BuildTracker(
             build,
             self.facts,
-            c.aliases,
+            self.aliases,
             c.build_next.supply_ahead,
             c.build_next.time_ahead_s,
             start=self._first,
@@ -157,7 +175,7 @@ class Coach:
         """Every `interval_s` of game time: the reminders that fire now, highest priority first."""
         if self._first is None:
             self._first = snap
-        if snap.time < self._next_eval:
+        if self.race is None or snap.time < self._next_eval:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
         auto_supply = auto_supply_mode == "auto"
@@ -219,7 +237,8 @@ class Coach:
     # ------------------------------------------------------------ state kept between steps
 
     def _track_idle(self, snap: Snapshot) -> None:
-        watched = set(self.cfg.idle_production.structures) | set(self.cfg.worker_idle.townhalls)
+        trainers = self.race.worker_trainers if self.race is not None else frozenset()
+        watched = set(self.settings.suggest) | set(trainers)
         idle_now = {u.tag for u in snap.own.values() if u.type_name in watched and self._is_idle(u)}
         self._idle_since = {tag: self._idle_since.get(tag, snap.time) for tag in idle_now}
 
@@ -255,7 +274,7 @@ class Coach:
 
     def provider_on_the_way(self, snap: Snapshot) -> bool:
         creation = {
-            self.facts.creation[p] for p in self.cfg.supply_providers if p in self.facts.creation
+            self.facts.creation[p] for p in self._supply_providers if p in self.facts.creation
         }
         for u in snap.own.values():
             if u.type_name in self._providers and u.build_progress < 1.0:
@@ -277,7 +296,7 @@ class Coach:
             return None  # blocked: supply_blocked says it
         choices = []
         for u in snap.own.values():
-            if u.type_name not in c.structures or not self._is_idle(u):
+            if u.type_name not in self.settings.suggest or not self._is_idle(u):
                 continue
             if self._idle_for(u, snap.time) < c.idle_s:
                 continue
@@ -291,7 +310,7 @@ class Coach:
         text = self.messages.reminder("idle_production").format(
             name=self.messages.unit_name(building), unit=self.messages.unit_name(unit)
         )
-        return text, self.cfg.hotkeys.get(unit)
+        return text, self.hotkeys.get(unit)
 
     def suggest(self, building: UnitView, snap: Snapshot) -> str | None:
         """The unit this idle building should make now, or None when it can make nothing."""
@@ -309,9 +328,7 @@ class Coach:
 
         options = [u for u in self.army if can(u)]
         if not options:
-            fallback = [
-                u for u in self.cfg.idle_production.structures.get(building.type_name, []) if can(u)
-            ]
+            fallback = [u for u in self.settings.suggest.get(building.type_name, []) if can(u)]
             return fallback[0] if fallback else None
         counts = {u: self.army_count(u, snap) for u in self.army}
         total, weight = sum(counts.values()), sum(self.army.values())
@@ -324,7 +341,7 @@ class Coach:
 
     def army_count(self, unit: str, snap: Snapshot) -> int:
         """Own units of this type (sieged tanks, burrowed mines count) plus those in production."""
-        names = {unit, *self.cfg.aliases.get(unit, [])}
+        names = {unit, *self.aliases.get(unit, [])}
         ability = self._train_ability.get(unit)
         count = 0
         for u in snap.own.values():
@@ -338,7 +355,7 @@ class Coach:
         if self._suggested is None:
             return
         unit, building = self._suggested
-        keys = self.cfg.hotkeys.get(unit)
+        keys = self.hotkeys.get(unit)
         self.make_line = (
             f"Make: {self.label(unit)}"
             + (f" [{keys}]" if keys else "")
@@ -347,12 +364,16 @@ class Coach:
         self._make_until = snap.time + self.cfg.make_line_s
 
     def label(self, type_name: str) -> str:
-        return self.cfg.labels.get(type_name, type_name.title())
+        return self.settings.labels.get(type_name, type_name.title())
 
     def _worker_idle(self, snap: Snapshot) -> Line | None:
-        c = self.cfg.worker_idle
+        c, race = self.cfg.worker_idle, self.race
+        if race is None:
+            return None
         bases = [
-            u for u in snap.own.values() if u.type_name in c.townhalls and u.build_progress >= 1.0
+            u
+            for u in snap.own.values()
+            if u.type_name in race.worker_trainers and u.build_progress >= 1.0
         ]
         idle = [u for u in bases if self._is_idle(u) and self._idle_for(u, snap.time) >= c.idle_s]
         if not idle:
@@ -360,15 +381,16 @@ class Coach:
         gases = sum(
             1
             for u in snap.own.values()
-            if u.type_name in c.gas_buildings and u.build_progress >= 1.0
+            if u.type_name in race.gas_buildings and u.build_progress >= 1.0
         )
         target = min(c.max_workers, c.per_base * len(bases) + c.per_gas * gases)
-        workers = sum(1 for u in snap.own.values() if u.type_name == c.worker and snap.alive(u.tag))
+        worker = race.worker
+        workers = sum(1 for u in snap.own.values() if u.type_name == worker and snap.alive(u.tag))
         if workers >= target:
             return None
-        if c.worker in self.facts.costs and not self._affordable(c.worker, snap):
+        if worker in self.facts.costs and not self._affordable(worker, snap):
             return None
-        return self.messages.reminder("worker_idle"), self.cfg.hotkeys.get(c.worker)
+        return self.messages.reminder("worker_idle"), self.hotkeys.get(worker)
 
     def _bank_minerals(self, snap: Snapshot) -> Line | None:
         since = self._bank_since
@@ -377,7 +399,7 @@ class Coach:
         return None
 
     def _energy_ready(self, snap: Snapshot) -> Line | None:
-        casters = self.cfg.energy_ready.casters
+        casters = self.settings.casters
         ready = sorted(
             u.type_name
             for u in snap.own.values()
@@ -395,7 +417,7 @@ class Coach:
         if step.index in self._announced:
             return None
         self._announced.add(step.index)
-        return self.messages.build_line("build_next", step.say), self.cfg.hotkeys.get(step.item)
+        return self.messages.build_line("build_next", step.say), self.hotkeys.get(step.item)
 
     def _build_behind(self, snap: Snapshot) -> Line | None:
         status = self.status
@@ -404,19 +426,21 @@ class Coach:
         if not status.due or status.due_for_s <= self.cfg.build_behind.behind_s:
             return None
         step = status.current
-        return self.messages.build_line("build_behind", step.say), self.cfg.hotkeys.get(step.item)
+        return self.messages.build_line("build_behind", step.say), self.hotkeys.get(step.item)
 
     # ------------------------------------------------------------ build helpers
 
     def _skipper(self, auto_supply: bool) -> Callable[[BuildStep], bool]:
-        items = set(self.cfg.auto_supply_items)
+        """Build steps the coach leaves to auto_supply while it is on auto (Steven: auto supply
+        is enough): the race's supply building; not announced, counted as done."""
+        items = {self.race.supply_item} if self.race is not None else set()
         return lambda step: auto_supply and step.item in items
 
     def _next_line(self, status: BuildStatus) -> str | None:
         step = status.current
         if step is None:
             return "Build done" if self.tracker is not None else None
-        keys = self.cfg.hotkeys.get(step.item)
+        keys = self.hotkeys.get(step.item)
         text = f"Next: {step.label}" + (f" [{keys}]" if keys else "") + f" {step.when()}"
         return text + "  BEHIND" if status.due_for_s > self.cfg.build_behind.behind_s else text
 
@@ -438,9 +462,10 @@ class Coach:
 
     def wanted_units(self) -> set[str]:
         """UnitTypeId names whose creation ability or cost the rules use (for GameFacts)."""
-        c = self.cfg
-        names = set(c.supply_providers) | {c.worker_idle.worker}
-        for structure, units in c.idle_production.structures.items():
+        names = set(self._supply_providers)
+        if self.race is not None:
+            names.add(self.race.worker)
+        for structure, units in self.settings.suggest.items():
             names |= {structure, *units}
         for table in self.trains.values():
             names |= set(table)

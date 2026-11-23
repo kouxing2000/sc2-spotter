@@ -20,12 +20,14 @@ from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach, Reminder
 from copilot.config import load_config, with_overrides
 from copilot.overlay.draw import status_line
+from copilot.races import get_race
 from copilot.snapshot import OrderView, Snapshot, UnitView
 from copilot.telemetry.summary import RunStats, format_summary
 
 CFG = load_config()
-MSG = load_messages()
-EXAMPLE = Path(__file__).resolve().parents[1] / "builds" / "terran_211.yaml"
+TERRAN = get_race("terran")
+MSG = load_messages(race="terran")
+EXAMPLE = Path(__file__).resolve().parents[1] / "builds" / "terran" / "211.yaml"
 
 BUILD_DEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 BUILD_BARRACKS = AbilityId.TERRANBUILD_BARRACKS.value
@@ -81,7 +83,7 @@ def busy_cc(tag: int = 100) -> UnitView:
 
 def make_coach(changes: dict[str, Any] | None = None, build: BuildOrder | None = None) -> Coach:
     cfg = with_overrides(CFG, {"coach": changes}) if changes else CFG
-    return Coach(cfg.coach, MSG, FACTS, build)
+    return Coach(cfg.coach, MSG, TERRAN, cfg.race, FACTS, build)
 
 
 def fired(coach: Coach, s: Snapshot, mode: str = "remind") -> list[str]:
@@ -242,7 +244,7 @@ def test_example_build_loads_and_counts_steps() -> None:
     assert build.steps[4].time_s == 105.0 and build.steps[4].when() == "@1:45"
     assert {"STIMPACK", "TERRANINFANTRYWEAPONSLEVEL1", "SHIELDWALL"} == build.upgrade_items()
     assert all(s.label.isascii() for s in build.steps)
-    assert set(build.unit_items()) <= set(CFG.coach.hotkeys)  # every step has its hotkey
+    assert set(build.unit_items()) <= set(CFG.race.hotkeys)  # every step has its hotkey
 
 
 def test_build_next_says_the_step_and_its_hotkeys_once() -> None:
@@ -488,7 +490,7 @@ ARMY_FACTS = GameFacts(
 
 def army_coach(army: dict[str, float] | None = None) -> Coach:
     build = BuildOrder("t", "terran", (), tuple((army or {}).items()))
-    return Coach(CFG.coach, MSG, ARMY_FACTS, build if army else None)
+    return Coach(CFG.coach, MSG, TERRAN, CFG.race, ARMY_FACTS, build if army else None)
 
 
 def idle_suggestion(

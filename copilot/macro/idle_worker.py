@@ -2,8 +2,9 @@
 
 Target: the nearest finished townhall with free mineral slots (assigned < ideal harvesters, the
 counts burnysc2's `distribute_workers` also uses), else the nearest townhall; then the mineral
-field nearest to the SCV among those within MINERAL_RADIUS of that townhall. One
-HARVEST_GATHER_SCV per lease; restore "keep" (it carries on mining).
+field nearest to the SCV among those within MINERAL_RADIUS of that townhall. One gather order
+(the race's `gather`, HARVEST_GATHER_SCV) per lease; restore "keep" (it carries on mining).
+The worker, the townhalls and `quick_return_after` are the race's (copilot/races/<race>.py).
 
 An SCV the human ordered within `min_human_quiet_ms` (5 s) is left alone (rule 4): it may be
 parked on purpose. Constructing SCVs are never idle (rule 0). An SCV within `escort_radius` of
@@ -29,9 +30,9 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import IdleWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, mech_army, nearest
+from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
-HARVEST_GATHER_SCV = AbilityId.HARVEST_GATHER_SCV.value
 # Human orders that park an SCV when they target the ground (or nothing).
 PARKING = frozenset(
     a.value
@@ -51,15 +52,16 @@ QUICK_GRACE_S = 1.0
 class IdleWorker(MacroBase):
     id = "idle_worker"
 
-    def __init__(self, cfg: IdleWorkerConfig) -> None:
-        super().__init__(cfg)
+    def __init__(self, cfg: IdleWorkerConfig, race: RaceProfile) -> None:
+        super().__init__(cfg, race)
         self.idle_cfg = cfg
+        self.gather = race.gather_id  # HARVEST_GATHER_SCV for Terran
         self.idle_loops = seconds_to_loops(cfg.idle_s)
         self.idle_since: dict[int, int] = {}
         self._observed_loop = -1
         self.park_loops = seconds_to_loops(cfg.human_park_s)
         self.parked_at: dict[int, int] = {}  # SCV tag -> loop of the human order that parked it
-        self.quick = frozenset(AbilityId[name].value for name in cfg.quick_return_after)
+        self.quick = race.quick_return_ids
         self.quick_grace = seconds_to_loops(QUICK_GRACE_S)
         self.building_at: dict[int, int] = {}  # SCV tag -> last loop with a quick build order
         self.seen: set[int] | None = None  # workers seen before (None: no step yet)
@@ -88,7 +90,7 @@ class IdleWorker(MacroBase):
         for u in snap.own.values():
             if u.type_name in self.unit_types and u.order and u.order.ability_id in self.quick:
                 self.building_at[u.tag] = snap.loop
-        mech = [m.position for m in mech_army(snap)]
+        mech = [m.position for m in mech_army(snap)] if self.race.escorts else []
         idle = {
             u.tag
             for u in self.workers(snap)
@@ -149,7 +151,7 @@ class IdleWorker(MacroBase):
         if lease.last_issued is not None:
             return None
         mineral = self.mineral_for(unit, snap)
-        return Command(HARVEST_GATHER_SCV, target_tag=mineral) if mineral is not None else None
+        return Command(self.gather, target_tag=mineral) if mineral is not None else None
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued

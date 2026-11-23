@@ -20,6 +20,7 @@ from typing import Any
 
 from copilot.bot import CopilotBot, ScenarioHooks
 from copilot.config import REPO_ROOT, Config, dump_yaml
+from copilot.game_lock import game_lock
 from copilot.preflight import require
 from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.summary import format_summary
@@ -99,15 +100,30 @@ def run_copilot_game(
     print_summary: bool = True,
     interactive: bool = False,
 ) -> GameOutcome:
-    """Preflight (exit code 3 when SC2 or the map is missing), then one game against the
-    configured Computer opponent."""
+    """Preflight (exit code 3 when SC2 or the map is missing), the machine-wide game lock
+    (copilot/game_lock.py), then one game against the configured Computer opponent."""
+    require(cfg.game.map)
+    console_safe()
+    with game_lock():  # GameLockHeld: another game runs on this machine; SC2 is not started
+        return _run_locked(
+            cfg, realtime, run_prefix, scenario, game_time_limit, print_summary, interactive
+        )
+
+
+def _run_locked(
+    cfg: Config,
+    realtime: bool,
+    run_prefix: str,
+    scenario: ScenarioHooks | None,
+    game_time_limit: int | None,
+    print_summary: bool,
+    interactive: bool,
+) -> GameOutcome:
     from sc2 import maps
     from sc2.data import Difficulty, Race
     from sc2.main import run_game
     from sc2.player import Bot, Computer
 
-    require(cfg.game.map)
-    console_safe()
     run_dir = new_run_dir(run_prefix)
     (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")

@@ -1,0 +1,23 @@
+# Terran voice words, merged onto config/messages.zh.yaml when you play Terran.
+energy:
+  ORBITALCOMMAND: 可以扔矿骡
+unit_names:
+  MARINE: 陆战队
+  MARAUDER: 掠夺者
+  REAPER: 死神
+  GHOST: 幽灵
+  HELLION: 恶火
+  HELLIONTANK: 恶蝠
+  WIDOWMINE: 寡妇雷
+  SIEGETANK: 坦克
+  CYCLONE: 飓风
+  THOR: 雷神
+  VIKINGFIGHTER: 维京
+  MEDIVAC: 医疗运输机
+  LIBERATOR: 解放者
+  RAVEN: 渡鸦
+  BANSHEE: 女妖
+  BATTLECRUISER: 大和
+  BARRACKS: 兵营
+  FACTORY: 工厂
+  STARPORT: 星港

@@ -14,6 +14,9 @@ human can still queue an orbital or planetary upgrade behind it. A townhall the 
 within `min_human_quiet_ms` is left alone (rule 4), e.g. one he just cancelled.
 remind mode: auto_worker says nothing itself; the coach's worker_idle speaks whenever
 auto_worker is not on auto (as with auto_supply and supply_soon).
+The townhalls that train the worker and the gas buildings are the race's
+(`worker_trainers`, `gas_buildings`); a race without such townhalls (Zerg: larva) writes its
+own auto_worker.
 """
 
 from __future__ import annotations
@@ -24,10 +27,11 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import AutoWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
+from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
 
 
-def train_ability(townhall: str, worker: str = "SCV") -> int | None:
+def train_ability(townhall: str, worker: str) -> int | None:
     info = TRAIN_INFO.get(UnitTypeId[townhall], {}).get(UnitTypeId[worker])
     return info["ability"].value if info is not None else None  # type: ignore[union-attr]
 
@@ -36,12 +40,17 @@ class AutoWorker(MacroBase):
     id = "auto_worker"
     structures = True  # it leases townhalls
 
-    def __init__(self, cfg: AutoWorkerConfig) -> None:
-        super().__init__(cfg)
+    def __init__(self, cfg: AutoWorkerConfig, race: RaceProfile) -> None:
+        super().__init__(cfg, race)
         self.worker_cfg = cfg
+        self.gas_buildings = race.gas_buildings
         self.idle_loops = seconds_to_loops(cfg.idle_s)
         self.idle_since: dict[int, int] = {}
-        self.trains = {t: a for t in cfg.townhalls if (a := train_ability(t)) is not None}
+        self.trains = {
+            t: a
+            for t in sorted(race.worker_trainers)
+            if (a := train_ability(t, race.worker)) is not None
+        }
         self._train_ids = set(self.trains.values())
 
     def halls(self, snap: Snapshot) -> list[UnitView]:
@@ -54,21 +63,16 @@ class AutoWorker(MacroBase):
     def target(self, snap: Snapshot) -> int:
         """The townhalls' and refineries' ideal_harvesters (0 once mined out); without that
         number (it is 0 everywhere), per_base / per_gas."""
-        c = self.worker_cfg
+        c, gas = self.worker_cfg, self.gas_buildings
         sites = [
             u
             for u in snap.own.values()
-            if (u.type_name in self.trains or u.type_name in c.gas_buildings)
-            and u.build_progress >= 1.0
+            if (u.type_name in self.trains or u.type_name in gas) and u.build_progress >= 1.0
         ]
         ideal = sum(u.ideal_harvesters for u in sites)
         if ideal > 0:
             return min(c.max_workers, ideal)
-        gases = sum(
-            1
-            for u in snap.own.values()
-            if u.type_name in c.gas_buildings and u.build_progress >= 1.0
-        )
+        gases = sum(1 for u in snap.own.values() if u.type_name in gas and u.build_progress >= 1.0)
         return min(c.max_workers, c.per_base * len(self.halls(snap)) + c.per_gas * gases)
 
     def worker_count(self, snap: Snapshot) -> int:

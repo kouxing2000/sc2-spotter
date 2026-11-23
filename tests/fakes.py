@@ -167,12 +167,17 @@ class Game:
     previous step echo back in the observation (S3: same tag, ability, target and loop), and a
     command becomes the unit's order (STOP makes it idle). Units do not move by themselves."""
 
-    def __init__(self, cfg: Config | None = None, step_loops: int | None = None) -> None:
+    def __init__(
+        self, cfg: Config | None = None, step_loops: int | None = None, micro_only: bool = False
+    ) -> None:
+        """`cfg.game.race` picks the race (Terran by default); `micro_only` as in Copilot."""
         self.cfg = cfg or config()
         self.sink = FakeSink()
         self.telemetry = MemoryTelemetry()
         self.speaker = RecordingSpeaker()
-        self.copilot = Copilot(self.cfg, self.sink, self.telemetry, speaker=self.speaker)
+        self.copilot = Copilot(
+            self.cfg, self.sink, self.telemetry, speaker=self.speaker, micro_only=micro_only
+        )
         self.step_loops = step_loops or self.cfg.game.game_step
         self.loop = 100
         self.step_index = 0

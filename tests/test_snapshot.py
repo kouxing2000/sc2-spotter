@@ -103,3 +103,38 @@ def test_control_groups_and_the_selection_owner_come_from_ui_data() -> None:
     assert SnapshotBuilder().take(fake_bot([], ui=single), 3, OpenTerrain()).selection == (1,)
     none = SnapshotBuilder().take(fake_bot([]), 3, OpenTerrain())
     assert none.selection == () and none.ui_groups == {}
+
+
+def test_own_buffs_by_name() -> None:
+    """Per-race behaviors read these (chrono on a nexus, an injected hatchery): own units only."""
+    from sc2.ids.buff_id import BuffId
+
+    from copilot.snapshot import _unit_view
+
+    class Nexus:
+        tag = 300
+        type_id = SimpleNamespace(name="NEXUS")
+        position3d = SimpleNamespace(x=30.0, y=30.0, z=10.0)
+        radius = 2.75
+        health_percentage = 1.0
+        is_structure = True
+        is_flying = False
+        is_burrowed = False
+        is_constructing_scv = False
+        facing = 0.0
+        orders = ()
+        can_attack_ground = False
+        ground_range = 0.0
+        shield = 1000.0
+        build_progress = 1.0
+        assigned_harvesters = 12
+        ideal_harvesters = 16
+        is_carrying_resource = False
+        is_mechanical = False
+        health_max = 1000.0
+        energy = 50.0
+        has_add_on = False
+        buffs = frozenset({BuffId.CHRONOBOOSTENERGYCOST})
+
+    assert _unit_view(Nexus(), own=True).buffs == {"CHRONOBOOSTENERGYCOST"}  # type: ignore[arg-type]
+    assert _unit_view(Nexus(), own=False).buffs == frozenset()  # type: ignore[arg-type]

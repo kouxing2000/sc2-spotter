@@ -5,6 +5,8 @@ copilot keytest [--seconds 30]         show how each mouse button / key press is
 copilot play [--race terran] [--vs zerg] [--difficulty Medium] [--map Simple64] [--config F]
              [--build KEY|FILE|none]   the coach's build (default: the matchup's)
 copilot builds                         list the build orders (keys for --build and !build)
+copilot autotest [--race R] [--vs Z] [--difficulty D] [--build KEY] [--games N] [--fast]
+                                       unattended games, each summary checked (copilot/autotest.py)
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
@@ -16,6 +18,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -67,13 +70,13 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
     if game:
         changes["game"] = game
     cfg = with_overrides(cfg, changes) if changes else cfg
-    if getattr(args, "command", None) == "play":  # choose now, not after SC2 has started
+    if getattr(args, "command", None) in ("play", "autotest"):  # choose now, before SC2
         from copilot.coach.library import choose_build
+        from copilot.races import get_race
 
+        get_race(cfg.game.race)  # RaceNotSupported (a ValueError): protoss, zerg, random for now
         choice = str(args.build) if getattr(args, "build", None) else cfg.coach.build
-        build = choose_build(
-            choice, cfg.game.race, cfg.game.opponent.race, cfg.coach.default_builds
-        )
+        build = choose_build(choice, cfg.game.race, cfg.game.opponent.race, cfg.default_builds())
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
         cfg = with_overrides(cfg, {"coach": {"build": build.path if build else None}})
@@ -97,9 +100,10 @@ def _cmd_builds(args: argparse.Namespace) -> int:
     for b in library.builds:
         vs = "any" if len(b.vs) >= 4 else ",".join(b.vs)
         print(f"{b.key:8} {b.race:8} {vs:26} {len(b.steps):5}  {b.description}")
-    for race, table in cfg.coach.default_builds.items():
-        pairs = ", ".join(f"vs {opp}: {key}" for opp, key in table.items())
-        print(f"default ({race}, coach.default_builds): {pairs}")
+    for race, table in cfg.default_builds().items():
+        if table:
+            pairs = ", ".join(f"vs {opp}: {key}" for opp, key in table.items())
+            print(f"default ({race}, config/races/{race}.yaml): {pairs}")
     for problem in library.problems:
         print(f"not loaded: {problem}")
     print("use: copilot play --build KEY (or none); in game: !build list, !build KEY, !army list")
@@ -154,6 +158,20 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument(
         "--build", help="build key (copilot builds), a build file, or none (default: the matchup's)"
     )
+    auto = sub.add_parser(
+        "autotest", help="unattended games with the copilot alone, each summary checked"
+    )
+    auto.add_argument("--race", help="the copilot's race (default: game.race)")
+    auto.add_argument("--vs", help="computer race: zerg, terran, protoss, random")
+    auto.add_argument("--difficulty", help="computer difficulty (default: game's, Medium)")
+    auto.add_argument("--map", help="map name (default: game.map, Simple64)")
+    auto.add_argument("--build", help="build key or file the coach follows (default: matchup's)")
+    auto.add_argument("--games", type=int, default=1, help="how many games (default 1)")
+    auto.add_argument(
+        "--fast", action="store_true", help="no realtime: a quick smoke run (p95 not checked)"
+    )
+    auto.add_argument("--minutes", type=float, help="game minutes per game (autotest.minutes)")
+    auto.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     builds = sub.add_parser("builds", help="list the build orders and the matchup defaults")
     builds.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
@@ -195,13 +213,32 @@ def main(argv: list[str] | None = None) -> int:
         from copilot.control.hotkeys import run_keytest
 
         return run_keytest(_load(args).hotkeys, args.seconds)
-    if args.command == "play":
-        return _cmd_play(args)
     if args.command == "builds":
         return _cmd_builds(args)
-    if args.command == "scenario":
-        return _cmd_scenario(args)
+    if args.command in ("play", "scenario", "autotest"):
+        command = {"play": _cmd_play, "scenario": _cmd_scenario, "autotest": _cmd_autotest}
+        return _with_game_lock(command[args.command], args)
     return _cmd_spike(args.id)
+
+
+def _cmd_autotest(args: argparse.Namespace) -> int:
+    from copilot.autotest import run_autotest
+
+    cfg = _load(args)
+    return run_autotest(cfg, games=args.games, realtime=not args.fast, minutes=args.minutes)
+
+
+def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
+    """One SC2 game at a time on this machine (copilot/game_lock.py): held for the whole
+    command, so a scenario's several games run back to back; busy: EXIT_BUSY, SC2 not started."""
+    from copilot.game_lock import EXIT_BUSY, GameLockHeld, game_lock
+
+    try:
+        with game_lock():
+            return command(args)
+    except GameLockHeld as e:
+        print(f"[copilot] {e}", file=sys.stderr)
+        return EXIT_BUSY
 
 
 if __name__ == "__main__":

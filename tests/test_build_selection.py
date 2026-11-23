@@ -16,7 +16,7 @@ from copilot.control.chat import ControlAction, parse_chat
 from copilot.snapshot import OrderView
 
 CFG = config()
-DEFAULTS = CFG.coach.default_builds
+DEFAULTS = CFG.default_builds()
 ONE_STEP = {"race": "terran", "steps": [{"supply": 14, "item": "BARRACKS", "say": "x"}]}
 
 
@@ -78,7 +78,7 @@ def test_key_defaults_to_the_file_name_and_vs_to_all(tmp_path: Path) -> None:
 def test_choose_by_key_path_none_and_the_matchup_default() -> None:
     by_key = choose_build("3rax", "terran", "protoss", DEFAULTS)
     assert by_key is not None and by_key.key == "3rax"  # an explicit choice wins
-    by_path = choose_build("builds/terran_211.yaml", "terran", "zerg", DEFAULTS)
+    by_path = choose_build("builds/terran/211.yaml", "terran", "zerg", DEFAULTS)
     assert by_path is not None and by_path.key == "211"
     assert choose_build("none", "terran", "zerg", DEFAULTS) is None
     picks = {opp: choose_build(None, "terran", opp, DEFAULTS) for opp in ("zerg", "protoss")}
@@ -89,9 +89,9 @@ def test_choose_by_key_path_none_and_the_matchup_default() -> None:
 
 
 def test_an_unknown_key_says_which_exist() -> None:
-    with pytest.raises(ValueError, match=r"no terran build with key 'nope' \(there are: 211, 111"):
+    with pytest.raises(ValueError, match=r"key 'nope' \(there are: 111, 211, 3rax"):
         choose_build("nope", "terran", "zerg", DEFAULTS)
-    with pytest.raises(ValueError, match=r"coach.default_builds"):
+    with pytest.raises(ValueError, match=r"config/races/terran\.yaml default_builds"):
         choose_build(None, "terran", "zerg", {"terran": {"zerg": "gone"}})
 
 
@@ -117,9 +117,9 @@ def test_cli_lists_builds_and_play_picks_one(
     assert cli.main(["play", "--build", "none"]) == 0
     names = [Path(str(p)).name if p else None for p in seen]
     assert names == [
-        "terran_vs_zerg_3rax.yaml",
-        "terran_vs_protoss_111.yaml",
-        "terran_211.yaml",
+        "3rax.yaml",
+        "111.yaml",
+        "211.yaml",
         None,
     ]
     assert "[copilot] build: 3rax" in capsys.readouterr().out
@@ -155,8 +155,8 @@ def test_build_list_switch_unknown_and_off() -> None:
     game = game_with("211")
     game.chat = ["!build list"]
     game.tick()
-    assert game.speaker.lines[-1] == ("可选的开局：211，111，3rax", True)
-    assert game.copilot.coach.make_line == "Builds: 211 | 111 | 3rax   (!build KEY)"
+    assert game.speaker.lines[-1] == ("可选的开局：111，211，3rax", True)
+    assert game.copilot.coach.make_line == "Builds: 111 | 211 | 3rax   (!build KEY)"
     game.chat = ["!build 3rax"]
     game.tick()
     assert game.copilot.coach.build is not None and game.copilot.coach.build.key == "3rax"

@@ -9,7 +9,8 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !group on|off                      auto_group: all army in control group 1
   !build list|KEY|off                the coach's build order: list, switch, none
   !army list|NAME                    the build's army mix (its armies: section)
-  !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36)
+  !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36);
+                                     a race may add words (RaceProfile.chat_words)
   !status                            say the current switch states
 
 S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
@@ -18,6 +19,7 @@ messages can carry leading spaces, so they are stripped.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 # chat word -> behavior id (and the hotkey action names in config/default.yaml)
@@ -47,8 +49,9 @@ class ControlAction:
     mode: str | None = None  # for "mode": off | remind | auto
 
 
-def parse_chat(message: str) -> ControlAction | None:
-    """The action a chat message asks for; None when it is not a `!` command."""
+def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> ControlAction | None:
+    """The action a chat message asks for; None when it is not a `!` command. `macro_words`:
+    MACRO_WORDS plus the race's own (RaceProfile.chat_words)."""
     text = message.strip()
     if not text.startswith("!"):
         return None
@@ -62,8 +65,8 @@ def parse_chat(message: str) -> ControlAction | None:
         return ControlAction("status")
     if len(args) == 1 and head in ("build", "army"):
         return ControlAction(head, target=args[0], text=text)
-    if len(args) == 1 and head in MACRO_WORDS and args[0] in MODES:
-        return ControlAction("mode", target=MACRO_WORDS[head], mode=args[0])
+    if len(args) == 1 and head in macro_words and args[0] in MODES:
+        return ControlAction("mode", target=macro_words[head], mode=args[0])
     if len(args) == 1 and args[0] in ON_OFF:
         on = ON_OFF[args[0]]
         if head == "voice":

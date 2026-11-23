@@ -32,20 +32,21 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.config import AutoRepairConfig, RestoreMode, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.auto_supply import GATHERING
 from copilot.macro.base import WORKERS, MacroBase
+from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
-EFFECT_REPAIR_SCV = AbilityId.EFFECT_REPAIR_SCV.value
+EFFECT_REPAIR_SCV = AbilityId.EFFECT_REPAIR_SCV.value  # Terran only (copilot/races/terran.py)
 STEP_SEEN_LOOPS = 6  # a repair assignment not stepped for this long has lost its lease
 
 
 class AutoRepair(MacroBase):
     id = "auto_repair"
 
-    def __init__(self, cfg: AutoRepairConfig) -> None:
-        super().__init__(cfg)
+    def __init__(self, cfg: AutoRepairConfig, race: RaceProfile) -> None:
+        super().__init__(cfg, race)
         self.repair = cfg
+        self.mining = race.mining_ids
         self.toggled: set[int] = set()  # SCVs we turned repair autocast on for
         self.human_toggled: set[int] = set()  # never touch these
         self.repairing: dict[int, int] = {}  # SCV tag -> target tag, for active repair leases
@@ -107,7 +108,7 @@ class AutoRepair(MacroBase):
             if self.repairers_of(target.tag, snap) >= self.repair.repairers_per_target:
                 continue
             free = [u for u in scvs if u.tag not in self._planned]
-            mining = [u for u in free if u.order is not None and u.order.ability_id in GATHERING]
+            mining = [u for u in free if u.order is not None and u.order.ability_id in self.mining]
             escorts = [
                 u
                 for u in free

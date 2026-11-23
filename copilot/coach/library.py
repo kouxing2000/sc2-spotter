@@ -1,12 +1,14 @@
-"""The build library (Steven, 2026-11-22: "how to select different 战术"): every `builds/*.yaml`,
-found by its short `key`.
+"""The build library (Steven, 2026-11-22: "how to select different 战术"): every build file under
+`builds/`, one folder per race (`builds/terran/`, `builds/protoss/`, `builds/zerg/`), found by
+its short `key`.
 
   copilot builds                 lists them
   copilot play --build 3rax      by key (or a file path); --build none: no build
-  copilot play                   the matchup's default (coach.default_builds)
+  copilot play                   the matchup's default (config/races/<race>.yaml default_builds)
   !build list / !build 3rax / !build off      in game (copilot/pipeline.py)
 
-A file that does not load is reported and left out, so one broken file does not stop a game.
+A file that does not load is reported and left out, so one broken file does not stop a game;
+so is a file in a race's folder that is for another race.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from copilot.coach.build_tracker import BuildOrder, load_build, resolve_path
-from copilot.config import REPO_ROOT
+from copilot.config import RACE_NAMES, REPO_ROOT
 
 BUILDS_DIR = REPO_ROOT / "builds"
 NO_BUILD = "none"
@@ -42,17 +44,22 @@ class Library:
 def load_library(folder: Path = BUILDS_DIR) -> Library:
     library = Library()
     seen: dict[tuple[str, str], str] = {}
-    for path in sorted(folder.glob("*.yaml")):
+    for path in sorted(folder.rglob("*.yaml")):
+        name = path.relative_to(folder).as_posix()
         try:
             build = load_build(path)
         except (ValueError, OSError) as e:
-            library.problems.append(f"{path.name}: {e}")
+            library.problems.append(f"{name}: {e}")
+            continue
+        race_folder = path.parent.name if path.parent != folder else None
+        if race_folder in RACE_NAMES and build.race != race_folder:
+            library.problems.append(f"{name}: a {build.race} build in builds/{race_folder}/")
             continue
         other = seen.get((build.race, build.key))
         if other is not None:
-            library.problems.append(f"{path.name}: key {build.key!r} is also used by {other}")
+            library.problems.append(f"{name}: key {build.key!r} is also used by {other}")
             continue
-        seen[(build.race, build.key)] = path.name
+        seen[(build.race, build.key)] = name
         library.builds.append(build)
     return library
 
@@ -61,8 +68,9 @@ def choose_build(
     choice: str | None, race: str, opponent: str, defaults: dict[str, dict[str, str]]
 ) -> BuildOrder | None:
     """What `play` follows: `choice` (a key or a file path; "none": nothing), else the
-    matchup's default from `coach.default_builds` (race -> opponent -> key), else nothing.
-    Raises ValueError for a choice that names no build."""
+    matchup's default (race -> opponent -> key: `Config.default_builds()`, from each
+    config/races/<race>.yaml), else nothing. Raises ValueError for a choice that names no
+    build."""
     if choice is not None and choice.strip().lower() == NO_BUILD:
         return None
     if choice:
@@ -80,5 +88,5 @@ def choose_build(
         return None
     build = load_library().find(key, race)
     if build is None:
-        raise ValueError(f"coach.default_builds: no {race} build with key {key!r}")
+        raise ValueError(f"config/races/{race}.yaml default_builds: no {race} build {key!r}")
     return build

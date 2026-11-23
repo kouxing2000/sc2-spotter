@@ -1,0 +1,8 @@
+# Protoss voice words (NOT SUPPORTED YET: the Protoss session fills this in), merged onto
+# config/messages.zh.yaml when you play Protoss. Keys: energy, unit_names, names, reminders.
+energy:
+  NEXUS: 星空加速
+unit_names:
+  GATEWAY: 传送门
+  ROBOTICSFACILITY: 机械台
+  STARGATE: 星门

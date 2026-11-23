@@ -7,26 +7,26 @@ three differences:
   - its mode is off / remind / auto: in auto it acts; in remind `remind(snap)` returns the key of
     a voice line (config/messages.zh.yaml), at most once per `remind_cooldown_s`
   - its restore is usually "keep": at the end the unit carries on (mining, building)
+The race's names (its worker, townhalls, supply building) come from its RaceProfile
+(copilot/races/<race>.py), given to every macro behavior.
 """
 
 from __future__ import annotations
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.micro.base import BehaviorBase
+from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
-
-TOWNHALLS = frozenset(
-    {"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS", "NEXUS", "HATCHERY", "LAIR", "HIVE"}
-)
 
 
 class MacroBase(BehaviorBase):
     macro = True
 
-    def __init__(self, cfg: MacroBehaviorConfig) -> None:
+    def __init__(self, cfg: MacroBehaviorConfig, race: RaceProfile) -> None:
         super().__init__(cfg)
         self.macro_cfg = cfg
-        self.unit_types = frozenset(cfg.units)
+        self.race = race
+        self.unit_types = frozenset({race.worker})
         self._last_reminder: dict[str, int] = {}
 
     def workers(self, snap: Snapshot) -> list[UnitView]:
@@ -36,11 +36,10 @@ class MacroBase(BehaviorBase):
             if u.type_name in self.unit_types and snap.alive(u.tag) and not u.is_constructing
         ]
 
-    @staticmethod
-    def townhalls(snap: Snapshot) -> list[UnitView]:
-        return [
-            u for u in snap.own.values() if u.type_name in TOWNHALLS and u.build_progress >= 1.0
-        ]
+    def townhalls(self, snap: Snapshot) -> list[UnitView]:
+        """Finished bases of the race (workers mine at them)."""
+        halls = self.race.townhalls
+        return [u for u in snap.own.values() if u.type_name in halls and u.build_progress >= 1.0]
 
     def reminder(self, key: str, snap: Snapshot, cooldown_s: float | None = None) -> str | None:
         """`key` if this reminder has not been given within its cooldown, else None."""

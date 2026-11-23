@@ -116,6 +116,9 @@ behaviors:
 
 # Auto macro (Steven, 2026-11-22; docs/progress.md deviation 36). mode: off | remind (voice only)
 # | auto (acts through leases). Switch in game with !work / !repair / !supply off|remind|auto.
+# Which behaviors a race has, and its units (worker, townhalls, supply building), are in
+# copilot/races/<race>.py; the numbers below are Terran's, and config/races/<race>.yaml
+# `macro:` replaces any of them for its race.
 macro:
   idle_worker:
     mode: auto
@@ -129,7 +132,7 @@ macro:
     human_park_s: 60.0         # an SCV you moved/stopped/held yourself is left alone this long
     escort_radius: 6.0         # Steven: an SCV this close to own tanks/machines is on repair duty
     # Steven (G3 game): the SCV that built a depot goes back to mining at once, not after idle_s
-    quick_return_after: [TERRANBUILD_SUPPLYDEPOT]
+    # (which orders: the race's quick_return_after, copilot/races/<race>.py)
     remind_cooldown_s: 10.0
   auto_repair:
     mode: auto
@@ -231,10 +234,9 @@ coach:
   enabled: true
   interval_s: 0.5           # section 8: the rules run every 0.5 s
   build: null               # a build key (211, 3rax, 111) or file; or `copilot play --build ...`
-  # `copilot play` without --build follows the matchup's build (your race -> opponent -> key;
-  # random: the fallback). `copilot builds` lists them; `--build none` follows none.
-  default_builds:
-    terran: { zerg: 3rax, protoss: "111", terran: "211", random: "211" }
+  # `copilot play` without --build follows the matchup's build: config/races/<race>.yaml
+  # default_builds. `copilot builds` lists them; `--build none` follows none. The hotkeys said
+  # with "next", the screen labels and what idle_production suggests are there too.
   # Quieter (Steven, after game 3): these reminders together at most max_per_min a minute;
   # build steps and supply warnings are never held back.
   max_per_min: 6
@@ -243,52 +245,6 @@ coach:
   make_color: [255, 220, 120]  # the "Make: ..." line (which unit to make) under it
   make_line_s: 10.0         # how long "Make:" stays on screen
   army: {}                  # unit -> share when the build has no army: section (Steven: which army)
-  # Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout, which Steven uses.
-  # All unverified: check each in the game before relying on it (G3). Structures: SCV first
-  # (B = basic, V = advanced); morphs, add-ons, units and research: the building first.
-  hotkeys:
-    SUPPLYDEPOT: B S
-    BARRACKS: B B
-    REFINERY: B R
-    COMMANDCENTER: B C
-    ENGINEERINGBAY: B E
-    BUNKER: B U
-    MISSILETURRET: B T
-    SENSORTOWER: B N
-    FACTORY: V F
-    STARPORT: V S
-    ARMORY: V A
-    GHOSTACADEMY: V G
-    FUSIONCORE: V C
-    ORBITALCOMMAND: O
-    PLANETARYFORTRESS: P
-    BARRACKSREACTOR: C
-    BARRACKSTECHLAB: X
-    FACTORYREACTOR: C
-    FACTORYTECHLAB: X
-    STARPORTREACTOR: C
-    STARPORTTECHLAB: X
-    MARINE: A
-    MARAUDER: D
-    REAPER: R
-    HELLION: E
-    WIDOWMINE: D
-    SIEGETANK: S
-    CYCLONE: C
-    VIKINGFIGHTER: V
-    MEDIVAC: D
-    LIBERATOR: N
-    STIMPACK: T
-    SHIELDWALL: C             # combat shield
-    PUNISHERGRENADES: G       # concussive shells
-    TERRANINFANTRYWEAPONSLEVEL1: E
-    TERRANINFANTRYARMORSLEVEL1: A
-    GHOST: G
-    THOR: T
-    HELLIONTANK: R
-    RAVEN: R
-    BANSHEE: E
-    BATTLECRUISER: B
   # Rules (section 8). cooldown_s per rule; priority for the voice queue (higher first).
   # backoff (G3 game: 176 lines in 12 min): while the condition holds, each repeat waits
   # backoff times longer, up to max_cooldown_s; back to cooldown_s once it has cleared.
@@ -308,11 +264,10 @@ coach:
     idle_s: 3.0
     backoff: 2.0
     max_cooldown_s: 60.0
-    # what to suggest without a build army: section (the first the building can make)
-    structures: { BARRACKS: [MARINE], FACTORY: [HELLION, WIDOWMINE], STARPORT: [VIKINGFIGHTER, MEDIVAC] }
+    # the buildings it watches and what it suggests without army shares: the race's `suggest`
   worker_idle: { enabled: true, cooldown_s: 10.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, idle_s: 3.0, per_base: 16, per_gas: 3, max_workers: 70 }
   bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
-  energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, casters: { ORBITALCOMMAND: 50 } }
+  energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
 # Steven, 2026-11-22: every army unit in control group 1, new ones added (deviation 66).
 # The API can only group the current selection: the copilot saves your selection in
@@ -333,3 +288,18 @@ strategist: { enabled: false, model: claude-haiku-5-5, interval_s: 45 }
 
 telemetry:
   perf_every_steps: 100     # one on_step p50/p95/max record per this many steps
+
+# `copilot autotest` (Steven away, 2026-11-22): unattended games with the copilot alone; each
+# game's summary is checked against these. Calibrated on 3 realtime Terran games vs Medium
+# (2026-11-22, docs/progress.md): with nobody making an army, Medium destroys the base at 6-8
+# min, so a game stops at 5 min, before the first attack. A race's config/races/<race>.yaml
+# may change any of them under `autotest:` (Terran: its min_acquires).
+autotest:
+  minutes: 5.0              # game time per game, then the bot leaves (attacks came at 5.9+ min)
+  max_step_p95_ms: 20.0     # realtime runs only (seen: 1.6-1.9 ms)
+  max_ledger_refused: 0
+  max_echoes_missing: 0
+  max_worker_idle_s: 10.0   # idle worker-seconds over the game (seen: 0.1-0.4)
+  max_supply_blocked_s: 8.0 # seen: 5.8-6.7 s, all of it the opening depot (docs/progress.md)
+  min_workers: { 2: 16, 4: 16 }   # game minute -> workers: one base's 16 (seen: 16 at 4 min)
+  min_acquires: {}          # behavior -> leases it must take in a game (races add theirs)

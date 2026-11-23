@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from copilot.config import REPO_ROOT
+from copilot.config import RACES_DIR, REPO_ROOT
 
 MESSAGES_FILE = REPO_ROOT / "config" / "messages.zh.yaml"
 
@@ -65,10 +65,29 @@ class Messages:
         return self.status.format(state=state, behaviors="，".join(parts))
 
 
-def load_messages(path: Path = MESSAGES_FILE) -> Messages:
+MAPPINGS = ("modes", "reminders", "names", "unit_names", "energy")  # merged key by key
+
+
+def _read(path: Path) -> dict[str, object]:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     known = set(Messages.__dataclass_fields__)
     unknown = sorted(set(data) - known)
     if unknown:
         raise ValueError(f"{path}: unknown keys {unknown}")
-    return Messages(**data)
+    return dict(data)
+
+
+def load_messages(path: Path = MESSAGES_FILE, race: str | None = None) -> Messages:
+    """The shared lines, and with `race` its words from config/races/<race>.zh.yaml (unit
+    names, energy lines, and any line it adds or replaces)."""
+    data = _read(path)
+    if race is not None:
+        race_file = RACES_DIR / f"{race}.{path.name.split('.')[1]}.yaml"  # <race>.zh.yaml
+        if race_file.is_file():
+            for key, value in _read(race_file).items():
+                if key in MAPPINGS and isinstance(value, dict):
+                    base = data.get(key)
+                    data[key] = {**(base if isinstance(base, dict) else {}), **value}
+                else:
+                    data[key] = value
+    return Messages(**data)  # type: ignore[arg-type]

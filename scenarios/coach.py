@@ -36,7 +36,7 @@ from scenarios.common import player
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
-BUILD = "builds/terran_211.yaml"
+BUILD = "builds/terran/211.yaml"
 RULES = (
     "supply_soon",
     "supply_blocked",

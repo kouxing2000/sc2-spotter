@@ -24,6 +24,7 @@ reminders:
   bank_minerals: 晶矿多了，花钱
   group_unavailable: 这局没开自动编队，下一局在配置里打开
   build_list: "可选的开局：{keys}"
+  not_for_race: "这个种族没有{name}"   # e.g. !repair as Protoss
   build_set: "开局换成：{name}"
   build_off: 不跟开局了
   build_unknown: "没有这个开局：{key}"
@@ -34,33 +35,7 @@ reminders:
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
   build_behind: "落后了：{name}"
-energy:
-  ORBITALCOMMAND: 可以扔矿骡
-  QUEEN: 注卵
-  NEXUS: 星空加速
-unit_names:
-  MARINE: 陆战队
-  MARAUDER: 掠夺者
-  REAPER: 死神
-  GHOST: 幽灵
-  HELLION: 恶火
-  HELLIONTANK: 恶蝠
-  WIDOWMINE: 寡妇雷
-  SIEGETANK: 坦克
-  CYCLONE: 飓风
-  THOR: 雷神
-  VIKINGFIGHTER: 维京
-  MEDIVAC: 医疗运输机
-  LIBERATOR: 解放者
-  RAVEN: 渡鸦
-  BANSHEE: 女妖
-  BATTLECRUISER: 大和
-  BARRACKS: 兵营
-  FACTORY: 工厂
-  STARPORT: 星港
-  GATEWAY: 传送门
-  ROBOTICSFACILITY: 机械台
-  STARGATE: 星门
+# Unit names and energy lines are by race: config/races/<race>.zh.yaml.
 names:
   effect_dodge: 躲技能
   baneling_split: 拉散

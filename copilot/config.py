@@ -11,16 +11,25 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializeAsAny,
+    field_validator,
+    model_validator,
+)
 from sc2.constants import FakeEffectID
 from sc2.data import Difficulty, Race
-from sc2.ids.ability_id import AbilityId
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO_ROOT / "config" / "default.yaml"
+RACES_DIR = REPO_ROOT / "config" / "races"  # <race>.yaml: RaceConfig, below
+RACE_NAMES = ("terran", "protoss", "zerg")
+OPPONENT_NAMES = (*RACE_NAMES, "random")
 LOOPS_PER_SECOND = 22.4
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
@@ -206,17 +215,12 @@ MacroMode = Literal["off", "remind", "auto"]
 
 class MacroBehaviorConfig(BehaviorConfig):
     """An auto-macro behavior (deviation 36). `mode` decides, not `enabled`: off does nothing,
-    remind only speaks (voice), auto acts through leases."""
+    remind only speaks (voice), auto acts through leases. The units it works with (the worker,
+    the townhalls...) are the race's: copilot/races/<race>.py."""
 
     mode: MacroMode = "auto"
     restore: RestoreMode = "keep"
     remind_cooldown_s: float = Field(default=10.0, ge=0.0)
-    units: list[str] = ["SCV"]
-
-    @field_validator("units")
-    @classmethod
-    def _units(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
 
 
 class IdleWorkerConfig(MacroBehaviorConfig):
@@ -228,18 +232,8 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     # Steven, 2026-11-22: SCVs pulled out with tanks and other machines are on repair duty,
     # not idle. An idle SCV this close to an own mechanical army unit is left alone.
     escort_radius: float = Field(default=6.0, ge=0.0)
-    # Steven, 2026-11-22 (G3 game): "the scv after build the supply should go back
-    # immediately". An SCV that goes idle right after one of these build orders (it just
-    # finished) is sent to mine at once instead of after idle_s. AbilityId names.
-    quick_return_after: list[str] = ["TERRANBUILD_SUPPLYDEPOT"]
-
-    @field_validator("quick_return_after")
-    @classmethod
-    def _abilities(cls, v: list[str]) -> list[str]:
-        unknown = [n for n in v if n not in AbilityId.__members__]
-        if unknown:
-            raise ValueError(f"not an AbilityId name in the installed burnysc2: {unknown}")
-        return v
+    # Steven (G3 game): "the scv after build the supply should go back immediately". Which
+    # build orders send the builder straight back: the race's `quick_return_after`.
 
 
 class AutoRepairConfig(MacroBehaviorConfig):
@@ -269,26 +263,20 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     lead_s: float = Field(default=25.0, ge=0.0)  # order to supply: 21 s build + walking, unverified
     margin: int = Field(default=2, ge=0)  # free supply to keep after the opening
     max_depots: int = Field(default=3, ge=1)  # on the way at once
-    depot_supply: int = Field(default=8, ge=1)  # supply a depot gives, unverified
+    depot_supply: int = Field(default=8, ge=1)  # supply one supply building gives, unverified
     base_offset: float = Field(default=7.0, gt=0.0)  # search near here, away from ramp+minerals
     placement_distance: int = Field(default=12, ge=1)
 
 
 class AutoWorkerConfig(MacroBehaviorConfig):
-    """Steven, 2026-11-22: an idle townhall trains SCVs up to the target (deviation 67)."""
+    """Steven, 2026-11-22: an idle townhall trains SCVs up to the target (deviation 67). The
+    townhalls that train the worker and the gas buildings are the race's."""
 
     idle_s: float = Field(default=0.5, ge=0.0)  # a townhall idle this long
-    min_minerals: int = Field(default=50, ge=0)  # an SCV's cost, unverified
+    min_minerals: int = Field(default=50, ge=0)  # a worker's cost, unverified
     per_base: int = Field(default=16, ge=0)  # the same target as coach.worker_idle
     per_gas: int = Field(default=3, ge=0)
     max_workers: int = Field(default=70, ge=0)
-    townhalls: list[str] = ["COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"]
-    gas_buildings: list[str] = ["REFINERY", "REFINERYRICH"]
-
-    @field_validator("townhalls", "gas_buildings")
-    @classmethod
-    def _types(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
 
 
 class MacroConfig(_Strict):
@@ -458,44 +446,21 @@ class SupplyBlockedConfig(CoachRuleConfig):
 
 
 class IdleProductionConfig(CoachRuleConfig):
+    """The buildings it watches, and the units it suggests without army shares, are the race's
+    `suggest` (config/races/<race>.yaml)."""
+
     backoff: float = Field(default=2.0, ge=1.0)
     idle_s: float = Field(default=3.0, ge=0.0)
-    # production structure -> the units to suggest when the build has no `army:` (first one
-    # it can make and you can afford); costs come from the game data at the start
-    structures: dict[str, list[str]] = {
-        "BARRACKS": ["MARINE"],
-        "FACTORY": ["HELLION", "WIDOWMINE"],
-        "STARPORT": ["VIKINGFIGHTER", "MEDIVAC"],
-    }
-
-    @field_validator("structures")
-    @classmethod
-    def _structures(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
-        _check_unit_types(list(v))
-        for units in v.values():
-            _check_unit_types(units)
-        return v
 
 
 class WorkerIdleConfig(CoachRuleConfig):
+    """The worker, the townhalls that train it and the gas buildings are the race's."""
+
     backoff: float = Field(default=2.0, ge=1.0)
     idle_s: float = Field(default=3.0, ge=0.0)  # a townhall idle this long
     per_base: int = Field(default=16, ge=0)
     per_gas: int = Field(default=3, ge=0)
     max_workers: int = Field(default=70, ge=0)
-    worker: str = "SCV"
-    townhalls: list[str] = ["COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"]
-    gas_buildings: list[str] = ["REFINERY", "REFINERYRICH"]
-
-    @field_validator("townhalls", "gas_buildings")
-    @classmethod
-    def _types(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
-
-    @field_validator("worker")
-    @classmethod
-    def _worker(cls, v: str) -> str:
-        return _check_unit_types([v])[0]
 
 
 class BankMineralsConfig(CoachRuleConfig):
@@ -506,16 +471,10 @@ class BankMineralsConfig(CoachRuleConfig):
 
 
 class EnergyReadyConfig(CoachRuleConfig):
+    """The casters and their energy are the race's `casters` (section 8: race dependent)."""
+
     cooldown_s: float = Field(default=12.0, ge=0.0)
     backoff: float = Field(default=2.0, ge=1.0)
-    # caster -> energy; the line is messages `energy.<caster>` (section 8: race dependent)
-    casters: dict[str, float] = {"ORBITALCOMMAND": 50.0}
-
-    @field_validator("casters")
-    @classmethod
-    def _casters(cls, v: dict[str, float]) -> dict[str, float]:
-        _check_unit_types(list(v))
-        return v
 
 
 class BuildNextConfig(CoachRuleConfig):
@@ -535,41 +494,9 @@ class CoachConfig(_Strict):
     enabled: bool = True
     interval_s: float = Field(default=0.5, gt=0.0)  # section 8: rules every 0.5 s
     build: str | None = None  # a build key or file; `play --build` (none: the matchup default)
-    # `play` without --build follows the matchup's build: your race -> opponent race -> key
-    # (random: when the opponent's race has no entry). Steven: "how to select different 战术".
-    default_builds: dict[str, dict[str, str]] = {
-        "terran": {"zerg": "3rax", "protoss": "111", "terran": "211", "random": "211"}
-    }
-    # Count these as the same item for the build order (a CC that became an orbital still
-    # counts as a CC built; a lowered depot is a depot).
-    aliases: dict[str, list[str]] = {
-        "COMMANDCENTER": [
-            "ORBITALCOMMAND",
-            "PLANETARYFORTRESS",
-            "COMMANDCENTERFLYING",
-            "ORBITALCOMMANDFLYING",
-        ],
-        "ORBITALCOMMAND": ["ORBITALCOMMANDFLYING"],
-        "SUPPLYDEPOT": ["SUPPLYDEPOTLOWERED"],
-        "BARRACKS": ["BARRACKSFLYING"],
-        "FACTORY": ["FACTORYFLYING"],
-        "STARPORT": ["STARPORTFLYING"],
-        "REFINERY": ["REFINERYRICH"],
-        "SIEGETANK": ["SIEGETANKSIEGED"],
-        "WIDOWMINE": ["WIDOWMINEBURROWED"],
-        "VIKINGFIGHTER": ["VIKINGASSAULT"],
-        "LIBERATOR": ["LIBERATORAG"],
-        "THOR": ["THORAP"],
-    }
-    # Supply buildings: supply_soon stays quiet while one is being built (section 8). Not
-    # townhalls: a command center takes about 71 s and would silence it all that time.
-    supply_providers: list[str] = ["SUPPLYDEPOT", "PYLON", "OVERLORD"]
-    # Build steps the coach leaves to auto_supply while it is on auto (Steven: auto supply is
-    # enough): not announced, counted as done.
-    auto_supply_items: list[str] = ["SUPPLYDEPOT"]
-    # Phase 3 requirement (Steven, 2026-11-22): say the hotkeys with "next". SC2 Standard
-    # layout, which Steven uses; every key unverified until checked in the game (G3).
-    hotkeys: dict[str, str] = {}
+    # By race (RaceProfile in copilot/races/<race>.py, RaceConfig in config/races/<race>.yaml):
+    # the matchup's default build, the hotkeys, the screen labels, the aliases, the supply
+    # buildings and the build step left to auto_supply.
     # Quieter (Steven chose it after game 3: up to 16 lines in a minute): these rules together
     # say at most max_per_min lines in any 60 s; build steps and supply are never held back.
     max_per_min: int = Field(default=6, ge=1)
@@ -577,17 +504,9 @@ class CoachConfig(_Strict):
     color: tuple[int, int, int] = (255, 255, 255)  # the "Next:" line under the status line
     make_color: tuple[int, int, int] = (255, 220, 120)  # the "Make:" line under it
     make_line_s: float = Field(default=10.0, gt=0.0)  # how long "Make:" stays up
-    # Army shares when the build has no `army:` (unit -> share); empty: the first unit of
-    # idle_production.structures the building can make.
+    # Army shares when the build has no `army:` (unit -> share); empty: the first unit of the
+    # race's `suggest` the building can make.
     army: dict[str, float] = {}
-    # ASCII names on screen; other units: the UnitTypeId name in title case
-    labels: dict[str, str] = {
-        "SIEGETANK": "Siege Tank",
-        "WIDOWMINE": "Widow Mine",
-        "VIKINGFIGHTER": "Viking",
-        "HELLIONTANK": "Hellbat",
-        "BATTLECRUISER": "Battlecruiser",
-    }
     supply_soon: SupplySoonConfig = SupplySoonConfig()
     supply_blocked: SupplyBlockedConfig = SupplyBlockedConfig()
     idle_production: IdleProductionConfig = IdleProductionConfig()
@@ -597,41 +516,12 @@ class CoachConfig(_Strict):
     build_next: BuildNextConfig = BuildNextConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
 
-    @field_validator("aliases")
-    @classmethod
-    def _aliases(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
-        _check_unit_types(list(v))
-        for names in v.values():
-            _check_unit_types(names)
-        return v
-
     @field_validator("army")
     @classmethod
     def _army(cls, v: dict[str, float]) -> dict[str, float]:
         _check_unit_types(list(v))
         if any(share <= 0 for share in v.values()):
             raise ValueError("army shares must be positive")
-        return v
-
-    @field_validator("labels")
-    @classmethod
-    def _labels(cls, v: dict[str, str]) -> dict[str, str]:
-        _check_unit_types(list(v))
-        for label in v.values():
-            _check_ascii(label)
-        return v
-
-    @field_validator("supply_providers", "auto_supply_items")
-    @classmethod
-    def _types(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
-
-    @field_validator("hotkeys")
-    @classmethod
-    def _hotkeys(cls, v: dict[str, str]) -> dict[str, str]:
-        _check_items(list(v))
-        for keys in v.values():
-            _check_ascii(keys)
         return v
 
     @model_validator(mode="after")
@@ -676,6 +566,97 @@ class AutoGroupConfig(_Strict):
         return self
 
 
+class AutotestConfig(_Strict):
+    """`copilot autotest` (2026-11-22, Steven away for the night): unattended games with the
+    copilot's auto behaviors on and nobody playing; each game's summary is checked against
+    these. Calibrated on Terran games (docs/progress.md); a race's file may override any of
+    them under `autotest:` (e.g. its own min_acquires: auto_chrono, auto_inject)."""
+
+    minutes: float = Field(default=5.0, gt=0.0)  # game time per game, then the bot leaves
+    max_step_p95_ms: float = Field(default=20.0, gt=0.0)  # realtime runs only
+    max_ledger_refused: int = Field(default=0, ge=0)
+    max_echoes_missing: int = Field(default=0, ge=0)
+    # idle worker-seconds over the game: every worker with no order, summed over the steps
+    max_worker_idle_s: float = Field(default=10.0, ge=0.0)
+    max_supply_blocked_s: float = Field(default=8.0, ge=0.0)
+    min_workers: dict[float, int] = {2.0: 16, 4.0: 16}  # game minute -> workers
+    min_acquires: dict[str, int] = {}  # behavior -> leases it must have taken in a game
+
+    @field_validator("min_workers")
+    @classmethod
+    def _minutes(cls, v: dict[float, int]) -> dict[float, int]:
+        if any(m <= 0 or n < 0 for m, n in v.items()):
+            raise ValueError("min_workers: positive minutes, counts >= 0")
+        return v
+
+
+# ---------------------------------------------------------------- by race (config/races/)
+
+
+class RaceConfig(_Strict):
+    """`config/races/<race>.yaml`: what differs by race and may be tuned. The game facts (the
+    worker, the townhalls, the supply building and how it is made...) are the race's
+    RaceProfile in `copilot/races/<race>.py`. A race may subclass this there (its `SETTINGS`)
+    for settings only it has, e.g. a race-only behavior's config."""
+
+    # `play` without --build follows the matchup's build: opponent race -> build key (random:
+    # when the opponent's race has no entry). Steven: "how to select different 战术".
+    default_builds: dict[str, str] = {}
+    # idle_production: the buildings it watches -> the units to suggest when the build has no
+    # army shares (the first one the building can make and you can afford)
+    suggest: dict[str, list[str]] = {}
+    # energy_ready: caster -> energy (the voice line is `energy.<caster>`, <race>.zh.yaml)
+    casters: dict[str, float] = {}
+    # Said with build_next / build_behind / idle_production (Steven, 2026-11-22); SC2 Standard
+    # layout. UnitTypeId or UpgradeId -> keys.
+    hotkeys: dict[str, str] = {}
+    # ASCII names on screen; other units: the UnitTypeId name in title case
+    labels: dict[str, str] = {}
+    # When this race is played, these replace the shared defaults: behaviors.<id>.<key> and
+    # macro.<id>.<key> (e.g. a pylon's build time in macro.auto_supply.lead_s).
+    behaviors: dict[str, dict[str, Any]] = {}
+    macro: dict[str, dict[str, Any]] = {}
+    autotest: dict[str, Any] = {}  # and autotest.<key> (its thresholds, e.g. min_acquires)
+
+    @field_validator("default_builds")
+    @classmethod
+    def _defaults(cls, v: dict[str, str]) -> dict[str, str]:
+        unknown = sorted(set(v) - set(OPPONENT_NAMES))
+        if unknown:
+            raise ValueError(f"default_builds: unknown opponent races {unknown}")
+        return v
+
+    @field_validator("suggest")
+    @classmethod
+    def _suggest(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
+        _check_unit_types(list(v))
+        for units in v.values():
+            _check_unit_types(units)
+        return v
+
+    @field_validator("casters")
+    @classmethod
+    def _casters(cls, v: dict[str, float]) -> dict[str, float]:
+        _check_unit_types(list(v))
+        return v
+
+    @field_validator("hotkeys")
+    @classmethod
+    def _hotkeys(cls, v: dict[str, str]) -> dict[str, str]:
+        _check_items(list(v))
+        for keys in v.values():
+            _check_ascii(keys)
+        return v
+
+    @field_validator("labels")
+    @classmethod
+    def _labels(cls, v: dict[str, str]) -> dict[str, str]:
+        _check_unit_types(list(v))
+        for label in v.values():
+            _check_ascii(label)
+        return v
+
+
 class Config(_Strict):
     game: GameConfig = GameConfig()
     lease: LeaseConfig = LeaseConfig()
@@ -690,6 +671,68 @@ class Config(_Strict):
     overlay: OverlayConfig = OverlayConfig()
     strategist: _Later = _Later()
     telemetry: TelemetryConfig = TelemetryConfig()
+    autotest: AutotestConfig = AutotestConfig()
+    # race -> its settings, from config/races/<race>.yaml (load_config reads them); each one is
+    # validated by the race's own model (`SETTINGS` in copilot/races/<race>.py)
+    races: dict[str, SerializeAsAny[RaceConfig]] = {}
+
+    @field_validator("races", mode="before")
+    @classmethod
+    def _races(cls, v: Any) -> Any:
+        if not isinstance(v, dict):
+            return v
+        from copilot.races import settings_model  # the race modules import this module
+
+        out: dict[str, RaceConfig] = {}
+        for name, raw in v.items():
+            if name not in RACE_NAMES:
+                raise ValueError(f"races: unknown race {name!r}; one of {RACE_NAMES}")
+            model = settings_model(name)
+            if isinstance(raw, model):
+                out[name] = raw
+            else:
+                data = raw.model_dump() if isinstance(raw, BaseModel) else raw
+                out[name] = model.model_validate(data)
+        return out
+
+    @model_validator(mode="after")
+    def _race_overrides(self) -> Config:
+        """A race's behaviors / macro overrides must make valid sections (checked at load)."""
+        for name, race in self.races.items():
+            try:
+                if race.behaviors:
+                    BehaviorsConfig.model_validate(
+                        deep_merge(self.behaviors.model_dump(), race.behaviors)
+                    )
+                if race.macro:
+                    MacroConfig.model_validate(deep_merge(self.macro.model_dump(), race.macro))
+                if race.autotest:
+                    AutotestConfig.model_validate(
+                        deep_merge(self.autotest.model_dump(), race.autotest)
+                    )
+            except ValueError as e:
+                raise ValueError(f"config/races/{name}.yaml: {e}") from e
+        return self
+
+    @property
+    def race(self) -> RaceConfig:
+        """The settings of the race played (game.race)."""
+        race = self.races.get(self.game.race)
+        if race is None:
+            raise KeyError(f"no settings for {self.game.race!r}: config/races/ is not loaded")
+        return race
+
+    def default_builds(self) -> dict[str, dict[str, str]]:
+        """race -> opponent race -> build key, for `choose_build`."""
+        return {name: dict(race.default_builds) for name, race in self.races.items()}
+
+    def for_race(self) -> Config:
+        """This config with the played race's `behaviors` / `macro` / `autotest` overrides."""
+        race = self.races.get(self.game.race)
+        if race is None or not (race.behaviors or race.macro or race.autotest):
+            return self
+        changes = {"behaviors": race.behaviors, "macro": race.macro, "autotest": race.autotest}
+        return with_overrides(self, changes)
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -710,8 +753,18 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
-def load_config(override: Path | None = None, default: Path = DEFAULT_CONFIG) -> Config:
+def load_config(
+    override: Path | None = None, default: Path = DEFAULT_CONFIG, races_dir: Path = RACES_DIR
+) -> Config:
+    """default.yaml, plus each race's config/races/<race>.yaml under `races`, then the override
+    file deep-merged onto both (it may change a race's settings: `races: {terran: ...}`)."""
     data = _read_yaml(default)
+    races = dict(data.get("races") or {})
+    for name in RACE_NAMES:
+        path = races_dir / f"{name}.yaml"
+        if path.is_file():
+            races[name] = deep_merge(_read_yaml(path), races.get(name) or {})
+    data["races"] = races
     if override is not None:
         data = deep_merge(data, _read_yaml(override))
     return Config.model_validate(data)

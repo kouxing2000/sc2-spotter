@@ -58,6 +58,9 @@ class UnitView:
     health_max: float = 0.0
     energy: float = 0.0  # casters (orbital command): the coach's energy_ready
     addon: str | None = None  # own barracks/factory/starport: "TECHLAB", "REACTOR" or None
+    # own units: BuffId names (per race: a chrono-boosted nexus has CHRONOBOOSTENERGYCOST, an
+    # injected hatchery QUEENSPAWNLARVATIMER); added with the per-race files (deviation 71)
+    buffs: frozenset[str] = frozenset()
 
     @property
     def is_idle(self) -> bool:
@@ -226,6 +229,7 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         health_max=unit.health_max,
         energy=unit.energy if own else 0.0,
         addon=_addon(unit) if own else None,
+        buffs=frozenset(b.name for b in unit.buffs) if own else frozenset(),
     )
 
 

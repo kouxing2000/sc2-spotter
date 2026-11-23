@@ -1,0 +1,4 @@
+# Zerg voice words (NOT SUPPORTED YET: the Zerg session fills this in), merged onto
+# config/messages.zh.yaml when you play Zerg. Keys: energy, unit_names, names, reminders.
+energy:
+  QUEEN: 注卵

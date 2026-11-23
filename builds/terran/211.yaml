@@ -1,5 +1,5 @@
 # Example build (docs/design.md section 8). Steven chose to start with the example; replace it
-# with your own later. `copilot play --build builds/terran_211.yaml`.
+# with your own later. `copilot play --build 211`.
 #
 # Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
 # UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).

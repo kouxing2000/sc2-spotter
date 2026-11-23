@@ -8,6 +8,7 @@ from copilot.lease.models import STOP_STOP, IssuedCommand, Lease, OrderSnapshot
 from copilot.micro.behaviors.blink_back import EFFECT_BLINK_STALKER, BlinkBack
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat, edge_distance
 from copilot.micro.registry import IMPLEMENTED, build_behaviors
+from copilot.races import get_race
 from copilot.snapshot import UnitView, distance
 
 CFG = config()
@@ -29,7 +30,7 @@ def lease(behavior: str, tag: int = 1) -> Lease:
 def test_all_behaviors_are_built() -> None:
     micro = {"effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join"}
     assert micro == IMPLEMENTED
-    built = build_behaviors(CFG)
+    built = build_behaviors(CFG, get_race("terran"))
     macro = {"idle_worker", "auto_repair", "auto_supply", "auto_worker"}
     assert set(built) == IMPLEMENTED | macro
     assert [b.priority for b in built.values()] == [100, 90, 80, 50, 40, 30, 25, 20, 10]
