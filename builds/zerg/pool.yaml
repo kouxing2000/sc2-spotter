@@ -1,0 +1,30 @@
+# Example build (Steven chose examples). The default against Zerg (config/races/zerg.yaml):
+# pool first, for early zerglings. `copilot play --race zerg --vs zerg --build pool`, or
+# `!build pool` in game. The step format: builds/zerg/hgp.yaml.
+name: "虫族 先血池 毒爆（示例）"
+race: zerg
+key: pool
+vs: [zerg, random]
+description: "17 pool 17 hatch 17 gas, ling bane into roach (example)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 17, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 19, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 19, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 21, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 24, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
+  - { time: "3:30", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { supply: 34, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
+  - { supply: 38, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 42, item: LAIR, say: 升级巢穴, label: Lair }
+army:
+  ZERGLING: 8
+  BANELING: 6
+  ROACH: 4
+armies:
+  lingbane: { ZERGLING: 8, BANELING: 6, ROACH: 4 }
+  roach: { ROACH: 8, RAVAGER: 2, ZERGLING: 4 }

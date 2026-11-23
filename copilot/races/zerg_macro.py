@@ -1,0 +1,418 @@
+"""Zerg's auto-macro behaviors (docs/races/zerg.md): built by copilot/races/zerg.py `macro`.
+
+Drones, overlords and the army all come from larva, not from a townhall or a builder, so Zerg has
+its own versions of the shared auto_worker and auto_supply; idle_worker is the shared one (a
+drone mines like an SCV); auto_inject is Zerg's own (Steven, 2026-11-22: "Yes, both"). There is
+no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the CommandLedger.
+
+  auto_supply  (LarvaOverlords) the shared AutoSupply's rule for when (the opening: one at a
+               time at `early_supply_left`; after it, keep ahead of the supply rate), but an
+               overlord is a larva morph: no placement, no builder. Once one is wanted it
+               saves for it: it holds the minerals there are, up to its cost, so auto_worker
+               does not spend them on a drone first (Z3). On the way: eggs morphing one, and
+               morphs just sent that the observation does not show yet.
+  auto_worker  (LarvaDrones) a larva morphs a drone while drones (alive, plus eggs, plus just
+               sent) are below the target (the townhalls' and extractors' ideal_harvesters,
+               like the shared one), there is a drone's cost after what the others hold this
+               step, and 1 supply. Larva is shared with your army, so it keeps a share for you
+               (`larva.share`, Z2): it morphs one only while the drone eggs, the new one
+               included, are at most that share of all larva and eggs. Before a spawning pool
+               is finished larva can only be drones or overlords: `larva.opening_share`. After
+               you morph larva yourself it waits `larva.human_pause_s` (Z4).
+  auto_inject  (AutoInject) an idle queen with `min_energy` injects the nearest finished
+               hatchery (lair, hive) within `max_distance` that has no inject running (its
+               QUEENSPAWNLARVATIMER buff) and none on the way. One queen per hatchery. Your
+               group order to the walking queen keeps the lease: the inject is sent again, and
+               she follows your order once it lands (Steven's "No, keep helping").
+
+A larva lease lasts one step and never restores your group order (`morph_done`): the larva is
+an egg by then. A larva in one of your commands within min_human_quiet_ms is not offered.
+
+auto_supply (priority 30) looks for triggers before auto_worker (25): it claims its larva first
+(`Larva`, shared by the two for one step) and holds its minerals first (the shared Budget).
+
+remind mode: none of them speak themselves. The coach does (copilot/races/zerg_coach.py):
+supply_soon / supply_blocked while auto_supply is not on auto, worker_idle while auto_worker is
+not, and energy_ready ("注卵") whenever an inject is late, in every mode (in auto only when the
+copilot could not inject: a busy queen, no lease slot).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.buff_id import BuffId
+from sc2.ids.unit_typeid import UnitTypeId
+
+from copilot.config import AutoSupplyConfig, AutoWorkerConfig, seconds_to_loops
+from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.base import MacroBase
+from copilot.races.base import RaceProfile
+from copilot.races.zerg_settings import AutoInjectConfig, LarvaConfig
+from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
+
+LARVA = UnitTypeId.LARVA.name
+EGG = UnitTypeId.EGG.name
+QUEEN = UnitTypeId.QUEEN.name
+SPAWNING_POOL = UnitTypeId.SPAWNINGPOOL.name
+DRONES = frozenset({UnitTypeId.DRONE.name, UnitTypeId.DRONEBURROWED.name})
+INJECT_BUFF = BuffId.QUEENSPAWNLARVATIMER.name  # an injected hatchery has it (snapshot buffs)
+INJECT = AbilityId.EFFECT_INJECTLARVA.value
+MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
+# Every ability that morphs a larva (burnysc2's TRAIN_INFO): you using larva pauses auto_worker
+LARVA_MORPHS = frozenset(
+    info["ability"].value  # type: ignore[union-attr]
+    for info in TRAIN_INFO[UnitTypeId.LARVA].values()
+)
+ORDER_SETTLE_S = 2.0  # a morph or inject just sent counts as on the way this long, seen or not
+
+
+def own_count(snap: Snapshot, types: str | frozenset[str]) -> int:
+    names = frozenset({types}) if isinstance(types, str) else types
+    return sum(1 for u in snap.own.values() if u.type_name in names and snap.alive(u.tag))
+
+
+def finished(snap: Snapshot, types: frozenset[str]) -> list[UnitView]:
+    return [u for u in snap.own.values() if u.type_name in types and u.build_progress >= 1.0]
+
+
+class Larva:
+    """The larva auto_supply and auto_worker share in one step. The one that looks first
+    (auto_supply, higher priority) claims its larva; a claimed larva is not offered again in
+    that step. Larva comes from the hatchery with the most larva first: SC2 stops a hatchery's
+    natural larva at 3 (unverified), so using those keeps every hatchery spawning. A larva in a
+    command of yours within the behavior's min_human_quiet_ms is not offered at all: the lease
+    manager would refuse it (rule 4) every step while other larva are free (review, 2026-11-23)."""
+
+    def __init__(self) -> None:
+        self._loop = -1
+        self._claimed: set[int] = set()
+        self._human: dict[int, int] = {}  # larva tag -> loop of your last command to it
+
+    def _start(self, snap: Snapshot) -> None:
+        if snap.loop != self._loop:
+            self._loop, self._claimed = snap.loop, set()
+
+    def note_human(self, tag: int, loop: int) -> None:
+        self._human[tag] = loop
+
+    def all(self, snap: Snapshot) -> list[UnitView]:
+        return [u for u in snap.own.values() if u.type_name == LARVA and snap.alive(u.tag)]
+
+    def free(
+        self,
+        snap: Snapshot,
+        townhalls: frozenset[str],
+        quiet_loops: int = 0,
+        room_first: bool = False,
+    ) -> list[UnitView]:
+        """Unclaimed larva with no order and none of your commands within `quiet_loops`, from
+        the fullest hatchery first. `room_first` (drones): larva at a finished hatchery whose
+        base still has room (assigned < ideal harvesters) before the others: a drone hatches
+        at its larva and mines at that base (the coordinator's base balancing, 2026-11-23)."""
+        self._start(snap)
+        self._human = {t: at for t, at in self._human.items() if t in snap.own}
+        touched = {t for t, at in self._human.items() if snap.loop - at <= quiet_loops}
+        larva = [
+            u
+            for u in self.all(snap)
+            if u.tag not in self._claimed and not u.orders and u.tag not in touched
+        ]
+        halls = {u.tag: u for u in snap.own.values() if u.type_name in townhalls}
+        if not halls:
+            return sorted(larva, key=lambda u: u.tag)
+
+        def home(u: UnitView) -> int:
+            return min(halls.values(), key=lambda h: distance(h.position, u.position)).tag
+
+        def room(hall: UnitView) -> bool:
+            done = hall.build_progress >= 1.0
+            return done and hall.assigned_harvesters < hall.ideal_harvesters
+
+        homes = {u.tag: home(u) for u in larva}
+        per_hall = Counter(homes.values())
+
+        def key(u: UnitView) -> tuple[bool, int, int]:
+            hall = homes[u.tag]
+            crowded = room_first and not room(halls[hall])
+            return crowded, -per_hall[hall], u.tag
+
+        return sorted(larva, key=key)
+
+    def claim(self, snap: Snapshot, tag: int) -> None:
+        self._start(snap)
+        self._claimed.add(tag)
+
+
+class _Morphs:
+    """Larva morphs one behavior sent, until the observation shows them (an egg, or the larva
+    carrying the order) or ORDER_SETTLE_S has passed."""
+
+    def __init__(self, ability: int) -> None:
+        self.ability = ability
+        self._sent: dict[int, int] = {}  # larva tag -> loop the morph was sent
+
+    def sent(self, tag: int, loop: int) -> None:
+        self._sent[tag] = loop
+
+    def coming(self, snap: Snapshot) -> int:
+        """Units morphing into it (any unit with the order: eggs), plus unseen ones just sent."""
+        settle = seconds_to_loops(ORDER_SETTLE_S)
+        ordered = sum(
+            1 for u in snap.own.values() for o in u.orders if o.ability_id == self.ability
+        )
+        unseen = 0
+        for tag, loop in list(self._sent.items()):
+            unit = snap.own.get(tag)
+            shown = unit is None or unit.type_name != LARVA or bool(unit.orders)
+            if shown or snap.loop - loop > settle:
+                del self._sent[tag]
+            else:
+                unseen += 1
+        return ordered + unseen
+
+
+def morph_done(lease: Lease, snap: Snapshot) -> bool:
+    """A larva lease ends on the step after its morph was sent, and never restores a human
+    group order that reached the larva in that step (review, 2026-11-23): the larva is an egg
+    now, or your morph took it; sending your morph to it again would be refused by the game, or
+    morph a second larva you did not ask for."""
+    issued = lease.last_issued
+    if issued is None or snap.step <= issued.step:
+        return False
+    lease.group_order_step = None  # restore "keep": nothing is sent
+    return True
+
+
+class LarvaOverlords(AutoSupply):
+    """auto_supply for Zerg: an overlord from a larva (module docstring)."""
+
+    id = "auto_supply"
+
+    def __init__(self, cfg: AutoSupplyConfig, race: RaceProfile, larva: Larva) -> None:
+        super().__init__(cfg, race)
+        self.restore = "keep"  # the larva is an egg now: nothing to put back
+        self.unit_types = frozenset({LARVA})
+        self.larva = larva
+        self.morph = race.supply_build_id  # LARVATRAIN_OVERLORD
+        self.morphs = _Morphs(self.morph)
+
+    def on_the_way(self, snap: Snapshot) -> int:
+        return self.morphs.coming(snap)
+
+    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
+        if not self.needed(snap):
+            return []
+        cost = self.supply.min_minerals
+        have = self.budget.left(snap, self.id)[0]
+        # Save for it (Z3): hold what there is, up to its cost, so no drone spends it first.
+        self.budget.take(snap, self.id, max(0, min(cost, have)))
+        if have < cost:
+            return []
+        free = self.larva.free(snap, self.race.townhalls, self.cfg.min_human_quiet_loops)
+        if not free:
+            return []
+        unit = free[0]
+        self.larva.claim(snap, unit.tag)
+        left, coming = snap.supply_left, self.on_the_way(snap)
+        return [self.request(unit.tag, reason=f"supply {left:.0f} left, {coming} on the way")]
+
+    def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
+        self.larva.note_human(tag, loop)
+
+    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        if lease.last_issued is not None:
+            return None
+        self.morphs.sent(unit.tag, snap.loop)
+        return Command(self.morph)
+
+    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        return morph_done(lease, snap)
+
+
+class LarvaDrones(MacroBase):
+    """auto_worker for Zerg: drones from larva, keeping a share of the larva for you."""
+
+    id = "auto_worker"
+
+    def __init__(
+        self, cfg: AutoWorkerConfig, race: RaceProfile, larva_cfg: LarvaConfig, larva: Larva
+    ) -> None:
+        super().__init__(cfg, race)
+        self.worker_cfg = cfg
+        self.larva_cfg = larva_cfg
+        self.larva = larva
+        self.unit_types = frozenset({LARVA})  # it leases larva
+        self.morphs = _Morphs(MORPH_DRONE)
+        self.pause_loops = seconds_to_loops(larva_cfg.human_pause_s)
+        self.paused_until = -1
+
+    def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
+        """You morphed larva (rule 4 in spirit, Z4): leave the larva to you for a moment."""
+        self.larva.note_human(tag, loop)
+        if observed.ability_id in LARVA_MORPHS:
+            self.paused_until = max(self.paused_until, loop + self.pause_loops)
+
+    def target(self, snap: Snapshot) -> int:
+        """The finished townhalls' and extractors' ideal_harvesters (0 once mined out); without
+        that number (0 everywhere: tests), per_base / per_gas. At most max_workers."""
+        c, race = self.worker_cfg, self.race
+        halls = finished(snap, race.townhalls)
+        gases = finished(snap, race.gas_buildings)
+        ideal = sum(u.ideal_harvesters for u in (*halls, *gases))
+        if ideal > 0:
+            return min(c.max_workers, ideal)
+        return min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
+
+    def share(self, snap: Snapshot) -> float:
+        pool = finished(snap, frozenset({SPAWNING_POOL}))
+        return self.larva_cfg.share if pool else self.larva_cfg.opening_share
+
+    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
+        if snap.loop < self.paused_until or snap.supply_left < 1:
+            return []
+        coming = self.morphs.coming(snap)
+        target = self.target(snap)
+        missing = target - own_count(snap, DRONES) - coming
+        if missing <= 0:
+            return []
+        cost = max(1, self.worker_cfg.min_minerals)
+        affordable = self.budget.left(snap, self.id)[0] // cost  # after auto_supply's (Budget)
+        quiet = self.cfg.min_human_quiet_loops
+        free = self.larva.free(snap, self.race.townhalls, quiet, room_first=True)
+        limit = min(missing, affordable, int(snap.supply_left), len(free))
+        # Z2: drone eggs (with this one) <= share x (larva + eggs): the rest is yours
+        pool = len(self.larva.all(snap)) + own_count(snap, EGG)
+        allowed = self.share(snap) * pool
+        count = 0
+        while count < limit and coming + count + 1 <= allowed + 1e-9:
+            count += 1
+        picked = free[:count]
+        for u in picked:
+            self.larva.claim(snap, u.tag)
+        self.budget.take(snap, self.id, count * cost)
+        reason = f"{missing} drones short of {target}"
+        return [self.request(u.tag, reason=reason) for u in picked]
+
+    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        if lease.last_issued is not None:
+            return None
+        self.morphs.sent(unit.tag, snap.loop)
+        return Command(MORPH_DRONE)
+
+    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        return morph_done(lease, snap)
+
+
+class AutoInject(MacroBase):
+    """auto_inject: queens inject their hatchery (module docstring)."""
+
+    id = "auto_inject"
+
+    def __init__(self, cfg: AutoInjectConfig, race: RaceProfile) -> None:
+        super().__init__(cfg, race)
+        self.inject_cfg = cfg
+        self.unit_types = frozenset({QUEEN})
+        self._target: dict[int, int] = {}  # queen tag -> the hatchery it was asked to inject
+        self._sent: dict[int, int] = {}  # hatchery tag -> loop an inject was sent to it
+        self._order_seen: set[int] = set()  # queens whose inject order the game has shown
+
+    def injecting(self, snap: Snapshot) -> set[int]:
+        """Hatcheries an inject is on the way to: a queen carries the order, or one was just
+        sent (the observation may lag the command by a step)."""
+        settle = seconds_to_loops(ORDER_SETTLE_S)
+        self._sent = {h: at for h, at in self._sent.items() if snap.loop - at <= settle}
+        ordered = {
+            o.target_tag
+            for u in snap.own.values()
+            for o in u.orders
+            if o.ability_id == INJECT and o.target_tag is not None
+        }
+        return ordered | set(self._sent)
+
+    def wanting(self, snap: Snapshot) -> list[UnitView]:
+        """Finished hatcheries with no inject running and none on the way."""
+        busy = self.injecting(snap)
+        return [h for h in self.townhalls(snap) if INJECT_BUFF not in h.buffs and h.tag not in busy]
+
+    def ready(self, snap: Snapshot) -> list[UnitView]:
+        """Idle queens with the energy (a queen busy with your order is left alone)."""
+        need = self.inject_cfg.min_energy
+        return [q for q in self.workers(snap) if q.is_idle and q.energy >= need]
+
+    def pairs(self, snap: Snapshot) -> list[tuple[UnitView, UnitView]]:
+        """(queen, hatchery), nearest pairs first, one queen per hatchery, within max_distance."""
+        reach = self.inject_cfg.max_distance
+        options = sorted(
+            (distance(q.position, h.position), q.tag, h.tag, q, h)
+            for q in self.ready(snap)
+            for h in self.wanting(snap)
+            if distance(q.position, h.position) <= reach
+        )
+        queens: set[int] = set()
+        halls: set[int] = set()
+        out = []
+        for _, qtag, htag, q, h in options:
+            if qtag in queens or htag in halls:
+                continue
+            queens.add(qtag)
+            halls.add(htag)
+            out.append((q, h))
+        return out
+
+    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
+        out = []
+        for queen, hall in self.pairs(snap):
+            self._target[queen.tag] = hall.tag
+            self._order_seen.discard(queen.tag)  # a new lease watches its own order (review)
+            out.append(self.request(queen.tag, reason=f"inject hatchery {hall.tag}"))
+        return out
+
+    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        issued = lease.last_issued
+        if issued is not None:
+            if lease.following_group_order():
+                return self.reassert(unit, lease, snap)
+            return None
+        hall = self._target.get(unit.tag)
+        if hall is None or hall not in snap.own:
+            return None
+        self._sent[hall] = snap.loop
+        return Command(INJECT, target_tag=hall)
+
+    def reassert(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        """You box-moved the walking queen with others (>= group_order_min_units): the lease is
+        kept (Steven: "No, keep helping"), so the inject is sent again; she follows your group
+        order once it lands (the lease's restore). As auto_supply does for its builder
+        (b6395a4; review 2026-11-23: without this the inject was dropped)."""
+        issued = lease.last_issued
+        hall = issued.command.target_tag if issued is not None else None
+        if issued is None or hall is None or hall not in snap.own:
+            return None
+        self._order_seen.discard(unit.tag)  # your order replaced it: watch it anew
+        self._sent[hall] = snap.loop
+        return issued.command
+
+    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        """The hatchery has the inject (or is gone); or the queen's inject order is gone after
+        the game showed it (cast, or refused); or it never showed within ORDER_SETTLE_S. While
+        she follows your group order and the inject is not sent again yet: only the first."""
+        issued = lease.last_issued
+        if issued is None:  # the hatchery went before the order could be sent
+            return self._target.get(unit.tag) not in snap.own
+        hall = snap.own.get(issued.command.target_tag or -1)
+        if hall is None or INJECT_BUFF in hall.buffs:
+            self._order_seen.discard(unit.tag)
+            return True
+        if lease.following_group_order():
+            return False  # step() sends the inject again
+        if any(o.ability_id == INJECT for o in unit.orders):
+            self._order_seen.add(unit.tag)
+            return False
+        if unit.tag in self._order_seen:
+            self._order_seen.discard(unit.tag)
+            return True
+        return snap.loop - issued.loop >= seconds_to_loops(ORDER_SETTLE_S)

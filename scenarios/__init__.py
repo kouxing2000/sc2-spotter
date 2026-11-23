@@ -62,4 +62,24 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     #
     # ---- Zerg scenarios: the Zerg session adds its entries below this line ----
     #
+    "zerg_macro": (
+        "scenarios.zerg_macro",
+        "plays Zerg: 13 overlord, idle drones, injects, the larva share, overlords under load",
+    ),
+    "zerg_lowhp": (
+        "scenarios.zerg_lowhp",
+        "plays Zerg: a hurt roach under attack backs off (low_hp_retreat)",
+    ),
+    "zerg_cocontrol": (
+        "scenarios.zerg_cocontrol",
+        "plays Zerg: a synthetic human takes back a queen's inject lease; your larva morph",
+    ),
+    "zerg_group": (
+        "scenarios.zerg_group",
+        "plays Zerg: auto_group, and whether SC2's select army takes queens and overseers",
+    ),
+    "zerg_build": (
+        "scenarios.zerg_build",
+        "plays Zerg, fast: a synthetic human plays the hgp build while the copilot macros",
+    ),
 }

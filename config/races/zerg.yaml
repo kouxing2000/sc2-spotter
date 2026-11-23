@@ -1,3 +1,125 @@
-# Zerg settings: NOT SUPPORTED YET (copilot/races/zerg.py has no PROFILE). The Zerg
-# session fills this in; see terran.yaml for the keys (copilot.config.RaceConfig): default_builds,
-# suggest, casters, hotkeys, labels, and behaviors: / macro: to replace shared defaults for Zerg.
+# Zerg settings (copilot.races.zerg_settings.ZergSettings: the shared RaceConfig keys, plus
+# `larva:` and `auto_inject:`). The game facts (drones, larva, hatcheries, aliases, units that are
+# never army) are in copilot/races/zerg.py; the voice words in zerg.zh.yaml. Loaded into
+# `races.zerg`; an override file can change them under `races: { zerg: ... }`.
+# Why each value: docs/races/zerg.md (deviations Z1, Z2...).
+
+# `copilot play --race zerg` without --build: opponent race -> build key (builds/zerg/)
+default_builds: { terran: hgp, protoss: roach, zerg: pool, random: hgp }
+
+# idle_production: larva piling up -> what to suggest when the build has no army shares (the
+# first one you can make now and afford)
+suggest: { LARVA: [ZERGLING, ROACH, HYDRALISK, MUTALISK] }
+
+# energy_ready: a queen with this much energy near a hatchery whose inject is late (how late:
+# auto_inject.late_s); the line is energy.QUEEN in zerg.zh.yaml
+casters: { QUEEN: 25 }
+
+# Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout. All unverified: check each in
+# the game before relying on it. Structures: the drone first (B = basic, V = advanced); units
+# from larva: S (select larva, with a hatchery selected) then the unit; morphs and research: the
+# unit or building first.
+hotkeys:
+  HATCHERY: B H
+  EXTRACTOR: B E
+  SPAWNINGPOOL: B S
+  EVOLUTIONCHAMBER: B V
+  ROACHWARREN: B R
+  BANELINGNEST: B B
+  HYDRALISKDEN: V H
+  SPIRE: V S
+  INFESTATIONPIT: V I
+  NYDUSNETWORK: V N
+  ULTRALISKCAVERN: V U
+  DRONE: S D
+  OVERLORD: S V
+  ZERGLING: S Z
+  ROACH: S R
+  HYDRALISK: S H
+  MUTALISK: S T
+  CORRUPTOR: S C
+  INFESTOR: S I
+  ULTRALISK: S U
+  QUEEN: Q
+  LAIR: L
+  BANELING: B
+  RAVAGER: R
+  ZERGLINGMOVEMENTSPEED: M    # metabolic boost, at the spawning pool
+  CENTRIFICALHOOKS: C         # at the baneling nest
+  GLIALRECONSTITUTION: G      # roach speed, at the roach warren
+
+# ASCII names on screen; other units: the UnitTypeId name in title case
+labels:
+  SPAWNINGPOOL: Spawning Pool
+  EVOLUTIONCHAMBER: Evolution Chamber
+  ROACHWARREN: Roach Warren
+  BANELINGNEST: Baneling Nest
+  HYDRALISKDEN: Hydralisk Den
+  LURKERDENMP: Lurker Den
+  INFESTATIONPIT: Infestation Pit
+  ULTRALISKCAVERN: Ultralisk Cavern
+  NYDUSNETWORK: Nydus Network
+  GREATERSPIRE: Greater Spire
+  SPINECRAWLER: Spine Crawler
+  SPORECRAWLER: Spore Crawler
+  LURKERMP: Lurker
+  SWARMHOSTMP: Swarm Host
+  BROODLORD: Brood Lord
+
+# The shared macro behaviors, for Zerg (they replace config/default.yaml's values when Zerg
+# plays; keys of copilot.config.MacroConfig). A larva morph is one command: the lease ends on
+# the next step and the egg does the rest.
+macro:
+  auto_supply:
+    label: AI-overlord
+    max_duration_s: 0.5
+    # Z3: the standard 13 overlord. 12/14 at the start: a drone first (13/14), then the
+    # overlord, saved for (the drones wait for its 100 minerals). Only that one follows the
+    # opening's one-at-a-time rule: from cap 15 on, keep ahead of the supply rate (injects
+    # bring larva in bursts; zerg_macro run 1 was blocked 18 s at 28/28 under the opening rule).
+    early_supply_left: 1
+    late_from_cap: 15
+    # lead_s stays the shared 25 s: an overlord egg takes 18 s (unverified), but a larva may
+    # not be free at once (a hatchery makes one every 11 s, unverified)
+  auto_worker:
+    label: AI-drone
+
+# Zerg's larva rules (docs/races/zerg.md, Z2, Z4)
+larva:
+  share: 0.5                 # auto_worker: drone eggs at most half of your larva and eggs...
+  opening_share: 1.0         # ...all of them before a spawning pool is finished
+  human_pause_s: 3.0         # you morphed larva: auto_worker leaves the larva to you this long
+  full: 3                    # the coach: a hatchery with 3 larva has stopped making more
+
+# auto_inject (Steven, 2026-11-22: "Yes, both"): !inject off|remind|auto in game. In remind and
+# off the copilot does not inject; the coach's energy_ready says "注卵" when an inject is late.
+auto_inject:
+  mode: auto
+  priority: 35
+  max_duration_s: 8.0        # walk to the hatchery on creep, then cast
+  min_human_quiet_ms: 3000   # a queen you ordered in the last 3 s is left alone
+  restore: keep
+  color: [200, 255, 80]
+  label: AI-inject
+  min_energy: 25             # an inject's cost (unverified)
+  max_distance: 10.0         # a queen injects a hatchery this close (her own)
+  late_s: 4.0                # the coach: an inject due this long
+
+# Z6: inject, overlords, drones (several larva in one step after an inject) and idle drones want
+# macro leases at the same time; the shared cap is 2.
+lease: { macro_max_concurrent: 6 }
+
+# copilot autotest: unattended, nobody plays (docs/races/zerg.md, Z7; the numbers seen there).
+#   - spawn (test help, autotest only): nobody builds a spawning pool, so without it there is
+#     never a queen and no inject. The queen takes 2 supply (12/14 -> 14/14 at 0:00): one
+#     overlord with her keeps the supply as a real game has it when the first queen comes. The
+#     13 overlord opening is checked in `copilot scenario zerg_macro` instead.
+#   - leases: drones 12 -> 16 is at least 4 auto_worker; one overlord at 16/22; a queen with
+#     25 energy injects about every 30 s. No idle_worker: a drone hatches straight into mining,
+#     and a builder becomes its building (Terran's 1 is the depot builder going back).
+#   - supply blocked: without the spawn, the standard 13 overlord leaves 14/14 from the 14th
+#     drone (~17 s) to the overlord (~31 s), 14 s; Terran's 8 s does not fit that opening.
+autotest:
+  spawn: { SPAWNINGPOOL: 1, QUEEN: 1, OVERLORD: 1 }
+  max_supply_blocked_s: 16.0
+  min_acquires: { auto_worker: 4, auto_supply: 1, auto_inject: 6 }
