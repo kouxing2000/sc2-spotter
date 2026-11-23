@@ -11,6 +11,10 @@ game:
   # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),
   # 1 -> 47 ms. The dodge budget (section 3) is < 150 ms, so 2.
   game_step: 2
+  # An error inside one behavior: play = when you play, switch that behavior off for the game
+  # (logged with its traceback, said once) instead of ending the game; tests and scenarios
+  # still stop on it. isolate | raise: always that.
+  behavior_errors: play
 
 lease:
   max_concurrent: 12

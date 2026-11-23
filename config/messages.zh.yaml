@@ -23,6 +23,7 @@ reminders:
   worker_idle: 补农民
   bank_minerals: 晶矿多了，花钱
   group_unavailable: 这局没开自动编队，下一局在配置里打开
+  behavior_error: "{name}出错了，这局先关掉"
   build_list: "可选的开局：{keys}"
   not_for_race: "这个种族没有{name}"   # e.g. !repair as Protoss
   build_set: "开局换成：{name}"

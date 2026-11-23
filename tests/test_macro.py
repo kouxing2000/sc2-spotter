@@ -881,3 +881,26 @@ def test_a_base_that_started_sending_goes_down_to_its_ideal() -> None:
     assert len(worker.find_triggers(balance_snap(two_bases(18, 4), loop=202))) == 2  # to 16
     assert worker.find_triggers(balance_snap(two_bases(16, 6), loop=204)) == []
     assert worker.find_triggers(balance_snap(two_bases(18, 6), loop=206)) == []  # within slack
+
+
+def test_two_bases_over_by_as_much_do_not_crash() -> None:
+    """8940bac crashed protoss_build at 3:00: two draining bases with the same surplus made
+    sorted() compare UnitViews (TypeError). Equal room on the receiving side too."""
+    third = 400
+    third_minerals = {960 + i: (95.0, 26.0 + i) for i in range(8)}
+    fourth_minerals = {980 + i: (95.0, 86.0 + i) for i in range(8)}
+    own = [
+        cc(MAIN, (30.0, 30.0), assigned=22),
+        cc(NATURAL, (60.0, 60.0), assigned=22),
+        cc(third, (90.0, 30.0), assigned=0),
+        cc(third + 1, (90.0, 90.0), assigned=0),
+        *miners_at(MAIN_MINERALS, 1, 22, 28.0),
+        *miners_at(NATURAL_MINERALS, 300, 22, 62.0),
+    ]
+    snap = snapshot(
+        own, loop=200, mineral_fields={**TWO_BASES_MINERALS, **third_minerals, **fourth_minerals}
+    )
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    requests = worker.find_triggers(snap)  # used to raise TypeError
+    assert len(requests) == 4
+    assert {worker._balance_to[r.tag] for r in requests} == {third, third + 1}  # both get some

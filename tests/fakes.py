@@ -172,15 +172,25 @@ class Game:
     command becomes the unit's order (STOP makes it idle). Units do not move by themselves."""
 
     def __init__(
-        self, cfg: Config | None = None, step_loops: int | None = None, micro_only: bool = False
+        self,
+        cfg: Config | None = None,
+        step_loops: int | None = None,
+        micro_only: bool = False,
+        isolate_errors: bool = False,
     ) -> None:
-        """`cfg.game.race` picks the race (Terran by default); `micro_only` as in Copilot."""
+        """`cfg.game.race` picks the race (Terran by default); `micro_only` and
+        `isolate_errors` as in Copilot (off: a behavior's error raises, as in tests)."""
         self.cfg = cfg or config()
         self.sink = FakeSink()
         self.telemetry = MemoryTelemetry()
         self.speaker = RecordingSpeaker()
         self.copilot = Copilot(
-            self.cfg, self.sink, self.telemetry, speaker=self.speaker, micro_only=micro_only
+            self.cfg,
+            self.sink,
+            self.telemetry,
+            speaker=self.speaker,
+            micro_only=micro_only,
+            isolate_errors=isolate_errors,
         )
         self.step_loops = step_loops or self.cfg.game.game_step
         self.loop = 100

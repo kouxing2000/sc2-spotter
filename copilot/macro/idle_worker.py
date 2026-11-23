@@ -210,8 +210,11 @@ class IdleWorker(MacroBase):
             elif counts[h.tag] <= h.ideal_harvesters:
                 self._draining.discard(h.tag)
         self._draining &= {h.tag for h in halls}
+        # by (surplus, tag): two bases over by as much must not compare UnitViews (TypeError,
+        # the Protoss session's protoss_build crashed at 3:00 with 8940bac)
         full = sorted(
-            (counts[h.tag] - h.ideal_harvesters, h) for h in halls if h.tag in self._draining
+            ((counts[h.tag] - h.ideal_harvesters, h) for h in halls if h.tag in self._draining),
+            key=lambda pair: (pair[0], pair[1].tag),
         )
         if not room or not full:
             return []

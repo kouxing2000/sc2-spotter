@@ -60,7 +60,11 @@ class CopilotBot(BotAI):
         self.scenario = scenario
         self.sink = BurnySink(self)
         micro_only = bool(getattr(scenario, "micro_only", False))
-        self.copilot = Copilot(cfg, self.sink, self.telemetry, micro_only=micro_only)
+        errors = cfg.game.behavior_errors  # play: isolate a behavior's error when a person plays
+        isolate = errors == "isolate" or (errors == "play" and interactive)
+        self.copilot = Copilot(
+            cfg, self.sink, self.telemetry, micro_only=micro_only, isolate_errors=isolate
+        )
         self._builder = SnapshotBuilder()
         self._builder.non_army = self.copilot.non_army  # the race's (RaceProfile.non_army)
         self._builder.enemy_non_army = self.copilot.enemy_non_army

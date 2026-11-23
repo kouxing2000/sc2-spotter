@@ -92,6 +92,11 @@ class GameConfig(_Strict):
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)
+    # An exception inside one behavior (2026-11-23: a sort crashed protoss_build): "play"
+    # isolates it when a person plays (that behavior is logged with its traceback, switched
+    # off for the game, its leases end with their restore, the voice says so once) and
+    # raises in tests and scenarios; "isolate" / "raise" always do that.
+    behavior_errors: Literal["play", "isolate", "raise"] = "play"
 
     @field_validator("race")
     @classmethod

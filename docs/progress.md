@@ -2278,3 +2278,38 @@ Steven 对主会话说过：
 **与设计文档的偏差（守则 9）**
 
 78. **分农民**：设计里 idle_worker 只管闲着的农民。现在它也把太满的基地的采矿农民送到有空位的基地，auto_worker 也先在有空位的基地造。
+
+
+## 分农民的排序崩溃；一个行为出错不再结束游戏（2026-11-23）
+
+- 神族会话发现的：`8940bac` 让游戏崩了。
+  - `TypeError: '<' not supported between instances of 'UnitView' and 'UnitView'`，在 idle_worker 的 `balance_requests` 里。
+  - 两个要往外送的基地多出来的一样多时，`sorted()` 去比 `UnitView`，就崩了。
+  - `protoss_build` 3:00 刚过就停了。在那之前分农民是好的：3:00 时两个基地 7/16 和 14/16（之前是 19–29/16 对 1–9/16），账本 62/62。
+- 修法：按 `(多出来的, 主城 tag)` 排。
+- 查了 `copilot/` 里所有不带 key 的 `sorted` / `min` / `max`：
+  - 只有这一处把 UnitView 放进了要比较的元组；
+  - 别的都是数、字符串和 tag，tag 不会重复，所以分得出先后。
+- 测试：两个基地多得一样多、两个有空位的基地空位也一样多，不再报错，两个都分到。
+- **一个行为出错不再结束游戏**（神族会话建议的，我觉得值得做）：配置 `game.behavior_errors`。
+  - 默认 `play`：有人在玩的时候（`copilot play`），一个行为里抛的异常被接住：
+    - 连同 traceback 写进 telemetry（`behavior_error`）；
+    - 这个行为这局关掉（宏观的模式改成 off）；它的租约下一步按 DISABLED 结束，照样恢复；
+    - 语音说一次“{名字}出错了，这局先关掉”。
+    - 用聊天再打开、又出错的话，再关掉，不再说。
+    - 摘要里有 `behavior_errors`。
+  - 测试和场景里照样抛出来，好让我们看到。`isolate` / `raise`：不管有没有人玩，都这样做。
+  - 包住的地方：`find_triggers`、`step`、`done`（租约管理器拿到的是包过的 done）、`remind`、`note_human_command` / `note_human_toggles`。
+  - 教练、自动编队、快照不在里面，它们出错还是会停。
+- 测试：
+  - `tests/test_behavior_errors.py`（9 个）：不包时抛出；触发出错时关掉并只说一次；宏观行为的模式变成 off；step 出错时它的租约 DISABLED 结束；done 出错；bot 什么时候包。
+  - `tests/test_macro.py`：一样多的基地。
+  - pytest 一共 573 个，全部通过；ruff、mypy 都通过。
+- 在 SC2 里重跑：
+  - `expand` PASS：主矿 16，分矿 6，账本 16/16；
+  - `macro` PASS，32/32；
+  - `cocontrol` PASS，20/20。
+
+**与设计文档的偏差（守则 9）**
+
+79. **一个行为出错不结束游戏**：设计里没有。有人在玩时，出错的行为这局关掉、记下、说一次；测试和场景里照样抛出。

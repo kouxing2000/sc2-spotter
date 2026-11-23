@@ -13,10 +13,12 @@ master switch is on or off: the kill switch is about units, mute is about the vo
 
 from __future__ import annotations
 
+import contextlib
+import traceback
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.library import Library, choose_build, load_library
@@ -30,7 +32,7 @@ from copilot.control.switches import MACRO_IDS, SwitchBoard
 from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
-from copilot.lease.models import Command, Lease
+from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
@@ -38,6 +40,26 @@ from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, distance
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.summary import RunStats, percentiles
+
+T = TypeVar("T")
+
+
+class _GuardedDone:
+    """The lease manager's view of a behavior's `done`, through Copilot._guarded: an error
+    ends that lease (True) and switches the behavior off; its other leases end DISABLED."""
+
+    def __init__(self, copilot: Copilot, behavior_id: str, behavior: Behavior, snap: Snapshot):
+        self.copilot, self.behavior_id, self.behavior, self.snap = (
+            copilot,
+            behavior_id,
+            behavior,
+            snap,
+        )
+
+    def done(self, unit: Any, lease: Lease, snap: Snapshot) -> bool:
+        return self.copilot._guarded(
+            self.behavior_id, snap, True, self.behavior.done, unit, lease, snap
+        )
 
 
 def chat_line(text: str, keys: str | None) -> str:
@@ -69,11 +91,17 @@ class Copilot:
         build: BuildOrder | None = None,
         library: Library | None = None,
         micro_only: bool = False,
+        isolate_errors: bool = False,
     ) -> None:
         """The race played (cfg.game.race) must have a RaceProfile (copilot/races/): a race
         without one raises RaceNotSupported here, before the game starts. `micro_only`: only
         the micro behaviors, no macro and a silent coach, for any race (a scenario that tests
         micro with a race the copilot does not support yet: `scenario blink`)."""
+        # isolate_errors (game.behavior_errors, the bot decides): an exception inside one
+        # behavior switches that behavior off for the game instead of ending it (see _guarded)
+        self.isolate_errors = isolate_errors
+        self.behavior_errors: dict[str, int] = {}
+        self._announced_errors: set[str] = set()
         self.race: RaceProfile | None = None if micro_only else get_race(cfg.game.race)
         cfg = cfg.for_race()  # the race's behaviors / macro overrides (config/races/)
         self.cfg = cfg
@@ -295,18 +323,18 @@ class Copilot:
             mine = sorted(t for t in human if t in snap.own)
             if mine:
                 self.event("human_toggle", loop=snap.loop, ability=toggle.ability_id, tags=mine)
-                for listener in self.behaviors.values():
+                for listener_id, listener in self.behaviors.items():
                     note = getattr(listener, "note_human_toggles", None)
                     if note is not None:
-                        note(toggle.ability_id, mine)
+                        self._guarded(listener_id, snap, None, note, toggle.ability_id, mine)
         for observed in detection.human_commands:
             for tag in observed.unit_tags:
                 if tag not in snap.own:
                     continue
-                for listener in self.behaviors.values():
+                for listener_id, listener in self.behaviors.items():
                     note = getattr(listener, "note_human_command", None)
                     if note is not None:
-                        note(tag, observed, snap.loop)
+                        self._guarded(listener_id, snap, None, note, tag, observed, snap.loop)
         for tag in detection.stalled:
             lease = self.manager.leases.get(tag)
             if lease is not None:
@@ -324,7 +352,8 @@ class Copilot:
         for name in hotkeys:
             self._apply_control(hotkey_action(name), "hotkey", snap)
 
-        report.ended = self.manager.tick(snap, self.behaviors, self.switches, self.ledger)
+        done_checks = {bid: _GuardedDone(self, bid, b, snap) for bid, b in self.behaviors.items()}
+        report.ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
         if master_was_on and not self.switches.master:
             # Gate G2: no lease may survive the frame the kill switch went off in.
             self.event("kill_switch", loop=snap.loop, leases_left=len(self.manager.leases))
@@ -333,7 +362,9 @@ class Copilot:
             for behavior_id, candidate in self.behaviors.items():
                 if not self.switches.enabled(behavior_id):
                     continue
-                for request in candidate.find_triggers(snap):
+                none: list[LeaseRequest] = []
+                requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
+                for request in requests:
                     if self.manager.try_acquire(request, snap, self.switches).accepted:
                         report.acquired.append(request.tag)
 
@@ -367,7 +398,7 @@ class Copilot:
             behavior = self.behaviors.get(lease.behavior)
             if unit is None or behavior is None:
                 continue
-            command = behavior.step(unit, lease, snap)
+            command = self._guarded(lease.behavior, snap, None, behavior.step, unit, lease, snap)
             if command is None or self._repeats_last(command, lease):
                 continue
             reassert = lease.following_group_order()
@@ -411,9 +442,47 @@ class Copilot:
             if mode != "remind":
                 continue
             remind = getattr(self.behaviors.get(behavior_id), "remind", None)
-            key = remind(snap) if remind is not None else None
+            key = self._guarded(behavior_id, snap, None, remind, snap) if remind else None
             if key is not None:
                 self.speaker.say(self.messages.reminder(key), priority=50, rule=key)
+
+    # ------------------------------------------------------------ one behavior's error
+
+    def _guarded(
+        self, behavior_id: str, snap: Snapshot, default: T, call: Callable[..., T], *args: Any
+    ) -> T:
+        """call(*args), and with isolate_errors an exception switches that behavior off for
+        the game (behavior_failed) and gives `default`; without, it raises (tests, scenarios)."""
+        if not self.isolate_errors:
+            return call(*args)
+        try:
+            return call(*args)
+        except Exception as error:
+            self.behavior_failed(behavior_id, snap, error)
+            return default
+
+    def behavior_failed(self, behavior_id: str, snap: Snapshot, error: Exception) -> None:
+        """Log it with its traceback, switch the behavior off (its leases end at the next
+        tick, DISABLED, with their restore), and say so once a game."""
+        self.behavior_errors[behavior_id] = self.behavior_errors.get(behavior_id, 0) + 1
+        self.event(
+            "behavior_error",
+            loop=snap.loop,
+            behavior=behavior_id,
+            error=f"{type(error).__name__}: {error}",
+            traceback=traceback.format_exc(),
+        )
+        if self.switches.has_mode(behavior_id):
+            self.switches.set_mode(behavior_id, "off")
+        else:
+            with contextlib.suppress(KeyError):
+                self.switches.set(behavior_id, False)
+        if behavior_id not in self._announced_errors:
+            self._announced_errors.add(behavior_id)
+            name = self.messages.name(behavior_id)
+            self.speaker.say(
+                self.messages.reminder("behavior_error").format(name=name), urgent=True
+            )
 
     def _repeats_last(self, command: Command, lease: Lease) -> bool:
         last = lease.last_issued
@@ -445,6 +514,7 @@ class Copilot:
                 "ledger": self.ledger.stats.as_dict(),
                 "rejections_by_rule": rejections,
                 "auto_supply_mode": self.switches.mode("auto_supply"),
+                "behavior_errors": dict(self.behavior_errors),
                 "build": self.coach.build_summary(),
                 "auto_group": {
                     "done": self.auto_group.done,
