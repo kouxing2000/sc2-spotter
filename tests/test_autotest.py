@@ -120,3 +120,118 @@ def test_cli_refuses_an_unsupported_race_before_sc2(
         cli.main(["autotest", "--race", "zerg"])
     assert exc.value.code == cli.EXIT_CONFIG_ERROR
     assert "zerg is not supported yet" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- spawn: test-only help
+
+
+def spawn_bot(spot_for_pool: bool = True) -> tuple[Any, list[Any], list[Any]]:
+    """A fake bot: a main at (30, 30), the map center at (60, 60), a pool and a queen."""
+    from types import SimpleNamespace
+
+    from sc2.data import Attribute
+    from sc2.ids.unit_typeid import UnitTypeId
+    from sc2.position import Point2
+
+    created: list[Any] = []
+    asked: list[Any] = []
+
+    async def debug_create_unit(units: list[Any]) -> None:
+        created.extend(units)
+
+    async def find_placement(type_id: Any, near: Any, **_: Any) -> Any:
+        asked.append((type_id, near))
+        return near.offset((0.5, 0.5)) if spot_for_pool else None
+
+    structure = SimpleNamespace(attributes=[Attribute.Structure])
+    unit_data = SimpleNamespace(attributes=[Attribute.Biological])
+    bot = SimpleNamespace(
+        start_location=Point2((30.0, 30.0)),
+        game_info=SimpleNamespace(map_center=Point2((60.0, 60.0))),
+        game_data=SimpleNamespace(
+            units={
+                UnitTypeId.SPAWNINGPOOL.value: structure,
+                UnitTypeId.QUEEN.value: unit_data,
+            }
+        ),
+        player_id=1,
+        client=SimpleNamespace(debug_create_unit=debug_create_unit),
+        find_placement=find_placement,
+        telemetry=SimpleNamespace(emit=lambda *a, **k: None),
+    )
+    return bot, created, asked
+
+
+def test_spawn_places_structures_near_the_main_and_units_by_the_townhall() -> None:
+    import asyncio
+
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    bot, created, asked = spawn_bot()
+    probe = Probe(5.0, (2.0, 4.0), spawn={"SPAWNINGPOOL": 1, "QUEEN": 2})
+    asyncio.run(probe.on_start(bot))
+    assert probe.spawned == {"SPAWNINGPOOL": 1, "QUEEN": 2} and probe.spawn_problems == []
+    ((pool_type, near),) = asked  # only the structure needs a placement
+    assert pool_type is UnitTypeId.SPAWNINGPOOL and round(near.distance_to(bot.start_location)) == 9
+    kinds = {c[0]: c for c in created}
+    assert kinds[UnitTypeId.SPAWNINGPOOL][1:3] == (1, near.offset((0.5, 0.5)))
+    queen = kinds[UnitTypeId.QUEEN]
+    assert queen[1] == 2 and round(queen[2].distance_to(bot.start_location)) == 4 and queen[3] == 1
+
+
+def test_a_spawn_that_has_no_spot_or_never_shows_up_fails_the_game() -> None:
+    import asyncio
+
+    bot, created, _ = spawn_bot(spot_for_pool=False)
+    probe = Probe(5.0, (2.0, 4.0), spawn={"SPAWNINGPOOL": 1})
+    asyncio.run(probe.on_start(bot))
+    assert created == [] and probe.spawn_problems == ["no spot for SPAWNINGPOOL"]
+    limits = LIMITS.model_copy(update={"spawn": {"SPAWNINGPOOL": 1}})
+    probe.workers_at = {2.0: 16, 4.0: 16}
+    values = values_of(summary(), probe)
+    assert check(values, limits, True) == [
+        "spawn: no spot for SPAWNINGPOOL",
+        "spawn SPAWNINGPOOL: 0 of 1 in the game",
+    ]
+
+
+def test_spawned_units_are_counted_and_shown_in_the_result_line() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    probe = Probe(5.0, (2.0, 4.0), spawn={"MARINE": 2})
+    probe.spawned = {"MARINE": 2}
+    marine = SimpleNamespace(type_id=SimpleNamespace(name="MARINE"))
+    workers = SimpleNamespace(idle=SimpleNamespace(amount=0), amount=12)
+    bot = SimpleNamespace(time=3.0, all_own_units=[marine, marine], workers=workers)
+    asyncio.run(probe.on_step(bot))
+    assert probe.spawn_seen == {"MARINE": 2}
+    values = values_of(summary(), probe)
+    limits = LIMITS.model_copy(update={"spawn": {"MARINE": 2}})
+    assert [f for f in check(values, limits, True) if f.startswith("spawn")] == []
+    assert GameReport(1, True, [], values, "x").line().endswith("| spawned MARINE 2 (test help)")
+
+
+def test_spawn_names_are_checked_and_a_race_sets_its_own(tmp_path: Path) -> None:
+    from pydantic import ValidationError
+
+    for bad in ("{ QUEENN: 1 }", "{ QUEEN: 0 }"):
+        override = tmp_path / "bad.yaml"
+        override.write_text(f"autotest: {{ spawn: {bad} }}\n", encoding="utf-8")
+        with pytest.raises(ValidationError):
+            load_config(override)
+    good = tmp_path / "good.yaml"
+    good.write_text("races:\n  terran:\n    autotest: { spawn: { MARINE: 2 } }\n", encoding="utf-8")
+    cfg = load_config(good)
+    assert cfg.autotest.spawn == {} and cfg.for_race().autotest.spawn == {"MARINE": 2}
+
+
+def test_only_autotest_spawns_units() -> None:
+    """`copilot play` never gets help: debug_create_unit is in copilot/ only in autotest.py."""
+    package = Path(__file__).resolve().parents[1] / "copilot"
+    users = sorted(
+        p.relative_to(package).as_posix()
+        for p in package.rglob("*.py")
+        if "debug_create_unit(" in p.read_text(encoding="utf-8")  # a call, not a mention
+    )
+    assert users == ["autotest.py"]

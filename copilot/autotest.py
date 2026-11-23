@@ -9,12 +9,16 @@ of game time (5: Medium destroys an armyless base at 6-8 min), then the bot leav
 default, as in a real game; `--fast` runs without realtime for quick smoke runs (on_step time
 is not checked then: steps do not wait).
 
-A read-only probe (it never commands) samples what the summary has not: the worker count at
-the minutes in `min_workers` (and at 4 / 6 / 8 min when the game lasts, reported only) and the
-idle worker-seconds. Each game is checked (`check`):
+A probe (it never commands a unit) samples what the summary has not: the worker count at the
+minutes in `min_workers` (and at 4 / 6 / 8 min when the game lasts, reported only) and the
+idle worker-seconds. Test-only help, `autotest.spawn` (Zerg: no spawning pool, so never a
+queen for auto_inject): at the start of each autotest game, and nowhere else, the probe
+creates those own units with debug_create_unit; structures on valid ground near the main, units
+next to the townhall. The result line says what was spawned. Each game is checked (`check`):
   no error | on_step p95 < max_step_p95_ms (realtime) | ledger refused, echoes missing
   | idle worker-seconds | supply-blocked seconds | workers at 4 / 6 / 8 min | acquires per
-  behavior (min_acquires; a race adds its own, e.g. auto_chrono, auto_inject)
+  behavior (min_acquires; a race adds its own, e.g. auto_chrono, auto_inject) | every spawn
+  showed up (SPAWN_CHECK_S into the game)
 Results: runs/autotest/<time>/, one folder per game, `results.jsonl` (one line per game) and
 `results.txt` (the one-line summaries). Exit code 0 when every game passed.
 """
@@ -24,7 +28,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from copilot.config import AutotestConfig, Config
 
@@ -32,25 +36,71 @@ if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
 AUTOTEST_DIR = "autotest"  # under runs/
+SPAWN_STRUCTURE_AT = 9.0  # first structure spot: this far from the start toward the map center
+SPAWN_STRUCTURE_STEP = 4.0  # each next one this much further
+SPAWN_UNIT_AT = 4.0  # units: this far from the start (next to the townhall)
+SPAWN_CHECK_S = 3.0  # spawned units are counted this long into the game
 
 
 @dataclass
 class Probe:
-    """Reads the game every step (outside the timed pipeline); never sends a command."""
+    """Reads the game every step (outside the timed pipeline); never commands a unit. At the
+    start it may create the test-only `spawn` units (debug_create_unit, autotest only)."""
 
     minutes: float
     sample_minutes: tuple[float, ...]
+    spawn: dict[str, int] = field(default_factory=dict)  # autotest.spawn
     workers_at: dict[float, int] = field(default_factory=dict)
     idle_worker_s: float = 0.0
     max_idle_workers: int = 0
     left_at_s: float | None = None
+    spawned: dict[str, int] = field(default_factory=dict)  # created at the start
+    spawn_seen: dict[str, int] | None = None  # own units of those types SPAWN_CHECK_S in
+    spawn_problems: list[str] = field(default_factory=list)
     _last_t: float = 0.0
 
     async def on_start(self, bot: CopilotBot) -> None:
-        bot.telemetry.emit("autotest_start", minutes=self.minutes)
+        bot.telemetry.emit("autotest_start", minutes=self.minutes, spawn=dict(self.spawn))
+        if self.spawn:
+            await self._spawn(bot)
+            bot.telemetry.emit(
+                "autotest_spawn", spawned=dict(self.spawned), problems=self.spawn_problems
+            )
+
+    async def _spawn(self, bot: CopilotBot) -> None:
+        """Structures on valid ground near the main (find_placement: creep for Zerg), each
+        further out; units next to the townhall."""
+        from sc2.data import Attribute
+        from sc2.ids.unit_typeid import UnitTypeId
+
+        start, center = bot.start_location, bot.game_info.map_center
+        me = cast(Literal[1, 2], bot.player_id)
+        placed = 0
+        for name, count in sorted(self.spawn.items()):
+            type_id = UnitTypeId[name]
+            data = bot.game_data.units.get(type_id.value)
+            if data is not None and Attribute.Structure in data.attributes:
+                for _ in range(count):
+                    near = start.towards(center, SPAWN_STRUCTURE_AT + SPAWN_STRUCTURE_STEP * placed)
+                    spot = await bot.find_placement(
+                        type_id, near=near, max_distance=20, random_alternative=False
+                    )
+                    if spot is None:
+                        self.spawn_problems.append(f"no spot for {name}")
+                        continue
+                    await bot.client.debug_create_unit([(type_id, 1, spot, me)])
+                    self.spawned[name] = self.spawned.get(name, 0) + 1
+                    placed += 1
+            else:
+                near = start.towards(center, SPAWN_UNIT_AT)
+                await bot.client.debug_create_unit([(type_id, count, near, me)])
+                self.spawned[name] = count
 
     async def on_step(self, bot: CopilotBot) -> None:
         t = bot.time
+        if self.spawn and self.spawn_seen is None and t >= SPAWN_CHECK_S:
+            names = [u.type_id.name for u in bot.all_own_units]
+            self.spawn_seen = {name: names.count(name) for name in self.spawn}
         dt, self._last_t = max(0.0, t - self._last_t), t
         idle = bot.workers.idle.amount
         self.idle_worker_s += idle * dt
@@ -76,12 +126,14 @@ class GameReport:
         workers = " ".join(f"{m:g}m {n}" for m, n in sorted(v["workers_at"].items()))
         acquires = " ".join(f"{b} {n}" for b, n in sorted(v["acquires"].items()))
         p95 = v["step_p95_ms"]
+        spawned = " ".join(f"{u} {n}" for u, n in sorted(v.get("spawned", {}).items()))
         return (
             f"game {self.index}: {'PASS' if self.ok else 'FAIL'}"
             + (f" {self.failures}" if self.failures else "")
             + f" | {v['result']} at {v['game_s']} s | p95 {p95} ms | refused {v['refused']},"
             f" missing {v['echoes_missing']} | idle {v['worker_idle_s']} worker-s | blocked"
             f" {v['supply_blocked_s']} s | workers {workers or '-'} | acquires {acquires or '-'}"
+            + (f" | spawned {spawned} (test help)" if spawned else "")
         )
 
 
@@ -101,6 +153,9 @@ def values_of(summary: dict[str, Any], probe: Probe) -> dict[str, Any]:
         "workers_at": dict(probe.workers_at),
         "acquires": {b: s.get("acquires", 0) for b, s in behaviors.items()},
         "releases": {b: s.get("releases", {}) for b, s in behaviors.items()},
+        "spawned": dict(probe.spawned),  # test-only help (autotest.spawn)
+        "spawn_seen": dict(probe.spawn_seen or {}),
+        "spawn_problems": list(probe.spawn_problems),
     }
 
 
@@ -130,6 +185,11 @@ def check(values: dict[str, Any], limits: AutotestConfig, realtime: bool) -> lis
         have = values["acquires"].get(behavior, 0)
         if have < want:
             out.append(f"{behavior} took {have} leases < {want}")
+    out += [f"spawn: {p}" for p in values.get("spawn_problems", [])]
+    for name, want in sorted(limits.spawn.items()):
+        seen = values.get("spawn_seen", {}).get(name, 0)
+        if seen < want:
+            out.append(f"spawn {name}: {seen} of {want} in the game")
     return out
 
 
@@ -148,12 +208,17 @@ def run_autotest(cfg: Config, games: int, realtime: bool, minutes: float | None 
         f"{g.race} vs {g.opponent.race} {g.opponent.difficulty} on {g.map}, "
         f"build {cfg.coach.build or 'none'}, {limits.minutes:g} min, "
         f"{'realtime' if realtime else 'fast (no realtime)'}"
+        + (f", spawn {dict(limits.spawn)} (test help)" if limits.spawn else "")
     )
     print(f"[autotest] {games} games: {title}", flush=True)
     reports: list[GameReport] = []
     for index in range(1, games + 1):
         # 4 / 6 / 8 min are reported when the game lasts that long; min_workers are checked
-        probe = Probe(limits.minutes, tuple(sorted(set(limits.min_workers) | {4.0, 6.0, 8.0})))
+        probe = Probe(
+            limits.minutes,
+            tuple(sorted(set(limits.min_workers) | {4.0, 6.0, 8.0})),
+            spawn=dict(limits.spawn),
+        )
         outcome = run_copilot_game(
             cfg,
             realtime=realtime,

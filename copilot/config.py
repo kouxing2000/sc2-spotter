@@ -584,6 +584,20 @@ class AutotestConfig(_Strict):
     max_supply_blocked_s: float = Field(default=8.0, ge=0.0)
     min_workers: dict[float, int] = {2.0: 16, 4.0: 16}  # game minute -> workers
     min_acquires: dict[str, int] = {}  # behavior -> leases it must have taken in a game
+    # Test-only help (2026-11-23, Zerg: nobody builds a spawning pool, so there is never a
+    # queen for auto_inject): own units created at the start of every autotest game with
+    # debug_create_unit, never in `copilot play`. UnitTypeId -> count: structures are placed
+    # on valid ground near the main, units next to the townhall. Each game's result says what
+    # was spawned, and a spawn that never showed up fails the game.
+    spawn: dict[str, int] = {}
+
+    @field_validator("spawn")
+    @classmethod
+    def _spawn(cls, v: dict[str, int]) -> dict[str, int]:
+        _check_unit_types(list(v))
+        if any(n < 1 for n in v.values()):
+            raise ValueError("autotest.spawn: counts must be >= 1")
+        return v
 
     @field_validator("min_workers")
     @classmethod

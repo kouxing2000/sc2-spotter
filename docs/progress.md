@@ -2104,3 +2104,32 @@ Steven 对主会话说过：
 **与设计文档的偏差（守则 9）**
 
 75. **build 步骤发到聊天**：设计第 8 节只有语音和画面上的一行字。现在还会在游戏聊天里发中文的“下一步”，可以用 `coach.chat_next: false` 关掉。
+
+
+## autotest 的测试帮手 `autotest.spawn`（2026-11-23）
+
+- 虫族会话提的：autotest 里没人造孵化池，就没有女王，auto_inject 永远租不到，`min_acquires: {auto_inject: N}` 过不了。
+- 做法：
+  - `autotest:` 下面可以写 `spawn: {单位: 数量}`，一般写在种族自己的 `config/races/<race>.yaml` 里，例如 `autotest: { spawn: { SPAWNINGPOOL: 1, QUEEN: 1 } }`。
+  - 只在 autotest 的每局开头，由探针用 `debug_create_unit` 造出来：
+    - 建筑用 `find_placement` 找主矿附近能放的地方（虫族要菌毯，也是它查）；
+    - 单位放在主城旁边。
+  - `copilot play` 里永远不会有：`copilot/` 里调 `debug_create_unit(` 的只有 `autotest.py`，测试检查。
+  - 名字按 burnysc2 查（守则 3），数量至少 1。
+  - 每局的结果行写上 `spawned ... (test help)`，让人知道这局有帮手。
+  - 开局 3 秒时数一遍这些单位：没放下去的、没出现的，这局算失败。
+- 注意：造出来的单位也占人口。女王 2 人口，开局就要早造补给。
+- 测试：`tests/test_autotest.py` 加了 5 个，用假的 client：
+  - 建筑和单位放在哪；
+  - 找不到位置、没出现都算失败；
+  - 结果行；
+  - 名字检查和种族自己的设置；
+  - 只有 autotest 会造。
+- pytest 一共 541 个，全部通过；ruff、mypy 都通过。
+- 实际跑了一局人族：`autotest --fast --minutes 1.5`，`spawn: { MARINE: 2, ENGINEERINGBAY: 1 }`。
+  - 工程站放在主矿附近，2 个陆战队在指挥中心旁边，3 秒时都看到了，没有问题。
+  - 这一局别的检查没过，都是冒烟的设置造成的：1.5 分钟到不了 2、4 分钟的农民数；2 个陆战队开局就占了人口，所以卡人口 36 秒。
+
+**与设计文档的偏差（守则 9）**
+
+76. **autotest 的测试帮手**：设计里没有。只在 autotest 里用，开局造几个自己的单位，好让种族自己的行为有机会运行；结果里写明“test help”。
