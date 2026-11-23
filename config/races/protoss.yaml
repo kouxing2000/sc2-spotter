@@ -1,3 +1,149 @@
-# Protoss settings: NOT SUPPORTED YET (copilot/races/protoss.py has no PROFILE). The Protoss
-# session fills this in; see terran.yaml for the keys (copilot.config.RaceConfig): default_builds,
-# suggest, casters, hotkeys, labels, and behaviors: / macro: to replace shared defaults for Protoss.
+# Protoss settings (copilot.races.protoss.ProtossConfig: copilot.config.RaceConfig plus
+# auto_chrono). The game facts (probes, pylons, nexuses, aliases, never-army units) are in
+# copilot/races/protoss.py; the voice words in protoss.zh.yaml. Loaded into `races.protoss`; an
+# override file can change them under `races: { protoss: ... }`.
+
+# `copilot play` without --build: opponent race -> build key (builds/protoss/; random: fallback).
+default_builds: { zerg: stargate, terran: robo, protoss: blink, random: robo }
+
+# idle_production: the buildings it watches -> what to suggest when the build has no army
+# shares (the first the building can make and you can afford). Warp gates are idle as many as
+# are off cooldown, counted from the warp-ins (copilot/races/protoss_warpgates.py).
+# WARPGATE before GATEWAY: a unit both make counts as "in production" by the gateway's train
+# order (warp-ins have no order).
+suggest:
+  WARPGATE: [STALKER, ZEALOT]
+  GATEWAY: [STALKER, ZEALOT]
+  ROBOTICSFACILITY: [IMMORTAL, OBSERVER]
+  STARGATE: [VOIDRAY, ORACLE]
+
+# energy_ready: none. A nexus's energy is auto_chrono's (it casts on auto; on remind it says
+# "可以星空加速"); a coach line as well would double it.
+casters: {}
+
+# Said with "next" and "make". SC2 Standard layout. All unverified: check each in the game
+# before relying on it (docs/races/protoss.md, the manual game). Structures: probe first
+# (B = basic, V = advanced); units and research: the building first.
+hotkeys:
+  PYLON: B E
+  ASSIMILATOR: B A
+  GATEWAY: B G
+  NEXUS: B N
+  FORGE: B F
+  CYBERNETICSCORE: B Y
+  PHOTONCANNON: B C
+  SHIELDBATTERY: B B
+  TWILIGHTCOUNCIL: V C
+  STARGATE: V S
+  ROBOTICSFACILITY: V R
+  TEMPLARARCHIVE: V T
+  DARKSHRINE: V D
+  ROBOTICSBAY: V B
+  FLEETBEACON: V F
+  PROBE: E
+  ZEALOT: Z
+  STALKER: S
+  SENTRY: E
+  ADEPT: D
+  HIGHTEMPLAR: T
+  DARKTEMPLAR: K
+  OBSERVER: O
+  WARPPRISM: A
+  IMMORTAL: I
+  COLOSSUS: C
+  DISRUPTOR: D
+  PHOENIX: X
+  ORACLE: O
+  VOIDRAY: V
+  TEMPEST: T
+  CARRIER: C
+  WARPGATERESEARCH: G      # at the cybernetics core
+  CHARGE: C                # at the twilight council
+  BLINKTECH: B
+  ADEPTPIERCINGATTACK: G   # resonating glaives
+
+# ASCII names on screen; other units: the UnitTypeId name in title case
+labels:
+  WARPGATE: Warp Gate
+  CYBERNETICSCORE: Cybernetics Core
+  ROBOTICSFACILITY: Robotics Facility
+  ROBOTICSBAY: Robotics Bay
+  TWILIGHTCOUNCIL: Twilight Council
+  TEMPLARARCHIVE: Templar Archives
+  DARKSHRINE: Dark Shrine
+  FLEETBEACON: Fleet Beacon
+  PHOTONCANNON: Photon Cannon
+  SHIELDBATTERY: Shield Battery
+  HIGHTEMPLAR: High Templar
+  DARKTEMPLAR: Dark Templar
+  WARPPRISM: Warp Prism
+  VOIDRAY: Void Ray
+
+# The shared macro behaviors with Protoss numbers (they replace config/default.yaml's
+# macro.<id>.<key> when Protoss plays).
+macro:
+  idle_worker: { label: AI-work }
+  auto_supply:
+    label: AI-pylon
+    lead_s: 22.0             # order to supply: an 18 s pylon (unverified) + walking
+  auto_worker:
+    label: AI-probe
+    min_minerals: 50         # a probe's cost (unverified)
+
+# Macro leases at once (shared: 2). Protoss runs four macro behaviors plus idle_worker's base
+# balancing, all short (a pylon probe walks 2-3 s, the rest one step). With 2, two pylon probes
+# walking out took both slots and both nexuses sat idle 3 s (protoss_build 2026-11-23: 32
+# auto_worker rule-5 refusals).
+lease: { macro_max_concurrent: 4 }
+
+# Chrono Boost (Steven, 2026-11-22: "Yes, both"). !chrono off|remind|auto in game.
+auto_chrono:
+  mode: auto
+  priority: 15               # below auto_worker (25): a nexus about to train is left to it
+  max_duration_s: 0.5        # one cast, done the next step
+  min_human_quiet_ms: 3000   # leave a nexus you just ordered (your own chrono, a probe)
+  restore: keep
+  color: [160, 120, 255]
+  label: AI-chrono
+  remind_cooldown_s: 20.0
+  energy: 50.0               # one Chrono Boost (unverified)
+  keep_energy: 0.0           # kept for Strategic Recall / Battery Overcharge; 0: chrono it all
+  # Busy buildings to boost, most wanted first: research and tech, army, probes, warp gates
+  # (only while every powered warp gate is on cooldown: the game cannot say which one is).
+  targets:
+    - CYBERNETICSCORE
+    - FORGE
+    - TWILIGHTCOUNCIL
+    - ROBOTICSBAY
+    - FLEETBEACON
+    - TEMPLARARCHIVE
+    - ROBOTICSFACILITY
+    - STARGATE
+    - NEXUS
+    - WARPGATE
+    - GATEWAY
+  fresh_idle_s: 1.0          # a nexus idle less than this is about to train a probe: not a caster
+  pending_s: 1.5             # a target just boosted counts as boosted this long (buff lag)
+  finish_guard_s: 1.2        # a nexus whose probe is done within this is not a caster (lease cooldown)
+
+# Warp gate cooldown after a warp-in, seconds, by unit (LotV). The coach (warp gate idle) and
+# auto_chrono count warp-ins with them: the game does not show a warp gate's cooldown
+# (docs/races/protoss.md P2). The zealot's 20 s measured 2026-11-23; the rest unverified.
+warpgate_cooldowns: { ZEALOT: 20.0, ADEPT: 20.0, STALKER: 23.0, SENTRY: 23.0, HIGHTEMPLAR: 32.0, DARKTEMPLAR: 32.0 }
+
+# The opening pylon gets its minerals first once supply left is this low: the second probe waits
+# for the pylon (Steven, 2026-11-23: "supply block should be avoided as much as possible";
+# copilot/races/protoss_supply.py). 0: off (the shared rule: the pylon when it can be paid).
+pylon_save_supply_left: 2
+
+# copilot autotest: leases each Protoss behavior must take in a game (calibration in
+# docs/races/protoss.md). The supply block uses the shared limit (8 s): with the opening pylon
+# paid first (pylon_save_supply_left) the opening block is about 4.6 s (protoss_build); it was
+# 15.1-15.5 s before, when the chrono'd probes took the minerals first.
+# 3 minutes: everything a game with nobody playing does happens by about 40 s (16 probes by
+# 2 min); after that it only mines (Steven, 2026-11-23: "keep mining, what is the test point").
+# The load is tested by `copilot scenario protoss_build`. The shared 4-minute worker checkpoint
+# is after the game, so it is skipped.
+autotest:
+  minutes: 3.0
+  min_acquires: { auto_worker: 4, auto_supply: 1, auto_chrono: 1 }

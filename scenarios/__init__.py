@@ -57,6 +57,18 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
+    "protoss_macro": (
+        "scenarios.protoss_macro",
+        "Protoss: idle probes, a pylon and its probe back, probes, chrono, warp gate line",
+    ),
+    "protoss_cocontrol": (
+        "scenarios.protoss_cocontrol",
+        "Protoss: a synthetic human takes back a pylon probe: single, group, select, unleased",
+    ),
+    "protoss_build": (
+        "scenarios.protoss_build",
+        "Protoss load test: a synthetic human plays the PvZ build, the copilot does the macro",
+    ),
     #
     #
     #

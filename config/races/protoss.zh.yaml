@@ -1,8 +1,38 @@
-# Protoss voice words (NOT SUPPORTED YET: the Protoss session fills this in), merged onto
-# config/messages.zh.yaml when you play Protoss. Keys: energy, unit_names, names, reminders.
-energy:
-  NEXUS: 星空加速
+# Protoss voice words, merged onto config/messages.zh.yaml when you play Protoss.
+# Keys: energy, unit_names, names, reminders.
+names:
+  auto_chrono: 自动星空加速
+  auto_supply: 自动水晶塔
+reminders:
+  chrono_ready: 可以星空加速           # auto_chrono on remind
+  supply_soon: 快卡人口了，造水晶塔     # the Pylon wording (shared: 快卡人口了)
+  supply_blocked: 卡人口！造水晶塔
 unit_names:
+  PROBE: 探机
+  ZEALOT: 狂热者
+  STALKER: 追猎者
+  SENTRY: 哨兵
+  ADEPT: 使徒
+  HIGHTEMPLAR: 高阶圣堂武士
+  DARKTEMPLAR: 黑暗圣堂武士
+  ARCHON: 执政官
+  OBSERVER: 观察者
+  WARPPRISM: 折跃棱镜
+  IMMORTAL: 不朽者
+  COLOSSUS: 巨像
+  DISRUPTOR: 干扰者
+  PHOENIX: 凤凰
+  ORACLE: 先知
+  VOIDRAY: 虚空辉光舰
+  TEMPEST: 风暴战舰
+  CARRIER: 航母
+  MOTHERSHIP: 母舰
+  NEXUS: 星灵枢纽
+  PYLON: 水晶塔
   GATEWAY: 传送门
+  WARPGATE: 折跃门
   ROBOTICSFACILITY: 机械台
   STARGATE: 星门
+  CYBERNETICSCORE: 控制核心
+  FORGE: 锻炉
+  TWILIGHTCOUNCIL: 暮光议会
