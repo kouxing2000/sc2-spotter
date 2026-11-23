@@ -109,9 +109,13 @@ def test_cli_runs_n_games_with_the_options(monkeypatch: pytest.MonkeyPatch) -> N
     assert not seen["realtime"] and seen["minutes"] == 2.0
 
 
-def test_cli_refuses_an_unsupported_race_before_sc2(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_refuses_an_unsupported_race_before_sc2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import copilot.races.zerg as zerg
     from copilot import main as cli
 
+    monkeypatch.setattr(zerg, "PROFILE", None)  # a race without a PROFILE, made explicitly
     with pytest.raises(SystemExit) as exc:
         cli.main(["autotest", "--race", "zerg"])
     assert exc.value.code == cli.EXIT_CONFIG_ERROR

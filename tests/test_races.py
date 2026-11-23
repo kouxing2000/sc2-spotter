@@ -28,8 +28,7 @@ from copilot.races import RaceNotSupported, get_race, non_army_types, settings_m
 from copilot.snapshot import OrderView
 
 CFG = config()
-SUPPORTED = supported()
-UNSUPPORTED = [r for r in RACE_NAMES if r not in SUPPORTED]
+SUPPORTED = supported()  # the real races with a PROFILE: the contract checks run on them
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -94,24 +93,43 @@ def test_a_game_runs_as_the_race(race: str) -> None:
 
 
 # ---------------------------------------------------------------- not supported: loudly
+# A race "without a PROFILE" is made explicitly (`stub`), not taken from the real Protoss /
+# Zerg modules: those get one from their sessions, and these tests must keep testing the stub.
+
+STUB_RACES = ("protoss", "zerg")
 
 
-@pytest.mark.parametrize("race", [*UNSUPPORTED, "random"])
-def test_an_unsupported_race_raises(race: str) -> None:
+def stub(race: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make `race` a race whose module has no PROFILE yet (as it was before its session)."""
+    import importlib
+
+    monkeypatch.setattr(importlib.import_module(f"copilot.races.{race}"), "PROFILE", None)
+
+
+@pytest.mark.parametrize("race", [*STUB_RACES, "random"])
+def test_an_unsupported_race_raises(race: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    if race != "random":
+        stub(race, monkeypatch)
     with pytest.raises(RaceNotSupported, match=r"not supported yet|plays one of"):
         get_race(race)
+    if race != "random":
+        assert race not in supported()
 
 
-@pytest.mark.parametrize("race", UNSUPPORTED)
-def test_the_copilot_refuses_an_unsupported_race(race: str) -> None:
+@pytest.mark.parametrize("race", STUB_RACES)
+def test_the_copilot_refuses_an_unsupported_race(
+    race: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub(race, monkeypatch)
     with pytest.raises(RaceNotSupported, match=f"{race} is not supported yet"):
         Game(config({"game": {"race": race}}))
 
 
-@pytest.mark.parametrize("race", UNSUPPORTED)
+@pytest.mark.parametrize("race", STUB_RACES)
 def test_play_stops_before_sc2(
     race: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    stub(race, monkeypatch)
     from copilot import main as cli
     from copilot import runner
 
@@ -162,7 +180,13 @@ def test_a_race_override_applies_only_when_that_race_plays(tmp_path: Path) -> No
     assert cfg.for_race().macro.auto_supply.lead_s == 18.0
     game = Game(cfg)
     assert game.copilot.behaviors["auto_supply"].supply.lead_s == 18.0  # type: ignore[attr-defined]
-    other = cfg.model_copy(update={"game": cfg.game.model_copy(update={"race": "zerg"})})
+    # another race without overrides (an explicit empty RaceConfig, not the real zerg.yaml)
+    other = cfg.model_copy(
+        update={
+            "game": cfg.game.model_copy(update={"race": "zerg"}),
+            "races": {**cfg.races, "zerg": RaceConfig()},
+        }
+    )
     assert other.for_race().macro.auto_supply.lead_s == 25.0
 
 
@@ -260,13 +284,17 @@ def test_a_race_only_behavior_shows_on_the_status_line() -> None:
 # ---------------------------------------------------------------- never army, per race
 
 
-def test_non_army_types_add_the_races_own_to_the_shared_ones() -> None:
+def test_non_army_types_add_the_races_own_to_the_shared_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from copilot.snapshot import NON_ARMY_TYPES
 
     terran = non_army_types("terran")
     assert terran >= NON_ARMY_TYPES and {"MULE", "AUTOTURRET", "KD8CHARGE"} <= terran
-    assert non_army_types("random") >= terran  # every race's
-    for race in UNSUPPORTED:  # no PROFILE yet: the shared set only
+    everyone = non_army_types("random")
+    assert everyone >= terran and all(non_army_types(r) <= everyone for r in RACE_NAMES)
+    for race in STUB_RACES:  # no PROFILE yet: the shared set only
+        stub(race, monkeypatch)
         assert non_army_types(race) == NON_ARMY_TYPES
 
 

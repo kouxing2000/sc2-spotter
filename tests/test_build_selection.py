@@ -11,7 +11,7 @@ import yaml
 from fakes import Game, config, unit
 
 from copilot.coach.build_tracker import load_build
-from copilot.coach.library import choose_build, load_library
+from copilot.coach.library import Library, choose_build, load_library
 from copilot.control.chat import ControlAction, parse_chat
 from copilot.snapshot import OrderView
 
@@ -34,7 +34,8 @@ def test_the_example_builds_load_with_their_keys() -> None:
     assert library.problems == []
     assert sorted(library.keys("terran")) == ["111", "211", "3rax"]
     assert library.find("3RAX", "terran") is not None  # case does not matter
-    assert library.find("3rax", "zerg") is None
+    tvz_only = Library(builds=[b for b in library.builds if b.key == "3rax"])
+    assert tvz_only.find("3rax", "zerg") is None  # a key is looked up within the race
     tvz = library.find("3rax", "terran")
     assert tvz is not None and tvz.vs == ("zerg",) and tvz.description.isascii()
     two = library.find("211", "terran")
@@ -85,7 +86,9 @@ def test_choose_by_key_path_none_and_the_matchup_default() -> None:
     assert {opp: b.key for opp, b in picks.items() if b} == {"zerg": "3rax", "protoss": "111"}
     fallback = choose_build(None, "terran", "orc", DEFAULTS)
     assert fallback is not None and fallback.key == "211"  # random: the fallback
-    assert choose_build(None, "protoss", "zerg", DEFAULTS) is None  # no protoss defaults yet
+    # a race without defaults: an explicit empty table, not the real protoss.yaml
+    assert choose_build(None, "protoss", "zerg", {"protoss": {}}) is None
+    assert choose_build(None, "protoss", "zerg", {}) is None
 
 
 def test_an_unknown_key_says_which_exist() -> None:
