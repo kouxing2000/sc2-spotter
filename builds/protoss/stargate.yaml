@@ -1,0 +1,45 @@
+# Example: PvZ gateway expand into a stargate (oracle), then charge and upgrades (Steven chose
+# examples first; replace it with your own later). `copilot play --build stargate`.
+#
+# Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
+# UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).
+# A step is done when you have as many of the item as the steps up to it ask for (on top of what
+# the game starts with), counting ones on the way. Upgrades: done once research starts.
+# While auto_supply is on auto, the copilot places the pylons: pylon steps are skipped. A gateway
+# that became a warp gate still counts as a gateway.
+name: "神族打虫族：开矿星门先知（示例）"
+key: stargate
+race: protoss
+vs: [zerg]
+description: "PvZ gate expand, stargate oracle, then charge (example)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 17, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 22, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 27, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 33, item: ORACLE, say: 先知, label: Oracle }
+  - { supply: 36, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 40, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 42, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 44, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 46, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 48, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 50, item: GATEWAY, say: 第三个传送门, label: Gateway }
+# What to make when a production building is idle: each unit's share of the army. The coach
+# names the unit furthest below its share that the idle building can make now and you can afford.
+army:
+  ZEALOT: 6
+  ADEPT: 2
+  STALKER: 3
+  ORACLE: 1
+  IMMORTAL: 2
+# Other mixes to switch to in game: !army skytoss (!army chargelot goes back to the one above).
+armies:
+  chargelot: { ZEALOT: 6, ADEPT: 2, STALKER: 3, ORACLE: 1, IMMORTAL: 2 }
+  skytoss: { VOIDRAY: 4, PHOENIX: 2, ORACLE: 1, STALKER: 3 }
