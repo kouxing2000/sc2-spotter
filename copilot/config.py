@@ -590,6 +590,9 @@ class AutotestConfig(_Strict):
     # on valid ground near the main, units next to the townhall. Each game's result says what
     # was spawned, and a spawn that never showed up fails the game.
     spawn: dict[str, int] = {}
+    # SC2's random seed: game N of a run plays with seed + N - 1, so reruns are directly
+    # comparable (`--seed` changes it). Recorded in each result line.
+    seed: int = Field(default=1, ge=0)
 
     @field_validator("spawn")
     @classmethod

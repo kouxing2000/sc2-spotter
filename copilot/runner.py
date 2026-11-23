@@ -99,6 +99,7 @@ def run_copilot_game(
     game_time_limit: int | None = None,
     print_summary: bool = True,
     interactive: bool = False,
+    random_seed: int | None = None,
 ) -> GameOutcome:
     """Preflight (exit code 3 when SC2 or the map is missing), the machine-wide game lock
     (copilot/game_lock.py), then one game against the configured Computer opponent."""
@@ -106,7 +107,14 @@ def run_copilot_game(
     console_safe()
     with game_lock():  # GameLockHeld: another game runs on this machine; SC2 is not started
         return _run_locked(
-            cfg, realtime, run_prefix, scenario, game_time_limit, print_summary, interactive
+            cfg,
+            realtime,
+            run_prefix,
+            scenario,
+            game_time_limit,
+            print_summary,
+            interactive,
+            random_seed,
         )
 
 
@@ -118,6 +126,7 @@ def _run_locked(
     game_time_limit: int | None,
     print_summary: bool,
     interactive: bool,
+    random_seed: int | None = None,
 ) -> GameOutcome:
     from sc2 import maps
     from sc2.data import Difficulty, Race
@@ -143,6 +152,7 @@ def _run_locked(
                 realtime=realtime,
                 save_replay_as=str(run_dir / "replay.SC2Replay") if cfg.game.save_replays else None,
                 game_time_limit=game_time_limit,
+                random_seed=random_seed,
             )
     except KeyboardInterrupt:
         error = "interrupted with Ctrl+C"

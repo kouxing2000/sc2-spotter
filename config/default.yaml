@@ -306,3 +306,6 @@ autotest:
   max_supply_blocked_s: 8.0 # seen: 5.8-6.7 s, all of it the opening depot (docs/progress.md)
   min_workers: { 2: 16, 4: 16 }   # game minute -> workers: one base's 16 (seen: 16 at 4 min)
   min_acquires: {}          # behavior -> leases it must take in a game (races add theirs)
+  # min_workers minutes later than `minutes` are skipped (noted in the result), not failed
+  seed: 1                   # SC2 random seed: game N plays with seed + N - 1 (--seed changes it)
+  spawn: {}                 # test-only own units at the start (a race's: e.g. a pool and a queen)

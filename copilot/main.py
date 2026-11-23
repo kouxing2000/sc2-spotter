@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         "autotest", help="unattended games with the copilot alone, each summary checked"
     )
     auto.add_argument("--race", help="the copilot's race (default: game.race)")
-    auto.add_argument("--vs", help="computer race: zerg, terran, protoss, random")
+    auto.add_argument("--vs", help="computer race, or a list run back to back: zerg,terran,protoss")
     auto.add_argument("--difficulty", help="computer difficulty (default: game's, Medium)")
     auto.add_argument("--map", help="map name (default: game.map, Simple64)")
     auto.add_argument("--build", help="build key or file the coach follows (default: matchup's)")
@@ -171,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
         "--fast", action="store_true", help="no realtime: a quick smoke run (p95 not checked)"
     )
     auto.add_argument("--minutes", type=float, help="game minutes per game (autotest.minutes)")
+    auto.add_argument(
+        "--seed", type=int, help="SC2 random seed of game 1; game N: seed + N - 1 (autotest.seed)"
+    )
     auto.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     builds = sub.add_parser("builds", help="list the build orders and the matchup defaults")
     builds.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
@@ -222,10 +225,35 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _cmd_autotest(args: argparse.Namespace) -> int:
-    from copilot.autotest import run_autotest
+    """`--vs zerg,terran,protoss`: the opponents back to back inside this one command, so under
+    one acquisition of the machine's game lock (main holds it for the whole command); each
+    opponent gets its matchup's default build. Every config is checked before any game."""
+    from copilot.autotest import new_folder, run_autotest, total_line
 
-    cfg = _load(args)
-    return run_autotest(cfg, games=args.games, realtime=not args.fast, minutes=args.minutes)
+    opponents = [o.strip().lower() for o in (args.vs or "").split(",") if o.strip()]
+    configs = []
+    for opponent in opponents or [None]:
+        args.vs = opponent
+        configs.append(_load(args))
+    folder = new_folder() if len(configs) > 1 else None
+    results = []
+    for cfg in configs:
+        race = cfg.game.opponent.race
+        reports = run_autotest(
+            cfg,
+            games=args.games,
+            realtime=not args.fast,
+            minutes=args.minutes,
+            seed=args.seed,
+            folder=folder / f"vs-{race}" if folder is not None else None,
+        )
+        results.append((race, reports))
+    ok = all(r.ok for _, reports in results for r in reports)
+    if folder is not None:
+        line = total_line(results)
+        (folder / "total.txt").write_text(line + "\n", encoding="utf-8")
+        print(f"[autotest] {line}; {folder}", flush=True)
+    return 0 if ok else 1
 
 
 def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:

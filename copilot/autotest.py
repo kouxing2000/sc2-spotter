@@ -2,6 +2,8 @@
 (2026-11-22: Steven away for the night, "you have to figure out the testing strategy yourself").
 
   copilot autotest --race terran --vs zerg --difficulty Medium [--build KEY] --games N [--fast]
+  copilot autotest --vs zerg,terran,protoss ...     the opponents back to back, under one
+                                                    acquisition of the machine's game lock
 
 Nobody plays: the copilot's auto behaviors run on their own (idle workers, supply, workers,
 repair; a race's own, such as chrono or inject) against the computer, for `autotest.minutes`
@@ -19,8 +21,13 @@ next to the townhall. The result line says what was spawned. Each game is checke
   | idle worker-seconds | supply-blocked seconds | workers at 4 / 6 / 8 min | acquires per
   behavior (min_acquires; a race adds its own, e.g. auto_chrono, auto_inject) | every spawn
   showed up (SPAWN_CHECK_S into the game)
-Results: runs/autotest/<time>/, one folder per game, `results.jsonl` (one line per game) and
-`results.txt` (the one-line summaries). Exit code 0 when every game passed.
+min_workers minutes later than `autotest.minutes` are skipped (noted in the result), not failed:
+a race's file can shorten the game but not remove a shared checkpoint (overrides merge keys).
+Game N of a run plays with SC2's random seed `autotest.seed` + N - 1 (`--seed`), recorded in
+its result line, so reruns can be compared directly.
+Results: runs/autotest/<time>/ (one opponent) or runs/autotest/<time>/vs-<race>/ (a list), one
+folder per game, `results.jsonl` (one line per game) and `results.txt` (the one-line
+summaries); a list also writes `total.txt`. Exit code 0 when every game passed.
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from copilot.config import AutotestConfig, Config
@@ -127,13 +135,16 @@ class GameReport:
         acquires = " ".join(f"{b} {n}" for b, n in sorted(v["acquires"].items()))
         p95 = v["step_p95_ms"]
         spawned = " ".join(f"{u} {n}" for u, n in sorted(v.get("spawned", {}).items()))
+        skipped = ", ".join(f"{m:g}m" for m in v.get("skipped_minutes", []))
         return (
             f"game {self.index}: {'PASS' if self.ok else 'FAIL'}"
             + (f" {self.failures}" if self.failures else "")
             + f" | {v['result']} at {v['game_s']} s | p95 {p95} ms | refused {v['refused']},"
             f" missing {v['echoes_missing']} | idle {v['worker_idle_s']} worker-s | blocked"
             f" {v['supply_blocked_s']} s | workers {workers or '-'} | acquires {acquires or '-'}"
+            + (f" (skipped {skipped}: after the game)" if skipped else "")
             + (f" | spawned {spawned} (test help)" if spawned else "")
+            + (f" | seed {v['seed']}" if v.get("seed") is not None else "")
         )
 
 
@@ -176,6 +187,8 @@ def check(values: dict[str, Any], limits: AutotestConfig, realtime: bool) -> lis
     if values["supply_blocked_s"] > limits.max_supply_blocked_s:
         out.append(f"supply blocked {values['supply_blocked_s']} s > {limits.max_supply_blocked_s}")
     for minute, want in sorted(limits.min_workers.items()):
+        if minute > limits.minutes:
+            continue  # after the game: skipped (skipped_minutes), not failed
         have = values["workers_at"].get(minute)
         if have is None:
             out.append(f"no worker count at {minute:g} min (game over at {values['game_s']} s)")
@@ -193,16 +206,44 @@ def check(values: dict[str, Any], limits: AutotestConfig, realtime: bool) -> lis
     return out
 
 
-def run_autotest(cfg: Config, games: int, realtime: bool, minutes: float | None = None) -> int:
-    from copilot.runner import RUNS_DIR, run_copilot_game, write_json
+def new_folder() -> Path:
+    """runs/autotest/<time>/ for one run (of one opponent or a list of them)."""
+    from copilot import runner
+
+    base = runner.RUNS_DIR / AUTOTEST_DIR / f"{datetime.now():%Y%m%d-%H%M%S}"
+    folder, n = base, 1
+    while True:  # two runs in the same second get -2, -3...
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+            return folder
+        except FileExistsError:
+            n += 1
+            folder = base.with_name(f"{base.name}-{n}")
+
+
+def run_autotest(
+    cfg: Config,
+    games: int,
+    realtime: bool,
+    minutes: float | None = None,
+    seed: int | None = None,
+    folder: Path | None = None,
+) -> list[GameReport]:
+    """`games` games against cfg's opponent; their reports (each one printed and written to
+    `folder`, a new runs/autotest/<time>/ when None)."""
+    from copilot import runner
+    from copilot.runner import write_json
 
     cfg = cfg.for_race()  # the race's autotest thresholds
     limits = cfg.autotest
     if minutes is not None:
         limits = limits.model_copy(update={"minutes": minutes})
-    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
-    folder = RUNS_DIR / AUTOTEST_DIR / stamp
-    folder.mkdir(parents=True, exist_ok=False)
+    first_seed = limits.seed if seed is None else seed
+    if folder is None:
+        folder = new_folder()
+    else:
+        folder.mkdir(parents=True, exist_ok=True)
+    prefix = folder.relative_to(runner.RUNS_DIR).as_posix()
     g = cfg.game
     title = (
         f"{g.race} vs {g.opponent.race} {g.opponent.difficulty} on {g.map}, "
@@ -219,15 +260,19 @@ def run_autotest(cfg: Config, games: int, realtime: bool, minutes: float | None 
             tuple(sorted(set(limits.min_workers) | {4.0, 6.0, 8.0})),
             spawn=dict(limits.spawn),
         )
-        outcome = run_copilot_game(
+        game_seed = first_seed + index - 1
+        outcome = runner.run_copilot_game(
             cfg,
             realtime=realtime,
-            run_prefix=f"{AUTOTEST_DIR}/{stamp}/game{index}",
+            run_prefix=f"{prefix}/game{index}",
             scenario=probe,
             game_time_limit=int(limits.minutes * 60 + 60),
             print_summary=False,
+            random_seed=game_seed,
         )
         values = values_of(outcome.summary, probe)
+        values["seed"] = game_seed
+        values["skipped_minutes"] = sorted(m for m in limits.min_workers if m > limits.minutes)
         failures = check(values, limits, realtime)
         report = GameReport(index, not failures, failures, values, str(outcome.run_dir))
         reports.append(report)
@@ -235,9 +280,16 @@ def run_autotest(cfg: Config, games: int, realtime: bool, minutes: float | None 
         with (folder / "results.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(asdict(report), ensure_ascii=False, default=str) + "\n")
     passed = sum(r.ok for r in reports)
-    lines = [f"autotest {stamp}: {title}", *(r.line() for r in reports)]
+    lines = [f"autotest {folder.name}: {title}", *(r.line() for r in reports)]
     lines.append(f"{passed} of {len(reports)} games passed; thresholds: {limits.model_dump()}")
     (folder / "results.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     write_json(folder / "thresholds.json", {"realtime": realtime, **limits.model_dump()})
     print(f"[autotest] {passed} of {len(reports)} passed; {folder}", flush=True)
-    return 0 if passed == len(reports) else 1
+    return reports
+
+
+def total_line(results: list[tuple[str, list[GameReport]]]) -> str:
+    """One line over a list of opponents: "5 of 6 games passed (vs zerg 2/2, vs ...)"."""
+    games = [r for _, reports in results for r in reports]
+    parts = ", ".join(f"vs {opp} {sum(r.ok for r in rs)}/{len(rs)}" for opp, rs in results)
+    return f"total: {sum(r.ok for r in games)} of {len(games)} games passed ({parts})"

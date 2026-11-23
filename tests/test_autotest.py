@@ -95,18 +95,114 @@ def test_cli_runs_n_games_with_the_options(monkeypatch: pytest.MonkeyPatch) -> N
 
     seen: dict[str, Any] = {}
 
-    def fake(cfg: Any, games: int, realtime: bool, minutes: float | None = None) -> int:
+    def fake(cfg: Any, games: int, realtime: bool, **kw: Any) -> list[GameReport]:
         seen.update(race=cfg.game.race, vs=cfg.game.opponent.race, build=cfg.coach.build)
-        seen.update(games=games, realtime=realtime, minutes=minutes)
-        return 0
+        seen.update(games=games, realtime=realtime, **kw)
+        return []
 
     monkeypatch.setattr(autotest, "run_autotest", fake)
     assert cli.main(["autotest", "--vs", "protoss", "--games", "3"]) == 0
     assert seen["games"] == 3 and seen["realtime"] and seen["minutes"] is None
-    assert seen["race"] == "terran" and seen["vs"] == "protoss"
+    assert seen["race"] == "terran" and seen["vs"] == "protoss" and seen["folder"] is None
     assert str(seen["build"]).replace("\\", "/").endswith("builds/terran/111.yaml")
-    assert cli.main(["autotest", "--fast", "--minutes", "2"]) == 0
-    assert not seen["realtime"] and seen["minutes"] == 2.0
+    assert cli.main(["autotest", "--fast", "--minutes", "2", "--seed", "7"]) == 0
+    assert not seen["realtime"] and seen["minutes"] == 2.0 and seen["seed"] == 7
+
+
+def report(index: int, ok: bool) -> GameReport:
+    return GameReport(index, ok, [] if ok else ["x"], values_of(summary(), probe()), "runs/x")
+
+
+def test_cli_runs_a_list_of_opponents_under_one_lock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--vs zerg,terran,protoss`: back to back, the machine lock taken once, each with its
+    matchup's build, results per opponent and a total (Protoss session, 2026-11-23)."""
+    import copilot.game_lock as game_lock
+    from copilot import autotest, runner
+    from copilot import main as cli
+
+    monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
+    calls: list[tuple[str, str, Path | None]] = []
+    taken: list[object] = []
+    real_acquire = game_lock.acquire
+
+    def counting(*a: Any, **k: Any) -> Any:
+        taken.append(a)
+        return real_acquire(*a, **k)
+
+    def fake(cfg: Any, games: int, realtime: bool, **kw: Any) -> list[GameReport]:
+        build = Path(str(cfg.coach.build)).stem
+        calls.append((cfg.game.opponent.race, build, kw["folder"]))
+        return [report(1, True), report(2, cfg.game.opponent.race != "terran")]
+
+    monkeypatch.setattr(game_lock, "acquire", counting)
+    monkeypatch.setattr(autotest, "run_autotest", fake)
+    assert cli.main(["autotest", "--vs", "zerg, terran,protoss", "--games", "2"]) == 1
+    assert len(taken) == 1  # one lock for the whole list
+    assert [(r, b) for r, b, _ in calls] == [
+        ("zerg", "3rax"),
+        ("terran", "211"),
+        ("protoss", "111"),
+    ]
+    folders = [f for _, _, f in calls]
+    assert all(f is not None and f.name == f"vs-{r}" for (r, _, f) in calls)
+    assert len({f.parent for f in folders if f is not None}) == 1  # one runs/autotest/<time>/
+    out = capsys.readouterr().out
+    assert "total: 5 of 6 games passed (vs zerg 2/2, vs terran 1/2, vs protoss 2/2)" in out
+    total = next(iter({f.parent for f in folders if f is not None})) / "total.txt"
+    assert total.read_text(encoding="utf-8").startswith("total: 5 of 6")
+
+
+def test_a_bad_opponent_in_the_list_stops_before_any_game(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from copilot import autotest
+    from copilot import main as cli
+
+    def never(*_: Any, **__: Any) -> list[GameReport]:
+        raise AssertionError("no game may start")
+
+    monkeypatch.setattr(autotest, "run_autotest", never)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["autotest", "--vs", "zerg,orc"])
+    assert (
+        exc.value.code == cli.EXIT_CONFIG_ERROR and "unknown race 'orc'" in capsys.readouterr().err
+    )
+
+
+def test_each_game_has_its_seed_and_reruns_repeat_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    from copilot import runner
+    from copilot.autotest import run_autotest
+
+    monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
+    seeds: list[int | None] = []
+
+    def fake_game(cfg: Any, **kw: Any) -> Any:
+        seeds.append(kw["random_seed"])
+        kw["scenario"].workers_at = {2.0: 16, 4.0: 16}
+        return SimpleNamespace(summary=summary(), run_dir=tmp_path / "runs" / "g")
+
+    monkeypatch.setattr(runner, "run_copilot_game", fake_game)
+    reports = run_autotest(config(), games=2, realtime=False)
+    assert seeds == [1, 2]  # autotest.seed + game - 1
+    assert [r.values["seed"] for r in reports] == [1, 2] and reports[0].line().endswith("seed 1")
+    run_autotest(config(), games=2, realtime=False, seed=7)
+    assert seeds[2:] == [7, 8]
+
+
+def test_worker_checkpoints_after_the_game_are_skipped_not_failed() -> None:
+    """A race's `minutes: 3` cannot remove the shared 4-minute checkpoint (overrides merge)."""
+    short = LIMITS.model_copy(update={"minutes": 3.0})
+    values = values_of(summary(game_seconds=180.0), probe({2.0: 16}))
+    values["skipped_minutes"] = [4.0]
+    assert check(values, short, True) == []
+    assert "(skipped 4m: after the game)" in GameReport(1, True, [], values, "x").line()
+    assert check(values, LIMITS, True) != []  # a 5-minute game still needs it
 
 
 def test_cli_refuses_an_unsupported_race_before_sc2(

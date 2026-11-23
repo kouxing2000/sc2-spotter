@@ -2191,3 +2191,29 @@ Steven 对主会话说过：
   - pytest 一共 551 个，全部通过；ruff、mypy 都通过。
 - 重跑：`cocontrol`、`macro` PASS；`autotest --fast` 1 局 PASS。
   - 第一次去跑时，虫族会话的 `scenario zerg_macro` 正拿着机器锁，三条命令都以退出码 4 结束、没启动 SC2，等锁放开以后才跑。
+
+
+## autotest：一把锁跑几个对手、固定的种子、游戏结束以后的检查点跳过（2026-11-23）
+
+- 神族会话要的。它说 Steven 要了、也批准了它的计划，虫族会话同意。目的是让测试跑得快些。
+- **一把锁跑几个对手**：`copilot autotest --vs zerg,terran,protoss`（逗号分开）。
+  - 几个对手一个接一个，都在同一次拿到的机器锁里跑。
+  - 今天三个会话抢锁（退出码 4）花的时间比打游戏还多。
+  - 每个对手用自己对局的默认 build。
+  - 先把每个对手的配置都检查一遍才开打：写错一个，一局都不打（退出码 2）。
+  - 结果在 `runs/autotest/<时间>/vs-<种族>/`，再加一个 `total.txt`；屏幕上每个对手一行，最后一行总计。
+  - 单个 `--vs` 照旧。
+- **固定的随机种子**：`autotest.seed`（默认 1），第 N 局用 seed + N - 1。
+  - 用 `--seed N` 改；种族的 yaml 也可以在 `autotest:` 下改。
+  - 每局的结果行写上 `seed N`，重跑可以直接对比，校准要的局数也少一些。
+  - 传给 burnysc2 的 `run_game(random_seed=...)`。
+- **游戏结束以后的检查点跳过**：`min_workers` 里比 `autotest.minutes` 晚的检查点，记成跳过（结果行写 `skipped 4m: after the game`），不算失败。
+  - 原因：种族的覆盖是按键合并的，删不掉共用的 `4: 16`，所以 protoss.yaml 里写 `minutes: 3` 原来会报“no worker count at 4 min”。
+- 顺便修了一个 bug：同一秒里开两次 autotest，`runs/autotest/<时间>` 文件夹会撞名。现在第二个加 `-2`。
+- 测试：`tests/test_autotest.py` 加了 4 个，CLI 的测试也改了：
+  - 一串对手：锁只拿一次，每个对手的 build，总计；
+  - 对手写错，一局都不打；
+  - 每局的种子，`--seed`；
+  - 检查点跳过。
+  - pytest 一共 555 个，全部通过；ruff、mypy 都通过。
+- 实际跑了一次：`autotest --vs zerg,protoss --fast`，人族。两局一个接一个，用的是 3rax 和 111，都是 seed 1，都 PASS，总计 2/2，退出码 0。
