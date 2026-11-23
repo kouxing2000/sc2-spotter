@@ -2343,3 +2343,40 @@ Steven 对主会话说过：
   - `expand` 的分矿开局就在视野外：指挥中心出现时，它的 8 块矿都还是快照。分农民等到看见才送，6 个都对上了（账本 16/16，缺 0，retagged 0），PASS。
   - 账本那边的兜底这局没用上，靠单测覆盖。
   - `cocontrol`、`macro` 都 PASS，账本都对齐。
+
+
+## 三个种族合到一起（2026-11-23）
+
+- Steven 对合并三个分支说了 "go ahead"；两个种族的提交，他让主会话代做（"you do it for me"）。
+- 合并：
+  - 虫族：`fc7f5f3`（虫族支持）+ `a1d6c99`（场景和文档），在 `7533cf9` 上，fast-forward 进 `claude/heuristic-bell-b1821e`；
+  - 神族：`db74cfc`，也在 `7533cf9` 上，合并提交 `db4dea8`。
+  - 没有冲突：两边都只改了自己的文件和 `scenarios/__init__.py` 里自己标好的那块，两块并排放着。
+- 检查：ruff、mypy 都通过；pytest 一共 670 个，全部通过（共用 578，虫族 +64，神族 +28）。
+- `copilot autotest --race <种族> --vs zerg,terran,protoss --fast`，三个种族都在机器锁下跑，9 局都 PASS：
+
+  | 我方 | 结果 | on_step p95 | 卡人口 | 农民 | 租约 |
+  | --- | --- | --- | --- | --- | --- |
+  | 人族（5 分钟） | 3/3 | 1.5–1.7 ms | 6.8–7.0 秒（开局） | 2、4 分钟都是 16 | auto_repair 16、auto_supply 1、auto_worker 4、idle_worker 1 |
+  | 神族（3 分钟，protoss.yaml） | 3/3 | 1.5 ms | 4.6–5.6 秒 | 2 分钟 16（4 分钟跳过） | auto_chrono 1、auto_supply 1、auto_worker 4 |
+  | 虫族（5 分钟） | 3/3 | 2.6–2.7 ms | 0.0 秒 | 2、4 分钟都是 16 | auto_inject 10、auto_supply 1、auto_worker 4；开局有帮手：孵化池、女王、领主各 1 |
+
+  - 每局账本 refused 0、缺回声 0，都是 seed 1。
+  - 结果在 `runs/autotest/20261123-144510`（人族）、`20261123-144701`（神族）、`20261123-144823`（虫族）。
+- 场景：
+  - `expand` PASS：主矿 16、分矿 6，账本 16/16；
+  - `macro` PASS，32/32；
+  - `cocontrol` PASS，20/20。
+
+**还没做的（等 Steven）**
+
+- 每个种族打一局，照各自的清单看：
+  - 人族：`docs/manual-test.md` 的“早上的清单”（这一局也要把 G3 的提醒量了）；
+  - 神族：`docs/races/protoss.md` 的“Steven 的神族人工对局：清单”；
+  - 虫族：`docs/races/zerg.md` 的“Steven 手动打一局虫族：看什么”。
+- **G3**：自动测试通过，等 Steven 确认。还差“卡人口至少提前 5 秒提醒”：打一局，开局 `!supply remind`。
+- **快捷键**：三个种族的都没在游戏里核实过。
+- **游戏聊天里的中文“下一步”**：看起来怎么样，要 Steven 看。
+- **人族开局卡人口 6–7 秒**：要不要改开局造补给站的时间，等 Steven 定。
+- autotest 这次只跑了 `--fast`；realtime 的 p95 只在人族校准时量过（1.6–1.9 ms）。
+- 这个分支还没推。主会话说 Steven 批准了推送（"Yes, push it"），由主会话来推。
