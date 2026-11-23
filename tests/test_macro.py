@@ -716,7 +716,12 @@ def test_a_group_order_keeps_the_builder_on_its_build_order(
     assert (builder, BUILD) in sent  # the same build order again, at once
     assert game.telemetry.of("group_order_kept")[-1]["tag"] == builder
     assert game.copilot.manager.leases[builder].behavior == "auto_supply"  # not ended
-    _, sent = game.tick()  # one more re-send at most, then it waits for the building
+    # exactly one re-send: a second identical one was dropped by burnysc2, never echoed
+    # (Protoss session, 2026-11-23: one echo missing per group order)
+    _, sent = game.tick()
+    assert sent == [] and builder in game.copilot.manager.leases
+    reasserts = game.telemetry.of("group_order_reassert")
+    assert [e["tag"] for e in reasserts] == [builder]
     _, sent = game.tick()
     assert sent == [] and builder in game.copilot.manager.leases
     overrides = [e for e in game.telemetry.of("lease") if e.get("reason") == "human_override"]

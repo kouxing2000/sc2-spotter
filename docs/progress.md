@@ -2217,3 +2217,26 @@ Steven 对主会话说过：
   - 检查点跳过。
   - pytest 一共 555 个，全部通过；ruff、mypy 都通过。
 - 实际跑了一次：`autotest --vs zerg,protoss --fast`，人族。两局一个接一个，用的是 3rax 和 111，都是 seed 1，都 PASS，总计 2/2，退出码 0。
+
+
+## 每个编队命令只重发一次（2026-11-23）
+
+- 神族会话发现的：`b6395a4` 以后，`protoss_cocontrol` 的 group 3/3 PASS，但每个保留下来的编队命令都重发了两次，第二次永远没有回声。
+  - 账本：发了 32、回声 29、缺 3，每个 group 轮缺一个；以前是 0。
+  - telemetry：`group_order_reassert` 在第 392 和 394、1216 和 1218、2040 和 2042 帧，同一个单位、同一个 ability 881（PROTOSSBUILD_PYLON）。
+- 原因：
+  - 流水线第 2 步保留编队命令（`group_order_step = 这一步`），第 6 步同一步里就重发了，所以 `last_issued.step == group_order_step`。
+  - `following_group_order()` 用的是 `<=`，下一步还算“跟着编队命令”：`_repeats_last` 被跳过，同样的命令又发一次。
+  - burnysc2 会丢掉单位已经有的同一条命令，所以账本记了、游戏里没有，回声就缺了。
+  - 人族一样：`cocontrol` 一直报 "bot re-sends 2"；微操的租约（baneling_split）也走这条路。
+- 修法：改成 `<`。在编队命令那一步发出去的，就算重发过了。
+  - 意图检测原来在“跟着编队命令”时不跑 B 信号，现在重发以后的下一步就会跑。但重发后 `order_grace_steps`（2 步）内照样不跑，不会误判。
+- 测试：
+  - `tests/test_group_orders.py`：`following_group_order` 的三种情况；微操租约一次编队命令只重发一次。
+  - `tests/test_macro.py`：造补给的农民只重发一次，下一步什么都不发。
+  - 换回 `<=` 时这 3 个测试都失败。
+  - pytest 一共 556 个，全部通过；ruff、mypy 都通过。
+- 在 SC2 里重跑：
+  - `cocontrol` PASS，group 轮重发 1 次（以前 2 次），账本发 20、回声 20、缺 0；
+  - `macro` PASS，账本 32 / 32 / 0。
+  - 第一次去跑时神族会话的 `protoss_build` 拿着锁，等它放了才跑。

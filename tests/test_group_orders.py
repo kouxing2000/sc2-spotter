@@ -280,3 +280,28 @@ def test_drill_waves_go_watch_single_group() -> None:
     assert "ONE" in " ".join(drill_lines("fight", 2, 6))
     assert "ALL" in " ".join(drill_lines("fight", 4, 6))
     assert set(DRILL_TASKS) == {"watch", "single", "group"}
+
+
+def test_one_group_order_is_re_asserted_exactly_once() -> None:
+    """Re-asserted in the group order's own step, then the lease is no longer "following":
+    with `<=` it re-asserted again on the next step (an identical command burnysc2 drops, so
+    never echoed; Protoss session, 2026-11-23)."""
+    from copilot.lease.models import IssuedCommand, Lease, OrderSnapshot
+
+    lease = Lease(1, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
+    lease.group_order_step = 10
+    assert lease.following_group_order()  # nothing sent since
+    lease.last_issued = IssuedCommand(1, Command(MOVE_MOVE, (1.0, 1.0)), 100, 9)
+    assert lease.following_group_order()  # sent before the group order
+    lease.last_issued = IssuedCommand(1, Command(MOVE_MOVE, (1.0, 1.0)), 102, 10)
+    assert not lease.following_group_order()  # re-asserted in the group order's step
+    game = fight()
+    game.tick()
+    leased = set(game.copilot.manager.leases)
+    game.move_enemy(900, (52.6, 50.0))
+    game.human_command(SMART, range(1, 8), GROUP_TARGET)
+    game.tick()
+    game.move_enemy(900, (52.3, 50.0))
+    game.tick()  # the next step: no second re-assert
+    reasserts = [e["tag"] for e in game.telemetry.of("group_order_reassert")]
+    assert sorted(reasserts) == sorted(leased)

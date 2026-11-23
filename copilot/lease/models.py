@@ -143,10 +143,16 @@ class Lease:
     macro: bool = False
 
     def following_group_order(self) -> bool:
-        """The unit runs the human's group order and the bot has not re-asserted since."""
+        """The unit runs the human's group order and the bot has not re-asserted since.
+
+        The group order is kept in pipeline step 2 and the bot re-asserts in step 6 of the same
+        step, so a command sent in the group order's own step counts as the re-assert (`<`, not
+        `<=`). With `<=` the lease still looked like following on the next step and sent the
+        same command again; burnysc2 drops a command the unit already has, so the duplicate was
+        never echoed (Protoss session, 2026-11-23: one echo missing per group order)."""
         if self.group_order_step is None:
             return False
-        return self.last_issued is None or self.last_issued.step <= self.group_order_step
+        return self.last_issued is None or self.last_issued.step < self.group_order_step
 
     @property
     def deadline(self) -> int:
