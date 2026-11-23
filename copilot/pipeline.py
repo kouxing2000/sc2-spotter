@@ -402,7 +402,8 @@ class Copilot:
             if command is None or self._repeats_last(command, lease):
                 continue
             reassert = lease.following_group_order()
-            issued = self.ledger.issue(lease.tag, command, snap.loop, snap.step)
+            target = snap.positions.get(command.target_tag) if command.target_tag else None
+            issued = self.ledger.issue(lease.tag, command, snap.loop, snap.step, target)
             if issued is not None:
                 lease.last_issued = issued
                 lease.resend = False

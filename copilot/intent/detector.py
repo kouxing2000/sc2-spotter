@@ -81,7 +81,7 @@ class IntentDetector:
         human_loops: dict[int, int] = {}
         group_tags: set[int] = set()
         for observed in snap.commands:
-            human, echo = self.ledger.split(observed)
+            human, echo = self.ledger.split(observed, snap.positions)
             for tag in echo:
                 echo_loops[tag] = max(echo_loops.get(tag, observed.game_loop), observed.game_loop)
             mine = {t for t in human if t in snap.own}

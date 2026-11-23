@@ -134,12 +134,28 @@ class IdleWorker(MacroBase):
         hall = nearest(with_room or halls, unit.position)
         if hall is None:
             return None
+        return self._field_at(hall, unit, snap)
+
+    @staticmethod
+    def _field_at(hall: UnitView, unit: UnitView, snap: Snapshot) -> int | None:
+        """The mineral field at that base nearest the worker, a visible one when there is
+        one: a snapshot (out of vision) gets a new tag when seen, and the gather's echo then
+        names another target (Protoss session, 2026-11-23: three gathers read as human)."""
         near = [
             (distance(p, unit.position), tag)
             for tag, p in snap.mineral_fields.items()
             if distance(p, hall.position) <= MINERAL_RADIUS
         ]
-        return min(near)[1] if near else None
+        visible = [(d, tag) for d, tag in near if tag not in snap.snapshot_minerals]
+        return min(visible or near)[1] if near else None
+
+    def _seen_minerals(self, hall: UnitView, snap: Snapshot) -> bool:
+        """The base has a visible mineral field (a base just finished may still show only
+        snapshots for a step)."""
+        return any(
+            tag not in snap.snapshot_minerals and distance(p, hall.position) <= MINERAL_RADIUS
+            for tag, p in snap.mineral_fields.items()
+        )
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         found = []
@@ -200,7 +216,10 @@ class IdleWorker(MacroBase):
         if len(halls) < 2:
             return []
         counts = self.base_counts(snap, halls)
-        room = {h.tag: h.ideal_harvesters - counts[h.tag] for h in halls}
+        # a base whose fields are all still snapshots waits a step (until they are seen)
+        room = {
+            h.tag: h.ideal_harvesters - counts[h.tag] for h in halls if self._seen_minerals(h, snap)
+        }
         room = {tag: n for tag, n in room.items() if n > 0}
         # A base starts sending past ideal + slack and keeps sending until it is at its ideal
         # (expand scenario 2026-11-23: without that it stopped at 18/16, the natural at 4/16).
@@ -249,16 +268,9 @@ class IdleWorker(MacroBase):
         return out
 
     def mineral_at(self, hall_tag: int, unit: UnitView, snap: Snapshot) -> int | None:
-        """The mineral field at that base nearest the worker."""
+        """The mineral field at that base nearest the worker (a visible one first)."""
         hall = snap.own.get(hall_tag)
-        if hall is None:
-            return None
-        near = [
-            (distance(p, unit.position), tag)
-            for tag, p in snap.mineral_fields.items()
-            if distance(p, hall.position) <= MINERAL_RADIUS
-        ]
-        return min(near)[1] if near else None
+        return self._field_at(hall, unit, snap) if hall is not None else None
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:

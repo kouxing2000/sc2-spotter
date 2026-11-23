@@ -45,13 +45,15 @@ from copilot.lease.models import (
     OrderSnapshot,
     TagState,
 )
-from copilot.snapshot import ObservedCommand, Snapshot, UnitView
+from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView
 
 EventSink = Callable[..., None]
 
 
 class Ledger(Protocol):
-    def issue(self, tag: int, command: Command, loop: int, step: int) -> IssuedCommand | None: ...
+    def issue(
+        self, tag: int, command: Command, loop: int, step: int, target_pos: Point | None = None
+    ) -> IssuedCommand | None: ...
 
 
 class Switches(Protocol):
@@ -240,7 +242,10 @@ class LeaseManager:
         sent: Command | None = None
         if reason in RESTORING_REASONS:
             command = restore_command(lease, snap)
-            if command is not None and ledger.issue(tag, command, snap.loop, snap.step):
+            target = (
+                snap.positions.get(command.target_tag) if command and command.target_tag else None
+            )
+            if command is not None and ledger.issue(tag, command, snap.loop, snap.step, target):
                 sent = command
         del self.leases[tag]  # after the restore: it is the lease's last command
         if reason is EndReason.UNIT_DIED:

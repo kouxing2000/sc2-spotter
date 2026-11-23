@@ -42,6 +42,11 @@ class Results:
     natural_ideal: int | None = None
     natural_max: int = 0
     transfers: int = 0
+    # the natural's mineral fields still snapshots when its CC first showed (the Protoss
+    # session's retagged gathers): balancing must wait for them, the ledger must match
+    natural_snapshot_fields: int | None = None
+    echoes_missing: int | None = None
+    retagged_targets: int | None = None
     samples: list[tuple[float, int, int]] = field(default_factory=list)  # time, main, natural
     notes: list[str] = field(default_factory=list)
 
@@ -89,6 +94,9 @@ class ExpandScenario:
         natural = next((h for h in bot.townhalls if h.tag != main.tag), None)
         if natural is not None and r.natural_tag is None:
             r.natural_tag = natural.tag
+            r.natural_snapshot_fields = sum(
+                1 for m in bot.mineral_field if m.distance_to(natural) <= 10 and m.is_snapshot
+            )
         if natural is not None:
             r.natural_max = max(r.natural_max, natural.assigned_harvesters)
             r.natural_ideal = natural.ideal_harvesters
@@ -106,9 +114,11 @@ class ExpandScenario:
             self.finished = True
             await bot.client.leave()
 
-    def report(self, transfers: int) -> dict[str, Any]:
+    def report(self, transfers: int, ledger: dict[str, Any]) -> dict[str, Any]:
         r = self.results
         r.transfers = transfers
+        r.echoes_missing = ledger.get("echoes_missing")
+        r.retagged_targets = ledger.get("retagged_targets")
         ok = (
             r.balanced_after_s is not None
             and r.balanced_after_s <= BALANCE_S
@@ -120,6 +130,7 @@ class ExpandScenario:
             and r.main_before is not None
             and r.main_ideal is not None
             and r.main_before > r.main_ideal + self.slack  # the main really was oversaturated
+            and r.echoes_missing == 0
             and not r.notes
         )
         return {"scenario": "expand", "verdict": "PASS" if ok else "FAIL", **asdict(r)}
@@ -139,7 +150,7 @@ def run(cfg: Config, **_: object) -> int:
         cfg, realtime=False, run_prefix="scenario-expand", scenario=scenario, game_time_limit=80
     )
     balance_acquires = _balance_acquires(outcome.run_dir / "events.jsonl")
-    results = scenario.report(balance_acquires)
+    results = scenario.report(balance_acquires, outcome.summary.get("ledger") or {})
     results["game_error"] = outcome.error
     write_json(outcome.run_dir / "scenario.json", results)
     print("\n[expand] result")
@@ -151,6 +162,9 @@ def run(cfg: Config, **_: object) -> int:
         "natural_end",
         "natural_max",
         "transfers",
+        "natural_snapshot_fields",
+        "echoes_missing",
+        "retagged_targets",
         "samples",
         "notes",
         "verdict",

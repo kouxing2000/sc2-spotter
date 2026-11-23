@@ -65,6 +65,9 @@ class IssuedCommand:
     command: Command
     loop: int  # snapshot loop the command was sent at
     step: int
+    # where the command's target unit stood when it was sent: its echo may name it by another
+    # tag (a mineral field out of the fog gets a new one; CommandLedger._match)
+    target_pos: Point | None = None
 
 
 @dataclass

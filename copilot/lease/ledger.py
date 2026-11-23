@@ -16,12 +16,12 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.lease.models import Command, GroupAction, IssuedCommand
-from copilot.snapshot import ObservedCommand, ObservedToggle, distance
+from copilot.snapshot import ObservedCommand, ObservedToggle, Point, distance
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -29,6 +29,10 @@ if TYPE_CHECKING:
 
 # Echo target points come back as float32; anything closer than this is the same point.
 ECHO_POINT_TOLERANCE = 0.05
+# An echo naming its target by another tag, standing where the recorded target stood: the same
+# target seen anew (a mineral field that was a snapshot, out of vision, gets a new tag when
+# seen; Protoss session 2026-11-23: three balancing gathers read as human commands).
+RETAGGED_TARGET_RADIUS = 0.5
 # Unmatched records are dropped this many loops past the match window (memory and stats only;
 # matching itself is bounded by the game_loop window).
 PRUNE_SLACK_LOOPS = 16
@@ -49,6 +53,7 @@ class LedgerStats:
     send_failed: int = 0
     echoes: int = 0
     echoes_missing: int = 0  # sent, never seen in the actions (dropped by burnysc2 or rejected)
+    retagged: int = 0  # echoes whose target had a new tag at the same spot (fog minerals)
     ui_requests: int = 0  # auto_group's control-group requests
     echo_loop_delta: Counter[int] = field(default_factory=Counter)
 
@@ -59,6 +64,7 @@ class LedgerStats:
             "send_failed": self.send_failed,
             "echoes": self.echoes,
             "echoes_missing": self.echoes_missing,
+            "retagged_targets": self.retagged,
             "echo_loop_delta": {str(k): v for k, v in sorted(self.echo_loop_delta.items())},
         }
 
@@ -97,7 +103,10 @@ class CommandLedger:
         """No command for these units until the next frame (the human just commanded them)."""
         self._blocked.update(tags)
 
-    def issue(self, tag: int, command: Command, loop: int, step: int) -> IssuedCommand | None:
+    def issue(
+        self, tag: int, command: Command, loop: int, step: int, target_pos: Point | None = None
+    ) -> IssuedCommand | None:
+        """`target_pos`: where the command's target unit stands now (for _match)."""
         if tag in self._blocked or not self._is_leased(tag):
             self.stats.refused += 1
             self._on_event(
@@ -112,7 +121,7 @@ class CommandLedger:
             self.stats.send_failed += 1
             self._on_event("command_send_failed", loop=loop, tag=tag, ability=command.ability_id)
             return None
-        record = IssuedCommand(tag, command, loop, step)
+        record = IssuedCommand(tag, command, loop, step, target_pos)
         self._pending.append(record)
         self.stats.issued += 1
         return record
@@ -122,12 +131,16 @@ class CommandLedger:
         self.stats.ui_requests += 1
         return self._sink.send_ui(actions)
 
-    def split(self, observed: ObservedCommand) -> tuple[set[int], set[int]]:
-        """(human tags, echo tags) of one observed unit command; consumes matched records."""
+    def split(
+        self, observed: ObservedCommand, positions: Mapping[int, Point] | None = None
+    ) -> tuple[set[int], set[int]]:
+        """(human tags, echo tags) of one observed unit command; consumes matched records.
+        `positions` (the snapshot's): lets an echo whose target has a new tag still match.
+        """
         human: set[int] = set()
         echo: set[int] = set()
         for tag in observed.unit_tags:
-            record = self._match(tag, observed)
+            record = self._match(tag, observed, positions)
             if record is None:
                 human.add(tag)
             else:
@@ -161,7 +174,12 @@ class CommandLedger:
                 self.stats.echoes += 1
         return human, echo
 
-    def _match(self, tag: int, observed: ObservedCommand) -> IssuedCommand | None:
+    def _match(
+        self,
+        tag: int,
+        observed: ObservedCommand,
+        positions: Mapping[int, Point] | None = None,
+    ) -> IssuedCommand | None:
         for record in self._pending:
             cmd = record.command
             if (
@@ -169,11 +187,26 @@ class CommandLedger:
                 and record.tag == tag
                 and cmd.ability_id == observed.ability_id
                 and 0 <= observed.game_loop - record.loop <= self.match_loops
-                and cmd.target_tag == observed.target_tag
                 and _same_point(cmd.target_point, observed.target_point)
             ):
-                return record
+                if cmd.target_tag == observed.target_tag:
+                    return record
+                if _retagged(record, observed, positions):
+                    self.stats.retagged += 1
+                    return record
         return None
+
+
+def _retagged(
+    record: IssuedCommand, observed: ObservedCommand, positions: Mapping[int, Point] | None
+) -> bool:
+    """The echo's target is another tag standing where the recorded target stood."""
+    if record.command.target_tag is None or observed.target_tag is None:
+        return False
+    if record.target_pos is None or positions is None:
+        return False
+    seen = positions.get(observed.target_tag)
+    return seen is not None and distance(seen, record.target_pos) <= RETAGGED_TARGET_RADIUS
 
 
 def _same_point(a: tuple[float, float] | None, b: tuple[float, float] | None) -> bool:

@@ -145,6 +145,9 @@ class Snapshot:
     chat: tuple[str, ...] = ()  # our own player's chat messages since the last step (S5)
     toggles: tuple[ObservedToggle, ...] = ()  # autocast toggles since the last step
     mineral_fields: Mapping[int, Point] = field(default_factory=dict)  # tag -> position
+    # mineral fields only known as snapshots (out of vision): SC2 gives one a new tag when it
+    # is seen, so a gather order should target a visible field when there is one
+    snapshot_minerals: frozenset[int] = frozenset()
     base: BaseInfo | None = None
     # The human's UI (only with the feature-layer interface, see auto_group): control group
     # index -> unit count, and the owner (player_relative, 1 = us) of each selected unit.
@@ -351,6 +354,7 @@ class SnapshotBuilder:
                 for a in state.actions_toggle_autocast
             ),
             mineral_fields={m.tag: (m.position.x, m.position.y) for m in bot.mineral_field},
+            snapshot_minerals=frozenset(m.tag for m in bot.mineral_field if m.is_snapshot),
             base=self.base,
             ui_groups={g.control_group_index: g.count for g in state.observation.ui_data.groups},
             selection=_selection(state.observation.ui_data),
