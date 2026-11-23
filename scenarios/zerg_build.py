@@ -456,7 +456,11 @@ class ZergBuildScenario:
             picked = sorted(miners, key=lambda w: w.distance_to(a))[:3]
             if len(picked) < 3:
                 return
-            await human.right_click([w.tag for w in picked], a.tag)  # a group order
+            tags = [w.tag for w in picked]
+            loop = bot.state.game_loop  # noted for _track_echoes, like the spending orders
+            for tag in tags:
+                self._human_tags.setdefault(tag, []).append(loop)
+            await human.right_click(tags, a.tag)  # a group order
             self._gassed.add(a.tag)
             self.results.gas_assigned += 3
 
