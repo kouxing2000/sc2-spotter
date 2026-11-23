@@ -581,3 +581,43 @@ def test_a_newly_trained_scv_goes_to_mine_at_once() -> None:
         snapshot([cc(), *miners(12), fresh], loop=102, mineral_fields=MINERALS)
     )
     assert [r.tag for r in found] == [50]
+
+
+def test_auto_supply_when_the_builder_leaves() -> None:
+    """RaceProfile.builder_stays False (a probe places a pylon and is free): the lease ends once
+    the order is taken, restore prior (back to mining). Terran's SCV stays: unchanged above."""
+    from copilot.lease.models import IssuedCommand
+
+    leaves = replace(TERRAN, builder_stays=False)
+    assert AutoSupply(CFG.macro.auto_supply, TERRAN).restore == "keep"
+    spot = (34.0, 34.0)
+    build = OrderView(TERRANBUILD_SUPPLYDEPOT, None, spot)
+
+    def held() -> Lease:
+        h = lease("auto_supply")
+        h.last_issued = IssuedCommand(
+            1, Command(TERRANBUILD_SUPPLYDEPOT, target_point=spot), 100, 10
+        )
+        return h
+
+    def at(step: int, loop: int, *own: UnitView):  # type: ignore[no-untyped-def]
+        return replace(supply_snap(left=2, own=[cc(), *own], loop=loop), step=step)
+
+    supply = AutoSupply(CFG.macro.auto_supply, leaves)
+    assert supply.restore == "prior"
+    h = held()
+    idle = unit(1, "SCV")
+    walking = unit(1, "SCV", orders=(build,))
+    assert not supply.done(idle, h, at(10, 100, idle))  # the same step: nothing yet
+    assert not supply.done(idle, h, at(11, 102, idle))  # the order has not shown yet (lag)
+    assert not supply.done(walking, h, at(12, 104, walking))  # walking to the spot
+    assert supply.done(idle, h, at(30, 140, idle))  # the order was shown, now gone: taken
+    placed = unit(300, "SUPPLYDEPOT", pos=spot, is_structure=True, build_progress=0.05)
+    fresh = AutoSupply(CFG.macro.auto_supply, leaves)
+    assert fresh.done(walking, held(), at(11, 102, walking, placed))  # standing at the spot
+    never = AutoSupply(CFG.macro.auto_supply, leaves)
+    settle = seconds_to_loops(2.0)
+    assert not never.done(idle, held(), at(11, 100 + settle - 2, idle))
+    assert never.done(idle, held(), at(12, 100 + settle, idle))  # refused: give the worker back
+    stays = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    assert not stays.done(idle, held(), at(30, 140, idle))  # Terran: only once constructing

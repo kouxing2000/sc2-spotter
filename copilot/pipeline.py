@@ -34,7 +34,7 @@ from copilot.lease.models import Command, Lease
 from copilot.macro.base import MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
-from copilot.races import RaceProfile, get_race
+from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, distance
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.summary import RunStats, percentiles
@@ -87,6 +87,9 @@ class Copilot:
             self.switches = SwitchBoard(cfg)
         words = self.race.chat_words if self.race is not None else {}
         self.macro_words = {**MACRO_WORDS, **words}
+        # never army (the bot puts them on every Snapshot): ours, and the opponent's
+        self.non_army = non_army_types(cfg.game.race)
+        self.enemy_non_army = non_army_types(cfg.game.opponent.race)
         self.manager = LeaseManager(cfg.lease, step_loops=cfg.game.game_step, on_event=self.event)
         self.ledger = CommandLedger(
             sink, self.manager.is_leased, cfg.lease.ledger_match_loops, on_event=self.event

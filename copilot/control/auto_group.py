@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from copilot.config import AutoGroupConfig
 from copilot.lease.models import GroupAction
-from copilot.snapshot import NON_ARMY_TYPES, Snapshot
+from copilot.snapshot import Snapshot
 
 PLAYER_SELF = 1  # UnitInfo.player_relative
 
@@ -48,7 +48,7 @@ class AutoGroup:
         return {
             u.tag
             for u in snap.own.values()
-            if not u.is_structure and u.type_name not in NON_ARMY_TYPES and snap.alive(u.tag)
+            if not u.is_structure and u.type_name not in snap.non_army and snap.alive(u.tag)
         }
 
     def step(self, snap: Snapshot) -> tuple[list[GroupAction], dict[str, object] | None]:

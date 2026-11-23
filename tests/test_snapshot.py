@@ -138,3 +138,44 @@ def test_own_buffs_by_name() -> None:
 
     assert _unit_view(Nexus(), own=True).buffs == {"CHRONOBOOSTENERGYCOST"}  # type: ignore[arg-type]
     assert _unit_view(Nexus(), own=False).buffs == frozenset()  # type: ignore[arg-type]
+
+
+def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
+    """The bot sets SnapshotBuilder.non_army from the race (RaceProfile.non_army): rule 5's
+    army_count leaves those out, and every Snapshot carries both sets."""
+    from copilot.snapshot import NON_ARMY_TYPES
+
+    def own(tag: int, name: str) -> Any:
+        return SimpleNamespace(
+            tag=tag,
+            type_id=SimpleNamespace(name=name),
+            position3d=SimpleNamespace(x=30.0 + tag, y=30.0, z=10.0),
+            radius=0.5,
+            health_percentage=1.0,
+            is_structure=False,
+            is_flying=name == "OVERLORD",
+            is_burrowed=False,
+            is_constructing_scv=False,
+            facing=0.0,
+            orders=(),
+            can_attack_ground=name != "OVERLORD",
+            ground_range=5.0,
+            shield=0.0,
+            build_progress=1.0,
+            is_carrying_resource=False,
+            is_mechanical=False,
+            health_max=100.0,
+            energy=0.0,
+            has_add_on=False,
+            buffs=frozenset(),
+        )
+
+    bot = fake_bot([])
+    bot.all_own_units = [own(1, "OVERLORD"), own(2, "ZERGLING"), own(3, "DRONE")]
+    builder = SnapshotBuilder()
+    assert builder.take(bot, 3, OpenTerrain()).army_count == 2  # shared set: the drone only
+    builder.non_army = NON_ARMY_TYPES | {"OVERLORD"}
+    builder.enemy_non_army = frozenset({"QUEEN"})
+    snap = builder.take(bot, 4, OpenTerrain())
+    assert snap.army_count == 1 and "OVERLORD" in snap.non_army
+    assert snap.enemy_non_army == {"QUEEN"}

@@ -18,7 +18,14 @@ from types import ModuleType
 from copilot.config import RACE_NAMES, RaceConfig
 from copilot.races.base import RaceNotSupported, RaceProfile
 
-__all__ = ["RACE_NAMES", "RaceNotSupported", "RaceProfile", "get_race", "settings_model"]
+__all__ = [
+    "RACE_NAMES",
+    "RaceNotSupported",
+    "RaceProfile",
+    "get_race",
+    "non_army_types",
+    "settings_model",
+]
 
 
 def _module(name: str) -> ModuleType:
@@ -46,3 +53,18 @@ def settings_model(name: str) -> type[RaceConfig]:
 
 def supported() -> list[str]:
     return [n for n in RACE_NAMES if isinstance(getattr(_module(n), "PROFILE", None), RaceProfile)]
+
+
+def non_army_types(name: str) -> frozenset[str]:
+    """Units of `name` (a race, or "random": every race) that are never army: the shared
+    workers / larva / eggs plus each race's RaceProfile.non_army (a race without a PROFILE
+    yet adds nothing). For the units of the race played, and for the opponent's."""
+    from copilot.snapshot import NON_ARMY_TYPES
+
+    names = RACE_NAMES if name == "random" else (name,)
+    out = set(NON_ARMY_TYPES)
+    for race in names:
+        profile = getattr(_module(race), "PROFILE", None)
+        if isinstance(profile, RaceProfile):
+            out |= profile.non_army
+    return frozenset(out)

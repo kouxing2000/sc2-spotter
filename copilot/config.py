@@ -612,11 +612,13 @@ class RaceConfig(_Strict):
     hotkeys: dict[str, str] = {}
     # ASCII names on screen; other units: the UnitTypeId name in title case
     labels: dict[str, str] = {}
-    # When this race is played, these replace the shared defaults: behaviors.<id>.<key> and
-    # macro.<id>.<key> (e.g. a pylon's build time in macro.auto_supply.lead_s).
+    # When this race is played, these replace the shared defaults: behaviors.<id>.<key>,
+    # macro.<id>.<key> (e.g. a pylon's build time in macro.auto_supply.lead_s), autotest.<key>
+    # and lease.<key> (e.g. macro_max_concurrent: more macro leases at once).
     behaviors: dict[str, dict[str, Any]] = {}
     macro: dict[str, dict[str, Any]] = {}
     autotest: dict[str, Any] = {}  # and autotest.<key> (its thresholds, e.g. min_acquires)
+    lease: dict[str, Any] = {}  # and lease.<key> (e.g. more macro_max_concurrent slots)
 
     @field_validator("default_builds")
     @classmethod
@@ -710,6 +712,8 @@ class Config(_Strict):
                     AutotestConfig.model_validate(
                         deep_merge(self.autotest.model_dump(), race.autotest)
                     )
+                if race.lease:
+                    LeaseConfig.model_validate(deep_merge(self.lease.model_dump(), race.lease))
             except ValueError as e:
                 raise ValueError(f"config/races/{name}.yaml: {e}") from e
         return self
@@ -727,12 +731,22 @@ class Config(_Strict):
         return {name: dict(race.default_builds) for name, race in self.races.items()}
 
     def for_race(self) -> Config:
-        """This config with the played race's `behaviors` / `macro` / `autotest` overrides."""
+        """This config with the played race's `behaviors` / `macro` / `autotest` / `lease`
+        overrides."""
         race = self.races.get(self.game.race)
-        if race is None or not (race.behaviors or race.macro or race.autotest):
+        if race is None:
             return self
-        changes = {"behaviors": race.behaviors, "macro": race.macro, "autotest": race.autotest}
-        return with_overrides(self, changes)
+        changes = {
+            key: value
+            for key, value in (
+                ("behaviors", race.behaviors),
+                ("macro", race.macro),
+                ("autotest", race.autotest),
+                ("lease", race.lease),
+            )
+            if value
+        }
+        return with_overrides(self, changes) if changes else self
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

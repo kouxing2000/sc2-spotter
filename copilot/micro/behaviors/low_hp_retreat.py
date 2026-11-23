@@ -16,7 +16,7 @@ from copilot.config import LowHpRetreatConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
 from copilot.micro.geometry import add, away_from, normalize, safe_point, scale, sub
-from copilot.snapshot import NON_ARMY_TYPES, Point, Snapshot, UnitView, distance
+from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 MEDIVAC = "MEDIVAC"
 FALLBACK_STEP = 3.0  # no army and no medivac: step straight away from the enemy this far
@@ -37,11 +37,11 @@ class LowHpRetreat(BehaviorBase):
         super().__init__(cfg)
         self.retreat = cfg
 
-    def eligible(self, unit: UnitView) -> bool:
+    def eligible(self, unit: UnitView, snap: Snapshot) -> bool:
         return (
             not unit.is_structure
             and not unit.is_flying
-            and unit.type_name not in NON_ARMY_TYPES
+            and unit.type_name not in snap.non_army
             and unit.ground_range >= self.retreat.min_range
         )
 
@@ -67,7 +67,7 @@ class LowHpRetreat(BehaviorBase):
             medivacs = [u for u in own if u.type_name == MEDIVAC]
             if medivacs:
                 return min(medivacs, key=lambda m: distance(m.position, unit.position)).position
-        army = [u.position for u in own if not u.is_flying and u.type_name not in NON_ARMY_TYPES]
+        army = [u.position for u in own if not u.is_flying and u.type_name not in snap.non_army]
         if army:
             center = centroid(army)
             back = normalize(sub(center, enemy.position)) or away_from(
@@ -86,7 +86,7 @@ class LowHpRetreat(BehaviorBase):
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         found: list[tuple[float, LeaseRequest]] = []
         for unit in snap.own.values():
-            if not self.eligible(unit) or not snap.alive(unit.tag):
+            if not self.eligible(unit, snap) or not snap.alive(unit.tag):
                 continue
             if unit.health_percentage >= self.retreat.hp_threshold:
                 continue

@@ -90,6 +90,8 @@ def snapshot(
     toggles: Iterable[ObservedToggle] = (),
     selection: Iterable[int] = (),
     time: float | None = None,
+    non_army: frozenset[str] = NON_ARMY_TYPES,
+    enemy_non_army: frozenset[str] = NON_ARMY_TYPES,
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
@@ -98,7 +100,7 @@ def snapshot(
         positions.update(mineral_fields or {})  # minerals are visible units in the game
     if army_count is None:
         army_count = sum(
-            1 for u in own_map.values() if not u.is_structure and u.type_name not in NON_ARMY_TYPES
+            1 for u in own_map.values() if not u.is_structure and u.type_name not in non_army
         )
     return Snapshot(
         loop=loop,
@@ -120,6 +122,8 @@ def snapshot(
         army_count=army_count,
         terrain=terrain or OpenTerrain(),
         selection=tuple(selection),
+        non_army=non_army,
+        enemy_non_army=enemy_non_army,
     )
 
 
@@ -237,6 +241,8 @@ class Game:
             mineral_fields=self.mineral_fields,
             toggles=[*self._toggle_echoes, *self.toggles],
             selection=self.selection,
+            non_army=self.copilot.non_army,  # the race's, as the bot sets them
+            enemy_non_army=self.copilot.enemy_non_army,
         )
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)

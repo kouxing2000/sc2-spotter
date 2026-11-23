@@ -24,7 +24,7 @@ from copilot.config import RACE_NAMES, RaceConfig, load_config
 from copilot.control.chat import MACRO_WORDS
 from copilot.macro.base import MacroBase
 from copilot.macro.idle_worker import IdleWorker
-from copilot.races import RaceNotSupported, get_race, settings_model, supported
+from copilot.races import RaceNotSupported, get_race, non_army_types, settings_model, supported
 from copilot.snapshot import OrderView
 
 CFG = config()
@@ -255,3 +255,74 @@ def test_a_race_only_behavior_shows_on_the_status_line() -> None:
     line = status_line(True, {}, set(), 0, modes=modes)
     # shared first; chrono / inject have short names; any other race behavior shows its id
     assert line.endswith("| work:off chrono:auto auto_creep:remind | leased 0")
+
+
+# ---------------------------------------------------------------- never army, per race
+
+
+def test_non_army_types_add_the_races_own_to_the_shared_ones() -> None:
+    from copilot.snapshot import NON_ARMY_TYPES
+
+    terran = non_army_types("terran")
+    assert terran >= NON_ARMY_TYPES and {"MULE", "AUTOTURRET", "KD8CHARGE"} <= terran
+    assert non_army_types("random") >= terran  # every race's
+    for race in UNSUPPORTED:  # no PROFILE yet: the shared set only
+        assert non_army_types(race) == NON_ARMY_TYPES
+
+
+def test_a_races_non_army_units_stay_out_of_the_army(monkeypatch: pytest.MonkeyPatch) -> None:
+    """E.g. Zerg's overlords: not in the army count (rule 5), not in auto_group's group 1, not
+    joined to fights, not retreated; an enemy overlord is not a fight."""
+    import copilot.races.terran as terran_module
+    from copilot.control.auto_group import AutoGroup
+    from copilot.micro.behaviors.auto_join import AutoJoin
+    from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
+
+    floats = replace(get_race("terran"), non_army=frozenset({"OVERLORD", "QUEEN"}))
+    monkeypatch.setattr(terran_module, "PROFILE", floats)
+    game = Game()
+    assert {"OVERLORD", "QUEEN"} <= game.copilot.non_army
+    queen = unit(10, "QUEEN", ground_range=5.0)
+    marine = unit(11, "MARINE", ground_range=5.0)
+    game.add(queen, marine)
+    snap, _ = game.tick()
+    assert snap.army_count == 1  # the marine only
+    assert AutoGroup(CFG.auto_group).army(snap) == {11}
+    join = AutoJoin(CFG.behaviors.auto_join, CFG.threats)
+    assert not join.eligible(queen, snap) and join.eligible(marine, snap)
+    assert not LowHpRetreat(CFG.behaviors.low_hp_retreat).eligible(queen, snap)
+    enemy_queen = replace(queen, tag=90, position=(52.0, 50.0))
+    against = replace(snap, enemies=(enemy_queen,), enemy_non_army=frozenset({"QUEEN"}))
+    assert join.fighting_enemies(against) == []
+    assert join.fighting_enemies(replace(against, enemy_non_army=frozenset())) == [enemy_queen]
+
+
+def test_a_race_may_ask_the_bot_awaited_queries() -> None:
+    """RaceProfile hook: a behavior or coach with an async bot_query(bot) is given the bot once
+    per step, after the pipeline (a warpgate's cooldown needs get_available_abilities)."""
+    import asyncio
+
+    from copilot.bot import CopilotBot
+
+    bot = CopilotBot(CFG)
+    asked: list[object] = []
+
+    class Asks:
+        async def bot_query(self, b: object) -> None:
+            asked.append(b)
+
+    bot.copilot.behaviors["warp_watch"] = Asks()  # type: ignore[assignment]
+    bot.copilot.coach.bot_query = Asks().bot_query  # type: ignore[attr-defined]
+    asyncio.run(bot._answer_queries())
+    assert asked == [bot, bot]
+
+
+def test_a_race_may_raise_the_macro_lease_cap(tmp_path: Path) -> None:
+    """Zerg runs inject, overlords and drones at once: `lease: { macro_max_concurrent: 4 }`."""
+    text = "races:\n  terran:\n    lease: { macro_max_concurrent: 4 }\n"
+    cfg = load_config(write(tmp_path, text))
+    assert cfg.lease.macro_max_concurrent == 2 and cfg.for_race().lease.macro_max_concurrent == 4
+    assert Game(cfg).copilot.cfg.lease.macro_max_concurrent == 4
+    bad = "races:\n  terran:\n    lease: { macro_max: 4 }\n"
+    with pytest.raises(ValidationError):
+        load_config(write(tmp_path, bad))

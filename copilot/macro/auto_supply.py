@@ -33,7 +33,10 @@ supply_blocked rules speak whenever auto_supply is not on auto (copilot/coach/ru
 
 The building, its order and the worker are the race's (`supply_item`, `supply_build`,
 `worker`, `mining` in copilot/races/<race>.py): Terran's depot, TERRANBUILD_SUPPLYDEPOT, SCV.
-A race whose supply is made differently subclasses this in its own module.
+A race whose builder leaves (`builder_stays` False: a probe places a pylon and is free) ends the
+lease once the order is taken (the building stands unfinished at the spot, or the worker's
+build order is gone after it was seen, or never showed within ORDER_SETTLE_S), restore "prior":
+back to mining. A race whose supply is made differently (larva) subclasses this in its module.
 """
 
 from __future__ import annotations
@@ -61,6 +64,9 @@ class AutoSupply(MacroBase):
         self.build_ability = race.supply_build_id  # TERRANBUILD_SUPPLYDEPOT
         self.depots = race.same_as(race.supply_item)  # SUPPLYDEPOT, SUPPLYDEPOTLOWERED
         self.mining = race.mining_ids
+        if not race.builder_stays:
+            self.restore = "prior"  # the builder is free at once: back to what it did (mining)
+        self._order_seen: set[int] = set()  # builders whose build order the game has shown
         self.placement: Point | None = None  # filled in by the bot
         self.placement_wanted = False
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
@@ -175,4 +181,31 @@ class AutoSupply(MacroBase):
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
-        return issued is not None and snap.step > issued.step and unit.is_constructing
+        if issued is None or snap.step <= issued.step:
+            return False
+        if self.race.builder_stays:
+            return unit.is_constructing  # an SCV builds for the whole build time
+        return self.order_taken(unit, lease, snap)
+
+    def order_taken(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        """Builder leaves (`builder_stays` False): the building stands unfinished at the spot,
+        or the build order is gone after the game showed it (placed, or refused), or it never
+        showed within ORDER_SETTLE_S. Before the order shows, a missing order means nothing:
+        the observation may lag the command by a step."""
+        spot = lease.last_issued.command.target_point if lease.last_issued else None
+        if spot is not None and any(
+            u.type_name in self.depots
+            and u.build_progress < 1.0
+            and distance(u.position, spot) < 1.0
+            for u in snap.own.values()
+        ):
+            self._order_seen.discard(unit.tag)
+            return True
+        if any(o.ability_id == self.build_ability for o in unit.orders):
+            self._order_seen.add(unit.tag)
+            return False
+        if unit.tag in self._order_seen:
+            self._order_seen.discard(unit.tag)
+            return True
+        issued = lease.last_issued
+        return issued is not None and snap.loop - issued.loop >= seconds_to_loops(ORDER_SETTLE_S)

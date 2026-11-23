@@ -10,6 +10,23 @@ To do here (see copilot/races/terran.py for the shape):
     townhall or a builder: write those behaviors here (or subclass the ones in copilot/macro/);
     `worker_trainers` is then empty and `supply_footprint` 0 (overlords are not placed). Leave
     auto_repair out.
+      builder_stays: a drone becomes the building (it disappears); the shared AutoSupply is
+        not used for overlords anyway.
+      non_army: start from OVERLORD, OVERLORDTRANSPORT, OVERSEER, OVERSEERSIEGEMODE, QUEEN,
+        BROODLING, LOCUSTMP, LOCUSTMPFLYING, CHANGELING, CHANGELINGMARINE,
+        CHANGELINGMARINESHIELD, CHANGELINGZEALOT, CHANGELINGZERGLING, CHANGELINGZERGLINGWINGS,
+        BANELINGCOCOON, RAVAGERCOCOON, BROODLORDCOCOON, OVERLORDCOCOON,
+        TRANSPORTOVERLORDCOCOON, LURKERMPEGG (all in burnysc2 7.3.0; there is no plain
+        "LOCUST"). LARVA and EGG are in the shared set already. Kept out of the army count,
+        auto_group's group, auto_join and low_hp_retreat (an enemy overlord is not a fight).
+        Check in a game what SC2's select_army (auto_group) itself includes (queens?).
+  - Hooks in shared code a race may use (no edits there needed):
+      a Coach subclass (`coach`): idle larva instead of idle buildings, worker_idle without
+        worker_trainers: override `_idle_production` / `_worker_idle`;
+      an async `bot_query(bot)` on a behavior or the coach (copilot/bot.py);
+      zerg.yaml `lease: { macro_max_concurrent: N }` when inject, overlords and drones need
+        more macro leases at once; `macro:` / `behaviors:` / `autotest:` overrides;
+      own units' `buffs` and `energy` in the snapshot; larva and eggs are own units.
   - auto_inject (Steven, 2026-11-22, asked whether the copilot should auto-cast Chrono Boost
     and Queen injects: "Yes, both"): a MacroBase behavior with id "auto_inject", returned by
     `macro`. Mode off / remind / auto, default auto (`!inject off|remind|auto`: chat_words

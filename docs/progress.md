@@ -1795,8 +1795,9 @@ Steven："after commit, can you ask your parent agent to assign tasks of Protoss
 - 需要共用代码加一个钩子时，先发消息给主会话，由一个会话统一改，不要两边各改一份。
 - 大多数情况不用改共用代码：
   - 行为不一样：在自己的模块里继承共用的类（`AutoSupply`、`AutoWorker`、`IdleWorker`、`Coach`），由 `PROFILE.macro` / `PROFILE.coach` 用上。
-  - 数值不一样：写在自己 yaml 的 `macro:` / `behaviors:` 里。
+  - 数值不一样：写在自己 yaml 的 `macro:` / `behaviors:` / `lease:` / `autotest:` 里。
   - 自己的新行为：配置放在 `SETTINGS` 子类里，`!词` 放在 `chat_words` 里，语音名字放在 `<race>.zh.yaml` 的 `names` 里。
+  - 2026-11-23 加的钩子：`PROFILE.builder_stays`、`PROFILE.non_army`、`bot_query`，见下面“开工前补的共用钩子”。
 
 **每个种族的测试怎么跑**
 
@@ -1979,3 +1980,79 @@ Steven 对主会话说过：
 - `copilot autotest --race terran --vs protoss --difficulty Medium --games 1`
 - 冒烟：`copilot autotest --fast --minutes 2`（几十秒，不检查 on_step）。
 - 抢回：`copilot scenario cocontrol --trials 3`。
+
+
+## 开工前补的共用钩子（2026-11-23）
+
+- 主会话问 Steven：“Fix those two shared gaps before starting the Protoss and Zerg sessions?”他答："Yes, fix first"。
+- 只加了钩子，没加种族的内容。
+
+**1. 造房子的农民走不走：`RaceProfile.builder_stays`**
+
+- 原来 `auto_supply` 的租约在农民 `is_constructing` 时才结束。探机放下水晶塔就走，永远不是“正在造”，每个水晶塔的租约都要等到超时。
+- `builder_stays=False` 时：
+  - 租约在指令被接下以后就结束：
+    - 地点上出现了没造完的建筑；
+    - 或者游戏显示过造的指令、现在没了（放下了，或者被拒）；
+    - 或者 2 秒（`ORDER_SETTLE_S`）都没显示出来。
+  - 指令还没显示时，没有指令不算数：观察可能比命令晚一步，不然会在放下之前就把探机叫回去采矿。
+  - 恢复方式是 `prior`：回去做原来的事（采矿）。
+- 人族是 `True`，跟原来一样：SCV 一直在造，开始造就结束，`keep`。
+- 两种都有测试（`tests/test_macro.py`）。
+
+**2. 不算部队的单位按种族分：`RaceProfile.non_army`**
+
+- 原来 `snapshot.NON_ARMY_TYPES`（农民、MULE、幼虫、蛋）对所有种族一样。虫族的领主、女王会被当成部队：
+  - 算进规则 5 的部队数；
+  - 被自动编队放进 1 队；
+  - 被 auto_join 拉去打架，被 low_hp_retreat 往后撤。
+  - 敌人的领主飘过来，也会被当成“在打架”。
+- 现在 Snapshot 带两个集合，由 bot 按种族填，都是共用集合加上种族自己的：
+  - `non_army`：自己种族的；
+  - `enemy_non_army`：对手种族的，random 就是所有种族的。
+- 用到的四处都改成读这两个集合：部队数（规则 5）、`control/auto_group.py`、`micro/behaviors/auto_join.py`（自己的、敌人的）、`low_hp_retreat.py`。
+- `copilot.races.non_army_types(race)` 算出这个集合。还没有 `PROFILE` 的种族只有共用的那些。
+- `problems()` 检查这些名字在 burnysc2 里有没有。
+- 人族填好了：MULE、AUTOTURRET、POINTDEFENSEDRONE、KD8CHARGE。
+- 神族、虫族留给它们的会话，起步的清单写在 `protoss.py`、`zerg.py` 的说明里。名字都在 burnysc2 7.3.0 里查过：
+  - 没有叫 `LOCUST` 的，只有 `LOCUSTMP`、`LOCUSTMPFLYING`；
+  - 其余的都有。
+
+**3. 顺便找了别的会挡住种族的共用假设，补了两个钩子**
+
+- `bot_query`：
+  - 行为或者 Coach 写一个 async 的 `bot_query(bot)`，每一步在流水线之后（不算进 on_step 时间）拿到 bot，做 await 的只读请求。
+  - 例如 `get_available_abilities` 看 warpgate 的冷却：快照里没有这个。
+  - 只读、不发命令（守则 4 的 grep 测试也扫 `copilot/races/`）。
+- 种族 yaml 的 `lease:` 覆盖：
+  - 例如虫族 `lease: { macro_max_concurrent: 4 }`。注卵、领主、农民同时要运营名额，共用的只有 2 个。
+  - `cocontrol` 场景也看到过名额不够时要排队。
+
+**看过、不用改的**
+
+- 改得了的：
+  - Coach 的私有方法（`_is_idle`、`_idle_production`、`_worker_idle`）可以在子类里换；
+  - 幼虫、蛋是自己的单位；
+  - 自己单位的 `energy`、`buffs` 都有；
+  - 指令可以对单位（星空加速、注卵）也可以对点（折跃）；
+  - 放人口建筑按种族的建筑和占地找；
+  - 宏观开关按种族真有的行为。
+- 要种族会话自己确认的：
+  - SC2 的 select_army（自动编队用它）本身会不会选上女王、领主；
+  - 水晶塔放的位置要不要考虑供能范围（现在跟补给站一样放在主矿、离开矿和斜坡）。
+
+**测试和场景**
+
+- 新测试：`tests/test_macro.py`（探机放下就走）；`tests/test_races.py`（种族的 non_army、`bot_query`、`lease:` 覆盖）；`tests/test_snapshot.py`（按种族的部队数）。
+- pytest 一共 526 个，全部通过；ruff、mypy 都通过。
+- 场景重跑：`macro`、`group`、`join`、`lowhp`、`cocontrol` 都 PASS。
+- `autotest --fast --minutes 5` 有一项没过：echoes_missing 1。
+  - 跟这次的钩子无关，是原来就有的：第 13.2 秒，auto_supply（补给站 100）和 auto_worker（SCV 50）在同一步都下了令，钱不够 150。SC2 拒了 SCV，所以没有回声；auto_worker 18.3 秒才再造。
+  - 几个运营行为之间不分钱。只有两个碰巧在同一步下令时才看得到，前面几次运行都没碰上。
+  - Steven 2026-11-23 选了 "Fix it after the commit"：下一次提交修。
+
+**与设计文档的偏差（守则 9）**
+
+73. **按种族的“不算部队”和农民离开**：
+    - 设计里是一份共用的 `NON_ARMY_TYPES`，auto_supply 只按人族的 SCV 写。
+    - 现在两样都按种族来，人族的行为不变。

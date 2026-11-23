@@ -60,6 +60,8 @@ class CopilotBot(BotAI):
         micro_only = bool(getattr(scenario, "micro_only", False))
         self.copilot = Copilot(cfg, self.sink, self.telemetry, micro_only=micro_only)
         self._builder = SnapshotBuilder()
+        self._builder.non_army = self.copilot.non_army  # the race's (RaceProfile.non_army)
+        self._builder.enemy_non_army = self.copilot.enemy_non_army
         self._terrain = GridTerrain(self)
         self.result: Result | None = None
         self.steps = 0
@@ -113,6 +115,7 @@ class CopilotBot(BotAI):
         # Awaited requests, outside the timed pipeline and only when something is queued.
         await self.sink.flush()
         await self._answer_placement()
+        await self._answer_queries()
 
     def _base_info(self) -> BaseInfo:
         start = self.start_location
@@ -182,6 +185,17 @@ class CopilotBot(BotAI):
             spot=supply.placement,
             ms=round((time.perf_counter() - started) * 1000, 2),
         )
+
+    async def _answer_queries(self) -> None:
+        """Race hook (docs/progress.md, "Per-race files"): a behavior, or the coach, with an
+        async `bot_query(bot)` method gets the bot once per step, after the pipeline and outside
+        its timing, for awaited read-only requests it needs (e.g. `get_available_abilities`: a
+        warpgate's cooldown). It must return at once when it has nothing to ask, and never
+        command (rule 4; tests/test_rules_static.py greps copilot/races/ too)."""
+        for target in (*self.copilot.behaviors.values(), self.copilot.coach):
+            query = getattr(target, "bot_query", None)
+            if query is not None:
+                await query(self)
 
     def close(self) -> None:
         """Stop the hotkey threads and any voice line; safe to call more than once."""

@@ -51,6 +51,16 @@ class RaceProfile:
     aliases: Mapping[str, tuple[str, ...]]
     # idle_worker leaves an idle worker near own mechanical army alone (Terran: repair duty)
     escorts: bool
+    # Units of this race that are never army, beyond the shared workers / larva / eggs
+    # (snapshot.NON_ARMY_TYPES): not counted for rule 5's army share, not put in auto_group's
+    # group, never joined to a fight or retreated (Zerg: overlords, queens...). Terran: MULE...
+    non_army: frozenset[str]
+    # Does the worker stay with a building until it is done? Terran: the SCV builds it all
+    # along, so auto_supply's lease ends once it is constructing (restore keep). False (a
+    # probe places a pylon and is free): the lease ends once the order is taken (the building
+    # stands unfinished at the spot, or the worker no longer has the build order), restore
+    # prior: back to mining.
+    builder_stays: bool
     # (cfg, profile) -> the race's auto-macro behaviors (Behavior with macro = True)
     macro: Callable[[Config, RaceProfile], list[Behavior]]
     # `!word off|remind|auto` for race-only macro behaviors: word -> behavior id
@@ -91,6 +101,7 @@ class RaceProfile:
             *self.worker_trainers,
             *self.gas_buildings,
             *self.supply_providers,
+            *self.non_army,
             *self.aliases,
             *(a for names in self.aliases.values() for a in names),
         }

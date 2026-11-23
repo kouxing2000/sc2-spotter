@@ -19,7 +19,10 @@ if TYPE_CHECKING:
 
 Point = tuple[float, float]
 
-# Own units that do not count as army for rule 5 (max_fraction). Names checked in tests.
+# Units that are never army, for every race (the workers, larva, eggs). Each race adds its own
+# (RaceProfile.non_army, copilot/races/): the snapshot carries the set of the race played
+# (`non_army`: army_count for rule 5, auto_group, auto_join, low_hp_retreat) and of the
+# opponent's (`enemy_non_army`). Names checked in tests.
 NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
 
 
@@ -147,6 +150,9 @@ class Snapshot:
     # index -> unit count, and the owner (player_relative, 1 = us) of each selected unit.
     ui_groups: Mapping[int, int] = field(default_factory=dict)
     selection: tuple[int, ...] = ()
+    # Never army: own (the race played) and the opponent's; see NON_ARMY_TYPES
+    non_army: frozenset[str] = NON_ARMY_TYPES
+    enemy_non_army: frozenset[str] = NON_ARMY_TYPES
 
     @property
     def supply_left(self) -> float:
@@ -239,6 +245,9 @@ class SnapshotBuilder:
     def __init__(self, base: BaseInfo | None = None) -> None:
         self._enemy_last: dict[int, Point] = {}
         self.base = base
+        # the race's non-army types (the bot sets them from the Copilot's race)
+        self.non_army = NON_ARMY_TYPES
+        self.enemy_non_army = NON_ARMY_TYPES
 
     def take(self, bot: BotAI, step: int, terrain: Terrain | None = None) -> Snapshot:
         own = {u.tag: _unit_view(u, own=True) for u in bot.all_own_units}
@@ -285,7 +294,7 @@ class SnapshotBuilder:
             supply_used=bot.supply_used,
             supply_cap=bot.supply_cap,
             army_count=sum(
-                1 for u in own.values() if not u.is_structure and u.type_name not in NON_ARMY_TYPES
+                1 for u in own.values() if not u.is_structure and u.type_name not in self.non_army
             ),
             terrain=terrain if terrain is not None else GridTerrain(bot),
             upgrades=frozenset(u.name for u in state.upgrades),
@@ -298,4 +307,6 @@ class SnapshotBuilder:
             base=self.base,
             ui_groups={g.control_group_index: g.count for g in state.observation.ui_data.groups},
             selection=_selection(state.observation.ui_data),
+            non_army=self.non_army,
+            enemy_non_army=self.enemy_non_army,
         )

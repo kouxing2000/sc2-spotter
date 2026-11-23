@@ -70,6 +70,10 @@ PROFILE = RaceProfile(
         "THOR": ("THORAP",),
     },
     escorts=True,  # Steven: SCVs pulled out with the tanks are on repair duty
+    # the MULE (also in the shared set), a raven's auto-turret and point defense drone, a
+    # reaper's KD8 charge: units, never army
+    non_army=frozenset({"MULE", "AUTOTURRET", "POINTDEFENSEDRONE", "KD8CHARGE"}),
+    builder_stays=True,  # an SCV builds the whole time
     macro=macro_behaviors,
 )
 

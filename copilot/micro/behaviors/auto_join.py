@@ -26,7 +26,7 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import AutoJoinConfig, ThreatsConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
-from copilot.snapshot import NON_ARMY_TYPES, ObservedCommand, Point, Snapshot, UnitView, distance
+from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
 HOLDPOSITION_HOLD = AbilityId.HOLDPOSITION_HOLD.value
 
@@ -53,7 +53,7 @@ class AutoJoin(BehaviorBase):
             and not unit.is_structure
             and not unit.is_flying
             and unit.ground_range > 0
-            and unit.type_name not in NON_ARMY_TYPES
+            and unit.type_name not in snap.non_army
             and unit.type_name not in self.skip
             and unit.health_percentage >= self.join.min_health
             and unit.tag not in self.holding
@@ -67,7 +67,7 @@ class AutoJoin(BehaviorBase):
             e
             for e in snap.enemies
             if not e.is_structure
-            and e.type_name not in NON_ARMY_TYPES
+            and e.type_name not in snap.enemy_non_army
             and e.type_name not in self.avoid
             and e.ground_range > 0
             and any(distance(e.position, p) <= self.join.fight_range for p in ours)

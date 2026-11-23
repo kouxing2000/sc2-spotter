@@ -8,8 +8,20 @@ scenario that only tests micro, like `scenario blink`, runs with `micro_only`.)
 To do here (see copilot/races/terran.py for the shape):
   - PROFILE = RaceProfile(name="protoss", worker="PROBE", ...): the game facts, and `macro`,
     the factory of its auto-macro behaviors. The shared classes in copilot/macro/ take the
-    profile; subclass one here when Protoss works differently (a probe does not stay to build:
-    AutoSupply's `done`), and leave auto_repair out (Protoss cannot repair).
+    profile; subclass one here when Protoss works differently, and leave auto_repair out
+    (Protoss cannot repair).
+      builder_stays=False: a probe places a pylon and is free; the shared AutoSupply then
+        ends its lease once the order is taken and sends the probe back to mining (prior).
+      non_army: start from ADEPTPHASESHIFT, INTERCEPTOR, and maybe OBSERVER,
+        OBSERVERSIEGEMODE (all in burnysc2 7.3.0); kept out of the army count, auto_group's
+        group, auto_join and low_hp_retreat.
+  - Hooks in shared code a race may use (no edits there needed):
+      a Coach subclass (`coach`), e.g. warpgates have no train orders: override
+        `_is_idle` / `_idle_production`;
+      an async `bot_query(bot)` on a behavior or the coach: awaited read-only requests once
+        per step, e.g. `get_available_abilities` for warpgate cooldowns (copilot/bot.py);
+      protoss.yaml `lease:` / `macro:` / `behaviors:` / `autotest:` overrides;
+      own units' `buffs` and `energy` in the snapshot.
   - auto_chrono (Steven, 2026-11-22, asked whether the copilot should auto-cast Chrono Boost
     and Queen injects: "Yes, both"): a MacroBase behavior with id "auto_chrono", returned by
     `macro`. Mode off / remind / auto, default auto (`!chrono off|remind|auto`: chat_words
