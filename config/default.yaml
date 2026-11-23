@@ -244,6 +244,9 @@ coach:
   color: [255, 255, 255]    # the "Next: ..." line under the status line
   make_color: [255, 220, 120]  # the "Make: ..." line (which unit to make) under it
   make_line_s: 10.0         # how long "Make:" stays on screen
+  # Steven, 2026-11-23: the Next: line can only be ASCII (SC2 debug text drops Chinese, S4);
+  # each new build step also goes to the game chat in Chinese, e.g. "下一步：兵营 [B B]"
+  chat_next: true
   army: {}                  # unit -> share when the build has no army: section (Steven: which army)
   # Rules (section 8). cooldown_s per rule; priority for the voice queue (higher first).
   # backoff (G3 game: 176 lines in 12 min): while the condition holds, each repeat waits

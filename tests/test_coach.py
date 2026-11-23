@@ -635,3 +635,62 @@ def test_capped_names_are_checked() -> None:
 def test_a_command_center_being_built_does_not_silence_supply_soon() -> None:
     expansion = structure(101, "COMMANDCENTER", progress=0.3)
     assert fired(make_coach(), snap([busy_cc(), expansion], supply=(13, 15))) == ["supply_soon"]
+
+
+# ---------------------------------------------------------------- the next step in game chat
+
+
+def chat_game(chat_next: bool = True) -> Game:
+    game = Game(
+        config(
+            {
+                "coach": {"build": str(EXAMPLE), "chat_next": chat_next},
+                "macro": {"auto_supply": {"mode": "remind"}},
+            }
+        )
+    )
+    game.add(unit(100, "COMMANDCENTER", is_structure=True, orders=(OrderView(TRAIN_SCV),)))
+    game.supply = (12, 15)
+    return game
+
+
+def test_the_next_step_also_goes_to_game_chat_in_chinese() -> None:
+    """Steven, 2026-11-23: the on-screen Next: line is English (SC2 draws no Chinese, S4)."""
+    game = chat_game()
+    game.tick()
+    assert game.copilot.drain_chat() == ["下一步：补给站 [B S]"]
+    assert game.copilot.drain_chat() == []  # each line once
+    assert [e["text"] for e in game.telemetry.of("coach_chat")] == ["下一步：补给站 [B S]"]
+    game.chat = ["下一步：补给站 [B S]"]  # our own line comes back in the chat: not a command
+    game.tick()
+    assert game.telemetry.of("control") == []
+    assert game.copilot.drain_chat() == []  # announced once per step
+
+
+def test_chat_next_off_and_the_coach_off_send_nothing() -> None:
+    off = chat_game(chat_next=False)
+    off.tick()
+    assert off.copilot.drain_chat() == [] and ("下一步：补给站，B S", False) in off.speaker.lines
+    quiet = chat_game()
+    quiet.chat = ["!coach off"]
+    quiet.tick()
+    assert quiet.copilot.drain_chat() == []
+
+
+def test_the_bot_sends_the_lines_to_team_chat() -> None:
+    import asyncio
+
+    from copilot.bot import CopilotBot
+
+    bot = CopilotBot(CFG)
+    sent: list[tuple[str, bool]] = []
+
+    async def chat_send(message: str, team_only: bool = False) -> None:
+        sent.append((message, team_only))
+
+    bot.chat_send = chat_send  # type: ignore[method-assign]
+    bot.copilot._chat_out = ["下一步：兵营 [B B]"]
+    asyncio.run(bot._send_chat())
+    assert sent == [("下一步：兵营 [B B]", True)]
+    asyncio.run(bot._send_chat())
+    assert sent == [("下一步：兵营 [B B]", True)]  # sent once

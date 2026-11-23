@@ -504,6 +504,9 @@ class CoachConfig(_Strict):
     color: tuple[int, int, int] = (255, 255, 255)  # the "Next:" line under the status line
     make_color: tuple[int, int, int] = (255, 220, 120)  # the "Make:" line under it
     make_line_s: float = Field(default=10.0, gt=0.0)  # how long "Make:" stays up
+    # Steven, 2026-11-23: the on-screen Next: line is English (SC2 debug text draws no Chinese,
+    # S4). Also post each new build step in Chinese to the game chat (team channel).
+    chat_next: bool = True
     # Army shares when the build has no `army:` (unit -> share); empty: the first unit of the
     # race's `suggest` the building can make.
     army: dict[str, float] = {}

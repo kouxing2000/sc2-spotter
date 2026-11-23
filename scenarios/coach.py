@@ -80,9 +80,18 @@ class CoachScenario:
     facts_ok: bool = False
     facts: dict[str, Any] = field(default_factory=dict)
     bot: CopilotBot | None = None
+    chat_back: list[tuple[float, str]] = field(default_factory=list)  # our chat, as SC2 shows it
+    chat_sent: list[str] = field(default_factory=list)  # what the bot sent (coach.chat_next)
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.bot = bot
+        real_chat_send = bot.chat_send
+
+        async def recording(message: str, team_only: bool = False) -> None:
+            self.chat_sent.append(message)
+            await real_chat_send(message, team_only)
+
+        bot.chat_send = recording  # type: ignore[method-assign]
 
         def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
             if env and TEXT_ENV in env:  # Windows: the words and the keys in two variables
@@ -128,6 +137,9 @@ class CoachScenario:
         if self.finished:
             return
         t = bot.time
+        for message in bot.state.chat:  # coach.chat_next lines come back as our own chat
+            if message.player_id == bot.player_id:
+                self.chat_back.append((round(t, 1), message.message))
         me = player(bot.player_id)
         start = bot.start_location
         center = bot.game_info.map_center
@@ -182,6 +194,12 @@ class CoachScenario:
             problems.append(f"build steps not done: {missing_steps}")
         if missing_lines:
             problems.append(f"lines not said: {missing_lines}")
+        # coach.chat_next (Steven, 2026-11-23): every build step sent to the game chat comes
+        # back in it, Chinese intact (SC2 accepted it; how it looks is Steven's to judge)
+        sent = list(self.chat_sent)
+        back = {text for _, text in self.chat_back}
+        if len(sent) < 2 or any(text not in back for text in sent):
+            problems.append(f"build steps in chat: sent {sent}, came back {sorted(back)}")
         return {
             "scenario": "coach",
             "verdict": "PASS" if not problems else "FAIL: " + "; ".join(problems),
@@ -189,6 +207,8 @@ class CoachScenario:
             "supply_warnings": warnings,
             "steps_done": done_steps,
             "spoken": [(s.time, s.text) for s in self.spoken],
+            "chat_sent": self.chat_sent,
+            "chat_back": self.chat_back,
             "facts": self.facts,
         }
 

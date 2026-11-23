@@ -40,6 +40,13 @@ from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.summary import RunStats, percentiles
 
 
+def chat_line(text: str, keys: str | None) -> str:
+    """A build step for the game chat: build_next's Chinese words, then the hotkeys in
+    brackets ("[B B]"). Chat shows Chinese; the copilot reads only `!` messages, so its own
+    lines coming back in the chat are ignored."""
+    return f"{text} [{keys}]" if keys else text
+
+
 @dataclass
 class StepReport:
     detection: Detection
@@ -114,6 +121,7 @@ class Copilot:
             {i for b in mine for i in b.upgrade_items()},
         )
         self.auto_group = AutoGroup(cfg.auto_group)
+        self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
 
@@ -340,6 +348,10 @@ class Copilot:
             self.speaker.say(
                 reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
             )
+            if reminder.rule == "build_next" and self.cfg.coach.chat_next:
+                line = chat_line(reminder.text, reminder.keys)
+                self._chat_out.append(line)
+                self.event("coach_chat", loop=snap.loop, text=line)
         for build_step in self.coach.drain_completed():
             self.event(
                 "build_step",
@@ -384,6 +396,12 @@ class Copilot:
                     why=outcome.why,
                 )
         return report
+
+    def drain_chat(self) -> list[str]:
+        """Lines for the game chat since the last call (the bot sends them after the step:
+        an awaited request, outside the timed pipeline)."""
+        out, self._chat_out = self._chat_out, []
+        return out
 
     def _remind(self, snap: Snapshot) -> None:
         """Macro behaviors in remind mode speak instead of acting (deviation 36), through the

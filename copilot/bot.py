@@ -116,6 +116,7 @@ class CopilotBot(BotAI):
         await self.sink.flush()
         await self._answer_placement()
         await self._answer_queries()
+        await self._send_chat()
 
     def _base_info(self) -> BaseInfo:
         start = self.start_location
@@ -185,6 +186,12 @@ class CopilotBot(BotAI):
             spot=supply.placement,
             ms=round((time.perf_counter() - started) * 1000, 2),
         )
+
+    async def _send_chat(self) -> None:
+        """The coach's Chinese build steps to the game chat (coach.chat_next; the on-screen
+        line can only be ASCII, S4). Team channel: only our side sees it."""
+        for line in self.copilot.drain_chat():
+            await self.chat_send(line, team_only=True)
 
     async def _answer_queries(self) -> None:
         """Race hook (docs/progress.md, "Per-race files"): a behavior, or the coach, with an
