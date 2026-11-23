@@ -10,7 +10,8 @@ would take Steven's. That is what the scenarios test (scenarios/cocontrol.py).
 
   order(tags, ability, target, queue)  a unit command, the same as the human's: one raw
                                        action for all tags (as a box selection sends it), so
-                                       three or more tags at once are a group order
+                                       three or more tags at once are a group order; units or
+                                       structures (train at a gateway, warp in, a queen)
   move / right_click                   MOVE_MOVE to a point / SMART on a unit or a point
   select_army / recall_group / select_idle_worker   selection only (UI actions, no command)
 
@@ -62,7 +63,9 @@ class SyntheticHuman:
 
         bot = self.bot
         wanted = set(tags)
-        units = sorted(u.tag for u in bot.units if u.tag in wanted)
+        # all own units, structures too: a human also trains at a gateway, warps in at a
+        # warpgate, queues a queen at a hatchery (bot.units leaves structures out)
+        units = sorted(u.tag for u in bot.all_own_units if u.tag in wanted)
         if not units:
             return 0
         cmd = raw_pb.ActionRawUnitCommand(
