@@ -1579,3 +1579,61 @@ Phase 3 要等闸门 G2 通过，并且 Steven 说开始以后才做。下面是
     - 加了 `max_per_min`：四条低优先级的提醒加在一起，每分钟最多 6 句。
 
 **下一步（Steven 2026-11-22）**："after you review and commit, next steps consider how to support other 2 种族"，"and how to select different 战术"。也就是：审查并提交以后，考虑怎么支持另外两个种族，以及怎么选不同的战术。
+
+
+## 下一步的方案：另外两个种族、选战术（2026-11-22，等 Steven 定）
+
+Steven："next steps consider how to support other 2 种族"，"and how to select different 战术"。也就是：下一步考虑怎么支持另外两个种族，以及怎么选不同的战术。
+
+**现在哪些只适用于人族**
+
+- 不分种族的：
+  - 微操：`effect_dodge`、`low_hp_retreat`、`auto_join`、`baneling_split`（单位表在配置里）；`blink_back` 本来就是神族的。
+  - 自动编队、语音队列、build 文件格式、教练的大部分规则。
+- 写死人族的：
+  - 四个自动运营行为都是：SCV、造补给站、指挥中心造 SCV、修理。
+  - 教练的建筑表（兵营 / 工厂 / 星港）、能量（轨道）、快捷键表；示例 build。
+
+**做法：每个种族一份“种族资料”（`copilot/races.py`）**
+
+- 内容：农民和采矿 ability、主城、人口建筑和怎么造、生产建筑、施法单位和技能。
+- 名字都在 burnysc2 里查证过：`PROTOSSBUILD_PYLON`、`EFFECT_CHRONOBOOSTENERGYCOST`、`EFFECT_INJECTLARVA`、`LARVATRAIN_OVERLORD`、`LARVATRAIN_DRONE`、`NEXUSTRAIN_PROBE`、`HARVEST_GATHER_PROBE`、`HARVEST_GATHER_DRONE`、`WARPGATETRAIN_ZEALOT`、`BUILD_CREEPTUMOR_QUEEN`。
+- 现有的行为改成读这份资料：
+
+  | 行为 | 神族 | 虫族 |
+  | --- | --- | --- |
+  | `idle_worker` | 探机 | 工蜂 |
+  | `auto_worker` | 星灵枢纽造探机 | 幼虫变工蜂（要有幼虫） |
+  | `auto_supply` | 探机放水晶塔就能走；位置要能给建筑供能 | 幼虫变领主 |
+  | `auto_repair` | 没有（只有人族能修） | 没有 |
+
+- 每个种族多一个自己的行为，用户可以选要不要：
+  - 神族：自动星空加速（chrono）；
+  - 虫族：自动注卵（皇后）。
+  - 和 MULE 一样，Steven 决定要不要。
+- 教练：
+  - `idle_production` 神族看传送门和 warpgate 的冷却，虫族改看闲着的幼虫；
+  - 能量提醒用各自的施法单位；
+  - 快捷键表按种族分；每个种族一个示例 build。
+- 场景：`macro` 场景按种族各跑一遍（`--race protoss`）；人工测试每个种族一局。
+- 建议先做神族：和人族最像，农民造建筑、主城造农民。虫族的幼虫机制差别最大，放在后面。
+
+**选战术**
+
+- 现在：`--build` 指定一个 build 文件，里面有步骤和 `army:` 份额。
+- 方案：
+  1. `builds/` 做成一个库：
+     - 文件名带种族和对手，例如 `terran_vs_zerg_211.yaml`、`terran_vs_protoss_1-1-1.yaml`；
+     - 文件里加 `vs:`（对哪个种族）和 `description:`。
+  2. `copilot builds` 列出所有 build；`--build 211` 用短名字就行。
+  3. 不加 `--build` 时，按对局选默认的：`coach.default_builds`，按我方种族和对手种族查。
+  4. 游戏里换：
+     - `!build list` 念出可选的；`!build <名字>` 换一个。
+     - tracker 按已经造好的东西算，所以中途换也接得上。
+  5. 只换部队（例如生化 / 机械）：`!army bio|mech`，在 build 里写几套 `army:` 份额。
+- Steven 要先说清楚“战术”是指哪一层：开局 build，还是部队组成，还是两样都要。
+
+**和阶段的关系**
+
+- 设计第 12 节里没有多种族，也没有选战术。这些是 Steven 新加的，做的时候记成偏差。
+- G3 还差“提前 5 秒提醒卡人口”没量：要打一局 `!supply remind`。Steven 说 "GOOD, SO FAR"。要他定 G3 算不算过。
