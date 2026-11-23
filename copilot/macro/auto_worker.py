@@ -5,7 +5,8 @@ Trigger: a finished townhall (command center, orbital, planetary fortress), not 
 orders for `idle_s`; fewer SCVs (alive plus in production) than the target, the same rule as
 the coach's worker_idle (`per_base` 16 per finished townhall + `per_gas` 3 per finished
 refinery, at most `max_workers` 70); minerals >= the SCV's cost (`min_minerals`, 50) for each
-one ordered this step; supply left >= 1.
+one ordered this step, after what the other macro behaviors hold this step (Budget: a depot
+first); supply left >= 1.
 
 The lease is on the townhall itself (the only behavior that leases a building, `structures`);
 one train command (the ability from burnysc2's TRAIN_INFO), done on the next step, restore
@@ -91,17 +92,20 @@ class AutoWorker(MacroBase):
         if snap.supply_left < 1:
             return []
         missing = self.target(snap) - self.worker_count(snap)
-        affordable = snap.minerals // max(1, self.worker_cfg.min_minerals)
+        cost = max(1, self.worker_cfg.min_minerals)
+        affordable = self.budget.left(snap, self.id)[0] // cost  # after auto_supply's (Budget)
         ready = sorted(
             (since, tag)
             for tag, since in self.idle_since.items()
             if snap.loop - since >= self.idle_loops
         )
         count = max(0, min(missing, affordable, int(snap.supply_left)))
-        return [
+        requests = [
             self.request(tag, reason=f"{missing} SCVs short of {self.target(snap)}")
             for _, tag in ready[:count]
         ]
+        self.budget.take(snap, self.id, len(requests) * cost)
+        return requests
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:

@@ -621,3 +621,41 @@ def test_auto_supply_when_the_builder_leaves() -> None:
     assert never.done(idle, held(), at(12, 100 + settle, idle))  # refused: give the worker back
     stays = AutoSupply(CFG.macro.auto_supply, TERRAN)
     assert not stays.done(idle, held(), at(30, 140, idle))  # Terran: only once constructing
+
+
+# ---------------------------------------------------------------- the shared mineral budget
+
+
+def test_budget_holds_per_behavior_for_one_step() -> None:
+    from copilot.macro.base import Budget
+
+    budget = Budget()
+    now = snapshot([], minerals=120, loop=100)
+    assert budget.take(now, "auto_supply", 100)
+    assert budget.left(now) == (20, 0) and budget.left(now, "auto_supply") == (120, 0)
+    assert not budget.take(now, "auto_worker", 50)  # 20 left: nothing held for it
+    assert budget.take(now, "auto_supply", 100)  # asking again replaces its own hold
+    assert budget.left(now) == (20, 0)
+    later = snapshot([], minerals=120, loop=102)
+    assert budget.left(later) == (120, 0)  # a new step starts from nothing
+
+
+def test_a_depot_and_an_scv_never_spend_the_same_minerals() -> None:
+    """Autotest 2026-11-23: both ordered in one step with 100-149 minerals; SC2 refused the
+    SCV (never echoed) and it came 5 s later. Supply goes first (priority 30 > 25)."""
+    from copilot.micro.registry import build_behaviors
+
+    built = build_behaviors(CFG, TERRAN)
+    supply, worker = built["auto_supply"], built["auto_worker"]
+    assert isinstance(supply, AutoSupply) and isinstance(worker, AutoWorker)
+    assert supply.budget is worker.budget  # one per game
+    supply.placement = (34.0, 34.0)
+    own = [cc(), *miners(12)]
+
+    def both(minerals: int, loop: int) -> tuple[int, int]:
+        snap = snapshot(own, loop=loop, minerals=minerals, supply=(12, 15))
+        return len(supply.find_triggers(snap)), len(worker.find_triggers(snap))
+
+    both(149, 100)  # the CC starts idling
+    assert both(149, 112) == (1, 0)  # a depot (100), and 49 left: no SCV this step
+    assert both(150, 114) == (1, 1)  # enough for both

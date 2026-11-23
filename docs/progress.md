@@ -1798,6 +1798,7 @@ Steven："after commit, can you ask your parent agent to assign tasks of Protoss
   - 数值不一样：写在自己 yaml 的 `macro:` / `behaviors:` / `lease:` / `autotest:` 里。
   - 自己的新行为：配置放在 `SETTINGS` 子类里，`!词` 放在 `chat_words` 里，语音名字放在 `<race>.zh.yaml` 的 `names` 里。
   - 2026-11-23 加的钩子：`PROFILE.builder_stays`、`PROFILE.non_army`、`bot_query`，见下面“开工前补的共用钩子”。
+  - 种族自己的行为要花钱（领主、工蜂、折跃）：先用 `self.budget.take(snap, self.id, 矿, 气)` 占住，见“运营行为共用一份钱”。
 
 **每个种族的测试怎么跑**
 
@@ -2049,10 +2050,31 @@ Steven 对主会话说过：
 - `autotest --fast --minutes 5` 有一项没过：echoes_missing 1。
   - 跟这次的钩子无关，是原来就有的：第 13.2 秒，auto_supply（补给站 100）和 auto_worker（SCV 50）在同一步都下了令，钱不够 150。SC2 拒了 SCV，所以没有回声；auto_worker 18.3 秒才再造。
   - 几个运营行为之间不分钱。只有两个碰巧在同一步下令时才看得到，前面几次运行都没碰上。
-  - Steven 2026-11-23 选了 "Fix it after the commit"：下一次提交修。
+  - Steven 2026-11-23 选了 "Fix it after the commit"：已经修了，见下面“运营行为共用一份钱”。
 
 **与设计文档的偏差（守则 9）**
 
 73. **按种族的“不算部队”和农民离开**：
     - 设计里是一份共用的 `NON_ARMY_TYPES`，auto_supply 只按人族的 SCV 写。
     - 现在两样都按种族来，人族的行为不变。
+
+
+## 运营行为共用一份钱（2026-11-23）
+
+- 问题：`autotest --fast` 第 13.2 秒，auto_supply（补给站 100）和 auto_worker（SCV 50）在同一步都下令，钱不到 150。SC2 拒了 SCV（没有回声，echoes_missing 1），SCV 晚了 5 秒。
+- Steven 选了 "Fix it after the commit"。
+- 做法：`copilot/macro/base.py` 的 `Budget`。
+  - 每局一份，`build_behaviors` 发给这个种族所有的运营行为。
+  - 它们按优先级找触发：auto_supply（30）在 auto_worker（25）前面，所以补给站的 100 先占住，auto_worker 只能用剩下的。
+  - 补给站要造的时候就占：bot 还在找位置时也占。不然 SCV 先把钱花掉，补给站又要等。
+  - 只占这一步，下一步重新算。同一个行为在同一步里再问一次，替换它自己原来占的。
+- 人族的行为只有一处不同：钱不够两样时，先造补给站，SCV 等钱。原来是两个都下令，SC2 拒掉 SCV。
+- 种族自己的、要花钱的行为（虫族的领主、工蜂）也从这里拿：`self.budget.take(snap, self.id, 矿, 气)`。
+- 测试：`tests/test_macro.py` 加了 2 个（占钱、替换、下一步清零；149 块只造补给站，150 块两样都造）。pytest 一共 528 个，全部通过；ruff、mypy 都通过。
+- 重跑：
+  - `macro` PASS（SCV 0.09 秒就开始造）；`coach` PASS（提前 24.1 秒提醒卡人口）。
+  - `autotest --fast --games 2` 和 realtime 1 局，3 局都 PASS，echoes_missing 都是 0；卡人口 5.9–6.8 秒（还是只有开局），农民 2、4 分钟都是 16。
+
+**与设计文档的偏差（守则 9）**
+
+74. **运营行为共用一份钱**：设计里各个运营行为各看各的钱。现在同一步里先到先得，按优先级排；人族的行为只在钱不够两样时不同（先造补给站）。

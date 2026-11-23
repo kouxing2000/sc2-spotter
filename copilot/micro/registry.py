@@ -3,9 +3,11 @@ race), then the race's auto-macro behaviors (its RaceProfile.macro, copilot/race
 
 from __future__ import annotations
 
+from typing import cast
+
 from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
-from copilot.macro.base import MacroBase
+from copilot.macro.base import Budget, MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.baneling_split import BanelingSplit
@@ -35,6 +37,9 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
         if not_macro:
             raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")
+        budget = Budget()  # one per game: no two of them spend the same minerals in a step
+        for behavior in macro:
+            cast(MacroBase, behavior).budget = budget
         behaviors += macro
     ids = [b.id for b in behaviors]
     if len(set(ids)) != len(ids):

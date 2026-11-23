@@ -158,7 +158,9 @@ class AutoSupply(MacroBase):
         return min(pool, key=lambda u: distance(u.position, spot)) if pool else None
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        if not self.needed(snap) or snap.minerals < self.supply.min_minerals:
+        # The depot's minerals are held from the other macro behaviors (Budget) as soon as one
+        # is wanted, also while the bot still looks for a spot: auto_worker runs after it.
+        if not self.needed(snap) or not self.budget.take(snap, self.id, self.supply.min_minerals):
             self.placement_wanted = False
             return []
         if self.placement is None:

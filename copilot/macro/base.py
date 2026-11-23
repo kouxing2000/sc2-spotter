@@ -19,6 +19,43 @@ from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 
+class Budget:
+    """What the macro behaviors have promised to spend this step, shared by all of them
+    (build_behaviors gives them one). They look for triggers in priority order, auto_supply
+    before auto_worker, so the depot's 100 is held before an SCV's 50 is counted: they can no
+    longer both spend the same minerals in one step, which SC2 refused (the SCV order, never
+    echoed: autotest 2026-11-23, deviation 74). Each step starts from nothing; a race's own
+    behavior that spends (an overlord, a drone) takes from it too. Holds are per behavior: one
+    that asks again in the same step replaces its own hold."""
+
+    def __init__(self) -> None:
+        self._loop = -1
+        self._held: dict[str, tuple[int, int]] = {}  # behavior id -> (minerals, gas) this step
+
+    def _start(self, snap: Snapshot) -> None:
+        if snap.loop != self._loop:
+            self._loop, self._held = snap.loop, {}
+
+    def left(self, snap: Snapshot, who: str = "") -> tuple[int, int]:
+        """Minerals and gas not held this step by the other behaviors (not `who`)."""
+        self._start(snap)
+        others = [v for k, v in self._held.items() if k != who]
+        return (
+            snap.minerals - sum(m for m, _ in others),
+            snap.vespene - sum(g for _, g in others),
+        )
+
+    def take(self, snap: Snapshot, who: str, minerals: int, vespene: int = 0) -> bool:
+        """Hold this much for `who` this step if it is there (replacing its earlier hold);
+        False, and no hold, when it is not."""
+        have_m, have_v = self.left(snap, who)
+        if have_m < minerals or have_v < vespene:
+            self._held.pop(who, None)
+            return False
+        self._held[who] = (minerals, vespene)
+        return True
+
+
 class MacroBase(BehaviorBase):
     macro = True
 
@@ -28,6 +65,7 @@ class MacroBase(BehaviorBase):
         self.race = race
         self.unit_types = frozenset({race.worker})
         self._last_reminder: dict[str, int] = {}
+        self.budget = Budget()  # its own; build_behaviors shares one among them
 
     def workers(self, snap: Snapshot) -> list[UnitView]:
         return [
