@@ -61,6 +61,10 @@ class AutoWorker(MacroBase):
             if u.type_name in self.trains and u.build_progress >= 1.0 and not u.is_flying
         ]
 
+    @staticmethod
+    def has_room(hall: UnitView) -> bool:
+        return hall.assigned_harvesters < hall.ideal_harvesters
+
     def target(self, snap: Snapshot) -> int:
         """The townhalls' and refineries' ideal_harvesters (0 once mined out); without that
         number (it is 0 everywhere), per_base / per_gas."""
@@ -94,15 +98,18 @@ class AutoWorker(MacroBase):
         missing = self.target(snap) - self.worker_count(snap)
         cost = max(1, self.worker_cfg.min_minerals)
         affordable = self.budget.left(snap, self.id)[0] // cost  # after auto_supply's (Budget)
+        # A townhall whose base has room trains first (Steven, 2026-11-23, "27/16 workers": a
+        # new worker mines where it is trained); a full one only when no base with room can,
+        # and idle_worker's balancing moves its surplus on.
         ready = sorted(
-            (since, tag)
+            (not self.has_room(snap.own[tag]), since, tag)
             for tag, since in self.idle_since.items()
-            if snap.loop - since >= self.idle_loops
+            if snap.loop - since >= self.idle_loops and tag in snap.own
         )
         count = max(0, min(missing, affordable, int(snap.supply_left)))
         requests = [
-            self.request(tag, reason=f"{missing} SCVs short of {self.target(snap)}")
-            for _, tag in ready[:count]
+            self.request(tag, reason=f"{missing} workers short of {self.target(snap)}")
+            for _, _, tag in ready[:count]
         ]
         self.budget.take(snap, self.id, len(requests) * cost)
         return requests

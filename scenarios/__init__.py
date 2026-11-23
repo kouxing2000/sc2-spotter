@@ -51,6 +51,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.cocontrol",
         "a synthetic human takes back a lease: single, group order, selection, unleased unit",
     ),
+    "expand": (
+        "scenarios.expand",
+        "a new base gets the main's surplus workers (idle_worker balancing; Steven: 27/16)",
+    ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
     #

@@ -755,3 +755,129 @@ def test_a_probe_places_then_follows_the_group_order(monkeypatch: pytest.MonkeyP
     _, sent = game.tick()
     assert (builder, Command(MOVE, target_point=GROUP_POINT)) in sent
     assert builder not in game.copilot.manager.leases
+
+
+# ---------------------------------------------------------------- balancing bases (27/16)
+
+MAIN, NATURAL, REFINERY_TAG = 100, 200, 500
+MAIN_MINERALS = {900 + i: (25.0, 26.0 + i) for i in range(8)}
+NATURAL_MINERALS = {950 + i: (65.0, 56.0 + i) for i in range(8)}
+TWO_BASES_MINERALS = {**MAIN_MINERALS, **NATURAL_MINERALS}
+
+
+def miners_at(base: dict[int, tuple[float, float]], first: int, n: int, x: float) -> list[UnitView]:
+    fields = sorted(base)
+    return [
+        unit(
+            first + i,
+            "SCV",
+            pos=(x, 30.0 + i * 0.1),
+            orders=(OrderView(GATHER, target_tag=fields[i % len(fields)]),),
+        )
+        for i in range(n)
+    ]
+
+
+def two_bases(main_workers: int, natural_workers: int, gas: int = 0) -> list[UnitView]:
+    natural = cc(NATURAL, (60.0, 60.0), assigned=natural_workers)
+    refinery_miners = [
+        unit(700 + i, "SCV", pos=(33.0, 33.0), orders=(OrderView(GATHER, target_tag=REFINERY_TAG),))
+        for i in range(gas)
+    ]
+    return [
+        cc(MAIN, (30.0, 30.0), assigned=main_workers),
+        natural,
+        *miners_at(MAIN_MINERALS, 1, main_workers, 28.0),
+        *miners_at(NATURAL_MINERALS, 300, natural_workers, 62.0),
+        *refinery_miners,
+    ]
+
+
+def balance_snap(own: list[UnitView], loop: int = 200):  # type: ignore[no-untyped-def]
+    return snapshot(own, loop=loop, mineral_fields=TWO_BASES_MINERALS)
+
+
+def test_a_full_main_sends_its_surplus_to_the_base_with_room() -> None:
+    """Steven, 2026-11-23: "I see there are 27/16 workers" (new workers mine where trained)."""
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    own = two_bases(main_workers=22, natural_workers=4)
+    snap = balance_snap(own)
+    assert worker.base_counts(snap, worker.townhalls(snap)) == {MAIN: 22, NATURAL: 4}
+    requests = worker.find_triggers(snap)
+    assert len(requests) == 4  # balance_per_step
+    assert all(
+        r.reason.startswith(f"balance: base {MAIN} 22/16 to base {NATURAL}") for r in requests
+    )
+    mover = snap.own[requests[0].tag]
+    command = worker.step(mover, lease("idle_worker", mover.tag), snap)
+    assert command is not None and command.target_tag in NATURAL_MINERALS
+
+
+def test_balancing_moves_the_surplus_only_down_to_ideal_and_never_past_the_room() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    assert len(worker.find_triggers(balance_snap(two_bases(21, 4)))) == 4  # cap 4 of surplus 5
+    few_room = two_bases(22, 14)  # room for 2
+    assert len(worker.find_triggers(balance_snap(few_room))) == 2
+    capped = IdleWorker(CFG.macro.idle_worker.model_copy(update={"balance_per_step": 1}), TERRAN)
+    assert len(capped.find_triggers(balance_snap(two_bases(26, 0)))) == 1
+
+
+def test_no_transfer_when_the_bases_are_even_or_there_is_one_base() -> None:
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    assert worker.find_triggers(balance_snap(two_bases(18, 10))) == []  # 18 = ideal + slack
+    assert worker.find_triggers(balance_snap(two_bases(16, 15))) == []
+    assert worker.find_triggers(balance_snap(two_bases(20, 16))) == []  # nowhere with room
+    one_base = [cc(MAIN, (30.0, 30.0), assigned=24), *miners_at(MAIN_MINERALS, 1, 24, 28.0)]
+    assert worker.find_triggers(balance_snap(one_base)) == []
+    off = IdleWorker(CFG.macro.idle_worker.model_copy(update={"balance": False}), TERRAN)
+    assert off.find_triggers(balance_snap(two_bases(22, 4))) == []
+
+
+def test_gas_workers_and_parked_workers_are_never_pulled() -> None:
+    from fakes import observed
+
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    gas_heavy = two_bases(main_workers=18, natural_workers=4, gas=6)  # minerals 18: within slack
+    assert worker.find_triggers(balance_snap(gas_heavy)) == []
+    own = two_bases(main_workers=22, natural_workers=4, gas=3)
+    for tag in (1, 2, 3, 4):  # the human parked four of the main's miners (moved them away)
+        worker.note_human_command(tag, observed(150, MOVE_MOVE_ID, [tag], (40.0, 40.0)), 150)
+    tags = {r.tag for r in worker.find_triggers(balance_snap(own))}
+    assert len(tags) == 4 and tags.isdisjoint({1, 2, 3, 4}) and tags.isdisjoint(range(700, 703))
+
+
+def test_a_worker_the_human_just_ordered_is_not_moved(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rule 4 in the lease manager (idle_worker's min_human_quiet_ms, 5 s) still applies."""
+    from fakes import observed
+
+    off = {"mode": "off"}
+    game = Game(config({"macro": {"auto_supply": off, "auto_repair": off, "auto_worker": off}}))
+    game.add(*two_bases(22, 4))
+    game.mineral_fields = TWO_BASES_MINERALS
+    game.human = [observed(game.loop, GATHER, [1], target=901)]  # sent to mine by the human
+    game.tick()
+    leased = set(game.copilot.manager.leases)
+    assert leased and 1 not in leased
+
+
+def test_auto_worker_trains_first_where_the_base_has_room() -> None:
+    worker = AutoWorker(CFG.macro.auto_worker, TERRAN)
+    full_main = cc(MAIN, (30.0, 30.0), assigned=20)
+    open_natural = cc(NATURAL, (60.0, 60.0), assigned=4)
+    own = [full_main, open_natural, *miners(24)]
+    worker.find_triggers(snapshot(own, loop=100, minerals=50, supply=(24, 31)))
+    (request,) = worker.find_triggers(snapshot(own, loop=112, minerals=50, supply=(24, 31)))
+    assert request.tag == NATURAL  # one SCV affordable: at the base with room
+
+
+MOVE_MOVE_ID = AbilityId.MOVE_MOVE.value
+
+
+def test_a_base_that_started_sending_goes_down_to_its_ideal() -> None:
+    """Started past ideal + slack, it keeps sending until at ideal (the expand scenario's first
+    run stopped at 18/16 with the natural at 4/16); a base within the slack never starts."""
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    assert len(worker.find_triggers(balance_snap(two_bases(22, 0)))) == 4  # starts: 22 > 18
+    assert len(worker.find_triggers(balance_snap(two_bases(18, 4), loop=202))) == 2  # to 16
+    assert worker.find_triggers(balance_snap(two_bases(16, 6), loop=204)) == []
+    assert worker.find_triggers(balance_snap(two_bases(18, 6), loop=206)) == []  # within slack

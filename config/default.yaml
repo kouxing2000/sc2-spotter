@@ -133,6 +133,11 @@ macro:
     escort_radius: 6.0         # Steven: an SCV this close to own tanks/machines is on repair duty
     # Steven (G3 game): the SCV that built a depot goes back to mining at once, not after idle_s
     # (which orders: the race's quick_return_after, copilot/races/<race>.py)
+    # Steven ("27/16 workers"): mineral workers above a base's ideal + balance_slack move to a
+    # base with room, at most balance_per_step a step (new workers mine where they are trained)
+    balance: true
+    balance_slack: 2
+    balance_per_step: 4
     remind_cooldown_s: 10.0
   auto_repair:
     mode: auto

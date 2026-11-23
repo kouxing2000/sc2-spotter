@@ -65,6 +65,8 @@ class IdleWorker(MacroBase):
         self.quick_grace = seconds_to_loops(QUICK_GRACE_S)
         self.building_at: dict[int, int] = {}  # SCV tag -> last loop with a quick build order
         self.seen: set[int] | None = None  # workers seen before (None: no step yet)
+        self._balance_to: dict[int, int] = {}  # this step's balance moves: worker -> base
+        self._draining: set[int] = set()  # bases that went past ideal + slack, until at ideal
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         """The pipeline reports every human order to an own unit (rule 4 keeps the time only)."""
@@ -145,12 +147,124 @@ class IdleWorker(MacroBase):
             mineral = self.mineral_for(unit, snap)
             if mineral is not None:
                 found.append(self.request(unit.tag, reason=f"idle, to mineral {mineral}"))
+        self._balance_to = {}
+        if self.idle_cfg.balance:
+            found += self.balance_requests(snap, {r.tag for r in found})
         return found
+
+    # ------------------------------------------------------------ base balancing
+
+    def base_counts(self, snap: Snapshot, halls: list[UnitView]) -> dict[int, int]:
+        """Mineral workers per finished base, from the orders: gathering a mineral field at it,
+        or returning cargo to it. A transferred worker counts at its new base as soon as it has
+        the order (SC2's assigned_harvesters may lag while it walks)."""
+        counts = {h.tag: 0 for h in halls}
+        base_of = self._mineral_bases(snap, halls)
+        for u in snap.own.values():
+            if u.type_name not in self.unit_types or u.order is None:
+                continue
+            o = u.order
+            if o.ability_id == self.gather and o.target_tag in base_of:
+                counts[base_of[o.target_tag]] += 1
+            elif o.ability_id in self.race.mining_ids and o.ability_id != self.gather:
+                if o.target_tag in counts:  # returning cargo to that base
+                    counts[o.target_tag] += 1
+                elif (hall := self._hall_near(u.position, halls)) is not None:
+                    counts[hall.tag] += 1
+        return counts
+
+    @staticmethod
+    def _hall_near(p: tuple[float, float], halls: list[UnitView]) -> UnitView | None:
+        close = [h for h in halls if distance(h.position, p) <= MINERAL_RADIUS]
+        return nearest(close, p)
+
+    def _mineral_bases(self, snap: Snapshot, halls: list[UnitView]) -> dict[int, int]:
+        """mineral field tag -> the finished base it belongs to (within MINERAL_RADIUS)."""
+        out = {}
+        for tag, p in snap.mineral_fields.items():
+            hall = self._hall_near(p, halls)
+            if hall is not None:
+                out[tag] = hall.tag
+        return out
+
+    def balance_requests(self, snap: Snapshot, taken: set[int]) -> list[LeaseRequest]:
+        """Steven, 2026-11-23 ("27/16 workers"): once a base has more mineral workers than its
+        ideal + balance_slack, its surplus moves to bases with room (ideal - count), at most
+        balance_per_step a step, until it is down to its ideal. Only workers gathering minerals
+        there (never gas), not carrying if possible, not parked by the human; rule 4
+        (min_human_quiet_ms) still
+        applies in the lease manager. Flying, unfinished and mined-out-only bases have no
+        room (townhalls() is finished and landed; a mined-out base has ideal 0)."""
+        c = self.idle_cfg
+        halls = self.townhalls(snap)
+        if len(halls) < 2:
+            return []
+        counts = self.base_counts(snap, halls)
+        room = {h.tag: h.ideal_harvesters - counts[h.tag] for h in halls}
+        room = {tag: n for tag, n in room.items() if n > 0}
+        # A base starts sending past ideal + slack and keeps sending until it is at its ideal
+        # (expand scenario 2026-11-23: without that it stopped at 18/16, the natural at 4/16).
+        for h in halls:
+            if counts[h.tag] > h.ideal_harvesters + c.balance_slack:
+                self._draining.add(h.tag)
+            elif counts[h.tag] <= h.ideal_harvesters:
+                self._draining.discard(h.tag)
+        self._draining &= {h.tag for h in halls}
+        full = sorted(
+            (counts[h.tag] - h.ideal_harvesters, h) for h in halls if h.tag in self._draining
+        )
+        if not room or not full:
+            return []
+        base_of = self._mineral_bases(snap, halls)
+        left = c.balance_per_step
+        out: list[LeaseRequest] = []
+        for surplus, hall in reversed(full):  # the fullest base first
+            movers = [
+                u
+                for u in self.workers(snap)
+                if u.tag not in taken
+                and u.order is not None
+                and u.order.ability_id == self.gather
+                and base_of.get(u.order.target_tag or -1) == hall.tag
+                and not self.parked(u.tag, snap)
+            ]
+            movers.sort(key=lambda u: (u.is_carrying, u.tag))
+            for unit in movers[: min(surplus, left)]:
+                if not room:
+                    break
+                dest = max(room, key=lambda t: (room[t], -t))  # the base with the most room
+                room[dest] -= 1
+                if room[dest] <= 0:
+                    del room[dest]
+                self._balance_to[unit.tag] = dest
+                ideal = hall.ideal_harvesters
+                reason = f"balance: base {hall.tag} {counts[hall.tag]}/{ideal} to base {dest}"
+                out.append(self.request(unit.tag, reason=reason))
+                left -= 1
+            if left <= 0 or not room:
+                break
+        return out
+
+    def mineral_at(self, hall_tag: int, unit: UnitView, snap: Snapshot) -> int | None:
+        """The mineral field at that base nearest the worker."""
+        hall = snap.own.get(hall_tag)
+        if hall is None:
+            return None
+        near = [
+            (distance(p, unit.position), tag)
+            for tag, p in snap.mineral_fields.items()
+            if distance(p, hall.position) <= MINERAL_RADIUS
+        ]
+        return min(near)[1] if near else None
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:
             return None
-        mineral = self.mineral_for(unit, snap)
+        dest = self._balance_to.get(unit.tag)
+        if dest is not None:
+            mineral = self.mineral_at(dest, unit, snap)
+        else:
+            mineral = self.mineral_for(unit, snap)
         return Command(self.gather, target_tag=mineral) if mineral is not None else None
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:

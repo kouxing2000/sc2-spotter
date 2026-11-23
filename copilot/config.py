@@ -234,6 +234,13 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     escort_radius: float = Field(default=6.0, ge=0.0)
     # Steven (G3 game): "the scv after build the supply should go back immediately". Which
     # build orders send the builder straight back: the race's `quick_return_after`.
+    # Steven, 2026-11-23 ("I see there are 27/16 workers"): a new base got no workers, the
+    # main oversaturated (new workers mine where they are trained). With `balance`, mineral
+    # workers above a base's ideal + balance_slack move to a base with room, at most
+    # balance_per_step a step (each a short idle_worker lease, restore keep).
+    balance: bool = True
+    balance_slack: int = Field(default=2, ge=0)
+    balance_per_step: int = Field(default=4, ge=1)
 
 
 class AutoRepairConfig(MacroBehaviorConfig):
