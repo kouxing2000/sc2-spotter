@@ -37,6 +37,12 @@ A race whose builder leaves (`builder_stays` False: a probe places a pylon and i
 lease once the order is taken (the building stands unfinished at the spot, or the worker's
 build order is gone after it was seen, or never showed within ORDER_SETTLE_S), restore "prior":
 back to mining. A race whose supply is made differently (larva) subclasses this in its module.
+
+A human group order on the builder (Steven's rule: "No, keep helping"; 2026-11-23, the Protoss
+session's protoss_cocontrol): the lease is kept, the build order is sent again, and the lease is
+not done until the building is placed. Then the group order is restored: a probe follows it at
+once; an SCV, which must stay for the whole build, gets it queued behind the build and goes
+when the depot is done (not back to mining).
 """
 
 from __future__ import annotations
@@ -174,17 +180,45 @@ class AutoSupply(MacroBase):
         return [self.request(unit.tag, reason=reason)]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None or self.placement is None:
+        issued = lease.last_issued
+        if issued is not None:
+            if lease.following_group_order() and not self.placed(issued.command, snap):
+                return self.reassert(unit, lease)
+            return None
+        if self.placement is None:
             return None
         spot, self.placement = self.placement, None  # used once; find a fresh one next time
         self._sent[unit.tag] = (snap.loop, spot)
         self.placement_wanted = False
         return Command(self.build_ability, target_point=spot)
 
+    def reassert(self, unit: UnitView, lease: Lease) -> Command | None:
+        """A human group order (>= group_order_min_units) took the builder along: the lease
+        is kept (Steven: "No, keep helping"), so send the same build order again; the group
+        order is restored when the lease ends. The builder finishes placing the building
+        first, then follows it: a probe at once, an SCV (builder_stays) only once the depot
+        is done (the restore is queued behind the build)."""
+        self._order_seen.discard(unit.tag)  # the human's order replaced it: watch it anew
+        if self.race.builder_stays:
+            lease.restore_queued = True
+        return lease.last_issued.command if lease.last_issued is not None else None
+
+    def placed(self, command: Command, snap: Snapshot) -> bool:
+        """An unfinished supply building stands at the command's spot."""
+        spot = command.target_point
+        return spot is not None and any(
+            u.type_name in self.depots
+            and u.build_progress < 1.0
+            and distance(u.position, spot) < 1.0
+            for u in snap.own.values()
+        )
+
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
         if issued is None or snap.step <= issued.step:
             return False
+        if lease.following_group_order():  # the human's group order runs: until re-asserted,
+            return self.placed(issued.command, snap)  # done only if the building stands
         if self.race.builder_stays:
             return unit.is_constructing  # an SCV builds for the whole build time
         return self.order_taken(unit, lease, snap)
@@ -194,13 +228,7 @@ class AutoSupply(MacroBase):
         or the build order is gone after the game showed it (placed, or refused), or it never
         showed within ORDER_SETTLE_S. Before the order shows, a missing order means nothing:
         the observation may lag the command by a step."""
-        spot = lease.last_issued.command.target_point if lease.last_issued else None
-        if spot is not None and any(
-            u.type_name in self.depots
-            and u.build_progress < 1.0
-            and distance(u.position, spot) < 1.0
-            for u in snap.own.values()
-        ):
+        if lease.last_issued is not None and self.placed(lease.last_issued.command, snap):
             self._order_seen.discard(unit.tag)
             return True
         if any(o.ability_id == self.build_ability for o in unit.orders):

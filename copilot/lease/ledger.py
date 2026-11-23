@@ -215,7 +215,8 @@ class BurnySink:
             target = self._units.get(command.target_tag)
             if target is None:
                 return False
-        return bool(self._bot.do(UnitCommand(AbilityId(command.ability_id), unit, target=target)))
+        ability = AbilityId(command.ability_id)
+        return bool(self._bot.do(UnitCommand(ability, unit, target=target, queue=command.queue)))
 
     def send_ui(self, actions: list[GroupAction]) -> bool:
         self._ui.extend(actions)

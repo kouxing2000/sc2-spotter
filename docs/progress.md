@@ -2166,3 +2166,28 @@ Steven 对主会话说过：
 77. **兼容比 burnysc2 新的 id**：
     - 快照不再用 burnysc2 的 `Unit.orders` / `buffs` 辅助函数，改读原始 proto。
     - `copilot/compat.py` 改了 burnysc2 两个枚举不认识值时的行为（返回 NULL，不抛）。
+
+
+## 人用编队命令带走造补给的农民时（2026-11-23）
+
+- 神族会话的 `scenario protoss_cocontrol` 发现的（"group" 第 3/3 轮 FAIL）：合成人类把正在走去造水晶塔的探机和两个采矿的一起移动。租约是保留了（group_orders_kept +1），但：
+  1. `AutoSupply.step` 在 `lease.last_issued` 已经有了以后就什么都不发，所以造的指令从来没有重发（group_order_reasserts 0）；人族的补给站也一样。
+  2. 神族（`builder_stays=False`）：`done()` 看到造的指令被 MOVE 换掉了，2 步以后就算 DONE。探机跟着编队走了，又派了另一个探机。
+  3. 人族：SCV 一直跟着 MOVE 走，到 8 秒超时，然后恢复编队命令，补给站没造成。
+- 要的行为，和 Steven 的编队规则一致（"No, keep helping"）：农民先把补给建筑放下去，然后再跟着人的编队命令走。
+- 做法：
+  - `step()`：跟着人的编队命令、建筑还没放下时，重发同一个造的指令（`lease.last_issued.command`，目标就是那个位置），并且从 `_order_seen` 里去掉这个农民，重新看。
+  - `done()`：跟着编队命令、还没重发时，只有建筑已经立在那儿才算完。
+  - 神族（`builder_stays=False`）：探机放下水晶塔以后，租约结束，恢复的就是编队命令（`prior` 已经被编队命令换掉），马上去。
+  - 人族（`builder_stays=True`）：SCV 要一直造到完。所以编队命令排在造的后面（`Command.queue`，租约的 `restore_queued`），补给站造好以后 SCV 去人点的地方，不回去采矿。这就是人族的预定行为。
+  - 新加：`Command.queue`（BurnySink 发 `queue=True`，相当于 shift）；`Lease.restore_queued`，`restore_command` 看到它就把恢复的命令排在后面。账本对回声不看 queue，照样认得出。
+- 别的运营行为查过，没有这个问题：
+  - idle_worker、auto_worker 的租约只有一步，编队命令一来，人的命令赢；
+  - auto_repair 本来就会重发（`cocontrol` 的 group 轮重发 2 次）。
+- 测试：`tests/test_macro.py` 加了 4 个，走完整个流水线：
+  - 两种农民都是：编队命令以后下一条就是同样的造的指令，租约不结束、不算抢回；
+  - 人族：SCV 开始造以后，编队命令排在后面发（`queue=True`）；
+  - 神族：建筑立起来以后，马上发编队命令。
+  - pytest 一共 551 个，全部通过；ruff、mypy 都通过。
+- 重跑：`cocontrol`、`macro` PASS；`autotest --fast` 1 局 PASS。
+  - 第一次去跑时，虫族会话的 `scenario zerg_macro` 正拿着机器锁，三条命令都以退出码 4 结束、没启动 SC2，等锁放开以后才跑。

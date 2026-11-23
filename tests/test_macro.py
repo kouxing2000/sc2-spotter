@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
 from fakes import FakeSink, Game, config, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
@@ -659,3 +660,93 @@ def test_a_depot_and_an_scv_never_spend_the_same_minerals() -> None:
     both(149, 100)  # the CC starts idling
     assert both(149, 112) == (1, 0)  # a depot (100), and 49 left: no SCV this step
     assert both(150, 114) == (1, 1)  # enough for both
+
+
+# ---------------------------------------------------------------- group order on the builder
+
+
+def builder_game(monkeypatch: object, builder_stays: bool) -> tuple[Game, int]:
+    """auto_supply alone, 3 miners, a known spot; returns the game and the builder's tag after
+    the build order was sent and shown."""
+    import pytest
+
+    import copilot.races.terran as terran_module
+
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+    monkeypatch.setattr(terran_module, "PROFILE", replace(TERRAN, builder_stays=builder_stays))
+    off = {"mode": "off"}
+    game = Game(config({"macro": {"idle_worker": off, "auto_repair": off, "auto_worker": off}}))
+    game.add(cc(), *(scv(t, (32.0 + t, 32.0), gathering=True) for t in (1, 2, 3)))
+    game.minerals, game.supply, game.mineral_fields = 150, (12, 15), MINERALS
+    supply = game.copilot.behaviors["auto_supply"]
+    assert isinstance(supply, AutoSupply)
+    supply.placement = SPOT
+    _, sent = game.tick()
+    (builder,) = [t for t, c in sent if c.ability_id == TERRANBUILD_SUPPLYDEPOT]
+    game.tick()  # the order shows on the builder
+    return game, builder
+
+
+SPOT = (34.0, 34.0)
+GROUP_POINT = (45.0, 40.0)
+BUILD = Command(TERRANBUILD_SUPPLYDEPOT, target_point=SPOT)
+MOVE = AbilityId.MOVE_MOVE.value
+
+
+def group_order(game: Game) -> list[tuple[int, Command]]:
+    """The human moves the builder and two miners at once (3 units: a group order)."""
+    from fakes import observed
+
+    for tag in (1, 2, 3):
+        game.own[tag] = replace(game.own[tag], orders=(OrderView(MOVE, None, GROUP_POINT),))
+    game.human = [observed(game.loop, MOVE, [1, 2, 3], GROUP_POINT)]
+    _, sent = game.tick()
+    return sent
+
+
+@pytest.mark.parametrize("builder_stays", [True, False])
+def test_a_group_order_keeps_the_builder_on_its_build_order(
+    monkeypatch: pytest.MonkeyPatch, builder_stays: bool
+) -> None:
+    """Steven's rule ("No, keep helping"): the lease is kept and the build order sent again;
+    it is not done while the building is not placed (the Protoss session's protoss_cocontrol:
+    the probe followed the move and the lease ended)."""
+    game, builder = builder_game(monkeypatch, builder_stays)
+    sent = group_order(game)
+    assert (builder, BUILD) in sent  # the same build order again, at once
+    assert game.telemetry.of("group_order_kept")[-1]["tag"] == builder
+    assert game.copilot.manager.leases[builder].behavior == "auto_supply"  # not ended
+    _, sent = game.tick()  # one more re-send at most, then it waits for the building
+    _, sent = game.tick()
+    assert sent == [] and builder in game.copilot.manager.leases
+    overrides = [e for e in game.telemetry.of("lease") if e.get("reason") == "human_override"]
+    assert overrides == []
+
+
+def test_an_scv_builds_then_follows_the_group_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Terran: the SCV stays for the whole build; the group order is queued behind it, so it
+    goes there when the depot is done (not back to mining)."""
+    game, builder = builder_game(monkeypatch, builder_stays=True)
+    group_order(game)
+    game.tick()
+    game.own[builder] = replace(
+        game.own[builder],
+        orders=(OrderView(TERRANBUILD_SUPPLYDEPOT, None, SPOT),),
+        is_constructing=True,
+    )
+    _, sent = game.tick()
+    assert (builder, Command(MOVE, target_point=GROUP_POINT, queue=True)) in sent
+    assert builder not in game.copilot.manager.leases
+
+
+def test_a_probe_places_then_follows_the_group_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """builder_stays False: once the building stands, the group order at once (restore prior
+    is that group order now)."""
+    game, builder = builder_game(monkeypatch, builder_stays=False)
+    group_order(game)
+    game.tick()
+    game.own[builder] = replace(game.own[builder], orders=())  # placed it, free again
+    game.add(unit(300, "SUPPLYDEPOT", pos=SPOT, is_structure=True, build_progress=0.05))
+    _, sent = game.tick()
+    assert (builder, Command(MOVE, target_point=GROUP_POINT)) in sent
+    assert builder not in game.copilot.manager.leases

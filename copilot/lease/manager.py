@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from copilot.config import LeaseConfig, seconds_to_loops
@@ -84,7 +84,15 @@ class Ended:
 
 
 def restore_command(lease: Lease, snap: Snapshot) -> Command | None:
-    """The command that puts the unit back (section 4, restore strategies)."""
+    """The command that puts the unit back (section 4, restore strategies); queued behind
+    the unit's orders when the lease says so (`restore_queued`)."""
+    command = _restore(lease, snap)
+    if command is not None and lease.restore_queued:
+        return replace(command, queue=True)
+    return command
+
+
+def _restore(lease: Lease, snap: Snapshot) -> Command | None:
     if lease.restore == "keep" and lease.group_order_step is None:
         return None  # macro behaviors: the unit carries on
     # keep, after a human group order ran through the lease: give the unit that order (prior).

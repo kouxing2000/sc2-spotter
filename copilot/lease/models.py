@@ -26,6 +26,9 @@ class Command:
     target_point: Point | None = None
     target_tag: int | None = None
     toggle: bool = False  # toggle the ability's autocast instead of using it (auto_repair)
+    # after the unit's current orders (shift): a group order restored behind an SCV that must
+    # finish its building (auto_supply, 2026-11-23)
+    queue: bool = False
 
     @classmethod
     def toggle_autocast(cls, ability_id: int) -> Command:
@@ -134,6 +137,9 @@ class Lease:
     group_order_step: int | None = None
     group_orders: int = 0
     resend: bool = False  # send the behavior's next command even if it repeats the last one
+    # restore the group order queued behind the unit's current orders, not at once: an SCV
+    # that must stay with its building (auto_supply sets it; restore_command reads it)
+    restore_queued: bool = False
     macro: bool = False
 
     def following_group_order(self) -> bool:
