@@ -12,6 +12,7 @@ from typing import Protocol
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 
+from copilot import compat
 from copilot.coach.facts import read_game_facts
 from copilot.coach.voice import Voice
 from copilot.config import Config
@@ -51,6 +52,7 @@ class CopilotBot(BotAI):
     ) -> None:
         """`interactive`: a human plays (play, the drill): voice and hotkeys are on."""
         super().__init__()
+        compat.install()  # ids newer than burnysc2's enums do not stop the game (deviation 77)
         self.interactive = interactive
         self.hotkeys: HotkeyListener | None = None
         self.cfg = cfg
@@ -106,6 +108,8 @@ class CopilotBot(BotAI):
             await self.scenario.on_step(self)
         started = time.perf_counter()
         snap = self._builder.take(self, iteration, self._terrain)
+        for kind, ids in compat.drain_unknown().items():  # each id once, id only
+            self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids)
         self.sink.begin_frame()
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)

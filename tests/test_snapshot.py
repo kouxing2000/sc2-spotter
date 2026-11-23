@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from s2clientprotocol import ui_pb2
+from s2clientprotocol import raw_pb2, ui_pb2
 from sc2.game_state import ActionRawUnitCommand
 from sc2.position import Point2
 
@@ -134,7 +134,8 @@ def test_own_buffs_by_name() -> None:
         health_max = 1000.0
         energy = 50.0
         has_add_on = False
-        buffs = frozenset({BuffId.CHRONOBOOSTENERGYCOST})
+        # the snapshot reads orders and buffs from the raw proto (deviation 77)
+        _proto = raw_pb2.Unit(buff_ids=[BuffId.CHRONOBOOSTENERGYCOST.value])
 
     assert _unit_view(Nexus(), own=True).buffs == {"CHRONOBOOSTENERGYCOST"}  # type: ignore[arg-type]
     assert _unit_view(Nexus(), own=False).buffs == frozenset()  # type: ignore[arg-type]
@@ -167,7 +168,7 @@ def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
             health_max=100.0,
             energy=0.0,
             has_add_on=False,
-            buffs=frozenset(),
+            _proto=raw_pb2.Unit(),
         )
 
     bot = fake_bot([])

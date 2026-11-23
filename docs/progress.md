@@ -2133,3 +2133,36 @@ Steven 对主会话说过：
 **与设计文档的偏差（守则 9）**
 
 76. **autotest 的测试帮手**：设计里没有。只在 autotest 里用，开局造几个自己的单位，好让种族自己的行为有机会运行；结果里写明“test help”。
+
+
+## 比 burnysc2 新的 id 不再让副驾崩溃（2026-11-23）
+
+- 神族会话发现的：
+  - `scenario protoss_macro` 第 48.21 秒，传送门自动变成折跃门时，它的指令是 ability `4115`。
+  - burnysc2 7.3.0 不认识这个 id（SC2 5.0.17 比它新）。
+  - `SnapshotBuilder.take` 里的 `unit.is_constructing_scv` → burnysc2 的 `Unit.orders` → `game_data.abilities[4115]` 抛 KeyError，副驾就停了。
+  - 真实的神族对局里，折跃门研究一好就会这样。哪个种族用到比 burnysc2 新的技能都会。
+- 查了每一步都会用到的、可能对不认识的 id 报错的地方：
+  - `Unit.orders`、`is_constructing_scv`（以及 `is_using_ability`、`order_target`）：都要在 game_data 里查技能，会抛 KeyError。改成读原始的 proto：`unit._proto.orders` 里的 ability_id 本来就是确切的 id；“SCV 在造房子”也按原始 id 判断。
+  - `Unit.buffs`：burnysc2 把不认识的 buff 变成 `NULL`，不会抛，但名字会多出一个 `NULL`。改成读原始 id，只要认识的。
+  - 效果（`EffectData.id` → `EffectId(...)`）：不认识的会抛 ValueError。现在跳过不认识的效果，反正没有行为会对它反应。
+  - burnysc2 自己每一步都会解析 `{UpgradeId(id) ...}`（`GameState.upgrades`），在我们的代码之前；不认识的研究会让 bot 直接停。`copilot/compat.py` 给 `UpgradeId`、`EffectId` 加了 `_missing_`：记下原始值、返回 `NULL`。burnysc2 对 `AbilityId`、`BuffId` 本来就是这样做的。CopilotBot 启动时装上。
+  - 观察到的人类命令、自动施法：burnysc2 里本来就是整数，不受影响。
+  - 账本、意图检测、各个行为：只用我们自己的 `OrderView`（整数），不受影响。
+- 不认识的 id 每个只报一次（只有 id），写进 telemetry 的 `unknown_ids`（kind 是 ability / buff / effect / upgrade）。
+- 给种族会话的提醒：场景脚本（`scenarios/`，不是副驾）里要是对神族、虫族的单位用了 burnysc2 的 `unit.orders`，也会碰到同样的 KeyError。读 `unit._proto.orders`，或者用快照里的 `OrderView`。
+- 测试：`tests/test_unknown_ids.py`（6 个）：
+  - ability 4115 的指令走完快照（而且根本不碰 burnysc2 的 `orders`）；
+  - 原始 proto 的目标和“正在造”；
+  - 不认识的 buff、效果；
+  - compat 的回退；
+  - 人类命令和指令带着不认识的 id 走完意图检测和流水线。
+  - `tests/test_snapshot.py` 的假单位改成带原始 proto。
+  - pytest 一共 547 个，全部通过；ruff、mypy 都通过。
+- 重跑：`cocontrol`、`macro` PASS；`autotest --fast` 1 局 PASS。人族这几局没有遇到不认识的 id。
+
+**与设计文档的偏差（守则 9）**
+
+77. **兼容比 burnysc2 新的 id**：
+    - 快照不再用 burnysc2 的 `Unit.orders` / `buffs` 辅助函数，改读原始 proto。
+    - `copilot/compat.py` 改了 burnysc2 两个枚举不认识值时的行为（返回 NULL，不抛）。

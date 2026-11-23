@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -180,18 +180,72 @@ class GridTerrain:
 
 
 def _order_views(unit: Unit) -> tuple[OrderView, ...]:
-    from sc2.position import Point2
+    """From the raw protos, not burnysc2's `Unit.orders`: that looks each ability up in
+    game_data and raises KeyError for one newer than burnysc2 (a gateway morphing into a
+    warpgate: 4115; deviation 77). The proto's ability_id is already the exact id."""
+    from sc2.ids.ability_id import AbilityId
 
+    from copilot import compat
+
+    known = AbilityId._value2member_map_
     views = []
-    for order in unit.orders:
-        target = order.target
-        if isinstance(target, Point2):
-            views.append(OrderView(order.ability.exact_id.value, None, (target.x, target.y)))
-        elif isinstance(target, int) and target:
-            views.append(OrderView(order.ability.exact_id.value, target, None))
-        else:
-            views.append(OrderView(order.ability.exact_id.value))
+    for order in unit._proto.orders:
+        ability = order.ability_id
+        if ability not in known:
+            compat.note("ability", ability)
+        point = (
+            (order.target_world_space_pos.x, order.target_world_space_pos.y)
+            if order.HasField("target_world_space_pos")
+            else None
+        )
+        views.append(OrderView(ability, order.target_unit_tag or None, point))
     return tuple(views)
+
+
+def _effect_view(e: Any) -> EffectView | None:
+    """None for an effect burnysc2 does not know (EffectId NULL with copilot.compat, or the
+    ValueError without it): no behavior reacts to it anyway; its id is noted."""
+    from copilot import compat
+
+    try:
+        effect = e.id
+    except ValueError:
+        effect = None
+    name = effect if isinstance(effect, str) else effect.name if effect is not None else "NULL"
+    if name == "NULL":
+        compat.note("effect", int(e._proto.effect_id))
+        return None
+    return EffectView(
+        effect_id=name,
+        positions=tuple((p.x, p.y) for p in e.positions),
+        radius=e.radius,
+        is_enemy=e.is_enemy,
+    )
+
+
+def _scv_building(orders: tuple[OrderView, ...]) -> bool:
+    """burnysc2's is_constructing_scv (first order a TERRANBUILD_*), from the raw ids."""
+    from sc2.constants import IS_CONSTRUCTING_SCV
+
+    builds = {a.value for a in IS_CONSTRUCTING_SCV}
+    return bool(orders) and orders[0].ability_id in builds
+
+
+def _buff_names(unit: Unit) -> frozenset[str]:
+    """Known BuffId names from the raw ids (burnysc2 turns unknown ones into NULL)."""
+    from sc2.ids.buff_id import BuffId
+
+    from copilot import compat
+
+    known = BuffId._value2member_map_
+    names = set()
+    for buff in unit._proto.buff_ids:
+        member = known.get(buff)
+        if member is None:
+            compat.note("buff", buff)
+        else:
+            names.add(member.name)
+    return frozenset(names)
 
 
 def _selection(ui: object) -> tuple[int, ...]:
@@ -212,6 +266,7 @@ def _addon(unit: Unit) -> str | None:
 
 def _unit_view(unit: Unit, own: bool) -> UnitView:
     p = unit.position3d
+    orders = _order_views(unit) if own else ()
     return UnitView(
         tag=unit.tag,
         type_name=unit.type_id.name,
@@ -222,9 +277,9 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         is_structure=unit.is_structure,
         is_flying=unit.is_flying,
         is_burrowed=unit.is_burrowed,
-        is_constructing=own and unit.is_constructing_scv,
+        is_constructing=own and _scv_building(orders),
         facing=unit.facing,
-        orders=_order_views(unit) if own else (),
+        orders=orders,
         ground_range=unit.ground_range if unit.can_attack_ground else 0.0,
         shield=unit.shield,
         build_progress=unit.build_progress if unit.is_structure else 1.0,
@@ -235,7 +290,7 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         health_max=unit.health_max,
         energy=unit.energy if own else 0.0,
         addon=_addon(unit) if own else None,
-        buffs=frozenset(b.name for b in unit.buffs) if own else frozenset(),
+        buffs=_buff_names(unit) if own else frozenset(),
     )
 
 
@@ -269,15 +324,7 @@ class SnapshotBuilder:
             )
             for c in state.actions_unit_commands
         )
-        effects = tuple(
-            EffectView(
-                effect_id=e.id if isinstance(e.id, str) else e.id.name,
-                positions=tuple((p.x, p.y) for p in e.positions),
-                radius=e.radius,
-                is_enemy=e.is_enemy,
-            )
-            for e in state.effects
-        )
+        effects = tuple(view for e in state.effects if (view := _effect_view(e)) is not None)
         return Snapshot(
             loop=state.game_loop,
             step=step,
