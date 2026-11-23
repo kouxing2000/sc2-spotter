@@ -3,7 +3,8 @@
 copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
 copilot play [--race terran] [--vs zerg] [--difficulty Medium] [--map Simple64] [--config F]
-             [--build builds/terran_211.yaml]   the coach follows this build order
+             [--build KEY|FILE|none]   the coach's build (default: the matchup's)
+copilot builds                         list the build orders (keys for --build and !build)
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
@@ -65,16 +66,44 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         game["opponent"] = opponent
     if game:
         changes["game"] = game
-    if getattr(args, "build", None):
-        changes["coach"] = {"build": str(args.build)}
     cfg = with_overrides(cfg, changes) if changes else cfg
-    if cfg.coach.build:  # fail now, not after SC2 has started
-        from copilot.coach.build_tracker import load_build
+    if getattr(args, "command", None) == "play":  # choose now, not after SC2 has started
+        from copilot.coach.library import choose_build
 
-        build = load_build(cfg.coach.build)
-        if build.race != cfg.game.race:
+        choice = str(args.build) if getattr(args, "build", None) else cfg.coach.build
+        build = choose_build(
+            choice, cfg.game.race, cfg.game.opponent.race, cfg.coach.default_builds
+        )
+        if build is not None and build.race != cfg.game.race:
+            raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+        cfg = with_overrides(cfg, {"coach": {"build": build.path if build else None}})
+        label = f"{build.key} ({build.description or build.path})" if build else "none"
+        print(f"[copilot] build: {label}", flush=True)
+    elif cfg.coach.build:
+        from copilot.coach.library import choose_build
+
+        build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
+        if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
     return cfg
+
+
+def _cmd_builds(args: argparse.Namespace) -> int:
+    from copilot.coach.library import load_library
+
+    cfg = _load(args)
+    library = load_library()
+    print(f"{'key':8} {'race':8} {'vs':26} {'steps':>5}  description")
+    for b in library.builds:
+        vs = "any" if len(b.vs) >= 4 else ",".join(b.vs)
+        print(f"{b.key:8} {b.race:8} {vs:26} {len(b.steps):5}  {b.description}")
+    for race, table in cfg.coach.default_builds.items():
+        pairs = ", ".join(f"vs {opp}: {key}" for opp, key in table.items())
+        print(f"default ({race}, coach.default_builds): {pairs}")
+    for problem in library.problems:
+        print(f"not loaded: {problem}")
+    print("use: copilot play --build KEY (or none); in game: !build list, !build KEY, !army list")
+    return 1 if library.problems else 0
 
 
 def _cmd_play(args: argparse.Namespace) -> int:
@@ -123,8 +152,10 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument("--map", help="map name (default: game.map, Simple64)")
     play.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     play.add_argument(
-        "--build", type=Path, help="build order for the coach, e.g. builds/terran_211.yaml"
+        "--build", help="build key (copilot builds), a build file, or none (default: the matchup's)"
     )
+    builds = sub.add_parser("builds", help="list the build orders and the matchup defaults")
+    builds.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     scenario = sub.add_parser("scenario", help="run an unattended scenario test")
     scenario.add_argument(
@@ -166,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_keytest(_load(args).hotkeys, args.seconds)
     if args.command == "play":
         return _cmd_play(args)
+    if args.command == "builds":
+        return _cmd_builds(args)
     if args.command == "scenario":
         return _cmd_scenario(args)
     return _cmd_spike(args.id)

@@ -5,7 +5,13 @@ A build is a list of steps; each fires at a supply (`supply: 16`) or a game time
 and the words to say (`say`, Mandarin). `label` is the ASCII text for the screen (S4); the item
 name when left out. An optional `army:` maps unit names to their share of the army (Steven, G3
 game: "it didn't tell me which army I should build"): an idle production building is told to
-make the unit furthest below its share.
+make the unit furthest below its share. Optional `armies:` holds other named mixes (bio, mech)
+to switch to in game (`!army mech`).
+
+Choosing builds (Steven, 2026-11-22: "how to select different 战术"): `key` is the short
+name typed in `--build` and `!build` (ASCII, the file name by default), `vs` the opponent
+races it is for (terran, protoss, zerg, random; all when left out), `description` one ASCII
+line for `copilot builds`. copilot/coach/library.py finds builds by key.
 
 A step is done when the human has as many of the item as the steps up to it ask for, on top of
 what the game started with: finished ones, plus those on the way (section 8: count +
@@ -34,6 +40,8 @@ from copilot.config import REPO_ROOT
 from copilot.snapshot import Snapshot
 
 RACES = ("terran", "protoss", "zerg")
+OPPONENTS = (*RACES, "random")
+TOP_KEYS = {"name", "key", "race", "vs", "description", "steps", "army", "armies"}
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,14 @@ class BuildOrder:
     race: str
     steps: tuple[BuildStep, ...]
     army: tuple[tuple[str, float], ...] = ()  # unit name -> share (any positive weights)
+    key: str = ""  # short ASCII name for --build and !build
+    vs: tuple[str, ...] = OPPONENTS  # opponent races it is meant for
+    description: str = ""  # ASCII, for `copilot builds`
+    armies: tuple[tuple[str, tuple[tuple[str, float], ...]], ...] = ()  # other named mixes
+    path: str = ""
+
+    def army_mix(self, name: str) -> tuple[tuple[str, float], ...] | None:
+        return next((mix for key, mix in self.armies if key == name), None)
 
     def unit_items(self) -> set[str]:
         return {s.item for s in self.steps if s.kind == "unit"}
@@ -93,6 +109,9 @@ def load_build(path: str | Path) -> BuildOrder:
     data = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ValueError(f"{file}: the top level must be a mapping")
+    unknown_top = sorted(set(data) - TOP_KEYS)
+    if unknown_top:
+        raise ValueError(f"{file}: unknown keys {unknown_top}")
     race = str(data.get("race", "")).lower()
     if race not in RACES:
         raise ValueError(f"{file}: race must be one of {RACES}, got {data.get('race')!r}")
@@ -129,16 +148,50 @@ def load_build(path: str | Path) -> BuildOrder:
             raise ValueError(f"{where}: label must be ASCII (S4), got {label!r}")
         seen[item] += 1
         steps.append(BuildStep(i, item, kind, say, label, supply, time_s, seen[item]))
-    army = data.get("army") or {}
+    shares = _shares(data.get("army") or {}, f"{file}: army")
+    armies_raw = data.get("armies") or {}
+    if not isinstance(armies_raw, dict):
+        raise ValueError(f"{file}: armies must map a name to an army")
+    armies = tuple(
+        (_ascii(str(name), f"{file}: armies"), _shares(mix, f"{file}: armies: {name}"))
+        for name, mix in armies_raw.items()
+    )
+    key = _ascii(str(data.get("key", file.stem)).lower(), f"{file}: key")
+    if not key or " " in key:
+        raise ValueError(f"{file}: key must be one word, got {key!r}")
+    vs_raw = data.get("vs", list(OPPONENTS))
+    vs = tuple(str(v).lower() for v in (vs_raw if isinstance(vs_raw, list) else [vs_raw]))
+    if not vs or any(v not in OPPONENTS for v in vs):
+        raise ValueError(f"{file}: vs must list races from {OPPONENTS}, got {vs_raw!r}")
+    description = _ascii(str(data.get("description", "")), f"{file}: description")
+    return BuildOrder(
+        str(data.get("name", file.stem)),
+        race,
+        tuple(steps),
+        shares,
+        key=key,
+        vs=vs,
+        description=description,
+        armies=armies,
+        path=str(file),
+    )
+
+
+def _ascii(text: str, where: str) -> str:
+    if not text.isascii():
+        raise ValueError(f"{where} must be ASCII (typed in chat, shown on screen), got {text!r}")
+    return text
+
+
+def _shares(army: Any, where: str) -> tuple[tuple[str, float], ...]:
     if not isinstance(army, dict):
-        raise ValueError(f"{file}: army must be a mapping of unit name to share")
+        raise ValueError(f"{where} must be a mapping of unit name to share")
     for unit, share in army.items():
         if unit not in UnitTypeId.__members__:
-            raise ValueError(f"{file}: army: {unit!r} is not a UnitTypeId name")
+            raise ValueError(f"{where}: {unit!r} is not a UnitTypeId name")
         if isinstance(share, bool) or not isinstance(share, int | float) or share <= 0:
-            raise ValueError(f"{file}: army: the share of {unit} must be a positive number")
-    shares = tuple((str(u), float(s)) for u, s in army.items())
-    return BuildOrder(str(data.get("name", file.stem)), race, tuple(steps), shares)
+            raise ValueError(f"{where}: the share of {unit} must be a positive number")
+    return tuple((str(u), float(s)) for u, s in army.items())
 
 
 @dataclass(frozen=True)
@@ -158,7 +211,10 @@ class BuildTracker:
         aliases: Mapping[str, list[str]] | None = None,
         supply_ahead: int = 2,
         time_ahead_s: float = 10.0,
+        start: Snapshot | None = None,
     ) -> None:
+        """`start`: the game's first snapshot, for a build switched to mid-game (what the
+        game started with is counted from it, not from now)."""
         self.order = order
         self.facts = facts if facts is not None else GameFacts()
         self.aliases = aliases or {}
@@ -167,6 +223,7 @@ class BuildTracker:
         self.done: set[int] = set()
         self.done_at: dict[int, float] = {}  # step index -> game seconds
         self._start: dict[str, int] | None = None
+        self._start_snap = start
         self._current: int | None = None
         self._due_since: float | None = None
 
@@ -209,7 +266,8 @@ class BuildTracker:
         self, snap: Snapshot, skip: Callable[[BuildStep], bool] | None = None
     ) -> BuildStatus:
         if self._start is None:  # what the game started with (a CC, 12 SCVs)
-            self._start = {item: self.have(item, snap) for item in self.order.unit_items()}
+            first = self._start_snap if self._start_snap is not None else snap
+            self._start = {item: self.have(item, first) for item in self.order.unit_items()}
         completed = []
         for step in self.order.steps:
             if step.index in self.done:

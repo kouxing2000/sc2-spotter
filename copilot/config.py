@@ -534,7 +534,12 @@ class BuildBehindConfig(CoachRuleConfig):
 class CoachConfig(_Strict):
     enabled: bool = True
     interval_s: float = Field(default=0.5, gt=0.0)  # section 8: rules every 0.5 s
-    build: str | None = None  # builds/*.yaml (repo-relative or absolute); `play --build`
+    build: str | None = None  # a build key or file; `play --build` (none: the matchup default)
+    # `play` without --build follows the matchup's build: your race -> opponent race -> key
+    # (random: when the opponent's race has no entry). Steven: "how to select different 战术".
+    default_builds: dict[str, dict[str, str]] = {
+        "terran": {"zerg": "3rax", "protoss": "111", "terran": "211", "random": "211"}
+    }
     # Count these as the same item for the build order (a CC that became an orbital still
     # counts as a CC built; a lowered depot is a depot).
     aliases: dict[str, list[str]] = {

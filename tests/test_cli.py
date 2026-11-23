@@ -99,4 +99,4 @@ def test_play_build_reaches_the_config(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(runner, "run_copilot_game", fake_game)
     assert cli.main(["play", "--build", "builds/terran_211.yaml"]) == 0
-    assert str(seen["build"]).replace("\\", "/") == "builds/terran_211.yaml"
+    assert str(seen["build"]).replace("\\", "/").endswith("builds/terran_211.yaml")

@@ -230,7 +230,11 @@ voice:
 coach:
   enabled: true
   interval_s: 0.5           # section 8: the rules run every 0.5 s
-  build: null               # e.g. builds/terran_211.yaml; or `copilot play --build ...`
+  build: null               # a build key (211, 3rax, 111) or file; or `copilot play --build ...`
+  # `copilot play` without --build follows the matchup's build (your race -> opponent -> key;
+  # random: the fallback). `copilot builds` lists them; `--build none` follows none.
+  default_builds:
+    terran: { zerg: 3rax, protoss: "111", terran: "211", random: "211" }
   # Quieter (Steven, after game 3): these reminders together at most max_per_min a minute;
   # build steps and supply warnings are never held back.
   max_per_min: 6

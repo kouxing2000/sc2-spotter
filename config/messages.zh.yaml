@@ -23,6 +23,13 @@ reminders:
   worker_idle: 补农民
   bank_minerals: 晶矿多了，花钱
   group_unavailable: 这局没开自动编队，下一局在配置里打开
+  build_list: "可选的开局：{keys}"
+  build_set: "开局换成：{name}"
+  build_off: 不跟开局了
+  build_unknown: "没有这个开局：{key}"
+  army_list: "可选的部队：{names}"
+  army_set: "部队换成：{name}"
+  army_unknown: "没有这个部队：{name}"
   energy_ready: 能量满了
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"

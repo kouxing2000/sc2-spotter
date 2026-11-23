@@ -8,6 +8,9 @@
 # While auto_supply is on auto, the copilot builds the depots: depot steps are skipped.
 name: "人族 2-1-1 标准开局（示例）"
 race: terran
+key: "211"                # --build 211, !build 211
+vs: [terran, protoss, zerg, random]
+description: "2-1-1 standard opener, any matchup (example)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
@@ -35,3 +38,7 @@ army:
   SIEGETANK: 2
   WIDOWMINE: 2
   VIKINGFIGHTER: 1
+# Other mixes to switch to in game: !army mech (!army bio goes back to the one above).
+armies:
+  bio: { MARINE: 10, MARAUDER: 3, MEDIVAC: 2, SIEGETANK: 2, WIDOWMINE: 2, VIKINGFIGHTER: 1 }
+  mech: { HELLION: 4, SIEGETANK: 4, WIDOWMINE: 2, CYCLONE: 2, THOR: 1, VIKINGFIGHTER: 1 }

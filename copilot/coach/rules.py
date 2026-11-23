@@ -68,17 +68,11 @@ class Coach:
         self.messages = messages
         self.enabled = cfg.enabled
         self.facts = facts if facts is not None else GameFacts()
-        self.tracker = (
-            BuildTracker(
-                build,
-                self.facts,
-                cfg.aliases,
-                cfg.build_next.supply_ahead,
-                cfg.build_next.time_ahead_s,
-            )
-            if build is not None
-            else None
-        )
+        self.build = build
+        self._first: Snapshot | None = None  # the game's first snapshot (start counts)
+        self.tracker = self._tracker(build)
+        self._also_units: set[str] = set()
+        self._also_upgrades: set[str] = set()
         self.status: BuildStatus | None = None
         self.next_line: str | None = None  # ASCII, for the overlay
         self.make_line: str | None = None  # ASCII: which unit to make, for make_line_s
@@ -92,6 +86,7 @@ class Coach:
             u: t.ability for table in self.trains.values() for u, t in table.items()
         }
         self.army = dict(build.army) if build is not None and build.army else dict(cfg.army)
+        self.army_name = ""  # "": the build's army: section
         self._next_eval = float("-inf")
         self._last_fired: dict[str, float] = {}
         self._announced: set[int] = set()
@@ -101,6 +96,52 @@ class Coach:
         self._providers = {
             name for p in cfg.supply_providers for name in (p, *cfg.aliases.get(p, []))
         }
+
+    def _tracker(self, build: BuildOrder | None) -> BuildTracker | None:
+        if build is None:
+            return None
+        c = self.cfg
+        return BuildTracker(
+            build,
+            self.facts,
+            c.aliases,
+            c.build_next.supply_ahead,
+            c.build_next.time_ahead_s,
+            start=self._first,
+        )
+
+    def set_build(self, build: BuildOrder | None) -> None:
+        """Follow another build from now on (`!build`). Steps already built count as done:
+        the tracker counts what exists, against what the game started with."""
+        self.build = build
+        self.tracker = self._tracker(build)
+        self.status = None
+        self.next_line = None
+        self._announced = set()
+        self._last_fired.pop("build_behind", None)
+        self._streak.pop("build_behind", None)
+        self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
+        self.army_name = ""
+        self._next_eval = float("-inf")  # look at it on the next step
+
+    def set_army(self, name: str) -> bool:
+        """Switch to one of the build's `armies:` mixes (`!army`); False when there is none."""
+        mix = self.build.army_mix(name) if self.build is not None else None
+        if mix is None:
+            return False
+        self.army = dict(mix)
+        self.army_name = name
+        return True
+
+    def show(self, text: str, now: float) -> None:
+        """An ASCII notice in the Make: line for make_line_s (the !build / !army lists)."""
+        self.make_line = text
+        self._make_until = now + self.cfg.make_line_s
+
+    def also_want(self, units: set[str], upgrades: set[str]) -> None:
+        """Game data to read for builds the human may switch to (the library)."""
+        self._also_units |= units
+        self._also_upgrades |= upgrades
 
     def set_facts(self, facts: GameFacts) -> None:
         """The game data, once the game has started (the bot reads it in on_start)."""
@@ -114,6 +155,8 @@ class Coach:
         self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
     ) -> list[Reminder]:
         """Every `interval_s` of game time: the reminders that fire now, highest priority first."""
+        if self._first is None:
+            self._first = snap
         if snap.time < self._next_eval:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
@@ -390,6 +433,7 @@ class Coach:
             "steps": len(self.tracker.order.steps),
             "done": len(self.tracker.done),
             "current": current.label if current is not None else None,
+            "key": self.tracker.order.key,
         }
 
     def wanted_units(self) -> set[str]:
@@ -400,10 +444,11 @@ class Coach:
             names |= {structure, *units}
         for table in self.trains.values():
             names |= set(table)
-        names |= set(self.army)
+        names |= set(self.army) | self._also_units
         if self.tracker is not None:
             names |= self.tracker.order.unit_items()
         return names
 
     def wanted_upgrades(self) -> set[str]:
-        return self.tracker.order.upgrade_items() if self.tracker is not None else set()
+        mine = self.tracker.order.upgrade_items() if self.tracker is not None else set()
+        return mine | self._also_upgrades

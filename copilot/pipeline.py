@@ -18,7 +18,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
-from copilot.coach.build_tracker import BuildOrder, load_build
+from copilot.coach.build_tracker import BuildOrder
+from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.rules import Coach
 from copilot.coach.voice import NullSpeaker, Speaker
@@ -57,6 +58,7 @@ class Copilot:
         speaker: Speaker | None = None,
         messages: Messages | None = None,
         build: BuildOrder | None = None,
+        library: Library | None = None,
     ) -> None:
         self.cfg = cfg
         self.speaker: Speaker = speaker if speaker is not None else NullSpeaker()
@@ -73,10 +75,16 @@ class Copilot:
             cfg.intent, self.ledger, group_min_units=cfg.lease.group_order_min_units
         )
         if build is None and cfg.coach.build:
-            build = load_build(cfg.coach.build)
+            build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
         self.coach = Coach(cfg.coach, self.messages, build=build)
+        self.library = library if library is not None else load_library()
+        mine = self.library.for_race(cfg.game.race)
+        self.coach.also_want(
+            {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},
+            {i for b in mine for i in b.upgrade_items()},
+        )
         self.auto_group = AutoGroup(cfg.auto_group)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
@@ -103,6 +111,7 @@ class Copilot:
     def _apply_control(self, action: ControlAction, source: str, snap: Snapshot) -> None:
         """A chat command or hotkey: flip a switch now (this step's tick sees it) and say so."""
         say = self.speaker.say
+        on: bool | None
         if action.kind == "master":
             on = not self.switches.master if action.on is None else action.on
             self.switches.set_master(on)
@@ -129,6 +138,10 @@ class Copilot:
             else:
                 say(self.messages.switched("auto_group", on), urgent=True)
             self.auto_group.enabled = on
+        elif action.kind == "build":
+            on = self._switch_build(action.target or "", snap)
+        elif action.kind == "army":
+            on = self._switch_army(action.target or "", snap)
         elif action.kind == "coach":
             on = not self.coach.enabled if action.on is None else action.on
             self.coach.enabled = on
@@ -155,6 +168,46 @@ class Copilot:
             on=on,
             text=action.text,
         )
+
+    def _switch_build(self, key: str, snap: Snapshot) -> bool | None:
+        """!build list | KEY | off (Steven: "how to select different 战术")."""
+        say, line = self.speaker.say, self.messages.reminder
+        race = self.cfg.game.race
+        if key == "list":
+            keys = self.library.keys(race)
+            say(line("build_list").format(keys="，".join(keys) or "-"), urgent=True)
+            self.coach.show("Builds: " + " | ".join(keys) + "   (!build KEY)", snap.time)
+            return None
+        if key in ("off", "none"):
+            self.coach.set_build(None)
+            say(line("build_off"), urgent=True)
+            self.event("build_switch", loop=snap.loop, key=None)
+            return False
+        build = self.library.find(key, race)
+        if build is None:
+            say(line("build_unknown").format(key=key), urgent=True)
+            return None
+        self.coach.set_build(build)
+        say(line("build_set").format(name=build.name), urgent=True)
+        self.coach.show(f"Build: {build.key}  {build.description}", snap.time)
+        self.event("build_switch", loop=snap.loop, key=build.key)
+        return True
+
+    def _switch_army(self, name: str, snap: Snapshot) -> bool | None:
+        """!army list | NAME: one of the build's `armies:` mixes."""
+        say, line = self.speaker.say, self.messages.reminder
+        build = self.coach.build
+        names = [n for n, _ in build.armies] if build is not None else []
+        if name == "list":
+            say(line("army_list").format(names="，".join(names) or "-"), urgent=True)
+            self.coach.show("Armies: " + " | ".join(names) + "   (!army NAME)", snap.time)
+            return None
+        if not self.coach.set_army(name):
+            say(line("army_unknown").format(name=name), urgent=True)
+            return None
+        say(line("army_set").format(name=name), urgent=True)
+        self.coach.show(f"Army: {name}", snap.time)
+        return True
 
     # ------------------------------------------------------------ the step
 

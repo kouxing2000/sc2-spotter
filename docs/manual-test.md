@@ -516,3 +516,14 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
   1. 画面上的文字是不是中文了？
   2. 中后期还卡不卡人口？摘要里的 `supply blocked` 一行。
   3. 主城有没有一直在造 SCV？它造 SCV 的时候，你升轨道是不是还顺手（排在后面）？
+
+
+**选 build（2026-11-22）**
+
+- `copilot builds`：看有哪些 build。
+- `copilot play --vs zerg`：不加 `--build`，人族打虫族就跟 `3rax`；打神族 `111`；打人族 `211`。`--build none`：不跟 build。
+- 游戏里试：
+  1. `!build list`：听到“可选的开局：211，111，3rax”，画面上有一行 `Builds: ...`。
+  2. 打到一半 `!build 211`：已经造好的步骤不再提醒，从下一步接着说。
+  3. `!army list`，再 `!army mech`：之后兵营 / 工厂空闲时，建议的兵换成机械化那一套。
+- 这三个 build 都是示例。你自己的 build：复制一个文件，改 `key`、`name`、`steps`、`army`，放进 `builds/` 就能用。

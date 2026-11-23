@@ -1637,3 +1637,46 @@ Steven："next steps consider how to support other 2 种族"，"and how to selec
 
 - 设计第 12 节里没有多种族，也没有选战术。这些是 Steven 新加的，做的时候记成偏差。
 - G3 还差“提前 5 秒提醒卡人口”没量：要打一局 `!supply remind`。Steven 说 "GOOD, SO FAR"。要他定 G3 算不算过。
+
+
+### 选 build（2026-11-22）
+
+- Steven 选了 "Build selection first"：先做选 build，神族放在后面。
+- “战术”指开局 build 还是部队组成，他没说；两样都做了，部队组成的切换很小。
+
+**做了什么**
+
+- build 文件新加四项：
+  - `key`：短名字，`--build` 和 `!build` 用，ASCII，默认是文件名；
+  - `vs`：对哪些种族，不写就是全部；
+  - `description`：一行 ASCII 说明，`copilot builds` 列出来；
+  - `armies:`：几套可以切换的部队份额，`army:` 还是默认的那套。
+- 文件里出现不认识的键直接报错。
+- `copilot/coach/library.py`：读 `builds/` 下所有 build。坏的文件或者重复的 key 会报出来、跳过，不会让游戏开不了。
+- 示例 build 一共三个，都标了“示例”：
+
+  | key | 对谁 | 打法 | 部队 |
+  | --- | --- | --- | --- |
+  | `211` | 全部 | 原来的 2-1-1 | `bio`、`mech` |
+  | `3rax` | 虫族 | 死神开矿、三兵营生化，后面接医疗运输机 | `bio`、`mines` |
+  | `111` | 神族 | 一兵营一工厂一星港开矿，生化加坦克和维京 | `bio`、`air` |
+
+- `copilot builds`：列出所有 build（key、种族、对谁、步数、说明）和每个对局的默认。
+- `copilot play`：
+  - `--build` 可以是 key、文件路径，或者 `none`（不跟 build）；
+  - 不加 `--build` 时，按对局用 `coach.default_builds` 的默认：人族打虫族 `3rax`，打神族 `111`，打人族 `211`，random 也是 `211`；
+  - 启动 SC2 之前就选好、检查好，打印 `[copilot] build: ...`；key 不对直接报错，并列出有哪些。
+- 游戏里：
+  - `!build list`：念出可选的 key，画面上显示 `Builds: 211 | 111 | 3rax`；
+  - `!build 3rax`：换 build，接着当前的局面往下走。已经造好的算作完成，开局就有的按第一帧算（`BuildTracker(start=...)`）；
+  - `!build off`：不跟 build；
+  - `!army list` / `!army mech`：换成 build 里另一套部队份额，教练的“该造什么兵”按这套来。
+- 开局读 game data 时，把库里所有 build 用到的单位和升级都读进来，中途换了 build 也能用（`Coach.also_want`）。
+- 测试：新加 `tests/test_build_selection.py`（17 个）。pytest 一共 460 个，全部通过；ruff、mypy 都通过。`coach` 场景重跑 PASS。
+
+**与设计文档的偏差（守则 9）**
+
+70. **选 build**（Steven 2026-11-22）：
+    - 设计第 8 节只有 `--build` 一个文件。
+    - 现在加了 build 库、短名字、每个对局的默认、游戏里换 build 和换部队；build 文件格式多了 `key`、`vs`、`description`、`armies`。
+    - 不加 `--build` 也会跟一个 build（对局的默认），不想跟就用 `--build none`。

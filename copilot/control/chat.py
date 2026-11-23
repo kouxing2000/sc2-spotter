@@ -7,6 +7,8 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !voice on|off                      voice (mute)
   !coach on|off                      the coach's reminders (section 8); voice stays on
   !group on|off                      auto_group: all army in control group 1
+  !build list|KEY|off                the coach's build order: list, switch, none
+  !army list|NAME                    the build's army mix (its armies: section)
   !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36)
   !status                            say the current switch states
 
@@ -38,7 +40,7 @@ MODES = ("off", "remind", "auto")
 
 @dataclass(frozen=True)
 class ControlAction:
-    kind: str  # master | behavior | mode | voice | coach | group | status | unknown
+    kind: str  # master | behavior | mode | voice | coach | group | build | army | status | unknown
     target: str | None = None  # behavior id for "behavior"
     on: bool | None = None  # None: toggle (hotkeys)
     text: str = ""  # the original message, for "unknown"
@@ -58,6 +60,8 @@ def parse_chat(message: str) -> ControlAction | None:
         return ControlAction("master", on=head == "on")
     if head == "status" and not args:
         return ControlAction("status")
+    if len(args) == 1 and head in ("build", "army"):
+        return ControlAction(head, target=args[0], text=text)
     if len(args) == 1 and head in MACRO_WORDS and args[0] in MODES:
         return ControlAction("mode", target=MACRO_WORDS[head], mode=args[0])
     if len(args) == 1 and args[0] in ON_OFF:
