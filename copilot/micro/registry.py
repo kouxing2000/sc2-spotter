@@ -48,7 +48,14 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
             raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")
         budget = Budget()  # one per game: no two of them spend the same minerals in a step
         # one per game: every macro behavior counts a drying base the same (deviation 98)
-        bases = BaseMinerals(race.townhalls, cfg.macro.idle_worker.minerals_per_worker)
+        work = cfg.macro.idle_worker
+        bases = BaseMinerals(
+            race.townhalls,
+            work.minerals_per_worker,
+            work.lookahead_s,
+            work.field_rate_s,
+            work.lookahead_moves,
+        )
         for behavior in macro:
             cast(MacroBase, behavior).budget = budget
             cast(MacroBase, behavior).bases = bases

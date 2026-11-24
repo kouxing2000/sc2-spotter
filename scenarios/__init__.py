@@ -75,6 +75,14 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.drain",
         "each race: a drained main says expand once, its extra walk to the new base as it ends",
     ),
+    "mineout": (
+        "scenarios.mineout",
+        "Terran, long: 3 fields mined out at 1/2/3 SCVs each: mining rates, SC2's ideal per field",
+    ),
+    "mineout_moves": (
+        "scenarios.mineout_moves",
+        "Terran, long: a drying main's need falls, its extra move on, none trained for it",
+    ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
     "protoss_macro": (
