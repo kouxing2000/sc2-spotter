@@ -123,6 +123,7 @@ class LeaseRequest:
     reason: str = ""  # what triggered it, for telemetry
     macro: bool = False  # counted against lease.macro_max_concurrent, not rule 5's army share
     structure: bool = False  # may lease a building (auto_worker's townhalls)
+    share: bool = True  # counted in rule 5's army share (lease.max_fraction); kite: no
 
 
 @dataclass
@@ -145,6 +146,7 @@ class Lease:
     # that must stay with its building (auto_supply sets it; restore_command reads it)
     restore_queued: bool = False
     macro: bool = False
+    share: bool = True  # counted in rule 5's army share
 
     def following_group_order(self) -> bool:
         """The unit runs the human's group order and the bot has not re-asserted since.

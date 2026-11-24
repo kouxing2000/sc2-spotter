@@ -1,15 +1,26 @@
-"""One SC2 game at a time on this machine, across all worktrees and sessions (2026-11-22,
-Steven away for the night: several sessions run games unattended).
+"""SC2 games on this machine, across all worktrees and sessions (2026-11-22, Steven away for the
+night: several sessions run games unattended; 2026-11-24, Steven: "同时跑两局").
 
-`run_copilot_game` takes the lock before SC2 starts and gives it back when the game is over:
-  - the lock is the file C:\\Users\\flash\\.sc2-copilot-game.lock (`LOCK_PATH`, the user's home),
-    created exclusively; it holds who took it (worktree folder, pid, command) and when
-  - held by someone else: GameLockHeld at once (no waiting); `copilot` exits with EXIT_BUSY (4).
-    Do other work and try again later.
-  - a lock not touched for STALE_S (30 min) is stale (its owner died) and is taken over. The
-    owner touches it every HEARTBEAT_S (60 s) from a background thread while its game runs, so
-    a long game (a 40-minute `play`) is never stale. Nothing of this runs in on_step (rule 5).
-  - only the owner's own lock is removed at the end (the token in the file is checked).
+Two slots (`limits.game_slots`, 2; 1 is the old one-game-at-a-time):
+  - slot 1 is the file C:\\Users\\flash\\.sc2-copilot-game.lock (`LOCK_PATH`, the user's home),
+    the only one older code knows; slot 2 is the same name + ".2". A slot is held by creating its
+    file exclusively; the file says who took it (worktree folder, pid, command), when, and
+    whether the run is exclusive.
+  - an unattended test (a --fast autotest, a scenario) takes one free slot, slot 1 first: so an
+    older copy of this file in another worktree still waits while slot 1 is held, and a test in
+    slot 2 never blocks it.
+  - an exclusive run takes every slot: a person's game (`play`, `start`, the window, sandbox,
+    the drill) and a realtime autotest (it measures step time). A test does not start next to
+    one either: not next to a record marked exclusive, nor next to an older record whose owner
+    names a person's game (play, start, gui, sandbox, --drill).
+  - no slot for us: GameLockHeld at once (no waiting); `copilot` exits with EXIT_BUSY (4). Do
+    other work and try again later.
+  - a slot not touched for STALE_S (30 min) is stale (its owner died) and is taken over. The
+    owner touches its slots every HEARTBEAT_S (60 s) from a background thread while its game
+    runs, so a long game (a 40-minute `play`) is never stale. Nothing of this runs in on_step.
+  - only the owner's own slot files are removed at the end (the token in the file is checked).
+Two games at once do not collide: burnysc2 picks free ports and its own temp folder for each SC2
+and kills only the SC2 it started; run folders get -2, -3 when two start in the same second.
 """
 
 from __future__ import annotations
@@ -33,10 +44,13 @@ LOCK_PATH = Path.home() / ".sc2-copilot-game.lock"
 STALE_S = 30 * 60.0
 HEARTBEAT_S = 60.0
 EXIT_BUSY = 4
+DEFAULT_SLOTS = 2
+# An older record (no "exclusive" field) whose owner runs one of these is a person's game
+PERSON_WORDS = (" play", " start", " gui", " sandbox", "--drill")
 
 
 class GameLockHeld(RuntimeError):
-    """Another SC2 game holds the machine-wide lock."""
+    """No game slot for this run: other SC2 games hold them."""
 
 
 def owner_label() -> str:
@@ -46,6 +60,12 @@ def owner_label() -> str:
         return label
     command = " ".join(os.path.basename(a) for a in sys.argv[:4])
     return f"{REPO_ROOT.name}: {command}"
+
+
+def slot_paths(slots: int = DEFAULT_SLOTS) -> list[Path]:
+    """Slot 1 is LOCK_PATH (older code knows only it), slot n is LOCK_PATH + ".n"."""
+    base = LOCK_PATH
+    return [base] + [base.with_name(f"{base.name}.{n}") for n in range(2, max(1, slots) + 1)]
 
 
 def read_lock(path: Path) -> dict[str, Any] | None:
@@ -75,34 +95,93 @@ def _create(path: Path, record: dict[str, Any]) -> bool:
     return True
 
 
-def acquire(path: Path, stale_s: float = STALE_S, label: str | None = None) -> dict[str, Any]:
-    """Take the lock or raise GameLockHeld; returns the record written into it."""
-    record = {
+def _record(label: str | None, exclusive: bool) -> dict[str, Any]:
+    return {
         "owner": label or owner_label(),
         "pid": os.getpid(),
         "since": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         "token": uuid.uuid4().hex,
+        "exclusive": exclusive,
     }
-    for _ in range(2):  # a second try after removing a stale lock
+
+
+def _held_text(held: dict[str, Any]) -> str:
+    return f"{held.get('owner', '?')} (pid {held.get('pid', '?')}, since {held.get('since', '?')})"
+
+
+def _try(path: Path, record: dict[str, Any], stale_s: float) -> tuple[bool, dict[str, Any]]:
+    """Create the slot file (taking over a stale one): (True, {}), or (False, the holder's
+    record; {} when it cannot be read)."""
+    for _ in range(2):  # a second try after removing a stale file
         if _create(path, record):
-            return record
+            return True, {}
         age = _age_s(path)
         if age is None:
             continue  # released between the two calls
         if age <= stale_s:
-            held = read_lock(path) or {}
-            raise GameLockHeld(
-                f"another SC2 game is running: {held.get('owner', '?')} (pid "
-                f"{held.get('pid', '?')}, since {held.get('since', '?')}); try again later, "
-                f"or delete {path} if no game is running"
-            )
+            return False, read_lock(path) or {}
         with contextlib.suppress(FileNotFoundError):
             path.unlink()  # stale: its owner stopped touching it STALE_S ago
-    raise GameLockHeld(f"could not take {path}: another session took it first")
+    return False, read_lock(path) or {}
+
+
+def _is_exclusive(held: dict[str, Any]) -> bool:
+    if "exclusive" in held:
+        return bool(held["exclusive"])
+    owner = f" {held.get('owner', '')}"
+    return any(word in owner for word in PERSON_WORDS)  # an older record: guess from the command
+
+
+def _busy(holders: list[tuple[Path, dict[str, Any]]]) -> GameLockHeld:
+    names = "; ".join(_held_text(h) for _, h in holders) or "?"
+    where = ", ".join(str(p) for p, _ in holders)
+    return GameLockHeld(
+        f"another SC2 game is running: {names}; try again later, or delete {where} if no game "
+        "is running"
+    )
+
+
+def acquire_slots(
+    paths: list[Path], exclusive: bool, stale_s: float = STALE_S, label: str | None = None
+) -> tuple[dict[str, Any], list[Path]]:
+    """Take every slot (exclusive) or one free slot, slot 1 first; or raise GameLockHeld.
+    Returns the record written and the paths taken."""
+    record = _record(label, exclusive)
+    taken: list[Path] = []
+    holders: list[tuple[Path, dict[str, Any]]] = []
+    for path in paths:
+        ok, held = _try(path, record, stale_s)
+        if ok:
+            taken.append(path)
+            if not exclusive:
+                break
+            continue
+        holders.append((path, held))
+        if exclusive:
+            break
+    person = [(p, h) for p, h in holders if _is_exclusive(h)]
+    if (exclusive and holders) or not taken or person:
+        for path in taken:
+            release(record, path)
+        raise _busy(holders)
+    if not exclusive:  # a test does not start next to a person's game in another slot
+        others = [(p, read_lock(p)) for p in paths if p not in taken]
+        person = [(p, h) for p, h in others if h is not None and _is_exclusive(h)]
+        if person:
+            for path in taken:
+                release(record, path)
+            raise _busy([(p, h or {}) for p, h in person])
+    return record, taken
+
+
+def acquire(path: Path, stale_s: float = STALE_S, label: str | None = None) -> dict[str, Any]:
+    """One slot file (the old single lock): take it or raise GameLockHeld."""
+    record, _ = acquire_slots([path], exclusive=True, stale_s=stale_s, label=label)
+    return record
 
 
 def release(record: dict[str, Any], path: Path) -> bool:
-    """Remove the lock if it is still ours; False when it is gone or someone else's."""
+    """Remove the slot file if it is still ours; False when it is gone or someone else's."""
     held = read_lock(path)
     if held is None or held.get("token") != record["token"]:
         return False
@@ -122,28 +201,32 @@ def game_lock(
     stale_s: float = STALE_S,
     heartbeat_s: float = HEARTBEAT_S,
     label: str | None = None,
+    exclusive: bool = True,
+    slots: int | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Hold the lock for the block. Re-entrant within a process: `copilot scenario banelings
-    --compare` holds it across its ten games, and each game's own game_lock() just reuses it,
-    so no other session starts a game in between."""
+    """Hold a game slot for the block (`exclusive`: all of them; else one; `path`: just that
+    one file, the old single lock). Re-entrant within a process: `copilot scenario gas` holds
+    it across its three games, and each game's own game_lock() just reuses it, so no other
+    session takes the slot in between (a nested call keeps the outer one's kind)."""
     global _held
     if _held is not None:
         yield _held
         return
-    path = path if path is not None else LOCK_PATH
-    record = acquire(path, stale_s, label)
+    paths = [path] if path is not None else slot_paths(DEFAULT_SLOTS if slots is None else slots)
+    record, taken = acquire_slots(paths, exclusive, stale_s, label)
     _held = record
     stop = threading.Event()
 
     def beat() -> None:
         while not stop.wait(heartbeat_s):
-            held = read_lock(path)
-            if held is None or held.get("token") != record["token"]:
-                return  # taken over (we were stale) or removed by hand
-            try:
-                os.utime(path)
-            except OSError:
-                return
+            for slot in taken:
+                held = read_lock(slot)
+                if held is None or held.get("token") != record["token"]:
+                    return  # taken over (we were stale) or removed by hand
+                try:
+                    os.utime(slot)
+                except OSError:
+                    return
 
     thread = threading.Thread(target=beat, name="sc2-game-lock", daemon=True)
     thread.start()
@@ -153,4 +236,5 @@ def game_lock(
         _held = None
         stop.set()
         thread.join(timeout=1.0)
-        release(record, path)
+        for slot in taken:
+            release(record, slot)
