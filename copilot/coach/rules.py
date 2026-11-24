@@ -6,6 +6,10 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
   money_taken      the money held for the supply building was spent by you and supply will
                    block soon (auto_supply's `money_short`, the pipeline passes it): "money gone,
                    build the pylon first", at most 1 + max_repeats per occasion; on auto too
+  expand_soon      a base's mineral fields down to low_share (0.4) of what they had when first
+                   seen (or low_minerals): "主矿快挖完了, 该开分矿了" once per base, with the
+                   townhall's hotkeys; not while a townhall with its own fields is being built.
+                   On screen (the Make: line): "Expand: main 3900 minerals left [B C]"
   build_behind     the build's current step due for > behind_s; at most max_repeats (1) per
                    step: with build_next that is two lines (Steven: "两次就够了")
   build_prereq     the current step (near or due) needs a building that is neither built nor
@@ -56,10 +60,22 @@ from copilot.coach.messages import Messages
 from copilot.coach.requirements import all_names, first_missing
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
+from copilot.macro.bases import base_fields, minerals_left
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
 
 Line = tuple[str, str | None]  # words, hotkeys
+
+
+def expansion_type(race: RaceProfile) -> str | None:
+    """The townhall the race's worker builds to expand (COMMANDCENTER, NEXUS, HATCHERY),
+    from burnysc2's TRAIN_INFO."""
+    from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    builds = TRAIN_INFO.get(UnitTypeId[race.worker], {})
+    names = sorted(t for t in race.townhalls if UnitTypeId[t] in builds)
+    return names[0] if names else None
 
 
 @dataclass(frozen=True)
@@ -122,6 +138,13 @@ class Coach:
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
         self._money_said: dict[int, tuple[int, float]] = {}  # occasion -> (lines, last said)
+        # expand_soon: each base's most minerals seen, its number (the main 1), the bases told
+        # (or already expanding when they ran low), and the one it would tell now
+        self._base_most: dict[int, int] = {}
+        self._base_number: dict[int, int] = {}
+        self._low_done: set[int] = set()
+        self._low_now: tuple[int, int] | None = None  # (base, minerals left)
+        self.expansion = expansion_type(race) if race is not None else None
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
         self._completed: list[BuildStep] = []  # build steps done, not yet drained
@@ -214,6 +237,7 @@ class Coach:
             ),
             "money_taken": self._money_taken,
             "build_behind": self._build_behind,
+            "expand_soon": self._expand_soon,
             "build_prereq": self._build_prereq,
             "supply_soon": lambda s: (
                 self._supply_soon_auto(s) if auto_supply else self._supply_soon(s)
@@ -499,8 +523,58 @@ class Coach:
         name = self.messages.unit_name(item)
         return self.messages.reminder("money_taken").format(name=name), self.hotkeys.get(item)
 
+    def _expand_soon(self, snap: Snapshot) -> Line | None:
+        """A base running low on minerals (Steven, 2026-11-24, "主矿矿快干了"): expand now,
+        once per base. Side effects only on what was seen (idempotent: the loop also calls it
+        while the rule waits); _fired marks the base told."""
+        self._low_now = None
+        race = self.race
+        if race is None:
+            return None
+        c = self.cfg.expand_soon
+        fields = base_fields(snap, race.townhalls)
+        finished = sorted(
+            (snap.own[tag] for tag in fields if snap.own[tag].build_progress >= 1.0),
+            key=lambda u: u.tag,
+        )
+        expanding = any(
+            fields[tag] and snap.own[tag].build_progress < 1.0 for tag in fields
+        )  # a new townhall with its own fields is on the way
+        for hall in finished:
+            self._base_number.setdefault(hall.tag, len(self._base_number) + 1)
+            left = minerals_left(snap, fields[hall.tag])
+            if left is None:
+                continue
+            most = max(self._base_most.get(hall.tag, 0), left)
+            self._base_most[hall.tag] = most
+            if hall.tag in self._low_done or most <= 0:
+                continue
+            low = left <= c.low_share * most or (c.low_minerals > 0 and left <= c.low_minerals)
+            if not low:
+                continue
+            if expanding:
+                self._low_done.add(hall.tag)  # already on it: nothing to say for this one
+                continue
+            self._low_now = (hall.tag, left)
+            main = self._base_number[hall.tag] == 1
+            base = self.messages.reminder("expand_main" if main else "expand_other")
+            text = self.messages.reminder("expand_soon").format(base=base)
+            return text, self.hotkeys.get(self.expansion) if self.expansion else None
+        return None
+
     def _fired(self, rule: str, snap: Snapshot) -> None:
         """Count a build line that was said (the checks above only look)."""
+        if rule == "expand_soon" and self._low_now is not None:
+            tag, left = self._low_now
+            self._low_done.add(tag)
+            number = self._base_number.get(tag, 0)
+            where = "main" if number == 1 else f"base {number}"
+            keys = self.hotkeys.get(self.expansion) if self.expansion else None
+            self.show(
+                f"Expand: {where} {left} minerals left" + (f" [{keys}]" if keys else ""),
+                snap.time,
+            )
+            return
         if rule == "money_taken" and self.money_short is not None:
             occasion = self.money_short[0]
             said, _ = self._money_said.get(occasion, (0, 0.0))

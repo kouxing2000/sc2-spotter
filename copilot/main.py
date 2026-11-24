@@ -18,6 +18,7 @@ copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
+copilot scenario drain [--race R] [--compare]   a drained main: expand line, pre-transfer
 copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
                                          (play, autotest and scenario take --assist too)
 copilot spike [sN]                     Phase 0 spikes
@@ -296,7 +297,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     scenario.add_argument("--waves", type=int, help="sandbox: stop after this many waves")
     scenario.add_argument(
-        "--race", choices=["terran", "protoss", "zerg"], help="gas: one race (default: all three)"
+        "--race",
+        choices=["terran", "protoss", "zerg"],
+        help="gas, money, drain: one race (default: each)",
     )
     scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
     scenario.add_argument("--assist", action="append", help=ASSIST_HELP)

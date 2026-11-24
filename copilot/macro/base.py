@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
+from copilot.macro.bases import BaseMinerals
 from copilot.micro.base import BehaviorBase
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
@@ -136,6 +137,9 @@ class MacroBase(BehaviorBase):
         self.unit_types = frozenset({race.worker})
         self._last_reminder: dict[str, int] = {}
         self.budget = Budget()  # its own; build_behaviors shares one among them
+        # each base's minerals left and need (its own: SC2's ideal; build_behaviors shares one
+        # with idle_worker.minerals_per_worker)
+        self.bases = BaseMinerals(race.townhalls)
 
     def workers(self, snap: Snapshot) -> list[UnitView]:
         return [

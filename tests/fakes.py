@@ -87,6 +87,7 @@ def snapshot(
     minerals: int = 0,
     supply: tuple[float, float] = (0, 0),
     mineral_fields: dict[int, Point] | None = None,
+    mineral_left: dict[int, int] | None = None,
     toggles: Iterable[ObservedToggle] = (),
     selection: Iterable[int] = (),
     time: float | None = None,
@@ -118,6 +119,7 @@ def snapshot(
         supply_used=supply[0],
         supply_cap=supply[1],
         mineral_fields=mineral_fields or {},
+        mineral_left=mineral_left or {},
         toggles=tuple(toggles),
         dead=frozenset(dead),
         army_count=army_count,
@@ -208,6 +210,7 @@ class Game:
         self.minerals = 0
         self.supply: tuple[float, float] = (0, 0)
         self.mineral_fields: dict[int, Point] = {}
+        self.mineral_left: dict[int, int] = {}  # contents of the fields in sight
         self.toggles: list[ObservedToggle] = []
         self._toggle_echoes: list[ObservedToggle] = []
         self.hotkeys: list[str] = []
@@ -251,6 +254,7 @@ class Game:
             minerals=self.minerals,
             supply=self.supply,
             mineral_fields=self.mineral_fields,
+            mineral_left=self.mineral_left,
             toggles=[*self._toggle_echoes, *self.toggles],
             selection=self.selection,
             non_army=self.copilot.non_army,  # the race's, as the bot sets them

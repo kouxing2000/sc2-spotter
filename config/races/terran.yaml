@@ -63,6 +63,7 @@ hotkeys:
 # ASCII names on screen; other units: the UnitTypeId name in title case
 labels:
   SUPPLYDEPOT: Supply Depot
+  COMMANDCENTER: Command Center
   SIEGETANK: Siege Tank
   WIDOWMINE: Widow Mine
   VIKINGFIGHTER: Viking
