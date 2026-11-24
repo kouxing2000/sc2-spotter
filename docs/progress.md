@@ -3153,3 +3153,12 @@ Steven："我认为，如果考虑到有三矿，我们就不需要造满三矿�
 - `scenario mineout_moves` 多了固定的结束时间（660 秒），还会记农民最多几个、最后多几个、采了多少、三矿什么时候满，方便比较不同的 `lookahead_s`。
 - `scenario drain` 三个种族 PASS（墙钟 1 分 39 秒；`lookahead_s` 0 和 120 各跑了一次）；`scenario mineout_moves` PASS（120 时 1 分 57 秒）。快速 autotest，种子 1，默认 120，每个种族一局，全部 PASS，refused 0、缺回声 0：人族 63 秒（卡人口 6.9 秒，2/4 分钟农民 16/16）、神族 47 秒（4.6 秒，16）、虫族 68 秒（0 秒，16/16），和以前一样：这么短的局里没有一片矿会在 120 秒内挖完。
 - ruff、mypy 通过；pytest 1047 个，40 秒。
+
+## 虫族：工蜂目标往前看（2026-11-24，虫族会话）
+
+- 主会话转来：Steven 的“主矿的农民可以少一点，毕竟快要挖光了”，虫族接 Phase 1 的往前看（cb6e612，偏差 162）。合并了 cb6e612：只有 `docs/progress.md` 冲突（两边都加在最后），两边都留。
+- `LarvaDrones.target`（`copilot/races/zerg_macro.py`）的 `self.bases.need` 改成 `self.bases.need_ahead`。和代码对过：registry 把 `lookahead_s`、`field_rate_s`、`lookahead_moves` 传给同一个 `BaseMinerals`，虫族的行为用的就是它；虫族别处没有用 need 算造工蜂的地方（平衡、空位在共用的 idle_worker 里，照旧按现在的需要）。
+- 对代码时发现虫族退回 per_base 的条件和共用的不一样（共用的 775ebac 多看“知不知道矿片”）：矿片没了以后 SC2 的 ideal 也是 0，虫族会退回每孵化场 16。一起改成和共用的一样。
+- 检查：pytest 1071 个，42 秒；`scenario drain --race zerg` PASS（36 秒）；`autotest --race zerg --fast` PASS（69 秒，16/16，refused 0）。细节在 `docs/races/zerg.md` 的 Z24。
+
+132. **虫族的工蜂目标往前看，退路和共用的对齐**（Z24）：设计第 5 节没有往前看（偏差 162 是共用的）。虫族的造工蜂目标按 120 秒以后的需要算；退回 per_base 只在 SC2 的 ideal 全是 0、一片矿都不知道时（偏差 131 里虫族只看 ideal）。`lookahead_s: 0` 时和 Z23 一样。
