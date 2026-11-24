@@ -12,7 +12,7 @@ steps:
   - { supply: 19, item: REAPER, say: 死神, label: Reaper }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
   - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
-  - { supply: 20, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 22, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
   - { supply: 24, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 25, item: BARRACKS, say: 第三个兵营, label: Barracks }

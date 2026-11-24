@@ -3,13 +3,20 @@ what fires goes to the voice queue with the rule's priority. It only talks, neve
 
 Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
   supply_blocked   0 supply left (cap < 200)
-  build_behind     the build's current step due for > behind_s
+  build_behind     the build's current step due for > behind_s; at most max_repeats (1) per
+                   step: with build_next that is two lines (Steven: "两次就够了")
+  build_prereq     the current step (near or due) needs a building that is neither built nor
+                   on the way: "先造暮光议会, 闪烁要用" (copilot/coach/requirements.py), at most
+                   1 + max_repeats per step
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
   idle_production  a production building idle > idle_s and the cheapest unit affordable
   worker_idle      a townhall idle > idle_s and fewer workers than the target
   bank_minerals    minerals > 600 for 5 s
   energy_ready     a caster (orbital command) with >= 50 energy (messages `energy`)
-  build_next       the build's current step within 2 supply or 10 s (once per step)
+  build_next       the build's current step within 2 supply or 10 s (once per step); the steps
+                   right after it for the same item at the same supply or time are said with it,
+                   with how many: "下一步: 两个传送门" (Steven: "需要造两个或多个同样建筑的话,
+                   这个也要提醒的")
 Priorities (section 8): supply_blocked > build_behind > supply_soon > the rest.
 
 Steven, 2026-11-22 (Phase 3 requirements in docs/progress.md):
@@ -43,6 +50,7 @@ from dataclasses import dataclass
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages
+from copilot.coach.requirements import all_names, first_missing
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.races.base import RaceProfile
@@ -106,6 +114,8 @@ class Coach:
         self._next_eval = float("-inf")
         self._last_fired: dict[str, float] = {}
         self._announced: set[int] = set()
+        self._behind_said: dict[int, int] = {}  # step index -> build_behind lines said
+        self._prereq_said: dict[int, tuple[int, float]] = {}  # step -> (lines, last said)
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
         self._completed: list[BuildStep] = []  # build steps done, not yet drained
@@ -136,6 +146,8 @@ class Coach:
         self.status = None
         self.next_line = None
         self._announced = set()
+        self._behind_said = {}
+        self._prereq_said = {}
         self._last_fired.pop("build_behind", None)
         self._streak.pop("build_behind", None)
         self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
@@ -184,7 +196,7 @@ class Coach:
         if self.tracker is not None:
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._completed.extend(self.status.completed)
-            self.next_line = self._next_line(self.status)
+            self.next_line = self._next_line(self.status, snap)
         if snap.time > self._make_until:
             self.make_line = None
         if not self.enabled:
@@ -192,6 +204,7 @@ class Coach:
         checks: dict[str, Callable[[Snapshot], Line | None]] = {
             "supply_blocked": lambda s: None if auto_supply else self._supply_blocked(s),
             "build_behind": self._build_behind,
+            "build_prereq": self._build_prereq,
             "supply_soon": lambda s: None if auto_supply else self._supply_soon(s),
             "idle_production": self._idle_production,
             "worker_idle": lambda s: None if auto_worker_mode == "auto" else self._worker_idle(s),
@@ -221,6 +234,7 @@ class Coach:
                 self._capped_times.append(snap.time)
             self._last_fired[rule] = snap.time
             self._streak[rule] = self._streak.get(rule, 0) + 1
+            self._fired(rule, snap)
             if rule == "idle_production":
                 self._show_make(snap)
             out.append(Reminder(rule, line[0], rule_cfg.priority, line[1]))
@@ -416,17 +430,83 @@ class Coach:
         step = status.current
         if step.index in self._announced:
             return None
-        self._announced.add(step.index)
-        return self.messages.build_line("build_next", step.say), self.hotkeys.get(step.item)
+        run = self.same_run(step)
+        self._announced |= {s.index for s in run}
+        return self.messages.build_line("build_next", self.words(run)), self.hotkeys.get(step.item)
 
     def _build_behind(self, snap: Snapshot) -> Line | None:
+        """Side-effect free (the loop also calls it while the rule waits): _fired counts."""
         status = self.status
         if status is None or status.current is None:
             return None
         if not status.due or status.due_for_s <= self.cfg.build_behind.behind_s:
             return None
         step = status.current
-        return self.messages.build_line("build_behind", step.say), self.hotkeys.get(step.item)
+        if self._behind_said.get(step.index, 0) >= self.cfg.build_behind.max_repeats:
+            return None  # said enough; BEHIND stays on screen
+        words = self.words(self.same_run(step))
+        return self.messages.build_line("build_behind", words), self.hotkeys.get(step.item)
+
+    def _build_prereq(self, snap: Snapshot) -> Line | None:
+        """The current step needs a building that is missing: build that first."""
+        status = self.status
+        if status is None or status.current is None or not status.near:
+            return None
+        step = status.current
+        missing = self.missing_prereq(step, snap)
+        if missing is None:
+            return None
+        c = self.cfg.build_prereq
+        said, last = self._prereq_said.get(step.index, (0, float("-inf")))
+        if said > c.max_repeats or snap.time - last < c.repeat_after_s:
+            return None
+        text = self.messages.reminder("build_prereq").format(
+            building=self.messages.unit_name(missing), item=step.say
+        )
+        return text, self.hotkeys.get(missing)
+
+    def _fired(self, rule: str, snap: Snapshot) -> None:
+        """Count a build line that was said (the checks above only look)."""
+        step = self.status.current if self.status is not None else None
+        if step is None:
+            return
+        if rule == "build_behind":
+            for s in self.same_run(step):  # "落后了: 两个传送门" counts for both
+                self._behind_said[s.index] = self._behind_said.get(s.index, 0) + 1
+        elif rule == "build_prereq":
+            said, _ = self._prereq_said.get(step.index, (0, 0.0))
+            self._prereq_said[step.index] = (said + 1, snap.time)
+
+    def same_run(self, step: BuildStep) -> list[BuildStep]:
+        """This step and the steps right after it for the same item at the same supply or
+        time that are not done yet (two gateways at 20)."""
+        if self.tracker is None:
+            return [step]
+        run = [step]
+        for s in self.tracker.order.steps[step.index + 1 :]:
+            if s.item != step.item or s.supply != step.supply or s.time_s != step.time_s:
+                break
+            if s.index not in self.tracker.done:
+                run.append(s)
+        return run
+
+    def words(self, run: list[BuildStep]) -> str:
+        """What to say for these steps: the step's own words, or "两个传送门" for several."""
+        step = run[0]
+        if len(run) == 1:
+            return step.say
+        word = self.messages.numbers.get(len(run))
+        if word is not None and word in step.say:  # the build's words say it: "四只蟑螂"
+            return step.say
+        name = self.messages.unit_names.get(step.item, step.say)
+        return self.messages.many(len(run), name)
+
+    def missing_prereq(self, step: BuildStep, snap: Snapshot) -> str | None:
+        """The building this step needs first that is neither built nor on the way."""
+        tracker = self.tracker
+        if tracker is None:
+            return None
+        return first_missing(step.item, lambda name: tracker.have(name, snap) > 0, self.facts)
 
     # ------------------------------------------------------------ build helpers
 
@@ -436,12 +516,18 @@ class Coach:
         items = {self.race.supply_item} if self.race is not None else set()
         return lambda step: auto_supply and step.item in items
 
-    def _next_line(self, status: BuildStatus) -> str | None:
+    def _next_line(self, status: BuildStatus, snap: Snapshot) -> str | None:
         step = status.current
         if step is None:
             return "Build done" if self.tracker is not None else None
         keys = self.hotkeys.get(step.item)
-        text = f"Next: {step.label}" + (f" [{keys}]" if keys else "") + f" {step.when()}"
+        run = self.same_run(step)
+        many = f" x{len(run)}" if len(run) > 1 else ""
+        text = f"Next: {step.label}{many}" + (f" [{keys}]" if keys else "") + f" {step.when()}"
+        if status.near:
+            missing = self.missing_prereq(step, snap)
+            if missing is not None:
+                text += f"  NEED {self.label(missing)}"
         return text + "  BEHIND" if status.due_for_s > self.cfg.build_behind.behind_s else text
 
     def drain_completed(self) -> list[BuildStep]:
@@ -472,7 +558,12 @@ class Coach:
         names |= set(self.army) | self._also_units
         if self.tracker is not None:
             names |= self.tracker.order.unit_items()
-        return names
+        # what the build steps need first (build_prereq): their creation ability, to see one
+        # on the way, and the game's own tech requirement
+        upgrades = self._also_upgrades | (
+            self.tracker.order.upgrade_items() if self.tracker is not None else set()
+        )
+        return names | all_names(names | upgrades)
 
     def wanted_upgrades(self) -> set[str]:
         mine = self.tracker.order.upgrade_items() if self.tracker is not None else set()

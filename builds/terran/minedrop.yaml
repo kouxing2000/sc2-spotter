@@ -26,7 +26,8 @@ steps:
   - { supply: 24, item: REFINERY, say: 第二个气矿, label: Refinery }
   - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
   - { supply: 28, item: STARPORT, say: 星港, label: Starport }
-  - { supply: 31, item: WIDOWMINE, say: 寡妇雷，做两个, label: Widow Mines }
+  - { supply: 31, item: WIDOWMINE, say: 寡妇雷，做两个, label: Widow Mine }
+  - { supply: 31, item: WIDOWMINE, say: 寡妇雷, label: Widow Mine }
   - { supply: 37, item: MEDIVAC, say: 医疗运输机，带寡妇雷空投, label: Medivac (mine drop) }
   - { supply: 47, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 49, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }

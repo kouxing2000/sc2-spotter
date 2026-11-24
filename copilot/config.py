@@ -545,6 +545,21 @@ class BuildBehindConfig(CoachRuleConfig):
     priority: int = Field(default=80, ge=0, le=99)
     backoff: float = Field(default=2.0, ge=1.0)
     behind_s: float = Field(default=15.0, ge=0.0)
+    # Steven, 2026-11-23: "如果玩家错过了, 要第二次提醒玩家, 当然两次就够了": a step is said when
+    # it comes up (build_next) and at most this many more times when missed; BEHIND stays on
+    # screen until it is done.
+    max_repeats: int = Field(default=1, ge=0)
+
+
+class BuildPrereqConfig(CoachRuleConfig):
+    """Steven, 2026-11-23: a step whose building is missing (blink without a twilight council)
+    is told to build that first (copilot/coach/requirements.py), at most 1 + max_repeats times
+    per step, repeat_after_s apart."""
+
+    cooldown_s: float = Field(default=5.0, ge=0.0)
+    priority: int = Field(default=75, ge=0, le=99)
+    max_repeats: int = Field(default=1, ge=0)
+    repeat_after_s: float = Field(default=15.0, ge=0.0)
 
 
 class CoachConfig(_Strict):
@@ -575,6 +590,7 @@ class CoachConfig(_Strict):
     energy_ready: EnergyReadyConfig = EnergyReadyConfig()
     build_next: BuildNextConfig = BuildNextConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
+    build_prereq: BuildPrereqConfig = BuildPrereqConfig()
 
     @field_validator("army")
     @classmethod
@@ -595,6 +611,7 @@ class CoachConfig(_Strict):
         return {
             "supply_blocked": self.supply_blocked,
             "build_behind": self.build_behind,
+            "build_prereq": self.build_prereq,
             "supply_soon": self.supply_soon,
             "idle_production": self.idle_production,
             "worker_idle": self.worker_idle,

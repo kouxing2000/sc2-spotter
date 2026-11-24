@@ -23,8 +23,9 @@ steps:
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 20, item: QUEEN, say: 女王, label: Queen }
   - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 26, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 26, item: ZERGLING, say: 两只跳虫去侦察, label: Zergling x2 }
+  - { supply: 26, item: OVERLORD, say: 第二个领主, label: Overlord }
+  - { supply: 26, item: ZERGLING, say: 两只跳虫去侦察, label: Zergling }
+  - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { time: "2:37", item: HATCHERY, say: 开三矿, label: Hatchery }
   - { supply: 32, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
@@ -38,7 +39,8 @@ steps:
   - { supply: 61, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
   - { supply: 72, item: OVERLORDSPEED, say: 领主速度, label: Pneumatized Carapace }
   - { supply: 74, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
-  - { supply: 74, item: EXTRACTOR, say: 再开两个气矿, label: Extractor x2 }
+  - { supply: 74, item: EXTRACTOR, say: 再开两个气矿, label: Extractor }
+  - { supply: 74, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { time: "5:00", item: HATCHERY, say: 开四矿, label: Hatchery }
   - { supply: 74, item: GLIALRECONSTITUTION, say: 蟑螂速度, label: Glial Reconstitution }
   - { supply: 74, item: ROACH, say: 开始造蟑螂, label: Roach x10 }

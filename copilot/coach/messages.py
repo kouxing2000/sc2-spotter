@@ -30,6 +30,7 @@ class Messages:
     names: dict[str, str] = field(default_factory=dict)
     unit_names: dict[str, str] = field(default_factory=dict)  # UnitTypeId name -> words
     energy: dict[str, str] = field(default_factory=dict)  # caster -> energy_ready line
+    numbers: dict[int, str] = field(default_factory=dict)  # 2 -> 两: "两个传送门"
 
     def name(self, behavior_id: str) -> str:
         return self.names.get(behavior_id, behavior_id)
@@ -49,6 +50,11 @@ class Messages:
     def energy_line(self, caster: str) -> str:
         return self.energy.get(caster, self.reminder("energy_ready"))
 
+    def many(self, count: int, name: str) -> str:
+        """ "两个传送门": several of one item (build steps at the same supply)."""
+        word = self.numbers.get(count, str(count))
+        return self.reminder("build_many").format(count=word, name=name)
+
     def build_line(self, key: str, name: str) -> str:
         """build_next / build_behind; the voice says the hotkeys after it."""
         return self.reminder(key).format(name=name)
@@ -65,7 +71,7 @@ class Messages:
         return self.status.format(state=state, behaviors="，".join(parts))
 
 
-MAPPINGS = ("modes", "reminders", "names", "unit_names", "energy")  # merged key by key
+MAPPINGS = ("modes", "reminders", "names", "unit_names", "energy", "numbers")  # merged by key
 
 
 def _read(path: Path) -> dict[str, object]:

@@ -12,7 +12,7 @@ steps:
   - { supply: 18, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 19, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
-  - { supply: 22, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
   - { supply: 23, item: STALKER, say: 追猎者, label: Stalker }
   - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 25, item: STALKER, say: 第二个追猎者, label: Stalker }

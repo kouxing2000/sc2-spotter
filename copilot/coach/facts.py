@@ -5,6 +5,9 @@ API's game data, not typed in).
             barracks' train order, a CC's orbital morph), for "is one on the way?"
   research: UpgradeId name -> the exact ability that researches it
   costs:    UnitTypeId name -> (minerals, vespene), for "can the cheapest unit be afforded?"
+  requires: UnitTypeId name -> the building it requires (tech_requirement; None: none), and
+  attached: UnitTypeId name -> needs an add-on on its maker (require_attached): what a build
+            step needs first (copilot/coach/requirements.py)
 
 Plain dicts, so the rules run in unit tests without SC2 (tests build a GameFacts by hand).
 
@@ -55,6 +58,8 @@ class GameFacts:
     creation: Mapping[str, int] = field(default_factory=dict)
     research: Mapping[str, int] = field(default_factory=dict)
     costs: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    requires: Mapping[str, str | None] = field(default_factory=dict)
+    attached: Mapping[str, bool] = field(default_factory=dict)
 
 
 def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -> GameFacts:
@@ -64,11 +69,18 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
 
     creation: dict[str, int] = {}
     costs: dict[str, tuple[int, int]] = {}
+    requires: dict[str, str | None] = {}
+    attached: dict[str, bool] = {}
+    known = UnitTypeId._value2member_map_
     for name in sorted(set(units)):
         type_id = UnitTypeId[name]
         data = bot.game_data.units.get(type_id.value)
         if data is None:
             continue
+        need = data._proto.tech_requirement
+        member = known.get(need) if need else None
+        requires[name] = member.name if member is not None else None  # type: ignore[attr-defined]
+        attached[name] = bool(data._proto.require_attached)
         ability = data.creation_ability
         if ability is not None:
             creation[name] = ability.exact_id.value
@@ -79,4 +91,6 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
         upgrade = bot.game_data.upgrades.get(UpgradeId[name].value)
         if upgrade is not None and upgrade.research_ability is not None:
             research[name] = upgrade.research_ability.exact_id.value
-    return GameFacts(creation=creation, research=research, costs=costs)
+    return GameFacts(
+        creation=creation, research=research, costs=costs, requires=requires, attached=attached
+    )

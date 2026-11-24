@@ -37,6 +37,8 @@ reminders:
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
   build_behind: "落后了：{name}"
+  build_many: "{count}个{name}"                  # several steps of one item at once: 两个传送门
+  build_prereq: "先造{building}，{item}要用"      # Steven: remind the missing building
 # Unit names and energy lines are by race: config/races/<race>.zh.yaml.
 names:
   effect_dodge: 躲技能
@@ -51,3 +53,41 @@ names:
   auto_gas: 自动采气
   coach: 教练
   auto_group: 自动编队
+# Count words for several of one item ("两个传送门"); other counts are said as digits.
+numbers: { 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }
+# Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for
+# every race; config/races/<race>.zh.yaml has the rest and wins for a name it also has.
+unit_names:
+  SUPPLYDEPOT: 补给站
+  REFINERY: 气矿
+  COMMANDCENTER: 指挥中心
+  ORBITALCOMMAND: 轨道指挥部
+  ENGINEERINGBAY: 工程站
+  BUNKER: 地堡
+  ARMORY: 军械库
+  GHOSTACADEMY: 幽灵军校
+  FUSIONCORE: 聚变核心
+  BARRACKSTECHLAB: 兵营科技挂件
+  BARRACKSREACTOR: 兵营反应堆
+  FACTORYTECHLAB: 重工厂科技挂件
+  FACTORYREACTOR: 重工厂反应堆
+  STARPORTTECHLAB: 星港科技挂件
+  STARPORTREACTOR: 星港反应堆
+  ASSIMILATOR: 气矿
+  SHIELDBATTERY: 护盾充能器
+  ROBOTICSBAY: 机械研究所
+  TEMPLARARCHIVE: 圣堂文献馆
+  DARKSHRINE: 黑暗圣坛
+  FLEETBEACON: 舰队航标
+  EXTRACTOR: 气矿
+  LAIR: 巢穴
+  HIVE: 主巢
+  BANELINGNEST: 毒爆巢
+  ROACHWARREN: 蟑螂巢
+  EVOLUTIONCHAMBER: 进化腔
+  HYDRALISKDEN: 刺蛇巢
+  INFESTATIONPIT: 感染深渊
+  SPIRE: 飞龙塔
+  SPORECRAWLER: 孢子爬虫
+  SPINECRAWLER: 脊针爬虫
+  ULTRALISKCAVERN: 雷兽窟

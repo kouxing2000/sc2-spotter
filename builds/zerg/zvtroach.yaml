@@ -20,10 +20,11 @@ steps:
   - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
-  - { supply: 21, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 21, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 21, item: QUEEN, say: 女王, label: Queen }
   - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 21, item: ZERGLING, say: 两只跳虫, label: Zergling x2 }
+  - { supply: 21, item: ZERGLING, say: 两只跳虫, label: Zergling }
+  - { supply: 21, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
   - { time: "2:43", item: HATCHERY, say: 开三矿, label: Hatchery }
@@ -31,8 +32,12 @@ steps:
   - { supply: 45, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
   - { supply: 45, item: QUEEN, say: 第四个女王, label: Queen }
   - { supply: 47, item: QUEEN, say: 第五个女王, label: Queen }
-  - { supply: 55, item: ROACH, say: 四只蟑螂, label: Roach x4 }
-  - { supply: 65, item: SPORECRAWLER, say: 主矿分矿补孢子, label: Spore Crawler x2 }
+  - { supply: 55, item: ROACH, say: 四只蟑螂, label: Roach }
+  - { supply: 55, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 55, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 55, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 65, item: SPORECRAWLER, say: 主矿分矿补孢子, label: Spore Crawler }
+  - { supply: 65, item: SPORECRAWLER, say: 孢子爬虫, label: Spore Crawler }
   - { supply: 71, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
   - { supply: 71, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
   - { supply: 75, item: LAIR, say: 升级巢穴, label: Lair }

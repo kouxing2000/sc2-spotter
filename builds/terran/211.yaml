@@ -17,7 +17,7 @@ steps:
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
   - { time: "1:45", item: COMMANDCENTER, say: 开分矿, label: Command Center }
-  - { supply: 20, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 22, item: REFINERY, say: 第二个气矿, label: Refinery }
   - { supply: 26, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }

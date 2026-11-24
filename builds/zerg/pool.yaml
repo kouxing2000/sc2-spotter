@@ -11,12 +11,13 @@ steps:
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 17, item: HATCHERY, say: 开分矿, label: Hatchery }
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
-  - { supply: 19, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 19, item: QUEEN, say: 女王, label: Queen }
   - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
   - { supply: 21, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 24, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
+  - { supply: 27, item: QUEEN, say: 第三个女王, label: Queen }
   - { time: "3:30", item: HATCHERY, say: 开三矿, label: Hatchery }
   - { supply: 34, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
   - { supply: 38, item: EXTRACTOR, say: 第二个气矿, label: Extractor }

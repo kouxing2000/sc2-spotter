@@ -283,7 +283,12 @@ coach:
   # backoff (G3 game: 176 lines in 12 min): while the condition holds, each repeat waits
   # backoff times longer, up to max_cooldown_s; back to cooldown_s once it has cleared.
   supply_blocked: { enabled: true, cooldown_s: 5.0, priority: 90 }
-  build_behind: { enabled: true, cooldown_s: 20.0, priority: 80, behind_s: 15.0, backoff: 2.0, max_cooldown_s: 60.0 }
+  # Steven, 2026-11-23 ("两次就够了"): a step is said when it comes up (build_next) and at most
+  # max_repeats more times when missed (15 s after it was due); BEHIND stays on screen.
+  build_behind: { enabled: true, cooldown_s: 20.0, priority: 80, behind_s: 15.0, backoff: 2.0, max_cooldown_s: 60.0, max_repeats: 1 }
+  # Steven, 2026-11-23: a step whose building is missing (blink, no twilight council) is told
+  # to build that first ("先造暮光议会，闪烁要用"), at most 1 + max_repeats times per step.
+  build_prereq: { enabled: true, cooldown_s: 5.0, priority: 75, max_repeats: 1, repeat_after_s: 15.0 }
   supply_soon:              # quiet while auto_supply is on auto (Steven, 2026-11-22)
     enabled: true
     cooldown_s: 8.0

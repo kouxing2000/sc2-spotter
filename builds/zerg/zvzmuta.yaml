@@ -22,18 +22,27 @@ steps:
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 19, item: QUEEN, say: 女王, label: Queen }
   - { supply: 19, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 26, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 26, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
   - { supply: 32, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 41, item: SPIRE, say: 飞龙塔, label: Spire }
   - { supply: 44, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
   - { supply: 44, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
   - { supply: 44, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
   - { supply: 44, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
   - { supply: 44, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
-  - { supply: 41, item: SPIRE, say: 飞龙塔, label: Spire }
   - { supply: 49, item: ZERGMISSILEWEAPONSLEVEL1, say: 远程攻击一级, label: Missile Attacks 1 }
-  - { supply: 52, item: ROACH, say: 六只蟑螂, label: Roach x6 }
-  - { supply: 64, item: MUTALISK, say: 五只飞龙, label: Mutalisk x5 }
+  - { supply: 52, item: ROACH, say: 六只蟑螂, label: Roach }
+  - { supply: 52, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 52, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 52, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 52, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 52, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 64, item: MUTALISK, say: 五只飞龙, label: Mutalisk }
+  - { supply: 64, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 64, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 64, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 64, item: MUTALISK, say: 飞龙, label: Mutalisk }
   - { supply: 73, item: HATCHERY, say: 开三矿, label: Hatchery }
   - { supply: 78, item: GLIALRECONSTITUTION, say: 蟑螂速度, label: Glial Reconstitution }
   - { supply: 84, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }

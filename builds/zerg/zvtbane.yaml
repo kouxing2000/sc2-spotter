@@ -25,7 +25,10 @@ steps:
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 20, item: QUEEN, say: 女王, label: Queen }
   - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 26, item: ZERGLING, say: 四只跳虫, label: Zergling x4 }
+  - { supply: 26, item: ZERGLING, say: 四只跳虫, label: Zergling }
+  - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
   - { time: "2:20", item: HATCHERY, say: 开三矿, label: Hatchery }
   - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
   - { supply: 35, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
@@ -38,7 +41,8 @@ steps:
   - { supply: 74, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
   - { supply: 76, item: HATCHERY, say: 开四矿, label: Hatchery }
   - { supply: 76, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
-  - { supply: 81, item: EXTRACTOR, say: 再开两个气矿, label: Extractor x2 }
+  - { supply: 81, item: EXTRACTOR, say: 再开两个气矿, label: Extractor }
+  - { supply: 81, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 82, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
   - { supply: 82, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
   - { supply: 94, item: CENTRIFICALHOOKS, say: 毒爆速度, label: Centrifugal Hooks }
