@@ -136,7 +136,7 @@ Blizzard 的天梯地图包（Ladder 2017–2019，每个 8–34 MB）的下载�
 
 ## 7. 测试和开发
 
-无人值守的整局测试和场景测试（结果在 `runs\autotest\...`、`runs\scenario-...`）：
+无人值守的整局测试和场景测试（结果在 `runs\autotest\...`、`runs\scenario-...`）。单个测试最多 3 分钟（Steven 的规定；`limits.max_wall_s`，180 秒）：一局 autotest 或一条 `copilot scenario` 命令超过了就离开游戏、算失败；realtime 的 autotest 每局自动缩到 2.3 分钟。有人玩的局不限。
 
 ```powershell
 uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # 副驾自己打，检查每局摘要
