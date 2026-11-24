@@ -156,6 +156,7 @@ Z15. **加在共用代码里的三处小钩子**（任务说共用的钩子要�
   - `zerg_build` PASS，墙钟 69 秒：开局后卡人口 0.0 秒，领主、工蜂不晚，女王租约 6、肿瘤 7；账本 87 发 83 回声，没回声的 2 个是合成人类同一步花了钱（`spend`），游戏另外拒了 auto_queens 2 次 NotEnoughMinerals（同样是合成人类先花了钱）。
   - `zerg_cocontrol` PASS（第一次墙钟 27 秒、第二次 28 秒）：第一次账本 45 发 43 回声，缺的 2 个是 auto_worker 的工蜂：0 秒时两只女王（4 人口）和两只工蜂同一步对着剩下的 4 人口下令。改成同一步共用人口（上面 Z13）以后第二次 43 发 43 回声。卡人口 17.8 秒（以前 5.7 秒）还在：这个场景 0 秒就给血池和全部资源，两只女王一下拿走 4 人口，共用的领主规则开局时还没有人口增长的记录，觉得路上 1 个领主就够，5 秒后才补。真打时女王在 1:45 左右才有，那时已经有记录；场景不检查人口。
   - `zerg_queens` 第二次 PASS，墙钟 48 秒（游戏 171 秒）：数字同第一次。
+  - `zerg_group` PASS，墙钟 25 秒（1 队 4 → 5 → 7，F2 还是不选女王）；`zerg_lowhp` PASS，墙钟 23 秒。
 
 **autotest**：`copilot autotest --race zerg --vs terran --difficulty Medium --games 1`（realtime，带 spawn）：PASS，p95 5.2 ms，refused 0，missing 0，空闲 0.0 工蜂·秒，卡人口 0.0 秒，2 分钟、4 分钟都是 16 只工蜂，租约 auto_inject 9、auto_supply 1、auto_worker 4。之前不带 spawn 的 `--fast` 3 分钟冒烟：卡人口 14.0 秒（就是 13 领主的开局），其余同上。
 
