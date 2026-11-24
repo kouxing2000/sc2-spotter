@@ -6,16 +6,22 @@ auto_worker and auto_supply (copilot/races/zerg_macro.py): `worker_trainers` is 
 `supply_footprint` 0 (overlords are not placed). idle_worker is the shared one. There is no
 auto_repair. auto_inject is Zerg's own (Steven, 2026-11-22, asked whether the copilot should
 auto-cast Chrono Boost and Queen injects: "Yes, both"): mode off / remind / auto, default auto,
-`!inject off|remind|auto`. The coach (copilot/races/zerg_coach.py) says idle production as
-larva piling up, worker_idle from larva, and a queen's energy as a late inject.
+`!inject off|remind|auto`. So are auto_queens (copilot/races/zerg_queens.py: a queen per
+hatchery for injects plus `creep_queens`, `!queens`) and auto_creep (copilot/races/zerg_creep.py:
+the creep queens' tumors and the tumors' spread, `!creep`): Steven, 2026-11-23, wants inject
+queens ("负责注卵") and creep queens ("负责去铺军毯"). The coach (copilot/races/zerg_coach.py)
+says idle production as larva piling up, worker_idle from larva, and a queen's energy as a late
+inject.
 
 Tunable settings: config/races/zerg.yaml (`SETTINGS` = ZergSettings, with the larva rules and
-auto_inject's config); voice words: zerg.zh.yaml; example builds: builds/zerg/.
+the configs of auto_inject, auto_queens, auto_creep); voice words: zerg.zh.yaml; example
+builds: builds/zerg/.
 
 Names: all in burnysc2 7.3.0 (`PROFILE.problems()`, tests/test_races.py). There is no plain
 LOCUST, only LOCUSTMP / LOCUSTMPFLYING. Checked as well: LARVA, EGG, QUEEN, SPAWNINGPOOL,
 EFFECT_INJECTLARVA, LARVATRAIN_DRONE, LARVATRAIN_OVERLORD, BuffId QUEENSPAWNLARVATIMER; TRAIN_INFO
-has LARVA (DRONE, OVERLORD, the army) and HATCHERY (QUEEN, LAIR).
+has LARVA (DRONE, OVERLORD, the army) and HATCHERY (QUEEN, LAIR); TRAINQUEEN_QUEEN,
+BUILD_CREEPTUMOR_QUEEN, BUILD_CREEPTUMOR_TUMOR, CREEPTUMOR, CREEPTUMORQUEEN, CREEPTUMORBURROWED.
 """
 
 from __future__ import annotations
@@ -40,18 +46,25 @@ def settings_of(cfg: Config) -> ZergSettings:
 
 
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
-    """auto_inject, auto_supply (overlords), auto_worker (drones), idle_worker; no auto_repair.
-    auto_supply and auto_worker share the step's larva (zerg_macro.Larva)."""
+    """auto_inject, auto_queens, auto_creep, auto_supply (overlords), auto_worker (drones),
+    idle_worker; no auto_repair. auto_supply and auto_worker share the step's larva
+    (zerg_macro.Larva), auto_queens and auto_worker the step's supply (the same object); the
+    three queen behaviors share the queens' roles (QueenRoles)."""
     from copilot.macro.idle_worker import IdleWorker
-    from copilot.races.zerg_macro import AutoInject, Larva, LarvaDrones, LarvaOverlords
+    from copilot.races.zerg_creep import AutoCreep
+    from copilot.races.zerg_macro import AutoInject, Larva, LarvaDrones, LarvaOverlords, QueenRoles
+    from copilot.races.zerg_queens import AutoQueens
 
     m, zerg = cfg.macro, settings_of(cfg)
     larva = Larva()
+    roles = QueenRoles(zerg.auto_inject.max_distance, race.townhalls)
     return [
         LarvaOverlords(m.auto_supply, race, larva),
         IdleWorker(m.idle_worker, race),
         LarvaDrones(m.auto_worker, race, zerg.larva, larva),
-        AutoInject(zerg.auto_inject, race),
+        AutoInject(zerg.auto_inject, race, roles),
+        AutoQueens(zerg.auto_queens, race, roles, larva),
+        AutoCreep(zerg.auto_creep, race, roles),
     ]
 
 
@@ -129,8 +142,15 @@ PROFILE = RaceProfile(
     ),
     builder_stays=True,  # a drone becomes the building: nothing to send back (no restore)
     macro=macro_behaviors,
-    # !inject, and Zerg words for the shared ones (!scv, !supply work too)
-    chat_words={"inject": "auto_inject", "drone": "auto_worker", "overlord": "auto_supply"},
+    # !inject, !queens, !creep, and Zerg words for the shared ones (!scv, !supply work too)
+    chat_words={
+        "inject": "auto_inject",
+        "queens": "auto_queens",
+        "queen": "auto_queens",
+        "creep": "auto_creep",
+        "drone": "auto_worker",
+        "overlord": "auto_supply",
+    },
     coach=ZergCoach,
 )
 

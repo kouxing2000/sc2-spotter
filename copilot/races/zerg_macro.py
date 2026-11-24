@@ -19,11 +19,20 @@ no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the
                included, are at most that share of all larva and eggs. Before a spawning pool
                is finished larva can only be drones or overlords: `larva.opening_share`. After
                you morph larva yourself it waits `larva.human_pause_s` (Z4).
-  auto_inject  (AutoInject) an idle queen with `min_energy` injects the nearest finished
-               hatchery (lair, hive) within `max_distance` that has no inject running (its
-               QUEENSPAWNLARVATIMER buff) and none on the way. One queen per hatchery. Your
-               group order to the walking queen keeps the lease: the inject is sent again, and
-               she follows your order once it lands (Steven's "No, keep helping").
+  auto_inject  (AutoInject) an idle inject queen (QueenRoles) with `min_energy` injects her
+               own hatchery, or the nearest finished hatchery (lair, hive) within
+               `max_distance` that has no inject queen of its own, when it has no inject
+               running (its QUEENSPAWNLARVATIMER buff) and none on the way. One queen per
+               hatchery. Your group order to the walking queen keeps the lease: the inject is
+               sent again, and she follows your order once it lands ("No, keep helping").
+  auto_queens  (copilot/races/zerg_queens.py) queens up to one per hatchery plus creep queens
+  auto_creep   (copilot/races/zerg_creep.py) creep queens and tumors spread creep
+
+QueenRoles (shared by auto_inject, auto_queens and auto_creep): each finished hatchery has at
+most one inject queen, the queen nearest to it within auto_inject's max_distance, kept while
+she lives and stays in reach (moved away and no other queen near: still hers). Every other
+queen is a creep queen. A queen hatches next to the hatchery that trained her, so auto_queens
+trains first at a hatchery that has no inject queen.
 
 A larva lease lasts one step and never restores your group order (`morph_done`): the larva is
 an egg by then. A larva in one of your commands within min_human_quiet_ms is not offered.
@@ -57,6 +66,7 @@ from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 LARVA = UnitTypeId.LARVA.name
 EGG = UnitTypeId.EGG.name
 QUEEN = UnitTypeId.QUEEN.name
+QUEENS = frozenset({QUEEN, UnitTypeId.QUEENBURROWED.name})  # a burrowed queen still counts
 SPAWNING_POOL = UnitTypeId.SPAWNINGPOOL.name
 DRONES = frozenset({UnitTypeId.DRONE.name, UnitTypeId.DRONEBURROWED.name})
 INJECT_BUFF = BuffId.QUEENSPAWNLARVATIMER.name  # an injected hatchery has it (snapshot buffs)
@@ -85,16 +95,30 @@ class Larva:
     that step. Larva comes from the hatchery with the most larva first: SC2 stops a hatchery's
     natural larva at 3 (unverified), so using those keeps every hatchery spawning. A larva in a
     command of yours within the behavior's min_human_quiet_ms is not offered at all: the lease
-    manager would refuse it (rule 4) every step while other larva are free (review, 2026-11-23)."""
+    manager would refuse it (rule 4) every step while other larva are free (review, 2026-11-23).
+
+    The supply they take in the step, too: auto_queens (priority 28) claims a queen's 2 before
+    auto_worker (25) counts what is left for drones (zerg_cocontrol 2026-11-23: two queens and
+    two drones were ordered against 4 supply left; the game dropped the drones)."""
 
     def __init__(self) -> None:
         self._loop = -1
         self._claimed: set[int] = set()
+        self._supply = 0.0  # supply claimed this step
         self._human: dict[int, int] = {}  # larva tag -> loop of your last command to it
 
     def _start(self, snap: Snapshot) -> None:
         if snap.loop != self._loop:
-            self._loop, self._claimed = snap.loop, set()
+            self._loop, self._claimed, self._supply = snap.loop, set(), 0.0
+
+    def supply_left(self, snap: Snapshot) -> float:
+        """Supply left after what was claimed this step."""
+        self._start(snap)
+        return snap.supply_left - self._supply
+
+    def claim_supply(self, snap: Snapshot, amount: float) -> None:
+        self._start(snap)
+        self._supply += amount
 
     def note_human(self, tag: int, loop: int) -> None:
         self._human[tag] = loop
@@ -272,7 +296,8 @@ class LarvaDrones(MacroBase):
         return self.larva_cfg.share if pool else self.larva_cfg.opening_share
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        if snap.loop < self.paused_until or snap.supply_left < 1:
+        supply = self.larva.supply_left(snap)  # after the queens ordered this step
+        if snap.loop < self.paused_until or supply < 1:
             return []
         coming = self.morphs.coming(snap)
         target = self.target(snap)
@@ -283,7 +308,7 @@ class LarvaDrones(MacroBase):
         affordable = self.budget.left(snap, self.id)[0] // cost  # after auto_supply's (Budget)
         quiet = self.cfg.min_human_quiet_loops
         free = self.larva.free(snap, self.race.townhalls, quiet, room_first=True)
-        limit = min(missing, affordable, int(snap.supply_left), len(free))
+        limit = min(missing, affordable, int(supply), len(free))
         # Z2: drone eggs (with this one) <= share x (larva + eggs): the rest is yours
         pool = len(self.larva.all(snap)) + own_count(snap, EGG)
         allowed = self.share(snap) * pool
@@ -293,6 +318,7 @@ class LarvaDrones(MacroBase):
         picked = free[:count]
         for u in picked:
             self.larva.claim(snap, u.tag)
+        self.larva.claim_supply(snap, count)
         self.budget.take(snap, self.id, count * cost)
         reason = f"{missing} drones short of {target}"
         return [self.request(u.tag, reason=reason) for u in picked]
@@ -307,14 +333,73 @@ class LarvaDrones(MacroBase):
         return morph_done(lease, snap)
 
 
+class QueenRoles:
+    """Inject queens and creep queens (module docstring), worked out once per step by whichever
+    behavior asks first (auto_queens, auto_inject, auto_creep: any mode)."""
+
+    def __init__(self, reach: float, townhalls: frozenset[str]) -> None:
+        self.reach = reach
+        self.townhalls = townhalls
+        self._loop = -1
+        self.inject: dict[int, int] = {}  # hatchery tag -> its inject queen
+        self.creep: list[int] = []  # the other queens (not burrowed)
+        self.total = 0  # queens alive, burrowed ones too
+        self.peak = 0  # most queens at once this game (the summary)
+
+    def update(self, snap: Snapshot) -> QueenRoles:
+        if snap.loop == self._loop:
+            return self
+        self._loop = snap.loop
+        queens = {u.tag: u for u in snap.own.values() if u.type_name == QUEEN and snap.alive(u.tag)}
+        halls = sorted(
+            (h for h in finished(snap, self.townhalls) if snap.alive(h.tag)), key=lambda h: h.tag
+        )
+        new: dict[int, int] = {}
+
+        def near(q: UnitView, h: UnitView) -> float:
+            return distance(q.position, h.position)
+
+        for h in halls:  # kept: alive and in reach
+            q = queens.get(self.inject.get(h.tag, -1))
+            if q is not None and near(q, h) <= self.reach:
+                new[h.tag] = q.tag
+        options = sorted(
+            (near(q, h), h.tag, q.tag)
+            for h in halls
+            if h.tag not in new
+            for q in queens.values()
+            if q.tag not in new.values() and near(q, h) <= self.reach
+        )
+        for _, htag, qtag in options:  # a hatchery without one: the nearest free queen
+            if htag not in new and qtag not in new.values():
+                new[htag] = qtag
+        for h in halls:  # moved away, nobody else near: still hers
+            old = self.inject.get(h.tag)
+            if h.tag not in new and old in queens and old not in new.values():
+                new[h.tag] = old
+        self.inject = new
+        taken = set(new.values())
+        self.creep = sorted(t for t in queens if t not in taken)
+        self.total = own_count(snap, QUEENS)
+        self.peak = max(self.peak, self.total)
+        return self
+
+    def is_inject(self, tag: int) -> bool:
+        return tag in self.inject.values()
+
+
 class AutoInject(MacroBase):
     """auto_inject: queens inject their hatchery (module docstring)."""
 
     id = "auto_inject"
 
-    def __init__(self, cfg: AutoInjectConfig, race: RaceProfile) -> None:
+    def __init__(
+        self, cfg: AutoInjectConfig, race: RaceProfile, roles: QueenRoles | None = None
+    ) -> None:
+        """`roles` None: any idle queen injects (no creep queens)."""
         super().__init__(cfg, race)
         self.inject_cfg = cfg
+        self.roles = roles
         self.unit_types = frozenset({QUEEN})
         self._target: dict[int, int] = {}  # queen tag -> the hatchery it was asked to inject
         self._sent: dict[int, int] = {}  # hatchery tag -> loop an inject was sent to it
@@ -339,23 +424,31 @@ class AutoInject(MacroBase):
         return [h for h in self.townhalls(snap) if INJECT_BUFF not in h.buffs and h.tag not in busy]
 
     def ready(self, snap: Snapshot) -> list[UnitView]:
-        """Idle queens with the energy (a queen busy with your order is left alone)."""
+        """Idle inject queens with the energy (a queen busy with your order is left alone; a
+        creep queen is auto_creep's)."""
         need = self.inject_cfg.min_energy
-        return [q for q in self.workers(snap) if q.is_idle and q.energy >= need]
+        roles = self.roles.update(snap) if self.roles is not None else None
+        return [
+            q
+            for q in self.workers(snap)
+            if q.is_idle and q.energy >= need and (roles is None or roles.is_inject(q.tag))
+        ]
 
     def pairs(self, snap: Snapshot) -> list[tuple[UnitView, UnitView]]:
-        """(queen, hatchery), nearest pairs first, one queen per hatchery, within max_distance."""
+        """(queen, hatchery), her own hatchery first, then nearest pairs (a hatchery without
+        an inject queen of its own), one queen per hatchery, within max_distance."""
         reach = self.inject_cfg.max_distance
+        own = self.roles.inject if self.roles is not None else {}
         options = sorted(
-            (distance(q.position, h.position), q.tag, h.tag, q, h)
+            (own.get(h.tag) != q.tag, distance(q.position, h.position), q.tag, h.tag, q, h)
             for q in self.ready(snap)
             for h in self.wanting(snap)
-            if distance(q.position, h.position) <= reach
+            if distance(q.position, h.position) <= reach and own.get(h.tag) in (None, q.tag)
         )
         queens: set[int] = set()
         halls: set[int] = set()
         out = []
-        for _, qtag, htag, q, h in options:
+        for _, _, qtag, htag, q, h in options:
             if qtag in queens or htag in halls:
                 continue
             queens.add(qtag)

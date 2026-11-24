@@ -105,9 +105,52 @@ auto_inject:
   max_distance: 10.0         # a queen injects a hatchery this close (her own)
   late_s: 4.0                # the coach: an inject due this long
 
+# auto_queens (Steven, 2026-11-23: inject queens and creep queens): !queens off|remind|auto.
+# One inject queen per finished hatchery plus creep_queens, once a spawning pool is finished.
+# remind: "补女王" (reminders.queens_short).
+auto_queens:
+  mode: auto
+  priority: 28               # after the overlords (30), before the drones (25)
+  max_duration_s: 0.5        # one train command
+  min_human_quiet_ms: 3000
+  restore: keep
+  color: [255, 140, 210]
+  label: AI-queen
+  per_hatchery: 1            # inject queens: one per finished hatchery (lair, hive)
+  creep_queens: 2            # and these spread creep (auto_creep)
+  max_queens: 8
+  cost: 150                  # a queen (unverified)
+  supply: 2
+  save_for_inject: true      # a missing inject queen is saved for (Z3); creep queens are not
+  human_hold_s: 20.0         # a hatchery you commanded (cancel, rally, lair) trains none this long
+
+# auto_creep (Steven, 2026-11-23): !creep off|remind|auto. Creep queens put tumors toward the
+# next bases and the front; each burrowed tumor spreads once. remind: "可以铺军毯".
+auto_creep:
+  mode: auto
+  priority: 20
+  max_duration_s: 12.0       # walk to the spot on creep, then cast
+  min_human_quiet_ms: 3000
+  restore: keep
+  color: [190, 90, 255]
+  label: AI-creep
+  min_energy: 25             # a queen's tumor (unverified)
+  queen_reach: 12.0          # a queen looks this far around her for a spot
+  tumor_reach: 9.0           # a tumor spreads this far (SC2: 10, unverified)
+  tumors: true               # also spread from the tumors
+  min_gap: 5.0               # from another tumor
+  next_bases: 3              # toward the 3 nearest bases not taken (nearer to you than the enemy)
+  front: 0.45                # and toward the enemy, at most 45% of the way from your start
+  keep_off_base: 6.5         # a tumor blocks a hatchery: never this close to a base's spot
+  keep_off_minerals: 2.5
+  keep_off_ramp: 3.0
+  keep_off_structure: 1.5    # beyond a building's radius
+  safe_distance: 10.0        # no enemy this close to the queen or the spot
+  human_hold_s: 20.0         # a queen you ordered is yours this long (a tumor/inject order: no)
+
 # Z6: inject, overlords, drones (several larva in one step after an inject) and idle drones want
-# macro leases at the same time; the shared cap is 2.
-lease: { macro_max_concurrent: 6 }
+# macro leases at the same time; the shared cap is 2. Z13: queens, creep queens and tumors too.
+lease: { macro_max_concurrent: 8 }
 
 # copilot autotest: unattended, nobody plays (docs/races/zerg.md, Z7; the numbers seen there).
 #   - spawn (test help, autotest only): nobody builds a spawning pool, so without it there is
@@ -119,7 +162,9 @@ lease: { macro_max_concurrent: 6 }
 #     and a builder becomes its building (Terran's 1 is the depot builder going back).
 #   - supply blocked: without the spawn, the standard 13 overlord leaves 14/14 from the 14th
 #     drone (~17 s) to the overlord (~31 s), 14 s; Terran's 8 s does not fit that opening.
+#   - queens: one hatchery and the spawned queen, target 1 + 2 creep queens: 2 trained. Creep:
+#     each creep queen's first tumor, and at least one spread.
 autotest:
   spawn: { SPAWNINGPOOL: 1, QUEEN: 1, OVERLORD: 1 }
   max_supply_blocked_s: 16.0
-  min_acquires: { auto_worker: 4, auto_supply: 1, auto_inject: 6 }
+  min_acquires: { auto_worker: 4, auto_supply: 1, auto_inject: 6, auto_queens: 2, auto_creep: 3 }

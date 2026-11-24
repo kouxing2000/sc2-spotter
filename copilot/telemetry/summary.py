@@ -228,6 +228,9 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"max {step['max']:.2f} ms over {step['n']} steps"
         )
     lines.extend(format_bases(summary.get("bases") or {}))
+    for behavior, report in sorted((summary.get("reports") or {}).items()):
+        if isinstance(report, dict) and report.get("line"):  # a behavior's own (Zerg's queens)
+            lines.append(f"  {behavior}: {report['line']}")
     signals = summary.get("override_signals") or {}
     if signals:
         lines.append(
