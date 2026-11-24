@@ -73,12 +73,19 @@ class AutoQueensConfig(MacroBehaviorConfig):
     min_human_quiet_ms: int = Field(default=3000, ge=0)
     color: tuple[int, int, int] = (255, 140, 210)
     label: str = "AI-queen"
-    remind_cooldown_s: float = Field(default=30.0, ge=0.0)  # remind mode: "补女王"
+    # "补女王": remind mode's line, and auto mode's tell-first line (tell_first_s)
+    remind_cooldown_s: float = Field(default=30.0, ge=0.0)
     per_hatchery: int = Field(default=1, ge=0)  # inject queens: one per finished hatchery
     creep_queens: int = Field(default=2, ge=0)  # and these for creep (auto_creep)
     max_queens: int = Field(default=8, ge=0)
-    cost: int = Field(default=150, ge=1)  # a queen's minerals (unverified)
-    supply: float = Field(default=2.0, ge=0.0)  # a queen's supply (unverified)
+    # a queen's minerals and supply when the game data has none (read at the start: 175 and 2
+    # in 5.0.17; the old 150 had SC2 refuse orders, Z22)
+    cost: int = Field(default=175, ge=1)
+    supply: float = Field(default=2.0, ge=0.0)
+    # auto: when it cannot pay for a queen (or SC2 refused one for money), "补女王" first; you
+    # then have this long with the money there before it trains one (Steven, 2026-11-24; Z22).
+    # 0: off, it trains one as soon as it can pay
+    tell_first_s: float = Field(default=5.0, ge=0.0)
     # a missing inject queen is saved for, as an overlord is (Z3): drones wait for its minerals;
     # a creep queen only comes from minerals nobody else holds this step
     save_for_inject: bool = True

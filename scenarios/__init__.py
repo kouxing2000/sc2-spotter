@@ -126,4 +126,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.zerg_money",
         "plays Zerg, fast: you spend the money held for the 13 overlord; one warning, once",
     ),
+    "zerg_tell": (
+        "scenarios.zerg_tell",
+        "plays Zerg, fast: 补女王 first, your turn, then the copilot; a refusal; your own queen",
+    ),
 }

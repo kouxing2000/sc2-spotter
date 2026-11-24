@@ -111,7 +111,7 @@ auto_inject:
 
 # auto_queens (Steven, 2026-11-23: inject queens and creep queens): !queens off|remind|auto.
 # One inject queen per finished hatchery plus creep_queens, once a spawning pool is finished.
-# remind: "补女王" (reminders.queens_short).
+# remind: "补女王" (reminders.queens_short). auto: the same line first when it cannot pay.
 auto_queens:
   mode: auto
   priority: 28               # after the overlords (30), before the drones (25)
@@ -123,8 +123,9 @@ auto_queens:
   per_hatchery: 1            # inject queens: one per finished hatchery (lair, hive)
   creep_queens: 2            # and these spread creep (auto_creep)
   max_queens: 8
-  cost: 150                  # a queen (unverified)
+  cost: 175                  # a queen without game data (the data says 175 in 5.0.17; Z22)
   supply: 2
+  tell_first_s: 5.0          # auto, cannot pay: "补女王" first, you have 5 s with the money (Z22)
   save_for_inject: true      # a missing inject queen is saved for (Z3); creep queens are not
   human_hold_s: 20.0         # a hatchery you commanded (cancel, rally, lair) trains none this long
 

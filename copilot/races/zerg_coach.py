@@ -36,6 +36,11 @@ The lines' cooldowns, backoff and priorities are the shared supply_blocked / sup
 One occasion, one line (Z21): while the shared money_taken has its occasion (the copilot held
 money for the overlord and you spent it: reminders.money_taken, auto_supply's `money_short`),
 these two stay quiet; they are for the rest, mostly no larva left (money_taken never covers).
+
+Tell you first (Steven, 2026-11-24; Z22): a behavior with a `tell` (zerg_tell.TellFirst; now
+auto_queens) that cannot pay asks for its line; the coach says it in the same step (`take`), at
+the remind-mode priority, and the behavior then gives you your turn. Linked once in `bot_query`
+(the coach is built apart from the behaviors); tests set `tellers`.
 """
 
 from __future__ import annotations
@@ -48,11 +53,12 @@ from sc2.ids.ability_id import AbilityId
 from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.facts import GameFacts
 from copilot.coach.messages import Messages
-from copilot.coach.rules import Coach, Line
+from copilot.coach.rules import Coach, Line, Reminder
 from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import DRONES, INJECT, INJECT_BUFF, LARVA, QUEEN, finished
 from copilot.races.zerg_settings import ZergSettings
+from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 if TYPE_CHECKING:
@@ -78,6 +84,7 @@ TOWNHALLS = frozenset(
     }
 )
 ENEMY_HALLS_EVERY_LOOPS = 112  # 5 s
+TELL_PRIORITY = 50  # a tell-first line: as remind mode's lines (copilot.pipeline._remind)
 
 
 class ZergCoach(Coach):
@@ -114,6 +121,9 @@ class ZergCoach(Coach):
         self.enemy_start: Point | None = None
         self.enemy_halls: list[Point] = []
         self._next_enemy_read = 0
+        self.tellers: list[TellFirst] = []  # the behaviors' tell-first (bot_query; tests set it)
+        self._linked = False
+        self.tell_lines = 0  # said (the summary / scenarios)
 
     # ------------------------------------------------------------ state (every evaluation)
 
@@ -343,9 +353,32 @@ class ZergCoach(Coach):
         )
         self._make_until = snap.time + self.cfg.make_line_s
 
+    def step(
+        self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
+    ) -> list[Reminder]:
+        """The shared rules, then every step the tell-first lines the behaviors asked for in it
+        (TellFirst.take: once an occasion, their own cooldown)."""
+        out = super().step(snap, auto_supply_mode, auto_worker_mode)
+        if not self.enabled:
+            return out
+        for tell in self.tellers:
+            key = tell.take(snap)
+            if key is not None:
+                self.tell_lines += 1
+                out.append(Reminder(key, self.messages.reminder(key), TELL_PRIORITY))
+        return sorted(out, key=lambda r: -r.priority)
+
     async def bot_query(self, bot: BotAI) -> None:
-        """Race hook (copilot/bot.py): the map's bases and the starts once, the enemy's
-        townhalls every 5 s. Read-only, no request."""
+        """Race hook (copilot/bot.py): the behaviors' tell-first, the map's bases and the
+        starts once, the enemy's townhalls every 5 s. Read-only, no request."""
+        if not self._linked:
+            self._linked = True
+            behaviors = getattr(getattr(bot, "copilot", None), "behaviors", {})
+            self.tellers += [
+                tell
+                for behavior in behaviors.values()
+                if isinstance(tell := getattr(behavior, "tell", None), TellFirst)
+            ]
         if self.start is None:
             self.start = (bot.start_location.x, bot.start_location.y)
             enemy = bot.enemy_start_locations[0] if bot.enemy_start_locations else None
