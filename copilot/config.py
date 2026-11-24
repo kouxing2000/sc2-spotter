@@ -320,6 +320,9 @@ class AutoGasConfig(MacroBehaviorConfig):
     # More workers than the game's ideal (3) on one gas: the extra go back to minerals
     # (Steven's game 2026-11-23 had a 6/3 assimilator for 10 minutes).
     fix_overfill: bool = True
+    # A gas building just finished waits this long, so the SCV that built a refinery (it mines
+    # it by itself) is counted (expand scenario 2026-11-23: 4 on one refinery without it).
+    finished_grace_s: float = Field(default=1.0, ge=0.0)
 
 
 class MacroConfig(_Strict):
@@ -395,6 +398,9 @@ class OverlayConfig(_Strict):
 
 class TelemetryConfig(_Strict):
     perf_every_steps: int = Field(default=100, ge=1)
+    # Steven, 2026-11-23 ("not works for 2nd, 3rd bases?"): workers per base and gas building
+    # every this many game seconds (a `bases` event; copilot/telemetry/bases.py); 0: off
+    bases_every_s: float = Field(default=5.0, ge=0.0)
 
 
 HOTKEY_NAMES = frozenset(

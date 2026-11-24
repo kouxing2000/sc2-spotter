@@ -23,6 +23,8 @@ ONLY_GAS = {
         "auto_repair": {"mode": "off"},
         "auto_supply": {"mode": "off"},
         "auto_worker": {"mode": "off"},
+        # most tests start with the gas building long finished (test_..._waits_for_its_builder)
+        "auto_gas": {"finished_grace_s": 0.0},
     }
 }
 CFG = config(ONLY_GAS)
@@ -191,7 +193,15 @@ def test_your_own_worker_to_gas_ends_the_hold() -> None:
 
 def test_workers_per_gas_and_the_modes() -> None:
     game = base_game(
-        config({**ONLY_GAS, "macro": {**ONLY_GAS["macro"], "auto_gas": {"workers_per_gas": 2}}})
+        config(
+            {
+                **ONLY_GAS,
+                "macro": {
+                    **ONLY_GAS["macro"],
+                    "auto_gas": {"workers_per_gas": 2, "finished_grace_s": 0.0},
+                },
+            }
+        )
     )
     for _ in range(4):
         game.tick()
@@ -217,7 +227,15 @@ def test_more_than_three_on_one_gas_sends_the_extra_back_to_minerals() -> None:
         game.tick()
     back = [(t, c.target_tag) for t, c in game.sink.sent if c.ability_id == GATHER]
     assert len(back) == 2 and all(field in MAIN_FIELDS for _, field in back)
-    off = config({**ONLY_GAS, "macro": {**ONLY_GAS["macro"], "auto_gas": {"fix_overfill": False}}})
+    off = config(
+        {
+            **ONLY_GAS,
+            "macro": {
+                **ONLY_GAS["macro"],
+                "auto_gas": {"fix_overfill": False, "finished_grace_s": 0.0},
+            },
+        }
+    )
     game = base_game(off)
     for t in range(1, 6):
         game.add(replace(game.own[t], orders=(OrderView(GATHER, target_tag=REFINERY),)))
@@ -292,3 +310,19 @@ def test_a_gas_worker_you_send_to_build_is_replaced_at_once() -> None:
     behavior = game.copilot.behaviors["auto_gas"]
     assert isinstance(behavior, AutoGas) and REFINERY not in behavior.held_until
     assert len(gas_orders(game)) == 4  # one more from the minerals
+
+
+def test_a_just_finished_refinery_waits_for_its_builder() -> None:
+    """The SCV that built a refinery mines it by itself: without the wait the copilot sent 3
+    more in the same instant (expand scenario 2026-11-23: 4 on one refinery)."""
+    grace = config({**ONLY_GAS, "macro": {**ONLY_GAS["macro"], "auto_gas": {}}})
+    assert grace.macro.auto_gas.finished_grace_s == 1.0
+    game = base_game(grace)
+    for _ in range(seconds_to_loops(0.8) // game.step_loops):
+        game.tick()
+    assert gas_orders(game) == []
+    builder = game.own[1]  # it starts mining its refinery
+    game.add(replace(builder, orders=(OrderView(GATHER, target_tag=REFINERY),)))
+    for _ in range(seconds_to_loops(0.5) // game.step_loops):
+        game.tick()
+    assert len(gas_orders(game)) == 2  # the builder counted: two more

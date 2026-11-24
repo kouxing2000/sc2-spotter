@@ -38,6 +38,7 @@ from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, distance
+from copilot.telemetry.bases import base_sample
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.summary import RunStats, percentiles
 
@@ -152,6 +153,7 @@ class Copilot:
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
+        self._next_bases_s = 0.0  # the next `bases` sample (telemetry.bases_every_s)
 
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
@@ -425,6 +427,7 @@ class Copilot:
                         behavior=lease.behavior,
                         ability=command.ability_id,
                     )
+        self._sample_bases(snap)
         self.speaker.pump()
         for outcome in self.speaker.drain_outcomes():
             if outcome.rule is not None:  # coach and remind-mode lines (section 10)
@@ -437,6 +440,15 @@ class Copilot:
                     why=outcome.why,
                 )
         return report
+
+    def _sample_bases(self, snap: Snapshot) -> None:
+        """Workers per base and gas building, every telemetry.bases_every_s game seconds (one
+        pass over the units then, nothing in between)."""
+        every = self.cfg.telemetry.bases_every_s
+        if self.race is None or every <= 0 or snap.time < self._next_bases_s:
+            return
+        self._next_bases_s = snap.time + every
+        self.event("bases", loop=snap.loop, **base_sample(snap, self.race))
 
     def drain_chat(self) -> list[str]:
         """Lines for the game chat since the last call (the bot sends them after the step:

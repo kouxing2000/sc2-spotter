@@ -11,7 +11,8 @@ a finished townhall, with fewer workers than `workers_per_gas` (and the game's i
 worker on it is one whose order is gathering that building, or returning cargo since it was,
 or one that went into it (a worker inside a gas building is not in the observation) and has
 not come out yet; SC2's assigned_harvesters when that is higher. After a pause (!gas off, then
-auto) it watches WARMUP_S before sending anyone. Each missing worker is a
+auto) it watches WARMUP_S before sending anyone; a gas building that just finished waits
+`finished_grace_s` (the SCV that built a refinery mines it by itself). Each missing worker is a
 mineral worker of that base (gathering a field within MINERAL_RADIUS of its townhall; one not
 carrying minerals first, then the nearest to the gas; when none is free it waits), or the
 nearest mineral worker anywhere when that base has no mineral workers at all. At most
@@ -71,6 +72,8 @@ class AutoGas(MacroBase):
         self.sent_loops = seconds_to_loops(SENT_S)
         self.rejected_loops = seconds_to_loops(REJECTED_S)
         self.warmup_loops = seconds_to_loops(WARMUP_S)
+        self.grace_loops = seconds_to_loops(cfg.finished_grace_s)
+        self.finished_at: dict[int, int] = {}  # gas building -> loop first seen finished
         self._warm_until = -1
         self.on_gas: dict[int, int] = {}  # worker tag -> the gas building it works
         self.last_seen: dict[int, int] = {}  # gas worker -> last loop it was in the observation
@@ -125,6 +128,7 @@ class AutoGas(MacroBase):
             return  # no gas building yet (the opening): nothing to track
         gases = {u.tag for u in mine if u.build_progress >= 1.0}
         self._gas_seen |= {u.tag for u in mine}
+        self.finished_at = {g: self.finished_at.get(g, snap.loop) for g in gases}
         for u in snap.own.values():
             if u.type_name not in self.unit_types:
                 continue
@@ -182,6 +186,8 @@ class AutoGas(MacroBase):
         for gas, hall in self.sites(snap):
             if gas.tag in self.held_until:
                 continue
+            if snap.loop - self.finished_at.get(gas.tag, snap.loop) < self.grace_loops:
+                continue  # just finished: its builder may be about to mine it
             missing = self.wanted(gas) - self.count(gas)
             if missing > 0:
                 out.append((gas, hall, missing))

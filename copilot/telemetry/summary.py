@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from typing import Any
 
 from copilot.config import LOOPS_PER_SECOND
+from copilot.telemetry.bases import bases_summary, format_bases
 
 OVERRIDE_RATE_LIMIT = 0.30
 ON_STEP_P95_BUDGET_MS = 20.0
@@ -54,6 +55,7 @@ class RunStats:
         self.ui_errors = 0  # control-group requests the game refused
         self.kill_switch_offs = 0
         self.kill_switch_leases_left = 0  # leases still there in the frame it went off (G2: 0)
+        self.base_samples: list[dict[str, Any]] = []  # `bases` events (copilot/telemetry/bases.py)
 
     def emit(self, kind: str, /, **fields: Any) -> None:
         if kind == "superseded_human_command":
@@ -72,6 +74,8 @@ class RunStats:
             self.coach_lines[rule]["spoken" if fields.get("spoken") else "not_spoken"] += 1
             if rule == "supply_soon" and fields.get("spoken"):
                 self.supply_warn_loops.append(int(fields.get("loop", 0)))
+        elif kind == "bases":
+            self.base_samples.append(fields)
         elif kind == "kill_switch":
             self.kill_switch_offs += 1
             self.kill_switch_leases_left += int(fields.get("leases_left", 0))
@@ -165,6 +169,8 @@ class RunStats:
             "kill_switch_offs": self.kill_switch_offs,
             "kill_switch_leases_left": self.kill_switch_leases_left,
         }
+        if self.base_samples:
+            out["bases"] = bases_summary(self.base_samples)
         if extra:
             out.update(extra)
         return out
@@ -213,6 +219,7 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"  on_step: p50 {step['p50']:.2f} ms, p95 {step['p95']:.2f} ms ({verdict}), "
             f"max {step['max']:.2f} ms over {step['n']} steps"
         )
+    lines.extend(format_bases(summary.get("bases") or {}))
     signals = summary.get("override_signals") or {}
     if signals:
         lines.append(

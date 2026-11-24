@@ -2544,4 +2544,28 @@ Steven 打完一局神族（3gateblink，对 MediumHard 随机电脑，1053 秒�
 
 - 182 条缺回声是谁的，要下一局才知道（见上）。
 - auto_gas 只按“每个气矿几个人”，不按 build 的时间点停采（比如虫族 100 气后撤农民）：现在靠 `!gas off`、`workers_per_gas` 或你自己撤（撤了保持 60 秒）。要不要让 build 写采气人数，等 Steven 说。
-- 回放脚本可以做成 `copilot` 的一个命令（以后 Steven 报问题时直接回放看），这次没做。
+- 回放脚本不做成命令：Steven 说 "just I don't see the point of replay it"（回放会在他屏幕上弹出 StarCraft 窗口）。以后靠下面的每基地记录。
+
+### 每个基地的农民记进日志，不再回放（2026-11-23）
+
+- Steven 不要回放（见上）。主会话转达：以后的对局自己记下每个基地满了没有、多快满。
+- 新的 `bases` 事件（`copilot/telemetry/bases.py`）：每 `telemetry.bases_every_s`（5 秒）游戏时间一次，从快照里一遍扫过己方单位：
+  - 每个主城：位置、建造进度、SC2 的 assigned/ideal（游戏里看到的“16/16”）；
+  - 每个气矿：属于哪个基地、进度、assigned/ideal；
+  - 农民总数（不含在气矿里的）和闲着的。
+  - 其余的步不做任何事，所以不加每步耗时。
+- 赛后摘要多一节 “bases over time”：
+  - 每分钟一行，例如 `4:00  #1 16/16 g3/3 g3/3 | #2 9/16 g0/3 | idle 0 of 38`（#1 是主矿，按造好的先后编号）；
+  - `new bases: #2 done 3:05, full after 90 s (most 16/16)`：每个新基地什么时候造好、多久第一次满；
+  - `gas: 6 built, 5 had 3 within 10 s; ...`：没在 10 秒内满的气矿单独列出。
+  - `summary.json` 的 `bases` 里是同样的数据（`bases`、`gas`、`timeline`）。
+- `expand` 场景加上气矿：开局多 16 个 SCV（一共 28），合成人类在主矿和分矿各造一个精炼厂。新增的检查：两个精炼厂造好后 `GAS_FILL_S`（8 秒）内各 3 人，任何时候不超过 3 人。
+- 这个场景第一次跑出一个问题：人族造精炼厂的 SCV 造完自己就去采，副驾同一刻又派了 3 个，一个精炼厂短暂 4 人。改成气矿造好后先等 `macro.auto_gas.finished_grace_s`（1 秒）再派人，造的那个 SCV 就算进去了。
+
+- 结果（都在机器锁下，没有回放）：
+  - `expand` PASS：主矿 27/16 → 0.5 秒内降到 16；两个精炼厂造好后 1.0–1.1 秒各 3 人，最多 3 人；账本没有缺回声。摘要里：`1:00  #1 14/16 g3/3 | #2 8/16 g3/3 | idle 0 of 26`，`new bases: #2 done 0:15, never full (most 10/16)`（这个场景的农民只够分矿 6–10 个，本来就满不了）。
+  - `gas` 三个种族 PASS（等 1 秒以后：人族 3.2 秒、神族和虫族 1.1 秒满）。
+  - `autotest --fast`，三个种族各 3 局，9 局都 PASS，refused 0、缺回声 0；p95 人族 1.8–1.9 ms、神族 1.8 ms、虫族 2.6 ms。每局 `summary.json` 里有 `bases`（这些局只有主矿：`#1 16/16`，55 秒满）。
+  - ruff、mypy 通过；pytest 731 个全部通过（新增 `test_bases_telemetry.py` 4 个，`test_auto_gas.py` 多 1 个）。
+
+87. **`bases` 事件和赛后的 “bases over time”**：设计第 9 节的遥测里没有。只读快照，不发指令；`telemetry.bases_every_s: 0` 关掉。

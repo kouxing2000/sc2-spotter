@@ -221,6 +221,7 @@ macro:
     human_hold_s: 60.0         # you took a worker off a gas: that gas is left alone this long
     per_step: 3
     fix_overfill: true         # more than 3 on one gas: the extra go back to minerals
+    finished_grace_s: 1.0      # a gas building just finished: wait for its builder to start mining
     remind_cooldown_s: 20.0
 
 threats:
@@ -321,6 +322,9 @@ strategist: { enabled: false, model: claude-haiku-5-5, interval_s: 45 }
 
 telemetry:
   perf_every_steps: 100     # one on_step p50/p95/max record per this many steps
+  # Steven ("not works for 2nd, 3rd bases?"): each base's and gas building's workers every this
+  # many game seconds (a `bases` event); the post-game summary shows them a minute apart (0: off)
+  bases_every_s: 5.0
 
 # `copilot autotest` (Steven away, 2026-11-22): unattended games with the copilot alone; each
 # game's summary is checked against these. Calibrated on 3 realtime Terran games vs Medium
