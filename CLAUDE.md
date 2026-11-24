@@ -27,6 +27,12 @@
 - 地图包解压在 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，已复制到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\`。SC2 目录对 `Users` 组是完全控制，往 `Maps\` 放地图不需要管理员。
 - bot API 在这台机器上能用：2026-11-22 的端口检查通过，版本 5.0.17.98745，`data_version` `7360F2797C4A59583C27507DFCCC48C6`。Battle.net 装的是中文（zhCN），绕过 Battle.net 启动时游戏按 `Documents\StarCraft II\Variables.txt` 的 `localeidassets` / `localeiddata` 运行。原来是 `enUS`，2026-11-22 按 Steven 的要求改成了 `zhCN`（备份 `Variables.enUS-backup-20261122.txt`）。约 3.6 GB 的英文数据已经下载到本地；以后 SC2 打补丁，第一次启动可能又要先下载，这期间端口不开，不要当成 API 坏了。复查用 `runs/port-check/port_check.ps1`（不进 git）。
 
+## 测试时长（Steven 的规定）
+
+- 单个测试不超过 3 分钟墙钟时间，测试小一点没关系（Steven，2026-11-23："单个测试的时间不能超过3分钟"、"尽量把测试弄得小一点也没关系"；2026-11-24 要求写进本文件）。一个测试 = 一局 autotest、一条 `copilot scenario` 命令、一次 `pytest`（现在约 25 秒）。
+- 代码里有上限：`config/default.yaml` 的 `limits.max_wall_s`（180 秒）。超了就离开游戏、放开机器锁、算失败；realtime 的 autotest 每局自动缩到 2.3 分钟。有人玩的局（`play`、sandbox、drill）不限。
+- 优先用 `copilot autotest --fast`（一局约 36 秒）和用 debug 摆出来的小场景。新加或改的场景必须在 3 分钟内跑完，太长就拆小或减少试验次数。
+
 ## 常用命令
 
 ```bash
