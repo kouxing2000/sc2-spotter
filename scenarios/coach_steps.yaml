@@ -1,0 +1,11 @@
+# The build of `copilot scenario coach_steps` (scenarios/coach_steps.py), not one to play:
+# two gateways at once, blink with nothing to research it in, then a forge nobody builds.
+name: "scenario coach_steps"
+key: coach_steps
+race: protoss
+description: "scenario only: two of one building, a missing prerequisite, a missed step"
+steps:
+  - { time: "0:20", item: GATEWAY, say: 传送门, label: Gateway }
+  - { time: "0:20", item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { time: "0:30", item: BLINKTECH, say: 闪烁, label: Blink }
+  - { time: "0:40", item: FORGE, say: 锻炉, label: Forge }
