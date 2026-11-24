@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from s2clientprotocol import raw_pb2, ui_pb2
+from s2clientprotocol import common_pb2, raw_pb2, ui_pb2
 from sc2.game_state import ActionRawUnitCommand
 from sc2.position import Point2
 
@@ -26,6 +26,7 @@ def fake_bot(
         upgrades=set(),
         chat=[],
         actions_toggle_autocast=[],
+        action_errors=[],
     )
     return SimpleNamespace(
         all_own_units=[],
@@ -180,3 +181,104 @@ def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
     snap = builder.take(bot, 4, OpenTerrain())
     assert snap.army_count == 1 and "OVERLORD" in snap.non_army
     assert snap.enemy_non_army == {"QUEEN"}
+
+
+# ---------------------------------------------------------------- the fast view (deviation 85)
+
+
+def _game_data() -> Any:
+    """Just enough burnysc2 game data for real `Unit` objects: a marine (light, biological, a
+    5-range ground weapon), a refinery (structure, mechanical), a probe."""
+    from s2clientprotocol import data_pb2
+    from sc2.game_data import UnitTypeData
+
+    def kind(unit_id: int, name: str, attributes: list[int], weapon_range: float = 0.0) -> Any:
+        proto = data_pb2.UnitTypeData(unit_id=unit_id, name=name, attributes=attributes)
+        if weapon_range:
+            proto.weapons.add(type=data_pb2.Weapon.Ground, range=weapon_range)
+        return proto
+
+    data = SimpleNamespace(units={})
+    for proto in (
+        kind(48, "Marine", [data_pb2.Light, data_pb2.Biological], 5.0),
+        kind(20, "Refinery", [data_pb2.Armored, data_pb2.Mechanical, data_pb2.Structure]),
+        kind(84, "Probe", [data_pb2.Light, data_pb2.Mechanical], 0.1),
+    ):
+        data.units[proto.unit_id] = UnitTypeData(data, proto)  # type: ignore[arg-type]
+    return data
+
+
+def _real_unit(bot: Any, **fields: Any) -> Any:
+    from sc2.unit import Unit
+
+    proto = raw_pb2.Unit(**fields)
+    return Unit(proto, bot)
+
+
+def test_the_fast_view_is_the_reference_view() -> None:
+    """SnapshotBuilder reads burnysc2 Units through `_fast_view` (raw protos, per-type facts
+    cached); it must give exactly what `_unit_view` gives from burnysc2's properties."""
+    from sc2.ids.ability_id import AbilityId
+    from sc2.ids.buff_id import BuffId
+
+    from copilot.snapshot import _fast_view, _unit_view
+
+    bot = SimpleNamespace(
+        game_data=_game_data(),
+        state=SimpleNamespace(game_loop=880),
+        techlab_tags=set(),
+        reactor_tags=set(),
+    )
+    marine = _real_unit(
+        bot,
+        tag=1,
+        unit_type=48,
+        alliance=1,
+        pos=common_pb2.Point(x=30.5, y=40.25, z=10.0),
+        radius=0.375,
+        health=20.0,
+        health_max=45.0,
+        facing=1.5,
+        orders=[
+            raw_pb2.UnitOrder(
+                ability_id=AbilityId.MOVE_MOVE.value,
+                target_world_space_pos=common_pb2.Point(x=31.0, y=41.0),
+            )
+        ],
+        buff_ids=[BuffId.STIMPACK.value],
+    )
+    refinery = _real_unit(
+        bot,
+        tag=2,
+        unit_type=20,
+        alliance=1,
+        pos=common_pb2.Point(x=37.5, y=30.5, z=10.0),
+        radius=1.8,
+        health=500.0,
+        health_max=500.0,
+        build_progress=0.5,
+        assigned_harvesters=2,
+        ideal_harvesters=3,
+    )
+    probe = _real_unit(
+        bot,
+        tag=3,
+        unit_type=84,
+        alliance=1,
+        pos=common_pb2.Point(x=33.0, y=30.0, z=10.0),
+        health=20.0,
+        health_max=20.0,
+        shield=20.0,
+        orders=[
+            raw_pb2.UnitOrder(ability_id=AbilityId.HARVEST_RETURN_PROBE.value, target_unit_tag=2)
+        ],
+        buff_ids=[BuffId.CARRYMINERALFIELDMINERALS.value],
+    )
+    facts: dict[int, tuple[str, bool, bool, float]] = {}
+    for real in (marine, refinery, probe):
+        for own in (True, False):
+            assert _fast_view(real, own, facts) == _unit_view(real, own), (real.tag, own)
+    assert facts[48] == ("MARINE", False, False, 5.0) and facts[20][1:3] == (True, True)
+    view = _fast_view(probe, True, facts)
+    assert view.is_carrying and view.orders[0].target_tag == 2 and view.shield == 20.0
+    assert _fast_view(marine, True, facts).buffs == {"STIMPACK"}

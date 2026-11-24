@@ -74,6 +74,13 @@ class MacroBase(BehaviorBase):
             if u.type_name in self.unit_types and snap.alive(u.tag) and not u.is_constructing
         ]
 
+    def off_gas(self, units: list[UnitView], snap: Snapshot) -> list[UnitView]:
+        """Those not gathering gas, when there are any: a gas worker pulled away (a depot, a
+        repair) makes auto_gas send another, and one back when it returns (deviation 83)."""
+        gas = {u.tag for u in snap.own.values() if u.type_name in self.race.gas_buildings}
+        minerals = [u for u in units if u.order is None or u.order.target_tag not in gas]
+        return minerals or units
+
     def townhalls(self, snap: Snapshot) -> list[UnitView]:
         """Finished bases of the race (workers mine at them)."""
         halls = self.race.townhalls

@@ -15,6 +15,7 @@ modes:
   auto: 自动
 reminders:
   idle_worker: 有农民闲着
+  gas_short: 气矿缺农民
   supply_soon: 快卡人口了
   supply_blocked: 卡人口！
   repair: 有建筑受伤，记得修
@@ -47,5 +48,6 @@ names:
   auto_repair: 自动修理
   auto_supply: 自动补给站
   auto_worker: 自动造农民
+  auto_gas: 自动采气
   coach: 教练
   auto_group: 自动编队

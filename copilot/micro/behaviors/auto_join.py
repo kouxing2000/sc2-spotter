@@ -40,6 +40,7 @@ class AutoJoin(BehaviorBase):
         self.avoid = frozenset(threats.banelings if threats is not None else ())
         self.skip = frozenset(cfg.skip_types)
         self.holding: set[int] = set()  # the human's last order to these was hold position
+        self._fights: tuple[Snapshot, list[UnitView]] | None = None  # this step's
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         if observed.ability_id == HOLDPOSITION_HOLD:
@@ -61,17 +62,23 @@ class AutoJoin(BehaviorBase):
         )
 
     def fighting_enemies(self, snap: Snapshot) -> list[UnitView]:
-        """Visible enemy army units within fight_range of any of our units."""
-        ours = [u.position for u in snap.own.values()]
-        return [
+        """Visible enemy army units within fight_range of any of our units. Once per step:
+        step() asks again for every leased unit (enemies x own units each time)."""
+        if self._fights is not None and self._fights[0] is snap:
+            return self._fights[1]
+        candidates = [
             e
             for e in snap.enemies
             if not e.is_structure
             and e.type_name not in snap.enemy_non_army
             and e.type_name not in self.avoid
             and e.ground_range > 0
-            and any(distance(e.position, p) <= self.join.fight_range for p in ours)
         ]
+        ours = [u.position for u in snap.own.values()] if candidates else []
+        reach = self.join.fight_range
+        fights = [e for e in candidates if any(distance(e.position, p) <= reach for p in ours)]
+        self._fights = (snap, fights)
+        return fights
 
     def target(self, unit: UnitView, fights: list[UnitView]) -> Point | None:
         close = [e for e in fights if distance(e.position, unit.position) <= self.join.join_radius]
@@ -80,13 +87,12 @@ class AutoJoin(BehaviorBase):
         return min(close, key=lambda e: distance(e.position, unit.position)).position
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        fights = self.fighting_enemies(snap)
+        idle = [u for u in snap.own.values() if self.eligible(u, snap)]
+        fights = self.fighting_enemies(snap) if idle else []
         if not fights:
             return []
         found: list[tuple[float, LeaseRequest]] = []
-        for unit in snap.own.values():
-            if not self.eligible(unit, snap):
-                continue
+        for unit in idle:
             spot = self.target(unit, fights)
             if spot is None:
                 continue

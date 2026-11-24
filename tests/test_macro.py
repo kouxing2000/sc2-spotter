@@ -824,7 +824,7 @@ def test_balancing_moves_the_surplus_only_down_to_ideal_and_never_past_the_room(
 
 def test_no_transfer_when_the_bases_are_even_or_there_is_one_base() -> None:
     worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
-    assert worker.find_triggers(balance_snap(two_bases(18, 10))) == []  # 18 = ideal + slack
+    assert worker.find_triggers(balance_snap(two_bases(18, 13))) == []  # within slack, room 3
     assert worker.find_triggers(balance_snap(two_bases(16, 15))) == []
     assert worker.find_triggers(balance_snap(two_bases(20, 16))) == []  # nowhere with room
     one_base = [cc(MAIN, (30.0, 30.0), assigned=24), *miners_at(MAIN_MINERALS, 1, 24, 28.0)]
@@ -837,8 +837,12 @@ def test_gas_workers_and_parked_workers_are_never_pulled() -> None:
     from fakes import observed
 
     worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
-    gas_heavy = two_bases(main_workers=18, natural_workers=4, gas=6)  # minerals 18: within slack
+    gas_heavy = two_bases(main_workers=18, natural_workers=13, gas=6)  # minerals 18: in slack
     assert worker.find_triggers(balance_snap(gas_heavy)) == []
+    gas_heavy = two_bases(main_workers=18, natural_workers=4, gas=6)  # a base with room 12
+    assert {r.tag for r in worker.find_triggers(balance_snap(gas_heavy))}.isdisjoint(
+        range(700, 706)
+    )
     own = two_bases(main_workers=22, natural_workers=4, gas=3)
     for tag in (1, 2, 3, 4):  # the human parked four of the main's miners (moved them away)
         worker.note_human_command(tag, observed(150, MOVE_MOVE_ID, [tag], (40.0, 40.0)), 150)
@@ -880,7 +884,22 @@ def test_a_base_that_started_sending_goes_down_to_its_ideal() -> None:
     assert len(worker.find_triggers(balance_snap(two_bases(22, 0)))) == 4  # starts: 22 > 18
     assert len(worker.find_triggers(balance_snap(two_bases(18, 4), loop=202))) == 2  # to 16
     assert worker.find_triggers(balance_snap(two_bases(16, 6), loop=204)) == []
-    assert worker.find_triggers(balance_snap(two_bases(18, 6), loop=206)) == []  # within slack
+    assert worker.find_triggers(balance_snap(two_bases(18, 13), loop=206)) == []  # within slack
+
+
+def test_a_new_base_takes_the_extra_even_within_the_slack() -> None:
+    """Steven, 2026-11-23 ("not works for 2nd, 3rd bases"): the main at 18/16 and the natural
+    at 3/16 moved nothing (18 = ideal + slack). With a base balance_min_room (4) short, the
+    main sends its 2 extra; with room 3 it still waits for the slack."""
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    requests = worker.find_triggers(balance_snap(two_bases(18, 3)))
+    assert len(requests) == 2 and all(
+        f"{MAIN} 18/16 to base {NATURAL}" in r.reason for r in requests
+    )
+    fresh = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    assert fresh.find_triggers(balance_snap(two_bases(17, 13))) == []  # room 3 < 4
+    old = IdleWorker(CFG.macro.idle_worker.model_copy(update={"balance_min_room": 0}), TERRAN)
+    assert old.find_triggers(balance_snap(two_bases(18, 3))) == []  # the old rule
 
 
 def test_two_bases_over_by_as_much_do_not_crash() -> None:

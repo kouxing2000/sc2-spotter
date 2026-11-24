@@ -53,6 +53,7 @@ def test_terran_macro_behaviors() -> None:
         ("auto_repair", "auto"),
         ("auto_supply", "auto"),
         ("auto_worker", "auto"),
+        ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
     ]
 
 

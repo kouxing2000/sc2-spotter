@@ -122,6 +122,7 @@ def test_zerg_macro_behaviors_and_modes() -> None:
         ("idle_worker", "auto"),
         ("auto_supply", "auto"),
         ("auto_worker", "auto"),
+        ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_inject", "auto"),
     ]
     labels = {b.id: b.label for b in built.values()}

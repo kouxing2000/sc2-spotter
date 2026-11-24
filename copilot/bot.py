@@ -10,8 +10,9 @@ never stepped); on_start replaces it, first thing, with the copilot of the race 
 
 from __future__ import annotations
 
+import gc
 import time
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from sc2.bot_ai import BotAI
 from sc2.data import Result
@@ -27,8 +28,11 @@ from copilot.micro.geometry import add, normalize, scale, sub
 from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
 from copilot.races import assigned
-from copilot.snapshot import BaseInfo, GridTerrain, Point, SnapshotBuilder
+from copilot.snapshot import BaseInfo, GridTerrain, ObservedError, Point, SnapshotBuilder
 from copilot.telemetry.log import NullTelemetry, Telemetry
+
+if TYPE_CHECKING:
+    from sc2.unit_command import UnitCommand
 
 # Where to look for a depot spot when the nearest one is reserved for an SCV on its way.
 PLACEMENT_TRIES = ((0.0, 0.0), (4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0), (4.0, 4.0))
@@ -81,6 +85,8 @@ class CopilotBot(BotAI):
         self._terrain = GridTerrain(self)
         self.result: Result | None = None
         self.steps = 0
+        # SC2's answer to the last step's actions: the ones it refused (see _do_actions)
+        self._refused: list[ObservedError] = []
 
     def _new_copilot(self, cfg: Config, placeholder: bool = False) -> Copilot:
         return Copilot(
@@ -147,13 +153,19 @@ class CopilotBot(BotAI):
                 self.telemetry.emit("hotkeys", bindings=self.hotkeys.bindings)
         if self.scenario is not None:
             await self.scenario.on_start(self)
+        # Everything loaded so far (game data, config, builds) lives for the whole game: out of
+        # the garbage collector's full passes, which otherwise walk it all again every few
+        # seconds inside a step (deviation 85: the 30-50 ms single steps in Steven's game).
+        gc.collect()
+        gc.freeze()
 
     async def on_step(self, iteration: int) -> None:
         self.steps += 1
         if self.scenario is not None:
             await self.scenario.on_step(self)
         started = time.perf_counter()
-        snap = self._builder.take(self, iteration, self._terrain)
+        refused, self._refused = self._refused, []
+        snap = self._builder.take(self, iteration, self._terrain, refused)
         for kind, ids in compat.drain_unknown().items():  # each id once, id only
             self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids)
         self.sink.begin_frame()
@@ -167,6 +179,33 @@ class CopilotBot(BotAI):
         await self._answer_placement()
         await self._answer_queries()
         await self._send_chat()
+
+    async def _do_actions(  # type: ignore[misc]  # burnysc2 marks it final
+        self, actions: list[UnitCommand], prevent_double: bool = True
+    ) -> Any:
+        """burnysc2's own (after on_step), keeping SC2's answer to each action, which it drops.
+        A command SC2 refuses on arrival never echoes and is not in the next observation's
+        action_errors either; the ledger takes these as refused (deviation 84). Same filtering,
+        combining and request as burnysc2. (Not every refusal shows here: zerg_build's larva
+        morphs whose minerals the human spent in the same step were answered Success, then
+        dropped silently; they stay "missing", named by behavior.)"""
+        from sc2.action import combine_actions
+        from sc2.data import ActionResult
+
+        if not actions:
+            return None
+        if prevent_double:
+            actions = list(filter(self.prevent_double_actions, actions))
+        results = await self.client.actions(actions, return_successes=True)
+        refused = []
+        for raw, result in zip(combine_actions(actions), results, strict=False):
+            if result == ActionResult.Success:
+                continue
+            refused.append(result)
+            command = raw.unit_command
+            for tag in command.unit_tags:
+                self._refused.append(ObservedError(tag, command.ability_id, result.name))
+        return refused
 
     def _base_info(self) -> BaseInfo:
         start = self.start_location
@@ -263,6 +302,7 @@ class CopilotBot(BotAI):
 
     async def on_end(self, game_result: Result) -> None:
         self.result = game_result
+        gc.unfreeze()  # the next game in this process (scenario --compare) frees this one's
         self.close()
         self.telemetry.emit(
             "end", result=game_result.name, game_time=round(self.time, 2), steps=self.steps

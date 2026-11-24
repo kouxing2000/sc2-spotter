@@ -52,7 +52,13 @@ EventSink = Callable[..., None]
 
 class Ledger(Protocol):
     def issue(
-        self, tag: int, command: Command, loop: int, step: int, target_pos: Point | None = None
+        self,
+        tag: int,
+        command: Command,
+        loop: int,
+        step: int,
+        target_pos: Point | None = None,
+        behavior: str = "",
     ) -> IssuedCommand | None: ...
 
 
@@ -245,7 +251,12 @@ class LeaseManager:
             target = (
                 snap.positions.get(command.target_tag) if command and command.target_tag else None
             )
-            if command is not None and ledger.issue(tag, command, snap.loop, snap.step, target):
+            issued = (
+                ledger.issue(tag, command, snap.loop, snap.step, target, behavior=lease.behavior)
+                if command is not None
+                else None
+            )
+            if issued is not None:
                 sent = command
         del self.leases[tag]  # after the restore: it is the lease's last command
         if reason is EndReason.UNIT_DIED:

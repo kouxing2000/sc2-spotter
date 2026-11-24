@@ -11,6 +11,16 @@
   to make sure no other module does.
 - `send_ui`: auto_group's control-group actions (not unit commands, no lease); the sink sends
   them as one RequestAction, so they happen in the same game loop.
+
+Commands that never echo, and are not counted as missing (Steven's game 2026-11-23: 182 of
+634 never echoed, with no way to tell whose; deviation 84):
+- SAME_ORDER: the sink did not send it because burnysc2 would drop it anyway (its
+  `prevent_double_actions`: the unit already has that order on that target). Recorded for the
+  lease (`last_issued`), never waited for.
+- refused by the game: `note_errors` takes the observation's action errors (not enough
+  energy, cooldown, cannot place...) and drops the matching record (`game_errors`).
+What is left after the match window is `echoes_missing`, with a `echo_missing` event naming
+the behavior and ability, so a game's events say whose commands went missing.
 """
 
 from __future__ import annotations
@@ -18,10 +28,10 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from copilot.lease.models import Command, GroupAction, IssuedCommand
-from copilot.snapshot import ObservedCommand, ObservedToggle, Point, distance
+from copilot.snapshot import ObservedCommand, ObservedError, ObservedToggle, Point, distance
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -39,9 +49,14 @@ PRUNE_SLACK_LOOPS = 16
 
 EventSink = Callable[..., None]
 
+# What a sink's send returns besides True (sent) and False (failed): not sent, because the unit
+# already has this order (burnysc2 would drop it: no echo comes).
+SAME_ORDER: Literal["same_order"] = "same_order"
+SendResult = bool | Literal["same_order"]
+
 
 class CommandSink(Protocol):
-    def send(self, tag: int, command: Command) -> bool: ...
+    def send(self, tag: int, command: Command) -> SendResult: ...
 
     def send_ui(self, actions: list[GroupAction]) -> bool: ...
 
@@ -52,10 +67,15 @@ class LedgerStats:
     refused: int = 0
     send_failed: int = 0
     echoes: int = 0
-    echoes_missing: int = 0  # sent, never seen in the actions (dropped by burnysc2 or rejected)
+    echoes_missing: int = 0  # sent, neither echoed nor refused by the game within the window
     retagged: int = 0  # echoes whose target had a new tag at the same spot (fog minerals)
     ui_requests: int = 0  # auto_group's control-group requests
+    same_order: int = 0  # not sent: the unit already had that order (no echo expected)
     echo_loop_delta: Counter[int] = field(default_factory=Counter)
+    game_errors: Counter[str] = field(default_factory=Counter)  # refused by the game, by result
+    errors_by_behavior: Counter[str] = field(default_factory=Counter)
+    missing_by_behavior: Counter[str] = field(default_factory=Counter)
+    errors_unmatched: int = 0  # game errors for no pending record (the human's, repeats)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -64,6 +84,11 @@ class LedgerStats:
             "send_failed": self.send_failed,
             "echoes": self.echoes,
             "echoes_missing": self.echoes_missing,
+            "missing_by_behavior": dict(sorted(self.missing_by_behavior.items())),
+            "same_order": self.same_order,
+            "game_errors": dict(sorted(self.game_errors.items())),
+            "errors_by_behavior": dict(sorted(self.errors_by_behavior.items())),
+            "errors_unmatched": self.errors_unmatched,
             "retagged_targets": self.retagged,
             "echo_loop_delta": {str(k): v for k, v in sorted(self.echo_loop_delta.items())},
         }
@@ -95,18 +120,74 @@ class CommandLedger:
         for record in self._pending:
             if loop - record.loop > self.match_loops + PRUNE_SLACK_LOOPS:
                 self.stats.echoes_missing += 1
+                self.stats.missing_by_behavior[record.behavior or "?"] += 1
+                self._on_event(
+                    "echo_missing",
+                    loop=loop,
+                    sent_loop=record.loop,
+                    tag=record.tag,
+                    behavior=record.behavior,
+                    ability=record.command.ability_id,
+                    target_tag=record.command.target_tag,
+                    target_point=record.command.target_point,
+                    queue=record.command.queue,
+                )
             else:
                 keep.append(record)
         self._pending = keep
+
+    def note_errors(self, errors: Iterable[ObservedError], loop: int) -> None:
+        """The game refused these commands: drop the matching records (oldest first), so they
+        are not waited for or counted missing. An error matching no record (the human's, or
+        burnysc2 repeating a skipped observation's) is ignored."""
+        for error in errors:
+            record = next(
+                (
+                    r
+                    for r in self._pending
+                    if r.tag == error.unit_tag and r.command.ability_id == error.ability_id
+                ),
+                None,
+            )
+            if record is None:
+                self.stats.errors_unmatched += 1
+                self._on_event(
+                    "action_error_unmatched",
+                    loop=loop,
+                    tag=error.unit_tag,
+                    ability=error.ability_id,
+                    result=error.result,
+                )
+                continue
+            self._pending.remove(record)
+            self.stats.game_errors[error.result] += 1
+            self.stats.errors_by_behavior[record.behavior or "?"] += 1
+            self._on_event(
+                "command_error",
+                loop=loop,
+                sent_loop=record.loop,
+                tag=record.tag,
+                behavior=record.behavior,
+                ability=error.ability_id,
+                result=error.result,
+            )
 
     def block(self, tags: Iterable[int]) -> None:
         """No command for these units until the next frame (the human just commanded them)."""
         self._blocked.update(tags)
 
     def issue(
-        self, tag: int, command: Command, loop: int, step: int, target_pos: Point | None = None
+        self,
+        tag: int,
+        command: Command,
+        loop: int,
+        step: int,
+        target_pos: Point | None = None,
+        behavior: str = "",
     ) -> IssuedCommand | None:
-        """`target_pos`: where the command's target unit stands now (for _match)."""
+        """`target_pos`: where the command's target unit stands now (for _match). `behavior`:
+        whose command, for telemetry. A SAME_ORDER send returns a record (the lease's
+        last_issued) that is not waited for."""
         if tag in self._blocked or not self._is_leased(tag):
             self.stats.refused += 1
             self._on_event(
@@ -114,14 +195,25 @@ class CommandLedger:
                 loop=loop,
                 tag=tag,
                 ability=command.ability_id,
+                behavior=behavior,
                 why="human_this_frame" if tag in self._blocked else "no_lease",
             )
             return None
-        if not self._sink.send(tag, command):
+        sent = self._sink.send(tag, command)
+        if sent is False:
             self.stats.send_failed += 1
-            self._on_event("command_send_failed", loop=loop, tag=tag, ability=command.ability_id)
+            self._on_event(
+                "command_send_failed",
+                loop=loop,
+                tag=tag,
+                ability=command.ability_id,
+                behavior=behavior,
+            )
             return None
-        record = IssuedCommand(tag, command, loop, step, target_pos)
+        record = IssuedCommand(tag, command, loop, step, target_pos, behavior)
+        if sent == SAME_ORDER:
+            self.stats.same_order += 1
+            return record
         self._pending.append(record)
         self.stats.issued += 1
         return record
@@ -228,7 +320,7 @@ class BurnySink:
     def begin_frame(self) -> None:
         self._units = None  # built on the first send of a frame
 
-    def send(self, tag: int, command: Command) -> bool:
+    def send(self, tag: int, command: Command) -> SendResult:
         from sc2.ids.ability_id import AbilityId
         from sc2.position import Point2
         from sc2.unit_command import UnitCommand
@@ -248,8 +340,30 @@ class BurnySink:
             target = self._units.get(command.target_tag)
             if target is None:
                 return False
+        if self._same_order(unit, command):
+            return SAME_ORDER
         ability = AbilityId(command.ability_id)
         return bool(self._bot.do(UnitCommand(ability, unit, target=target, queue=command.queue)))
+
+    def _same_order(self, unit: Unit, command: Command) -> bool:
+        """burnysc2's `prevent_double_actions` (BotAI._do_actions) would drop this command: not
+        queued, and the unit's first order has that ability (exact or generic id) and that
+        target unit or exactly that point. Read from the raw proto (burnysc2's `Unit.orders`
+        raises on ability ids newer than it, deviation 77)."""
+        if command.queue or not unit._proto.orders:
+            return False
+        current = unit._proto.orders[0]
+        if command.ability_id != current.ability_id:
+            data = self._bot.game_data.abilities.get(current.ability_id)
+            generic = data._proto.remaps_to_ability_id if data is not None else 0
+            if command.ability_id != generic:
+                return False
+        if command.target_tag is not None:
+            return bool(current.target_unit_tag == command.target_tag)
+        if command.target_point is not None and current.HasField("target_world_space_pos"):
+            p = current.target_world_space_pos
+            return bool(p.x == command.target_point[0] and p.y == command.target_point[1])
+        return False
 
     def send_ui(self, actions: list[GroupAction]) -> bool:
         self._ui.extend(actions)

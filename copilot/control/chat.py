@@ -36,6 +36,7 @@ MACRO_WORDS = {
     "repair": "auto_repair",
     "supply": "auto_supply",
     "scv": "auto_worker",
+    "gas": "auto_gas",
 }
 MODES = ("off", "remind", "auto")
 

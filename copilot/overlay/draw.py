@@ -30,6 +30,7 @@ SHORT_NAMES = {
     "auto_repair": "repair",
     "auto_supply": "supply",
     "auto_worker": "scv",
+    "auto_gas": "gas",
     # the races' own (Steven, 2026-11-22: "Yes, both"); built in copilot/races/<race>.py
     "auto_chrono": "chrono",
     "auto_inject": "inject",

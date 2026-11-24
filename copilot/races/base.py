@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
@@ -70,19 +71,19 @@ class RaceProfile:
 
     # ------------------------------------------------------------ ability ids
 
-    @property
+    @cached_property  # read every step by the macro behaviors
     def gather_id(self) -> int:
         return AbilityId[self.gather].value
 
-    @property
+    @cached_property  # read every step by the macro behaviors
     def mining_ids(self) -> frozenset[int]:
         return frozenset(AbilityId[a].value for a in self.mining)
 
-    @property
+    @cached_property  # read every step by the macro behaviors
     def supply_build_id(self) -> int:
         return AbilityId[self.supply_build].value
 
-    @property
+    @cached_property  # read every step by the macro behaviors
     def quick_return_ids(self) -> frozenset[int]:
         return frozenset(AbilityId[a].value for a in self.quick_return_after)
 

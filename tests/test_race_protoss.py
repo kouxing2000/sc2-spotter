@@ -129,13 +129,14 @@ def test_protoss_macro_behaviors_and_modes() -> None:
     game = protoss_game()
     built = game.copilot.behaviors
     macro = {k: b for k, b in built.items() if isinstance(b, MacroBase)}
-    assert set(macro) == {"idle_worker", "auto_supply", "auto_worker", "auto_chrono"}
+    assert set(macro) == {"idle_worker", "auto_supply", "auto_worker", "auto_chrono", "auto_gas"}
     assert "auto_repair" not in built  # probes cannot repair
     # !status order: the shared ones as for Terran, then the race's own
     assert game.copilot.switches.modes() == [
         ("idle_worker", "auto"),
         ("auto_supply", "auto"),
         ("auto_worker", "auto"),
+        ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_chrono", "auto"),
     ]
     assert isinstance(game.copilot.coach, ProtossCoach)
@@ -148,6 +149,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_supply": "AI-pylon",
         "auto_worker": "AI-probe",
         "auto_chrono": "AI-chrono",
+        "auto_gas": "AI-gas",
     }
     assert all(label.isascii() for label in labels.values())
     assert built["auto_chrono"].color == (160, 120, 255)

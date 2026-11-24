@@ -1,5 +1,6 @@
 """Which behaviors exist, built from the config in priority order: the micro behaviors (every
-race), then the race's auto-macro behaviors (its RaceProfile.macro, copilot/races/<race>.py)."""
+race), then the race's auto-macro behaviors (its RaceProfile.macro, copilot/races/<race>.py),
+plus the shared auto_gas for every race with gas buildings."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ from typing import cast
 
 from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
+from copilot.macro.auto_gas import AutoGas
 from copilot.macro.base import Budget, MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
@@ -34,6 +36,9 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
     ]
     if race is not None:
         macro = race.macro(cfg, race)
+        # auto_gas is shared: every race with gas buildings, unless its own list has one
+        if race.gas_buildings and not any(b.id == AutoGas.id for b in macro):
+            macro.append(AutoGas(cfg.macro.auto_gas, race))
         not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
         if not_macro:
             raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")

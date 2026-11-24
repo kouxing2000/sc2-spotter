@@ -38,6 +38,7 @@ from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, distance
+from copilot.telemetry.bases import base_sample
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.summary import RunStats, percentiles
 
@@ -152,6 +153,7 @@ class Copilot:
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
+        self._next_bases_s = 0.0  # the next `bases` sample (telemetry.bases_every_s)
 
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
@@ -292,6 +294,7 @@ class Copilot:
                 supply_cap=snap.supply_cap,
             )
         self.ledger.begin_frame(snap.loop)
+        self.ledger.note_errors(snap.errors, snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)
         report = StepReport(detection)
@@ -364,9 +367,15 @@ class Copilot:
                     continue
                 none: list[LeaseRequest] = []
                 requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
+                rejected = getattr(candidate, "note_rejected", None)
                 for request in requests:
-                    if self.manager.try_acquire(request, snap, self.switches).accepted:
+                    decision = self.manager.try_acquire(request, snap, self.switches)
+                    if decision.accepted:
                         report.acquired.append(request.tag)
+                    elif rejected is not None:  # e.g. auto_gas asks for another worker
+                        self._guarded(
+                            behavior_id, snap, None, rejected, request, decision.rule, snap.loop
+                        )
 
         if self.switches.master:
             self._remind(snap)
@@ -403,7 +412,9 @@ class Copilot:
                 continue
             reassert = lease.following_group_order()
             target = snap.positions.get(command.target_tag) if command.target_tag else None
-            issued = self.ledger.issue(lease.tag, command, snap.loop, snap.step, target)
+            issued = self.ledger.issue(
+                lease.tag, command, snap.loop, snap.step, target, behavior=lease.behavior
+            )
             if issued is not None:
                 lease.last_issued = issued
                 lease.resend = False
@@ -416,6 +427,7 @@ class Copilot:
                         behavior=lease.behavior,
                         ability=command.ability_id,
                     )
+        self._sample_bases(snap)
         self.speaker.pump()
         for outcome in self.speaker.drain_outcomes():
             if outcome.rule is not None:  # coach and remind-mode lines (section 10)
@@ -428,6 +440,15 @@ class Copilot:
                     why=outcome.why,
                 )
         return report
+
+    def _sample_bases(self, snap: Snapshot) -> None:
+        """Workers per base and gas building, every telemetry.bases_every_s game seconds (one
+        pass over the units then, nothing in between)."""
+        every = self.cfg.telemetry.bases_every_s
+        if self.race is None or every <= 0 or snap.time < self._next_bases_s:
+            return
+        self._next_bases_s = snap.time + every
+        self.event("bases", loop=snap.loop, **base_sample(snap, self.race))
 
     def drain_chat(self) -> list[str]:
         """Lines for the game chat since the last call (the bot sends them after the step:
