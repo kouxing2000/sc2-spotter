@@ -354,17 +354,21 @@ class LarvaDrones(MacroBase):
 
     def target(self, snap: Snapshot) -> int:
         """The finished townhalls' and extractors' ideal_harvesters (0 once mined out), a base
-        running dry counted at its need: one drone per idle_worker.minerals_per_worker (250)
-        minerals left there (copilot/macro/bases.py, deviation 98; Steven, 2026-11-24: "不用补
-        过多的农民"; Z23). Without SC2's number (0 everywhere: tests), per_base / per_gas; a base
-        whose need is 0 is not that case (SC2 still says 16 there): no drones for it. At most
+        running dry counted at its need `idle_worker.lookahead_s` (120 s) from now: without the
+        fields two drones would empty by then, one drone per idle_worker.minerals_per_worker
+        (250) minerals left then (copilot/macro/bases.py `need_ahead`, deviations 98 and 162;
+        Steven, 2026-11-24: "不用补过多的农民", "主矿的农民可以少一点, 毕竟快要挖光了"; Z23, Z24).
+        Only the target looks ahead: the drones on a dying field stay until it is done
+        (idle_worker moves them by the need now). per_base / per_gas only when the game gives
+        none of that: SC2's ideal is 0 everywhere and no mineral field is known (tests), as
+        the shared auto_worker; a mined-out base (need 0, SC2 16 or 0) gets no drones. At most
         max_workers."""
         c, race = self.worker_cfg, self.race
         halls = finished(snap, race.townhalls)
         gases = finished(snap, race.gas_buildings)
-        if sum(u.ideal_harvesters for u in (*halls, *gases)) <= 0:
+        if sum(u.ideal_harvesters for u in (*halls, *gases)) <= 0 and not snap.mineral_fields:
             return min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
-        need = sum(self.bases.need(snap, h) for h in halls)
+        need = sum(self.bases.need_ahead(snap, h) for h in halls)  # what dying fields won't free
         return min(c.max_workers, need + sum(g.ideal_harvesters for g in gases))
 
     def share(self, snap: Snapshot) -> float:
