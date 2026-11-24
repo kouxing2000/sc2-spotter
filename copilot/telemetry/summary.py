@@ -56,6 +56,7 @@ class RunStats:
         self.kill_switch_offs = 0
         self.kill_switch_leases_left = 0  # leases still there in the frame it went off (G2: 0)
         self.base_samples: list[dict[str, Any]] = []  # `bases` events (copilot/telemetry/bases.py)
+        self.holds: dict[str, list[float]] = defaultdict(list)  # item -> seconds of each hold
 
     def emit(self, kind: str, /, **fields: Any) -> None:
         if kind == "superseded_human_command":
@@ -76,6 +77,8 @@ class RunStats:
                 self.supply_warn_loops.append(int(fields.get("loop", 0)))
         elif kind == "bases":
             self.base_samples.append(fields)
+        elif kind == "hold":
+            self.holds[str(fields.get("item"))].append(float(fields.get("seconds", 0.0)))
         elif kind == "kill_switch":
             self.kill_switch_offs += 1
             self.kill_switch_leases_left += int(fields.get("leases_left", 0))
@@ -171,6 +174,16 @@ class RunStats:
         }
         if self.base_samples:
             out["bases"] = bases_summary(self.base_samples)
+        if self.holds:  # money held for something (Steven, 2026-11-24: as short as possible)
+            out["holds"] = {
+                item: {
+                    "count": len(v),
+                    "mean_s": round(sum(v) / len(v), 2),
+                    "max_s": round(max(v), 2),
+                    "total_s": round(sum(v), 1),
+                }
+                for item, v in sorted(self.holds.items())
+            }
         if extra:
             out.update(extra)
         return out
@@ -228,6 +241,11 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"max {step['max']:.2f} ms over {step['n']} steps"
         )
     lines.extend(format_bases(summary.get("bases") or {}))
+    for item, h in (summary.get("holds") or {}).items():
+        lines.append(
+            f"  money held for {item}: {h['count']} times, mean {h['mean_s']} s, "
+            f"longest {h['max_s']} s"
+        )
     for behavior, report in sorted((summary.get("reports") or {}).items()):
         if isinstance(report, dict) and report.get("line"):  # a behavior's own (Zerg's queens)
             lines.append(f"  {behavior}: {report['line']}")

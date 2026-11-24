@@ -42,6 +42,7 @@ STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
 NEXT_POS = (0.01, 0.04)  # "Next: Barracks [B B] @16"
 MAKE_POS = (0.01, 0.08)  # "Make: Marauder [D] at Barracks"
+SAVE_POS = (0.01, 0.12)  # "Save 100: Pylon" while the copilot holds money (Steven, 2026-11-24)
 SHADOW_OFFSET = (0.0012, 0.0016)
 STATUS_COLOR = (0, 255, 0)
 STATUS_COLOR_OFF = (255, 80, 80)
@@ -79,6 +80,13 @@ def status_line(
     return line + " | voice:off" if muted else line
 
 
+def save_line(copilot: Copilot) -> str | None:
+    """ "Save 100: Pylon" for each hold of this step (ASCII: the race's labels), or None."""
+    if not copilot.holds:
+        return None
+    return "  ".join(f"Save {h.cost}: {copilot.coach.label(h.item)}" for h in copilot.holds)
+
+
 def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -> None:
     from sc2.position import Point3
 
@@ -113,6 +121,7 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
     for text, pos, color in (
         (copilot.coach.next_line, NEXT_POS, coach.color),
         (copilot.coach.make_line, MAKE_POS, coach.make_color),
+        (save_line(copilot), SAVE_POS, cfg.save_color),
     ):
         if text:
             shadow = (pos[0] + SHADOW_OFFSET[0] * 1.5, pos[1] + SHADOW_OFFSET[1] * 1.5)

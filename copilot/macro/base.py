@@ -13,10 +13,23 @@ The race's names (its worker, townhalls, supply building) come from its RaceProf
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.micro.base import BehaviorBase
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
+
+
+@dataclass(frozen=True)
+class Hold:
+    """Money a macro behavior holds this step, and what for (the screen's `Save 100: Pylon`)."""
+
+    who: str
+    item: str  # UnitTypeId name
+    cost: int  # what the item costs (minerals)
+    held: int  # what is held this step (less than cost while saving up)
+    since: float  # game seconds: when this hold began (it may last many steps)
 
 
 class Budget:
@@ -26,15 +39,42 @@ class Budget:
     longer both spend the same minerals in one step, which SC2 refused (the SCV order, never
     echoed: autotest 2026-11-23, deviation 74). Each step starts from nothing; a race's own
     behavior that spends (an overlord, a drone) takes from it too. Holds are per behavior: one
-    that asks again in the same step replaces its own hold."""
+    that asks again in the same step replaces its own hold.
+
+    Steven, 2026-11-24 ("如果前面想预留的钱, 结果被我不小心花掉了怎么办"; deviation 97): what a
+    behavior's hold is for (`describe`: auto_supply's is the race's supply building), so the
+    screen can show it (`holds`) and each hold's length is kept (`end_step`, `finished`). A hold
+    below the item's cost is saving up; a behavior may forbid that for a step (`allow_saving`:
+    auto_supply when the money is further off than macro.auto_supply.max_hold_s)."""
 
     def __init__(self) -> None:
         self._loop = -1
         self._held: dict[str, tuple[int, int]] = {}  # behavior id -> (minerals, gas) this step
+        self.items: dict[str, tuple[str, int]] = {}  # behavior id -> (item, its minerals)
+        self._no_saving: set[str] = set()  # this step: who may not hold less than its cost
+        self._since: dict[str, float] = {}  # who -> game seconds its current hold began
+        self.finished: list[tuple[str, str, float]] = []  # (who, item, seconds held)
+        self.last: dict[str, int] = {}  # who -> minerals it held when the last step ended
 
     def _start(self, snap: Snapshot) -> None:
         if snap.loop != self._loop:
-            self._loop, self._held = snap.loop, {}
+            self._loop, self._held, self._no_saving = snap.loop, {}, set()
+
+    def describe(self, who: str, item: str, cost: int) -> None:
+        """A hold by `who` is for `item`, which costs `cost` minerals."""
+        self.items[who] = (item, cost)
+
+    def allow_saving(self, snap: Snapshot, who: str, allowed: bool) -> None:
+        """This step, may `who` hold less than its item's cost (save up)?"""
+        self._start(snap)
+        if allowed:
+            self._no_saving.discard(who)
+        else:
+            self._no_saving.add(who)
+            held = self._held.get(who)
+            cost = self.items.get(who, ("", 0))[1]
+            if held is not None and held[0] < cost:
+                del self._held[who]
 
     def left(self, snap: Snapshot, who: str = "") -> tuple[int, int]:
         """Minerals and gas not held this step by the other behaviors (not `who`)."""
@@ -47,13 +87,43 @@ class Budget:
 
     def take(self, snap: Snapshot, who: str, minerals: int, vespene: int = 0) -> bool:
         """Hold this much for `who` this step if it is there (replacing its earlier hold);
-        False, and no hold, when it is not."""
+        False, and no hold, when it is not, or when it is saving up and may not this step."""
         have_m, have_v = self.left(snap, who)
-        if have_m < minerals or have_v < vespene:
+        cost = self.items.get(who, ("", 0))[1]
+        saving = 0 < minerals < cost
+        if have_m < minerals or have_v < vespene or (saving and who in self._no_saving):
             self._held.pop(who, None)
             return False
         self._held[who] = (minerals, vespene)
         return True
+
+    def holds(self, snap: Snapshot) -> list[Hold]:
+        """The described holds of this step (none when nobody took anything this step)."""
+        if snap.loop != self._loop:
+            return []
+        out = []
+        for who, (minerals, _) in self._held.items():
+            if minerals <= 0 or who not in self.items:
+                continue
+            item, cost = self.items[who]
+            out.append(Hold(who, item, cost, minerals, self._since.get(who, snap.time)))
+        return out
+
+    def end_step(self, snap: Snapshot) -> list[tuple[str, str, float]]:
+        """After every behavior looked this step: holds that began, those that ended
+        ((who, item, seconds), also kept in `finished`), and what each one holds (`last`,
+        read in the next step: auto_supply's money the human may spend)."""
+        now = {h.who: h for h in self.holds(snap)}
+        ended = []
+        for who in list(self._since):
+            if who not in now:
+                item = self.items.get(who, ("?", 0))[0]
+                ended.append((who, item, round(snap.time - self._since.pop(who), 2)))
+        for who in now:
+            self._since.setdefault(who, snap.time)
+        self.last = {who: h.held for who, h in now.items()}
+        self.finished += ended
+        return ended
 
 
 class MacroBase(BehaviorBase):

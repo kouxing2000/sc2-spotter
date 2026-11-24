@@ -67,6 +67,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.gas",
         "each race: a new gas building gets 3 workers; your take-off is held; 5/3 goes back to 3",
     ),
+    "money": (
+        "scenarios.money",
+        "Protoss: you spend the pylon money it saves: said 1-2x, built; Terran: not held, silent",
+    ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
     "protoss_macro": (

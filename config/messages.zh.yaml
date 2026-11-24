@@ -18,6 +18,7 @@ reminders:
   gas_short: 气矿缺农民
   supply_soon: 快卡人口了
   supply_blocked: 卡人口！
+  money_taken: "钱被用了，先补{name}"   # Steven: the money held for supply was spent
   repair: 有建筑受伤，记得修
   # the coach (section 8)
   idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
