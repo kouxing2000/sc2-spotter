@@ -6,6 +6,8 @@ fake game."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from fakes import Game, config, observed, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
@@ -137,6 +139,40 @@ def test_auto_worker_trains_none_for_a_base_running_dry() -> None:
         own, loop=260, minerals=200, supply=(12, 23), mineral_fields=FIELDS, mineral_left=left(1500)
     )
     assert dry.target(full) == 16
+
+
+def test_mined_out_bases_count_no_workers_and_never_fall_back_to_16() -> None:
+    """The per_base fallback (16 a townhall) is for a game that reports nothing (tests).
+    A mined-out base counts 0 whether SC2 still says 16 (fields with nothing left) or 0
+    (fields gone): no workers trained for it (Zerg session, its deviation 131)."""
+    worker = AutoWorker(CFG.macro.auto_worker, TERRAN)
+    shared(worker)
+    own = [hall(MAIN, (30.0, 30.0), 12), *miners(MAIN_FIELDS, 1, 12, 28.0)]
+
+    def at(loop: int, contents: dict[int, int], fields: dict[int, tuple[float, float]]) -> Snapshot:
+        return snapshot(
+            own,
+            loop=loop,
+            minerals=200,
+            supply=(12, 23),
+            mineral_fields=fields,
+            mineral_left=contents,
+        )
+
+    empty = at(200, left(0, 1500), FIELDS)  # SC2 still says 16, nothing left
+    assert worker.bases.need(empty, own[0]) == 0
+    assert worker.target(empty) == 0
+    worker.find_triggers(empty)
+    assert worker.find_triggers(at(230, left(0, 1500), FIELDS)) == []
+    gone = [replace(own[0], ideal_harvesters=0), *own[1:]]  # SC2: 0, the fields are gone
+    s = snapshot(gone, loop=260, mineral_fields=NATURAL_FIELDS, mineral_left=left(0, 1500))
+    assert worker.target(s) == 0
+    refinery = unit(500, "REFINERY", pos=(36.0, 30.0), is_structure=True, ideal_harvesters=3)
+    with_gas = snapshot([*gone, refinery], loop=262, mineral_fields=NATURAL_FIELDS)
+    assert worker.target(with_gas) == 3  # its gas still counts
+    # a game that reports nothing at all (no ideal, no field known): 16 a townhall
+    bare = snapshot([replace(own[0], ideal_harvesters=0)], loop=264)
+    assert worker.target(bare) == 16
 
 
 def test_a_drying_base_sends_its_extra_to_a_base_with_room() -> None:

@@ -68,19 +68,22 @@ class AutoWorker(MacroBase):
     def target(self, snap: Snapshot) -> int:
         """The townhalls' and refineries' ideal_harvesters (0 once mined out), a drying base
         counted at its need (one worker per idle_worker.minerals_per_worker minerals left,
-        copilot/macro/bases.py: Steven, 2026-11-24, "不用补过多的农民"); without that number (it
-        is 0 everywhere), per_base / per_gas."""
+        copilot/macro/bases.py: Steven, 2026-11-24, "不用补过多的农民"). per_base / per_gas
+        only when the game gives none of that: SC2's ideal is 0 everywhere and no mineral
+        field is known (tests). A mined-out base counts 0, its need 0 too (deviation 160)."""
         c, gas = self.worker_cfg, self.gas_buildings
-        ideal = 0
+        need = reported = 0
         for u in snap.own.values():
             if u.build_progress < 1.0:
                 continue
             if u.type_name in self.trains:
-                ideal += self.bases.need(snap, u)
+                need += self.bases.need(snap, u)
+                reported += u.ideal_harvesters
             elif u.type_name in gas:
-                ideal += u.ideal_harvesters
-        if ideal > 0:
-            return min(c.max_workers, ideal)
+                need += u.ideal_harvesters
+                reported += u.ideal_harvesters
+        if reported > 0 or snap.mineral_fields:
+            return min(c.max_workers, need)
         gases = sum(1 for u in snap.own.values() if u.type_name in gas and u.build_progress >= 1.0)
         return min(c.max_workers, c.per_base * len(self.halls(snap)) + c.per_gas * gases)
 
