@@ -1,0 +1,33 @@
+# Example: TvZ reaper expand into 3 barracks, bio with medivacs (Steven chose examples first).
+# Change it, or copy it under a new key for your own build.
+name: "人族打虫族：死神开矿三兵营（示例）"
+key: 3rax
+race: terran
+vs: [zerg]
+description: "TvZ reaper expand, 3 barracks bio, then medivacs (example)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 22, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 24, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 25, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 28, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 30, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 32, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 36, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 38, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
+  - { supply: 40, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 44, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 50, item: STARPORT, say: 星港, label: Starport }
+army:
+  MARINE: 12
+  MARAUDER: 3
+  MEDIVAC: 2
+armies:
+  bio: { MARINE: 12, MARAUDER: 3, MEDIVAC: 2 }
+  mines: { MARINE: 10, MARAUDER: 2, MEDIVAC: 2, WIDOWMINE: 3 }

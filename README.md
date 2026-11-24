@@ -2,7 +2,7 @@
 
 在 Mac 上本地运行的星际争霸 II 副驾驶：人和 bot 同时控制同一方，bot 只在触发条件出现时短暂接管单个兵做微操，人一下命令就交还；另外用中文语音提示运营。只用于 python-sc2 启动的本地对电脑局，所有状态和指令都走 Blizzard 官方 bot API。完整设计见 [`docs/design.md`](docs/design.md)。
 
-**当前阶段：Phase 0（验证 spike）。** 已有 `copilot preflight` 和七个 spike（S1–S7）；`play` 和 `scenario` 在 Phase 1 加入。
+**当前阶段：Phase 2（其余微操行为、控制面、自动运营）代码已完成，等闸门 G2 的人工部分。** Phase 1 的闸门 G1 在 2026-11-22 通过。 已有 `copilot preflight`、`play`、`scenario banelings` 和七个 spike（S1–S7）。进度见 [`docs/progress.md`](docs/progress.md)。
 
 **已暂停（2026-11-21）。** 这台 Mac 上的 StarCraft II 5.0.17 开不了 bot API，闸门 G0 是 BLOCKED。同一 build 的 Windows 版里有 API 的代码，计划在一台 Intel Mac 上用 Boot Camp 装 Windows 10 继续：装机步骤见 [`docs/manual-test.md`](docs/manual-test.md) 的“Windows 环境准备”，证据和恢复计划见 [`docs/progress.md`](docs/progress.md)。
 
@@ -67,15 +67,32 @@ uv run copilot spike s1     # 运行其中一个
 
 退出码：`0` 运行完成且结论不是 FAIL；`1` 对局出错或结论为 FAIL；`3` 环境缺东西（没有启动游戏）。
 
-## 6. 权限（S6 和之后的热键）
+## 6. 运行副驾
+
+```bash
+uv run copilot play --vs zerg --difficulty Medium      # 对电脑打一局（realtime），结束时打印摘要
+uv run copilot scenario banelings --compare            # 10 个陆战队对 4 个毒爆，拉散开 / 关各 5 次（闸门 G1）
+uv run copilot scenario banelings --compare --gap 6    # 毒爆从 6 格外冲来（默认 4）
+uv run copilot scenario banelings --drill              # realtime 练习：在你的基地外练抢回
+uv run copilot scenario storm --trials 5               # 敌方闪电风暴，effect_dodge 4 帧内躲
+uv run copilot scenario lowhp --trials 5               # 残血陆战队后撤（low_hp_retreat）
+uv run copilot scenario blink --trials 5               # 残血追猎闪回（blink_back，神族）
+uv run copilot scenario macro                          # 空闲农民、自动补给站、自动修理
+```
+
+游戏里：鼠标前侧键（mouse5）开关副驾，后侧键（mouse4）静音；聊天命令 `!on`、`!off`、`!split off`、`!supply remind`、`!status` 等见 [`docs/manual-test.md`](docs/manual-test.md)。
+
+配置在 [`config/default.yaml`](config/default.yaml)，`--config my.yaml` 只需写要改的键。每局的证据在 `runs/<时间>/`：`events.jsonl`、`summary.json`、`config.snapshot.yaml`、`replay.SC2Replay`。
+
+## 7. 权限（S6 和之后的热键）
 
 `s6` 用 pynput 监听全局按键和鼠标。在「系统设置 → 隐私与安全性」里，把运行命令的终端 App（Terminal、iTerm 等）同时加入「辅助功能」和「输入监控」，然后退出并重新打开终端。缺权限时 `s6` 在启动游戏前以退出码 3 结束，并说明要开哪一项。
 
-## 7. 开发检查
+## 8. 开发检查
 
 ```bash
 uv run ruff check .
-uv run mypy copilot spikes
+uv run mypy copilot spikes scenarios
 uv run pytest
 ```
 

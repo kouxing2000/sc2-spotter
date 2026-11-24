@@ -47,28 +47,29 @@
 
 ## S3 人类动作可见性
 
-- 命令：`uv run copilot spike s3`
-- 时长：72 秒
+- 命令：`uv run copilot spike s3`（Windows 上用 `C:\Users\flash\.local\bin\uv.exe run copilot spike s3`）
+- 时长：177 秒（约 3 分钟）
 - 目的：确定人类命令能不能从观测里看到（结论 a / b / c），以及 bot 自己的 raw 指令会不会混进来。
 
-先通读下面这张时间表。每个步骤只有 6 秒，在当前步骤时间内做完，屏幕上同时会显示下一步要做什么。
+先通读下面这张时间表。开头有 15 秒准备时间。之后每一步之前有 4 秒暂停：屏幕上显示橙色的 `S3 PAUSE` 和下一步要做什么，这段时间里手不要动。暂停里的操作只算进 `pause`，不算进任何一步。每一步有 12 秒，屏幕上显示黄色的 `S3 STEP n/10` 和 `DO: …`。终端里每换一个窗口也会打印一行同样的内容。
 
 | 步骤 | 游戏时间 | 窗口 | 要做的事 |
 | --- | --- | --- | --- |
-| 0 | 0:00–0:10 | `ready` | 准备：框选 2 个农民，按 Ctrl+1 |
-| 1 | 0:10–0:16 | `quiet` | 手离开键鼠，什么都不做（基线） |
-| 2 | 0:16–0:22 | `h_move_one` | 点选 1 个农民，右键点地面 |
-| 3 | 0:22–0:28 | `h_move_box` | 框选 3 个以上农民，右键点地面 |
-| 4 | 0:28–0:34 | `h_stop` | 保持这些农民选中，按 S（停止） |
-| 5 | 0:34–0:40 | `select_only` | 框选几个农民，不下任何命令 |
-| 6 | 0:40–0:46 | `h_train` | 点主基地，造 1 个农民 |
-| 7 | 0:46–0:52 | `h_attack_move` | 选 1 个农民，按 A，再左键点地面 |
-| 8 | 0:52–0:58 | `bot_only` | 手离开键鼠：这一步由 bot 自己移动一个农民 |
-| 9 | 0:58–1:04 | `h_group` | 点主基地，按 1，再右键点地面 |
-| 10 | 1:04–1:10 | `h_queue` | 选 1 个农民，按住 Shift 右键点两个不同的位置 |
+| 准备 | 0:00–0:15 | `ready` | 框选 2 个农民，按 Ctrl+1 |
+| 1 | 0:19–0:31 | `quiet` | 手离开键鼠，什么都不做（基线） |
+| 2 | 0:35–0:47 | `h_move_one` | 点选 1 个农民，右键点地面 |
+| 3 | 0:51–1:03 | `h_move_box` | 框选 3 个以上农民，右键点地面 |
+| 4 | 1:07–1:19 | `h_stop` | 保持这些农民选中，按 S（停止） |
+| 5 | 1:23–1:35 | `select_only` | 框选几个农民，不下任何命令 |
+| 6 | 1:39–1:51 | `h_train` | 点主基地，造 1 个农民 |
+| 7 | 1:55–2:07 | `h_attack_move` | 选 1 个农民，按 A，再左键点地面 |
+| 8 | 2:11–2:23 | `bot_only` | 手离开键鼠：这一步由 bot 自己移动一个农民 |
+| 9 | 2:27–2:39 | `h_group` | 点主基地，按 1，再右键点地面 |
+| 10 | 2:43–2:55 | `h_queue` | 选 1 个农民，按住 Shift 右键点两个不同的位置 |
 
 要点：
 
+- 每一步只做一次，做完就停手，等下一次暂停。
 - 漏了或做错了某一步，就等它结束后整个重跑一次，这样每个窗口里只有那一种操作。
 - 用默认快捷键：S 是停止，A 是攻击移动，Ctrl+数字编队。
 
@@ -115,28 +116,49 @@
 
 - 命令：`uv run copilot spike s6`
 - 时长：2 分钟
-- 目的：游戏在前台时，pynput 能否收到 F13–F16 和鼠标侧键；这些键会不会触发游戏自身功能；`say -v Tingting` 播放时游戏是否卡顿。
+- 目的：游戏在前台时，pynput 能否收到 F13–F16 和鼠标侧键；这些键会不会触发游戏自身功能；中文语音播放时游戏是否卡顿。语音在 Mac 上是 `say -v Tingting`，在 Windows 上是 SAPI 的中文语音（例如 Microsoft Huihui Desktop），由 PowerShell 播放。
 
-**先做一次的准备**
+**先做一次的准备（Mac）**
 
 1. 系统设置 → 隐私与安全性 → 辅助功能：打开你运行命令的终端 App（Terminal 或 iTerm 等）。
 2. 系统设置 → 隐私与安全性 → 输入监控：同一个终端 App 也打开。
 3. 退出并重新打开这个终端。缺权限时，spike 在启动游戏前会以退出码 3 结束，并说明要开哪一项。
 4. 用 Logitech Options+ 之类的鼠标软件给侧键改过功能的话，先不用改回来。spike 会记录侧键实际发出的是什么。
 
+**先做一次的准备（Windows）**
+
+1. 装中文语音（要管理员权限）：设置 → 时间和语言 → 语言。
+   - “中文(中华人民共和国)”已经在首选语言列表里（2026-11-22 查过），但系统里还没有中文语音：点它 → “选项”，在语音（“语音”或“文本到语音转换”）那一项点“下载”。
+   - 列表里没有中文的话：“添加首选语言” → 中文（简体，中国），勾选“文本到语音转换”，取消勾选“设置为我的 Windows 显示语言”。
+2. 在 PowerShell 里进入仓库目录，运行 `uv run copilot spike s6`。游戏启动前，S6 的 preflight 会：
+   - 打印 `[s6] this process is elevated` 或 `not elevated`。终端不需要“以管理员身份运行”：spike 启动的 SC2 和它是同一个权限级别。
+   - 检查键盘和鼠标的全局监听能否运行。Windows 上不需要隐私权限。
+   - 打印用的中文语音，例如 `[s6] voice: Microsoft Huihui Desktop (zh-CN)`，再用同一条命令静音试读一句。
+   - 没有可用的中文语音时，以退出码 3 结束，并说明怎么装。如果它说中文语音只有 OneCore 版本（System.Speech 用不了），先停下，把这段话原样记进 `docs/spike-results.md` 的 S6 小节，不要手动改注册表。
+3. 鼠标软件同 Mac 第 4 条：改过侧键的功能也先不用改回来。
+4. 键盘：F13–F16 要用带这几个键的外接键盘，MacBook Pro 自带的键盘没有。Boot Camp 的键盘驱动可能把 Apple 键盘的 F13–F15 换成 Print Screen、Scroll Lock、Pause，这时它们出现在 `other_inputs_seen` 里（`print_screen`、`scroll_lock`、`pause`）。SC2 可能把 Print Screen 当截图键、Pause 当暂停键，按的时候注意游戏有没有截图或暂停。
+
 **步骤**
 
 5. 运行命令，点一下游戏窗口让它获得焦点。
 6. 依次按下面的键，每个键之间停 2 秒：F13、F14、F15、F16、鼠标后侧键（mouse4）、鼠标前侧键（mouse5）。
-   - 每收到一个，终端打印一行，并播报“收到 F13”“收到 侧键四”等。
+   - 每收到一个，终端打印一行，并播报“收到 F13”“收到 侧键四”等。Windows 上这一行末尾还有当时的前台程序，应该是 `foreground SC2_x64.exe`。
    - 左上角的 `Not seen yet:` 列表会逐个变短。
 7. 每按一个键，看游戏有没有反应：视角跳动、选中变化、弹出菜单、声音、编队变化等。
 8. 游戏时间 0:05 起，每 15 秒会播放一句较长的中文。播放时移动农民、滚动视角，感觉一下画面和操作有没有卡顿。
+   - Windows 上每句语音由一个新的 PowerShell 进程播放，按键后大约半秒到一秒才出声（PowerShell 启动和加载语音库）。这不算失败，要看的是游戏卡不卡。
 9. 2:00 游戏自动结束。
 
-**记录**：`target_keys_seen`、`mouse_buttons_seen`、`other_inputs_seen`（侧键没被识别成 mouse4/mouse5 时，看这里收到的是什么）、`say_popen_ms`、`step_interval_ms_speaking` 和 `step_interval_ms_silent`、`sc2_actions_within_0.5s_of_an_input`，以及你对“游戏有没有对这些键做出反应”和“播放时有没有卡顿”的判断。
+**记录**：`target_keys_seen`、`mouse_buttons_seen`、`other_inputs_seen`（侧键没被识别成 mouse4/mouse5 时，看这里收到的是什么）、`say_popen_ms`、`voice_exits`、`step_interval_ms_speaking` 和 `step_interval_ms_silent`、`sc2_actions_within_0.5s_of_an_input`，以及你对“游戏有没有对这些键做出反应”和“播放时有没有卡顿”的判断。
 
-**异常情况**：spike 进程意外退出（启动监听时或按键时），或 summary 里 `listeners_alive_after_1s` 有 `false`，就把终端里的报错完整复制到 `docs/spike-results.md` 的 S6 小节。
+- Windows 上再记：`voice`、`foreground_when_input_seen`（按键时的前台程序，应该都是 `SC2_x64.exe`）、`spike_elevated`、`sc2_elevated`、`uipi_risk`。
+- `voice_exits` 里应该只有 `"0"`（正常播完）和 `interrupted`（被下一句打断）。有别的退出码，说明那几句没有播出来。
+
+**异常情况**：
+
+- spike 进程意外退出（启动监听时或按键时），或 summary 里 `listeners_alive_after_1s` 有 `false`，就把终端里的报错完整复制到 `docs/spike-results.md` 的 S6 小节。
+- Windows：终端出现 `WARNING: SC2 elevated=...`，或 summary 里 `uipi_risk` 是 `true`，说明 SC2 以比 spike 高的权限运行，Windows 可能不把它前台时的按键交给 spike（UIPI）。把这一行复制下来。
+- Windows：终端出现 `voice line not started`，或 `voice_exits` 里有 `popen_error`，多半是 Windows Defender 拦下了 PowerShell 命令。看“Windows 安全中心 → 病毒和威胁防护 → 保护历史记录”，把记录和终端里的报错一起抄下来。
 
 ---
 
@@ -180,6 +202,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 1. 从 Blizzard 官网下载 Battle.net，登录后安装 StarCraft II。装好后从 Battle.net 启动一次游戏，进到主菜单再退出，确认游戏本身能正常运行。
 2. 安装 Git for Windows（git-scm.com/downloads/win）。有了它，Claude Code 用它自带的 Git Bash 执行命令；没有的话只能用 PowerShell。
 3. 安装 uv：打开 PowerShell，运行 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`。
+   - 在 Claude 桌面版里装时，uv 管理的 Python 不能放在 `AppData`：桌面版会把写进 `AppData` 的文件重定向到它自己的目录，`uv sync` 会失败。先设好用户环境变量 `UV_PYTHON_INSTALL_DIR`（例如 `C:\Users\<你>\.local\share\uv\python`），再跑 `uv sync`。原因见 `docs/progress.md` 的“Windows 环境准备”。
 4. 安装 Claude Code：在 PowerShell 里运行 `irm https://claude.ai/install.ps1 | iex`。
 5. 关掉 PowerShell 再打开一个新的，运行 `claude --version` 和 `uv --version`，都能打印版本号就装好了。
 6. 取出代码：在 PowerShell 里进入你想放代码的目录，运行 `git clone https://github.com/kouxing2000/sc2_assist.git`。这个仓库是私有的，第一次会弹出浏览器让你登录 GitHub。然后 `cd sc2_assist`，运行 `uv sync`。
@@ -194,6 +217,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
    - `TcpTestSucceeded : True`，而且 `HasExited` 是 `False`：API 端口开了。Mac 上就是卡在这一步。
    - `TcpTestSucceeded : False`，或者 `HasExited` 是 `True`（游戏已经退出，后面那行是退出码；Mac 上是 1）：把这个 PowerShell 窗口里的全部输出原样拷下来。
    - 最后运行 `Stop-Process -Id $p.Id` 关掉游戏（游戏已经退出时这一行会报错，不用管）。
+   - Battle.net 装的游戏语言不是英文时，第一次这样启动会先弹出“Preparing game data”窗口，下载约 3.6 GB 英文数据，速度可能只有 1 MB/s 左右。下载完之前端口不会开，不要点 Cancel。下完以后再启动，几秒钟端口就开了。见 `docs/progress.md` 的“Windows 环境准备”。
 9. 中文语音（S6 才用到，可以晚点装）：设置 → 时间和语言 → 语言 → 添加首选语言 → 中文（简体），勾选“文本到语音转换”，取消勾选“设置为我的 Windows 显示语言”（除非你想把系统界面也换成中文）。装好后系统里会有中文语音（例如 Microsoft Huihui）。
 10. 在 `sc2_assist` 目录里运行 `claude`，按提示在浏览器里登录，把第 8 步的结果告诉它。接下来按 `docs/progress.md` 的恢复计划走：先把 preflight 改成认 Windows，再跑 S1。preflight 现在只认 Mac，没改之前在 Windows 上跑 spike 会以退出码 3 结束，那不说明 Windows 没有 API，也不要去 Battle.net 里修复安装。
 
@@ -207,3 +231,336 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 4. 用管理员身份打开命令提示符，运行 `D:\setup.exe /product server`（`D:` 换成 ISO 的盘符）。窗口里会出现“Windows Server”字样，但装上的仍是 Windows 11。
 5. “更改安装程序下载更新的方式”选“暂时不”，然后选择保留个人文件和应用。升级过程中保持插电，不要按 Option。
 6. 升级完成后运行 `winver` 确认版本。硬件驱动有问题时，运行 U 盘里的 `WindowsSupport\BootCamp\Setup.exe`（没有 `WindowsSupport` 这一级就是 `BootCamp\Setup.exe`；U 盘根目录的 `setup.exe` 是 Windows 安装程序，不要运行它），选“修复”，再跑一遍 Apple Software Update 和 Windows 更新。
+
+---
+
+## Phase 1 — 闸门 G1 人工部分
+
+- 目的：
+  - 给一两个兵下命令，就能立刻把它抢回来。
+  - 给整组下命令（3 个兵以上），副驾不退出，接着帮忙，然后把兵交给你的命令（Steven 2026-11-22 定的，见 `docs/progress.md` 偏差第 35 条）。
+  - 真实对局里 `on_step` 的 p95 < 20 ms。
+- 共两步：A 是练习，约 3 分钟；B 是正常打一局，10–15 分钟。
+- 进度（2026-11-22）：闸门 G1 已通过。
+  - A、B 各跑过一次。之后改成“整组命令不抢回”，A 又按下面的新步骤重跑了一次（`runs/drill-banelings-20261122-124823`）。
+  - 结果见 `docs/progress.md` 的“Phase 1 — 闸门 G1 人工部分”和“Phase 1 — 闸门 G1 通过”。
+  - 下面的步骤留作以后改动副驾时复查用。
+- Phase 1 的代码在 worktree 里，还没合并，所以要在 worktree 目录里运行（它有自己的 `.venv`）。
+
+**准备**
+
+1. 打开 PowerShell，进入 worktree：`cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\heuristic-bell-b1821e`
+2. 运行 `C:\Users\flash\.local\bin\uv.exe run copilot preflight`，最后一行应该是 `result: READY`。
+3. 游戏窗口出现后先点一下窗口内部，让它获得焦点。
+
+**A. 练习（6 波，两波一组）**
+
+- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot scenario banelings --drill --gap 4`
+- 每波：
+  - 你主基地外大约 12 格（朝地图中央方向）出现 10 个陆战队，镜头会自动跳过去。
+  - 左上角黄字写着这一波做什么（`DRILL wave n/6`），有 8 秒准备时间。
+  - 然后 4 个毒爆冲过来。被副驾接管的陆战队身上有橙色圆圈和 `AI-split` 字样。最上面一行绿字是状态行：`Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2`。
+- 第 1、2 波（watch）：手不要动，只看。
+  - 带圈的陆战队应该躲开毒爆、互相散开，1 秒左右以后圆圈消失，副驾交还控制。
+- 第 3、4 波（single）：抢回一个兵。
+  - 圆圈一出现，只点选一个带圈的陆战队（单击它，不要框选），再右键地面。
+  - 圆圈应该马上消失（下一帧），这个兵照你的命令走。
+  - 之后大约 3 秒内，即使毒爆还在旁边，副驾也不会再接管它。
+  - 两个兵一起选中再下命令，也算抢回。
+- 第 5、6 波（group）：给整组下命令。
+  - 准备时间里先框选全部 10 个陆战队，等着。
+  - 圆圈一出现，就右键地面或者 A 键攻击移动，对整组下命令。
+  - 带圈的陆战队不会马上听你的：圆圈还在，它们继续躲毒爆。一般半秒左右，最多从圆圈出现算起 1.2 秒，圆圈消失后它们就去执行你的命令。
+  - 没带圈的陆战队马上照你的命令走。其中有的可能在你下令之后才被接管、出现圆圈：同样是先躲毒爆，再执行你的命令。
+- 其中一波，只点选一个带圈的陆战队，不下命令：圆圈应该还在，只选中不算抢回。
+- 6 波结束后，游戏自动退出，终端打印摘要。
+
+**A 要记的**
+
+- 终端每波一行：`survivors …, leases …, human overrides …, group orders kept …`。
+  - 第 3、4 波的 `human overrides` 应该大于 0。
+  - 第 5、6 波的 `group orders kept` 应该大于 0，`human overrides` 应该是 0（除非你在这两波里也单独点了一个兵）。
+- 摘要里的这些行：
+  - `overrides by signal: A n`（可能还有 `B n`）
+  - `group orders that kept a lease: …`
+  - `on_step: p50 … p95 …`
+  - 有没有 `human commands overwritten by a bot command …`
+- 运行目录（`runs\drill-banelings-<时间>`）。
+- 你的观察：
+  1. 第 3、4 波：单独下命令的兵有没有不听你的，或者 3 秒内又被副驾拉走？
+  2. 第 5、6 波：带圈的兵是不是躲完毒爆就去执行你的整组命令？有没有一直不听你的，或者圆圈消失后停在原地、跑回原来的地方？
+  3. 只点选、不下命令时，圆圈有没有消失？
+  4. 你的选中或编队有没有自己变？
+  5. 有没有卡顿？圆圈、标签、状态行能看清吗？
+
+**B. 正常打一局**
+
+- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
+- 像平常一样用人族打，多出一些陆战队。
+  - Medium 的电脑不一定会出毒爆（它的 build 是随机的）。没有毒爆时副驾不会接管任何兵，状态行一直是 `leased 0`。这一局照样有用：看 `on_step` 和副驾有没有干扰你。
+  - 出了毒爆的话，像 A 一样观察圆圈。单独点一两个带圈的兵下命令能马上抢回；对整组下命令，副驾会先躲完再交给你的命令。
+- 结束：赢、输，或者 F10 → Surrender。终端会打印 `Copilot post-game summary`。在终端按 Ctrl+C 也会写出摘要，不过 `error` 一栏会记成中断。
+
+**B 要记的**
+
+- 整个摘要块，尤其是：
+  - `on_step: p50 … p95 … max …`。闸门要求 p95 < 20 ms，后面写着 `ok` 或 `OVER the 20 ms budget`。
+  - `baneling_split` 的接管次数和 `human override %`。
+  - `ledger: … refused`（应该是 0）。
+  - 有没有 `group orders that kept a lease`、`human commands overwritten by a bot command …` 这两行。
+- 运行目录（`runs\<时间>`）。
+- 你的观察：副驾有没有动过你没想让它动的兵？状态行能不能看到？
+
+**失败时**
+
+- 单独下命令的兵不听你的，或者抢回后 3 秒内又被接管：抢回失败，G1 不通过。
+- 整组命令以后，带圈的兵过了 1.2 秒还不执行你的命令，或者去了别处：编组命令的处理有问题。
+- 遇到上面两种情况，把是第几波、大概在第几秒告诉 Claude，它会去对照 `events.jsonl`。
+- p95 ≥ 20 ms：把摘要原样贴过来。
+
+---
+
+## Phase 2 — 闸门 G2 人工部分
+
+- 目的（设计第 12 节）：
+  - 对 Medium / Hard 电脑实打 3 局。第 1 局已经打完（`runs/20261122-145250`）。Steven 不想再打整局，后两局改成两次沙盒（见 B，偏差 52）；
+  - kill switch 一按，副驾马上全部放手；
+  - 记下每个行为的抢回率，超过 30% 的要调参或者默认关掉。
+- 顺带确认 Phase 2 新加的东西：侧键、聊天命令、语音、三个自动运营行为。
+- 代码还在 worktree 里，在 worktree 目录里运行（准备步骤和 G1 一样）。
+
+**注意：自动运营默认是开着的。**
+
+- 副驾会把空闲的 SCV 派去采矿。
+- 快卡人口时，副驾会花 100 矿在主基地造补给站。
+- 会给 SCV 打开修理的自动施放。建筑或机械单位受伤时，会先用跟着部队的 SCV 修；没有的话，只在基地附近拉一个矿工去修，修完回去采矿。这要花矿，晶矿低于 50 时不修。
+- 不想要的话，在游戏里打 `!supply off`（或 `!supply remind`，只提醒）、`!work off`、`!repair off`。
+
+**A. 控制面检查（花 3 分钟）**
+
+- 在沙盒里做就行（B 的命令），不用开整局。
+- 开局时左上角的绿字状态行：`Copilot ON | dodge:on split:on retreat:on blink:on join:on | work:auto repair:auto supply:auto | leased 0`。
+
+   - Steven 的罗技 G602（2026-11-22 用 `copilot keytest` 查的）：G4 是 mouse5（开关副驾），G5 是 mouse4（语音静音）。换了鼠标或改了罗技的配置，再跑一次 `copilot keytest` 看。
+
+1. 按鼠标前侧键（mouse5）：听到“副驾关闭”，状态行变红，显示 `Copilot OFF`，带圈的兵马上没有圈。再按一次：听到“副驾开启”。
+2. 按鼠标后侧键（mouse4）：静音，状态行末尾出现 `| voice:off`。这时再按 mouse5，应该没有声音，但状态行照样变。再按一次 mouse4：听到“语音开启”。
+3. 按 Enter，逐条打下面这些聊天命令，每条后面是应该听到的话：
+   - `!split off`：“拉散关”
+   - `!split on`：“拉散开”
+   - `!status`：播报所有开关
+   - `!supply remind`：“自动补给站：提醒”。之后快卡人口时，副驾不再自己造补给站，只说“快卡人口了”。
+   - `!supply auto`：“自动补给站：自动”
+   - `!join off`：“参战关”；`!join on`：“参战开”
+   - `!foo`：“命令没听懂”
+4. 看自动运营：
+   - 一个 SCV 自己闲下来 6 秒左右（比如造完建筑），会被派去采矿（身上会闪一下绿色的 `AI-work`）。造完补给站的 SCV 不等，马上回去。你自己把它走到某处、按停止或 hold 的 SCV，60 秒内副驾不会派走它，方便你先走过去再下造建筑的命令；
+   - 快卡人口时，主基地里会有一个 SCV 带着浅蓝的 `AI-supply` 去造补给站，造完回去采矿。
+   - 打起来时，附近空闲的部队（12 格内，5 秒内你没碰过的）会自己 attack-move 加入，身上闪一下粉色的 `AI-join`。你下了 hold 的、架起来的坦克不会动。
+   - 拉一两个 SCV 跟着坦克或其他机械单位走：它们停下来时不会被派回去采矿，坦克受伤时它们会去修（黄色的 `AI-repair`）。基地里的建筑受伤时，会有一个矿工过去修，修完回去采矿。
+
+**B. 沙盒：开局就有部队，敌人一波一波来（代替后两局，每次 5–8 分钟）**
+
+- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot scenario sandbox`
+- SC2 的 API 不能读存档，所以用调试命令直接摆出一个中期的局面：
+  - 主基地前面：16 个陆战队、4 个掠夺者、2 辆坦克、1 架医疗运输机，外加 3 个空闲的 SCV（给你带着坦克走）。
+  - 5000 矿和 5000 气；开局送 5 个补给站，人口够用。
+- 30 秒后来第一波，之后每 40 秒一波，从地图中间方向冲向你的部队。三种轮流：
+  1. 10 只跳虫 + 8 只毒爆：看拉散（橙色 `AI-split`）。
+  2. 4 只蟑螂 + 2 只破坏者：破坏者每 4 秒往你部队中间放一次腐蚀胆汁，看躲技能（`AI-dodge`）。
+  3. 4 只刺蛇 + 8 只跳虫。
+  - 每波都能看到：残血的兵后撤（`AI-retreat`），附近空闲的兵加入（粉色 `AI-join`），坦克受伤时跟着的 SCV 去修（黄色 `AI-repair`）。
+- 左上角黄字显示下一波还有几秒。
+- 结束：F10 → Surrender（认输）。结果会显示 Defeat，这是正常的。20 分钟后也会自动结束。终端照常打印 `Copilot post-game summary`。
+- 做两次。每次至少打 5 波，下面这些都做到：
+  1. A 的控制面检查（第一次做就行）。
+  2. 波次来的时候正常指挥。想抢回就单独点一两个兵下命令，马上拿回来；对整组下命令的话，副驾会躲完再执行你的命令。
+  3. 副驾正在接管、兵身上有圈的时候，按一次 mouse5（G4）：所有圈应该当场消失。再按一次打开。
+  4. 拉 1–2 个空闲的 SCV 跟着坦克走：坦克停下时它们不会被派回去采矿，坦克受伤时它们去修。
+  5. 把一个 SCV 走到空地上停着：60 秒内不会被派去采矿。
+  6. 给后排几个兵下 hold：打起来时它们不会被 `AI-join` 拉走。
+- 想先少打几波试试：`... scenario sandbox --waves 2`，打完 2 波、敌人清完 15 秒后自己结束。
+
+**要记的**
+
+- 每次的摘要块，尤其是：
+  - 每个行为的接管次数和 `human override %`。超过 30% 的会被标出来（`<-- over 30%`）。
+  - `on_step` 的 p95（要 < 20 ms）。
+  - `kill switch: turned off N times, leases left in that frame: 0`：按下 mouse5 的那一帧还剩几个租约，要是 0。不是 0 会标 `<-- G2 FAIL`。
+  - `overrides by signal`。
+  - 有没有 `human commands overwritten …` 这一行。
+- 运行目录（`runs\<时间>`）。
+- 你的观察：
+  1. kill switch（mouse5）一按，副驾是不是马上全部放手了？
+  2. 哪个行为干扰了你：动了你不想让它动的兵、把你故意停着的 SCV 派走了、把跟着坦克的 SCV 派回去采矿、补给站造的位置或者时机不对、修理花的矿太多？
+  3. 语音太多还是太少？
+  4. A 里的每条命令和按键，有没有不对的？
+
+**失败时**
+
+- kill switch 按下后还有兵带着圈，或者副驾还在动兵：G2 不通过。记下大概是第几分钟。
+- 哪个行为的抢回率超过 30%：把摘要贴过来，Claude 会调这个行为，或者把它默认关掉（设计第 12 节）。
+
+
+## Phase 3 — 闸门 G3 人工部分
+
+- 目的（设计第 12 节）：实打一局，确认两件事：
+  1. 播报的频率可以接受；
+  2. 卡人口的提醒比真正卡住早至少 5 秒。
+- 顺带确认 Steven 要的：提醒下一步时一起说快捷键，画面上也显示。
+- 代码还在 worktree 里，在 worktree 目录里运行（准备步骤和 G1 一样）。
+
+**命令**
+
+- `C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium --build 211`
+- `--build` 是教练跟的 build order，用的是示例 `builds/terran/211.yaml`（key `211`，人族 2-1-1）。不加 `--build` 的话，只有通用的提醒，没有“下一步”。
+
+**开局先在聊天里打 `!supply remind`**
+
+- 原因：自动补给站开着（auto，默认）的时候，教练不播卡人口的提醒，这是你要的。可这样 G3 的第 2 条就测不了。
+- 打了以后，副驾不再自己造补给站，补给站要你自己造。教练会提醒：
+  - 快卡人口时说“快卡人口了”；
+  - 卡住时说“卡人口！”；
+  - build 里的补给站步骤也会说：“下一步：补给站，B S”。
+- 至少打 6–8 分钟、自己造几个补给站以后，想换回来可以打 `!supply auto`。赛后摘要只统计 remind 期间的卡人口。
+
+**会听到的**（文案都在 `config/messages.zh.yaml`）
+
+| 规则 | 什么时候 | 说什么 |
+| --- | --- | --- |
+| `build_next` | build 的下一步还差 2 人口或 10 秒以内，每步说一次 | “下一步：兵营，B B” |
+| `build_behind` | 这一步到点 15 秒还没开始 | “落后了：兵营”，再慢慢说“B B” |
+| `supply_soon` | 剩余人口 ≤ 3（人口上限 31 以后是 ≤ 6），也没有补给站在造，8 秒最多一次 | “快卡人口了” |
+| `supply_blocked` | 卡住了，5 秒最多一次 | “卡人口！” |
+| `idle_production` | 兵营 / 工厂 / 星港空闲 3 秒，钱也够造兵。说该造什么兵，按 build 里 `army:` 的份额选 | “兵营空闲：造掠夺者”，再慢慢说“D” |
+| `worker_idle` | 主城空闲 3 秒，农民不够（每矿 16 + 每气 3，最多 70），10 秒最多一次 | “补农民” |
+| `bank_minerals` | 晶矿超过 600 持续 5 秒，15 秒最多一次 | “晶矿多了，花钱” |
+| `energy_ready` | 轨道指挥部能量 ≥ 50，12 秒最多一次 | “可以扔矿骡” |
+
+- 一次只说一句，两句开头之间至少隔 2.5 秒。
+- 快捷键在话后面单独说，说得慢，一个键一个键地说。
+- 同一条提醒你一直没理，每次重复都等得更久（10 秒、20 秒、40 秒，最多 60 秒）；你处理了以后从头算。
+- 卡人口 > 落后了 > 快卡人口 > 其他。优先级高的一句会打断正在说的那句。
+- 排队超过 5 秒的话不再说（可能已经不对了）。
+- 左上角状态行下面是一行大一点的白字：`Next: Barracks [B B] @16`。落后了会加 `BEHIND`，build 做完显示 `Build done`。
+- 再下面一行黄字，出现 10 秒：`Make: Marauder [D] at Barracks`，就是该造的兵。
+
+**快捷键要你核实**（SC2 默认的 Standard 布局，都还没在游戏里验证过）
+
+- 造建筑：先选 SCV。
+- 升级、挂件、研究：先选那个建筑。研究兴奋剂、战斗盾要选科技挂件。
+
+| build 里的步骤 | 教练说的键 | 先选中 |
+| --- | --- | --- |
+| 补给站 | B S | SCV |
+| 兵营 | B B | SCV |
+| 气矿 | B R | SCV |
+| 升轨道 | O | 指挥中心 |
+| 开分矿 | B C | SCV |
+| 重工厂 | V F | SCV |
+| 兵营反应堆 | C | 兵营 |
+| 星港 | V S | SCV |
+| 兵营科技挂件 | X | 兵营 |
+| 兴奋剂 | T | 科技挂件 |
+| 工程站 | B E | SCV |
+| 步兵攻击一级 | E | 工程站 |
+| 战斗盾 | C | 科技挂件 |
+
+- 哪个不对，记下“步骤名 + 正确的键”。键表在 `config/default.yaml` 的 `coach.hotkeys`。
+
+**太吵的话**
+
+- `!coach off`：关掉所有教练提醒（会说“教练关”，状态行出现 `| coach:off`）。开关、模式切换的播报照常。`!coach on` 再打开。
+- G5（mouse4）：所有声音都静音。
+- 某一条太频繁：告诉 Claude 是哪条，调它的冷却时间，或者单独关掉（`coach.<规则>.enabled: false`）。
+
+**要记的**
+
+- 赛后摘要里的三行：
+  - `coach: N lines spoken (...)`：每条规则说了几次；
+  - `build: X/16 steps done`；
+  - `supply warnings: K of M blocks warned >= 5 s ahead (leads: ...)`：每次卡人口之前，提前多少秒提醒的。G3 要每次都 ≥ 5 秒。
+- 运行目录（`runs\<时间>`）。
+- 你的感受：
+  1. 播报频率能不能接受？哪条太多、哪条太少、哪条没用？
+  2. 卡人口之前有没有及时提醒？
+  3. 快捷键哪个不对？
+  4. “下一步”的时机合不合适，太早还是太晚？
+
+**失败时**
+
+- 某次卡人口没有提前 5 秒提醒（摘要里 lead 小于 5 或是 none）：把摘要贴过来，Claude 会调 `supply_soon` 的阈值。
+- 你觉得太吵、没法接受：说哪几条，Claude 调冷却或默认关掉，再打一局。
+
+
+**自动编队（G3 下一局一起看，Steven 2026-11-22 要的）**
+
+- 默认开着：有新的部队单位出来时，副驾把所有部队设成编队 1。
+- 编队 9 会被拿来临时存你的选中，原来编在 9 里的东西会没了。
+- 你什么都没选中时它会等，等你选中自己的单位以后再编。
+- 要看的：
+  1. 按 1：是不是所有部队都在里面，新造的兵也在？
+  2. 编的那一下，你正在选中的东西有没有被换掉？操作有没有被打断？有没有奇怪的声音或画面？
+  3. 控制组栏里多出来的编队 9 碍不碍事？
+- 不想要：聊天 `!group off`。
+- 赛后摘要里有一行 `auto group: army put in the group N times`。
+
+
+**第二局以后加的（2026-11-22）**
+
+- 自动造农民：主城空闲半秒就造一个 SCV，直到每矿 16 + 每气 3（最多 70）。这时教练不再说“补农民”。不想要：`!scv off`（或 `!scv remind`，只提醒）。
+- 自动补给站开局以后会同时造 2–3 个，按你出兵的速度提前造。
+- 教练：空闲建筑、补农民、钱多、能量这四类提醒，每分钟最多 6 句。
+- 游戏文字换成了中文（`Documents\StarCraft II\Variables.txt` 改成 zhCN，备份是 `Variables.enUS-backup-20261122.txt`）。要改回英文，把备份改回原名。
+- 要看的：
+  1. 画面上的文字是不是中文了？
+  2. 中后期还卡不卡人口？摘要里的 `supply blocked` 一行。
+  3. 主城有没有一直在造 SCV？它造 SCV 的时候，你升轨道是不是还顺手（排在后面）？
+
+
+**选 build（2026-11-22）**
+
+- `copilot builds`：看有哪些 build。
+- `copilot play --vs zerg`：不加 `--build`，人族打虫族就跟 `3rax`；打神族 `111`；打人族 `211`。`--build none`：不跟 build。
+- 游戏里试：
+  1. `!build list`：听到“可选的开局：211，111，3rax”，画面上有一行 `Builds: ...`。
+  2. 打到一半 `!build 211`：已经造好的步骤不再提醒，从下一步接着说。
+  3. `!army list`，再 `!army mech`：之后兵营 / 工厂空闲时，建议的兵换成机械化那一套。
+- 这三个 build 都是示例。你自己的 build：复制一个文件，改 `key`、`name`、`steps`、`army`，放进 `builds/` 就能用。
+
+
+## 早上的清单（Steven，2026-11-23）
+
+昨晚你不在，能自动测的都测了：`scenario cocontrol` 测抢回，`copilot autotest` 无人值守打整局，见 `docs/progress.md` 的“测试工具”一节。下面这些只有你能判断。闸门都还记成“自动测试通过，等 Steven 确认”。
+
+**0. 先批准提交**
+
+- 第 1 步（每个种族一套文件）和测试工具都还没提交：会话的权限检查拦下了 `git commit`。
+- 你看过以后，在分支 `claude/heuristic-bell-b1821e` 的那个会话里说“提交”就行。
+
+**1. 每个种族打一局**
+
+- 人族：`C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
+  - 不加 `--build`：人族打虫族跟 `3rax`。
+- 神族、虫族：等那两个会话做完，`play --race protoss` / `--race zerg`。
+  - 现在会直接报“not supported yet”，退出码 2。
+- 别的会话正在跑游戏时，`play` 会以退出码 4 结束，并说是谁在跑。等一下再开。
+
+**2. 只能凭感觉的**
+
+- 卡不卡：打的时候有没有顿一下（on_step 的数字看摘要，但感觉要你说）。
+- 看得清吗：Next / Make 两行字、状态行、单位头上的标签。
+- 副驾有没有碍事：
+  - 抢回来的单位有没有又被拉走；
+  - 编队命令（三个以上单位一起）有没有被打断；
+  - 自动编队有没有把你的选择弄乱；
+  - 语音是不是太吵。
+- 你自己做一遍抢回练习（单个抢回、编队命令、只选择不下命令），看跟 `cocontrol` 测的是不是一样。
+- 游戏聊天里的中文“下一步：兵营 [B B]”（2026-11-23 加的）：看得清吗？太多或者挡视线的话，配置里 `coach.chat_next: false` 就关掉。
+
+**3. G3 还差的一项：提前 5 秒提醒卡人口**
+
+- 开局在聊天里打 `!supply remind`：自动补给站只提醒，不自己造。
+- 故意晚造补给站。
+- 看“快卡人口了”是不是在真卡住（0 人口）之前至少 5 秒说的。
+- 赛后摘要里有一行 `supply warnings: ... warned >= 5 s ahead (leads: ...)`。

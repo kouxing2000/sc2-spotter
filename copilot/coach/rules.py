@@ -1,0 +1,479 @@
+"""The coach (section 8): rules over the Snapshot every `interval_s`, each with its own cooldown;
+what fires goes to the voice queue with the rule's priority. It only talks, never commands.
+
+Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
+  supply_blocked   0 supply left (cap < 200)
+  build_behind     the build's current step due for > behind_s
+  supply_soon      supply left <= 3 early / 6 later, no supply building on the way
+  idle_production  a production building idle > idle_s and the cheapest unit affordable
+  worker_idle      a townhall idle > idle_s and fewer workers than the target
+  bank_minerals    minerals > 600 for 5 s
+  energy_ready     a caster (orbital command) with >= 50 energy (messages `energy`)
+  build_next       the build's current step within 2 supply or 10 s (once per step)
+Priorities (section 8): supply_blocked > build_behind > supply_soon > the rest.
+
+Steven, 2026-11-22 (Phase 3 requirements in docs/progress.md):
+  - supply_soon / supply_blocked stay quiet while auto_supply is on auto, and the build's
+    depot steps are left to auto_supply (counted as done, not announced)
+  - build_next / build_behind say the hotkeys too, from `coach.hotkeys`; the voice says them
+    after the words, slowly, one by one (G3 game: "it is too fast")
+  - idle_production says which unit to make (G3 game: "it didn't tell me which army I should
+    build"): of the units the idle building can make now (tech lab, required building,
+    affordable), the one furthest below its share in the build's `army:` (or `coach.army`);
+    without shares, the first of `idle_production.structures`. Also on screen: "Make: ..."
+  - backoff (G3 game: 176 lines in 12 minutes): a reminder that keeps firing waits longer
+    each time (`backoff`, up to `max_cooldown_s`) until its condition clears
+  - a cap (game 3: up to 16 lines in a minute): the `capped` rules together say at most
+    `max_per_min` lines in any 60 s; a held-back line is not counted as said, so it comes
+    back at the next evaluation once there is room
+
+By race (docs/progress.md, deviation 71): the worker, its townhalls, the gas and supply
+buildings and the aliases come from the RaceProfile (copilot/races/<race>.py); what
+idle_production watches and suggests (`suggest`), the casters, the hotkeys and the screen labels
+from its RaceConfig (config/races/<race>.yaml). A race whose rules differ subclasses Coach in
+its own module (RaceProfile.coach).
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
+from copilot.coach.facts import GameFacts, train_table
+from copilot.coach.messages import Messages
+from copilot.coach.voice import full_text
+from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
+from copilot.races.base import RaceProfile
+from copilot.snapshot import Snapshot, UnitView
+
+Line = tuple[str, str | None]  # words, hotkeys
+
+
+@dataclass(frozen=True)
+class Reminder:
+    rule: str
+    text: str  # the words; the voice says `keys` after them
+    priority: int
+    keys: str | None = None
+
+    @property
+    def said(self) -> str:
+        return full_text(self.text, self.keys)
+
+
+class Coach:
+    def __init__(
+        self,
+        cfg: CoachConfig,
+        messages: Messages,
+        race: RaceProfile | None,
+        settings: RaceConfig,
+        facts: GameFacts | None = None,
+        build: BuildOrder | None = None,
+    ) -> None:
+        """`race` None (micro_only): the coach is off and stays quiet."""
+        self.cfg = cfg
+        self.messages = messages
+        self.race = race
+        self.settings = settings
+        self.hotkeys = settings.hotkeys
+        self.aliases: dict[str, list[str]] = (
+            {k: list(v) for k, v in race.aliases.items()} if race is not None else {}
+        )
+        self.enabled = cfg.enabled and race is not None
+        self.facts = facts if facts is not None else GameFacts()
+        self.build = build
+        self._first: Snapshot | None = None  # the game's first snapshot (start counts)
+        self.tracker = self._tracker(build)
+        self._also_units: set[str] = set()
+        self._also_upgrades: set[str] = set()
+        self.status: BuildStatus | None = None
+        self.next_line: str | None = None  # ASCII, for the overlay
+        self.make_line: str | None = None  # ASCII: which unit to make, for make_line_s
+        self._make_until = float("-inf")
+        self._suggested: tuple[str, str] | None = None  # (unit, building) last suggested
+        self._streak: dict[str, int] = {}  # rule -> times fired while its condition held
+        self._capped_times: deque[float] = deque()  # when capped rules spoke, last 60 s
+        self.held_back = 0
+        self.trains = train_table(settings.suggest)
+        self._train_ability = {
+            u: t.ability for table in self.trains.values() for u, t in table.items()
+        }
+        self.army = dict(build.army) if build is not None and build.army else dict(cfg.army)
+        self.army_name = ""  # "": the build's army: section
+        self._next_eval = float("-inf")
+        self._last_fired: dict[str, float] = {}
+        self._announced: set[int] = set()
+        self._idle_since: dict[int, float] = {}
+        self._bank_since: float | None = None
+        self._completed: list[BuildStep] = []  # build steps done, not yet drained
+        # supply buildings (no townhalls: a CC takes about 71 s and would silence supply_soon)
+        self._supply_providers = sorted(race.supply_providers) if race is not None else []
+        self._providers = {
+            name for p in self._supply_providers for name in (p, *self.aliases.get(p, []))
+        }
+
+    def _tracker(self, build: BuildOrder | None) -> BuildTracker | None:
+        if build is None:
+            return None
+        c = self.cfg
+        return BuildTracker(
+            build,
+            self.facts,
+            self.aliases,
+            c.build_next.supply_ahead,
+            c.build_next.time_ahead_s,
+            start=self._first,
+        )
+
+    def set_build(self, build: BuildOrder | None) -> None:
+        """Follow another build from now on (`!build`). Steps already built count as done:
+        the tracker counts what exists, against what the game started with."""
+        self.build = build
+        self.tracker = self._tracker(build)
+        self.status = None
+        self.next_line = None
+        self._announced = set()
+        self._last_fired.pop("build_behind", None)
+        self._streak.pop("build_behind", None)
+        self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
+        self.army_name = ""
+        self._next_eval = float("-inf")  # look at it on the next step
+
+    def set_army(self, name: str) -> bool:
+        """Switch to one of the build's `armies:` mixes (`!army`); False when there is none."""
+        mix = self.build.army_mix(name) if self.build is not None else None
+        if mix is None:
+            return False
+        self.army = dict(mix)
+        self.army_name = name
+        return True
+
+    def show(self, text: str, now: float) -> None:
+        """An ASCII notice in the Make: line for make_line_s (the !build / !army lists)."""
+        self.make_line = text
+        self._make_until = now + self.cfg.make_line_s
+
+    def also_want(self, units: set[str], upgrades: set[str]) -> None:
+        """Game data to read for builds the human may switch to (the library)."""
+        self._also_units |= units
+        self._also_upgrades |= upgrades
+
+    def set_facts(self, facts: GameFacts) -> None:
+        """The game data, once the game has started (the bot reads it in on_start)."""
+        self.facts = facts
+        if self.tracker is not None:
+            self.tracker.facts = facts
+
+    # ------------------------------------------------------------ the step
+
+    def step(
+        self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
+    ) -> list[Reminder]:
+        """Every `interval_s` of game time: the reminders that fire now, highest priority first."""
+        if self._first is None:
+            self._first = snap
+        if self.race is None or snap.time < self._next_eval:
+            return []
+        self._next_eval = snap.time + self.cfg.interval_s
+        auto_supply = auto_supply_mode == "auto"
+        self._track_idle(snap)
+        self._track_bank(snap)
+        if self.tracker is not None:
+            self.status = self.tracker.update(snap, self._skipper(auto_supply))
+            self._completed.extend(self.status.completed)
+            self.next_line = self._next_line(self.status)
+        if snap.time > self._make_until:
+            self.make_line = None
+        if not self.enabled:
+            return []
+        checks: dict[str, Callable[[Snapshot], Line | None]] = {
+            "supply_blocked": lambda s: None if auto_supply else self._supply_blocked(s),
+            "build_behind": self._build_behind,
+            "supply_soon": lambda s: None if auto_supply else self._supply_soon(s),
+            "idle_production": self._idle_production,
+            "worker_idle": lambda s: None if auto_worker_mode == "auto" else self._worker_idle(s),
+            "bank_minerals": self._bank_minerals,
+            "energy_ready": self._energy_ready,
+            "build_next": self._build_next,
+        }
+        out = []
+        while self._capped_times and snap.time - self._capped_times[0] >= 60.0:
+            self._capped_times.popleft()
+        capped = set(self.cfg.capped)
+        for rule, rule_cfg in self.cfg.rules().items():
+            if not rule_cfg.enabled:
+                continue
+            if not self._ready(rule, snap.time, rule_cfg) and rule != "build_next":
+                if checks[rule](snap) is None:  # cleared while waiting: start over
+                    self._streak.pop(rule, None)
+                continue
+            line = checks[rule](snap)
+            if line is None:
+                self._streak.pop(rule, None)
+                continue
+            if rule in capped:
+                if len(self._capped_times) >= self.cfg.max_per_min:
+                    self.held_back += 1
+                    continue
+                self._capped_times.append(snap.time)
+            self._last_fired[rule] = snap.time
+            self._streak[rule] = self._streak.get(rule, 0) + 1
+            if rule == "idle_production":
+                self._show_make(snap)
+            out.append(Reminder(rule, line[0], rule_cfg.priority, line[1]))
+        return sorted(out, key=lambda r: -r.priority)
+
+    def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
+        last = self._last_fired.get(rule)
+        if last is None:
+            return True
+        repeats = max(0, self._streak.get(rule, 0) - 1)
+        wait = min(c.cooldown_s * c.backoff**repeats, max(c.cooldown_s, c.max_cooldown_s))
+        return now - last >= wait
+
+    # ------------------------------------------------------------ state kept between steps
+
+    def _track_idle(self, snap: Snapshot) -> None:
+        trainers = self.race.worker_trainers if self.race is not None else frozenset()
+        watched = set(self.settings.suggest) | set(trainers)
+        idle_now = {u.tag for u in snap.own.values() if u.type_name in watched and self._is_idle(u)}
+        self._idle_since = {tag: self._idle_since.get(tag, snap.time) for tag in idle_now}
+
+    def _track_bank(self, snap: Snapshot) -> None:
+        if snap.minerals > self.cfg.bank_minerals.minerals:
+            if self._bank_since is None:
+                self._bank_since = snap.time
+        else:
+            self._bank_since = None
+
+    @staticmethod
+    def _is_idle(u: UnitView) -> bool:
+        return u.build_progress >= 1.0 and not u.is_flying and not u.orders
+
+    def _idle_for(self, u: UnitView, now: float) -> float:
+        since = self._idle_since.get(u.tag)
+        return now - since if since is not None else 0.0
+
+    def _affordable(self, unit_type: str, snap: Snapshot) -> bool:
+        cost = self.facts.costs.get(unit_type)
+        return cost is not None and snap.minerals >= cost[0] and snap.vespene >= cost[1]
+
+    # ------------------------------------------------------------ rules
+
+    def _supply_blocked(self, snap: Snapshot) -> Line | None:
+        if 0 < snap.supply_cap < 200 and snap.supply_left <= 0:
+            return self.messages.reminder("supply_blocked"), None
+        return None
+
+    def supply_threshold(self, snap: Snapshot) -> int:
+        c = self.cfg.supply_soon
+        return c.late_supply_left if snap.supply_cap >= c.late_from_cap else c.early_supply_left
+
+    def provider_on_the_way(self, snap: Snapshot) -> bool:
+        creation = {
+            self.facts.creation[p] for p in self._supply_providers if p in self.facts.creation
+        }
+        for u in snap.own.values():
+            if u.type_name in self._providers and u.build_progress < 1.0:
+                return True
+            if any(o.ability_id in creation for o in u.orders):
+                return True
+        return False
+
+    def _supply_soon(self, snap: Snapshot) -> Line | None:
+        if not 0 < snap.supply_cap < 200 or snap.supply_left <= 0:
+            return None  # blocked is supply_blocked's
+        if snap.supply_left > self.supply_threshold(snap) or self.provider_on_the_way(snap):
+            return None
+        return self.messages.reminder("supply_soon"), None
+
+    def _idle_production(self, snap: Snapshot) -> Line | None:
+        c = self.cfg.idle_production
+        if snap.supply_left < 1:
+            return None  # blocked: supply_blocked says it
+        choices = []
+        for u in snap.own.values():
+            if u.type_name not in self.settings.suggest or not self._is_idle(u):
+                continue
+            if self._idle_for(u, snap.time) < c.idle_s:
+                continue
+            unit = self.suggest(u, snap)
+            if unit is not None:
+                choices.append((self._idle_for(u, snap.time), -u.tag, u.type_name, unit))
+        if not choices:
+            return None
+        _, _, building, unit = max(choices)
+        self._suggested = (unit, building)
+        text = self.messages.reminder("idle_production").format(
+            name=self.messages.unit_name(building), unit=self.messages.unit_name(unit)
+        )
+        return text, self.hotkeys.get(unit)
+
+    def suggest(self, building: UnitView, snap: Snapshot) -> str | None:
+        """The unit this idle building should make now, or None when it can make nothing."""
+        table = self.trains.get(building.type_name, {})
+        have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
+
+        def can(unit: str) -> bool:
+            t = table.get(unit)
+            return (
+                t is not None
+                and (not t.techlab or building.addon == "TECHLAB")
+                and (t.requires is None or t.requires in have)
+                and self._affordable(unit, snap)
+            )
+
+        options = [u for u in self.army if can(u)]
+        if not options:
+            fallback = [u for u in self.settings.suggest.get(building.type_name, []) if can(u)]
+            return fallback[0] if fallback else None
+        counts = {u: self.army_count(u, snap) for u in self.army}
+        total, weight = sum(counts.values()), sum(self.army.values())
+
+        def short(unit: str) -> tuple[float, int]:
+            cost = self.facts.costs.get(unit, (0, 0))
+            return self.army[unit] / weight * (total + 1) - counts[unit], -(cost[0] + cost[1])
+
+        return max(options, key=short)
+
+    def army_count(self, unit: str, snap: Snapshot) -> int:
+        """Own units of this type (sieged tanks, burrowed mines count) plus those in production."""
+        names = {unit, *self.aliases.get(unit, [])}
+        ability = self._train_ability.get(unit)
+        count = 0
+        for u in snap.own.values():
+            if u.type_name in names:
+                count += 1
+            if ability is not None:
+                count += sum(1 for o in u.orders if o.ability_id == ability)
+        return count
+
+    def _show_make(self, snap: Snapshot) -> None:
+        if self._suggested is None:
+            return
+        unit, building = self._suggested
+        keys = self.hotkeys.get(unit)
+        self.make_line = (
+            f"Make: {self.label(unit)}"
+            + (f" [{keys}]" if keys else "")
+            + f" at {self.label(building)}"
+        )
+        self._make_until = snap.time + self.cfg.make_line_s
+
+    def label(self, type_name: str) -> str:
+        return self.settings.labels.get(type_name, type_name.title())
+
+    def _worker_idle(self, snap: Snapshot) -> Line | None:
+        c, race = self.cfg.worker_idle, self.race
+        if race is None:
+            return None
+        bases = [
+            u
+            for u in snap.own.values()
+            if u.type_name in race.worker_trainers and u.build_progress >= 1.0
+        ]
+        idle = [u for u in bases if self._is_idle(u) and self._idle_for(u, snap.time) >= c.idle_s]
+        if not idle:
+            return None
+        gases = sum(
+            1
+            for u in snap.own.values()
+            if u.type_name in race.gas_buildings and u.build_progress >= 1.0
+        )
+        target = min(c.max_workers, c.per_base * len(bases) + c.per_gas * gases)
+        worker = race.worker
+        workers = sum(1 for u in snap.own.values() if u.type_name == worker and snap.alive(u.tag))
+        if workers >= target:
+            return None
+        if worker in self.facts.costs and not self._affordable(worker, snap):
+            return None
+        return self.messages.reminder("worker_idle"), self.hotkeys.get(worker)
+
+    def _bank_minerals(self, snap: Snapshot) -> Line | None:
+        since = self._bank_since
+        if since is not None and snap.time - since >= self.cfg.bank_minerals.for_s:
+            return self.messages.reminder("bank_minerals"), None
+        return None
+
+    def _energy_ready(self, snap: Snapshot) -> Line | None:
+        casters = self.settings.casters
+        ready = sorted(
+            u.type_name
+            for u in snap.own.values()
+            if u.type_name in casters
+            and u.build_progress >= 1.0
+            and u.energy >= casters[u.type_name]
+        )
+        return (self.messages.energy_line(ready[0]), None) if ready else None
+
+    def _build_next(self, snap: Snapshot) -> Line | None:
+        status = self.status
+        if status is None or status.current is None or not status.near:
+            return None
+        step = status.current
+        if step.index in self._announced:
+            return None
+        self._announced.add(step.index)
+        return self.messages.build_line("build_next", step.say), self.hotkeys.get(step.item)
+
+    def _build_behind(self, snap: Snapshot) -> Line | None:
+        status = self.status
+        if status is None or status.current is None:
+            return None
+        if not status.due or status.due_for_s <= self.cfg.build_behind.behind_s:
+            return None
+        step = status.current
+        return self.messages.build_line("build_behind", step.say), self.hotkeys.get(step.item)
+
+    # ------------------------------------------------------------ build helpers
+
+    def _skipper(self, auto_supply: bool) -> Callable[[BuildStep], bool]:
+        """Build steps the coach leaves to auto_supply while it is on auto (Steven: auto supply
+        is enough): the race's supply building; not announced, counted as done."""
+        items = {self.race.supply_item} if self.race is not None else set()
+        return lambda step: auto_supply and step.item in items
+
+    def _next_line(self, status: BuildStatus) -> str | None:
+        step = status.current
+        if step is None:
+            return "Build done" if self.tracker is not None else None
+        keys = self.hotkeys.get(step.item)
+        text = f"Next: {step.label}" + (f" [{keys}]" if keys else "") + f" {step.when()}"
+        return text + "  BEHIND" if status.due_for_s > self.cfg.build_behind.behind_s else text
+
+    def drain_completed(self) -> list[BuildStep]:
+        out, self._completed = self._completed, []
+        return out
+
+    def build_summary(self) -> dict[str, object] | None:
+        if self.tracker is None:
+            return None
+        current = self.status.current if self.status is not None else None
+        return {
+            "name": self.tracker.order.name,
+            "steps": len(self.tracker.order.steps),
+            "done": len(self.tracker.done),
+            "current": current.label if current is not None else None,
+            "key": self.tracker.order.key,
+        }
+
+    def wanted_units(self) -> set[str]:
+        """UnitTypeId names whose creation ability or cost the rules use (for GameFacts)."""
+        names = set(self._supply_providers)
+        if self.race is not None:
+            names.add(self.race.worker)
+        for structure, units in self.settings.suggest.items():
+            names |= {structure, *units}
+        for table in self.trains.values():
+            names |= set(table)
+        names |= set(self.army) | self._also_units
+        if self.tracker is not None:
+            names |= self.tracker.order.unit_items()
+        return names
+
+    def wanted_upgrades(self) -> set[str]:
+        mine = self.tracker.order.upgrade_items() if self.tracker is not None else set()
+        return mine | self._also_upgrades

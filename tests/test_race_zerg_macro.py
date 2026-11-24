@@ -1,0 +1,450 @@
+"""Zerg's auto-macro behaviors (copilot/races/zerg_macro.py) in the fake game, played as Zerg:
+drones and overlords from larva, the larva share kept for the player, the pause after a human
+larva morph, saving for an overlord (the shared Budget), auto_inject, idle drones.
+
+In the fake game a command becomes the unit's order on the next step and the unit keeps its
+type: a larva told to morph stays a LARVA carrying the morph order (the real game shows an EGG
+with it; both count as "on the way").
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fakes import Game, config, order, snapshot, unit
+from sc2.ids.ability_id import AbilityId
+
+from copilot.config import deep_merge
+from copilot.races.zerg_macro import INJECT_BUFF, Larva, _Morphs
+from copilot.snapshot import Point, UnitView
+
+GATHER = AbilityId.HARVEST_GATHER_DRONE.value
+DRONE = AbilityId.LARVATRAIN_DRONE.value
+OVERLORD = AbilityId.LARVATRAIN_OVERLORD.value
+LINGS = AbilityId.LARVATRAIN_ZERGLING.value
+INJECT = AbilityId.EFFECT_INJECTLARVA.value
+MOVE = AbilityId.MOVE_MOVE.value
+HALL: Point = (50.0, 50.0)
+MINERAL = 900
+
+
+def zerg(changes: dict[str, Any] | None = None) -> Game:
+    game = Game(config(deep_merge({"game": {"race": "zerg"}}, changes or {})))
+    game.mineral_fields = {MINERAL: (56.0, 50.0)}
+    return game
+
+
+def hatchery(tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
+    kw.setdefault("ideal_harvesters", 16)
+    return unit(tag, "HATCHERY", pos, is_structure=True, **kw)
+
+
+def pool(tag: int = 2) -> UnitView:
+    return unit(tag, "SPAWNINGPOOL", (44.0, 44.0), is_structure=True)
+
+
+def larva(*tags: int, near: Point = HALL) -> list[UnitView]:
+    return [unit(t, "LARVA", (near[0] + 0.1 * i, near[1] - 2.0)) for i, t in enumerate(tags)]
+
+
+def drones(n: int, start: int = 100) -> list[UnitView]:
+    mining = (order(GATHER, target=MINERAL),)
+    return [unit(start + i, "DRONE", (54.0, 50.0), orders=mining) for i in range(n)]
+
+
+def egg(tag: int, ability: int) -> UnitView:
+    return unit(tag, "EGG", (HALL[0], HALL[1] - 2.0), orders=(order(ability),))
+
+
+def queen(tag: int = 30, pos: Point = (53.0, 50.0), energy: float = 25.0, **kw: Any) -> UnitView:
+    return unit(tag, "QUEEN", pos, energy=energy, **kw)
+
+
+def morphs(sent: list[tuple[int, Any]], ability: int) -> list[int]:
+    return sorted(tag for tag, c in sent if c.ability_id == ability)
+
+
+# ---------------------------------------------------------------- auto_worker: drones
+
+
+def test_larva_morphs_drones_up_to_the_target() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (12, 30)
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11, 12]  # no pool yet: every larva (opening_share 1)
+    _, sent = game.tick()  # they carry the order now: 15 of 16, and no larva left
+    assert morphs(sent, DRONE) == []
+    leases = game.copilot.stats.acquires["auto_worker"]
+    assert leases == 3 and game.copilot.stats.releases["auto_worker"]["done"] == 3
+
+
+def test_no_drones_at_the_target() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(16), *larva(10, 11))
+    game.minerals, game.supply = 500, (16, 30)
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == []
+
+
+def test_the_target_counts_extractors_and_eggs() -> None:
+    gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
+    game = zerg()
+    game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (17, 30)
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11]  # 16 + 3 = 19: 16 alive, 1 in an egg, 2 more
+
+
+def test_no_drone_without_supply_or_minerals() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(12), *larva(10, 11))
+    game.minerals, game.supply = 40, (12, 30)
+    assert morphs(game.tick()[1], DRONE) == []
+    game.minerals, game.supply = 500, (22, 22)  # blocked (and no overlord: no minerals rule)
+    game.copilot.switches.set_mode("auto_supply", "off")
+    assert morphs(game.tick()[1], DRONE) == []
+
+
+def test_after_the_pool_half_the_larva_stays_yours() -> None:
+    game = zerg()
+    game.add(hatchery(), pool(), *drones(10), *larva(10, 11, 12, 13))
+    game.minerals, game.supply = 1000, (10, 30)
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11]  # 2 drone eggs of 4 larva: the share, 0.5
+    for _ in range(3):
+        assert morphs(game.tick()[1], DRONE) == []  # 2 of 4 are drones already
+
+
+def test_the_share_counts_your_eggs_too() -> None:
+    game = zerg()
+    game.add(hatchery(), pool(), *drones(10), egg(40, LINGS), egg(41, LINGS), *larva(10, 11))
+    game.minerals, game.supply = 1000, (12, 30)
+    assert morphs(game.tick()[1], DRONE) == [10, 11]  # 2 of 4 (2 larva + your 2 eggs)
+
+    game = zerg()
+    game.add(hatchery(), pool(), *drones(10), egg(40, DRONE), egg(41, DRONE), *larva(10, 11))
+    game.minerals, game.supply = 1000, (12, 30)
+    assert morphs(game.tick()[1], DRONE) == []  # 2 drone eggs of 4 already
+
+
+def test_the_share_is_configurable() -> None:
+    game = zerg({"races": {"zerg": {"larva": {"share": 1.0}}}})
+    game.add(hatchery(), pool(), *drones(10), *larva(10, 11, 12, 13))
+    game.minerals, game.supply = 1000, (10, 30)
+    assert morphs(game.tick()[1], DRONE) == [10, 11, 12, 13]
+    game = zerg({"races": {"zerg": {"larva": {"share": 0.0, "opening_share": 0.0}}}})
+    game.add(hatchery(), *drones(10), *larva(10, 11, 12, 13))
+    game.minerals, game.supply = 1000, (10, 30)
+    assert morphs(game.tick()[1], DRONE) == []
+
+
+def test_a_human_larva_morph_pauses_auto_worker() -> None:
+    """Z4: you morphed zerglings; the copilot leaves the larva to you for human_pause_s."""
+    game = zerg()
+    game.add(hatchery(), *drones(10), *larva(10, 11, 12))
+    game.minerals, game.supply = 1000, (10, 30)
+    game.human_command(LINGS, [10])
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == []
+    pause_loops = round(3.0 * 22.4)
+    start = game.loop
+    while game.loop - start < pause_loops - 4:
+        assert morphs(game.tick()[1], DRONE) == [], game.loop - start
+    for _ in range(4):
+        sent = game.tick()[1]
+        if morphs(sent, DRONE):
+            break
+    assert morphs(sent, DRONE) == [11, 12]  # 10 carries your zergling order
+
+
+def test_a_human_move_does_not_pause_it() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(10), *larva(10, 11))
+    game.minerals, game.supply = 1000, (10, 30)
+    game.human_command(MOVE, [100], (40.0, 40.0))  # a drone, not a larva morph
+    assert morphs(game.tick()[1], DRONE) == [10, 11]
+
+
+def test_your_group_morph_is_not_replayed_on_a_larva_lease() -> None:
+    """Review: your morph of 3 selected larva reached a larva the copilot had just morphed (a
+    one-step lease): the lease ends without sending your morph to it again."""
+    game = zerg()
+    game.add(hatchery(), *drones(10), *larva(10, 11, 12))
+    game.minerals, game.supply = 50, (10, 30)
+    assert morphs(game.tick()[1], DRONE) == [10]
+    game.human_command(LINGS, [10, 11, 12])
+    _, sent = game.tick()
+    assert sent == []  # no zergling morph from the copilot, no new drone (paused: Z4)
+    assert game.copilot.stats.group_orders_kept == 1
+    assert game.copilot.stats.releases["auto_worker"]["done"] == 1
+
+
+def test_a_larva_you_just_commanded_is_not_offered() -> None:
+    """Review: rule 4 would refuse it every step; another larva is taken instead."""
+    game = zerg()
+    game.add(hatchery(), *drones(10), *larva(10, 11))
+    game.minerals, game.supply = 50, (10, 30)
+    game.human_command(AbilityId.SMART.value, [10], (45.0, 45.0))  # e.g. a rally, not a morph
+    assert morphs(game.tick()[1], DRONE) == [11]
+    assert not [r for r in game.copilot.manager.rejections if r[0] == "auto_worker"]
+
+
+def test_drones_come_from_a_base_with_room() -> None:
+    """A drone hatches at its larva and mines there: a saturated main's larva come last for
+    drones (base balancing); an overlord still takes the fullest hatchery's."""
+    full = hatchery(assigned_harvesters=16)
+    natural = hatchery(5, (80.0, 50.0), assigned_harvesters=2)
+    game = zerg()
+    game.add(full, natural, *drones(18), *larva(10, 11, 12), *larva(20, near=(80.0, 50.0)))
+    game.minerals, game.supply = 50, (18, 40)
+    assert morphs(game.tick()[1], DRONE) == [20]
+    game = zerg()
+    game.add(full, natural, *drones(18), *larva(10, 11, 12), *larva(20, near=(80.0, 50.0)))
+    game.minerals, game.supply = 100, (38, 40)  # 2 left: an overlord, no drone money
+    assert morphs(game.tick()[1], OVERLORD) == [10]
+
+
+def test_larva_from_the_fullest_hatchery_first() -> None:
+    game = zerg()
+    second = hatchery(5, (80.0, 50.0))
+    game.add(hatchery(), second, *drones(10), *larva(10), *larva(20, 21, 22, near=(80.0, 50.0)))
+    game.minerals, game.supply = 100, (10, 40)
+    assert morphs(game.tick()[1], DRONE) == [20, 21]  # 100 minerals: two drones, both there
+
+
+# ---------------------------------------------------------------- auto_supply: overlords
+
+
+def test_an_overlord_from_larva_at_13() -> None:
+    """Z3: 13/14 is the standard 13 overlord (early_supply_left 1)."""
+    game = zerg()
+    game.add(hatchery(), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply = 100, (12, 14)
+    assert morphs(game.tick()[1], OVERLORD) == []  # 2 left: a drone first
+    game = zerg()
+    game.add(hatchery(), *drones(13), *larva(10, 11, 12))
+    game.minerals, game.supply = 100, (13, 14)
+    _, sent = game.tick()
+    assert morphs(sent, OVERLORD) == [10] and morphs(sent, DRONE) == []
+    command = next(c for t, c in sent if t == 10)
+    assert command.target_point is None and command.target_tag is None
+    for _ in range(3):  # one at a time in the opening: it is on the way
+        assert morphs(game.tick()[1], OVERLORD) == []
+
+
+def test_an_overlord_egg_is_on_the_way() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(13), egg(40, OVERLORD), *larva(10, 11))
+    game.minerals, game.supply = 300, (13, 14)
+    _, sent = game.tick()
+    assert morphs(sent, OVERLORD) == [] and morphs(sent, DRONE) == [10]
+
+
+def test_it_saves_for_the_overlord() -> None:
+    """The overlord's minerals are held as they come in: no drone spends them first."""
+    game = zerg()
+    game.add(hatchery(), *drones(13), *larva(10, 11, 12))
+    game.supply = (13, 14)
+    game.minerals = 80
+    _, sent = game.tick()
+    assert sent == []  # no overlord yet (80) and no drone (the 80 are held)
+    game.minerals = 160
+    _, sent = game.tick()
+    assert morphs(sent, OVERLORD) == [10] and morphs(sent, DRONE) == [11]  # 100 + 50 of 160
+
+
+def test_one_larva_goes_to_the_overlord() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(13), *larva(10))
+    game.minerals, game.supply = 500, (13, 14)
+    _, sent = game.tick()
+    assert morphs(sent, OVERLORD) == [10] and morphs(sent, DRONE) == []
+    rejected = game.copilot.manager.rejections
+    assert not any(b == "auto_worker" for b, _ in rejected)  # it was never offered
+
+
+def test_after_the_opening_it_keeps_ahead() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(16), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (40, 44)  # cap >= 31: 4 left <= 6
+    assert morphs(game.tick()[1], OVERLORD) == [10]
+    assert morphs(game.tick()[1], OVERLORD) == []  # 4 + 8 on the way > 6
+
+
+def test_after_the_13_overlord_it_keeps_ahead_at_once() -> None:
+    """Z3: only the first overlord waits for 1 supply left; at cap 22 the rate rule applies
+    (late_supply_left 6), not the opening's one-at-a-time at 1 left."""
+    game = zerg()
+    game.add(hatchery(), *drones(16), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (16, 22)
+    assert morphs(game.tick()[1], OVERLORD) == [10]
+
+
+def test_no_larva_no_overlord() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(13))
+    game.minerals, game.supply = 500, (13, 14)
+    assert game.tick()[1] == []
+
+
+def test_morphs_just_sent_count_until_seen() -> None:
+    tracker = _Morphs(DRONE)
+    tracker.sent(10, 100)
+    bare = snapshot(larva(10), loop=102)
+    assert tracker.coming(bare) == 1  # sent, the observation does not show it yet
+    shown = snapshot([egg(10, DRONE)], loop=104)
+    assert tracker.coming(shown) == 1  # the egg, not twice
+    tracker.sent(11, 100)
+    assert tracker.coming(snapshot(larva(11), loop=100 + 46)) == 0  # 2 s: given up
+
+
+def test_larva_claims_last_one_step() -> None:
+    pool_ = Larva()
+    snap = snapshot([hatchery(), *larva(10, 11)], loop=100)
+    pool_.claim(snap, 10)
+    assert [u.tag for u in pool_.free(snap, frozenset({"HATCHERY"}))] == [11]
+    later = snapshot([hatchery(), *larva(10, 11)], loop=102)
+    assert [u.tag for u in pool_.free(later, frozenset({"HATCHERY"}))] == [10, 11]
+
+
+# ---------------------------------------------------------------- auto_inject
+
+
+def inject_game(*units: UnitView) -> Game:
+    game = zerg()
+    game.add(*units)
+    game.minerals, game.supply = 0, (20, 30)  # nothing else to do
+    return game
+
+
+def injects(sent: list[tuple[int, Any]]) -> list[tuple[int, int | None]]:
+    return sorted((t, c.target_tag) for t, c in sent if c.ability_id == INJECT)
+
+
+def test_an_idle_queen_injects_her_hatchery() -> None:
+    game = inject_game(hatchery(), queen())
+    _, sent = game.tick()
+    assert injects(sent) == [(30, 1)]
+    assert game.copilot.manager.leases[30].behavior == "auto_inject"
+    assert injects(game.tick()[1]) == []  # sent once
+    game.own[1] = hatchery(buffs=frozenset({INJECT_BUFF}))  # it landed
+    game.tick()
+    assert 30 not in game.copilot.manager.leases
+    assert game.copilot.stats.releases["auto_inject"]["done"] == 1
+
+
+def test_the_lease_ends_when_the_cast_is_done() -> None:
+    game = inject_game(hatchery(), queen())
+    game.tick()
+    game.tick()  # the queen shows the inject order
+    assert game.own[30].orders[0].ability_id == INJECT
+    game.own[30] = queen(energy=25.0)  # cast: no order (the buff shows a little later)
+    snap, _ = game.tick()
+    assert 30 not in game.copilot.manager.leases
+    inject = game.copilot.behaviors["auto_inject"]
+    assert 1 in inject.injecting(snap)  # type: ignore[attr-defined]
+    assert inject.find_triggers(snap) == []  # just sent: no second inject before the buff
+
+
+def test_your_group_order_keeps_the_inject() -> None:
+    """Steven's "No, keep helping": a box-move of the walking queen with two zerglings keeps
+    the lease, the inject is sent again, and she follows your order once it lands."""
+    lings = [unit(40, "ZERGLING", (54.0, 50.0)), unit(41, "ZERGLING", (54.0, 51.0))]
+    game = inject_game(hatchery(), queen(), *lings)
+    game.tick()
+    game.tick()
+    game.human_command(MOVE, [30, 40, 41], (40.0, 40.0))
+    _, sent = game.tick()
+    assert injects(sent) == [(30, 1)]  # sent again
+    stats = game.copilot.stats
+    assert stats.group_orders_kept == 1 and stats.group_order_reasserts == 1
+    assert game.copilot.manager.leases[30].behavior == "auto_inject"
+    game.own[1] = hatchery(buffs=frozenset({INJECT_BUFF}))  # it landed
+    _, sent = game.tick()
+    assert 30 not in game.copilot.manager.leases
+    assert [(c.ability_id, c.target_point) for t, c in sent if t == 30] == [(MOVE, (40.0, 40.0))]
+    assert stats.releases["auto_inject"].get("human_override", 0) == 0
+
+
+def test_a_new_inject_lease_does_not_trust_an_old_order() -> None:
+    """Review: a queen taken back keeps her "order seen"; her next lease must not end at once
+    when the observation is a step late."""
+    game = inject_game(hatchery(), queen())
+    game.tick()
+    game.tick()  # her inject order shows
+    game.human_command(MOVE, [30], (40.0, 40.0))
+    game.tick()  # taken back
+    game.own[30] = queen()  # idle again
+    for _ in range(40):  # human cooldown and quiet time, then a new lease
+        _, sent = game.tick()
+        if injects(sent):
+            break
+    assert injects(sent) == [(30, 1)]
+    game.own[30] = queen()  # the observation does not show the new order yet
+    game.tick()
+    assert game.copilot.manager.leases[30].behavior == "auto_inject"
+
+
+def test_no_inject_without_a_reason() -> None:
+    cases = [
+        (hatchery(buffs=frozenset({INJECT_BUFF})), queen()),  # injected already
+        (hatchery(), queen(energy=24.0)),  # not enough energy
+        (hatchery(), queen(orders=(order(MOVE, (40.0, 40.0)),))),  # busy with your order
+        (hatchery(), queen(pos=(65.0, 50.0))),  # 15 away: not her hatchery
+        (hatchery(build_progress=0.5), queen()),  # not finished
+    ]
+    for hall, q in cases:
+        game = inject_game(hall, q)
+        assert injects(game.tick()[1]) == [], (hall, q)
+
+
+def test_one_queen_per_hatchery_nearest_first() -> None:
+    game = inject_game(hatchery(), queen(30, (53.0, 50.0)), queen(31, (52.0, 50.0)))
+    assert injects(game.tick()[1]) == [(31, 1)]
+    second = hatchery(5, (60.0, 50.0))
+    game = inject_game(hatchery(), second, queen(30, (58.0, 50.0)), queen(31, (52.0, 50.0)))
+    assert injects(game.tick()[1]) == [(30, 5), (31, 1)]
+
+
+def test_a_queen_already_on_her_way_is_enough() -> None:
+    walking = queen(31, orders=(order(INJECT, target=1),))
+    game = inject_game(hatchery(), walking, queen(30))
+    assert injects(game.tick()[1]) == []
+
+
+def test_you_take_the_queen_back() -> None:
+    game = inject_game(hatchery(), queen())
+    game.tick()
+    game.tick()
+    game.human_command(MOVE, [30], (40.0, 40.0))
+    game.tick()
+    assert 30 not in game.copilot.manager.leases
+    assert game.copilot.stats.releases["auto_inject"]["human_override"] == 1
+    game.own[30] = queen(pos=(53.0, 50.0))  # idle again, at once
+    for _ in range(10):  # 3 s cooldown and quiet time: not taken again
+        assert injects(game.tick()[1]) == []
+
+
+def test_inject_modes() -> None:
+    for mode in ("off", "remind"):
+        game = inject_game(hatchery(), queen())
+        game.chat = [f"!inject {mode}"]
+        _, sent = game.tick()
+        assert injects(sent) == []
+        for _ in range(5):
+            assert injects(game.tick()[1]) == []
+        assert len(game.speaker.lines) == 1  # only the mode change: the coach says "注卵"
+
+
+# ---------------------------------------------------------------- idle_worker: the shared one
+
+
+def test_an_idle_drone_goes_to_mine() -> None:
+    game = zerg()
+    game.add(hatchery(assigned_harvesters=12))
+    game.minerals, game.supply = 0, (12, 30)
+    game.tick()
+    game.add(unit(200, "DRONE", (52.0, 50.0)))  # a new drone out of its egg, idle
+    _, sent = game.tick()
+    assert [(t, c.ability_id, c.target_tag) for t, c in sent] == [(200, GATHER, MINERAL)]

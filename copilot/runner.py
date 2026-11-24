@@ -1,0 +1,194 @@
+"""Launch one game with CopilotBot: preflight, run folder, telemetry, run_game, summary.
+
+Run folder (section 10): `runs/<YYYYMMDD-HHMMSS>/` for `play`, `runs/scenario-<name>-<time>/`
+for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml and summary.json.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import time
+import traceback
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from copilot.bot import CopilotBot, ScenarioHooks
+from copilot.config import REPO_ROOT, Config, dump_yaml
+from copilot.game_lock import game_lock
+from copilot.preflight import require
+from copilot.telemetry.log import JsonlTelemetry
+from copilot.telemetry.summary import format_summary
+
+RUNS_DIR = REPO_ROOT / "runs"
+# auto_group's feature layer: as small as SC2 takes; only the UI part of it is used.
+FEATURE_LAYER = {"width": 24, "screen": 24, "minimap": 16}
+
+
+@contextmanager
+def feature_layer_interface(enabled: bool) -> Iterator[None]:
+    """auto_group needs the feature-layer interface: with raw only, SC2 answers every UI
+    action (select_army, control groups) with Error and sends no ui_data (spike 2026-11-22).
+    burnysc2 7.3 builds the InterfaceOptions inside Client.join_game with no option for it,
+    so the constructor it calls is wrapped while the game starts (deviation 66)."""
+    if not enabled:
+        yield
+        return
+    import sc2.client as client_module
+
+    proto = client_module.sc_pb
+    real = proto.InterfaceOptions
+
+    def with_feature_layer(*args: Any, **kwargs: Any) -> Any:
+        opts = real(*args, **kwargs)
+        layer = opts.feature_layer
+        layer.width = FEATURE_LAYER["width"]
+        layer.resolution.x = layer.resolution.y = FEATURE_LAYER["screen"]
+        layer.minimap_resolution.x = layer.minimap_resolution.y = FEATURE_LAYER["minimap"]
+        return opts
+
+    setattr(proto, "InterfaceOptions", with_feature_layer)  # noqa: B010 (mypy: a proto class)
+    try:
+        yield
+    finally:
+        setattr(proto, "InterfaceOptions", real)  # noqa: B010
+
+
+@dataclass
+class GameOutcome:
+    run_dir: Path
+    result: str | None
+    error: str | None
+    steps: int
+    game_seconds: float
+    wall_seconds: float
+    summary: dict[str, Any] = field(default_factory=dict)
+
+
+def write_json(path: Path, data: Any) -> None:
+    # Always UTF-8: this Windows defaults to cp1252 (S5's summary.json broke on Chinese text).
+    path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8"
+    )
+
+
+def new_run_dir(prefix: str = "") -> Path:
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+    run_dir = RUNS_DIR / (f"{prefix}-{stamp}" if prefix else stamp)
+    run_dir.mkdir(parents=True, exist_ok=False)
+    return run_dir
+
+
+def console_safe() -> None:
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # Piped output on Windows is cp1252: escape what it cannot encode instead of crashing.
+        sys.stdout.reconfigure(errors="backslashreplace")
+
+
+def run_copilot_game(
+    cfg: Config,
+    *,
+    realtime: bool,
+    run_prefix: str = "",
+    scenario: ScenarioHooks | None = None,
+    game_time_limit: int | None = None,
+    print_summary: bool = True,
+    interactive: bool = False,
+    random_seed: int | None = None,
+) -> GameOutcome:
+    """Preflight (exit code 3 when SC2 or the map is missing), the machine-wide game lock
+    (copilot/game_lock.py), then one game against the configured Computer opponent."""
+    require(cfg.game.map)
+    console_safe()
+    with game_lock():  # GameLockHeld: another game runs on this machine; SC2 is not started
+        return _run_locked(
+            cfg,
+            realtime,
+            run_prefix,
+            scenario,
+            game_time_limit,
+            print_summary,
+            interactive,
+            random_seed,
+        )
+
+
+def _run_locked(
+    cfg: Config,
+    realtime: bool,
+    run_prefix: str,
+    scenario: ScenarioHooks | None,
+    game_time_limit: int | None,
+    print_summary: bool,
+    interactive: bool,
+    random_seed: int | None = None,
+) -> GameOutcome:
+    from sc2 import maps
+    from sc2.data import Difficulty, Race
+    from sc2.main import run_game
+    from sc2.player import Bot, Computer
+
+    run_dir = new_run_dir(run_prefix)
+    (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
+    telemetry = JsonlTelemetry(run_dir / "events.jsonl")
+    bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
+    print(f"\n[copilot] run folder: {run_dir}", flush=True)
+
+    opponent = Computer(
+        Race[cfg.game.opponent.race.capitalize()], Difficulty[cfg.game.opponent.difficulty]
+    )
+    started = time.perf_counter()
+    error: str | None = None
+    try:
+        with feature_layer_interface(cfg.auto_group.enabled):
+            run_game(
+                maps.get(cfg.game.map),
+                [Bot(Race[cfg.game.race.capitalize()], bot), opponent],
+                realtime=realtime,
+                save_replay_as=str(run_dir / "replay.SC2Replay") if cfg.game.save_replays else None,
+                game_time_limit=game_time_limit,
+                random_seed=random_seed,
+            )
+    except KeyboardInterrupt:
+        error = "interrupted with Ctrl+C"
+    except Exception as e:
+        error = f"{type(e).__name__}: {e}"
+        telemetry.emit("error", error=error, traceback=traceback.format_exc())
+    finally:
+        bot.close()
+
+    summary = bot.copilot.summary()
+    outcome = GameOutcome(
+        run_dir=run_dir,
+        result=bot.result.name if bot.result else None,
+        error=error,
+        steps=bot.steps,
+        game_seconds=round(bot.time, 1) if bot.steps else 0.0,
+        wall_seconds=round(time.perf_counter() - started, 1),
+        summary=summary,
+    )
+    summary.update(
+        result=outcome.result,
+        error=error,
+        steps=outcome.steps,
+        game_seconds=outcome.game_seconds,
+        wall_seconds=outcome.wall_seconds,
+        telemetry_dropped=telemetry.dropped,
+    )
+    telemetry.emit("summary", **summary)
+    telemetry.close()
+    write_json(run_dir / "summary.json", summary)
+    if print_summary:
+        print()
+        print(format_summary(summary))
+        print(
+            f"  result: {outcome.result}  game {outcome.game_seconds}s  wall "
+            f"{outcome.wall_seconds}s  steps {outcome.steps}  error: {error}"
+        )
+        print(f"  details: {run_dir / 'summary.json'}", flush=True)
+    return outcome

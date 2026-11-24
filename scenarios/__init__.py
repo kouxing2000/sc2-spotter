@@ -1,0 +1,97 @@
+"""Scenario tests (docs/design.md section 10): `copilot scenario <name>` lays out a fight with
+debug commands on Simple64 and runs it unattended, without realtime.
+
+These modules are the test rig, not the copilot: they spawn units and order the opponent's units
+(under `debug_control_enemy`) directly. They never order our own units; those only move through
+the copilot's CommandLedger. One documented exception: `synthetic_human.py` orders our units
+the way the human does, outside the ledger on purpose, so that the copilot sees a human command
+(`scenario cocontrol`, `copilot autotest`; deviation 72). copilot/ never imports it.
+"""
+
+# name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
+# ignores the CLI options it does not use.
+SCENARIOS: dict[str, tuple[str, str]] = {
+    "banelings": (
+        "scenarios.banelings",
+        "10 marines vs 4 banelings; --compare: baneling_split on/off, 5 trials each",
+    ),
+    "storm": (
+        "scenarios.storm",
+        "enemy storm (or --effect bile) on idle marines; effect_dodge within 4 frames",
+    ),
+    "lowhp": (
+        "scenarios.lowhp",
+        "a hurt marine under attack: low_hp_retreat backs it off within max_duration_s",
+    ),
+    "blink": (
+        "scenarios.blink",
+        "a hurt, shieldless stalker under attack (plays Protoss): blink_back blinks it away",
+    ),
+    "macro": (
+        "scenarios.macro",
+        "idle SCVs get jobs, a supply depot is built in time, a damaged CC is repaired",
+    ),
+    "join": (
+        "scenarios.join",
+        "idle marines near a fight join it (auto_join), marines far away stay",
+    ),
+    "coach": (
+        "scenarios.coach",
+        "a staged opening: every coach rule speaks, the supply block is warned >= 5 s ahead",
+    ),
+    "group": (
+        "scenarios.group",
+        "auto_group: all army lands in control group 1 and the selection comes back",
+    ),
+    "sandbox": (
+        "scenarios.sandbox",
+        "realtime, you play: an army from the start and enemy waves every 40 s (G2 check)",
+    ),
+    "cocontrol": (
+        "scenarios.cocontrol",
+        "a synthetic human takes back a lease: single, group order, selection, unleased unit",
+    ),
+    "expand": (
+        "scenarios.expand",
+        "a new base gets the main's surplus workers (idle_worker balancing; Steven: 27/16)",
+    ),
+    #
+    # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
+    "protoss_macro": (
+        "scenarios.protoss_macro",
+        "Protoss: idle probes, a pylon and its probe back, probes, chrono, warp gate line",
+    ),
+    "protoss_cocontrol": (
+        "scenarios.protoss_cocontrol",
+        "Protoss: a synthetic human takes back a pylon probe: single, group, select, unleased",
+    ),
+    "protoss_build": (
+        "scenarios.protoss_build",
+        "Protoss load test: a synthetic human plays the PvZ build, the copilot does the macro",
+    ),
+    #
+    #
+    #
+    # ---- Zerg scenarios: the Zerg session adds its entries below this line ----
+    #
+    "zerg_macro": (
+        "scenarios.zerg_macro",
+        "plays Zerg: 13 overlord, idle drones, injects, the larva share, overlords under load",
+    ),
+    "zerg_lowhp": (
+        "scenarios.zerg_lowhp",
+        "plays Zerg: a hurt roach under attack backs off (low_hp_retreat)",
+    ),
+    "zerg_cocontrol": (
+        "scenarios.zerg_cocontrol",
+        "plays Zerg: a synthetic human takes back a queen's inject lease; your larva morph",
+    ),
+    "zerg_group": (
+        "scenarios.zerg_group",
+        "plays Zerg: auto_group, and whether SC2's select army takes queens and overseers",
+    ),
+    "zerg_build": (
+        "scenarios.zerg_build",
+        "plays Zerg, fast: a synthetic human plays the hgp build while the copilot macros",
+    ),
+}

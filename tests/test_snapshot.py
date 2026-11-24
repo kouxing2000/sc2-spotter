@@ -1,0 +1,182 @@
+"""SnapshotBuilder: observed commands and enemy history, from a stand-in BotAI."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+from s2clientprotocol import raw_pb2, ui_pb2
+from sc2.game_state import ActionRawUnitCommand
+from sc2.position import Point2
+
+from copilot.snapshot import OpenTerrain, SnapshotBuilder
+
+
+def fake_bot(
+    commands: list[ActionRawUnitCommand],
+    enemies: list[Any] = (),  # type: ignore[assignment]
+    ui: ui_pb2.ObservationUI | None = None,
+) -> Any:
+    state = SimpleNamespace(
+        observation=SimpleNamespace(ui_data=ui if ui is not None else ui_pb2.ObservationUI()),
+        game_loop=880,
+        actions_unit_commands=commands,
+        effects=set(),
+        dead_units={7},
+        upgrades=set(),
+        chat=[],
+        actions_toggle_autocast=[],
+    )
+    return SimpleNamespace(
+        all_own_units=[],
+        enemy_units=list(enemies),
+        all_units=[],
+        mineral_field=[],
+        state=state,
+        time=880 / 22.4,
+        player_id=1,
+        minerals=50,
+        vespene=0,
+        supply_used=12,
+        supply_cap=15,
+    )
+
+
+def test_observed_commands_keep_tags_ability_loop_and_target() -> None:
+    point = ActionRawUnitCommand(1, 877, [4316987393], False, Point2((59.5, 33.4)))
+    # burnysc2 fills target_unit_tag from the proto even when unset: 0 means "no target unit"
+    stop = ActionRawUnitCommand(4, 877, [1, 2, 3], False, None, 0)
+    attack = ActionRawUnitCommand(23, 878, [5], True, None, 99)
+    snap = SnapshotBuilder().take(fake_bot([point, stop, attack]), 3, OpenTerrain())
+    a, b, c = snap.commands
+    assert (a.game_loop, a.ability_id, a.unit_tags, a.target_point, a.target_tag) == (
+        877,
+        1,
+        (4316987393,),
+        (59.5, 33.4),
+        None,
+    )
+    assert b.target_tag is None and b.target_point is None and b.unit_tags == (1, 2, 3)
+    assert c.target_tag == 99 and c.queue
+    assert snap.loop == 880 and snap.step == 3 and snap.dead == frozenset({7})
+
+
+def test_enemy_previous_positions_come_from_the_last_snapshot() -> None:
+    class Bane:
+        tag = 900
+        type_id = SimpleNamespace(name="BANELING")
+        radius = 0.375
+        health_percentage = 1.0
+        is_structure = False
+        is_flying = False
+        is_burrowed = False
+        facing = 0.0
+        can_attack_ground = True
+        ground_range = 0.25
+        shield = 0.0
+        build_progress = 1.0
+        is_mechanical = False
+        health_max = 30.0
+
+        def __init__(self, x: float) -> None:
+            self.position3d = SimpleNamespace(x=x, y=50.0, z=10.0)
+
+    builder = SnapshotBuilder()
+    first = builder.take(fake_bot([], [Bane(55.0)]), 1, OpenTerrain())
+    second = builder.take(fake_bot([], [Bane(54.6)]), 2, OpenTerrain())
+    assert first.enemy_prev == {}
+    assert second.enemy_prev == {900: (55.0, 50.0)}
+    assert second.enemies[0].position == (54.6, 50.0) and second.enemies[0].orders == ()
+
+
+def test_control_groups_and_the_selection_owner_come_from_ui_data() -> None:
+    """auto_group reads these (feature-layer interface; spike 2026-11-22)."""
+    ui = ui_pb2.ObservationUI()
+    group = ui.groups.add()
+    group.control_group_index, group.leader_unit_type, group.count = 1, 48, 6
+    ui.multi.units.add(unit_type=48, player_relative=1)
+    ui.multi.units.add(unit_type=105, player_relative=4)
+    snap = SnapshotBuilder().take(fake_bot([], ui=ui), step=3, terrain=OpenTerrain())
+    assert snap.ui_groups == {1: 6} and snap.selection == (1, 4)
+    single = ui_pb2.ObservationUI()
+    single.production.unit.player_relative = 1
+    assert SnapshotBuilder().take(fake_bot([], ui=single), 3, OpenTerrain()).selection == (1,)
+    none = SnapshotBuilder().take(fake_bot([]), 3, OpenTerrain())
+    assert none.selection == () and none.ui_groups == {}
+
+
+def test_own_buffs_by_name() -> None:
+    """Per-race behaviors read these (chrono on a nexus, an injected hatchery): own units only."""
+    from sc2.ids.buff_id import BuffId
+
+    from copilot.snapshot import _unit_view
+
+    class Nexus:
+        tag = 300
+        type_id = SimpleNamespace(name="NEXUS")
+        position3d = SimpleNamespace(x=30.0, y=30.0, z=10.0)
+        radius = 2.75
+        health_percentage = 1.0
+        is_structure = True
+        is_flying = False
+        is_burrowed = False
+        is_constructing_scv = False
+        facing = 0.0
+        orders = ()
+        can_attack_ground = False
+        ground_range = 0.0
+        shield = 1000.0
+        build_progress = 1.0
+        assigned_harvesters = 12
+        ideal_harvesters = 16
+        is_carrying_resource = False
+        is_mechanical = False
+        health_max = 1000.0
+        energy = 50.0
+        has_add_on = False
+        # the snapshot reads orders and buffs from the raw proto (deviation 77)
+        _proto = raw_pb2.Unit(buff_ids=[BuffId.CHRONOBOOSTENERGYCOST.value])
+
+    assert _unit_view(Nexus(), own=True).buffs == {"CHRONOBOOSTENERGYCOST"}  # type: ignore[arg-type]
+    assert _unit_view(Nexus(), own=False).buffs == frozenset()  # type: ignore[arg-type]
+
+
+def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
+    """The bot sets SnapshotBuilder.non_army from the race (RaceProfile.non_army): rule 5's
+    army_count leaves those out, and every Snapshot carries both sets."""
+    from copilot.snapshot import NON_ARMY_TYPES
+
+    def own(tag: int, name: str) -> Any:
+        return SimpleNamespace(
+            tag=tag,
+            type_id=SimpleNamespace(name=name),
+            position3d=SimpleNamespace(x=30.0 + tag, y=30.0, z=10.0),
+            radius=0.5,
+            health_percentage=1.0,
+            is_structure=False,
+            is_flying=name == "OVERLORD",
+            is_burrowed=False,
+            is_constructing_scv=False,
+            facing=0.0,
+            orders=(),
+            can_attack_ground=name != "OVERLORD",
+            ground_range=5.0,
+            shield=0.0,
+            build_progress=1.0,
+            is_carrying_resource=False,
+            is_mechanical=False,
+            health_max=100.0,
+            energy=0.0,
+            has_add_on=False,
+            _proto=raw_pb2.Unit(),
+        )
+
+    bot = fake_bot([])
+    bot.all_own_units = [own(1, "OVERLORD"), own(2, "ZERGLING"), own(3, "DRONE")]
+    builder = SnapshotBuilder()
+    assert builder.take(bot, 3, OpenTerrain()).army_count == 2  # shared set: the drone only
+    builder.non_army = NON_ARMY_TYPES | {"OVERLORD"}
+    builder.enemy_non_army = frozenset({"QUEEN"})
+    snap = builder.take(bot, 4, OpenTerrain())
+    assert snap.army_count == 1 and "OVERLORD" in snap.non_army
+    assert snap.enemy_non_army == {"QUEEN"}

@@ -4,14 +4,28 @@
 
 ## M4 Mac 上的事实（规格里没有）
 
-下面几条只对 Steven 的 M4 Mac 成立。在 Windows（一台 Intel Mac 上用 Boot Camp 装的 Windows 10）上恢复时，以 `docs/progress.md` 的恢复计划为准：SC2 装在 `C:\Program Files (x86)\StarCraft II`，preflight 现在只认 Mac，在 Windows 上以退出码 3 结束，要先改它才能跑 spike。
+下面几条只对 Steven 的 M4 Mac 成立。项目现在在 Windows（一台 Intel Mac 上用 Boot Camp 装的 Windows 10）上继续，见下一节和 `docs/progress.md`。preflight 按系统选布局（`copilot/preflight.py` 的 `MAC`、`WINDOWS`），两边都能用。
 
 - Mac：Apple Silicon M4 Pro，macOS 27。
-- StarCraft II 装在外置硬盘：`SC2PATH=/Volumes/Backup/Games/StarCraft II`。这是 `copilot/preflight.py` 里的 `DEFAULT_SC2PATH`，环境变量 `SC2PATH` 可覆盖；`copilot` 启动对局前会把它写进环境，burnysc2 因此用同一个目录。
+- StarCraft II 装在外置硬盘：`SC2PATH=/Volumes/Backup/Games/StarCraft II`。这是 `copilot/preflight.py` 里的 `MAC.default_root`，环境变量 `SC2PATH` 可覆盖；`copilot` 启动对局前会把它写进环境，burnysc2 因此用同一个目录。
 - 地图放 `$SC2PATH/Maps/`。含 Simple64 的 Melee 地图包已下载解压在 `~/Downloads/sc2-map-packs/Melee/`。
 - 一切需要游戏运行的步骤先跑 `uv run copilot preflight`；它报 NOT READY 时 spike 以退出码 3 结束，不会启动游戏。
 - 不往 `/Applications` 写任何东西。
 - 项目暂停：这台 Mac 上的 SC2 5.0.17.98745 没有 bot API，spike 都跑不起来（闸门 G0 BLOCKED）。同一 build 的 Windows 版里有 API 的代码，恢复计划（首选 Intel Mac 上的 Windows 10）见 `docs/progress.md`，装机步骤见 `docs/manual-test.md` 的“Windows 环境准备”。恢复前不要再在这台 Mac 上跑 spike。
+
+## Windows 机器上的事实（2018 款 MacBook Pro，Boot Camp，Windows 10）
+
+详情见 `docs/progress.md` 的“Windows 环境准备”一节。
+
+- SC2 装在 `C:\Program Files (x86)\StarCraft II`（`WINDOWS.default_root`）。`uv run copilot preflight` 为 READY。2026-11-22 的结果：S1、S2、S4、S5、S7 通过，S3 的结论是 (a)。S6 已经移植到 Windows，但要先在系统设置里装中文的“文本到语音转换”（SAPI5 Desktop 语音），否则停在 S6 的 preflight（退出码 3）。
+- Steven 跑 spike 时（会启动 SC2，并占用 `.venv\Scripts\copilot.exe`），不要改 `pyproject.toml`，也不要跑会重装项目的 `uv` 命令：uv 会因为 `copilot.exe` 被占用而失败。
+- 游戏里的调试文字只能用 ASCII：含中文、`·`、✓ 的字符串整串都不画（S4）。
+- 写文件一律显式用 `encoding="utf-8"`：这台 Windows 的默认编码是 cp1252，写中文会抛 `UnicodeEncodeError`（S5 的 `summary.json` 就是这样坏的）。
+
+- Claude 桌面版是打包应用，它启动的命令写进 `%APPDATA%` 和 `%LOCALAPPDATA%` 的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`，app 外面看不到。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。工具的安装位置和数据不要放进 `AppData`。
+- uv 在 `C:\Users\flash\.local\bin`，它管理的 Python 在 `C:\Users\flash\.local\share\uv\python`（用户环境变量 `UV_PYTHON_INSTALL_DIR`）。在 app 里装或找 Python 前，确认当前 shell 里有这个变量；没有就先 `$env:UV_PYTHON_INSTALL_DIR = "C:\Users\flash\.local\share\uv\python"`，否则 uv 会装进被重定向的 `AppData`。新开的 shell 也要先把 `C:\Users\flash\.local\bin` 加进 `$env:Path`，直到 app 重启。
+- 地图包解压在 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，已复制到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\`。SC2 目录对 `Users` 组是完全控制，往 `Maps\` 放地图不需要管理员。
+- bot API 在这台机器上能用：2026-11-22 的端口检查通过，版本 5.0.17.98745，`data_version` `7360F2797C4A59583C27507DFCCC48C6`。Battle.net 装的是中文（zhCN），绕过 Battle.net 启动时游戏按 `Documents\StarCraft II\Variables.txt` 的 `localeidassets` / `localeiddata` 运行。原来是 `enUS`，2026-11-22 按 Steven 的要求改成了 `zhCN`（备份 `Variables.enUS-backup-20261122.txt`）。约 3.6 GB 的英文数据已经下载到本地；以后 SC2 打补丁，第一次启动可能又要先下载，这期间端口不开，不要当成 API 坏了。复查用 `runs/port-check/port_check.ps1`（不进 git）。
 
 ## 常用命令
 
@@ -20,7 +34,11 @@ uv sync                          # 安装依赖（uv 只解析发布超过 7 天
 uv run copilot preflight         # 检查 SC2、硬盘挂载和 Simple64
 uv run copilot spike             # 列出 S1–S7
 uv run copilot spike s3          # 运行某个 spike，证据写入 runs/spikes/
-uv run ruff check . && uv run mypy copilot spikes && uv run pytest
+uv run copilot play             # 对电脑打一局（realtime），赛后打印摘要，证据写入 runs/<时间>/
+uv run copilot builds           # 列出 build（--build KEY；游戏里 !build list / !build KEY / !army NAME）
+uv run copilot scenario banelings --compare [--gap 4]   # 闸门 G1 的自动部分（无人值守）
+uv run copilot scenario banelings --drill               # 抢回练习（需人工，realtime）
+uv run ruff check . && uv run mypy copilot spikes scenarios && uv run pytest
 ```
 
 ## 第 13 节：Claude Code 执行守则与未决问题（原样摘自 `docs/design.md`）

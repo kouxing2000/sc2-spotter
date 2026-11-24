@@ -1,0 +1,89 @@
+"""Chat commands (section 7): typed in the game chat, read from `self.state.chat` (S5).
+
+Only messages starting with `!` count; everything else is ordinary chat and ignored.
+
+  !on / !off                         master switch (the kill switch)
+  !dodge|!split|!retreat|!blink|!join on|off   one micro behavior
+  !voice on|off                      voice (mute)
+  !coach on|off                      the coach's reminders (section 8); voice stays on
+  !group on|off                      auto_group: all army in control group 1
+  !build list|KEY|off                the coach's build order: list, switch, none
+  !army list|NAME                    the build's army mix (its armies: section)
+  !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36);
+                                     a race may add words (RaceProfile.chat_words)
+  !status                            say the current switch states
+
+S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
+messages can carry leading spaces, so they are stripped.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+# chat word -> behavior id (and the hotkey action names in config/default.yaml)
+BEHAVIOR_WORDS = {
+    "dodge": "effect_dodge",
+    "split": "baneling_split",
+    "retreat": "low_hp_retreat",
+    "blink": "blink_back",
+    "join": "auto_join",
+}
+ON_OFF = {"on": True, "off": False}
+MACRO_WORDS = {
+    "work": "idle_worker",
+    "repair": "auto_repair",
+    "supply": "auto_supply",
+    "scv": "auto_worker",
+}
+MODES = ("off", "remind", "auto")
+
+
+@dataclass(frozen=True)
+class ControlAction:
+    kind: str  # master | behavior | mode | voice | coach | group | build | army | status | unknown
+    target: str | None = None  # behavior id for "behavior"
+    on: bool | None = None  # None: toggle (hotkeys)
+    text: str = ""  # the original message, for "unknown"
+    mode: str | None = None  # for "mode": off | remind | auto
+
+
+def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> ControlAction | None:
+    """The action a chat message asks for; None when it is not a `!` command. `macro_words`:
+    MACRO_WORDS plus the race's own (RaceProfile.chat_words)."""
+    text = message.strip()
+    if not text.startswith("!"):
+        return None
+    words = text[1:].lower().split()
+    if not words:
+        return ControlAction("unknown", text=text)
+    head, args = words[0], words[1:]
+    if head in ("on", "off") and not args:
+        return ControlAction("master", on=head == "on")
+    if head == "status" and not args:
+        return ControlAction("status")
+    if len(args) == 1 and head in ("build", "army"):
+        return ControlAction(head, target=args[0], text=text)
+    if len(args) == 1 and head in macro_words and args[0] in MODES:
+        return ControlAction("mode", target=macro_words[head], mode=args[0])
+    if len(args) == 1 and args[0] in ON_OFF:
+        on = ON_OFF[args[0]]
+        if head == "voice":
+            return ControlAction("voice", on=on)
+        if head == "coach":
+            return ControlAction("coach", on=on)
+        if head == "group":
+            return ControlAction("group", on=on)
+        if head in BEHAVIOR_WORDS:
+            return ControlAction("behavior", target=BEHAVIOR_WORDS[head], on=on)
+    return ControlAction("unknown", text=text)
+
+
+def hotkey_action(action: str) -> ControlAction:
+    """A pressed hotkey (config action name) as a toggle."""
+    if action == "master":
+        return ControlAction("master")
+    if action == "mute":
+        return ControlAction("voice")
+    return ControlAction("behavior", target=BEHAVIOR_WORDS[action])

@@ -122,3 +122,2261 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
 
 - SC2 启动后马上退出时，burnysc2 7.3 仍会等满 180 秒才报 `TimeoutError: Websocket`：它不检查子进程是否还活着，而且把 SC2 的 stderr 丢掉。人工 spike 遇到这种情况时，终端会安静 3 分钟，看起来像卡住。
 - Battle.net 里 StarCraft II 的「Additional command line arguments」还填着 `-listen 127.0.0.1 -port 5001 -displayMode 0`。在这个 build 上它不起作用，正常玩之前可以清掉。
+
+## Windows 环境准备（2026-11-21，Intel Mac + Boot Camp）
+
+还在 Phase 0，闸门 G0 仍是 BLOCKED。这一段只记装机，没有改代码，也没有启动游戏。
+
+**机器**：MacBookPro15,1（2018 款 15 英寸），Intel Core i9-8950HK，16 GB 内存，Radeon Pro 560X；Windows 10 家庭版 22H2（10.0.19045），64 位，C 盘空闲约 175 GB。
+
+**做了什么**（对应 `docs/manual-test.md`“Windows 环境准备”第三段）
+
+- 第 1 步：Battle.net 正在把 StarCraft II 装进 `C:\Program Files (x86)\StarCraft II`，写这段时盘上约 5.6 GB。`Versions\` 下只有 `Base98745`。
+  - `Versions\Base98745\SC2_x64.exe` 已经下载完整：64,977,104 字节，MD5 `30a283a93b79ba7ae5f5162aa547648e`，和恢复计划里从 CDN 取的那份相同。字符串计数也相同：`SC2APIProtocol` 305 次，`sc2api` 4 次，`RequestPing`、`RequestCreateGame`、`RequestJoinGame`、`ResponseObservation` 各 2 次。
+  - Battle.net 的游戏语言是简体中文（`.product.db` 里是 `zhCN`）。
+- 第 2 步：Git for Windows 2.56.1 已装，`core.autocrlf = true`。仓库在 `C:\Users\flash\workspaces\git\sc2_assist`，和 `origin/master` 一致。
+- 第 3 步：uv 0.13.9 装在 `C:\Users\flash\.local\bin`。`uv sync` 装了 CPython 3.12.16 和 35 个包（burnysc2 7.3.0、pynput 1.8.2 等，和 `uv.lock` 一致）。Python 的位置见下面的“AppData 重定向”。
+- 第 7 步：`Melee.zip` 的 SHA-256 和 Mac 那份相同（`aaf7f8a2…4a93`）。用 Python 的 `zipfile` 解压到 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，和 Mac 的 `MAP_STAGING_DIR` 布局一样，没有多套一层。9 张图复制到了 `Maps\Melee\`，包括 `Simple64.SC2Map`。SC2 目录的权限是 `BUILTIN\Users` 完全控制，不需要管理员。
+- 检查：`ruff check .` 和 `mypy copilot spikes` 都通过；pytest 23 个通过，2 个失败（见下）。
+
+**AppData 重定向（Claude 桌面版）**
+
+- Claude 桌面版是打包应用（MSIX，包名 `Claude_pzs8sxrjxfjjc`）。它启动的命令往 `%APPDATA%`、`%LOCALAPPDATA%` 写的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。
+- uv 默认把 Python 装进 `%APPDATA%\uv\python`，再建一个 `cpython-3.12-…` 目录联接（junction）指向它。联接指向的是真实路径，那里没有文件，所以第一次 `uv sync` 报 `Missing expected target directory for Python minor version link`。就算装上了，`.venv\pyvenv.cfg` 指向的 Python 在 app 外面也找不到。
+- 做法：Python 改装到 `C:\Users\flash\.local\share\uv\python`，并设了用户环境变量 `UV_PYTHON_INSTALL_DIR` 指向它；装在 `AppData` 里的那份已经用 `uv python uninstall` 删掉。`.venv` 的 `home` 现在是 `C:\Users\flash\.local\share\uv\python\cpython-3.12-windows-x86_64-none`，app 里外都能用。
+- uv 的下载缓存还在被重定向的 `%LOCALAPPDATA%\uv\cache`。影响只是在 app 外第一次 `uv sync` 时要重新下载。
+- 没有验证：用户环境变量（uv 安装器往 `Path` 里加的 `.local\bin`，以及 `UV_PYTHON_INSTALL_DIR`）在 app 外面是否生效。从 app 外运行脚本检查的做法被权限拦下了。
+
+**pytest 的两个失败**（都是 Mac 的假设，属于恢复计划第 2 步“第一次改动”）
+
+- `tests/test_spikes_fail_fast.py::test_spike_fails_fast_without_sc2[s6]`：`spikes/s6_input_voice.py` 开头的 `import Quartz`，恢复计划已经写到。
+- `tests/test_preflight.py::test_battle_net_location_hint`：恢复计划里没有这一项。测试里的 `ExecuteInfo.txt` 写的是 Mac 路径 `/Volumes/Other/StarCraft II/…`，preflight 在 Windows 上用 `Path` 把它打印成 `\Volumes\Other\StarCraft II`，测试的子串匹配不上。改 preflight 的 `EXECUTE_INFO` 时一起改这个测试。
+
+**没做的**
+
+- 第 4 步 Claude Code CLI：安装命令被权限拦下。桌面版已经能做所有事，不装也可以。
+- 第 9 步中文语音：要用管理员权限改系统设置，留给 Steven；只有 S6 用到。现在系统里只有英文语音（David、Zira、Mark）。
+- 第 1 步的“启动一次进主菜单”和第 8 步的端口检查：等下载完成后再做。
+
+**2026-11-22：第 8 步提前试了一次，下载没完成时直接启动会崩溃**
+
+- Battle.net 下载到 28%（7.82 / 27.38 GB）时就允许“进入游戏”。Steven 08:07 从 Battle.net 启动过一次（`Documents\StarCraft II\ExecuteInfo.txt` 已生成），第 1 步算完成。
+- 08:14 按第 8 步的命令直接启动 `SC2_x64.exe -listen 127.0.0.1 -port 5001 -displayMode 0 -dataDir …`：7.9 秒后退出，退出码 536936448（`0x20010000`），端口 5001 一直没开，Blizzard 的崩溃报告程序弹了出来（已关掉，没有发送）。
+- 崩溃报告在 `Documents\StarCraft II\GameLogs\2026-11-22 08.14.33 DESKTOP-ELJF8IQ B98745 Error\`：
+  - 错误是 `e_errorIdStreaming (NGDP:E_BUSY)`，提示“从暴雪服务器下载游戏数据时出错”。
+  - NGDP 日志反复出现 `failed to bind Container index at '…\SC2Data/data': 11 (CCE_UNDER_RECONSTRUCTION)`，最后是 `Initialization has been cancelled by busy-timeout`。
+- 结论：Battle.net 还在往 `SC2Data/data` 写数据，这时绕过 Battle.net 直接启动的游戏打不开数据存储。从 Battle.net 的“进入游戏”启动能运行，是因为 Battle.net 在协调对存储的访问。这次失败和 bot API 无关，也不是 Mac 上的现象（Mac 上是退出码 1，没有数据错误）。
+- 下一步：等 Battle.net 显示 100% 后重做第 8 步。burnysc2 也是直接启动，所以下载完成前同样跑不了 spike。
+
+**2026-11-22：下载完成后重做第 8 步（从 Claude 桌面版里启动），端口仍然没开**
+
+- 08:55 用同样的命令直接启动。游戏没有崩溃，进程一直在运行、响应正常，但 243 秒内端口 5001 一直没开，进程只监听 `127.0.0.1:6119`。之后手动结束了进程。
+  - 6119 是一个 HTTP 服务：`/` 和 `/sc2api` 都返回 404，不是 bot API。
+  - 这和 Mac 上用 Battle.net 带 `-listen` 启动时的现象一样（只有 6119）。区别是 Windows 的可执行文件里有 API 代码。
+- 进程的状态：
+  - 4 分钟里只用了约 10 秒 CPU，内存 208 MB，一直没有窗口。带 `-listen` 时，游戏要等经 API 建局后才出窗口，所以没有窗口本身不说明问题。
+  - 它一直在连 Blizzard 和 Akamai 的 80 端口，有的连接停在 `SynSent`，看起来是在等某个联网检查，还没走到打开 API 那一步。
+- 排除了的原因：
+  - 没有崩溃报告，`GameLogs` 里只有 `SystemInfo.txt`（命令行和预期一致）。
+  - 游戏没往 `AppData` 写东西，所以没碰上 Claude 桌面版的重定向。
+  - Battle.net 的日志只记了发现这个进程（`GameProcessManager - DISCOVERED … pid: 15540`），没有相关的错误。
+- 还没排除：游戏是从 Claude 桌面版的沙盒里启动的。第 8 步本来就是让 Steven 在普通 PowerShell 里运行的。
+- 为此写了 `runs/port-check/port_check.ps1`（`runs/` 不进 git）。它和第 8 步做的事一样，等端口最多 3 分钟；端口开了就用 `api_ping.py` 发 `RequestPing` 和 `RequestAvailableMaps`，再发 `RequestQuit`。日志存在同一个目录里。
+
+**2026-11-22 09:01：Steven 在普通 PowerShell 里跑第 8 步，游戏报缺 `D3DCompiler_42.dll`**
+
+- 同样的命令和工作目录（`Support64`），这次游戏很快弹出对话框“Failed to load. Critical error during loading process. Required library 'D3DCompiler_42.dll' does not exist.”，进程停在对话框上，只监听 6119。日志：`runs/port-check/port-check-20261122-090146.log`。
+- 这个 DLL 其实在 `Support64\D3DCompiler_42.dll`，就在工作目录里：Microsoft 签名有效，文件头是 `MZ`，大小 2,582,888 字节。`Support64` 里还有 `d3dx9_42.dll`、`d3dx11_42.dll`；Windows 自己只有 `D3DCompiler_47.dll`。
+- 在 app 外面启动时，游戏越过了 app 里卡住的那一步联网等待，走到了加载图形库。所以那一步卡住多半和 Claude 桌面版的沙盒有关，但没有直接证明。
+- Battle.net 的启动方式不同（来自 `GameLogs\* SystemInfo.txt` 的父进程记录）：Battle.net → `Support64\SC2Switcher_x64.exe` → `Versions\Base98745\SC2_x64.exe -sso=1 -launch -uid s2`。08:07 那次是 `SC2_x64.exe` 先经 `SC2Switcher_x64.exe` 重启了自己。burnysc2 和第 8 步都跳过了 switcher，直接启动 `SC2_x64.exe`，靠工作目录 `Support64` 找 DLL。
+- 推测（未证实）：这个 build 不再在工作目录里找 DLL（例如改用了 `SetDefaultDllDirectories`），只有经 switcher 启动时才找得到 `Support64` 里的库。
+- 下一步：`port_check.ps1` 改成依次试两种启动方式，都不改游戏目录：`path`（把 `Support64` 放进 `PATH`）和 `switcher`（经 `SC2Switcher_x64.exe` 启动，带同样的参数）。“Failed to load.” 对话框会被自动读取并关掉。把 DLL 复制进 `Versions\Base98745\` 能绕过这个问题，但守则 6 不允许改游戏目录（`Maps\` 除外），要 Steven 决定。
+
+**2026-11-22 09:05：第二轮（`path`、`switcher`），游戏启动后先下载数据，90 秒内端口没开**
+
+- 两种方式都没有再弹 DLL 对话框，进程一直在运行，只监听 6119，90 秒内端口 5001 没开。日志：`runs/port-check/port-check-20261122-090536.log`。
+  - `switcher`：`SC2Switcher_x64.exe` 原样把参数传给它启动的 `SC2_x64.exe`。
+- Steven 看到游戏启动时在下载。盘上的证据：
+  - `SC2Data\data\data.025` 在 09:08 写入，`data.001` 在 09:07 写入。
+  - 安装目录从 25.76 GB 涨到 26.07 GB。
+  - 08:55 那次（从 app 里启动）结束时，`SC2Data\data` 的 `.idx` 也在 08:59 被写过。
+- 原因推测：Battle.net 只装了中文数据（`.build.info` 的 Tags 是 `zhCN speech`、`zhCN text`）；`Documents\StarCraft II\Variables.txt` 却写着 `localeidassets=enUS`、`localeiddata=enUS`（08:10 由 Battle.net 启动的那次游戏写入）。绕过 Battle.net 启动时，游戏按英文运行，要先把英文数据流式下载下来。之前在 app 里看到的“联网等待”应该就是这一步，不是沙盒造成的。
+- `D3DCompiler_42.dll`：`Support64` 放进 `PATH` 后没有再出现。
+- 下一步：用 `path` 方式从 app 里启动一次，最多等 30 分钟（`port_check.ps1 -Variants path -Limit 1800`），每 15 秒记录一次 `SC2Data\data` 的大小，看下载完以后端口会不会开。
+
+**2026-11-22 09:13–09:21：第 8 步通过，Windows 上 bot API 能用**
+
+- 游戏自己的下载窗口（标题 StarCraft II，“Preparing game data”）显示要下载 3,578 MB。速度只有约 0.7 MB/s，Battle.net 自己下载时约 10 MB/s。之前每次没下完就被脚本结束，下次启动从断点继续。
+  - `SC2Data\data` 的 `data.*` 总大小看不出下载进度，因为文件是预先分配的。
+  - 下载期间 Battle.net 也开着，带宽是共享的。
+- `path` 方式（09:13，从 app 里启动）：418 秒时下载完，端口 5001 打开。日志：`runs/port-check/port-check-20261122-091332.log`。
+- `direct` 方式（09:20，从 app 里启动，和 burnysc2 一样，不改 `PATH`）：7 秒端口就开了。日志：`runs/port-check/port-check-20261122-092057.log`。
+- 两次 API 的应答相同：
+  - `RequestPing`：`game_version` 5.0.17.98745，`data_version` `7360F2797C4A59583C27507DFCCC48C6`，`data_build` 和 `base_build` 都是 98745，`status: launched`。
+  - `RequestAvailableMaps`：`Melee\` 下 9 张图都在，包括 `Melee\Simple64.SC2Map`。
+  - `RequestQuit`：`status: quit`，游戏正常退出。
+- 结论：
+  - Mac 上卡住闸门 G0 的原因（没有 bot API）在 Windows 上不存在。闸门 G0 本身还要看 S1–S7，现在还没跑。
+  - `D3DCompiler_42.dll` 那次错误，多半是英文数据没下完时的副作用。下完以后，`direct` 方式不改 `PATH` 也能启动。但那次错误出现在 app 外面，这次成功是在 app 里面；在 Steven 的 PowerShell 里用 `direct` 方式复查一次（`port_check.ps1 -Variants direct`），才能确认 burnysc2 不需要改 `PATH`。
+  - 英文数据现在已经在本地。Battle.net 装的游戏语言不是英文时，第一次绕过 Battle.net 启动要先下载约 3.6 GB，不能中途取消。以后 SC2 打补丁，可能又要下载一次。
+**2026-11-22 09:23–09:27：游戏语言改成英文以后，再测一次；burnysc2 冒烟局通过**
+
+- Steven 在 Battle.net 里把 StarCraft II 的语言改成了英文。
+  - `.product.db` 在 09:23:44 更新，里面出现了 `enUS`；但 install tags 还是 `zhCN`。
+  - Battle.net 没有为 StarCraft II 下载或改动任何数据：09:21 以后 `SC2Data\data` 没有写入；Agent 的更新日志里只有另一个产品（`hsb`）在下载。
+  - `Variables.txt` 仍是 `enUS`。
+- 端口检查（`direct`，从 app 里启动）：6 秒端口就开了，版本和地图列表都和之前一样。日志：`runs/port-check/port-check-20261122-092452.log`。
+- burnysc2 冒烟局：`runs/smoke/smoke_game.py`（`runs/` 不进 git）。
+  - 这不是 S1：没有经过 harness 和 preflight，因为 preflight 还不认 Windows。
+  - 设置：Terran bot 对 Computer(Zerg, Easy)，Simple64，realtime，`game_time_limit=30`，从 app 里运行。
+  - burnysc2 7.3 在 Windows 上自己找到了安装：可执行文件 `Versions\Base98745\SC2_x64.exe`，工作目录 `Support64`。不用改 `PATH`，也没有弹 DLL 对话框。
+  - 从启动到进局约 24 秒，整局用了 65 秒。结果 `Result.Tie`（时间到），存下了 replay（8,400 字节），SC2 正常退出。
+  - 地图名 `Simple Test Map 64x64`，`map_size` 88×96，开局位置 (28.5, 60.5)。
+  - `game_data` 能读：1063 种单位、1380 个技能；Marine 造价 `Cost(50, 0)`，武器射程 5.0。
+  - 指令生效：0.4 秒时下令造 SCV，主基地的队列里出现 `COMMANDCENTERTRAIN_SCV`，农民从 12 个变成 13 个。
+  - realtime、`game_step=4` 时的 step 间隔：p50 182 ms，p95 188 ms，最大 222 ms，共 165 个间隔。和偏差第 3 条估的约 179 ms 一致；S7 要测 `game_step` 为 2 和 1 的情况。
+- 还没验证的只有一点：在 Steven 自己的 PowerShell（app 外面）里，burnysc2 会不会碰上 09:01 那次的 `D3DCompiler_42.dll` 对话框。在 app 外运行一次 `.venv\Scripts\python.exe runs\smoke\smoke_game.py` 就能确认。
+
+- 下一步（恢复计划第 2 步）：
+  1. 改 preflight，让它认 Windows。
+  2. 把 S6 的 `import Quartz` 挪到只在 macOS 上执行的地方。
+  3. 修 `test_battle_net_location_hint`。
+  4. pytest 全绿以后，跑 S1 和 S7。
+  - S1 的“版本固定”要用这次读到的 `data_version`。
+
+## Phase 0 — 恢复计划第 2 步：代码移植到 Windows，S1、S7 通过（2026-11-22）
+
+**做了什么**
+
+- `copilot/preflight.py`：
+  - 按系统选“布局”（`Layout`）：
+    - `MAC`：外置硬盘默认路径、`SC2.app/Contents/MacOS/SC2`、`Library/Application Support/…/ExecuteInfo.txt`，检查 `/Volumes` 是否挂载。
+    - `WINDOWS`：`C:\Program Files (x86)\StarCraft II`、`SC2_x64.exe`、`Documents\StarCraft II\ExecuteInfo.txt`；工作目录 `Support64` 必须存在，不做挂载检查。
+  - `current_layout()` 按 `sys.platform` 取布局。其他系统（例如 Linux）报 `operating system` 失败。
+  - Windows 布局的四个值和 burnysc2 7.3 `sc2/paths.py` 的 `BASEDIR`、`BINPATH`、`CWD`、`USERPATH` 一致，有测试核对。
+  - 缺地图时，Windows 上给的修复命令是 PowerShell 写法。
+  - 原来的 `DEFAULT_SC2PATH`、`MAC_BINARY`、`EXECUTE_INFO` 换成了 `MAC.default_root`、`MAC.binary`、`MAC.execute_info`。
+- `spikes/_harness.py`：
+  - `meta.json` 加了 `os`（`platform.platform()`）。
+  - Windows 上不再调 `lipo`，改从 PE 头读可执行文件架构（`_pe_machine`），这次读到的是 `x86_64`。
+- `spikes/s6_input_voice.py`：
+  - `import Quartz` 和 `SideButtonListener` 只在 macOS 上定义。
+  - 在其他系统上，S6 自己的 preflight（`check_input_and_voice`）返回 `NOT_PORTED`，所以 S6 在启动 SC2 之前就以退出码 3 结束。
+  - 移植到 Windows（pynput 的 `Button.x1`/`x2`、SAPI 语音、UIPI 验证）留到跑 S6 之前做。
+- 测试：
+  - `tests/test_preflight.py` 改成每个用例都对 Mac 和 Windows 两种布局各跑一次，在任何系统上都能跑。新增：按 `sys.platform` 选布局、不支持的系统、Windows 不做挂载检查、Windows 缺 `Support64`、和 burnysc2 的路径表一致、ExecuteInfo 指向同一目录时不给提示。
+  - 新增 `tests/test_platform_ports.py`：PE 头解析；在非 macOS 上 S6 停在自己的 preflight。
+- 检查：
+  - `ruff check .` 通过，`ruff format --check` 没有要改的。
+  - `mypy copilot spikes` 通过；加 `--platform darwin` 也通过。
+  - pytest 51 个全部通过；之前在 Windows 上失败的 2 个也修好了。
+- `uv run copilot preflight` 在这台 Windows 上为 READY。
+
+**闸门**
+
+- S1：PASS（`runs/spikes/s1-20261122-093143`）。
+- S7：PASS（`runs/spikes/s7-20261122-093314`）。
+  - `game_step` 为 4、2、1 时，step 间隔 p50 分别是 182、91、47 ms，p95 分别是 188、97、53 ms。
+  - 建议 Phase 1 先用 `game_step=2`，详见 `docs/spike-results.md` 的 S7。
+- 闸门 G0 还没通过：
+  - S2、S3、S5 需要 Steven 操作，S4 要他看一眼画面。
+  - S6 要先移植到 Windows。
+  - `docs/manual-test.md` 里这些 spike 的步骤是按 Mac 写的；在 Windows 上跑之前要改的只有 S6，以及“通用准备”第 1 步（插外置硬盘、`cd ~/…`）。
+
+**与设计文档的偏差（守则 9）**
+
+9. **第 2 节 平台**：设计按 macOS 写。现在 preflight 同时支持 macOS 和 Windows；Windows 的默认安装路径用 Battle.net 和 burnysc2 的默认值。理由：Mac 版 5.0.17 没有 bot API（G0 BLOCKED），项目改到 Windows 上继续（恢复计划）。
+10. **第 12 节 S6**：在 Windows 上暂时不能运行，会在启动 SC2 之前以退出码 3 结束，说明还没移植。第 7、8 节的热键和 `say` 语音在 Windows 上的实现，等跑 S6 之前再定，到时逐条记为偏差。
+
+11. **第 12 节 S3 时长（改了偏差第 5 条）**：原来是 10 秒准备加 10 个连续的 6 秒窗口，共 72 秒。现在是 15 秒准备，每一步 12 秒，每一步之前加 4 秒暂停，共 177 秒。理由：Windows 上第一次运行时 Steven 跟不上节奏，提示字也看不清，操作和窗口对不上（`runs/spikes/s3-20261122-094648`）。暂停窗口里的操作单独记在 `pause` 下，不算进任何一步，所以晚了一点的点击不会落进下一步。另外，所有 spike 的屏幕提示（`SpikeBot.banner`）字号从 14 调到 22，并加了黑色阴影。
+12. **第 7 节 游戏内标注**：单位标签（“AI·躲”“AI·散”）和状态行（`Copilot ON | 躲✓ 散✓ 撤✗ 闪✓ | 接管 2`）改用纯 ASCII，具体写法在 Phase 2 实现标注时定，例如 `AI-dodge`、`dodge:on`。理由：S4（2026-11-22）里，含中文、`·`、✓ 或 ✗ 的调试文字整串都不显示，纯 ASCII 的文字和圆圈都正常。这正是 S4 小节预先写好的备选方案。
+13. **第 7 节 热键（Windows）**：
+    - pynput 1.8.2 在 Windows 上直接把侧键报成 `Button.x1`（mouse4）和 `Button.x2`（mouse5），F13–F16 是 `Key.f13`–`Key.f16`。S6 用普通的 `mouse.Listener`；覆盖私有成员的事件 tap 子类只在 Mac 上用。
+    - Windows 不需要隐私权限。S6 的 preflight 改为检查键盘和鼠标钩子能不能运行，并记录 spike 是否以管理员权限运行；游戏中每秒记一次前台程序，以及它是否以管理员权限运行。
+    - `SC2_x64.exe` 的清单是 `asInvoker`，burnysc2 用 `subprocess.Popen` 启动它，所以 SC2 和 spike 的权限相同，正常情况下 UIPI 不会拦按键。
+14. **第 8 节 语音（Windows）**：
+    - `say -v Tingting` 换成 PowerShell 5.1 的 System.Speech（SAPI5）。每句仍然是一个 `subprocess.Popen` 子进程，用第一个启用的 zh-CN 语音（例如 Microsoft Huihui Desktop），`Rate = 2`（按 `say -r 220` 估的，待核实）。
+    - PowerShell 脚本是固定的，用 `-EncodedCommand` 传进去；要说的文字放在环境变量 `S6_VOICE_TEXT` 里，不进命令行。理由有两条：
+      - 移植时 Defender 把两条测试用的 `-EncodedCommand` 命令（09:54）判成 `Trojan:Win32/Commando.C!ml`，拒绝启动。
+      - 同一个进程里第一次出现的命令行，Popen 要约 30 ms；重复的命令行只要 2–4 ms。
+    - 代价：每句都要先启动 PowerShell、加载语音库，约 0.4–0.5 秒后才出声。Phase 3 的 `coach/voice.py` 可以改成常驻的朗读进程。
+    - Defender 以后要是拦下某一句，S6 只丢掉这一句（记为 `popen_error`），游戏不受影响。
+15. **第 8 节 中文语音**：System.Speech 只认 SAPI5 的 Desktop 语音（`HKLM\SOFTWARE\Microsoft\Speech\Voices`），看不到 OneCore 语音（`Speech_OneCore`）。系统里只有 OneCore 的中文语音时，S6 的 preflight 停下并说明原因，不改注册表。
+16. **第 10 节 配置**：`voice: Tingting`、`rate: 220` 是 macOS 的值。Windows 上对应的是语音的文化名（zh-CN）和 SAPI 的 Rate（-10 到 10）。Phase 3 写配置时，按系统给两组默认值。
+17. **第 12 节 S6**：Windows 上的通过标准多三条：
+    - 按键时前台是 `SC2_x64.exe`，`uipi_risk` 为 false。
+    - `say_popen_ms` 的 p95 低于 10 ms（Mac 上仍是远低于 5 ms）。
+    - `voice_exits` 里只有 `0` 和 `interrupted`。
+    - 偏差第 10 条（S6 在 Windows 上不能运行）不再适用：S6 已经移植（2026-11-22，见 `spikes/s6_input_voice.py` 和 `tests/test_s6_windows.py`）。现在在这台机器上运行会停在 preflight，因为还没装中文语音。
+
+## Phase 0 — 闸门 G0 通过（2026-11-22，Windows）
+
+**做了什么**
+
+- Steven 在自己的 PowerShell 里跑了 S2–S6，Claude 读运行目录的数据，问清人眼观察的部分，结果写进 `docs/spike-results.md`。
+- 跑的过程中改了这些：
+  - S3 放慢节奏（偏差第 11 条）。
+  - 屏幕提示改大并加阴影。
+  - S5 的提示改成 ASCII。
+  - `meta.json` 和 `summary.json` 改用 UTF-8 写：S5 的中文聊天让 cp1252 写入失败，`summary.json` 是空的。
+  - S6 移植到 Windows（偏差第 13–17 条，由子代理完成，Claude 审过）。
+
+**闸门 G0：通过**
+
+| Spike | 结论 |
+| --- | --- |
+| S1 环境 | PASS |
+| S2 共控 | PASS：bot 指令生效（17/20，没生效的都是在农民造建筑时），人类的选中和编队没被改变；不需要方案 B |
+| S3 人类动作可见性 | (a)：人类命令带 `unit_tags`，可见；bot 自己的指令也会出现在 actions 里。已写回设计文档第 5 节 |
+| S4 标注 | PASS：圆圈和 ASCII 文字可见；中文和 ✓ 整串不显示，标签改用 ASCII（偏差第 12 条） |
+| S5 聊天 | PASS：`!test` 和中文都能从 `self.state.chat` 读到 |
+| S6 输入与语音 | PASS：侧键能收到，SC2 不响应它们；中文语音不阻塞、不卡顿。F13–F16 没测 |
+| S7 性能 | PASS：`game_step` 为 4、2、1 时，step 间隔 p50 分别是 182、91、47 ms；建议 Phase 1 先用 2 |
+
+**已知问题**
+
+- 第 7 节的热键是 `mouse5` 总开关、`mouse4` 语音静音、`F13`–`F16` 切换四种微操。这台 MacBook 的键盘没有 F13–F16，Steven 也很少用侧键。热键怎么配，要在 Phase 2 做 `control/hotkeys.py` 之前请 Steven 定；聊天命令（`!on`/`!off`、`!dodge on|off` 等）不依赖这些键，可以保底。
+- S2 里，正在造建筑的农民没有被 bot 的移动指令打断。Phase 1 的租约要排除正在建造的农民，或者检查指令有没有生效。
+- 每句语音都要先启动 PowerShell，约 0.4–0.5 秒后才出声。Phase 3 可以改成常驻的朗读进程。
+- `Rate 2` 的语速 Steven 听过，没有提出问题，但没有和 Mac 的 `say -r 220` 对比过。
+- Phase 1 的范围，以及从哪一项开始，还没定。
+
+**之前的已知问题（Phase 0 移植时记录）**
+
+- （已解决）S1、S7 和冒烟局都是从 Claude 桌面版里运行的，当时不知道在 Steven 自己的 PowerShell 里，burnysc2 会不会遇到 09:01 那次的 `D3DCompiler_42.dll` 对话框。S2–S6 都是 Steven 在自己的 PowerShell 里跑的，游戏都正常进局，没有出现这个对话框。所以那次只是英文数据还没下完时的副作用。
+- 每次运行的终端里都有两行 `Saved replay`（burnysc2 7.3 存了两次 replay），文件只有一个，不影响结果。
+
+## Phase 1 — 核心租约 + baneling_split（2026-11-22，Windows）
+
+代码在 worktree 分支 `claude/heuristic-bell-b1821e`（从 `windows-setup` 的 1a9f811 快进而来），还没有提交。
+
+**做了什么**（第 12 节 Phase 1 清单）
+
+- 项目骨架、配置、CLI：
+  - `config/default.yaml`：第 10 节的全部键，外加实现需要的键（见偏差第 31 条）。`copilot/config.py` 用 pydantic 校验：未知键报错，`UnitTypeId` 名字在加载时对照已安装的 burnysc2 检查（守则 3），标注文字必须是 ASCII（S4）。`--config` 文件深度合并到默认值上。
+  - `copilot play [--race] [--vs] [--difficulty] [--map] [--config]`：realtime，对电脑。
+  - `copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]`。
+  - 新依赖 pydantic 2.14.3、PyYAML 6.0.3（第 2 节列了，Phase 0 没装）。`pyproject.toml` 把 `scenarios` 加进包。
+- 核心（全部纯 Python，可离线测试）：
+  - `copilot/snapshot.py`：`Snapshot` 和只读视图 `UnitView`、`OrderView`、`ObservedCommand`、`EffectView`；`SnapshotBuilder` 是唯一碰 burnysc2 对象的地方，还记住敌方单位上一帧的位置（判断毒爆“靠近”）。
+  - `copilot/lease/`：`models.py`（`Command`、`Lease`、`OrderSnapshot`、`EndReason`、`TagState`、`LeaseRequest`），`manager.py`（`LeaseManager`：审核规则 1–6 加规则 0、状态机、超时、恢复策略 prior / idle / hold），`ledger.py`（`CommandLedger` 和 `BurnySink`）。
+  - `copilot/intent/detector.py`：信号 A（观测里的 `action_raw.unit_command`，先经 ledger 去掉 bot 自己的回声）和信号 B（已租用单位的命令差异），取并集。
+  - `copilot/pipeline.py`：第 3 节的步骤 1–6，按固定顺序；`copilot/bot.py` 的 `CopilotBot` 只负责建快照、跑流水线、画标注、计时。
+- 行为：`baneling_split`（`copilot/micro/behaviors/baneling_split.py`），几何函数在 `copilot/micro/geometry.py`（安全点 ±30/60/90°、排斥向量、通行检查）。按守则 7 同时有配置项、单测、场景（`scenarios/banelings.py`）、颜色（橙色 `[255, 160, 0]`）和标签（`AI-split`）。
+- 标注、日志、摘要：
+  - `copilot/overlay/draw.py`：每个被租用的单位画圆圈和 `AI-split`；左上角状态行 `Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2`（`--` 表示这个行为还没做）。
+  - `copilot/telemetry/log.py`：`emit` 只往队列里放，后台线程写 `events.jsonl`（守则 5）。
+  - `copilot/telemetry/summary.py`：赛后在终端打印各行为接管次数、抢回率（> 30% 会标出来）、平均时长、超出 `max_loops` 的次数、`on_step` p50 / p95 / max（和 20 ms 预算比），以及 ledger 的发出 / 回声 / 拒绝计数。
+  - 每局一个目录 `runs/<时间>/`（场景是 `runs/scenario-banelings-<时间>/`）：`events.jsonl`、`replay.SC2Replay`、`config.snapshot.yaml`、`summary.json`，场景另有 `scenario.json`。
+- 测试：pytest 265 个，全部通过；`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`mypy --platform darwin copilot spikes scenarios` 都通过。和守则、不变量对应的测试：
+  - 不变量 1（没租约就不发指令；恢复指令是最后一条）：`tests/test_ledger.py`、`tests/test_lease_manager.py::test_restore_prior_point_order_is_reissued_while_still_leased`、`tests/test_pipeline.py::test_invariant1_restore_is_the_last_command`。
+  - 不变量 2（人类抢回的那一帧不再收到 bot 指令，包括恢复）：`tests/test_ledger.py::test_invariant2_*`、`tests/test_pipeline.py::test_invariant2_*`。
+  - 不变量 3（租约不超过 `max_loops`）：`tests/test_lease_manager.py::test_invariant3_*`（`game_step` 1/2/4 × 4 种时长 × 3 种起点）。
+  - 审核规则 0–6 各有测试（`tests/test_lease_manager.py::test_rule*`），还有一条测规则的先后顺序。
+  - 守则 3：配置里的枚举名和 ability 常量对照 burnysc2（`tests/test_rules_static.py`）。守则 4：grep `copilot/`，`ledger.py` 之外没有 `.move(`、`.do(`、`UnitCommand(` 等。守则 5：`copilot/` 里没有 `time.sleep`、同步 `subprocess`、网络调用，`on_step` 路径上的模块不写文件。
+  - `tests/test_pipeline.py` 用 `tests/fakes.py` 的小假游戏把整条流水线跑起来：上一帧的指令在下一帧回声，人类指令带 tag。
+
+**闸门 G1**
+
+| 项 | 结果 |
+| --- | --- |
+| `pytest` 全绿 | 通过（265 个） |
+| `scenario banelings --compare` 存活数明显优于对照 | **通过**：毒爆出生距离 4.0，开 / 关 3.8 / 0.0，+3.8（Steven 2026-11-22 定用 4，见下表和偏差第 34 条）。6.0 时 +0.8，没通过 |
+| 【需人工】实打一局：一下命令就抢回；`on_step` p95 < 20 ms | **通过**（2026-11-22）。B 局抢回即时，p95 4.9 ms；改成整组命令不抢回（偏差第 35 条）以后重跑了练习 A。见“Phase 1 — 闸门 G1 人工部分”和“Phase 1 — 闸门 G1 通过” |
+
+`scenario banelings --compare`（现在默认 `--gap 4`）：同一局里轮流开、关 `baneling_split`，各 5 次；每次在地图中央放 10 个陆战队（不给命令，没有人操作），再在 `--gap` 远处放 4 个毒爆，用 `debug_control_enemy` 让它们 attack-move 冲向陆战队。“明显优于”定成平均多活 2 个（`MIN_GAIN`）。结果（2026-11-22，最终代码，毒爆从西边沿一条全程可通行的直线冲过来）：
+
+| 毒爆出生距离 | 开（每次存活） | 关（每次存活） | 开 / 关 平均 | 差 | 判定 | 运行目录 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **4.0（= `trigger_range`，G1 用这个）** | 3 4 5 2 5 | 0 0 0 0 0 | 3.8 / 0.0 | +3.8 | PASS | `runs/scenario-banelings-20261122-112514` |
+| 5.0 | 5 2 5 5 6 | 3 3 1 3 3 | 4.6 / 2.6 | +2.0 | PASS（刚好） | `runs/scenario-banelings-20261122-112545` |
+| 6.0（原来的默认值） | 6 4 5 3 4 | 4 3 3 4 4 | 4.4 / 3.6 | +0.8 | FAIL | `runs/scenario-banelings-20261122-112617` |
+| 7.0 | 7 7 6 6 7 | 6 5 8 5 8 | 6.6 / 6.4 | +0.2 | FAIL | `runs/scenario-banelings-20261122-112649` |
+
+- 读法：毒爆真的撞上陆战队时（4.0、5.0），拉散明显有用；出生得远时，10 个陆战队在毒爆冲到之前就能打掉大部分，开和关差不多（+0.8、+0.2，每组 5 次，在噪声范围内）。这组几何下没有一个距离是“开”比“关”差。
+- 所有 40 次试验里：误判的人类抢回 0 次（没有人操作，所以任何抢回都是误判）；ledger 发出的每一条都匹配到了回声（`echo_loop_delta` 全是 0），没有被拒绝的指令；`on_step` p95 约 2 ms（约 30 个己方单位），没有租约超出 `max_loops`。
+- 之前的运行作废，但要记下来。旧代码的出生点是“中心 + (gap, 0)”，不可通行时由找点函数就近挪开，所以实际距离和要求的不一样，毒爆都从东边来：
+  - `111510`（要求 6.0，实际 7.0，点 (51, 46)）：开 / 关 7.6 / 9.0，−1.4。这是第一次 `--compare`，FAIL。
+  - 探索：`111636`（要求 3.5，实际 3.64）4.8 / 0.6；`111812`（要求 4.0，实际 4.12）4.0 / 1.0；`111717`（要求 5.0，实际 5.10）6.4 / 5.0。
+  - 改成按方向找点的中间版本：`112304`、`112337` 的毒爆生在南边、隔着地形，要绕路，开和关都是 10 / 10（还没冲到就被打光了）。
+  - 于是改成 `spawn_spot`：出生点离陆战队正好 `gap`，中间整条直线可通行，实际距离写进 `scenario.json`。上表是这个版本的结果。
+  - 运行目录都在 `runs/scenario-banelings-20261122-<时间>/`。
+- 也试了“优先租最挤的陆战队”而不是“最近的”（只在临时脚本里改，没进代码）：东边 4.12 时 3.8 / 1.0（+2.8），东边 7.0 时 8.4 / 9.0（−0.6）。和原来的差别在噪声内，所以没采用。
+- Steven 的决定（2026-11-22，经主会话转达，原话 "use 4"）：G1 用 4.0。
+  - 理由（当时给他的建议）：毒爆出现在行为本来要反应的距离上，相当于从迷雾里或沿着菌毯冲出来，这样测的才是“拉散能不能救下陆战队”。6.0、7.0 时陆战队自己就能打掉大部分毒爆，这个场景测不出拉散的作用。
+  - 场景的默认值（`scenarios/banelings.py` 的 `DEFAULT_GAP`）随之从 6.0 改成 4.0，`copilot scenario banelings --compare` 不加参数就是 G1 的设置。6.0、7.0 的数字留在表里，作为“毒爆远处出现时拉散没有可测出的好处”的记录。
+  - 改默认值以后没有再跑一次：表里 4.0 那一行就是 `--gap 4` 跑的，非练习模式的场景代码和现在相同（之后只改了 `--drill` 的出生方向）。当时 Steven 可能正要开始人工测试，不再另开一个 SC2。
+
+**与设计文档的偏差（守则 9）**
+
+18. **第 11 节 项目结构**：多了 `copilot/pipeline.py`（纯 Python 的流水线，`bot.py` 只做 burnysc2 适配）、`copilot/runner.py`（preflight、运行目录、`run_game`、摘要）和 `copilot/control/switches.py`（开关状态；场景用它切换行为，Phase 2 的热键和聊天命令也会用）。还没有的：`config/messages.zh.yaml`、`builds/`、`coach/`（Phase 3），`control/hotkeys.py`、`control/chat.py`（Phase 2），`strategist/`（Phase 4）。`copilot play` 还没有 `--build`（Phase 3）。
+19. **第 4、6 节 类型**：快照里是冻结的 dataclass 视图，行为的 `step`、`done` 拿到的是 `UnitView`，不是 burnysc2 的 `Unit`。理由：第 10 节要求全部离线单测；行为手里没有能下指令的对象，守则 4 在结构上就成立。
+20. **第 4 节 审核规则**：
+    - 加了规则 0：必须是己方活着的非建筑单位，并且不是正在建造的农民（S2：建造中的农民不理 bot 的移动）。
+    - 规则 5 只对新租约检查。抢占不改变租约数，否则达到上限时，高优先级的躲技能抢不走已经被拉散占用的兵。
+    - 规则 4 的“人类上次下命令”用 bot 看到它的那一帧的 loop（比人类实际下命令晚最多一个 `game_step`），所以安静期只会更严。
+21. **第 4 节 超时**：提前一步结束。下一次 tick 会超过期限时，这一次就以 TIMEOUT 结束，所以在每 `game_step` 个 loop 一次 tick 的情况下，租约时长不超过 `max_loops`（不变量 3），实际最多短 `game_step − 1` 个 loop。realtime 跳帧时仍可能超出，摘要里的 `over_max_loops` 会记下来（目前所有运行都是 0）。
+22. **第 5 节 回声匹配**：同一个 tag、bot 实际发出的 ability、同一个目标（点在 0.05 以内，或同一个目标单位），并且 action 自带的 `game_loop` 在“发出的 loop”到“发出的 loop + `ledger_match_loops`（8）”之间。每条记录只匹配一次回声。设计里写的是“最近 N 帧”，S3 建议对比 `game_loop`，这里两个都用：按 `game_loop` 对比，窗口取 N。实测（非 realtime 场景和 realtime 练习）每条回声的差都是 0。
+23. **第 5 节 信号 B 用于未租用单位**：实现了，默认关（`intent.signal_b_unleased: false`）。S3 的结论是 (a)，信号 A 已经能看到人类给每个单位下的命令；而未租用单位的命令本来就会自己变（自动索敌、采矿往返），开着的话，打仗时几乎每个兵都会被当成“刚被人类命令过”，规则 4 会让拉散一个兵也租不到。
+24. **第 5 节 信号 B 的“开头 2 帧”**：按 `on_step` 的步数算（`intent.order_grace_steps: 2`）。
+25. **第 3 节 步骤 6**：行为新给的指令和上一条相同（同一个 ability，目标点相差小于 `lease.reissue_min_distance` 1.0）时不再重发。每帧都重发的话，信号 B 永远在宽限期里，回声也会翻倍。
+26. **第 10 节 日志格式**：JSONL 每条用 `kind` 表示记录类型，因为租约记录自己就有第 10 节规定的 `event: acquire|release` 字段（第一次实现时两者重名，测试抓到了）。另外还记 `human_command`、`command_refused`、`superseded_human_command`、`switch`、`perf`、`trial` 等。运行目录里另有 `summary.json`。
+27. **第 10 节 场景**：
+    - 开、关各 5 次是在同一局里轮流跑的，不是 10 局，这样快（约 30 秒一组），开局到中期的差别也均匀分到两组。
+    - 对手是 VeryEasy 的虫族，中央的战斗全部用 debug 生成。毒爆由场景代码通过 `debug_control_enemy` 命令（`scenarios/` 是测试装置，只命令对方的单位；己方单位只经过 `CommandLedger`）。
+    - 毒爆出生距离 `--gap`（默认 4.0，见第 34 条）决定结果，见上表。“明显优于”定成平均多活 2 个。
+    - 加了 `--drill`：realtime，在 Steven 主基地外面，给人工检查抢回用，不在设计里。
+28. **第 7 节 标注**：偏差第 12 条的具体写法：标签 `AI-split`（以后 `AI-dodge`、`AI-retreat`、`AI-blink`），状态行 `Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2`，`--` 是还没做的行为。每个行为的颜色在配置里。
+29. **第 3 节 `game_step`**：配置 `game.game_step: 2`（S7 的建议，step 间隔约 91 ms）。
+30. **第 3 节 性能计时**：摘要里的 `on_step` 时间只算 copilot 自己（建快照、流水线、标注），不含场景装置，也不含 burnysc2 解析观测的时间。
+31. **第 10 节 配置**：比设计多的键：`intent.*`、`lease.reissue_min_distance`、各行为的 `emergency`、`min_human_quiet_ms`、`color`、`label`，`baneling_split` 的参数（`units`、`trigger_range`、`clear_range`、`flee_distance`、`split_radius`（2.2，毒爆溅射半径，待核实）、`split_weight`、`approach_min_closing`），`threats.banelings`，`overlay` 的字号，`telemetry.perf_every_steps`。
+32. **第 6 节 `baneling_split` 的细节**：距离都是圆心到圆心；“朝本单位靠近”是和上一次观测比距离缩短了至少 `approach_min_closing`（0.02），第一次看到时用朝向（60° 以内）；同一帧有多个请求时，离毒爆近的先审（规则 5 的名额先给最危险的）。
+33. **第 12 节 Phase 1 范围**：只做了 `baneling_split`。Phase 1 的标题是“一个行为”，G1 只测毒爆场景。`effect_dodge` 没有出现在 Phase 2 的清单里，它放在哪个阶段要 Steven 定（建议 Phase 2 开头，连同 `storm` 场景）。
+34. **第 10 节 banelings 场景的毒爆出生距离**：设计只写了“10 个陆战队 vs 4 个冲过来的毒爆”，没有定距离，而结果取决于它（4.0 时 +3.8，6.0 时 +0.8，7.0 时 +0.2）。G1 用 4.0，即 `trigger_range`，是 Steven 2026-11-22 定的，也是场景的默认值。所以 G1 的自动部分通过，只说明毒爆冲到陆战队身边时拉散能救下陆战队；不说明毒爆从远处冲来时也有好处。
+
+**已知问题**
+
+- G1 按 4.0 通过，但毒爆出生在 6.0 及以外时，拉散没有可测出的好处。原因：规则 5 让 10 个陆战队里最多租 4 个，而且先租离毒爆最近的，它们正是在开枪的那几个；6.0 时 34 次租约里有 11 次是撑满 1.2 秒才超时结束。可以试的方向（等有真实对局的抢回率数据再定）：更短的逃跑距离或租约时长；先租后排、挤在一起的兵；毒爆在撞上之前就会被打死时不触发。
+- 结果对毒爆冲来的方向和路线很敏感：同样是 7.0 远、关掉行为，从东边过来时平均活 9.0 个（作废的 `111510`），从西边沿直线冲来时只活 6.4 个。
+- 人类命令和 bot 命令几乎同时下给同一个兵时，如果游戏先执行人类的、后执行 bot 的，bot 的命令会盖掉人类的。不违反不变量 2 就没法修（不能替人类重发）。这种情况记为 `superseded_human_command`，摘要里会单独列一行。
+- 信号 B 的误判：被租用的兵被别的单位挡住、停在离目标点超过 0.5 的地方时，会被当成人类按了停止。会算进抢回率，摘要里 `overrides by signal: B` 能看出来。场景里一次都没有出现。
+- 恢复只恢复 `orders[0]`，排队的后续命令会丢（设计如此）。
+- 这些数字都是从 Claude 桌面版里跑的。realtime 只跑过两波 `--drill` 冒烟测试（不需要人），真实对局里的 `on_step` 和抢回还要看人工部分。
+- `copilot play` 没有时间上限，赢、输、投降（F10 → Surrender）或在终端按 Ctrl+C 结束；Ctrl+C 也会写出摘要（`error` 一栏会记 `interrupted`）。
+
+## Phase 1 — 闸门 G1 人工部分（2026-11-22）；改成“整组命令不抢回”
+
+**第一轮人工测试**（Steven 在自己的 PowerShell 里跑，步骤是当时 `docs/manual-test.md` 的版本）
+
+- A 抢回练习：`runs/drill-banelings-20261122-115340`。
+  - 6 波，毒爆距离 4.0，每波存活 0 / 10 / 4 / 2 / 7 / 7。
+  - 35 次接管，平均 0.57 秒（done 12、timeout 7、unit_died 16）。
+  - 人类抢回 0 次：这一轮练习里没有触发抢回，抢回是在 B 里看到的。
+  - `on_step` p50 0.87 / p95 1.6 / max 3.1 ms。ledger 发出 100 条，回声 100 条，拒绝 0 条。
+  - Steven 没看到坏掉的地方。他问的是：自己正在操作的兵，副驾能不能也帮忙。
+- B 正常打一局：`runs/20261122-121715`，对 Medium 虫族，胜，游戏时间 724 秒。
+  - `on_step` p50 2.2 / p95 4.9 / max 43.0 ms（8106 步），低于 20 ms 的预算。
+  - ledger 发出 33 条，回声 33 条，拒绝 0 条；`superseded_human_commands` 0。
+  - `baneling_split` 接管 11 次，都在 loop 7780–7980 的一次战斗里。其中 7 次以 human_override 结束（信号 A 6 次，信号 B 1 次），done 2 次，timeout 2 次。抢回是即时的。
+  - 每一次 A 信号的抢回都来自对整组 7 个兵的命令：loop 7808 是 `SMART`（7 个 tag），7832 是 `ATTACK_ATTACK`（7 个 tag）。大约 0.6 秒内租约全部结束。
+  - 之后 HUMAN_COOLDOWN（审核规则 2）拒绝了 128 次请求，“人类刚下过命令”（规则 4）拒绝了 27 次，所以这次战斗里副驾基本不再帮忙了。
+  - 信号 B 的那一次（loop 7906，接管 6 个 loop 后）附近没有人类命令，可能是误判（兵被挡住、停在离目标点超过 0.5 的地方），见已知问题。
+
+**Steven 的决定**（2026-11-22，经主会话转达）
+
+- 问他：“对整组下的命令，还算抢回吗？”他答：“No, keep helping”（不算，继续帮忙）。
+- 单独给一个兵下命令，还是要马上让给他（他之前就这么说过）；3 秒的抢回冷却也保留，只用于这种命令。
+
+**改了什么**
+
+- 配置 `lease.group_order_min_units`，默认 3；0 表示关掉，每条人类命令都算抢回。
+- 一条人类命令带的单位 tag 不少于这个数时，就是“整组命令”：
+  - `IntentDetector` 不把整组里被租用的兵算作抢回，而是放进 `Detection.group_kept`。整组里没被租用的兵不算抢回，也不记“人类上次下命令”的时间，所以规则 4 的 400 ms 安静期不管整组命令。
+  - 同一步里，单独给这个兵的命令比整组命令优先，照样算抢回。
+  - `LeaseManager.keep_through_group_order`：租约继续，不进 HUMAN_COOLDOWN；用整组命令替换租约的 `prior`，所以租约结束时恢复的是这条整组命令，不是接管前的命令。
+  - 流水线：SC2 会马上让这个兵执行整组命令，所以同一步里行为的指令要经 `CommandLedger` 重发（不再按“和上一条一样”跳过），记为 `group_order_reassert` 事件。
+  - 信号 B：这个兵在执行整组命令、bot 还没重发之前（`Lease.following_group_order()`），信号 B 不判它。
+- 日志和摘要：
+  - `group_order_kept`、`group_order_reassert` 事件。
+  - `human_command` 事件多一个 `group` 字段。
+  - `superseded_human_command` 事件多一个 `deliberate` 字段：被租用的兵收到整组命令，又被 bot 的命令盖掉，算故意的。
+  - 摘要的 `superseded_human_commands` 只数意外的覆盖；故意的另记 `superseded_group_orders`，另有 `group_orders_kept`、`group_order_reasserts`，终端里打印成一行 `group orders that kept a lease: …`。
+- 练习（`--drill`）改成每两波一个任务：1–2 波只看，3–4 波单独抢回一个兵，5–6 波对整组下命令。屏幕上的提示和每波记录（`drill_task`、`group_orders_kept`）随之改了。`docs/manual-test.md` 的 A 步骤已更新。
+- 测试：`tests/test_group_orders.py` 共 15 个。
+  - 整组命令保住租约、重发指令，结束时恢复成整组命令。
+  - 1–2 个兵的命令照样抢回，并有 3 秒冷却。
+  - 同一步里单独命令优先；门槛设成 0 就关掉。
+  - 信号 B 等到 bot 重发之后才恢复判断；`superseded` 分出意外和故意两种。
+  - 摘要的计数，练习的提示文字。
+- pytest 共 280 个，全部通过；ruff、`ruff format --check`、mypy（也加 `--platform darwin`）都通过。另外不需要人跑了一波练习（`runs/drill-banelings-20261122-123949`，watch 任务），能正常运行：ledger 35 / 35，`on_step` p95 3.2 ms。
+
+**与设计文档的偏差（守则 9）**
+
+35. **第 4、5 节 整组命令不抢回**（Steven 2026-11-22）。
+    - 设计的写法：任何人类命令都立刻结束租约、不恢复命令，并进入 3 秒的 HUMAN_COOLDOWN；同一帧内这个兵不再收到 bot 的任何指令（不变量 2）。
+    - 现在的写法：只有给少于 `lease.group_order_min_units`（3）个兵的命令才这样处理。整组命令下：
+      - 租约继续，bot 在同一步重发自己的指令，所以不变量 2 只对抢回成立；
+      - 租约结束时恢复这条整组命令（恢复策略 `prior` 的“原命令”换成人类最新的整组命令；`idle`、`hold` 不变）；
+      - 不进 HUMAN_COOLDOWN，也不算规则 4 的“人类上次下命令”；
+      - 信号 B 在 bot 重发之前不判这个兵。
+    - 理由：B 局里每次抢回都来自整组的右键或 A 键，副驾在最需要它的时候被关掉了。
+    - 规则 4 不管整组命令，是根据“keep helping”推出来的，Steven 没有单独说过。要恢复的话，只需要让整组命令里没被租用的兵照常记时间。
+
+**闸门 G1 现状**
+
+- `pytest` 全绿：通过。
+- `scenario banelings --compare`：在 4.0 时通过（偏差第 34 条）。这次改动只影响有人下命令的情况，没有重跑无人值守的场景。
+- 人工部分：
+  - 第一轮：抢回是即时的（B 里有 7 次）。B 的 `on_step` p95 是 4.9 ms，低于 20 ms，通过。
+  - 改成整组命令不抢回之后，要 Steven 按新的 A 步骤（`docs/manual-test.md`）重跑一次练习。确认单独抢回和整组命令都对，G1 才算完。
+
+**已知问题**
+
+- 整组命令覆盖面很大：框选了 3 个兵以上、其实只想救其中一个时，副驾不会让出来。要马上拿回一个兵，得单独点它（或者只选一两个）再下命令。
+- 整组命令的 shift 排队（`queue=True`）也照样替换 `prior`。恢复时作为普通命令发出，原来排在后面的命令会丢。
+- B 局里信号 B 的那一次抢回可能是误判。现在还不能分辨，摘要里的 `overrides by signal: B` 会继续记。
+- 恢复成整组命令时，如果那条命令的目标单位已经不在，就照第 4 节，改成对它最后的位置 attack-move。
+
+## Phase 2 计划变更（2026-11-22）：加三个自动运营行为
+
+只记录决定和方案，还没实现。按守则 1，等闸门 G1 通过（还差 Steven 重跑练习 A）后，在 Phase 2 里做。
+
+**Steven 的决定**（经主会话转达）
+
+- 原话："can you also make sure there is no idle farmer, if any idle give it job, and with auto fix, and with auto build the house avoid life limit"。
+  - 意思是：不让农民闲着，闲了就给它活干；自动修理；自动造补给站，免得卡人口。
+- 问他：“在 Phase 2、G1 通过以后，作为可以开关的自动行为加进来？”答："Yes, Phase 2"。
+
+**与设计文档的偏差（守则 9）**
+
+36. **第 1 节 非目标“宏观自动化”**：Steven 2026-11-22 改了。
+    - Phase 2 加三个自动运营行为：`idle_worker`、`auto_repair`、`auto_supply`。
+    - 设计文档第 1 节保留原文，加了注；第 12 节的 Phase 2 清单加了这一项。
+    - 自动造农民、按 build order 自动造建筑仍然不做。
+    - 对三个行为都成立：
+      - 和微操行为一样，经租约和 `CommandLedger` 下指令。“没有租约就不下指令”和人类抢回的规则照旧。
+      - 按守则 7，每个都有：配置项（带默认值）、单测、一个场景、ASCII 标签和颜色。
+      - 每个都有三档开关：`off` / `remind` / `auto`，默认 `auto`（Steven 要的）。`remind` 只语音提醒，用第 8 节的教练规则：`worker_idle`（空闲农民）、`supply_soon` 和 `supply_blocked`（补给）。修理没有现成的规则，要新加一条。
+
+**提议的默认做法**（Steven 看过；实现时再细化，所有枚举名届时再查一遍）
+
+- `idle_worker`（标签 `AI-work`）：
+  - 一个 SCV 空闲约 3 秒，就派它去最近一个矿上还有空位的基地采矿：对那块矿下 `HARVEST_GATHER_SCV`（295）。
+  - 人类最近几秒刚命令过的 SCV 跳过（`min_human_quiet_ms`，建议 3000，待定），也许是他故意停在那里的。
+  - 正在建造的 SCV 本来就被审核规则 0 排除；MULE 不管。
+  - 命令生效后租约就结束。原来是空闲，恢复时什么都不发，采矿命令会一直保留。
+  - 待核实：判断“还有空位”要用基地的 `assigned_harvesters` 和 `ideal_harvesters`。
+- `auto_repair`（标签 `AI-repair`）：
+  - 优先打开 SC2 自带的 SCV 修理自动施放（autocast），不自己写修理逻辑。
+  - 查证（2026-11-22，burnysc2 7.3.0）：raw API 可以切换自动施放，`client.toggle_autocast(units, AbilityId.EFFECT_REPAIR_SCV)`，ability 316。人类切换自动施放的动作也会出现在观测的 actions 里（`ActionRawToggleAutocast`）。
+  - 实现前要解决或在游戏里核实：
+    1. 这是“切换”，不是“打开”。观测里好像看不到某个 SCV 的自动施放现在是开还是关（待核实），所以 bot 要自己记每个 SCV 的状态。新造的 SCV 默认是关的。
+    2. 人类自己切换过的 SCV，bot 尊重他的选择，不再切回去。
+    3. 切换自动施放不是 unit command，`CommandLedger` 要加一条切换的通道，而且也要在（一步长的）租约下发，“没有租约就不下指令”才成立。
+    4. `client.toggle_autocast` 会马上单独发一次请求，要在 `on_step` 里等一次往返。一步里的切换要合成一次发，守则 5 的时间预算要量。
+    5. 修理花矿，这是 SC2 自己的修理在花。
+  - 通过 raw API 切换以后，自动修理到底管不管用，要在游戏里核实。不管用的话，备选是自己写：租一个附近的 SCV，对受伤的机械单位或建筑下 `EFFECT_REPAIR_SCV`，并设一个最低矿量。
+- `auto_supply`（标签 `AI-supply`）：
+  - 触发条件全部满足才造：
+    - `supply_left` 早期 ≤ 3、后期 ≤ 6（和教练规则 `supply_soon` 一样，按 `supply_cap` 分段）；
+    - 没有补给站在建；
+    - `supply_cap < 200`；
+    - 晶矿 ≥ 100。
+  - 做法：租一个正在采矿的 SCV（最好是手里没拿着矿的），在主基地里离坡道远的地方造补给站（`TERRANBUILD_SUPPLYDEPOT`，319），造完回去采矿。
+  - 已知风险：花 Steven 的矿，和他的 build order 冲突。开关要容易关。
+  - 实现前要定：
+    1. 时长：人族 SCV 要从头到尾跟着造，补给站要造二十来秒，比现在的租约上限（≤ 2 秒）长得多。三个选项：
+       - a) 这个行为用很长的租约；
+       - b) 开工就结束租约、什么都不恢复，造完 SCV 空闲了，交给 `idle_worker` 送回去采矿；
+       - c) 造的命令后面用 shift 排一条采矿。
+       要注意：恢复 `prior`（采矿）可能会打断正在造的建筑。S2 里正在造建筑的 SCV 不理 bot 的移动，但对采矿命令会怎样还没测过。
+    2. 找位置：burnysc2 的 `find_placement` 是一次异步查询（要往返）。最好开局时先算好主基地里的几个候选点，用的时候再查能不能放，不要每步都在 `on_step` 里查。
+- 三个行为共同的问题（实现前要定）：
+  1. **审核规则 5 会拦住它们**。`max_fraction` 按军队单位数算，农民不算军队，开局几乎没有军队时“活跃租约数 < 军队数 × 0.4”永远不成立，农民一个都租不到。运营类的租约需要单独的上限（例如同时最多 2 个），不和军队的比例共用。
+  2. **`remind` 要先有语音**。语音队列和教练规则是 Phase 3 的内容。要么 Phase 2 先做一个最小的语音提醒，要么在 Phase 3 之前 `remind` 暂时只在画面上显示文字。这个要问 Steven。
+  3. **三档开关怎么切**：Phase 2 的聊天命令里加 `!work`、`!repair`、`!supply`，每个跟 `off|remind|auto`；状态行也要显示这三项。
+  4. **闸门 G2 的验收标准里还没有这三项**。建议每个行为一个场景：
+     - `idle_worker`：空闲的 SCV 4 秒内被派去采矿；
+     - `auto_repair`：受伤的建筑被修好；
+     - `auto_supply`：一段 5 分钟的脚本化运营里，`auto` 档下一次都没卡人口。
+     人工那几局再记下每个行为的抢回率。要和 Steven 定。
+
+## Phase 1 — 闸门 G1 通过（2026-11-22）
+
+**第二轮人工测试：按新步骤重跑练习 A**（整组命令不抢回之后）
+
+- 运行目录 `runs/drill-banelings-20261122-124823`。Steven 的结论原话："runned ,check, seems good"。
+- 6 波，毒爆距离 4.0，每波存活 1 / 8 / 1 / 2 / 9 / 3，没有超时。游戏时间 94 秒，36 次接管，平均 0.68 秒，最长 26 个 loop（上限 27）。
+- 每波的“抢回 / 整组命令保住租约”：
+
+  | 波 | 任务 | 抢回 | 整组命令保住租约 |
+  | --- | --- | --- | --- |
+  | 1 | watch | 0 | 0 |
+  | 2 | watch | 0 | 6 |
+  | 3 | single | 0 | 5 |
+  | 4 | single | 2 | 6 |
+  | 5 | group | 0 | 0 |
+  | 6 | group | 0 | 0 |
+
+- Steven 没完全按每波的任务做：第 2–4 波下了整组命令，单独抢回只在第 4 波，第 5、6 波没有命令落在租约期间。两种情况还是都测到了：
+  - 单独抢回：2 次 human_override（信号 A）。之后 HUMAN_COOLDOWN（规则 2）拒绝了 22 次，冷却生效。
+  - 整组命令保住租约：`group_orders_kept` 17 次，`group_order_reasserts` 31 次。
+- `superseded_human_commands` 0。`on_step` p50 1.4 / p95 3.4 / max 6.7 ms。
+- ledger 发出 149 条，回声 149 条，拒绝 0 条。`echo_loop_delta` 0 有 133 次，1 有 16 次：realtime 下回声有时晚一个 loop，在 8 个 loop 的窗口内。
+- “只点选、不下命令”在数据里看不出来（选中本来就不产生 action），Steven 没报告问题。
+
+**`superseded_group_orders: 1` 是什么**（对照 `events.jsonl`）
+
+- 事情经过，都在第 2 波：
+  - loop 520：陆战队 `4317773826` 被租用。
+  - loop 525：Steven 对 6 个兵右键，其中 3 个是被租用的兵，都保住了租约。
+  - loop 532：同一个毒爆炸死了 `4323016706` 和 `4324065282`。
+  - 游戏 loop 532：Steven 又右键。这条命令仍然带着 3 个 tag，可其中两个兵刚死，活着的只有 `4317773826`。
+  - bot 在 loop 532 发出的移动指令，在 loop 533 执行，正好晚他的点击一个 loop。
+- 这一条本身是正确的记账。按当时的规则（数命令里的 tag），这是对一个被租用兵的整组命令，租约本来就会重发自己的指令，所以算“故意”。
+- 但它暴露了一个 bug。门槛数的是命令里所有的 tag，包括刚死的兵：
+  - 他在游戏 loop 532、536、540 的三次右键，实际上都只命令了一个活着的兵，按 Steven 的规则该立即抢回，却被当成了整组命令；
+  - 这个兵一直被副驾拿着，到 loop 544 租约才结束（done），大约多拿了 0.45 秒。Steven 没注意到。
+- 已修：
+  - 门槛只数命令里还活着的己方单位（`copilot/intent/detector.py` 的 `group_size`）。
+  - `group_order_kept` 事件的 `units` 记活着的单位数，`tags_in_command` 记命令里原有的 tag 数。
+  - 回归测试 `tests/test_group_orders.py::test_dead_units_in_the_command_do_not_make_it_a_group` 按这一次的情形写。
+- 修过以后，没有再在游戏里验证。改动只会让“一两个兵的命令立即抢回”这条路走得更多，而这条路已经在 B 局和这次练习里验证过。pytest 281 个全部通过。
+
+**闸门 G1：通过**（2026-11-22，按设计第 12 节）
+
+| 标准 | 结果 |
+| --- | --- |
+| `pytest` 全绿 | 通过：281 个；ruff、`ruff format --check`、mypy（也加 `--platform darwin`）都通过 |
+| `scenario banelings --compare` 存活数明显优于对照 | 通过：毒爆出生距离 4.0（偏差第 34 条），开 / 关 3.8 / 0.0，+3.8 |
+| 【需人工】实打一局，确认“一下命令就抢回” | 通过。B 局 7 次抢回都是即时的；改成整组命令不抢回以后，单个兵的抢回在练习 A 重跑里有 2 次，之后 3 秒冷却生效。整组命令按 Steven 的要求保住租约（17 次）。Steven：“seems good” |
+| 【需人工】赛后摘要 `on_step` p95 < 20 ms | 通过：B 局（12 分钟，对 Medium 虫族）4.9 ms；练习 3.4 ms |
+
+## Phase 1 结束
+
+**做了什么**
+
+- Phase 1 清单五项全部做完：
+  1. 项目骨架、配置、`copilot play`。
+  2. `Snapshot`、`LeaseManager`、`CommandLedger`、`IntentDetector`（按 S3 的结论 (a)）。
+  3. `baneling_split`（有场景、配置、单测、标注颜色和标签）。
+  4. 游戏内标注、后台写日志、赛后摘要。
+  5. 第 4 节三条不变量和审核规则 1–6 的单测。
+- 详情见本文件上面三节：“Phase 1 — 核心租约 + baneling_split”、“Phase 1 — 闸门 G1 人工部分”、本节。
+- 加了两样设计里没有、为闸门服务的东西：`scenario banelings --drill`（realtime 练习）和 `--gap`。
+- Steven 在 Phase 1 里定的三件事：
+  - G1 用毒爆距离 4（偏差第 34 条）；
+  - 整组命令不抢回（偏差第 35 条）；
+  - Phase 2 加三个自动运营行为（偏差第 36 条）。
+- 本阶段的偏差是第 18–36 条。
+
+**闸门结果**：G1 通过（见上表）。
+
+**已知问题**（带到 Phase 2）
+
+- 毒爆出生在 6.0 及以外时，拉散没有可测出的好处。调参要等有更多真实对局的抢回率数据。
+- 审核规则 4 不管整组命令，是从 "keep helping" 推出来的，Steven 没有单独确认过。要恢复的话，只需要让整组命令里没被租用的兵照常记时间。
+- 框选 3 个以上的兵、其实只想救其中一个时，副驾不会让出来；要单独点那个兵。
+- 刚才修的“死兵的 tag 也算进门槛”还没在游戏里验证过，Phase 2 的第一局人工测试顺带看一下。
+- 信号 B 可能误判（兵被挡住、停在目标点 0.5 以外）。B 局有一次可疑的，摘要里的 `overrides by signal: B` 会继续记。
+- 人类和 bot 几乎同时给同一个兵下命令、游戏先执行人类的时，bot 会盖掉人类的命令。这种意外覆盖记在 `superseded_human_commands` 里，两轮人工测试都是 0。
+- 整组命令的 shift 排队也照样替换 `prior`；恢复时只恢复 `orders[0]`。
+- 所有代码都还在 worktree 分支 `claude/heuristic-bell-b1821e` 上，没有提交，也没有合并到 `windows-setup` 或 `master`。
+
+**进入 Phase 2 之前要 Steven 定的**
+
+- 什么时候开始 Phase 2：等他说。
+- `effect_dodge` 放在哪个阶段：它在 Phase 1 的清单那一行里，但 Phase 1 的标题是“一个行为”，Phase 2 的清单里也没有它。建议放在 Phase 2 开头，连同 `storm` 场景。
+- 热键：这台笔记本没有 F13–F16，Steven 也很少用侧键。这是 Phase 2 `control/hotkeys.py` 之前的问题；聊天命令是保底。
+- 三个自动运营行为实现前的问题（偏差第 36 条）：
+  - 规则 5 会拦住给农民的租约；
+  - `remind` 档要先有语音；
+  - 补给站要造二十来秒，比租约长得多；
+  - 自动修理是“切换”，现在的状态可能看不到；
+  - G2 还没有这三项的验收标准。
+- 什么时候提交：等 Steven 说。
+
+## Phase 2 — 开始（2026-11-22）
+
+- Steven 说开始 Phase 2：原话 "go"，经主会话转达。
+- Phase 1 先在 worktree 分支 `claude/heuristic-bell-b1821e` 提交成一个检查点：d3e3bfa（他选了“Commit Phase 1 now”）。没有 push，也没有合并。
+
+**开工前 Steven 的回答**（2026-11-22，在本会话里用选择题问的）
+
+- 热键：选 “Side buttons + chat”。
+  - `mouse5` 是总开关，`mouse4` 是语音静音，和设计第 7 节的默认一样。
+  - 切换各个行为用聊天命令。`F13`–`F16` 不用：这台笔记本没有这几个键。
+  - S6 证明了 SC2 在前台时，pynput 能收到 `mouse4` / `mouse5`（Windows 上是 `Button.x1` / `Button.x2`），而 SC2 自己对这两个键没有反应。
+- `effect_dodge`：选 “Start of Phase 2”，Phase 2 第一个做，连同第 10 节的 `storm` 场景。
+- 自动运营行为的 `remind` 档：选 “Minimal voice now”。Phase 2 先做一个最小的中文语音：用 S6 验证过的 SAPI 方式，限频。Phase 3 再换成完整的语音队列。
+
+**Phase 2 的顺序**
+
+1. `effect_dodge` 和 `storm` 场景。
+2. `low_hp_retreat`、`blink_back` 和它们的场景。
+   - `blink_back` 只对神族追猎者有用，Steven 玩人族，场景要用 `--race protoss` 跑。
+3. 聊天命令、侧键热键、总开关（kill switch）。
+4. 最小语音：开关状态的播报和 `remind` 档要用。
+5. 三个自动运营行为：`idle_worker`、`auto_repair`、`auto_supply`，各有 off / remind / auto 三档（偏差第 36 条）。
+6. 恢复策略 prior / idle / hold：Phase 1 已经实现，也有单测（`tests/test_lease_manager.py`）。
+7. 闸门 G2：自动部分先跑，然后把人工步骤写进 `docs/manual-test.md`。
+
+### Phase 2 第 1 步：`effect_dodge` 和 `storm` 场景（2026-11-22）
+
+**做了什么**
+
+- `copilot/micro/behaviors/effect_dodge.py`：
+  - 触发：己方地面非建筑单位，在敌方危险效果的半径 + 单位半径 + `margin`（0.5）以内。
+  - 每步：离开最近的危险点，走到所有危险区之外的位置。安全点照第 6 节的扇形（±30/60/90°）找。如果每个方向都会落进另一块危险区，再试 1.5 倍、2 倍的距离。
+  - 结束：离每块危险区都比触发边界再远 `done_extra`（0.5）。
+  - 默认值：优先级 100，emergency，最长 1.5 秒，恢复 `prior`，`min_human_quiet_ms` 0。标签 `AI-dodge`，红色。
+- 危险效果表 `threats.effects`：
+  - 四项，名字都在加载时对照 burnysc2 7.3.0 检查过：`PSISTORMPERSISTENT` 1.5、`RAVAGERCORROSIVEBILECP` 0.5、`NUKEPERSISTENT` 8.0、`LURKERMP` 0.5。
+  - 这些半径待核实，只在观测报告的半径是 0 时才用；观测里有半径时，以观测为准（守则 3）。
+- `scenarios/storm.py`（`copilot scenario storm [--effect storm|bile] [--trials N]`）：
+  - 每次试验：8 个陆战队，6 格外一个敌方高阶圣堂武士，满能量，在 `debug_control_enemy` 下对陆战队中心放闪电风暴。
+  - 开局先开了 `debug_tech_tree` 和 `debug_upgrade`，闪电风暴放得出来。没测过不开这两项行不行。
+  - `--effect bile` 改用破坏者的腐蚀胆汁，不需要研究。
+  - 场景共用的函数挪到了 `scenarios/common.py`。
+- 测试：`tests/test_effect_dodge.py` 12 个。
+
+**`storm` 场景结果**（最终代码，各 5 次）
+
+| 运行目录 | 每次从看到闪电到第一条躲闪指令（帧） | 平均存活（共 8 个） | 判定 |
+| --- | --- | --- | --- |
+| `runs/scenario-storm-20261122-131441` | 0 0 0 0 0 | 8.0 | PASS |
+| `runs/scenario-storm-20261122-131518` | 0 0 0 0 0 | 7.6 | PASS |
+
+- 验收标准是第 10 节的“触发后 4 帧内发出躲闪指令”。第一条躲闪指令就在第一次观测到闪电的同一步发出（0 帧）。
+- `on_step` p95 约 2.8 ms，没有租约超过 `max_loops`。
+- 同一时间的 `scenario banelings --compare`（`runs/scenario-banelings-20261122-131554`）：开 / 关 4.4 / 0.0，+4.4，PASS，误判的抢回 0 次。
+
+**场景暴露的问题：信号 B 误判，已改**
+
+- 第一次跑 storm 时没有人操作，却有 3 次“人类抢回”（`runs/scenario-storm-20261122-130429`），全是信号 B。为了查原因，信号 B 现在会把是哪条规则判的写进释放事件（`signal_detail`）。
+- 原因有三种，都是游戏自己的行为：
+  - 躲闪的陆战队被挤住、停在离目标点不到的地方，变成空闲，被当成人类按了停止；
+  - 空闲以后自动索敌，命令变成对单位的攻击；
+  - 停在闪电里挨打时，SC2 让它朝伤害来源 attack-move（命令是对一个点的 `ATTACK_ATTACK`）。
+- 改法：
+  - 被租用的单位如果空闲（而且不在 bot 的目标点上），或者在 bot 发了移动之后出现攻击命令，就不算抢回，而算“卡住”（`Detection.stalled`）。这一步 bot 重发行为的指令，不按“和上一条一样”跳过。
+  - 人类的停止、攻击、attack-move 都会出现在信号 A 里：S3 看到过，B 局和两轮练习里每一次人类命令也都是这样。
+- 效果：
+  - 误判从 3 次中的 7 次（3 次试验），降到 10 次试验共 1 次（约 100 次租约）。
+  - 卡住的兵重新拿到指令，storm 的平均存活从 5.7 升到 7.6–8.0。
+- 剩下的那 1 次是 `target_point moved 1.13`：bot 的移动目标在游戏里被改了 1.13（容差 0.75），多半是 SC2 把一个不好走到的目标点挪了一下。记为已知问题，没有调大容差。
+
+**与设计文档的偏差（守则 9）**
+
+37. **第 5 节 信号 B 收窄**：
+    - 被租用的单位空闲，或者在 bot 发了移动之后出现攻击命令，都不再算抢回。不在 bot 目标点上时算“卡住”，重发 bot 的指令（`arrive_tolerance` 现在用来分“到了”和“卡住”）。
+    - 设计原文“单位变为空闲……否则视为人类发了 stop”不再成立。
+    - 理由：storm 场景里，这几种变化都是游戏自己造成的。人类的这些命令都出现在信号 A 里（S3 的结论 (a)）。
+38. **第 6 节 `effect_dodge` 的细节**：
+    - “已在所有危险区外 + 0.5”取成“比触发边界再远 `done_extra`”。这样刚出来的兵不会在边界上就被释放、又被恢复的命令带回去。
+    - 找不到安全点时，再试 1.5 倍、2 倍的距离。
+    - 观测报告的半径优先，配置里的半径只是后备。
+    - 第 10 节的 `storm` 场景里加了 `--effect bile` 作后备，结果没用上：闪电风暴放得出来。
+
+### Phase 2 第 2 步：`low_hp_retreat`、`blink_back` 和它们的场景（2026-11-22）
+
+**做了什么**
+
+- 快照里多了三项：
+  - 单位的 `ground_range`（武器对地射程，来自 game data；打不了地面时是 0）；
+  - `shield`；
+  - 我方已研究的升级（`Snapshot.upgrades`）。
+- `low_hp_retreat`（`copilot/micro/behaviors/low_hp_retreat.py`）：
+  - 适用：远程地面单位，`ground_range ≥ 4`。
+  - 触发：血量低于 0.35，而且有敌人在自己的射程 + 1 以内（边到边量，和 SC2 量射程的方式一样）。
+  - 每步：走到己方军队重心后方 2 格（背离敌人）。有医疗艇时，优先去最近的医疗艇。
+  - 结束：每个能打地面的敌人都在它的射程 + 2 以外。
+  - 默认值：优先级 50，最长 2 秒，恢复 `idle`。标签 `AI-retreat`。
+- `blink_back`（`copilot/micro/behaviors/blink_back.py`）：
+  - 适用：追猎者。要研究过 `BLINKTECH`，查快照里的升级，不每步去问可用技能。
+  - 触发：护盾低于 1（`shield_below`，等于 0 的意思），而且血量低于 0.5。
+  - 每步：朝背离最近敌人的方向放一次 `EFFECT_BLINK_STALKER`（1442），距离 8（待核实）。
+  - 冷却在本地按单位记，7 秒（待核实）。
+  - 结束：发出指令后的下一步。默认值：优先级 80，最长 0.3 秒，恢复 `idle`。标签 `AI-blink`。
+- 四个微操行为现在都做完了。状态行显示 `dodge:on split:on retreat:on blink:on`。
+- 场景（`scenarios/lowhp.py`）：
+  - 每次试验：5 个己方单位，其中一个（受害者）的血量设成 30%。8 格外生成 3 个敌方陆战队，冲向这一组。
+  - `copilot scenario lowhp`：人族，陆战队，应该由 `low_hp_retreat` 接管。
+  - `copilot scenario blink`：神族，追猎者，受害者的护盾也打掉，应该由 `blink_back` 接管。开了 `debug_tech_tree` 和 `debug_upgrade`，Blink 已研究。
+- 测试：`tests/test_retreat_blink.py` 共 11 个。
+
+**场景结果**（各 5 次，第 10 节“触发后撤，且租约在 max_duration_s 内结束”）
+
+| 场景 | 运行目录 | 结果 |
+| --- | --- | --- |
+| `lowhp` | `runs/scenario-lowhp-20261122-133717` | PASS。5 次都由 `low_hp_retreat` 接管，租约 18–30 个 loop（上限 45），离敌人从 6.5 变成 7.7–8.0 |
+| `blink` | `runs/scenario-blink-20261122-132440` | PASS。5 次都由 `blink_back` 接管，每次闪了 8.0，离敌人从 7.3 变成 14.5，租约 4 个 loop（上限 7） |
+
+- 跑的过程中改了：
+  - debug 设不了护盾正好为 0（设成 0 时，游戏里护盾还是满的 80），所以场景设成 0.5，行为把“低于 1”当作 0。
+  - 场景每步先于副驾运行，第一次看到租约时，闪烁已经发生了。所以改成用租约开始前一步的位置来量。
+- 有一次 `lowhp` 的 SC2 启动没连上（`TimeoutError: Websocket`，0 步），重跑就通过了。这是 Phase 0 记下的启动问题，和代码无关。
+
+### Phase 2 第 3、4 步：聊天命令、侧键热键、总开关、最小语音（2026-11-22）
+
+**做了什么**
+
+- 聊天命令（`copilot/control/chat.py`）：
+  - 第 7 节的全部命令：`!on` / `!off`；`!dodge` / `!split` / `!retreat` / `!blink`，后面跟 `on|off`；`!voice on|off`；`!status`。不认识的命令播报“命令没听懂”。
+  - 只读自己这一方的消息（S5）。不以 `!` 开头的是普通聊天，不理。
+- 热键（`copilot/control/hotkeys.py`）：
+  - 按 Steven 的选择：`mouse5` 是总开关，`mouse4` 是语音静音，各个行为不绑键（配置里是 `null`），用聊天命令切换。
+  - pynput 的监听线程只往队列里放动作名，每步由流水线取走（守则 5）。
+  - 配置 `hotkeys` 里任何一项也可以改成键盘键（f1–f24、a–z、0–9）。名字不认识或两个动作用同一个键，加载时报错。
+- 总开关：
+  - 聊天命令和热键都在流水线的 Controls 那一步生效，也就是同一步的 tick 之前。所以 `!off` 或者按 `mouse5`，所有租约都在同一帧以 DISABLED 结束（按各自的策略恢复），之后不再接管。这是闸门 G2 的“kill switch 按下后同一帧内无任何租约”，有单测。
+  - 关的时候播报“副驾关闭”，开的时候播报“副驾开启”。
+- 最小语音（`copilot/coach/voice.py`）：
+  - Windows 用 S6 的做法：PowerShell 跑固定的 System.Speech 脚本，要说的文字放在环境变量里。macOS 用 `say`。
+  - 同时只播一句。开关的播报（urgent）会打断正在播的句子；别的句子如果正在播或离上一句不到 `min_gap_s`（2.5 秒），就丢掉。只用 Popen 启动，从不等待。
+  - 文案放在 `config/messages.zh.yaml`。注意 YAML 1.1 里不加引号的 `on`/`off` 会变成布尔值，所以这两个键加了引号，有回归测试。
+  - Phase 3 再换成完整的语音队列。
+- 状态行静音时，末尾多一段 ` | voice:off`。
+- 语音和热键只在有人操作时打开（`copilot play` 和 `--drill`）。无人值守的场景不说话，也不监听按键。
+- 测试：`tests/test_controls.py` 共 25 个。pytest 一共 331 个，全部通过。
+- 冒烟测试：不需要人跑了一波练习（`runs/drill-banelings-20261122-134215`）。监听器起来了，绑定是 `{mouse5: master, mouse4: mute}`，没有报错；游戏和进程都正常退出。按键和语音要等 Steven 在 G2 人工测试里确认。
+
+**与设计文档的偏差（守则 9）**
+
+39. **第 6 节 `blink_back` 的“护盾 = 0”**：取成“护盾低于 `shield_below`（1.0）”。理由：debug 设不了护盾正好为 0；真实对局里不到 1 点护盾和 0 没有区别。
+40. **第 7 节 热键**：
+    - 只绑了 `mouse5` 和 `mouse4`，F13–F16 不用（Steven 2026-11-22 的选择）。
+    - macOS 上侧键要用 S6 的事件 tap（偏差第 4 条），还没搬进 `copilot/`，所以在 Mac 上侧键绑定不启动（会提示），只能用聊天命令。
+    - `!status` 播报全部开关。
+41. **第 8 节 语音**：
+    - Phase 2 先做了最小版本：一次一句，开关的播报能打断，其余的限频，超出就丢，不排队。
+    - Windows 的语音参数（`windows_culture`、`windows_rate`）是新加的配置项（偏差第 16 条说过要按系统分两组）。
+
+### Phase 2 第 5 步：三个自动运营行为（2026-11-22）
+
+**做了什么**（`copilot/macro/`）
+
+- 共同的部分：
+  - 三个行为都是普通的 Behavior，经租约和 `CommandLedger` 下指令。
+  - 默认 `mode: auto`（Steven 要的）。`remind` 档只播报，`off` 档什么都不做。
+  - 聊天命令切换：`!work`、`!repair`、`!supply`，后面跟 `off|remind|auto`。`!status` 也会播报这三项。
+  - 状态行多了一段：`| work:auto repair:auto supply:auto |`。
+  - 标签和颜色：`AI-work` 绿、`AI-repair` 黄、`AI-supply` 浅蓝。
+- `idle_worker`：
+  - SCV 空闲满 `idle_s`（3 秒）后，派去最近一个还有空位的基地采矿（`HARVEST_GATHER_SCV`）。判断“有空位”用 `assigned_harvesters` < `ideal_harvesters`，和 burnysc2 的 `distribute_workers` 一样。没有空位就去最近的基地。
+  - 人类 5 秒内命令过的 SCV 不碰（`min_human_quiet_ms` 5000），也许是他故意停在那里的。
+- `auto_supply`：
+  - 触发：`supply_cap` < 200；剩余人口早期 ≤ 3，`supply_cap` 到 31 以后 ≤ 6（31 待定）；没有补给站在建或刚下令；晶矿 ≥ 100。
+  - 租一个正在采矿、手里没拿着矿的 SCV，去造补给站（`TERRANBUILD_SUPPLYDEPOT`）。
+  - 位置：从出生点朝背离矿区和坡道的方向走 7 格，在那附近用 burnysc2 的 `find_placement` 找。这是一次异步查询，由 `CopilotBot` 在流水线之外做，只在需要造补给站的时候查。用时记在 `placement` 事件里。
+  - SCV 一开工，租约就结束（恢复 `keep`）。补给站造完，SCV 空闲了，由 `idle_worker` 送回去采矿。
+- `auto_repair`：
+  - 对每个 SCV 打开 SC2 自带的修理自动施放。切换走 `CommandLedger`；`BurnySink.flush` 在这一步之后用 burnysc2 的 `client.toggle_autocast` 发出去；切换的回声单独过滤（`split_toggle`）。
+  - 人类自己切换过的 SCV（观测里的人类 `toggle_autocast`），之后不再碰。
+  - 从 auto 切到 off 时，已经打开的自动施放不会再关上。
+- 加了恢复策略 `keep`：结束时什么都不发，单位接着干它的事（采矿、造建筑）。
+- 加了 `lease.macro_max_concurrent`（2）：运营类租约单独计数；审核规则 5 的 `max_concurrent` 和 `max_fraction` 只数微操类租约。
+- 测试：`tests/test_macro.py` 16 个。pytest 一共 347 个，全部通过；ruff、`ruff format --check`、mypy（也加 `--platform darwin`）都通过。
+
+**`macro` 场景**（`copilot scenario macro`，`runs/scenario-macro-20261122-140243`）
+
+| 部分 | 结果 |
+| --- | --- |
+| 空闲农民 | PASS：生成的 3 个空闲 SCV 分别在 3.21、3.21、3.30 秒后去采矿（`idle_s` 3.0） |
+| 补给站 | PASS：0:10 开工，0:31 造完，始终只有一个在建；人口上限 15 → 23；造的 SCV 在造完 3.84 秒后回去采矿 |
+| 修理 | **FAIL**：15 次自动施放切换都发出去了，也都有回声；但指挥中心被打到 50%（750）以后，20 秒里血量一直没涨 |
+
+- 跟着查了一次（临时脚本，`runs/check-repair-idle-20261122-140337`）：
+  - 把 `idle_worker` 关掉，在受伤的指挥中心旁边放一个空闲的 SCV。
+  - 自动施放打开后，这个 SCV 3.6 秒内就开始修（它的命令变成 `EFFECT_REPAIR_SCV`）。指挥中心的血量从 794 涨到 1094（约 21 点/秒）。
+- 结论：
+  - 通过 raw API 切换自动施放是有效的。
+  - 但 SC2 的自动修理只让空闲的 SCV 去修，不会让正在采矿的 SCV 停下来修；而 `idle_worker` 3 秒内就会把空闲的 SCV 派去采矿。所以实战里自动施放很少能修到东西。
+  - 要真正做到“自动修理”，得自己写：租附近一个正在采矿的 SCV 去修，修好再回去采矿，并设一个最低矿量。这会花矿，也会让 SCV 离开矿区。Steven 选了这样做，见下一节。
+
+**最终代码上重跑全部场景**（2026-11-22 14:04–14:05，运营行为都开着）
+
+| 场景 | 运行目录 | 结果 |
+| --- | --- | --- |
+| `banelings --compare` | `runs/scenario-banelings-20261122-140416` | PASS：开 / 关 3.8 / 0.0，+3.8，误判的抢回 0 次 |
+| `storm --trials 5` | `runs/scenario-storm-20261122-140439` | PASS：每次 0 帧，平均存活 7.8 / 8；信号 B 误判 1 次（2%） |
+| `lowhp --trials 5` | `runs/scenario-lowhp-20261122-140503` | PASS |
+| `blink --trials 5` | `runs/scenario-blink-20261122-140523` | PASS |
+| `macro` | `runs/scenario-macro-20261122-140243` | 空闲农民、补给站 PASS；修理 FAIL（见上）。拉矿工修理以后重跑，PASS（见下一节） |
+
+**闸门 G2**（设计第 12 节）
+
+- 设计里的标准：
+  - 【需人工】对 Medium / Hard 电脑实打 3 局。
+  - kill switch 按下后，同一帧内没有任何租约。
+  - 记下每个行为的抢回率，超过 30% 的要调参或者默认关掉。
+- 自动部分：
+  - kill switch 同一帧清空所有租约：单测通过（`tests/test_controls.py::test_kill_switch_ends_every_lease_in_the_same_frame`，以及热键版本）。
+  - 每个行为一个场景：都通过，只有 `auto_repair` 例外（见上）。
+- 人工部分：还没做。步骤写在 `docs/manual-test.md` 的“Phase 2 — 闸门 G2 人工部分”。
+- 偏差第 36 条说过，设计的 G2 里没有三个运营行为的标准。建议的标准：用上面的 `macro` 场景，人工那几局里再看有没有干扰。要 Steven 同意。
+
+**与设计文档的偏差（守则 9）**
+
+42. **第 4 节 恢复策略**：加了 `keep`（结束时什么都不发，单位接着干它的事），给运营类行为用。
+43. **第 4 节 审核规则 5**：
+    - 运营类租约单独计数，上限 `lease.macro_max_concurrent`（2）；`max_concurrent` 和 `max_fraction` 只数微操类租约。
+    - 理由：农民不算军队，按军队比例算的话，开局一个农民也租不到。
+44. **`auto_supply` 的租约**：SCV 开工就结束（恢复 `keep`），不等补给站造完。人族 SCV 要从头到尾跟着造，二十来秒，比租约长得多。造完后由 `idle_worker` 送回去采矿，场景里 3.84 秒。
+45. **找位置**：放在 `CopilotBot` 里，在流水线之外 await `find_placement`，只在 `auto_supply` 需要的时候查，用时单独记。守则 5 禁止的是同步阻塞；这是 burnysc2 本来的异步请求，只偶尔发生。
+46. **切换自动施放的通道**：`Command(toggle=True)` 照样经 `CommandLedger` 审核，“没有租约就不下指令”仍然成立。`BurnySink.flush` 在流水线之后 await `client.toggle_autocast`。回声按单位、技能和 `game_loop` 窗口单独匹配。守则 4 的 grep 测试也把 `.actions(` 之类的调用挡在了 `ledger.py` 之外。
+47. **`remind` 档的播报**：
+    - 空闲农民用新的一句“有农民闲着”。第 8 节的 `worker_idle`（“补农民”）说的是“该造农民了”，不是农民闲着，意思对不上。
+    - 补给站用第 8 节的 `supply_soon`（“快卡人口了”）和 `supply_blocked`（“卡人口！”）。
+    - 修理用新的一句“有建筑受伤，记得修”。
+
+**已知问题**
+
+- （已解决）自动修理在实战里基本不起作用。Steven 选了拉矿工修理，见下一节。
+- `auto_supply`：
+  - 花的是 Steven 的矿，可能和他的 build order 冲突。`!supply off` 或 `!supply remind` 能关掉，场景里没有遇到问题。
+  - 补给站的位置只在 Simple64 上看过，天梯图上离矿区、坡道多远合适，要实战看。
+- `idle_worker`：故意停在某处 5 秒以上的 SCV（比如堵口、侦察完回来）会被派去采矿。要停着的话，给它下 hold 或者 `!work off`。
+- `auto_repair` 从 auto 切到 off，已经打开的自动施放不会关上。
+- 开局时，`auto_repair` 每步占用最多 2 个运营类租约名额，逐个切换 SCV，大约半秒；这段时间里另外两个运营行为要等名额。
+
+### Phase 2 第 5 步补充：拉矿工修理、跟着机械部队的农民（2026-11-22）
+
+**Steven 的决定**
+
+- 问他自动修理怎么做（SC2 的自动施放只让空闲的 SCV 修），他选了 “Pull a miner to repair”。
+- 他又补充：“sometimes we pull miner out with our tanks or 机械，they should not be deems as idle, they focus on repair work”。也就是说，跟着坦克等机械部队拉出去的农民是在做修理，不算空闲。
+
+**改了什么**
+
+- `auto_repair`（`copilot/macro/auto_repair.py`）在自动施放之外，加了修理租约：
+  - 目标：建造完成的建筑或机械单位（不含农民），血量低于 `damaged_below`（0.9），而且修它的 SCV 不到 `repairers_per_target`（1）个；晶矿要 ≥ `repair_min_minerals`（50）。
+  - 先找随军的 SCV：不在采矿、离目标 `escort_radius`（6）以内的那个。修完恢复 `keep`，留在部队里。
+  - 找不到的话，只有目标在某个基地 `home_radius`（20）以内时，才拉最近一个正在采矿的 SCV（手里没拿矿的优先）。修完恢复 `prior`，回去采矿。不会把矿工拉过整张地图送到前线。
+  - 每条租约只发一条 `EFFECT_REPAIR_SCV`。目标修到 `repaired_above`（0.99）、目标没了、或者晶矿低于 50 时结束。最长 `repair_max_s`（30 秒），到了以后重新检查，再接着修。
+- `idle_worker`：离己方机械部队（不算建筑和农民）`escort_radius`（6）以内的空闲 SCV，算在做修理，不派去采矿。auto_repair 给它们开了修理的自动施放，空闲时它们会自己修附近的机械单位。
+- 恢复 `keep` 的租约中途如果收到过人类的整组命令（偏差第 35 条），结束时改为把那条整组命令还给单位，不再什么都不发。
+- 新配置项：
+  - `macro.auto_repair`：`pull_miner`、`repaired_above`、`repair_min_minerals`、`repair_max_s`、`repairers_per_target`、`escort_radius`、`home_radius`；
+  - `macro.idle_worker`：`escort_radius`。
+- 测试：`tests/test_macro.py` 新加 6 个：
+  - 随军的 SCV 不算空闲；
+  - 拉矿工修基地，修完回原来的矿；
+  - 晶矿不够就停；
+  - 随军的 SCV 修坦克，修完留下；
+  - 不把矿工拉到前线；
+  - `keep` 租约收到过整组命令时，结束时还给它整组命令。
+
+  测试用的假游戏也改了三处：自动施放切换不会改变单位的命令；切换的回声是切换动作，不是 unit command；矿也算可见单位。
+
+  pytest 一共 353 个，全部通过；ruff、mypy 都通过。
+
+**`macro` 场景重跑**（`runs/scenario-macro-20261122-143626`）：PASS
+
+- 修理：指挥中心被打到 750 以后，20 秒里修到 1167（约 21 点/秒，就是一个 SCV 的速度）。
+- 空闲农民：3.21–3.30 秒去采矿。
+- 补给站：0:10 开工，0:31 造完，造的 SCV 3.75 秒后回去采矿。
+- ledger 发出 21 条，回声 21 条；误判的抢回 0 次。
+
+**与设计文档的偏差（守则 9）**
+
+48. **`auto_repair` 拉矿工修理**（Steven 2026-11-22）：原来的方案是优先用 SC2 的自动施放、不写自己的修理逻辑。实测自动施放只用空闲的 SCV，所以加了修理租约：先用随军的 SCV，没有的话只在基地附近拉矿工，修完回去采矿。这会花矿（低于 50 不修），也会让 SCV 暂时离开矿区。
+49. **`idle_worker` 的“空闲”**（Steven 2026-11-22）：离己方机械部队 6 格以内的 SCV 不算空闲。
+
+**已知问题**
+
+- 开局时 `auto_repair` 给每个 SCV 切换自动施放的那一步租约结束后，这个 SCV 进入 1 秒的普通冷却。这 1 秒里如果有建筑受伤，第一次修理会晚最多 1 秒才开始。
+- 判断“随军”只看离机械部队的距离（6 格）。主矿里停着坦克时，旁边空闲的 SCV 也不会被派去采矿。
+- 修理租约不看周围有没有敌人；在火力下修，SCV 可能会死。拉矿工只限基地附近，算是部分缓解。
+
+### Phase 2：G2 第一局（2026-11-22），修了“去造建筑的 SCV 被拉回去采矿”
+
+**Steven 的第一局**（`runs/20261122-145250`）
+
+- 对 Medium 虫族，胜，游戏时间 798 秒。`on_step` p95 是 7.7 ms（预算 20 ms）。
+- 每个行为的接管次数和抢回率：
+
+  | 行为 | 接管 | 抢回率 |
+  | --- | --- | --- |
+  | `baneling_split` | 45 | 0% |
+  | `effect_dodge` | 9 | 11% |
+  | `low_hp_retreat` | 200 | 2% |
+  | `idle_worker` | 25 | 0% |
+  | `auto_supply` | 10 | 0% |
+  | `auto_repair` | 31 | 0% |
+
+  都在 30% 以下。另外：保住租约的整组命令 123 次，意外的覆盖（`superseded_human_commands`）0 次。
+
+**Steven 报告的问题**
+
+- 原话："sometimes I had a problem to assign scv a build task, it kept got pulled to mine"、"the idle time seems too short"。也就是：想派一个 SCV 去造建筑，它老被拉回去采矿；空闲时间判得太短。
+- 查日志：
+  - 25 次 `idle_worker` 接管里，有 8 次接管的 SCV 是他在 5–10 秒前右键到某处的。
+  - 其中 3 次，他在副驾把 SCV 派去采矿之后 0.5–2.9 秒，又给了它造建筑的命令：4:17 工厂，5:46 军械库，10:10 星港。
+  - 经过是：他先把 SCV 走到要造的位置，再去挑建筑、找位置。这段时间里 SCV 空闲超过 3 秒，离他上次下命令也超过 5 秒，副驾就把它派走了。
+
+**改了什么**
+
+- `idle_worker`：SCV 收到的最后一条人类命令如果是让它停在某处（右键或移动到地面、停止、hold、巡逻、attack-move），之后 `human_park_s`（60 秒）内不碰它。60 秒过后再算空闲，还要再等 `idle_s`。
+  - 自己变空闲的 SCV 照常处理：造完建筑的、新造出来没有集结点的、右键过矿的。
+  - 流水线把每条人类命令交给想知道的行为（`note_human_command`）；审核规则 4 只记时间，不记是什么命令。
+- `idle_s` 从 3 秒改成 6 秒（Steven 觉得 3 秒太短）。
+- 测试：
+  - 改了两个：停着的 SCV 60 秒内不碰；运营类租约名额在开始的那一步检查。
+  - 新加两个：造完建筑或右键过矿之后变空闲的，不算停着；默认值是 6 秒和 60 秒。
+  - pytest 一共 357 个，全部通过。
+- `macro` 场景重跑（`runs/scenario-macro-20261122-151135`）：PASS。空闲 SCV 6.16–6.25 秒后去采矿；造补给站的 SCV 造完 6.61 秒后回去采矿；修理也正常。
+
+**与设计文档的偏差（守则 9）**
+
+50. **`idle_worker` 的空闲判定**（Steven 2026-11-22）：
+    - 空闲时间改成 6 秒。
+    - 人类自己让它停下的 SCV，60 秒内不派走。
+    - 理由：G2 第一局里，SCV 被走到建造位置后，在 Steven 下造建筑命令之前就被拉回去采矿。
+
+**Steven 提出、还没做的**
+
+- 部队“没有自动加入附近的战斗”，希望更积极。这是新的行为，方案要他定（见本节以后的记录）。
+- 没听到“下一步造什么、升级什么”的播报。这是 Phase 3（语音教练、build order），还没做。Steven 说先专心做 Phase 2。
+
+### Phase 2：加了 `auto_join`，让附近空闲的部队加入战斗（2026-11-22）
+
+**Steven 的要求**
+
+- 原话："sometimes the army just not auto join near war, wondering is there a way to let them to join more 积极点"。也就是：附近打起来时，部队有时不会自动加入，希望更积极一些。
+- 给他看了方案以后，他选了 “Yes, add it”。
+
+**做了什么**（`copilot/micro/behaviors/auto_join.py`）
+
+- 什么算战斗：一个能打地面的敌方部队单位（不算农民和建筑），离我方任何单位在 `fight_range`（8）以内。
+- 谁加入：在这样一个敌人 `join_radius`（12）以内、空闲、能打地面的我方部队单位。
+- 怎么加入：对那个敌人的位置发一次 attack-move。下一步租约就结束，恢复 `keep`，之后它自己接着打。
+- 不动这些单位：
+  - 人类下过 hold 的（直到他下一条命令为止）；
+  - 人类 5 秒内命令过的（审核规则 4，`min_human_quiet_ms` 5000）；
+  - 架起来的坦克、埋下的寡妇雷、架起来的解放者（`skip_types`）；
+  - 血量低于 0.35 的（`low_hp_retreat` 刚把它拉出来）；
+  - 农民、建筑、空中单位、打不了地面的单位。
+- 优先级 40：其他微操行为（后撤 50 起）都比它优先。
+- 标签 `AI-join`，粉色。开关：`!join on|off`，状态行显示 `join:on`，语音名字是“参战”。
+
+**场景和测试**
+
+- `copilot scenario join`（`runs/scenario-join-20261122-152014`）：PASS，3/3。
+  - 每次：3 个陆战队在前面挨跳虫打；9 格外 4 个空闲的陆战队，4 个都加入了；25 格外 2 个，一个都没加入。
+- 测试：`tests/test_auto_join.py` 共 9 个。pytest 一共 365 个，全部通过；ruff、mypy 都通过。
+- 场景抓到两处和别的行为打架，都改了：
+  1. 拉散刚结束，陆战队空闲了，`auto_join` 又让它 attack-move 冲回毒爆，把拉散的效果抵掉了：`banelings` 的差从 +3.8 降到 +2.2。
+     - 改成：毒爆（`threats.banelings`）不算加入战斗的理由，也不往毒爆那里冲。射程内的陆战队照样会打它。
+  2. 电脑在地图中间侦察的领主也被当成了战斗，对照组的陆战队去追领主、走散了，对照组从 0 变成 2.2。
+     - 改成：只有能打地面的敌人才算战斗。
+     - 改完后 `banelings --compare`（`runs/scenario-banelings-20261122-151949`）：开 / 关 4.6 / 0.0，+4.6，对照组又回到 0。
+- `auto_join` 开着重跑其余场景，都通过：
+  - `lowhp`（`runs/scenario-lowhp-20261122-152043`）
+  - `blink`（`runs/scenario-blink-20261122-152103`）
+  - `storm`（`runs/scenario-storm-20261122-152124`）：0 帧，8.0 / 8
+  - `macro`（`runs/scenario-macro-20261122-152146`）
+
+**与设计文档的偏差（守则 9）**
+
+51. **新行为 `auto_join`**（Steven 2026-11-22）：
+    - 设计里没有这一项。设计的出发点是副驾只短暂接管个别兵，不指挥部队；这个行为会让附近空闲的部队冲进战斗。
+    - 仍然走租约（每次一步）和审核规则，也有 `max_fraction` 的上限。
+    - 不动人类刚安排好的单位：hold 的，5 秒内命令过的，架起来的。
+
+**已知问题**
+
+- 判断“空闲”就是看有没有命令。按住 hold 的单位要靠记住人类的 hold 命令来认出来，因为观测里看不出 hold 状态（待核实）。
+- 它会把附近空闲的部队都拉进战斗，也包括你故意留在后面的（如果离你下命令已经超过 5 秒）。要留住，就给它们下 hold，或者用 `!join off`。
+
+### Phase 2：G2 后两局改用沙盒（2026-11-22）
+
+**Steven 的要求**
+
+- 原话："What G2 should cover, I don't want play the whole game"、"can we avoid start from beginning maybe just a saved game with army already?"。也就是：不想再从头打整局，最好直接从一个已经有部队的局面开始。
+- SC2 的 API 只能开新局或者看录像，不能从存档接着打。所以改成开局用调试命令直接摆出局面。
+
+**做了什么**
+
+- 新场景 `copilot scenario sandbox`（`scenarios/sandbox.py`），realtime，人来玩：
+  - 开局在主基地前面刷出 16 个陆战队、4 个掠夺者、2 辆坦克、1 架医疗运输机和 3 个空闲的 SCV；5000 矿和气；在主基地放 5 个补给站。
+  - 30 秒后来第一波，之后每 40 秒一波，三种轮流：10 跳虫 + 8 毒爆；4 蟑螂 + 2 破坏者（每 4 秒往部队中间放腐蚀胆汁）；4 刺蛇 + 8 跳虫。
+  - 波次是对手的单位，用 `debug_control_enemy` 让它们 attack-move 冲向部队中心，和别的场景一样。对手是 VeryEasy 电脑，它自己的部队很少，打的主要是这些波次。
+  - 左上角黄字显示下一波还有几秒。F10 认输结束（显示 Defeat），20 分钟后自动结束；赛后摘要照常打印。
+  - `--waves N`：只来 N 波，敌人清完 15 秒后自己结束（无人值守试跑用）。
+- 赛后摘要加了一行 `kill switch: turned off N times, leases left in that frame: M`：
+  - 每次总开关从开变关，那一帧结束时还剩几个租约（`kill_switch` 事件）。G2 要求是 0，不是 0 会标 `<-- G2 FAIL`。
+  - 以前只能靠眼睛看兵身上的圈有没有消失。
+- 测试：新加 2 个（`test_kill_switch_is_measured_for_the_summary`、`test_kill_switch_leases_left_is_flagged`）。pytest 一共 368 个，全部通过；ruff、mypy 都通过。
+
+**试跑**
+
+- 不用 realtime、`--waves 2` 跑同一个场景（`runs/sandbox-fast-20261122-160552`）：
+  - 接管次数：`baneling_split` 14，`effect_dodge` 23，`low_hp_retreat` 4，`auto_join` 50，`auto_repair` 15。抢回率都是 0%。
+  - 人类命令 0 条；没有卡过人口。
+- 试跑时改了两处：
+  1. 第一次试跑卡了 44.7 秒人口：调试刷出来的部队约 47 人口，开局上限只有 15。改成开局放 5 个补给站。
+  2. 第一波原来只有 4 只毒爆，全被陆战队和坦克在 `trigger_range`（4）外打死了，一次拉散都没有。改成 8 只。
+- 两次 realtime 试跑（`runs/sandbox-20261122-155811`、`runs/sandbox-20261122-160020`）的日志里有 34 条和 72 条人类命令，例如选一队兵连续右键、架坦克、医疗运输机卸载、造 SCV、造补给站。
+  - bot 自己的命令都对上了回声（`echoes_missing` 0），所以不是 bot 的命令被当成了人类命令。
+  - 同样的场景不用 realtime 跑，人类命令是 0 条。看起来是试跑时有人在游戏窗口里操作。
+  - 这两次不算 G2 的证据。
+
+**与设计文档的偏差（守则 9）**
+
+52. **闸门 G2 的“实打 3 局”**（Steven 2026-11-22）：
+    - 第 1 局是整局：对 Medium 虫族，`runs/20261122-145250`，见上面“G2 第一局”。
+    - 后两局换成两次沙盒，每次至少 5 波，见 `docs/manual-test.md` 的 G2 一节。
+    - 理由：Steven 不想再打整局。
+    - 沙盒覆盖：每个微操行为、kill switch、聊天命令和热键、语音、修理、跟着坦克的 SCV、停着的 SCV、`auto_join` 和 hold。
+    - 沙盒覆盖不到：开局和前期运营。补给站是送的，`auto_supply` 很少需要动；开局的空闲农民也没有。这些在第 1 局里有数据（`idle_worker` 25 次、`auto_supply` 10 次，抢回率 0%）。
+    - 对手是 VeryEasy 电脑加调试刷出来的波次，不是 Medium / Hard 电脑的完整对局。
+
+**已知问题**
+
+- 沙盒的结果总是 Defeat：认输和 `leave()` 都算输。
+- 不用 realtime 的一次试跑（`runs/sandbox-fast-20261122-160438`）里，`effect_dodge` 有 1 次抢回是信号 B（`target_point moved 1.33`），附近没有人类命令。和前面记的信号 B 误判是同一类：兵被挡住或被推开，停在离目标点超过容差的地方。
+
+**Steven 的沙盒（`runs/sandbox-20261122-163056`）**
+
+- 打了 11 波，游戏时间 466.6 秒，结果 Victory（他用部队把电脑的基地也打掉了）。Steven 的评价："looks good"。
+- 他在沙盒里也正常运营：造了兵营、工厂、星港、指挥中心，训练了陆战队、掠夺者、SCV。所以 `idle_worker`、`auto_supply` 也有动作。
+- 每个行为的接管次数和抢回率：
+
+  | 行为 | 接管 | 抢回率 |
+  | --- | --- | --- |
+  | `auto_join` | 209 | 0% |
+  | `baneling_split` | 86 | 0% |
+  | `low_hp_retreat` | 63 | 0% |
+  | `auto_repair` | 34 | 3% |
+  | `effect_dodge` | 27 | 0% |
+  | `idle_worker` | 8 | 0% |
+  | `auto_supply` | 4 | 0% |
+
+  都在 30% 以下。唯一一次抢回是 `auto_repair` 的信号 B（`target_unit`）。
+- `on_step`：p95 6.9 ms，max 41.2 ms（只有一次超过 20 ms）。
+- 人类命令 287 条；保住租约的整组命令 3 次；意外的覆盖 0 次；ledger 839 条里 3 条没有回声。
+- `idle_worker` 派走的 8 个 SCV：离他上一次命令这个 SCV 都超过 42 秒，都是造完建筑以后才闲下来的。没有派走他停着的 SCV。
+- `baneling_split` 86 次里有 37 次是超时结束（`max_duration_s` 1.2 秒到了，毒爆还在附近），不算抢回。
+- 摘要里的 `supply blocked: 0.1 s, 1 times` 是开局第一帧：送的补给站还没全部算进人口上限。
+
+**没有覆盖到的**
+
+- 这一局里没有按过总开关（G4 / mouse5），也没有按静音、打聊天命令：日志里 `control` 和 `kill_switch` 事件都是 0 个。
+- 第 1 局（`runs/20261122-145250`）里也没有。到现在为止，游戏里还没按过一次 kill switch。
+- 现有的证据：
+  - `copilot keytest` 确认 G4 是 mouse5，热键线程能收到；
+  - 单测：`test_kill_switch_ends_every_lease_in_the_same_frame`，以及 `test_hotkey_master_toggles_off_and_on`。
+- 闸门 G2 写的是“kill switch 按下后同一帧内无任何租约”，这一条还要在游戏里按一次确认。
+
+**闸门 G2 的状态**：kill switch 的游戏内检查 Steven 决定跳过（偏差 53），G2 通过，见下一节。
+
+## Phase 2 — 闸门 G2 通过（2026-11-22）
+
+**Steven 的决定**
+
+- 问他要不要在沙盒里花 2 分钟按一次 kill switch，他问为什么要测（"why I want test kill switch"）。
+- 解释了：kill switch 的每一段都已经验证过（S6：SC2 在前台时侧键能收到；单测：同一帧放掉所有租约，关着时不接管），只是还没在真实战斗里整条链路按过一次。
+- 他选了 "Skip, start Phase 3"。
+
+**与设计文档的偏差（守则 9）**
+
+53. **闸门 G2 的 kill switch 检查**（Steven 2026-11-22）：
+    - 没有在游戏里按过。
+    - 证据：S6（`runs/spikes/s6-20261122-103053`，SC2 在前台时 pynput 收到 mouse5，SC2 自己不响应）、`copilot keytest`（G4 是 mouse5）、单测 `test_kill_switch_ends_every_lease_in_the_same_frame`、`test_hotkey_master_toggles_off_and_on`、`test_kill_switch_is_measured_for_the_summary`。
+    - 以后哪一局按了，摘要会打印 `kill switch: ... leases left in that frame: N`；N 不是 0 就是 bug。
+
+**闸门 G2：通过**（2026-11-22，按设计第 12 节，加偏差 52、53）
+
+| 标准 | 结果 |
+| --- | --- |
+| 【需人工】实打 3 局对 Medium / Hard 电脑 | 第 1 局整局（Medium 虫族，胜，798 秒）；后两局换成一次 11 波的沙盒（466 秒，胜）。偏差 52 |
+| kill switch 按下后同一帧内无任何租约 | 单测通过；游戏内没按过，Steven 跳过。偏差 53 |
+| 各行为抢回率记录在案，> 30% 的调参或默认关闭 | 两局里最高 11%（第 1 局 `effect_dodge`，9 次里 1 次），没有超过 30% 的 |
+| `on_step` p95 < 20 ms | 第 1 局 7.7 ms，沙盒 6.9 ms |
+
+## Phase 2 结束
+
+**做了什么**
+
+- 设计第 12 节 Phase 2 的清单全部做完：
+  1. `low_hp_retreat`、`blink_back`，以及它们的场景（`lowhp`、`blink`）。
+  2. 恢复策略 prior / idle / hold / keep，都有测试。
+  3. 热键（侧键）、聊天命令、kill switch，`copilot keytest`。
+  4. 三个自动运营行为 `idle_worker`、`auto_supply`、`auto_repair`，三档开关 off / remind / auto，默认 auto，有 `macro` 场景。
+- 另外做了：
+  - `effect_dodge` 和 `storm` 场景（Steven 定的放在 Phase 2 开头）；
+  - 最小语音（SAPI，开关和模式变化时说话）；
+  - `auto_join`（Steven 要的，偏差 51）；
+  - 赛后摘要的 `supply blocked` 和 `kill switch` 两行；
+  - `copilot scenario sandbox`（G2 用，偏差 52）。
+- 本阶段的偏差是第 37–53 条。
+- 测试：pytest 368 个，全部通过；ruff、mypy 都通过。场景都通过：`banelings --compare` +4.6，`storm` 0 帧 8.0 / 8，`lowhp`、`blink`、`macro`，`join` 3 / 3。
+
+**闸门结果**：G2 通过（见上表）。
+
+**已知问题**（带到 Phase 3）
+
+- 信号 B 偶尔误判：兵被挡住或被推开，停在离目标点超过容差的地方，会被当成人类抢回。两局里各 1 次，沙盒试跑 1 次。
+- `auto_join` 会把附近空闲的部队都拉进战斗，包括故意留在后面的；要留住就 hold 或 `!join off`。hold 状态是靠记住人类的 hold 命令认出来的（待核实）。
+- `baneling_split` 在沙盒里 86 次有 37 次超时结束：1.2 秒到了毒爆还在附近。不算抢回，没有调。
+- `auto_supply` 一次只造一个补给站。Steven 说够用。
+- kill switch 没在游戏里按过（偏差 53）。
+- 提交：Phase 2 的主体在 `318cb51`。之后的改动（`supply blocked`、`kill switch` 摘要、沙盒、这些文档）还没有提交。
+
+## Phase 3 的需求记录（2026-11-22）
+
+Phase 3 要等闸门 G2 通过，并且 Steven 说开始以后才做。下面是 Steven 已经提出、到时要做进去的：
+
+- G2 第一局后，Steven 说没听到“下一步造什么、升级什么”的播报。这就是第 8 节的 `build_next` / `build_behind` 加 build order。
+  - build 文件里的每一步可以是建筑，也可以是升级（`UpgradeId`），例如 stim、战斗盾、+1。
+- 同时报快捷键（原话“同时提醒快捷键”）：提醒下一步时一并说出怎么按，例如“下一步：兵营，B B”。画面上也显示同样的文字，用 ASCII，例如 `Next: Barracks [B B]`。
+  - 按键放在配置里的一张快捷键表中，默认是 SC2 的 Standard 布局。按键要在游戏里核实后再用。
+  - Steven 用的是默认快捷键，也就是 Standard 布局（2026-11-22 确认）。
+- 补给：Steven 说自动造补给站已经够了（“we should be good”）。`auto_supply` 是 auto 档（默认）时，教练不播补给的提醒（`supply_soon` / `supply_blocked`）；只有切到 off 或 remind 档时才播。
+  - `auto_supply` 一次只造一个补给站，担心后期跟不上。Steven 说他上一局里自动补给站表现很好（“auto supply in my last game was good”），不用再测。
+  - 赛后摘要里加了一行 `supply blocked`：卡人口的总时长和次数（`supply_blocked_s`、`supply_blocks`，以及 `supply_block` 事件）。G3 要看“卡人口提醒比实际卡住早至少 5 秒”，也用得上。
+
+
+## Phase 3 — 语音教练（2026-11-22）
+
+- Steven 在 G2 通过后说 "Skip, start Phase 3"。
+- 设计第 12 节 Phase 3 的清单两项：
+  1. `voice.py` 的队列、优先级、冷却、静音；
+  2. 第 8 节全部规则、build tracker、一个示例 build。
+- 加上本文件“Phase 3 的需求记录”里 Steven 的要求：
+  - 提醒下一步时一起说快捷键；
+  - 自动补给站开着时，不播补给的提醒。
+
+**做了什么**
+
+- `copilot/coach/voice.py`：语音队列。
+  - 一次只说一句。新的一句优先级更高时，打断正在说的；否则排队。
+  - 最多排 3 句，超出时丢掉最旧的、优先级最低的。
+  - 两句开头之间至少 2.5 秒；开关的播报（`URGENT`）不等。
+  - 静音时停掉正在说的，清空队列。
+  - 每一句的结果（说了没有、为什么）交给流水线写日志。
+- `copilot/coach/rules.py`：`Coach`，每 0.5 秒游戏时间评估一次第 8 节的 8 条规则。
+  - 每条规则有自己的冷却和优先级。
+  - 优先级：`supply_blocked` 90 > `build_behind` 80 > `supply_soon` 70 > 其余 50。
+- `copilot/coach/build_tracker.py`：读 `builds/*.yaml`，加载时校验，再判断现在做到哪一步。
+  - 校验：`item` 必须是 `UnitTypeId` 或 `UpgradeId` 的名字；`supply` 和 `time` 只能给一个；`say` 必填；`label` 要 ASCII。
+  - 完成判定：已有的数量加上在路上的，减去开局就有的。在路上的就是 burnysc2 `already_pending` 的做法：带这个东西的创建 ability 的命令，以及没造完的建筑，两个取大的。
+- `copilot/coach/facts.py`：开局时从 game data 读三样东西（守则 3），不手写。
+  - 每种单位的创建 ability：SCV 的建造命令、兵营的训练命令、指挥中心升轨道；
+  - 每个升级的研究 ability；
+  - 单位的价格。
+- `builds/terran_211.yaml`：示例 build，人族 2-1-1，16 步，其中 3 步是升级（兴奋剂、步兵攻击一级、战斗盾）。每步有中文的 `say`，和画面上用的 ASCII `label`。
+- 快捷键（Steven："同时提醒快捷键"）：
+  - `config/default.yaml` 的 `coach.hotkeys`：SC2 Standard 布局的键表，每一项都待核实，G3 里由 Steven 确认。
+  - `build_next` 说“下一步：兵营，B B”；`build_behind` 说“落后了：该造兵营，B B”。升级步骤说“该研究”。
+  - 状态行下面多一行 `Next: Barracks [B B] @16`；落后时加 `BEHIND`。
+- 聊天命令 `!coach on|off`：只关教练的提醒，开关的播报照常。状态行显示 `| coach:off`，`!status` 也会报。
+- `copilot play --build builds/terran_211.yaml`：build 文件在启动 SC2 之前就校验；种族不对直接报错（退出码 2）。
+- 日志和摘要：
+  - 每一句提醒记一条 `coach` 事件 `{loop, rule, text, spoken, why}`（第 10 节）；build 每完成一步记一条 `build_step`。
+  - 赛后摘要加三行：
+    - `coach:`：每条规则说了几次；
+    - `build:`：做完几步；
+    - `supply warnings:`：每次卡人口之前，第一次提醒早了几秒。这是 G3 第 2 条的量法。
+- 新场景 `copilot scenario coach`：无人值守，不用 realtime。
+  - 用调试命令把开局一步步推进，8 条规则都要说出来。
+  - 语音用真的队列，配一个假的进程，按游戏时间“说话”。
+- 测试：
+  - 新加 `tests/test_voice.py`（9 个）、`tests/test_coach.py`（32 个），`test_cli` 加 2 个，`test_rules_static` 加 1 个。
+  - 去掉了 Phase 2 的两个旧测试：语音“说话时丢掉新的一句”（现在是排队），以及 `auto_supply` 的 remind。
+  - pytest 一共 409 个，全部通过；ruff、mypy 都通过。
+
+**场景结果**
+
+- `copilot scenario coach`（`runs/scenario-coach-20261122-170236`）：PASS。
+  - 开局读到的 game data：建造补给站、兵营的 ability，升轨道的 ability，陆战队和 SCV 的训练，兴奋剂的研究，陆战队 50 / 0。
+  - 55 秒里说了 19 句，8 条规则都说了：`worker_idle` 6，`supply_soon` 3，`build_next` 3，`idle_production` 2，`bank_minerals` 2，`supply_blocked`、`build_behind`、`energy_ready` 各 1。
+  - 第一句“快卡人口了”在 0 秒，24.1 秒卡住：提前 24.1 秒，G3 要的是至少 5 秒。
+  - 说到了“下一步：补给站，B S”“下一步：兵营，B B”“下一步：气矿，B R”。
+  - 两句之间最少 2.5 秒；24.1 秒的“卡人口！”打断了 23.6 秒开始的“补农民”。
+  - `on_step` p95 0.9 ms。
+- 教练开着重跑其余场景，都通过，`on_step` p95 都在 2 ms 以下：`macro`（`runs/scenario-macro-20261122-170411`）、`storm`（`runs/scenario-storm-20261122-170430`）、`join`（`runs/scenario-join-20261122-170446`）。
+- 第一次跑是 FAIL（`runs/scenario-coach-20261122-170105`）：
+  - `find_placement` 找不到轨道指挥部的位置，因为它是升级出来的，不能直接造。改成按指挥中心的大小找位置。
+  - 卡人口的提前量原来是从最后一次提醒算的，量出来 8.0 秒，其实 24 秒前就提醒过了。改成从上一次卡人口结束以后的第一次提醒算。
+
+**与设计文档的偏差（守则 9）**
+
+54. **语音队列**（第 8 节）：
+    - 多了两条：排队超过 `voice.max_queue_age_s`（5 秒）的不说，因为可能已经不对了；同一条规则的新一句替换它还在排队的旧一句。
+    - “全局最小间隔 2.5 秒”按两句的开头算。
+    - 语音的时钟用游戏时间：游戏暂停时队列也停。
+55. **补给的提醒**（Steven 2026-11-22）：
+    - `auto_supply` 在 auto 档时，`supply_soon` 和 `supply_blocked` 不播。
+    - `auto_supply` 自己的 remind 删了，由教练的这两条规则代替。所以 `auto_supply` 的 off 和 remind 现在一样：都不造，教练都提醒。
+    - 配置里 `auto_supply` 的 `blocked_cooldown_s` 和 `remind_cooldown_s` 一起去掉了。
+    - build 里的补给站步骤，在 auto 档时算作完成，不提醒（`coach.auto_supply_items`）。
+56. **快捷键**（Steven 2026-11-22）：
+    - `build_next` / `build_behind` 带上快捷键，画面上有 `Next:` 一行。设计里没有这些。
+    - 键表是 Standard 布局，每一项都待核实。
+57. **`idle_production`、`worker_idle` 的细节**：
+    - `idle_production`：
+      - “最便宜的兵”是配置里每种建筑的一张单位表（不需要挂件的），价格从 game data 读；
+      - 卡人口时不报（那时 `supply_blocked` 会报）。
+    - `worker_idle`：
+      - 主城要空闲 3 秒（设计没给时间）；
+      - 钱不够造一个 SCV 时不报。
+    - `energy_ready` 默认只有人族的轨道指挥部。Steven 打人族；皇后和星灵枢纽的文案已经在 messages 里，加进 `coach.energy_ready.casters` 就能用。
+    - `idle_production` 和 `worker_idle` 的建筑表也只写了人族。
+58. **build tracker**：
+    - 开局就有的数量按第一帧算（1 个指挥中心、12 个 SCV）。
+    - 完成了就算完成，建筑被打掉也不退回。
+    - 步骤可以不按顺序完成；当前步是第一个没完成的。
+    - `build_behind` 的 15 秒从“这一步成了当前步、并且到点”开始算，不从它自己的到点时间算。否则前面一步晚了，后面每一步一上来就是“落后了”。
+59. **教练不受总开关管**：kill switch 管的是兵，静音管的是声音。总开关关了以后，教练照常提醒。要它安静，用 `!coach off` 或 G5。
+60. **沙盒里关掉 `bank_minerals`**：调试给了 5000 矿，否则每 15 秒说一次“晶矿多了”。
+
+**已知问题**
+
+- 快捷键都没在游戏里核实过（G3 里核实）。
+- 场景里主城一直空闲，`worker_idle` 55 秒说了 6 次（冷却 10 秒）。真实对局里如果常常忘了造农民，可能嫌吵。G3 看 Steven 的感受。
+- `supply_soon` 的阈值和设计一样（3，上限 31 以后是 6）。提前量够不够要看真实对局：场景里的人口是调试一下子加上去的，不能代表真实的速度。
+- 示例 build 是示例，不是 Steven 自己的 build（他选的“先用示例”）。
+
+**闸门 G3**
+
+- 规则单测全绿：通过（409 个）。
+- 【需人工】：等 Steven 实打一局，步骤在 `docs/manual-test.md` 的“Phase 3 — 闸门 G3 人工部分”。
+
+
+### Phase 3：造完补给站的 SCV 马上回去采矿（2026-11-22）
+
+**Steven 的要求**
+
+- G3 那一局（`runs/20261122-171541`）打到一半时说："the scv after build the supply should go back immediately"。也就是：造完补给站的 SCV 应该马上回去采矿。
+- 日志里的情况：
+  - `auto_supply` 派的 SCV 在 loop 383 开始造补给站；
+  - loop 905 补给站造完（人口上限 15 → 23），SCV 闲下来；
+  - loop 1049 `idle_worker` 才把它派回去采矿，中间 6.4 秒。所有空闲的 SCV 都要等 `idle_s`（6 秒）。
+
+**改了什么**（`copilot/macro/idle_worker.py`）
+
+- 新配置 `macro.idle_worker.quick_return_after`，默认 `[TERRANBUILD_SUPPLYDEPOT]`（AbilityId 名字，加载时校验）。
+- 一个 SCV 在带着这种建造命令的最后一步之后 1 秒内（`QUICK_GRACE_S`）闲下来，就是刚造完，下一步直接派去采矿，不等 `idle_s`。SCV 造的时候一直带着这条命令，所以这样认得出来。
+- 不管是 `auto_supply` 派的，还是 Steven 自己派去造补给站的 SCV，都一样。
+- 别的建筑（兵营、工厂……）造完仍然等 6 秒：Steven 只说了补给站，造完别的建筑可能还要接着用这个 SCV。要加的话，把 ability 名字加进 `quick_return_after`。
+- 停着的（`human_park_s`）、跟着机械部队的 SCV 照旧不动。
+- 测试：新加 4 个：
+  - 造补给站的 SCV 一闲下来，下一步就派走；
+  - 造兵营的 SCV 还是等 6 秒；
+  - 造完补给站去采矿、过了一阵再闲下来的，照常等；
+  - 配置里的名字要校验。
+- pytest 一共 413 个，全部通过；ruff、mypy 都通过。
+- `macro` 场景的补给站检查从“`idle_s` + 2 秒内回去采矿”改成“2 秒内”。Steven 正在打的时候不能开 SCV 场景，等他打完再重跑。
+
+**与设计文档的偏差（守则 9）**
+
+61. **造完补给站的 SCV 马上回去采矿**（Steven 2026-11-22）：
+    - `idle_worker` 对刚造完 `quick_return_after` 里那些建筑的 SCV 不等 `idle_s`。
+    - 设计第 12 节只说“空闲农民去采矿”，没有说等多久；`idle_s` 6 秒是偏差 50 定的。
+
+
+### Phase 3：G3 第一局（2026-11-22），改了快捷键的读法、兵种建议、提醒的退避
+
+**Steven 的第一局**（`runs/20261122-171541`）
+
+- 对 Medium 虫族，胜，游戏时间 730 秒。`on_step` p95 10.3 ms。用了 `--build builds/terran_211.yaml`，16 步全部做完。
+- 自动补给站一直开着（auto），所以没有补给的提醒。卡了 4 次人口，一共 17.2 秒。G3 的“提前 5 秒提醒”这一局量不了。
+- 副驾各行为抢回率都是 0%。
+- 教练说了 176 句，平均 4 秒一句；6 分钟以后差不多每 2.5 秒一句。大多是同样的提醒一直没人理：
+
+  | 规则 | 次数 |
+  | --- | --- |
+  | `idle_production` | 53 |
+  | `worker_idle` | 50 |
+  | `bank_minerals` | 25 |
+  | `energy_ready` | 24 |
+  | `build_behind` | 15 |
+  | `build_next` | 7 |
+
+**Steven 的反馈**
+
+1. "the scv after build the supply should go back immediately"：造完补给站的 SCV 应该马上回去采矿。见上一节。
+2. "seems sometimes I cannot tell which build shortcut, it is too fast, the text is small"：快捷键说得太快，听不清；画面上的字太小。
+3. "seems it didn't tell me which army I should build"：没告诉他该造什么兵。
+
+**改了什么**
+
+- 快捷键单独说、说得慢（`copilot/coach/voice.py`）：
+  - 话和快捷键分开传，快捷键在第二个环境变量里，命令行还是固定的（S6）。
+  - Windows：先用正常语速说话，停一下，再用 `voice.keys_rate`（默认 Slow）一个键一个键地说，键与键之间停一下。用 PromptBuilder，文化设成语音自己的（zh-CN），否则可能换成别的语音。
+  - 2026-11-22 在这台机器上输出成 WAV 核实过：用的是 Microsoft Huihui Desktop；“下一步：兵营”加 B B 一共 3.6 秒，原来整句一起说是 2.6 秒。
+  - 日志里的文字照旧是“下一步：兵营，B B”。
+- 画面上的字变大：`Next:` 一行和新的 `Make:` 一行用 `overlay.coach_size`（默认 24，状态行是 16）。沙盒的黄字挪到下面（y 0.12）。
+- 告诉他造什么兵（`idle_production`）：
+  - 现在说“兵营空闲：造掠夺者”，再慢慢说快捷键“D”。画面上显示 `Make: Marauder [D] at Barracks`，10 秒。
+  - 选兵的办法：
+    1. 只考虑这个建筑现在能造的兵：要科技挂件的看有没有挂件，要别的建筑的（比如恶蝠要军械库）看有没有，钱和气要够。哪个建筑能造什么、要什么，从 burnysc2 的 `TRAIN_INFO` 读。
+    2. build 文件里新加了 `army:`，写每种兵在部队里占的份额。示例 build 是陆战队 10、掠夺者 3、医疗运输机 2、坦克 2、寡妇雷 2、维京 1。
+    3. 在能造的兵里，选离自己份额差得最多的；差得一样多时选便宜的。架起来的坦克、埋下的寡妇雷、正在造的都算数。
+    4. 没写 `army:` 时（也没写 `coach.army`），选 `idle_production.structures` 里第一个能造的。
+  - 观测里新加了建筑的挂件（`UnitView.addon`）。
+- 提醒的退避（所有规则都有 `backoff`、`max_cooldown_s`）：
+  - 条件一直成立时，每重复一次，等的时间翻倍，最多 60 秒；条件消失一次就从头算。
+  - 默认对 `idle_production`、`worker_idle`、`bank_minerals`、`energy_ready`、`build_behind` 打开（`backoff: 2`）。卡人口的两条不退避。
+  - 粗算：上一局 6 分钟以后那段，这几条大约从 130 句降到 30 句左右。
+- “落后了”的说法改成“落后了：{步骤}”，例如“落后了：开分矿”。原来是“落后了：该造开分矿”“该造升轨道”，不通。
+- 测试：新加 7 个（选兵、算数、没有份额时、`Make:` 一行、退避、build 文件的 `army:` 校验、快捷键分开传）。pytest 一共 420 个，全部通过；ruff、mypy 都通过。
+- 场景：
+  - `coach`（`runs/scenario-coach-20261122-173816`）：PASS。说了 17 句；`worker_idle` 从 6 次降到 3 次（退避）。兵营空闲时说“兵营空闲：造陆战队，A”。
+  - `macro`（`runs/scenario-macro-20261122-173835`）：PASS。造补给站的 SCV 造完 0.81 秒就回去采矿，原来是 6.61 秒。
+
+**与设计文档的偏差（守则 9）**
+
+62. **快捷键单独、慢速地说**（Steven 2026-11-22）：设计第 8 节没有快捷键；语音脚本改成 PromptBuilder（偏差 14、15 的固定命令行不变）。
+63. **`idle_production` 说兵种**（Steven 2026-11-22）：
+    - 设计里只说“兵营空闲”。
+    - 现在加上该造的兵和它的快捷键，按 build 的 `army:` 份额选。`army:` 是 build 文件格式新加的一节。
+64. **提醒退避**（G3 第一局的数据）：
+    - 设计第 8 节只有固定冷却。
+    - 加了 `backoff` / `max_cooldown_s`，五条规则默认打开。
+65. **`build_behind` 的说法**：“落后了：{步骤}”，不再用设计例子里的“该造”。
+
+**Steven 新提的：自动编队**（他选了只做 group 1，见下一节）
+
+- 原话："能不能帮我做自动编队？比如说：把所有的兵都放在 group 1，把所有的建筑都放在 group 4，把基地放在 group 0。"；"新造出来的兵自动加入"。
+- 查了 API（s2clientprotocol 的 `ActionUI`）：
+  - 编队命令（Set / Append / Recall）只作用在“当前选中”的单位上。
+  - 能选中单位的 UI 命令只有：全部部队（`select_army`，等于 F2）、空闲农民、幼虫、传送门。没有“选中所有建筑”或“选中基地”。
+  - 编队的内容可以读（`ObservationUI.groups`：编号、领头单位、数量），但不能直接写。
+- 所以：
+  - group 1（所有部队，新兵自动加入）做得到。办法是同一步里连发：
+    1. 把他当前的选中存进一个空闲的编队（例如 9）；
+    2. `select_army`；
+    3. 设为 group 1；
+    4. 召回 9，恢复他原来的选中。
+    - 代价：他的选中在那一帧里被改过又恢复，tab 子组的位置会回到第一组；编队 9 会被占用。要先做一个 spike 确认他察觉不到。
+  - group 4（建筑）、group 0（基地）：用现在的接口做不到。要选中建筑，只能开 feature layer，用屏幕坐标点选，而且建筑要在屏幕上；或者打开 `raw_affects_selection`，那样副驾每条命令都会改他的选中（S2 的结论，偏差 2）。
+- 和设计的冲突：S2 的通过标准之一是“bot 不改变人类的选中和编队”。这一项要 Steven 明确同意才做。
+
+
+### Phase 3：自动编队 `auto_group`（2026-11-22）
+
+**Steven 的决定**
+
+- 给他看了上一节查到的情况：只有 group 1（所有部队）做得到，而且会碰一下他的选中、占用编队 9。他选了 "Yes, group 1 only"。
+
+**spike**（无人值守，不用 realtime；脚本在 scratchpad，不进 git）
+
+- 只开 raw 接口时（`runs/spike-group-*`）：每个 UI 命令都返回 `Error`，`ui_data` 是空的。
+- 加一个很小的 feature layer（24×24，小地图 16×16）以后（`runs/spike-group-fl-20261122-174554`）：
+  - 4 个命令都成功；
+  - group 1 先是 4 个陆战队，加了 2 个掠夺者再做一次以后是 6 个；
+  - 当替身的选中（一个 SCV）每次都恢复了；编队 9 里是那个 SCV。
+
+**做了什么**
+
+- `copilot/control/auto_group.py`：有新的部队单位出现时，同一个请求里连发 4 个 UI 命令，在同一个 game loop 里执行：
+  1. 把他当前的选中存进 `temp_group`（9）；
+  2. `select_army`（等于 F2）；
+  3. 设为 `group`（1）；
+  4. 召回 9，恢复他原来的选中。
+- 什么算部队：不是建筑、不是农民（SCV、MULE 等），也不在 `auto_group.exclude` 里的单位。
+- 最多每 `min_interval_s`（2 秒）一次。期间出来的新兵等下一次一起加。
+- 不做的时候（等他下一步的选中再做）：
+  - 他什么都没选中：第 4 步会选中编队 9 里原来的东西；
+  - 选中了不是我们的单位（敌人、中立）：存不进编队。
+- 只在总开关开着时做；聊天 `!group on|off`，关着时状态行显示 `| group:off`，`!status` 也会报。
+- UI 命令也走 `CommandLedger`（`send_ui`），由 `BurnySink` 在 `flush()` 里作为一个 RequestAction 发出去。
+- 观测里新加了 `ui_groups`（编队 → 数量）和 `selection`（每个选中单位的归属）。
+- `copilot/runner.py` 的 `feature_layer_interface`：auto_group 开着时，在开局 join 的那一刻给 burnysc2 的 InterfaceOptions 加上 feature layer，开完局就还原。
+- 赛后摘要加一行 `auto group: army put in the group N times; steps waited (...)`。
+- 测试：
+  - 新加 `tests/test_auto_group.py`（9 个），`test_snapshot` 加 1 个；
+  - 测试用的 `Game` 默认带一个“人类选中了自己的单位”。
+  - pytest 一共 430 个，全部通过；ruff、mypy 都通过。
+- 新场景 `copilot scenario group`（`runs/scenario-group-20261122-175005`）：PASS。
+  - 场景先选中一个空闲 SCV，代替人类的选中。
+  - 4 秒：group 1 里 4 个；8.5 秒：group 1 里 7 个（4 个陆战队、2 个掠夺者、1 辆坦克）。
+  - 两次之后选中的都还是那个 SCV。
+- feature layer 的开销：
+  - `coach` 场景不用 realtime 跑，墙钟 17.1 秒，没开时是 17.0 秒；
+  - realtime 的沙盒（`runs/sandbox-20261122-175049`，1 波）：45.1 秒游戏时间里 501 步，每秒 11.1 步（game_step 2 时满速是 11.2）；`on_step` p95 2.4 ms。
+
+**与设计文档的偏差（守则 9）**
+
+66. **自动编队**（Steven 2026-11-22）：
+    - 设计里没有这一项，而且和 S2 的通过标准冲突：“bot 不改变人类的选中和编队”。Steven 明确要了 group 1，知道代价。
+    - 代价：
+      - 编队 1 被改写成所有部队；
+      - 编队 9 被拿来临时存选中，原来的内容没了；
+      - 他的选中在同一帧里被换掉又还原，tab 子组的位置会回到第一组；
+      - bot 的连接多开了一个小 feature layer。burnysc2 没有这个选项，是在开局那一刻替换它用的 InterfaceOptions。
+    - group 4（所有建筑）和 group 0（基地）做不到：API 没有能选中建筑的 UI 命令，只有 `select_army`、空闲农民、幼虫、传送门。
+
+**已知问题**
+
+- 人类那边能不能察觉，还没在真实对局里看过：选中闪一下、控制组栏里多出编队 9、音效。G3 下一局一起看。
+- 他什么都没选中的时候不会编，一直等到他选中自己的单位。开局就是这样。
+- 他自己把编队 1 改成一小队的话，下一个新兵出来时又会被改回所有部队。他要的就是这样，但可能会意外。
+
+
+### Phase 3：G3 第二局（2026-11-22），改了自动补给站、加了自动造农民、教练更安静，游戏换成中文
+
+**Steven 的第二局**（`runs/20261122-183337`）
+
+- 对 Medium 虫族，胜，游戏时间 649 秒。`on_step` p95 9.4 ms。Steven："GOOD, SO FAR"。
+- 自动补给站开着（auto），所以这一局也没量到“提前 5 秒提醒”。
+- 日志里看到的：
+  - 教练说了 91 句，平均 7 秒一句。上一局是 176 句，4 秒一句，退避起作用了。最多的一分钟（第 4 分钟）16 句。
+  - 自动编队做了 59 次，没有一次因为选中不对而等，部队最多 44 个。
+    - 8 分钟以后他有很多次对整支部队下命令，命令里的单位数正好等于部队数（43/43、45/45），他用了编队 1（或 F2）。
+    - 有 15 次，编之前编队 1 比部队少几个：那是 2 秒间隔里刚出来的兵，下一次编就加进去了。
+  - 造完补给站的 SCV 在下令后 23–26 秒回去采矿，也就是走过去加 21 秒建造。不再多等 6 秒。
+  - build 做完 15/16 步，步兵攻击一级没做；“落后了：工程站”说了 5 次。
+  - 兵营空闲时建议的兵：陆战队 23 次，寡妇雷 4 次，医疗运输机 1 次。
+  - **卡人口 5 次，一共 32 秒，都在 5:40 到 8:55 之间。** `auto_supply` 一次只造一个补给站，剩 6 人口才造。到了中期，几个兵营和工厂一起出兵，13–18 秒就把这 6 人口用完；补给站要 21 秒，再加上走过去的时间。每次都是：下令 → 约 13 秒后卡住 → 补给站造好 → 才下令造下一个。
+  - 轨道指挥部能量满了提醒 12 次，主城空闲（“补农民”）提醒 20 次。
+
+**Steven 选的改进**（给了他 4 个选项，他选了 3 个）："Smarter auto supply"、"Auto SCV production"、"Quieter coach"。没选 "Auto MULE"。
+
+**1. 自动补给站跟得上出兵速度**（`copilot/macro/auto_supply.py`）
+
+- 开局（人口上限低于 31）：照旧，一次一个，剩 3 人口时造。
+- 开局以后：
+  - 规则：剩余人口 + 8 ×（在路上的补给站） ≤ max(6, 速度 × 25 秒 + 2) 时，再造一个，最多同时 3 个在路上。
+  - “速度”是最近 30 秒、和最近 10 秒里人口上涨的速度，取大的那个，突然多出兵也能马上算进去。
+  - 25 秒是从下令到补给站造好：21 秒建造，加上走过去。
+- 已经下令、还没开工的补给站，位置先占着（`reserved`），bot 找位置时跳过它们，不会派第二个 SCV 去同一个地方。
+- 改的过程（`macro` 场景新加了 `load` 一段：调试给钱，兵越出越快，最快每 2 秒一个，也就是每秒 0.5 人口）：
+  1. 第一版是兵一下子就按满速出，剩 5 人口开始，卡了 15.4 秒。这种情况谁都救不了：补给站要 21 秒才造好。场景改成慢慢加速，像真实对局里一样。
+  2. 第二版卡 3.4 秒：速度是估出来的，加速时估得偏慢，margin 1 不够。
+  3. 试过按每个补给站各自的落地时间往前推算，反而在开局卡人口时一下造了 3 个，也没把空档补上，退回去了。
+  4. 定下来的是上面那条规则，开局以后 margin 用 2。`load` 一段卡人口 0.0 秒（`runs/scenario-macro-20261122-201853`），最多同时 2 个补给站在路上。
+- 新配置：`rate_window_s` 30、`lead_s` 25、`margin` 2、`max_depots` 3、`depot_supply` 8。
+
+**2. 自动造农民 `auto_worker`**（`copilot/macro/auto_worker.py`）
+
+- 主城（指挥中心、轨道、行星要塞）空闲 0.5 秒，农民（活着的加上正在造的）少于目标，钱够 50、人口至少剩 1 时，就造一个 SCV。
+  - 目标和教练的 `worker_idle` 一样：每个基地 16，每个气矿 3，最多 70。
+- 一次只造一个，不排队，不会把钱压在队列里。他照样可以在后面排升轨道或行星要塞。
+- 租约直接租主城：这是唯一一个租建筑的行为，`structures = True`。审核规则 0 原来不允许租建筑，现在要请求带 `structure` 才行。
+  - 造 SCV 的 ability 从 burnysc2 的 `TRAIN_INFO` 读。
+  - 5 秒内被人类命令过的主城不动（审核规则 4，`min_human_quiet_ms` 3000）。
+- 和别的自动运营一样有三档 off / remind / auto，默认 auto。聊天 `!scv off|remind|auto`；状态行显示 `scv:auto`；标签 `AI-scv`，黄色。
+- auto 档时，教练的“补农民”不说；remind 或 off 档时照常说。
+- `macro` 场景新加了 `scv` 一段：从能造的那一刻起，0.09 秒就开始造。
+
+**3. 教练更安静**
+
+- 四条可以等的提醒（`idle_production`、`worker_idle`、`bank_minerals`、`energy_ready`）加在一起，任何 60 秒里最多说 `coach.max_per_min`（6）句。
+- 被压下的那句不算说过，有空位了下一次评估就会说。
+- build 的步骤和人口的提醒不受这个限制。
+
+**4. 游戏里的文字是英文**
+
+- Steven 问："why my game text language is still english, I thought I changed to chinese already in game setting"。
+- 原因：
+  - 副驾启动 SC2 时绕过了 Battle.net，burnysc2 也不传语言参数。这时 SC2 的语言来自 `Documents\StarCraft II\Variables.txt` 里的 `localeidassets`、`localeiddata`，两个都是 `enUS`。
+  - SC2 每次启动都会重写这个文件，18:33:41 那次写的也是 enUS。
+  - 他在 Battle.net 里改的中文，只对从 Battle.net 启动的游戏有效。
+- 他同意以后，把这两项改成了 `zhCN`。
+  - 原文件备份为 `Variables.enUS-backup-20261122.txt`，在同一个文件夹里。
+  - 改之前确认 SC2 没在运行。
+- 然后无人值守跑了一次 `scenario group`（`runs/scenario-group-20261122-200038`）：
+  - 16 秒就开了局，没有下载，中文数据本来就装着；
+  - 结束后 SC2 重写的文件里还是 zhCN。
+  - 画面上是不是中文，要 Steven 下一局看。
+
+**测试**：新加的有 `auto_worker` 的 5 个、`auto_supply` 的 4 个、教练限流的 2 个、registry 的更新。pytest 一共 440 个，全部通过；ruff、mypy 都通过。
+
+**与设计文档的偏差（守则 9）**
+
+67. **`auto_supply` 按出兵速度造补给站**（Steven 2026-11-22，看了第二局的日志后选的）：
+    - 开局以后可以同时造多个补给站，按人口上涨的速度提前下令。
+    - 开局还是一次一个。
+68. **新行为 `auto_worker`**（Steven 2026-11-22）：
+    - 设计里没有，也是第一个租建筑的行为。
+    - 规则 0 改成：只有请求带 `structure` 的才能租建筑。
+69. **教练限流**：
+    - 设计第 8 节只有“全局最小间隔 2.5 秒”。
+    - 加了 `max_per_min`：四条低优先级的提醒加在一起，每分钟最多 6 句。
+
+**下一步（Steven 2026-11-22）**："after you review and commit, next steps consider how to support other 2 种族"，"and how to select different 战术"。也就是：审查并提交以后，考虑怎么支持另外两个种族，以及怎么选不同的战术。
+
+
+## 下一步的方案：另外两个种族、选战术（2026-11-22，等 Steven 定）
+
+Steven："next steps consider how to support other 2 种族"，"and how to select different 战术"。也就是：下一步考虑怎么支持另外两个种族，以及怎么选不同的战术。
+
+**现在哪些只适用于人族**
+
+- 不分种族的：
+  - 微操：`effect_dodge`、`low_hp_retreat`、`auto_join`、`baneling_split`（单位表在配置里）；`blink_back` 本来就是神族的。
+  - 自动编队、语音队列、build 文件格式、教练的大部分规则。
+- 写死人族的：
+  - 四个自动运营行为都是：SCV、造补给站、指挥中心造 SCV、修理。
+  - 教练的建筑表（兵营 / 工厂 / 星港）、能量（轨道）、快捷键表；示例 build。
+
+**做法：每个种族一份“种族资料”（`copilot/races.py`）**
+
+- 内容：农民和采矿 ability、主城、人口建筑和怎么造、生产建筑、施法单位和技能。
+- 名字都在 burnysc2 里查证过：`PROTOSSBUILD_PYLON`、`EFFECT_CHRONOBOOSTENERGYCOST`、`EFFECT_INJECTLARVA`、`LARVATRAIN_OVERLORD`、`LARVATRAIN_DRONE`、`NEXUSTRAIN_PROBE`、`HARVEST_GATHER_PROBE`、`HARVEST_GATHER_DRONE`、`WARPGATETRAIN_ZEALOT`、`BUILD_CREEPTUMOR_QUEEN`。
+- 现有的行为改成读这份资料：
+
+  | 行为 | 神族 | 虫族 |
+  | --- | --- | --- |
+  | `idle_worker` | 探机 | 工蜂 |
+  | `auto_worker` | 星灵枢纽造探机 | 幼虫变工蜂（要有幼虫） |
+  | `auto_supply` | 探机放水晶塔就能走；位置要能给建筑供能 | 幼虫变领主 |
+  | `auto_repair` | 没有（只有人族能修） | 没有 |
+
+- 每个种族多一个自己的行为，用户可以选要不要：
+  - 神族：自动星空加速（chrono）；
+  - 虫族：自动注卵（皇后）。
+  - 和 MULE 一样，Steven 决定要不要。
+- 教练：
+  - `idle_production` 神族看传送门和 warpgate 的冷却，虫族改看闲着的幼虫；
+  - 能量提醒用各自的施法单位；
+  - 快捷键表按种族分；每个种族一个示例 build。
+- 场景：`macro` 场景按种族各跑一遍（`--race protoss`）；人工测试每个种族一局。
+- 建议先做神族：和人族最像，农民造建筑、主城造农民。虫族的幼虫机制差别最大，放在后面。
+
+**选战术**
+
+- 现在：`--build` 指定一个 build 文件，里面有步骤和 `army:` 份额。
+- 方案：
+  1. `builds/` 做成一个库：
+     - 文件名带种族和对手，例如 `terran_vs_zerg_211.yaml`、`terran_vs_protoss_1-1-1.yaml`；
+     - 文件里加 `vs:`（对哪个种族）和 `description:`。
+  2. `copilot builds` 列出所有 build；`--build 211` 用短名字就行。
+  3. 不加 `--build` 时，按对局选默认的：`coach.default_builds`，按我方种族和对手种族查。
+  4. 游戏里换：
+     - `!build list` 念出可选的；`!build <名字>` 换一个。
+     - tracker 按已经造好的东西算，所以中途换也接得上。
+  5. 只换部队（例如生化 / 机械）：`!army bio|mech`，在 build 里写几套 `army:` 份额。
+- Steven 要先说清楚“战术”是指哪一层：开局 build，还是部队组成，还是两样都要。
+
+**和阶段的关系**
+
+- 设计第 12 节里没有多种族，也没有选战术。这些是 Steven 新加的，做的时候记成偏差。
+- G3 还差“提前 5 秒提醒卡人口”没量：要打一局 `!supply remind`。Steven 说 "GOOD, SO FAR"。要他定 G3 算不算过。
+
+
+### 选 build（2026-11-22）
+
+- Steven 选了 "Build selection first"：先做选 build，神族放在后面。
+- “战术”指开局 build 还是部队组成，他没说；两样都做了，部队组成的切换很小。
+
+**做了什么**
+
+- build 文件新加四项：
+  - `key`：短名字，`--build` 和 `!build` 用，ASCII，默认是文件名；
+  - `vs`：对哪些种族，不写就是全部；
+  - `description`：一行 ASCII 说明，`copilot builds` 列出来；
+  - `armies:`：几套可以切换的部队份额，`army:` 还是默认的那套。
+- 文件里出现不认识的键直接报错。
+- `copilot/coach/library.py`：读 `builds/` 下所有 build。坏的文件或者重复的 key 会报出来、跳过，不会让游戏开不了。
+- 示例 build 一共三个，都标了“示例”：
+
+  | key | 对谁 | 打法 | 部队 |
+  | --- | --- | --- | --- |
+  | `211` | 全部 | 原来的 2-1-1 | `bio`、`mech` |
+  | `3rax` | 虫族 | 死神开矿、三兵营生化，后面接医疗运输机 | `bio`、`mines` |
+  | `111` | 神族 | 一兵营一工厂一星港开矿，生化加坦克和维京 | `bio`、`air` |
+
+- `copilot builds`：列出所有 build（key、种族、对谁、步数、说明）和每个对局的默认。
+- `copilot play`：
+  - `--build` 可以是 key、文件路径，或者 `none`（不跟 build）；
+  - 不加 `--build` 时，按对局用 `coach.default_builds` 的默认：人族打虫族 `3rax`，打神族 `111`，打人族 `211`，random 也是 `211`；
+  - 启动 SC2 之前就选好、检查好，打印 `[copilot] build: ...`；key 不对直接报错，并列出有哪些。
+- 游戏里：
+  - `!build list`：念出可选的 key，画面上显示 `Builds: 211 | 111 | 3rax`；
+  - `!build 3rax`：换 build，接着当前的局面往下走。已经造好的算作完成，开局就有的按第一帧算（`BuildTracker(start=...)`）；
+  - `!build off`：不跟 build；
+  - `!army list` / `!army mech`：换成 build 里另一套部队份额，教练的“该造什么兵”按这套来。
+- 开局读 game data 时，把库里所有 build 用到的单位和升级都读进来，中途换了 build 也能用（`Coach.also_want`）。
+- 测试：新加 `tests/test_build_selection.py`（17 个）。pytest 一共 460 个，全部通过；ruff、mypy 都通过。`coach` 场景重跑 PASS。
+
+**与设计文档的偏差（守则 9）**
+
+70. **选 build**（Steven 2026-11-22）：
+    - 设计第 8 节只有 `--build` 一个文件。
+    - 现在加了 build 库、短名字、每个对局的默认、游戏里换 build 和换部队；build 文件格式多了 `key`、`vs`、`description`、`armies`。
+    - 不加 `--build` 也会跟一个 build（对局的默认），不想跟就用 `--build none`。
+
+
+## 每个种族一套文件（Per-race files，2026-11-22）
+
+Steven："after commit, can you ask your parent agent to assign tasks of Protoss and Zerg support"，"let parent decide, maybe it can assign multiple agents to do it"。主会话把第 1 步交给这个会话：先把“种族资料”做成共用的结构，人族搬进去，神族、虫族先放空壳。之后神族、虫族各开一个会话，同时做，互不改同一个文件。
+
+**做了什么**
+
+- `copilot/races/`：每个种族一个模块，共用代码只通过 `copilot.races.get_race(name)` 拿种族资料。
+  - `base.py`：`RaceProfile`，种族的游戏事实，包括：
+    - 农民、采矿的 ability、主城、哪些主城造农民、气矿建筑；
+    - 人口建筑、造它的 ability、占地大小，`supply_providers`；
+    - 造完马上回去采矿的 build 指令（`quick_return_after`）、别名（`aliases`）；
+    - `macro`：这个种族有哪些自动运营行为，由它自己构造；
+    - `chat_words`：种族自己的 `!词`；`coach`：需要时换成种族自己的 Coach 子类。
+    - `problems()` 检查每个名字在 burnysc2 里有没有（守则 3）。
+  - `terran.py`：人族的 `PROFILE`，内容就是原来写死在代码和配置里的那些，行为不变。
+  - `protoss.py`、`zerg.py`：空壳，`PROFILE = None`。
+    - `get_race("protoss")` 抛 `RaceNotSupported`。
+    - `copilot play --race protoss` 在启动 SC2 之前就报错（退出码 2），不会不声不响地少了运营和教练。`random` 也一样。
+    - 空壳的说明里列了已经在 burnysc2 7.3.0 里查过的名字。
+- `config/races/<race>.yaml`：种族可调的设置（`copilot.config.RaceConfig`）。
+  - 键：`default_builds`、`suggest`（idle_production 看哪些建筑、没有部队份额时建议造什么）、`casters`、`hotkeys`、`labels`。
+  - 还有 `behaviors:` / `macro:`：玩这个种族时替换共用的默认值。例如神族可以在这里改 `macro.auto_supply.lead_s`（水晶塔的建造时间），不用改 `config/default.yaml`。
+  - 种族只有自己才有的设置（比如自动星空加速的配置）：在自己的模块里继承 `RaceConfig`，赋给 `SETTINGS`，读配置时就用它校验。
+  - 覆盖文件里可以写 `races: { terran: { ... } }`。
+- `config/races/<race>.zh.yaml`：种族的语音用词（`unit_names`、`energy`，也可以加 `names`、`reminders`），玩这个种族时合并到 `config/messages.zh.yaml` 上。
+- `builds/<race>/`：每个种族一个文件夹。
+  - 人族的三个示例 build 搬到 `builds/terran/211.yaml`、`3rax.yaml`、`111.yaml`；key 没变。
+  - 放错文件夹的 build（比如 `builds/terran/` 里放了虫族的）会报出来、跳过。
+  - `!build list` 现在按文件名排：111，211，3rax。
+- 共用代码改成读种族资料：
+  - `idle_worker`、`auto_supply`、`auto_worker`、`auto_repair`：构造时传 `RaceProfile`。
+  - 教练：农民、主城、气矿、人口建筑、别名、快捷键、标签、建议、施法单位，都从种族来。
+  - `bot.py`：放人口建筑的位置按种族的建筑和占地找。
+  - 开关：宏观行为的模式只给这个种族真有的行为。
+    - 神族打 `!repair auto` 会说“这个种族没有自动修理”，不会报错。
+    - 种族自己的 `!词` 由 `chat_words` 加进来。
+- `micro_only`：只开微操，没有运营，教练不说话。
+  - `scenario blink` 用它：玩神族测闪烁。等神族有了 `PROFILE`，它自己会变回全开。
+- Snapshot 的单位多了 `buffs`（自己单位的 BuffId 名字）。
+  - 两个种族多半都要用：星空加速看 `CHRONOBOOSTENERGYCOST`，注卵看 `QUEENSPAWNLARVATIMER`。
+  - 先加上，免得两个会话同时改 `snapshot.py`。
+
+**测试**
+
+- 新加：
+  - `tests/test_races.py`：所有种族共用的约定。
+    - 有 `PROFILE` 的种族：名字都在 burnysc2 里；主城真能造农民；自动运营行为都有标签、语音名字和 `!词`；默认 build 都存在；施法单位都有语音；能跑一局假游戏。
+    - 没有 `PROFILE` 的：`get_race`、`Copilot`、`copilot play` 都报错。
+    - 还测了 `micro_only`、种族覆盖、配置写错时报错、`chat_words`、Coach 子类。
+  - `tests/test_race_terran.py`：人族的值和搬家前一样。
+  - `tests/test_race_protoss.py`、`tests/test_race_zerg.py`：现在只测“还不支持”。
+  - `tests/test_snapshot.py`：`buffs`。
+- 原来的测试改成用新的位置：
+  - `CFG.coach.hotkeys` 改成 `CFG.race.hotkeys`；
+  - 行为构造时多传一个 `TERRAN`；
+  - build 路径改了；`!build list` 的顺序改了。
+- pytest 一共 498 个，全部通过；ruff、mypy 都通过。
+- 场景重跑：
+  - `macro` PASS：SCV 6.0 秒内去采矿、补给站、修理、0.09 秒造 SCV；加压时卡人口 0.0 秒。
+  - `coach` PASS：每条规则都说了；卡人口提前 24.1 秒提醒。
+  - `blink` PASS：神族，`micro_only`。
+
+**与设计文档的偏差（守则 9）**
+
+71. **种族资料分文件**（Steven 2026-11-22 要支持另外两个种族）：
+    - 设计第 10 节的配置里，人族的名字写在共用的段落里：
+      - `macro.*.units`、`idle_worker.quick_return_after`、`auto_worker.townhalls` / `gas_buildings`；
+      - `coach.default_builds` / `aliases` / `supply_providers` / `auto_supply_items` / `hotkeys` / `labels`；
+      - `idle_production.structures`、`worker_idle.worker` / `townhalls` / `gas_buildings`、`energy_ready.casters`。
+    - 现在这些键都没有了：
+      - 游戏事实搬到 `copilot/races/<race>.py`，不再能在配置里改；
+      - 可调的搬到 `config/races/<race>.yaml`（`idle_production.structures` 改名叫 `suggest`）。
+    - 写了旧键的覆盖文件会在启动时报错（未知键），要改成 `races: { terran: ... }`。
+    - `builds/` 分了种族文件夹。
+
+### 神族、虫族会话：各自能改哪些文件
+
+两个会话都从分支 `claude/heuristic-bell-b1821e` 上第 1 步的提交开始，各开自己的 worktree。
+
+**神族会话只改这些（可以新建）：**
+
+- `copilot/races/protoss.py`，或者新建的 `copilot/races/protoss_*.py`（神族自己的行为、Coach 子类）
+- `config/races/protoss.yaml`、`config/races/protoss.zh.yaml`
+- `builds/protoss/`
+- `tests/test_race_protoss.py`，或者新建的 `tests/test_race_protoss_*.py`
+- 新建的 `scenarios/protoss_*.py`
+- `docs/races/protoss.md`：神族的进度、偏差（编号 P1、P2……）、需要 Steven 做的人工步骤
+
+**虫族会话只改这些（可以新建）：**
+
+- `copilot/races/zerg.py`，或者新建的 `copilot/races/zerg_*.py`
+- `config/races/zerg.yaml`、`config/races/zerg.zh.yaml`
+- `builds/zerg/`
+- `tests/test_race_zerg.py`，或者新建的 `tests/test_race_zerg_*.py`
+- 新建的 `scenarios/zerg_*.py`
+- `docs/races/zerg.md`（偏差编号 Z1、Z2……）
+
+**共用文件里可以追加的，只有一处：**
+
+- `scenarios/__init__.py` 的 `SCENARIOS`：写在自己种族标好的那一行下面（“Protoss scenarios: ... below this line” / “Zerg scenarios: ...”）。两块之间隔了几行，两边合并不会冲突。
+
+**其他文件都不要改。**
+
+- 特别是：
+  - `copilot/races/base.py`、`copilot/races/__init__.py`；
+  - `copilot/config.py`、`config/default.yaml`、`config/messages.zh.yaml`；
+  - `copilot/pipeline.py`、`copilot/bot.py`、`copilot/snapshot.py`；
+  - `copilot/coach/`、`copilot/macro/`、`copilot/micro/`、`copilot/control/`；
+  - `tests/test_races.py`、`tests/fakes.py`、`CLAUDE.md`、`pyproject.toml`；
+  - `docs/progress.md`、`docs/manual-test.md`。
+- 需要共用代码加一个钩子时，先发消息给主会话，由一个会话统一改，不要两边各改一份。
+- 大多数情况不用改共用代码：
+  - 行为不一样：在自己的模块里继承共用的类（`AutoSupply`、`AutoWorker`、`IdleWorker`、`Coach`），由 `PROFILE.macro` / `PROFILE.coach` 用上。
+  - 数值不一样：写在自己 yaml 的 `macro:` / `behaviors:` / `lease:` / `autotest:` 里。
+  - 自己的新行为：配置放在 `SETTINGS` 子类里，`!词` 放在 `chat_words` 里，语音名字放在 `<race>.zh.yaml` 的 `names` 里。
+  - 2026-11-23 加的钩子：`PROFILE.builder_stays`、`PROFILE.non_army`、`bot_query`，见下面“开工前补的共用钩子”。
+  - 种族自己的行为要花钱（领主、工蜂、折跃）：先用 `self.budget.take(snap, self.id, 矿, 气)` 占住，见“运营行为共用一份钱”。
+
+**每个种族的测试怎么跑**
+
+- 神族：`uv run pytest tests/test_race_protoss.py tests/test_races.py`
+- 虫族：`uv run pytest tests/test_race_zerg.py tests/test_races.py`
+- `test_races.py` 是共用的约定：`PROFILE` 一填好，它就把这个种族当成“已支持”来检查，不用改它。
+- 提交前照守则 8 跑全部：`uv run ruff check . && uv run mypy copilot spikes scenarios && uv run pytest`。
+
+**G3**：见下一节“Steven 不在时做的决定”。
+
+**两个种族都要用的测试工具（下一节）**
+
+- 每局游戏自动拿机器锁（`copilot/game_lock.py`）。别的 worktree 正在跑游戏时，`copilot play` / `scenario` / `autotest` 立刻以退出码 4 结束，不启动 SC2。先做不要游戏的事，过一会儿再试，不要用 sleep 循环等。
+- 合成人类：`scenarios/synthetic_human.py`，自己的场景可以 `import` 来用，不要改它。
+- `copilot autotest --race <race>`：自己种族的门槛写在自己 yaml 的 `autotest:` 下，例如 `autotest: { min_acquires: { auto_chrono: 5 } }`。
+
+
+## Steven 不在时做的决定（2026-11-22 晚上）
+
+Steven 对主会话说过：
+- "I still step away, just try to make call based on what we have done for terrian"（我还不在，照人族那样做的来定）；
+- "I will step away for tonight, you have to figure out the testing strategy yourself"（今晚我不在，测试怎么做你们自己想）。
+
+下面这些是照这两句话、参照人族的做法定的，都等 Steven 回来确认：
+
+1. **自动星空加速、自动注卵：默认 auto。**
+   - 主会话问他：“For Protoss and Zerg, should the copilot auto-cast Chrono Boost and Queen injects?”他答："Yes, both"。
+   - 人族那边，他没要自动扔矿骡。
+   - 两个都要能切换 off / remind / auto，只通过租约和账本发指令；守则 7 的配置、单测、场景、ASCII 标签和颜色都要有。
+   - 做在各自种族的文件里：神族 `auto_chrono`（`!chrono`），虫族 `auto_inject`（`!inject`）。写法见 `copilot/races/protoss.py`、`zerg.py` 的说明。
+   - 状态行的短名字（`chrono`、`inject`）已经加在 `copilot/overlay/draw.py`。
+2. **提交：没有提交。**
+   - 主会话转达，本地分支上的提交不用每次等 Steven 批准。
+   - 但这个会话的权限检查拦下了 `git commit`，不能绕过去。
+   - 所以第 1 步和这一节的测试工具都还在工作区里，没有提交，要 Steven 批准。
+3. **G3：自动测试通过，等 Steven 确认。**
+   - 跟 G0、G1 一样定。
+   - 还有一项没量：卡人口要至少提前 5 秒提醒。
+     - `coach` 场景里提前了 24.1 秒，但真人对局里还没量。
+     - 下一局人工对局开 `!supply remind` 量（`docs/manual-test.md` 早上的清单）。
+   - 依据是 Steven 说的 "GOOD, SO FAR"。是他不在时定的。
+4. **晚上定的闸门，一律记成“自动测试通过，等 Steven 确认”，不写 PASS。**
+   - 【需人工】的步骤今晚用自动测试代替：co-control 场景、autotest。
+   - 只有人能判断的，留成早上的清单。
+5. `scenario cocontrol` 关掉 auto_supply 和 auto_worker：它们的租约会占满两个运营名额（规则 5），修理租约要排队。
+6. autotest 的门槛按今晚的人族对局定（下面“autotest 校准”）。
+
+## 测试工具：机器锁、合成人类、co-control 场景、autotest（2026-11-22 晚上）
+
+主会话按 Steven 的话（“测试怎么做你们自己想”）要的，两个种族的会话都会用，所以放进第 1 步。
+
+**机器锁 `copilot/game_lock.py`**
+
+- 整台机器同时只跑一局 SC2，不管哪个 worktree、哪个会话。
+- 启动 SC2 之前独占创建 `C:\Users\flash\.sc2-copilot-game.lock`，写进：谁（worktree 文件夹和命令）、pid、时间。游戏结束后删掉。
+- 被别人拿着：立刻报错，不等。`copilot play` / `scenario` / `autotest` 以退出码 4 结束，SC2 不启动。
+- 30 分钟没更新的锁算过期，可以拿走。拿着锁的进程每 60 秒在后台线程里碰一下文件，所以 40 分钟的长局不会被当成过期。这些都不在 on_step 里（守则 5）。
+- 一个命令跑好几局（`banelings --compare`、`autotest --games 3`）：整个命令拿一次锁，局与局之间别人插不进来。
+- 只删自己的锁（文件里有 token）。
+- 测试从不碰真的锁：`tests/conftest.py` 把它指到临时文件。
+
+**合成人类 `scenarios/synthetic_human.py`**
+
+- 用 raw API 给自己的单位下命令，就像人一样：
+  - 一条 `ActionRawUnitCommand` 带上所有单位的 tag 和 `queue_command`，三个以上单位就是框选的编队命令；
+  - 也能只做选择：选全部部队、调出控制组、选空闲农民。
+- 故意不经过 CommandLedger，所以 IntentDetector 把它当成人的命令。S3 的结论：人和 bot 的命令在观察里一样，只有账本分得出。
+- 守则 4 唯一的例外，只用于测试：
+  - 不在 `scenario` 里（`bot.scenario` 为空）、或者是有人在玩的局（`interactive`），它拒绝创建；
+  - `copilot/` 里没有任何代码引用它（`tests/test_rules_static.py` 检查）；
+  - 不模拟键鼠（守则 6）。
+- 第一版用 burnysc2 的 `do()`。MOVE 被拆成每个单位一条，编队命令变成了三次单兵抢回。改成自己发一条 raw action。
+
+**`copilot scenario cocontrol [--trials N]`**：抢回练习的自动版（不是 realtime）
+
+- 用 auto_repair 的修理租约：把指挥中心打到一半血，副驾拉一个采矿的 SCV 去修，租约最长 30 秒。修理租约期间，合成人类每轮做四件事：
+  - `single`：右键这个 SCV 去点矿。
+    - 要立刻放（3 步以内 human_override）；
+    - 3 秒 HUMAN_COOLDOWN，期间不能再被租。
+  - `group`：这个 SCV 加两个采矿的一起移动（≥ 3 个）。
+    - 租约要保留（group_orders_kept +1，不算抢回）；
+    - bot 要重发修理（group_order_reasserts +1）；
+    - 修完以后要恢复编队命令（SCV 走向人点的位置）。
+  - `select`：只选择，不下命令。租约不动，不算抢回。
+  - `unleased`：移动一个没被租的 SCV。租约都不变，这个 SCV 5 秒内（idle_worker 的 min_human_quiet_ms）不能被租。
+- 每轮报的计数和 `banelings --drill` 一样：人抢回几次、编队命令保留几次；另外加了 bot 重发几次、被覆盖的人类命令几次。
+- 结果：`--trials 3` 一共 12 轮，全部 PASS。
+  - `single`：放开要 2 步，冷却 2.95 秒；
+  - `group`：保留 1 次，重发 2 次，租约结束 0.09 秒后恢复编队命令；
+  - `select`、`unleased`：都是 0 次抢回、0 次编队。
+- 调试中发现两件事，都是对的行为：
+  - 停在原地、开着自动修理的 SCV 会自己修，副驾就不派修理租约了。所以每轮结束时，合成人类把它动过的 SCV 送回去采矿。
+  - 运营名额（规则 5）被造补给站、造 SCV 占着时，修理要排队。所以场景里关掉了这两个。
+
+**`copilot autotest`**：无人值守的整局
+
+- 命令：`copilot autotest --race terran --vs zerg --difficulty Medium [--build KEY] --games N [--fast] [--minutes M]`。
+- 没人玩，只开副驾的自动行为，对电脑打 `autotest.minutes`（5）分钟的游戏时间，然后 bot 离开。为什么是 5 分钟，见下面“autotest 校准”。
+  - 默认 realtime；`--fast` 不开 realtime，用来快速冒烟，这时不检查 on_step。
+- 一个只读的探针（不发命令）记下：
+  - `min_workers` 里那几分钟的农民数（另外，游戏打得够久的话，也记 4、6、8 分钟的，只报告、不检查）；
+  - 空闲农民秒数（每一步没有命令的农民数乘时间，加起来）。
+- 每局检查：
+  - 没有错误；
+  - on_step p95 < 20 ms（只在 realtime）；
+  - 账本 refused 0、echoes_missing 0；
+  - 空闲农民秒数、卡人口秒数；
+  - `min_workers` 里那几分钟的农民数（2、4 分钟）；
+  - 每个行为至少租了几次（`min_acquires`，种族可以加自己的，比如 auto_chrono、auto_inject）。
+- 门槛在 `config/default.yaml` 的 `autotest:`；种族自己 yaml 的 `autotest:` 可以替换。
+- 结果在 `runs/autotest/<时间>/`：每局一个文件夹，`results.jsonl`（每局一行），`results.txt`（每局一行摘要），`thresholds.json`。
+
+**与设计文档的偏差（守则 9）**
+
+72. **今晚的测试工具**（Steven 不在，“测试怎么做你们自己想”）：
+    - 设计里没有合成人类、co-control 场景、autotest 和机器锁。
+    - 合成人类是守则 4 唯一的、只用于测试的例外，原因和限制见上。
+    - 守则 2 的人工步骤没有省掉：早上的清单（`docs/manual-test.md`）还要 Steven 做；自动测试只是先把能自动查的查了。
+
+**新测试**
+
+- `tests/test_game_lock.py`（8 个）、`tests/test_autotest.py`（13 个）、`tests/conftest.py`；
+- `tests/test_rules_static.py`：合成人类只用于测试；
+- `tests/test_races.py`：状态行显示种族自己的行为。
+- pytest 一共 520 个，全部通过；ruff、mypy 都通过。
+
+
+### autotest 校准（2026-11-22 晚上，人族，realtime）
+
+**第一轮：先用猜的门槛，每局 8.5 分钟**
+
+- 打了 3 局：对虫族 Medium 2 局，对神族 Medium 1 局。
+- 结果在 `runs/autotest/20261122-215249`、`20261122-220711`。
+- 3 局都没打到 8 分钟：6.1、7.5、7.7 分钟时基地就被拆光了。没人造兵，Medium 的第一波进攻在 5.9 分钟以后。
+- 数据：
+  - on_step p95：1.6–1.9 ms；
+  - 账本：refused 0，echoes_missing 0；
+  - 空闲农民：0.1–0.4 农民·秒；
+  - 农民数：4 分钟 16 个，6 分钟 15–16 个。一片矿 16 个是 auto_worker 的目标（16 个矿位，加每个气矿 3 个；没造气矿）。
+- 卡人口 11.7–17.1 秒，其中两种：
+  - 开局 5.8–6.7 秒：100 块钱的补给站在第 13 秒下令，第 36 秒造好；人口在第 30 秒到 15/15；
+  - 剩下的是最后基地被拆、人口上限从 23 掉到 8 的时候。
+
+**门槛（`config/default.yaml` 的 `autotest:`，人族的租约次数在 `config/races/terran.yaml`）**
+
+| 项 | 门槛 | 看到的 |
+| --- | --- | --- |
+| 每局时长 | 5 分钟（第一波进攻以前） | 进攻在 5.9 分钟以后 |
+| on_step p95（只在 realtime） | < 20 ms | 1.6–1.9 ms |
+| 账本 refused / echoes_missing | 0 / 0 | 0 / 0 |
+| 空闲农民 | ≤ 10 农民·秒 | 0.1–0.4 |
+| 卡人口 | ≤ 8 秒 | 5.5–6.8（只有开局） |
+| 农民数 | 2 分钟、4 分钟都 ≥ 16 | 16、16 |
+| 人族租约次数 | auto_worker ≥ 4，auto_supply ≥ 1，idle_worker ≥ 1，auto_repair ≥ 12 | 4、1、1、16 |
+
+- 6、8 分钟的农民数：对 Medium 无人值守测不了，打不到那时候。
+  - 游戏打得够久就会报告。
+  - 要检查的话：`--difficulty VeryEasy --minutes 8.5`，并在覆盖文件里写 `autotest: { min_workers: { 4: 16, 6: 16, 8: 16 } }`。
+
+**第二轮：用定好的门槛，每局 5 分钟**
+
+- 又打了同样的 3 局，3 局都 PASS（`runs/autotest/20261122-221821`、`20261122-222908`）：
+  - p95 1.67–1.72 ms；
+  - refused 0，missing 0；
+  - 空闲 0.1 农民·秒；
+  - 卡人口 5.5–6.8 秒；
+  - 农民 2 分钟 16、4 分钟 16；
+  - 租约 auto_repair 16、auto_supply 1、auto_worker 4、idle_worker 1。
+- 结果写“Defeat”：5 分钟时 bot 自己离开，算输。
+
+**发现（没改，等 Steven 定）**
+
+- 开局每局都卡 5.5–6.8 秒人口。
+- 原因：开局的规则是剩 3 人口、有 100 块钱时造补给站。第一个补给站第 13 秒才下令，SCV 又一直在造，第 30 秒就满了 15/15。
+- 下令早一点，或者先停一个 SCV，就能不卡。这会改开局的运营，等 Steven 定要不要。
+
+**这一节的测试命令**
+
+- `copilot autotest --race terran --vs zerg --difficulty Medium --games 2`
+- `copilot autotest --race terran --vs protoss --difficulty Medium --games 1`
+- 冒烟：`copilot autotest --fast --minutes 2`（几十秒，不检查 on_step）。
+- 抢回：`copilot scenario cocontrol --trials 3`。
+
+
+## 开工前补的共用钩子（2026-11-23）
+
+- 主会话问 Steven：“Fix those two shared gaps before starting the Protoss and Zerg sessions?”他答："Yes, fix first"。
+- 只加了钩子，没加种族的内容。
+
+**1. 造房子的农民走不走：`RaceProfile.builder_stays`**
+
+- 原来 `auto_supply` 的租约在农民 `is_constructing` 时才结束。探机放下水晶塔就走，永远不是“正在造”，每个水晶塔的租约都要等到超时。
+- `builder_stays=False` 时：
+  - 租约在指令被接下以后就结束：
+    - 地点上出现了没造完的建筑；
+    - 或者游戏显示过造的指令、现在没了（放下了，或者被拒）；
+    - 或者 2 秒（`ORDER_SETTLE_S`）都没显示出来。
+  - 指令还没显示时，没有指令不算数：观察可能比命令晚一步，不然会在放下之前就把探机叫回去采矿。
+  - 恢复方式是 `prior`：回去做原来的事（采矿）。
+- 人族是 `True`，跟原来一样：SCV 一直在造，开始造就结束，`keep`。
+- 两种都有测试（`tests/test_macro.py`）。
+
+**2. 不算部队的单位按种族分：`RaceProfile.non_army`**
+
+- 原来 `snapshot.NON_ARMY_TYPES`（农民、MULE、幼虫、蛋）对所有种族一样。虫族的领主、女王会被当成部队：
+  - 算进规则 5 的部队数；
+  - 被自动编队放进 1 队；
+  - 被 auto_join 拉去打架，被 low_hp_retreat 往后撤。
+  - 敌人的领主飘过来，也会被当成“在打架”。
+- 现在 Snapshot 带两个集合，由 bot 按种族填，都是共用集合加上种族自己的：
+  - `non_army`：自己种族的；
+  - `enemy_non_army`：对手种族的，random 就是所有种族的。
+- 用到的四处都改成读这两个集合：部队数（规则 5）、`control/auto_group.py`、`micro/behaviors/auto_join.py`（自己的、敌人的）、`low_hp_retreat.py`。
+- `copilot.races.non_army_types(race)` 算出这个集合。还没有 `PROFILE` 的种族只有共用的那些。
+- `problems()` 检查这些名字在 burnysc2 里有没有。
+- 人族填好了：MULE、AUTOTURRET、POINTDEFENSEDRONE、KD8CHARGE。
+- 神族、虫族留给它们的会话，起步的清单写在 `protoss.py`、`zerg.py` 的说明里。名字都在 burnysc2 7.3.0 里查过：
+  - 没有叫 `LOCUST` 的，只有 `LOCUSTMP`、`LOCUSTMPFLYING`；
+  - 其余的都有。
+
+**3. 顺便找了别的会挡住种族的共用假设，补了两个钩子**
+
+- `bot_query`：
+  - 行为或者 Coach 写一个 async 的 `bot_query(bot)`，每一步在流水线之后（不算进 on_step 时间）拿到 bot，做 await 的只读请求。
+  - 例如 `get_available_abilities` 看 warpgate 的冷却：快照里没有这个。
+  - 只读、不发命令（守则 4 的 grep 测试也扫 `copilot/races/`）。
+- 种族 yaml 的 `lease:` 覆盖：
+  - 例如虫族 `lease: { macro_max_concurrent: 4 }`。注卵、领主、农民同时要运营名额，共用的只有 2 个。
+  - `cocontrol` 场景也看到过名额不够时要排队。
+
+**看过、不用改的**
+
+- 改得了的：
+  - Coach 的私有方法（`_is_idle`、`_idle_production`、`_worker_idle`）可以在子类里换；
+  - 幼虫、蛋是自己的单位；
+  - 自己单位的 `energy`、`buffs` 都有；
+  - 指令可以对单位（星空加速、注卵）也可以对点（折跃）；
+  - 放人口建筑按种族的建筑和占地找；
+  - 宏观开关按种族真有的行为。
+- 要种族会话自己确认的：
+  - SC2 的 select_army（自动编队用它）本身会不会选上女王、领主；
+  - 水晶塔放的位置要不要考虑供能范围（现在跟补给站一样放在主矿、离开矿和斜坡）。
+
+**测试和场景**
+
+- 新测试：`tests/test_macro.py`（探机放下就走）；`tests/test_races.py`（种族的 non_army、`bot_query`、`lease:` 覆盖）；`tests/test_snapshot.py`（按种族的部队数）。
+- pytest 一共 526 个，全部通过；ruff、mypy 都通过。
+- 场景重跑：`macro`、`group`、`join`、`lowhp`、`cocontrol` 都 PASS。
+- `autotest --fast --minutes 5` 有一项没过：echoes_missing 1。
+  - 跟这次的钩子无关，是原来就有的：第 13.2 秒，auto_supply（补给站 100）和 auto_worker（SCV 50）在同一步都下了令，钱不够 150。SC2 拒了 SCV，所以没有回声；auto_worker 18.3 秒才再造。
+  - 几个运营行为之间不分钱。只有两个碰巧在同一步下令时才看得到，前面几次运行都没碰上。
+  - Steven 2026-11-23 选了 "Fix it after the commit"：已经修了，见下面“运营行为共用一份钱”。
+
+**与设计文档的偏差（守则 9）**
+
+73. **按种族的“不算部队”和农民离开**：
+    - 设计里是一份共用的 `NON_ARMY_TYPES`，auto_supply 只按人族的 SCV 写。
+    - 现在两样都按种族来，人族的行为不变。
+
+
+## 运营行为共用一份钱（2026-11-23）
+
+- 问题：`autotest --fast` 第 13.2 秒，auto_supply（补给站 100）和 auto_worker（SCV 50）在同一步都下令，钱不到 150。SC2 拒了 SCV（没有回声，echoes_missing 1），SCV 晚了 5 秒。
+- Steven 选了 "Fix it after the commit"。
+- 做法：`copilot/macro/base.py` 的 `Budget`。
+  - 每局一份，`build_behaviors` 发给这个种族所有的运营行为。
+  - 它们按优先级找触发：auto_supply（30）在 auto_worker（25）前面，所以补给站的 100 先占住，auto_worker 只能用剩下的。
+  - 补给站要造的时候就占：bot 还在找位置时也占。不然 SCV 先把钱花掉，补给站又要等。
+  - 只占这一步，下一步重新算。同一个行为在同一步里再问一次，替换它自己原来占的。
+- 人族的行为只有一处不同：钱不够两样时，先造补给站，SCV 等钱。原来是两个都下令，SC2 拒掉 SCV。
+- 种族自己的、要花钱的行为（虫族的领主、工蜂）也从这里拿：`self.budget.take(snap, self.id, 矿, 气)`。
+- 测试：`tests/test_macro.py` 加了 2 个（占钱、替换、下一步清零；149 块只造补给站，150 块两样都造）。pytest 一共 528 个，全部通过；ruff、mypy 都通过。
+- 重跑：
+  - `macro` PASS（SCV 0.09 秒就开始造）；`coach` PASS（提前 24.1 秒提醒卡人口）。
+  - `autotest --fast --games 2` 和 realtime 1 局，3 局都 PASS，echoes_missing 都是 0；卡人口 5.9–6.8 秒（还是只有开局），农民 2、4 分钟都是 16。
+
+**与设计文档的偏差（守则 9）**
+
+74. **运营行为共用一份钱**：设计里各个运营行为各看各的钱。现在同一步里先到先得，按优先级排；人族的行为只在钱不够两样时不同（先造补给站）。
+
+
+## 下一步也发到游戏聊天里，用中文（2026-11-23）
+
+- Steven："found the next build indicator text seems is english not chinese"（画面上“下一步”那行字是英文，不是中文）。
+- 原因：
+  - SC2 的调试文字一个中文字也画不出：S4 试过，含中文的字符串整串都不画，所以那一行只能是 ASCII。
+  - 语音一直是中文。
+- 问他要哪种，他选了 "Also post it in game chat"：画面上的英文那行留着，另外把每个新的 build 步骤用中文发到游戏聊天里。
+- 做法：
+  - 教练说 build_next 时，流水线把同一句话加上快捷键，例如 `下一步：兵营 [B B]`，放进待发队列；
+  - bot 在这一步的流水线之后（不算 on_step 时间）用 burnysc2 的 `chat_send` 发到队伍频道（`team_only`）。
+  - 配置 `coach.chat_next`，默认 true。
+  - 教练关掉（`!coach off`）就不发；只是静音的话照样发，因为聊天是给眼睛看的。
+  - 这些行回到聊天里时不是 `!` 开头，副驾不会当成命令。
+- 测试：
+  - `tests/test_coach.py` 加了 3 个：发的内容、每步只发一次、自己的聊天不当成命令；`chat_next` 关掉、教练关掉都不发；bot 发到队伍频道、只发一次。
+  - pytest 一共 531 个，全部通过；ruff、mypy 都通过。
+- 场景：
+  - `coach` 场景加了一项检查：发出去的每一行，都要在游戏的聊天里原样回来。
+  - 结果 PASS：`下一步：补给站 [B S]`（0.1 秒）、`下一步：兵营 [B B]`（28.5 秒）、`下一步：气矿 [B R]`（32.2 秒），中文都没坏。
+  - 这只证明 SC2 收下了；屏幕上看起来怎么样、会不会挡视线，要 Steven 下一局看。
+
+**与设计文档的偏差（守则 9）**
+
+75. **build 步骤发到聊天**：设计第 8 节只有语音和画面上的一行字。现在还会在游戏聊天里发中文的“下一步”，可以用 `coach.chat_next: false` 关掉。
+
+
+## autotest 的测试帮手 `autotest.spawn`（2026-11-23）
+
+- 虫族会话提的：autotest 里没人造孵化池，就没有女王，auto_inject 永远租不到，`min_acquires: {auto_inject: N}` 过不了。
+- 做法：
+  - `autotest:` 下面可以写 `spawn: {单位: 数量}`，一般写在种族自己的 `config/races/<race>.yaml` 里，例如 `autotest: { spawn: { SPAWNINGPOOL: 1, QUEEN: 1 } }`。
+  - 只在 autotest 的每局开头，由探针用 `debug_create_unit` 造出来：
+    - 建筑用 `find_placement` 找主矿附近能放的地方（虫族要菌毯，也是它查）；
+    - 单位放在主城旁边。
+  - `copilot play` 里永远不会有：`copilot/` 里调 `debug_create_unit(` 的只有 `autotest.py`，测试检查。
+  - 名字按 burnysc2 查（守则 3），数量至少 1。
+  - 每局的结果行写上 `spawned ... (test help)`，让人知道这局有帮手。
+  - 开局 3 秒时数一遍这些单位：没放下去的、没出现的，这局算失败。
+- 注意：造出来的单位也占人口。女王 2 人口，开局就要早造补给。
+- 测试：`tests/test_autotest.py` 加了 5 个，用假的 client：
+  - 建筑和单位放在哪；
+  - 找不到位置、没出现都算失败；
+  - 结果行；
+  - 名字检查和种族自己的设置；
+  - 只有 autotest 会造。
+- pytest 一共 541 个，全部通过；ruff、mypy 都通过。
+- 实际跑了一局人族：`autotest --fast --minutes 1.5`，`spawn: { MARINE: 2, ENGINEERINGBAY: 1 }`。
+  - 工程站放在主矿附近，2 个陆战队在指挥中心旁边，3 秒时都看到了，没有问题。
+  - 这一局别的检查没过，都是冒烟的设置造成的：1.5 分钟到不了 2、4 分钟的农民数；2 个陆战队开局就占了人口，所以卡人口 36 秒。
+
+**与设计文档的偏差（守则 9）**
+
+76. **autotest 的测试帮手**：设计里没有。只在 autotest 里用，开局造几个自己的单位，好让种族自己的行为有机会运行；结果里写明“test help”。
+
+
+## 比 burnysc2 新的 id 不再让副驾崩溃（2026-11-23）
+
+- 神族会话发现的：
+  - `scenario protoss_macro` 第 48.21 秒，传送门自动变成折跃门时，它的指令是 ability `4115`。
+  - burnysc2 7.3.0 不认识这个 id（SC2 5.0.17 比它新）。
+  - `SnapshotBuilder.take` 里的 `unit.is_constructing_scv` → burnysc2 的 `Unit.orders` → `game_data.abilities[4115]` 抛 KeyError，副驾就停了。
+  - 真实的神族对局里，折跃门研究一好就会这样。哪个种族用到比 burnysc2 新的技能都会。
+- 查了每一步都会用到的、可能对不认识的 id 报错的地方：
+  - `Unit.orders`、`is_constructing_scv`（以及 `is_using_ability`、`order_target`）：都要在 game_data 里查技能，会抛 KeyError。改成读原始的 proto：`unit._proto.orders` 里的 ability_id 本来就是确切的 id；“SCV 在造房子”也按原始 id 判断。
+  - `Unit.buffs`：burnysc2 把不认识的 buff 变成 `NULL`，不会抛，但名字会多出一个 `NULL`。改成读原始 id，只要认识的。
+  - 效果（`EffectData.id` → `EffectId(...)`）：不认识的会抛 ValueError。现在跳过不认识的效果，反正没有行为会对它反应。
+  - burnysc2 自己每一步都会解析 `{UpgradeId(id) ...}`（`GameState.upgrades`），在我们的代码之前；不认识的研究会让 bot 直接停。`copilot/compat.py` 给 `UpgradeId`、`EffectId` 加了 `_missing_`：记下原始值、返回 `NULL`。burnysc2 对 `AbilityId`、`BuffId` 本来就是这样做的。CopilotBot 启动时装上。
+  - 观察到的人类命令、自动施法：burnysc2 里本来就是整数，不受影响。
+  - 账本、意图检测、各个行为：只用我们自己的 `OrderView`（整数），不受影响。
+- 不认识的 id 每个只报一次（只有 id），写进 telemetry 的 `unknown_ids`（kind 是 ability / buff / effect / upgrade）。
+- 给种族会话的提醒：场景脚本（`scenarios/`，不是副驾）里要是对神族、虫族的单位用了 burnysc2 的 `unit.orders`，也会碰到同样的 KeyError。读 `unit._proto.orders`，或者用快照里的 `OrderView`。
+- 测试：`tests/test_unknown_ids.py`（6 个）：
+  - ability 4115 的指令走完快照（而且根本不碰 burnysc2 的 `orders`）；
+  - 原始 proto 的目标和“正在造”；
+  - 不认识的 buff、效果；
+  - compat 的回退；
+  - 人类命令和指令带着不认识的 id 走完意图检测和流水线。
+  - `tests/test_snapshot.py` 的假单位改成带原始 proto。
+  - pytest 一共 547 个，全部通过；ruff、mypy 都通过。
+- 重跑：`cocontrol`、`macro` PASS；`autotest --fast` 1 局 PASS。人族这几局没有遇到不认识的 id。
+
+**与设计文档的偏差（守则 9）**
+
+77. **兼容比 burnysc2 新的 id**：
+    - 快照不再用 burnysc2 的 `Unit.orders` / `buffs` 辅助函数，改读原始 proto。
+    - `copilot/compat.py` 改了 burnysc2 两个枚举不认识值时的行为（返回 NULL，不抛）。
+
+
+## 人用编队命令带走造补给的农民时（2026-11-23）
+
+- 神族会话的 `scenario protoss_cocontrol` 发现的（"group" 第 3/3 轮 FAIL）：合成人类把正在走去造水晶塔的探机和两个采矿的一起移动。租约是保留了（group_orders_kept +1），但：
+  1. `AutoSupply.step` 在 `lease.last_issued` 已经有了以后就什么都不发，所以造的指令从来没有重发（group_order_reasserts 0）；人族的补给站也一样。
+  2. 神族（`builder_stays=False`）：`done()` 看到造的指令被 MOVE 换掉了，2 步以后就算 DONE。探机跟着编队走了，又派了另一个探机。
+  3. 人族：SCV 一直跟着 MOVE 走，到 8 秒超时，然后恢复编队命令，补给站没造成。
+- 要的行为，和 Steven 的编队规则一致（"No, keep helping"）：农民先把补给建筑放下去，然后再跟着人的编队命令走。
+- 做法：
+  - `step()`：跟着人的编队命令、建筑还没放下时，重发同一个造的指令（`lease.last_issued.command`，目标就是那个位置），并且从 `_order_seen` 里去掉这个农民，重新看。
+  - `done()`：跟着编队命令、还没重发时，只有建筑已经立在那儿才算完。
+  - 神族（`builder_stays=False`）：探机放下水晶塔以后，租约结束，恢复的就是编队命令（`prior` 已经被编队命令换掉），马上去。
+  - 人族（`builder_stays=True`）：SCV 要一直造到完。所以编队命令排在造的后面（`Command.queue`，租约的 `restore_queued`），补给站造好以后 SCV 去人点的地方，不回去采矿。这就是人族的预定行为。
+  - 新加：`Command.queue`（BurnySink 发 `queue=True`，相当于 shift）；`Lease.restore_queued`，`restore_command` 看到它就把恢复的命令排在后面。账本对回声不看 queue，照样认得出。
+- 别的运营行为查过，没有这个问题：
+  - idle_worker、auto_worker 的租约只有一步，编队命令一来，人的命令赢；
+  - auto_repair 本来就会重发（`cocontrol` 的 group 轮重发 2 次）。
+- 测试：`tests/test_macro.py` 加了 4 个，走完整个流水线：
+  - 两种农民都是：编队命令以后下一条就是同样的造的指令，租约不结束、不算抢回；
+  - 人族：SCV 开始造以后，编队命令排在后面发（`queue=True`）；
+  - 神族：建筑立起来以后，马上发编队命令。
+  - pytest 一共 551 个，全部通过；ruff、mypy 都通过。
+- 重跑：`cocontrol`、`macro` PASS；`autotest --fast` 1 局 PASS。
+  - 第一次去跑时，虫族会话的 `scenario zerg_macro` 正拿着机器锁，三条命令都以退出码 4 结束、没启动 SC2，等锁放开以后才跑。
+
+
+## autotest：一把锁跑几个对手、固定的种子、游戏结束以后的检查点跳过（2026-11-23）
+
+- 神族会话要的。它说 Steven 要了、也批准了它的计划，虫族会话同意。目的是让测试跑得快些。
+- **一把锁跑几个对手**：`copilot autotest --vs zerg,terran,protoss`（逗号分开）。
+  - 几个对手一个接一个，都在同一次拿到的机器锁里跑。
+  - 今天三个会话抢锁（退出码 4）花的时间比打游戏还多。
+  - 每个对手用自己对局的默认 build。
+  - 先把每个对手的配置都检查一遍才开打：写错一个，一局都不打（退出码 2）。
+  - 结果在 `runs/autotest/<时间>/vs-<种族>/`，再加一个 `total.txt`；屏幕上每个对手一行，最后一行总计。
+  - 单个 `--vs` 照旧。
+- **固定的随机种子**：`autotest.seed`（默认 1），第 N 局用 seed + N - 1。
+  - 用 `--seed N` 改；种族的 yaml 也可以在 `autotest:` 下改。
+  - 每局的结果行写上 `seed N`，重跑可以直接对比，校准要的局数也少一些。
+  - 传给 burnysc2 的 `run_game(random_seed=...)`。
+- **游戏结束以后的检查点跳过**：`min_workers` 里比 `autotest.minutes` 晚的检查点，记成跳过（结果行写 `skipped 4m: after the game`），不算失败。
+  - 原因：种族的覆盖是按键合并的，删不掉共用的 `4: 16`，所以 protoss.yaml 里写 `minutes: 3` 原来会报“no worker count at 4 min”。
+- 顺便修了一个 bug：同一秒里开两次 autotest，`runs/autotest/<时间>` 文件夹会撞名。现在第二个加 `-2`。
+- 测试：`tests/test_autotest.py` 加了 4 个，CLI 的测试也改了：
+  - 一串对手：锁只拿一次，每个对手的 build，总计；
+  - 对手写错，一局都不打；
+  - 每局的种子，`--seed`；
+  - 检查点跳过。
+  - pytest 一共 555 个，全部通过；ruff、mypy 都通过。
+- 实际跑了一次：`autotest --vs zerg,protoss --fast`，人族。两局一个接一个，用的是 3rax 和 111，都是 seed 1，都 PASS，总计 2/2，退出码 0。
+
+
+## 每个编队命令只重发一次（2026-11-23）
+
+- 神族会话发现的：`b6395a4` 以后，`protoss_cocontrol` 的 group 3/3 PASS，但每个保留下来的编队命令都重发了两次，第二次永远没有回声。
+  - 账本：发了 32、回声 29、缺 3，每个 group 轮缺一个；以前是 0。
+  - telemetry：`group_order_reassert` 在第 392 和 394、1216 和 1218、2040 和 2042 帧，同一个单位、同一个 ability 881（PROTOSSBUILD_PYLON）。
+- 原因：
+  - 流水线第 2 步保留编队命令（`group_order_step = 这一步`），第 6 步同一步里就重发了，所以 `last_issued.step == group_order_step`。
+  - `following_group_order()` 用的是 `<=`，下一步还算“跟着编队命令”：`_repeats_last` 被跳过，同样的命令又发一次。
+  - burnysc2 会丢掉单位已经有的同一条命令，所以账本记了、游戏里没有，回声就缺了。
+  - 人族一样：`cocontrol` 一直报 "bot re-sends 2"；微操的租约（baneling_split）也走这条路。
+- 修法：改成 `<`。在编队命令那一步发出去的，就算重发过了。
+  - 意图检测原来在“跟着编队命令”时不跑 B 信号，现在重发以后的下一步就会跑。但重发后 `order_grace_steps`（2 步）内照样不跑，不会误判。
+- 测试：
+  - `tests/test_group_orders.py`：`following_group_order` 的三种情况；微操租约一次编队命令只重发一次。
+  - `tests/test_macro.py`：造补给的农民只重发一次，下一步什么都不发。
+  - 换回 `<=` 时这 3 个测试都失败。
+  - pytest 一共 556 个，全部通过；ruff、mypy 都通过。
+- 在 SC2 里重跑：
+  - `cocontrol` PASS，group 轮重发 1 次（以前 2 次），账本发 20、回声 20、缺 0；
+  - `macro` PASS，账本 32 / 32 / 0。
+  - 第一次去跑时神族会话的 `protoss_build` 拿着锁，等它放了才跑。
+
+
+## 新基地分农民（2026-11-23）
+
+- Steven 在神族会话的 `protoss_build` 那局里看到："I see there are 27/16 workers"（主矿 27 个农民，只该 16 个）。
+- 原因：
+  - auto_worker 的目标是所有基地合起来的一个数（每片矿 16 + 每个气矿 3）；
+  - 分基地造好以后，每个主城都在造农民；
+  - SC2 默认让新农民去自己那片矿采矿，所以它们从来不“闲着”，idle_worker 也就碰不到它们。
+  - 主矿越来越多，分矿一直不满。人族（指挥中心、飞去分矿的轨道）、虫族都一样。
+- 做法，共用代码，三个种族都用：
+  1. **idle_worker 分农民**（`balance`，默认开，跟着 idle_worker 的 off / remind / auto）：
+     - 一个基地的采矿农民超过 ideal + `balance_slack`（2）时开始往外送，一直送到它的 ideal；
+     - 送到有空位的基地（ideal - 现有），每步最多 `balance_per_step`（4）个；
+     - 每个都是一个短的 idle_worker 租约，restore keep，发一条去那边矿的采矿指令。
+     - 只送在这片矿采矿的：不碰采气的，不带着矿的优先，不碰人停下来的（parked）。人刚下过命令的，租约管理的规则 4（5 秒）照样挡住。
+     - 每个基地有几个农民，是看指令数的：在这片矿采矿的，加往这个主城送矿的。送走的农民一下令就算到新基地，不等 SC2 的 assigned_harvesters 慢慢变，所以走路的时候不会多送。
+     - 飞着的、没造完的主城不算基地；挖空的基地 ideal 是 0，没有空位。
+  2. **auto_worker 先在有空位的基地造**：几个主城都闲着时，有空位的先造；满的只有在没有别的可造时才造，多出来的由分农民送走。
+  - 不花钱，不用 `self.budget`。
+- 场景：`copilot scenario expand`（人族，非 realtime）。
+  - 主矿多 10 个 SCV（22/16）；第 10 秒在分矿放一个造好的指挥中心；30 秒内主矿要降到 ideal + 2 以内，分矿不能超；
+  - 用 SC2 自己的 assigned_harvesters 数，跟 Steven 看到的一样。
+  - 第一次跑：主矿只降到 18/16，分矿 4/16。因为只在超过 ideal + 2 时才送，到了 18 就停了。
+  - 改成开始送了就送到 ideal 以后：0.3 秒内开始，主矿 22 → 16、分矿 6，送了 6 个，账本 16 / 16，PASS。
+- 测试：`tests/test_macro.py` 加了 7 个：
+  - 满的往有空位的送；
+  - 每步上限和空位上限；
+  - 一样多、只有一个基地、关掉时都不送；
+  - 采气的、人停下来的不碰；
+  - 人刚下过命令的不碰（走完流水线）；
+  - auto_worker 先在有空位的基地造；
+  - 送到 ideal 为止。
+  - pytest 一共 563 个，全部通过；ruff、mypy 都通过。`macro` 场景照样 PASS。
+
+**与设计文档的偏差（守则 9）**
+
+78. **分农民**：设计里 idle_worker 只管闲着的农民。现在它也把太满的基地的采矿农民送到有空位的基地，auto_worker 也先在有空位的基地造。
+
+
+## 分农民的排序崩溃；一个行为出错不再结束游戏（2026-11-23）
+
+- 神族会话发现的：`8940bac` 让游戏崩了。
+  - `TypeError: '<' not supported between instances of 'UnitView' and 'UnitView'`，在 idle_worker 的 `balance_requests` 里。
+  - 两个要往外送的基地多出来的一样多时，`sorted()` 去比 `UnitView`，就崩了。
+  - `protoss_build` 3:00 刚过就停了。在那之前分农民是好的：3:00 时两个基地 7/16 和 14/16（之前是 19–29/16 对 1–9/16），账本 62/62。
+- 修法：按 `(多出来的, 主城 tag)` 排。
+- 查了 `copilot/` 里所有不带 key 的 `sorted` / `min` / `max`：
+  - 只有这一处把 UnitView 放进了要比较的元组；
+  - 别的都是数、字符串和 tag，tag 不会重复，所以分得出先后。
+- 测试：两个基地多得一样多、两个有空位的基地空位也一样多，不再报错，两个都分到。
+- **一个行为出错不再结束游戏**（神族会话建议的，我觉得值得做）：配置 `game.behavior_errors`。
+  - 默认 `play`：有人在玩的时候（`copilot play`），一个行为里抛的异常被接住：
+    - 连同 traceback 写进 telemetry（`behavior_error`）；
+    - 这个行为这局关掉（宏观的模式改成 off）；它的租约下一步按 DISABLED 结束，照样恢复；
+    - 语音说一次“{名字}出错了，这局先关掉”。
+    - 用聊天再打开、又出错的话，再关掉，不再说。
+    - 摘要里有 `behavior_errors`。
+  - 测试和场景里照样抛出来，好让我们看到。`isolate` / `raise`：不管有没有人玩，都这样做。
+  - 包住的地方：`find_triggers`、`step`、`done`（租约管理器拿到的是包过的 done）、`remind`、`note_human_command` / `note_human_toggles`。
+  - 教练、自动编队、快照不在里面，它们出错还是会停。
+- 测试：
+  - `tests/test_behavior_errors.py`（9 个）：不包时抛出；触发出错时关掉并只说一次；宏观行为的模式变成 off；step 出错时它的租约 DISABLED 结束；done 出错；bot 什么时候包。
+  - `tests/test_macro.py`：一样多的基地。
+  - pytest 一共 573 个，全部通过；ruff、mypy 都通过。
+- 在 SC2 里重跑：
+  - `expand` PASS：主矿 16，分矿 6，账本 16/16；
+  - `macro` PASS，32/32；
+  - `cocontrol` PASS，20/20。
+
+**与设计文档的偏差（守则 9）**
+
+79. **一个行为出错不结束游戏**：设计里没有。有人在玩时，出错的行为这局关掉、记下、说一次；测试和场景里照样抛出。
+
+
+## 看不见的矿换了 tag，采矿的回声被当成人的命令（2026-11-23）
+
+- 神族会话在 `37b1939` 上发现的：`protoss_build` 从头到尾 PASS，但有一次副驾自己分农民的采矿指令被当成了人的命令。
+  - `runs/scenario-protoss_build-20261123-130601`（神族的 worktree）：第 3628 帧，分矿的星灵枢纽刚造好，idle_worker 拿了 3 个分农民的租约（主矿 19/16 → 分矿），每个探机发了 HARVEST_GATHER_PROBE（298）。
+  - 同一帧（game_loop 3628）就出现了这 3 个 tag、ability 298 的 human_command，按 human_override（信号 A）放掉，还挂上了 3 秒人类冷却；账本缺 3 个回声（发 71、回声 68）。
+  - 后面几轮分农民都对得上。
+- 原因：分矿的矿当时还在视野外，是“快照”。SC2 在矿被看见时给它一个新的 tag，所以回声里的目标 tag 和账本记的不一样，账本就认不出这是自己的命令。
+  - telemetry 里没有记目标 tag，没法直接看到；但时间、单位、ability 都对得上，也和 SC2 的这个已知行为一致。
+- 两边都修了：
+  1. **选矿**：快照多了 `snapshot_minerals`（视野外的矿）。
+     - idle_worker 选矿时，这个基地有看得见的矿就选看得见的，只剩快照时才选快照；
+     - 分农民遇到一个基地的矿全是快照时，这一步先不往那儿送，下一步看见了再送。
+  2. **账本**：发命令时记下目标单位当时在哪（`IssuedCommand.target_pos`）。
+     - 回声的单位、ability、时间都对，只是目标 tag 不一样时，如果这个新 tag 的单位就站在原来目标的位置（0.5 以内），就算是自己的命令（`retagged_targets` 计数）；
+     - 真的不同的目标（远一点的另一块矿）、别的单位，照样是人的命令。
+     - 对所有指向单位的命令都适用；恢复命令也记位置。
+- 测试：`tests/test_retagged_targets.py`（5 个）：
+  - 新 tag 的回声照样认得出；
+  - 远一点的矿、别的单位、看不见新 tag、没记位置时，都是人的命令；
+  - 意图检测不把它当成人的命令；
+  - 先选看得见的矿；
+  - 矿全是快照的基地，分农民等一步。
+  - 顺便：rule 4 的 grep 测试只认“行首是三个引号”的 docstring 结尾，新写的 docstring 把结尾单独放一行。
+  - pytest 一共 578 个，全部通过；ruff、mypy 都通过。
+- 在 SC2 里：
+  - `expand` 的分矿开局就在视野外：指挥中心出现时，它的 8 块矿都还是快照。分农民等到看见才送，6 个都对上了（账本 16/16，缺 0，retagged 0），PASS。
+  - 账本那边的兜底这局没用上，靠单测覆盖。
+  - `cocontrol`、`macro` 都 PASS，账本都对齐。
+
+
+## 三个种族合到一起（2026-11-23）
+
+- Steven 对合并三个分支说了 "go ahead"；两个种族的提交，他让主会话代做（"you do it for me"）。
+- 合并：
+  - 虫族：`fc7f5f3`（虫族支持）+ `a1d6c99`（场景和文档），在 `7533cf9` 上，fast-forward 进 `claude/heuristic-bell-b1821e`；
+  - 神族：`db74cfc`，也在 `7533cf9` 上，合并提交 `db4dea8`。
+  - 没有冲突：两边都只改了自己的文件和 `scenarios/__init__.py` 里自己标好的那块，两块并排放着。
+- 检查：ruff、mypy 都通过；pytest 一共 670 个，全部通过（共用 578，虫族 +64，神族 +28）。
+- `copilot autotest --race <种族> --vs zerg,terran,protoss --fast`，三个种族都在机器锁下跑，9 局都 PASS：
+
+  | 我方 | 结果 | on_step p95 | 卡人口 | 农民 | 租约 |
+  | --- | --- | --- | --- | --- | --- |
+  | 人族（5 分钟） | 3/3 | 1.5–1.7 ms | 6.8–7.0 秒（开局） | 2、4 分钟都是 16 | auto_repair 16、auto_supply 1、auto_worker 4、idle_worker 1 |
+  | 神族（3 分钟，protoss.yaml） | 3/3 | 1.5 ms | 4.6–5.6 秒 | 2 分钟 16（4 分钟跳过） | auto_chrono 1、auto_supply 1、auto_worker 4 |
+  | 虫族（5 分钟） | 3/3 | 2.6–2.7 ms | 0.0 秒 | 2、4 分钟都是 16 | auto_inject 10、auto_supply 1、auto_worker 4；开局有帮手：孵化池、女王、领主各 1 |
+
+  - 每局账本 refused 0、缺回声 0，都是 seed 1。
+  - 结果在 `runs/autotest/20261123-144510`（人族）、`20261123-144701`（神族）、`20261123-144823`（虫族）。
+- 场景：
+  - `expand` PASS：主矿 16、分矿 6，账本 16/16；
+  - `macro` PASS，32/32；
+  - `cocontrol` PASS，20/20。
+
+**还没做的（等 Steven）**
+
+- 每个种族打一局，照各自的清单看：
+  - 人族：`docs/manual-test.md` 的“早上的清单”（这一局也要把 G3 的提醒量了）；
+  - 神族：`docs/races/protoss.md` 的“Steven 的神族人工对局：清单”；
+  - 虫族：`docs/races/zerg.md` 的“Steven 手动打一局虫族：看什么”。
+- **G3**：自动测试通过，等 Steven 确认。还差“卡人口至少提前 5 秒提醒”：打一局，开局 `!supply remind`。
+- **快捷键**：三个种族的都没在游戏里核实过。
+- **游戏聊天里的中文“下一步”**：看起来怎么样，要 Steven 看。
+- **人族开局卡人口 6–7 秒**：要不要改开局造补给站的时间，等 Steven 定。
+- autotest 这次只跑了 `--fast`；realtime 的 p95 只在人族校准时量过（1.6–1.9 ms）。
+- 这个分支还没推。主会话说 Steven 批准了推送（"Yes, push it"），由主会话来推。

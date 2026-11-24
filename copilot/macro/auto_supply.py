@@ -1,0 +1,241 @@
+"""auto_supply: build a supply depot before supply runs out (Steven: "avoid life limit").
+
+Trigger (all of them): supply_cap < 200; minerals >= `min_minerals` (100); a placement is known;
+and, by phase:
+  - the opening (supply_cap below `late_from_cap`, 31): the old rule. One depot at a time,
+    when supply_left <= `early_supply_left` (3).
+  - after it: fewer than `max_depots` (3) on the way, and
+        supply_left + depot_supply x (on the way) <= max(late_supply_left, rate x lead_s + margin)
+    i.e. at the rate seen, keep `margin` (2) free when a depot ordered now would land
+    (`lead_s` 25 s: 21 s to build plus walking). Every depot on the way lands before that.
+rate is how fast supply_used rose: the larger of the last `rate_window_s` (30 s) and its last
+third (10 s), so a jump in production counts at once.
+Why (Steven's game 2026-11-22): one depot at a time, 5 blocks and 32 s from minute 5 on. The
+macro scenario's load part (production ramping up to 0.5 supply/s) then showed: with margin 1
+the rate seen ran a little behind a ramp and left short blocks, so margin 2; a projection
+that also ordered for gaps before the depots on the way land only over-ordered (3 depots at
+15/15 in the opening) without closing those gaps; and the opening keeps one depot at a time.
+"On the way": unfinished depots or SCVs carrying the order (the larger of the two, since a
+building SCV keeps its order), plus orders just sent that the observation does not show yet.
+
+Placement: the bot (copilot/bot.py) answers `placement_wanted` with burnysc2's `find_placement`
+near the main base, `base_offset` from the start location away from both the ramp and the
+mineral line; it is an awaited query, so it runs outside the pipeline and only when wanted.
+Spots of depots ordered but not yet started are `reserved`: the bot looks further on rather
+than send a second SCV to the same spot.
+
+The lease takes a mining SCV (not carrying, if possible) nearest the spot and sends one
+TERRANBUILD_SUPPLYDEPOT. It ends as soon as the SCV is constructing (a Terran SCV builds for the
+whole build time, much longer than a lease), with restore "keep"; when the depot is done the SCV
+goes idle and idle_worker sends it back to mining.
+remind mode (Phase 3): auto_supply says nothing itself; the coach's supply_soon /
+supply_blocked rules speak whenever auto_supply is not on auto (copilot/coach/rules.py).
+
+The building, its order and the worker are the race's (`supply_item`, `supply_build`,
+`worker`, `mining` in copilot/races/<race>.py): Terran's depot, TERRANBUILD_SUPPLYDEPOT, SCV.
+A race whose builder leaves (`builder_stays` False: a probe places a pylon and is free) ends the
+lease once the order is taken (the building stands unfinished at the spot, or the worker's
+build order is gone after it was seen, or never showed within ORDER_SETTLE_S), restore "prior":
+back to mining. A race whose supply is made differently (larva) subclasses this in its module.
+
+A human group order on the builder (Steven's rule: "No, keep helping"; 2026-11-23, the Protoss
+session's protoss_cocontrol): the lease is kept, the build order is sent again, and the lease is
+not done until the building is placed. Then the group order is restored: a probe follows it at
+once; an SCV, which must stay for the whole build, gets it queued behind the build and goes
+when the depot is done (not back to mining).
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+
+from copilot.config import AutoSupplyConfig, seconds_to_loops
+from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.macro.base import MacroBase
+from copilot.races.base import RaceProfile
+from copilot.snapshot import Point, Snapshot, UnitView, distance
+
+ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
+RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
+MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
+
+
+class AutoSupply(MacroBase):
+    id = "auto_supply"
+
+    def __init__(self, cfg: AutoSupplyConfig, race: RaceProfile) -> None:
+        super().__init__(cfg, race)
+        self.supply = cfg
+        self.build_ability = race.supply_build_id  # TERRANBUILD_SUPPLYDEPOT
+        self.depots = race.same_as(race.supply_item)  # SUPPLYDEPOT, SUPPLYDEPOTLOWERED
+        self.mining = race.mining_ids
+        if not race.builder_stays:
+            self.restore = "prior"  # the builder is free at once: back to what it did (mining)
+        self._order_seen: set[int] = set()  # builders whose build order the game has shown
+        self.placement: Point | None = None  # filled in by the bot
+        self.placement_wanted = False
+        self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
+        self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
+        self._history_loop = -1
+
+    def threshold(self, snap: Snapshot) -> int:
+        if snap.supply_cap < self.supply.late_from_cap:
+            return self.supply.early_supply_left
+        return self.supply.late_supply_left
+
+    def rate(self, snap: Snapshot) -> float:
+        """Supply per second: the larger of the whole window and its last third (0 until there
+        is MIN_RATE_SPAN_S of history)."""
+        if snap.loop != self._history_loop:
+            self._history_loop = snap.loop
+            self._history.append((snap.time, snap.supply_used))
+            while self._history and snap.time - self._history[0][0] > self.supply.rate_window_s:
+                self._history.popleft()
+        best = 0.0
+        for window in (self.supply.rate_window_s, self.supply.rate_window_s / 3):
+            since = [(t, used) for t, used in self._history if snap.time - t <= window]
+            first_time, first_used = since[0]
+            span = snap.time - first_time
+            if span >= MIN_RATE_SPAN_S:
+                best = max(best, (snap.supply_used - first_used) / span)
+        return best
+
+    def on_the_way(self, snap: Snapshot) -> int:
+        """Depots on the way: unfinished ones or SCVs carrying the order, the larger of the two
+        (an SCV keeps the order while it builds, and `is_constructing` is set from the order, so
+        walking and building look alike), plus orders just sent that the observation does not
+        show yet. Also drops the reservation of a spot once a depot stands there."""
+        settle, keep = seconds_to_loops(ORDER_SETTLE_S), seconds_to_loops(RESERVE_S)
+        unfinished = [
+            u.position
+            for u in snap.own.values()
+            if u.type_name in self.depots and u.build_progress < 1.0
+        ]
+        build = self.build_ability
+        ordered = sum(1 for u in snap.own.values() if any(o.ability_id == build for o in u.orders))
+        unseen = 0
+        for tag, (loop, spot) in list(self._sent.items()):
+            unit = snap.own.get(tag)
+            has_order = unit is not None and any(
+                o.ability_id == self.build_ability for o in unit.orders
+            )
+            placed = any(distance(p, spot) < 1.0 for p in unfinished)
+            age = snap.loop - loop
+            if placed or age > keep or (age >= settle and not has_order):
+                del self._sent[tag]  # standing, gone, or given up: no longer reserved
+            elif not has_order:
+                unseen += 1
+        return max(len(unfinished), ordered) + unseen
+
+    def in_progress(self, snap: Snapshot) -> bool:
+        return self.on_the_way(snap) > 0
+
+    def ahead(self, snap: Snapshot) -> int:
+        """After the opening: supply to have in hand (left + on the way) when a depot ordered now
+        would land: rate x lead_s + margin, at least late_supply_left."""
+        s = self.supply
+        need = self.rate(snap) * s.lead_s + s.margin
+        return max(self.threshold(snap), math.ceil(need - 1e-9))  # 3.0000000001 is 3
+
+    def needed(self, snap: Snapshot) -> bool:
+        """See the module docstring: the old rule in the opening, keeping ahead after it."""
+        s = self.supply
+        if snap.supply_cap >= 200:
+            return False
+        rate_ahead = self.ahead(snap)  # also keeps the rate history going in the opening
+        coming = self.on_the_way(snap)
+        opening = snap.supply_cap < s.late_from_cap
+        if coming >= (1 if opening else s.max_depots):
+            return False
+        if snap.supply_cap + s.depot_supply * coming >= 200:
+            return False
+        in_hand = snap.supply_left + s.depot_supply * coming
+        return in_hand <= (self.threshold(snap) if opening else rate_ahead)
+
+    def reserved(self) -> list[Point]:
+        """Spots of depots ordered but not started: the bot does not place another there."""
+        return [spot for _, spot in self._sent.values()]
+
+    def builder(self, snap: Snapshot, spot: Point) -> UnitView | None:
+        mining = [u for u in self.workers(snap) if u.order and u.order.ability_id in self.mining]
+        empty = [u for u in mining if not u.is_carrying]
+        pool = empty or mining
+        return min(pool, key=lambda u: distance(u.position, spot)) if pool else None
+
+    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
+        # The depot's minerals are held from the other macro behaviors (Budget) as soon as one
+        # is wanted, also while the bot still looks for a spot: auto_worker runs after it.
+        if not self.needed(snap) or not self.budget.take(snap, self.id, self.supply.min_minerals):
+            self.placement_wanted = False
+            return []
+        if self.placement is None:
+            self.placement_wanted = True
+            return []
+        unit = self.builder(snap, self.placement)
+        if unit is None:
+            return []
+        left, coming = snap.supply_left, self.on_the_way(snap)
+        reason = f"supply {left:.0f} left, {coming} on the way, depot at {self.placement}"
+        return [self.request(unit.tag, reason=reason)]
+
+    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        issued = lease.last_issued
+        if issued is not None:
+            if lease.following_group_order() and not self.placed(issued.command, snap):
+                return self.reassert(unit, lease)
+            return None
+        if self.placement is None:
+            return None
+        spot, self.placement = self.placement, None  # used once; find a fresh one next time
+        self._sent[unit.tag] = (snap.loop, spot)
+        self.placement_wanted = False
+        return Command(self.build_ability, target_point=spot)
+
+    def reassert(self, unit: UnitView, lease: Lease) -> Command | None:
+        """A human group order (>= group_order_min_units) took the builder along: the lease
+        is kept (Steven: "No, keep helping"), so send the same build order again; the group
+        order is restored when the lease ends. The builder finishes placing the building
+        first, then follows it: a probe at once, an SCV (builder_stays) only once the depot
+        is done (the restore is queued behind the build)."""
+        self._order_seen.discard(unit.tag)  # the human's order replaced it: watch it anew
+        if self.race.builder_stays:
+            lease.restore_queued = True
+        return lease.last_issued.command if lease.last_issued is not None else None
+
+    def placed(self, command: Command, snap: Snapshot) -> bool:
+        """An unfinished supply building stands at the command's spot."""
+        spot = command.target_point
+        return spot is not None and any(
+            u.type_name in self.depots
+            and u.build_progress < 1.0
+            and distance(u.position, spot) < 1.0
+            for u in snap.own.values()
+        )
+
+    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        issued = lease.last_issued
+        if issued is None or snap.step <= issued.step:
+            return False
+        if lease.following_group_order():  # the human's group order runs: until re-asserted,
+            return self.placed(issued.command, snap)  # done only if the building stands
+        if self.race.builder_stays:
+            return unit.is_constructing  # an SCV builds for the whole build time
+        return self.order_taken(unit, lease, snap)
+
+    def order_taken(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        """Builder leaves (`builder_stays` False): the building stands unfinished at the spot,
+        or the build order is gone after the game showed it (placed, or refused), or it never
+        showed within ORDER_SETTLE_S. Before the order shows, a missing order means nothing:
+        the observation may lag the command by a step."""
+        if lease.last_issued is not None and self.placed(lease.last_issued.command, snap):
+            self._order_seen.discard(unit.tag)
+            return True
+        if any(o.ability_id == self.build_ability for o in unit.orders):
+            self._order_seen.add(unit.tag)
+            return False
+        if unit.tag in self._order_seen:
+            self._order_seen.discard(unit.tag)
+            return True
+        issued = lease.last_issued
+        return issued is not None and snap.loop - issued.loop >= seconds_to_loops(ORDER_SETTLE_S)

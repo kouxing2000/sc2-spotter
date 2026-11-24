@@ -1,0 +1,525 @@
+"""The per-step pipeline of section 3, without burnysc2: Snapshot in, commands out through the
+ledger's sink. `CopilotBot` (copilot/bot.py) builds the Snapshot and draws the overlay around it.
+
+Order (section 3), so that a human override is handled before any new takeover:
+  1 Snapshot (given)          2 IntentDetector -> LeaseManager.human_override (take-backs) and
+                                keep_through_group_order (group orders keep the lease)
+  3 Controls (switches)       4 LeaseManager.tick (ends leases, sends restores)
+  5 find_triggers/try_acquire 6 Behavior.step -> CommandLedger.issue
+  7 Coach (section 8): rules -> the voice queue; the queue is pumped last, every step
+Overlay (8) and telemetry (9) live in the bot and telemetry/. The coach runs whether the
+master switch is on or off: the kill switch is about units, mute is about the voice.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import traceback
+from collections import deque
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, TypeVar, cast
+
+from copilot.coach.build_tracker import BuildOrder
+from copilot.coach.library import Library, choose_build, load_library
+from copilot.coach.messages import Messages, load_messages
+from copilot.coach.rules import Coach
+from copilot.coach.voice import NullSpeaker, Speaker
+from copilot.config import Config, MacroMode, RaceConfig
+from copilot.control.auto_group import AutoGroup
+from copilot.control.chat import MACRO_WORDS, ControlAction, hotkey_action, parse_chat
+from copilot.control.switches import MACRO_IDS, SwitchBoard
+from copilot.intent.detector import Detection, IntentDetector
+from copilot.lease.ledger import CommandLedger, CommandSink
+from copilot.lease.manager import Ended, LeaseManager
+from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.macro.base import MacroBase
+from copilot.micro.base import Behavior
+from copilot.micro.registry import build_behaviors
+from copilot.races import RaceProfile, get_race, non_army_types
+from copilot.snapshot import Snapshot, distance
+from copilot.telemetry.log import NullTelemetry, Telemetry
+from copilot.telemetry.summary import RunStats, percentiles
+
+T = TypeVar("T")
+
+
+class _GuardedDone:
+    """The lease manager's view of a behavior's `done`, through Copilot._guarded: an error
+    ends that lease (True) and switches the behavior off; its other leases end DISABLED."""
+
+    def __init__(self, copilot: Copilot, behavior_id: str, behavior: Behavior, snap: Snapshot):
+        self.copilot, self.behavior_id, self.behavior, self.snap = (
+            copilot,
+            behavior_id,
+            behavior,
+            snap,
+        )
+
+    def done(self, unit: Any, lease: Lease, snap: Snapshot) -> bool:
+        return self.copilot._guarded(
+            self.behavior_id, snap, True, self.behavior.done, unit, lease, snap
+        )
+
+
+def chat_line(text: str, keys: str | None) -> str:
+    """A build step for the game chat: build_next's Chinese words, then the hotkeys in
+    brackets ("[B B]"). Chat shows Chinese; the copilot reads only `!` messages, so its own
+    lines coming back in the chat are ignored."""
+    return f"{text} [{keys}]" if keys else text
+
+
+@dataclass
+class StepReport:
+    detection: Detection
+    overridden: list[Ended] = field(default_factory=list)
+    group_kept: list[int] = field(default_factory=list)
+    ended: list[Ended] = field(default_factory=list)
+    acquired: list[int] = field(default_factory=list)
+    issued: list[tuple[int, Command]] = field(default_factory=list)
+
+
+class Copilot:
+    def __init__(
+        self,
+        cfg: Config,
+        sink: CommandSink,
+        telemetry: Telemetry | None = None,
+        behaviors: dict[str, Behavior] | None = None,
+        speaker: Speaker | None = None,
+        messages: Messages | None = None,
+        build: BuildOrder | None = None,
+        library: Library | None = None,
+        micro_only: bool = False,
+        isolate_errors: bool = False,
+    ) -> None:
+        """The race played (cfg.game.race) must have a RaceProfile (copilot/races/): a race
+        without one raises RaceNotSupported here, before the game starts. `micro_only`: only
+        the micro behaviors, no macro and a silent coach, for any race (a scenario that tests
+        micro with a race the copilot does not support yet: `scenario blink`)."""
+        # isolate_errors (game.behavior_errors, the bot decides): an exception inside one
+        # behavior switches that behavior off for the game instead of ending it (see _guarded)
+        self.isolate_errors = isolate_errors
+        self.behavior_errors: dict[str, int] = {}
+        self._announced_errors: set[str] = set()
+        self.race: RaceProfile | None = None if micro_only else get_race(cfg.game.race)
+        cfg = cfg.for_race()  # the race's behaviors / macro overrides (config/races/)
+        self.cfg = cfg
+        self.speaker: Speaker = speaker if speaker is not None else NullSpeaker()
+        self.messages = messages if messages is not None else load_messages(race=cfg.game.race)
+        self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
+        self.stats = RunStats()
+        if behaviors is None:
+            self.behaviors = build_behaviors(cfg, self.race)
+            built = {
+                b.id: b.macro_cfg.mode for b in self.behaviors.values() if isinstance(b, MacroBase)
+            }
+            # the shared ones in their usual order (!status, overlay), then the race's own
+            order = [m for m in MACRO_IDS if m in built] + [m for m in built if m not in MACRO_IDS]
+            self.switches = SwitchBoard(cfg, {m: built[m] for m in order})
+        else:  # tests: the shared switches
+            self.behaviors = behaviors
+            self.switches = SwitchBoard(cfg)
+        words = self.race.chat_words if self.race is not None else {}
+        self.macro_words = {**MACRO_WORDS, **words}
+        # never army (the bot puts them on every Snapshot): ours, and the opponent's
+        self.non_army = non_army_types(cfg.game.race)
+        self.enemy_non_army = non_army_types(cfg.game.opponent.race)
+        self.manager = LeaseManager(cfg.lease, step_loops=cfg.game.game_step, on_event=self.event)
+        self.ledger = CommandLedger(
+            sink, self.manager.is_leased, cfg.lease.ledger_match_loops, on_event=self.event
+        )
+        self.detector = IntentDetector(
+            cfg.intent, self.ledger, group_min_units=cfg.lease.group_order_min_units
+        )
+        if build is None and cfg.coach.build:
+            build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
+        if build is not None and build.race != cfg.game.race:
+            raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+        coach_class = (self.race.coach if self.race is not None else None) or Coach
+        # micro_only may play a race without settings (random): an empty RaceConfig then
+        settings = cfg.race if self.race is not None else cfg.races.get(cfg.game.race)
+        self.coach = coach_class(
+            cfg.coach, self.messages, self.race, settings or RaceConfig(), build=build
+        )
+        self.library = library if library is not None else load_library()
+        mine = self.library.for_race(cfg.game.race)
+        self.coach.also_want(
+            {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},
+            {i for b in mine for i in b.upgrade_items()},
+        )
+        self.auto_group = AutoGroup(cfg.auto_group)
+        self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
+        self._switch_queue: deque[tuple[str | None, bool]] = deque()
+        self._perf_window: list[float] = []
+
+    def event(self, kind: str, /, **fields: Any) -> None:
+        self.telemetry.emit(kind, **fields)
+        self.stats.emit(kind, **fields)
+
+    # ------------------------------------------------------------ controls (step 3 input)
+
+    def queue_switch(self, behavior_id: str | None, on: bool) -> None:
+        """Flip a behavior switch (None: the master switch) at the next step's Controls stage."""
+        self._switch_queue.append((behavior_id, on))
+
+    def _apply_switches(self, snap: Snapshot) -> None:
+        while self._switch_queue:
+            behavior_id, on = self._switch_queue.popleft()
+            if behavior_id is None:
+                self.switches.set_master(on)
+            else:
+                self.switches.set(behavior_id, on)
+            self.event("switch", loop=snap.loop, behavior=behavior_id or "master", on=on)
+
+    def _apply_control(self, action: ControlAction, source: str, snap: Snapshot) -> None:
+        """A chat command or hotkey: flip a switch now (this step's tick sees it) and say so."""
+        say = self.speaker.say
+        on: bool | None
+        if action.kind == "master":
+            on = not self.switches.master if action.on is None else action.on
+            self.switches.set_master(on)
+            say(self.messages.copilot_on if on else self.messages.copilot_off, urgent=True)
+        elif action.kind == "behavior" and action.target is not None:
+            on = not self.switches.enabled(action.target) if action.on is None else action.on
+            self.switches.set(action.target, on)
+            say(self.messages.switched(action.target, on), urgent=True)
+        elif action.kind == "mode" and action.target is not None and action.mode is not None:
+            mode = cast(MacroMode, action.mode)
+            if self.switches.has_mode(action.target):
+                self.switches.set_mode(action.target, mode)
+                on = mode == "auto"
+                say(self.messages.mode_changed(action.target, mode), urgent=True)
+            else:  # e.g. !repair as Protoss: the race has no such behavior
+                on = None
+                name = self.messages.name(action.target)
+                say(self.messages.reminder("not_for_race").format(name=name), urgent=True)
+        elif action.kind == "voice":
+            on = self.speaker.muted if action.on is None else action.on
+            self.speaker.muted = not on
+            if on:
+                say(self.messages.voice_on, urgent=True)
+        elif action.kind == "group":
+            on = not self.auto_group.enabled if action.on is None else action.on
+            if on and not self.auto_group.available:
+                on = False  # no feature layer this game: the UI actions would all fail
+                say(self.messages.reminder("group_unavailable"), urgent=True)
+            else:
+                say(self.messages.switched("auto_group", on), urgent=True)
+            self.auto_group.enabled = on
+        elif action.kind == "build":
+            on = self._switch_build(action.target or "", snap)
+        elif action.kind == "army":
+            on = self._switch_army(action.target or "", snap)
+        elif action.kind == "coach":
+            on = not self.coach.enabled if action.on is None else action.on
+            self.coach.enabled = on
+            say(self.messages.switched("coach", on), urgent=True)
+        elif action.kind == "status":
+            on = self.switches.master
+            items = [
+                *self.switches.items(),
+                ("auto_group", self.auto_group.enabled),
+                ("coach", self.coach.enabled),
+            ]
+            line = self.messages.status_line(on, items, self.switches.modes())
+            say(line, urgent=True)
+        else:
+            on = None
+            say(self.messages.unknown_command)
+        self.event(
+            "control",
+            loop=snap.loop,
+            source=source,
+            mode=action.mode,
+            action=action.kind,  # not `kind`: that is the record type
+            target=action.target,
+            on=on,
+            text=action.text,
+        )
+
+    def _switch_build(self, key: str, snap: Snapshot) -> bool | None:
+        """!build list | KEY | off (Steven: "how to select different 战术")."""
+        say, line = self.speaker.say, self.messages.reminder
+        race = self.cfg.game.race
+        if key == "list":
+            keys = self.library.keys(race)
+            say(line("build_list").format(keys="，".join(keys) or "-"), urgent=True)
+            self.coach.show("Builds: " + " | ".join(keys) + "   (!build KEY)", snap.time)
+            return None
+        if key in ("off", "none"):
+            self.coach.set_build(None)
+            say(line("build_off"), urgent=True)
+            self.event("build_switch", loop=snap.loop, key=None)
+            return False
+        build = self.library.find(key, race)
+        if build is None:
+            say(line("build_unknown").format(key=key), urgent=True)
+            return None
+        self.coach.set_build(build)
+        say(line("build_set").format(name=build.name), urgent=True)
+        self.coach.show(f"Build: {build.key}  {build.description}", snap.time)
+        self.event("build_switch", loop=snap.loop, key=build.key)
+        return True
+
+    def _switch_army(self, name: str, snap: Snapshot) -> bool | None:
+        """!army list | NAME: one of the build's `armies:` mixes."""
+        say, line = self.speaker.say, self.messages.reminder
+        build = self.coach.build
+        names = [n for n, _ in build.armies] if build is not None else []
+        if name == "list":
+            say(line("army_list").format(names="，".join(names) or "-"), urgent=True)
+            self.coach.show("Armies: " + " | ".join(names) + "   (!army NAME)", snap.time)
+            return None
+        if not self.coach.set_army(name):
+            say(line("army_unknown").format(name=name), urgent=True)
+            return None
+        say(line("army_set").format(name=name), urgent=True)
+        self.coach.show(f"Army: {name}", snap.time)
+        return True
+
+    # ------------------------------------------------------------ the step
+
+    def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
+        """One pipeline step. `hotkeys`: action names pressed since the last step."""
+        change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap)
+        if change is not None:
+            self.telemetry.emit(
+                "supply_block",
+                loop=snap.loop,
+                event="start" if change else "end",
+                supply_used=snap.supply_used,
+                supply_cap=snap.supply_cap,
+            )
+        self.ledger.begin_frame(snap.loop)
+
+        detection = self.detector.detect(snap, self.manager.leases)
+        report = StepReport(detection)
+        for observed in detection.human_commands:
+            self.event(
+                "human_command",
+                loop=snap.loop,
+                game_loop=observed.game_loop,
+                ability=observed.ability_id,
+                tags=[t for t in observed.unit_tags if t in snap.own],
+                queue=observed.queue,
+                group=self.detector.is_group(observed, snap),
+            )
+        for tag, human_loop, bot_loop, deliberate in detection.superseded:
+            self.event(
+                "superseded_human_command",
+                loop=snap.loop,
+                tag=tag,
+                human_loop=human_loop,
+                bot_loop=bot_loop,
+                deliberate=deliberate,
+            )
+        report.overridden = self.manager.human_override(
+            detection.tags, snap, detection.sources, detection.details
+        )
+        self.ledger.block(detection.tags)
+        for toggle in snap.toggles:
+            human, _ = self.ledger.split_toggle(toggle)
+            mine = sorted(t for t in human if t in snap.own)
+            if mine:
+                self.event("human_toggle", loop=snap.loop, ability=toggle.ability_id, tags=mine)
+                for listener_id, listener in self.behaviors.items():
+                    note = getattr(listener, "note_human_toggles", None)
+                    if note is not None:
+                        self._guarded(listener_id, snap, None, note, toggle.ability_id, mine)
+        for observed in detection.human_commands:
+            for tag in observed.unit_tags:
+                if tag not in snap.own:
+                    continue
+                for listener_id, listener in self.behaviors.items():
+                    note = getattr(listener, "note_human_command", None)
+                    if note is not None:
+                        self._guarded(listener_id, snap, None, note, tag, observed, snap.loop)
+        for tag in detection.stalled:
+            lease = self.manager.leases.get(tag)
+            if lease is not None:
+                lease.resend = True
+        for tag, observed in detection.group_kept.items():
+            if self.manager.keep_through_group_order(tag, observed, snap):
+                report.group_kept.append(tag)
+
+        master_was_on = self.switches.master
+        self._apply_switches(snap)
+        for message in snap.chat:
+            action = parse_chat(message, self.macro_words)
+            if action is not None:
+                self._apply_control(action, "chat", snap)
+        for name in hotkeys:
+            self._apply_control(hotkey_action(name), "hotkey", snap)
+
+        done_checks = {bid: _GuardedDone(self, bid, b, snap) for bid, b in self.behaviors.items()}
+        report.ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
+        if master_was_on and not self.switches.master:
+            # Gate G2: no lease may survive the frame the kill switch went off in.
+            self.event("kill_switch", loop=snap.loop, leases_left=len(self.manager.leases))
+
+        if self.switches.master:
+            for behavior_id, candidate in self.behaviors.items():
+                if not self.switches.enabled(behavior_id):
+                    continue
+                none: list[LeaseRequest] = []
+                requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
+                for request in requests:
+                    if self.manager.try_acquire(request, snap, self.switches).accepted:
+                        report.acquired.append(request.tag)
+
+        if self.switches.master:
+            self._remind(snap)
+        if self.switches.master and self.auto_group.enabled:
+            actions, record = self.auto_group.step(snap)
+            if actions and self.ledger.send_ui(actions) and record is not None:
+                self.event("auto_group", loop=snap.loop, **record)
+        modes = self.switches
+        for reminder in self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker")):
+            self.speaker.say(
+                reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
+            )
+            if reminder.rule == "build_next" and self.cfg.coach.chat_next:
+                line = chat_line(reminder.text, reminder.keys)
+                self._chat_out.append(line)
+                self.event("coach_chat", loop=snap.loop, text=line)
+        for build_step in self.coach.drain_completed():
+            self.event(
+                "build_step",
+                loop=snap.loop,
+                index=build_step.index,
+                item=build_step.item,
+                time=round(snap.time, 1),
+                supply=snap.supply_used,
+            )
+
+        for lease in self.manager.active():
+            unit = snap.own.get(lease.tag)
+            behavior = self.behaviors.get(lease.behavior)
+            if unit is None or behavior is None:
+                continue
+            command = self._guarded(lease.behavior, snap, None, behavior.step, unit, lease, snap)
+            if command is None or self._repeats_last(command, lease):
+                continue
+            reassert = lease.following_group_order()
+            target = snap.positions.get(command.target_tag) if command.target_tag else None
+            issued = self.ledger.issue(lease.tag, command, snap.loop, snap.step, target)
+            if issued is not None:
+                lease.last_issued = issued
+                lease.resend = False
+                report.issued.append((lease.tag, command))
+                if reassert:
+                    self.event(
+                        "group_order_reassert",
+                        loop=snap.loop,
+                        tag=lease.tag,
+                        behavior=lease.behavior,
+                        ability=command.ability_id,
+                    )
+        self.speaker.pump()
+        for outcome in self.speaker.drain_outcomes():
+            if outcome.rule is not None:  # coach and remind-mode lines (section 10)
+                self.event(
+                    "coach",
+                    loop=snap.loop,
+                    rule=outcome.rule,
+                    text=outcome.text,
+                    spoken=outcome.spoken,
+                    why=outcome.why,
+                )
+        return report
+
+    def drain_chat(self) -> list[str]:
+        """Lines for the game chat since the last call (the bot sends them after the step:
+        an awaited request, outside the timed pipeline)."""
+        out, self._chat_out = self._chat_out, []
+        return out
+
+    def _remind(self, snap: Snapshot) -> None:
+        """Macro behaviors in remind mode speak instead of acting (deviation 36), through the
+        coach's queue at the default priority. auto_supply has no remind of its own: the
+        coach's supply_soon / supply_blocked speak whenever it is not on auto."""
+        for behavior_id, mode in self.switches.modes():
+            if mode != "remind":
+                continue
+            remind = getattr(self.behaviors.get(behavior_id), "remind", None)
+            key = self._guarded(behavior_id, snap, None, remind, snap) if remind else None
+            if key is not None:
+                self.speaker.say(self.messages.reminder(key), priority=50, rule=key)
+
+    # ------------------------------------------------------------ one behavior's error
+
+    def _guarded(
+        self, behavior_id: str, snap: Snapshot, default: T, call: Callable[..., T], *args: Any
+    ) -> T:
+        """call(*args), and with isolate_errors an exception switches that behavior off for
+        the game (behavior_failed) and gives `default`; without, it raises (tests, scenarios)."""
+        if not self.isolate_errors:
+            return call(*args)
+        try:
+            return call(*args)
+        except Exception as error:
+            self.behavior_failed(behavior_id, snap, error)
+            return default
+
+    def behavior_failed(self, behavior_id: str, snap: Snapshot, error: Exception) -> None:
+        """Log it with its traceback, switch the behavior off (its leases end at the next
+        tick, DISABLED, with their restore), and say so once a game."""
+        self.behavior_errors[behavior_id] = self.behavior_errors.get(behavior_id, 0) + 1
+        self.event(
+            "behavior_error",
+            loop=snap.loop,
+            behavior=behavior_id,
+            error=f"{type(error).__name__}: {error}",
+            traceback=traceback.format_exc(),
+        )
+        if self.switches.has_mode(behavior_id):
+            self.switches.set_mode(behavior_id, "off")
+        else:
+            with contextlib.suppress(KeyError):
+                self.switches.set(behavior_id, False)
+        if behavior_id not in self._announced_errors:
+            self._announced_errors.add(behavior_id)
+            name = self.messages.name(behavior_id)
+            self.speaker.say(
+                self.messages.reminder("behavior_error").format(name=name), urgent=True
+            )
+
+    def _repeats_last(self, command: Command, lease: Lease) -> bool:
+        last = lease.last_issued
+        if last is None or lease.resend or lease.following_group_order():
+            return False  # a group order replaced the bot's command in the game: send again
+        sent = last.command
+        if sent.ability_id != command.ability_id or sent.target_tag != command.target_tag:
+            return False
+        if sent.target_point is None or command.target_point is None:
+            return sent.target_point is None and command.target_point is None
+        moved = distance(sent.target_point, command.target_point)
+        return moved < self.cfg.lease.reissue_min_distance
+
+    # ------------------------------------------------------------ timing and summary
+
+    def record_step_ms(self, ms: float, loop: int) -> None:
+        self.stats.record_step_ms(ms)
+        self._perf_window.append(ms)
+        if len(self._perf_window) >= self.cfg.telemetry.perf_every_steps:
+            self.event("perf", loop=loop, on_step_ms=percentiles(self._perf_window))
+            self._perf_window = []
+
+    def summary(self) -> dict[str, Any]:
+        rejections: dict[str, dict[str, int]] = {}
+        for (behavior, rule), count in sorted(self.manager.rejections.items()):
+            rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
+        return self.stats.summary(
+            {
+                "ledger": self.ledger.stats.as_dict(),
+                "rejections_by_rule": rejections,
+                "auto_supply_mode": self.switches.mode("auto_supply"),
+                "behavior_errors": dict(self.behavior_errors),
+                "build": self.coach.build_summary(),
+                "auto_group": {
+                    "done": self.auto_group.done,
+                    "skipped_steps": dict(self.auto_group.skipped),
+                },
+            }
+        )

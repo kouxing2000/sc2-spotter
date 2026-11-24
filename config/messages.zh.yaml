@@ -1,0 +1,51 @@
+# Voice lines (docs/design.md section 8). Mandarin; {name} and {state} are filled in by the code.
+copilot_on: 副驾开启
+copilot_off: 副驾关闭
+voice_on: 语音开启
+behavior_on: "{name}开"
+behavior_off: "{name}关"
+status: "副驾{state}：{behaviors}"
+unknown_command: 命令没听懂
+"on": 开     # quoted: bare on/off are booleans in YAML 1.1
+"off": 关
+mode_set: "{name}：{mode}"
+modes:
+  "off": 关
+  remind: 提醒
+  auto: 自动
+reminders:
+  idle_worker: 有农民闲着
+  supply_soon: 快卡人口了
+  supply_blocked: 卡人口！
+  repair: 有建筑受伤，记得修
+  # the coach (section 8)
+  idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
+  worker_idle: 补农民
+  bank_minerals: 晶矿多了，花钱
+  group_unavailable: 这局没开自动编队，下一局在配置里打开
+  behavior_error: "{name}出错了，这局先关掉"
+  build_list: "可选的开局：{keys}"
+  not_for_race: "这个种族没有{name}"   # e.g. !repair as Protoss
+  build_set: "开局换成：{name}"
+  build_off: 不跟开局了
+  build_unknown: "没有这个开局：{key}"
+  army_list: "可选的部队：{names}"
+  army_set: "部队换成：{name}"
+  army_unknown: "没有这个部队：{name}"
+  energy_ready: 能量满了
+  # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
+  build_next: "下一步：{name}"
+  build_behind: "落后了：{name}"
+# Unit names and energy lines are by race: config/races/<race>.zh.yaml.
+names:
+  effect_dodge: 躲技能
+  baneling_split: 拉散
+  low_hp_retreat: 后撤
+  blink_back: 闪烁
+  auto_join: 参战
+  idle_worker: 空闲农民
+  auto_repair: 自动修理
+  auto_supply: 自动补给站
+  auto_worker: 自动造农民
+  coach: 教练
+  auto_group: 自动编队

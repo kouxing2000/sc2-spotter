@@ -1,0 +1,33 @@
+# Zerg voice words, merged onto config/messages.zh.yaml when you play Zerg.
+# energy_ready's queen line: an inject is late (copilot/races/zerg_coach.py)
+energy:
+  QUEEN: 注卵
+unit_names:
+  LARVA: 幼虫
+  DRONE: 工蜂
+  OVERLORD: 领主
+  OVERSEER: 眼虫
+  QUEEN: 女王
+  ZERGLING: 跳虫
+  BANELING: 毒爆
+  ROACH: 蟑螂
+  RAVAGER: 破坏者
+  HYDRALISK: 刺蛇
+  LURKERMP: 潜伏者
+  MUTALISK: 飞龙
+  CORRUPTOR: 腐化者
+  INFESTOR: 感染虫
+  SWARMHOSTMP: 宿主
+  VIPER: 飞蛇
+  ULTRALISK: 雷兽
+  BROODLORD: 大龙
+  HATCHERY: 孵化场
+  SPAWNINGPOOL: 血池
+names:
+  auto_supply: 自动补领主
+  auto_worker: 自动造农民
+  auto_inject: 自动注卵
+reminders:
+  supply_soon: 快卡人口了，补领主
+  supply_blocked: 卡人口！补领主
+  idle_production: "幼虫攒满了：造{unit}"   # larva piling up (zerg_coach.py)

@@ -1,0 +1,33 @@
+# Example: TvP 1-1-1 expand, marines and marauders with tanks and vikings (Steven chose examples
+# first). Change it, or copy it under a new key for your own build.
+name: "人族打神族：一兵营一工厂一星港开矿（示例）"
+key: "111"
+race: terran
+vs: [protoss]
+description: "TvP 1-1-1 expand, bio with tanks and vikings (example)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 21, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 22, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 24, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 26, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 30, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 32, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 34, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 38, item: PUNISHERGRENADES, say: 震撼弹, label: Concussive Shells }
+  - { supply: 42, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 46, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+army:
+  MARINE: 8
+  MARAUDER: 4
+  SIEGETANK: 2
+  MEDIVAC: 2
+  VIKINGFIGHTER: 2
+armies:
+  bio: { MARINE: 8, MARAUDER: 4, SIEGETANK: 2, MEDIVAC: 2, VIKINGFIGHTER: 2 }
+  air: { MARINE: 6, MARAUDER: 2, VIKINGFIGHTER: 4, LIBERATOR: 2, MEDIVAC: 2 }

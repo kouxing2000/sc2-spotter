@@ -1,0 +1,48 @@
+"""Which behaviors exist, built from the config in priority order: the micro behaviors (every
+race), then the race's auto-macro behaviors (its RaceProfile.macro, copilot/races/<race>.py)."""
+
+from __future__ import annotations
+
+from typing import cast
+
+from copilot.config import Config
+from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
+from copilot.macro.base import Budget, MacroBase
+from copilot.micro.base import Behavior
+from copilot.micro.behaviors.auto_join import AutoJoin
+from copilot.micro.behaviors.baneling_split import BanelingSplit
+from copilot.micro.behaviors.blink_back import BlinkBack
+from copilot.micro.behaviors.effect_dodge import EffectDodge
+from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
+from copilot.races.base import RaceProfile
+
+__all__ = ["BEHAVIOR_IDS", "IMPLEMENTED", "MACRO_IDS", "build_behaviors"]
+
+IMPLEMENTED: frozenset[str] = frozenset(BEHAVIOR_IDS)
+
+
+def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior]:
+    """Implemented behaviors by id, highest priority first. A behavior whose config says
+    `enabled: false` is still built: the switch decides, so it can be turned on mid-game.
+    `race` None (micro_only): no macro behaviors."""
+    behaviors: list[Behavior] = [
+        EffectDodge(cfg.behaviors.effect_dodge, cfg.threats),
+        BanelingSplit(cfg.behaviors.baneling_split, cfg.threats),
+        LowHpRetreat(cfg.behaviors.low_hp_retreat),
+        BlinkBack(cfg.behaviors.blink_back),
+        AutoJoin(cfg.behaviors.auto_join, cfg.threats),
+    ]
+    if race is not None:
+        macro = race.macro(cfg, race)
+        not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
+        if not_macro:
+            raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")
+        budget = Budget()  # one per game: no two of them spend the same minerals in a step
+        for behavior in macro:
+            cast(MacroBase, behavior).budget = budget
+        behaviors += macro
+    ids = [b.id for b in behaviors]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"two behaviors share an id: {sorted(ids)}")
+    behaviors.sort(key=lambda b: -b.priority)
+    return {b.id: b for b in behaviors}

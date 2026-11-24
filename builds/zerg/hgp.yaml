@@ -1,0 +1,42 @@
+# Example build (Steven chose examples; replace with your own later). `copilot play --race zerg
+# --build hgp`, or `!build hgp` in game. The default against Terran (config/races/zerg.yaml).
+#
+# Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
+# UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).
+# A step is done when you have as many of the item as the steps up to it ask for (on top of what
+# the game starts with), counting ones on the way (a drone walking to build, an egg). Upgrades:
+# done once research starts. While auto_supply is on auto the copilot makes the overlords: the
+# overlord steps are skipped. A drone that becomes a building takes 1 supply off, so "16 hatch,
+# 18 gas, 17 pool" reads as usual.
+name: "虫族 双开 毒爆（示例）"
+race: zerg
+key: hgp
+vs: [terran, random]
+description: "16 hatch 18 gas 17 pool, third base, ling bane (example)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 19, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 19, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 21, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 23, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { time: "2:45", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 32, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
+  - { supply: 36, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 40, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { supply: 44, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 46, item: CENTRIFICALHOOKS, say: 毒爆速度, label: Centrifugal Hooks }
+  - { supply: 50, item: ZERGMELEEWEAPONSLEVEL1, say: 近战攻击一级, label: Melee Attacks 1 }
+# What larva piling up should become (the coach's idle_production): each unit's share of the
+# army. Units that do not come from larva (banelings, ravagers) count but are never suggested.
+army:
+  ZERGLING: 10
+  BANELING: 4
+  MUTALISK: 2
+armies:
+  lingbane: { ZERGLING: 10, BANELING: 4, MUTALISK: 2 }
+  roach: { ROACH: 8, RAVAGER: 2, ZERGLING: 4, HYDRALISK: 4 }

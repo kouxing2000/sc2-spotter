@@ -1,0 +1,35 @@
+# Example: PvT one gate expand into a robotics facility, then blink stalkers and colossus
+# (Steven chose examples first). `copilot play --build robo`. Format: see stargate.yaml.
+name: "神族打人族：一门开矿机械台（示例）"
+key: robo
+race: protoss
+vs: [terran, random]
+description: "PvT 1-gate expand, robotics facility, blink, colossus (example)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 19, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 19, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 20, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 22, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 26, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
+  - { supply: 28, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 30, item: OBSERVER, say: 观察者, label: Observer }
+  - { supply: 33, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 36, item: IMMORTAL, say: 不朽者, label: Immortal }
+  - { supply: 38, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 40, item: ROBOTICSBAY, say: 机械研究所, label: Robotics Bay }
+  - { supply: 44, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 48, item: FORGE, say: 锻炉, label: Forge }
+army:
+  STALKER: 6
+  ZEALOT: 4
+  IMMORTAL: 1
+  COLOSSUS: 2
+  OBSERVER: 1
+armies:
+  colossus: { STALKER: 6, ZEALOT: 4, IMMORTAL: 1, COLOSSUS: 2, OBSERVER: 1 }
+  blink: { STALKER: 10, SENTRY: 1, OBSERVER: 1, IMMORTAL: 2 }

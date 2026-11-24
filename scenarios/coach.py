@@ -1,0 +1,245 @@
+"""coach: every section 8 rule fires on a staged opening (Phase 3; unattended, not realtime).
+
+Nobody plays: the CC never trains, so the opening stalls and the scenario moves it on with debug
+commands (it never orders our units; the copilot's macro behaviors are off or on remind, so
+nothing else acts):
+
+   0 s   12/15 supply, the example build    build_next (depot, with B S), supply_soon,
+                                             worker_idle (idle CC, 12 of 16 SCVs)
+   5 s   2 marines: 14/15                   the depot step is due -> build_behind after 15 s
+  24 s   1 marine: 15/15                    supply_blocked (supply_soon was 24 s earlier: G3)
+  28 s   a finished depot                   the depot step is done; build_next (barracks, B B)
+  32 s   a finished barracks + 5000 each    the barracks step is done; idle_production,
+                                             bank_minerals
+  42 s   an orbital command (50 energy)     energy_ready; the orbital step is done
+  55 s   leave
+
+The voice is the real queue (copilot/coach/voice.py) with a fake process that "speaks" for a
+while in game seconds, so priorities, the gap and the queue run as in a game. Checks: the game
+data the coach reads at the start (creation and research abilities, costs), every rule spoken
+at least once, the block warned at least 5 s ahead (G3), the steps done, the hotkeys said.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
+
+from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
+from copilot.config import Config, with_overrides
+from copilot.runner import run_copilot_game, write_json
+from scenarios.common import player
+
+if TYPE_CHECKING:
+    from copilot.bot import CopilotBot
+
+BUILD = "builds/terran/211.yaml"
+RULES = (
+    "supply_soon",
+    "supply_blocked",
+    "build_next",
+    "build_behind",
+    "worker_idle",
+    "idle_production",
+    "bank_minerals",
+    "energy_ready",
+)
+WANT_LINES = ("下一步：补给站，B S", "下一步：兵营，B B")  # Steven: hotkeys with "next"
+WANT_STEPS = {0: "SUPPLYDEPOT", 1: "BARRACKS", 3: "ORBITALCOMMAND"}
+END_S = 55.0
+
+
+class FakeSay:
+    """A Popen stand-in: 'speaks' for 0.6 s + 0.15 s per character of game time."""
+
+    def __init__(self, bot: CopilotBot, text: str) -> None:
+        self.bot = bot
+        self.until = bot.time + 0.6 + 0.15 * len(text)
+
+    def poll(self) -> int | None:
+        return None if self.bot.time < self.until else 0
+
+    def terminate(self) -> None:
+        self.until = self.bot.time
+
+
+@dataclass
+class Spoken:
+    time: float
+    text: str
+
+
+@dataclass
+class CoachScenario:
+    spoken: list[Spoken] = field(default_factory=list)
+    done: set[str] = field(default_factory=set)
+    finished: bool = False
+    facts_ok: bool = False
+    facts: dict[str, Any] = field(default_factory=dict)
+    bot: CopilotBot | None = None
+    chat_back: list[tuple[float, str]] = field(default_factory=list)  # our chat, as SC2 shows it
+    chat_sent: list[str] = field(default_factory=list)  # what the bot sent (coach.chat_next)
+
+    async def on_start(self, bot: CopilotBot) -> None:
+        self.bot = bot
+        real_chat_send = bot.chat_send
+
+        async def recording(message: str, team_only: bool = False) -> None:
+            self.chat_sent.append(message)
+            await real_chat_send(message, team_only)
+
+        bot.chat_send = recording  # type: ignore[method-assign]
+
+        def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
+            if env and TEXT_ENV in env:  # Windows: the words and the keys in two variables
+                text = full_text(env[TEXT_ENV], env.get(KEYS_ENV) or None)
+            else:
+                text = argv[-1]
+            self.spoken.append(Spoken(round(bot.time, 1), text))
+            return FakeSay(bot, text)
+
+        bot.copilot.speaker = Voice(bot.cfg.voice, popen=popen, clock=lambda: bot.time)
+        facts = bot.copilot.coach.facts
+        self.facts = {
+            "creation": dict(facts.creation),
+            "research": dict(facts.research),
+            "costs": {k: list(v) for k, v in facts.costs.items()},
+        }
+        self.facts_ok = (
+            {"SUPPLYDEPOT", "BARRACKS", "ORBITALCOMMAND", "MARINE", "SCV"} <= set(facts.creation)
+            and "STIMPACK" in facts.research
+            and facts.costs.get("MARINE") == (50, 0)
+        )
+        await bot.client.move_camera(bot.start_location)
+        print(f"[coach] game data read: {'ok' if self.facts_ok else 'MISSING'}", flush=True)
+
+    async def _create(
+        self,
+        bot: CopilotBot,
+        type_id: UnitTypeId,
+        near: Point2,
+        footprint: UnitTypeId | None = None,
+    ) -> None:
+        """`footprint`: place by this type (an orbital is a morph and find_placement has no spot
+        for it; a command center's spot fits)."""
+        spot = await bot.find_placement(
+            footprint or type_id, near=near, max_distance=20, random_alternative=False
+        )
+        if spot is None:
+            print(f"[coach] no spot for {type_id.name}", flush=True)
+            return
+        await bot.client.debug_create_unit([(type_id, 1, spot, player(bot.player_id))])
+
+    async def on_step(self, bot: CopilotBot) -> None:
+        if self.finished:
+            return
+        t = bot.time
+        for message in bot.state.chat:  # coach.chat_next lines come back as our own chat
+            if message.player_id == bot.player_id:
+                self.chat_back.append((round(t, 1), message.message))
+        me = player(bot.player_id)
+        start = bot.start_location
+        center = bot.game_info.map_center
+        if "marines" not in self.done and t >= 5.0:
+            self.done.add("marines")
+            await bot.client.debug_create_unit(
+                [(UnitTypeId.MARINE, 2, start.towards(center, 6), me)]
+            )
+        if "blocked" not in self.done and t >= 24.0:
+            self.done.add("blocked")
+            await bot.client.debug_create_unit(
+                [(UnitTypeId.MARINE, 1, start.towards(center, 6), me)]
+            )
+        if "depot" not in self.done and t >= 28.0:
+            self.done.add("depot")
+            await self._create(bot, UnitTypeId.SUPPLYDEPOT, start.towards(center, 8))
+        if "barracks" not in self.done and t >= 32.0:
+            self.done.add("barracks")
+            await self._create(bot, UnitTypeId.BARRACKS, start.towards(center, 10))
+            await bot.client.debug_all_resources()
+        if "orbital" not in self.done and t >= 42.0:
+            self.done.add("orbital")
+            await self._create(
+                bot, UnitTypeId.ORBITALCOMMAND, start.towards(center, 16), UnitTypeId.COMMANDCENTER
+            )
+        if t >= END_S:
+            self.finished = True
+            await bot.client.leave()
+
+    def results(self) -> dict[str, Any]:
+        bot = self.bot
+        if bot is None:
+            return {"scenario": "coach", "verdict": "FAIL: the game did not start"}
+        stats = bot.copilot.stats
+        lines = {rule: dict(stats.coach_lines.get(rule, {})) for rule in RULES}
+        missing_rules = [r for r in RULES if not lines[r].get("spoken")]
+        warnings = stats.supply_warnings()
+        warned = warnings["blocks"] >= 1 and warnings["warned_ahead"] == warnings["blocks"]
+        tracker = bot.copilot.coach.tracker
+        done_steps = sorted(tracker.done) if tracker is not None else []
+        missing_steps = [f"{i} {item}" for i, item in WANT_STEPS.items() if i not in done_steps]
+        texts = [s.text for s in self.spoken]
+        missing_lines = [line for line in WANT_LINES if line not in texts]
+        problems = []
+        if not self.facts_ok:
+            problems.append("game data")
+        if missing_rules:
+            problems.append(f"rules never spoken: {missing_rules}")
+        if not warned:
+            problems.append(f"supply block not warned >= 5 s ahead: {warnings}")
+        if missing_steps:
+            problems.append(f"build steps not done: {missing_steps}")
+        if missing_lines:
+            problems.append(f"lines not said: {missing_lines}")
+        # coach.chat_next (Steven, 2026-11-23): every build step sent to the game chat comes
+        # back in it, Chinese intact (SC2 accepted it; how it looks is Steven's to judge)
+        sent = list(self.chat_sent)
+        back = {text for _, text in self.chat_back}
+        if len(sent) < 2 or any(text not in back for text in sent):
+            problems.append(f"build steps in chat: sent {sent}, came back {sorted(back)}")
+        return {
+            "scenario": "coach",
+            "verdict": "PASS" if not problems else "FAIL: " + "; ".join(problems),
+            "lines": lines,
+            "supply_warnings": warnings,
+            "steps_done": done_steps,
+            "spoken": [(s.time, s.text) for s in self.spoken],
+            "chat_sent": self.chat_sent,
+            "chat_back": self.chat_back,
+            "facts": self.facts,
+        }
+
+
+def run(cfg: Config, **_: object) -> int:
+    cfg = with_overrides(
+        cfg,
+        {
+            "game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
+            "coach": {"build": BUILD},
+            "macro": {
+                "auto_supply": {"mode": "remind"},
+                "auto_worker": {"mode": "remind"},  # else the coach is quiet about SCVs
+                "idle_worker": {"mode": "off"},
+                "auto_repair": {"mode": "off"},
+            },
+        },
+    )
+    scenario = CoachScenario()
+    outcome = run_copilot_game(
+        cfg, realtime=False, run_prefix="scenario-coach", scenario=scenario, game_time_limit=90
+    )
+    results = scenario.results()
+    results["game_error"] = outcome.error
+    write_json(outcome.run_dir / "scenario.json", results)
+    print("\n[coach] lines per rule:")
+    for rule in RULES:
+        print(f"  {rule:16} {results.get('lines', {}).get(rule, {})}")
+    print(f"[coach] supply warnings: {results.get('supply_warnings')}")
+    print(f"[coach] result: {results['verdict']}")
+    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
+    if outcome.error:
+        return 1
+    return 1 if results["verdict"].startswith("FAIL") else 0
