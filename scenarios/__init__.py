@@ -55,6 +55,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.expand",
         "a new base gets the main's surplus workers (idle_worker balancing; Steven: 27/16)",
     ),
+    "kite": (
+        "scenarios.kite",
+        "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
+    ),
     "coach_steps": (
         "scenarios.coach_steps",
         "Protoss, staged: two gateways said as two, blink's missing buildings, a missed step twice",

@@ -26,6 +26,7 @@ SHORT_NAMES = {
     "low_hp_retreat": "retreat",
     "blink_back": "blink",
     "auto_join": "join",
+    "kite": "kite",
     "idle_worker": "work",
     "auto_repair": "repair",
     "auto_supply": "supply",

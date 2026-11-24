@@ -16,6 +16,7 @@ copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
+copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
 copilot spike [sN]                     Phase 0 spikes
 """
 
@@ -200,6 +201,7 @@ def _cmd_scenario(args: argparse.Namespace) -> int:
                 effect=args.effect,
                 waves=args.waves,
                 race=args.race,
+                matchup=args.matchup,
             )
         )
 
@@ -280,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     scenario.add_argument(
         "--race", choices=["terran", "protoss", "zerg"], help="gas: one race (default: all three)"
     )
+    scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
     scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")

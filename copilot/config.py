@@ -359,12 +359,47 @@ class AutoJoinConfig(BehaviorConfig):
         return _check_unit_types(v)
 
 
+class KiteConfig(BehaviorConfig):
+    """Steven, 2026-11-23: ranged units fire, step back while the weapon cools down, and follow
+    up when the enemy backs off (copilot/micro/behaviors/kite.py, deviation 93)."""
+
+    min_range: float = Field(default=4.0, ge=0.0)  # own ground range at least this (game data)
+    engage_radius: float = Field(default=10.0, gt=0.0)  # enemies this close are the fight
+    # start once the nearest enemy is within our range + this: before auto_join (fight_range
+    # 8) a-moves the unit, whose one-step lease would hold it for lease.cooldown_s (kite
+    # scenario 2026-11-24: rule 3 refused kite 151 times)
+    start_extra: float = Field(default=3.0, ge=0.0)
+    range_margin: float = Field(default=0.5, ge=0.0)  # our range beats theirs by at least this
+    # their speed at most ours + this: a zergling and a stalker are both 4.13, and a seen speed
+    # is a little off (positions every 2 loops; kite scenario 2026-11-24: 1 of 4 stalkers kited)
+    speed_margin: float = Field(default=0.3, ge=0.0)
+    ready_loops: float = Field(default=3.0, ge=0.0)  # weapon cooldown at most this: attack
+    keep_distance: float = Field(default=0.5, ge=0.0)  # step back once closer than range - this
+    back_step: float = Field(default=2.5, gt=0.0)  # how far one step back aims
+    toward_army: float = Field(default=0.6, ge=0.0)  # weight of "toward own army" stepping back
+    leash: float = Field(default=10.0, gt=0.0)  # chase at most this far from the fight's start
+    defense_margin: float = Field(default=1.0, ge=0.0)  # stay out of static defense range + this
+    bunker_range: float = Field(
+        default=6.0, ge=0.0
+    )  # a bunker's marines, 待核实 (no weapon in data)
+    force_ratio: float = Field(default=1.3, gt=0.0)  # no chase into more enemy health than ours x
+    force_radius: float = Field(default=8.0, gt=0.0)
+    speed_memory_s: float = Field(default=10.0, gt=0.0)  # how long a seen enemy speed counts
+    # rule 5's army share (lease.max_fraction): kiting keeps your attack going, so by default its
+    # leases do not count there (four stalkers could not kite together otherwise); they still
+    # count against lease.max_concurrent
+    army_share: bool = False
+
+
 class BehaviorsConfig(_Strict):
     effect_dodge: EffectDodgeConfig
     baneling_split: BanelingSplitConfig
     low_hp_retreat: LowHpRetreatConfig
     blink_back: BlinkBackConfig
     auto_join: AutoJoinConfig
+    kite: KiteConfig = KiteConfig(
+        priority=45, max_duration_s=12.0, restore="prior", color=(0, 230, 255), label="AI-kite"
+    )
 
     def by_id(self) -> dict[str, BehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}

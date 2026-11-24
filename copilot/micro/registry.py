@@ -15,6 +15,7 @@ from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.baneling_split import BanelingSplit
 from copilot.micro.behaviors.blink_back import BlinkBack
 from copilot.micro.behaviors.effect_dodge import EffectDodge
+from copilot.micro.behaviors.kite import Kite
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
 from copilot.races.base import RaceProfile
 
@@ -33,6 +34,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         LowHpRetreat(cfg.behaviors.low_hp_retreat),
         BlinkBack(cfg.behaviors.blink_back),
         AutoJoin(cfg.behaviors.auto_join, cfg.threats),
+        Kite(cfg.behaviors.kite),
     ]
     if race is not None:
         macro = race.macro(cfg, race)

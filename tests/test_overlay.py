@@ -32,10 +32,10 @@ def test_status_line_is_ascii_and_marks_unbuilt_behaviors() -> None:
         {"baneling_split"},
         2,
     )
-    assert line == "Copilot ON | dodge:-- split:on retreat:-- blink:-- join:-- | leased 2"
+    assert line == "Copilot ON | dodge:-- split:on retreat:-- blink:-- join:-- kite:-- | leased 2"
     assert line.isascii()
     off = status_line(False, {"baneling_split": False}, {"baneling_split"}, 0)
-    assert off == "Copilot OFF | dodge:-- split:off retreat:-- blink:-- join:-- | leased 0"
+    assert off == "Copilot OFF | dodge:-- split:off retreat:-- blink:-- join:-- kite:-- | leased 0"
 
 
 def test_draw_marks_every_leased_unit() -> None:

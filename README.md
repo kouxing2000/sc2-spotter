@@ -100,6 +100,7 @@ uv run copilot builds                                                # 列出所
   | `!retreat on\|off` | 残血后撤（low_hp_retreat） |
   | `!blink on\|off` | 追猎闪回（blink_back，神族） |
   | `!join on\|off` | 附近闲着的部队加入战斗（auto_join） |
+  | `!kite on\|off` | 放风筝：射程更远、不比对方慢的远程兵打一下退一下，对方退了就追（kite，标签 `AI-kite`） |
   | `!voice on\|off` | 语音（静音） |
   | `!coach on\|off` | 教练的提醒；语音本身不关 |
   | `!group on\|off` | 自动把全部部队编进 1 队（auto_group） |

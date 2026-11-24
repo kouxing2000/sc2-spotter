@@ -105,6 +105,34 @@ behaviors:
     cooldown_s: 7.0           # blink cooldown, unverified (tracked locally, no ability query)
     enemy_range: 12.0         # "back" is away from the enemies within this
     upgrade: BLINKTECH
+  # Steven, 2026-11-23 ("放风筝"): a ranged unit that out-ranges and is not slower than every
+  # enemy near it fires, steps back toward its army while the weapon cools down, fires again,
+  # and follows the enemy up when it backs off (on a leash). Below every other micro behavior.
+  # !kite on|off in game.
+  kite:
+    enabled: true
+    priority: 45
+    max_duration_s: 12.0      # one lease per skirmish; it ends when the fight is over
+    min_human_quiet_ms: 400
+    restore: prior            # your order again afterwards (an a-move goes on)
+    color: [0, 230, 255]
+    label: AI-kite
+    min_range: 4.0            # own ground range at least this (game data)
+    engage_radius: 10.0       # enemies this close are the fight
+    start_extra: 3.0          # start once the nearest is within our range + this (before auto_join)
+    range_margin: 0.5         # kite only an enemy our range beats by this much
+    speed_margin: 0.3         # ... and that is not faster than us + this (its speed seen as it moves)
+    ready_loops: 3.0          # weapon cooldown at most this (game loops): fire
+    keep_distance: 0.5        # step back once the nearest enemy is closer than our range - this
+    back_step: 2.5            # one step back aims this far
+    toward_army: 0.6          # stepping back leans toward the own army (no corners, no flanks)
+    leash: 10.0               # follow up at most this far from where the fight started
+    defense_margin: 1.0       # never follow into enemy static defense range + this
+    bunker_range: 6.0         # unverified: a bunker shoots with its marines (no weapon in the data)
+    force_ratio: 1.3          # never follow into enemies with more health than ours x this
+    force_radius: 8.0
+    speed_memory_s: 10.0
+    army_share: false         # not counted in lease.max_fraction (it keeps your attack going)
   # Steven, 2026-11-22: idle army near a fight joins it with one attack-move (deviation 51).
   # !join on|off in game.
   auto_join:

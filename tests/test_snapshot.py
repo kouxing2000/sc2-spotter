@@ -31,6 +31,7 @@ def fake_bot(
     return SimpleNamespace(
         all_own_units=[],
         enemy_units=list(enemies),
+        enemy_structures=[],
         all_units=[],
         mineral_field=[],
         state=state,
@@ -78,6 +79,8 @@ def test_enemy_previous_positions_come_from_the_last_snapshot() -> None:
         build_progress = 1.0
         is_mechanical = False
         health_max = 30.0
+        weapon_cooldown = 0.0
+        movement_speed = 2.95
 
         def __init__(self, x: float) -> None:
             self.position3d = SimpleNamespace(x=x, y=50.0, z=10.0)
@@ -133,6 +136,8 @@ def test_own_buffs_by_name() -> None:
         is_carrying_resource = False
         is_mechanical = False
         health_max = 1000.0
+        weapon_cooldown = -1.0
+        movement_speed = 0.0
         energy = 50.0
         has_add_on = False
         # the snapshot reads orders and buffs from the raw proto (deviation 77)
@@ -167,6 +172,8 @@ def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
             is_carrying_resource=False,
             is_mechanical=False,
             health_max=100.0,
+            weapon_cooldown=0.0,
+            movement_speed=2.25,
             energy=0.0,
             has_add_on=False,
             _proto=raw_pb2.Unit(),
@@ -278,7 +285,7 @@ def test_the_fast_view_is_the_reference_view() -> None:
     for real in (marine, refinery, probe):
         for own in (True, False):
             assert _fast_view(real, own, facts) == _unit_view(real, own), (real.tag, own)
-    assert facts[48] == ("MARINE", False, False, 5.0) and facts[20][1:3] == (True, True)
+    assert facts[48] == ("MARINE", False, False, 5.0, True, 0.0) and facts[20][1:3] == (True, True)
     view = _fast_view(probe, True, facts)
     assert view.is_carrying and view.orders[0].target_tag == 2 and view.shield == 20.0
     assert _fast_view(marine, True, facts).buffs == {"STIMPACK"}

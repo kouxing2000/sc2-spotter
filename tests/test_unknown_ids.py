@@ -53,6 +53,8 @@ class RawUnit:
         self.is_carrying_resource = False
         self.is_mechanical = False
         self.health_max = 500.0
+        self.weapon_cooldown = -1.0
+        self.movement_speed = 0.0
         self.energy = 0.0
         self.has_add_on = False
 

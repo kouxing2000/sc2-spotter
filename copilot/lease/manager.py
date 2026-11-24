@@ -300,6 +300,7 @@ class LeaseManager:
             restore=req.restore,
             unit_type=unit.type_name,
             macro=req.macro,
+            share=req.share,
         )
         self._on_event(
             "lease",
@@ -338,10 +339,11 @@ class LeaseManager:
             ):
                 return Decision(False, 5, "macro_max_concurrent reached")
         elif old is None:
-            active = sum(1 for lease in self.leases.values() if not lease.macro)
-            if active >= self.cfg.max_concurrent:
+            micro = [lease for lease in self.leases.values() if not lease.macro]
+            if len(micro) >= self.cfg.max_concurrent:
                 return Decision(False, 5, "max_concurrent reached")
-            if active >= snap.army_count * self.cfg.max_fraction:
+            shared = sum(1 for lease in micro if lease.share)
+            if req.share and shared >= snap.army_count * self.cfg.max_fraction:
                 return Decision(False, 5, "max_fraction of the army reached")
         elif old.behavior == req.behavior:
             return Decision(False, 6, "already leased by this behavior")
