@@ -4,7 +4,7 @@
 
 # `copilot play` without --build: opponent race -> build key (builds/terran/; random: fallback).
 # Steven: "how to select different 战术".
-default_builds: { zerg: 3rax, protoss: "111", terran: "211", random: "211" }
+default_builds: { zerg: hellbanshee, protoss: tvpstd, terran: tvtstd, random: "211" }
 
 # idle_production: the buildings it watches -> what to suggest when the build has no army
 # shares (the first the building can make and you can afford).

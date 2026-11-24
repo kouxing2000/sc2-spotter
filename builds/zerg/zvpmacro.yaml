@@ -1,0 +1,55 @@
+# Source: "ZvP Standard Hatch First" by verthimax, Spawning Tool, patch 5.0.11 (the site's
+# 12-worker bucket), Jan 2026, 100% of 42 votes: https://lotv.spawningtool.com/build/199494/
+# Cross-checked: Redwood's "Standard Macro ZvP Opener" (12 workers, Oct 2026), the same steps to
+# 3:50: https://lotv.spawningtool.com/build/204872/ ; Liquipedia "Hatchery First (Legacy of the
+# Void)"; for the steps after 5:00, "SortOf's New Standard ZvP (2026)" (evo at 5:00, +1 missile
+# 5:25, hydra den 5:32, Muscular Augments 6:04): https://lotv.spawningtool.com/build/201913/
+# Idea: 16 hatch 18 gas 17 pool, third at 2:43, 5 queens and a spore in each mineral line for
+# oracles, a roach warren at 3:40 (4:30 when you scout a Stargate), 4 gases and Lair at 4:40, 66
+# drones at 5:00, then a 4th base, hydra den and +1 missile into roach-hydra-ravager, attacking at
+# about 8:00 with some 16 hydras.
+# Left out: the 14 extractor trick (a cancelled gas would throw off the extractor count), so the
+# first overlord is at 13; the 10 safety lings at 3:39 (make them by hand). The source's table
+# stops at 5:00: the last five steps follow its plan, with supply and time estimated from the
+# SortOf build. `copilot play --race zerg --build zvpmacro`. The step format: builds/zerg/hgp.yaml.
+name: "虫族 对神族 标准运营 蟑螂刺蛇"
+race: zerg
+key: zvpmacro
+vs: [protoss]
+description: "16 hatch 18 gas 17 pool, 3rd at 2:43, spores, roach warren, Lair 4:40, 4th base into roach hydra (Spawning Tool, verthimax)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 21, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 21, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 21, item: ZERGLING, say: 两只跳虫, label: Zergling x2 }
+  - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
+  - { time: "2:43", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { supply: 45, item: QUEEN, say: 第四个女王, label: Queen }
+  - { supply: 47, item: SPORECRAWLER, say: 主矿孢子, label: Spore Crawler }
+  - { supply: 47, item: QUEEN, say: 第五个女王, label: Queen }
+  - { supply: 47, item: SPORECRAWLER, say: 分矿孢子, label: Spore Crawler }
+  - { supply: 60, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
+  - { supply: 71, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 71, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
+  - { supply: 71, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
+  - { supply: 75, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 82, item: HATCHERY, say: 开四矿, label: Hatchery }
+  - { supply: 84, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { time: "5:30", item: ZERGMISSILEWEAPONSLEVEL1, say: 远程攻击一级, label: Missile Attacks 1 }
+  - { time: "5:40", item: HYDRALISKDEN, say: 刺蛇巢, label: Hydralisk Den }
+  - { time: "6:10", item: EVOLVEMUSCULARAUGMENTS, say: 刺蛇速度, label: Muscular Augments }
+# The source: about 16 hydras, the rest roaches, lings and ravagers, max out and attack at 8:00.
+army:
+  HYDRALISK: 8
+  ROACH: 8
+  RAVAGER: 2
+  ZERGLING: 4
+armies:
+  roachhydra: { HYDRALISK: 8, ROACH: 8, RAVAGER: 2, ZERGLING: 4 }
+  lurker: { HYDRALISK: 6, LURKERMP: 4, ROACH: 4 }
+  corruptor: { HYDRALISK: 8, ROACH: 4, CORRUPTOR: 4 }

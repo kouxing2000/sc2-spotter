@@ -1,0 +1,50 @@
+# Sources: https://lotv.spawningtool.com/build/202885/ (HeroMarine, "TvZ Hellion Banshee 3 CC 2026
+# VERSION", May 2026) and https://lotv.spawningtool.com/build/200563/ (Clem vs Serral, Sept 2025:
+# "1/1/1 into Fast 3rd CC with Banshees"); shared opening also on
+# https://liquipedia.net/starcraft2/Reaper_FE_(Legacy_of_the_Void). Patch 5.0.11-5.0.15 (12 workers, as in 5.0.17).
+# Idea: reaper expand, factory swaps onto the barracks reactor for hellions, third CC built in the
+# main, two cloaked banshees to harass, then 5 barracks, double engineering bay, marine-tank-medivac.
+# Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
+name: "人族打虫族：恶火女妖三基地（2026 标准）"
+key: hellbanshee
+race: terran
+vs: [zerg]
+description: "TvZ reaper expand, reactor hellions, 3rd CC in main, cloak banshees, 5 rax bio-tank (Spawning Tool: HeroMarine 2026, Clem)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 24, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 25, item: COMMANDCENTER, say: 主矿里造三矿基地, label: 3rd CC (in main) }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 26, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 27, item: FACTORYREACTOR, say: 重工厂换到反应堆上，出恶火, label: Swap Factory to Reactor }
+  - { supply: 28, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 32, item: BARRACKSTECHLAB, say: 兵营科技挂件，给星港用, label: Barracks Tech Lab }
+  - { supply: 34, item: STARPORTTECHLAB, say: 星港换到科技挂件上, label: Swap Starport to Tech Lab }
+  - { supply: 36, item: BANSHEE, say: 女妖, label: Banshee }
+  - { supply: 45, item: ORBITALCOMMAND, say: 三矿升轨道, label: Orbital Command }
+  - { supply: 46, item: BANSHEECLOAK, say: 女妖隐形, label: Cloak }
+  - { supply: 54, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 54, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 62, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 64, item: STIMPACK, say: 兵营挂科技，研究兴奋剂, label: Stimpack }
+  - { supply: 65, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 65, item: ENGINEERINGBAY, say: 第二个工程站, label: Engineering Bay }
+  - { supply: 72, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 72, item: TERRANINFANTRYARMORSLEVEL1, say: 步兵护甲一级, label: Infantry Armor 1 }
+# Around 7:00: hellions and banshees from the opening, then marines, tanks and medivacs.
+army:
+  MARINE: 24
+  MEDIVAC: 4
+  SIEGETANK: 3
+  HELLION: 4
+  BANSHEE: 2
+armies:
+  harass: { HELLION: 6, BANSHEE: 2, MARINE: 8 }
+  bio: { MARINE: 24, MARAUDER: 4, MEDIVAC: 4, SIEGETANK: 2 }

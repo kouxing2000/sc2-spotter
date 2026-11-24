@@ -1,0 +1,52 @@
+# Sources: https://lotv.spawningtool.com/build/189922/ (Clem's mine drop into bio push, from LiquidClem
+# vs SZNightMare, Jan 2025; the most voted TvP build for 5.0.11+) and
+# https://lotv.spawningtool.com/build/201006/ (FoxeR's 1/1/1 widow mine drop, Feb 2026: same drop,
+# other opening); shared opening also on https://liquipedia.net/starcraft2/Reaper_FE_(Legacy_of_the_Void).
+# Patch 5.0.11-5.0.15 (12 workers, as in 5.0.17).
+# Idea: reaper expand with a bunker, factory and starport early, drop 2 widow mines in the probe
+# line around 4:00, tech labs for a tank and a raven, then stim, +1, a third CC and a marine-marauder-
+# medivac-mine push. The source lists stim at 5:19 with no barracks tech lab of its own, so Clem
+# probably lands a barracks on the starport's tech lab; building a new one does the step too.
+name: "人族打神族：寡妇雷空投转生化（Clem）"
+key: minedrop
+race: terran
+vs: [protoss]
+description: "TvP reaper expand, bunker, widow mine drop, tank and raven, stim +1, 3rd CC, bio push (Spawning Tool: Clem)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 23, item: BUNKER, say: 分矿地堡, label: Bunker }
+  - { supply: 24, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 24, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 28, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 31, item: WIDOWMINE, say: 寡妇雷，做两个, label: Widow Mines }
+  - { supply: 37, item: MEDIVAC, say: 医疗运输机，带寡妇雷空投, label: Medivac (mine drop) }
+  - { supply: 47, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 49, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 49, item: STARPORTTECHLAB, say: 星港科技挂件, label: Starport Tech Lab }
+  - { supply: 55, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 62, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 67, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 70, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 70, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 70, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 81, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+  - { supply: 81, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
+# Around 7:00: Clem's push. One tank and one raven from the tech labs; mines and medivacs keep coming.
+army:
+  MARINE: 20
+  MARAUDER: 8
+  MEDIVAC: 4
+  WIDOWMINE: 4
+  SIEGETANK: 2
+  RAVEN: 1
+armies:
+  drop: { WIDOWMINE: 2, MEDIVAC: 1, MARINE: 6, HELLION: 1 }
+  bio: { MARINE: 20, MARAUDER: 8, MEDIVAC: 4 }

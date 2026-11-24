@@ -1,0 +1,56 @@
+# Source: "SortOf's New Standard ZvT (2026)" by flashandfoul (SortOf's games), Spawning Tool,
+# patch 5.0.11 (the site's 12-worker bucket), Apr 2026, 100% of 23 votes:
+# https://lotv.spawningtool.com/build/201910/
+# Cross-checked: jeepers' "Ling/Bane/Hydra" ZvT (third hatch, bane nest, Lair, two evos, +1/+1,
+# hydra den): https://lotv.spawningtool.com/build/204800/ ; Liquipedia "Hatchery First (Legacy of
+# the Void)" for the hatch-first opening.
+# Idea: 15 hatch 17 pool 17 gas (a little less gas for a faster pool and queens), third at 2:20,
+# seven queens by 4:00 for creep and defence, Lair at 4:12, a 4th base and the baneling nest at
+# 4:50, two evos for +1/+1 and baneling speed, then ling-bane into hydra and lurker. Benchmarks
+# from the source: 50 drones, 7 queens and 8 lings at 4:40; 66 drones by 5:15.
+# Left out: the 14 extractor trick (a cancelled gas would throw off the extractor count), so the
+# first overlord is at 13; the second overlord (28, 2:12); the extra lings (4 at 3:32, more
+# later); the 8th and 9th queens (4:40, 5:10). After this list the source goes infestation pit
+# and hydra den at about 5:55, then hive and lurker den. `copilot play --race zerg --build
+# zvtbane`. The step format: builds/zerg/hgp.yaml.
+name: "虫族 对人族 多女王 毒爆刺蛇"
+race: zerg
+key: zvtbane
+vs: [terran]
+description: "15 hatch 17 pool 17 gas, 3rd at 2:20, 7 queens, Lair 4:12, ling bane +1/+1 into hydra (Spawning Tool, SortOf)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 15, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 20, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 26, item: ZERGLING, say: 四只跳虫, label: Zergling x4 }
+  - { time: "2:20", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 35, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 42, item: QUEEN, say: 第四个女王, label: Queen }
+  - { supply: 44, item: QUEEN, say: 第五个女王, label: Queen }
+  - { supply: 59, item: QUEEN, say: 第六个女王, label: Queen }
+  - { supply: 59, item: QUEEN, say: 第七个女王, label: Queen }
+  - { supply: 66, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 74, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 74, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
+  - { supply: 76, item: HATCHERY, say: 开四矿, label: Hatchery }
+  - { supply: 76, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
+  - { supply: 81, item: EXTRACTOR, say: 再开两个气矿, label: Extractor x2 }
+  - { supply: 82, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { supply: 82, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
+  - { supply: 94, item: CENTRIFICALHOOKS, say: 毒爆速度, label: Centrifugal Hooks }
+  - { supply: 94, item: ZERGGROUNDARMORSLEVEL1, say: 地面护甲一级, label: Ground Carapace 1 }
+  - { supply: 94, item: ZERGMELEEWEAPONSLEVEL1, say: 近战攻击一级, label: Melee Attacks 1 }
+# Ling-bane in front, hydras behind (then lurkers). The source: banelings or roaches by 5:30 for
+# a 3-CC Terran's first push.
+army:
+  ZERGLING: 10
+  BANELING: 4
+  HYDRALISK: 4
+armies:
+  lingbane: { ZERGLING: 10, BANELING: 5 }
+  hydra: { ZERGLING: 8, BANELING: 3, HYDRALISK: 6 }
+  lurker: { HYDRALISK: 6, LURKERMP: 3, ZERGLING: 6, BANELING: 2 }

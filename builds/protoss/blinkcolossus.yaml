@@ -1,0 +1,58 @@
+# PvT: MaxPax's blink stalkers into colossus.
+# Source: https://lotv.spawningtool.com/build/190377/ (MaxPax PvT Blink into Colossus, taken from
+# his replay; patch 5.0.11, Apr 2025; 46 votes, 100%). Cross-checked against
+# https://lotv.spawningtool.com/build/202054/ (ShoWTimE vs Bunny standard blink open, Apr 2026),
+# https://lotv.spawningtool.com/build/193895/ (1 gate expand blink/robo/colossus, Jun 2025) and
+# the opening on Liquipedia
+# https://liquipedia.net/starcraft2/Strange%27s_Sentry_First_into_Double_Forge_Colossus_(vs._Terran)
+# (patch 5.0.12: 14 pylon, 16 gate, 16 gas, 20 core, 20 nexus, 20 pylon, 21 gas). Written for 12
+# starting workers (5.0.11-5.0.15 and 5.0.17).
+# Idea: gate, core, nexus; an adept and a stalker, an early twilight for blink (~3:10) with three
+# gates, then a robotics facility for observers, the third nexus at ~4:30, forge, charge, six
+# gates and +1 at ~6:05, the robotics bay at ~6:15. Left out: a second observer at ~4:55.
+# Afterwards (not listed): gates 7-8, warp prism, immortal, the fourth nexus ~7:05, two colossi
+# ~7:20. `copilot play --build blinkcolossus`. Format: see stargate.yaml.
+name: "神族打人族：闪烁追猎转巨像（MaxPax）"
+key: blinkcolossus
+race: protoss
+vs: [terran]
+description: "PvT gate expand, early blink, robo and observers, third at 4:30, charge, robotics bay (MaxPax, Spawning Tool)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 21, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 22, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 26, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 29, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 31, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 33, item: STALKER, say: 第二个追猎者, label: Stalker }
+  - { supply: 36, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 40, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
+  - { supply: 40, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 53, item: OBSERVER, say: 观察者, label: Observer }
+  - { supply: 54, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 62, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 70, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 74, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 74, item: GATEWAY, say: 第五个传送门, label: Gateway }
+  - { supply: 74, item: GATEWAY, say: 第六个传送门, label: Gateway }
+  - { supply: 81, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 81, item: ROBOTICSBAY, say: 机械研究所, label: Robotics Bay }
+# Blink stalkers and chargelots with colossi, an immortal, an observer and a warp prism.
+army:
+  STALKER: 8
+  ZEALOT: 6
+  COLOSSUS: 3
+  IMMORTAL: 1
+  OBSERVER: 1
+  WARPPRISM: 1
+# !army blink: before the robotics bay is up.
+armies:
+  colossus: { STALKER: 8, ZEALOT: 6, COLOSSUS: 3, IMMORTAL: 1, OBSERVER: 1, WARPPRISM: 1 }
+  blink: { STALKER: 12, OBSERVER: 1, WARPPRISM: 1 }

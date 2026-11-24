@@ -1,0 +1,61 @@
+# PvZ: Joaco's stargate opening into +1 chargelots and archons.
+# Source: https://lotv.spawningtool.com/build/187138/ ("+1 Chargelot/Archon into
+# Archon/Disruptor"; patch 5.0.11, Jun 2024; 137 votes, 97%: the top-rated PvZ macro build
+# there). Cross-checked against https://lotv.spawningtool.com/build/197439/ (MaxPax Archon
+# Charge, Sep 2025: the same adept/stargate/oracle opening and a third at ~3:35) and the Spawning
+# Tool metagame report https://lotv.spawningtool.com/metagame/ (Nov 2026: Zealot Archon and
+# Archon Immortal the most-labelled PvZ styles). Written for 12 starting workers (5.0.11-5.0.15
+# and 5.0.17).
+# Idea: gate, nexus, core; an adept, then a stargate (a void ray keeps overlords and scouts out,
+# then an oracle); the third nexus at ~4:00; forge and twilight together for charge and +1 at
+# ~4:55, six gates and the templar archives by ~5:15. Left out: a shield battery at ~4:25.
+# Afterwards (not listed): gates 7-8 at ~5:30, four high templar into two archons at ~5:55, a
+# robotics facility at 6:00 (observer, immortal, later disruptors), the fourth nexus ~7:00, +2.
+# `copilot play --build chargearchon`. Format: see stargate.yaml.
+name: "神族打虫族：星门开局转攻击一级冲锋狂热者和执政官（Joaco）"
+key: chargearchon
+race: protoss
+vs: [zerg]
+description: "PvZ stargate (void ray, oracle), third at 4:00, +1 charge, 6 gates, templar archives (Joaco, Spawning Tool)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 22, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 28, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 29, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 37, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 39, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 45, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 47, item: ORACLE, say: 先知, label: Oracle }
+  - { supply: 53, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 55, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 57, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 57, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 61, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 61, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 61, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 61, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 62, item: GATEWAY, say: 第五个传送门, label: Gateway }
+  - { supply: 62, item: GATEWAY, say: 第六个传送门, label: Gateway }
+  - { supply: 63, item: TEMPLARARCHIVE, say: 圣堂文献馆, label: Templar Archives }
+# Chargelots and archons, an immortal and an observer from the robo, one oracle. ARCHON is not
+# made by a building: it counts in the mix, and idle warp gates are asked for High Templar to
+# merge (HIGHTEMPLAR's share is the ones waiting to merge).
+army:
+  ZEALOT: 10
+  ARCHON: 3
+  HIGHTEMPLAR: 1
+  IMMORTAL: 1
+  OBSERVER: 1
+  ORACLE: 1
+# !army disruptor: the source's later army (robotics bay at ~7:30, disruptors from ~8:15).
+armies:
+  archon: { ZEALOT: 10, ARCHON: 3, HIGHTEMPLAR: 1, IMMORTAL: 1, OBSERVER: 1, ORACLE: 1 }
+  disruptor: { ZEALOT: 8, ARCHON: 4, HIGHTEMPLAR: 1, DISRUPTOR: 2, IMMORTAL: 1, OBSERVER: 1 }

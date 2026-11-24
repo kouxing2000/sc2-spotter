@@ -1,0 +1,53 @@
+# Source: "SortOf's New Standard ZvZ (2026)" by flashandfoul (SortOf's games), Spawning Tool,
+# patch 5.0.11 (the site's 12-worker bucket), Apr 2026, 100% of 16 votes:
+# https://lotv.spawningtool.com/build/201916/
+# Cross-checked: "Lambo's Brainless ZvZ (Patch 5.0.15)" by flashandfoul, Dec 2025 (hatch gas pool,
+# third at 2:39, bane nest 2:52, roach warren 3:45, safety roaches, Lair):
+# https://lotv.spawningtool.com/build/199749/ ; Liquipedia "Hatchery First (Legacy of the Void)".
+# Idea: hatch first, two lings to scout, ling speed, third at 2:37 with a baneling nest right
+# behind it for safety banes, a roach warren at 3:31, evo and Lair around 4:00, +1 missile and
+# overlord speed, a 4th base at 5:00, then roach speed and roaches into roach-ravager.
+# Left out: the 14 extractor trick (a cancelled gas would throw off the extractor count), so the
+# first overlord is at 13; the single safety banes (3:39, 4:56) and lings (2:56, 3:43): make them
+# by hand when lings come. `copilot play --race zerg --build zvzstd`.
+# The step format: builds/zerg/hgp.yaml.
+name: "虫族 对虫族 标准 毒爆转蟑螂"
+race: zerg
+key: zvzstd
+vs: [zerg]
+description: "15 hatch 17 pool 17 gas, 3rd at 2:37, bane nest, roach warren 3:31, Lair 4:07, roach ravager (Spawning Tool, SortOf)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 15, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 20, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 26, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 26, item: ZERGLING, say: 两只跳虫去侦察, label: Zergling x2 }
+  - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { time: "2:37", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { supply: 32, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
+  - { supply: 41, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 44, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
+  - { supply: 49, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 53, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { supply: 53, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 61, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
+  - { supply: 61, item: ZERGMISSILEWEAPONSLEVEL1, say: 远程攻击一级, label: Missile Attacks 1 }
+  - { supply: 61, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
+  - { supply: 72, item: OVERLORDSPEED, say: 领主速度, label: Pneumatized Carapace }
+  - { supply: 74, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
+  - { supply: 74, item: EXTRACTOR, say: 再开两个气矿, label: Extractor x2 }
+  - { time: "5:00", item: HATCHERY, say: 开四矿, label: Hatchery }
+  - { supply: 74, item: GLIALRECONSTITUTION, say: 蟑螂速度, label: Glial Reconstitution }
+  - { supply: 74, item: ROACH, say: 开始造蟑螂, label: Roach x10 }
+# Roach-ravager from 5:00 (the source: 10 roaches 5:13-5:36, 4 ravagers by 6:22); `!army lingbane`
+# for the early ling-bane fights.
+army:
+  ROACH: 10
+  RAVAGER: 3
+  ZERGLING: 4
+armies:
+  roach: { ROACH: 10, RAVAGER: 3, ZERGLING: 4 }
+  lingbane: { ZERGLING: 10, BANELING: 6 }

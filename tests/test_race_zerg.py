@@ -155,10 +155,10 @@ def test_chat_words() -> None:
 def test_zerg_settings() -> None:
     settings = CFG.races["zerg"]
     assert isinstance(settings, ZergSettings)
-    assert settings.default_builds == {
-        "terran": "hgp",
-        "protoss": "roach",
-        "zerg": "pool",
+    assert settings.default_builds == {  # researched builds (2026-11-23); hgp stays for random
+        "terran": "zvtroach",
+        "protoss": "zvpmacro",
+        "zerg": "zvzstd",
         "random": "hgp",
     }
     assert settings.suggest["LARVA"][0] == "ZERGLING"
@@ -230,7 +230,7 @@ def test_zerg_voice_words() -> None:
 def test_zerg_builds_live_in_their_folder() -> None:
     library = load_library()
     mine = {b.key: b for b in library.for_race("zerg")}
-    assert set(mine) == {"hgp", "roach", "pool"}
+    assert {"hgp", "roach", "pool"} <= set(mine)  # the examples; researched builds beside them
     assert all(Path(b.path).parent.name == "zerg" for b in mine.values())
     assert [p for p in library.problems if p.startswith("zerg/")] == []
     for build in mine.values():
@@ -241,6 +241,7 @@ def test_zerg_builds_live_in_their_folder() -> None:
 
 def test_the_matchup_picks_the_zerg_build() -> None:
     defaults = CFG.default_builds()
-    for vs, key in (("terran", "hgp"), ("protoss", "roach"), ("zerg", "pool")):
+    for vs in ("terran", "protoss", "zerg"):
+        key = defaults["zerg"][vs]
         build = choose_build(None, "zerg", vs, defaults)
         assert build is not None and build.key == key

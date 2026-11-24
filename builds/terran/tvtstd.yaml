@@ -1,0 +1,53 @@
+# Sources: https://lotv.spawningtool.com/build/202942/ ("TvT Standard 2 Raven Viking Tank Marine
+# Tank Build", HeroMarine, June 2026), cross-checked with https://lotv.spawningtool.com/build/187216/
+# ("Standard Terran vs Terran (Updated)", Aug 2024) and https://lotv.spawningtool.com/build/178998/
+# (Pig B2GM 3 Reaper 2 Hellion, 2023): the same double gas reaper, factory before the CC, cyclone,
+# raven and tank skeleton. Patch 5.0.11-5.0.15 (12 workers, as in 5.0.17).
+# Idea: 1-1-1 expand: double gas, reaper, factory, then the natural; tech labs on factory and
+# starport for tanks and ravens (interference matrix), third CC at 4:30, then stim and more barracks
+# into marine-tank-viking-raven.
+# The source has stim at 5:27 and two vikings at 5:28 with no barracks tech lab or starport reactor:
+# the barracks and starport swap add-ons. The swap (or a new tech lab) does the Barracks Tech Lab step.
+name: "人族内战：渡鸦坦克维京（2026 标准）"
+key: tvtstd
+race: terran
+vs: [terran]
+description: "TvT 1-1-1 expand: double gas reaper, factory first, raven, tanks, 3rd CC at 4:30, marine-tank-viking (Spawning Tool: HeroMarine 2026)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 16, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 19, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 20, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 21, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 22, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 31, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 32, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 36, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 36, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 39, item: STARPORTTECHLAB, say: 星港科技挂件, label: Starport Tech Lab }
+  - { supply: 43, item: RAVEN, say: 渡鸦, label: Raven }
+  - { supply: 45, item: SIEGETANK, say: 坦克, label: Siege Tank }
+  - { supply: 53, item: INTERFERENCEMATRIX, say: 干扰矩阵, label: Interference Matrix }
+  - { supply: 53, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+  - { supply: 71, item: BARRACKSTECHLAB, say: 兵营和星港交换挂件, label: Swap Barracks to Tech Lab }
+  - { supply: 71, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 77, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 77, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 82, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 82, item: ORBITALCOMMAND, say: 三矿升轨道, label: Orbital Command }
+  - { supply: 86, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+# Around 7:00: tanks, vikings and two ravens behind marines; a cyclone and hellions from the opening.
+army:
+  MARINE: 16
+  SIEGETANK: 4
+  VIKINGFIGHTER: 4
+  RAVEN: 2
+  MEDIVAC: 2
+  CYCLONE: 1
+armies:
+  tank_viking: { MARINE: 16, SIEGETANK: 4, VIKINGFIGHTER: 4, RAVEN: 2, MEDIVAC: 2, CYCLONE: 1 }
+  bio: { MARINE: 20, MARAUDER: 4, MEDIVAC: 4, SIEGETANK: 3, VIKINGFIGHTER: 2 }

@@ -1,0 +1,49 @@
+# Sources: https://lotv.spawningtool.com/build/188255/ (Clem's 2-1-1 2 Hellion Opener, Oct 2024)
+# and https://lotv.spawningtool.com/build/187927/ ("3cc 2-1-1", Aug 2024; same order, +1/+1 earlier);
+# shared opening also on https://liquipedia.net/starcraft2/Reaper_FE_(Legacy_of_the_Void).
+# Patch 5.0.11-5.0.15 (12 workers, as in 5.0.17).
+# Idea: reaper expand, third CC in the main, factory swaps onto the reactor for 2 hellions, fast
+# stim, starport for a 2-medivac, 16-marine drop around 5:00, then double +1 and marine-tank-medivac.
+# Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
+name: "人族打虫族：2-1-1 三基地兴奋剂空投（Clem）"
+key: tvz211
+race: terran
+vs: [zerg]
+description: "TvZ 3CC 2-1-1: reaper expand, 2 hellions, fast stim, 16 marine medivac drop, bio-tank (Spawning Tool: Clem)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 23, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 25, item: COMMANDCENTER, say: 主矿里造三矿基地, label: 3rd CC (in main) }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 27, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 27, item: FACTORYREACTOR, say: 重工厂换到反应堆上，出两个恶火, label: Swap Factory to Reactor }
+  - { supply: 27, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 34, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 34, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 39, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 39, item: ORBITALCOMMAND, say: 三矿升轨道, label: Orbital Command }
+  - { supply: 54, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 54, item: STARPORTREACTOR, say: 星港反应堆，出医疗运输机, label: Starport Reactor }
+  - { supply: 60, item: FACTORYTECHLAB, say: 重工厂科技挂件，出坦克, label: Factory Tech Lab }
+  - { supply: 60, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 64, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 64, item: ENGINEERINGBAY, say: 第二个工程站, label: Engineering Bay }
+  - { supply: 66, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
+  - { supply: 75, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 75, item: TERRANINFANTRYARMORSLEVEL1, say: 步兵护甲一级, label: Infantry Armor 1 }
+# Around 7:00: the drop's marines and medivacs, tanks from the factory tech lab.
+army:
+  MARINE: 24
+  MEDIVAC: 4
+  SIEGETANK: 3
+  HELLION: 2
+armies:
+  drop: { MARINE: 16, MEDIVAC: 2, HELLION: 2 }
+  mines: { MARINE: 20, MEDIVAC: 4, SIEGETANK: 2, WIDOWMINE: 4 }

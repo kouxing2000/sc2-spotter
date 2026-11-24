@@ -1,0 +1,52 @@
+# Sources: https://lotv.spawningtool.com/build/202941/ ("TvP Most Standard Build (Heromarine)",
+# June 2026) and https://lotv.spawningtool.com/build/189922/ (Clem, Jan 2025: the same opening to
+# 3:00); shared opening also on https://liquipedia.net/starcraft2/Reaper_FE_(Legacy_of_the_Void).
+# Patch 5.0.11-5.0.15 (12 workers, as in 5.0.17).
+# Idea: reaper expand with a bunker, factory and starport early, the starport takes the factory's
+# tech lab for a fast raven (detection), the factory makes another for siege tanks, 3 barracks with
+# stim, +1 and combat shield, then a third CC at about 5:30 and 5 barracks bio with tanks.
+# Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
+# The source has stim at 4:17 but no barracks tech lab; the Barracks Tech Lab step is added for it.
+name: "人族打神族：渡鸦坦克转生化（2026 标准）"
+key: tvpstd
+race: terran
+vs: [protoss]
+description: "TvP reaper expand, bunker, raven and 2 tanks, 3 rax stim +1, 3rd CC at 5:30, bio-tank (Spawning Tool: HeroMarine 2026)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 23, item: BUNKER, say: 分矿地堡, label: Bunker }
+  - { supply: 23, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 24, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 26, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 31, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 32, item: FACTORYTECHLAB, say: 重工厂科技挂件，给星港用, label: Factory Tech Lab }
+  - { supply: 35, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 36, item: STARPORTTECHLAB, say: 星港换到科技挂件上, label: Swap Starport to Tech Lab }
+  - { supply: 39, item: RAVEN, say: 渡鸦, label: Raven }
+  - { supply: 45, item: SIEGETANK, say: 重工厂再挂科技，出坦克, label: Siege Tank }
+  - { supply: 49, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 50, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 52, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 58, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 61, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 68, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 75, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
+  - { supply: 76, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+# Around 7:00: bio with two tanks, a raven, medivacs and a few mines (vikings come at about 8:00).
+army:
+  MARINE: 20
+  MARAUDER: 6
+  MEDIVAC: 4
+  SIEGETANK: 2
+  WIDOWMINE: 2
+  RAVEN: 1
+armies:
+  bio: { MARINE: 20, MARAUDER: 8, MEDIVAC: 4, SIEGETANK: 2 }
+  vikings: { MARINE: 18, MARAUDER: 6, MEDIVAC: 4, SIEGETANK: 2, VIKINGFIGHTER: 4 }

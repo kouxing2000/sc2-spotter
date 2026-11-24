@@ -59,10 +59,10 @@ def test_terran_macro_behaviors() -> None:
 def test_terran_settings() -> None:
     terran = CFG.races["terran"]
     assert CFG.race is terran  # Terran is the default race
-    assert terran.default_builds == {
-        "zerg": "3rax",
-        "protoss": "111",
-        "terran": "211",
+    assert terran.default_builds == {  # researched builds (2026-11-23); 211 stays for random
+        "zerg": "hellbanshee",
+        "protoss": "tvpstd",
+        "terran": "tvtstd",
         "random": "211",
     }
     assert terran.suggest["BARRACKS"] == ["MARINE"]
@@ -77,4 +77,7 @@ def test_terran_settings() -> None:
 def test_terran_builds_live_in_their_folder() -> None:
     library = load_library()
     terran = {b.key: Path(b.path).parent.name for b in library.for_race("terran")}
-    assert terran == {"111": "terran", "211": "terran", "3rax": "terran"}
+    assert {"111", "211", "3rax"} <= set(terran) and set(terran.values()) == {"terran"}
+    for build in library.for_race("terran"):  # every build, example or researched
+        assert build.army and build.description.isascii()
+        assert all(step.label.isascii() for step in build.steps)

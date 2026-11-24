@@ -104,7 +104,8 @@ def test_cli_runs_n_games_with_the_options(monkeypatch: pytest.MonkeyPatch) -> N
     assert cli.main(["autotest", "--vs", "protoss", "--games", "3"]) == 0
     assert seen["games"] == 3 and seen["realtime"] and seen["minutes"] is None
     assert seen["race"] == "terran" and seen["vs"] == "protoss" and seen["folder"] is None
-    assert str(seen["build"]).replace("\\", "/").endswith("builds/terran/111.yaml")
+    tvp = config().default_builds()["terran"]["protoss"]  # the matchup default, from the config
+    assert str(seen["build"]).replace("\\", "/").endswith(f"builds/terran/{tvp}.yaml")
     assert cli.main(["autotest", "--fast", "--minutes", "2", "--seed", "7"]) == 0
     assert not seen["realtime"] and seen["minutes"] == 2.0 and seen["seed"] == 7
 
@@ -140,10 +141,9 @@ def test_cli_runs_a_list_of_opponents_under_one_lock(
     monkeypatch.setattr(autotest, "run_autotest", fake)
     assert cli.main(["autotest", "--vs", "zerg, terran,protoss", "--games", "2"]) == 1
     assert len(taken) == 1  # one lock for the whole list
+    terran_defaults = config().default_builds()["terran"]
     assert [(r, b) for r, b, _ in calls] == [
-        ("zerg", "3rax"),
-        ("terran", "211"),
-        ("protoss", "111"),
+        (vs, terran_defaults[vs]) for vs in ("zerg", "terran", "protoss")
     ]
     folders = [f for _, _, f in calls]
     assert all(f is not None and f.name == f"vs-{r}" for (r, _, f) in calls)

@@ -32,7 +32,8 @@ def write(folder: Path, name: str, data: dict[str, Any]) -> Path:
 def test_the_example_builds_load_with_their_keys() -> None:
     library = load_library()
     assert library.problems == []
-    assert sorted(library.keys("terran")) == ["111", "211", "3rax"]
+    # the examples stay; researched builds sit beside them (2026-11-23)
+    assert {"111", "211", "3rax"} <= set(library.keys("terran"))
     assert library.find("3RAX", "terran") is not None  # case does not matter
     tvz_only = Library(builds=[b for b in library.builds if b.key == "3rax"])
     assert tvz_only.find("3rax", "zerg") is None  # a key is looked up within the race
@@ -83,7 +84,11 @@ def test_choose_by_key_path_none_and_the_matchup_default() -> None:
     assert by_path is not None and by_path.key == "211"
     assert choose_build("none", "terran", "zerg", DEFAULTS) is None
     picks = {opp: choose_build(None, "terran", opp, DEFAULTS) for opp in ("zerg", "protoss")}
-    assert {opp: b.key for opp, b in picks.items() if b} == {"zerg": "3rax", "protoss": "111"}
+    terran = DEFAULTS["terran"]
+    assert {opp: b.key for opp, b in picks.items() if b} == {
+        "zerg": terran["zerg"],
+        "protoss": terran["protoss"],
+    }
     fallback = choose_build(None, "terran", "orc", DEFAULTS)
     assert fallback is not None and fallback.key == "211"  # random: the fallback
     # a race without defaults: an explicit empty table, not the real protoss.yaml
@@ -106,7 +111,8 @@ def test_cli_lists_builds_and_play_picks_one(
 
     assert cli.main(["builds"]) == 0
     out = capsys.readouterr().out
-    assert "3rax" in out and "111" in out and "vs zerg: 3rax" in out
+    tvz, tvp = DEFAULTS["terran"]["zerg"], DEFAULTS["terran"]["protoss"]
+    assert "3rax" in out and "111" in out and f"vs zerg: {tvz}" in out
     seen: list[object] = []
 
     def fake_game(cfg: Any, **kw: object) -> object:
@@ -119,13 +125,8 @@ def test_cli_lists_builds_and_play_picks_one(
     assert cli.main(["play", "--build", "211", "--vs", "zerg"]) == 0
     assert cli.main(["play", "--build", "none"]) == 0
     names = [Path(str(p)).name if p else None for p in seen]
-    assert names == [
-        "3rax.yaml",
-        "111.yaml",
-        "211.yaml",
-        None,
-    ]
-    assert "[copilot] build: 3rax" in capsys.readouterr().out
+    assert names == [f"{tvz}.yaml", f"{tvp}.yaml", "211.yaml", None]
+    assert f"[copilot] build: {tvz}" in capsys.readouterr().out
 
 
 def test_cli_play_with_an_unknown_key_stops_before_sc2(capsys: pytest.CaptureFixture[str]) -> None:
@@ -158,8 +159,9 @@ def test_build_list_switch_unknown_and_off() -> None:
     game = game_with("211")
     game.chat = ["!build list"]
     game.tick()
-    assert game.speaker.lines[-1] == ("可选的开局：111，211，3rax", True)
-    assert game.copilot.coach.make_line == "Builds: 111 | 211 | 3rax   (!build KEY)"
+    keys = sorted(load_library().keys("terran"))  # the examples and the researched builds
+    assert game.speaker.lines[-1] == ("可选的开局：" + "，".join(keys), True)
+    assert game.copilot.coach.make_line == "Builds: " + " | ".join(keys) + "   (!build KEY)"
     game.chat = ["!build 3rax"]
     game.tick()
     assert game.copilot.coach.build is not None and game.copilot.coach.build.key == "3rax"

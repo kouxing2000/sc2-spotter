@@ -1,0 +1,52 @@
+# PvZ: MaxPax's stargate opening (3 adepts, 2 oracles) into blink stalkers.
+# Source: https://lotv.spawningtool.com/build/191239/ (MaxPax PvZ Oracle into blink, taken from
+# his games; patch 5.0.11, Jun 2025; 35 votes, 100%). Cross-checked against
+# https://lotv.spawningtool.com/build/202053/ (ShoWTimE vs YoungYakov, Apr 2026: the same opening
+# to the first oracle) and https://lotv.spawningtool.com/build/194199/ (gate expand, stargate,
+# blink, forge, storm, Jun 2025). Written for 12 starting workers (5.0.11-5.0.15 and 5.0.17).
+# Idea: gate, nexus, core; adepts and two oracles from one stargate scout and harass while the
+# third nexus goes down at ~3:50; twilight and forge at ~4:15, six gates, blink and +1 at ~5:05;
+# about 8 blink stalkers and 2 oracles move out at ~6:10. Afterwards (not listed): a seventh gate,
+# charge ~6:45, templar archives ~7:10, the fourth nexus ~7:20.
+# `copilot play --build oracleblink`. Format: see stargate.yaml.
+name: "神族打虫族：星门先知转闪烁追猎（MaxPax）"
+key: oracleblink
+race: protoss
+vs: [zerg]
+description: "PvZ stargate: 3 adepts 2 oracles, third at 3:50, blink and +1, 6 gates (MaxPax, Spawning Tool)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 17, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 22, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 27, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 33, item: ADEPT, say: 第三个使徒, label: Adept }
+  - { supply: 37, item: ORACLE, say: 先知, label: Oracle }
+  - { supply: 40, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 42, item: ORACLE, say: 第二个先知, label: Oracle }
+  - { supply: 48, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 49, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 49, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 51, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 51, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 59, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 59, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 60, item: GATEWAY, say: 第五个传送门, label: Gateway }
+  - { supply: 60, item: GATEWAY, say: 第六个传送门, label: Gateway }
+  - { supply: 62, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 62, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+# The 6:10 push: blink stalkers with two oracles (the adepts are the opening's, in the steps).
+army:
+  STALKER: 8
+  ORACLE: 2
+# !army storm: what the source turns into after the push (charge, templar archives). ARCHON is
+# not made by a building: it counts in the mix, and idle warp gates are asked for High Templar.
+armies:
+  blink: { STALKER: 8, ORACLE: 2 }
+  storm: { ZEALOT: 8, STALKER: 6, HIGHTEMPLAR: 2, ARCHON: 2, ORACLE: 1 }

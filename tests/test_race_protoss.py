@@ -157,10 +157,10 @@ def test_protoss_macro_behaviors_and_modes() -> None:
 
 def test_protoss_settings_and_builds() -> None:
     assert isinstance(SETTINGS, ProtossConfig)
-    assert SETTINGS.default_builds == {
-        "zerg": "stargate",
-        "terran": "robo",
-        "protoss": "blink",
+    assert SETTINGS.default_builds == {  # researched builds (2026-11-23); robo stays for random
+        "zerg": "chargearchon",
+        "terran": "blinkcolossus",
+        "protoss": "sentryblink",
         "random": "robo",
     }
     assert SETTINGS.casters == {}  # a nexus's energy is auto_chrono's
@@ -182,8 +182,8 @@ def test_protoss_settings_and_builds() -> None:
     assert PLAYED.lease.macro_max_concurrent == 4 and CFG.lease.macro_max_concurrent == 2
     library = load_library()
     keys = {b.key: Path(b.path).parent.name for b in library.for_race("protoss")}
-    assert keys == {"stargate": "protoss", "robo": "protoss", "blink": "protoss"}
-    for key in ("stargate", "robo", "blink"):
+    assert {"stargate", "robo", "blink"} <= set(keys) and set(keys.values()) == {"protoss"}
+    for key in keys:
         build = library.find(key, "protoss")
         assert build is not None and build.army and build.description.isascii()
         assert all(step.label.isascii() for step in build.steps)

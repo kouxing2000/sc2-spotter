@@ -1,0 +1,45 @@
+# Source: "2 base roaches" by MrGrim, Spawning Tool, patch 5.0.11 (the site's 12-worker bucket),
+# May 2025, 100% of 51 votes (the most votes of the ZvP builds there):
+# https://lotv.spawningtool.com/build/193535/
+# Cross-checked: HontoNoGaikan's "ZvP vs Stargate" (queens, Lair, three gases, roach warren, roach
+# speed, mass roaches): https://lotv.spawningtool.com/build/198911/ ; Liquipedia "Hatchery First
+# (Legacy of the Void)" for the 13 overlord 17 hatch 18 gas 17 pool opening.
+# Idea: stay on two bases, four queens, an early Lair at 3:25 with three more gases, then the roach
+# warren, +1/+1 and roach speed, saturate and mass roaches for one strong push.
+# Not as listed: the source lists ground armor and missile attacks both starting at 4:16 but only
+# one evolution chamber; one chamber cannot research both at once, so this file has two.
+# `copilot play --race zerg --build zvp2base`. The step format: builds/zerg/hgp.yaml.
+name: "虫族 对神族 两矿 蟑螂压制"
+race: zerg
+key: zvp2base
+vs: [protoss]
+description: "13 overlord 17 hatch 18 gas 17 pool, 4 queens, Lair 3:25, +1/+1 speed roach push on 2 bases (Spawning Tool, MrGrim)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 17, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 19, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 22, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 22, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 22, item: ZERGLING, say: 两只跳虫, label: Zergling x2 }
+  - { supply: 26, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 30, item: QUEEN, say: 第四个女王, label: Queen }
+  - { supply: 36, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 48, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 48, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
+  - { supply: 48, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
+  - { supply: 50, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
+  - { supply: 50, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { supply: 50, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
+  - { supply: 55, item: ZERGMISSILEWEAPONSLEVEL1, say: 远程攻击一级, label: Missile Attacks 1 }
+  - { supply: 55, item: ZERGGROUNDARMORSLEVEL1, say: 地面护甲一级, label: Ground Carapace 1 }
+  - { supply: 55, item: GLIALRECONSTITUTION, say: 蟑螂速度, label: Glial Reconstitution }
+# Roaches, from every larva once the two bases are saturated (the source names no other unit;
+# `!army ravager` adds some for batteries and forcefields).
+army:
+  ROACH: 10
+armies:
+  roach: { ROACH: 10 }
+  ravager: { ROACH: 8, RAVAGER: 3 }

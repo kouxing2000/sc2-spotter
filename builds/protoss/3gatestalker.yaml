@@ -1,0 +1,51 @@
+# PvP: 3-gate stalker pressure, expanding behind it.
+# Source: https://lotv.spawningtool.com/build/190032/ (3 Gate Stalker Opener; patch 5.0.11,
+# Feb 2025; 48 votes, 97%: the top-rated PvP build there). Cross-checked against Liquipedia
+# https://liquipedia.net/starcraft2/3_Gate_Pressure_(vs._Protoss) (a 5.0.4 replay: the same
+# 14/16/17/18/19/20/21 opening, two stalkers with warp gate, a third gate, a stalker timing).
+# Written for 12 starting workers (5.0.11-5.0.15 and 5.0.17).
+# Idea: two gates and two gases, the core at 21, stalkers two at a time from 2:00, a third gate
+# at ~2:50, pressure with 6-10 stalkers; the natural nexus at ~3:25 while stalkers keep coming
+# (9-10 by 4:20: the army mix asks for them); twilight at ~5:05 for blink, a fourth gate, the
+# third nexus and a shield battery at ~6:40, charge at ~7:00. The source lists blink at 5:08,
+# 2 s after the twilight council was started: it can only start once that finishes, so the step
+# is at the next one (~5:40). Left out: two pylons at ~2:15 (the copilot places pylons) and two
+# adepts at ~6:40. Afterwards (not listed): robotics facility ~7:15, warp prism, 8+ gates,
+# chargelots. `copilot play --build 3gatestalker`. Format: see stargate.yaml.
+name: "神族内战：三门追猎者压制后开矿"
+key: 3gatestalker
+race: protoss
+vs: [protoss]
+description: "PvP 3-gate stalker pressure, natural at 3:25, blink, third at 6:40 (Spawning Tool, Liquipedia)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 17, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 19, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 21, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 22, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 23, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 23, item: STALKER, say: 第二个追猎者, label: Stalker }
+  - { supply: 27, item: STALKER, say: 第三个追猎者, label: Stalker }
+  - { supply: 27, item: STALKER, say: 第四个追猎者, label: Stalker }
+  - { supply: 31, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 31, item: STALKER, say: 第五个追猎者, label: Stalker }
+  - { supply: 31, item: STALKER, say: 第六个追猎者, label: Stalker }
+  - { supply: 35, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 35, item: STALKER, say: 第七个追猎者, label: Stalker }
+  - { supply: 35, item: STALKER, say: 第八个追猎者, label: Stalker }
+  - { supply: 47, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 53, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 53, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 65, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 65, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 69, item: CHARGE, say: 冲锋, label: Charge }
+# Stalkers for the pressure.
+army:
+  STALKER: 10
+# !army chargelot: what the source turns into after ~7:00 (charge, adepts, a warp prism).
+armies:
+  stalker: { STALKER: 10 }
+  chargelot: { ZEALOT: 8, STALKER: 6, ADEPT: 2, WARPPRISM: 1 }

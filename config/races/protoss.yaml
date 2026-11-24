@@ -4,7 +4,7 @@
 # override file can change them under `races: { protoss: ... }`.
 
 # `copilot play` without --build: opponent race -> build key (builds/protoss/; random: fallback).
-default_builds: { zerg: stargate, terran: robo, protoss: blink, random: robo }
+default_builds: { zerg: chargearchon, terran: blinkcolossus, protoss: sentryblink, random: robo }
 
 # idle_production: the buildings it watches -> what to suggest when the build has no army
 # shares (the first the building can make and you can afford). Warp gates are idle as many as

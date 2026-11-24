@@ -1,0 +1,58 @@
+# PvP: the standard 2-gate expand with a stalker and a sentry, then blink and a robotics facility.
+# Source: https://lotv.spawningtool.com/build/199926/ (SpeCial 2gate sentry stalker exp into
+# blink; patch 5.0.11, Jan 2026, edited Oct 2026). Cross-checked against
+# https://lotv.spawningtool.com/build/189534/ (Harstem coaching sentry-stalker blink opener,
+# written for 5.0.14; 40 votes, 97%), https://lotv.spawningtool.com/build/194187/ (2 gate expand
+# sentry+stalker -> blink -> robo, Jun 2025; 32 votes, 100%) and the 2-gate opening on Liquipedia
+# https://liquipedia.net/starcraft2/3_Gate_Pressure_(vs._Protoss) (5.0.4: 14 pylon, 16 gate,
+# 17 gas, 18 gas, 19 gate, 20 core, 21 pylon). Written for 12 starting workers (5.0.11-5.0.15
+# and 5.0.17).
+# Idea: two gates and two gases; a stalker and a sentry when the core finishes (hallucinated
+# phoenix to scout); the natural nexus at ~2:25 behind a shield battery; twilight for blink
+# (~3:45) and a third gate; robotics facility ~4:20 (observer), the third nexus ~4:35, forge,
+# five gates, charge and +1 at ~5:25. Left out: the natural pylon at ~2:15 (the copilot places
+# pylons) and stalkers 4-5 at ~4:00 (the army mix asks for them).
+# `copilot play --build sentryblink`. Format: see stargate.yaml.
+name: "神族内战：两门哨兵追猎开矿转闪烁（SpeCial）"
+key: sentryblink
+race: protoss
+vs: [protoss]
+description: "PvP 2-gate expand with stalker and sentry, battery, blink, robo, third at 4:35 (SpeCial, Spawning Tool)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 17, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 19, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 21, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 24, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 24, item: SENTRY, say: 哨兵, label: Sentry }
+  - { supply: 24, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 28, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 29, item: STALKER, say: 第二个追猎者, label: Stalker }
+  - { supply: 29, item: STALKER, say: 第三个追猎者, label: Stalker }
+  - { supply: 33, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 34, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 39, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 39, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 50, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
+  - { supply: 53, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 55, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 59, item: OBSERVER, say: 观察者, label: Observer }
+  - { supply: 66, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 66, item: GATEWAY, say: 第五个传送门, label: Gateway }
+  - { supply: 68, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 68, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+# Blink stalkers with a sentry, a few chargelots, immortals and an observer from the robo.
+army:
+  STALKER: 10
+  SENTRY: 1
+  ZEALOT: 3
+  IMMORTAL: 2
+  OBSERVER: 1
+# !army blink: stalkers only until the robo is up.
+armies:
+  robo: { STALKER: 10, SENTRY: 1, ZEALOT: 3, IMMORTAL: 2, OBSERVER: 1 }
+  blink: { STALKER: 12, SENTRY: 1, OBSERVER: 1 }

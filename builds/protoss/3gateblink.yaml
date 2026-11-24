@@ -1,0 +1,51 @@
+# PvT: Harstem's 3-gate blink: blink stalkers and a warp prism hit the Terran main at ~5:15,
+# with the third nexus behind it.
+# Source: https://lotv.spawningtool.com/build/180543/ (Harstem 3-gate blink guide; patch 5.0.11,
+# updated Mar 2026; 125 votes, 100%: the top-rated PvT build there). Cross-checked against
+# https://lotv.spawningtool.com/build/190377/ (MaxPax: the same opening up to blink) and the
+# Spawning Tool metagame report https://lotv.spawningtool.com/metagame/ (Nov 2026: Blink Stalkers
+# the most-labelled PvT style after "1 Gate Expand"). Written for 12 starting workers
+# (5.0.11-5.0.15 and 5.0.17).
+# Idea: gate, core, nexus; two adepts scout the map for 3-rax; twilight at 29 for blink, three
+# gates and a robotics facility for a warp prism at 4:00; probes stop at 38 (two mineral lines,
+# two gases) while stalkers warp in non-stop (about 10 by 5:00, the army mix asks for them);
+# blink into the main at ~5:15; the third nexus at ~4:50 (the stalkers come first), then forge,
+# a fourth gate and probes again. `copilot play --build 3gateblink`. Format: see stargate.yaml.
+name: "神族打人族：三门闪烁追猎带折跃棱镜（Harstem）"
+key: 3gateblink
+race: protoss
+vs: [terran]
+description: "PvT 3-gate blink with a warp prism, blink into the main at 5:15, third at 4:50 (Harstem, Spawning Tool)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 21, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 22, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 25, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 26, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 29, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 30, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 33, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 35, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
+  - { supply: 35, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 41, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 41, item: STALKER, say: 第二个追猎者, label: Stalker }
+  - { supply: 46, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism }
+  - { supply: 48, item: STALKER, say: 第三个追猎者, label: Stalker }
+  - { supply: 60, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 62, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 78, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 79, item: GATEWAY, say: 第四个传送门, label: Gateway }
+# The hit: blink stalkers with a warp prism (and an observer when the robo is free).
+army:
+  STALKER: 12
+  WARPPRISM: 1
+  OBSERVER: 1
+# !army macro: after the hit, from the forge and more gates on.
+armies:
+  blink: { STALKER: 12, WARPPRISM: 1, OBSERVER: 1 }
+  macro: { STALKER: 8, ZEALOT: 4, IMMORTAL: 2, OBSERVER: 1, WARPPRISM: 1 }
