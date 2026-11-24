@@ -264,7 +264,8 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     # Steven, 2026-11-24 ("主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民"; deviation 98):
     # SC2's ideal is 2 a field however little is left in it, so a base counts at most one
     # mineral worker per this many minerals left in its fields (its need: the balancing above,
-    # the pre-transfer below and auto_worker's target). 0: SC2's ideal only. Unverified value.
+    # the pre-transfer below and auto_worker's target). 0: SC2's ideal only. Measured by
+    # scenario mineout (deviation 161): 250 keeps what mines the base out in about 4.6 min.
     minerals_per_worker: int = Field(default=250, ge=0)
     # A townhall being built with at most this many seconds left (from its build progress): a
     # base with more mineral workers than it needs sends the extra there, each when its walk
@@ -306,7 +307,8 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     placement_distance: int = Field(default=12, ge=1)
     # Steven, 2026-11-24: hold money as short as possible (deviation 97). Save up for a supply
     # building only when it can be paid within max_hold_s (0: always), at income_per_worker_s
-    # minerals a second per mining worker (unverified). Nothing is held once the worker is
+    # minerals a second per mining worker (scenario mineout: 0.90-0.93 with 1-2 on a field,
+    # 0.81 with 3). Nothing is held once the worker is
     # sent: SC2 takes the money when the build order is given (scenario money, 2026-11-24).
     max_hold_s: float = Field(default=4.0, ge=0.0)
     income_per_worker_s: float = Field(default=0.9, gt=0.0)

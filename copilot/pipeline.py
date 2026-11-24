@@ -159,6 +159,8 @@ class Copilot:
             (b.budget for b in self.behaviors.values() if isinstance(b, MacroBase)), None
         )
         self.holds: list[Hold] = []
+        # the snapshot of the last step (scenarios read the copilot's own numbers from it)
+        self.last_snapshot: Snapshot | None = None
 
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
@@ -289,6 +291,7 @@ class Copilot:
 
     def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
         """One pipeline step. `hotkeys`: action names pressed since the last step."""
+        self.last_snapshot = snap
         change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap)
         if change is not None:
             self.telemetry.emit(

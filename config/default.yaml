@@ -177,7 +177,9 @@ macro:
     balance_min_room: 4
     # Steven, 2026-11-24 ("主矿矿快干了，就把农民拖到副矿，不用补过多的农民"): SC2 counts 2 a
     # field however little is left in it; a base counts at most one mineral worker per this many
-    # minerals left (balancing, pre-transfer and auto_worker's target; 0: SC2's only). Unverified.
+    # minerals left (balancing, pre-transfer and auto_worker's target; 0: SC2's only). Measured
+    # (scenario mineout): SC2 still counts 2 for a field with 5 left; at 0.9 a second a worker,
+    # 250 keeps the workers that can mine the base out in about 4.6 minutes
     minerals_per_worker: 250
     # A townhall being built with at most this many seconds left: a base with more mineral
     # workers than it needs sends the extra there, each when its walk (straight line / speed
@@ -230,7 +232,7 @@ macro:
     # can be paid within max_hold_s (0: always); SC2 takes the money when the worker gets the
     # build order, so nothing is held after that. On screen while held: "Save 100: Pylon"
     max_hold_s: 4.0
-    income_per_worker_s: 0.9   # minerals a second per mining worker (unverified)
+    income_per_worker_s: 0.9   # minerals a second per mining worker (mineout: 0.90-0.93 at 1-2 a field)
     # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
 
   # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target
