@@ -31,7 +31,7 @@ from copilot.races.protoss import ProtossConfig
 from copilot.races.protoss_chrono import CHRONO, AutoChrono
 from copilot.races.protoss_coach import ProtossCoach
 from copilot.races.protoss_supply import ProtossSupply
-from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS, WarpTracker
+from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS, WarpTracker, unpowered
 from copilot.snapshot import OrderView, Snapshot, UnitView
 
 PROTOSS = get_race("protoss")
@@ -493,6 +493,9 @@ class FakeUnits(list[Any]):
     def ready(self) -> FakeUnits:
         return FakeUnits(u for u in self if u.build_progress >= 1.0)
 
+    def __call__(self, type_id: Any) -> FakeUnits:  # bot.structures(UnitTypeId.WARPGATE)
+        return FakeUnits(u for u in self if u.type_id.name == type_id.name)
+
 
 class FakeBot:
     """Just what the bot_query hooks read: own warp gates, units and nexuses, the game loop,
@@ -504,19 +507,20 @@ class FakeBot:
         units: list[Any] = (),  # type: ignore[assignment]
         nexuses: list[Any] = (),  # type: ignore[assignment]
     ) -> None:
-        self.gates = gates
+        self.structures = FakeUnits(gates)
         self.units = FakeUnits(units)
         self.townhalls = FakeUnits(nexuses)
         self.state = SimpleNamespace(game_loop=100)
         probe = SimpleNamespace(cost=SimpleNamespace(time=272))
         self.game_data = SimpleNamespace(units={UnitTypeId.PROBE.value: probe})
 
-    def structures(self, type_id: object) -> FakeUnits:
-        return FakeUnits(self.gates)
 
-
-def gate_unit(tag: int, progress: float = 1.0, powered: bool = True) -> SimpleNamespace:
-    return SimpleNamespace(tag=tag, build_progress=progress, is_powered=powered)
+def gate_unit(
+    tag: int, progress: float = 1.0, powered: bool = True, name: str = "WARPGATE"
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        tag=tag, build_progress=progress, is_powered=powered, type_id=SimpleNamespace(name=name)
+    )
 
 
 def warping(tag: int, name: str, progress: float = 0.1) -> SimpleNamespace:
@@ -638,3 +642,50 @@ def test_the_coach_supply_lines_say_pylon() -> None:
     blocked = replace(coach_snap(own, 40.0), supply_used=15, supply_cap=15)
     assert [r.text for r in coach.step(blocked, "off", "auto")] == ["卡人口！造水晶塔"]
     assert make_coach().step(blocked, "auto", "auto") == []  # auto_supply's on auto
+
+
+# ---------------------------------------------------------------- power (P9)
+
+
+def test_buildings_without_power_are_read_from_the_bot() -> None:
+    bot = FakeBot(
+        [
+            gate_unit(1, powered=False),
+            gate_unit(2, powered=False, name="CYBERNETICSCORE"),
+            gate_unit(3, name="GATEWAY"),
+            gate_unit(4, powered=False, name="NEXUS"),  # needs no power
+            gate_unit(5, progress=0.5, powered=False, name="GATEWAY"),  # not finished
+        ]
+    )
+    names = ["WARPGATE", "CYBERNETICSCORE", "GATEWAY", "NEXUS"]
+    assert unpowered(bot, names) == {1, 2}  # type: ignore[arg-type]
+    assert unpowered(bot, ["NEXUS", "PYLON"]) == set()  # type: ignore[arg-type]
+
+
+def test_chrono_skips_a_building_whose_pylon_died() -> None:
+    c = chrono()
+    core = building(300, "CYBERNETICSCORE", RESEARCH_WARPGATE)
+    training = nexus(orders=[OrderView(TRAIN_PROBE)])
+    bot = FakeBot([gate_unit(300, powered=False, name="CYBERNETICSCORE")])
+    asyncio.run(c.bot_query(bot))  # type: ignore[arg-type]
+    assert c.unpowered == {300}
+    assert [u.tag for u in c.targets(snapshot([training, core]))] == [100]
+    bot.structures[0].is_powered = True
+    asyncio.run(c.bot_query(bot))  # type: ignore[arg-type]
+    assert [u.tag for u in c.targets(snapshot([training, core]))] == [300, 100]
+
+
+def test_the_coach_does_not_call_an_unpowered_gateway_idle() -> None:
+    coach = make_coach()
+    gate = building(300, "GATEWAY")
+    base = [nexus(orders=[OrderView(TRAIN_PROBE)]), gate]
+    bot = FakeBot([gate_unit(300, powered=False, name="GATEWAY")])
+    asyncio.run(coach.bot_query(bot))  # type: ignore[arg-type]
+    assert coach.unpowered == {300}
+    coach.step(coach_snap(base, 1.0), "auto", "auto")
+    assert lines(coach, coach_snap(base, 4.5)) == []
+    bot.structures[0].is_powered = True
+    asyncio.run(coach.bot_query(bot))  # type: ignore[arg-type]
+    coach.step(coach_snap(base, 5.0), "auto", "auto")
+    (line,) = lines(coach, coach_snap(base, 8.5))
+    assert line.text == "传送门空闲：造狂热者"

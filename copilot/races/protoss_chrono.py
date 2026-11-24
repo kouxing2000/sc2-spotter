@@ -42,7 +42,7 @@ from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
-from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS, WARPGATE, WarpTracker
+from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS, WARPGATE, WarpTracker, unpowered
 from copilot.snapshot import Snapshot, UnitView
 
 if TYPE_CHECKING:
@@ -118,6 +118,7 @@ class AutoChrono(MacroBase):
         self._sent: dict[int, int] = {}  # target tag -> loop the copilot boosted it
         self._plan: dict[int, int] = {}  # nexus tag -> target tag, this step's triggers
         self.finishing: set[int] = set()  # nexuses whose probe is about done (bot_query)
+        self.unpowered: set[int] = set()  # targets whose pylon is gone (bot_query): no boost
         self.guard_loops = seconds_to_loops(cfg.finish_guard_s)
         self._probe_loops: float | None = None  # a probe's build time, from the game data
 
@@ -169,6 +170,7 @@ class AutoChrono(MacroBase):
             and snap.alive(u.tag)
             and BOOSTED not in u.buffs
             and u.tag not in self._sent
+            and u.tag not in self.unpowered
             and self.busy(u)
         ]
         return sorted(found, key=lambda u: (self.rank[u.type_name], u.tag))
@@ -212,10 +214,12 @@ class AutoChrono(MacroBase):
 
     async def bot_query(self, bot: BotAI) -> None:
         """Read-only, no request: count warp-ins (when warp gates are targets; WarpTracker),
+        note targets without power (no boost for a building that makes nothing),
         and which nexuses' probes are about done (the next step's casters skip them).
         """
         if WARPGATE in self.rank:
             await self.warps.query(bot)
+        self.unpowered = unpowered(bot, self.rank)
         if self._probe_loops is None:
             data = bot.game_data.units.get(UnitTypeId.PROBE.value)
             self._probe_loops = float(data.cost.time or 272.0) if data is not None else 272.0

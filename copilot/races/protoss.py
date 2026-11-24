@@ -10,7 +10,8 @@ Macro (`macro_behaviors`):
   auto_supply   the shared one with `builder_stays=False`: a probe places a pylon in the main
                 (away from the ramp and the mineral line, as Terran's depots) and its lease ends
                 once the order is taken; restore "prior" sends it back to mining. Subclassed
-                (copilot/races/protoss_supply.py): the opening pylon gets its minerals first
+                (copilot/races/protoss_supply.py): the opening pylon gets its minerals first,
+                and the pylons spread out with room for gateways (protoss_placement.py)
   auto_worker   shared: a nexus trains probes up to the worker target (NEXUSTRAIN_PROBE)
   auto_chrono   Protoss only (copilot/races/protoss_chrono.py): Chrono Boost on busy buildings
 No auto_repair: probes cannot repair (`!repair` says the race has none).
@@ -31,6 +32,7 @@ from copilot.config import RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.protoss_chrono import AutoChrono, AutoChronoConfig
 from copilot.races.protoss_coach import ProtossCoach
+from copilot.races.protoss_placement import PylonPlacementConfig
 from copilot.races.protoss_supply import ProtossSupply
 from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS
 
@@ -52,6 +54,8 @@ class ProtossConfig(RaceConfig):
     # The opening pylon gets its minerals first once supply left is this low (0: off);
     # copilot/races/protoss_supply.py (Steven: "supply block should be avoided as much as possible")
     pylon_save_supply_left: int = Field(default=2, ge=0)
+    # Where auto_supply's pylons go: spread out, room for gateways (protoss_placement.py)
+    pylon_placement: PylonPlacementConfig = PylonPlacementConfig()
 
     @field_validator("warpgate_cooldowns")
     @classmethod
@@ -71,7 +75,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     settings = cfg.races.get(race.name)
     protoss = settings if isinstance(settings, ProtossConfig) else ProtossConfig()
     return [
-        ProtossSupply(m.auto_supply, race, protoss.pylon_save_supply_left),
+        ProtossSupply(m.auto_supply, race, protoss.pylon_save_supply_left, protoss.pylon_placement),
         IdleWorker(m.idle_worker, race),
         AutoWorker(m.auto_worker, race),
         AutoChrono(protoss.auto_chrono, race, protoss.warpgate_cooldowns),

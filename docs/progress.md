@@ -2707,3 +2707,13 @@ Steven（原话）："想更多的办法去缩短测试时间，我们不能容�
 - `scenario macro`，上限临时设成 20 秒（平常约 35 秒）：墙钟 21.3 秒时离开游戏（游戏时间 43.8 秒），结果 FAIL，错误是上限那句；命令返回后锁放开了，没有残留的 SC2。第一次跑时错误显示的是 burnysc2 后来的 “Not in a game”，已改成上限那句优先。
 - `scenario banelings --compare --trials 3`：一局里 6 次试验，24 秒。
 - `autotest --race terran --vs zerg`（realtime，当时 startup_s 30）：打印 “playing 2.5 min”，150 秒离开，PASS（p95 1.7 ms，4 分钟的检查点跳过），整条命令 173 秒；之后改成 40 秒、2.3 分钟（见上）。
+
+## 神族的水晶塔分散放（2026-11-23 晚上，神族会话）
+
+Steven（睡前）："神族的农民造水晶塔的时候，要记得把它放得分散一点，不要挤在一起，否则兵营不好造"。细节、场景和数字在 `docs/races/protoss.md` 的“水晶塔分散放”（P12）。
+
+- 共用的放法搬进 `CopilotBot.default_supply_spot`，行为不变（人族的补给站照旧）。`_answer_placement` 多了一个种族钩子：auto_supply 有异步的 `find_spot(bot, near)` 就用它。神族的 `ProtossSupply.find_spot` 用 `copilot/races/protoss_placement.py`：主矿高地上、彼此隔 6 格（主矿满了按 1 格降到 4）、不贴建筑、离开矿区和采气的路、离开斜坡、供电范围里能放下 2 个传送门；一次批量 `can_place` 确认；都不行再 packed，最后才用共用的放法。只读查询，不发指令。
+- 赛后摘要：`Copilot.summary()` 多一个 `placement`（auto_supply 有 `placement_summary` 才有，人族、虫族是 None），`format_summary` 多一行 `pylon spots: ...`。
+- 场景 `copilot scenario protoss_pylons [--compare]`。
+
+100. **神族的水晶塔分散放**：设计里补给建筑只有一个放法（第 5 节 auto_supply：主矿里、离开斜坡和矿区）。神族改成上面的规则（配置 `races.protoss.pylon_placement`，`enabled: false` 回到原来的放法）；只管副驾自己放的水晶塔。共用代码只多了放置钩子和摘要里的一行。

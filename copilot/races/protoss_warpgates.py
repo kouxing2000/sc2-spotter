@@ -47,6 +47,21 @@ DEFAULT_COOLDOWNS = {
     "HIGHTEMPLAR": 32.0,
     "DARKTEMPLAR": 32.0,
 }
+# Protoss buildings that work without a pylon's power
+NO_POWER_NEEDED = frozenset(
+    {"NEXUS", "PYLON", "PYLONOVERCHARGED", "ASSIMILATOR", "ASSIMILATORRICH"}
+)
+
+
+def unpowered(bot: BotAI, names: Iterable[str]) -> set[int]:
+    """Finished own buildings of these types that need power and have none (their pylon died):
+    they make nothing, so auto_chrono does not boost them and the coach does not call them idle
+    (docs/races/protoss.md P9). Read-only: the bot's own units, no request. The Snapshot has no
+    power, so the owners read it here, through their `bot_query` (one step behind)."""
+    wanted = set(names) - NO_POWER_NEEDED
+    if not wanted:
+        return set()
+    return {s.tag for s in bot.structures.ready if s.type_id.name in wanted and not s.is_powered}
 
 
 class WarpTracker:

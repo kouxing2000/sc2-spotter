@@ -531,8 +531,11 @@ class Copilot:
         rejections: dict[str, dict[str, int]] = {}
         for (behavior, rule), count in sorted(self.manager.rejections.items()):
             rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
+        # Race hook: an auto_supply that picks its own spots sums them up (Protoss pylons)
+        placement = getattr(self.behaviors.get("auto_supply"), "placement_summary", None)
         return self.stats.summary(
             {
+                "placement": placement() if placement is not None else None,
                 "ledger": self.ledger.stats.as_dict(),
                 "rejections_by_rule": rejections,
                 "auto_supply_mode": self.switches.mode("auto_supply"),

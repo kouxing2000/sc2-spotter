@@ -86,6 +86,10 @@ macro:
   auto_supply:
     label: AI-pylon
     lead_s: 22.0             # order to supply: an 18 s pylon (unverified) + walking
+    # The opening's pylons one supply earlier than the shared 3: with chrono'd probes and the
+    # first gateway units, 3 supply went in 19-21 s at 20/23, about an 18 s pylon plus the walk;
+    # protoss_build blocked 1.1-1.9 s at 23/23 in 3 of 3 runs with spread pylons (P13)
+    early_supply_left: 4
   auto_worker:
     label: AI-probe
     min_minerals: 50         # a probe's cost (unverified)
@@ -135,6 +139,25 @@ warpgate_cooldowns: { ZEALOT: 20.0, ADEPT: 20.0, STALKER: 23.0, SENTRY: 23.0, HI
 # for the pylon (Steven, 2026-11-23: "supply block should be avoided as much as possible";
 # copilot/races/protoss_supply.py). 0: off (the shared rule: the pylon when it can be paid).
 pylon_save_supply_left: 2
+
+# Where auto_supply's pylons go (Steven, 2026-11-23: "要记得把它放得分散一点，不要挤在一起，否则兵营
+# 不好造"): spread out, each with room for gateways in its field (copilot/races/protoss_placement.py,
+# deviation 100). Only the copilot's pylons; yours stay where you put them. enabled: false gives the
+# shared placement (each pylon next to the last, as Terran's depots).
+pylon_placement:
+  enabled: true
+  min_spacing: 6.0           # center to center, from every other pylon (yours too)
+  min_spacing_floor: 4.0     # the main full at 6 (Simple64: after 5-6): down to this, 1 at a time
+  power_radius: 6.5          # until the API reports one (power_sources); unverified
+  gateway_slots: 2           # free 3x3 spots for a gateway in the new pylon's field
+  structure_gap: 1           # free cells between the pylon and any building
+  mining_clearance: 2.5      # from each nexus-to-mineral/geyser line: the mineral line, gas paths
+  ramp_clearance: 4.0        # from the main ramp and its approach
+  ramp_approach: 5.0         # the approach: this far past the ramp's top, into the main
+  search_radius: 14          # around the depot search point (auto_supply base_offset)
+  verify: 8                  # nearest spots checked with the game in one placement query
+  spot_tries: 2              # a spot given this often and never built is skipped
+  shared_first: true         # the first pylon where the shared rule puts it (the tuned opening)
 
 # copilot autotest: leases each Protoss behavior must take in a game (calibration in
 # docs/races/protoss.md). The supply block uses the shared limit (8 s): with the opening pylon
