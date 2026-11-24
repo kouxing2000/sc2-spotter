@@ -3041,3 +3041,10 @@ Steven（原话）："我想问我们现在有没有一种机制，比如主矿�
 - 提前派只派“多出来的”。主矿 16/16、不多的时候不派，新基地靠造好以后补和平衡；职业玩家在新基地造好前先多造几个农民，副驾现在不这么做（auto_worker 不把在造的基地算进目标）。要不要这样，是 Steven 的选择。
 - 人族农民被拉走、建造停了以后，已经派过去在等的会回去采矿；建造又开始了会再派。
 - 走过去的时间按直线估；斜坡多的地图上可能晚到几秒。
+
+## 虫族：快挖完的基地不补工蜂（2026-11-24，虫族会话）
+
+- 主会话转来：Steven 的农民调度的最后一块，虫族的工蜂按 Phase 1 的 need 算（34048f9，偏差 98）。合并了 34048f9：只有 `docs/progress.md` 冲突（两边都加在最后），两边都留。
+- `LarvaDrones.target`（`copilot/races/zerg_macro.py`）每个造好的孵化场按 `self.bases.need(snap, h)` 算，气矿照旧。Phase 1 写的改法和代码对得上（registry 给每个运营行为同一个 `BaseMinerals`，虫族的也是）。细节和数字在 `docs/races/zerg.md` 的 Z23：`drain --race zerg` PASS；`minerals_per_worker: 1000` 再跑一次，满的主矿 need 11 时开局不造工蜂（250 时造 1 只）。
+
+131. **虫族的工蜂目标在 need 是 0 时不退回 per_base**（Z23）：共用的 auto_worker 在所有主基地的 need 加起来是 0 时退回“每基地 per_base 个”（本来是给测试里 SC2 没有数的情况用的），一个挖完了、SC2 还说 16 的基地就会被算成 16。虫族只在 SC2 的 ideal 全是 0 时退回。共用的要不要也这样改，交给主会话（`copilot/macro/auto_worker.py` 的 `target`：判断退路用 `ideal_harvesters` 的和，不用 need 的和）。
