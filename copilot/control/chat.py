@@ -29,6 +29,7 @@ BEHAVIOR_WORDS = {
     "retreat": "low_hp_retreat",
     "blink": "blink_back",
     "join": "auto_join",
+    "kite": "kite",
 }
 ON_OFF = {"on": True, "off": False}
 MACRO_WORDS = {

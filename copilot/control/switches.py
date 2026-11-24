@@ -16,6 +16,7 @@ BEHAVIOR_IDS: tuple[str, ...] = (
     "low_hp_retreat",
     "blink_back",
     "auto_join",
+    "kite",
 )
 MACRO_IDS: tuple[str, ...] = (
     "idle_worker",

@@ -39,6 +39,7 @@ class BehaviorBase:
     id: str = ""
     macro: bool = False  # auto-macro behaviors: own lease cap, off/remind/auto mode
     structures: bool = False  # leases buildings (auto_worker), not units
+    in_army_share: bool = True  # its leases count in rule 5's army share (kite: army_share)
 
     def __init__(self, cfg: BehaviorConfig) -> None:
         self.cfg = cfg
@@ -70,4 +71,5 @@ class BehaviorBase:
             reason=reason,
             macro=self.macro,
             structure=self.structures,
+            share=self.in_army_share,
         )

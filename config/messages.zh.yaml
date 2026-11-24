@@ -46,6 +46,7 @@ names:
   low_hp_retreat: 后撤
   blink_back: 闪烁
   auto_join: 参战
+  kite: 放风筝
   idle_worker: 空闲农民
   auto_repair: 自动修理
   auto_supply: 自动补给站

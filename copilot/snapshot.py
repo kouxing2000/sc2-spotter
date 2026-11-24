@@ -24,6 +24,9 @@ Point = tuple[float, float]
 # (`non_army`: army_count for rule 5, auto_group, auto_join, low_hp_retreat) and of the
 # opponent's (`enemy_non_army`). Names checked in tests.
 NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
+# Enemy structures that defend but have no weapon of their own in the game data: a bunker
+# shoots with the marines inside (kite keeps out of its range, `behaviors.kite.bunker_range`)
+DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
 
 
 def distance(a: Point, b: Point) -> float:
@@ -58,6 +61,12 @@ class UnitView:
     ideal_harvesters: int = 0
     is_carrying: bool = False  # a worker carrying minerals or gas
     is_mechanical: bool = False
+    # own units: game loops until the weapon can fire again (0: ready; -1: it has no weapon);
+    # 0 for enemies (the observation gives it for own units). kite (deviation 93).
+    weapon_cooldown: float = 0.0
+    # movement speed from the game data, in map units per game second at "faster" (the data's
+    # "normal" speed x 1.4); no upgrades, buffs or creep (kite measures the enemy's as it moves)
+    speed: float = 0.0
     health_max: float = 0.0
     energy: float = 0.0  # casters (orbital command): the coach's energy_ready
     addon: str | None = None  # own barracks/factory/starport: "TECHLAB", "REACTOR" or None
@@ -139,6 +148,8 @@ class Snapshot:
     time: float  # game seconds
     own: Mapping[int, UnitView]  # own units and structures by tag
     enemies: tuple[UnitView, ...] = ()  # visible enemy units (not structures)
+    # visible enemy structures that shoot ground (a cannon, a spine, a planetary) and bunkers
+    enemy_defense: tuple[UnitView, ...] = ()
     enemy_prev: Mapping[int, Point] = field(default_factory=dict)  # positions one step ago
     positions: Mapping[int, Point] = field(default_factory=dict)  # every visible unit, any owner
     effects: tuple[EffectView, ...] = ()
@@ -320,7 +331,8 @@ def _addon(unit: Unit) -> str | None:
 
 # unit type id -> (type name, is_structure, is_mechanical, ground range or 0): game data, the
 # same for every unit of the type (burnysc2 works them out again for each Unit object)
-TypeFacts = dict[int, tuple[str, bool, bool, float]]
+TypeFacts = dict[int, tuple[str, bool, bool, float, bool, float]]
+FASTER = 1.4  # burnysc2 Unit.movement_speed is at game speed "normal": x 1.4 for "faster"
 
 
 def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
@@ -332,9 +344,17 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
     fact = facts.get(p.unit_type)
     if fact is None:
         ground = float(unit.ground_range) if unit.can_attack_ground else 0.0
-        fact = (unit.type_id.name, unit.is_structure, unit.is_mechanical, ground)
+        speed = float(unit.movement_speed) * FASTER
+        fact = (
+            unit.type_id.name,
+            unit.is_structure,
+            unit.is_mechanical,
+            ground,
+            bool(unit.can_attack),
+            speed,
+        )
         facts[p.unit_type] = fact
-    name, structure, mechanical, ground_range = fact
+    name, structure, mechanical, ground_range, can_attack, speed = fact
     ids = _ids()
     buff_ids = p.buff_ids
     buffed = len(buff_ids) > 0  # most units have none: membership in a proto list is slow
@@ -361,6 +381,8 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         ideal_harvesters=p.ideal_harvesters if own and structure else 0,
         is_carrying=own and buffed and not ids.carrying.isdisjoint(buff_ids),
         is_mechanical=mechanical,
+        weapon_cooldown=(p.weapon_cooldown if can_attack else -1.0) if own else 0.0,
+        speed=speed,
         health_max=health_max,
         energy=p.energy if own else 0.0,
         addon=_addon(unit) if own and structure and p.add_on_tag else None,
@@ -393,6 +415,8 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         ideal_harvesters=unit.ideal_harvesters if own and unit.is_structure else 0,
         is_carrying=own and unit.is_carrying_resource,
         is_mechanical=unit.is_mechanical,
+        weapon_cooldown=float(unit.weapon_cooldown) if own else 0.0,
+        speed=float(unit.movement_speed) * FASTER,
         health_max=unit.health_max,
         energy=unit.energy if own else 0.0,
         addon=_addon(unit) if own else None,
@@ -431,6 +455,11 @@ class SnapshotBuilder:
         view = self.view
         own = {u.tag: view(u, True) for u in bot.all_own_units}
         enemies = tuple(view(u, False) for u in bot.enemy_units)
+        defense = tuple(
+            v
+            for u in bot.enemy_structures
+            if (v := view(u, False)).ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON
+        )
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}
         state = bot.state
@@ -455,6 +484,7 @@ class SnapshotBuilder:
             time=bot.time,
             own=own,
             enemies=enemies,
+            enemy_defense=defense,
             enemy_prev=prev,
             positions={u.tag: (u.position.x, u.position.y) for u in bot.all_units},
             effects=effects,
