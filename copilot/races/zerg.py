@@ -48,7 +48,8 @@ def settings_of(cfg: Config) -> ZergSettings:
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     """auto_inject, auto_queens, auto_creep, auto_supply (overlords), auto_worker (drones),
     idle_worker; no auto_repair. auto_supply and auto_worker share the step's larva
-    (zerg_macro.Larva); the three queen behaviors share the queens' roles (QueenRoles)."""
+    (zerg_macro.Larva), auto_queens and auto_worker the step's supply (the same object); the
+    three queen behaviors share the queens' roles (QueenRoles)."""
     from copilot.macro.idle_worker import IdleWorker
     from copilot.races.zerg_creep import AutoCreep
     from copilot.races.zerg_macro import AutoInject, Larva, LarvaDrones, LarvaOverlords, QueenRoles
@@ -62,7 +63,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         IdleWorker(m.idle_worker, race),
         LarvaDrones(m.auto_worker, race, zerg.larva, larva),
         AutoInject(zerg.auto_inject, race, roles),
-        AutoQueens(zerg.auto_queens, race, roles),
+        AutoQueens(zerg.auto_queens, race, roles, larva),
         AutoCreep(zerg.auto_creep, race, roles),
     ]
 

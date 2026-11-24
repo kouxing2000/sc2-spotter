@@ -95,16 +95,30 @@ class Larva:
     that step. Larva comes from the hatchery with the most larva first: SC2 stops a hatchery's
     natural larva at 3 (unverified), so using those keeps every hatchery spawning. A larva in a
     command of yours within the behavior's min_human_quiet_ms is not offered at all: the lease
-    manager would refuse it (rule 4) every step while other larva are free (review, 2026-11-23)."""
+    manager would refuse it (rule 4) every step while other larva are free (review, 2026-11-23).
+
+    The supply they take in the step, too: auto_queens (priority 28) claims a queen's 2 before
+    auto_worker (25) counts what is left for drones (zerg_cocontrol 2026-11-23: two queens and
+    two drones were ordered against 4 supply left; the game dropped the drones)."""
 
     def __init__(self) -> None:
         self._loop = -1
         self._claimed: set[int] = set()
+        self._supply = 0.0  # supply claimed this step
         self._human: dict[int, int] = {}  # larva tag -> loop of your last command to it
 
     def _start(self, snap: Snapshot) -> None:
         if snap.loop != self._loop:
-            self._loop, self._claimed = snap.loop, set()
+            self._loop, self._claimed, self._supply = snap.loop, set(), 0.0
+
+    def supply_left(self, snap: Snapshot) -> float:
+        """Supply left after what was claimed this step."""
+        self._start(snap)
+        return snap.supply_left - self._supply
+
+    def claim_supply(self, snap: Snapshot, amount: float) -> None:
+        self._start(snap)
+        self._supply += amount
 
     def note_human(self, tag: int, loop: int) -> None:
         self._human[tag] = loop
@@ -282,7 +296,8 @@ class LarvaDrones(MacroBase):
         return self.larva_cfg.share if pool else self.larva_cfg.opening_share
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        if snap.loop < self.paused_until or snap.supply_left < 1:
+        supply = self.larva.supply_left(snap)  # after the queens ordered this step
+        if snap.loop < self.paused_until or supply < 1:
             return []
         coming = self.morphs.coming(snap)
         target = self.target(snap)
@@ -293,7 +308,7 @@ class LarvaDrones(MacroBase):
         affordable = self.budget.left(snap, self.id)[0] // cost  # after auto_supply's (Budget)
         quiet = self.cfg.min_human_quiet_loops
         free = self.larva.free(snap, self.race.townhalls, quiet, room_first=True)
-        limit = min(missing, affordable, int(snap.supply_left), len(free))
+        limit = min(missing, affordable, int(supply), len(free))
         # Z2: drone eggs (with this one) <= share x (larva + eggs): the rest is yours
         pool = len(self.larva.all(snap)) + own_count(snap, EGG)
         allowed = self.share(snap) * pool
@@ -303,6 +318,7 @@ class LarvaDrones(MacroBase):
         picked = free[:count]
         for u in picked:
             self.larva.claim(snap, u.tag)
+        self.larva.claim_supply(snap, count)
         self.budget.take(snap, self.id, count * cost)
         reason = f"{missing} drones short of {target}"
         return [self.request(u.tag, reason=reason) for u in picked]

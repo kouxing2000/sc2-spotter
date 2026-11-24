@@ -294,6 +294,19 @@ def test_an_inject_queen_is_saved_for_a_creep_queen_is_not() -> None:
     assert sent_with(sent, DRONE) and trained(sent) == []
 
 
+def test_queens_and_drones_share_the_step_supply() -> None:
+    """zerg_cocontrol 2026-11-23: two queens and two drones against 4 supply left; the game
+    dropped the drones. The queens claim theirs first, the drones get what is left."""
+    larva = [unit(t, "LARVA", (50.0 + 0.1 * i, 48.0)) for i, t in enumerate((10, 11, 12))]
+    mining = (order(GATHER, target=MINERAL),)
+    drones = [unit(100 + i, "DRONE", (46.0, 50.0), orders=mining) for i in range(12)]
+    game = queens_game(hatchery(1), hatchery(5, NATURAL), pool(), *larva, *drones, minerals=2000)
+    game.supply = (21, 26)  # 5 left: two queens (4), then one drone
+    _, sent = game.tick()
+    assert trained(sent) == [1, 5]
+    assert len(sent_with(sent, DRONE)) == 1
+
+
 def test_a_hatchery_you_commanded_trains_no_queen_for_a_while() -> None:
     game = queens_game(hatchery(), pool())
     game.human_command(AbilityId.RALLY_HATCHERY_UNITS.value, [1], (40.0, 40.0))

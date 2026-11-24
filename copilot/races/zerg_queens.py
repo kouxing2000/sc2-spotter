@@ -11,7 +11,8 @@ queen cannot), then by tag. One queen per hatchery at a time, nothing queued.
 
 Minerals: through the shared Budget, after auto_supply (priority 30) and before auto_worker's
 drones (25). A missing inject queen is saved for, as an overlord is (Z3: `save_for_inject`); a
-creep queen only comes from minerals nobody else holds this step. Supply: a queen's 2.
+creep queen only comes from minerals nobody else holds this step. Supply: a queen's 2, claimed
+for the step (zerg_macro.Larva), so auto_worker's drones only count the supply left after it.
 
 You: a hatchery you commanded (a cancel, a rally, a lair) trains no queen for `human_hold_s`
 (20 s), beyond rule 4's min_human_quiet_ms; your own queens count like the copilot's.
@@ -38,6 +39,7 @@ from copilot.races.zerg_macro import (
     ORDER_SETTLE_S,
     QUEENS,
     SPAWNING_POOL,
+    Larva,
     QueenRoles,
     finished,
     own_count,
@@ -53,10 +55,18 @@ class AutoQueens(MacroBase):
     id = "auto_queens"
     structures = True  # it leases hatcheries
 
-    def __init__(self, cfg: AutoQueensConfig, race: RaceProfile, roles: QueenRoles) -> None:
+    def __init__(
+        self,
+        cfg: AutoQueensConfig,
+        race: RaceProfile,
+        roles: QueenRoles,
+        larva: Larva | None = None,
+    ) -> None:
+        """`larva`: the step's claims shared with auto_worker (the supply a queen takes)."""
         super().__init__(cfg, race)
         self.queens_cfg = cfg
         self.roles = roles
+        self.larva = larva or Larva()
         self.unit_types = race.townhalls
         self.hold_loops = seconds_to_loops(cfg.human_hold_s)
         self._sent: dict[int, int] = {}  # hatchery tag -> loop a queen was ordered there
@@ -116,7 +126,8 @@ class AutoQueens(MacroBase):
         target = self.last_target = self.target(snap)
         count = self.count(snap)
         missing = target - count
-        if missing <= 0 or snap.supply_left < c.supply:
+        supply = self.larva.supply_left(snap)
+        if missing <= 0 or supply < c.supply:
             return []
         trainers = self.trainers(snap)
         if not trainers:
@@ -125,11 +136,12 @@ class AutoQueens(MacroBase):
         halls = len(finished(snap, self.race.townhalls))
         if c.save_for_inject and count < c.per_hatchery * halls:
             self.budget.take(snap, self.id, max(0, min(c.cost, have)))  # saved for (Z3)
-        by_supply = int(snap.supply_left // c.supply) if c.supply > 0 else missing
+        by_supply = int(supply // c.supply) if c.supply > 0 else missing
         n = max(0, min(missing, have // c.cost, by_supply, len(trainers)))
         if n == 0:
             return []
         self.budget.take(snap, self.id, n * c.cost)
+        self.larva.claim_supply(snap, n * c.supply)  # drones get what is left (Larva)
         reason = f"{count} queens of {target}"
         return [self.request(h.tag, reason=reason) for h in trainers[:n]]
 
