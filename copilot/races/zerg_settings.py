@@ -9,7 +9,10 @@
   auto_queens  queens from the hatcheries: one inject queen per hatchery plus `creep_queens`
                (Steven, 2026-11-23: inject queens and creep queens)
   auto_creep   creep queens put creep tumors toward the next bases and the front, and each
-               tumor spreads once
+               tumor spreads once; inject queens' spare energy; creep queens walk back home
+  supply_warn  the coach's "补领主" while auto_supply is on auto, when it could not
+  early_overlords  auto_supply's overlords earlier when your units take the larva
+  larva_short  the coach's "build a hatchery" when larva runs short
 
 The shared behaviors' numbers for Zerg (an overlord's lead time, the labels) are zerg.yaml's
 `macro:` overrides; those keys are the shared ones (copilot.config.MacroConfig).
@@ -117,6 +120,65 @@ class AutoCreepConfig(MacroBehaviorConfig):
     # (yours, or one the copilot did not see): it is not asked about again
     spent_after_s: float = Field(default=60.0, gt=0.0)
     sample_every_s: float = Field(default=30.0, gt=0.0)  # the summary's creep samples
+    # Steven, 2026-11-24 ("Yes, those three"): an inject queen with spare energy puts a tumor
+    # on her own hatchery's creep: only from inject_min_energy (50: 25 stays for the next
+    # inject), within inject_reach of her hatchery, and only while her hatchery's inject has
+    # at least inject_margin_s left (an inject lasts inject_s, unverified)
+    inject_queens: bool = True
+    inject_min_energy: float = Field(default=50.0, ge=0.0)
+    inject_reach: float = Field(default=8.5, gt=0.0)  # she stays in auto_inject's 10 of it
+    inject_s: float = Field(default=29.0, gt=0.0)
+    inject_margin_s: float = Field(default=8.0, ge=0.0)
+    # ...and a creep queen waiting for energy (or with no spot) walks back to home_distance
+    # from the nearest hatchery when she is further than home_distance + home_slack (so she
+    # is not left at the creep edge); an inject queen after her spare tumor, to her own
+    home: bool = True
+    home_distance: float = Field(default=4.0, ge=0.0)
+    home_slack: float = Field(default=4.0, ge=0.0)
+
+
+class SupplyWarnConfig(_Strict):
+    """Steven, 2026-11-24: "补领主" while auto_supply is on auto, when your money or larva went
+    to your own units and the copilot could not make the overlord (the coach,
+    copilot/races/zerg_coach.py). Never while an overlord is on the way. The lines, cooldowns
+    and priorities are the coach's supply_blocked and supply_soon."""
+
+    enabled: bool = True
+    starved_s: float = Field(default=3.0, ge=0.0)  # short, nothing coming, this long
+    # supply_soon: from this cap on (the 13 overlord is left alone), at this supply left or less,
+    # while supply rose in the last rising_s (something is being made)
+    from_cap: int = Field(default=15, ge=0)
+    supply_left: int = Field(default=2, ge=0)
+    rising_s: float = Field(default=15.0, gt=0.0)
+
+
+class EarlyOverlordsConfig(_Strict):
+    """Steven, 2026-11-24 ("让虫族会话也提前补领主"): auto_supply on auto, after the opening, when
+    at most `scarce_larva` larva are idle (your units take the rest), an overlord the lead rule
+    would want within `extra_lead_s` more is morphed now, and its minerals are held until a
+    larva is there, so your next unit does not take the last larva first (Z19)."""
+
+    enabled: bool = True
+    scarce_larva: int = Field(default=1, ge=0)
+    # about a hatchery's next natural larva (11 s, unverified)
+    extra_lead_s: float = Field(default=12.0, ge=0.0)
+
+
+class LarvaShortConfig(_Strict):
+    """Steven, 2026-11-24 ("虫卵不够是不是会提醒补基地"): the coach's idle_production also says to
+    build a hatchery when, over the last `short_s`, on average at most `max_idle_per_hatchery`
+    larva were idle per finished hatchery (your units take it as fast as it hatches), with at
+    least `min_minerals` banked, every inject on time (a late inject is said instead), not
+    supply blocked (overlords first), under 200 supply, and no hatchery on the way. A free base
+    within `expand_within` of a hatchery of yours, nearer to you than to the enemy, with no
+    enemy within `safe_distance` of it, is named; else a hatchery at home (Z20)."""
+
+    enabled: bool = True
+    short_s: float = Field(default=20.0, gt=0.0)
+    max_idle_per_hatchery: float = Field(default=0.5, ge=0.0)
+    min_minerals: int = Field(default=300, ge=0)  # a hatchery's cost (unverified)
+    expand_within: float = Field(default=40.0, ge=0.0)
+    safe_distance: float = Field(default=15.0, ge=0.0)
 
 
 class ZergSettings(RaceConfig):
@@ -126,3 +188,6 @@ class ZergSettings(RaceConfig):
     auto_inject: AutoInjectConfig = AutoInjectConfig()
     auto_queens: AutoQueensConfig = AutoQueensConfig()
     auto_creep: AutoCreepConfig = AutoCreepConfig()
+    supply_warn: SupplyWarnConfig = SupplyWarnConfig()
+    early_overlords: EarlyOverlordsConfig = EarlyOverlordsConfig()
+    larva_short: LarvaShortConfig = LarvaShortConfig()

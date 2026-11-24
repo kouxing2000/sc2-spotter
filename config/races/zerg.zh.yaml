@@ -35,4 +35,7 @@ reminders:
   supply_blocked: 卡人口！补领主
   idle_production: "幼虫攒满了：造{unit}"   # larva piling up (zerg_coach.py)
   queens_short: 补女王                       # auto_queens on remind (zerg_queens.py)
+  # larva runs short with money banked (zerg_coach.py, larva_short; Steven 2026-11-24)
+  larva_short_expand: 幼虫不够了，去分矿补个孵化场
+  larva_short_home: 幼虫不够了，家里补个孵化场
   creep_ready: 可以铺军毯                    # auto_creep on remind (zerg_creep.py)

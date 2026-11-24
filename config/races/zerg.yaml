@@ -81,6 +81,10 @@ macro:
     late_from_cap: 15
     # lead_s stays the shared 25 s: an overlord egg takes 18 s (unverified), but a larva may
     # not be free at once (a hatchery makes one every 11 s, unverified)
+    # Z21: save for an overlord only when its 100 is there within 10 s (shared: 4 s). The 13
+    # overlord is saved for from 13/14 with about 9 s to go (12 drones); at 4 s the 14th drone
+    # would take the money first and 14/14 would wait about 25 s instead of 13 s.
+    max_hold_s: 10.0
   auto_worker:
     label: AI-drone
 
@@ -147,6 +151,37 @@ auto_creep:
   keep_off_structure: 1.5    # beyond a building's radius
   safe_distance: 10.0        # no enemy this close to the queen or the spot
   human_hold_s: 20.0         # a queen you ordered is yours this long (a tumor/inject order: no)
+  # Steven, 2026-11-24 ("Yes, those three"), Z16, Z17:
+  inject_queens: true        # an inject queen's spare energy makes a tumor on her own creep...
+  inject_min_energy: 50      # ...only from 50 energy: 25 stays for the next inject
+  inject_reach: 8.5          # ...within 8.5 of her hatchery (she stays in auto_inject's 10)
+  inject_s: 29.0             # an inject lasts this long (unverified)
+  inject_margin_s: 8.0       # ...and only while her hatchery's inject has 8 s or more left
+  home: true                 # a creep queen waiting for energy walks back near a hatchery
+  home_distance: 4.0         # to 4 from the nearest hatchery, on her side
+  home_slack: 4.0            # when she is further than 4 + 4 = 8 from it
+
+# Z18 (Steven, 2026-11-24): the coach says 补领主 while auto_supply is on auto when the copilot
+# could not make the overlord (your money or larva went to your own units): blocked, or 2 supply
+# left from cap 15 while you make things, with no overlord on the way for 3 s.
+supply_warn: { enabled: true, starved_s: 3.0, from_cap: 15, supply_left: 2, rising_s: 15.0 }
+
+# Z19 (Steven, 2026-11-24, "让虫族会话也提前补领主"): auto_supply on auto, after the opening, with
+# at most 1 idle larva (your units take the rest): an overlord the lead rule (lead_s 25) would
+# want within 12 s more is morphed now (its minerals held until a larva is there).
+early_overlords: { enabled: true, scarce_larva: 1, extra_lead_s: 12.0 }
+
+# Z20 (Steven, 2026-11-24, "虫卵不够是不是会提醒补基地"): the coach says to build a hatchery when,
+# over 20 s, 0.5 or fewer larva sat idle per hatchery on average, with 300 minerals banked,
+# injects on time, not blocked: at a
+# free base within 40 of one of yours with no enemy within 15, else at home.
+larva_short:
+  enabled: true
+  short_s: 20.0
+  max_idle_per_hatchery: 0.5  # on average over short_s: your units take larva as it hatches
+  min_minerals: 300
+  expand_within: 40.0
+  safe_distance: 15.0
 
 # Z6: inject, overlords, drones (several larva in one step after an inject) and idle drones want
 # macro leases at the same time; the shared cap is 2. Z13: queens, creep queens and tumors too.

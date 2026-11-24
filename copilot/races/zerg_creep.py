@@ -20,15 +20,29 @@ radius, `min_gap` of another tumor or spot, `safe_distance` of an enemy, or furt
 a goal; a tumor that finds none is tried again every RETRY_S, MAX_FAILS times, then left.
 When every goal is reached, nothing is placed (the energy stays for injects and transfusions).
 
-How: a queen's lease sends BUILD_CREEPTUMOR_QUEEN at the spot once; done when a tumor stands
-there, or her order was shown and is gone, or it never showed within ORDER_SETTLE_S. Your group
-order to the walking queen keeps the lease and the tumor is sent again (as auto_inject). A
-tumor's lease sends BUILD_CREEPTUMOR_TUMOR once and is done on the next step; the tumor is
-spent then (one spread each), unless the game refused it (then tried again later).
+Steven, 2026-11-24 ("Yes, those three"), two more jobs:
+  spare  an inject queen (idle, free as above) with `inject_min_energy` (50: 25 stays for the
+         next inject) puts a tumor on her own hatchery's creep, the spot nearest a goal within
+         `inject_reach` (8.5) of the hatchery, while its inject (QUEENSPAWNLARVATIMER) has at
+         least `inject_margin_s` (8 s) of `inject_s` (29 s, unverified) left; an inject the
+         copilot did not see start counts as none. Then she walks back to her hatchery.
+  home   a creep queen waiting for energy (or with no spot) walks back to `home_distance` (4)
+         from the nearest finished hatchery, on her side of it, when she is further than
+         home_distance + `home_slack` (8) and within HOME_MAX of one; an inject queen after her
+         spare tumor, to her own. A MOVE, never an attack: no fighting.
+
+How: a queen's lease sends BUILD_CREEPTUMOR_QUEEN at the spot (or MOVE home) once; done when a
+tumor stands there (or she is home), or her order was shown and is gone, or it never showed
+within ORDER_SETTLE_S, or the game refused it (that spot is then never chosen again:
+REFUSED_KEEP_OFF). Your group order to the walking queen keeps the lease and her command is
+sent again (as auto_inject). A tumor's lease sends BUILD_CREEPTUMOR_TUMOR once and is done on
+the next step; the tumor is spent then (one spread each), unless the game refused it (then
+tried again later).
 
 remind mode: "可以铺军毯" (reminders.creep_ready) while a creep queen is idle with the energy.
-Summary (`report`): tumors the queens placed and the spreads sent, tumors on the map, and the
-creep's share of the map's placeable ground (sampled every `sample_every_s` by `bot_query`).
+Summary (`report`): tumors the creep queens and the inject queens placed, the spreads sent, the
+walks home, tumors on the map, and the creep's share of the map's placeable ground (sampled
+every `sample_every_s` by `bot_query`).
 
 Names (rule 3, burnysc2 7.3.0): BUILD_CREEPTUMOR_QUEEN 1694 (QUEEN), BUILD_CREEPTUMOR_TUMOR 1733
 (CREEPTUMORBURROWED), BUILD_CREEPTUMOR 3691 (their general id), CREEPTUMOR, CREEPTUMORQUEEN,
@@ -48,7 +62,7 @@ from copilot.config import seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
-from copilot.races.zerg_macro import INJECT, ORDER_SETTLE_S, QUEEN, QueenRoles
+from copilot.races.zerg_macro import INJECT, INJECT_BUFF, ORDER_SETTLE_S, QUEEN, QueenRoles
 from copilot.races.zerg_settings import AutoCreepConfig
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
@@ -208,6 +222,26 @@ class Spots:
         return found[2]
 
 
+MOVE = AbilityId.MOVE_MOVE.value
+INJECT_RINGS = (0.0, 1.0, 2.0)  # inject_reach minus these: her own hatchery's creep
+HOME_NEAR = 2.0  # a queen this close to her home spot is there
+HOME_MAX = 25.0  # a queen further than this from every hatchery is somewhere on purpose
+# a spot the game refused a queen's tumor at (CantFindPlacementLocation: zerg_queens
+# 2026-11-24, the same spot three times) is not chosen again, nor this close to it
+REFUSED_KEEP_OFF = 1.5
+
+
+@dataclass(frozen=True)
+class Job:
+    """What a queen or tumor is asked to do in this look: a tumor toward a goal ("tumor"), an
+    inject queen's spare tumor ("spare", `hall` is hers), the walk home ("home") or a tumor's
+    spread ("spread")."""
+
+    kind: str
+    spot: Point
+    hall: int | None = None
+
+
 class AutoCreep(MacroBase):
     id = "auto_creep"
     structures = True  # it leases tumors (buildings) as well as queens
@@ -225,9 +259,14 @@ class AutoCreep(MacroBase):
         self._first_seen: dict[int, int] = {}  # tumor tag -> loop first seen unable to spread
         self._fails: dict[int, int] = {}  # tumor tag -> looks without a spot
         self._retry_at: dict[int, int] = {}  # tumor tag -> loop it may be looked at again
-        self._plan: dict[int, Point] = {}  # source tag -> its spot (this look)
-        self._order_seen: set[int] = set()  # queens whose tumor order the game has shown
+        self._jobs: dict[int, Job] = {}  # source tag -> its job (this look)
+        self._sent_kind: dict[int, str] = {}  # queen tag -> the job of her last command
+        self._spare_home: dict[int, int] = {}  # inject queen -> her hatchery, after a spare tumor
+        self._buff_on_at: dict[int, int] = {}  # hatchery -> loop its inject came on (seen)
+        self._buff_off: set[int] = set()  # hatcheries seen without an inject
+        self._order_seen: set[int] = set()  # queens whose order the game has shown
         self._human: dict[int, int] = {}  # unit tag -> loop of your last command (not a tumor)
+        self.refused_spots: list[Point] = []  # the game refused a queen's tumor there
         self.hold_loops = seconds_to_loops(cfg.human_hold_s)
         self.plan_loops = seconds_to_loops(cfg.plan_every_s)
         self.check_loops = seconds_to_loops(cfg.check_every_s)
@@ -238,6 +277,9 @@ class AutoCreep(MacroBase):
         # the summary
         self.queen_sent = 0
         self.queen_placed = 0
+        self.spare_sent = 0
+        self.spare_placed = 0
+        self.home_trips = 0
         self.spreads = 0
         self.tumors_now = 0
         self.tumors_most = 0
@@ -269,6 +311,7 @@ class AutoCreep(MacroBase):
         blockers: list[tuple[Point, float]] = [(e, c.keep_off_base) for e in geo.expansions]
         blockers += [(m, c.keep_off_minerals) for m in snap.mineral_fields.values()]
         blockers += [(r, c.keep_off_ramp) for r in geo.ramps]
+        blockers += [(p, REFUSED_KEEP_OFF) for p in self.refused_spots]
         tumors = []
         for u in snap.own.values():
             if u.type_name in TUMORS:
@@ -278,56 +321,129 @@ class AutoCreep(MacroBase):
         enemies = [e.position for e in snap.enemies]
         return Spots(c, geo, grid, self.goals(snap, geo, grid), blockers, tumors, enemies)
 
-    def creep_queens(self, snap: Snapshot) -> list[UnitView]:
-        """Idle creep queens with the energy that you have not commanded within human_hold_s."""
-        roles = self.roles.update(snap)
+    def free_queens(self, snap: Snapshot, tags: list[int]) -> list[UnitView]:
+        """Of these queens, the idle ones you have not commanded within human_hold_s."""
         self._human = {t: at for t, at in self._human.items() if snap.loop - at <= self.hold_loops}
         out = []
-        for tag in roles.creep:
+        for tag in tags:
             q = snap.own.get(tag)
-            if q is None or not q.is_idle or q.energy < self.creep_cfg.min_energy:
-                continue
-            if tag not in self._human:
+            if q is not None and q.is_idle and snap.alive(tag) and tag not in self._human:
                 out.append(q)
         return out
+
+    def creep_queens(self, snap: Snapshot) -> list[UnitView]:
+        """Free creep queens with a tumor's energy."""
+        roles = self.roles.update(snap)
+        need = self.creep_cfg.min_energy
+        return [q for q in self.free_queens(snap, roles.creep) if q.energy >= need]
+
+    def home_spot(self, queen: UnitView, snap: Snapshot, hall: UnitView | None) -> Point | None:
+        """Where the queen waits: home_distance from `hall` (else the nearest finished
+        hatchery) on her side; None when she is near enough, or further than HOME_MAX."""
+        c = self.creep_cfg
+        if not c.home:
+            return None
+        halls = [hall] if hall is not None else self.townhalls(snap)
+        if not halls:
+            return None
+        home = min(halls, key=lambda h: distance(h.position, queen.position))
+        d = distance(home.position, queen.position)
+        if d <= c.home_distance + c.home_slack or d > HOME_MAX:
+            return None
+        hx, hy = home.position
+        qx, qy = queen.position
+        share = c.home_distance / d
+        return (hx + (qx - hx) * share, hy + (qy - hy) * share)
+
+    def inject_left_s(self, hall: UnitView, snap: Snapshot) -> float:
+        """Seconds left of the hatchery's inject; -1 when it has none, or one that came on
+        before the copilot saw it start."""
+        at = self._buff_on_at.get(hall.tag)
+        if at is None:
+            return -1.0
+        return self.creep_cfg.inject_s - (snap.loop - at) / 22.4
+
+    def _track_buffs(self, snap: Snapshot) -> None:
+        for h in self.townhalls(snap):
+            if INJECT_BUFF not in h.buffs:
+                self._buff_off.add(h.tag)
+                self._buff_on_at.pop(h.tag, None)
+            elif h.tag in self._buff_off:
+                self._buff_off.discard(h.tag)
+                self._buff_on_at[h.tag] = snap.loop
 
     # ------------------------------------------------------------ the behavior
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         self._wanted_loop = snap.loop
+        self._track_buffs(snap)
         if snap.loop < self._next_plan:
             return []
         spots = self.spots(snap)
         if spots is None:
             return []
         self._next_plan = snap.loop + self.plan_loops
-        self._plan = {}
+        self._jobs = {}
         c = self.creep_cfg
-        sources: list[tuple[UnitView, float, tuple[float, ...], bool]] = [
-            (q, c.queen_reach, QUEEN_RINGS, False)
-            for q in self.creep_queens(snap)
-            if not spots.enemy_near(q.position)
-        ]
+        roles = self.roles.update(snap)
+        looks = 0
+        out: list[LeaseRequest] = []
+
+        def ask(unit: UnitView, job: Job) -> None:
+            self._jobs[unit.tag] = job
+            if job.kind != "home":
+                spots.tumors.append(job.spot)
+            out.append(self.request(unit.tag, reason=f"{job.kind} at {job.spot}"))
+
+        for q in self.free_queens(snap, roles.creep):  # a tumor, else home
+            if (
+                q.energy >= c.min_energy
+                and not spots.enemy_near(q.position)
+                and looks < MAX_SOURCES
+            ):
+                looks += 1
+                spot = spots.best(q.position, c.queen_reach, QUEEN_RINGS, False)
+                if spot is not None:
+                    ask(q, Job("tumor", spot))
+                    continue
+            home = self.home_spot(q, snap, None)
+            if home is not None:
+                ask(q, Job("home", home))
+        if c.inject_queens:
+            inject = {q: h for h, q in roles.inject.items()}
+            for q in self.free_queens(snap, sorted(inject)):
+                hall = snap.own.get(inject[q.tag])
+                if hall is None:
+                    continue
+                if q.tag in self._spare_home:  # after her spare tumor: back to her hatchery
+                    home = self.home_spot(q, snap, hall)
+                    if home is not None:
+                        ask(q, Job("home", home, hall.tag))
+                        continue
+                    del self._spare_home[q.tag]
+                if (
+                    q.energy >= c.inject_min_energy
+                    and self.inject_left_s(hall, snap) >= c.inject_margin_s
+                    and not spots.enemy_near(q.position)
+                    and looks < MAX_SOURCES
+                ):
+                    looks += 1
+                    spot = spots.best(hall.position, c.inject_reach, INJECT_RINGS, False)
+                    if spot is not None:
+                        ask(q, Job("spare", spot, hall.tag))
         if c.tumors:
             for tag in sorted(self.ready_tumors - self.spent):
                 t = snap.own.get(tag)
-                if (
-                    t is not None
-                    and t.type_name == BURROWED
-                    and snap.loop >= self._retry_at.get(tag, -1)
-                ):
-                    sources.append((t, c.tumor_reach, TUMOR_RINGS, True))
-        out = []
-        for unit, reach, rings, progress in sources[:MAX_SOURCES]:
-            spot = spots.best(unit.position, reach, rings, progress)
-            if spot is None:
-                if unit.type_name == BURROWED:
-                    self._failed(unit.tag, snap.loop)
-                continue
-            spots.tumors.append(spot)
-            self._plan[unit.tag] = spot
-            to_goal = spots.to_goal(spot)
-            out.append(self.request(unit.tag, reason=f"tumor at {spot}, {to_goal:.0f} from a goal"))
+                if t is None or t.type_name != BURROWED or looks >= MAX_SOURCES:
+                    continue
+                if snap.loop < self._retry_at.get(tag, -1):
+                    continue
+                looks += 1
+                spot = spots.best(t.position, c.tumor_reach, TUMOR_RINGS, True)
+                if spot is None:
+                    self._failed(tag, snap.loop)
+                else:
+                    ask(t, Job("spread", spot))
         return out
 
     def _failed(self, tag: int, loop: int) -> None:
@@ -340,25 +456,33 @@ class AutoCreep(MacroBase):
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         issued = lease.last_issued
+        job = self._jobs.get(unit.tag)
         if unit.type_name == BURROWED:
-            spot = self._plan.get(unit.tag)
-            if issued is not None or spot is None:
+            if issued is not None or job is None:
                 return None
             self.spent.add(unit.tag)
             self.ready_tumors.discard(unit.tag)
             self.spreads += 1
-            return Command(TUMOR_SPREAD, target_point=spot)
+            return Command(TUMOR_SPREAD, target_point=job.spot)
         if issued is not None:
             return self.reassert(unit, lease) if lease.following_group_order() else None
-        spot = self._plan.get(unit.tag)
-        if spot is None:
+        if job is None:
             return None
         self._order_seen.discard(unit.tag)
-        self.queen_sent += 1
-        return Command(TUMOR_BY_QUEEN, target_point=spot)
+        self._sent_kind[unit.tag] = job.kind
+        if job.kind == "home":
+            self.home_trips += 1
+            return Command(MOVE, target_point=job.spot)
+        if job.kind == "spare":
+            self.spare_sent += 1
+            if job.hall is not None:
+                self._spare_home[unit.tag] = job.hall
+        else:
+            self.queen_sent += 1
+        return Command(TUMOR_BY_QUEEN, target_point=job.spot)
 
     def reassert(self, unit: UnitView, lease: Lease) -> Command | None:
-        """Your group order to the walking queen kept the lease: send the tumor again."""
+        """Your group order to the walking queen kept the lease: send her command again."""
         issued = lease.last_issued
         if issued is None or issued.command.target_point is None:
             return None
@@ -369,7 +493,7 @@ class AutoCreep(MacroBase):
         issued = lease.last_issued
         if unit.type_name == BURROWED:
             if issued is None:
-                return unit.tag not in self._plan
+                return unit.tag not in self._jobs
             if snap.step <= issued.step:
                 return False
             if any(e.unit_tag == unit.tag and e.ability_id == TUMOR_SPREAD for e in snap.errors):
@@ -378,18 +502,31 @@ class AutoCreep(MacroBase):
                 self._failed(unit.tag, snap.loop)
             return True
         if issued is None:
-            return unit.tag not in self._plan
-        spot = issued.command.target_point
-        if spot is not None and any(
+            return unit.tag not in self._jobs
+        command, spot = issued.command, issued.command.target_point
+        if command.ability_id == TUMOR_BY_QUEEN and any(
+            e.unit_tag == unit.tag and e.ability_id == TUMOR_BY_QUEEN for e in snap.errors
+        ):
+            if spot is not None:
+                self.refused_spots.append(spot)  # not there again
+            self._order_seen.discard(unit.tag)
+            return True
+        if command.ability_id == MOVE:  # home
+            if spot is not None and distance(unit.position, spot) <= HOME_NEAR:
+                return True
+        elif spot is not None and any(
             u.type_name in TUMORS and distance(u.position, spot) <= PLACED_NEAR
             for u in snap.own.values()
         ):
-            self.queen_placed += 1
+            if self._sent_kind.get(unit.tag) == "spare":
+                self.spare_placed += 1
+            else:
+                self.queen_placed += 1
             self._order_seen.discard(unit.tag)
             return True
         if lease.following_group_order():
-            return False  # step() sends the tumor again
-        if any(o.ability_id == TUMOR_BY_QUEEN for o in unit.orders):
+            return False  # step() sends it again
+        if any(o.ability_id == command.ability_id for o in unit.orders):
             self._order_seen.add(unit.tag)
             return False
         if unit.tag in self._order_seen:
@@ -405,6 +542,7 @@ class AutoCreep(MacroBase):
             self.ready_tumors.discard(tag)
         elif observed.ability_id != INJECT:
             self._human[tag] = loop
+            self._spare_home.pop(tag, None)  # you moved her: no walk back
 
     def remind(self, snap: Snapshot) -> str | None:
         self._wanted_loop = snap.loop
@@ -473,12 +611,18 @@ class AutoCreep(MacroBase):
         share = "n/a" if self.creep_share is None else f"{self.creep_share:.1f}%"
         return {
             "line": (
-                f"tumors: queens placed {self.queen_placed} (sent {self.queen_sent}), "
-                f"{self.spreads} spread from tumors; {self.tumors_now} on the map at the last "
-                f"sample (most {self.tumors_most}); creep {share} of the placeable ground"
+                f"tumors: creep queens placed {self.queen_placed} (sent {self.queen_sent}), "
+                f"inject queens' spare {self.spare_placed} (sent {self.spare_sent}), "
+                f"{self.spreads} spread from tumors, {self.home_trips} walks home; "
+                f"{self.tumors_now} on the map at the last sample (most {self.tumors_most}); "
+                f"creep {share} of the placeable ground"
             ),
             "queen_sent": self.queen_sent,
             "queen_placed": self.queen_placed,
+            "spare_sent": self.spare_sent,
+            "spare_placed": self.spare_placed,
+            "home_trips": self.home_trips,
+            "refused_spots": len(self.refused_spots),
             "spreads": self.spreads,
             "tumors": self.tumors_now,
             "tumors_most": self.tumors_most,
