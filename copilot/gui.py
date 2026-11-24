@@ -9,7 +9,12 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 (copilot/map_preview.py)
   coach build                   dropdown: the matchup's first, then the race's builds with their
                                 one-line descriptions, then none
-  Start                         runs `copilot play ...` (the line shown under it)
+  Assists (the second tab)      each micro behavior on/off, each macro behavior off/remind/auto,
+                                the coach and auto_group on/off, read from the code and config
+                                (copilot/assists.py): the shared ones, and the chosen race's own
+                                (random: every race's); Reset puts them back to the config's
+  Start                         runs `copilot play ...` (the line shown under the tabs; a changed
+                                assist is an `--assist id=value` there)
 
 The choices are the console menu's (copilot/launcher.py: same options, same defaults, the same
 runs/start-last.json), so `copilot start` and the window remember each other's last game.
@@ -39,7 +44,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from copilot.config import REPO_ROOT
+from copilot.assists import GENERAL, MACRO, MICRO, Assist, Catalog, catalog
+from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
 from copilot.gui_theme import (
     BORDER,
     FIELD,
@@ -113,6 +119,11 @@ def tidy(line: str) -> str:
 TITLE = "SC2 Copilot"
 WRAP_START = 400  # pixels
 PREVIEW_POINTS = 150  # the map preview's side
+ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
+ASSISTS_NOTE = (
+    "A change holds from the start of the game. In game the chat words still switch each one "
+    "(!gas remind, !join on...). auto_group started off cannot be turned on in that game."
+)
 
 
 def window_icon(tk_module: Any) -> Any:
@@ -318,9 +329,11 @@ class LauncherWindow:
         images_dir: Path = IMAGES_DIR,
         cache_dir: Path = CACHE_DIR,
         game_icon: Callable[[], Picture | None] | None = None,
+        assists: Catalog | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); `game_icon`: the StarCraft II
-        icon (default: from StarCraft II.exe in the install)."""
+        icon (default: from StarCraft II.exe in the install); `assists`: the assists of `cfg`
+        (default: read from it, copilot/assists.py)."""
         import tkinter as tk
         from tkinter import ttk
 
@@ -337,7 +350,8 @@ class LauncherWindow:
         self.running: Running | None = None
         self.outcome: Outcome | None = None
         self.maps = installed_maps(maps_dir)
-        first = initial_choices(cfg, self.maps, library, load_last(last_path))
+        self.catalog: Catalog = assists if assists is not None else catalog(cfg)
+        first = initial_choices(cfg, self.maps, library, load_last(last_path), self.catalog)
 
         root.title(TITLE)
         apply_theme(root)
@@ -364,9 +378,12 @@ class LauncherWindow:
         )
         header.canvas.grid(row=0, column=0, sticky="ew")
 
-        body = ttk.Frame(outer, padding=(pad, pad, pad, 0))
-        body.grid(row=1, column=0, sticky="ew")
+        # two tabs: the game (races, difficulty, build, map) and the assists
+        self.notebook = ttk.Notebook(outer)
+        self.notebook.grid(row=1, column=0, sticky="ew", padx=pad, pady=(pad, 0))
+        body = ttk.Frame(self.notebook, padding=(0, pad, 0, 0))
         body.columnconfigure(0, weight=1)
+        self.notebook.add(body, text="Game")
         left = ttk.Frame(body, style="Panel.TFrame", padding=pad)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
         left.columnconfigure(1, weight=1)
@@ -443,6 +460,8 @@ class LauncherWindow:
         self.map_note.grid(row=4, column=0, sticky="w")
         wrap_to(self.map, self.map_note)
 
+        self.inputs.extend(self._assists_tab(first))
+
         # the same game as a command, and Start
         command_row = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
         command_row.grid(row=2, column=0, sticky="ew")
@@ -483,7 +502,7 @@ class LauncherWindow:
         log_frame.rowconfigure(0, weight=1)
         self.log = tk.Text(
             log_frame,
-            height=7,
+            height=5,
             wrap="word",
             font=("Consolas", 9),
             bg=LOG_BG,
@@ -514,10 +533,106 @@ class LauncherWindow:
 
         for var in (self.race, self.vs):
             var.trace_add("write", lambda *_: self.refresh_builds())
+        for var in self.assist_vars.values():
+            var.trace_add("write", lambda *_: self.refresh_command())
         self.refresh_builds()
         if not self.maps:
             self.status.set("No maps found in the StarCraft II Maps folder: README section 6.")
         root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _assists_tab(self, first: Choices) -> list[Any]:
+        """The Assists tab: micro and general on the left, macro (the shared ones, then each
+        race's own) on the right; one row per assist. Returns its inputs."""
+        import tkinter as tk
+        from tkinter import ttk
+
+        u, pad = self.unit, int(10 * self.unit)
+        tab = ttk.Frame(self.notebook, padding=(0, pad, 0, 0))
+        tab.columnconfigure(0, weight=1)
+        tab.columnconfigure(1, weight=1)
+        tab.rowconfigure(0, weight=1)  # both panels as tall as the tab
+        self.notebook.add(tab, text="Assists")
+        left = ttk.Frame(tab, style="Panel.TFrame", padding=pad)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
+        right = ttk.Frame(tab, style="Panel.TFrame", padding=pad)
+        right.grid(row=0, column=1, sticky="nsew")
+        for panel in (left, right):  # the spare width after the chat words, not between columns
+            panel.columnconfigure(3, weight=1)
+
+        race, saved = first.race, dict(first.assists)
+        self.assist_vars: dict[str, Any] = {}
+        self.assist_labels: dict[str, Any] = {}
+        # race -> the widgets of its own section (shown for that race and for random)
+        self.race_sections: dict[str, list[Any]] = {}
+        inputs: list[Any] = []
+
+        def section(parent: Any, row: int, title: str) -> tuple[int, Any]:
+            label = ttk.Label(parent, text=title, style="Section.TLabel")
+            label.grid(
+                row=row, column=0, columnspan=4, sticky="w", pady=(0 if row == 0 else pad, 2)
+            )
+            return row + 1, label
+
+        def add(parent: Any, row: int, assist: Assist) -> list[Any]:
+            value = saved.get(assist.id, assist.default(race))
+            # one value per assist, also when two races' own sections both show it
+            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
+            name = ttk.Label(parent, text=assist.name(race), style="Panel.TLabel")
+            name.grid(row=row, column=0, sticky="w", pady=1)
+            self.assist_labels[assist.id] = name
+            ident = ttk.Label(parent, text=assist.id, style="Small.TLabel")
+            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
+            segments = ttk.Frame(parent, style="Panel.TFrame")
+            segments.grid(row=row, column=2, sticky="w", pady=1)
+            for i, choice in enumerate(assist.values):
+                button = ttk.Radiobutton(
+                    segments,
+                    text=choice,
+                    value=choice,
+                    variable=var,
+                    style=f"{choice.capitalize()}.Seg.Toolbutton",
+                    takefocus=False,
+                )
+                button.grid(row=0, column=i, sticky="ew")
+                inputs.append(button)
+            word = ttk.Label(
+                parent, text=f"!{assist.word}" if assist.word else "", style="Small.TLabel"
+            )
+            word.grid(row=row, column=3, sticky="w", padx=(int(8 * u), 0))
+            return [name, ident, segments, word]
+
+        row, _ = section(left, 0, "MICRO   on / off")
+        for assist in [a for a in self.catalog.shared() if a.kind == MICRO]:
+            add(left, row, assist)
+            row += 1
+        row, _ = section(left, row, "COACH AND CONTROL GROUP   on / off")
+        for assist in [a for a in self.catalog.assists if a.kind == GENERAL]:
+            add(left, row, assist)
+            row += 1
+        note = ttk.Label(left, text=ASSISTS_NOTE, style="Small.TLabel", justify="left")
+        note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(pad, 0))
+        wrap_to(left, note, less=2 * pad)
+        self.reset_button = ttk.Button(left, text="Reset to defaults", command=self.reset_assists)
+        self.reset_button.grid(
+            row=row + 1, column=0, columnspan=4, sticky="w", pady=(int(6 * u), 0)
+        )
+        inputs.append(self.reset_button)
+
+        row, _ = section(right, 0, "MACRO   off / remind / auto")
+        for assist in [a for a in self.catalog.shared() if a.kind == MACRO]:
+            add(right, row, assist)
+            row += 1
+        for own_race in RACE_NAMES:
+            own = self.catalog.own(own_race)
+            if not own:
+                continue
+            row, label = section(right, row, f"{own_race.upper()} ONLY")
+            widgets = [label]
+            for assist in own:
+                widgets += add(right, row, assist)
+                row += 1
+            self.race_sections[own_race] = widgets
+        return inputs
 
     def _dropdown(self, parent: Any, row: int, label: str, entries: list[Item], value: str) -> Any:
         from tkinter import ttk
@@ -535,17 +650,31 @@ class LauncherWindow:
     # ------------------------------------------------------------ reading the widgets
 
     def choices(self) -> Choices:
+        """What the window shows; `assists`: every one set apart from its start (every race's:
+        remembered as they are; the game gets its own, `game_choices`)."""
+        race = self.race.get()
+        known = self.catalog.by_id()
+        assists = tuple(
+            (i, var.get())
+            for i, var in self.assist_vars.items()
+            if var.get() != known[i].default(race)
+        )
         return Choices(
-            race=self.race.get(),
+            race=race,
             vs=self.vs.get(),
             difficulty=self.difficulties[self.difficulty.current()].value,
             ai_build=self.styles[self.style.current()].value,
             map=self.map_entries[self.map.current()].value,
             build=self.builds[max(self.build.current(), 0)].value,
+            assists=assists,
         )
 
+    def game_choices(self) -> Choices:
+        """The choices of the game Start plays: only its race's assists that are changed."""
+        return self.choices().for_game(self.catalog)
+
     def argv(self) -> list[str]:
-        return self.choices().play_argv(self.config)
+        return self.game_choices().play_argv(self.config)
 
     def pick_race(self, var: Any, race: str) -> None:
         """A race card was clicked (nothing while a game runs)."""
@@ -572,7 +701,35 @@ class LauncherWindow:
         self.build_note.configure(text=note)
         self.meter.set(max(self.difficulty.current(), 0))
         self.refresh_map()
+        self.refresh_assists()
         self.command.set(command_line(self.argv()))
+
+    def refresh_assists(self) -> None:
+        """The race's names (Zerg's 自动补领主), changed ones in the accent color, the race's own
+        sections shown (random: all), and the tab's title with how many are changed."""
+        race = self.race.get()
+        known = self.catalog.by_id()
+        for assist_id, label in self.assist_labels.items():
+            assist = known[assist_id]
+            changed = self.assist_vars[assist_id].get() != assist.default(race)
+            label.configure(
+                text=assist.name(race), style="Changed.TLabel" if changed else "Panel.TLabel"
+            )
+        for own_race, widgets in self.race_sections.items():
+            for widget in widgets:
+                if race in (own_race, RANDOM):
+                    widget.grid()
+                else:
+                    widget.grid_remove()
+        changed = len(self.game_choices().assists)
+        title = f"Assists ({changed} changed)" if changed else "Assists"
+        self.notebook.tab(ASSISTS_TAB, text=title)
+
+    def reset_assists(self) -> None:
+        """Every assist back to its start for the chosen race (every race's own too)."""
+        race = self.race.get()
+        for assist in self.catalog.assists:
+            self.assist_vars[assist.id].set(assist.default(race))
 
     def refresh_map(self) -> None:
         """The chosen map's minimap (read once, then kept), its name and start locations."""
@@ -625,8 +782,8 @@ class LauncherWindow:
     def start(self) -> None:
         if self.running is not None:
             return
-        choices = self.choices()
-        save_last(choices, self.last_path)
+        save_last(self.choices(), self.last_path)  # every race's assists, as they are
+        choices = self.game_choices()
         self.clear_log()
         self.outcome = None
         self.summary_button.configure(state="disabled")

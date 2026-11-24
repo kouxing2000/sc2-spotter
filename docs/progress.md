@@ -2938,3 +2938,32 @@ Steven（原话）："我在想一个问题，如果前面想预留的钱，结�
 合并了 5ec67cd，按它写的三处接上 `LarvaOverlords`（`_watch_money`、`allow_saving`、父类的 `note_human_command`），另外两处虫族自己的：收入按采矿的工蜂算；虫族的 `max_hold_s` 10 秒（保住 13 领主）。教练：`money_taken` 说的时候，虫族自己的补领主（Z18）不说。细节和数字在 `docs/races/zerg.md` 的 Z21。
 
 129. **虫族的 `max_hold_s` 10 秒**（共用 4 秒，偏差 97）：开局的 13 领主要提前约 9 秒存钱，4 秒会让开局卡人口从约 13 秒变成约 25 秒。
+
+## 开局窗口：辅助技能的开关（2026-11-24）
+
+- Steven："同时，我想我们能不能把各种辅助技能的开关放在开始菜单里面啊？" 主会话转来：每个运营行为的模式（off / remind / auto）、每个微操行为的开关、教练和 auto_group 的开关，开局前在窗口里设；列表、模式和默认值从代码和配置读，不写死（Phase 1 在做微操 `kite`，虫族在改 auto_queens / auto_creep，它们合进来以后要自己出现）；共用的总是显示，种族自己的跟着选的种族显示，random 显示三个种族的；默认值就是配置的值，有重置按钮，记在 `runs/start-last.json`，“Same as” 显示等价的 `copilot play` 参数；窗口在 1440x900、200% 缩放下放得下。
+- 在 `try-all`（`41f5da2`）上 fast-forward 以后做的。没动 `copilot/micro/*`、虫族的文件和 `config/races/zerg.yaml`。
+- 做了：
+  1. `copilot/assists.py`（新）：列表从每个种族这一局真正建出来的行为读（`build_behaviors`，用那个种族的配置），所以和游戏里一样：
+     - 微操：`behaviors.<id>.enabled`；运营：`macro.<id>.mode`，或者种族设置里的 `MacroBehaviorConfig` 字段（`races.<race>.<id>.mode`，例如 `auto_chrono`、`auto_inject`）；另外两个不是行为的开关：`coach.enabled`、`auto_group.enabled`。
+     - 三个种族都有的是共用的；只有某些种族有的是那个种族自己的。现在：人族 auto_repair；神族 auto_chrono；虫族 auto_inject、auto_queens、auto_creep。
+     - 每一项的默认值按种族读（`config/races/<race>.yaml` 的 `macro:` / `behaviors:` 可以改共用项的默认）；名字用语音的中文名（`config/messages.zh.yaml` 和种族的 `.zh.yaml`，虫族的补人口叫“自动补领主”）；旁边是游戏里的聊天命令（`!gas`）。
+     - 新行为只要有上面这几种配置就会出现。`tests/test_assists.py` 有一个测试检查每个种族建出来的行为都有开关、没有多出来的：新行为的开关不在这几个地方时，它会失败，并说去看 `copilot/assists.py` 的说明。
+  2. `copilot play --assist 名字=值`（可以写多次，也可以用逗号连）：名字是 id 或聊天命令的词（`auto_gas` 或 `gas`），值是 off / remind / auto 或 on / off，开局前检查，写错是配置错误（退出码 2），终端打印 `[copilot] assists: auto_gas off`。它只是改这一局的配置：共用项改 `macro.<id>.mode`，某个种族的 yaml 也设了这一项的默认时那里也改，所以每个种族都按你选的来；random 时三个种族自己的都改，SC2 给哪个种族就用哪个的。`autotest` 和 `scenario` 也接受 `--assist`（测试用）。`copilot/main.py` 只加了参数和 `_load_unchecked` 里的 6 行。
+  3. 窗口（`copilot/gui.py`）：改成两个标签页 **Game** 和 **Assists**，“Same as”、Start、输出都在标签页下面，两页共用。Assists 页左边“MICRO on / off”（5 个）和“COACH AND CONTROL GROUP”（教练、自动编队），右边“MACRO off / remind / auto”（4 个共用的），下面是种族自己的一节（“TERRAN ONLY”等；random 三节都显示）。每一行：中文名、id、几个按钮（选中的按颜色：on/auto 绿、remind 黄、off 红）、聊天命令。改过的名字变蓝，标签页标题是 `Assists (2 changed)`；**Reset to defaults** 全部回到默认（各个种族的都回去）。游戏进行中这些按钮和其他输入一样变灰。
+     - 记住：`runs/start-last.json` 多了 `"assists": {"auto_gas": "off"}`，只记和默认不同的，各个种族的都记（选人族时改的虫族项留着，下次选虫族还在）；读的时候已经不存在的 id 或不认识的值丢掉。传给游戏的只有这个种族这一局有的、和它的默认不同的（`Choices.for_game`）。
+     - 放得下：屏幕 2880x1800 像素（200%，一个点 2.67 像素）。Notebook 的标签栏多了 87 像素，输出框从 7 行减到 5 行（少 64 像素）。窗口最高的是虫族（build 说明最长）：1564 像素加标题栏，任务栏以上能放 1720。Assists 页（random，所有项都显示）比 Game 页矮，宽也在 Game 页以内。
+  4. 命令行菜单（`copilot start`）：六个问题以后问辅助技能，“Enter = keep, c = change, d = all back to the defaults”；`c` 列出这个种族的每一项（编号、id、现在的值，改过的打 `*`），输入“编号 值”或“名字 值”（`9 off`、`gas off`），回车结束。和窗口共用 `runs/start-last.json`；回车一下再开上一局时，改过的辅助技能也照旧。
+- 测试：`tests/test_assists.py` 15 个（每个种族建出来的行为都有开关；种类、值、顺序、聊天命令；共用和种族自己的；默认值和名字从配置读；种族 yaml 改了共用项的默认；`--assist` 的解析和写错的几种；改动传到副驾：开关、模式、教练、auto_group；random 下三个种族各自拿到自己的；`copilot play --assist`；`autotest --assist`）。`tests/test_gui.py` 加了 4 个（Assists 页的行和种族的节；改一项传到游戏进程的参数、游戏中变灰、记住各个种族的；记住和重置、丢掉不认识的；配置的默认值）。`tests/test_launcher.py` 原来的问答多一个回车，加了 1 个（改、照旧、重置）。pytest 一共 948 个，全部通过，36 秒；不加这次的测试是 33 秒（这台机器这时还在跑别的会话的 SC2），这次的测试大约多 2–3 秒。ruff、mypy 都通过。
+- SC2 里试了一次：`copilot scenario gas --race terran --assist auto_gas=off`（等另外两个会话的场景放开机器锁以后，09:21）。终端打印 `[copilot] assists: auto_gas off`；合成的人造好的气矿 0:30 完成，之后一个农民都没有（`auto_gas_acquires: 0`，账本 0 条指令），场景因为“never filled”判 FAIL，这正是关掉以后该有的样子。对照：同一个场景 2026-11-23 三个种族都 PASS，气矿造好后 0.1–3.2 秒就满 3 个（上面“Steven 的神族实战之后”一节），auto_gas 的代码之后没改过。这一局墙钟 23 秒（游戏时间 47.9 秒，场景错过期限就退出，所以是 Defeat），证据在 `runs/scenario-gas-terran-20261124-092107/`。
+- 截图看过：用 `PrintWindow` 从窗口自己取图，窗口开在所有窗口后面，不抢焦点（Steven 当时在打字；第一次用 `SetForegroundWindow` 的办法截到了别的窗口，那张图删了）。random：三节都在，改了三项的显示正确；虫族：只有 ZERG ONLY，补人口显示“自动补领主”。
+
+**与设计文档的偏差（守则 9）**
+
+140. **开局前的辅助技能开关**：设计第 7 节的开关只在游戏里（热键、聊天命令），开局都按配置。现在窗口、命令行菜单和 `copilot play --assist` 可以在开局前改，做法是改这一局的配置（和 `--config` 一个覆盖文件的效果一样），游戏里的聊天命令照旧。auto_group 开局关掉的话，这局里 `!group on` 打不开它（原来就是这样：开局时没有建它要的界面），窗口里写了这一句。
+
+**已知问题 / 还没做的**
+
+- 窗口里只有这些开关，行为的参数（例如 `idle_s`）还是要改配置文件。
+- random 时共用项的名字用共用文件里的（补人口叫“自动补给站”，是人族的说法）。
+- 合进 `try-all` 以后要在主仓库目录重新打开窗口才看得到（快捷方式不用重做）。

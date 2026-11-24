@@ -26,6 +26,8 @@ LOG_FG = "#cfe3f5"
 FONT = "Segoe UI"
 
 RACE_COLORS = {"terran": "#4f93e6", "protoss": "#e9bb34", "zerg": "#b35fe0", "random": "#9fb0c2"}
+# an assist's chosen value (copilot/assists.py): on / auto green, remind amber, off red
+VALUE_COLORS = {"on": "#3ccf6e", "auto": "#3ccf6e", "remind": "#e6c13b", "off": "#e8705f"}
 # VeryEasy ... VeryHard from green to red; the three cheating levels purple
 LEVEL_COLORS = (
     "#3ccf6e",
@@ -138,6 +140,51 @@ def apply_theme(root: Any) -> Any:
         arrowsize=arrow,
     )
     style.map("Vertical.TScrollbar", background=[("active", BORDER)])
+    # the tabs: Game | Assists
+    style.configure("TNotebook", background=BG, bordercolor=BORDER, tabmargins=(0, 0, 0, 0))
+    style.configure(
+        "TNotebook.Tab",
+        background=BG,
+        foreground=MUTED,
+        bordercolor=BORDER,
+        lightcolor=BG,
+        padding=(16, 4),
+        font=(FONT, 10, "bold"),
+    )
+    style.map(
+        "TNotebook.Tab",
+        background=[("selected", PANEL), ("active", FIELD)],
+        foreground=[("selected", FG), ("active", FG)],
+        lightcolor=[("selected", PANEL)],
+    )
+    # an assist's values: one button each (radio buttons drawn as segments), the chosen one in
+    # its value's color: On.Seg.Toolbutton, Remind.Seg.Toolbutton...
+    for value, color in VALUE_COLORS.items():
+        name = f"{value.capitalize()}.Seg.Toolbutton"
+        style.configure(
+            name,
+            background=FIELD,
+            foreground=MUTED,
+            bordercolor=BORDER,
+            lightcolor=FIELD,
+            darkcolor=FIELD,
+            padding=(9, 1),
+            anchor="center",
+            font=(FONT, 9),
+        )
+        style.map(
+            name,
+            background=[
+                ("disabled", "selected", mix(color, PANEL, 0.55)),
+                ("selected", color),
+                ("disabled", PANEL),
+                ("active", "#24476d"),
+            ],
+            foreground=[("selected", "#04121f"), ("disabled", MUTED), ("active", FG)],
+            relief=[("selected", "flat"), ("!selected", "flat")],
+        )
+    style.configure("Changed.TLabel", background=PANEL, foreground=ACCENT)  # an assist changed
+    style.configure("Small.TLabel", background=PANEL, foreground=MUTED, font=(FONT, 8))
     return style
 
 
