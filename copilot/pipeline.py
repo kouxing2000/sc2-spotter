@@ -542,5 +542,21 @@ class Copilot:
                     "done": self.auto_group.done,
                     "skipped_steps": dict(self.auto_group.skipped),
                 },
+                "reports": self.reports(),
             }
         )
+
+    def reports(self) -> dict[str, dict[str, Any]]:
+        """Race hook: a behavior with a `report()` method (a dict; its "line", if any, is
+        printed in the summary: Zerg's queens and creep) adds it under summary["reports"]. A
+        report that fails is left out: the game's summary must still be written."""
+        out: dict[str, dict[str, Any]] = {}
+        for behavior_id, behavior in self.behaviors.items():
+            report = getattr(behavior, "report", None)
+            if report is None:
+                continue
+            try:
+                out[behavior_id] = dict(report())
+            except Exception as error:  # the summary comes first
+                out[behavior_id] = {"error": f"{type(error).__name__}: {error}"}
+        return out

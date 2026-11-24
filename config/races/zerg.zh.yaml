@@ -23,11 +23,16 @@ unit_names:
   BROODLORD: 大龙
   HATCHERY: 孵化场
   SPAWNINGPOOL: 血池
+  CREEPTUMOR: 军毯肿瘤
 names:
   auto_supply: 自动补领主
   auto_worker: 自动造农民
   auto_inject: 自动注卵
+  auto_queens: 自动补女王
+  auto_creep: 自动铺军毯     # Steven's word for creep
 reminders:
   supply_soon: 快卡人口了，补领主
   supply_blocked: 卡人口！补领主
   idle_production: "幼虫攒满了：造{unit}"   # larva piling up (zerg_coach.py)
+  queens_short: 补女王                       # auto_queens on remind (zerg_queens.py)
+  creep_ready: 可以铺军毯                    # auto_creep on remind (zerg_creep.py)

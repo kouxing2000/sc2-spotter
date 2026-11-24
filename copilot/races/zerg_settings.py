@@ -6,6 +6,10 @@
                the coach calls larva "piling up" (`full` at one hatchery)
   auto_inject  the race-only macro behavior (Steven, 2026-11-22: "Yes, both"): its mode,
                priority, label and color like the shared ones, plus its own numbers
+  auto_queens  queens from the hatcheries: one inject queen per hatchery plus `creep_queens`
+               (Steven, 2026-11-23: inject queens and creep queens)
+  auto_creep   creep queens put creep tumors toward the next bases and the front, and each
+               tumor spreads once
 
 The shared behaviors' numbers for Zerg (an overlord's lead time, the labels) are zerg.yaml's
 `macro:` overrides; those keys are the shared ones (copilot.config.MacroConfig).
@@ -55,8 +59,70 @@ class AutoInjectConfig(MacroBehaviorConfig):
     late_s: float = Field(default=4.0, ge=0.0)
 
 
+class AutoQueensConfig(MacroBehaviorConfig):
+    """auto_queens: an idle finished hatchery (lair, hive) trains a queen (TRAINQUEEN_QUEEN)
+    while queens (alive, training, just ordered) are below `per_hatchery` per finished hatchery
+    plus `creep_queens`, at most `max_queens`; only once a spawning pool is finished. One at a
+    time per hatchery, nothing queued."""
+
+    priority: int = 28  # after auto_supply (30), before auto_worker's drones (25)
+    max_duration_s: float = Field(default=0.5, gt=0.0)  # one train command
+    min_human_quiet_ms: int = Field(default=3000, ge=0)
+    color: tuple[int, int, int] = (255, 140, 210)
+    label: str = "AI-queen"
+    remind_cooldown_s: float = Field(default=30.0, ge=0.0)  # remind mode: "补女王"
+    per_hatchery: int = Field(default=1, ge=0)  # inject queens: one per finished hatchery
+    creep_queens: int = Field(default=2, ge=0)  # and these for creep (auto_creep)
+    max_queens: int = Field(default=8, ge=0)
+    cost: int = Field(default=150, ge=1)  # a queen's minerals (unverified)
+    supply: float = Field(default=2.0, ge=0.0)  # a queen's supply (unverified)
+    # a missing inject queen is saved for, as an overlord is (Z3): drones wait for its minerals;
+    # a creep queen only comes from minerals nobody else holds this step
+    save_for_inject: bool = True
+    # a hatchery you gave a command (cancel, rally, a lair) trains no queen for this long
+    human_hold_s: float = Field(default=20.0, ge=0.0)
+
+
+class AutoCreepConfig(MacroBehaviorConfig):
+    """auto_creep: creep queens (the queens beyond one per hatchery, see auto_queens) put creep
+    tumors (BUILD_CREEPTUMOR_QUEEN) on creep toward the next bases and the front; a burrowed
+    tumor spreads once (BUILD_CREEPTUMOR_TUMOR) when the game says it can. Never on a base's
+    spot, a mineral line, a ramp or next to a building; never with an enemy near."""
+
+    priority: int = 20
+    max_duration_s: float = Field(default=12.0, gt=0.0)  # walk to the spot, then cast
+    min_human_quiet_ms: int = Field(default=3000, ge=0)
+    color: tuple[int, int, int] = (190, 90, 255)
+    label: str = "AI-creep"
+    remind_cooldown_s: float = Field(default=30.0, ge=0.0)  # remind mode: "可以铺军毯"
+    min_energy: float = Field(default=25.0, ge=0.0)  # a queen's creep tumor (unverified)
+    queen_reach: float = Field(default=12.0, gt=0.0)  # a queen looks this far for a spot
+    # a tumor spreads this far (SC2: 10, unverified; 9 leaves a margin)
+    tumor_reach: float = Field(default=9.0, gt=0.0)
+    tumors: bool = True  # also spread from the tumors (false: queens only)
+    min_gap: float = Field(default=5.0, ge=0.0)  # a new tumor at least this far from another
+    next_bases: int = Field(default=3, ge=0)  # toward the nearest bases you have not taken
+    # ...and toward the enemy, but no further than this share of the way from your start
+    front: float = Field(default=0.45, ge=0.0, le=1.0)
+    keep_off_base: float = Field(default=6.5, ge=0.0)  # a base's spot: a hatchery's 5x5
+    keep_off_minerals: float = Field(default=2.5, ge=0.0)
+    keep_off_ramp: float = Field(default=3.0, ge=0.0)
+    keep_off_structure: float = Field(default=1.5, ge=0.0)  # beyond a building's radius
+    safe_distance: float = Field(default=10.0, ge=0.0)  # no enemy this close to queen or spot
+    # a queen you ordered (anything but a tumor or an inject) is yours this long
+    human_hold_s: float = Field(default=20.0, ge=0.0)
+    plan_every_s: float = Field(default=0.5, gt=0.0)  # look for spots at most this often
+    check_every_s: float = Field(default=1.0, gt=0.0)  # ask which tumors can spread (one query)
+    # a tumor that could not spread for this long since it was first seen has spread already
+    # (yours, or one the copilot did not see): it is not asked about again
+    spent_after_s: float = Field(default=60.0, gt=0.0)
+    sample_every_s: float = Field(default=30.0, gt=0.0)  # the summary's creep samples
+
+
 class ZergSettings(RaceConfig):
     """`SETTINGS` of copilot/races/zerg.py: config/races/zerg.yaml is validated with this."""
 
     larva: LarvaConfig = LarvaConfig()
     auto_inject: AutoInjectConfig = AutoInjectConfig()
+    auto_queens: AutoQueensConfig = AutoQueensConfig()
+    auto_creep: AutoCreepConfig = AutoCreepConfig()

@@ -34,6 +34,8 @@ SHORT_NAMES = {
     # the races' own (Steven, 2026-11-22: "Yes, both"); built in copilot/races/<race>.py
     "auto_chrono": "chrono",
     "auto_inject": "inject",
+    "auto_queens": "queens",
+    "auto_creep": "creep",
 }
 STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")

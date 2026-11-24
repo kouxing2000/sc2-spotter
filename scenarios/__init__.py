@@ -98,4 +98,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.zerg_build",
         "plays Zerg, fast: a synthetic human plays the hgp build while the copilot macros",
     ),
+    "zerg_queens": (
+        "scenarios.zerg_queens",
+        "plays Zerg, fast: queens to the target, injects, creep tumors spread, a queen you move",
+    ),
 }

@@ -10,12 +10,14 @@
 
 - `copilot/races/zerg.py`：虫族的 `PROFILE`、`SETTINGS`、`macro`（构造虫族的运营行为）。
 - `copilot/races/zerg_settings.py`：`ZergSettings`，在共用的 `RaceConfig` 上加了 `larva:`（幼虫规则）和 `auto_inject:`。
-- `copilot/races/zerg_macro.py`：虫族的 auto_worker、auto_supply、auto_inject。
+- `copilot/races/zerg_macro.py`：虫族的 auto_worker、auto_supply、auto_inject，和女王的分工 `QueenRoles`。
+- `copilot/races/zerg_queens.py`：auto_queens（造女王，Z13）。
+- `copilot/races/zerg_creep.py`：auto_creep（铺军毯，Z14）。
 - `copilot/races/zerg_coach.py`：`ZergCoach`，三条规则换成虫族的说法。
 - `config/races/zerg.yaml`、`zerg.zh.yaml`：可调的设置、语音用词。
 - `builds/zerg/`：三个示例开局 `hgp`（对人族）、`roach`（对神族）、`pool`（对虫族）。
-- `tests/test_race_zerg.py`、`test_race_zerg_macro.py`、`test_race_zerg_coach.py`。
-- `scenarios/zerg_macro.py`、`zerg_build.py`、`zerg_cocontrol.py`、`zerg_group.py`、`zerg_lowhp.py`、`zerg_common.py`，登记在 `scenarios/__init__.py` 虫族那一行下面。
+- `tests/test_race_zerg.py`、`test_race_zerg_macro.py`、`test_race_zerg_coach.py`、`test_race_zerg_queens.py`。
+- `scenarios/zerg_macro.py`、`zerg_build.py`、`zerg_cocontrol.py`、`zerg_group.py`、`zerg_lowhp.py`、`zerg_queens.py`、`zerg_common.py`，登记在 `scenarios/__init__.py` 虫族那一行下面。
 
 **游戏事实（`PROFILE`）**
 
@@ -27,7 +29,7 @@
 - `quick_return_after` 空，`escorts` False（工蜂不修理）。
 - 别名：主城升级后还算孵化场，眼虫算领主，钻地的单位算原来的单位，大龙塔算龙塔。
 - 不算部队（`non_army`）：空壳说明里的清单，加上 DRONEBURROWED、QUEENBURROWED。没有叫 LOCUST 的，只有 LOCUSTMP、LOCUSTMPFLYING。
-- `!词`：`!inject`（自动注卵），另外 `!drone` = `!scv`，`!overlord` = `!supply`。
+- `!词`：`!inject`（自动注卵）、`!queens` 或 `!queen`（自动补女王）、`!creep`（自动铺军毯），另外 `!drone` = `!scv`，`!overlord` = `!supply`。状态行上是 `inject:`、`queens:`、`creep:`。
 - 所有名字都在 burnysc2 7.3.0 里查过（`PROFILE.problems()` 为空，`tests/test_races.py` 检查）。
 
 **运营行为（都能切换 off / remind / auto，默认 auto，只经过租约和账本）**
@@ -37,10 +39,12 @@
 | auto_supply | 快卡人口时用一只幼虫变领主。规则和人族一样（开局一次一个，之后按人口上涨的速度提前），领主蛋算“在路上”。要造的时候先攒钱（Z3）。 | `AI-overlord`，[120, 200, 255] |
 | auto_worker | 工蜂少于目标时用幼虫变工蜂。目标和人族一样（主城和气矿的 ideal_harvesters，最多 70）。给玩家留一份幼虫（Z2）；玩家自己用幼虫后停 3 秒（Z4）。 | `AI-drone`，[255, 255, 120] |
 | idle_worker | 共用的那个：闲着的工蜂去采矿。 | `AI-work` |
-| auto_inject | 有能量、闲着的女王给附近没注卵的孵化场注卵（Z8）。 | `AI-inject`，[200, 255, 80] |
+| auto_inject | 有能量、闲着的注卵女王给自己的孵化场注卵；附近没有自己女王的孵化场她也注（Z8、Z12）。 | `AI-inject`，[200, 255, 80] |
+| auto_queens | 血池好了以后，女王少于“每个孵化场 1 只 + 2 只铺军毯的”时，闲着的孵化场造一只（Z13）。 | `AI-queen`，[255, 140, 210] |
+| auto_creep | 铺军毯的女王有 25 能量就往下一个分矿和前方放肿瘤；埋好的肿瘤能扩的时候扩一次（Z14）。 | `AI-creep`，[190, 90, 255] |
 
 - 没有 auto_repair：`!repair auto` 会说“这个种族没有自动修理”。
-- 花钱的都先 `self.budget.take(...)`：auto_supply（优先级 30）先占，auto_worker（25）只能用剩下的。
+- 花钱的都先 `self.budget.take(...)`：auto_supply（优先级 30）先占，auto_queens（28）其次，auto_worker（25）只能用剩下的。
 - 同一步里两者共用幼虫：auto_supply 先挑一只，auto_worker 不会再拿到它（`zerg_macro.Larva`）。幼虫先从幼虫最多的孵化场拿，让每个孵化场都能继续出幼虫（SC2 自然幼虫满 3 只就停，待核实）。
 
 **教练（`ZergCoach`）**
@@ -95,6 +99,37 @@ Z9. **毒爆拉散不管虫族的单位**：`baneling_split` 的单位还是人�
 
 Z10. **快捷键都没核实**：`zerg.yaml` 的 `hotkeys` 是按 SC2 标准键位写的，幼虫的单位写成“S + 单位键”（选中孵化场按 S 选幼虫）。要在游戏里一个一个对一下。语音的单位名用的是常见叫法（跳虫、毒爆、蟑螂、飞龙、女王、领主），不是官方译名。
 
+**女王（Steven 2026-11-23 睡前：“虫族女王有没有记得多造几个？有负责注卵的，也有负责去铺军毯的”）**
+
+Z12. **女王分工 `QueenRoles`**（`zerg_macro.py`，auto_inject、auto_queens、auto_creep 共用一份，每步算一次）：
+- 每个造好的孵化场（主巢、虫巢也算）最多一只注卵女王：`auto_inject.max_distance`（10）以内最近的那只。
+- 一直是她：活着、还在范围里就不换。你把她调走了、附近又没有别的女王，也还是她（回来接着注）。她不在时有另一只女王走进范围，就换成那只。
+- 其他女王都是铺军毯的女王（钻地的女王只算数量，不分工）。
+- auto_inject 现在只用注卵女王：先注自己的孵化场；旁边有个没有自己女王的孵化场，她也注（两个孵化场挨着、只有一只女王时和以前一样两个都注）。铺军毯的女王不注卵。
+
+Z13. **自动补女王 auto_queens**（`zerg_queens.py`，`!queens off|remind|auto`，默认 auto）：
+- 目标：每个造好的孵化场 `per_hatchery`（1）只 + `creep_queens`（2）只，最多 `max_queens`（8）。血池没好时是 0。
+- 女王数：活着的（钻地的也算）+ 孵化场正在造的 + 刚下令、观察里还没看到的（2 秒）。你自己造的也算。
+- 哪个孵化场造：闲着的、造好的。先是还没有注卵女王的（女王在它旁边出来，就成了它的注卵女王），再是不是主基地的（你要把主基地升主巢，造女王时升不了），再按 tag。一个孵化场一次一只，不排队。
+- 钱：经过共用的 Budget，在领主之后、工蜂之前。缺的是注卵女王时先攒钱（`save_for_inject`，和领主的 Z3 一样，工蜂等它）；缺的只是铺军毯的女王时，只用别人这一步没占的钱。人口 2。
+- 你：你给某个孵化场下过命令（取消、集结点、升主巢），它 `human_hold_s`（20 秒）里不造女王（比规则 4 的 3 秒长：你取消了副驾的女王，它不会 3 秒后又造）。
+- remind 模式：少于目标、有闲着的孵化场、钱够 150 时说“补女王”，最多 30 秒一次。
+- 运营租约名额改成 8（Z6 的 6 加上女王、铺军毯的女王和肿瘤）。
+
+Z14. **自动铺军毯 auto_creep**（`zerg_creep.py`，`!creep off|remind|auto`，默认 auto）：
+- 谁放：铺军毯的女王（Z12），闲着、能量 ≥ `min_energy`（25，待核实）、`safe_distance`（10）内没有敌人、你 `human_hold_s`（20 秒）内没给她下过命令（你让她放肿瘤或注卵不算）。还有埋好的肿瘤（CREEPTUMORBURROWED）：游戏说它现在能扩的（`get_available_abilities` 里有 BUILD_CREEPTUMOR_TUMOR，auto_creep 在跑时每秒问一次）。
+- 往哪放：目标是最近的 `next_bases`（3）个你没占的分矿（离你的出生点比离敌人的近），和“前方”：从你的出生点往敌人出生点走 `front`（45%）的那个点。已经有军毯的目标算到了。在女王周围（最远 `queen_reach` 12）或肿瘤周围（最远 `tumor_reach` 9，游戏是 10，待核实）一圈圈的点里，选离目标最近的、有军毯、能放建筑的点。
+- 不放在：分矿的位置 `keep_off_base`（6.5）以内（肿瘤会挡住孵化场）、矿 `keep_off_minerals`（2.5）以内、斜坡上下口 `keep_off_ramp`（3）以内、建筑边上（半径外再 1.5）、别的肿瘤 `min_gap`（5）以内、敌人附近、比“前方”更靠近敌人的地方。
+- 肿瘤要让军毯离目标近至少 1 格，否则 5 秒后再看，4 次还没有就不管它了。目标全到了就不放（能量留给注卵、输血）。
+- 怎么放：女王的租约发一次 BUILD_CREEPTUMOR_QUEEN（那个点）；那里出现肿瘤、或者她的命令出现过又没了、或者 2 秒都没出现，就结束。走过去时你框她和别的单位一起移动：租约保留，再发一次（和注卵一样）。肿瘤的租约发一次 BUILD_CREEPTUMOR_TUMOR，下一步结束，这个肿瘤就用掉了（每个只扩一次）；游戏拒了就不算用掉，过一会再试。你自己扩的肿瘤也算用掉。
+- remind 模式：有铺军毯的女王闲着、有能量时说“可以铺军毯”，最多 30 秒一次。
+- `tumors: false` 只让女王放、肿瘤留给你。
+
+Z15. **加在共用代码里的三处小钩子**（任务说共用的钩子要小、要说明）：
+- `copilot/pipeline.py` 的 `Copilot.reports()`：有 `report()` 方法的行为，把结果放进总结的 `reports`；里面的 `line` 打印在赛后总结里（`copilot/telemetry/summary.py` 加了 3 行）。一个 report 出错只记下错误，总结照样写出来。
+- `copilot/overlay/draw.py` 的 `SHORT_NAMES` 加了 `queens`、`creep`。
+- `tests/test_races.py` 里状态行的测试原来拿 `auto_creep` 当“没有短名字的种族行为”的例子，改成一个虚构的 `auto_nydus`。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。
@@ -110,6 +145,11 @@ Z10. **快捷键都没核实**：`zerg.yaml` 的 `hotkeys` 是按 SC2 标准键�
 | `zerg_lowhp` | PASS 3/3 | 蟑螂被租给 low_hp_retreat，离敌人 5.8 → 8.0，24–26/45 loops |
 | `zerg_cocontrol --trials 2` | PASS 8/8（第 3 次） | single 2/2（2 步放手，冷却 2.95 秒）；group 2/2（租约保住，重发 1 次注卵，注上以后 0.09 秒恢复你的编队命令）；select 2/2；larva 2/2（暂停后 0.13、7.7 秒恢复）；账本 55 发 55 回声。第 2 次 6/8 的两个失败是场景的问题（注卵在 2 秒检查前就打完；场景先补满了工蜂），改了以后通过 |
 | `zerg_build` | PASS（第 4、6 次） | 合成人类打 `hgp`：15/15 步、41 跳虫、22 毒爆、3 个孵化场；开局以后卡人口 0.0 秒；领主、工蜂都不晚（0.0 秒）；两个有女王的孵化场都注了卵，注卵租约 13 次；空闲工蜂 0.0；工蜂 2/3/4/5/6 分钟 18/25/31/50/55；账本 76 发 76 回声；p95 7.7 ms（不是 realtime）。56 秒墙钟打 6 分钟游戏。第 6 次在主会话的 37b1939 上（共用的分农民 8940bac 和它的修正）：一样都通过，idle_worker 在基地之间挪了 20 次工蜂，账本 102 发、99 回声，没回声的 3 个都是场景造成的（2 次合成人类同一步花了钱，1 次它抢了副驾的幼虫）。第 5 次在 8940bac 上崩在共用代码里（两个基地多出的工蜂一样多时排序出错），已经报给主会话、由它修了 |
+
+**女王和军毯（Z12–Z14，2026-11-23 晚，基础 `18644d7`）**
+
+- 单元测试：ruff、ruff format、mypy 通过；pytest 786 个全部通过。新的 `tests/test_race_zerg_queens.py`：分工（一个孵化场一只、一直是她、调走了还是她、死了换人）、注卵女王也注没有女王的孵化场、铺军毯的女王不注卵；补女王（血池前不造、到目标为止、目标可调、先给没女王的孵化场、主基地最后、训练中和刚下令的算数、钱/人口/忙时不造、注卵女王攒钱而铺军毯的不攒、你命令过的孵化场 20 秒不造、remind、report）；铺军毯（往分矿放、不挡分矿/矿/斜坡、没理由不放、目标都到了不放、不超过前方、你调走的女王 20 秒不碰、编队命令保住租约、你抢回、模式）；肿瘤（扩一次、被拒再试、没路就不管、`tumors: false`、你扩的算用掉、太久不能扩算用掉）；bot 那边（读格子、只在要的时候问、每秒一次）；总结里的两行、一个 report 出错不影响总结、状态行短名。
+- `scenario zerg_queens`（新，不是 realtime）PASS 第 1 次：开局放血池、分矿孵化场、两个领主、全部资源，不放女王。71.5 秒有 4 只女王（注卵 2、铺军毯 2，副驾造了 4 只）；之后 100 秒里两个孵化场各注卵 4 次；女王放了 3 个肿瘤，肿瘤扩了 2 次，地图上 5 个肿瘤，没有一个在分矿位置 6.5 以内或斜坡口 3 以内；军毯 967 → 1306 格；合成人类调走一只铺军毯的女王，15 秒里副驾没租她、她没有肿瘤命令；账本 45 发 45 回声；p95 2.8 ms；40 秒墙钟。总结：`auto_queens: queens 4 at the end (inject 2, creep 2), most 4, target 4; 4 trained by the copilot`，`auto_creep: tumors: queens placed 3 (sent 3), 2 spread from tumors; 5 on the map at the last sample (most 5); creep 45.3% of the placeable ground`。Simple64 上离你比离敌人近的分矿只有自己的分矿（已经占了），所以目标只有“前方”，肿瘤扩得不多。
 
 **autotest**：`copilot autotest --race zerg --vs terran --difficulty Medium --games 1`（realtime，带 spawn）：PASS，p95 5.2 ms，refused 0，missing 0，空闲 0.0 工蜂·秒，卡人口 0.0 秒，2 分钟、4 分钟都是 16 只工蜂，租约 auto_inject 9、auto_supply 1、auto_worker 4。之前不带 spawn 的 `--fast` 3 分钟冒烟：卡人口 14.0 秒（就是 13 领主的开局），其余同上。
 
@@ -134,19 +174,28 @@ Z10. **快捷键都没核实**：`zerg.yaml` 的 `hotkeys` 是按 SC2 标准键�
 C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
 ```
 
-你自己造建筑（分矿、气矿、血池、女王）和兵，副驾只管工蜂、领主、注卵、闲着的工蜂。
+你自己造建筑（分矿、气矿、血池）和兵，副驾管工蜂、领主、女王、注卵、铺军毯、闲着的工蜂。
 
 1. **开局**：0 秒副驾变一只工蜂；13/14 时变领主（约 13 秒，幼虫上有 `AI-overlord`）；14/14 等领主出来（约 31 秒）。这段卡人口是标准开局，不是问题。
 2. **之后不卡人口**：第二个领主大约 16/22 时就造，之后按速度提前造。告诉我卡过几次、多久（总结里 `supply blocked`）。
 3. **工蜂**：血池造好以前幼虫全变工蜂（到 16 只，每个气矿再加 3 只）。血池好了以后副驾只用一半左右，剩下的是你的。
    - 你按 S Z 造跳虫时，副驾 3 秒内不碰幼虫。看看有没有“我要按的幼虫被抢走了”的情况。
    - 觉得副驾造工蜂太多或太少：`config/races/zerg.yaml` 的 `larva.share`（0.5）。`!drone off` 关掉。
-4. **注卵**：造两个女王，放在孵化场旁边不动。有 25 能量就自动注卵（女王上有 `AI-inject`）。
+4. **女王**：血池好了以后，副驾在闲着的孵化场造女王（孵化场上有 `AI-queen`），到“每个孵化场 1 只 + 2 只”为止。
+   - 分矿好了就会给分矿造它的注卵女王。看总结里的 `auto_queens: queens N at the end (inject ..., creep ...)`。
+   - 你要升主巢时主基地正在造女王：副驾尽量用别的孵化场造铺军毯的女王，但主基地的第一个女王还是它造。碰到了告诉我。
+   - 你取消副驾的女王：那个孵化场 20 秒内不再造。觉得女王太多或太少：`zerg.yaml` 的 `auto_queens.creep_queens`（2）。`!queens off` 关掉。
+5. **注卵**：每个孵化场的注卵女王有 25 能量就自动注卵（女王上有 `AI-inject`）。
    - 女王走过去时你点她走开：副驾马上放手（3 秒内不再碰她）。
    - 你在用的女王（有命令的）副驾不碰；注卵晚了 4 秒，教练说“注卵”。
-5. **教练**：3 只幼虫攒在一个孵化场 3 秒，说“幼虫攒满了：造……”，屏幕上 `Make: ...`。领主快卡、卡了说“补领主”（只在 `!overlord remind` 或 off 时）。
-6. **开关**：`!inject off|remind|auto`，`!drone ...`，`!overlord ...`，`!status`。`!repair auto` 应该说“这个种族没有自动修理”。
-7. **快捷键**：“下一步”说的键（B H、B E、B S、S Z、Q……）对不对，错了告诉我哪个。
-8. **自动编队**：1 队里有没有女王、眼虫（`scenario zerg_group` 看到的是 F2 不选女王，见上面）。
-9. **语音的叫法**：跳虫、毒爆、蟑螂、领主、女王、工蜂，听着自然吗。
-10. **局后**：总结里 on_step p95 < 20 ms，账本 refused 0、never echoed 0。`runs/<时间>/events.jsonl` 里，你按 S Z 时要有 `human_command`，ability 1343（LARVATRAIN_ZERGLING）：这说明 Z4 看得到你用幼虫。
+6. **铺军毯**：另外两只女王有 25 能量就往分矿、往前方放肿瘤（`AI-creep`），埋好的肿瘤过一会自己往前扩一次。
+   - 看肿瘤有没有挡住你要放分矿的位置、矿区、斜坡口。挡了告诉我在哪。
+   - 你调走一只铺军毯的女王（比如去防守）：20 秒内副驾不碰她。之后她闲着，副驾会让她回军毯边上放肿瘤。觉得 20 秒太短：`auto_creep.human_hold_s`。
+   - 军毯铺到离敌人家多远停：`auto_creep.front`（0.45）。总结里有 `auto_creep: tumors: ...; creep N% of the placeable ground`。
+   - `!creep off` 关掉；`!creep remind` 时副驾不放，有女王闲着时说“可以铺军毯”。
+7. **教练**：3 只幼虫攒在一个孵化场 3 秒，说“幼虫攒满了：造……”，屏幕上 `Make: ...`。领主快卡、卡了说“补领主”（只在 `!overlord remind` 或 off 时）。
+8. **开关**：`!inject off|remind|auto`，`!queens ...`，`!creep ...`，`!drone ...`，`!overlord ...`，`!status`。`!repair auto` 应该说“这个种族没有自动修理”。
+9. **快捷键**：“下一步”说的键（B H、B E、B S、S Z、Q……）对不对，错了告诉我哪个。
+10. **自动编队**：1 队里有没有女王、眼虫（`scenario zerg_group` 看到的是 F2 不选女王，见上面）。
+11. **语音的叫法**：跳虫、毒爆、蟑螂、领主、女王、工蜂，听着自然吗。
+12. **局后**：总结里 on_step p95 < 20 ms，账本 refused 0、never echoed 0。`runs/<时间>/events.jsonl` 里，你按 S Z 时要有 `human_command`，ability 1343（LARVATRAIN_ZERGLING）：这说明 Z4 看得到你用幼虫。

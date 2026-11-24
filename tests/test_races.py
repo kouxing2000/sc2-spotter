@@ -276,10 +276,10 @@ def test_settings_model_must_be_a_race_config(monkeypatch: pytest.MonkeyPatch) -
 def test_a_race_only_behavior_shows_on_the_status_line() -> None:
     from copilot.overlay.draw import status_line
 
-    modes = {"auto_chrono": "auto", "auto_creep": "remind", "idle_worker": "off"}
+    modes = {"auto_chrono": "auto", "auto_nydus": "remind", "idle_worker": "off"}
     line = status_line(True, {}, set(), 0, modes=modes)
     # shared first; chrono / inject have short names; any other race behavior shows its id
-    assert line.endswith("| work:off chrono:auto auto_creep:remind | leased 0")
+    assert line.endswith("| work:off chrono:auto auto_nydus:remind | leased 0")
 
 
 # ---------------------------------------------------------------- never army, per race

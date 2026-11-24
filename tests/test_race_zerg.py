@@ -23,7 +23,13 @@ from copilot.config import load_config
 from copilot.races import get_race, non_army_types, supported
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_macro import INJECT_BUFF, LARVA_MORPHS, MORPH_DRONE
-from copilot.races.zerg_settings import AutoInjectConfig, LarvaConfig, ZergSettings
+from copilot.races.zerg_settings import (
+    AutoCreepConfig,
+    AutoInjectConfig,
+    AutoQueensConfig,
+    LarvaConfig,
+    ZergSettings,
+)
 
 ZERG = get_race("zerg")
 CFG = config()
@@ -88,6 +94,9 @@ def test_the_game_facts() -> None:
     assert ZERG.coach is ZergCoach
     assert dict(ZERG.chat_words) == {
         "inject": "auto_inject",
+        "queens": "auto_queens",
+        "queen": "auto_queens",
+        "creep": "auto_creep",
         "drone": "auto_worker",
         "overlord": "auto_supply",
     }
@@ -124,11 +133,21 @@ def test_zerg_macro_behaviors_and_modes() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_inject", "auto"),
+        ("auto_queens", "auto"),
+        ("auto_creep", "auto"),
     ]
     labels = {b.id: b.label for b in built.values()}
     assert labels["auto_supply"] == "AI-overlord" and labels["auto_worker"] == "AI-drone"
     assert labels["auto_inject"] == "AI-inject"
+    assert labels["auto_queens"] == "AI-queen" and labels["auto_creep"] == "AI-creep"
     assert built["auto_inject"].color == (200, 255, 80)
+    assert built["auto_queens"].color == (255, 140, 210)
+    assert built["auto_creep"].color == (190, 90, 255)
+    # one QueenRoles for the three queen behaviors
+    roles = {
+        id(getattr(built[b], "roles", None)) for b in ("auto_inject", "auto_queens", "auto_creep")
+    }
+    assert len(roles) == 1
 
 
 def test_chat_words() -> None:
@@ -148,6 +167,14 @@ def test_chat_words() -> None:
     game.chat = ["!inject auto"]
     game.tick()
     assert game.speaker.lines[-1] == ("自动注卵：自动", True)
+    game.chat = ["!queens remind", "!creep off"]
+    game.tick()
+    modes = dict(game.copilot.switches.modes())
+    assert modes["auto_queens"] == "remind" and modes["auto_creep"] == "off"
+    assert ("自动铺军毯：关", True) in game.speaker.lines
+    game.chat = ["!queen auto"]
+    game.tick()
+    assert game.speaker.lines[-1] == ("自动补女王：自动", True)
 
 
 # ---------------------------------------------------------------- the settings
@@ -167,13 +194,21 @@ def test_zerg_settings() -> None:
     assert settings.hotkeys["SPAWNINGPOOL"] == "B S" and settings.hotkeys["ZERGLING"] == "S Z"
     assert settings.larva == LarvaConfig()  # zerg.yaml writes the defaults out
     assert settings.auto_inject == AutoInjectConfig()
+    assert settings.auto_queens == AutoQueensConfig()
+    assert settings.auto_creep == AutoCreepConfig()
     played = config({"game": {"race": "zerg"}}).for_race()
-    assert played.lease.macro_max_concurrent == 6
+    assert played.lease.macro_max_concurrent == 8  # Z6, Z13
     assert played.macro.auto_supply.early_supply_left == 1
     assert played.macro.auto_supply.late_from_cap == 15  # the rate rule from the 2nd overlord
     assert played.macro.auto_supply.lead_s == CFG.macro.auto_supply.lead_s  # the shared 25 s
     assert played.macro.auto_worker.label == "AI-drone"
-    assert played.autotest.min_acquires == {"auto_worker": 4, "auto_supply": 1, "auto_inject": 6}
+    assert played.autotest.min_acquires == {
+        "auto_worker": 4,
+        "auto_supply": 1,
+        "auto_inject": 6,
+        "auto_queens": 2,
+        "auto_creep": 3,
+    }
     assert played.autotest.spawn == {"SPAWNINGPOOL": 1, "QUEEN": 1, "OVERLORD": 1}
     assert played.autotest.max_supply_blocked_s == 16.0  # Z7: the 13 overlord's 14/14
     assert CFG.for_race().autotest.max_supply_blocked_s == 8.0  # Terran keeps the shared one
