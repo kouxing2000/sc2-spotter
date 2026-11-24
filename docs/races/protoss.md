@@ -85,7 +85,11 @@ Steven 要另外两个种族，由并行的会话来做；神族这边照人族�
 - P6. **“不算部队”里有观察者**：它不能打，auto_join、low_hp_retreat 本来就不会动它；放进去以后也不算规则 5 的部队数，新造一个不会触发自动编队。敌人的拦截机也不算“在打架”，航母本体离得远时 auto_join 不会因为拦截机去打（已知、少见）。
 - P7. **屏幕上的标签是 `AI-probe`、`AI-pylon`、`AI-chrono`**；状态行的短名还是共用的 `scv`、`supply`（`copilot/overlay/draw.py` 是共用文件），神族的 `chrono` 已经有了。语音名字：auto_supply 改叫“自动水晶塔”，auto_worker 还是“自动造农民”。
 - P8. **快捷键全部未核实**（跟人族一样），见下面的清单。
-- P9. **没供电的建筑**：快照里看不到供电。一个在造东西、但水晶塔被打掉的建筑，auto_chrono 还会给它加速（浪费 50 能量）；教练也会把没供电、空着的传送门当成空闲。折跃门不受影响：WarpTracker 只数通电的（`is_powered`，从 bot 读）。
+- P9. **没供电的建筑**：快照里看不到供电。
+  - 原来：一个在造东西、但水晶塔被打掉的建筑，auto_chrono 还会给它加速（浪费 50 能量）；教练也会把没供电、空着的传送门当成空闲。
+  - 2026-11-23 晚上改了：auto_chrono 和教练都在 `bot_query` 里读 bot 的 `is_powered`（`protoss_warpgates.unpowered`，只读，不发请求；枢纽、水晶塔、气矿不需要供电，不算）。没供电的建筑不加速，也不算空闲。晚一步（`bot_query` 在流水线之后）。
+  - 验证：单测（`test_chrono_skips_a_building_whose_pylon_died`、`test_the_coach_does_not_call_an_unpowered_gateway_idle`）。`is_powered` 在游戏里读得到，WarpTracker 一直在用它（`protoss_macro` 通过）；没在游戏里专门打掉一个水晶塔试。
+  - 折跃门不受影响：WarpTracker 本来就只数通电的。
 - P11. **运营名额 4（共用的是 2）**：`protoss.yaml` 的 `lease: { macro_max_concurrent: 4 }`。神族有 4 个运营行为，再加上 idle_worker 的平衡，租约都很短（放水晶塔的探机走 2–3 秒，其余一步）。名额 2 的时候，两个去放水晶塔的探机占满了名额，两个枢纽都闲了 3 秒（`protoss_build`：auto_worker 被规则 5 拒了 32 次）；改成 4 以后 0 次。
 - P10. **开局的第一个水晶塔先拿钱**（Steven 2026-11-23："supply block should be avoided as much as possible"，权衡让这个会话定："you decide for me"）：
   - 共用的 Budget 只在付得起时才占钱，开局加速过的探机每 50 块都先花掉，第一个水晶塔 17–19 秒才放，37 秒才好，人口 21 秒就满了（autotest 卡 15.1–15.5 秒）。
