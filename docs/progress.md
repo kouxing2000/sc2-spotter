@@ -2466,3 +2466,40 @@ Steven 对主会话说过：
 - 菜单没有“返回上一题”：选错了 `q` 退出重来，或者开局后在游戏里退出。
 - 天梯地图在 5.0.17 上能不能载入、副驾在那些图上（补给站位置、分矿）是否正常，都没试过。
 - 2v2 没做（只有 1v1 对内置电脑）。
+
+
+## 开局窗口（2026-11-23）
+
+- Steven 试了 `start.cmd` 以后说："I don't like this cmd, can you make it a real ui for me"。主会话转来要求：一个窗口（种族、电脑的种族、难度、打法、地图、教练的 build 和每个 build 的一句说明、Start 按钮），记住上一次，显示等价的 `copilot play` 命令，打完显示结果和摘要；不加依赖，优先用 Tkinter；双击不出现命令行窗口；游戏照样能用语音和热键；窗口在游戏中不能卡住。
+- 先确认了：uv 管理的 CPython（`C:\Users\flash\.local\share\uv\python`，3.12.16）带 tkinter，Tk 8.6.15，能开窗口。所以没加任何依赖。
+- 这台机器上 `.pyw` 没有关联任何程序，双击 `start.pyw` 打不开，所以没用这个办法。用户环境变量里有 `UV_PYTHON_INSTALL_DIR`，PATH 里有 `.local\bin`；uv 0.13.9 带 `uvw.exe`（不开命令行窗口的 uv）。
+- 在 `try-all`（`34586cf`：master + 18 个研究过的 build + 开局菜单）上 fast-forward 以后做的。
+- 做了：
+  1. `copilot gui`（`copilot/gui.py`），Tkinter + ttk：
+     - 你的种族、电脑：单选按钮；难度、打法、地图、教练的 build：下拉框；build 的说明在下拉框下面一行，跟着换。
+     - 选项、默认值、记住的上一局都和命令行菜单共用（`copilot/launcher.py`：新抽出来的 `initial_choices`、`build_options`、`runs/start-last.json`）。
+     - “Same as” 一行是等价的 `uv run copilot play ...`，可以复制。
+     - Start：游戏在自己的进程里跑（`.venv\Scripts\python.exe -m copilot.main play ...`，`CREATE_NO_WINDOW`），所以语音和热键就在那个进程里，和 `copilot play` 一样；窗口从 `pythonw` 启动时，游戏用旁边的 `python.exe`，有一个看不见的控制台，语音的 PowerShell 继承它，不会弹窗口。
+     - 游戏的输出写进 `runs/start-gui.log`；窗口每 0.3 秒读一次新内容（`after`，从不阻塞 Tk 的循环），显示在下面，`[copilot]` 开头的最新一行放在状态行。burnysc2 的长前缀在窗口里缩短（文件里不变）。
+     - 游戏结束：从输出里的 `[copilot] run folder: ...`（`runner.RUN_FOLDER_LINE`）找到 `summary.json`，粗体显示结果（`Victory as zerg (random), game time 12:34`；SC2 窗口被关掉时是 `No result: StarCraft II was closed ...`），退出码 2 / 3 / 4 各有一句说明；“Open summary”（记事本）、“Open run folder”、“Open log”。
+     - 游戏中关窗口先问；关掉后游戏照样打（输出写的是文件，不是管道）。
+     - 窗口自己的错误：`pythonw` 下没有控制台，所以配置错误和回调里的异常都弹消息框，并写进 `runs/start-gui-error.log`。
+     - 高 DPI：和 IDLE 一样调 `SetProcessDpiAwareness(1)`，Retina 屏上字是清楚的；换了一个画出来的小图标（Tk 默认是羽毛）。
+  2. 桌面快捷方式：`uv run copilot gui --shortcut` 在桌面做 “SC2 Copilot.lnk”：目标 `C:\Users\flash\.local\bin\uvw.exe`，参数 `run --directory "<仓库>" pythonw -m copilot.main gui`，图标用 `StarCraft II.exe` 的。快捷方式指向运行这条命令的那个仓库目录，所以要在 Steven 平时用的仓库目录里运行，**这次没有替他做**（这个 worktree 会被清掉）。
+  3. `start.cmd` / `copilot start` 不变。
+- 测试：`tests/test_gui.py` 20 个，不画东西的部分（下拉框的内容、build 跟着种族换、游戏进程的命令和参数、读输出、找 run folder、结果的说法、快捷方式的设置）用假的；一个真的子进程（`copilot builds`）；一个真的快捷方式（建在临时目录，用 PowerShell 读回目标和参数）；窗口本身在 withdrawn 的 Tk 里建起来，点 Start、跑一局假游戏、看结果、关窗口时先问（Tk 起不来的机器上跳过）。pytest 不启动 SC2。
+  - pytest 一共 724 个，全部通过；ruff、mypy 都通过。
+- 真的试了（这个 worktree 里，`pythonw` 开窗口，脚本代替鼠标按 Start）：
+  - 另一个会话的游戏占着机器锁时：游戏进程以退出码 4 结束，窗口显示 “Another game is running ...” 和锁的主人。
+  - 锁空了以后：random 对 VeryEasy 虫族，SC2 给了虫族，build `zvzstd`；屏幕上只有 “SC2 Copilot” 和 StarCraft II 两个窗口，游戏的 python、语音的 PowerShell、conhost 都没有窗口；教练说了一句（build_next），自动运营接管了 3 次，on_step p95 3.15 ms。玩了 25 秒游戏时间后关掉 SC2 窗口：窗口显示结果和摘要，三个按钮都能用。这一局之后改了两处：关掉 SC2 时的说法，摘要不再重复显示一遍。
+  - 截图看过：字清楚，布局正常。
+
+**与设计文档的偏差（守则 9）**
+
+83. **开局窗口** `copilot gui`：设计第 11 节只有命令行。它和 `copilot start` 一样，只是把选择拼成 `copilot play` 的参数，在另一个进程里运行；对局本身不变。
+
+**已知问题 / 还没做的**
+
+- 快捷方式还没做：要在 Steven 用的仓库目录里运行一次 `uv run copilot gui --shortcut`（`try-all` 有了这个提交以后）。
+- 有人玩、realtime 的一整局还没从窗口里打过；鼠标侧键在“窗口开的游戏”里还没按过（游戏进程和 `copilot play` 是同一个命令，只是没有可见的控制台）。
+- 窗口里没有“停止”按钮：停一局要在 SC2 里退出（F10），或关掉 SC2 窗口。

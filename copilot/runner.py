@@ -26,6 +26,7 @@ from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.summary import format_summary
 
 RUNS_DIR = REPO_ROOT / "runs"
+RUN_FOLDER_LINE = "[copilot] run folder: "  # + the path; the window (copilot/gui.py) reads it
 # auto_group's feature layer: as small as SC2 takes; only the UI part of it is used.
 FEATURE_LAYER = {"width": 24, "screen": 24, "minimap": 16}
 
@@ -137,7 +138,7 @@ def _run_locked(
     (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
     bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
-    print(f"\n[copilot] run folder: {run_dir}", flush=True)
+    print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
 
     them = cfg.game.opponent
     opponent = Computer(

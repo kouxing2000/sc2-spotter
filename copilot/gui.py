@@ -1,0 +1,687 @@
+"""`copilot gui`: a window for a game against the computer (Steven, 2026-11-23: "I don't like
+this cmd, can you make it a real ui for me"). Tkinter from the standard library: no new
+dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
+
+  your race / computer's race   radio buttons: terran, protoss, zerg, random
+  difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild)
+  map                           dropdown of the installed maps (copilot.launcher.installed_maps)
+  coach build                   dropdown: the matchup's first, then the race's builds with their
+                                one-line descriptions, then none
+  Start                         runs `copilot play ...` (the line shown under it)
+
+The choices are the console menu's (copilot/launcher.py: same options, same defaults, the same
+runs/start-last.json), so `copilot start` and the window remember each other's last game.
+
+The game runs in its own process (`python -m copilot.main play ...`, CREATE_NO_WINDOW): the
+copilot's voice and hotkeys run there as in `copilot play`, and closing the window does not stop
+the game. Its output goes to runs/start-gui.log; the window reads that file every POLL_MS (never
+blocking the Tk loop), shows the new lines, and when the process ends shows the result and the
+summary (summary.json in the run folder the game printed: runner.RUN_FOLDER_LINE).
+
+No console: the "SC2 Copilot" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
+`uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
+window; the game process gets a hidden one, which the voice's PowerShell inherits.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import traceback
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
+
+from copilot.config import REPO_ROOT
+from copilot.launcher import (
+    AI_BUILDS,
+    DIFFICULTIES,
+    LAST_PATH,
+    NOTES,
+    RACES,
+    Choices,
+    MapEntry,
+    Option,
+    build_options,
+    command_line,
+    initial_choices,
+    installed_maps,
+    load_last,
+    save_last,
+)
+
+if TYPE_CHECKING:
+    import tkinter as tk
+
+    from copilot.coach.library import Library
+    from copilot.config import Config
+
+GUI_LOG = REPO_ROOT / "runs" / "start-gui.log"  # the last game's output (overwritten)
+ERROR_LOG = REPO_ROOT / "runs" / "start-gui-error.log"  # the window's own errors
+POLL_MS = 300
+LOG_LINES = 2000  # the window keeps this many lines of the game's output
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SHORTCUT_NAME = "SC2 Copilot.lnk"
+ANSI = re.compile(r"\x1b\[[0-9;]*m")  # loguru's colors
+# burnysc2's loguru prefix ("2026-11-23 20:28:29.677 -08:00 | INFO     | sc2.main:_play:225 - "),
+# shown as "20:28:29 sc2: "
+LOGURU = re.compile(r"^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)\.\d+ \S+ \| (\w+)\s*\| ([\w.]+):\S+ - ")
+# what a game's error says when the connection to SC2 went away (its window was closed)
+CLOSED = re.compile(r"Connection|closing transport|ProtocolError", re.IGNORECASE)
+
+
+def tidy(line: str) -> str:
+    """A log line as the window shows it (the log file keeps the full line)."""
+    m = LOGURU.match(line)
+    if m is None:
+        return line
+    level = "" if m.group(2) == "INFO" else f" {m.group(2)}"
+    return f"{m.group(1)} {m.group(3).split('.')[0]}{level}: {line[m.end() :]}"
+
+
+TITLE = "SC2 Copilot"
+WRAP_START = 400  # pixels
+
+
+def window_icon(tk_module: Any) -> Any:
+    """A small drawn icon (Tk's default is a feather): a light crosshair on navy."""
+    icon = tk_module.PhotoImage(width=32, height=32)
+    icon.put("#17324d", to=(0, 0, 32, 32))
+    icon.put("#7fd3ff", to=(14, 4, 18, 28))
+    icon.put("#7fd3ff", to=(4, 14, 28, 18))
+    icon.put("#17324d", to=(12, 12, 20, 20))
+    icon.put("#ffffff", to=(14, 14, 18, 18))
+    return icon
+
+
+# ---------------------------------------------------------------- what the dropdowns show
+
+
+@dataclass(frozen=True)
+class Item:
+    value: str  # what goes into Choices
+    text: str  # what the dropdown shows
+
+
+def items(options: Sequence[Option]) -> list[Item]:
+    return [Item(o.value, f"{o.value}  -  {o.note}" if o.note else o.value) for o in options]
+
+
+def named(values: Sequence[str]) -> list[Item]:
+    return items([Option(v, NOTES.get(v, "")) for v in values])
+
+
+def map_items(maps: Sequence[MapEntry], fallback: str) -> list[Item]:
+    """The installed maps; none installed: only `fallback` (preflight will say what is missing)."""
+    if not maps:
+        return [Item(fallback, f"{fallback}  (not installed: see README section 6)")]
+    return [Item(m.name, f"{m.name}   (Maps/{m.folder})" if m.folder else m.name) for m in maps]
+
+
+def build_items(race: str, vs: str, library: Library, cfg: Config) -> list[Item]:
+    return items(build_options(race, vs, library, cfg.default_builds(), cfg.coach.build))
+
+
+def index_of(entries: Sequence[Item], value: str) -> int:
+    return next((i for i, e in enumerate(entries) if e.value == value), 0)
+
+
+# ---------------------------------------------------------------- the game process
+
+
+class Running(Protocol):
+    """A started game: GameRun, or a fake in tests."""
+
+    run_dir: Path | None
+    log_path: Path
+
+    def new_lines(self) -> list[str]: ...
+
+    def poll(self) -> int | None: ...
+
+
+def console_python(executable: str = sys.executable) -> Path:
+    """python.exe next to the pythonw.exe running the window: the game gets a (hidden) console,
+    which the voice's PowerShell inherits instead of opening a window of its own."""
+    exe = Path(executable)
+    console = exe.with_name("python.exe")
+    return console if exe.name.lower() == "pythonw.exe" and console.is_file() else exe
+
+
+class GameRun:
+    """`copilot play <argv>` in its own process; its output in `log_path`, read as it comes."""
+
+    def __init__(
+        self,
+        argv: Sequence[str],
+        log_path: Path = GUI_LOG,
+        popen: Callable[..., Any] = subprocess.Popen,
+        python: Path | None = None,
+    ) -> None:
+        self.log_path = log_path
+        self.run_dir: Path | None = None
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._log = log_path.open("wb")
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        self.command = [str(python or console_python()), "-m", "copilot.main", *argv]
+        try:
+            self.process = popen(
+                self.command,
+                cwd=str(REPO_ROOT),
+                stdin=subprocess.DEVNULL,
+                stdout=self._log,
+                stderr=subprocess.STDOUT,
+                env=env,
+                creationflags=NO_WINDOW,
+            )
+        except BaseException:
+            self._log.close()
+            raise
+        self._reader = log_path.open("rb")
+        self._partial = b""
+        self.code: int | None = None
+
+    def new_lines(self) -> list[str]:
+        """The complete lines written since the last call (ANSI colors removed)."""
+        if self._reader.closed:
+            return []
+        data = self._partial + self._reader.read()
+        *done, self._partial = data.split(b"\n")
+        if self.code is not None and self._partial:  # ended: its last line has no newline
+            done.append(self._partial)
+            self._partial = b""
+        lines = [ANSI.sub("", d.decode("utf-8", errors="replace").rstrip("\r")) for d in done]
+        for line in lines:
+            self.note(line)
+        return lines
+
+    def note(self, line: str) -> None:
+        from copilot.runner import RUN_FOLDER_LINE
+
+        if line.startswith(RUN_FOLDER_LINE):
+            self.run_dir = Path(line[len(RUN_FOLDER_LINE) :].strip())
+
+    def poll(self) -> int | None:
+        """The exit code once the game process has ended (its last lines are then read too:
+        call new_lines once more)."""
+        if self.code is None:
+            self.code = self.process.poll()
+            if self.code is not None:
+                self._log.close()
+        return self.code
+
+    def close(self) -> None:
+        self._log.close()
+        self._reader.close()
+
+
+@dataclass(frozen=True)
+class Outcome:
+    code: int
+    headline: str
+    summary_path: Path | None  # summary.json, when the game got that far
+    details: str  # the summary as `copilot play` prints it
+
+
+def game_clock(seconds: float) -> str:
+    whole = int(seconds)
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
+def outcome_of(code: int, run_dir: Path | None) -> Outcome:
+    """What the window says when the game process has ended (exit codes: README section 7)."""
+    import json
+
+    from copilot.telemetry.summary import format_summary
+
+    path = run_dir / "summary.json" if run_dir is not None else None
+    summary: dict[str, Any] | None = None
+    if path is not None and path.is_file():
+        try:
+            summary = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            summary = None
+    if summary is not None:
+        race = str(summary.get("race") or "?")
+        if summary.get("race_requested"):
+            race += " (random)"
+        clock = game_clock(float(summary.get("game_seconds") or 0.0))
+        result, error = summary.get("result"), str(summary.get("error") or "")
+        if result:
+            headline = f"{result} as {race}, game time {clock}"
+        elif CLOSED.search(error):  # the SC2 window was closed (or SC2 quit)
+            headline = f"No result: StarCraft II was closed. You played {race}, game time {clock}"
+        else:
+            headline = f"No result as {race}, game time {clock}"
+        if error and not CLOSED.search(error):
+            headline += f"; error: {error}"
+        return Outcome(code, headline, path, format_summary(summary))
+    headline = {
+        0: "The game ended (no summary was written).",
+        2: "The settings were refused (config error): see the log below.",
+        3: "StarCraft II or the map is missing (preflight NOT READY): see the log below.",
+        4: "Another game is running on this machine: wait for it to end, then Start again.",
+    }.get(code, f"copilot stopped with exit code {code}: see the log below.")
+    return Outcome(code, headline, None, "")
+
+
+# ---------------------------------------------------------------- the window
+
+
+class LauncherWindow:
+    """The widgets and what they do; `start_game` starts a game (GameRun; a fake in tests)."""
+
+    def __init__(
+        self,
+        root: tk.Tk,
+        cfg: Config,
+        library: Library,
+        *,
+        maps_dir: Path | None = None,
+        config: Path | None = None,
+        last_path: Path = LAST_PATH,
+        log_path: Path = GUI_LOG,
+        start_game: Callable[[Sequence[str], Path], Running] = GameRun,
+        open_path: Callable[[Path], None] | None = None,
+    ) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        self.root, self.cfg, self.library = root, cfg, library
+        self.maps_dir, self.config, self.last_path, self.log_path = (
+            maps_dir,
+            config,
+            last_path,
+            log_path,
+        )
+        self.start_game = start_game
+        self.open_path = open_path or open_in_windows
+        self.running: Running | None = None
+        self.outcome: Outcome | None = None
+        self.maps = installed_maps(maps_dir)
+        first = initial_choices(cfg, self.maps, library, load_last(last_path))
+
+        root.title(TITLE)
+        root.minsize(720, 560)
+        self.icon = window_icon(tk)  # kept: Tk drops an image nobody refers to
+        root.iconphoto(True, self.icon)
+        outer = ttk.Frame(root, padding=12)
+        outer.grid(sticky="nsew")
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(0, weight=1)
+        outer.columnconfigure(0, weight=1)
+        outer.rowconfigure(3, weight=1)
+
+        game = ttk.LabelFrame(outer, text="Game", padding=10)
+        game.grid(row=0, column=0, sticky="ew")
+        game.columnconfigure(1, weight=1)
+        self.race = tk.StringVar(value=first.race)
+        self.vs = tk.StringVar(value=first.vs)
+        self.inputs: list[Any] = []
+        for row, (label, var) in enumerate((("Your race", self.race), ("Computer", self.vs))):
+            ttk.Label(game, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=3)
+            buttons = ttk.Frame(game)
+            buttons.grid(row=row, column=1, sticky="w")
+            for race in RACES:
+                b = ttk.Radiobutton(
+                    buttons, text=race, value=race, variable=var, command=self.refresh_builds
+                )
+                b.pack(side="left", padx=(0, 14))
+                self.inputs.append(b)
+
+        self.difficulties = named(DIFFICULTIES)
+        self.styles = named(AI_BUILDS)
+        self.map_entries = map_items(self.maps, first.map)
+        self.builds = build_items(first.race, first.vs, library, cfg)
+        self.difficulty = self._dropdown(game, 2, "Difficulty", self.difficulties, first.difficulty)
+        self.style = self._dropdown(game, 3, "Computer's style", self.styles, first.ai_build)
+        self.map = self._dropdown(game, 4, "Map", self.map_entries, first.map)
+        self.build = self._dropdown(game, 5, "Coach build", self.builds, first.build)
+        self.build_note = ttk.Label(game, foreground="#555555")
+        self.build_note.grid(row=6, column=1, sticky="ew", pady=(0, 6))
+        wrap_to(self.build, self.build_note)  # wraplength is pixels: follow the dropdown's width
+
+        ttk.Label(game, text="Same as").grid(row=7, column=0, sticky="w", padx=(0, 12))
+        command_row = ttk.Frame(game)
+        command_row.grid(row=7, column=1, sticky="ew")
+        command_row.columnconfigure(0, weight=1)
+        self.command = tk.StringVar()
+        ttk.Entry(command_row, textvariable=self.command, state="readonly").grid(
+            row=0, column=0, sticky="ew"
+        )
+        ttk.Button(command_row, text="Copy", command=self.copy_command).grid(
+            row=0, column=1, padx=(6, 0)
+        )
+
+        start_row = ttk.Frame(outer, padding=(0, 10, 0, 4))
+        start_row.grid(row=1, column=0, sticky="ew")
+        start_row.columnconfigure(1, weight=1)
+        ttk.Style(root).configure("Start.TButton", font=("Segoe UI", 11, "bold"), padding=8)
+        self.start_button: Any = ttk.Button(
+            start_row, text="Start game", style="Start.TButton", command=self.start
+        )
+        self.start_button.grid(row=0, column=0, sticky="w", padx=(0, 12))
+        self.status = tk.StringVar()
+        status = ttk.Label(start_row, textvariable=self.status)
+        status.grid(row=0, column=1, sticky="ew")
+        wrap_to(start_row, status, less=200)
+
+        self.headline = tk.StringVar(
+            value="StarCraft II opens in its own window. To stop a game, leave it from SC2's "
+            "menu (F10)."
+        )
+        headline = ttk.Label(outer, textvariable=self.headline, font=("Segoe UI", 10, "bold"))
+        headline.grid(row=2, column=0, sticky="ew", pady=(4, 4))
+        wrap_to(outer, headline)
+        log_frame = ttk.Frame(outer)
+        log_frame.grid(row=3, column=0, sticky="nsew")
+        log_frame.columnconfigure(0, weight=1)
+        log_frame.rowconfigure(0, weight=1)
+        self.log = tk.Text(log_frame, height=12, wrap="word", font=("Consolas", 9))
+        self.log.grid(row=0, column=0, sticky="nsew")
+        scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.log.configure(yscrollcommand=scroll.set, state="disabled")
+
+        actions = ttk.Frame(outer, padding=(0, 8, 0, 0))
+        actions.grid(row=4, column=0, sticky="ew")
+        self.summary_button = ttk.Button(
+            actions, text="Open summary", command=self.open_summary, state="disabled"
+        )
+        self.summary_button.pack(side="left")
+        self.folder_button = ttk.Button(
+            actions, text="Open run folder", command=self.open_folder, state="disabled"
+        )
+        self.folder_button.pack(side="left", padx=6)
+        ttk.Button(actions, text="Open log", command=self.open_log).pack(side="left")
+
+        for var in (self.race, self.vs):
+            var.trace_add("write", lambda *_: self.refresh_command())
+        self.refresh_builds()
+        if not self.maps:
+            self.status.set("No maps found in the StarCraft II Maps folder: README section 6.")
+        root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _dropdown(self, parent: Any, row: int, label: str, entries: list[Item], value: str) -> Any:
+        from tkinter import ttk
+
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=3)
+        box = ttk.Combobox(parent, state="readonly", width=64, values=[e.text for e in entries])
+        box.current(index_of(entries, value))
+        box.grid(row=row, column=1, sticky="ew", pady=3)
+        box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
+        self.inputs.append(box)
+        return box
+
+    # ------------------------------------------------------------ reading the widgets
+
+    def choices(self) -> Choices:
+        return Choices(
+            race=self.race.get(),
+            vs=self.vs.get(),
+            difficulty=self.difficulties[self.difficulty.current()].value,
+            ai_build=self.styles[self.style.current()].value,
+            map=self.map_entries[self.map.current()].value,
+            build=self.builds[max(self.build.current(), 0)].value,
+        )
+
+    def argv(self) -> list[str]:
+        return self.choices().play_argv(self.config)
+
+    def refresh_builds(self) -> None:
+        """The build list follows the matchup; the chosen build stays when it is still offered."""
+        current = self.builds[max(self.build.current(), 0)].value
+        self.builds = build_items(self.race.get(), self.vs.get(), self.library, self.cfg)
+        self.build.configure(values=[e.text for e in self.builds])
+        self.build.current(index_of(self.builds, current))
+        self.refresh_command()
+
+    def refresh_command(self) -> None:
+        build = self.builds[max(self.build.current(), 0)]
+        note = build.text.split("  -  ", 1)[-1] if "  -  " in build.text else ""
+        self.build_note.configure(text=note)
+        self.command.set(command_line(self.argv()))
+
+    # ------------------------------------------------------------ a game
+
+    def set_inputs(self, enabled: bool) -> None:
+        for widget in (*self.inputs, self.start_button):
+            widget.state(["!disabled"] if enabled else ["disabled"])  # dropdowns stay readonly
+
+    def start(self) -> None:
+        if self.running is not None:
+            return
+        choices = self.choices()
+        save_last(choices, self.last_path)
+        self.clear_log()
+        self.outcome = None
+        self.summary_button.configure(state="disabled")
+        self.folder_button.configure(state="disabled")
+        self.headline.set(f"Starting: {choices.describe()}")
+        self.status.set("StarCraft II is starting (this takes a little while)...")
+        try:
+            self.running = self.start_game(self.argv(), self.log_path)
+        except OSError as e:
+            self.headline.set(f"Could not start the game: {e}")
+            self.status.set("")
+            return
+        self.set_inputs(False)
+        self.root.after(POLL_MS, self.tick)
+
+    def tick(self) -> None:
+        """Every POLL_MS while a game runs: new output, then whether it has ended."""
+        run = self.running
+        if run is None:
+            return
+        code = run.poll()
+        lines = run.new_lines()  # after poll: an ended game's last lines too
+        self.append([tidy(line) for line in lines])
+        said = [line for line in lines if line.startswith("[copilot]")]
+        if said:
+            self.status.set(said[-1])
+        if code is None:
+            self.root.after(POLL_MS, self.tick)
+            return
+        self.finish(code)
+
+    def finish(self, code: int) -> None:
+        run, self.running = self.running, None
+        close = getattr(run, "close", None)
+        if close is not None:
+            close()
+        self.outcome = outcome_of(code, run.run_dir if run is not None else None)
+        self.headline.set(self.outcome.headline)
+        self.status.set("Pick the next game and press Start." if code in (0, 1) else "")
+        first = self.outcome.details.splitlines()[:1]
+        if first and first[0] not in self.log_text():  # `copilot play` printed it already
+            self.append(["", *self.outcome.details.splitlines()])
+        if self.outcome.summary_path is not None:
+            self.summary_button.configure(state="normal")
+            self.folder_button.configure(state="normal")
+        self.set_inputs(True)
+
+    # ------------------------------------------------------------ the log and the buttons
+
+    def append(self, lines: Sequence[str]) -> None:
+        if not lines:
+            return
+        self.log.configure(state="normal")
+        self.log.insert("end", "\n".join(lines) + "\n")
+        extra = int(self.log.index("end-1c").split(".")[0]) - LOG_LINES
+        if extra > 0:
+            self.log.delete("1.0", f"{extra + 1}.0")
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def clear_log(self) -> None:
+        self.log.configure(state="normal")
+        self.log.delete("1.0", "end")
+        self.log.configure(state="disabled")
+
+    def log_text(self) -> str:
+        return str(self.log.get("1.0", "end-1c"))
+
+    def copy_command(self) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.command.get())
+        self.status.set("Command copied: paste it into PowerShell in the repo folder.")
+
+    def open_summary(self) -> None:
+        if self.outcome is not None and self.outcome.summary_path is not None:
+            self.open_path(self.outcome.summary_path)
+
+    def open_folder(self) -> None:
+        if self.outcome is not None and self.outcome.summary_path is not None:
+            self.open_path(self.outcome.summary_path.parent)
+
+    def open_log(self) -> None:
+        if self.log_path.is_file():
+            self.open_path(self.log_path)
+
+    def close(self) -> None:
+        if self.running is not None:
+            from tkinter import messagebox
+
+            if not messagebox.askokcancel(
+                TITLE,
+                "A game is running. It keeps running if you close this window "
+                "(leave it from SC2's menu, F10).\n\nClose the window?",
+                parent=self.root,
+            ):
+                return
+        self.root.destroy()
+
+
+def wrap_to(source: Any, label: Any, less: int = 0) -> None:
+    """Wrap `label`'s text at `source`'s width (minus `less` pixels) as the window resizes. It
+    starts narrow: unwrapped, a long text would make the window as wide as itself."""
+    label.configure(wraplength=WRAP_START)
+    source.bind(
+        "<Configure>", lambda e: label.configure(wraplength=max(e.width - less, 100)), add="+"
+    )
+
+
+def open_in_windows(path: Path) -> None:
+    """A folder in Explorer; a text file (summary.json, the log) in Notepad, which every
+    Windows has (a .json file may have no program set)."""
+    if path.is_dir():
+        os.startfile(path)  # type: ignore[attr-defined]  # Windows only
+    else:
+        subprocess.Popen(["notepad.exe", str(path)], creationflags=NO_WINDOW)
+
+
+# ---------------------------------------------------------------- starting the window
+
+
+def show_error(text: str) -> None:
+    """A message box: started from the shortcut there is no console to print to."""
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror(TITLE, text, parent=root)
+        root.destroy()
+    except Exception:  # no Tk at all: the error log is all there is
+        pass
+    ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+    ERROR_LOG.write_text(text + "\n", encoding="utf-8")
+
+
+def dpi_aware() -> None:
+    """Sharp text on a scaled (Retina) display, as IDLE does; harmless where it fails."""
+    try:
+        import ctypes
+
+        ctypes.OleDLL("shcore").SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+
+
+def run_gui(cfg: Config, config: Path | None = None) -> int:
+    import tkinter as tk
+
+    from copilot.coach.library import load_library
+    from copilot.preflight import maps_folder
+
+    dpi_aware()
+    root = tk.Tk()
+
+    def report(kind: type[BaseException], value: BaseException, tb: Any) -> None:
+        text = "".join(traceback.format_exception(kind, value, tb))
+        ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        ERROR_LOG.write_text(text, encoding="utf-8")
+        from tkinter import messagebox
+
+        messagebox.showerror(TITLE, f"{value}\n\n(details: {ERROR_LOG})", parent=root)
+
+    root.report_callback_exception = report  # type: ignore[method-assign]
+    LauncherWindow(root, cfg, load_library(), maps_dir=maps_folder(), config=config)
+    root.mainloop()
+    return 0
+
+
+# ---------------------------------------------------------------- the desktop shortcut
+
+
+SHORTCUT_PS = r"""
+$dir = if ($env:LNK_DIR) { $env:LNK_DIR } else { [Environment]::GetFolderPath('Desktop') }
+$path = Join-Path $dir $env:LNK_NAME
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+$s.TargetPath = $env:LNK_TARGET
+$s.Arguments = $env:LNK_ARGS
+$s.WorkingDirectory = $env:LNK_WORKDIR
+$s.IconLocation = $env:LNK_ICON
+$s.Description = 'SC2 Copilot: choose a game against the computer and play'
+$s.Save()
+Write-Output $path
+"""
+
+
+def uvw_path() -> Path | None:
+    home = Path.home() / ".local" / "bin" / "uvw.exe"
+    found = home if home.is_file() else shutil.which("uvw")
+    return Path(found) if found else None
+
+
+def shortcut_settings(uvw: Path, repo: Path = REPO_ROOT) -> dict[str, str]:
+    """What the shortcut runs: uv's windowless uvw, this repo's project, pythonw (no console)."""
+    from copilot.preflight import current_layout, resolve_root
+
+    layout = current_layout()
+    icon = str(uvw)
+    if layout is not None:
+        game = resolve_root(os.environ, layout)[0] / "StarCraft II.exe"
+        if game.is_file():
+            icon = f"{game},0"
+    return {
+        "LNK_NAME": SHORTCUT_NAME,
+        "LNK_TARGET": str(uvw),
+        "LNK_ARGS": f'run --directory "{repo}" pythonw -m copilot.main gui',
+        "LNK_WORKDIR": str(repo),
+        "LNK_ICON": icon,
+    }
+
+
+def make_shortcut(folder: Path | None = None, run: Callable[..., Any] = subprocess.run) -> Path:
+    """`SC2 Copilot.lnk` on the desktop (or in `folder`); returns its path."""
+    uvw = uvw_path()
+    if uvw is None:
+        raise FileNotFoundError("uvw.exe not found in ~/.local/bin or on PATH (it comes with uv)")
+    env = {**os.environ, **shortcut_settings(uvw)}
+    if folder is not None:
+        env["LNK_DIR"] = str(folder)
+    done = run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", SHORTCUT_PS],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        creationflags=NO_WINDOW,
+    )
+    return Path(done.stdout.strip().splitlines()[-1])

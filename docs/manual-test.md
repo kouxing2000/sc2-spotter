@@ -595,11 +595,44 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 - 赛后摘要里有一行 `supply warnings: ... warned >= 5 s ahead (leads: ...)`。
 
 
+## 开局窗口 “SC2 Copilot”（2026-11-23）
+
+Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a real ui for me"），所以加了一个窗口。命令行菜单 `start.cmd` 还在，见下一节。
+
+**第一次：做桌面快捷方式**
+
+1. 确认仓库目录（`C:\Users\flash\workspaces\git\sc2_assist`）里已经有这个窗口的代码（`copilot\gui.py`）。
+2. 在仓库目录的 PowerShell 里运行一次：
+
+   ```powershell
+   uv run copilot gui --shortcut
+   ```
+
+   打印 `made C:\Users\flash\Desktop\SC2 Copilot.lnk ...`，桌面上多一个星际争霸 II 图标的 “SC2 Copilot”。
+3. 想放到任务栏：把它拖到任务栏上，或右键 → 固定到“开始”屏幕。
+
+**每次**
+
+1. 双击 “SC2 Copilot”。应该只出现一个窗口（标题 SC2 Copilot），**没有**黑色的命令行窗口。第一次打开要几秒。
+2. 看窗口里的默认值：上一局的选择（和 `start.cmd` 共用 `runs\start-last.json`）。
+3. 换一下 “Your race” 或 “Computer”：Coach build 的列表跟着变，第一项是这个对阵的默认 build，下面一行灰字是它的说明；选 `random` 时只剩 default 和 none。
+4. “Same as” 那一行是等价的命令，“Copy” 能复制。
+5. 按 **Start game**：
+   - 按钮和选项变灰，状态行显示 `[copilot] ...` 的最新一行（random 时是 `SC2 gave you <种族>; build: <key>`）；
+   - StarCraft II 开一个窗口；**副驾的语音和鼠标侧键要照常工作**（这在之前的命令行里验证过，这里要再确认一次，因为游戏现在在一个没有窗口的进程里）；
+   - 游戏中拖动、缩小这个窗口，它不应该卡住。
+6. 打完一局（或 F10 退出这局）：
+   - 粗体一行是结果，例如 `Victory as terran, game time 12:34`；关掉 SC2 窗口时是 `No result: StarCraft II was closed ...`；
+   - 下面是赛后摘要；“Open summary” 用记事本打开 `summary.json`，“Open run folder” 打开这局的文件夹，“Open log” 打开全部输出；
+   - 选项又能用了，可以直接开下一局。
+7. 游戏进行中点窗口的关闭按钮：应该先问一句；选“确定”后窗口关掉，游戏照样打下去。
+8. 有什么不顺手的（字太小、太宽、顺序、说明文字），告诉 Claude。
+
 ## 开局菜单 `start.cmd`（2026-11-23）
 
 在仓库根目录双击 `start.cmd`（或在 PowerShell 里 `uv run copilot start`）。
 
-1. 第一次打开：六个问题，每个都直接回车，应该开一局人族对虫族、Medium、RandomBuild、Simple64、默认 build（3rax）。看终端最后两行：`Starting: ...` 和 `Same as: uv run copilot play ...`。
+1. 第一次打开：六个问题，每个都直接回车，应该开一局人族对虫族、Medium、RandomBuild、Simple64、这个对阵的默认 build（`uv run copilot builds` 最后几行列着每个对阵的默认）。看终端最后两行：`Starting: ...` 和 `Same as: uv run copilot play ...`。
 2. 打完（或在游戏里退出）后，窗口停在“Press any key to close this window.”，上面是赛后摘要。
 3. 再打开一次：应该先显示 `Last game: ...`，回车一下就开同样的一局；输入 `c` 重新选，默认值是上一局的。
 4. 选 `random` 当你的种族：开局后终端打印 `[copilot] random race: SC2 gave you <种族>; build: <key>`。看：

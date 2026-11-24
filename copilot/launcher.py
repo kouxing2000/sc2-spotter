@@ -14,6 +14,9 @@ in git and not under AppData), else the config's. With a valid last game, one En
 again. The launcher prints the same game as a `copilot play` command, then main.py runs that
 command (which takes the machine's game lock). No new dependency: input() and print().
 Menu text is ASCII: piped output on this Windows is cp1252.
+
+The window (`copilot gui`, copilot/gui.py) offers the same options with the same defaults
+(initial_choices, build_options) and shares runs/start-last.json.
 """
 
 from __future__ import annotations
@@ -216,6 +219,26 @@ def _valid(last: Mapping[str, str], choices: Choices, maps: Sequence[MapEntry]) 
     )
 
 
+def initial_choices(
+    cfg: Config, maps: Sequence[MapEntry], library: Library, last: Mapping[str, str]
+) -> Choices:
+    """What each question starts on: the last game's value where it is still one of the
+    options, else the config's (the map: the config's when installed, else the first one; the
+    build: the matchup's). Shared by the console menu and the window (copilot/gui.py)."""
+    game, them = cfg.game, cfg.game.opponent
+    map_names = [m.name for m in maps]
+    map_default = game.map if game.map in map_names or not maps else map_names[0]
+    first = Choices(
+        race=_pick(last.get("race"), RACES, game.race),
+        vs=_pick(last.get("vs"), RACES, them.race),
+        difficulty=_pick(last.get("difficulty"), DIFFICULTIES, them.difficulty),
+        ai_build=_pick(last.get("ai_build"), AI_BUILDS, them.ai_build),
+        map=_pick(last.get("map"), map_names, map_default),
+    )
+    builds = build_options(first.race, first.vs, library, cfg.default_builds(), cfg.coach.build)
+    return replace(first, build=_pick(last.get("build"), [o.value for o in builds], DEFAULT_BUILD))
+
+
 def ask_choices(
     cfg: Config,
     maps: Sequence[MapEntry],
@@ -226,20 +249,8 @@ def ask_choices(
     maps_dir: Path | None = None,
 ) -> Choices:
     """The six questions (or one Enter for the last game). Raises Quit."""
-    game, them = cfg.game, cfg.game.opponent
     defaults = cfg.default_builds()
-    map_names = [m.name for m in maps]
-    map_default = game.map if game.map in map_names or not maps else map_names[0]
-    remembered = Choices(
-        race=_pick(last.get("race"), RACES, game.race),
-        vs=_pick(last.get("vs"), RACES, them.race),
-        difficulty=_pick(last.get("difficulty"), DIFFICULTIES, them.difficulty),
-        ai_build=_pick(last.get("ai_build"), AI_BUILDS, them.ai_build),
-        map=_pick(last.get("map"), map_names, map_default),
-    )
-    builds = build_options(remembered.race, remembered.vs, library, defaults, cfg.coach.build)
-    build = _pick(last.get("build"), [o.value for o in builds], DEFAULT_BUILD)
-    remembered = replace(remembered, build=build)
+    remembered = initial_choices(cfg, maps, library, last)
     if last and _valid(last, remembered, maps):
         say(f"Last game: {remembered.describe()}")
         answer = ask("Enter = play it again, c = choose again, q = quit: ").strip().lower()

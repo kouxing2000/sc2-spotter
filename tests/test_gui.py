@@ -1,0 +1,431 @@
+"""`copilot gui` (copilot/gui.py): the dropdowns' entries, the game process and its output, what
+the window says when a game ends, the desktop shortcut, and the window itself (built withdrawn;
+skipped where Tk cannot start). No SC2: games are fakes; the one real child is `copilot builds`."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fakes import config
+
+from copilot import gui
+from copilot import main as cli
+from copilot.coach.library import load_library
+from copilot.config import REPO_ROOT
+from copilot.gui import GameRun, Item, LauncherWindow, outcome_of
+from copilot.launcher import DEFAULT_BUILD, NO_BUILD, Choices, MapEntry, command_line, load_last
+from copilot.runner import RUN_FOLDER_LINE
+
+CFG = config()
+LIBRARY = load_library()
+
+
+def touch(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"map")
+    return path
+
+
+@pytest.fixture
+def maps_dir(tmp_path: Path) -> Path:
+    for name in ("Simple64", "Flat32"):
+        touch(tmp_path / "Maps" / "Melee" / f"{name}.SC2Map")
+    return tmp_path / "Maps"
+
+
+def write_summary(run_dir: Path, **changes: Any) -> Path:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    summary = {"result": "Victory", "race": "terran", "game_seconds": 300.4, "behaviors": {}}
+    summary.update(changes)
+    path = run_dir / "summary.json"
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------- the dropdowns' entries
+
+
+def test_entries_show_the_value_and_its_note() -> None:
+    difficulties = gui.named(("Medium", "CheatVision"))
+    assert difficulties == [
+        Item("Medium", "Medium"),
+        Item("CheatVision", "CheatVision  -  cheats: sees the whole map"),
+    ]
+    maps = gui.map_items([MapEntry("Simple64", "Melee"), MapEntry("Loose", "")], "x")
+    assert [m.text for m in maps] == ["Simple64   (Maps/Melee)", "Loose"]
+    assert gui.map_items([], "Simple64")[0].value == "Simple64"  # nothing installed
+
+
+def test_build_entries_follow_the_matchup() -> None:
+    builds = gui.build_items("terran", "zerg", LIBRARY, CFG)
+    key = CFG.default_builds()["terran"]["zerg"]
+    assert builds[0].value == DEFAULT_BUILD and key in builds[0].text
+    assert builds[-1].value == NO_BUILD
+    assert {b.value for b in builds[1:-1]} == {b.key for b in LIBRARY.for_race("terran")}
+    for build in builds[1:-1]:  # each with its one-line description
+        description = LIBRARY.find(build.value, "terran").description  # type: ignore[union-attr]
+        assert build.text.startswith(f"{build.value}  -  {description}")
+    assert [b.value for b in gui.build_items("random", "zerg", LIBRARY, CFG)] == [
+        DEFAULT_BUILD,
+        NO_BUILD,
+    ]
+
+
+# ---------------------------------------------------------------- the game process
+
+
+def test_the_game_gets_a_console_python(tmp_path: Path) -> None:
+    """Started from pythonw (no console), the game runs on python.exe beside it (a hidden
+    console the voice's PowerShell inherits)."""
+    scripts = tmp_path / "Scripts"
+    touch(scripts / "pythonw.exe")
+    assert gui.console_python(str(scripts / "pythonw.exe")) == scripts / "pythonw.exe"
+    touch(scripts / "python.exe")
+    assert gui.console_python(str(scripts / "pythonw.exe")) == scripts / "python.exe"
+    assert gui.console_python(str(scripts / "python.exe")) == scripts / "python.exe"
+
+
+class FakeProcess:
+    def __init__(self) -> None:
+        self.code: int | None = None
+
+    def poll(self) -> int | None:
+        return self.code
+
+
+def test_game_run_reads_its_output_as_it_comes(tmp_path: Path) -> None:
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+    process = FakeProcess()
+
+    def popen(command: list[str], **kw: Any) -> FakeProcess:
+        calls.append((command, kw))
+        return process
+
+    log = tmp_path / "runs" / "start-gui.log"
+    run = GameRun(["play", "--race", "random"], log, popen=popen, python=Path("py.exe"))
+    (command, kw) = calls[0]
+    assert command == ["py.exe", "-m", "copilot.main", "play", "--race", "random"]
+    assert kw["cwd"] == str(REPO_ROOT) and kw["stderr"] == subprocess.STDOUT
+    assert kw["creationflags"] == gui.NO_WINDOW and kw["stdin"] == subprocess.DEVNULL
+    assert kw["env"]["PYTHONIOENCODING"] == "utf-8" and kw["env"]["PYTHONUNBUFFERED"] == "1"
+    out = kw["stdout"]  # the game writes into the log file
+    out.write(b"\x1b[32m2026-11-23 INFO\x1b[0m | Creating new game\r\n")
+    out.write(f"{RUN_FOLDER_LINE}{tmp_path / 'runs' / 'r1'}\n".encode())
+    out.write("[copilot] random race: SC2 gave you zerg; 中文\nhalf a li".encode())
+    out.flush()
+    assert run.poll() is None
+    assert run.new_lines() == [
+        "2026-11-23 INFO | Creating new game",
+        f"{RUN_FOLDER_LINE}{tmp_path / 'runs' / 'r1'}",
+        "[copilot] random race: SC2 gave you zerg; 中文",
+    ]
+    assert run.run_dir == tmp_path / "runs" / "r1"
+    out.write(b"ne")
+    out.flush()
+    process.code = 0
+    assert run.poll() == 0
+    assert run.new_lines() == ["half a line"]  # the last line, without its newline
+    run.close()
+
+
+def test_game_run_starts_a_real_child(tmp_path: Path) -> None:
+    """The real Popen path (hidden console, output to the log) with a harmless command."""
+    run = GameRun(["builds"], tmp_path / "gui.log", python=Path(sys.executable))
+    try:
+        run.process.wait(timeout=120)
+        assert run.poll() is not None
+        text = "\n".join(run.new_lines())
+    finally:
+        run.close()
+    assert "use: copilot play --build KEY" in text
+
+
+# ---------------------------------------------------------------- when the game ends
+
+
+def test_the_result_and_summary_of_a_game(tmp_path: Path) -> None:
+    run_dir = tmp_path / "r1"
+    path = write_summary(run_dir, race="zerg", race_requested="random")
+    outcome = outcome_of(0, run_dir)
+    assert outcome.headline == "Victory as zerg (random), game time 5:00"
+    assert outcome.summary_path == path and "Copilot post-game summary" in outcome.details
+    # the SC2 window closed mid-game (seen 2026-11-23 from the window): said plainly
+    write_summary(run_dir, result=None, error="ClientConnectionResetError: Cannot write to x")
+    assert outcome_of(1, run_dir).headline == (
+        "No result: StarCraft II was closed. You played terran, game time 5:00"
+    )
+    write_summary(run_dir, result=None, error="KeyError: 'x'")
+    assert outcome_of(1, run_dir).headline == (
+        "No result as terran, game time 5:00; error: KeyError: 'x'"
+    )
+
+
+def test_burnysc2_lines_are_shortened_for_the_window() -> None:
+    line = "2026-11-23 20:28:29.677 -08:00 | INFO     | sc2.controller:create_game:52 - Players: x"
+    assert gui.tidy(line) == "20:28:29 sc2: Players: x"
+    warning = "2026-11-23 20:28:29.677 -08:00 | WARNING  | sc2.main:_play_game:225 - late"
+    assert gui.tidy(warning) == "20:28:29 sc2 WARNING: late"
+    assert gui.tidy("[copilot] run folder: x") == "[copilot] run folder: x"
+
+
+@pytest.mark.parametrize(
+    ("code", "words"),
+    [(2, "config error"), (3, "preflight NOT READY"), (4, "Another game"), (7, "exit code 7")],
+)
+def test_a_game_that_did_not_start(code: int, words: str, tmp_path: Path) -> None:
+    outcome = outcome_of(code, None)
+    assert words in outcome.headline and outcome.summary_path is None
+    assert outcome_of(code, tmp_path / "no-summary").summary_path is None
+
+
+# ---------------------------------------------------------------- the desktop shortcut
+
+
+def test_the_shortcut_runs_the_window_without_a_console(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uvw = touch(tmp_path / "bin" / "uvw.exe")
+    monkeypatch.setattr(gui, "uvw_path", lambda: uvw)
+    seen: list[dict[str, Any]] = []
+
+    def run(command: list[str], **kw: Any) -> Any:
+        seen.append({"command": command, **kw})
+        return subprocess.CompletedProcess(command, 0, stdout=f"{tmp_path / 'x.lnk'}\n")
+
+    assert gui.make_shortcut(tmp_path, run=run) == tmp_path / "x.lnk"
+    env = seen[0]["env"]
+    assert env["LNK_TARGET"] == str(uvw) and env["LNK_DIR"] == str(tmp_path)
+    assert env["LNK_ARGS"] == f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
+    assert env["LNK_WORKDIR"] == str(REPO_ROOT) and env["LNK_NAME"] == "SC2 Copilot.lnk"
+    monkeypatch.setattr(gui, "uvw_path", lambda: None)
+    with pytest.raises(FileNotFoundError, match=r"uvw\.exe"):
+        gui.make_shortcut(tmp_path, run=run)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows shortcuts")
+def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    uvw = touch(tmp_path / "bin" / "uvw.exe")
+    monkeypatch.setattr(gui, "uvw_path", lambda: uvw)
+    link = gui.make_shortcut(tmp_path)
+    assert link == tmp_path / "SC2 Copilot.lnk" and link.is_file()
+    read = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{link}'); "
+            "$s.TargetPath; $s.Arguments",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert read == [str(uvw), f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui']
+
+
+# ---------------------------------------------------------------- the CLI
+
+
+def test_copilot_gui_opens_the_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    seen: list[Any] = []
+
+    def run_gui(cfg: Any, config: Path | None = None) -> int:
+        seen.append((cfg, config))
+        return 0
+
+    monkeypatch.setattr(gui, "run_gui", run_gui)
+    assert cli.main(["gui"]) == 0
+    assert seen[0][0].game.race == "terran" and seen[0][1] is None
+    errors: list[str] = []
+    monkeypatch.setattr(gui, "show_error", errors.append)
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("game: { race: orc }\n", encoding="utf-8")
+    assert cli.main(["gui", "--config", str(bad)]) == cli.EXIT_CONFIG_ERROR
+    assert "unknown race 'orc'" in errors[0] and len(seen) == 1  # a message box, no window
+    monkeypatch.setattr(gui, "make_shortcut", lambda: tmp_path / "SC2 Copilot.lnk")
+    assert cli.main(["gui", "--shortcut"]) == 0 and len(seen) == 1
+
+
+# ---------------------------------------------------------------- the window
+
+
+@pytest.fixture
+def root() -> Iterator[Any]:
+    tk = pytest.importorskip("tkinter")
+    try:
+        window = tk.Tk()
+    except tk.TclError as e:  # no display
+        pytest.skip(f"Tk cannot start here: {e}")
+    window.withdraw()
+    yield window
+    with contextlib.suppress(tk.TclError):  # closed by the test
+        window.destroy()
+
+
+class FakeRun:
+    """A game the test plays out: poll() codes and the lines each tick finds."""
+
+    def __init__(self, log_path: Path, codes: list[int | None], lines: list[list[str]]) -> None:
+        self.log_path, self.codes, self.lines = log_path, codes, lines
+        self.run_dir: Path | None = None
+        self.closed = False
+
+    def poll(self) -> int | None:
+        return self.codes.pop(0)
+
+    def new_lines(self) -> list[str]:
+        lines = self.lines.pop(0) if self.lines else []
+        for line in lines:
+            if line.startswith(RUN_FOLDER_LINE):
+                self.run_dir = Path(line[len(RUN_FOLDER_LINE) :])
+        return lines
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
+    return LauncherWindow(
+        root,
+        CFG,
+        LIBRARY,
+        maps_dir=maps_dir,
+        last_path=tmp_path / "last.json",
+        log_path=tmp_path / "gui.log",
+        **kw,
+    )
+
+
+def pick(box: Any, entries: list[Item], value: str) -> None:
+    box.current(next(i for i, e in enumerate(entries) if e.value == value))
+
+
+def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    window = make_window(root, maps_dir, tmp_path)
+    root.update_idletasks()
+    assert window.choices() == Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64")
+    assert window.command.get() == command_line(window.argv())
+    assert window.command.get().startswith("uv run copilot play --race terran --vs zerg")
+    assert [e.value for e in window.map_entries] == ["Flat32", "Simple64"]
+    assert not window.start_button.instate(["disabled"])
+
+
+def test_the_window_remembers_the_last_game(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    from copilot.launcher import save_last
+
+    last = Choices("protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD)
+    save_last(last, tmp_path / "last.json")
+    assert make_window(root, maps_dir, tmp_path).choices() == last
+
+
+def test_the_build_list_follows_the_races(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    window = make_window(root, maps_dir, tmp_path)
+    key = window.builds[1].value  # a terran build
+    window.build.current(1)
+    window.vs.set("protoss")
+    window.refresh_builds()  # what the radio button runs
+    assert window.choices().build == key  # still one of terran's
+    assert window.build_note.cget("text")  # its description under the dropdown
+    window.race.set("random")
+    window.refresh_builds()
+    assert [e.value for e in window.builds] == [DEFAULT_BUILD, NO_BUILD]
+    assert window.choices().build == DEFAULT_BUILD
+    window.build.current(1)
+    window.refresh_command()
+    assert window.argv()[-2:] == ["--build", "none"] and "--build none" in window.command.get()
+
+
+def test_start_runs_the_game_and_shows_its_result(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "runs" / "r1"
+    started: list[list[str]] = []
+    runs: list[FakeRun] = []
+    opened: list[Path] = []
+
+    def start_game(argv: list[str], log_path: Path) -> FakeRun:
+        started.append(list(argv))
+        run = FakeRun(
+            log_path,
+            codes=[None, 0],
+            lines=[
+                [f"{RUN_FOLDER_LINE}{run_dir}", "[copilot] random race: SC2 gave you zerg"],
+                ["after the game", "Copilot post-game summary", "  no leases this game"],
+            ],
+        )
+        runs.append(run)
+        return run
+
+    window = make_window(root, maps_dir, tmp_path, start_game=start_game, open_path=opened.append)
+    window.race.set("random")
+    window.refresh_builds()
+    pick(window.difficulty, window.difficulties, "Hard")
+    pick(window.style, window.styles, "Rush")
+    pick(window.map, window.map_entries, "Flat32")
+    window.refresh_command()
+    window.start()
+    assert started == [window.argv()]
+    assert started[0][:6] == ["play", "--race", "random", "--vs", "zerg", "--difficulty"]
+    assert "Rush" in started[0] and "Flat32" in started[0]
+    assert load_last(tmp_path / "last.json")["race"] == "random"  # remembered at Start
+    assert window.start_button.instate(["disabled"]) and window.difficulty.instate(["disabled"])
+    window.start()  # a second press while it runs starts nothing
+    assert len(started) == 1
+
+    window.tick()
+    assert window.status.get() == "[copilot] random race: SC2 gave you zerg"
+    assert window.running is not None and window.outcome is None
+    write_summary(run_dir, race="zerg", race_requested="random", result="Defeat")
+    window.tick()
+    assert window.running is None and runs[0].closed
+    assert window.headline.get() == "Defeat as zerg (random), game time 5:00"
+    text = window.log_text()
+    assert "SC2 gave you zerg" in text and "after the game" in text
+    assert text.count("Copilot post-game summary") == 1  # printed by the game: not added again
+    assert not window.start_button.instate(["disabled"])
+    assert window.difficulty.instate(["readonly"]) and not window.difficulty.instate(["disabled"])
+    window.open_summary()
+    window.open_folder()
+    assert opened == [run_dir / "summary.json", run_dir]
+
+
+def test_a_game_that_could_not_start(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    def busy(argv: list[str], log_path: Path) -> FakeRun:
+        return FakeRun(log_path, codes=[4], lines=[["[copilot] another game holds the lock"]])
+
+    window = make_window(root, maps_dir, tmp_path, start_game=busy)
+    window.start()
+    window.tick()
+    assert "Another game is running" in window.headline.get()
+    assert window.summary_button.instate(["disabled"]) and window.running is None
+
+    def broken(argv: list[str], log_path: Path) -> FakeRun:
+        raise OSError("no python.exe")
+
+    window = make_window(root, maps_dir, tmp_path, start_game=broken)
+    window.start()
+    assert window.headline.get() == "Could not start the game: no python.exe"
+    assert not window.start_button.instate(["disabled"])
+
+
+def test_closing_while_a_game_runs_asks_first(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tkinter import messagebox
+
+    answers = [False, True]
+    monkeypatch.setattr(messagebox, "askokcancel", lambda *a, **k: answers.pop(0))
+    window = make_window(root, maps_dir, tmp_path, start_game=lambda a, p: FakeRun(p, [None], [[]]))
+    window.start()
+    window.close()  # "Cancel": the window stays
+    assert root.winfo_exists()
+    window.close()  # "OK": it closes; the game would keep running
+    with pytest.raises(Exception):  # noqa: B017 (TclError: the window is gone)
+        root.winfo_exists()

@@ -29,26 +29,36 @@
 5. 检查环境：`uv run copilot preflight`，最后一行应是 `result: READY`。不是的话，按它打印的 `fix:` 处理。
 6. 中文语音：设置 → 时间和语言 → 语言 → 添加“中文（简体）”，勾选“文本到语音转换”（见 [`docs/manual-test.md`](docs/manual-test.md) 的 Windows 准备第 9 步）。教练用找到的第一个中文语音说话（例如 Microsoft Huihui）。
 
-## 2. 开一局：双击 `start.cmd`
+## 2. 开一局：桌面上的 “SC2 Copilot”
 
-仓库根目录的 [`start.cmd`](start.cmd) 打开一个菜单，一项一项问你，每一项都有默认值，直接回车就是默认：
-
-1. **你的种族**：terran / protoss / zerg / random（random：游戏开始时由 SC2 随机给）
-2. **电脑的种族**：terran / protoss / zerg / random
-3. **难度**：VeryEasy、Easy、Medium、MediumHard、Hard、Harder、VeryHard，以及作弊的 CheatVision（全图视野）、CheatMoney（额外收入）、CheatInsane（两样都有，还更快）
-4. **电脑的打法**：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）
-5. **地图**：`Maps` 里实际装了的地图，带编号
-6. **教练的 build**：这个对阵的默认 build、你这个种族的其他 build（和 `uv run copilot builds` 列的一样），或 none（不跟 build，教练照样提醒补人口、空闲农民等）。选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
-
-可以输入编号，也可以输入名字；`q` 退出。选择会记在 `runs\start-last.json`，下次打开先显示上一局的设置，**回车一下就按上一局再开一局**，输入 `c` 重新选。开局前会打印等价的命令（`Same as: uv run copilot play ...`），记下来可以直接用。对局结束后窗口不会自动关，方便看赛后摘要。
-
-想固定到桌面或任务栏：右键 `start.cmd` → 发送到 → 桌面快捷方式。在 PowerShell 里也可以：
+**第一次**：在仓库目录的 PowerShell 里运行一次下面这条，桌面上会多一个 “SC2 Copilot” 快捷方式（图标是星际争霸 II 的）：
 
 ```powershell
-uv run copilot start
+uv run copilot gui --shortcut
 ```
 
-同一台机器同一时间只能开一局：另一局还在跑时，命令以退出码 4 结束，不会启动游戏（锁文件 `C:\Users\<你>\.sc2-copilot-game.lock`）。
+以后**双击它**就打开一个窗口，不会出现黑色的命令行窗口。快捷方式可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。
+
+窗口里每一项都有默认值（上一局的选择，第一次是配置里的）：
+
+1. **你的种族**、**电脑**：terran / protoss / zerg / random（random：游戏开始时由 SC2 随机给）
+2. **难度**：VeryEasy、Easy、Medium、MediumHard、Hard、Harder、VeryHard，以及作弊的 CheatVision（全图视野）、CheatMoney（额外收入）、CheatInsane（两样都有，还更快）
+3. **电脑的打法**（Computer's style）：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）
+4. **地图**：`Maps` 里实际装了的地图
+5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
+
+下面的 “Same as” 是等价的 `copilot play` 命令，“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
+
+- StarCraft II 自己开一个窗口；副驾的语音、鼠标侧键都照常工作。
+- 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
+- 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，例如 `Victory as zerg (random), game time 12:34`，下面是赛后摘要；“Open summary” 用记事本打开 `summary.json`，“Open run folder” 打开这局的文件夹（录像也在里面），“Open log” 打开这局的全部输出（`runs\start-gui.log`）。
+- 游戏进行中关掉这个窗口，游戏照样打下去。
+
+选择记在 `runs\start-last.json`，和下面的命令行菜单共用。
+
+**喜欢命令行的**：双击仓库根目录的 [`start.cmd`](start.cmd)，或在 PowerShell 里运行 `uv run copilot start`，是同样的六个问题，一项一项问，回车就是默认，编号或名字都行，`q` 退出；有上一局时**回车一下就按上一局再开一局**，`c` 重新选。对局结束后窗口不会自动关，方便看赛后摘要。
+
+同一台机器同一时间只能开一局：另一局还在跑时，窗口显示 “Another game is running”，命令行以退出码 4 结束，都不会启动游戏（锁文件 `C:\Users\<你>\.sc2-copilot-game.lock`）。
 
 ## 3. `copilot play`：用命令行开局
 

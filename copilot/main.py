@@ -4,6 +4,8 @@ copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
 copilot start [--config F]             menu: race, opponent, difficulty, AI style, map, build;
                                        remembers the last choices, then plays (copilot/launcher.py)
+copilot gui [--config F] [--shortcut]  the same choices in a window (copilot/gui.py); --shortcut:
+                                       put an "SC2 Copilot" shortcut on the desktop (no console)
 copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Medium]
              [--ai-build RandomBuild] [--map Simple64] [--config F]
              [--build KEY|FILE|none]   the coach's build (default: the matchup's)
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -142,6 +145,29 @@ def _cmd_start(args: argparse.Namespace) -> int:
     return main(argv)
 
 
+def _cmd_gui(args: argparse.Namespace) -> int:
+    """The window (copilot/gui.py). Started from the shortcut there is no console: problems are
+    shown in a message box."""
+    from pydantic import ValidationError
+
+    from copilot import gui
+
+    if args.shortcut:
+        try:
+            path = gui.make_shortcut()
+        except (OSError, subprocess.CalledProcessError) as e:
+            print(f"could not make the shortcut: {e}", file=sys.stderr)
+            return 1
+        print(f"made {path}: double-click it (or pin it) to open the SC2 Copilot window")
+        return 0
+    try:
+        cfg = _load_unchecked(args)
+    except (ValidationError, ValueError, OSError) as e:
+        gui.show_error(f"config error:\n{e}")
+        return EXIT_CONFIG_ERROR
+    return gui.run_gui(cfg, config=args.config)
+
+
 def _cmd_play(args: argparse.Namespace) -> int:
     from copilot.runner import run_copilot_game
 
@@ -185,6 +211,11 @@ def main(argv: list[str] | None = None) -> int:
         "start", help="choose race, opponent, map and build from a menu, then play (remembered)"
     )
     start.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    window = sub.add_parser("gui", help="the same choices as start, in a window")
+    window.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    window.add_argument(
+        "--shortcut", action="store_true", help="make an 'SC2 Copilot' shortcut on the desktop"
+    )
 
     play = sub.add_parser("play", help="play a realtime game vs the computer with the copilot")
     play.add_argument(
@@ -261,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_builds(args)
     if args.command == "start":
         return _cmd_start(args)
+    if args.command == "gui":
+        return _cmd_gui(args)
     if args.command in ("play", "scenario", "autotest"):
         command = {"play": _cmd_play, "scenario": _cmd_scenario, "autotest": _cmd_autotest}
         return _with_game_lock(command[args.command], args)
