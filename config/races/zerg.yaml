@@ -147,6 +147,20 @@ auto_creep:
   keep_off_structure: 1.5    # beyond a building's radius
   safe_distance: 10.0        # no enemy this close to the queen or the spot
   human_hold_s: 20.0         # a queen you ordered is yours this long (a tumor/inject order: no)
+  # Steven, 2026-11-24 ("Yes, those three"), Z16, Z17:
+  inject_queens: true        # an inject queen's spare energy makes a tumor on her own creep...
+  inject_min_energy: 50      # ...only from 50 energy: 25 stays for the next inject
+  inject_reach: 8.5          # ...within 8.5 of her hatchery (she stays in auto_inject's 10)
+  inject_s: 29.0             # an inject lasts this long (unverified)
+  inject_margin_s: 8.0       # ...and only while her hatchery's inject has 8 s or more left
+  home: true                 # a creep queen waiting for energy walks back near a hatchery
+  home_distance: 4.0         # to 4 from the nearest hatchery, on her side
+  home_slack: 4.0            # when she is further than 4 + 4 = 8 from it
+
+# Z18 (Steven, 2026-11-24): the coach says 补领主 while auto_supply is on auto when the copilot
+# could not make the overlord (your money or larva went to your own units): blocked, or 2 supply
+# left from cap 15 while you make things, with no overlord on the way for 3 s.
+supply_warn: { enabled: true, starved_s: 3.0, from_cap: 15, supply_left: 2, rising_s: 15.0 }
 
 # Z6: inject, overlords, drones (several larva in one step after an inject) and idle drones want
 # macro leases at the same time; the shared cap is 2. Z13: queens, creep queens and tumors too.

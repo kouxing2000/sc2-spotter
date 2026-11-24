@@ -620,7 +620,9 @@ def test_the_creep_report() -> None:
     game.tick()
     report = game.copilot.summary()["reports"]["auto_creep"]
     assert report["queen_sent"] == 1 and report["spreads"] == 0
-    assert "auto_creep: tumors: queens placed 0 (sent 1)" in format_summary(game.copilot.summary())
+    assert "auto_creep: tumors: creep queens placed 0 (sent 1), inject queens' spare 0" in (
+        format_summary(game.copilot.summary())
+    )
 
 
 def test_the_status_line_names_them() -> None:
@@ -637,3 +639,170 @@ def test_a_failing_report_does_not_stop_the_summary() -> None:
     summary = game.copilot.summary()
     assert summary["reports"]["auto_queens"]["error"].startswith("ZeroDivisionError")
     format_summary(summary)
+
+
+# ---------------------------------------------------------------- inject queens' spare tumors
+
+BUFFED = frozenset({INJECT_BUFF})
+
+
+def spare_game(energy: float = 60.0, **kw: Any) -> Game:
+    """The main, injected just now (seen coming on), its inject queen 30 with `energy`."""
+    game = creep_game(**kw)
+    game.own[30] = queen(30, (53.0, 50.0), energy=0.0)  # no inject of her own yet
+    game.tick()  # seen without the inject
+    game.own[1] = hatchery(buffs=BUFFED)  # it lands (yours)
+    game.own[30] = queen(30, (53.0, 50.0), energy=energy)
+    return game
+
+
+def test_an_inject_queen_puts_a_tumor_with_spare_energy() -> None:
+    game = spare_game()
+    sent = []
+    for _ in range(ticks_for(game, 1.0)):
+        sent += tumors_sent(game.tick()[1])
+    [(tag, spot)] = sent
+    assert tag == 30
+    c = behavior(game, "auto_creep").creep_cfg
+    assert c.keep_off_base <= distance(spot, HALL) <= c.inject_reach + 1.0  # her own creep
+    assert distance(spot, NATURAL) < distance(HALL, NATURAL)  # toward a goal
+    assert behavior(game, "auto_creep").spare_sent == 1
+
+
+def test_no_spare_tumor_without_a_reason() -> None:
+    low = spare_game(energy=49.0)  # 25 must stay for the next inject
+    unseen = creep_game()  # the inject was on when first seen: how long it has left is unknown
+    unseen.own[30] = queen(30, (53.0, 50.0), energy=60.0)
+    unseen.own[1] = hatchery(buffs=BUFFED)
+    for game in (low, unseen):
+        for _ in range(ticks_for(game, 1.0)):
+            assert tumors_sent(game.tick()[1]) == []
+    late = spare_game()  # the inject is about done: she stays for the next one
+    creep = behavior(late, "auto_creep")
+    creep._buff_off.discard(1)
+    creep._buff_on_at[1] = late.loop - seconds_to_loops(22.0)  # 7 s left
+    for _ in range(ticks_for(late, 1.0)):
+        assert tumors_sent(late.tick()[1]) == []
+    off = Game(
+        config(
+            {"game": {"race": "zerg"}, "races": {"zerg": {"auto_creep": {"inject_queens": False}}}}
+        )
+    )
+    off.add(hatchery(), pool(), queen(30, (53.0, 50.0), energy=60.0))
+    creep = behavior(off, "auto_creep")
+    creep.grid, creep.geo = FakeCreep([(HALL, 11.0)]), GEO
+    off.tick()
+    off.own[1] = hatchery(buffs=BUFFED)
+    for _ in range(ticks_for(off, 1.0)):
+        assert tumors_sent(off.tick()[1]) == []
+
+
+def test_after_a_spare_tumor_she_walks_back() -> None:
+    game = spare_game()
+    for _ in range(ticks_for(game, 1.0)):
+        sent = tumors_sent(game.tick()[1])
+        if sent:
+            break
+    [(_, spot)] = sent
+    game.add(tumor(70, spot, "CREEPTUMORQUEEN"))
+    game.own[30] = queen(30, (59.5, 50.0), energy=35.0)  # cast from 9.5 away: idle there
+    moves = []
+    for _ in range(ticks_for(game, 2.0)):
+        _, out = game.tick()
+        moves += [(t, c.target_point) for t, c in sent_with(out, MOVE)]
+    assert behavior(game, "auto_creep").spare_placed == 1
+    [(tag, home)] = moves
+    assert tag == 30 and abs(distance(home, HALL) - 4.0) < 0.01 and home[0] > HALL[0]
+
+
+# ---------------------------------------------------------------- creep queens walk back
+
+
+def test_a_creep_queen_waiting_for_energy_walks_back() -> None:
+    game = creep_game(queen(31, (61.0, 50.0), energy=3.0))  # 11 from the main
+    _, sent = game.tick()
+    [(tag, home)] = [(t, c.target_point) for t, c in sent_with(sent, MOVE)]
+    assert tag == 31 and home == (54.0, 50.0)  # 4 from the main, on her side
+    assert game.copilot.manager.leases[31].behavior == "auto_creep"
+    assert sent_with(game.tick()[1], MOVE) == []  # sent once
+    game.own[31] = queen(31, (54.5, 50.0), energy=3.0)  # there
+    game.tick()
+    assert 31 not in game.copilot.manager.leases
+    assert behavior(game, "auto_creep").home_trips == 1
+    for _ in range(ticks_for(game, 2.0)):
+        assert sent_with(game.tick()[1], MOVE) == []  # home: she waits
+
+
+def test_a_creep_queen_with_no_spot_walks_back_too() -> None:
+    game = creep_game(
+        queen(31, (61.0, 50.0)), disks=[(HALL, 11.0), (NATURAL, 2.0), ((95.0, 50.0), 2.0)]
+    )
+    _, sent = game.tick()
+    assert tumors_sent(sent) == [] and [t for t, _ in sent_with(sent, MOVE)] == [31]
+
+
+def test_no_walk_back_without_a_reason() -> None:
+    cases = [
+        creep_game(queen(31, (57.0, 50.0), energy=3.0)),  # 7 from the main: near enough
+        creep_game(queen(31, (80.0, 70.0), energy=3.0)),  # far from any hatchery: on purpose
+        creep_game(queen(31, (61.0, 50.0), energy=3.0, orders=(order(MOVE, (40.0, 40.0)),))),
+    ]
+    off = Game(
+        config({"game": {"race": "zerg"}, "races": {"zerg": {"auto_creep": {"home": False}}}})
+    )
+    off.add(hatchery(), pool(), queen(30, (53.0, 50.0)), queen(31, (61.0, 50.0), energy=3.0))
+    behavior(off, "auto_creep").grid, behavior(off, "auto_creep").geo = (
+        FakeCreep([(HALL, 11.0)]),
+        GEO,
+    )
+    cases.append(off)
+    for game in cases:
+        for _ in range(3):
+            assert sent_with(game.tick()[1], MOVE) == []
+
+
+def test_a_creep_queen_you_moved_is_not_walked_back() -> None:
+    game = creep_game(queen(31, (61.0, 50.0), energy=3.0))
+    game.human_command(MOVE, [31], (62.0, 50.0))
+    game.own[31] = queen(31, (62.0, 50.0), energy=3.0)  # there, idle
+    for _ in range(ticks_for(game, 20.0) - 2):
+        assert sent_with(game.tick()[1], MOVE) == []
+
+
+def test_your_group_order_keeps_the_walk_back() -> None:
+    lings = [unit(40, "ZERGLING", (62.0, 52.0)), unit(41, "ZERGLING", (62.0, 53.0))]
+    game = creep_game(queen(31, (61.0, 50.0), energy=3.0), *lings)
+    game.tick()
+    game.tick()
+    game.human_command(MOVE, [31, 40, 41], (70.0, 60.0))
+    _, sent = game.tick()
+    assert [(t, c.target_point) for t, c in sent_with(sent, MOVE) if t == 31] == [
+        (31, (54.0, 50.0))
+    ]
+    assert game.copilot.manager.leases[31].behavior == "auto_creep"
+
+
+def test_a_spot_the_game_refused_is_not_chosen_again() -> None:
+    """zerg_queens 2026-11-24: CantFindPlacementLocation at the same spot three times."""
+    game = creep_game(queen(31, (48.0, 56.0)))
+    creep: AutoCreep = behavior(game, "auto_creep")
+    snap, sent = game.tick()
+    [(_, spot)] = tumors_sent(sent)
+    lease = game.copilot.manager.leases[31]
+    later = replace(
+        snap,
+        loop=snap.loop + 2,
+        step=snap.step + 1,
+        errors=(ObservedError(31, TUMOR_BY_QUEEN, "CantFindPlacementLocation"),),
+    )
+    assert creep.done(game.own[31], lease, later)
+    assert creep.refused_spots == [spot]
+    game.own[31] = queen(
+        31, (48.0, 56.0)
+    )  # idle again (the lease ends after ORDER_SETTLE_S, then 1 s cooldown)
+    for _ in range(ticks_for(game, 5.0)):
+        again = tumors_sent(game.tick()[1])
+        if again:
+            break
+    [(_, other)] = again
+    assert distance(other, spot) >= 1.5

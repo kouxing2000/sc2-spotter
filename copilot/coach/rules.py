@@ -204,10 +204,14 @@ class Coach:
         if not self.enabled:
             return []
         checks: dict[str, Callable[[Snapshot], Line | None]] = {
-            "supply_blocked": lambda s: None if auto_supply else self._supply_blocked(s),
+            "supply_blocked": lambda s: (
+                self._supply_blocked_auto(s) if auto_supply else self._supply_blocked(s)
+            ),
             "build_behind": self._build_behind,
             "build_prereq": self._build_prereq,
-            "supply_soon": lambda s: None if auto_supply else self._supply_soon(s),
+            "supply_soon": lambda s: (
+                self._supply_soon_auto(s) if auto_supply else self._supply_soon(s)
+            ),
             "idle_production": self._idle_production,
             "worker_idle": lambda s: None if auto_worker_mode == "auto" else self._worker_idle(s),
             "bank_minerals": self._bank_minerals,
@@ -282,6 +286,15 @@ class Coach:
     def _supply_blocked(self, snap: Snapshot) -> Line | None:
         if 0 < snap.supply_cap < 200 and snap.supply_left <= 0:
             return self.messages.reminder("supply_blocked"), None
+        return None
+
+    def _supply_blocked_auto(self, snap: Snapshot) -> Line | None:
+        """supply_blocked while auto_supply is on auto: quiet (it makes the supply). Race hook:
+        Zerg says it when the copilot could not (copilot/races/zerg_coach.py)."""
+        return None
+
+    def _supply_soon_auto(self, snap: Snapshot) -> Line | None:
+        """supply_soon while auto_supply is on auto: quiet; a race may override it, as above."""
         return None
 
     def supply_threshold(self, snap: Snapshot) -> int:

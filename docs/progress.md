@@ -2763,3 +2763,17 @@ Steven 睡前：“虫族女王有没有记得多造几个？有负责注卵的�
 121. **自动铺军毯**（Z14）：设计里没有。肿瘤能不能扩用 `get_available_abilities` 问（auto_creep 在跑时每秒一次，在 bot_query 里，不在计时的 pipeline 里）；军毯和可建造的格子从 burnysc2 的 `state.creep`、`game_info.placement_grid` 读（只读）。
 122. **行为的 `report()` 进总结**（Z15）：`Copilot.reports()` 把有 `report()` 的行为的结果放进 `summary["reports"]`，`line` 打印在赛后总结里。共用代码只加了这个钩子和两个状态行短名（`queens`、`creep`）。
 123. **虫族的运营租约名额 8**（原来 6，Z6）：多了女王、铺军毯的女王和肿瘤的租约。
+
+## 虫族：Steven 同意的三件事（2026-11-24，虫族会话）
+
+Steven："Yes, those three"。基础是 `try-all` 的 `41f5da2`。细节在 `docs/races/zerg.md` 的 Z16–Z18。
+
+- 注卵女王能量 ≥ 50、她孵化场的注卵还剩 8 秒以上时，在自己孵化场的军毯上放一个肿瘤，然后走回孵化场。
+- 铺军毯的女王等能量（或没地方放）时走回最近的孵化场旁边，不留在军毯边上；只移动，不打架。
+- auto 模式下副驾造不出领主（钱或幼虫被你用光）、也没有领主在路上 3 秒时，教练说“卡人口！补领主”或“快卡人口了，补领主”。
+
+**与设计文档的偏差（守则 9）**
+
+124. **注卵女王的多余能量放肿瘤**（Z16）：设计里没有。auto_creep 的一种工作，`inject_queens: false` 关掉。
+125. **铺军毯的女王走回孵化场**（Z17）：设计里没有。auto_creep 的一种工作（MOVE），`home: false` 关掉。
+126. **auto 模式下的人口提醒**（Z18）：Steven 2026-11-22 定的是“auto_supply 是 auto 时教练不说人口”。虫族在副驾造不出领主时例外。共用的教练加了两个空钩子（`_supply_blocked_auto`、`_supply_soon_auto`），别的种族照旧不说。

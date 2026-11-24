@@ -207,6 +207,62 @@ def test_an_overlord_egg_is_one_on_the_way() -> None:
     assert "supply_soon" not in rules(run(c, own, [10.0], supply=(13, 14), supply_mode="remind"))
 
 
+def supply_rules(
+    c: ZergCoach, own: list[UnitView], steps: list[tuple[float, float, float]]
+) -> dict[str, list[float]]:
+    """(time, supply used, cap) evaluations with auto_supply on auto: rule -> times it fired."""
+    fired: dict[str, list[float]] = {}
+    for t, used, cap in steps:
+        for r in c.step(snap(own, t, supply=(used, cap)), "auto", "auto"):
+            if r.rule in ("supply_blocked", "supply_soon"):
+                fired.setdefault(r.rule, []).append(t)
+                assert r.text in ("卡人口！补领主", "快卡人口了，补领主") and r.keys == "S V"
+    return fired
+
+
+def test_auto_supply_could_not_make_the_overlord_blocked() -> None:
+    """Steven, 2026-11-24: your money or larva went to your own units: 补领主 in auto too, once
+    supply has been blocked with no overlord on the way for starved_s (3 s)."""
+    own = [hatchery(), *drones(16)]
+    fired = supply_rules(coach(), own, [(t, 30, 30) for t in (10.0, 11.0, 12.0, 13.0, 14.0)])
+    assert fired == {"supply_blocked": [13.0]}  # 3 s after it started; then its cooldown (5 s)
+
+
+def test_no_auto_warning_while_an_overlord_is_on_the_way() -> None:
+    egg = unit(40, "EGG", (50.0, 48.0), orders=(OrderView(MORPH_OVERLORD),))
+    own = [hatchery(), *drones(16), egg]
+    steps = [(t, 30, 30) for t in (10.0, 12.0, 14.0, 16.0)]
+    steps += [(20.0, 18, 22), (21.0, 19, 22)] + [(t, 20, 22) for t in (22.0, 23.0, 24.0, 25.0)]
+    assert supply_rules(coach(), own, steps) == {}
+
+
+def test_auto_supply_could_not_make_the_overlord_soon() -> None:
+    own = [hatchery(), *drones(16)]
+    # rising: 18 -> 20 of 22 (2 left), and nothing on the way for 3 s
+    steps = [(10.0, 18, 22), (11.0, 19, 22), (12.0, 20, 22), (13.0, 20, 22), (14.0, 20, 22)]
+    steps += [(15.0, 20, 22)]
+    assert supply_rules(coach(), own, steps) == {"supply_soon": [15.0]}
+
+
+def test_no_auto_soon_warning_without_a_reason() -> None:
+    own = [hatchery(), *drones(16)]
+    opening = [(t, 12, 14) for t in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0)]  # 2 left: the 13 overlord
+    assert supply_rules(coach(), own, opening) == {}
+    still = [(t, 20, 22) for t in (40.0, 45.0, 50.0, 55.0, 60.0)]  # nothing made in 15 s
+    assert supply_rules(coach(), own, still) == {}  # (a new coach each: time starts over)
+    roomy = [(10.0 + t, 15 + t, 22) for t in range(5)]  # 3 or more left
+    assert supply_rules(coach(), own, roomy) == {}
+
+
+def test_the_auto_warning_can_be_turned_off() -> None:
+    settings = SETTINGS.model_copy(
+        update={"supply_warn": SETTINGS.supply_warn.model_copy(update={"enabled": False})}
+    )
+    c = ZergCoach(CFG.coach, MSG, ZERG, settings, facts=FACTS)
+    own = [hatchery(), *drones(16)]
+    assert supply_rules(c, own, [(t, 30, 30) for t in (10.0, 12.0, 14.0, 16.0)]) == {}
+
+
 def test_game_facts_are_not_asked_for_larva() -> None:
     wanted = coach().wanted_units()
     assert "LARVA" not in wanted  # burnysc2's calculate_cost logs an error for it
