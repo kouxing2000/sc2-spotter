@@ -6,7 +6,15 @@ the Zerg way. The others (build steps, supply, banked minerals) are the shared o
                    making larva; the coach then names what to make from it: the build's army
                    shares, else the first of `suggest.LARVA` you can make and afford, as for a
                    Terran barracks ("幼虫攒满了", then the unit). A larva counts for its nearest
-                   hatchery.
+                   hatchery. The other way round (Steven, 2026-11-24; `larva_short`, Z20): over
+                   short_s (20 s) at most max_idle_per_hatchery (0.5) larva idle on average
+                   per hatchery (your units take it as it hatches), min_minerals (300)
+                   banked, every inject on time (a late one is energy_ready's), not supply
+                   blocked, under 200 supply, no hatchery on the way: build a hatchery, at a
+                   free base near one of yours (nearer to you than the enemy, no enemy within
+                   safe_distance; the map's bases come from `bot_query`), else at home.
+                   reminders.larva_short_expand / larva_short_home; "Make: Hatchery [B H] at
+                   a new base / at home" on screen. Same rule: its cooldown, backoff, cap.
   worker_idle      no townhall trains drones: a larva has waited idle_s while drones (alive, and
                    in eggs) are below the target and a drone is affordable. As for Terran, only
                    while auto_worker is not on auto.
@@ -30,6 +38,7 @@ The lines' cooldowns, backoff and priorities are the shared supply_blocked / sup
 from __future__ import annotations
 
 from collections import deque
+from typing import TYPE_CHECKING, cast
 
 from sc2.ids.ability_id import AbilityId
 
@@ -41,9 +50,31 @@ from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import DRONES, INJECT, INJECT_BUFF, LARVA, QUEEN, finished
 from copilot.races.zerg_settings import ZergSettings
-from copilot.snapshot import Snapshot, UnitView, distance
+from copilot.snapshot import Point, Snapshot, UnitView, distance
+
+if TYPE_CHECKING:
+    from sc2.bot_ai import BotAI
+    from sc2.position import Point2
 
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
+BUILD_HATCHERY = AbilityId.ZERGBUILD_HATCHERY.value
+HATCHERY = "HATCHERY"
+TAKEN_WITHIN = 6.0  # a base with a townhall this close is taken
+# every race's townhalls: an enemy base is not free (bot_query reads them)
+TOWNHALLS = frozenset(
+    {
+        "HATCHERY",
+        "LAIR",
+        "HIVE",
+        "COMMANDCENTER",
+        "COMMANDCENTERFLYING",
+        "ORBITALCOMMAND",
+        "ORBITALCOMMANDFLYING",
+        "PLANETARYFORTRESS",
+        "NEXUS",
+    }
+)
+ENEMY_HALLS_EVERY_LOOPS = 112  # 5 s
 
 
 class ZergCoach(Coach):
@@ -67,6 +98,19 @@ class ZergCoach(Coach):
         self._blocked_since: float | None = None  # blocked, no overlord coming, since
         self._short_since: float | None = None  # nearly blocked, no overlord coming, since
         self._used: deque[tuple[float, float]] = deque()  # (time, supply used) at evaluations
+        self.short_cfg = zerg.larva_short
+        # (time, idle larva per finished hatchery) at each evaluation of the last short_s
+        self._idle_per_hall: deque[tuple[float, float]] = deque()
+        self._hatch_where: str | None = None  # this check's larva-short place (Make line)
+        self._hatch_text: str | None = None
+        self.larva_short_fired = 0  # the summary / scenarios
+        self.larva_short_text: str | None = None
+        # the map (bot_query; tests set them)
+        self.expansions: list[Point] = []
+        self.start: Point | None = None
+        self.enemy_start: Point | None = None
+        self.enemy_halls: list[Point] = []
+        self._next_enemy_read = 0
 
     # ------------------------------------------------------------ state (every evaluation)
 
@@ -118,6 +162,13 @@ class ZergCoach(Coach):
         due = {h.tag for h in self.inject_due(snap)}
         self._late_since = {t: self._late_since.get(t, now) for t in due}
         self._track_supply(snap)
+        halls = len(self.halls(snap))
+        self._idle_per_hall.append((now, len(larva) / halls if halls else float("inf")))
+        # keep the newest sample at least short_s old, so the window covers short_s (pruning
+        # everything older left a window just under short_s: zerg_larva run 2, no line)
+        window, span = self._idle_per_hall, self.short_cfg.short_s
+        while len(window) > 1 and now - window[1][0] >= span:
+            window.popleft()
 
     def _track_supply(self, snap: Snapshot) -> None:
         """Since when supply has been short with no overlord on the way (supply_warn)."""
@@ -158,10 +209,11 @@ class ZergCoach(Coach):
 
     def _idle_production(self, snap: Snapshot) -> Line | None:
         c = self.cfg.idle_production
+        self._hatch_where = self._hatch_text = None
         if snap.supply_left < 1:
             return None  # blocked: supply_blocked says it
         if not any(snap.time - since >= c.idle_s for since in self._full_since.values()):
-            return None
+            return self._larva_short(snap)
         larva = next((u for u in snap.own.values() if u.type_name == LARVA), None)
         unit = self.suggest(larva, snap) if larva is not None else None
         if unit is None:
@@ -205,6 +257,109 @@ class ZergCoach(Coach):
             and u.energy >= casters[u.type_name]
         )
         return (self.messages.energy_line(ready[0]), None) if ready else None
+
+    def _larva_short(self, snap: Snapshot) -> Line | None:
+        """Larva short for a while with money banked: build a hatchery (module docstring)."""
+        c = self.short_cfg
+        if not c.enabled or not self.larva_short_now(snap):
+            return None
+        if snap.minerals < c.min_minerals or snap.supply_used >= 200 or snap.supply_cap >= 200:
+            return None
+        late = self.inject_cfg.late_s
+        if any(snap.time - s >= late for s in self._late_since.values()):
+            return None  # inject first (energy_ready says it)
+        if self.race is None or self.hatchery_coming(snap):
+            return None
+        halls = self.halls(snap)
+        spot = self.free_base(snap, halls)
+        self._hatch_where = "at a new base" if spot is not None else "at home"
+        key = "larva_short_expand" if spot is not None else "larva_short_home"
+        self._hatch_text = self.messages.reminder(key)
+        return self._hatch_text, self.hotkeys.get(HATCHERY)
+
+    def larva_short_now(self, snap: Snapshot) -> bool:
+        """Over the last short_s (a full window of it), on average at most
+        max_idle_per_hatchery idle larva per finished hatchery: your units take the larva about
+        as fast as it hatches (zerg_larva 2026-11-24: "none idle for 20 s" never held against a
+        player who morphs every 2.5 s, larva sits idle in between)."""
+        c, window = self.short_cfg, self._idle_per_hall
+        if len(window) < 2 or snap.time - window[0][0] < c.short_s - 1e-6:
+            return False
+        mean = sum(v for _, v in window) / len(window)
+        return mean <= c.max_idle_per_hatchery
+
+    def hatchery_coming(self, snap: Snapshot) -> bool:
+        """A hatchery being built, or a drone on her way to build one."""
+        return any(
+            (u.type_name == HATCHERY and u.build_progress < 1.0)
+            or any(o.ability_id == BUILD_HATCHERY for o in u.orders)
+            for u in snap.own.values()
+        )
+
+    def free_base(self, snap: Snapshot, halls: list[UnitView]) -> Point | None:
+        """The nearest base nobody has taken, within expand_within of a hatchery of yours,
+        nearer to you than to the enemy, with no enemy seen within safe_distance."""
+        c = self.short_cfg
+        if not halls or not self.expansions:
+            return None
+        start = self.start or (snap.base.start if snap.base is not None else halls[0].position)
+        taken = [u.position for u in snap.own.values() if u.type_name in TOWNHALLS]
+        taken += self.enemy_halls
+
+        def near(e: Point) -> float:
+            return min(distance(e, h.position) for h in halls)
+
+        for e in sorted(self.expansions, key=near):
+            if near(e) > c.expand_within:
+                break
+            if any(distance(e, p) < TAKEN_WITHIN for p in taken):
+                continue
+            if self.enemy_start is not None and distance(e, self.enemy_start) <= distance(e, start):
+                continue
+            if any(distance(e, u.position) < c.safe_distance for u in snap.enemies):
+                continue
+            return e
+        return None
+
+    def _fired(self, rule: str, snap: Snapshot) -> None:
+        super()._fired(rule, snap)
+        if rule == "idle_production" and self._hatch_text is not None:
+            self.larva_short_fired += 1
+            self.larva_short_text = self._hatch_text
+
+    def _show_make(self, snap: Snapshot) -> None:
+        """The larva-short line's: "Make: Hatchery [B H] at home" (ASCII, S4)."""
+        if self._hatch_where is None:
+            super()._show_make(snap)
+            return
+        keys = self.hotkeys.get(HATCHERY)
+        self.make_line = (
+            f"Make: {self.label(HATCHERY)}"
+            + (f" [{keys}]" if keys else "")
+            + f" {self._hatch_where}"
+        )
+        self._make_until = snap.time + self.cfg.make_line_s
+
+    async def bot_query(self, bot: BotAI) -> None:
+        """Race hook (copilot/bot.py): the map's bases and the starts once, the enemy's
+        townhalls every 5 s. Read-only, no request."""
+        if self.start is None:
+            self.start = (bot.start_location.x, bot.start_location.y)
+            enemy = bot.enemy_start_locations[0] if bot.enemy_start_locations else None
+            self.enemy_start = (enemy.x, enemy.y) if enemy is not None else None
+            try:
+                spots = cast("list[Point2]", bot.expansion_locations_list)
+                self.expansions = [(float(p.x), float(p.y)) for p in spots]
+            except Exception:  # burnysc2 finds no bases on some maps
+                self.expansions = []
+        loop = bot.state.game_loop
+        if loop >= self._next_enemy_read:
+            self._next_enemy_read = loop + ENEMY_HALLS_EVERY_LOOPS
+            self.enemy_halls = [
+                (u.position.x, u.position.y)
+                for u in bot.enemy_structures
+                if u.type_id.name in TOWNHALLS
+            ]
 
     def _supply_blocked_auto(self, snap: Snapshot) -> Line | None:
         """auto_supply on auto could not make the overlord: blocked, none coming (supply_warn)."""

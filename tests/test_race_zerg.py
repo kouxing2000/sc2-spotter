@@ -27,7 +27,9 @@ from copilot.races.zerg_settings import (
     AutoCreepConfig,
     AutoInjectConfig,
     AutoQueensConfig,
+    EarlyOverlordsConfig,
     LarvaConfig,
+    LarvaShortConfig,
     SupplyWarnConfig,
     ZergSettings,
 )
@@ -198,6 +200,8 @@ def test_zerg_settings() -> None:
     assert settings.auto_queens == AutoQueensConfig()
     assert settings.auto_creep == AutoCreepConfig()
     assert settings.supply_warn == SupplyWarnConfig()
+    assert settings.early_overlords == EarlyOverlordsConfig()
+    assert settings.larva_short == LarvaShortConfig()
     played = config({"game": {"race": "zerg"}}).for_race()
     assert played.lease.macro_max_concurrent == 8  # Z6, Z13
     assert played.macro.auto_supply.early_supply_left == 1

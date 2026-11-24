@@ -162,6 +162,23 @@ auto_creep:
 # left from cap 15 while you make things, with no overlord on the way for 3 s.
 supply_warn: { enabled: true, starved_s: 3.0, from_cap: 15, supply_left: 2, rising_s: 15.0 }
 
+# Z19 (Steven, 2026-11-24, "让虫族会话也提前补领主"): auto_supply on auto, after the opening, with
+# at most 1 idle larva (your units take the rest): an overlord the lead rule (lead_s 25) would
+# want within 12 s more is morphed now (its minerals held until a larva is there).
+early_overlords: { enabled: true, scarce_larva: 1, extra_lead_s: 12.0 }
+
+# Z20 (Steven, 2026-11-24, "虫卵不够是不是会提醒补基地"): the coach says to build a hatchery when,
+# over 20 s, 0.5 or fewer larva sat idle per hatchery on average, with 300 minerals banked,
+# injects on time, not blocked: at a
+# free base within 40 of one of yours with no enemy within 15, else at home.
+larva_short:
+  enabled: true
+  short_s: 20.0
+  max_idle_per_hatchery: 0.5  # on average over short_s: your units take larva as it hatches
+  min_minerals: 300
+  expand_within: 40.0
+  safe_distance: 15.0
+
 # Z6: inject, overlords, drones (several larva in one step after an inject) and idle drones want
 # macro leases at the same time; the shared cap is 2. Z13: queens, creep queens and tumors too.
 lease: { macro_max_concurrent: 8 }

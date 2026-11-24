@@ -11,6 +11,8 @@
   auto_creep   creep queens put creep tumors toward the next bases and the front, and each
                tumor spreads once; inject queens' spare energy; creep queens walk back home
   supply_warn  the coach's "补领主" while auto_supply is on auto, when it could not
+  early_overlords  auto_supply's overlords earlier when your units take the larva
+  larva_short  the coach's "build a hatchery" when larva runs short
 
 The shared behaviors' numbers for Zerg (an overlord's lead time, the labels) are zerg.yaml's
 `macro:` overrides; those keys are the shared ones (copilot.config.MacroConfig).
@@ -150,6 +152,35 @@ class SupplyWarnConfig(_Strict):
     rising_s: float = Field(default=15.0, gt=0.0)
 
 
+class EarlyOverlordsConfig(_Strict):
+    """Steven, 2026-11-24 ("让虫族会话也提前补领主"): auto_supply on auto, after the opening, when
+    at most `scarce_larva` larva are idle (your units take the rest), an overlord the lead rule
+    would want within `extra_lead_s` more is morphed now, and its minerals are held until a
+    larva is there, so your next unit does not take the last larva first (Z19)."""
+
+    enabled: bool = True
+    scarce_larva: int = Field(default=1, ge=0)
+    # about a hatchery's next natural larva (11 s, unverified)
+    extra_lead_s: float = Field(default=12.0, ge=0.0)
+
+
+class LarvaShortConfig(_Strict):
+    """Steven, 2026-11-24 ("虫卵不够是不是会提醒补基地"): the coach's idle_production also says to
+    build a hatchery when, over the last `short_s`, on average at most `max_idle_per_hatchery`
+    larva were idle per finished hatchery (your units take it as fast as it hatches), with at
+    least `min_minerals` banked, every inject on time (a late inject is said instead), not
+    supply blocked (overlords first), under 200 supply, and no hatchery on the way. A free base
+    within `expand_within` of a hatchery of yours, nearer to you than to the enemy, with no
+    enemy within `safe_distance` of it, is named; else a hatchery at home (Z20)."""
+
+    enabled: bool = True
+    short_s: float = Field(default=20.0, gt=0.0)
+    max_idle_per_hatchery: float = Field(default=0.5, ge=0.0)
+    min_minerals: int = Field(default=300, ge=0)  # a hatchery's cost (unverified)
+    expand_within: float = Field(default=40.0, ge=0.0)
+    safe_distance: float = Field(default=15.0, ge=0.0)
+
+
 class ZergSettings(RaceConfig):
     """`SETTINGS` of copilot/races/zerg.py: config/races/zerg.yaml is validated with this."""
 
@@ -158,3 +189,5 @@ class ZergSettings(RaceConfig):
     auto_queens: AutoQueensConfig = AutoQueensConfig()
     auto_creep: AutoCreepConfig = AutoCreepConfig()
     supply_warn: SupplyWarnConfig = SupplyWarnConfig()
+    early_overlords: EarlyOverlordsConfig = EarlyOverlordsConfig()
+    larva_short: LarvaShortConfig = LarvaShortConfig()

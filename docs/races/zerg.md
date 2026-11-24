@@ -154,6 +154,24 @@ Z18. **auto 模式下副驾造不出领主时，教练也说“补领主”**（
 - 有领主在路上时都不说。冷却、退避、优先级用共用的 supply_blocked / supply_soon 的。后面跟着领主的快捷键（S V）。
 - `supply_warn.enabled: false` 关掉。
 
+**Steven 2026-11-24 又加的两件事（"好，让虫族会话也提前补领主，同时，虫卵不够是不是会提醒补基地"）**
+
+Z19. **幼虫少的时候早点补领主**（auto_supply 的 `early_overlords`，`zerg_macro.LarvaOverlords`）：
+- Steven 问“缺领主提醒，不是自动补吗”：auto 模式下副驾会补领主；Z18 那句只在你的单位把幼虫或钱都用掉、副驾补不了的时候说。这一条让它在你用掉最后一只幼虫之前先补。
+- 开局以后（人口上限 ≥ 15），闲着的幼虫 ≤ `scarce_larva`（1）只时，把“提前多久”从 `lead_s`（25 秒）加长 `extra_lead_s`（12 秒，大约一个孵化场出下一只幼虫的时间，待核实）：按现在的人口增长速度，37 秒内会要的领主现在就要。要了就先攒 100 块（和 Z3 一样，工蜂等它），有幼虫就拿。
+- 不多造：路上的领主照样算，最多 3 个在路上；幼虫多（2 只以上闲着）时还是原来的规则；开局的 13 领主不变。
+- 和神族的“开局水晶塔先攒钱”（`ProtossSupply.saving`）是同一个办法。
+- 总结里多一行：`auto_supply: overlords: N morphed by the copilot, M early (larva scarce)`。
+- `early_overlords.enabled: false` 关掉。
+
+Z20. **幼虫不够时提醒补孵化场**（教练，`zerg_coach.py` 的 `larva_short`）：
+- 原来教练只在幼虫攒满时说“幼虫攒满了：造……”。现在反过来：最近 `short_s`（20 秒）里平均每个孵化场闲着的幼虫不超过 `max_idle_per_hatchery`（0.5 只，你的单位一孵出来就用掉）、手上有 `min_minerals`（300，一个孵化场的钱，待核实）、注卵都按时（有注卵晚了就先说“注卵”）、没卡人口（卡了先补领主）、人口没到 200、也没有正在造或正在去造的孵化场：说“幼虫不够了，去分矿补个孵化场”或“幼虫不够了，家里补个孵化场”，后面跟 B H。
+- 说分矿的条件：有一个没人占的分矿，离你的某个孵化场 `expand_within`（40）以内、离你的出生点比离敌人的近、`safe_distance`（15）以内看不到敌人。地图的分矿位置和敌人的主城由教练的 `bot_query` 读（只读）。否则说家里（补一个生产用的孵化场）。
+- 屏幕上：`Make: Hatchery [B H] at a new base` 或 `at home`。
+- 用的是教练的 idle_production 这条规则（和“幼虫攒满了”正好相反，不会同时成立）：冷却 10 秒、退避 2 倍、每分钟上限都一样。共用代码没改。
+- 第一版的条件是“20 秒里一只闲着的幼虫都没有”：`zerg_larva` 里合成人类每 2.5 秒把幼虫用光，幼虫在两次之间总会闲一会，这句一次都没说。改成看平均。
+- `larva_short.enabled: false` 关掉。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。
@@ -217,6 +235,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 
 1. **开局**：0 秒副驾变一只工蜂；13/14 时变领主（约 13 秒，幼虫上有 `AI-overlord`）；14/14 等领主出来（约 31 秒）。这段卡人口是标准开局，不是问题。
 2. **之后不卡人口**：第二个领主大约 16/22 时就造，之后按速度提前造。告诉我卡过几次、多久（总结里 `supply blocked`）。
+   - 你一直用幼虫造兵、幼虫总是不够时，副驾会早一点补领主（Z19），总结里 `auto_supply: overlords: ... M early`。觉得领主多了：`early_overlords.extra_lead_s`（12）调小或 `enabled: false`。
 3. **工蜂**：血池造好以前幼虫全变工蜂（到 16 只，每个气矿再加 3 只）。血池好了以后副驾只用一半左右，剩下的是你的。
    - 你按 S Z 造跳虫时，副驾 3 秒内不碰幼虫。看看有没有“我要按的幼虫被抢走了”的情况。
    - 觉得副驾造工蜂太多或太少：`config/races/zerg.yaml` 的 `larva.share`（0.5）。`!drone off` 关掉。
@@ -235,6 +254,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
    - 军毯铺到离敌人家多远停：`auto_creep.front`（0.45）。总结里有 `auto_creep: tumors: ...; creep N% of the placeable ground`。
    - `!creep off` 关掉；`!creep remind` 时副驾不放，有女王闲着时说“可以铺军毯”。
 7. **教练**：3 只幼虫攒在一个孵化场 3 秒，说“幼虫攒满了：造……”，屏幕上 `Make: ...`。领主快卡、卡了说“补领主”：`!overlord remind` 或 off 时照常说；auto 时只在副驾造不出领主（你把钱或幼虫都用在兵上）、也没有领主在路上 3 秒时说（Z18）。告诉我这句来得是不是太晚、太早或太多。
+   - 幼虫 20 秒都不够用、手上有 300 以上时，说“幼虫不够了，去分矿补个孵化场”或“家里补个孵化场”（Z20），屏幕上 `Make: Hatchery [B H] ...`。告诉我说得是不是太早、太多，说的地方对不对。
 8. **开关**：`!inject off|remind|auto`，`!queens ...`，`!creep ...`，`!drone ...`，`!overlord ...`，`!status`。`!repair auto` 应该说“这个种族没有自动修理”。
 9. **快捷键**：“下一步”说的键（B H、B E、B S、S Z、Q……）对不对，错了告诉我哪个。
 10. **自动编队**：1 队里有没有女王、眼虫（`scenario zerg_group` 看到的是 F2 不选女王，见上面）。

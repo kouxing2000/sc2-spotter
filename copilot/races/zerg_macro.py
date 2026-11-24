@@ -10,7 +10,11 @@ no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the
                overlord is a larva morph: no placement, no builder. Once one is wanted it
                saves for it: it holds the minerals there are, up to its cost, so auto_worker
                does not spend them on a drone first (Z3). On the way: eggs morphing one, and
-               morphs just sent that the observation does not show yet.
+               morphs just sent that the observation does not show yet. After the opening,
+               with at most `early_overlords.scarce_larva` (1) idle larva (your units take the
+               rest), it also wants an overlord the rule would want within `extra_lead_s`
+               (12 s) more, so it saves for it and takes the next larva before your next unit
+               does (Steven, 2026-11-24; Z19). The same cap of overlords on the way.
   auto_worker  (LarvaDrones) a larva morphs a drone while drones (alive, plus eggs, plus just
                sent) are below the target (the townhalls' and extractors' ideal_harvesters,
                like the shared one), there is a drone's cost after what the others hold this
@@ -48,7 +52,9 @@ copilot could not inject: a busy queen, no lease slot).
 
 from __future__ import annotations
 
+import math
 from collections import Counter
+from typing import Any
 
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.ability_id import AbilityId
@@ -60,7 +66,7 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
-from copilot.races.zerg_settings import AutoInjectConfig, LarvaConfig
+from copilot.races.zerg_settings import AutoInjectConfig, EarlyOverlordsConfig, LarvaConfig
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
 LARVA = UnitTypeId.LARVA.name
@@ -216,16 +222,49 @@ class LarvaOverlords(AutoSupply):
 
     id = "auto_supply"
 
-    def __init__(self, cfg: AutoSupplyConfig, race: RaceProfile, larva: Larva) -> None:
+    def __init__(
+        self,
+        cfg: AutoSupplyConfig,
+        race: RaceProfile,
+        larva: Larva,
+        early: EarlyOverlordsConfig | None = None,
+    ) -> None:
         super().__init__(cfg, race)
         self.restore = "keep"  # the larva is an egg now: nothing to put back
         self.unit_types = frozenset({LARVA})
         self.larva = larva
         self.morph = race.supply_build_id  # LARVATRAIN_OVERLORD
         self.morphs = _Morphs(self.morph)
+        self.early_cfg = early or EarlyOverlordsConfig()
+        self._early_now = False  # this step's need came from the scarce-larva rule
+        self._early_for: dict[int, bool] = {}  # larva tag -> requested early
+        self.made = 0  # overlord morphs sent (the summary)
+        self.early = 0  # of them, early because larva was scarce
 
     def on_the_way(self, snap: Snapshot) -> int:
         return self.morphs.coming(snap)
+
+    def scarce(self, snap: Snapshot) -> bool:
+        """At most early_overlords.scarce_larva larva idle: your units take the rest."""
+        idle = sum(1 for u in self.larva.all(snap) if not u.orders)
+        return idle <= self.early_cfg.scarce_larva
+
+    def needed(self, snap: Snapshot) -> bool:
+        """The shared rule; after the opening, with scarce larva, also an overlord the rule
+        would want within extra_lead_s more (Z19). The same cap on overlords on the way."""
+        self._early_now = False
+        if super().needed(snap):
+            return True
+        c, s = self.early_cfg, self.supply
+        if not c.enabled or not s.late_from_cap <= snap.supply_cap < 200 or not self.scarce(snap):
+            return False
+        coming = self.on_the_way(snap)
+        if coming >= s.max_depots or snap.supply_cap + s.depot_supply * coming >= 200:
+            return False
+        in_hand = snap.supply_left + s.depot_supply * coming
+        need = self.rate(snap) * (s.lead_s + c.extra_lead_s) + s.margin
+        self._early_now = in_hand <= max(self.threshold(snap), math.ceil(need - 1e-9))
+        return self._early_now
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         if not self.needed(snap):
@@ -241,8 +280,11 @@ class LarvaOverlords(AutoSupply):
             return []
         unit = free[0]
         self.larva.claim(snap, unit.tag)
+        self._early_for[unit.tag] = self._early_now
         left, coming = snap.supply_left, self.on_the_way(snap)
-        return [self.request(unit.tag, reason=f"supply {left:.0f} left, {coming} on the way")]
+        early = ", early: larva scarce" if self._early_now else ""
+        reason = f"supply {left:.0f} left, {coming} on the way{early}"
+        return [self.request(unit.tag, reason=reason)]
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         self.larva.note_human(tag, loop)
@@ -251,10 +293,21 @@ class LarvaOverlords(AutoSupply):
         if lease.last_issued is not None:
             return None
         self.morphs.sent(unit.tag, snap.loop)
+        self.made += 1
+        self.early += int(self._early_for.pop(unit.tag, False))
         return Command(self.morph)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         return morph_done(lease, snap)
+
+    def report(self) -> dict[str, Any]:
+        """The post-game summary's line (copilot.pipeline: behaviors' `report`)."""
+        return {
+            "line": f"overlords: {self.made} morphed by the copilot, {self.early} early "
+            "(larva scarce)",
+            "made": self.made,
+            "early": self.early,
+        }
 
 
 class LarvaDrones(MacroBase):

@@ -59,7 +59,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     larva = Larva()
     roles = QueenRoles(zerg.auto_inject.max_distance, race.townhalls)
     return [
-        LarvaOverlords(m.auto_supply, race, larva),
+        LarvaOverlords(m.auto_supply, race, larva, zerg.early_overlords),
         IdleWorker(m.idle_worker, race),
         LarvaDrones(m.auto_worker, race, zerg.larva, larva),
         AutoInject(zerg.auto_inject, race, roles),
