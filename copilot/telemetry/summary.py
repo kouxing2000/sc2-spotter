@@ -212,6 +212,14 @@ def format_summary(summary: dict[str, Any]) -> str:
             )
         else:
             lines.append("  supply blocked: never")
+    placement = summary.get("placement")
+    if placement and placement.get("spots"):  # Protoss: where the copilot's pylons went
+        gap = placement.get("min_gap")
+        tiers = ", ".join(f"{k} {v}" for k, v in sorted(placement.get("tiers", {}).items()))
+        lines.append(
+            f"  pylon spots: {placement['spots']}, closest two {'n/a' if gap is None else gap} "
+            f"apart (setting {placement.get('min_spacing')}); {tiers}"
+        )
     step = summary.get("on_step_ms", {})
     if step.get("n"):
         verdict = "ok" if step["p95"] < ON_STEP_P95_BUDGET_MS else "OVER the 20 ms budget"

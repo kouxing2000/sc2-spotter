@@ -240,19 +240,38 @@ class CopilotBot(BotAI):
         return add(base.start, scale(direction, supply.supply.base_offset))
 
     async def _answer_placement(self) -> None:
+        """Race hook: an auto_supply with an async `find_spot(bot, near)` picks its own spot
+        (Protoss spreads its pylons: copilot/races/protoss_placement.py); otherwise the shared
+        `default_supply_spot`. Read-only queries, after the pipeline, only when wanted."""
         supply = self.copilot.behaviors.get("auto_supply")
         if not isinstance(supply, AutoSupply) or not supply.placement_wanted:
             return
         if supply.placement is not None:
             return
+        near = self.depot_search_point(supply)
+        started = time.perf_counter()
+        find_spot = getattr(supply, "find_spot", None)
+        if find_spot is not None:
+            supply.placement = await find_spot(self, near)
+        else:
+            supply.placement = await self.default_supply_spot(supply, near)
+        supply.placement_wanted = False
+        self.telemetry.emit(
+            "placement",
+            loop=self.state.game_loop,
+            near=near,
+            spot=supply.placement,
+            ms=round((time.perf_counter() - started) * 1000, 2),
+        )
+
+    async def default_supply_spot(self, supply: AutoSupply, near: Point) -> Point | None:
+        """The shared placement: burnysc2's find_placement around `near` and PLACEMENT_TRIES,
+        skipping spots of depots ordered but not started yet (`reserved`)."""
         from sc2.ids.unit_typeid import UnitTypeId
         from sc2.position import Point2
 
-        near = self.depot_search_point(supply)
-        started = time.perf_counter()
         reserved = supply.reserved()  # depots ordered but not started yet
         size = supply.race.supply_footprint  # a depot is 2x2
-        spot = None
         for dx, dy in PLACEMENT_TRIES:
             found = await self.find_placement(
                 UnitTypeId[supply.race.supply_item],
@@ -264,17 +283,8 @@ class CopilotBot(BotAI):
             if found is not None and all(
                 abs(found.x - r[0]) >= size or abs(found.y - r[1]) >= size for r in reserved
             ):
-                spot = found
-                break
-        supply.placement = (spot.x, spot.y) if spot is not None else None
-        supply.placement_wanted = False
-        self.telemetry.emit(
-            "placement",
-            loop=self.state.game_loop,
-            near=near,
-            spot=supply.placement,
-            ms=round((time.perf_counter() - started) * 1000, 2),
-        )
+                return (found.x, found.y)
+        return None
 
     async def _send_chat(self) -> None:
         """The coach's Chinese build steps to the game chat (coach.chat_next; the on-screen

@@ -73,6 +73,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.protoss_build",
         "Protoss load test: a synthetic human plays the PvZ build, the copilot does the macro",
     ),
+    "protoss_pylons": (
+        "scenarios.protoss_pylons",
+        "Protoss: 8 auto pylons spread out, each with room for a gateway; --compare: shared",
+    ),
     #
     #
     #
