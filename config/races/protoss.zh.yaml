@@ -3,8 +3,12 @@
 names:
   auto_chrono: 自动星空加速
   auto_supply: 自动水晶塔
+  auto_shield: 自动守护者护盾
 reminders:
   chrono_ready: 可以星空加速           # auto_chrono on remind
+  guardian_shield: 开守护者护盾        # auto_shield on remind: the army is shot by ranged units
+  unpowered_auto: 建筑没电了，副驾补水晶塔  # the coach; auto_supply on auto places the pylon
+  unpowered: 建筑没电了，补个水晶塔    # the coach; auto_supply not on auto
   supply_soon: 快卡人口了，造水晶塔     # the Pylon wording (shared: 快卡人口了)
   supply_blocked: 卡人口！造水晶塔
 unit_names:

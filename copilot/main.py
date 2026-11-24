@@ -9,6 +9,8 @@ copilot gui [--config F] [--shortcut]  the same choices in a window (copilot/gui
 copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Medium]
              [--ai-build RandomBuild] [--map Simple64] [--config F]
              [--build KEY|FILE|none]   the coach's build (default: the matchup's)
+             [--assist auto_gas=off]   start an assist off/remind/auto, on/off (repeatable;
+                                       copilot/assists.py; in game: the chat words)
 copilot builds                         list the build orders (keys for --build and !build)
 copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
                  [--fast]              unattended games, each summary checked (copilot/autotest.py)
@@ -17,6 +19,7 @@ copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
 copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
+                                         (play, autotest and scenario take --assist too)
 copilot spike [sN]                     Phase 0 spikes
 """
 
@@ -42,6 +45,10 @@ DIFFICULTY_HELP = (
     "CheatVision, CheatMoney, CheatInsane (default: Medium)"
 )
 AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
+ASSIST_HELP = (
+    "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
+    "a comma list; macro: off|remind|auto, others: on|off; the chat word works as the name)"
+)
 DRILL_WAVES = 6
 
 
@@ -86,6 +93,13 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
     if game:
         changes["game"] = game
     cfg = with_overrides(cfg, changes) if changes else cfg
+    if getattr(args, "assist", None):
+        from copilot.assists import catalog, describe, parse
+
+        assists = catalog(cfg)
+        values = assists.resolve(parse(args.assist))
+        cfg = assists.apply(cfg, values)
+        print(f"[copilot] assists: {describe(values)}", flush=True)
     if getattr(args, "command", None) in ("play", "autotest"):  # choose now, before SC2
         from copilot.coach.library import choose_build
         from copilot.races import RACE_NAMES, assigned, get_race, random_build
@@ -238,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument(
         "--build", help="build key (copilot builds), a build file, or none (default: the matchup's)"
     )
+    play.add_argument("--assist", action="append", help=ASSIST_HELP)
     auto = sub.add_parser(
         "autotest", help="unattended games with the copilot alone, each summary checked"
     )
@@ -247,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     auto.add_argument("--ai-build", help=AI_BUILD_HELP)
     auto.add_argument("--map", help="map name (default: game.map, Simple64)")
     auto.add_argument("--build", help="build key or file the coach follows (default: matchup's)")
+    auto.add_argument("--assist", action="append", help=ASSIST_HELP)
     auto.add_argument("--games", type=int, default=1, help="how many games (default 1)")
     auto.add_argument(
         "--fast", action="store_true", help="no realtime: a quick smoke run (p95 not checked)"
@@ -283,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         "--race", choices=["terran", "protoss", "zerg"], help="gas: one race (default: all three)"
     )
     scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
+    scenario.add_argument("--assist", action="append", help=ASSIST_HELP)
     scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")

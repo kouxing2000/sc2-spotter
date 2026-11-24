@@ -14,18 +14,37 @@ The rest is shared and reads the race's names: worker_idle (probes from nexuses)
 supply_blocked (pylons; the Pylon wording is in config/races/protoss.zh.yaml), the build
 steps (a pylon step is left to auto_supply on auto). Nexus energy is auto_chrono's (its remind
 mode), not energy_ready's: protoss.yaml has no `casters`.
+
+Unpowered buildings (Steven approved it 2026-11-24; P17): when finished buildings lose
+their power (their pylon died) the coach says so, after `unpowered_alert.after_s` (1), then at
+most every `cooldown_s` (20) while they stay unpowered, and at once when more lose it. With
+auto_supply on auto: the reminder `unpowered_auto` (auto_supply places the pylon,
+protoss_supply.py); otherwise `unpowered` and the pylon's keys (protoss.zh.yaml). On screen:
+"No power: N buildings". The shared rules cannot take a new rule without the shared coach
+config, so this one is the Protoss coach's own, after them (settings in protoss.yaml).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from copilot.coach.rules import Coach
+from pydantic import BaseModel, Field
+
+from copilot.coach.rules import Coach, Reminder
 from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS, WARPGATE, WarpTracker, unpowered
-from copilot.snapshot import UnitView
+from copilot.snapshot import Snapshot, UnitView
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
+
+
+class UnpoweredAlertConfig(BaseModel):
+    """config/races/protoss.yaml `unpowered_alert:`."""
+
+    enabled: bool = True
+    after_s: float = Field(default=1.0, ge=0.0)  # unpowered this long before the line
+    cooldown_s: float = Field(default=20.0, ge=0.0)  # again while they stay unpowered
+    priority: int = 70  # like idle_production: below supply_blocked (90) and the build lines
 
 
 class ProtossCoach(Coach):
@@ -34,6 +53,45 @@ class ProtossCoach(Coach):
         cooldowns = getattr(self.settings, "warpgate_cooldowns", DEFAULT_COOLDOWNS)
         self.warps = WarpTracker(cooldowns)
         self.unpowered: set[int] = set()  # production without power (bot_query)
+        self.unpowered_all: set[int] = set()  # every building without power (bot_query)
+        self.alert = getattr(self.settings, "unpowered_alert", None) or UnpoweredAlertConfig()
+        self._dark_since: dict[int, float] = {}  # tag -> game time first seen unpowered
+        self._alert_last: tuple[float, frozenset[int]] | None = None  # (time, tags said)
+
+    def step(
+        self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
+    ) -> list[Reminder]:
+        out = super().step(snap, auto_supply_mode, auto_worker_mode)
+        line = self._unpowered_line(snap, auto_supply_mode)
+        if line is None:
+            return out
+        return sorted([*out, line], key=lambda r: -r.priority)
+
+    def _unpowered_line(self, snap: Snapshot, auto_supply_mode: str) -> Reminder | None:
+        a = self.alert
+        if not (self.enabled and a.enabled):
+            return None
+        dark = {
+            t
+            for t in self.unpowered_all
+            if t in snap.own and snap.own[t].build_progress >= 1.0 and snap.alive(t)
+        }
+        self._dark_since = {t: self._dark_since.get(t, snap.time) for t in dark}
+        ready = frozenset(t for t, at in self._dark_since.items() if snap.time - at >= a.after_s)
+        if not ready:
+            self._alert_last = None
+            return None
+        last = self._alert_last
+        if last is not None and snap.time - last[0] < a.cooldown_s and ready <= last[1]:
+            return None
+        self._alert_last = (snap.time, ready)
+        self.show(f"No power: {len(ready)} buildings", snap.time)
+        repower = getattr(self.settings, "repower", None)
+        if auto_supply_mode == "auto" and (repower is None or repower.enabled):
+            return Reminder("unpowered", self.messages.reminder("unpowered_auto"), a.priority)
+        pylon = self.race.supply_item if self.race is not None else "PYLON"
+        keys = self.hotkeys.get(pylon)
+        return Reminder("unpowered", self.messages.reminder("unpowered"), a.priority, keys)
 
     def _is_idle(self, u: UnitView) -> bool:  # type: ignore[override]
         if u.tag in self.unpowered:
@@ -50,3 +108,5 @@ class ProtossCoach(Coach):
         if WARPGATE in self.settings.suggest:
             await self.warps.query(bot)
         self.unpowered = unpowered(bot, self.settings.suggest)
+        if self.alert.enabled:
+            self.unpowered_all = unpowered(bot, {s.type_id.name for s in bot.structures})

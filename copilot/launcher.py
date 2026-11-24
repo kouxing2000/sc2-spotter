@@ -8,6 +8,8 @@ computer, so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23).
   map              the .SC2Map files installed under <SC2PATH>/Maps, at the two folder depths
                    burnysc2's maps.get searches (copilot.preflight.map_files)
   coach build      the matchup's default, a build of your race (`copilot builds`), or none
+  assists          Enter keeps them; c changes them (each micro behavior on/off, each macro
+                   behavior off/remind/auto, the coach, auto_group: copilot/assists.py)
 
 Each question has a default: the last game's choice (runs/start-last.json, UTF-8; runs/ is not
 in git and not under AppData), else the config's. With a valid last game, one Enter plays it
@@ -25,13 +27,14 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sc2.data import AIBuild, Difficulty
 
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
 
 if TYPE_CHECKING:
+    from copilot.assists import Catalog
     from copilot.coach.library import Library
     from copilot.config import Config
 
@@ -86,22 +89,36 @@ class Choices:
     ai_build: str
     map: str
     build: str = DEFAULT_BUILD  # DEFAULT_BUILD, NO_BUILD or a build key
+    # (assist id, value) set apart from the config's start (copilot/assists.py), every race's:
+    # a race's own are kept while another race is chosen. for_game: the game's only.
+    assists: tuple[tuple[str, str], ...] = ()
+
+    def for_game(self, catalog: Catalog) -> Choices:
+        """These choices with only the assists this race's game has that differ from its start."""
+        return replace(self, assists=tuple(catalog.changed(dict(self.assists), self.race).items()))
 
     def play_argv(self, config: Path | None = None) -> list[str]:
+        """`copilot play` with these choices (the assists as they are: see for_game)."""
+        from copilot.assists import argv as assist_argv
+
         argv = ["play", "--race", self.race, "--vs", self.vs, "--difficulty", self.difficulty]
         argv += ["--ai-build", self.ai_build, "--map", self.map]
         if self.build != DEFAULT_BUILD:
             argv += ["--build", self.build]
+        argv += assist_argv(dict(self.assists))
         if config is not None:
             argv += ["--config", str(config)]
         return argv
 
     def describe(self) -> str:
+        from copilot.assists import describe
+
         build = "the matchup's" if self.build == DEFAULT_BUILD else self.build
-        return (
+        text = (
             f"{self.race} vs {self.vs} {self.difficulty} ({self.ai_build}) on {self.map}, "
             f"build: {build}"
         )
+        return text + (f"; assists: {describe(dict(self.assists))}" if self.assists else "")
 
 
 def command_line(argv: Sequence[str]) -> str:
@@ -165,21 +182,26 @@ def build_options(
 # ---------------------------------------------------------------- remembered choices
 
 
-def load_last(path: Path = LAST_PATH) -> dict[str, str]:
-    """The last game's choices; {} when there are none or the file is not readable."""
+def load_last(path: Path = LAST_PATH) -> dict[str, Any]:
+    """The last game's choices (strings, and `assists`: id -> value); {} when there are none or
+    the file is not readable."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {str(k): str(v) for k, v in data.items() if isinstance(v, str)}
+    out: dict[str, Any] = {str(k): v for k, v in data.items() if isinstance(v, str)}
+    assists = data.get("assists")
+    if isinstance(assists, dict):
+        out["assists"] = {str(k): v for k, v in assists.items() if isinstance(v, str)}
+    return out
 
 
 def save_last(choices: Choices, path: Path = LAST_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(asdict(choices), indent=2, ensure_ascii=False) + "\n"
-    path.write_text(text, encoding="utf-8")
+    data = {**asdict(choices), "assists": dict(choices.assists)}
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------- the menu
@@ -212,20 +234,36 @@ def _pick(value: str | None, allowed: Sequence[str], fallback: str) -> str:
     return value if value is not None and value in allowed else fallback
 
 
-def _valid(last: Mapping[str, str], choices: Choices, maps: Sequence[MapEntry]) -> bool:
+def _valid(last: Mapping[str, Any], choices: Choices, maps: Sequence[MapEntry]) -> bool:
     """The remembered game can be played as it is: every value was kept, none fell back."""
     names = {m.name for m in maps}
-    return all(last.get(f.name) == getattr(choices, f.name) for f in fields(Choices)) and (
-        choices.map in names
-    )
+    plain = [f.name for f in fields(Choices) if f.name != "assists"]
+    kept = dict(choices.assists) == dict(last.get("assists") or {})
+    return all(last.get(n) == getattr(choices, n) for n in plain) and kept and choices.map in names
+
+
+def remembered_assists(
+    last: Mapping[str, Any], catalog: Catalog | None
+) -> tuple[tuple[str, str], ...]:
+    """The last game's assists that are still assists, each with a value it takes."""
+    saved = last.get("assists")
+    if catalog is None or not isinstance(saved, Mapping):
+        return ()
+    known = catalog.by_id()
+    return tuple((i, v) for i, v in saved.items() if i in known and v in known[i].values)
 
 
 def initial_choices(
-    cfg: Config, maps: Sequence[MapEntry], library: Library, last: Mapping[str, str]
+    cfg: Config,
+    maps: Sequence[MapEntry],
+    library: Library,
+    last: Mapping[str, Any],
+    catalog: Catalog | None = None,
 ) -> Choices:
     """What each question starts on: the last game's value where it is still one of the
     options, else the config's (the map: the config's when installed, else the first one; the
-    build: the matchup's). Shared by the console menu and the window (copilot/gui.py)."""
+    build: the matchup's; the assists: the last game's that are still assists, given
+    `catalog`). Shared by the console menu and the window (copilot/gui.py)."""
     game, them = cfg.game, cfg.game.opponent
     map_names = [m.name for m in maps]
     map_default = game.map if game.map in map_names or not maps else map_names[0]
@@ -235,6 +273,7 @@ def initial_choices(
         difficulty=_pick(last.get("difficulty"), DIFFICULTIES, them.difficulty),
         ai_build=_pick(last.get("ai_build"), AI_BUILDS, them.ai_build),
         map=_pick(last.get("map"), map_names, map_default),
+        assists=remembered_assists(last, catalog),
     )
     builds = build_options(first.race, first.vs, library, cfg.default_builds(), cfg.coach.build)
     return replace(first, build=_pick(last.get("build"), [o.value for o in builds], DEFAULT_BUILD))
@@ -244,16 +283,19 @@ def ask_choices(
     cfg: Config,
     maps: Sequence[MapEntry],
     library: Library,
-    last: Mapping[str, str],
+    last: Mapping[str, Any],
     ask: Ask,
     say: Say,
     maps_dir: Path | None = None,
+    catalog: Catalog | None = None,
 ) -> Choices:
-    """The six questions (or one Enter for the last game). Raises Quit."""
+    """The six questions, then the assists given `catalog` (or one Enter for the last game).
+    Raises Quit."""
     defaults = cfg.default_builds()
-    remembered = initial_choices(cfg, maps, library, last)
+    remembered = initial_choices(cfg, maps, library, last, catalog)
     if last and _valid(last, remembered, maps):
-        say(f"Last game: {remembered.describe()}")
+        game = remembered.for_game(catalog) if catalog is not None else remembered
+        say(f"Last game: {game.describe()}")
         answer = ask("Enter = play it again, c = choose again, q = quit: ").strip().lower()
         if answer in QUIT_WORDS:
             raise Quit
@@ -275,7 +317,69 @@ def ask_choices(
     builds = build_options(race, vs, library, defaults, cfg.coach.build)
     build_default = _pick(remembered.build, [o.value for o in builds], DEFAULT_BUILD)
     build = choose(f"Coach build ({race} vs {vs}):", builds, build_default, ask, say)
-    return Choices(race, vs, difficulty, ai_build, map_name, build)
+    assists = remembered.assists
+    if catalog is not None:
+        assists = ask_assists(catalog, race, assists, ask, say)
+    return Choices(race, vs, difficulty, ai_build, map_name, build, assists)
+
+
+def ask_assists(
+    catalog: Catalog, race: str, values: Sequence[tuple[str, str]], ask: Ask, say: Say
+) -> tuple[tuple[str, str], ...]:
+    """Enter keeps them; c changes them one by one; d puts every one back to its start."""
+    from copilot.assists import describe
+
+    current = dict(values)
+    while True:
+        changed = catalog.changed(current, race)
+        say("")
+        say(f"Assists: {describe(changed) if changed else 'all as the config starts them'}")
+        answer = ask("Enter = keep, c = change, d = all back to the defaults: ").strip().lower()
+        if answer in QUIT_WORDS:
+            raise Quit
+        if not answer:
+            known = catalog.by_id()
+            return tuple((i, v) for i, v in current.items() if v != known[i].default(race))
+        if answer == "d":
+            current = {}
+        elif answer == "c":
+            current = _change_assists(catalog, race, current, ask, say)
+        else:
+            say(f"  {answer!r}: press Enter, c or d (q: quit)")
+
+
+def _change_assists(
+    catalog: Catalog, race: str, current: dict[str, str], ask: Ask, say: Say
+) -> dict[str, str]:
+    mine = catalog.for_race(race)
+    width = max(len(a.id) for a in mine)
+    while True:
+        say("")
+        for i, a in enumerate(mine, 1):
+            value = current.get(a.id, a.default(race))
+            mark = "*" if value != a.default(race) else " "
+            only = "" if a.shared else f"  ({', '.join(a.races)} only)"
+            say(f" {mark}{i:2}  {a.id:<{width}}  {value:<6}  {'|'.join(a.values)}{only}")
+        answer = ask("Number (or name) and value, e.g. 9 off [Enter = done]: ").strip().lower()
+        if not answer:
+            return current
+        if answer in QUIT_WORDS:
+            raise Quit
+        parts = answer.replace("=", " ").split()
+        if len(parts) != 2:
+            say("  type a number and a value, e.g. 9 off")
+            continue
+        key, value = parts
+        if key.isdigit():
+            found = mine[int(key) - 1] if 1 <= int(key) <= len(mine) else None
+        else:
+            found = next((a for a in mine if key in (a.id, a.word)), None)
+        if found is None:
+            say(f"  {key!r} is not in the list")
+        elif value not in found.values:
+            say(f"  {found.id} takes {' | '.join(found.values)}")
+        else:
+            current[found.id] = value
 
 
 def _options(values: Sequence[str]) -> list[Option]:
@@ -294,6 +398,7 @@ def run_launcher(
     """The menu; the `copilot play` argv of the chosen game (also remembered and printed), or
     None when Steven quits (q, Ctrl+C, end of input). `maps_dir` None: the Maps folder of the
     install preflight checks."""
+    from copilot.assists import catalog
     from copilot.coach.library import load_library
     from copilot.preflight import maps_folder
     from copilot.runner import console_safe
@@ -304,6 +409,7 @@ def run_launcher(
     say("SC2 Copilot: a game against the computer. Enter keeps the [default]; q quits.")
     for path in too_deep(folder):
         say(f"  note: {path} is too deep to load: move it into Maps/<folder>/")
+    assists = catalog(cfg)
     try:
         choices = ask_choices(
             cfg,
@@ -313,13 +419,15 @@ def run_launcher(
             ask,
             say,
             folder,
+            assists,
         )
     except (Quit, EOFError, KeyboardInterrupt):
         say("\nNo game started.")
         return None
-    save_last(choices, last_path)
-    argv = choices.play_argv(config)
+    save_last(choices, last_path)  # every race's assists; the game gets its own
+    game = choices.for_game(assists)
+    argv = game.play_argv(config)
     say("")
-    say(f"Starting: {choices.describe()}")
+    say(f"Starting: {game.describe()}")
     say(f"Same as:  {command_line(argv)}")
     return argv
