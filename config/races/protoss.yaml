@@ -130,6 +130,27 @@ auto_chrono:
   pending_s: 1.5             # a target just boosted counts as boosted this long (buff lag)
   finish_guard_s: 1.2        # a nexus whose probe is done within this is not a caster (lease cooldown)
 
+# Guardian Shield (Steven, 2026-11-24: "好，做这三项"; P16). !shield off|remind|auto. A sentry casts it when the
+# army around it is shot by ranged units (copilot/races/protoss_shield.py).
+auto_shield:
+  mode: auto
+  priority: 45               # above auto_join (40), below low_hp_retreat (50) and the dodges
+  max_duration_s: 0.3
+  min_human_quiet_ms: 500    # a sentry you just ordered (maybe to cast it yourself) is left alone
+  restore: keep              # an instant cast: the sentry keeps its order
+  color: [120, 230, 170]
+  label: AI-shield
+  remind_cooldown_s: 10.0
+  energy: 75.0               # one Guardian Shield (unverified)
+  radius: 4.5                # the shield's radius (unverified)
+  min_covered: 2             # own army units under it, the sentry counts
+  min_ranged: 2              # ranged enemies in reach of those units
+  ranged_from: 2.0           # a ground weapon range from this is ranged (zergling, zealot: melee)
+  reach_margin: 1.5          # an enemy within its range + this of a covered unit
+  hit_window_s: 1.5          # one of those units was hit this recently
+  pending_s: 1.0             # a sentry that just cast, before the buff shows
+  hit_reach: 6.5             # own army shot this close to the sentry: the army is being shot
+
 # Warp gate cooldown after a warp-in, seconds, by unit (LotV). The coach (warp gate idle) and
 # auto_chrono count warp-ins with them: the game does not show a warp gate's cooldown
 # (docs/races/protoss.md P2). The zealot's 20 s measured 2026-11-23; the rest unverified.
@@ -158,6 +179,19 @@ pylon_placement:
   verify: 8                  # nearest spots checked with the game in one placement query
   spot_tries: 2              # a spot given this often and never built is skipped
   shared_first: true         # the first pylon where the shared rule puts it (the tuned opening)
+
+# Buildings that lost their power (their pylon died; Steven, 2026-11-24; P17). auto_supply on
+# auto places a pylon that powers them again; the coach says so in every mode.
+repower:
+  enabled: true
+  after_s: 0.0               # at once: a pylon wanted for supply then (the dead one's) goes there too
+  safe_radius: 8.0           # enemy army this close to them: the probe waits (the coach still says)
+  margin: 0.5                # a building's center this far inside the pylon's field
+unpowered_alert:
+  enabled: true
+  after_s: 1.0
+  cooldown_s: 20.0           # again while they stay unpowered; at once when more lose power
+  priority: 70
 
 # copilot autotest: leases each Protoss behavior must take in a game (calibration in
 # docs/races/protoss.md). The supply block uses the shared limit (8 s): with the opening pylon

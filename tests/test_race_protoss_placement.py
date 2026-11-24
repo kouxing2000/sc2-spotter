@@ -177,11 +177,21 @@ def thing(name: str, x: float, y: float, half: float | None = 1.0, **kw: Any) ->
         "is_vespene_geyser": False,
         "footprint_radius": half,
         "radius": 1.0,
+        "build_progress": 1.0,
+        "is_powered": True,
     }
     defaults.update(kw)
     unit = SimpleNamespace(**defaults)
     unit.distance_to = lambda other: math.dist((x, y), (other.position.x, other.position.y))
     return unit
+
+
+class Ready(list[Any]):
+    """bot.structures: a list with burnysc2's `.ready`."""
+
+    @property
+    def ready(self) -> Ready:
+        return Ready(u for u in self if u.build_progress >= 1.0)
 
 
 class Order(SimpleNamespace):
@@ -206,7 +216,7 @@ class FakePlacementBot:
         )
         self.start_location = pt(20.5, 20.5)
         self.nexus = thing("NEXUS", 20.5, 20.5, 2.5)
-        self.structures = [self.nexus, thing("PYLON", 30.0, 20.0, tag=7)]
+        self.structures = Ready([self.nexus, thing("PYLON", 30.0, 20.0, tag=7)])
         self.townhalls = [self.nexus]
         self.enemy_structures: list[Any] = []
         self.mineral_field = [thing("MINERALFIELD", 20.0, 28.5, None, is_mineral_field=True)]

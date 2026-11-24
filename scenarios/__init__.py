@@ -81,6 +81,14 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.protoss_pylons",
         "Protoss: 8 auto pylons spread out, each with room for a gateway; --compare: shared",
     ),
+    "protoss_shield": (
+        "scenarios.protoss_shield",
+        "Protoss: Guardian Shield against marines, not zerglings, one sentry per spot",
+    ),
+    "protoss_repower": (
+        "scenarios.protoss_repower",
+        "Protoss: a pylon dies under 2 gateways; the coach says so, one pylon repowers them",
+    ),
     #
     #
     #

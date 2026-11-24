@@ -2763,3 +2763,14 @@ Steven 睡前：“虫族女王有没有记得多造几个？有负责注卵的�
 121. **自动铺军毯**（Z14）：设计里没有。肿瘤能不能扩用 `get_available_abilities` 问（auto_creep 在跑时每秒一次，在 bot_query 里，不在计时的 pipeline 里）；军毯和可建造的格子从 burnysc2 的 `state.creep`、`game_info.placement_grid` 读（只读）。
 122. **行为的 `report()` 进总结**（Z15）：`Copilot.reports()` 把有 `report()` 的行为的结果放进 `summary["reports"]`，`line` 打印在赛后总结里。共用代码只加了这个钩子和两个状态行短名（`queens`、`creep`）。
 123. **虫族的运营租约名额 8**（原来 6，Z6）：多了女王、铺军毯的女王和肿瘤的租约。
+
+## 神族：守护者护盾、没电的建筑（2026-11-24，神族会话）
+
+Steven 批准了三项（"好，做这三项"）：电池过载、守护者护盾、没电的建筑。细节、场景和数字在 `docs/races/protoss.md` 的 P15–P17。
+
+- 电池过载没合进来：SC2 5.0.17 的枢纽没有这个技能（游戏的 `get_available_abilities` 里没有；5.0.14 换成了“能量补充”，id 比 burnysc2 新）。代码、测试和场景放在本地分支 `claude/protoss-overcharge-parked`，等 Steven 定要不要改成能量补充。偏差号 101 留给它。
+- 共用代码没改：守护者护盾是神族自己的运营行为（`copilot/races/protoss_shield.py`），补电是神族的 auto_supply（`protoss_supply.py`），没电的提醒是神族教练自己的（`protoss_coach.py`，共用教练的规则表要改共用配置）。赛后摘要的一行用的是共用的 `report()` 钩子。
+- 场景 `copilot scenario protoss_shield`、`copilot scenario protoss_repower`，固定种子 1，各约 25 秒。
+
+102. **神族的自动守护者护盾**（P16）：设计里没有自动施法。哨兵在部队挨远程打的时候开，一个地方只开一个；off / remind / auto，`!shield`。
+103. **神族补电**（P17）：设计里 auto_supply 只为人口造补给建筑。神族的也为没电的建筑放一个水晶塔（同时要人口的那个也放到那里），教练说“建筑没电了”；`races.protoss.repower`、`unpowered_alert`。

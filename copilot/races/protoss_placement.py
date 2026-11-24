@@ -484,3 +484,58 @@ def _tier(c: Candidate, cfg: PylonPlacementConfig) -> str:
     if c.spacing < cfg.min_spacing - EPS:
         return "closer"
     return "room" if c.room else "spaced"
+
+
+async def repower_spot(
+    bot: CopilotBot,
+    targets: list[Point],
+    cfg: PylonPlacementConfig,
+    margin: float,
+    pylon_types: frozenset[str],
+    reserved: list[Point],
+) -> tuple[Point | None, dict[str, Any]]:
+    """A pylon spot that powers again as many of `targets` (centers of buildings that lost
+    their power) as it can: each within the power radius - `margin` of it. Buildable, on no
+    structure, out of the mining area and the ramp's way (the spacing, the room and the main's
+    plateau do not count here: the buildings are where they are). The nearest to their middle of
+    those that cover the most; the first of the best `verify` the game accepts."""
+    from sc2.ids.unit_typeid import UnitTypeId
+    from sc2.position import Point2
+
+    started = time.perf_counter()
+    site = read_site(bot, cfg, pylon_types, reserved)
+    reach = site.power_radius - margin
+    middle = (sum(t[0] for t in targets) / len(targets), sum(t[1] for t in targets) / len(targets))
+    shift = _grid_offset(site.pylon_half)
+    span = math.ceil(reach)
+    seen: set[Point] = set()
+    scored: list[tuple[int, float, Point]] = []
+    for t in targets:
+        for i in range(-span, span + 1):
+            for j in range(-span, span + 1):
+                spot = (round(t[0]) + i + shift, round(t[1]) + j + shift)
+                if spot in seen:
+                    continue
+                seen.add(spot)
+                cover = sum(1 for b in targets if distance(spot, b) <= reach)
+                if cover == 0:
+                    continue
+                if not all(site.usable(c) for c in footprint_cells(spot, site.pylon_half)):
+                    continue
+                scored.append((-cover, distance(spot, middle), spot))
+    scored.sort()
+    top = scored[: cfg.verify]
+    info: dict[str, Any] = {"targets": len(targets), "candidates": len(scored)}
+    chosen: tuple[int, float, Point] | None = None
+    if top:
+        answers = await bot.can_place(UnitTypeId.PYLON, [Point2(s) for _, _, s in top])
+        for entry, ok in zip(top, answers, strict=False):
+            if ok:
+                chosen = entry
+                break
+    info["ms"] = round((time.perf_counter() - started) * 1000, 2)
+    if chosen is None:
+        info.update(spot=None, tier="none")
+        return None, info
+    info.update(spot=chosen[2], tier="repower", covers=-chosen[0])
+    return chosen[2], info

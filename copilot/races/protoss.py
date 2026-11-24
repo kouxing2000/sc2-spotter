@@ -14,6 +14,10 @@ Macro (`macro_behaviors`):
                 and the pylons spread out with room for gateways (protoss_placement.py)
   auto_worker   shared: a nexus trains probes up to the worker target (NEXUSTRAIN_PROBE)
   auto_chrono   Protoss only (copilot/races/protoss_chrono.py): Chrono Boost on busy buildings
+  auto_shield   Protoss only (protoss_shield.py): Guardian Shield when the army is shot by
+                ranged units
+auto_supply also repowers: a pylon for buildings that lost theirs (protoss_supply.py), and the
+coach says so (protoss_coach.py).
 No auto_repair: probes cannot repair (`!repair` says the race has none).
 
 The coach is ProtossCoach (copilot/races/protoss_coach.py): warp gates are idle when off
@@ -31,9 +35,10 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.protoss_chrono import AutoChrono, AutoChronoConfig
-from copilot.races.protoss_coach import ProtossCoach
+from copilot.races.protoss_coach import ProtossCoach, UnpoweredAlertConfig
 from copilot.races.protoss_placement import PylonPlacementConfig
-from copilot.races.protoss_supply import ProtossSupply
+from copilot.races.protoss_shield import AutoShield, AutoShieldConfig
+from copilot.races.protoss_supply import ProtossSupply, RepowerConfig
 from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS
 
 if TYPE_CHECKING:
@@ -49,6 +54,7 @@ class ProtossConfig(RaceConfig):
     """
 
     auto_chrono: AutoChronoConfig = AutoChronoConfig()
+    auto_shield: AutoShieldConfig = AutoShieldConfig()
     # unit -> warp gate cooldown after its warp-in, seconds (the zealot's 20 measured)
     warpgate_cooldowns: dict[str, float] = DEFAULT_COOLDOWNS
     # The opening pylon gets its minerals first once supply left is this low (0: off);
@@ -56,6 +62,9 @@ class ProtossConfig(RaceConfig):
     pylon_save_supply_left: int = Field(default=2, ge=0)
     # Where auto_supply's pylons go: spread out, room for gateways (protoss_placement.py)
     pylon_placement: PylonPlacementConfig = PylonPlacementConfig()
+    # auto_supply's pylon for buildings that lost their power, and the coach's line about them
+    repower: RepowerConfig = RepowerConfig()
+    unpowered_alert: UnpoweredAlertConfig = UnpoweredAlertConfig()
 
     @field_validator("warpgate_cooldowns")
     @classmethod
@@ -67,18 +76,27 @@ class ProtossConfig(RaceConfig):
 
 
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
-    """auto_supply (pylons), idle_worker, auto_worker (probes), auto_chrono; no auto_repair."""
+    """auto_supply (pylons, and a pylon for buildings that lost power), idle_worker,
+    auto_worker (probes), auto_chrono, auto_shield; no auto_repair."""
     from copilot.macro.auto_worker import AutoWorker
     from copilot.macro.idle_worker import IdleWorker
 
     m = cfg.macro
     settings = cfg.races.get(race.name)
     protoss = settings if isinstance(settings, ProtossConfig) else ProtossConfig()
+    supply = ProtossSupply(
+        m.auto_supply,
+        race,
+        protoss.pylon_save_supply_left,
+        protoss.pylon_placement,
+        protoss.repower,
+    )
     return [
-        ProtossSupply(m.auto_supply, race, protoss.pylon_save_supply_left, protoss.pylon_placement),
+        supply,
         IdleWorker(m.idle_worker, race),
         AutoWorker(m.auto_worker, race),
         AutoChrono(protoss.auto_chrono, race, protoss.warpgate_cooldowns),
+        AutoShield(protoss.auto_shield, race),
     ]
 
 
@@ -123,7 +141,13 @@ PROFILE = RaceProfile(
     ),
     builder_stays=False,  # a probe places a pylon and is free
     macro=macro_behaviors,
-    chat_words={"chrono": "auto_chrono", "probe": "auto_worker", "pylon": "auto_supply"},
+    chat_words={
+        "chrono": "auto_chrono",
+        "probe": "auto_worker",
+        "pylon": "auto_supply",
+        "shield": "auto_shield",
+        "guardian": "auto_shield",
+    },
     coach=ProtossCoach,
 )
 
