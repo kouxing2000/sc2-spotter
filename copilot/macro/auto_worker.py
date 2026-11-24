@@ -77,7 +77,7 @@ class AutoWorker(MacroBase):
             if u.build_progress < 1.0:
                 continue
             if u.type_name in self.trains:
-                need += self.bases.need(snap, u)
+                need += self.bases.need_ahead(snap, u)  # what the drying bases will not free
                 reported += u.ideal_harvesters
             elif u.type_name in gas:
                 need += u.ideal_harvesters

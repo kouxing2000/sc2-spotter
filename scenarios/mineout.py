@@ -16,7 +16,10 @@ near are removed, so no worker is lost); two parts, each its own command (3-minu
                  THIRD_AT_S a third one (as you would expand). As the main dries, its need
                  falls: auto_worker trains none for it (its target counts the main at its
                  need), and its extra move to a base with room; with no room anywhere they
-                 stay (the copilot never removes workers).
+                 stay (the copilot never removes workers). It ends at MOVES_END_S, so runs
+                 with another idle_worker.lookahead_s (`--config`) compare at the same time:
+                 the most workers, the extra at the end, minerals collected, when the third
+                 was full (deviation 162).
 """
 
 from __future__ import annotations
@@ -54,6 +57,7 @@ AFTER_S = 8.0  # after the last field is gone
 NEAR_HOME = 12.0  # a mining worker this close to the main is mining there
 ENEMY_RADIUS = 45.0  # enemy units this close to our bases are removed (no worker lost)
 THIRD_AT_S = 370.0  # mineout_moves: a third base, before the main's first field is gone
+MOVES_END_S = 660.0  # mineout_moves ends here (the same time for each lookahead_s)
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 RETURN = AbilityId.HARVEST_RETURN_SCV.value
 
@@ -71,6 +75,13 @@ class Results:
     moved: int = 0  # SCVs moved to another base (mineout_moves)
     third_at: float | None = None  # mineout_moves: when the third base was made
     third_spot: list[float] | None = None
+    # mineout_moves, to compare idle_worker.lookahead_s (deviation 162)
+    lookahead_s: float = 0.0
+    third_full_at: float | None = None  # the third first had its ideal (SC2's)
+    most_workers: int = 0  # alive and training
+    collected_end: int = 0  # minerals collected by MOVES_END_S
+    extra_end: int = 0  # workers beyond what the bases can use at the end (SC2's ideal)
+    main_left_end: int = 0  # minerals the main still had at the end
     enemies_removed: int = 0
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
@@ -162,7 +173,11 @@ class MineoutScenario:
         if t >= self._next_sample:
             self._next_sample = t + SAMPLE_S
             self._sample(bot, main)
-        if self._all_gone_at is not None and t >= self._all_gone_at + AFTER_S:
+        if self.part == "mineout" and self._all_gone_at is not None:
+            if t >= self._all_gone_at + AFTER_S:
+                await self._end(bot)
+        elif self.part == "mineout_moves" and t >= MOVES_END_S:
+            self._sample(bot, main)
             await self._end(bot)
 
     async def _setup(self, bot: CopilotBot) -> None:
@@ -347,6 +362,17 @@ class MineoutScenario:
             moved = self.idle_worker(bot).moved_to
             sample["moved"] = sum(1 for base in moved.values() if base != main.tag)
             r.moved = sample["moved"]
+            halls = [main, natural, *third]
+            sample["needs"] = [self.copilot_numbers(bot, h.tag)[0] for h in halls]
+            ideal = sum(h.ideal_harvesters for h in halls)
+            sample["ideal_total"] = ideal
+            r.most_workers = max(r.most_workers, workers)
+            r.collected_end = sample["collected"]
+            r.extra_end = max(0, workers - ideal)
+            r.main_left_end = sample["left"]
+            full = bool(third) and 0 < third[0].ideal_harvesters <= third[0].assigned_harvesters
+            if full and r.third_full_at is None:
+                r.third_full_at = sample["t"]
         r.samples.append(sample)
 
     async def _third(self, bot: CopilotBot, main: Unit) -> None:
@@ -480,6 +506,7 @@ def run_part(cfg: Config, part: str, time_limit: int) -> int:
         },
     )
     scenario = MineoutScenario(part)
+    scenario.results.lookahead_s = cfg.macro.idle_worker.lookahead_s
     outcome = run_copilot_game(
         cfg,
         realtime=False,
@@ -505,6 +532,12 @@ def run_part(cfg: Config, part: str, time_limit: int) -> int:
     for s in r.samples[:: max(1, math.ceil(len(r.samples) / 25))]:
         print(f"  {s}")
     print(f"  trained {r.trained}, moved {r.moved}, enemies removed {r.enemies_removed}")
+    if part == "mineout_moves":
+        print(
+            f"  lookahead_s {r.lookahead_s}: most workers {r.most_workers}, extra at the end "
+            f"{r.extra_end}, collected {r.collected_end}, third full at {r.third_full_at}, "
+            f"main left {r.main_left_end}"
+        )
     print(f"  notes: {r.notes}")
     print(f"  checks: {r.checks}")
     print(f"  verdict: {results['verdict']}")

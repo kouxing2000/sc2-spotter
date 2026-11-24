@@ -6,6 +6,7 @@ fake game."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 from fakes import Game, config, observed, snapshot, unit
@@ -81,8 +82,13 @@ def snap(own: list[UnitView], loop: int = 200, contents: dict[int, int] | None =
     )
 
 
-def shared(worker: IdleWorker | AutoWorker, per_worker: int = 250) -> BaseMinerals:
-    worker.bases = BaseMinerals(TERRAN.townhalls, per_worker)
+def shared(
+    worker: IdleWorker | AutoWorker,
+    per_worker: int = 250,
+    lookahead_s: float = 0.0,
+    moves: bool = False,
+) -> BaseMinerals:
+    worker.bases = BaseMinerals(TERRAN.townhalls, per_worker, lookahead_s, lookahead_moves=moves)
     return worker.bases
 
 
@@ -407,3 +413,114 @@ def test_the_summary_has_the_minerals_left_and_the_workers_moved() -> None:
     assert report["moved"] == report["balance"] >= 4 and report["pre_transfer"] == 0
     assert "  idle_worker: workers moved to another base:" in format_summary(summary)
     assert summary["bases"]["bases"][0]["minerals_left"] == 12000
+
+
+# ---------------------------------------------------------------- the look-ahead (deviation 162)
+
+THIRD = 300
+THIRD_FIELDS = {980 + i: (105.0, 26.0 + i) for i in range(8)}
+ALL_FIELDS = {**FIELDS, **THIRD_FIELDS}
+
+
+def contents(
+    main: int, natural: int = 1500, third: int = 1500, small: int | None = None
+) -> dict[int, int]:
+    """Each base's fields; `small`: the main's last four fields have this instead."""
+    out = {**left(main, natural), **{t: third for t in THIRD_FIELDS}}
+    if small is not None:
+        out.update({t: small for t in sorted(MAIN_FIELDS)[4:]})
+    return out
+
+
+def three(main_workers: int, natural_workers: int, third_workers: int) -> list[UnitView]:
+    return [
+        hall(MAIN, (30.0, 30.0), main_workers),
+        hall(NATURAL, (60.0, 60.0), natural_workers),
+        hall(THIRD, (100.0, 30.0), third_workers),
+        *miners(MAIN_FIELDS, 1, main_workers, 28.0),
+        *miners(NATURAL_FIELDS, 400, natural_workers, 62.0),
+        *miners(THIRD_FIELDS, 600, third_workers, 102.0),
+    ]
+
+
+def test_a_field_that_will_run_out_counts_0() -> None:
+    """Four of the main's fields have 200 left: two workers empty one in 112 s. With a
+    look-ahead of 120 s the main counts as half a base (8) for training; 60 s is not far
+    enough. What it can use now (balancing) stays 16 unless lookahead_moves."""
+    main = hall(MAIN, (30.0, 30.0), 16)
+    s = snapshot([main], mineral_fields=ALL_FIELDS, mineral_left=contents(1500, small=200))
+    assert BaseMinerals(TERRAN.townhalls, 250, 0.0).need_ahead(s, main) == 16
+    assert BaseMinerals(TERRAN.townhalls, 250, 60.0).need_ahead(s, main) == 16
+    ahead = BaseMinerals(TERRAN.townhalls, 250, 120.0)
+    assert ahead.ahead(s, main) == (4, 4 * 1500 - math.floor(4 * 1.79 * 120))
+    assert ahead.need_ahead(s, main) == 8
+    assert ahead.need(s, main) == 16  # its workers stay until the fields are done
+    moves = BaseMinerals(TERRAN.townhalls, 250, 120.0, lookahead_moves=True)
+    assert moves.need(s, main) == 8
+    # what is left then is capped too: 4 fields with 300 now, 85 then: one worker
+    s = snapshot([main], mineral_fields=ALL_FIELDS, mineral_left=contents(300, small=0))
+    assert ahead.need_ahead(s, main) == 2
+    # every field empty by then: none to train for it
+    s = snapshot([main], mineral_fields=ALL_FIELDS, mineral_left=contents(150))
+    assert ahead.need_ahead(s, main) == 0
+    assert ahead.need(s, main) == 5  # now: 1200 / 250
+
+
+def test_the_third_gets_only_what_the_drying_main_will_not_free() -> None:
+    """The main's fields have 200 left each (empty within 120 s), the natural is full, the
+    third is new: the target is the natural and the third (32), the 32 workers there are
+    enough. The main's extra over what it can use now (7) moves to the third, 4 a step."""
+    own = three(16, 16, 0)
+    s = snapshot(
+        own,
+        loop=200,
+        minerals=500,
+        supply=(32, 60),
+        mineral_fields=ALL_FIELDS,
+        mineral_left=contents(200),
+    )
+    plain, ahead = (
+        AutoWorker(CFG.macro.auto_worker, TERRAN),
+        AutoWorker(CFG.macro.auto_worker, TERRAN),
+    )
+    shared(plain)
+    shared(ahead, lookahead_s=120.0)
+    assert plain.target(s) == 16 + 16 + 7  # now: the main needs 7 (1600 / 250)
+    assert ahead.target(s) == 32
+    later = snapshot(
+        own,
+        loop=230,
+        minerals=500,
+        supply=(32, 60),
+        mineral_fields=ALL_FIELDS,
+        mineral_left=contents(200),
+    )
+    for w in (plain, ahead):
+        w.find_triggers(s)
+    assert len(plain.find_triggers(later)) == 3  # trains for the third
+    assert ahead.find_triggers(later) == []  # the main's workers will do
+    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    shared(worker, lookahead_s=120.0)
+    requests = worker.find_triggers(s)  # the need now: 1600 left, 7
+    assert len(requests) == 4
+    assert all(f"base {MAIN} 16/16 (needs 7) to base {THIRD}" in r.reason for r in requests)
+    command = worker.step(s.own[requests[0].tag], lease(requests[0].tag), s)
+    assert command is not None and command.target_tag in THIRD_FIELDS
+    moving = IdleWorker(CFG.macro.idle_worker, TERRAN)
+    shared(moving, lookahead_s=120.0, moves=True)  # lookahead_moves: by the need then
+    requests = moving.find_triggers(s)
+    assert all(f"base {MAIN} 16/16 (needs 0) to base {THIRD}" in r.reason for r in requests)
+
+
+def test_three_fresh_bases_still_saturate() -> None:
+    own = three(0, 0, 0)
+    s = snapshot(own, loop=200, mineral_fields=ALL_FIELDS, mineral_left=contents(1500))
+    for lookahead in (0.0, 120.0, 240.0, 360.0):
+        w = AutoWorker(CFG.macro.auto_worker, TERRAN)
+        shared(w, lookahead_s=lookahead)
+        assert w.target(s) == 48
+    # a base just taken (its fields not in sight yet): SC2's ideal
+    unseen = snapshot(own, loop=200, mineral_fields=ALL_FIELDS)
+    w = AutoWorker(CFG.macro.auto_worker, TERRAN)
+    shared(w, lookahead_s=240.0)
+    assert w.target(unseen) == 48

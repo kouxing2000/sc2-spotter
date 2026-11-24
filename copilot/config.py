@@ -267,6 +267,17 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     # the pre-transfer below and auto_worker's target). 0: SC2's ideal only. Measured by
     # scenario mineout (deviation 161): 250 keeps what mines the base out in about 4.6 min.
     minerals_per_worker: int = Field(default=250, ge=0)
+    # Steven, 2026-11-24 ("我们就不需要造满三矿的农民, 主矿的农民可以少一点"; deviation 162):
+    # a base's need as it will be this long from now. A field two workers would empty by then
+    # (field_rate_s each a second, measured by scenario mineout) counts 0, and the cap above
+    # is on what is left then. auto_worker trains only what the drying bases will not free;
+    # the balancing still counts the need now (lookahead_moves). 0: the need now. 120 from
+    # scenario mineout_moves: 2-3 fewer workers at three bases, about 2.5% fewer minerals.
+    lookahead_s: float = Field(default=120.0, ge=0.0)
+    field_rate_s: float = Field(default=1.79, gt=0.0)
+    # also count the bases at their look-ahead need when moving workers and finding room
+    # (a dying field's workers leave before it is done; measured: it strands minerals)
+    lookahead_moves: bool = False
     # A townhall being built with at most this many seconds left (from its build progress): a
     # base with more mineral workers than it needs sends the extra there, each when its walk
     # (straight line / speed x pre_transfer_path) takes as long as what is left, so they arrive

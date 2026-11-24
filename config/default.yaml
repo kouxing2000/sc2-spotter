@@ -181,6 +181,14 @@ macro:
     # (scenario mineout): SC2 still counts 2 for a field with 5 left; at 0.9 a second a worker,
     # 250 keeps the workers that can mine the base out in about 4.6 minutes
     minerals_per_worker: 250
+    # Steven, 2026-11-24 ("主矿的农民可以少一点...然后把农民挪到三矿"): a base's need as it will
+    # be this long from now: a field two workers would empty by then (field_rate_s a second,
+    # mineout: 107.5 a minute) counts 0, the cap above is on what is left then. auto_worker
+    # trains only what the drying bases will not free (scenario mineout_moves: 120 gives 2-3
+    # fewer workers at three bases for about 2.5% fewer minerals; 240 and more cost clearly)
+    lookahead_s: 120.0
+    field_rate_s: 1.79
+    lookahead_moves: false     # also move workers by the look-ahead (measured: strands minerals)
     # A townhall being built with at most this many seconds left: a base with more mineral
     # workers than it needs sends the extra there, each when its walk (straight line / speed
     # x pre_transfer_path) is as long as what is left, so they arrive as it finishes (0: off)
