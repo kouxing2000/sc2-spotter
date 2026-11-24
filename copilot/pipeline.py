@@ -292,6 +292,7 @@ class Copilot:
                 supply_cap=snap.supply_cap,
             )
         self.ledger.begin_frame(snap.loop)
+        self.ledger.note_errors(snap.errors, snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)
         report = StepReport(detection)
@@ -364,9 +365,15 @@ class Copilot:
                     continue
                 none: list[LeaseRequest] = []
                 requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
+                rejected = getattr(candidate, "note_rejected", None)
                 for request in requests:
-                    if self.manager.try_acquire(request, snap, self.switches).accepted:
+                    decision = self.manager.try_acquire(request, snap, self.switches)
+                    if decision.accepted:
                         report.acquired.append(request.tag)
+                    elif rejected is not None:  # e.g. auto_gas asks for another worker
+                        self._guarded(
+                            behavior_id, snap, None, rejected, request, decision.rule, snap.loop
+                        )
 
         if self.switches.master:
             self._remind(snap)
@@ -403,7 +410,9 @@ class Copilot:
                 continue
             reassert = lease.following_group_order()
             target = snap.positions.get(command.target_tag) if command.target_tag else None
-            issued = self.ledger.issue(lease.tag, command, snap.loop, snap.step, target)
+            issued = self.ledger.issue(
+                lease.tag, command, snap.loop, snap.step, target, behavior=lease.behavior
+            )
             if issued is not None:
                 lease.last_issued = issued
                 lease.resend = False

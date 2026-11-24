@@ -9,7 +9,7 @@ tests without SC2, and a behavior has no object it could issue a command through
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -104,6 +104,15 @@ class ObservedToggle:
 
 
 @dataclass(frozen=True, slots=True)
+class ObservedError:
+    """One `action_errors` entry: a command the game refused (no echo comes for it)."""
+
+    unit_tag: int
+    ability_id: int
+    result: str  # ActionResult name, e.g. "NotEnoughEnergy"
+
+
+@dataclass(frozen=True, slots=True)
 class BaseInfo:
     """The main base, fixed for the game (auto_supply places depots from it)."""
 
@@ -144,6 +153,7 @@ class Snapshot:
     upgrades: frozenset[str] = frozenset()  # UpgradeId names researched by us
     chat: tuple[str, ...] = ()  # our own player's chat messages since the last step (S5)
     toggles: tuple[ObservedToggle, ...] = ()  # autocast toggles since the last step
+    errors: tuple[ObservedError, ...] = ()  # our commands the game refused since the last step
     mineral_fields: Mapping[int, Point] = field(default_factory=dict)  # tag -> position
     # mineral fields only known as snapshots (out of vision): SC2 gives one a new tag when it
     # is seen, so a gather order should target a visible field when there is one
@@ -182,20 +192,51 @@ class GridTerrain:
         return bool(self._bot.in_pathing_grid(Point2(p)))
 
 
+class _Ids:
+    """burnysc2's enum sets as raw ints, looked up once (not per unit and step: rebuilding one
+    in `_scv_building` was 12% of the snapshot in Steven's 17-minute game, 2026-11-23)."""
+
+    def __init__(self) -> None:
+        from sc2.constants import IS_CARRYING_RESOURCES, IS_CONSTRUCTING_SCV
+        from sc2.ids.ability_id import AbilityId
+        from sc2.ids.buff_id import BuffId
+
+        from copilot import compat
+
+        self.note = compat.note
+        self.abilities = AbilityId._value2member_map_
+        self.buffs = BuffId._value2member_map_
+        self.constructing = frozenset(a.value for a in IS_CONSTRUCTING_SCV)
+        self.carrying = frozenset(b.value for b in IS_CARRYING_RESOURCES)
+        self.graviton = BuffId.GRAVITONBEAM.value
+
+
+_IDS: _Ids | None = None
+
+
+def _ids() -> _Ids:
+    global _IDS
+    if _IDS is None:
+        _IDS = _Ids()
+    return _IDS
+
+
 def _order_views(unit: Unit) -> tuple[OrderView, ...]:
     """From the raw protos, not burnysc2's `Unit.orders`: that looks each ability up in
     game_data and raises KeyError for one newer than burnysc2 (a gateway morphing into a
     warpgate: 4115; deviation 77). The proto's ability_id is already the exact id."""
-    from sc2.ids.ability_id import AbilityId
+    return _raw_orders(unit._proto.orders)
 
-    from copilot import compat
 
-    known = AbilityId._value2member_map_
+def _raw_orders(orders: Any) -> tuple[OrderView, ...]:
+    if not orders:
+        return ()
+    ids = _ids()
     views = []
-    for order in unit._proto.orders:
+    for order in orders:
         ability = order.ability_id
-        if ability not in known:
-            compat.note("ability", ability)
+        if ability not in ids.abilities:
+            ids.note("ability", ability)
         point = (
             (order.target_world_space_pos.x, order.target_world_space_pos.y)
             if order.HasField("target_world_space_pos")
@@ -226,26 +267,36 @@ def _effect_view(e: Any) -> EffectView | None:
     )
 
 
+def _error_view(e: Any) -> ObservedError:
+    """An action error with its ActionResult name (the number when burnysc2 has no name)."""
+    from sc2.data import ActionResult
+
+    try:
+        result = ActionResult(e.result).name
+    except ValueError:
+        result = str(e.result)
+    return ObservedError(int(e.unit_tag), int(e.ability_id), result)
+
+
 def _scv_building(orders: tuple[OrderView, ...]) -> bool:
     """burnysc2's is_constructing_scv (first order a TERRANBUILD_*), from the raw ids."""
-    from sc2.constants import IS_CONSTRUCTING_SCV
-
-    builds = {a.value for a in IS_CONSTRUCTING_SCV}
-    return bool(orders) and orders[0].ability_id in builds
+    return bool(orders) and orders[0].ability_id in _ids().constructing
 
 
 def _buff_names(unit: Unit) -> frozenset[str]:
     """Known BuffId names from the raw ids (burnysc2 turns unknown ones into NULL)."""
-    from sc2.ids.buff_id import BuffId
+    return _raw_buffs(unit._proto.buff_ids)
 
-    from copilot import compat
 
-    known = BuffId._value2member_map_
+def _raw_buffs(buff_ids: Any) -> frozenset[str]:
+    if not buff_ids:
+        return frozenset()
+    ids = _ids()
     names = set()
-    for buff in unit._proto.buff_ids:
-        member = known.get(buff)
+    for buff in buff_ids:
+        member = ids.buffs.get(buff)
         if member is None:
-            compat.note("buff", buff)
+            ids.note("buff", buff)
         else:
             names.add(member.name)
     return frozenset(names)
@@ -267,7 +318,59 @@ def _addon(unit: Unit) -> str | None:
     return "TECHLAB" if unit.has_techlab else "REACTOR" if unit.has_reactor else None
 
 
+# unit type id -> (type name, is_structure, is_mechanical, ground range or 0): game data, the
+# same for every unit of the type (burnysc2 works them out again for each Unit object)
+TypeFacts = dict[int, tuple[str, bool, bool, float]]
+
+
+def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
+    """`_unit_view` for a burnysc2 Unit, the same values read from its raw proto, with the
+    type's facts from `facts` (filled from burnysc2's properties the first time a type is
+    seen). About 10 times faster: Steven's 17-minute game spent 12 ms of each step in
+    `_unit_view` for 140 units (deviation 85)."""
+    p = unit._proto
+    fact = facts.get(p.unit_type)
+    if fact is None:
+        ground = float(unit.ground_range) if unit.can_attack_ground else 0.0
+        fact = (unit.type_id.name, unit.is_structure, unit.is_mechanical, ground)
+        facts[p.unit_type] = fact
+    name, structure, mechanical, ground_range = fact
+    ids = _ids()
+    buff_ids = p.buff_ids
+    buffed = len(buff_ids) > 0  # most units have none: membership in a proto list is slow
+    orders = _raw_orders(p.orders) if own else ()
+    pos = p.pos
+    health_max = p.health_max
+    return UnitView(
+        tag=p.tag,
+        type_name=name,
+        position=(pos.x, pos.y),
+        height=pos.z,
+        radius=p.radius,
+        health_percentage=p.health / health_max if health_max else 0,
+        is_structure=structure,
+        is_flying=p.is_flying or (buffed and ids.graviton in buff_ids),
+        is_burrowed=p.is_burrowed,
+        is_constructing=own and bool(orders) and orders[0].ability_id in ids.constructing,
+        facing=p.facing,
+        orders=orders,
+        ground_range=ground_range,
+        shield=p.shield,
+        build_progress=p.build_progress if structure else 1.0,
+        assigned_harvesters=p.assigned_harvesters if own and structure else 0,
+        ideal_harvesters=p.ideal_harvesters if own and structure else 0,
+        is_carrying=own and buffed and not ids.carrying.isdisjoint(buff_ids),
+        is_mechanical=mechanical,
+        health_max=health_max,
+        energy=p.energy if own else 0.0,
+        addon=_addon(unit) if own and structure and p.add_on_tag else None,
+        buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
+    )
+
+
 def _unit_view(unit: Unit, own: bool) -> UnitView:
+    """The reference: every value from burnysc2's properties (tests' stand-in units have no
+    proto; `_fast_view` must give the same view, tests/test_snapshot.py)."""
     p = unit.position3d
     orders = _order_views(unit) if own else ()
     return UnitView(
@@ -306,10 +409,28 @@ class SnapshotBuilder:
         # the race's non-army types (the bot sets them from the Copilot's race)
         self.non_army = NON_ARMY_TYPES
         self.enemy_non_army = NON_ARMY_TYPES
+        self.facts: TypeFacts = {}  # per game: the game data's facts by unit type
+        from sc2.unit import Unit
 
-    def take(self, bot: BotAI, step: int, terrain: Terrain | None = None) -> Snapshot:
-        own = {u.tag: _unit_view(u, own=True) for u in bot.all_own_units}
-        enemies = tuple(_unit_view(u, own=False) for u in bot.enemy_units)
+        self._unit_class = Unit
+
+    def view(self, unit: Unit, own: bool) -> UnitView:
+        if isinstance(unit, self._unit_class):
+            return _fast_view(unit, own, self.facts)
+        return _unit_view(unit, own)  # a test's stand-in
+
+    def take(
+        self,
+        bot: BotAI,
+        step: int,
+        terrain: Terrain | None = None,
+        refused: Sequence[ObservedError] = (),
+    ) -> Snapshot:
+        """`refused`: what SC2 refused of the last step's actions when they arrived (the bot
+        keeps them, CopilotBot._do_actions); they join the observation's action errors."""
+        view = self.view
+        own = {u.tag: view(u, True) for u in bot.all_own_units}
+        enemies = tuple(view(u, False) for u in bot.enemy_units)
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}
         state = bot.state
@@ -327,7 +448,7 @@ class SnapshotBuilder:
             )
             for c in state.actions_unit_commands
         )
-        effects = tuple(view for e in state.effects if (view := _effect_view(e)) is not None)
+        effects = tuple(ev for e in state.effects if (ev := _effect_view(e)) is not None)
         return Snapshot(
             loop=state.game_loop,
             step=step,
@@ -353,6 +474,7 @@ class SnapshotBuilder:
                 ObservedToggle(a.game_loop, a.ability_id, tuple(a.unit_tags))
                 for a in state.actions_toggle_autocast
             ),
+            errors=(*refused, *(_error_view(e) for e in state.action_errors)),
             mineral_fields={m.tag: (m.position.x, m.position.y) for m in bot.mineral_field},
             snapshot_minerals=frozenset(m.tag for m in bot.mineral_field if m.is_snapshot),
             base=self.base,

@@ -257,6 +257,10 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     balance: bool = True
     balance_slack: int = Field(default=2, ge=0)
     balance_per_step: int = Field(default=4, ge=1)
+    # Steven, 2026-11-23 ("not works for 2nd, 3rd bases"): his main sat at 17-18/16 next to a
+    # new natural at 3/16 (within the slack). When some base has at least this much room, a
+    # base over its ideal at all sends its extra (0: only past the slack). Deviation 86.
+    balance_min_room: int = Field(default=4, ge=0)
 
 
 class AutoRepairConfig(MacroBehaviorConfig):
@@ -302,12 +306,36 @@ class AutoWorkerConfig(MacroBehaviorConfig):
     max_workers: int = Field(default=70, ge=0)
 
 
+class AutoGasConfig(MacroBehaviorConfig):
+    """Steven, 2026-11-23 ("the miner/worker auto build/assign seems not works for gas"): each
+    finished gas building at a finished base gets `workers_per_gas` workers, taken from the
+    minerals of the same base (copilot/macro/auto_gas.py). The gas buildings and the worker are
+    the race's."""
+
+    workers_per_gas: int = Field(default=3, ge=0, le=3)  # a build that wants 2 sets 2
+    # You took a worker off a gas building (any order to it but that gas): it is left at what
+    # you left it this long; your own order to put a worker on it ends the wait.
+    human_hold_s: float = Field(default=60.0, ge=0.0)
+    per_step: int = Field(default=3, ge=1)  # workers sent (or taken back) per step, in total
+    # More workers than the game's ideal (3) on one gas: the extra go back to minerals
+    # (Steven's game 2026-11-23 had a 6/3 assimilator for 10 minutes).
+    fix_overfill: bool = True
+
+
 class MacroConfig(_Strict):
     idle_worker: IdleWorkerConfig
     auto_repair: AutoRepairConfig
     auto_supply: AutoSupplyConfig
     auto_worker: AutoWorkerConfig = AutoWorkerConfig(
         priority=25, max_duration_s=0.5, color=(255, 255, 120), label="AI-scv"
+    )
+    auto_gas: AutoGasConfig = AutoGasConfig(
+        priority=15,
+        max_duration_s=1.0,
+        min_human_quiet_ms=5000,
+        restore="keep",
+        color=(80, 230, 200),
+        label="AI-gas",
     )
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:

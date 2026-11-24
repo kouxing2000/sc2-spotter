@@ -159,6 +159,7 @@ class AutoSupply(MacroBase):
 
     def builder(self, snap: Snapshot, spot: Point) -> UnitView | None:
         mining = [u for u in self.workers(snap) if u.order and u.order.ability_id in self.mining]
+        mining = self.off_gas(mining, snap)
         empty = [u for u in mining if not u.is_carrying]
         pool = empty or mining
         return min(pool, key=lambda u: distance(u.position, spot)) if pool else None

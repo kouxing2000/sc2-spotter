@@ -230,7 +230,8 @@ def test_a_race_without_a_behavior_says_so(monkeypatch: pytest.MonkeyPatch) -> N
     )
     monkeypatch.setattr(pipeline, "get_race", lambda name: no_repair)
     game = Game()
-    assert dict(game.copilot.switches.modes()) == {"idle_worker": "auto"}
+    # and the shared auto_gas, built for every race with gas buildings
+    assert dict(game.copilot.switches.modes()) == {"idle_worker": "auto", "auto_gas": "auto"}
     game.chat = ["!repair auto"]
     game.tick()
     assert game.speaker.lines[-1] == ("这个种族没有自动修理", True)

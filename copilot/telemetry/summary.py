@@ -224,6 +224,23 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"  ledger: {ledger['issued']} sent, {ledger['echoes']} echoes, "
             f"{ledger['echoes_missing']} never echoed, {ledger['refused']} refused"
         )
+        # whose went missing, and what the game refused (deviation 84)
+        missing = ledger.get("missing_by_behavior") or {}
+        if missing:
+            lines.append(
+                "    never echoed by behavior: "
+                + ", ".join(f"{k} {v}" for k, v in sorted(missing.items()))
+            )
+        errors = ledger.get("game_errors") or {}
+        if errors:
+            whose = ledger.get("errors_by_behavior") or {}
+            lines.append(
+                "    refused by the game: "
+                + ", ".join(f"{k} {v}" for k, v in sorted(errors.items()))
+                + " ("
+                + ", ".join(f"{k} {v}" for k, v in sorted(whose.items()))
+                + ")"
+            )
     if summary.get("group_orders_kept"):
         lines.append(
             f"  group orders that kept a lease: {summary['group_orders_kept']} "

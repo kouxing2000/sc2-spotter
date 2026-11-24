@@ -97,6 +97,7 @@ uv run copilot builds                                                # 列出所
   | `!repair off\|remind\|auto` | 自动修理（auto_repair，人族） |
   | `!supply off\|remind\|auto` | 补人口（auto_supply） |
   | `!scv off\|remind\|auto` | 补农民（auto_worker） |
+  | `!gas off\|remind\|auto` | 气矿造好就派 3 个农民去采（auto_gas，三个种族都有） |
   | `!status` | 说出当前各个开关的状态 |
 
   种族自己的词：神族 `!chrono`（星空加速）、`!probe`、`!pylon`；虫族 `!inject`（注卵）、`!drone`、`!overlord`，用法同 `!work`，例如 `!chrono off`。

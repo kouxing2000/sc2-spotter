@@ -205,8 +205,9 @@ class IdleWorker(MacroBase):
 
     def balance_requests(self, snap: Snapshot, taken: set[int]) -> list[LeaseRequest]:
         """Steven, 2026-11-23 ("27/16 workers"): once a base has more mineral workers than its
-        ideal + balance_slack, its surplus moves to bases with room (ideal - count), at most
-        balance_per_step a step, until it is down to its ideal. Only workers gathering minerals
+        ideal + balance_slack (than its ideal, while another base has balance_min_room or more),
+        its surplus moves to bases with room (ideal - count), at most balance_per_step a step,
+        until it is down to its ideal. Only workers gathering minerals
         there (never gas), not carrying if possible, not parked by the human; rule 4
         (min_human_quiet_ms) still
         applies in the lease manager. Flying, unfinished and mined-out-only bases have no
@@ -223,8 +224,12 @@ class IdleWorker(MacroBase):
         room = {tag: n for tag, n in room.items() if n > 0}
         # A base starts sending past ideal + slack and keeps sending until it is at its ideal
         # (expand scenario 2026-11-23: without that it stopped at 18/16, the natural at 4/16).
+        # With a base well short (balance_min_room: a new base), it starts once over its ideal
+        # at all (Steven's game 2026-11-23: the main at 17-18/16, the natural at 3/16).
+        big_room = c.balance_min_room > 0 and any(n >= c.balance_min_room for n in room.values())
         for h in halls:
-            if counts[h.tag] > h.ideal_harvesters + c.balance_slack:
+            limit = h.ideal_harvesters + (0 if big_room else c.balance_slack)
+            if counts[h.tag] > limit:
                 self._draining.add(h.tag)
             elif counts[h.tag] <= h.ideal_harvesters:
                 self._draining.discard(h.tag)

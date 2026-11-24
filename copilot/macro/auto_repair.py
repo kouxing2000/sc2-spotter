@@ -120,7 +120,8 @@ class AutoRepair(MacroBase):
                 scv = min(escorts, key=lambda u: distance(u.position, target.position))
                 restore = "keep"
             elif mining and self.near_home(target, snap):
-                pool = [u for u in mining if not u.is_carrying] or mining
+                miners = self.off_gas(mining, snap)
+                pool = [u for u in miners if not u.is_carrying] or miners
                 scv = min(pool, key=lambda u: distance(u.position, target.position))
                 restore = "prior"
             else:

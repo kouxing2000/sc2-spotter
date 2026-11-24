@@ -68,6 +68,7 @@ class IssuedCommand:
     # where the command's target unit stood when it was sent: its echo may name it by another
     # tag (a mineral field out of the fog gets a new one; CommandLedger._match)
     target_pos: Point | None = None
+    behavior: str = ""  # whose command (the lease's behavior), for the ledger's telemetry
 
 
 @dataclass

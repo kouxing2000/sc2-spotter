@@ -36,6 +36,7 @@ class LowHpRetreat(BehaviorBase):
     def __init__(self, cfg: LowHpRetreatConfig) -> None:
         super().__init__(cfg)
         self.retreat = cfg
+        self._own: tuple[Snapshot, list[UnitView], list[UnitView]] | None = None
 
     def eligible(self, unit: UnitView, snap: Snapshot) -> bool:
         return (
@@ -61,13 +62,23 @@ class LowHpRetreat(BehaviorBase):
             for e in self.threats(snap)
         )
 
+    def _army(self, snap: Snapshot) -> tuple[list[UnitView], list[UnitView]]:
+        """(medivacs, ground army units) of this step, once per step (was once per hurt unit)."""
+        if self._own is not None and self._own[0] is snap:
+            return self._own[1], self._own[2]
+        mobile = [u for u in snap.own.values() if not u.is_structure]
+        medivacs = [u for u in mobile if u.type_name == MEDIVAC]
+        army = [u for u in mobile if not u.is_flying and u.type_name not in snap.non_army]
+        self._own = (snap, medivacs, army)
+        return medivacs, army
+
     def move_target(self, unit: UnitView, snap: Snapshot, enemy: UnitView) -> Point | None:
-        own = [u for u in snap.own.values() if u.tag != unit.tag and not u.is_structure]
+        medivacs, ground = self._army(snap)
         if self.retreat.prefer_medivac:
-            medivacs = [u for u in own if u.type_name == MEDIVAC]
+            medivacs = [u for u in medivacs if u.tag != unit.tag]
             if medivacs:
                 return min(medivacs, key=lambda m: distance(m.position, unit.position)).position
-        army = [u.position for u in own if not u.is_flying and u.type_name not in snap.non_army]
+        army = [u.position for u in ground if u.tag != unit.tag]
         if army:
             center = centroid(army)
             back = normalize(sub(center, enemy.position)) or away_from(
