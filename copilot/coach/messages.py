@@ -6,9 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
-from copilot.config import RACES_DIR, REPO_ROOT
+from copilot.config import RACES_DIR, REPO_ROOT, safe_load
 
 MESSAGES_FILE = REPO_ROOT / "config" / "messages.zh.yaml"
 
@@ -75,7 +73,7 @@ MAPPINGS = ("modes", "reminders", "names", "unit_names", "energy", "numbers")  #
 
 
 def _read(path: Path) -> dict[str, object]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = safe_load(path.read_text(encoding="utf-8")) or {}
     known = set(Messages.__dataclass_fields__)
     unknown = sorted(set(data) - known)
     if unknown:

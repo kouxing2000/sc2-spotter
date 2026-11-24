@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from copilot.config import RACE_NAMES, RANDOM, AutotestConfig, Config, with_overrides
+from copilot.wall_limit import wall_limit
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -265,6 +266,7 @@ def run_autotest(
     from copilot import runner
     from copilot.runner import write_json
 
+    minutes = fit_minutes(cfg, minutes, realtime)  # Steven: no test longer than 3 min
     limits = race_limits(cfg, minutes)  # the race's autotest thresholds
     # random: each game's race (and thresholds) is known at its on_start; the time limit fits
     # the longest of the races' games
@@ -298,15 +300,16 @@ def run_autotest(
         probe = Probe(limits.minutes, sample_minutes(limits), minutes_override=minutes)
         probe.use_limits(limits)
         game_seed = first_seed + index - 1
-        outcome = runner.run_copilot_game(
-            cfg,
-            realtime=realtime,
-            run_prefix=f"{prefix}/game{index}",
-            scenario=probe,
-            game_time_limit=int(longest * 60 + 60),
-            print_summary=False,
-            random_seed=game_seed,
-        )
+        with wall_limit(cfg.limits.max_wall_s, f"autotest game {index}"):  # one game: one test
+            outcome = runner.run_copilot_game(
+                cfg,
+                realtime=realtime,
+                run_prefix=f"{prefix}/game{index}",
+                scenario=probe,
+                game_time_limit=int(longest * 60 + 60),
+                print_summary=False,
+                random_seed=game_seed,
+            )
         played = probe.limits or limits  # random: the given race's, from on_start
         values = values_of(outcome.summary, probe)
         values["seed"] = game_seed
@@ -324,6 +327,29 @@ def run_autotest(
     write_json(folder / "thresholds.json", {"realtime": realtime, **limits.model_dump()})
     print(f"[autotest] {passed} of {len(reports)} passed; {folder}", flush=True)
     return reports
+
+
+def fit_minutes(cfg: Config, minutes: float | None, realtime: bool) -> float | None:
+    """Realtime, a game takes its minutes plus limits.startup_s of wall time: more than
+    limits.max_wall_s (Steven: no test longer than 3 min) cuts the minutes to fit, said once
+    (2.5 min with the defaults; the worker checkpoints after it are skipped, not failed).
+    Without realtime a 5-minute game takes about 36 s: nothing to cut."""
+    cap, startup = cfg.limits.max_wall_s, cfg.limits.startup_s
+    if not realtime or cap <= 0:
+        return minutes
+    races = RACE_NAMES if cfg.game.race == RANDOM else (cfg.game.race,)
+    longest = max(
+        race_limits(with_overrides(cfg, {"game": {"race": r}}), minutes).minutes for r in races
+    )
+    fits = max(0.5, (cap - startup) / 60.0)
+    if longest <= fits:
+        return minutes
+    print(
+        f"[autotest] realtime: {longest:g} min would take over {cap:g} s of wall time; "
+        f"playing {fits:g} min (limits.max_wall_s, Steven: no test longer than 3 min)",
+        flush=True,
+    )
+    return fits
 
 
 def total_line(results: list[tuple[str, list[GameReport]]]) -> str:

@@ -31,12 +31,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.coach.facts import GameFacts
-from copilot.config import REPO_ROOT
+from copilot.config import REPO_ROOT, safe_load
 from copilot.snapshot import Snapshot
 
 RACES = ("terran", "protoss", "zerg")
@@ -106,7 +105,7 @@ def resolve_path(path: str | Path) -> Path:
 def load_build(path: str | Path) -> BuildOrder:
     """Read and check a build file; every problem names the file and the step."""
     file = resolve_path(path)
-    data = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    data = safe_load(file.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ValueError(f"{file}: the top level must be a mapping")
     unknown_top = sorted(set(data) - TOP_KEYS)

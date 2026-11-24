@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 
-from copilot import compat
+from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts
 from copilot.coach.voice import Voice
 from copilot.config import RACE_NAMES, RANDOM, Config
@@ -85,6 +85,7 @@ class CopilotBot(BotAI):
         self._terrain = GridTerrain(self)
         self.result: Result | None = None
         self.steps = 0
+        self.wall_capped = False  # left the game: the test's wall-clock limit (wall_limit.py)
         # SC2's answer to the last step's actions: the ones it refused (see _do_actions)
         self._refused: list[ObservedError] = []
 
@@ -161,6 +162,14 @@ class CopilotBot(BotAI):
 
     async def on_step(self, iteration: int) -> None:
         self.steps += 1
+        if not self.interactive and wall_limit.over():  # Steven: no test longer than 3 min
+            if not self.wall_capped:
+                self.wall_capped = True
+                text = wall_limit.over_text()
+                print(f"[copilot] {text}", flush=True)
+                self.telemetry.emit("wall_limit", loop=self.state.game_loop, text=text)
+                await self.client.leave()
+            return
         if self.scenario is not None:
             await self.scenario.on_step(self)
         started = time.perf_counter()

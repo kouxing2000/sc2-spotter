@@ -33,7 +33,9 @@ from copilot import preflight
 from scenarios import SCENARIOS
 from spikes import SPIKES
 
-COMPARE_TRIALS = 5  # section 10: "各跑 5 次"
+# section 10 asked for 5 each ("各跑 5 次"); 3 each keeps the 6 games under 3 min (Steven,
+# 2026-11-23: no test longer than 3 min; --compare --trials 5 would be stopped at 180 s)
+COMPARE_TRIALS = 3
 EXIT_CONFIG_ERROR = 2
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
 DIFFICULTY_HELP = (
@@ -185,18 +187,23 @@ def _cmd_scenario(args: argparse.Namespace) -> int:
     module = importlib.import_module(SCENARIOS[args.name][0])
     default = COMPARE_TRIALS if args.compare else DRILL_WAVES if args.drill else 1
     trials = args.trials if args.trials is not None else default
-    return int(
-        module.run(
-            cfg,
-            compare=args.compare,
-            trials=trials,
-            gap=args.gap,
-            drill=args.drill,
-            effect=args.effect,
-            waves=args.waves,
-            race=args.race,
+    from copilot.wall_limit import wall_limit
+
+    # one scenario command is one test: at most limits.max_wall_s (Steven: 3 min); a person's
+    # games (sandbox, the drill) have no limit (the runner leaves those alone)
+    with wall_limit(cfg.limits.max_wall_s, f"scenario {args.name}"):
+        return int(
+            module.run(
+                cfg,
+                compare=args.compare,
+                trials=trials,
+                gap=args.gap,
+                drill=args.drill,
+                effect=args.effect,
+                waves=args.waves,
+                race=args.race,
+            )
         )
-    )
 
 
 def main(argv: list[str] | None = None) -> int:

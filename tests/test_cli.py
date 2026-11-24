@@ -62,7 +62,8 @@ def test_scenario_options(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(banelings, "run", fake_run)
     assert cli.main(["scenario", "banelings", "--compare"]) == 0
-    assert seen == {"compare": True, "trials": 5, "gap": None, "drill": False}
+    # 3 each: the 6 games fit the 3-minute limit (Steven, 2026-11-23)
+    assert seen == {"compare": True, "trials": 3, "gap": None, "drill": False}
     assert cli.main(["scenario", "banelings"]) == 0
     assert seen == {"compare": False, "trials": 1, "gap": None, "drill": False}
     assert cli.main(["scenario", "banelings", "--compare", "--gap", "4"]) == 0

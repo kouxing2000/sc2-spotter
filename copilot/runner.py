@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from copilot import wall_limit
 from copilot.bot import CopilotBot, ScenarioHooks
 from copilot.config import REPO_ROOT, Config, dump_yaml
 from copilot.game_lock import game_lock
@@ -79,10 +80,18 @@ def write_json(path: Path, data: Any) -> None:
 
 
 def new_run_dir(prefix: str = "") -> Path:
+    """runs/<prefix>-<time>; a second run in the same second gets -2, -3, ... (a game refused
+    for the time limit right after the one that reached it)."""
     stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
-    run_dir = RUNS_DIR / (f"{prefix}-{stamp}" if prefix else stamp)
-    run_dir.mkdir(parents=True, exist_ok=False)
-    return run_dir
+    base = RUNS_DIR / (f"{prefix}-{stamp}" if prefix else stamp)
+    run_dir, n = base, 1
+    while True:
+        try:
+            run_dir.mkdir(parents=True, exist_ok=False)
+            return run_dir
+        except FileExistsError:
+            n += 1
+            run_dir = base.with_name(f"{base.name}-{n}")
 
 
 def console_safe() -> None:
@@ -135,6 +144,12 @@ def _run_locked(
     from sc2.player import Bot, Computer
 
     run_dir = new_run_dir(run_prefix)
+    if not interactive and wall_limit.over():  # a test out of time starts no further game
+        text = wall_limit.over_text()
+        print(f"[copilot] {text}; not started", flush=True)
+        stub: dict[str, Any] = {"error": text, "result": None, "steps": 0}
+        write_json(run_dir / "summary.json", stub)
+        return GameOutcome(run_dir, None, text, 0, 0.0, 0.0, stub)
     (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
     bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
@@ -164,6 +179,8 @@ def _run_locked(
         telemetry.emit("error", error=error, traceback=traceback.format_exc())
     finally:
         bot.close()
+    if bot.wall_capped:
+        error = error or wall_limit.over_text()
 
     summary = bot.copilot.summary()
     outcome = GameOutcome(

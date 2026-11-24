@@ -643,6 +643,16 @@ class AutoGroupConfig(_Strict):
         return self
 
 
+class LimitsConfig(_Strict):
+    """Steven, 2026-11-23: no single test longer than 3 minutes (copilot/wall_limit.py). One
+    test: one autotest game, or one `copilot scenario` command with all its games."""
+
+    max_wall_s: float = Field(default=180.0, ge=0.0)  # 0: no limit
+    # A realtime autotest game also spends this long starting SC2 and leaving: its minutes
+    # are cut to fit max_wall_s (5.0 min realtime would take about 5.5 min)
+    startup_s: float = Field(default=30.0, ge=0.0)
+
+
 class AutotestConfig(_Strict):
     """`copilot autotest` (2026-11-22, Steven away for the night): unattended games with the
     copilot's auto behaviors on and nobody playing; each game's summary is checked against
@@ -768,6 +778,7 @@ class Config(_Strict):
     strategist: _Later = _Later()
     telemetry: TelemetryConfig = TelemetryConfig()
     autotest: AutotestConfig = AutotestConfig()
+    limits: LimitsConfig = LimitsConfig()
     # race -> its settings, from config/races/<race>.yaml (load_config reads them); each one is
     # validated by the race's own model (`SETTINGS` in copilot/races/<race>.py)
     races: dict[str, SerializeAsAny[RaceConfig]] = {}
@@ -854,8 +865,16 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return merged
 
 
+def safe_load(text: str) -> Any:
+    """yaml.safe_load with libyaml's C loader when there is one (the same result, several times
+    faster: the test suite reads config and builds hundreds of times; Steven, 2026-11-23: no
+    test run longer than 3 min)."""
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    return yaml.load(text, Loader=loader)
+
+
 def _read_yaml(path: Path) -> dict[str, Any]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: top level must be a mapping")
     return data

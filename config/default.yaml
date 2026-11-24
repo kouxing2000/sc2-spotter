@@ -331,6 +331,14 @@ telemetry:
   # many game seconds (a `bases` event); the post-game summary shows them a minute apart (0: off)
   bases_every_s: 5.0
 
+# Steven, 2026-11-23: "单个测试的时间不能超过3分钟". One test (one autotest game; one
+# `copilot scenario` command with all its games) may take at most max_wall_s of wall time: then
+# the bot leaves the game and the test fails "over the ... wall-clock limit". Realtime autotest
+# minutes are cut to fit (startup_s for starting SC2 and leaving). Not for play (a person plays).
+limits:
+  max_wall_s: 180.0         # 0: no limit
+  startup_s: 30.0
+
 # `copilot autotest` (Steven away, 2026-11-22): unattended games with the copilot alone; each
 # game's summary is checked against these. Calibrated on 3 realtime Terran games vs Medium
 # (2026-11-22, docs/progress.md): with nobody making an army, Medium destroys the base at 6-8

@@ -41,10 +41,27 @@ class Library:
         return [b.key for b in self.for_race(race)]
 
 
+_CACHE: dict[Path, tuple[tuple[tuple[str, int, int], ...], Library]] = {}
+
+
 def load_library(folder: Path = BUILDS_DIR) -> Library:
+    """Every build under `folder`. Read again only when a file changed (name, size or time):
+    every Copilot loads it, and reading 27 files took 0.5 s (tests build hundreds; Steven,
+    2026-11-23: no test run longer than 3 min). A copy each time: callers may change it."""
+    files = sorted(folder.rglob("*.yaml"))
+    signature = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files)
+    cached = _CACHE.get(folder)
+    if cached is None or cached[0] != signature:
+        cached = (signature, _read_library(folder, files))
+        _CACHE[folder] = cached
+    library = cached[1]
+    return Library(builds=list(library.builds), problems=list(library.problems))
+
+
+def _read_library(folder: Path, files: list[Path]) -> Library:
     library = Library()
     seen: dict[tuple[str, str], str] = {}
-    for path in sorted(folder.rglob("*.yaml")):
+    for path in files:
         name = path.relative_to(folder).as_posix()
         try:
             build = load_build(path)
