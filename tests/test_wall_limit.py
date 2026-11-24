@@ -53,7 +53,7 @@ def test_the_limit_holds_for_its_block_and_the_earlier_deadline_wins(clock: Cloc
 
 
 def test_the_default_is_three_minutes() -> None:
-    assert CFG.limits.max_wall_s == 180.0 and CFG.limits.startup_s == 30.0
+    assert CFG.limits.max_wall_s == 180.0 and CFG.limits.startup_s == 40.0
 
 
 class FakeClient:
@@ -142,11 +142,11 @@ def test_the_runner_reports_over_the_limit_and_starts_no_game_after_it(
 
 def test_realtime_autotest_minutes_are_cut_to_fit(capsys: pytest.CaptureFixture[str]) -> None:
     assert fit_minutes(CFG, None, realtime=False) is None  # 36 s a game: nothing to cut
-    assert fit_minutes(CFG, None, realtime=True) == 2.5  # (180 - 30) / 60
-    assert "playing 2.5 min" in capsys.readouterr().out
+    assert fit_minutes(CFG, None, realtime=True) == 2.3  # (180 - 40) / 60, whole tenths
+    assert "playing 2.3 min" in capsys.readouterr().out
     assert fit_minutes(CFG, 2.0, realtime=True) == 2.0  # already fits
     protoss = config({"game": {"race": "protoss"}})  # its own 3.0 minutes
-    assert fit_minutes(protoss, None, realtime=True) == 2.5
+    assert fit_minutes(protoss, None, realtime=True) == 2.3
     unlimited = config({"limits": {"max_wall_s": 0}})
     assert fit_minutes(unlimited, None, realtime=True) is None
 

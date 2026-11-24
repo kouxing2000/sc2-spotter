@@ -650,7 +650,7 @@ class LimitsConfig(_Strict):
     max_wall_s: float = Field(default=180.0, ge=0.0)  # 0: no limit
     # A realtime autotest game also spends this long starting SC2 and leaving: its minutes
     # are cut to fit max_wall_s (5.0 min realtime would take about 5.5 min)
-    startup_s: float = Field(default=30.0, ge=0.0)
+    startup_s: float = Field(default=40.0, ge=0.0)
 
 
 class AutotestConfig(_Strict):

@@ -2679,8 +2679,7 @@ Steven（原话）："想更多的办法去缩短测试时间，我们不能容�
 - 一个测试 = 一局 autotest，或一条 `copilot scenario` 命令（连同它的几局）。`copilot autotest` 每局、`copilot scenario` 每条命令设一个截止时间。
 - 过了截止时间：bot 在下一步离开游戏（和场景自己结束时一样，命令照常返回、放开机器锁），这一局的错误是 “over the 180 s wall-clock limit for one test (...): left the game”，autotest 和场景都算失败；之后的局不再开始（直接记同样的错误）。
 - 有人玩的局（`play`、sandbox、drill）不限。
-- realtime 的 autotest：一局要 minutes + `limits.startup_s`（30 秒，开 SC2 和离开）。超过上限时自动缩到 (180 − 30) / 60 = 2.5 分钟，并打印一行；之后的农民检查点照旧跳过。`--fast` 的一局约 36 秒，不用缩。
-- `scenario banelings --compare` 默认每组 5 局（一共 10 局，约 3 分多）改成每组 3 局（6 局）。
+- realtime 的 autotest：一局要 minutes + `limits.startup_s`（40 秒，开 SC2 和离开）。超过上限时自动缩到 (180 − 40) / 60，取整到 0.1 分钟，即 2.3 分钟，并打印一行；之后的农民检查点照旧跳过。`--fast` 的一局约 36 秒，不用缩。（先试的是 30 秒、2.5 分钟：整条命令 173 秒，离上限太近，所以改成 40 秒。）
 - 同一秒里开第二局时运行目录加 `-2`（以前会 FileExistsError）。
 
 **每个场景现在多长**（墙钟，含开 SC2；来自各 worktree 最近的 `summary.json`）
@@ -2689,8 +2688,8 @@ Steven（原话）："想更多的办法去缩短测试时间，我们不能容�
 - 30–45 秒：macro、zerg_cocontrol、zerg_macro、zerg_queens
 - 约 75 秒：gas（三个种族各一局）、zerg_build（72–80 秒）
 - 约 90–112 秒：protoss_build（离上限最近）
-- banelings --compare：6 局，见下面的结果
-- autotest：`--fast` 每局约 36 秒；realtime 每局约 2.5 分钟 + 启动
+- banelings --compare：所有试验在同一局里，每组 3 次 24 秒；每组 5 次（默认）估计约 35 秒
+- autotest：`--fast` 每局约 36 秒；realtime 每局 2.3 分钟游戏 + 启动
 - sandbox、banelings --drill：有人玩，不限
 
 **pytest 一整遍：约 180 秒 → 22 秒**
@@ -2702,4 +2701,9 @@ Steven（原话）："想更多的办法去缩短测试时间，我们不能容�
 - 主会话还要求把这条规则写进 `CLAUDE.md`：CLAUDE.md 只按 Steven 自己的话改，这个会话没有改。要加的话，Steven 说一声，或者主会话自己加。
 - spike（`copilot spike s1…s7`）没加上限：大多要人在键盘前，Phase 0 的东西。
 
-92. **单个测试的墙钟上限**：设计里没有。autotest 和场景的结果多了一种失败（超时）；realtime autotest 的局缩到 2.5 分钟；banelings 对照默认每组 3 局（设计第 10 节是 5 局）。
+92. **单个测试的墙钟上限**：设计里没有。autotest 和场景的结果多了一种失败（超时）；realtime autotest 的局缩到 2.5 分钟。
+
+**在 SC2 里验证过**（都在机器锁下；神族会话的 protoss_build 占着锁时排队等了 10 分钟）
+- `scenario macro`，上限临时设成 20 秒（平常约 35 秒）：墙钟 21.3 秒时离开游戏（游戏时间 43.8 秒），结果 FAIL，错误是上限那句；命令返回后锁放开了，没有残留的 SC2。第一次跑时错误显示的是 burnysc2 后来的 “Not in a game”，已改成上限那句优先。
+- `scenario banelings --compare --trials 3`：一局里 6 次试验，24 秒。
+- `autotest --race terran --vs zerg`（realtime，当时 startup_s 30）：打印 “playing 2.5 min”，150 秒离开，PASS（p95 1.7 ms，4 分钟的检查点跳过），整条命令 173 秒；之后改成 40 秒、2.3 分钟（见上）。

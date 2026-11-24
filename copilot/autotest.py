@@ -36,6 +36,7 @@ summaries); a list also writes `total.txt`. Exit code 0 when every game passed.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -332,7 +333,7 @@ def run_autotest(
 def fit_minutes(cfg: Config, minutes: float | None, realtime: bool) -> float | None:
     """Realtime, a game takes its minutes plus limits.startup_s of wall time: more than
     limits.max_wall_s (Steven: no test longer than 3 min) cuts the minutes to fit, said once
-    (2.5 min with the defaults; the worker checkpoints after it are skipped, not failed).
+    (2.3 min with the defaults; the worker checkpoints after it are skipped, not failed).
     Without realtime a 5-minute game takes about 36 s: nothing to cut."""
     cap, startup = cfg.limits.max_wall_s, cfg.limits.startup_s
     if not realtime or cap <= 0:
@@ -341,7 +342,7 @@ def fit_minutes(cfg: Config, minutes: float | None, realtime: bool) -> float | N
     longest = max(
         race_limits(with_overrides(cfg, {"game": {"race": r}}), minutes).minutes for r in races
     )
-    fits = max(0.5, (cap - startup) / 60.0)
+    fits = max(0.5, math.floor((cap - startup) / 6.0) / 10.0)  # whole tenths of a minute
     if longest <= fits:
         return minutes
     print(

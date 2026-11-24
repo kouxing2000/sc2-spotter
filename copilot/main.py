@@ -33,9 +33,7 @@ from copilot import preflight
 from scenarios import SCENARIOS
 from spikes import SPIKES
 
-# section 10 asked for 5 each ("各跑 5 次"); 3 each keeps the 6 games under 3 min (Steven,
-# 2026-11-23: no test longer than 3 min; --compare --trials 5 would be stopped at 180 s)
-COMPARE_TRIALS = 3
+COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
 EXIT_CONFIG_ERROR = 2
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
 DIFFICULTY_HELP = (

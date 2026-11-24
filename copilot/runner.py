@@ -179,8 +179,8 @@ def _run_locked(
         telemetry.emit("error", error=error, traceback=traceback.format_exc())
     finally:
         bot.close()
-    if bot.wall_capped:
-        error = error or wall_limit.over_text()
+    if bot.wall_capped:  # the limit is why (burnysc2 then says "Not in a game")
+        error = wall_limit.over_text()
 
     summary = bot.copilot.summary()
     outcome = GameOutcome(
