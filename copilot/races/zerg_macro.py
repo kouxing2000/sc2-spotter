@@ -353,15 +353,19 @@ class LarvaDrones(MacroBase):
             self.paused_until = max(self.paused_until, loop + self.pause_loops)
 
     def target(self, snap: Snapshot) -> int:
-        """The finished townhalls' and extractors' ideal_harvesters (0 once mined out); without
-        that number (0 everywhere: tests), per_base / per_gas. At most max_workers."""
+        """The finished townhalls' and extractors' ideal_harvesters (0 once mined out), a base
+        running dry counted at its need: one drone per idle_worker.minerals_per_worker (250)
+        minerals left there (copilot/macro/bases.py, deviation 98; Steven, 2026-11-24: "不用补
+        过多的农民"; Z23). Without SC2's number (0 everywhere: tests), per_base / per_gas; a base
+        whose need is 0 is not that case (SC2 still says 16 there): no drones for it. At most
+        max_workers."""
         c, race = self.worker_cfg, self.race
         halls = finished(snap, race.townhalls)
         gases = finished(snap, race.gas_buildings)
-        ideal = sum(u.ideal_harvesters for u in (*halls, *gases))
-        if ideal > 0:
-            return min(c.max_workers, ideal)
-        return min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
+        if sum(u.ideal_harvesters for u in (*halls, *gases)) <= 0:
+            return min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
+        need = sum(self.bases.need(snap, h) for h in halls)
+        return min(c.max_workers, need + sum(g.ideal_harvesters for g in gases))
 
     def share(self, snap: Snapshot) -> float:
         pool = finished(snap, frozenset({SPAWNING_POOL}))

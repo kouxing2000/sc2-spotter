@@ -213,6 +213,53 @@ def test_larva_from_the_fullest_hatchery_first() -> None:
     assert morphs(game.tick()[1], DRONE) == [20, 21]  # 100 minerals: two drones, both there
 
 
+# ---------------------------------------------------------------- auto_worker: a base running dry
+
+NATURAL: Point = (80.0, 50.0)
+MAIN_FIELDS = {900 + i: (56.0, 46.0 + i) for i in range(8)}
+NATURAL_FIELDS = {950 + i: (86.0, 46.0 + i) for i in range(8)}
+
+
+def dry_game(main_each: int, natural: bool = False) -> Game:
+    """A main whose 8 fields have `main_each` left (SC2 still says 16 there), 12 drones mining
+    and 3 larva; with `natural`, a full natural (8 x 1500)."""
+    game = zerg()
+    game.mineral_fields = {**MAIN_FIELDS, **(NATURAL_FIELDS if natural else {})}
+    game.mineral_left = {t: main_each for t in MAIN_FIELDS}
+    if natural:
+        game.mineral_left.update({t: 1500 for t in NATURAL_FIELDS})
+        game.add(hatchery(5, NATURAL))
+    game.add(hatchery(), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (12, 30)
+    return game
+
+
+def test_no_drones_for_a_main_running_dry() -> None:
+    """Steven, 2026-11-24: "主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民" (Z23): the main
+    counts one drone per 250 minerals left, not SC2's 16."""
+    game = dry_game(300)  # 2400 left: 10 drones' worth, 12 there
+    assert game.copilot.behaviors["auto_worker"].target(game.tick()[0]) == 10
+    assert morphs(game.tick()[1], DRONE) == []
+    full = dry_game(1500)
+    _, sent = full.tick()
+    assert morphs(sent, DRONE) == [10, 11, 12]  # 12 of 16: as before
+
+
+def test_drones_for_the_natural_not_for_the_dry_main() -> None:
+    game = dry_game(300, natural=True)
+    snap, sent = game.tick()
+    assert game.copilot.behaviors["auto_worker"].target(snap) == 10 + 16
+    assert morphs(sent, DRONE) == [10, 11, 12]  # 12 of 26
+
+
+def test_a_main_mined_down_wants_no_drones() -> None:
+    """Need 0 while SC2 still says 16: not the no-data case (per_base), no drones at all."""
+    game = dry_game(0)
+    snap, sent = game.tick()
+    assert game.copilot.behaviors["auto_worker"].target(snap) == 0
+    assert morphs(sent, DRONE) == []
+
+
 # ---------------------------------------------------------------- auto_supply: overlords
 
 
