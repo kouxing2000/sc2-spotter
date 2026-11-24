@@ -2656,6 +2656,17 @@ Steven 睡前（原话）：
   - 合成人类研究闪烁以后这一步算做完。
 - 原来的 `coach` 场景照样 PASS（每条规则都说过，卡人口提前 24.1 秒提醒）。
 
+- 真游戏里的回归（都在机器锁下，没有回放）：
+  - `protoss_build`（stargate，合成人类照着打）PASS：每一步“下一步”一次，“落后了”最多一次（控制核心、锻炉各一次）；合成人类没放下锻炉，之后的 +1 一直没成当前步，没有多说。
+  - `zerg_build`（hgp）PASS：16 步全做完，包括新加的第四个女王（3:55）；每一步一次，“落后了”最多一次。
+  - `autotest --fast` 三个种族各 3 局，9 局 PASS，refused 0、缺回声 0。
+- 后来又补的一条：auto_supply 在 auto 时，不把补给建筑当成缺的前置说出来（例如 15 人口的传送门在第一个水晶塔放下之前，auto_supply 马上就要放）；auto_supply 是 remind 或 off 时照说。auto_supply 租约的原因里写本族的补给建筑（pylon / overlord / supplydepot），不再一律写 depot。
+
+**没做、留给 Steven 的**
+- 人族开局卡人口 6.8–7.0 秒：神族那边是“快卡人口时先存钱造水晶塔”（`protoss_supply.py`，autotest 从 15 秒降到 4.6 秒）。人族照做的话，指挥中心大约在 12–17 秒之间空等 5 秒（存钱造补给站），换掉后面 7 秒的卡人口，造 SCV 的总时间差不多。这是取舍，不是 bug，等 Steven 定：要不要人族也这样（配置一个 `save_supply_left`，人族的 `config/races/terran.yaml` 打开）。
+- G3 的人工确认（`!supply remind` 打一局，卡人口前至少 5 秒提醒）还是 Steven 的；自动的 `coach` 场景这次提前 24.1 秒。
+- 每个研究来的 build 和来源网页一条条对照：没做（见上）。
+
 89. **`build_behind` 最多说 `max_repeats` 次**：设计第 8 节只说有冷却。现在每一步加上“下一步”一共两次（Steven 的要求），屏幕上的 BEHIND 不变。
 90. **同一时间的几步一起说，带数量**：设计里每一步单独说。
 91. **新规则 `build_prereq`**：设计第 8 节没有。只说话、不发指令；`coach.build_prereq.enabled: false` 关掉。
