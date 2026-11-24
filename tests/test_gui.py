@@ -17,6 +17,7 @@ from fakes import config
 
 from copilot import gui
 from copilot import main as cli
+from copilot.assists import catalog
 from copilot.coach.library import load_library
 from copilot.config import REPO_ROOT
 from copilot.gui import GameRun, Item, LauncherWindow, outcome_of
@@ -25,6 +26,7 @@ from copilot.runner import RUN_FOLDER_LINE
 
 CFG = config()
 LIBRARY = load_library()
+ASSISTS = catalog(CFG)
 
 
 def touch(path: Path) -> Path:
@@ -293,15 +295,17 @@ class FakeRun:
 
 def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
     """Never Steven's images/ or the installed game's icon: the test's own (none by default)."""
+    cfg = kw.pop("cfg", CFG)
     options: dict[str, Any] = {
         "images_dir": tmp_path / "images",
         "cache_dir": tmp_path / "image-cache",
         "game_icon": lambda: None,
+        "assists": ASSISTS if cfg is CFG else None,  # read once (the window reads its own)
         **kw,
     }
     return LauncherWindow(
         root,
-        CFG,
+        cfg,
         LIBRARY,
         maps_dir=maps_dir,
         last_path=tmp_path / "last.json",
@@ -561,3 +565,107 @@ def test_the_game_icon_is_the_windows_icon_and_logo(
     assert [i.width() for i in window.icons] == [256, 64, 32]
     plain = make_window(root, maps_dir, tmp_path)  # no game icon: the drawn one
     assert plain.logo is None and len(plain.icons) == 1
+
+
+# ---------------------------------------------------------------- the Assists tab
+
+
+def segment(window: LauncherWindow, assist_id: str, value: str) -> Any:
+    """The button of `value` in an assist's row (what Steven clicks)."""
+    var = str(window.assist_vars[assist_id])
+    return next(
+        b
+        for b in window.inputs
+        if b.winfo_class() == "TRadiobutton"
+        and str(b.cget("variable")) == var
+        and b.cget("value") == value
+    )
+
+
+def shown(widgets: list[Any]) -> bool:
+    return all(w.winfo_manager() == "grid" for w in widgets)
+
+
+def test_the_assists_tab_lists_the_catalog(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    window = make_window(root, maps_dir, tmp_path)
+    assert set(window.assist_vars) == {a.id for a in window.catalog.assists}
+    assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists"  # nothing changed
+    for assist in window.catalog.assists:  # each starts on the config's value, one button each
+        assert window.assist_vars[assist.id].get() == assist.default("terran")
+        assert [segment(window, assist.id, v).cget("text") for v in assist.values] == list(
+            assist.values
+        )
+    # Terran: Terran's own section; random: every race's
+    assert shown(window.race_sections["terran"])
+    assert not shown(window.race_sections["protoss"]) and not shown(window.race_sections["zerg"])
+    window.race.set("zerg")
+    assert shown(window.race_sections["zerg"]) and not shown(window.race_sections["terran"])
+    assert window.assist_labels["auto_supply"].cget("text") == window.catalog.by_id()[
+        "auto_supply"
+    ].name("zerg")
+    window.race.set("random")
+    assert all(shown(widgets) for widgets in window.race_sections.values())
+
+
+def test_a_changed_assist_reaches_the_games_argv(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    started: list[list[str]] = []
+
+    def start_game(argv: list[str], log_path: Path) -> FakeRun:
+        started.append(list(argv))
+        return FakeRun(log_path, codes=[None], lines=[])
+
+    window = make_window(root, maps_dir, tmp_path, start_game=start_game)
+    segment(window, "auto_gas", "off").invoke()
+    segment(window, "auto_join", "off").invoke()
+    segment(window, "auto_inject", "remind").invoke()  # Zerg's: not in a Terran game
+    assert window.assist_labels["auto_gas"].cget("style") == "Changed.TLabel"
+    assert window.assist_labels["idle_worker"].cget("style") == "Panel.TLabel"
+    assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists (2 changed)"
+    tail = ["--assist", "auto_join=off", "--assist", "auto_gas=off"]
+    assert window.argv()[-4:] == tail and "auto_inject" not in window.command.get()
+    assert window.command.get().endswith("--assist auto_join=off --assist auto_gas=off")
+    window.start()
+    assert started == [window.argv()] and started[0][-4:] == tail
+    assert "assists: auto_join off, auto_gas off" in window.headline.get()
+    assert segment(window, "auto_gas", "auto").instate(["disabled"])  # not while a game runs
+    assert window.reset_button.instate(["disabled"])
+    # remembered as they are: every race's, the Zerg one too
+    saved = load_last(tmp_path / "last.json")["assists"]
+    assert saved == {"auto_join": "off", "auto_gas": "off", "auto_inject": "remind"}
+    window.race.set("random")  # random: every race's own goes to the game
+    assert window.argv()[-2:] == ["--assist", "auto_inject=remind"]
+
+
+def test_the_assists_are_remembered_and_reset(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    from copilot.launcher import save_last
+
+    last = Choices("zerg", "terran", "Hard", "Air", "Flat32", NO_BUILD, (("auto_creep", "off"),))
+    save_last(last, tmp_path / "last.json")
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.choices() == last
+    assert window.assist_vars["auto_creep"].get() == "off"
+    assert window.argv()[-2:] == ["--assist", "auto_creep=off"]
+    window.assist_vars["coach"].set("off")
+    window.reset_assists()
+    assert all(
+        var.get() == window.catalog.by_id()[i].default("zerg")
+        for i, var in window.assist_vars.items()
+    )
+    assert "--assist" not in window.argv() and window.choices().assists == ()
+    assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists"
+    # a remembered assist that is gone (renamed) or a value it does not take: dropped
+    (tmp_path / "last.json").write_text(
+        json.dumps({"race": "terran", "assists": {"auto_gaz": "off", "auto_join": "remind"}}),
+        encoding="utf-8",
+    )
+    assert make_window(root, maps_dir, tmp_path).choices().assists == ()
+
+
+def test_the_assists_start_on_the_configs_values(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    cfg = config({"macro": {"auto_gas": {"mode": "remind"}}, "auto_group": {"enabled": False}})
+    window = make_window(root, maps_dir, tmp_path, cfg=cfg)
+    assert window.assist_vars["auto_gas"].get() == "remind"
+    assert window.assist_vars["auto_group"].get() == "off"
+    assert "--assist" not in window.argv()  # the config's own values: nothing to pass
+    segment(window, "auto_gas", "auto").invoke()
+    assert window.argv()[-2:] == ["--assist", "auto_gas=auto"]

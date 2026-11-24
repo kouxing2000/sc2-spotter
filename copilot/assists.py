@@ -1,0 +1,283 @@
+"""The assists that can be switched before a game (Steven, 2026-11-24, asking for the switches
+of the assists in the start menu: "把各种辅助技能的开关放在开始菜单里面"): each micro behavior
+on/off, each auto-macro behavior off/remind/auto, and the coach and auto_group on/off.
+
+`copilot play --assist auto_gas=off` sets one (repeatable, or a comma list: `--assist
+gas=off,join=off`; the chat word works as the name). The window (copilot/gui.py) and the console
+menu (copilot/launcher.py) show them and print that flag. In game the chat words still switch
+them (!gas auto, !join on...); auto_group is the exception: started off, `!group on` cannot
+turn it on (the game starts without the feature layer it needs).
+
+The list comes from the code, not a hand list: the behaviors each race's pipeline builds
+(copilot.micro.registry.build_behaviors with that race's config), with their starting values.
+A new behavior shows up here (and in the window) once it is built and has its config:
+
+  micro    behaviors.<id>.enabled                    (BehaviorsConfig, config/default.yaml)
+  macro    macro.<id>.mode                           (MacroConfig), or a MacroBehaviorConfig
+           races.<race>.<id>.mode                    field of the race's settings (SETTINGS)
+  general  coach.enabled, auto_group.enabled         (not behaviors: !coach, !group)
+
+An assist built for every race is shared; one built for some races only is those races' own
+(Terran auto_repair, Protoss auto_chrono, Zerg auto_inject / auto_queens / auto_creep).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from copilot.config import RACE_NAMES, RANDOM, MacroBehaviorConfig, with_overrides
+from copilot.control.chat import BEHAVIOR_WORDS, MACRO_WORDS, MODES
+
+if TYPE_CHECKING:
+    from copilot.config import Config
+
+ON, OFF = "on", "off"
+SWITCH = (OFF, ON)
+MICRO, MACRO, GENERAL = "micro", "macro", "general"
+# (id, its key in the config, chat word): the switches that are not behaviors
+GENERAL_SWITCHES = (
+    ("coach", ("coach", "enabled"), "coach"),
+    ("auto_group", ("auto_group", "enabled"), "group"),
+)
+
+
+@dataclass(frozen=True)
+class Assist:
+    id: str  # the behavior id (auto_gas), or coach / auto_group
+    kind: str  # MICRO | MACRO | GENERAL
+    path: tuple[str, ...]  # its key in the config: ("macro", "auto_gas", "mode")
+    races: tuple[str, ...]  # the races that have it (all of RACE_NAMES: shared)
+    defaults: Mapping[str, str]  # race -> its value when a game as that race starts
+    base: str  # the value at `path` before any race's overrides (random's default)
+    word: str | None  # the chat word: "gas" for !gas off|remind|auto
+    names: Mapping[str, str]  # race -> the voice's name for it (config/messages.zh.yaml)
+
+    @property
+    def values(self) -> tuple[str, ...]:
+        return MODES if self.kind == MACRO else SWITCH
+
+    @property
+    def shared(self) -> bool:
+        return set(self.races) == set(RACE_NAMES)
+
+    def default(self, race: str) -> str:
+        """Its value at the start of a game as `race`; random: the config's shared value."""
+        return self.defaults.get(race, self.base)
+
+    def name(self, race: str) -> str:
+        """The voice's name ("自动采气"): the race's, else the shared file's, else its own race's,
+        else the id."""
+        own = next((self.names[r] for r in self.races if self.names.get(r)), "")
+        return self.names.get(race) or self.names.get(RANDOM) or own or self.id
+
+    def chat(self) -> str:
+        """In game: `!gas off|remind|auto`."""
+        return f"!{self.word} {'|'.join(self.values)}" if self.word else ""
+
+
+@dataclass(frozen=True)
+class Catalog:
+    """Every assist, in the window's order: micro, macro (the shared ones, then each race's own
+    in RACE_NAMES order), general."""
+
+    assists: tuple[Assist, ...]
+
+    def by_id(self) -> dict[str, Assist]:
+        return {a.id: a for a in self.assists}
+
+    def for_race(self, race: str) -> list[Assist]:
+        """The assists a game as `race` has; random: every one (SC2 may give any race)."""
+        return [a for a in self.assists if race == RANDOM or race in a.races]
+
+    def own(self, race: str) -> list[Assist]:
+        """Only `race` has these (and maybe another race, not all)."""
+        return [a for a in self.assists if not a.shared and race in a.races]
+
+    def shared(self) -> list[Assist]:
+        return [a for a in self.assists if a.shared]
+
+    def find(self, name: str) -> Assist:
+        """By id or chat word (auto_gas, gas)."""
+        key = name.strip().lower()
+        for a in self.assists:
+            if key in (a.id, a.word):
+                return a
+        known = ", ".join(a.id for a in self.assists)
+        raise ValueError(f"--assist {name}: no such assist; one of {known}")
+
+    def resolve(self, values: Mapping[str, str]) -> dict[str, str]:
+        """{name or chat word: value} -> {id: value}, each value checked (ValueError)."""
+        out: dict[str, str] = {}
+        for name, value in values.items():
+            a = self.find(name)
+            v = value.strip().lower()
+            if v not in a.values:
+                raise ValueError(f"--assist {name}={value}: {a.id} takes {' | '.join(a.values)}")
+            out[a.id] = v
+        return out
+
+    def changed(self, values: Mapping[str, str], race: str) -> dict[str, str]:
+        """The values (ids) that differ from a game as `race`'s start, in catalog order; ids
+        the race does not have are left out (random has them all)."""
+        mine = {a.id: a for a in self.for_race(race)}
+        return {
+            i: values[i]
+            for i in mine
+            if i in values and values[i] in mine[i].values and values[i] != mine[i].default(race)
+        }
+
+    def overrides(self, cfg: Config, values: Mapping[str, str]) -> dict[str, Any]:
+        """The config changes that start the game with these values (ids or chat words). A
+        shared default a race's file replaces (config/races/<race>.yaml `macro:` or
+        `behaviors:`) is set there too, so the value holds for every race."""
+        changes: dict[str, Any] = {}
+        for assist_id, value in self.resolve(values).items():
+            a = self.by_id()[assist_id]
+            setting: str | bool = value if a.kind == MACRO else value == ON
+            _put(changes, a.path, setting)
+            section, key = a.path[0], a.path[-1]
+            if section in ("behaviors", "macro"):
+                for race_name, race in cfg.races.items():
+                    if key in getattr(race, section).get(a.id, {}):
+                        _put(changes, ("races", race_name, section, a.id, key), setting)
+        return changes
+
+    def apply(self, cfg: Config, values: Mapping[str, str]) -> Config:
+        changes = self.overrides(cfg, values)
+        return with_overrides(cfg, changes) if changes else cfg
+
+
+def _put(tree: dict[str, Any], path: Sequence[str], value: object) -> None:
+    for key in path[:-1]:
+        tree = tree.setdefault(key, {})
+    tree[path[-1]] = value
+
+
+def _get(cfg: Config, path: Sequence[str]) -> object:
+    node: Any = cfg
+    for key in path:
+        node = node[key] if isinstance(node, Mapping) else getattr(node, key)
+    return node
+
+
+def _text(value: object) -> str:
+    if isinstance(value, bool):
+        return ON if value else OFF
+    return str(value)
+
+
+def macro_path(cfg: Config, race: str, assist_id: str) -> tuple[str, ...] | None:
+    """Where a macro behavior's mode is: the shared macro section, else the race's settings."""
+    if assist_id in type(cfg.macro).model_fields:
+        return ("macro", assist_id, "mode")
+    settings = cfg.races.get(race)
+    if isinstance(getattr(settings, assist_id, None), MacroBehaviorConfig):
+        return ("races", race, assist_id, "mode")
+    return None
+
+
+def catalog(cfg: Config) -> Catalog:
+    """The assists of each race's game with this config (each race's behaviors are built once:
+    about 25 ms for the three)."""
+    from copilot.coach.messages import load_messages
+    from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
+    from copilot.macro.base import MacroBase
+    from copilot.micro.registry import build_behaviors
+    from copilot.races import get_race
+
+    found: dict[str, dict[str, Any]] = {}  # id -> kind, path, word, defaults, names, order
+    shared_names = load_messages().names
+    for race in RACE_NAMES:
+        race_cfg = with_overrides(cfg, {"game": {"race": race}}).for_race()
+        profile = get_race(race)
+        names = load_messages(race=race).names
+        words = {**MACRO_WORDS, **profile.chat_words}
+        for behavior in build_behaviors(race_cfg, profile).values():
+            path: tuple[str, ...] | None
+            value: str
+            if isinstance(behavior, MacroBase):
+                kind, path = MACRO, macro_path(race_cfg, race, behavior.id)
+                value = behavior.macro_cfg.mode
+                word = next((w for w, b in words.items() if b == behavior.id), None)
+            else:
+                switch = race_cfg.behaviors.by_id().get(behavior.id)
+                kind = MICRO
+                path = ("behaviors", behavior.id, "enabled") if switch is not None else None
+                value = _text(switch.enabled) if switch is not None else OFF
+                word = next((w for w, b in BEHAVIOR_WORDS.items() if b == behavior.id), None)
+            if path is None:  # no config to switch it with (tests/test_assists.py catches it)
+                continue
+            entry = found.setdefault(
+                behavior.id,
+                {"kind": kind, "path": path, "word": word, "defaults": {}, "names": {}},
+            )
+            entry["defaults"][race] = value
+            entry["names"][race] = names.get(behavior.id, "")
+    # the usual order (!status, the overlay), then the others as built (priority)
+    micro = [i for i in BEHAVIOR_IDS if i in found]
+    micro += [i for i in found if found[i]["kind"] == MICRO and i not in micro]
+    macro = [i for i in MACRO_IDS if i in found]
+    macro += [i for i in found if found[i]["kind"] == MACRO and i not in macro]
+    every = [i for i in micro + macro if len(found[i]["defaults"]) == len(RACE_NAMES)]
+    ordered = list(every)
+    for race in RACE_NAMES:  # then each race's own (one some races have: its first race's)
+        ordered += [
+            i
+            for i in micro + macro
+            if i not in every and next(r for r in RACE_NAMES if r in found[i]["defaults"]) == race
+        ]
+    assists = [
+        Assist(
+            id=i,
+            kind=found[i]["kind"],
+            path=found[i]["path"],
+            races=tuple(r for r in RACE_NAMES if r in found[i]["defaults"]),
+            defaults=found[i]["defaults"],
+            base=_text(_get(cfg, found[i]["path"])),
+            word=found[i]["word"],
+            names={**found[i]["names"], RANDOM: shared_names.get(i, "")},
+        )
+        for i in ordered
+    ]
+    for assist_id, key, word in GENERAL_SWITCHES:
+        start = _text(_get(cfg, key))
+        assists.append(
+            Assist(
+                id=assist_id,
+                kind=GENERAL,
+                path=key,
+                races=RACE_NAMES,
+                defaults=dict.fromkeys(RACE_NAMES, start),
+                base=start,
+                word=word,
+                names={RANDOM: shared_names.get(assist_id, "")},
+            )
+        )
+    return Catalog(tuple(assists))
+
+
+def parse(texts: Iterable[str]) -> dict[str, str]:
+    """`--assist` values ("auto_gas=off", "gas=off,join=off") -> {name: value}; a later one
+    wins. Names and values are checked by Catalog.resolve."""
+    out: dict[str, str] = {}
+    for text in texts:
+        for part in text.split(","):
+            if not part.strip():
+                continue
+            name, sep, value = part.partition("=")
+            if not sep or not name.strip() or not value.strip():
+                raise ValueError(f"--assist {part.strip()!r}: write NAME=VALUE, e.g. auto_gas=off")
+            out[name.strip().lower()] = value.strip().lower()
+    return out
+
+
+def argv(values: Mapping[str, str]) -> list[str]:
+    """The `copilot play` flags for these values: --assist id=value, one each."""
+    return [a for i, v in values.items() for a in ("--assist", f"{i}={v}")]
+
+
+def describe(values: Mapping[str, str]) -> str:
+    """ "auto_gas off, auto_join off" (ASCII: the console and the game's log)."""
+    return ", ".join(f"{i} {v}" for i, v in values.items())

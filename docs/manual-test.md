@@ -620,6 +620,8 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
    - Difficulty 旁边的色块：选 Hard 亮到橙色，选 CheatInsane 全亮。
    - 看起来怎么样（颜色、字的大小、窗口在屏幕上放不放得下），告诉 Claude。
    - 标题栏、任务栏和顶上横幅左边应该是星际争霸 II 的图标。
+   - **Assists** 标签页：左边微操和教练、自动编队，右边运营；人族只显示 TERRAN ONLY，换成虫族就换成 ZERG ONLY，random 三个都显示。点一个开关（例如采气点 `off`）：名字变蓝，标签页标题变成 `Assists (1 changed)`，“Same as” 最后多了 `--assist auto_gas=off`。点 **Reset to defaults** 全部回到默认。关掉窗口再打开，改过的还在。窗口在 200% 缩放下整个放得下（Game 和 Assists 两页都看一下）。
+   - 开一局，采气设成 `off`：自己造一个气矿，副驾不往里派农民（只有造它的那个农民在采）；游戏里打 `!gas auto`，几秒内补到 3 个。
    - 官方图片（可选）：照 `images\README.md` 放几张 PNG（例如 `images\zerg.png`、`images\maps\Simple64.png`），重新打开窗口：对应的卡片和地图预览换成你的图片；游戏进行中卡片上的图片变淡。放一个不是 PNG 的文件（例如改了扩展名的 JPG）：窗口照样打开，那一项还是原来的图案。
 4. “Same as” 那一行是等价的命令，“Copy” 能复制。
 5. 按 **Start game**：

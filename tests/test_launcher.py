@@ -113,8 +113,8 @@ def test_difficulty_and_style_names_are_burnysc2s() -> None:
 
 def test_enter_takes_each_default(maps_dir: Path, tmp_path: Path) -> None:
     last = tmp_path / "runs" / "start-last.json"
-    argv, ask, said = launch(maps_dir, last, "", "", "", "", "", "")
-    assert len(ask.prompts) == 6  # race, computer race, difficulty, style, map, build
+    argv, ask, said = launch(maps_dir, last, "", "", "", "", "", "", "")
+    assert len(ask.prompts) == 7  # race, computer race, difficulty, style, map, build, assists
     assert argv == [
         "play",
         "--race",
@@ -136,12 +136,15 @@ def test_enter_takes_each_default(maps_dir: Path, tmp_path: Path) -> None:
         "ai_build": "RandomBuild",
         "map": "Simple64",
         "build": DEFAULT_BUILD,
+        "assists": {},
     }
 
 
 def test_numbers_and_names_pick(maps_dir: Path, tmp_path: Path) -> None:
     # protoss (2), computer zerg (by name), Hard (by name, any case), Rush (2), Flat32, stargate
-    argv, _, _ = launch(maps_dir, tmp_path / "last.json", "2", "zerg", "hard", "2", "Flat32", "2")
+    argv, _, _ = launch(
+        maps_dir, tmp_path / "last.json", "2", "zerg", "hard", "2", "Flat32", "2", ""
+    )
     assert argv is not None
     assert argv[argv.index("--race") + 1] == "protoss"
     assert argv[argv.index("--difficulty") + 1] == "Hard"
@@ -155,10 +158,11 @@ def test_numbers_and_names_pick(maps_dir: Path, tmp_path: Path) -> None:
 
 
 def test_a_wrong_answer_is_asked_again(maps_dir: Path, tmp_path: Path) -> None:
-    argv, ask, said = launch(maps_dir, tmp_path / "last.json", "9", "orc", "3", "", "", "", "", "")
+    answers = ("9", "orc", "3", "", "", "", "", "", "")
+    argv, ask, said = launch(maps_dir, tmp_path / "last.json", *answers)
     assert argv is not None and argv[argv.index("--race") + 1] == "zerg"
     assert sum("is not in the list" in line for line in said) == 2
-    assert len(ask.prompts) == 8
+    assert len(ask.prompts) == 9
 
 
 @pytest.mark.parametrize("answers", [("", "", "q"), ("",)])  # q, or the end of input (Ctrl+Z)
@@ -202,7 +206,7 @@ def test_build_options_put_the_matchups_first() -> None:
 
 def test_one_enter_plays_the_last_game_again(maps_dir: Path, tmp_path: Path) -> None:
     last = tmp_path / "last.json"
-    first, _, _ = launch(maps_dir, last, "3", "1", "VeryHard", "Macro", "Empty128", "none")
+    first, _, _ = launch(maps_dir, last, "3", "1", "VeryHard", "Macro", "Empty128", "none", "")
     again, ask, said = launch(maps_dir, last, "")
     assert again == first and len(ask.prompts) == 1
     assert any(line.startswith("Last game: zerg vs terran VeryHard (Macro)") for line in said)
@@ -212,8 +216,8 @@ def test_one_enter_plays_the_last_game_again(maps_dir: Path, tmp_path: Path) -> 
 def test_choose_again_starts_from_the_last_choices(maps_dir: Path, tmp_path: Path) -> None:
     last = tmp_path / "last.json"
     save_last(Choices("zerg", "protoss", "Hard", "Air", "Flat32", "roach"), last)
-    argv, ask, said = launch(maps_dir, last, "c", "", "", "", "", "", "")
-    assert len(ask.prompts) == 7
+    argv, ask, said = launch(maps_dir, last, "c", "", "", "", "", "", "", "")
+    assert len(ask.prompts) == 8
     assert argv is not None and argv[argv.index("--build") + 1] == "roach"
     assert "[Enter = 3 zerg]" in ask.prompts[1]
     assert any(" *" in line and "Flat32" in line for line in said)  # the default is marked
@@ -224,12 +228,12 @@ def test_a_last_game_that_cannot_be_played_asks(maps_dir: Path, tmp_path: Path) 
     and every question is asked."""
     last = tmp_path / "last.json"
     save_last(Choices("terran", "zerg", "Easy", "Rush", "GoneLE", "3rax"), last)
-    argv, ask, _ = launch(maps_dir, last, "", "", "", "", "", "")
-    assert len(ask.prompts) == 6 and argv is not None
+    argv, ask, _ = launch(maps_dir, last, "", "", "", "", "", "", "")
+    assert len(ask.prompts) == 7 and argv is not None
     assert argv[argv.index("--map") + 1] == "Simple64"  # the config's map
     assert argv[argv.index("--difficulty") + 1] == "Easy"  # kept
     save_last(Choices("terran", "zerg", "Easy", "Rush", "Simple64", "3rax"), last)
-    argv, ask, _ = launch(maps_dir, last, "c", "2", "", "", "", "", "")  # now protoss
+    argv, ask, _ = launch(maps_dir, last, "c", "2", "", "", "", "", "", "")  # now protoss
     assert argv is not None and "--build" not in argv  # 3rax is terran's: back to the matchup's
 
 
@@ -243,9 +247,9 @@ def test_an_unreadable_last_file_is_ignored(tmp_path: Path) -> None:
 
 
 def test_no_maps_installed_keeps_the_configs_map(tmp_path: Path) -> None:
-    argv, ask, said = launch(tmp_path / "Maps", tmp_path / "last.json", "", "", "", "", "")
+    argv, ask, said = launch(tmp_path / "Maps", tmp_path / "last.json", "", "", "", "", "", "")
     assert argv is not None and argv[argv.index("--map") + 1] == "Simple64"
-    assert len(ask.prompts) == 5  # no map question
+    assert len(ask.prompts) == 6  # no map question
     assert any("No maps found" in line for line in said)
 
 
@@ -266,7 +270,7 @@ def test_copilot_start_plays_what_was_chosen(
     real = launcher.run_launcher
 
     def menu(cfg: Any, config: Path | None = None) -> list[str] | None:
-        ask = Answers("random", "protoss", "Harder", "Timing", "Flat32", "none")
+        ask = Answers("random", "protoss", "Harder", "Timing", "Flat32", "none", "")
         last = tmp_path / "last.json"
         return real(cfg, config, ask=ask, say=lambda _: None, maps_dir=maps_dir, last_path=last)
 
@@ -290,3 +294,36 @@ def test_copilot_start_quit_plays_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(launcher, "run_launcher", lambda cfg, config=None: None)
     monkeypatch.setattr(runner, "run_copilot_game", never)
     assert cli.main(["start"]) == 0
+
+
+# ---------------------------------------------------------------- the assists
+
+
+def test_the_assists_are_changed_kept_and_reset(maps_dir: Path, tmp_path: Path) -> None:
+    from copilot.assists import catalog
+
+    last = tmp_path / "last.json"
+    terran = [a.id for a in catalog(CFG).for_race("terran")]
+    join = str(terran.index("auto_join") + 1)
+    answers = ("", "", "", "", "", "", "c", "gas maybe", "99 off", "gas off", f"{join} off", "", "")
+    argv, ask, said = launch(maps_dir, last, *answers)
+    assert argv is not None and argv[-4:] == [
+        "--assist",
+        "auto_join=off",
+        "--assist",
+        "auto_gas=off",
+    ]
+    assert any("auto_gas takes off | remind | auto" in line for line in said)
+    assert any("'99' is not in the list" in line for line in said)
+    assert any(line.startswith(" *") and "auto_gas" in line and " off " in line for line in said)
+    assert any("Assists: auto_join off, auto_gas off" in line for line in said)
+    assert json.loads(last.read_text(encoding="utf-8"))["assists"] == {
+        "auto_gas": "off",
+        "auto_join": "off",
+    }
+    again, ask, said = launch(maps_dir, last, "")  # one Enter: the same game, the same assists
+    assert again == argv and len(ask.prompts) == 1
+    assert any("assists: auto_join off, auto_gas off" in line for line in said)
+    reset, _, _ = launch(maps_dir, last, "c", "", "", "", "", "", "", "d", "")
+    assert reset is not None and "--assist" not in reset
+    assert json.loads(last.read_text(encoding="utf-8"))["assists"] == {}

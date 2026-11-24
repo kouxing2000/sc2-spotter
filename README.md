@@ -46,19 +46,21 @@ uv run copilot gui --shortcut
 3. **电脑的打法**（Computer's style）：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）
 4. **地图**：`Maps` 里实际装了的地图；右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点
 5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
+6. **辅助技能的开关**：在第二个标签页 **Assists** 里。左边是微操（躲技能、拉散、后撤、闪烁、参战，各自 on / off）和教练、自动编队（on / off）；右边是运营（空闲农民、补人口、补农民、采气，各自 off / remind / auto：关 / 只提醒 / 自动做），下面是你选的种族自己的（人族自动修理；神族星空加速；虫族注卵、补女王、铺军毯）。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（`Assists (2 changed)`）；**Reset to defaults** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
 
-下面的 “Same as” 是等价的 `copilot play` 命令，“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
+下面的 “Same as” 是等价的 `copilot play` 命令（改过的辅助技能是 `--assist auto_gas=off` 这样的参数），“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
 
 - StarCraft II 自己开一个窗口；副驾的语音、鼠标侧键都照常工作。
 - 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
 - 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，例如 `Victory as zerg (random), game time 12:34`，下面是赛后摘要；“Open summary” 用记事本打开 `summary.json`，“Open run folder” 打开这局的文件夹（录像也在里面），“Open log” 打开这局的全部输出（`runs\start-gui.log`）。
 - 游戏进行中关掉这个窗口，游戏照样打下去。
+- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。
 
-选择记在 `runs\start-last.json`，和下面的命令行菜单共用。
+选择记在 `runs\start-last.json`（辅助技能的开关也在里面，各个种族的都记着），和下面的命令行菜单共用。
 
 **换成官方图片**：把 PNG 放进仓库里的 [`images\`](images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。窗口和任务栏的图标、标题栏左边的图标是星际争霸 II 自己的，直接从装好的 `StarCraft II.exe` 里读。
 
-**喜欢命令行的**：双击仓库根目录的 [`start.cmd`](start.cmd)，或在 PowerShell 里运行 `uv run copilot start`，是同样的六个问题，一项一项问，回车就是默认，编号或名字都行，`q` 退出；有上一局时**回车一下就按上一局再开一局**，`c` 重新选。对局结束后窗口不会自动关，方便看赛后摘要。
+**喜欢命令行的**：双击仓库根目录的 [`start.cmd`](start.cmd)，或在 PowerShell 里运行 `uv run copilot start`，是同样的六个问题，一项一项问，回车就是默认，编号或名字都行，`q` 退出；最后问辅助技能：回车照旧，`c` 一项一项改（输入编号或名字和值，例如 `9 off`、`gas off`），`d` 全部回到默认；有上一局时**回车一下就按上一局再开一局**，`c` 重新选。对局结束后窗口不会自动关，方便看赛后摘要。
 
 同一台机器同一时间只能开一局：另一局还在跑时，窗口显示 “Another game is running”，命令行以退出码 4 结束，都不会启动游戏（锁文件 `C:\Users\<你>\.sc2-copilot-game.lock`）。
 
@@ -74,6 +76,7 @@ uv run copilot gui --shortcut
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
 | `--build` | `uv run copilot builds` 列出的 key、一个 build 文件，或 `none` | 这个对阵的默认 build |
+| `--assist` | `名字=值`，可以写多次，也可以用逗号连起来：运营的 `off` `remind` `auto`，其他的 `on` `off`；名字用 id（`auto_gas`）或聊天命令的词（`gas`） | 配置里的值 |
 | `--config` | 一个 YAML 文件，只写要改的键，合并到 `config/default.yaml` 上 | 无 |
 
 ```powershell
@@ -82,6 +85,8 @@ uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
 uv run copilot play --race random --vs random --map Flat64           # 双方都随机；赛后摘要里写着你拿到的种族
 uv run copilot play --race zerg --vs protoss --build roach           # 指定 build
 uv run copilot play --build none                                     # 不跟 build
+uv run copilot play --assist auto_gas=off --assist join=off           # 开局就关掉自动采气和参战
+uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军毯只提醒，教练不说话
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
 ```
 
