@@ -66,6 +66,19 @@ Steven 要另外两个种族，由并行的会话来做；神族这边照人族�
 - `copilot scenario protoss_build`：负载测试。合成人类照默认的 PvZ build（`stargate`）打：探机放建筑再排队回去采矿、气矿一次派 3 个、研究和兵在建筑上下、控制核心以后所有空闲的兵营一直出兵（折跃门找开阔、有电的地方折跃）；副驾同时做运营。查：开局以后的卡人口、枢纽缺农民时空闲的秒数、空闲探机、星空加速有没有用在枢纽以外、build 做完了多少、账本、错误。不开 realtime，6 分钟游戏时间。
 - `copilot scenario protoss_pylons [--compare]`：副驾放 8 个水晶塔，查间隔、每个供电范围里能不能放传送门、离开矿区和斜坡、人放的水晶塔不动（P12）。`--compare` 再用共用的放法打一局对比。
 
+**每个测试多长时间**（Steven 2026-11-23："单个测试的时间不能超过3分钟"；墙钟时间含启动 SC2，2026-11-23 晚上量的）
+
+| 测试 | 游戏时间 | 墙钟 |
+| --- | --- | --- |
+| `scenario protoss_pylons` | 12–15 秒（上限 60 秒，整局 90 秒） | 一局约 20 秒；`--compare` 两局，整条命令 45 秒（第二局是共用放法的对比，它的 FAIL 不算） |
+| `scenario protoss_macro` | 51 秒 | 23 秒 |
+| `scenario protoss_cocontrol` | 39 秒 | 22 秒一轮（`--trials 3` 约 70 秒） |
+| `scenario protoss_build` | 6 分钟（上限 7 分钟） | 65–68 秒，最长的一个 |
+| `autotest --fast`（神族） | 3 分钟 | 约 37 秒一局；对三个种族各一局约 2 分钟 |
+| `pytest tests/test_race_protoss*.py` | — | 10 秒（50 个，最慢的 0.9 秒） |
+
+不再跑 realtime 的 autotest。
+
 **测试怎么做（2026-11-23，Steven："keep mining, what is the test point"，"can you think about how to make those test more efficient"，选了 "Yes, do it"）**
 
 - 无人值守的 autotest 只是“没人玩”的耐久测试：前 40 秒以后就只剩采矿。它唯一离不开 realtime 的检查是 on_step p95。

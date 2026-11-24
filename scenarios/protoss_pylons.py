@@ -58,14 +58,16 @@ if TYPE_CHECKING:
 PYLONS = 8
 MIN_PYLONS = 6
 MIN_FULL = 4  # copilot pylons at the full spacing (Simple64: 4-5 besides the human's)
-TIME_LIMIT_S = 240.0
+# Game seconds. 8 pylons stand by 12-15 s (fast build); a run that gets stuck is checked at
+# TIME_LIMIT_S and fails `count`. About 20 s wall a game (Steven: no test over 3 minutes).
+TIME_LIMIT_S = 60.0
 HUMAN_PYLON_AT_S = 4.0
 HUMAN_PYLON_OFFSET = 7.0  # from the start location, toward the map center
 FILL_LEFT = 1  # zealots fill supply down to this
 FILL_EVERY_S = 1.0  # the next spawn waits for the observation to count the last one
 ZEALOT_SUPPLY = 2
 LOW_MINERALS = 600  # debug_all_resources again below this
-GAME_LIMIT_S = 330
+GAME_LIMIT_S = 90  # the runner ends the game here if the checks never ran
 
 
 @dataclass
