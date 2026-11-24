@@ -50,15 +50,25 @@ from __future__ import annotations
 import math
 from collections import deque
 
+from sc2.ids.ability_id import AbilityId
+
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
 ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
 RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
 MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
+# Orders that cost money (rule 3: burnysc2's names): build, train (warp-ins and larva too),
+# research, upgrade-to and morph abilities
+SPENDING = frozenset(
+    a.value
+    for a in AbilityId
+    if any(k in a.name for k in ("BUILD_", "TRAIN_", "RESEARCH_", "UPGRADETO", "MORPH"))
+)
+SPEND_SLACK_LOOPS = 4  # the human's order may show up a step before the money is seen gone
 
 
 class AutoSupply(MacroBase):
@@ -78,6 +88,12 @@ class AutoSupply(MacroBase):
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
         self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
         self._history_loop = -1
+        # money the human spent (Steven, 2026-11-24): see _watch_money
+        self._human_spent_at: int | None = None
+        self._occasion: int | None = None  # loop the current occasion began (building wanted)
+        self._taken = False  # in this occasion the human spent money held for it
+        self._last_loop = -1  # the loop of the last find_triggers
+        self.money_short: tuple[int, str] | None = None  # (occasion, item) for the coach
 
     def threshold(self, snap: Snapshot) -> int:
         if snap.supply_cap < self.supply.late_from_cap:
@@ -166,20 +182,71 @@ class AutoSupply(MacroBase):
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         # The depot's minerals are held from the other macro behaviors (Budget) as soon as one
-        # is wanted, also while the bot still looks for a spot: auto_worker runs after it.
-        if not self.needed(snap) or not self.budget.take(snap, self.id, self.supply.min_minerals):
+        # is wanted, also while the bot still looks for a spot: auto_worker runs after it. SC2
+        # takes the money when the worker gets the build order (scenario money, 2026-11-24),
+        # so nothing is held after that. A race's subclass may save up (hold less than the
+        # cost): only when it can be paid within max_hold_s (Steven, 2026-11-24: hold money
+        # as short as possible), and the spot is looked for meanwhile.
+        cost = self.supply.min_minerals
+        needed = self.needed(snap)
+        self._watch_money(snap, needed, cost)
+        if not needed:
             self.placement_wanted = False
             return []
+        left = self.budget.left(snap, self.id)[0]
+        if left < cost:
+            eta = (cost - left) / self.income(snap)
+            soon = self.supply.max_hold_s <= 0 or eta <= self.supply.max_hold_s
+            self.budget.allow_saving(snap, self.id, soon)
+            if self.placement is None:
+                self.placement_wanted = soon  # the spot is ready by the time the money is
+            return []
+        self.budget.take(snap, self.id, cost)
         if self.placement is None:
             self.placement_wanted = True
             return []
         unit = self.builder(snap, self.placement)
         if unit is None:
             return []
-        left, coming = snap.supply_left, self.on_the_way(snap)
+        supply_left, coming = snap.supply_left, self.on_the_way(snap)
         item = self.race.supply_item.lower()  # "pylon at", not "depot at", for Protoss
-        reason = f"supply {left:.0f} left, {coming} on the way, {item} at {self.placement}"
+        reason = f"supply {supply_left:.0f} left, {coming} on the way, {item} at {self.placement}"
         return [self.request(unit.tag, reason=reason)]
+
+    def income(self, snap: Snapshot) -> float:
+        """Minerals a second: mining workers x income_per_worker_s (at least one worker)."""
+        miners = sum(1 for u in self.workers(snap) if u.order and u.order.ability_id in self.mining)
+        return max(1, miners) * self.supply.income_per_worker_s
+
+    # ------------------------------------------------------------ money the human spent
+
+    def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
+        """The pipeline reports every human order to an own unit: a build, train, research or
+        morph spends money (Steven, 2026-11-24: "被我不小心花掉了")."""
+        if observed.ability_id in SPENDING:
+            self._human_spent_at = loop
+
+    def _watch_money(self, snap: Snapshot, needed: bool, cost: int) -> None:
+        """`money_short`: (occasion, item) while money held for the supply building is gone
+        because the human spent it. One occasion: from the building wanted until it is ordered
+        (SC2 takes the money then) or no longer needed. Taken: when the last step ended the
+        Budget held some for it (saving up, or the whole cost while the spot was found), the
+        human gave a spending order since, and less than that is here now. Said while short
+        of the cost and supply will block soon (supply left at most the threshold): the
+        coach's money_taken. Money spent that was not held is not taken."""
+        held = self.budget.last.get(self.id, 0)
+        last, self._last_loop = self._last_loop, snap.loop
+        if not needed:
+            self._occasion, self._taken, self.money_short = None, False, None
+            return
+        if self._occasion is None:
+            self._occasion, self._taken = snap.loop, False
+        spent = self._human_spent_at
+        if held > 0 and snap.minerals < held and spent is not None:
+            self._taken = self._taken or spent >= last - SPEND_SLACK_LOOPS
+        short = snap.minerals < cost and snap.supply_left <= self.threshold(snap)
+        item = self.race.supply_item
+        self.money_short = (self._occasion, item) if self._taken and short else None
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         issued = lease.last_issued

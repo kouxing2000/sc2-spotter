@@ -3,6 +3,9 @@ what fires goes to the voice queue with the rule's priority. It only talks, neve
 
 Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
   supply_blocked   0 supply left (cap < 200)
+  money_taken      the money held for the supply building was spent by you and supply will
+                   block soon (auto_supply's `money_short`, the pipeline passes it): "money gone,
+                   build the pylon first", at most 1 + max_repeats per occasion; on auto too
   build_behind     the build's current step due for > behind_s; at most max_repeats (1) per
                    step: with build_next that is two lines (Steven: "两次就够了")
   build_prereq     the current step (near or due) needs a building that is neither built nor
@@ -117,6 +120,8 @@ class Coach:
         self._behind_said: dict[int, int] = {}  # step index -> build_behind lines said
         self._prereq_said: dict[int, tuple[int, float]] = {}  # step -> (lines, last said)
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
+        self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
+        self._money_said: dict[int, tuple[int, float]] = {}  # occasion -> (lines, last said)
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
         self._completed: list[BuildStep] = []  # build steps done, not yet drained
@@ -205,6 +210,7 @@ class Coach:
             return []
         checks: dict[str, Callable[[Snapshot], Line | None]] = {
             "supply_blocked": lambda s: None if auto_supply else self._supply_blocked(s),
+            "money_taken": self._money_taken,
             "build_behind": self._build_behind,
             "build_prereq": self._build_prereq,
             "supply_soon": lambda s: None if auto_supply else self._supply_soon(s),
@@ -467,8 +473,26 @@ class Coach:
         )
         return text, self.hotkeys.get(missing)
 
+    def _money_taken(self, snap: Snapshot) -> Line | None:
+        """Held money spent by you, supply soon: build the supply building first."""
+        short = self.money_short
+        if short is None:
+            return None
+        occasion, item = short
+        c = self.cfg.money_taken
+        said, last = self._money_said.get(occasion, (0, float("-inf")))
+        if said > c.max_repeats or snap.time - last < c.repeat_after_s:
+            return None
+        name = self.messages.unit_name(item)
+        return self.messages.reminder("money_taken").format(name=name), self.hotkeys.get(item)
+
     def _fired(self, rule: str, snap: Snapshot) -> None:
         """Count a build line that was said (the checks above only look)."""
+        if rule == "money_taken" and self.money_short is not None:
+            occasion = self.money_short[0]
+            said, _ = self._money_said.get(occasion, (0, 0.0))
+            self._money_said[occasion] = (said + 1, snap.time)
+            return
         step = self.status.current if self.status is not None else None
         if step is None:
             return

@@ -217,6 +217,11 @@ macro:
     depot_supply: 8            # unverified
     base_offset: 7.0           # depot spot: this far from the start, away from ramp and minerals
     placement_distance: 12
+    # Steven ("预留的钱"): hold money as short as possible. Save up only when the supply building
+    # can be paid within max_hold_s (0: always); SC2 takes the money when the worker gets the
+    # build order, so nothing is held after that. On screen while held: "Save 100: Pylon"
+    max_hold_s: 4.0
+    income_per_worker_s: 0.9   # minerals a second per mining worker (unverified)
     # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
 
   # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target
@@ -311,6 +316,9 @@ coach:
   # backoff (G3 game: 176 lines in 12 min): while the condition holds, each repeat waits
   # backoff times longer, up to max_cooldown_s; back to cooldown_s once it has cleared.
   supply_blocked: { enabled: true, cooldown_s: 5.0, priority: 90 }
+  # Steven, 2026-11-24: you spent the money held for the supply building and supply will block
+  # soon: "钱被用了，先补水晶塔/补给站/领主", at most 1 + max_repeats times each time; on auto too
+  money_taken: { enabled: true, cooldown_s: 5.0, priority: 85, max_repeats: 1, repeat_after_s: 8.0 }
   # Steven, 2026-11-23 ("两次就够了"): a step is said when it comes up (build_next) and at most
   # max_repeats more times when missed (15 s after it was due); BEHIND stays on screen.
   build_behind: { enabled: true, cooldown_s: 20.0, priority: 80, behind_s: 15.0, backoff: 2.0, max_cooldown_s: 60.0, max_repeats: 1 }
@@ -351,6 +359,7 @@ overlay:
   status_size: 16
   coach_size: 24           # the Next: / Make: lines (Steven: the text was small)
   label_size: 12
+  save_color: [255, 200, 0]  # "Save 100: Pylon" while the copilot holds money for something
 strategist: { enabled: false, model: claude-haiku-5-5, interval_s: 45 }
 
 telemetry:

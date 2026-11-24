@@ -9,6 +9,7 @@ from typing import cast
 from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
 from copilot.macro.auto_gas import AutoGas
+from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Budget, MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
@@ -47,6 +48,8 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         budget = Budget()  # one per game: no two of them spend the same minerals in a step
         for behavior in macro:
             cast(MacroBase, behavior).budget = budget
+            if isinstance(behavior, AutoSupply):  # its holds are for the supply building
+                budget.describe(behavior.id, race.supply_item, behavior.supply.min_minerals)
         behaviors += macro
     ids = [b.id for b in behaviors]
     if len(set(ids)) != len(ids):

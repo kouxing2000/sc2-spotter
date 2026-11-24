@@ -33,7 +33,7 @@ from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.macro.base import Hold, MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import RaceProfile, get_race, non_army_types
@@ -154,6 +154,11 @@ class Copilot:
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
         self._next_bases_s = 0.0  # the next `bases` sample (telemetry.bases_every_s)
+        # the macro behaviors' shared Budget: what it holds now, for the screen (Save 100: ...)
+        self.budget = next(
+            (b.budget for b in self.behaviors.values() if isinstance(b, MacroBase)), None
+        )
+        self.holds: list[Hold] = []
 
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
@@ -377,6 +382,7 @@ class Copilot:
                             behavior_id, snap, None, rejected, request, decision.rule, snap.loop
                         )
 
+        self._end_holds(snap)
         if self.switches.master:
             self._remind(snap)
         if self.switches.master and self.auto_group.enabled:
@@ -384,6 +390,8 @@ class Copilot:
             if actions and self.ledger.send_ui(actions) and record is not None:
                 self.event("auto_group", loop=snap.loop, **record)
         modes = self.switches
+        supply = self.behaviors.get("auto_supply")
+        self.coach.money_short = getattr(supply, "money_short", None)  # (occasion, item)
         for reminder in self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker")):
             self.speaker.say(
                 reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
@@ -440,6 +448,15 @@ class Copilot:
                     why=outcome.why,
                 )
         return report
+
+    def _end_holds(self, snap: Snapshot) -> None:
+        """What the Budget holds after the behaviors looked (for the screen), and each hold
+        that ended (a `hold` event with its length; Steven, 2026-11-24: as short as possible)."""
+        if self.budget is None:
+            return
+        self.holds = self.budget.holds(snap)
+        for who, item, seconds in self.budget.end_step(snap):
+            self.event("hold", loop=snap.loop, behavior=who, item=item, seconds=seconds)
 
     def _sample_bases(self, snap: Snapshot) -> None:
         """Workers per base and gas building, every telemetry.bases_every_s game seconds (one

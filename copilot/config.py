@@ -293,6 +293,12 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     depot_supply: int = Field(default=8, ge=1)  # supply one supply building gives, unverified
     base_offset: float = Field(default=7.0, gt=0.0)  # search near here, away from ramp+minerals
     placement_distance: int = Field(default=12, ge=1)
+    # Steven, 2026-11-24: hold money as short as possible (deviation 97). Save up for a supply
+    # building only when it can be paid within max_hold_s (0: always), at income_per_worker_s
+    # minerals a second per mining worker (unverified). Nothing is held once the worker is
+    # sent: SC2 takes the money when the build order is given (scenario money, 2026-11-24).
+    max_hold_s: float = Field(default=4.0, ge=0.0)
+    income_per_worker_s: float = Field(default=0.9, gt=0.0)
 
 
 class AutoWorkerConfig(MacroBehaviorConfig):
@@ -429,6 +435,8 @@ class OverlayConfig(_Strict):
     # the coach's Next: / Make: lines (Steven, G3 game: "the text is small")
     coach_size: int = Field(default=24, ge=6, le=48)
     label_size: int = Field(default=12, ge=6, le=40)
+    # "Save 100: Pylon" under the coach's lines while the copilot holds money (Steven, 2026-11-24)
+    save_color: tuple[int, int, int] = (255, 200, 0)
 
 
 class TelemetryConfig(_Strict):
@@ -586,6 +594,17 @@ class BuildBehindConfig(CoachRuleConfig):
     max_repeats: int = Field(default=1, ge=0)
 
 
+class MoneyTakenConfig(CoachRuleConfig):
+    """Steven, 2026-11-24: the money held for the supply building was spent by you and supply
+    will block soon: "钱被用了, 先补水晶塔", at most 1 + max_repeats times per occasion,
+    repeat_after_s apart; also with auto_supply on auto (the one case it cannot fix alone)."""
+
+    cooldown_s: float = Field(default=5.0, ge=0.0)
+    priority: int = Field(default=85, ge=0, le=99)
+    max_repeats: int = Field(default=1, ge=0)
+    repeat_after_s: float = Field(default=8.0, ge=0.0)
+
+
 class BuildPrereqConfig(CoachRuleConfig):
     """Steven, 2026-11-23: a step whose building is missing (blink without a twilight council)
     is told to build that first (copilot/coach/requirements.py), at most 1 + max_repeats times
@@ -626,6 +645,7 @@ class CoachConfig(_Strict):
     build_next: BuildNextConfig = BuildNextConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
     build_prereq: BuildPrereqConfig = BuildPrereqConfig()
+    money_taken: MoneyTakenConfig = MoneyTakenConfig()
 
     @field_validator("army")
     @classmethod
@@ -645,6 +665,7 @@ class CoachConfig(_Strict):
     def rules(self) -> dict[str, CoachRuleConfig]:
         return {
             "supply_blocked": self.supply_blocked,
+            "money_taken": self.money_taken,
             "build_behind": self.build_behind,
             "build_prereq": self.build_prereq,
             "supply_soon": self.supply_soon,
