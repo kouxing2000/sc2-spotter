@@ -129,7 +129,7 @@ def _run_locked(
     random_seed: int | None = None,
 ) -> GameOutcome:
     from sc2 import maps
-    from sc2.data import Difficulty, Race
+    from sc2.data import AIBuild, Difficulty, Race
     from sc2.main import run_game
     from sc2.player import Bot, Computer
 
@@ -139,8 +139,9 @@ def _run_locked(
     bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
     print(f"\n[copilot] run folder: {run_dir}", flush=True)
 
+    them = cfg.game.opponent
     opponent = Computer(
-        Race[cfg.game.opponent.race.capitalize()], Difficulty[cfg.game.opponent.difficulty]
+        Race[them.race.capitalize()], Difficulty[them.difficulty], ai_build=AIBuild[them.ai_build]
     )
     started = time.perf_counter()
     error: str | None = None
@@ -148,6 +149,7 @@ def _run_locked(
         with feature_layer_interface(cfg.auto_group.enabled):
             run_game(
                 maps.get(cfg.game.map),
+                # game.race random -> Race.Random: SC2 picks; the bot takes it at on_start
                 [Bot(Race[cfg.game.race.capitalize()], bot), opponent],
                 realtime=realtime,
                 save_replay_as=str(run_dir / "replay.SC2Replay") if cfg.game.save_replays else None,
@@ -172,7 +174,10 @@ def _run_locked(
         wall_seconds=round(time.perf_counter() - started, 1),
         summary=summary,
     )
+    if bot.cfg.game.race != cfg.game.race:  # random: the race SC2 gave
+        summary["race_requested"] = cfg.game.race
     summary.update(
+        race=bot.cfg.game.race,
         result=outcome.result,
         error=error,
         steps=outcome.steps,
@@ -186,8 +191,9 @@ def _run_locked(
     if print_summary:
         print()
         print(format_summary(summary))
+        played = summary["race"] + (" (random)" if "race_requested" in summary else "")
         print(
-            f"  result: {outcome.result}  game {outcome.game_seconds}s  wall "
+            f"  result: {outcome.result} as {played}  game {outcome.game_seconds}s  wall "
             f"{outcome.wall_seconds}s  steps {outcome.steps}  error: {error}"
         )
         print(f"  details: {run_dir / 'summary.json'}", flush=True)

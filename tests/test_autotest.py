@@ -254,6 +254,7 @@ def spawn_bot(spot_for_pool: bool = True) -> tuple[Any, list[Any], list[Any]]:
         client=SimpleNamespace(debug_create_unit=debug_create_unit),
         find_placement=find_placement,
         telemetry=SimpleNamespace(emit=lambda *a, **k: None),
+        requested_race="zerg",
     )
     return bot, created, asked
 

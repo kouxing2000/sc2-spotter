@@ -2,11 +2,14 @@
 
 copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
-copilot play [--race terran] [--vs zerg] [--difficulty Medium] [--map Simple64] [--config F]
+copilot start [--config F]             menu: race, opponent, difficulty, AI style, map, build;
+                                       remembers the last choices, then plays (copilot/launcher.py)
+copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Medium]
+             [--ai-build RandomBuild] [--map Simple64] [--config F]
              [--build KEY|FILE|none]   the coach's build (default: the matchup's)
 copilot builds                         list the build orders (keys for --build and !build)
-copilot autotest [--race R] [--vs Z] [--difficulty D] [--build KEY] [--games N] [--fast]
-                                       unattended games, each summary checked (copilot/autotest.py)
+copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
+                 [--fast]              unattended games, each summary checked (copilot/autotest.py)
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
@@ -28,6 +31,12 @@ from spikes import SPIKES
 
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次"
 EXIT_CONFIG_ERROR = 2
+# burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
+DIFFICULTY_HELP = (
+    "computer difficulty: VeryEasy, Easy, Medium, MediumHard, Hard, Harder, VeryHard, "
+    "CheatVision, CheatMoney, CheatInsane (default: Medium)"
+)
+AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
 DRILL_WAVES = 6
 
 
@@ -51,7 +60,7 @@ def _load(args: argparse.Namespace) -> Any:
 
 
 def _load_unchecked(args: argparse.Namespace) -> Any:
-    from copilot.config import load_config, with_overrides
+    from copilot.config import RANDOM, load_config, with_overrides
 
     cfg = load_config(args.config)
     changes: dict[str, Any] = {}
@@ -65,6 +74,8 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         opponent["race"] = args.vs
     if getattr(args, "difficulty", None):
         opponent["difficulty"] = args.difficulty
+    if getattr(args, "ai_build", None):
+        opponent["ai_build"] = args.ai_build
     if opponent:
         game["opponent"] = opponent
     if game:
@@ -72,16 +83,27 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
     cfg = with_overrides(cfg, changes) if changes else cfg
     if getattr(args, "command", None) in ("play", "autotest"):  # choose now, before SC2
         from copilot.coach.library import choose_build
-        from copilot.races import get_race
+        from copilot.races import RACE_NAMES, assigned, get_race, random_build
 
-        get_race(cfg.game.race)  # RaceNotSupported (a ValueError): protoss, zerg, random for now
         choice = str(args.build) if getattr(args, "build", None) else cfg.coach.build
+        if cfg.game.race == RANDOM:  # SC2 picks the race; the bot takes it at on_start
+            cfg = with_overrides(cfg, {"coach": {"build": random_build(choice)}})
+            for race in RACE_NAMES:  # SC2 may give any: each needs a PROFILE and its build
+                assigned(cfg, race)
+            label = "none" if cfg.coach.build else "the matchup's, for the race SC2 gives you"
+            print(f"[copilot] race: random; build: {label}", flush=True)
+            return cfg
+        get_race(cfg.game.race)  # RaceNotSupported (a ValueError): a race without a PROFILE
         build = choose_build(choice, cfg.game.race, cfg.game.opponent.race, cfg.default_builds())
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
         cfg = with_overrides(cfg, {"coach": {"build": build.path if build else None}})
         label = f"{build.key} ({build.description or build.path})" if build else "none"
         print(f"[copilot] build: {label}", flush=True)
+    elif cfg.coach.build and cfg.game.race == RANDOM:
+        from copilot.races import random_build
+
+        random_build(cfg.coach.build)
     elif cfg.coach.build:
         from copilot.coach.library import choose_build
 
@@ -108,6 +130,16 @@ def _cmd_builds(args: argparse.Namespace) -> int:
         print(f"not loaded: {problem}")
     print("use: copilot play --build KEY (or none); in game: !build list, !build KEY, !army list")
     return 1 if library.problems else 0
+
+
+def _cmd_start(args: argparse.Namespace) -> int:
+    """The menu (copilot/launcher.py), then `copilot play` with what was chosen."""
+    from copilot.launcher import run_launcher
+
+    argv = run_launcher(_load(args), config=args.config)
+    if argv is None:
+        return 0
+    return main(argv)
 
 
 def _cmd_play(args: argparse.Namespace) -> int:
@@ -149,11 +181,19 @@ def main(argv: list[str] | None = None) -> int:
     keytest.add_argument("--seconds", type=float, default=30.0, help="how long to listen")
     keytest.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
+    start = sub.add_parser(
+        "start", help="choose race, opponent, map and build from a menu, then play (remembered)"
+    )
+    start.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+
     play = sub.add_parser("play", help="play a realtime game vs the computer with the copilot")
-    play.add_argument("--race", help="your race (default: game.race in the config)")
+    play.add_argument(
+        "--race", help="your race: terran, protoss, zerg, random (default: game.race, terran)"
+    )
     play.add_argument("--vs", help="computer race: zerg, terran, protoss, random")
-    play.add_argument("--difficulty", help="computer difficulty, e.g. Easy, Medium, Hard")
-    play.add_argument("--map", help="map name (default: game.map, Simple64)")
+    play.add_argument("--difficulty", help=DIFFICULTY_HELP)
+    play.add_argument("--ai-build", help=AI_BUILD_HELP)
+    play.add_argument("--map", help="map name (default: game.map, Simple64); see copilot start")
     play.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     play.add_argument(
         "--build", help="build key (copilot builds), a build file, or none (default: the matchup's)"
@@ -161,9 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     auto = sub.add_parser(
         "autotest", help="unattended games with the copilot alone, each summary checked"
     )
-    auto.add_argument("--race", help="the copilot's race (default: game.race)")
+    auto.add_argument("--race", help="the copilot's race, or random (default: game.race)")
     auto.add_argument("--vs", help="computer race, or a list run back to back: zerg,terran,protoss")
     auto.add_argument("--difficulty", help="computer difficulty (default: game's, Medium)")
+    auto.add_argument("--ai-build", help=AI_BUILD_HELP)
     auto.add_argument("--map", help="map name (default: game.map, Simple64)")
     auto.add_argument("--build", help="build key or file the coach follows (default: matchup's)")
     auto.add_argument("--games", type=int, default=1, help="how many games (default 1)")
@@ -218,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_keytest(_load(args).hotkeys, args.seconds)
     if args.command == "builds":
         return _cmd_builds(args)
+    if args.command == "start":
+        return _cmd_start(args)
     if args.command in ("play", "scenario", "autotest"):
         command = {"play": _cmd_play, "scenario": _cmd_scenario, "autotest": _cmd_autotest}
         return _with_game_lock(command[args.command], args)

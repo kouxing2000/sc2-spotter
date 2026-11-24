@@ -2,6 +2,10 @@
 
 Nothing here decides anything; copilot/pipeline.py does. A scenario (scenarios/) can hook in to
 lay out a test fight: its on_step runs before the pipeline and is not counted in on_step time.
+
+`game.race: random`: the game is created with Race.Random, so the race is not known until SC2
+starts it. Until then `copilot` is a placeholder that plays nothing (micro only, a silent coach,
+never stepped); on_start replaces it, first thing, with the copilot of the race SC2 gave.
 """
 
 from __future__ import annotations
@@ -15,13 +19,14 @@ from sc2.data import Result
 from copilot import compat
 from copilot.coach.facts import read_game_facts
 from copilot.coach.voice import Voice
-from copilot.config import Config
+from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink
 from copilot.macro.auto_supply import AutoSupply
 from copilot.micro.geometry import add, normalize, scale, sub
 from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
+from copilot.races import assigned
 from copilot.snapshot import BaseInfo, GridTerrain, Point, SnapshotBuilder
 from copilot.telemetry.log import NullTelemetry, Telemetry
 
@@ -59,24 +64,61 @@ class CopilotBot(BotAI):
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.scenario = scenario
         self.sink = BurnySink(self)
-        micro_only = bool(getattr(scenario, "micro_only", False))
+        self._micro_only = bool(getattr(scenario, "micro_only", False))
         errors = cfg.game.behavior_errors  # play: isolate a behavior's error when a person plays
-        isolate = errors == "isolate" or (errors == "play" and interactive)
-        self.copilot = Copilot(
-            cfg, self.sink, self.telemetry, micro_only=micro_only, isolate_errors=isolate
-        )
+        self._isolate = errors == "isolate" or (errors == "play" and interactive)
+        self.requested_race = cfg.game.race  # random: on_start takes the race SC2 gave
         self._builder = SnapshotBuilder()
-        self._builder.non_army = self.copilot.non_army  # the race's (RaceProfile.non_army)
-        self._builder.enemy_non_army = self.copilot.enemy_non_army
+        # random: a copilot for each race SC2 may give, made now, before SC2 starts (about
+        # 0.2 s each: loading builds, behaviors), so on_start only picks one and a race that
+        # cannot be set up fails here; until then `copilot` is the placeholder
+        self._ready: dict[str, tuple[Config, Copilot]] = {}
+        if cfg.game.race == RANDOM:
+            for race in RACE_NAMES:
+                race_cfg = assigned(cfg, race)
+                self._ready[race] = (race_cfg, self._new_copilot(race_cfg))
+        self._use(self._new_copilot(cfg, placeholder=cfg.game.race == RANDOM))
         self._terrain = GridTerrain(self)
         self.result: Result | None = None
         self.steps = 0
 
+    def _new_copilot(self, cfg: Config, placeholder: bool = False) -> Copilot:
+        return Copilot(
+            cfg,
+            self.sink,
+            self.telemetry,
+            micro_only=self._micro_only or placeholder,
+            isolate_errors=self._isolate,
+        )
+
+    def _use(self, copilot: Copilot) -> None:
+        self.copilot = copilot
+        self._builder.non_army = copilot.non_army  # the race's (RaceProfile.non_army)
+        self._builder.enemy_non_army = copilot.enemy_non_army
+
+    def take_assigned_race(self) -> None:
+        """game.race random: the copilot of the race SC2 gave (burnysc2 sets `self.race` from
+        game_info before on_start, never Race.Random), with that race's config and the
+        matchup's build for it (copilot.races.assigned). on_start calls it before anything."""
+        race = self.race.name.lower() if self.race is not None else ""
+        if race not in self._ready:
+            raise RuntimeError(f"game.race random: SC2 gave the copilot race {self.race!r}")
+        self.cfg, copilot = self._ready.pop(race)
+        self._ready.clear()  # the other races' copilots are not needed
+        self._use(copilot)
+        build = self.copilot.coach.build_summary()
+        key = build["key"] if build else None
+        print(f"[copilot] random race: SC2 gave you {race}; build: {key or 'none'}", flush=True)
+        self.telemetry.emit("race_assigned", requested=RANDOM, race=race, build=key)
+
     async def on_start(self) -> None:
+        if self.requested_race == RANDOM:
+            self.take_assigned_race()
         self.client.game_step = self.cfg.game.game_step
         self._builder.base = self._base_info()
         self.telemetry.emit(
             "start",
+            race=self.cfg.game.race,
             map=self.game_info.map_name,
             player_id=self.player_id,
             base_build=self.base_build,

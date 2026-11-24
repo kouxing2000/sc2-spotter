@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -123,16 +123,31 @@ def _maps_dir(root: Path) -> Path:
     return root / "maps" if "maps" in names else root / "Maps"
 
 
-def find_map(maps_dir: Path, name: str) -> Path | None:
-    """Search the same two folder depths burnysc2's ``maps.get`` searches."""
+def map_files(maps_dir: Path) -> Iterator[Path]:
+    """Every .SC2Map at the two folder depths burnysc2's ``maps.get`` searches (``Maps/X`` and
+    ``Maps/<folder>/X``), in the order find_map takes them; deeper files cannot be loaded."""
     for entry in sorted(maps_dir.iterdir()):
         if entry.is_dir():
             for f in sorted(entry.iterdir()):
-                if f.is_file() and f.suffix == ".SC2Map" and f.stem == name:
-                    return f
-        elif entry.is_file() and entry.suffix == ".SC2Map" and entry.stem == name:
-            return entry
-    return None
+                if f.is_file() and f.suffix == ".SC2Map":
+                    yield f
+        elif entry.is_file() and entry.suffix == ".SC2Map":
+            yield entry
+
+
+def find_map(maps_dir: Path, name: str) -> Path | None:
+    """The map ``maps.get(name)`` loads: the file whose name without .SC2Map is `name`."""
+    return next((f for f in map_files(maps_dir) if f.stem == name), None)
+
+
+def maps_folder(env: Mapping[str, str] | None = None, layout: Layout | None = None) -> Path | None:
+    """The Maps folder burnysc2 will use (the same root as run_checks), or None on an OS the
+    project does not run on."""
+    layout = current_layout() if layout is None else layout
+    if layout is None:
+        return None
+    root, _ = resolve_root(os.environ if env is None else env, layout)
+    return _maps_dir(root)
 
 
 def _install_maps_fix(root: Path, layout: Layout) -> str:
