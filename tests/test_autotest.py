@@ -126,7 +126,7 @@ def test_cli_runs_a_list_of_opponents_under_one_lock(
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
     calls: list[tuple[str, str, Path | None]] = []
     taken: list[object] = []
-    real_acquire = game_lock.acquire
+    real_acquire = game_lock.acquire_slots
 
     def counting(*a: Any, **k: Any) -> Any:
         taken.append(a)
@@ -137,7 +137,7 @@ def test_cli_runs_a_list_of_opponents_under_one_lock(
         calls.append((cfg.game.opponent.race, build, kw["folder"]))
         return [report(1, True), report(2, cfg.game.opponent.race != "terran")]
 
-    monkeypatch.setattr(game_lock, "acquire", counting)
+    monkeypatch.setattr(game_lock, "acquire_slots", counting)
     monkeypatch.setattr(autotest, "run_autotest", fake)
     assert cli.main(["autotest", "--vs", "zerg, terran,protoss", "--games", "2"]) == 1
     assert len(taken) == 1  # one lock for the whole list

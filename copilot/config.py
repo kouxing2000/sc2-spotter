@@ -686,6 +686,10 @@ class LimitsConfig(_Strict):
     # A realtime autotest game also spends this long starting SC2 and leaving: its minutes
     # are cut to fit max_wall_s (5.0 min realtime would take about 5.5 min)
     startup_s: float = Field(default=40.0, ge=0.0)
+    # Steven, 2026-11-24 ("同时跑两局"): unattended tests share this many SC2 slots on the
+    # machine (copilot/game_lock.py); a person's game and a realtime autotest take all of them.
+    # 1: one game at a time, as before.
+    game_slots: int = Field(default=2, ge=1, le=4)
 
 
 class AutotestConfig(_Strict):

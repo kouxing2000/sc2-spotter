@@ -115,7 +115,10 @@ def run_copilot_game(
     (copilot/game_lock.py), then one game against the configured Computer opponent."""
     require(cfg.game.map)
     console_safe()
-    with game_lock():  # GameLockHeld: another game runs on this machine; SC2 is not started
+    # GameLockHeld: no game slot free on this machine; SC2 is not started. A person's game or
+    # a realtime one (it measures step time) runs alone; unattended fast tests share slots.
+    exclusive = interactive or realtime
+    with game_lock(exclusive=exclusive, slots=cfg.limits.game_slots):
         return _run_locked(
             cfg,
             realtime,

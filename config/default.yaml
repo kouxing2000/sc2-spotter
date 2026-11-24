@@ -366,6 +366,10 @@ telemetry:
 limits:
   max_wall_s: 180.0         # 0: no limit
   startup_s: 40.0           # realtime autotest: 2.3 min games (a 2.5 min one took 173 s in all)
+  # Steven ("同时跑两局"): unattended tests run up to this many SC2 games at once on this
+  # machine; your own game (play, the window, sandbox, drill) and a realtime autotest take all
+  # of them, so nothing runs next to them. 1: one game at a time.
+  game_slots: 2
 
 # `copilot autotest` (Steven away, 2026-11-22): unattended games with the copilot alone; each
 # game's summary is checked against these. Calibrated on 3 realtime Terran games vs Medium

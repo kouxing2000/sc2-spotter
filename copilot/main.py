@@ -345,13 +345,31 @@ def _cmd_autotest(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def exclusive_run(args: argparse.Namespace) -> bool:
+    """Does this command need the whole machine (copilot/game_lock.py)? A person's game (play;
+    the sandbox; the drill) and a realtime autotest (it measures step time) do; unattended fast
+    tests share the game slots."""
+    if args.command == "play":
+        return True
+    if args.command == "autotest":
+        return not args.fast
+    if args.command == "scenario":
+        return args.name == "sandbox" or bool(getattr(args, "drill", False))
+    return True
+
+
 def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
-    """One SC2 game at a time on this machine (copilot/game_lock.py): held for the whole
-    command, so a scenario's several games run back to back; busy: EXIT_BUSY, SC2 not started."""
-    from copilot.game_lock import EXIT_BUSY, GameLockHeld, game_lock
+    """A game slot on this machine (copilot/game_lock.py), held for the whole command, so a
+    scenario's several games run back to back in it; busy: EXIT_BUSY, SC2 not started."""
+    from copilot.config import load_config
+    from copilot.game_lock import DEFAULT_SLOTS, EXIT_BUSY, GameLockHeld, game_lock
 
     try:
-        with game_lock():
+        slots = load_config(getattr(args, "config", None)).limits.game_slots
+    except Exception:  # a broken config: the command itself reports it
+        slots = DEFAULT_SLOTS
+    try:
+        with game_lock(exclusive=exclusive_run(args), slots=slots):
             return command(args)
     except GameLockHeld as e:
         print(f"[copilot] {e}", file=sys.stderr)
