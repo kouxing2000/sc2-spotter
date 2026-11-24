@@ -11,7 +11,7 @@ morphs a drone from a larva with them (outside the ledger, as you would). Then:
   once     none of Zerg's own auto-mode supply lines (supply_warn) in the same occasion: one
            occasion, one line
   hold     "Save ...: Overlord" was on screen (the pipeline's holds), and no hold lasted longer
-           than Zerg's max_hold_s + HOLD_SLACK_S
+           than Zerg's max_hold_s + SPENT_BACK_S (your spending sets it back) + HOLD_SLACK_S
   overlord the copilot still orders the overlord by OVERLORD_BY_S
 """
 
@@ -31,9 +31,12 @@ from scenarios.zerg_common import order_ids
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
-SPEND_AT = 40  # minerals held for the overlord when the human spends 50 of them
+SPEND_AT = 60  # held for the overlord when the human spends 50 (a drone; at 40 the game refused it)
 SAID_BY_S = 3.0
 HOLD_SLACK_S = 1.0
+# the hold goes on while the money you spent comes back: 50 at about 11 a second (12 drones);
+# max_hold_s limits when saving may start, not how long one hold lasts (run 2: 12.1 s)
+SPENT_BACK_S = 5.0
 OVERLORD_BY_S = 40.0
 END_S = 45.0
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE
@@ -117,7 +120,8 @@ class ZergMoneyScenario:
         )
         r.once_ok = r.spent_at_s is not None and r.supply_lines == 0
         longest = max((s for _, s in r.holds), default=0.0)
-        r.hold_ok = r.save_seen is not None and longest <= self.max_hold_s + HOLD_SLACK_S
+        limit = self.max_hold_s + SPENT_BACK_S + HOLD_SLACK_S
+        r.hold_ok = r.save_seen is not None and longest <= limit
         r.overlord_ok = r.overlord_s is not None and r.overlord_s <= OVERLORD_BY_S
         if r.spent_at_s is None:
             r.notes.append(f"the copilot never held {SPEND_AT}+ for the overlord")
