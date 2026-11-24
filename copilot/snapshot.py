@@ -169,6 +169,9 @@ class Snapshot:
     # mineral fields only known as snapshots (out of vision): SC2 gives one a new tag when it
     # is seen, so a gather order should target a visible field when there is one
     snapshot_minerals: frozenset[int] = frozenset()
+    # minerals left in each mineral field in sight (tag -> contents; SC2 gives no contents for
+    # a snapshot): what each base has left (copilot/macro/bases.py, Steven 2026-11-24)
+    mineral_left: Mapping[int, int] = field(default_factory=dict)
     base: BaseInfo | None = None
     # The human's UI (only with the feature-layer interface, see auto_group): control group
     # index -> unit count, and the owner (player_relative, 1 = us) of each selected unit.
@@ -478,6 +481,16 @@ class SnapshotBuilder:
             for c in state.actions_unit_commands
         )
         effects = tuple(ev for e in state.effects if (ev := _effect_view(e)) is not None)
+        fields: dict[int, Point] = {}
+        snapshots: set[int] = set()
+        left: dict[int, int] = {}
+        for m in bot.mineral_field:
+            p = m.position
+            fields[m.tag] = (p.x, p.y)
+            if m.is_snapshot:
+                snapshots.add(m.tag)
+            else:
+                left[m.tag] = m.mineral_contents
         return Snapshot(
             loop=state.game_loop,
             step=step,
@@ -505,8 +518,9 @@ class SnapshotBuilder:
                 for a in state.actions_toggle_autocast
             ),
             errors=(*refused, *(_error_view(e) for e in state.action_errors)),
-            mineral_fields={m.tag: (m.position.x, m.position.y) for m in bot.mineral_field},
-            snapshot_minerals=frozenset(m.tag for m in bot.mineral_field if m.is_snapshot),
+            mineral_fields=fields,
+            snapshot_minerals=frozenset(snapshots),
+            mineral_left=left,
             base=self.base,
             ui_groups={g.control_group_index: g.count for g in state.observation.ui_data.groups},
             selection=_selection(state.observation.ui_data),

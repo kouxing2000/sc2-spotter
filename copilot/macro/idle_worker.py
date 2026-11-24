@@ -21,9 +21,25 @@ QUICK_GRACE_S of the last step it had that build order (it keeps the order while
 A newly trained SCV that is idle (no rally: auto_worker sets none) goes at once too (review
 2026-11-22: otherwise every auto-trained SCV stood 6 s).
 remind mode: "有农民闲着" while any SCV has been idle for `idle_s`.
+
+Bases running dry (Steven, 2026-11-24: "主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民";
+deviation 98): the balancing counts each base at its need (copilot/macro/bases.py: SC2's ideal,
+at most one worker per `minerals_per_worker` minerals left), so a drying base sends its extra on.
+Pre-transfer: a townhall being built with at most `pre_transfer_s` left (from its build progress
+over the last second) takes the extra of the finished bases (more mineral workers than their
+need), up to 2 a field it will have. Each worker gets a move to one of its fields when its walk
+(straight line / speed x `pre_transfer_path`) is as long as the time left; it waits there if
+early and gets its gather order as the townhall finishes (a gather earlier would carry the
+minerals back to the old base). Your order to it ends that (rule 4); a build that stalls (an SCV
+pulled off) lets a waiting worker go back to mining. balance_per_step counts both. `report()`:
+how many workers it moved between bases (the post-game summary).
 """
 
 from __future__ import annotations
+
+from collections import Counter
+from functools import partial
+from typing import Any
 
 from sc2.ids.ability_id import AbilityId
 
@@ -47,6 +63,10 @@ PARKING = frozenset(
 )
 MINERAL_RADIUS = 10.0
 QUICK_GRACE_S = 1.0
+RATE_WINDOW_S = 1.0  # a townhall's build rate: its progress over at least this long
+WORKER_SPEED = 3.94  # an SCV's speed at faster (2.8125 x 1.4), when the view has none
+LOOPS_PER_S = 22.4
+MOVE = AbilityId.MOVE_MOVE.value
 
 
 class IdleWorker(MacroBase):
@@ -66,10 +86,18 @@ class IdleWorker(MacroBase):
         self.building_at: dict[int, int] = {}  # SCV tag -> last loop with a quick build order
         self.seen: set[int] | None = None  # workers seen before (None: no step yet)
         self._balance_to: dict[int, int] = {}  # this step's balance moves: worker -> base
-        self._draining: set[int] = set()  # bases that went past ideal + slack, until at ideal
+        self._draining: set[int] = set()  # bases that went past need + slack, until at need
+        self.rate_loops = seconds_to_loops(RATE_WINDOW_S)
+        self._built: dict[int, tuple[int, float]] = {}  # townhall being built -> (loop, progress)
+        self._rate: dict[int, float] = {}  # townhall being built -> progress per loop
+        self._pre_to: dict[int, tuple[int, tuple[float, float]]] = {}  # this step: -> (hall, spot)
+        self._arriving: dict[int, int] = {}  # worker sent ahead -> the townhall being built
+        self.moved: Counter[str] = Counter()  # "balance" / "pre_transfer": workers moved
+        self.moved_to: dict[int, int] = {}  # worker -> the base it was last moved to
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         """The pipeline reports every human order to an own unit (rule 4 keeps the time only)."""
+        self._arriving.pop(tag, None)  # sent ahead to a new base: yours now
         if observed.ability_id in PARKING and observed.target_tag is None:
             self.parked_at[tag] = loop
         else:
@@ -96,7 +124,10 @@ class IdleWorker(MacroBase):
         idle = {
             u.tag
             for u in self.workers(snap)
-            if u.is_idle and not self.escorting(u.position, mech) and not self.parked(u.tag, snap)
+            if u.is_idle
+            and not self.escorting(u.position, mech)
+            and not self.parked(u.tag, snap)
+            and u.tag not in self._arriving  # waiting at a new base for it to finish
         }
         since = {}
         for tag in idle:
@@ -130,7 +161,7 @@ class IdleWorker(MacroBase):
 
     def mineral_for(self, unit: UnitView, snap: Snapshot) -> int | None:
         halls = self.townhalls(snap)
-        with_room = [h for h in halls if h.assigned_harvesters < h.ideal_harvesters]
+        with_room = [h for h in halls if h.assigned_harvesters < self.bases.need(snap, h)]
         hall = nearest(with_room or halls, unit.position)
         if hall is None:
             return None
@@ -158,15 +189,124 @@ class IdleWorker(MacroBase):
         )
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        found = []
+        self._balance_to, self._pre_to = {}, {}
+        self._track_building(snap)
+        found = self.arrived_requests(snap)
         for unit in self.idle_workers(snap):
             mineral = self.mineral_for(unit, snap)
             if mineral is not None:
                 found.append(self.request(unit.tag, reason=f"idle, to mineral {mineral}"))
-        self._balance_to = {}
         if self.idle_cfg.balance:
             found += self.balance_requests(snap, {r.tag for r in found})
         return found
+
+    # ------------------------------------------------------------ a townhall being built
+
+    def building_halls(self, snap: Snapshot) -> list[UnitView]:
+        names = self.race.townhalls
+        return [
+            u
+            for u in snap.own.values()
+            if u.type_name in names and u.build_progress < 1.0 and not u.is_flying
+        ]
+
+    def _track_building(self, snap: Snapshot) -> None:
+        """Each townhall being built: its progress per loop over the last RATE_WINDOW_S."""
+        now = {u.tag: u for u in self.building_halls(snap)}
+        for tag, u in now.items():
+            first = self._built.get(tag)
+            if first is None:
+                self._built[tag] = (snap.loop, u.build_progress)
+            elif snap.loop - first[0] >= self.rate_loops:
+                self._rate[tag] = (u.build_progress - first[1]) / (snap.loop - first[0])
+                self._built[tag] = (snap.loop, u.build_progress)
+        self._built = {t: v for t, v in self._built.items() if t in now}
+        self._rate = {t: v for t, v in self._rate.items() if t in now}
+
+    def time_left_s(self, hall: UnitView) -> float | None:
+        """Game seconds until this townhall is finished; None until its rate is known, or
+        while it does not progress (an SCV pulled off its command center)."""
+        rate = self._rate.get(hall.tag)
+        if rate is None or rate <= 0:
+            return None
+        return (1.0 - hall.build_progress) / rate / LOOPS_PER_S
+
+    def walk_s(self, unit: UnitView, spot: tuple[float, float]) -> float:
+        speed = unit.speed if unit.speed > 0 else WORKER_SPEED
+        return distance(unit.position, spot) / speed * self.idle_cfg.pre_transfer_path
+
+    def arrived_requests(self, snap: Snapshot) -> list[LeaseRequest]:
+        """Workers sent ahead: once their townhall is finished, a gather there (walking or
+        waiting); one whose townhall is gone, or stalled while it waits, is let go."""
+        out = []
+        for tag, hall_tag in list(self._arriving.items()):
+            unit, hall = snap.own.get(tag), snap.own.get(hall_tag)
+            if unit is None or not snap.alive(tag):
+                del self._arriving[tag]
+                continue
+            walking = unit.order is not None and unit.order.ability_id == MOVE
+            if hall is None or not (unit.is_idle or walking):
+                del self._arriving[tag]  # gone, or the worker has another order
+                continue
+            if hall.build_progress >= 1.0:
+                self._balance_to[tag] = hall_tag
+                out.append(self.request(tag, reason=f"pre-transfer: base {hall_tag} finished"))
+                continue
+            left = self.time_left_s(hall)
+            if unit.is_idle and (left is None or left > self.idle_cfg.pre_transfer_s):
+                del self._arriving[tag]  # the build stalled: back to mining (idle_s)
+        return out
+
+    def pre_transfer(
+        self,
+        snap: Snapshot,
+        taken: set[int],
+        halls: list[UnitView],
+        surplus: dict[int, int],
+        left: int,
+    ) -> list[LeaseRequest]:
+        """Extra workers to a townhall being built, timed to arrive as it finishes."""
+        c = self.idle_cfg
+        if c.pre_transfer_s <= 0 or left <= 0:
+            return []
+        out: list[LeaseRequest] = []
+        base_of = self._mineral_bases(snap, halls)
+        building = []
+        for new in self.building_halls(snap):
+            t_left = self.time_left_s(new)
+            if t_left is not None and t_left <= c.pre_transfer_s:
+                building.append((t_left, new.tag, new))
+        for t_left, _, new in sorted(building, key=lambda b: (b[0], b[1])):
+            fields = self.bases.fields(snap, new)
+            sent = sum(1 for h in self._arriving.values() if h == new.tag)
+            room = self.bases.future_ideal(snap, new) - sent
+            spots = [snap.mineral_fields[t] for t in fields if t in snap.mineral_fields]
+            if room <= 0 or not spots:
+                continue
+            movers = []
+            for u in self.workers(snap):
+                order = u.order
+                if u.tag in taken or order is None or order.ability_id != self.gather:
+                    continue
+                base = base_of.get(order.target_tag or -1)
+                if base is None or surplus.get(base, 0) <= 0 or self.parked(u.tag, snap):
+                    continue
+                spot = min(spots, key=partial(distance, u.position))
+                if self.walk_s(u, spot) >= t_left:  # it would arrive as the townhall finishes
+                    movers.append((u.is_carrying, -surplus[base], u.tag, base, spot))
+            for _, _, tag, base, spot in sorted(movers, key=lambda m: m[:3]):
+                if room <= 0 or left <= 0:
+                    break
+                if surplus[base] <= 0:
+                    continue
+                surplus[base] -= 1
+                room -= 1
+                left -= 1
+                taken.add(tag)
+                self._pre_to[tag] = (new.tag, spot)
+                reason = f"pre-transfer: base {base} to new base {new.tag} ({t_left:.0f} s left)"
+                out.append(self.request(tag, reason=reason))
+        return out
 
     # ------------------------------------------------------------ base balancing
 
@@ -205,39 +345,61 @@ class IdleWorker(MacroBase):
 
     def balance_requests(self, snap: Snapshot, taken: set[int]) -> list[LeaseRequest]:
         """Steven, 2026-11-23 ("27/16 workers"): once a base has more mineral workers than its
-        ideal + balance_slack (than its ideal, while another base has balance_min_room or more),
-        its surplus moves to bases with room (ideal - count), at most balance_per_step a step,
-        until it is down to its ideal. Only workers gathering minerals
+        need + balance_slack (than its need, while another base has balance_min_room or more),
+        its surplus moves to bases with room (need - count), at most balance_per_step a step,
+        until it is down to its need. The need is SC2's ideal, less for a base running dry
+        (copilot/macro/bases.py; Steven, 2026-11-24). Only workers gathering minerals
         there (never gas), not carrying if possible, not parked by the human; rule 4
-        (min_human_quiet_ms) still
-        applies in the lease manager. Flying, unfinished and mined-out-only bases have no
-        room (townhalls() is finished and landed; a mined-out base has ideal 0)."""
+        (min_human_quiet_ms) still applies in the lease manager. Flying, unfinished and
+        mined-out-only bases have no room (townhalls() is finished and landed; a mined-out
+        base has ideal 0). What balance_per_step leaves goes to a townhall being built
+        (pre_transfer)."""
         c = self.idle_cfg
         halls = self.townhalls(snap)
-        if len(halls) < 2:
+        if not halls:
             return []
         counts = self.base_counts(snap, halls)
+        need = {h.tag: self.bases.need(snap, h) for h in halls}
+        out = self._balance(snap, taken, halls, counts, need) if len(halls) >= 2 else []
+        taken = taken | {r.tag for r in out}
+        base_of = self._mineral_bases(snap, halls)
+        moved: Counter[int] = Counter()
+        for tag in self._balance_to:
+            order = snap.own[tag].order if tag in snap.own else None
+            base = base_of.get(order.target_tag or -1) if order is not None else None
+            if base is not None:
+                moved[base] += 1
+        surplus = {h.tag: counts[h.tag] - moved[h.tag] - need[h.tag] for h in halls}
+        return out + self.pre_transfer(snap, taken, halls, surplus, c.balance_per_step - len(out))
+
+    def _balance(
+        self,
+        snap: Snapshot,
+        taken: set[int],
+        halls: list[UnitView],
+        counts: dict[int, int],
+        need: dict[int, int],
+    ) -> list[LeaseRequest]:
+        c = self.idle_cfg
         # a base whose fields are all still snapshots waits a step (until they are seen)
-        room = {
-            h.tag: h.ideal_harvesters - counts[h.tag] for h in halls if self._seen_minerals(h, snap)
-        }
+        room = {h.tag: need[h.tag] - counts[h.tag] for h in halls if self._seen_minerals(h, snap)}
         room = {tag: n for tag, n in room.items() if n > 0}
-        # A base starts sending past ideal + slack and keeps sending until it is at its ideal
+        # A base starts sending past need + slack and keeps sending until it is at its need
         # (expand scenario 2026-11-23: without that it stopped at 18/16, the natural at 4/16).
-        # With a base well short (balance_min_room: a new base), it starts once over its ideal
+        # With a base well short (balance_min_room: a new base), it starts once over its need
         # at all (Steven's game 2026-11-23: the main at 17-18/16, the natural at 3/16).
         big_room = c.balance_min_room > 0 and any(n >= c.balance_min_room for n in room.values())
         for h in halls:
-            limit = h.ideal_harvesters + (0 if big_room else c.balance_slack)
+            limit = need[h.tag] + (0 if big_room else c.balance_slack)
             if counts[h.tag] > limit:
                 self._draining.add(h.tag)
-            elif counts[h.tag] <= h.ideal_harvesters:
+            elif counts[h.tag] <= need[h.tag]:
                 self._draining.discard(h.tag)
         self._draining &= {h.tag for h in halls}
         # by (surplus, tag): two bases over by as much must not compare UnitViews (TypeError,
         # the Protoss session's protoss_build crashed at 3:00 with 8940bac)
         full = sorted(
-            ((counts[h.tag] - h.ideal_harvesters, h) for h in halls if h.tag in self._draining),
+            ((counts[h.tag] - need[h.tag], h) for h in halls if h.tag in self._draining),
             key=lambda pair: (pair[0], pair[1].tag),
         )
         if not room or not full:
@@ -264,8 +426,10 @@ class IdleWorker(MacroBase):
                 if room[dest] <= 0:
                     del room[dest]
                 self._balance_to[unit.tag] = dest
-                ideal = hall.ideal_harvesters
-                reason = f"balance: base {hall.tag} {counts[hall.tag]}/{ideal} to base {dest}"
+                shown = f"{counts[hall.tag]}/{hall.ideal_harvesters}"
+                if need[hall.tag] < hall.ideal_harvesters:
+                    shown += f" (needs {need[hall.tag]})"
+                reason = f"balance: base {hall.tag} {shown} to base {dest}"
                 out.append(self.request(unit.tag, reason=reason))
                 left -= 1
             if left <= 0 or not room:
@@ -280,9 +444,19 @@ class IdleWorker(MacroBase):
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:
             return None
+        pre = self._pre_to.get(unit.tag)
+        if pre is not None:  # ahead to a townhall being built: walk to one of its fields
+            self._arriving[unit.tag] = pre[0]
+            self.moved["pre_transfer"] += 1
+            self.moved_to[unit.tag] = pre[0]
+            return Command(MOVE, target_point=pre[1])
         dest = self._balance_to.get(unit.tag)
         if dest is not None:
             mineral = self.mineral_at(dest, unit, snap)
+            arrived = self._arriving.pop(unit.tag, None) is not None
+            if mineral is not None and not arrived:
+                self.moved["balance"] += 1
+                self.moved_to[unit.tag] = dest
         else:
             mineral = self.mineral_for(unit, snap)
         return Command(self.gather, target_tag=mineral) if mineral is not None else None
@@ -293,3 +467,14 @@ class IdleWorker(MacroBase):
 
     def remind(self, snap: Snapshot) -> str | None:
         return self.reminder("idle_worker", snap) if self.idle_workers(snap) else None
+
+    def report(self) -> dict[str, Any]:
+        """The post-game summary: workers it moved to another base (Steven, 2026-11-24)."""
+        balance, ahead = self.moved["balance"], self.moved["pre_transfer"]
+        return {
+            "moved": balance + ahead,
+            "balance": balance,
+            "pre_transfer": ahead,
+            "line": f"workers moved to another base: {balance + ahead} "
+            f"({balance} balancing, {ahead} ahead of a new base)",
+        }

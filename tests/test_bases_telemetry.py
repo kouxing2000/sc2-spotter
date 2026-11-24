@@ -53,7 +53,7 @@ def test_one_sample_counts_bases_gas_and_idle_workers() -> None:
     ]
     sample = base_sample(snapshot(own, loop=224), TERRAN)
     assert sample["t"] == 10.0
-    assert sample["bases"] == [[100, 30, 30, 1.0, 14, 16], [200, 70, 70, 0.42, 0, 0]]
+    assert sample["bases"] == [[100, 30, 30, 1.0, 14, 16, None], [200, 70, 70, 0.42, 0, 0, None]]
     assert sample["gas"] == [[300, 100, 1.0, 2, 3], [301, 0, 1.0, 0, 3]]
     assert (sample["workers"], sample["idle"]) == (2, 1)
 
@@ -90,6 +90,8 @@ def test_the_summary_says_when_each_base_finished_and_filled() -> None:
         "full_s": 275.0,
         "fill_s": 90.0,
         "most": "16/16",
+        "minerals_left": None,  # these samples are from before the minerals column
+        "minerals_most": None,
     }
     assert out["gas"] == [
         {"base": 1, "done_s": 60.0, "fill_s": 0.0, "most": 3},
@@ -126,7 +128,7 @@ def test_the_pipeline_samples_every_bases_every_s() -> None:
         game.tick()
     samples = [e for e in game.telemetry.events if e.get("kind") == "bases"]
     assert [round(e["t"]) for e in samples] == [0, 5, 10]
-    assert samples[0]["bases"] == [[100, 30, 30, 1.0, 12, 16]]
+    assert samples[0]["bases"] == [[100, 30, 30, 1.0, 12, 16, None]]
     quiet = Game(config({"telemetry": {"bases_every_s": 0}}))
     quiet.tick()
     assert not [e for e in quiet.telemetry.events if e.get("kind") == "bases"]

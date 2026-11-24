@@ -61,20 +61,24 @@ class AutoWorker(MacroBase):
             if u.type_name in self.trains and u.build_progress >= 1.0 and not u.is_flying
         ]
 
-    @staticmethod
-    def has_room(hall: UnitView) -> bool:
-        return hall.assigned_harvesters < hall.ideal_harvesters
+    def has_room(self, hall: UnitView, snap: Snapshot) -> bool:
+        """Fewer mineral workers than the base needs (SC2's ideal, less when running dry)."""
+        return hall.assigned_harvesters < self.bases.need(snap, hall)
 
     def target(self, snap: Snapshot) -> int:
-        """The townhalls' and refineries' ideal_harvesters (0 once mined out); without that
-        number (it is 0 everywhere), per_base / per_gas."""
+        """The townhalls' and refineries' ideal_harvesters (0 once mined out), a drying base
+        counted at its need (one worker per idle_worker.minerals_per_worker minerals left,
+        copilot/macro/bases.py: Steven, 2026-11-24, "不用补过多的农民"); without that number (it
+        is 0 everywhere), per_base / per_gas."""
         c, gas = self.worker_cfg, self.gas_buildings
-        sites = [
-            u
-            for u in snap.own.values()
-            if (u.type_name in self.trains or u.type_name in gas) and u.build_progress >= 1.0
-        ]
-        ideal = sum(u.ideal_harvesters for u in sites)
+        ideal = 0
+        for u in snap.own.values():
+            if u.build_progress < 1.0:
+                continue
+            if u.type_name in self.trains:
+                ideal += self.bases.need(snap, u)
+            elif u.type_name in gas:
+                ideal += u.ideal_harvesters
         if ideal > 0:
             return min(c.max_workers, ideal)
         gases = sum(1 for u in snap.own.values() if u.type_name in gas and u.build_progress >= 1.0)
@@ -102,7 +106,7 @@ class AutoWorker(MacroBase):
         # new worker mines where it is trained); a full one only when no base with room can,
         # and idle_worker's balancing moves its surplus on.
         ready = sorted(
-            (not self.has_room(snap.own[tag]), since, tag)
+            (not self.has_room(snap.own[tag], snap), since, tag)
             for tag, since in self.idle_since.items()
             if snap.loop - since >= self.idle_loops and tag in snap.own
         )

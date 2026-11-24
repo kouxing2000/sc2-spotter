@@ -261,6 +261,17 @@ class IdleWorkerConfig(MacroBehaviorConfig):
     # new natural at 3/16 (within the slack). When some base has at least this much room, a
     # base over its ideal at all sends its extra (0: only past the slack). Deviation 86.
     balance_min_room: int = Field(default=4, ge=0)
+    # Steven, 2026-11-24 ("主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民"; deviation 98):
+    # SC2's ideal is 2 a field however little is left in it, so a base counts at most one
+    # mineral worker per this many minerals left in its fields (its need: the balancing above,
+    # the pre-transfer below and auto_worker's target). 0: SC2's ideal only. Unverified value.
+    minerals_per_worker: int = Field(default=250, ge=0)
+    # A townhall being built with at most this many seconds left (from its build progress): a
+    # base with more mineral workers than it needs sends the extra there, each when its walk
+    # (straight line / speed x pre_transfer_path) takes as long as what is left, so they arrive
+    # as it finishes. They wait there if early. balance_per_step still counts. 0: off.
+    pre_transfer_s: float = Field(default=30.0, ge=0.0)
+    pre_transfer_path: float = Field(default=1.2, ge=1.0)
 
 
 class AutoRepairConfig(MacroBehaviorConfig):
@@ -594,6 +605,18 @@ class BuildBehindConfig(CoachRuleConfig):
     max_repeats: int = Field(default=1, ge=0)
 
 
+class ExpandSoonConfig(CoachRuleConfig):
+    """Steven, 2026-11-24 ("主矿矿快干了..."; deviation 99): a base's mineral fields are down to
+    low_share of what they had when first seen (or to low_minerals, when that is above 0):
+    "主矿快挖完了, 该开分矿了", once per base. Not when a townhall with its own fields is
+    already being built (you are expanding)."""
+
+    cooldown_s: float = Field(default=10.0, ge=0.0)
+    priority: int = Field(default=65, ge=0, le=99)
+    low_share: float = Field(default=0.4, ge=0.0, le=1.0)
+    low_minerals: int = Field(default=0, ge=0)
+
+
 class MoneyTakenConfig(CoachRuleConfig):
     """Steven, 2026-11-24: the money held for the supply building was spent by you and supply
     will block soon: "钱被用了, 先补水晶塔", at most 1 + max_repeats times per occasion,
@@ -646,6 +669,7 @@ class CoachConfig(_Strict):
     build_behind: BuildBehindConfig = BuildBehindConfig()
     build_prereq: BuildPrereqConfig = BuildPrereqConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
+    expand_soon: ExpandSoonConfig = ExpandSoonConfig()
 
     @field_validator("army")
     @classmethod
@@ -667,6 +691,7 @@ class CoachConfig(_Strict):
             "supply_blocked": self.supply_blocked,
             "money_taken": self.money_taken,
             "build_behind": self.build_behind,
+            "expand_soon": self.expand_soon,
             "build_prereq": self.build_prereq,
             "supply_soon": self.supply_soon,
             "idle_production": self.idle_production,

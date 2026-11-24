@@ -3,20 +3,23 @@ next game's log says whether a new base filled, and how fast, without a replay.
 
 Every `telemetry.bases_every_s` (5 s) of game time the pipeline emits one `bases` event, from
 the snapshot in one pass over the own units (cheap: the on_step path):
-  bases    [tag, x, y, build progress, assigned, ideal] per own townhall (SC2's mineral worker
-           count, as Steven sees it in game), finished or not
+  bases    [tag, x, y, build progress, assigned, ideal, minerals left] per own townhall
+           (SC2's mineral worker count, as Steven sees it in game), finished or not; minerals
+           left in its fields (copilot/macro/bases.py; None when one is out of sight)
   gas      [tag, its base's tag (0: none), build progress, assigned, ideal] per gas building
   workers  the race's workers in the observation (not those inside a gas building)
   idle     those with no order
 RunStats keeps the samples; `bases_summary` turns them into the post-game summary's
 "bases over time": one row a minute, and for each base when it finished and when it first
-had its ideal (the same for each gas building).
+had its ideal (the same for each gas building), and the minerals each base had left at the end
+(Steven, 2026-11-24: "考虑到每个矿的资源情况").
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from copilot.macro.bases import base_fields, minerals_left
 from copilot.snapshot import Snapshot, distance
 
 if TYPE_CHECKING:
@@ -41,6 +44,7 @@ def base_sample(snap: Snapshot, race: RaceProfile) -> dict[str, Any]:
         elif name in race.gas_buildings:
             gases.append(u)
     halls.sort(key=lambda u: u.tag)
+    fields = base_fields(snap, race.townhalls)
     finished = [h for h in halls if h.build_progress >= 1.0]
     gas_rows = []
     for g in sorted(gases, key=lambda u: u.tag):
@@ -59,6 +63,7 @@ def base_sample(snap: Snapshot, race: RaceProfile) -> dict[str, Any]:
                 round(h.build_progress, 2),
                 h.assigned_harvesters,
                 h.ideal_harvesters,
+                minerals_left(snap, fields.get(h.tag, [])),
             ]
             for h in halls
         ],
@@ -88,10 +93,16 @@ def bases_summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
     gas_full: dict[int, float] = {}
     gas_most: dict[int, int] = {}
     gas_base: dict[int, int] = {}
+    left_end: dict[int, int | None] = {}  # base -> minerals left at its last sample
+    left_most: dict[int, int] = {}  # base -> the most it had
     for s in samples:
         t = float(s["t"])
-        for tag, x, y, progress, assigned, ideal in s["bases"]:
+        for tag, x, y, progress, assigned, ideal, *rest in s["bases"]:
             at.setdefault(tag, (x, y))
+            left = rest[0] if rest else None  # older logs have no minerals column
+            left_end[tag] = left
+            if left is not None:
+                left_most[tag] = max(left_most.get(tag, 0), left)
             if progress < 1.0:
                 continue
             done_at.setdefault(tag, t)
@@ -122,6 +133,8 @@ def bases_summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
                 "full_s": full,
                 "fill_s": round(full - done_at[tag], 1) if full is not None else None,
                 "most": f"{assigned}/{ideal}",
+                "minerals_left": left_end.get(tag),
+                "minerals_most": left_most.get(tag),
             }
         )
     gas = []
@@ -150,7 +163,7 @@ def _timeline(samples: list[dict[str, Any]], number: dict[int, int]) -> list[str
             if progress >= 1.0:
                 gas_by_base.setdefault(base, []).append(f"g{assigned}/{ideal}")
         parts = []
-        for tag, _, _, progress, assigned, ideal in sorted(
+        for tag, _, _, progress, assigned, ideal, *_ in sorted(
             s["bases"], key=lambda b: number.get(b[0], 99)
         ):
             label = f"#{number[tag]}" if tag in number else "new"
@@ -178,6 +191,14 @@ def format_bases(bases: dict[str, Any]) -> list[str]:
         new.append(f"#{b['base']} done {_clock(b['done_s'])}, {fill} (most {b['most']})")
     if new:
         lines.append("  new bases: " + "; ".join(new))
+    left = [
+        f"#{b['base']} {b['minerals_left']} of {b['minerals_most']}"
+        + (f" ({b['minerals_left'] / b['minerals_most']:.0%})" if b["minerals_most"] else "")
+        for b in bases.get("bases", [])
+        if b.get("minerals_left") is not None and b.get("minerals_most") is not None
+    ]
+    if left:
+        lines.append("  minerals left at the end: " + ", ".join(left))
     gas = bases.get("gas", [])
     if gas:
         slow = [g for g in gas if g["fill_s"] is None or g["fill_s"] > 10]

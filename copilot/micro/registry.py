@@ -11,6 +11,7 @@ from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
 from copilot.macro.auto_gas import AutoGas
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Budget, MacroBase
+from copilot.macro.bases import BaseMinerals
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.baneling_split import BanelingSplit
@@ -46,8 +47,11 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         if not_macro:
             raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")
         budget = Budget()  # one per game: no two of them spend the same minerals in a step
+        # one per game: every macro behavior counts a drying base the same (deviation 98)
+        bases = BaseMinerals(race.townhalls, cfg.macro.idle_worker.minerals_per_worker)
         for behavior in macro:
             cast(MacroBase, behavior).budget = budget
+            cast(MacroBase, behavior).bases = bases
             if isinstance(behavior, AutoSupply):  # its holds are for the supply building
                 budget.describe(behavior.id, race.supply_item, behavior.supply.min_minerals)
         behaviors += macro
