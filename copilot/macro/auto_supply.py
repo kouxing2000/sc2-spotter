@@ -177,7 +177,8 @@ class AutoSupply(MacroBase):
         if unit is None:
             return []
         left, coming = snap.supply_left, self.on_the_way(snap)
-        reason = f"supply {left:.0f} left, {coming} on the way, depot at {self.placement}"
+        item = self.race.supply_item.lower()  # "pylon at", not "depot at", for Protoss
+        reason = f"supply {left:.0f} left, {coming} on the way, {item} at {self.placement}"
         return [self.request(unit.tag, reason=reason)]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:

@@ -116,6 +116,7 @@ class Coach:
         self._announced: set[int] = set()
         self._behind_said: dict[int, int] = {}  # step index -> build_behind lines said
         self._prereq_said: dict[int, tuple[int, float]] = {}  # step -> (lines, last said)
+        self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
         self._completed: list[BuildStep] = []  # build steps done, not yet drained
@@ -191,6 +192,7 @@ class Coach:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
         auto_supply = auto_supply_mode == "auto"
+        self._auto_supply = auto_supply
         self._track_idle(snap)
         self._track_bank(snap)
         if self.tracker is not None:
@@ -502,11 +504,18 @@ class Coach:
         return self.messages.many(len(run), name)
 
     def missing_prereq(self, step: BuildStep, snap: Snapshot) -> str | None:
-        """The building this step needs first that is neither built nor on the way."""
+        """The building this step needs first that is neither built nor on the way. While
+        auto_supply is on auto the supply building is never named: it is about to make one
+        (a gateway at 15 before the first pylon is down)."""
         tracker = self.tracker
         if tracker is None:
             return None
-        return first_missing(step.item, lambda name: tracker.have(name, snap) > 0, self.facts)
+        supply = set(self._providers) if self._auto_supply else set()
+
+        def present(name: str) -> bool:
+            return name in supply or tracker.have(name, snap) > 0
+
+        return first_missing(step.item, present, self.facts)
 
     # ------------------------------------------------------------ build helpers
 

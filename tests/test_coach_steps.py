@@ -345,3 +345,16 @@ def test_every_build_is_said_step_by_step(build: BuildOrder) -> None:
     assert coach.status is not None and coach.status.current is None, "not finished"
     assert [r.rule for r in said if r.rule != "build_next"] == []
     assert [r.text for r in said] == expected
+
+
+def test_the_supply_building_is_left_to_auto_supply_on_auto(tmp_path: Path) -> None:
+    """A gateway at 15 before the first pylon is down: auto_supply is about to place it."""
+    build = write_build(tmp_path, "protoss", "  - { supply: 12, item: GATEWAY, say: 传送门 }\n")
+    own = [building(100, "NEXUS")]
+    coach = coach_for("protoss", build)
+    assert [r for r in run_for(coach, own, 2) if r.rule == "build_prereq"] == []
+    coach = coach_for("protoss", build)
+    said = [
+        r.text for r in coach.step(snap(own, 0.0), "remind", "auto") if r.rule == "build_prereq"
+    ]
+    assert said == ["先造水晶塔，传送门要用"]  # auto_supply only reminds: say it
