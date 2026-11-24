@@ -33,6 +33,9 @@ units): `supply_warn` (the race hooks _supply_blocked_auto / _supply_soon_auto):
            supply rising in the last `rising_s` (something is being made) and no overlord on
            the way for `starved_s`: reminders.supply_soon (both say 补领主 in zerg.zh.yaml)
 The lines' cooldowns, backoff and priorities are the shared supply_blocked / supply_soon ones.
+One occasion, one line (Z21): while the shared money_taken has its occasion (the copilot held
+money for the overlord and you spent it: reminders.money_taken, auto_supply's `money_short`),
+these two stay quiet; they are for the rest, mostly no larva left (money_taken never covers).
 """
 
 from __future__ import annotations
@@ -363,12 +366,14 @@ class ZergCoach(Coach):
 
     def _supply_blocked_auto(self, snap: Snapshot) -> Line | None:
         """auto_supply on auto could not make the overlord: blocked, none coming (supply_warn)."""
-        if not self._starved(self._blocked_since, snap):
+        if self.money_short is not None or not self._starved(self._blocked_since, snap):
             return None
         return self.messages.reminder("supply_blocked"), self.hotkeys.get("OVERLORD")
 
     def _supply_soon_auto(self, snap: Snapshot) -> Line | None:
         """auto_supply on auto could not make the overlord: nearly blocked, none coming."""
-        if snap.supply_left <= 0 or not self._starved(self._short_since, snap):
+        if self.money_short is not None or snap.supply_left <= 0:
+            return None
+        if not self._starved(self._short_since, snap):
             return None
         return self.messages.reminder("supply_soon"), self.hotkeys.get("OVERLORD")

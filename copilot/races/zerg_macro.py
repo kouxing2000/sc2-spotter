@@ -267,14 +267,22 @@ class LarvaOverlords(AutoSupply):
         return self._early_now
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        if not self.needed(snap):
-            return []
         cost = self.supply.min_minerals
-        have = self.budget.left(snap, self.id)[0]
-        # Save for it (Z3): hold what there is, up to its cost, so no drone spends it first.
-        self.budget.take(snap, self.id, max(0, min(cost, have)))
-        if have < cost:
+        needed = self.needed(snap)
+        self._watch_money(snap, needed, cost)  # the coach's money_taken (Z21)
+        if not needed:
             return []
+        have = self.budget.left(snap, self.id)[0]
+        if have < cost:
+            # Save for it (Z3) only when the money is there within max_hold_s (the shared rule,
+            # Steven 2026-11-24: hold money as short as possible; Zerg's 10 s keeps the 13
+            # overlord, Z21): hold what there is, so no drone spends it first.
+            eta = (cost - have) / self.income(snap)
+            s = self.supply
+            self.budget.allow_saving(snap, self.id, s.max_hold_s <= 0 or eta <= s.max_hold_s)
+            self.budget.take(snap, self.id, max(0, have))  # refused when it may not save
+            return []
+        self.budget.take(snap, self.id, cost)  # held while no larva is free (Z19)
         free = self.larva.free(snap, self.race.townhalls, self.cfg.min_human_quiet_loops)
         if not free:
             return []
@@ -287,7 +295,18 @@ class LarvaOverlords(AutoSupply):
         return [self.request(unit.tag, reason=reason)]
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
+        super().note_human_command(tag, observed, loop)  # money you spent (money_taken)
         self.larva.note_human(tag, loop)
+
+    def income(self, snap: Snapshot) -> float:
+        """Minerals a second from the mining drones (the shared one counts this behavior's own
+        units: larva)."""
+        miners = sum(
+            1
+            for u in snap.own.values()
+            if u.type_name in DRONES and u.order is not None and u.order.ability_id in self.mining
+        )
+        return max(1, miners) * self.supply.income_per_worker_s
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:

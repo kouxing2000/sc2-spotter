@@ -81,6 +81,10 @@ macro:
     late_from_cap: 15
     # lead_s stays the shared 25 s: an overlord egg takes 18 s (unverified), but a larva may
     # not be free at once (a hatchery makes one every 11 s, unverified)
+    # Z21: save for an overlord only when its 100 is there within 10 s (shared: 4 s). The 13
+    # overlord is saved for from 13/14 with about 9 s to go (12 drones); at 4 s the 14th drone
+    # would take the money first and 14/14 would wait about 25 s instead of 13 s.
+    max_hold_s: 10.0
   auto_worker:
     label: AI-drone
 
