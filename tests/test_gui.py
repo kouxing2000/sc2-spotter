@@ -292,6 +292,13 @@ class FakeRun:
 
 
 def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
+    """Never Steven's images/ or the installed game's icon: the test's own (none by default)."""
+    options: dict[str, Any] = {
+        "images_dir": tmp_path / "images",
+        "cache_dir": tmp_path / "image-cache",
+        "game_icon": lambda: None,
+        **kw,
+    }
     return LauncherWindow(
         root,
         CFG,
@@ -299,7 +306,7 @@ def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> Launche
         maps_dir=maps_dir,
         last_path=tmp_path / "last.json",
         log_path=tmp_path / "gui.log",
-        **kw,
+        **options,
     )
 
 
@@ -429,3 +436,128 @@ def test_closing_while_a_game_runs_asks_first(
     window.close()  # "OK": it closes; the game would keep running
     with pytest.raises(Exception):  # noqa: B017 (TclError: the window is gone)
         root.winfo_exists()
+
+
+# ---------------------------------------------------------------- the look ("a bit fancy")
+
+
+def selected(window: LauncherWindow, key: str) -> list[str]:
+    return [card.race for card in window.cards[key] if card.selected]
+
+
+def test_race_cards_pick_the_race(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    window = make_window(root, maps_dir, tmp_path, start_game=lambda a, p: FakeRun(p, [None], [[]]))
+    assert selected(window, "race") == ["terran"] and selected(window, "vs") == ["zerg"]
+    window.cards["race"][3].click()  # what a mouse click on the Random card runs
+    assert window.race.get() == "random" and selected(window, "race") == ["random"]
+    assert [e.value for e in window.builds] == [DEFAULT_BUILD, NO_BUILD]  # followed the click
+    window.pick_race(window.vs, "protoss")
+    assert window.argv()[3:5] == ["--vs", "protoss"] and selected(window, "vs") == ["protoss"]
+    window.start()  # while a game runs the cards do nothing
+    assert not window.cards["race"][0].enabled
+    window.pick_race(window.race, "terran")
+    assert window.race.get() == "random"
+
+
+def test_the_map_preview_shows_the_chosen_map(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from copilot.map_preview import Preview
+
+    read: list[Path | None] = []
+
+    def fake_preview(path: Path) -> Preview | None:
+        read.append(path)
+        if path.stem == "Flat32":
+            return Preview(2, 2, bytes(range(12)), 4)
+        return None  # Simple64 here is not a real map file
+
+    monkeypatch.setattr(gui, "read_preview", fake_preview)
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.map_title.cget("text") == "Simple64"
+    assert "start locations: unknown" in str(window.map_note.cget("text"))
+    assert window.preview.find_withtag("all") and not images(window)  # "no preview"
+    pick(window.map, window.map_entries, "Flat32")
+    window.refresh_command()
+    assert window.map_title.cget("text") == "Flat32" and len(images(window)) == 1
+    assert "Maps/Melee" in str(window.map_note.cget("text"))
+    assert "4 start locations" in str(window.map_note.cget("text"))
+    pick(window.map, window.map_entries, "Simple64")
+    window.refresh_command()
+    pick(window.map, window.map_entries, "Flat32")
+    window.refresh_command()
+    assert [p.stem for p in read if p is not None] == ["Simple64", "Flat32"]  # each read once
+
+
+def images(window: LauncherWindow) -> list[Any]:
+    canvas = window.preview
+    return [i for i in canvas.find_all() if canvas.type(i) == "image"]
+
+
+def test_the_difficulty_meter_follows_the_level(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.meter.level == 2  # Medium
+    pick(window.difficulty, window.difficulties, "CheatInsane")
+    window.refresh_command()
+    assert window.meter.level == 9
+
+
+def test_colors_mix() -> None:
+    from copilot.gui_theme import mix
+
+    assert mix("#000000", "#ffffff", 0.5) == "#808080"
+    assert mix("#102030", "#102030", 0.7) == "#102030"
+
+
+# ---------------------------------------------------------------- official pictures (images/)
+
+
+def a_picture(width: int = 60, height: int = 40) -> Any:
+    from copilot.images import Picture
+
+    return Picture(width, height, bytes([200, 30, 30, 255]) * (width * height))
+
+
+def test_a_race_picture_replaces_the_drawn_emblem(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "images"
+    folder.mkdir()
+    (folder / "protoss.png").write_bytes(a_picture().png())
+    (folder / "zerg.png").write_bytes(b"not a png")  # skipped: the emblem stays
+    window = make_window(root, maps_dir, tmp_path)
+    assert set(window.race_pictures) == {"protoss"}
+    card = window.cards["race"][1]
+    assert card.race == "protoss" and card.pictures is not None
+    canvas = card.canvas
+
+    def shown() -> list[str]:
+        return [canvas.itemcget(i, "image") for i in canvas.find_all() if canvas.type(i) == "image"]
+
+    normal, faded = card.pictures
+    assert shown() == [str(normal)]
+    assert normal.width() <= int(gui.RaceCard.PICTURE[0] * window.unit)
+    window.set_inputs(False)  # a game runs: the picture fades with the card
+    assert shown() == [str(faded)]
+    assert window.cards["race"][2].pictures is None  # zerg: drawn
+
+
+def test_a_map_picture_replaces_the_minimap(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    (tmp_path / "images" / "maps").mkdir(parents=True)
+    (tmp_path / "images" / "maps" / "Simple64.png").write_bytes(a_picture(300, 200).png())
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.map_title.cget("text") == "Simple64" and len(images(window)) == 1
+    assert "picture: images/maps/Simple64.png" in str(window.map_note.cget("text"))
+    image = window.preview.itemcget(images(window)[0], "image")
+    assert root.tk.call("image", "width", image) == window.preview_size  # fitted, 3:2 kept
+    assert root.tk.call("image", "height", image) == round(window.preview_size * 2 / 3)
+
+
+def test_the_game_icon_is_the_windows_icon_and_logo(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    window = make_window(root, maps_dir, tmp_path, game_icon=lambda: a_picture(256, 256))
+    assert window.logo is not None and len(window.icons) == 3
+    assert [i.width() for i in window.icons] == [256, 64, 32]
+    plain = make_window(root, maps_dir, tmp_path)  # no game icon: the drawn one
+    assert plain.logo is None and len(plain.icons) == 1

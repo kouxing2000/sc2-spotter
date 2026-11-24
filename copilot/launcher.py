@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -75,6 +75,7 @@ class Option:
 class MapEntry:
     name: str  # what --map and maps.get take: the file name without .SC2Map
     folder: str  # the folder under Maps/ it is in ("" when directly in Maps/)
+    path: Path | None = field(default=None, compare=False)  # the file (the window's preview)
 
 
 @dataclass(frozen=True)
@@ -123,7 +124,7 @@ def installed_maps(maps_dir: Path | None) -> list[MapEntry]:
         if path.stem not in seen:
             seen.add(path.stem)
             folder = path.parent.name if path.parent != maps_dir else ""
-            out.append(MapEntry(path.stem, folder))
+            out.append(MapEntry(path.stem, folder, path))
     return out
 
 

@@ -1,0 +1,305 @@
+"""The window's look (copilot/gui.py): a dark theme for ttk, the header banner, the race cards
+and the difficulty meter, all drawn with Tk itself (no image files, no new dependency).
+
+The race emblems are simple shapes drawn here (a shield, a crystal, claw marks, a question
+mark) in each race's color, not Blizzard's artwork; a picture Steven puts in images/ (official
+art he chose, copilot/images.py) takes an emblem's place, and the header shows StarCraft II's
+own icon from his install. Sizes are in points (`unit` = pixels per point), so the window keeps
+its proportions on a scaled (Retina) display.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+BG = "#0b1724"  # the window
+PANEL = "#12243a"  # the two panels
+FIELD = "#1a3150"  # dropdowns, buttons, entries
+BORDER = "#2b4a6e"
+FG = "#e8f0f8"
+MUTED = "#8ea5be"
+ACCENT = "#3db4ff"
+ACCENT_DARK = "#1d7fc0"
+LOG_BG = "#08121c"
+LOG_FG = "#cfe3f5"
+FONT = "Segoe UI"
+
+RACE_COLORS = {"terran": "#4f93e6", "protoss": "#e9bb34", "zerg": "#b35fe0", "random": "#9fb0c2"}
+# VeryEasy ... VeryHard from green to red; the three cheating levels purple
+LEVEL_COLORS = (
+    "#3ccf6e",
+    "#78d64f",
+    "#b4da3c",
+    "#e6d23b",
+    "#efa83a",
+    "#ee7b3a",
+    "#e64a3a",
+    "#b65cf0",
+    "#9a4ee2",
+    "#7d40d2",
+)
+
+
+def mix(color: str, other: str, share: float) -> str:
+    """`color` moved `share` (0..1) of the way to `other`."""
+    a = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * share):02x}" for x, y in zip(a, b, strict=True))
+
+
+def points(root: Any) -> float:
+    """Pixels per point on this display (1.33 at 96 dpi, 2.67 at 192 dpi)."""
+    return float(root.winfo_fpixels("1p"))
+
+
+def apply_theme(root: Any) -> Any:
+    """ttk's clam theme in the dark colors above; returns the Style."""
+    from tkinter import ttk
+
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    root.configure(background=BG)
+    style.configure(
+        ".",
+        background=BG,
+        foreground=FG,
+        fieldbackground=FIELD,
+        bordercolor=BORDER,
+        lightcolor=BORDER,
+        darkcolor=BORDER,
+        troughcolor=BG,
+        selectbackground=ACCENT_DARK,
+        selectforeground="#ffffff",
+        insertcolor=FG,
+        font=(FONT, 10),
+    )
+    style.configure("Panel.TFrame", background=PANEL)
+    style.configure("TLabel", background=BG, foreground=FG)
+    style.configure("Panel.TLabel", background=PANEL, foreground=FG)
+    style.configure("Muted.TLabel", background=PANEL, foreground=MUTED)
+    style.configure("Title.TLabel", background=PANEL, foreground=FG, font=(FONT, 12, "bold"))
+    style.configure("Section.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 9, "bold"))
+    style.configure("Headline.TLabel", background=BG, foreground=FG, font=(FONT, 11, "bold"))
+    style.configure("Status.TLabel", background=BG, foreground=MUTED)
+    arrow = max(12, int(9 * points(root)))  # the clam arrow is tiny on a scaled display
+    style.configure(
+        "TCombobox",
+        arrowcolor=FG,
+        arrowsize=arrow,
+        background=FIELD,
+        lightcolor=FIELD,
+        darkcolor=FIELD,
+        padding=4,
+    )
+    style.map(
+        "TCombobox",
+        fieldbackground=[("disabled", PANEL), ("readonly", FIELD)],
+        foreground=[("disabled", MUTED), ("readonly", FG)],
+        selectbackground=[("readonly", FIELD)],
+        selectforeground=[("readonly", FG)],
+        arrowcolor=[("disabled", MUTED)],
+        background=[("active", FIELD), ("readonly", FIELD)],
+    )
+    root.option_add("*TCombobox*Listbox.background", FIELD)
+    root.option_add("*TCombobox*Listbox.foreground", FG)
+    root.option_add("*TCombobox*Listbox.selectBackground", ACCENT_DARK)
+    root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
+    root.option_add("*TCombobox*Listbox.font", (FONT, 10))
+    style.configure("TButton", background=FIELD, foreground=FG, padding=(12, 5))
+    style.map(
+        "TButton",
+        background=[("disabled", PANEL), ("pressed", ACCENT_DARK), ("active", "#24476d")],
+        foreground=[("disabled", MUTED)],
+    )
+    style.configure(
+        "Start.TButton",
+        background=ACCENT,
+        foreground="#04121f",
+        bordercolor=ACCENT,
+        font=(FONT, 13, "bold"),
+        padding=(30, 10),
+    )
+    style.map(
+        "Start.TButton",
+        background=[("disabled", BORDER), ("pressed", ACCENT_DARK), ("active", "#73cbff")],
+        foreground=[("disabled", MUTED)],
+    )
+    style.configure("TEntry", fieldbackground=FIELD, foreground=FG)
+    style.map("TEntry", fieldbackground=[("readonly", FIELD)], foreground=[("readonly", FG)])
+    style.configure(
+        "Vertical.TScrollbar",
+        background=FIELD,
+        troughcolor=LOG_BG,
+        bordercolor=LOG_BG,
+        lightcolor=FIELD,
+        darkcolor=FIELD,
+        arrowcolor=FG,
+        arrowsize=arrow,
+    )
+    style.map("Vertical.TScrollbar", background=[("active", BORDER)])
+    return style
+
+
+class Header:
+    """The banner across the top: a dark-blue gradient, the StarCraft II icon when there is
+    one (`logo`, a PhotoImage LOGO_POINTS high), the title, a line under it."""
+
+    LOGO_POINTS = 40
+
+    def __init__(self, parent: Any, unit: float, subtitle: str, logo: Any = None) -> None:
+        import tkinter as tk
+
+        self.unit, self.subtitle, self.logo = unit, subtitle, logo
+        self.canvas = tk.Canvas(parent, height=int(50 * unit), highlightthickness=0, bg=BG)
+        self.canvas.bind("<Configure>", lambda e: self.draw(e.width))
+
+    def draw(self, width: int) -> None:
+        c, u = self.canvas, self.unit
+        c.delete("all")
+        height = int(50 * u)
+        bands = 60
+        for i in range(bands):  # left to right: deep navy -> steel blue -> navy
+            share = 1 - abs(i / (bands - 1) * 2 - 1)
+            color = mix("#0d2033", "#17496f", share * 0.9)
+            c.create_rectangle(
+                i * width / bands, 0, (i + 1) * width / bands + 1, height, fill=color, width=0
+            )
+        c.create_rectangle(0, height - 2 * u, width, height, fill=ACCENT, width=0)
+        left = 16 * u
+        if self.logo is not None:
+            c.create_image(left, height / 2 - u, image=self.logo, anchor="w")
+            left += self.logo.width() + 10 * u
+        c.create_text(
+            left, 20 * u, text="SC2 COPILOT", anchor="w", fill="#ffffff", font=(FONT, 19, "bold")
+        )
+        c.create_text(
+            left + u, 37 * u, text=self.subtitle, anchor="w", fill="#a9c7e4", font=(FONT, 10)
+        )
+
+
+class RaceCard:
+    """One clickable race tile: its emblem (or `pictures`: Steven's image as PhotoImages, as
+    it is and faded for a disabled card) and its name; the chosen one has a bright border."""
+
+    WIDTH, HEIGHT = 62, 56  # points
+    PICTURE = (44, 32)  # points: the box a picture is fitted to
+
+    def __init__(
+        self,
+        parent: Any,
+        race: str,
+        unit: float,
+        on_click: Callable[[str], None],
+        pictures: tuple[Any, Any] | None = None,
+    ):
+        import tkinter as tk
+
+        self.race, self.unit, self.pictures = race, unit, pictures
+        self.selected, self.enabled, self.hover = False, True, False
+        self.canvas = tk.Canvas(
+            parent,
+            width=int(self.WIDTH * unit),
+            height=int(self.HEIGHT * unit),
+            highlightthickness=0,
+            bg=PANEL,
+            cursor="hand2",
+        )
+        self.on_click = on_click
+        self.canvas.bind("<Button-1>", lambda _e: self.click())
+        self.canvas.bind("<Enter>", lambda _e: self._hover(True))
+        self.canvas.bind("<Leave>", lambda _e: self._hover(False))
+        self.draw()
+
+    def click(self) -> None:
+        self.on_click(self.race)
+
+    def _hover(self, on: bool) -> None:
+        self.hover = on
+        self.draw()
+
+    def set(self, selected: bool, enabled: bool) -> None:
+        self.selected, self.enabled = selected, enabled
+        self.canvas.configure(cursor="hand2" if enabled else "arrow")
+        self.draw()
+
+    def draw(self) -> None:
+        c, u = self.canvas, self.unit
+        c.delete("all")
+        w, h = self.WIDTH * u, self.HEIGHT * u
+        color = RACE_COLORS[self.race]
+        if not self.enabled:
+            color = mix(color, PANEL, 0.55)
+        fill = mix(PANEL, color, 0.22) if self.selected else FIELD
+        if self.hover and self.enabled and not self.selected:
+            fill = mix(FIELD, color, 0.12)
+        outline = color if self.selected else BORDER
+        thick = 2.5 * u if self.selected else 1 * u
+        c.create_rectangle(
+            thick, thick, w - thick, h - thick, fill=fill, outline=outline, width=thick
+        )
+        if self.pictures is not None:
+            image = self.pictures[0] if self.enabled else self.pictures[1]
+            c.create_image(w / 2, h * 0.40, image=image)
+        else:
+            emblem(c, self.race, w / 2, h * 0.42, h * 0.22, color, fill)
+        name_color = FG if self.selected and self.enabled else MUTED
+        weight = "bold" if self.selected else "normal"
+        c.create_text(
+            w / 2, h * 0.82, text=self.race.capitalize(), fill=name_color, font=(FONT, 10, weight)
+        )
+
+
+def emblem(c: Any, race: str, x: float, y: float, r: float, color: str, back: str) -> None:
+    """Simple shapes drawn for each race (not the game's logos)."""
+    light = mix(color, "#ffffff", 0.55)
+    if race == "terran":  # a shield with two bars
+        c.create_polygon(
+            x - r, y - r * 0.85, x + r, y - r * 0.85, x + r * 0.85, y + r * 0.35, x, y + r,
+            x - r * 0.85, y + r * 0.35, fill=color, outline=light, width=max(1, r * 0.08),
+        )  # fmt: skip
+        for dy in (-0.38, 0.02):
+            c.create_rectangle(
+                x - r * 0.55, y + r * dy, x + r * 0.55, y + r * (dy + 0.2), fill=back, width=0
+            )
+    elif race == "protoss":  # a crystal
+        c.create_polygon(
+            x, y - r * 1.05, x + r * 0.75, y, x, y + r * 1.05, x - r * 0.75, y,
+            fill=color, outline=light, width=max(1, r * 0.08),
+        )  # fmt: skip
+        c.create_polygon(
+            x, y - r * 0.5, x + r * 0.33, y, x, y + r * 0.5, x - r * 0.33, y, fill=light, width=0
+        )
+    elif race == "zerg":  # three claw marks
+        for dx in (-0.6, 0.0, 0.6):
+            x0 = x + r * dx - r * 0.2
+            c.create_line(
+                x0, y - r, x0 + r * 0.42, y - r * 0.1, x0 + r * 0.18, y + r,
+                fill=color, width=r * 0.26, smooth=True, capstyle="round",
+            )  # fmt: skip
+    else:  # random: a question mark in a ring
+        c.create_oval(x - r, y - r, x + r, y + r, outline=color, width=max(2, r * 0.14))
+        c.create_text(x, y, text="?", fill=color, font=(FONT, max(8, int(r / 1.1)), "bold"))
+
+
+class LevelMeter:
+    """Ten segments, one a difficulty level, lit up to the chosen one."""
+
+    def __init__(self, parent: Any, unit: float) -> None:
+        import tkinter as tk
+
+        self.unit = unit
+        self.canvas = tk.Canvas(
+            parent, width=int(10 * 9 * unit), height=int(12 * unit), highlightthickness=0, bg=PANEL
+        )
+        self.level = 0
+
+    def set(self, level: int) -> None:
+        """`level`: 0 (VeryEasy) .. 9 (CheatInsane)."""
+        self.level = level
+        c, u = self.canvas, self.unit
+        c.delete("all")
+        for i, color in enumerate(LEVEL_COLORS):
+            fill = color if i <= level else mix(FIELD, color, 0.12)
+            x = i * 9 * u
+            c.create_rectangle(x, 2 * u, x + 7 * u, 10 * u, fill=fill, width=0)

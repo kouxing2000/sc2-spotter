@@ -615,7 +615,12 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 
 1. 双击 “SC2 Copilot”。应该只出现一个窗口（标题 SC2 Copilot），**没有**黑色的命令行窗口。第一次打开要几秒。
 2. 看窗口里的默认值：上一局的选择（和 `start.cmd` 共用 `runs\start-last.json`）。
-3. 换一下 “Your race” 或 “Computer”：Coach build 的列表跟着变，第一项是这个对阵的默认 build，下面一行灰字是它的说明；选 `random` 时只剩 default 和 none。
+3. 点一下 “YOUR RACE” 或 “COMPUTER” 下面的种族卡片：选中的卡片换成那个种族的颜色和边框；Coach build 的列表跟着变，第一项是这个对阵的默认 build，下面一行灰字是它的说明；选 Random 时只剩 default 和 none。
+   - 右边 “MAP”：换一张图，上面的小地图跟着换（Simple64 是蓝色的两块高地，Flat 系列是一块平地），下面写着文件夹和出生点个数（Empty128 写着没有出生点）。
+   - Difficulty 旁边的色块：选 Hard 亮到橙色，选 CheatInsane 全亮。
+   - 看起来怎么样（颜色、字的大小、窗口在屏幕上放不放得下），告诉 Claude。
+   - 标题栏、任务栏和顶上横幅左边应该是星际争霸 II 的图标。
+   - 官方图片（可选）：照 `images\README.md` 放几张 PNG（例如 `images\zerg.png`、`images\maps\Simple64.png`），重新打开窗口：对应的卡片和地图预览换成你的图片；游戏进行中卡片上的图片变淡。放一个不是 PNG 的文件（例如改了扩展名的 JPG）：窗口照样打开，那一项还是原来的图案。
 4. “Same as” 那一行是等价的命令，“Copy” 能复制。
 5. 按 **Start game**：
    - 按钮和选项变灰，状态行显示 `[copilot] ...` 的最新一行（random 时是 `SC2 gave you <种族>; build: <key>`）；
