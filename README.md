@@ -41,10 +41,10 @@ uv run copilot gui --shortcut
 
 窗口里每一项都有默认值（上一局的选择，第一次是配置里的）：
 
-1. **你的种族**、**电脑**：terran / protoss / zerg / random（random：游戏开始时由 SC2 随机给）
-2. **难度**：VeryEasy、Easy、Medium、MediumHard、Hard、Harder、VeryHard，以及作弊的 CheatVision（全图视野）、CheatMoney（额外收入）、CheatInsane（两样都有，还更快）
+1. **你的种族**、**电脑**：点一张种族卡片，terran / protoss / zerg / random（random：游戏开始时由 SC2 随机给）
+2. **难度**（旁边一排色块，越往右越难，紫色是作弊的三档）：VeryEasy、Easy、Medium、MediumHard、Hard、Harder、VeryHard，以及作弊的 CheatVision（全图视野）、CheatMoney（额外收入）、CheatInsane（两样都有，还更快）
 3. **电脑的打法**（Computer's style）：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）
-4. **地图**：`Maps` 里实际装了的地图
+4. **地图**：`Maps` 里实际装了的地图；右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点
 5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
 
 下面的 “Same as” 是等价的 `copilot play` 命令，“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
@@ -55,6 +55,8 @@ uv run copilot gui --shortcut
 - 游戏进行中关掉这个窗口，游戏照样打下去。
 
 选择记在 `runs\start-last.json`，和下面的命令行菜单共用。
+
+**换成官方图片**：把 PNG 放进仓库里的 [`images\`](images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。窗口和任务栏的图标、标题栏左边的图标是星际争霸 II 自己的，直接从装好的 `StarCraft II.exe` 里读。
 
 **喜欢命令行的**：双击仓库根目录的 [`start.cmd`](start.cmd)，或在 PowerShell 里运行 `uv run copilot start`，是同样的六个问题，一项一项问，回车就是默认，编号或名字都行，`q` 退出；有上一局时**回车一下就按上一局再开一局**，`c` 重新选。对局结束后窗口不会自动关，方便看赛后摘要。
 

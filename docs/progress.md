@@ -2503,3 +2503,34 @@ Steven 对主会话说过：
 - 快捷方式还没做：要在 Steven 用的仓库目录里运行一次 `uv run copilot gui --shortcut`（`try-all` 有了这个提交以后）。
 - 有人玩、realtime 的一整局还没从窗口里打过；鼠标侧键在“窗口开的游戏”里还没按过（游戏进程和 `copilot play` 是同一个命令，只是没有可见的控制台）。
 - 窗口里没有“停止”按钮：停一局要在 SC2 里退出（F10），或关掉 SC2 窗口。
+
+
+### 开局窗口：换了样子，加了地图预览（2026-11-23）
+
+- Steven："is there any way to make the ui a bit fancy, let add some images previews?"
+- 还是不加依赖：
+  - `.SC2Map` 是 MPQ 压缩包，burnysc2 本来就依赖 `mpyq`，用它读包里的 `Minimap.tga`（编辑器存的小地图）和 `Objects`（数 `Type="StartLoc"` 的个数）。
+  - Tk 不认 TGA，`copilot/map_preview.py` 自己解码（真彩色和它的 RLE 形式，24/32 位，两种行序），转成 Tk 认的 PPM；放大用 numpy（burnysc2 也依赖它）做双线性插值，64x64 的小地图放大六倍也不发虚、不出方块。读一张图 1–16 ms，每张只读一次。
+  - 这里的 9 张 Melee 图：小地图 32x32 到 128x128、24 位、从上往下；出生点 Flat32/Simple* 是 2 个，Flat48/64/96/128 是 4 个，Empty128 是 0 个。
+- 新样子（`copilot/gui_theme.py`）：
+  - 深色主题（ttk 的 clam，改了颜色）、顶上一条渐变的标题栏；
+  - 种族换成可以点的卡片，图案是这里画的简单图形（盾牌、水晶、爪痕、问号），用各种族的颜色，不是暴雪的标志；
+  - 难度旁边一排色块（绿到红，作弊的三档是紫色）；
+  - 右边的 MAP 面板：小地图、名字、文件夹、出生点个数；
+  - START GAME 用亮蓝色的大按钮。
+  - 游戏进行中卡片和选项都变暗、点了没反应。
+- 没做的：在小地图上标出生点。Melee 图上量出来是“一个像素一格、以地图中心对齐”（`MapInfo` 里有地图的宽高，例如 Simple64 是 88x96），但手上没有天梯图，验证不了天梯图是不是也这样，所以先不画，免得标错。
+- 测试：`tests/test_map_preview.py` 13 个（各种 TGA、放大、出生点、不是地图的文件、装了的 Simple64）；`tests/test_gui.py` 加了 4 个（点卡片、预览跟着地图换并且每张只读一次、难度色块、配色）。pytest 一共 741 个，全部通过；ruff、mypy 都通过。
+- 截图看过三种状态：默认、random 对 protoss 的 CheatInsane 加 Flat96、游戏进行中。屏幕是 1440x900（200% 缩放），窗口约 850x790，放得下。
+
+
+### 开局窗口：官方图片的文件夹、星际争霸 II 的图标（2026-11-23）
+
+- Steven 问能不能用官方图片。查了：装好的游戏里，除了 `StarCraft II.exe` 的图标，没有一张单独的图片文件；种族标志、头像、载入画面都打包在 `SC2Data`（32 GB，暴雪的 CASC 格式）里。要拿出来得另装解包工具，而且从游戏里提取素材很可能和暴雪的许可条款冲突，所以没这样做。地图预览本来就是官方的（地图文件里自带的小地图）。Steven 选了：加一个放自己图片的文件夹，再用游戏的图标（"yes, add the images folder and the icon"）。
+- 做了（`copilot/images.py`，还是不加依赖）：
+  - `images/`：`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps/<地图名>.png` 换掉那张图的小地图（地图说明里多一行 `picture: images/maps/...`）。`.gitignore` 只留 `images/README.md`，放进去的图片不进仓库。
+  - PNG 自己读写：zlib 解压，五种过滤（Sub、Up 用 numpy，Average、Paeth 逐字节），灰度、RGB、调色板（1/2/4/8 位，带 tRNS 透明）、灰度加透明、RGBA、16 位（取高字节）；隔行扫描的 PNG 不读。缩小先按整数倍取平均、再双线性，颜色按透明度加权，透明背景的图标边缘不会发黑。缩好的图存在 `runs/image-cache/`（按路径、大小、修改时间），大图只解一次。读不了的文件跳过，照样画原来的图案。
+  - 游戏图标：用 Windows 的 `PrivateExtractIconsW` 从 `StarCraft II.exe`（preflight 找到的安装目录）取 256x256 带透明的图标，用作窗口和任务栏图标（256、64、32 三种大小），横幅左边也放一个。取一次 7–11 ms。没有透明通道的老式图标用它的遮罩；在这台机器上量过，64 和 128 像素的版本是 Windows 从 256 缩出来的，透明度最高 254，照样算有透明。
+  - Tk 8.6 直接读 PNG（带透明），所以图片都转成 PNG 交给 Tk。第一次忘了 PNG 结尾的 `IEND` 块，自己的读取不在意，Tk 报 “unexpected end of image data”，补上了。
+- 测试：`tests/test_images.py` 15 个（五种过滤、各种颜色类型、调色板透明、16 位、读不了的、来回一遍、缩小不发黑、缓存、Windows 取图标）；`tests/test_gui.py` 加了 3 个（种族图片换掉图案、游戏中变淡；地图图片换掉小地图、比例不变；游戏图标用作窗口图标和横幅）。窗口的测试都用临时文件夹和假的图标，不读 Steven 的 `images/` 和装好的游戏。pytest 一共 759 个，全部通过；ruff、mypy 都通过。
+- 截图看过：标题栏和横幅里是星际争霸 II 的图标；在一个临时的图片文件夹里放了游戏图标当 `random.png`，Random 卡片上显示它。仓库的 `images/` 里没有放任何暴雪的图片。

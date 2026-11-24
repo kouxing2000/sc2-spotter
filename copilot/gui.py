@@ -2,9 +2,11 @@
 this cmd, can you make it a real ui for me"). Tkinter from the standard library: no new
 dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
 
-  your race / computer's race   radio buttons: terran, protoss, zerg, random
-  difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild)
-  map                           dropdown of the installed maps (copilot.launcher.installed_maps)
+  your race / computer's race   race cards: terran, protoss, zerg, random (copilot/gui_theme.py)
+  difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild); a meter for the level
+  map                           dropdown of the installed maps (copilot.launcher.installed_maps),
+                                with the map's own minimap and its start locations
+                                (copilot/map_preview.py)
   coach build                   dropdown: the matchup's first, then the race's builds with their
                                 one-line descriptions, then none
   Start                         runs `copilot play ...` (the line shown under it)
@@ -25,6 +27,7 @@ window; the game process gets a hidden one, which the voice's PowerShell inherit
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import shutil
@@ -37,6 +40,29 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.config import REPO_ROOT
+from copilot.gui_theme import (
+    BORDER,
+    FIELD,
+    LOG_BG,
+    LOG_FG,
+    MUTED,
+    Header,
+    LevelMeter,
+    RaceCard,
+    apply_theme,
+    points,
+)
+from copilot.images import (
+    CACHE_DIR,
+    IMAGES_DIR,
+    Picture,
+    exe_icon,
+    fitted,
+    game_exe,
+    map_file,
+    photo,
+    race_file,
+)
 from copilot.launcher import (
     AI_BUILDS,
     DIFFICULTIES,
@@ -53,6 +79,7 @@ from copilot.launcher import (
     load_last,
     save_last,
 )
+from copilot.map_preview import players_text, read_preview
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -85,6 +112,7 @@ def tidy(line: str) -> str:
 
 TITLE = "SC2 Copilot"
 WRAP_START = 400  # pixels
+PREVIEW_POINTS = 150  # the map preview's side
 
 
 def window_icon(tk_module: Any) -> Any:
@@ -287,11 +315,17 @@ class LauncherWindow:
         log_path: Path = GUI_LOG,
         start_game: Callable[[Sequence[str], Path], Running] = GameRun,
         open_path: Callable[[Path], None] | None = None,
+        images_dir: Path = IMAGES_DIR,
+        cache_dir: Path = CACHE_DIR,
+        game_icon: Callable[[], Picture | None] | None = None,
     ) -> None:
+        """`images_dir`: Steven's pictures (copilot/images.py); `game_icon`: the StarCraft II
+        icon (default: from StarCraft II.exe in the install)."""
         import tkinter as tk
         from tkinter import ttk
 
         self.root, self.cfg, self.library = root, cfg, library
+        self.images_dir, self.cache_dir = images_dir, cache_dir
         self.maps_dir, self.config, self.last_path, self.log_path = (
             maps_dir,
             config,
@@ -306,89 +340,168 @@ class LauncherWindow:
         first = initial_choices(cfg, self.maps, library, load_last(last_path))
 
         root.title(TITLE)
-        root.minsize(720, 560)
-        self.icon = window_icon(tk)  # kept: Tk drops an image nobody refers to
-        root.iconphoto(True, self.icon)
-        outer = ttk.Frame(root, padding=12)
+        apply_theme(root)
+        u = self.unit = points(root)
+        # Tk drops an image nobody refers to: every PhotoImage shown is kept on self
+        sc2 = (game_icon or (lambda: exe_icon(game_exe())))()
+        if sc2 is not None:  # StarCraft II's own icon: the window, the taskbar, the header
+            self.icons = [photo(tk, sc2.fit(n)) for n in (256, 64, 32)]
+            self.logo: Any = photo(tk, sc2.fit(int(Header.LOGO_POINTS * u)))
+        else:
+            self.icons, self.logo = [window_icon(tk)], None
+        root.iconphoto(True, *self.icons)
+        self.previews: dict[str, Any] = {}  # map name -> PhotoImage (or None: no preview)
+        outer = ttk.Frame(root, padding=(0, 0, 0, int(8 * u)))
         outer.grid(sticky="nsew")
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
-        outer.rowconfigure(3, weight=1)
+        outer.rowconfigure(5, weight=1)
+        pad = int(10 * u)
 
-        game = ttk.LabelFrame(outer, text="Game", padding=10)
-        game.grid(row=0, column=0, sticky="ew")
-        game.columnconfigure(1, weight=1)
+        header = Header(
+            outer, u, "A game against the computer, with the copilot playing beside you", self.logo
+        )
+        header.canvas.grid(row=0, column=0, sticky="ew")
+
+        body = ttk.Frame(outer, padding=(pad, pad, pad, 0))
+        body.grid(row=1, column=0, sticky="ew")
+        body.columnconfigure(0, weight=1)
+        left = ttk.Frame(body, style="Panel.TFrame", padding=pad)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
+        left.columnconfigure(1, weight=1)
+        right = ttk.Frame(body, style="Panel.TFrame", padding=pad)
+        right.grid(row=0, column=1, sticky="nsew")
+
+        # your race / the computer's: a card each (Steven's picture of the race when he has one)
+        self.race_pictures: dict[str, tuple[Any, Any]] = {}
+        box = (int(RaceCard.PICTURE[0] * u), int(RaceCard.PICTURE[1] * u))
+        for race in RACES:
+            picture = fitted(race_file(race, images_dir), *box, cache=cache_dir)
+            if picture is not None:
+                self.race_pictures[race] = (photo(tk, picture), photo(tk, picture.faded(0.6)))
         self.race = tk.StringVar(value=first.race)
         self.vs = tk.StringVar(value=first.vs)
+        self.cards: dict[str, list[RaceCard]] = {}
+        self.cards_enabled = True
         self.inputs: list[Any] = []
-        for row, (label, var) in enumerate((("Your race", self.race), ("Computer", self.vs))):
-            ttk.Label(game, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=3)
-            buttons = ttk.Frame(game)
-            buttons.grid(row=row, column=1, sticky="w")
-            for race in RACES:
-                b = ttk.Radiobutton(
-                    buttons, text=race, value=race, variable=var, command=self.refresh_builds
+        for row, (title, key, var) in enumerate(
+            (("YOUR RACE", "race", self.race), ("COMPUTER", "vs", self.vs))
+        ):
+            ttk.Label(left, text=title, style="Section.TLabel").grid(
+                row=row * 2, column=0, columnspan=3, sticky="w", pady=(0 if row == 0 else pad, 2)
+            )
+            strip = ttk.Frame(left, style="Panel.TFrame")
+            strip.grid(row=row * 2 + 1, column=0, columnspan=3, sticky="w")
+            self.cards[key] = []
+            for i, race in enumerate(RACES):
+                card = RaceCard(
+                    strip,
+                    race,
+                    u,
+                    functools.partial(self.pick_race, var),
+                    self.race_pictures.get(race),
                 )
-                b.pack(side="left", padx=(0, 14))
-                self.inputs.append(b)
+                card.canvas.grid(row=0, column=i, padx=(0, int(6 * u)))
+                self.cards[key].append(card)
 
         self.difficulties = named(DIFFICULTIES)
         self.styles = named(AI_BUILDS)
         self.map_entries = map_items(self.maps, first.map)
         self.builds = build_items(first.race, first.vs, library, cfg)
-        self.difficulty = self._dropdown(game, 2, "Difficulty", self.difficulties, first.difficulty)
-        self.style = self._dropdown(game, 3, "Computer's style", self.styles, first.ai_build)
-        self.map = self._dropdown(game, 4, "Map", self.map_entries, first.map)
-        self.build = self._dropdown(game, 5, "Coach build", self.builds, first.build)
-        self.build_note = ttk.Label(game, foreground="#555555")
-        self.build_note.grid(row=6, column=1, sticky="ew", pady=(0, 6))
+        ttk.Frame(left, style="Panel.TFrame", height=pad).grid(row=4, column=0)
+        self.difficulty = self._dropdown(left, 5, "Difficulty", self.difficulties, first.difficulty)
+        self.meter = LevelMeter(left, u)
+        self.meter.canvas.grid(row=5, column=2, sticky="w", padx=(int(8 * u), 0))
+        self.style = self._dropdown(left, 6, "Computer's style", self.styles, first.ai_build)
+        self.build = self._dropdown(left, 7, "Coach build", self.builds, first.build)
+        self.build_note = ttk.Label(left, style="Muted.TLabel")
+        self.build_note.grid(row=8, column=1, columnspan=2, sticky="ew", pady=(2, 0))
         wrap_to(self.build, self.build_note)  # wraplength is pixels: follow the dropdown's width
 
-        ttk.Label(game, text="Same as").grid(row=7, column=0, sticky="w", padx=(0, 12))
-        command_row = ttk.Frame(game)
-        command_row.grid(row=7, column=1, sticky="ew")
-        command_row.columnconfigure(0, weight=1)
+        # the map: its own minimap, its name, its start locations
+        ttk.Label(right, text="MAP", style="Section.TLabel").grid(row=0, column=0, sticky="w")
+        self.preview_size = int(PREVIEW_POINTS * u)
+        self.preview = tk.Canvas(
+            right,
+            width=self.preview_size,
+            height=self.preview_size,
+            highlightthickness=0,
+            bg=FIELD,
+        )
+        self.preview.grid(row=1, column=0, pady=(2, int(6 * u)))
+        self.map = ttk.Combobox(
+            right, state="readonly", width=22, values=[e.text for e in self.map_entries]
+        )
+        self.map.current(index_of(self.map_entries, first.map))
+        self.map.grid(row=2, column=0, sticky="ew")
+        self.map.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
+        self.inputs.append(self.map)
+        self.map_title = ttk.Label(right, style="Title.TLabel")
+        self.map_title.grid(row=3, column=0, sticky="w", pady=(int(6 * u), 0))
+        self.map_note = ttk.Label(right, style="Muted.TLabel")
+        self.map_note.grid(row=4, column=0, sticky="w")
+        wrap_to(self.map, self.map_note)
+
+        # the same game as a command, and Start
+        command_row = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
+        command_row.grid(row=2, column=0, sticky="ew")
+        command_row.columnconfigure(1, weight=1)
+        ttk.Label(command_row, text="Same as", foreground=MUTED).grid(
+            row=0, column=0, padx=(0, int(8 * u))
+        )
         self.command = tk.StringVar()
         ttk.Entry(command_row, textvariable=self.command, state="readonly").grid(
-            row=0, column=0, sticky="ew"
+            row=0, column=1, sticky="ew"
         )
         ttk.Button(command_row, text="Copy", command=self.copy_command).grid(
-            row=0, column=1, padx=(6, 0)
+            row=0, column=2, padx=(6, 0)
         )
 
-        start_row = ttk.Frame(outer, padding=(0, 10, 0, 4))
-        start_row.grid(row=1, column=0, sticky="ew")
+        start_row = ttk.Frame(outer, padding=(pad, int(10 * u), pad, 0))
+        start_row.grid(row=3, column=0, sticky="ew")
         start_row.columnconfigure(1, weight=1)
-        ttk.Style(root).configure("Start.TButton", font=("Segoe UI", 11, "bold"), padding=8)
         self.start_button: Any = ttk.Button(
-            start_row, text="Start game", style="Start.TButton", command=self.start
+            start_row, text="START GAME", style="Start.TButton", command=self.start
         )
-        self.start_button.grid(row=0, column=0, sticky="w", padx=(0, 12))
+        self.start_button.grid(row=0, column=0, sticky="w", padx=(0, int(12 * u)))
         self.status = tk.StringVar()
-        status = ttk.Label(start_row, textvariable=self.status)
+        status = ttk.Label(start_row, textvariable=self.status, style="Status.TLabel")
         status.grid(row=0, column=1, sticky="ew")
-        wrap_to(start_row, status, less=200)
+        wrap_to(start_row, status, less=int(150 * u))
 
         self.headline = tk.StringVar(
             value="StarCraft II opens in its own window. To stop a game, leave it from SC2's "
             "menu (F10)."
         )
-        headline = ttk.Label(outer, textvariable=self.headline, font=("Segoe UI", 10, "bold"))
-        headline.grid(row=2, column=0, sticky="ew", pady=(4, 4))
-        wrap_to(outer, headline)
-        log_frame = ttk.Frame(outer)
-        log_frame.grid(row=3, column=0, sticky="nsew")
+        headline = ttk.Label(outer, textvariable=self.headline, style="Headline.TLabel")
+        headline.grid(row=4, column=0, sticky="ew", padx=pad, pady=(int(8 * u), int(4 * u)))
+        wrap_to(outer, headline, less=2 * pad)
+        log_frame = ttk.Frame(outer, padding=(pad, 0))
+        log_frame.grid(row=5, column=0, sticky="nsew")
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
-        self.log = tk.Text(log_frame, height=12, wrap="word", font=("Consolas", 9))
+        self.log = tk.Text(
+            log_frame,
+            height=7,
+            wrap="word",
+            font=("Consolas", 9),
+            bg=LOG_BG,
+            fg=LOG_FG,
+            insertbackground=LOG_FG,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            padx=int(6 * u),
+            pady=int(4 * u),
+        )
         self.log.grid(row=0, column=0, sticky="nsew")
         scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
         scroll.grid(row=0, column=1, sticky="ns")
         self.log.configure(yscrollcommand=scroll.set, state="disabled")
 
-        actions = ttk.Frame(outer, padding=(0, 8, 0, 0))
-        actions.grid(row=4, column=0, sticky="ew")
+        actions = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
+        actions.grid(row=6, column=0, sticky="ew")
         self.summary_button = ttk.Button(
             actions, text="Open summary", command=self.open_summary, state="disabled"
         )
@@ -400,7 +513,7 @@ class LauncherWindow:
         ttk.Button(actions, text="Open log", command=self.open_log).pack(side="left")
 
         for var in (self.race, self.vs):
-            var.trace_add("write", lambda *_: self.refresh_command())
+            var.trace_add("write", lambda *_: self.refresh_builds())
         self.refresh_builds()
         if not self.maps:
             self.status.set("No maps found in the StarCraft II Maps folder: README section 6.")
@@ -409,8 +522,10 @@ class LauncherWindow:
     def _dropdown(self, parent: Any, row: int, label: str, entries: list[Item], value: str) -> Any:
         from tkinter import ttk
 
-        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=3)
-        box = ttk.Combobox(parent, state="readonly", width=64, values=[e.text for e in entries])
+        ttk.Label(parent, text=label, style="Panel.TLabel").grid(
+            row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3
+        )
+        box = ttk.Combobox(parent, state="readonly", width=44, values=[e.text for e in entries])
         box.current(index_of(entries, value))
         box.grid(row=row, column=1, sticky="ew", pady=3)
         box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
@@ -432,25 +547,80 @@ class LauncherWindow:
     def argv(self) -> list[str]:
         return self.choices().play_argv(self.config)
 
+    def pick_race(self, var: Any, race: str) -> None:
+        """A race card was clicked (nothing while a game runs)."""
+        if self.cards_enabled and var.get() != race:
+            var.set(race)  # its trace refreshes the builds and the cards
+
+    def refresh_cards(self) -> None:
+        for key, var in (("race", self.race), ("vs", self.vs)):
+            for card in self.cards[key]:
+                card.set(card.race == var.get(), self.cards_enabled)
+
     def refresh_builds(self) -> None:
         """The build list follows the matchup; the chosen build stays when it is still offered."""
         current = self.builds[max(self.build.current(), 0)].value
         self.builds = build_items(self.race.get(), self.vs.get(), self.library, self.cfg)
         self.build.configure(values=[e.text for e in self.builds])
         self.build.current(index_of(self.builds, current))
+        self.refresh_cards()
         self.refresh_command()
 
     def refresh_command(self) -> None:
         build = self.builds[max(self.build.current(), 0)]
         note = build.text.split("  -  ", 1)[-1] if "  -  " in build.text else ""
         self.build_note.configure(text=note)
+        self.meter.set(max(self.difficulty.current(), 0))
+        self.refresh_map()
         self.command.set(command_line(self.argv()))
+
+    def refresh_map(self) -> None:
+        """The chosen map's minimap (read once, then kept), its name and start locations."""
+        entry = self.map_entries[max(self.map.current(), 0)]
+        found = next((m for m in self.maps if m.name == entry.value), None)
+        if entry.value not in self.previews:
+            self.previews[entry.value] = self._preview_image(
+                entry.value, found.path if found else None
+            )
+        image, starts = self.previews[entry.value]
+        c, size = self.preview, self.preview_size
+        c.delete("all")
+        if image is not None:
+            c.create_image(size // 2, size // 2, image=image)
+        else:
+            c.create_text(size // 2, size // 2, text="no preview", fill=MUTED)
+        c.create_rectangle(1, 1, size - 1, size - 1, outline=BORDER)
+        self.map_title.configure(text=entry.value)
+        where = f"Maps/{found.folder}" if found and found.folder else "Maps"
+        if found is None:
+            where = "not installed: README section 6"
+        note = f"{where}\n{players_text(starts)}"
+        if map_file(entry.value, self.images_dir).is_file():
+            note += f"\npicture: images/maps/{entry.value}.png"
+        self.map_note.configure(text=note)
+
+    def _preview_image(self, name: str, path: Path | None) -> tuple[Any, int | None]:
+        """images/maps/<name>.png when Steven has one, else the map's own minimap; and the
+        map's start locations."""
+        import tkinter as tk
+
+        preview = read_preview(path) if path is not None else None
+        starts = preview.start_locations if preview is not None else None
+        own = fitted(map_file(name, self.images_dir), self.preview_size, cache=self.cache_dir)
+        if own is not None:
+            return photo(tk, own), starts
+        if preview is None:
+            return None, starts
+        image = preview.fit(self.preview_size)
+        return tk.PhotoImage(data=image.ppm(), format="PPM"), starts
 
     # ------------------------------------------------------------ a game
 
     def set_inputs(self, enabled: bool) -> None:
         for widget in (*self.inputs, self.start_button):
             widget.state(["!disabled"] if enabled else ["disabled"])  # dropdowns stay readonly
+        self.cards_enabled = enabled
+        self.refresh_cards()
 
     def start(self) -> None:
         if self.running is not None:
