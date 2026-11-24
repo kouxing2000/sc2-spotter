@@ -358,3 +358,28 @@ def test_the_supply_building_is_left_to_auto_supply_on_auto(tmp_path: Path) -> N
         r.text for r in coach.step(snap(own, 0.0), "remind", "auto") if r.rule == "build_prereq"
     ]
     assert said == ["先造水晶塔，传送门要用"]  # auto_supply only reminds: say it
+
+
+COUNT_WORDS = {"两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+
+@pytest.mark.parametrize("build", BUILDS, ids=[f"{b.race}-{b.key}" for b in BUILDS])
+def test_a_step_that_says_how_many_has_that_many_steps(build: BuildOrder) -> None:
+    """ "四只蟑螂" is four ROACH steps at that supply, so the coach waits for four (the audit
+    2026-11-23 found eight steps that said a count and counted one). "第三个" is not a count."""
+    import re
+
+    messages = load_messages(race=build.race)
+    for step in build.steps:
+        m = re.search(r"(?<!第)([两三四五六七八九十])(只|个)(.*)$", step.say)
+        if m is None:
+            continue
+        after = m.group(3)
+        if after and not after.startswith(messages.unit_name(step.item)):
+            continue  # a count of something else: "出两个恶火" on a reactor step
+        run = 1
+        for s in build.steps[step.index + 1 :]:
+            if s.item != step.item or (s.supply, s.time_s) != (step.supply, step.time_s):
+                break
+            run += 1
+        assert run == COUNT_WORDS[m.group(1)], (step.index + 1, step.say, run)
