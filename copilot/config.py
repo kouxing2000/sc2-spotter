@@ -20,7 +20,7 @@ from pydantic import (
     model_validator,
 )
 from sc2.constants import FakeEffectID
-from sc2.data import Difficulty, Race
+from sc2.data import AIBuild, Difficulty, Race
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
@@ -29,7 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO_ROOT / "config" / "default.yaml"
 RACES_DIR = REPO_ROOT / "config" / "races"  # <race>.yaml: RaceConfig, below
 RACE_NAMES = ("terran", "protoss", "zerg")
-OPPONENT_NAMES = (*RACE_NAMES, "random")
+RANDOM = "random"  # game.race / opponent race: SC2 picks one of RACE_NAMES when the game starts
+OPPONENT_NAMES = (*RACE_NAMES, RANDOM)
 LOOPS_PER_SECOND = 22.4
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
@@ -70,6 +71,9 @@ class _Strict(BaseModel):
 class OpponentConfig(_Strict):
     race: str = "zerg"
     difficulty: str = "Medium"
+    # The computer's style: burnysc2's AIBuild (Computer(..., ai_build=...)); RandomBuild lets
+    # the AI pick one of the others each game.
+    ai_build: str = "RandomBuild"
 
     @field_validator("race")
     @classmethod
@@ -83,6 +87,13 @@ class OpponentConfig(_Strict):
     def _difficulty(cls, v: str) -> str:
         if v not in Difficulty.__members__:
             raise ValueError(f"unknown difficulty {v!r}; one of {list(Difficulty.__members__)}")
+        return v
+
+    @field_validator("ai_build")
+    @classmethod
+    def _ai_build(cls, v: str) -> str:
+        if v not in AIBuild.__members__:
+            raise ValueError(f"unknown ai_build {v!r}; one of {list(AIBuild.__members__)}")
         return v
 
 

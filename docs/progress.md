@@ -2380,3 +2380,65 @@ Steven 对主会话说过：
 - **人族开局卡人口 6–7 秒**：要不要改开局造补给站的时间，等 Steven 定。
 - autotest 这次只跑了 `--fast`；realtime 的 p95 只在人族校准时量过（1.6–1.9 ms）。
 - 这个分支还没推。主会话说 Steven 批准了推送（"Yes, push it"），由主会话来推。
+
+
+## 开局菜单、随机种族、电脑的打法（2026-11-23）
+
+- Steven 觉得 `copilot play --race R --vs R --difficulty D --map NAME [--build KEY]` 记不住，问：怎么开一局（种族指定或随机）、怎么选地图、要不要一个开局选项页面。
+- 在 `master`（`dc8883b`）上开的分支 `claude/kind-davinci-36825a`。
+- 做了：
+  1. **开局菜单** `copilot start`（`copilot/launcher.py`），仓库根目录的 `start.cmd` 双击就能开：
+     - 六个问题，都带默认值，回车就是默认：你的种族（terran / protoss / zerg / random）、电脑的种族（同样四个）、难度（burnysc2 的 10 个 `Difficulty`）、电脑的打法（6 个 `AIBuild`）、地图（`Maps` 里实际装了的，带编号）、教练的 build（这个对阵的默认、你这个种族的其他 build、none）。
+     - 可以输编号，也可以输名字；输错了再问一次；`q`、Ctrl+C、输入结束都是“不开局”。
+     - 记住上一局：`runs/start-last.json`（UTF-8，`runs/` 不进 git，也不在 AppData）。下次先显示上一局，回车一下就再开一局，`c` 重新选（默认值是上一局的）。记住的地图没了、build 不属于新种族时，那一项回到配置的默认，六个问题都问。
+     - 开局前打印等价的 `uv run copilot play ...`，然后由 `main.py` 执行它（照样拿机器锁）。
+     - 不加新依赖：只用 `input()` 和 `print()`，菜单文字只用 ASCII。
+     - `start.cmd`：进到仓库目录，给这个进程设 `UV_PYTHON_INSTALL_DIR=%USERPROFILE%\.local\share\uv\python`，运行 `%USERPROFILE%\.local\bin\uv.exe run copilot start`（找不到就用 PATH 里的 `uv`），结束后停住等按键，方便看赛后摘要。`.gitattributes` 让 `*.cmd` 一直是 CRLF。
+  2. **地图列表**：`copilot/preflight.py` 新加 `map_files()`，按 burnysc2 `maps.get` 找的两层（`Maps/X.SC2Map`、`Maps/<文件夹>/X.SC2Map`）列出地图；`find_map` 和菜单都用它，所以菜单列出的地图 preflight 一定找得到。同名的只列第一个（`find_map` 找到的那个）。放得更深的，菜单顶上会提示“too deep”。
+  3. **电脑的打法** `--ai-build`（`play` 和 `autotest`）：配置 `game.opponent.ai_build`，默认 `RandomBuild`。传给 burnysc2 的 `Computer(race, difficulty, ai_build=AIBuild[...])`。
+     - 守则 3：`Difficulty`、`AIBuild` 的名字在已装的 burnysc2 7.3.0 里查过（`sc2.data`），测试也对比了一遍；burnysc2 在 `controller.create_game` 里把它写进 `PlayerSetup.ai_build`。
+     - 之前没传，burnysc2 的默认就是 `RandomBuild`，所以不加参数时行为不变。
+  4. **随机种族** `--race random`（`play` 和 `autotest`）：用 `Race.Random` 建局，SC2 开局时给种族；burnysc2 在 on_start 之前从 game_info 设好 `self.race`（`race_actual`，不会是 Random）。开局前要用到种族的地方，都查过：
+     - `main.py`（配置、build、`get_race`）：random 时检查三个种族都能装（`copilot.races.assigned`：有 `PROFILE`、对阵默认 build 存在），哪个不行就以退出码 2 结束，不跑 preflight、不开游戏。
+     - build：开局前不知道种族，只能是“对阵默认”或 `none`；`--build 3rax` 这种某个种族的 build 直接报错（`random_build`）。
+     - `CopilotBot.__init__`：三个种族的副驾都在开局前装好（每个约 0.2 秒：读 build、建行为；SC2 启动前一共约 0.7 秒），`on_start` 第一件事是按 SC2 给的种族挑一个（`take_assigned_race`），所以开局不耽误游戏时间。在那之前 `copilot` 是一个什么都不做的占位（只有微操、教练不说话、从来不 step）。终端打印 `[copilot] random race: SC2 gave you zerg; build: pool`，telemetry 记 `race_assigned`。
+     - 语音、热键在 on_start 里、换完副驾之后才装，用的是给定种族的副驾。
+     - autotest：每局的阈值和测试帮手（虫族的孵化池、女王）在探针的 on_start 里按给定种族换（`race_limits`）；游戏时间上限按三个种族里最长的；结果行写 `random: zerg`。
+     - preflight 只查地图，不需要种族。
+     - 赛后：`summary.json` 多了 `race`（这局玩的种族），random 时还有 `race_requested: random`；终端最后一行是 `result: ... as zerg (random)`。
+  5. `copilot/main.py:77` 过时的注释（“protoss, zerg, random for now”）改了：三个种族都支持了。
+  6. README 按 Windows 重写：准备、`start.cmd` / `copilot start`、`copilot play` 参数和例子、游戏里的聊天命令（按 `copilot/control/chat.py` 和各种族的 `chat_words` 列的）、录像和摘要在哪、怎么加地图；保留了一句 Mac 版没有 bot API。`docs/manual-test.md` 加了“天梯地图包”和“开局菜单 `start.cmd`”两节。
+- **天梯地图包没有下载**：Blizzard s2client-proto 有 11 个（Ladder 2017 Season 1 到 2019 Season 3，每个 8.3–33.6 MB，一共约 216 MB；最新的 `Ladder2019Season3.zip` 23.2 MB）。大小是从服务器的文件头读的，没有下载任何文件，也没有替 Steven 同意许可协议（解压密码就是同意）。步骤在 `docs/manual-test.md`，菜单会列出装了的任何地图。
+- 测试：新加 34 个（`tests/test_launcher.py` 17 个：菜单用注入的输入、默认值、记住的选择、输错再问、退出、地图两层、build 选项、`copilot start` 到 `play`；`tests/test_random_race.py` 17 个：`ai_build` 校验和传到 burnysc2 的 `Computer`、`Race.Random` 传给 `Bot`、占位副驾、按给定种族换副驾、on_start 先换种族、random 的 build 规则、坏的种族配置在开局前报错、autotest 按给定种族的阈值）。burnysc2 的 `run_game` 用假的代替，pytest 不启动 SC2。
+  - pytest 一共 704 个，全部通过；ruff、mypy 都通过。
+- 在 SC2 里（机器锁下，`--fast`，Simple64，电脑 Medium）：
+
+  | 命令 | seed | SC2 给的种族 | build | 结果 | 要点 |
+  | --- | --- | --- | --- | --- | --- |
+  | `autotest --race random --vs zerg --games 3` | 1 | zerg | pool | PASS | 虫族的阈值和帮手（孵化池、女王、领主各 1）；auto_inject 10；p95 2.9 ms |
+  |  | 2 | zerg | pool | PASS | 同上 |
+  |  | 3 | terran | 3rax | PASS | 人族的阈值；auto_repair 16；卡人口 5.5 秒 |
+  | `autotest --race random --vs random --games 3 --seed 4` | 4 | zerg | hgp | PASS | 对随机电脑：虫族对 random 的默认 build |
+  |  | 5 | protoss | robo | PASS | 神族的 3 分钟（180 秒离开）、auto_chrono 1，4 分钟的检查点跳过 |
+  |  | 6 | zerg | hgp | PASS | 同 seed 4 |
+  | `autotest --race terran --vs zerg --ai-build Rush` | 1 | （人族） | 3rax | PASS | burnysc2 的日志：`Players: Bot CopilotBot(Terran), Computer Medium(Zerg, Rush)` |
+
+  - 每局账本 refused 0、缺回声 0。
+  - 第一批（seed 1–3 和 Rush）是在“开局前装好三个种族的副驾”之前跑的，那时 on_start 现装一个（约 0.2 秒）；seed 4–6 是改了以后跑的。
+  - 结果在 `runs/autotest/20261123-162351`、`20261123-162602`（Rush）、`20261123-162823`（这个 worktree 里）。
+
+**与设计文档的偏差（守则 9）**
+
+80. **开局菜单** `copilot start` / `start.cmd`：设计第 11 节的命令行里没有。它只是把选择拼成 `copilot play` 的参数，不改对局本身。
+81. **随机种族**：设计里副驾在开局前按 `game.race` 装好。`random` 时先装好三个种族的副驾，on_start 按 SC2 给的种族选一个，在那之前是不做事的占位；build 只能是对阵默认或 none。
+82. **`game.opponent.ai_build`**：新配置项（默认 `RandomBuild`，和之前 burnysc2 的默认一样）。
+- 守则 7 说新行为要配场景、颜色和标签：这次加的都不是行为（不发指令、不接管单位），所以没有。
+
+**已知问题 / 还没做的**
+
+- 电脑到底用了哪种打法，bot API 不告诉副驾；只能看 burnysc2 的日志（`Computer Medium(Zerg, Rush)`）和 Steven 在游戏里看。
+- random 局的 `config.snapshot.yaml` 还是开局前的配置（`race: random`）；给定的种族在 `summary.json` 的 `race` 和 `events.jsonl` 的 `race_assigned` 里。
+- 只跑了 `--fast`；realtime、有人玩的 random 局（语音、热键用给定种族的）等 Steven 按 `docs/manual-test.md` 的“开局菜单”一节试。
+- 菜单没有“返回上一题”：选错了 `q` 退出重来，或者开局后在游戏里退出。
+- 天梯地图在 5.0.17 上能不能载入、副驾在那些图上（补给站位置、分矿）是否正常，都没试过。
+- 2v2 没做（只有 1v1 对内置电脑）。

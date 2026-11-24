@@ -6,6 +6,11 @@ it plays and never names a race's units itself.
   settings_model(name)  the model of config/races/<name>.yaml (the module's `SETTINGS`, else
                         copilot.config.RaceConfig)
   supported()           the races with a PROFILE
+  random_build(choice)  the coach build a game with game.race random may start with
+  assigned(cfg, race)   a random game's config once SC2 has given the copilot its race
+
+`game.race: random` (`copilot play --race random`): the game is created with Race.Random and
+CopilotBot.on_start takes the race SC2 gave (burnysc2's `self.race`) before any behavior runs.
 
 One module per race; a race session edits only its own module, config files, builds and tests.
 """
@@ -14,16 +19,23 @@ from __future__ import annotations
 
 import importlib
 from types import ModuleType
+from typing import TYPE_CHECKING
 
-from copilot.config import RACE_NAMES, RaceConfig
+from copilot.config import RACE_NAMES, RANDOM, RaceConfig, with_overrides
 from copilot.races.base import RaceNotSupported, RaceProfile
+
+if TYPE_CHECKING:
+    from copilot.config import Config
 
 __all__ = [
     "RACE_NAMES",
+    "RANDOM",
     "RaceNotSupported",
     "RaceProfile",
+    "assigned",
     "get_race",
     "non_army_types",
+    "random_build",
     "settings_model",
 ]
 
@@ -68,3 +80,34 @@ def non_army_types(name: str) -> frozenset[str]:
         if isinstance(profile, RaceProfile):
             out |= profile.non_army
     return frozenset(out)
+
+
+def random_build(choice: str | None) -> str | None:
+    """The coach build a game with `game.race: random` starts with: None (the matchup's
+    default, chosen in `assigned` once the race is known) or "none". A build key or file is one
+    race's, and the race is not known before the game: ValueError."""
+    from copilot.coach.library import NO_BUILD
+
+    if choice is None or choice.strip().lower() == NO_BUILD:
+        return choice
+    raise ValueError(
+        f"--race random: build {choice!r} is one race's and SC2 picks your race when the game "
+        "starts; leave --build out (the matchup's build for the race you get) or use --build none"
+    )
+
+
+def assigned(cfg: Config, race: str) -> Config:
+    """`cfg` (game.race random) for the race SC2 gave the copilot (one of RACE_NAMES): game.race
+    is that race and coach.build the build for it (random_build: None -> the matchup's default,
+    "none" -> none), as `copilot play --race <race>` would have chosen. RaceNotSupported for a
+    race without a PROFILE."""
+    from copilot.coach.library import choose_build
+
+    if cfg.game.race != RANDOM:
+        raise ValueError(f"game.race is {cfg.game.race!r}, not {RANDOM!r}")
+    get_race(race)
+    choice = random_build(cfg.coach.build)
+    build = choose_build(choice, race, cfg.game.opponent.race, cfg.default_builds())
+    return with_overrides(
+        cfg, {"game": {"race": race}, "coach": {"build": build.path if build else None}}
+    )

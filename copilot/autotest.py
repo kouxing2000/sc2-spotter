@@ -25,6 +25,9 @@ min_workers minutes later than `autotest.minutes` are skipped (noted in the resu
 a race's file can shorten the game but not remove a shared checkpoint (overrides merge keys).
 Game N of a run plays with SC2's random seed `autotest.seed` + N - 1 (`--seed`), recorded in
 its result line, so reruns can be compared directly.
+`--race random`: SC2 picks the copilot's race each game; the probe takes that race's thresholds
+and spawn (race_limits) at on_start, after the bot has taken its race, and the result line says
+which race it was. `--ai-build` sets the computer's style (default RandomBuild).
 Results: runs/autotest/<time>/ (one opponent) or runs/autotest/<time>/vs-<race>/ (a list), one
 folder per game, `results.jsonl` (one line per game) and `results.txt` (the one-line
 summaries); a list also writes `total.txt`. Exit code 0 when every game passed.
@@ -38,7 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from copilot.config import AutotestConfig, Config
+from copilot.config import RACE_NAMES, RANDOM, AutotestConfig, Config, with_overrides
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -50,14 +53,30 @@ SPAWN_UNIT_AT = 4.0  # units: this far from the start (next to the townhall)
 SPAWN_CHECK_S = 3.0  # spawned units are counted this long into the game
 
 
+def race_limits(cfg: Config, minutes: float | None = None) -> AutotestConfig:
+    """The autotest thresholds of cfg's race (its config/races/<race>.yaml autotest: merged
+    over the shared ones), with `--minutes` applied."""
+    limits = cfg.for_race().autotest
+    return limits.model_copy(update={"minutes": minutes}) if minutes is not None else limits
+
+
+def sample_minutes(limits: AutotestConfig) -> tuple[float, ...]:
+    """4 / 6 / 8 min are reported when the game lasts that long; min_workers are checked."""
+    return tuple(sorted(set(limits.min_workers) | {4.0, 6.0, 8.0}))
+
+
 @dataclass
 class Probe:
     """Reads the game every step (outside the timed pipeline); never commands a unit. At the
-    start it may create the test-only `spawn` units (debug_create_unit, autotest only)."""
+    start it may create the test-only `spawn` units (debug_create_unit, autotest only).
+    A game with game.race random: at on_start the probe takes the thresholds of the race SC2
+    gave (`limits`, from the bot's config by then; `minutes_override`: --minutes)."""
 
     minutes: float
     sample_minutes: tuple[float, ...]
     spawn: dict[str, int] = field(default_factory=dict)  # autotest.spawn
+    limits: AutotestConfig | None = None  # what this game is checked against
+    minutes_override: float | None = None
     workers_at: dict[float, int] = field(default_factory=dict)
     idle_worker_s: float = 0.0
     max_idle_workers: int = 0
@@ -67,7 +86,15 @@ class Probe:
     spawn_problems: list[str] = field(default_factory=list)
     _last_t: float = 0.0
 
+    def use_limits(self, limits: AutotestConfig) -> None:
+        self.limits = limits
+        self.minutes = limits.minutes
+        self.sample_minutes = sample_minutes(limits)
+        self.spawn = dict(limits.spawn)
+
     async def on_start(self, bot: CopilotBot) -> None:
+        if bot.requested_race == RANDOM:  # the bot has taken its race (CopilotBot.on_start)
+            self.use_limits(race_limits(bot.cfg, self.minutes_override))
         bot.telemetry.emit("autotest_start", minutes=self.minutes, spawn=dict(self.spawn))
         if self.spawn:
             await self._spawn(bot)
@@ -136,9 +163,11 @@ class GameReport:
         p95 = v["step_p95_ms"]
         spawned = " ".join(f"{u} {n}" for u, n in sorted(v.get("spawned", {}).items()))
         skipped = ", ".join(f"{m:g}m" for m in v.get("skipped_minutes", []))
+        given = v.get("race") if v.get("race_requested") == RANDOM else None
         return (
             f"game {self.index}: {'PASS' if self.ok else 'FAIL'}"
             + (f" {self.failures}" if self.failures else "")
+            + (f" | random: {given}" if given else "")
             + f" | {v['result']} at {v['game_s']} s | p95 {p95} ms | refused {v['refused']},"
             f" missing {v['echoes_missing']} | idle {v['worker_idle_s']} worker-s | blocked"
             f" {v['supply_blocked_s']} s | workers {workers or '-'} | acquires {acquires or '-'}"
@@ -152,6 +181,8 @@ def values_of(summary: dict[str, Any], probe: Probe) -> dict[str, Any]:
     behaviors = summary.get("behaviors") or {}
     ledger = summary.get("ledger") or {}
     return {
+        "race": summary.get("race"),
+        "race_requested": summary.get("race_requested"),
         "result": summary.get("result"),
         "error": summary.get("error"),
         "game_s": summary.get("game_seconds"),
@@ -234,10 +265,15 @@ def run_autotest(
     from copilot import runner
     from copilot.runner import write_json
 
-    cfg = cfg.for_race()  # the race's autotest thresholds
-    limits = cfg.autotest
-    if minutes is not None:
-        limits = limits.model_copy(update={"minutes": minutes})
+    limits = race_limits(cfg, minutes)  # the race's autotest thresholds
+    # random: each game's race (and thresholds) is known at its on_start; the time limit fits
+    # the longest of the races' games
+    random_race = cfg.game.race == RANDOM
+    longest = max(
+        race_limits(with_overrides(cfg, {"game": {"race": r}}), minutes).minutes
+        for r in (RACE_NAMES if random_race else (cfg.game.race,))
+    )
+    cfg = cfg.for_race()
     first_seed = limits.seed if seed is None else seed
     if folder is None:
         folder = new_folder()
@@ -245,35 +281,37 @@ def run_autotest(
         folder.mkdir(parents=True, exist_ok=True)
     prefix = folder.relative_to(runner.RUNS_DIR).as_posix()
     g = cfg.game
+    if random_race:  # coach.build: None (the matchup's, once the race is known) or "none"
+        build = "none" if cfg.coach.build else "the matchup's"
+    else:
+        build = cfg.coach.build or "none"
     title = (
-        f"{g.race} vs {g.opponent.race} {g.opponent.difficulty} on {g.map}, "
-        f"build {cfg.coach.build or 'none'}, {limits.minutes:g} min, "
-        f"{'realtime' if realtime else 'fast (no realtime)'}"
-        + (f", spawn {dict(limits.spawn)} (test help)" if limits.spawn else "")
+        f"{g.race} vs {g.opponent.race} {g.opponent.difficulty} ({g.opponent.ai_build}) on "
+        f"{g.map}, build {build}, "
+        + ("each race's minutes" if random_race else f"{limits.minutes:g} min")
+        + f", {'realtime' if realtime else 'fast (no realtime)'}"
+        + (f", spawn {dict(limits.spawn)} (test help)" if limits.spawn and not random_race else "")
     )
     print(f"[autotest] {games} games: {title}", flush=True)
     reports: list[GameReport] = []
     for index in range(1, games + 1):
-        # 4 / 6 / 8 min are reported when the game lasts that long; min_workers are checked
-        probe = Probe(
-            limits.minutes,
-            tuple(sorted(set(limits.min_workers) | {4.0, 6.0, 8.0})),
-            spawn=dict(limits.spawn),
-        )
+        probe = Probe(limits.minutes, sample_minutes(limits), minutes_override=minutes)
+        probe.use_limits(limits)
         game_seed = first_seed + index - 1
         outcome = runner.run_copilot_game(
             cfg,
             realtime=realtime,
             run_prefix=f"{prefix}/game{index}",
             scenario=probe,
-            game_time_limit=int(limits.minutes * 60 + 60),
+            game_time_limit=int(longest * 60 + 60),
             print_summary=False,
             random_seed=game_seed,
         )
+        played = probe.limits or limits  # random: the given race's, from on_start
         values = values_of(outcome.summary, probe)
         values["seed"] = game_seed
-        values["skipped_minutes"] = sorted(m for m in limits.min_workers if m > limits.minutes)
-        failures = check(values, limits, realtime)
+        values["skipped_minutes"] = sorted(m for m in played.min_workers if m > played.minutes)
+        failures = check(values, played, realtime)
         report = GameReport(index, not failures, failures, values, str(outcome.run_dir))
         reports.append(report)
         print(f"[autotest] {report.line()}", flush=True)

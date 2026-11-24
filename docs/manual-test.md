@@ -234,6 +234,35 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 ---
 
+## 天梯地图包（可选，Steven 自己下载，2026-11-23）
+
+现在 `Maps\` 里只有 Melee 测试图（Simple64/96/128、Flat32–128、Empty128）。想在天梯图上打，从 Blizzard 的 s2client-proto 下载地图包。副驾没有替你下载，也没有替你同意许可协议：解压密码本身就是同意协议。
+
+1. 打开 https://github.com/Blizzard/s2client-proto#map-packs ，看一眼 AI and Machine Learning License（https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html ）。下面的文件和大小是 2026-11-23 从 Blizzard 服务器的文件头读到的：
+
+   | 文件 | 大小 |
+   | --- | --- |
+   | `Ladder2019Season3.zip`（最新，先试这个） | 23.2 MB |
+   | `Ladder2019Season2.zip` | 9.5 MB |
+   | `Ladder2019Season1.zip` | 9.6 MB |
+   | `Ladder2018Season4.zip` | 8.3 MB |
+   | `Ladder2018Season3.zip` | 9.8 MB |
+   | `Ladder2018Season2_Updated.zip` | 21.4 MB |
+   | `Ladder2018Season1.zip` | 20.3 MB |
+   | `Ladder2017Season4.zip` | 22.8 MB |
+   | `Ladder2017Season3_Updated.zip` | 24.6 MB |
+   | `Ladder2017Season2.zip` | 33.6 MB |
+   | `Ladder2017Season1.zip` | 32.7 MB |
+
+   下载地址都是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`，例如 https://blzdistsc2-a.akamaihd.net/MapPacks/Ladder2019Season3.zip 。全部下载约 216 MB。
+2. 在文件资源管理器里右键 zip → 全部解压缩，目标填 `C:\Program Files (x86)\StarCraft II\Maps\`。提示密码时输入 `iagreetotheeula`，和 Melee 包一样（输入即表示同意上面的协议）。Blizzard 的说明是直接解压进 `Maps` 文件夹。
+3. 检查层级：地图文件要正好在 `Maps` 下面一层文件夹里，例如 `Maps\Ladder2019Season3\AcropolisLE.SC2Map`（文件名以实际为准）。像 Melee 包那样多套了一层（`Maps\Ladder2019Season3\Ladder2019Season3\...`）时，把里面那个文件夹移到 `Maps\` 下，再删掉空的外层。burnysc2 只找两层，更深的找不到。
+4. 双击 `start.cmd`：地图列表里应该多了这些图，后面写着 `Maps/Ladder2019Season3`。顶上出现 `note: ... is too deep to load` 时，按第 3 步挪一下。
+5. 选一张新图，难度 VeryEasy，打一局。看：
+   - 游戏能不能载入这张图（2019 年的图在 5.0.17 上能不能用，还没在这台机器上试过）；
+   - 自动补给站的位置、分矿分农民是否正常（这些只在 Melee 图上测过）。
+6. 结果告诉 Claude：哪个包、哪张图、能不能载入、副驾有没有异常。Claude 也可以替你下载解压，但解压要输入同意协议的密码，所以要你先明确说可以。
+
 ## Phase 1 — 闸门 G1 人工部分
 
 - 目的：
@@ -564,3 +593,18 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 - 故意晚造补给站。
 - 看“快卡人口了”是不是在真卡住（0 人口）之前至少 5 秒说的。
 - 赛后摘要里有一行 `supply warnings: ... warned >= 5 s ahead (leads: ...)`。
+
+
+## 开局菜单 `start.cmd`（2026-11-23）
+
+在仓库根目录双击 `start.cmd`（或在 PowerShell 里 `uv run copilot start`）。
+
+1. 第一次打开：六个问题，每个都直接回车，应该开一局人族对虫族、Medium、RandomBuild、Simple64、默认 build（3rax）。看终端最后两行：`Starting: ...` 和 `Same as: uv run copilot play ...`。
+2. 打完（或在游戏里退出）后，窗口停在“Press any key to close this window.”，上面是赛后摘要。
+3. 再打开一次：应该先显示 `Last game: ...`，回车一下就开同样的一局；输入 `c` 重新选，默认值是上一局的。
+4. 选 `random` 当你的种族：开局后终端打印 `[copilot] random race: SC2 gave you <种族>; build: <key>`。看：
+   - 游戏里你拿到的种族和这行一样；
+   - 语音、自动运营是那个种族的（例如虫族会注卵，神族会星空加速）；
+   - 赛后摘要最后一行是 `result: ... as <种族> (random)`。
+5. 电脑的打法选 `Rush`：电脑应该很早就来打（几分钟内）。这只能靠你看：bot API 不告诉副驾电脑选了哪种打法。
+6. 有什么不顺手的（问题的顺序、说明文字、默认值），告诉 Claude。

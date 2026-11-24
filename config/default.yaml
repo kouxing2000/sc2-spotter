@@ -4,8 +4,10 @@
 # Values marked "unverified" are guesses to be checked against game data (rule 3).
 
 game:
-  race: terran              # the human's side
-  opponent: { race: zerg, difficulty: Medium }
+  race: terran              # the human's side: terran, protoss, zerg or random (SC2 picks)
+  # ai_build: the computer's style (burnysc2 AIBuild): RandomBuild, Rush, Timing, Power,
+  # Macro, Air. `copilot start` asks for all of these; `copilot play --ai-build Rush`.
+  opponent: { race: zerg, difficulty: Medium, ai_build: RandomBuild }
   map: Simple64
   save_replays: true
   # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),
