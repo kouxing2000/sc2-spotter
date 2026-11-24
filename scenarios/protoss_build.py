@@ -63,6 +63,9 @@ if TYPE_CHECKING:
 
 BUILD_KEY = "stargate"
 GAME_S = 360.0
+# A fixed SC2 seed, as the autotest's: without one each run is another game (start side,
+# mining) and the opening block moved 4.6-5.6 s from run to run with the same code.
+SEED = 1
 OPENING_S = 60.0  # the first pylon's block is the opening's (autotest calibration)
 BLOCK_OK_S = 3.0
 OPENING_BLOCK_OK_S = 8.0  # the shared autotest limit (Terran's opening: 5.5-6.8 s)
@@ -479,6 +482,7 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         run_prefix="scenario-protoss_build",
         scenario=scenario,
         game_time_limit=int(GAME_S + 60),
+        random_seed=SEED,
     )
     results = scenario.report(outcome.error, outcome.summary.get("ledger") or {})
     results["game_error"] = outcome.error

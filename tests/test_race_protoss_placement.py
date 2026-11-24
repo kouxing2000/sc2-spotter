@@ -430,3 +430,35 @@ def test_a_full_main_steps_the_spacing_down_to_the_floor() -> None:
     assert tiers == sorted(tiers, reverse=True)  # full spacing first, then a step at a time
     closest = pairwise_min(spots)
     assert closest is not None and closest >= CFG.min_spacing_floor
+
+
+def test_the_first_pylon_goes_where_the_shared_rule_puts_it() -> None:
+    """Nothing to spread from, and the opening (P10) was tuned with that spot."""
+    s = supply()
+    bot = FakePlacementBot()
+    bot.structures = [bot.nexus]  # no pylon standing
+    bot.workers = []  # none planned
+    assert asyncio.run(s.find_spot(bot, (35.0, 30.0))) == (11.0, 11.0)  # type: ignore[arg-type]
+    assert bot.default_asked == 1 and not bot.asked
+    assert bot.events[-1][1]["tier"] == "first"
+    # a pylon on the way (reserved) or the human's planned one: spread from it
+    s._sent[99] = (0, (11.0, 11.0))
+    spot = asyncio.run(s.find_spot(bot, (35.0, 30.0)))  # type: ignore[arg-type]
+    assert spot is not None and math.dist(spot, (11.0, 11.0)) >= CFG.min_spacing
+    assert bot.events[-1][1]["tier"] == "room"
+    off = supply(shared_first=False)
+    bot = FakePlacementBot()
+    bot.structures, bot.workers = [bot.nexus], []
+    asyncio.run(off.find_spot(bot, (35.0, 30.0)))  # type: ignore[arg-type]
+    assert bot.events[-1][1]["tier"] == "room" and bot.default_asked == 0
+
+
+def test_spots_are_summed_up_where_the_game_puts_them() -> None:
+    from copilot.races.protoss_placement import snap_center
+
+    assert snap_center((26.66, 53.75), 1.0) == (27.0, 54.0)
+    assert snap_center((61.22, 34.29), 1.0) == (61.0, 34.0)  # seen in protoss_pylons
+    assert snap_center((10.2, 20.9), 1.5) == (10.5, 20.5)
+    s = supply()
+    s.spots = [{"spot": (26.66, 53.75), "tier": "first"}, {"spot": (21.0, 54.0), "tier": "room"}]
+    assert s.placement_summary()["min_gap"] == 6.0  # not 5.67

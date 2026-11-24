@@ -14,8 +14,8 @@ It ends once PYLONS copilot pylons stand, or at TIME_LIMIT_S. Simple64's main ta
 six pylons 6 apart (572 cells); the rest step the spacing down (tier "closer"). Checks:
   count     at least MIN_PYLONS copilot pylons stand
   spacing   the smallest distance between any two pylons, the human's too, >= min_spacing_floor
-  full      the pylons placed at the full spacing (tiers room/spaced) and the human's: every two
-            >= min_spacing; and at least MIN_FULL of them
+  full      the first pylon (tier "first": the shared spot), those at the full spacing (tiers
+            room/spaced) and the human's: every two >= min_spacing; at least MIN_FULL of them
   tiers     no answer "packed" or "shared"
   gateways  every copilot pylon's field takes a gateway: one can_place query per pylon over
             every 3x3 spot whose center is within the API's power radius of it
@@ -192,7 +192,7 @@ class ProtossPylonsScenario:
             if any(
                 i.get("spot") is not None
                 and math.dist(c, i["spot"]) < 1.0
-                and i.get("tier") in ("room", "spaced")
+                and i.get("tier") in ("first", "room", "spaced")
                 for i in answers
             )
         ]

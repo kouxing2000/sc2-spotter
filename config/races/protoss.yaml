@@ -157,6 +157,7 @@ pylon_placement:
   search_radius: 14          # around the depot search point (auto_supply base_offset)
   verify: 8                  # nearest spots checked with the game in one placement query
   spot_tries: 2              # a spot given this often and never built is skipped
+  shared_first: true         # the first pylon where the shared rule puts it (the tuned opening)
 
 # copilot autotest: leases each Protoss behavior must take in a game (calibration in
 # docs/races/protoss.md). The supply block uses the shared limit (8 s): with the opening pylon

@@ -16,8 +16,11 @@ opening the shared rule (keep ahead of the supply rate) decides alone.
 
 Where the pylon goes (Steven, 2026-11-23: spread them out so gateways fit): `find_spot`, the
 bot's placement hook, uses copilot/races/protoss_placement.py, and the shared placement when
-that finds nothing or `pylon_placement.enabled` is off. `spots` keeps each answer, for the
-scenario and the summary.
+that finds nothing or `pylon_placement.enabled` is off. The first pylon (none standing or
+planned, the human's included) goes where the shared placement puts it (`shared_first`): there
+is nothing to spread from, and the opening above was tuned with that spot (a spot 0.4 cells off
+took another probe, 0.45 s more walking, and 0.8 s more supply block in every fast autotest).
+`spots` keeps each answer, for the scenario and the summary.
 """
 
 from __future__ import annotations
@@ -32,9 +35,11 @@ from copilot.races.base import RaceProfile
 from copilot.races.protoss_placement import (
     Cell,
     PylonPlacementConfig,
+    any_pylon,
     find_pylon_spot,
     main_area,
     pairwise_min,
+    snap_center,
 )
 from copilot.snapshot import Point, Snapshot
 
@@ -83,7 +88,10 @@ class ProtossSupply(AutoSupply):
         cfg = self.placement_cfg
         spot: Point | None = None
         info: dict[str, Any] = {}
-        if cfg.enabled:
+        if cfg.enabled and cfg.shared_first and not any_pylon(bot, self.depots, self.reserved()):
+            spot = await bot.default_supply_spot(self, near)  # the first: P10's opening
+            info.update(spot=spot, tier="first")
+        elif cfg.enabled:
             if self._area is None:
                 self._area = main_area(bot)  # static: once a game
             avoid = [p for p, n in self._tries.items() if n >= cfg.spot_tries]
@@ -103,9 +111,11 @@ class ProtossSupply(AutoSupply):
 
     def placement_summary(self) -> dict[str, Any]:
         """Where the copilot's pylon spots went: answers by tier, and the smallest distance
-        between any two spots chosen (built or not)."""
-        chosen = [i["spot"] for i in self.spots if i.get("spot") is not None]
-        closest = pairwise_min([(float(p[0]), float(p[1])) for p in chosen])
+        between any two spots chosen (built or not), each where the game puts it: on the grid
+        (the shared placement answers off it: (26.66, 53.75) stands at (27, 54))."""
+        half = self.race.supply_footprint / 2
+        chosen = [snap_center(i["spot"], half) for i in self.spots if i.get("spot") is not None]
+        closest = pairwise_min(chosen)
         return {
             "spots": len(chosen),
             "tiers": dict(Counter(str(i.get("tier")) for i in self.spots)),

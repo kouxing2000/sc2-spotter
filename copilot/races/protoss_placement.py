@@ -9,7 +9,9 @@ Protoss the bot asks `ProtossSupply.find_spot` instead, which uses this module. 
 copilot's own pylons follow it. A pylon the human places is left where it is; it is one more
 pylon to keep the spacing from, and one more structure.
 
-A spot, within `search_radius` of the search point, is a 2x2 pylon that:
+The first pylon (none standing or planned) goes where the shared placement puts it
+(`shared_first`; copilot/races/protoss_supply.py says why). From the second one on, a spot,
+within `search_radius` of the search point, is a 2x2 pylon that:
   - is on the main's plateau (`main_area`: from the start location, same height; the first
     game showed spots below the main's cliff, in reach of the radius: the probe walked round
     by the ramp, its 8 s lease ran out, and the spot was given again and again);
@@ -80,6 +82,7 @@ class PylonPlacementConfig(BaseModel):
     search_radius: int = Field(default=14, ge=2)  # around the depot search point
     verify: int = Field(default=8, ge=1)  # spots sent to the game in one placement query
     spot_tries: int = Field(default=2, ge=1)  # a spot given this often and never built: skip it
+    shared_first: bool = True  # the first pylon (none standing or planned): the shared spot
 
 
 def footprint_cells(center: Point, half: float) -> list[Cell]:
@@ -250,6 +253,13 @@ def candidates(site: Site, near: Point, cfg: PylonPlacementConfig) -> list[Candi
     return [c for lv in levels for c in (*buckets[lv][0], *buckets[lv][1])]
 
 
+def snap_center(p: Point | list[float], half: float) -> Point:
+    """Where the game puts a building ordered at `p`: its center on the grid (a 2x2 on whole
+    cells, a 3x3 on halves)."""
+    off = _grid_offset(half)
+    return (round(float(p[0]) - off) + off, round(float(p[1]) - off) + off)
+
+
 def pairwise_min(points: list[Point]) -> float | None:
     """The smallest distance between any two of the points (None: fewer than two)."""
     best: float | None = None
@@ -345,6 +355,17 @@ def read_site(
         area=area,
         avoid=list(avoid or []),
     )
+
+
+def any_pylon(bot: CopilotBot, pylon_types: frozenset[str], reserved: list[Point]) -> bool:
+    """A pylon stands (any progress), is planned (a worker's pylon build order, the human's
+    too) or was just ordered by auto_supply (`reserved`). Read-only, no request."""
+    if reserved or any(u.type_id.name in pylon_types for u in bot.structures):
+        return True
+    from sc2.ids.ability_id import AbilityId
+
+    build = AbilityId.PROTOSSBUILD_PYLON.value
+    return any(o.ability_id == build for w in bot.workers for o in w._proto.orders)
 
 
 def _type_half(bot: CopilotBot, type_id: Any, default: float) -> float:
