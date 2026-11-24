@@ -86,6 +86,10 @@ macro:
   auto_supply:
     label: AI-pylon
     lead_s: 22.0             # order to supply: an 18 s pylon (unverified) + walking
+    # The opening's pylons one supply earlier than the shared 3: with chrono'd probes and the
+    # first gateway units, 3 supply went in 19-21 s at 20/23, about an 18 s pylon plus the walk;
+    # protoss_build blocked 1.1-1.9 s at 23/23 in 3 of 3 runs with spread pylons (P13)
+    early_supply_left: 4
   auto_worker:
     label: AI-probe
     min_minerals: 50         # a probe's cost (unverified)
