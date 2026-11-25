@@ -13,6 +13,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
+from copilot.compat import unknown_unit
+
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
     from sc2.unit import Unit
@@ -518,12 +520,20 @@ class SnapshotBuilder:
         """`refused`: what SC2 refused of the last step's actions when they arrived (the bot
         keeps them, CopilotBot._do_actions); they join the observation's action errors."""
         view = self.view
-        own = {u.tag: view(u, True) for u in bot.all_own_units}
-        enemies = tuple(view(u, False) for u in bot.enemy_units)
+        # A unit type burnysc2 does not know (UNKNOWN_2009, the Xel'Naga tower's range
+        # indicator; copilot/compat.py) is left out: no behavior counts, leases or targets it
+        # (deviation 107). Its position stays in `positions` (the ledger's echo matching).
+        own = {
+            u.tag: v for u in bot.all_own_units if not unknown_unit((v := view(u, True)).type_name)
+        }
+        enemies = tuple(
+            v for u in bot.enemy_units if not unknown_unit((v := view(u, False)).type_name)
+        )
         defense = tuple(
             v
             for u in bot.enemy_structures
-            if (v := view(u, False)).ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON
+            if not unknown_unit((v := view(u, False)).type_name)
+            and (v.ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON)
         )
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}

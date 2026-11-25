@@ -4172,3 +4172,42 @@ Steven："现在我们会把新造出来的兵自动编队到 group 1，我在�
 - 单测：
   - `tests/test_ids.py` 里“副驾用到的 id 在游戏里”和“毒爆变形按名字找”两个测试改成读仓库的副本，不再依赖这台机器上一局玩了什么，也不会再因为文件被锁或者只写了一半而跳过。
   - 新加 5 个：副本就是虚空之遗的列表；游戏文件解析不了（技能少 250 个，再加一个自由之翼那样的技能）；技能少了但能解析；游戏文件和副本一样，或者没有游戏文件，都不加话；没有副本时用游戏文件，或者 skip。
+
+## burnysc2 不认识的单位类型不再让游戏停下（2026-11-25，神族会话）
+
+主会话转来（急，Steven 要在真地图上打）：spike S8 在两张 Battle.net 组队地图上停了，`ValueError: 2009 is not a valid UnitTypeId`，从 burnysc2 的 `Unit.type_id`（`UnitTypeId(proto.unit_type)`）来。2009 是 5.0.17 新加的 `XELNAGATOWERRANGEINDICATORDUMMY`（瞭望塔的范围显示），burnysc2 7.3.0 的枚举只到 2004（Phase 1 的 id 对比还有 INFESTORWEAPON 2008 等）。基础是 `try-all` 45c11aa（fast-forward）。
+
+**查到的**
+- 会把单位类型变成 UnitTypeId 的地方不止我们的代码。
+  - burnysc2 自己每一步对每个我方单位都读 `type_id`（`_prepare_units`），单位出现和变形的事件里也读，这些都在我们的代码之前。所以只要有一个这种类型的单位是我们的，副驾在 on_step 之前就停了。
+  - 敌人的单位经过 burnysc2 的 `is_structure`，它查 `game_data.units[类型]`，而 burnysc2 只收游戏数据里“available”的类型。所以一个假单位也可能 KeyError。
+  - 我们的代码在 snapshot、神族的放置和补电、虫族教练、autotest 里读 `u.type_id.name`。测试台（scenarios）里按类型过滤的地方更多。
+- 游戏里：`copilot scenario xelnaga`（新）在 AcropolisLE（两个瞭望塔）上分三段：我们的机枪兵站在塔边，敌人的小狗站在塔边，两个都站。
+  - 2009 一开始就在，三段里都是中立的（owner 16），塔自己也一直是中立的，有人站上去也不变。
+  - 所以平常的对局里它只在中立单位里。burnysc2 处理中立单位时不读 type_id，所以第一轮的 ladder simtest 没出事；只看所有单位的 S8 停了。
+
+**改了**
+- `copilot/compat.py`（`install()`，CopilotBot 开局前调一次）：
+  - `UnitTypeId._missing_`：burnysc2 不认识的号码给一个伪成员，号码不变，名字是 `UNKNOWN_2009`。每个号码只有一个，所以 `is` 和 `==` 都对；它不进 `__members__`，配置里的名字照样要是真的。
+  - `Unit._type_data`：游戏数据里没有这个类型时，给一个空的替身：没有属性、武器、速度，所以不是建筑、不能打、不会动。
+  - 这些号码照 4115 那样报一次（telemetry `unknown_ids`，`kind: unit`）。游戏数据里有这个类型时，`names` 里带上游戏自己的名字。
+- `copilot/snapshot.py`：类型是 `UNKNOWN_` 的单位不进 `own`、`enemies`、`enemy_defense`，不管是谁的。没有行为能数它、租它、打它，部队数也不算它；位置还在 `positions` 里（账本对回声用）。
+- `spikes/s8_teams.py`（Phase 1 的文件，主会话同意）：`S8Teams.__init__` 里调 `compat.install()`。普查（L221）和另外两处读 `type_id` 的地方都安全了，只多两行。
+
+**检查**
+- 单测：`tests/test_unknown_ids.py` 1 个。2009 的真 burnysc2 `Unit`（我们的、敌人的、中立的各一个）：
+  - `type_id` 是 `UNKNOWN_2009` 且不变；不是建筑、射程 0、速度 0；
+  - burnysc2 的 `Units.of_type` 照常过滤；
+  - 过 snapshot builder 不出错，`own` 里只有机枪兵，`enemies` 是空的，位置都在；
+  - 报告 2009。
+- 游戏里：`copilot scenario xelnaga` PASS，36 秒墙钟（游戏 27 秒，305 步）：没有行为出错，没有 snapshot 里有未知类型，三段的结果如上。
+- `copilot suite lean --only kite_amove,macro`：两项都 PASS（macro 44 秒，kite_amove 41 秒），一共 87 秒。
+- ruff、mypy 通过；pytest 1339 个，53 秒，全部通过。
+
+**与设计文档的偏差（守则 9）**
+
+107. **burnysc2 不认识的单位类型**：设计里 snapshot 把 burnysc2 的单位都放进去。现在 `copilot/compat.py` 让这种类型不再报错（`UNKNOWN_<号码>`，游戏数据里没有时给空的替身），snapshot 把它们留在外面。原因：SC2 5.0.17 比 burnysc2 7.3.0 新，Battle.net 地图上的瞭望塔就有一个。
+
+**还没做的**
+- 只在 AcropolisLE 上试了瞭望塔。另外六张 Ladder 2019 S3 地图有没有塔没查；有的话也是同一个中立单位。
+- `xelnaga` 没放进 `config/suites.yaml`（别的会话在改），要的话可以放进 lean。

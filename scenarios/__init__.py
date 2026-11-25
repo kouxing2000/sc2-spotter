@@ -72,6 +72,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.kite_amove",
         "kite under your attack-move: each kite command's echo, the raw order (idle|amove)",
     ),
+    "xelnaga": (
+        "scenarios.xelnaga",
+        "a Xel'Naga tower on a ladder map: unit types burnysc2 lacks (--matchup MAP)",
+    ),
     "coach_steps": (
         "scenarios.coach_steps",
         "Protoss, staged: two gateways said as two, blink's missing buildings, a missed step twice",

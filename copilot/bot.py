@@ -193,7 +193,11 @@ class CopilotBot(BotAI):
         refused, self._refused = self._refused, []
         snap = self._builder.take(self, iteration, self._terrain, refused)
         for kind, ids in compat.drain_unknown().items():  # each id once, id only
-            self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids)
+            extra: dict[str, Any] = {}
+            if kind == "unit":  # the game's own name, when its data has the type (deviation 107)
+                data = self.game_data.units
+                extra["names"] = {str(i): data[i].name for i in ids if i in data}
+            self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids, **extra)
         self.sink.begin_frame()
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)
