@@ -26,7 +26,7 @@
    ```
 
    `pyproject.toml` 里设置了 `exclude-newer = "7 days"`：uv 只选用发布超过 7 天的版本。
-5. 检查环境：`uv run copilot preflight`，最后一行应是 `result: READY`。不是的话，按它打印的 `fix:` 处理。
+5. 检查环境：`uv run copilot preflight`，最后一行应是 `result: READY`。不是的话，按它打印的 `fix:` 处理。倒数第二行 `ids:` 是 burnysc2 的 id 和游戏自己的 `stableid.json` 比的结果：`[warn]` 是有 id 变了但副驾没用到，`[FAIL]` 是副驾用到的变了（这时不开局），`[skip]` 是还没有这个文件（游戏启动一次就有）。
 6. 中文语音：设置 → 时间和语言 → 语言 → 添加“中文（简体）”，勾选“文本到语音转换”（见 [`docs/manual-test.md`](docs/manual-test.md) 的 Windows 准备第 9 步）。教练用找到的第一个中文语音说话（例如 Microsoft Huihui）。
 
 ## 2. 开一局：桌面上的 “SC2 Copilot”

@@ -66,6 +66,7 @@ class Check:
     ok: bool
     detail: str
     fix: str = ""
+    level: str = ""  # an ok check shown as "warn" or "skip" instead of "ok"
 
 
 @dataclass
@@ -264,13 +265,56 @@ def run_checks(
         )
     checks.append(Check(f"map {map_name}", True, str(found)))
     report.map_path = found
+    checks.append(ids_check(stableid_file(home, layout), build))
     return report
+
+
+def stableid_file(home: Path, layout: Layout) -> Path:
+    from copilot.ids import stableid_path
+
+    return stableid_path(home, layout.execute_info)
+
+
+def ids_check(path: Path, build: int | None = None) -> Check:
+    """burnysc2's ids against the game's stableid.json (copilot/ids.py, deviation 168): ok when
+    they match; warn when some moved but none the copilot uses; FAIL when one it uses moved or
+    has another name; skip without the file (the game writes it on every start)."""
+    from copilot import ids
+
+    if not path.is_file():
+        missing = f"skipped: no {path} (the game writes it when it starts)"
+        return Check("ids", True, missing, "", "skip")
+    try:
+        stable = ids.load(path)
+    except (OSError, ValueError, KeyError, SystemExit) as exc:  # parse_data may sys.exit
+        return Check("ids", True, f"skipped: {path} could not be read ({exc!r})", "", "skip")
+    diffs = ids.diff(stable)
+    game = f"the game's stableid.json (Base{build})" if build else "the game's stableid.json"
+    head = f"burnysc2 {ids.burnysc2_version()} vs {game}"
+    bad = ids.problems(stable, ids.used_names())
+    if bad:
+        shown = "; ".join(bad[:4]) + (f"; {len(bad) - 4} more" if len(bad) > 4 else "")
+        return Check(
+            "ids",
+            False,
+            f"{head}: {len(bad)} the copilot uses changed: {shown}",
+            "use the game's id for these (an overlay in copilot/ids.py), not burnysc2's enum",
+        )
+    changes = [
+        f"{ids.summary(diffs, what)} {what}"
+        for what in ("moved", "renamed", "gone")
+        if ids.summary(diffs, what)
+    ]
+    if changes:
+        moved = f"{head}: {'; '.join(changes)}; none the copilot uses"
+        return Check("ids", True, moved, "", "warn")
+    return Check("ids", True, f"{head}: the same", "")
 
 
 def format_report(report: Report) -> str:
     lines = [f"StarCraft II preflight: SC2PATH={report.root}  (from {report.source})"]
     for c in report.checks:
-        lines.append(f"  [{'ok' if c.ok else 'FAIL'}] {c.name}: {c.detail}")
+        lines.append(f"  [{(c.level or 'ok') if c.ok else 'FAIL'}] {c.name}: {c.detail}")
         if not c.ok and c.fix:
             lines.append(f"         fix: {c.fix}")
     lines.extend(f"  note: {h}" for h in report.hints)

@@ -3489,3 +3489,25 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 单测 `tests/test_game_facts.py` 3 个（假的 game data）：毒爆虫取 4124，不取 80，也不取 4121；available 的照旧（破坏者 2330）；没有 available 的 `MorphToBaneling` 时照旧用列的 80；`read_game_facts` 里 BANELING 是 4124；两个茧、一只毒爆虫：build 的进度和兵种比例都是 3（用 80 时只有 1）。
 - 游戏里：`copilot simtest --race zerg --build pool --vs terran --difficulty Easy --minutes 1`（墙钟 24 秒），`game_facts` 事件里 BANELING 4124，ZERGLING 1343、ROACH 1351、RAVAGER 2330、LAIR 1216、HIVE 1218、OVERLORD 1344。这个分支上的模拟玩家还用 80 下毒爆虫（虫族会话改的在它的分支上，按说的没动），所以这里没有茧；茧怎么带指令是虫族会话在游戏里看到的（Z27）。
 - ruff、mypy 通过；pytest 1143 个，43 秒。
+
+## burnysc2 的 id 和游戏自己的列表比（2026-11-24）
+
+主会话转来，Steven："Yes, add it"。游戏每次启动都把这个版本（5.0.17）的 id 写进 `C:\Users\flash\Documents\StarCraft II\stableid.json`（burnysc2 的 `generate_ids.py` 读的就是它），burnysc2 7.3.0 的枚举是 4.11.4.78285 生成的。
+
+**做了什么**
+- `copilot/ids.py`（新）：
+  - 找文件：在 Battle.net 的 `ExecuteInfo.txt` 旁边（preflight 的 layout，和 burnysc2 的 `IdGenerator.DATA_JSON` 同一个地方：Windows 是 `Documents\StarCraft II\`，macOS 是 `Library/Application Support/Blizzard/StarCraft II/`）。
+  - 用 burnysc2 自己的 `IdGenerator.parse_data` 解析（名字和它生成枚举时一样；它打印的重名 INFO 关掉了），和装着的枚举比：移动了（同名不同 id）、改名了（同 id 不同名）、没了、新的。
+  - 副驾用到的名字（`used_names`，一次进程查一次）：`copilot/` 里的 `AbilityId.X`、`UnitTypeId["X"]`、字符串里是枚举成员的大写名字；`config/` 和 `builds/` 的 YAML 里是枚举成员的大写词；还有副驾从 burnysc2 的 TRAIN_INFO 拿 id 发出去的那些（各种族的农民造的、主基地和幼虫训练的、`suggest` 里那些建筑造的）。现在一共 27 个能力（加上 TRAIN_INFO 的）、169 个单位、24 个升级、7 个 buff、5 个效果。
+  - `problems`：用到的名字里，游戏给了别的 id 或者没有这个名字的。
+- preflight 最后多一行 `ids:`（`copilot/preflight.py` 的 `ids_check`）：一样是 `[ok]`；有移动、改名或没了的但副驾都没用到是 `[warn]`（照样 READY）；副驾用到的变了是 `[FAIL]`（NOT READY，不开局，列出是哪几个）；没有文件或读不了是 `[skip]`。这台机器上现在是：
+  `[warn] ids: burnysc2 4.11.4.78285 vs the game's stableid.json (Base98745): 7 abilities, 6 units, 8 buffs moved; none the copilot uses`。读文件和比大约 1 秒，每次开局前多这么久。
+- 比出来的（和主会话的一样）：能力 7 个往后挪了 3（`MORPHTOBANELING_BANELING` 4121 → 4124 等）、5 个新的（三个 LOADNEARBY、4115 和 4116，4115 是 compat.py 已经处理的折跃门）；单位 6 种石头挪了 3，5 个新名字（其中 3 个用的是挪走后空出来的 id）；buff 8 个挪了 2（`TAKENDAMAGE` 299 → 301、`BATTERYOVERCHARGE` 301 → 303 等），5 个新名字；升级和效果一样；没有改名的、没有没了的。副驾用到的一个都没变，所以不需要 `copilot/ids.py` 里的 id 覆盖表，也没改装着的 burnysc2。
+- 规则 3 的“查证”现在是三样：burnysc2 的枚举、游戏的 `stableid.json`（id 和名字），新加的东西再看游戏里 available 的能力。`stableid.json` 里还列着游戏已经不执行的 id（80 `MorphZerglingToBaneling`、4107 `BatteryOvercharge`），名字对得上不等于指令能用：毒爆虫就是这样（偏差 167）。
+
+168. **preflight 比 burnysc2 的 id 和游戏的 stableid.json**：设计第 2 节的环境检查只看安装、二进制和地图。现在还比 id：副驾用到的变了就不开局，别的变了只提醒。规则 3 的查证加上 stableid.json。
+
+**检查**
+- 单测 `tests/test_ids.py` 6 个：移动 / 改名 / 没了 / 新的；扫描在代码和 YAML 里找到枚举名字，不把不是成员的大写词算上；`problems` 的两种说法；preflight 这一行的四种（skip、ok、warn、FAIL）和显示；有这个文件的机器上：副驾用到的每个名字在游戏里都是同一个 id（另一台机器上跳过），毒爆虫的变形在游戏的列表里叫 `MorphToBaneling`、是 4124，80 是 `MorphZerglingToBaneling`，副驾没用 burnysc2 的 `MORPHTOBANELING_BANELING`。
+- `uv run copilot preflight`：READY，`[warn] ids: ...`（上面那行）。
+- ruff、mypy 通过；pytest 1149 个，43 秒。不需要跑 SC2。
