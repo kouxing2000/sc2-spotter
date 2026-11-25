@@ -1,5 +1,6 @@
-"""zerg_morphs: the raw command for each Zerg morph in this SC2 (rule 3), the way baneling_morph
-found the baneling's (4124, not the game data's 80 or burnysc2's 4121: Z26). On Simple64,
+"""zerg_morphs: the raw command for each Zerg morph in this SC2 (rule 3), the baneling's too
+(4124, not the game data's 80 or burnysc2's 4121: Z26; it replaced scenario baneling_morph).
+An investigation, not a regression test (docs/test-audit.md). On Simple64,
 unattended, not realtime, the copilot's assists off (the bank is the scenario's); about 40 s.
 
   setup   by debug, only what each morph needs: a zergling (baneling nest), a roach (roach
@@ -33,9 +34,8 @@ from sc2.position import Point2, Point3
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
-from scenarios.baneling_morph import ASSISTS_OFF, PLAIN, ability_name
 from scenarios.common import player
-from scenarios.zerg_common import natural
+from scenarios.zerg_common import ASSISTS_OFF, PLAIN, ability_name, natural
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot

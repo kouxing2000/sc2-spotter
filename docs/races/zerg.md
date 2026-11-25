@@ -229,7 +229,7 @@ Z25. **工蜂目标里的抽气房按 auto_gas 的计划算**（Steven 2026-11-2
   - 游戏里的检查（`scenario gas_plan`、`scenario drain --race zerg`、`autotest --race zerg --fast`）在主会话的合并副本上跑，数字由主会话报告。这里没跑：两个游戏位都在用，主会话让先提交。
 
 Z26. **跳虫变毒爆虫的指令是 4124**（主会话转来 Phase 1 的 simtest 发现，Steven 2026-11-24 同意修：“Yes, fix them”）：
-- 在 SC2 5.0.17 里查过（`scenario baneling_morph`，墙钟 22 秒）：game data 里 BANELING 的 creation ability 还是 80（`MorphZerglingToBaneling`），但它 `available: False`；burnysc2 表里的 `MORPHTOBANELING_BANELING`（4121）在这个版本是 `ObserverMorphtoObserverSiege`。两个都发给跳虫，SC2 回 `NotSupported`，没有 action error（所以模拟玩家只看到“下了指令、没出来”：它的 SyntheticHuman 不看 SC2 的回答）。有毒爆虫巢时 SC2 给跳虫列的能力里有 4124：game data 名字是 `MorphToBaneling`（按钮 Baneling，available），burnysc2 的枚举把 4124 叫成 `MOTHERSHIPCLOAK_ORACLECLOAKFIELD`（它的 id 是另一个版本的）。
+- 在 SC2 5.0.17 里查过（`scenario baneling_morph`，墙钟 22 秒；2026-11-25 删了，`scenario zerg_morphs` 的 BANELING 行代替它，Z30）：game data 里 BANELING 的 creation ability 还是 80（`MorphZerglingToBaneling`），但它 `available: False`；burnysc2 表里的 `MORPHTOBANELING_BANELING`（4121）在这个版本是 `ObserverMorphtoObserverSiege`。两个都发给跳虫，SC2 回 `NotSupported`，没有 action error（所以模拟玩家只看到“下了指令、没出来”：它的 SyntheticHuman 不看 SC2 的回答）。有毒爆虫巢时 SC2 给跳虫列的能力里有 4124：game data 名字是 `MorphToBaneling`（按钮 Baneling，available），burnysc2 的枚举把 4124 叫成 `MOTHERSHIPCLOAK_ORACLECLOAKFIELD`（它的 id 是另一个版本的）。
 - 4124 怎么下：对跳虫一条指令，不要目标、不要 queue，只要一个标签（原始指令和 burnysc2 的 `UnitCommand` 都行，SC2 回 Success）。跳虫的标签不变，马上变成 BANELINGCOCOON，身上带着 4124 的指令，14.2 秒后变成 BANELING。花 25 矿 25 气（game data 里 BANELING 的 50/25 是整个毒爆虫的价，减去跳虫的 25/0；burnysc2 的 `calculate_cost` 也是 25/25），不另占人口（0.5，和跳虫一样），要造好的毒爆虫巢（tech_requirement 96）。
 - 改了：`scenarios/zerg_common.py` 的 `baneling_morph(bot)` 从 game data 按名字找（available 的 `MorphToBaneling`，没有就用 available 的 creation ability，再没有用 burnysc2 的），一局查一次。模拟玩家（`scenarios/sim_races.py` 的 `creation_id`，只改了毒爆虫那一处）和 `scenario zerg_build` 都用它；`pending` 因此把带 4124 的茧算成在路上的毒爆虫。`zerg_build` 数毒爆虫时把茧也算上（以前只数变好的，14 秒里会多变），还记下变出来的（`banelings_made`，按标签数见过的茧和毒爆虫），新检查 `banelings`：下过变形就要变出来至少一个（以前 `units_ordered` 记了 12 个，一个都没有）。
 - 检查：
@@ -275,6 +275,13 @@ Z29. **“幼虫不够了”只在幼虫真是瓶颈时说**（主会话转来�
 - 检查：
   - pytest 1177 个，52 秒；新的 1 个（`tests/test_race_zerg_larva.py`）：没血池、幼虫一出来就被变工蜂、700 矿：不说（旧的说，测试失败）；没血池、幼虫攒着：也不说（“幼虫攒满了”也不说，没东西可造）；有血池：说；只有蟑螂的比例：没蟑螂巢不说、没气不说、都有才说。原来的幼虫不够测试都加了血池（它们测的是别的原因）。
   - 同一局 simtest 重跑（`copilot simtest --race zerg --build zvtbane --vs terran --difficulty Medium --ai-build Air --seed 37 --profile sloppy`，墙钟 87 秒；血池照样没造，build 3/29）：2:05–3:12 一样是 13 个工蜂租约、差 16 到 4 个、存 695–1125 矿，“幼虫不够了”0 次（以前 3 次）；教练说的是 build_next 2、build_behind 2、bank_minerals 8。
+
+Z30. **测试审计里虫族的三件事**（Steven 2026-11-25："can we have a double review of our tests, do we need all of them, some of them can be combined, audit them"；`docs/test-audit.md`，主会话的精简回归 27 项里虫族的两项失败）：
+- `scenario zerg_cocontrol` 第 3 次（select）FAIL“注卵租约在人动手前就结束了”：场景跟不上代码，不是副驾提前结束租约。auto_creep 从 2026-11-24 起把注卵女王多出来的能量拿去放肿瘤（debug 给了她 200），放完让她走回孵化场；下一次注卵到时她已经在孵化场边上，一下就注了，租约 0.18 秒就 done，比假人的 0.3 秒早。这个演练测的是注卵租约的抢回，所以场景里把 auto_creep 关了（肿瘤有自己的场景）。
+- `scenario zerg_macro` 判定都过了，但 exit 1（`ProtocolError: A game has not been started yet`）：场景在自己的钩子里 `leave()`，`CopilotBot.on_step` 接着跑副驾那一半，auto_creep 的 `bot_query` 去问肿瘤的能力，游戏已经离开了。35 个场景都是这样结束的（虫族 11 个），只有那一步碰巧有查询或指令时才出错。所以改在 `copilot/bot.py`：场景的钩子离开游戏以后这一步就停（和墙钟上限的 leave 一样）。只停还不够：burnysc2 的 `_after_step` 看到上一步画过、这一步没画，会发“清掉画的东西”，这个请求没有 ProtocolError 保护（zerg_cocontrol 第一次重跑：`Not in a game`）；`_left_game` 把“上一步画过”和排着的画、动作都清掉。没按 simtest 的办法（不 leave，等游戏时间上限）：zerg_macro 206 秒就完了，上限 320 秒，每次要多跑两分钟游戏时间，别的场景也一样。
+- `scenario baneling_morph` 删了：`zerg_morphs` 有 BANELING 那一行（在游戏里查），`tests/test_baneling_morph.py` 不用游戏查那个查法。它和 `zerg_morphs`、`drone_count` 共用的 `ASSISTS_OFF`、`PLAIN`、`ability_name` 搬到 `scenarios/zerg_common.py`。`zerg_morphs` 和 `drone_count` 留着，进“调查组”。
+- 检查：pytest 1200 个，45 秒（新的 1 个，`tests/test_wall_limit.py`：场景离开游戏这一步就停，也不再要清画；没有这个判断时测试失败）。`scenario zerg_cocontrol` 两次 PASS（墙钟 33 秒，4 次试验都过、exit 0）；`scenario zerg_macro` 两次 PASS（54、55 秒，判定都过、`game_error: None`、exit 0）。
+- 顺带看到的（没改）：`tests/test_rules_static.py` 的规则 4 grep 只认开头是 `"""` 的行当 docstring，`copilot/bot.py` 里 `_do_actions` 的 `self.client.actions(...)`（burnysc2 自己的那一处，合理的例外）只是因为前面的 docstring 引号单双数刚好才没被看见；我新加的 docstring 一开始把单双数翻了，这一行就报出来了。我把引号放到单独一行，让单双数和以前一样。最好把这一行明着写进 `NOT_UNIT_COMMANDS`（Phase 1 的测试文件）。
 
 ## 测试结果（2026-11-23）
 

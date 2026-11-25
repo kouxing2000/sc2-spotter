@@ -21,6 +21,12 @@ hatchery and walks to it to inject. While she walks, the synthetic human does on
 
 The inject lands in group and select, so the next trial waits for the hatchery's inject to end
 (about 29 s) before the queen is leased again. Each trial prints the counters cocontrol prints.
+
+auto_creep is off here: since 2026-11-24 it spends an inject queen's spare energy on tumors
+(her 200 from the debug) and walks her home after, so the next inject was cast at once at the
+hatchery, the lease done in 0.18 s, before the human's ACT_AFTER_S (lean regression run,
+2026-11-25: trial 3 "the inject lease ended before the human acted"). The drill is the inject
+lease's; tumors have their own scenarios.
 """
 
 from __future__ import annotations
@@ -384,7 +390,12 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         cfg,
         {
             "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            "races": {"zerg": {"auto_inject": {"max_distance": REACH}}},
+            "races": {
+                "zerg": {
+                    "auto_inject": {"max_distance": REACH},
+                    "auto_creep": {"mode": "off"},  # it walks the inject queen home (docstring)
+                }
+            },
         },
     )
     zerg = cfg.races["zerg"]

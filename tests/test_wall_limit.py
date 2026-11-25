@@ -57,9 +57,17 @@ def test_the_limit_holds_for_its_block_and_the_earlier_deadline_wins(clock: Cloc
 class FakeClient:
     def __init__(self) -> None:
         self.left = 0
+        self.in_game = True  # burnysc2's: False once the game is left
+        # burnysc2's debug draws: the overlay drew last step
+        self._debug_draw_last_frame = True
+        self._debug_texts: list[Any] = ["text"]
+        self._debug_lines: list[Any] = []
+        self._debug_boxes: list[Any] = []
+        self._debug_spheres: list[Any] = []
 
     async def leave(self) -> None:
         self.left += 1
+        self.in_game = False
 
 
 def bot_with_client(interactive: bool = False) -> tuple[CopilotBot, FakeClient]:
@@ -77,6 +85,7 @@ def test_the_bot_leaves_the_game_once_the_limit_has_passed(clock: Clock) -> None
         asyncio.run(bot.on_step(1))
         asyncio.run(bot.on_step(2))  # left once; the remaining steps do nothing
     assert client.left == 1 and bot.wall_capped
+    assert not client._debug_draw_last_frame and not client._debug_texts  # nothing to clear
 
 
 def test_a_person_playing_has_no_limit(clock: Clock) -> None:
@@ -190,3 +199,39 @@ def test_each_autotest_game_gets_its_own_three_minutes(
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path)
     autotest.run_autotest(CFG, games=2, realtime=False, folder=tmp_path / "autotest")
     assert len(limits) == 2 and all(x is not None and 179 < x <= 180 for x in limits)
+
+
+def test_a_scenario_that_leaves_ends_the_step(clock: Clock) -> None:
+    """scenario zerg_macro, 2026-11-25: its hook left the game at its end and the copilot's
+    half of the step went on (auto_creep's query: "A game has not been started yet"). The
+    step stops once the scenario has left; a hook that stays goes on into the copilot's step
+    (here the snapshot builder, which stops the test)."""
+
+    class Built(Exception):
+        pass
+
+    class Leaves:
+        async def on_step(self, bot: CopilotBot) -> None:
+            await bot.client.leave()
+
+    class Stays:
+        async def on_step(self, bot: CopilotBot) -> None:
+            return None
+
+    def take(*_: Any) -> Any:
+        raise Built
+
+    for hook, goes_on in ((Leaves(), False), (Stays(), True)):
+        bot, client = bot_with_client()
+        bot.scenario = hook  # type: ignore[assignment]
+        bot._builder = SimpleNamespace(take=take)  # type: ignore[assignment]
+        with wall_limit.wall_limit(180, "scenario"):
+            if goes_on:
+                with pytest.raises(Built):
+                    asyncio.run(bot.on_step(1))
+            else:
+                asyncio.run(bot.on_step(1))  # no Built: the copilot's step did not run
+        assert client.left == (0 if goes_on else 1)
+        # after leaving, burnysc2's _after_step must not ask the game to clear the overlay
+        # (zerg_cocontrol: "Not in a game"); staying, the overlay is left as it is
+        assert client._debug_draw_last_frame == goes_on

@@ -178,9 +178,17 @@ class CopilotBot(BotAI):
                 print(f"[copilot] {text}", flush=True)
                 self.telemetry.emit("wall_limit", loop=self.state.game_loop, text=text)
                 await self.client.leave()
+                self._left_game()
             return
         if self.scenario is not None:
             await self.scenario.on_step(self)
+            if not self.client.in_game:
+                # the scenario left the game in its hook (its end): the copilot's half of the
+                # step would send to a game already left (scenario zerg_macro, 2026-11-25:
+                # auto_creep's tumor query, "A game has not been started yet"), as the wall
+                # limit's leave above
+                self._left_game()
+                return
         started = time.perf_counter()
         refused, self._refused = self._refused, []
         snap = self._builder.take(self, iteration, self._terrain, refused)
@@ -197,6 +205,23 @@ class CopilotBot(BotAI):
         await self._answer_placement()
         await self._answer_queries()
         await self._send_chat()
+
+    def _left_game(self) -> None:
+        """After leaving the game in on_step: burnysc2's _after_step still runs, and when the
+        overlay drew last step and not this one it sends a request to clear the drawing,
+        which a game already left refuses, uncaught (zerg_cocontrol 2026-11-25: "Not in a
+        game"). Nothing drawn is left to clear; queued debug draws and actions are dropped.
+        """
+        client = self.client
+        client._debug_draw_last_frame = False
+        for queued in (
+            client._debug_texts,
+            client._debug_lines,
+            client._debug_boxes,
+            client._debug_spheres,
+        ):
+            queued.clear()
+        self.actions.clear()
 
     async def _do_actions(  # type: ignore[misc]  # burnysc2 marks it final
         self, actions: list[UnitCommand], prevent_double: bool = True

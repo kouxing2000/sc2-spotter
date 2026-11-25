@@ -18,13 +18,45 @@ if TYPE_CHECKING:
 
     from copilot.bot import CopilotBot
 
-# The zergling's baneling morph by its name in SC2's data. In 5.0.17 it is 4124 (scenario
-# baneling_morph, Z26): burnysc2's enum calls 4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD and names
-# 4121 MORPHTOBANELING_BANELING (its ids are another build's: 4121 is an observer's morph
-# here), and the game data still gives 80 (MorphZerglingToBaneling) as the BANELING's creation
-# ability, not available: SC2 answers NotSupported to 80 and 4121, with no action error.
+# The zergling's baneling morph by its name in SC2's data. In 5.0.17 it is 4124 (found by the
+# scenario baneling_morph, since replaced by zerg_morphs' BANELING row; Z26, Z27): burnysc2's
+# enum calls 4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD and names 4121 MORPHTOBANELING_BANELING
+# (its ids are another build's: 4121 is an observer's morph here), and the game data still
+# gives 80 (MorphZerglingToBaneling) as the BANELING's creation ability, not available: SC2
+# answers NotSupported to 80 and 4121, with no action error.
 BANELING_MORPH = "MorphToBaneling"
+# the probes' (zerg_morphs, drone_count): the plain commands every unit lists
+PLAIN = frozenset({1, 4, 16, 17, 18, 23})  # smart, stop, move, patrol, hold, attack
+# the probes' config: the copilot stays out of it (its macro would spend the bank, its micro
+# move the units)
+ASSISTS_OFF: dict[str, Any] = {
+    "macro": {
+        k: {"mode": "off"} for k in ("auto_worker", "auto_supply", "idle_worker", "auto_gas")
+    },
+    "races": {"zerg": {k: {"mode": "off"} for k in ("auto_inject", "auto_queens", "auto_creep")}},
+    "behaviors": {
+        k: {"enabled": False}
+        for k in (
+            "effect_dodge",
+            "baneling_split",
+            "low_hp_retreat",
+            "blink_back",
+            "auto_join",
+            "kite",
+        )
+    },
+    "coach": {"enabled": False},
+}
 _MORPHS: dict[int, tuple[Any, AbilityId]] = {}  # id(game data) -> (it, the morph): once a game
+
+
+def ability_name(raw: int) -> str:
+    """burnysc2's name for a raw ability id (another build's for some: 4124 is called
+    MOTHERSHIPCLOAK_ORACLECLOAKFIELD), or "unknown N"."""
+    try:
+        return AbilityId(raw).name
+    except ValueError:
+        return f"unknown {raw}"
 
 
 def baneling_morph(bot: CopilotBot) -> AbilityId:
