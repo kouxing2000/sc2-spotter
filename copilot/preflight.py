@@ -276,21 +276,35 @@ def stableid_file(home: Path, layout: Layout) -> Path:
 
 
 def ids_check(path: Path, build: int | None = None) -> Check:
-    """burnysc2's ids against the game's stableid.json (copilot/ids.py, deviation 168): ok when
-    they match; warn when some moved but none the copilot uses; FAIL when one it uses moved or
-    has another name; skip without the file (the game writes it on every start)."""
+    """burnysc2's ids against the game's list (copilot/ids.py, deviation 168): ok when they
+    match; warn when some moved but none the copilot uses; FAIL when one it uses moved or has
+    another name.
+
+    The list: the repo's copy for this build (data/stableid-<build>.json, from a Legacy of the
+    Void game) when there is one, else the game's stableid.json. The game rewrites that file
+    from the last game's data, so it can be another data set (Blizzard's 2010 maps: Wings of
+    Liberty's, which burnysc2's parser fails on); then it says so, and with no repo copy the
+    check is skipped."""
     from copilot import ids
 
-    if not path.is_file():
-        missing = f"skipped: no {path} (the game writes it when it starts)"
-        return Check("ids", True, missing, "", "skip")
-    try:
+    reference = ids.reference_path(build) if build else None
+    if reference is not None and not reference.is_file():
+        reference = None
+    note = _live_note(path, reference)
+    if reference is not None:
+        stable = ids.load(reference)
+        game = f"the repo's stableid-{build}.json"
+    else:
+        if note:
+            return Check("ids", True, f"skipped: {note}", "", "skip")
         stable = ids.load(path)
-    except (OSError, ValueError, KeyError, SystemExit) as exc:  # parse_data may sys.exit
-        return Check("ids", True, f"skipped: {path} could not be read ({exc!r})", "", "skip")
+        game = f"the game's stableid.json (Base{build})" if build else "the game's stableid.json"
+        if build:
+            copy = ids.reference_path(build)
+            note = f"no repo copy for Base{build}: after a LotV game, save {path} as {copy}"
+    level = "warn" if note else ""
+    head = f"burnysc2 {ids.burnysc2_version()} vs {game}" + (f" ({note})" if note else "")
     diffs = ids.diff(stable)
-    game = f"the game's stableid.json (Base{build})" if build else "the game's stableid.json"
-    head = f"burnysc2 {ids.burnysc2_version()} vs {game}"
     bad = ids.problems(stable, ids.used_names())
     if bad:
         shown = "; ".join(bad[:4]) + (f"; {len(bad) - 4} more" if len(bad) > 4 else "")
@@ -308,7 +322,38 @@ def ids_check(path: Path, build: int | None = None) -> Check:
     if changes:
         moved = f"{head}: {'; '.join(changes)}; none the copilot uses"
         return Check("ids", True, moved, "", "warn")
-    return Check("ids", True, f"{head}: the same", "")
+    return Check("ids", True, f"{head}: the same", "", level)
+
+
+def _live_note(path: Path, reference: Path | None) -> str:
+    """What is wrong with the game's stableid.json, in plain words ("": nothing, or there is
+    no repo copy to compare it with and it parses)."""
+    from copilot import ids
+
+    if not path.is_file():
+        return f"no {path} (the game writes it when it starts)" if reference is None else ""
+    try:
+        raw = ids.read_raw(path)
+    except (OSError, ValueError) as exc:  # locked, or cut off while the game writes it
+        return f"{path} could not be read ({type(exc).__name__}: {exc})"
+    live = ids.counts(raw)
+    rewritten = "the game writes it from the last game's data (a Wings of Liberty map?)"
+    try:
+        ids.parse(path, raw)
+    except (KeyError, SystemExit, TypeError, ValueError) as exc:  # parse_data may sys.exit
+        return (
+            f"the game's {ids.FILE_NAME} is another data set ({ids.counts_text(live)}): "
+            f"burnysc2's parser fails on it ({type(exc).__name__} {exc}); {rewritten}; "
+            "a normal game rewrites it"
+        )
+    if reference is not None:
+        want = ids.counts(ids.read_raw(reference))
+        if live != want:
+            return (
+                f"the game's {ids.FILE_NAME} is another data set ({ids.counts_text(live)}; "
+                f"the LotV list has {ids.counts_text(want)}): {rewritten}"
+            )
+    return ""
 
 
 def format_report(report: Report) -> str:

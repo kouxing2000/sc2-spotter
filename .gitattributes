@@ -1,2 +1,4 @@
 # cmd.exe needs CRLF in batch files
 *.cmd text eol=crlf
+# The game's own id list, kept byte for byte (copilot/ids.py reference_path)
+data/stableid-*.json -text

@@ -463,6 +463,8 @@ class Copilot:
             self._notices(snap)
         if self.switches.master and self.auto_group.enabled:
             actions, record = self.auto_group.step(snap)
+            if self.auto_group.outcome is not None:  # the last update changed the selection
+                self.event("auto_group_selection", loop=snap.loop, **self.auto_group.outcome)
             if actions and self.ledger.send_ui(actions) and record is not None:
                 self.event("auto_group", loop=snap.loop, **record)
         modes = self.switches
@@ -741,7 +743,10 @@ class Copilot:
                 "build": self.coach.build_summary(),
                 "auto_group": {
                     "done": self.auto_group.done,
+                    "steals": self.auto_group.steals,
                     "skipped_steps": dict(self.auto_group.skipped),
+                    "selection_kept": self.auto_group.selection_kept,
+                    "selection_changed": self.auto_group.selection_changed,
                 },
                 "reports": self.reports(),
             }

@@ -525,7 +525,8 @@ class BurnySink:
             if a.kind == "select_army":
                 ui = ui_pb2.ActionUI(select_army=ui_pb2.ActionSelectArmy(selection_add=False))
             else:
-                kind = group.Set if a.kind == "set" else group.Recall
+                kinds = {"set": group.Set, "recall": group.Recall, "steal": group.SetAndSteal}
+                kind = kinds[a.kind]
                 ui = ui_pb2.ActionUI(control_group=group(action=kind, control_group_index=a.group))
             out.append(sc_pb.Action(action_ui=ui))
         response = await self._bot.client._execute(action=sc_pb.RequestAction(actions=out))

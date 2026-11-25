@@ -24,6 +24,13 @@ is used by the copilot.
 A name that matches is not proof the command works: stableid.json still lists ids the game no
 longer carries out (80 MorphZerglingToBaneling, 4107 BatteryOvercharge). Rule 3's check is now
 burnysc2, stableid.json, and for anything new the abilities the game lists as available.
+
+The game writes stableid.json from the last game's data, not only from the build: after a game
+on Blizzard's 2010 maps (Wings of Liberty data) it held 3887 abilities instead of 4137, 2002
+units, 296 upgrades, and burnysc2's parser failed on it (KeyError 'friendlyname': an ability
+with no button name and a remap id but no friendly name). So the repo keeps the list of a
+Legacy of the Void game for each build it was checked on (`reference_path`, data/), and the
+preflight checks against that one (copilot/preflight.py `ids_check`).
 """
 
 from __future__ import annotations
@@ -54,6 +61,7 @@ LABELS = {
     "Effects": "effects",
 }
 FILE_NAME = "stableid.json"
+DATA_DIR = REPO_ROOT / "data"  # stableid-<build>.json: a Legacy of the Void game's list
 
 PACKAGE = Path(__file__).resolve().parent
 _ENUM_NAMES = "|".join(KINDS.values())
@@ -108,13 +116,39 @@ class StableIds:
     names: dict[str, dict[str, int]]  # parsed: kind -> enum name -> id
 
 
+def reference_path(build: int) -> Path:
+    """The repo's copy of the game's list for this build (Base<build>), from a Legacy of the
+    Void game."""
+    return DATA_DIR / f"stableid-{build}.json"
+
+
+def counts(raw: dict[str, Any]) -> dict[str, int]:
+    """Entries per section, as the file lists them (before parsing)."""
+    return {kind: len(raw.get(kind) or []) for kind in KINDS}
+
+
+def counts_text(c: dict[str, int]) -> str:
+    return ", ".join(f"{n} {LABELS[k]}" for k, n in c.items())
+
+
+def read_raw(path: Path) -> dict[str, list[dict[str, Any]]]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("not a JSON object")
+    return data
+
+
 def load(path: Path) -> StableIds:
     """Read and parse stableid.json with burnysc2's parser (its INFO lines about duplicate
-    names are not printed)."""
+    names are not printed). Raises ValueError (not JSON), and KeyError or SystemExit (a list
+    burnysc2's parser does not know: another data set)."""
+    return parse(path, read_raw(path))
+
+
+def parse(path: Path, raw: dict[str, list[dict[str, Any]]]) -> StableIds:
     from loguru import logger
     from sc2.generate_ids import IdGenerator
 
-    raw = json.loads(path.read_text(encoding="utf-8"))
     logger.disable("sc2.generate_ids")
     try:
         names = IdGenerator().parse_data(raw)

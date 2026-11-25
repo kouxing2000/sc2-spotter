@@ -13,7 +13,9 @@ would take Steven's. That is what the scenarios test (scenarios/cocontrol.py).
                                        three or more tags at once are a group order; units or
                                        structures (train at a gateway, warp in, a queen)
   move / right_click                   MOVE_MOVE to a point / SMART on a unit or a point
-  select_army / recall_group / select_idle_worker   selection only (UI actions, no command)
+  select_army / recall_group / select_idle_worker / deselect   selection only (UI actions, no
+                                       command)
+  set_group                            Ctrl+number (Ctrl+Alt+number with `steal`)
 
 Guards: it refuses to exist outside a scenario run (`bot.scenario` set, not `interactive`), it
 lives in scenarios/ (the test rig, never imported by copilot/: tests/test_rules_static.py), and
@@ -108,6 +110,23 @@ class SyntheticHuman:
         group = ui_pb2.ActionControlGroup
         await self._ui(
             ui_pb2.ActionUI(control_group=group(action=group.Recall, control_group_index=index))
+        )
+
+    async def set_group(self, index: int, steal: bool = False) -> None:
+        """Ctrl+number (or Ctrl+Alt+number, `steal`): the group := the selection."""
+        from s2clientprotocol import ui_pb2
+
+        group = ui_pb2.ActionControlGroup
+        kind = group.SetAndSteal if steal else group.Set
+        await self._ui(ui_pb2.ActionUI(control_group=group(action=kind, control_group_index=index)))
+
+    async def deselect(self, panel_index: int) -> None:
+        """Shift+click on one unit of the selection panel: it leaves the selection."""
+        from s2clientprotocol import ui_pb2
+
+        panel = ui_pb2.ActionMultiPanel
+        await self._ui(
+            ui_pb2.ActionUI(multi_panel=panel(type=panel.DeselectUnit, unit_index=panel_index))
         )
 
     async def select_idle_worker(self) -> None:

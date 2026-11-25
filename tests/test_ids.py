@@ -1,12 +1,13 @@
 """burnysc2's ids against the game's stableid.json (copilot/ids.py, deviation 168): the diff, the
-scan of what the copilot uses, the preflight line; and, when the game's file is on this
-machine, every id the copilot uses has the same name and id in it."""
+scan of what the copilot uses, the preflight line; and every id the copilot uses has the same
+name and id in the game's list for 5.0.17, the repo's copy (data/stableid-98745.json: the
+game's own file depends on the last game's data)."""
 
 from __future__ import annotations
 
-import shutil
-import time
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -67,9 +68,8 @@ def as_installed(**changes: dict[str, int]) -> StableIds:
 
 def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     path = tmp_path / "stableid.json"
-    skipped = preflight.ids_check(path)
+    skipped = preflight.ids_check(path)  # no file and no build, so no repo copy
     assert skipped.ok and skipped.level == "skip" and "skipped" in skipped.detail
-    path.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(ids, "used_names", lambda: {"Abilities": frozenset({"ATTACK_ATTACK"})})
 
     def check(file: StableIds) -> preflight.Check:
@@ -80,7 +80,7 @@ def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     assert same.ok and same.level == "" and same.detail.endswith(": the same")
     moved = check(as_installed(Abilities={"SMART": 9999}, Buffs={"NULL": 9998}))
     assert moved.ok and moved.level == "warn"
-    assert "(Base98745)" in moved.detail
+    assert "stableid-98745.json" in moved.detail  # the repo's copy for the build
     assert "1 abilities, 1 buffs moved; none the copilot uses" in moved.detail
     broken = check(as_installed(Abilities={"ATTACK_ATTACK": 9999}))
     assert not broken.ok and "AbilityId.ATTACK_ATTACK: 23 in burnysc2, 9999 in the game" in (
@@ -91,33 +91,24 @@ def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     assert "[skip] ids:" in text and "[warn] ids:" in text and "[FAIL] ids:" in text
 
 
-# ---------------------------------------------------------------- the game's own file
+# ---------------------------------------------------------------- the game's list (repo copy)
 
-LAYOUT = preflight.current_layout()
-REAL = ids.stableid_path(Path.home(), LAYOUT.execute_info) if LAYOUT is not None else None
-ABSENT = "no stableid.json (the game writes it on start)"
-needs_file = pytest.mark.skipif(REAL is None or not REAL.is_file(), reason=ABSENT)
+BUILD = 98745  # SC2 5.0.17
+LOTV = {"Abilities": 4137, "Units": 2010, "Upgrades": 306, "Buffs": 308, "Effects": 13}
 
 
 @pytest.fixture(scope="module")
-def game(tmp_path_factory: pytest.TempPathFactory) -> StableIds:
-    """The game's file, read from a copy: SC2 rewrites it every time it starts, so a read can
-    catch it locked, gone for a moment or half-written. Then one more try after a short wait;
-    a second failure is real (unless the file is gone: the skip of `needs_file`)."""
-    assert REAL is not None
-    copy = tmp_path_factory.mktemp("stableid") / ids.FILE_NAME
-    try:
-        shutil.copyfile(REAL, copy)
-        return ids.load(copy)
-    except (OSError, ValueError):  # ValueError: JSON or UTF-8 cut off mid-write
-        time.sleep(0.5)
-    if not REAL.is_file():
-        pytest.skip(ABSENT)
-    shutil.copyfile(REAL, copy)
-    return ids.load(copy)
+def game() -> StableIds:
+    """The game's list for 5.0.17, from a Legacy of the Void game (2026-11-25). The game's own
+    file is not used: SC2 rewrites it from the last game's data (S8 on the 2010 maps left
+    Wings of Liberty's), and while the game starts it can be locked or half-written."""
+    return ids.load(ids.reference_path(BUILD))
 
 
-@needs_file
+def test_the_repo_copy_is_the_lotv_list(game: StableIds) -> None:
+    assert ids.counts(game.raw) == LOTV
+
+
 def test_every_id_the_copilot_uses_has_its_name_and_id_in_the_game(game: StableIds) -> None:
     used = ids.used_names()
     assert ids.problems(game, used) == []
@@ -129,7 +120,6 @@ def test_every_id_the_copilot_uses_has_its_name_and_id_in_the_game(game: StableI
     assert "BLINKTECH" in used["Upgrades"]
 
 
-@needs_file
 def test_the_baneling_morph_by_its_name_in_the_game(game: StableIds) -> None:
     """Deviation 167: the coach finds the morph by its game-data name (made_by), not by
     burnysc2's enum, whose MORPHTOBANELING_BANELING is 4124 in the game, not its 4121."""
@@ -140,3 +130,52 @@ def test_the_baneling_morph_by_its_name_in_the_game(game: StableIds) -> None:
     assert named["MorphZerglingToBaneling"] == 80  # listed, not carried out (Z26)
     assert game.names["Abilities"]["MORPHTOBANELING_BANELING"] == 4124
     assert "MORPHTOBANELING_BANELING" not in ids.used_names()["Abilities"]
+
+
+# ---------------------------------------------------------------- a live file of another data set
+
+
+def live_file(tmp_path: Path, drop: int = 0, unparsable: bool = False) -> Path:
+    """The LotV list with `drop` abilities fewer, and (`unparsable`) one ability burnysc2's
+    parser cannot name: no button name, a remap id, no friendly name (Wings of Liberty's
+    data has 2628 like it; KeyError 'friendlyname')."""
+    raw: dict[str, Any] = ids.read_raw(ids.reference_path(BUILD))
+    raw["Abilities"] = raw["Abilities"][: len(raw["Abilities"]) - drop]
+    if unparsable:
+        wol = {"id": 9999, "name": "Wol", "index": 1, "buttonname": "", "remapid": 3}
+        raw["Abilities"].append(wol)
+    path = tmp_path / ids.FILE_NAME
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    return path
+
+
+def test_a_live_file_the_parser_fails_on_is_called_another_data_set(tmp_path: Path) -> None:
+    check = preflight.ids_check(live_file(tmp_path, drop=250, unparsable=True), BUILD)
+    assert check.ok and check.level == "warn"
+    assert "vs the repo's stableid-98745.json" in check.detail  # checked all the same
+    assert "is another data set (3888 abilities, 2010 units" in check.detail
+    assert "burnysc2's parser fails on it (KeyError 'friendlyname')" in check.detail
+    assert "a normal game rewrites it" in check.detail
+
+
+def test_a_live_file_with_fewer_abilities_is_called_another_data_set(tmp_path: Path) -> None:
+    check = preflight.ids_check(live_file(tmp_path, drop=250), BUILD)
+    assert check.ok and check.level == "warn"
+    assert "the LotV list has 4137 abilities, 2010 units, 306 upgrades" in check.detail
+
+
+def test_the_live_file_of_the_lotv_list_adds_nothing(tmp_path: Path) -> None:
+    same = preflight.ids_check(live_file(tmp_path), BUILD)
+    missing = preflight.ids_check(tmp_path / "none" / ids.FILE_NAME, BUILD)
+    assert same.detail == missing.detail and "another data set" not in same.detail
+
+
+def test_without_a_repo_copy_the_live_file_is_used_or_skipped(tmp_path: Path) -> None:
+    new_build = 99999  # an SC2 patch: no repo copy yet
+    good = preflight.ids_check(live_file(tmp_path), new_build)
+    assert good.ok and good.level == "warn"
+    assert "vs the game's stableid.json (Base99999)" in good.detail
+    assert "no repo copy for Base99999" in good.detail and "stableid-99999.json" in good.detail
+    bad = preflight.ids_check(live_file(tmp_path, unparsable=True), new_build)
+    assert bad.ok and bad.level == "skip" and "another data set" in bad.detail
+    assert "KeyError(" not in bad.detail  # said in words, not as a repr

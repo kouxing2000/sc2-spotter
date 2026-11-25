@@ -191,6 +191,11 @@ class Snapshot:
     # index -> unit count, and the owner (player_relative, 1 = us) of each selected unit.
     ui_groups: Mapping[int, int] = field(default_factory=dict)
     selection: tuple[int, ...] = ()
+    # control group index -> its leader's UnitTypeId name (the UI shows no tags of a group)
+    ui_group_leaders: Mapping[int, str] = field(default_factory=dict)
+    # own units the human has selected (raw `is_selected`; S3: the observation shows no
+    # selection actions, only this)
+    selected: frozenset[int] = frozenset()
     # Never army: own (the race played) and the opponent's; see NON_ARMY_TYPES
     non_army: frozenset[str] = NON_ARMY_TYPES
     enemy_non_army: frozenset[str] = NON_ARMY_TYPES
@@ -360,6 +365,15 @@ def _raw_buffs(buff_ids: Any) -> frozenset[str]:
         else:
             names.add(member.name)
     return frozenset(names)
+
+
+def _type_name(type_id: int) -> str:
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    try:
+        return UnitTypeId(type_id).name
+    except ValueError:
+        return str(type_id)
 
 
 def _selection(ui: object) -> tuple[int, ...]:
@@ -574,6 +588,13 @@ class SnapshotBuilder:
             base=self.base,
             ui_groups={g.control_group_index: g.count for g in state.observation.ui_data.groups},
             selection=_selection(state.observation.ui_data),
+            ui_group_leaders={
+                g.control_group_index: _type_name(g.leader_unit_type)
+                for g in state.observation.ui_data.groups
+            },
+            selected=frozenset(
+                u.tag for u in bot.all_own_units if getattr(u, "is_selected", False)
+            ),
             non_army=self.non_army,
             enemy_non_army=self.enemy_non_army,
             # (getattr: the tests' stand-in bots have no score)

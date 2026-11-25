@@ -1,12 +1,12 @@
-"""zerg_group: auto_group played as Zerg, and what SC2's "select army" itself puts in group 1.
+"""zerg_group: auto_group played as Zerg, and what SC2's "select army" itself puts in group 2.
 
 auto_group can only group what select_army (F2) selects (copilot/control/auto_group.py). The
 copilot counts queens and overseers as never army (copilot/races/zerg.py `non_army`), but the
 game decides what F2 takes: docs/progress.md asked to check it in a game. Unattended:
 
   0 s    an idle drone; the rig selects it (the stand-in for the human's selection)
-  2 s    4 zerglings          -> 4 s:   group 1 must hold 4
-  5 s    1 roach, 2 queens    -> 6.5 s: group 1 holds 5, or 7 if F2 takes queens
+  2 s    4 zerglings          -> 4 s:   group 2 must hold 4
+  5 s    1 roach, 2 queens    -> 6.5 s: group 2 holds 5, or 7 if F2 takes queens
   7 s    1 roach, 1 overseer  -> 9.5 s: 6 (+2 with the queens), +1 if F2 takes the overseer
   11 s   leave
 (a roach comes with each: auto_group only acts when new army appears, and queens and overseers
