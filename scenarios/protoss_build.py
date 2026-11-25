@@ -20,11 +20,19 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
   supply      supply-blocked seconds after the opening (OPENING_S) <= BLOCK_OK_S, and in the
               opening <= OPENING_BLOCK_OK_S (the first pylon gets its minerals first:
               copilot/races/protoss_supply.py; before that, 15.1-15.5 s)
-  probes      a finished nexus idle while short of the worker target with the minerals and
-              supply for a probe: auto_worker waits its idle_s (0.5 s) by design, so only the
+  probes      a finished nexus idle while short of the copilot's own worker target (auto_worker's,
+              on the pipeline's last snapshot: each base's need ahead, each assimilator at
+              auto_gas's plan) with the minerals and supply for a probe; probes counted with
+              the ones inside an assimilator (SC2's worker supply: they are not in the
+              observation). Until 2026-11-24 SC2's ideal (16 + 3 a gas) and the probes seen:
+              short whenever two were inside, while the plan wanted one fewer on gas (FAIL,
+              25 s "late" with the copilot rightly idle; deviation 105). auto_worker waits its
+              idle_s (0.5 s) by design, so only the
               part of each idle stretch beyond idle_s + GAP_SLACK_S counts ("late"), after the
               opening <= NEXUS_LATE_OK_S (in the opening the second probe waits for the pylon
               on purpose: reported as nexus_late_opening_s); every stretch: nexus_idle_short_s
+  probes_not_over  no probe started while the probes (with those inside assimilators) plus
+              the ones in production already met that target (<= OVER_TARGET_OK)
   saturation  at 3, 5 and 6 min no nexus more than SATURATION_SLACK over its ideal while
               another nexus has room (Steven, 2026-11-23: "I see there are 27/16 workers")
   idle        idle probe-seconds <= WORKER_IDLE_OK_S
@@ -70,6 +78,7 @@ OPENING_S = 60.0  # the first pylon's block is the opening's (autotest calibrati
 BLOCK_OK_S = 3.0
 OPENING_BLOCK_OK_S = 8.0  # the shared autotest limit (Terran's opening: 5.5-6.8 s)
 NEXUS_LATE_OK_S = 3.0
+OVER_TARGET_OK = 0  # probes started past the copilot's target
 SATURATION_SLACK = 2  # a base this far over its ideal while another has room: oversaturated
 GAP_SLACK_S = 0.5  # a step or two past idle_s
 WORKER_IDLE_OK_S = 20.0
@@ -105,6 +114,11 @@ class Results:
     saturation: dict[str, list[str]] = field(default_factory=dict)  # "5m" -> ["27/16", ...]
     oversaturated: list[str] = field(default_factory=list)  # a base over while another short
     nexus_late_gaps: list[str] = field(default_factory=list)  # "m:ss +s" of each late one
+    # probes started while the probes there (in assimilators too) plus in production already
+    # met the copilot's target (deviation 105: 43 for a target of 41)
+    probes_over_target: int = 0
+    worker_target_end: int = 0  # the copilot's target and the probes at the end
+    workers_end: int = 0
     worker_idle_s: float = 0.0
     workers_at: dict[str, int] = field(default_factory=dict)
     nexuses: int = 0
@@ -134,6 +148,7 @@ class ProtossBuildScenario:
         self._boosted_seen: set[int] = set()
         self._warp_tried: dict[int, float] = {}
         self._idle_run: dict[int, float] = {}  # nexus -> seconds idle so far (while short)
+        self._last_total: int | None = None  # probes there + in production, the last step
         self.idle_s = 0.5  # auto_worker's, set by run()
 
     async def on_start(self, bot: CopilotBot) -> None:
@@ -153,10 +168,16 @@ class ProtossBuildScenario:
         if r.first_pylon_s is None and bot.structures(UnitTypeId.PYLON):
             r.first_pylon_s = round(t, 2)
         r.worker_idle_s += dt * sum(1 for w in bot.workers if not w._proto.orders)
-        sites = [*bot.townhalls.ready, *bot.gas_buildings.ready]
-        target = min(70, sum(s.ideal_harvesters for s in sites))
+        target = self.worker_target(bot)
         training = sum(orders(n).count(AbilityId.NEXUSTRAIN_PROBE.value) for n in bot.townhalls)
-        short = bot.workers.amount + training < target
+        # a probe inside an assimilator is not in the observation; SC2's worker supply
+        # (without the ones in production) counts it
+        total = max(bot.workers.amount, int(bot.supply_workers)) + training
+        if self._last_total is not None and total > self._last_total:
+            r.probes_over_target += max(0, total - max(self._last_total, target))
+        self._last_total = total
+        r.worker_target_end, r.workers_end = target, total
+        short = total < target
         able = bot.supply_left >= 1 and bot.minerals >= 50
         for n in bot.townhalls.ready:
             if short and able and not n._proto.orders:
@@ -175,6 +196,18 @@ class ProtossBuildScenario:
             if key not in r.workers_at and t >= minute * 60:
                 r.workers_at[key] = bot.workers.amount
                 self._saturation(bot, key)
+
+    @staticmethod
+    def worker_target(bot: CopilotBot) -> int:
+        """The copilot's own worker target (auto_worker, on the pipeline's last snapshot: the
+        step before this one): each base's need ahead, each assimilator at auto_gas's plan
+        (fewer when gas piles up). Before the pipeline's first step, SC2's ideal."""
+        snap = bot.copilot.last_snapshot
+        target = getattr(bot.copilot.behaviors.get("auto_worker"), "target", None)
+        if snap is not None and callable(target):
+            return int(target(snap))
+        sites = [*bot.townhalls.ready, *bot.gas_buildings.ready]
+        return min(70, sum(s.ideal_harvesters for s in sites))
 
     # ------------------------------------------------------------ the human
 
@@ -446,6 +479,7 @@ class ProtossBuildScenario:
             "supply": r.supply_blocked_after_opening_s <= BLOCK_OK_S,
             "supply_opening": r.supply_blocked_opening_s <= OPENING_BLOCK_OK_S,
             "probes": r.nexus_late_s <= NEXUS_LATE_OK_S,
+            "probes_not_over": r.probes_over_target <= OVER_TARGET_OK,
             "saturation": not r.oversaturated,
             "idle": r.worker_idle_s <= WORKER_IDLE_OK_S,
             "chrono_beyond_nexus": any(k != "NEXUS" for k in r.chrono_types),

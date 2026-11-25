@@ -88,9 +88,14 @@ class AutoWorker(MacroBase):
         return min(c.max_workers, c.per_base * len(self.halls(snap)) + c.per_gas * gases)
 
     def worker_count(self, snap: Snapshot) -> int:
-        alive = sum(
+        """Workers alive plus in production. A worker inside a gas building is not in the
+        observation (protoss_build 2026-11-24: 2-3 of the 8 on gas at any moment, and 43
+        probes trained for a target of 41): SC2's own worker supply (`food_workers`, without
+        the ones in production) counts it, so the larger of the two (deviation 105)."""
+        seen = sum(
             1 for u in snap.own.values() if u.type_name in self.unit_types and snap.alive(u.tag)
         )
+        alive = max(seen, int(snap.supply_workers))
         training = sum(
             1 for u in snap.own.values() for o in u.orders if o.ability_id in self._train_ids
         )

@@ -96,6 +96,7 @@ def snapshot(
     enemy_non_army: frozenset[str] = NON_ARMY_TYPES,
     enemy_defense: Iterable[UnitView] = (),
     enemy_unseen: Iterable[int] = (),
+    supply_workers: float = 0,
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
@@ -132,6 +133,7 @@ def snapshot(
         enemy_non_army=enemy_non_army,
         enemy_defense=tuple(enemy_defense),
         enemy_unseen=frozenset(enemy_unseen),
+        supply_workers=supply_workers,
     )
 
 

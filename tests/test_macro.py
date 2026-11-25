@@ -545,6 +545,28 @@ def test_no_scv_when_poor_blocked_at_target_or_busy() -> None:
     assert ask([cc(), other, *miners(31)]) == []  # 31 + 1 training = 32: done
 
 
+def test_workers_inside_a_gas_building_still_count() -> None:
+    """protoss_build 2026-11-24 (deviation 105): a worker inside a gas building is not in the
+    observation, so counting the units seen came 2-3 short with 8 on gas and trained past the
+    target (43 probes for 41). SC2's worker supply counts them; the larger of the two."""
+
+    def ask(seen: int, supply_workers: float) -> list:  # type: ignore[type-arg]
+        worker = AutoWorker(CFG.macro.auto_worker, TERRAN)
+        refinery = unit(400, "REFINERY", is_structure=True, ideal_harvesters=3)
+        own = [cc(), refinery, *miners(seen)]
+        for loop in (100, 130):
+            snap = snapshot(
+                own, loop=loop, minerals=50, supply=(19, 23), supply_workers=supply_workers
+            )
+            requests = worker.find_triggers(snap)
+        assert worker.worker_count(snap) == max(seen, int(supply_workers))
+        return requests
+
+    assert len(ask(17, 17)) == 1  # 17 of 19: one more
+    assert ask(17, 19) == []  # two inside the refinery: 19 already
+    assert len(ask(18, 0)) == 1  # no worker supply (a stand-in): the units seen
+
+
 def test_pipeline_trains_scvs_and_the_coach_says_nothing_on_auto() -> None:
     game = Game(NO_REPAIR)
     game.add(cc(), *miners(12))
