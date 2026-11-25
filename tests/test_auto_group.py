@@ -80,7 +80,7 @@ def test_master_switch_and_group_switch_stop_it() -> None:
     game.add(*marines(1, 2))
     game.tick()
     assert game.sink.ui == [] and not game.copilot.auto_group.enabled
-    assert game.speaker.lines[-1] == ("自动编队关", True)
+    assert game.speaker.lines[-1] == (game.copilot.messages.switched("auto_group", False), True)
     game.chat = ["!group on"]
     game.loop += 60
     game.tick()

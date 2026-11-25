@@ -13,7 +13,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
-from fakes import Game, config, snapshot, unit
+from fakes import Game, config, hatchery, queen, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 from sc2.position import Point2
 
@@ -122,17 +122,8 @@ def test_wait_zero_is_off() -> None:
 # ---------------------------------------------------------------- auto_queens with the coach
 
 
-def hatchery(tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
-    kw.setdefault("ideal_harvesters", 16)
-    return unit(tag, "HATCHERY", pos, is_structure=True, radius=2.75, **kw)
-
-
 def pool(tag: int = 2) -> UnitView:
     return unit(tag, "SPAWNINGPOOL", (44.0, 56.0), is_structure=True, radius=1.8)
-
-
-def queen(tag: int, pos: Point) -> UnitView:
-    return unit(tag, "QUEEN", pos, energy=25.0)
 
 
 def tell_game(

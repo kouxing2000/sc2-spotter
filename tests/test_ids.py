@@ -4,6 +4,8 @@ machine, every id the copilot uses has the same name and id in it."""
 
 from __future__ import annotations
 
+import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -93,15 +95,30 @@ def test_the_preflight_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 
 LAYOUT = preflight.current_layout()
 REAL = ids.stableid_path(Path.home(), LAYOUT.execute_info) if LAYOUT is not None else None
-needs_file = pytest.mark.skipif(
-    REAL is None or not REAL.is_file(), reason="no stableid.json (the game writes it on start)"
-)
+ABSENT = "no stableid.json (the game writes it on start)"
+needs_file = pytest.mark.skipif(REAL is None or not REAL.is_file(), reason=ABSENT)
+
+
+@pytest.fixture(scope="module")
+def game(tmp_path_factory: pytest.TempPathFactory) -> StableIds:
+    """The game's file, read from a copy: SC2 rewrites it every time it starts, so a read can
+    catch it locked, gone for a moment or half-written. Then one more try after a short wait;
+    a second failure is real (unless the file is gone: the skip of `needs_file`)."""
+    assert REAL is not None
+    copy = tmp_path_factory.mktemp("stableid") / ids.FILE_NAME
+    try:
+        shutil.copyfile(REAL, copy)
+        return ids.load(copy)
+    except (OSError, ValueError):  # ValueError: JSON or UTF-8 cut off mid-write
+        time.sleep(0.5)
+    if not REAL.is_file():
+        pytest.skip(ABSENT)
+    shutil.copyfile(REAL, copy)
+    return ids.load(copy)
 
 
 @needs_file
-def test_every_id_the_copilot_uses_has_its_name_and_id_in_the_game() -> None:
-    assert REAL is not None
-    game = ids.load(REAL)
+def test_every_id_the_copilot_uses_has_its_name_and_id_in_the_game(game: StableIds) -> None:
     used = ids.used_names()
     assert ids.problems(game, used) == []
     # the scan sees the kinds it should (names in code, config, builds, TRAIN_INFO)
@@ -113,11 +130,9 @@ def test_every_id_the_copilot_uses_has_its_name_and_id_in_the_game() -> None:
 
 
 @needs_file
-def test_the_baneling_morph_by_its_name_in_the_game() -> None:
+def test_the_baneling_morph_by_its_name_in_the_game(game: StableIds) -> None:
     """Deviation 167: the coach finds the morph by its game-data name (made_by), not by
     burnysc2's enum, whose MORPHTOBANELING_BANELING is 4124 in the game, not its 4121."""
-    assert REAL is not None
-    game = ids.load(REAL)
     named = {
         a["name"]: a["id"] for a in game.raw["Abilities"] if a.get("index") == 0 and "name" in a
     }

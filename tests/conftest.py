@@ -7,6 +7,8 @@
   `run_game` and `SC2Process` fail the test at once; `pytest.fail` is not an Exception, so the
   runner's `except Exception` cannot swallow it. Tests that need the runner use fakes; real
   games are `copilot scenario` / `copilot autotest`.
+- `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
+  default; `pytest -m "not slow"` leaves them out.
 """
 
 from __future__ import annotations
@@ -17,6 +19,10 @@ from typing import Any
 import pytest
 
 NO_SC2 = "pytest must not launch SC2; use copilot autotest / copilot scenario, or fake the runner"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "slow: starts a real process; runs by default")
 
 
 @pytest.fixture(autouse=True)

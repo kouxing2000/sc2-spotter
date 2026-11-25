@@ -15,17 +15,8 @@ LEASE = Lease(1, "effect_dodge", 100, 0, 34, OrderSnapshot(None), "prior")
 STORM = "PSISTORMPERSISTENT"
 
 
-def test_defaults_match_the_spec() -> None:
-    assert DODGE.priority == 100 and DODGE.emergency
-    assert DODGE.max_duration_s == 1.5 and DODGE.restore == "prior"
-    assert DODGE.min_human_quiet_ms == 0
-    assert DODGE.label == "AI-dodge" and DODGE.label.isascii()
-    assert set(CFG.threats.effects) == {
-        "PSISTORMPERSISTENT",
-        "RAVAGERCORROSIVEBILECP",
-        "NUKEPERSISTENT",
-        "LURKERMP",
-    }
+def test_its_request_from_the_config() -> None:
+    """The shipped numbers: tests/test_config.py; here what the lease request makes of them."""
     request = DODGE.request(1)
     assert request.emergency and request.max_loops == 34 and request.min_human_quiet_loops == 0
 

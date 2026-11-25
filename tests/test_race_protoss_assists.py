@@ -8,11 +8,12 @@ import asyncio
 import math
 from typing import Any
 
-from fakes import config, snapshot, unit
+import fakes
+from fakes import config, ling, marine, snapshot, unit
 from test_race_protoss_placement import FakePlacementBot
 
 from copilot.coach.messages import load_messages
-from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
+from copilot.lease.models import Command, Lease
 from copilot.races import get_race
 from copilot.races.protoss import ProtossConfig
 from copilot.races.protoss_coach import ProtossCoach
@@ -29,6 +30,16 @@ assert isinstance(SETTINGS, ProtossConfig)
 MSG = load_messages(race="protoss")
 
 
+def lease(
+    tag: int, behavior: str, step: int | None = None, command: Command | None = None
+) -> Lease:
+    """A macro lease (priority 30, keep); its last command `command` sent at `step`."""
+    sent = command if step is not None else None
+    return fakes.lease(
+        behavior, tag, priority=30, max_loops=11, restore="keep", issued=sent, step=step or 0
+    )
+
+
 def nexus(
     tag: int = 100, energy: float = 50.0, pos: tuple[float, float] = (30.0, 30.0)
 ) -> UnitView:
@@ -43,23 +54,6 @@ def zealot(
     tag: int, pos: tuple[float, float], health: float = 1.0, shield: float = 50.0
 ) -> UnitView:
     return unit(tag, "ZEALOT", pos=pos, health_percentage=health, health_max=100.0, shield=shield)
-
-
-def ling(tag: int, pos: tuple[float, float]) -> UnitView:
-    return unit(tag, "ZERGLING", pos=pos, ground_range=0.1, radius=0.375)
-
-
-def marine(tag: int, pos: tuple[float, float]) -> UnitView:
-    return unit(tag, "MARINE", pos=pos, ground_range=5.0, radius=0.375)
-
-
-def lease(
-    tag: int, behavior: str, step: int | None = None, command: Command | None = None
-) -> Lease:
-    out = Lease(tag, behavior, 30, 100, 11, OrderSnapshot(None), "keep")
-    if step is not None and command is not None:
-        out.last_issued = IssuedCommand(tag, command, 100, step)
-    return out
 
 
 def two_steps(
@@ -280,14 +274,15 @@ def test_the_coach_says_buildings_lost_their_power() -> None:
 
     assert said(1.0) == []  # a second first
     (line,) = said(2.2)
-    assert line.text == "建筑没电了，副驾补水晶塔" and line.keys is None and line.priority == 70
+    assert line.text == MSG.reminder("unpowered_auto") and line.keys is None
+    assert line.priority == 70
     assert coach.make_line == "No power: 2 buildings"
     assert said(5.0) == []  # cooldown
     coach.unpowered_all = {300, 301, 302}
     third = [*base, gateway(302, (48.5, 40.5))]
     said(6.0, own=third)
     (more,) = said(7.2, "remind", third)  # one more lost power: at once
-    assert more.text == "建筑没电了，补个水晶塔" and more.keys == "B E"
+    assert more.text == MSG.reminder("unpowered") and more.keys == "B E"
     coach.unpowered_all = set()
     assert said(30.0) == []
 

@@ -3944,3 +3944,38 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
   - 唯一的 FAIL 是 `zerg_cocontrol`：第 3 轮 select，“the inject lease ended before the human acted”。审计时就是这样，归虫族会话。
   - `zerg_macro` 这次 PASS（审计时失败过）。
 - ruff、mypy 通过；pytest 1224 个，41 秒。`ruff format --check` 还报两个文件（`scenarios/sim_detectors.py`、`tests/test_urgent_hold.py`），这一版之前就那样，没动。
+
+## 单测整理（测试审计，2026-11-25）
+
+- Steven："can we have a double review of our tests, do we need all of them, some of them can be combined, audit them"，又说“no need ask for my confirm for those you can decide”。审计写在 `docs/test-audit.md`，主会话把单测这部分交给开局窗口会话。在 `try-all`（`2e68f2b`）上 fast-forward 以后做的。没动 `copilot/game_lock.py`、`tests/test_game_lock.py` 和 simtest（Phase 1 在改）。`copilot/` 只改了两处：`preflight.py` 的一处 `read_text` 加上 `encoding="utf-8"`，删掉没人调用的 `LeaseManager.release_all`。
+- 前后：之前 79 个文件、952 个测试函数、pytest 收集 1199 个、44.4 秒；之后 79 个文件、949 个测试函数、收集 1288 个，三次连跑 42.5 / 43.8 / 43.7 秒，全部通过。函数少了 18 个（合并的），同时新加了 15 个补缺口的；收集数多了，是因为合并成的表每一行算一个测试（出厂默认值 48 行、每个 build 一行、错的命令 11 行、每个种族的行为、教练的整句 11 行，一共 99 行）。
+- 做了（按审计的编号）：
+  1. **一加新东西就坏的写法改成规则**：
+     - 行为列表：每个种族都建全部微操行为，另外还有运营行为；按优先级从高到低；微操行为的优先级各不相同；紧急的（可以跳过冷却）排在所有其他行为前面。审计建议“优先级各不相同”，但神族、虫族本来就有相同的：auto_shield 和 kite 都是 45，auto_chrono 和 auto_gas 都是 15，auto_creep 和 idle_worker 都是 20。所以“各不相同”只对微操行为要求。
+     - 状态行：不再比整行，改成两个测试，规则加上 `in` 检查。另外五个文件里零散的状态行检查也搬进了 `test_overlay`。
+     - 其他：`own("terran")` 改成“auto_repair 在人族自己的里面、不在别的种族里”。三个种族的设置和 autotest 的门槛不再钉住整个字典，改成规则：对手种族都有默认 build，门槛只给这个种族建出来的行为，种族文件改了的值和共用的不一样。
+  2. **和发布的文件脱钩**：`test_coach` 用 `tests/data/build_211.yaml`（`builds/terran/211.yaml` 的冻结副本，开头写明不要跟着改）。“虫族 build 必须先补领主”这条去掉了。
+  3. **合并**：
+     - 出厂默认值：散在 10 个文件里的，合成 `test_config` 的一张表（`SHIPPED_DEFAULTS`）。各行为的测试只留从配置算出来的值（max_loops 这类）。
+     - 一张表或一处的：“build 放在自己种族的文件夹”（每个 build 一个参数）；build 文件的检查（metadata、步骤、army 一张表，在 `test_build_selection`）；Windows 语音的命令行（`test_voice`）；“错的命令在启动 SC2 前就停”（`test_cli` 一张表，11 种，原来散在 7 个文件）。
+     - 总开关和单个行为的开关：`test_pipeline` 的两个并进 `test_controls`，聊天和 `queue_switch` 两条路都测。
+     - 不支持的种族的替身只用虫族一个。三个只有一个测试的 spike 脚手架文件合成 `test_spike_harness.py`。
+     - 复制了 4–6 份的辅助函数进了 `fakes.py`：`fight`、`releases`、`lease`、`marine`、`ling`、`hatchery`、`queen`、`write_yaml`。默认值不一样的地方留一行的包装，例如残血的 marine、宏观行为的 lease。`snap` 和 `coach` 没合：几份的默认值本来就不同（人口上限 23 / 200 / 30），造的也是不同的教练类，合了反而要每处传参数。
+     - 帮手会话新写的 `test_static_rules.py` 并进了已有的 `test_rules_static.py`：两个文件名太容易弄混。
+  4. **整句中文**：行为测试里比整句的，改成用消息文件拼出期望的话（`reminder(...).format(...)`、`build_line`、`switched`、`mode_changed`、`unit_name`），涉及 `test_coach`、`test_coach_makers`、`test_coach_steps`、`test_race_protoss`、`test_race_zerg`、`test_race_zerg_coach`、`test_build_selection` 和另外八个文件。每个句式的原话只钉一次：教练的在 `test_coach.py` 新加的 `test_the_coach_words_exactly`，各种族的在原来的“措辞”测试里（神族水晶塔和星空加速、虫族、人族、消息文件那个测试）。还剩约 50 处带中文的断言，都是这些钉原话的测试、build 里写的 `say`（测试数据），或者原样传回的输入（备注、S6 的字符串、窗口读到的进程输出）。
+  5. **浮点数**：`test_supply_ahead` 的两处改用 `pytest.approx`。`test_simtest` 的 `== 144.1` 没动，那个文件 Phase 1 正在改，留给它。
+  6. **提速**：`test_gui` 一个模块共用一个 Tk，每个测试一个新的 Toplevel。拆的时候取消它启动的 after()、一次销毁整个窗口树、去掉变量上的 trace，测试之间不留东西（帮手会话逐个测试查过）。这个文件从约 14.6 秒降到约 10.3 秒。两个真起进程的测试标了 `@pytest.mark.slow`（`tests/conftest.py` 里注册），默认照样跑。
+  7. **`test_wall_limit` 的钟**：只换 `wall_limit` 模块自己的 `time`，不再改整个进程的 `time.monotonic`。
+  8. **`test_ids`**：先把 `stableid.json` 复制到临时目录再读，复制或解析失败一次就等 0.5 秒再试一次，文件只读一次。
+  9. **补缺口**：
+     - `tests/test_burny_sink.py`（8 个）：`BurnySink`，规则 4 里命令真正发出去的地方。假的 BotAI，用 burnysc2 真的 `Unit`。
+     - `tests/test_gaps.py`（4 个）：同一秒的运行目录加 `-2`、`-3`（`runner.new_run_dir`、`autotest.new_folder`）；auto_shield 的 `done`（审计写的是 `ProtossShield`，类名其实是 `AutoShield`）；`record_step_ms` 的 perf 事件；`_error_view` 遇到不认识的结果。
+     - `test_rules_static.py` 加了两条静态检查：`copilot/` 里每个文本模式的 `read_text` / `write_text` / `open` 都写了编码；规则 7，每个种族建出来的每个行为都有配置项、自己的 ASCII 标签和颜色、一个场景、一个单测。两条都没有要放过的例外。
+  10. **死代码**：`LeaseManager.release_all` 在 `copilot/`、`scenarios/`、`spikes/`、`tests/`、`docs/` 里都没人用，删了。
+- 守则 7：每个行为都留着自己的单测（规则 7 的新检查也看这一条）。没有改行为，所以没有新的偏差。
+- ruff、mypy 通过；pytest 三次连跑全部通过（完整输出，没有用 grep/head 过滤）。
+
+**已知问题 / 还没做的**
+
+- `test_simtest` 的两处浮点数等 Phase 1 改完 simtest 再说。
+- `snap`、`coach` 这两种辅助函数还在各自的文件里（理由见上）。

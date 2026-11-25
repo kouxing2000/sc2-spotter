@@ -4,9 +4,7 @@ copilot.log's lines, the screen (ASCII only, S4), the voice and the post-game su
 
 from __future__ import annotations
 
-from typing import Any
-
-from fakes import Game, config, enemy, unit
+from fakes import Game, config, fight, unit
 
 from copilot.coach.messages import load_messages
 from copilot.control.chat import ControlAction, parse_chat
@@ -18,16 +16,6 @@ from copilot.telemetry.summary import RunStats, format_summary
 MESSAGES = load_messages()
 
 
-def fight(cfg: Any = None) -> Game:
-    """Ten marines, a baneling coming: baneling_split leases them (test_controls.py's)."""
-    game = Game(cfg)
-    game.add(*[unit(i, pos=(50.0, 48.0 + i * 0.4)) for i in range(1, 11)])
-    game.add_enemy(enemy(900, (53.0, 50.0), facing=3.14159))
-    game.tick()
-    assert game.copilot.manager.leases
-    return game
-
-
 def test_parse_the_mark_words() -> None:
     assert parse_chat("!bug 气矿没人 派了4个") == ControlAction("mark", text="气矿没人 派了4个")
     assert parse_chat("  !MARK Split Too Early ") == ControlAction("mark", text="Split Too Early")
@@ -36,7 +24,7 @@ def test_parse_the_mark_words() -> None:
 
 
 def test_a_mark_keeps_the_state_then() -> None:
-    game = fight()
+    game = fight(started=True)
     game.minerals, game.supply = 350, (23, 31)
     game.chat = ["!bug 散开太早 split too early"]
     snap, _ = game.tick()
@@ -60,7 +48,7 @@ def test_a_mark_keeps_the_state_then() -> None:
 
 
 def test_the_screen_the_voice_and_the_log_say_so() -> None:
-    game = fight()
+    game = fight(started=True)
     game.chat = ["!mark 采气不对"]
     snap, _ = game.tick()
     line = game.copilot.notice_line(snap.time)
@@ -76,7 +64,7 @@ def test_the_screen_the_voice_and_the_log_say_so() -> None:
 def test_the_overlay_draws_the_notice() -> None:
     from test_overlay import FakeClient
 
-    game = fight()
+    game = fight(started=True)
     game.chat = ["!bug"]
     snap, _ = game.tick()
     client = FakeClient()
@@ -87,7 +75,7 @@ def test_the_overlay_draws_the_notice() -> None:
 
 
 def test_the_summary_lists_the_marks() -> None:
-    game = fight()
+    game = fight(started=True)
     game.chat = ["!bug one"]
     game.tick()
     for _ in range(40):
@@ -101,7 +89,7 @@ def test_the_summary_lists_the_marks() -> None:
     text = format_summary(summary)
     assert "marks (!bug): 2, at these game times in the replay:" in text
     assert f"#2 {marks[1]['clock']}  二" in text
-    assert "marks" not in format_summary(fight().copilot.summary())  # none: no line
+    assert "marks" not in format_summary(fight(started=True).copilot.summary())  # none: no line
 
 
 # ---------------------------------------------------------------- the `state` sample

@@ -6,33 +6,16 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import Game, config, enemy, unit
+from fakes import config, fight, releases
 from pydantic import ValidationError
 
 from copilot.coach.messages import load_messages
-from copilot.coach.voice import TEXT_ENV, voice_argv
-from copilot.config import HotkeysConfig, VoiceConfig
+from copilot.config import HotkeysConfig
 from copilot.control.chat import ControlAction, hotkey_action, parse_chat
 from copilot.control.hotkeys import HotkeyListener, keyboard_key_name, mouse_button_name
-from copilot.overlay.draw import status_line
 from copilot.telemetry.summary import format_summary
 
 MESSAGES = load_messages()
-
-
-def fight() -> Game:
-    game = Game()
-    game.add(*[unit(i, pos=(50.0, 48.0 + i * 0.4)) for i in range(1, 11)])
-    game.add_enemy(enemy(900, (53.0, 50.0), facing=3.14159))
-    game.tick()
-    assert game.copilot.manager.leases
-    return game
-
-
-def releases(game: Game, reason: str) -> list[dict[str, Any]]:
-    return [
-        e for e in game.telemetry.of("lease") if e["event"] == "release" and e["reason"] == reason
-    ]
 
 
 # ---------------------------------------------------------------- chat parsing
@@ -70,11 +53,6 @@ def test_hotkey_actions_toggle() -> None:
 # ---------------------------------------------------------------- hotkey config and listener
 
 
-def test_hotkey_defaults_are_stevens_choice() -> None:
-    cfg = config().hotkeys
-    assert cfg.bindings() == {"mouse5": "master", "mouse4": "mute"}
-
-
 def test_hotkey_config_rejects_unknown_and_shared_keys() -> None:
     with pytest.raises(ValidationError):
         HotkeysConfig(master="mouse9")
@@ -107,10 +85,11 @@ def test_listener_queues_bound_actions_only() -> None:
 
 
 def test_kill_switch_ends_every_lease_in_the_same_frame() -> None:
-    game = fight()
+    """Gate G2, by chat (!off) and through the pipeline's Controls stage (queue_switch)."""
+    game = fight(started=True)
     game.chat = ["!off"]
     _, sent = game.tick()
-    assert not game.copilot.manager.leases  # the same frame
+    assert not game.copilot.manager.leases and sent == []  # the same frame; prior was idle
     assert {e["tag"] for e in releases(game, "disabled")} == {
         e["tag"] for e in game.telemetry.of("lease") if e["event"] == "acquire"
     }
@@ -124,10 +103,14 @@ def test_kill_switch_ends_every_lease_in_the_same_frame() -> None:
     game.tick()
     assert game.copilot.manager.leases
     assert game.speaker.lines[-1] == (MESSAGES.copilot_on, True)
+    game.copilot.queue_switch(None, False)
+    game.tick()
+    assert not game.copilot.manager.leases
+    assert game.telemetry.of("switch")[-1]["behavior"] == "master"
 
 
 def test_hotkey_master_toggles_off_and_on() -> None:
-    game = fight()
+    game = fight(started=True)
     game.hotkeys = ["master"]
     game.tick()
     assert not game.copilot.switches.master and not game.copilot.manager.leases
@@ -142,16 +125,27 @@ def test_hotkey_master_toggles_off_and_on() -> None:
 
 
 def test_behavior_switch_by_chat_ends_only_that_behavior() -> None:
-    game = fight()
+    """By chat (!split off / on) and through queue_switch: only that behavior's leases end, and
+    it takes units again once it is back on."""
+    game = fight(started=True)
     game.chat = ["!split off"]
-    game.tick()
+    _, sent = game.tick()
     assert not game.copilot.switches.enabled("baneling_split") and game.copilot.switches.master
+    assert not game.copilot.manager.leases and sent == []
+    assert game.speaker.lines[-1] == (MESSAGES.switched("baneling_split", False), True)
+    game.chat = ["!split on"]
+    game.move_enemy(900, (52.8, 50.0))
+    game.tick()
+    assert game.copilot.manager.leases
+    game.copilot.queue_switch("baneling_split", False)
+    game.tick()
     assert not game.copilot.manager.leases
-    assert game.speaker.lines[-1] == ("拉散关", True)
+    last = game.telemetry.of("switch")[-1]
+    assert (last["behavior"], last["on"]) == ("baneling_split", False)
 
 
 def test_voice_mute_and_status_and_unknown() -> None:
-    game = fight()
+    game = fight(started=True)
     game.chat = ["!status"]
     game.tick()
     assert game.speaker.lines[-1][0].startswith("副驾开")
@@ -170,29 +164,10 @@ def test_voice_mute_and_status_and_unknown() -> None:
     assert game.telemetry.of("control")[-1]["action"] == "unknown"
 
 
-def test_status_line_shows_mute() -> None:
-    line = status_line(True, {"baneling_split": True}, {"baneling_split"}, 0, muted=True)
-    assert line.endswith("| voice:off") and line.isascii()
-
-
 # ---------------------------------------------------------------- minimal voice
 
 
 # The voice queue's tests are in tests/test_voice.py.
-
-
-def test_windows_command_line_never_carries_the_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    import copilot.coach.voice as voice_module
-
-    monkeypatch.setattr(voice_module.sys, "platform", "win32")
-    argv1, env1 = voice_argv(VoiceConfig(), "副驾开启")
-    argv2, env2 = voice_argv(VoiceConfig(), "拉散关")
-    assert argv1 == argv2 and "-EncodedCommand" in argv1  # S6: a fixed command line
-    assert env1 is not None and env2 is not None
-    assert env1[TEXT_ENV] == "副驾开启" and env2[TEXT_ENV] == "拉散关"
-    monkeypatch.setattr(voice_module.sys, "platform", "darwin")
-    argv, env = voice_argv(VoiceConfig(), "副驾开启")
-    assert argv[:3] == ["say", "-v", "Tingting"] and env is None
 
 
 def test_messages_file_loads_and_on_off_stay_strings() -> None:
@@ -234,7 +209,7 @@ def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_kill_switch_is_measured_for_the_summary() -> None:
-    game = fight()
+    game = fight(started=True)
     game.hotkeys = ["master"]
     game.tick()
     game.hotkeys = ["master"]

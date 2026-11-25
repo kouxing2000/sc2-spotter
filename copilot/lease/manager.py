@@ -307,9 +307,6 @@ class LeaseManager:
         self._emit_release(item)
         return item
 
-    def release_all(self, reason: EndReason, snap: Snapshot, ledger: Ledger) -> list[Ended]:
-        return [self.release(tag, reason, snap, ledger) for tag in list(self.leases)]
-
     # ------------------------------------------------------------ acquire
 
     def try_acquire(self, req: LeaseRequest, snap: Snapshot, switches: Switches) -> Decision:

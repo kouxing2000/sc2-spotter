@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
-from fakes import Game, config, order, snapshot, unit
+from fakes import Game, config, hatchery, order, queen, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 from sc2.position import Point2
 
@@ -52,17 +52,8 @@ def zerg(changes: dict[str, Any] | None = None) -> Game:
     return game
 
 
-def hatchery(tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
-    kw.setdefault("ideal_harvesters", 16)
-    return unit(tag, "HATCHERY", pos, is_structure=True, radius=2.75, **kw)
-
-
 def pool(tag: int = 2) -> UnitView:
     return unit(tag, "SPAWNINGPOOL", (44.0, 56.0), is_structure=True, radius=1.8)
-
-
-def queen(tag: int, pos: Point, energy: float = 25.0, **kw: Any) -> UnitView:
-    return unit(tag, "QUEEN", pos, energy=energy, **kw)
 
 
 def tumor(tag: int, pos: Point, kind: str = BURROWED) -> UnitView:
@@ -327,7 +318,7 @@ def test_queens_on_remind_say_so() -> None:
     _, sent = game.tick()
     game.tick()
     assert trained(sent) == []
-    assert ("补女王", False) in game.speaker.lines
+    assert (game.copilot.messages.reminder("queens_short"), False) in game.speaker.lines
     game = queens_game(hatchery(), pool(), minerals=100)  # not affordable: quiet
     game.chat = ["!queens remind"]
     game.tick()
@@ -623,13 +614,6 @@ def test_the_creep_report() -> None:
     assert "auto_creep: tumors: creep queens placed 0 (sent 1), inject queens' spare 0" in (
         format_summary(game.copilot.summary())
     )
-
-
-def test_the_status_line_names_them() -> None:
-    from copilot.overlay.draw import status_line
-
-    line = status_line(True, {}, set(), 0, modes={"auto_queens": "auto", "auto_creep": "remind"})
-    assert line.endswith("| queens:auto creep:remind | leased 0")
 
 
 def test_a_failing_report_does_not_stop_the_summary() -> None:

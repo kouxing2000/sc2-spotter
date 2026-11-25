@@ -10,16 +10,17 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fakes import Game, config
+from fakes import Game, config, write_yaml
 from pydantic import ValidationError
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.coach.library import choose_build, load_library
+from copilot.coach.library import choose_build
 from copilot.coach.messages import load_messages
 from copilot.config import load_config
+from copilot.micro.registry import build_behaviors
 from copilot.races import get_race, non_army_types, supported
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_macro import INJECT_BUFF, LARVA_MORPHS, MORPH_DRONE
@@ -166,18 +167,20 @@ def test_chat_words() -> None:
     assert modes["auto_worker"] == "auto" and modes["auto_supply"] == "auto"
     game.chat = ["!repair auto"]
     game.tick()
-    assert game.speaker.lines[-1] == ("这个种族没有自动修理", True)
+    words = load_messages(race="zerg")
+    no_repair = words.reminder("not_for_race").format(name=words.name("auto_repair"))
+    assert game.speaker.lines[-1] == (no_repair, True)
     game.chat = ["!inject auto"]
     game.tick()
-    assert game.speaker.lines[-1] == ("自动注卵：自动", True)
+    assert game.speaker.lines[-1] == (words.mode_changed("auto_inject", "auto"), True)
     game.chat = ["!queens remind", "!creep off"]
     game.tick()
     modes = dict(game.copilot.switches.modes())
     assert modes["auto_queens"] == "remind" and modes["auto_creep"] == "off"
-    assert ("自动铺军毯：关", True) in game.speaker.lines
+    assert (words.mode_changed("auto_creep", "off"), True) in game.speaker.lines
     game.chat = ["!queen auto"]
     game.tick()
-    assert game.speaker.lines[-1] == ("自动补女王：自动", True)
+    assert game.speaker.lines[-1] == (words.mode_changed("auto_queens", "auto"), True)
 
 
 # ---------------------------------------------------------------- the settings
@@ -186,15 +189,9 @@ def test_chat_words() -> None:
 def test_zerg_settings() -> None:
     settings = CFG.races["zerg"]
     assert isinstance(settings, ZergSettings)
-    assert settings.default_builds == {  # researched builds (2026-11-23); hgp stays for random
-        "terran": "zvtroach",
-        "protoss": "zvpmacro",
-        "zerg": "zvzstd",
-        "random": "hgp",
-    }
-    assert settings.suggest["LARVA"][0] == "ZERGLING"
-    assert settings.casters == {"QUEEN": 25.0}
-    assert settings.hotkeys["SPAWNINGPOOL"] == "B S" and settings.hotkeys["ZERGLING"] == "S Z"
+    assert set(settings.default_builds) == {"terran", "protoss", "zerg", "random"}
+    assert "ZERGLING" in settings.suggest["LARVA"] and "QUEEN" in settings.casters
+    assert {"SPAWNINGPOOL", "ZERGLING"} <= set(settings.hotkeys)
     assert settings.larva == LarvaConfig()  # zerg.yaml writes the defaults out
     assert settings.auto_inject == AutoInjectConfig()
     assert settings.auto_queens == AutoQueensConfig()
@@ -203,33 +200,23 @@ def test_zerg_settings() -> None:
     assert settings.early_overlords == EarlyOverlordsConfig()
     assert settings.larva_short == LarvaShortConfig()
     played = config({"game": {"race": "zerg"}}).for_race()
-    assert played.lease.macro_max_concurrent == 8  # Z6, Z13
-    assert played.macro.auto_supply.early_supply_left == 1
-    assert played.macro.auto_supply.late_from_cap == 15  # the rate rule from the 2nd overlord
+    terran = CFG.for_race()
+    # zerg.yaml's own values replace the shared ones (Z6, Z13, Z7); the rest stays shared
+    assert played.lease.macro_max_concurrent > terran.lease.macro_max_concurrent
+    assert played.macro.auto_supply != terran.macro.auto_supply
     assert played.macro.auto_supply.lead_s == CFG.macro.auto_supply.lead_s  # the shared 25 s
-    assert played.macro.auto_worker.label == "AI-drone"
-    assert played.autotest.min_acquires == {
-        "auto_worker": 4,
-        "auto_supply": 1,
-        "auto_inject": 6,
-        "auto_queens": 2,
-        "auto_creep": 3,
-    }
-    assert played.autotest.spawn == {"SPAWNINGPOOL": 1, "QUEEN": 1, "OVERLORD": 1}
-    assert played.autotest.max_supply_blocked_s == 16.0  # Z7: the 13 overlord's 14/14
-    assert CFG.for_race().autotest.max_supply_blocked_s == 8.0  # Terran keeps the shared one
-    assert CFG.for_race().macro.auto_supply.early_supply_left == 3  # Terran keeps its own
-
-
-def write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "override.yaml"
-    path.write_text(text, encoding="utf-8")
-    return path
+    assert played.macro.auto_worker.label != terran.macro.auto_worker.label  # AI-drone
+    assert played.macro.auto_worker.label.isascii()
+    built = build_behaviors(played, get_race("zerg"))
+    minimums = played.autotest.min_acquires
+    assert {"auto_inject", "auto_queens", "auto_creep"} <= set(minimums) <= set(built)
+    assert {"SPAWNINGPOOL", "QUEEN", "OVERLORD"} <= set(played.autotest.spawn)
+    assert played.autotest.max_supply_blocked_s > terran.autotest.max_supply_blocked_s
 
 
 def test_an_override_may_change_one_inject_key(tmp_path: Path) -> None:
     text = "races:\n  zerg:\n    auto_inject: { mode: remind }\n    larva: { share: 0.3 }\n"
-    cfg = load_config(write(tmp_path, text))
+    cfg = load_config(write_yaml(tmp_path, text))
     zerg_settings = cfg.races["zerg"]
     assert isinstance(zerg_settings, ZergSettings)
     assert zerg_settings.auto_inject.mode == "remind" and zerg_settings.auto_inject.priority == 35
@@ -249,7 +236,7 @@ def test_an_override_may_change_one_inject_key(tmp_path: Path) -> None:
 )
 def test_bad_zerg_settings_fail_at_load(tmp_path: Path, text: str) -> None:
     with pytest.raises(ValidationError):
-        load_config(write(tmp_path, text))
+        load_config(write_yaml(tmp_path, text))
 
 
 def test_zerg_voice_words() -> None:
@@ -267,18 +254,6 @@ def test_zerg_voice_words() -> None:
 
 
 # ---------------------------------------------------------------- builds
-
-
-def test_zerg_builds_live_in_their_folder() -> None:
-    library = load_library()
-    mine = {b.key: b for b in library.for_race("zerg")}
-    assert {"hgp", "roach", "pool"} <= set(mine)  # the examples; researched builds beside them
-    assert all(Path(b.path).parent.name == "zerg" for b in mine.values())
-    assert [p for p in library.problems if p.startswith("zerg/")] == []
-    for build in mine.values():
-        assert build.race == "zerg" and build.steps[0].item == "OVERLORD"
-        assert all(step.label.isascii() for step in build.steps)
-        assert build.army  # what larva piling up should become
 
 
 def test_the_matchup_picks_the_zerg_build() -> None:

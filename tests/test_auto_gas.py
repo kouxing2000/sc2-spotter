@@ -215,7 +215,7 @@ def test_workers_per_gas_and_the_modes() -> None:
     game.tick()
     game.tick()
     assert gas_orders(game) == []
-    assert ("气矿缺农民", False) in game.speaker.lines
+    assert (game.copilot.messages.reminder("gas_short"), False) in game.speaker.lines
     assert game.copilot.messages.name("auto_gas") == "自动采气"
 
 

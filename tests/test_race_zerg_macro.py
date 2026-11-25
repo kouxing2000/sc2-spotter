@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import Game, config, order, snapshot, unit
+from fakes import Game, config, hatchery, order, queen, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
 from copilot.config import deep_merge
@@ -34,11 +34,6 @@ def zerg(changes: dict[str, Any] | None = None) -> Game:
     return game
 
 
-def hatchery(tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
-    kw.setdefault("ideal_harvesters", 16)
-    return unit(tag, "HATCHERY", pos, is_structure=True, **kw)
-
-
 def pool(tag: int = 2) -> UnitView:
     return unit(tag, "SPAWNINGPOOL", (44.0, 44.0), is_structure=True)
 
@@ -54,10 +49,6 @@ def drones(n: int, start: int = 100) -> list[UnitView]:
 
 def egg(tag: int, ability: int) -> UnitView:
     return unit(tag, "EGG", (HALL[0], HALL[1] - 2.0), orders=(order(ability),))
-
-
-def queen(tag: int = 30, pos: Point = (53.0, 50.0), energy: float = 25.0, **kw: Any) -> UnitView:
-    return unit(tag, "QUEEN", pos, energy=energy, **kw)
 
 
 def morphs(sent: list[tuple[int, Any]], ability: int) -> list[int]:

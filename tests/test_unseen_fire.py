@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import fakes
 from fakes import Game, config, effect, snapshot, unit
 
 from copilot.control.chat import BEHAVIOR_WORDS, parse_chat
@@ -18,18 +19,9 @@ CFG = config()
 
 
 def marine(tag: int, pos: Point, hp: float = 1.0, **kw: Any) -> UnitView:
-    return unit(
-        tag,
-        "MARINE",
-        pos=pos,
-        radius=0.375,
-        ground_range=5.0,
-        health_max=45.0,
-        health_percentage=hp,
-        speed=3.15,
-        height=10.0,
-        **kw,
-    )
+    """A marine on high ground (height 10)."""
+    kw.setdefault("height", 10.0)
+    return fakes.marine(tag, pos, hp, **kw)
 
 
 def roach(tag: int, pos: Point, height: float = 12.0) -> UnitView:

@@ -1,13 +1,18 @@
-"""Source checks for the section 13 rules that a grep can enforce.
+"""Source checks for the project rules that reading the code can enforce.
 
 Rule 3: every SC2 enum name the code and config use exists in the installed burnysc2.
 Rule 4: only copilot/lease/ledger.py builds or sends unit commands.
 Rule 5: nothing under copilot/ blocks (sleep, synchronous subprocess or network calls), and the
         modules on the on_step path do not write files.
+UTF-8 (CLAUDE.md): every text-mode file call in copilot/ names its encoding; this Windows
+        defaults to cp1252 and Chinese text raises UnicodeEncodeError (S5's summary.json).
+Rule 7: every behavior a race's game builds has its config entry, an ASCII overlay label and a
+        color of its own, a scenario and a unit test.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -17,10 +22,21 @@ from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot import lease as lease_package
+from copilot.assists import macro_path
 from copilot.bot import CopilotBot
-from copilot.config import load_config
+from copilot.config import (
+    RACE_NAMES,
+    BehaviorConfig,
+    MacroBehaviorConfig,
+    load_config,
+    with_overrides,
+)
 from copilot.lease import models
+from copilot.macro.base import MacroBase
+from copilot.micro.registry import build_behaviors
+from copilot.races import get_race
 from copilot.snapshot import NON_ARMY_TYPES
+from scenarios import SCENARIOS
 
 PACKAGE = Path(lease_package.__file__).resolve().parents[1]  # copilot/
 LEDGER = PACKAGE / "lease" / "ledger.py"
@@ -194,3 +210,153 @@ def test_rule4_the_synthetic_human_is_the_one_test_only_exception() -> None:
             SyntheticHuman(bot)  # type: ignore[arg-type]
     rig = SyntheticHuman(SimpleNamespace(scenario=object(), interactive=False))  # type: ignore[arg-type]
     assert rig.sent == []
+
+
+REPO = PACKAGE.parent
+
+# ---------------------------------------------------------------- UTF-8
+
+TEXT_IO = frozenset({"open", "fdopen", "read_text", "write_text"})
+MODULES_TAKING_A_PATH = frozenset({"io", "codecs"})  # io.open(file, mode): mode is second
+
+
+def _mode(call: ast.Call) -> ast.expr | None:
+    for keyword in call.keywords:
+        if keyword.arg == "mode":
+            return keyword.value
+    func = call.func
+    # Path.open(mode, ...) has it first; open(file, mode), os.fdopen(fd, mode) second
+    first = (
+        isinstance(func, ast.Attribute)
+        and func.attr == "open"
+        and not (isinstance(func.value, ast.Name) and func.value.id in MODULES_TAKING_A_PATH)
+    )
+    index = 0 if first else 1
+    return call.args[index] if len(call.args) > index else None
+
+
+def _binary(call: ast.Call) -> bool:
+    mode = _mode(call)
+    return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and "b" in mode.value
+
+
+def without_encoding(source: str) -> list[int]:
+    """Lines of read_text / write_text / open / fdopen calls that name no `encoding=`; binary
+    modes ("rb", "wb", "ab") are exempt, and so is os.open (flags and a file descriptor)."""
+    lines = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if name not in TEXT_IO:
+            continue
+        if (
+            name == "open"
+            and isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "os"
+        ):
+            continue
+        if any(k.arg == "encoding" for k in node.keywords):
+            continue
+        if name in ("open", "fdopen") and _binary(node):
+            continue
+        lines.append(node.lineno)
+    return sorted(lines)
+
+
+SAMPLE = """\
+p.read_text()
+p.write_text(
+    text,
+    errors="replace",
+)
+open(name, "w")
+p.open("a")
+os.fdopen(fd, "w")
+open(name)
+p.read_text(encoding="utf-8")
+p.write_text(
+    text,
+    encoding="utf-8",
+)
+open(name, "rb")
+p.open("wb")
+p.open(mode="ab")
+io.open(name, "rb")
+os.open(name, os.O_CREAT)
+"""
+
+
+def test_utf8_check_catches_what_it_should() -> None:
+    """Multi-line calls are caught; binary modes, os.open and named encodings pass."""
+    assert without_encoding(SAMPLE) == [1, 2, 6, 7, 8, 9]
+
+
+def test_utf8_every_text_file_call_in_copilot_names_its_encoding() -> None:
+    offenders = [
+        f"{path.relative_to(REPO).as_posix()}:{line}"
+        for path in sorted(PACKAGE.rglob("*.py"))
+        for line in without_encoding(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+# ---------------------------------------------------------------- rule 7
+
+FALLBACK_LABEL = BehaviorConfig.model_fields["label"].default  # "AI": not its own
+FALLBACK_COLOR = BehaviorConfig.model_fields["color"].default
+
+
+def _word(behavior_id: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![A-Za-z0-9_]){re.escape(behavior_id)}(?![A-Za-z0-9_])")
+
+
+def _scenario_text() -> str:
+    """The scenario names and descriptions, and the source of each scenario module."""
+    parts = [f"{name} {description}" for name, (_, description) in SCENARIOS.items()]
+    for module, _ in SCENARIOS.values():
+        parts.append((REPO / f"{module.replace('.', '/')}.py").read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
+def _test_text() -> str:
+    """Every unit test file but this one."""
+    here = Path(__file__).resolve()
+    return "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((REPO / "tests").glob("*.py"))
+        if p.resolve() != here
+    )
+
+
+@pytest.mark.parametrize("race", RACE_NAMES)
+def test_rule7_every_behavior_has_config_label_color_scenario_and_test(race: str) -> None:
+    """Built the way copilot/assists.py catalog() builds a race's game."""
+    cfg = with_overrides(load_config(), {"game": {"race": race}}).for_race()
+    behaviors = build_behaviors(cfg, get_race(race))
+    scenarios, tests = _scenario_text(), _test_text()
+    problems = []
+    for behavior_id, b in behaviors.items():
+        if isinstance(b, MacroBase):
+            has_config = macro_path(cfg, race, behavior_id) is not None and isinstance(
+                b.macro_cfg, MacroBehaviorConfig
+            )
+        else:
+            has_config = behavior_id in cfg.behaviors.by_id()
+        if not has_config:
+            problems.append(f"{behavior_id}: no config entry where copilot/assists.py looks")
+        if not (b.label and b.label.isascii() and b.label != FALLBACK_LABEL):
+            problems.append(f"{behavior_id}: label {b.label!r} (its own, ASCII only: S4)")
+        color = tuple(b.color)
+        if len(color) != 3 or not all(0 <= c <= 255 for c in color) or color == FALLBACK_COLOR:
+            problems.append(f"{behavior_id}: color {color} (its own, RGB 0-255)")
+        if not _word(behavior_id).search(scenarios):
+            problems.append(f"{behavior_id}: in no scenario (scenarios/__init__.py SCENARIOS)")
+        if not _word(behavior_id).search(tests):
+            problems.append(f"{behavior_id}: in no unit test (tests/*.py)")
+    labels = [b.label for b in behaviors.values()]
+    if len(set(labels)) != len(labels):
+        problems.append(f"two behaviors share an overlay label: {sorted(labels)}")
+    assert problems == []

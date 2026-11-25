@@ -7,6 +7,7 @@ from typing import Any
 from fakes import Game, enemy, unit
 
 from copilot.config import load_config
+from copilot.control.switches import BEHAVIOR_IDS
 from copilot.overlay.draw import draw as draw_overlay
 from copilot.overlay.draw import status_line
 
@@ -25,21 +26,37 @@ class FakeClient:
         return [(a, k) for n, a, k in self.calls if n == name]
 
 
-def test_status_line_is_ascii_and_marks_unbuilt_behaviors() -> None:
-    line = status_line(
-        True,
-        {"effect_dodge": True, "baneling_split": True, "low_hp_retreat": False, "blink_back": True},
-        {"baneling_split"},
-        2,
-    )
-    assert line == (
-        "Copilot ON | dodge:-- split:on retreat:-- blink:-- join:-- kite:-- unseen:-- | leased 2"
-    )
-    assert line.isascii()
+def test_status_line_micro_part() -> None:
+    """ASCII (S4); each micro behavior on / off, or -- when it is not built (even if on)."""
+    switches = {"effect_dodge": True, "baneling_split": True, "low_hp_retreat": False}
+    line = status_line(True, switches, {"baneling_split", "low_hp_retreat"}, 2)
+    words = line.split()
+    assert line.startswith("Copilot ON | ") and line.endswith(" | leased 2") and line.isascii()
+    assert {"split:on", "retreat:off", "dodge:--"} <= set(words)
+    assert sum(w.endswith(":--") for w in words) == len(BEHAVIOR_IDS) - 2
     off = status_line(False, {"baneling_split": False}, {"baneling_split"}, 0)
-    assert off == (
-        "Copilot OFF | dodge:-- split:off retreat:-- blink:-- join:-- kite:-- unseen:-- | leased 0"
-    )
+    assert off.startswith("Copilot OFF | ") and "split:off" in off.split()
+
+
+def test_status_line_macro_modes_and_flags() -> None:
+    """The macro modes: the shared ones first, then a race's own (a short name, else its id);
+    the coach, auto_group and voice show only when off."""
+    modes = {
+        "auto_creep": "remind",
+        "auto_chrono": "auto",
+        "idle_worker": "off",
+        "auto_queens": "auto",
+        "auto_supply": "remind",
+        "auto_nydus": "remind",  # a race behavior with no short name
+    }
+    line = status_line(True, {}, set(), 0, modes=modes)
+    names = line.split(" | ")[2].split()
+    assert set(names[:2]) == {"work:off", "supply:remind"}  # shared first
+    assert set(names[2:]) == {"chrono:auto", "queens:auto", "creep:remind", "auto_nydus:remind"}
+    plain = status_line(True, {}, set(), 0)
+    assert not {"coach:off", "group:off", "voice:off"} & set(plain.split())
+    flags = status_line(True, {}, set(), 0, muted=True, coach=False, group=False)
+    assert flags.endswith("| leased 0 | coach:off | group:off | voice:off") and flags.isascii()
 
 
 def test_draw_marks_every_leased_unit() -> None:

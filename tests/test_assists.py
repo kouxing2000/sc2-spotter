@@ -65,7 +65,8 @@ def test_shared_and_each_races_own() -> None:
     shared = {a.id for a in CATALOG.shared()}
     assert set(BEHAVIOR_IDS) | {"idle_worker", "auto_supply", "auto_worker", "auto_gas"} <= shared
     assert {"coach", "auto_group"} <= shared
-    assert [a.id for a in CATALOG.own("terran")] == ["auto_repair"]  # only Terran builds it
+    assert "auto_repair" in {a.id for a in CATALOG.own("terran")}  # only Terran builds it
+    assert not {"auto_repair"} & {a.id for a in [*CATALOG.own("protoss"), *CATALOG.own("zerg")]}
     assert "auto_chrono" in {a.id for a in CATALOG.own("protoss")}
     assert {"auto_inject", "auto_queens", "auto_creep"} <= {a.id for a in CATALOG.own("zerg")}
     for race in RACE_NAMES:  # a race's game: the shared ones and its own, no other race's
@@ -190,10 +191,7 @@ def test_copilot_play_takes_assist(monkeypatch: pytest.MonkeyPatch, capsys: Any)
     (cfg,) = seen
     assert cfg.macro.auto_gas.mode == "off" and cfg.races["protoss"].auto_chrono.mode == "remind"
     assert "[copilot] assists: auto_gas off, auto_chrono remind" in capsys.readouterr().out
-    with pytest.raises(SystemExit) as refused:  # checked before SC2 starts: a config error
-        cli.main(["play", "--assist", "auto_gas=maybe"])
-    assert refused.value.code == cli.EXIT_CONFIG_ERROR and len(seen) == 1
-    assert "auto_gas takes off | remind | auto" in capsys.readouterr().err
+    # a bad value stops before SC2: tests/test_cli.py
 
 
 def test_autotest_takes_assist_too(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

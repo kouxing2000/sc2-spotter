@@ -27,6 +27,12 @@ CFG = load_config()
 BUILD_LINES = ("build_next", "build_behind", "build_prereq")
 
 
+def prereq(race: str, building: str, item: str) -> str:
+    """build_prereq's words: build `building` first, `item` needs it (the message files)."""
+    words = load_messages(race=race)
+    return words.reminder("build_prereq").format(building=words.unit_name(building), item=item)
+
+
 def snap(
     own: Iterable[UnitView],
     t: float,
@@ -139,7 +145,9 @@ def test_a_missed_step_is_said_twice_and_then_only_shown(tmp_path: Path) -> None
     coach = coach_for("terran", build)
     said = run_for(coach, [building(100, "COMMANDCENTER"), building(101, "SUPPLYDEPOT")], 180)
     assert [r.rule for r in said] == ["build_next", "build_behind"]
-    assert [r.text for r in said] == ["下一步：兵营", "落后了：兵营"]
+    terran = load_messages(race="terran")
+    expected = [terran.build_line("build_next", "兵营"), terran.build_line("build_behind", "兵营")]
+    assert [r.text for r in said] == expected
     assert coach.next_line is not None and coach.next_line.endswith("BEHIND")
     more = coach_for("terran", build, {"build_behind": {"max_repeats": 2}})
     said = run_for(more, [building(100, "COMMANDCENTER"), building(101, "SUPPLYDEPOT")], 180)
@@ -160,14 +168,17 @@ def test_two_of_one_building_at_one_supply_are_said_as_two(tmp_path: Path) -> No
     coach = coach_for("protoss", build)
     own = [building(100, "NEXUS"), building(101, "PYLON")]
     said = run_for(coach, own, 2)
-    assert [r.text for r in said] == ["下一步：两个传送门"]
+    protoss = load_messages(race="protoss")
+    two = protoss.many(2, protoss.unit_name("GATEWAY"))
+    assert [r.text for r in said] == [protoss.build_line("build_next", two)]
     assert coach.next_line is not None and coach.next_line.startswith("Next: Gateway x2")
     own.append(building(102, "GATEWAY"))
     assert run_for(coach, own, 2, start=2) == []  # the second was said with the first
     assert coach.next_line == "Next: Gateway [B G] @12"
     own.append(building(103, "GATEWAY", progress=0.2))  # on the way counts
     said = run_for(coach, own, 2, start=4, supply=13)
-    assert [r.text for r in said] == ["下一步：控制核心"]
+    core = protoss.unit_name("CYBERNETICSCORE")
+    assert [r.text for r in said] == [protoss.build_line("build_next", core)]
 
 
 def test_the_builds_own_words_win_when_they_say_how_many(tmp_path: Path) -> None:
@@ -180,10 +191,13 @@ def test_the_builds_own_words_win_when_they_say_how_many(tmp_path: Path) -> None
     )
     coach = coach_for("zerg", build)
     own = [building(100, "HATCHERY"), building(101, "SPAWNINGPOOL"), building(102, "ROACHWARREN")]
-    assert [r.text for r in run_for(coach, own, 2)] == ["下一步：四只蟑螂"]
+    zerg = load_messages(race="zerg")
+    four = zerg.build_line("build_next", "四只蟑螂")  # the build's own words
+    assert [r.text for r in run_for(coach, own, 2)] == [four]
     own += [unit(200, "ROACH"), unit(201, "ROACH")]
     said = run_for(coach, own, 40, start=2)  # two of four: the rest is said once, behind
-    assert [r.text for r in said] == ["落后了：两个蟑螂"]
+    two = zerg.many(2, zerg.unit_name("ROACH"))
+    assert [r.text for r in said] == [zerg.build_line("build_behind", two)]
 
 
 # ---------------------------------------------------------------- a missing building
@@ -194,12 +208,14 @@ def test_blink_without_a_twilight_council_says_to_build_it_first(tmp_path: Path)
     coach = coach_for("protoss", build)
     own = [building(100, "NEXUS"), building(101, "PYLON"), building(102, "GATEWAY")]
     said = run_for(coach, own, 2)
-    assert ("build_prereq", "先造控制核心，闪烁要用") in [(r.rule, r.text) for r in said]
+    assert ("build_prereq", prereq("protoss", "CYBERNETICSCORE", "闪烁")) in [
+        (r.rule, r.text) for r in said
+    ]
     assert coach.next_line is not None and "NEED Cybernetics Core" in coach.next_line
     own.append(building(103, "CYBERNETICSCORE"))
     said = run_for(coach, own, 20, start=2)
     assert [(r.rule, r.text) for r in said if r.rule == "build_prereq"] == [
-        ("build_prereq", "先造暮光议会，闪烁要用")
+        ("build_prereq", prereq("protoss", "TWILIGHTCOUNCIL", "闪烁"))
     ]
     assert [r for r in run_for(coach, own, 120, start=22) if r.rule == "build_prereq"] == []
     assert coach.next_line is not None and "NEED Twilight Council" in coach.next_line
@@ -250,7 +266,8 @@ def test_each_race_names_the_missing_building(
     build = write_build(tmp_path, race, f"  - {{ supply: 12, item: {item}, say: {say} }}\n")
     units = [building(100 + i, name) for i, name in enumerate(own)]
     said = [r.text for r in run_for(coach_for(race, build), units, 2) if r.rule == "build_prereq"]
-    assert said == [f"先造{words}，{say}要用"]
+    template = load_messages(race=race).reminder("build_prereq")
+    assert said == [template.format(building=words, item=say)]
 
 
 def test_a_hive_is_a_lair_and_a_warp_gate_a_gateway(tmp_path: Path) -> None:
@@ -357,7 +374,7 @@ def test_the_supply_building_is_left_to_auto_supply_on_auto(tmp_path: Path) -> N
     said = [
         r.text for r in coach.step(snap(own, 0.0), "remind", "auto") if r.rule == "build_prereq"
     ]
-    assert said == ["先造水晶塔，传送门要用"]  # auto_supply only reminds: say it
+    assert said == [prereq("protoss", "PYLON", "传送门")]  # auto_supply only reminds
 
 
 COUNT_WORDS = {"两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}

@@ -4,12 +4,10 @@ the move; the behaviors' own tests (test_macro.py, test_coach.py) run as Terran.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from fakes import Game, config
 from sc2.ids.ability_id import AbilityId
 
-from copilot.coach.library import load_library
+from copilot.micro.registry import build_behaviors
 from copilot.races import get_race
 
 TERRAN = get_race("terran")
@@ -58,27 +56,15 @@ def test_terran_macro_behaviors() -> None:
 
 
 def test_terran_settings() -> None:
+    """Rules, not the shipped values (test_races checks that the builds and lines exist)."""
     terran = CFG.races["terran"]
     assert CFG.race is terran  # Terran is the default race
-    assert terran.default_builds == {  # researched builds (2026-11-23); 211 stays for random
-        "zerg": "hellbanshee",
-        "protoss": "tvpstd",
-        "terran": "tvtstd",
-        "random": "211",
-    }
-    assert terran.suggest["BARRACKS"] == ["MARINE"]
-    assert terran.casters == {"ORBITALCOMMAND": 50.0}
-    assert terran.hotkeys["SUPPLYDEPOT"] == "B S" and terran.labels["SIEGETANK"] == "Siege Tank"
+    assert set(terran.default_builds) == {"zerg", "protoss", "terran", "random"}
+    assert "MARINE" in terran.suggest["BARRACKS"] and "ORBITALCOMMAND" in terran.casters
+    assert "SUPPLYDEPOT" in terran.hotkeys and terran.labels["SIEGETANK"].isascii()
     assert terran.behaviors == {} and terran.macro == {}  # the shared defaults are Terran's
     played = CFG.for_race()
     assert played.behaviors == CFG.behaviors and played.macro == CFG.macro
-    assert played.autotest.min_acquires["auto_worker"] == 4  # Terran's autotest leases
-
-
-def test_terran_builds_live_in_their_folder() -> None:
-    library = load_library()
-    terran = {b.key: Path(b.path).parent.name for b in library.for_race("terran")}
-    assert {"111", "211", "3rax"} <= set(terran) and set(terran.values()) == {"terran"}
-    for build in library.for_race("terran"):  # every build, example or researched
-        assert build.army and build.description.isascii()
-        assert all(step.label.isascii() for step in build.steps)
+    built = build_behaviors(played, TERRAN)
+    minimums = played.autotest.min_acquires  # Terran's autotest leases: its own behaviors
+    assert minimums and set(minimums) <= set(built) and min(minimums.values()) >= 1

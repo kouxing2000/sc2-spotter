@@ -13,19 +13,20 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import Game, config, snapshot, unit
+from fakes import Game, config, snapshot, unit, write_yaml
 from pydantic import ValidationError
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.coach.facts import GameFacts
-from copilot.coach.library import load_library
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Reminder
 from copilot.config import load_config, seconds_to_loops
+from copilot.control.chat import MODES
 from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import MacroBase
+from copilot.micro.registry import build_behaviors
 from copilot.races import get_race, non_army_types
 from copilot.races.protoss import ProtossConfig
 from copilot.races.protoss_chrono import CHRONO, AutoChrono
@@ -46,6 +47,12 @@ RESEARCH_WARPGATE = AbilityId.RESEARCH_WARPGATE.value
 TRAIN_ZEALOT = AbilityId.GATEWAYTRAIN_ZEALOT.value
 TRAIN_IMMORTAL = AbilityId.ROBOTICSFACILITYTRAIN_IMMORTAL.value
 MINERALS = {900: (25.0, 30.0), 901: (25.0, 32.0)}
+
+
+def idle_line(building: str, unit: str) -> str:
+    """idle_production's words for this building and unit (the message files)."""
+    template = MSG.reminder("idle_production")
+    return template.format(name=MSG.unit_name(building), unit=MSG.unit_name(unit))
 
 
 def nexus(tag: int = 100, energy: float = 50.0, **kw: Any) -> UnitView:
@@ -168,38 +175,20 @@ def test_protoss_macro_behaviors_and_modes() -> None:
     assert len(budgets) == 1  # one shared Budget (the pylon's 100 before a probe's 50)
 
 
-def test_protoss_settings_and_builds() -> None:
+def test_protoss_settings() -> None:
+    """Rules, not the shipped values (test_races checks that the builds and lines exist)."""
     assert isinstance(SETTINGS, ProtossConfig)
-    assert SETTINGS.default_builds == {  # researched builds (2026-11-23); robo stays for random
-        "zerg": "chargearchon",
-        "terran": "blinkcolossus",
-        "protoss": "sentryblink",
-        "random": "robo",
-    }
-    assert SETTINGS.casters == {}  # a nexus's energy is auto_chrono's
-    assert list(SETTINGS.suggest)[:2] == ["WARPGATE", "GATEWAY"]
-    assert SETTINGS.hotkeys["PYLON"] == "B E" and SETTINGS.hotkeys["STALKER"] == "S"
-    assert SETTINGS.labels["WARPGATE"] == "Warp Gate"
+    assert set(SETTINGS.default_builds) == {"zerg", "terran", "protoss", "random"}
+    assert "NEXUS" not in SETTINGS.casters  # a nexus's energy is auto_chrono's
+    assert {"WARPGATE", "GATEWAY"} <= set(SETTINGS.suggest)
+    assert {"PYLON", "STALKER"} <= set(SETTINGS.hotkeys) and SETTINGS.labels["WARPGATE"].isascii()
     c = SETTINGS.auto_chrono
-    assert (c.mode, c.priority, c.energy, c.keep_energy, c.label) == (
-        "auto",
-        15,
-        50.0,
-        0.0,
-        "AI-chrono",
-    )
-    assert c.targets[0] == "CYBERNETICSCORE" and c.targets.index("NEXUS") < c.targets.index(
-        "WARPGATE"
-    )
-    assert PLAYED.autotest.min_acquires == {"auto_worker": 4, "auto_supply": 1, "auto_chrono": 1}
-    assert PLAYED.lease.macro_max_concurrent == 4 and CFG.lease.macro_max_concurrent == 2
-    library = load_library()
-    keys = {b.key: Path(b.path).parent.name for b in library.for_race("protoss")}
-    assert {"stargate", "robo", "blink"} <= set(keys) and set(keys.values()) == {"protoss"}
-    for key in keys:
-        build = library.find(key, "protoss")
-        assert build is not None and build.army and build.description.isascii()
-        assert all(step.label.isascii() for step in build.steps)
+    assert c.mode in MODES and c.label.isascii() and c.label.startswith("AI-")
+    assert c.energy > c.keep_energy >= 0 and {"NEXUS", "CYBERNETICSCORE"} <= set(c.targets)
+    built = build_behaviors(PLAYED, get_race("protoss"))
+    minimums = PLAYED.autotest.min_acquires  # its own behaviors, chrono among them
+    assert "auto_chrono" in minimums and set(minimums) <= set(built)
+    assert PLAYED.lease.macro_max_concurrent > CFG.lease.macro_max_concurrent  # chrono too
 
 
 def test_pylon_wording_and_chrono_voice() -> None:
@@ -212,18 +201,12 @@ def test_pylon_wording_and_chrono_voice() -> None:
     assert terran.reminder("supply_soon") == "快卡人口了" and "chrono_ready" not in terran.reminders
 
 
-def write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "override.yaml"
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
 def test_auto_chrono_config_from_an_override_and_bad_names(tmp_path: Path) -> None:
     text = (
         "game: { race: protoss }\n"
         "races:\n  protoss:\n    auto_chrono: { mode: remind, keep_energy: 50 }\n"
     )
-    cfg = load_config(write(tmp_path, text))
+    cfg = load_config(write_yaml(tmp_path, text))
     game = Game(cfg)
     assert game.copilot.switches.mode("auto_chrono") == "remind"
     behavior = game.copilot.behaviors["auto_chrono"]
@@ -235,7 +218,7 @@ def test_auto_chrono_config_from_an_override_and_bad_names(tmp_path: Path) -> No
         "races:\n  protoss:\n    auto_chrono: { chrono: 1 }\n",
     ):
         with pytest.raises(ValidationError):
-            load_config(write(tmp_path, bad))
+            load_config(write_yaml(tmp_path, bad))
 
 
 # ---------------------------------------------------------------- auto_chrono
@@ -477,11 +460,11 @@ def test_chrono_remind_mode_speaks_and_off_is_silent() -> None:
     game.chat = ["!chrono remind"]
     game.tick()
     assert game.copilot.switches.mode("auto_chrono") == "remind"
-    assert ("自动星空加速：提醒", True) in game.speaker.lines
+    assert (MSG.mode_changed("auto_chrono", "remind"), True) in game.speaker.lines
     for _ in range(3):
         _, sent = game.tick()
         assert not [c for _, c in sent if c.ability_id == CHRONO]
-    assert ("可以星空加速", False) in game.speaker.lines
+    assert (MSG.reminder("chrono_ready"), False) in game.speaker.lines
     game.chat = ["!chrono off"]
     game.tick()
     before = len(game.speaker.lines)
@@ -493,7 +476,8 @@ def test_chrono_remind_mode_speaks_and_off_is_silent() -> None:
     game.tick()
     assert game.copilot.switches.mode("auto_worker") == "off"
     assert game.copilot.switches.mode("auto_supply") == "remind"
-    assert game.speaker.lines[-1] == ("这个种族没有自动修理", True)
+    no_repair = MSG.reminder("not_for_race").format(name=MSG.name("auto_repair"))
+    assert game.speaker.lines[-1] == (no_repair, True)
 
 
 # ---------------------------------------------------------------- warp gates
@@ -618,7 +602,7 @@ def test_a_warp_gate_is_idle_only_when_it_can_warp_in() -> None:
     coach.warps.observe(round(29.5 * 22.4), [300], [])
     assert lines(coach, coach_snap(base, 29.5)) == []  # ready just now: idle_s (3 s) first
     (line,) = lines(coach, coach_snap(base, 32.6))
-    assert line == Reminder("idle_production", "折跃门空闲：造追猎者", 50, "S")
+    assert line == Reminder("idle_production", idle_line("WARPGATE", "STALKER"), 50, "S")
     assert coach.make_line == "Make: Stalker [S] at Warp Gate"
     poor = make_coach()
     poor.warps.observe(10, [300], [])
@@ -632,7 +616,7 @@ def test_an_idle_gateway_and_nexus_use_the_shared_rules() -> None:
     base = [nexus(orders=[OrderView(TRAIN_PROBE)]), gate]
     coach.step(coach_snap(base, 1.0), "auto", "auto")
     (line,) = lines(coach, coach_snap(base, 4.5))
-    assert line.text == "传送门空闲：造狂热者"  # no cybernetics core: no stalker
+    assert line.text == idle_line("GATEWAY", "ZEALOT")  # no cybernetics core: no stalker
     idle_nexus = [nexus(), *(probe(i) for i in range(1, 13))]
     worker = make_coach()
     worker.step(coach_snap(idle_nexus, 1.0), "off", "off")
@@ -644,14 +628,15 @@ def test_the_coach_supply_lines_say_pylon() -> None:
     coach = make_coach()
     own = [nexus(orders=[OrderView(TRAIN_PROBE)])]
     soon = replace(coach_snap(own, 2.0), supply_used=13, supply_cap=15)
-    assert [r.text for r in coach.step(soon, "off", "auto")] == ["快卡人口了，造水晶塔"]
+    assert [r.text for r in coach.step(soon, "off", "auto")] == [MSG.reminder("supply_soon")]
     walking = probe(1, mining=False)
     walking = replace(walking, orders=(OrderView(BUILD_PYLON, None, (36.0, 36.0)),))
     coach.set_facts(GameFacts(creation={"PYLON": BUILD_PYLON}))
     later = replace(coach_snap([*own, walking], 20.0), supply_used=13, supply_cap=15)
     assert coach.step(later, "off", "auto") == []  # a pylon on the way
     blocked = replace(coach_snap(own, 40.0), supply_used=15, supply_cap=15)
-    assert [r.text for r in coach.step(blocked, "off", "auto")] == ["卡人口！造水晶塔"]
+    supply_blocked = MSG.reminder("supply_blocked")
+    assert [r.text for r in coach.step(blocked, "off", "auto")] == [supply_blocked]
     assert make_coach().step(blocked, "auto", "auto") == []  # auto_supply's on auto
 
 
@@ -699,4 +684,4 @@ def test_the_coach_does_not_call_an_unpowered_gateway_idle() -> None:
     asyncio.run(coach.bot_query(bot))  # type: ignore[arg-type]
     coach.step(coach_snap(base, 5.0), "auto", "auto")
     (line,) = lines(coach, coach_snap(base, 8.5))
-    assert line.text == "传送门空闲：造狂热者"
+    assert line.text == idle_line("GATEWAY", "ZEALOT")

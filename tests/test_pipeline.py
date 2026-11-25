@@ -2,26 +2,12 @@
 
 from __future__ import annotations
 
-from fakes import SMART, Game, config, enemy, order, unit
+from fakes import SMART, Game, config, enemy, fight, releases, unit
 
 from copilot.config import seconds_to_loops
-from copilot.lease.models import ATTACK_ATTACK, Command, EndReason, TagState
+from copilot.lease.models import ATTACK_ATTACK, Command, TagState
 
 HUMAN_COOLDOWN = seconds_to_loops(config().lease.human_cooldown_s)
-
-
-def fight(n: int = 10, prior: Command | None = None) -> Game:
-    """n marines in a column at x=50, a baneling charging from +x, facing them."""
-    game = Game()
-    orders = [order(prior.ability_id, prior.target_point)] if prior else []
-    game.add(*[unit(i, pos=(50.0, 48.0 + i * 0.4), orders=orders) for i in range(1, n + 1)])
-    game.add_enemy(enemy(900, (53.0, 50.0), facing=3.14159))
-    return game
-
-
-def releases(game: Game, reason: str | None = None) -> list[dict[str, object]]:
-    out = [e for e in game.telemetry.of("lease") if e["event"] == "release"]
-    return [e for e in out if reason is None or e["reason"] == reason]
 
 
 def test_split_takes_at_most_max_fraction_and_moves_them() -> None:
@@ -125,32 +111,6 @@ def test_timeout_then_cooldown() -> None:
         game.move_enemy(900, (x, 50.0))
         game.tick()
         assert not (set(game.copilot.manager.leases) & leased)
-
-
-def test_master_switch_off_ends_everything_and_takes_nothing() -> None:
-    game = fight()
-    game.tick()
-    assert game.copilot.manager.leases
-    game.copilot.queue_switch(None, False)
-    _, sent = game.tick()
-    assert not game.copilot.manager.leases
-    assert {e["reason"] for e in releases(game)} == {EndReason.DISABLED.value}
-    assert sent == []  # prior was idle: nothing to restore
-    for _ in range(5):
-        _, sent = game.tick()
-        assert sent == [] and not game.copilot.manager.leases
-    assert game.telemetry.of("switch")[0]["behavior"] == "master"
-
-
-def test_behavior_switch_off_then_on() -> None:
-    game = fight()
-    game.copilot.queue_switch("baneling_split", False)
-    _, sent = game.tick()
-    assert sent == [] and not game.copilot.manager.leases
-    game.copilot.queue_switch("baneling_split", True)
-    game.move_enemy(900, (52.8, 50.0))
-    _, sent = game.tick()
-    assert len(game.copilot.manager.leases) == 4
 
 
 def test_dead_unit_lease_ends_without_a_command() -> None:

@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
-from fakes import Game, config, unit
+from fakes import Game, config, unit, write_yaml
 
 from copilot.coach.build_tracker import load_build
 from copilot.coach.library import Library, choose_build, load_library
+from copilot.coach.messages import load_messages
 from copilot.control.chat import ControlAction, parse_chat
 from copilot.snapshot import OrderView
 
@@ -20,13 +20,12 @@ DEFAULTS = CFG.default_builds()
 ONE_STEP = {"race": "terran", "steps": [{"supply": 14, "item": "BARRACKS", "say": "x"}]}
 
 
-def write(folder: Path, name: str, data: dict[str, Any]) -> Path:
-    path = folder / name
-    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
-    return path
-
-
 # ---------------------------------------------------------------- the library
+
+
+def said(line: str, **fields: str) -> str:
+    """A reminder line from config/messages.zh.yaml, filled in."""
+    return load_messages().reminder(line).format(**fields)
 
 
 def test_the_example_builds_load_with_their_keys() -> None:
@@ -44,9 +43,9 @@ def test_the_example_builds_load_with_their_keys() -> None:
 
 
 def test_a_broken_or_duplicate_file_is_reported_not_fatal(tmp_path: Path) -> None:
-    write(tmp_path, "a.yaml", {**ONE_STEP, "key": "same"})
-    write(tmp_path, "b.yaml", {**ONE_STEP, "key": "same"})
-    write(tmp_path, "c.yaml", {"race": "terran", "steps": []})
+    write_yaml(tmp_path, name="a.yaml", data={**ONE_STEP, "key": "same"})
+    write_yaml(tmp_path, name="b.yaml", data={**ONE_STEP, "key": "same"})
+    write_yaml(tmp_path, name="c.yaml", data={"race": "terran", "steps": []})
     library = load_library(tmp_path)
     assert [b.key for b in library.builds] == ["same"]
     assert len(library.problems) == 2
@@ -66,11 +65,11 @@ def test_a_broken_or_duplicate_file_is_reported_not_fatal(tmp_path: Path) -> Non
 )
 def test_build_metadata_is_checked(tmp_path: Path, extra: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        load_build(write(tmp_path, "b.yaml", {**ONE_STEP, **extra}))
+        load_build(write_yaml(tmp_path, name="b.yaml", data={**ONE_STEP, **extra}))
 
 
 def test_key_defaults_to_the_file_name_and_vs_to_all(tmp_path: Path) -> None:
-    build = load_build(write(tmp_path, "My_Build.yaml", ONE_STEP))
+    build = load_build(write_yaml(tmp_path, name="My_Build.yaml", data=ONE_STEP))
     assert build.key == "my_build" and build.vs == ("terran", "protoss", "zerg", "random")
 
 
@@ -129,15 +128,6 @@ def test_cli_lists_builds_and_play_picks_one(
     assert f"[copilot] build: {tvz}" in capsys.readouterr().out
 
 
-def test_cli_play_with_an_unknown_key_stops_before_sc2(capsys: pytest.CaptureFixture[str]) -> None:
-    from copilot import main as cli
-
-    with pytest.raises(SystemExit) as exc:
-        cli.main(["play", "--build", "nope"])
-    assert exc.value.code == cli.EXIT_CONFIG_ERROR
-    assert "no terran build with key 'nope'" in capsys.readouterr().err
-
-
 # ---------------------------------------------------------------- in game
 
 
@@ -160,7 +150,7 @@ def test_build_list_switch_unknown_and_off() -> None:
     game.chat = ["!build list"]
     game.tick()
     keys = sorted(load_library().keys("terran"))  # the examples and the researched builds
-    assert game.speaker.lines[-1] == ("可选的开局：" + "，".join(keys), True)
+    assert game.speaker.lines[-1] == (said("build_list", keys="，".join(keys)), True)
     assert game.copilot.coach.make_line == "Builds: " + " | ".join(keys) + "   (!build KEY)"
     game.chat = ["!build 3rax"]
     game.tick()
@@ -169,11 +159,12 @@ def test_build_list_switch_unknown_and_off() -> None:
     assert game.telemetry.of("build_switch")[-1]["key"] == "3rax"
     game.chat = ["!build nope"]
     game.tick()
-    assert game.speaker.lines[-1] == ("没有这个开局：nope", True)
+    assert game.speaker.lines[-1] == (said("build_unknown", key="nope"), True)
     assert game.copilot.coach.build.key == "3rax"  # unchanged
     game.chat = ["!build off"]
     game.tick()
-    assert game.copilot.coach.build is None and game.speaker.lines[-1] == ("不跟开局了", True)
+    assert game.copilot.coach.build is None
+    assert game.speaker.lines[-1] == (said("build_off"), True)
 
 
 def test_a_build_switched_to_mid_game_counts_what_is_built() -> None:
@@ -201,13 +192,13 @@ def test_army_list_switch_and_unknown() -> None:
     game.chat = ["!army mech"]
     game.tick()
     assert game.copilot.coach.army["SIEGETANK"] == 4.0 and "MARINE" not in game.copilot.coach.army
-    assert game.speaker.lines[-1] == ("部队换成：mech", True)
+    assert game.speaker.lines[-1] == (said("army_set", name="mech"), True)
     game.chat = ["!army list"]
     game.tick()
-    assert game.speaker.lines[-1] == ("可选的部队：bio，mech", True)
+    assert game.speaker.lines[-1] == (said("army_list", names="bio，mech"), True)
     game.chat = ["!army air"]
     game.tick()
-    assert game.speaker.lines[-1] == ("没有这个部队：air", True)
+    assert game.speaker.lines[-1] == (said("army_unknown", name="air"), True)
     game.chat = ["!build 3rax"]  # a new build: its own army again
     game.tick()
     assert game.copilot.coach.army == {"MARINE": 12.0, "MARAUDER": 3.0, "MEDIVAC": 2.0}

@@ -7,7 +7,20 @@ the group order. Fewer units: an instant take-back with the 3 s cooldown, as bef
 
 from __future__ import annotations
 
-from fakes import SMART, FakeSink, Game, config, echo_of, enemy, observed, order, snapshot, unit
+import fakes
+from fakes import (
+    SMART,
+    FakeSink,
+    Game,
+    config,
+    echo_of,
+    enemy,
+    fight,
+    observed,
+    order,
+    snapshot,
+    unit,
+)
 
 from copilot.config import seconds_to_loops
 from copilot.intent.detector import SIGNAL_A, IntentDetector
@@ -32,22 +45,16 @@ MOVE = Command.move_to((40.0, 30.0))
 GROUP_TARGET = (30.0, 30.0)
 
 
+def lease(tag: int, step: int = 5) -> Lease:
+    """baneling_split's, its last command a move sent at `step`."""
+    return fakes.lease(
+        "baneling_split", tag, priority=90, max_loops=27, restore="prior", issued=MOVE, step=step
+    )
+
+
 def detector(group_min_units: int = 3) -> tuple[IntentDetector, CommandLedger]:
     ledger = CommandLedger(FakeSink(), lambda tag: True, 8)
     return IntentDetector(CFG.intent, ledger, group_min_units=group_min_units), ledger
-
-
-def lease(tag: int, step: int = 5) -> Lease:
-    item = Lease(tag, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
-    item.last_issued = IssuedCommand(tag, MOVE, 100, step)
-    return item
-
-
-def fight() -> Game:
-    game = Game()
-    game.add(*[unit(i, pos=(50.0, 48.0 + i * 0.4)) for i in range(1, 11)])
-    game.add_enemy(enemy(900, (53.0, 50.0), facing=3.14159))
-    return game
 
 
 def lease_releases(game: Game) -> list[dict[str, object]]:
@@ -55,10 +62,6 @@ def lease_releases(game: Game) -> list[dict[str, object]]:
 
 
 # ---------------------------------------------------------------- config
-
-
-def test_default_threshold_is_three() -> None:
-    assert CFG.lease.group_order_min_units == 3
 
 
 # ---------------------------------------------------------------- detector
@@ -286,7 +289,7 @@ def test_one_group_order_is_re_asserted_exactly_once() -> None:
     """Re-asserted in the group order's own step, then the lease is no longer "following":
     with `<=` it re-asserted again on the next step (an identical command burnysc2 drops, so
     never echoed; Protoss session, 2026-11-23)."""
-    from copilot.lease.models import IssuedCommand, Lease, OrderSnapshot
+    from copilot.lease.models import IssuedCommand, Lease
 
     lease = Lease(1, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
     lease.group_order_step = 10

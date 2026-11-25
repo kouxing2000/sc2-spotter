@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fakes import config, unit
 from sc2.ids.ability_id import AbilityId
 from test_coach_steps import coach_for, write_build
@@ -167,7 +168,8 @@ def test_the_coach_says_when_a_capped_line_may_come_again(tmp_path: Path) -> Non
     assert coach.next_allowed("worker_idle", 100.0) == float("-inf")  # never said: free
     coach._last_fired["worker_idle"] = 103.2
     coach._streak["worker_idle"] = 1
-    assert coach.next_allowed("worker_idle", 110.0) == 113.2  # its 10 s cooldown
+    assert coach.next_allowed("worker_idle", 110.0) == pytest.approx(113.2)  # its 10 s cooldown
     coach._capped_times.extend([67.0, 84.1, 91.6, 100.7, 103.2, 109.8])  # the cap is full
-    assert coach.next_allowed("worker_idle", 120.0) == 127.0  # the first slot frees at 127
+    # the first slot frees at 127
+    assert coach.next_allowed("worker_idle", 120.0) == pytest.approx(127.0)
     assert coach.next_allowed("supply_soon", 120.0) == float("-inf")  # not capped

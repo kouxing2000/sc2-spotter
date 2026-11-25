@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from fakes import unit
+from fakes import hatchery, queen, unit
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.build_tracker import BuildOrder, load_build
@@ -44,6 +44,13 @@ FACTS = GameFacts(
 )
 
 
+def larva_line(unit: str) -> str:
+    """Zerg's idle_production: larva piling up, make this (the message files)."""
+    return MSG.reminder("idle_production").format(
+        name=MSG.unit_name("LARVA"), unit=MSG.unit_name(unit)
+    )
+
+
 def coach(build: BuildOrder | None = None) -> ZergCoach:
     return ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS, build=build)
 
@@ -69,10 +76,6 @@ def snap(
     )
 
 
-def hatchery(tag: int = 1, **kw: Any) -> UnitView:
-    return unit(tag, "HATCHERY", (50.0, 50.0), is_structure=True, **kw)
-
-
 POOL = unit(2, "SPAWNINGPOOL", (44.0, 44.0), is_structure=True)
 
 
@@ -82,10 +85,6 @@ def larva(n: int, start: int = 10) -> list[UnitView]:
 
 def drones(n: int, start: int = 100) -> list[UnitView]:
     return [unit(start + i, "DRONE", (55.0, 50.0), orders=(OrderView(1),)) for i in range(n)]
-
-
-def queen(energy: float = 25.0, orders: tuple[OrderView, ...] = (), x: float = 53.0) -> UnitView:
-    return unit(30, "QUEEN", (x, 50.0), energy=energy, orders=orders)
 
 
 def rules(out: list[Reminder]) -> dict[str, Reminder]:
@@ -111,7 +110,7 @@ def test_larva_piling_up_is_idle_production() -> None:
     assert run(c, own, [10.0, 12.0], minerals=100) == []  # 2 s: not yet
     said = rules(run(c, own, [13.0], minerals=100))
     line = said["idle_production"]
-    assert line.text == "幼虫攒满了：造跳虫" and line.keys == "S Z"
+    assert line.text == larva_line("ZERGLING") and line.keys == "S Z"
     assert c.make_line == "Make: Zergling [S Z] at Larva"
 
 
@@ -133,7 +132,8 @@ def test_the_builds_army_shares_choose_the_unit() -> None:
     c = coach(build)
     own = [hatchery(), POOL, warren, *drones(16), *larva(3)]
     said = rules(run(c, own, [10.0, 14.0], minerals=200, vespene=100, supply=(30, 60)))
-    assert said["idle_production"].text == "幼虫攒满了：造蟑螂"  # ROACH has the biggest share
+    # ROACH has the biggest share
+    assert said["idle_production"].text == larva_line("ROACH")
 
 
 # ---------------------------------------------------------------- worker_idle from larva
@@ -143,7 +143,8 @@ def test_worker_idle_from_larva_when_auto_worker_is_off() -> None:
     c = coach()
     own = [hatchery(), *drones(12), *larva(1)]
     said = rules(run(c, own, [10.0, 13.5], minerals=50, worker_mode="off"))
-    assert said["worker_idle"].text == "补农民" and said["worker_idle"].keys == "S D"
+    worker_idle = MSG.reminder("worker_idle")
+    assert said["worker_idle"].text == worker_idle and said["worker_idle"].keys == "S D"
     c = coach()
     assert "worker_idle" not in rules(run(c, own, [10.0, 13.5], minerals=50))  # auto: quiet
 
@@ -172,7 +173,7 @@ def test_a_late_inject_is_said() -> None:
     own = [hatchery(), queen()]
     assert "energy_ready" not in rules(run(c, own, [10.0, 13.5]))  # 3.5 s < late_s 4
     said = rules(run(c, own, [14.5]))
-    assert said["energy_ready"].text == "注卵"
+    assert said["energy_ready"].text == MSG.energy_line("QUEEN")
 
 
 def test_no_inject_line_when_nothing_is_late() -> None:
@@ -180,7 +181,7 @@ def test_no_inject_line_when_nothing_is_late() -> None:
         [hatchery(buffs=frozenset({INJECT_BUFF})), queen()],  # injected
         [hatchery(), queen(orders=(OrderView(INJECT, target_tag=1),))],  # on her way
         [hatchery(), queen(energy=20.0)],  # no energy
-        [hatchery(), queen(x=70.0)],  # 20 away: not her hatchery
+        [hatchery(), queen(pos=(70.0, 50.0))],  # 20 away: not her hatchery
         [hatchery(build_progress=0.5), queen()],  # not finished
     ]
     for own in cases:
@@ -193,7 +194,7 @@ def test_a_busy_queen_still_reminds_you() -> None:
     c = coach()
     moving = queen(orders=(OrderView(AbilityId.MOVE_MOVE.value, target_point=(60.0, 50.0)),))
     said = rules(run(c, [hatchery(), moving], [10.0, 14.5]))
-    assert said["energy_ready"].text == "注卵"
+    assert said["energy_ready"].text == MSG.energy_line("QUEEN")
 
 
 # ---------------------------------------------------------------- supply, said with overlords
@@ -203,10 +204,10 @@ def test_supply_lines_say_overlord() -> None:
     c = coach()
     own = [hatchery(), *drones(13)]
     said = rules(run(c, own, [10.0], supply=(13, 14), supply_mode="remind"))
-    assert said["supply_soon"].text == "快卡人口了，补领主"
+    assert said["supply_soon"].text == MSG.reminder("supply_soon")
     c = coach()
     said = rules(run(c, own, [10.0], supply=(14, 14), supply_mode="remind"))
-    assert said["supply_blocked"].text == "卡人口！补领主"
+    assert said["supply_blocked"].text == MSG.reminder("supply_blocked")
     c = coach()
     assert run(c, own, [10.0], supply=(14, 14)) == []  # auto: quiet (Steven's rule)
 

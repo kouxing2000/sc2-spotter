@@ -30,8 +30,10 @@ class Clock:
 
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """Only wall_limit's clock: its `time` becomes a stand-in with this monotonic, so the rest
+    of the process (asyncio's loop, the other modules) keeps the real one."""
     c = Clock()
-    monkeypatch.setattr(wall_limit.time, "monotonic", c)
+    monkeypatch.setattr(wall_limit, "time", SimpleNamespace(monotonic=c))
     return c
 
 
@@ -50,10 +52,6 @@ def test_the_limit_holds_for_its_block_and_the_earlier_deadline_wins(clock: Cloc
     with wall_limit.wall_limit(0, "no limit"):
         clock.now += 10_000
         assert not wall_limit.over()
-
-
-def test_the_default_is_three_minutes() -> None:
-    assert CFG.limits.max_wall_s == 180.0 and CFG.limits.startup_s == 40.0
 
 
 class FakeClient:

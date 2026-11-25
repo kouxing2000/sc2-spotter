@@ -16,13 +16,11 @@ SPLIT = BanelingSplit(CFG.behaviors.baneling_split, CFG.threats)
 LEASE = Lease(1, "baneling_split", 90, 0, 27, OrderSnapshot(None), "prior")
 
 
-def test_defaults_match_the_spec() -> None:
-    assert SPLIT.priority == 90 and not SPLIT.emergency
-    assert SPLIT.max_duration_s == 1.2 and SPLIT.restore == "prior"
-    assert SPLIT.split.trigger_range == 4.0 and SPLIT.split.clear_range == 5.0
-    assert SPLIT.label.isascii() and len(SPLIT.color) == 3
+def test_its_request_from_the_config() -> None:
+    """The shipped numbers: tests/test_config.py; here what the lease request makes of them."""
     request = SPLIT.request(1)
-    assert request.max_loops == 27 and request.min_human_quiet_loops == 9
+    assert request.max_loops == 27 and request.min_human_quiet_loops == 9  # 1.2 s, 400 ms
+    assert not request.emergency
 
 
 def test_triggers_on_an_approaching_baneling_within_range() -> None:

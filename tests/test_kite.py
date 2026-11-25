@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import Game, config, snapshot, unit
+from fakes import Game, config, ling, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
 from copilot.config import seconds_to_loops
@@ -31,19 +31,6 @@ def stalker(tag: int, pos: tuple[float, float], cooldown: float = 0.0, **kw: Any
         speed=STALKER_SPEED,
         health_max=80.0,
         **kw,
-    )
-
-
-def ling(tag: int, pos: tuple[float, float], hp: float = 1.0) -> UnitView:
-    return unit(
-        tag,
-        "ZERGLING",
-        pos=pos,
-        radius=0.375,
-        ground_range=0.1,
-        speed=LING_SPEED,
-        health_max=35.0,
-        health_percentage=hp,
     )
 
 
@@ -229,7 +216,7 @@ def test_kite_on_and_off_in_chat() -> None:
     game.chat = ["!kite off"]
     game.tick()
     assert not game.copilot.switches.enabled("kite")
-    assert game.speaker.lines[-1] == ("放风筝关", True)
+    assert game.speaker.lines[-1] == (game.copilot.messages.switched("kite", False), True)
     game.chat = ["!kite on"]
     game.tick()
     assert game.copilot.switches.enabled("kite")

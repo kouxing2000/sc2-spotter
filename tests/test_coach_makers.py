@@ -13,8 +13,9 @@ from sc2.ids.ability_id import AbilityId
 from test_coach_steps import building, coach_for, run_for, write_build
 
 from copilot.coach.facts import GameFacts
+from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach, Reminder
-from copilot.pipeline import chat_line
+from copilot.coach.voice import full_text
 from copilot.snapshot import OrderView
 
 BEHIND_S = 15.0
@@ -22,6 +23,21 @@ BEHIND_S = 15.0
 
 def said(out: list[Reminder]) -> list[str]:
     return [r.said for r in out]
+
+
+def made_at(
+    race: str, maker: str, item: str, keys: str, ready: bool = False, unit: bool = False
+) -> str:
+    """build_after / build_ready as said (words and keys), from the message files."""
+    words = load_messages(race=race)
+    verb = words.reminder("verb_unit" if unit else "verb_upgrade")
+    template = words.reminder("build_ready" if ready else "build_after")
+    return full_text(template.format(maker=words.unit_name(maker), verb=verb, item=item), keys)
+
+
+def step(race: str, say: str, keys: str, key: str = "build_next") -> str:
+    """build_next / build_behind as said."""
+    return full_text(load_messages(race=race).build_line(key, say), keys)
 
 
 def research(tmp_path: Path, race: str, item: str, say: str, label: str) -> Coach:
@@ -35,18 +51,20 @@ def test_blink_while_the_council_is_being_built_then_when_it_is_done(tmp_path: P
     coach = research(tmp_path, "protoss", "BLINKTECH", "闪烁", "Blink")
     council = building(10, "TWILIGHTCOUNCIL", progress=0.1)
     out = run_for(coach, [council], 40.0)  # due at 0:10, the council not done
-    assert said(out) == ["暮光议会造好后升闪烁，B"]  # not build_next, not build_behind
+    assert said(out) == [
+        made_at("protoss", "TWILIGHTCOUNCIL", "闪烁", "B")
+    ]  # not build_next, not build_behind
     assert [r.shown_keys for r in out] == ["Twilight Council: B"]
     assert coach.next_line is not None and "[Twilight Council: B]" in coach.next_line
     assert "AFTER Twilight Council" in coach.next_line and "BEHIND" not in coach.next_line
     done = building(10, "TWILIGHTCOUNCIL")
     out = run_for(coach, [done], 10.0, start=40.0)
-    assert said(out) == ["暮光议会好了，升闪烁，B"]  # once
+    assert said(out) == [made_at("protoss", "TWILIGHTCOUNCIL", "闪烁", "B", ready=True)]  # once
     assert [r.shown_keys for r in out] == ["Twilight Council: B"]
-    assert chat_line(out[0].text, out[0].shown_keys) == "暮光议会好了，升闪烁 [Twilight Council: B]"
+    assert out[0].shown_keys == "Twilight Council: B"
     # not researched: behind counts from when it could be done (40 s), said once
     out = run_for(coach, [done], 30.0, start=50.0)
-    assert said(out) == ["落后了：闪烁，B"]
+    assert said(out) == [step("protoss", "闪烁", "B", "build_behind")]
     assert out[0].shown_keys == "Twilight Council: B"
 
 
@@ -55,7 +73,7 @@ def test_with_the_council_done_it_is_plain_next_with_the_building_in_the_keys(
 ) -> None:
     coach = research(tmp_path, "protoss", "BLINKTECH", "闪烁", "Blink")
     out = run_for(coach, [building(10, "TWILIGHTCOUNCIL")], 5.0)
-    assert said(out) == ["下一步：闪烁，B"]
+    assert said(out) == [step("protoss", "闪烁", "B")]
     assert [r.shown_keys for r in out] == ["Twilight Council: B"]
 
 
@@ -63,20 +81,20 @@ def test_terran_stim_at_the_barracks_tech_lab(tmp_path: Path) -> None:
     coach = research(tmp_path, "terran", "STIMPACK", "兴奋剂", "Stimpack")
     lab = building(20, "BARRACKSTECHLAB", progress=0.3)
     out = run_for(coach, [building(19, "BARRACKS"), lab], 30.0)
-    assert said(out) == ["兵营科技挂件造好后升兴奋剂，T"]
+    assert said(out) == [made_at("terran", "BARRACKSTECHLAB", "兴奋剂", "T")]
     out = run_for(
         coach, [building(19, "BARRACKS"), building(20, "BARRACKSTECHLAB")], 5.0, start=30.0
     )
-    assert said(out) == ["兵营科技挂件好了，升兴奋剂，T"]
+    assert said(out) == [made_at("terran", "BARRACKSTECHLAB", "兴奋剂", "T", ready=True)]
     assert [r.shown_keys for r in out] == ["Barracks Tech Lab: T"]
 
 
 def test_zerg_ling_speed_at_the_spawning_pool(tmp_path: Path) -> None:
     coach = research(tmp_path, "zerg", "ZERGLINGMOVEMENTSPEED", "跳虫速度", "Metabolic Boost")
     out = run_for(coach, [building(30, "SPAWNINGPOOL", progress=0.5)], 30.0)
-    assert said(out) == ["血池造好后升跳虫速度，M"]
+    assert said(out) == [made_at("zerg", "SPAWNINGPOOL", "跳虫速度", "M")]
     out = run_for(coach, [building(30, "SPAWNINGPOOL")], 5.0, start=30.0)
-    assert said(out) == ["血池好了，升跳虫速度，M"]
+    assert said(out) == [made_at("zerg", "SPAWNINGPOOL", "跳虫速度", "M", ready=True)]
     assert [r.shown_keys for r in out] == ["Spawning Pool: M"]
 
 
@@ -88,11 +106,15 @@ def test_a_stalker_waits_for_its_gateway_and_core(tmp_path: Path) -> None:
     coach = coach_for("protoss", build)
     core = building(41, "CYBERNETICSCORE", progress=0.4)
     out = run_for(coach, [building(40, "GATEWAY"), core], 30.0)
-    assert said(out) == ["控制核心造好后造追猎者，S"]  # the gateway is there, the core is not
+    assert said(out) == [
+        made_at("protoss", "CYBERNETICSCORE", "追猎者", "S", unit=True)
+    ]  # the gateway is there, the core is not
     out = run_for(
         coach, [building(40, "GATEWAY"), building(41, "CYBERNETICSCORE")], 5.0, start=30.0
     )
-    assert said(out) == ["控制核心好了，造追猎者，S"]
+    assert said(out) == [
+        made_at("protoss", "CYBERNETICSCORE", "追猎者", "S", ready=True, unit=True)
+    ]
     assert [r.shown_keys for r in out] == ["Gateway: S"]
 
 
@@ -106,7 +128,7 @@ def test_a_missing_maker_is_named_first_and_its_done_said_later(tmp_path: Path) 
     out = run_for(coach, [core, building(10, "TWILIGHTCOUNCIL", progress=0.2)], 20.0, start=30.0)
     assert [r for r in out if r.rule in ("build_next", "build_behind")] == []
     out = run_for(coach, [core, building(10, "TWILIGHTCOUNCIL")], 5.0, start=50.0)
-    assert said(out) == ["暮光议会好了，升闪烁，B"]
+    assert said(out) == [made_at("protoss", "TWILIGHTCOUNCIL", "闪烁", "B", ready=True)]
 
 
 def test_a_building_a_worker_makes_keeps_its_keys(tmp_path: Path) -> None:
@@ -117,7 +139,7 @@ def test_a_building_a_worker_makes_keeps_its_keys(tmp_path: Path) -> None:
     )
     coach = coach_for("protoss", build)
     out = run_for(coach, [building(41, "CYBERNETICSCORE")], 5.0)
-    assert said(out) == ["下一步：暮光议会，V C"] and out[0].shown_keys is None
+    assert said(out) == [step("protoss", "暮光议会", "V C")] and out[0].shown_keys is None
     assert coach.next_line is not None and "[V C]" in coach.next_line
 
 
@@ -205,8 +227,13 @@ def test_minerals_piling_up_while_behind_say_what_to_spend_on(tmp_path: Path) ->
         out += coach.step(replace(snap([hatch], t), minerals=800))
         t += 0.5
     bank = [r for r in out if r.rule == "bank_minerals"]
-    assert bank[0].text == "晶矿多了，花钱"  # not behind yet (due 0:10, behind from 0:25)
-    assert bank[-1].text == "晶矿多了，先造血池"  # behind: what to spend on
+    words = load_messages(race="zerg")
+    plain = words.reminder("bank_minerals")
+    assert bank[0].text == plain  # not behind yet (due 0:10, behind from 0:25)
+    spend = words.reminder("bank_minerals_step").format(
+        verb=words.reminder("verb_unit"), name=words.unit_name("SPAWNINGPOOL")
+    )
+    assert bank[-1].text == spend  # behind: what to spend on
     assert bank[-1].keys == coach.hotkeys.get("SPAWNINGPOOL") and bank[-1].steps == (0,)
     calm = coach_for("zerg", build)  # not behind yet: the plain line
     out = []
@@ -214,4 +241,4 @@ def test_minerals_piling_up_while_behind_say_what_to_spend_on(tmp_path: Path) ->
     while t < 16.0:
         out += calm.step(replace(snap([hatch], t), minerals=800))
         t += 0.5
-    assert [r.text for r in out if r.rule == "bank_minerals"] == ["晶矿多了，花钱"]
+    assert [r.text for r in out if r.rule == "bank_minerals"] == [plain]
