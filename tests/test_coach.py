@@ -18,8 +18,9 @@ from copilot.coach.build_tracker import BuildOrder, BuildStep, load_build, parse
 from copilot.coach.facts import GameFacts
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach, Reminder
+from copilot.coach.voice import full_text
 from copilot.config import load_config, with_overrides
-from copilot.overlay.draw import status_line
+from copilot.pipeline import chat_line
 from copilot.races import get_race
 from copilot.snapshot import OrderView, Snapshot, UnitView
 from copilot.telemetry.summary import RunStats, format_summary
@@ -27,7 +28,21 @@ from copilot.telemetry.summary import RunStats, format_summary
 CFG = load_config()
 TERRAN = get_race("terran")
 MSG = load_messages(race="terran")
-EXAMPLE = Path(__file__).resolve().parents[1] / "builds" / "terran" / "211.yaml"
+
+
+def idle_line(building: str, unit: str) -> str:
+    """idle_production's words for this building and unit (the message files)."""
+    template = MSG.reminder("idle_production")
+    return template.format(name=MSG.unit_name(building), unit=MSG.unit_name(unit))
+
+
+def step_line(say: str, key: str = "build_next") -> str:
+    """build_next / build_behind for a step that says `say` (the frozen build's words)."""
+    return MSG.build_line(key, say)
+
+
+# a frozen copy of the 211 build: changing the shipped build must not break these tests
+EXAMPLE = Path(__file__).resolve().parent / "data" / "build_211.yaml"
 
 BUILD_DEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 BUILD_BARRACKS = AbilityId.TERRANBUILD_BARRACKS.value
@@ -101,7 +116,7 @@ def test_supply_soon_and_blocked_speak_unless_auto_supply_is_on_auto() -> None:
         assert fired(make_coach(), snap(base, supply=(13, 15)), mode) == ["supply_soon"]
         assert fired(make_coach(), snap(base, supply=(15, 15)), mode) == ["supply_blocked"]
     line = make_coach().step(snap(base, supply=(15, 15)), "off")
-    assert line == [Reminder("supply_blocked", "卡人口！", 90)]
+    assert line == [Reminder("supply_blocked", MSG.reminder("supply_blocked"), 90)]
 
 
 def test_supply_soon_thresholds_and_a_depot_on_the_way() -> None:
@@ -150,7 +165,7 @@ def test_idle_production_after_three_seconds_when_a_unit_is_affordable() -> None
     assert fired(coach, snap(base, t=1.0, minerals=60)) == []  # idle just now
     assert fired(coach, snap(base, t=3.5, minerals=60)) == []
     line = coach.step(snap(base, t=4.1, minerals=60), "auto")
-    assert line == [Reminder("idle_production", "兵营空闲：造陆战队", 50, "A")]
+    assert line == [Reminder("idle_production", idle_line("BARRACKS", "MARINE"), 50, "A")]
     other = make_coach()
     other.step(snap(base, t=1.0, minerals=40))
     assert fired(other, snap(base, t=5.0, minerals=40)) == []  # a marine is 50
@@ -176,7 +191,8 @@ def test_idle_production_names_the_building_idle_longest() -> None:
     factory = structure(301, "FACTORY")
     coach.step(snap([busy_cc(), factory], t=1.0, minerals=500), "auto")
     out = coach.step(snap([busy_cc(), factory, structure(300, "BARRACKS")], t=4.5, minerals=500))
-    assert [r.said for r in out if r.rule == "idle_production"] == ["工厂空闲：造恶火，E"]
+    said = [r.said for r in out if r.rule == "idle_production"]
+    assert said == [full_text(idle_line("FACTORY", "HELLION"), "E")]
 
 
 def test_worker_idle_until_the_target() -> None:
@@ -214,7 +230,7 @@ def test_bank_minerals_after_five_seconds_over_600() -> None:
 def test_energy_ready_for_a_mule() -> None:
     orbital = structure(100, "ORBITALCOMMAND", orders=(OrderView(TRAIN_SCV),), energy=50.0)
     out = make_coach().step(snap([orbital]), "auto")
-    assert out == [Reminder("energy_ready", "可以扔矿骡", 50)]
+    assert out == [Reminder("energy_ready", MSG.energy_line("ORBITALCOMMAND"), 50)]
     low = structure(100, "ORBITALCOMMAND", orders=(OrderView(TRAIN_SCV),), energy=49.0)
     assert fired(make_coach(), snap([low]), "auto") == []
 
@@ -261,14 +277,14 @@ def test_a_step_is_done_when_the_scv_has_the_order_and_the_next_one_is_announced
     walking = unit(50, "SCV", orders=(OrderView(BUILD_DEPOT, target_point=(40.0, 40.0)),))
     out = coach.step(snap(opening([walking]), t=2.0, supply=(14, 15)), "remind")
     assert [s.item for s in coach.drain_completed()] == ["SUPPLYDEPOT"]
-    assert [r.said for r in out if r.rule == "build_next"] == ["下一步：兵营，B B"]
+    assert [r.said for r in out if r.rule == "build_next"] == [full_text(step_line("兵营"), "B B")]
     assert coach.next_line == "Next: Barracks [B B] @16"
 
 
 def test_depot_steps_are_left_to_auto_supply_on_auto() -> None:
     coach = make_coach(build=load_build(EXAMPLE))
     out = coach.step(snap(opening(), t=1.0, supply=(14, 15)), "auto")
-    assert [r.said for r in out if r.rule == "build_next"] == ["下一步：兵营，B B"]
+    assert [r.said for r in out if r.rule == "build_next"] == [full_text(step_line("兵营"), "B B")]
     assert [s.item for s in coach.drain_completed()] == ["SUPPLYDEPOT", "SUPPLYDEPOT"]
 
 
@@ -295,7 +311,7 @@ def test_an_upgrade_is_done_once_research_starts() -> None:
     )
     coach = make_coach(build=build)
     out = coach.step(snap(opening(), t=1.0), "auto")
-    assert [r.said for r in out if r.rule == "build_next"] == ["下一步：兴奋剂，T"]
+    assert [r.said for r in out if r.rule == "build_next"] == [full_text(step_line("兴奋剂"), "T")]
     lab = structure(301, "BARRACKSTECHLAB", orders=(OrderView(STIM),))
     coach.step(snap(opening([lab]), t=2.0), "auto")
     assert [s.item for s in coach.drain_completed()] == ["STIMPACK"]
@@ -312,7 +328,8 @@ def test_an_upgrade_is_done_once_research_starts() -> None:
     behind = make_coach(build=build)
     behind.step(snap(opening([idle_lab]), t=1.0), "auto")
     late = behind.step(snap(opening([idle_lab]), t=17.0), "auto")
-    assert [r.said for r in late if r.rule == "build_behind"] == ["落后了：兴奋剂，T"]
+    behind_line = full_text(step_line("兴奋剂", "build_behind"), "T")
+    assert [r.said for r in late if r.rule == "build_behind"] == [behind_line]
     assert [r.shown_keys for r in late if r.rule == "build_behind"] == ["Barracks Tech Lab: T"]
 
 
@@ -400,7 +417,7 @@ def test_pipeline_sends_coach_lines_to_the_voice_with_their_priority_and_logs_th
     game.add(unit(100, "COMMANDCENTER", is_structure=True, orders=(OrderView(TRAIN_SCV),)))
     game.supply = (15, 15)
     game.tick()
-    assert ("卡人口！", False) in game.speaker.lines
+    assert (MSG.reminder("supply_blocked"), False) in game.speaker.lines
     assert 90 in game.speaker.priorities
     logged = [(e["rule"], e["spoken"], e["why"]) for e in game.telemetry.of("coach")]
     assert ("supply_blocked", True, "started") in logged
@@ -413,16 +430,14 @@ def test_chat_coach_off_and_on_and_status() -> None:
     game.supply = (15, 15)
     game.tick()
     assert not game.copilot.coach.enabled
-    assert game.speaker.lines == [("教练关", True)]
+    assert game.speaker.lines == [(MSG.switched("coach", False), True)]
     game.chat = ["!status"]
     game.tick()
-    assert "教练关" in game.speaker.lines[-1][0]
+    assert MSG.switched("coach", False) in game.speaker.lines[-1][0]
     game.chat = ["!coach on"]
     game.loop += 30
     game.tick()
-    assert game.copilot.coach.enabled and ("教练开", True) in game.speaker.lines
-    line = status_line(True, {}, set(), 0, coach=False)
-    assert line.endswith("| leased 0 | coach:off")
+    assert game.copilot.coach.enabled and (MSG.switched("coach", True), True) in game.speaker.lines
 
 
 def test_build_for_another_race_is_refused() -> None:
@@ -514,14 +529,14 @@ def test_the_idle_barracks_is_told_which_unit_makes_up_the_army() -> None:
     with_lab = structure(300, "BARRACKS", addon="TECHLAB")
     army = {"MARINE": 10, "MARAUDER": 3}
     assert idle_suggestion(army_coach(army), [busy_cc(), with_lab, *marines]) == [
-        ("兵营空闲：造掠夺者", "D")
+        (idle_line("BARRACKS", "MARAUDER"), "D")
     ]
     bare = structure(300, "BARRACKS")  # no tech lab: no marauders
     assert idle_suggestion(army_coach(army), [busy_cc(), bare, *marines]) == [
-        ("兵营空闲：造陆战队", "A")
+        (idle_line("BARRACKS", "MARINE"), "A")
     ]
     poor = idle_suggestion(army_coach(army), [busy_cc(), with_lab, *marines], gas=0)
-    assert poor == [("兵营空闲：造陆战队", "A")]  # a marauder needs gas
+    assert poor == [(idle_line("BARRACKS", "MARINE"), "A")]  # a marauder needs gas
 
 
 def test_army_counts_sieged_tanks_and_units_in_production() -> None:
@@ -534,17 +549,17 @@ def test_army_counts_sieged_tanks_and_units_in_production() -> None:
     assert coach.army_count("HELLION", snap([training])) == 1
     # no armory, so no hellbat; the tank and the hellion are equally short: the cheaper wins
     assert idle_suggestion(coach, [busy_cc(), factory, sieged, training]) == [
-        ("工厂空闲：造恶火", "E")
+        (idle_line("FACTORY", "HELLION"), "E")
     ]
     armory = structure(303, "ARMORY")
     assert idle_suggestion(army_coach(army), [busy_cc(), factory, sieged, training, armory]) == [
-        ("工厂空闲：造恶蝠", "R")
+        (idle_line("FACTORY", "HELLIONTANK"), "R")
     ]
 
 
 def test_without_army_shares_the_first_unit_it_can_make() -> None:
     assert idle_suggestion(army_coach(), [busy_cc(), structure(301, "FACTORY")], gas=0) == [
-        ("工厂空闲：造恶火", "E")
+        (idle_line("FACTORY", "HELLION"), "E")
     ]
     assert idle_suggestion(army_coach(), [busy_cc(), structure(304, "STARPORT")], gas=0) == []
 
@@ -590,28 +605,6 @@ def test_build_file_army_is_checked(tmp_path: Path) -> None:
         with pytest.raises(ValueError, match=message):
             load_build(path)
     assert load_build(EXAMPLE).army[0] == ("MARINE", 10.0)
-
-
-def test_hotkeys_travel_apart_from_the_words_and_are_said_slowly(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import copilot.coach.voice as voice_module
-    from copilot.coach.voice import KEYS_ENV, TEXT_ENV, sapi_script, voice_argv
-
-    cfg = CFG.voice
-    monkeypatch.setattr(voice_module.sys, "platform", "win32")
-    argv1, env1 = voice_argv(cfg, "下一步：兵营", "B B")
-    argv2, env2 = voice_argv(cfg, "卡人口！")
-    assert argv1 == argv2  # S6: one fixed command line
-    assert env1 is not None and env2 is not None
-    assert (env1[TEXT_ENV], env1[KEYS_ENV]) == ("下一步：兵营", "B B")
-    assert env2[KEYS_ENV] == ""
-    script = sapi_script(cfg)
-    assert "PromptRate]::Slow" in script and "$keys.Split(' ')" in script
-    assert "PromptBuilder($v.VoiceInfo.Culture)" in script  # keep the Chinese voice
-    monkeypatch.setattr(voice_module.sys, "platform", "darwin")
-    argv, _ = voice_argv(cfg, "下一步：兵营", "B B")
-    assert argv[-1] == "下一步：兵营，B B"
 
 
 def test_capped_reminders_say_at_most_max_per_min_together() -> None:
@@ -666,10 +659,11 @@ def test_the_next_step_also_goes_to_game_chat_in_chinese() -> None:
     """Steven, 2026-11-23: the on-screen Next: line is English (SC2 draws no Chinese, S4)."""
     game = chat_game()
     game.tick()
-    assert game.copilot.drain_chat() == ["下一步：补给站 [B S]"]
+    depot = chat_line(step_line("补给站"), "B S")
+    assert game.copilot.drain_chat() == [depot]
     assert game.copilot.drain_chat() == []  # each line once
-    assert [e["text"] for e in game.telemetry.of("coach_chat")] == ["下一步：补给站 [B S]"]
-    game.chat = ["下一步：补给站 [B S]"]  # our own line comes back in the chat: not a command
+    assert [e["text"] for e in game.telemetry.of("coach_chat")] == [depot]
+    game.chat = [depot]  # our own line comes back in the chat: not a command
     game.tick()
     assert game.telemetry.of("control") == []
     assert game.copilot.drain_chat() == []  # announced once per step
@@ -678,7 +672,8 @@ def test_the_next_step_also_goes_to_game_chat_in_chinese() -> None:
 def test_chat_next_off_and_the_coach_off_send_nothing() -> None:
     off = chat_game(chat_next=False)
     off.tick()
-    assert off.copilot.drain_chat() == [] and ("下一步：补给站，B S", False) in off.speaker.lines
+    said = (full_text(step_line("补给站"), "B S"), False)
+    assert off.copilot.drain_chat() == [] and said in off.speaker.lines
     quiet = chat_game()
     quiet.chat = ["!coach off"]
     quiet.tick()
@@ -699,6 +694,31 @@ def test_the_bot_sends_the_lines_to_team_chat() -> None:
     bot.chat_send = chat_send  # type: ignore[method-assign]
     bot.copilot._chat_out = ["下一步：兵营 [B B]"]
     asyncio.run(bot._send_chat())
-    assert sent == [("下一步：兵营 [B B]", True)]
+    assert sent == [(chat_line(step_line("兵营"), "B B"), True)]
     asyncio.run(bot._send_chat())
-    assert sent == [("下一步：兵营 [B B]", True)]  # sent once
+    assert sent == [(chat_line(step_line("兵营"), "B B"), True)]  # sent once
+
+
+# ---------------------------------------------------------------- the words, exactly
+# The tests above build the lines from the message files; these pin each template once, so a
+# change of wording is one edit here (test audit, 2026-11-25).
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        (lambda: MSG.reminder("supply_blocked"), "卡人口！"),
+        (lambda: MSG.reminder("supply_soon"), "快卡人口了"),
+        (lambda: idle_line("BARRACKS", "MARINE"), "兵营空闲：造陆战队"),
+        (lambda: MSG.energy_line("ORBITALCOMMAND"), "可以扔矿骡"),
+        (lambda: MSG.reminder("bank_minerals"), "晶矿多了，花钱"),
+        (lambda: step_line("兵营"), "下一步：兵营"),
+        (lambda: step_line("兴奋剂", "build_behind"), "落后了：兴奋剂"),
+        (lambda: full_text(step_line("兵营"), "B B"), "下一步：兵营，B B"),
+        (lambda: chat_line(step_line("兵营"), "B B"), "下一步：兵营 [B B]"),
+        (lambda: MSG.switched("coach", False), "教练关"),
+        (lambda: MSG.switched("coach", True), "教练开"),
+    ],
+)
+def test_the_coach_words_exactly(line: Any, words: str) -> None:
+    assert line() == words

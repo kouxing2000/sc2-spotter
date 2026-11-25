@@ -4,11 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
+import yaml
+
 from copilot.coach.voice import RecordingSpeaker
-from copilot.config import Config, load_config, with_overrides
-from copilot.lease.models import STOP_STOP, Command, GroupAction
+from copilot.config import Config, RestoreMode, load_config, with_overrides
+from copilot.lease.models import (
+    STOP_STOP,
+    Command,
+    GroupAction,
+    IssuedCommand,
+    Lease,
+    OrderSnapshot,
+)
 from copilot.pipeline import Copilot
 from copilot.snapshot import (
     NON_ARMY_TYPES,
@@ -25,6 +35,8 @@ from copilot.snapshot import (
 from copilot.telemetry.log import MemoryTelemetry
 
 SMART = 1  # a human right-click (S3)
+HALL: Point = (50.0, 50.0)  # where the Zerg tests' main hatchery stands
+LING_SPEED = 2.95 * 1.4  # a zergling's (and a stalker's) speed at "faster", per game second
 
 
 def config(changes: dict[str, Any] | None = None) -> Config:
@@ -40,6 +52,75 @@ def unit(
     **kw: Any,
 ) -> UnitView:
     return UnitView(tag=tag, type_name=type_name, position=pos, orders=tuple(orders), **kw)
+
+
+# ---------------------------------------------------------------- units the tests share
+# One definition each (they were copied into 4-6 test files; test audit, 2026-11-25). A test
+# that needs another value passes it: marine(1, pos, health_max=55.0).
+
+
+def marine(tag: int, pos: Point = (50.0, 50.0), hp: float = 1.0, **kw: Any) -> UnitView:
+    """A marine: 5 range, the game's radius, health and speed."""
+    values: dict[str, Any] = {
+        "radius": 0.375,
+        "ground_range": 5.0,
+        "health_max": 45.0,
+        "speed": 3.15,
+        "health_percentage": hp,
+        **kw,
+    }
+    return unit(tag, "MARINE", pos=pos, **values)
+
+
+def ling(tag: int, pos: Point, hp: float = 1.0, **kw: Any) -> UnitView:
+    """A zergling: melee (0.1), the game's radius, health and speed."""
+    values: dict[str, Any] = {
+        "radius": 0.375,
+        "ground_range": 0.1,
+        "health_max": 35.0,
+        "speed": LING_SPEED,
+        "health_percentage": hp,
+        **kw,
+    }
+    return unit(tag, "ZERGLING", pos=pos, **values)
+
+
+def hatchery(tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
+    """A finished hatchery with room for 16 drones."""
+    values: dict[str, Any] = {"radius": 2.75, "ideal_harvesters": 16, **kw}
+    return unit(tag, "HATCHERY", pos=pos, is_structure=True, **values)
+
+
+def queen(tag: int = 30, pos: Point = (53.0, 50.0), energy: float = 25.0, **kw: Any) -> UnitView:
+    """A queen beside the hatchery, with enough energy for one inject."""
+    return unit(tag, "QUEEN", pos=pos, energy=energy, **kw)
+
+
+def lease(
+    behavior: str = "baneling_split",
+    tag: int = 1,
+    *,
+    priority: int = 50,
+    max_loops: int = 45,
+    restore: RestoreMode = "idle",
+    start_loop: int = 100,
+    issued: Command | None = None,
+    step: int = 5,
+) -> Lease:
+    """A lease with no prior order; `issued`: its last command, sent at `step`."""
+    item = Lease(tag, behavior, priority, start_loop, max_loops, OrderSnapshot(None), restore)
+    if issued is not None:
+        item.last_issued = IssuedCommand(tag, issued, start_loop, step)
+    return item
+
+
+def write_yaml(folder: Path, data: str | dict[str, Any], name: str = "override.yaml") -> Path:
+    """A YAML file in `folder` (text as given, or a dict dumped), UTF-8: a config override or a
+    build file."""
+    path = folder / name
+    text = data if isinstance(data, str) else yaml.safe_dump(data, allow_unicode=True)
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 def order(ability: int, point: Point | None = None, target: int | None = None) -> OrderView:
@@ -298,3 +379,35 @@ class Game:
         self.loop += self.step_loops
         self.step_index += 1
         return snap, sent
+
+
+# ---------------------------------------------------------------- a fight
+
+
+def fight(
+    n: int = 10,
+    prior: Command | None = None,
+    cfg: Config | None = None,
+    isolate_errors: bool = False,
+    started: bool = False,
+) -> Game:
+    """n marines in a column at x=50 and a baneling charging from +x, facing them:
+    baneling_split leases the ones in its way. `prior`: the marines' order before. `started`:
+    one step has run and the leases are taken."""
+    game = Game(cfg, isolate_errors=isolate_errors)
+    orders = [order(prior.ability_id, prior.target_point)] if prior else []
+    game.add(*[unit(i, pos=(50.0, 48.0 + i * 0.4), orders=orders) for i in range(1, n + 1)])
+    game.add_enemy(enemy(900, (53.0, 50.0), facing=3.14159))
+    if started:
+        game.tick()
+        assert game.copilot.manager.leases
+    return game
+
+
+def releases(game: Game, reason: str | None = None) -> list[dict[str, Any]]:
+    """The game's `lease` release events, or those of one reason."""
+    return [
+        e
+        for e in game.telemetry.of("lease")
+        if e["event"] == "release" and (reason is None or e["reason"] == reason)
+    ]

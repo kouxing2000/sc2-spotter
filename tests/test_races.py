@@ -12,11 +12,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from fakes import Game, config, unit
+from fakes import Game, config, unit, write_yaml
 from pydantic import ValidationError
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.unit_typeid import UnitTypeId
 
+from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.library import load_library
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach
@@ -77,6 +78,15 @@ def test_settings_builds_and_voice_words_fit_together(race: str) -> None:
         assert {building, *units} <= set(messages.unit_names)
 
 
+@pytest.mark.parametrize("build", load_library().builds, ids=lambda b: f"{b.race}-{b.key}")
+def test_every_build_lives_in_its_race_folder(build: BuildOrder) -> None:
+    """Each build file, example or researched: in builds/<its race>/, with an army mix (what
+    idle production and larva become) and ASCII text for the screen (S4)."""
+    assert Path(build.path).parent.name == build.race
+    assert build.army and build.description.isascii()
+    assert build.steps and all(step.label.isascii() for step in build.steps)
+
+
 @pytest.mark.parametrize("race", SUPPORTED)
 def test_a_game_runs_as_the_race(race: str) -> None:
     game = Game(config({"game": {"race": race}}))
@@ -96,7 +106,7 @@ def test_a_game_runs_as_the_race(race: str) -> None:
 # A race "without a PROFILE" is made explicitly (`stub`), not taken from the real Protoss /
 # Zerg modules: those get one from their sessions, and these tests must keep testing the stub.
 
-STUB_RACES = ("protoss", "zerg")
+STUB_RACES = ("zerg",)  # one is enough: the stub is the same for any race
 
 
 def stub(race: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -125,24 +135,6 @@ def test_the_copilot_refuses_an_unsupported_race(
         Game(config({"game": {"race": race}}))
 
 
-@pytest.mark.parametrize("race", STUB_RACES)
-def test_play_stops_before_sc2(
-    race: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    stub(race, monkeypatch)
-    from copilot import main as cli
-    from copilot import runner
-
-    def never(*_: object, **__: object) -> object:
-        raise AssertionError("SC2 must not start")
-
-    monkeypatch.setattr(runner, "run_copilot_game", never)
-    with pytest.raises(SystemExit) as exc:
-        cli.main(["play", "--race", race])
-    assert exc.value.code == cli.EXIT_CONFIG_ERROR
-    assert f"{race} is not supported yet" in capsys.readouterr().err
-
-
 @pytest.mark.parametrize("race", [*RACE_NAMES, "random"])
 def test_micro_only_runs_any_race(race: str) -> None:
     """`scenario blink` plays Protoss before Protoss is supported: micro only, a silent coach."""
@@ -167,15 +159,9 @@ def test_every_race_has_settings_loaded_with_its_model() -> None:
         assert (REPO / "builds" / race).is_dir()
 
 
-def write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "override.yaml"
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
 def test_a_race_override_applies_only_when_that_race_plays(tmp_path: Path) -> None:
     text = "races:\n  terran:\n    macro: { auto_supply: { lead_s: 18.0 } }\n"
-    cfg = load_config(write(tmp_path, text))
+    cfg = load_config(write_yaml(tmp_path, text))
     assert cfg.macro.auto_supply.lead_s == 25.0  # the shared default stays
     assert cfg.for_race().macro.auto_supply.lead_s == 18.0
     game = Game(cfg)
@@ -204,7 +190,7 @@ def test_a_race_override_applies_only_when_that_race_plays(tmp_path: Path) -> No
 )
 def test_bad_race_settings_fail_at_load(tmp_path: Path, text: str) -> None:
     with pytest.raises(ValidationError):
-        load_config(write(tmp_path, text))
+        load_config(write_yaml(tmp_path, text))
 
 
 def test_race_voice_words_are_merged_onto_the_shared_lines() -> None:
@@ -234,7 +220,9 @@ def test_a_race_without_a_behavior_says_so(monkeypatch: pytest.MonkeyPatch) -> N
     assert dict(game.copilot.switches.modes()) == {"idle_worker": "auto", "auto_gas": "auto"}
     game.chat = ["!repair auto"]
     game.tick()
-    assert game.speaker.lines[-1] == ("这个种族没有自动修理", True)
+    words = game.copilot.messages
+    no_repair = words.reminder("not_for_race").format(name=words.name("auto_repair"))
+    assert game.speaker.lines[-1] == (no_repair, True)
     game.chat = ["!mine off"]  # the race's own word
     game.tick()
     assert game.copilot.switches.mode("idle_worker") == "off"
@@ -271,15 +259,6 @@ def test_settings_model_must_be_a_race_config(monkeypatch: pytest.MonkeyPatch) -
         settings_model("zerg")
     monkeypatch.setattr(zerg, "SETTINGS", RaceConfig)
     assert settings_model("zerg") is RaceConfig
-
-
-def test_a_race_only_behavior_shows_on_the_status_line() -> None:
-    from copilot.overlay.draw import status_line
-
-    modes = {"auto_chrono": "auto", "auto_nydus": "remind", "idle_worker": "off"}
-    line = status_line(True, {}, set(), 0, modes=modes)
-    # shared first; chrono / inject have short names; any other race behavior shows its id
-    assert line.endswith("| work:off chrono:auto auto_nydus:remind | leased 0")
 
 
 # ---------------------------------------------------------------- never army, per race
@@ -349,9 +328,9 @@ def test_a_race_may_ask_the_bot_awaited_queries() -> None:
 def test_a_race_may_raise_the_macro_lease_cap(tmp_path: Path) -> None:
     """Zerg runs inject, overlords and drones at once: `lease: { macro_max_concurrent: 4 }`."""
     text = "races:\n  terran:\n    lease: { macro_max_concurrent: 4 }\n"
-    cfg = load_config(write(tmp_path, text))
+    cfg = load_config(write_yaml(tmp_path, text))
     assert cfg.lease.macro_max_concurrent == 2 and cfg.for_race().lease.macro_max_concurrent == 4
     assert Game(cfg).copilot.cfg.lease.macro_max_concurrent == 4
     bad = "races:\n  terran:\n    lease: { macro_max: 4 }\n"
     with pytest.raises(ValidationError):
-        load_config(write(tmp_path, bad))
+        load_config(write_yaml(tmp_path, bad))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from fakes import SMART, Game, config, observed, snapshot, unit
+from fakes import SMART, Game, config, ling, marine, observed, snapshot, unit
 
 from copilot.lease.models import ATTACK_ATTACK, Command
 from copilot.micro.behaviors.auto_join import HOLDPOSITION_HOLD, AutoJoin
@@ -14,22 +14,9 @@ CFG = config()
 JOIN = AutoJoin(CFG.behaviors.auto_join, CFG.threats)
 
 
-def marine(tag: int, pos: tuple[float, float], **kw: object) -> UnitView:
-    return unit(tag, pos=pos, ground_range=5.0, **kw)  # type: ignore[arg-type]
-
-
-def ling(tag: int, pos: tuple[float, float]) -> UnitView:
-    return UnitView(tag=tag, type_name="ZERGLING", position=pos, ground_range=0.1)
-
-
 def fight(*own: UnitView, enemy_at: tuple[float, float] = (60.0, 50.0)):  # type: ignore[no-untyped-def]
     front = marine(90, (58.0, 50.0), orders=())  # already in the fight
     return snapshot([front, *own], [ling(900, enemy_at)])
-
-
-def test_defaults() -> None:
-    assert JOIN.priority == 40 and JOIN.restore == "keep" and JOIN.label == "AI-join"
-    assert CFG.behaviors.auto_join.min_human_quiet_ms == 5000
 
 
 def test_idle_units_near_a_fight_join_with_an_attack_move() -> None:

@@ -78,10 +78,15 @@ def test_min_acquires_per_behavior_come_from_the_race(tmp_path: Path) -> None:
     cfg = load_config()
     assert cfg.autotest.min_acquires == {}
     terran = cfg.for_race().autotest
-    want = {"auto_worker": 4, "auto_supply": 1, "idle_worker": 1, "auto_repair": 12}
-    assert terran.min_acquires == want
+    assert terran.min_acquires  # terran.yaml's
+    taken = {b: s["acquires"] for b, s in summary()["behaviors"].items()}
     failures = check(values_of(summary(), probe()), terran, True)
-    assert failures == ["auto_repair took 0 leases < 12", "auto_supply took 0 leases < 1"]
+    expected = [
+        f"{b} took {taken.get(b, 0)} leases < {n}"
+        for b, n in terran.min_acquires.items()
+        if taken.get(b, 0) < n
+    ]
+    assert expected and sorted(failures) == sorted(expected)
     text = "races:\n  terran:\n    autotest: { min_acquires: { auto_worker: 12 } }\n"
     override = tmp_path / "o.yaml"
     override.write_text(text, encoding="utf-8")
@@ -203,19 +208,6 @@ def test_worker_checkpoints_after_the_game_are_skipped_not_failed() -> None:
     assert check(values, short, True) == []
     assert "(skipped 4m: after the game)" in GameReport(1, True, [], values, "x").line()
     assert check(values, LIMITS, True) != []  # a 5-minute game still needs it
-
-
-def test_cli_refuses_an_unsupported_race_before_sc2(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    import copilot.races.zerg as zerg
-    from copilot import main as cli
-
-    monkeypatch.setattr(zerg, "PROFILE", None)  # a race without a PROFILE, made explicitly
-    with pytest.raises(SystemExit) as exc:
-        cli.main(["autotest", "--race", "zerg"])
-    assert exc.value.code == cli.EXIT_CONFIG_ERROR
-    assert "zerg is not supported yet" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- spawn: test-only help

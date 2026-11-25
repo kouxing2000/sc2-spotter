@@ -217,16 +217,20 @@ def test_the_coach_says_it_twice_per_occasion_on_auto_too() -> None:
     for i in range(60):  # 30 s
         s = snapshot([], loop=200 + 11 * i, time=10.0 + 0.5 * i, supply=(14, 15))
         said += [r.text for r in c.step(s, "auto", "auto") if r.rule == "money_taken"]
-    assert said == ["钱被用了，先补补给站", "钱被用了，先补补给站"]
+    words = load_messages(race="terran")
+    line = words.reminder("money_taken").format(name=words.unit_name("SUPPLYDEPOT"))
+    assert said == [line, line]
     c.money_short = (900, "SUPPLYDEPOT")  # another occasion
     s = snapshot([], loop=2000, time=60.0, supply=(14, 15))
     assert [r.text for r in c.step(s, "auto", "auto") if r.rule == "money_taken"]
-    for race, words in (("protoss", "水晶塔"), ("zerg", "领主")):
+    for race in ("protoss", "zerg"):
         c = coach(race)
         c.money_short = (1, get_race(race).supply_item)
         s = snapshot([], loop=200, time=10.0, supply=(14, 15))
         (line,) = [r.text for r in c.step(s, "auto", "auto") if r.rule == "money_taken"]
-        assert line == f"钱被用了，先补{words}"
+        words = load_messages(race=race)
+        supply = words.unit_name(get_race(race).supply_item)
+        assert line == words.reminder("money_taken").format(name=supply)
 
 
 def test_the_screen_shows_what_is_held_and_the_summary_how_long() -> None:

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fakes import write_yaml
 from pydantic import ValidationError
 
 from copilot.config import (
@@ -17,43 +19,83 @@ from copilot.config import (
 )
 from copilot.micro.registry import BEHAVIOR_IDS
 
+# The shipped defaults the spec (section 10) or Steven chose, in one place: the behaviors' own
+# tests check what a behavior does with its config and the values derived from it (max_loops),
+# not these numbers (test audit, 2026-11-25). Changing a default on purpose: change it here.
+SHIPPED = load_config()
+SHIPPED_DEFAULTS: list[tuple[str, object]] = [
+    ("game.race", "terran"),
+    ("game.map", "Simple64"),
+    ("game.opponent.race", "zerg"),
+    ("game.opponent.difficulty", "Medium"),
+    ("game.game_step", 2),  # S7
+    ("lease.max_concurrent", 12),
+    ("lease.max_fraction", 0.4),
+    ("lease.cooldown_s", 1.0),
+    ("lease.human_cooldown_s", 3.0),
+    ("lease.ledger_match_loops", 8),
+    ("lease.group_order_min_units", 3),
+    ("lease.macro_max_concurrent", 2),
+    ("behaviors.effect_dodge.priority", 100),
+    ("behaviors.effect_dodge.max_duration_s", 1.5),
+    ("behaviors.effect_dodge.restore", "prior"),
+    ("behaviors.effect_dodge.emergency", True),
+    ("behaviors.effect_dodge.min_human_quiet_ms", 0),
+    ("behaviors.effect_dodge.label", "AI-dodge"),
+    ("behaviors.baneling_split.priority", 90),
+    ("behaviors.baneling_split.max_duration_s", 1.2),
+    ("behaviors.baneling_split.restore", "prior"),
+    ("behaviors.baneling_split.emergency", False),
+    ("behaviors.baneling_split.trigger_range", 4.0),
+    ("behaviors.baneling_split.clear_range", 5.0),
+    ("behaviors.low_hp_retreat.priority", 50),
+    ("behaviors.low_hp_retreat.restore", "idle"),
+    ("behaviors.low_hp_retreat.hp_threshold", 0.35),
+    ("behaviors.low_hp_retreat.max_duration_s", 2.0),
+    ("behaviors.low_hp_retreat.label", "AI-retreat"),
+    ("behaviors.blink_back.priority", 80),
+    ("behaviors.blink_back.max_duration_s", 0.3),
+    ("behaviors.blink_back.restore", "idle"),
+    ("behaviors.blink_back.label", "AI-blink"),
+    ("behaviors.auto_join.priority", 40),
+    ("behaviors.auto_join.restore", "keep"),
+    ("behaviors.auto_join.label", "AI-join"),
+    ("behaviors.auto_join.min_human_quiet_ms", 5000),
+    ("threats.banelings", ["BANELING"]),
+    (
+        "threats.effects",
+        {"PSISTORMPERSISTENT", "RAVAGERCORROSIVEBILECP", "NUKEPERSISTENT", "LURKERMP"},
+    ),
+    ("overlay.enabled", True),
+    ("intent.signal_b_unleased", False),
+    ("macro.idle_worker.idle_s", 6.0),  # Steven: 3 s was too short
+    ("macro.idle_worker.human_park_s", 60.0),
+    ("limits.max_wall_s", 180.0),  # Steven: no single test over 3 minutes
+    ("limits.startup_s", 40.0),
+    ("hotkeys.master", "mouse5"),  # Steven's mouse side buttons
+    ("hotkeys.mute", "mouse4"),
+]
 
-def write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "override.yaml"
-    path.write_text(text, encoding="utf-8")
-    return path
+
+@pytest.mark.parametrize(
+    ("path", "expected"), SHIPPED_DEFAULTS, ids=[p for p, _ in SHIPPED_DEFAULTS]
+)
+def test_shipped_defaults(path: str, expected: object) -> None:
+    value: Any = SHIPPED
+    for key in path.split("."):
+        value = getattr(value, key)
+    if isinstance(expected, set):
+        value = set(value)
+    assert value == expected
 
 
-def test_defaults_follow_section_10() -> None:
+def test_default_rules() -> None:
+    """What holds for every behavior, whatever its numbers."""
     cfg = load_config()
-    assert cfg.game.race == "terran" and cfg.game.map == "Simple64"
-    assert cfg.game.opponent.race == "zerg" and cfg.game.opponent.difficulty == "Medium"
-    assert cfg.game.game_step == 2  # S7
-    lease = cfg.lease
-    assert (lease.max_concurrent, lease.max_fraction, lease.cooldown_s, lease.human_cooldown_s) == (
-        12,
-        0.4,
-        1.0,
-        3.0,
-    )
-    assert lease.ledger_match_loops == 8
-    b = cfg.behaviors
-    assert (b.effect_dodge.priority, b.effect_dodge.max_duration_s, b.effect_dodge.restore) == (
-        100,
-        1.5,
-        "prior",
-    )
-    assert b.effect_dodge.emergency and b.effect_dodge.min_human_quiet_ms == 0
-    assert (b.baneling_split.priority, b.baneling_split.max_duration_s) == (90, 1.2)
-    assert (b.low_hp_retreat.priority, b.low_hp_retreat.restore, b.low_hp_retreat.hp_threshold) == (
-        50,
-        "idle",
-        0.35,
-    )
-    assert (b.blink_back.priority, b.blink_back.max_duration_s) == (80, 0.3)
-    assert list(b.by_id()) == list(BEHAVIOR_IDS)
-    assert cfg.threats.banelings == ["BANELING"]
-    assert cfg.overlay.enabled and not cfg.intent.signal_b_unleased
+    assert list(cfg.behaviors.by_id()) == list(BEHAVIOR_IDS)
+    for macro in cfg.macro.by_id().values():  # every shared macro behavior starts on auto
+        assert macro.mode == "auto" and macro.restore == "keep" and macro.label.isascii()
+    assert cfg.hotkeys.bindings() == {"mouse5": "master", "mouse4": "mute"}  # only those two
 
 
 def test_every_behavior_has_an_ascii_label_and_a_distinct_color() -> None:
@@ -70,7 +112,7 @@ def test_loops() -> None:
 
 
 def test_override_file_is_deep_merged(tmp_path: Path) -> None:
-    cfg = load_config(write(tmp_path, "behaviors:\n  baneling_split: { enabled: false }\n"))
+    cfg = load_config(write_yaml(tmp_path, "behaviors:\n  baneling_split: { enabled: false }\n"))
     assert not cfg.behaviors.baneling_split.enabled
     assert cfg.behaviors.baneling_split.priority == 90  # untouched keys survive
 
@@ -91,7 +133,7 @@ def test_override_file_is_deep_merged(tmp_path: Path) -> None:
 )
 def test_bad_values_fail_at_load(tmp_path: Path, text: str) -> None:
     with pytest.raises(ValidationError):
-        load_config(write(tmp_path, text))
+        load_config(write_yaml(tmp_path, text))
 
 
 def test_with_overrides_and_dump_round_trip() -> None:

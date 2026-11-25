@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fakes
 from fakes import SMART, FakeSink, config, echo_of, observed, order, snapshot, unit
 
 from copilot.intent.detector import SIGNAL_A, SIGNAL_B, IntentDetector
@@ -12,26 +13,24 @@ from copilot.lease.models import (
     MOVE_MOVE,
     STOP_STOP,
     Command,
-    IssuedCommand,
     Lease,
-    OrderSnapshot,
 )
 
 CFG = config()
 MOVE = Command.move_to((40.0, 30.0))
 
 
+def lease(tag: int, issued: Command | None = MOVE, step: int = 5) -> Lease:
+    """baneling_split's, its last command `issued` (None: none yet) sent at `step`."""
+    return fakes.lease(
+        "baneling_split", tag, priority=90, max_loops=27, restore="prior", issued=issued, step=step
+    )
+
+
 def make(signal_b_unleased: bool = False) -> tuple[IntentDetector, CommandLedger]:
     cfg = config({"intent": {"signal_b_unleased": signal_b_unleased}})
     ledger = CommandLedger(FakeSink(), lambda tag: True, cfg.lease.ledger_match_loops)
     return IntentDetector(cfg.intent, ledger), ledger
-
-
-def lease(tag: int, issued: Command | None = MOVE, step: int = 5) -> Lease:
-    item = Lease(tag, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
-    if issued is not None:
-        item.last_issued = IssuedCommand(tag, issued, 100, step)
-    return item
 
 
 # ---------------------------------------------------------------- signal A

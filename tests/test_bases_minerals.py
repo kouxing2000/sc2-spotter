@@ -9,12 +9,14 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 
+import fakes
 from fakes import Game, config, observed, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach
-from copilot.lease.models import Lease, LeaseRequest, OrderSnapshot
+from copilot.coach.voice import full_text
+from copilot.lease.models import Lease, LeaseRequest
 from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.bases import BaseMinerals, base_fields, minerals_left
 from copilot.macro.idle_worker import IdleWorker
@@ -32,6 +34,17 @@ MAIN_FIELDS = {900 + i: (25.0, 26.0 + i) for i in range(8)}
 NATURAL_FIELDS = {950 + i: (65.0, 56.0 + i) for i in range(8)}
 FIELDS = {**MAIN_FIELDS, **NATURAL_FIELDS}
 CC_LOOPS = 1590  # a command center's build time in loops (71 s at faster)
+
+
+def expand(base: str, keys: str, race: str = "terran") -> str:
+    """expand_soon as said: this base (expand_main / expand_other) and the townhall's keys."""
+    words = load_messages(race=race)
+    line = words.reminder("expand_soon").format(base=words.reminder(base))
+    return full_text(line, keys)
+
+
+def lease(tag: int) -> Lease:
+    return fakes.lease("idle_worker", tag, priority=20, max_loops=22, restore="keep")
 
 
 def hall(
@@ -218,10 +231,6 @@ def look(
     return worker.find_triggers(snap(ahead(progress, main_workers), loop=loop))
 
 
-def lease(tag: int) -> Lease:
-    return Lease(tag, "idle_worker", 20, 100, 22, OrderSnapshot(None), "keep")
-
-
 def test_the_extra_goes_ahead_as_the_new_base_is_about_to_finish() -> None:
     """20 SCVs on the main's 16: the 4 extra walk to the natural's fields when their walk
     (45 map units, 13.7 s) is as long as what is left of its command center."""
@@ -344,14 +353,14 @@ def test_the_coach_says_expand_once_when_the_main_runs_low() -> None:
     assert said(c, main, left(1500), 1.0) == []  # 12000: the most it had
     assert said(c, main, left(700), 2.0) == []  # 5600: 47%
     lines = said(c, main, left(600), 3.0)  # 4800: 40%
-    assert lines == ["主矿快挖完了，该开分矿了，B C"]
+    assert lines == [expand("expand_main", "B C")]
     assert c.make_line == "Expand: main 4800 minerals left [B C]"
     for i in range(40):  # once per base
         assert said(c, main, left(500), 4.0 + i) == []
     # a second base running low later is "分矿"
     two = [*main, hall(NATURAL, (60.0, 60.0), 16)]
     assert said(c, two, left(500, 1500), 50.0) == []
-    assert said(c, two, left(500, 500), 51.0) == ["分矿快挖完了，该开分矿了，B C"]
+    assert said(c, two, left(500, 500), 51.0) == [expand("expand_other", "B C")]
 
 
 def test_no_expand_line_while_you_are_expanding() -> None:
@@ -365,7 +374,7 @@ def test_no_expand_line_while_you_are_expanding() -> None:
     # a fixed amount instead of the share
     fixed = coach(low_share=0.0, low_minerals=5000)
     assert said(fixed, main, left(1500), 1.0) == []
-    assert said(fixed, main, left(620), 2.0) == ["主矿快挖完了，该开分矿了，B C"]  # 4960
+    assert said(fixed, main, left(620), 2.0) == [expand("expand_main", "B C")]  # 4960
 
 
 def test_each_race_says_its_townhall_hotkeys() -> None:
@@ -374,7 +383,7 @@ def test_each_race_says_its_townhall_hotkeys() -> None:
         assert c.expansion == name
         main = [hall(MAIN, (30.0, 30.0), 16, name=name)]
         assert said(c, main, left(1500), 1.0) == []
-        assert said(c, main, left(500), 2.0) == [f"主矿快挖完了，该开分矿了，{keys}"]
+        assert said(c, main, left(500), 2.0) == [expand("expand_main", keys, race)]
     assert coach("terran").expansion == "COMMANDCENTER"
 
 

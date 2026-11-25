@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from copilot.coach.voice import URGENT, Outcome, Voice
 from copilot.config import VoiceConfig
 
@@ -191,3 +193,30 @@ def test_a_waiting_line_no_longer_true_is_dropped_when_it_could_start() -> None:
     # nothing playing, nothing waiting: a new line starts at once (it is fresh, not asked)
     assert voice.say("next: x", rule="build_next", still=lambda: False) is True
     assert spoken(procs)[-1] == "next: x"
+
+
+# ---------------------------------------------------------------- the command line (S6)
+
+
+def test_the_voice_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows: one fixed command line (-EncodedCommand, S6); the words and the hotkeys travel
+    in the environment, the keys said slowly in the Chinese voice. The Mac: `say` with the
+    keys after the words."""
+    import copilot.coach.voice as voice_module
+    from copilot.coach.voice import KEYS_ENV, TEXT_ENV, sapi_script, voice_argv
+
+    cfg = VoiceConfig()
+    monkeypatch.setattr(voice_module.sys, "platform", "win32")
+    argv1, env1 = voice_argv(cfg, "下一步：兵营", "B B")
+    argv2, env2 = voice_argv(cfg, "拉散关")
+    assert argv1 == argv2 and "-EncodedCommand" in argv1  # never the text
+    assert env1 is not None and env2 is not None
+    assert (env1[TEXT_ENV], env1[KEYS_ENV]) == ("下一步：兵营", "B B")
+    assert (env2[TEXT_ENV], env2[KEYS_ENV]) == ("拉散关", "")
+    script = sapi_script(cfg)
+    assert "PromptRate]::Slow" in script and "$keys.Split(' ')" in script
+    assert "PromptBuilder($v.VoiceInfo.Culture)" in script  # keep the Chinese voice
+    monkeypatch.setattr(voice_module.sys, "platform", "darwin")
+    argv, env = voice_argv(cfg, "下一步：兵营", "B B")
+    assert argv[:3] == ["say", "-v", "Tingting"] and env is None
+    assert argv[-1] == "下一步：兵营，B B"

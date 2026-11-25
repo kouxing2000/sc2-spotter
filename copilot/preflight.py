@@ -101,7 +101,7 @@ def battle_net_reported_root(home: Path, layout: Layout) -> Path | None:
     info = home / layout.execute_info
     if not info.is_file():
         return None
-    match = re.search(r" = (.*)Versions", info.read_text(errors="replace"))
+    match = re.search(r" = (.*)Versions", info.read_text(encoding="utf-8", errors="replace"))
     return Path(match.group(1)) if match else None
 
 

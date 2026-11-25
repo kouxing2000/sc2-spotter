@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from fakes import Game, config, snapshot, unit
+import fakes
+import pytest
+from fakes import Game, config, lease, ling, snapshot, unit
 
-from copilot.lease.models import STOP_STOP, IssuedCommand, Lease, OrderSnapshot
+from copilot.config import RACE_NAMES, with_overrides
+from copilot.lease.models import STOP_STOP, IssuedCommand
 from copilot.micro.behaviors.blink_back import EFFECT_BLINK_STALKER, BlinkBack
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat, edge_distance
 from copilot.micro.registry import IMPLEMENTED, build_behaviors
@@ -16,41 +19,31 @@ RETREAT = LowHpRetreat(CFG.behaviors.low_hp_retreat)
 
 
 def marine(tag: int = 1, hp: float = 0.2, pos: tuple[float, float] = (50.0, 50.0)) -> UnitView:
-    return unit(tag, pos=pos, health_percentage=hp, ground_range=5.0)
+    """A hurt marine (low_hp_retreat's)."""
+    return fakes.marine(tag, pos, hp)
 
 
-def ling(tag: int, pos: tuple[float, float]) -> UnitView:
-    return UnitView(tag=tag, type_name="ZERGLING", position=pos, ground_range=0.1)
-
-
-def lease(behavior: str, tag: int = 1) -> Lease:
-    return Lease(tag, behavior, 50, 100, 45, OrderSnapshot(None), "idle")
-
-
-def test_all_behaviors_are_built() -> None:
-    micro = {
-        "effect_dodge",
-        "baneling_split",
-        "low_hp_retreat",
-        "blink_back",
-        "auto_join",
-        "kite",
-        "unseen_fire",
-    }
-    assert micro == IMPLEMENTED
-    built = build_behaviors(CFG, get_race("terran"))
-    macro = {"idle_worker", "auto_repair", "auto_supply", "auto_worker", "auto_gas"}
-    assert set(built) == IMPLEMENTED | macro
+@pytest.mark.parametrize("race", RACE_NAMES)
+def test_all_behaviors_are_built(race: str) -> None:
+    """Rules, not the list (a new behavior must not break this): every race builds every micro
+    behavior and macro ones beside them, highest priority first; the micro behaviors'
+    priorities are unique (a race's macro one may share one: Protoss's auto_shield and kite
+    both 45, auto_chrono and auto_gas 15); an emergency behavior (it may skip the cooldown)
+    outranks every other."""
+    race_cfg = with_overrides(CFG, {"game": {"race": race}}).for_race()
+    built = build_behaviors(race_cfg, get_race(race))
+    assert set(built) >= IMPLEMENTED and set(built) - IMPLEMENTED  # micro, and macro beside
     priorities = [b.priority for b in built.values()]
-    assert priorities == [100, 90, 80, 50, 48, 45, 40, 30, 25, 20, 15, 10]
+    assert priorities == sorted(priorities, reverse=True)
+    micro = [b.priority for i, b in built.items() if i in IMPLEMENTED]
+    assert len(set(micro)) == len(micro)
+    emergency = [b.priority for b in built.values() if getattr(b, "emergency", False)]
+    others = [b.priority for b in built.values() if not getattr(b, "emergency", False)]
+    assert emergency and min(emergency) > max(others)
+    assert build_behaviors(race_cfg, None).keys() == IMPLEMENTED  # micro_only: no macro
 
 
 # ---------------------------------------------------------------- low_hp_retreat
-
-
-def test_retreat_defaults() -> None:
-    assert RETREAT.priority == 50 and RETREAT.restore == "idle" and RETREAT.max_duration_s == 2.0
-    assert RETREAT.label == "AI-retreat"
 
 
 def test_retreat_triggers_on_low_hp_with_an_enemy_in_range_plus_one() -> None:
@@ -129,10 +122,8 @@ def blink_snap(
     return snap.__class__(**{**snap.__dict__, "upgrades": upgrades})
 
 
-def test_blink_defaults() -> None:
-    blink = BlinkBack(CFG.behaviors.blink_back)
-    assert blink.priority == 80 and blink.restore == "idle" and blink.max_duration_s == 0.3
-    assert blink.label == "AI-blink" and blink.cooldown_loops == 157
+def test_blink_cooldown_in_loops() -> None:
+    assert BlinkBack(CFG.behaviors.blink_back).cooldown_loops == 157  # blink's 7 s, in loops
 
 
 def test_blink_needs_tech_no_shields_and_low_hp() -> None:

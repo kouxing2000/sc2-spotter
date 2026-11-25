@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import fakes
 import pytest
 from fakes import FakeSink, Game, config, snapshot, unit
 from sc2.ids.ability_id import AbilityId
@@ -14,7 +15,6 @@ from copilot.lease.models import Command, Lease, OrderSnapshot
 from copilot.macro.auto_repair import EFFECT_REPAIR_SCV, AutoRepair
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.idle_worker import IdleWorker
-from copilot.overlay.draw import status_line
 from copilot.races import get_race
 from copilot.snapshot import ObservedToggle, OrderView, UnitView
 
@@ -26,6 +26,11 @@ GATHER = AbilityId.HARVEST_GATHER_SCV.value
 HARVEST_GATHER_SCV = AbilityId.HARVEST_GATHER_SCV.value
 TERRANBUILD_SUPPLYDEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 IDLE_LOOPS = seconds_to_loops(CFG.macro.idle_worker.idle_s)
+
+
+def lease(behavior: str, tag: int = 1) -> Lease:
+    """A macro behavior's: priority 20, about a second, keep."""
+    return fakes.lease(behavior, tag, priority=20, max_loops=22, restore="keep")
 
 
 def cc(tag: int = 100, pos: tuple[float, float] = (30.0, 30.0), assigned: int = 12) -> UnitView:
@@ -50,22 +55,7 @@ def scv(
 MINERALS = {900: (25.0, 30.0), 901: (25.0, 32.0), 950: (70.0, 70.0)}
 
 
-def lease(behavior: str, tag: int = 1) -> Lease:
-    return Lease(tag, behavior, 20, 100, 22, OrderSnapshot(None), "keep")
-
-
 # ---------------------------------------------------------------- defaults and modes
-
-
-def test_defaults_are_auto_with_keep_and_labels() -> None:
-    for cfg in CFG.macro.by_id().values():
-        assert cfg.mode == "auto" and cfg.restore == "keep" and cfg.label.isascii()
-    assert CFG.lease.macro_max_concurrent == 2
-
-
-def test_status_line_shows_modes() -> None:
-    line = status_line(True, {}, set(), 0, modes={"idle_worker": "auto", "auto_supply": "remind"})
-    assert "| work:auto supply:remind | leased 0" in line
 
 
 # ---------------------------------------------------------------- idle_worker
@@ -200,11 +190,6 @@ def test_idle_after_a_build_or_a_mineral_click_is_not_parked() -> None:
     worker.observe(snapshot(own, loop=100, mineral_fields=MINERALS))
     later = snapshot(own, loop=100 + IDLE_LOOPS, mineral_fields=MINERALS)
     assert sorted(r.tag for r in worker.find_triggers(later)) == [1, 2]
-
-
-def test_idle_s_is_six_seconds_now() -> None:
-    assert CFG.macro.idle_worker.idle_s == 6.0  # Steven: 3 s was too short
-    assert CFG.macro.idle_worker.human_park_s == 60.0
 
 
 # ---------------------------------------------------------------- auto_supply

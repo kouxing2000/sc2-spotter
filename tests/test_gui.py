@@ -1,6 +1,7 @@
 """`copilot gui` (copilot/gui.py): the dropdowns' entries, the game process and its output, what
-the window says when a game ends, the desktop shortcut, and the window itself (built withdrawn;
-skipped where Tk cannot start). No SC2: games are fakes; the one real child is `copilot builds`."""
+the window says when a game ends, the desktop shortcut, and the window itself (built withdrawn,
+each test's in its own Toplevel on one Tk for the module; skipped where Tk cannot start). No SC2:
+games are fakes; the one real child is `copilot builds`."""
 
 from __future__ import annotations
 
@@ -137,6 +138,7 @@ def test_game_run_reads_its_output_as_it_comes(tmp_path: Path) -> None:
     run.close()
 
 
+@pytest.mark.slow
 def test_game_run_starts_a_real_child(tmp_path: Path) -> None:
     """The real Popen path (hidden console, output to the log) with a harmless command."""
     run = GameRun(["builds"], tmp_path / "gui.log", python=Path(sys.executable))
@@ -211,6 +213,7 @@ def test_the_shortcut_runs_the_window_without_a_console(
         gui.make_shortcut(tmp_path, run=run)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows shortcuts")
 def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     uvw = touch(tmp_path / "bin" / "uvw.exe")
@@ -258,17 +261,63 @@ def test_copilot_gui_opens_the_window(monkeypatch: pytest.MonkeyPatch, tmp_path:
 # ---------------------------------------------------------------- the window
 
 
-@pytest.fixture
-def root() -> Iterator[Any]:
+@pytest.fixture(scope="module")
+def tk_app() -> Iterator[Any]:
+    """One Tk for the module's window tests: starting and stopping a Tk for each one cost about
+    0.25 s a test. Each test gets its own window on it (`root`)."""
     tk = pytest.importorskip("tkinter")
     try:
-        window = tk.Tk()
+        app = tk.Tk()
     except tk.TclError as e:  # no display
         pytest.skip(f"Tk cannot start here: {e}")
-    window.withdraw()
-    yield window
-    with contextlib.suppress(tk.TclError):  # closed by the test
-        window.destroy()
+    app.withdraw()
+    yield app
+    with contextlib.suppress(tk.TclError):
+        app.destroy()
+
+
+BUILT: list[LauncherWindow] = []  # the windows the running test built (make_window)
+
+
+@pytest.fixture
+def root(tk_app: Any) -> Iterator[Any]:
+    """A fresh withdrawn Toplevel on the shared Tk, for one test's window(s). Nothing of it is
+    left for the next test: the after() jobs it started (the game poll) are cancelled, it is
+    destroyed with its widgets and their callbacks, and its windows' variables lose their
+    traces. The ttk styles belong to the shared Tk, but every LauncherWindow sets them all
+    again (apply_theme) and no test changes one."""
+    import tkinter as tk
+
+    before = set(after_jobs(tk_app))
+    top = tk.Toplevel(tk_app)
+    top.withdraw()
+    yield top
+    for job in set(after_jobs(tk_app)) - before:
+        tk_app.tk.call("after", "cancel", job)
+    # the whole tree in one Tcl call (a few times faster than tkinter's widget by widget; no
+    # error if the test closed it), then tkinter's side: each widget's callbacks
+    tk_app.tk.call("destroy", str(top))
+    with contextlib.suppress(tk.TclError):
+        top.destroy()
+    while BUILT:
+        untrace(BUILT.pop())
+
+
+def after_jobs(app: Any) -> tuple[str, ...]:
+    return tuple(app.tk.splitlist(app.tk.call("after", "info")))
+
+
+def untrace(window: LauncherWindow) -> None:
+    """Take the traces off a window's variables (race, vs, the assists'...): their callbacks
+    hold the window, which would otherwise outlive its test, images and all, in the shared Tk."""
+    import tkinter as tk
+
+    values = list(vars(window).values())
+    values += [v for d in values if isinstance(d, dict) for v in d.values()]
+    for var in values:
+        if isinstance(var, tk.Variable):
+            for mode, callback in var.trace_info():
+                var.trace_remove(mode, callback)
 
 
 class FakeRun:
@@ -303,7 +352,7 @@ def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> Launche
         "assists": ASSISTS if cfg is CFG else None,  # read once (the window reads its own)
         **kw,
     }
-    return LauncherWindow(
+    window = LauncherWindow(
         root,
         cfg,
         LIBRARY,
@@ -312,6 +361,8 @@ def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> Launche
         log_path=tmp_path / "gui.log",
         **options,
     )
+    BUILT.append(window)  # untraced when the test ends (the `root` fixture)
+    return window
 
 
 def pick(box: Any, entries: list[Item], value: str) -> None:
@@ -438,8 +489,7 @@ def test_closing_while_a_game_runs_asks_first(
     window.close()  # "Cancel": the window stays
     assert root.winfo_exists()
     window.close()  # "OK": it closes; the game would keep running
-    with pytest.raises(Exception):  # noqa: B017 (TclError: the window is gone)
-        root.winfo_exists()
+    assert not root.winfo_exists()
 
 
 # ---------------------------------------------------------------- the look ("a bit fancy")

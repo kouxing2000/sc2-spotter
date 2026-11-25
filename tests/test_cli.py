@@ -35,17 +35,56 @@ def test_fails_fast_without_sc2(
     assert not (tmp_path / "runs").exists()
 
 
-def test_bad_cli_value_is_rejected_before_preflight(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+# Every way a command can be wrong, in one table: a config error (exit 2) before preflight,
+# SC2 never started and no run folder (test audit, 2026-11-25). `zerg`: Zerg is made a race
+# without a PROFILE for that case (as it was before its session).
+BAD_COMMANDS = [
+    (["play", "--difficulty", "Impossible"], "Impossible", False),
+    (["play", "--ai-build", "Cheese"], "unknown ai_build 'Cheese'", False),
+    (["play", "--build", "nope"], "no terran build with key 'nope'", False),
+    (["play", "--build", "{zerg_build}"], "is for zerg", False),
+    (["play", "--build", "{missing}"], "missing.yaml", False),
+    (["play", "--race", "random", "--build", "3rax"], "is one race's", False),
+    (["play", "--race", "random", "--build", "builds/terran/211.yaml"], "is one race's", False),
+    (["play", "--race", "zerg"], "zerg is not supported yet", True),
+    (["play", "--race", "random"], "zerg is not supported yet", True),  # SC2 could give zerg
+    (["autotest", "--race", "zerg"], "zerg is not supported yet", True),
+    (["play", "--assist", "auto_gas=maybe"], "auto_gas takes off | remind | auto", False),
+]
+
+
+@pytest.mark.parametrize(
+    ("argv", "says", "zerg"), BAD_COMMANDS, ids=[" ".join(a) for a, _, _ in BAD_COMMANDS]
+)
+def test_a_bad_command_stops_before_sc2(
+    argv: list[str],
+    says: str,
+    zerg: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    import copilot.autotest as autotest
+    import copilot.races.zerg as zerg_race
+
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
+    started: list[object] = []
+    monkeypatch.setattr(runner, "run_copilot_game", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(autotest, "run_autotest", lambda *a, **k: started.append(a))
+    if zerg:
+        monkeypatch.setattr(zerg_race, "PROFILE", None)
+    zerg_build = tmp_path / "zerg.yaml"
+    zerg_build.write_text(
+        "race: zerg\nsteps:\n  - { supply: 13, item: OVERLORD, say: x }\n", encoding="utf-8"
+    )
+    files = {"zerg_build": zerg_build, "missing": tmp_path / "missing.yaml"}
     with pytest.raises(SystemExit) as exc:
-        cli.main(["play", "--difficulty", "Impossible"])
+        cli.main([a.format(**files) for a in argv])
     assert exc.value.code == cli.EXIT_CONFIG_ERROR
     captured = capsys.readouterr()
-    assert "config error" in captured.err and "Impossible" in captured.err
+    assert "config error" in captured.err and says in captured.err
     assert "preflight" not in captured.out
-    assert not (tmp_path / "runs").exists()
+    assert not started and not (tmp_path / "runs").exists()
 
 
 def test_scenario_options(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -72,22 +111,6 @@ def test_scenario_options(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cli.main(["scenario", "banelings", "--drill", "--trials", "1"]) == 0
     assert seen["trials"] == 1
     assert cli.main(["scenario", "banelings", "--drill", "--compare"]) == cli.EXIT_CONFIG_ERROR
-
-
-def test_play_build_is_checked_before_preflight(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
-    zerg = tmp_path / "zerg.yaml"
-    zerg.write_text(
-        "race: zerg\nsteps:\n  - { supply: 13, item: OVERLORD, say: x }\n", encoding="utf-8"
-    )
-    for build, problem in [(zerg, "is for zerg"), (tmp_path / "missing.yaml", "missing.yaml")]:
-        with pytest.raises(SystemExit) as exc:
-            cli.main(["play", "--build", str(build)])
-        assert exc.value.code == cli.EXIT_CONFIG_ERROR
-        assert problem in capsys.readouterr().err
-    assert not (tmp_path / "runs").exists()
 
 
 def test_play_build_reaches_the_config(monkeypatch: pytest.MonkeyPatch) -> None:
