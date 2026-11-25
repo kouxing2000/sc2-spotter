@@ -23,6 +23,7 @@ from copilot.launcher import (
     build_options,
     command_line,
     installed_maps,
+    is_test_map,
     load_last,
     run_launcher,
     save_last,
@@ -94,6 +95,26 @@ def test_maps_are_listed_at_the_two_depths_maps_get_searches(maps_dir: Path) -> 
         assert found is not None and (found.parent.name if m.folder else "") == m.folder
     assert [p.name for p in too_deep(maps_dir)] == ["TooDeepLE.SC2Map"]
     assert installed_maps(maps_dir / "missing") == [] and installed_maps(None) == []
+
+
+def test_the_real_maps_come_first_the_test_maps_last(tmp_path: Path) -> None:
+    """Simple64, Simple96, Simple128 (numbers as numbers), then other real maps, then the
+    Melee pack's test maps (Flat, Empty), whatever the folder order."""
+    names = ["Flat32", "Simple128", "Empty128", "Simple64", "AbyssalReefLE", "Flat128", "Simple96"]
+    for name in names:
+        touch(tmp_path / "Maps" / "Melee" / f"{name}.SC2Map")
+    order = [m.name for m in installed_maps(tmp_path / "Maps")]
+    assert order == [
+        "Simple64",
+        "Simple96",
+        "Simple128",
+        "AbyssalReefLE",
+        "Empty128",
+        "Flat32",
+        "Flat128",
+    ]
+    assert [n for n in order if is_test_map(n)] == ["Empty128", "Flat32", "Flat128"]
+    assert not is_test_map("Flatland") and not is_test_map("MyFlat32")
 
 
 def test_difficulty_and_style_names_are_burnysc2s() -> None:

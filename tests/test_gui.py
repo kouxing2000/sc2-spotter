@@ -375,7 +375,8 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
     assert window.choices() == Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64")
     assert window.command.get() == command_line(window.argv())
     assert window.command.get().startswith("uv run copilot play --race terran --vs zerg")
-    assert [e.value for e in window.map_entries] == ["Flat32", "Simple64"]
+    assert [e.value for e in window.map_entries] == ["Simple64", "Flat32"]  # real maps first
+    assert window.map_entries[1].text.startswith("Flat32 (test)")
     assert not window.start_button.instate(["disabled"])
 
 
@@ -384,7 +385,9 @@ def test_the_window_remembers_the_last_game(root: Any, maps_dir: Path, tmp_path:
 
     last = Choices("protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD)
     save_last(last, tmp_path / "last.json")
-    assert make_window(root, maps_dir, tmp_path).choices() == last
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.choices() == last  # a plain map name, saved before the "(test)" labels
+    assert window.map_entries[window.map.current()].value == "Flat32"
 
 
 def test_the_build_list_follows_the_races(root: Any, maps_dir: Path, tmp_path: Path) -> None:
@@ -541,6 +544,40 @@ def test_the_map_preview_shows_the_chosen_map(
     pick(window.map, window.map_entries, "Flat32")
     window.refresh_command()
     assert [p.stem for p in read if p is not None] == ["Simple64", "Flat32"]  # each read once
+
+
+def test_a_blank_preview_is_explained(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test map's one-color minimap: its start locations drawn on, a line saying why it is
+    blank; with no start locations, the box says so."""
+    from copilot.map_preview import MARK_FILL, Preview
+
+    navy = bytes((6, 12, 36)) * 16
+    given = {"Flat32": Preview(4, 4, navy, 2, ((1.0, 1.0), (3.0, 3.0)))}
+    monkeypatch.setattr(gui, "read_preview", lambda path: given.get(path.stem))
+    window = make_window(root, maps_dir, tmp_path)
+    pick(window.map, window.map_entries, "Flat32")
+    window.refresh_command()
+    note = str(window.map_note.cget("text"))
+    assert "test map: no terrain in its minimap; start locations marked" in note
+    assert "2 start locations" in note and note.isascii()
+    (item,) = images(window)
+    image = window.preview.itemcget(item, "image")
+    size = window.preview_size
+    at = round(1.0 / 4 * size), round(1.0 / 4 * size)  # the first start, scaled to the box
+    assert tuple(window.root.tk.call(image, "get", *at)) == MARK_FILL
+    given["Simple64"] = Preview(4, 4, navy, 0)  # blank, nothing placed (Empty128)
+    window.previews.clear()
+    pick(window.map, window.map_entries, "Simple64")
+    window.refresh_command()
+    texts = [
+        window.preview.itemcget(i, "text")
+        for i in window.preview.find_all()
+        if window.preview.type(i) == "text"
+    ]
+    assert texts == ["no start locations"]
+    assert "no start locations" in str(window.map_note.cget("text"))
 
 
 def images(window: LauncherWindow) -> list[Any]:

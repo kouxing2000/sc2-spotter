@@ -82,10 +82,11 @@ from copilot.launcher import (
     command_line,
     initial_choices,
     installed_maps,
+    is_test_map,
     load_last,
     save_last,
 )
-from copilot.map_preview import players_text, read_preview
+from copilot.map_preview import Preview, blank_text, players_text, read_preview
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -158,7 +159,11 @@ def map_items(maps: Sequence[MapEntry], fallback: str) -> list[Item]:
     """The installed maps; none installed: only `fallback` (preflight will say what is missing)."""
     if not maps:
         return [Item(fallback, f"{fallback}  (not installed: see README section 6)")]
-    return [Item(m.name, f"{m.name}   (Maps/{m.folder})" if m.folder else m.name) for m in maps]
+    out = []
+    for m in maps:  # in installed_maps' order: the Simple maps first, the test maps last
+        label = f"{m.name} (test)" if is_test_map(m.name) else m.name
+        out.append(Item(m.name, f"{label}   (Maps/{m.folder})" if m.folder else label))
+    return out
 
 
 def build_items(race: str, vs: str, library: Library, cfg: Config) -> list[Item]:
@@ -739,37 +744,44 @@ class LauncherWindow:
             self.previews[entry.value] = self._preview_image(
                 entry.value, found.path if found else None
             )
-        image, starts = self.previews[entry.value]
+        image, preview = self.previews[entry.value]
+        starts = preview.start_locations if preview is not None else None
+        blank = preview is not None and preview.blank
         c, size = self.preview, self.preview_size
         c.delete("all")
         if image is not None:
             c.create_image(size // 2, size // 2, image=image)
         else:
             c.create_text(size // 2, size // 2, text="no preview", fill=MUTED)
+        if blank and not starts:  # a blank test map with nothing to mark: say so
+            c.create_text(size // 2, size // 2, text="no start locations", fill=MUTED)
         c.create_rectangle(1, 1, size - 1, size - 1, outline=BORDER)
         self.map_title.configure(text=entry.value)
         where = f"Maps/{found.folder}" if found and found.folder else "Maps"
         if found is None:
             where = "not installed: README section 6"
         note = f"{where}\n{players_text(starts)}"
+        if blank and preview is not None:
+            note += f"\n{blank_text(preview)}"
         if map_file(entry.value, self.images_dir).is_file():
             note += f"\npicture: images/maps/{entry.value}.png"
         self.map_note.configure(text=note)
 
-    def _preview_image(self, name: str, path: Path | None) -> tuple[Any, int | None]:
-        """images/maps/<name>.png when Steven has one, else the map's own minimap; and the
-        map's start locations."""
+    def _preview_image(self, name: str, path: Path | None) -> tuple[Any, Preview | None]:
+        """images/maps/<name>.png when Steven has one, else the map's own minimap, its start
+        locations marked when the minimap is blank (a test map); and what was read."""
         import tkinter as tk
 
         preview = read_preview(path) if path is not None else None
-        starts = preview.start_locations if preview is not None else None
         own = fitted(map_file(name, self.images_dir), self.preview_size, cache=self.cache_dir)
         if own is not None:
-            return photo(tk, own), starts
+            return photo(tk, own), preview
         if preview is None:
-            return None, starts
+            return None, None
         image = preview.fit(self.preview_size)
-        return tk.PhotoImage(data=image.ppm(), format="PPM"), starts
+        if preview.blank:  # the colors of the map's own minimap, not the scaled one's
+            image = image.marked()
+        return tk.PhotoImage(data=image.ppm(), format="PPM"), preview
 
     # ------------------------------------------------------------ a game
 

@@ -4003,3 +4003,28 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - `tests/test_simtest.py` 的时间比较改用 `pytest.approx`（144.1 那几行）。
 - `ruff format`：`scenarios/sim_detectors.py`、`tests/test_urgent_hold.py`。现在整个仓库 `ruff format --check` 通过。
 - ruff、mypy 通过；pytest 1315 个，41 秒。
+
+## 开局窗口：测试图的空白预览、真地图排在前面（2026-11-25）
+
+- Steven 看到 Flat32 的预览是一整块深色，问了虫族会话。它查到预览没坏：Flat32、Flat128 的小地图只有一种颜色（#060c24），Flat64 一种（#191d31），Flat48、Flat96 两种，Empty128 两种（灰和黑）；Simple64/96/128 有 127–241 种。这几张是裸的测试图，编辑器存了一张空白小地图；出生点本来也不画在小地图上。主会话提了改法，Steven 说 "Yes, do it"。在 `try-all`（`8067c0b`）上 fast-forward 以后做的，只改了 `copilot/map_preview.py`、`copilot/gui.py`，还有命令行菜单共用的地图列表（`copilot/launcher.py`）。
+- 做了：
+  1. **从地图文件里读出生点的位置**（`map_preview.py`）：
+     - `Objects` 里每个 `Type="StartLoc"` 的 `Position`，加上 `MapInfo` 里的可玩区域（镜头边界；`MapInfo` 的格式按版本 0x18 以后的写法读，读不了就不画点）。
+     - 9 张 Melee 图的可玩区域都是 1:1 放在小地图正中间（Flat48：48x48 放在 64x64 的 8,8；Empty128：108x100 放在 128x128 的 10,14）；地图的 y 朝上，图片的行朝下。
+     - 对过 Simple64 和 Simple128：把点强行画上去，正好落在两个主基地里（图在 scratchpad 里看过）。
+  2. **空白的小地图**：颜色不超过 `BLANK_COLORS`（4）种就算空白。测试图是 1–2 种，Simple 图最少 127 种，碰不到这条线。
+     - 空白的小地图放大以后，在每个出生点上画一个绿点（带一圈深色边），框下面加一行 `test map: no terrain in its minimap; start locations marked`。
+     - Empty128 根本没有 `Objects` 文件：能读的地图没有 `Objects` 就是什么都没放，算 0 个出生点（以前写 "unknown"）。框里写 `no start locations`，下面是原来那句 "no start locations: a test map, not for a game"。
+     - 读不了的地图照旧写 `no preview`。`images/maps/<名字>.png`（Steven 自己的图）照旧优先，不画点。
+  3. **地图列表**（窗口和命令行菜单一样）：
+     - Simple64、Simple96、Simple128 在最前（数字按大小排），然后是别的真地图（天梯图），最后是 Flat、Empty 测试图。测试图按名字认：`(Flat|Empty)` 加数字，是 Melee 包里那几张。这样不用为了排序先把每张图读一遍。
+     - 窗口里测试图显示成 `Flat32 (test)`，菜单里注明 "test map"。存下来的值还是地图名，所以 `runs/start-last.json` 里以前存的 `"map": "Flat32"` 照样选中它。默认地图照旧是 `game.map`（Simple64）。
+- 测试：
+  - `tests/test_map_preview.py` 加了 13 个：数颜色和空白；`MapInfo` 的可玩区域，读不了、越界、旧版本时为 None；出生点在小地图里的位置（Flat48、Flat32、Empty128 的角、太大的图缩小）；画点和那一行字（ASCII）。另外 9 张装好的 Melee 图各一个：Simple 不空白、2 个出生点；Flat 空白、2 或 4 个出生点都在图里；Empty128 空白、0 个。地图文件夹不在就跳过。
+  - `tests/test_launcher.py` 加了排序的测试。`tests/test_gui.py`：原来的默认值测试改成新顺序和 `(test)`；记住的旧值选中 Flat32；新加一个，测空白预览上画了点、有那一行字，没有出生点时框里写着。
+- 预览渲染成了 PNG（400 像素，200% 缩放下窗口里的大小）看过：Flat32 是深蓝底上两个绿点，左上一个、右下一个；Simple64 和以前一样，没有点。
+
+**与设计文档的偏差（守则 9）**
+
+145. **测试图的预览标出生点、地图列表把测试图放最后**：设计里没有这个窗口的细节。只是显示和排序，不改 `--map` 能用的地图，也不改默认地图。
+

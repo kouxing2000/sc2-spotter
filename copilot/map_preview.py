@@ -4,18 +4,35 @@ locations, read from the .SC2Map file itself.
 A .SC2Map is an MPQ archive (read with mpyq, which burnysc2 already depends on). Inside:
   Minimap.tga   the minimap the editor saved: TGA, true-color (type 2) or its RLE form (10),
                 24 or 32 bits (the Melee maps here: 24-bit, 32x32 to 128x128, top-left origin)
-  Objects       XML; each <ObjectPoint ... Type="StartLoc"> is a start location
+  Objects       XML; each <ObjectPoint ... Position="x,y,z" Type="StartLoc"> is a start location
+  MapInfo       binary ("IpaM"): the map's size, then its playable area (the camera bounds)
 Tk shows PPM without any image library, so the TGA becomes PPM bytes (`ppm`).
 Nothing here starts SC2 or changes a file; a map it cannot read has no preview (None).
+
+A blank minimap (Steven, 2026-11-25, Flat32's solid dark square): the Melee pack's Flat and Empty
+maps are bare test maps whose editor saved a minimap of one or two colors (Flat32 and Flat128
+#060c24; Flat64 #191d31; Flat48, Flat96 and Empty128 two), while the Simple maps have 127-241.
+A minimap of at most BLANK_COLORS colors is `blank`, and the window marks its start locations
+on it (`marked`). The 9 Melee maps put the playable area 1:1 in the middle of the minimap
+(Flat48: 48x48 at 8,8 of 64x64; Empty128: 108x100 at 10,14 of 128x128); `minimap_point` maps a
+start location there, map y up, image rows down.
 """
 
 from __future__ import annotations
 
 import re
+import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-START_LOC = re.compile(rb"<ObjectPoint\b[^>]*\bType=\"StartLoc\"")
+START_LOC = re.compile(rb"<ObjectPoint\b[^>]*\bType=\"StartLoc\"[^>]*>")
+POSITION = re.compile(rb"\bPosition=\"([-\d.]+),([-\d.]+)")
+BLANK_COLORS = 4  # the test maps have 1 or 2, the Simple maps 127 and more
+MARK_FILL = (80, 230, 120)  # a start location on a blank minimap: green, with a dark ring
+MARK_RING = (10, 20, 10)
+
+Point = tuple[float, float]
+Area = tuple[int, int, int, int]  # left, bottom, right, top in map cells (y up)
 
 
 @dataclass(frozen=True)
@@ -23,7 +40,22 @@ class Preview:
     width: int
     height: int
     rgb: bytes  # rows from the top, 3 bytes a pixel
-    start_locations: int | None  # None: the map has no Objects file we could read
+    start_locations: int | None  # None: not known
+    # where they are, in this image's pixels (empty: none, or no MapInfo to place them by)
+    starts: tuple[Point, ...] = ()
+
+    @property
+    def colors(self) -> int:
+        """How many different colors the image has."""
+        import numpy as np
+
+        pixels = np.frombuffer(self.rgb, np.uint8).reshape(-1, 3)
+        return len(np.unique(pixels, axis=0))
+
+    @property
+    def blank(self) -> bool:
+        """A minimap the editor saved without terrain (a bare test map)."""
+        return self.colors <= BLANK_COLORS
 
     def ppm(self) -> bytes:
         return f"P6 {self.width} {self.height} 255\n".encode() + self.rgb
@@ -50,7 +82,25 @@ class Preview:
         top = image[y0][:, x0] * (1 - fx) + image[y0][:, x1] * fx
         bottom = image[y1][:, x0] * (1 - fx) + image[y1][:, x1] * fx
         out = np.clip(top * (1 - fy) + bottom * fy + 0.5, 0, 255).astype(np.uint8)
-        return Preview(width, height, out.tobytes(), self.start_locations)
+        sx, sy = width / self.width, height / self.height
+        starts = tuple((x * sx, y * sy) for x, y in self.starts)
+        return Preview(width, height, out.tobytes(), self.start_locations, starts)
+
+    def marked(self) -> Preview:
+        """The start locations drawn on: a green dot with a dark ring each (the size of the
+        image's longer side / 14, at least 3 pixels across)."""
+        import numpy as np
+
+        if not self.starts:
+            return self
+        image = np.frombuffer(self.rgb, np.uint8).reshape(self.height, self.width, 3).copy()
+        radius = max(1.5, max(self.width, self.height) / 28)
+        ys, xs = np.mgrid[0 : self.height, 0 : self.width]
+        for x, y in self.starts:
+            distance = np.hypot(xs + 0.5 - x, ys + 0.5 - y)
+            image[distance <= radius + 1.5] = MARK_RING
+            image[distance <= radius] = MARK_FILL
+        return Preview(self.width, self.height, image.tobytes(), self.start_locations, self.starts)
 
 
 def decode_tga(data: bytes) -> tuple[int, int, bytes]:
@@ -105,6 +155,72 @@ def start_locations(objects: bytes) -> int:
     return len(START_LOC.findall(objects))
 
 
+def start_points(objects: bytes) -> list[Point]:
+    """Each start location's (x, y) in map cells, in the file's order."""
+    out = []
+    for tag in START_LOC.findall(objects):
+        found = POSITION.search(tag)
+        if found is not None:
+            out.append((float(found.group(1)), float(found.group(2))))
+    return out
+
+
+def playable_area(map_info: bytes) -> Area | None:
+    """The camera bounds from MapInfo (versions 0x18 and later); None when it does not read.
+    After the magic and version: two numbers, the map's width and height, the two preview
+    types (each with a path when it is 2), from 0x1f a string, from 0x26 another, from 0x1f a
+    number, a number, the fog and tileset names, then left, bottom, right, top."""
+    try:
+        if map_info[:4] != b"IpaM":
+            return None
+        pos = 4
+
+        def number() -> int:
+            nonlocal pos
+            (value,) = struct.unpack_from("<I", map_info, pos)
+            pos += 4
+            return int(value)
+
+        def text() -> None:
+            nonlocal pos
+            pos = map_info.index(b"\0", pos) + 1
+
+        version = number()
+        if version < 0x18:
+            return None
+        number(), number()
+        width, height = number(), number()
+        for _ in range(2):  # small and large preview: a path when the type is 2 (custom)
+            if number() == 2:
+                text()
+        if version >= 0x1F:
+            text()
+        if version >= 0x26:
+            text()
+        if version >= 0x1F:
+            number()
+        number()
+        text()  # fog
+        text()  # tileset
+        left, bottom, right, top = number(), number(), number(), number()
+    except (struct.error, ValueError):
+        return None
+    if not (0 <= left < right <= width and 0 <= bottom < top <= height):
+        return None
+    return left, bottom, right, top
+
+
+def minimap_point(point: Point, area: Area, width: int, height: int) -> Point:
+    """A map cell's place in the minimap image: the playable area 1:1 in its middle (smaller
+    when it would not fit), map y up, image rows down."""
+    left, bottom, right, top = area
+    across, up = right - left, top - bottom
+    scale = min(1.0, width / across, height / up)
+    x0 = (width - across * scale) / 2
+    y0 = (height - up * scale) / 2
+    return x0 + (point[0] - left) * scale, y0 + (top - point[1]) * scale
+
+
 def read_preview(path: Path) -> Preview | None:
     """The map's minimap and start locations; None when the file has no readable minimap."""
     try:
@@ -116,10 +232,25 @@ def read_preview(path: Path) -> Preview | None:
             return None
         width, height, rgb = decode_tga(minimap)
         objects = archive.read_file("Objects")
+        info = archive.read_file("MapInfo")
     except Exception:  # not an MPQ, protected, unsupported image: no preview, never a crash
         return None
-    starts = start_locations(objects) if objects is not None else None  # b"": none placed
-    return Preview(width, height, rgb, starts)
+    # no Objects file in a map that reads (Empty128): nothing is placed, so no start location
+    starts = start_locations(objects) if objects else 0
+    area = playable_area(info) if info else None
+    points: tuple[Point, ...] = ()
+    if objects and area is not None:
+        points = tuple(minimap_point(p, area, width, height) for p in start_points(objects))
+    return Preview(width, height, rgb, starts, points)
+
+
+def blank_text(preview: Preview) -> str:
+    """The note under a blank minimap (ASCII: the window's small text)."""
+    if not preview.blank:
+        return ""
+    if preview.starts:
+        return "test map: no terrain in its minimap; start locations marked"
+    return "test map: no terrain in its minimap"
 
 
 def players_text(starts: int | None) -> str:

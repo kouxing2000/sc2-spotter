@@ -24,6 +24,7 @@ The window (`copilot gui`, copilot/gui.py) offers the same options with the same
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -129,8 +130,30 @@ def command_line(argv: Sequence[str]) -> str:
 # ---------------------------------------------------------------- what is installed
 
 
+# The Melee pack's bare test maps (a blank minimap, no terrain: copilot/map_preview.py), listed
+# last and marked (Steven, 2026-11-25: Flat32's solid dark preview)
+TEST_MAP = re.compile(r"(Flat|Empty)\d+")
+
+
+def map_where(entry: MapEntry) -> str:
+    return f"Maps/{entry.folder}" if entry.folder else "Maps"
+
+
+def is_test_map(name: str) -> bool:
+    return TEST_MAP.fullmatch(name) is not None
+
+
+def map_order(entry: MapEntry) -> tuple[int, list[Any]]:
+    """Simple64, Simple96, Simple128 first, then the other real maps, then the test maps;
+    by name within each, numbers as numbers (96 before 128)."""
+    group = 0 if entry.name.startswith("Simple") else 2 if is_test_map(entry.name) else 1
+    words = re.split(r"(\d+)", entry.name.lower())
+    return group, [int(w) if w.isdigit() else w for w in words]
+
+
 def installed_maps(maps_dir: Path | None) -> list[MapEntry]:
-    """The maps `--map` can load, one entry per name (the first maps.get would find)."""
+    """The maps `--map` can load, one entry per name (the first maps.get would find), real maps
+    first (map_order)."""
     from copilot.preflight import map_files
 
     if maps_dir is None or not maps_dir.is_dir():
@@ -142,7 +165,7 @@ def installed_maps(maps_dir: Path | None) -> list[MapEntry]:
             seen.add(path.stem)
             folder = path.parent.name if path.parent != maps_dir else ""
             out.append(MapEntry(path.stem, folder, path))
-    return out
+    return sorted(out, key=map_order)
 
 
 def too_deep(maps_dir: Path | None) -> list[Path]:
@@ -307,7 +330,10 @@ def ask_choices(
     difficulty = choose("Difficulty:", _options(DIFFICULTIES), remembered.difficulty, ask, say)
     ai_build = choose("Computer's style:", _options(AI_BUILDS), remembered.ai_build, ask, say)
     if maps:
-        options = [Option(m.name, f"Maps/{m.folder}" if m.folder else "Maps") for m in maps]
+        options = [
+            Option(m.name, ("test map, " if is_test_map(m.name) else "") + map_where(m))
+            for m in maps
+        ]
         map_name = choose("Map:", options, remembered.map, ask, say)
     else:
         where = maps_dir if maps_dir is not None else "the StarCraft II Maps folder"

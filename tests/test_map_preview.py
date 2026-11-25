@@ -3,16 +3,23 @@ start locations. Synthetic TGAs; the installed Simple64 when it is there (read o
 
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 
 import pytest
 
 from copilot.map_preview import (
+    BLANK_COLORS,
+    MARK_FILL,
     Preview,
+    blank_text,
     decode_tga,
+    minimap_point,
+    playable_area,
     players_text,
     read_preview,
     start_locations,
+    start_points,
 )
 
 RED, GREEN, BLUE, WHITE = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)
@@ -107,3 +114,95 @@ def test_the_installed_simple64() -> None:
     assert preview is not None
     assert (preview.width, preview.height, preview.start_locations) == (64, 64, 2)
     assert len(preview.rgb) == 64 * 64 * 3 and len(set(preview.rgb)) > 10  # a real picture
+
+
+# ---------------------------------------------------------------- blank minimaps (2026-11-25)
+
+
+def solid(width: int, height: int, *colors: bytes) -> Preview:
+    """A minimap of these colors, one after another."""
+    pixels = [colors[i % len(colors)] for i in range(width * height)]
+    return Preview(width, height, b"".join(pixels), 2)
+
+
+def test_a_minimap_of_a_few_colors_is_blank() -> None:
+    assert solid(4, 4, b"\x06\x0c\x24").colors == 1 and solid(4, 4, b"\x06\x0c\x24").blank
+    assert solid(4, 4, b"\x19\x1d\x31", b"\x00\x00\x00").blank  # Flat48: and black around it
+    many = solid(8, 8, *(bytes([i, i, i]) for i in range(BLANK_COLORS + 1)))
+    assert many.colors == BLANK_COLORS + 1 and not many.blank
+
+
+def map_info(
+    width: int, height: int, area: tuple[int, int, int, int], version: int = 0x27
+) -> bytes:
+    """A MapInfo as the 9 Melee maps have it: no custom previews, empty strings."""
+    out = b"IpaM" + struct.pack("<I", version) + struct.pack("<II", 0, 0)
+    out += struct.pack("<II", width, height) + struct.pack("<II", 1, 1)
+    out += b"\0\0" + struct.pack("<II", 0, 0) + b"Dark\0ShakurasCity\0"
+    return out + struct.pack("<IIII", *area) + b"\0" * 40
+
+
+def test_the_playable_area_from_map_info() -> None:
+    assert playable_area(map_info(72, 80, (12, 10, 60, 58))) == (12, 10, 60, 58)
+    assert playable_area(map_info(32, 32, (0, 0, 32, 32))) == (0, 0, 32, 32)
+    assert playable_area(map_info(32, 32, (0, 0, 40, 32))) is None  # past the map's edge
+    assert playable_area(map_info(32, 32, (0, 0, 32, 32), version=0x10)) is None
+    assert playable_area(b"IpaM\x27\0\0\0") is None and playable_area(b"nothing") is None
+
+
+def test_a_start_location_in_the_minimap() -> None:
+    """The playable area 1:1 in the middle; map y up, image rows down."""
+    assert minimap_point((24.5, 45.5), (12, 10, 60, 58), 64, 64) == (20.5, 20.5)  # Flat48
+    assert minimap_point((11.5, 20.5), (0, 0, 32, 32), 32, 32) == (11.5, 11.5)  # Flat32
+    x, y = minimap_point((10.0, 108.0), (10, 8, 118, 108), 128, 128)  # Empty128's corner
+    assert (x, y) == (10.0, 14.0)
+    big = minimap_point((0.0, 0.0), (0, 0, 256, 128), 128, 128)  # too big: scaled down
+    assert big == (0.0, 96.0)
+    objects = (
+        b'<ObjectPoint Id="1" Position="11.5,20.5,0" Type="StartLoc"/>'
+        b'<ObjectUnit Id="2" Position="66,71.5,0" UnitType="MineralField"/>'
+        b'<ObjectPoint Id="3" Position="20.5,11.5,0" Rotation="3.1" Type="StartLoc"/>'
+    )
+    assert start_points(objects) == [(11.5, 20.5), (20.5, 11.5)]
+
+
+def test_the_marks_and_the_note() -> None:
+    plain = solid(32, 32, b"\x06\x0c\x24")
+    assert plain.marked() is plain and blank_text(plain) == "test map: no terrain in its minimap"
+    one = Preview(32, 32, plain.rgb, 1, ((8.0, 8.0),))
+    big = one.fit(64)
+    assert big.starts == ((16.0, 16.0),)  # scaled with the image
+    marked = big.marked()
+    at = (16 * 64 + 16) * 3
+    assert marked.rgb[at : at + 3] == bytes(MARK_FILL) and marked.rgb[:3] == plain.rgb[:3]
+    assert (
+        "start locations marked" in blank_text(one)
+        and blank_text(solid(4, 4, *(bytes([i, 0, 0]) for i in range(10)))) == ""
+    )
+    assert all(ord(c) < 128 for c in blank_text(one))  # ASCII: the window's small text
+
+
+MELEE = Path("C:/Program Files (x86)/StarCraft II/Maps/Melee")
+MAPS = ["Simple64", "Simple96", "Simple128", "Flat32", "Flat48", "Flat64", "Flat96", "Flat128"]
+
+
+@pytest.mark.skipif(not MELEE.is_dir(), reason="the Melee map pack is not installed")
+@pytest.mark.parametrize("name", [*MAPS, "Empty128"])
+def test_the_installed_melee_maps(name: str) -> None:
+    """The Simple maps have terrain and two start locations; the Flat maps are blank, with
+    their start locations placed inside the picture; Empty128 is blank with none (it has no
+    Objects file at all)."""
+    path = MELEE / f"{name}.SC2Map"
+    if not path.is_file():
+        pytest.skip(f"{name} is not installed")
+    preview = read_preview(path)
+    assert preview is not None
+    assert preview.blank == (not name.startswith("Simple"))
+    if name == "Empty128":
+        assert preview.start_locations == 0 and preview.starts == ()
+        return
+    assert preview.start_locations == len(preview.starts) in (2, 4)
+    if name.startswith("Simple"):
+        assert preview.start_locations == 2
+    for x, y in preview.starts:
+        assert 0 <= x < preview.width and 0 <= y < preview.height
