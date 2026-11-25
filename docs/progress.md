@@ -2968,6 +2968,20 @@ Steven（原话）："我在想一个问题，如果前面想预留的钱，结�
 - random 时共用项的名字用共用文件里的（补人口叫“自动补给站”，是人族的说法）。
 - 合进 `try-all` 以后要在主仓库目录重新打开窗口才看得到（快捷方式不用重做）。
 
+## 虫族：女王的价钱、先告诉你再自己做（2026-11-24，虫族会话）
+
+- 主会话转来（`try-all` 上 `zerg_build` 有一次 auto_queens 的女王被拒，NotEnoughMinerals，另外 3 个没回声）。Steven："'有一次副驾下了补女王的命令，钱却不够，被游戏拒了'，我觉得这种情况可以先告诉用户自己去做，同时过个几秒再去检查用户有没有做。如果没有做的话，自己去做。"
+- 原因：配置里女王 150 块（“待核实”），游戏数据是 175。改成从游戏数据读（守则 3）。另外，你同一步花了钱时游戏不报错、悄悄丢掉命令，现在也认得出来。
+- 先告诉你：付不起，或者命令因为钱被拒、被丢掉时，说一次“补女王”，等你到钱够后 5 秒（`tell_first_s`），你没造就自己造。状态在 `copilot/races/zerg_tell.py` 的 `TellFirst`（不含虫族的东西），虫族教练说话。共用代码没改。合并了 `try-all`（`90b6508`），没有冲突。细节和数字在 `docs/races/zerg.md` 的 Z22。
+
+130. **auto 模式下先告诉你再自己做**（Z22）：设计第 5 节里 auto 是“直接做”，remind 是“只说”。虫族的 auto_queens 在付不起时先说、给你 5 秒（从钱够了算起），你没做才自己做。`races.zerg.auto_queens.tell_first_s: 0` 恢复原样。
+
+**共用的工蜂、补给要不要也这样（主会话问的）**
+
+- 补给（auto_supply）：现在不建议。领主、补给站晚 5 秒就可能卡人口，而共用的“存着的钱”（偏差 97，`money_taken`）已经管了“你花掉了副驾存的钱”这一种情况，再加一层等待会让开局变慢（Z21：13 领主多存的那几秒就是为了不卡）。要做的话只在 `money_taken` 说过以后用：说了就等你几秒。
+- 工蜂（auto_worker）：不建议。工蜂一个接一个，每只都说一遍会很吵，晚 5 秒的代价一直在累积。
+- 适合的是“一次一个、不急、你也常自己做”的东西：女王、以后的科技、升级、分矿孵化场。共用代码要用的话：`TellFirst` 搬到 `copilot/macro/`，共用的 Coach.step 在规则之后取各个行为的 `tell.take()`（现在是虫族教练做的），行为的 find_triggers 照 `zerg_queens.py` 的样子调 `update` / `short` / `turn` / `ordered`。
+
 
 ## 农民调度：矿快没了的基地、提前派到新基地、赛后剩多少矿（2026-11-24）
 
@@ -3027,6 +3041,13 @@ Steven（原话）："我想问我们现在有没有一种机制，比如主矿�
 - 提前派只派“多出来的”。主矿 16/16、不多的时候不派，新基地靠造好以后补和平衡；职业玩家在新基地造好前先多造几个农民，副驾现在不这么做（auto_worker 不把在造的基地算进目标）。要不要这样，是 Steven 的选择。
 - 人族农民被拉走、建造停了以后，已经派过去在等的会回去采矿；建造又开始了会再派。
 - 走过去的时间按直线估；斜坡多的地图上可能晚到几秒。
+
+## 虫族：快挖完的基地不补工蜂（2026-11-24，虫族会话）
+
+- 主会话转来：Steven 的农民调度的最后一块，虫族的工蜂按 Phase 1 的 need 算（34048f9，偏差 98）。合并了 34048f9：只有 `docs/progress.md` 冲突（两边都加在最后），两边都留。
+- `LarvaDrones.target`（`copilot/races/zerg_macro.py`）每个造好的孵化场按 `self.bases.need(snap, h)` 算，气矿照旧。Phase 1 写的改法和代码对得上（registry 给每个运营行为同一个 `BaseMinerals`，虫族的也是）。细节和数字在 `docs/races/zerg.md` 的 Z23：`drain --race zerg` PASS；`minerals_per_worker: 1000` 再跑一次，满的主矿 need 11 时开局不造工蜂（250 时造 1 只）。
+
+131. **虫族的工蜂目标在 need 是 0 时不退回 per_base**（Z23）：共用的 auto_worker 在所有主基地的 need 加起来是 0 时退回“每基地 per_base 个”（本来是给测试里 SC2 没有数的情况用的），一个挖完了、SC2 还说 16 的基地就会被算成 16。虫族只在 SC2 的 ideal 全是 0 时退回。共用的要不要也这样改，交给主会话（`copilot/macro/auto_worker.py` 的 `target`：判断退路用 `ideal_harvesters` 的和，不用 need 的和）。
 
 ## 补农民：挖完的基地不再按 16 个算（2026-11-24）
 
@@ -3133,6 +3154,14 @@ Steven："我认为，如果考虑到有三矿，我们就不需要造满三矿�
 - `scenario drain` 三个种族 PASS（墙钟 1 分 39 秒；`lookahead_s` 0 和 120 各跑了一次）；`scenario mineout_moves` PASS（120 时 1 分 57 秒）。快速 autotest，种子 1，默认 120，每个种族一局，全部 PASS，refused 0、缺回声 0：人族 63 秒（卡人口 6.9 秒，2/4 分钟农民 16/16）、神族 47 秒（4.6 秒，16）、虫族 68 秒（0 秒，16/16），和以前一样：这么短的局里没有一片矿会在 120 秒内挖完。
 - ruff、mypy 通过；pytest 1047 个，40 秒。
 
+## 虫族：工蜂目标往前看（2026-11-24，虫族会话）
+
+- 主会话转来：Steven 的“主矿的农民可以少一点，毕竟快要挖光了”，虫族接 Phase 1 的往前看（cb6e612，偏差 162）。合并了 cb6e612：只有 `docs/progress.md` 冲突（两边都加在最后），两边都留。
+- `LarvaDrones.target`（`copilot/races/zerg_macro.py`）的 `self.bases.need` 改成 `self.bases.need_ahead`。和代码对过：registry 把 `lookahead_s`、`field_rate_s`、`lookahead_moves` 传给同一个 `BaseMinerals`，虫族的行为用的就是它；虫族别处没有用 need 算造工蜂的地方（平衡、空位在共用的 idle_worker 里，照旧按现在的需要）。
+- 对代码时发现虫族退回 per_base 的条件和共用的不一样（共用的 775ebac 多看“知不知道矿片”）：矿片没了以后 SC2 的 ideal 也是 0，虫族会退回每孵化场 16。一起改成和共用的一样。
+- 检查：pytest 1071 个，42 秒；`scenario drain --race zerg` PASS（36 秒）；`autotest --race zerg --fast` PASS（69 秒，16/16，refused 0）。细节在 `docs/races/zerg.md` 的 Z24。
+
+132. **虫族的工蜂目标往前看，退路和共用的对齐**（Z24）：设计第 5 节没有往前看（偏差 162 是共用的）。虫族的造工蜂目标按 120 秒以后的需要算；退回 per_base 只在 SC2 的 ideal 全是 0、一片矿都不知道时（偏差 131 里虫族只看 ideal）。`lookahead_s: 0` 时和 Z23 一样。
 
 ## 采气的农民：看气够不够用来加减（2026-11-24）
 
@@ -3277,3 +3306,11 @@ Steven："关于某些战术，比如闪烁追猎要升闪烁，我们现在的�
 ## 神族：偏差 101 结束（2026-11-24，神族会话）
 
 电池过载（P15）在 SC2 5.0.17 里没有（5.0.14 换成了枢纽的“能量补充”），偏差号 101 原来留着等 Steven 定要不要改成能量补充。Steven："不用做了"。所以 101 结束：不做自动电池过载，也不做自动能量补充，账本不用为 burnysc2 不认识的 id 加钩子。代码留在本地分支 `claude/protoss-overcharge-parked`，不删、不合。细节在 `docs/races/protoss.md` 的 P15。
+
+## 虫族：工蜂目标按采气计划算抽气房（2026-11-24，虫族会话）
+
+- 主会话转来：Steven 的“气满了用不了了，就少拖”，虫族接 Phase 1 的采气计划（153ae75，偏差 163）。合并了 6e941e0（含 153ae75）：只有 `docs/progress.md` 冲突（两边都加在最后），两边都留。
+- `LarvaDrones.target`（`copilot/races/zerg_macro.py`）里抽气房的 `ideal_harvesters` 改成 `self.gas_count(g, snap)`。和代码对过：`gas_count` 是 MacroBase 的；registry 给虫族加上共用的 AutoGas，并把它的 `slots` 给每个运营行为，LarvaDrones 也是，所以不用新接线。虫族别处没有按抽气房的 ideal 算工蜂数的地方。
+- 检查：ruff、mypy 通过；pytest 1093 个，47 秒；新单测：计划是 1 的抽气房在目标里算 1，不是 3（旧代码失败）。游戏里的检查（`scenario gas_plan`、`scenario drain --race zerg`、`autotest --race zerg --fast`）在主会话的合并副本上跑，数字由主会话报告。细节在 `docs/races/zerg.md` 的 Z25。
+
+133. **虫族的工蜂目标按采气计划算抽气房**（Z25）：设计第 5 节里工蜂目标按 SC2 的 ideal 算（偏差 163 是共用的）。虫族的造工蜂目标里，抽气房在 auto_gas 动作时按它的计划算，气堆起来时少算；auto_gas 不在 auto 时照旧 3。

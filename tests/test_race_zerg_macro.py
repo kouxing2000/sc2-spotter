@@ -96,6 +96,38 @@ def test_the_target_counts_extractors_and_eggs() -> None:
     assert morphs(sent, DRONE) == [10, 11]  # 16 + 3 = 19: 16 alive, 1 in an egg, 2 more
 
 
+def test_an_extractor_planned_at_1_counts_1_not_3() -> None:
+    """Steven, 2026-11-24: "如果发现气满了用不了了, 就少拖" (Z25, deviation 163): an extractor
+    the shared auto_gas plans at 1 counts 1 drone in the target, not SC2's 3: no drones
+    trained for the gas places it leaves empty on purpose."""
+
+    def planned(at: int | None, changes: dict[str, Any] | None = None) -> Game:
+        gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
+        game = zerg(changes)
+        game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
+        game.supply = (17, 30)
+        game.tick()  # no minerals: auto_gas plans, no drone yet
+        if at is not None:
+            game.copilot.behaviors["auto_gas"].target[3] = at
+        game.minerals = 500
+        return game
+
+    game = planned(1)
+    drones_ = game.copilot.behaviors["auto_worker"]
+    assert drones_.gas_slots is not None  # build_behaviors gave it auto_gas's count
+    snap, sent = game.tick()
+    assert drones_.gas_count(snap.own[3], snap) == 1
+    assert drones_.target(snap) == 16 + 1
+    assert morphs(sent, DRONE) == []  # 16 alive and 1 in an egg
+    game = planned(None)  # the plan's 3 (nothing waits on gas, nothing piled up yet)
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11]
+    off = {"macro": {"auto_gas": {"mode": "off"}}}
+    game = planned(1, off)  # auto_gas not acting: SC2's 3
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11]
+
+
 def test_no_drone_without_supply_or_minerals() -> None:
     game = zerg()
     game.add(hatchery(), *drones(12), *larva(10, 11))
@@ -211,6 +243,116 @@ def test_larva_from_the_fullest_hatchery_first() -> None:
     game.add(hatchery(), second, *drones(10), *larva(10), *larva(20, 21, 22, near=(80.0, 50.0)))
     game.minerals, game.supply = 100, (10, 40)
     assert morphs(game.tick()[1], DRONE) == [20, 21]  # 100 minerals: two drones, both there
+
+
+# ---------------------------------------------------------------- auto_worker: a base running dry
+
+NATURAL: Point = (80.0, 50.0)
+MAIN_FIELDS = {900 + i: (56.0, 46.0 + i) for i in range(8)}
+NATURAL_FIELDS = {950 + i: (86.0, 46.0 + i) for i in range(8)}
+
+
+def dry_game(main_each: int, natural: bool = False, changes: dict[str, Any] | None = None) -> Game:
+    """A main whose 8 fields have `main_each` left (SC2 still says 16 there), 12 drones mining
+    and 3 larva; with `natural`, a full natural (8 x 1500)."""
+    game = zerg(changes)
+    game.mineral_fields = {**MAIN_FIELDS, **(NATURAL_FIELDS if natural else {})}
+    game.mineral_left = {t: main_each for t in MAIN_FIELDS}
+    if natural:
+        game.mineral_left.update({t: 1500 for t in NATURAL_FIELDS})
+        game.add(hatchery(5, NATURAL))
+    game.add(hatchery(), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (12, 30)
+    return game
+
+
+# The look-ahead (idle_worker.lookahead_s 120, field_rate_s 1.79): a field loses 215 by then.
+MINED_AHEAD = 1.79 * 120
+
+
+def test_no_drones_for_a_main_running_dry() -> None:
+    """Steven, 2026-11-24: "主矿矿快干了, 就把农民拖到副矿, 不用补过多的农民" (Z23): the main
+    counts one drone per 250 minerals left in 120 s, not SC2's 16."""
+    game = dry_game(300)  # 2400 left now (10 drones' worth), 8 x 85 in 120 s: 3; 12 there
+    snap, _ = game.tick()
+    worker = game.copilot.behaviors["auto_worker"]
+    assert worker.bases.need(snap, snap.own[1]) == 10  # what idle_worker moves by
+    assert worker.target(snap) == 3
+    assert morphs(game.tick()[1], DRONE) == []
+    full = dry_game(1500)
+    _, sent = full.tick()
+    assert morphs(sent, DRONE) == [10, 11, 12]  # 12 of 16: as before
+
+
+def test_no_drones_for_fields_that_die_within_the_look_ahead() -> None:
+    """Steven, 2026-11-24: "主矿的农民可以少一点, 毕竟快要挖光了" (Z24, deviation 162): four
+    fields that two drones each empty within 120 s count no drones, though the main can use
+    16 now; the need now would still make 3."""
+
+    def half_dying(changes: dict[str, Any] | None = None) -> Game:
+        game = dry_game(1500, changes=changes)
+        for tag in list(MAIN_FIELDS)[:4]:
+            game.mineral_left[tag] = 200  # < MINED_AHEAD: gone in 120 s
+        return game
+
+    game = half_dying()
+    snap, sent = game.tick()
+    worker = game.copilot.behaviors["auto_worker"]
+    hall = snap.own[1]
+    assert 200 < MINED_AHEAD < 1500
+    assert worker.bases.need(snap, hall) == 16  # 6800 left now
+    assert worker.bases.need_ahead(snap, hall) == 8  # 4 fields left then (1285 each)
+    assert worker.target(snap) == 8
+    assert morphs(sent, DRONE) == []  # 12 there
+    now = half_dying({"macro": {"idle_worker": {"lookahead_s": 0.0}}})
+    _, sent = now.tick()
+    assert morphs(sent, DRONE) == [10, 11, 12]  # the need now (Z23): 12 of 16
+
+
+def test_the_cap_is_on_what_is_left_in_120_s() -> None:
+    """8 x 500 is 16 drones' worth now, 8 x 285 = 2282 in 120 s: 10."""
+    game = dry_game(500)
+    snap, sent = game.tick()
+    worker = game.copilot.behaviors["auto_worker"]
+    assert worker.bases.need(snap, snap.own[1]) == 16
+    assert worker.target(snap) == 10
+    assert morphs(sent, DRONE) == []
+
+
+def test_drones_for_the_natural_not_for_the_dry_main() -> None:
+    game = dry_game(300, natural=True)
+    snap, sent = game.tick()
+    assert game.copilot.behaviors["auto_worker"].target(snap) == 3 + 16
+    assert morphs(sent, DRONE) == [10, 11, 12]  # 12 of 19
+
+
+def test_a_main_mined_down_wants_no_drones() -> None:
+    """Need 0 while SC2 still says 16: not the no-data case (per_base), no drones at all."""
+    game = dry_game(0)
+    snap, sent = game.tick()
+    assert game.copilot.behaviors["auto_worker"].target(snap) == 0
+    assert morphs(sent, DRONE) == []
+
+
+def test_no_fallback_to_16_once_the_fields_are_gone() -> None:
+    """SC2 says 0 for a base whose fields are gone (scenario mineout): with any mineral field
+    known that is the game's number, not the tests' no-data case (as the shared auto_worker,
+    775ebac). Only with no field known at all, per_base."""
+    game = zerg()
+    game.mineral_fields = dict(NATURAL_FIELDS)  # far from the main: none of them its
+    game.mineral_left = {t: 1500 for t in NATURAL_FIELDS}
+    game.add(hatchery(ideal_harvesters=0), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (12, 30)
+    snap, sent = game.tick()
+    assert game.copilot.behaviors["auto_worker"].target(snap) == 0
+    assert morphs(sent, DRONE) == []
+    blind = zerg()
+    blind.mineral_fields = {}
+    blind.add(hatchery(ideal_harvesters=0), *drones(12), *larva(10, 11, 12))
+    blind.minerals, blind.supply = 500, (12, 30)
+    snap, sent = blind.tick()
+    assert blind.copilot.behaviors["auto_worker"].target(snap) == 16  # per_base
+    assert morphs(sent, DRONE) == [10, 11, 12]
 
 
 # ---------------------------------------------------------------- auto_supply: overlords

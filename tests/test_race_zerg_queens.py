@@ -217,7 +217,7 @@ def test_queens_up_to_one_per_hatchery_plus_the_creep_queens() -> None:
     game.add(queen(32, (53.0, 52.0)), queen(33, (72.0, 52.0)))
     for _ in range(5):
         assert trained(game.tick()[1]) == []  # 4 of 4
-    assert behavior(game, "auto_queens").trained == 4
+    assert behavior(game, "auto_queens").sent == 4
 
 
 def test_the_target_is_configurable() -> None:
@@ -232,7 +232,7 @@ def test_the_target_is_configurable() -> None:
 
 def test_a_hatchery_without_its_queen_trains_first() -> None:
     game = queens_game(hatchery(1), hatchery(5, NATURAL), pool(), queen(30, (53.0, 50.0)))
-    game.minerals = 150  # one queen
+    game.minerals = 175  # one queen
     assert trained(game.tick()[1]) == [5]
 
 
@@ -267,7 +267,7 @@ def test_queens_in_training_and_just_ordered_count() -> None:
 
 def test_no_queen_without_minerals_supply_or_an_idle_hatchery() -> None:
     cases = [
-        (queens_game(hatchery(), pool(), minerals=149), (20, 30)),
+        (queens_game(hatchery(), pool(), minerals=174), (20, 30)),
         (queens_game(hatchery(), pool()), (29, 30)),  # 1 supply left: a queen is 2
         (
             queens_game(hatchery(orders=(order(AbilityId.UPGRADETOLAIR_LAIR.value),)), pool()),
