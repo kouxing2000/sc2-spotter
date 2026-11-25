@@ -85,6 +85,7 @@ def snapshot(
     effects: Iterable[EffectView] = (),
     chat: Iterable[str] = (),
     minerals: int = 0,
+    vespene: int = 0,
     supply: tuple[float, float] = (0, 0),
     mineral_fields: dict[int, Point] | None = None,
     mineral_left: dict[int, int] | None = None,
@@ -116,6 +117,7 @@ def snapshot(
         effects=tuple(effects),
         chat=tuple(chat),
         minerals=minerals,
+        vespene=vespene,
         supply_used=supply[0],
         supply_cap=supply[1],
         mineral_fields=mineral_fields or {},
@@ -208,6 +210,7 @@ class Game:
         self.effects: list[EffectView] = []
         self.chat: list[str] = []
         self.minerals = 0
+        self.vespene = 0
         self.supply: tuple[float, float] = (0, 0)
         self.mineral_fields: dict[int, Point] = {}
         self.mineral_left: dict[int, int] = {}  # contents of the fields in sight
@@ -252,6 +255,7 @@ class Game:
             effects=self.effects,
             chat=self.chat,
             minerals=self.minerals,
+            vespene=self.vespene,
             supply=self.supply,
             mineral_fields=self.mineral_fields,
             mineral_left=self.mineral_left,

@@ -274,6 +274,26 @@ macro:
     per_step: 3
     fix_overfill: true         # more than 3 on one gas: the extra go back to minerals
     finished_grace_s: 1.0      # a gas building just finished: wait for its builder to start mining
+    # Steven, 2026-11-24 ("根据现在剩余气的情况，你来决定安排多少个农民。哪怕我把他拖走了，但是
+    # 你发现气不够了，你就把他拖进去", then "如果发现气矿总是不够用的，就多拖；如果发现气满了
+    # 用不了了，就少拖"): watched over watch_s. Something waited on gas (the build's due step,
+    # a gas unit of the army mix, affordable in minerals) waiting_share of that time: one more
+    # on gas (one you took off: back at once, short_hold_s after your order). The bank stayed
+    # at bank_high or more unspent, nothing waited, minerals below minerals_short: one less,
+    # unless the build's next window_s wants more than the bank minus margin. One change
+    # every min_change_s. Nothing to watch (no build, no gas unit in the army mix): 3 each,
+    # one less while gas piles up, one more below bank_low. plan: false is the old way.
+    plan: true
+    watch_s: 30.0
+    waiting_share: 0.3
+    bank_high: 200
+    bank_low: 150
+    minerals_short: 400
+    min_change_s: 15.0
+    short_hold_s: 5.0
+    window_s: 75.0             # the build hint: its next window_s of gas
+    margin: 50
+    min_supply_rate: 0.1       # supply a second, at least, for the build's steps by supply
     remind_cooldown_s: 20.0
 
 threats:

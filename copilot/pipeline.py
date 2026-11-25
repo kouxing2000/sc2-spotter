@@ -33,6 +33,7 @@ from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.macro.auto_gas import AutoGas
 from copilot.macro.base import Hold, MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
@@ -149,6 +150,11 @@ class Copilot:
             {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},
             {i for b in mine for i in b.upgrade_items()},
         )
+        # auto_gas watches what waits on gas, with the build's coming gas as a hint (deviation 163)
+        gas = self.behaviors.get("auto_gas")
+        if isinstance(gas, AutoGas):
+            gas.demand = self.coach.gas_soon
+            gas.watch = self.coach.gas_wait
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
@@ -483,10 +489,14 @@ class Copilot:
         for behavior_id, mode in self.switches.modes():
             if mode != "remind":
                 continue
-            remind = getattr(self.behaviors.get(behavior_id), "remind", None)
+            behavior = self.behaviors.get(behavior_id)
+            remind = getattr(behavior, "remind", None)
             key = self._guarded(behavior_id, snap, None, remind, snap) if remind else None
             if key is not None:
                 self.speaker.say(self.messages.reminder(key), priority=50, rule=key)
+                screen = getattr(behavior, "screen", None)  # its ASCII numbers (auto_gas)
+                if isinstance(screen, str):
+                    self.coach.show(screen, snap.time)
 
     # ------------------------------------------------------------ one behavior's error
 

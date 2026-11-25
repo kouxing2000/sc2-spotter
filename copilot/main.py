@@ -299,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     scenario.add_argument(
         "--race",
         choices=["terran", "protoss", "zerg"],
-        help="gas, money, drain: one race (default: each)",
+        help="gas, money, drain, gas_plan: one race (default: each)",
     )
     scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
     scenario.add_argument("--assist", action="append", help=ASSIST_HELP)

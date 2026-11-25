@@ -79,6 +79,22 @@ def expansion_type(race: RaceProfile) -> str | None:
 
 
 @dataclass(frozen=True)
+class GasSoon:
+    """The gas the build wants soon (auto_gas, deviation 163): each of its steps within the
+    window with when it is wanted, and what the army mix's production buildings spend."""
+
+    # (wanted in s, 0: due now; gas; ASCII label), soonest first
+    items: tuple[tuple[float, int, str], ...]
+    army_per_s: float  # the army mix: gas a second of the production buildings
+    window_s: float
+
+    @property
+    def gas(self) -> int:
+        """In all over the window."""
+        return sum(g for _, g, _ in self.items) + round(self.army_per_s * self.window_s)
+
+
+@dataclass(frozen=True)
 class Reminder:
     rule: str
     text: str  # the words; the voice says `keys` after them
@@ -561,6 +577,104 @@ class Coach:
             text = self.messages.reminder("expand_soon").format(base=base)
             return text, self.hotkeys.get(self.expansion) if self.expansion else None
         return None
+
+    def gas_soon(self, snap: Snapshot, window_s: float, supply_rate: float) -> GasSoon | None:
+        """What the build wants within `window_s`, gas only (buildings, units, morphs and
+        upgrades, the costs from the game data), each step with when it is wanted: a step by
+        time at its time, a step by supply when the supply gets there at `supply_rate` a
+        second; a step already due is wanted now (0). Plus the army mix's production. None
+        without a build or once every step is done (auto_gas then keeps 3 a gas building)."""
+        tracker = self.tracker
+        if tracker is None:
+            return None
+        left = [s for s in tracker.order.steps if s.index not in tracker.done]
+        if not left:
+            return None
+        items = []
+        for step in left:
+            cost = self.facts.costs.get(step.item, (0, 0))[1]
+            if cost <= 0:
+                continue
+            if step.supply is not None:
+                short = step.supply - snap.supply_used
+                when = 0.0 if short <= 0 else short / supply_rate if supply_rate > 0 else 1e9
+            else:
+                when = max(0.0, (step.time_s or 0.0) - snap.time)
+            if when <= window_s:
+                items.append((round(when, 1), cost, step.label))
+        items.sort(key=lambda i: i[0])
+        return GasSoon(tuple(items), self.army_gas_per_s(snap), window_s)
+
+    def gas_wait(self, snap: Snapshot) -> tuple[bool, str | None]:
+        """auto_gas's signal (Steven, 2026-11-24: "如果发现气矿总是不够用的, 就多拖; 如果发现气
+        满了用不了了, 就少拖"; deviation 163). (anything to watch, what waits on gas now):
+        watched while the build has a step left that costs gas, or the army mix has a unit
+        that does. Waiting: the build's current step is due, or an army mix unit (the biggest
+        share first) can be made now by a finished producer (its tech lab, its required
+        building), and the minerals would pay for it but the gas would not. Its ASCII label."""
+        costs = self.facts.costs
+        tracker, status = self.tracker, self.status
+        left = (
+            [st for st in tracker.order.steps if st.index not in tracker.done]
+            if tracker is not None
+            else []
+        )
+        by_share = sorted(self.army, key=lambda u: -self.army[u])
+        army = [u for u in by_share if costs.get(u, (0, 0))[1] > 0]
+        watched = bool(army) or any(costs.get(st.item, (0, 0))[1] > 0 for st in left)
+        if not watched:
+            return False, None
+        step = status.current if status is not None and status.due else None
+        if step is not None and step.index not in (tracker.done if tracker else set()):
+            minerals, gas = costs.get(step.item, (0, 0))
+            if gas > 0 and snap.minerals >= minerals and snap.vespene < gas:
+                return True, step.label
+        for unit in army:
+            minerals, gas = costs[unit]
+            if snap.minerals >= minerals and snap.vespene < gas and self._can_make(unit, snap):
+                return True, self.label(unit)
+        return True, None
+
+    def _can_make(self, unit: str, snap: Snapshot) -> bool:
+        """A finished producer of `unit` (its tech lab where one is needed) and the building it
+        requires (e.g. a roach warren)."""
+        have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
+        for u in snap.own.values():
+            table = self.trains.get(u.type_name)
+            if table is None or unit not in table or u.build_progress < 1.0 or u.is_flying:
+                continue
+            row = table[unit]
+            if row.techlab and u.addon != "TECHLAB":
+                continue
+            if row.requires is None or row.requires in have:
+                return True
+        return False
+
+    def army_gas_per_s(self, snap: Snapshot) -> float:
+        """Gas a second the army mix would take: each finished production building that can
+        make one of its units (a tech lab where one is needed) makes them by their shares, one
+        at a time, at the game data's build time. Larva (Zerg) are left out: their army comes
+        in bursts the build's steps already name, and most larva become drones early on."""
+        if not self.army:
+            return 0.0
+        costs, times = self.facts.costs, self.facts.times
+        total = 0.0
+        for u in snap.own.values():
+            table = self.trains.get(u.type_name)
+            if table is None or u.type_name == "LARVA" or u.build_progress < 1.0 or u.is_flying:
+                continue
+            options = [
+                (share, costs[unit][1] / times[unit])
+                for unit, share in self.army.items()
+                if unit in table
+                and unit in costs
+                and times.get(unit, 0.0) > 0
+                and (not table[unit].techlab or u.addon == "TECHLAB")
+            ]
+            weight = sum(share for share, _ in options)
+            if weight > 0:
+                total += sum(share * rate for share, rate in options) / weight
+        return total
 
     def _fired(self, rule: str, snap: Snapshot) -> None:
         """Count a build line that was said (the checks above only look)."""

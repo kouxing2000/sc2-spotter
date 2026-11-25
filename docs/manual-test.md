@@ -709,3 +709,13 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 3. 主矿的矿片快挖完时（剩下的每片平均不到 500）：副驾不再为主矿补农民，多出来的派到有空位的基地。
 4. 赛后摘要：`minerals left at the end: #1 2100 of 10800 (20%), #2 ...`，和 `idle_worker: workers moved to another base: N (a balancing, b ahead of a new base)`。
 5. 觉得提醒太早或太晚、派得太早或太晚、农民少造了，告诉 Claude（`coach.expand_soon.low_share`、`macro.idle_worker.pre_transfer_s` / `pre_transfer_path` / `minerals_per_worker`）；不要的话 `coach.expand_soon.enabled: false`、`pre_transfer_s: 0`、`minerals_per_worker: 0`。
+
+## 采气的农民：下一局看什么（2026-11-24）
+
+详情见 `docs/progress.md` 的“采气的农民：看气够不够用来加减”一节。要跟着一个 build（`copilot play` 默认就跟着这个种族的 build）或者有要气的兵种配比，`!gas auto`（默认）。
+
+1. 一直卡在气上（build 到了的那一步、或者配比里的兵，矿够了、气不够）：大约 10 秒后多一个采气的，之后每 15 秒再多一个，直到每个气矿 3 个。
+2. 气堆在 200 以上用不掉，矿又紧：看满 30 秒以后拉一个去采矿，之后每 15 秒再拉一个。build 接下来马上要很多气时不拉。
+3. 自己拉走几个采气的：气够的时候，副驾不派回去（60 秒以后也不）；一直卡在气上的时候，大约 5 秒后派回去。
+4. `!gas remind`：卡在气上时听到“气不够了，派农民去采气”，气堆起来时“气太多了，可以拉几个去采矿”，屏幕 Make 行有 `Gas: bank ..., waiting for ..., N on gas, short -> M`。
+5. 觉得拉得太早或太晚、调得太慢或太快，告诉 Claude（`macro.auto_gas.watch_s`、`waiting_share`、`bank_high`、`minerals_short`、`min_change_s`）；不要这个就 `macro.auto_gas.plan: false`（每个气矿永远 3 个）。

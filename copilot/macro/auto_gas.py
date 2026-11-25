@@ -29,9 +29,35 @@ The human comes first:
 With `fix_overfill`, a gas building with more workers than the game's ideal (3) sends the extra
 back to the minerals of its base (Steven's game had a 6/3 assimilator for ten minutes).
 remind mode: "气矿缺农民" while a gas building is short.
+
+How many (Steven, 2026-11-24: "根据现在剩余气的情况, 你来决定安排多少个农民. 哪怕我把他拖走了,
+但是你发现气不够了, 你就把他拖进去", then "如果发现气矿总是不够用的, 就多拖; 如果发现气满了用不了了,
+就少拖"; deviation 163): a target per gas building, from how the gas is used, watched every
+PLAN_S over the last `watch_s`:
+  - short: in at least `waiting_share` of that time something waited on gas (Coach.gas_wait:
+    the build's due step, or a gas unit of the army mix a finished producer could make, that
+    the minerals would pay for and the gas would not): one worker more (up to workers_per_gas
+    a gas building); a gas building you took workers off is filled again first, at once,
+    `short_hold_s` after your order (rule 4 holds the worker itself for min_human_quiet_ms)
+  - piling up: the bank stayed at `bank_high` or more all that time, was not spent, nothing
+    waited, and minerals are short (below `minerals_short`): one worker less, the one on the
+    emptiest gas building; it goes to the minerals of its base (the overfill path). Not while
+    the build's next `window_s` wants more gas than the bank has (Coach.gas_soon: a hint only)
+  - neither: as it is; a gas building you took workers off stays so, one you put one on is
+    not lowered for human_hold_s
+One change at most every `min_change_s`. With nothing to watch (no build step and no army mix
+unit that costs gas): workers_per_gas each, one less each time while the bank piles up, one
+more below `bank_low`; your take-off holds human_hold_s as before. auto_worker counts the gas
+buildings at these targets (no worker trained for a gas place left empty on purpose). remind
+mode: "气不够了, 派农民去采气" / "气太多了, 可以拉几个去采矿", and the numbers on screen
+(`screen`). `plan: false` is the old way.
 """
 
 from __future__ import annotations
+
+from collections import deque
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
 
@@ -40,6 +66,12 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, nearest
 from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
+
+if TYPE_CHECKING:
+    from copilot.coach.rules import GasSoon
+
+GasDemand = Callable[[Snapshot, float, float], "GasSoon | None"]  # (snap, window, supply/s)
+GasWait = Callable[[Snapshot], "tuple[bool, str | None]"]  # (anything to watch, what waits)
 
 GAS_BASE_RADIUS = 12.0  # a gas building this close to a finished townhall is that base's
 MINERAL_RADIUS = 10.0  # idle_worker's: a mineral field this close to a townhall is its
@@ -50,6 +82,10 @@ REJECTED_S = 2.0  # a worker the lease manager refused is not asked for again th
 # workers inside a gas building come out and are seen (otherwise SC2's count and the copilot's
 # could each miss different workers, and one too many is sent)
 WARMUP_S = 4.0
+PLAN_S = 1.0  # the targets are worked out this often
+MIN_WATCH_S = 10.0  # watched at least this long before gas is called short
+SUPPLY_S = 60.0  # the supply pace: over this long
+ACTING_S = 2.0  # auto_worker counts the targets while the plan was used this recently
 SMART = AbilityId.SMART.value
 # A gas worker you send to build is borrowed, not taken off gas: no hold (its place is filled)
 BUILDS = frozenset(
@@ -84,6 +120,29 @@ class AutoGas(MacroBase):
         self._gas_seen: set[int] = set()  # every gas building tag seen (your orders to them)
         self._plan: dict[int, int] = {}  # this step's requests: worker -> target tag
         self._observed = -1
+        # the plan (deviation 163)
+        self.demand: GasDemand | None = None  # the pipeline: Coach.gas_soon (a hint)
+        self.watch: GasWait | None = None  # the pipeline: Coach.gas_wait
+        self.watching = False  # something to watch (else the old 3 each)
+        self.waiting_for: str | None = None  # what waits on gas now (ASCII)
+        self.before: dict[int, int] = {}  # gas building -> its target before you took one off
+        self._seen: deque[tuple[float, int, bool]] = deque()  # (time, bank, something waited)
+        self._changed_at = -(10**9)  # loop of the plan's last change
+        self.target: dict[int, int] = {}  # gas building -> workers wanted on it
+        self.lowered_at: dict[int, int] = {}  # gas building -> loop its target last went down
+        self.took_at: dict[int, int] = {}  # gas building -> loop you last took a worker off it
+        self.put_at: dict[int, int] = {}  # gas building -> loop you last put a worker on it
+        self.kept_until: dict[int, int] = {}  # gas building -> loop: you put one on, not lowered
+        self.gas_short = False
+        self.gas_plenty = False
+        self.soon: GasSoon | None = None
+        self.screen: str | None = None  # ASCII: the plan's numbers (remind mode's screen line)
+        self._next_plan = -1
+        self._acting = -1  # loop the plan was last used on auto
+        self._supply: deque[tuple[float, float]] = deque()  # (game seconds, supply used)
+        self.plan_loops = seconds_to_loops(PLAN_S)
+        self.change_loops = seconds_to_loops(cfg.min_change_s)
+        self.short_hold_loops = seconds_to_loops(cfg.short_hold_s)
 
     # ------------------------------------------------------------ the human
 
@@ -93,11 +152,14 @@ class AutoGas(MacroBase):
         to_gas = observed.ability_id in (self.gather, SMART) and target in self._gas_seen
         if to_gas and target is not None:
             self.held_until.pop(target, None)  # you put a worker on it: no waiting
+            self.put_at[target] = loop
+            self.kept_until[target] = loop + self.hold_loops
         gas = self.on_gas.get(tag)
         stays = (to_gas and target == gas) or observed.ability_id in self.returns  # its cargo
         if gas is not None and not stays:
             if observed.ability_id not in BUILDS:
                 self.held_until[gas] = loop + self.hold_loops
+                self.took_at[gas] = loop
             del self.on_gas[tag]
         self.sent.pop(tag, None)
 
@@ -162,8 +224,136 @@ class AutoGas(MacroBase):
         sent = sum(1 for g, _ in self.sent.values() if g == gas.tag)
         return max(tracked, gas.assigned_harvesters) + sent
 
-    def wanted(self, gas: UnitView) -> int:
+    def cap(self, gas: UnitView) -> int:
         return min(self.gas_cfg.workers_per_gas, gas.ideal_harvesters)
+
+    def wanted(self, gas: UnitView) -> int:
+        """The plan's target for this gas building (workers_per_gas without a plan)."""
+        cap = self.cap(gas)
+        return min(cap, self.target.get(gas.tag, cap)) if self.gas_cfg.plan else cap
+
+    def slots(self, gas: UnitView, snap: Snapshot) -> int:
+        """auto_worker's count for this gas building: the plan's target while auto_gas acts on
+        it (on auto, within ACTING_S), else the game's ideal (deviation 163: no worker trained
+        for a gas place left empty on purpose)."""
+        if self._acting >= 0 and snap.loop - self._acting <= seconds_to_loops(ACTING_S):
+            return min(gas.ideal_harvesters, self.wanted(gas))
+        return gas.ideal_harvesters
+
+    # ------------------------------------------------------------ the plan
+
+    def _supply_rate(self, snap: Snapshot) -> float:
+        """Supply a second at the last minute's pace (at least min_supply_rate): when the
+        build's steps by supply come."""
+        self._supply.append((snap.time, snap.supply_used))
+        while self._supply and snap.time - self._supply[0][0] > SUPPLY_S:
+            self._supply.popleft()
+        first_t, first_s = self._supply[0]
+        span = snap.time - first_t
+        rate = (snap.supply_used - first_s) / span if span >= 10.0 else 0.0
+        return max(rate, self.gas_cfg.min_supply_rate)
+
+    def plan(self, snap: Snapshot) -> None:
+        """The targets (every PLAN_S): see the module docstring."""
+        if snap.loop < self._next_plan:
+            return
+        self._next_plan = snap.loop + self.plan_loops
+        self.observe(snap)
+        c = self.gas_cfg
+        sites = [gas for gas, _ in self.sites(snap)]
+        caps = {g.tag: self.cap(g) for g in sites}
+        self.target = {t: min(self.target.get(t, n), n) for t, n in caps.items()}
+        supply_rate = self._supply_rate(snap)
+        if not c.plan or not sites:
+            self.soon, self.gas_short, self.gas_plenty, self.screen = None, False, False, None
+            self.waiting_for = None
+            return
+        watched, waiting = self.watch(snap) if self.watch is not None else (False, None)
+        self.watching, self.waiting_for = watched, waiting
+        self._seen.append((snap.time, snap.vespene, waiting is not None))
+        while self._seen and snap.time - self._seen[0][0] > c.watch_s:
+            self._seen.popleft()
+        span = snap.time - self._seen[0][0]
+        banks = [b for _, b, _ in self._seen]
+        waits = sum(1 for _, _, w in self._seen if w)
+        count = {g.tag: self.count(g) for g in sites}
+        have, bank = sum(count.values()), snap.vespene
+        piling = (
+            span >= c.watch_s - PLAN_S
+            and min(banks) >= c.bank_high
+            and bank >= banks[0]  # not spent
+            and waits == 0
+            and snap.minerals < c.minerals_short
+            and have > 0
+        )
+        if watched:
+            short = span >= MIN_WATCH_S and waits >= c.waiting_share * len(self._seen)
+            self._follow_you(snap, sites, count, short)
+        else:  # nothing to watch: 3 each, back up below bank_low
+            short = bank < c.bank_low and sum(self.target.values()) < sum(caps.values())
+        self.soon = soon = self.demand(snap, c.window_s, supply_rate) if self.demand else None
+        coming = soon is not None and soon.gas > 0 and bank < soon.gas + c.margin
+        self.gas_short, self.gas_plenty = short, piling and not coming
+        may = snap.loop - self._changed_at >= self.change_loops
+        if may and (
+            (short and self._up(sites, caps)) or (self.gas_plenty and self._down(snap, sites))
+        ):
+            self._changed_at = snap.loop
+        wanted = sum(self.target.values())
+        why = ", short" if short else ", piling up" if self.gas_plenty else ""
+        self.screen = (
+            f"Gas: bank {bank}"
+            + (f", waiting for {waiting}" if waiting else "")
+            + ("" if watched else ", no build")
+            + f", {have} on gas{why}"
+            + (f" -> {wanted}" if wanted != have else "")
+        )
+
+    def _follow_you(
+        self, snap: Snapshot, sites: list[UnitView], count: dict[int, int], short: bool
+    ) -> None:
+        """A gas building you took workers off: while gas is not short, set to what you left on
+        it for as long as you hold it (each plan: SC2's count may still have the one you took);
+        gas short, back to what it had, short_hold_s after your order. One you put a worker on
+        keeps at least that many."""
+        since = snap.loop - self.plan_loops
+        for gas in sites:
+            tag = gas.tag
+            if tag in self.held_until:
+                if not short:
+                    self.before.setdefault(tag, self.target[tag])
+                    self.target[tag] = min(self.target[tag], count[tag])
+                elif snap.loop - self.took_at.get(tag, snap.loop) >= self.short_hold_loops:
+                    self.target[tag] = max(self.target[tag], self.before.pop(tag, 0))
+            if self.put_at.get(tag, -1) >= since:
+                self.target[tag] = max(self.target[tag], min(count[tag], self.cap(gas)))
+        self.before = {t: n for t, n in self.before.items() if t in self.held_until}
+
+    def _up(self, sites: list[UnitView], caps: dict[int, int]) -> bool:
+        """One worker more, on the fullest gas building not full (one is filled before the
+        next starts)."""
+        room = [g for g in sites if self.target[g.tag] < caps[g.tag]]
+        if not room:
+            return False
+        gas = min(room, key=lambda g: (-self.target[g.tag], g.tag))
+        self.target[gas.tag] += 1
+        return True
+
+    def _down(self, snap: Snapshot, sites: list[UnitView]) -> bool:
+        """One worker less, off the emptiest gas building with one (not one you hold)."""
+        mine = [
+            g
+            for g in sites
+            if self.target[g.tag] > 0
+            and g.tag not in self.held_until
+            and self.kept_until.get(g.tag, -1) <= snap.loop
+        ]
+        if not mine:
+            return False
+        gas = min(mine, key=lambda g: (self.target[g.tag], g.tag))
+        self.target[gas.tag] -= 1
+        self.lowered_at[gas.tag] = snap.loop
+        return True
 
     def sites(self, snap: Snapshot) -> list[tuple[UnitView, UnitView]]:
         """(gas building, its finished townhall) for each finished gas building with gas left
@@ -184,7 +374,7 @@ class AutoGas(MacroBase):
         self.observe(snap)
         out = []
         for gas, hall in self.sites(snap):
-            if gas.tag in self.held_until:
+            if gas.tag in self.held_until and not self._refill_now(gas, snap):
                 continue
             if snap.loop - self.finished_at.get(gas.tag, snap.loop) < self.grace_loops:
                 continue  # just finished: its builder may be about to mine it
@@ -192,6 +382,12 @@ class AutoGas(MacroBase):
             if missing > 0:
                 out.append((gas, hall, missing))
         return out
+
+    def _refill_now(self, gas: UnitView, snap: Snapshot) -> bool:
+        """Gas short with a build: a gas building you took workers off is filled again
+        short_hold_s after your order (Steven: "哪怕我把他拖走了...你就把他拖进去")."""
+        at = self.took_at.get(gas.tag, snap.loop)
+        return self.watching and self.gas_short and snap.loop - at >= self.short_hold_loops
 
     # ------------------------------------------------------------ choosing workers
 
@@ -241,7 +437,7 @@ class AutoGas(MacroBase):
         building, not carrying gas first."""
         out = []
         for gas, hall in self.sites(snap):
-            extra = self.count(gas) - gas.ideal_harvesters
+            extra = self.count(gas) - min(gas.ideal_harvesters, self.wanted(gas))
             if extra <= 0:
                 continue
             visible = [
@@ -259,6 +455,8 @@ class AutoGas(MacroBase):
         self._plan = {}
         left = self.gas_cfg.per_step
         found: list[LeaseRequest] = []
+        self.plan(snap)
+        self._acting = snap.loop
         short = self.short(snap)
         if snap.loop < self._warm_until:
             return []
@@ -281,7 +479,8 @@ class AutoGas(MacroBase):
                 if field is None:
                     continue
                 self._plan[unit.tag] = field
-                reason = f"gas {gas.tag} over ideal: {self.count(gas)}/{gas.ideal_harvesters}"
+                over = "over ideal" if self.wanted(gas) >= gas.ideal_harvesters else "plenty"
+                reason = f"gas {gas.tag} {over}: {self.count(gas)}/{self.wanted(gas)}"
                 found.append(self.request(unit.tag, reason=reason))
         return found
 
@@ -313,4 +512,15 @@ class AutoGas(MacroBase):
         return issued is not None and snap.step > issued.step
 
     def remind(self, snap: Snapshot) -> str | None:
+        """ "气太多了..." while the bank piles up and workers are on gas; with something to
+        watch, "气不够了..." while gas is short and the gas buildings are not full; with
+        nothing to watch, the old "气矿缺农民"."""
+        self.plan(snap)
+        sites = [gas for gas, _ in self.sites(snap)]
+        have = sum(self.count(g) for g in sites)
+        if self.gas_plenty and have > 0:
+            return self.reminder("gas_plenty", snap)
+        if self.watching:
+            full = have >= sum(self.cap(g) for g in sites)
+            return self.reminder("gas_needed", snap) if self.gas_short and not full else None
         return self.reminder("gas_short", snap) if self.short(snap) else None

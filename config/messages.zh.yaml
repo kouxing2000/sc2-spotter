@@ -16,6 +16,8 @@ modes:
 reminders:
   idle_worker: 有农民闲着
   gas_short: 气矿缺农民
+  gas_needed: 气不够了，派农民去采气      # Steven: the build wants more gas soon than comes in
+  gas_plenty: 气太多了，可以拉几个去采矿  # Steven: gas banked for what comes, minerals short
   supply_soon: 快卡人口了
   supply_blocked: 卡人口！
   money_taken: "钱被用了，先补{name}"   # Steven: the money held for supply was spent
