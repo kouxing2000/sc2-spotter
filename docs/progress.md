@@ -4028,3 +4028,7 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 
 145. **测试图的预览标出生点、地图列表把测试图放最后**：设计里没有这个窗口的细节。只是显示和排序，不改 `--map` 能用的地图，也不改默认地图。
 
+
+## 种族图片进仓库（2026-11-25，主会话）
+
+Steven："why gitignore images, add them to git, we are not profit from it"。`images/` 不再被 git 忽略（原来的做法见上面开局窗口一节）：暴雪《星际争霸 II》官网 Races 一栏的三个种族徽章（`terran.png`、`protoss.png`、`zerg.png`，每个约 220–250 KB）已经提交，仓库在 GitHub 上是私有的。`random.png` 没有官方的，窗口照样画问号。
