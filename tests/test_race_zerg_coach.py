@@ -54,6 +54,7 @@ def snap(
     minerals: int = 0,
     vespene: int = 0,
     supply: tuple[float, float] = (12, 30),
+    supply_workers: float = 0,
 ) -> Snapshot:
     return Snapshot(
         loop=round(t * 22.4),
@@ -64,6 +65,7 @@ def snap(
         vespene=vespene,
         supply_used=supply[0],
         supply_cap=supply[1],
+        supply_workers=supply_workers,
     )
 
 
@@ -151,6 +153,15 @@ def test_worker_idle_counts_drones_in_eggs() -> None:
     c = coach()
     own = [hatchery(), *drones(12), *eggs, *larva(1)]
     assert "worker_idle" not in rules(run(c, own, [10.0, 13.5], minerals=50, worker_mode="off"))
+
+
+def test_worker_idle_counts_drones_inside_extractors() -> None:
+    """Z28: 14 seen and 2 inside an extractor (SC2's worker supply 16) is the 16 of a base."""
+    own = [hatchery(), *drones(14), *larva(1)]
+    full = run(coach(), own, [10.0, 13.5], minerals=50, worker_mode="off", supply_workers=16)
+    assert "worker_idle" not in rules(full)
+    short = run(coach(), own, [10.0, 13.5], minerals=50, worker_mode="off", supply_workers=14)
+    assert "worker_idle" in rules(short)
 
 
 # ---------------------------------------------------------------- a queen's energy: injects

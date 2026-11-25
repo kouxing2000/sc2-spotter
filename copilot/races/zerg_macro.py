@@ -92,6 +92,15 @@ def own_count(snap: Snapshot, types: str | frozenset[str]) -> int:
     return sum(1 for u in snap.own.values() if u.type_name in names and snap.alive(u.tag))
 
 
+def drones_alive(snap: Snapshot) -> int:
+    """The drones there: the ones seen, or SC2's worker supply when it is more. A drone inside
+    an extractor is not in the observation (scenario drone_count: with 3 on gas the drones seen
+    go 12-13 while food_workers stays 13); food_workers counts it, and not the drone eggs (they
+    are on the way: LarvaDrones counts them itself) nor a drone that became a building (gone
+    from both). As the shared auto_worker (ec2ffe8, deviation 105); Z28, deviation 135."""
+    return max(own_count(snap, DRONES), int(snap.supply_workers))
+
+
 def finished(snap: Snapshot, types: frozenset[str]) -> list[UnitView]:
     return [u for u in snap.own.values() if u.type_name in types and u.build_progress >= 1.0]
 
@@ -390,7 +399,7 @@ class LarvaDrones(MacroBase):
             return []
         coming = self.morphs.coming(snap)
         target = self.target(snap)
-        missing = target - own_count(snap, DRONES) - coming
+        missing = target - drones_alive(snap) - coming  # inside extractors too (Z28)
         if missing <= 0:
             return []
         cost = max(1, self.worker_cfg.min_minerals)

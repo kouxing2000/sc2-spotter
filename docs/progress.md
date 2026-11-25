@@ -3699,3 +3699,11 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 
 **还没做的**
 - 教练的 `worker_idle`（`copilot/coach/rules.py`，auto_worker 不在 auto 时说“补农民”）数的也是看得见的工人，同一个漏洞，会在不缺的时候说。教练的文件这次没动，可以照 auto_worker 改。
+
+## 虫族：抽气房里的工蜂（2026-11-25，虫族会话）
+
+- 主会话转来（Steven 要合并后多做几轮集成测试，抓严重的 bug）：神族会话发现共用的 auto_worker 只数观测里的工人，在气矿里的不算，多造（ec2ffe8，偏差 105）。虫族的 `LarvaDrones` 有同样的毛病。分支先快进到 try-all 538ce82，再快进到 ec2ffe8（它的父提交就是 538ce82）。
+- 新场景 `scenario drone_count`（26 秒）查了 SC2 的 `food_workers`：不算工蜂蛋、不算变成建筑的、算抽气房里的。`copilot/races/zerg_macro.py` 的 `drones_alive`（看得见的和 `food_workers` 取大的）给 `LarvaDrones` 和教练的“补农民”用。`scenario zerg_build` 的工蜂检查改成按副驾自己的目标，加了 `drones_not_over`。
+- 检查：pytest 1176 个；`zerg_build` PASS（多变 0 只）；旧数法时 FAIL（多变 6 只，39 对 34）；`autotest --race zerg --fast` PASS。细节在 `docs/races/zerg.md` 的 Z28。
+
+135. **虫族的工蜂数按 SC2 的工蜂人口补上看不见的**（Z28）：设计里副驾按观测数单位；抽气房里的工蜂观测里没有，所以取观测和 `food_workers` 的大的（和共用的偏差 105 一样）。只在 `food_workers` 比看得见的多时有区别；测试里没给数（0）时照旧。

@@ -56,7 +56,7 @@ from copilot.coach.messages import Messages
 from copilot.coach.rules import Coach, Line, Reminder
 from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
-from copilot.races.zerg_macro import DRONES, INJECT, INJECT_BUFF, LARVA, QUEEN, finished
+from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_alive, finished
 from copilot.races.zerg_settings import ZergSettings
 from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
@@ -247,7 +247,7 @@ class ZergCoach(Coach):
             return None
         gases = finished(snap, race.gas_buildings)
         target = min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
-        drones = sum(1 for u in snap.own.values() if u.type_name in DRONES and snap.alive(u.tag))
+        drones = drones_alive(snap)  # one inside an extractor is not seen (Z28)
         eggs = sum(1 for u in snap.own.values() for o in u.orders if o.ability_id == MORPH_DRONE)
         if drones + eggs >= target:
             return None

@@ -216,6 +216,7 @@ class Game:
         self.minerals = 0
         self.vespene = 0
         self.supply: tuple[float, float] = (0, 0)
+        self.supply_workers: float = 0  # SC2's worker supply (0: the tests' no number)
         self.mineral_fields: dict[int, Point] = {}
         self.mineral_left: dict[int, int] = {}  # contents of the fields in sight
         self.toggles: list[ObservedToggle] = []
@@ -261,6 +262,7 @@ class Game:
             minerals=self.minerals,
             vespene=self.vespene,
             supply=self.supply,
+            supply_workers=self.supply_workers,
             mineral_fields=self.mineral_fields,
             mineral_left=self.mineral_left,
             toggles=[*self._toggle_echoes, *self.toggles],

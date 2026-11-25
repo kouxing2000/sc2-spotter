@@ -96,6 +96,25 @@ def test_the_target_counts_extractors_and_eggs() -> None:
     assert morphs(sent, DRONE) == [10, 11]  # 16 + 3 = 19: 16 alive, 1 in an egg, 2 more
 
 
+def test_drones_inside_an_extractor_still_count() -> None:
+    """Z28 (deviation 135): a drone inside an extractor is not in the observation (scenario
+    drone_count); SC2's worker supply counts it (not the eggs). The old count, the drones seen,
+    trained past the target, as the shared auto_worker did (43 probes for 41, ec2ffe8)."""
+
+    def sent_with(supply_workers: float) -> list[int]:
+        gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
+        game = zerg()
+        game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
+        game.minerals, game.supply = 500, (19, 30)
+        game.supply_workers = supply_workers
+        return morphs(game.tick()[1], DRONE)
+
+    assert sent_with(18) == []  # 16 seen + 2 inside + 1 egg = 19: the target
+    assert sent_with(17) == [10]  # one inside: one more
+    assert sent_with(16) == [10, 11]  # none inside: as before
+    assert sent_with(0) == [10, 11]  # no number from SC2 (the tests): the drones seen
+
+
 def test_an_extractor_planned_at_1_counts_1_not_3() -> None:
     """Steven, 2026-11-24: "如果发现气满了用不了了, 就少拖" (Z25, deviation 163): an extractor
     the shared auto_gas plans at 1 counts 1 drone in the target, not SC2's 3: no drones

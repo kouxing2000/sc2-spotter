@@ -27,9 +27,16 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
             copilot could make one. Beyond LATE_SLACK_S of each such stretch, in all
             <= OVERLORD_LATE_OK_S. Reported besides: the time it had no money or no larva
             (`overlord_no_money_s`, `overlord_no_larva_s`): the human had spent them
-  drones    drones (with eggs) below the target while auto_worker could morph one (minerals,
-            supply, a larva, its share, not in its pause after your morph): beyond
-            LATE_SLACK_S of each such stretch, in all <= DRONE_LATE_OK_S
+  drones    drones (with eggs) below the copilot's own target (auto_worker's, on the pipeline's
+            last snapshot: each base's need ahead, each extractor at auto_gas's plan) while
+            auto_worker could morph one (minerals, supply, a larva, its share, not in its pause
+            after your morph): beyond LATE_SLACK_S of each such stretch, in all <=
+            DRONE_LATE_OK_S. Drones counted with the ones inside an extractor (SC2's worker
+            supply: they are not in the observation; Z28). Until 2026-11-25 SC2's ideal and the
+            drones seen (protoss_build's probes check had the same two faults, ec2ffe8)
+  drones_not_over  no drone egg started while the drones (inside extractors too) plus the
+            eggs already met that target (<= OVER_TARGET_OK; Z28: the copilot counted only the
+            drones seen and morphed one more for each drone inside an extractor)
   inject    every finished hatchery near a queen (auto_inject.max_distance) injected at least
             once, and auto_inject leases >= MIN_INJECTS
   idle      idle drone-seconds <= WORKER_IDLE_OK_S
@@ -73,6 +80,7 @@ OPENING_S = 35.0  # the 13 overlord lands at ~31 s; 14/14 until then is the open
 BLOCK_OK_S = 3.0
 LATE_SLACK_S = 1.0  # a step or two, and the share counted on eggs that just hatched
 DRONE_LATE_OK_S = 5.0
+OVER_TARGET_OK = 0  # drone eggs started past the copilot's target
 OVERLORD_LATE_OK_S = 2.0
 MIN_INJECTS = 6
 WORKER_IDLE_OK_S = 20.0
@@ -108,6 +116,11 @@ class Results:
     drone_short_s: float = 0.0  # below the target while auto_worker could act, all of it
     drone_late_s: float = 0.0  # beyond LATE_SLACK_S of each stretch
     drone_late_gaps: list[str] = field(default_factory=list)  # "m:ss +s"
+    # drones started while the drones (inside extractors too) plus eggs met the target (Z28)
+    drones_over_target: int = 0
+    drones_over_at: list[str] = field(default_factory=list)  # "m:ss total/target"
+    drone_target_end: int = 0  # the copilot's target and the drones (with eggs) at the end
+    drones_end: int = 0
     # supply within NEAR_CAP and no overlord on the way, split by why (seconds):
     overlord_could_s: float = 0.0  # 100 minerals and a free larva: the copilot can make one
     overlord_late_s: float = 0.0  # ... beyond LATE_SLACK_S of each such stretch (judged)
@@ -160,6 +173,7 @@ class ZergBuildScenario:
         self._injected: set[int] = set()
         self._with_queen: set[int] = set()
         self._banes: set[int] = set()  # tags seen as a BANELINGCOCOON or a BANELING
+        self._last_drones: int | None = None  # drones there + eggs, the last step
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
@@ -170,11 +184,10 @@ class ZergBuildScenario:
     def could_drone(self, bot: CopilotBot) -> bool:
         """auto_worker's own rule would morph a drone now: short of the target, a drone's
         cost, supply, a free larva, within its share, not paused after the human's morph."""
-        sites = [*bot.townhalls.ready, *bot.gas_buildings.ready]
-        target = min(70, sum(s.ideal_harvesters for s in sites))
+        target = self.drone_target(bot)
         eggs = list(bot.units(UnitTypeId.EGG))
         drone_eggs = sum(order_ids(e).count(MORPH_DRONE) for e in eggs)
-        if bot.workers.amount + drone_eggs >= target:
+        if self.drones_there(bot) + drone_eggs >= target:
             return False
         # a drone plus an overlord: auto_supply may be saving its 100 first (Z3; run 1 counted
         # the 13 overlord's wait as late drones)
@@ -187,6 +200,39 @@ class ZergBuildScenario:
         worker = bot.copilot.behaviors.get("auto_worker")
         paused_until = getattr(worker, "paused_until", -1)
         return bool(bot.state.game_loop >= paused_until)
+
+    @staticmethod
+    def drone_target(bot: CopilotBot) -> int:
+        """The copilot's own drone target (auto_worker, on the pipeline's last snapshot: the
+        step before this one): each base's need ahead, each extractor at auto_gas's plan.
+        Before the pipeline's first step, SC2's ideal."""
+        snap = bot.copilot.last_snapshot
+        target = getattr(bot.copilot.behaviors.get("auto_worker"), "target", None)
+        if snap is not None and callable(target):
+            return int(target(snap))
+        sites = [*bot.townhalls.ready, *bot.gas_buildings.ready]
+        return min(70, sum(s.ideal_harvesters for s in sites))
+
+    @staticmethod
+    def drones_there(bot: CopilotBot) -> int:
+        """The drones seen, or SC2's worker supply when more: a drone inside an extractor is
+        not in the observation (scenario drone_count; Z28)."""
+        return max(bot.workers.amount, int(bot.supply_workers))
+
+    def _drones_over(self, bot: CopilotBot) -> None:
+        r = self.results
+        target = self.drone_target(bot)
+        eggs = sum(order_ids(e).count(MORPH_DRONE) for e in bot.units(UnitTypeId.EGG))
+        total = self.drones_there(bot) + eggs
+        last = self._last_drones
+        if last is not None and total > last:
+            over = max(0, total - max(last, target))
+            if over:
+                r.drones_over_target += over
+                t = bot.time
+                r.drones_over_at.append(f"{int(t // 60)}:{int(t % 60):02d} {total}/{target}")
+        self._last_drones = total
+        r.drone_target_end, r.drones_end = target, total
 
     def _measure(self, bot: CopilotBot) -> None:
         t, r = bot.time, self.results
@@ -211,6 +257,7 @@ class ZergBuildScenario:
         else:
             self._close_overlord_run()
         r.worker_idle_s += dt * sum(1 for w in bot.workers if not w._proto.orders)
+        self._drones_over(bot)
         if self.could_drone(bot):
             r.drone_short_s += dt
             self._late_run += dt
@@ -532,6 +579,7 @@ class ZergBuildScenario:
             "supply": r.supply_blocked_after_opening_s <= BLOCK_OK_S,
             "overlords": r.overlord_late_s <= OVERLORD_LATE_OK_S,
             "drones": r.drone_late_s <= DRONE_LATE_OK_S,
+            "drones_not_over": r.drones_over_target <= OVER_TARGET_OK,
             "inject": bool(r.queen_hatcheries)
             and set(r.queen_hatcheries) <= set(r.injected_hatcheries)
             and r.acquires.get("auto_inject", 0) >= MIN_INJECTS,

@@ -170,4 +170,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.zerg_morphs",
         "plays Zerg, fast: the raw command of each Zerg morph (ravager, lurker, overseer...)",
     ),
+    "drone_count": (
+        "scenarios.drone_count",
+        "plays Zerg, fast: what SC2's worker supply counts (eggs, a building drone, gas)",
+    ),
 }
