@@ -17,6 +17,11 @@ Priority 40: every other micro behavior (retreat 50 and up) wins over it.
 Banelings (`threats.banelings`) are never a reason to join or a place to run to: attack-moving
 at them undid baneling_split (banelings scenario 2026-11-22: gain 3.8 -> 2.2 with auto_join);
 units in range shoot them anyway.
+
+Nor is an enemy whose spot we have no vision of (Snapshot.enemy_unseen: a roach shooting down
+from high ground): our units cannot shoot it, and attack-moving at it walked the marines that
+unseen_fire had just pulled out of its reach straight back in (kite_amove cliff, 2026-11-25:
+lost 3.5 with unseen_fire, 3.0 without; deviation 106).
 """
 
 from __future__ import annotations
@@ -73,6 +78,7 @@ class AutoJoin(BehaviorBase):
             and e.type_name not in snap.enemy_non_army
             and e.type_name not in self.avoid
             and e.ground_range > 0
+            and e.tag not in snap.enemy_unseen
         ]
         ours = [u.position for u in snap.own.values()] if candidates else []
         reach = self.join.fight_range

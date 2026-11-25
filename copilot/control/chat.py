@@ -3,7 +3,7 @@
 Only messages starting with `!` count; everything else is ordinary chat and ignored.
 
   !on / !off                         master switch (the kill switch)
-  !dodge|!split|!retreat|!blink|!join on|off   one micro behavior
+  !dodge|!split|!retreat|!blink|!join|!kite|!unseen on|off   one micro behavior
   !voice on|off                      voice (mute)
   !coach on|off                      the coach's reminders (section 8); voice stays on
   !group on|off                      auto_group: all army in control group 1
@@ -33,6 +33,7 @@ BEHAVIOR_WORDS = {
     "blink": "blink_back",
     "join": "auto_join",
     "kite": "kite",
+    "unseen": "unseen_fire",
 }
 ON_OFF = {"on": True, "off": False}
 MACRO_WORDS = {

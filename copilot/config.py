@@ -462,6 +462,44 @@ class KiteConfig(BehaviorConfig):
     army_share: bool = False
 
 
+class UnseenFireConfig(BehaviorConfig):
+    """Steven, 2026-11-25: "Yes, add it" to "Pull units back when unseen high ground shoots
+    them?" (copilot/micro/behaviors/unseen_fire.py, deviation 106). Distances edge to edge."""
+
+    min_damage: float = Field(default=3.0, gt=0.0)  # life + shields lost in a step: a hit
+    explain_extra: float = Field(default=2.0, ge=0.0)  # a seen enemy within its range + this
+    explain_gone_radius: float = Field(default=7.0, ge=0.0)  # seen last step, gone now, this close
+    # an enemy seen in vision explains hits within its range this long after it was last seen
+    # (a shot in flight from one that just died; kite scenario 2026-11-25, stalkers vs stalkers)
+    memory_s: float = Field(default=1.5, ge=0.0)
+    effect_radius: float = Field(default=3.0, ge=0.0)  # an effect this close: effect_dodge's job
+    quiet_s: float = Field(default=1.0, gt=0.0)  # the fire stopped: no unexplained hit this long
+    source_extra: float = Field(default=2.0, ge=0.0)  # an unseen enemy within its range + this
+    scan_radius: float = Field(default=8.0, gt=0.0)  # no such enemy: high ground this close
+    high_ground: float = Field(default=1.0, gt=0.0)  # at least this much higher (terrain z)
+    guess_range: float = Field(default=7.0, gt=0.0)  # how far a guessed high-ground source shoots
+    clear_margin: float = Field(default=2.0, ge=0.0)  # pull back to its range + this
+    min_step: float = Field(default=3.0, gt=0.0)  # the shortest pull
+    back_step: float = Field(default=4.0, gt=0.0)  # no idea where from: this far toward the army
+    leash: float = Field(default=8.0, gt=0.0)  # never further than this from where it started
+    group_radius: float = Field(default=6.0, ge=0.0)  # own units this close to a hurt one, in
+    # the source's reach, come along (0: only the hurt ones)
+    notice_cooldown_s: float = Field(default=20.0, ge=0.0)  # the coach's line, at most this often
+    # rule 5's army share: a group under fire comes back together (as kite's army_share)
+    army_share: bool = False
+    skip_types: list[str] = [
+        "SIEGETANKSIEGED",
+        "WIDOWMINEBURROWED",
+        "LIBERATORAG",
+        "LURKERMPBURROWED",
+    ]
+
+    @field_validator("skip_types")
+    @classmethod
+    def _skip_types(cls, v: list[str]) -> list[str]:
+        return _check_unit_types(v)
+
+
 class BehaviorsConfig(_Strict):
     effect_dodge: EffectDodgeConfig
     baneling_split: BanelingSplitConfig
@@ -470,6 +508,13 @@ class BehaviorsConfig(_Strict):
     auto_join: AutoJoinConfig
     kite: KiteConfig = KiteConfig(
         priority=45, max_duration_s=12.0, restore="prior", color=(0, 230, 255), label="AI-kite"
+    )
+    unseen_fire: UnseenFireConfig = UnseenFireConfig(
+        priority=48,
+        max_duration_s=3.0,
+        restore="keep",
+        color=(255, 110, 40),
+        label="AI-unseen",
     )
 
     def by_id(self) -> dict[str, BehaviorConfig]:

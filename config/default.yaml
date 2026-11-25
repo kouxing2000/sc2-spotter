@@ -138,6 +138,37 @@ behaviors:
     force_radius: 8.0
     speed_memory_s: 10.0
     army_share: false         # not counted in lease.max_fraction (it keeps your attack going)
+  # Steven, 2026-11-25 ("Yes, add it"): our units shot by something we cannot see (mostly from
+  # high ground we have no vision of) step out of its reach, the group near them too, then stay
+  # there. Kite leaves those units alone. A unit you commanded after the fire began is yours.
+  # !unseen on|off in game. Deviation 106.
+  unseen_fire:
+    enabled: true
+    priority: 48              # below dodge, split, blink and retreat; above kite
+    max_duration_s: 3.0
+    min_human_quiet_ms: 400
+    restore: keep             # it stays out of reach (its old order would walk it back in)
+    color: [255, 110, 40]
+    label: AI-unseen
+    min_damage: 3.0           # life + shields lost in one step: a hit
+    explain_extra: 2.0        # a seen enemy within its range + this explains the hit
+    explain_gone_radius: 7.0  # ... or one seen last step and gone now (a baneling), this close
+    memory_s: 1.5             # ... or one seen in vision this recently, in its range (a shot in
+                              # flight from a stalker that just died)
+    effect_radius: 3.0        # ... or an effect (storm, bile): effect_dodge's
+    quiet_s: 1.0              # the fire stopped: no unexplained hit for this long
+    source_extra: 2.0         # an enemy out of our vision within its range + this: the source
+    scan_radius: 8.0          # else the high ground this close to the unit
+    high_ground: 1.0          # ... at least this much higher (terrain z)
+    guess_range: 7.0          # ... taken to shoot this far
+    clear_margin: 2.0         # pull back to the source's range + this
+    min_step: 3.0             # the shortest pull (2 left a group member just at the edge)
+    back_step: 4.0            # no idea where from: this far toward the army (or home)
+    leash: 8.0                # never further than this from where the unit stood
+    group_radius: 6.0         # own units this close to a hurt one, in the source's reach, too
+    notice_cooldown_s: 20.0   # the coach's line at most this often
+    army_share: false         # a group under fire comes back together (not in max_fraction)
+    skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG, LURKERMPBURROWED]
   # Steven, 2026-11-22: idle army near a fight joins it with one attack-move (deviation 51).
   # !join on|off in game.
   auto_join:

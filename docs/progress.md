@@ -3789,3 +3789,60 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 单测：`tests/test_supply_ahead.py` 2 个（闲置生产：反应堆两个空位、正在造的减掉、没有科技挂件就不算坦克、钱不够就停；auto_supply 加上它以后剩 14 个就下，不加时不下；教练的下一次时间：没说过、冷却、上限满了时第一个空位）；`tests/test_simtest.py` 1 个（被上限压着时“该说了”跟着教练，记住最晚的，新的需要重新算）。
 - 游戏里：r3-terran-tvz211 重跑：卡人口只有开局 5.5 秒，没有标记（之前 6:49 在 93 卡 8 秒）；r3-terran-3rax 重跑：没有标记（之前 2:17、3:23 两个 reminder_missing）；`scenario drain` 人族、神族、虫族 PASS（34、32、31 秒）；`scenario money` PASS（51 秒）；`scenario zerg_money` PASS（25 秒）；快速 autotest 每个种族一局 PASS，refused 0、缺回声 0（人族 54 秒、神族 41 秒、虫族 63 秒墙钟）。
 - ruff、mypy 通过；pytest 1186 个，46 秒。
+
+## 躲看不见的火力 unseen_fire（2026-11-25，神族会话）
+
+主会话问 Steven "Pull units back when unseen high ground shoots them?"，Steven："Yes, add it"。kite 修好以后（偏差 104）不打看不见的敌人，挨高地上看不见的远程单位打的兵只有快死的才由 low_hp_retreat 拉走。基础是 `try-all` 619853d（fast-forward）。
+
+**做了什么**（`copilot/micro/behaviors/unseen_fire.py`，共用的微操，`!unseen on|off`，标签 `AI-unseen`，颜色 (255, 110, 40)）
+- 什么时候：我方会动的地面部队（不算建筑、农民、钻地的、架起来的坦克等 `skip_types`）一步里掉了至少 3 点血加护盾，而且看得见的东西解释不了：
+  - 视野里的敌人（不在 `enemy_unseen` 里），在它的射程 + 2 以内（看得见的防御建筑也算，地堡按 6）。最近 1.5 秒里在视野里见过的也算（`memory_s`），因为子弹飞着的时候打出它的单位可能已经死了。
+  - 上一步看见、这一步没了的敌人在 7 以内（毒爆虫炸了）。
+  - 3 以内有效果（闪电、腐蚀胆汁）：那是 effect_dodge 的事。
+- 从哪里打来的：最近的、观察里有但脚下没有视野的敌人（高地上往下打的蟑螂），在它射程 + 2 以内。没有的话，就是 8 以内比它高 1 以上的地面的中间，射程按 7 算。都没有就不知道（隐形的、视野外打来的）。
+- 怎么拉：租约开始时算好一个点：从来源的方向直接往外走到它的射程 + 2（至少 3 格），不往它那边靠，走得通的地面。不知道来源的往自己没挨打的部队那边走 4 格，没有部队就往家走。离开原地最多 8 格。
+- 一起走的：挨打的兵旁边 6 格以内、也在来源射程里的我方部队。不知道来源时只拉挨打的。
+- 什么时候结束：出了来源的射程并且走到了，或者 1 秒没有解释不了的伤害并且走到了。另外两种情况也结束：离开原地超过 8 格，或者火力开始以后你给过这个单位命令。
+- 你的命令：火力开始以后你给过命令的单位（你把它往斜坡上送）到这次火力停之前都归你；火力开始以前的命令照样帮（编队指令照旧不算收回，Steven 2026-11-22 的 "No, keep helping"）。租约中间来了你的编队指令，租约结束，restore keep 把你的命令还给它。
+- 默认值：
+  - 优先级 48：比 effect_dodge、baneling_split、blink_back、low_hp_retreat 低，比 kite（45）高，kite 本来就不管这些兵。
+  - 最长 3 秒，restore keep：兵停在拉到的地方，原来的命令会把它带回火里。
+  - 不算 rule 5 的部队比例（`army_share: false`），一批挨打的一起回来，和 kite 一样。
+  - 人刚下过命令的规则和抢回退避（`lease.takeback_backoff`）照共用的规矩。
+- 教练：火力开始时说一句，20 秒最多一次，教练关了不说。有高地是“高地上有看不见的敌人，拉开或拿视野”，没有是“有看不见的敌人在打，拉开或拿视野”；画面上是 `Unseen enemy fire: pull back or get vision`。
+  - 共用的流水线加了一个 `_notices` 钩子：开着的行为有 `notice(snap)` 就照它说。
+- 赛后摘要一行：`unseen fire: N fires, M units pulled back, K left to you`。
+
+**场景里发现的另一个问题，也改了：auto_join 把拉出来的兵又送回去**
+- `kite_amove` 的悬崖第一次比的结果是 FAIL：开着拉 3.5 个兵、受伤 205.5，关着 3.0 个、167。看租约：unseen_fire 把兵拉出蟑螂的射程，一秒后 auto_join 把它们当成“空闲的兵在打架旁边”，攻击移动又走回悬崖下面（“fight 4.8 away”）。有一局一开始就把 6 个兵都送进了敌人主矿。
+- auto_join（`copilot/micro/behaviors/auto_join.py`）现在不把 `enemy_unseen` 里的敌人当成要参加的仗：我们打不到它，A 过去只会挨打。和偏差 104 的 kite 一样。
+
+**另外改了：stalker 打 stalker 的误判**
+- 第一版在 `kite --compare` 的追猎对追猎里拉了 8 个追猎（“high ground”），那里所有敌人都在视野里。原因是追猎的子弹是飞的，打出子弹的追猎死了，子弹落下时观察里已经没有它，就算成了解释不了。
+- 现在记住最近 1.5 秒在视野里见过的敌人和它们的射程（`memory_s`）。悬崖上的蟑螂从来不在视野里，不受影响。
+- 租约的 reason 里带上当时最近的看得见的敌人（例如 `seen STALKER 8.4/6`），以后再有误判看得出为什么。
+
+**检查**
+
+| 测试 | 结果 | 墙钟 |
+| --- | --- | --- |
+| `scenario kite_amove`（idle、amove、cliff、cliff_off 各 2 次，固定种子） | PASS。悬崖：开着平均损失 1.0 个机枪兵、受伤 93（两次 122、64），关着 2.5 个、184.5（228、141）；kite 没有打看不见的，kite 的指令全有回声 | 35 秒 |
+| `scenario kite --compare` | PASS：追猎对跳虫受伤 16 / 205，枪兵对狂热者损失 1.2 / 6.0，恶火对跳虫 0 / 1.6，追猎对追猎不接管；unseen_fire 0 次（第一版 2 次 8 个，见上） | 91 秒 |
+| simtest r3-terran-hellbanshee（Medium Macro，Simple96，种子 44） | 平局，unseen_fire 0 次，标记 0，226 条全有回声（619853d 上：平局，标记 0） | 108 秒 |
+| simtest r3-zerg-roach（Hard Power，Simple128，种子 61，sloppy） | 平局，unseen_fire 0 次，标记 0，没回声 0；被游戏丢掉 7 条（idle_worker 的 `target_gone` 6 条、auto_worker 的 `spent` 1 条，和这次无关）（619853d 上：平局，标记 0） | 123 秒 |
+
+- 单测：`tests/test_unseen_fire.py` 11 个：
+  - 默认值和位置；看不见的敌人打的拉出射程；看得见的、效果、炸了的毒爆虫、太小的伤害、刚死的追猎的子弹都不算；
+  - 一起走的；高地；什么都不知道往部队走；你的命令；结束；正在拉的不再要；一句话的冷却和摘要；
+  - 流水线：发了 MOVE、教练说了高地那句。
+- `tests/test_auto_join.py` 1 个（看不见的不是要参加的仗）。`tests/test_overlay.py`、`tests/test_retreat_blink.py` 改了（多一个行为）；`tests/fakes.py` 的 `Game` 多了 `enemy_unseen` 和 `terrain`。
+- 开局窗口：辅助技能的列表从代码和配置读，unseen_fire 自己出现在 MICRO 里（三个种族，默认开，中文名“躲看不见的火力”，聊天命令 `unseen`），`tests/test_assists.py` 通过。窗口本身没有打开看（多了一行）。
+- ruff、mypy 通过；pytest 1198 个，45 秒。
+
+**与设计文档的偏差（守则 9）**
+
+106. **躲看不见的火力**：设计第 6 节没有这个行为。新的共用微操 unseen_fire（上面）。共用代码动了：`Snapshot` 的地形多了 `height`（`GridTerrain`、`OpenTerrain`），流水线多了 `_notices` 钩子，auto_join 不参加看不见的敌人的仗。
+
+**还没做的**
+- 隐形单位（女妖、黑暗圣堂）打的时候也会拉，往部队那边走 4 格，但它们会跟过来，帮助不大；要不要提醒“拿反隐”，等 Steven 定。
+- 只看地面部队；空中单位挨看不见的打不管。

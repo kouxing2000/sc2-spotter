@@ -455,6 +455,7 @@ class Copilot:
         self._end_holds(snap)
         if self.switches.master:
             self._remind(snap)
+            self._notices(snap)
         if self.switches.master and self.auto_group.enabled:
             actions, record = self.auto_group.step(snap)
             if actions and self.ledger.send_ui(actions) and record is not None:
@@ -641,6 +642,22 @@ class Copilot:
                 screen = getattr(behavior, "screen", None)  # its ASCII numbers (auto_gas)
                 if isinstance(screen, str):
                     self.coach.show(screen, snap.time)
+
+    def _notices(self, snap: Snapshot) -> None:
+        """A switched-on behavior with `notice(snap)` (unseen_fire: "高地上有看不见的敌人") says
+        its line through the coach's queue when it gives a reminder key (it keeps its own
+        cooldown), with its ASCII `screen` text; not while the coach is off (deviation 106)."""
+        for behavior_id, behavior in self.behaviors.items():
+            notice = getattr(behavior, "notice", None)
+            if notice is None or not self.switches.enabled(behavior_id):
+                continue
+            key = self._guarded(behavior_id, snap, None, notice, snap)
+            if key is None or not self.coach.enabled:
+                continue
+            self.speaker.say(self.messages.reminder(key), priority=60, rule=key)
+            screen = getattr(behavior, "screen", None)
+            if isinstance(screen, str):
+                self.coach.show(screen, snap.time)
 
     # ------------------------------------------------------------ one behavior's error
 

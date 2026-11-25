@@ -19,6 +19,7 @@ from copilot.micro.behaviors.blink_back import BlinkBack
 from copilot.micro.behaviors.effect_dodge import EffectDodge
 from copilot.micro.behaviors.kite import Kite
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
+from copilot.micro.behaviors.unseen_fire import UnseenFire
 from copilot.races.base import RaceProfile
 
 __all__ = ["BEHAVIOR_IDS", "IMPLEMENTED", "MACRO_IDS", "build_behaviors"]
@@ -37,6 +38,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         BlinkBack(cfg.behaviors.blink_back),
         AutoJoin(cfg.behaviors.auto_join, cfg.threats),
         Kite(cfg.behaviors.kite),
+        UnseenFire(cfg.behaviors.unseen_fire),
     ]
     if race is not None:
         macro = race.macro(cfg, race)

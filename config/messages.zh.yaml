@@ -25,6 +25,8 @@ reminders:
   expand_main: 主矿
   expand_other: 分矿
   repair: 有建筑受伤，记得修
+  unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire (Steven 2026-11-25)
+  unseen_fire: 有看不见的敌人在打，拉开或拿视野
   # the coach (section 8)
   idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
   worker_idle: 补农民
@@ -60,6 +62,7 @@ names:
   blink_back: 闪烁
   auto_join: 参战
   kite: 放风筝
+  unseen_fire: 躲看不见的火力
   idle_worker: 空闲农民
   auto_repair: 自动修理
   auto_supply: 自动补给站

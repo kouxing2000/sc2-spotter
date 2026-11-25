@@ -14,7 +14,10 @@ One game, unattended, not realtime. Each trial: six marines, then three roaches.
          the observation (display Visible) but their spot is not (the visibility grid), and
          SC2 does not carry out an attack ordered on them: it turns it into an attack on a
          point, with no echo (simtest 2026-11-24: all 20 of kite's missing attacks). Kite must
-         not attack them; after CLIFF_S the trial ends.
+         not attack them; after CLIFF_S the trial ends. unseen_fire (Steven, 2026-11-25: "Yes,
+         add it") pulls the marines out of the roaches' reach
+  cliff_off  the same with unseen_fire switched off: our marines' losses and damage taken to
+         compare (each trial switches it; it is on again at the end)
 
 Every kite command the ledger sends is followed: the unit's raw order (from the proto, not
 burnysc2's Unit.orders), its engaged target and weapon cooldown when it was sent and in the
@@ -23,8 +26,9 @@ how the ledger accounted for it (echoed, dropped, refused by the game, missing, 
 not sent). A trial ends when one side is gone (then RESOLVE_S) or after TIMEOUT_S.
 
 Verdict: FAIL when a trial did not finish, when kite leased nothing in idle or amove, when kite
-attacked a target whose spot we cannot see, or when a kite command went missing (sent, no
-echo, no reason); otherwise PASS.
+attacked a target whose spot we cannot see, when a kite command went missing (sent, no echo,
+no reason), when unseen_fire pulled nobody back in cliff or acted in cliff_off, or when cliff
+lost more marines or took no less damage than cliff_off; otherwise PASS.
 """
 
 from __future__ import annotations
@@ -51,7 +55,9 @@ if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
 BEHAVIOR = "kite"
-VARIANTS = ("idle", "amove", "cliff")
+VARIANTS = ("idle", "amove", "cliff", "cliff_off")
+CLIFFS = frozenset({"cliff", "cliff_off"})
+UNSEEN = "unseen_fire"
 OURS, N_OURS = UnitTypeId.MARINE, 6
 THEIRS, N_THEIRS = UnitTypeId.ROACH, 3
 GAP = 9.0
@@ -269,6 +275,9 @@ class Trial:
     timed_out: bool = False
     fight_s: float = 0.0
     human_sent: int = 0
+    unseen_on: bool = True  # unseen_fire switched on for this trial
+    unseen_leases: int = 0
+    damage_taken: float = 0.0  # our marines' life + shields lost (a dead one: all of it)
 
 
 class KiteAmoveScenario:
@@ -288,6 +297,9 @@ class KiteAmoveScenario:
         self._last_retarget = -RETARGET_LOOPS
         self.human: SyntheticHuman | None = None
         self.cliff: tuple[Point2, Point2] | None = None  # (roaches on top, marines below)
+        self.start_hp: dict[int, float] = {}
+        self.last_hp: dict[int, float] = {}
+        self._unseen_before = 0
 
     def _label(self) -> tuple[int, str] | None:
         return (self.trials[-1].index, self.trials[-1].variant) if self.trials else None
@@ -302,7 +314,7 @@ class KiteAmoveScenario:
         self.cliff = find_cliff(bot)
         if self.cliff is None:
             print("[kite_amove] no cliff near the enemy's main: cliff trials skipped", flush=True)
-            self.plan[:] = [v for v in self.plan if v != "cliff"]
+            self.plan[:] = [v for v in self.plan if v not in CLIFFS]
         self.watch.attach(bot)
         bot.telemetry.emit("scenario_start", scenario="kite_amove", plan=self.plan)
 
@@ -316,7 +328,7 @@ class KiteAmoveScenario:
 
     def _spots(self, variant: str) -> tuple[Point2, Point2]:
         """(where our marines spawn, where the roaches spawn)."""
-        if variant == "cliff" and self.cliff is not None:
+        if variant in CLIFFS and self.cliff is not None:
             return self.cliff[1], self.cliff[0]
         return self.center, self.enemy_spot
 
@@ -335,6 +347,8 @@ class KiteAmoveScenario:
             if strays:
                 await bot.client.debug_kill_unit(strays)
             trial = Trial(len(self.trials), self.plan[len(self.trials)])
+            trial.unseen_on = trial.variant != "cliff_off"
+            bot.copilot.queue_switch(UNSEEN, trial.unseen_on)
             self.trials.append(trial)
             self.known = {u.tag for u in bot.all_units}
             await bot.client.debug_create_unit([(OURS, N_OURS, ours_at, player(bot.player_id))])
@@ -357,6 +371,7 @@ class KiteAmoveScenario:
                     past = self.enemy_spot + (self.enemy_spot - self.center).normalized * PAST
                     trial.human_sent = await self.human.order(trial.ours, AbilityId.ATTACK, past)
                 self._leases_before = bot.copilot.stats.acquires[BEHAVIOR]
+                self._unseen_before = bot.copilot.stats.acquires[UNSEEN]
                 self.resolving_since = None
                 self.phase, self.since = "fight", t
             return
@@ -366,8 +381,12 @@ class KiteAmoveScenario:
                     u.tag for u in bot.enemy_units(THEIRS) if u.tag not in self.known
                 )
             mine, theirs = self._mine(bot, trial), self._theirs(bot, trial)
+            for u in mine:
+                value = float(u.health + u.shield)
+                self.start_hp.setdefault(u.tag, float(u.health_max + u.shield_max))
+                self.last_hp[u.tag] = value
             loop = bot.state.game_loop
-            if trial.variant == "cliff":
+            if trial.variant in CLIFFS:
                 for e in theirs:
                     if e.tag not in self.held:
                         e.hold_position()  # stay on top and shoot down (debug_control_enemy)
@@ -393,6 +412,7 @@ class KiteAmoveScenario:
                 self.phase = "setup"
             else:
                 self.finished = True
+                bot.copilot.queue_switch(UNSEEN, True)
                 await bot.client.leave()
 
     async def _finish(self, bot: CopilotBot, trial: Trial, timed_out: bool) -> None:
@@ -400,14 +420,25 @@ class KiteAmoveScenario:
         trial.own_lost = len(trial.ours) - len(mine)
         trial.enemy_lost = len(trial.theirs) - len(theirs)
         trial.leases = bot.copilot.stats.acquires[BEHAVIOR] - self._leases_before
+        trial.unseen_leases = bot.copilot.stats.acquires[UNSEEN] - self._unseen_before
+        alive_ours = {u.tag for u in mine}
+        trial.damage_taken = round(
+            sum(
+                self.start_hp.get(t, 0.0) - (self.last_hp.get(t, 0.0) if t in alive_ours else 0.0)
+                for t in trial.ours
+            ),
+            1,
+        )
         trial.timed_out = timed_out
         trial.fight_s = round(bot.time - self.since, 1)
         bot.telemetry.emit("kite_amove_trial", **asdict(trial))
         sent = [s for s in self.watch.sends if s.trial == trial.index]
         print(
             f"[kite_amove]   lost {trial.own_lost}/{len(trial.ours)}, killed "
-            f"{trial.enemy_lost}/{len(trial.theirs)}, kite leases {trial.leases}, kite commands "
-            f"{len(sent)}, {trial.fight_s:g} s" + (", TIMED OUT" if timed_out else ""),
+            f"{trial.enemy_lost}/{len(trial.theirs)}, damage taken {trial.damage_taken:g}, kite "
+            f"leases {trial.leases}, kite commands {len(sent)}, unseen_fire "
+            f"{'on' if trial.unseen_on else 'off'} leases {trial.unseen_leases}, "
+            f"{trial.fight_s:g} s" + (", TIMED OUT" if timed_out else ""),
             flush=True,
         )
         alive = {u.tag for u in mine + theirs}
@@ -416,6 +447,25 @@ class KiteAmoveScenario:
         self.phase, self.since = "cleanup", bot.time
 
     # ------------------------------------------------------------ results
+
+    @staticmethod
+    def _unseen_fire_problems(per: dict[str, dict[str, Any]]) -> list[str]:
+        """cliff (unseen_fire on) against cliff_off: it must act, and lose no more marines and
+        take less damage; off, it must not act."""
+        on, off = per.get("cliff"), per.get("cliff_off")
+        out = []
+        if on is not None and not on["unseen_fire_leases"]:
+            out.append("cliff: unseen_fire pulled nobody back")
+        if off is not None and off["unseen_fire_leases"]:
+            out.append("cliff_off: unseen_fire acted while off")
+        if on is not None and off is not None:
+            if (on["own_lost"] or 0) > (off["own_lost"] or 0):
+                out.append(f"cliff: lost {on['own_lost']} with unseen_fire, {off['own_lost']} off")
+            if (on["damage_taken"] or 0) >= (off["damage_taken"] or 0):
+                out.append(
+                    f"cliff: took {on['damage_taken']} with unseen_fire, {off['damage_taken']} off"
+                )
+        return out
 
     def results(self) -> dict[str, Any]:
         done = [t for t in self.trials if t.own_lost is not None]
@@ -437,13 +487,22 @@ class KiteAmoveScenario:
                 and not s.same_order
                 and (s.target_before or {}).get("visible_spot") is False
             )
-            per[variant] = {"kite_leases": leases, "unseen_attacks": unseen, **counts}
-            if not leases and variant != "cliff":
+            rows = [t for t in done if t.variant == variant]
+            per[variant] = {
+                "kite_leases": leases,
+                "unseen_attacks": unseen,
+                "unseen_fire_leases": sum(t.unseen_leases for t in rows),
+                "own_lost": _mean([float(t.own_lost or 0) for t in rows]),
+                "damage_taken": _mean([t.damage_taken for t in rows]),
+                **counts,
+            }
+            if not leases and variant not in CLIFFS:
                 problems.append(f"{variant}: kite leased nothing")
             if unseen:
                 problems.append(f"{variant}: kite attacked {unseen} times a target we cannot see")
             if missing:
                 problems.append(f"{variant}: {missing} kite commands missing")
+        problems += self._unseen_fire_problems(per)
         sends = self.watch.sends
         lost = [s for s in sends if s.outcome != "echoed"]
         return {
@@ -485,6 +544,10 @@ def find_cliff(bot: CopilotBot) -> tuple[Point2, Point2] | None:
     return None
 
 
+def _mean(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 2) if values else None
+
+
 def _row(s: Send) -> dict[str, Any]:
     row = asdict(s)
     row.pop("record", None)
@@ -523,8 +586,10 @@ def run(cfg: Config, *, trials: int = 1, matchup: str | None = None, **_: object
     print("\n[kite_amove] kite commands per variant (outcome counts)")
     for name, row in results["variants"].items():
         print(
-            f"  {name:6} leases {row['kite_leases']}, attacks on unseen targets "
-            f"{row['unseen_attacks']}, attack {row['attack']}, move {row['move']}"
+            f"  {name:9} lost {row['own_lost']}, damage taken {row['damage_taken']}, kite leases "
+            f"{row['kite_leases']}, attacks on unseen targets {row['unseen_attacks']}, "
+            f"unseen_fire leases {row['unseen_fire_leases']}, attack {row['attack']}, "
+            f"move {row['move']}"
         )
     print(f"[kite_amove] result: {results['verdict']}")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
