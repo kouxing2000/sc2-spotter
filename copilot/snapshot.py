@@ -177,6 +177,12 @@ class Snapshot:
     # Never army: own (the race played) and the opponent's; see NON_ARMY_TYPES
     non_army: frozenset[str] = NON_ARMY_TYPES
     enemy_non_army: frozenset[str] = NON_ARMY_TYPES
+    # for the log (telemetry `state`, a `!bug` mark): SC2's supply split and its income per
+    # minute (the score's collection rate, as the game's income tab shows it)
+    supply_army: float = 0
+    supply_workers: float = 0
+    income_minerals: float = 0
+    income_vespene: float = 0
 
     @property
     def supply_left(self) -> float:
@@ -478,6 +484,7 @@ class SnapshotBuilder:
             for c in state.actions_unit_commands
         )
         effects = tuple(ev for e in state.effects if (ev := _effect_view(e)) is not None)
+        score = getattr(state, "score", None)
         return Snapshot(
             loop=state.game_loop,
             step=step,
@@ -512,4 +519,9 @@ class SnapshotBuilder:
             selection=_selection(state.observation.ui_data),
             non_army=self.non_army,
             enemy_non_army=self.enemy_non_army,
+            # (getattr: the tests' stand-in bots have no score)
+            supply_army=getattr(bot, "supply_army", 0),
+            supply_workers=getattr(bot, "supply_workers", 0),
+            income_minerals=getattr(score, "collection_rate_minerals", 0),
+            income_vespene=getattr(score, "collection_rate_vespene", 0),
         )

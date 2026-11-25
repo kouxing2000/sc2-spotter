@@ -43,6 +43,8 @@ STATUS_POS = (0.01, 0.01)
 NEXT_POS = (0.01, 0.04)  # "Next: Barracks [B B] @16"
 MAKE_POS = (0.01, 0.08)  # "Make: Marauder [D] at Barracks"
 SAVE_POS = (0.01, 0.12)  # "Save 100: Pylon" while the copilot holds money (Steven, 2026-11-24)
+NOTICE_POS = (0.01, 0.16)  # "Marked 3:12 (#1): ..." after a !bug (Copilot.notice_line)
+NOTICE_COLOR = (255, 255, 255)
 SHADOW_OFFSET = (0.0012, 0.0016)
 STATUS_COLOR = (0, 255, 0)
 STATUS_COLOR_OFF = (255, 80, 80)
@@ -122,6 +124,7 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         (copilot.coach.next_line, NEXT_POS, coach.color),
         (copilot.coach.make_line, MAKE_POS, coach.make_color),
         (save_line(copilot), SAVE_POS, cfg.save_color),
+        (copilot.notice_line(snap.time), NOTICE_POS, NOTICE_COLOR),
     ):
         if text:
             shadow = (pos[0] + SHADOW_OFFSET[0] * 1.5, pos[1] + SHADOW_OFFSET[1] * 1.5)

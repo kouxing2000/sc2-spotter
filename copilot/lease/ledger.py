@@ -25,7 +25,7 @@ the behavior and ability, so a game's events say whose commands went missing.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -48,6 +48,9 @@ RETAGGED_TARGET_RADIUS = 0.5
 PRUNE_SLACK_LOOPS = 16
 
 EventSink = Callable[..., None]
+
+# The last commands sent, for a `!bug` mark's state (telemetry.mark_commands)
+RECENT_COMMANDS = 20
 
 # What a sink's send returns besides True (sent) and False (failed): not sent, because the unit
 # already has this order (burnysc2 would drop it: no echo comes).
@@ -105,6 +108,7 @@ class CommandLedger:
         is_leased: Callable[[int], bool],
         match_loops: int,
         on_event: EventSink = _no_event,
+        keep_recent: int = RECENT_COMMANDS,
     ) -> None:
         self._sink = sink
         self._is_leased = is_leased
@@ -113,6 +117,7 @@ class CommandLedger:
         self._pending: list[IssuedCommand] = []
         self._blocked: set[int] = set()
         self.stats = LedgerStats()
+        self.recent: deque[IssuedCommand] = deque(maxlen=keep_recent)  # sent, newest last
 
     def begin_frame(self, loop: int) -> None:
         self._blocked.clear()
@@ -215,6 +220,7 @@ class CommandLedger:
             self.stats.same_order += 1
             return record
         self._pending.append(record)
+        self.recent.append(record)
         self.stats.issued += 1
         return record
 

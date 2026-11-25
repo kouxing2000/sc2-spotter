@@ -916,8 +916,16 @@ def show_error(text: str) -> None:
         root.destroy()
     except Exception:  # no Tk at all: the error log is all there is
         pass
+    log_error(text)
+
+
+def log_error(text: str) -> None:
+    """Add one error to ERROR_LOG with the time (kept: each run of the window adds to it)."""
+    from datetime import datetime
+
     ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
-    ERROR_LOG.write_text(text + "\n", encoding="utf-8")
+    with ERROR_LOG.open("a", encoding="utf-8") as fh:
+        fh.write(f"---- {datetime.now():%Y-%m-%d %H:%M:%S}\n{text.rstrip()}\n")
 
 
 def dpi_aware() -> None:
@@ -941,8 +949,7 @@ def run_gui(cfg: Config, config: Path | None = None) -> int:
 
     def report(kind: type[BaseException], value: BaseException, tb: Any) -> None:
         text = "".join(traceback.format_exception(kind, value, tb))
-        ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
-        ERROR_LOG.write_text(text, encoding="utf-8")
+        log_error(text)
         from tkinter import messagebox
 
         messagebox.showerror(TITLE, f"{value}\n\n(details: {ERROR_LOG})", parent=root)
