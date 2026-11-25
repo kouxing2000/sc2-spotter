@@ -3396,3 +3396,13 @@ Steven：“我现在没有时间测试，你能帮我想想，我们能不能�
 - 只在 Simple64、Easy、种子 1 上跑过；每个 build 扫一遍是第 5 步。
 - 模拟玩家替副驾做的只有补人口、补农民、闲农民、采气（remind 时听提醒再做，off 时自己做）；别的辅助技能不在 auto 时它不做（`not played` 里列出）。
 - `idle_banked` 有一部分是模拟玩家自己出兵慢造成的。
+
+## 虫族：毒爆虫变不出来（2026-11-24，虫族会话）
+
+- 主会话转来 Phase 1 的 simtest 发现（虫族 pool 对人族，毒爆虫一个都变不出来；Steven：“Yes, fix them”）。合并了 127ef5d，没有冲突。
+- 原因（`scenario baneling_morph`，新的，墙钟 22 秒）：SC2 5.0.17 里跳虫变毒爆虫是 4124（`MorphToBaneling`）。game data 给 BANELING 的 creation ability 80 不 available，burnysc2 的 4121 在这个版本是观察者的变形；SC2 对两个都回 `NotSupported`，没有 action error。4124：一条指令、跳虫一个标签、不要目标；茧带着 4124，14.2 秒变好；25/25，不另占人口。
+- 改了：`scenarios/zerg_common.py` 的 `baneling_morph`（从 game data 按名字找），模拟玩家（`scenarios/sim_races.py` 的 `creation_id` 毒爆虫那一处）和 `scenarios/zerg_build.py` 用它；`zerg_build` 把茧算进毒爆虫，新检查 `banelings`。
+- 检查：simtest 同一局（种子 1）毒爆虫指令 31 次、31 只跳虫都变了，平均存矿 202、最多 1265（以前最多 5155–5910，有 skip guard 时 1570、没有毒爆虫）；`scenario zerg_build` PASS，变出 10 只（以前 0）；pytest 1136 个，41 秒。细节在 `docs/races/zerg.md` 的 Z26。
+- 给主会话：教练的 `GameFacts.creation` 里 BANELING 还是 80（`copilot/coach/facts.py`，共用的），build 步骤和兵种比例数不到茧。没改（共用的，Phase 1 在改教练）。
+
+134. **毒爆虫的变形按 game data 里的名字找，不按 creation ability**（Z26）：规则 3 说枚举要在 burnysc2 里查证；这里 burnysc2 的 id（4121）和 game data 的 creation ability（80）在 5.0.17 都不能用，按 game data 里 available 的 `MorphToBaneling` 找到 4124。只在场景和模拟玩家里用；副驾自己不变毒爆虫。
