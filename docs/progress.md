@@ -4157,3 +4157,18 @@ Steven："现在我们会把新造出来的兵自动编队到 group 1，我在�
   - 下一步的检查、配置的校验、默认值、摘要那一行。
 - `tests/fakes.py` 的 `snapshot` 多了 `selected`、`ui_groups`、`ui_group_leaders`。
 - 文档：README 的 `!group` 那行、`docs/manual-test.md` 的“自动编队”、聊天命令的说明、场景说明里的“group 1”都改了。
+
+## preflight 的 id 检查不再看上一局玩的是什么（2026-11-25，Phase 1 会话）
+
+主会话发现：SC2 写 `Documents\StarCraft II\stableid.json` 用的是上一局的数据，不只看版本。在 Blizzard 的 2010 地图上跑完 S8 以后，这个文件变成了自由之翼的数据：3887 个技能（平时 4137 个）、2002 个单位、296 个升级。id 检查于是打印 `[skip] ids: ... could not be read (KeyError('friendlyname'))`。正常打一局以后它又变回 850911 字节。
+
+- 原因：burnysc2 的 `parse_data` 遇到按钮名是空的、有 remapid、又没有 friendlyname 的技能，就去读 `v["friendlyname"]`，抛 KeyError。虚空之遗的文件里没有这种技能。光是按钮名空、没有 friendlyname 的不会出错，这样的技能有 2831 个。
+- 改了：
+  - 仓库里存了 5.0.17（Base98745）的列表 `data/stableid-98745.json`。它是 2026-11-25 正常一局以后的游戏文件，原样复制，850911 字节，sha256 `86b47fa9…`：4137 个技能、2010 个单位、306 个升级、308 个 buff、13 个效果。
+  - preflight 有这个版本的副本时，就拿它来比（`ids.reference_path`）。
+  - 游戏自己的文件解析不了，或者条目数和副本对不上，检查会明说：“the game's stableid.json is another data set (3887 abilities, ...): burnysc2's parser fails on it (KeyError 'friendlyname'); the game writes it from the last game's data (a Wings of Liberty map?); a normal game rewrites it”。这时级别是 warn，比较照样用副本做。
+  - 没有副本的版本（SC2 打了补丁）：游戏的文件能解析，就用它，同时提示“打一局虚空之遗以后存成 `data/stableid-<build>.json`”；解析不了，就 skip，同样用大白话说原因。
+- 现在这台机器上：`[warn] ids: burnysc2 4.11.4.78285 vs the repo's stableid-98745.json: 7 abilities, 6 units, 8 buffs moved; none the copilot uses`（和以前一样，只是比的对象变了）。
+- 单测：
+  - `tests/test_ids.py` 里“副驾用到的 id 在游戏里”和“毒爆变形按名字找”两个测试改成读仓库的副本，不再依赖这台机器上一局玩了什么，也不会再因为文件被锁或者只写了一半而跳过。
+  - 新加 5 个：副本就是虚空之遗的列表；游戏文件解析不了（技能少 250 个，再加一个自由之翼那样的技能）；技能少了但能解析；游戏文件和副本一样，或者没有游戏文件，都不加话；没有副本时用游戏文件，或者 skip。
