@@ -699,3 +699,15 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 3. 故意在它存钱的时候花掉（例如多排一个探机）：应该听到“钱被用了，先补水晶塔”一次，8 秒后还没补回来再说一次，之后不再说；钱回来以后副驾照样把水晶塔造上。人族：副驾拿着钱的那一步很短，基本听不到“先补补给站”。
 4. 花的是副驾没拿着的钱（还没开始存、或者人口还宽）：不说。
 5. 打完看赛后摘要的 `money held for PYLON: N times, mean X s, longest Y s`（`summary.json` 的 `holds`）。觉得存得太早、太晚，或者那句话说得太多，告诉 Claude（`macro.auto_supply.max_hold_s`、`coach.money_taken`）。
+
+## 标记问题、事后找到（2026-11-24）
+
+Steven：“also make sure we have a mechanism which have good logging for future improve opportunity and debug troubleshoot”。详情见 `docs/progress.md` 的“日志”一节。
+
+1. 正常开一局（窗口或 `uv run copilot play`）。看到副驾做了不对的事（采气派错人、拉散太早、该补的没补……），马上在聊天框里打 `!bug` 加一句备注，例如 `!bug 气矿派了 4 个人`。不想打字就只打 `!bug`。
+2. 应该看到：屏幕左上（Save 行下面）白色的 `Marked 3:12 (#1): in the log and the summary` 几秒，语音“记下了”。没反应的话说明聊天没收到，告诉 Claude。
+3. 打完看赛后摘要最后几行：`marks (!bug): N, at these game times in the replay:`，每行是编号、游戏时间和备注。窗口里的摘要一样有。
+4. 去录像里找：“Open run folder”打开这局的文件夹，双击 `replay.SC2Replay`，拖到那个时间。
+5. 把问题告诉 Claude 时，说哪一局（文件夹名）和第几个标记就行。Claude 看 `copilot.log` 的 `[mark #N]` 和 `events.jsonl` 的 `mark` 事件，那里有那一刻的钱、人口、每个基地的农民、副驾接管的单位和原因、存钱、build 的步骤、教练刚说过的话、副驾最近的 20 条指令。
+6. 几局以后跑 `uv run copilot runs --kind play`：最近的局、每个行为被你抢回的比例、出过的错、卡人口的时间、所有的标记。哪个行为抢回比例高、哪个错误反复出现，就是下一步要改的地方。
+7. 出了错（副驾某个行为报错被关掉、整局崩了）：不用截图，`copilot.log` 里有完整的 traceback；开局前就崩了的看 `runs\crash-*.log`。
