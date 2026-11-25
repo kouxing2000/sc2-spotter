@@ -213,3 +213,21 @@ def test_a_missing_echo_says_what_the_target_was() -> None:
     ledger.issue(1, Command(ATTACK_ATTACK, target_tag=700), 100, 10, target_info="ROACH enemy")
     ledger.begin_frame(100 + 8 + PRUNE_SLACK_LOOPS + 1, positions={700: (42.0, 30.0)})
     assert [f["target"] for k, f in events if k == "echo_missing"] == ["ROACH enemy"]
+
+
+def test_drops_for_your_order_on_the_unit_and_a_queen_you_paid_for() -> None:
+    """Round 2 (2026-11-25): auto_join's attack on a zergling you morphed in the same game loop
+    (your order ran first), and a drone against your queen (TRAINQUEEN_QUEEN, which has no
+    "TRAIN_" in its name, was not a spending order)."""
+    from copilot.lease.ledger import SPENDING
+
+    assert AbilityId.TRAINQUEEN_QUEEN.value in SPENDING
+    ledger, _ = make(leased={1, 2})
+    ledger.issue(1, Command.attack_move_to((55.8, 52.2)), 9246, 10, behavior="auto_join")
+    ledger.issue(2, Command(AbilityId.LARVATRAIN_DRONE.value), 5214, 10, behavior="auto_worker")
+    ledger.split(observed(9246, 4124, [1]))  # you morph that zergling (MorphToBaneling)
+    ledger.split(observed(5214, AbilityId.TRAINQUEEN_QUEEN.value, [100]))  # your queen
+    ledger.begin_frame(5214 + 8 + PRUNE_SLACK_LOOPS + 1, positions={})
+    ledger.begin_frame(9246 + 8 + PRUNE_SLACK_LOOPS + 1, positions={})
+    assert ledger.stats.dropped == {"spent": 1, "your_order": 1}
+    assert ledger.stats.echoes_missing == 0

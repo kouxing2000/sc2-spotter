@@ -29,6 +29,7 @@ reminders:
   idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
   worker_idle: 补农民
   bank_minerals: 晶矿多了，花钱
+  bank_minerals_step: "晶矿多了，先{verb}{name}"   # the build is behind on it (deviation 171)
   group_unavailable: 这局没开自动编队，下一局在配置里打开
   behavior_error: "{name}出错了，这局先关掉"
   marked: 记下了   # !bug <note>: the moment is marked (the log and the post-game summary)

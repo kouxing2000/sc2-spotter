@@ -156,6 +156,12 @@ def test_gas_waiting_with_a_gas_building_emptied() -> None:
     d = detectors()
     off = [Observation(t=t, gas_waiting="Stalker", gas_empty=1) for t in range(40)]
     assert run(d, off) == []  # auto_gas not on auto: the player's own doing
+    d = detectors()
+    rising = [
+        Observation(t=t, gas_waiting="Lair", gas_empty=1, gas_auto=True, gas_short=True)
+        for t in range(40)
+    ]
+    assert run(d, rising) == []  # auto_gas calls it short and puts workers back: not a finding
 
 
 def test_a_reminder_the_player_waited_for_that_never_came() -> None:

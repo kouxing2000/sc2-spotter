@@ -140,6 +140,25 @@ class LeaseManager:
         self.cooldown_loops = seconds_to_loops(cfg.cooldown_s)
         self.human_cooldown_loops = seconds_to_loops(cfg.human_cooldown_s)
         self.rejections: Counter[tuple[str, int]] = Counter()
+        # take-backs of one unit in a row (deviation 171): tag -> (how many, loop of the last)
+        self._takebacks: dict[int, tuple[int, int]] = {}
+
+    def human_cooldown(self, tag: int, loop: int) -> int:
+        """Loops a unit you took back stays yours: human_cooldown_s (Steven's 3 s), doubled for
+        each further take-back of it within takeback_window_s of the last (3, 6, 12 s), at most
+        takeback_max_s; takeback_window_s with none starts over (the coordinator's call,
+        round 2, 2026-11-25: a unit taken back 3 times in 30 s, the copilot back after 3 s
+        each time)."""
+        c = self.cfg
+        if not c.takeback_backoff:
+            return self.human_cooldown_loops
+        n, last = self._takebacks.get(tag, (0, -(10**9)))
+        if loop - last > seconds_to_loops(c.takeback_window_s):
+            n = 0
+        n += 1
+        self._takebacks[tag] = (n, loop)
+        longest = max(self.human_cooldown_loops, seconds_to_loops(c.takeback_max_s))
+        return min(self.human_cooldown_loops * 2 ** (n - 1), longest)
 
     # ------------------------------------------------------------ queries
 
@@ -178,7 +197,7 @@ class LeaseManager:
             if tag not in self.leases:
                 continue
             lease = self.leases.pop(tag)
-            self._human_cooldown_until[tag] = snap.loop + self.human_cooldown_loops
+            self._human_cooldown_until[tag] = snap.loop + self.human_cooldown(tag, snap.loop)
             self._cooldown_until.pop(tag, None)
             item = Ended(lease, EndReason.HUMAN_OVERRIDE, snap.loop, None)
             self._emit_release(
@@ -263,8 +282,9 @@ class LeaseManager:
             self._cooldown_until.pop(tag, None)
             self._human_cooldown_until.pop(tag, None)
             self.last_human_loop.pop(tag, None)
+            self._takebacks.pop(tag, None)
         elif reason is EndReason.HUMAN_OVERRIDE:
-            self._human_cooldown_until[tag] = snap.loop + self.human_cooldown_loops
+            self._human_cooldown_until[tag] = snap.loop + self.human_cooldown(tag, snap.loop)
         else:
             self._cooldown_until[tag] = snap.loop + self.cooldown_loops
         item = Ended(lease, reason, snap.loop, sent)

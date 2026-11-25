@@ -349,7 +349,7 @@ def zerg_checks(r: Results, g: AutoGasConfig) -> dict[str, bool]:
         and r.piled_at is not None
         and drops[0] - r.piled_at >= g.watch_s - 2.0,
         "your_take_off_back_when_short": your_take_off_back(r),  # 1 -> 3
-        "steady": _spaced(drops, g.min_change_s) and _spaced(r.up_at, g.min_change_s),
+        "steady": _spaced(drops, g.min_change_s) and _spaced(r.up_at, g.min_change_up_s),
         "your_take_off_put_back": refill_ok(r, g),
     }
 

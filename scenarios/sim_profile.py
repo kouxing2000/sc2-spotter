@@ -26,6 +26,9 @@ class Profile(_Strict):
     reaction_s: tuple[float, float] = (0.8, 2.0)
     apm: int = Field(default=90, ge=1)
     skip_step: float = Field(default=0.0, ge=0.0, le=1.0)
+    # a skipped step is come back to after the coach's line about it (plus the reaction), or
+    # this long at most (round 2, 2026-11-25: a skipped pool was skipped for good)
+    skip_return_s: float = Field(default=45.0, gt=0.0)
     spend_held: float = Field(default=0.0, ge=0.0, le=1.0)
     pull_gas_per_min: float = Field(default=0.0, ge=0.0)
     grab_leased_per_min: float = Field(default=0.0, ge=0.0)

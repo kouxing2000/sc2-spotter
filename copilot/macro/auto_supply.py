@@ -2,12 +2,16 @@
 
 Trigger (all of them): supply_cap < 200; minerals >= `min_minerals` (100); a placement is known;
 and, by phase:
-  - the opening (supply_cap below `late_from_cap`, 31): the old rule. One depot at a time,
-    when supply_left <= `early_supply_left` (3).
+  - the opening (supply_cap below `late_from_cap`, 31, before it first got there: a cap
+    that drops back after losses is not the opening, deviation 171): the old rule. One
+    depot at a time, when supply_left <= `early_supply_left` (3).
   - after it: fewer than `max_depots` (3) on the way, and
         supply_left + depot_supply x (on the way) <= max(late_supply_left, rate x lead_s + margin)
     i.e. at the rate seen, keep `margin` (2) free when a depot ordered now would land
     (`lead_s` 25 s: 21 s to build plus walking). Every depot on the way lands before that.
+    Supply below what is used (supply buildings lost): as many on the way as the deficit plus
+    that need, more than max_depots if it takes more (round 2, 2026-11-25: pylons killed,
+    36/46 -> 29/23 with 5000 banked, one pylon at a time).
 rate is how fast supply_used rose: the larger of the last `rate_window_s` (30 s) and its last
 third (10 s), so a jump in production counts at once; and, with `production_rate`, at least the
 supply a second the production buildings take while they keep making what they make now
@@ -99,6 +103,7 @@ class AutoSupply(MacroBase):
         self.placement_wanted = False
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
         self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
+        self._past_opening = False  # the cap once reached late_from_cap
         self._history_loop = -1
         # the pipeline: Coach.production_rate (supply a second the production takes)
         self.production: Callable[[Snapshot], float] | None = None
@@ -134,7 +139,8 @@ class AutoSupply(MacroBase):
         in_hand = snap.supply_left + s.depot_supply * coming
         now = (
             s.urgent_hold
-            and s.late_from_cap <= snap.supply_cap < 200  # not the opening (see the docstring)
+            and not self.opening(snap)  # see the docstring
+            and 0 < snap.supply_cap < 200
             and snap.supply_cap + s.depot_supply * coming < 200
             and in_hand < self.rate(snap) * self.lead()
         )
@@ -158,8 +164,15 @@ class AutoSupply(MacroBase):
             self.urgent_now = self.urgent(snap)
         return self.urgent_now
 
+    def opening(self, snap: Snapshot) -> bool:
+        """Below late_from_cap and never past it: a cap that drops back (supply buildings
+        killed) is not the opening again."""
+        if snap.supply_cap >= self.supply.late_from_cap:
+            self._past_opening = True
+        return not self._past_opening
+
     def threshold(self, snap: Snapshot) -> int:
-        if snap.supply_cap < self.supply.late_from_cap:
+        if self.opening(snap):
             return self.supply.early_supply_left
         return self.supply.late_supply_left
 
@@ -226,8 +239,11 @@ class AutoSupply(MacroBase):
             return False
         rate_ahead = self.ahead(snap)  # also keeps the rate history going in the opening
         coming = self.on_the_way(snap)
-        opening = snap.supply_cap < s.late_from_cap
-        if coming >= (1 if opening else s.max_depots):
+        opening = self.opening(snap)
+        most = s.max_depots
+        if snap.supply_left < 0:  # supply buildings lost: the deficit and the need, at once
+            most = max(most, math.ceil((rate_ahead - snap.supply_left) / s.depot_supply))
+        if coming >= (1 if opening else most):
             return False
         if snap.supply_cap + s.depot_supply * coming >= 200:
             return False

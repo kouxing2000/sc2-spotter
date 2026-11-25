@@ -23,6 +23,11 @@ lease:
   max_fraction: 0.4
   cooldown_s: 1.0
   human_cooldown_s: 3.0
+  # taken back again within takeback_window_s: the cooldown doubles (3, 6, 12 s), at most
+  # takeback_max_s; none for takeback_window_s: back to 3 s (deviation 171)
+  takeback_backoff: true
+  takeback_window_s: 30.0
+  takeback_max_s: 12.0
   # Window for matching the bot's own commands when they echo back in observation actions.
   # S3: the echo carried the very loop the bot sent at; realtime can add a loop or two.
   ledger_match_loops: 8
@@ -296,6 +301,7 @@ macro:
     bank_low: 150
     minerals_short: 400
     min_change_s: 15.0
+    min_change_up_s: 5.0       # one more while gas is short this often (not within min_change_s of one less)
     short_hold_s: 5.0
     window_s: 75.0             # the build hint: its next window_s of gas
     margin: 50

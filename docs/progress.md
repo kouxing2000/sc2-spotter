@@ -3663,3 +3663,57 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 **还没做的**
 - 我方单位在低地挨高地上看不见的远程单位打的时候，kite 现在不管（low_hp_retreat 照旧管快死的）。要不要让副驾把它们往后拉、或者提醒“高地上有人打你”，是另一个行为，等 Steven 定。
 - 第一轮里 auto_repair 修飞着的医疗运输机没回声的 2 条，目标是自己的单位，不是这个原因，没查。
+
+## 第二轮模拟测试找到的问题（2026-11-25 凌晨）
+
+主会话在 try-all（538ce82：含 f9aa72a 和神族的 kite 修正 51cff0b）上跑了第二轮 27 局 simtest（每个 build，Medium 和 Hard，各种电脑打法，sloppy 和 remind），都跑完没有错误，13 个标记。Steven 睡觉前说："if necessary, after mege, do more round of integration test, make sure you capture most of those serious bugs"，"no need ask for my confirm for those you can decide, so don't let ask block you"。下面第 2、6 条是主会话（协调的会话）按这句话定的。这个分支先 fast-forward 到 538ce82。
+
+**1. 模拟玩家：sloppy 跳过的 build 步骤再也不回来**
+- z-zvtbane（sloppy，对空军）跳过了血池：build 卡在 3/29 步，女王和跳虫“放弃（没有能造的）”，部队 0，35/44 人口存了 8000 矿 4 分钟。p-blinkcolossus 一样（6:00 存 4800+）。这样的局什么都测不到。
+- 改了（`scenarios/simtest.py`）：跳过的步骤记下来；教练说到这一步的话（`Coach.line_steps`：落后了、先造…、下一步…）以后，过一个反应时间回去做；最多 `skip_return_s`（45 秒，`config/simtest.yaml` 的 profile）以后也回去。这期间已经有了（副驾造的、后面的步骤造的）就不管了。报告里多了“came back to N”。
+
+**2. 教练：卡住的步骤**（主会话定的）
+- 那局虫族教练说了“下一步：血池”、一次“落后了：血池”（build_behind 的 `max_repeats` 1，Steven 的“两次就够了”），之后 6 分钟只说“晶矿多了，花钱”（8 次）。
+- 主会话定：落后的提示照 Steven 的规矩，但“晶矿多了”在 build 落后、这一步现在能做时说花在哪：“晶矿多了，先造血池”，带这一步的快捷键（`[B S]`）。`config/messages.zh.yaml` 的 `bank_minerals_step`；不落后、或者这一步现在做不了时还是“晶矿多了，花钱”。
+
+**3. 等气时气矿空着（z-zvtroach 5:59，虫穴等了 15 秒，一个抽气房没人）**
+- 查了：采气计划把虫穴算作“等气”（build 的这一步到时间了、矿够气不够）。慢在补回去：之前气堆着、矿不够，计划减到了 1 个；虫穴开始等气以后，一次加一个、15 秒一次，那个被减到 0 的抽气房一直空着。虫族的工蜂按 `gas_count`（计划的数）算抽气房，计划加上去工蜂就跟着造，这一块没问题。
+- 改了：气不够时一次加一个、`min_change_up_s`（5 秒）一次；减还是 15 秒一次，加离上一次减也要 15 秒（不会来回晃）。`scenario gas_plan` 的 `steady` 检查跟着改。
+- 重跑时还有一次标记（5:56），那时计划已经在加（8 个在采气，正在补），只是先补满的那个、被减到 0 的那个排在后面。检测器改成：auto_gas 说“气不够”、在往回补的时候不算；它不觉得气不够还空着才算。重跑后没有标记。
+
+**4. 补给建筑被打掉以后人口比用的还少（p-blinkcolossus 6:26 在 31、6:57 在 23）**
+- 原因：水晶塔被打掉，36/46 → 36/31 → 29/23。auto_supply 把上限在 31（`late_from_cap`）以下当成开局，开局一次只造一个。这时还在被打（派去造水晶塔的探机死了 8 次）。
+- 改了：开局只到上限第一次到 `late_from_cap` 为止（`AutoSupply.opening`）；之后掉回去也不是开局。auto_supply 的开局规则、神族开局存钱、虫族的“幼虫少时早补王虫”、教练的 supply_soon、急的存钱（偏差 170 的“开局不算急”）都按这个。人口比用的还少时，在路上的可以超过 `max_depots`：缺的加上平常要的（`ceil((要的 − 剩的) / 8)`）一起下，位置照旧一个一个找、找过的不再给。
+- 没改：派去造的探机在敌人旁边死掉。要避开敌人选位置是另一件事。
+
+**5. remind 模式卡人口（t-tvz211，Medium，补人口 / 补农民 / 采气在 remind，7:47 在 69 卡了 8 秒）**
+- 查了：“快卡人口了”在卡人口前 16.5 秒说的（够 G3 的 5 秒），玩家 1.5 秒后就下了补给站；可那是剩 6 个的时候，人口 0.4 一秒地涨，补给站要 24 秒，来不及。
+- 改了：remind 模式的 supply_soon 过了开局以后用 auto_supply 的“往前看”（涨得多快 × 25 秒 + 2，至少 6；`Coach.supply_ahead`，管线给的），0.4 一秒时剩 12 个就说。重跑：卡人口 9.6 → 0 秒。
+
+**6. 反复抢回（p-robo，3:14，一个单位 30 秒内被抢回 3 次）**（主会话定的）
+- 主会话定：同一个单位反复被你抢回，冷却翻倍：30 秒内每多抢回一次，3 → 6 → 12 秒（最多 `takeback_max_s` 12 秒）；30 秒没再抢回就回到 3 秒。Steven 的基础 3 秒不变（`human_cooldown_s`）。配置 `lease.takeback_backoff: true`、`takeback_window_s: 30.0`、`takeback_max_s: 12.0`。按单位算（冷却本来就按单位，不分行为）。
+
+**7. 零星的没回声**
+- low_hp_retreat 两次（p-3gatestalker 7:50、t-211 6:56）、effect_dodge 一次（z-pool 5:33）：都是同一步里看到玩家的编队指令、副驾重新下自己的移动（re-assert）。单位手里已经是副驾那条移动了（副驾的指令在玩家的后面执行，盖过了），可 sink 的“同样的指令”比点是精确比的：游戏存的点是 float32，我们算出来的不是，所以从来对不上，同样的指令又发了一遍，游戏不执行也没回声。改了：比点差在 0.001 以内就算同样的（`FLOAT32_SLACK`），不再发。
+- auto_join 一次（z-hgp 6:53）：玩家在同一个 game loop 把这只跳虫变毒爆虫（4124），玩家的先执行。账本多了一种“被丢掉”的原因 `your_order`：同一个单位、同几个 game loop 里有玩家的指令。
+- auto_worker 一次（z-pool 3:53）：同一个 game loop 玩家造了女王。应该算 `spent`，可账本的花钱指令按名字找“TRAIN_”，`TRAINQUEEN_QUEEN` 没有下划线。改成“TRAIN”：多了女王、母舰、母舰核心、折跃的使徒。
+- kite 的没回声：神族会话的 51cff0b 查清了（打的是看不见的敌人），不在这里。
+
+**`gas_plan` 的虫族 `fewer_one_at_a_time` 偶尔失败**：这里跑了一次，过了；没看到原因，没改。
+
+171. **第二轮的几件事**：教练在 build 落后时“晶矿多了”说先造什么（主会话定）；采气计划加得比减快（5 秒一次）；开局只到上限第一次到 `late_from_cap`，人口比用的少时按缺的一起补；remind 的 supply_soon 用往前看；反复抢回时冷却翻倍（主会话定）；sink 比点留 float32 的余量；账本多了 `your_order`，花钱的指令包括女王。新配置：`macro.auto_gas.min_change_up_s`、`lease.takeback_backoff`、`takeback_window_s`、`takeback_max_s`。模拟玩家会回到跳过的步骤（`skip_return_s`）。
+
+**改之前和改之后**（同样的种子：第二轮主会话跑的，和这个分支重跑的）
+
+| 局 | 第二轮 | 这次 |
+| --- | --- | --- |
+| t-tvz211（Medium，remind） | 7:47 supply_blocked；卡人口 9.6 秒 | 没有标记；卡人口 0 秒 |
+| p-blinkcolossus（Medium，sloppy） | 6:26、6:57 supply_blocked；卡人口 58.9 秒；build 4 步；部队 1；输了；平均存 2543 矿 | 没有标记；卡人口 4.7 秒；build 11 步（跳过 6 步，都回去做了）；部队 43；平局；平均存 1022 矿 |
+| p-robo（Hard） | 3:14 tug_of_war | 没有标记 |
+| z-zvtbane（Medium 对空军，sloppy） | 7:24 supply_blocked；build 2 步；部队 0；平均存 3234 矿 | 没有标记；build 18 步（跳过 5 步，回去 1 步）；部队 56；赢了；平均存 303 矿 |
+| z-zvtroach（Medium） | 5:59 gas_wait_empty | 5:56 gas_wait_empty（检测器改之前），改了检测器再跑一次：没有标记 |
+
+**检查**
+- 单测：`tests/test_coach_makers.py`（落后时“晶矿多了，先造血池 [B S]”，不落后时照旧）；`tests/test_gas_plan.py`（等气时 5 秒加一个，比 15 秒快）；`tests/test_supply_ahead.py`（上限掉回 31 以下不是开局；人口比用的少时超过 max_depots；remind 的 supply_soon 剩 10 个时就说）；`tests/test_lease_manager.py`（3、6、12 秒、到顶，30 秒后回到 3 秒，按单位，关掉时一直 3 秒）；`tests/test_echo_accounting.py`（float32 的点算同样的指令）；`tests/test_ledger.py`（`your_order`、女王算花钱）；`tests/test_simtest.py`（auto_gas 在补的时候不标 gas_wait_empty）。
+- 游戏里：上面 5 局重跑（都跑完，墙钟 96–115 秒）；`scenario gas_plan` 虫族、人族 PASS（111 秒）；`scenario coach_steps` PASS（34 秒）；`scenario drain` 人族、虫族、神族 PASS（31、32、32 秒）；`scenario money` 神族、人族 PASS（43 秒）；快速 autotest 每个种族一局 PASS，refused 0、缺回声 0（人族 54 秒、神族 42 秒、虫族 62 秒墙钟）。
+- ruff、mypy 通过；pytest 1179 个，46 秒。

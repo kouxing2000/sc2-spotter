@@ -184,3 +184,34 @@ def test_a_line_for_a_run_of_one_item_records_exactly_its_steps(tmp_path: Path) 
     assert runs, said(out)
     assert coach.line_steps[runs[0].said] == (1, 2)  # not the first gateway's step 0
     assert coach.still_true(runs[0])
+
+
+def test_minerals_piling_up_while_behind_say_what_to_spend_on(tmp_path: Path) -> None:
+    """Round 2 (2026-11-25, deviation 171): a Zerg game sat 6 minutes on a pool it never
+    built; build_behind said it once (Steven: "两次就够了"), then only "晶矿多了, 花钱". The
+    bank line now names the behind step and its keys, while it can be done."""
+    from dataclasses import replace
+
+    from test_coach_steps import snap
+
+    build = write_build(
+        tmp_path, "zerg", "  - { time: '0:10', item: SPAWNINGPOOL, say: 血池, label: Pool }\n"
+    )
+    coach = coach_for("zerg", build)
+    hatch = building(10, "HATCHERY")
+    out = []
+    t = 0.0
+    while t < 60.0:
+        out += coach.step(replace(snap([hatch], t), minerals=800))
+        t += 0.5
+    bank = [r for r in out if r.rule == "bank_minerals"]
+    assert bank[0].text == "晶矿多了，花钱"  # not behind yet (due 0:10, behind from 0:25)
+    assert bank[-1].text == "晶矿多了，先造血池"  # behind: what to spend on
+    assert bank[-1].keys == coach.hotkeys.get("SPAWNINGPOOL") and bank[-1].steps == (0,)
+    calm = coach_for("zerg", build)  # not behind yet: the plain line
+    out = []
+    t = 0.0
+    while t < 16.0:
+        out += calm.step(replace(snap([hatch], t), minerals=800))
+        t += 0.5
+    assert [r.text for r in out if r.rule == "bank_minerals"] == ["晶矿多了，花钱"]

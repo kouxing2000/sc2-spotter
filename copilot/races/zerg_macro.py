@@ -258,7 +258,8 @@ class LarvaOverlords(AutoSupply):
         if super().needed(snap):
             return True
         c, s = self.early_cfg, self.supply
-        if not c.enabled or not s.late_from_cap <= snap.supply_cap < 200 or not self.scarce(snap):
+        late = not self.opening(snap) and snap.supply_cap < 200
+        if not c.enabled or not late or not self.scarce(snap):
             return False
         coming = self.on_the_way(snap)
         if coming >= s.max_depots or snap.supply_cap + s.depot_supply * coming >= 200:

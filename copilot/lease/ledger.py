@@ -26,6 +26,8 @@ Commands that never echo, and are not counted as missing (Steven's game 2026-11-
                  against your orbital upgrade, the probe against your assimilator)
     target_gone  an order on a unit that died, or is out of sight, by then (kite's attack on a
                  drone that just died)
+    your_order   one of the human's on the same unit in the same game loops (it runs first:
+                 the human morphed the zergling auto_join had just sent; round 2, 2026-11-25)
     target_unseen  an order on an enemy unit standing where we had no vision when it was sent
                  (Snapshot.enemy_unseen: a roach shooting down from high ground is in the
                  observation, but SC2 turns an attack on it into an attack on a point, with no
@@ -54,6 +56,8 @@ if TYPE_CHECKING:
 
 # Echo target points come back as float32; anything closer than this is the same point.
 ECHO_POINT_TOLERANCE = 0.05
+# A unit's order point is float32 too: closer than this is the order it already has
+FLOAT32_SLACK = 1e-3
 # An echo naming its target by another tag, standing where the recorded target stood: the same
 # target seen anew (a mineral field that was a snapshot, out of vision, gets a new tag when
 # seen; Protoss session 2026-11-23: three balancing gathers read as human commands).
@@ -74,15 +78,17 @@ LOST_KEPT = 64
 SAME_ORDER: Literal["same_order"] = "same_order"
 SendResult = bool | Literal["same_order"]
 
-# Orders that cost money (rule 3: burnysc2's names): build, train (warp-ins and larva too),
-# research, upgrade-to and morph. auto_supply's money hold and the ledger's "spent" drops.
+# Orders that cost money (rule 3: burnysc2's names): build, train (warp-ins, larva, queens and
+# the mothership too: TRAINQUEEN_QUEEN has no "TRAIN_", round 2), research, upgrade-to and morph.
+# auto_supply's money hold and the ledger's "spent" drops.
 SPENDING = frozenset(
     a.value
     for a in AbilityId
-    if any(k in a.name for k in ("BUILD_", "TRAIN_", "RESEARCH_", "UPGRADETO", "MORPH"))
+    if any(k in a.name for k in ("BUILD_", "TRAIN", "RESEARCH_", "UPGRADETO", "MORPH"))
 )
 DROP_SPENT = "spent"
 DROP_TARGET_GONE = "target_gone"
+DROP_YOUR_ORDER = "your_order"
 DROP_TARGET_UNSEEN = "target_unseen"
 
 
@@ -150,6 +156,7 @@ class CommandLedger:
         self._blocked: set[int] = set()
         self._spent: deque[int] = deque()  # game loops of the human's spending orders
         self._gone: dict[int, int] = {}  # unit tag -> loop it was seen dead
+        self._human_on: dict[int, list[int]] = {}  # unit tag -> game loops of the human's orders
         self._unseen: frozenset[int] = frozenset()  # enemy units out of our vision this frame
         self._lost: deque[IssuedCommand] = deque(maxlen=LOST_KEPT)  # never carried out
         self.stats = LedgerStats()
@@ -172,6 +179,11 @@ class CommandLedger:
         self._gone = {t: at for t, at in self._gone.items() if loop - at <= 2 * window}
         while self._spent and loop - self._spent[0] > 2 * window:
             self._spent.popleft()
+        self._human_on = {
+            t: kept
+            for t, at in self._human_on.items()
+            if (kept := [a for a in at if loop - a <= 2 * window])
+        }
         keep = []
         for record in self._pending:
             if loop - record.loop <= window:
@@ -231,6 +243,10 @@ class CommandLedger:
             return DROP_TARGET_GONE
         if record.target_unseen:
             return DROP_TARGET_UNSEEN
+        if any(
+            -2 <= at - record.loop <= self.match_loops for at in self._human_on.get(record.tag, ())
+        ):
+            return DROP_YOUR_ORDER
         return None
 
     def note_errors(self, errors: Iterable[ObservedError], loop: int) -> None:
@@ -344,6 +360,8 @@ class CommandLedger:
                 self.stats.echo_loop_delta[observed.game_loop - record.loop] += 1
         if human and observed.ability_id in SPENDING:
             self._spent.append(observed.game_loop)  # the human spent then (DROP_SPENT)
+        for tag in human:
+            self._human_on.setdefault(tag, []).append(observed.game_loop)  # DROP_YOUR_ORDER
         return human, echo
 
     def split_toggle(self, observed: ObservedToggle) -> tuple[set[int], set[int]]:
@@ -465,8 +483,11 @@ class BurnySink:
         if command.target_tag is not None:
             return bool(current.target_unit_tag == command.target_tag)
         if command.target_point is not None and current.HasField("target_world_space_pos"):
+            # the game keeps the point as float32: an exact test never matched a point we had
+            # computed, so a re-asserted move the unit already had was sent again, and the game
+            # dropped it without an echo (round 2, 2026-11-25: low_hp_retreat, effect_dodge)
             p = current.target_world_space_pos
-            return bool(p.x == command.target_point[0] and p.y == command.target_point[1])
+            return distance((p.x, p.y), command.target_point) <= FLOAT32_SLACK
         return False
 
     def send_ui(self, actions: list[GroupAction]) -> bool:

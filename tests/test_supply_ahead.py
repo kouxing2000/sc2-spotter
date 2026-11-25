@@ -80,3 +80,45 @@ def test_auto_supply_looks_ahead_at_the_production(tmp_path: Path) -> None:
     plain = AutoSupply(off.macro.auto_supply, TERRAN)
     plain.production = coach.production_rate  # type: ignore[attr-defined]
     assert plain.rate(snap) == 0.0 and not plain.needed(snap)
+
+
+def test_a_cap_dropping_back_after_losses_is_not_the_opening() -> None:
+    """Round 2 (2026-11-25, deviation 171): pylons killed, 36/46 -> 29/23, and auto_supply,
+    calling a cap below late_from_cap the opening, built one at a time with 5000 banked."""
+    s = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    own = [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True)]
+    assert s.opening(supply_snap(left=2, cap=15, own=own))  # a new game: the opening
+    s.needed(supply_snap(left=10, cap=46, own=own))  # the cap got past 31 once
+    assert not s.opening(supply_snap(left=-6, cap=23, own=own))
+
+
+def test_supply_lost_below_used_orders_the_deficit_at_once() -> None:
+    s = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    own = [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True)]
+    s.needed(supply_snap(left=10, cap=46, own=own))
+    walking = [
+        unit(10 + i, "SCV", is_constructing=True, orders=(OrderView(DEPOT, (30.0 + i, 40.0)),))
+        for i in range(3)
+    ]  # three depots on the way (max_depots)
+    lost = supply_snap(left=-20, cap=31, own=[*own, *walking])  # 51/31
+    assert s.on_the_way(lost) == 3
+    assert s.needed(lost)  # -20 + 24 < the need: a fourth, past max_depots
+    fine = supply_snap(left=4, cap=31, own=[*own, *walking])
+    assert not s.needed(fine)  # not below used: max_depots as before
+
+
+def test_remind_modes_supply_soon_comes_in_time_at_the_rate(tmp_path: Path) -> None:
+    """Round 2 (2026-11-25, deviation 171): with supply on remind, "快卡人口了" came at 6 left
+    while supply rose 0.4 a second; the player's depot was too late, blocked 8 s. The coach's
+    threshold is now auto_supply's look ahead after the opening."""
+    from fakes import snapshot
+
+    build = write_build(tmp_path, "terran", "  - { time: '9:00', item: MARINE, say: x }\n")
+    coach = coach_for("terran", build)
+    ten_left = snapshot([], supply=(59, 69), time=420.0)
+    assert coach._supply_soon(ten_left) is None  # 10 > 6: not yet, as before
+    coach.supply_ahead = lambda s: 12  # 0.4 a second x 25 s + 2
+    coach.supply_opening = lambda s: False
+    assert coach._supply_soon(ten_left) is not None  # in time for a depot
+    coach.supply_opening = lambda s: True  # the opening: its own 3
+    assert coach._supply_soon(ten_left) is None

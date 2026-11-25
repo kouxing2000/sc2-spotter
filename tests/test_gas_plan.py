@@ -203,7 +203,9 @@ def test_no_pile_up_when_spent_minerals_plenty_or_the_build_wants_it() -> None:
 
 def test_gas_waiting_puts_one_back_at_a_time() -> None:
     """Steven: "如果发现气矿总是不够用的, 就多拖": after a pile-up took them all off, something
-    waits on gas: one more each min_change_s, back to 3."""
+    waits on gas: one more each min_change_up_s (5 s; round 2, 2026-11-25: a Lair waited with
+    an extractor empty at one a 15 s), back to 3; the first not within min_change_s of the
+    last one taken off."""
     game = filled()
     auto = auto_gas(game)
     game.vespene, game.minerals = GAS.bank_high + 100, 50
@@ -213,7 +215,9 @@ def test_gas_waiting_puts_one_back_at_a_time() -> None:
     game.vespene = 10
     changes = targets(game, 3 * GAS.min_change_s + 15.0)
     assert [n for _, n in changes] == [0, 1, 2, 3]
-    assert all(b - a >= GAS.min_change_s - 1.0 for (a, _), (b, _) in pairwise(changes[1:]))
+    ups = [a for a, _ in changes[1:]]
+    assert all(b - a >= GAS.min_change_up_s - 1.0 for a, b in pairwise(ups))
+    assert ups[-1] - ups[0] < 2 * GAS.min_change_s  # faster than one a min_change_s
     assert auto.gas_short and len(gas_orders(game)) == 6
 
 

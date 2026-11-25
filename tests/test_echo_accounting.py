@@ -130,6 +130,13 @@ def test_same_order_is_what_prevent_double_actions_drops() -> None:
     assert not sink._same_order(marine, Command(AbilityId.STOP_STOP.value))  # no target
     sink, idle = sink_for([])
     assert not sink._same_order(idle, Command(MOVE, (31.5, 40.25)))
+    # round 2 (2026-11-25): the order's point is float32; the point we computed is not, and
+    # an exact test sent a re-asserted move the unit already had (the game dropped it, no echo)
+    computed = (39.312999157221114, 48.03314386374769)
+    stored = common_pb2.Point(x=computed[0], y=computed[1])  # rounded to float32
+    assert stored.x != computed[0]
+    sink, retreating = sink_for([raw_pb2.UnitOrder(ability_id=MOVE, target_world_space_pos=stored)])
+    assert sink._same_order(retreating, Command(MOVE, computed))
 
 
 def test_the_bot_keeps_what_sc2_refused_when_the_actions_arrived() -> None:

@@ -19,7 +19,8 @@ tested without SC2 (tests/test_simtest.py).
   base_imbalance     a base over its ideal by more than base_slack while another has
                      base_room or more, for base_s
   gas_wait_empty     something waits on gas for gas_wait_empty_s with a gas building emptied
-                     (auto_gas on auto)
+                     (auto_gas on auto) while auto_gas does not call gas short (it is not
+                     putting workers back; round 2, 2026-11-25: 8 on gas and rising at the mark)
   reminder_missing   a remind-mode line the player waits for (supply, workers, idle workers)
                      not said since the need began, reminder_wait_s after it was due (a line
                      said before the player's own "due" counts: the coach's worker_idle
@@ -64,6 +65,7 @@ class Observation:
     gas_waiting: str | None = None  # what waits on gas (Coach.gas_wait)
     gas_empty: int = 0  # finished gas buildings with no worker
     gas_auto: bool = False  # auto_gas on auto
+    gas_short: bool = False  # auto_gas calls gas short (it puts workers back)
     # remind mode: what the player waits to hear about (rule -> (need began, due))
     expected: dict[str, tuple[float, float]] = field(default_factory=dict)
     said: list[str] = field(default_factory=list)  # every coach rule spoken this step
@@ -207,7 +209,9 @@ class Detectors:
         return []
 
     def _gas(self, o: Observation) -> list[tuple[str, str]]:
-        waiting = o.gas_auto and o.gas_waiting is not None and o.gas_empty > 0
+        waiting = (
+            o.gas_auto and o.gas_waiting is not None and o.gas_empty > 0 and not o.gas_short
+        )
         if not waiting:
             self._gas_since, self._gas_marked = None, False
             return []

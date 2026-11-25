@@ -169,6 +169,9 @@ class Coach:
         # a build line as said (words and keys) -> its steps, the last LINE_STEPS_KEPT: for the
         # test rig, which hears the words only (simtest's stale_line; deviation 169)
         self.line_steps: dict[str, tuple[int, ...]] = {}
+        # the pipeline: auto_supply's look ahead and its opening (supply_soon, deviation 171)
+        self.supply_ahead: Callable[[Snapshot], int] | None = None
+        self.supply_opening: Callable[[Snapshot], bool] | None = None
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
         self._money_said: dict[int, tuple[int, float]] = {}  # occasion -> (lines, last said)
@@ -370,8 +373,20 @@ class Coach:
         return None
 
     def supply_threshold(self, snap: Snapshot) -> int:
+        """supply_soon's: early_supply_left in the opening, late_supply_left after it; after
+        it also auto_supply's look ahead (`supply_ahead`, the pipeline gives it: the rate x
+        the lead + margin), so the line comes in time for a depot at that rate (round 2,
+        2026-11-25: said at 6 left while supply rose 0.4 a second, blocked 8 s; deviation
+        171). The opening ends for good once the cap got there (`supply_opening`)."""
         c = self.cfg.supply_soon
-        return c.late_supply_left if snap.supply_cap >= c.late_from_cap else c.early_supply_left
+        if self.supply_opening is not None:
+            opening = self.supply_opening(snap)
+        else:
+            opening = snap.supply_cap < c.late_from_cap
+        if opening:
+            return c.early_supply_left
+        ahead = self.supply_ahead(snap) if self.supply_ahead is not None else 0
+        return max(c.late_supply_left, ahead)
 
     def provider_on_the_way(self, snap: Snapshot) -> bool:
         creation = {
@@ -496,10 +511,30 @@ class Coach:
         return self.messages.reminder("worker_idle"), self.hotkeys.get(worker)
 
     def _bank_minerals(self, snap: Snapshot) -> Line | None:
+        """Minerals piling up: "晶矿多了, 花钱"; while the build is behind on a step that can
+        be done now, what to spend on: "晶矿多了, 先造血池" with its keys (the coordinator's
+        call, deviation 171: build_behind stays at Steven's "两次就够了"; a Zerg game sat 6
+        minutes on a skipped pool with only "晶矿多了, 花钱" said)."""
         since = self._bank_since
-        if since is not None and snap.time - since >= self.cfg.bank_minerals.for_s:
-            return self.messages.reminder("bank_minerals"), None
-        return None
+        if since is None or snap.time - since < self.cfg.bank_minerals.for_s:
+            return None
+        status = self.status
+        step = status.current if status is not None else None
+        if (
+            step is not None
+            and status is not None
+            and self.behind_for_s(status, snap) > self.cfg.build_behind.behind_s
+            and self.waiting_for(step, snap) is None
+        ):
+            run = self.same_run(step)
+            verb = self.messages.reminder("verb_upgrade" if step.kind == "upgrade" else "verb_unit")
+            text = self.messages.reminder("bank_minerals_step").format(
+                verb=verb, name=self.words(run)
+            )
+            self._shown["bank_minerals"] = self._other_keys(step, snap)
+            self._about["bank_minerals"] = tuple(st.index for st in run)
+            return text, self.hotkeys.get(step.item)
+        return self.messages.reminder("bank_minerals"), None
 
     def _energy_ready(self, snap: Snapshot) -> Line | None:
         casters = self.settings.casters

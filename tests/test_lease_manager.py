@@ -394,3 +394,25 @@ def test_human_override_ends_only_leased_units_and_notes_all() -> None:
     assert m.last_human_loop == {1: 104, 2: 104}
     assert m.state(2, 105) is TagState.FREE  # commanding a free unit is not a takeover
     assert sink.sent == []
+
+
+def test_a_unit_taken_back_again_and_again_stays_yours_longer() -> None:
+    """Round 2 (2026-11-25, deviation 171, the coordinator's call): a unit taken back 3 times
+    in 30 s, the copilot back each time after 3 s. Each take-back within takeback_window_s
+    doubles the cooldown (3, 6, 12 s, at most takeback_max_s); a quiet window starts over."""
+    from fakes import config as make_config
+
+    from copilot.config import seconds_to_loops
+    from copilot.lease.manager import LeaseManager
+
+    cfg = make_config()
+    m = LeaseManager(cfg.lease)
+    base = seconds_to_loops(cfg.lease.human_cooldown_s)
+    longest = seconds_to_loops(cfg.lease.takeback_max_s)
+    got = [m.human_cooldown(1, loop) for loop in (100, 300, 500, 700)]
+    assert got == [base, 2 * base, 4 * base, longest]  # 3, 6, 12 s, then the cap
+    quiet = 700 + seconds_to_loops(cfg.lease.takeback_window_s) + 1
+    assert m.human_cooldown(1, quiet) == base  # a quiet window: Steven's 3 s again
+    assert m.human_cooldown(2, 100) == base  # per unit
+    off = LeaseManager(make_config({"lease": {"takeback_backoff": False}}).lease)
+    assert [off.human_cooldown(1, loop) for loop in (100, 300, 500)] == [base] * 3

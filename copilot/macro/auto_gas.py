@@ -47,7 +47,10 @@ PLAN_S over the last `watch_s`:
     the build's next `window_s` wants more gas than the bank has (Coach.gas_soon: a hint only)
   - neither: as it is; a gas building you took workers off stays so, one you put one on is
     not lowered for human_hold_s
-One change at most every `min_change_s`. With nothing to watch (no build step and no army mix
+One change at most every `min_change_s`; one more (gas short) every `min_change_up_s` (5 s),
+but not within min_change_s of taking one off, so a flapping signal changes nothing faster
+(simtest round 2, 2026-11-25: a Lair waited on gas 15 s with an extractor empty while the
+plan put one back every 15 s; deviation 171). With nothing to watch (no build step and no army mix
 unit that costs gas): workers_per_gas each, one less each time while the bank piles up, one
 more below `bank_low`; your take-off holds human_hold_s as before. auto_worker counts the gas
 buildings at these targets (no worker trained for a gas place left empty on purpose). remind
@@ -130,6 +133,8 @@ class AutoGas(MacroBase):
         self.before: dict[int, int] = {}  # gas building -> its target before you took one off
         self._seen: deque[tuple[float, int, bool]] = deque()  # (time, bank, something waited)
         self._changed_at = -(10**9)  # loop of the plan's last change
+        self._up_at = -(10**9)  # loop of its last one more
+        self._down_at = -(10**9)  # loop of its last one less
         self.target: dict[int, int] = {}  # gas building -> workers wanted on it
         self.lowered_at: dict[int, int] = {}  # gas building -> loop its target last went down
         self.took_at: dict[int, int] = {}  # gas building -> loop you last took a worker off it
@@ -144,6 +149,7 @@ class AutoGas(MacroBase):
         self._supply: deque[tuple[float, float]] = deque()  # (game seconds, supply used)
         self.plan_loops = seconds_to_loops(PLAN_S)
         self.change_loops = seconds_to_loops(cfg.min_change_s)
+        self.up_loops = seconds_to_loops(cfg.min_change_up_s)
         self.short_hold_loops = seconds_to_loops(cfg.short_hold_s)
 
     # ------------------------------------------------------------ the human
@@ -296,11 +302,13 @@ class AutoGas(MacroBase):
         self.soon = soon = self.demand(snap, c.window_s, supply_rate) if self.demand else None
         coming = soon is not None and soon.gas > 0 and bank < soon.gas + c.margin
         self.gas_short, self.gas_plenty = short, piling and not coming
-        may = snap.loop - self._changed_at >= self.change_loops
-        if may and (
-            (short and self._up(sites, caps)) or (self.gas_plenty and self._down(snap, sites))
-        ):
-            self._changed_at = snap.loop
+        loop = snap.loop
+        may_up = loop - self._up_at >= self.up_loops and loop - self._down_at >= self.change_loops
+        may_down = loop - self._changed_at >= self.change_loops
+        if short and may_up and self._up(sites, caps):
+            self._changed_at = self._up_at = loop
+        elif self.gas_plenty and may_down and self._down(snap, sites):
+            self._changed_at = self._down_at = loop
         wanted = sum(self.target.values())
         why = ", short" if short else ", piling up" if self.gas_plenty else ""
         self.screen = (

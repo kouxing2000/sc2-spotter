@@ -103,7 +103,7 @@ class ProtossSupply(AutoSupply):
         s = self.supply
         return (
             self.save_supply_left > 0
-            and snap.supply_cap < s.late_from_cap
+            and self.opening(snap)
             and snap.supply_left <= self.save_supply_left
             and self.budget.left(snap, self.id)[0] < s.min_minerals
             and self.needed(snap)

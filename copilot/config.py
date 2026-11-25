@@ -122,6 +122,11 @@ class LeaseConfig(_Strict):
     max_fraction: float = Field(default=0.4, ge=0.0, le=1.0)
     cooldown_s: float = Field(default=1.0, ge=0.0)
     human_cooldown_s: float = Field(default=3.0, ge=0.0)
+    # a unit taken back again within takeback_window_s: its cooldown doubles, at most
+    # takeback_max_s (the coordinator's call under Steven's "decide yourself", deviation 171)
+    takeback_backoff: bool = True
+    takeback_window_s: float = Field(default=30.0, gt=0.0)
+    takeback_max_s: float = Field(default=12.0, ge=0.0)
     ledger_match_loops: int = Field(default=8, ge=0)
     reissue_min_distance: float = Field(default=1.0, ge=0.0)
     group_order_min_units: int = Field(default=3, ge=0)  # 0 = every human command takes back
@@ -379,6 +384,8 @@ class AutoGasConfig(MacroBehaviorConfig):
     bank_low: int = Field(default=150, ge=0)
     minerals_short: int = Field(default=400, ge=0)
     min_change_s: float = Field(default=15.0, ge=0.0)
+    # one more while gas is short this often (not within min_change_s of one less): deviation 171
+    min_change_up_s: float = Field(default=5.0, ge=0.0)
     short_hold_s: float = Field(default=5.0, ge=0.0)
     window_s: float = Field(default=75.0, gt=0.0)  # the build hint
     margin: int = Field(default=50, ge=0)

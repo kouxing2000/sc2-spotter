@@ -83,6 +83,7 @@ class Results:
     not_played: list[str] = field(default_factory=list)  # a race's assist not on auto
     steps_done: list[str] = field(default_factory=list)
     steps_skipped: list[str] = field(default_factory=list)  # on purpose (the profile)
+    steps_came_back: list[str] = field(default_factory=list)  # skipped, then done after all
     steps_given_up: list[str] = field(default_factory=list)  # could not in time
     units: dict[str, int] = field(default_factory=dict)  # army ordered
     duties: dict[str, int] = field(default_factory=dict)  # the copilot's jobs it did
@@ -121,6 +122,7 @@ class SimPlayer:
         self._step_ready: float | None = None  # when the current step's reaction is over
         self._step_due: float | None = None
         self._skip_decided: dict[int, bool] = {}
+        self._skipped: dict[int, float] = {}  # skipped step -> when the player comes back to it
         self._said: list[tuple[str, str]] = []  # (rule, text) spoken since the last step
         self._overrides: list[int] = []  # lease tags taken back since the last step
         self._pending: dict[str, float] = {}  # duty -> when to act on its line
@@ -235,6 +237,11 @@ class SimPlayer:
         """Remind-mode lines the player hears: it will act after its reaction (or ignore it a
         while, by the profile)."""
         t, r = bot.time, self.results
+        about = bot.copilot.coach.line_steps
+        for _rule, text in self._heard_now:
+            for index in about.get(text, ()):  # the coach talks about a step it skipped
+                if index in self._skipped:
+                    self._skipped[index] = min(self._skipped[index], t + self.sched.reaction())
         for rule, _ in self._heard_now:
             r.lines_heard[rule] = r.lines_heard.get(rule, 0) + 1
             for duty, rules in LINES.items():
@@ -280,6 +287,8 @@ class SimPlayer:
         (or saving for it: then no army either, see _produce)."""
         assert self.hands is not None
         r, t = self.results, bot.time
+        if await self._come_back(bot):
+            return True
         while self._index < len(self._steps) and self._copilots(bot, self._steps[self._index]):
             self._index += 1
         if self._index >= len(self._steps):
@@ -295,16 +304,10 @@ class SimPlayer:
         stamp = f"{int(t // 60)}:{int(t % 60):02d} {step.item}"
         if self._skip_decided.setdefault(step.index, self.sched.chance(self.profile.skip_step)):
             r.steps_skipped.append(stamp)
+            self._skipped[step.index] = t + self.profile.skip_return_s
             self._next_step()
             return False
-        item_id = UpgradeId[step.item] if step.kind == "upgrade" else UnitTypeId[step.item]
-        if not self.leaves_held(bot, int(bot.calculate_cost(item_id).minerals)):
-            self.hands.why = "not affordable"  # keeping what the copilot's Save line asks
-            done = False
-        elif step.kind == "upgrade":
-            done = await self.hands.research(UpgradeId[step.item])
-        else:
-            done = await self.hands.make(UnitTypeId[step.item])
+        done = await self._do_step(bot, step)
         if done:
             r.steps_done.append(stamp)
             self._next_step()
@@ -312,6 +315,37 @@ class SimPlayer:
         if t - (self._step_due or t) > self.sim.step_give_up_s:
             r.steps_given_up.append(f"{stamp} ({self.hands.why})")
             self._next_step()
+        return False
+
+    async def _do_step(self, bot: CopilotBot, step: BuildStep) -> bool:
+        assert self.hands is not None
+        item_id = UpgradeId[step.item] if step.kind == "upgrade" else UnitTypeId[step.item]
+        if not self.leaves_held(bot, int(bot.calculate_cost(item_id).minerals)):
+            self.hands.why = "not affordable"  # keeping what the copilot's Save line asks
+            return False
+        if step.kind == "upgrade":
+            return await self.hands.research(UpgradeId[step.item])
+        return await self.hands.make(UnitTypeId[step.item])
+
+    async def _come_back(self, bot: CopilotBot) -> bool:
+        """A skipped step the player comes back to: after the coach's line about it (and the
+        reaction), or skip_return_s after skipping it. Done (or already there) leaves the
+        list; otherwise it is tried again at the next think."""
+        t = bot.time
+        tracker = bot.copilot.coach.tracker
+        by_index = {s.index: s for s in self._steps}
+        for index, at in sorted(self._skipped.items(), key=lambda kv: kv[1]):
+            if t < at:
+                return False
+            step = by_index[index]
+            if tracker is not None and index in tracker.done:
+                del self._skipped[index]  # done meanwhile (the copilot, a later step)
+                continue
+            if await self._do_step(bot, step):
+                del self._skipped[index]
+                self.results.steps_came_back.append(f"{int(t // 60)}:{int(t % 60):02d} {step.item}")
+                return True
+            return False
         return False
 
     def _next_step(self) -> None:
@@ -529,6 +563,7 @@ class SimPlayer:
             gas_waiting=waiting,
             gas_empty=gas_empty,
             gas_auto=self.mode(bot, "auto_gas") == "auto",
+            gas_short=bool(getattr(bot.copilot.behaviors.get("auto_gas"), "gas_short", False)),
             expected=self._expected(bot),
         )
 
@@ -694,7 +729,8 @@ def print_report(r: dict[str, Any]) -> None:
     )
     print(f"  modes: {r['modes']}; not played: {r['not_played'] or 'none'}")
     print(
-        f"  steps done {len(r['steps_done'])}, skipped on purpose {len(r['steps_skipped'])}, "
+        f"  steps done {len(r['steps_done'])}, skipped on purpose {len(r['steps_skipped'])} "
+        f"(came back to {len(r.get('steps_came_back') or [])}), "
         f"given up {len(r['steps_given_up'])} {r['steps_given_up']}"
     )
     print(f"  army ordered {r['units']}, army orders {r['army_orders']}; duties {r['duties']}")
