@@ -150,6 +150,12 @@ class Snapshot:
     enemies: tuple[UnitView, ...] = ()  # visible enemy units (not structures)
     # visible enemy structures that shoot ground (a cannon, a spine, a planetary) and bunkers
     enemy_defense: tuple[UnitView, ...] = ()
+    # Enemy units in `enemies` whose spot we have no vision of (the visibility grid, as
+    # burnysc2's is_visible reads it): a roach shooting down from high ground is in the
+    # observation (display Visible) but SC2 does not carry out an attack ordered on it; it
+    # turns it into an attack on a point, with no echo (simtest 2026-11-24: all of kite's
+    # missing attacks; deviation 104). Behaviors must not target these by tag.
+    enemy_unseen: frozenset[int] = frozenset()
     enemy_prev: Mapping[int, Point] = field(default_factory=dict)  # positions one step ago
     positions: Mapping[int, Point] = field(default_factory=dict)  # every visible unit, any owner
     effects: tuple[EffectView, ...] = ()
@@ -296,6 +302,24 @@ def _error_view(e: Any) -> ObservedError:
     except ValueError:
         result = str(e.result)
     return ObservedError(int(e.unit_tag), int(e.ability_id), result)
+
+
+VISIBLE = 2  # the visibility grid's value for "in vision" (0 hidden, 1 fogged)
+
+
+def _unseen(state: Any, enemies: Sequence[UnitView]) -> frozenset[int]:
+    """Enemy units whose spot (floored to the grid cell, as burnysc2's is_visible) is not in
+    our vision. (getattr: the tests' stand-in bots have no visibility grid.)"""
+    grid = getattr(getattr(state, "visibility", None), "data_numpy", None)
+    if grid is None or not enemies:
+        return frozenset()
+    h, w = grid.shape
+    out = set()
+    for e in enemies:
+        x, y = math.floor(e.position[0]), math.floor(e.position[1])
+        if not (0 <= x < w and 0 <= y < h) or grid[y, x] != VISIBLE:
+            out.add(e.tag)
+    return frozenset(out)
 
 
 def _scv_building(orders: tuple[OrderView, ...]) -> bool:
@@ -505,6 +529,7 @@ class SnapshotBuilder:
             own=own,
             enemies=enemies,
             enemy_defense=defense,
+            enemy_unseen=_unseen(state, enemies),
             enemy_prev=prev,
             positions={u.tag: (u.position.x, u.position.y) for u in bot.all_units},
             effects=effects,

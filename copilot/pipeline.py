@@ -97,6 +97,8 @@ def target_info(snap: Snapshot, tag: int | None, unit: UnitView | None = None) -
         "own" if own is not None else "enemy",
         "flying" if seen.is_flying else "",
         "burrowed" if seen.is_burrowed else "",
+        # in the observation, but no vision of its spot (deviation 104)
+        "out_of_vision" if tag in snap.enemy_unseen else "",
         f"hp {seen.health_percentage:.2f}",
     ]
     return " ".join([seen.type_name, *(f for f in flags if f)]) + had
@@ -361,7 +363,7 @@ class Copilot:
                 supply_used=snap.supply_used,
                 supply_cap=snap.supply_cap,
             )
-        self.ledger.begin_frame(snap.loop, snap.positions, snap.dead)
+        self.ledger.begin_frame(snap.loop, snap.positions, snap.dead, snap.enemy_unseen)
         self.ledger.note_errors(snap.errors, snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)

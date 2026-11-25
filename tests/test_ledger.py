@@ -173,6 +173,26 @@ def test_a_spending_order_with_nothing_of_yours_then_is_still_missing() -> None:
     assert ledger.stats.dropped == {} and ledger.stats.echoes_missing == 1
 
 
+def test_an_attack_on_a_unit_out_of_our_vision_is_dropped_not_missing() -> None:
+    """simtest 2026-11-24 (deviation 104): a roach shooting down from high ground is in the
+    observation, but its spot is not in our vision; SC2 turns an attack on it into an attack on
+    a point and nothing echoes. Counted as dropped ("target_unseen"), not missing; the same
+    attack on a roach we can see that does not echo is still missing."""
+    events: list[tuple[str, dict[str, object]]] = []
+    ledger = CommandLedger(FakeSink(), {1, 2}.__contains__, 8, lambda k, **f: events.append((k, f)))
+    roaches = {700: (42.0, 30.0), 701: (40.0, 30.0)}
+    ledger.begin_frame(100, positions=roaches, unseen=[700])
+    up = ledger.issue(1, Command(ATTACK_ATTACK, target_tag=700), 100, 10, behavior="kite")
+    seen = ledger.issue(2, Command(ATTACK_ATTACK, target_tag=701), 100, 10, behavior="kite")
+    assert up is not None and up.target_unseen and seen is not None and not seen.target_unseen
+    ledger.begin_frame(102, positions=roaches)  # it stays in the observation
+    ledger.begin_frame(100 + 8 + PRUNE_SLACK_LOOPS + 1, positions=roaches)
+    assert ledger.stats.dropped == {"target_unseen": 1}
+    assert ledger.stats.echoes_missing == 1 and ledger.stats.missing_by_behavior == {"kite": 1}
+    assert [f["reason"] for k, f in events if k == "command_dropped"] == ["target_unseen"]
+    assert ledger.unanswered(up)  # signal B does not compare the unit's order against it
+
+
 def test_a_missing_echo_says_what_the_target_was() -> None:
     """Round 1 (2026-11-24): kite's attacks that never echoed. The event carries the target as
     the snapshot saw it (type, flying, hurt) and what the unit was doing then."""
@@ -186,6 +206,8 @@ def test_a_missing_echo_says_what_the_target_was() -> None:
     snap = snapshot([marine], enemies=[roach])
     assert target_info(snap, 700, marine) == f"ROACH enemy hp 0.50; had {ATTACK_ATTACK} on point"
     assert target_info(snap, 999) == "unseen" and target_info(snap, None) == ""
+    up = snapshot([marine], enemies=[roach], enemy_unseen=[700])  # on high ground, no vision
+    assert target_info(up, 700) == "ROACH enemy out_of_vision hp 0.50"
     events: list[tuple[str, dict[str, object]]] = []
     ledger = CommandLedger(FakeSink(), {1}.__contains__, 8, lambda k, **f: events.append((k, f)))
     ledger.issue(1, Command(ATTACK_ATTACK, target_tag=700), 100, 10, target_info="ROACH enemy")

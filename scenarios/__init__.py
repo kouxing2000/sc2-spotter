@@ -59,6 +59,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
     ),
+    "kite_amove": (
+        "scenarios.kite_amove",
+        "kite under your attack-move: each kite command's echo, the raw order (idle|amove)",
+    ),
     "coach_steps": (
         "scenarios.coach_steps",
         "Protoss, staged: two gateways said as two, blink's missing buildings, a missed step twice",

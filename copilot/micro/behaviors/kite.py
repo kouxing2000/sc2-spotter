@@ -19,7 +19,13 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            `defense_margin` (a bunker counts `bunker_range`), or into enemies with more than
            `force_ratio` times the health we have near us.
   done     no enemy near, or one that cannot be kited (it out-ranges or outruns us), or beyond
-           the leash with nothing in range
+           the leash with nothing in range, or none near that we can shoot
+  targets  only enemies we can shoot: not burrowed, and on a spot we have vision of
+           (`snap.enemy_unseen`). A roach shooting down from high ground we cannot see is in
+           the observation, but SC2 does not carry out an attack ordered on it (it turns it
+           into an attack on a point, with no echo: simtest 2026-11-24, deviation 104). It
+           still counts as a threat (we step back from it), it is never attacked, and with
+           only such enemies near, kite does not start (nothing to trade with).
   default  priority 45 (below every other micro behavior), at most 12 s, restore "prior" (the
            order the human gave goes on: an a-move)
 
@@ -137,7 +143,10 @@ class Kite(BehaviorBase):
             threats = self.threats(unit, snap)
             if not threats or not all(self.can_kite(unit, e, snap) for e in threats):
                 continue
-            nearest = min(threats, key=lambda e: edge_distance(unit, e))
+            seen = [e for e in threats if self.targetable(e, snap)]
+            if not seen:
+                continue  # nothing near we can shoot: no trade to make
+            nearest = min(seen, key=lambda e: edge_distance(unit, e))
             gap = edge_distance(unit, nearest)
             if gap > unit.ground_range + self.kite.start_extra:
                 continue  # not in the fight yet
@@ -171,16 +180,23 @@ class Kite(BehaviorBase):
         threats = self.threats(unit, snap)
         if not threats or not all(self.can_kite(unit, e, snap) for e in threats):
             return True
+        if not any(self.targetable(e, snap) for e in threats):
+            return True
         return self.beyond_leash(unit) and self.target_in_range(unit, snap) is None
 
     # ------------------------------------------------------------ helpers
+
+    @staticmethod
+    def targetable(e: UnitView, snap: Snapshot) -> bool:
+        """An enemy an attack can be ordered on: not burrowed, its spot in our vision."""
+        return not e.is_burrowed and e.tag not in snap.enemy_unseen
 
     def target_in_range(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
         reach = unit.ground_range + IN_RANGE_SLACK
         close = [
             e
             for e in snap.enemies
-            if not e.is_flying and not e.is_burrowed and edge_distance(unit, e) <= reach
+            if not e.is_flying and self.targetable(e, snap) and edge_distance(unit, e) <= reach
         ]
         if not close:
             return None
@@ -194,7 +210,10 @@ class Kite(BehaviorBase):
         """The nearest enemy to chase after it backed off, unless that goes too far."""
         if self.beyond_leash(unit):
             return None
-        target = min(threats, key=lambda e: distance(e.position, unit.position))
+        seen = [e for e in threats if self.targetable(e, snap)]
+        if not seen:
+            return None
+        target = min(seen, key=lambda e: distance(e.position, unit.position))
         if self.near_defense(target.position, snap):
             return None
         c = self.kite
