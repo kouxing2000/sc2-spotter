@@ -140,6 +140,10 @@ class OpenTerrain:
     def is_pathable(self, p: Point) -> bool:
         return True
 
+    def height(self, p: Point) -> float:
+        """Terrain height (all flat). Not in the Terrain protocol: callers use getattr."""
+        return 0.0
+
 
 @dataclass(frozen=True)
 class Snapshot:
@@ -216,6 +220,14 @@ class GridTerrain:
         if not self._bot.in_map_bounds(p):
             return False
         return bool(self._bot.in_pathing_grid(Point2(p)))
+
+    def height(self, p: Point) -> float:
+        """Terrain height (z) at p, -inf off the map (unseen_fire's high ground; deviation 106)."""
+        from sc2.position import Point2
+
+        if not self._bot.in_map_bounds(p):
+            return float("-inf")
+        return float(self._bot.get_terrain_z_height(Point2(p)))
 
 
 class _Ids:

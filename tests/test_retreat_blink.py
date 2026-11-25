@@ -28,12 +28,21 @@ def lease(behavior: str, tag: int = 1) -> Lease:
 
 
 def test_all_behaviors_are_built() -> None:
-    micro = {"effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join", "kite"}
+    micro = {
+        "effect_dodge",
+        "baneling_split",
+        "low_hp_retreat",
+        "blink_back",
+        "auto_join",
+        "kite",
+        "unseen_fire",
+    }
     assert micro == IMPLEMENTED
     built = build_behaviors(CFG, get_race("terran"))
     macro = {"idle_worker", "auto_repair", "auto_supply", "auto_worker", "auto_gas"}
     assert set(built) == IMPLEMENTED | macro
-    assert [b.priority for b in built.values()] == [100, 90, 80, 50, 45, 40, 30, 25, 20, 15, 10]
+    priorities = [b.priority for b in built.values()]
+    assert priorities == [100, 90, 80, 50, 48, 45, 40, 30, 25, 20, 15, 10]
 
 
 # ---------------------------------------------------------------- low_hp_retreat

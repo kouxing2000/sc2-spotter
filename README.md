@@ -107,6 +107,7 @@ uv run copilot runs                                                  # 最近 20
   | `!blink on\|off` | 追猎闪回（blink_back，神族） |
   | `!join on\|off` | 附近闲着的部队加入战斗（auto_join） |
   | `!kite on\|off` | 放风筝：射程更远、不比对方慢的远程兵打一下退一下，对方退了就追（kite，标签 `AI-kite`）；没有视野的敌人（例如在高地上往下打的）不打 |
+  | `!unseen on\|off` | 躲看不见的火力：兵被看不见的敌人打（多半是没有视野的高地上），拉出它的射程，旁边会挨打的一起；你在它挨打以后下过命令的不管（unseen_fire，标签 `AI-unseen`），教练说一句“高地上有看不见的敌人，拉开或拿视野” |
   | `!voice on\|off` | 语音（静音） |
   | `!coach on\|off` | 教练的提醒；语音本身不关 |
   | `!group on\|off` | 自动把全部部队编进 1 队（auto_group） |

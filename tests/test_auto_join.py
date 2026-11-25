@@ -47,6 +47,16 @@ def test_banelings_are_no_reason_to_charge() -> None:
     assert JOIN.find_triggers(snap) == []
 
 
+def test_an_enemy_out_of_our_vision_is_no_fight_to_join() -> None:
+    """kite_amove cliff 2026-11-25 (deviation 106): a roach shooting down from high ground we
+    cannot see is in the observation; attack-moving at it walked the marines unseen_fire had
+    just pulled back straight into its fire. Not a fight to join."""
+    roach = UnitView(tag=903, type_name="ROACH", position=(54.0, 50.0), ground_range=4.0)
+    own = [marine(1, (50.0, 50.0))]
+    assert len(JOIN.find_triggers(snapshot(own, [roach]))) == 1  # one we can see: join
+    assert JOIN.find_triggers(snapshot(own, [roach], enemy_unseen=[903])) == []
+
+
 def test_an_unarmed_scout_is_no_fight() -> None:
     overlord = UnitView(tag=902, type_name="OVERLORD", position=(55.0, 50.0), is_flying=True)
     snap = snapshot([marine(1, (50.0, 50.0))], [overlord])

@@ -217,6 +217,8 @@ class Game:
         self.vespene = 0
         self.supply: tuple[float, float] = (0, 0)
         self.supply_workers: float = 0  # SC2's worker supply (0: the tests' no number)
+        self.enemy_unseen: set[int] = set()  # enemies on a spot out of our vision
+        self.terrain: Terrain | None = None
         self.mineral_fields: dict[int, Point] = {}
         self.mineral_left: dict[int, int] = {}  # contents of the fields in sight
         self.toggles: list[ObservedToggle] = []
@@ -269,6 +271,8 @@ class Game:
             selection=self.selection,
             non_army=self.copilot.non_army,  # the race's, as the bot sets them
             enemy_non_army=self.copilot.enemy_non_army,
+            enemy_unseen=self.enemy_unseen,
+            terrain=self.terrain,
         )
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)

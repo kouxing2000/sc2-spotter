@@ -27,6 +27,7 @@ SHORT_NAMES = {
     "blink_back": "blink",
     "auto_join": "join",
     "kite": "kite",
+    "unseen_fire": "unseen",
     "idle_worker": "work",
     "auto_repair": "repair",
     "auto_supply": "supply",
