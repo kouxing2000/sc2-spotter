@@ -65,6 +65,7 @@ from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
 
 Line = tuple[str, str | None]  # words, hotkeys
+LINE_STEPS_KEPT = 32
 
 
 def expansion_type(race: RaceProfile) -> str | None:
@@ -165,6 +166,9 @@ class Coach:
         self._ready_said: set[int] = set()
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
         self._about: dict[str, tuple[int, ...]] = {}  # rule -> the build steps its line is about
+        # a build line as said (words and keys) -> its steps, the last LINE_STEPS_KEPT: for the
+        # test rig, which hears the words only (simtest's stale_line; deviation 169)
+        self.line_steps: dict[str, tuple[int, ...]] = {}
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
         self._money_said: dict[int, tuple[int, float]] = {}  # occasion -> (lines, last said)
@@ -305,7 +309,13 @@ class Coach:
             if rule == "idle_production":
                 self._show_make(snap)
             shown, about = self._shown.pop(rule, None), self._about.pop(rule, ())
-            out.append(Reminder(rule, line[0], rule_cfg.priority, line[1], shown, about))
+            reminder = Reminder(rule, line[0], rule_cfg.priority, line[1], shown, about)
+            out.append(reminder)
+            if about:
+                self.line_steps.pop(reminder.said, None)
+                self.line_steps[reminder.said] = about
+                while len(self.line_steps) > LINE_STEPS_KEPT:
+                    del self.line_steps[next(iter(self.line_steps))]
         return sorted(out, key=lambda r: -r.priority)
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
@@ -727,6 +737,30 @@ class Coach:
                 items.append((round(when, 1), cost, step.label))
         items.sort(key=lambda i: i[0])
         return GasSoon(tuple(items), self.army_gas_per_s(snap), window_s)
+
+    def production_rate(self, snap: Snapshot) -> float:
+        """Supply a second the production buildings take while they keep making what they
+        make now (auto_supply's look ahead, deviation 169): for each finished building's
+        units in production (two at a building with a reactor, else one; queued ones come
+        after), its supply over its build time (the game data). Eggs and cocoons are not
+        buildings: larva production is not counted. A Terran game at 4:50 (simtest
+        2026-11-24) went 48 -> 53 of 54 in 5 s; the supply seen rising over the last 10-30 s
+        said 0.2 a second, too late for a 21 s depot."""
+        facts = self.facts
+        made = {ability: unit for unit, ability in facts.creation.items()}
+        rate = 0.0
+        for u in snap.own.values():
+            if not u.is_structure or u.build_progress < 1.0 or not u.orders:
+                continue
+            slots = 2 if u.addon == "REACTOR" else 1
+            for order in u.orders[:slots]:
+                unit = made.get(order.ability_id)
+                if unit is None:
+                    continue
+                supply, seconds = facts.supply.get(unit, 0.0), facts.times.get(unit, 0.0)
+                if supply > 0 and seconds > 0:
+                    rate += supply / seconds
+        return rate
 
     def gas_wait(self, snap: Snapshot) -> tuple[bool, str | None]:
         """auto_gas's signal (Steven, 2026-11-24: "如果发现气矿总是不够用的, 就多拖; 如果发现气

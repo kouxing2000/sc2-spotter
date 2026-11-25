@@ -94,6 +94,8 @@ class Results:
     apm: float = 0.0
     army_orders: int = 0
     marks: list[dict[str, Any]] = field(default_factory=list)  # the detectors' marks
+    # the player's own production idle while banked (counted, not marked: idle_banked)
+    player_idle_banked_s: float = 0.0
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -489,17 +491,7 @@ class SimPlayer:
         lines = [
             self._build_line(bot, snap, rule, text) for rule, text in said if rule in BUILD_RULES
         ]
-        trains = coach.trains
-        idle_prod = sum(
-            1
-            for s in bot.structures.ready
-            if s.type_id.name in trains
-            and s.type_id not in TOWNHALLS
-            and not raw_orders(s)
-            and not s.is_flying
-        )
-        if bot.copilot.race is not None and bot.copilot.race.name == "zerg" and len(bot.larva) >= 3:
-            idle_prod += 1
+        idle = self._idle_buildings(bot, snap)
         bases = [(h.assigned_harvesters, h.ideal_harvesters) for h in bot.townhalls.ready]
         gas_empty = sum(
             1
@@ -512,7 +504,7 @@ class SimPlayer:
             supply_left=bot.supply_left,
             supply_cap=bot.supply_cap,
             minerals=bot.minerals,
-            idle_production=idle_prod,
+            idle=idle,
             refused=int(stats.get("refused", 0)),
             missing=int(stats.get("echoes_missing", 0)),
             missing_by={str(k): int(v) for k, v in missing_by.items()},
@@ -524,17 +516,50 @@ class SimPlayer:
             expected=self._expected(bot),
         )
 
+    def _idle_buildings(self, bot: CopilotBot, snap: Any) -> list[tuple[str, str]]:
+        """Finished production with nothing to do, and whose job it is. The army's buildings
+        (and Zerg's larva piling up: auto_worker keeps a share for you) are the player's; a
+        townhall is auto_worker's while it is on auto, short of its own target, with supply."""
+        out: list[tuple[str, str]] = []
+        trains = bot.copilot.coach.trains
+        for s in bot.structures.ready:
+            if raw_orders(s) or s.is_flying or s.type_id in TOWNHALLS:
+                continue
+            if s.type_id.name in trains:
+                out.append((s.type_id.name, "player"))
+        if bot.copilot.race is not None and bot.copilot.race.name == "zerg" and len(bot.larva) >= 3:
+            out.append(("LARVA", "player"))
+        worker = bot.copilot.behaviors.get("auto_worker")
+        target = getattr(worker, "target", None)
+        count = getattr(worker, "worker_count", None)
+        short = (
+            self.mode(bot, "auto_worker") == "auto"
+            and snap is not None
+            and callable(target)
+            and callable(count)
+            and target(snap) > count(snap)
+            and bot.supply_left >= 1
+        )
+        if short:
+            for h in bot.townhalls.ready:
+                if not raw_orders(h) and not h.is_flying and h.type_id.name != "HATCHERY":
+                    out.append((h.type_id.name, "auto_worker"))
+        return out
+
     def _build_line(self, bot: CopilotBot, snap: Any, rule: str, text: str) -> CoachLine | None:
         coach = bot.copilot.coach
         tracker = coach.tracker
         if tracker is None:
             return None
         current = coach.status.current if coach.status is not None else None
-        done = [s for s in tracker.order.steps if s.index in tracker.done and s.say in text]
-        started = bool(done) and (current is None or current.say not in text)
+        # the steps the line is about (the coach's own record): every one of them started.
+        # (Matching the words found the wrong steps: "two gateways" is the build's third and
+        # fourth gateway, not the first one, whose word is in it; round 1, 2026-11-24.)
+        steps = coach.line_steps.get(text, ())
+        started = bool(steps) and all(i in tracker.done for i in steps)
         blocked = (
             current is not None
-            and current.say in text
+            and current.index in steps
             and coach.waiting_for(current, snap) is not None
         )
         return CoachLine(rule, text, started=started, blocked=blocked)
@@ -590,6 +615,7 @@ class SimPlayer:
     def _totals(self, t: float) -> None:
         r = self.results
         r.end_s = round(t, 1)
+        r.player_idle_banked_s = round(self.detectors.player_idle_s, 1)
         r.actions = self.hands.actions if self.hands else 0
         r.apm = round(r.actions / max(1.0, t / 60.0), 1)
 
@@ -661,6 +687,8 @@ def print_report(r: dict[str, Any]) -> None:
         f"ignored {r['ignored']}; mistakes {r['mistakes']}"
     )
     print(f"  actions {r['actions']} ({r['apm']} a minute)")
+    idle = r.get("player_idle_banked_s") or 0
+    print(f"  the player's production idle while banked: {idle} s (counted, not marked)")
     for note in r.get("notes") or []:
         print(f"  note: {note}")
     print(f"  marks {len(r['marks'])}:")

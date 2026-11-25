@@ -35,11 +35,12 @@ from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_gas import AutoGas
+from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Hold, MacroBase
 from copilot.micro.base import Behavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import RaceProfile, get_race, non_army_types
-from copilot.snapshot import Snapshot, distance
+from copilot.snapshot import Snapshot, UnitView, distance
 from copilot.telemetry.bases import base_sample
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.runlog import RUN_LOG, clock_text
@@ -73,6 +74,32 @@ class _GuardedDone:
         return self.copilot._guarded(
             self.behavior_id, snap, True, self.behavior.done, unit, lease, snap
         )
+
+
+def target_info(snap: Snapshot, tag: int | None, unit: UnitView | None = None) -> str:
+    """The command's target unit as the snapshot sees it, for the ledger's telemetry: its type
+    and whose, flying, burrowed, hurt; "unseen" when it is not in the snapshot. With `unit`
+    (the one ordered): what it was doing, "had <ability> on <target>"."""
+    if tag is None:
+        return ""
+    had = ""
+    if unit is not None and unit.order is not None:
+        o = unit.order
+        other = o.target_tag or ("point" if o.target_point else "-")
+        on = "same" if o.target_tag == tag else other
+        had = f"; had {o.ability_id} on {on}"
+    own = snap.own.get(tag)
+    seen = own or next((e for e in snap.enemies if e.tag == tag), None)
+    if seen is None:
+        kind = "neutral" if tag in snap.positions else "unseen"
+        return kind + had
+    flags = [
+        "own" if own is not None else "enemy",
+        "flying" if seen.is_flying else "",
+        "burrowed" if seen.is_burrowed else "",
+        f"hp {seen.health_percentage:.2f}",
+    ]
+    return " ".join([seen.type_name, *(f for f in flags if f)]) + had
 
 
 def chat_line(text: str, keys: str | None) -> str:
@@ -170,6 +197,10 @@ class Copilot:
         if isinstance(gas, AutoGas):
             gas.demand = self.coach.gas_soon
             gas.watch = self.coach.gas_wait
+        # auto_supply looks ahead at what the production buildings take (deviation 169)
+        supply = self.behaviors.get("auto_supply")
+        if isinstance(supply, AutoSupply):
+            supply.production = self.coach.production_rate
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
@@ -458,7 +489,13 @@ class Copilot:
             reassert = lease.following_group_order()
             target = snap.positions.get(command.target_tag) if command.target_tag else None
             issued = self.ledger.issue(
-                lease.tag, command, snap.loop, snap.step, target, behavior=lease.behavior
+                lease.tag,
+                command,
+                snap.loop,
+                snap.step,
+                target,
+                behavior=lease.behavior,
+                target_info=target_info(snap, command.target_tag, unit),
             )
             if issued is not None:
                 lease.last_issued = issued

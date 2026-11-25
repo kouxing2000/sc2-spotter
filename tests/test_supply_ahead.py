@@ -1,0 +1,82 @@
+"""auto_supply in the simtest's Terran block (2026-11-24, deviation 169): a dropped depot order
+frees the builder after ORDER_SETTLE_S, and the rate looks at what the production buildings
+take, not only the supply seen rising."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fakes import config, unit
+from sc2.ids.ability_id import AbilityId
+from test_coach_steps import coach_for, write_build
+from test_macro import TERRAN, cc, lease, scv, supply_snap
+
+from copilot.coach.facts import GameFacts
+from copilot.config import seconds_to_loops, with_overrides
+from copilot.lease.models import Command, IssuedCommand
+from copilot.macro.auto_supply import ORDER_SETTLE_S, AutoSupply
+from copilot.snapshot import OrderView
+
+CFG = config()
+DEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
+MARINE = AbilityId.BARRACKSTRAIN_MARINE.value
+TANK = AbilityId.FACTORYTRAIN_SIEGETANK.value
+FACTS = GameFacts(
+    creation={"MARINE": MARINE, "SIEGETANK": TANK},
+    supply={"MARINE": 1.0, "SIEGETANK": 3.0},
+    times={"MARINE": 18.0, "SIEGETANK": 32.0},
+)
+
+
+def test_a_dropped_depot_order_frees_the_builder_after_order_settle_s() -> None:
+    """The simtest's 4:50: the order went out in the same game loop as the player's Siege
+    Tank, the game dropped it, and the SCV was held 8 s (the lease's timeout) with nothing
+    built; the depot was asked for again only at 299 s, blocked from 303 s."""
+    supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    held = lease("auto_supply")
+    held.last_issued = IssuedCommand(1, Command(DEPOT, (34.0, 34.0)), 100, 10)
+    settle = seconds_to_loops(ORDER_SETTLE_S)
+    early = supply_snap(left=2, loop=100 + settle - 1)
+    early = early.__class__(**{**early.__dict__, "step": 11})
+    assert not supply.done(scv(1, gathering=True), held, early)  # it may still show
+    late = early.__class__(**{**early.__dict__, "loop": 100 + settle})
+    assert supply.done(scv(1, gathering=True), held, late)  # never got it: free, ask again
+    assert supply.done(scv(1, is_constructing=True), held, early)  # walking or building
+
+
+def production(tmp_path: Path) -> tuple[object, list[object]]:
+    build = write_build(tmp_path, "terran", "  - { time: '9:00', item: MARINE, say: x }\n")
+    coach = coach_for("terran", build, facts=FACTS)
+    reactor = unit(
+        10, "BARRACKS", is_structure=True, addon="REACTOR",
+        orders=(OrderView(MARINE), OrderView(MARINE), OrderView(MARINE)),
+    )  # fmt: skip
+    plain = unit(11, "BARRACKS", is_structure=True, orders=(OrderView(MARINE), OrderView(MARINE)))
+    factory = unit(12, "FACTORY", is_structure=True, orders=(OrderView(TANK),))
+    idle = unit(13, "STARPORT", is_structure=True)
+    building = unit(14, "BARRACKS", is_structure=True, build_progress=0.5)
+    return coach, [reactor, plain, factory, idle, building]
+
+
+def test_the_production_rate_counts_what_the_buildings_make_now(tmp_path: Path) -> None:
+    coach, own = production(tmp_path)
+    snap = supply_snap(left=6, cap=54, own=own)  # type: ignore[arg-type]
+    # reactor: two marines at once (the third waits), the plain one: one, the factory: a tank
+    expected = 3 * 1.0 / 18.0 + 3.0 / 32.0
+    assert abs(coach.production_rate(snap) - expected) < 1e-9  # type: ignore[attr-defined]
+    assert coach_for("terran", coach.tracker.order).production_rate(snap) == 0.0  # type: ignore[attr-defined]  # no facts
+
+
+def test_auto_supply_looks_ahead_at_the_production(tmp_path: Path) -> None:
+    coach, own = production(tmp_path)
+    supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    supply.production = coach.production_rate  # type: ignore[attr-defined]
+    snap = supply_snap(left=8, cap=54, own=[cc(), scv(1, gathering=True), *own])  # type: ignore[list-item]
+    rate = 3 / 18 + 3 / 32  # 0.26 a second: 25 s of it is 6.5, + margin 2
+    assert supply.rate(snap) == rate
+    assert supply.ahead(snap) == 9
+    assert supply.needed(snap)  # 8 left: a depot now (the supply seen rising said not yet)
+    off = with_overrides(CFG, {"macro": {"auto_supply": {"production_rate": False}}})
+    plain = AutoSupply(off.macro.auto_supply, TERRAN)
+    plain.production = coach.production_rate  # type: ignore[attr-defined]
+    assert plain.rate(snap) == 0.0 and not plain.needed(snap)

@@ -69,6 +69,7 @@ class IssuedCommand:
     # tag (a mineral field out of the fog gets a new one; CommandLedger._match)
     target_pos: Point | None = None
     behavior: str = ""  # whose command (the lease's behavior), for the ledger's telemetry
+    target_info: str = ""  # the target unit as seen then (type, flying...), for telemetry
 
 
 @dataclass

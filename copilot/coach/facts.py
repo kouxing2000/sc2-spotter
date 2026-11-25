@@ -9,6 +9,8 @@ API's game data, not typed in).
   costs:    UnitTypeId name -> (minerals, vespene), for "can the cheapest unit be afforded?";
             UpgradeId names too (auto_gas: the gas the build wants soon)
   times:    UnitTypeId name -> game seconds to build or train it (auto_gas: army gas a second)
+  supply:   UnitTypeId name -> the supply it takes (food_required; auto_supply's production
+            rate, deviation 169)
   requires: UnitTypeId name -> the building it requires (tech_requirement; None: none), and
   attached: UnitTypeId name -> needs an add-on on its maker (require_attached): what a build
             step needs first (copilot/coach/requirements.py)
@@ -99,6 +101,7 @@ class GameFacts:
     requires: Mapping[str, str | None] = field(default_factory=dict)
     attached: Mapping[str, bool] = field(default_factory=dict)
     times: Mapping[str, float] = field(default_factory=dict)
+    supply: Mapping[str, float] = field(default_factory=dict)
 
 
 def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -> GameFacts:
@@ -111,6 +114,7 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
     times: dict[str, float] = {}
     requires: dict[str, str | None] = {}
     attached: dict[str, bool] = {}
+    supply: dict[str, float] = {}
     known = UnitTypeId._value2member_map_
     for name in sorted(set(units)):
         type_id = UnitTypeId[name]
@@ -121,6 +125,7 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
         member = known.get(need) if need else None
         requires[name] = member.name if member is not None else None  # type: ignore[attr-defined]
         attached[name] = bool(data._proto.require_attached)
+        supply[name] = float(data._proto.food_required)
         ability = made_by(bot.game_data, type_id.value)
         if ability is not None:
             creation[name] = ability
@@ -143,4 +148,5 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
         requires=requires,
         attached=attached,
         times=times,
+        supply=supply,
     )

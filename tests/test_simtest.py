@@ -74,12 +74,36 @@ def test_supply_blocked_long_is_marked_once_a_block() -> None:
     assert run(d, [Observation(t=13, supply_left=0, supply_cap=200)]) == []  # 200: not blocked
 
 
-def test_idle_production_while_banked() -> None:
+def test_the_copilots_idle_production_while_banked_is_marked_the_players_counted() -> None:
+    """Round 1 (2026-11-24): most idle_banked marks were the simulated player's own slow army
+    production. Only a building the copilot should be using is marked, by name and assist."""
     d = detectors(idle_banked_minerals=500, idle_banked_s=20.0)
-    obs = [Observation(t=t, minerals=800, idle_production=1) for t in range(25)]
-    assert [m[0] for m in run(d, obs)] == ["idle_banked"]
+    cc = [("COMMANDCENTER", "auto_worker"), ("BARRACKS", "player")]
+    marks = run(d, [Observation(t=t, minerals=800, idle=cc) for t in range(25)])
+    assert marks == [("idle_banked", "COMMANDCENTER (auto_worker) idle 20 s with 800 banked")]
+    d = detectors(idle_banked_minerals=500, idle_banked_s=20.0)
+    army = [("BARRACKS", "player"), ("LARVA", "player")]
+    assert run(d, [Observation(t=t, minerals=800, idle=army) for t in range(40)]) == []
+    assert d.player_idle_s == 39.0  # counted
     d = detectors()
-    assert run(d, [Observation(t=t, minerals=300, idle_production=2) for t in range(40)]) == []
+    assert run(d, [Observation(t=t, minerals=300, idle=cc) for t in range(40)]) == []
+
+
+def test_the_zerg_opening_block_at_14_is_allowed_once() -> None:
+    """14/14 before the 13 overlord: round 1 had it in 6 of 7 Zerg games. The first block at
+    the opening cap is allowed opening_block_s; a later one, at 14 or any cap, counts."""
+    d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
+    opening = [Observation(t=t, supply_left=0, supply_cap=14) for t in range(20, 31)]  # 10 s
+    assert run(d, opening) == []
+    assert run(d, [Observation(t=32, supply_left=2, supply_cap=22)]) == []
+    later = [Observation(t=t, supply_left=0, supply_cap=22) for t in range(60, 70)]
+    assert [m[0] for m in run(d, later)] == ["supply_blocked"]
+    d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
+    long = [Observation(t=t, supply_left=0, supply_cap=14) for t in range(20, 34)]  # 13 s
+    assert [m[0] for m in run(d, long)] == ["supply_blocked"]
+    d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
+    terran = [Observation(t=t, supply_left=0, supply_cap=15) for t in range(20, 30)]
+    assert [m[0] for m in run(d, terran)] == ["supply_blocked"]  # 15: not the opening cap
 
 
 def test_refused_and_missing_commands_name_the_behavior() -> None:

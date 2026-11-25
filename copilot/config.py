@@ -323,6 +323,9 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     # sent: SC2 takes the money when the build order is given (scenario money, 2026-11-24).
     max_hold_s: float = Field(default=4.0, ge=0.0)
     income_per_worker_s: float = Field(default=0.9, gt=0.0)
+    # the rate is at least what the production buildings take while they keep producing
+    # (simtest 2026-11-24, deviation 169); false: the supply seen rising only
+    production_rate: bool = True
 
 
 class AutoWorkerConfig(MacroBehaviorConfig):

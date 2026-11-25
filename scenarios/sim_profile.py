@@ -51,6 +51,10 @@ class DetectorConfig(_Strict):
     min_gap_s: float = Field(default=30.0, ge=0.0)
     max_marks: int = Field(default=30, ge=0)
     supply_blocked_s: float = Field(default=8.0, gt=0.0)
+    # Zerg's opening: 14/14 before the 13 overlord lands, the normal LotV opening (round 1,
+    # 2026-11-24: 6 of 7 Zerg games): the first block at this cap is allowed this long
+    opening_cap: int = Field(default=14, ge=0)
+    opening_block_s: float = Field(default=15.0, gt=0.0)  # round 2: 13.6-14.0 s in all 6
     idle_banked_minerals: int = Field(default=500, ge=0)
     idle_banked_s: float = Field(default=20.0, gt=0.0)
     tug_of_war_n: int = Field(default=3, ge=2)

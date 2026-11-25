@@ -4,9 +4,13 @@ the notes to mark; the simtest writes each as the same mark as `!bug` (Copilot.m
 detector's name: auto true). Thresholds: config/simtest.yaml `detectors`. Pure, so each is
 tested without SC2 (tests/test_simtest.py).
 
-  supply_blocked     supply blocked for supply_blocked_s
-  idle_banked        a production building idle while idle_banked_minerals are banked, for
-                     idle_banked_s
+  supply_blocked     supply blocked for supply_blocked_s (the first block at opening_cap, Zerg's
+                     14/14 opening, for opening_block_s)
+  idle_banked        a building the copilot should be using (a townhall while auto_worker is on
+                     auto and short of its target) idle while idle_banked_minerals are banked,
+                     for idle_banked_s; it names the building and the assist. The player's own
+                     idle production (the army: the simulated player's) is only counted
+                     (`player_idle_s`), not marked (round 1, 2026-11-24: most marks were that)
   refused / missing  a copilot command the game refused, or one never echoed
   tug_of_war         the copilot's lease on one unit taken back tug_of_war_n times within
                      tug_of_war_s (the copilot and the player ordering it back and forth)
@@ -48,7 +52,9 @@ class Observation:
     supply_left: float = 10.0
     supply_cap: float = 200.0
     minerals: int = 0
-    idle_production: int = 0  # finished production buildings with nothing to do
+    # finished production buildings with nothing to do: (building, whose job: an assist's id,
+    # or "player")
+    idle: list[tuple[str, str]] = field(default_factory=list)
     refused: int = 0  # the ledger's counts so far
     missing: int = 0
     missing_by: dict[str, int] = field(default_factory=dict)  # behavior -> never echoed so far
@@ -70,6 +76,9 @@ class Detectors:
         self._blocked_marked = False
         self._idle_since: float | None = None
         self._idle_marked = False
+        self._opening_done = False  # the first block at opening_cap is over
+        self._player_idle_at: float | None = None
+        self.player_idle_s = 0.0  # the player's production idle while banked, in all
         self._refused = 0
         self._missing = 0
         self._missing_by: dict[str, int] = {}
@@ -112,20 +121,29 @@ class Detectors:
 
     def _supply(self, o: Observation) -> list[tuple[str, str]]:
         blocked = 0 < o.supply_cap < 200 and o.supply_left <= 0
+        opening = not self._opening_done and o.supply_cap == self.cfg.opening_cap
+        if o.supply_cap > self.cfg.opening_cap or (not blocked and self._blocked_since):
+            self._opening_done = self._opening_done or o.supply_cap >= self.cfg.opening_cap
         if not blocked:
             self._blocked_since, self._blocked_marked = None, False
             return []
         if self._blocked_since is None:
             self._blocked_since = o.t
         long = o.t - self._blocked_since
-        if long >= self.cfg.supply_blocked_s and not self._blocked_marked:
+        limit = self.cfg.opening_block_s if opening else self.cfg.supply_blocked_s
+        if long >= limit and not self._blocked_marked:
             self._blocked_marked = True
             return [("supply_blocked", f"supply blocked {long:.0f} s ({o.supply_cap:.0f} cap)")]
         return []
 
     def _idle(self, o: Observation) -> list[tuple[str, str]]:
-        idle = o.idle_production > 0 and o.minerals >= self.cfg.idle_banked_minerals
-        if not idle:
+        banked = o.minerals >= self.cfg.idle_banked_minerals
+        players = banked and any(who == "player" for _, who in o.idle)
+        if players and self._player_idle_at is not None:
+            self.player_idle_s += o.t - self._player_idle_at
+        self._player_idle_at = o.t if players else None
+        mine = sorted({f"{b} ({who})" for b, who in o.idle if who != "player"})
+        if not (mine and banked):
             self._idle_since, self._idle_marked = None, False
             return []
         if self._idle_since is None:
@@ -133,7 +151,7 @@ class Detectors:
         long = o.t - self._idle_since
         if long >= self.cfg.idle_banked_s and not self._idle_marked:
             self._idle_marked = True
-            note = f"{o.idle_production} production idle {long:.0f} s with {o.minerals} banked"
+            note = f"{', '.join(mine)} idle {long:.0f} s with {o.minerals} banked"
             return [("idle_banked", note)]
         return []
 

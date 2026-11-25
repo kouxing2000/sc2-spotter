@@ -38,8 +38,11 @@ detectors:
   min_gap_s: 30.0           # a detector marks at most this often
   max_marks: 30             # in all, per game
   supply_blocked_s: 8.0     # supply blocked this long
-  idle_banked_minerals: 500 # production idle while this much is banked...
-  idle_banked_s: 20.0       # ...for this long
+  opening_cap: 14           # Zerg's opening 14/14 (before the 13 overlord): the first block
+  opening_block_s: 15.0     # ...at this cap is allowed this long (round 2: 13.6-14.0 s)
+  idle_banked_minerals: 500 # the copilot's production idle (a townhall auto_worker should
+  idle_banked_s: 20.0       # ...use) while this much is banked, this long; the player's own
+                            # idle production is counted, not marked
   tug_of_war_n: 3           # the copilot's lease on one unit taken back this many times...
   tug_of_war_s: 30.0        # ...within this long
   base_slack: 2             # a base over its ideal by more than this...

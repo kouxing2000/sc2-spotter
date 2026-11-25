@@ -31,7 +31,7 @@ def unit_data(name: str, made: Any) -> Any:
     return SimpleNamespace(
         name=name,
         creation_ability=made,
-        _proto=SimpleNamespace(tech_requirement=0, require_attached=False),
+        _proto=SimpleNamespace(tech_requirement=0, require_attached=False, food_required=0.5),
         cost=SimpleNamespace(time=0),
     )
 

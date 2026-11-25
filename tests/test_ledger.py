@@ -171,3 +171,23 @@ def test_a_spending_order_with_nothing_of_yours_then_is_still_missing() -> None:
     ledger.split(observed(140, UPGRADETOORBITAL, [9]))  # spends, but long after
     ledger.begin_frame(100 + 8 + PRUNE_SLACK_LOOPS + 1, positions={1: (30.0, 30.0)})
     assert ledger.stats.dropped == {} and ledger.stats.echoes_missing == 1
+
+
+def test_a_missing_echo_says_what_the_target_was() -> None:
+    """Round 1 (2026-11-24): kite's attacks that never echoed. The event carries the target as
+    the snapshot saw it (type, flying, hurt) and what the unit was doing then."""
+    from fakes import snapshot, unit
+
+    from copilot.pipeline import target_info
+    from copilot.snapshot import OrderView
+
+    marine = unit(1, "MARINE", orders=(OrderView(ATTACK_ATTACK, target_point=(50.0, 50.0)),))
+    roach = unit(700, "ROACH", pos=(42.0, 30.0), health_percentage=0.5)
+    snap = snapshot([marine], enemies=[roach])
+    assert target_info(snap, 700, marine) == f"ROACH enemy hp 0.50; had {ATTACK_ATTACK} on point"
+    assert target_info(snap, 999) == "unseen" and target_info(snap, None) == ""
+    events: list[tuple[str, dict[str, object]]] = []
+    ledger = CommandLedger(FakeSink(), {1}.__contains__, 8, lambda k, **f: events.append((k, f)))
+    ledger.issue(1, Command(ATTACK_ATTACK, target_tag=700), 100, 10, target_info="ROACH enemy")
+    ledger.begin_frame(100 + 8 + PRUNE_SLACK_LOOPS + 1, positions={700: (42.0, 30.0)})
+    assert [f["target"] for k, f in events if k == "echo_missing"] == ["ROACH enemy"]

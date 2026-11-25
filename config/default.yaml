@@ -241,6 +241,7 @@ macro:
     # build order, so nothing is held after that. On screen while held: "Save 100: Pylon"
     max_hold_s: 4.0
     income_per_worker_s: 0.9   # minerals a second per mining worker (mineout: 0.90-0.93 at 1-2 a field)
+    production_rate: true      # the rate is at least what the production buildings take (deviation 169)
     # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
 
   # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target

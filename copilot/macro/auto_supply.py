@@ -9,7 +9,13 @@ and, by phase:
     i.e. at the rate seen, keep `margin` (2) free when a depot ordered now would land
     (`lead_s` 25 s: 21 s to build plus walking). Every depot on the way lands before that.
 rate is how fast supply_used rose: the larger of the last `rate_window_s` (30 s) and its last
-third (10 s), so a jump in production counts at once.
+third (10 s), so a jump in production counts at once; and, with `production_rate`, at least the
+supply a second the production buildings take while they keep making what they make now
+(Coach.production_rate: a unit's supply over its build time; deviation 169), so a ramp counts
+before the supply rises (simtest 2026-11-24: 48 -> 53 of 54 in 5 s at 4:50, blocked 8 s).
+A build order the game dropped (you spent the money in the same step: no error, the SCV never
+gets the order) ends the lease after ORDER_SETTLE_S, and the depot is asked for again; before,
+the SCV was held for the whole max_duration_s (8 s) with nothing built.
 Why (Steven's game 2026-11-22): one depot at a time, 5 blocks and 32 s from minute 5 on. The
 macro scenario's load part (production ramping up to 0.5 supply/s) then showed: with margin 1
 the rate seen ran a little behind a ramp and left short blocks, so margin 2; a projection
@@ -49,6 +55,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from collections.abc import Callable
 
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.ledger import SPENDING
@@ -82,6 +89,8 @@ class AutoSupply(MacroBase):
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
         self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
         self._history_loop = -1
+        # the pipeline: Coach.production_rate (supply a second the production takes)
+        self.production: Callable[[Snapshot], float] | None = None
         # money the human spent (Steven, 2026-11-24): see _watch_money
         self._human_spent_at: int | None = None
         self._occasion: int | None = None  # loop the current occasion began (building wanted)
@@ -109,6 +118,8 @@ class AutoSupply(MacroBase):
             span = snap.time - first_time
             if span >= MIN_RATE_SPAN_S:
                 best = max(best, (snap.supply_used - first_used) / span)
+        if self.supply.production_rate and self.production is not None:
+            best = max(best, self.production(snap))
         return best
 
     def on_the_way(self, snap: Snapshot) -> int:
@@ -283,7 +294,11 @@ class AutoSupply(MacroBase):
         if lease.following_group_order():  # the human's group order runs: until re-asserted,
             return self.placed(issued.command, snap)  # done only if the building stands
         if self.race.builder_stays:
-            return unit.is_constructing  # an SCV builds for the whole build time
+            if unit.is_constructing:  # an SCV builds for the whole build time
+                return True
+            # never got the build order (the game dropped it: you spent the money in the same
+            # step), or lost it (refused at the spot): free it, the depot is asked for again
+            return snap.loop - issued.loop >= seconds_to_loops(ORDER_SETTLE_S)
         return self.order_taken(unit, lease, snap)
 
     def order_taken(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:

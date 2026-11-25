@@ -164,3 +164,23 @@ def test_a_build_line_knows_its_steps_and_is_no_longer_true_once_started(
     forge = [r for r in out if r.rule == "build_next"]
     assert forge and forge[0].steps == (1,) and coach.still_true(forge[0])
     assert coach.still_true(Reminder("bank_minerals", "晶矿多了，花钱", 10))  # not a build line
+
+
+def test_a_line_for_a_run_of_one_item_records_exactly_its_steps(tmp_path: Path) -> None:
+    """Round 1 (2026-11-24, deviation 169): "next: two gateways" is the build's third and fourth
+    gateway. The rig matched its words and found the first gateway (done long before), so it
+    called the line stale. The coach now records which steps each build line is about."""
+    build = write_build(
+        tmp_path,
+        "protoss",
+        "  - { time: '0:05', item: GATEWAY, say: 传送门, label: Gateway }\n"
+        "  - { time: '0:20', item: GATEWAY, say: 第二个传送门, label: Gateway }\n"
+        "  - { time: '0:20', item: GATEWAY, say: 第三个传送门, label: Gateway }\n",
+    )
+    coach = coach_for("protoss", build)
+    run_for(coach, [], 8.0)  # the first gateway's line
+    out = run_for(coach, [building(10, "GATEWAY")], 30.0, start=8.0)  # built: on to the run
+    runs = [r for r in out if r.rule == "build_next" and r.steps == (1, 2)]
+    assert runs, said(out)
+    assert coach.line_steps[runs[0].said] == (1, 2)  # not the first gateway's step 0
+    assert coach.still_true(runs[0])

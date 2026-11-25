@@ -177,6 +177,7 @@ class CommandLedger:
                     behavior=record.behavior,
                     ability=record.command.ability_id,
                     target_tag=record.command.target_tag,
+                    target=record.target_info or None,
                     reason=why,
                 )
             else:
@@ -191,6 +192,7 @@ class CommandLedger:
                     ability=record.command.ability_id,
                     target_tag=record.command.target_tag,
                     target_point=record.command.target_point,
+                    target=record.target_info or None,
                     queue=record.command.queue,
                 )
         self._pending = keep
@@ -264,6 +266,7 @@ class CommandLedger:
         step: int,
         target_pos: Point | None = None,
         behavior: str = "",
+        target_info: str = "",
     ) -> IssuedCommand | None:
         """`target_pos`: where the command's target unit stands now (for _match). `behavior`:
         whose command, for telemetry. A SAME_ORDER send returns a record (the lease's
@@ -290,7 +293,7 @@ class CommandLedger:
                 behavior=behavior,
             )
             return None
-        record = IssuedCommand(tag, command, loop, step, target_pos, behavior)
+        record = IssuedCommand(tag, command, loop, step, target_pos, behavior, target_info)
         if sent == SAME_ORDER:
             self.stats.same_order += 1
             return record

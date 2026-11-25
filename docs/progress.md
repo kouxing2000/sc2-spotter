@@ -3527,3 +3527,72 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 主会话要的：照查毒爆虫的办法查别的虫族变形，给 Phase 1 改教练的 `GameFacts.creation` 用。新场景 `scenario zerg_morphs`（墙钟 26 秒，PASS）：毒爆虫、破坏者、潜伏者、王虫变监察王虫、巢虫领主、虫穴、主巢，一局里都变。没改 `copilot/`。
 - 结果：只有毒爆虫的 creation id 不对（80 不 available，要 4124）；别的都是 game data 列的 id，一发就成，花费和 burnysc2 的 `calculate_cost` 一样。潜伏者的 game data 时间 24.7 秒，实测 18.0 秒。变形中的单位标签不变、带着变形的指令（茧、蛋，升级中的孵化场和虫穴）。表在 `docs/races/zerg.md` 的 Z27。
 - pytest 1136 个，36 秒；ruff、mypy 通过。
+
+## 第一轮模拟测试找到的问题（2026-11-24 晚上）
+
+主会话转来：Steven 走开前说“merge them after they are done, do another round simulation test, then fix those obvious bugs”。主会话在 try-all（50dd562）上跑了第一轮 17 局 simtest（9 个默认 build careful 种子 2，3 局 sloppy 种子 3，3 局补人口 / 补农民 / 采气在 remind 种子 4，2 局 Medium 种子 5），都跑完没有错误。这个分支先 fast-forward 到 50dd562 再改。
+
+**1. 人族中期卡人口（t-p-tvpstd，5:10，54 人口卡了 8 秒）**
+- 原因有两个：
+  - 290.1 秒 auto_supply 派了 SCV 去造补给站，同一个 game loop 里模拟玩家下了攻城坦克（150 矿），玩家的先扣了钱，游戏把补给站的指令丢了（账本记的是 `command_dropped`，`spent`）。人族的 SCV 要一直盖到完，所以 auto_supply 的租约要等 SCV “在建造”才算完；指令被丢了，SCV 一直在采矿，租约等满 8 秒（`max_duration_s`）才放，299 秒才重新派，303 秒卡住。
+  - 就算指令没被丢，也晚了：290 秒是 48/54，5 秒后 53/54（坦克 3 加机枪兵）。auto_supply 只看最近 10–30 秒人口涨得多快（0.2 一秒，25 秒是 5 个，加 2 个余量），看不到生产建筑一起开工；290 秒下的补给站约 314 秒好，303 秒就卡了。
+- 改了：
+  - 人族：派出去的 SCV 过了 `ORDER_SETTLE_S`（2 秒）还没拿到造的指令（被丢了，或者在那个位置被拒了），租约就结束，马上重新要一个补给站（以前等 8 秒）。神族的探机本来就是这样（`order_taken`）。
+  - 涨得多快至少按生产建筑正在造的算（`Coach.production_rate`，`auto_supply.production_rate: true`）：每个造好的建筑正在造的单位（有反应堆的两个，别的一个，排着的不算）的人口除以它的造的时间（game data，`GameFacts` 加了 `supply`）。蛋和茧不是建筑，虫族的幼虫生产不算。三个兵营在造机枪兵加一个重工厂在造坦克大约 0.26 一秒，25 秒就是 6.5 个：54 的上限，48 以前就下补给站。`production_rate: false` 和以前一样。
+
+**2. 过时的 build 提示 `stale_line`（6 局，都是“两个 / 三个”同一个东西）**
+- 原因在检测器，不在教练：p-z-chargearchon 6:03 的“下一步：两个传送门”说的是 build 的第三、第四个传送门，那时一个都没开始（第一个 0.7 秒后才开始）。检测器拿话里的字去对 build 的步骤，`say` 是“传送门”的第一个传送门早就造好了，就算成“已经开始的步骤”。“两个气矿”“三个传送门”“两个追猎者”都是这样。话是对的。
+- 改了：教练记下每句 build 的话说的是哪几步（`Coach.line_steps`，按念出来的字），模拟玩家用它：这几步都已经开始了才算过时；“落后了但做不了”也只看这几步。
+
+**3. kite 的指令没有回声（7 局，例如 sloppy-t-3rax 6:16 11 条，t-z-hellbanshee 5:24 6 条；t-p-tvpstd 4:28 auto_repair 2 条）**
+- 查到的（没查清）：
+  - 全是对一个单位的攻击（ATTACK_ATTACK 带目标单位），目标是看得见的、没钻地的、没飞的蟑螂（大多满血），SC2 都回答 Success（没有错误），没执行，没有回声。auto_repair 的两条是几个 SCV 修同一架飞着的医疗运输机。
+  - 不是同一个 game loop 里玩家的指令（76 条里 73 条附近 2 个 loop 都没有玩家的指令）；不是单位已经在打这个目标（发的时候单位在攻击移动或者移动到一个点）；不是 burnysc2 把几条合成一条（ATTACK_ATTACK 不合，一条一个单位）；不是 sink 的“同样的指令”检查。
+  - 一个 loop 里要么 kite 的攻击全有回声，要么全没有：有回声的 49 个 loop 每个只有一条；没有回声的 18 个 loop 里一条都没有。没回声的挤在两段时间里（5530–5764、7060–7082）。
+  - 在 kite 场景里（单位站着不动）都有回声：机枪兵打狂热者 214 条全有，机枪兵打蟑螂 117 条全有（临时加的对局，场景文件没改）。所以是模拟局里的什么情况，可能和单位正在执行玩家的攻击移动有关。
+- 没改行为。加了遥测：没回声和被丢掉的指令现在带上目标当时的样子和单位当时在做什么（`target`，例如 `ROACH enemy hp 0.97; had 23 on point`），下一轮能看得更清楚。要查清得看录像或者做一个单位在攻击移动时 kite 接管的场景。
+- 偏差 166 让 signal B 不拿没回声的指令比，所以这些不再变成“抢回”。
+
+**4. 检测器的噪音**
+- `supply_blocked`：虫族开局 14/14 等 13 领主（7 局虫族里 6 局，0:24 卡 8 秒）是 LotV 正常的开局。现在第一次在 `opening_cap`（14）卡人口允许 `opening_block_s`（15 秒：第二轮 6 局虫族都是 13.6–14.0 秒，主会话说的 12 秒不够）；以后的卡人口（14 也好别的也好）照旧 8 秒。人族、神族开局是 15，不受影响。
+- `idle_banked`：现在说是哪个建筑、谁的事。军队的生产建筑和虫族攒着的幼虫是玩家的事（副驾不造兵；虫族的 auto_worker 给你留了幼虫的份），只计时（`player_idle_banked_s`，报告里一行），不标；主基地在 auto_worker 是 auto、它自己的目标还没到、有人口时闲着，是 auto_worker 的事，才标，例如 `COMMANDCENTER (auto_worker) idle 20 s with 800 banked`。
+
+169. **第一轮模拟测试的四件事**：
+  - auto_supply 的“涨得多快”至少按生产建筑正在造的算（`production_rate`，新配置项，默认开），被游戏丢掉的补给站指令 2 秒后就重新要（设计第 5 节只说按人口和速度）；`GameFacts` 加了单位的人口；
+  - 教练记下每句 build 的话说的是哪几步（`Coach.line_steps`，给测试用）；
+  - 没回声和被丢掉的指令带上目标的样子（遥测）；
+  - simtest 的检测器：虫族开局 14 的第一次卡人口允许 15 秒；`idle_banked` 只标副驾的事，玩家的只计时。
+
+**改之前和改之后**（同样的 17 局，同样的种子；之前是主会话在 try-all 50dd562 上跑的，之后是这个分支，开局允许还是 12 秒的时候）
+
+| 局 | 第一轮 | 第二轮 |
+| --- | --- | --- |
+| t-z-hellbanshee | 5:24 missing（kite 6） | 4:19 missing（kite 1）；6:41 supply_blocked（85 人口 8.9 秒，见下） |
+| t-p-tvpstd | 4:28 missing（auto_repair 2）；5:10 supply_blocked（54） | 没有 |
+| t-t-tvtstd | 5:59 idle_banked | 没有 |
+| p-z-chargearchon | 4:47、6:03 stale_line；7:23 idle_banked | 4:36 missing（kite 1） |
+| p-t-blinkcolossus | 5:41 missing（kite 3）；6:22 stale_line；7:29 idle_banked | 没有 |
+| p-p-sentryblink | 2:54、6:09 stale_line；4:00 missing（kite 1） | 6:17 missing（kite 1） |
+| z-t-zvtroach | 0:24 开局卡人口；5:06 stale_line；7:32 missing（kite 1） | 0:28 开局卡人口（14.0 秒） |
+| z-p-zvpmacro | 0:24 开局卡人口；5:00 stale_line | 0:28 开局卡人口（14.0 秒） |
+| z-z-zvzstd | 0:25 开局卡人口；6:30 idle_banked | 0:29 开局卡人口（13.8 秒） |
+| sloppy-t-3rax | 5:31 idle_banked；6:16 missing（kite 11） | 没有 |
+| sloppy-p-stargate | 5:28 idle_banked | 没有 |
+| sloppy-z-hgp | 0:24 开局卡人口；4:00 idle_banked | 0:28 开局卡人口（14.0 秒） |
+| remind-t-211 | 2:47 idle_banked | 没有 |
+| remind-z-roach | 0:26 开局卡人口 | 0:30 开局卡人口（12.4 秒） |
+| remind-p-robo | 没有 | 没有 |
+| medium-t-tvz211 | 7:29 missing（kite 1） | 3:55 missing（kite 2） |
+| medium-z-zvtbane | 0:25 开局卡人口；7:41 idle_banked | 0:29 开局卡人口（13.6 秒） |
+
+- 一共 30 → 11 个。按种类：stale_line 7 → 0；idle_banked 8 → 0（玩家自己的照样计时，例如 t-t-tvtstd 269.8 秒、sloppy-p-stargate 229.0 秒，在报告里）；auto_repair 没回声 1 → 0；kite 没回声 7 局 24 条 → 4 局 5 条（原因没查清，少了也可能只是这几局打得不一样）；虫族开局 6 → 6：这一轮开局允许还是 12 秒，6 局都卡了 12.4–14.0 秒，所以改成 15 秒（这 6 局没有再跑）；人族中期卡人口：tvpstd 那次没了，hellbanshee 出了一次（下面）。
+- 17 局都跑完没有错误，墙钟 63–119 秒。
+
+**还剩的、要 Steven 定的**
+- **人族中期卡人口（t-z-hellbanshee 6:41，85 人口 8.9 秒）**：这次不是触发晚，是钱。374.4 秒 auto_supply 要补给站、存了 0.45 秒钱，玩家（模拟的）把钱花了；376.8 秒又存，379.1 秒才够 100 矿，派出去，402.7 秒补给站好，正好是卡人口结束的时候（393.8–402.7）。模拟玩家来一点钱就花一点，副驾按 Steven 的“存钱尽量短”（`max_hold_s` 4 秒）只在 4 秒内能付得起时才存。要不要在人口快满时存得更久、或者更早下补给站，是 Steven 的决定。
+- kite 没回声的原因（上面第 3 条）。
+
+**检查**
+- 单测：`tests/test_supply_ahead.py` 3 个（被丢掉的补给站指令 2 秒后放 SCV；生产速度：反应堆两个、普通一个、排着的不算、在造的建筑不算；auto_supply 用它提前下补给站，关掉时和以前一样）；`tests/test_coach_makers.py` 1 个（“两个传送门”记的是第二、第三个传送门那两步，不是第一个）；`tests/test_simtest.py` 2 个（副驾的闲置才标、玩家的只计时；虫族开局 14 的第一次卡人口允许，第二次、15 的照旧）；`tests/test_ledger.py` 1 个（没回声的事件带上目标）；`tests/test_game_facts.py` 的假 game data 加了人口。
+- 游戏里：上面 17 局；`scenario coach_steps` PASS（35 秒）；`scenario drain` 人族、神族、虫族 PASS（30、31、31 秒）；快速 autotest 每个种族一局 PASS，refused 0、缺回声 0（人族 53 秒、神族 39 秒、虫族 60 秒墙钟）；kite 场景 marines_zealots 214 条全有回声。
+- ruff、mypy 通过；pytest 1161 个，44 秒。
