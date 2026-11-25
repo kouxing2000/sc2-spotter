@@ -31,6 +31,17 @@ Steven, 2026-11-24 ("Yes, those three"), two more jobs:
          home_distance + `home_slack` (8) and within HOME_MAX of one; an inject queen after her
          spare tumor, to her own. A MOVE, never an attack: no fighting.
 
+Lanes (Steven, 2026-11-25: "did we try to balance them between bases?"; Z32): each of the
+first `creep_queens` (auto_queens') creep queens has her own goal and her own home base, so they
+work different fronts instead of bunching at one base: a goal and a home no other lane has
+first, then the home nearest her goal, then the shortest walk for her. Her tumor's spot is the
+one nearest her goal, and she waits at her own base (home_distance from it; she is walked there
+from anywhere within HOME_MAX of a hatchery). A lane is kept while its goal is not on creep and
+its home stands; then she gets a new one the same way (a new base takes a goal away: that lane
+moves). With fewer goals than lanes, lanes share a goal and get different homes; with no goal
+left, a home only. A creep queen beyond creep_queens (yours, or a spare) has no lane: she works
+toward any goal and waits at the nearest hatchery, as before.
+
 How: a queen's lease sends BUILD_CREEPTUMOR_QUEEN at the spot (or MOVE home) once; done when a
 tumor stands there (or she is home), or her order was shown and is gone, or it never showed
 within ORDER_SETTLE_S, or the game refused it (that spot is then never chosen again:
@@ -166,8 +177,9 @@ class Spots:
     tumors: list[Point] = field(default_factory=list)  # tumors and spots of this look
     enemies: list[Point] = field(default_factory=list)
 
-    def to_goal(self, p: Point) -> float:
-        return min((distance(p, g) for g in self.goals), default=FAR)
+    def to_goal(self, p: Point, goals: list[Point] | None = None) -> float:
+        targets = self.goals if goals is None else goals
+        return min((distance(p, g) for g in targets), default=FAR)
 
     def enemy_near(self, p: Point) -> bool:
         safe = self.cfg.safe_distance
@@ -180,12 +192,19 @@ class Spots:
         return mine + theirs <= 0 or mine / (mine + theirs) <= self.cfg.front + 1e-9
 
     def best(
-        self, source: Point, reach: float, rings: tuple[float, ...], progress: bool
+        self,
+        source: Point,
+        reach: float,
+        rings: tuple[float, ...],
+        progress: bool,
+        goals: list[Point] | None = None,
     ) -> Point | None:
         """The spot nearest a goal on the rings around `source`; None when there is none (or,
-        with `progress`, none at least PROGRESS nearer a goal than `source`)."""
+        with `progress`, none at least PROGRESS nearer a goal than `source`). `goals`: a lane's
+        own (Z32), else every goal."""
         c = self.cfg
-        if not self.goals:
+        targets = self.goals if goals is None else goals
+        if not targets:
             return None
         span = reach + 1.0
         blockers = [(b, r) for b, r in self.blockers if distance(source, b) <= span + r]
@@ -212,12 +231,12 @@ class Spots:
                     continue
                 if not self.within_front(p):
                     continue
-                score = (self.to_goal(p), -r, p)
+                score = (self.to_goal(p, targets), -r, p)
                 if found is None or score < found:
                     found = score
         if found is None:
             return None
-        if progress and found[0] > self.to_goal(source) - PROGRESS:
+        if progress and found[0] > self.to_goal(source, targets) - PROGRESS:
             return None
         return found[2]
 
@@ -229,6 +248,14 @@ HOME_MAX = 25.0  # a queen further than this from every hatchery is somewhere on
 # a spot the game refused a queen's tumor at (CantFindPlacementLocation: zerg_queens
 # 2026-11-24, the same spot three times) is not chosen again, nor this close to it
 REFUSED_KEEP_OFF = 1.5
+
+
+@dataclass(frozen=True)
+class Lane:
+    """A creep queen's own goal (None: no goal left) and home base (Z32)."""
+
+    goal: Point | None
+    home: int  # hatchery tag
 
 
 @dataclass(frozen=True)
@@ -267,6 +294,9 @@ class AutoCreep(MacroBase):
         self._order_seen: set[int] = set()  # queens whose order the game has shown
         self._human: dict[int, int] = {}  # unit tag -> loop of your last command (not a tumor)
         self.refused_spots: list[Point] = []  # the game refused a queen's tumor there
+        self.lanes: dict[int, Lane] = {}  # creep queen -> her goal and home (Z32)
+        self.lane_changes = 0  # a queen's lane given up for another (the summary)
+        self.extras = 0  # creep queens beyond creep_queens, without a lane (the last look)
         self.hold_loops = seconds_to_loops(cfg.human_hold_s)
         self.plan_loops = seconds_to_loops(cfg.plan_every_s)
         self.check_loops = seconds_to_loops(cfg.check_every_s)
@@ -337,9 +367,13 @@ class AutoCreep(MacroBase):
         need = self.creep_cfg.min_energy
         return [q for q in self.free_queens(snap, roles.creep) if q.energy >= need]
 
-    def home_spot(self, queen: UnitView, snap: Snapshot, hall: UnitView | None) -> Point | None:
+    def home_spot(
+        self, queen: UnitView, snap: Snapshot, hall: UnitView | None, lane: bool = False
+    ) -> Point | None:
         """Where the queen waits: home_distance from `hall` (else the nearest finished
-        hatchery) on her side; None when she is near enough, or further than HOME_MAX."""
+        hatchery) on her side; None when she is near enough, or further than HOME_MAX. With
+        `lane` (her own base, Z32): HOME_MAX from the nearest hatchery, her base at any
+        distance."""
         c = self.creep_cfg
         if not c.home:
             return None
@@ -348,12 +382,60 @@ class AutoCreep(MacroBase):
             return None
         home = min(halls, key=lambda h: distance(h.position, queen.position))
         d = distance(home.position, queen.position)
-        if d <= c.home_distance + c.home_slack or d > HOME_MAX:
+        if lane:
+            near = min(
+                (distance(h.position, queen.position) for h in self.townhalls(snap)), default=FAR
+            )
+            if d <= c.home_distance + c.home_slack or near > HOME_MAX:
+                return None
+        elif d <= c.home_distance + c.home_slack or d > HOME_MAX:
             return None
         hx, hy = home.position
         qx, qy = queen.position
         share = c.home_distance / d
         return (hx + (qx - hx) * share, hy + (qy - hy) * share)
+
+    def assign_lanes(self, snap: Snapshot, roles: QueenRoles, goals: list[Point]) -> None:
+        """Each of the first creep_queens creep queens: her goal and home (module docstring,
+        Z32). Kept while the goal is not reached and the home stands."""
+        halls = {h.tag: h for h in self.townhalls(snap)}
+        creep = [t for t in roles.creep if t in snap.own]
+        cap = roles.creep_queens if roles.creep_queens is not None else len(creep)
+        kept: dict[int, Lane] = {}
+        for tag, lane in self.lanes.items():
+            if tag not in creep or lane.home not in halls:
+                continue
+            if (lane.goal is None and goals) or (lane.goal is not None and lane.goal not in goals):
+                continue  # reached (on creep), or a goal for a lane without one
+            kept[tag] = lane
+        free = [t for t in creep if t not in kept]
+        targets: list[Point | None] = list(goals) if goals else [None]
+        while len(kept) < cap and free and halls:
+            goal_claims = {g: sum(1 for x in kept.values() if x.goal == g) for g in targets}
+            home_claims = {h: sum(1 for x in kept.values() if x.home == h) for h in halls}
+            # spread first (a goal, then a home nobody has), then her base near her goal,
+            # then the shortest walk for her
+            _, _, _, _, tag, goal, home = min(
+                (
+                    goal_claims[g],
+                    home_claims[h],
+                    distance(halls[h].position, g) if g is not None else 0.0,
+                    distance(snap.own[t].position, halls[h].position),
+                    t,
+                    g,
+                    h,
+                )
+                for t in free
+                for g in targets
+                for h in halls
+            )
+            old = self.lanes.get(tag)
+            if old is not None and old != Lane(goal, home):
+                self.lane_changes += 1
+            kept[tag] = Lane(goal, home)
+            free.remove(tag)
+        self.lanes = kept
+        self.extras = len(free)
 
     def inject_left_s(self, hall: UnitView, snap: Snapshot) -> float:
         """Seconds left of the hatchery's inject; -1 when it has none, or one that came on
@@ -395,20 +477,24 @@ class AutoCreep(MacroBase):
                 spots.tumors.append(job.spot)
             out.append(self.request(unit.tag, reason=f"{job.kind} at {job.spot}"))
 
+        self.assign_lanes(snap, roles, spots.goals)
         for q in self.free_queens(snap, roles.creep):  # a tumor, else home
+            lane = self.lanes.get(q.tag)  # her own goal and base (Z32); none: as before
+            goals = None if lane is None else ([lane.goal] if lane.goal is not None else [])
             if (
                 q.energy >= c.min_energy
                 and not spots.enemy_near(q.position)
                 and looks < MAX_SOURCES
             ):
                 looks += 1
-                spot = spots.best(q.position, c.queen_reach, QUEEN_RINGS, False)
+                spot = spots.best(q.position, c.queen_reach, QUEEN_RINGS, False, goals)
                 if spot is not None:
                     ask(q, Job("tumor", spot))
                     continue
-            home = self.home_spot(q, snap, None)
+            base = snap.own.get(lane.home) if lane is not None else None
+            home = self.home_spot(q, snap, base, lane=base is not None)
             if home is not None:
-                ask(q, Job("home", home))
+                ask(q, Job("home", home, base.tag if base is not None else None))
         if c.inject_queens:
             inject = {q: h for h, q in roles.inject.items()}
             for q in self.free_queens(snap, sorted(inject)):
@@ -606,6 +692,12 @@ class AutoCreep(MacroBase):
             {"t": round(loop / 22.4), "creep_pct": share, "tumors": tumors, "spreads": self.spreads}
         )
 
+    def lane_goals(self) -> int:
+        return len({x.goal for x in self.lanes.values() if x.goal is not None})
+
+    def lane_homes(self) -> int:
+        return len({x.home for x in self.lanes.values()})
+
     def report(self) -> dict[str, Any]:
         """The post-game summary's line and numbers (copilot.pipeline: behaviors' `report`)."""
         share = "n/a" if self.creep_share is None else f"{self.creep_share:.1f}%"
@@ -615,7 +707,10 @@ class AutoCreep(MacroBase):
                 f"inject queens' spare {self.spare_placed} (sent {self.spare_sent}), "
                 f"{self.spreads} spread from tumors, {self.home_trips} walks home; "
                 f"{self.tumors_now} on the map at the last sample (most {self.tumors_most}); "
-                f"creep {share} of the placeable ground"
+                f"creep {share} of the placeable ground; lanes {len(self.lanes)} (goals "
+                f"{self.lane_goals()}, homes {self.lane_homes()}), {self.lane_changes} changed, "
+                f"{self.extras} creep queens beyond creep_queens (no lane: any goal, the "
+                f"nearest hatchery)"
             ),
             "queen_sent": self.queen_sent,
             "queen_placed": self.queen_placed,
@@ -627,6 +722,11 @@ class AutoCreep(MacroBase):
             "tumors": self.tumors_now,
             "tumors_most": self.tumors_most,
             "creep_pct": self.creep_share,
+            "lanes": {str(t): [x.goal, x.home] for t, x in sorted(self.lanes.items())},
+            "lane_goals": self.lane_goals(),
+            "lane_homes": self.lane_homes(),
+            "lane_changes": self.lane_changes,
+            "extras": self.extras,
             "samples": self.samples,
         }
 

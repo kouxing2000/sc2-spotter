@@ -27,6 +27,7 @@ from copilot.races.zerg_creep import (
     AutoCreep,
     Geography,
     GridCreep,
+    Lane,
 )
 from copilot.races.zerg_macro import INJECT_BUFF, QueenRoles
 from copilot.races.zerg_queens import TRAIN_QUEEN, AutoQueens
@@ -169,6 +170,132 @@ def test_an_inject_queen_also_injects_a_hatchery_without_one() -> None:
 
 
 # ---------------------------------------------------------------- auto_queens
+
+
+# ---------------------------------------------------------------- every base an inject queen (Z31)
+
+FAR: Point = (130.0, 50.0)  # a new base no queen is near
+
+
+def test_a_base_out_of_reach_takes_the_nearest_queen_beyond_creep_queens() -> None:
+    """Steven, 2026-11-25: "not every base has queen". A finished hatchery with no queen in
+    reach takes the nearest one beyond creep_queens (2), at any distance."""
+    roles = QueenRoles(10.0, HALLS, creep_queens=2)
+    units = (
+        hatchery(1),
+        hatchery(7, FAR),
+        queen(30, (53.0, 50.0)),  # the main's
+        queen(31, (60.0, 62.0)),
+        queen(32, (90.0, 52.0)),  # the nearest to the new base
+        queen(33, (55.0, 70.0)),
+    )
+    roles_of(*units, roles=roles)
+    assert roles.inject == {1: 30, 7: 32} and roles.fetching == {32: 7}
+    assert roles.creep == [31, 33] and roles.uncovered == [] and roles.fetched == 1
+    without = roles_of(*units, roles=QueenRoles(10.0, HALLS))  # creep_queens None: as before
+    assert without.inject == {1: 30} and without.uncovered == [7]
+
+
+def test_no_queen_is_fetched_below_creep_queens() -> None:
+    roles = roles_of(
+        hatchery(1),
+        hatchery(7, FAR),
+        queen(30, (53.0, 50.0)),
+        queen(31, (60.0, 62.0)),
+        queen(32, (90.0, 52.0)),
+        roles=QueenRoles(10.0, HALLS, creep_queens=2),
+    )
+    assert roles.inject == {1: 30} and roles.creep == [31, 32] and roles.uncovered == [7]
+
+
+def test_the_role_holds_while_she_walks() -> None:
+    """On her way (fetching) no queen nearer by takes the base; in reach, she is its queen as
+    any other (the walk is over)."""
+    roles = QueenRoles(10.0, HALLS, creep_queens=1)
+    base = (hatchery(1), hatchery(7, FAR), queen(30, (53.0, 50.0)))
+    roles_of(*base, queen(31, (60.0, 62.0)), queen(32, (90.0, 52.0)), roles=roles)
+    assert roles.inject[7] == 32
+    walking = queen(32, (110.0, 51.0))
+    passing = queen(31, (127.0, 50.0))  # a creep queen in reach of the new base
+    roles_of(*base, passing, walking, roles=roles, loop=101)
+    assert roles.inject == {1: 30, 7: 32} and roles.creep == [31] and roles.fetching == {32: 7}
+    roles_of(*base, passing, queen(32, (126.0, 50.0)), roles=roles, loop=102)  # arrived
+    assert roles.inject == {1: 30, 7: 32} and roles.fetching == {}
+    assert roles.fetched == 1  # once
+
+
+def test_a_queen_you_commanded_is_not_fetched() -> None:
+    roles = QueenRoles(10.0, HALLS, creep_queens=2, hold_s=20.0)
+    roles.note_human(32, 100)
+    units = (
+        hatchery(1),
+        hatchery(7, FAR),
+        queen(30, (53.0, 50.0)),
+        queen(31, (60.0, 62.0)),
+        queen(32, (90.0, 52.0)),  # the nearest, but yours for 20 s
+        queen(33, (55.0, 70.0)),
+    )
+    roles_of(*units, roles=roles, loop=110)
+    assert roles.inject == {1: 30, 7: 31}
+    later = QueenRoles(10.0, HALLS, creep_queens=2, hold_s=20.0)
+    later.note_human(32, 100)
+    roles_of(*units, roles=later, loop=100 + seconds_to_loops(21.0))
+    assert later.inject == {1: 30, 7: 32}  # the hold is over
+
+
+def test_four_bases_seven_queens_four_inject_three_creep() -> None:
+    """The simtest of 2026-11-25 (simtest-zerg-20261125-011350): 4 bases, 7 queens, 2 of them
+    inject queens. creep_queens (2) is what stays creep while a base lacks one; the seventh
+    queen stays a creep queen (nothing else to do)."""
+    far = [(130.0, 50.0), (50.0, 130.0), (130.0, 130.0)]
+    halls = [hatchery(1), *(hatchery(5 + i, p) for i, p in enumerate(far))]
+    queens = [queen(30, (53.0, 50.0))] + [queen(31 + i, (60.0 + 3 * i, 60.0)) for i in range(6)]
+    roles = roles_of(*halls, *queens, roles=QueenRoles(10.0, HALLS, creep_queens=2))
+    assert len(roles.inject) == 4 and len(roles.creep) == 3 and roles.uncovered == []
+
+
+def test_a_fetched_queen_is_walked_to_her_base() -> None:
+    """auto_inject: one move to WALK_TO (4) from her new hatchery, a lease of one step; while
+    she walks (her order) she is not sent again."""
+    game = queens_game(
+        hatchery(1),
+        hatchery(7, FAR),
+        pool(),
+        queen(30, (53.0, 50.0), energy=0.0),
+        queen(31, (60.0, 62.0), energy=0.0),
+        queen(32, (90.0, 50.0), energy=0.0),
+        queen(33, (55.0, 70.0), energy=0.0),
+        minerals=0,
+    )
+    _, sent = game.tick()
+    walks = sent_with(sent, MOVE)
+    assert [t for t, _ in walks] == [32]
+    point = walks[0][1].target_point
+    assert point is not None and abs(distance(point, FAR) - 4.0) < 1e-6
+    assert game.copilot.manager.leases[32].behavior == "auto_inject"
+    for _ in range(3):  # she walks: her order now (the fake game), no second move
+        assert sent_with(game.tick()[1], MOVE) == []
+    assert behavior(game, "auto_inject").walks_sent == 1
+
+
+def test_no_queen_to_fetch_trains_one_at_that_base() -> None:
+    """The total is met (4 of 4), but the only queens beyond creep_queens are yours for now:
+    the new base is uncovered, so auto_queens trains one there (not at the main)."""
+    game = queens_game(
+        hatchery(1),
+        hatchery(7, FAR),
+        pool(),
+        queen(30, (53.0, 50.0), energy=0.0),
+        queen(31, (60.0, 62.0), energy=0.0),
+        queen(32, (90.0, 50.0), energy=0.0),
+        queen(33, (55.0, 70.0), energy=0.0),
+    )
+    roles = behavior(game, "auto_queens").roles
+    for tag in (31, 32, 33):
+        roles.note_human(tag, game.loop)
+    _, sent = game.tick()
+    assert roles.uncovered == [7]
+    assert trained(sent) == [7]
 
 
 def queens_game(*units: UnitView, minerals: int = 500) -> Game:
@@ -391,6 +518,87 @@ def test_every_goal_on_creep_no_tumor() -> None:
     )
     for _ in range(3):
         assert tumors_sent(game.tick()[1]) == []
+
+
+# ---------------------------------------------------------------- creep queens' lanes (Z32)
+
+THIRD: Point = (50.0, 80.0)
+SOUTH: Point = (50.0, 20.0)  # a base nobody has taken: a goal
+FRONT: Point = (95.0, 50.0)  # 45 % of the way to the enemy
+GEO4 = Geography(start=HALL, enemy=ENEMY, expansions=(HALL, NATURAL, THIRD, SOUTH), ramps=())
+
+
+def three_bases(*creep_queens: UnitView, disks: list[tuple[Point, float]] | None = None) -> Game:
+    """Three bases, each with its inject queen (no energy), and these creep queens; creep 11
+    around each base: the goals are SOUTH and FRONT."""
+    game = zerg()
+    game.add(
+        hatchery(1),
+        hatchery(5, NATURAL),
+        hatchery(6, THIRD),
+        pool(),
+        queen(30, (53.0, 50.0), energy=0.0),
+        queen(32, (72.0, 50.0), energy=0.0),
+        queen(33, (50.0, 77.0), energy=0.0),
+        *creep_queens,
+    )
+    creep = behavior(game, "auto_creep")
+    creep.grid = FakeCreep(disks or [(HALL, 11.0), (NATURAL, 11.0), (THIRD, 11.0)])
+    creep.geo = GEO4
+    return game
+
+
+def test_creep_queens_work_different_fronts_from_different_bases() -> None:
+    """Steven, 2026-11-25: "did we try to balance them between bases?" Both creep queens stand
+    at the main; each gets her own goal and her own base, and her tumor goes her way."""
+    game = three_bases(queen(31, (48.0, 56.0)), queen(34, (49.0, 57.0)))
+    _, sent = game.tick()
+    creep = behavior(game, "auto_creep")
+    roles = behavior(game, "auto_queens").roles
+    assert roles.inject == {1: 30, 5: 32, 6: 33}  # every base its inject queen
+    assert creep.lanes == {34: Lane(FRONT, 5), 31: Lane(SOUTH, 1)}  # the front from the natural
+    spots = dict(tumors_sent(sent))
+    assert distance(spots[34], FRONT) < distance(spots[31], FRONT)
+    assert distance(spots[31], SOUTH) < distance(spots[34], SOUTH)
+    assert creep.lane_goals() == 2 and creep.lane_homes() == 2 and creep.extras == 0
+
+
+def test_lanes_stay_and_move_when_a_goal_is_reached() -> None:
+    game = three_bases(queen(31, (48.0, 56.0), energy=0.0), queen(34, (49.0, 57.0), energy=0.0))
+    creep = behavior(game, "auto_creep")
+    game.tick()
+    first = dict(creep.lanes)
+    for _ in range(creep.plan_loops // game.step_loops + 2):  # a few looks later
+        game.tick()
+    assert creep.lanes == first and creep.lane_changes == 0
+    creep.grid = FakeCreep([(HALL, 11.0), (NATURAL, 11.0), (THIRD, 11.0), (SOUTH, 3.0)])
+    for _ in range(creep.plan_loops // game.step_loops + 2):
+        game.tick()
+    # SOUTH is reached: that queen works the front too, from another base than 34
+    assert creep.lanes[34] == first[34]
+    assert creep.lanes[31].goal == FRONT and creep.lanes[31].home not in (5,)
+    assert creep.lane_changes == 1
+
+
+def test_a_creep_queen_waits_at_her_own_base() -> None:
+    """No energy: she walks to her base (the natural), not to the nearest one (the main, which
+    she is beside: before lanes she stayed)."""
+    game = three_bases(queen(31, (48.0, 56.0), energy=0.0))
+    _, sent = game.tick()
+    assert behavior(game, "auto_creep").lanes[31] == Lane(FRONT, 5)
+    [(tag, command)] = sent_with(sent, MOVE)
+    assert tag == 31 and command.target_point is not None
+    assert distance(command.target_point, NATURAL) <= 4.0 + 1e-6
+
+
+def test_a_creep_queen_beyond_creep_queens_has_no_lane() -> None:
+    """creep_queens 2: a third creep queen (yours, a spare) works toward any goal from the
+    nearest hatchery, as before."""
+    game = three_bases(queen(31, (48.0, 56.0)), queen(34, (49.0, 57.0)), queen(35, (47.0, 44.0)))
+    _, sent = game.tick()
+    creep = behavior(game, "auto_creep")
+    assert len(creep.lanes) == 2 and creep.extras == 1
+    assert len(tumors_sent(sent)) == 3  # the extra one still puts a tumor
 
 
 def test_not_beyond_the_front() -> None:

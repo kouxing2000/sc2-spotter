@@ -57,7 +57,14 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
 
     m, zerg = cfg.macro, settings_of(cfg)
     larva = Larva()
-    roles = QueenRoles(zerg.auto_inject.max_distance, race.townhalls)
+    # a base out of every queen's reach takes one beyond creep_queens (Z31); your queens
+    # are left alone for auto_creep's human_hold_s
+    roles = QueenRoles(
+        zerg.auto_inject.max_distance,
+        race.townhalls,
+        zerg.auto_queens.creep_queens,
+        zerg.auto_creep.human_hold_s,
+    )
     return [
         LarvaOverlords(m.auto_supply, race, larva, zerg.early_overlords),
         IdleWorker(m.idle_worker, race),

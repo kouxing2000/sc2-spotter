@@ -4211,3 +4211,19 @@ Steven："现在我们会把新造出来的兵自动编队到 group 1，我在�
 **还没做的**
 - 只在 AcropolisLE 上试了瞭望塔。另外六张 Ladder 2019 S3 地图有没有塔没查；有的话也是同一个中立单位。
 - `xelnaga` 没放进 `config/suites.yaml`（别的会话在改），要的话可以放进 lean。
+
+## 虫族：每个基地都有注卵女王（2026-11-25，虫族会话）
+
+- Steven："not every base has queen"。主会话在三局 simtest 里核实了：新基地从来没有注卵女王（4 个基地只有 2 个）。`QueenRoles` 只给范围内的女王，auto_queens 只看总数。分支快进到 try-all 870a5d0。
+- 改了：`QueenRoles` 给没有注卵女王的孵化场拿 `creep_queens` 以外最近的女王（不管多远，你 20 秒内命令过的不拿），路上 `fetching` 不换人；auto_inject 给闲着的她一步租约、一条移动；auto_queens 在有 `uncovered` 又没有能拿的时，总数够了也训练一个（先在那个基地）。细节在 `docs/races/zerg.md` 的 Z31。
+- 检查：pytest 1337 个；`scenario zerg_queens` 加了 `third`，十项都 PASS（旧角色时 FAIL）；011350 那局重跑：4 注卵 3 creep（以前 2 和 5）；`suite lean` 里虫族 4 项 PASS。
+
+138. **没有女王在附近的基地也有注卵女王**（Z31）：设计第 4 节的“每个孵化场一个注卵女王”以前只从附近的女王里挑；现在从 creep_queens 以外拿最近的派过去，没有就训练。creep_queens 从“剩下的都是”变成“缺注卵女王时留给铺毯的个数”。
+
+## 虫族：铺毯女王分到不同的基地和方向（2026-11-25，虫族会话）
+
+- Steven："did we try to balance them between bases?" 注卵的平衡就是 Z31（每个基地一个）。铺毯女王以前都朝同一批目标、回最近的孵化场。
+- `copilot/races/zerg_creep.py`：前 creep_queens 个铺毯女王各有一条 lane（自己的目标、自己的家），目标到了或家没了才换；超过的照旧，摘要里报个数。细节在 `docs/races/zerg.md` 的 Z32。
+- 检查：pytest 1341 个；`scenario zerg_queens` 第十一项 `lanes` PASS；种子 63 的 simtest 军毯 30.4% / 29.7% / 30.0%（以前 / 只修注卵 / 加 lanes），两个女王分开了但总面积没变；`suite lean` 的虫族 4 项 PASS。
+
+139. **铺毯女王有自己的目标和家**（Z32）：设计没有分基地；auto_creep 现在给 creep_queens 个铺毯女王各一条 lane，肿瘤朝自己的目标、等能量时回自己的家。多出来的照旧，没有新角色。

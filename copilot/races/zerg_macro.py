@@ -30,14 +30,23 @@ no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the
                running (its QUEENSPAWNLARVATIMER buff) and none on the way. One queen per
                hatchery. Your group order to the walking queen keeps the lease: the inject is
                sent again, and she follows your order once it lands ("No, keep helping").
+               A queen QueenRoles fetched to a hatchery out of reach (below) is walked there
+               when she is idle, not yours within auto_creep's human_hold_s: one move to
+               WALK_TO from it, a lease of one step (Z31); then she injects as above.
   auto_queens  (copilot/races/zerg_queens.py) queens up to one per hatchery plus creep queens
   auto_creep   (copilot/races/zerg_creep.py) creep queens and tumors spread creep
 
 QueenRoles (shared by auto_inject, auto_queens and auto_creep): each finished hatchery has at
 most one inject queen, the queen nearest to it within auto_inject's max_distance, kept while
-she lives and stays in reach (moved away and no other queen near: still hers). Every other
-queen is a creep queen. A queen hatches next to the hatchery that trained her, so auto_queens
-trains first at a hatchery that has no inject queen.
+she lives and stays in reach (moved away and no other queen near: still hers). A hatchery
+still without one (a new base: no queen near it; Steven, 2026-11-25, "not every base has
+queen"; Z31) takes the nearest queen beyond auto_queens' `creep_queens`, at any distance and
+not one you commanded within auto_creep's human_hold_s: she is its inject queen from then on
+(`fetching` while she walks, so no queen nearer by takes it meanwhile) and auto_inject walks
+her there. Every other queen is a creep queen: creep_queens is how many stay creep queens
+while a hatchery lacks one, the rest is theirs as before. A queen hatches next to the
+hatchery that trained her, so auto_queens trains first at a hatchery that has no inject
+queen, and also when one has none and no queen can be fetched (`uncovered`).
 
 A larva lease lasts one step and never restores your group order (`morph_done`): the larva is
 an egg by then. A larva in one of your commands within min_human_quiet_ms is not offered.
@@ -78,6 +87,8 @@ SPAWNING_POOL = UnitTypeId.SPAWNINGPOOL.name
 DRONES = frozenset({UnitTypeId.DRONE.name, UnitTypeId.DRONEBURROWED.name})
 INJECT_BUFF = BuffId.QUEENSPAWNLARVATIMER.name  # an injected hatchery has it (snapshot buffs)
 INJECT = AbilityId.EFFECT_INJECTLARVA.value
+MOVE = AbilityId.MOVE_MOVE.value
+WALK_TO = 4.0  # a fetched queen is walked to this far from her new hatchery (in reach: Z31)
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 # Every ability that morphs a larva (burnysc2's TRAIN_INFO): you using larva pauses auto_worker
 LARVA_MORPHS = frozenset(
@@ -436,14 +447,37 @@ class QueenRoles:
     """Inject queens and creep queens (module docstring), worked out once per step by whichever
     behavior asks first (auto_queens, auto_inject, auto_creep: any mode)."""
 
-    def __init__(self, reach: float, townhalls: frozenset[str]) -> None:
+    def __init__(
+        self,
+        reach: float,
+        townhalls: frozenset[str],
+        creep_queens: int | None = None,
+        hold_s: float = 0.0,
+    ) -> None:
+        """`creep_queens` None: no queen is fetched to a hatchery out of reach (the roles
+        before Z31; tests of the other rules)."""
         self.reach = reach
         self.townhalls = townhalls
+        self.creep_queens = creep_queens
+        self.hold_loops = seconds_to_loops(hold_s)
         self._loop = -1
         self.inject: dict[int, int] = {}  # hatchery tag -> its inject queen
         self.creep: list[int] = []  # the other queens (not burrowed)
+        self.fetching: dict[int, int] = {}  # queen -> the hatchery she walks to (Z31)
+        self.uncovered: list[int] = []  # finished hatcheries with no inject queen (auto_queens)
+        self.fetched = 0  # queens fetched to a hatchery out of reach (the summary)
+        self._held: dict[int, int] = {}  # queen -> loop you last commanded her
         self.total = 0  # queens alive, burrowed ones too
         self.peak = 0  # most queens at once this game (the summary)
+
+    def note_human(self, tag: int, loop: int) -> None:
+        """You commanded this unit (auto_inject passes every human command on)."""
+        self._held[tag] = loop
+
+    def held(self, loop: int) -> set[int]:
+        """Queens you commanded within hold_s: not fetched, not walked."""
+        self._held = {t: at for t, at in self._held.items() if loop - at <= self.hold_loops}
+        return set(self._held)
 
     def update(self, snap: Snapshot) -> QueenRoles:
         if snap.loop == self._loop:
@@ -458,10 +492,17 @@ class QueenRoles:
         def near(q: UnitView, h: UnitView) -> float:
             return distance(q.position, h.position)
 
-        for h in halls:  # kept: alive and in reach
+        halls_by_tag = {h.tag: h for h in halls}
+        self.fetching = {
+            qt: ht for qt, ht in self.fetching.items() if qt in queens and ht in halls_by_tag
+        }
+        for h in halls:  # kept: alive and in reach, or on her way to it (fetched)
             q = queens.get(self.inject.get(h.tag, -1))
-            if q is not None and near(q, h) <= self.reach:
+            if q is not None and (near(q, h) <= self.reach or self.fetching.get(q.tag) == h.tag):
                 new[h.tag] = q.tag
+        for qtag, htag in list(self.fetching.items()):  # arrived, or not its: not on her way
+            if new.get(htag) != qtag or near(queens[qtag], halls_by_tag[htag]) <= self.reach:
+                del self.fetching[qtag]
         options = sorted(
             (near(q, h), h.tag, q.tag)
             for h in halls
@@ -476,7 +517,22 @@ class QueenRoles:
             old = self.inject.get(h.tag)
             if h.tag not in new and old in queens and old not in new.values():
                 new[h.tag] = old
+        if self.creep_queens is not None:  # none in reach: the nearest beyond creep_queens
+            pool = [t for t in queens if t not in new.values()]
+            surplus = len(pool) - self.creep_queens
+            held = self.held(snap.loop)
+            free = [t for t in pool if t not in held]
+            lacking = [h for h in halls if h.tag not in new]
+            while surplus > 0 and lacking and free:
+                _, htag, qtag = min((near(queens[t], h), h.tag, t) for h in lacking for t in free)
+                new[htag] = qtag
+                self.fetching[qtag] = htag
+                self.fetched += 1
+                surplus -= 1
+                free.remove(qtag)
+                lacking = [h for h in lacking if h.tag != htag]
         self.inject = new
+        self.uncovered = [h.tag for h in halls if h.tag not in new]
         taken = set(new.values())
         self.creep = sorted(t for t in queens if t not in taken)
         self.total = own_count(snap, QUEENS)
@@ -503,6 +559,39 @@ class AutoInject(MacroBase):
         self._target: dict[int, int] = {}  # queen tag -> the hatchery it was asked to inject
         self._sent: dict[int, int] = {}  # hatchery tag -> loop an inject was sent to it
         self._order_seen: set[int] = set()  # queens whose inject order the game has shown
+        self._walk: dict[int, int] = {}  # queen tag -> the hatchery she is walked to (Z31)
+        self.walks_sent = 0  # the summary
+
+    def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
+        """Your queens are not fetched or walked for a while (QueenRoles.held)."""
+        if self.roles is not None:
+            self.roles.note_human(tag, loop)
+
+    def walks(self, snap: Snapshot) -> list[tuple[UnitView, UnitView]]:
+        """(queen, hatchery): a fetched inject queen (QueenRoles.fetching) idle out of reach of
+        her hatchery, not yours within the hold (Z31)."""
+        if self.roles is None:
+            return []
+        roles = self.roles.update(snap)
+        held = roles.held(snap.loop)
+        out = []
+        for qtag, htag in sorted(roles.fetching.items()):
+            queen, hall = snap.own.get(qtag), snap.own.get(htag)
+            if queen is None or hall is None or not queen.is_idle or qtag in held:
+                continue
+            out.append((queen, hall))
+        return out
+
+    @staticmethod
+    def arrive_at(queen: UnitView, hall: UnitView) -> tuple[float, float]:
+        """WALK_TO from the hatchery, on her side."""
+        hx, hy = hall.position
+        qx, qy = queen.position
+        d = distance(queen.position, hall.position)
+        if d <= WALK_TO:
+            return hall.position
+        share = WALK_TO / d
+        return (hx + (qx - hx) * share, hy + (qy - hy) * share)
 
     def injecting(self, snap: Snapshot) -> set[int]:
         """Hatcheries an inject is on the way to: a queen carries the order, or one was just
@@ -557,7 +646,11 @@ class AutoInject(MacroBase):
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         out = []
+        for queen, hall in self.walks(snap):  # out of reach: walked first (Z31)
+            self._walk[queen.tag] = hall.tag
+            out.append(self.request(queen.tag, reason=f"walk to hatchery {hall.tag}"))
         for queen, hall in self.pairs(snap):
+            self._walk.pop(queen.tag, None)
             self._target[queen.tag] = hall.tag
             self._order_seen.discard(queen.tag)  # a new lease watches its own order (review)
             out.append(self.request(queen.tag, reason=f"inject hatchery {hall.tag}"))
@@ -565,6 +658,13 @@ class AutoInject(MacroBase):
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         issued = lease.last_issued
+        walk = self._walk.get(unit.tag)
+        if walk is not None:  # a fetched queen: one move toward her hatchery
+            target = snap.own.get(walk)
+            if issued is not None or target is None:
+                return None
+            self.walks_sent += 1
+            return Command(MOVE, target_point=self.arrive_at(unit, target))
         if issued is not None:
             if lease.following_group_order():
                 return self.reassert(unit, lease, snap)
@@ -591,8 +691,16 @@ class AutoInject(MacroBase):
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         """The hatchery has the inject (or is gone); or the queen's inject order is gone after
         the game showed it (cast, or refused); or it never showed within ORDER_SETTLE_S. While
-        she follows your group order and the inject is not sent again yet: only the first."""
+        she follows your group order and the inject is not sent again yet: only the first.
+        A walk (Z31): the step after the move was sent (she keeps walking without a lease)."""
         issued = lease.last_issued
+        if unit.tag in self._walk:
+            if issued is None:
+                return self._walk[unit.tag] not in snap.own
+            if snap.step > issued.step:
+                del self._walk[unit.tag]
+                return True
+            return False
         if issued is None:  # the hatchery went before the order could be sent
             return self._target.get(unit.tag) not in snap.own
         hall = snap.own.get(issued.command.target_tag or -1)
