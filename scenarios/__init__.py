@@ -50,7 +50,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "group": (
         "scenarios.group",
-        "auto_group: all army lands in control group 1 and the selection comes back",
+        "auto_group: new army in group 2, group 1's units kept out, the selection comes back",
     ),
     "sandbox": (
         "scenarios.sandbox",

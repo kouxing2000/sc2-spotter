@@ -16,7 +16,7 @@ does one thing:
             pylon order (group_order_reasserts +1); the probe must place the pylon, and when the
             lease ends it must get the group order back (restore): it heads for the human's
             point, not back to mining.
-  select    selection only (select army: the stalkers, recall group 1, select idle workers).
+  select    selection only (select army: the stalkers, recall group 2, select idle workers).
             No override, no group order; the probe places the pylon.
   unleased  moves a miner nobody leases. No override of the walking probe, and that miner must
             not be leased for idle_worker's min_human_quiet_ms (5 s; rule 4).

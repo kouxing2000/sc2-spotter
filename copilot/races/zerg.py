@@ -112,7 +112,7 @@ PROFILE = RaceProfile(
         "SPORECRAWLER": ("SPORECRAWLERUPROOTED",),
     },
     escorts=False,  # drones do not repair
-    # Never army (rule 5's army share, auto_group's group 1, auto_join, low_hp_retreat; an
+    # Never army (rule 5's army share, auto_group's group 2, auto_join, low_hp_retreat; an
     # enemy overlord or changeling is not a fight). LARVA, EGG, DRONE are in the shared set.
     non_army=frozenset(
         {

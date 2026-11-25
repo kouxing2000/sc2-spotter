@@ -818,10 +818,14 @@ class _Later(BaseModel):
 
 
 class AutoGroupConfig(_Strict):
-    """Steven, 2026-11-22: all army in control group 1, new units added (deviation 66)."""
+    """Steven, 2026-11-22: all army in a control group, new units added (deviation 66);
+    2026-11-25: new units into group 2, and group 2 never holds what is in group 1 (his own,
+    set by hand). copilot/control/auto_group.py."""
 
     enabled: bool = True
-    group: int = Field(default=1, ge=0, le=9)
+    group: int = Field(default=2, ge=0, le=9)
+    # Units in this group are taken out of `group` (null: none; 0 is a real group, the 0 key)
+    exclude_group: int | None = Field(default=1, ge=0, le=9)
     # Holds the human's selection for a moment (saved, then recalled): its old content is lost.
     temp_group: int = Field(default=9, ge=0, le=9)
     min_interval_s: float = Field(default=2.0, ge=0.0)
@@ -830,6 +834,8 @@ class AutoGroupConfig(_Strict):
     def _groups(self) -> AutoGroupConfig:
         if self.group == self.temp_group:
             raise ValueError("auto_group: group and temp_group must differ")
+        if self.exclude_group is not None and self.exclude_group in (self.group, self.temp_group):
+            raise ValueError("auto_group: exclude_group must differ from group and temp_group")
         return self
 
 

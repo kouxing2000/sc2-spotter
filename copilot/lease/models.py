@@ -55,7 +55,9 @@ class Command:
 class GroupAction:
     """One UI action on the human's control groups (auto_group); sent by the ledger's sink."""
 
-    kind: str  # "set" (group := selection) | "recall" (selection := group) | "select_army"
+    # "set" (group := selection) | "recall" (selection := group) | "select_army" |
+    # "steal" (SetAndSteal: group := selection, and those units leave every other group)
+    kind: str
     group: int = 0
 
 

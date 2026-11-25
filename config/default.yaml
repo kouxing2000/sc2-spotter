@@ -431,14 +431,16 @@ coach:
   bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
   energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
-# Steven, 2026-11-22: every army unit in control group 1, new ones added (deviation 66).
-# The API can only group the current selection: the copilot saves your selection in
-# temp_group, selects all army (F2), sets `group`, and recalls temp_group, all in one game
-# loop. temp_group's old content is lost. Needs a small feature-layer interface (on when
-# enabled). In game: !group on|off.
+# Steven, 2026-11-22: every army unit in a control group, new ones added (deviation 66);
+# 2026-11-25: new army into group 2, and group 2 never holds what is in group 1 (yours, by
+# hand). The API can only group the current selection: the copilot saves your selection in
+# temp_group, selects all army (F2), sets `group`, takes exclude_group's units out of it
+# (SetAndSteal), and recalls temp_group, all in one game loop. temp_group's old content is
+# lost. Needs a small feature-layer interface (on when enabled). In game: !group on|off.
 auto_group:
   enabled: true
-  group: 1
+  group: 2                # new army goes here (Steven 2026-11-25; was 1)
+  exclude_group: 1        # yours: its units are taken out of `group` (null: none)
   temp_group: 9
   min_interval_s: 2.0     # at most this often (all army goes in: select_army cannot leave any out)
 overlay:

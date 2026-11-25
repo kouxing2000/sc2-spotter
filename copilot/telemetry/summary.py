@@ -378,6 +378,11 @@ def _coach_lines(summary: dict[str, Any]) -> list[str]:
             f"  auto group: army put in the group {group['done']} times"
             + (f" ({summary['ui_errors']} refused by the game)" if summary.get("ui_errors") else "")
             + (f"; steps waited ({skipped})" if skipped else "")
+            + (
+                f"; your selection changed {group['selection_changed']} times"
+                if group.get("selection_changed")
+                else ""
+            )
         )
     warnings = summary.get("supply_warnings") or {}
     blocks = warnings.get("blocks", 0)

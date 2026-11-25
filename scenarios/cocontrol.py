@@ -12,8 +12,8 @@ lease runs, the synthetic human (scenarios/synthetic_human.py) does one thing pe
             The lease must stay (group_orders_kept +1, no override) and the bot re-send its
             repair (group_order_reasserts +1). The scenario then heals the CC; the lease ends
             done and must restore the group order: the SCV heads for the human's point.
-  select    selection only (UI): select army, recall control group 1, select idle workers. The
-            lease must stay; no override, no group order.
+  select    selection only (UI): select army, recall group 2 (auto_group's), select idle workers.
+            The lease must stay; no override, no group order.
   unleased  moves a miner nobody leases. No lease may change, and that SCV must not be leased
             for idle_worker's min_human_quiet_ms (5 s; rule 4).
 

@@ -1,33 +1,71 @@
-"""auto_group: keep every army unit in control group 1 (Steven, 2026-11-22: auto control groups,
-all army in group 1, new units added; his words are in docs/progress.md). Groups 4 (buildings)
-and 0 (bases) were asked for too, but the API cannot select them (deviation 66).
+"""auto_group: new army units go into control group 2, and group 2 is all army except what is in
+group 1 (Steven, 2026-11-25: "现在我们会把新造出来的兵自动编队到 group 1，我在想能不能把新造
+出来的兵默认编到 group 2"; "确保 group 2 里面的兵不在 group 1 里面。如果发现某个兵已经在
+group 1 了，就把它从 group 2 里面去掉。"). Group 1 is his, set by hand; the copilot never changes
+what is in it. (Before: all army in group 1, 2026-11-22, deviation 66. Groups 4, buildings, and
+0, bases, were asked for too, but the API cannot select them.)
 
-How: the API sets a control group from the current selection only (ActionUI.control_group), and
-the one selection it offers that fits is "all army" (select_army, the F2 key). So, when new army
-units have appeared, in ONE request (one game loop, so the human cannot act in between):
+How: the API sets a control group from the current selection only (ActionUI.control_group), the
+one selection it offers that fits is "all army" (select_army, the F2 key), and "steal"
+(SetAndSteal, Ctrl+Alt+number) takes the selected units out of every other group. So, when
+there is something to do, in ONE request (one game loop, so the human cannot act in between):
 
-  1. Set `temp_group` (9) to the human's selection   (save it)
-  2. select_army
-  3. Set `group` (1)                                  (all army, replaces what group 1 had)
-  4. Recall `temp_group`                              (give the selection back)
+  1. Set `temp_group` (9) to the human's selection         (save it)
+  2. select_army; Set `group` (2)                           (all army)
+  3. Recall `exclude_group` (1); SetAndSteal it            (group 1 keeps its units, and they
+                                                             leave group 2)
+  4. Recall `temp_group`, or select_army (see below)        (give the selection back)
 
-Spike 2026-11-22 (unattended, runs/spike-group-fl-*): this works only with a feature-layer
-interface on the bot's connection (raw only: every UI action returns Error and ui_data is empty);
-group 1 then held the 4 marines, later 6 with 2 marauders, and the stand-in selection (an SCV)
-was selected again afterwards. The runner turns the feature layer on when auto_group is enabled.
+Step 3 only when group 1 has units. Something to do: new army units, or group 1 changed (its
+count or its leader's type: the UI shows no tags of a group), so a unit he puts in group 1
+leaves group 2 and one he takes out comes back.
+
+The catch of step 3: the steal also takes group 1's units out of group 9, the saved selection,
+and out of his other groups (0, 3-8). So the selection is given back exactly only when it holds
+none of group 1's units, or all of them, or the whole army:
+  - nothing of the army selected (a building, a worker): Recall 9;
+  - the whole army selected (F2: every army unit there was at the last update, so the units
+    that came since need not be): select_army again (it selects the new units too);
+  - as many units as group 1 (he pressed 1) or as group 2 (he pressed 2): Recall 9. If it was
+    group 1, group 9 is empty after the steal and the Recall leaves group 1 selected (measured
+    in `scenario group`);
+  - anything else may mix units of group 1 with others, and would come back without the ones
+    of group 1: not done, it waits until he selects something else (`skipped`).
+Each update's outcome is checked on the next step (`selection_kept`, `selection_changed`).
+
+Spike 2026-11-22 (unattended, runs/spike-group-fl-*): the UI actions work only with a
+feature-layer interface on the bot's connection (raw only: every UI action returns Error and
+ui_data is empty). The runner turns the feature layer on when auto_group is enabled.
 
 Not done when the selection cannot be saved and given back: nothing selected (step 4 would select
 whatever `temp_group` held before) or a unit that is not ours (an enemy cannot go into a group).
 At most once per `min_interval_s`. Only with the master switch on, like everything that acts.
-"""
+"""  # noqa: RUF002 (his words, with their full-width commas)
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from copilot.config import AutoGroupConfig
 from copilot.lease.models import GroupAction
 from copilot.snapshot import Snapshot
 
 PLAYER_SELF = 1  # UnitInfo.player_relative
+MIXED = "the selection may hold units of the excluded group"
+
+
+@dataclass(frozen=True)
+class Plan:
+    steal: bool  # step 3
+    restore: str  # "saved" (Recall temp_group) or "army" (select_army)
+
+
+@dataclass(frozen=True)
+class Expect:
+    """The selection the last update gave back, to compare on the next step."""
+
+    selected: frozenset[int]
+    restore: str
 
 
 class AutoGroup:
@@ -39,10 +77,17 @@ class AutoGroup:
         # The feature layer is only there when the game started with auto_group enabled.
         self.available = cfg.enabled
         self.known: set[int] = set()
+        self.grouped: set[int] = set()  # the army at the last update
         self.pending = False
         self._last = float("-inf")
+        self._excluded: tuple[int, str] = (0, "")  # the excluded group's count and leader
+        self.expect: Expect | None = None
         self.done = 0
+        self.steals = 0
         self.skipped: dict[str, int] = {}
+        self.selection_kept = 0
+        self.selection_changed = 0
+        self.outcome: dict[str, object] | None = None  # this step's check of the last update
 
     def army(self, snap: Snapshot) -> set[int]:
         return {
@@ -51,37 +96,96 @@ class AutoGroup:
             if not u.is_structure and u.type_name not in snap.non_army and snap.alive(u.tag)
         }
 
+    def excluded(self, snap: Snapshot) -> tuple[int, str]:
+        g = self.cfg.exclude_group
+        if g is None:
+            return (0, "")
+        return (snap.ui_groups.get(g, 0), snap.ui_group_leaders.get(g, ""))
+
     def step(self, snap: Snapshot) -> tuple[list[GroupAction], dict[str, object] | None]:
         """The UI actions to send this step (empty: none), and a telemetry record when sent."""
+        self.outcome = self._check(snap)
         army = self.army(snap)
         new = army - self.known
         self.known = army
-        if new:
+        excluded = self.excluded(snap)
+        if new or excluded != self._excluded:
             self.pending = True
+        self._excluded = excluded
         if not self.pending or not army:
             return [], None
         if snap.time - self._last < self.cfg.min_interval_s:
             return [], None
         reason = self._unsafe(snap)
-        if reason is not None:
+        plan = self.plan(snap, army) if reason is None else None
+        if plan is None:
+            reason = reason or MIXED
             self.skipped[reason] = self.skipped.get(reason, 0) + 1
             return [], None
         self.pending = False
         self._last = snap.time
         self.done += 1
-        actions = [
-            GroupAction("set", self.cfg.temp_group),
-            GroupAction("select_army"),
-            GroupAction("set", self.cfg.group),
-            GroupAction("recall", self.cfg.temp_group),
-        ]
+        self.steals += plan.steal
+        self.expect = Expect(snap.selected, plan.restore)
+        self.grouped = army
         record: dict[str, object] = {
             "army": len(army),
             "new": len(new),
             "group_before": snap.ui_groups.get(self.cfg.group, 0),
+            "excluded": excluded[0],
+            "steal": plan.steal,
+            "restore": plan.restore,
             "selected": len(snap.selection),
         }
-        return actions, record
+        return self.sequence(plan), record
+
+    def sequence(self, plan: Plan) -> list[GroupAction]:
+        out = []
+        if plan.restore == "saved":
+            out.append(GroupAction("set", self.cfg.temp_group))
+        out += [GroupAction("select_army"), GroupAction("set", self.cfg.group)]
+        if plan.steal and self.cfg.exclude_group is not None:
+            out += [
+                GroupAction("recall", self.cfg.exclude_group),
+                GroupAction("steal", self.cfg.exclude_group),
+            ]
+        if plan.restore == "saved":
+            out.append(GroupAction("recall", self.cfg.temp_group))
+        else:
+            out.append(GroupAction("select_army"))
+        return out
+
+    def plan(self, snap: Snapshot, army: set[int]) -> Plan | None:
+        """How to give the selection back (the docstring's list); None: it may mix units of
+        the excluded group with others, so not now."""
+        count, leader = self.excluded(snap)
+        if count == 0:
+            return Plan(steal=False, restore="saved")
+        selected = snap.selected
+        kinds = {snap.own[t].type_name for t in selected if t in snap.own}
+        if not selected & army and leader not in kinds:
+            return Plan(steal=True, restore="saved")  # nothing that can be in it
+        old = self.grouped & army
+        if army <= selected or (old and old <= selected):
+            return Plan(steal=True, restore="army")
+        if len(selected) in (count, snap.ui_groups.get(self.cfg.group, 0)):
+            return Plan(steal=True, restore="saved")
+        return None
+
+    def _check(self, snap: Snapshot) -> dict[str, object] | None:
+        """The last update's outcome: was the selection given back? (a telemetry record when
+        it was not: what was lost and what was added)"""
+        expect, self.expect = self.expect, None
+        if expect is None:
+            return None
+        alive = {t for t in expect.selected if snap.alive(t)}
+        lost = alive - snap.selected
+        added = set() if expect.restore == "army" else snap.selected - expect.selected
+        if not lost and not added:
+            self.selection_kept += 1
+            return None
+        self.selection_changed += 1
+        return {"selection_changed": True, "lost": len(lost), "added": len(added)}
 
     @staticmethod
     def _unsafe(snap: Snapshot) -> str | None:

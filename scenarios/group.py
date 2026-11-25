@@ -1,42 +1,90 @@
-"""group: auto_group puts all army into control group 1 and gives the selection back (unattended).
+"""group: auto_group puts new army into control group 2, keeps group 1's units out of it, and
+gives the human's selection back (unattended; Steven 2026-11-25, copilot/control/auto_group.py).
 
-  0 s   an idle SCV; the rig selects it (select_idle_worker): the stand-in for the human's
-        selection (the rig's own UI action, not the copilot's)
-  2 s   4 marines        -> group 1 must hold 4, the SCV must still be the selection
-  5 s   2 marauders + 1 siege tank -> group 1 must hold 7, the selection still the SCV
- 10 s   leave
+The synthetic human (scenarios/synthetic_human.py) plays the human's part: what it selects and
+the group 1 it makes. Each stage is one thing it does, then the units that appear, then a check
+of the groups (ObservationUI counts; the feature layer the runner turns on for auto_group) and
+of its selection (the selected tags, raw `is_selected`):
 
-Checks read ObservationUI (the feature layer the runner turns on for auto_group): group 1's
-count, and what is selected. The SCVs never go into group 1.
+  idle     an idle SCV selected; 4 marines (A)       -> group 2 = 4, group 1 empty, the SCV
+  group1   it puts A in group 1 and in group 3 (Ctrl+1, Ctrl+3), selects the SCV again
+                                                     -> group 2 = 0 (A stolen), group 1 = 4
+  new      3 marines (B)                             -> group 2 = 3 (B), the SCV
+  press1   it selects group 1 (A); 2 marauders (C)   -> group 2 = 5, A still selected (group 9
+                                                        is empty after the steal: the Recall
+                                                        must leave group 1 selected)
+  press2   it selects group 2 (B, C); 1 siege tank   -> group 2 = 6, B and C still selected
+  f2       it selects all army (F2); 1 marine (E)    -> group 2 = 7, all army selected
+  mixed    all army but one (F2, then a deselect); 1 marine (F)
+                                                     -> the copilot waits: group 2 still 7,
+                                                        the same 10 selected
+  after    the SCV again                             -> group 2 = 8, the SCV
+
+Group 1 must hold A (4) from `group1` on: the copilot never changes it. Group 3 is measured, not
+judged: the steal takes group 1's units out of every other group, so it is expected to empty.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
-from s2clientprotocol import sc2api_pb2 as sc_pb
-from s2clientprotocol import ui_pb2
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
+from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
+STAGE_S = 3.5  # each stage: the human acts, units appear 0.5 s later, the check at the end
+SPAWN_AFTER_S = 0.5
+
 
 @dataclass
 class Check:
-    at_s: float
-    want_group: int
+    stage: str
+    want_group: int  # units in the copilot's group (2)
+    want_selected: str  # "scv", "group1", "before", "army", "same"
     group: int | None = None
-    selection: list[str] = field(default_factory=list)
+    group1: int | None = None
+    group3: int | None = None
+    selected: int = 0
+    selection_ok: bool = False
     ok: bool = False
+    note: str = ""
+
+
+@dataclass
+class Stage:
+    name: str
+    spawn: list[tuple[UnitTypeId, int]]
+    want_group: int
+    want_selected: str
+    act: str  # what the human does first
+
+
+STAGES = [
+    Stage("idle", [(UnitTypeId.MARINE, 4)], 4, "scv", "select_scv"),
+    Stage("group1", [], 0, "scv", "make_group1"),
+    Stage("new", [(UnitTypeId.MARINE, 3)], 3, "scv", "none"),
+    Stage("press1", [(UnitTypeId.MARAUDER, 2)], 5, "group1", "recall1"),
+    Stage("press2", [(UnitTypeId.SIEGETANK, 1)], 6, "before", "recall2"),
+    Stage("f2", [(UnitTypeId.MARINE, 1)], 7, "army", "select_army"),
+    Stage("mixed", [(UnitTypeId.MARINE, 1)], 7, "same", "mixed"),
+    Stage("after", [], 8, "scv", "select_scv"),
+]
+
+
+def ui_counts(bot: CopilotBot) -> dict[int, int]:
+    return {g.control_group_index: g.count for g in bot.state.observation.ui_data.groups}
 
 
 def ui_view(bot: CopilotBot, group: int) -> tuple[int | None, list[str]]:
+    """Group `group`'s count and the selected unit types (zerg_group uses it)."""
     ui = bot.state.observation.ui_data
     count = next((g.count for g in ui.groups if g.control_group_index == group), None)
     panel = ui.WhichOneof("panel")
@@ -49,56 +97,139 @@ def ui_view(bot: CopilotBot, group: int) -> tuple[int | None, list[str]]:
     return count, selected
 
 
+def selected_tags(bot: CopilotBot) -> frozenset[int]:
+    return frozenset(u.tag for u in bot.all_own_units if u.is_selected)
+
+
 class GroupScenario:
-    def __init__(self, group: int) -> None:
+    def __init__(self, group: int, exclude: int) -> None:
         self.group = group
-        self.checks = [Check(4.0, 4), Check(8.5, 7)]
-        self.stage = 0
+        self.exclude = exclude
+        self.checks: list[Check] = []
+        self.index = 0
+        self.phase = "act"
+        self.since = 0.0
         self.finished = False
+        self.human: SyntheticHuman | None = None
+        self.scv: int | None = None
+        self.group1: frozenset[int] = frozenset()
+        self.before: frozenset[int] = frozenset()  # the selection when the stage acted
+        self.known: set[int] = set()
+        self.stats: dict[str, Any] = {}  # the copilot's auto_group counters at the end
 
     async def on_start(self, bot: CopilotBot) -> None:
+        self.human = SyntheticHuman(bot)
         spot = bot.start_location.towards(bot.game_info.map_center, 8)
+        self.known = {u.tag for u in bot.all_own_units}
         await bot.client.debug_create_unit([(UnitTypeId.SCV, 1, spot, player(bot.player_id))])
 
+    def army(self, bot: CopilotBot) -> frozenset[int]:
+        return frozenset(
+            u.tag
+            for u in bot.units
+            if u.type_id in {UnitTypeId.MARINE, UnitTypeId.MARAUDER, UnitTypeId.SIEGETANK}
+        )
+
     async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
+        if self.finished or self.human is None:
             return
         t = bot.time
-        me = player(bot.player_id)
-        spot = bot.start_location.towards(bot.game_info.map_center, 10)
-        if self.stage == 0 and t >= 0.5:
-            select = ui_pb2.ActionSelectIdleWorker(type=ui_pb2.ActionSelectIdleWorker.Set)
-            action = sc_pb.Action(action_ui=ui_pb2.ActionUI(select_idle_worker=select))
-            await bot.client._execute(action=sc_pb.RequestAction(actions=[action]))
-            self.stage = 1
-        elif self.stage == 1 and t >= 2.0:
-            await bot.client.debug_create_unit([(UnitTypeId.MARINE, 4, spot, me)])
-            self.stage = 2
-        elif self.stage == 3 and t >= 5.0:
-            await bot.client.debug_create_unit(
-                [(UnitTypeId.MARAUDER, 2, spot, me), (UnitTypeId.SIEGETANK, 1, spot, me)]
-            )
-            self.stage = 4
-        for i, check in enumerate(self.checks):
-            if check.group is None and t >= check.at_s:
-                check.group, check.selection = ui_view(bot, self.group)
-                check.ok = check.group == check.want_group and check.selection == ["SCV"]
-                print(
-                    f"[group] {check.at_s:.0f} s: group {self.group} holds {check.group} "
-                    f"(want {check.want_group}), selected {check.selection}",
-                    flush=True,
-                )
-                self.stage = max(self.stage, 3 if i == 0 else 5)
-        if t >= 10.0:
+        if self.scv is None:
+            new = [u for u in bot.units(UnitTypeId.SCV) if u.tag not in self.known]
+            if not new:
+                return
+            self.scv = new[0].tag
+            self.since = t
+        if self.index >= len(STAGES):
+            g = bot.copilot.auto_group
+            self.stats = {
+                "done": g.done,
+                "steals": g.steals,
+                "skipped": dict(g.skipped),
+                "selection_kept": g.selection_kept,
+                "selection_changed": g.selection_changed,
+            }
             self.finished = True
             await bot.client.leave()
+            return
+        stage = STAGES[self.index]
+        if self.phase == "act" and t - self.since >= 0.5:
+            await self._act(bot, stage.act)
+            self.phase, self.since = "spawn", t
+        elif self.phase == "spawn" and t - self.since >= SPAWN_AFTER_S:
+            self.before = selected_tags(bot)  # what the act selected (seen a step later)
+            if stage.spawn:
+                spot = bot.start_location.towards(bot.game_info.map_center, 10)
+                me = player(bot.player_id)
+                await bot.client.debug_create_unit([(k, n, spot, me) for k, n in stage.spawn])
+            self.phase = "wait"
+        elif self.phase == "wait" and t - self.since >= STAGE_S:
+            self._check(bot, stage)
+            self.index += 1
+            self.phase, self.since = "act", t
+
+    async def _act(self, bot: CopilotBot, act: str) -> None:
+        human = self.human
+        assert human is not None
+        steps: dict[str, Callable[[], Awaitable[None]]] = {
+            "select_scv": human.select_idle_worker,
+            "recall1": lambda: human.recall_group(self.exclude),
+            "recall2": lambda: human.recall_group(self.group),
+            "select_army": human.select_army,
+        }
+        if act == "make_group1":
+            await human.select_army()
+            await human.set_group(self.exclude)
+            await human.set_group(3)
+            await human.select_idle_worker()
+            self.group1 = self.army(bot)
+        elif act == "mixed":
+            await human.select_army()
+            await human.deselect(0)
+        elif act in steps:
+            await steps[act]()
+
+    def _check(self, bot: CopilotBot, stage: Stage) -> None:
+        counts = ui_counts(bot)
+        now = selected_tags(bot)
+        check = Check(stage.name, stage.want_group, stage.want_selected)
+        check.group = counts.get(self.group, 0)
+        check.group1 = counts.get(self.exclude, 0)
+        check.group3 = counts.get(3, 0)
+        check.selected = len(now)
+        alive = {t for t in self.before if t in {u.tag for u in bot.all_own_units}}
+        wants: dict[str, set[int]] = {
+            "scv": {self.scv} if self.scv is not None else set(),
+            "group1": set(self.group1),
+            "before": alive,
+            "same": alive,
+            "army": set(self.army(bot)),
+        }
+        want = wants[stage.want_selected]
+        check.selection_ok = set(now) == want
+        # group 1 is empty until the human makes it, then always A
+        group1_ok = check.group1 == (0 if stage.name == "idle" else len(self.group1))
+        check.ok = check.group == stage.want_group and check.selection_ok and group1_ok
+        if not check.selection_ok:
+            check.note = f"selected {sorted(now)}, want {sorted(want)}"
+        self.checks.append(check)
+        print(
+            f"[group] {stage.name}: group {self.group} {check.group} (want {stage.want_group}), "
+            f"group {self.exclude} {check.group1}, group 3 {check.group3}, selected "
+            f"{check.selected} ({'ok' if check.selection_ok else 'WRONG'}): "
+            f"{'PASS' if check.ok else 'FAIL'}",
+            flush=True,
+        )
 
     def results(self) -> dict[str, Any]:
-        ok = all(c.ok for c in self.checks)
+        ok = len(self.checks) == len(STAGES) and all(c.ok for c in self.checks)
+        group3 = next((c.group3 for c in self.checks if c.stage == "group1"), None)
         return {
             "scenario": "group",
             "verdict": "PASS" if ok else "FAIL",
             "checks": [asdict(c) for c in self.checks],
+            "group3_after_the_steal": group3,  # 4 at Ctrl+3: what the steal left of it
+            "auto_group": self.stats,
         }
 
 
@@ -111,14 +242,17 @@ def run(cfg: Config, **_: object) -> int:
             "macro": {"idle_worker": {"mode": "off"}},  # the stand-in SCV stays idle
         },
     )
-    scenario = GroupScenario(cfg.auto_group.group)
+    exclude = cfg.auto_group.exclude_group
+    scenario = GroupScenario(cfg.auto_group.group, 1 if exclude is None else exclude)
     outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-group", scenario=scenario, game_time_limit=30
+        cfg, realtime=False, run_prefix="scenario-group", scenario=scenario, game_time_limit=60
     )
     results = scenario.results()
     results["game_error"] = outcome.error
     write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[group] result: {results['verdict']}")
+    print(f"\n[group] auto_group: {scenario.stats}")
+    print(f"[group] group 3 after the steal: {results['group3_after_the_steal']} (was 4)")
+    print(f"[group] result: {results['verdict']}")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
     if outcome.error:
         return 1

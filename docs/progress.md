@@ -4084,3 +4084,76 @@ Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"，然后 "start 2 v2 is fine"�
   - SimPlayer 打“敌人的基地”要选对；
   - simtest、autotest 的阵容、检测器和赛后摘要（现在只有一个对手种族和难度）也要改。
 - 电脑 AI 的一点：游戏前段它的新单位被打也不还手（S8 第 3、4 次运行），以后写团队场景时要记得。
+
+## 自动编队改成 2 队，1 队是 Steven 自己的（2026-11-25，Phase 1 会话）
+
+Steven："现在我们会把新造出来的兵自动编队到 group 1，我在想能不能把新造出来的兵默认编到 group 2"；"确保 group 2 里面的兵不在 group 1 里面。如果发现某个兵已经在 group 1 了，就把它从 group 2 里面去掉。"
+
+**做了什么**
+- 什么时候编：
+  - 有新的部队；
+  - 或者 1 队变了（它的数量或领头兵种；UI 只给这两样，不给 tag）。
+- 怎么编（还是一个请求里做完，人插不进来）：
+  1. 存选中到 9 队；
+  2. 选全部部队（F2），设成 2 队；
+  3. 1 队有兵时，调出 1 队再“偷”（`SetAndSteal`，等于 Ctrl+Alt+1）：1 队不变，它的兵离开 2 队；
+  4. 把选中还回去。
+- 协议里有 Recall、Set、Append、SetAndSteal、AppendAndSteal（在 s2client-proto 里查过）。观测里看不到人自己的选中和编队动作（S3），只有 `is_selected`。所以快照多了 `selected`（选中的 tag），还有 `ui_group_leaders`（每个编队的领头兵种）。
+- 偷的时候也会把 1 队的兵从 9 队（存着的选中）里拿掉。所以选中只在下面几种情况下才能原样还回去，副驾也只在这几种情况下编：
+  - 没选中部队（建筑、农民），而且 1 队的领头兵种不在选中里：调回 9 队；
+  - 选中了上次编的时候的全部部队（F2）：再选一次全部部队，新兵也会被选上；
+  - 选中的数量正好等于 1 队（按了 1）或 2 队（按了 2）：调回 9 队。如果选中的就是 1 队，偷完 9 队是空的；调出空的编队，选中不变，还是 1 队。这一点量过：返回 Success，选中没变；
+  - 别的情况可能一部分是 1 队的兵、一部分不是，还回去会少掉 1 队那部分。所以先不编，等他选中别的东西（`skipped`）。
+- 每次编完，下一步检查选中有没有变（`selection_kept`、`selection_changed`）。变了会记一条事件 `auto_group_selection`，赛后摘要里多一句 “your selection changed N times”。
+- 配置：
+  - `auto_group.group` 默认 2；
+  - 新的 `exclude_group` 默认 1，`null` 是关掉；
+  - `min_interval_s` 和总开关的规则不变。
+
+  主会话说“0 = off”，没照做：0 是一个真的编队（0 键），所以“关掉”用 `null`。
+- 虫族：F2 会选上眼虫（overseer），不选女王（zerg_group 以前的记录：`queens_in_group: false`、`overseer_in_group: true`），所以眼虫会进 2 队。
+- 合成的人（`scenarios/synthetic_human.py`）多了两个动作：`set_group`（Ctrl+数字，带 `steal` 是 Ctrl+Alt+数字）和 `deselect`（在选中面板上去掉一个）。
+
+174. **auto_group：新兵进 2 队，1 队的兵不在 2 队**：替代偏差 66 的“全部部队在 1 队”。新配置 `auto_group.exclude_group`（`null` 关掉）。偷会顺带把 1 队的兵从别的编队拿掉；选中可能混着 1 队的兵时先不编。
+
+**`scenario group`（改成 8 个阶段，`runs/scenario-group-20261125-145902`，墙钟 24 秒；最终代码上重跑 `runs/scenario-group-20261125-150824` 也是 PASS）**
+
+| 阶段 | 合成的人做什么 | 2 队 | 1 队 | 选中 |
+| --- | --- | --- | --- | --- |
+| idle | 选中一个空闲 SCV；出 4 个枪兵（A） | 4 | 0 | SCV |
+| group1 | 把 A 编进 1 队和 3 队，再选 SCV | 0 | 4 | SCV |
+| new | 出 3 个枪兵（B） | 3 | 4 | SCV |
+| press1 | 按 1（选中 A）；出 2 个掠夺者 | 5 | 4 | A，没变 |
+| press2 | 按 2（B 和掠夺者）；出 1 辆坦克 | 6 | 4 | 那 5 个，没变 |
+| f2 | F2；出 1 个枪兵 | 7 | 4 | 全部 11 个 |
+| mixed | F2 再去掉一个；出 1 个枪兵 | 7（等着） | 4 | 那 10 个，没变 |
+| after | 选 SCV | 8 | 4 | SCV |
+
+- 8 个阶段都 PASS。编了 7 次，其中 6 次带偷；选中 7 次都原样还回去了（`selection_changed` 是 0）；mixed 那一段等了 40 步；UI 错误 0。
+- 第一次运行有两项失败：
+  - press2 是场景自己的问题：在按 2 的同一步读选中，读到的还是旧的。改成晚一步读。
+  - f2 是副驾的问题：F2 以后又出了新兵，选中就不再是“全部部队”，副驾等了。改成“选中包含上次编的时候的全部部队”就算 F2。
+
+**剩下的情况（要 Steven 定）**
+1. **偷会清掉别的编队里的 1 队兵**：1 队的兵如果也在 3 到 8 队或 0 队，每次编都会从那些编队里拿掉。量过：3 队从 4 个变成 0 个。
+   - 协议里的偷就是这样，只偷 2 队做不到：只能选全部部队，不能按 tag 选。
+   - 他平时不把同一批兵编进两个队，就没事；会的话，可以把 `exclude_group` 关掉（`null`），但那样 2 队里也会有 1 队的兵。
+2. **选中一部分是 1 队的兵、一部分不是**（比如框选了一大片）：副驾先不编，直到他选中别的东西。这段时间新兵不在 2 队里。
+   - 一直选着混合的一群打仗的话，2 队会落后。
+   - 按 1、按 2、按 F2、点建筑或农民都不受影响。
+3. **数量碰巧相等**：一个混合的选中，数量碰巧等于 1 队或 2 队时，副驾会编，还回去的选中少掉 1 队那部分。很少见，`selection_changed` 会记下来。
+4. 9 队还是会被拿来临时存选中（和以前一样）。
+
+**检查**
+- `copilot suite nightly --only group,zerg_group`：2 项都 PASS（28、24 秒）。主会话写的是 `suite lean --only group,zerg_group`，但 zerg_group 在 nightly 里不在 lean 里，`--only` 遇到不认识的名字会报错。
+- 3 个 cocontrol 场景按配置调 2 队：`suite nightly --only cocontrol,zerg_cocontrol,protoss_cocontrol` 也都 PASS（28、35、92 秒）。
+- 单测：`tests/test_auto_group.py` 19 个，覆盖：
+  - 动作顺序：1 队空的时候不偷，1 队有兵时偷，F2 时用全部部队还回去；
+  - 1 队变了要重新编；
+  - 几种选中怎么还；
+  - 混合的选中要等；
+  - 农民的情况；
+  - `exclude_group: null`；
+  - 下一步的检查、配置的校验、默认值、摘要那一行。
+- `tests/fakes.py` 的 `snapshot` 多了 `selected`、`ui_groups`、`ui_group_leaders`。
+- 文档：README 的 `!group` 那行、`docs/manual-test.md` 的“自动编队”、聊天命令的说明、场景说明里的“group 1”都改了。

@@ -12,7 +12,7 @@ hatchery and walks to it to inject. While she walks, the synthetic human does on
           landed within the check), the bot must re-send the inject (group_order_reasserts
           +1), and then the lease must restore the group order: the queen heads for the
           human's point.
-  select  selection only (select army, recall group 1, select idle workers). The lease must stay;
+  select  selection only (select army, recall group 2, select idle workers). The lease must stay;
           no override, no group order.
   larva   (no queen lease) morphs a larva into zerglings. auto_worker must not morph a drone for
           larva.human_pause_s (3 s, Z4) after the game shows the human's morph, and must morph

@@ -1,5 +1,6 @@
-"""auto_group (Steven, 2026-11-22): all army in control group 1, new units added; through one UI
-request that saves and gives back the human's selection (deviation 66)."""
+"""auto_group (Steven, 2026-11-25): new army into control group 2, and group 2 never holds what
+is in group 1 (his); through one UI request that saves and gives back the human's selection
+(deviation 66; copilot/control/auto_group.py)."""
 
 from __future__ import annotations
 
@@ -7,47 +8,140 @@ import pytest
 from fakes import Game, config, snapshot, unit
 from pydantic import ValidationError
 
-from copilot.control.auto_group import AutoGroup
+from copilot.control.auto_group import MIXED, AutoGroup
 from copilot.lease.models import GroupAction
 from copilot.runner import FEATURE_LAYER, feature_layer_interface
+from copilot.snapshot import Snapshot
 
 CFG = config()
-SEQUENCE = [
-    GroupAction("set", 9),
-    GroupAction("select_army"),
-    GroupAction("set", 1),
-    GroupAction("recall", 9),
-]
+SAVE = GroupAction("set", 9)
+ARMY = GroupAction("select_army")
+SET2 = GroupAction("set", 2)
+BACK = GroupAction("recall", 9)
+STEAL = [GroupAction("recall", 1), GroupAction("steal", 1)]
+PLAIN = [SAVE, ARMY, SET2, BACK]  # group 1 empty: nothing to take out
+SAVED = [SAVE, ARMY, SET2, *STEAL, BACK]
+BY_F2 = [ARMY, SET2, *STEAL, ARMY]
 MINE = (1,)
+SCV = 50
 
 
 def marines(*tags: int) -> list:  # type: ignore[type-arg]
     return [unit(t, "MARINE") for t in tags]
 
 
-def test_a_new_army_unit_puts_the_whole_army_in_group_1() -> None:
+def snap(
+    *tags: int, time: float, selected: tuple[int, ...] = (SCV,), g1: int = 0, g2: int = 0
+) -> Snapshot:
+    """Marines `tags` and an SCV; `selected`: his selection; g1, g2: the groups' counts."""
+    groups = {k: v for k, v in ((1, g1), (2, g2)) if v}
+    return snapshot(
+        [*marines(*tags), unit(SCV, "SCV")],
+        time=time,
+        selection=(1,) * len(selected) or (),
+        selected=selected,
+        ui_groups=groups,
+        ui_group_leaders={1: "MARINE"} if g1 else {},
+    )
+
+
+def test_new_army_goes_into_group_2_and_nothing_is_stolen_while_group_1_is_empty() -> None:
     group = AutoGroup(CFG.auto_group)
-    actions, record = group.step(snapshot(marines(1, 2), time=10.0, selection=MINE))
-    assert actions == SEQUENCE
-    assert record == {"army": 2, "new": 2, "group_before": 0, "selected": 1}
-    assert group.step(snapshot(marines(1, 2), time=13.0, selection=MINE)) == ([], None)
-    actions, record = group.step(snapshot(marines(1, 2, 3), time=16.0, selection=MINE))
-    assert actions == SEQUENCE and record is not None and record["new"] == 1
+    actions, record = group.step(snap(1, 2, time=10.0))
+    assert actions == PLAIN
+    assert record == {
+        "army": 2,
+        "new": 2,
+        "group_before": 0,
+        "excluded": 0,
+        "steal": False,
+        "restore": "saved",
+        "selected": 1,
+    }
+    assert group.step(snap(1, 2, time=13.0)) == ([], None)
+    actions, record = group.step(snap(1, 2, 3, time=16.0))
+    assert actions == PLAIN and record is not None and record["new"] == 1
+
+
+def test_group_1_units_are_taken_out_of_group_2() -> None:
+    group = AutoGroup(CFG.auto_group)
+    assert group.step(snap(1, 2, 3, time=10.0))[0] == PLAIN
+    assert group.step(snap(1, 2, 3, time=12.5, g2=3)) == ([], None)  # nothing changed
+    # he puts 1 and 2 in group 1 by hand: the group changed, so group 2 is set again
+    actions, record = group.step(snap(1, 2, 3, time=13.0, g1=2, g2=3))
+    assert actions == SAVED and record is not None and record["steal"] is True
+    assert group.steals == 1
+
+
+def test_how_the_selection_is_given_back() -> None:
+    def plan(selected: tuple[int, ...], g1: int = 2, g2: int = 1) -> list[GroupAction]:
+        group = AutoGroup(CFG.auto_group)
+        group.step(snap(1, 2, 3, time=10.0))  # 1, 2, 3 grouped once
+        return group.step(snap(1, 2, 3, 4, time=13.0, selected=selected, g1=g1, g2=g2))[0]
+
+    assert plan((SCV,)) == SAVED  # no army selected: none of group 1 in it
+    assert plan((1, 2)) == SAVED  # as many as group 1 (he pressed 1)
+    assert plan((3,)) == SAVED  # as many as group 2 (he pressed 2)
+    assert plan((1, 2, 3)) == BY_F2  # every unit of the last update (F2; 4 is new)
+    assert plan((1, 2, 3, 4)) == BY_F2
+    assert plan((2, 3, 4), g1=2, g2=5) == []  # may mix group 1 with others: wait
+
+
+def test_a_mixed_selection_waits_until_it_changes() -> None:
+    group = AutoGroup(CFG.auto_group)
+    group.step(snap(1, 2, 3, time=10.0))
+    mixed = (2, 3, 4)
+    assert group.step(snap(1, 2, 3, 4, time=13.0, selected=mixed, g1=2, g2=5)) == ([], None)
+    assert group.step(snap(1, 2, 3, 4, time=14.0, selected=mixed, g1=2, g2=5)) == ([], None)
+    assert group.skipped == {MIXED: 2}
+    assert group.step(snap(1, 2, 3, 4, time=15.0, g1=2, g2=5))[0] == SAVED  # the SCV again
+
+
+def test_a_selected_worker_of_the_kind_group_1_leads_is_not_taken_as_safe() -> None:
+    group = AutoGroup(CFG.auto_group)
+    group.step(snap(1, 2, time=10.0))
+    s = snapshot(
+        [*marines(1, 2, 3), unit(SCV, "SCV"), unit(51, "SCV"), unit(52, "SCV")],
+        time=13.0,
+        selection=(1, 1, 1),
+        selected=(SCV, 51, 52),
+        ui_groups={1: 2, 2: 5},
+        ui_group_leaders={1: "SCV"},  # he put SCVs in group 1
+    )
+    assert group.step(s) == ([], None) and group.skipped == {MIXED: 1}
+
+
+def test_off_when_exclude_group_is_null() -> None:
+    group = AutoGroup(config({"auto_group": {"exclude_group": None}}).auto_group)
+    assert group.step(snap(1, 2, time=10.0, g1=2))[0] == PLAIN
+    assert group.step(snap(1, 2, 3, time=13.0, selected=(1, 3), g1=2))[0] == PLAIN
+
+
+def test_the_next_step_checks_the_selection_came_back() -> None:
+    group = AutoGroup(CFG.auto_group)
+    group.step(snap(1, 2, time=10.0))
+    group.step(snap(1, 2, time=10.5))
+    assert (group.selection_kept, group.selection_changed, group.outcome) == (1, 0, None)
+    group.step(snap(1, 2, 3, time=13.0, g1=1))
+    group.step(snap(1, 2, 3, time=13.5, selected=(1,)))  # the SCV lost, a marine added
+    assert group.selection_changed == 1
+    assert group.outcome == {"selection_changed": True, "lost": 1, "added": 1}
 
 
 def test_at_most_every_min_interval_new_units_wait() -> None:
     group = AutoGroup(CFG.auto_group)
-    group.step(snapshot(marines(1), time=10.0, selection=MINE))
-    assert group.step(snapshot(marines(1, 2), time=11.0, selection=MINE))[0] == []  # 1 s later
-    assert group.step(snapshot(marines(1, 2), time=12.1, selection=MINE))[0] == SEQUENCE
+    group.step(snap(1, time=10.0))
+    assert group.step(snap(1, 2, time=11.0))[0] == []  # 1 s later
+    assert group.step(snap(1, 2, time=12.1))[0] == PLAIN
 
 
 def test_skipped_while_the_selection_cannot_be_given_back() -> None:
     group = AutoGroup(CFG.auto_group)
-    assert group.step(snapshot(marines(1), time=10.0, selection=()))[0] == []
-    assert group.step(snapshot(marines(1), time=12.0, selection=(1, 4)))[0] == []  # an enemy
+    marine = marines(1)
+    assert group.step(snapshot(marine, time=10.0, selection=()))[0] == []
+    assert group.step(snapshot(marine, time=12.0, selection=(1, 4)))[0] == []  # an enemy
     assert group.skipped == {"nothing selected": 1, "not our unit selected": 1}
-    assert group.step(snapshot(marines(1), time=14.0, selection=(1, 1)))[0] == SEQUENCE
+    assert group.step(snapshot(marine, time=14.0, selection=(1, 1)))[0] == PLAIN
 
 
 def test_workers_and_structures_do_not_count() -> None:
@@ -61,10 +155,10 @@ def test_pipeline_sends_it_once_through_the_ledger_and_logs_it() -> None:
     game = Game()
     game.add(*marines(1, 2))
     game.tick()
-    assert game.sink.ui == [SEQUENCE]
+    assert game.sink.ui == [PLAIN]
     assert game.copilot.ledger.stats.ui_requests == 1
     [event] = game.telemetry.of("auto_group")
-    assert event["army"] == 2 and event["new"] == 2
+    assert event["army"] == 2 and event["new"] == 2 and event["steal"] is False
     game.tick()
     assert len(game.sink.ui) == 1
 
@@ -84,7 +178,7 @@ def test_master_switch_and_group_switch_stop_it() -> None:
     game.chat = ["!group on"]
     game.loop += 60
     game.tick()
-    assert game.sink.ui == [SEQUENCE]
+    assert game.sink.ui == [PLAIN]
 
 
 def test_feature_layer_is_added_to_the_join_options_only_while_starting() -> None:
@@ -100,17 +194,40 @@ def test_feature_layer_is_added_to_the_join_options_only_while_starting() -> Non
         assert not client_module.sc_pb.InterfaceOptions(raw=True).HasField("feature_layer")
 
 
-def test_group_and_temp_group_must_differ() -> None:
-    with pytest.raises(ValidationError, match="must differ"):
-        config({"auto_group": {"group": 9, "temp_group": 9}})
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"group": 9, "temp_group": 9}, "group and temp_group must differ"),
+        ({"exclude_group": 2}, "exclude_group must differ"),
+        ({"exclude_group": 9}, "exclude_group must differ"),
+    ],
+)
+def test_the_groups_must_differ(change: dict[str, int], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        config({"auto_group": change})
+
+
+def test_the_defaults_are_his() -> None:
+    cfg = CFG.auto_group
+    assert (cfg.group, cfg.exclude_group, cfg.temp_group) == (2, 1, 9)
+    assert config({"auto_group": {"exclude_group": 0}}).auto_group.exclude_group == 0  # the 0 key
 
 
 def test_summary_line() -> None:
     from copilot.telemetry.summary import RunStats, format_summary
 
-    extra = {"auto_group": {"done": 12, "skipped_steps": {"nothing selected": 40}}}
+    extra = {
+        "auto_group": {
+            "done": 12,
+            "skipped_steps": {"nothing selected": 40},
+            "selection_changed": 2,
+        }
+    }
     text = format_summary(RunStats().summary(extra))
-    assert "auto group: army put in the group 12 times; steps waited (nothing selected 40)" in text
+    assert (
+        "auto group: army put in the group 12 times; steps waited (nothing selected 40); "
+        "your selection changed 2 times"
+    ) in text
 
 
 def test_group_on_is_refused_when_the_game_has_no_feature_layer() -> None:

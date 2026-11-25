@@ -110,7 +110,7 @@ uv run copilot runs                                                  # 最近 20
   | `!unseen on\|off` | 躲看不见的火力：兵被看不见的敌人打（多半是没有视野的高地上），拉出它的射程，旁边会挨打的一起；你在它挨打以后下过命令的不管（unseen_fire，标签 `AI-unseen`），教练说一句“高地上有看不见的敌人，拉开或拿视野” |
   | `!voice on\|off` | 语音（静音） |
   | `!coach on\|off` | 教练的提醒；语音本身不关 |
-  | `!group on\|off` | 自动把全部部队编进 1 队（auto_group） |
+  | `!group on\|off` | 新造的部队自动编进 2 队；1 队是你自己编的，里面的兵会从 2 队拿掉（auto_group） |
   | `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
   | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
   | `!work off\|remind\|auto` | 空闲农民去采矿（idle_worker）：关 / 只提醒 / 自动做 |
