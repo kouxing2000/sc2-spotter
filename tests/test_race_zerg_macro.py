@@ -96,6 +96,38 @@ def test_the_target_counts_extractors_and_eggs() -> None:
     assert morphs(sent, DRONE) == [10, 11]  # 16 + 3 = 19: 16 alive, 1 in an egg, 2 more
 
 
+def test_an_extractor_planned_at_1_counts_1_not_3() -> None:
+    """Steven, 2026-11-24: "如果发现气满了用不了了, 就少拖" (Z25, deviation 163): an extractor
+    the shared auto_gas plans at 1 counts 1 drone in the target, not SC2's 3: no drones
+    trained for the gas places it leaves empty on purpose."""
+
+    def planned(at: int | None, changes: dict[str, Any] | None = None) -> Game:
+        gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
+        game = zerg(changes)
+        game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
+        game.supply = (17, 30)
+        game.tick()  # no minerals: auto_gas plans, no drone yet
+        if at is not None:
+            game.copilot.behaviors["auto_gas"].target[3] = at
+        game.minerals = 500
+        return game
+
+    game = planned(1)
+    drones_ = game.copilot.behaviors["auto_worker"]
+    assert drones_.gas_slots is not None  # build_behaviors gave it auto_gas's count
+    snap, sent = game.tick()
+    assert drones_.gas_count(snap.own[3], snap) == 1
+    assert drones_.target(snap) == 16 + 1
+    assert morphs(sent, DRONE) == []  # 16 alive and 1 in an egg
+    game = planned(None)  # the plan's 3 (nothing waits on gas, nothing piled up yet)
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11]
+    off = {"macro": {"auto_gas": {"mode": "off"}}}
+    game = planned(1, off)  # auto_gas not acting: SC2's 3
+    _, sent = game.tick()
+    assert morphs(sent, DRONE) == [10, 11]
+
+
 def test_no_drone_without_supply_or_minerals() -> None:
     game = zerg()
     game.add(hatchery(), *drones(12), *larva(10, 11))

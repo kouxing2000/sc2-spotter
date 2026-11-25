@@ -221,6 +221,13 @@ Z24. **工蜂目标往前看 120 秒**（Steven 2026-11-24："如果考虑到有
   - `scenario drain --race zerg` PASS（墙钟 36 秒），数和 Z23 一样（13 只、提前派 6、0 refused）：删剩的 3 片每片 900，120 秒后还在，往前看的数也是 6。
   - `autotest --race zerg --fast` PASS（墙钟 69 秒）：2/4 分钟工蜂 16/16，卡人口 0.0 秒，refused 0、缺回声 0。这么短的局里没有一片矿会在 120 秒内挖完，所以和以前一样。没跑 `scenario mineout_moves` 的虫族版。
 
+Z25. **工蜂目标里的抽气房按 auto_gas 的计划算**（Steven 2026-11-24："我觉得更简化一点就是，根据现在剩余气的情况，你来决定安排多少个农民。哪怕我把他拖走了，但是你发现气不够了，你就把他拖进去"、"如果发现气矿总是不够用的，就多拖；如果发现气满了用不了了，就少拖"；共用部分是 Phase 1 的 153ae75，偏差 163）：
+- `LarvaDrones.target` 里每个造好的抽气房按 `self.gas_count(g, snap)` 算，以前是 SC2 的 ideal（3）。气堆起来、共用的 auto_gas 把一个抽气房减到 1 时，目标里它就只算 1 只，不为空着的位置造工蜂（不改的话多造的会去采矿）。auto_gas 不在 auto（最近 2 秒没动过）时照旧算 SC2 的 3。
+- 不用新接线：registry 把共用的 AutoGas 加进虫族的运营行为，并把它的 `slots` 给每个运营行为（`gas_slots`），LarvaDrones 也在里面。退回 per_base 的条件照旧看 SC2 的 ideal。
+- 检查（合并 6e941e0 以后）：
+  - ruff、mypy 通过；pytest 1093 个，47 秒。新的 1 个（`tests/test_race_zerg_macro.py`）：16 只工蜂、1 个蛋、1 个抽气房，auto_gas 把它计划成 1 时目标是 16 + 1，不造工蜂（旧代码是 19，测试失败）；计划是 3 或 auto_gas 关着时照旧造 2 只。
+  - 游戏里的检查（`scenario gas_plan`、`scenario drain --race zerg`、`autotest --race zerg --fast`）在主会话的合并副本上跑，数字由主会话报告。这里没跑：两个游戏位都在用，主会话让先提交。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。

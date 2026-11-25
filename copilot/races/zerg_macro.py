@@ -16,13 +16,14 @@ no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the
                (12 s) more, so it saves for it and takes the next larva before your next unit
                does (Steven, 2026-11-24; Z19). The same cap of overlords on the way.
   auto_worker  (LarvaDrones) a larva morphs a drone while drones (alive, plus eggs, plus just
-               sent) are below the target (the townhalls' and extractors' ideal_harvesters,
-               like the shared one), there is a drone's cost after what the others hold this
-               step, and 1 supply. Larva is shared with your army, so it keeps a share for you
-               (`larva.share`, Z2): it morphs one only while the drone eggs, the new one
-               included, are at most that share of all larva and eggs. Before a spawning pool
-               is finished larva can only be drones or overlords: `larva.opening_share`. After
-               you morph larva yourself it waits `larva.human_pause_s` (Z4).
+               sent) are below the target (like the shared one: each hatchery at its need
+               120 s ahead, each extractor at auto_gas's plan; Z23-Z25), there is a drone's
+               cost after what the others hold this step, and 1 supply. Larva is shared with
+               your army, so it keeps a share for you (`larva.share`, Z2): it morphs one only
+               while the drone eggs, the new one included, are at most that share of all larva
+               and eggs. Before a spawning pool is finished larva can only be drones or
+               overlords: `larva.opening_share`. After you morph larva yourself it waits
+               `larva.human_pause_s` (Z4).
   auto_inject  (AutoInject) an idle inject queen (QueenRoles) with `min_energy` injects her
                own hatchery, or the nearest finished hatchery (lair, hive) within
                `max_distance` that has no inject queen of its own, when it has no inject
@@ -361,15 +362,17 @@ class LarvaDrones(MacroBase):
         Only the target looks ahead: the drones on a dying field stay until it is done
         (idle_worker moves them by the need now). per_base / per_gas only when the game gives
         none of that: SC2's ideal is 0 everywhere and no mineral field is known (tests), as
-        the shared auto_worker; a mined-out base (need 0, SC2 16 or 0) gets no drones. At most
-        max_workers."""
+        the shared auto_worker; a mined-out base (need 0, SC2 16 or 0) gets no drones. An
+        extractor counts what the shared auto_gas plans for it (`gas_count`: fewer while gas
+        piles up, deviation 163; Steven, 2026-11-24: "如果发现气满了用不了了, 就少拖"; Z25), SC2's
+        ideal while auto_gas is not acting. At most max_workers."""
         c, race = self.worker_cfg, self.race
         halls = finished(snap, race.townhalls)
         gases = finished(snap, race.gas_buildings)
         if sum(u.ideal_harvesters for u in (*halls, *gases)) <= 0 and not snap.mineral_fields:
             return min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
         need = sum(self.bases.need_ahead(snap, h) for h in halls)  # what dying fields won't free
-        return min(c.max_workers, need + sum(g.ideal_harvesters for g in gases))
+        return min(c.max_workers, need + sum(self.gas_count(g, snap) for g in gases))
 
     def share(self, snap: Snapshot) -> float:
         pool = finished(snap, frozenset({SPAWNING_POOL}))

@@ -3268,3 +3268,11 @@ Steven："关于某些战术，比如闪烁追猎要升闪烁，我们现在的�
 - 折跃门的快捷键没在游戏里核实。
 - 建筑在造时，屏幕上写的是第一个没好的建筑（先是做它的建筑，再是科技挂件、前置建筑），一次只写一个。
 - 一个步骤的建筑造好、又被打掉的话，“好了”不会再说第二次。
+
+## 虫族：工蜂目标按采气计划算抽气房（2026-11-24，虫族会话）
+
+- 主会话转来：Steven 的“气满了用不了了，就少拖”，虫族接 Phase 1 的采气计划（153ae75，偏差 163）。合并了 6e941e0（含 153ae75）：只有 `docs/progress.md` 冲突（两边都加在最后），两边都留。
+- `LarvaDrones.target`（`copilot/races/zerg_macro.py`）里抽气房的 `ideal_harvesters` 改成 `self.gas_count(g, snap)`。和代码对过：`gas_count` 是 MacroBase 的；registry 给虫族加上共用的 AutoGas，并把它的 `slots` 给每个运营行为，LarvaDrones 也是，所以不用新接线。虫族别处没有按抽气房的 ideal 算工蜂数的地方。
+- 检查：ruff、mypy 通过；pytest 1093 个，47 秒；新单测：计划是 1 的抽气房在目标里算 1，不是 3（旧代码失败）。游戏里的检查（`scenario gas_plan`、`scenario drain --race zerg`、`autotest --race zerg --fast`）在主会话的合并副本上跑，数字由主会话报告。细节在 `docs/races/zerg.md` 的 Z25。
+
+133. **虫族的工蜂目标按采气计划算抽气房**（Z25）：设计第 5 节里工蜂目标按 SC2 的 ideal 算（偏差 163 是共用的）。虫族的造工蜂目标里，抽气房在 auto_gas 动作时按它的计划算，气堆起来时少算；auto_gas 不在 auto 时照旧 3。
