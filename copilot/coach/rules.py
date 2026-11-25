@@ -322,12 +322,29 @@ class Coach:
         return sorted(out, key=lambda r: -r.priority)
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
+        return now >= self._cooled_at(rule, c)
+
+    def _cooled_at(self, rule: str, c: CoachRuleConfig) -> float:
+        """When this rule's cooldown (with its backoff) lets it speak again."""
         last = self._last_fired.get(rule)
         if last is None:
-            return True
+            return float("-inf")
         repeats = max(0, self._streak.get(rule, 0) - 1)
         wait = min(c.cooldown_s * c.backoff**repeats, max(c.cooldown_s, c.max_cooldown_s))
-        return now - last >= wait
+        return last + wait
+
+    def next_allowed(self, rule: str, now: float) -> float:
+        """The game time from which this rule may speak (in the past when it may now): its
+        cooldown with the backoff, and for a capped rule the max_per_min slot (Steven's
+        "quieter" rule). For the test rig, which expects a line (round 3, 2026-11-25:
+        worker_idle held back by the cap twice; deviation 172)."""
+        rule_cfg = self.cfg.rules().get(rule)
+        at = self._cooled_at(rule, rule_cfg) if rule_cfg is not None else float("-inf")
+        if rule in self.cfg.capped:
+            recent = [t for t in self._capped_times if now - t < 60.0]
+            if len(recent) >= self.cfg.max_per_min:
+                at = max(at, recent[len(recent) - self.cfg.max_per_min] + 60.0)
+        return at
 
     # ------------------------------------------------------------ state kept between steps
 
@@ -841,6 +858,41 @@ class Coach:
             if row.requires is None or row.requires in have:
                 return True
         return False
+
+    def idle_burst(self, snap: Snapshot) -> float:
+        """Supply the idle production buildings could start right now with the money banked
+        (auto_supply's look ahead, deviation 172): each finished building's free slots (two at
+        a reactor, one otherwise, less what it makes now) take its cheapest unit it can make
+        (its tech lab, its required building: the game data's cost and supply), cheapest
+        first, while the minerals and gas last. Round 3, 2026-11-25: 79/93 with 320 minerals
+        and the barracks idle, then 80 -> 86 in 5 s when the money came; the rate seen said
+        0.2 a second, and the depot went out 6 s late."""
+        costs, supply = self.facts.costs, self.facts.supply
+        have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
+        picks: list[tuple[int, int, float]] = []  # (minerals, gas, supply) one per free slot
+        for u in snap.own.values():
+            table = self.trains.get(u.type_name)
+            if table is None or u.build_progress < 1.0 or u.is_flying:
+                continue
+            free = (2 if u.addon == "REACTOR" else 1) - len(u.orders)
+            if free <= 0:
+                continue
+            options = [
+                (*costs[name], supply[name])
+                for name, row in table.items()
+                if name in costs
+                and supply.get(name, 0.0) > 0
+                and (not row.techlab or u.addon == "TECHLAB")
+                and (row.requires is None or row.requires in have)
+            ]
+            if options:
+                picks += [min(options)] * free
+        minerals, gas, total = snap.minerals, snap.vespene, 0.0
+        for m, g, food in sorted(picks):
+            if m > minerals or g > gas:
+                continue
+            minerals, gas, total = minerals - m, gas - g, total + food
+        return total
 
     def army_gas_per_s(self, snap: Snapshot) -> float:
         """Gas a second the army mix would take: each finished production building that can

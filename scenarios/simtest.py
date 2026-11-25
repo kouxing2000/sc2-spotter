@@ -128,6 +128,7 @@ class SimPlayer:
         self._pending: dict[str, float] = {}  # duty -> when to act on its line
         self._need_since: dict[str, float] = {}  # duty -> since when it is needed
         self._need_gone: dict[str, float] = {}  # expected line -> since when not needed
+        self._dues: dict[tuple[str, float], float] = {}  # (rule, need began) -> its line's due
         self._idle_since: dict[int, float] = {}  # worker / townhall tag -> idle since
         self._last_think = 0.0
         self._holds_seen = False
@@ -625,18 +626,30 @@ class SimPlayer:
             short = 0 < bot.supply_cap < 200 and bot.supply_left <= 2 and not coming
             since = self._need("expect:supply", t, short)
             if since is not None:
-                out["supply_soon"] = (since, since)
+                out["supply_soon"] = (since, self._due(bot, "supply_soon", since, since, t))
         if self.mode(bot, "auto_worker") == "remind":
             idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
             wanted = bool(idle) and self._worker_count(bot) < self._worker_target(bot)
             since = self._need("expect:workers", t, wanted)
             if since is not None and wanted and t - since >= TOWNHALL_IDLE_S:
-                out["worker_idle"] = (since, since + TOWNHALL_IDLE_S)
+                due = self._due(bot, "worker_idle", since, since + TOWNHALL_IDLE_S, t)
+                out["worker_idle"] = (since, due)
         if self.mode(bot, "idle_worker") == "remind":
             since = self._need("expect:idle", t, bool(self._idle_workers(bot)))
             if since is not None:
                 out["idle_worker"] = (since, since)
         return out
+
+    def _due(self, bot: CopilotBot, rule: str, since: float, base: float, t: float) -> float:
+        """When this need's line is due: once the coach may speak (its cooldown with the
+        backoff, its per-minute cap: it holds a line back on purpose; round 3, 2026-11-25,
+        deviation 172), the latest such time seen in this need, so a cap slot that just freed
+        does not count as missed before the coach could take it."""
+        key = (rule, since)
+        due = max(base, bot.copilot.coach.next_allowed(rule, t), self._dues.get(key, base))
+        self._dues = {k: v for k, v in self._dues.items() if k[0] != rule or k == key}
+        self._dues[key] = due
+        return due
 
     def _need(self, key: str, t: float, now: bool) -> float | None:
         """Since when this need began (None: not needed); gone less than NEED_GRACE_S, it is

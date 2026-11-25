@@ -122,3 +122,52 @@ def test_remind_modes_supply_soon_comes_in_time_at_the_rate(tmp_path: Path) -> N
     assert coach._supply_soon(ten_left) is not None  # in time for a depot
     coach.supply_opening = lambda s: True  # the opening: its own 3
     assert coach._supply_soon(ten_left) is None
+
+
+def test_idle_production_with_money_banked_is_supply_about_to_go(tmp_path: Path) -> None:
+    """Round 3 (2026-11-25, deviation 172): 79/93 with 320 minerals and the barracks idle;
+    80 -> 86 in 5 s when the money came. The look ahead adds what idle production could start
+    now with the bank: its cheapest unit per free slot, cheapest first, while the money lasts."""
+    facts = GameFacts(
+        creation={"MARINE": MARINE, "SIEGETANK": TANK},
+        supply={"MARINE": 1.0, "SIEGETANK": 3.0, "MARAUDER": 2.0, "HELLION": 2.0},
+        times={"MARINE": 18.0, "SIEGETANK": 32.0},
+        costs={
+            "MARINE": (50, 0),
+            "MARAUDER": (100, 25),
+            "SIEGETANK": (150, 125),
+            "HELLION": (100, 0),
+        },
+    )
+    build = write_build(tmp_path, "terran", "  - { time: '9:00', item: MARINE, say: x }\n")
+    coach = coach_for("terran", build, facts=facts)
+    reactor = unit(10, "BARRACKS", is_structure=True, addon="REACTOR")  # two free slots
+    busy = unit(11, "BARRACKS", is_structure=True, orders=(OrderView(MARINE),))
+    factory = unit(12, "FACTORY", is_structure=True)  # a hellion (no tech lab: no tank)
+    own = [reactor, busy, factory]
+    rich = supply_snap(left=14, cap=93, own=own, minerals=320)  # type: ignore[arg-type]
+    assert coach.idle_burst(rich) == 1 + 1 + 2  # two marines (100), a hellion (200 in all)
+    poor = supply_snap(left=14, cap=93, own=own, minerals=120)  # type: ignore[arg-type]
+    assert coach.idle_burst(poor) == 2  # two marines, then out of money
+    s = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    s.needed(supply_snap(left=40, cap=93, own=own))  # past the opening
+    s.production = lambda snap: 0.4  # 0.4 x 25 + 2 = 12
+    s.burst = coach.idle_burst
+    assert s.ahead(rich) == 16  # + the 4 the idle production could start: 14 left is needed
+    assert s.needed(rich)
+    s.burst = None
+    assert s.ahead(rich) == 12 and not s.needed(rich)  # the rate alone: not yet (round 3)
+
+
+def test_the_coach_says_when_a_capped_line_may_come_again(tmp_path: Path) -> None:
+    """Round 3 (2026-11-25, deviation 172): worker_idle was held back by Steven's per-minute
+    cap (6 capped lines in 60 s): not wrongly quiet. The rig asks the coach when it may speak."""
+    build = write_build(tmp_path, "terran", "  - { time: '9:00', item: MARINE, say: x }\n")
+    coach = coach_for("terran", build)
+    assert coach.next_allowed("worker_idle", 100.0) == float("-inf")  # never said: free
+    coach._last_fired["worker_idle"] = 103.2
+    coach._streak["worker_idle"] = 1
+    assert coach.next_allowed("worker_idle", 110.0) == 113.2  # its 10 s cooldown
+    coach._capped_times.extend([67.0, 84.1, 91.6, 100.7, 103.2, 109.8])  # the cap is full
+    assert coach.next_allowed("worker_idle", 120.0) == 127.0  # the first slot frees at 127
+    assert coach.next_allowed("supply_soon", 120.0) == float("-inf")  # not capped

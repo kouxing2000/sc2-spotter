@@ -107,6 +107,8 @@ class AutoSupply(MacroBase):
         self._history_loop = -1
         # the pipeline: Coach.production_rate (supply a second the production takes)
         self.production: Callable[[Snapshot], float] | None = None
+        # the pipeline: Coach.idle_burst (supply idle production could start with the bank)
+        self.burst: Callable[[Snapshot], float] | None = None
         # the pipeline: the supply building's build time, game seconds (GameFacts.times)
         self.build_time: Callable[[], float | None] | None = None
         self._urgent_since: float | None = None  # the current urgent hold began
@@ -227,9 +229,13 @@ class AutoSupply(MacroBase):
 
     def ahead(self, snap: Snapshot) -> int:
         """After the opening: supply to have in hand (left + on the way) when a depot ordered now
-        would land: rate x lead_s + margin, at least late_supply_left."""
+        would land: rate x lead_s + margin, at least late_supply_left; with `idle_burst`, plus
+        what the idle production could start right now with the money banked (Coach.idle_burst:
+        a rate cannot see production that has not started; deviation 172)."""
         s = self.supply
         need = self.rate(snap) * s.lead_s + s.margin
+        if s.idle_burst and self.burst is not None and not self.opening(snap):
+            need += self.burst(snap)
         return max(self.threshold(snap), math.ceil(need - 1e-9))  # 3.0000000001 is 3
 
     def needed(self, snap: Snapshot) -> bool:

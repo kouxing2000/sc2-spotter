@@ -203,6 +203,7 @@ class Copilot:
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):
             supply.production = self.coach.production_rate
+            supply.burst = self.coach.idle_burst  # deviation 172
             item = supply.race.supply_item
             supply.build_time = lambda: self.coach.facts.times.get(item)  # deviation 170
             self.coach.supply_ahead = supply.ahead  # remind mode's supply_soon (deviation 171)

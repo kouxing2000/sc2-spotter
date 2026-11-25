@@ -335,6 +335,9 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     # if the supply building were ordered now, save up for it with no max_hold_s limit until it
     # is ordered, at most urgent_hold_max_s; urgent_walk_s: a builder's walk to the spot
     urgent_hold: bool = True
+    # the look ahead also counts what the idle production could start with the money banked
+    # (round 3, 2026-11-25, deviation 172)
+    idle_burst: bool = True
     urgent_hold_max_s: float = Field(default=20.0, gt=0.0)
     urgent_walk_s: float = Field(default=3.0, ge=0.0)
 

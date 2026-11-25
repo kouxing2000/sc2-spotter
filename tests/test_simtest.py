@@ -222,3 +222,21 @@ def test_a_need_gone_for_a_moment_is_the_same_need() -> None:
     player._need("expect:workers", 340.0 + NEED_GRACE_S, False)  # gone long enough: over
     assert player._need("expect:workers", 345.0, True) == 345.0
     assert player._need("expect:idle", 10.0, False) is None
+
+
+def test_a_reminder_held_back_by_the_coach_is_due_when_the_coach_may_speak() -> None:
+    """Round 3 (2026-11-25, deviation 172): worker_idle held back by the coach's per-minute
+    cap. The line is due once the coach may speak, and the latest such time in the need is
+    kept: a slot freeing a moment before the coach takes it is not a missed line."""
+    from types import SimpleNamespace
+
+    from scenarios.simtest import SimPlayer
+
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+    allowed = {"t": 144.1}
+    coach = SimpleNamespace(next_allowed=lambda rule, t: allowed["t"])
+    bot = SimpleNamespace(copilot=SimpleNamespace(coach=coach))
+    assert player._due(bot, "worker_idle", 117.0, 122.0, 130.0) == 144.1  # the cap: later
+    allowed["t"] = 113.2  # the cap freed: only the cooldown, long past
+    assert player._due(bot, "worker_idle", 117.0, 122.0, 144.2) == 144.1  # kept
+    assert player._due(bot, "worker_idle", 200.0, 205.0, 206.0) == 205.0  # a new need
