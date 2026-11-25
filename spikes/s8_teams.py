@@ -52,6 +52,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.player import Bot, Computer, Human
 from sc2.position import Point2
 
+from copilot import compat
 from spikes._harness import VERDICT_FAIL, VERDICT_PASS, SpikeBot, run_spike
 
 ALLIANCE = {1: "Self", 2: "Ally", 3: "Neutral", 4: "Enemy"}
@@ -120,6 +121,7 @@ class S8Teams(SpikeBot):
 
     def __init__(self, order: list[str], races: list[str] | None = None) -> None:
         super().__init__()
+        compat.install()  # type 2009 on Battle.net maps: type_id must not raise (deviation 107)
         self.order = order  # slot labels in player-list order: us, ally, enemy, enemy
         self.races = races or []  # the race asked for in each slot, in the same order
         self.phase = "fog"

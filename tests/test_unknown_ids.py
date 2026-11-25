@@ -160,3 +160,65 @@ def test_intent_detection_and_the_pipeline_take_an_unknown_ability() -> None:
     game.tick()
     commands = game.telemetry.of("human_command")
     assert [c["ability"] for c in commands] == [WARPGATE_MORPH]
+
+
+XELNAGA_INDICATOR = 2009  # XELNAGATOWERRANGEINDICATORDUMMY in SC2 5.0.17; not in burnysc2 7.3.0
+
+
+def test_a_unit_type_burnysc2_does_not_know_goes_through_the_snapshot() -> None:
+    """Spike S8 on a Battle.net map, 2026-11-25 (deviation 107): "2009 is not a valid
+    UnitTypeId" from burnysc2's Unit.type_id. burnysc2 reads type_id for every own unit every
+    step, and the game data may lack the type too (it keeps only available ones). With
+    copilot.compat the type is UNKNOWN_2009 (its number kept), its data an inert stand-in, and
+    the snapshot leaves the unit out whoever owns it: no behavior counts, leases or targets it."""
+    from s2clientprotocol import common_pb2
+    from sc2.ids.unit_typeid import UnitTypeId
+    from sc2.units import Units
+    from test_snapshot import _game_data, _real_unit, fake_bot
+
+    from copilot.snapshot import OpenTerrain, SnapshotBuilder
+
+    compat.install()
+    kind = UnitTypeId(XELNAGA_INDICATOR)
+    assert kind.name == "UNKNOWN_2009" and kind.value == XELNAGA_INDICATOR
+    assert UnitTypeId(XELNAGA_INDICATOR) is kind and kind != UnitTypeId.MARINE
+    assert "UNKNOWN_2009" not in UnitTypeId.__members__  # config names must still be real
+    with pytest.raises(ValueError):
+        UnitTypeId("MARINE")
+    holder = SimpleNamespace(
+        game_data=_game_data(),  # no type 2009 in it
+        state=SimpleNamespace(game_loop=880),
+        techlab_tags=set(),
+        reactor_tags=set(),
+    )
+
+    def real(tag: int, unit_type: int, alliance: int, owner: int, x: float) -> Any:
+        spot = common_pb2.Point(x=x, y=40.0, z=10.0)
+        return _real_unit(
+            holder,
+            tag=tag,
+            unit_type=unit_type,
+            alliance=alliance,
+            owner=owner,
+            pos=spot,
+            health=45.0,
+            health_max=45.0,
+        )
+
+    ours, theirs, neutral = (
+        real(1, XELNAGA_INDICATOR, 1, 1, 40.0),
+        real(2, XELNAGA_INDICATOR, 4, 2, 41.0),
+        real(3, XELNAGA_INDICATOR, 3, 16, 42.0),
+    )
+    marine = real(4, 48, 1, 1, 43.0)
+    for u in (ours, theirs, neutral):
+        assert u.type_id is kind and not u.is_structure and u.ground_range == 0
+        assert u.movement_speed == 0 and not u.can_attack
+    assert Units([ours, marine], holder).of_type(UnitTypeId.MARINE).amount == 1  # burnysc2's
+    bot = fake_bot([], enemies=[theirs])
+    bot.all_own_units = [ours, marine]
+    bot.all_units = [ours, theirs, neutral, marine]
+    snap = SnapshotBuilder().take(bot, 3, OpenTerrain())
+    assert set(snap.own) == {4} and snap.enemies == () and snap.army_count == 1
+    assert {1, 2, 3, 4} <= set(snap.positions)
+    assert compat.drain_unknown()["unit"] == [XELNAGA_INDICATOR]
