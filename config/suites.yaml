@@ -2,7 +2,8 @@
 # command (the words after `copilot`), its own test under limits.max_wall_s. Streams run in
 # parallel (two game slots); an item that finds both slots busy (exit 4) waits and tries again.
 # A simtest gets --strict (any mark fails it). Spikes are in no suite (they take no game lock):
-# run S1 and S7 after an SC2 patch or on a new machine, S3 by hand, S6 after voice or hotkey work.
+# run S1 and S7 after an SC2 patch or on a new machine, S3 by hand, S6 after voice or hotkey work,
+# S8 (teams; it takes a game slot) when there is a team map.
 lean:
   about: before a merge, about 10 minutes, every behavior at least once
   streams:

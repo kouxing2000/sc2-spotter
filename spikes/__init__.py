@@ -15,4 +15,8 @@ SPIKES: dict[str, tuple[str, str]] = {
         "input and voice [needs human]: F13-F16, mouse4/5, Mandarin voice (say / SAPI)",
     ),
     "s7": ("spikes.s7_perf", "performance: empty on_step cadence and cost at game_step 4/2/1"),
+    "s8": (
+        "spikes.s8_teams",
+        "teams: our bot, a Computer ally, two Computer enemies on Flat64, fast: who is allied",
+    ),
 }

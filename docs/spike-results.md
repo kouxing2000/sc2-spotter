@@ -327,3 +327,56 @@ S1–S3 必须有结论。S2 失败时停下，由 Steven 决定是否改走方�
   - `game_step=2`：p95 97 ms，留给逻辑的余量约 50 ms。
   - `game_step=1`：p95 53 ms，但步数和观测解析量都是 2 的两倍。
   - 建议 Phase 1 先用 2，在有真实单位数的场景里再测一次 step 的耗时；如果余量不够，再看是否改成 1。
+
+## S8 团队对局（2v2，2026-11-25）
+
+Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"，然后 "start 2 v2 is fine"。
+
+- 命令：`uv run copilot spike s8`。无人值守，快速模式，占一个游戏位，一局约 33 秒墙钟。换地图或顺序：`uv run python -m spikes.s8_teams --map Flat96 --order us,enemy,enemy,ally`。
+- 玩家：我们（人族 Bot）、一个“盟友”电脑（神族 Medium）、两个“敌人”电脑（虫族、人族 Medium Rush）。
+- 记录：
+  - 每个玩家的 id、种族；
+  - 起始位置；
+  - 雾里、全图打开（`debug_show_map`）以后，每个单位的 owner 和 alliance；
+  - 谁打谁：在地图中间放两个玩家的单位各一个，3 秒后看谁掉了血；
+  - 大约 4 分钟里各家部队在哪；
+  - 杀光“敌人”两家以后游戏结束没有；
+  - 最后每个玩家的结果。
+
+### 结果：FAIL，没有队伍，是混战（free-for-all）
+
+| 运行 | 地图 | 顺序 | 我们的起点 | 结果 |
+| --- | --- | --- | --- | --- |
+| `runs/spikes/s8-20261125-140959` | Flat64 | us, ally, enemy, enemy | (24.5, 22.5) | 全是 Enemy；两两都打；杀光 3、4 以后游戏继续 |
+| `runs/spikes/s8-20261125-141159` | Flat96 | us, enemy, enemy, ally | (95.5, 93.5) | 同上 |
+| `runs/spikes/s8-20261125-141357` | Flat64 | us, ally, enemy, enemy | (63.5, 61.5) | 同上（我们这边换成 SCV） |
+| `runs/spikes/s8-20261125-141741` | Flat64 | 同上 | (63.5, 61.5) | 同上；后期三家都打我们的 SCV |
+| `runs/spikes/s8-20261125-141930` | Flat64 | 同上 | (24.5, 61.5) | 同上（试验从 30 秒开始） |
+| `runs/spikes/s8-20261125-142139` | Flat64 | 同上 | (24.5, 22.5) | 最终版（下面的判定） |
+
+- 协议里没有队伍。`RequestCreateGame` 的 `PlayerSetup` 只有 type、race、difficulty、player_name、ai_build（在 s2clientprotocol 里查过），`RequestJoinGame` 也没有；burnysc2 的 `create_game` 只发前四个。
+- 队伍只能来自地图。装着的 9 张地图（Melee 包）都没有 `Attributes` 文件，也就是没有 game variant；`MapScript.galaxy` 是标准的 melee 初始化，没有任何 alliance 调用。
+- 玩家 id 按列表顺序排（`game_info.player_info` 的类型和种族对得上）。
+  - burnysc2 要求列表第一个是 Bot 或 Human（`AssertionError: First player needs to be a Human or a Bot`），所以我们总是 1 号。
+  - 顺序换了也一样是混战（Flat96 那次把 ally 放到最后）。
+- 起始位置每局随机：Flat64 上我们四个角都拿到过，别的玩家也一样。
+  - `game_info.player_start_location` 就是我们自己的起点。
+  - `game_info.start_locations` 列出另外三个起点，不分谁是谁的。
+- alliance：雾里只看得到自己（13 个）和中立（80 个）。打开全图以后，三台电脑的单位都是 `Enemy`，从来没有 `Ally`。
+  - burnysc2 会把 alliance 2（Ally）的单位只放进 `all_units`，不放进 `units` 和 `enemy_units`。
+  - 4 个玩家时 `enemy_race` 是 None：burnysc2 只在 2 个玩家时填它。
+- 谁打谁：
+  - 我们的单位打所有电脑。
+  - 后期（240 秒以后）电脑的陆战队打我们的 SCV。最后两次运行里，“盟友”2 号两次都打了；三家合计 6 次里 5 次打了。
+  - 部队：虫族 3 号去打 2 号的基地，2 号去 3 号那里，3 号的部队在 221 秒到过我们的基地。
+  - 注意：游戏前段电脑的单位听它的 AI 指挥，新单位被打也不还手。第 3、4 次运行里，2 到 70 秒的试验谁都没开火；第 1 次运行里，我们的陆战队先打了它们以后，它们之间才打。所以“打了”说明敌对，“没打”什么也说明不了；判定只看后期的试验。
+- 结束：杀光两个“敌人”以后游戏继续，“盟友”还在跟我们打。杀光它以后我们才赢。每家的结果：1 Victory，2、3、4 都是 Defeat。如果是 2v2，盟友应该和我们一起 Victory。
+- 顺带：`game_info.player_info` 里电脑的 `ai_build` 总是 RandomBuild，我们自己的 difficulty 是 VeryEasy，不管我们设的是什么（看来不回传设置；没有再查）。
+- 快速模式下四家一局很快：240 秒游戏时间约 17 秒墙钟，整个 spike 约 33 秒。
+
+### 便宜的办法都试过了
+
+- 换玩家顺序：没用（见上）。
+- `run_game` 的参数：都和队伍无关（realtime、portconfig、save_replay_as、game_time_limit、rgb_render_config、random_seed、sc2_version、disable_fog）。
+- debug 命令里也没有改 alliance 或改单位主人的命令。
+- 地图存成没打包的文件夹（`Maps\SpikeS8\Flat64Folder.SC2Map\`，从 Flat64 解出来的 29 个文件）：SC2 不认，`CreateGameError.InvalidMapPath: ... file doesn't exist`。所以要自己做队伍地图，就得写出打包好的 `.SC2Map`（MPQ）。mpyq 只能读。这个文件夹已经删了。探针是一次性脚本，不进仓库。
