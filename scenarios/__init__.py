@@ -14,7 +14,7 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 #                --compare variant (but kite and banelings in the suites) and banelings --drill
 #   you          a person plays (realtime): no suite
 # The rest are regressions, in config/suites.yaml's lean or nightly suite.
-INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "baneling_morph"})
+INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs"})
 YOU = frozenset({"sandbox"})
 
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
