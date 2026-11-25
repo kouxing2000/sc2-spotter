@@ -3498,7 +3498,7 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - `copilot/ids.py`（新）：
   - 找文件：在 Battle.net 的 `ExecuteInfo.txt` 旁边（preflight 的 layout，和 burnysc2 的 `IdGenerator.DATA_JSON` 同一个地方：Windows 是 `Documents\StarCraft II\`，macOS 是 `Library/Application Support/Blizzard/StarCraft II/`）。
   - 用 burnysc2 自己的 `IdGenerator.parse_data` 解析（名字和它生成枚举时一样；它打印的重名 INFO 关掉了），和装着的枚举比：移动了（同名不同 id）、改名了（同 id 不同名）、没了、新的。
-  - 副驾用到的名字（`used_names`，一次进程查一次）：`copilot/` 里的 `AbilityId.X`、`UnitTypeId["X"]`、字符串里是枚举成员的大写名字；`config/` 和 `builds/` 的 YAML 里是枚举成员的大写词；还有副驾从 burnysc2 的 TRAIN_INFO 拿 id 发出去的那些（各种族的农民造的、主基地和幼虫训练的、`suggest` 里那些建筑造的）。现在一共 27 个能力（加上 TRAIN_INFO 的）、169 个单位、24 个升级、7 个 buff、5 个效果。
+  - 副驾用到的名字（`used_names`，一次进程查一次）：`copilot/` 里的 `AbilityId.X`、`UnitTypeId["X"]`、字符串里是枚举成员的大写名字；`config/` 和 `builds/` 的 YAML 里是枚举成员的大写词；还有副驾从 burnysc2 的 TRAIN_INFO 拿 id 发出去的那些（各种族的农民造的、主基地和幼虫训练的、`suggest` 里那些建筑造的）。现在一共 117 个能力（96 个来自 TRAIN_INFO）、169 个单位、24 个升级、7 个 buff、5 个效果。
   - `problems`：用到的名字里，游戏给了别的 id 或者没有这个名字的。
 - preflight 最后多一行 `ids:`（`copilot/preflight.py` 的 `ids_check`）：一样是 `[ok]`；有移动、改名或没了的但副驾都没用到是 `[warn]`（照样 READY）；副驾用到的变了是 `[FAIL]`（NOT READY，不开局，列出是哪几个）；没有文件或读不了是 `[skip]`。这台机器上现在是：
   `[warn] ids: burnysc2 4.11.4.78285 vs the game's stableid.json (Base98745): 7 abilities, 6 units, 8 buffs moved; none the copilot uses`。读文件和比大约 1 秒，每次开局前多这么久。
