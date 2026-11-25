@@ -296,6 +296,16 @@ Z31. **每个基地都有注卵女王**（Steven 2026-11-25："I found in one of
   - 同一局 simtest 重跑（`copilot simtest --race zerg --build zvpmacro --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 63`，就是 011350，墙钟 153 秒）：以前 7 个女王 2 注卵 5 creep；现在 7 个女王 4 注卵 3 creep，拿了 2 次，结束时 0 个基地没有。第三个基地 5:20 造好，同一秒派人，5:30 注上；第四个 8:00 造好时也拿了一个（游戏结束，没走到）。
   - `copilot suite lean --only zerg_queens,zerg_build,zerg_macro,zerg_cocontrol`：4 个都 PASS（zerg_cocontrol 37 秒、zerg_build 133 秒〔有两次是等游戏位〕、zerg_queens 57 秒、zerg_macro 62 秒）。
 
+Z32. **铺毯女王分到不同的基地和方向**（Steven 2026-11-25："did we try to balance them between bases?"）：
+- 以前：注卵女王只按远近给（Z31 修了，每个基地一个就是注卵的平衡）；铺毯女王都朝同一批目标（next_bases 和 front）放肿瘤，等能量时走回*最近的*孵化场，所以会挤在一个基地。
+- 改了（`copilot/races/zerg_creep.py`）：auto_creep 给前 `creep_queens`（2）个铺毯女王各一条 lane：自己的目标和自己的家。挑法：先挑别的 lane 没有的目标、再挑别的 lane 没有的家，再挑离目标近的家，最后挑她走得最少的。她的肿瘤只朝自己的目标放；等能量时回自己的家（离家 home_distance，离任何孵化场 HOME_MAX 以内就会走回去，家远也走）。目标还没盖上军毯、家还在，lane 就不变；目标到了（盖上了）或家没了，按同样的规则换一条（新基地占了一个目标时那条 lane 也换）。目标比 lane 少时共用目标、家不同；没有目标了只剩家。超过 creep_queens 的铺毯女王（玩家自己多造的、多出来的）没有 lane：照旧朝任何目标、回最近的孵化场；摘要里写“N creep queens beyond creep_queens”。没有加防守之类的新角色。
+- 摘要多了 lanes N（goals G, homes H）、changed、beyond creep_queens。
+- 检查：
+  - pytest 1341 个，59 秒；新的 4 个（`tests/test_race_zerg_queens.py`）：三个基地、两个铺毯女王都站在主基地、两个目标（SOUTH 和 FRONT）：一个从分矿去 front，一个从主基地去 SOUTH，肿瘤各朝自己的方向，每个基地都有注卵女王；几次规划以后 lane 不变，SOUTH 盖上军毯后只有那一个换（换到 front、家和另一个不同），changed 1；没能量的女王走回自己的家（分矿），不是最近的主基地（以前她站着不动）；第三个铺毯女王没有 lane、照样放肿瘤。
+  - `scenario zerg_queens` 加了第十一项 `lanes`：PASS（墙钟 50 秒），两个铺毯女王 lane 不同、最后各在自己的家（分矿和主基地），每个基地都有注卵女王；Simple64 上阶段末目标都盖满了，所以两条都是只有家（goals 0、homes 2），换过 2 次。
+  - 同一局 simtest（种子 63，Simple128）三次的军毯：以前 30.4%、只修注卵 29.7%、注卵 + lanes 30.0%；3、4、5、6、7、8 分钟分别是 8.4/9.2/14.7/26.0/28.6/30.4、8.4/9.2/14.6/24.5/27.7/29.7、8.4/9.2/14.6/25.0/27.7/30.0。女王放的肿瘤 30、32、30，扩散 29、28、23。lanes 2（两个目标、两个家），换过 1 次。也就是说两个铺毯女王确实分开了，但这一局总的军毯面积没有变：限制它的是能量和肿瘤数，不是方向。lanes 那局最后 6 个女王（最多 7），死了一个，没查是哪一个。
+  - `copilot suite lean --only zerg_queens,zerg_build,zerg_macro,zerg_cocontrol`：4 个都 PASS（36、86、55、61 秒）。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。

@@ -35,8 +35,12 @@ resources; no queen. Then nobody plays but the copilot and, once, the synthetic 
           within THIRD_BY_S, no queen is trained there (one was fetched), no hatchery's inject
           queen changes during the phase (the first two), and at the end every finished
           hatchery has one. `inject` is checked on the first two hatcheries
+  lanes   (Steven, 2026-11-25: "did we try to balance them between bases?"; Z32) at the end,
+          with three bases: the two creep queens have a lane each (auto_creep), no two the
+          same, two goals or two home bases among them, and every base an inject queen.
+          Reported: each creep queen's lane and the hatchery she ended nearest
 
-Each part reports PASS / FAIL with its numbers; the scenario passes when all ten do.
+Each part reports PASS / FAIL with its numbers; the scenario passes when all eleven do.
 """
 
 from __future__ import annotations
@@ -130,6 +134,10 @@ class Results:
     uncovered_end: list[int] = field(default_factory=list)
     fetched: int = 0
     third_ok: bool = False
+    lanes: dict[str, Any] = field(default_factory=dict)  # creep queen -> [goal, home]
+    creep_near: dict[str, int] = field(default_factory=dict)  # creep queen -> nearest hatchery
+    lane_changes: int = 0
+    lanes_ok: bool = False
     notes: list[str] = field(default_factory=list)
 
 
@@ -449,6 +457,16 @@ class ZergQueensScenario:
         r.uncovered_end = list(roles.uncovered)
         r.fetched = roles.fetched
         every = all(h.tag in roles.inject for h in bot.townhalls.ready)
+        lanes = creep.lanes  # type: ignore[attr-defined]
+        r.lanes = {str(t): [x.goal, x.home] for t, x in sorted(lanes.items())}
+        r.lane_changes = creep.lane_changes  # type: ignore[attr-defined]
+        bases = list(bot.townhalls.ready)
+        for tag in roles.creep:
+            q = bot.units.find_by_tag(tag)
+            if q is not None and bases:
+                r.creep_near[str(tag)] = min(bases, key=lambda b: b.distance_to(q)).tag
+        spread = creep.lane_goals() >= 2 or creep.lane_homes() >= 2  # type: ignore[attr-defined]
+        r.lanes_ok = len(lanes) >= 2 and len(set(lanes.values())) == len(lanes) and spread and every
         r.third_ok = (
             r.third_hall is not None
             and r.third_assigned_s is not None
@@ -489,6 +507,7 @@ class ZergQueensScenario:
             r.home_ok,
             r.warn_ok,
             r.third_ok,
+            r.lanes_ok,
         )
         verdict = "PASS" if all(parts) else "FAIL"
         return {"scenario": "zerg_queens", "verdict": verdict, **asdict(r)}

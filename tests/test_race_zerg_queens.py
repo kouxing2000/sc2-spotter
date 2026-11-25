@@ -27,6 +27,7 @@ from copilot.races.zerg_creep import (
     AutoCreep,
     Geography,
     GridCreep,
+    Lane,
 )
 from copilot.races.zerg_macro import INJECT_BUFF, QueenRoles
 from copilot.races.zerg_queens import TRAIN_QUEEN, AutoQueens
@@ -517,6 +518,87 @@ def test_every_goal_on_creep_no_tumor() -> None:
     )
     for _ in range(3):
         assert tumors_sent(game.tick()[1]) == []
+
+
+# ---------------------------------------------------------------- creep queens' lanes (Z32)
+
+THIRD: Point = (50.0, 80.0)
+SOUTH: Point = (50.0, 20.0)  # a base nobody has taken: a goal
+FRONT: Point = (95.0, 50.0)  # 45 % of the way to the enemy
+GEO4 = Geography(start=HALL, enemy=ENEMY, expansions=(HALL, NATURAL, THIRD, SOUTH), ramps=())
+
+
+def three_bases(*creep_queens: UnitView, disks: list[tuple[Point, float]] | None = None) -> Game:
+    """Three bases, each with its inject queen (no energy), and these creep queens; creep 11
+    around each base: the goals are SOUTH and FRONT."""
+    game = zerg()
+    game.add(
+        hatchery(1),
+        hatchery(5, NATURAL),
+        hatchery(6, THIRD),
+        pool(),
+        queen(30, (53.0, 50.0), energy=0.0),
+        queen(32, (72.0, 50.0), energy=0.0),
+        queen(33, (50.0, 77.0), energy=0.0),
+        *creep_queens,
+    )
+    creep = behavior(game, "auto_creep")
+    creep.grid = FakeCreep(disks or [(HALL, 11.0), (NATURAL, 11.0), (THIRD, 11.0)])
+    creep.geo = GEO4
+    return game
+
+
+def test_creep_queens_work_different_fronts_from_different_bases() -> None:
+    """Steven, 2026-11-25: "did we try to balance them between bases?" Both creep queens stand
+    at the main; each gets her own goal and her own base, and her tumor goes her way."""
+    game = three_bases(queen(31, (48.0, 56.0)), queen(34, (49.0, 57.0)))
+    _, sent = game.tick()
+    creep = behavior(game, "auto_creep")
+    roles = behavior(game, "auto_queens").roles
+    assert roles.inject == {1: 30, 5: 32, 6: 33}  # every base its inject queen
+    assert creep.lanes == {34: Lane(FRONT, 5), 31: Lane(SOUTH, 1)}  # the front from the natural
+    spots = dict(tumors_sent(sent))
+    assert distance(spots[34], FRONT) < distance(spots[31], FRONT)
+    assert distance(spots[31], SOUTH) < distance(spots[34], SOUTH)
+    assert creep.lane_goals() == 2 and creep.lane_homes() == 2 and creep.extras == 0
+
+
+def test_lanes_stay_and_move_when_a_goal_is_reached() -> None:
+    game = three_bases(queen(31, (48.0, 56.0), energy=0.0), queen(34, (49.0, 57.0), energy=0.0))
+    creep = behavior(game, "auto_creep")
+    game.tick()
+    first = dict(creep.lanes)
+    for _ in range(creep.plan_loops // game.step_loops + 2):  # a few looks later
+        game.tick()
+    assert creep.lanes == first and creep.lane_changes == 0
+    creep.grid = FakeCreep([(HALL, 11.0), (NATURAL, 11.0), (THIRD, 11.0), (SOUTH, 3.0)])
+    for _ in range(creep.plan_loops // game.step_loops + 2):
+        game.tick()
+    # SOUTH is reached: that queen works the front too, from another base than 34
+    assert creep.lanes[34] == first[34]
+    assert creep.lanes[31].goal == FRONT and creep.lanes[31].home not in (5,)
+    assert creep.lane_changes == 1
+
+
+def test_a_creep_queen_waits_at_her_own_base() -> None:
+    """No energy: she walks to her base (the natural), not to the nearest one (the main, which
+    she is beside: before lanes she stayed)."""
+    game = three_bases(queen(31, (48.0, 56.0), energy=0.0))
+    _, sent = game.tick()
+    assert behavior(game, "auto_creep").lanes[31] == Lane(FRONT, 5)
+    [(tag, command)] = sent_with(sent, MOVE)
+    assert tag == 31 and command.target_point is not None
+    assert distance(command.target_point, NATURAL) <= 4.0 + 1e-6
+
+
+def test_a_creep_queen_beyond_creep_queens_has_no_lane() -> None:
+    """creep_queens 2: a third creep queen (yours, a spare) works toward any goal from the
+    nearest hatchery, as before."""
+    game = three_bases(queen(31, (48.0, 56.0)), queen(34, (49.0, 57.0)), queen(35, (47.0, 44.0)))
+    _, sent = game.tick()
+    creep = behavior(game, "auto_creep")
+    assert len(creep.lanes) == 2 and creep.extras == 1
+    assert len(tumors_sent(sent)) == 3  # the extra one still puts a tumor
 
 
 def test_not_beyond_the_front() -> None:

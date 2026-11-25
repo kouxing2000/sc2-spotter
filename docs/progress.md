@@ -4040,3 +4040,11 @@ Steven："why gitignore images, add them to git, we are not profit from it"。`i
 - 检查：pytest 1337 个；`scenario zerg_queens` 加了 `third`，十项都 PASS（旧角色时 FAIL）；011350 那局重跑：4 注卵 3 creep（以前 2 和 5）；`suite lean` 里虫族 4 项 PASS。
 
 138. **没有女王在附近的基地也有注卵女王**（Z31）：设计第 4 节的“每个孵化场一个注卵女王”以前只从附近的女王里挑；现在从 creep_queens 以外拿最近的派过去，没有就训练。creep_queens 从“剩下的都是”变成“缺注卵女王时留给铺毯的个数”。
+
+## 虫族：铺毯女王分到不同的基地和方向（2026-11-25，虫族会话）
+
+- Steven："did we try to balance them between bases?" 注卵的平衡就是 Z31（每个基地一个）。铺毯女王以前都朝同一批目标、回最近的孵化场。
+- `copilot/races/zerg_creep.py`：前 creep_queens 个铺毯女王各有一条 lane（自己的目标、自己的家），目标到了或家没了才换；超过的照旧，摘要里报个数。细节在 `docs/races/zerg.md` 的 Z32。
+- 检查：pytest 1341 个；`scenario zerg_queens` 第十一项 `lanes` PASS；种子 63 的 simtest 军毯 30.4% / 29.7% / 30.0%（以前 / 只修注卵 / 加 lanes），两个女王分开了但总面积没变；`suite lean` 的虫族 4 项 PASS。
+
+139. **铺毯女王有自己的目标和家**（Z32）：设计没有分基地；auto_creep 现在给 creep_queens 个铺毯女王各一条 lane，肿瘤朝自己的目标、等能量时回自己的家。多出来的照旧，没有新角色。
