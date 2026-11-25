@@ -1,0 +1,163 @@
+"""copilot simtest's pieces without SC2 (deviation 165): the seeded profile scheduler, the APM
+cap, config/simtest.yaml, and each detector (scenarios/sim_detectors.py)."""
+
+from __future__ import annotations
+
+import pytest
+
+from scenarios.sim_detectors import CoachLine, Detectors, Observation
+from scenarios.sim_profile import (
+    Apm,
+    DetectorConfig,
+    NeverCame,
+    Profile,
+    Scheduler,
+    load_simtest,
+)
+
+
+def choices(seed: int, profile: Profile) -> list[object]:
+    s = Scheduler(profile, seed)
+    return [
+        round(s.reaction(), 6),
+        s.chance(0.5),
+        s.per_minute(30.0, 1.0),
+        round(s.ignore_for(), 6),
+        s.pick([1, 2, 3, 4]),
+    ] * 1 + [round(s.reaction(), 6) for _ in range(5)]
+
+
+def test_the_same_seed_gives_the_same_choices() -> None:
+    sloppy = load_simtest().profiles["sloppy"]
+    assert choices(7, sloppy) == choices(7, sloppy)
+    assert choices(7, sloppy) != choices(8, sloppy)
+    s = Scheduler(sloppy, 1)
+    lo, hi = sloppy.reaction_s
+    assert all(lo <= s.reaction() <= hi for _ in range(200))
+    assert not Scheduler(Profile(), 1).chance(0.0)  # careful: no mistakes
+    assert Scheduler(Profile(), 1).pick([]) is None
+
+
+def test_the_config_has_a_careful_and_a_sloppy_player() -> None:
+    sim = load_simtest()
+    assert {"careful", "sloppy"} <= set(sim.profiles)
+    careful, sloppy = sim.profiles["careful"], sim.profiles["sloppy"]
+    assert careful.skip_step == 0 and sloppy.skip_step > 0
+    assert sloppy.reaction_s[0] >= careful.reaction_s[0] and sloppy.apm < careful.apm
+    assert sim.profile in sim.profiles
+    with pytest.raises(ValueError):
+        Profile(reaction_s=(3.0, 1.0))
+
+
+def test_apm_caps_the_commands_a_minute() -> None:
+    apm = Apm(60)  # one a second, a few seconds' worth at once
+    taken = sum(apm.take(t * 0.1) for t in range(600))  # 60 s, asked ten times a second
+    assert 60 <= taken <= 65
+
+
+def detectors(**changes: object) -> Detectors:
+    return Detectors(DetectorConfig(min_gap_s=0.0, **changes))  # type: ignore[arg-type]
+
+
+def run(d: Detectors, observations: list[Observation]) -> list[tuple[str, str]]:
+    out = []
+    for o in observations:
+        out += d.step(o)
+    return out
+
+
+def test_supply_blocked_long_is_marked_once_a_block() -> None:
+    d = detectors(supply_blocked_s=8.0)
+    obs = [Observation(t=t, supply_left=0, supply_cap=23) for t in range(12)]
+    marks = run(d, obs)
+    assert [m[0] for m in marks] == ["supply_blocked"]
+    assert run(d, [Observation(t=13, supply_left=0, supply_cap=200)]) == []  # 200: not blocked
+
+
+def test_idle_production_while_banked() -> None:
+    d = detectors(idle_banked_minerals=500, idle_banked_s=20.0)
+    obs = [Observation(t=t, minerals=800, idle_production=1) for t in range(25)]
+    assert [m[0] for m in run(d, obs)] == ["idle_banked"]
+    d = detectors()
+    assert run(d, [Observation(t=t, minerals=300, idle_production=2) for t in range(40)]) == []
+
+
+def test_refused_and_missing_commands_name_the_behavior() -> None:
+    d = detectors()
+    marks = run(
+        d,
+        [
+            Observation(t=1),
+            Observation(t=2, refused=1),
+            Observation(t=3, refused=1, missing=2, missing_by={"kite": 2}),
+        ],
+    )
+    assert marks == [
+        ("refused", "the game refused 1 command(s)"),
+        ("missing", "2 command(s) never echoed (kite)"),
+    ]
+
+
+def test_a_tug_of_war_over_one_unit() -> None:
+    d = detectors(tug_of_war_n=3, tug_of_war_s=30.0)
+    obs = [Observation(t=t, overrides=[42]) for t in (1.0, 10.0, 20.0)]
+    assert [m[0] for m in run(d, obs)] == ["tug_of_war"]
+    d = detectors(tug_of_war_n=3, tug_of_war_s=30.0)
+    spread = [Observation(t=t, overrides=[42]) for t in (1.0, 40.0, 80.0)]
+    assert run(d, spread) == []
+
+
+def test_a_stale_coach_line_or_behind_while_it_cannot_be_done() -> None:
+    d = detectors()
+    obs = [
+        Observation(t=1, lines=[CoachLine("build_next", "下一步：闪烁", started=True)]),
+        Observation(t=2, lines=[CoachLine("build_behind", "落后了：闪烁", blocked=True)]),
+        Observation(t=3, lines=[CoachLine("build_next", "下一步：锻炉")]),
+    ]
+    assert [m[0] for m in run(d, obs)] == ["stale_line", "stale_line"]
+
+
+def test_a_base_over_its_ideal_while_another_has_room() -> None:
+    d = detectors(base_slack=2, base_room=4, base_s=20.0)
+    obs = [Observation(t=t, bases=[(22, 16), (4, 16)]) for t in range(25)]
+    assert [m[0] for m in run(d, obs)] == ["base_imbalance"]
+    d = detectors()
+    assert run(d, [Observation(t=t, bases=[(22, 16), (14, 16)]) for t in range(40)]) == []
+
+
+def test_gas_waiting_with_a_gas_building_emptied() -> None:
+    d = detectors(gas_wait_empty_s=15.0)
+    obs = [Observation(t=t, gas_waiting="Stalker", gas_empty=1, gas_auto=True) for t in range(20)]
+    assert [m[0] for m in run(d, obs)] == ["gas_wait_empty"]
+    d = detectors()
+    off = [Observation(t=t, gas_waiting="Stalker", gas_empty=1) for t in range(40)]
+    assert run(d, off) == []  # auto_gas not on auto: the player's own doing
+
+
+def test_a_reminder_the_player_waited_for_that_never_came() -> None:
+    d = detectors(reminder_wait_s=15.0)
+    waiting = [Observation(t=t, expected={"supply_soon": 0.0}) for t in range(20)]
+    assert [m[0] for m in run(d, waiting)] == ["reminder_missing"]
+    d = detectors(reminder_wait_s=15.0)
+    said = [Observation(t=2, said=["supply_blocked"], expected={"supply_soon": 0.0})]
+    said += [Observation(t=t, expected={"supply_soon": 0.0}) for t in range(3, 20)]
+    assert run(d, said) == []  # supply_blocked answers it
+
+
+def test_marks_are_spaced_and_capped() -> None:
+    d = Detectors(DetectorConfig(min_gap_s=30.0, max_marks=2))
+    obs = [Observation(t=t, refused=t) for t in range(1, 100)]
+    marks = run(d, obs)
+    assert len(marks) == 2  # at 1 s and 31 s, then the cap
+
+
+def test_a_unit_ordered_again_and_again_that_never_comes_is_left_alone() -> None:
+    nc = NeverCame(tries=3, pause_s=60.0)
+    nc.seen("BANELING", 0)
+    assert [nc.ordered("BANELING", 1.0) for _ in range(3)] == [False, False, True]
+    assert nc.paused("BANELING", 30.0) and not nc.paused("BANELING", 62.0)
+    nc.seen("ZERGLING", 0)
+    for n in range(1, 10):  # each order shows: never paused
+        assert not nc.ordered("ZERGLING", float(n))
+        nc.seen("ZERGLING", n)
+    assert not nc.paused("ZERGLING", 10.0)

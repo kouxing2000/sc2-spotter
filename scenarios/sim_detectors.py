@@ -1,0 +1,214 @@
+"""Automatic marks: the simulated player's `!bug` (deviation 165). Each detector looks at one
+`Observation` a step (made by scenarios/simtest.py from the game and the copilot) and returns
+the notes to mark; the simtest writes each as the same mark as `!bug` (Copilot.mark with the
+detector's name: auto true). Thresholds: config/simtest.yaml `detectors`. Pure, so each is
+tested without SC2 (tests/test_simtest.py).
+
+  supply_blocked     supply blocked for supply_blocked_s
+  idle_banked        a production building idle while idle_banked_minerals are banked, for
+                     idle_banked_s
+  refused / missing  a copilot command the game refused, or one never echoed
+  tug_of_war         the copilot's lease on one unit taken back tug_of_war_n times within
+                     tug_of_war_s (the copilot and the player ordering it back and forth)
+  stale_line         a coach line about a build step already started, or "behind" while it
+                     cannot be done (its building not finished)
+  base_imbalance     a base over its ideal by more than base_slack while another has
+                     base_room or more, for base_s
+  gas_wait_empty     something waits on gas for gas_wait_empty_s with a gas building emptied
+                     (auto_gas on auto)
+  reminder_missing   a remind-mode line the player waits for (supply, workers, idle workers)
+                     not said within reminder_wait_s
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+
+from scenarios.sim_profile import DetectorConfig
+
+# a line that answers what the player waits for (reminder_missing)
+SAME_AS = {"supply_blocked": "supply_soon", "gas_needed": "gas_short"}
+
+
+@dataclass
+class CoachLine:
+    rule: str
+    text: str
+    started: bool = False  # its build step was already started (or done) then
+    blocked: bool = False  # its build step could not be done then (its building)
+
+
+@dataclass
+class Observation:
+    t: float
+    supply_left: float = 10.0
+    supply_cap: float = 200.0
+    minerals: int = 0
+    idle_production: int = 0  # finished production buildings with nothing to do
+    refused: int = 0  # the ledger's counts so far
+    missing: int = 0
+    missing_by: dict[str, int] = field(default_factory=dict)  # behavior -> never echoed so far
+    overrides: list[int] = field(default_factory=list)  # unit tags taken back this step
+    lines: list[CoachLine] = field(default_factory=list)  # coach lines said this step
+    bases: list[tuple[int, int]] = field(default_factory=list)  # finished: (assigned, ideal)
+    gas_waiting: str | None = None  # what waits on gas (Coach.gas_wait)
+    gas_empty: int = 0  # finished gas buildings with no worker
+    gas_auto: bool = False  # auto_gas on auto
+    # remind mode: what the player waits to hear about (rule -> since when it should)
+    expected: dict[str, float] = field(default_factory=dict)
+    said: list[str] = field(default_factory=list)  # every coach rule spoken this step
+
+
+class Detectors:
+    def __init__(self, cfg: DetectorConfig) -> None:
+        self.cfg = cfg
+        self._blocked_since: float | None = None
+        self._blocked_marked = False
+        self._idle_since: float | None = None
+        self._idle_marked = False
+        self._refused = 0
+        self._missing = 0
+        self._missing_by: dict[str, int] = {}
+        self._overrides: dict[int, deque[float]] = {}
+        self._base_since: float | None = None
+        self._base_marked = False
+        self._gas_since: float | None = None
+        self._gas_marked = False
+        self._heard: dict[str, float] = {}  # rule -> when it was last said
+        self._expected_marked: set[tuple[str, float]] = set()
+        self._last_mark: dict[str, float] = {}
+        self.marks = 0
+
+    def step(self, o: Observation) -> list[tuple[str, str]]:
+        """(detector, note) to mark now, at most one per detector every min_gap_s and
+        max_marks in all."""
+        found = [
+            *self._supply(o),
+            *self._idle(o),
+            *self._ledger(o),
+            *self._tug(o),
+            *self._lines(o),
+            *self._bases(o),
+            *self._gas(o),
+            *self._reminders(o),
+        ]
+        out = []
+        for name, note in found:
+            if self.marks >= self.cfg.max_marks:
+                break
+            last = self._last_mark.get(name)
+            if last is not None and o.t - last < self.cfg.min_gap_s:
+                continue
+            self._last_mark[name] = o.t
+            self.marks += 1
+            out.append((name, note))
+        return out
+
+    # ------------------------------------------------------------ each detector
+
+    def _supply(self, o: Observation) -> list[tuple[str, str]]:
+        blocked = 0 < o.supply_cap < 200 and o.supply_left <= 0
+        if not blocked:
+            self._blocked_since, self._blocked_marked = None, False
+            return []
+        if self._blocked_since is None:
+            self._blocked_since = o.t
+        long = o.t - self._blocked_since
+        if long >= self.cfg.supply_blocked_s and not self._blocked_marked:
+            self._blocked_marked = True
+            return [("supply_blocked", f"supply blocked {long:.0f} s ({o.supply_cap:.0f} cap)")]
+        return []
+
+    def _idle(self, o: Observation) -> list[tuple[str, str]]:
+        idle = o.idle_production > 0 and o.minerals >= self.cfg.idle_banked_minerals
+        if not idle:
+            self._idle_since, self._idle_marked = None, False
+            return []
+        if self._idle_since is None:
+            self._idle_since = o.t
+        long = o.t - self._idle_since
+        if long >= self.cfg.idle_banked_s and not self._idle_marked:
+            self._idle_marked = True
+            note = f"{o.idle_production} production idle {long:.0f} s with {o.minerals} banked"
+            return [("idle_banked", note)]
+        return []
+
+    def _ledger(self, o: Observation) -> list[tuple[str, str]]:
+        out = []
+        if o.refused > self._refused:
+            out.append(("refused", f"the game refused {o.refused - self._refused} command(s)"))
+        if o.missing > self._missing:
+            who = sorted(b for b, n in o.missing_by.items() if n > self._missing_by.get(b, 0))
+            by = f" ({', '.join(who)})" if who else ""
+            out.append(("missing", f"{o.missing - self._missing} command(s) never echoed{by}"))
+        self._refused, self._missing, self._missing_by = o.refused, o.missing, dict(o.missing_by)
+        return out
+
+    def _tug(self, o: Observation) -> list[tuple[str, str]]:
+        out = []
+        for tag in o.overrides:
+            times = self._overrides.setdefault(tag, deque())
+            times.append(o.t)
+            while times and o.t - times[0] > self.cfg.tug_of_war_s:
+                times.popleft()
+            if len(times) >= self.cfg.tug_of_war_n:
+                within = f"{self.cfg.tug_of_war_s:.0f} s"
+                note = f"unit {tag}: lease taken back {len(times)} times in {within}"
+                out.append(("tug_of_war", note))
+                times.clear()
+        return out
+
+    def _lines(self, o: Observation) -> list[tuple[str, str]]:
+        for rule in o.said:
+            self._heard[SAME_AS.get(rule, rule)] = o.t
+        out = []
+        for line in o.lines:
+            if line.started:
+                out.append(("stale_line", f"{line.rule} about a step already started: {line.text}"))
+            elif line.blocked and line.rule == "build_behind":
+                out.append(("stale_line", f"behind while it cannot be done: {line.text}"))
+        return out
+
+    def _bases(self, o: Observation) -> list[tuple[str, str]]:
+        over = [a - i for a, i in o.bases if a > i + self.cfg.base_slack]
+        room = [i - a for a, i in o.bases if i - a >= self.cfg.base_room]
+        if not (over and room):
+            self._base_since, self._base_marked = None, False
+            return []
+        if self._base_since is None:
+            self._base_since = o.t
+        if o.t - self._base_since >= self.cfg.base_s and not self._base_marked:
+            self._base_marked = True
+            return [
+                ("base_imbalance", f"a base {max(over)} over its ideal, another {max(room)} short")
+            ]
+        return []
+
+    def _gas(self, o: Observation) -> list[tuple[str, str]]:
+        waiting = o.gas_auto and o.gas_waiting is not None and o.gas_empty > 0
+        if not waiting:
+            self._gas_since, self._gas_marked = None, False
+            return []
+        if self._gas_since is None:
+            self._gas_since = o.t
+        long = o.t - self._gas_since
+        if long >= self.cfg.gas_wait_empty_s and not self._gas_marked:
+            self._gas_marked = True
+            note = f"{o.gas_waiting} waits on gas {long:.0f} s, {o.gas_empty} gas building(s) empty"
+            return [("gas_wait_empty", note)]
+        return []
+
+    def _reminders(self, o: Observation) -> list[tuple[str, str]]:
+        out = []
+        for rule, since in o.expected.items():
+            heard = self._heard.get(rule)
+            if heard is not None and heard >= since - 1.0:
+                continue  # said (or said just before)
+            key = (rule, since)
+            if o.t - since >= self.cfg.reminder_wait_s and key not in self._expected_marked:
+                self._expected_marked.add(key)
+                out.append(
+                    ("reminder_missing", f"no {rule} line {o.t - since:.0f} s after it was due")
+                )
+        return out

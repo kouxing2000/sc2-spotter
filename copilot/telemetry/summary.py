@@ -83,9 +83,10 @@ class RunStats:
         elif kind == "hold":
             self.holds[str(fields.get("item"))].append(float(fields.get("seconds", 0.0)))
         elif kind == "mark":
-            self.marks.append(
-                {k: fields.get(k) for k in ("n", "clock", "t", "loop", "note", "source")}
-            )
+            mark = {k: fields.get(k) for k in ("n", "clock", "t", "loop", "note", "source")}
+            if fields.get("auto"):  # the simulated player's own (copilot simtest)
+                mark |= {"auto": True, "detector": fields.get("detector")}
+            self.marks.append(mark)
         elif kind == "state":
             self.states.append(fields)
         elif kind == "kill_switch":
@@ -225,7 +226,12 @@ def format_marks(marks: list[dict[str, Any]]) -> list[str]:
     if not marks:
         return []
     lines = [f"  marks (!bug): {len(marks)}, at these game times in the replay:"]
-    lines += [f"    #{m.get('n')} {m.get('clock')}  {m.get('note') or '-'}" for m in marks]
+    lines += [
+        f"    #{m.get('n')} {m.get('clock')}  "
+        + (f"[auto: {m.get('detector')}] " if m.get("auto") else "")
+        + f"{m.get('note') or '-'}"
+        for m in marks
+    ]
     return lines
 
 

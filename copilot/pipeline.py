@@ -519,11 +519,15 @@ class Copilot:
 
     # ------------------------------------------------------------ !bug: mark this moment
 
-    def mark(self, note: str, snap: Snapshot, source: str = "chat") -> dict[str, Any]:
+    def mark(
+        self, note: str, snap: Snapshot, source: str = "chat", detector: str | None = None
+    ) -> dict[str, Any]:
         """Steven types `!bug <note>` (or `!mark`) when he sees the copilot do something wrong
         (2026-11-24): a `mark` event with the game time, his note and the state then
         (copilot/telemetry/state.py), the same in copilot.log, "Marked 3:12" on the screen
-        (ASCII only, S4) and the post-game summary lists it, to find it in the replay."""
+        (ASCII only, S4) and the post-game summary lists it, to find it in the replay.
+        `detector`: a mark the test rig's simulated player made by itself (copilot simtest,
+        deviation 165): `auto` true and the detector's name, and nothing is said."""
         race = self.race
         mark: dict[str, Any] = {
             "n": len(self.marks) + 1,
@@ -549,12 +553,15 @@ class Copilot:
             "coach_said": list(self._coach_said),
             "commands": command_rows(self.ledger.recent, snap),
         }
+        if detector is not None:
+            mark["auto"], mark["detector"] = True, detector
         self.marks.append(mark)
         self.event("mark", **mark)
         RUN_LOG.note(mark_text(mark))
         text = f"Marked {mark['clock']} (#{mark['n']}): in the log and the summary"
         self.notice = (text, snap.time + NOTICE_S)
-        self.speaker.say(self.messages.reminder("marked"), urgent=True)
+        if detector is None:
+            self.speaker.say(self.messages.reminder("marked"), urgent=True)
         return mark
 
     def notice_line(self, now: float) -> str | None:

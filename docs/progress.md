@@ -3329,3 +3329,70 @@ Steven："关于某些战术，比如闪烁追猎要升闪烁，我们现在的�
 - 检查函数（`zerg_checks`、`terran_checks`、`refill_ok`）提出来了，单测 `tests/test_gas_plan_scenario.py` 2 个：快补、慢补但中间气够了、慢补而气一直不够（失败）；人族到 0、停在 1 而矿多了、停在 1 而矿一直不够（失败）、间隔太短（失败）。`tests/test_coach_makers.py` 多 1 个：暮光议会造好的同一步你就升了闪烁，不说“好了”，接着说锻炉。
 - ruff、mypy 通过；pytest 1116 个，42 秒。SC2 场景还没跑：Steven 在用这台机器测 try-all，主会话说结束以后再跑。
 
+
+## 模拟玩家 `copilot simtest`：不用等 Steven 的测试（2026-11-24）
+
+Steven：“我现在没有时间测试，你能帮我想想，我们能不能有一种比较聪明的方式，模拟一个玩家只做 Copilot 以外的事情？这样的话，我们的测试会更有效率一点，不需要每次都等我。” 主会话提了五步，Steven 同意先做 1、2、4（3 真打、5 扫所有 build 以后做，留了位置）。
+
+**先重跑了两个改稳的场景**（6bbbd5c）：`coach_steps` 两次 PASS（约 31 秒）；`gas_plan` 两次 PASS（1:34、1:42；虫族两次都在拉走后 5.2 秒补回，人族两次都减到 0）。
+
+**做了什么**（都在 `scenarios/`，`copilot/` 不导入它们；`copilot/` 只改了命令和标记的几行）
+1. **一个模拟玩家，三个种族、任何 build**（`scenarios/simtest.py` 的 `SimPlayer`，种族的手 `scenarios/sim_races.py` 的 `Hands`）：照着 `builds/<race>/*.yaml` 打，用合成人类的手发指令（不经过账本，副驾把它当成人）。
+   - build 的步骤：人口或时间到了（和教练的 build_next 一样的提前量），过一个反应时间再做；做不了的等，60 秒还做不了就放弃并记下原因（`not affordable`、`no maker free`）。副驾自己会补的人口建筑（auto_supply 在 auto）不做。科技挂件、虫族的幼虫和变形、神族的折跃都会。下指令用 game data 的 creation ability（守则 3）：burnysc2 的表里毒爆虫的变形是 4121，游戏是 80。
+   - 每个辅助技能按它的开关：auto 的不管；remind 的等教练那句话，听到以后按 profile 的反应时间去做，并记下那句话来没来；off 的自己做（补人口、补农民、闲农民去采矿、采气补满）。
+   - 出兵：build 的 `army` 配比，哪个兵种最少先出哪个；正在造的、蛋、茧都算。
+   - 部队：最少的，在分矿集合，家附近有敌人就 a 过去。
+   - 一局按游戏时间结束（`game_time_limit`），不在场景里 `leave()`：场景的 on_step 在副驾之前跑，先离开的话副驾那一步再发指令就报 “Not in a game”。
+   - 命令：`uv run copilot simtest --race R --build KEY --vs RACE --difficulty D [--seed N] [--profile P] [--assist name=mode] [--minutes M]`。快速模式，默认 8 分钟一局，墙钟约 1.5 分钟（3 分钟的上限照旧）。不占两个游戏位置的独占。日志和真打的一样（`copilot.log`、`events.jsonl`、`summary.json`、录像），另外 `simtest.json`，`runs/index.jsonl` 里 kind 是 `simtest`。
+2. **按种子来的玩家**（`config/simtest.yaml` 的 `profiles`，`scenarios/sim_profile.py`）：反应时间的范围、每分钟操作的上限（令牌桶，一次最多攒 3 秒的）、一次只做一件事（每 0.25 游戏秒想一次，做一件）。犯错的概率：跳过 build 的一步、花掉副驾存着的钱、把采气的农民拉去采矿、抢副驾正在用的单位、不理提醒（10–25 秒）。`careful` 不犯错，`sloppy` 都犯。同一个种子同样的选择（`random.Random(seed)`，单测）。
+3. **自动标记**（`scenarios/sim_detectors.py`，阈值在 `config/simtest.yaml` 的 `detectors`）：检测器发现问题时写一个和 `!bug` 一样的标记（`Copilot.mark`，带 `auto: true` 和检测器的名字，不说“记下了”）。赛后摘要列出标记和游戏时间（`[auto: 名字]`），`runs/index.jsonl` 里 `auto_marks` 按检测器计数。同一个检测器 30 秒内只标一次，一局最多 30 个。检测器：
+   - `supply_blocked`：卡人口 8 秒；
+   - `idle_banked`：有生产建筑闲着、存着 500 矿，20 秒；
+   - `refused` / `missing`：副驾的指令被游戏拒绝，或者没有回声（写出是哪个行为的）；
+   - `tug_of_war`：副驾对一个单位的接管 30 秒内被抢回 3 次；
+   - `stale_line`：教练说的 build 步骤已经开始了，或者说“落后了”可这一步还做不了；
+   - `base_imbalance`：一个基地超了 ideal 2 个以上、另一个还差 4 个以上，20 秒；
+   - `gas_wait_empty`：auto_gas 在 auto，有东西等气 15 秒，却有气矿没人；
+   - `reminder_missing`：remind 的辅助技能，该来的提醒（快卡人口、基地闲着、闲农民）15 秒没来。
+
+**模拟玩家自己的问题，改了的**（只在 `scenarios/`）：
+- 科技挂件不在 burnysc2 的 TRAIN_INFO 里，原来一直造不出来：加了 add-on 的表。
+- 虫族的毒爆虫：按 4121 下的变形游戏不理，模拟玩家每次想都再下，一局 296 次。改成 game data 的 80 以后还是一个都没变出来（原因没查清，下面）。加了 `NeverCame`：一个兵种下了 6 次指令、数一直没涨，就 60 秒不再下（人看到指令没用也会停）。改之前别的兵都出不来，8 分钟存了 5155 矿；改之后跳虫 35 次、蟑螂 34 次，这局赢了。
+- 神族：传送门自己变折跃门时带一个 burnysc2 不认识的指令 4115，`bot.already_pending` 读 `Unit.orders` 会 KeyError（偏差 77 同一个原因，副驾早就改成读原始的 proto）。模拟玩家改用自己的 `pending()`，也读原始的 proto。
+- 游戏比 8 分钟先结束（赢了）时，操作数和 APM 也照样算。
+
+**跑的结果**（careful，Easy，种子 1，8 游戏分钟；最后一次是在最后的代码上）
+
+| 种族 / build | 墙钟 | 结果 | 步骤 | 标记（游戏时间） |
+| --- | --- | --- | --- | --- |
+| 人族 tvtstd 对虫族 | 91 秒 | 跑完（Tie） | 17 做了，1 放弃（7:09 兵营科技挂件，没有空的兵营） | 4:43 `missing`（auto_worker 1 条）；7:22 `tug_of_war`（一个单位 30 秒内被抢回 3 次） |
+| 神族 blink 对虫族 | 91 秒 | 跑完（Tie） | 15 做了 | 0:41 `missing`（auto_worker 1 条）；7:22 `idle_banked`（4 个生产建筑闲着、930 矿） |
+| 虫族 pool 对人族 | 94 秒 | 赢了（7:58） | 13 做了 | 0:25 `supply_blocked`（14 人口卡了 8 秒） |
+| 人族 tvtstd sloppy，auto_supply 和 auto_worker 在 remind | 87 秒 | 跑完（Tie） | 18 做了，2 故意跳过 | 3:52 `idle_banked`；4:01 `missing`（kite 1 条）；5:46 `reminder_missing`（闲着的基地 15 秒没有“造农民”的提醒） |
+
+前面几次（代码还在改）另外看到过：人族 4:09 和 4:45 `stale_line`（“下一步：重工厂科技挂件”、“星港好了，造星港科技挂件”说的时候已经开始造了）、4:01 `missing`（kite）；虫族 4:12 `stale_line`（“下一步：升级巢穴”）、3:52 `missing`（auto_queens）；sloppy 4:54 `gas_wait_empty`（攻城坦克等气，有气矿空着）、7:34 卡人口 8 秒（70 人口）。
+
+**对这些标记的猜测**（都没改，等和 Steven 一起看）
+- `missing`（auto_worker、auto_queens）：每局一两条，都在模拟玩家同一步花钱的时候；可能是副驾下了训练指令时钱刚被花掉，游戏没执行也没报错。
+- `missing`（kite）、`tug_of_war`：玩家在副驾接管的同一步给那个单位下了指令（sloppy 的“抢单位”，或者部队集合的 a 过去把接管的单位也选上了）。
+- `stale_line`：语音排着队，build 的话念出来时玩家已经开始造了（教练说的时候还没开始）。
+- `idle_banked`：多半是模拟玩家自己出兵慢（每 5 秒才再看一次出什么），不一定是副驾的问题。
+- `reminder_missing`（worker_idle）：可能是那时卡人口或者没钱，副驾不说“造农民”；要看回放。
+- `gas_wait_empty`：采气计划在等气的时候减了人（偏差 163 的规则只看最近 30 秒）。
+- 虫族 0:25 卡人口：已知的开局（13 领主前 14/14）。
+
+**与设计文档的偏差（守则 9）**
+
+165. **模拟玩家 `copilot simtest` 和自动标记**：设计第 10 节的测试是单测、场景和人打的局，没有一个按 build 打完整局、只做副驾以外的事的模拟玩家，也没有自动的标记。代码都在 `scenarios/`；`copilot/` 里只加了 `simtest` 命令（`copilot/main.py`）、`Copilot.mark` 的 `detector` 参数（`auto` 和名字，不说话）、赛后摘要的 `[auto: 名字]`（`copilot/telemetry/summary.py`）和 `runs/index.jsonl` 的 `auto_marks`（`copilot/telemetry/runs.py`）。行为不读这些。
+
+**检查**
+- 单测 `tests/test_simtest.py` 13 个：同一个种子同样的选择、careful 和 sloppy、APM 的上限、每个检测器（触发和不触发）、标记的间隔和上限、`NeverCame`。`tests/test_run_index.py` 多 1 个：自动标记在摘要里带名字、摘要的行写出来、索引按检测器计数，普通的 `!bug` 照旧。
+- 四局 `copilot simtest`（上表），都在 3 分钟内跑完，没有错误。
+- ruff、mypy 通过；pytest 1130 个，41 秒。
+
+**已知问题 / 还没做的**
+- **毒爆虫变不出来**：4121 和 80 都下过，游戏都没变（`NeverCame` 记下了 `MORPHZERGLINGTOBANELING_BANELING`）。还没查是哪里不对（可能要选中跳虫、或者 SyntheticHuman 的原始指令少了什么）。`scenarios/zerg_build.py` 第 376 行也用 TRAIN_INFO 的 4121，没改（不能改它的行为）；如果它也变不出来，要一起看。
+- 部队很简单：不打仗（第 3 步），所以 kite、躲技能这些微操行为在 simtest 里几乎不动。
+- 只在 Simple64、Easy、种子 1 上跑过；每个 build 扫一遍是第 5 步。
+- 模拟玩家替副驾做的只有补人口、补农民、闲农民、采气（remind 时听提醒再做，off 时自己做）；别的辅助技能不在 auto 时它不做（`not played` 里列出）。
+- `idle_banked` 有一部分是模拟玩家自己出兵慢造成的。

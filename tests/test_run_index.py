@@ -13,7 +13,7 @@ from copilot import main as cli
 from copilot import runner
 from copilot.assists import differences
 from copilot.telemetry import runs
-from copilot.telemetry.summary import RunStats
+from copilot.telemetry.summary import RunStats, format_marks
 
 
 def game_summary(overrides: int = 1, marks: int = 1, error: str | None = None) -> dict[str, Any]:
@@ -125,3 +125,20 @@ def test_the_runner_adds_the_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     runner.add_to_index(game_summary(), cfg, tmp_path / "20261124-101500")
     (record,) = runs.load_runs(path)
     assert record["assists"] == {"auto_join": "off"} and record["run"].endswith("20261124-101500")
+
+
+def test_the_simulated_players_own_marks(tmp_path: Path) -> None:
+    """copilot simtest (deviation 165): a detector's mark keeps `auto` and its name in the
+    summary, the summary's lines say which, and the index counts them by detector."""
+    stats = RunStats()
+    stats.emit("mark", n=1, clock="0:25", t=25.0, loop=560, note="supply blocked 8 s")
+    stats.emit("mark", n=2, clock="0:25", t=25.0, loop=560, note="x", auto=True, detector="a")
+    stats.emit("mark", n=3, clock="4:43", t=283.0, loop=6339, note="y", auto=True, detector="a")
+    summary = stats.summary({})
+    assert "auto" not in summary["marks"][0]  # Steven's !bug: as before
+    assert summary["marks"][1]["auto"] and summary["marks"][1]["detector"] == "a"
+    assert "#2 0:25  [auto: a] x" in format_marks(summary["marks"])[2]
+    record = runs.index_record(summary, config(), tmp_path / "run", ["simtest"], {})
+    assert record["kind"] == "simtest" and record["auto_marks"] == {"a": 2}
+    assert record["marks"][0] == {"clock": "0:25", "note": "supply blocked 8 s"}
+    assert record["marks"][2] == {"clock": "4:43", "note": "y", "detector": "a"}

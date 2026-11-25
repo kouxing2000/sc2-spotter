@@ -167,7 +167,11 @@ uv run copilot scenario storm --trials 5        # 敌方闪电风暴，effect_do
 uv run copilot scenario macro                   # 空闲农民、自动补给站、自动修理
 uv run copilot scenario sandbox                 # realtime，一开局就有一支部队给你打
 uv run copilot spike                            # Phase 0 的 spike S1–S7（需人工的步骤见 docs/manual-test.md）
+uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy   # 模拟玩家（下面）
+uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist auto_supply=remind
 ```
+
+**模拟玩家 `copilot simtest`**（Steven："模拟一个玩家只做 Copilot 以外的事情"）：一个按种子来的玩家照着 build 打（造建筑、开矿、采气、升级、在建筑里造兵，然后按兵种配比一直出兵，部队在分矿集合、打到家门口的敌人），只做不是副驾的事：辅助技能在 auto 的留给副驾，remind 的等教练说了、过一会儿再做，off 的自己做。像人一样：看到东西以后有反应时间、每分钟的操作有上限、一次只做一件事；`--profile sloppy` 还会故意犯错（跳过 build 的一步、花掉副驾存着的钱、把采气的农民拉走、抢副驾正在用的单位、不理提醒）。快速模式，默认 8 分钟一局（墙钟约 1.5 分钟）。它自己会打 `!bug` 一样的标记（`auto`，带检测器的名字：卡人口太久、钱多生产却闲着、指令被拒或没回声、副驾和玩家抢一个单位、过时的教练提示、基地超了别的有空位、等气但气矿空着、该来的提醒没来），赛后摘要列出标记的游戏时间，`runs\index.jsonl` 里有 `auto_marks`。跑完没出错就算过；标记是发现的问题，不算失败。设置在 `config/simtest.yaml`。
 
 提交前的检查（测试不启动 StarCraft II：`tests/conftest.py` 会让任何启动游戏的测试直接失败）：
 

@@ -741,3 +741,12 @@ Steven：“also make sure we have a mechanism which have good logging for futur
 5. 把问题告诉 Claude 时，说哪一局（文件夹名）和第几个标记就行。Claude 看 `copilot.log` 的 `[mark #N]` 和 `events.jsonl` 的 `mark` 事件，那里有那一刻的钱、人口、每个基地的农民、副驾接管的单位和原因、存钱、build 的步骤、教练刚说过的话、副驾最近的 20 条指令。
 6. 几局以后跑 `uv run copilot runs --kind play`：最近的局、每个行为被你抢回的比例、出过的错、卡人口的时间、所有的标记。哪个行为抢回比例高、哪个错误反复出现，就是下一步要改的地方。
 7. 出了错（副驾某个行为报错被关掉、整局崩了）：不用截图，`copilot.log` 里有完整的 traceback；开局前就崩了的看 `runs\crash-*.log`。
+
+## 模拟玩家 `copilot simtest`：怎么看结果（2026-11-24）
+
+不用人：`uv run copilot simtest --race R --build KEY --vs Z --difficulty Easy [--profile sloppy] [--seed N] [--assist name=mode]`。详情见 `docs/progress.md` 的“模拟玩家”一节。
+
+1. 终端最后几行：`ran to the end` 就是过了；`steps done / skipped on purpose / given up`（放弃的写了原因，例如 `no maker free`）、出的兵、听到的提示、故意犯的错、标记。
+2. 标记（`marks`）是要看的：每个写了检测器的名字和游戏时间，到回放里那个时间看发生了什么；同样的标记在 `copilot.log` 和 `summary.json` 里，状态和 `!bug` 一样。
+3. 想测某个辅助技能：`--assist auto_supply=remind` 让模拟玩家等教练的提醒再补，`=off` 让它自己补；`--profile sloppy` 看副驾怎么应付犯错的玩家。
+4. 模拟玩家自己的不足（出兵慢、部队只会守家）会让“钱多生产却闲着”这类标记多一些，先看副驾那边的标记（指令没回声、过时的提示、提醒没来、卡人口）。

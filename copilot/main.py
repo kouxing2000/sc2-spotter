@@ -19,6 +19,8 @@ copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
 copilot scenario drain [--race R] [--compare]   a drained main: expand line, pre-transfer
+copilot simtest [--race R] [--build KEY] [--vs Z] [--difficulty D] [--seed N] [--profile P]
+                [--assist name=mode]   a simulated player plays the build with the copilot
 copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
                                          (play, autotest and scenario take --assist too)
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
@@ -107,7 +109,7 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         values = assists.resolve(parse(args.assist))
         cfg = assists.apply(cfg, values)
         print(f"[copilot] assists: {describe(values)}", flush=True)
-    if getattr(args, "command", None) in ("play", "autotest"):  # choose now, before SC2
+    if getattr(args, "command", None) in ("play", "autotest", "simtest"):  # before SC2
         from copilot.coach.library import choose_build
         from copilot.races import RACE_NAMES, assigned, get_race, random_build
 
@@ -295,6 +297,21 @@ def main(argv: list[str] | None = None) -> int:
         "--seed", type=int, help="SC2 random seed of game 1; game N: seed + N - 1 (autotest.seed)"
     )
     auto.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    sim = sub.add_parser(
+        "simtest",
+        help="a simulated player does what is not the copilot's job (fast, unattended)",
+    )
+    sim.add_argument("--race", help="the copilot's race (default: game.race)")
+    sim.add_argument("--build", help="build key or file the player and coach follow")
+    sim.add_argument("--vs", help="computer race (default: game's)")
+    sim.add_argument("--difficulty", help="computer difficulty (default: game's)")
+    sim.add_argument("--ai-build", help=AI_BUILD_HELP)
+    sim.add_argument("--map", help="map name (default: game.map, Simple64)")
+    sim.add_argument("--seed", type=int, help="the player's choices and SC2's (simtest.yaml seed)")
+    sim.add_argument("--profile", help="careful, sloppy... (config/simtest.yaml profiles)")
+    sim.add_argument("--minutes", type=float, help="game minutes (config/simtest.yaml minutes)")
+    sim.add_argument("--assist", action="append", help=ASSIST_HELP)
+    sim.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     builds = sub.add_parser("builds", help="list the build orders and the matchup defaults")
     builds.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
@@ -356,8 +373,13 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_start(args)
     if args.command == "gui":
         return _cmd_gui(args)
-    if args.command in ("play", "scenario", "autotest"):
-        command = {"play": _cmd_play, "scenario": _cmd_scenario, "autotest": _cmd_autotest}
+    if args.command in ("play", "scenario", "autotest", "simtest"):
+        command = {
+            "play": _cmd_play,
+            "scenario": _cmd_scenario,
+            "autotest": _cmd_autotest,
+            "simtest": _cmd_simtest,
+        }
         return _with_game_lock(command[args.command], args)
     return _cmd_spike(args.id)
 
@@ -394,6 +416,14 @@ def _cmd_autotest(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def _cmd_simtest(args: argparse.Namespace) -> int:
+    """A simulated player plays the build alongside the copilot (scenarios/simtest.py, the
+    test rig, loaded here and not imported by the copilot; deviation 165)."""
+    cfg = _load(args)
+    module = importlib.import_module("scenarios.simtest")
+    return int(module.run_simtest(cfg, profile=args.profile, seed=args.seed, minutes=args.minutes))
+
+
 def exclusive_run(args: argparse.Namespace) -> bool:
     """Does this command need the whole machine (copilot/game_lock.py)? A person's game (play;
     the sandbox; the drill) and a realtime autotest (it measures step time) do; unattended fast
@@ -402,6 +432,8 @@ def exclusive_run(args: argparse.Namespace) -> bool:
         return True
     if args.command == "autotest":
         return not args.fast
+    if args.command == "simtest":
+        return False  # fast and unattended: it shares the game slots
     if args.command == "scenario":
         return args.name == "sandbox" or bool(getattr(args, "drill", False))
     return True

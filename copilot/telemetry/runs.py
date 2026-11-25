@@ -85,8 +85,14 @@ def index_record(
         "supply_blocks": summary.get("supply_blocks", 0),
         "behaviors": behaviors,
         "marks": [
-            {"clock": m.get("clock"), "note": m.get("note")} for m in summary.get("marks") or []
+            {"clock": m.get("clock"), "note": m.get("note")}
+            | ({"detector": m.get("detector")} if m.get("auto") else {})
+            for m in summary.get("marks") or []
         ],
+        # the simulated player's own marks (copilot simtest), by detector
+        "auto_marks": dict(
+            Counter(str(m.get("detector")) for m in summary.get("marks") or [] if m.get("auto"))
+        ),
         "run": _relative(run_dir),
     }
 
