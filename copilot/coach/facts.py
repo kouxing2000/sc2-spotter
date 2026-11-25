@@ -2,7 +2,9 @@
 API's game data, not typed in).
 
   creation: UnitTypeId name -> the exact ability that makes it (an SCV's build order, a
-            barracks' train order, a CC's orbital morph), for "is one on the way?"
+            barracks' train order, a CC's orbital morph), for "is one on the way?": the game
+            data's creation ability when the game has it available, else the available
+            ability named MorphTo<unit> (`made_by`; SC2 5.0.17's baneling, deviation 167)
   research: UpgradeId name -> the exact ability that researches it
   costs:    UnitTypeId name -> (minerals, vespene), for "can the cheapest unit be afforded?";
             UpgradeId names too (auto_gas: the gas the build wants soon)
@@ -21,10 +23,44 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
+
+# An ability that morphs one unit into another, by its name in SC2's data: "MorphTo" + the unit's
+# game-data name (MorphToBaneling, MorphToRavager, MorphToLurker, MorphToOverseer...)
+MORPH_PREFIX = "MorphTo"
+
+
+def made_by(game_data: Any, type_id: int) -> int | None:
+    """The raw id of the ability that makes this unit type in this SC2 (rule 3: the game
+    data). Its creation ability when that is available; else the available ability named
+    MORPH_PREFIX + the unit's name; else the creation ability as listed (None: none).
+
+    SC2 5.0.17 (the Zerg session's scenarios baneling_morph and zerg_morphs, Z26/Z27): the
+    BANELING's creation ability is still 80 MorphZerglingToBaneling, not available, and SC2
+    answers NotSupported to it; the zergling's morph is 4124 MorphToBaneling (burnysc2 calls
+    4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD, and its own MORPHTOBANELING_BANELING 4121 is an
+    observer's morph in this build). The cocoon keeps the zergling's tag and carries 4124, so
+    that is the order the coach counts as a baneling on the way. Every other Zerg morph's
+    creation ability is right (ravager 2330, lurker 2332, overseer 1448, brood lord 1372, lair
+    1216, hive 1218)."""
+    data = game_data.units.get(type_id)
+    if data is None:
+        return None
+    made = data.creation_ability
+    if made is not None and made._proto.available:
+        return int(made._proto.ability_id)
+    wanted = MORPH_PREFIX + str(data.name)
+    named = sorted(
+        raw
+        for raw, a in game_data.abilities.items()
+        if a._proto.available and a._proto.link_name == wanted
+    )
+    if named:
+        return int(named[0])
+    return int(made._proto.ability_id) if made is not None else None
 
 
 @dataclass(frozen=True)
@@ -85,9 +121,9 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
         member = known.get(need) if need else None
         requires[name] = member.name if member is not None else None  # type: ignore[attr-defined]
         attached[name] = bool(data._proto.require_attached)
-        ability = data.creation_ability
+        ability = made_by(bot.game_data, type_id.value)
         if ability is not None:
-            creation[name] = ability.exact_id.value
+            creation[name] = ability
         cost = bot.calculate_cost(type_id)
         costs[name] = (cost.minerals, cost.vespene)
         if data.cost.time:  # game loops (22.4 a game second at faster)

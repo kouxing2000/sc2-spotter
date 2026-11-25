@@ -3471,3 +3471,21 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - kite 的攻击 SC2 回答 Success 却不执行（上面第 4 条最后一段），要看回放（例如人族 careful 那局 5:09 的死神，`runs/simtest-terran-*` 里最新的 careful 那局）。
 - 编队指令把副驾接管的单位交给玩家：和 Steven 的 "No, keep helping" 相反，没改。
 - `copilot/telemetry/summary.py` 又改了一点（ledger 那行的 dropped），`copilot/lease/ledger.py` 的 `begin_frame` 多了两个参数（有默认值）。
+
+## 教练数毒爆虫用对的指令（2026-11-24）
+
+主会话转来：虫族会话在 SC2 5.0.17 里查到，跳虫变毒爆虫是 4124（game data 名字 `MorphToBaneling`），game data 里 BANELING 的 creation ability 还写着 80（`MorphZerglingToBaneling`），但不 available，SC2 回 NotSupported；burnysc2 的 4121 在这个版本是观察者的变形（Z26，`scenario baneling_morph`）。虫族会话又查了别的变形（Z27，`scenario zerg_morphs`）：破坏者 2330、潜伏者 2332、王虫变监察王虫 1448、巢虫 1372、虫穴 1216、虫巢 1218 都是 game data 列的 id，只有毒爆虫不对。变形中源单位的标签不变，一直带着变形的指令（毒爆虫茧 BANELINGCOCOON 带 4124）。
+
+- 原因：教练的 `GameFacts.creation` 直接取 game data 的 creation ability，BANELING 是 80，茧带的是 4124，所以 build 里的毒爆虫步骤在毒爆虫孵出来以前算没做。兵种比例（`Coach.army_count`）更差：它只认 burnysc2 的 TRAIN_INFO 里、`suggest` 那些建筑（虫族只有幼虫）造的兵，毒爆虫不在里面，茧根本不算。
+- 改了：
+  - `copilot/coach/facts.py` 的 `made_by(game_data, type_id)`：creation ability 在这个版本 available 就用它；不 available 时用 available 的、名字是 `MorphTo` 加单位名字的能力（毒爆虫：`MorphToBaneling`，4124）；都没有就照旧用列的那个。`read_game_facts` 用它，一局开始时查一次。查法和虫族会话的 `scenarios/zerg_common.py` 的 `baneling_morph` 一样，但写在 `copilot/` 里（副驾不导入 `scenarios/`），也不只管毒爆虫。
+  - `Coach.army_count`：除了 TRAIN_INFO 的训练指令，带 game data 的 creation 指令的单位也算在路上（毒爆虫茧）。`BuildTracker.have` 本来就按 creation 的指令数，改了 creation 以后茧就算上了。
+  - 没把 BANELINGCOCOON 加成 BANELING 的别名：茧已经按指令数，加了会算两次。
+  - 花费不变（照旧 `calculate_cost`，25/25；game data 里 4124 这个能力的花费是 0/0）。潜伏者 game data 的时间（24.7 秒，实测 18.0）没改：教练只在 auto_gas 的“军队每秒要多少气”里用时间。
+
+167. **教练按 game data 里 available 的能力认“谁造这个单位”**：设计第 8 节说 build 的进度按“数量 + 在路上的”算，没说怎么认在路上的。以前用 game data 的 creation ability；它在 5.0.17 里对毒爆虫是错的（列着、不能用）。现在不 available 时找 available 的 `MorphTo<单位>`。兵种比例也按它数。
+
+**检查**
+- 单测 `tests/test_game_facts.py` 3 个（假的 game data）：毒爆虫取 4124，不取 80，也不取 4121；available 的照旧（破坏者 2330）；没有 available 的 `MorphToBaneling` 时照旧用列的 80；`read_game_facts` 里 BANELING 是 4124；两个茧、一只毒爆虫：build 的进度和兵种比例都是 3（用 80 时只有 1）。
+- 游戏里：`copilot simtest --race zerg --build pool --vs terran --difficulty Easy --minutes 1`（墙钟 24 秒），`game_facts` 事件里 BANELING 4124，ZERGLING 1343、ROACH 1351、RAVAGER 2330、LAIR 1216、HIVE 1218、OVERLORD 1344。这个分支上的模拟玩家还用 80 下毒爆虫（虫族会话改的在它的分支上，按说的没动），所以这里没有茧；茧怎么带指令是虫族会话在游戏里看到的（Z27）。
+- ruff、mypy 通过；pytest 1143 个，43 秒。

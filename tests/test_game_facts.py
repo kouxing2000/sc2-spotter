@@ -1,0 +1,95 @@
+"""The coach's game facts (copilot/coach/facts.py): which ability makes a unit in this SC2
+(deviation 167). SC2 5.0.17's baneling: the game data's creation ability 80
+(MorphZerglingToBaneling) is not available; the zergling's MorphToBaneling is 4124, and the
+cocoon carries it. Fake game data, no SC2."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from fakes import snapshot, unit
+from sc2.ids.unit_typeid import UnitTypeId
+from test_coach_steps import coach_for, write_build
+
+from copilot.coach.facts import GameFacts, made_by, read_game_facts
+from copilot.snapshot import OrderView
+
+MORPH_TO_BANELING = 4124  # SC2 5.0.17 (scenario baneling_morph, Z26)
+OLD_BANELING = 80  # MorphZerglingToBaneling: listed, not available
+OBSERVER_MORPH = 4121  # burnysc2's MORPHTOBANELING_BANELING: an observer's morph in 5.0.17
+MORPH_TO_RAVAGER = 2330
+
+
+def ability(raw: int, link: str, available: bool = True) -> Any:
+    proto = SimpleNamespace(ability_id=raw, link_name=link, available=available)
+    return SimpleNamespace(_proto=proto)
+
+
+def unit_data(name: str, made: Any) -> Any:
+    return SimpleNamespace(
+        name=name,
+        creation_ability=made,
+        _proto=SimpleNamespace(tech_requirement=0, require_attached=False),
+        cost=SimpleNamespace(time=0),
+    )
+
+
+def game_data(available_morph: bool = True) -> Any:
+    abilities = {
+        OLD_BANELING: ability(OLD_BANELING, "MorphZerglingToBaneling", available=False),
+        OBSERVER_MORPH: ability(OBSERVER_MORPH, "ObserverMorphtoObserverSiege"),
+        MORPH_TO_BANELING: ability(MORPH_TO_BANELING, "MorphToBaneling", available_morph),
+        MORPH_TO_RAVAGER: ability(MORPH_TO_RAVAGER, "MorphToRavager"),
+    }
+    units = {
+        UnitTypeId.BANELING.value: unit_data("Baneling", abilities[OLD_BANELING]),
+        UnitTypeId.RAVAGER.value: unit_data("Ravager", abilities[MORPH_TO_RAVAGER]),
+        UnitTypeId.LARVA.value: unit_data("Larva", None),
+    }
+    return SimpleNamespace(units=units, abilities=abilities, upgrades={})
+
+
+def test_the_baneling_is_made_by_the_available_morph_not_the_listed_one() -> None:
+    data = game_data()
+    assert made_by(data, UnitTypeId.BANELING.value) == MORPH_TO_BANELING
+    assert made_by(data, UnitTypeId.RAVAGER.value) == MORPH_TO_RAVAGER  # available: as listed
+    assert made_by(data, UnitTypeId.LARVA.value) is None  # made by nothing
+    assert made_by(data, UnitTypeId.MARINE.value) is None  # not in the data
+    # no available MorphToBaneling (another build): the creation ability as listed
+    assert made_by(game_data(available_morph=False), UnitTypeId.BANELING.value) == OLD_BANELING
+
+
+def test_the_game_facts_carry_4124_for_the_baneling() -> None:
+    cost = SimpleNamespace(minerals=25, vespene=25)
+    bot = SimpleNamespace(game_data=game_data(), calculate_cost=lambda _: cost)
+    facts = read_game_facts(bot, ["BANELING", "RAVAGER"], [])  # type: ignore[arg-type]
+    assert facts.creation == {"BANELING": MORPH_TO_BANELING, "RAVAGER": MORPH_TO_RAVAGER}
+    assert facts.costs["BANELING"] == (25, 25)
+
+
+def cocoon(tag: int) -> Any:
+    """A zergling morphing: BANELINGCOCOON, the same tag, carrying the morph's order."""
+    return unit(tag, "BANELINGCOCOON", orders=(OrderView(MORPH_TO_BANELING),))
+
+
+def test_a_baneling_cocoon_is_a_baneling_on_the_way_for_the_build_and_the_army(
+    tmp_path: Path,
+) -> None:
+    build = write_build(
+        tmp_path, "zerg", "  - { time: '0:10', item: BANELING, say: 毒爆虫, label: Baneling }\n"
+    )
+    facts = GameFacts(creation={"BANELING": MORPH_TO_BANELING})
+    coach = coach_for("zerg", build, facts=facts)
+    coach.army = {"ZERGLING": 1.0, "BANELING": 1.0}
+    tracker = coach.tracker
+    assert tracker is not None
+    snap = snapshot([cocoon(1), cocoon(2), unit(3, "BANELING"), unit(4, "ZERGLING")])
+    assert tracker.have("BANELING", snap) == 3
+    assert coach.army_count("BANELING", snap) == 3
+    assert coach.army_count("ZERGLING", snap) == 1
+    # with the listed id (80) the cocoons were not counted: only the hatched one
+    old = coach_for("zerg", build, facts=GameFacts(creation={"BANELING": OLD_BANELING}))
+    assert old.tracker is not None and old.tracker.have("BANELING", snap) == 1
+    assert old.army_count("BANELING", snap) == 1

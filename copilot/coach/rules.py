@@ -431,15 +431,17 @@ class Coach:
         return max(options, key=short)
 
     def army_count(self, unit: str, snap: Snapshot) -> int:
-        """Own units of this type (sieged tanks, burrowed mines count) plus those in production."""
+        """Own units of this type (sieged tanks, burrowed mines count) plus those in production:
+        an order with its train ability (burnysc2's table) or its creation ability (the game
+        data: a morph, e.g. the baneling cocoon carrying 4124, deviation 167)."""
         names = {unit, *self.aliases.get(unit, [])}
-        ability = self._train_ability.get(unit)
+        abilities = {self._train_ability.get(unit), self.facts.creation.get(unit)} - {None}
         count = 0
         for u in snap.own.values():
             if u.type_name in names:
                 count += 1
-            if ability is not None:
-                count += sum(1 for o in u.orders if o.ability_id == ability)
+            if abilities:
+                count += sum(1 for o in u.orders if o.ability_id in abilities)
         return count
 
     def _show_make(self, snap: Snapshot) -> None:
