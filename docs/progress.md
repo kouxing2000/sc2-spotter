@@ -3406,3 +3406,9 @@ Steven：“我现在没有时间测试，你能帮我想想，我们能不能�
 - 给主会话：教练的 `GameFacts.creation` 里 BANELING 还是 80（`copilot/coach/facts.py`，共用的），build 步骤和兵种比例数不到茧。没改（共用的，Phase 1 在改教练）。
 
 134. **毒爆虫的变形按 game data 里的名字找，不按 creation ability**（Z26）：规则 3 说枚举要在 burnysc2 里查证；这里 burnysc2 的 id（4121）和 game data 的 creation ability（80）在 5.0.17 都不能用，按 game data 里 available 的 `MorphToBaneling` 找到 4124。只在场景和模拟玩家里用；副驾自己不变毒爆虫。
+
+## 虫族：各个变形的指令（2026-11-24，虫族会话）
+
+- 主会话要的：照查毒爆虫的办法查别的虫族变形，给 Phase 1 改教练的 `GameFacts.creation` 用。新场景 `scenario zerg_morphs`（墙钟 26 秒，PASS）：毒爆虫、破坏者、潜伏者、王虫变监察王虫、巢虫领主、虫穴、主巢，一局里都变。没改 `copilot/`。
+- 结果：只有毒爆虫的 creation id 不对（80 不 available，要 4124）；别的都是 game data 列的 id，一发就成，花费和 burnysc2 的 `calculate_cost` 一样。潜伏者的 game data 时间 24.7 秒，实测 18.0 秒。变形中的单位标签不变、带着变形的指令（茧、蛋，升级中的孵化场和虫穴）。表在 `docs/races/zerg.md` 的 Z27。
+- pytest 1136 个，36 秒；ruff、mypy 通过。
