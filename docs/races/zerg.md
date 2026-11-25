@@ -259,6 +259,23 @@ Z27. **虫族各个变形的指令（5.0.17）**（主会话要的，给 Phase 1
 - 时间：潜伏者的 game data 时间（24.7 秒）比实测（18.0 秒）多 6.7 秒，教练的 `GameFacts.times` 会把潜伏者算晚。别的都对得上（±0.1 秒）。
 - 给 Phase 1 改 `facts.py`：BANELING 的 creation 用 game data 里 available 的 `MorphToBaneling`（`scenarios/zerg_common.py` 的 `baneling_morph` 是这个查法）；花费别换成 `calculate_ability_cost`（4124 是 0/0），照旧 `calculate_cost`；潜伏者的时间要不要改成实测的 18 秒，看教练用不用它。
 
+Z28. **抽气房里的工蜂也算**（主会话转来，Steven 2026-11-24："if necessary, after mege, do more round of integration test, make sure you capture most of those serious bugs"；神族会话的 ec2ffe8，偏差 105）：
+- 毛病：`LarvaDrones` 数工蜂只数观测里看得见的（`own_count(snap, DRONES)`），在抽气房里面的工蜂不在观测里，所以每有一只在里面就多变一只。共用的 auto_worker 也是这样（神族 43 个探机对目标 41）。
+- 先在游戏里查了 SC2 的工蜂人口（`food_workers`，burnysc2 的 `supply_workers`）数什么（新场景 `scenario drone_count`，墙钟 26 秒，PASS）：两个工蜂蛋在变时 `food_workers` 12，等于看得见的 12（人口用了 14）：蛋不算；工蜂变成抽气房那一步 12 → 11：变建筑的那只两边都不算了；3 只采气时看得见的在 12 和 13 之间跳，`food_workers` 一直 13：多半时间有一只在里面。所以“看得见的和 `food_workers` 取大的，再加蛋”不会把蛋算两次。
+- 改了：`copilot/races/zerg_macro.py` 加 `drones_alive(snap)`（看得见的和 SC2 工蜂人口取大的），`LarvaDrones` 和教练的“补农民”（`zerg_coach.py` 的 `_worker_idle`）都用它。变建筑的工蜂不用另算：它已经不是工蜂了，副驾该补一只。
+- `scenario zerg_build` 的工蜂检查以前用 SC2 的 ideal 和看得见的工蜂（和 protoss_build 以前一样两处不对）：现在按副驾自己的目标（流水线上一步的快照）、工蜂也按 `drones_alive` 那样数；新检查 `drones_not_over`：目标已经够了还开始变的工蜂蛋是 0（`OVER_TARGET_OK`）。
+- 检查：
+  - pytest 1176 个，48 秒；新的 2 个：16 只看得见、2 只在里面、1 个蛋、目标 19 时不变（旧的算法变 2 只，测试失败）；教练：14 只看得见、`food_workers` 16 时不说“补农民”（旧的说）。
+  - `scenario zerg_build` PASS（游戏 72 秒）：多变 0 只，结束时目标 53、工蜂 53，晚 0.0 秒。把旧的数法放回去再跑一次：FAIL `drones_not_over`，多变 6 只（1:49 20/19，3:43–4:19 36/35、38/37、39/37），结束时 39 只对目标 34。
+  - `autotest --race zerg --fast` PASS（62 秒）：2/4 分钟工蜂 16/16，卡人口 0.0 秒，refused 0、缺回声 0。
+
+Z29. **“幼虫不够了”只在幼虫真是瓶颈时说**（主会话转来的 round-2 simtest z-zvtbane：sloppy、对 Air、种子 37，`runs/simtest-zerg-20261124-235413`）：
+- 那局模拟玩家没造血池（Phase 1 在修模拟玩家）。教练在 2:32、2:43、3:03 说了三次“幼虫不够了，家里补个孵化场，B H”。看了那局的事件：主会话说“工蜂到目标了”不对，2:15 到 3:08 副驾一直报工蜂差 16 到 5 个（目标 35），每只幼虫一出来就被拿去变工蜂（13 个租约），存着 640–1055 矿。所以 Z20 的条件（20 秒里平均每个孵化场最多 0.5 只闲幼虫、300 矿）是满足的；可是说造孵化场不对：没有血池就没有女王、没有注卵，缺的是血池（教练 1:39 已经说了“落后了：血池”），多一个孵化场多出来的幼虫也只能变工蜂和王虫。
+- 改了（`copilot/races/zerg_coach.py`）：`_larva_short` 多一个条件 `larva_unit_wanted`：build 的兵种比例里（没有就 `suggest.LARVA`）有一个从幼虫出的兵（不算工蜂、王虫：它们是 auto_worker 和 auto_supply 的），它的建筑造好了（Zerg 的 aliases：虫穴算孵化场），钱也够。没有就不说。所以没血池不说；比例只有蟑螂时没蟑螂巢或者气不够也不说。
+- 检查：
+  - pytest 1177 个，52 秒；新的 1 个（`tests/test_race_zerg_larva.py`）：没血池、幼虫一出来就被变工蜂、700 矿：不说（旧的说，测试失败）；没血池、幼虫攒着：也不说（“幼虫攒满了”也不说，没东西可造）；有血池：说；只有蟑螂的比例：没蟑螂巢不说、没气不说、都有才说。原来的幼虫不够测试都加了血池（它们测的是别的原因）。
+  - 同一局 simtest 重跑（`copilot simtest --race zerg --build zvtbane --vs terran --difficulty Medium --ai-build Air --seed 37 --profile sloppy`，墙钟 87 秒；血池照样没造，build 3/29）：2:05–3:12 一样是 13 个工蜂租约、差 16 到 4 个、存 695–1125 矿，“幼虫不够了”0 次（以前 3 次）；教练说的是 build_next 2、build_behind 2、bank_minerals 8。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。

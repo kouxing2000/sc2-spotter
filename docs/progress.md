@@ -3717,3 +3717,55 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 单测：`tests/test_coach_makers.py`（落后时“晶矿多了，先造血池 [B S]”，不落后时照旧）；`tests/test_gas_plan.py`（等气时 5 秒加一个，比 15 秒快）；`tests/test_supply_ahead.py`（上限掉回 31 以下不是开局；人口比用的少时超过 max_depots；remind 的 supply_soon 剩 10 个时就说）；`tests/test_lease_manager.py`（3、6、12 秒、到顶，30 秒后回到 3 秒，按单位，关掉时一直 3 秒）；`tests/test_echo_accounting.py`（float32 的点算同样的指令）；`tests/test_ledger.py`（`your_order`、女王算花钱）；`tests/test_simtest.py`（auto_gas 在补的时候不标 gas_wait_empty）。
 - 游戏里：上面 5 局重跑（都跑完，墙钟 96–115 秒）；`scenario gas_plan` 虫族、人族 PASS（111 秒）；`scenario coach_steps` PASS（34 秒）；`scenario drain` 人族、虫族、神族 PASS（31、32、32 秒）；`scenario money` 神族、人族 PASS（43 秒）；快速 autotest 每个种族一局 PASS，refused 0、缺回声 0（人族 54 秒、神族 42 秒、虫族 62 秒墙钟）。
 - ruff、mypy 通过；pytest 1179 个，46 秒。
+
+## protoss_build 的 `probes` 检查不过：检查过时了，副驾也多造了探机（2026-11-24 深夜，神族会话）
+
+主会话转来：`scenario protoss_build` 的 `probes` 在 `try-all` 1608502 和合并后的版本上都不过（`nexus_late_s` 11.5、9.5、57.0），空档成对出现（一个枢纽一个），4:56 到 5:50 每 12 秒一对；那段时间工人人口一直 43、钱从 120 涨到 1135。基础是 51cff0b，之后 fast-forward 到 `try-all` 538ce82。
+
+**两个原因**
+- 场景的检查过时了（主会话猜对了一半）：它按 SC2 的理想数算目标（每个枢纽 16 + 每个气矿 3 = 41），探机按看得见的数。副驾自己的目标是 40：4:44 起 auto_gas 的计划说气多了，一个气矿只要 2 个（153ae75）。而且探机进了气矿就不在观察里，8 个采气的里面任何时候都有 2–3 个看不见，看得见的在 40 和 41 之间跳。所以两个枢纽都对地空着的时候，每当有两个探机在气矿里，检查就算“缺”，空档 1–1.4 秒一次，成对。主会话那局 4:56–5:30 auto_worker 一个租约都没有，副驾没有在该造的时候不造。
+- 副驾也有一个小 bug，同一个原因：auto_worker 数农民也只数看得见的，气矿里的 2–3 个没数，所以会多造。重跑记下了两边的数：目标 41 的时候 SC2 的工人人口到了 43（矿上 35，16/16 的两个基地；气上 8）。
+- 另外那局 57.0 秒是同样的情况，平的时间更长。
+
+**改了**
+- auto_worker（共用的 `copilot/macro/auto_worker.py`，`worker_count` 一行）：看得见的和 SC2 的工人人口（`food_workers`，不含正在造的，burnysc2 的 `supply_workers`）取大的，再加正在造的。人族的 SCV 进了瓦斯精炼厂也一样。虫族有自己的 auto_worker，不受影响。
+- `scenarios/protoss_build.py`：
+  - “缺农民”按副驾自己的目标算（auto_worker 的 `target`，用流水线上一步的 snapshot：每个基地往后看的需要，气矿按 auto_gas 的计划）。
+  - 探机按看得见的和工人人口取大的，再加正在造的。
+  - 新检查 `probes_not_over`：副驾的目标已经够了还开始造的探机数（`probes_over_target`），要是 0。
+  - 报告多两项：`worker_target_end`、`workers_end`。
+
+**检查**
+
+| | 改之前 | 改之后 |
+| --- | --- | --- |
+| `scenario protoss_build`（51cff0b，挂记录器） | FAIL：`probes` 晚 25.2 秒（4:57 起成对的 1.1–1.4 秒） | — |
+| `scenario protoss_build`（538ce82 + 这次） | — | PASS，77 秒：晚 2.2 秒（只有 3:54 一次 2.7 秒的空档），多造 0；6 分钟 39 个探机，结束时 41 个、目标 38（气的计划又减了），饱和 17/16、16/16 |
+| 同一版检查，auto_worker 换回只数看得见的（测试用的补丁） | FAIL：`probes_not_over`，多造 5 个，结束时 43 个、目标 38，饱和 17/16、18/16 | — |
+| `autotest --fast --race terran --vs zerg` | — | PASS，57 秒；refused 0、缺回声 0 |
+| `autotest --fast --race protoss --vs zerg` | — | PASS，44 秒；refused 0、缺回声 0 |
+
+- 单测：`tests/test_macro.py` 1 个（气矿里的农民照样算：SC2 的工人人口比看得见的多就用它；没有工人人口时按看得见的）；`tests/fakes.py` 的 `snapshot` 多一个 `supply_workers`。ruff、mypy 通过；pytest 1174 个，48 秒。
+
+**与设计文档的偏差（守则 9）**
+
+105. **auto_worker 连气矿里的农民一起数**：设计第 5 节 auto_worker 数“活着的 SCV 加正在造的”。在气矿里的工人不在观察里，所以现在用看得见的和 SC2 的工人人口里大的那个，再加正在造的。
+
+**还没做的**
+- 教练的 `worker_idle`（`copilot/coach/rules.py`，auto_worker 不在 auto 时说“补农民”）数的也是看得见的工人，同一个漏洞，会在不缺的时候说。教练的文件这次没动，可以照 auto_worker 改。
+
+## 虫族：抽气房里的工蜂（2026-11-25，虫族会话）
+
+- 主会话转来（Steven 要合并后多做几轮集成测试，抓严重的 bug）：神族会话发现共用的 auto_worker 只数观测里的工人，在气矿里的不算，多造（ec2ffe8，偏差 105）。虫族的 `LarvaDrones` 有同样的毛病。分支先快进到 try-all 538ce82，再快进到 ec2ffe8（它的父提交就是 538ce82）。
+- 新场景 `scenario drone_count`（26 秒）查了 SC2 的 `food_workers`：不算工蜂蛋、不算变成建筑的、算抽气房里的。`copilot/races/zerg_macro.py` 的 `drones_alive`（看得见的和 `food_workers` 取大的）给 `LarvaDrones` 和教练的“补农民”用。`scenario zerg_build` 的工蜂检查改成按副驾自己的目标，加了 `drones_not_over`。
+- 检查：pytest 1176 个；`zerg_build` PASS（多变 0 只）；旧数法时 FAIL（多变 6 只，39 对 34）；`autotest --race zerg --fast` PASS。细节在 `docs/races/zerg.md` 的 Z28。
+
+135. **虫族的工蜂数按 SC2 的工蜂人口补上看不见的**（Z28）：设计里副驾按观测数单位；抽气房里的工蜂观测里没有，所以取观测和 `food_workers` 的大的（和共用的偏差 105 一样）。只在 `food_workers` 比看得见的多时有区别；测试里没给数（0）时照旧。
+
+## 虫族：“幼虫不够了”只在幼虫真是瓶颈时说（2026-11-25，虫族会话）
+
+- 主会话转来 round-2 simtest z-zvtbane：模拟玩家没造血池，教练三次说“幼虫不够了，家里补个孵化场”。那局里副驾其实一直差 16 到 5 只工蜂、每只幼虫都拿去变工蜂（不是“工蜂到目标了”），所以 Z20 的条件满足；缺的是血池（女王注卵），不是孵化场。
+- `copilot/races/zerg_coach.py`：`larva_unit_wanted`——build 的兵种比例（没有就 `suggest.LARVA`）里有一个从幼虫出、建筑造好了、钱够的兵（不算工蜂、王虫），才说。新单测；旧的幼虫不够测试加了血池。pytest 1177 个。同一局 simtest 重跑（血池照样没造）：0 次（以前 3 次）。细节在 `docs/races/zerg.md` 的 Z29。
+- 另：`tests/test_urgent_hold.py`（try-all 带来的，不是虫族的）`ruff format --check` 说要重排；`ruff check` 通过，没动它。
+
+136. **“幼虫不够了”要有幼虫能造、你又想要的兵**（Z29）：Z20 只看幼虫有没有闲着和钱；现在还要 build 的兵种比例里有一个从幼虫出、科技好了、付得起的兵。工蜂和王虫不算（它们是副驾的）。

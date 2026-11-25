@@ -8,7 +8,18 @@ from typing import Any
 
 from fakes import Game, config, order, unit
 from sc2.ids.ability_id import AbilityId
-from test_race_zerg_coach import CFG, FACTS, MSG, SETTINGS, ZERG, hatchery, larva, rules, snap
+from test_race_zerg_coach import (
+    CFG,
+    FACTS,
+    MSG,
+    POOL,
+    SETTINGS,
+    ZERG,
+    hatchery,
+    larva,
+    rules,
+    snap,
+)
 
 from copilot.config import deep_merge
 from copilot.races.zerg_coach import ZergCoach
@@ -19,6 +30,7 @@ OVERLORD = AbilityId.LARVATRAIN_OVERLORD.value
 GATHER = AbilityId.HARVEST_GATHER_DRONE.value
 BUILD_HATCH = AbilityId.ZERGBUILD_HATCHERY.value
 LINGS = AbilityId.LARVATRAIN_ZERGLING.value
+DRONE = AbilityId.LARVATRAIN_DRONE.value
 MINERAL = 900
 
 
@@ -139,7 +151,7 @@ EXPAND = "幼虫不够了，去分矿补个孵化场"
 
 def test_larva_short_says_build_a_hatchery() -> None:
     c = coach()
-    own = [hatchery(buffs=frozenset({INJECT_BUFF})), *busy_larva(1)]
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL, *busy_larva(1)]
     said = short_run(c, own, 39.0, supply=(30, 44))  # then its 10 s cooldown
     assert [t for t, text in said if text == HOME] == [30.0]  # 20 s with no idle larva
     assert c.make_line == "Make: Hatchery [B H] at home"
@@ -150,7 +162,7 @@ def test_a_free_base_near_and_safe_is_named() -> None:
     c = coach()
     c.expansions = [(50.0, 50.0), (80.0, 50.0), (150.0, 50.0)]
     c.enemy_start = (160.0, 50.0)
-    own = [hatchery(buffs=frozenset({INJECT_BUFF}))]  # no larva at all
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]  # no larva at all
     said = short_run(c, own, 31.0, supply=(30, 44))
     assert (30.0, EXPAND) in said
     assert c.make_line == "Make: Hatchery [B H] at a new base"
@@ -160,7 +172,7 @@ def test_an_enemy_at_the_free_base_means_home() -> None:
     c = coach()
     c.expansions = [(50.0, 50.0), (80.0, 50.0)]
     c.enemy_start = (160.0, 50.0)
-    own = [hatchery(buffs=frozenset({INJECT_BUFF}))]
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     out: list[str] = []
     for t in range(10, 32):
         s = snap(own, float(t), minerals=500, supply=(30, 44))
@@ -187,16 +199,40 @@ def test_no_larva_line_without_a_reason() -> None:
     for own, kw in cases:
         kw = {"minerals": 500, "supply": (30, 44), **kw}
         c = coach()
-        said = short_run(c, own, 40.0, **kw)
+        said = short_run(c, [*own, POOL], 40.0, **kw)  # with a pool: only this reason
         assert HOME not in [text for _, text in said], (own, kw)
     c = coach()
-    late = short_run(c, [hatchery(), queen], 40.0, minerals=500, supply=(30, 44))
+    late = short_run(c, [hatchery(), POOL, queen], 40.0, minerals=500, supply=(30, 44))
     assert "注卵" in [text for _, text in late]  # that is the fix instead
+
+
+def test_no_larva_line_when_larva_would_make_nothing_you_want() -> None:
+    """Z29, simtest z-zvtbane 2026-11-24: no spawning pool; the copilot took every larva for
+    drones as it hatched with 700-1000 banked, and the line said build a hatchery three
+    times. More larva would make nothing you want: the pool is the fix (build_behind says it)."""
+    drone_larva = [unit(10, "LARVA", (50.0, 48.0), orders=(order(DRONE),))]  # the copilot's
+    kw: dict[str, Any] = {"minerals": 700, "supply": (30, 44)}
+
+    def lines(own: list[UnitView], army: dict[str, float] | None = None, **more: Any) -> list[str]:
+        c = coach()
+        if army is not None:
+            c.army = army  # the build's or the army switch's mix
+        return [text for _, text in short_run(c, own, 40.0, **{**kw, **more})]
+
+    assert HOME not in lines([hatchery(), *drone_larva])  # no pool
+    piling = lines([hatchery(), *larva(3)])  # no pool, larva piling up: nothing to make
+    assert HOME not in piling and not [t for t in piling if t.startswith("幼虫攒满了")]
+    assert HOME in lines([hatchery(), POOL, *drone_larva])  # zerglings: the line
+    roaches = {"ROACH": 1.0}  # a mix of roaches only (the roach build's has zerglings too)
+    warren = unit(3, "ROACHWARREN", (40.0, 40.0), is_structure=True)
+    assert HOME not in lines([hatchery(), POOL, *drone_larva], roaches, vespene=100)  # no warren
+    assert HOME not in lines([hatchery(), POOL, warren, *drone_larva], roaches)  # no gas
+    assert HOME in lines([hatchery(), POOL, warren, *drone_larva], roaches, vespene=100)
 
 
 def test_the_larva_line_has_a_cooldown() -> None:
     c = coach()
-    own = [hatchery(buffs=frozenset({INJECT_BUFF}))]
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     said = [t for t, text in short_run(c, own, 70.0, supply=(30, 44)) if text == HOME]
     assert said[0] == 30.0 and len(said) <= 3  # 10 s, then 20 s, then 40 s (backoff 2)
     assert said[1] - said[0] >= 10.0
@@ -207,7 +243,7 @@ def test_the_larva_line_can_be_turned_off() -> None:
         update={"larva_short": SETTINGS.larva_short.model_copy(update={"enabled": False})}
     )
     c = ZergCoach(CFG.coach, MSG, ZERG, settings, facts=FACTS)
-    own = [hatchery(buffs=frozenset({INJECT_BUFF}))]
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     assert HOME not in [text for _, text in short_run(c, own, 40.0, supply=(30, 44))]
 
 
@@ -225,7 +261,7 @@ def test_the_window_covers_short_s_at_game_times() -> None:
     """Evaluations at game loops (every 0.536 s, not whole seconds): the window must still
     reach 20 s (zerg_larva run 2: it stayed just under and the line never came)."""
     c = coach()
-    own = [hatchery(buffs=frozenset({INJECT_BUFF}))]
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     said = []
     for loop in range(224, 224 + 24 * 50, 12):  # 10 s to about 60 s, every 12 loops
         t = loop / 22.4

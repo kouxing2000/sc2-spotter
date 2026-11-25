@@ -56,7 +56,7 @@ from copilot.coach.messages import Messages
 from copilot.coach.rules import Coach, Line, Reminder
 from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
-from copilot.races.zerg_macro import DRONES, INJECT, INJECT_BUFF, LARVA, QUEEN, finished
+from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_alive, finished
 from copilot.races.zerg_settings import ZergSettings
 from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
@@ -69,6 +69,8 @@ MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 BUILD_HATCHERY = AbilityId.ZERGBUILD_HATCHERY.value
 HATCHERY = "HATCHERY"
 TAKEN_WITHIN = 6.0  # a base with a townhall this close is taken
+# larva units that are the copilot's, not what more larva is for (larva_unit_wanted, Z29)
+MACRO_UNITS = frozenset({"DRONE", "OVERLORD"})
 # every race's townhalls: an enemy base is not free (bot_query reads them)
 TOWNHALLS = frozenset(
     {
@@ -247,7 +249,7 @@ class ZergCoach(Coach):
             return None
         gases = finished(snap, race.gas_buildings)
         target = min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
-        drones = sum(1 for u in snap.own.values() if u.type_name in DRONES and snap.alive(u.tag))
+        drones = drones_alive(snap)  # one inside an extractor is not seen (Z28)
         eggs = sum(1 for u in snap.own.values() for o in u.orders if o.ability_id == MORPH_DRONE)
         if drones + eggs >= target:
             return None
@@ -283,12 +285,38 @@ class ZergCoach(Coach):
             return None  # inject first (energy_ready says it)
         if self.race is None or self.hatchery_coming(snap):
             return None
+        if self.larva_unit_wanted(snap) is None:
+            return None  # more larva would make nothing you want now (no pool: Z29)
         halls = self.halls(snap)
         spot = self.free_base(snap, halls)
         self._hatch_where = "at a new base" if spot is not None else "at home"
         key = "larva_short_expand" if spot is not None else "larva_short_home"
         self._hatch_text = self.messages.reminder(key)
         return self._hatch_text, self.hotkeys.get(HATCHERY)
+
+    def larva_unit_wanted(self, snap: Snapshot) -> str | None:
+        """What more larva would be for (Z29): the first unit of the build's army mix made from
+        larva (else `suggest.LARVA`) whose building is finished (a lair counts as a hatchery,
+        Zerg's aliases) and that you can afford now. Not drones and overlords: those are
+        auto_worker's and auto_supply's. None: larva is not what is missing. simtest
+        z-zvtbane (2026-11-24, no spawning pool): the copilot took every larva for drones
+        as it hatched, 700-1000 banked, and the line said build a hatchery three times; the
+        fix was the pool (its queens inject), which build_behind had said."""
+        table = self.trains.get(LARVA, {})
+        have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
+
+        def ready(building: str | None) -> bool:
+            names = {building, *self.aliases.get(building, [])} if building else set()
+            return building is None or bool(names & have)
+
+        wanted = [u for u in self.army if u in table and u not in MACRO_UNITS]
+        if not wanted:
+            wanted = [u for u in self.settings.suggest.get(LARVA, []) if u not in MACRO_UNITS]
+        for name in wanted:
+            t = table.get(name)
+            if t is not None and ready(t.requires) and self._affordable(name, snap):
+                return name
+        return None
 
     def larva_short_now(self, snap: Snapshot) -> bool:
         """Over the last short_s (a full window of it), on average at most
