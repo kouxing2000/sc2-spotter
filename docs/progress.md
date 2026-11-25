@@ -3707,3 +3707,11 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 检查：pytest 1176 个；`zerg_build` PASS（多变 0 只）；旧数法时 FAIL（多变 6 只，39 对 34）；`autotest --race zerg --fast` PASS。细节在 `docs/races/zerg.md` 的 Z28。
 
 135. **虫族的工蜂数按 SC2 的工蜂人口补上看不见的**（Z28）：设计里副驾按观测数单位；抽气房里的工蜂观测里没有，所以取观测和 `food_workers` 的大的（和共用的偏差 105 一样）。只在 `food_workers` 比看得见的多时有区别；测试里没给数（0）时照旧。
+
+## 虫族：“幼虫不够了”只在幼虫真是瓶颈时说（2026-11-25，虫族会话）
+
+- 主会话转来 round-2 simtest z-zvtbane：模拟玩家没造血池，教练三次说“幼虫不够了，家里补个孵化场”。那局里副驾其实一直差 16 到 5 只工蜂、每只幼虫都拿去变工蜂（不是“工蜂到目标了”），所以 Z20 的条件满足；缺的是血池（女王注卵），不是孵化场。
+- `copilot/races/zerg_coach.py`：`larva_unit_wanted`——build 的兵种比例（没有就 `suggest.LARVA`）里有一个从幼虫出、建筑造好了、钱够的兵（不算工蜂、王虫），才说。新单测；旧的幼虫不够测试加了血池。pytest 1177 个。同一局 simtest 重跑（血池照样没造）：0 次（以前 3 次）。细节在 `docs/races/zerg.md` 的 Z29。
+- 另：`tests/test_urgent_hold.py`（try-all 带来的，不是虫族的）`ruff format --check` 说要重排；`ruff check` 通过，没动它。
+
+136. **“幼虫不够了”要有幼虫能造、你又想要的兵**（Z29）：Z20 只看幼虫有没有闲着和钱；现在还要 build 的兵种比例里有一个从幼虫出、科技好了、付得起的兵。工蜂和王虫不算（它们是副驾的）。
