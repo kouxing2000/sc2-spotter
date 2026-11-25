@@ -132,6 +132,7 @@ class KiteScenario:
         trial = self.trials[-1]
         ours_type, _, theirs_type, m = MATCHUPS[trial.matchup]
         if self.phase == "settle":
+            await self._clear_strays(bot)
             if not trial.ours:
                 trial.ours = sorted(u.tag for u in bot.units(ours_type) if u.tag not in self.known)
             if t - self.since >= SETTLE_S and trial.ours:
@@ -147,6 +148,8 @@ class KiteScenario:
                 trial.theirs = sorted(
                     u.tag for u in bot.enemy_units(theirs_type) if u.tag not in self.known
                 )
+            if trial.theirs:  # (not before the trial's own have appeared: they would go too)
+                await self._clear_strays(bot, keep=frozenset(trial.theirs))
             mine, theirs = self._mine(bot, trial), self._theirs(bot, trial)
             self._track_hp(mine + theirs)
             loop = bot.state.game_loop
@@ -171,10 +174,16 @@ class KiteScenario:
                 bot.copilot.queue_switch(BEHAVIOR, True)
                 await bot.client.leave()
 
-    async def _clear_strays(self, bot: CopilotBot) -> None:
+    async def _clear_strays(self, bot: CopilotBot, keep: frozenset[int] = frozenset()) -> None:
         """The computer's own units near the arena (a VeryEasy Zerg's zerglings wandered in:
-        kite then rightly kited them in a stalkers_stalkers trial, 2026-11-24)."""
-        strays = {u.tag for u in bot.enemy_units if u.distance_to(self.center) < STRAY_RADIUS}
+        kite then rightly kited them in a stalkers_stalkers trial, 2026-11-24). Before each
+        trial, and during it too, all but the trial's own enemies (`keep`): its roaches came in
+        at 7.5 minutes, in the middle of a stalkers_stalkers trial (2026-11-24, later)."""
+        strays = {
+            u.tag
+            for u in bot.enemy_units
+            if u.tag not in keep and u.distance_to(self.center) < STRAY_RADIUS
+        }
         if strays:
             await bot.client.debug_kill_unit(strays)
 

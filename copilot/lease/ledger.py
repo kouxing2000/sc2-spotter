@@ -26,6 +26,10 @@ Commands that never echo, and are not counted as missing (Steven's game 2026-11-
                  against your orbital upgrade, the probe against your assimilator)
     target_gone  an order on a unit that died, or is out of sight, by then (kite's attack on a
                  drone that just died)
+    target_unseen  an order on an enemy unit standing where we had no vision when it was sent
+                 (Snapshot.enemy_unseen: a roach shooting down from high ground is in the
+                 observation, but SC2 turns an attack on it into an attack on a point, with no
+                 echo; simtest 2026-11-24, deviation 104). Kite no longer sends these.
   Counted in `dropped` by reason and behavior, with a `command_dropped` event; the behaviors
   see the order is not there and try again (auto_worker, auto_supply's ORDER_SETTLE_S).
 What is left after the match window is `echoes_missing`, with a `echo_missing` event naming
@@ -79,6 +83,7 @@ SPENDING = frozenset(
 )
 DROP_SPENT = "spent"
 DROP_TARGET_GONE = "target_gone"
+DROP_TARGET_UNSEEN = "target_unseen"
 
 
 class CommandSink(Protocol):
@@ -145,15 +150,23 @@ class CommandLedger:
         self._blocked: set[int] = set()
         self._spent: deque[int] = deque()  # game loops of the human's spending orders
         self._gone: dict[int, int] = {}  # unit tag -> loop it was seen dead
+        self._unseen: frozenset[int] = frozenset()  # enemy units out of our vision this frame
         self._lost: deque[IssuedCommand] = deque(maxlen=LOST_KEPT)  # never carried out
         self.stats = LedgerStats()
         self.recent: deque[IssuedCommand] = deque(maxlen=keep_recent)  # sent, newest last
 
     def begin_frame(
-        self, loop: int, positions: Mapping[int, Point] | None = None, dead: Iterable[int] = ()
+        self,
+        loop: int,
+        positions: Mapping[int, Point] | None = None,
+        dead: Iterable[int] = (),
+        unseen: Iterable[int] = (),
     ) -> None:
-        """`positions` and `dead` (the snapshot's): what a dropped order's target became."""
+        """`positions` and `dead` (the snapshot's): what a dropped order's target became.
+        `unseen` (Snapshot.enemy_unseen): targets an order sent this frame cannot reach.
+        """
         self._blocked.clear()
+        self._unseen = frozenset(unseen)
         window = self.match_loops + PRUNE_SLACK_LOOPS
         self._gone.update((tag, loop) for tag in dead)
         self._gone = {t: at for t, at in self._gone.items() if loop - at <= 2 * window}
@@ -216,6 +229,8 @@ class CommandLedger:
             target in self._gone or (positions is not None and target not in positions)
         ):
             return DROP_TARGET_GONE
+        if record.target_unseen:
+            return DROP_TARGET_UNSEEN
         return None
 
     def note_errors(self, errors: Iterable[ObservedError], loop: int) -> None:
@@ -293,7 +308,10 @@ class CommandLedger:
                 behavior=behavior,
             )
             return None
-        record = IssuedCommand(tag, command, loop, step, target_pos, behavior, target_info)
+        unseen = command.target_tag is not None and command.target_tag in self._unseen
+        record = IssuedCommand(
+            tag, command, loop, step, target_pos, behavior, target_info, target_unseen=unseen
+        )
         if sent == SAME_ORDER:
             self.stats.same_order += 1
             return record

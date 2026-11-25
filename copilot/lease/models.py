@@ -70,6 +70,9 @@ class IssuedCommand:
     target_pos: Point | None = None
     behavior: str = ""  # whose command (the lease's behavior), for the ledger's telemetry
     target_info: str = ""  # the target unit as seen then (type, flying...), for telemetry
+    # the target unit stood where we have no vision (Snapshot.enemy_unseen): SC2 does not
+    # carry out an attack on it and nothing echoes (the ledger's "target_unseen" drop)
+    target_unseen: bool = False
 
 
 @dataclass

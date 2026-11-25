@@ -3620,3 +3620,46 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 第二个版本之前跑过一轮（开局也算急）：标记 5 个（kite 4 个、一个 tug_of_war：medium-t-tvz211 3:13，模拟玩家每 5 秒给它的两个机枪兵下一次命令，两个不到编队的人数，算玩家抢回，kite 3 秒后又接管，来回 4 次；副驾按规则做的，要不要让反复抢回的冷却更长是 Steven 的事）。
 - `scenario money` 神族、人族 PASS（42 秒；改开局以前人族失败，见上）；`scenario zerg_money` PASS（25 秒）；快速 autotest 每个种族一局 PASS，refused 0、缺回声 0（人族 52 秒、神族 40 秒、虫族 60 秒墙钟）。
 - ruff、mypy 通过；pytest 1168 个，47 秒。
+
+## kite 的攻击没有回声：打的是我们没有视野的地方的单位（2026-11-24 晚上，神族会话）
+
+主会话转来，Steven："can you check the kite, is it a bug"，睡前："make sure you capture most of those serious bugs"。基础是 `try-all` 的 `1608502`（fast-forward）。接着上面“第一轮模拟测试找到的问题”第 3 条。
+
+**是 bug，原因查清了**
+- 没回声的全是 kite 对一个单位的攻击，目标站在我们没有视野的地方：多半是在高地边上往下打的蟑螂（神族局里是追猎打使徒、女王）。SC2 把正在打我们的高地单位放进观察（display 是 Visible，所以 kite 看得见它），但它脚下的格子在我们的视野图（`visibility`）里不是“看得见”。对它下攻击，SC2 回答 Success、不报错，但不照做：单位的指令变成对一个点（目标的位置）的攻击，观察的 actions 里没有这条指令（所以没有回声），单位也打不到它（那些蟑螂一直满血）。
+- 证据：
+  - 新场景 `copilot scenario kite_amove`：六个机枪兵对三个蟑螂。在地图中间单位站着（`idle`）或者被模拟玩家 A 过去一次（`amove`），kite 的 557 条指令全有回声。所以不是“单位在执行玩家的攻击移动”。
+  - 同一个 simtest（t-z-hellbanshee，种子 2，还没改的代码）挂上记录器重跑：`KiteWatch`（在 `scenarios/kite_amove.py`）记下每条 kite 指令发出时和之后三次观察里单位的原始指令（proto，不是 burnysc2 的 `Unit.orders`）、交战目标、武器冷却，目标的位置、高度、display 和脚下的视野，以及观察的 actions 里提到这个单位的指令。kite 的攻击：379 条有回声，96 条同样的指令不发，20 条没回声。没回声的 20 条，目标的格子都不在视野里（20/20），都比我们的单位高 1.7–2；有回声和同样指令的 300 条，目标的格子都在视野里（其中 19 条打的是高 2 的蟑螂，那时有视野）。没回声的那些，下一次观察里单位的指令都是 `ATTACK` 对一个点，没有交战目标，actions 里没有这个单位的指令。
+  - 主会话看到的“前后 4 个 loop 里玩家 A 了同一批兵”不是原因：有回声的 kite 指令里 53 条之后 12 个 loop 内有玩家的编队指令，照样有回声；没回声的 20 条之后都没有。所以没有加“被玩家后来的指令盖掉”这个分类。kite 和编队指令的保留（3 个以上的编队指令租约照跑，Steven 的 "No, keep helping"）没有互相打架，没改。
+  - `kite_amove` 加了第三种 `cliff`：机枪兵在敌人主矿的悬崖下，蟑螂在上面 3.5 格原地不动往下打。改之前 FAIL：kite 攻击了 12 次看不见的蟑螂，12 条全没回声（25 秒）。
+
+**改了**
+- `Snapshot.enemy_unseen`（共用的 `copilot/snapshot.py` 加一个字段和一个小函数）：`enemies` 里脚下格子不在视野里的敌人，按 burnysc2 的 `is_visible` 取格子（坐标取整到格子）。burnysc2 每一步本来就建视野图，这里每个敌人查一格。
+- kite（`copilot/micro/behaviors/kite.py`）：只打能下攻击的敌人（`targetable`：没钻地、脚下有视野）。看不见的还算威胁（照样从它那里退开），但不打、不追；附近只有看不见的敌人时不接管（没有能换的），接管着的结束。
+- 账本：发出时目标在 `enemy_unseen` 里的指令没回声，记成被游戏丢掉的 `target_unseen`（`command_dropped` 事件，不算 missing），`IssuedCommand` 多一个 `target_unseen`，`begin_frame` 多一个 `unseen`。kite 现在不发这种指令；别的行为以后要是发了，也认得出来。遥测的 `target` 多一个 `out_of_vision`。
+- kite 场景（`scenarios/kite.py`）：电脑自己的单位在试验中走进场地也清掉（以前只在每次开始前清）。改之后第一次跑 `kite --compare`，7.5 分钟时 VeryEasy 虫族的蟑螂走进追猎对追猎那组，kite 接管了 4 个追猎去放它们（kite 这样做是对的），场景判 FAIL。
+- README 里 `!kite` 那行加了一句：没有视野的敌人不打。
+
+**检查**
+
+| 测试 | 改之前 | 改之后 | 墙钟（改之后） |
+| --- | --- | --- | --- |
+| `scenario kite_amove`（idle、amove 各 2 次） | 557 条全有回声 | 626 条全有回声 | 36 秒（含 cliff） |
+| `scenario kite_amove --matchup cliff`（2 次） | FAIL：12 次打看不见的，12 条没回声 | PASS：0 次（kite 不接管） | 同上 |
+| `scenario kite --compare`（四组各 5 次开 / 关） | 第一次文档的数（偏差 93） | PASS，见下 | 101 秒 |
+| simtest t-z-hellbanshee 种子 2（挂记录器） | 1069 条，20 条没回声（都是 kite）；Phase 1 的几次 6–24 条 | 824 条，0 条没回声（1 条 `spent`，auto_worker） | 114 秒 |
+| simtest p-p-sentryblink 种子 2 | Phase 1 的两次：kite 7 条、6 条没回声 | 594 条，0 条没回声 | 109 秒 |
+| simtest sloppy-t-3rax 种子 3 | Phase 1 的两次：0 条 | 371 条，0 条没回声 | 105 秒 |
+
+- `kite --compare`（改之后第二次，加了清场）：我方损失开 / 关：4 追猎对 8 跳虫 0 / 0（受到伤害 9 / 191），6 枪兵对 3 狂热者 1.0 / 6.0（第一次文档是 0.8 / 6.0；改之后第一次那局是 3.2 / 6.0，五次是 1、3、4、6、2，这次五次都是 1，是每局的差别，这一组的敌人都看得见，改动碰不到它），2 恶火对 6 跳虫 0 / 1.2，追猎对追猎 4 / 4、kite 接管 0 次。四组都和以前一样有用，账本 2750 条全有回声。
+- simtest 里 kite 的接管少了（t-z-hellbanshee 134 → 90 次）：敌人只在看不见的高地上时不再接管。
+- Phase 1 那几次的代码比现在旧，局面也不一样（sentryblink 那两次一共 261、274 条指令），所以只是对照；同一份代码的前后对比是 t-z-hellbanshee 那一对。
+- 单测：`tests/test_kite.py` 3 个（看不见的不打、跳过它打看得见的、也不追它；只有看不见的不接管、接管着的结束；照样从看不见的那里退开），`tests/test_ledger.py` 1 个（`target_unseen` 算 dropped 不算 missing，看得见的没回声照样 missing，signal B 不拿它比）加 `target_info` 的 `out_of_vision`，`tests/test_snapshot.py` 1 个（视野图的格子：看得见、迷雾里、出了地图、没有视野图）。ruff、mypy 通过；pytest 1166 个，46 秒。
+
+**与设计文档的偏差（守则 9）**
+
+104. **没有视野的敌人不打**：设计里行为看到的敌人就是 Snapshot 的敌人。SC2 把在高地上打我们的单位放进观察，但不执行对它下的攻击、也不回声。现在 Snapshot 多一个 `enemy_unseen`（视野图），kite 不对这些敌人下攻击、只有它们时不接管，账本把对它们的没回声的指令记成 `target_unseen`。
+
+**还没做的**
+- 我方单位在低地挨高地上看不见的远程单位打的时候，kite 现在不管（low_hp_retreat 照旧管快死的）。要不要让副驾把它们往后拉、或者提醒“高地上有人打你”，是另一个行为，等 Steven 定。
+- 第一轮里 auto_repair 修飞着的医疗运输机没回声的 2 条，目标是自己的单位，不是这个原因，没查。

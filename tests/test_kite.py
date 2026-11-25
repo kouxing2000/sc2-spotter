@@ -147,6 +147,47 @@ def test_follow_up_when_they_back_off_on_a_leash() -> None:
     assert k.done(moved, lease_on(1), later)
 
 
+def test_an_enemy_out_of_our_vision_is_never_attacked() -> None:
+    """simtest 2026-11-24 (deviation 104): roaches shooting down from high ground are in the
+    observation, but their spot is not in our vision; SC2 turned kite's attacks on them into
+    attacks on a point and none echoed. Kite attacks only what it can see; the hurt ling it
+    cannot see is skipped for the one it can."""
+    k = kite()
+    me = stalker(1, (50.0, 50.0), cooldown=0.0)
+    lings = [ling(10, (53.0, 50.0), hp=0.3), ling(11, (53.5, 51.0), hp=1.0)]
+    command = k.step(me, lease_on(1), snapshot([me], lings))
+    assert command is not None and command.target_tag == 10  # the most hurt
+    up = snapshot([me], lings, enemy_unseen=[10])
+    command = k.step(me, lease_on(1), up)
+    assert command is not None and command.ability_id == ATTACK and command.target_tag == 11
+    beyond = snapshot([me], [ling(10, (58.0, 50.0))], enemy_unseen=[10])  # out of range
+    assert k.step(me, lease_on(1), beyond) is None  # no follow-up onto it either
+
+
+def test_with_only_unseen_enemies_near_it_does_not_start_and_ends() -> None:
+    k = kite()
+    me = stalker(1, (50.0, 50.0))
+    up = snapshot([me], [ling(10, (54.0, 50.0))], enemy_unseen=[10])
+    assert k.find_triggers(up) == []  # nothing to trade with
+    assert k.done(me, lease_on(1), up)
+    both = snapshot([me], [ling(10, (54.0, 50.0)), ling(11, (55.0, 52.0))], enemy_unseen=[10])
+    (request,) = k.find_triggers(both)
+    assert request.tag == 1 and not k.done(me, lease_on(1), both)
+
+
+def test_it_still_steps_back_from_an_enemy_it_cannot_see() -> None:
+    k = kite()
+    cooling = stalker(1, (50.0, 50.0), cooldown=20.0)
+    near, seen = ling(10, (52.5, 50.0)), ling(11, (50.0, 55.0))
+    s = snapshot([cooling], [near, seen], enemy_unseen=[10])
+    command = k.step(cooling, lease_on(1), s)
+    assert command is not None and command.ability_id == MOVE_MOVE
+    back = command.target_point
+    assert back is not None and distance(back, near.position) > distance(
+        (50.0, 50.0), near.position
+    )
+
+
 def test_no_follow_up_into_static_defense_or_a_bigger_army() -> None:
     k = kite()
     me = stalker(1, (50.0, 50.0), cooldown=0.0)

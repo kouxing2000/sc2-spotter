@@ -289,3 +289,24 @@ def test_the_fast_view_is_the_reference_view() -> None:
     view = _fast_view(probe, True, facts)
     assert view.is_carrying and view.orders[0].target_tag == 2 and view.shield == 20.0
     assert _fast_view(marine, True, facts).buffs == {"STIMPACK"}
+
+
+def test_enemies_out_of_our_vision_are_marked() -> None:
+    """Deviation 104: a roach shooting down from high ground is in the observation but its
+    spot is not in our vision (the grid cell, floored as burnysc2's is_visible reads it);
+    SC2 does not carry out an attack ordered on it. Off the grid counts as out of vision; a
+    stand-in bot without a visibility grid marks nothing."""
+    import numpy as np
+    from fakes import unit
+
+    from copilot.snapshot import _unseen
+
+    grid = np.zeros((10, 12), dtype=np.uint8)  # [y, x]: 0 hidden, 1 fogged, 2 visible
+    grid[4, 3] = 2
+    grid[5, 6] = 1
+    state = SimpleNamespace(visibility=SimpleNamespace(data_numpy=grid))
+    seen = unit(1, "ROACH", pos=(3.9, 4.2))  # cell (3, 4): visible
+    fogged = unit(2, "ROACH", pos=(6.5, 5.5))
+    off = unit(3, "ROACH", pos=(40.0, 4.0))
+    assert _unseen(state, [seen, fogged, off]) == {2, 3}
+    assert _unseen(SimpleNamespace(), [fogged]) == frozenset()
