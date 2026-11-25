@@ -137,3 +137,30 @@ def test_no_done_line_when_you_started_it_as_the_building_finished(tmp_path: Pat
     out = run_for(coach, [started], 5.0, start=30.0)
     assert not [r for r in out if r.text.startswith("暮光议会好了")]
     assert "下一步：锻炉，B F" in said(out)
+
+
+def test_a_build_line_knows_its_steps_and_is_no_longer_true_once_started(
+    tmp_path: Path,
+) -> None:
+    """simtest 2026-11-24 (deviation 166): the voice asks Coach.still_true before a waiting
+    build line starts. Started (or done) since: dropped; the "好了" line too."""
+    blink = AbilityId.RESEARCH_BLINK.value
+    build = write_build(
+        tmp_path,
+        "protoss",
+        "  - { time: '0:10', item: BLINKTECH, say: 闪烁, label: Blink }\n"
+        "  - { time: '0:20', item: FORGE, say: 锻炉, label: Forge }\n",
+    )
+    coach = coach_for("protoss", build, facts=GameFacts(research={"BLINKTECH": blink}))
+    out = run_for(coach, [building(10, "TWILIGHTCOUNCIL", progress=0.1)], 30.0)
+    after = [r for r in out if r.rule == "build_next"]
+    assert after and after[0].steps == (0,) and coach.still_true(after[0])
+    out = run_for(coach, [building(10, "TWILIGHTCOUNCIL")], 1.0, start=30.0)
+    ready = [r for r in out if r.text.startswith("暮光议会好了")]
+    assert ready and coach.still_true(ready[0])
+    started = unit(10, "TWILIGHTCOUNCIL", is_structure=True, orders=(OrderView(blink),))
+    out = run_for(coach, [started], 1.0, start=31.0)
+    assert not coach.still_true(ready[0])  # you started blink: the waiting "好了" is dropped
+    forge = [r for r in out if r.rule == "build_next"]
+    assert forge and forge[0].steps == (1,) and coach.still_true(forge[0])
+    assert coach.still_true(Reminder("bank_minerals", "晶矿多了，花钱", 10))  # not a build line

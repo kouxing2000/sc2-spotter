@@ -64,6 +64,10 @@ BUILD_RULES = ("build_next", "build_behind", "build_ready", "build_prereq")
 PRODUCE_EVERY_S = 5.0
 WORKER_IDLE_S = 10.0  # idle_worker off: an idle worker this long is sent to mine
 TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is due
+# remind: a need (an idle townhall, supply short) gone this briefly is the same need: the
+# coach's streak goes on (its backoff), the line said earlier in it answers it (the sloppy
+# run's 5:51 mark, 2026-11-24: the worker target flickered as you trained one)
+NEED_GRACE_S = 3.0
 GAS_PER_BUILDING = 3
 WORKERS_PER_BASE = 16
 MAX_WORKERS = 66
@@ -119,6 +123,7 @@ class SimPlayer:
         self._overrides: list[int] = []  # lease tags taken back since the last step
         self._pending: dict[str, float] = {}  # duty -> when to act on its line
         self._need_since: dict[str, float] = {}  # duty -> since when it is needed
+        self._need_gone: dict[str, float] = {}  # expected line -> since when not needed
         self._idle_since: dict[int, float] = {}  # worker / townhall tag -> idle since
         self._last_think = 0.0
         self._holds_seen = False
@@ -534,29 +539,42 @@ class SimPlayer:
         )
         return CoachLine(rule, text, started=started, blocked=blocked)
 
-    def _expected(self, bot: CopilotBot) -> dict[str, float]:
-        """Remind mode: the lines the player waits for, and since when each is due."""
+    def _expected(self, bot: CopilotBot) -> dict[str, tuple[float, float]]:
+        """Remind mode: the lines the player waits for: (since when the need began, since
+        when the line is due). A line said since the need began answers it."""
         t = bot.time
-        out: dict[str, float] = {}
+        out: dict[str, tuple[float, float]] = {}
         if self.mode(bot, "auto_supply") == "remind":
             coming = pending(bot, self.hands.supply) if self.hands else 0
-            if 0 < bot.supply_cap < 200 and bot.supply_left <= 2 and not coming:
-                out["supply_soon"] = self._need_since.setdefault("expect:supply", t)
-            else:
-                self._need_since.pop("expect:supply", None)
+            short = 0 < bot.supply_cap < 200 and bot.supply_left <= 2 and not coming
+            since = self._need("expect:supply", t, short)
+            if since is not None:
+                out["supply_soon"] = (since, since)
         if self.mode(bot, "auto_worker") == "remind":
             idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
-            if idle and self._worker_count(bot) < self._worker_target(bot):
-                since = self._need_since.setdefault("expect:workers", t)
-                if t - since >= TOWNHALL_IDLE_S:
-                    out["worker_idle"] = since + TOWNHALL_IDLE_S
-            else:
-                self._need_since.pop("expect:workers", None)
-        if self.mode(bot, "idle_worker") == "remind" and self._idle_workers(bot):
-            out["idle_worker"] = self._need_since.setdefault("expect:idle", t)
-        elif self.mode(bot, "idle_worker") == "remind":
-            self._need_since.pop("expect:idle", None)
+            wanted = bool(idle) and self._worker_count(bot) < self._worker_target(bot)
+            since = self._need("expect:workers", t, wanted)
+            if since is not None and wanted and t - since >= TOWNHALL_IDLE_S:
+                out["worker_idle"] = (since, since + TOWNHALL_IDLE_S)
+        if self.mode(bot, "idle_worker") == "remind":
+            since = self._need("expect:idle", t, bool(self._idle_workers(bot)))
+            if since is not None:
+                out["idle_worker"] = (since, since)
         return out
+
+    def _need(self, key: str, t: float, now: bool) -> float | None:
+        """Since when this need began (None: not needed); gone less than NEED_GRACE_S, it is
+        the same need."""
+        if now:
+            self._need_gone.pop(key, None)
+            return self._need_since.setdefault(key, t)
+        if key not in self._need_since:
+            return None
+        gone = self._need_gone.setdefault(key, t)
+        if t - gone >= NEED_GRACE_S:
+            self._need_since.pop(key, None)
+            self._need_gone.pop(key, None)
+        return None
 
     # ------------------------------------------------------------ the end
 

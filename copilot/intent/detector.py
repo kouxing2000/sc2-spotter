@@ -11,7 +11,14 @@ take-backs (storm scenario, 2026-11-22: 7 false take-backs in 3 trials, then 2 p
 idle (arrived, or stopped short when bumped), and an attack order while the bot had sent a
 move (auto-acquire once idle, or SC2 attack-moving a damaged idle unit toward the source).
 Those units are reported in `stalled` (unless idle at the bot's target), so the bot sends its
-command again. A human stop, attack or attack-move shows up in signal A (S3). The first
+command again. A third: an attack on another unit after the bot's attack target died or went
+out of sight (a drone into its extractor): the game picked the next target (simtest tug of war,
+2026-11-24: a reaper's kite lease taken back 8 times in 85 s, no human command; deviation
+166). Not a take-back, nothing to re-send (the behavior's next command follows). And a
+bot command that never echoed (dropped: SC2 answered Success and did not carry it out; kite's
+attacks, the same simtest) is not compared at all: the unit still has the order it had, which
+is not the human's (`CommandLedger.unanswered`). A human stop,
+attack or attack-move shows up in signal A (S3). The first
 `order_grace_steps` steps after a command are skipped while it takes effect. On units without
 a lease, signal B is off by default (`intent.signal_b_unleased`): signal A already sees
 their human commands, and natural order changes (auto-acquire, mining) would read as human ones.
@@ -144,6 +151,8 @@ class IntentDetector:
         issued = lease.last_issued
         if issued is None or snap.step - issued.step <= self.cfg.order_grace_steps:
             return None
+        if self.ledger.unanswered(issued):
+            return None  # the game did not carry out the bot's command: its order is older
         sent = issued.command
         order = unit.order
         if order is None or (
@@ -154,6 +163,9 @@ class IntentDetector:
             kind = "point" if order.target_point else "unit" if order.target_tag else "none"
             return f"ability {order.ability_id} target {kind} (sent {sent.ability_id})"
         if sent.target_tag is not None and order.target_tag != sent.target_tag:
+            gone = sent.target_tag in snap.dead or sent.target_tag not in snap.positions
+            if gone and order.ability_id == ATTACK_ATTACK:
+                return None  # its target died or went out of sight: the game picked the next
             return "target_unit"
         if (
             sent.target_point is not None

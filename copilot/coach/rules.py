@@ -52,7 +52,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.facts import GameFacts, train_table
@@ -103,6 +103,9 @@ class Reminder:
     # ASCII keys for the screen and the chat, naming the building they are pressed at
     # ("Twilight Council: B"); None: `keys` as they are
     shown_keys: str | None = None
+    # the build steps the line is about (build_next, build_behind, build_prereq): the voice
+    # drops it when they were all started while it waited (Coach.still_true)
+    steps: tuple[int, ...] = field(default=(), compare=False)
 
     @property
     def said(self) -> str:
@@ -161,6 +164,7 @@ class Coach:
         self._doable_at: dict[int, float] = {}
         self._ready_said: set[int] = set()
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
+        self._about: dict[str, tuple[int, ...]] = {}  # rule -> the build steps its line is about
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
         self._money_said: dict[int, tuple[int, float]] = {}  # occasion -> (lines, last said)
@@ -300,8 +304,8 @@ class Coach:
             self._fired(rule, snap)
             if rule == "idle_production":
                 self._show_make(snap)
-            shown = self._shown.pop(rule, None)
-            out.append(Reminder(rule, line[0], rule_cfg.priority, line[1], shown))
+            shown, about = self._shown.pop(rule, None), self._about.pop(rule, ())
+            out.append(Reminder(rule, line[0], rule_cfg.priority, line[1], shown, about))
         return sorted(out, key=lambda r: -r.priority)
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
@@ -527,6 +531,7 @@ class Coach:
         if waiting is not None:
             self._waited[step.index] = waiting  # missing: build_prereq names it
         self._shown["build_next"] = self._other_keys(step, snap)
+        self._about["build_next"] = tuple(s.index for s in run)
         return self.messages.build_line("build_next", self.words(run)), self.hotkeys.get(step.item)
 
     def _step_line(self, key: str, step: BuildStep, building: str) -> Line:
@@ -536,6 +541,7 @@ class Coach:
             maker=self.messages.unit_name(building), verb=verb, item=step.say
         )
         self._shown["build_next"] = self._other_keys(step, None)
+        self._about["build_next"] = (step.index,)
         return text, self.hotkeys.get(step.item)
 
     def behind_for_s(self, status: BuildStatus, snap: Snapshot) -> float:
@@ -550,6 +556,13 @@ class Coach:
         since = self._doable_at.setdefault(step.index, snap.time)
         return min(status.due_for_s, snap.time - since)
 
+    def still_true(self, reminder: Reminder) -> bool:
+        """Asked by the voice just before a waiting line starts: a build line whose steps were
+        all started (or done) since is no longer true (deviation 166). Other lines: True."""
+        if not reminder.steps or self.tracker is None:
+            return True
+        return not all(i in self.tracker.done for i in reminder.steps)
+
     def _build_behind(self, snap: Snapshot) -> Line | None:
         """Side-effect free but for when the step could first be done (the loop also calls it
         while the rule waits): _fired counts. Counted from when the step can be done."""
@@ -561,8 +574,10 @@ class Coach:
         step = status.current
         if self._behind_said.get(step.index, 0) >= self.cfg.build_behind.max_repeats:
             return None  # said enough; BEHIND stays on screen
-        words = self.words(self.same_run(step))
+        run = self.same_run(step)
+        words = self.words(run)
         self._shown["build_behind"] = self._other_keys(step, snap)
+        self._about["build_behind"] = tuple(s.index for s in run)
         return self.messages.build_line("build_behind", words), self.hotkeys.get(step.item)
 
     # ------------------------------------------------------------ made at a building
@@ -629,6 +644,7 @@ class Coach:
         text = self.messages.reminder("build_prereq").format(
             building=self.messages.unit_name(missing), item=step.say
         )
+        self._about["build_prereq"] = (step.index,)
         return text, self.hotkeys.get(missing)
 
     def _money_taken(self, snap: Snapshot) -> Line | None:

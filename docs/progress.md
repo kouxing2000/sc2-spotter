@@ -3396,3 +3396,78 @@ Steven：“我现在没有时间测试，你能帮我想想，我们能不能�
 - 只在 Simple64、Easy、种子 1 上跑过；每个 build 扫一遍是第 5 步。
 - 模拟玩家替副驾做的只有补人口、补农民、闲农民、采气（remind 时听提醒再做，off 时自己做）；别的辅助技能不在 auto 时它不做（`not played` 里列出）。
 - `idle_banked` 有一部分是模拟玩家自己出兵慢造成的。
+
+## simtest 找到的副驾问题：五个都查了原因再改（2026-11-24）
+
+主会话转来，Steven："Yes, fix them"。每一个先在日志里找原因，再在副驾里改（不在模拟玩家里改；第 5 个按说的，原因在检测器）。毒爆虫变不出来归虫族会话，模拟玩家的毒爆虫代码没动。
+
+**1. 抢单位 `tug_of_war`（人族 7:22，一个死神 30 秒内被抢回 3 次）**
+- 原因：不是玩家。那几次 `human_override` 都是 signal B 的 `target_unit`，那几个 loop 里一个 `human_command` 都没有（loop 8666 到 10578，85 秒里 8 次）。kite 下的是攻击某一个敌人（例如 442.2 秒打工蜂 4318822403），那个敌人死了或者进了气矿看不见，死神自己找下一个目标，signal B 把“目标换了”当成玩家抢回。之后每次 3 秒（HUMAN_COOLDOWN）后 kite 又接管，看上去就是来回抢。冷却和 hold 都在起作用，问题在误判。
+- 改了（`copilot/intent/detector.py`）：
+  - 副驾攻击的目标已经死了或者看不见时，单位在攻击别的单位算游戏自己的（和“副驾下的是移动、单位却在攻击”一样不算抢回），也不重发，行为下一条指令照常。目标还在时换目标照旧算抢回。
+  - 改完重跑时又看到同样的误判，原因不同：kite 的攻击指令 SC2 回答 Success 却没执行（没有回声，目标还在，见 4 的最后一条），死神还在打原来的目标，6 loop 后 signal B 又算成抢回。现在 signal B 只拿游戏执行了的指令（有回声的）比；账本里还在等回声、或者已经算没回声 / 丢掉的，不比（`CommandLedger.unanswered`）。玩家的指令 signal A 都看得到（S3）。
+- 玩家的编队指令（集合时框住了副驾接管的单位）：这一局里那些都按 Steven 2026-11-22 的 "No, keep helping" 处理（`group_order_kept`，不算抢回，租约跑完后恢复你的指令），和这次的抢单位无关。主会话转来的“编队指令应该把单位交给玩家”和那条决定相反，我没改，等 Steven 定。
+
+**2. 等气时气矿空着 `gas_wait_empty`（sloppy 4:54，攻城坦克等气，一个气矿 0/3）**
+- 原因：玩家 136–193 秒从一个气矿拉走了 3 个（当时气 190–284，够用），采气计划按规则不派回去，目标降成 0，原来的目标记在 `before`；196 秒气堆着、矿不够，计划自己又从另一个减了 1（规则内）。193 秒最后一次拉走，60 秒的 hold 到 253 秒结束，`before` 跟着 hold 一起丢了。280 秒坦克把气花光、开始等气，这时“气不够”只能一次加一个、15 秒一次，被拉走的那个气矿一直是 0。
+- Steven 的话“哪怕我把他拖走了，但是你发现气不够了，你就把他拖进去”没有时间限制，所以改了（`copilot/macro/auto_gas.py` 的 `_follow_you`）：你拉走以前的目标一直记着，气不够时一次补回（还是你下指令后 short_hold_s 5 秒以后）；hold 结束了也一样。气够时照旧不派回去。
+- `scenario gas_plan` 的虫族部分因此改了一个检查：它先拉走 2 个（气够，留着），hold 过了以后蟑螂等气。以前要求 1 → 2 → 3（`more_one_at_a_time`），现在两个一次回来 1 → 3（`your_take_off_back_when_short`）。没人拉走时一次加一个由单测 `test_gas_waiting_puts_one_back_at_a_time` 管。
+
+**3. 过时的 build 提示 `stale_line`（人族 4:09、4:45，虫族 4:12）**
+- 原因：语音队列。三次都是这一步已经算完成（开始造了）0.4–1.8 秒以后，那句话才从队列里念出来：“下一步：重工厂科技挂件”（247.5 秒开始造，249.3 秒念）、“星港好了，造星港科技挂件”（284.5 / 285.1）、“下一步：升级巢穴”（252.3 / 252.7）。教练说的时候是对的，排在别的话后面等的时候过时了。（simtest 是快速模式，语音按墙钟等，游戏时间走得快，所以更容易碰到；realtime 里一句话念 2–4 秒，也会碰到。）
+- 改了：`Speaker.say` 多一个 `still`（一个检查），`Voice.pump` 在一句排着的话要开始念之前问一次，不成立就丢掉（outcome `stale`）。教练的 `Reminder` 多了 `steps`（这句话说的 build 步骤：build_next 那一串、build_behind、build_prereq；“X 造好后…”和“X 好了…”是那一步；不参与相等比较）；`Coach.still_true` 在这些步骤都已经开始或完成时返回 False。不排队、马上念的话不问。
+
+**4. 没回声的指令 `missing`（auto_worker：人族 4:43、神族 0:41；kite：sloppy 4:01）**
+- 原因：
+  - 人族 4:43：auto_worker 在 loop 6324 让轨道司令部造 SCV，模拟玩家在同一个 game loop 6324 给另一个指挥中心下了升轨道（`UPGRADETOORBITAL`，150 矿）。玩家的先扣了钱，SC2 对副驾的回答还是 Success，但没执行，所以没有回声，也没有错误。
+  - 神族 0:41：一样，loop 906 造探机，同一个 loop 玩家造了吸收器。
+  - kite 4:01：攻击的目标在那一刻死了（6 loop 后 signal B 也因为 `target_unit` 误判了一次，见 1）。
+- 两个行为本来就会再下：auto_worker 按基地的指令数工人，没执行的不算，1.96 秒和 4.82 秒后又下了（第二次在等钱）；auto_supply 的 `ORDER_SETTLE_S` 2 秒后不再把没出现的指令算作在路上。所以行为不用改。
+- 改了账本（`copilot/lease/ledger.py`）：窗口过了还没回声时，先看是不是知道原因的“被游戏丢掉”：
+  - `spent`：一个花钱的指令（造、建、研究、变形），同一批 game loop 里有你的花钱指令（你的先扣了钱）；
+  - `target_gone`：指令的目标单位那时已经死了或者看不见。
+  这两种记进 `dropped`（按原因、按行为），一个 `command_dropped` 事件，不算 `echoes_missing`，所以 simtest 的 `missing` 检测器和 `copilot runs` 的没回声都不再算它们。赛后摘要的 ledger 行后面加 `N dropped by the game`，下一行按原因和行为列出。`SPENDING`（花钱的能力）从 auto_supply 挪到账本里，两边共用。
+- **还没查清的**：kite 的攻击指令，目标还在（窗口过了还看得见），SC2 回答 Success（副驾已经记下 SC2 当场拒绝的，偏差 84，这些不在里面），却没执行，也没有回声。常常是几个单位在几个 loop 里攻击同一个目标（例如 4326424579，6 条）。不是 burnysc2 的 `prevent_double_actions`（和 sink 的检查一样）。还算“没回声”（kite），simtest 每局 2–7 条。猜：目标是这个单位打不到的（死神打空中单位、钻地的、看不见的），或者同一步给同一个单位发了两条；要看回放才知道。signal B 不再因为它误判（见 1）。
+
+**5. 该来的提醒没来 `reminder_missing`（sloppy 5:46，基地闲着 15 秒没有“补农民”）**
+- 原因：教练没错。指挥中心约 326.5 秒开始闲，教练 330.0 秒说了“补农民”（闲 3 秒就说），模拟玩家自己的“该说了”是闲 5 秒，即 331.5 秒；检测器只认“该说了”前 1 秒以后的话，所以没算上这一句。sloppy 那次故意不理，之后的“补农民”按退避要等更久。那时没卡人口（46/54），钱 1170。
+- 改了检测器（`scenarios/sim_detectors.py`，按主会话说的）：从需要开始（闲下来）以后说过就算；“该说了”以后 reminder_wait_s 还没说过才标。
+- 第一次重跑又标了一次（5:51），也是检测器：教练 312.3、325.6 秒说了“补农民”，之后按退避（冷却 10 秒、每次乘 2、每分钟有上限）到 353.0 秒才再说；模拟玩家 331.4 秒自己造了一个，工人目标闪了一下，它的“需要”在 331.9 秒重新开始，前面的两句就不算了。现在一个需要断开不到 3 秒（`NEED_GRACE_S`）还算同一个需要。
+
+166. **simtest 找到的五个问题**：
+  - signal B 不把“攻击的目标死了、单位打下一个”当成抢回，也不拿游戏没执行的指令比（设计第 5 节的 signal B 只比指令）；
+  - 采气计划在气不够时补回你拉走的农民，hold 过了也补（偏差 163 的补充）；
+  - 语音在排着的 build 提示念出来之前再查一次，过时的丢掉（设计第 8 节的队列只按时间丢）；
+  - 账本把“游戏收了没执行”的指令（你先花了钱、目标死了）单独记成 dropped，不算没回声（偏差 84 的补充）；
+  - simtest 的 reminder_missing 从需要开始算，需要断开一会儿还算同一个。
+  没有新的配置项。
+
+**改之前和改之后的标记**（同样的四局 simtest：careful、Easy、种子 1、8 游戏分钟；之前是 127ef5d，之后是这次提交的代码）
+
+| 局 | 之前 | 之后 |
+| --- | --- | --- |
+| 人族 tvtstd 对虫族 | 4:43 `missing`（auto_worker）；7:22 `tug_of_war` | 5:10 `missing`（kite 1 条）。auto_worker 那条记成 dropped（spent 1） |
+| 神族 blink 对虫族 | 0:41 `missing`（auto_worker）；7:22 `idle_banked` | 7:27 `idle_banked`（模拟玩家自己出兵慢）。auto_worker 那条记成 dropped（spent 1） |
+| 虫族 pool 对人族 | 0:25 `supply_blocked` | 0:25 `supply_blocked`（已知的开局），7:25 赢了 |
+| 人族 sloppy，补人口和补农民在 remind | 3:52 `idle_banked`；4:01 `missing`（kite）；5:46 `reminder_missing` | 4:00 `idle_banked`；4:00 `missing`（kite 1 条）；4:32 `missing`（kite 6 条） |
+
+另外，之前别的局里的 `stale_line`（3 次）和 `gas_wait_empty`（1 次）这次都没有出现（这四局里本来就不一定会碰到，靠的是上面的单测）。
+
+kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17 条；signal B 的抢回人族 careful 19 → 1 次，sloppy 3 → 2 次。原因：以前 kite 的第一条没执行的攻击之后，signal B 就把单位“抢回”，kite 停 3 秒；现在 kite 留着单位，接着发攻击，游戏接着不执行。kite 往后撤的移动指令都有回声，所以放风筝本身照常。这些攻击为什么不执行还没查清（上面第 4 条最后一段），是下一步。
+
+**检查**
+- 单测（每个都在旧代码上失败过）：
+  - `tests/test_intent.py`：目标死了或看不见时打下一个不算抢回；没执行的指令不拿来比；目标还在时换目标照旧算；
+  - `tests/test_gas_plan.py`：气够时拉走两个、hold 过了、气不够时两个一次回来；
+  - `tests/test_voice.py`：排着的话不成立时丢掉（`stale`），马上念的不问；`tests/test_coach_makers.py`：build 的话带上步骤，开始以后（包括“好了”那句）不成立；
+  - `tests/test_ledger.py`：同一 loop 你花了钱、目标死了，记成 dropped，按原因和行为；没人解释的移动还是没回声；你的不花钱的指令、很久以后的花钱指令不算；
+  - `tests/test_simtest.py`：提醒在玩家自己的“该说了”之前说的也算；更早一个需要的话不算；需要断开不到 3 秒还是同一个；
+  - `tests/test_gas_plan_scenario.py`：虫族部分的新检查。
+- 游戏里（都在最后的代码上，每个都在 3 分钟内）：四局 simtest 都跑完没有错误（墙钟 99、103、95、90 秒）；`scenario coach_steps` PASS（33 秒）；`scenario drain` 人族、虫族、神族 PASS（28、29、29 秒）；`scenario gas_plan` 虫族、人族 PASS（100 秒，虫族 123.8 秒两个一次回来、拉走后 5.2 秒补回）；快速 autotest 每个种族一局 PASS，refused 0、缺回声 0（人族 55 秒、虫族 60 秒、神族 41 秒墙钟）。
+- 第一轮重跑时 `gas_plan` 虫族失败过一次（`more_one_at_a_time`），原因见上面第 2 条，改了检查以后 PASS。
+- ruff、mypy 通过；pytest 1140 个，34 秒。
+
+**已知问题 / 还没做的**
+- kite 的攻击 SC2 回答 Success 却不执行（上面第 4 条最后一段），要看回放（例如人族 careful 那局 5:09 的死神，`runs/simtest-terran-*` 里最新的 careful 那局）。
+- 编队指令把副驾接管的单位交给玩家：和 Steven 的 "No, keep helping" 相反，没改。
+- `copilot/telemetry/summary.py` 又改了一点（ledger 那行的 dropped），`copilot/lease/ledger.py` 的 `begin_frame` 多了两个参数（有默认值）。

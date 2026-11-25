@@ -7,7 +7,7 @@ from typing import Any
 
 from fakes import config
 
-from scenarios.gas_plan import Results, refill_ok, terran_checks
+from scenarios.gas_plan import Results, refill_ok, terran_checks, your_take_off_back
 
 GAS = config().macro.auto_gas
 
@@ -44,3 +44,12 @@ def test_the_terran_part_reaches_0_or_stops_where_minerals_are_not_short() -> No
     # one at a time, spaced
     r.down_at = [103.2, 105.0]
     assert not terran_checks(r, GAS)["steady"]
+
+
+def test_the_zerg_part_puts_your_early_take_off_back_at_once() -> None:
+    """Deviation 166: gas short long after you took two off: back to 3 in one change."""
+    r = Results(roach_at=100.0, up_at=[130.0], up_to=[3])
+    assert your_take_off_back(r)
+    assert not your_take_off_back(Results(roach_at=100.0, up_at=[130.0, 145.0], up_to=[2, 3]))
+    assert not your_take_off_back(Results(roach_at=None, up_at=[130.0], up_to=[3]))
+    assert not your_take_off_back(Results(roach_at=100.0, up_at=[50.0], up_to=[3]))

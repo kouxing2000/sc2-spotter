@@ -17,7 +17,10 @@ tested without SC2 (tests/test_simtest.py).
   gas_wait_empty     something waits on gas for gas_wait_empty_s with a gas building emptied
                      (auto_gas on auto)
   reminder_missing   a remind-mode line the player waits for (supply, workers, idle workers)
-                     not said within reminder_wait_s
+                     not said since the need began, reminder_wait_s after it was due (a line
+                     said before the player's own "due" counts: the coach's worker_idle
+                     speaks after 3 s idle, the simulated player waits 5; 2026-11-24 sloppy
+                     run, a false mark at 5:46)
 """
 
 from __future__ import annotations
@@ -55,8 +58,8 @@ class Observation:
     gas_waiting: str | None = None  # what waits on gas (Coach.gas_wait)
     gas_empty: int = 0  # finished gas buildings with no worker
     gas_auto: bool = False  # auto_gas on auto
-    # remind mode: what the player waits to hear about (rule -> since when it should)
-    expected: dict[str, float] = field(default_factory=dict)
+    # remind mode: what the player waits to hear about (rule -> (need began, due))
+    expected: dict[str, tuple[float, float]] = field(default_factory=dict)
     said: list[str] = field(default_factory=list)  # every coach rule spoken this step
 
 
@@ -76,7 +79,7 @@ class Detectors:
         self._gas_since: float | None = None
         self._gas_marked = False
         self._heard: dict[str, float] = {}  # rule -> when it was last said
-        self._expected_marked: set[tuple[str, float]] = set()
+        self._expected_marked: set[tuple[str, float]] = set()  # (rule, need began)
         self._last_mark: dict[str, float] = {}
         self.marks = 0
 
@@ -201,14 +204,14 @@ class Detectors:
 
     def _reminders(self, o: Observation) -> list[tuple[str, str]]:
         out = []
-        for rule, since in o.expected.items():
+        for rule, (began, due) in o.expected.items():
             heard = self._heard.get(rule)
-            if heard is not None and heard >= since - 1.0:
-                continue  # said (or said just before)
-            key = (rule, since)
-            if o.t - since >= self.cfg.reminder_wait_s and key not in self._expected_marked:
+            if heard is not None and heard >= began - 1.0:
+                continue  # said since the need began (or just before)
+            key = (rule, began)
+            if o.t - due >= self.cfg.reminder_wait_s and key not in self._expected_marked:
                 self._expected_marked.add(key)
                 out.append(
-                    ("reminder_missing", f"no {rule} line {o.t - since:.0f} s after it was due")
+                    ("reminder_missing", f"no {rule} line {o.t - due:.0f} s after it was due")
                 )
         return out

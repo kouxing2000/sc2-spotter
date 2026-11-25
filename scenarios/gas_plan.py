@@ -9,8 +9,10 @@ macro on auto, the coach into a fake voice. `--race` for one part:
            -> the human takes 2 off while nothing waits on gas: they stay off, past the
               human_hold_s too
            -> more: a roach warren (debug), the army mix roaches; the human morphs a roach
-              whenever there is gas for one, so roaches wait on gas: one drone back each
-              min_change_s, up to 3
+              whenever there is gas for one, so roaches wait on gas: the two the human took
+              off come back at once, to 3 (gas short puts your take-off back, also after
+              the hold; deviation 166. One more each min_change_s when nothing was taken
+              off: tests/test_gas_plan.py)
            -> the human takes 2 off while gas is clearly short (PULL_SHARE of the window):
               put back after short_hold_s
            -> fewer: no more roaches; the human spends the minerals on zerglings and queens
@@ -86,6 +88,7 @@ class Results:
     zero_at: float | None = None
     roach_at: float | None = None  # the roach phase began
     up_at: list[float] = field(default_factory=list)  # each rise in the plan's target
+    up_to: list[int] = field(default_factory=list)  # the target after each rise
     roaches: int = 0
     lings: int = 0  # zerglings the human made (minerals short while the bank piles up)
     queens: int = 0  # and queens
@@ -180,6 +183,7 @@ class GasPlanScenario:
                 r.down_at.append(round(t, 1))
             elif target > self._last_target:
                 r.up_at.append(round(t, 1))
+                r.up_to.append(target)
         self._last_target = target
         if t >= self._next_sample:
             self._next_sample = t + SAMPLE_S
@@ -344,10 +348,19 @@ def zerg_checks(r: Results, g: AutoGasConfig) -> dict[str, bool]:
         "fewer_after_a_full_window": bool(drops)
         and r.piled_at is not None
         and drops[0] - r.piled_at >= g.watch_s - 2.0,
-        "more_one_at_a_time": len(r.up_at) >= 2,  # 1 -> 2 -> 3
+        "your_take_off_back_when_short": your_take_off_back(r),  # 1 -> 3
         "steady": _spaced(drops, g.min_change_s) and _spaced(r.up_at, g.min_change_s),
         "your_take_off_put_back": refill_ok(r, g),
     }
+
+
+def your_take_off_back(r: Results) -> bool:
+    """Roaches wait on gas long after the human's early take-off (its hold over): the first
+    rise after the roach warren puts both back at once, to 3 (deviation 166)."""
+    if r.roach_at is None:
+        return False
+    rises = [n for at, n in zip(r.up_at, r.up_to, strict=False) if at >= r.roach_at]
+    return bool(rises) and rises[0] == 3
 
 
 def refill_ok(r: Results, g: AutoGasConfig) -> bool:
@@ -426,6 +439,7 @@ def _one(cfg: Config, race: str) -> str:
         "zero_at",
         "roach_at",
         "up_at",
+        "up_to",
         "roaches",
         "lings",
         "queens",

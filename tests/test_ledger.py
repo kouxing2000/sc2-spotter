@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from fakes import SMART, FakeSink, echo_of, observed
+from sc2.ids.ability_id import AbilityId
 
 from copilot.lease.ledger import PRUNE_SLACK_LOOPS, CommandLedger
 from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, Command
 
 MOVE = Command.move_to((40.0, 30.0))
+COMMANDCENTERTRAIN_SCV = AbilityId.COMMANDCENTERTRAIN_SCV.value
+UPGRADETOORBITAL = AbilityId.UPGRADETOORBITAL_ORBITALCOMMAND.value
 
 
 def make(leased: set[int] | None = None, match_loops: int = 8) -> tuple[CommandLedger, FakeSink]:
@@ -133,3 +136,38 @@ def test_never_echoed_records_are_pruned_and_counted() -> None:
     ledger.begin_frame(100 + 8 + PRUNE_SLACK_LOOPS + 1)
     assert ledger.stats.echoes_missing == 1
     assert ledger.split(echo_of(1, MOVE, 100)) == ({1}, set())
+
+
+def test_an_order_the_game_dropped_is_not_missing() -> None:
+    """simtest 2026-11-24 (deviation 166): SC2 takes an order (Success, no error) and does not
+    carry it out, so no echo comes: auto_worker's SCV in the same game loop as your orbital
+    upgrade (your order took the money), kite's attack on a drone that just died. Counted
+    as dropped, by reason and behavior; a move nobody explains is still missing."""
+    events: list[tuple[str, dict[str, object]]] = []
+    sink = FakeSink()
+    ledger = CommandLedger(sink, {1, 2, 3}.__contains__, 8, lambda k, **f: events.append((k, f)))
+    scv = Command(COMMANDCENTERTRAIN_SCV)
+    ledger.issue(1, scv, 6324, 10, behavior="auto_worker")
+    ledger.issue(2, Command(ATTACK_ATTACK, target_tag=700), 6324, 10, behavior="kite")
+    ledger.issue(3, MOVE, 6324, 10, behavior="kite")
+    orbital = observed(6324, UPGRADETOORBITAL, [9])  # yours, on the other command center
+    assert ledger.split(orbital) == ({9}, set())
+    ledger.begin_frame(6326, positions={1: (30.0, 30.0)}, dead=[700])
+    ledger.begin_frame(6324 + 8 + PRUNE_SLACK_LOOPS + 1, positions={1: (30.0, 30.0)})
+    stats = ledger.stats
+    assert stats.dropped == {"spent": 1, "target_gone": 1}
+    assert stats.dropped_by_behavior == {"auto_worker": 1, "kite": 1}
+    assert stats.echoes_missing == 1 and stats.missing_by_behavior == {"kite": 1}  # the move
+    reasons = [f["reason"] for k, f in events if k == "command_dropped"]
+    assert reasons == ["spent", "target_gone"]
+    d = stats.as_dict()
+    assert d["dropped"] == {"spent": 1, "target_gone": 1} and d["echoes_missing"] == 1
+
+
+def test_a_spending_order_with_nothing_of_yours_then_is_still_missing() -> None:
+    ledger, _ = make()
+    ledger.issue(1, Command(COMMANDCENTERTRAIN_SCV), 100, 10, behavior="auto_worker")
+    ledger.split(observed(100, MOVE_MOVE, [9], (5.0, 5.0)))  # yours, but spends nothing
+    ledger.split(observed(140, UPGRADETOORBITAL, [9]))  # spends, but long after
+    ledger.begin_frame(100 + 8 + PRUNE_SLACK_LOOPS + 1, positions={1: (30.0, 30.0)})
+    assert ledger.stats.dropped == {} and ledger.stats.echoes_missing == 1

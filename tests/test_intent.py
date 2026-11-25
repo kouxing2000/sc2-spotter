@@ -104,8 +104,30 @@ def test_signal_b_target_unit_changed() -> None:
     attack = Command(ATTACK_ATTACK, target_tag=700)
     same = unit(1, orders=[order(ATTACK_ATTACK, target=700)])
     other = unit(1, orders=[order(ATTACK_ATTACK, target=701)])
-    assert detector.detect(snapshot([same], step=20), {1: lease(1, attack)}).tags == set()
-    assert detector.detect(snapshot([other], step=20), {1: lease(1, attack)}).tags == {1}
+    enemies = [unit(700, "DRONE", pos=(42.0, 30.0)), unit(701, "DRONE", pos=(43.0, 30.0))]
+    snap = snapshot([same], enemies=enemies, step=20)
+    assert detector.detect(snap, {1: lease(1, attack)}).tags == set()
+    snap = snapshot([other], enemies=enemies, step=20)
+    assert detector.detect(snap, {1: lease(1, attack)}).tags == {1}
+
+
+def test_signal_b_the_next_target_after_the_bots_target_died_is_the_games() -> None:
+    """simtest 2026-11-24 (deviation 166): kite attacked a drone, the drone died (or went into
+    its extractor) and the reaper auto-acquired the next one; no human command was observed,
+    yet signal B took the lease back 8 times in 85 s (a tug of war)."""
+    detector, _ = make()
+    attack = Command(ATTACK_ATTACK, target_tag=700)
+    reaper = unit(1, "REAPER", orders=[order(ATTACK_ATTACK, target=701)])
+    next_one = [unit(701, "DRONE", pos=(43.0, 30.0))]
+    for snap in (
+        snapshot([reaper], enemies=next_one, step=20),  # 700 out of sight
+        snapshot([reaper], enemies=next_one, step=20, dead=[700]),  # 700 died
+    ):
+        result = detector.detect(snap, {1: lease(1, attack)})
+        assert result.tags == set() and result.stalled == set()
+    moving = unit(1, "REAPER", orders=[order(MOVE_MOVE, (60.0, 60.0))])  # not an attack: human
+    result = detector.detect(snapshot([moving], enemies=next_one, step=20), {1: lease(1, attack)})
+    assert result.tags == {1}
 
 
 def test_signal_b_idle_is_not_a_take_back_but_short_of_target_is_stalled() -> None:
@@ -171,3 +193,29 @@ def test_unleased_order_changes_when_enabled_skip_bot_echoes() -> None:
     )
     result = detector.detect(snap, {})
     assert result.tags == {1} and result.sources == {1: SIGNAL_B}
+
+
+def test_signal_b_skips_a_bot_command_the_game_never_carried_out() -> None:
+    """simtest 2026-11-24 (deviation 166): kite's attack was answered Success and never
+    carried out (no echo); the reaper kept attacking its old target and signal B took the
+    lease back 6 loops later. Not echoed (waited for, or gone missing): not compared."""
+    detector, ledger = make()
+    attack = Command(ATTACK_ATTACK, target_tag=700)
+    issued = ledger.issue(1, attack, 100, 5, behavior="kite")
+    assert issued is not None
+    held = lease(1, None)
+    held.last_issued = issued
+    old = unit(1, "REAPER", orders=[order(ATTACK_ATTACK, target=701)])
+    enemies = [unit(700, "ZERGLING", pos=(42.0, 30.0)), unit(701, "ZERGLING", pos=(43.0, 30.0))]
+    snap = snapshot([old], enemies=enemies, step=9, loop=110)
+    assert detector.detect(snap, {1: held}).tags == set()  # still waited for
+    ledger.begin_frame(140, positions={700: (42.0, 30.0), 701: (43.0, 30.0)})  # gone missing
+    assert ledger.stats.echoes_missing == 1
+    snap = snapshot([old], enemies=enemies, step=20, loop=140)
+    assert detector.detect(snap, {1: held}).tags == set()
+    echoed = ledger.issue(1, attack, 150, 21, behavior="kite")  # this one echoes
+    assert echoed is not None
+    ledger.split(observed(150, ATTACK_ATTACK, [1], target=700))
+    held.last_issued = echoed
+    snap = snapshot([old], enemies=enemies, step=30, loop=170)
+    assert detector.detect(snap, {1: held}).tags == {1}  # carried out, then changed: B

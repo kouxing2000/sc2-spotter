@@ -38,7 +38,9 @@ PLAN_S over the last `watch_s`:
     the build's due step, or a gas unit of the army mix a finished producer could make, that
     the minerals would pay for and the gas would not): one worker more (up to workers_per_gas
     a gas building); a gas building you took workers off is filled again first, at once,
-    `short_hold_s` after your order (rule 4 holds the worker itself for min_human_quiet_ms)
+    `short_hold_s` after your order (rule 4 holds the worker itself for min_human_quiet_ms),
+    however long ago that was (simtest 2026-11-24: pulled at 3:13, the 60 s hold over, gas
+    short at 4:40 and only one a min_change_s came back; deviation 166)
   - piling up: the bank stayed at `bank_high` or more all that time, was not spent, nothing
     waited, and minerals are short (below `minerals_short`): one worker less, the one on the
     emptiest gas building; it goes to the minerals of its base (the overfill path). Not while
@@ -314,20 +316,22 @@ class AutoGas(MacroBase):
     ) -> None:
         """A gas building you took workers off: while gas is not short, set to what you left on
         it for as long as you hold it (each plan: SC2's count may still have the one you took);
-        gas short, back to what it had, short_hold_s after your order. One you put a worker on
-        keeps at least that many."""
+        gas short, back to what it had, short_hold_s after your order, also once the hold is
+        over (what it had is kept until then). One you put a worker on keeps at least that
+        many."""
         since = snap.loop - self.plan_loops
         for gas in sites:
             tag = gas.tag
-            if tag in self.held_until:
-                if not short:
-                    self.before.setdefault(tag, self.target[tag])
-                    self.target[tag] = min(self.target[tag], count[tag])
-                elif snap.loop - self.took_at.get(tag, snap.loop) >= self.short_hold_loops:
-                    self.target[tag] = max(self.target[tag], self.before.pop(tag, 0))
+            if tag in self.held_until and not short:
+                self.before.setdefault(tag, self.target[tag])
+                self.target[tag] = min(self.target[tag], count[tag])
+            took = self.took_at.get(tag, snap.loop)
+            if short and tag in self.before and snap.loop - took >= self.short_hold_loops:
+                self.target[tag] = max(self.target[tag], self.before.pop(tag))
             if self.put_at.get(tag, -1) >= since:
                 self.target[tag] = max(self.target[tag], min(count[tag], self.cap(gas)))
-        self.before = {t: n for t, n in self.before.items() if t in self.held_until}
+        alive = {g.tag for g in sites}
+        self.before = {t: n for t, n in self.before.items() if t in alive}
 
     def _up(self, sites: list[UnitView], caps: dict[int, int]) -> bool:
         """One worker more, on the fullest gas building not full (one is filled before the

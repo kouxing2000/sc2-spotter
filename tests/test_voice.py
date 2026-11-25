@@ -166,3 +166,28 @@ def test_popen_error_loses_only_that_line() -> None:
     assert not voice.say("a", rule="r") and voice.errors == 1
     assert voice.drain_outcomes() == [Outcome("r", "a", False, "error")]
     assert not voice.speaking()
+
+
+def test_a_waiting_line_no_longer_true_is_dropped_when_it_could_start() -> None:
+    """simtest 2026-11-24 (deviation 166): the lair's next line waited behind another line and
+    was said 0.4 s after you started the lair. A line with `still` is asked again just before
+    it starts from the queue."""
+    voice, procs, clock = make_voice(min_gap_s=1.0)
+    true = {"lair": True, "pool": True}
+    voice.say("long line", priority=95)
+    voice.say("next: lair", rule="build_next", still=lambda: true["lair"])
+    voice.say("behind: pool", rule="build_behind", still=lambda: true["pool"])
+    true["lair"] = False  # you started the lair while they waited
+    voice.pump()  # still playing: nothing asked, nothing dropped
+    assert voice.waiting() == ["next: lair", "behind: pool"]
+    finish(procs)
+    clock.now += 2.0
+    voice.pump()
+    assert spoken(procs) == ["long line", "behind: pool"] and voice.waiting() == []
+    whys = [(o.text, o.why) for o in voice.drain_outcomes() if not o.spoken]
+    assert whys == [("next: lair", "stale")]
+    clock.now += 2.0
+    finish(procs)
+    # nothing playing, nothing waiting: a new line starts at once (it is fresh, not asked)
+    assert voice.say("next: x", rule="build_next", still=lambda: False) is True
+    assert spoken(procs)[-1] == "next: x"

@@ -19,6 +19,15 @@ Commands that never echo, and are not counted as missing (Steven's game 2026-11-
   lease (`last_issued`), never waited for.
 - refused by the game: `note_errors` takes the observation's action errors (not enough
   energy, cooldown, cannot place...) and drops the matching record (`game_errors`).
+- dropped by the game (simtest 2026-11-24, deviation 166): SC2 took the order (Success, no
+  error) but did not carry it out, so no echo comes. Known when the window ends:
+    spent        a spending order (train, build, research, morph) and one of the human's in
+                 the same game loops: the human's took the money first (auto_worker's SCV
+                 against your orbital upgrade, the probe against your assimilator)
+    target_gone  an order on a unit that died, or is out of sight, by then (kite's attack on a
+                 drone that just died)
+  Counted in `dropped` by reason and behavior, with a `command_dropped` event; the behaviors
+  see the order is not there and try again (auto_worker, auto_supply's ORDER_SETTLE_S).
 What is left after the match window is `echoes_missing`, with a `echo_missing` event naming
 the behavior and ability, so a game's events say whose commands went missing.
 """
@@ -29,6 +38,8 @@ from collections import Counter, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+from sc2.ids.ability_id import AbilityId
 
 from copilot.lease.models import Command, GroupAction, IssuedCommand
 from copilot.snapshot import ObservedCommand, ObservedError, ObservedToggle, Point, distance
@@ -51,11 +62,23 @@ EventSink = Callable[..., None]
 
 # The last commands sent, for a `!bug` mark's state (telemetry.mark_commands)
 RECENT_COMMANDS = 20
+# Records that went missing or were dropped, kept for `unanswered` (signal B)
+LOST_KEPT = 64
 
 # What a sink's send returns besides True (sent) and False (failed): not sent, because the unit
 # already has this order (burnysc2 would drop it: no echo comes).
 SAME_ORDER: Literal["same_order"] = "same_order"
 SendResult = bool | Literal["same_order"]
+
+# Orders that cost money (rule 3: burnysc2's names): build, train (warp-ins and larva too),
+# research, upgrade-to and morph. auto_supply's money hold and the ledger's "spent" drops.
+SPENDING = frozenset(
+    a.value
+    for a in AbilityId
+    if any(k in a.name for k in ("BUILD_", "TRAIN_", "RESEARCH_", "UPGRADETO", "MORPH"))
+)
+DROP_SPENT = "spent"
+DROP_TARGET_GONE = "target_gone"
 
 
 class CommandSink(Protocol):
@@ -79,6 +102,8 @@ class LedgerStats:
     errors_by_behavior: Counter[str] = field(default_factory=Counter)
     missing_by_behavior: Counter[str] = field(default_factory=Counter)
     errors_unmatched: int = 0  # game errors for no pending record (the human's, repeats)
+    dropped: Counter[str] = field(default_factory=Counter)  # taken, not carried out: by reason
+    dropped_by_behavior: Counter[str] = field(default_factory=Counter)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -92,6 +117,8 @@ class LedgerStats:
             "game_errors": dict(sorted(self.game_errors.items())),
             "errors_by_behavior": dict(sorted(self.errors_by_behavior.items())),
             "errors_unmatched": self.errors_unmatched,
+            "dropped": dict(sorted(self.dropped.items())),
+            "dropped_by_behavior": dict(sorted(self.dropped_by_behavior.items())),
             "retagged_targets": self.retagged,
             "echo_loop_delta": {str(k): v for k, v in sorted(self.echo_loop_delta.items())},
         }
@@ -116,14 +143,43 @@ class CommandLedger:
         self._on_event = on_event
         self._pending: list[IssuedCommand] = []
         self._blocked: set[int] = set()
+        self._spent: deque[int] = deque()  # game loops of the human's spending orders
+        self._gone: dict[int, int] = {}  # unit tag -> loop it was seen dead
+        self._lost: deque[IssuedCommand] = deque(maxlen=LOST_KEPT)  # never carried out
         self.stats = LedgerStats()
         self.recent: deque[IssuedCommand] = deque(maxlen=keep_recent)  # sent, newest last
 
-    def begin_frame(self, loop: int) -> None:
+    def begin_frame(
+        self, loop: int, positions: Mapping[int, Point] | None = None, dead: Iterable[int] = ()
+    ) -> None:
+        """`positions` and `dead` (the snapshot's): what a dropped order's target became."""
         self._blocked.clear()
+        window = self.match_loops + PRUNE_SLACK_LOOPS
+        self._gone.update((tag, loop) for tag in dead)
+        self._gone = {t: at for t, at in self._gone.items() if loop - at <= 2 * window}
+        while self._spent and loop - self._spent[0] > 2 * window:
+            self._spent.popleft()
         keep = []
         for record in self._pending:
-            if loop - record.loop > self.match_loops + PRUNE_SLACK_LOOPS:
+            if loop - record.loop <= window:
+                keep.append(record)
+                continue
+            self._lost.append(record)
+            why = self._dropped(record, positions)
+            if why is not None:
+                self.stats.dropped[why] += 1
+                self.stats.dropped_by_behavior[record.behavior or "?"] += 1
+                self._on_event(
+                    "command_dropped",
+                    loop=loop,
+                    sent_loop=record.loop,
+                    tag=record.tag,
+                    behavior=record.behavior,
+                    ability=record.command.ability_id,
+                    target_tag=record.command.target_tag,
+                    reason=why,
+                )
+            else:
                 self.stats.echoes_missing += 1
                 self.stats.missing_by_behavior[record.behavior or "?"] += 1
                 self._on_event(
@@ -137,9 +193,28 @@ class CommandLedger:
                     target_point=record.command.target_point,
                     queue=record.command.queue,
                 )
-            else:
-                keep.append(record)
         self._pending = keep
+
+    def unanswered(self, issued: IssuedCommand) -> bool:
+        """This command of the bot's has not echoed: still waited for, or gone missing or
+        dropped. The game has not carried it out (as far as the ledger knows), so the unit's
+        order is not measured against it (signal B; deviation 166).
+        """
+        return any(r is issued for r in self._pending) or any(r is issued for r in self._lost)
+
+    def _dropped(self, record: IssuedCommand, positions: Mapping[int, Point] | None) -> str | None:
+        """Why the game took this order without carrying it out, when that is known."""
+        cmd = record.command
+        if cmd.ability_id in SPENDING and any(
+            0 <= at - record.loop <= self.match_loops for at in self._spent
+        ):
+            return DROP_SPENT
+        target = cmd.target_tag
+        if target is not None and (
+            target in self._gone or (positions is not None and target not in positions)
+        ):
+            return DROP_TARGET_GONE
+        return None
 
     def note_errors(self, errors: Iterable[ObservedError], loop: int) -> None:
         """The game refused these commands: drop the matching records (oldest first), so they
@@ -246,6 +321,8 @@ class CommandLedger:
                 echo.add(tag)
                 self.stats.echoes += 1
                 self.stats.echo_loop_delta[observed.game_loop - record.loop] += 1
+        if human and observed.ability_id in SPENDING:
+            self._spent.append(observed.game_loop)  # the human spent then (DROP_SPENT)
         return human, echo
 
     def split_toggle(self, observed: ObservedToggle) -> tuple[set[int], set[int]]:

@@ -309,10 +309,21 @@ def format_summary(summary: dict[str, Any]) -> str:
         )
     ledger = summary.get("ledger")
     if ledger:
+        dropped = ledger.get("dropped") or {}
         lines.append(
             f"  ledger: {ledger['issued']} sent, {ledger['echoes']} echoes, "
             f"{ledger['echoes_missing']} never echoed, {ledger['refused']} refused"
+            + (f", {sum(dropped.values())} dropped by the game" if dropped else "")
         )
+        if dropped:  # taken, not carried out: you spent first, the target died (deviation 166)
+            whose = ledger.get("dropped_by_behavior") or {}
+            lines.append(
+                "    dropped: "
+                + ", ".join(f"{k} {v}" for k, v in sorted(dropped.items()))
+                + " ("
+                + ", ".join(f"{k} {v}" for k, v in sorted(whose.items()))
+                + ")"
+            )
         # whose went missing, and what the game refused (deviation 84)
         missing = ledger.get("missing_by_behavior") or {}
         if missing:

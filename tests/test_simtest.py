@@ -136,12 +136,27 @@ def test_gas_waiting_with_a_gas_building_emptied() -> None:
 
 def test_a_reminder_the_player_waited_for_that_never_came() -> None:
     d = detectors(reminder_wait_s=15.0)
-    waiting = [Observation(t=t, expected={"supply_soon": 0.0}) for t in range(20)]
+    waiting = [Observation(t=t, expected={"supply_soon": (0.0, 0.0)}) for t in range(20)]
     assert [m[0] for m in run(d, waiting)] == ["reminder_missing"]
     d = detectors(reminder_wait_s=15.0)
-    said = [Observation(t=2, said=["supply_blocked"], expected={"supply_soon": 0.0})]
-    said += [Observation(t=t, expected={"supply_soon": 0.0}) for t in range(3, 20)]
+    said = [Observation(t=2, said=["supply_blocked"], expected={"supply_soon": (0.0, 0.0)})]
+    said += [Observation(t=t, expected={"supply_soon": (0.0, 0.0)}) for t in range(3, 20)]
     assert run(d, said) == []  # supply_blocked answers it
+
+
+def test_a_reminder_said_before_the_players_own_due_time_counts() -> None:
+    """The sloppy run's 5:46 mark (2026-11-24): the command center idle from 326.5 s, the
+    coach's "补农民" at 330.0 (after 3 s idle), the player's own due time 331.5 (5 s idle):
+    the line answered it."""
+    d = detectors(reminder_wait_s=15.0)
+    need = (326.5, 331.5)
+    obs = [Observation(t=330.0, said=["worker_idle"], expected={"worker_idle": need})]
+    obs += [Observation(t=331.0 + t, expected={"worker_idle": need}) for t in range(20)]
+    assert run(d, obs) == []
+    d = detectors(reminder_wait_s=15.0)
+    old = [Observation(t=300.0, said=["worker_idle"])]  # an earlier need's line does not count
+    old += [Observation(t=331.0 + t, expected={"worker_idle": need}) for t in range(20)]
+    assert [m[0] for m in run(d, old)] == ["reminder_missing"]
 
 
 def test_marks_are_spaced_and_capped() -> None:
@@ -161,3 +176,19 @@ def test_a_unit_ordered_again_and_again_that_never_comes_is_left_alone() -> None
         assert not nc.ordered("ZERGLING", float(n))
         nc.seen("ZERGLING", n)
     assert not nc.paused("ZERGLING", 10.0)
+
+
+def test_a_need_gone_for_a_moment_is_the_same_need() -> None:
+    """The sloppy run's 5:51 mark (2026-11-24): the worker target flickered as the player
+    trained one; the need restarted, so the coach's lines earlier in its streak did not
+    count. Gone less than NEED_GRACE_S: the same need, from when it began."""
+    from scenarios.simtest import NEED_GRACE_S, SimPlayer
+
+    player = SimPlayer(load_simtest(), "sloppy", 1, 480.0)
+    assert player._need("expect:workers", 300.0, True) == 300.0
+    assert player._need("expect:workers", 331.4, False) is None  # a moment: kept
+    assert player._need("expect:workers", 331.9, True) == 300.0
+    player._need("expect:workers", 340.0, False)
+    player._need("expect:workers", 340.0 + NEED_GRACE_S, False)  # gone long enough: over
+    assert player._need("expect:workers", 345.0, True) == 345.0
+    assert player._need("expect:idle", 10.0, False) is None

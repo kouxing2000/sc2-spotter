@@ -18,6 +18,7 @@ import traceback
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, TypeVar, cast
 
 from copilot.coach.build_tracker import BuildOrder
@@ -329,7 +330,7 @@ class Copilot:
                 supply_used=snap.supply_used,
                 supply_cap=snap.supply_cap,
             )
-        self.ledger.begin_frame(snap.loop)
+        self.ledger.begin_frame(snap.loop, snap.positions, snap.dead)
         self.ledger.note_errors(snap.errors, snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)
@@ -424,8 +425,13 @@ class Copilot:
         supply = self.behaviors.get("auto_supply")
         self.coach.money_short = getattr(supply, "money_short", None)  # (occasion, item)
         for reminder in self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker")):
+            still = partial(self.coach.still_true, reminder) if reminder.steps else None
             self.speaker.say(
-                reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
+                reminder.text,
+                priority=reminder.priority,
+                rule=reminder.rule,
+                keys=reminder.keys,
+                still=still,
             )
             if reminder.rule == "build_next" and self.cfg.coach.chat_next:
                 line = chat_line(reminder.text, reminder.shown_keys or reminder.keys)

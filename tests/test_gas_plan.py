@@ -243,6 +243,26 @@ def test_gas_short_puts_your_worker_back_after_short_hold_s() -> None:
     assert len(gas_orders(game)) == 4  # then filled again
 
 
+def test_gas_short_long_after_you_took_them_off_puts_them_all_back_at_once() -> None:
+    """simtest 2026-11-24 (deviation 166): you took two off while gas was enough, the 60 s
+    hold ran out, and much later a Siege Tank waited on gas with the refinery at 1/3. Steven:
+    "哪怕我把他拖走了, 但是你发现气不够了, 你就把他拖进去": both back at once, not one a
+    min_change_s."""
+    game = filled()
+    auto = auto_gas(game)
+    for pulled in gas_orders(game)[:2]:
+        game.human.append(observed(game.loop - 1, GATHER, (pulled,), target=900))
+        game.own[pulled] = replace(game.own[pulled], orders=(OrderView(GATHER, target_tag=900),))
+    run(game, GAS.human_hold_s + 10.0)  # the hold is over
+    assert auto.target == {REFINERY: 1} and len(gas_orders(game)) == 3
+    auto.watch = watching("Siege Tank")
+    game.vespene = 10
+    changes = targets(game, 14.0)
+    assert auto.gas_short and [n for _, n in changes] == [1, 3]
+    run(game, 2.0)
+    assert len(gas_orders(game)) == 5  # both sent again
+
+
 def test_it_does_not_flap() -> None:
     """Waiting and piling up turn on and off each second: one change at most every
     min_change_s."""

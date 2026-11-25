@@ -9,6 +9,10 @@ and only polls the process. Rules of the queue (section 8):
   - urgent lines (on/off announcements) are above every rule (URGENT)
 Added: a waiting line older than `max_queue_age_s` is dropped, since it may no longer be true;
 a new line from a rule replaces that rule's waiting line. Muted: nothing plays, nothing waits.
+A line given `still` (a check) is asked again just before it starts from the queue, and dropped
+("stale") when it no longer holds: a build step's line waiting behind another while you
+started that step (simtest 2026-11-24: "下一步, 升级巢穴" said 0.4 s after the lair was
+started; deviation 166).
 
 Hotkeys (`keys`, e.g. "B B"; Steven, G3 game: "I cannot tell which build shortcut, it is too
 fast"): said after the words, each key on its own with a short pause, at `keys_rate`.
@@ -53,7 +57,8 @@ class Outcome:
     rule: str | None  # None: not a coach line (on/off announcements)
     text: str  # with the keys after a full-width comma, as said
     spoken: bool
-    why: str  # started | interrupting | queue_full | replaced | expired | muted | error | silent
+    # started | interrupting | queue_full | replaced | expired | stale | muted | error | silent
+    why: str
 
 
 class Speaker(Protocol):
@@ -67,6 +72,7 @@ class Speaker(Protocol):
         priority: int = 0,
         rule: str | None = None,
         keys: str | None = None,
+        still: Callable[[], bool] | None = None,
     ) -> bool: ...
 
     def pump(self) -> None: ...
@@ -92,6 +98,7 @@ class NullSpeaker:
         priority: int = 0,
         rule: str | None = None,
         keys: str | None = None,
+        still: Callable[[], bool] | None = None,
     ) -> bool:
         why = "muted" if self.muted else "silent"
         self._outcomes.append(Outcome(rule, full_text(text, keys), False, why))
@@ -124,6 +131,7 @@ class RecordingSpeaker(NullSpeaker):
         priority: int = 0,
         rule: str | None = None,
         keys: str | None = None,
+        still: Callable[[], bool] | None = None,
     ) -> bool:
         text = full_text(text, keys)
         if self.muted:
@@ -197,6 +205,7 @@ class _Line:
     queued_at: float
     seq: int
     keys: str | None = None
+    still: Callable[[], bool] | None = None  # asked before it starts from the queue
 
     @property
     def said(self) -> str:
@@ -240,13 +249,14 @@ class Voice:
         priority: int = 0,
         rule: str | None = None,
         keys: str | None = None,
+        still: Callable[[], bool] | None = None,
     ) -> bool:
         """Start `text` now, or queue it. False when it was refused or dropped right away."""
         if self.muted:
             self._drop(_Line(text, priority, rule, 0.0, 0, keys), "muted")
             return False
         now = self._clock()
-        line = _Line(text, URGENT if urgent else priority, rule, now, next(self._seq), keys)
+        line = _Line(text, URGENT if urgent else priority, rule, now, next(self._seq), keys, still)
         if self.speaking():
             current = self._playing.priority if self._playing is not None else 0
             if line.priority > current:
@@ -275,6 +285,15 @@ class Voice:
                 fresh.append(line)
         self._queue = fresh
         if not self._queue or self.speaking() or now - self._last < self.cfg.min_gap_s:
+            return
+        fresh = []
+        for line in self._queue:  # only now, when one could start: no longer true, dropped
+            if line.still is not None and not line.still():
+                self._drop(line, "stale")
+            else:
+                fresh.append(line)
+        self._queue = fresh
+        if not self._queue:
             return
         best = max(self._queue, key=lambda line: (line.priority, -line.seq))
         self._queue.remove(best)

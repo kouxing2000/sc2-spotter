@@ -50,9 +50,8 @@ from __future__ import annotations
 import math
 from collections import deque
 
-from sc2.ids.ability_id import AbilityId
-
 from copilot.config import AutoSupplyConfig, seconds_to_loops
+from copilot.lease.ledger import SPENDING
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
@@ -61,13 +60,8 @@ from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distanc
 ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
 RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
 MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
-# Orders that cost money (rule 3: burnysc2's names): build, train (warp-ins and larva too),
-# research, upgrade-to and morph abilities
-SPENDING = frozenset(
-    a.value
-    for a in AbilityId
-    if any(k in a.name for k in ("BUILD_", "TRAIN_", "RESEARCH_", "UPGRADETO", "MORPH"))
-)
+# SPENDING (now in copilot/lease/ledger.py, which also uses it): orders that cost money (rule 3:
+# burnysc2's names): build, train (warp-ins and larva too), research, upgrade-to and morph
 SPEND_SLACK_LOOPS = 4  # the human's order may show up a step before the money is seen gone
 
 
