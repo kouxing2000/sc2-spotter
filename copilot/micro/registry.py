@@ -56,9 +56,12 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
             work.field_rate_s,
             work.lookahead_moves,
         )
+        gas = next((b for b in macro if isinstance(b, AutoGas)), None)
         for behavior in macro:
             cast(MacroBase, behavior).budget = budget
             cast(MacroBase, behavior).bases = bases
+            if gas is not None:  # gas places counted as auto_gas plans them (deviation 163)
+                cast(MacroBase, behavior).gas_slots = gas.slots
             if isinstance(behavior, AutoSupply):  # its holds are for the supply building
                 budget.describe(behavior.id, race.supply_item, behavior.supply.min_minerals)
         behaviors += macro

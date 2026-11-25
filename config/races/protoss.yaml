@@ -41,6 +41,8 @@ hotkeys:
   ROBOTICSBAY: V B
   FLEETBEACON: V F
   PROBE: E
+  # gateway units: the same keys at a warp gate (warp in), unverified in game (待核实); the
+  # screen and the chat name the building: "[Gateway: S]", "[Warp Gate: S]"
   ZEALOT: Z
   STALKER: S
   SENTRY: E
@@ -59,7 +61,7 @@ hotkeys:
   CARRIER: C
   WARPGATERESEARCH: G      # at the cybernetics core
   CHARGE: C                # at the twilight council
-  BLINKTECH: B
+  BLINKTECH: B             # at the twilight council: "[Twilight Council: B]"
   ADEPTPIERCINGATTACK: G   # resonating glaives
 
 # ASCII names on screen; other units: the UnitTypeId name in title case

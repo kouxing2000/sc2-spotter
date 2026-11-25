@@ -4,7 +4,9 @@ API's game data, not typed in).
   creation: UnitTypeId name -> the exact ability that makes it (an SCV's build order, a
             barracks' train order, a CC's orbital morph), for "is one on the way?"
   research: UpgradeId name -> the exact ability that researches it
-  costs:    UnitTypeId name -> (minerals, vespene), for "can the cheapest unit be afforded?"
+  costs:    UnitTypeId name -> (minerals, vespene), for "can the cheapest unit be afforded?";
+            UpgradeId names too (auto_gas: the gas the build wants soon)
+  times:    UnitTypeId name -> game seconds to build or train it (auto_gas: army gas a second)
   requires: UnitTypeId name -> the building it requires (tech_requirement; None: none), and
   attached: UnitTypeId name -> needs an add-on on its maker (require_attached): what a build
             step needs first (copilot/coach/requirements.py)
@@ -60,6 +62,7 @@ class GameFacts:
     costs: Mapping[str, tuple[int, int]] = field(default_factory=dict)
     requires: Mapping[str, str | None] = field(default_factory=dict)
     attached: Mapping[str, bool] = field(default_factory=dict)
+    times: Mapping[str, float] = field(default_factory=dict)
 
 
 def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -> GameFacts:
@@ -69,6 +72,7 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
 
     creation: dict[str, int] = {}
     costs: dict[str, tuple[int, int]] = {}
+    times: dict[str, float] = {}
     requires: dict[str, str | None] = {}
     attached: dict[str, bool] = {}
     known = UnitTypeId._value2member_map_
@@ -86,11 +90,21 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
             creation[name] = ability.exact_id.value
         cost = bot.calculate_cost(type_id)
         costs[name] = (cost.minerals, cost.vespene)
+        if data.cost.time:  # game loops (22.4 a game second at faster)
+            times[name] = data.cost.time / 22.4
     research: dict[str, int] = {}
     for name in sorted(set(upgrades)):
         upgrade = bot.game_data.upgrades.get(UpgradeId[name].value)
         if upgrade is not None and upgrade.research_ability is not None:
             research[name] = upgrade.research_ability.exact_id.value
+        if upgrade is not None:
+            cost = bot.calculate_cost(UpgradeId[name])
+            costs[name] = (cost.minerals, cost.vespene)
     return GameFacts(
-        creation=creation, research=research, costs=costs, requires=requires, attached=attached
+        creation=creation,
+        research=research,
+        costs=costs,
+        requires=requires,
+        attached=attached,
+        times=times,
     )

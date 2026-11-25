@@ -13,6 +13,7 @@ The race's names (its worker, townhalls, supply building) come from its RaceProf
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
@@ -140,6 +141,9 @@ class MacroBase(BehaviorBase):
         # each base's minerals left and need (its own: SC2's ideal; build_behaviors shares one
         # with idle_worker.minerals_per_worker)
         self.bases = BaseMinerals(race.townhalls)
+        # how many workers a gas building is counted for: auto_gas's plan (build_behaviors
+        # gives every macro behavior auto_gas's `slots`); None: the game's ideal
+        self.gas_slots: Callable[[UnitView, Snapshot], int] | None = None
 
     def workers(self, snap: Snapshot) -> list[UnitView]:
         return [
@@ -154,6 +158,10 @@ class MacroBase(BehaviorBase):
         gas = {u.tag for u in snap.own.values() if u.type_name in self.race.gas_buildings}
         minerals = [u for u in units if u.order is None or u.order.target_tag not in gas]
         return minerals or units
+
+    def gas_count(self, gas: UnitView, snap: Snapshot) -> int:
+        """Workers this gas building is counted for (auto_worker's target, deviation 163)."""
+        return self.gas_slots(gas, snap) if self.gas_slots is not None else gas.ideal_harvesters
 
     def townhalls(self, snap: Snapshot) -> list[UnitView]:
         """Finished bases of the race (workers mine at them)."""

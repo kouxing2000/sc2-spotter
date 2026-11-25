@@ -75,6 +75,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.drain",
         "each race: a drained main says expand once, its extra walk to the new base as it ends",
     ),
+    "gas_plan": (
+        "scenarios.gas_plan",
+        "auto_gas by the build's gas: zerg ling speed then off, back, your take-off; terran bank",
+    ),
     "mineout": (
         "scenarios.mineout",
         "Terran, long: 3 fields mined out at 1/2/3 SCVs each: mining rates, SC2's ideal per field",

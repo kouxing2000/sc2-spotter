@@ -80,7 +80,7 @@ class AutoWorker(MacroBase):
                 need += self.bases.need_ahead(snap, u)  # what the drying bases will not free
                 reported += u.ideal_harvesters
             elif u.type_name in gas:
-                need += u.ideal_harvesters
+                need += self.gas_count(u, snap)  # auto_gas's plan: fewer when gas is plenty
                 reported += u.ideal_harvesters
         if reported > 0 or snap.mineral_fields:
             return min(c.max_workers, need)

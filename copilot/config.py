@@ -353,6 +353,28 @@ class AutoGasConfig(MacroBehaviorConfig):
     # A gas building just finished waits this long, so the SCV that built a refinery (it mines
     # it by itself) is counted (expand scenario 2026-11-23: 4 on one refinery without it).
     finished_grace_s: float = Field(default=1.0, ge=0.0)
+    # Steven, 2026-11-24 ("根据现在剩余气的情况, 你来决定安排多少个农民. 哪怕我把他拖走了, 但是
+    # 你发现气不够了, 你就把他拖进去", then "如果发现气矿总是不够用的, 就多拖; 如果发现气满了
+    # 用不了了, 就少拖"; deviation 163): watched over watch_s. Something waited on gas (the
+    # build's due step, a gas unit of the army mix, affordable in minerals) at least
+    # waiting_share of that time: one more on gas (a gas building you took workers off: back
+    # at once, short_hold_s after your order). The bank stayed at bank_high or more unspent,
+    # nothing waited, minerals below minerals_short: one less, unless the build's next
+    # window_s wants more than the bank minus margin (a hint). One change every min_change_s.
+    # Nothing to watch (no build step or army unit that costs gas): workers_per_gas, one less
+    # while it piles up, one more below bank_low. plan false: workers_per_gas always.
+    plan: bool = True
+    watch_s: float = Field(default=30.0, gt=0.0)
+    waiting_share: float = Field(default=0.3, gt=0.0, le=1.0)
+    bank_high: int = Field(default=200, ge=0)
+    bank_low: int = Field(default=150, ge=0)
+    minerals_short: int = Field(default=400, ge=0)
+    min_change_s: float = Field(default=15.0, ge=0.0)
+    short_hold_s: float = Field(default=5.0, ge=0.0)
+    window_s: float = Field(default=75.0, gt=0.0)  # the build hint
+    margin: int = Field(default=50, ge=0)
+    # the build's steps by supply: supply grows at the rate of the last minute, at least this
+    min_supply_rate: float = Field(default=0.1, ge=0.0)
 
 
 class MacroConfig(_Strict):
