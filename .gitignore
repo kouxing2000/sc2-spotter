@@ -10,6 +10,3 @@ __pycache__/
 TODO.md
 dist/
 .claude/settings.local.json
-# Steven's own pictures for the window (official art stays on his computer); the README is kept
-images/*
-!images/README.md

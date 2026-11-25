@@ -1,5 +1,5 @@
 """Pictures for the window (copilot/gui.py): official artwork Steven chooses and keeps in
-`images/` (git ignores it: Blizzard's images stay on his computer), and the StarCraft II app
+`images/` (committed with the repo, which is private: Steven, 2026-11-25), and the StarCraft II app
 icon read from his own install. No image library: PNG is read and written with zlib, scaled
 with numpy (both already here through burnysc2).
 
