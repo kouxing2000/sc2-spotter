@@ -8,7 +8,8 @@ macro on auto, the coach into a fake voice. `--race` for one part:
            comes: something to watch), a finished spawning pool (debug). 3 drones mine.
            -> the human takes 2 off while nothing waits on gas: they stay off, past the
               human_hold_s too
-           -> more: a roach warren (debug), the army mix roaches; the human morphs a roach
+           -> more: a roach warren and 8 more drones (debug: the roaches wait on gas, not on
+              minerals), the army mix roaches; the human morphs a roach
               whenever there is gas for one, so roaches wait on gas: the two the human took
               off come back at once, to 3 (gas short puts your take-off back, also after
               the hold; deviation 166. One more each min_change_s when nothing was taken
@@ -51,11 +52,12 @@ RACES = ("zerg", "terran")
 GAS_BUILD = {"zerg": AbilityId.ZERGBUILD_EXTRACTOR, "terran": AbilityId.TERRANBUILD_REFINERY}
 GATHER = {"zerg": AbilityId.HARVEST_GATHER_DRONE, "terran": AbilityId.HARVEST_GATHER_SCV}
 TERRAN_BANK_HIGH = 100  # terran: macro.auto_gas.bank_high for this test (bank_low 40)
-END_S = {"zerg": 360.0, "terran": 150.0}
+END_S = {"zerg": 380.0, "terran": 150.0}  # zerg: room for the third step off
 PULL_AFTER_S = 8.0  # zerg: the human takes 2 off this long after the drones are back at 3
 # zerg: and only while the copilot sees gas short in at least this share of its window, so
 # that it does not turn to "enough" right after (larva come and go: so does the waiting)
 PULL_SHARE = 0.6
+EXTRA_DRONES = 8  # zerg: added when the roach phase begins (minerals not the bottleneck)
 BARRACKS = 4  # terran: marines queued two deep at each keep the minerals short to the end
 SAMPLE_S = 1.0
 
@@ -85,6 +87,9 @@ class Results:
     early_refilled: bool = False  # zerg: put back while gas was enough (it should not be)
     piled_at: float | None = None  # the bank first at bank_high
     down_at: list[float] = field(default_factory=list)  # each drop in the plan's target
+    down_from: list[int] = field(default_factory=list)  # the target before each drop
+    down_to: list[int] = field(default_factory=list)  # and after it
+    ended_at: float | None = None  # the game time the scenario ended
     zero_at: float | None = None
     roach_at: float | None = None  # the roach phase began
     up_at: list[float] = field(default_factory=list)  # each rise in the plan's target
@@ -181,6 +186,8 @@ class GasPlanScenario:
         if target is not None and self._last_target is not None:
             if target < self._last_target:
                 r.down_at.append(round(t, 1))
+                r.down_from.append(self._last_target)
+                r.down_to.append(target)
             elif target > self._last_target:
                 r.up_at.append(round(t, 1))
                 r.up_to.append(target)
@@ -231,8 +238,15 @@ class GasPlanScenario:
             if t >= (r.early_pull_at or t) + hold + 5.0:  # past the hold: still 1
                 bot.copilot.coach.army = {"ROACH": 1.0}
                 near = bot.start_location.towards(bot.game_info.map_center, -6)
+                # more drones (and an overlord for them), so the roaches wait on gas, not on
+                # minerals: with 12 drones the minerals ran out first in 1 of 3 runs, nothing
+                # waited on gas, and the scenario never got to the pull (2026-11-25)
                 await bot.client.debug_create_unit(
-                    [(UnitTypeId.ROACHWARREN, 1, near, player(bot.player_id))]
+                    [
+                        (UnitTypeId.ROACHWARREN, 1, near, player(bot.player_id)),
+                        (UnitTypeId.DRONE, EXTRA_DRONES, bot.start_location, player(bot.player_id)),
+                        (UnitTypeId.OVERLORD, 1, bot.start_location, player(bot.player_id)),
+                    ]
                 )
                 r.roach_at = round(t, 1)
                 self.phase = "roach"
@@ -299,6 +313,7 @@ class GasPlanScenario:
         if self.finished:
             return
         self.finished = True
+        self.results.ended_at = round(bot.time, 1)
         bot.telemetry.emit("gas_plan_results", **asdict(self.results))
         await bot.client.leave()
 
@@ -338,13 +353,34 @@ def _pile_drops(r: Results) -> list[float]:
     return [t for t in r.down_at if t >= piled]  # the pile-up's (not following you)
 
 
+def fewer_one_at_a_time(r: Results, g: AutoGasConfig) -> bool:
+    """The pile-up's steps off, by the rule rather than the clock: at least two, each exactly
+    one, down to 0, or the game ended before the next one was due (min_change_s after the
+    last). The pile-up starts a little earlier or later each run: ending at a fixed time
+    sometimes cut the third step (2 failures in 6, 2026-11-25)."""
+    piled = r.piled_at
+    if piled is None:
+        return False
+    steps = [
+        (at, a - b)
+        for at, a, b in zip(r.down_at, r.down_from, r.down_to, strict=False)
+        if at >= piled
+    ]
+    if len(steps) < 2 or any(by != 1 for _, by in steps):
+        return False
+    if r.zero_at is not None:
+        return True
+    last = steps[-1][0]
+    return r.ended_at is not None and r.ended_at - last < g.min_change_s + 1.0
+
+
 def zerg_checks(r: Results, g: AutoGasConfig) -> dict[str, bool]:
     counts = [c for _, c in r.counts]
     drops = _pile_drops(r)
     return {
         "three_at_first": 3 in counts,
         "your_take_off_stays_while_enough": r.early_pull_at is not None and not r.early_refilled,
-        "fewer_one_at_a_time": len(drops) >= 3 and r.zero_at is not None,
+        "fewer_one_at_a_time": fewer_one_at_a_time(r, g),
         "fewer_after_a_full_window": bool(drops)
         and r.piled_at is not None
         and drops[0] - r.piled_at >= g.watch_s - 2.0,
@@ -436,6 +472,8 @@ def _one(cfg: Config, race: str) -> str:
         "early_refilled",
         "piled_at",
         "down_at",
+        "down_to",
+        "ended_at",
         "zero_at",
         "roach_at",
         "up_at",

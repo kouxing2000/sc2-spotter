@@ -53,3 +53,30 @@ def test_the_zerg_part_puts_your_early_take_off_back_at_once() -> None:
     assert not your_take_off_back(Results(roach_at=100.0, up_at=[130.0, 145.0], up_to=[2, 3]))
     assert not your_take_off_back(Results(roach_at=None, up_at=[130.0], up_to=[3]))
     assert not your_take_off_back(Results(roach_at=100.0, up_at=[50.0], up_to=[3]))
+
+
+def test_the_zerg_pile_up_steps_follow_the_rule_not_the_clock() -> None:
+    """2026-11-25: 2 failures in 6 when the pile-up started late and the scenario's end cut
+    the third step (down_at 329.1, 344.8; ended 360). Steps of exactly one, at least two, and
+    0 reached or the game ended before the next step was due (min_change_s on)."""
+    from scenarios.gas_plan import fewer_one_at_a_time
+
+    g = config().macro.auto_gas
+
+    def results(**kw: Any) -> Results:
+        base: dict[str, Any] = {
+            "piled_at": 299.6,
+            "down_at": [30.5, 329.1, 344.8],
+            "down_from": [3, 3, 2],
+            "down_to": [1, 2, 1],  # 30.5: your early take-off, not the pile-up's
+            "ended_at": 360.0,
+        }
+        return Results(**(base | kw))
+
+    assert fewer_one_at_a_time(results(), g)  # the morning's run: the rule was kept
+    assert fewer_one_at_a_time(results(zero_at=360.5, ended_at=363.5), g)
+    assert not fewer_one_at_a_time(results(ended_at=380.0), g)  # the next step was due: missing
+    assert not fewer_one_at_a_time(results(down_from=[3, 3, 3], down_to=[1, 2, 1]), g)  # 2 at once
+    one = results(down_at=[30.5, 329.1], down_from=[3, 3], down_to=[1, 2])
+    assert not fewer_one_at_a_time(one, g)  # one step only
+    assert not fewer_one_at_a_time(results(piled_at=None), g)
