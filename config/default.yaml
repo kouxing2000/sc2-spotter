@@ -410,6 +410,13 @@ telemetry:
   # Steven ("not works for 2nd, 3rd bases?"): each base's and gas building's workers every this
   # many game seconds (a `bases` event); the post-game summary shows them a minute apart (0: off)
   bases_every_s: 5.0
+  # Steven, 2026-11-24 ("good logging for future improve opportunity and debug troubleshoot"):
+  # each run folder has copilot.log, everything the console showed plus every traceback;
+  # burnysc2's lines go in at this level and up (DEBUG: every step's requests, a lot)
+  log_level: INFO
+  state_every_s: 5.0        # bank, supply, income, workers on minerals / gas, leases (a `state` event)
+  mark_commands: 20         # !bug <note> in the game chat: the state then and the last 20 commands
+  run_index: true           # one line per game in runs/index.jsonl; `copilot runs` sums them up
 
 # Steven, 2026-11-23: "单个测试的时间不能超过3分钟". One test (one autotest game; one
 # `copilot scenario` command with all its games) may take at most max_wall_s of wall time: then

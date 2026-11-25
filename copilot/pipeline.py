@@ -41,9 +41,19 @@ from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, distance
 from copilot.telemetry.bases import base_sample
 from copilot.telemetry.log import NullTelemetry, Telemetry
+from copilot.telemetry.runlog import RUN_LOG, clock_text
+from copilot.telemetry.state import (
+    command_rows,
+    hold_rows,
+    lease_rows,
+    mark_text,
+    state_sample,
+)
 from copilot.telemetry.summary import RunStats, percentiles
 
 T = TypeVar("T")
+COACH_LINES_KEPT = 5  # the coach's last lines, for a `!bug` mark
+NOTICE_S = 6.0  # how long "Marked 3:12" stays on the screen (game seconds)
 
 
 class _GuardedDone:
@@ -129,7 +139,11 @@ class Copilot:
         self.enemy_non_army = non_army_types(cfg.game.opponent.race)
         self.manager = LeaseManager(cfg.lease, step_loops=cfg.game.game_step, on_event=self.event)
         self.ledger = CommandLedger(
-            sink, self.manager.is_leased, cfg.lease.ledger_match_loops, on_event=self.event
+            sink,
+            self.manager.is_leased,
+            cfg.lease.ledger_match_loops,
+            on_event=self.event,
+            keep_recent=cfg.telemetry.mark_commands,
         )
         self.detector = IntentDetector(
             cfg.intent, self.ledger, group_min_units=cfg.lease.group_order_min_units
@@ -160,6 +174,11 @@ class Copilot:
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
         self._next_bases_s = 0.0  # the next `bases` sample (telemetry.bases_every_s)
+        self._next_state_s = 0.0  # the next `state` sample (telemetry.state_every_s)
+        self.marks: list[dict[str, Any]] = []  # !bug / !mark this game (Copilot.mark)
+        self._coach_said: deque[dict[str, Any]] = deque(maxlen=COACH_LINES_KEPT)
+        # an ASCII line on the screen until a game time (the overlay draws it): "Marked 3:12"
+        self.notice: tuple[str, float] | None = None
         # the macro behaviors' shared Budget: what it holds now, for the screen (Save 100: ...)
         self.budget = next(
             (b.budget for b in self.behaviors.values() if isinstance(b, MacroBase)), None
@@ -230,6 +249,9 @@ class Copilot:
             on = not self.coach.enabled if action.on is None else action.on
             self.coach.enabled = on
             say(self.messages.switched("coach", on), urgent=True)
+        elif action.kind == "mark":
+            on = None
+            self.mark(action.text, snap, source)
         elif action.kind == "status":
             on = self.switches.master
             items = [
@@ -445,9 +467,19 @@ class Copilot:
                         ability=command.ability_id,
                     )
         self._sample_bases(snap)
+        self._sample_state(snap)
         self.speaker.pump()
         for outcome in self.speaker.drain_outcomes():
             if outcome.rule is not None:  # coach and remind-mode lines (section 10)
+                self._coach_said.append(
+                    {
+                        "t": round(snap.time, 1),
+                        "rule": outcome.rule,
+                        "text": outcome.text,
+                        "spoken": outcome.spoken,
+                        "why": outcome.why,
+                    }
+                )
                 self.event(
                     "coach",
                     loop=snap.loop,
@@ -475,6 +507,61 @@ class Copilot:
             return
         self._next_bases_s = snap.time + every
         self.event("bases", loop=snap.loop, **base_sample(snap, self.race))
+
+    def _sample_state(self, snap: Snapshot) -> None:
+        """The economy and the leases, every telemetry.state_every_s game seconds."""
+        every = self.cfg.telemetry.state_every_s
+        if self.race is None or every <= 0 or snap.time < self._next_state_s:
+            return
+        self._next_state_s = snap.time + every
+        sample = state_sample(snap, self.race, self.manager.leases.values(), self.holds)
+        self.event("state", loop=snap.loop, **sample)
+
+    # ------------------------------------------------------------ !bug: mark this moment
+
+    def mark(self, note: str, snap: Snapshot, source: str = "chat") -> dict[str, Any]:
+        """Steven types `!bug <note>` (or `!mark`) when he sees the copilot do something wrong
+        (2026-11-24): a `mark` event with the game time, his note and the state then
+        (copilot/telemetry/state.py), the same in copilot.log, "Marked 3:12" on the screen
+        (ASCII only, S4) and the post-game summary lists it, to find it in the replay."""
+        race = self.race
+        mark: dict[str, Any] = {
+            "n": len(self.marks) + 1,
+            "loop": snap.loop,
+            "t": round(snap.time, 1),
+            "clock": clock_text(snap.time),
+            "note": note,
+            "source": source,
+            "state": state_sample(snap, race, self.manager.leases.values(), self.holds)
+            if race is not None
+            else {},
+            "bases": base_sample(snap, race) if race is not None else {},
+            "leases": lease_rows(self.manager.active(), snap),
+            "holds": hold_rows(self.holds),
+            "build": self.coach.build_summary(),
+            "switches": {
+                "master": self.switches.master,
+                "off": [i for i, on in self.switches.items() if not on],
+                "modes": dict(self.switches.modes()),
+                "coach": self.coach.enabled,
+                "auto_group": self.auto_group.enabled,
+            },
+            "coach_said": list(self._coach_said),
+            "commands": command_rows(self.ledger.recent, snap),
+        }
+        self.marks.append(mark)
+        self.event("mark", **mark)
+        RUN_LOG.note(mark_text(mark))
+        text = f"Marked {mark['clock']} (#{mark['n']}): in the log and the summary"
+        self.notice = (text, snap.time + NOTICE_S)
+        self.speaker.say(self.messages.reminder("marked"), urgent=True)
+        return mark
+
+    def notice_line(self, now: float) -> str | None:
+        """The overlay's notice line while it lasts."""
+        if self.notice is None or now > self.notice[1]:
+            return None
+        return self.notice[0]
 
     def drain_chat(self) -> list[str]:
         """Lines for the game chat since the last call (the bot sends them after the step:
@@ -517,13 +604,15 @@ class Copilot:
         """Log it with its traceback, switch the behavior off (its leases end at the next
         tick, DISABLED, with their restore), and say so once a game."""
         self.behavior_errors[behavior_id] = self.behavior_errors.get(behavior_id, 0) + 1
+        text = traceback.format_exc()
         self.event(
             "behavior_error",
             loop=snap.loop,
             behavior=behavior_id,
             error=f"{type(error).__name__}: {error}",
-            traceback=traceback.format_exc(),
+            traceback=text,
         )
+        RUN_LOG.note(f"{behavior_id} failed, switched off for this game:\n{text}", "err")
         if self.switches.has_mode(behavior_id):
             self.switches.set_mode(behavior_id, "off")
         else:

@@ -12,6 +12,9 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36);
                                      a race may add words (RaceProfile.chat_words)
   !status                            say the current switch states
+  !bug <note> / !mark <note>         mark this moment: the note (any language) and the state
+                                     then go in the log and the post-game summary (Steven,
+                                     2026-11-24: to find what the copilot did wrong, later)
 
 S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
 messages can carry leading spaces, so they are stripped.
@@ -40,14 +43,16 @@ MACRO_WORDS = {
     "gas": "auto_gas",
 }
 MODES = ("off", "remind", "auto")
+MARK_WORDS = ("bug", "mark")
 
 
 @dataclass(frozen=True)
 class ControlAction:
-    kind: str  # master | behavior | mode | voice | coach | group | build | army | status | unknown
+    # master | behavior | mode | voice | coach | group | build | army | status | mark | unknown
+    kind: str
     target: str | None = None  # behavior id for "behavior"
     on: bool | None = None  # None: toggle (hotkeys)
-    text: str = ""  # the original message, for "unknown"
+    text: str = ""  # the original message, for "unknown"; the note, as typed, for "mark"
     mode: str | None = None  # for "mode": off | remind | auto
 
 
@@ -61,6 +66,9 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
     if not words:
         return ControlAction("unknown", text=text)
     head, args = words[0], words[1:]
+    if head in MARK_WORDS:  # the note keeps its case and its spaces (Chinese is fine)
+        typed = text[1:].strip()
+        return ControlAction("mark", text=typed[len(typed.split()[0]) :].strip())
     if head in ("on", "off") and not args:
         return ControlAction("master", on=head == "on")
     if head == "status" and not args:

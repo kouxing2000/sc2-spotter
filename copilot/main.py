@@ -21,7 +21,13 @@ copilot scenario gas [--race R]          auto_gas, one game per race (default al
 copilot scenario drain [--race R] [--compare]   a drained main: expand line, pre-transfer
 copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
                                          (play, autotest and scenario take --assist too)
+copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
+                                       override rate per behavior, errors, refusals, marks
 copilot spike [sN]                     Phase 0 spikes
+
+Run as a command, everything the console shows also goes into the game's run folder as
+copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
+leaves runs/crash-<time>.log.
 """
 
 from __future__ import annotations
@@ -221,7 +227,23 @@ def _cmd_scenario(args: argparse.Namespace) -> int:
         )
 
 
+def _cmd_runs(args: argparse.Namespace) -> int:
+    from copilot.telemetry import runs as index
+
+    records = index.load_runs()
+    if args.kind:
+        records = [r for r in records if r.get("kind") == args.kind]
+    print(index.format_runs(records[-args.last :] if args.last > 0 else records))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    from copilot.config import REPO_ROOT
+    from copilot.telemetry.runlog import RUN_LOG
+
+    if argv is None:  # run as a command, not a test calling main(): copilot.log (runlog.py)
+        RUN_LOG.install(crash_dir=REPO_ROOT / "runs")
+    RUN_LOG.command = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(prog="copilot", description="SC2 Copilot")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("preflight", help="check that StarCraft II and the Simple64 map are in place")
@@ -305,6 +327,11 @@ def main(argv: list[str] | None = None) -> int:
     scenario.add_argument("--assist", action="append", help=ASSIST_HELP)
     scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
+    runs = sub.add_parser(
+        "runs", help="the last games (runs/index.jsonl): a table and totals across them"
+    )
+    runs.add_argument("--last", type=int, default=20, help="how many games (0: all; default 20)")
+    runs.add_argument("--kind", help="only these: play, autotest or scenario")
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
     spike.add_argument(
         "id",
@@ -323,6 +350,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_keytest(_load(args).hotkeys, args.seconds)
     if args.command == "builds":
         return _cmd_builds(args)
+    if args.command == "runs":
+        return _cmd_runs(args)
     if args.command == "start":
         return _cmd_start(args)
     if args.command == "gui":

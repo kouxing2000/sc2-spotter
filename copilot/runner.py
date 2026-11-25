@@ -1,7 +1,9 @@
 """Launch one game with CopilotBot: preflight, run folder, telemetry, run_game, summary.
 
 Run folder (section 10): `runs/<YYYYMMDD-HHMMSS>/` for `play`, `runs/scenario-<name>-<time>/`
-for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml and summary.json.
+for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml, summary.json
+and copilot.log (the console's lines and every traceback: copilot/telemetry/runlog.py). Each
+game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from copilot.config import REPO_ROOT, Config, dump_yaml
 from copilot.game_lock import game_lock
 from copilot.preflight import require
 from copilot.telemetry.log import JsonlTelemetry
+from copilot.telemetry.runlog import RUN_LOG
 from copilot.telemetry.summary import format_summary
 
 RUNS_DIR = REPO_ROOT / "runs"
@@ -154,6 +157,7 @@ def _run_locked(
         write_json(run_dir / "summary.json", stub)
         return GameOutcome(run_dir, None, text, 0, 0.0, 0.0, stub)
     (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
+    log_path = RUN_LOG.open_run(run_dir, cfg.telemetry.log_level)  # None: not a command (tests)
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
     bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
     print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
@@ -177,11 +181,15 @@ def _run_locked(
             )
     except KeyboardInterrupt:
         error = "interrupted with Ctrl+C"
+        RUN_LOG.note(error, "err")
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
-        telemetry.emit("error", error=error, traceback=traceback.format_exc())
+        text = traceback.format_exc()
+        telemetry.emit("error", error=error, traceback=text)
+        RUN_LOG.note(f"the game ended with an error:\n{text}", "err")
     finally:
         bot.close()
+        RUN_LOG.game_time = None
     if bot.wall_capped:  # the limit is why (burnysc2 then says "Not in a game")
         error = wall_limit.over_text()
 
@@ -209,6 +217,8 @@ def _run_locked(
     telemetry.emit("summary", **summary)
     telemetry.close()
     write_json(run_dir / "summary.json", summary)
+    if cfg.telemetry.run_index:
+        add_to_index(summary, bot.cfg, run_dir)
     if print_summary:
         print()
         print(format_summary(summary))
@@ -218,4 +228,25 @@ def _run_locked(
             f"{outcome.wall_seconds}s  steps {outcome.steps}  error: {error}"
         )
         print(f"  details: {run_dir / 'summary.json'}", flush=True)
+        if log_path is not None:
+            print(f"  log: {log_path} (all of the above, and every traceback)", flush=True)
     return outcome
+
+
+def add_to_index(summary: dict[str, Any], cfg: Config, run_dir: Path) -> None:
+    """One line in runs/index.jsonl (`copilot runs`), next to the run folders (RUNS_DIR: a
+    test's own folder). A problem here never fails the game."""
+    from copilot.telemetry.runs import INDEX_NAME, append_run, index_record
+
+    try:
+        from copilot.assists import differences
+
+        assists = differences(cfg, str(summary.get("race") or cfg.game.race))
+    except Exception as e:  # the index line still goes in, saying why
+        assists = {"?": f"{type(e).__name__}: {e}"}
+    try:
+        record = index_record(summary, cfg, run_dir, RUN_LOG.command, assists)
+        append_run(record, RUNS_DIR / INDEX_NAME)
+    except Exception as e:
+        print(f"[copilot] runs/index.jsonl not written: {type(e).__name__}: {e}", flush=True)
+        RUN_LOG.note(traceback.format_exc(), "err")

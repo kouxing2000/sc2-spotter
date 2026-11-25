@@ -30,6 +30,7 @@ from copilot.pipeline import Copilot
 from copilot.races import assigned
 from copilot.snapshot import BaseInfo, GridTerrain, ObservedError, Point, SnapshotBuilder
 from copilot.telemetry.log import NullTelemetry, Telemetry
+from copilot.telemetry.runlog import RUN_LOG
 
 if TYPE_CHECKING:
     from sc2.unit_command import UnitCommand
@@ -162,6 +163,7 @@ class CopilotBot(BotAI):
 
     async def on_step(self, iteration: int) -> None:
         self.steps += 1
+        RUN_LOG.game_time = self.time  # copilot.log's lines carry the game time
         if not self.interactive and wall_limit.over():  # Steven: no test longer than 3 min
             if not self.wall_capped:
                 self.wall_capped = True

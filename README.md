@@ -88,6 +88,7 @@ uv run copilot play --build none                                     # 不跟 bu
 uv run copilot play --assist auto_gas=off --assist join=off           # 开局就关掉自动采气和参战
 uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军毯只提醒，教练不说话
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
+uv run copilot runs                                                  # 最近 20 局和它们的合计（第 5 节）
 ```
 
 `--race random` 时 SC2 在开局那一刻给出种族，副驾这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。
@@ -117,6 +118,7 @@ uv run copilot builds                                                # 列出所
   | `!scv off\|remind\|auto` | 补农民（auto_worker） |
   | `!gas off\|remind\|auto` | 气矿造好就派 3 个农民去采（auto_gas，三个种族都有） |
   | `!status` | 说出当前各个开关的状态 |
+  | `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（第 5 节） |
 
   种族自己的词：神族 `!chrono`（星空加速）、`!probe`、`!pylon`；虫族 `!inject`（注卵）、`!drone`、`!overlord`、`!queens`（补女王：每个孵化场一只注卵的，加两只铺军毯的）、`!creep`（铺军毯的女王放肿瘤，肿瘤再扩），用法同 `!work`，例如 `!chrono off`。
 - **画面**：被副驾接管的单位有彩色圆圈和标签（例如 `AI-dodge`、`AI-split`）；屏幕左上角一行显示副驾状态，下面是 build 的下一步。build 的下一步也会用中文发到队伍聊天里。
@@ -131,8 +133,15 @@ uv run copilot builds                                                # 列出所
 
 - `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。
 - `replay.SC2Replay`：录像，可以用 StarCraft II 打开（游戏版本要和录的时候相同）。出错或按 Ctrl+C 中断时没有。
-- `events.jsonl`：逐条事件（接管、交还、语音、指令回声）。
+- `events.jsonl`：逐条事件（接管、交还、语音、指令回声，每 5 秒一次的经济和接管情况 `state`，`!bug` 的标记 `mark`）。
+- `copilot.log`：这局终端里显示过的每一行（副驾的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起给 Claude。赛后摘要最后一行是它的路径。
 - `config.snapshot.yaml`：这局用的配置。
+
+**`!bug` 标记以后怎么找**：赛后摘要（窗口里和终端里）最后是 `marks (!bug): 2, at these game times in the replay:`，下面每行是编号、游戏时间和你写的备注。打开这局的 `replay.SC2Replay`，拖到那个时间看。`copilot.log` 里搜 `[mark #1]`，下面几行是那一刻的钱、人口、每个基地的农民、副驾接管着哪些单位和原因、为什么存钱、build 走到哪一步、教练刚说过什么、副驾最近发的 20 条指令。
+
+**所有局的汇总**：每局结束时在 `runs\index.jsonl` 加一行（日期、命令、种族和对手、地图、build、改过的辅助技能、结果、时长、出错、被拒的指令、卡人口的时间、标记）。`uv run copilot runs` 列出最近 20 局，下面是合计：每个行为被你抢回的比例（超过 30% 标出来）、反复出现的错误、游戏拒绝的指令、卡人口的总时间、最近的标记。`--last 50` 看更多（0 是全部），`--kind play` 只看你自己打的局（不算 autotest 和场景）。
+
+开局前就出错（例如命令行菜单里）没有这局的文件夹时，写在 `runs\crash-<时间>.log`。开局窗口自己的错误追加在 `runs\start-gui-error.log`。
 
 `runs\start-last.json` 是菜单记住的上一局设置，删掉就回到默认。
 

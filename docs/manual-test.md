@@ -729,3 +729,15 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 3. 造好以后不升：15 秒后说一次“落后了：闪烁”（从造好算起）。
 4. 人族兴奋剂（科技挂件）、虫族跳虫速度（血池）一样：“兵营科技挂件好了，升兴奋剂” `[Barracks Tech Lab: T]`、“血池好了，升跳虫速度” `[Spawning Pool: M]`。农民造的建筑还是原来的 `[V C]`。
 5. 折跃门上造兵的快捷键按和传送门一样算（追猎者 S），没在游戏里核实；不对的话告诉 Claude。
+
+## 标记问题、事后找到（2026-11-24）
+
+Steven：“also make sure we have a mechanism which have good logging for future improve opportunity and debug troubleshoot”。详情见 `docs/progress.md` 的“日志”一节。
+
+1. 正常开一局（窗口或 `uv run copilot play`）。看到副驾做了不对的事（采气派错人、拉散太早、该补的没补……），马上在聊天框里打 `!bug` 加一句备注，例如 `!bug 气矿派了 4 个人`。不想打字就只打 `!bug`。
+2. 应该看到：屏幕左上（Save 行下面）白色的 `Marked 3:12 (#1): in the log and the summary` 几秒，语音“记下了”。没反应的话说明聊天没收到，告诉 Claude。
+3. 打完看赛后摘要最后几行：`marks (!bug): N, at these game times in the replay:`，每行是编号、游戏时间和备注。窗口里的摘要一样有。
+4. 去录像里找：“Open run folder”打开这局的文件夹，双击 `replay.SC2Replay`，拖到那个时间。
+5. 把问题告诉 Claude 时，说哪一局（文件夹名）和第几个标记就行。Claude 看 `copilot.log` 的 `[mark #N]` 和 `events.jsonl` 的 `mark` 事件，那里有那一刻的钱、人口、每个基地的农民、副驾接管的单位和原因、存钱、build 的步骤、教练刚说过的话、副驾最近的 20 条指令。
+6. 几局以后跑 `uv run copilot runs --kind play`：最近的局、每个行为被你抢回的比例、出过的错、卡人口的时间、所有的标记。哪个行为抢回比例高、哪个错误反复出现，就是下一步要改的地方。
+7. 出了错（副驾某个行为报错被关掉、整局崩了）：不用截图，`copilot.log` 里有完整的 traceback；开局前就崩了的看 `runs\crash-*.log`。

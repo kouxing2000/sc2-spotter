@@ -3239,3 +3239,37 @@ Steven："关于某些战术，比如闪烁追猎要升闪烁，我们现在的�
 - 折跃门的快捷键没在游戏里核实。
 - 建筑在造时，屏幕上写的是第一个没好的建筑（先是做它的建筑，再是科技挂件、前置建筑），一次只写一个。
 - 一个步骤的建筑造好、又被打掉的话，“好了”不会再说第二次。
+
+## 日志：每局的文本日志、`!bug` 标记、经济采样、所有局的汇总（2026-11-24）
+
+- Steven：“also make sure we have a mechanism which have good logging for future improve opportunity and debug troubleshoot”。主会话转来四件事，按对 Steven 测试的价值排：每局一个文本日志；游戏里标记问题的聊天命令；更全的定时采样；所有局的索引和 `copilot runs`。在 `try-all`（`90b6508`）上 fast-forward 以后做的。没动 auto_gas 和教练的规则；`telemetry/summary.py` 只加了东西。
+- 原来就有、没重做：每局的 `events.jsonl`（后台线程写）、`config.snapshot.yaml`、录像、`summary.json`。
+- 做了：
+  1. **`copilot.log`**（`copilot/telemetry/runlog.py`）：`copilot` 作为命令运行时（`main()` 没有 argv；测试调 `main([...])` 不装），`sys.stdout`、`sys.stderr` 换成一个 tee：照样写到终端，每一整行再放进日志。还没有这局的文件夹时（preflight、菜单、等机器锁）先存在内存里（最多 5000 行），runner 建好文件夹时 `open_run` 把它们先写进 `copilot.log`，后面的接着写，直到下一局开始（场景的下一局）或者进程结束，所以赛后摘要也在里面。写文件在后台线程，调用的地方只是往队列里放一行（守则 5）。一律 UTF-8。每行：时间、游戏时间（bot 每一步设）、来源（`out` 终端、`err` 错误输出、`sc2` burnysc2 的 loguru、`log` 副驾自己记的）。
+     - burnysc2 的 loguru：`sc2/main.py` 导入时把 loguru 设成只往 `sys.stdout` 写 INFO。`open_run` 重新设：终端照旧 INFO（同样的格式，窗口解析它的那个正则不用改），日志文件按 `telemetry.log_level`（默认 INFO；DEBUG 会把每一步的请求都写进去，很多）。
+     - traceback：没接住的异常（`sys.excepthook` 照样打印，经过 tee）、线程和 asyncio 的（打印到 stderr）、runner 接住的那局的错误（以前只进 `events.jsonl`，现在整段进日志，终端不打印）、某个行为出错被关掉的（`behavior_failed`，同上）、burnysc2 的 `logger.exception`。
+     - 开局前崩了、没有这局的文件夹：退出时把存着的行写到 `runs/crash-<时间>.log`。开局窗口自己的错误原来每次覆盖 `runs/start-gui-error.log`，现在追加，带时间。
+     - 赛后摘要最后一行 `log: ...\copilot.log`。
+  2. **`!bug <备注>` / `!mark <备注>`**（`copilot/control/chat.py`，`Copilot.mark`）：备注保留原样（大小写、空格、中文）。记一条 `mark` 事件：编号、loop、游戏时间、备注，和那一刻的状态（`copilot/telemetry/state.py`）：钱、人口、军队人口、每分钟收入、采矿和采气的农民、存着的钱和为了什么、每个基地和气矿的农民（和 `bases` 事件一样）、每个接管（行为、单位、原因、多久了、上一条指令）、build 的进度、各个开关、教练最近 5 句话、副驾最近 `telemetry.mark_commands`（20）条指令（时间、行为、单位、技能名、目标）。同样的内容几行字写进 `copilot.log`（`[mark #1] 3:12 ...`）。屏幕左上 Save 行下面白字 `Marked 3:12 (#1): in the log and the summary` 6 秒（只用 ASCII，S4；单独一行，不用教练的 Make 行，那一行教练每次评估都会换掉），语音“记下了”（`reminders.marked`）。赛后摘要列出每个标记的编号、游戏时间和备注。
+     - 为此：`Lease` 多了 `reason`（接管时 `LeaseRequest.reason`，以前只在 `lease` 事件里），`CommandLedger.recent` 留着最近发出的指令。
+  3. **`state` 事件**：每 `telemetry.state_every_s`（5）游戏秒一次：钱和气、人口和上限、军队人口、农民人口、采矿和采气的农民（建好的基地和气矿的 assigned_harvesters）、每分钟收入（SC2 记分里的 collection rate，和游戏里收入页一样）、存着的钱、每个行为接管着几个单位。`Snapshot` 多了四个字段（`supply_army`、`supply_workers`、`income_minerals`、`income_vespene`，加在最后，默认 0）。赛后摘要多一行 `bank: mean ... unspent (most ...); at the end income ...`（`summary.json` 的 `economy`）。
+  4. **`runs/index.jsonl` 和 `copilot runs`**（`copilot/telemetry/runs.py`）：每局结束 runner 加一行（`telemetry.run_index`）：日期、命令、哪一类（play / autotest / scenario）、种族（random 时 SC2 给的和要的）、对手、地图、build 和走到第几步、和出厂配置不同的辅助技能（`copilot/assists.py` 的 `differences`）、结果、错误、出错被关掉的行为、游戏时间、墙钟、on_step p95、账本发出 / 拒绝 / 游戏拒绝（按原因）/ 没回声（按行为）、卡人口的时间和次数、每个行为的接管和被抢回次数、标记、文件夹。写在 `RUNS_DIR` 旁边（测试把 `RUNS_DIR` 指到临时目录，所以测试不往 `runs/` 写）。两个进程可能同时加一行（两个游戏位置）：每行一次写入，读的时候解析不了的行跳过。`uv run copilot runs [--last N] [--kind play]` 打印表格（时间、类别、种族、对手、地图、build、结果、游戏时间、墙钟、标记、错误、被拒、没回声、卡人口、改过的辅助技能）和合计：结果、每个行为被抢回的比例（超过 30% 标出）、反复出现的错误、出错的行为、游戏拒绝的原因、没回声的行为、卡人口、最近 10 个标记和它们的文件夹。
+- 配置（守则 7，`config/default.yaml` 的 `telemetry:`）：`log_level: INFO`、`state_every_s: 5.0`、`mark_commands: 20`、`run_index: true`。
+- 测试：`tests/test_runlog.py` 8 个（行的格式；开局前存的行先写；UTF-8；没换行的半行；终端照样显示；traceback 两种进法；loguru 按级别、终端照旧；下一局换文件；开局前崩了写 crash 日志；没装时什么都不写；`main([...])` 不装）。`tests/test_mark.py` 7 个（聊天命令的解析；标记里的状态：钱、人口、接管和原因、最近的指令和技能名、开关；屏幕、语音、日志的几行；画面上画出来且是 ASCII；赛后摘要列出标记；`state` 每 5 秒一次、0 时关；赛后摘要的 bank 一行）。`tests/test_run_index.py` 5 个（一局一行的内容、半行跳过；表格和合计；`copilot runs --kind --last`；和出厂配置不同的辅助技能；runner 写在 `RUNS_DIR` 旁边）。pytest 一共 1048 个，全部通过，39 秒（原来 1028 个，40 秒，这台机器当时也在跑别的会话的游戏）。ruff、mypy 都通过。
+- SC2 里试了两次：`uv run copilot scenario logcheck`（新场景，人族对很简单的虫族，不是 realtime）。1 秒时 bot 自己在聊天里打 `!bug logcheck 气矿 note`，它回到下一次观察的聊天里，副驾 0:01 标记了（打出到标记 0.2 游戏秒）；2 秒时 idle_worker 抛一次异常（注入的），副驾把它关掉；两件都发生以后场景自己的 on_step 抛异常，burnysc2 用 loguru 记下来，这局带着这个错误结束。检查全部通过：`copilot.log` 有终端的行、burnysc2 的行、两段 traceback、标记和游戏时间；`summary.json` 有标记和出错的行为；`events.jsonl` 有带状态的 `mark` 和 `state`；`runs/index.jsonl` 最后一行是这一局，有标记和错误。墙钟 21 秒和 22 秒，证据在 `runs/scenario-logcheck-20261124-155821/` 和 `runs/scenario-logcheck-20261124-160017/`。
+- 第一次跑全部测试时，几个把 runner 跑完的测试（`run_game` 换成假的、`runner.RUNS_DIR` 指到临时目录）往这个工作目录的 `runs/index.jsonl` 写了三行：索引的路径一开始是固定的，没跟着测试改的 `RUNS_DIR`。改成写在 `RUNS_DIR` 旁边，加了测试，那三行删了；之后再跑全部测试，`runs/index.jsonl` 没变。
+
+**与设计文档的偏差（守则 9）**
+
+141. **每局的文本日志 `copilot.log`**：设计第 10 节每局的证据是 `events.jsonl`、录像、配置快照和 `summary.json`，没有文本日志；终端的输出（burnysc2 的、traceback）打完就没了。现在 `copilot` 命令把 stdout / stderr 接一份到 `copilot.log`，并且重新设了 burnysc2 的 loguru（终端照旧 INFO，文件按 `telemetry.log_level`）。开局前崩了写 `runs/crash-<时间>.log`。
+142. **聊天命令 `!bug` / `!mark`**：设计第 7 节的聊天命令里没有。它不改任何开关，只记录（事件、日志、摘要），屏幕上一行 ASCII 字、一句语音。
+143. **`state` 事件和 `Snapshot` 的四个新字段**：设计第 9 节的遥测没有定时的经济采样；`Snapshot` 加了军队人口、农民人口、每分钟收入（只给日志用，行为不读）。
+144. **`runs/index.jsonl` 和 `copilot runs`**：设计第 10、11 节只有每局的摘要，没有跨局的汇总和这个命令。
+
+**已知问题 / 还没做的**
+
+- 备注里的中文：窗口里和 `copilot.log` 里照原样；终端的输出被管道接走、编码是 cp1252 时，终端那一份显示成 `\uXXXX`（日志里照原样）。在 Steven 的终端窗口里还没看过。
+- `copilot.log` 只在作为命令运行时写；测试或脚本直接调场景的 `run()` 不写（`logcheck` 那时把日志几项记成 None）。
+- 日志多大还没在一整局里看过：`logcheck` 那局（2 游戏秒）208 行，大部分是两段 traceback；副驾自己打印的和 burnysc2 的 INFO 都不多。`log_level: DEBUG` 每一步都写，会很大，只在查 burnysc2 的问题时用。
+- `runs/index.jsonl` 没有锁：两个进程同时写同一行的情况极少，坏掉的那行读的时候跳过。旧的局（今天以前）不在索引里。
+- `copilot runs` 的抢回比例把所有选中的局加在一起；场景故意让行为接管，`--kind play` 只看真打的局。
