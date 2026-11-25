@@ -168,7 +168,7 @@ uv run copilot scenario storm --trials 5        # 敌方闪电风暴，effect_do
 uv run copilot scenario                         # 列出场景：回归（在哪个 suite）、测量用的、你自己玩的
 uv run copilot scenario macro                   # 空闲农民、自动补给站、自动修理
 uv run copilot scenario sandbox                 # realtime，一开局就有一支部队给你打
-uv run copilot spike                            # Phase 0 的 spike S1–S7（需人工的步骤见 docs/manual-test.md）
+uv run copilot spike                            # spike S1–S8（需人工的步骤见 docs/manual-test.md；S8：团队对局，见 docs/spike-results.md）
 uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy   # 模拟玩家（下面）
 uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist auto_supply=remind
 ```
@@ -186,7 +186,7 @@ uv run copilot suite realtime        # realtime 的 autotest（占整台机器�
 uv run copilot suite lean --only storm,coach   # 只跑其中几项
 ```
 
-spike 不在任何测试集里（不占游戏锁，要单独跑）：SC2 打补丁或换机器以后跑 S1 和 S7；S3 需要人在键盘前；改了语音或热键以后跑 S6。
+spike 不在任何测试集里（要单独跑；S1–S7 不占游戏锁，S8 占一个游戏位）：SC2 打补丁或换机器以后跑 S1 和 S7；S3 需要人在键盘前；改了语音或热键以后跑 S6；有了队伍地图以后跑 S8。
 
 提交前的检查（测试不启动 StarCraft II：`tests/conftest.py` 会让任何启动游戏的测试直接失败）：
 

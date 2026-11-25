@@ -4003,3 +4003,55 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - `tests/test_simtest.py` 的时间比较改用 `pytest.approx`（144.1 那几行）。
 - `ruff format`：`scenarios/sim_detectors.py`、`tests/test_urgent_hold.py`。现在整个仓库 `ruff format --check` 通过。
 - ruff、mypy 通过；pytest 1315 个，41 秒。
+
+## 团队对局：先做 2v2 的 spike S8（2026-11-25，Phase 1 会话）
+
+Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"，然后 "start 2 v2 is fine"。主会话的安排：先只做一个 spike，答了再说，副驾本身不动。
+
+**做了什么**
+- `spikes/s8_teams.py`：S8，`uv run copilot spike s8`。详细结果在 `docs/spike-results.md` 的 S8。
+- `spikes/_harness.py` 的 `run_spike` 多了几个参数：`map_name`、`players`（整个玩家列表）、`realtime`、`game_slot`（像无人值守的场景一样占一个游戏位，被占时退出码 4）。默认值不变，S1–S7 照旧。
+- 单测：`tests/test_s8_teams.py` 7 个，覆盖试验的顺序、判定（“打了”算证据、“没打”只在后期算）、阵容、玩家 id 的检查，以及顺序不对时不启动 SC2。
+
+**结论：现在不能打 2v2。装着的地图里只有混战。**
+- API 没有队伍参数，队伍来自地图的 game variant。装着的 9 张 Melee 图都没有 variant，脚本里也没有 alliance。
+- Flat64、Flat96 上，三台电脑都是 `Enemy`，“盟友”也打我们的 SCV。杀光两个“敌人”以后游戏继续；结束时只有我们是 Victory，“盟友”是 Defeat。
+- 证据是 `runs/spikes/s8-20261125-142139`（最终版）和前面 5 次运行。
+
+**可选的办法和代价**（由 Steven 或主会话定）
+- (a) **Blizzard 的 2v2 地图**：要 Steven 去下载并同意 EULA。
+  - API 用的地图包（Ladder 2017–2019、Melee、MiniGames）据我所知都是 1v1 天梯图，里面有没有 2v2 图没核实。
+  - 就算有，API 不选 variant，用的是地图默认的那个 variant；那个是不是 2v2 也要试。
+  - 代价：Steven 下载一次，我再跑一次 S8（约 1 分钟）。可能根本没有这样的图。
+- (b1) **Steven 用 SC2 编辑器做一张队伍图**：编辑器已经装了（`C:\Program Files (x86)\StarCraft II\StarCraft II Editor_x64.exe`）。
+  - 打开 Flat64（或 Flat96、Flat128），在 Map > Game Variants 里加一个固定队伍（1+2 对 3+4）的 2v2 variant，设成默认；或者在 melee 初始化的触发器里加设置同盟的动作。
+  - 另存为 `Maps\Teams\Flat64_2v2.SC2Map`。往 `Maps\` 放地图是允许的。
+  - 代价：Steven 在键盘前大约 15–30 分钟，只做一次。编辑器离线能不能开、要不要登录 Battle.net，不知道。
+  - 3v3、4v4 要 6 个、8 个起点，Flat 图只有 4 个，得在编辑器里加。
+  - 做好以后我跑 S8，看 API 认不认 variant。
+- (b2) **程序生成队伍图**：复制 Flat64，在 `MapScript.galaxy` 的 `gt_MeleeInitialization_Func` 里加几行设置同盟的调用（`PlayerSetAlliance` 一类的 native 和 alliance id，名字待核实：natives 文件在 CASC 里读不到），再打包成 MPQ。
+  - SC2 不认没打包的文件夹（试过），mpyq 只能读。要么写一个小的纯 Python MPQ 写入器（文件不压缩，hash 表、block 表，约 150–250 行加单测），要么加一个 StormLib 绑定的依赖。
+  - 风险：SC2 可能不认我们写的 MPQ；电脑 AI 和 melee 的胜负判定不一定照脚本设的同盟走。
+  - 代价：我大约半天，不用 Steven；做完跑 S8 就知道。
+- (c) 没有别的路。debug 命令不能改同盟，也不能改单位的主人。如果只在副驾里把一台电脑“当成”盟友，它还是会打我们，没有意义。
+
+**如果有了队伍，副驾要改的地方**（这次看到的，都还没动）
+- 开局：
+  - `copilot/runner.py` 只开 `[Bot, Computer]` 两家；配置里只有一个 `game.opponent`，要改成盟友和对手两个列表；`play`、`autotest`、开局菜单也跟着改。
+  - preflight 检查的地图也要换。
+  - 队伍图的起点随机，要知道每家在哪。
+- burnysc2：
+  - Ally 单位只在 `all_units` 里，`Snapshot` 要加 allies（不能拿来下命令，但要算进“我方”：躲技能、毒爆、风筝的空间，以及盟友的视野）。
+  - 4 个玩家时 `enemy_race` 是 None，凡是按对手种族选的东西都要有两种族时的规则：matchup 的 build（`default_builds`）、教练的提示、辅助技能。
+- `enemy_start_locations[0]`：
+  - 用到它的地方：`copilot/races/zerg_coach.py:412`、`copilot/races/zerg_creep.py:136`，场景 `kite_amove`、`mineout`。
+  - 有 3 个别的起点时，[0] 可能是盟友的，也可能是空角。要改成“敌人的起点”。
+- 微操：
+  - unseen_fire 的“看不见的敌人”会因为共享视野而变化；
+  - effect_dodge 只看 `is_enemy` 的效果，这一点没问题；
+  - 盟友的单位要算进挡路和拉散的空间。
+- 教练、模拟玩家、测试：
+  - 侦察和威胁提示要按每个敌人说；
+  - SimPlayer 打“敌人的基地”要选对；
+  - simtest、autotest 的阵容、检测器和赛后摘要（现在只有一个对手种族和难度）也要改。
+- 电脑 AI 的一点：游戏前段它的新单位被打也不还手（S8 第 3、4 次运行），以后写团队场景时要记得。

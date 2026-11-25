@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.metadata
 import io
 import json
@@ -11,7 +12,7 @@ import subprocess
 import sys
 import time
 import traceback
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -21,8 +22,9 @@ from sc2 import maps
 from sc2.bot_ai import BotAI
 from sc2.data import Difficulty, Race, Result
 from sc2.main import run_game
-from sc2.player import Bot, Computer
+from sc2.player import Bot, Computer, Human
 
+from copilot.game_lock import EXIT_BUSY, GameLockHeld, game_lock
 from copilot.preflight import EXIT_PREFLIGHT_FAILED, require
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -196,19 +198,37 @@ def _new_run_dir(spike_id: str) -> Path:
     return run_dir
 
 
+@contextlib.contextmanager
+def _slot(take: bool, spike_id: str) -> Iterator[None]:
+    if not take:
+        yield
+        return
+    with game_lock(exclusive=False, label=f"spike {spike_id}"):
+        yield
+
+
 def run_spike(
     bot: SpikeBot,
     *,
     opponent: Computer | None = None,
     game_time_limit: int | None = None,
     extra_preflight: Callable[[], str | None] | None = None,
+    map_name: str = MAP_NAME,
+    players: Sequence[Human | Bot | Computer] | None = None,
+    realtime: bool = True,
+    game_slot: bool = False,
 ) -> int:
-    """Preflight, launch Simple64 in realtime, collect the bot's summary. Returns an exit code.
+    """Preflight, launch the map (Simple64, realtime, our Terran bot against `opponent`, unless
+    told otherwise), collect the bot's summary. Returns an exit code.
+
+    `players`: the whole list, our Bot among them (S8: four players). `game_slot`: take one of
+    the machine's game slots for the game (copilot/game_lock.py), as an unattended scenario
+    does, for a spike that runs while other sessions test.
 
     0: ran and the verdict is not FAIL; 1: the game errored or the verdict is FAIL;
-    3: the environment is missing something (nothing was launched).
+    3: the environment is missing something (nothing was launched); 4: no game slot free.
     """
-    report = require(MAP_NAME)
+    report = require(map_name)
     if isinstance(sys.stdout, io.TextIOWrapper):
         # Piped output on Windows is cp1252: escape what it can't encode (e.g. Chinese chat).
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -238,16 +258,24 @@ def run_spike(
     print(f"\n[{bot.spike_id}] evidence folder: {run_dir}", flush=True)
 
     opponent = opponent or Computer(Race.Zerg, Difficulty.VeryEasy)
+    lineup: list[Human | Bot | Computer] = (
+        list(players) if players is not None else [Bot(Race.Terran, bot), opponent]
+    )
     started = time.perf_counter()
     error: str | None = None
     try:
-        run_game(
-            maps.get(MAP_NAME),
-            [Bot(Race.Terran, bot), opponent],
-            realtime=True,
-            save_replay_as=str(run_dir / "replay.SC2Replay"),
-            game_time_limit=game_time_limit,
-        )
+        with _slot(game_slot, bot.spike_id):
+            run_game(
+                maps.get(map_name),
+                lineup,
+                realtime=realtime,
+                save_replay_as=str(run_dir / "replay.SC2Replay"),
+                game_time_limit=game_time_limit,
+            )
+    except GameLockHeld as e:
+        print(f"[{bot.spike_id}] {e}", flush=True)
+        bot.log.close()
+        return EXIT_BUSY
     except KeyboardInterrupt:
         error = "interrupted with Ctrl+C"
     except Exception as e:
