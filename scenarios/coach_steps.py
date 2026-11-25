@@ -15,9 +15,10 @@ scenarios/coach_steps.yaml:
          Blink is not behind: there is nothing to research it at (Steven, 2026-11-24)
   50 s   the synthetic human has a probe warp in a twilight council (about 36 s): the Next
          line says "AFTER Twilight Council" and "[Twilight Council: B]", still nothing behind
-  ~88 s  the council is done: "暮光议会好了, 升闪烁" once; 2 s later the human researches
-         blink: done. The forge is next and due at once: build_next, 15 s later
-         build_behind, once; nothing more about it until the end (END_S)
+  ~88 s  the council is done: "暮光议会好了, 升闪烁" once; when the human has heard it (or
+         READY_TIMEOUT_S later), it researches blink: done. The forge is next and due at
+         once: build_next, 15 s later build_behind, once; nothing more about it until the
+         end (END_S)
 The exact words are WANT below (config/messages.zh.yaml).
 Checks: each of those lines said exactly once (with its hotkeys after it), no other build line,
 the steps done, and "Gateway x2" / "NEED" on the Next line when they apply.
@@ -43,7 +44,10 @@ if TYPE_CHECKING:
 
 BUILD = "scenarios/coach_steps.yaml"
 END_S = 130.0
-READY_WAIT_S = 2.0  # the human researches blink this long after the council is done
+# the human researches blink once the coach has said the council is done (as a person
+# would: hear it, then act), or this long after the council is done if it never does
+READY_TIMEOUT_S = 10.0
+READY_WORDS = "暮光议会好了"
 WANT = (  # (rule, the words before the hotkeys): each said exactly once
     ("build_next", "下一步：两个传送门"),
     ("build_next", "下一步：闪烁"),
@@ -147,7 +151,9 @@ class CoachStepsScenario:
         twilight = next(iter(bot.structures(UnitTypeId.TWILIGHTCOUNCIL).ready), None)
         if twilight is not None and self.ready_at is None:
             self.ready_at = t
-        ready = self.ready_at is not None and t >= self.ready_at + READY_WAIT_S
+        heard = any(text.startswith(READY_WORDS) for _, text in self.spoken)
+        late = self.ready_at is not None and t >= self.ready_at + READY_TIMEOUT_S
+        ready = self.ready_at is not None and (heard or late)
         if "blink" not in self.done and ready and twilight is not None and self.human:
             self.done.add("blink")
             await self.human.order([twilight.tag], AbilityId.RESEARCH_BLINK)
