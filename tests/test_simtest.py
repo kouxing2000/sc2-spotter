@@ -236,7 +236,7 @@ def test_a_reminder_held_back_by_the_coach_is_due_when_the_coach_may_speak() -> 
     allowed = {"t": 144.1}
     coach = SimpleNamespace(next_allowed=lambda rule, t: allowed["t"])
     bot = SimpleNamespace(copilot=SimpleNamespace(coach=coach))
-    assert player._due(bot, "worker_idle", 117.0, 122.0, 130.0) == 144.1  # the cap: later
+    assert player._due(bot, "worker_idle", 117.0, 122.0, 130.0) == pytest.approx(144.1)  # cap
     allowed["t"] = 113.2  # the cap freed: only the cooldown, long past
-    assert player._due(bot, "worker_idle", 117.0, 122.0, 144.2) == 144.1  # kept
-    assert player._due(bot, "worker_idle", 200.0, 205.0, 206.0) == 205.0  # a new need
+    assert player._due(bot, "worker_idle", 117.0, 122.0, 144.2) == pytest.approx(144.1)  # kept
+    assert player._due(bot, "worker_idle", 200.0, 205.0, 206.0) == pytest.approx(205.0)  # new

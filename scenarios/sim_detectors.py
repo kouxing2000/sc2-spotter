@@ -209,9 +209,7 @@ class Detectors:
         return []
 
     def _gas(self, o: Observation) -> list[tuple[str, str]]:
-        waiting = (
-            o.gas_auto and o.gas_waiting is not None and o.gas_empty > 0 and not o.gas_short
-        )
+        waiting = o.gas_auto and o.gas_waiting is not None and o.gas_empty > 0 and not o.gas_short
         if not waiting:
             self._gas_since, self._gas_marked = None, False
             return []

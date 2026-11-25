@@ -3990,3 +3990,16 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 给 Phase 1：规则 4 的 grep（`tests/test_rules_static.py`）认 docstring 靠引号单双数，`bot.py` 的 `_do_actions` 那一行是碰巧没被看见，最好明着放进 `NOT_UNIT_COMMANDS`。
 
 137. **场景在钩子里离开游戏，这一步就停**（Z30）：设计里场景钩子在副驾之前跑；以前离开以后副驾那一半照跑，碰上查询或指令就报 ProtocolError（判定通过也 exit 1）。现在 `CopilotBot.on_step` 在钩子后看 `client.in_game`，不在游戏里就停，并清掉 burnysc2 `_after_step` 会发的画和动作。墙钟上限的 leave 也一样清。
+
+## 测试审计的三件小事（2026-11-25，Phase 1 会话）
+
+主会话合并以后（try-all ad30b6e）剩下的，都是这里的。
+
+- **规则 4 等静态检查漏看了三分之一的代码。** `tests/test_rules_static.py` 的 `code_lines` 靠数行首的 `"""` 来认 docstring。docstring 在一行文字的末尾结束时，它以为 docstring 还没完，就跳过了后面的代码，一直到下一个以 `"""` 开头的行。
+  - 用解析换掉了：ast 找出单独成句的字符串，tokenize 找出注释。
+  - 换完以后，`copilot/` 里以前没检查的代码行有 5897 行（共约 15300 行）。规则 4、规则 5、编码、规则 3 的检查对它们都通过。只有一行被抓到：`bot.py` `_do_actions` 里的 `self.client.actions(...)`。那是 burnysc2 自己的发送函数，这里重写它是为了留下 SC2 对每条指令的回答；它发的是账本排好的指令。已经明确写进 `NOT_UNIT_COMMANDS`，并写了原因。
+  - 文件写入的检查只管 on_step 路径。新看到的写文件（gui、images、main、runner、telemetry/log）都不在路径上。
+  - 加了一个测试：docstring 在行末结束，后面的指令照样被看到；字符串里的 `#` 不当注释。
+- `tests/test_simtest.py` 的时间比较改用 `pytest.approx`（144.1 那几行）。
+- `ruff format`：`scenarios/sim_detectors.py`、`tests/test_urgent_hold.py`。现在整个仓库 `ruff format --check` 通过。
+- ruff、mypy 通过；pytest 1315 个，41 秒。

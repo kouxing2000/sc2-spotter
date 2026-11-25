@@ -24,9 +24,7 @@ RATE = 0.4  # supply a second the production takes (Coach.production_rate)
 
 def mid(own: list[Any], minerals: int, left: float, loop: int = 100, cap: float = 85) -> Any:
     """Past the opening: cap 85, `left` free."""
-    return snapshot(
-        own, minerals=minerals, supply=(cap - left, cap), loop=loop, time=loop / 22.4
-    )
+    return snapshot(own, minerals=minerals, supply=(cap - left, cap), loop=loop, time=loop / 22.4)
 
 
 def supply(rate: float = RATE, **changes: Any) -> AutoSupply:

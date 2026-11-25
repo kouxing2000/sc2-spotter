@@ -13,7 +13,9 @@ Rule 7: every behavior a race's game builds has its config entry, an ASCII overl
 from __future__ import annotations
 
 import ast
+import io
 import re
+import tokenize
 from pathlib import Path
 
 import pytest
@@ -47,20 +49,53 @@ def sources() -> list[Path]:
 
 
 def code_lines(path: Path) -> list[tuple[int, str]]:
-    """Lines with comments and docstring-only lines dropped (good enough for these greps)."""
+    """The lines of code, with comments cut off and strings that stand alone as a statement
+    (docstrings) dropped. Parsed: ast finds the string statements, tokenize the comments.
+    Counting quotes at line starts, as before, missed a docstring closed at the end of a line
+    of text and then skipped the code after it: 5897 of copilot/'s lines went unchecked
+    (2026-11-25; a new docstring in bot.py flipped the count and showed it)."""
+    text = path.read_text(encoding="utf-8")
+    strings: set[int] = set()
+    for node in ast.walk(ast.parse(text)):
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            strings.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    comment_at = {
+        tok.start[0]: tok.start[1]
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline)
+        if tok.type == tokenize.COMMENT
+    }
     out = []
-    in_doc = False
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        stripped = line.strip()
-        if stripped.startswith(('"""', "'''")):
-            quotes = stripped[:3]
-            if not (stripped.count(quotes) >= 2 and len(stripped) > 3):
-                in_doc = not in_doc
+    for number, line in enumerate(text.splitlines(), 1):
+        if number in strings:
             continue
-        if in_doc or stripped.startswith("#"):
-            continue
-        out.append((number, line.split("  #")[0]))
+        code = line[: comment_at[number]] if number in comment_at else line
+        if code.strip():
+            out.append((number, code))
     return out
+
+
+def test_code_lines_sees_code_after_a_docstring_closed_at_a_line_end(tmp_path: Path) -> None:
+    source = tmp_path / "sample.py"
+    source.write_text(
+        "def f(unit):\n"
+        '    """Two lines of doc,\n'
+        '    closed at the end of this one."""\n'
+        "    unit.move(p)  # a command\n"
+        '    label = "not  # a comment"\n'
+        "    # a comment line\n"
+        "    '''a string statement'''\n"
+        "    return 1\n",
+        encoding="utf-8",
+    )
+    lines = dict(code_lines(source))
+    assert sorted(lines) == [1, 4, 5, 8]
+    assert lines[4].rstrip() == "    unit.move(p)"
+    assert lines[5] == '    label = "not  # a comment"'
+    assert COMMAND_CALLS.search(lines[4])
 
 
 # ---------------------------------------------------------------- rule 3
@@ -119,7 +154,12 @@ COMMAND_CALLS = re.compile(
 
 
 # Lines that match the pattern but are not unit commands, by file (kept short on purpose).
-NOT_UNIT_COMMANDS = {"control/hotkeys.py": {"listener.stop()"}}  # pynput listener thread
+NOT_UNIT_COMMANDS = {
+    "control/hotkeys.py": {"listener.stop()"},  # pynput listener thread
+    # burnysc2's own sender, overridden to keep SC2's answer to each action: it sends what the
+    # ledger queued (BurnySink -> bot.actions), nothing of its own
+    "bot.py": {"results = await self.client.actions(actions, return_successes=True)"},
+}
 
 
 def test_rule4_only_the_ledger_issues_unit_commands() -> None:
