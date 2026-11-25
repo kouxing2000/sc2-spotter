@@ -729,3 +729,24 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 3. 造好以后不升：15 秒后说一次“落后了：闪烁”（从造好算起）。
 4. 人族兴奋剂（科技挂件）、虫族跳虫速度（血池）一样：“兵营科技挂件好了，升兴奋剂” `[Barracks Tech Lab: T]`、“血池好了，升跳虫速度” `[Spawning Pool: M]`。农民造的建筑还是原来的 `[V C]`。
 5. 折跃门上造兵的快捷键按和传送门一样算（追猎者 S），没在游戏里核实；不对的话告诉 Claude。
+
+## 标记问题、事后找到（2026-11-24）
+
+Steven：“also make sure we have a mechanism which have good logging for future improve opportunity and debug troubleshoot”。详情见 `docs/progress.md` 的“日志”一节。
+
+1. 正常开一局（窗口或 `uv run copilot play`）。看到副驾做了不对的事（采气派错人、拉散太早、该补的没补……），马上在聊天框里打 `!bug` 加一句备注，例如 `!bug 气矿派了 4 个人`。不想打字就只打 `!bug`。
+2. 应该看到：屏幕左上（Save 行下面）白色的 `Marked 3:12 (#1): in the log and the summary` 几秒，语音“记下了”。没反应的话说明聊天没收到，告诉 Claude。
+3. 打完看赛后摘要最后几行：`marks (!bug): N, at these game times in the replay:`，每行是编号、游戏时间和备注。窗口里的摘要一样有。
+4. 去录像里找：“Open run folder”打开这局的文件夹，双击 `replay.SC2Replay`，拖到那个时间。
+5. 把问题告诉 Claude 时，说哪一局（文件夹名）和第几个标记就行。Claude 看 `copilot.log` 的 `[mark #N]` 和 `events.jsonl` 的 `mark` 事件，那里有那一刻的钱、人口、每个基地的农民、副驾接管的单位和原因、存钱、build 的步骤、教练刚说过的话、副驾最近的 20 条指令。
+6. 几局以后跑 `uv run copilot runs --kind play`：最近的局、每个行为被你抢回的比例、出过的错、卡人口的时间、所有的标记。哪个行为抢回比例高、哪个错误反复出现，就是下一步要改的地方。
+7. 出了错（副驾某个行为报错被关掉、整局崩了）：不用截图，`copilot.log` 里有完整的 traceback；开局前就崩了的看 `runs\crash-*.log`。
+
+## 模拟玩家 `copilot simtest`：怎么看结果（2026-11-24）
+
+不用人：`uv run copilot simtest --race R --build KEY --vs Z --difficulty Easy [--profile sloppy] [--seed N] [--assist name=mode]`。详情见 `docs/progress.md` 的“模拟玩家”一节。
+
+1. 终端最后几行：`ran to the end` 就是过了；`steps done / skipped on purpose / given up`（放弃的写了原因，例如 `no maker free`）、出的兵、听到的提示、故意犯的错、标记。
+2. 标记（`marks`）是要看的：每个写了检测器的名字和游戏时间，到回放里那个时间看发生了什么；同样的标记在 `copilot.log` 和 `summary.json` 里，状态和 `!bug` 一样。
+3. 想测某个辅助技能：`--assist auto_supply=remind` 让模拟玩家等教练的提醒再补，`=off` 让它自己补；`--profile sloppy` 看副驾怎么应付犯错的玩家。
+4. 模拟玩家自己的不足（出兵慢、部队只会守家）会让“钱多生产却闲着”这类标记多一些，先看副驾那边的标记（指令没回声、过时的提示、提醒没来、卡人口）。

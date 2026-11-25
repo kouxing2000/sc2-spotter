@@ -514,6 +514,8 @@ class Coach:
             if waited is None or step.index in self._ready_said:
                 return None
             self._ready_said.add(step.index)
+            if self.tracker is not None and self.tracker.complete(step, snap):
+                return None  # you started it already: nothing to tell
             return self._step_line("build_ready", step, waited)
         if not status.near:
             return None

@@ -301,6 +301,7 @@ class LeaseManager:
             unit_type=unit.type_name,
             macro=req.macro,
             share=req.share,
+            reason=req.reason,
         )
         self._on_event(
             "lease",

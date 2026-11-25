@@ -1,0 +1,650 @@
+"""copilot simtest: a simulated player who does only what is not the copilot's job (Steven,
+2026-11-24: "我们能不能有一种比较聪明的方式, 模拟一个玩家只做 Copilot 以外的事情? 这样的话,
+我们的测试会更有效率一点, 不需要每次都等我"; deviation 165). Fast, unattended, against the
+Computer; the test rig (scenarios/), never imported by the copilot.
+
+What it plays (scenarios/sim_races.py's hands, through the synthetic human: the copilot takes
+it for the human):
+  - the build (any builds/<race>/*.yaml, the coach's): each step once it is due (as the coach
+    says it: within supply_ahead or time_ahead_s) and the player has reacted; it saves for it
+    (no army meanwhile) until step_give_up_s, then skips it. A step the copilot makes (the
+    supply building while auto_supply is on auto) is left to it
+  - army from idle production by the build's army mix, between steps
+  - the army: gathers at the natural, attack-moves onto enemies near our bases (minimal:
+    real fights are a later step)
+  - each assist by its mode (auto: left to the copilot; remind: when the coach's line is said,
+    after the player reacts; off: by itself): auto_supply (the supply building), auto_worker
+    (workers), idle_worker (idle workers to mine), auto_gas (3 a gas building). A race's own
+    assist that is not on auto is not played (reported as not played)
+How (scenarios/sim_profile.py, config/simtest.yaml): a seeded profile. A reaction time after
+each thing it sees (a step due, a line said, a building done), an APM cap, one thing at a time
+(every think_s at most one), and mistakes on purpose (skip a step, spend money the copilot
+holds, take workers off gas, order a unit the copilot leases, ignore a remind line a while).
+Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` true with the
+detector's name; the summary lists them with their game times, the run index counts them.
+Passing: the game runs to the end without an error. Marks are findings, not failures.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.ids.upgrade_id import UpgradeId
+from sc2.position import Point2
+
+from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
+from copilot.config import Config, with_overrides
+from copilot.runner import run_copilot_game, write_json
+from copilot.wall_limit import wall_limit
+from scenarios.coach_steps import FakeSay
+from scenarios.sim_detectors import CoachLine, Detectors, Observation
+from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
+from scenarios.sim_races import TOWNHALLS, Hands, pending, raw_orders
+from scenarios.synthetic_human import SyntheticHuman
+
+if TYPE_CHECKING:
+    from copilot.bot import CopilotBot
+    from copilot.coach.build_tracker import BuildStep
+
+# the copilot's jobs the player plays when they are not on auto: assist -> what it does
+DUTIES = ("auto_supply", "auto_worker", "idle_worker", "auto_gas")
+# the remind-mode lines each waits for (the coach's rule names)
+LINES = {
+    "auto_supply": ("supply_soon", "supply_blocked"),
+    "auto_worker": ("worker_idle",),
+    "idle_worker": ("idle_worker",),
+    "auto_gas": ("gas_short", "gas_needed"),
+}
+BUILD_RULES = ("build_next", "build_behind", "build_ready", "build_prereq")
+PRODUCE_EVERY_S = 5.0
+WORKER_IDLE_S = 10.0  # idle_worker off: an idle worker this long is sent to mine
+TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is due
+GAS_PER_BUILDING = 3
+WORKERS_PER_BASE = 16
+MAX_WORKERS = 66
+
+
+@dataclass
+class Results:
+    race: str = ""
+    build: str | None = None
+    profile: str = ""
+    seed: int = 0
+    modes: dict[str, str] = field(default_factory=dict)
+    not_played: list[str] = field(default_factory=list)  # a race's assist not on auto
+    steps_done: list[str] = field(default_factory=list)
+    steps_skipped: list[str] = field(default_factory=list)  # on purpose (the profile)
+    steps_given_up: list[str] = field(default_factory=list)  # could not in time
+    units: dict[str, int] = field(default_factory=dict)  # army ordered
+    duties: dict[str, int] = field(default_factory=dict)  # the copilot's jobs it did
+    lines_heard: dict[str, int] = field(default_factory=dict)
+    reactions: list[float] = field(default_factory=list)  # seconds, to a remind line
+    ignored: int = 0
+    mistakes: dict[str, int] = field(default_factory=dict)
+    actions: int = 0
+    apm: float = 0.0
+    army_orders: int = 0
+    marks: list[dict[str, Any]] = field(default_factory=list)  # the detectors' marks
+    end_s: float | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+class SimPlayer:
+    def __init__(self, sim: SimtestConfig, profile: str, seed: int, end_s: float) -> None:
+        self.sim = sim
+        self.profile = sim.profiles[profile]
+        self.sched = Scheduler(self.profile, seed)
+        self.apm = Apm(self.profile.apm)
+        self.detectors = Detectors(sim.detectors)
+        self.end_s = end_s
+        self.results = Results(profile=profile, seed=seed)
+        self.hands: Hands | None = None
+        self.finished = False
+        self._next_think = 0.0
+        self._next_produce = 0.0
+        self._next_army = 0.0
+        self._never_came = NeverCame()
+        self._t = 0.0  # the game time last seen
+        self._steps: tuple[BuildStep, ...] = ()
+        self._index = 0
+        self._step_ready: float | None = None  # when the current step's reaction is over
+        self._step_due: float | None = None
+        self._skip_decided: dict[int, bool] = {}
+        self._said: list[tuple[str, str]] = []  # (rule, text) spoken since the last step
+        self._overrides: list[int] = []  # lease tags taken back since the last step
+        self._pending: dict[str, float] = {}  # duty -> when to act on its line
+        self._need_since: dict[str, float] = {}  # duty -> since when it is needed
+        self._idle_since: dict[int, float] = {}  # worker / townhall tag -> idle since
+        self._last_think = 0.0
+        self._holds_seen = False
+        self._heard_now: list[tuple[str, str]] = []  # lines said, for the next think
+        self._rally_spot: Point2 | None = None
+
+    # ------------------------------------------------------------ the game
+
+    async def on_start(self, bot: CopilotBot) -> None:
+        race = bot.copilot.race
+        assert race is not None
+        r = self.results
+        r.race = race.name
+        self.hands = Hands(bot, SyntheticHuman(bot), race.name)
+        coach = bot.copilot.coach
+        tracker = coach.tracker
+        self._steps = tracker.order.steps if tracker is not None else ()
+        r.build = tracker.order.key if tracker is not None else None
+        r.modes = dict(bot.copilot.switches.modes())
+        r.not_played = sorted(
+            m for m, mode in r.modes.items() if m not in DUTIES and mode != "auto"
+        )
+
+        def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
+            text = full_text(env[TEXT_ENV], env.get(KEYS_ENV) or None) if env else argv[-1]
+            return FakeSay(bot, text)
+
+        bot.copilot.speaker = Voice(bot.cfg.voice, popen=popen, clock=lambda: bot.time)
+        emit = bot.telemetry.emit
+
+        def tee(kind: str, /, **fields: Any) -> None:
+            if kind == "coach" and fields.get("spoken"):
+                self._said.append((str(fields.get("rule")), str(fields.get("text"))))
+            elif kind == "lease" and fields.get("reason") == "human_override":
+                self._overrides.append(int(fields.get("tag", 0)))
+            emit(kind, **fields)
+
+        bot.telemetry.emit = tee  # type: ignore[method-assign]
+        bot.telemetry.emit("scenario_start", scenario="simtest", profile=r.profile, seed=r.seed)
+
+    def mode(self, bot: CopilotBot, assist: str) -> str:
+        return bot.copilot.switches.mode(assist)  # type: ignore[arg-type]
+
+    async def on_step(self, bot: CopilotBot) -> None:
+        if self.finished or self.hands is None:
+            return
+        t = self._t = bot.time
+        self._detect(bot)
+        if t >= self.end_s:
+            await self._end(bot)
+            return
+        if t < self._next_think:
+            return
+        self._next_think = t + self.sim.think_s
+        dt, self._last_think = t - self._last_think, t
+        await self._think(bot, dt)
+
+    # ------------------------------------------------------------ one thing at a time
+
+    async def _think(self, bot: CopilotBot, dt: float) -> None:
+        t = bot.time
+        self._note_lines(bot)
+        for act in (
+            self._mistake,
+            self._react_to_lines,
+            self._build_step,
+            self._duties,
+            self._produce,
+            self._army,
+        ):
+            if not self.apm.take(t):
+                return  # out of actions this moment
+            if await act(bot, dt):
+                return  # one focus at a time
+            self.apm.tokens += 1  # nothing done: the action is not spent
+
+    async def _mistake(self, bot: CopilotBot, dt: float) -> bool:
+        assert self.hands is not None
+        p, s, r = self.profile, self.sched, self.results
+        holds = bot.copilot.holds
+        if holds and not self._holds_seen:
+            self._holds_seen = True
+            if s.chance(p.spend_held) and await self.hands.train_worker():
+                r.mistakes["spend_held"] = r.mistakes.get("spend_held", 0) + 1
+                return True
+        elif not holds:
+            self._holds_seen = False
+        if s.per_minute(p.pull_gas_per_min, dt):
+            gas = {g.tag for g in bot.gas_buildings.ready if g.assigned_harvesters > 0}
+            on_gas = [w.tag for w in bot.workers if raw_orders(w) and w.order_target in gas]
+            if on_gas and await self.hands.to_minerals(on_gas[:2]):
+                r.mistakes["pull_gas"] = r.mistakes.get("pull_gas", 0) + 1
+                return True
+        if s.per_minute(p.grab_leased_per_min, dt):
+            leased = sorted(bot.copilot.manager.leases)
+            tag = s.pick([t for t in leased if bot.units.find_by_tag(t) is not None])
+            unit = bot.units.find_by_tag(tag) if tag is not None else None
+            if unit is not None:
+                await self.hands.order(
+                    [unit.tag], AbilityId.MOVE_MOVE, unit.position.towards(bot.start_location, 3)
+                )
+                r.mistakes["grab_leased"] = r.mistakes.get("grab_leased", 0) + 1
+                return True
+        return False
+
+    def _note_lines(self, bot: CopilotBot) -> None:
+        """Remind-mode lines the player hears: it will act after its reaction (or ignore it a
+        while, by the profile)."""
+        t, r = bot.time, self.results
+        for rule, _ in self._heard_now:
+            r.lines_heard[rule] = r.lines_heard.get(rule, 0) + 1
+            for duty, rules in LINES.items():
+                if rule not in rules or self.mode(bot, duty) != "remind" or duty in self._pending:
+                    continue
+                wait = self.sched.reaction()
+                if self.sched.chance(self.profile.ignore_reminder):
+                    wait += self.sched.ignore_for()
+                    r.ignored += 1
+                self._pending[duty] = t + wait
+                r.reactions.append(round(wait, 1))
+        self._heard_now = []
+
+    async def _react_to_lines(self, bot: CopilotBot, dt: float) -> bool:
+        t = bot.time
+        for duty, at in sorted(self._pending.items(), key=lambda kv: kv[1]):
+            if t < at:
+                continue
+            del self._pending[duty]
+            if await self._do_duty(bot, duty):
+                return True
+        return False
+
+    # ------------------------------------------------------------ the build
+
+    def _is_due(self, bot: CopilotBot, step: BuildStep) -> bool:
+        coach = bot.copilot.cfg.coach.build_next
+        if step.supply is not None:
+            return bot.supply_used + coach.supply_ahead >= step.supply
+        return bot.time >= (step.time_s or 0.0) - coach.time_ahead_s
+
+    def _copilots(self, bot: CopilotBot, step: BuildStep) -> bool:
+        """A step the copilot makes: the supply building while auto_supply is on auto."""
+        race = bot.copilot.race
+        return (
+            race is not None
+            and step.item in race.same_as(race.supply_item)
+            and self.mode(bot, "auto_supply") == "auto"
+        )
+
+    async def _build_step(self, bot: CopilotBot, dt: float) -> bool:
+        """The current step, after the player reacted to it coming up; False: nothing to do
+        (or saving for it: then no army either, see _produce)."""
+        assert self.hands is not None
+        r, t = self.results, bot.time
+        while self._index < len(self._steps) and self._copilots(bot, self._steps[self._index]):
+            self._index += 1
+        if self._index >= len(self._steps):
+            return False
+        step = self._steps[self._index]
+        if not self._is_due(bot, step):
+            return False
+        if self._step_due is None:
+            self._step_due = t
+            self._step_ready = t + self.sched.reaction()
+        if self._step_ready is not None and t < self._step_ready:
+            return False
+        stamp = f"{int(t // 60)}:{int(t % 60):02d} {step.item}"
+        if self._skip_decided.setdefault(step.index, self.sched.chance(self.profile.skip_step)):
+            r.steps_skipped.append(stamp)
+            self._next_step()
+            return False
+        if step.kind == "upgrade":
+            done = await self.hands.research(UpgradeId[step.item])
+        else:
+            done = await self.hands.make(UnitTypeId[step.item])
+        if done:
+            r.steps_done.append(stamp)
+            self._next_step()
+            return True
+        if t - (self._step_due or t) > self.sim.step_give_up_s:
+            r.steps_given_up.append(f"{stamp} ({self.hands.why})")
+            self._next_step()
+        return False
+
+    def _next_step(self) -> None:
+        self._index += 1
+        self._step_due = self._step_ready = None
+
+    def saving(self, bot: CopilotBot) -> bool:
+        """Waiting for money for the build's current step (no army meanwhile); not when it
+        waits for something else (a building free): a person keeps producing then."""
+        due = self._step_due is not None and self._index < len(self._steps)
+        return due and (self.hands is None or self.hands.why in ("", "not affordable"))
+
+    # ------------------------------------------------------------ the copilot's jobs
+
+    async def _duties(self, bot: CopilotBot, dt: float) -> bool:
+        """The jobs that are off: the player does them by itself, after reacting to the need."""
+        t = bot.time
+        for duty in DUTIES:
+            if self.mode(bot, duty) != "off" or not self._needed(bot, duty):
+                self._need_since.pop(duty, None)
+                continue
+            since = self._need_since.setdefault(duty, t + self.sched.reaction())
+            if t >= since and await self._do_duty(bot, duty):
+                self._need_since.pop(duty, None)
+                return True
+        return False
+
+    def _needed(self, bot: CopilotBot, duty: str) -> bool:
+        if duty == "auto_supply":
+            coming = pending(bot, self.hands.supply) if self.hands else 0
+            return 0 < bot.supply_cap < 200 and bot.supply_left <= 3 and not coming
+        if duty == "auto_worker":
+            return self._worker_count(bot) < self._worker_target(bot)
+        if duty == "idle_worker":
+            return bool(self._idle_workers(bot))
+        return bool(self._gas_short(bot))
+
+    async def _do_duty(self, bot: CopilotBot, duty: str) -> bool:
+        assert self.hands is not None
+        hands, r = self.hands, self.results
+        if duty == "auto_supply":
+            done = await hands.supply_building()
+        elif duty == "auto_worker":
+            done = self._worker_count(bot) < self._worker_target(bot) and await hands.train_worker()
+        elif duty == "idle_worker":
+            done = await hands.to_minerals([w.tag for w in self._idle_workers(bot)[:4]])
+        else:
+            short = self._gas_short(bot)
+            done = bool(short) and await hands.fill_gas(short[0][0], short[0][1])
+        if done:
+            r.duties[duty] = r.duties.get(duty, 0) + 1
+        return done
+
+    def _worker_count(self, bot: CopilotBot) -> int:
+        worker = self.hands.worker if self.hands else UnitTypeId.SCV
+        return int(bot.workers.amount + pending(bot, worker))
+
+    def _worker_target(self, bot: CopilotBot) -> int:
+        bases = bot.townhalls.ready.amount
+        gas = bot.gas_buildings.ready.amount
+        return min(MAX_WORKERS, WORKERS_PER_BASE * bases + GAS_PER_BUILDING * gas)
+
+    def _idle_workers(self, bot: CopilotBot) -> list[Any]:
+        t = bot.time
+        idle = {w.tag for w in bot.workers if not raw_orders(w)}
+        self._idle_since = {k: v for k, v in self._idle_since.items() if k in idle or k < 0}
+        for tag in idle:
+            self._idle_since.setdefault(tag, t)
+        return [
+            w for w in bot.workers if w.tag in idle and t - self._idle_since[w.tag] >= WORKER_IDLE_S
+        ]
+
+    def _gas_short(self, bot: CopilotBot) -> list[tuple[Any, int]]:
+        return [
+            (g, GAS_PER_BUILDING - g.assigned_harvesters)
+            for g in bot.gas_buildings.ready
+            if g.vespene_contents > 0 and g.assigned_harvesters < GAS_PER_BUILDING
+        ]
+
+    # ------------------------------------------------------------ the army
+
+    async def _produce(self, bot: CopilotBot, dt: float) -> bool:
+        """One unit of the army mix, the one furthest below its share (not while saving)."""
+        assert self.hands is not None
+        t = bot.time
+        army = bot.copilot.coach.army
+        if not army or t < self._next_produce or self.saving(bot):
+            return False
+        reserve = 100 if self.mode(bot, "auto_supply") == "auto" else 0  # leave the supply some
+        if bot.minerals < reserve + 50:
+            return False
+        have = Counter(u.type_id.name for u in bot.units)
+        for name in army:  # eggs, cocoons, units in production count
+            have[name] += int(pending(bot, UnitTypeId[name]))
+            self._never_came.seen(name, have[name])
+        weight = sum(army.values()) or 1.0
+        total = sum(have[u] for u in army) + 1
+        for name in sorted(army, key=lambda u: have[u] - army[u] / weight * total):
+            if self._never_came.paused(name, t):
+                continue
+            unit = UnitTypeId[name]
+            if await self.hands.make(unit):
+                self.results.units[name] = self.results.units.get(name, 0) + 1
+                if self._never_came.ordered(name, t):
+                    tries, pause = self._never_came.tries, self._never_came.pause_s
+                    stamp = f"{int(t // 60)}:{int(t % 60):02d}"
+                    sent = self.hands.human.sent
+                    how = f" ({sent[-1]['ability']})" if sent else ""
+                    note = f"{stamp} {name}: {tries} orders{how}, none came; left {pause:.0f} s"
+                    self.results.notes.append(note)
+                return True
+        self._next_produce = t + PRODUCE_EVERY_S
+        return False
+
+    async def _army(self, bot: CopilotBot, dt: float) -> bool:
+        """Gather at the natural; attack-move onto enemies near our bases."""
+        assert self.hands is not None
+        t = bot.time
+        if t < self._next_army:
+            return False
+        self._next_army = t + self.sim.army.every_s
+        non_army = bot.copilot.non_army
+        army = [u for u in bot.units if u.type_id.name not in non_army and not u.is_structure]
+        if not army:
+            return False
+        homes = [h.position for h in bot.townhalls]
+        near = [
+            e
+            for e in bot.enemy_units
+            if any(e.distance_to(p) <= self.sim.army.defend_radius for p in homes)
+        ]
+        if near:
+            target = Point2(
+                (
+                    sum(e.position.x for e in near) / len(near),
+                    sum(e.position.y for e in near) / len(near),
+                )
+            )
+            await self.hands.order([u.tag for u in army], AbilityId.ATTACK_ATTACK, target)
+        else:
+            idle = [u for u in army if not raw_orders(u)]
+            spot = self._rally(bot)
+            idle = [u for u in idle if u.distance_to(spot) > 8]
+            if not idle:
+                return False
+            await self.hands.order([u.tag for u in idle], AbilityId.ATTACK_ATTACK, spot)
+        self.results.army_orders += 1
+        return True
+
+    def _rally(self, bot: CopilotBot) -> Point2:
+        if self._rally_spot is None:
+            start = bot.start_location
+            locations: list[Point2] = list(bot.expansion_locations_list)
+            spots = sorted(locations, key=lambda loc: loc.distance_to(start))
+            natural = next((loc for loc in spots if loc.distance_to(start) > 10), start)
+            self._rally_spot = natural.towards(bot.game_info.map_center, self.sim.army.rally_out)
+        return self._rally_spot
+
+    # ------------------------------------------------------------ automatic marks
+
+    def _detect(self, bot: CopilotBot) -> None:
+        snap = bot.copilot.last_snapshot
+        if snap is None:
+            self._said, self._overrides = [], []
+            return
+        said, self._said = self._said, []
+        self._heard_now += said
+        obs = self._observe(bot, snap, said)
+        obs.said = [rule for rule, _ in said]
+        overrides, self._overrides = self._overrides, []
+        obs.overrides = overrides
+        for name, note in self.detectors.step(obs):
+            mark = bot.copilot.mark(note, snap, source="simtest", detector=name)
+            self.results.marks.append({"clock": mark["clock"], "detector": name, "note": note})
+
+    def _observe(self, bot: CopilotBot, snap: Any, said: list[tuple[str, str]]) -> Observation:
+        copilot, coach = bot.copilot, bot.copilot.coach
+        t = bot.time
+        stats = copilot.ledger.stats.as_dict()
+        missing_by = stats.get("missing_by_behavior") or {}
+        lines = [
+            self._build_line(bot, snap, rule, text) for rule, text in said if rule in BUILD_RULES
+        ]
+        trains = coach.trains
+        idle_prod = sum(
+            1
+            for s in bot.structures.ready
+            if s.type_id.name in trains
+            and s.type_id not in TOWNHALLS
+            and not raw_orders(s)
+            and not s.is_flying
+        )
+        if bot.copilot.race is not None and bot.copilot.race.name == "zerg" and len(bot.larva) >= 3:
+            idle_prod += 1
+        bases = [(h.assigned_harvesters, h.ideal_harvesters) for h in bot.townhalls.ready]
+        gas_empty = sum(
+            1
+            for g in bot.gas_buildings.ready
+            if g.vespene_contents > 0 and g.assigned_harvesters == 0
+        )
+        waiting = coach.gas_wait(snap)[1]
+        return Observation(
+            t=t,
+            supply_left=bot.supply_left,
+            supply_cap=bot.supply_cap,
+            minerals=bot.minerals,
+            idle_production=idle_prod,
+            refused=int(stats.get("refused", 0)),
+            missing=int(stats.get("echoes_missing", 0)),
+            missing_by={str(k): int(v) for k, v in missing_by.items()},
+            lines=[line for line in lines if line is not None],
+            bases=bases,
+            gas_waiting=waiting,
+            gas_empty=gas_empty,
+            gas_auto=self.mode(bot, "auto_gas") == "auto",
+            expected=self._expected(bot),
+        )
+
+    def _build_line(self, bot: CopilotBot, snap: Any, rule: str, text: str) -> CoachLine | None:
+        coach = bot.copilot.coach
+        tracker = coach.tracker
+        if tracker is None:
+            return None
+        current = coach.status.current if coach.status is not None else None
+        done = [s for s in tracker.order.steps if s.index in tracker.done and s.say in text]
+        started = bool(done) and (current is None or current.say not in text)
+        blocked = (
+            current is not None
+            and current.say in text
+            and coach.waiting_for(current, snap) is not None
+        )
+        return CoachLine(rule, text, started=started, blocked=blocked)
+
+    def _expected(self, bot: CopilotBot) -> dict[str, float]:
+        """Remind mode: the lines the player waits for, and since when each is due."""
+        t = bot.time
+        out: dict[str, float] = {}
+        if self.mode(bot, "auto_supply") == "remind":
+            coming = pending(bot, self.hands.supply) if self.hands else 0
+            if 0 < bot.supply_cap < 200 and bot.supply_left <= 2 and not coming:
+                out["supply_soon"] = self._need_since.setdefault("expect:supply", t)
+            else:
+                self._need_since.pop("expect:supply", None)
+        if self.mode(bot, "auto_worker") == "remind":
+            idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
+            if idle and self._worker_count(bot) < self._worker_target(bot):
+                since = self._need_since.setdefault("expect:workers", t)
+                if t - since >= TOWNHALL_IDLE_S:
+                    out["worker_idle"] = since + TOWNHALL_IDLE_S
+            else:
+                self._need_since.pop("expect:workers", None)
+        if self.mode(bot, "idle_worker") == "remind" and self._idle_workers(bot):
+            out["idle_worker"] = self._need_since.setdefault("expect:idle", t)
+        elif self.mode(bot, "idle_worker") == "remind":
+            self._need_since.pop("expect:idle", None)
+        return out
+
+    # ------------------------------------------------------------ the end
+
+    async def _end(self, bot: CopilotBot) -> None:
+        if self.finished:
+            return
+        self.finished = True
+        self._totals(bot.time)
+        bot.telemetry.emit("simtest_results", **asdict(self.results))
+        # no leave() here: the scenario's step runs before the copilot's, which would then
+        # send to a game already left ("Not in a game"); the game's time limit ends it
+
+    def _totals(self, t: float) -> None:
+        r = self.results
+        r.end_s = round(t, 1)
+        r.actions = self.hands.actions if self.hands else 0
+        r.apm = round(r.actions / max(1.0, t / 60.0), 1)
+
+    def report(self, error: str | None, summary: dict[str, Any]) -> dict[str, Any]:
+        r = self.results
+        if not self.finished:  # the game ended first (a win, a loss, an error)
+            self._totals(self._t)
+            r.notes.append(f"the game ended at {self._t:.0f} s, before the {self.end_s:.0f} s end")
+        return {"scenario": "simtest", "ok": error is None, "error": error, **asdict(r)}
+
+
+# ---------------------------------------------------------------- running it
+
+
+def run_simtest(
+    cfg: Config,
+    *,
+    profile: str | None = None,
+    seed: int | None = None,
+    minutes: float | None = None,
+) -> int:
+    sim = load_simtest()
+    profile = profile or sim.profile
+    if profile not in sim.profiles:
+        print(f"[simtest] profile {profile!r}: not one of {sorted(sim.profiles)}")
+        return 2
+    seed = sim.seed if seed is None else seed
+    minutes = minutes or sim.minutes
+    end_s = minutes * 60.0
+    cfg = with_overrides(cfg, {"coach": {"chat_next": False}})
+    player = SimPlayer(sim, profile, seed, end_s)
+    g = cfg.game
+    print(
+        f"[simtest] {g.race} vs {g.opponent.race} {g.opponent.difficulty} on {g.map}, "
+        f"build {cfg.coach.build or 'none'}, profile {profile}, seed {seed}, {minutes:g} min, fast",
+        flush=True,
+    )
+    with wall_limit(cfg.limits.max_wall_s, "simtest"):
+        outcome = run_copilot_game(
+            cfg,
+            realtime=False,
+            run_prefix=f"simtest-{g.race}",
+            scenario=player,
+            game_time_limit=int(end_s) + 1,  # ends it just after the player is done
+            random_seed=seed,
+        )
+    results = player.report(outcome.error, outcome.summary)
+    write_json(outcome.run_dir / "simtest.json", results)
+    print_report(results)
+    print(f"  details: {outcome.run_dir / 'simtest.json'}", flush=True)
+    return 1 if outcome.error else 0
+
+
+def print_report(r: dict[str, Any]) -> None:
+    reactions = r.get("reactions") or []
+    mean = sum(reactions) / len(reactions) if reactions else math.nan
+    print(
+        f"\n[simtest] {r['race']} build {r['build']} profile {r['profile']} seed {r['seed']}: "
+        f"{'ran to the end' if r['ok'] else 'ERROR ' + str(r['error'])} ({r.get('end_s')} s)"
+    )
+    print(f"  modes: {r['modes']}; not played: {r['not_played'] or 'none'}")
+    print(
+        f"  steps done {len(r['steps_done'])}, skipped on purpose {len(r['steps_skipped'])}, "
+        f"given up {len(r['steps_given_up'])} {r['steps_given_up']}"
+    )
+    print(f"  army ordered {r['units']}, army orders {r['army_orders']}; duties {r['duties']}")
+    print(
+        f"  lines heard {r['lines_heard']}; reactions {len(reactions)} (mean {mean:.1f} s), "
+        f"ignored {r['ignored']}; mistakes {r['mistakes']}"
+    )
+    print(f"  actions {r['actions']} ({r['apm']} a minute)")
+    for note in r.get("notes") or []:
+        print(f"  note: {note}")
+    print(f"  marks {len(r['marks'])}:")
+    for m in r["marks"]:
+        print(f"    {m['clock']}  [{m['detector']}] {m['note']}")

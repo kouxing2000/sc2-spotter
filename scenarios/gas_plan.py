@@ -11,12 +11,14 @@ macro on auto, the coach into a fake voice. `--race` for one part:
            -> more: a roach warren (debug), the army mix roaches; the human morphs a roach
               whenever there is gas for one, so roaches wait on gas: one drone back each
               min_change_s, up to 3
-           -> the human takes 2 off while gas is short: put back after short_hold_s
+           -> the human takes 2 off while gas is clearly short (PULL_SHARE of the window):
+              put back after short_hold_s
            -> fewer: no more roaches; the human spends the minerals on zerglings and queens
               (no gas); the bank piles up unspent past bank_high: one drone off each
               min_change_s, down to 0
   terran   nothing to watch (no build, marines only): 3 on the refinery; the synthetic human
-           trains marines at two barracks (debug) whenever minerals allow (minerals short);
+           queues marines two deep at four barracks (debug) whenever minerals allow (minerals
+           short to the end);
            the bank passes bank_high (TERRAN_BANK_HIGH here: SC2's debug gas command gives
            nothing, burnysc2 says so too): one fewer every min_change_s, down to 0
 Also measured: gas a second per gas worker (the bank while 3 mine and nothing is spent).
@@ -33,7 +35,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.coach.build_tracker import BuildOrder, BuildStep
 from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
-from copilot.config import Config, with_overrides
+from copilot.config import AutoGasConfig, Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.coach_steps import FakeSay
 from scenarios.common import player
@@ -49,6 +51,10 @@ GATHER = {"zerg": AbilityId.HARVEST_GATHER_DRONE, "terran": AbilityId.HARVEST_GA
 TERRAN_BANK_HIGH = 100  # terran: macro.auto_gas.bank_high for this test (bank_low 40)
 END_S = {"zerg": 360.0, "terran": 150.0}
 PULL_AFTER_S = 8.0  # zerg: the human takes 2 off this long after the drones are back at 3
+# zerg: and only while the copilot sees gas short in at least this share of its window, so
+# that it does not turn to "enough" right after (larva come and go: so does the waiting)
+PULL_SHARE = 0.6
+BARRACKS = 4  # terran: marines queued two deep at each keep the minerals short to the end
 SAMPLE_S = 1.0
 
 
@@ -122,7 +128,7 @@ class GasPlanScenario:
             building = UnitTypeId.SPAWNINGPOOL
         else:
             building = UnitTypeId.BARRACKS
-        count = 1 if self.race == "zerg" else 2
+        count = 1 if self.race == "zerg" else BARRACKS
         await bot.client.debug_create_unit([(building, count, near, player(bot.player_id))])
         bot.telemetry.emit("scenario_start", scenario="gas_plan", race=self.race)
 
@@ -238,6 +244,11 @@ class GasPlanScenario:
             self._back_at = t
             self.phase = "back"
         elif self.phase == "back" and t >= (self._back_at or t) + PULL_AFTER_S:
+            auto = self.auto_gas(bot)
+            seen = list(auto._seen)
+            share = sum(1 for *_, w in seen if w) / len(seen) if seen else 0.0
+            if not (auto.gas_short and share >= PULL_SHARE):
+                return  # wait until gas is clearly short
             if await self._take_two(bot, gas):
                 r.pulled_at = round(t, 1)
                 self.phase = "pulled"
@@ -275,9 +286,9 @@ class GasPlanScenario:
 
     async def _terran(self, bot: CopilotBot) -> None:
         assert self.human is not None
-        for rax in bot.structures(UnitTypeId.BARRACKS).ready.idle:
-            if bot.minerals >= 50 and bot.supply_left >= 1:
-                await self.human.order([rax.tag], AbilityId.BARRACKSTRAIN_MARINE)
+        for rax in bot.structures(UnitTypeId.BARRACKS).ready:
+            if len(rax.orders) < 2 and bot.minerals >= 50 and bot.supply_left >= 1:
+                await self.human.order([rax.tag], AbilityId.BARRACKSTRAIN_MARINE, queue=True)
                 self.results.marines += 1
 
     async def _end(self, bot: CopilotBot) -> None:
@@ -307,29 +318,7 @@ class GasPlanScenario:
         r.ledger = summary.get("ledger") or {}
         r.rate_per_worker_s = self.rate()
         g = cfg.macro.auto_gas
-        counts = [c for _, c in r.counts]
-        piled = r.piled_at if r.piled_at is not None else 1e9
-        drops = [t for t in r.down_at if t >= piled]  # the pile-up's (not following you)
-        if self.race == "zerg":
-            r.checks = {
-                "three_at_first": 3 in counts,
-                "your_take_off_stays_while_enough": r.early_pull_at is not None
-                and not r.early_refilled,
-                "fewer_one_at_a_time": len(drops) >= 3 and r.zero_at is not None,
-                "fewer_after_a_full_window": bool(drops) and drops[0] - piled >= g.watch_s - 2.0,
-                "more_one_at_a_time": len(r.up_at) >= 2,  # 1 -> 2 -> 3
-                "steady": _spaced(drops, g.min_change_s) and _spaced(r.up_at, g.min_change_s),
-                "your_take_off_put_back": r.refilled_at is not None
-                and r.pulled_at is not None
-                and r.refilled_at - r.pulled_at <= g.short_hold_s + 6.0,
-            }
-        else:
-            r.checks = {
-                "three_on_the_refinery": 3 in counts,
-                "the_bank_piled_up": r.piled_at is not None,
-                "taken_off_one_at_a_time": len(r.down_at) >= 3 and counts[-1] == 0,
-                "steady": _spaced(r.down_at, g.min_change_s),
-            }
+        r.checks = zerg_checks(r, g) if self.race == "zerg" else terran_checks(r, g)
         r.checks["no_error"] = error is None and not r.notes
         r.checks["ledger_refused_0"] = r.ledger.get("refused", 0) == 0
         verdict = "PASS" if all(r.checks.values()) else "FAIL"
@@ -338,6 +327,55 @@ class GasPlanScenario:
 
 def _spaced(times: list[float], min_change_s: float) -> bool:
     return all(b - a >= min_change_s - 1.0 for a, b in pairwise(times))
+
+
+def _pile_drops(r: Results) -> list[float]:
+    piled = r.piled_at if r.piled_at is not None else 1e9
+    return [t for t in r.down_at if t >= piled]  # the pile-up's (not following you)
+
+
+def zerg_checks(r: Results, g: AutoGasConfig) -> dict[str, bool]:
+    counts = [c for _, c in r.counts]
+    drops = _pile_drops(r)
+    return {
+        "three_at_first": 3 in counts,
+        "your_take_off_stays_while_enough": r.early_pull_at is not None and not r.early_refilled,
+        "fewer_one_at_a_time": len(drops) >= 3 and r.zero_at is not None,
+        "fewer_after_a_full_window": bool(drops)
+        and r.piled_at is not None
+        and drops[0] - r.piled_at >= g.watch_s - 2.0,
+        "more_one_at_a_time": len(r.up_at) >= 2,  # 1 -> 2 -> 3
+        "steady": _spaced(drops, g.min_change_s) and _spaced(r.up_at, g.min_change_s),
+        "your_take_off_put_back": refill_ok(r, g),
+    }
+
+
+def refill_ok(r: Results, g: AutoGasConfig) -> bool:
+    """Your take-off while gas was short is put back within short_hold_s (+ the walk), or, if
+    gas stopped being short right after it (the rule: then it waits), once it is short again."""
+    if r.pulled_at is None or r.refilled_at is None:
+        return False
+    quick = r.pulled_at + g.short_hold_s + 6.0
+    if r.refilled_at <= quick:
+        return True
+    return any(not sample["short"] for sample in r.samples if r.pulled_at <= sample["t"] <= quick)
+
+
+def terran_checks(r: Results, g: AutoGasConfig) -> dict[str, bool]:
+    """Nothing to watch: one off at a time while the bank piles up and minerals are short,
+    down to 0, or stopped where the rule says to: minerals not short any more."""
+    counts = [c for _, c in r.counts]
+    drops = _pile_drops(r)
+    after = r.samples if not drops else [s for s in r.samples if s["t"] >= drops[-1]]
+    stopped_right = any(s["minerals"] >= g.minerals_short for s in after)
+    return {
+        "three_on_the_refinery": 3 in counts,
+        "the_bank_piled_up": r.piled_at is not None,
+        "taken_off_one_at_a_time": len(drops) >= 2
+        and bool(counts)
+        and (counts[-1] == 0 or stopped_right),
+        "steady": _spaced(drops, g.min_change_s),
+    }
 
 
 def run(cfg: Config, *, race: str | None = None, **_: object) -> int:

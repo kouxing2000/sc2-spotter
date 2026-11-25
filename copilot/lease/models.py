@@ -147,6 +147,7 @@ class Lease:
     restore_queued: bool = False
     macro: bool = False
     share: bool = True  # counted in rule 5's army share
+    reason: str = ""  # what triggered it (LeaseRequest.reason), for a `!bug` mark's state
 
     def following_group_order(self) -> bool:
         """The unit runs the human's group order and the bot has not re-asserted since.

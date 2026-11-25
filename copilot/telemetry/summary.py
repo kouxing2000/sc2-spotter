@@ -57,6 +57,9 @@ class RunStats:
         self.kill_switch_leases_left = 0  # leases still there in the frame it went off (G2: 0)
         self.base_samples: list[dict[str, Any]] = []  # `bases` events (copilot/telemetry/bases.py)
         self.holds: dict[str, list[float]] = defaultdict(list)  # item -> seconds of each hold
+        # Steven's `!bug <note>` marks (Copilot.mark) and the `state` samples (telemetry/state.py)
+        self.marks: list[dict[str, Any]] = []
+        self.states: list[dict[str, Any]] = []
 
     def emit(self, kind: str, /, **fields: Any) -> None:
         if kind == "superseded_human_command":
@@ -79,6 +82,13 @@ class RunStats:
             self.base_samples.append(fields)
         elif kind == "hold":
             self.holds[str(fields.get("item"))].append(float(fields.get("seconds", 0.0)))
+        elif kind == "mark":
+            mark = {k: fields.get(k) for k in ("n", "clock", "t", "loop", "note", "source")}
+            if fields.get("auto"):  # the simulated player's own (copilot simtest)
+                mark |= {"auto": True, "detector": fields.get("detector")}
+            self.marks.append(mark)
+        elif kind == "state":
+            self.states.append(fields)
         elif kind == "kill_switch":
             self.kill_switch_offs += 1
             self.kill_switch_leases_left += int(fields.get("leases_left", 0))
@@ -184,9 +194,45 @@ class RunStats:
                 }
                 for item, v in sorted(self.holds.items())
             }
+        if self.states:
+            out["economy"] = economy(self.states)
+        out["marks"] = list(self.marks)
         if extra:
             out.update(extra)
         return out
+
+
+def economy(states: list[dict[str, Any]]) -> dict[str, Any]:
+    """From the `state` samples: the bank kept (mean, most), income and workers at the end."""
+    n = len(states)
+    last = states[-1]
+    return {
+        "samples": n,
+        "mean_bank": [
+            round(sum(s["minerals"] for s in states) / n),
+            round(sum(s["vespene"] for s in states) / n),
+        ],
+        "most_bank": [max(s["minerals"] for s in states), max(s["vespene"] for s in states)],
+        "end_income": last.get("income"),
+        "end_workers": [last.get("on_minerals"), last.get("on_gas")],
+        "end_supply": last.get("supply"),
+        "end_army_supply": last.get("army_supply"),
+    }
+
+
+def format_marks(marks: list[dict[str, Any]]) -> list[str]:
+    """The `!bug` marks, with their game times (jump there in the replay). The note as typed:
+    UTF-8 (a cp1252 console shows it escaped, the window as typed)."""
+    if not marks:
+        return []
+    lines = [f"  marks (!bug): {len(marks)}, at these game times in the replay:"]
+    lines += [
+        f"    #{m.get('n')} {m.get('clock')}  "
+        + (f"[auto: {m.get('detector')}] " if m.get("auto") else "")
+        + f"{m.get('note') or '-'}"
+        for m in marks
+    ]
+    return lines
 
 
 def format_summary(summary: dict[str, Any]) -> str:
@@ -241,6 +287,13 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"max {step['max']:.2f} ms over {step['n']} steps"
         )
     lines.extend(format_bases(summary.get("bases") or {}))
+    eco = summary.get("economy")
+    if eco:
+        bank, most, income = eco["mean_bank"], eco["most_bank"], eco.get("end_income") or [0, 0]
+        lines.append(
+            f"  bank: mean {bank[0]} minerals / {bank[1]} gas unspent (most {most[0]} / "
+            f"{most[1]}); at the end income {income[0]} / {income[1]} a minute"
+        )
     for item, h in (summary.get("holds") or {}).items():
         lines.append(
             f"  money held for {item}: {h['count']} times, mean {h['mean_s']} s, "
@@ -288,6 +341,7 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"  human commands overwritten by a bot command in the same instant: "
             f"{summary['superseded_human_commands']}"
         )
+    lines.extend(format_marks(summary.get("marks") or []))
     return "\n".join(lines)
 
 

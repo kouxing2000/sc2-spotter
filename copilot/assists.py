@@ -258,6 +258,20 @@ def catalog(cfg: Config) -> Catalog:
     return Catalog(tuple(assists))
 
 
+def differences(cfg: Config, race: str) -> dict[str, str]:
+    """The assists a game as `race` started with that differ from the shipped config
+    (config/default.yaml and the race's file, without --config or --assist): runs/index.jsonl
+    keeps them with the game (copilot/telemetry/runs.py)."""
+    from copilot.config import load_config
+
+    shipped = catalog(load_config()).by_id()
+    return {
+        a.id: a.default(race)
+        for a in catalog(cfg).for_race(race)
+        if a.id in shipped and a.default(race) != shipped[a.id].default(race)
+    }
+
+
 def parse(texts: Iterable[str]) -> dict[str, str]:
     """`--assist` values ("auto_gas=off", "gas=off,join=off") -> {name: value}; a later one
     wins. Names and values are checked by Catalog.resolve."""

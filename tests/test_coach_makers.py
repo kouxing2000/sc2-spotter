@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fakes import unit
+from sc2.ids.ability_id import AbilityId
 from test_coach_steps import building, coach_for, run_for, write_build
 
+from copilot.coach.facts import GameFacts
 from copilot.coach.rules import Coach, Reminder
 from copilot.pipeline import chat_line
+from copilot.snapshot import OrderView
 
 BEHIND_S = 15.0
 
@@ -115,3 +119,21 @@ def test_a_building_a_worker_makes_keeps_its_keys(tmp_path: Path) -> None:
     out = run_for(coach, [building(41, "CYBERNETICSCORE")], 5.0)
     assert said(out) == ["下一步：暮光议会，V C"] and out[0].shown_keys is None
     assert coach.next_line is not None and "[V C]" in coach.next_line
+
+
+def test_no_done_line_when_you_started_it_as_the_building_finished(tmp_path: Path) -> None:
+    """The scenario's race (try-all, 2026-11-24): you research blink the moment the council
+    is done. The step is done, nothing to tell: no "好了" line, and forge's next comes."""
+    blink = AbilityId.RESEARCH_BLINK.value
+    build = write_build(
+        tmp_path,
+        "protoss",
+        "  - { time: '0:10', item: BLINKTECH, say: 闪烁, label: Blink }\n"
+        "  - { time: '0:20', item: FORGE, say: 锻炉, label: Forge }\n",
+    )
+    coach = coach_for("protoss", build, facts=GameFacts(research={"BLINKTECH": blink}))
+    run_for(coach, [building(10, "TWILIGHTCOUNCIL", progress=0.1)], 30.0)
+    started = unit(10, "TWILIGHTCOUNCIL", is_structure=True, orders=(OrderView(blink),))
+    out = run_for(coach, [started], 5.0, start=30.0)
+    assert not [r for r in out if r.text.startswith("暮光议会好了")]
+    assert "下一步：锻炉，B F" in said(out)

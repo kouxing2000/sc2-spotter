@@ -1,0 +1,374 @@
+"""The simulated player's hands (deviation 165): how a person of each race makes what a build
+step names, through the synthetic human (scenarios/synthetic_human.py: outside the ledger, so
+the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say who makes it:
+
+  a worker      a building: a gas building on a free geyser at a finished base, a townhall at
+                the next expansion, else near the main (Terran: with room for an add-on;
+                Protoss: by a pylon, for the power; Zerg: on creep). A mining worker, nearest
+                the spot; an SCV or a probe goes back to mining after (shift-queued)
+  larva         a Zerg unit or an overlord, from the larva of the highest tag
+  a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
+                a tech lab where one is needed); a gateway unit also warps in at a warp gate
+  research      at an idle finished building that researches it
+Every one checks the money (with supply) and the required building first; False: not now.
+The race parts are the placement and the warp-in; the rest is one path for every race.
+Modeled on protoss_build.py and zerg_build.py, which stay as they are.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from sc2.data import Race
+from sc2.dicts.unit_research_abilities import RESEARCH_INFO
+from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.ids.upgrade_id import UpgradeId
+from sc2.position import Point2
+
+if TYPE_CHECKING:
+    from sc2.unit import Unit
+
+    from copilot.bot import CopilotBot
+    from scenarios.synthetic_human import SyntheticHuman
+
+GATHER = {
+    UnitTypeId.SCV: AbilityId.HARVEST_GATHER_SCV,
+    UnitTypeId.PROBE: AbilityId.HARVEST_GATHER_PROBE,
+    UnitTypeId.DRONE: AbilityId.HARVEST_GATHER_DRONE,
+}
+MINING = frozenset(
+    a.value
+    for a in (
+        AbilityId.HARVEST_GATHER_SCV,
+        AbilityId.HARVEST_RETURN_SCV,
+        AbilityId.HARVEST_GATHER_PROBE,
+        AbilityId.HARVEST_RETURN_PROBE,
+        AbilityId.HARVEST_GATHER_DRONE,
+        AbilityId.HARVEST_RETURN_DRONE,
+    )
+)
+TOWNHALLS = frozenset({UnitTypeId.COMMANDCENTER, UnitTypeId.NEXUS, UnitTypeId.HATCHERY})
+GAS_BUILDINGS = frozenset({UnitTypeId.REFINERY, UnitTypeId.ASSIMILATOR, UnitTypeId.EXTRACTOR})
+ADDON_MAKERS = frozenset({UnitTypeId.BARRACKS, UnitTypeId.FACTORY, UnitTypeId.STARPORT})
+# add-ons: not in TRAIN_INFO; the building that makes each and its build order
+ADDONS = {
+    UnitTypeId.BARRACKSTECHLAB: (UnitTypeId.BARRACKS, AbilityId.BUILD_TECHLAB_BARRACKS),
+    UnitTypeId.BARRACKSREACTOR: (UnitTypeId.BARRACKS, AbilityId.BUILD_REACTOR_BARRACKS),
+    UnitTypeId.FACTORYTECHLAB: (UnitTypeId.FACTORY, AbilityId.BUILD_TECHLAB_FACTORY),
+    UnitTypeId.FACTORYREACTOR: (UnitTypeId.FACTORY, AbilityId.BUILD_REACTOR_FACTORY),
+    UnitTypeId.STARPORTTECHLAB: (UnitTypeId.STARPORT, AbilityId.BUILD_TECHLAB_STARPORT),
+    UnitTypeId.STARPORTREACTOR: (UnitTypeId.STARPORT, AbilityId.BUILD_REACTOR_STARPORT),
+}
+SUPPLY = {
+    "terran": UnitTypeId.SUPPLYDEPOT,
+    "protoss": UnitTypeId.PYLON,
+    "zerg": UnitTypeId.OVERLORD,
+}
+REORDER_S = 5.0  # a unit or building given an order is not given another this soon
+WORKER = {"terran": UnitTypeId.SCV, "protoss": UnitTypeId.PROBE, "zerg": UnitTypeId.DRONE}
+
+
+def raw_orders(unit: Unit) -> list[int]:
+    return [o.ability_id for o in unit._proto.orders]
+
+
+def creation_id(bot: CopilotBot, item: UnitTypeId) -> int | None:
+    """The raw id of the ability that makes `item`: the game data's first (rule 3), else
+    burnysc2's table (its baneling morph is 4121, the game's 80)."""
+    data = bot.game_data.units.get(item.value)
+    made = data.creation_ability if data is not None else None
+    if made is not None:
+        return int(made.exact_id.value)
+    for table in TRAIN_INFO.values():
+        ability = (table.get(item) or {}).get("ability")
+        if isinstance(ability, AbilityId):
+            return int(ability.value)
+    return None
+
+
+def pending(bot: CopilotBot, item: UnitTypeId) -> int:
+    """burnysc2's `already_pending` from the raw orders: its own reads `Unit.orders`, which
+    raises KeyError on an order burnysc2 does not know (a gateway's warpgate morph, 4115;
+    deviation 77). Orders with the item's creation ability, plus unfinished ones of it (not
+    Terran structures: their SCV's order already counts them)."""
+    ability = creation_id(bot, item)
+    n = 0
+    if ability is not None:
+        n = sum(raw_orders(u).count(ability) for u in bot.all_own_units)
+    terran = bot.race == Race.Terran
+    n += sum(
+        1
+        for u in bot.all_own_units
+        if u.type_id == item and not u.is_ready and not (terran and u.is_structure)
+    )
+    return n
+
+
+def makers_of(item: UnitTypeId) -> list[UnitTypeId]:
+    return sorted((m for m, made in TRAIN_INFO.items() if item in made), key=lambda m: m.value)
+
+
+class Hands:
+    def __init__(self, bot: CopilotBot, human: SyntheticHuman, race: str) -> None:
+        self.bot = bot
+        self.human = human
+        self.race = race
+        self.worker = WORKER[race]
+        self.supply = SUPPLY[race]
+        self._warp_tried: dict[int, float] = {}
+        self.actions = 0  # commands sent (the APM the profile allows is counted outside)
+        self.why = ""  # why the last make / research could not be done (the report)
+        self._ordered: dict[int, float] = {}  # maker -> when it was last given an order
+
+    async def order(
+        self, tags: list[int], ability: AbilityId, target: Any = None, queue: bool = False
+    ) -> None:
+        await self.human.order(tags, ability, target, queue=queue)
+        self.actions += 1
+
+    # ------------------------------------------------------------ what a step names
+
+    async def make(self, item: UnitTypeId) -> bool:
+        self.why = "not affordable" if not self.bot.can_afford(item) else "no maker free"
+        if item in ADDONS:
+            return await self.addon(item)
+        makers = makers_of(item)
+        if not makers:
+            self.why = "nothing makes it"
+            return False
+        if self.worker in makers:
+            return await self.build(item)
+        if UnitTypeId.LARVA in makers:
+            return await self.from_larva(item)
+        return await self.at_maker(item, makers)
+
+    async def research(self, upgrade: UpgradeId) -> bool:
+        bot = self.bot
+        self.why = "not affordable" if not bot.can_afford(upgrade) else "no researcher free"
+        if not bot.can_afford(upgrade):
+            return False
+        for kind, table in RESEARCH_INFO.items():
+            info = table.get(upgrade)
+            if info is None:
+                continue
+            required = info.get("required_building")
+            if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+                return False
+            for b in bot.structures(kind).ready:
+                if not raw_orders(b) and (self.race != "protoss" or b.is_powered):
+                    ability = info["ability"]
+                    assert isinstance(ability, AbilityId)
+                    await self.order([b.tag], ability)
+                    return True
+        return False
+
+    # ------------------------------------------------------------ a worker builds
+
+    def mining_worker(self, near: Point2) -> Unit | None:
+        bot = self.bot
+        miners = [w for w in bot.workers if raw_orders(w)[:1] and raw_orders(w)[0] in MINING]
+        empty = [w for w in miners if not w.is_carrying_resource]
+        pool = empty or miners
+        return min(pool, key=lambda w: w.distance_to(near)) if pool else None
+
+    def home_mineral(self) -> int | None:
+        bot = self.bot
+        if not bot.townhalls or not bot.mineral_field:
+            return None
+        return bot.mineral_field.closest_to(bot.start_location).tag
+
+    async def build(self, item: UnitTypeId) -> bool:
+        bot = self.bot
+        info = TRAIN_INFO[self.worker].get(item)
+        if info is None or not bot.can_afford(item):
+            return False
+        required = info.get("required_building")
+        if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+            return False
+        ability = info["ability"]
+        assert isinstance(ability, AbilityId)
+        target: Point2 | int
+        if item in GAS_BUILDINGS:
+            geyser = self.free_geyser()
+            if geyser is None:
+                return False
+            target, spot = geyser.tag, geyser.position
+        elif item in TOWNHALLS:
+            found = await bot.get_next_expansion()
+            if found is None:
+                return False
+            target = spot = found
+        else:
+            placed = await self.place(item)
+            if placed is None:
+                return False
+            target = spot = placed
+        worker = self.mining_worker(spot)
+        if worker is None:
+            return False
+        await self.order([worker.tag], ability, target)
+        mineral = self.home_mineral()
+        if self.race != "zerg" and mineral is not None:  # a drone becomes the building
+            await self.order([worker.tag], GATHER[self.worker], mineral, queue=True)
+        return True
+
+    def free_geyser(self) -> Unit | None:
+        bot = self.bot
+        taken = [g.position for g in bot.gas_buildings]
+        for hall in bot.townhalls.ready:
+            for g in bot.vespene_geyser.closer_than(10, hall):
+                if all(g.position.distance_to(p) > 1 for p in taken):
+                    return g
+        return None
+
+    async def place(self, item: UnitTypeId) -> Point2 | None:
+        """Near the main: Terran with room for an add-on, Protoss by a pylon, Zerg on creep."""
+        bot = self.bot
+        toward = bot.start_location.towards(bot.game_info.map_center, 7)
+        if self.race == "protoss" and item != UnitTypeId.PYLON:
+            pylons = bot.structures(UnitTypeId.PYLON).ready
+            if not pylons:
+                return None
+            toward = pylons.closest_to(bot.start_location).position.towards(
+                bot.game_info.map_center, 3
+            )
+        addon = self.race == "terran" and item in ADDON_MAKERS
+        return await bot.find_placement(item, near=toward, max_distance=20, addon_place=addon)
+
+    async def addon(self, item: UnitTypeId) -> bool:
+        """A tech lab or reactor on an idle finished building without one."""
+        bot = self.bot
+        kind, ability = ADDONS[item]
+        if not bot.can_afford(item):
+            return False
+        for b in bot.structures(kind).ready:
+            if not raw_orders(b) and not b.is_flying and not b.has_add_on:
+                await self.order([b.tag], ability)
+                return True
+        return False
+
+    def ability(self, item: UnitTypeId, info: dict[str, Any]) -> AbilityId:
+        """The game data's creation ability first (rule 3), else burnysc2's: its table names
+        the baneling morph 4121, the game 80, and SC2 ignores the 4121 order."""
+        made = creation_id(self.bot, item)
+        if made is not None:
+            return AbilityId(made)
+        ability = info["ability"]
+        assert isinstance(ability, AbilityId)
+        return ability
+
+    # ------------------------------------------------------------ larva and buildings
+
+    async def from_larva(self, item: UnitTypeId) -> bool:
+        bot = self.bot
+        info = TRAIN_INFO[UnitTypeId.LARVA].get(item)
+        if info is None or not bot.larva or not bot.can_afford(item):
+            return False
+        required = info.get("required_building")
+        if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+            return False
+        larva = max(bot.larva, key=lambda u: u.tag)
+        await self.order([larva.tag], self.ability(item, info))
+        return True
+
+    async def at_maker(self, item: UnitTypeId, makers: list[UnitTypeId]) -> bool:
+        bot = self.bot
+        if not bot.can_afford(item):
+            return False
+        for kind in makers:
+            if kind == UnitTypeId.WARPGATE:
+                continue  # warped in below
+            info = TRAIN_INFO[kind][item]
+            required = info.get("required_building")
+            if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+                continue
+            pool = bot.structures(kind).ready | bot.units(kind)
+            for maker in pool:
+                slots = 2 if maker.is_structure and maker.has_reactor else 1
+                if len(raw_orders(maker)) >= slots or maker.is_flying:
+                    continue
+                if bot.time - self._ordered.get(maker.tag, -99.0) < REORDER_S:
+                    continue  # just ordered (a morph shows a while later)
+                if self.race == "protoss" and maker.is_structure and not maker.is_powered:
+                    continue
+                if info.get("requires_techlab") and not maker.has_techlab:
+                    continue
+                await self.order([maker.tag], self.ability(item, info))
+                self._ordered[maker.tag] = bot.time
+                return True
+        if UnitTypeId.WARPGATE in makers:
+            return await self.warp_in(item)
+        return False
+
+    async def warp_in(self, item: UnitTypeId) -> bool:
+        """At a warp gate not tried in the last 15 s, to an open powered spot by a pylon (a
+        gate still cooling down refuses it: a person does not always know which one is)."""
+        bot = self.bot
+        info = TRAIN_INFO[UnitTypeId.WARPGATE].get(item)
+        if info is None or not bot.can_afford(item):
+            return False
+        required = info.get("required_building")
+        if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+            return False
+        t = bot.time
+        gates = [
+            g
+            for g in bot.structures(UnitTypeId.WARPGATE).ready
+            if t - self._warp_tried.get(g.tag, -99.0) >= 15.0
+        ]
+        pylons = bot.structures(UnitTypeId.PYLON).ready
+        if not gates or not pylons:
+            return False
+        near = pylons.closest_to(bot.start_location).position
+        points = [
+            Point2((near.x + r * math.cos(a), near.y + r * math.sin(a)))
+            for r in (3.0, 4.5, 6.0)
+            for a in (2 * math.pi * i / 12 for i in range(12))
+        ]
+        points = [
+            p for p in points if bot.in_pathing_grid(p) and bot.state.psionic_matrix.covers(p)
+        ]
+        if not points:
+            return False
+        ability = info["ability"]
+        assert isinstance(ability, AbilityId)
+        fits = await bot.can_place(ability, points)
+        open_points = [p for p, ok in zip(points, fits, strict=True) if ok]
+        if not open_points:
+            return False
+        gate = gates[0]
+        self._warp_tried[gate.tag] = t
+        await self.order([gate.tag], ability, open_points[0])
+        return True
+
+    # ------------------------------------------------------------ the copilot's jobs, by hand
+
+    async def train_worker(self) -> bool:
+        """At an idle townhall (Zerg: from a larva)."""
+        if self.race == "zerg":
+            return await self.from_larva(UnitTypeId.DRONE)
+        return await self.at_maker(self.worker, makers_of(self.worker))
+
+    async def supply_building(self) -> bool:
+        return await self.make(self.supply)
+
+    async def to_minerals(self, tags: list[int]) -> bool:
+        mineral = self.home_mineral()
+        if not tags or mineral is None:
+            return False
+        await self.order(tags, GATHER[self.worker], mineral)
+        return True
+
+    async def fill_gas(self, gas: Unit, n: int) -> bool:
+        """n mining workers nearest the gas building onto it (one group order)."""
+        bot = self.bot
+        miners = [w for w in bot.workers if raw_orders(w)[:1] and raw_orders(w)[0] in MINING]
+        picked = sorted(miners, key=lambda w: w.distance_to(gas))[:n]
+        if len(picked) < n or n <= 0:
+            return False
+        await self.human.right_click([w.tag for w in picked], gas.tag)
+        self.actions += 1
+        return True

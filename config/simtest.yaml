@@ -1,0 +1,49 @@
+# copilot simtest: a simulated player who does what is not the copilot's job (Steven,
+# 2026-11-24: "模拟一个玩家只做 Copilot 以外的事情"). Read by the test rig only
+# (scenarios/sim_profile.py), never by the copilot. Deviation 165.
+
+minutes: 8.0                # game minutes (fast mode); limits.max_wall_s (180 s) still applies
+profile: careful            # the default; `copilot simtest --profile sloppy`
+seed: 1                     # the same seed gives the same choices (and the same game seed)
+think_s: 0.25               # how often it looks for something to do (one focus at a time)
+step_give_up_s: 60.0        # a build step it cannot do this long after it is due: skipped
+
+profiles:
+  careful:                  # does what the build says, a little slowly
+    reaction_s: [0.8, 2.0]  # after a building finishes, a line is said, a step comes up
+    apm: 90                 # commands a minute at most
+    skip_step: 0.0          # chance to skip a build step (the coach's behind and repeats)
+    spend_held: 0.0         # chance to spend money the copilot holds (money_taken)
+    pull_gas_per_min: 0.0   # take a worker or two off gas (auto_gas's plan, your take-off)
+    grab_leased_per_min: 0.0  # order a unit the copilot has leased (leases, cooldowns)
+    ignore_reminder: 0.0    # chance to ignore a remind-mode line for ignore_s
+    ignore_s: [10.0, 20.0]
+  sloppy:                   # slower, and makes the mistakes the copilot should handle
+    reaction_s: [1.5, 4.0]
+    apm: 50
+    skip_step: 0.15
+    spend_held: 0.3
+    pull_gas_per_min: 0.5
+    grab_leased_per_min: 1.0
+    ignore_reminder: 0.4
+    ignore_s: [10.0, 25.0]
+
+army:
+  every_s: 5.0              # looks at the army this often
+  defend_radius: 30.0       # enemy units this close to a townhall of ours: attack-move there
+  rally_out: 6.0            # idle army waits this far from the natural toward the map center
+
+# Automatic marks: each writes the same mark as `!bug` (auto: true, the detector's name).
+detectors:
+  min_gap_s: 30.0           # a detector marks at most this often
+  max_marks: 30             # in all, per game
+  supply_blocked_s: 8.0     # supply blocked this long
+  idle_banked_minerals: 500 # production idle while this much is banked...
+  idle_banked_s: 20.0       # ...for this long
+  tug_of_war_n: 3           # the copilot's lease on one unit taken back this many times...
+  tug_of_war_s: 30.0        # ...within this long
+  base_slack: 2             # a base over its ideal by more than this...
+  base_room: 4              # ...while another has at least this much room...
+  base_s: 20.0              # ...for this long
+  gas_wait_empty_s: 15.0    # something waits on gas this long with a gas building emptied
+  reminder_wait_s: 15.0     # remind mode: the line the player expects, this late

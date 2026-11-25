@@ -1,0 +1,159 @@
+"""The simulated player's settings and its seeded choices (deviation 165): config/simtest.yaml.
+
+`Scheduler` makes every choice the player makes from one random.Random(seed): how long it
+takes to react, whether it makes a mistake now. The same seed and the same questions in the
+same order give the same answers (tests/test_simtest.py). `Apm` caps its commands a minute.
+"""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from copilot.config import REPO_ROOT
+
+SIMTEST_PATH = REPO_ROOT / "config" / "simtest.yaml"
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Profile(_Strict):
+    reaction_s: tuple[float, float] = (0.8, 2.0)
+    apm: int = Field(default=90, ge=1)
+    skip_step: float = Field(default=0.0, ge=0.0, le=1.0)
+    spend_held: float = Field(default=0.0, ge=0.0, le=1.0)
+    pull_gas_per_min: float = Field(default=0.0, ge=0.0)
+    grab_leased_per_min: float = Field(default=0.0, ge=0.0)
+    ignore_reminder: float = Field(default=0.0, ge=0.0, le=1.0)
+    ignore_s: tuple[float, float] = (10.0, 20.0)
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Profile:
+        for name in ("reaction_s", "ignore_s"):
+            lo, hi = getattr(self, name)
+            if not 0 <= lo <= hi:
+                raise ValueError(f"{name}: want 0 <= low <= high, got {lo}, {hi}")
+        return self
+
+
+class ArmyConfig(_Strict):
+    every_s: float = Field(default=5.0, gt=0.0)
+    defend_radius: float = Field(default=30.0, gt=0.0)
+    rally_out: float = Field(default=6.0, ge=0.0)
+
+
+class DetectorConfig(_Strict):
+    min_gap_s: float = Field(default=30.0, ge=0.0)
+    max_marks: int = Field(default=30, ge=0)
+    supply_blocked_s: float = Field(default=8.0, gt=0.0)
+    idle_banked_minerals: int = Field(default=500, ge=0)
+    idle_banked_s: float = Field(default=20.0, gt=0.0)
+    tug_of_war_n: int = Field(default=3, ge=2)
+    tug_of_war_s: float = Field(default=30.0, gt=0.0)
+    base_slack: int = Field(default=2, ge=0)
+    base_room: int = Field(default=4, ge=1)
+    base_s: float = Field(default=20.0, gt=0.0)
+    gas_wait_empty_s: float = Field(default=15.0, gt=0.0)
+    reminder_wait_s: float = Field(default=15.0, gt=0.0)
+
+
+class SimtestConfig(_Strict):
+    minutes: float = Field(default=8.0, gt=0.0)
+    profile: str = "careful"
+    seed: int = 1
+    think_s: float = Field(default=0.25, gt=0.0)
+    step_give_up_s: float = Field(default=60.0, gt=0.0)
+    profiles: dict[str, Profile] = {"careful": Profile()}
+    army: ArmyConfig = ArmyConfig()
+    detectors: DetectorConfig = DetectorConfig()
+
+    @model_validator(mode="after")
+    def _known_profile(self) -> SimtestConfig:
+        if self.profile not in self.profiles:
+            raise ValueError(f"profile {self.profile!r}: not one of {sorted(self.profiles)}")
+        return self
+
+
+def load_simtest(path: Path | None = None) -> SimtestConfig:
+    data = yaml.safe_load((path or SIMTEST_PATH).read_text(encoding="utf-8")) or {}
+    return SimtestConfig.model_validate(data)
+
+
+class Scheduler:
+    """Every choice of the player, from one seed."""
+
+    def __init__(self, profile: Profile, seed: int) -> None:
+        self.profile = profile
+        self.rng = random.Random(seed)
+
+    def reaction(self) -> float:
+        lo, hi = self.profile.reaction_s
+        return self.rng.uniform(lo, hi)
+
+    def ignore_for(self) -> float:
+        lo, hi = self.profile.ignore_s
+        return self.rng.uniform(lo, hi)
+
+    def chance(self, p: float) -> bool:
+        return p > 0 and self.rng.random() < p
+
+    def per_minute(self, rate: float, dt: float) -> bool:
+        """Something that happens `rate` times a minute, over the last dt seconds."""
+        return rate > 0 and self.rng.random() < rate * dt / 60.0
+
+    def pick(self, items: list[int]) -> int | None:
+        return self.rng.choice(items) if items else None
+
+
+class Apm:
+    """At most `apm` commands a minute (a bucket of a few seconds' worth, refilled steadily)."""
+
+    def __init__(self, apm: int, burst_s: float = 3.0) -> None:
+        self.rate = apm / 60.0
+        self.capacity = max(1.0, self.rate * burst_s)
+        self.tokens = self.capacity
+        self.last: float | None = None
+
+    def take(self, now: float, n: int = 1) -> bool:
+        if self.last is not None:
+            self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
+        self.last = now
+        if self.tokens < n:
+            return False
+        self.tokens -= n
+        return True
+
+
+class NeverCame:
+    """A unit ordered `tries` times without its count going up (built, in production, an egg
+    or a cocoon) is left alone for `pause_s`: a person who sees an order do nothing stops
+    repeating it. (The Zerg baneling morph: 285 orders, none came, every other unit starved.)"""
+
+    def __init__(self, tries: int = 6, pause_s: float = 60.0) -> None:
+        self.tries = tries
+        self.pause_s = pause_s
+        self._have: dict[str, int] = {}
+        self._orders: dict[str, int] = {}
+        self._until: dict[str, float] = {}
+
+    def seen(self, name: str, have: int) -> None:
+        if have > self._have.get(name, 0):
+            self._orders[name] = 0
+        self._have[name] = have
+
+    def ordered(self, name: str, now: float) -> bool:
+        """Count one order; True when this one makes it a unit that never came."""
+        self._orders[name] = self._orders.get(name, 0) + 1
+        if self._orders[name] < self.tries:
+            return False
+        self._orders[name] = 0
+        self._until[name] = now + self.pause_s
+        return True
+
+    def paused(self, name: str, now: float) -> bool:
+        return now < self._until.get(name, -1.0)

@@ -490,6 +490,16 @@ class TelemetryConfig(_Strict):
     # Steven, 2026-11-23 ("not works for 2nd, 3rd bases?"): workers per base and gas building
     # every this many game seconds (a `bases` event; copilot/telemetry/bases.py); 0: off
     bases_every_s: float = Field(default=5.0, ge=0.0)
+    # Steven, 2026-11-24 ("good logging for future improve opportunity and debug troubleshoot"):
+    # copilot.log in each run folder (copilot/telemetry/runlog.py): burnysc2's loguru lines at
+    # this level and up (DEBUG: every step's requests, a lot); the console stays at INFO
+    log_level: Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR"] = "INFO"
+    # the economy and the leases every this many game seconds (a `state` event); 0: off
+    state_every_s: float = Field(default=5.0, ge=0.0)
+    # `!bug <note>` / `!mark <note>`: the state then, with the copilot's last this many commands
+    mark_commands: int = Field(default=20, ge=0)
+    # one line per game in runs/index.jsonl (`copilot runs`)
+    run_index: bool = True
 
 
 HOTKEY_NAMES = frozenset(
