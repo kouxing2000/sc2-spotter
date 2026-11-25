@@ -28,6 +28,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.position import Point2
 
+from scenarios.zerg_common import baneling_morph
+
 if TYPE_CHECKING:
     from sc2.unit import Unit
 
@@ -77,7 +79,12 @@ def raw_orders(unit: Unit) -> list[int]:
 
 def creation_id(bot: CopilotBot, item: UnitTypeId) -> int | None:
     """The raw id of the ability that makes `item`: the game data's first (rule 3), else
-    burnysc2's table (its baneling morph is 4121, the game's 80)."""
+    burnysc2's table. A baneling: the morph by its name in the game data (4124 in 5.0.17;
+    the BANELING's creation ability there, 80, and burnysc2's 4121 are answered NotSupported:
+    scenarios/zerg_common.py `baneling_morph`, Z26). A cocoon carries it, so `pending` counts
+    the morphing ones."""
+    if item == UnitTypeId.BANELING:
+        return int(baneling_morph(bot).value)
     data = bot.game_data.units.get(item.value)
     made = data.creation_ability if data is not None else None
     if made is not None:
@@ -251,8 +258,8 @@ class Hands:
         return False
 
     def ability(self, item: UnitTypeId, info: dict[str, Any]) -> AbilityId:
-        """The game data's creation ability first (rule 3), else burnysc2's: its table names
-        the baneling morph 4121, the game 80, and SC2 ignores the 4121 order."""
+        """`creation_id` (the game data's creation ability, rule 3; the baneling morph by its
+        name there), else burnysc2's table."""
         made = creation_id(self.bot, item)
         if made is not None:
             return AbilityId(made)

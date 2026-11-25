@@ -158,4 +158,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.zerg_tell",
         "plays Zerg, fast: 补女王 first, your turn, then the copilot; a refusal; your own queen",
     ),
+    "baneling_morph": (
+        "scenarios.baneling_morph",
+        "plays Zerg, fast: which raw command morphs a zergling into a baneling (rule 3)",
+    ),
+    "zerg_morphs": (
+        "scenarios.zerg_morphs",
+        "plays Zerg, fast: the raw command of each Zerg morph (ravager, lurker, overseer...)",
+    ),
 }

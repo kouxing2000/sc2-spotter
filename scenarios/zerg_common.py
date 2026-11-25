@@ -7,14 +7,50 @@ morph, 4115; a Zerg morph may have one too). The copilot's snapshot does the sam
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
 
     from copilot.bot import CopilotBot
+
+# The zergling's baneling morph by its name in SC2's data. In 5.0.17 it is 4124 (scenario
+# baneling_morph, Z26): burnysc2's enum calls 4124 MOTHERSHIPCLOAK_ORACLECLOAKFIELD and names
+# 4121 MORPHTOBANELING_BANELING (its ids are another build's: 4121 is an observer's morph
+# here), and the game data still gives 80 (MorphZerglingToBaneling) as the BANELING's creation
+# ability, not available: SC2 answers NotSupported to 80 and 4121, with no action error.
+BANELING_MORPH = "MorphToBaneling"
+_MORPHS: dict[int, tuple[Any, AbilityId]] = {}  # id(game data) -> (it, the morph): once a game
+
+
+def baneling_morph(bot: CopilotBot) -> AbilityId:
+    """The ability that morphs a zergling into a baneling in this SC2 (rule 3: from the game
+    data): the available one named BANELING_MORPH, else the BANELING's creation ability if it
+    is available, else burnysc2's table. One command on the zergling, no target; it becomes a
+    BANELINGCOCOON (same tag) carrying this order, a BANELING 14 s later; 25/25, no supply."""
+    data = bot.game_data
+    cached = _MORPHS.get(id(data))
+    if cached is not None and cached[0] is data:
+        return cached[1]
+    named = sorted(
+        raw
+        for raw, a in data.abilities.items()
+        if a._proto.available and a._proto.link_name == BANELING_MORPH
+    )
+    unit = data.units.get(UnitTypeId.BANELING.value)
+    made = unit.creation_ability if unit is not None else None
+    if named:
+        found = AbilityId(named[0])
+    elif made is not None and made._proto.available:
+        found = made.exact_id
+    else:
+        found = AbilityId.MORPHTOBANELING_BANELING
+    _MORPHS[id(data)] = (data, found)  # holding it: its id is not reused while cached
+    return found
 
 
 def natural(bot: CopilotBot) -> Point2:

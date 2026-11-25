@@ -228,6 +228,37 @@ Z25. **工蜂目标里的抽气房按 auto_gas 的计划算**（Steven 2026-11-2
   - ruff、mypy 通过；pytest 1093 个，47 秒。新的 1 个（`tests/test_race_zerg_macro.py`）：16 只工蜂、1 个蛋、1 个抽气房，auto_gas 把它计划成 1 时目标是 16 + 1，不造工蜂（旧代码是 19，测试失败）；计划是 3 或 auto_gas 关着时照旧造 2 只。
   - 游戏里的检查（`scenario gas_plan`、`scenario drain --race zerg`、`autotest --race zerg --fast`）在主会话的合并副本上跑，数字由主会话报告。这里没跑：两个游戏位都在用，主会话让先提交。
 
+Z26. **跳虫变毒爆虫的指令是 4124**（主会话转来 Phase 1 的 simtest 发现，Steven 2026-11-24 同意修：“Yes, fix them”）：
+- 在 SC2 5.0.17 里查过（`scenario baneling_morph`，墙钟 22 秒）：game data 里 BANELING 的 creation ability 还是 80（`MorphZerglingToBaneling`），但它 `available: False`；burnysc2 表里的 `MORPHTOBANELING_BANELING`（4121）在这个版本是 `ObserverMorphtoObserverSiege`。两个都发给跳虫，SC2 回 `NotSupported`，没有 action error（所以模拟玩家只看到“下了指令、没出来”：它的 SyntheticHuman 不看 SC2 的回答）。有毒爆虫巢时 SC2 给跳虫列的能力里有 4124：game data 名字是 `MorphToBaneling`（按钮 Baneling，available），burnysc2 的枚举把 4124 叫成 `MOTHERSHIPCLOAK_ORACLECLOAKFIELD`（它的 id 是另一个版本的）。
+- 4124 怎么下：对跳虫一条指令，不要目标、不要 queue，只要一个标签（原始指令和 burnysc2 的 `UnitCommand` 都行，SC2 回 Success）。跳虫的标签不变，马上变成 BANELINGCOCOON，身上带着 4124 的指令，14.2 秒后变成 BANELING。花 25 矿 25 气（game data 里 BANELING 的 50/25 是整个毒爆虫的价，减去跳虫的 25/0；burnysc2 的 `calculate_cost` 也是 25/25），不另占人口（0.5，和跳虫一样），要造好的毒爆虫巢（tech_requirement 96）。
+- 改了：`scenarios/zerg_common.py` 的 `baneling_morph(bot)` 从 game data 按名字找（available 的 `MorphToBaneling`，没有就用 available 的 creation ability，再没有用 burnysc2 的），一局查一次。模拟玩家（`scenarios/sim_races.py` 的 `creation_id`，只改了毒爆虫那一处）和 `scenario zerg_build` 都用它；`pending` 因此把带 4124 的茧算成在路上的毒爆虫。`zerg_build` 数毒爆虫时把茧也算上（以前只数变好的，14 秒里会多变），还记下变出来的（`banelings_made`，按标签数见过的茧和毒爆虫），新检查 `banelings`：下过变形就要变出来至少一个（以前 `units_ordered` 记了 12 个，一个都没有）。
+- 检查：
+  - `scenario baneling_morph` PASS（22 秒）：80 和 4121 NotSupported；4124 原始指令和 burnysc2 都变出毒爆虫，各花 25/25；`baneling_morph` 选的是 4124。
+  - `copilot simtest --race zerg --build pool --vs terran --difficulty Easy --seed 1`（墙钟 90 秒，跑完 8:00，平局）：毒爆虫指令 31 次，31 只不同的跳虫身上都看到 4124（4:24 到 7:53），没有一次“下了没来”；跳虫 55、蟑螂 14。存的矿：平均 202、最多 1265（Phase 1 的同一局：没 skip guard 时平均 903–1103、最多 5155–5910；有 skip guard 时 250、1570，毒爆虫一个没有）。
+  - `scenario zerg_build` PASS（游戏 68 秒）：毒爆虫指令 10 次、变出 10 只（以前 12 次、0 只），账本 0 refused。
+  - pytest 1136 个，41 秒；新的 6 个（`tests/test_baneling_morph.py`）：5.0.17 的 game data 选 4124；名字不 available 时不用；creation ability available 时用它；最后才用 burnysc2 的；一局查一次；模拟玩家发和数的都是 4124。
+- 没改的（主会话的）：教练的 `GameFacts.creation` 里 BANELING 还是 game data 的 80（`copilot/coach/facts.py`），所以 build 里的毒爆虫步骤和兵种比例数不到茧（茧带的是 4124），变好以前算没做。改法：BANELING 用 `MorphToBaneling` 的 id（可以借 `baneling_morph` 的查法）。蟑螂变破坏者、腐化变巢虫、刺蛇变潜伏者的 id 没查过。
+
+Z27. **虫族各个变形的指令（5.0.17）**（主会话要的，给 Phase 1 改教练的 `GameFacts.creation`，`copilot/coach/facts.py`；这里没改 `copilot/`）：
+- `scenario zerg_morphs`（新的，墙钟 26 秒，PASS）：debug 只摆每个变形要的（毒爆虫巢、蟑螂巢、潜伏者巢、大飞龙塔、血池、分矿一个虫穴、感染深渊，几个王虫给人口，5000/5000），助手全关。每个变形一个源单位，先发 game data 的 creation ability，被拒再发源单位列出来的那个，再发 burnysc2 的；每个都是一条原始指令、一个标签、不要目标。
+- 结果：只有毒爆虫的 id 不对（Z26），别的都是 game data 列的 id，也是 SC2 给源单位列的，一发就成。
+
+| 变成 | 从 | game data 的 creation ability | SC2 给源单位列的（game data 名字） | 能用的 | 花费（实测） | 时间（实测 / game data） |
+|---|---|---|---|---|---|---|
+| BANELING | ZERGLING | 80 `MorphZerglingToBaneling`（available False，NotSupported） | 4124 `MorphToBaneling` | 4124 | 25 / 25 | 14.3 / 14.3 秒 |
+| RAVAGER | ROACH | 2330 `MorphToRavager` | 2330 | 2330 | 25 / 75 | 12.1 / 12.1 秒 |
+| LURKERMP | HYDRALISK | 2332 `MorphToLurker` | 2332 | 2332 | 50 / 100 | **18.0** / 24.7 秒 |
+| OVERSEER | OVERLORD | 1448 `MorphToOverseer` | 1448 | 1448 | 50 / 50 | 12.0 / 11.9 秒 |
+| BROODLORD | CORRUPTOR | 1372 `MorphToBroodLord` | 1372 | 1372 | 150 / 150 | 24.2 / 24.2 秒 |
+| LAIR | HATCHERY | 1216 `UpgradeToLair` | 1216 | 1216 | 150 / 100 | 57.1 / 57.1 秒 |
+| HIVE | LAIR | 1218 `UpgradeToHive` | 1218 | 1218 | 200 / 150 | 71.4 / 71.4 秒 |
+
+- burnysc2 的 TRAIN_INFO 除了毒爆虫（4121，这个版本是 `ObserverMorphtoObserverSiege`）也都对。
+- 变形中的样子（教练数“在路上”用）：源单位标签不变，一直带着变形的指令。毒爆虫茧 BANELINGCOCOON 带 4124、RAVAGERCOCOON 带 2330、LURKERMPEGG 带 2332、OVERLORDCOCOON 带 1448、BROODLORDCOCOON 带 1372；虫巢升级时类型还是 HATCHERY（带 1216）、LAIR（带 1218），好了才变。所以 `BuildTracker.have` 和 `army_count` 按 creation 的 id 数指令，只有毒爆虫数不到（茧带 4124，creation 是 80）。
+- 花费：实测的和 burnysc2 的 `calculate_cost` 一样。game data 里单位的 cost 是整个单位的价（毒爆虫 50/25、虫穴 475/100、孵化场 325/0），变形的价是两者之差。game data 里 4124 这个能力的 cost 是 0/0（`calculate_ability_cost`），毒爆虫的 25/25 是 burnysc2 自己写死的；别的变形能力的 cost 和实测一样。
+- 时间：潜伏者的 game data 时间（24.7 秒）比实测（18.0 秒）多 6.7 秒，教练的 `GameFacts.times` 会把潜伏者算晚。别的都对得上（±0.1 秒）。
+- 给 Phase 1 改 `facts.py`：BANELING 的 creation 用 game data 里 available 的 `MorphToBaneling`（`scenarios/zerg_common.py` 的 `baneling_morph` 是这个查法）；花费别换成 `calculate_ability_cost`（4124 是 0/0），照旧 `calculate_cost`；潜伏者的时间要不要改成实测的 18 秒，看教练用不用它。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。

@@ -3511,3 +3511,19 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 - 单测 `tests/test_ids.py` 6 个：移动 / 改名 / 没了 / 新的；扫描在代码和 YAML 里找到枚举名字，不把不是成员的大写词算上；`problems` 的两种说法；preflight 这一行的四种（skip、ok、warn、FAIL）和显示；有这个文件的机器上：副驾用到的每个名字在游戏里都是同一个 id（另一台机器上跳过），毒爆虫的变形在游戏的列表里叫 `MorphToBaneling`、是 4124，80 是 `MorphZerglingToBaneling`，副驾没用 burnysc2 的 `MORPHTOBANELING_BANELING`。
 - `uv run copilot preflight`：READY，`[warn] ids: ...`（上面那行）。
 - ruff、mypy 通过；pytest 1149 个，43 秒。不需要跑 SC2。
+
+## 虫族：毒爆虫变不出来（2026-11-24，虫族会话）
+
+- 主会话转来 Phase 1 的 simtest 发现（虫族 pool 对人族，毒爆虫一个都变不出来；Steven：“Yes, fix them”）。合并了 127ef5d，没有冲突。
+- 原因（`scenario baneling_morph`，新的，墙钟 22 秒）：SC2 5.0.17 里跳虫变毒爆虫是 4124（`MorphToBaneling`）。game data 给 BANELING 的 creation ability 80 不 available，burnysc2 的 4121 在这个版本是观察者的变形；SC2 对两个都回 `NotSupported`，没有 action error。4124：一条指令、跳虫一个标签、不要目标；茧带着 4124，14.2 秒变好；25/25，不另占人口。
+- 改了：`scenarios/zerg_common.py` 的 `baneling_morph`（从 game data 按名字找），模拟玩家（`scenarios/sim_races.py` 的 `creation_id` 毒爆虫那一处）和 `scenarios/zerg_build.py` 用它；`zerg_build` 把茧算进毒爆虫，新检查 `banelings`。
+- 检查：simtest 同一局（种子 1）毒爆虫指令 31 次、31 只跳虫都变了，平均存矿 202、最多 1265（以前最多 5155–5910，有 skip guard 时 1570、没有毒爆虫）；`scenario zerg_build` PASS，变出 10 只（以前 0）；pytest 1136 个，41 秒。细节在 `docs/races/zerg.md` 的 Z26。
+- 给主会话：教练的 `GameFacts.creation` 里 BANELING 还是 80（`copilot/coach/facts.py`，共用的），build 步骤和兵种比例数不到茧。没改（共用的，Phase 1 在改教练）。
+
+134. **毒爆虫的变形按 game data 里的名字找，不按 creation ability**（Z26）：规则 3 说枚举要在 burnysc2 里查证；这里 burnysc2 的 id（4121）和 game data 的 creation ability（80）在 5.0.17 都不能用，按 game data 里 available 的 `MorphToBaneling` 找到 4124。只在场景和模拟玩家里用；副驾自己不变毒爆虫。
+
+## 虫族：各个变形的指令（2026-11-24，虫族会话）
+
+- 主会话要的：照查毒爆虫的办法查别的虫族变形，给 Phase 1 改教练的 `GameFacts.creation` 用。新场景 `scenario zerg_morphs`（墙钟 26 秒，PASS）：毒爆虫、破坏者、潜伏者、王虫变监察王虫、巢虫领主、虫穴、主巢，一局里都变。没改 `copilot/`。
+- 结果：只有毒爆虫的 creation id 不对（80 不 available，要 4124）；别的都是 game data 列的 id，一发就成，花费和 burnysc2 的 `calculate_cost` 一样。潜伏者的 game data 时间 24.7 秒，实测 18.0 秒。变形中的单位标签不变、带着变形的指令（茧、蛋，升级中的孵化场和虫穴）。表在 `docs/races/zerg.md` 的 Z27。
+- pytest 1136 个，36 秒；ruff、mypy 通过。

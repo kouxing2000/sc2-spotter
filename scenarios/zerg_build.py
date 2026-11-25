@@ -60,7 +60,7 @@ from copilot.coach.library import load_library
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.zerg_common import order_ids
+from scenarios.zerg_common import baneling_morph, order_ids
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -101,6 +101,9 @@ class Results:
     steps_total: int = 0
     gas_assigned: int = 0
     units_ordered: dict[str, int] = field(default_factory=dict)
+    # zerglings seen as a cocoon or a baneling (by tag): the morphs that worked (Z26: before,
+    # 4121 was answered NotSupported and units_ordered counted 12 that never came)
+    banelings_made: int = 0
     supply_blocked_after_opening_s: float = 0.0
     drone_short_s: float = 0.0  # below the target while auto_worker could act, all of it
     drone_late_s: float = 0.0  # beyond LATE_SLACK_S of each stretch
@@ -156,6 +159,7 @@ class ZergBuildScenario:
         self._human_tags: dict[int, list[int]] = {}  # unit tag -> loops the human ordered it
         self._injected: set[int] = set()
         self._with_queen: set[int] = set()
+        self._banes: set[int] = set()  # tags seen as a BANELINGCOCOON or a BANELING
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
@@ -187,6 +191,9 @@ class ZergBuildScenario:
     def _measure(self, bot: CopilotBot) -> None:
         t, r = bot.time, self.results
         dt, self._last_t = max(0.0, t - self._last_t), t
+        banes = (UnitTypeId.BANELINGCOCOON, UnitTypeId.BANELING)
+        self._banes |= {u.tag for u in bot.units.of_type(banes)}
+        r.banelings_made = len(self._banes)
         free_larva = any(not u._proto.orders for u in bot.larva)
         eggs = list(bot.units(UnitTypeId.EGG))
         overlords = sum(order_ids(e).count(MORPH_OVERLORD) for e in eggs)
@@ -373,7 +380,6 @@ class ZergBuildScenario:
     async def banelings(self, bot: CopilotBot) -> None:
         human = self.human
         assert human is not None
-        info = TRAIN_INFO[UnitTypeId.ZERGLING][UnitTypeId.BANELING]
         if "BANELING" not in self.army or not self.ready(bot, UnitTypeId.BANELINGNEST):
             return
         idle = [u for u in bot.units(UnitTypeId.ZERGLING) if not u._proto.orders]
@@ -383,11 +389,11 @@ class ZergBuildScenario:
         if bot.minerals < cost + RESERVE_FOR_COPILOT:
             return
         have = Counter(u.type_id.name for u in bot.units)
-        if have["BANELING"] * self.army["ZERGLING"] >= have["ZERGLING"] * self.army["BANELING"]:
+        banes = have["BANELING"] + have["BANELINGCOCOON"]  # morphing ones count (14 s)
+        if banes * self.army["ZERGLING"] >= have["ZERGLING"] * self.army["BANELING"]:
             return
-        ability = info["ability"]
-        assert isinstance(ability, AbilityId)
-        await self._order(bot, [idle[0].tag], ability)
+        # 4124 in 5.0.17, not burnysc2's 4121 (SC2 answered NotSupported: no baneling ever)
+        await self._order(bot, [idle[0].tag], baneling_morph(bot))
         self._count(UnitTypeId.BANELING)
 
     async def research(self, bot: CopilotBot, upgrade: UpgradeId) -> bool:
@@ -531,6 +537,8 @@ class ZergBuildScenario:
             and r.acquires.get("auto_inject", 0) >= MIN_INJECTS,
             "idle": r.worker_idle_s <= WORKER_IDLE_OK_S,
             "build": done >= STEPS_OK,
+            # an ordered morph shows as a cocoon (Z26)
+            "banelings": r.banelings_made >= min(1, r.units_ordered.get("BANELING", 0)),
         }
         r.supply_blocked_after_opening_s = round(r.supply_blocked_after_opening_s, 1)
         for name in ("overlord_could_s", "overlord_late_s", "overlord_no_money_s"):
