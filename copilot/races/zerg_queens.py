@@ -179,7 +179,12 @@ class AutoQueens(MacroBase):
         refused = self._refusals(snap)
         target = self.last_target = self.target(snap)
         count = self.count(snap)
-        missing = target - count
+        # a hatchery with no inject queen and none to fetch (QueenRoles.uncovered, Z31): one
+        # for it even when the total is met (queens in training are on their way to them)
+        uncovered = len(self.roles.update(snap).uncovered) - self.training(snap)
+        if target <= 0:
+            uncovered = 0  # no spawning pool yet (or max_queens 0): no queen at all
+        missing = max(target - count, min(uncovered, c.max_queens - count))
         supply = self.larva.supply_left(snap)
         # an occasion lasts while one is missing, through a moment with no hatchery or supply
         self.tell.update(snap, count, missing > 0)
@@ -189,7 +194,8 @@ class AutoQueens(MacroBase):
         have = self.budget.left(snap, self.id)[0]
         halls = len(finished(snap, self.race.townhalls))
         # a missing inject queen is saved for (Z3), what there is of its cost
-        hold = min(cost, have) if c.save_for_inject and count < c.per_hatchery * halls else 0
+        short = count < c.per_hatchery * halls or uncovered > 0
+        hold = min(cost, have) if c.save_for_inject and short else 0
         if refused or have < cost:
             self.tell.short(snap, count)  # tell you first (Z22)
         if self.tell.turn(snap, have >= cost):
@@ -255,11 +261,15 @@ class AutoQueens(MacroBase):
                 f"target {self.last_target}; {trained} trained by the copilot, {refused} "
                 f"refused by the game; cost {self.cost} ({self.cost_from}); told you first "
                 f"{t.told} times: you made it {t.player}, the copilot after your turn {t.copilot}"
+                f"; {r.fetched} fetched to a base without one, {len(r.uncovered)} bases without"
+                " one at the end"
             ),
             "queens": r.total,
             "inject_queens": inject,
             "creep_queens": creep,
             "most": r.peak,
+            "fetched": r.fetched,
+            "uncovered_end": len(r.uncovered),
             "target": self.last_target,
             "trained": trained,
             "refused": dict(self.refused),

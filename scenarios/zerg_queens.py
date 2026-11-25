@@ -27,8 +27,16 @@ resources; no queen. Then nobody plays but the copilot and, once, the synthetic 
   warn    after the phase, every overlord, egg and larva is killed (debug), and new larva for
           STARVE_S: the copilot cannot make an overlord. The coach's supply_blocked
           (the 补领主 line) comes within WARN_BY_S, and no auto-mode supply line came before
+  third   (Steven, 2026-11-25: "not every base has queen"; Z31) THIRD_AT_S into the phase a
+          finished hatchery appears away from the queens and auto_creep's front goal (its
+          creep there would leave auto_creep no goal on Simple64: run 1), and a
+          fifth queen at the main (debug: one beyond creep_queens to fetch). The new hatchery
+          has an inject queen within ASSIGN_S, she is within auto_inject's max_distance of it
+          within THIRD_BY_S, no queen is trained there (one was fetched), no hatchery's inject
+          queen changes during the phase (the first two), and at the end every finished
+          hatchery has one. `inject` is checked on the first two hatcheries
 
-Each part reports PASS / FAIL with its numbers; the scenario passes when all nine do.
+Each part reports PASS / FAIL with its numbers; the scenario passes when all ten do.
 """
 
 from __future__ import annotations
@@ -67,6 +75,12 @@ HOME_WAIT_S = 6.0
 STARVE_S = 12.0
 WARN_BY_S = 7.0  # starved_s (3 s), the coach's interval and a step or two
 ENERGY = 1  # debug_set_unit_value
+THIRD_AT_S = 20.0
+ASSIGN_S = 2.0  # QueenRoles fetches at once; a step or two
+THIRD_BY_S = 60.0  # the walk from the main or a creep spot, off creep (run 1: 11.2 s)
+THIRD_FROM_QUEENS = 16.0  # the third base this far from every queen and hatchery
+THIRD_FROM_FRONT = 22.0  # and from auto_creep's front goal (a hatchery's creep: about 12)
+TRAIN_QUEEN = AbilityId.TRAINQUEEN_QUEEN.value
 TUMOR_TYPES = {UnitTypeId.CREEPTUMOR, UnitTypeId.CREEPTUMORQUEEN, UnitTypeId.CREEPTUMORBURROWED}
 TUMOR_BY_QUEEN = AbilityId.BUILD_CREEPTUMOR_QUEEN.value
 INJECTED = BuffId.QUEENSPAWNLARVATIMER
@@ -104,17 +118,40 @@ class Results:
     supply_lines_before: int = 0  # auto-mode supply lines before the starving
     warn_after_s: float | None = None
     warn_ok: bool = False
+    third_hall: int | None = None
+    third_spot: tuple[float, float] | None = None
+    third_at_s: float | None = None  # into the phase
+    third_assigned_s: float | None = None  # after it appeared
+    third_queen: int | None = None
+    third_arrived_s: float | None = None
+    third_injects: int = 0
+    third_trained: int = 0  # queen orders at the new hatchery
+    inject_changes: list[str] = field(default_factory=list)  # "hall: old -> new"
+    uncovered_end: list[int] = field(default_factory=list)
+    fetched: int = 0
+    third_ok: bool = False
     notes: list[str] = field(default_factory=list)
 
 
 class ZergQueensScenario:
     def __init__(
-        self, keep_off_base: float, keep_off_ramp: float, home_far: float, reach: float
+        self,
+        keep_off_base: float,
+        keep_off_ramp: float,
+        home_far: float,
+        reach: float,
+        inject_distance: float = 10.0,
+        front: float = 0.45,
     ) -> None:
         self.keep_off_base = keep_off_base
         self.keep_off_ramp = keep_off_ramp
         self.home_far = home_far  # home_distance + home_slack
         self.reach = reach  # inject_reach
+        self.inject_distance = inject_distance  # auto_inject.max_distance
+        self.front = front  # auto_creep.front: its goal toward the enemy
+        self.first_halls: list[int] = []
+        self.first_inject: dict[int, int] = {}
+        self._third_ordered: set[int] = set()
         self.results = Results()
         self.phase = "setup"
         self.since = 0.0
@@ -176,7 +213,98 @@ class ZergQueensScenario:
 
     def _start_creep(self, bot: CopilotBot) -> None:
         self.results.creep_start = int(bot.state.creep.data_numpy.sum())
+        self.first_halls = sorted(h.tag for h in bot.townhalls.ready)
         self.phase, self.since = "creep", bot.time
+
+    async def _third(self, bot: CopilotBot, t: float) -> None:
+        """The new hatchery out of reach (Z31): placed at THIRD_AT_S, then watched."""
+        r = self.results
+        roles = self._roles(bot)
+        for h in self.first_halls:  # the first two keep their inject queens
+            q = roles.inject.get(h)
+            old = self.first_inject.get(h)
+            if q is not None and old is not None and q != old:
+                r.inject_changes.append(f"{t:.1f} s {h}: {old} -> {q}")
+            if q is not None:
+                self.first_inject[h] = q
+        if r.third_at_s is None:
+            if t >= THIRD_AT_S:
+                await self._place_third(bot, t)
+            return
+        if r.third_hall is None:
+            new = [h for h in bot.townhalls.ready if h.tag not in self.first_halls]
+            if not new:
+                return
+            r.third_hall = new[0].tag
+        hall = bot.townhalls.find_by_tag(r.third_hall)
+        if hall is None:
+            return
+        since = t - r.third_at_s
+        q = roles.inject.get(r.third_hall)
+        if q is not None and r.third_assigned_s is None:
+            r.third_assigned_s, r.third_queen = round(since, 2), q
+        queen = bot.units.find_by_tag(q) if q is not None else None
+        near = queen is not None and queen.distance_to(hall) <= self.inject_distance
+        if near and r.third_arrived_s is None:
+            r.third_arrived_s = round(since, 1)
+        training = any(o.ability_id == TRAIN_QUEEN for o in hall._proto.orders)
+        if training and hall.tag not in self._third_ordered:
+            self._third_ordered.add(hall.tag)
+            r.third_trained += 1
+        if not training:
+            self._third_ordered.discard(hall.tag)
+
+    def _third_spot(self, bot: CopilotBot) -> Point2 | None:
+        """A placeable spot for the third hatchery: THIRD_FROM_QUEENS from every queen and
+        hatchery, THIRD_FROM_FRONT from auto_creep's front goal (run 1 put it at the map's
+        center: its creep covered the front, the only goal left on Simple64 with both of our
+        bases taken, and auto_creep put no tumor after; zerg_creep.goals), nearest our start."""
+        from sc2.position import Point2
+
+        grid = bot.game_info.placement_grid.data_numpy  # [y][x], 1: placeable
+        area = bot.game_info.playable_area
+        start = bot.start_location
+        enemy = bot.enemy_start_locations[0] if bot.enemy_start_locations else None
+        front = start.towards(enemy, start.distance_to(enemy) * self.front) if enemy else None
+        keep = [u.position for u in (*bot.units(UnitTypeId.QUEEN), *bot.townhalls)]
+        best: tuple[float, Point2] | None = None
+        for x in range(int(area.x) + 3, int(area.x + area.width) - 3, 2):
+            for y in range(int(area.y) + 3, int(area.y + area.height) - 3, 2):
+                if not grid[y - 2 : y + 3, x - 2 : x + 3].all():  # a hatchery's 5x5
+                    continue
+                p = Point2((x + 0.5, y + 0.5))
+                if any(p.distance_to(k) < THIRD_FROM_QUEENS for k in keep):
+                    continue
+                if front is not None and p.distance_to(front) < THIRD_FROM_FRONT:
+                    continue
+                if enemy is not None and p.distance_to(enemy) < p.distance_to(start):
+                    continue
+                d = p.distance_to(start)
+                if best is None or d < best[0]:
+                    best = (d, p)
+        return best[1] if best is not None else None
+
+    async def _place_third(self, bot: CopilotBot, t: float) -> None:
+        me = player(bot.player_id)
+        near = self._third_spot(bot)
+        if near is None:
+            self.results.notes.append("no spot away from the queens and the front")
+            near = bot.game_info.map_center
+        spot = await bot.find_placement(UnitTypeId.HATCHERY, near=near, max_distance=4)
+        if spot is None:
+            self.results.notes.append("no spot for the third hatchery")
+            spot = near
+        self.results.third_spot = (round(spot.x, 1), round(spot.y, 1))
+        far = min((q.distance_to(spot) for q in bot.units(UnitTypeId.QUEEN)), default=99.0)
+        if far <= self.inject_distance:
+            self.results.notes.append(f"a queen within {far:.1f} of the third base")
+        await bot.client.debug_create_unit(
+            [
+                (UnitTypeId.HATCHERY, 1, spot, me),
+                (UnitTypeId.QUEEN, 1, bot.start_location, me),  # one beyond creep_queens
+            ]
+        )
+        self.results.third_at_s = round(t, 1)
 
     def _roles(self, bot: CopilotBot) -> Any:
         return bot.copilot.behaviors["auto_queens"].roles  # type: ignore[attr-defined]
@@ -200,6 +328,7 @@ class ZergQueensScenario:
                     r.spare_far.append(round(u.position.distance_to(self.spare_hall), 1))
         await self._human(bot, t)
         self._home(bot)
+        await self._third(bot, t)
         if t >= PHASE_S:
             self._finish(bot)
             await self._start_starve(bot)
@@ -312,9 +441,23 @@ class ZergQueensScenario:
         r.queens_ok = (
             r.queens_s is not None and r.queens_s <= QUEENS_BY_S and len(roles.inject) >= 2
         )
-        halls = [h.tag for h in bot.townhalls.ready]
+        halls = self.first_halls  # the third one came late (Z31: `third`)
         r.inject_ok = len(halls) >= 2 and all(
             r.injects.get(str(h), 0) >= MIN_INJECTS for h in halls
+        )
+        r.third_injects = r.injects.get(str(r.third_hall), 0) if r.third_hall else 0
+        r.uncovered_end = list(roles.uncovered)
+        r.fetched = roles.fetched
+        every = all(h.tag in roles.inject for h in bot.townhalls.ready)
+        r.third_ok = (
+            r.third_hall is not None
+            and r.third_assigned_s is not None
+            and r.third_assigned_s <= ASSIGN_S
+            and r.third_arrived_s is not None
+            and r.third_arrived_s <= THIRD_BY_S
+            and r.third_trained == 0
+            and not r.inject_changes
+            and every
         )
         r.queen_tumors = creep.queen_placed  # type: ignore[attr-defined]
         r.spreads = creep.spreads  # type: ignore[attr-defined]
@@ -345,6 +488,7 @@ class ZergQueensScenario:
             r.spare_ok,
             r.home_ok,
             r.warn_ok,
+            r.third_ok,
         )
         verdict = "PASS" if all(parts) else "FAIL"
         return {"scenario": "zerg_queens", "verdict": verdict, **asdict(r)}
@@ -361,6 +505,8 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         float(getattr(c, "keep_off_ramp", 3.0)),
         float(getattr(c, "home_distance", 4.0)) + float(getattr(c, "home_slack", 4.0)),
         float(getattr(c, "inject_reach", 8.5)),
+        float(getattr(getattr(zerg, "auto_inject", None), "max_distance", 10.0)),
+        float(getattr(c, "front", 0.45)),
     )
     outcome = run_copilot_game(
         cfg,

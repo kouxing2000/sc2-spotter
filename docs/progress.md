@@ -4032,3 +4032,11 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 ## 种族图片进仓库（2026-11-25，主会话）
 
 Steven："why gitignore images, add them to git, we are not profit from it"。`images/` 不再被 git 忽略（原来的做法见上面开局窗口一节）：暴雪《星际争霸 II》官网 Races 一栏的三个种族徽章（`terran.png`、`protoss.png`、`zerg.png`，每个约 220–250 KB）已经提交，仓库在 GitHub 上是私有的。`random.png` 没有官方的，窗口照样画问号。
+
+## 虫族：每个基地都有注卵女王（2026-11-25，虫族会话）
+
+- Steven："not every base has queen"。主会话在三局 simtest 里核实了：新基地从来没有注卵女王（4 个基地只有 2 个）。`QueenRoles` 只给范围内的女王，auto_queens 只看总数。分支快进到 try-all 870a5d0。
+- 改了：`QueenRoles` 给没有注卵女王的孵化场拿 `creep_queens` 以外最近的女王（不管多远，你 20 秒内命令过的不拿），路上 `fetching` 不换人；auto_inject 给闲着的她一步租约、一条移动；auto_queens 在有 `uncovered` 又没有能拿的时，总数够了也训练一个（先在那个基地）。细节在 `docs/races/zerg.md` 的 Z31。
+- 检查：pytest 1337 个；`scenario zerg_queens` 加了 `third`，十项都 PASS（旧角色时 FAIL）；011350 那局重跑：4 注卵 3 creep（以前 2 和 5）；`suite lean` 里虫族 4 项 PASS。
+
+138. **没有女王在附近的基地也有注卵女王**（Z31）：设计第 4 节的“每个孵化场一个注卵女王”以前只从附近的女王里挑；现在从 creep_queens 以外拿最近的派过去，没有就训练。creep_queens 从“剩下的都是”变成“缺注卵女王时留给铺毯的个数”。

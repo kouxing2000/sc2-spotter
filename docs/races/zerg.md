@@ -283,6 +283,19 @@ Z30. **测试审计里虫族的三件事**（Steven 2026-11-25："can we have a 
 - 检查：pytest 1200 个，45 秒（新的 1 个，`tests/test_wall_limit.py`：场景离开游戏这一步就停，也不再要清画；没有这个判断时测试失败）。`scenario zerg_cocontrol` 两次 PASS（墙钟 33 秒，4 次试验都过、exit 0）；`scenario zerg_macro` 两次 PASS（54、55 秒，判定都过、`game_error: None`、exit 0）。
 - 顺带看到的（没改）：`tests/test_rules_static.py` 的规则 4 grep 只认开头是 `"""` 的行当 docstring，`copilot/bot.py` 里 `_do_actions` 的 `self.client.actions(...)`（burnysc2 自己的那一处，合理的例外）只是因为前面的 docstring 引号单双数刚好才没被看见；我新加的 docstring 一开始把单双数翻了，这一行就报出来了。我把引号放到单独一行，让单双数和以前一样。最好把这一行明着写进 `NOT_UNIT_COMMANDS`（Phase 1 的测试文件）。
 
+Z31. **每个基地都有注卵女王**（Steven 2026-11-25："I found in one of the test, for zerg , not every base has queue" / "I mean queen"）：
+- 数据（主会话查的 simtest 摘要）：simtest-zerg-20261125-011350 结束时 4 个基地、7 个女王，只有 2 个注卵（creep 5，目标 6）；011216 3 个基地 3 个注卵、6 个 creep；011606 3 个基地 2 个注卵。原因：`QueenRoles` 只把离孵化场 `max_distance`（10）以内的女王给它当注卵女王，新开的分矿旁边没有女王；auto_queens 只看总数（`count >= target` 早就够了），多的女王都成了 creep 女王，也没有谁把一个派过去。
+- 改了：
+  - `QueenRoles`（`copilot/races/zerg_macro.py`）：原来的规则不动（在范围内最近的；你挪走了、别人也不在附近：还是她的）。还没有注卵女王的孵化场，从 `creep_queens`（2）以外多出来的女王里拿离它最近的，不管多远；你在 auto_creep 的 `human_hold_s`（20 秒）内命令过的不拿。拿到的从此是它的注卵女王，走过去的路上记在 `fetching` 里，路上别的女王离得近也不换（不会翻来翻去）；到了范围内就和别的注卵女王一样。`uncovered`：还没有的孵化场。creep_queens 现在是“缺注卵女王时留给铺毯的个数”：4 个基地 7 个女王是 4 注卵 3 creep。
+  - auto_inject：被拿去的女王闲着、离她的孵化场还远时，租一步，下一条移动到离孵化场 `WALK_TO`（4）的地方（她走着不闲，auto_creep 不会拉她回去）；到了以后照常注卵。
+  - auto_queens：除了总数，还看 `uncovered`（减去在训练的）：有孵化场没注卵女王、又没有多的可拿时，即使总数够了也训练一个，先在那个孵化场（trainers 本来就先挑没有注卵女王的）。没有血池时不训练。
+  - 摘要多了“N fetched to a base without one, M bases without one at the end”。
+- 检查：
+  - pytest 1337 个，54 秒；新的 7 个（`tests/test_race_zerg_queens.py`）：远处的新基地拿 creep_queens 以外最近的女王（`creep_queens` None 时照旧不拿）；只剩 creep_queens 个时不拿、记为 uncovered；她走着时路过的 creep 女王不抢，到了也不变；你命令过的 20 秒内不拿、过了再拿；4 基地 7 女王是 4 注卵 3 creep；被拿去的女王收到一条移动、走着时不再发；没有能拿的女王时在那个基地训练一个（总数已经够了）。
+  - `scenario zerg_queens` 加了第十项 `third`：阶段开始 20 秒时 debug 一个造好的孵化场（离所有女王和孵化场 16 以上，离 auto_creep 的 front 目标 22 以上）和主基地一个多的女王。PASS（墙钟 47 秒）：0.18 秒内有了注卵女王，21.2 秒到了范围内，那个基地注卵 2 次，没在那里训练女王，前两个基地的注卵女王一次没换；肿瘤 3、多余能量的肿瘤 3、扩散 2，十项都过。第一次把孵化场放在地图中间：它的军毯盖住了 front 目标，Simple64 上我们两个基地都占了，auto_creep 没有目标就一个肿瘤都不放了（`zerg_creep.goals`；场景放错了地方，不是这次改的毛病），所以改成离 front 远的地方。用旧的角色（不拿）跑：FAIL，新基地 35.9 秒才有，在那里训练了 2 个。
+  - 同一局 simtest 重跑（`copilot simtest --race zerg --build zvpmacro --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 63`，就是 011350，墙钟 153 秒）：以前 7 个女王 2 注卵 5 creep；现在 7 个女王 4 注卵 3 creep，拿了 2 次，结束时 0 个基地没有。第三个基地 5:20 造好，同一秒派人，5:30 注上；第四个 8:00 造好时也拿了一个（游戏结束，没走到）。
+  - `copilot suite lean --only zerg_queens,zerg_build,zerg_macro,zerg_cocontrol`：4 个都 PASS（zerg_cocontrol 37 秒、zerg_build 133 秒〔有两次是等游戏位〕、zerg_queens 57 秒、zerg_macro 62 秒）。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。
