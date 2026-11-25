@@ -26,8 +26,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
-from scenarios.baneling_morph import ASSISTS_OFF
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.zerg_common import ASSISTS_OFF
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot

@@ -3854,3 +3854,14 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 **还没做的**
 - 隐形单位（女妖、黑暗圣堂）打的时候也会拉，往部队那边走 4 格，但它们会跟过来，帮助不大；要不要提醒“拿反隐”，等 Steven 定。
 - 只看地面部队；空中单位挨看不见的打不管。
+
+## 虫族：测试审计的三件事（2026-11-25，虫族会话）
+
+- 主会话转来测试审计（`docs/test-audit.md`）：精简回归 27 项里虫族的两项失败，`baneling_morph` 要删。分支快进到 try-all 2e68f2b。
+- `zerg_cocontrol` 第 3 次 FAIL：场景跟不上代码。auto_creep 用注卵女王多出来的能量放肿瘤后让她走回孵化场，下一次注卵一下就注了（租约 0.18 秒），假人 0.3 秒后才动手。场景里关了 auto_creep。
+- `zerg_macro` exit 1：场景在钩子里 `leave()` 以后，`CopilotBot.on_step` 还跑副驾那一半（auto_creep 的查询）。`copilot/bot.py`：场景离开游戏这一步就停，`_left_game` 清掉 burnysc2 之后要发的“清画”和排着的动作。35 个场景都这样结束，一处改完。
+- 删了 `scenario baneling_morph`（`zerg_morphs` 的 BANELING 行代替）；共用的几样搬到 `scenarios/zerg_common.py`。
+- 检查：pytest 1200 个；`zerg_cocontrol` 两次 PASS、`zerg_macro` 两次 PASS，都 exit 0、没有 game_error。细节在 `docs/races/zerg.md` 的 Z30。
+- 给 Phase 1：规则 4 的 grep（`tests/test_rules_static.py`）认 docstring 靠引号单双数，`bot.py` 的 `_do_actions` 那一行是碰巧没被看见，最好明着放进 `NOT_UNIT_COMMANDS`。
+
+137. **场景在钩子里离开游戏，这一步就停**（Z30）：设计里场景钩子在副驾之前跑；以前离开以后副驾那一半照跑，碰上查询或指令就报 ProtocolError（判定通过也 exit 1）。现在 `CopilotBot.on_step` 在钩子后看 `client.in_game`，不在游戏里就停，并清掉 burnysc2 `_after_step` 会发的画和动作。墙钟上限的 leave 也一样清。

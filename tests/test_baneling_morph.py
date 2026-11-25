@@ -1,5 +1,6 @@
 """The zergling's baneling morph from the game data (scenarios/zerg_common.py `baneling_morph`,
-Z26). Scenario baneling_morph (5.0.17): the BANELING's creation ability is 80
+Z26). Found in 5.0.17 by the scenario baneling_morph (since replaced by zerg_morphs' BANELING
+row, which checks it in a game): the BANELING's creation ability is 80
 (MorphZerglingToBaneling), not available, and SC2 answers NotSupported to it; burnysc2's
 MORPHTOBANELING_BANELING (4121) is an observer's morph in that build; the zergling's listed
 ability 4124 (MorphToBaneling) makes the baneling."""
