@@ -201,6 +201,8 @@ class Copilot:
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):
             supply.production = self.coach.production_rate
+            item = supply.race.supply_item
+            supply.build_time = lambda: self.coach.facts.times.get(item)  # deviation 170
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()

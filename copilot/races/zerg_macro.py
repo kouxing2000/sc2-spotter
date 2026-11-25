@@ -222,6 +222,7 @@ class LarvaOverlords(AutoSupply):
     """auto_supply for Zerg: an overlord from a larva (module docstring)."""
 
     id = "auto_supply"
+    walks = False  # a larva morphs where it is: the urgent lead is the morph time
 
     def __init__(
         self,
@@ -270,17 +271,22 @@ class LarvaOverlords(AutoSupply):
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         cost = self.supply.min_minerals
         needed = self.needed(snap)
+        self.urgent_step(snap, needed)  # the shared urgent hold (deviation 170)
         self._watch_money(snap, needed, cost)  # the coach's money_taken (Z21)
         if not needed:
             return []
+        if self.urgent_now:
+            self.budget.mark_urgent(snap, self.id)
         have = self.budget.left(snap, self.id)[0]
         if have < cost:
             # Save for it (Z3) only when the money is there within max_hold_s (the shared rule,
             # Steven 2026-11-24: hold money as short as possible; Zerg's 10 s keeps the 13
-            # overlord, Z21): hold what there is, so no drone spends it first.
+            # overlord, Z21), or while a block is close (urgent, deviation 170): hold what
+            # there is, so no drone spends it first.
             eta = (cost - have) / self.income(snap)
             s = self.supply
-            self.budget.allow_saving(snap, self.id, s.max_hold_s <= 0 or eta <= s.max_hold_s)
+            soon = self.urgent_now or s.max_hold_s <= 0 or eta <= s.max_hold_s
+            self.budget.allow_saving(snap, self.id, soon)
             self.budget.take(snap, self.id, max(0, have))  # refused when it may not save
             return []
         self.budget.take(snap, self.id, cost)  # held while no larva is free (Z19)

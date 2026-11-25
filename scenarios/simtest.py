@@ -297,7 +297,11 @@ class SimPlayer:
             r.steps_skipped.append(stamp)
             self._next_step()
             return False
-        if step.kind == "upgrade":
+        item_id = UpgradeId[step.item] if step.kind == "upgrade" else UnitTypeId[step.item]
+        if not self.leaves_held(bot, int(bot.calculate_cost(item_id).minerals)):
+            self.hands.why = "not affordable"  # keeping what the copilot's Save line asks
+            done = False
+        elif step.kind == "upgrade":
             done = await self.hands.research(UpgradeId[step.item])
         else:
             done = await self.hands.make(UnitTypeId[step.item])
@@ -313,6 +317,17 @@ class SimPlayer:
     def _next_step(self) -> None:
         self._index += 1
         self._step_due = self._step_ready = None
+
+    @staticmethod
+    def held(bot: CopilotBot) -> int:
+        """What the copilot's Save line asks to keep (Save 100: Supply Depot): its items' cost."""
+        return sum(h.cost for h in bot.copilot.holds)
+
+    def leaves_held(self, bot: CopilotBot, minerals: int) -> bool:
+        """Spending `minerals` keeps what the Save line asks (a person reads it; the sloppy
+        profile's spend_held mistake is apart, deviation 170)."""
+        keep = self.held(bot)
+        return keep <= 0 or bot.minerals - keep >= minerals
 
     def saving(self, bot: CopilotBot) -> bool:
         """Waiting for money for the build's current step (no army meanwhile); not when it
@@ -397,6 +412,7 @@ class SimPlayer:
         if not army or t < self._next_produce or self.saving(bot):
             return False
         reserve = 100 if self.mode(bot, "auto_supply") == "auto" else 0  # leave the supply some
+        reserve = max(reserve, self.held(bot))  # and what the Save line asks
         if bot.minerals < reserve + 50:
             return False
         have = Counter(u.type_id.name for u in bot.units)

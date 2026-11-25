@@ -326,6 +326,12 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     # the rate is at least what the production buildings take while they keep producing
     # (simtest 2026-11-24, deviation 169); false: the supply seen rising only
     production_rate: bool = True
+    # Steven, 2026-11-24 ("Yes, hold longer"; deviation 170): when a supply block is coming even
+    # if the supply building were ordered now, save up for it with no max_hold_s limit until it
+    # is ordered, at most urgent_hold_max_s; urgent_walk_s: a builder's walk to the spot
+    urgent_hold: bool = True
+    urgent_hold_max_s: float = Field(default=20.0, gt=0.0)
+    urgent_walk_s: float = Field(default=3.0, ge=0.0)
 
 
 class AutoWorkerConfig(MacroBehaviorConfig):

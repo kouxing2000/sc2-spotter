@@ -242,6 +242,11 @@ macro:
     max_hold_s: 4.0
     income_per_worker_s: 0.9   # minerals a second per mining worker (mineout: 0.90-0.93 at 1-2 a field)
     production_rate: true      # the rate is at least what the production buildings take (deviation 169)
+    # Steven: "Yes, hold longer" (deviation 170): a block coming even with a depot ordered now ->
+    # save up for it until it is ordered (no max_hold_s), at most urgent_hold_max_s
+    urgent_hold: true
+    urgent_hold_max_s: 20.0
+    urgent_walk_s: 3.0         # a builder's walk to the spot (an overlord: none)
     # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
 
   # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target

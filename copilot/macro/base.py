@@ -32,6 +32,7 @@ class Hold:
     cost: int  # what the item costs (minerals)
     held: int  # what is held this step (less than cost while saving up)
     since: float  # game seconds: when this hold began (it may last many steps)
+    urgent: bool = False  # a supply block is close: held until placed (deviation 170)
 
 
 class Budget:
@@ -54,13 +55,19 @@ class Budget:
         self._held: dict[str, tuple[int, int]] = {}  # behavior id -> (minerals, gas) this step
         self.items: dict[str, tuple[str, int]] = {}  # behavior id -> (item, its minerals)
         self._no_saving: set[str] = set()  # this step: who may not hold less than its cost
+        self._urgent: set[str] = set()  # this step: whose hold is urgent (the screen)
         self._since: dict[str, float] = {}  # who -> game seconds its current hold began
         self.finished: list[tuple[str, str, float]] = []  # (who, item, seconds held)
         self.last: dict[str, int] = {}  # who -> minerals it held when the last step ended
 
     def _start(self, snap: Snapshot) -> None:
         if snap.loop != self._loop:
-            self._loop, self._held, self._no_saving = snap.loop, {}, set()
+            self._loop, self._held, self._no_saving, self._urgent = snap.loop, {}, set(), set()
+
+    def mark_urgent(self, snap: Snapshot, who: str) -> None:
+        """This step's hold by `who` is urgent: a supply block is close (the screen says so)."""
+        self._start(snap)
+        self._urgent.add(who)
 
     def describe(self, who: str, item: str, cost: int) -> None:
         """A hold by `who` is for `item`, which costs `cost` minerals."""
@@ -108,7 +115,8 @@ class Budget:
             if minerals <= 0 or who not in self.items:
                 continue
             item, cost = self.items[who]
-            out.append(Hold(who, item, cost, minerals, self._since.get(who, snap.time)))
+            since = self._since.get(who, snap.time)
+            out.append(Hold(who, item, cost, minerals, since, who in self._urgent))
         return out
 
     def end_step(self, snap: Snapshot) -> list[tuple[str, str, float]]:

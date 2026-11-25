@@ -86,7 +86,10 @@ def save_line(copilot: Copilot) -> str | None:
     """ "Save 100: Pylon" for each hold of this step (ASCII: the race's labels), or None."""
     if not copilot.holds:
         return None
-    return "  ".join(f"Save {h.cost}: {copilot.coach.label(h.item)}" for h in copilot.holds)
+    return "  ".join(
+        f"Save {h.cost}: {copilot.coach.label(h.item)}" + (" (urgent)" if h.urgent else "")
+        for h in copilot.holds
+    )
 
 
 def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -> None:

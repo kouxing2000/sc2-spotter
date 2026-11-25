@@ -13,6 +13,17 @@ third (10 s), so a jump in production counts at once; and, with `production_rate
 supply a second the production buildings take while they keep making what they make now
 (Coach.production_rate: a unit's supply over its build time; deviation 169), so a ramp counts
 before the supply rises (simtest 2026-11-24: 48 -> 53 of 54 in 5 s at 4:50, blocked 8 s).
+Urgent holds (Steven, 2026-11-24: "Yes, hold longer"; deviation 170): when the supply left
+(and on the way) is less than the production will use before a supply building ordered now
+gives its supply (the rate above x its build time from the game data, plus `urgent_walk_s`
+for a builder; an overlord has no walk), a block is coming whatever happens next. Then the
+money is saved up for it (held, even below the cost) with no max_hold_s limit, until the
+supply building is ordered (or placed), at most `urgent_hold_max_s` (20 s) so it cannot stick;
+the screen says `Save 100: Supply Depot (urgent)`, and money you spend from it brings the
+coach's money_taken line. Not urgent: the holds are as before (max_hold_s). Not in the opening
+(supply_cap below late_from_cap): there a depot's 24 s against an SCV every 12 s calls 2 left
+urgent, and holding the money from 0:05 only kept auto_worker from training the SCVs
+(scenario money, 2026-11-24); the opening keeps its own rule.
 A build order the game dropped (you spent the money in the same step: no error, the SCV never
 gets the order) ends the lease after ORDER_SETTLE_S, and the depot is asked for again; before,
 the SCV was held for the whole max_duration_s (8 s) with nothing built.
@@ -91,12 +102,61 @@ class AutoSupply(MacroBase):
         self._history_loop = -1
         # the pipeline: Coach.production_rate (supply a second the production takes)
         self.production: Callable[[Snapshot], float] | None = None
+        # the pipeline: the supply building's build time, game seconds (GameFacts.times)
+        self.build_time: Callable[[], float | None] | None = None
+        self._urgent_since: float | None = None  # the current urgent hold began
+        self._urgent_capped = False  # it ran urgent_hold_max_s: not again until it ends
+        self.urgent_now = False  # this step (the coach's money_taken, the summary)
+        self.urgent_holds = 0  # urgent holds begun (the summary)
         # money the human spent (Steven, 2026-11-24): see _watch_money
         self._human_spent_at: int | None = None
         self._occasion: int | None = None  # loop the current occasion began (building wanted)
         self._taken = False  # in this occasion the human spent money held for it
         self._last_loop = -1  # the loop of the last find_triggers
         self.money_short: tuple[int, str] | None = None  # (occasion, item) for the coach
+
+    walks = True  # the supply building is placed by a worker that walks there first
+
+    def lead(self) -> float:
+        """Game seconds from ordering a supply building to its supply: its build time (the
+        game data) plus urgent_walk_s for a builder; lead_s without the game data."""
+        seconds = self.build_time() if self.build_time is not None else None
+        if not seconds:
+            return self.supply.lead_s
+        return seconds + (self.supply.urgent_walk_s if self.walks else 0.0)
+
+    def urgent(self, snap: Snapshot) -> bool:
+        """A supply block is coming even if a supply building were ordered now: supply left,
+        plus on the way, below the production's use over lead() (and not past the safety cap
+        urgent_hold_max_s; a capped one waits until the urgency ends)."""
+        s = self.supply
+        coming = self.on_the_way(snap)
+        in_hand = snap.supply_left + s.depot_supply * coming
+        now = (
+            s.urgent_hold
+            and s.late_from_cap <= snap.supply_cap < 200  # not the opening (see the docstring)
+            and snap.supply_cap + s.depot_supply * coming < 200
+            and in_hand < self.rate(snap) * self.lead()
+        )
+        if not now:
+            self._urgent_since, self._urgent_capped = None, False
+            return False
+        if self._urgent_since is None:
+            self._urgent_since = snap.time
+            self.urgent_holds += 1
+        if snap.time - self._urgent_since > s.urgent_hold_max_s:
+            self._urgent_capped = True
+        return not self._urgent_capped
+
+    def urgent_step(self, snap: Snapshot, needed: bool) -> bool:
+        """This step's urgency (`urgent_now`); a supply building no longer needed (ordered,
+        placed) ends the urgent hold, and its safety cap starts again with the next one."""
+        if not needed:
+            self._urgent_since, self._urgent_capped = None, False
+            self.urgent_now = False
+        else:
+            self.urgent_now = self.urgent(snap)
+        return self.urgent_now
 
     def threshold(self, snap: Snapshot) -> int:
         if snap.supply_cap < self.supply.late_from_cap:
@@ -194,11 +254,21 @@ class AutoSupply(MacroBase):
         # as short as possible), and the spot is looked for meanwhile.
         cost = self.supply.min_minerals
         needed = self.needed(snap)
+        self.urgent_step(snap, needed)
         self._watch_money(snap, needed, cost)
         if not needed:
             self.placement_wanted = False
             return []
         left = self.budget.left(snap, self.id)[0]
+        if self.urgent_now:
+            self.budget.mark_urgent(snap, self.id)
+        if left < cost and self.urgent_now:
+            # urgent: save up whatever it takes, until the supply building is ordered
+            self.budget.allow_saving(snap, self.id, True)
+            self.budget.take(snap, self.id, max(0, left))
+            if self.placement is None:
+                self.placement_wanted = True  # the spot is ready by the time the money is
+            return []
         if left < cost:
             eta = (cost - left) / self.income(snap)
             soon = self.supply.max_hold_s <= 0 or eta <= self.supply.max_hold_s
@@ -249,7 +319,8 @@ class AutoSupply(MacroBase):
         spent = self._human_spent_at
         if held > 0 and snap.minerals < held and spent is not None:
             self._taken = self._taken or spent >= last - SPEND_SLACK_LOOPS
-        short = snap.minerals < cost and snap.supply_left <= self.threshold(snap)
+        close = snap.supply_left <= self.threshold(snap) or self.urgent_now
+        short = snap.minerals < cost and close
         item = self.race.supply_item
         self.money_short = (self._occasion, item) if self._taken and short else None
 
