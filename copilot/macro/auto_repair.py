@@ -26,7 +26,7 @@ remind mode: the "repair" line when such a target has nobody repairing it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from sc2.ids.ability_id import AbilityId
 
@@ -53,6 +53,8 @@ class AutoRepair(MacroBase):
         self._planned: dict[int, int] = {}  # this step's requests: SCV tag -> target tag
         self._stepped: dict[int, int] = {}  # SCV tag -> last loop its repair lease stepped
         self.repair_loops = seconds_to_loops(cfg.repair_max_s)
+        # the pipeline: a unit type's (minerals, gas) from the game data (GameFacts.costs)
+        self.costs: Callable[[str], tuple[int, int] | None] | None = None
 
     def note_human_toggles(self, ability_id: int, tags: Iterable[int]) -> None:
         if ability_id == EFFECT_REPAIR_SCV:
@@ -70,8 +72,19 @@ class AutoRepair(MacroBase):
             and u.build_progress >= 1.0
             and u.health_percentage < self.repair.damaged_below
             and snap.alive(u.tag)
+            and self.payable(u, snap)
         ]
         return sorted(hurt, key=lambda u: u.health_percentage)
+
+    def payable(self, target: UnitView, snap: Snapshot) -> bool:
+        """With no gas, only what costs no gas (the game data): repairing a machine that cost
+        gas takes gas, and the game refused it (NotEnoughVespene, 36 times: stalkers in the
+        kite scenario, a siege tank; test audit, 2026-11-25). The bot reads every machine's
+        cost (copilot/bot.py); a type without one is repaired as before."""
+        if snap.vespene > 0 or self.costs is None:
+            return True
+        cost = self.costs(target.type_name)
+        return cost is None or cost[1] == 0
 
     def repairers_of(self, target: int, snap: Snapshot) -> int:
         ordered = sum(

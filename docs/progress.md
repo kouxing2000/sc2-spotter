@@ -3854,3 +3854,93 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 **还没做的**
 - 隐形单位（女妖、黑暗圣堂）打的时候也会拉，往部队那边走 4 格，但它们会跟过来，帮助不大；要不要提醒“拿反隐”，等 Steven 定。
 - 只看地面部队；空中单位挨看不见的打不管。
+
+## 测试审计的 Phase 1 部分（2026-11-25，Phase 1 会话）
+
+审计见 `docs/test-audit.md`（try-all 2e68f2b）。“谁来做”表里 Phase 1 会话的五件事都在这里做了；单测整理是开局窗口会话的，虫族两项失败和删 `baneling_morph` 是虫族会话的，这里都没碰。Steven："no need ask for my confirm for those you can decide"。
+
+**1. 锁的心跳**（审计问题 1）
+- `beat()` 改成每拍调 `beat_once`：只有锁文件没了，或者里面换成了别人的非空 token，才停下这个游戏位的心跳。读到 `{}`（正被另一个进程写到一半）或 `os.utime` 出 `OSError`，下一拍再试。
+- 单测：`test_a_heartbeat_survives_a_bad_read`（读坏一次、utime 失败一次都还在；被接管、被删就停）。在旧代码上跑过，会失败。`test_the_owner_keeps_it_fresh` 改成最多轮询 5 秒，不再固定睡。原来“拿锁 < 1.0 秒”的墙钟断言改成结构检查：拿着锁的测试把 `time.sleep` 换成一调就失败。
+
+**2. 测试集进仓库**（决定 1、2、6）
+- `config/suites.yaml` 是主会话审计时的清单：
+  - `lean` 27 项，两路；
+  - `nightly` 67 项（`include: lean` 再加其余场景、三个快速 autotest 和 27 个 build 的 simtest）；
+  - `investigate` 6 项：`mineout`、`drone_count`、`zerg_morphs`，以及 `protoss_pylons`、`zerg_larva`、`drain` 的 `--compare`；
+  - `realtime` 3 项。
+
+  `baneling_morph` 不在里面（虫族会话在删）。
+- `copilot suite NAME [--only a,b]` 的跑法：
+  - 每项是一条 `copilot` 命令，单独一个进程，各自拿游戏位，各自受 `limits.max_wall_s` 管；
+  - 两路并行，第二路晚 10 秒开始；两个位都被占（退出码 4）就等 20 秒再试，最多 20 次；
+  - 每项一个 log，放在 `runs/suite-<名字>-<时间>/`；最后打印一张表，并写 `summary.json` 和 `summary.txt`；
+  - 每项都 PASS 才退出 0。
+
+  每项的判定：
+  - PASS：退出 0，游戏没有意料外的拒绝；
+  - FAIL：别的退出码；
+  - REFUSED：退出 0，但游戏有意料外的拒绝；
+  - BUSY：一直是 4；
+  - NOT JUDGED：退出码 5。
+
+  `copilot suite` 不带名字时列出各个测试集。
+- 代码在 `scenarios/suite.py`，不在 `copilot/`。它是测试工具，要用 `subprocess.run` 和 `time.sleep`。规则 5 的静态检查（`copilot/` 里不许有阻塞调用）一开始就抓到了它，这条检查保持原样。
+- `scenarios/__init__.py` 加了两组标记：`INVESTIGATE`（`mineout`、`drone_count`、`zerg_morphs`、`baneling_morph`）和 `YOU`（`sandbox`）。`copilot scenario` 不带名字时按组列出：
+  - 回归：在哪个测试集里；
+  - 调查；
+  - 你自己玩的：`sandbox`、`banelings --drill`；
+  - 还不在任何测试集里的。
+- spike 不进任何测试集。README 写了什么时候跑：SC2 打补丁或换机器后跑 S1、S7；S3 手动；改了语音或热键后跑 S6。
+
+**3. simtest `--strict`**（问题 2、决定 3）：有标记就退出 1。测试集里的 simtest 自动带上它。不带时和以前一样，标记只是发现，不算失败。
+
+**4. 数游戏拒绝的命令**（问题 3、决定 4）
+- 账本的统计多了 `refused_by_game`，键是“行为/ActionResult 名”（例如 `blink_back/Cooldown`）。
+- 允许名单在 `config/refusals.yaml`，8 条，每条写了原因（`why`），可以用 `only` 限定在某些运行里（按运行文件夹名的前缀）。读名单、做判断的代码在 `copilot/telemetry/refusals.py`。
+- 名单外的拒绝在三处算问题：
+  - 七个有检查表的场景多了 `game_refused_allowed`：drain、gas、gas_plan、money、protoss_build、protoss_pylons、zerg_build；
+  - simtest 的 `refused` 检测器加上名单外的拒绝；
+  - 测试集读每项的 `summary.json`，有名单外的拒绝就判 REFUSED。
+- 查了以前所有运行文件夹里游戏拒绝的命令：
+
+| 行为 / 结果 | 次数 | 原因 | 处理 |
+| --- | --- | --- | --- |
+| auto_queens TRAINQUEEN NotEnoughMinerals | 42 | 全在 `gas_plan`：脚本玩家在同一步把矿花光 | 允许，`only: [scenario-gas_plan]` |
+| auto_repair EFFECT_REPAIR NotEnoughVespene | 36 | SCV 修 kite 场景的追猎和一辆攻城坦克，而气是 0。修要花气的机械单位要气 | **修了**：没气时不修造价里有气的单位（`AutoRepair.payable`，价钱从 game data 读）。bot 现在读所有机械单位的价钱；不知道价钱的照旧修 |
+| blink_back Cooldown | 23 | 副驾不读技能冷却 | 允许 |
+| auto_join ATTACK NotSupported、low_hp_retreat MOVE/STOP NotSupported | 8、9 | 正在折跃进来的狂热者、追猎 | **修了**：`UnitView.warping`（不是建筑，且 `build_progress < 1`），租约不给（“not ready (warping in)”） |
+| auto_creep CantFindPlacementLocation、CantBuildOnDenseTerrain | 11、2 | 肿瘤的位置被占了，或者没有菌毯、有密集的地形装饰（虫族会话） | 允许 |
+| effect_dodge MOVE NotSupported | 6 | 幼虫 | **修了**：幼虫、卵、茧（`IMMOBILE`，名字在 burnysc2 里查过）不给微操租约。macro 照旧可以变形它们 |
+| kite ATTACK MustTargetGroundUnits | 2 | 攻城坦克追着去打空中单位 | **修了**：kite 的追击只挑地面目标（kite 别处本来就只打地面） |
+| effect_dodge / auto_repair HARVEST_RETURN Error、kite LOCKON Cooldown、auto_supply CantFindPlacementLocation | 少数 | 还原指令时货已经交了、锁定还在冷却、补给站的位置被走过的单位挡了 | 允许 |
+
+**5. 补上“空过”的检查**（问题 4–6、决定 5）
+- `kite --compare`：该放风筝的对局，kite 开着却一次都没接管，算失败（“kite on, but it never leased a unit”）。
+- `banelings` 不加 `--compare`：判定是 RAN，退出码改成 5（`EXIT_NOT_JUDGED`，测试集里显示 NOT JUDGED）。`--drill` 是人来判，还是 0。
+- `kite_amove` 找不到悬崖算失败（“no cliff near the enemy's main: unseen_fire not tested”）。
+- `logcheck` 把判定写进 `scenario.json`（`verdict`：PASS，或 FAIL 加上为 False 的那几项）。
+- `storm`（审计说它原谅没出现风暴的轮次，也不看存活）：
+  - 一轮没出现风暴就算失败，以前只要有一轮出现就行。以前 14 次运行里一次都没有过“没出现”。
+  - 判定加上平均存活至少 `MIN_SURVIVORS`（6 / 8）。
+  - 量了一下才发现：空闲的陆战队自己会追着高阶圣堂武士走出风暴。effect_dodge 和 unseen_fire 都关掉时还活 7.33 个（3 轮 7、7、8），这样存活数什么都说明不了。现在模拟玩家先让陆战队原地不动（HOLDPOSITION），只有副驾能把它们带出来：关着活 0.33 个（0、0、1），开着 7.33 个（7、8、7），所以 6 是个有余量的门槛。
+
+173. **测试集、严格模式、游戏拒绝的允许名单**：新命令 `copilot suite`（`config/suites.yaml`，代码在 `scenarios/suite.py`）；`simtest --strict`；退出码 5 是“跑完了但没有判定”。账本按行为和结果数游戏的拒绝，名单外的算问题（`config/refusals.yaml`）。副驾的行为也改了：折跃中的单位、幼虫 / 卵 / 茧不给微操租约；没气时不修要花气的机械；kite 的追击只打地面。`storm` 场景里的陆战队改成原地不动，判定看存活。
+
+**检查**
+- 单测：
+  - `tests/test_suite.py` 11 个：simtest 加 `--strict`；`--only` 里有不认识的名字、或者什么都没选，算参数错（退出码 2，不然“0 项里 0 项通过”也是 0）；`include` 按路合并；仓库里的清单只引用真的场景和命令，没有 spike，回归里没有调查和人玩的；判定；从 log 找运行文件夹，从 `summary.json` 读拒绝；位被占时重试，一直被占算 BUSY；summary 的写法；表格。
+  - `tests/test_refusals.py` 3 个：允许名单的匹配和 `only`；`unexpected`；仓库里的名单里，结果都是 burnysc2 的 `ActionResult` 名，行为都是行为的 id，每条都有 why。
+  - `tests/test_scenario_verdicts.py` 8 个：storm（没出现风暴、救下的太少、躲得晚）、kite 没接管、kite_amove 没悬崖、logcheck、banelings 的退出码、simtest 的严格模式。
+  - `tests/test_game_lock.py` 1 个新的，2 个改了（见上）。
+  - `tests/test_echo_accounting.py` 加了 `refused_by_game`。
+  - `tests/test_macro.py` 1 个：没气时不修要花气的。
+  - `tests/test_lease_manager.py` 1 个：折跃中的单位、幼虫不给微操租约。
+- 游戏里：`storm --trials 3` 跑了三次：
+  - 陆战队不按住、dodge 关：7.33 个；
+  - 按住、dodge 关：0.33 个，FAIL；
+  - 按住、dodge 开：7.33 个，PASS，21 秒。
+- `copilot suite lean`（`runs/suite-lean-20261125-115510/`）：27 项里 26 项 PASS，墙钟 8 分 54 秒，每项都是第一次就拿到游戏位，单项最长 120 秒（sim-t-tvz211）。没有一项是 REFUSED，也就是游戏的拒绝都在允许名单上。两个 simtest 带 `--strict` 也过了。
+  - 唯一的 FAIL 是 `zerg_cocontrol`：第 3 轮 select，“the inject lease ended before the human acted”。审计时就是这样，归虫族会话。
+  - `zerg_macro` 这次 PASS（审计时失败过）。
+- ruff、mypy 通过；pytest 1224 个，41 秒。`ruff format --check` 还报两个文件（`scenarios/sim_detectors.py`、`tests/test_urgent_hold.py`），这一版之前就那样，没动。

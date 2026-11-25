@@ -945,3 +945,20 @@ def test_two_bases_over_by_as_much_do_not_crash() -> None:
     requests = worker.find_triggers(snap)  # used to raise TypeError
     assert len(requests) == 4
     assert {worker._balance_to[r.tag] for r in requests} == {third, third + 1}  # both get some
+
+
+def test_no_repair_that_costs_gas_while_there_is_none() -> None:
+    """Test audit (2026-11-25): the game refused 36 repairs (NotEnoughVespene): SCVs on
+    stalkers in the kite scenario, a siege tank, with 0 gas. With the game data's costs, a
+    machine that cost gas waits for gas; one that cost none is repaired."""
+    repair = AutoRepair(CFG.macro.auto_repair, TERRAN)
+    costs = {"SIEGETANK": (150, 125), "HELLION": (100, 0)}
+    repair.costs = costs.get
+    tank = unit(300, "SIEGETANK", pos=(32.0, 32.0), is_mechanical=True, health_percentage=0.5)
+    hellion = unit(301, "HELLION", pos=(33.0, 32.0), is_mechanical=True, health_percentage=0.5)
+    mystery = unit(302, "THOR", pos=(34.0, 32.0), is_mechanical=True, health_percentage=0.5)
+    broke = snapshot([tank, hellion, mystery], vespene=0)
+    # no gas: not the tank; the hellion (no gas) and a type without a cost (as before)
+    assert {u.tag for u in repair.damaged(broke)} == {301, 302}
+    rich = snapshot([tank, hellion, mystery], vespene=50)
+    assert {u.tag for u in repair.damaged(rich)} == {300, 301, 302}

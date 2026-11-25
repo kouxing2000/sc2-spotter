@@ -92,11 +92,20 @@ def run(cfg: Config, **_: object) -> int:
     RUN_LOG.flush()
     checks = check(outcome.run_dir, outcome.error)
     checks["typed_at"], checks["marked_at"] = scenario.typed_at, scenario.marked_at
-    write_json(outcome.run_dir / "scenario.json", checks)
-    failed = [k for k, v in checks.items() if v is False]
+    verdict = judge(checks)
+    write_json(
+        outcome.run_dir / "scenario.json", {"scenario": "logcheck", "verdict": verdict, **checks}
+    )
     print("\n[logcheck] " + ", ".join(f"{k} {v}" for k, v in checks.items()))
-    print(f"[logcheck] {'FAIL: ' + ', '.join(failed) if failed else 'PASS'}", flush=True)
-    return 1 if failed else 0
+    print(f"[logcheck] {verdict}", flush=True)
+    return 0 if verdict == "PASS" else 1
+
+
+def judge(checks: dict[str, Any]) -> str:
+    """PASS, or FAIL and the checks that came out False (None: not checked). Written to
+    scenario.json like the other scenarios' verdicts (test audit, 2026-11-25)."""
+    failed = [k for k, v in checks.items() if v is False]
+    return "FAIL: " + ", ".join(failed) if failed else "PASS"
 
 
 def check(run_dir: Any, error: str | None) -> dict[str, Any]:

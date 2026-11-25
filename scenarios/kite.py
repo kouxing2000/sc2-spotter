@@ -245,6 +245,10 @@ class KiteScenario:
                     problems.append(f"{name}: kite on lost {on_lost} vs {off_lost} off")
             if name in NOT_KITED and row["kite_leases_on"]:
                 problems.append(f"{name}: kite leased {row['kite_leases_on']} units")
+            if name not in NOT_KITED and rows[True] and not row["kite_leases_on"]:
+                # kite never moved: on and off would come out alike, and the comparison passed
+                # with kite broken (test audit, 2026-11-25)
+                problems.append(f"{name}: kite on, but it never leased a unit")
             per[name] = row
         if len(done) != len(self.plan):
             problems.append(f"{len(done)} of {len(self.plan)} trials finished")

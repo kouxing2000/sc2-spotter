@@ -50,6 +50,22 @@ from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView
 EventSink = Callable[..., None]
 
 
+# Own units that cannot move (the game refused effect_dodge's move on larva, NotSupported;
+# test audit, 2026-11-25): no micro lease; macro behaviors morph larva (overlords, drones)
+IMMOBILE = frozenset(
+    {
+        "LARVA",
+        "EGG",
+        "BANELINGCOCOON",
+        "RAVAGERCOCOON",
+        "OVERLORDCOCOON",
+        "TRANSPORTOVERLORDCOCOON",
+        "BROODLORDCOCOON",
+        "LURKERMPEGG",
+    }
+)
+
+
 class Ledger(Protocol):
     def issue(
         self,
@@ -343,6 +359,10 @@ class LeaseManager:
             return Decision(False, 0, "not an own living unit")
         if unit.is_constructing:
             return Decision(False, 0, "SCV is constructing")
+        if unit.warping:  # warping in: the game refuses its orders (NotSupported)
+            return Decision(False, 0, "not ready (warping in)")
+        if not req.macro and unit.type_name in IMMOBILE:  # larva, eggs, cocoons: no move
+            return Decision(False, 0, "cannot move")
         if not (switches.master and switches.enabled(req.behavior)):
             return Decision(False, 1, "switched off")
         if self._human_cooldown_until.get(tag, -1) > loop:

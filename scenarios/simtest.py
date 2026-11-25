@@ -40,6 +40,7 @@ from sc2.position import Point2
 from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from copilot.wall_limit import wall_limit
 from scenarios.coach_steps import FakeSay
 from scenarios.sim_detectors import CoachLine, Detectors, Observation
@@ -556,7 +557,13 @@ class SimPlayer:
             supply_cap=bot.supply_cap,
             minerals=bot.minerals,
             idle=idle,
-            refused=int(stats.get("refused", 0)),
+            # the ledger's own refusals and the game's that are not on config/refusals.yaml
+            refused=int(stats.get("refused", 0))
+            + sum(
+                unexpected(
+                    stats, f"simtest-{bot.copilot.race.name}" if bot.copilot.race else ""
+                ).values()
+            ),
             missing=int(stats.get("echoes_missing", 0)),
             missing_by={str(k): int(v) for k, v in missing_by.items()},
             lines=[line for line in lines if line is not None],
@@ -700,7 +707,10 @@ def run_simtest(
     profile: str | None = None,
     seed: int | None = None,
     minutes: float | None = None,
+    strict: bool = False,
 ) -> int:
+    """0: ran to the end; 1: an error, or with `strict` any mark (the suites: a fixed seed's
+    game with a finding fails; test audit, 2026-11-25)."""
     sim = load_simtest()
     profile = profile or sim.profile
     if profile not in sim.profiles:
@@ -730,7 +740,17 @@ def run_simtest(
     write_json(outcome.run_dir / "simtest.json", results)
     print_report(results)
     print(f"  details: {outcome.run_dir / 'simtest.json'}", flush=True)
-    return 1 if outcome.error else 0
+    code = exit_code(results, outcome.error, strict)
+    if code and not outcome.error:
+        print(f"[simtest] strict: {len(results['marks'])} mark(s): FAIL", flush=True)
+    return code
+
+
+def exit_code(results: dict[str, Any], error: str | None, strict: bool) -> int:
+    """1 on a game error, or with `strict` on any mark; else 0 (the marks are findings to read)."""
+    if error:
+        return 1
+    return 1 if strict and results.get("marks") else 0
 
 
 def print_report(r: dict[str, Any]) -> None:

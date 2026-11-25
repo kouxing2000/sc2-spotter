@@ -15,7 +15,8 @@ import time
 from typing import TYPE_CHECKING, Any, Protocol
 
 from sc2.bot_ai import BotAI
-from sc2.data import Result
+from sc2.data import Attribute, Result
+from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts
@@ -135,7 +136,13 @@ class CopilotBot(BotAI):
             realtime=self.realtime,
         )
         coach = self.copilot.coach
-        facts = read_game_facts(self, coach.wanted_units(), coach.wanted_upgrades())
+        # every machine too: auto_repair waits for gas to repair one that cost gas (test audit)
+        machines = {
+            UnitTypeId(i).name
+            for i, data in self.game_data.units.items()
+            if i in UnitTypeId._value2member_map_ and Attribute.Mechanical in data.attributes
+        }
+        facts = read_game_facts(self, coach.wanted_units() | machines, coach.wanted_upgrades())
         coach.set_facts(facts)
         self.telemetry.emit(
             "game_facts",

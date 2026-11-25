@@ -164,7 +164,8 @@ uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # 副驾
 uv run copilot autotest --race random --vs zerg --ai-build Rush --fast   # 随机种族、电脑 Rush
 uv run copilot scenario banelings --compare     # 10 个陆战队对 4 个毒爆，拉散开 / 关各 5 次（闸门 G1）
 uv run copilot scenario banelings --drill       # realtime 练习：在你的基地外练抢回（需人工）
-uv run copilot scenario storm --trials 5        # 敌方闪电风暴，effect_dodge 躲开
+uv run copilot scenario storm --trials 5        # 敌方闪电风暴，effect_dodge 躲开（陆战队按住不动，看活下来几个）
+uv run copilot scenario                         # 列出场景：回归（在哪个 suite）、测量用的、你自己玩的
 uv run copilot scenario macro                   # 空闲农民、自动补给站、自动修理
 uv run copilot scenario sandbox                 # realtime，一开局就有一支部队给你打
 uv run copilot spike                            # Phase 0 的 spike S1–S7（需人工的步骤见 docs/manual-test.md）
@@ -172,7 +173,20 @@ uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy 
 uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist auto_supply=remind
 ```
 
-**模拟玩家 `copilot simtest`**（Steven："模拟一个玩家只做 Copilot 以外的事情"）：一个按种子来的玩家照着 build 打（造建筑、开矿、采气、升级、在建筑里造兵，然后按兵种配比一直出兵，部队在分矿集合、打到家门口的敌人），只做不是副驾的事：辅助技能在 auto 的留给副驾，remind 的等教练说了、过一会儿再做，off 的自己做。像人一样：看到东西以后有反应时间、每分钟的操作有上限、一次只做一件事；`--profile sloppy` 还会故意犯错（跳过 build 的一步、花掉副驾存着的钱、把采气的农民拉走、抢副驾正在用的单位、不理提醒）。快速模式，默认 8 分钟一局（墙钟约 1.5 分钟）。它自己会打 `!bug` 一样的标记（`auto`，带检测器的名字：卡人口太久、钱多生产却闲着、指令被拒或没回声、副驾和玩家抢一个单位、过时的教练提示、基地超了别的有空位、等气但气矿空着、该来的提醒没来），赛后摘要列出标记的游戏时间，`runs\index.jsonl` 里有 `auto_marks`。跑完没出错就算过；标记是发现的问题，不算失败。设置在 `config/simtest.yaml`。
+**模拟玩家 `copilot simtest`**（Steven："模拟一个玩家只做 Copilot 以外的事情"）：一个按种子来的玩家照着 build 打（造建筑、开矿、采气、升级、在建筑里造兵，然后按兵种配比一直出兵，部队在分矿集合、打到家门口的敌人），只做不是副驾的事：辅助技能在 auto 的留给副驾，remind 的等教练说了、过一会儿再做，off 的自己做。像人一样：看到东西以后有反应时间、每分钟的操作有上限、一次只做一件事；`--profile sloppy` 还会故意犯错（跳过 build 的一步、花掉副驾存着的钱、把采气的农民拉走、抢副驾正在用的单位、不理提醒）。快速模式，默认 8 分钟一局（墙钟约 1.5 分钟）。它自己会打 `!bug` 一样的标记（`auto`，带检测器的名字：卡人口太久、钱多生产却闲着、指令被拒或没回声、副驾和玩家抢一个单位、过时的教练提示、基地超了别的有空位、等气但气矿空着、该来的提醒没来），赛后摘要列出标记的游戏时间，`runs\index.jsonl` 里有 `auto_marks`。跑完没出错就算过；标记是发现的问题，不算失败。加 `--strict` 时有标记就算失败（suite 里的 simtest 都带）。设置在 `config/simtest.yaml`。
+
+**测试集 `copilot suite`**（2026-11-25 的测试审查）：`config/suites.yaml` 里有名字的一组测试，无人值守地跑完，每项是一条 `copilot` 命令（各自不超过 3 分钟）。两路并行（两个游戏位），两个位都被占（退出码 4）就等一会儿再试；每项的输出在 `runs\suite-<名字>-<时间>\<项>.log`，最后打印一张表并写 `summary.json`。退出码：每项都过是 `0`，否则 `1`。每项还会读它的对局摘要：游戏拒绝了副驾的指令、又不在 `config/refusals.yaml`（预料之中的拒绝，每条写了原因）上的，这一项算 REFUSED。
+
+```powershell
+uv run copilot suite                 # 列出测试集
+uv run copilot suite lean            # 合并前：约 10 分钟，每个行为至少一次
+uv run copilot suite nightly         # lean 加其余场景和 27 个 build 的 simtest，约 41 分钟
+uv run copilot suite investigate     # 测量，不是回归：有问题要它回答或 SC2 打补丁以后
+uv run copilot suite realtime        # realtime 的 autotest（占整台机器）：每周或打补丁以后
+uv run copilot suite lean --only storm,coach   # 只跑其中几项
+```
+
+spike 不在任何测试集里（不占游戏锁，要单独跑）：SC2 打补丁或换机器以后跑 S1 和 S7；S3 需要人在键盘前；改了语音或热键以后跑 S6。
 
 提交前的检查（测试不启动 StarCraft II：`tests/conftest.py` 会让任何启动游戏的测试直接失败）：
 
@@ -182,4 +196,4 @@ uv run mypy copilot spikes scenarios
 uv run pytest
 ```
 
-退出码：`0` 正常；`1` 对局出错或检查没过；`2` 配置或参数有错（没有启动游戏）；`3` 环境缺东西（preflight NOT READY，没有启动游戏）；`4` 另一局正在跑。
+退出码：`0` 正常；`1` 对局出错或检查没过；`2` 配置或参数有错（没有启动游戏）；`3` 环境缺东西（preflight NOT READY，没有启动游戏）；`4` 另一局正在跑；`5` 场景跑完了但没有判定（`banelings` 不加 `--compare`：没有对照组）。

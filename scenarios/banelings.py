@@ -30,6 +30,7 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import find_pathable, mean, player, spawn_spot
+from scenarios.suite import EXIT_NOT_JUDGED
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -365,6 +366,14 @@ def run(
     if not drill and results["false_human_overrides"]:
         print("  WARNING: no human played; every human override is a detector false positive")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
+    return exit_code(results["verdict"], outcome.error)
+
+
+def exit_code(verdict: str, error: str | None) -> int:
+    """1 on a game error or FAIL; EXIT_NOT_JUDGED for RAN (no control group: not a pass, test
+    audit 2026-11-25); 0 for PASS and DRILL (the human judges a drill)."""
+    if error:
         return 1
-    return 1 if results["verdict"].startswith("FAIL") else 0
+    if verdict.startswith("RAN"):
+        return EXIT_NOT_JUDGED
+    return 1 if verdict.startswith("FAIL") else 0

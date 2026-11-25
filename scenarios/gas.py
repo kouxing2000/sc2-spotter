@@ -27,6 +27,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import Config, with_overrides
 from copilot.races import get_race
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -243,6 +244,7 @@ class GasScenario:
             and r.overfill_fixed_after_s <= OVERFILL_S
             and self.phase == "end",
             "ledger_refused_0": ledger.get("refused", 0) == 0,
+            "game_refused_allowed": not unexpected(ledger, "scenario-gas"),
             "echoes_missing_0": ledger.get("echoes_missing", 0) == 0,
         }
         verdict = "PASS" if all(r.checks.values()) else "FAIL"

@@ -8,6 +8,15 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 (`scenario cocontrol`, `copilot autotest`; deviation 72). copilot/ never imports it.
 """
 
+# What each is for (test audit, 2026-11-25; `copilot scenario` with no name lists them):
+#   investigate  measurements, not regressions: when a question needs them or after an SC2
+#                patch (config/suites.yaml `investigate`); in no regression suite. So are every
+#                --compare variant (but kite and banelings in the suites) and banelings --drill
+#   you          a person plays (realtime): no suite
+# The rest are regressions, in config/suites.yaml's lean or nightly suite.
+INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "baneling_morph"})
+YOU = frozenset({"sandbox"})
+
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
 # ignores the CLI options it does not use.
 SCENARIOS: dict[str, tuple[str, str]] = {

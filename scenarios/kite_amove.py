@@ -297,6 +297,7 @@ class KiteAmoveScenario:
         self._last_retarget = -RETARGET_LOOPS
         self.human: SyntheticHuman | None = None
         self.cliff: tuple[Point2, Point2] | None = None  # (roaches on top, marines below)
+        self.no_cliff = False  # no cliff found: unseen_fire not tested (FAIL; test audit)
         self.start_hp: dict[int, float] = {}
         self.last_hp: dict[int, float] = {}
         self._unseen_before = 0
@@ -312,9 +313,10 @@ class KiteAmoveScenario:
         self.enemy_spot = spawn_spot(bot, self.center, GAP)
         self.human = SyntheticHuman(bot)
         self.cliff = find_cliff(bot)
-        if self.cliff is None:
-            print("[kite_amove] no cliff near the enemy's main: cliff trials skipped", flush=True)
+        if self.cliff is None:  # the only test of unseen_fire: not run is a failure
+            print("[kite_amove] no cliff near the enemy's main: cliff trials not run", flush=True)
             self.plan[:] = [v for v in self.plan if v not in CLIFFS]
+            self.no_cliff = True
         self.watch.attach(bot)
         bot.telemetry.emit("scenario_start", scenario="kite_amove", plan=self.plan)
 
@@ -474,6 +476,8 @@ class KiteAmoveScenario:
             problems.append(f"{len(done)} of {len(self.plan)} trials finished")
         if any(t.timed_out for t in done):
             problems.append("a trial timed out")
+        if self.no_cliff:
+            problems.append("no cliff near the enemy's main: unseen_fire not tested")
         per = {}
         for variant in dict.fromkeys(self.plan):
             counts = self.watch.counts(variant)

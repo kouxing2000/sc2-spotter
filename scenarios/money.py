@@ -33,6 +33,7 @@ from copilot.config import Config, with_overrides
 from copilot.overlay.draw import save_line
 from copilot.races import get_race
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.coach_steps import FakeSay
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -169,6 +170,7 @@ class MoneyScenario:
             "no_save_line_at_end": r.save_at_end is None,
             "holds_short": bool(lengths) and lengths.get("max_s", 99) <= MAX_HOLD_S[self.race],
             "ledger_refused_0": r.ledger.get("refused", 0) == 0,
+            "game_refused_allowed": not unexpected(r.ledger, "scenario-money"),
         }
         verdict = "PASS" if all(r.checks.values()) else "FAIL"
         return {"scenario": "money", "verdict": verdict, **asdict(r)}

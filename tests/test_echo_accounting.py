@@ -68,6 +68,8 @@ def test_a_command_the_game_refused_is_not_missing() -> None:
     stats = led.stats.as_dict()
     assert stats["game_errors"] == {"NotEnoughEnergy": 1}
     assert stats["errors_by_behavior"] == {"auto_chrono": 1}
+    # by behavior and result, for config/refusals.yaml (test audit, 2026-11-25)
+    assert stats["refused_by_game"] == {"auto_chrono/NotEnoughEnergy": 1}
     assert stats["echoes_missing"] == 1 and stats["missing_by_behavior"] == {"low_hp_retreat": 1}
     kinds = [(k, f.get("behavior")) for k, f in events]
     assert kinds == [

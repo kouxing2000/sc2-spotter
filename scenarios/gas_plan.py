@@ -40,6 +40,7 @@ from copilot.coach.build_tracker import BuildOrder, BuildStep
 from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import AutoGasConfig, Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.coach_steps import FakeSay
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
@@ -340,6 +341,7 @@ class GasPlanScenario:
         r.checks = zerg_checks(r, g) if self.race == "zerg" else terran_checks(r, g)
         r.checks["no_error"] = error is None and not r.notes
         r.checks["ledger_refused_0"] = r.ledger.get("refused", 0) == 0
+        r.checks["game_refused_allowed"] = not unexpected(r.ledger, "scenario-gas_plan")
         verdict = "PASS" if all(r.checks.values()) else "FAIL"
         return {"scenario": "gas_plan", "verdict": verdict, **asdict(r)}
 

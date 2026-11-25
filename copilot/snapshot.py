@@ -57,6 +57,10 @@ class UnitView:
     ground_range: float = 0.0  # weapon range against ground (game data), 0 = cannot attack
     shield: float = 0.0
     build_progress: float = 1.0  # structures: 1.0 when finished
+    # a unit still warping in (Protoss) or being made: it takes no orders (the game answers
+    # NotSupported: auto_join's attack, low_hp_retreat's move on warping zealots and stalkers;
+    # test audit, 2026-11-25)
+    warping: bool = False
     assigned_harvesters: int = 0  # townhalls and gas buildings
     ideal_harvesters: int = 0
     is_carrying: bool = False  # a worker carrying minerals or gas
@@ -422,6 +426,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         ground_range=ground_range,
         shield=p.shield,
         build_progress=p.build_progress if structure else 1.0,
+        warping=not structure and p.build_progress < 1.0,
         assigned_harvesters=p.assigned_harvesters if own and structure else 0,
         ideal_harvesters=p.ideal_harvesters if own and structure else 0,
         is_carrying=own and buffed and not ids.carrying.isdisjoint(buff_ids),
@@ -456,6 +461,7 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         ground_range=unit.ground_range if unit.can_attack_ground else 0.0,
         shield=unit.shield,
         build_progress=unit.build_progress if unit.is_structure else 1.0,
+        warping=not unit.is_structure and unit.build_progress < 1.0,
         assigned_harvesters=unit.assigned_harvesters if own and unit.is_structure else 0,
         ideal_harvesters=unit.ideal_harvesters if own and unit.is_structure else 0,
         is_carrying=own and unit.is_carrying_resource,

@@ -229,6 +229,63 @@ def _cmd_scenario(args: argparse.Namespace) -> int:
         )
 
 
+def scenario_groups() -> str:
+    """The scenarios by what they are for (scenarios/__init__.py; the suites' lists)."""
+    from scenarios import INVESTIGATE, YOU
+    from scenarios.suite import load_suites
+
+    suites = load_suites()
+    named: dict[str, set[str]] = {}
+    for suite in suites.values():
+        for item in (i for s in suite.streams for i in s):
+            if item.args and item.args[0] == "scenario" and len(item.args) > 1:
+                named.setdefault(item.args[1], set()).add(suite.name)
+    groups: dict[str, list[str]] = {"regression": [], "investigate": [], "you": [], "none": []}
+    for name in sorted(SCENARIOS):
+        if name in YOU:
+            groups["you"].append(name)
+        elif name in INVESTIGATE:
+            groups["investigate"].append(name)
+        elif name in named and named[name] - {"investigate"}:
+            suites_in = ", ".join(sorted(named[name] - {"investigate"}))
+            groups["regression"].append(f"{name} ({suites_in})")
+        else:
+            groups["none"].append(name)
+    lines = [
+        "regression (in a suite: copilot suite lean|nightly):",
+        *(f"  {n}" for n in groups["regression"]),
+        "investigate (measurements; copilot suite investigate, also every --compare variant"
+        " but kite's and banelings', and banelings --drill):",
+        *(f"  {n}" for n in groups["investigate"]),
+        "you play (realtime): " + ", ".join(groups["you"]),
+    ]
+    if groups["none"]:
+        lines.append("in no suite yet: " + ", ".join(groups["none"]))
+    return "\n".join(lines)
+
+
+def _cmd_suite(args: argparse.Namespace) -> int:
+    """A named list of game tests (scenarios/suite.py). It takes no game slot itself: each item
+    is its own copilot command and takes its own."""
+    from scenarios.suite import describe, load_suites, run_suite
+
+    suites = load_suites()
+    if args.name is None:
+        print(describe(suites))
+        return 0
+    if args.name not in suites:
+        print(f"[suite] no suite {args.name!r}; there are: {', '.join(suites)}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    chosen = suites[args.name]
+    only = {n.strip() for n in args.only.split(",") if n.strip()} if args.only else None
+    unknown = sorted((only or set()) - {i.name for s in chosen.streams for i in s})
+    if unknown or only == set():  # nothing to run would pass as "0 of 0 passed"
+        names = ", ".join(i.name for s in chosen.streams for i in s)
+        print(f"[suite] {args.name} has no item {unknown or args.only!r}; it has: {names}")
+        return EXIT_CONFIG_ERROR
+    return run_suite(chosen, only=only)
+
+
 def _cmd_runs(args: argparse.Namespace) -> int:
     from copilot.telemetry import runs as index
 
@@ -312,12 +369,19 @@ def main(argv: list[str] | None = None) -> int:
     sim.add_argument("--minutes", type=float, help="game minutes (config/simtest.yaml minutes)")
     sim.add_argument("--assist", action="append", help=ASSIST_HELP)
     sim.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    sim.add_argument(
+        "--strict", action="store_true", help="any mark fails the run (exit 1; the suites use it)"
+    )
     builds = sub.add_parser("builds", help="list the build orders and the matchup defaults")
     builds.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
     scenario = sub.add_parser("scenario", help="run an unattended scenario test")
     scenario.add_argument(
-        "name", choices=sorted(SCENARIOS), metavar="NAME", help=", ".join(sorted(SCENARIOS))
+        "name",
+        nargs="?",
+        choices=sorted(SCENARIOS),
+        metavar="NAME",
+        help="no name: the scenarios by group; one of " + ", ".join(sorted(SCENARIOS)),
     )
     scenario.add_argument(
         "--compare", action="store_true", help="alternate behavior on/off trials (5 each)"
@@ -344,6 +408,11 @@ def main(argv: list[str] | None = None) -> int:
     scenario.add_argument("--assist", action="append", help=ASSIST_HELP)
     scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
 
+    suite = sub.add_parser(
+        "suite", help="run a named list of game tests (config/suites.yaml), two streams"
+    )
+    suite.add_argument("name", nargs="?", help="lean, nightly, investigate, realtime (none: list)")
+    suite.add_argument("--only", help="just these items (comma list of item names)")
     runs = sub.add_parser(
         "runs", help="the last games (runs/index.jsonl): a table and totals across them"
     )
@@ -373,6 +442,11 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_start(args)
     if args.command == "gui":
         return _cmd_gui(args)
+    if args.command == "suite":
+        return _cmd_suite(args)
+    if args.command == "scenario" and args.name is None:
+        print(scenario_groups())
+        return 0
     if args.command in ("play", "scenario", "autotest", "simtest"):
         command = {
             "play": _cmd_play,
@@ -421,7 +495,11 @@ def _cmd_simtest(args: argparse.Namespace) -> int:
     test rig, loaded here and not imported by the copilot; deviation 165)."""
     cfg = _load(args)
     module = importlib.import_module("scenarios.simtest")
-    return int(module.run_simtest(cfg, profile=args.profile, seed=args.seed, minutes=args.minutes))
+    return int(
+        module.run_simtest(
+            cfg, profile=args.profile, seed=args.seed, minutes=args.minutes, strict=args.strict
+        )
+    )
 
 
 def exclusive_run(args: argparse.Namespace) -> bool:

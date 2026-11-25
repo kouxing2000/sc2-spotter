@@ -62,6 +62,7 @@ from copilot.coach.build_tracker import BuildStep
 from copilot.coach.library import load_library
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -476,6 +477,7 @@ class ProtossBuildScenario:
             "finished": self.finished,
             "no_error": error is None,
             "ledger_refused_0": ledger.get("refused", 0) == 0,
+            "game_refused_allowed": not unexpected(ledger, "scenario-protoss_build"),
             "supply": r.supply_blocked_after_opening_s <= BLOCK_OK_S,
             "supply_opening": r.supply_blocked_opening_s <= OPENING_BLOCK_OK_S,
             "probes": r.nexus_late_s <= NEXUS_LATE_OK_S,

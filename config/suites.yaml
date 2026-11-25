@@ -1,0 +1,97 @@
+# copilot suite NAME (test audit, 2026-11-25; the coordinator's lists): each item is one copilot
+# command (the words after `copilot`), its own test under limits.max_wall_s. Streams run in
+# parallel (two game slots); an item that finds both slots busy (exit 4) waits and tries again.
+# A simtest gets --strict (any mark fails it). Spikes are in no suite (they take no game lock):
+# run S1 and S7 after an SC2 patch or on a new machine, S3 by hand, S6 after voice or hotkey work.
+lean:
+  about: before a merge, about 10 minutes, every behavior at least once
+  streams:
+    - - logcheck: scenario logcheck
+      - coach: scenario coach
+      - cocontrol: scenario cocontrol
+      - macro: scenario macro
+      - drain-terran: scenario drain --race terran
+      - storm: scenario storm
+      - banelings: scenario banelings --compare --trials 3
+      - lowhp: scenario lowhp
+      - join: scenario join
+      - group: scenario group
+      - kite_amove: scenario kite_amove
+      - blink: scenario blink
+      - zerg_cocontrol: scenario zerg_cocontrol
+      - protoss_shield: scenario protoss_shield
+      - protoss_repower: scenario protoss_repower
+      - protoss_pylons: scenario protoss_pylons
+      - sim-t-tvz211: simtest --race terran --build tvz211 --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 49 --profile sloppy
+    - - coach_steps: scenario coach_steps
+      - gas_plan-zerg: scenario gas_plan --race zerg
+      - zerg_money: scenario zerg_money
+      - protoss_macro: scenario protoss_macro
+      - protoss_build: scenario protoss_build
+      - zerg_build: scenario zerg_build
+      - zerg_queens: scenario zerg_queens
+      - zerg_macro: scenario zerg_macro
+      - zerg_larva: scenario zerg_larva
+      - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+
+nightly:
+  about: the lean suite, the other scenarios and the 27 builds' simtests, about 41 minutes
+  include: lean
+  streams:
+    - - gas: scenario gas
+      - gas_plan-terran: scenario gas_plan --race terran
+      - money: scenario money
+      - expand: scenario expand
+      - zerg_lowhp: scenario zerg_lowhp
+      - zerg_group: scenario zerg_group
+      - auto-terran: autotest --race terran --vs zerg --fast
+      - r3-terran-211: simtest --race terran --build 211 --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 42
+      - r3-terran-hellbanshee: simtest --race terran --build hellbanshee --vs zerg --difficulty Medium --ai-build Macro --map Simple96 --seed 44
+      - r3-terran-tvpstd: simtest --race terran --build tvpstd --vs protoss --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 46
+      - r3-terran-tvtstd: simtest --race terran --build tvtstd --vs terran --difficulty Medium --ai-build Timing --map Simple96 --seed 48
+      - r3-protoss-3gateblink: simtest --race protoss --build 3gateblink --vs terran --difficulty Medium --ai-build Macro --map Simple96 --seed 50 --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+      - r3-protoss-blink: simtest --race protoss --build blink --vs protoss --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 52
+      - r3-protoss-chargearchon: simtest --race protoss --build chargearchon --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 54
+      - r3-protoss-robo: simtest --race protoss --build robo --vs terran --difficulty Medium --ai-build Macro --map Simple96 --seed 56
+      - r3-protoss-stargate: simtest --race protoss --build stargate --vs zerg --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 58
+      - r3-zerg-pool: simtest --race zerg --build pool --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 60
+      - r3-zerg-zvp2base: simtest --race zerg --build zvp2base --vs protoss --difficulty Medium --ai-build Macro --map Simple96 --seed 62
+      - r3-zerg-zvtbane: simtest --race zerg --build zvtbane --vs terran --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 64 --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+      - r3-zerg-zvzmuta: simtest --race zerg --build zvzmuta --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 66
+    - - kite: scenario kite --compare
+      - mineout_moves: scenario mineout_moves
+      - drain-protoss: scenario drain --race protoss
+      - drain-zerg: scenario drain --race zerg
+      - protoss_cocontrol: scenario protoss_cocontrol
+      - zerg_tell: scenario zerg_tell
+      - auto-protoss: autotest --race protoss --vs zerg --fast
+      - auto-zerg: autotest --race zerg --vs terran --fast
+      - r3-terran-111: simtest --race terran --build 111 --vs protoss --difficulty Medium --ai-build Rush --map Simple128 --seed 41 --profile sloppy
+      - r3-terran-3rax: simtest --race terran --build 3rax --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 43 --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+      - r3-terran-minedrop: simtest --race terran --build minedrop --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 45 --profile sloppy
+      - r3-terran-tvt211: simtest --race terran --build tvt211 --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 47
+      - r3-protoss-3gatestalker: simtest --race protoss --build 3gatestalker --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 51
+      - r3-protoss-blinkcolossus: simtest --race protoss --build blinkcolossus --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 53 --profile sloppy
+      - r3-protoss-oracleblink: simtest --race protoss --build oracleblink --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 55
+      - r3-zerg-hgp: simtest --race zerg --build hgp --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 59
+      - r3-zerg-roach: simtest --race zerg --build roach --vs protoss --difficulty Hard --ai-build Power --map Simple128 --seed 61 --profile sloppy
+      - r3-zerg-zvpmacro: simtest --race zerg --build zvpmacro --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 63
+      - r3-zerg-zvtroach: simtest --race zerg --build zvtroach --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 65 --profile sloppy
+      - r3-zerg-zvzstd: simtest --race zerg --build zvzstd --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 67
+
+investigate:
+  about: measurements, not regressions; when a question needs them or after an SC2 patch
+  streams:
+    - - mineout: scenario mineout
+      - drone_count: scenario drone_count
+      - zerg_morphs: scenario zerg_morphs
+      - protoss_pylons-compare: scenario protoss_pylons --compare
+      - zerg_larva-compare: scenario zerg_larva --compare
+      - drain-compare: scenario drain --race terran --compare
+
+realtime:
+  about: realtime autotests (they take the whole machine); weekly or after an SC2 patch
+  streams:
+    - - rt-terran: autotest --race terran --vs zerg
+      - rt-protoss: autotest --race protoss --vs zerg
+      - rt-zerg: autotest --race zerg --vs terran

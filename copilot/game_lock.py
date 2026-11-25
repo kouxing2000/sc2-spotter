@@ -195,6 +195,26 @@ def release(record: dict[str, Any], path: Path) -> bool:
 _held: dict[str, Any] | None = None  # this process's lock: nested game_lock() reuses it
 
 
+def beat_once(slots: list[Path], token: str) -> list[Path]:
+    """One heartbeat: touch each slot that is still ours; returns the slots to keep beating.
+    A slot stops only when its file is gone (removed by hand) or holds another session's token
+    (taken over: we were stale). A read that fails ({}: an antivirus or an indexer had the file
+    open) or a failing utime is tried again next beat: before, one bad read ended the
+    heartbeat for good, and a game over STALE_S then looked stale (test audit, 2026-11-25)."""
+    keep = []
+    for slot in slots:
+        held = read_lock(slot)
+        if held is None:
+            continue  # removed by hand
+        other = held.get("token")
+        if other and other != token:
+            continue  # taken over
+        keep.append(slot)
+        with contextlib.suppress(OSError):
+            os.utime(slot)
+    return keep
+
+
 @contextmanager
 def game_lock(
     path: Path | None = None,
@@ -218,15 +238,9 @@ def game_lock(
     stop = threading.Event()
 
     def beat() -> None:
-        while not stop.wait(heartbeat_s):
-            for slot in taken:
-                held = read_lock(slot)
-                if held is None or held.get("token") != record["token"]:
-                    return  # taken over (we were stale) or removed by hand
-                try:
-                    os.utime(slot)
-                except OSError:
-                    return
+        alive = list(taken)
+        while alive and not stop.wait(heartbeat_s):
+            alive = beat_once(alive, record["token"])
 
     thread = threading.Thread(target=beat, name="sc2-game-lock", daemon=True)
     thread.start()

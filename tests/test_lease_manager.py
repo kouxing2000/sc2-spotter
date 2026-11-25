@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -416,3 +417,29 @@ def test_a_unit_taken_back_again_and_again_stays_yours_longer() -> None:
     assert m.human_cooldown(2, 100) == base  # per unit
     off = LeaseManager(make_config({"lease": {"takeback_backoff": False}}).lease)
     assert [off.human_cooldown(1, loop) for loop in (100, 300, 500)] == [base] * 3
+
+
+def test_no_lease_on_a_unit_warping_in_or_on_larva_for_micro() -> None:
+    """Test audit (2026-11-25): the game refused low_hp_retreat's and auto_join's orders to
+    zealots and stalkers still warping in (NotSupported), and effect_dodge's move of larva."""
+    from fakes import config as make_config
+    from fakes import snapshot, unit
+
+    from copilot.lease.manager import LeaseManager
+    from copilot.lease.models import LeaseRequest
+
+    m = LeaseManager(make_config().lease)
+    warping = unit(1, "STALKER", warping=True)
+    larva = unit(2, "LARVA")
+    ready = unit(3, "STALKER")
+    snap = snapshot([warping, larva, ready], army_count=10)
+    switches = SimpleNamespace(master=True, enabled=lambda b: True)
+
+    def review(tag: int, macro: bool = False) -> str:
+        req = LeaseRequest(tag, "low_hp_retreat", 60, 20, "keep", macro=macro)
+        return m._review(req, snap, switches).why  # type: ignore[arg-type]
+
+    assert review(1) == "not ready (warping in)"
+    assert review(2) == "cannot move"
+    assert review(2, macro=True) != "cannot move"  # a macro behavior morphs larva
+    assert review(3) not in ("not ready (warping in)", "cannot move")

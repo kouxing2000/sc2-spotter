@@ -46,6 +46,7 @@ from copilot.races.protoss_placement import (
 )
 from copilot.races.protoss_supply import ProtossSupply
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -257,6 +258,7 @@ class ProtossPylonsScenario:
             "ramp": r.ramp_min is None or r.ramp_min >= cfg.ramp_clearance - eps,
             "human": r.human_pylon_standing,
             "ledger_refused_0": r.ledger.get("refused", 0) == 0,
+            "game_refused_allowed": not unexpected(r.ledger, "scenario-protoss_pylons"),
         }
         bot.telemetry.emit("protoss_pylons_results", **asdict(r))
         self.finished = True

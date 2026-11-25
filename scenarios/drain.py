@@ -32,6 +32,7 @@ from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from copilot.telemetry.bases import format_bases
+from copilot.telemetry.refusals import unexpected
 from scenarios.coach_steps import FakeSay
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -273,6 +274,7 @@ class DrainScenario:
             and main_left.get("minerals_left") is not None,
             "summary_workers_moved": int(r.moved.get("moved", 0)) >= r.sent,
             "ledger_refused_0": r.ledger.get("refused", 0) == 0,
+            "game_refused_allowed": not unexpected(r.ledger, "scenario-drain"),
         }
         verdict = "PASS" if all(r.checks.values()) else "FAIL"
         return {"scenario": "drain", "verdict": verdict, **asdict(r)}

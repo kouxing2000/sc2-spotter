@@ -113,6 +113,8 @@ class LedgerStats:
     errors_by_behavior: Counter[str] = field(default_factory=Counter)
     missing_by_behavior: Counter[str] = field(default_factory=Counter)
     errors_unmatched: int = 0  # game errors for no pending record (the human's, repeats)
+    # the game's refusals by "behavior/Result" (copilot/telemetry/refusals.py: the expected ones)
+    refused_by_game: Counter[str] = field(default_factory=Counter)
     dropped: Counter[str] = field(default_factory=Counter)  # taken, not carried out: by reason
     dropped_by_behavior: Counter[str] = field(default_factory=Counter)
 
@@ -128,6 +130,7 @@ class LedgerStats:
             "game_errors": dict(sorted(self.game_errors.items())),
             "errors_by_behavior": dict(sorted(self.errors_by_behavior.items())),
             "errors_unmatched": self.errors_unmatched,
+            "refused_by_game": dict(sorted(self.refused_by_game.items())),
             "dropped": dict(sorted(self.dropped.items())),
             "dropped_by_behavior": dict(sorted(self.dropped_by_behavior.items())),
             "retagged_targets": self.retagged,
@@ -275,6 +278,7 @@ class CommandLedger:
             self._pending.remove(record)
             self.stats.game_errors[error.result] += 1
             self.stats.errors_by_behavior[record.behavior or "?"] += 1
+            self.stats.refused_by_game[f"{record.behavior or '?'}/{error.result}"] += 1
             self._on_event(
                 "command_error",
                 loop=loop,

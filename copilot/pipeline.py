@@ -35,6 +35,7 @@ from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_gas import AutoGas
+from copilot.macro.auto_repair import AutoRepair
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Hold, MacroBase
 from copilot.micro.base import Behavior
@@ -199,6 +200,10 @@ class Copilot:
         if isinstance(gas, AutoGas):
             gas.demand = self.coach.gas_soon
             gas.watch = self.coach.gas_wait
+        # auto_repair: no repair that costs gas while there is none (test audit, 2026-11-25)
+        repair = self.behaviors.get("auto_repair")
+        if isinstance(repair, AutoRepair):
+            repair.costs = lambda name: self.coach.facts.costs.get(name)
         # auto_supply looks ahead at what the production buildings take (deviation 169)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):

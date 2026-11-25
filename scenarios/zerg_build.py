@@ -66,6 +66,7 @@ from copilot.coach.build_tracker import BuildStep
 from copilot.coach.library import load_library
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from copilot.telemetry.refusals import unexpected
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.zerg_common import baneling_morph, order_ids
 
@@ -574,6 +575,7 @@ class ZergBuildScenario:
             "finished": self.finished,
             "no_error": error is None,
             "ledger_refused_0": ledger.get("refused", 0) == 0,
+            "game_refused_allowed": not unexpected(ledger, "scenario-zerg_build"),
             # every command the game did not echo has a cause from the rig (_track_echoes)
             "ledger_missing": not [m for m in r.missing_echoes if m.endswith("unexplained")],
             "supply": r.supply_blocked_after_opening_s <= BLOCK_OK_S,

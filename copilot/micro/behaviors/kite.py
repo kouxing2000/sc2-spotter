@@ -210,7 +210,9 @@ class Kite(BehaviorBase):
         """The nearest enemy to chase after it backed off, unless that goes too far."""
         if self.beyond_leash(unit):
             return None
-        seen = [e for e in threats if self.targetable(e, snap)]
+        # kite attacks ground only: a siege tank told to chase a viking was refused
+        # (MustTargetGroundUnits; test audit, 2026-11-25)
+        seen = [e for e in threats if self.targetable(e, snap) and not e.is_flying]
         if not seen:
             return None
         target = min(seen, key=lambda e: distance(e.position, unit.position))

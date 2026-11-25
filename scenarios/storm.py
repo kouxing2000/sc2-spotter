@@ -1,15 +1,19 @@
 """storm: an enemy caster drops a damage effect on idle marines (section 10, effect_dodge).
 
 Each trial:
-  1. spawn MARINES marines (idle, no human) at the arena near the map center
+  1. spawn MARINES marines at the arena near the map center; the synthetic human puts them on
+     hold position, so only the copilot can take them out of the effect (idle marines chase the
+     caster out of it on their own: with effect_dodge and unseen_fire off, 7.3 of 8 lived)
   2. after SETTLE_S, spawn one enemy caster CASTER_GAP away (High Templar for --effect storm,
      Ravager for --effect bile), give it full energy, and order the spell at the marines' centroid
      (the opponent's unit, under debug_control_enemy)
   3. record the loop the effect is first observed, and the loop of the first effect_dodge command
      the copilot sends after it; wait until the effect is gone, count survivors, clean up
 
-Pass (section 10: "触发后 4 帧内发出躲闪指令"): in every trial where the effect appeared, the first
-dodge command went out within MAX_FRAMES steps of the effect's first observation.
+Pass (section 10: "触发后 4 帧内发出躲闪指令"): the effect appeared in every trial, the first dodge
+command went out within MAX_FRAMES steps of its first observation, and on average at least
+MIN_SURVIVORS of the MARINES marines lived (test audit, 2026-11-25: a trial without the effect
+used to be excused, and nothing checked that the dodge saved anyone).
 
 Psionic storm needs the enemy to have researched it. The scenario turns on debug_tech_tree and
 debug_upgrade first; if no storm appears, the trial reports `no_effect` and the summary says so.
@@ -28,6 +32,7 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import find_pathable, mean, player, spawn_spot
+from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -42,6 +47,7 @@ CAST_WAIT_S = 4.0  # no effect by then: the cast failed
 EFFECT_END_WAIT_S = 1.0
 CLEANUP_S = 1.0
 MAX_FRAMES = 4
+MIN_SURVIVORS = 6.0  # mean of 8, held marines; measured 2026-11-25, see docs/progress.md 173
 ENERGY = 1  # debug_set_unit_value: 1 energy, 2 life, 3 shields
 
 EFFECTS: dict[str, tuple[UnitTypeId, AbilityId, str]] = {
@@ -63,6 +69,7 @@ class Trial:
     leases: int = 0
     survivors: int | None = None
     no_effect: bool = False
+    held: bool = False  # the synthetic human put the marines on hold position
     action_errors: list[str] = field(default_factory=list)
 
 
@@ -80,8 +87,10 @@ class StormScenario:
         self.finished = False
         self._baseline = 0
         self._effect_gone_since: float | None = None
+        self.human: SyntheticHuman | None = None
 
     async def on_start(self, bot: CopilotBot) -> None:
+        self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
         if self.effect == "storm":
             await bot.client.debug_tech_tree()
@@ -136,6 +145,9 @@ class StormScenario:
                 trial.marines = sorted(
                     u.tag for u in bot.units(UnitTypeId.MARINE) if u.tag not in self.known_marines
                 )
+            if trial.marines and not trial.held and self.human is not None:
+                await self.human.order(trial.marines, AbilityId.HOLDPOSITION)
+                trial.held = True
             if t - self.since >= SETTLE_S and trial.marines:
                 await bot.client.debug_create_unit(
                     [(self.caster_type, 1, self.caster_spot, player(3 - bot.player_id))]
@@ -212,12 +224,16 @@ class StormScenario:
         with_effect = [t for t in done if not t.no_effect]
         frames = [t.frames for t in with_effect if t.frames is not None]
         late = [t.index + 1 for t in with_effect if t.frames is None or t.frames > MAX_FRAMES]
+        missing = [t.index + 1 for t in done if t.no_effect]
+        survivors = mean([t.survivors for t in with_effect if t.survivors is not None])
         if len(done) < self.planned:
             verdict = "FAIL (not every trial finished)"
-        elif not with_effect:
-            verdict = f"FAIL (no {self.effect} appeared: cast failed; try --effect bile)"
+        elif missing:
+            verdict = f"FAIL (no {self.effect} in trials {missing}: cast failed; try --effect bile)"
         elif late:
             verdict = f"FAIL (no dodge within {MAX_FRAMES} frames in trials {late})"
+        elif survivors is None or survivors < MIN_SURVIVORS:
+            verdict = f"FAIL (mean survivors {survivors} < {MIN_SURVIVORS} of {MARINES})"
         else:
             verdict = "PASS"
         return {
@@ -228,7 +244,8 @@ class StormScenario:
             "trials_without_effect": sum(1 for t in done if t.no_effect),
             "frames": frames,
             "max_frames": MAX_FRAMES,
-            "mean_survivors": mean([t.survivors for t in with_effect if t.survivors is not None]),
+            "mean_survivors": survivors,
+            "min_survivors": MIN_SURVIVORS,
             "verdict": verdict,
             "trials": [asdict(t) for t in self.trials],
         }
