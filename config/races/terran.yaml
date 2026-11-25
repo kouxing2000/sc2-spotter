@@ -64,6 +64,10 @@ hotkeys:
 labels:
   SUPPLYDEPOT: Supply Depot
   COMMANDCENTER: Command Center
+  BARRACKSTECHLAB: Barracks Tech Lab      # research there: "[Barracks Tech Lab: T]"
+  FACTORYTECHLAB: Factory Tech Lab
+  STARPORTTECHLAB: Starport Tech Lab
+  ENGINEERINGBAY: Engineering Bay
   SIEGETANK: Siege Tank
   WIDOWMINE: Widow Mine
   VIKINGFIGHTER: Viking

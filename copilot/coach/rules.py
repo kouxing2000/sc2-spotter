@@ -57,7 +57,7 @@ from dataclasses import dataclass
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages
-from copilot.coach.requirements import all_names, first_missing
+from copilot.coach.requirements import all_names, first_missing, needs
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.macro.bases import base_fields, minerals_left
@@ -100,6 +100,9 @@ class Reminder:
     text: str  # the words; the voice says `keys` after them
     priority: int
     keys: str | None = None
+    # ASCII keys for the screen and the chat, naming the building they are pressed at
+    # ("Twilight Council: B"); None: `keys` as they are
+    shown_keys: str | None = None
 
     @property
     def said(self) -> str:
@@ -151,6 +154,13 @@ class Coach:
         self._announced: set[int] = set()
         self._behind_said: dict[int, int] = {}  # step index -> build_behind lines said
         self._prereq_said: dict[int, tuple[int, float]] = {}  # step -> (lines, last said)
+        # a step made at a building (research at a twilight council, a stalker at a gateway;
+        # Steven, 2026-11-24): the building it waited for after it was announced, when it
+        # first could be done (build_behind counts from then), the "好了" lines said
+        self._waited: dict[int, str] = {}
+        self._doable_at: dict[int, float] = {}
+        self._ready_said: set[int] = set()
+        self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
         self._money_said: dict[int, tuple[int, float]] = {}  # occasion -> (lines, last said)
@@ -192,6 +202,7 @@ class Coach:
         self.next_line = None
         self._announced = set()
         self._behind_said = {}
+        self._waited, self._doable_at, self._ready_said = {}, {}, set()
         self._prereq_said = {}
         self._last_fired.pop("build_behind", None)
         self._streak.pop("build_behind", None)
@@ -289,7 +300,8 @@ class Coach:
             self._fired(rule, snap)
             if rule == "idle_production":
                 self._show_make(snap)
-            out.append(Reminder(rule, line[0], rule_cfg.priority, line[1]))
+            shown = self._shown.pop(rule, None)
+            out.append(Reminder(rule, line[0], rule_cfg.priority, line[1], shown))
         return sorted(out, key=lambda r: -r.priority)
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
@@ -485,28 +497,119 @@ class Coach:
         return (self.messages.energy_line(ready[0]), None) if ready else None
 
     def _build_next(self, snap: Snapshot) -> Line | None:
-        status = self.status
-        if status is None or status.current is None or not status.near:
-            return None
-        step = status.current
-        if step.index in self._announced:
-            return None
-        run = self.same_run(step)
-        self._announced |= {s.index for s in run}
-        return self.messages.build_line("build_next", self.words(run)), self.hotkeys.get(step.item)
-
-    def _build_behind(self, snap: Snapshot) -> Line | None:
-        """Side-effect free (the loop also calls it while the rule waits): _fired counts."""
+        """The current step, once, when it comes near: "下一步: 闪烁"; made at a building that
+        is still being built, "暮光议会造好后升闪烁" instead; and once that building is done
+        (or one that was missing is there), "暮光议会好了, 升闪烁" (Steven, 2026-11-24).
+        Fires every time it returns a line (no cooldown), so it keeps its state here."""
         status = self.status
         if status is None or status.current is None:
             return None
-        if not status.due or status.due_for_s <= self.cfg.build_behind.behind_s:
+        step = status.current
+        waiting = self.waiting_for(step, snap)
+        if step.index in self._announced:
+            if waiting is not None:
+                self._waited.setdefault(step.index, waiting)
+                return None
+            waited = self._waited.get(step.index)
+            if waited is None or step.index in self._ready_said:
+                return None
+            self._ready_said.add(step.index)
+            return self._step_line("build_ready", step, waited)
+        if not status.near:
+            return None
+        run = self.same_run(step)
+        self._announced |= {s.index for s in run}
+        if waiting is not None and self.has_building(waiting, snap):
+            self._waited[step.index] = waiting
+            return self._step_line("build_after", step, waiting)
+        if waiting is not None:
+            self._waited[step.index] = waiting  # missing: build_prereq names it
+        self._shown["build_next"] = self._other_keys(step, snap)
+        return self.messages.build_line("build_next", self.words(run)), self.hotkeys.get(step.item)
+
+    def _step_line(self, key: str, step: BuildStep, building: str) -> Line:
+        """ "暮光议会造好后升闪烁" / "暮光议会好了, 升闪烁" (build_next's rule)."""
+        verb = self.messages.reminder("verb_upgrade" if step.kind == "upgrade" else "verb_unit")
+        text = self.messages.reminder(key).format(
+            maker=self.messages.unit_name(building), verb=verb, item=step.say
+        )
+        self._shown["build_next"] = self._other_keys(step, None)
+        return text, self.hotkeys.get(step.item)
+
+    def behind_for_s(self, status: BuildStatus, snap: Snapshot) -> float:
+        """How long the current step has been due and doable: a step made at a building that
+        is not finished yet (or missing) is not behind; from when it could be done."""
+        step = status.current
+        if step is None or not status.due:
+            return 0.0
+        if self.waiting_for(step, snap) is not None:
+            self._doable_at.pop(step.index, None)
+            return 0.0
+        since = self._doable_at.setdefault(step.index, snap.time)
+        return min(status.due_for_s, snap.time - since)
+
+    def _build_behind(self, snap: Snapshot) -> Line | None:
+        """Side-effect free but for when the step could first be done (the loop also calls it
+        while the rule waits): _fired counts. Counted from when the step can be done."""
+        status = self.status
+        if status is None or status.current is None:
+            return None
+        if self.behind_for_s(status, snap) <= self.cfg.build_behind.behind_s:
             return None
         step = status.current
         if self._behind_said.get(step.index, 0) >= self.cfg.build_behind.max_repeats:
             return None  # said enough; BEHIND stays on screen
         words = self.words(self.same_run(step))
+        self._shown["build_behind"] = self._other_keys(step, snap)
         return self.messages.build_line("build_behind", words), self.hotkeys.get(step.item)
+
+    # ------------------------------------------------------------ made at a building
+
+    def made_at(self, step: BuildStep) -> tuple[str, ...]:
+        """The buildings this step's item is made at (researched, trained, morphed): a
+        twilight council for blink, a barracks tech lab for stim, a gateway or warp gate for
+        a stalker; none for what a worker or larva makes (a building, a zergling)."""
+        return needs(step.item, self.facts).makers
+
+    def finished(self, name: str, snap: Snapshot) -> bool:
+        names = {name, *self.aliases.get(name, [])}
+        return any(u.type_name in names and u.build_progress >= 1.0 for u in snap.own.values())
+
+    def has_building(self, name: str, snap: Snapshot) -> bool:
+        names = {name, *self.aliases.get(name, [])}
+        return any(u.type_name in names for u in snap.own.values())
+
+    def waiting_for(self, step: BuildStep, snap: Snapshot) -> str | None:
+        """The building this step waits for: its maker (none finished), else its tech lab or
+        required building (not finished); None when it can be done now. A maker being built
+        is named before a missing one."""
+        makers = self.made_at(step)
+        if makers and not any(self.finished(m, snap) for m in makers):
+            building = [m for m in makers if self.has_building(m, snap)]
+            return (building or list(makers))[0]
+        if not makers:
+            return None
+        n = needs(step.item, self.facts)
+        for required in (n.addon, n.building):
+            if required is not None and not self.finished(required, snap):
+                return required
+        return None
+
+    def _other_keys(self, step: BuildStep, snap: Snapshot | None) -> str | None:
+        """The shown keys when they differ from the spoken ones (a Reminder's shown_keys)."""
+        shown = self.shown_keys(step, snap)
+        return shown if shown != self.hotkeys.get(step.item) else None
+
+    def shown_keys(self, step: BuildStep, snap: Snapshot | None) -> str | None:
+        """The step's keys for the screen and the chat: made at a building, that building's
+        label first ("Twilight Council: B"; a finished one of its makers when there is one);
+        made by a worker or larva, the keys as they are ("V C")."""
+        keys = self.hotkeys.get(step.item)
+        makers = self.made_at(step)
+        if keys is None or not makers:
+            return keys
+        done = [m for m in makers if snap is not None and self.finished(m, snap)]
+        return f"{self.label((done or list(makers))[0])}: {keys}"
 
     def _build_prereq(self, snap: Snapshot) -> Line | None:
         """The current step needs a building that is missing: build that first."""
@@ -754,15 +857,19 @@ class Coach:
         step = status.current
         if step is None:
             return "Build done" if self.tracker is not None else None
-        keys = self.hotkeys.get(step.item)
+        keys = self.shown_keys(step, snap)
         run = self.same_run(step)
         many = f" x{len(run)}" if len(run) > 1 else ""
         text = f"Next: {step.label}{many}" + (f" [{keys}]" if keys else "") + f" {step.when()}"
         if status.near:
             missing = self.missing_prereq(step, snap)
+            waiting = self.waiting_for(step, snap)
             if missing is not None:
                 text += f"  NEED {self.label(missing)}"
-        return text + "  BEHIND" if status.due_for_s > self.cfg.build_behind.behind_s else text
+            elif waiting is not None:
+                text += f"  AFTER {self.label(waiting)}"  # being built
+        behind = self.behind_for_s(status, snap) > self.cfg.build_behind.behind_s
+        return text + "  BEHIND" if behind else text
 
     def drain_completed(self) -> list[BuildStep]:
         out, self._completed = self._completed, []

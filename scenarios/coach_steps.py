@@ -11,11 +11,13 @@ scenarios/coach_steps.yaml:
   14 s   two gateways: done. Blink is next: build_next, and build_prereq naming the
          cybernetics core (no core, no twilight council: the deepest first)
   22 s   a cybernetics core. 15 s after the first, build_prereq names the twilight council;
-         then no more prerequisite lines (two per step), though it is missing until 50 s
-  45 s   blink due 15 s: build_behind, once
-  50 s   a twilight council; the human researches blink: done. The forge is next and due
-         at once: build_next, 15 s later build_behind, once; nothing more about it until
-         the end (110 s)
+         then no more prerequisite lines (two per step), though it is missing until 50 s.
+         Blink is not behind: there is nothing to research it at (Steven, 2026-11-24)
+  50 s   the synthetic human has a probe warp in a twilight council (about 36 s): the Next
+         line says "AFTER Twilight Council" and "[Twilight Council: B]", still nothing behind
+  ~88 s  the council is done: "暮光议会好了, 升闪烁" once; 2 s later the human researches
+         blink: done. The forge is next and due at once: build_next, 15 s later
+         build_behind, once; nothing more about it until the end (END_S)
 The exact words are WANT below (config/messages.zh.yaml).
 Checks: each of those lines said exactly once (with its hotkeys after it), no other build line,
 the steps done, and "Gateway x2" / "NEED" on the Next line when they apply.
@@ -40,13 +42,14 @@ if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
 BUILD = "scenarios/coach_steps.yaml"
-END_S = 110.0
+END_S = 130.0
+READY_WAIT_S = 2.0  # the human researches blink this long after the council is done
 WANT = (  # (rule, the words before the hotkeys): each said exactly once
     ("build_next", "下一步：两个传送门"),
     ("build_next", "下一步：闪烁"),
     ("build_prereq", "先造控制核心，闪烁要用"),
     ("build_prereq", "先造暮光议会，闪烁要用"),
-    ("build_behind", "落后了：闪烁"),
+    ("build_next", "暮光议会好了，升闪烁"),
     ("build_next", "下一步：锻炉"),
     ("build_behind", "落后了：锻炉"),
 )
@@ -76,6 +79,7 @@ class CoachStepsScenario:
     bot: CopilotBot | None = None
     human: SyntheticHuman | None = None
     notes: list[str] = field(default_factory=list)
+    ready_at: float | None = None  # the twilight council done
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.bot = bot
@@ -101,6 +105,19 @@ class CoachStepsScenario:
             return
         await bot.client.debug_create_unit([(type_id, 1, spot, player(bot.player_id))])
 
+    async def _warp_in_council(self, bot: CopilotBot, near: Point2) -> None:
+        """The human's part: a probe warps in a twilight council by the pylon (it takes about
+        36 s, so blink waits for a building that is being built)."""
+        assert self.human is not None
+        spot = await bot.find_placement(
+            UnitTypeId.TWILIGHTCOUNCIL, near=near, max_distance=10, random_alternative=False
+        )
+        if spot is None or not bot.workers:
+            return
+        probe = bot.workers.closest_to(spot)
+        await self.human.order([probe.tag], AbilityId.PROTOSSBUILD_TWILIGHTCOUNCIL, spot)
+        self.done.add("twilight")
+
     async def on_step(self, bot: CopilotBot) -> None:
         if self.finished:
             return
@@ -122,12 +139,16 @@ class CoachStepsScenario:
         if "core" not in self.done and t >= 22.0:
             self.done.add("core")
             await self._create(bot, UnitTypeId.CYBERNETICSCORE, near)
-        if "twilight" not in self.done and t >= 50.0:
-            self.done.add("twilight")
-            await self._create(bot, UnitTypeId.TWILIGHTCOUNCIL, near)
+        if "money" not in self.done and t >= 49.0:
+            self.done.add("money")
             await bot.client.debug_all_resources()
+        if "twilight" not in self.done and t >= 50.0 and self.human is not None:
+            await self._warp_in_council(bot, near)
         twilight = next(iter(bot.structures(UnitTypeId.TWILIGHTCOUNCIL).ready), None)
-        if "blink" not in self.done and twilight is not None and self.human is not None:
+        if twilight is not None and self.ready_at is None:
+            self.ready_at = t
+        ready = self.ready_at is not None and t >= self.ready_at + READY_WAIT_S
+        if "blink" not in self.done and ready and twilight is not None and self.human:
             self.done.add("blink")
             await self.human.order([twilight.tag], AbilityId.RESEARCH_BLINK)
         if t >= END_S:
@@ -162,6 +183,13 @@ class CoachStepsScenario:
         for name in ("Cybernetics Core", "Twilight Council"):
             if not any(f"NEED {name}" in line for line in shown):
                 problems.append(f"no 'NEED {name}' on the Next line")
+        blink = [line for line in shown if line.startswith("Next: Blink")]
+        if not any("AFTER Twilight Council" in line for line in blink):
+            problems.append("no 'AFTER Twilight Council' while it was being built")
+        if not any("[Twilight Council: B]" in line for line in blink):
+            problems.append("the Next line's keys do not name the twilight council")
+        if any(line.endswith("BEHIND") for line in blink):
+            problems.append("blink showed BEHIND (nothing to research it at)")
         if not any(line.startswith("Next: Forge") and line.endswith("BEHIND") for line in shown):
             problems.append("the forge never showed BEHIND")
         problems += self.notes

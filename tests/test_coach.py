@@ -302,10 +302,18 @@ def test_an_upgrade_is_done_once_research_starts() -> None:
     researched = make_coach(build=build)
     researched.step(snap(opening(), t=1.0, upgrades=["STIMPACK"]), "auto")
     assert [s.item for s in researched.drain_completed()] == ["STIMPACK"]
+    # no tech lab to research it at: not behind (Steven, 2026-11-24: counted from when it
+    # can be done); with a finished one, behind_s after that
+    waiting = make_coach(build=build)
+    waiting.step(snap(opening(), t=1.0), "auto")
+    late = waiting.step(snap(opening(), t=17.0), "auto")
+    assert [r.said for r in late if r.rule == "build_behind"] == []
+    idle_lab = structure(301, "BARRACKSTECHLAB")
     behind = make_coach(build=build)
-    behind.step(snap(opening(), t=1.0), "auto")
-    late = behind.step(snap(opening(), t=17.0), "auto")
+    behind.step(snap(opening([idle_lab]), t=1.0), "auto")
+    late = behind.step(snap(opening([idle_lab]), t=17.0), "auto")
     assert [r.said for r in late if r.rule == "build_behind"] == ["落后了：兴奋剂，T"]
+    assert [r.shown_keys for r in late if r.rule == "build_behind"] == ["Barracks Tech Lab: T"]
 
 
 def test_the_expansion_counts_a_cc_that_became_an_orbital() -> None:

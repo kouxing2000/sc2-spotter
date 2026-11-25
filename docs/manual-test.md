@@ -719,3 +719,13 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 3. 自己拉走几个采气的：气够的时候，副驾不派回去（60 秒以后也不）；一直卡在气上的时候，大约 5 秒后派回去。
 4. `!gas remind`：卡在气上时听到“气不够了，派农民去采气”，气堆起来时“气太多了，可以拉几个去采矿”，屏幕 Make 行有 `Gas: bank ..., waiting for ..., N on gas, short -> M`。
 5. 觉得拉得太早或太晚、调得太慢或太快，告诉 Claude（`macro.auto_gas.watch_s`、`waiting_share`、`bank_high`、`minerals_short`、`min_change_s`）；不要这个就 `macro.auto_gas.plan: false`（每个气矿永远 3 个）。
+
+## 在建筑里升级或造的：下一局听什么（2026-11-24）
+
+详情见 `docs/progress.md` 的“在建筑里升级的提示”一节。神族闪烁追猎（`copilot play --race protoss --build blink`）最明显。
+
+1. 暮光议会还在造的时候：听到“暮光议会造好后升闪烁”，屏幕 `Next: Blink [Twilight Council: B] ...  AFTER Twilight Council`；这时不说“落后了：闪烁”，也不显示 `BEHIND`。
+2. 暮光议会造好：听到一次“暮光议会好了，升闪烁，B”，聊天里是“暮光议会好了，升闪烁 [Twilight Council: B]”。
+3. 造好以后不升：15 秒后说一次“落后了：闪烁”（从造好算起）。
+4. 人族兴奋剂（科技挂件）、虫族跳虫速度（血池）一样：“兵营科技挂件好了，升兴奋剂” `[Barracks Tech Lab: T]`、“血池好了，升跳虫速度” `[Spawning Pool: M]`。农民造的建筑还是原来的 `[V C]`。
+5. 折跃门上造兵的快捷键按和传送门一样算（追猎者 S），没在游戏里核实；不对的话告诉 Claude。

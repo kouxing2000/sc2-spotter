@@ -45,6 +45,11 @@ reminders:
   build_behind: "落后了：{name}"
   build_many: "{count}个{name}"                  # several steps of one item at once: 两个传送门
   build_prereq: "先造{building}，{item}要用"      # Steven: remind the missing building
+  # Steven, 2026-11-24: research and units made at a building that is still being built
+  build_after: "{maker}造好后{verb}{item}"        # 暮光议会造好后升闪烁
+  build_ready: "{maker}好了，{verb}{item}"        # 暮光议会好了，升闪烁 (once, when it is done)
+  verb_upgrade: 升
+  verb_unit: 造
 # Unit names and energy lines are by race: config/races/<race>.zh.yaml.
 names:
   effect_dodge: 躲技能

@@ -406,7 +406,7 @@ class Copilot:
                 reminder.text, priority=reminder.priority, rule=reminder.rule, keys=reminder.keys
             )
             if reminder.rule == "build_next" and self.cfg.coach.chat_next:
-                line = chat_line(reminder.text, reminder.keys)
+                line = chat_line(reminder.text, reminder.shown_keys or reminder.keys)
                 self._chat_out.append(line)
                 self.event("coach_chat", loop=snap.loop, text=line)
         for build_step in self.coach.drain_completed():

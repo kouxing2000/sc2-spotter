@@ -1,0 +1,117 @@
+"""Research and units made at a building (Steven, 2026-11-24: "关于某些战术, 比如闪烁追猎要升闪烁,
+我们现在的提示里会不会包含'先造哪个建筑, 造完之后再升级闪烁技能'的内容? 同时, 会不会也有快捷键
+提示?"; deviation 164): while the building is still being built the coach says to do it once
+the building is done, not "next" and not "behind"; when it is done, once, "...好了, 升闪烁";
+the keys on screen and in chat name the building. No SC2: snapshots by hand."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from test_coach_steps import building, coach_for, run_for, write_build
+
+from copilot.coach.rules import Coach, Reminder
+from copilot.pipeline import chat_line
+
+BEHIND_S = 15.0
+
+
+def said(out: list[Reminder]) -> list[str]:
+    return [r.said for r in out]
+
+
+def research(tmp_path: Path, race: str, item: str, say: str, label: str) -> Coach:
+    build = write_build(
+        tmp_path, race, f"  - {{ time: '0:10', item: {item}, say: {say}, label: {label} }}\n"
+    )
+    return coach_for(race, build)
+
+
+def test_blink_while_the_council_is_being_built_then_when_it_is_done(tmp_path: Path) -> None:
+    coach = research(tmp_path, "protoss", "BLINKTECH", "闪烁", "Blink")
+    council = building(10, "TWILIGHTCOUNCIL", progress=0.1)
+    out = run_for(coach, [council], 40.0)  # due at 0:10, the council not done
+    assert said(out) == ["暮光议会造好后升闪烁，B"]  # not build_next, not build_behind
+    assert [r.shown_keys for r in out] == ["Twilight Council: B"]
+    assert coach.next_line is not None and "[Twilight Council: B]" in coach.next_line
+    assert "AFTER Twilight Council" in coach.next_line and "BEHIND" not in coach.next_line
+    done = building(10, "TWILIGHTCOUNCIL")
+    out = run_for(coach, [done], 10.0, start=40.0)
+    assert said(out) == ["暮光议会好了，升闪烁，B"]  # once
+    assert [r.shown_keys for r in out] == ["Twilight Council: B"]
+    assert chat_line(out[0].text, out[0].shown_keys) == "暮光议会好了，升闪烁 [Twilight Council: B]"
+    # not researched: behind counts from when it could be done (40 s), said once
+    out = run_for(coach, [done], 30.0, start=50.0)
+    assert said(out) == ["落后了：闪烁，B"]
+    assert out[0].shown_keys == "Twilight Council: B"
+
+
+def test_with_the_council_done_it_is_plain_next_with_the_building_in_the_keys(
+    tmp_path: Path,
+) -> None:
+    coach = research(tmp_path, "protoss", "BLINKTECH", "闪烁", "Blink")
+    out = run_for(coach, [building(10, "TWILIGHTCOUNCIL")], 5.0)
+    assert said(out) == ["下一步：闪烁，B"]
+    assert [r.shown_keys for r in out] == ["Twilight Council: B"]
+
+
+def test_terran_stim_at_the_barracks_tech_lab(tmp_path: Path) -> None:
+    coach = research(tmp_path, "terran", "STIMPACK", "兴奋剂", "Stimpack")
+    lab = building(20, "BARRACKSTECHLAB", progress=0.3)
+    out = run_for(coach, [building(19, "BARRACKS"), lab], 30.0)
+    assert said(out) == ["兵营科技挂件造好后升兴奋剂，T"]
+    out = run_for(
+        coach, [building(19, "BARRACKS"), building(20, "BARRACKSTECHLAB")], 5.0, start=30.0
+    )
+    assert said(out) == ["兵营科技挂件好了，升兴奋剂，T"]
+    assert [r.shown_keys for r in out] == ["Barracks Tech Lab: T"]
+
+
+def test_zerg_ling_speed_at_the_spawning_pool(tmp_path: Path) -> None:
+    coach = research(tmp_path, "zerg", "ZERGLINGMOVEMENTSPEED", "跳虫速度", "Metabolic Boost")
+    out = run_for(coach, [building(30, "SPAWNINGPOOL", progress=0.5)], 30.0)
+    assert said(out) == ["血池造好后升跳虫速度，M"]
+    out = run_for(coach, [building(30, "SPAWNINGPOOL")], 5.0, start=30.0)
+    assert said(out) == ["血池好了，升跳虫速度，M"]
+    assert [r.shown_keys for r in out] == ["Spawning Pool: M"]
+
+
+def test_a_stalker_waits_for_its_gateway_and_core(tmp_path: Path) -> None:
+    """A unit made at a building: "造", the building that is being built named."""
+    build = write_build(
+        tmp_path, "protoss", "  - { time: '0:10', item: STALKER, say: 追猎者, label: Stalker }\n"
+    )
+    coach = coach_for("protoss", build)
+    core = building(41, "CYBERNETICSCORE", progress=0.4)
+    out = run_for(coach, [building(40, "GATEWAY"), core], 30.0)
+    assert said(out) == ["控制核心造好后造追猎者，S"]  # the gateway is there, the core is not
+    out = run_for(
+        coach, [building(40, "GATEWAY"), building(41, "CYBERNETICSCORE")], 5.0, start=30.0
+    )
+    assert said(out) == ["控制核心好了，造追猎者，S"]
+    assert [r.shown_keys for r in out] == ["Gateway: S"]
+
+
+def test_a_missing_maker_is_named_first_and_its_done_said_later(tmp_path: Path) -> None:
+    """No council at all: "下一步" and build_prereq's "先造暮光议会"; built later: "好了" once."""
+    coach = research(tmp_path, "protoss", "BLINKTECH", "闪烁", "Blink")
+    core = building(41, "CYBERNETICSCORE")
+    out = run_for(coach, [core], 30.0)
+    assert "下一步：闪烁，B" in said(out) and "先造暮光议会，闪烁要用，V C" in said(out)
+    assert not [r for r in out if r.rule == "build_behind"]  # nothing to research it at
+    out = run_for(coach, [core, building(10, "TWILIGHTCOUNCIL", progress=0.2)], 20.0, start=30.0)
+    assert [r for r in out if r.rule in ("build_next", "build_behind")] == []
+    out = run_for(coach, [core, building(10, "TWILIGHTCOUNCIL")], 5.0, start=50.0)
+    assert said(out) == ["暮光议会好了，升闪烁，B"]
+
+
+def test_a_building_a_worker_makes_keeps_its_keys(tmp_path: Path) -> None:
+    build = write_build(
+        tmp_path,
+        "protoss",
+        "  - { time: '0:10', item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }\n",
+    )
+    coach = coach_for("protoss", build)
+    out = run_for(coach, [building(41, "CYBERNETICSCORE")], 5.0)
+    assert said(out) == ["下一步：暮光议会，V C"] and out[0].shown_keys is None
+    assert coach.next_line is not None and "[V C]" in coach.next_line
