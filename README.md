@@ -155,6 +155,8 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 
 Blizzard 的天梯地图包（Ladder 2017–2019，每个 8–34 MB）的下载和解压步骤见 [`docs/manual-test.md`](docs/manual-test.md) 的“天梯地图包”。副驾是按 1v1 写的，地图选两人图。
 
+**2v2 的队伍图（程序生成）**：`uv run copilot maps make-team Flat64 2v2` 复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。副驾和开局菜单还不会开团队局，现在只有 spike S8 用它（`uv run python -m spikes.s8_teams --map Flat64_2v2`）。3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
+
 ## 7. 测试和开发
 
 无人值守的整局测试和场景测试（结果在 `runs\autotest\...`、`runs\scenario-...`）。单个测试最多 3 分钟（Steven 的规定；`limits.max_wall_s`，180 秒）：一局 autotest 或一条 `copilot scenario` 命令超过了就离开游戏、算失败；realtime 的 autotest 每局自动缩到 2.3 分钟。有人玩的局不限。

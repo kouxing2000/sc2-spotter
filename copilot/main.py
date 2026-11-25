@@ -25,6 +25,8 @@ copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debu
                                          (play, autotest and scenario take --assist too)
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
                                        override rate per behavior, errors, refusals, marks
+copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
+                                       players 1 and 2 against 3 and 4 (copilot/team_maps.py)
 copilot spike [sN]                     Phase 0 spikes
 
 Run as a command, everything the console shows also goes into the game's run folder as
@@ -296,6 +298,25 @@ def _cmd_runs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_maps(args: argparse.Namespace) -> int:
+    """make-team: a melee map copied with the teams' alliances in its script."""
+    from copilot.team_maps import make_team_map
+
+    folder = preflight.maps_folder()
+    source = preflight.find_map(folder, args.map) if folder is not None else None
+    if folder is None or source is None:
+        print(f"no map {args.map!r} in {folder or 'the Maps folder'}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    try:
+        made = make_team_map(source, args.teams, folder)
+    except ValueError as e:
+        print(f"could not make it: {e}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    print(f"made {made}")
+    print(f"  players 1 and 2 against 3 and 4; play it with --map {made.stem}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from copilot.config import REPO_ROOT
     from copilot.telemetry.runlog import RUN_LOG
@@ -418,6 +439,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     runs.add_argument("--last", type=int, default=20, help="how many games (0: all; default 20)")
     runs.add_argument("--kind", help="only these: play, autotest or scenario")
+    maps = sub.add_parser("maps", help="maps made in code (copilot/team_maps.py)")
+    maps_sub = maps.add_subparsers(dest="maps_command", required=True)
+    make_team = maps_sub.add_parser(
+        "make-team", help="copy a melee map into Maps/Teams with team alliances in its script"
+    )
+    make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
+    make_team.add_argument("teams", choices=["2v2", "3v3", "4v4"], help="the teams")
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
     spike.add_argument(
         "id",
@@ -438,6 +466,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_builds(args)
     if args.command == "runs":
         return _cmd_runs(args)
+    if args.command == "maps":
+        return _cmd_maps(args)
     if args.command == "start":
         return _cmd_start(args)
     if args.command == "gui":

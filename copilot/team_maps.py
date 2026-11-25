@@ -1,0 +1,104 @@
+"""Team maps made in code (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", then
+"start 2 v2 is fine").
+
+The API has no team setting and SC2 plays a melee map's players free-for-all (spike S8, and
+Blizzard's 2010 maps with team lobby variants played free-for-all too), so the teams have to be
+set by the map itself. `make_team_map` copies a melee map (the original is never changed),
+adds to its MapScript.galaxy, at map init, the alliances of the teams (players 1 and 2 against
+3 and 4 for 2v2), and writes the copy as a packed .SC2Map (copilot/mpq.py) into Maps/Teams/.
+
+The script calls NativeLib's `libNtve_gf_SetAlliance(source, target, setting)`, which sets both
+directions, with `libNtve_ge_AllianceSetting_AllyWithSharedVision` (chat, help, passive,
+trade, defeat and vision) inside a team and `libNtve_ge_AllianceSetting_Enemy` across (names
+and values from Blizzard's TriggerLibs: NativeLib_h.galaxy). Melee maps already include
+NativeLib and initialize it. The alliances are set before MeleeInitResources (so the melee AI
+starts with them) and again after MeleeInitOptions (in case the melee setup resets them).
+
+Players are numbered in the order burnysc2 lists them (we are player 1), so a lineup of us, the
+ally, enemy, enemy gives 2v2. Start locations stay random: there is no native that sets one
+(PlayerStartLocation only reads it), so our pair may start far apart on a four-corner map.
+
+3v3 and 4v4 need maps with 6 and 8 start locations (none in the Melee pack: Flat64, Flat96 and
+Flat128 have 4).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from itertools import combinations
+from pathlib import Path
+
+from copilot import mpq
+from copilot.map_preview import start_points
+
+SCRIPT = "MapScript.galaxy"
+ALLY = "libNtve_ge_AllianceSetting_AllyWithSharedVision"
+ENEMY = "libNtve_ge_AllianceSetting_Enemy"
+TEAMS: dict[str, tuple[tuple[int, ...], ...]] = {
+    "2v2": ((1, 2), (3, 4)),
+    "3v3": ((1, 2, 3), (4, 5, 6)),
+    "4v4": ((1, 2, 3, 4), (5, 6, 7, 8)),
+}
+BEFORE = "MeleeInitResources();"  # the teams go in before this line
+AFTER = "MeleeInitOptions();"  # and again after this one
+TEAMS_FOLDER = "Teams"  # under Maps/: burnysc2 finds Maps/<folder>/<name>.SC2Map
+
+
+def alliance_lines(teams: Sequence[Sequence[int]]) -> list[str]:
+    """libNtve_gf_SetAlliance calls: allies within a team, enemies across teams."""
+    lines = []
+    for team in teams:
+        for a, b in combinations(team, 2):
+            lines.append(f"libNtve_gf_SetAlliance({a}, {b}, {ALLY});")
+    for one, other in combinations(teams, 2):
+        for a in one:
+            for b in other:
+                lines.append(f"libNtve_gf_SetAlliance({a}, {b}, {ENEMY});")
+    return lines
+
+
+def team_script(script: str, teams: Sequence[Sequence[int]], kind: str) -> str:
+    """The melee script with the teams' alliances at map init (ValueError: not a melee
+    script this knows)."""
+    newline = "\r\n" if "\r\n" in script else "\n"
+    if "TriggerLibs/NativeLib" not in script or "libNtve_InitLib();" not in script:
+        raise ValueError(f"{SCRIPT}: no NativeLib (include and init): not a melee map script")
+    for anchor in (BEFORE, AFTER):
+        if script.count(anchor) != 1:
+            raise ValueError(f"{SCRIPT}: expected one {anchor} (the melee initialization)")
+    lines = script.split(newline)
+    out = []
+    for line in lines:
+        indent = line[: len(line) - len(line.lstrip())]
+        block = [f"{indent}// Teams {kind} (copilot.team_maps): allies within a team"]
+        block += [indent + call for call in alliance_lines(teams)]
+        if line.strip() == BEFORE:
+            out += [*block, line]
+        elif line.strip() == AFTER:
+            out += [line, *block]
+        else:
+            out.append(line)
+    return newline.join(out)
+
+
+def make_team_map(source: Path, kind: str, maps_dir: Path) -> Path:
+    """Maps/Teams/<source>_<kind>.SC2Map from a melee map with enough start locations; read
+    back and compared before it counts. Returns its path."""
+    if kind not in TEAMS:
+        raise ValueError(f"teams: one of {', '.join(TEAMS)}, not {kind!r}")
+    teams = TEAMS[kind]
+    files = mpq.read_all(source)
+    players = sum(len(t) for t in teams)
+    starts = len(start_points(files.get("Objects", b"")))
+    if starts < players:
+        raise ValueError(f"{source.stem} has {starts} start locations; {kind} needs {players}")
+    if SCRIPT not in files:
+        raise ValueError(f"{source.stem}: no {SCRIPT}")
+    script = files[SCRIPT].decode("utf-8")
+    files[SCRIPT] = team_script(script, teams, kind).encode("utf-8")
+    target = maps_dir / TEAMS_FOLDER / f"{source.stem}_{kind}.SC2Map"
+    mpq.write(target, files)
+    if mpq.read_all(target) != files:
+        target.unlink()
+        raise ValueError(f"{target.name}: the archive does not read back the same; removed")
+    return target

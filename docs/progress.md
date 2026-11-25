@@ -4084,3 +4084,52 @@ Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"，然后 "start 2 v2 is fine"�
   - SimPlayer 打“敌人的基地”要选对；
   - simtest、autotest 的阵容、检测器和赛后摘要（现在只有一个对手种族和难度）也要改。
 - 电脑 AI 的一点：游戏前段它的新单位被打也不还手（S8 第 3、4 次运行），以后写团队场景时要记得。
+
+## 团队对局：程序生成的 2v2 地图（2026-11-25）
+
+- Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"，然后 "start 2 v2 is fine"。S8 的结论是装着的图只有混战；主会话今天试了 Blizzard 2010 年的官方队伍图，API 照样给混战（2、3、4 号都是 Enemy），而且那几张跑在 Wings of Liberty 的数据上，已经删掉。所以按 S8 的办法 (b2) 做：在地图自己的脚本里设同盟。在 `try-all`（`45c11aa`）上 fast-forward 以后做的。副驾本身没改（菜单、runner、盟友的支持以后再说）。没动 Phase 1 和虫族会话的文件。
+- 做了：
+  1. **MPQ 写入器** `copilot/mpq.py`（纯 Python，不加依赖）：
+     - 写格式 1（32 字节的头），每个文件整块存（single unit）。能压就用 zlib 压，压不小就原样存，不加密。
+     - hash 表和 block 表用标准的 hash 和加密。加密表和 mpyq 的逐项比过。
+     - 另外写一个 `(listfile)`；原图的 `(attributes)` 不带（里面有每个文件的 CRC，脚本改了就对不上）。
+     - 写完先读回来比对，不一样就删掉、报错。SC2 认这种格式：原图是格式 4（208 字节的头），我们写的格式 1 照样能载入、能玩。
+  2. **生成器** `copilot/team_maps.py`：
+     - 用 mpyq 读出原图的每个文件，只改 `MapScript.galaxy`，在 `gt_MeleeInitialization_Func` 里加同盟设置，写到 `Maps/Teams/<图名>_<队伍>.SC2Map`。原图不动。
+     - 同盟设置加两次：`MeleeInitResources()` 前面一次（melee 的 AI 一开始就知道谁是谁），`MeleeInitOptions()` 后面再一次（万一 melee 的设置把同盟改回去）。
+     - 用的是 NativeLib 的 `libNtve_gf_SetAlliance(source, target, setting)`，它两个方向都设。队内用 `libNtve_ge_AllianceSetting_AllyWithSharedVision`（=1），两队之间用 `libNtve_ge_AllianceSetting_Enemy`（=5）。
+     - 这些名字和值是从 Blizzard 的 TriggerLibs 核对的（Talv/sc2-data-trigger 镜像的 `NativeLib_h.galaxy`、`NativeLib.galaxy`、`natives.galaxy`），不是凭记忆。这台机器上所有地图的脚本里都没有 alliance 调用，没法从本地核对。
+     - AllyWithSharedVision 设的是 Chat、SeekHelp、GiveHelp、Passive、Trade、Defeat 和 Vision。Melee 图本来就 include 并初始化 NativeLib。
+     - 2v2 是 1+2 对 3+4。3v3、4v4 的同盟也能生成，但要 6 个、8 个出生点，出生点不够就报错。
+  3. **命令** `uv run copilot maps make-team Flat64 2v2`：生成 `C:\Program Files (x86)\StarCraft II\Maps\Teams\Flat64_2v2.SC2Map`（11 KB；Flat64 是 17 KB）。
+- **S8 在 Flat64_2v2 上跑了两次**，阵容是我们、Medium Macro 的盟友、两个 Medium Rush 的敌人：
+  - 两次都是：
+    - 2 号对我们是 Ally，3、4 号是 Enemy；起雾时就能看到盟友的 13 个单位（共享视野）。
+    - 后期试验里两个敌人都打我们的 SCV，3 号和 4 号之间不打。
+    - 杀光 3、4 号以后游戏在 252.7 游戏秒结束：1、2 号 Victory，3、4 号 Defeat，是队伍的胜利。
+  - **第二次 PASS**（`runs/spikes/s8-20261125-145706`，墙钟 48 秒）：
+    - 盟友的陆战队打了 4 号的陆战队（跨队的电脑互相打）。
+    - 后期我们的 SCV 和盟友的陆战队在一起，谁都没掉血。
+    - 这一次我们和盟友在同一边的两个角（63.5,22.5 和 63.5,61.5）。
+  - **第一次 S8 判 FAIL**（`runs/spikes/s8-20261125-145531`，墙钟 46 秒），只因为后期那一对（我们的 SCV 和盟友的陆战队）两个都掉了血。
+    - 盟友的陆战队死了，我们的 SCV 3 秒里打不死它（5 点伤害，冷却约 1 秒）。
+    - 同一时间敌人的军队在地图上走（watch 里 3 号在 2 号的基地），所以是路过的敌人打的，S8 把伤害算到了这一对头上。
+    - 同一局里前期我们和盟友的两个陆战队在一起，谁都没打谁。
+  - 两次都在 1 分钟以内。
+- 测试：`tests/test_team_maps.py` 7 个：
+  - 加密表和 mpyq 的一样；写出的档案 mpyq 读回来每个文件都一样，包括中文名的文件、空文件、压缩的和没压缩的。
+  - 2v2、3v3 的同盟行；脚本里加的位置，以及原来的换行；不是 melee 脚本时报错。
+  - 用一张合成的四人图生成：原图不动、只改了脚本；出生点不够、队伍写错时报错。
+  - `copilot maps make-team` 命令；装着的 Flat64（只读，生成到临时目录）。
+
+**与设计文档的偏差（守则 9）**
+
+146. **程序生成的队伍图**：设计只有 1v1。现在有 `copilot/mpq.py`（MPQ 写入器）、`copilot/team_maps.py` 和 `copilot maps make-team`，生成的图放在 `Maps\Teams\`。副驾的对局、菜单和 runner 都没改，团队局还开不了。
+
+**已知问题 / 还没做的**
+
+- 出生点随机：没有设出生点的 native（只有读的 `PlayerStartLocation`），所以我们和盟友可能在对角。四个角的图上，对角的盟友离得远一些。要固定的话，可能得在脚本里开局后把单位挪过去，没试。
+- 3v3、4v4：Melee 包里没有 6、8 个出生点的图（Flat64、Flat96、Flat128 都是 4 个）。可以在 Flat128 的 `Objects` 里加出生点和每个基地的矿（AI 要采矿），也可以用别的地图；都还没试。
+- 用编辑器打开生成的图，编辑器会按 `Triggers` 文件重新生成脚本，同盟设置就没了。游戏只跑 `MapScript.galaxy`，所以不影响玩。
+- 副驾这边要改的地方（runner 的玩家列表、配置里的盟友和对手、`Snapshot` 的盟友、`enemy_start_locations[0]` 等），见上面 Phase 1 的 S8 一节。
+
