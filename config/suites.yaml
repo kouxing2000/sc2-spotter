@@ -29,6 +29,10 @@ lean:
         covers: [low_hp_retreat]
       - join: scenario join
         covers: [auto_join]
+      - join-protoss: scenario join --race protoss  # the fight check for every race (Steven 2026-11-25)
+        covers: [auto_join]
+      - join-zerg: scenario join --race zerg
+        covers: [auto_join]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - kite_amove: scenario kite_amove

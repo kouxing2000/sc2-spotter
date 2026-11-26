@@ -1,0 +1,47 @@
+# Team games on a small map (2v2 on Flat64_2v2): one base, no expansion, four gates of stalkers.
+# Steven, 2026-11-25: "when 2 v 2, and small map, should avoid create new base". Protoss 2v2
+# simtests the same day (Medium vs zerg + protoss): the builds that expand early fell over (the
+# chargearchon nexus at 20 supply, sentryblink's at 28: 0-2 bases, lost about 4000 army); the
+# one that expands last (3gatestalker, nexus at 35 after six stalkers) held two bases and killed
+# 5600-6200. Two enemies arrive at once on a map this size, before a natural pays back.
+# The opening is 3gatestalker's (its sources are in its header: Spawning Tool 190032, Liquipedia
+# 3 Gate Pressure), with both nexus steps left out; a fourth gate instead of the natural (four
+# warp gates spend one saturated base: ~900 minerals and ~320 gas a minute), a shield battery at
+# home, twilight and blink as there. Not a researched pro build: our own variant for this case.
+# Written for 12 starting workers (5.0.17). `copilot play --build onebase`. Format: see
+# stargate.yaml.
+name: "团队小图：一矿四门追猎者，不开矿"
+key: onebase
+race: protoss
+vs: [zerg, terran, protoss, random]
+description: "2v2 on a small map: one base, never expand, 4 gates of stalkers, battery, blink"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 17, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 19, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 21, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 23, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 23, item: STALKER, say: 第二个追猎者, label: Stalker }
+  - { supply: 27, item: STALKER, say: 第三个追猎者, label: Stalker }
+  - { supply: 27, item: STALKER, say: 第四个追猎者, label: Stalker }
+  - { supply: 31, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 31, item: STALKER, say: 第五个追猎者, label: Stalker }
+  - { supply: 31, item: STALKER, say: 第六个追猎者, label: Stalker }
+  - { supply: 35, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 35, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 35, item: STALKER, say: 第七个追猎者, label: Stalker }
+  - { supply: 35, item: STALKER, say: 第八个追猎者, label: Stalker }
+  - { supply: 43, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 47, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 47, item: SHIELDBATTERY, say: 第二个护盾充能器, label: Shield Battery }
+# Stalkers; zealots for the minerals the gas cannot match.
+army:
+  STALKER: 10
+  ZEALOT: 3
+armies:
+  stalker: { STALKER: 10 }
+  gateway: { STALKER: 8, ZEALOT: 4 }

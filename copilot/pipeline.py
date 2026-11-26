@@ -39,6 +39,7 @@ from copilot.macro.auto_repair import AutoRepair
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Hold, MacroBase
 from copilot.micro.base import Behavior
+from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.registry import build_behaviors
 from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, UnitView, distance
@@ -207,6 +208,10 @@ class Copilot:
         repair = self.behaviors.get("auto_repair")
         if isinstance(repair, AutoRepair):
             repair.costs = lambda name: self.coach.facts.costs.get(name)
+        # auto_join weighs a fight by the game data's unit values (deviation 109)
+        join = self.behaviors.get("auto_join")
+        if isinstance(join, AutoJoin):
+            join.value_of = lambda name: self.coach.facts.values.get(name)
         # auto_supply looks ahead at what the production buildings take (deviation 169)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):

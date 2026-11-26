@@ -4,7 +4,12 @@
 # override file can change them under `races: { protoss: ... }`.
 
 # `copilot play` without --build: opponent race -> build key (builds/protoss/; random: fallback).
-default_builds: { zerg: chargearchon, terran: blinkcolossus, protoss: sentryblink, random: robo }
+# 2v2: its own, first (Steven 2026-11-25: "when 2 v 2, and small map, should avoid create new
+# base"). onebase never expands; in the Protoss 2v2 simtests (Medium vs zerg + protoss, copilot
+# on, seeds 1-2) it killed 7250 / 8575 and lost 750 / 1350, against 5625 / 6175 and 1225 / 2625
+# for 3gatestalker and 575 / 2275 and ~4000 for chargearchon (the vs-zerg default it replaced).
+default_builds:
+  { zerg: chargearchon, terran: blinkcolossus, protoss: sentryblink, random: robo, 2v2: onebase }
 
 # idle_production: the buildings it watches -> what to suggest when the build has no army
 # shares (the first the building can make and you can afford). Warp gates are idle as many as

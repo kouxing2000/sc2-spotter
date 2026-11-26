@@ -107,7 +107,7 @@ def assigned(cfg: Config, race: str) -> Config:
         raise ValueError(f"game.race is {cfg.game.race!r}, not {RANDOM!r}")
     get_race(race)
     choice = random_build(cfg.coach.build)
-    build = choose_build(choice, race, cfg.game.opponent.race, cfg.default_builds())
+    build = choose_build(choice, race, cfg.game.opponent.race, cfg.default_builds(), cfg.game.mode)
     return with_overrides(
         cfg, {"game": {"race": race}, "coach": {"build": build.path if build else None}}
     )

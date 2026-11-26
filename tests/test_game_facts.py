@@ -69,6 +69,31 @@ def test_the_game_facts_carry_4124_for_the_baneling() -> None:
     assert facts.costs["BANELING"] == (25, 25)
 
 
+def test_unit_values_are_minerals_and_gas_of_every_known_type_for_auto_join() -> None:
+    """auto_join weighs fights with them (deviation 109): the raw proto's costs, a type
+    burnysc2 does not know left out; the pipeline hands them to auto_join."""
+    from fakes import Game
+
+    from copilot.coach.facts import unit_values
+    from copilot.micro.behaviors.auto_join import AutoJoin
+
+    def priced(minerals: int, gas: int) -> Any:
+        return SimpleNamespace(_proto=SimpleNamespace(mineral_cost=minerals, vespene_cost=gas))
+
+    units = {
+        UnitTypeId.ZERGLING.value: priced(25, 0),
+        UnitTypeId.BANELING.value: priced(50, 25),
+        999_999: priced(1, 1),  # unknown to burnysc2
+    }
+    values = unit_values(SimpleNamespace(game_data=SimpleNamespace(units=units)))  # type: ignore[arg-type]
+    assert values == {"ZERGLING": 25.0, "BANELING": 75.0}
+    game = Game()
+    game.copilot.coach.set_facts(GameFacts(values=values))
+    join = game.copilot.behaviors["auto_join"]
+    assert isinstance(join, AutoJoin) and join.value_of is not None
+    assert join.value_of("BANELING") == 75.0 and join.value_of("MARINE") is None
+
+
 def cocoon(tag: int) -> Any:
     """A zergling morphing: BANELINGCOCOON, the same tag, carrying the morph's order."""
     return unit(tag, "BANELINGCOCOON", orders=(OrderView(MORPH_TO_BANELING),))

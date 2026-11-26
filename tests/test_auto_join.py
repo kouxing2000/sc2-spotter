@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
 from fakes import SMART, Game, config, ling, marine, observed, snapshot, unit
+from sc2.ids.ability_id import AbilityId
 
+from copilot.config import seconds_to_loops
 from copilot.lease.models import ATTACK_ATTACK, Command
 from copilot.micro.behaviors.auto_join import HOLDPOSITION_HOLD, AutoJoin
 from copilot.snapshot import UnitView
@@ -72,12 +75,211 @@ def replace_order():  # type: ignore[no-untyped-def]
     return OrderView(ATTACK_ATTACK, None, (70.0, 70.0))
 
 
+def test_units_you_moved_away_stay_out_for_moved_hold_s() -> None:
+    """Protoss 2v2 simtests 2026-11-25 (deviation 109): the player's group retreat sets no
+    rule-4 quiet time, so the units idle at home with the enemy following were attack-moved
+    straight back in. A move (a group one too) or a right-click on the ground keeps them out
+    for moved_hold_s; an attack-move does not."""
+    from sc2.ids.ability_id import AbilityId
+
+    hold = seconds_to_loops(CFG.behaviors.auto_join.moved_hold_s)
+    move, attack = AbilityId.MOVE_MOVE.value, ATTACK_ATTACK
+    join = AutoJoin(CFG.behaviors.auto_join)
+    retreat = observed(100, move, [1, 2, 3], (40.0, 50.0))  # a group order
+    for tag in (1, 2, 3):
+        join.note_human_command(tag, retreat, 100)
+    join.note_human_command(4, observed(100, SMART, [4], (40.0, 50.0)), 100)  # right-click
+    join.note_human_command(5, observed(100, attack, [5], (60.0, 50.0)), 100)  # attack-move
+    join.note_human_command(6, observed(100, SMART, [6], target=900), 100)  # on a unit
+    own = [marine(t, (50.0, 48.0 + t)) for t in range(1, 7)]
+    soon = fight(*own)  # loop 100
+    assert {r.tag for r in join.find_triggers(soon)} == {90, 5, 6}
+    later = snapshot([*soon.own.values()], list(soon.enemies), loop=100 + hold + 1)
+    assert {1, 2, 3, 4} <= {r.tag for r in join.find_triggers(later)}
+
+
+VALUES = {"MARINE": 50.0, "ZERGLING": 25.0, "ROACH": 100.0}
+
+
+def weighing() -> AutoJoin:
+    join = AutoJoin(CFG.behaviors.auto_join, CFG.threats)
+    join.value_of = VALUES.get
+    return join
+
+
+def roach(tag: int, pos: tuple[float, float]) -> UnitView:
+    return unit(tag, "ROACH", pos=pos, ground_range=4.0, health_max=145.0)
+
+
+def test_an_even_fight_is_joined_sooner_and_from_farther() -> None:
+    """Steven 2026-11-25: "if this is an even or winning trend then can join battle soon".
+    Terran: three marines against two zerglings: even, so a marine 14 away (beyond join_radius 12)
+    joins too, and a unit you ordered 3 s ago is held only even_quiet_ms."""
+    c = CFG.behaviors.auto_join
+    join = weighing()
+    lings = [ling(900, (60.0, 50.0)), ling(901, (60.0, 51.0))]
+    own = [marine(90, (58.0, 50.0), orders=()), marine(1, (50.0, 50.0)), marine(2, (46.0, 50.0))]
+    requests = {r.tag: r for r in join.find_triggers(snapshot(own, lings))}
+    assert set(requests) == {90, 1, 2}  # 2 is 14 from the zerglings
+    assert requests[1].min_human_quiet_loops == seconds_to_loops(c.even_quiet_ms / 1000)
+    assert requests[1].min_human_quiet_loops < c.min_human_quiet_loops
+    assert "even" in requests[1].reason
+    assert join.odds[0].state == "even" and join.stats["far"] == 1
+
+
+def test_a_losing_fight_is_not_joined_and_the_coach_says_so_once() -> None:
+    """Steven 2026-11-25: "if there are too many enemies, then avoid battle". Two marines
+    (one in it, one idle nearby) against six roaches: nobody joins, one coach line."""
+    join = weighing()
+    roaches = [roach(900 + i, (60.0, 48.0 + i)) for i in range(6)]
+    own = [marine(90, (57.0, 50.0), orders=()), marine(1, (50.0, 50.0))]
+    snap = snapshot(own, roaches)
+    assert join.find_triggers(snap) == []
+    assert join.odds[0].state == "losing" and join.odds[0].ratio < 0.7
+    assert join.notice(snap) == "join_outnumbered" and join.screen is not None
+    assert join.screen.isascii()
+    later = snapshot(own, roaches, loop=200)
+    assert join.find_triggers(later) == []
+    assert join.notice(later) is None  # notice_cooldown_s
+    assert join.report()["held"] == 2
+
+
+def test_in_between_it_joins_as_before() -> None:
+    """Ours 0.8 of theirs: join_radius and min_human_quiet_ms, as before the weighing."""
+    join = weighing()
+    lings = [ling(900 + i, (60.0, 46.0 + i)) for i in range(10)]  # 250
+    own = [marine(90, (58.0, 50.0), orders=()), marine(1, (50.0, 50.0)), marine(2, (46.0, 50.0))]
+    own += [marine(3, (59.0, 48.0)), marine(4, (57.0, 52.0))]  # 200 with 1 joining; 2 is out
+    requests = {r.tag: r for r in join.find_triggers(snapshot(own, lings))}
+    assert join.odds[0].state == "between"
+    assert 1 in requests and 2 not in requests
+    assert requests[1].min_human_quiet_loops == CFG.behaviors.auto_join.min_human_quiet_loops
+
+
+def test_the_odds_keep_until_past_the_line() -> None:
+    """Hysteresis: even holds to join_at - hysteresis, losing to hold_below + hysteresis."""
+    join = weighing()
+    assert join._state(0.85, "even") == "even" and join._state(0.85, "between") == "between"
+    assert join._state(0.75, "even") == "between"
+    assert join._state(0.75, "losing") == "losing" and join._state(0.75, "between") == "between"
+    assert join._state(0.85, "losing") == "between"
+    assert join._state(float("inf"), "losing") == "even"
+
+
+def test_health_counts_and_unknown_types_have_a_value() -> None:
+    join = weighing()
+    assert join.strength(marine(1, hp=0.5)) == 25.0
+    assert join.strength(unit(2, "THOR", ground_range=7.0)) == CFG.behaviors.auto_join.unknown_value
+
+
+def test_a_retreat_is_left_alone_even_when_winning_and_a_move_in_is_not() -> None:
+    """Your move away from the fight holds the unit out for moved_hold_s whatever the odds; a
+    move toward it is a plain order (rule 4 only)."""
+    join = weighing()
+    lings = [ling(900, (60.0, 50.0))]
+    join.note_human_command(1, observed(100, AbilityId.MOVE_MOVE.value, [1, 2], (40.0, 50.0)), 100)
+    join.note_human_command(2, observed(100, AbilityId.MOVE_MOVE.value, [1, 2], (40.0, 50.0)), 100)
+    join.note_human_command(3, observed(100, SMART, [3], (58.0, 50.0)), 100)  # toward it
+    own = [marine(90, (58.0, 50.0), orders=()), marine(1, (50.0, 50.0)), marine(2, (51.0, 52.0))]
+    own += [marine(3, (49.0, 50.0))]
+    tags = {r.tag for r in join.find_triggers(snapshot(own, lings, loop=104))}
+    assert join.odds[0].state == "even"
+    assert tags == {90, 3} and join.stats["retreats"] == 2
+
+
+def test_a_retreat_counts_when_the_enemy_shows_up_a_step_later() -> None:
+    """join scenario 2026-11-25: the step your order was seen had no enemy in it yet; the move
+    is judged from where the unit stood, once an enemy is in reach."""
+    join = weighing()
+    join.note_human_command(1, observed(100, AbilityId.MOVE_MOVE.value, [1], (49.0, 50.0)), 100)
+    front = marine(90, (58.0, 50.0), orders=())
+    assert join.find_triggers(snapshot([front, marine(1, (50.0, 50.0))], loop=102)) == []
+    walked = marine(1, (49.0, 50.0))  # arrived: idle, 11 from the zergling
+    later = snapshot([front, walked], [ling(900, (60.0, 50.0))], loop=104)
+    tags = {r.tag for r in join.find_triggers(later)}
+    assert tags == {90} and join.stats["retreats"] == 1
+
+
+RACE_VALUES = {
+    **VALUES,
+    "STALKER": 175.0,
+    "SIEGETANKSIEGED": 275.0,
+    "ROACHBURROWED": 100.0,
+    "MEDIVAC": 200.0,
+    "INTERCEPTOR": 15.0,
+    "PROBE": 50.0,
+    "SCV": 50.0,
+    "BROODLING": 0.0,
+}
+
+
+def every_race() -> AutoJoin:
+    join = AutoJoin(CFG.behaviors.auto_join, CFG.threats)
+    join.value_of = RACE_VALUES.get
+    return join
+
+
+def stalker(tag: int, pos: tuple[float, float], shield: float = 80.0, **kw: Any) -> UnitView:
+    return unit(
+        tag, "STALKER", pos=pos, ground_range=6.0, health_max=80.0, shield=shield,
+        shield_max=80.0, **kw,
+    )  # fmt: skip
+
+
+def test_zerg_a_hopeless_fight_is_not_joined() -> None:
+    """Steven 2026-11-25: "this can be a common practice for all races". Zerg: three roaches
+    (one burrowed: no weapon, it does not count) against six marines and a sieged tank."""
+    join = every_race()
+    own = [
+        unit(1, "ROACH", pos=(57.0, 50.0), ground_range=4.0),
+        unit(2, "ROACH", pos=(50.0, 50.0), ground_range=4.0),
+    ]
+    own += [unit(3, "ROACHBURROWED", pos=(56.0, 50.0), is_burrowed=True)]
+    enemy = [marine(900 + i, (60.0, 47.0 + i)) for i in range(6)]
+    enemy += [unit(910, "SIEGETANKSIEGED", pos=(63.0, 50.0), ground_range=13.0)]
+    assert join.find_triggers(snapshot(own, enemy)) == []
+    odds = join.odds[0]
+    assert odds.state == "losing" and odds.ours == 200.0 and odds.theirs == 575.0
+
+
+def test_protoss_a_retreat_is_respected_and_shields_count() -> None:
+    """Protoss: stalkers win against two zerglings, but the two you pulled back stay out; a
+    stalker with half its shields counts three quarters (80 health + 40 of 80 shields)."""
+    join = every_race()
+    assert join.strength(stalker(9, (0.0, 0.0), shield=40.0)) == 175.0 * 0.75
+    lings = [ling(900, (60.0, 50.0)), ling(901, (60.0, 51.0))]
+    move = AbilityId.MOVE_MOVE.value
+    for tag in (1, 2):
+        join.note_human_command(tag, observed(100, move, [1, 2], (40.0, 50.0)), 100)
+    own = [stalker(90, (57.0, 50.0), orders=()), stalker(1, (50.0, 50.0)), stalker(2, (50.0, 52.0))]
+    own += [stalker(3, (51.0, 48.0))]
+    tags = {r.tag for r in join.find_triggers(snapshot(own, lings, loop=104))}
+    assert join.odds[0].state == "even" and tags == {90, 3}
+
+
+def test_what_counts_in_a_fight_for_every_race() -> None:
+    from copilot.snapshot import NON_ARMY_TYPES, OrderView
+
+    join = every_race()
+    counts = join.counts
+    assert counts(unit(1, "MEDIVAC", is_flying=True), NON_ARMY_TYPES)  # a healer: support
+    assert not counts(unit(2, "INTERCEPTOR", ground_range=8.0), NON_ARMY_TYPES)  # the carrier's
+    assert not counts(unit(3, "PROBE", ground_range=0.1), NON_ARMY_TYPES)  # a worker mining
+    attacking = unit(4, "SCV", ground_range=0.1, orders=(OrderView(ATTACK_ATTACK),))
+    assert counts(attacking, NON_ARMY_TYPES)  # a worker you sent in
+    assert not counts(unit(5, "ROACHBURROWED"), NON_ARMY_TYPES)  # no weapon while burrowed
+    assert counts(unit(6, "SIEGETANKSIEGED", ground_range=13.0), NON_ARMY_TYPES)
+    assert not counts(unit(7, "PHOTONCANNON", is_structure=True, ground_range=7.0), NON_ARMY_TYPES)
+    assert join.strength(unit(8, "BROODLING")) == CFG.behaviors.auto_join.free_value
+
+
 def test_hold_position_stays_until_the_next_order() -> None:
     join = AutoJoin(CFG.behaviors.auto_join)
     join.note_human_command(1, observed(90, HOLDPOSITION_HOLD, [1]), 90)
     snap = fight(marine(1, (50.0, 50.0)))
     assert 1 not in [r.tag for r in join.find_triggers(snap)]
-    join.note_human_command(1, observed(95, SMART, [1], (50.0, 50.0)), 95)
+    # the next order ends it (an attack-move: a move would keep it out for moved_hold_s)
+    join.note_human_command(1, observed(95, ATTACK_ATTACK, [1], (50.0, 50.0)), 95)
     assert 1 in [r.tag for r in join.find_triggers(snap)]
 
 

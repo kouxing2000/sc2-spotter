@@ -43,7 +43,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "join": (
         "scenarios.join",
-        "idle marines near a fight join it (auto_join), marines far away stay",
+        "auto_join, any race: an even fight is joined (from farther), a hopeless one not, "
+        "units far away or pulled back stay",
     ),
     "coach": (
         "scenarios.coach",

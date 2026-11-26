@@ -35,6 +35,7 @@ OPPONENT_NAMES = (*RACE_NAMES, RANDOM)
 # "start 2 v2 is fine"; copilot/teams.py). 3v3 and 4v4 are accepted and refused when a game
 # starts: no map has 6 or 8 start locations yet.
 TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
+TEAM_MODES = tuple(m for m in TEAM_SIZES if m != "1v1")  # default_builds keys beside the races
 LOOPS_PER_SECOND = 22.4
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
@@ -487,12 +488,54 @@ class AutoJoinConfig(BehaviorConfig):
     fight_range: float = Field(default=8.0, gt=0.0)  # an enemy this close to us is a fight
     join_radius: float = Field(default=12.0, gt=0.0)  # idle units this close to it join
     min_health: float = Field(default=0.35, ge=0.0, le=1.0)  # hurt units stay out
+    # units you moved away from a fight (a retreat; group orders too) stay out of it this long
+    # (deviation 109)
+    moved_hold_s: float = Field(default=15.0, ge=0.0)
+    # Weigh the fight first (Steven 2026-11-25: "if there are too many enemies, then avoid
+    # battle, but if this is an even or winning trend then can join battle soon"). Ours: own
+    # and allied army within weigh_radius of the fight, and the idle units that would join;
+    # theirs: enemy army and defenses within it; each unit's minerals + gas x its health.
+    weigh_radius: float = Field(default=10.0, gt=0.0)
+    join_at: float = Field(default=0.9, gt=0.0)  # ours / theirs at least: even or winning
+    hold_below: float = Field(default=0.7, gt=0.0)  # below: losing, nobody joins
+    hysteresis: float = Field(default=0.1, ge=0.0)  # a fight's odds keep until this past
+    even_join_radius: float = Field(default=16.0, gt=0.0)  # even or winning: from farther
+    # even or winning: rule 4's quiet time after your order to a unit, instead of
+    # min_human_quiet_ms (it joins sooner)
+    even_quiet_ms: int = Field(default=2000, ge=0)
+    forget_s: float = Field(default=5.0, gt=0.0)  # a fight not seen this long: its odds go
+    unknown_value: float = Field(default=50.0, ge=0.0)  # a type the game data has no cost for
+    # a unit that costs nothing (broodling, locust, auto-turret, MULE) counts this much
+    free_value: float = Field(default=10.0, ge=0.0)
+    notice_cooldown_s: float = Field(default=20.0, ge=0.0)  # "too many enemies" at most this often
     skip_types: list[str] = ["SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATORAG"]
+    # Every race (Steven 2026-11-25: "this can be a common practice for all races"): units with
+    # no ground weapon in the game data that still count in a fight (healers, casters, mines);
+    # units that never count (an interceptor: its carrier's cost has it)
+    support_types: list[str] = [
+        "MEDIVAC",
+        "RAVEN",
+        "WIDOWMINEBURROWED",
+        "HIGHTEMPLAR",
+        "DISRUPTOR",
+        "ORACLE",
+        "INFESTOR",
+        "VIPER",
+        "SWARMHOSTMP",
+        "BANELINGBURROWED",
+    ]
+    uncounted_types: list[str] = ["INTERCEPTOR"]
 
-    @field_validator("skip_types")
+    @field_validator("skip_types", "support_types", "uncounted_types")
     @classmethod
     def _skip(cls, v: list[str]) -> list[str]:
         return _check_unit_types(v)
+
+    @model_validator(mode="after")
+    def _odds(self) -> AutoJoinConfig:
+        if self.hold_below > self.join_at:
+            raise ValueError("auto_join: hold_below must be at most join_at")
+        return self
 
 
 class KiteConfig(BehaviorConfig):
@@ -970,6 +1013,8 @@ class RaceConfig(_Strict):
 
     # `play` without --build follows the matchup's build: opponent race -> build key (random:
     # when the opponent's race has no entry). Steven: "how to select different 战术".
+    # A team mode (2v2, 3v3, 4v4) may have its own, used first in that mode (Steven,
+    # 2026-11-25: "when 2 v 2, and small map, should avoid create new base"); 1v1 never looks.
     default_builds: dict[str, str] = {}
     # idle_production: the buildings it watches -> the units to suggest when the build has no
     # army shares (the first one the building can make and you can afford)
@@ -992,9 +1037,9 @@ class RaceConfig(_Strict):
     @field_validator("default_builds")
     @classmethod
     def _defaults(cls, v: dict[str, str]) -> dict[str, str]:
-        unknown = sorted(set(v) - set(OPPONENT_NAMES))
+        unknown = sorted(set(v) - set(OPPONENT_NAMES) - set(TEAM_MODES))
         if unknown:
-            raise ValueError(f"default_builds: unknown opponent races {unknown}")
+            raise ValueError(f"default_builds: unknown opponent races or team modes {unknown}")
         return v
 
     @field_validator("suggest")

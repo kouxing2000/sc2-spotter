@@ -4,7 +4,8 @@ its short `key`.
 
   copilot builds                 lists them
   copilot play --build 3rax      by key (or a file path); --build none: no build
-  copilot play                   the matchup's default (config/races/<race>.yaml default_builds)
+  copilot play                   the matchup's default (config/races/<race>.yaml default_builds;
+                                 a team mode's own first: `2v2: onebase`)
   !build list / !build 3rax / !build off      in game (copilot/pipeline.py)
 
 A file that does not load is reported and left out, so one broken file does not stop a game;
@@ -13,11 +14,12 @@ so is a file in a race's folder that is for another race.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from copilot.coach.build_tracker import BuildOrder, load_build, resolve_path
-from copilot.config import RACE_NAMES, REPO_ROOT
+from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, TEAM_MODES
 
 BUILDS_DIR = REPO_ROOT / "builds"
 NO_BUILD = "none"
@@ -81,13 +83,28 @@ def _read_library(folder: Path, files: list[Path]) -> Library:
     return library
 
 
+def default_key(
+    defaults: Mapping[str, Mapping[str, str]], race: str, opponent: str, mode: str = "1v1"
+) -> str | None:
+    """The default build key: in a team mode the race's entry for it (`2v2: onebase`, Steven
+    2026-11-25: "when 2 v 2, and small map, should avoid create new base"), else the
+    opponent race's, else random's; None when there is none. 1v1 looks only by race."""
+    table = defaults.get(race, {})
+    by_mode = table.get(mode) if mode in TEAM_MODES else None
+    return by_mode or table.get(opponent) or table.get(RANDOM)
+
+
 def choose_build(
-    choice: str | None, race: str, opponent: str, defaults: dict[str, dict[str, str]]
+    choice: str | None,
+    race: str,
+    opponent: str,
+    defaults: Mapping[str, Mapping[str, str]],
+    mode: str = "1v1",
 ) -> BuildOrder | None:
     """What `play` follows: `choice` (a key or a file path; "none": nothing), else the
-    matchup's default (race -> opponent -> key: `Config.default_builds()`, from each
-    config/races/<race>.yaml), else nothing. Raises ValueError for a choice that names no
-    build."""
+    default (`default_key`: race -> team mode or opponent -> key, `Config.default_builds()`,
+    from each config/races/<race>.yaml), else nothing. Raises ValueError for a choice that
+    names no build."""
     if choice is not None and choice.strip().lower() == NO_BUILD:
         return None
     if choice:
@@ -100,7 +117,7 @@ def choose_build(
             keys = ", ".join(library.keys(race)) or "none"
             raise ValueError(f"no {race} build with key {choice!r} (there are: {keys})")
         return build
-    key = defaults.get(race, {}).get(opponent) or defaults.get(race, {}).get("random")
+    key = default_key(defaults, race, opponent, mode)
     if not key:
         return None
     build = load_library().find(key, race)
