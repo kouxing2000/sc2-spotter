@@ -9,7 +9,7 @@ import contextlib
 import json
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -261,6 +261,29 @@ def test_copilot_gui_opens_the_window(monkeypatch: pytest.MonkeyPatch, tmp_path:
 # ---------------------------------------------------------------- the window
 
 
+GAME_COMMANDS = frozenset({"play", "scenario", "autotest", "simtest", "spike", "start"})
+
+
+@pytest.fixture(autouse=True)
+def no_game_from_a_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GameRun's real Popen (its default argument, bound when the class was made) fails the
+    test for a `copilot` command that would launch StarCraft II; `copilot builds` still runs
+    for real (test_game_run_starts_a_real_child). conftest's guard cannot reach a child
+    process, so this one stops it before it starts."""
+    real = subprocess.Popen
+
+    def guarded(command: Sequence[Any], *args: Any, **kwargs: Any) -> Any:
+        words = {str(part) for part in command}
+        if "copilot.main" in words and words & GAME_COMMANDS:
+            pytest.fail(f"a test must not start a game: {' '.join(map(str, command))}")
+        return real(command, *args, **kwargs)
+
+    defaults = gui.GameRun.__init__.__defaults__ or ()
+    patched = tuple(guarded if d is real else d for d in defaults)
+    assert patched != defaults, "GameRun's default Popen not found: the guard needs a look"
+    monkeypatch.setattr(gui.GameRun.__init__, "__defaults__", patched)
+
+
 @pytest.fixture(scope="module")
 def tk_app() -> Iterator[Any]:
     """One Tk for the module's window tests: starting and stopping a Tk for each one cost about
@@ -342,13 +365,22 @@ class FakeRun:
         self.closed = True
 
 
+def no_game(argv: Sequence[str], log_path: Path) -> FakeRun:
+    """The window's launcher in every test that does not bring its own: a game that is still
+    running, never a real process (2026-11-25: a test pressed Start with the real one, and
+    the `copilot play` child started a realtime StarCraft II game)."""
+    return FakeRun(log_path, [None] * 1000, [])
+
+
 def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
-    """Never Steven's images/ or the installed game's icon: the test's own (none by default)."""
+    """Never Steven's images/ or the installed game's icon: the test's own (none by default);
+    never a real game: `no_game` unless the test passes its own start_game."""
     cfg = kw.pop("cfg", CFG)
     options: dict[str, Any] = {
         "images_dir": tmp_path / "images",
         "cache_dir": tmp_path / "image-cache",
         "game_icon": lambda: None,
+        "start_game": no_game,
         "assists": ASSISTS if cfg is CFG else None,  # read once (the window reads its own)
         **kw,
     }
@@ -770,7 +802,13 @@ def test_the_window_offers_a_2v2_on_a_team_map(
 
     touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
-    window = make_window(root, maps_dir, tmp_path)
+    started: list[list[str]] = []
+
+    def start_game(argv: Sequence[str], log_path: Path) -> FakeRun:
+        started.append(list(argv))  # what Start would launch: never a real game
+        return FakeRun(log_path, [None], [[]])
+
+    window = make_window(root, maps_dir, tmp_path, start_game=start_game)
     one_v_one = window.argv()
     assert window.mode.get() == "1v1" and "--mode" not in one_v_one
     assert "Flat64_2v2" not in [e.value for e in window.map_entries]  # a team map: not a 1v1
@@ -793,7 +831,8 @@ def test_the_window_offers_a_2v2_on_a_team_map(
     assert argv[argv.index("--vs") + 1] == "zerg:Medium:RandomBuild,random:Medium:Air"
     assert "start locations are random" in str(window.map_note.cget("text"))
     assert window.command.get() == command_line(argv)
-    window.start()  # remembered at Start
+    window.start()  # remembered at Start; the fake launcher gets the 2v2 command
+    assert started == [argv]
     saved = load_last(tmp_path / "last.json")
     assert saved["mode"] == "2v2" and saved["allies"][0]["race"] == "protoss"
     window.mode.set("1v1")  # back: the 1v1's map again, the team rows hidden
@@ -816,3 +855,12 @@ def test_a_remembered_2v2_opens_as_it_was(
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last
     assert window.map_entries[window.map.current()].value == "Flat64_2v2"
+
+
+def test_no_test_can_start_a_game(tmp_path: Path) -> None:
+    """The guard (no_game_from_a_test): GameRun's real Popen refuses a copilot command that
+    would launch StarCraft II, before any process starts; `copilot builds` is allowed."""
+    with pytest.raises(pytest.fail.Exception, match="must not start a game"):
+        GameRun(["play", "--race", "terran"], tmp_path / "x.log", python=Path(sys.executable))
+    with pytest.raises(pytest.fail.Exception, match="must not start a game"):
+        GameRun(["scenario", "gas"], tmp_path / "y.log", python=Path(sys.executable))
