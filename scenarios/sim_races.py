@@ -3,8 +3,9 @@ step names, through the synthetic human (scenarios/synthetic_human.py: outside t
 the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say who makes it:
 
   a worker      a building: a gas building on a free geyser at a finished base, a townhall at
-                the next expansion, else near the main (Terran: with room for an add-on;
-                Protoss: by a pylon, for the power; Zerg: on creep). A mining worker, nearest
+                the next expansion (`at_home`: in the main, a macro hatchery), else near the
+                main (Terran: with room for an add-on; Protoss: by a pylon, for the power;
+                Zerg: on creep). A mining worker, nearest
                 the spot; an SCV or a probe goes back to mining after (shift-queued)
   larva         a Zerg unit or an overlord, from the larva of the highest tag
   a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
@@ -162,7 +163,8 @@ class Hands:
 
     # ------------------------------------------------------------ what a step names
 
-    async def make(self, item: UnitTypeId) -> bool:
+    async def make(self, item: UnitTypeId, at_home: bool = False) -> bool:
+        """`at_home`: a townhall in the main, not at the next expansion (a macro hatchery)."""
         self.why = "not affordable" if not self.bot.can_afford(item) else "no maker free"
         if item in ADDONS:
             return await self.addon(item)
@@ -171,7 +173,7 @@ class Hands:
             self.why = "nothing makes it"
             return False
         if self.worker in makers:
-            return await self.build(item)
+            return await self.build(item, at_home)
         if UnitTypeId.LARVA in makers:
             return await self.from_larva(item)
         return await self.at_maker(item, makers)
@@ -234,7 +236,7 @@ class Hands:
                 out.append(w)
         return out
 
-    async def build(self, item: UnitTypeId) -> bool:
+    async def build(self, item: UnitTypeId, at_home: bool = False) -> bool:
         bot = self.bot
         info = TRAIN_INFO[self.worker].get(item)
         if info is None or not bot.can_afford(item):
@@ -250,7 +252,7 @@ class Hands:
             if geyser is None:
                 return False
             target, spot = geyser.tag, geyser.position
-        elif item in TOWNHALLS:
+        elif item in TOWNHALLS and not at_home:
             found = await bot.get_next_expansion()
             if found is None:
                 return False

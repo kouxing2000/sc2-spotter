@@ -144,9 +144,11 @@ def test_quick_return_after_is_the_races_and_checked() -> None:
     assert typo.problems() == ["terran: not an AbilityId: TERRANBUILD_DEPOT"]
 
 
-def test_macro_cap_two_and_no_army_needed_keep_restores_nothing() -> None:
+def test_macro_cap_and_no_army_needed_keep_restores_nothing() -> None:
     game = Game(NO_REPAIR)
-    game.add(cc(), *[scv(t, (32.0, 30.0 + t)) for t in (1, 2, 3)])
+    cap = game.copilot.cfg.lease.macro_max_concurrent  # Terran's (config/races/terran.yaml)
+    assert cap == 4
+    game.add(cc(), *[scv(t, (32.0, 30.0 + t)) for t in range(1, cap + 2)])
     game.mineral_fields = MINERALS
     first: list[int] = []
     for _ in range(IDLE_LOOPS // game.step_loops + 3):
@@ -154,12 +156,12 @@ def test_macro_cap_two_and_no_army_needed_keep_restores_nothing() -> None:
         first = [t for t, c in sent if c.ability_id == HARVEST_GATHER_SCV]
         if first:
             break
-    assert len(first) == 2  # macro_max_concurrent, with no army at all
+    assert len(first) == cap  # macro_max_concurrent, with no army at all
     for _ in range(3):
         game.tick()
     releases = [e for e in game.telemetry.of("lease") if e["event"] == "release"]
     assert releases and all(e["restore"] is None for e in releases)  # keep: nothing sent
-    assert len([c for _, c in game.sink.sent if c.ability_id == HARVEST_GATHER_SCV]) == 3
+    assert len([c for _, c in game.sink.sent if c.ability_id == HARVEST_GATHER_SCV]) == cap + 1
 
 
 def test_scv_the_human_parked_is_left_alone_for_human_park_s() -> None:
@@ -486,6 +488,23 @@ def test_no_miner_is_pulled_across_the_map() -> None:
     for _ in range(3):
         _, sent = game.tick()
         assert not [c for _, c in sent if c.ability_id == EFFECT_REPAIR_SCV and not c.toggle]
+
+
+def test_a_pulled_miner_does_not_follow_the_machine_out_of_the_base() -> None:
+    """Value run 2026-11-25 (v-t-1v1-on-s1 8:40): four miners went after their hellions across
+    the map until repair_max_s, and took every macro lease slot (a depot builder stood 20 s)."""
+    game = Game(NO_WORK)
+    game.minerals = 200
+    game.mineral_fields = MINERALS
+    game.add(cc(), tank(500, (38.0, 34.0), hp=0.4), scv(2, (30.0, 33.0), gathering=True))
+    _, sent = game.tick()
+    assert (2, Command(EFFECT_REPAIR_SCV, target_tag=500)) in sent  # at home: a miner is pulled
+    assert game.copilot.manager.leases[2].restore == "prior"
+    game.tick()
+    game.own[500] = replace(game.own[500], position=(80.0, 80.0))  # the army moves out
+    _, sent = game.tick()
+    assert 2 not in game.copilot.manager.leases
+    assert (2, Command(GATHER, target_tag=900)) in sent  # back to its mineral
 
 
 def test_keep_after_a_group_order_restores_the_group_order() -> None:

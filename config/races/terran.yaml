@@ -74,7 +74,14 @@ labels:
   HELLIONTANK: Hellbat
   BATTLECRUISER: Battlecruiser
 
-# Terran uses the shared behaviors / macro defaults in config/default.yaml as they are.
+# Terran uses the shared behaviors / macro defaults in config/default.yaml as they are, but for:
+
+# Macro leases at once (shared: 2). auto_repair holds an SCV while it repairs (up to its
+# timeout, 30 s), next to auto_supply, auto_worker, auto_gas and idle_worker's balancing. With 2,
+# two SCVs repairing medivacs took both slots and a depot builder stood idle 7 s, waiting
+# for idle_worker (value run 2026-11-25, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes
+# with the copilot on, 0 off). As Protoss's.
+lease: { macro_max_concurrent: 4 }
 
 # copilot autotest: leases each Terran behavior must take in a 5-minute game (seen in 3
 # realtime games: auto_worker 4, the 12 -> 16 SCVs; auto_supply 1, the opening depot;
