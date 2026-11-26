@@ -358,6 +358,24 @@ macro:
     margin: 50
     min_supply_rate: 0.1       # supply a second, at least, for the build's steps by supply
     remind_cooldown_s: 20.0
+  # Steven, 2026-11-25 ("比如说马上被打爆了，Copilot 可以做吗"; deviation 150): a building under
+  # construction or a cocoon about to be destroyed before it is done is cancelled (75% of a
+  # building back and a Zerg drone, the cocoon's unit; scenario cancel_refunds). Research, units
+  # in training and a lair or orbital morph are refunded by the game when the building dies:
+  # never cancelled. !cancel off|remind|auto
+  auto_cancel:
+    mode: auto
+    priority: 40
+    max_duration_s: 0.5        # one cancel, done the next step
+    restore: keep
+    color: [255, 80, 80]
+    label: AI-cancel
+    death_s: 1.5               # it would be destroyed within this, at the last window_s's damage
+    window_s: 1.5
+    min_value: 50              # minerals + gas the cancel keeps, at least
+    human_hold_s: 5.0          # one you commanded within this is yours
+    cocoons: true              # baneling and ravager cocoons too (their unit comes back)
+    remind_cooldown_s: 8.0     # remind: "快取消！"
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the

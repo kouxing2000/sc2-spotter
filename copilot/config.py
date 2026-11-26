@@ -462,6 +462,23 @@ class AutoGasConfig(MacroBehaviorConfig):
     min_supply_rate: float = Field(default=0.1, ge=0.0)
 
 
+class AutoCancelConfig(MacroBehaviorConfig):
+    """Steven, 2026-11-25 ("我在想, 我们有没有一种可以帮助取消的? 比如说马上被打爆了, Copilot
+    可以做吗"; deviation 150): a building under construction or a cocoon that would be destroyed
+    within `death_s` (at the damage of the last `window_s`) before it is done is cancelled, when
+    the cancel keeps at least `min_value` minerals + gas (scenario cancel_refunds: 75% of a
+    building and a Zerg drone; a cocoon's unit). Research, queued units and building morphs are
+    refunded by the game when the building dies: never cancelled (copilot/macro/auto_cancel.py).
+    A target you commanded within `human_hold_s` is left to you. `cocoons: false`: buildings
+    only."""
+
+    death_s: float = Field(default=1.5, gt=0.0)
+    window_s: float = Field(default=1.5, gt=0.0)
+    min_value: int = Field(default=50, ge=0)
+    human_hold_s: float = Field(default=5.0, ge=0.0)
+    cocoons: bool = True
+
+
 class MacroConfig(_Strict):
     idle_worker: IdleWorkerConfig
     auto_repair: AutoRepairConfig
@@ -476,6 +493,9 @@ class MacroConfig(_Strict):
         restore="keep",
         color=(80, 230, 200),
         label="AI-gas",
+    )
+    auto_cancel: AutoCancelConfig = AutoCancelConfig(
+        priority=40, max_duration_s=0.5, color=(255, 80, 80), label="AI-cancel"
     )
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:

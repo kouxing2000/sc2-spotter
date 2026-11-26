@@ -8,6 +8,7 @@ from typing import cast
 
 from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
+from copilot.macro.auto_cancel import AutoCancel
 from copilot.macro.auto_gas import AutoGas
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Budget, MacroBase
@@ -45,6 +46,9 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         # auto_gas is shared: every race with gas buildings, unless its own list has one
         if race.gas_buildings and not any(b.id == AutoGas.id for b in macro):
             macro.append(AutoGas(cfg.macro.auto_gas, race))
+        # auto_cancel is shared: every race (deviation 150)
+        if not any(b.id == AutoCancel.id for b in macro):
+            macro.append(AutoCancel(cfg.macro.auto_cancel, race))
         not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
         if not_macro:
             raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")

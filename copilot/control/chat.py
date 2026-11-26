@@ -42,6 +42,7 @@ MACRO_WORDS = {
     "supply": "auto_supply",
     "scv": "auto_worker",
     "gas": "auto_gas",
+    "cancel": "auto_cancel",
 }
 MODES = ("off", "remind", "auto")
 MARK_WORDS = ("bug", "mark")

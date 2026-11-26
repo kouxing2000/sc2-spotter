@@ -9,6 +9,7 @@ from typing import Any
 from fakes import Game, config, order, unit
 from sc2.ids.ability_id import AbilityId
 from test_race_zerg_coach import (
+    BUILDS,
     CFG,
     FACTS,
     MSG,
@@ -21,6 +22,7 @@ from test_race_zerg_coach import (
     snap,
 )
 
+from copilot.coach.build_tracker import load_build
 from copilot.config import deep_merge
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_macro import INJECT_BUFF
@@ -166,6 +168,22 @@ def test_a_free_base_near_and_safe_is_named() -> None:
     said = short_run(c, own, 31.0, supply=(30, 44))
     assert (30.0, EXPAND) in said
     assert c.make_line == "Make: Hatchery [B H] at a new base"
+
+
+def test_a_one_base_build_never_says_expand() -> None:
+    """Steven, 2026-11-25: "when 2 v 2, and small map, should avoid create new base" (Z35).
+    builds/zerg/onebase.yaml has no HATCHERY step (no build_next "开分矿"), and with it the
+    larva-short line names a hatchery at home even when a free base is near and safe."""
+    build = load_build(BUILDS / "onebase.yaml")
+    assert all(step.item != "HATCHERY" for step in build.steps)
+    assert not [step.say for step in build.steps if "分矿" in step.say or "三矿" in step.say]
+    c = ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS, build=build)
+    c.expansions = [(50.0, 50.0), (80.0, 50.0), (150.0, 50.0)]
+    c.enemy_start = (160.0, 50.0)
+    own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
+    said = [text for _, text in short_run(c, own, 31.0, supply=(30, 44))]
+    assert HOME in said and EXPAND not in said
+    assert c.make_line == "Make: Hatchery [B H] at home"
 
 
 def test_an_enemy_at_the_free_base_means_home() -> None:

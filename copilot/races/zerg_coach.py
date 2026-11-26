@@ -292,11 +292,18 @@ class ZergCoach(Coach):
         if self.larva_unit_wanted(snap) is None:
             return None  # more larva would make nothing you want now (no pool: Z29)
         halls = self.halls(snap)
-        spot = self.free_base(snap, halls)
+        # a build that never expands (no HATCHERY step: onebase, 2v2 on a small map; Z35):
+        # the hatchery goes in the main, never "去分矿"
+        spot = self.free_base(snap, halls) if self.build_expands() else None
         self._hatch_where = "at a new base" if spot is not None else "at home"
         key = "larva_short_expand" if spot is not None else "larva_short_home"
         self._hatch_text = self.messages.reminder(key)
         return self._hatch_text, self.hotkeys.get(HATCHERY)
+
+    def build_expands(self) -> bool:
+        """The build takes more bases (a HATCHERY step), or there is no build (Z35)."""
+        build = self.build
+        return build is None or any(step.item == HATCHERY for step in build.steps)
 
     def larva_unit_wanted(self, snap: Snapshot) -> str | None:
         """What more larva would be for (Z29): the first unit of the build's army mix made from
