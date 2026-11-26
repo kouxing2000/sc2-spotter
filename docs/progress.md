@@ -5124,3 +5124,16 @@ Steven：“我在想，我们有没有一种可以帮助取消的？比如说�
 - 主会话加的（Steven 的“这所有的种族应该都不开吧”；授权是 “no need ask for my confirm for those you can decide”）：`config/races/terran.yaml` 的 `2v2: 2v2rax`、`config/races/zerg.yaml` 的 `2v2: onebase`。两个会话都说等按模式选 build 的机制合进来再加，现在合进来了。三个种族的 2v2 默认现在都是一基地。
 - 改了 3 个测试：人族、虫族的设置测试列的键加上 `2v2`；`test_play_in_2v2_follows_the_races_2v2_default` 原来拿人族当“没有 2v2 键的种族”，现在改成人族走自己的 `2v2rax`。没有 2v2 键时怎么选，`test_a_team_mode_default_comes_first_and_1v1_is_unchanged` 里照旧测着。
 - 检查（临时副本 `%TEMP%\sc2-integrate-20261125-222130`）：ruff、mypy 通过；pytest 1507 个全过；`copilot suite lean` 30 项全过（包括新的 join-protoss、join-zerg、auto_cancel），测的树 `679b3aa`，和合进去的 `b96ea3b` 只差那 3 个测试文件。`try-all` 是快进到测过的提交，`git diff b96ea3b HEAD` 为空。
+- 合进去以后量了人族、虫族 2v2 的新默认（`runs/suite-value-20261125-224141`，`copilot suite value --only` 那 8 局，都 PASS，每局 121–144 秒）。人族每局都用 `2v2rax`，虫族每局都用 `onebase`，结束时都只有 1 个基地，只有一局例外（下面）。副驾开着，两个种子的平均，和神族会话的 `suite-value-20261125-204352`（auto_join 已经先比一比，默认还是 1v1 的）比：
+
+| 2v2，副驾开 | build | 军队价值 | 峰值人口 | 杀 | 丢 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 人族，之前 | hellbanshee（2 个基地） | 2725 | 55 | 5462 | 820 |
+| 人族，现在 | 2v2rax | 2175 | 42 | 5588 | 1400 |
+| 虫族，之前 | zvpmacro | 2012 | 62 | 6862 | 1550 |
+| 虫族，现在 | onebase | 1400 | 40 | 5112 | 2362 |
+
+  - 关着副驾：人族从杀 1312、丢 1700 变成 5488、1762；虫族从 2262、1875 变成 1300、2450。
+  - 虫族种子 1（`runs/simtest-zerg-20261125-224631`）在 7:20、7:40 还是多了两个基地，都在分矿上。不是副驾造的（租约里没有），是模拟玩家：钱多时给虫族补的“产能”是孵化场，而它造基地一律用 `get_next_expansion()`。关着的两局补了 9 次、10 次，结束时都只剩 1 个基地。交给 Phase 1，让它造在家里。
+  - 开着副驾等气（秒 / 10 分钟）：人族 13.8 / 0，虫族 73.2 / 0。和 1v1 神族的 35 / 20 一起交给神族会话查 auto_gas。虫族幼虫闲着（97.4 / 8.6）交给虫族会话。
+  - 只有两个种子，噪声大。三个种族 2v2 都走一基地是 Steven 定的方向（“这所有的种族应该都不开吧”），所以默认不改回去。模拟玩家修好以后再量一次。
