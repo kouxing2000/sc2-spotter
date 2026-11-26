@@ -40,6 +40,7 @@ from sc2.position import Point2
 from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from copilot.teams import describe
 from copilot.telemetry.refusals import unexpected
 from copilot.wall_limit import wall_limit
 from scenarios.coach_steps import FakeSay
@@ -724,7 +725,9 @@ def run_simtest(
     g = cfg.game
     print(
         f"[simtest] {g.race} vs {g.opponent.race} {g.opponent.difficulty} on {g.map}, "
-        f"build {cfg.coach.build or 'none'}, profile {profile}, seed {seed}, {minutes:g} min, fast",
+        + (f"{describe(g)}, " if g.mode != "1v1" else "")
+        + f"build {cfg.coach.build or 'none'}, profile {profile}, seed {seed}, "
+        + f"{minutes:g} min, fast",
         flush=True,
     )
     with wall_limit(cfg.limits.max_wall_s, "simtest"):

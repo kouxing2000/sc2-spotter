@@ -1,0 +1,208 @@
+"""Team games (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", "start 2 v2 is
+fine"): the lineup, the map it needs, and where the enemies start.
+
+  game.mode            1v1 (default), 2v2; 3v3 and 4v4 are accepted and refused when a game
+                       starts (no map has 6 or 8 start locations yet)
+  game.allies          the Computers on our side (2v2: one); game.opponents: on theirs (two)
+  CLI                  --mode 2v2 --ally RACE[:DIFFICULTY[:AIBUILD]]
+                       --vs RACE[:DIFFICULTY[:AIBUILD]],RACE[...]  (`parse_specs`; a missing
+                       part: --difficulty / --ai-build, else the config's)
+
+The API has no team setting (spike S8): the teams come from the map's script, a team map made
+by `copilot maps make-team MAP 2v2` (copilot/team_maps.py) in Maps/Teams/. It makes players 1
+and 2 allies with shared vision, 3 and 4 allies, the two pairs enemies; burnysc2 numbers the
+players in list order and we come first, so the list is [us, ally, enemy, enemy]
+(`player_list`). `map_problem` refuses a team mode on a melee map, and a team map in 1v1 (its
+script would make the opponent, player 2, our ally). Our result is the team's: SC2 ends the
+game when a side is gone, and Victory or Defeat is the same for both of a pair (S8).
+
+Start locations are random. `enemy_starts` is the other start locations without the allies'
+(their town halls are seen from the start: shared vision); `nearest_enemy_start` the closest
+of those to a point. 1v1: the one enemy start, as before.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from copilot.config import TEAM_SIZES, GameConfig
+
+if TYPE_CHECKING:
+    from sc2.bot_ai import BotAI
+    from sc2.player import Bot, Computer, Human
+    from sc2.position import Point2
+
+Point = tuple[float, float]
+TEAM_FOLDER = "Teams"
+MARKER = re.compile(r"// Teams (\d+v\d+) \(copilot\.team_maps\)")
+NEAR_START = 12.0  # an allied town hall this close to a start location started there
+
+
+class TeamError(ValueError):
+    """A lineup or map that cannot be played (before SC2 starts)."""
+
+
+# ---------------------------------------------------------------- the lineup
+
+
+def parse_spec(text: str, difficulty: str | None, ai_build: str | None) -> dict[str, str]:
+    """RACE[:DIFFICULTY[:AIBUILD]] -> an OpponentConfig's fields (a missing part: the
+    defaults given, else left to the config's)."""
+    parts = [p.strip() for p in text.split(":")]
+    if not parts[0] or len(parts) > 3:
+        raise TeamError(f"{text!r}: RACE[:DIFFICULTY[:AIBUILD]], e.g. zerg:Hard:Rush")
+    out = {"race": parts[0].lower()}
+    diff = parts[1] if len(parts) > 1 and parts[1] else difficulty
+    build = parts[2] if len(parts) > 2 and parts[2] else ai_build
+    if diff:
+        out["difficulty"] = diff
+    if build:
+        out["ai_build"] = build
+    return out
+
+
+def parse_specs(
+    text: str | None, difficulty: str | None = None, ai_build: str | None = None
+) -> list[dict[str, str]]:
+    """A comma list of specs (`parse_spec`); None or empty: none."""
+    return [parse_spec(t, difficulty, ai_build) for t in (text or "").split(",") if t.strip()]
+
+
+def describe(game: GameConfig) -> str:
+    """'with protoss Medium vs zerg Hard (Rush), terran Hard (Rush)' for a team mode."""
+
+    def one(o: Any) -> str:
+        build = "" if o.ai_build == "RandomBuild" else f" ({o.ai_build})"
+        return f"{o.race} {o.difficulty}{build}"
+
+    allies, opponents = game.lineup()
+    mates = f"with {', '.join(one(a) for a in allies)} " if allies else ""
+    return f"{game.mode} {mates}vs {', '.join(one(o) for o in opponents)}"
+
+
+def lineup_record(game: GameConfig) -> dict[str, Any]:
+    """For the summary and runs/index.jsonl."""
+    allies, opponents = game.lineup()
+    return {
+        "mode": game.mode,
+        "allies": [a.model_dump() for a in allies],
+        "opponents": [o.model_dump() for o in opponents],
+    }
+
+
+def player_list(game: GameConfig, bot: Any) -> list[Human | Bot | Computer]:
+    """[us, allies..., opponents...]: SC2 numbers them in this order (we are player 1), and a
+    team map's script pairs them (1 and 2 against 3 and 4)."""
+    from sc2.data import AIBuild, Difficulty, Race
+    from sc2.player import Bot, Computer
+
+    def computer(o: Any) -> Computer:
+        return Computer(
+            Race[o.race.capitalize()], Difficulty[o.difficulty], ai_build=AIBuild[o.ai_build]
+        )
+
+    allies, opponents = game.lineup()
+    us: list[Human | Bot | Computer] = [Bot(Race[game.race.capitalize()], bot)]
+    return us + [computer(a) for a in allies] + [computer(o) for o in opponents]
+
+
+# ---------------------------------------------------------------- the map
+
+
+def team_map_kind(script: str) -> str | None:
+    """The team mode a map script was made for (copilot/team_maps.py's marker), else None."""
+    found = MARKER.search(script)
+    return found.group(1) if found else None
+
+
+def read_kind(path: Path) -> str | None:
+    """The team mode of the map file (its MapScript.galaxy), else None."""
+    from copilot import mpq
+
+    files = mpq.read_all(path)
+    return team_map_kind(files.get("MapScript.galaxy", b"").decode("utf-8", "replace"))
+
+
+def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
+    """Why this mode cannot be played on this map (None: it can). Only maps in Maps/Teams/
+    are read: a melee map is never a team map."""
+    size = TEAM_SIZES[mode]
+    in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
+    kind = read_kind(map_path) if in_teams and map_path is not None else None
+    if size == 1:
+        if kind is not None:
+            return (
+                f"{map_name} is a {kind} team map: its script makes player 2, the opponent, "
+                "our ally; play 1v1 on a melee map (Simple64...)"
+            )
+        return None
+    players = 2 * size
+    if size > 2:
+        return (
+            f"{mode} needs a map with {players} start locations whose script sets the teams "
+            f"(Maps/{TEAM_FOLDER}/*_{mode}); there is none yet (the installed maps have at most 4)"
+        )
+    if kind != mode:
+        what = f"a {kind} team map" if kind else "a melee map: SC2 would play it free-for-all"
+        return (
+            f"{mode} needs a team map whose script sets the teams (Maps/{TEAM_FOLDER}/*_{mode}, "
+            f"made by `copilot maps make-team Flat64 {mode}`); {map_name} is {what}"
+        )
+    return None
+
+
+# ---------------------------------------------------------------- where the enemies start
+
+
+def enemy_start_points(
+    starts: Sequence[Point], allied_halls: Iterable[Point], near: float = NEAR_START
+) -> list[Point]:
+    """The start locations (not ours) where no allied town hall stands."""
+    halls = list(allied_halls)
+
+    def taken(p: Point) -> bool:
+        return any((p[0] - h[0]) ** 2 + (p[1] - h[1]) ** 2 <= near * near for h in halls)
+
+    return [p for p in starts if not taken(p)]
+
+
+def enemy_starts(bot: BotAI) -> list[Point2]:
+    """Where the enemies may have started: burnysc2's enemy_start_locations without the
+    allies' (1v1: the one). Before an ally's town hall is seen, all of the others."""
+    from sc2.position import Point2
+
+    starts = [(p.x, p.y) for p in bot.enemy_start_locations]
+    halls = [
+        (u.position.x, u.position.y)
+        for u in bot.all_units
+        if u.alliance == ALLY and u.is_structure and u.type_id.name in TOWNHALLS
+    ]
+    return [Point2(p) for p in enemy_start_points(starts, halls)]
+
+
+def nearest_enemy_start(bot: BotAI, point: Point2 | Point) -> Point2 | None:
+    """The enemy start closest to `point` (None: none known)."""
+    starts = enemy_starts(bot)
+    if not starts:
+        return None
+    x, y = (point[0], point[1])
+    return min(starts, key=lambda p: (p.x - x) ** 2 + (p.y - y) ** 2)
+
+
+ALLY = 2  # Unit.alliance (s2clientprotocol Alliance.Ally)
+TOWNHALLS = frozenset(
+    {
+        "COMMANDCENTER",
+        "COMMANDCENTERFLYING",
+        "ORBITALCOMMAND",
+        "ORBITALCOMMANDFLYING",
+        "PLANETARYFORTRESS",
+        "NEXUS",
+        "HATCHERY",
+        "LAIR",
+        "HIVE",
+    }
+)

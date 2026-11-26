@@ -165,9 +165,12 @@ class Copilot:
             self.switches = SwitchBoard(cfg)
         words = self.race.chat_words if self.race is not None else {}
         self.macro_words = {**MACRO_WORDS, **words}
-        # never army (the bot puts them on every Snapshot): ours, and the opponent's
+        # never army (the bot puts them on every Snapshot): ours, and the opponents' (2v2:
+        # both of them, copilot/teams.py)
         self.non_army = non_army_types(cfg.game.race)
-        self.enemy_non_army = non_army_types(cfg.game.opponent.race)
+        self.enemy_non_army = frozenset().union(
+            *(non_army_types(o.race) for o in cfg.game.lineup()[1])
+        )
         self.manager = LeaseManager(cfg.lease, step_loops=cfg.game.game_step, on_event=self.event)
         self.ledger = CommandLedger(
             sink,

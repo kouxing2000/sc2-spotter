@@ -288,9 +288,14 @@ def run_autotest(
         build = "none" if cfg.coach.build else "the matchup's"
     else:
         build = cfg.coach.build or "none"
+    if g.mode != "1v1":
+        from copilot.teams import describe
+
+        vs = describe(g)
+    else:
+        vs = f"vs {g.opponent.race} {g.opponent.difficulty} ({g.opponent.ai_build})"
     title = (
-        f"{g.race} vs {g.opponent.race} {g.opponent.difficulty} ({g.opponent.ai_build}) on "
-        f"{g.map}, build {build}, "
+        f"{g.race} {vs} on {g.map}, build {build}, "
         + ("each race's minutes" if random_race else f"{limits.minutes:g} min")
         + f", {'realtime' if realtime else 'fast (no realtime)'}"
         + (f", spawn {dict(limits.spawn)} (test help)" if limits.spawn and not random_race else "")

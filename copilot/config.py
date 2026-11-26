@@ -31,6 +31,10 @@ RACES_DIR = REPO_ROOT / "config" / "races"  # <race>.yaml: RaceConfig, below
 RACE_NAMES = ("terran", "protoss", "zerg")
 RANDOM = "random"  # game.race / opponent race: SC2 picks one of RACE_NAMES when the game starts
 OPPONENT_NAMES = (*RACE_NAMES, RANDOM)
+# game.mode -> players per side (Steven 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4",
+# "start 2 v2 is fine"; copilot/teams.py). 3v3 and 4v4 are accepted and refused when a game
+# starts: no map has 6 or 8 start locations yet.
+TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
 LOOPS_PER_SECOND = 22.4
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
@@ -99,7 +103,14 @@ class OpponentConfig(_Strict):
 
 class GameConfig(_Strict):
     race: str = "terran"
+    # 1v1: `opponent` (the Computer). 2v2: `allies` (1 Computer on our side) and `opponents`
+    # (2); `opponent` is then the first opponent (the coach's matchup and build). A team mode
+    # needs a team map (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
+    mode: Literal["1v1", "2v2", "3v3", "4v4"] = "1v1"
     opponent: OpponentConfig = OpponentConfig()
+    allies: list[OpponentConfig] = Field(default_factory=list)
+    opponents: list[OpponentConfig] = Field(default_factory=list)
+    team_maps: dict[str, str] = Field(default_factory=lambda: {"2v2": "Flat64_2v2"})
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)
@@ -115,6 +126,53 @@ class GameConfig(_Strict):
         if v.capitalize() not in Race.__members__:
             raise ValueError(f"unknown race {v!r}")
         return v.lower()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _lineup(cls, data: Any) -> Any:
+        """1v1: `opponents` may name the one opponent (it becomes `opponent`); no allies.
+        A team mode: as many opponents as its size (none given: `opponent` for each) and one
+        fewer allies (none given: a random-race ally of the first opponent's difficulty);
+        `opponent` becomes the first opponent."""
+        if not isinstance(data, dict):
+            return data
+        size = TEAM_SIZES.get(str(data.get("mode", "1v1")))
+        if size is None:
+            return data  # the field's own check names the mode
+        data = dict(data)
+        opponents = list(data.get("opponents") or [])
+        allies = list(data.get("allies") or [])
+        if size == 1:
+            if allies:
+                raise ValueError("game.allies: a 1v1 game has none (game.mode: 2v2)")
+            if len(opponents) > 1:
+                raise ValueError(f"game.opponents: one in 1v1, not {len(opponents)}")
+            if opponents:
+                data["opponent"] = opponents[0]
+            data["opponents"] = []
+            return data
+        first = data.get("opponent") or {}
+        if not opponents:
+            opponents = [first] * size
+        if len(opponents) != size:
+            raise ValueError(f"game.opponents: {size} in {data['mode']}, not {len(opponents)}")
+        if not allies:
+            lead = _as_dict(opponents[0])
+            allies = [{"race": RANDOM, "difficulty": lead.get("difficulty", "Medium")}] * (size - 1)
+        if len(allies) != size - 1:
+            raise ValueError(f"game.allies: {size - 1} in {data['mode']}, not {len(allies)}")
+        data.update(opponents=opponents, allies=allies, opponent=opponents[0])
+        return data
+
+    def lineup(self) -> tuple[list[OpponentConfig], list[OpponentConfig]]:
+        """The Computers on our side and on theirs."""
+        if self.mode == "1v1":
+            return [], [self.opponent]
+        return list(self.allies), list(self.opponents)
+
+
+def _as_dict(item: Any) -> dict[str, Any]:
+    return item.model_dump() if isinstance(item, BaseModel) else dict(item)
 
 
 class LeaseConfig(_Strict):
@@ -296,7 +354,11 @@ class AutoRepairConfig(MacroBehaviorConfig):
     # Steven, 2026-11-22: "Pull a miner to repair" (SC2's autocast only uses idle SCVs).
     pull_miner: bool = True
     repaired_above: float = Field(default=0.99, gt=0.0, le=1.0)  # stop repairing at this
-    repair_min_minerals: int = Field(default=50, ge=0)  # stop spending below this
+    repair_min_minerals: int = Field(default=50, ge=0)  # start a repair at this much
+    # ... and stop below this (lower: a player spending down to ~50 made a lease start and end
+    # every other step, and the repair it had just sent was never echoed; 2v2 simtest,
+    # 2026-11-25)
+    repair_stop_minerals: int = Field(default=25, ge=0)
     repair_max_s: float = Field(default=30.0, gt=0.0)  # one repair lease; re-checks after
     repairers_per_target: int = Field(default=1, ge=1)
     # Repairers: an escort SCV (not mining) within escort_radius of the target first, and it

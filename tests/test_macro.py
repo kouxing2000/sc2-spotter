@@ -378,6 +378,9 @@ def test_repair_stops_when_minerals_run_low() -> None:
         if 1 in game.copilot.manager.leases:
             break
     assert game.copilot.manager.leases[1].restore == "prior"
+    game.minerals = 40  # under the start (50), over the stop (25): it keeps repairing
+    game.tick()
+    assert 1 in game.copilot.manager.leases
     game.minerals = 10
     _, sent = game.tick()
     assert 1 not in game.copilot.manager.leases  # done: broke, back to mining
