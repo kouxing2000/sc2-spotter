@@ -4618,7 +4618,7 @@ Steven 看了 2v2 输掉的几局："我觉得如果我们 2V2 加上了 Copilot
 主会话：lean 里的 `sim-p-sentryblink`（sloppy 加 remind）现在会因为 `below_benchmark`（5:00 26 个农民）和 remind 模式下 70 上限的卡人口变红。这两样都是模拟玩家自己慢，不是副驾的问题。门槛要么按 profile 来，要么把这项换成 careful；但不能放松到一局停摆的游戏又能过。
 
 **改了两处，都照着检测器原来的做法**
--  只在补给是副驾的活（auto_supply 是 auto）时才标记。
+- `supply_blocked` 只在补给是副驾的活（auto_supply 是 auto）时才标记。
   - 玩家自己补的时候（remind、off），卡住的时间记为 `player_blocked_s`，不标记。这和 `idle_banked` 对玩家自己的生产闲置是一样的处理。
   - 副驾在 remind 模式下的活是那句提醒，提醒来晚了照样由 `reminder_missing` 标记。
   - 观测多了 `supply_auto`；不知道的时候和以前一样标记。
