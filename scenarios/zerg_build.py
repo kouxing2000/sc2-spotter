@@ -199,6 +199,12 @@ class ZergBuildScenario:
         if not free or drone_eggs + 1 > self.share * (len(larva) + len(eggs)):
             return False
         worker = bot.copilot.behaviors.get("auto_worker")
+        # Z39: the build's due step keeps its minerals (the behavior's own rule, last snapshot)
+        hold = getattr(worker, "step_hold", None)
+        snap = bot.copilot.last_snapshot
+        held = hold(snap) if callable(hold) and snap is not None else None
+        if held is not None and held[0] <= 0 and bot.minerals - held[1] < 150:
+            return False
         paused_until = getattr(worker, "paused_until", -1)
         return bool(bot.state.game_loop >= paused_until)
 

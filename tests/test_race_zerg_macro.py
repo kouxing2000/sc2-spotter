@@ -9,12 +9,16 @@ with it; both count as "on the way").
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fakes import Game, config, hatchery, order, queen, snapshot, unit
 from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import deep_merge
+from copilot.macro.base import NextStep
 from copilot.races.zerg_macro import INJECT_BUFF, Larva, _Morphs
 from copilot.snapshot import Point, UnitView
 
@@ -227,6 +231,17 @@ def test_your_share_is_used_when_you_leave_the_larva_alone() -> None:
     assert "2 of them with your share" in report["line"]
 
 
+def test_your_share_is_kept_while_the_build_wants_a_larva_unit() -> None:
+    """Z36: not while the build's current step is a larva unit: you may be waiting for the
+    money or a larva for it (value seed 1, 2026-11-26: the build's two zerglings waited 2:26 to
+    3:29 with the copilot on, 2:13 off)."""
+    for item, sent in (("ZERGLING", [10, 11]), ("SPAWNINGPOOL", [10, 11, 12, 13])):
+        game = share_game()
+        game.loop = 100 + RELEASE_LOOPS  # no larva of yours morphed since the start
+        game.copilot.behaviors["auto_worker"].build_step = lambda item=item: at(30, 50, item=item)
+        assert morphs(game.tick()[1], DRONE) == sent, item
+
+
 def test_your_larva_morph_keeps_your_share() -> None:
     """You morphed a larva within share_release_s: your share stays yours (Z2), after the
     human_pause_s pause (Z4)."""
@@ -241,6 +256,98 @@ def test_your_larva_morph_keeps_your_share() -> None:
     off = share_game({"races": {"zerg": {"larva": {"share_release_s": 0.0}}}})
     off.loop = 100 + RELEASE_LOOPS
     assert morphs(off.tick()[1], DRONE) == [10, 11]  # 0: never released (Z2 as before)
+
+
+def at(supply: int | None, minerals: int, due_for: float = 0.0, **kw: Any) -> NextStep:
+    """A build step (a spawning pool unless `item`) as the pipeline gives it."""
+    item, time_s, gas = kw.get("item", "SPAWNINGPOOL"), kw.get("time_s"), kw.get("gas", 0)
+    return NextStep(item, supply, time_s, minerals, gas, due_for)
+
+
+def step_game(
+    step: NextStep | None,
+    minerals: int = 250,
+    changes: dict[str, Any] | None = None,
+    vespene: int = 0,
+) -> list[int]:
+    """10 drones of 16 at supply 10, 3 larva, no pool; the build's current step as the
+    pipeline gives it: the drones it morphs."""
+    game = zerg(changes)
+    game.add(hatchery(), *drones(10), *larva(10, 11, 12))
+    game.minerals, game.supply, game.vespene = minerals, (10, 30), vespene
+    game.copilot.behaviors["auto_worker"].build_step = lambda: step
+    return morphs(game.tick()[1], DRONE)
+
+
+def test_the_builds_next_step_keeps_its_minerals() -> None:
+    """Z39 (value seed 1, 2026-11-26: drones at 1:20 and 1:28 took the 200 saved for the 17
+    pool, 1:33 vs 1:13 with the copilot off): drones up to the step's supply, then only from
+    the minerals above its cost, for build_yield_s (20 s) after it is due."""
+    assert step_game(None) == [10, 11, 12]  # no build: as before
+    assert step_game(at(12, 200)) == [10, 11]  # 2 before 12; 250 - 100 < 200
+    assert step_game(at(12, 200), minerals=400) == [10, 11, 12]  # 400 - 100 - 200
+    assert step_game(at(10, 200)) == [10]  # due: only the 50 above its 200
+    assert step_game(at(10, 275, item="HATCHERY")) == []  # a hatchery's 275: none
+    assert step_game(at(10, 275, 21.0)) == [10, 11, 12]  # due 21 s: you are not doing it
+    assert step_game(at(None, 275, time_s=600.0)) == [10, 11, 12]  # by time, not due yet
+    off = {"races": {"zerg": {"larva": {"build_yield_s": 0.0}}}}
+    assert step_game(at(10, 275), changes=off) == [10, 11, 12]
+
+
+def test_once_the_money_is_there_you_have_build_react_s() -> None:
+    """Z39: a step's minerals are kept while they come in; once they are there you have
+    build_react_s (6 s) to start it, then the drones go on (the step not taken, the money is
+    not kept again)."""
+    game = zerg()
+    worker = game.copilot.behaviors["auto_worker"]
+    worker.build_step = lambda: at(10, 200)
+    rich = [hatchery(), *drones(10), *larva(10, 11, 12)]
+    snap = snapshot(rich, loop=1000, minerals=250, supply=(10, 30))
+    assert worker.step_hold(snap) == (0, 200)
+    react = round(6.0 * 22.4)
+    later = snapshot(rich, loop=1000 + react, minerals=250, supply=(10, 30))
+    assert worker.step_hold(later) == (0, 200)
+    late = snapshot(rich, loop=1000 + react + 2, minerals=250, supply=(10, 30))
+    assert worker.step_hold(late) is None
+    poor = snapshot(rich, loop=1000 + react + 4, minerals=120, supply=(10, 30))
+    assert worker.step_hold(poor) == (0, 200)  # spent: kept again until it is there
+    again = snapshot(rich, loop=1000 + react + 6, minerals=210, supply=(10, 30))
+    assert worker.step_hold(again) is None  # the same step: its 6 s are used
+
+
+def test_a_queen_step_is_auto_queens_job() -> None:
+    """Z39: a queen step keeps nothing while auto_queens is on auto (it holds its own 175 in
+    the Budget); while it is not, the queen is yours and keeps its minerals."""
+    queen_step = at(10, 175, item="QUEEN")
+    assert step_game(queen_step, minerals=250) == [10, 11, 12]  # auto_queens on auto here
+    remind = {"races": {"zerg": {"auto_queens": {"mode": "remind"}}}}
+    assert step_game(queen_step, minerals=250, changes=remind) == [10]  # 250 - 175: one
+
+
+def test_a_step_waiting_for_gas_keeps_no_minerals() -> None:
+    """Z39: before its gas is there you cannot start it (zergling speed, 100/100), so the
+    drones do not wait for it; once the gas is there they do."""
+    speed = at(10, 200, item="ZERGLINGMOVEMENTSPEED", gas=100)
+    assert step_game(speed, vespene=60) == [10, 11, 12]
+    assert step_game(speed, vespene=100) == [10]
+
+
+def test_a_step_by_time_keeps_its_minerals_once_due() -> None:
+    game = zerg()
+    game.add(hatchery(), *drones(10), *larva(10, 11, 12))
+    game.minerals, game.supply = 250, (10, 30)
+    worker = game.copilot.behaviors["auto_worker"]
+    worker.build_step = lambda: at(None, 200, time_s=60.0)
+    game.loop = round(61 * 22.4)
+    assert morphs(game.tick()[1], DRONE) == [10]  # 250 - 200: one
+    assert worker.report()["yielded_s"] == 0.0  # one step: no time yet
+
+
+def test_the_pipeline_gives_auto_worker_the_builds_step() -> None:
+    """copilot.pipeline wires the coach's current step in (none without a build)."""
+    game = zerg()
+    worker = game.copilot.behaviors["auto_worker"]
+    assert worker.build_step is not None and worker.build_step() is None
 
 
 def test_a_human_larva_morph_pauses_auto_worker() -> None:
@@ -427,6 +534,61 @@ def test_no_fallback_to_16_once_the_fields_are_gone() -> None:
     assert morphs(sent, DRONE) == [10, 11, 12]
 
 
+def natural_building(progress: float, changes: dict[str, Any] | None = None) -> Game:
+    """A full main (16 drones there) and a natural being built (`progress`; SC2 says 0 for it)
+    with its 8 fields full; 3 larva, no pool."""
+    game = zerg(changes)
+    game.mineral_fields = {**MAIN_FIELDS, **NATURAL_FIELDS}
+    game.mineral_left = {t: 1500 for t in (*MAIN_FIELDS, *NATURAL_FIELDS)}
+    natural = hatchery(5, NATURAL, build_progress=progress, ideal_harvesters=0)
+    game.add(hatchery(), natural, *drones(16), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (16, 30)
+    return game
+
+
+def test_a_hatchery_being_built_counts_in_the_drone_target() -> None:
+    """Z37 (value 2026-11-26: the drones stayed at 19 from 1:50 to 2:15, 155 to 525 minerals
+    banked, while the natural was being built): a hatchery done within idle_worker.lookahead_s
+    (120 s) counts 2 drones a field it will have; they mine at home until it is done."""
+    game = natural_building(0.1)  # no game data in the tests: it counts as done
+    snap, sent = game.tick()
+    worker = game.copilot.behaviors["auto_worker"]
+    assert worker.target(snap) == 16 + 16
+    assert morphs(sent, DRONE) == [10, 11, 12]
+    off = natural_building(0.1, {"races": {"zerg": {"larva": {"count_building": False}}}})
+    snap, sent = off.tick()
+    assert off.copilot.behaviors["auto_worker"].target(snap) == 16  # finished ones only
+    assert morphs(sent, DRONE) == []
+
+
+def test_a_hatchery_done_after_the_look_ahead_does_not_count_yet() -> None:
+    """The build time is the game data's (Larva.read_game_data); here 300 s, so at half done
+    150 s are left (> 120 s): not yet; at 0.7 done, 90 s: it counts."""
+    for progress, target in ((0.5, 16), (0.7, 32)):
+        game = natural_building(progress)
+        worker = game.copilot.behaviors["auto_worker"]
+        worker.larva.hatch_build_s = 300.0
+        snap, _ = game.tick()
+        assert worker.target(snap) == target, progress
+
+
+def test_the_hatchery_build_time_comes_from_the_game_data() -> None:
+    """Rule 3: a hatchery's build time (game loops) from the game data, once; none: 0, so a
+    hatchery being built counts as done."""
+    data = {UnitTypeId.HATCHERY.value: SimpleNamespace(cost=SimpleNamespace(time=1600))}
+    bot = SimpleNamespace(game_data=SimpleNamespace(units=data))
+    larva_ = Larva()
+    larva_.read_game_data(bot)
+    assert larva_.hatch_build_s == pytest.approx(1600 / 22.4)
+    building = unit(5, "HATCHERY", NATURAL, is_structure=True, build_progress=0.5)
+    assert larva_.remaining_s(building) == pytest.approx(800 / 22.4)
+    larva_.read_game_data(SimpleNamespace())  # read once: not again
+    assert larva_.hatch_build_s == pytest.approx(1600 / 22.4)
+    blind = Larva()
+    blind.read_game_data(SimpleNamespace())  # no game data
+    assert blind.hatch_build_s == 0.0 and blind.remaining_s(building) == 0.0
+
+
 # ---------------------------------------------------------------- auto_supply: overlords
 
 
@@ -488,11 +650,50 @@ def test_after_the_opening_it_keeps_ahead() -> None:
 
 def test_after_the_13_overlord_it_keeps_ahead_at_once() -> None:
     """Z3: only the first overlord waits for 1 supply left; at cap 22 the rate rule applies
-    (late_supply_left 6), not the opening's one-at-a-time at 1 left."""
+    (late_supply_left 6), not the opening's one-at-a-time at 1 left. With a pool (queens and
+    units can take the supply): before one, Z38 below."""
     game = zerg()
-    game.add(hatchery(), *drones(16), *larva(10, 11, 12))
+    game.add(hatchery(), pool(), *drones(16), *larva(10, 11, 12))
     game.minerals, game.supply = 500, (16, 22)
     assert morphs(game.tick()[1], OVERLORD) == [10]
+
+
+def overlord_at(
+    supply: tuple[int, int], tags: tuple[int, ...] = (10, 11, 12), **kw: Any
+) -> list[int]:
+    game = zerg(kw.get("changes"))
+    game.add(hatchery(), *kw.get("more", ()), *drones(16), *larva(*tags))
+    game.minerals, game.supply = 500, supply
+    return morphs(game.tick()[1], OVERLORD)
+
+
+def test_before_the_pool_an_overlord_waits_until_the_larva_could_fill_it() -> None:
+    """Z38 (value seed 1, 2026-11-26: the 2nd overlord at 16/22, 0:35, and the natural 8 s
+    later than with the copilot off): before a pool, larva can only be drones (1 supply) or
+    overlords, so in lead_s (25 s) the supply can rise by the idle larva but the overlord's,
+    plus a hatchery's next 3 (one every 11 s): 2 + 3 = 5 with 3 idle. The 19 overlord stays."""
+    assert overlord_at((16, 22)) == []  # 6 left > 5
+    assert overlord_at((17, 22)) == [10]  # 5 <= 5
+    assert overlord_at((19, 22), (10,)) == [10]  # one larva: 0 + 3 >= 3
+    assert overlord_at((13, 14), (10,)) == [10]  # the 13 overlord as before (Z3)
+    off = {"races": {"zerg": {"larva": {"overlord_bound": False}}}}
+    assert overlord_at((16, 22), changes=off) == [10]  # Z3's rule alone
+    assert overlord_at((16, 22), more=(pool(),)) == [10]  # a pool: Z3's rule alone
+
+
+def test_a_hatchery_being_built_adds_its_larva_from_when_it_is_done() -> None:
+    """Z38: a hatchery being built adds natural larva only for the part of lead_s after it is
+    done (the game data's build time): 7 s left, 18 s of 25: 2 more."""
+    game = zerg()
+    natural = hatchery(5, NATURAL, build_progress=0.9, ideal_harvesters=0)
+    game.add(hatchery(), natural, *drones(16), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (16, 22)
+    supply = game.copilot.behaviors["auto_supply"]
+    supply.larva.hatch_build_s = 70.0
+    snap, _ = game.tick()
+    assert supply.larva_room(snap) == 2 + 3 + 2
+    supply.larva.hatch_build_s = 300.0  # 30 s left: none within lead_s
+    assert supply.larva_room(snap) == 2 + 3
 
 
 def test_no_larva_no_overlord() -> None:

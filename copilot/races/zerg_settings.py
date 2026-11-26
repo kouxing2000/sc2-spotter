@@ -44,6 +44,26 @@ class LarvaConfig(_Strict):
     # of it the share): you have not morphed a larva for this long and drones are short: your
     # share is used too (share 1.0) until you morph one again. 0: always keep it (Z2 as before)
     share_release_s: float = Field(default=8.0, ge=0.0)
+    # Z37 (value 2026-11-26: 1:50-2:15 the drones stayed at 19 with 155-525 minerals banked while
+    # the natural was being built): a hatchery being built counts in auto_worker's target, 2 a
+    # mineral field it will have, once it is done within idle_worker.lookahead_s (Steven's 120 s
+    # look-ahead; the build time from the game data). false: finished hatcheries only
+    count_building: bool = True
+    # Z38 (seed 1: the 2nd overlord at 16/22, 0:35, put the natural 8 s behind): before a pool
+    # is finished, larva can only be drones or overlords, so auto_supply's overlord waits while
+    # the supply left is more than the larva could fill before it is out. false: Z3's rule only
+    overlord_bound: bool = True
+    # a hatchery's natural larva: one this often while it has fewer than 3 (unverified)
+    spawn_s: float = Field(default=11.0, gt=0.0)
+    # Z39 (value seed 1: drones at 1:20 and 1:28 took the 200 the player saved for the 17 pool,
+    # 1:33 vs 1:13 off): auto_worker drones freely up to the supply of the build's next step,
+    # then leaves that step's minerals to you for this long after it is due (a drone only from
+    # the minerals above them). 0: never
+    build_yield_s: float = Field(default=20.0, ge=0.0)
+    # ...and once its minerals are there, you have this long to start it (the simulated player
+    # reacts in 0.8-4 s); then the drones go on (value 2026-11-26: without it the drones waited
+    # 75 s a game, mostly for steps the player was not at yet)
+    build_react_s: float = Field(default=6.0, ge=0.0)
     # the coach (idle production): a finished hatchery with this many larva (each larva counts
     # for its nearest hatchery) has stopped making larva: 3 is SC2's natural cap (unverified)
     full: int = Field(default=3, ge=1)

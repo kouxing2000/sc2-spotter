@@ -37,7 +37,7 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_gas import AutoGas
 from copilot.macro.auto_repair import AutoRepair
 from copilot.macro.auto_supply import AutoSupply
-from copilot.macro.base import Hold, MacroBase
+from copilot.macro.base import Hold, MacroBase, NextStep
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.registry import build_behaviors
@@ -221,6 +221,11 @@ class Copilot:
             supply.build_time = lambda: self.coach.facts.times.get(item)  # deviation 170
             self.coach.supply_ahead = supply.ahead  # remind mode's supply_soon (deviation 171)
             self.coach.supply_opening = supply.opening
+        # Zerg's auto_worker leaves the build's next step its minerals for a while (Z39)
+        worker = self.behaviors.get("auto_worker")
+        if worker is not None and hasattr(worker, "build_step") and hasattr(worker, "assist_mode"):
+            worker.build_step = self._build_step
+            worker.assist_mode = self.switches.mode  # a step another assist makes itself
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
@@ -368,6 +373,18 @@ class Copilot:
         return True
 
     # ------------------------------------------------------------ the step
+
+    def _build_step(self) -> NextStep | None:
+        """The build's current step for a behavior (the coach's last update, a step old), its
+        cost from the game data. None without a build or once every step is done."""
+        status = self.coach.status
+        if status is None or status.current is None:
+            return None
+        step = status.current
+        minerals, vespene = self.coach.facts.costs.get(step.item, (0, 0))
+        return NextStep(
+            step.item, step.supply, step.time_s, int(minerals), int(vespene), status.due_for_s
+        )
 
     def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
         """One pipeline step. `hotkeys`: action names pressed since the last step."""
