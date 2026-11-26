@@ -1,0 +1,59 @@
+# 多个 Claude 会话怎么一起改这个项目（新会话先读）
+
+这是 `docs/agent-harness.md` 第 6 项，记的是 11-23 到 11-25 实际在用、证明有效的做法。规格仍以 `docs/design.md` 为准，规则以 `CLAUDE.md` 为准；这里只讲分工和流程。
+
+## 会话和分工
+
+| 会话 | 分支 | 负责的文件 |
+| --- | --- | --- |
+| 主会话（协调） | 直接在 `try-all` 上 | 不写功能代码。只做：交代任务、看结果、在临时副本里合并测试、合进 `try-all`、写文档（`docs/test-audit.md`、`docs/agent-harness.md`、本文件） |
+| Phase 1 | `claude/heuristic-bell-b1821e` | 共用代码：租约、账本、`pipeline`、运营（`copilot/macro/`）、教练（`copilot/coach/`）、微操、`snapshot`、`runner`、`game_lock`、`main.py` 的命令行、模拟玩家和测试工具（`scenarios/sim*`、`scenarios/suite.py`、`config/suites.yaml`）、`tests/conftest.py` |
+| 神族 | `claude/stoic-chebyshev-eaf614` | `copilot/races/protoss*`、`config/races/protoss*`、`builds/protoss/`、`docs/races/protoss.md`、神族场景；临时也接共用的小活（例如风筝、不认识的单位编号、`copilot integrate`） |
+| 虫族 | `claude/jolly-lumiere-ec8068` | `copilot/races/zerg*`、`config/races/zerg*`、`builds/zerg/`、`docs/races/zerg.md`、虫族场景、`scenarios/zerg_common.py` |
+| 开局窗口 | `claude/kind-davinci-36825a` | `copilot/gui.py`、`copilot/launcher.py`、`copilot/map_preview.py`、`copilot/images.py`、`copilot/mpq.py`、`copilot/team_maps.py`、日志（`copilot.log`、`!bug`、对局索引） |
+
+两个会话要改同一个文件时，由主会话先说清谁改哪部分；`docs/progress.md` 大家都往末尾追加（合并时 git 自动保留两边）。
+
+## 交代任务的格式
+
+主会话发给会话的每份任务都包括：
+
+1. **Steven 的原话**（中文原样引用），以及他同意了什么。
+2. **现在的状态**：`try-all` 在哪个提交，先快进（fast-forward）到它；相关的发现，带文件和行号、对局文件夹。
+3. **要做什么、做完是什么样**：分条写；拿不准的地方写明“你来定，说清楚选了什么”。
+4. **不许碰的文件**：别的会话正在改的。
+5. **要跑的检查**：ruff、mypy、pytest（完整输出，不过滤）；相关场景或 `copilot suite lean --only ...`；每个测试不超过 3 分钟；游戏位忙（退出码 4）就等着重试。
+6. **提交规矩**：只在自己的分支上本地提交，不推送，不合进 `try-all` 或 master；`docs/progress.md` 末尾追加；做完回报。
+
+会话回报时说：提交号、改了什么、检查结果（带数字）、没做或没验证的、需要 Steven 定的。
+
+## 合并流程
+
+1. **不信回报，信证据**：看提交（`git log`、`git show --stat`）、对局日志或 `copilot runs`，必要时自己看代码。
+2. **在临时副本里合并**（`git worktree add --detach`），按顺序合各分支。
+3. **跑检查**：ruff、mypy、pytest、`copilot suite lean`，以及这次改动相关的模拟对局（`copilot simtest ... --strict`）。
+4. **都过了才合进 `try-all`**：同样顺序合并，再确认 `git diff <测过的提交> HEAD` 为空（树完全一样）。
+5. **清理**：删掉临时副本；把各会话的分支快进到新的 `try-all`（让它们自己做）。
+
+`copilot integrate`（`docs/agent-harness.md` 第 2 项，在做）会把第 2–4 步变成一条命令。
+
+## 测试的规矩（细节见 `CLAUDE.md`、`docs/test-audit.md`）
+
+- **时间**：单个测试不超过 3 分钟；两个游戏位，人玩的局独占机器。
+- **测试套件**：合并前跑 `copilot suite lean`（约 9 分钟，每个功能至少一项）；夜里可以跑 `nightly`。
+- **模拟对局用严格模式**：有标记就算失败；游戏拒绝的命令只允许 `config/refusals.yaml` 里列的。
+- **pytest 的规矩**：全量输出不要用 `grep`/`head` 过滤，失败后马上 `--lf`，别让失败的测试名丢掉；任何测试都不许启动 SC2，包括另起的进程（11-23、11-25 各出过一次事）。
+- **检查本身也要查**：“什么都没测也能过”的检查当 bug 修。
+
+## 游戏数据以游戏为准
+
+- **编号**：以游戏自己的 `stableid.json` 为准，仓库里存了 5.0.17 的副本 `data/stableid-98745.json`；SC2 每次启动都会按上一局的数据重写本机那份。新用的技能还要在游戏里问单位“现在能用哪些技能”。
+- **地图**：只用依赖 Void（虚空之遗）数据的地图；只依赖 Liberty 的老图玩不到新单位，不放进 `Maps\`。
+- **组队**：组队地图用 `copilot maps make-team` 在地图脚本里设好结盟，API 本身不能分队。
+- **不认识的编号**：一律不能让游戏崩溃。
+
+## 谁来做决定
+
+- **Steven 定**：推送、合进 master、需要同意条款的下载、改他定过的规则、`CLAUDE.md`、方向性的取舍、会长时间占用机器的安排。
+- **主会话可以定**：小的设计细节和工具；要在 `docs/progress.md` 里写明“这是主会话定的”，并引用 Steven 授权的原话（例如“no need ask for my confirm for those you can decide”）。
+- **会话**：在交代的范围内自己判断；超出范围的、要改设计的，回报给主会话，不自己改。
