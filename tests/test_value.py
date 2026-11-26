@@ -32,6 +32,7 @@ def game(folder: Path, name: str, blocked: float, workers: int, result: str = "T
         "actions": 300 if "-off-" in name else 200,
         "worker_idle_production_s": blocked / 2,
         "army_idle_production_s": 30.0,
+        "player_idle_banked_s": 5.0 if "-on-" in name else 50.0,
         "idle_worker_s": blocked / 4,
         "imbalance_s": 0.0 if "-on-" in name else 40.0,
         "gas_wait_s": 10.0,
@@ -82,6 +83,7 @@ def test_the_report_puts_the_copilots_jobs_on_next_to_off(
     }
     assert terran["workers_300"]["verdict"] == "better"  # 31 vs 29
     assert terran["army_idle_production_s"]["verdict"] == "same"
+    assert terran["player_idle_banked_s"]["verdict"] == "better"
     assert terran["imbalance_s"]["verdict"] == "better"
     assert terran["copilot_commands"]["verdict"] == "-"  # counted, not judged
     assert terran["player_actions"] == {

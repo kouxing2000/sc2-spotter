@@ -691,3 +691,85 @@ def test_a_zerg_float_hatchery_stays_home_when_the_build_never_expands(
     assert not floats(["SPAWNINGPOOL", "HATCHERY", "QUEEN"])  # takes bases: the next one
     assert not floats([])  # no build: as the coach, a new base
     assert {name for name, _ in made} == {"HATCHERY"}
+
+
+def idle_coach() -> Any:
+    from types import SimpleNamespace
+
+    def row(techlab: bool = False, requires: str | None = None) -> Any:
+        return SimpleNamespace(techlab=techlab, requires=requires)
+
+    trains = {
+        "BARRACKS": {"MARINE": row(), "MARAUDER": row(techlab=True)},
+        "LARVA": {"DRONE": row(), "OVERLORD": row(), "ZERGLING": row(requires="SPAWNINGPOOL")},
+    }
+    costs = {"MARINE": (50, 0), "MARAUDER": (100, 25), "DRONE": (50, 0), "OVERLORD": (100, 0)}
+    costs["ZERGLING"] = (50, 0)
+    supply = {"MARINE": 1.0, "MARAUDER": 2.0, "DRONE": 1.0, "OVERLORD": 0.0, "ZERGLING": 1.0}
+    facts = SimpleNamespace(costs=costs, supply=supply)
+    return SimpleNamespace(trains=trains, facts=facts, _is_idle=lambda u: not u.orders)
+
+
+def test_idle_production_needs_the_money_for_its_cheapest_unit() -> None:
+    """2026-11-26, the Zerg session: larva piling up with no money counted as idle production,
+    and the copilot's injects made more of it (238 vs 60 s a 10 minutes; with 500 banked,
+    21 vs 96). Idle now means: could make an army unit now."""
+    from types import SimpleNamespace
+
+    from scenarios.simtest import can_make
+
+    coach = idle_coach()
+
+    def bot(minerals: int, gas: int = 0, supply_left: float = 5) -> Any:
+        return SimpleNamespace(minerals=minerals, vespene=gas, supply_left=supply_left)
+
+    assert not can_make(bot(40), coach, "BARRACKS", None, set())
+    assert can_make(bot(50), coach, "BARRACKS", None, set())
+    assert not can_make(bot(500, supply_left=0), coach, "BARRACKS", None, set())  # blocked
+    marauder_only = SimpleNamespace(
+        trains={"BARRACKS": {"MARAUDER": coach.trains["BARRACKS"]["MARAUDER"]}}, facts=coach.facts
+    )
+    assert not can_make(bot(500, 100), marauder_only, "BARRACKS", None, set())  # no tech lab
+    assert can_make(bot(500, 100), marauder_only, "BARRACKS", "TECHLAB", set())
+    # larva: an army unit only (a drone is auto_worker's, an overlord auto_supply's)
+    assert not can_make(bot(500), coach, "LARVA", None, {"HATCHERY"})  # no pool yet
+    assert can_make(bot(500), coach, "LARVA", None, {"HATCHERY", "SPAWNINGPOOL"})
+    assert not can_make(bot(30), coach, "LARVA", None, {"HATCHERY", "SPAWNINGPOOL"})
+
+
+def test_a_lair_is_not_auto_workers_idle_townhall(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the race's worker_trainers: Zerg has none (drones come from larva), so an idle
+    lair or hive is no auto_worker job now that LarvaDrones has a worker_count."""
+    from types import SimpleNamespace
+
+    from scenarios import simtest
+    from scenarios.simtest import SimPlayer
+
+    monkeypatch.setattr(simtest, "raw_orders", lambda unit: unit.orders)
+
+    def hall(name: str) -> Any:
+        return SimpleNamespace(type_id=SimpleNamespace(name=name), orders=[], is_flying=False)
+
+    def idle_halls(race: str, trainers: frozenset[str], halls: list[str]) -> list[tuple[str, str]]:
+        player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+        worker = SimpleNamespace(target=lambda snap: 20, worker_count=lambda snap: 12)
+        copilot = SimpleNamespace(
+            coach=idle_coach(),
+            race=SimpleNamespace(name=race, worker_trainers=trainers),
+            behaviors={"auto_worker": worker},
+            switches=SimpleNamespace(mode=lambda name: "auto"),
+        )
+        bot: Any = SimpleNamespace(
+            copilot=copilot,
+            structures=SimpleNamespace(ready=[]),
+            larva=[],
+            supply_left=4,
+            minerals=100,
+            vespene=0,
+            townhalls=SimpleNamespace(ready=[hall(n) for n in halls]),
+        )
+        return player._idle_buildings(bot, SimpleNamespace(own={}))
+
+    assert idle_halls("zerg", frozenset(), ["HATCHERY", "LAIR", "HIVE"]) == []
+    cc = frozenset({"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"})
+    assert idle_halls("terran", cc, ["ORBITALCOMMAND"]) == [("ORBITALCOMMAND", "auto_worker")]
