@@ -4,95 +4,175 @@
 # A simtest gets --strict (any mark fails it). Spikes are in no suite (they take no game lock):
 # run S1 and S7 after an SC2 patch or on a new machine, S3 by hand, S6 after voice or hotkey work,
 # S8 (teams; it takes a game slot) when there is a team map.
+# `covers:` under each item: the behavior and assist ids it exercises (copilot/assists.py's
+# catalog), sub-features with a switch of their own as <id>.<feature>, or a tag (simtest, load,
+# takeback...). tests/test_suite_covers.py fails when an id in the code is in no lean item's
+# list, or a name here is none of those (docs/agent-harness.md #4).
 lean:
   about: before a merge, about 10 minutes, every behavior at least once
   streams:
     - - logcheck: scenario logcheck
+        covers: [logging, idle_worker]
       - coach: scenario coach
+        covers: [coach]
       - cocontrol: scenario cocontrol
+        covers: [auto_repair, takeback]
       - macro: scenario macro
+        covers: [idle_worker, auto_supply, auto_worker, auto_repair]
       - drain-terran: scenario drain --race terran
+        covers: [idle_worker, idle_worker.balance, auto_worker, coach]
       - storm: scenario storm
+        covers: [effect_dodge]
       - banelings: scenario banelings --compare --trials 3
+        covers: [baneling_split]
       - lowhp: scenario lowhp
+        covers: [low_hp_retreat]
       - join: scenario join
+        covers: [auto_join]
       - group: scenario group
+        covers: [auto_group, auto_group.group2]
       - kite_amove: scenario kite_amove
+        covers: [kite, unseen_fire, auto_join]
       - blink: scenario blink
+        covers: [blink_back]
       - zerg_cocontrol: scenario zerg_cocontrol
+        covers: [auto_inject, takeback]
       - protoss_shield: scenario protoss_shield
+        covers: [auto_shield]
       - protoss_repower: scenario protoss_repower
+        covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
+        covers: [auto_supply, auto_supply.pylon_placement]
       - sim-t-tvz211: simtest --race terran --build tvz211 --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 49 --profile sloppy
+        covers: [simtest, auto_supply, auto_worker, auto_gas, idle_worker, coach, auto_repair]
     - - coach_steps: scenario coach_steps
+        covers: [coach]
       - gas_plan-zerg: scenario gas_plan --race zerg
+        covers: [auto_gas, auto_gas.plan]
       - zerg_money: scenario zerg_money
+        covers: [auto_supply, auto_supply.money_hold, coach]
       - protoss_macro: scenario protoss_macro
+        covers: [idle_worker, auto_supply, auto_worker, auto_chrono, coach]
       - protoss_build: scenario protoss_build
+        covers: [load, auto_supply, auto_worker, idle_worker, auto_chrono, coach]
       - zerg_build: scenario zerg_build
+        covers: [load, auto_supply, auto_worker, idle_worker, auto_inject, coach]
       - zerg_queens: scenario zerg_queens
+        covers: [auto_queens, auto_inject, auto_creep]
       - zerg_macro: scenario zerg_macro
+        covers: [auto_worker, auto_supply, idle_worker, auto_inject]
       - zerg_larva: scenario zerg_larva
+        covers: [auto_supply, coach]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+        covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
 
 nightly:
   about: the lean suite, the other scenarios and the 27 builds' simtests, about 41 minutes
   include: lean
   streams:
     - - gas: scenario gas
+        covers: [auto_gas]
       - gas_plan-terran: scenario gas_plan --race terran
+        covers: [auto_gas, auto_gas.plan]
       - money: scenario money
+        covers: [auto_supply, auto_supply.money_hold]
       - expand: scenario expand
+        covers: [idle_worker, idle_worker.balance]
       - zerg_lowhp: scenario zerg_lowhp
+        covers: [low_hp_retreat]
       - zerg_group: scenario zerg_group
+        covers: [auto_group]
       - auto-terran: autotest --race terran --vs zerg --fast
+        covers: [autotest]
       - r3-terran-211: simtest --race terran --build 211 --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 42
+        covers: [simtest]
       - r3-terran-hellbanshee: simtest --race terran --build hellbanshee --vs zerg --difficulty Medium --ai-build Macro --map Simple96 --seed 44
+        covers: [simtest]
       - r3-terran-tvpstd: simtest --race terran --build tvpstd --vs protoss --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 46
+        covers: [simtest]
       - r3-terran-tvtstd: simtest --race terran --build tvtstd --vs terran --difficulty Medium --ai-build Timing --map Simple96 --seed 48
+        covers: [simtest]
       - r3-protoss-3gateblink: simtest --race protoss --build 3gateblink --vs terran --difficulty Medium --ai-build Macro --map Simple96 --seed 50 --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+        covers: [simtest, remind]
       - r3-protoss-blink: simtest --race protoss --build blink --vs protoss --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 52
+        covers: [simtest]
       - r3-protoss-chargearchon: simtest --race protoss --build chargearchon --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 54
+        covers: [simtest]
       - r3-protoss-robo: simtest --race protoss --build robo --vs terran --difficulty Medium --ai-build Macro --map Simple96 --seed 56
+        covers: [simtest]
       - r3-protoss-stargate: simtest --race protoss --build stargate --vs zerg --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 58
+        covers: [simtest]
       - r3-zerg-pool: simtest --race zerg --build pool --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 60
+        covers: [simtest]
       - r3-zerg-zvp2base: simtest --race zerg --build zvp2base --vs protoss --difficulty Medium --ai-build Macro --map Simple96 --seed 62
+        covers: [simtest]
       - r3-zerg-zvtbane: simtest --race zerg --build zvtbane --vs terran --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 64 --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+        covers: [simtest, remind]
       - r3-zerg-zvzmuta: simtest --race zerg --build zvzmuta --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 66
+        covers: [simtest]
     - - kite: scenario kite --compare
+        covers: [kite]
       - mineout_moves: scenario mineout_moves
+        covers: [idle_worker, idle_worker.balance, auto_worker]
       - drain-protoss: scenario drain --race protoss
+        covers: [idle_worker, idle_worker.balance, auto_worker, coach]
       - drain-zerg: scenario drain --race zerg
+        covers: [idle_worker, idle_worker.balance, auto_worker, coach]
       - protoss_cocontrol: scenario protoss_cocontrol
+        covers: [auto_supply, takeback]
       - zerg_tell: scenario zerg_tell
+        covers: [auto_queens, coach]
       - auto-protoss: autotest --race protoss --vs zerg --fast
+        covers: [autotest]
       - auto-zerg: autotest --race zerg --vs terran --fast
+        covers: [autotest]
       - r3-terran-111: simtest --race terran --build 111 --vs protoss --difficulty Medium --ai-build Rush --map Simple128 --seed 41 --profile sloppy
+        covers: [simtest]
       - r3-terran-3rax: simtest --race terran --build 3rax --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 43 --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+        covers: [simtest, remind]
       - r3-terran-minedrop: simtest --race terran --build minedrop --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 45 --profile sloppy
+        covers: [simtest]
       - r3-terran-tvt211: simtest --race terran --build tvt211 --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 47
+        covers: [simtest]
       - r3-protoss-3gatestalker: simtest --race protoss --build 3gatestalker --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 51
+        covers: [simtest]
       - r3-protoss-blinkcolossus: simtest --race protoss --build blinkcolossus --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 53 --profile sloppy
+        covers: [simtest]
       - r3-protoss-oracleblink: simtest --race protoss --build oracleblink --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 55
+        covers: [simtest]
       - r3-zerg-hgp: simtest --race zerg --build hgp --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 59
+        covers: [simtest]
       - r3-zerg-roach: simtest --race zerg --build roach --vs protoss --difficulty Hard --ai-build Power --map Simple128 --seed 61 --profile sloppy
+        covers: [simtest]
       - r3-zerg-zvpmacro: simtest --race zerg --build zvpmacro --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 63
+        covers: [simtest]
       - r3-zerg-zvtroach: simtest --race zerg --build zvtroach --vs terran --difficulty Medium --ai-build Rush --map Simple128 --seed 65 --profile sloppy
+        covers: [simtest]
       - r3-zerg-zvzstd: simtest --race zerg --build zvzstd --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 67
+        covers: [simtest]
 
 investigate:
   about: measurements, not regressions; when a question needs them or after an SC2 patch
   streams:
     - - mineout: scenario mineout
+        covers: [idle_worker]
       - drone_count: scenario drone_count
+        covers: [auto_worker]
       - zerg_morphs: scenario zerg_morphs
+        covers: [rule3]
       - protoss_pylons-compare: scenario protoss_pylons --compare
+        covers: [auto_supply.pylon_placement]
       - zerg_larva-compare: scenario zerg_larva --compare
+        covers: [auto_supply]
       - drain-compare: scenario drain --race terran --compare
+        covers: [idle_worker, idle_worker.balance]
 
 realtime:
   about: realtime autotests (they take the whole machine); weekly or after an SC2 patch
   streams:
     - - rt-terran: autotest --race terran --vs zerg
+        covers: [autotest, realtime]
       - rt-protoss: autotest --race protoss --vs zerg
+        covers: [autotest, realtime]
       - rt-zerg: autotest --race zerg --vs terran
+        covers: [autotest, realtime]

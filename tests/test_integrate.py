@@ -1,0 +1,180 @@
+"""`copilot integrate` (scenarios/integrate.py; docs/agent-harness.md #2) on a throwaway git repo
+in tmp_path: a clean merge, a conflict, --apply, a tree mismatch. The checks are tiny Python
+commands, never ruff/pytest/the suite, so nothing here starts SC2."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from scenarios.integrate import Check, apply_merges, integrate, table, tree_of
+
+OK = [Check("ruff", (sys.executable, "-c", "print('all fine')"))]
+FAIL = [
+    Check("pytest", (sys.executable, "-c", "import sys; print('1 failed: test_x'); sys.exit(1)"))
+]
+
+
+def g(repo: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def commit(repo: Path, branch: str, files: dict[str, str], from_: str = "try-all") -> None:
+    g(repo, "checkout", "-q", "-b", branch, from_)
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    g(repo, "add", "-A")
+    g(repo, "commit", "-q", "-m", f"{branch}: {', '.join(files)}")
+    g(repo, "checkout", "-q", "try-all")
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Built once (about 25 git calls, 3-4 s on Windows); each test gets a copy (`repo`)."""
+    r = tmp_path_factory.mktemp("template") / "repo"
+    r.mkdir()
+    g(r, "init", "-q", "-b", "try-all")
+    for key, value in (
+        ("user.name", "test"),
+        ("user.email", "test@example.invalid"),
+        ("core.autocrlf", "false"),
+    ):
+        g(r, "config", key, value)
+    (r / ".gitattributes").write_text("docs/progress.md merge=union\n", encoding="utf-8")
+    (r / "docs").mkdir()
+    (r / "docs" / "progress.md").write_text("# progress\n", encoding="utf-8")
+    (r / "base.txt").write_text("base\n", encoding="utf-8")
+    g(r, "add", "-A")
+    g(r, "commit", "-q", "-m", "base")
+    progress = "# progress\n"
+    commit(r, "a", {"a.txt": "a\n", "docs/progress.md": progress + "## a\n"})
+    commit(r, "b", {"b.txt": "b\n", "docs/progress.md": progress + "## b\n"})
+    commit(r, "clash", {"base.txt": "clash\n"})
+    commit(r, "edit", {"base.txt": "edit\n"})
+    return r
+
+
+@pytest.fixture
+def repo(template: Path, tmp_path: Path) -> Path:
+    """A fresh copy of the template repo: try-all, and branches a, b (both add to progress.md),
+    clash and edit (both change base.txt)."""
+    return Path(shutil.copytree(template, tmp_path / "repo"))
+
+
+def run(repo: Path, tmp_path: Path, branches: list[str], **kw: object):  # type: ignore[no-untyped-def]
+    kw.setdefault("checks", OK)
+    return integrate(
+        branches,
+        "try-all",
+        repo=repo,
+        temp_root=tmp_path / "temp",
+        logs_root=tmp_path / "logs",
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+def test_a_clean_merge_is_checked_in_a_temporary_worktree_then_removed(
+    repo: Path, tmp_path: Path
+) -> None:
+    head = g(repo, "rev-parse", "HEAD")
+    report = run(repo, tmp_path, ["a", "b"])
+    assert report.ok and not report.applied
+    assert [s.name for s in report.steps] == ["merge", "ruff", "cleanup"]
+    assert report.tree and len(report.tree) == 40
+    assert not Path(report.worktree).exists()  # removed at the end
+    assert g(repo, "rev-parse", "HEAD") == head  # this checkout untouched without --apply
+    ruff_log = Path(report.steps[1].log).read_text(encoding="utf-8")
+    assert "all fine" in ruff_log and "exit 0" in ruff_log  # the whole output, kept
+    assert "tested tree: " + report.tree in table(report)
+
+
+def test_apply_makes_the_same_merges_here_and_the_tree_is_the_tested_one(
+    repo: Path, tmp_path: Path
+) -> None:
+    head = g(repo, "rev-parse", "HEAD")
+    report = run(repo, tmp_path, ["a", "b"], apply=True)
+    assert report.ok and report.applied
+    log = g(repo, "log", "--format=%s", f"{head}..HEAD", "--first-parent")
+    assert log.splitlines() == ["Merge b into try-all", "Merge a into try-all"]
+    assert tree_of(repo) == report.tree
+    progress = (repo / "docs" / "progress.md").read_text(encoding="utf-8")
+    assert "## a" in progress and "## b" in progress  # merge=union kept both sides
+    assert g(repo, "rev-list", "--count", "--merges", f"{head}..HEAD") == "2"  # --no-ff
+
+
+def test_a_conflict_stops_names_the_files_and_leaves_the_worktree(
+    repo: Path, tmp_path: Path
+) -> None:
+    head = g(repo, "rev-parse", "HEAD")
+    report = run(repo, tmp_path, ["clash", "edit"], apply=True)
+    merge = report.steps[0]
+    assert merge.result == "conflict" and "base.txt" in merge.detail and not report.ok
+    assert [s.name for s in report.steps] == ["merge", "cleanup"]  # no checks, no apply
+    assert Path(report.worktree).exists()  # left for a look
+    assert g(repo, "rev-parse", "HEAD") == head
+    g(repo, "worktree", "remove", "--force", report.worktree)
+
+
+def test_a_failing_check_is_not_applied(repo: Path, tmp_path: Path) -> None:
+    head = g(repo, "rev-parse", "HEAD")
+    report = run(repo, tmp_path, ["a"], checks=FAIL, apply=True)
+    assert not report.ok and not report.applied
+    assert [(s.name, s.result) for s in report.steps[1:3]] == [
+        ("pytest", "FAIL"),
+        ("apply", "skipped"),
+    ]
+    assert "1 failed: test_x" in Path(report.steps[1].log).read_text(encoding="utf-8")
+    assert g(repo, "rev-parse", "HEAD") == head
+
+
+def test_apply_is_refused_off_the_base_or_with_changes(repo: Path, tmp_path: Path) -> None:
+    log = tmp_path / "apply.log"
+    g(repo, "checkout", "-q", "a")
+    step = apply_merges(repo, "try-all", ["b"], "0" * 40, log)
+    assert step.result == "refused" and "'a'" in step.detail
+    g(repo, "checkout", "-q", "try-all")
+    (repo / "base.txt").write_text("changed\n", encoding="utf-8")
+    step = apply_merges(repo, "try-all", ["b"], "0" * 40, log)
+    assert step.result == "refused" and "changes" in step.detail
+
+
+def test_a_tree_that_is_not_the_tested_one_is_undone(repo: Path, tmp_path: Path) -> None:
+    """A branch moved between the test and the apply: only this command's commits go."""
+    head = g(repo, "rev-parse", "HEAD")
+    step = apply_merges(repo, "try-all", ["a", "b"], "0" * 40, tmp_path / "apply.log")
+    assert step.result == "mismatch" and "undone" in step.detail
+    assert g(repo, "rev-parse", "HEAD") == head and not g(repo, "status", "--porcelain")
+
+
+def test_a_conflict_while_applying_is_undone(repo: Path, tmp_path: Path) -> None:
+    head = g(repo, "rev-parse", "HEAD")
+    step = apply_merges(repo, "try-all", ["clash", "edit"], "0" * 40, tmp_path / "apply.log")
+    assert step.result == "conflict" and "base.txt" in step.detail
+    assert g(repo, "rev-parse", "HEAD") == head and not g(repo, "status", "--porcelain")
+
+
+def test_never_master_and_no_unknown_branches(repo: Path, tmp_path: Path) -> None:
+    g(repo, "branch", "master")
+    report = integrate(["a"], "master", repo=repo, checks=OK, logs_root=tmp_path / "logs")
+    assert report.steps[0].result == "refused" and not report.worktree
+    report = run(repo, tmp_path, ["a", "no-such-branch"])
+    assert report.steps[0].result == "refused" and "no-such-branch" in report.steps[0].detail
+
+
+def test_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    import scenarios.integrate as integrate_module
+    from copilot.main import main
+
+    seen: list[tuple[object, ...]] = []
+    monkeypatch.setattr(integrate_module, "run", lambda *a: seen.append(a) or 0)
+    assert main(["integrate", "x", "y", "--suite", "none", "--apply"]) == 0
+    assert seen == [(["x", "y"], "try-all", "none", None, True, False)]
+    assert main(["integrate", "z", "--base", "next", "--only", "macro,kite_amove", "--keep"]) == 0
+    assert seen[-1] == (["z"], "next", "lean", "macro,kite_amove", False, True)
