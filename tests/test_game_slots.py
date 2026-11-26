@@ -22,11 +22,10 @@ def slots() -> tuple[Path, Path]:
 
 
 def old_record(path: Path, owner: str) -> None:
-    """A lock file as an older game_lock.py writes it (no "exclusive" field)."""
-    path.write_text(
-        json.dumps({"owner": owner, "pid": 1, "since": "2026-11-24 01:00:00", "token": "old"}),
-        encoding="utf-8",
-    )
+    """A lock file as an older game_lock.py writes it (no "exclusive" field, no pid_started),
+    held by a running process (this one: a pid that is gone is stale at once)."""
+    record = {"owner": owner, "pid": os.getpid(), "since": "2026-11-24 01:00:00", "token": "old"}
+    path.write_text(json.dumps(record), encoding="utf-8")
 
 
 def test_slot_one_is_the_old_file_and_slot_two_is_next_to_it(private_game_lock: Path) -> None:

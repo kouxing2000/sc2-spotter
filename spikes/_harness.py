@@ -25,6 +25,7 @@ from sc2.main import run_game
 from sc2.player import Bot, Computer, Human
 
 from copilot.game_lock import EXIT_BUSY, GameLockHeld, game_lock
+from copilot.no_sc2 import refuse_if_set
 from copilot.preflight import EXIT_PREFLIGHT_FAILED, require
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -237,6 +238,7 @@ def run_spike(
         if problem:
             print(f"Preflight for {bot.spike_id} failed:\n  {problem}", flush=True)
             return EXIT_PREFLIGHT_FAILED
+    refuse_if_set(f"spike {bot.spike_id}")  # a test run (copilot/no_sc2.py)
 
     run_dir = _new_run_dir(bot.spike_id)
     bot.log = EventLog(run_dir / "events.jsonl")

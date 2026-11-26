@@ -4346,3 +4346,44 @@ Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"、"start 2 v2 is fine"，这次
   - `tests/test_macro.py` 改了 1 个（auto_repair 在 40 块钱时继续修）。
   - `tests/fakes.py` 的 `snapshot` 多了 `allies`。
 - ruff、mypy 通过；pytest 1393 个，46 秒。
+
+## 测试不能再启动 SC2，死掉的进程不再占着游戏位（2026-11-25，Phase 1 会话）
+
+出了什么事：
+- 合并 2v2 以后跑 pytest，开局窗口会话新加的 GUI 测试调了 `window.start()`，起了一个真的子进程 `python -m copilot.main play --mode 2v2 ...`。17:03 开了一局 realtime 的游戏，没人玩，占着两个游戏位。
+- conftest 的 NO_SC2 保护只在 pytest 这个进程里有效，管不到子进程。
+- 主会话把子进程（pid 8516）停掉以后，两个锁文件还在，记的是那个死了的 pid，要等 STALE_S（30 分钟）才会过期，只好手动删掉。
+- Steven："这种没有意义的测试就早点清掉啊，为什么要保留这种测试啊？"、"我们 Harness 里面有没有关于这些的啊？"。那个测试由开局窗口会话去改，这里改测试框架。
+
+**1. 测试起的任何进程都不能启动 SC2**（`copilot/no_sc2.py`）
+- `tests/conftest.py` 在整个 pytest 会话里设 `SC2_COPILOT_NO_SC2=1`，子进程会继承。
+- 设了这个变量，这些地方都会拒绝，打印原因，以退出码 3 结束（和 preflight 的 NOT READY 一样：环境不允许，什么都没开）：
+  - `main.py` 拿游戏锁之前（play、autotest、simtest、scenario）。这一层最要紧：`play` 是独占的，会先拿下机器上真的两个游戏位，然后才轮到 runner。第一版只在 runner 里拦，子进程的测试就碰到了别的会话正在用的真锁，退出码是 4。
+  - runner 本身；
+  - spike 的 harness；
+  - `copilot suite`。
+- 在 pytest 进程里面，conftest 原来的两层保护照旧：私有的锁文件，以及 burnysc2 的 run_game / SC2Process 一调就让测试失败。很多测试是用假的 runner 调 `main()` 的，所以 conftest 在进程里设了 `no_sc2.in_process_guard`，只有子进程才看这个变量。这样不用改其他会话的 30 多个测试。
+- 测试（`tests/test_no_sc2.py`）：
+  - 会话里设了这个变量；
+  - 当成子进程时，runner 在建运行文件夹和拿游戏位之前就拒绝；harness 和 suite 拒绝；play、autotest、scenario 在拿锁之前拒绝（把 `acquire_slots` 换成一调就失败的）；
+  - 在进程里，原来的保护照样让测试失败；
+  - 新的 slow 测试：真的起一个子进程 `python -m copilot.main play --mode 2v2 --vs zerg`，它以退出码 3 结束，输出里有拒绝的原因（没有 SC2 的机器上是 preflight 的 NOT READY），也没有新的运行文件夹。
+- 手动试过：`SC2_COPILOT_NO_SC2=1` 下 `copilot play`、`copilot spike s1`、`copilot suite lean --only storm` 都以退出码 3 结束。
+
+**2. 主人进程已经死了的游戏位马上过期**（`copilot/game_lock.py`）
+- 锁记录多了 `pid_started`：主人进程的启动时间，Windows 上是 GetProcessTimes 给的创建时间。
+- 拿锁时，如果记录里的 pid 已经不在了，这个位立刻算过期，马上接手。判断用 ctypes 调 `OpenProcess` 加 `GetExitCodeProcess`，返回 87 就是没有这个进程，不需要新的依赖。
+- pid 被重用的情况：pid 还在，但启动时间和记录的不一样，也算主人不在了。
+- 判断不了的时候（没有权限，比如 System 进程；旧代码写的记录里没有 pid），照旧按 30 分钟没更新来判断。macOS 上用 `os.kill(pid, 0)`，没有启动时间。
+- 单测：
+  - 本进程活着，有启动时间；刚退出的子进程是死的；
+  - 我们自己的记录里有启动时间；
+  - 刚 touch 过、但 pid 已经死了的位马上被接手；
+  - 同一个 pid、启动时间不同，被接手；启动时间相同，算有人占着；
+  - 判断不了的时候，新的位算占着，旧的位被接手；
+  - 没有 pid 的记录不算主人已死。
+  - `tests/test_game_slots.py` 里模拟旧记录用的 pid 从 1 改成了本进程（Windows 上没有 1 号进程，现在会被判成死的）。
+
+**3. 想过但没改：`play` 不受 3 分钟限制**
+- 这是故意的，有人在玩的局不限时间，所以那一局没人玩的游戏会一直开下去。
+- 现在测试起的进程到不了开游戏那一步，那种情况不会再从测试里出来，所以没有给 `play` 加时间限制。

@@ -24,6 +24,7 @@ from copilot import wall_limit
 from copilot.bot import CopilotBot, ScenarioHooks
 from copilot.config import REPO_ROOT, Config, dump_yaml
 from copilot.game_lock import game_lock
+from copilot.no_sc2 import refuse_if_set
 from copilot.preflight import require
 from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.runlog import RUN_LOG
@@ -129,6 +130,7 @@ def run_copilot_game(
     if problem is not None:
         print(f"[copilot] {problem}; not started", flush=True)
         raise SystemExit(EXIT_CONFIG_ERROR)
+    refuse_if_set("the game")  # a test run, child processes too (copilot/no_sc2.py)
     console_safe()
     # GameLockHeld: no game slot free on this machine; SC2 is not started. A person's game or
     # a realtime one (it measures step time) runs alone; unattended fast tests share slots.

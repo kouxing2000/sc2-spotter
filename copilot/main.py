@@ -353,6 +353,9 @@ def _cmd_suite(args: argparse.Namespace) -> int:
         names = ", ".join(i.name for s in chosen.streams for i in s)
         print(f"[suite] {args.name} has no item {unknown or args.only!r}; it has: {names}")
         return EXIT_CONFIG_ERROR
+    from copilot.no_sc2 import refuse_if_set
+
+    refuse_if_set(f"suite {args.name}")  # its items would each refuse anyway (no_sc2.py)
     return run_suite(chosen, only=only)
 
 
@@ -627,10 +630,14 @@ def exclusive_run(args: argparse.Namespace) -> bool:
 
 def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
     """A game slot on this machine (copilot/game_lock.py), held for the whole command, so a
-    scenario's several games run back to back in it; busy: EXIT_BUSY, SC2 not started."""
+    scenario's several games run back to back in it; busy: EXIT_BUSY, SC2 not started. In a
+    test run (SC2_COPILOT_NO_SC2, copilot/no_sc2.py) nothing is taken: a child `copilot play`
+    a test spawned would otherwise hold the machine's real slots before the runner refused."""
     from copilot.config import load_config
     from copilot.game_lock import DEFAULT_SLOTS, EXIT_BUSY, GameLockHeld, game_lock
+    from copilot.no_sc2 import refuse_if_set
 
+    refuse_if_set(f"copilot {args.command}")
     try:
         slots = load_config(getattr(args, "config", None)).limits.game_slots
     except Exception:  # a broken config: the command itself reports it
