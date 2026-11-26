@@ -108,6 +108,7 @@ class Results:
     marks: list[dict[str, Any]] = field(default_factory=list)  # the detectors' marks
     # the player's own production idle while banked (counted, not marked: idle_banked)
     player_idle_banked_s: float = 0.0
+    player_blocked_s: float = 0.0  # supply blocked while the player builds the supply
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -160,7 +161,8 @@ class SimPlayer:
         tracker = coach.tracker
         self._steps = tracker.order.steps if tracker is not None else ()
         r.build = tracker.order.key if tracker is not None else None
-        self.detectors = Detectors(self.sim.detectors, race.name, r.build)  # the curve
+        factor = self.profile.benchmark_factor  # the profile's share of the curve
+        self.detectors = Detectors(self.sim.detectors, race.name, r.build, factor)
         r.modes = dict(bot.copilot.switches.modes())
         r.not_played = sorted(
             m for m, mode in r.modes.items() if m not in DUTIES and mode != "auto"
@@ -674,6 +676,7 @@ class SimPlayer:
             supply_cap=bot.supply_cap,
             minerals=bot.minerals,
             supply_used=bot.supply_used,
+            supply_auto=self.mode(bot, "auto_supply") == "auto",
             workers=int(bot.supply_workers),
             army_supply=float(bot.supply_army),
             idle=idle,
@@ -807,6 +810,7 @@ class SimPlayer:
         r = self.results
         r.end_s = round(t, 1)
         r.player_idle_banked_s = round(self.detectors.player_idle_s, 1)
+        r.player_blocked_s = round(self.detectors.player_blocked_s, 1)
         r.actions = self.hands.actions if self.hands else 0
         r.apm = round(r.actions / max(1.0, t / 60.0), 1)
 

@@ -29,6 +29,7 @@ profiles:
     grab_leased_per_min: 1.0
     ignore_reminder: 0.4
     ignore_s: [10.0, 25.0]
+    benchmark_factor: 0.85  # the benchmark curves times this: 24 workers at 5:00, not 28
 
 army:                       # scenarios/sim_army.py (step 3: the player fights, 2026-11-25)
   every_s: 5.0              # looks at the army this often

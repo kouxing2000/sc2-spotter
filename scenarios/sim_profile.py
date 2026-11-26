@@ -34,6 +34,9 @@ class Profile(_Strict):
     grab_leased_per_min: float = Field(default=0.0, ge=0.0)
     ignore_reminder: float = Field(default=0.0, ge=0.0, le=1.0)
     ignore_s: tuple[float, float] = (10.0, 20.0)
+    # the benchmark curves (detectors.benchmarks) times this, rounded up: a sloppy player is
+    # slower by design, a stalled one still far under (2026-11-25, the lean gate)
+    benchmark_factor: float = Field(default=1.0, gt=0.0, le=1.0)
 
     @model_validator(mode="after")
     def _ranges(self) -> Profile:

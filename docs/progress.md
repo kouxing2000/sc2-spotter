@@ -4612,3 +4612,37 @@ Steven 看了 2v2 输掉的几局："我觉得如果我们 2V2 加上了 Copilot
   - `tests/test_suite.py` 改了 1 个、新加 1 个（`strict: false` 的套件和 value 套件）；
   - `tests/test_autotest.py` 1 个（团队模式只判副驾做的事）。
 - ruff、mypy 通过；pytest 1419 个，47 秒。
+
+## lean 要能当闸门：红了就是真有问题（2026-11-25，Phase 1 会话）
+
+主会话：lean 里的 `sim-p-sentryblink`（sloppy 加 remind）现在会因为 `below_benchmark`（5:00 26 个农民）和 remind 模式下 70 上限的卡人口变红。这两样都是模拟玩家自己慢，不是副驾的问题。门槛要么按 profile 来，要么把这项换成 careful；但不能放松到一局停摆的游戏又能过。
+
+**改了两处，都照着检测器原来的做法**
+-  只在补给是副驾的活（auto_supply 是 auto）时才标记。
+  - 玩家自己补的时候（remind、off），卡住的时间记为 `player_blocked_s`，不标记。这和 `idle_banked` 对玩家自己的生产闲置是一样的处理。
+  - 副驾在 remind 模式下的活是那句提醒，提醒来晚了照样由 `reminder_missing` 标记。
+  - 观测多了 `supply_auto`；不知道的时候和以前一样标记。
+- 基准曲线乘上 profile 的 `benchmark_factor`，向上取整：careful 是 1.0，sloppy 是 0.85，所以 sloppy 在 5:00 要 24 个农民，不是 28。
+  - 一局停摆的游戏还是远远不够：以前那局空的游戏，12 个农民 < 24。
+  - `player_stalled` 也照旧会把它标出来。
+- lean 的这一项留在 sloppy 加 remind：它是 lean 里唯一测“玩家自己做运营、副驾只提醒”的一项。
+- 单测（`tests/test_simtest.py`）2 个：
+  - 补给是谁的活，决定标不标；
+  - 曲线按 profile 缩放，但 12 个农民还是不过。
+
+**重跑**（`runs/suite-nightly-20261125-191411/`，都是 strict）
+
+| 局 | 结果 | 部队人口最高 | 8:00 农民 |
+| --- | --- | --- | --- |
+| sim-p-sentryblink（lean） | PASS | 48 | 42 |
+| sim-t-tvz211（lean） | PASS | 60 | 50 |
+| r3-terran-tvpstd | PASS（以前 6:00 时部队人口 11） | 52 | 36 |
+| r3-zerg-zvtbane | FAIL：3:35 没有 worker_idle 那句；5:00 31 个工蜂（要 32） | 41 | 41 |
+
+- tvpstd 部队少，是因为模拟玩家一存钱就不出兵，第二部分已经改成花到下一步的价钱为止。
+- zvtbane 的 `player_stalled`（7:14 人口 73、存着 2320）这次没有了：模拟玩家现在会一直花钱。还剩的两个标记里，那句提醒是虫族的（已经交给虫族会话）；差 1 个工蜂这项是 careful 加 remind，门槛不变。
+
+**检查**
+- ruff、mypy 通过；pytest 1448 个，61 秒。
+- 这一版接在 try-all 5510462 后面，把第二部分（原来的 0bb9c34）rebase 过来了，新的是 0ca0828。
+- rebase 时和 try-all 里新加的 suite `covers` 有冲突：`parse_item` 两边合在一起；value 套件的每一项都加上了 `covers: [simtest]`，这样 `tests/test_suite_covers.py` 能过。
