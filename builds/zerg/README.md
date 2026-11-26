@@ -15,6 +15,12 @@ cross-checked against a second source; the local game is 5.0.17, which brought 1
 | `zvzstd` | zerg (default) | SortOf: 15 hatch 17 pool 17 gas, bane nest, roach warren ~3:31, roach ravager |
 | `zvzmuta` | zerg | fast Lair ~2:33, roach warren and spire, 6 roaches 5 mutas, third ~5:03 |
 
+For team games (Steven, 2026-11-25: "when 2 v 2, and small map, should avoid create new base"):
+
+| key | vs | what |
+| --- | --- | --- |
+| `onebase` | any (2v2 on a small map) | 16 pool 17 gas, two queens, roach warren, never a second base: roaches +1 and speed; larva from injects (a HATCHERY step would be an expansion to the coach and the simulated player) |
+
 Examples (the first set, kept):
 
 | key | vs | what |

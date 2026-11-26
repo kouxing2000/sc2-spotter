@@ -4714,3 +4714,11 @@ Steven 看了 2v2 输掉的几局："我觉得如果我们 2V2 加上了 Copilot
 - pytest 1437 个；`suite lean` 的 zerg_queens、zerg_build PASS。
 
 141. **肿瘤只往看得见的地方扩散**（Z34）：设计里点要在军毯上、可放；游戏还要求肿瘤扩散的点在视野里（军毯不给视野，低处看不到高处）。现在 auto_creep 读游戏的视野图，肿瘤的扩散只选看得见的点。女王放的肿瘤照旧。
+
+## 虫族：2v2 小地图的一基地 build（2026-11-25，虫族会话）
+
+- Steven："2V2小地图，怎么还在开二基地呀"。分支快进到 try-all c2eba80。新的 `builds/zerg/onebase.yaml`：早血池、女王、蟑螂，没有 HATCHERY 步。教练：没有 HATCHERY 步的 build，幼虫不够时只说“家里补个孵化场”。
+- 2v2（Flat64_2v2，盟友人族 Medium，对神族 + 人族 Medium，种子 1、2）：onebase 结束时军队 2725、2050，损失 825、1775，一个基地；zvpmacro 2000、400，损失 1800、2475。表在 `docs/races/zerg.md` 的 Z35。pytest 1462 个。
+- `2v2: onebase` 等神族会话的按模式选 build 合进来再加。
+
+142. **2v2 小地图虫族不开分矿**（Z35）：设计的 build 都是 1v1 的；`onebase` 一个基地，幼虫靠注卵。教练对不开分矿的 build 不再说“去分矿”。
