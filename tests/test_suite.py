@@ -49,7 +49,7 @@ def test_the_repo_suites_name_real_scenarios_and_commands() -> None:
                 if item.args[0] == "scenario":
                     assert item.args[1] in SCENARIOS, item
                 if item.args[0] == "simtest":
-                    assert "--strict" in item.args and "--seed" in item.args, item
+                    assert ("--strict" in item.args) == s.strict and "--seed" in item.args, item
     # spikes are in no suite (they take no game lock; README says when to run them)
     assert not any(i.args[0] == "spike" for s in suites.values() for st in s.streams for i in st)
 
@@ -172,3 +172,16 @@ def test_only_with_no_known_item_is_a_config_error(capsys: pytest.CaptureFixture
     assert main(["suite", "nosuch"]) == 2
     assert main(["suite"]) == 0
     assert "lean:" in capsys.readouterr().out
+
+
+def test_a_measurement_suite_is_not_strict(tmp_path: Path) -> None:
+    path = tmp_path / "suites.yaml"
+    path.write_text(
+        "m:\n  strict: false\n  streams:\n    - - a: simtest --seed 1\n", encoding="utf-8"
+    )
+    m = su.load_suites(path)["m"]
+    assert not m.strict and m.streams[0][0].args == ("simtest", "--seed", "1")
+    value = su.load_suites()["value"]
+    assert not value.strict and sum(len(s) for s in value.streams) == 24
+    offs = [i for s in value.streams for i in s if "-off-" in i.name]
+    assert offs and all("all=off" in i.args for i in offs)

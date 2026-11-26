@@ -354,3 +354,34 @@ def test_a_builds_points_go_over_its_races_curve() -> None:
     assert race.workers[300] == 28 and pressure.workers[300] == 20
     assert pressure.workers[180] == race.workers[180] and pressure.army_supply == race.army_supply
     assert curve(shipped, "protoss", "robo") == race
+
+
+def test_a_supply_block_is_marked_only_when_supply_is_the_copilots_job() -> None:
+    """remind or off: the player builds the supply; its block is counted (the copilot's part,
+    the line, is reminder_missing's)."""
+    blocked = [Observation(t=t, supply_left=0, supply_cap=70, supply_auto=False) for t in range(12)]
+    d = detectors(supply_blocked_s=8.0)
+    assert run(d, blocked) == [] and d.player_blocked_s == 11.0
+    auto = [Observation(t=t, supply_left=0, supply_cap=70, supply_auto=True) for t in range(12)]
+    assert run(detectors(supply_blocked_s=8.0), auto) == [
+        ("supply_blocked", "supply blocked 8 s (70 cap)")
+    ]
+    unknown = [Observation(t=t, supply_left=0, supply_cap=70) for t in range(12)]
+    assert run(detectors(supply_blocked_s=8.0), unknown) != []  # as before
+
+
+def test_the_benchmark_scales_with_the_profile_but_a_stall_still_fails() -> None:
+    from scenarios.sim_profile import Benchmark
+
+    cfg = DetectorConfig(min_gap_s=0.0, benchmarks={"protoss": Benchmark(workers={300: 28})})
+
+    def at_five(workers: int, factor: float) -> list[tuple[str, str]]:
+        return run(Detectors(cfg, "protoss", None, factor), [Observation(t=300, workers=workers)])
+
+    assert at_five(24, 0.85) == []  # sloppy: ceil(28 x 0.85) = 24
+    assert at_five(23, 0.85) == [("below_benchmark", "workers 23 at 5:00 (want 24)")]
+    assert at_five(12, 0.85) != []  # the old hollow game: 12 workers all game
+    assert at_five(24, 1.0) == [("below_benchmark", "workers 24 at 5:00 (want 28)")]
+    profiles = load_simtest().profiles
+    assert profiles["careful"].benchmark_factor == 1.0
+    assert profiles["sloppy"].benchmark_factor == 0.85

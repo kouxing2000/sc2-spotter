@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from copilot.config import Config
 
 ON, OFF = "on", "off"
+ALL = "all"  # --assist all=off: every assist off (the copilot does nothing)
 SWITCH = (OFF, ON)
 MICRO, MACRO, GENERAL = "micro", "macro", "general"
 # (id, its key in the config, chat word): the switches that are not behaviors
@@ -108,9 +109,16 @@ class Catalog:
         raise ValueError(f"--assist {name}: no such assist; one of {known}")
 
     def resolve(self, values: Mapping[str, str]) -> dict[str, str]:
-        """{name or chat word: value} -> {id: value}, each value checked (ValueError)."""
+        """{name or chat word: value} -> {id: value}, each value checked (ValueError). `all`
+        sets every assist (only `off`, the one value they all take: the copilot does nothing;
+        2026-11-25, its value measured with it on and off); a later name still changes one."""
         out: dict[str, str] = {}
         for name, value in values.items():
+            if name.strip().lower() == ALL:
+                if value.strip().lower() != OFF:
+                    raise ValueError(f"--assist all={value}: all takes only off")
+                out.update({a.id: OFF for a in self.assists})
+                continue
             a = self.find(name)
             v = value.strip().lower()
             if v not in a.values:

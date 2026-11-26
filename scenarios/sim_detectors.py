@@ -5,7 +5,10 @@ detector's name: auto true). Thresholds: config/simtest.yaml `detectors`. Pure, 
 tested without SC2 (tests/test_simtest.py).
 
   supply_blocked     supply blocked for supply_blocked_s (the first block at opening_cap, Zerg's
-                     14/14 opening, for opening_block_s)
+                     14/14 opening, for opening_block_s), while supply is the copilot's job
+                     (auto_supply on auto). When the player builds the supply (remind, off) a
+                     block is counted (`player_blocked_s`), not marked: the copilot's part is
+                     the line, and reminder_missing marks a late one (2026-11-25, the lean gate)
   idle_banked        a building the copilot should be using (a townhall while auto_worker is on
                      auto and short of its target) idle while idle_banked_minerals are banked,
                      for idle_banked_s; it names the building and the assist. The player's own
@@ -24,8 +27,9 @@ tested without SC2 (tests/test_simtest.py).
   player_stalled     the player does nothing: supply has not grown for stall_s while
                      stall_minerals or more were banked all that time, before 200 supply
                      (2026-11-25: sim-p-sentryblink passed strict for days on 12 workers)
-  below_benchmark    workers or army supply under the race's curve (`benchmarks`: what a sloppy
-                     human still has by 3:00, 5:00, 6:00), checked once at each time
+  below_benchmark    workers or army supply under the race's curve (`benchmarks`: what a human
+                     still has by 3:00, 5:00, 6:00) times the profile's benchmark_factor
+                     (sloppy 0.85), rounded up; checked once at each time
   reminder_missing   a remind-mode line the player waits for (supply, workers, idle workers)
                      not said since the need began, reminder_wait_s after it was due (a line
                      said before the player's own "due" counts: the coach's worker_idle
@@ -35,6 +39,7 @@ tested without SC2 (tests/test_simtest.py).
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -78,6 +83,7 @@ class Observation:
     supply_used: float | None = None
     workers: int | None = None
     army_supply: float | None = None
+    supply_auto: bool | None = None  # auto_supply on auto (None: not known, marked as before)
 
 
 def curve(cfg: DetectorConfig, race: str, build: str | None = None) -> Benchmark | None:
@@ -94,9 +100,14 @@ def curve(cfg: DetectorConfig, race: str, build: str | None = None) -> Benchmark
 
 
 class Detectors:
-    def __init__(self, cfg: DetectorConfig, race: str = "", build: str | None = None) -> None:
+    def __init__(
+        self, cfg: DetectorConfig, race: str = "", build: str | None = None, factor: float = 1.0
+    ) -> None:
         self.cfg = cfg
         self.benchmark = curve(cfg, race, build)  # None: no curve for this race
+        self.factor = factor  # the profile's benchmark_factor
+        self.player_blocked_s = 0.0  # supply blocked while the player builds the supply
+        self._player_blocked_at: float | None = None
         self._peak: float | None = None  # the most supply so far, and since when
         self._peak_since = 0.0
         self._banked_since: float | None = None
@@ -153,6 +164,13 @@ class Detectors:
 
     def _supply(self, o: Observation) -> list[tuple[str, str]]:
         blocked = 0 < o.supply_cap < 200 and o.supply_left <= 0
+        players = blocked and o.supply_auto is False
+        if players and self._player_blocked_at is not None:
+            self.player_blocked_s += o.t - self._player_blocked_at
+        self._player_blocked_at = o.t if players else None
+        if players:
+            self._blocked_since, self._blocked_marked = None, False
+            return []  # the player's own block: counted
         opening = not self._opening_done and o.supply_cap == self.cfg.opening_cap
         if o.supply_cap > self.cfg.opening_cap or (not blocked and self._blocked_since):
             self._opening_done = self._opening_done or o.supply_cap >= self.cfg.opening_cap
@@ -196,10 +214,11 @@ class Detectors:
         ):
             if have is None:
                 continue
-            for at, want in sorted(curve.items()):
+            for at, base in sorted(curve.items()):
                 if o.t < at or (what, at) in self._checked:
                     continue
                 self._checked.add((what, at))
+                want = math.ceil(base * self.factor)
                 if have < want:
                     clock = f"{int(at // 60)}:{int(at % 60):02d}"
                     out.append(("below_benchmark", f"{what} {have:g} at {clock} (want {want:g})"))
