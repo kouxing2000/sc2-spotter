@@ -4714,3 +4714,129 @@ Steven 看了 2v2 输掉的几局："我觉得如果我们 2V2 加上了 Copilot
 - pytest 1437 个；`suite lean` 的 zerg_queens、zerg_build PASS。
 
 141. **肿瘤只往看得见的地方扩散**（Z34）：设计里点要在军毯上、可放；游戏还要求肿瘤扩散的点在视野里（军毯不给视野，低处看不到高处）。现在 auto_creep 读游戏的视野图，肿瘤的扩散只选看得见的点。女王放的肿瘤照旧。
+
+## 2v2：auto_join 先比一比再上、你撤下来的不送回去；团队模式自己的默认 build，神族 2v2 一矿（2026-11-25，神族会话）
+
+主会话转来 Steven 的话：“我觉得如果我们 2V2 加上了 Copilot 还打不过电脑，这个会很有问题啊。要么就是我们模拟主控的 AI 太弱了”。基础是 `try-all` c2eba80（fast-forward）。模拟玩家多花钱（多造门、每个折跃门都用）交给了 Phase 1，这边没动 `scenarios/sim_*.py`。
+
+Steven 后来的两句话：
+- 在这个会话里直接打的：“the strategy may had issue, when 2 v 2, and small map, should avoid create new base”。
+- 主会话转来：“auto join can be flexible, sometimes, if there are too many enemies, then avoid battle, but if this is an even or winning trend then can join battle soon”。
+
+**之前的问题**（Phase 1 的 `runs/suite-value-20261125-182928`，副驾开的那局）
+- 模拟玩家打不过就整队撤回家（`retreat`，“losing: X vs Y”）。
+- 编队命令不设规则 4 的安静时间，所以撤到家、站住以后，auto_join 马上把它们攻击移动回去（撤退在 223.9 秒，auto_join 在 228.8、229.2 秒）。
+- 副驾开的一方杀 350、丢 3625；关着的杀 2250、丢 3625。
+
+**1. auto_join**（`copilot/micro/behaviors/auto_join.py`，偏差 109）
+- 你撤下来的不动：
+  - 你的移动（MOVE，或右键点地面）把单位带得离最近的敌方部队更远，就是撤退，`moved_hold_s`（15 秒）内 auto_join 不碰它，编队命令也算。
+  - 从你下命令后单位站的地方判断。要等那个位置附近有敌人才判断：join 场景里，你下命令的那一步观察里还没有敌人。
+  - 往战斗那边走的移动照旧，只有规则 4。
+- 先比一比：
+  - 交战的敌人按 `weigh_radius`（10）分组。
+  - 我方：组中心 10 以内的我方和盟友部队，加上会加入的闲着的单位（`join_radius` 12 以内）。
+  - 敌方：组中心 10 以内的敌方部队和防御建筑。
+  - 每个单位按游戏数据的晶矿 + 气乘剩下的血和护盾算（见下）：新的 `GameFacts.values`，`copilot/coach/facts.py` 的 `unit_values`，开局时读一次。游戏数据里没有价格的，按 `unknown_value` 50 算。
+  - 打得过或差不多（我方 / 敌方 ≥ `join_at` 0.9）：从 `even_join_radius` 16 以内拉人。规则 4 的安静时间用 `even_quiet_ms` 2 秒，不用 5 秒：上得更快。
+  - 明显打不过（< `hold_below` 0.7）：谁都不加入，不添油。教练说一次“敌人太多，别添油”（`join_outnumbered`，屏幕上是 ASCII 的 `Too many enemies: not joining`），最多每 `notice_cooldown_s` 20 秒一次，而且只在真的拦下了闲着的单位时说。
+  - 中间：和以前一样。
+  - 有滞后（`hysteresis` 0.1）：差不多的要掉到 0.8 以下才不算，打不过的要升到 0.8 以上才算中间。对得上上一步 10 以内的那组；`forget_s` 5 秒没见就忘。
+- 每个种族一样（Steven 后来又说：“this can be a common practice for all races”），都在共用的 auto_join 里：
+  - 算不算一方的力量（`counts`）：能打地面的算（架起来的坦克、埋下的潜伏者也算；埋下的蟑螂没有武器，不算）；`support_types` 算（医疗艇、渡鸦、埋下的寡妇雷和毒爆虫、高阶圣堂、干扰者、先知、感染虫、蝰蛇、虫群宿主）；工人只有被派去攻击的算（我方的；敌方的命令看不到）；建筑不算（敌方的防御建筑另外算）；`uncounted_types` 不算（拦截机：航母的价格里有它）。
+  - 多少（`strength`）：晶矿 + 气乘剩下的血和护盾（`UnitView` 多了 `shield_max`，`copilot/snapshot.py`）。不要钱的单位（巢虫、蝗虫、自动炮台、矿骡）按 `free_value` 10 算。
+  - 便宜：只在有闲着的单位、又有交战的时候算，一步一次。
+- 配置都在 `behaviors.auto_join`（`config/default.yaml`），`hold_below` 不能大于 `join_at`。
+- 共用代码动了：
+  - `copilot/coach/facts.py`：`GameFacts.values`、`unit_values`；
+  - `copilot/bot.py`：开局时读它；
+  - `copilot/pipeline.py`：交给 auto_join（`value_of`），和 auto_repair 拿价格一样。
+
+**2. 团队模式自己的默认 build**（共用代码，主会话同意在这边改；偏差 110）
+- `default_builds` 除了对手种族，还可以写 `2v2` / `3v3` / `4v4`。
+- `choose_build(..., mode)`（`copilot/coach/library.py` 的 `default_key`）在团队模式先查这个，没有就照旧按第一个对手的种族、再按 random。1v1 完全不变：不查模式键，`1v1` 也不能当键。
+- `copilot/main.py` 和 `copilot/races/__init__.py`（random 种族）传 `cfg.game.mode`。
+- 菜单（`copilot/launcher.py`）和窗口（`copilot/gui.py`）在 2v2 时，build 的 default 一行写“the 2v2 default: onebase, …”。窗口换模式时刷新 build 列表。
+- `copilot play` 打印 `build: onebase (…); the 2v2 default`。`copilot builds` 打印 `in 2v2: onebase`。
+- 别的种族还没有 2v2 键，照旧。虫族会话和 Phase 1（人族）可以各自加一个一矿的。
+
+**3. 神族 2v2 的 build**
+- 新 build `builds/protoss/onebase.yaml`（`团队小图：一矿四门追猎者，不开矿`）：3gatestalker 的开局，去掉两个开矿，第四个门，两个护盾充能器，暮光、闪烁。这是我们自己的变体，不是职业选手的 build。
+- 地图：现在唯一的团队图 `Flat64_2v2`，很小。
+- `config/races/protoss.yaml` 加 `2v2: onebase`。
+- 为什么选 onebase：下表每一项都是 onebase（副驾开）最好。开矿越早越惨：chargearchon 20 人口开矿，sentryblink 28，3gatestalker 35（六个追猎者以后）。两个敌人在开矿还没回本以前就一起到了。
+
+| build（神族 2v2，种子） | 副驾 | 军队价值 | 人口 | 峰值 | 基地 | 工人 | 杀 | 丢 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| chargearchon s1 | 开 | 100 | 2 | 14 | 0 | 9 | 575 | 4025 |
+| chargearchon s2 | 开 | 100 | 5 | 23 | 2 | 27 | 2275 | 4125 |
+| sentryblink s1 | 开 | 175 | 2 | 10 | 1 | 34 | 1400 | 3075 |
+| sentryblink s2 | 开 | 775 | 10 | 14 | 1 | 17 | 2525 | 2627 |
+| 3gatestalker s1 | 开 | 3150 | 36 | 36 | 2 | 33 | 5625 | 1225 |
+| 3gatestalker s2 | 开 | 2100 | 24 | 24 | 2 | 35 | 6175 | 2625 |
+| 3gatestalker s1 | 关 | 0 | 0 | 18 | 2 | 30 | 1475 | 3675 |
+| 3gatestalker s2 | 关 | 700 | 8 | 14 | 2 | 40 | 3800 | 4550 |
+| onebase s1 | 开 | 3525 | 48 | 48 | 1 | 22 | 7250 | 750 |
+| onebase s2 | 开 | 2850 | 36 | 36 | 1 | 22 | 8575 | 1350 |
+| onebase s1 | 关 | 0 | 0 | 16 | 0 | 11 | 1225 | 3275 |
+| onebase s2 | 关 | 350 | 4 | 14 | 1 | 24 | 3325 | 4025 |
+
+- 这些局是 `--build` 指定的，副驾里只有 auto_join 的第一步（撤退的不送回去），还没有“先比一比”。全都是 8 分钟平局（simtest 的时间到了）。
+
+- 副驾关着时 onebase 也垮（0、1 个基地）：一矿的 build 要有人补农民、补水晶塔。副驾开和关差得最多的就是这个 build。
+
+**4. 价值对（每个种族的 2v2，Medium，种子 1–2）**
+
+对局和套件里的一样：神族带人族盟友打虫 + 神，人族带神族盟友打虫 + 人，虫族带人族盟友打神 + 人。
+
+每格是两局（种子 1、2）的平均：军队价值 / 峰值人口 / 杀 / 丢。全是 8 分钟平局（simtest 到时间），胜负都是 0-2-0。
+
+| 2v2 | 副驾 | 之前 | 之后 |
+| --- | --- | --- | --- |
+| 神族 | 开 | 200 / 18 / 2262 / 3625 | 2000 / 28 / 5850 / 2000 |
+| 神族 | 关 | 700 / 19 / 2862 / 2475 | 775 / 18 / 3512 / 3450 |
+| 人族 | 开 | 1825 / 42 / 2588 / 1372 | 2725 / 55 / 5462 / 820 |
+| 人族 | 关 | 1150 / 25 / 1988 / 875 | 1325 / 30 / 1312 / 1700 |
+| 虫族 | 开 | 1675 / 50 / 6650 / 1488 | 2012 / 62 / 6862 / 1550 |
+| 虫族 | 关 | 812 / 26 / 2975 / 1838 | 212 / 18 / 2262 / 1875 |
+
+- 之前：神族是这个分支快进到 c2eba80 以后、改动以前跑的（`runs/suite-value-20261125-193554`，默认 chargearchon）；人族、虫族用 Phase 1 那次（heuristic-bell 的 `runs/suite-value-20261125-182928`，在 c2eba80 合并以前）。
+- 之后：`runs/suite-value-20261125-204352`（auto_join 的两步都在；神族 2v2 默认 onebase，关着也是）。
+- 副驾开的三个种族都变好：神族杀的多了一倍半、丢的少了将近一半，人族杀的多了一倍、丢的少了四成，虫族差不多（本来就好）。
+- 副驾关的那几行代码没变（auto_join 关着；神族换了 build），差别是同一个种子两次跑的波动：电脑的打法不完全由种子定。人族关着杀 1988 → 1312，虫族 2975 → 2262，就是这个量级。
+- 每局 115–164 秒。套件算的时间里有等游戏位的（最长 362 秒，试了 10 次），游戏本身都在 3 分钟以内。
+
+**5. join 场景**（`scenarios/join.py`，现在可以 `--race terran|protoss|zerg`：陆战队、追猎者、蟑螂，敌人是同样的单位；lean 套件多了 `join-protoss`、`join-zerg`）
+- 每次两场：even（敌人 2 个）和 hopeless（敌人 16 个，我方最多 10 个）。
+- even：near 和 mid（离敌人约 14.5，超过 `join_radius` 12、在 `even_join_radius` 16 以内）都要被 auto_join 拉进去；hopeless：谁都不能拉，near 要被拦下。两场里 far 和你撤下来的（moved）都不能拉。
+- 原来的场景有两个问题，都修了：
+  - 找 near 的时候半径 3 把 2.5 外的 moved 也算进去了。现在每组按距离拿自己最近的、别组没拿的。
+  - 撤退的目标点在场地上走不通，`find_pathable` 把它放回了单位站的地方：撤退其实没动。现在找一个走得通、离敌人至少远 1.5 的点（直退，或往两边转）。
+
+| join 场景（2026-11-25） | even：near / mid 被拉 | even：撤下来的被拉 | hopeless：被拉 | hopeless：拦下 | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| 人族，以前的 auto_join（配置覆盖：`join_at` 1e6、`hold_below` 0.0001、`moved_hold_s` 0） | 1/4、0/2 | 2/3 | near 4/4、mid 2/2、撤下来的 3/3 | 0 | FAIL |
+| 神族，以前的 auto_join（同上） | 1/4、0/2 | 3/3 | near 4/4、撤下来的 3/3 | 0 | FAIL |
+| 人族，现在 | 4/4、2/2 | 0/3 | 0 | 6 | PASS，24 秒 |
+| 神族，现在 | 4/4、2/2 | 0/3 | 0 | 4 | PASS，24 秒 |
+| 虫族，现在 | 4/4、2/2 | 0/3 | 0 | 4 | PASS，23 秒 |
+
+- “以前”是用新场景、把新功能用配置关掉跑的（在中间、不按撤退拦）。远处的敌人是远程的，站在射程上不过来，所以以前只拉到 near 里的 1 个。
+- 现在 hopeless 里的比例是 0.19（人族 150 vs 800）到 0.06，even 里是 1.5 到 10。
+
+**给 Phase 1**
+- `below_benchmark` 在 onebase 局里标“workers 22 at 5:00 (want 28)”：一矿 16 + 6 = 22 就满了。基准要看 build 有几个基地（`scenarios/sim_detectors.py`，没动）。
+
+**检查**
+- 单测：
+  - `tests/test_auto_join.py` 19 个，新的有：打得过的从 16 拉人、安静时间 2 秒；打不过的谁都不拉、教练只说一次；中间照旧；滞后；血量和没有价格的单位；撤退的不拉、往前走的照拉；下命令那一步还没有敌人；每个种族一个（人族 even、虫族 hopeless 含架起来的坦克和埋下的蟑螂、神族撤退和护盾）；什么算力量。
+  - `tests/test_build_selection.py`：团队模式的默认先查、1v1 不变、没有 2v2 键的种族照旧、配置只收 2v2/3v3/4v4、`play` 在 2v2 选 onebase。
+  - `tests/test_launcher.py`：2v2 时菜单写“the 2v2 default”。
+  - `tests/test_game_facts.py`：`unit_values` 和流水线把它交给 auto_join。
+- ruff、mypy 通过；pytest 全量 1477 个，71 秒（输出不过滤）。
+- join 场景三个种族都 PASS（23–24 秒）；价值套件 12 局全 PASS。
+- 用 `python -m scenarios.value` 算 Phase 1 那个文件夹的时候，它把 `value.txt`、`value.json` 写进了 heuristic-bell 的那个 runs 文件夹（`runs/` 不进 git；`scenarios/value.py` 两边一样，内容就是它自己会算出来的）。
+
+108. **不能接命令的单位不租**（上一段，补上编号）：设计里租约只看行为和规则 1–6。现在规则 0 不租被定住、被寄生、被吊起来的单位，微操也不租不能动的（真菌、架起来的坦克等）；游戏拒了 `YouCantIssueCommandsToThatUnit` / `NotSupported` / `UnitCantMove` 的，`lease.refused_backoff_s` 内谁都不租。
+109. **auto_join 先比一比，撤退的不送回去**：设计里没有 auto_join（偏差 51）。现在按晶矿 + 气乘剩下的血和护盾比双方（每个种族一样）：打得过就从更远、更快地拉人，打不过就谁都不加入、教练说一句；你撤下来的单位 `moved_hold_s` 内不动，编队命令也算。
+110. **团队模式自己的默认 build**：设计只有按对手种族的默认。现在 `default_builds` 可以写 `2v2` 等，团队局先用它；神族 2v2 是 `onebase`。

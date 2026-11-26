@@ -75,6 +75,8 @@ class UnitView:
     # "normal" speed x 1.4); no upgrades, buffs or creep (kite measures the enemy's as it moves)
     speed: float = 0.0
     health_max: float = 0.0
+    # Protoss: the full shield (with `shield`, auto_join weighs a fight by health and shields)
+    shield_max: float = 0.0
     energy: float = 0.0  # casters (orbital command): the coach's energy_ready
     addon: str | None = None  # own barracks/factory/starport: "TECHLAB", "REACTOR" or None
     # own units: BuffId names (per race: a chrono-boosted nexus has CHRONOBOOSTENERGYCOST, an
@@ -454,6 +456,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         weapon_cooldown=(p.weapon_cooldown if can_attack else -1.0) if own else 0.0,
         speed=speed,
         health_max=health_max,
+        shield_max=p.shield_max,
         energy=p.energy if own else 0.0,
         addon=_addon(unit) if own and structure and p.add_on_tag else None,
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
@@ -489,6 +492,7 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         weapon_cooldown=float(unit.weapon_cooldown) if own else 0.0,
         speed=float(unit.movement_speed) * FASTER,
         health_max=unit.health_max,
+        shield_max=getattr(unit, "shield_max", 0.0),  # tests' stand-ins may have none
         energy=unit.energy if own else 0.0,
         addon=_addon(unit) if own else None,
         buffs=_buff_names(unit) if own else frozenset(),

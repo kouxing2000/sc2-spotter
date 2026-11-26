@@ -210,6 +210,18 @@ def test_random_race_offers_only_the_matchups_build_or_none() -> None:
     assert values == [DEFAULT_BUILD, NO_BUILD]
 
 
+def test_a_team_modes_own_default_is_named_in_the_menu() -> None:
+    """In 2v2 the "default" entry names the build a 2v2 game will follow (Steven, 2026-11-25:
+    "when 2 v 2, and small map, should avoid create new base")."""
+    defaults = {"protoss": {"zerg": "chargearchon", "2v2": "onebase"}, "terran": {"zerg": "3rax"}}
+    team = build_options("protoss", "zerg", LIBRARY, defaults, mode="2v2")[0]
+    assert team.value == DEFAULT_BUILD and team.note.startswith("the 2v2 default: onebase,")
+    solo = build_options("protoss", "zerg", LIBRARY, defaults)[0]
+    assert solo.note.startswith("the matchup's: chargearchon,")
+    no_entry = build_options("terran", "zerg", LIBRARY, defaults, mode="2v2")[0]
+    assert no_entry.note.startswith("the matchup's: 3rax,")
+
+
 def test_build_options_put_the_matchups_first() -> None:
     defaults = CFG.default_builds()
     options = build_options("terran", "zerg", LIBRARY, defaults)

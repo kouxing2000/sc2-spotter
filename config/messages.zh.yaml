@@ -27,6 +27,7 @@ reminders:
   repair: 有建筑受伤，记得修
   unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire (Steven 2026-11-25)
   unseen_fire: 有看不见的敌人在打，拉开或拿视野
+  join_outnumbered: 敌人太多，别添油   # auto_join: a losing fight holds idle units back (Steven 2026-11-25)
   # the coach (section 8)
   idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
   worker_idle: 补农民

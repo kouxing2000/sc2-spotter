@@ -37,7 +37,7 @@ Steven 要另外两个种族，由并行的会话来做；神族这边照人族�
   - 折跃门按 WarpTracker 数出来的空闲个数算空闲；之后 idle_production 跟人族兵营一样说“折跃门空闲：造追猎者”加快捷键，画面上 `Make: Stalker [S] at Warp Gate`。
   - 其余是共用的：补农民（枢纽）、卡人口（水晶塔）、build 步骤（auto_supply 在 auto 时水晶塔步骤跳过）。
 - `config/races/protoss.yaml`：
-  - `default_builds`：对虫 `stargate`，对人 `robo`，对神 `blink`，random `robo`。
+  - `default_builds`：对虫 `stargate`，对人 `robo`，对神 `blink`，random `robo`。（这是最初的；2026-11-23 起是研究来的 `chargearchon`、`blinkcolossus`、`sentryblink`，random `robo`；2026-11-25 加了 2v2 自己的 `onebase`，见 `docs/progress.md`。）
   - `suggest`：WARPGATE、GATEWAY → STALKER、ZEALOT；ROBOTICSFACILITY → IMMORTAL、OBSERVER；STARGATE → VOIDRAY、ORACLE。WARPGATE 写在 GATEWAY 前面：两个都能造的兵，“在造”按传送门的训练指令数（折跃没有指令）。
   - `casters: {}`（见 P3）。
   - `hotkeys`、`labels`：标准布局，全部未核实。

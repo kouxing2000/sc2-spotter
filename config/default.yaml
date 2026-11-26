@@ -185,6 +185,21 @@ behaviors:
     fight_range: 8.0           # a visible enemy army unit this close to any of ours: a fight
     join_radius: 12.0          # idle units this close to such an enemy join
     min_health: 0.35           # hurt units stay out (low_hp_retreat pulled them out)
+    moved_hold_s: 15.0         # units you moved away (a retreat, group orders too) stay out this long
+    # weigh the fight first (Steven 2026-11-25): ours / theirs by minerals + gas x health
+    weigh_radius: 10.0         # the units this close to the fight count (and the idle ones joining)
+    join_at: 0.9               # at least this: even or winning, join sooner and from farther
+    hold_below: 0.7            # below this: losing, nobody joins ("too many enemies")
+    hysteresis: 0.1            # a fight's odds hold until the ratio is this far past the line
+    even_join_radius: 16.0     # even or winning: idle units this close join
+    even_quiet_ms: 2000        # even or winning: your order to a unit holds it this long (not 5 s)
+    forget_s: 5.0              # a fight not seen this long is forgotten
+    unknown_value: 50.0        # a unit type without a cost in the game data
+    free_value: 10.0           # one that costs nothing (broodling, locust, auto-turret, MULE)
+    # every race: no ground weapon but they count (healers, casters, mines); never counted
+    support_types: [MEDIVAC, RAVEN, WIDOWMINEBURROWED, HIGHTEMPLAR, DISRUPTOR, ORACLE, INFESTOR, VIPER, SWARMHOSTMP, BANELINGBURROWED]
+    uncounted_types: [INTERCEPTOR]  # its carrier's cost has it
+    notice_cooldown_s: 20.0    # the coach's "too many enemies" at most this often
     skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG]  # and hold position
 
 # Auto macro (Steven, 2026-11-22; docs/progress.md deviation 36). mode: off | remind (voice only)

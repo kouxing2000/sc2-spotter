@@ -102,6 +102,27 @@ class GameFacts:
     attached: Mapping[str, bool] = field(default_factory=dict)
     times: Mapping[str, float] = field(default_factory=dict)
     supply: Mapping[str, float] = field(default_factory=dict)
+    # every unit type (ours and the enemy's) -> minerals + gas, the game data's cost of one:
+    # auto_join weighs a fight with it (Steven 2026-11-25: "if there are too many enemies,
+    # then avoid battle"). A zergling is 25; a morph (baneling, archon) its whole cost.
+    values: Mapping[str, float] = field(default_factory=dict)
+
+
+def unit_values(bot: BotAI) -> dict[str, float]:
+    """UnitTypeId name -> minerals + gas from the game data, for every type burnysc2 knows.
+    The raw proto's numbers: burnysc2's calculate_cost logs an error for each type it has no
+    creation ability for."""
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    known = UnitTypeId._value2member_map_
+    out: dict[str, float] = {}
+    for type_value, data in bot.game_data.units.items():
+        member = known.get(type_value)
+        if member is None:
+            continue
+        p = data._proto
+        out[member.name] = float(p.mineral_cost + p.vespene_cost)  # type: ignore[attr-defined]
+    return out
 
 
 def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -> GameFacts:

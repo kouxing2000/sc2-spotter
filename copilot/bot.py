@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import gc
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from sc2.bot_ai import BotAI
@@ -19,7 +20,7 @@ from sc2.data import Attribute, Result
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot import compat, wall_limit
-from copilot.coach.facts import read_game_facts
+from copilot.coach.facts import read_game_facts, unit_values
 from copilot.coach.voice import Voice
 from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
@@ -143,6 +144,7 @@ class CopilotBot(BotAI):
             if i in UnitTypeId._value2member_map_ and Attribute.Mechanical in data.attributes
         }
         facts = read_game_facts(self, coach.wanted_units() | machines, coach.wanted_upgrades())
+        facts = replace(facts, values=unit_values(self))  # auto_join weighs fights with them
         coach.set_facts(facts)
         self.telemetry.emit(
             "game_facts",

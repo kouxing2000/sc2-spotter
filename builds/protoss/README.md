@@ -23,4 +23,11 @@ Examples (the first set, kept):
 | `robo` | PvT (default vs random) | 1-gate expand, robotics facility, blink, colossus |
 | `blink` | PvP | 2-gate blink stalkers, then expand and robo |
 
-The defaults are in `config/races/protoss.yaml` (`default_builds`). In game: `!build list`, `!build KEY`.
+For team games (2026-11-25, Steven: "when 2 v 2, and small map, should avoid create new base"):
+
+| key | matchup | what |
+| --- | --- | --- |
+| `onebase` | 2v2 (default in 2v2) | our own: 3gatestalker's opener, never expands, 4 gates, batteries, blink |
+
+The defaults are in `config/races/protoss.yaml` (`default_builds`; `2v2:` is used first in a 2v2
+game, whatever the opponents' races). In game: `!build list`, `!build KEY`.

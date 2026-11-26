@@ -19,6 +19,7 @@ copilot scenario storm [--effect storm|bile] [--trials N]
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
 copilot scenario drain [--race R] [--compare]   a drained main: expand line, pre-transfer
+copilot scenario join [--race R]         auto_join: an even fight joined, a hopeless one not
 copilot simtest [--race R] [--build KEY] [--vs Z] [--difficulty D] [--seed N] [--profile P]
                 [--assist name=mode]   a simulated player plays the build with the copilot
 copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
@@ -128,13 +129,16 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
             print(f"[copilot] race: random; build: {label}", flush=True)
             return cfg
         get_race(cfg.game.race)  # RaceNotSupported (a ValueError): a race without a PROFILE
-        build = choose_build(choice, cfg.game.race, cfg.game.opponent.race, cfg.default_builds())
+        mode, defaults = cfg.game.mode, cfg.default_builds()
+        build = choose_build(choice, cfg.game.race, cfg.game.opponent.race, defaults, mode)
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
         cfg = with_overrides(cfg, {"coach": {"build": build.path if build else None}})
         label = f"{build.key} ({build.description or build.path})" if build else "none"
         races = sorted({o.race for o in cfg.game.lineup()[1]})
-        if len(races) > 1:  # 2v2 against two races: the matchup is the first opponent's
+        if build is not None and not choice and mode in defaults.get(cfg.game.race, {}):
+            label += f"; the {mode} default"  # the team mode's own (default_key)
+        elif len(races) > 1:  # 2v2 against two races: the matchup is the first opponent's
             label += f"; vs {len(races)} races, the matchup of the first ({cfg.game.opponent.race})"
         print(f"[copilot] build: {label}", flush=True)
     elif cfg.coach.build and cfg.game.race == RANDOM:
@@ -226,8 +230,10 @@ def _cmd_builds(args: argparse.Namespace) -> int:
         vs = "any" if len(b.vs) >= 4 else ",".join(b.vs)
         print(f"{b.key:8} {b.race:8} {vs:26} {len(b.steps):5}  {b.description}")
     for race, table in cfg.default_builds().items():
-        if table:
-            pairs = ", ".join(f"vs {opp}: {key}" for opp, key in table.items())
+        if table:  # an opponent race, or a team mode (in 2v2: its own default)
+            pairs = ", ".join(
+                f"{'in' if opp[0].isdigit() else 'vs'} {opp}: {key}" for opp, key in table.items()
+            )
             print(f"default ({race}, config/races/{race}.yaml): {pairs}")
     for problem in library.problems:
         print(f"not loaded: {problem}")
@@ -507,7 +513,8 @@ def main(argv: list[str] | None = None) -> int:
     scenario.add_argument(
         "--race",
         choices=["terran", "protoss", "zerg"],
-        help="gas, money, drain, gas_plan: one race (default: each)",
+        help="gas, money, drain, gas_plan: one race (default: each); join: the race played "
+        "(default terran)",
     )
     scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
     scenario.add_argument("--assist", action="append", help=ASSIST_HELP)

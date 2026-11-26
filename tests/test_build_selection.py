@@ -10,7 +10,7 @@ import pytest
 from fakes import Game, config, unit, write_yaml
 
 from copilot.coach.build_tracker import load_build
-from copilot.coach.library import Library, choose_build, load_library
+from copilot.coach.library import Library, choose_build, default_key, load_library
 from copilot.coach.messages import load_messages
 from copilot.control.chat import ControlAction, parse_chat
 from copilot.snapshot import OrderView
@@ -93,6 +93,75 @@ def test_choose_by_key_path_none_and_the_matchup_default() -> None:
     # a race without defaults: an explicit empty table, not the real protoss.yaml
     assert choose_build(None, "protoss", "zerg", {"protoss": {}}) is None
     assert choose_build(None, "protoss", "zerg", {}) is None
+
+
+def test_a_team_mode_default_comes_first_and_1v1_is_unchanged() -> None:
+    """Steven 2026-11-25: "when 2 v 2, and small map, should avoid create new base".
+    default_builds may name a build for a team mode beside the opponent races; that mode looks
+    there first, every other game as before."""
+    defaults = {
+        "protoss": {"zerg": "chargearchon", "random": "robo", "2v2": "onebase"},
+        "terran": {"zerg": "3rax", "random": "211"},  # no 2v2 entry
+    }
+
+    def key(choice: str | None, race: str, vs: str, *mode: str) -> str | None:
+        build = choose_build(choice, race, vs, defaults, *mode)
+        return build.key if build else None
+
+    assert key(None, "protoss", "zerg", "2v2") == "onebase"
+    assert key(None, "protoss", "terran", "2v2") == "onebase"  # whatever the first opponent is
+    assert key(None, "protoss", "zerg") == key(None, "protoss", "zerg", "1v1") == "chargearchon"
+    assert key(None, "protoss", "terran", "1v1") == "robo"  # random's, as before
+    assert key(None, "protoss", "zerg", "3v3") == "chargearchon"  # no 3v3 entry: by race
+    # a race without a 2v2 entry: its opponent race's, then random's, as in 1v1
+    assert key(None, "terran", "zerg", "2v2") == "3rax"
+    assert key(None, "terran", "protoss", "2v2") == "211"
+    # an explicit choice still wins; none is none
+    assert key("3gatestalker", "protoss", "zerg", "2v2") == "3gatestalker"
+    assert key("none", "protoss", "zerg", "2v2") is None
+    assert default_key(defaults, "protoss", "zerg", "2v2") == "onebase"
+    assert default_key({"protoss": {"1v1": "robo"}}, "protoss", "zerg", "1v1") is None
+
+
+def test_default_builds_take_team_modes_and_no_other_keys(tmp_path: Path) -> None:
+    from pydantic import ValidationError
+
+    from copilot.config import load_config
+
+    good = "races:\n  protoss: { default_builds: { 2v2: onebase, 3v3: onebase } }\n"
+    cfg = load_config(write_yaml(tmp_path, good))
+    assert cfg.default_builds()["protoss"]["2v2"] == "onebase"
+    for bad in ("1v1", "5v5"):  # 1v1 is the races' own table
+        text = f"races:\n  protoss: {{ default_builds: {{ {bad}: onebase }} }}\n"
+        with pytest.raises(ValidationError, match="team modes"):
+            load_config(write_yaml(tmp_path, text))
+
+
+def test_play_in_2v2_follows_the_races_2v2_default(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from copilot import main as cli
+    from copilot import runner
+
+    seen: list[object] = []
+    monkeypatch.setattr(
+        runner, "run_copilot_game", lambda cfg, **kw: seen.append(cfg.coach.build) or _done()
+    )
+    team = ["--mode", "2v2", "--ally", "terran:Medium", "--vs", "zerg,protoss"]
+    assert cli.main(["play", "--race", "protoss", *team]) == 0
+    assert cli.main(["play", "--race", "protoss", "--vs", "zerg"]) == 0  # 1v1: as before
+    assert cli.main(["play", "--race", "terran", *team]) == 0  # no terran 2v2 entry
+    names = [Path(str(p)).stem for p in seen]
+    assert names == [
+        DEFAULTS["protoss"]["2v2"],
+        DEFAULTS["protoss"]["zerg"],
+        DEFAULTS["terran"]["zerg"],
+    ]
+    assert "; the 2v2 default" in capsys.readouterr().out
+
+
+def _done() -> object:
+    return type("Outcome", (), {"error": None})()
 
 
 def test_an_unknown_key_says_which_exist() -> None:
