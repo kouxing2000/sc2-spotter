@@ -2,3 +2,6 @@
 *.cmd text eol=crlf
 # The game's own id list, kept byte for byte (copilot/ids.py reference_path)
 data/stableid-*.json -text
+# Append-only logs that every session adds to: keep both sides on a merge (docs/agent-harness.md #1).
+# Caveat: a line edited on one side and kept on the other appears twice; fix by hand if seen.
+docs/progress.md merge=union
