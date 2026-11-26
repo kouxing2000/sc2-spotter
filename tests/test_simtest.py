@@ -3,6 +3,8 @@ cap, config/simtest.yaml, and each detector (scenarios/sim_detectors.py)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from scenarios.sim_detectors import CoachLine, Detectors, Observation
@@ -240,3 +242,115 @@ def test_a_reminder_held_back_by_the_coach_is_due_when_the_coach_may_speak() -> 
     allowed["t"] = 113.2  # the cap freed: only the cooldown, long past
     assert player._due(bot, "worker_idle", 117.0, 122.0, 144.2) == pytest.approx(144.1)  # kept
     assert player._due(bot, "worker_idle", 200.0, 205.0, 206.0) == pytest.approx(205.0)  # new
+
+
+# ---------------------------------------------------------------- a player who does nothing
+
+
+def test_player_stalled_marks_flat_supply_with_money_banked() -> None:
+    """2026-11-25: sim-p-sentryblink passed strict for days on 12 workers and 5295 minerals."""
+    d = detectors()
+    flat = [Observation(t=t, minerals=500, supply_used=12.0) for t in range(0, 100, 5)]
+    assert run(d, flat) == [("player_stalled", "supply 12 for 90 s with 500 banked")]
+    d = detectors()
+    growing = [Observation(t=t, minerals=500, supply_used=12.0 + t / 10) for t in range(0, 200, 5)]
+    assert run(d, growing) == []
+    d = detectors()
+    poor = [Observation(t=t, minerals=300, supply_used=12.0) for t in range(0, 200, 5)]
+    assert run(d, poor) == []  # flat, but nothing to spend
+    d = detectors()
+    unknown = [Observation(t=t, minerals=900) for t in range(0, 200, 5)]
+    assert run(d, unknown) == []
+
+
+def test_below_benchmark_checks_each_point_once() -> None:
+    from scenarios.sim_profile import Benchmark
+
+    cfg = DetectorConfig(
+        min_gap_s=0.0,
+        benchmarks={"terran": Benchmark(workers={180: 18, 300: 28}, army_supply={360: 16})},
+    )
+    d = Detectors(cfg, "terran")
+    games = [
+        Observation(t=t, workers=15 if t < 300 else 30, army_supply=10.0)
+        for t in range(170, 400, 10)
+    ]
+    assert run(d, games) == [
+        ("below_benchmark", "workers 15 at 3:00 (want 18)"),
+        ("below_benchmark", "army supply 10 at 6:00 (want 16)"),
+    ]
+    assert run(Detectors(cfg, "zerg"), games) == []  # no curve for that race here
+    shipped = load_simtest().detectors.benchmarks
+    assert {"terran", "protoss", "zerg"} <= set(shipped)  # every race has a curve
+
+
+def test_remind_mode_does_the_job_when_no_line_comes() -> None:
+    """The coach's line answers the need first; with none, remind_fallback_s after it began."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from scenarios.simtest import SimPlayer
+
+    sim = load_simtest()
+    player = SimPlayer(sim, "careful", 1, 480.0)
+    done: list[str] = []
+    modes = {
+        "auto_supply": "auto",
+        "auto_worker": "remind",
+        "idle_worker": "auto",
+        "auto_gas": "off",
+    }
+    switches = SimpleNamespace(mode=lambda name: modes[name])
+    clock = SimpleNamespace(time=10.0)
+    bot: Any = SimpleNamespace(copilot=SimpleNamespace(switches=switches))
+    player._needed = lambda b, duty: duty == "auto_worker"  # type: ignore[method-assign]
+
+    async def do_duty(b: Any, duty: str) -> bool:
+        done.append(f"{clock.time:g} {duty}")
+        return True
+
+    player._do_duty = do_duty  # type: ignore[method-assign]
+
+    def at(t: float) -> bool:
+        clock.time = t
+        bot.time = t
+        return asyncio.run(player._duties(bot, 1.0))
+
+    assert not at(10.0)  # the need begins: wait for the line
+    assert not at(10.0 + sim.remind_fallback_s - 1)
+    assert at(10.0 + sim.remind_fallback_s + 0.1)
+    assert done == [f"{10.0 + sim.remind_fallback_s + 0.1:g} auto_worker"]
+
+
+def test_a_nexus_needs_no_power_to_train() -> None:
+    """SC2 says is_powered False for a nexus; the player waited on it forever (2026-11-25)."""
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from scenarios.sim_races import Hands
+
+    hands = Hands.__new__(Hands)
+    hands.race = "protoss"
+
+    def building(kind: UnitTypeId, powered: bool) -> Any:
+        return SimpleNamespace(type_id=kind, is_structure=True, is_powered=powered)
+
+    assert not hands.unpowered(building(UnitTypeId.NEXUS, False))
+    assert not hands.unpowered(building(UnitTypeId.PYLON, False))
+    assert hands.unpowered(building(UnitTypeId.GATEWAY, False))
+    assert not hands.unpowered(building(UnitTypeId.GATEWAY, True))
+    hands.race = "terran"
+    assert not hands.unpowered(building(UnitTypeId.BARRACKS, False))
+
+
+def test_a_builds_points_go_over_its_races_curve() -> None:
+    from scenarios.sim_detectors import curve
+
+    shipped = load_simtest().detectors
+    race = curve(shipped, "protoss")
+    pressure = curve(shipped, "protoss", "3gatestalker")
+    assert race is not None and pressure is not None
+    assert race.workers[300] == 28 and pressure.workers[300] == 20
+    assert pressure.workers[180] == race.workers[180] and pressure.army_supply == race.army_supply
+    assert curve(shipped, "protoss", "robo") == race

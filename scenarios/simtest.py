@@ -109,7 +109,7 @@ class SimPlayer:
         self.profile = sim.profiles[profile]
         self.sched = Scheduler(self.profile, seed)
         self.apm = Apm(self.profile.apm)
-        self.detectors = Detectors(sim.detectors)
+        self.detectors = Detectors(sim.detectors)  # the race's curve: at on_start
         self.end_s = end_s
         self.results = Results(profile=profile, seed=seed)
         self.hands: Hands | None = None
@@ -149,6 +149,7 @@ class SimPlayer:
         tracker = coach.tracker
         self._steps = tracker.order.steps if tracker is not None else ()
         r.build = tracker.order.key if tracker is not None else None
+        self.detectors = Detectors(self.sim.detectors, race.name, r.build)  # the curve
         r.modes = dict(bot.copilot.switches.modes())
         r.not_played = sorted(
             m for m, mode in r.modes.items() if m not in DUTIES and mode != "auto"
@@ -375,13 +376,17 @@ class SimPlayer:
     # ------------------------------------------------------------ the copilot's jobs
 
     async def _duties(self, bot: CopilotBot, dt: float) -> bool:
-        """The jobs that are off: the player does them by itself, after reacting to the need."""
+        """The jobs that are off: the player does them by itself, after reacting to the need.
+        On remind it waits for the coach's line (_react_to_lines), or remind_fallback_s with
+        no line (2026-11-25: sim-p-sentryblink's player waited for lines all game)."""
         t = bot.time
         for duty in DUTIES:
-            if self.mode(bot, duty) != "off" or not self._needed(bot, duty):
+            mode = self.mode(bot, duty)
+            if mode == "auto" or not self._needed(bot, duty):
                 self._need_since.pop(duty, None)
                 continue
-            since = self._need_since.setdefault(duty, t + self.sched.reaction())
+            wait = self.sched.reaction() if mode == "off" else self.sim.remind_fallback_s
+            since = self._need_since.setdefault(duty, t + wait)
             if t >= since and await self._do_duty(bot, duty):
                 self._need_since.pop(duty, None)
                 return True
@@ -557,6 +562,9 @@ class SimPlayer:
             supply_left=bot.supply_left,
             supply_cap=bot.supply_cap,
             minerals=bot.minerals,
+            supply_used=bot.supply_used,
+            workers=int(bot.supply_workers),
+            army_supply=float(bot.supply_army),
             idle=idle,
             # the ledger's own refusals and the game's that are not on config/refusals.yaml
             refused=int(stats.get("refused", 0))

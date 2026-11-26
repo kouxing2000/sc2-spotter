@@ -50,6 +50,13 @@ class ArmyConfig(_Strict):
     rally_out: float = Field(default=6.0, ge=0.0)
 
 
+class Benchmark(_Strict):
+    """One race's curve: workers and army supply by game second (below it: a mark)."""
+
+    workers: dict[float, int] = Field(default_factory=dict)
+    army_supply: dict[float, float] = Field(default_factory=dict)
+
+
 class DetectorConfig(_Strict):
     min_gap_s: float = Field(default=30.0, ge=0.0)
     max_marks: int = Field(default=30, ge=0)
@@ -67,6 +74,12 @@ class DetectorConfig(_Strict):
     base_s: float = Field(default=20.0, gt=0.0)
     gas_wait_empty_s: float = Field(default=15.0, gt=0.0)
     reminder_wait_s: float = Field(default=15.0, gt=0.0)
+    # the player does nothing (2026-11-25: sim-p-sentryblink passed strict for days on 12
+    # workers and 5295 minerals): supply flat this long with this much banked all along
+    stall_s: float = Field(default=90.0, gt=0.0)
+    stall_minerals: int = Field(default=400, ge=0)
+    # what a sloppy human still has, by race: game second -> at least this many
+    benchmarks: dict[str, Benchmark] = Field(default_factory=dict)
 
 
 class SimtestConfig(_Strict):
@@ -75,6 +88,9 @@ class SimtestConfig(_Strict):
     seed: int = 1
     think_s: float = Field(default=0.25, gt=0.0)
     step_give_up_s: float = Field(default=60.0, gt=0.0)
+    # remind mode: a need (supply, workers, gas) with no line about it this long: the player
+    # does it anyway (a player looks at the screen too; reminder_missing marks the line)
+    remind_fallback_s: float = Field(default=20.0, gt=0.0)
     profiles: dict[str, Profile] = {"careful": Profile()}
     army: ArmyConfig = ArmyConfig()
     detectors: DetectorConfig = DetectorConfig()

@@ -7,6 +7,7 @@ profile: careful            # the default; `copilot simtest --profile sloppy`
 seed: 1                     # the same seed gives the same choices (and the same game seed)
 think_s: 0.25               # how often it looks for something to do (one focus at a time)
 step_give_up_s: 60.0        # a build step it cannot do this long after it is due: skipped
+remind_fallback_s: 20.0     # remind mode: a need with no line about it this long: done anyway
 
 profiles:
   careful:                  # does what the build says, a little slowly
@@ -51,3 +52,14 @@ detectors:
   base_s: 20.0              # ...for this long
   gas_wait_empty_s: 15.0    # something waits on gas this long with a gas building emptied
   reminder_wait_s: 15.0     # remind mode: the line the player expects, this late
+  stall_s: 90.0             # player_stalled: supply flat this long...
+  stall_minerals: 400       # ...with this much banked all along (before 200 supply)
+  # below_benchmark: what a sloppy human still has (game second -> at least); the copilot is
+  # there to help such a player, so a game under these is a finding (2026-11-25)
+  benchmarks:
+    terran:  { workers: { 180: 18, 300: 28 }, army_supply: { 360: 16 } }
+    protoss: { workers: { 180: 18, 300: 28 }, army_supply: { 360: 16 } }
+    zerg:    { workers: { 180: 20, 300: 32 }, army_supply: { 360: 12 } }
+    # a build's own points over its race's: 1-base pressure, the natural late by plan
+    protoss/3gatestalker: { workers: { 300: 20 } }   # natural at 3:25
+    protoss/blink:        { workers: { 300: 20 } }   # 2-gate blink, then expand
