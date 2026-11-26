@@ -23,7 +23,7 @@ lean:
         covers: [idle_worker, idle_worker.balance, auto_worker, coach]
       - storm: scenario storm
         covers: [effect_dodge]
-      - banelings: scenario banelings --compare --trials 3
+      - banelings: scenario banelings --compare  # 5 trials a side: with 3 the gain swung 1.67-3.33 around the 2.0 line (2026-11-25)
         covers: [baneling_split]
       - lowhp: scenario lowhp
         covers: [low_hp_retreat]
