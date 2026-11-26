@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -16,15 +17,21 @@ from copilot import launcher, runner
 from copilot import main as cli
 from copilot.coach.library import load_library
 from copilot.launcher import (
+    DEFAULT_ALLY,
     DEFAULT_BUILD,
+    DEFAULT_OPPONENT,
     NO_BUILD,
     Choices,
     MapEntry,
+    Slot,
+    available_modes,
     build_options,
     command_line,
+    initial_choices,
     installed_maps,
     is_test_map,
     load_last,
+    maps_for_mode,
     run_launcher,
     save_last,
     too_deep,
@@ -158,6 +165,9 @@ def test_enter_takes_each_default(maps_dir: Path, tmp_path: Path) -> None:
         "map": "Simple64",
         "build": DEFAULT_BUILD,
         "assists": {},
+        "mode": "1v1",  # and the team players, remembered for a team game
+        "allies": [asdict(DEFAULT_ALLY)] * 3,
+        "more_opponents": [asdict(DEFAULT_OPPONENT)] * 3,
     }
 
 
@@ -348,3 +358,132 @@ def test_the_assists_are_changed_kept_and_reset(maps_dir: Path, tmp_path: Path) 
     reset, _, _ = launch(maps_dir, last, "c", "", "", "", "", "", "", "d", "")
     assert reset is not None and "--assist" not in reset
     assert json.loads(last.read_text(encoding="utf-8"))["assists"] == {}
+
+
+# ---------------------------------------------------------------- team games (2026-11-25)
+
+
+def team_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch, starts: int = 4) -> None:
+    """Maps/Teams with a 2v2 map (and a 3v3 one that has too few start locations); the start
+    locations come from `starts`, not the (empty) files."""
+    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    touch(maps_dir / "Teams" / "Flat64_3v3.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: starts)
+
+
+def test_each_mode_has_its_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    team_maps(maps_dir, monkeypatch)
+    maps = installed_maps(maps_dir)
+    one = [m.name for m in maps_for_mode(maps, "1v1")]
+    assert one == ["Simple64", "Loose", "Empty128", "Flat32"]  # no team map in a 1v1
+    assert [m.name for m in maps_for_mode(maps, "2v2")] == ["Flat64_2v2"]
+    assert maps_for_mode(maps, "3v3") == []  # 4 start locations: 3v3 needs 6
+    assert available_modes(maps) == {"1v1": True, "2v2": True, "3v3": False, "4v4": False}
+    six = maps_for_mode(maps, "3v3", starts=lambda entry: 6)
+    assert [m.name for m in six] == ["Flat64_3v3"]
+    loose = MapEntry("Flat64_2v2", "Melee")  # a _2v2 name outside Maps/Teams: a 1v1 map
+    assert maps_for_mode([loose], "1v1") == [loose] and maps_for_mode([loose], "2v2") == []
+    assert available_modes([]) == {"1v1": True, "2v2": False, "3v3": False, "4v4": False}
+
+
+def test_the_command_in_every_mode() -> None:
+    one = Choices("terran", "zerg", "Hard", "Rush", "Simple64")
+    assert one.play_argv()[:3] == ["play", "--race", "terran"] and "--mode" not in one.play_argv()
+    two = Choices(
+        "terran",
+        "zerg",
+        "Hard",
+        "Rush",
+        "Flat64_2v2",
+        "3rax",
+        mode="2v2",
+        allies=(Slot("protoss", "Medium", "Macro"), DEFAULT_ALLY, DEFAULT_ALLY),
+        more_opponents=(Slot("random", "Easy", "Air"), DEFAULT_OPPONENT, DEFAULT_OPPONENT),
+    )
+    assert two.play_argv() == [
+        "play",
+        "--mode",
+        "2v2",
+        "--race",
+        "terran",
+        "--ally",
+        "protoss:Medium:Macro",
+        "--vs",
+        "zerg:Hard:Rush,random:Easy:Air",  # the first opponent first
+        "--map",
+        "Flat64_2v2",
+        "--build",
+        "3rax",
+    ]
+    assert two.describe().startswith(
+        "2v2: terran with protoss Medium (Macro) vs zerg Hard (Rush), random Easy (Air) "
+        "on Flat64_2v2"
+    )
+    three = Choices("zerg", "terran", "Medium", "Macro", "X_3v3", mode="3v3")
+    argv = three.play_argv()
+    assert argv[argv.index("--ally") + 1] == ",".join([DEFAULT_ALLY.spec()] * 2)
+    assert argv[argv.index("--vs") + 1].count(",") == 2  # three opponents
+
+
+def test_an_old_saved_file_is_a_1v1(
+    maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file from before team games (no mode, no team players) plays its 1v1 again."""
+    team_maps(maps_dir, monkeypatch)
+    last = tmp_path / "last.json"
+    old = {"race": "zerg", "vs": "protoss", "difficulty": "Hard", "ai_build": "Air"}
+    last.write_text(json.dumps({**old, "map": "Flat32", "build": "default"}), encoding="utf-8")
+    first = initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last))
+    assert first.mode == "1v1" and first.map == "Flat32" and first.allies[0] == DEFAULT_ALLY
+    argv, ask, _ = launch(maps_dir, last, "")  # the quick replay is still offered
+    assert ask.prompts[0].startswith("Enter = play it again") and argv is not None
+    assert argv[:5] == ["play", "--race", "zerg", "--vs", "protoss"]
+
+
+def test_a_2v2_from_the_menu_and_again(
+    maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a team map the mode comes first (3v3 without its map: not offered); each computer
+    player's three questions; only the mode's maps; all remembered for the next time."""
+    team_maps(maps_dir, monkeypatch)
+    last = tmp_path / "last.json"
+    answers = [
+        "2v2",  # mode
+        "terran",  # your race
+        "protoss", "Harder", "Macro",  # your ally
+        "zerg", "Hard", "Rush",  # opponent 1 (the build's matchup)
+        "random", "Easy", "Air",  # opponent 2
+        "",  # map: the 2v2 one
+        "",  # build: the matchup's
+        "",  # assists
+    ]  # fmt: skip
+    argv, ask, said = launch(maps_dir, last, *answers)
+    assert argv is not None
+    assert argv[:9] == [
+        "play", "--mode", "2v2", "--race", "terran", "--ally", "protoss:Harder:Macro",
+        "--vs", "zerg:Hard:Rush,random:Easy:Air",
+    ]  # fmt: skip
+    assert argv[argv.index("--map") + 1] == "Flat64_2v2"
+    assert any("3v3, 4v4: no team map yet" in line for line in said)
+    assert any("start locations are random" in line for line in said)
+    assert any("Flat64_2v2" in line for line in said) and not any(
+        line.strip().startswith("2  Simple64") for line in said
+    )
+    saved = json.loads(last.read_text(encoding="utf-8"))
+    assert saved["mode"] == "2v2" and saved["allies"][0] == asdict(
+        Slot("protoss", "Harder", "Macro")
+    )
+    again, ask, _ = launch(maps_dir, last, "")  # one Enter: the same 2v2
+    assert again == argv and ask.prompts[0].startswith("Enter = play it again")
+
+
+def test_without_a_team_map_the_menu_is_as_before(
+    maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No team map: no mode question, and a remembered 2v2 falls back to a 1v1."""
+    last = tmp_path / "last.json"
+    save_last(Choices("terran", "zerg", "Hard", "Rush", "Flat64_2v2", mode="2v2"), last)
+    first = initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last))
+    assert first.mode == "1v1" and first.map == "Simple64"
+    _, ask, _ = launch(maps_dir, last, *[""] * 8)
+    assert not any("Mode" in prompt for prompt in ask.prompts)

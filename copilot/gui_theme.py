@@ -159,7 +159,8 @@ def apply_theme(root: Any) -> Any:
     )
     # an assist's values: one button each (radio buttons drawn as segments), the chosen one in
     # its value's color: On.Seg.Toolbutton, Remind.Seg.Toolbutton...
-    for value, color in VALUE_COLORS.items():
+    # Mode.Seg.Toolbutton: the start window's 1v1 / 2v2 ... in the accent color
+    for value, color in {**VALUE_COLORS, "mode": ACCENT}.items():
         name = f"{value.capitalize()}.Seg.Toolbutton"
         style.configure(
             name,

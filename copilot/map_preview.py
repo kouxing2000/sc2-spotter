@@ -253,11 +253,12 @@ def blank_text(preview: Preview) -> str:
     return "test map: no terrain in its minimap"
 
 
-def players_text(starts: int | None) -> str:
+def players_text(starts: int | None, team: bool = False) -> str:
+    """`team`: a team game's map (every start location is used)."""
     if starts is None:
         return "start locations: unknown"
     if starts == 0:
         return "no start locations: a test map, not for a game"
-    if starts == 2:
-        return "2 start locations"
+    if starts == 2 or team:
+        return f"{starts} start locations"
     return f"{starts} start locations (a 1v1 uses two)"

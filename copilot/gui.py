@@ -73,17 +73,26 @@ from copilot.launcher import (
     AI_BUILDS,
     DIFFICULTIES,
     LAST_PATH,
+    MAX_SLOTS,
+    MODES,
+    NO_TEAM_MAP,
     NOTES,
+    ONE_V_ONE,
     RACES,
+    RANDOM_STARTS,
+    TEAM_SIZES,
     Choices,
     MapEntry,
     Option,
+    Slot,
+    available_modes,
     build_options,
     command_line,
     initial_choices,
     installed_maps,
     is_test_map,
     load_last,
+    maps_for_mode,
     save_last,
 )
 from copilot.map_preview import Preview, blank_text, players_text, read_preview
@@ -264,6 +273,27 @@ class GameRun:
 
 
 @dataclass(frozen=True)
+class TeamRow:
+    """One computer player's row in a team game (copilot.launcher.Slot)."""
+
+    label: Any
+    frame: Any
+    race: Any
+    difficulty: Any
+    ai_build: Any
+
+    def slot(self) -> Slot:
+        return Slot(self.race.get(), self.difficulty.get(), self.ai_build.get())
+
+    def show(self, shown: bool) -> None:
+        for widget in (self.label, self.frame):
+            if shown:
+                widget.grid()
+            else:
+                widget.grid_remove()
+
+
+@dataclass(frozen=True)
 class Outcome:
     code: int
     headline: str
@@ -355,8 +385,12 @@ class LauncherWindow:
         self.running: Running | None = None
         self.outcome: Outcome | None = None
         self.maps = installed_maps(maps_dir)
+        self.modes = available_modes(self.maps)  # 1v1, and a team mode with a team map
         self.catalog: Catalog = assists if assists is not None else catalog(cfg)
-        first = initial_choices(cfg, self.maps, library, load_last(last_path), self.catalog)
+        last = load_last(last_path)
+        first = initial_choices(cfg, self.maps, library, last, self.catalog, self.modes)
+        self.mode_maps: dict[str, str] = {}  # each mode's map chosen before, this time
+        self.shown_mode = first.mode  # the mode whose maps the list shows
 
         root.title(TITLE)
         apply_theme(root)
@@ -404,13 +438,16 @@ class LauncherWindow:
                 self.race_pictures[race] = (photo(tk, picture), photo(tk, picture.faded(0.6)))
         self.race = tk.StringVar(value=first.race)
         self.vs = tk.StringVar(value=first.vs)
+        self.mode = tk.StringVar(value=first.mode)
         self.cards: dict[str, list[RaceCard]] = {}
         self.cards_enabled = True
         self.inputs: list[Any] = []
+        self.titles: dict[str, Any] = {}  # the section titles a team game renames
         for row, (title, key, var) in enumerate(
             (("YOUR RACE", "race", self.race), ("COMPUTER", "vs", self.vs))
         ):
-            ttk.Label(left, text=title, style="Section.TLabel").grid(
+            self.titles[key] = ttk.Label(left, text=title, style="Section.TLabel")
+            self.titles[key].grid(
                 row=row * 2, column=0, columnspan=3, sticky="w", pady=(0 if row == 0 else pad, 2)
             )
             strip = ttk.Frame(left, style="Panel.TFrame")
@@ -429,20 +466,62 @@ class LauncherWindow:
 
         self.difficulties = named(DIFFICULTIES)
         self.styles = named(AI_BUILDS)
-        self.map_entries = map_items(self.maps, first.map)
+        self.map_entries = map_items(maps_for_mode(self.maps, first.mode), first.map)
         self.builds = build_items(first.race, first.vs, library, cfg)
         ttk.Frame(left, style="Panel.TFrame", height=pad).grid(row=4, column=0)
+        self.labels: dict[str, Any] = {}  # each dropdown's label, by its 1v1 text
         self.difficulty = self._dropdown(left, 5, "Difficulty", self.difficulties, first.difficulty)
         self.meter = LevelMeter(left, u)
         self.meter.canvas.grid(row=5, column=2, sticky="w", padx=(int(8 * u), 0))
         self.style = self._dropdown(left, 6, "Computer's style", self.styles, first.ai_build)
-        self.build = self._dropdown(left, 7, "Coach build", self.builds, first.build)
+        # a team game's other players (rows 7-12): shown for the mode, none in a 1v1, so a 1v1
+        # window is as it was; every row keeps its values (remembered in every mode)
+        self.ally_rows = [
+            self._team_row(left, 7 + i, f"Ally {i + 1}", first.allies[i]) for i in range(MAX_SLOTS)
+        ]
+        self.opponent_rows = [
+            self._team_row(left, 7 + MAX_SLOTS + i, f"Opponent {i + 2}", first.more_opponents[i])
+            for i in range(MAX_SLOTS)
+        ]
+        self.build = self._dropdown(left, 13, "Coach build", self.builds, first.build)
         self.build_note = ttk.Label(left, style="Muted.TLabel")
-        self.build_note.grid(row=8, column=1, columnspan=2, sticky="ew", pady=(2, 0))
+        self.build_note.grid(row=14, column=1, columnspan=2, sticky="ew", pady=(2, 0))
         wrap_to(self.build, self.build_note)  # wraplength is pixels: follow the dropdown's width
 
+        # the mode first: 1v1, or a team game when there is a team map for it
+        mode_row = ttk.Frame(right, style="Panel.TFrame")  # MODE and its buttons on one line
+        mode_row.grid(row=0, column=0, sticky="w")
+        ttk.Label(mode_row, text="MODE", style="Section.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, int(10 * u))
+        )
+        segments = ttk.Frame(mode_row, style="Panel.TFrame")
+        segments.grid(row=0, column=1, sticky="w")
+        self.mode_buttons: dict[str, Any] = {}
+        for i, mode in enumerate(MODES):
+            button = ttk.Radiobutton(
+                segments,
+                text=mode,
+                value=mode,
+                variable=self.mode,
+                style="Mode.Seg.Toolbutton",
+                takefocus=False,
+                command=self.refresh_mode,
+            )
+            button.grid(row=0, column=i, sticky="ew")
+            self.mode_buttons[mode] = button
+        missing = [m for m in MODES if not self.modes[m]]
+        self.mode_note = ttk.Label(
+            right,
+            text=f"{', '.join(missing)}: {NO_TEAM_MAP}" if missing else "",
+            style="Small.TLabel",
+        )
+        self.mode_note.grid(row=1, column=0, sticky="w", pady=(2, int(6 * u)))
+
         # the map: its own minimap, its name, its start locations
-        ttk.Label(right, text="MAP", style="Section.TLabel").grid(row=0, column=0, sticky="w")
+        right_row = 2
+        ttk.Label(right, text="MAP", style="Section.TLabel").grid(
+            row=right_row, column=0, sticky="w"
+        )
         self.preview_size = int(PREVIEW_POINTS * u)
         self.preview = tk.Canvas(
             right,
@@ -451,18 +530,18 @@ class LauncherWindow:
             highlightthickness=0,
             bg=FIELD,
         )
-        self.preview.grid(row=1, column=0, pady=(2, int(6 * u)))
+        self.preview.grid(row=right_row + 1, column=0, pady=(2, int(6 * u)))
         self.map = ttk.Combobox(
             right, state="readonly", width=22, values=[e.text for e in self.map_entries]
         )
         self.map.current(index_of(self.map_entries, first.map))
-        self.map.grid(row=2, column=0, sticky="ew")
+        self.map.grid(row=right_row + 2, column=0, sticky="ew")
         self.map.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
         self.inputs.append(self.map)
         self.map_title = ttk.Label(right, style="Title.TLabel")
-        self.map_title.grid(row=3, column=0, sticky="w", pady=(int(6 * u), 0))
+        self.map_title.grid(row=right_row + 3, column=0, sticky="w", pady=(int(6 * u), 0))
         self.map_note = ttk.Label(right, style="Muted.TLabel")
-        self.map_note.grid(row=4, column=0, sticky="w")
+        self.map_note.grid(row=right_row + 4, column=0, sticky="w")
         wrap_to(self.map, self.map_note)
 
         self.inputs.extend(self._assists_tab(first))
@@ -540,6 +619,8 @@ class LauncherWindow:
             var.trace_add("write", lambda *_: self.refresh_builds())
         for var in self.assist_vars.values():
             var.trace_add("write", lambda *_: self.refresh_command())
+        self.show_team()
+        self.set_mode_buttons(True)
         self.refresh_builds()
         if not self.maps:
             self.status.set("No maps found in the StarCraft II Maps folder: README section 6.")
@@ -642,7 +723,8 @@ class LauncherWindow:
     def _dropdown(self, parent: Any, row: int, label: str, entries: list[Item], value: str) -> Any:
         from tkinter import ttk
 
-        ttk.Label(parent, text=label, style="Panel.TLabel").grid(
+        self.labels[label] = ttk.Label(parent, text=label, style="Panel.TLabel")
+        self.labels[label].grid(
             row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3
         )
         box = ttk.Combobox(parent, state="readonly", width=44, values=[e.text for e in entries])
@@ -651,6 +733,30 @@ class LauncherWindow:
         box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
         self.inputs.append(box)
         return box
+
+    def _team_row(self, parent: Any, row: int, title: str, slot: Slot) -> TeamRow:
+        """A computer player of a team game: its race, difficulty and style, in one row."""
+        from tkinter import ttk
+
+        label = ttk.Label(parent, text=title, style="Panel.TLabel")
+        label.grid(row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3)
+        frame = ttk.Frame(parent, style="Panel.TFrame")
+        frame.grid(row=row, column=1, columnspan=2, sticky="w", pady=3)
+        boxes = []
+        for i, (values, value, width) in enumerate(
+            (
+                (RACES, slot.race, 9),
+                (DIFFICULTIES, slot.difficulty, 12),
+                (AI_BUILDS, slot.ai_build, 12),
+            )
+        ):
+            box = ttk.Combobox(frame, state="readonly", width=width, values=list(values))
+            box.current(list(values).index(value))
+            box.grid(row=0, column=i, padx=(0 if i == 0 else int(6 * self.unit), 0))
+            box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
+            self.inputs.append(box)
+            boxes.append(box)
+        return TeamRow(label, frame, boxes[0], boxes[1], boxes[2])
 
     # ------------------------------------------------------------ reading the widgets
 
@@ -669,9 +775,12 @@ class LauncherWindow:
             vs=self.vs.get(),
             difficulty=self.difficulties[self.difficulty.current()].value,
             ai_build=self.styles[self.style.current()].value,
-            map=self.map_entries[self.map.current()].value,
+            map=self.map_entries[max(self.map.current(), 0)].value,
             build=self.builds[max(self.build.current(), 0)].value,
             assists=assists,
+            mode=self.mode.get(),
+            allies=tuple(r.slot() for r in self.ally_rows),
+            more_opponents=tuple(r.slot() for r in self.opponent_rows),
         )
 
     def game_choices(self) -> Choices:
@@ -690,6 +799,45 @@ class LauncherWindow:
         for key, var in (("race", self.race), ("vs", self.vs)):
             for card in self.cards[key]:
                 card.set(card.race == var.get(), self.cards_enabled)
+
+    def refresh_mode(self) -> None:
+        """Another mode: its maps (the one chosen for it before, else its first), its players'
+        rows, the titles."""
+        mode = self.mode.get()
+        if mode == self.shown_mode:
+            return
+        self.mode_maps[self.shown_mode] = self.map_entries[max(self.map.current(), 0)].value
+        self.shown_mode = mode
+        maps = maps_for_mode(self.maps, mode)
+        names = [m.name for m in maps]
+        wanted = self.mode_maps.get(mode)
+        if wanted not in names:  # the config's map for a 1v1, else the mode's first
+            config_map = self.cfg.game.map
+            wanted = config_map if config_map in names else names[0] if names else config_map
+        self.map_entries = map_items(maps, wanted)
+        self.map.configure(values=[e.text for e in self.map_entries])
+        self.map.current(index_of(self.map_entries, wanted))
+        self.show_team()
+        self.refresh_command()
+
+    def show_team(self) -> None:
+        """The rows of this mode's players (none in a 1v1) and the titles that name them."""
+        others = TEAM_SIZES[self.mode.get()] - 1
+        for i, team_row in enumerate(self.ally_rows):
+            team_row.show(i < others)
+            team_row.label.configure(text="Your ally" if others == 1 else f"Ally {i + 1}")
+        for i, team_row in enumerate(self.opponent_rows):
+            team_row.show(i < others)
+        team = others > 0
+        self.log.configure(height=4 if team else 5)  # the team rows' room: the window must fit
+        self.titles["vs"].configure(text="OPPONENT 1" if team else "COMPUTER")
+        self.labels["Difficulty"].configure(text="Its difficulty" if team else "Difficulty")
+        self.labels["Computer's style"].configure(text="Its style" if team else "Computer's style")
+
+    def set_mode_buttons(self, enabled: bool) -> None:
+        """A mode with no map stays greyed out."""
+        for mode, button in self.mode_buttons.items():
+            button.state(["!disabled"] if enabled and self.modes[mode] else ["disabled"])
 
     def refresh_builds(self) -> None:
         """The build list follows the matchup; the chosen build stays when it is still offered."""
@@ -757,12 +905,17 @@ class LauncherWindow:
             c.create_text(size // 2, size // 2, text="no start locations", fill=MUTED)
         c.create_rectangle(1, 1, size - 1, size - 1, outline=BORDER)
         self.map_title.configure(text=entry.value)
+        team = self.mode.get() != ONE_V_ONE
         where = f"Maps/{found.folder}" if found and found.folder else "Maps"
         if found is None:
             where = "not installed: README section 6"
-        note = f"{where}\n{players_text(starts)}"
+        # a team map: its folder is in the list already (the window must fit the screen)
+        lines = [players_text(starts, team)] if team and found else [where, players_text(starts)]
+        note = "\n".join(lines)
         if blank and preview is not None:
             note += f"\n{blank_text(preview)}"
+        if self.mode.get() != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
+            note += f"\n{RANDOM_STARTS}"
         if map_file(entry.value, self.images_dir).is_file():
             note += f"\npicture: images/maps/{entry.value}.png"
         self.map_note.configure(text=note)
@@ -788,6 +941,7 @@ class LauncherWindow:
     def set_inputs(self, enabled: bool) -> None:
         for widget in (*self.inputs, self.start_button):
             widget.state(["!disabled"] if enabled else ["disabled"])  # dropdowns stay readonly
+        self.set_mode_buttons(enabled)
         self.cards_enabled = enabled
         self.refresh_cards()
 
