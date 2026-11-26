@@ -405,6 +405,80 @@ def test_escort_scv_repairs_the_tank_and_stays_with_it() -> None:
     assert 1 not in game.copilot.manager.leases and not [t for t, _ in sent if t == 1]
 
 
+# ---------------------------------------------------------------- what to repair (2026-11-25)
+# Steven (his words: config/default.yaml, auto_repair): machines first; buildings only townhalls.
+
+
+def hurt_building(
+    tag: int, name: str, pos: tuple[float, float] = (33.0, 36.0), hp: float = 0.5
+) -> UnitView:
+    return unit(tag, name, pos=pos, is_structure=True, health_percentage=hp)
+
+
+def repair_with(**changes: object) -> AutoRepair:
+    cfg = config({"macro": {"auto_repair": changes}}) if changes else CFG
+    return AutoRepair(cfg.macro.auto_repair, TERRAN)
+
+
+def test_machines_and_townhalls_are_repaired_other_buildings_are_not() -> None:
+    hurt = [
+        replace(cc(), health_percentage=0.5),
+        hurt_building(301, "BARRACKS"),
+        hurt_building(302, "SUPPLYDEPOT"),
+        hurt_building(303, "BUNKER"),
+        hurt_building(304, "MISSILETURRET"),
+        tank(500, (34.0, 34.0), hp=0.5),
+        unit(1, "SCV", pos=(30.0, 33.0), health_percentage=0.3),  # never a worker
+    ]
+    snap = snapshot(hurt)
+    assert {u.tag for u in repair_with().damaged(snap)} == {100, 500}  # townhalls, the default
+    defense = repair_with(repair_structures="townhalls+defense").damaged(snap)
+    assert {u.tag for u in defense} == {100, 303, 304, 500}
+    everything = repair_with(repair_structures="all").damaged(snap)
+    assert {u.tag for u in everything} == {100, 301, 302, 303, 304, 500}  # never the SCV
+    assert {u.tag for u in repair_with(repair_structures="none").damaged(snap)} == {500}
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from copilot.macro.auto_repair import DEFENSE_STRUCTURES
+
+    assert set(UnitTypeId.__members__) >= DEFENSE_STRUCTURES  # rule 3
+
+
+def test_a_damaged_barracks_gets_no_scv_a_tank_and_a_cc_do() -> None:
+    barracks = Game(NO_WORK)
+    barracks.minerals = 200
+    barracks.mineral_fields = MINERALS
+    barracks.add(cc(), hurt_building(301, "BARRACKS"), scv(1, (30.0, 33.0), gathering=True))
+    for _ in range(3):
+        _, sent = barracks.tick()
+        assert not [c for _, c in sent if c.ability_id == EFFECT_REPAIR_SCV and not c.toggle]
+    assert barracks.copilot.behaviors["auto_repair"].remind(barracks.tick()[0]) is None
+    machine = Game(NO_WORK)  # a tank at home: the nearest miner
+    machine.minerals = 200
+    machine.mineral_fields = MINERALS
+    machine.add(cc(), tank(500, (34.0, 36.0), hp=0.5), scv(1, (30.0, 33.0), gathering=True))
+    _, sent = machine.tick()
+    assert (1, Command(EFFECT_REPAIR_SCV, target_tag=500)) in sent
+    _, sent = repair_game().tick()  # the command center
+    assert (1, Command(EFFECT_REPAIR_SCV, target_tag=100)) in sent
+
+
+def test_machines_in_a_fight_first_then_a_townhall_under_attack() -> None:
+    from fakes import enemy
+
+    repair = repair_with()
+    quiet = tank(500, (34.0, 50.0), hp=0.2)  # the worst, but no enemy within 10
+    fighting = tank(501, (60.0, 60.0), hp=0.8)
+    attacked = replace(cc(), health_percentage=0.5)
+    hellion = unit(502, "HELLION", pos=(40.0, 40.0), is_mechanical=True, health_percentage=0.6)
+    near_tank = enemy(900, (63.0, 60.0), "ZERGLING")
+    near_cc = enemy(901, (cc().position[0] + 4.0, cc().position[1]), "ZERGLING")
+    snap = snapshot([quiet, fighting, attacked, hellion], [near_tank, near_cc])
+    assert [u.tag for u in repair.damaged(snap)] == [501, 100, 500, 502]
+    calm = snapshot([quiet, fighting, attacked, hellion])  # no enemies: worst first
+    assert [u.tag for u in repair.damaged(calm)] == [500, 100, 502, 501]
+
+
 def test_no_miner_is_pulled_across_the_map() -> None:
     game = Game(NO_WORK)
     game.minerals = 200

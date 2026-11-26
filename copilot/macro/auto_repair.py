@@ -1,4 +1,4 @@
-"""auto_repair: SCVs repair damaged structures and machines (Steven: "auto fix").
+"""auto_repair: SCVs repair damaged machines, and townhalls (Steven: "auto fix").
 
 Two parts:
 
@@ -6,10 +6,20 @@ Two parts:
    autocast (raw `toggle_autocast`, ability EFFECT_REPAIR_SCV 316); it does not interrupt
    mining. The CommandLedger records it and BurnySink.flush sends it. SC2 then lets idle SCVs
    repair on their own (macro scenario 2026-11-22: an idle SCV started within 3.6 s), which is
-   what escort SCVs near the tanks need. An SCV the human toggled himself is never touched again.
+   what escort SCVs near the tanks need. The game picks what an autocasting SCV repairs (any
+   damaged machine or building near it); the copilot cannot filter those targets. An SCV the
+   human toggled himself is never touched again.
 
 2. Repair leases (Steven, 2026-11-22: "Pull a miner to repair"; autocast never uses mining SCVs).
-   For each finished structure or machine (not a worker) below `damaged_below` that has fewer
+   What gets one (Steven, 2026-11-25: buildings are not urgent unless it is a base; what he
+   means by auto repair is our machines. His words: config/default.yaml): a machine (the game
+   data's Mechanical attribute: tanks, thors, cyclones, hellions, mines, vikings, medivacs,
+   ravens, liberators, banshees, battlecruisers... not a structure), and of the buildings only
+   what `repair_structures` names: `townhalls` (the default: command center, orbital, planetary
+   fortress), `townhalls+defense` (also bunkers and missile turrets), `all`, or `none`. Worst
+   first within each group, the groups in this order: a machine in or near a fight (an enemy
+   within `fight_radius`), a townhall under attack, the rest.
+   For each such target, finished and below `damaged_below`, that has fewer
    than `repairers_per_target` SCVs repairing it, while minerals >= `repair_min_minerals` (it
    stops below `repair_stop_minerals`):
      - an escort SCV first: one that is not mining, within `escort_radius` of the target (pulled
@@ -22,7 +32,7 @@ Two parts:
    it re-checks and continues.
 
 Switching auto_repair off later leaves the autocast it already turned on.
-remind mode: the "repair" line when such a target has nobody repairing it.
+remind mode: the "repair" line when such a target (the same ones) has nobody repairing it.
 """
 
 from __future__ import annotations
@@ -38,6 +48,9 @@ from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
 EFFECT_REPAIR_SCV = AbilityId.EFFECT_REPAIR_SCV.value  # Terran only (copilot/races/terran.py)
+# repair_structures: townhalls+defense adds these (UnitTypeId names, checked in tests)
+DEFENSE_STRUCTURES = frozenset({"BUNKER", "MISSILETURRET"})
+IN_FIGHT, TOWNHALL_ATTACKED, THE_REST = 0, 1, 2  # the order targets are repaired in
 STEP_SEEN_LOOPS = 6  # a repair assignment not stepped for this long has lost its lease
 
 
@@ -63,19 +76,45 @@ class AutoRepair(MacroBase):
 
     # ------------------------------------------------------------ targets and repairers
 
+    def wanted(self, unit: UnitView) -> bool:
+        """A repair target: a machine (Mechanical, not a structure, not a worker), or a
+        structure `repair_structures` names."""
+        if unit.type_name in WORKERS:
+            return False
+        if not unit.is_structure:
+            return unit.is_mechanical
+        which = self.repair.repair_structures
+        if which == "all":
+            return True
+        if which == "none":
+            return False
+        townhall = unit.type_name in self.race.townhalls
+        return townhall or (which == "townhalls+defense" and unit.type_name in DEFENSE_STRUCTURES)
+
+    def urgency(self, unit: UnitView, snap: Snapshot) -> int:
+        """IN_FIGHT (a machine with an enemy within fight_radius), TOWNHALL_ATTACKED, else
+        THE_REST."""
+        radius = self.repair.fight_radius
+        near = any(distance(e.position, unit.position) <= radius for e in snap.enemies)
+        if near and not unit.is_structure:
+            return IN_FIGHT
+        if near and unit.type_name in self.race.townhalls:
+            return TOWNHALL_ATTACKED
+        return THE_REST
+
     def damaged(self, snap: Snapshot) -> list[UnitView]:
-        """Finished structures and machines (not workers) below damaged_below, worst first."""
+        """The finished repair targets (`wanted`) below damaged_below: machines in a fight
+        first, then a townhall under attack, then the rest; worst first within each."""
         hurt = [
             u
             for u in snap.own.values()
-            if (u.is_structure or u.is_mechanical)
-            and u.type_name not in WORKERS
+            if self.wanted(u)
             and u.build_progress >= 1.0
             and u.health_percentage < self.repair.damaged_below
             and snap.alive(u.tag)
             and self.payable(u, snap)
         ]
-        return sorted(hurt, key=lambda u: u.health_percentage)
+        return sorted(hurt, key=lambda u: (self.urgency(u, snap), u.health_percentage))
 
     def payable(self, target: UnitView, snap: Snapshot) -> bool:
         """With no gas, only what costs no gas (the game data): repairing a machine that cost
