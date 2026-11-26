@@ -16,6 +16,15 @@ it for the human):
     after the player reacts; off: by itself): auto_supply (the supply building), auto_worker
     (workers), idle_worker (idle workers to mine), auto_gas (3 a gas building). A race's own
     assist that is not on auto is not played (reported as not played)
+  - worker transfers, idle_worker's other half (the copilot balances the bases and sends
+    workers ahead to a new one: copilot/macro/idle_worker.py), while idle_worker is not on
+    auto (2026-11-25: the off arm mined 28 at the main and 3 at the natural): a finished
+    townhall gets its worker rally onto its minerals (the profile forgets some); one just
+    finished gets a batch from the fullest base; a base transfer_over over its ideal while
+    another has transfer_room sends a batch there. After the reaction (remind:
+    remind_fallback_s, it has no line) plus the profile's transfer_late_s; transfer_batch
+    workers at a time (sloppy: fewer, later). Counted by the workers' orders, so a batch on its
+    way is not sent twice
 How (scenarios/sim_profile.py, config/simtest.yaml): a seeded profile. A reaction time after
 each thing it sees (a step due, a line said, a building done), an APM cap, one thing at a time
 (every think_s at most one), and mistakes on purpose (skip a step, spend money the copilot
@@ -56,7 +65,9 @@ if TYPE_CHECKING:
     from copilot.coach.build_tracker import BuildStep
 
 # the copilot's jobs the player plays when they are not on auto: assist -> what it does
-DUTIES = ("auto_supply", "auto_worker", "idle_worker", "auto_gas")
+TRANSFER = "transfer"  # worker transfers and rallies: idle_worker's (its balancing)
+DUTIES = ("auto_supply", "auto_worker", "idle_worker", "auto_gas", TRANSFER)
+DUTY_ASSIST = {TRANSFER: "idle_worker"}  # a duty that is not an assist: whose mode it follows
 # the remind-mode lines each waits for (the coach's rule names)
 LINES = {
     "auto_supply": ("supply_soon", "supply_blocked"),
@@ -109,6 +120,7 @@ class Results:
     # the player's own production idle while banked (counted, not marked: idle_banked)
     player_idle_banked_s: float = 0.0
     player_blocked_s: float = 0.0  # supply blocked while the player builds the supply
+    workers_moved: int = 0  # by the player's transfers (idle_worker not on auto)
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -149,6 +161,9 @@ class SimPlayer:
         self._holds_seen = False
         self._heard_now: list[tuple[str, str]] = []  # lines said, for the next think
         self._rally_spot: Point2 | None = None
+        self._rallied: set[int] = set()  # townhalls whose worker rally was set (or forgotten)
+        self._fed: set[int] | None = None  # townhalls fed or not to feed (the first ones)
+        self._forgot: dict[int, bool] = {}  # townhall -> its rally forgotten (the profile)
 
     # ------------------------------------------------------------ the game
 
@@ -396,11 +411,13 @@ class SimPlayer:
         no line (2026-11-25: sim-p-sentryblink's player waited for lines all game)."""
         t = bot.time
         for duty in DUTIES:
-            mode = self.mode(bot, duty)
+            mode = self.mode(bot, DUTY_ASSIST.get(duty, duty))
             if mode == "auto" or not self._needed(bot, duty):
                 self._need_since.pop(duty, None)
                 continue
             wait = self.sched.reaction() if mode == "off" else self.sim.remind_fallback_s
+            if duty == TRANSFER and duty not in self._need_since:
+                wait += self.sched.uniform(self.profile.transfer_late_s)
             since = self._need_since.setdefault(duty, t + wait)
             if t >= since and await self._do_duty(bot, duty):
                 self._need_since.pop(duty, None)
@@ -415,6 +432,8 @@ class SimPlayer:
             return self._worker_count(bot) < self._worker_target(bot)
         if duty == "idle_worker":
             return bool(self._idle_workers(bot))
+        if duty == TRANSFER:
+            return self._transfer_plan(bot) is not None
         return bool(self._gas_short(bot))
 
     async def _do_duty(self, bot: CopilotBot, duty: str) -> bool:
@@ -426,12 +445,77 @@ class SimPlayer:
             done = self._worker_count(bot) < self._worker_target(bot) and await hands.train_worker()
         elif duty == "idle_worker":
             done = await hands.to_minerals([w.tag for w in self._idle_workers(bot)[:4]])
+        elif duty == TRANSFER:
+            done = await self._transfer(bot)
         else:
             short = self._gas_short(bot)
             done = bool(short) and await hands.fill_gas(short[0][0], short[0][1])
         if done:
             r.duties[duty] = r.duties.get(duty, 0) + 1
         return done
+
+    def _transfer_plan(self, bot: CopilotBot) -> tuple[str, Any, Any] | None:
+        """The player's next transfer: ("rally", hall, None) a finished townhall without its
+        worker rally; ("feed", source, hall) a townhall just finished, from the fullest base;
+        ("balance", source, target) a base transfer_over over its ideal while another has
+        transfer_room. None: nothing to do. Counts are the workers' orders (Hands.miners_at):
+        a batch on its way counts at its new base."""
+        assert self.hands is not None
+        halls = self.hands.mining_halls()
+        if self._fed is None:
+            self._fed = {h.tag for h in halls}  # the main: nothing to feed it from
+        for h in halls:
+            if h.tag in self._rallied:
+                continue
+            if h.tag not in self._forgot:  # decided once a base
+                self._forgot[h.tag] = self.sched.chance(self.profile.forget_rally)
+            if self._forgot[h.tag]:
+                continue  # forgotten: its workers stand idle (idle_worker)
+            return ("rally", h, None)
+        if len(halls) < 2:
+            return None
+        load = {h.tag: len(self.hands.miners_at(h)) - h.ideal_harvesters for h in halls}
+        for h in halls:
+            if h.tag not in self._fed:
+                others = [o for o in halls if o.tag != h.tag]
+                return ("feed", max(others, key=lambda o: load[o.tag]), h)
+        source = max(halls, key=lambda h: load[h.tag])
+        target = min(halls, key=lambda h: load[h.tag])
+        over, room = load[source.tag], -load[target.tag]
+        if over >= self.sim.transfer_over and room >= self.sim.transfer_room:
+            return ("balance", source, target)
+        return None
+
+    async def _transfer(self, bot: CopilotBot) -> bool:
+        assert self.hands is not None and self._fed is not None
+        plan = self._transfer_plan(bot)
+        if plan is None:
+            return False
+        kind, source, target = plan
+        if kind == "rally":
+            self._rallied.add(source.tag)  # once: a failed rally is not tried again
+            return await self.hands.rally(source)
+        lo, hi = self.profile.transfer_batch
+        batch = self.sched.rng.randint(lo, hi)
+        have = len(self.hands.miners_at(source))
+        room = target.ideal_harvesters - len(self.hands.miners_at(target))
+        if kind == "feed":
+            self._fed.add(target.tag)
+            n = min(batch, room, have - source.ideal_harvesters // 2)  # it keeps half
+        else:
+            n = min(batch, room, have - source.ideal_harvesters)
+        moved = await self.hands.transfer(source, target, n)
+        if moved:
+            self.results.workers_moved += moved
+            bot.telemetry.emit(
+                "sim_transfer",
+                t=round(bot.time, 1),
+                transfer=kind,  # "kind" is the event's own
+                source=source.tag,
+                target=target.tag,
+                workers=moved,
+            )
+        return moved > 0
 
     def _worker_count(self, bot: CopilotBot) -> int:
         worker = self.hands.worker if self.hands else UnitTypeId.SCV

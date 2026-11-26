@@ -8,6 +8,8 @@ seed: 1                     # the same seed gives the same choices (and the same
 think_s: 0.25               # how often it looks for something to do (one focus at a time)
 step_give_up_s: 60.0        # a build step it cannot do this long after it is due: skipped
 remind_fallback_s: 20.0     # remind mode: a need with no line about it this long: done anyway
+transfer_over: 4            # idle_worker not on auto: a base this many over its ideal...
+transfer_room: 4            # ...while another has this much room: the player sends a batch
 
 profiles:
   careful:                  # does what the build says, a little slowly
@@ -20,6 +22,9 @@ profiles:
     ignore_reminder: 0.0    # chance to ignore a remind-mode line for ignore_s
     ignore_s: [10.0, 20.0]
     produce_retry_s: 1.0    # a production look that could order nothing: again after this
+    transfer_batch: [6, 8]  # idle_worker not on auto: workers it moves a batch
+    transfer_late_s: [0.0, 5.0]  # ...this much after the reaction
+    forget_rally: 0.0       # chance to leave a new base without its worker rally
   sloppy:                   # slower, and makes the mistakes the copilot should handle
     reaction_s: [1.5, 4.0]
     apm: 50
@@ -32,6 +37,9 @@ profiles:
     ignore_s: [10.0, 25.0]
     benchmark_factor: 0.85  # the benchmark curves times this: 24 workers at 5:00, not 28
     produce_retry_s: 2.5
+    transfer_batch: [4, 6]  # fewer...
+    transfer_late_s: [10.0, 30.0]  # ...later
+    forget_rally: 0.3
 
 army:                       # scenarios/sim_army.py (step 3: the player fights, 2026-11-25)
   every_s: 5.0              # looks at the army this often

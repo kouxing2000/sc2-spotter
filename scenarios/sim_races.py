@@ -10,6 +10,9 @@ the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say
   a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
                 a tech lab where one is needed); a gateway unit also warps in at a warp gate
   research      at an idle finished building that researches it
+  mining        idle workers to the minerals of the finished townhall nearest them; a
+                townhall's worker rally onto its minerals; n workers mining at one base to
+                another's minerals (one box-selected order each: the transfers, simtest)
 Every one checks the money (with supply) and the required building first; False: not now.
 The race parts are the placement and the warp-in; the rest is one path for every race.
 Modeled on protoss_build.py and zerg_build.py, which stay as they are.
@@ -53,6 +56,14 @@ MINING = frozenset(
     )
 )
 TOWNHALLS = frozenset({UnitTypeId.COMMANDCENTER, UnitTypeId.NEXUS, UnitTypeId.HATCHERY})
+# a townhall's worker rally (burnysc2's unit_abilities: the CC's also on the orbital and the
+# fortress, the hatchery's on the lair and the hive)
+RALLY = {
+    "terran": AbilityId.RALLY_COMMANDCENTER,
+    "protoss": AbilityId.RALLY_NEXUS,
+    "zerg": AbilityId.RALLY_HATCHERY_WORKERS,
+}
+BASE_RADIUS = 10.0  # a mineral field or a mining worker this close to a townhall: its base
 GAS_BUILDINGS = frozenset({UnitTypeId.REFINERY, UnitTypeId.ASSIMILATOR, UnitTypeId.EXTRACTOR})
 ADDON_MAKERS = frozenset({UnitTypeId.BARRACKS, UnitTypeId.FACTORY, UnitTypeId.STARPORT})
 # add-ons: not in TRAIN_INFO; the building that makes each and its build order
@@ -199,6 +210,29 @@ class Hands:
         if not bot.townhalls or not bot.mineral_field:
             return None
         return bot.mineral_field.closest_to(bot.start_location).tag
+
+    def mineral_at(self, hall: Unit) -> int | None:
+        """The mineral field nearest this townhall, within BASE_RADIUS; None: mined out."""
+        fields = self.bot.mineral_field.closer_than(BASE_RADIUS, hall)
+        return fields.closest_to(hall).tag if fields else None
+
+    def mining_halls(self) -> list[Unit]:
+        """The finished townhalls with minerals left by them."""
+        return [h for h in self.bot.townhalls.ready if self.mineral_at(h) is not None]
+
+    def miners_at(self, hall: Unit) -> list[Unit]:
+        """The workers mining minerals at this townhall (gathering from or returning to it;
+        not the gas workers)."""
+        fields = {m.tag for m in self.bot.mineral_field.closer_than(BASE_RADIUS, hall)}
+        out = []
+        for w in self.bot.workers:
+            orders = w._proto.orders
+            if not orders or orders[0].ability_id not in MINING:
+                continue
+            target = orders[0].target_unit_tag
+            if target in fields or (target == hall.tag and w.distance_to(hall) < BASE_RADIUS):
+                out.append(w)
+        return out
 
     async def build(self, item: UnitTypeId) -> bool:
         bot = self.bot
@@ -405,11 +439,48 @@ class Hands:
         return await self.make(self.supply)
 
     async def to_minerals(self, tags: list[int]) -> bool:
-        mineral = self.home_mineral()
-        if not tags or mineral is None:
+        """Each worker to the minerals of the finished townhall nearest it (a person clicks the
+        patch by the base the worker stands at; 2026-11-25: every idle worker went to the
+        main's, 28 mining there and 3 at the natural): one order per base."""
+        halls = self.mining_halls()
+        workers = self.bot.workers.tags_in(tags)
+        if not workers or not halls:
+            mineral = self.home_mineral()
+            if not tags or mineral is None:
+                return False
+            await self.order(tags, GATHER[self.worker], mineral)
+            return True
+        groups: dict[int, list[int]] = {}
+        for w in workers:
+            hall = min(halls, key=lambda h: h.distance_to(w))
+            mineral = self.mineral_at(hall)
+            if mineral is not None:
+                groups.setdefault(mineral, []).append(w.tag)
+        for mineral, group in groups.items():
+            await self.order(group, GATHER[self.worker], mineral)
+        return bool(groups)
+
+    async def rally(self, hall: Unit) -> bool:
+        """The townhall's worker rally onto its minerals: workers made there go mining."""
+        mineral = self.mineral_at(hall)
+        if mineral is None:
             return False
-        await self.order(tags, GATHER[self.worker], mineral)
+        await self.order([hall.tag], RALLY[self.race], mineral)
         return True
+
+    async def transfer(self, source: Unit, target: Unit, n: int) -> int:
+        """Up to n workers mining at `source` onto `target`'s minerals (one box-selected
+        order; empty-handed ones first). Returns how many were sent."""
+        mineral = self.mineral_at(target)
+        if mineral is None or n <= 0:
+            return 0
+        miners = self.miners_at(source)
+        picked = sorted(miners, key=lambda w: (w.is_carrying_resource, w.distance_to(target)))
+        tags = [w.tag for w in picked[:n]]
+        if not tags:
+            return 0
+        await self.order(tags, GATHER[self.worker], mineral)
+        return len(tags)
 
     async def fill_gas(self, gas: Unit, n: int) -> bool:
         """n mining workers nearest the gas building onto it (one group order)."""
