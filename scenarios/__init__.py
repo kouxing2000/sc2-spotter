@@ -14,7 +14,7 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 #                --compare variant (but kite and banelings in the suites) and banelings --drill
 #   you          a person plays (realtime): no suite
 # The rest are regressions, in config/suites.yaml's lean or nightly suite.
-INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs"})
+INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "cancel_refunds"})
 YOU = frozenset({"sandbox"})
 
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
@@ -182,5 +182,13 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "drone_count": (
         "scenarios.drone_count",
         "plays Zerg, fast: what SC2's worker supply counts (eggs, a building drone, gas)",
+    ),
+    "auto_cancel": (
+        "scenarios.auto_cancel",
+        "plays Zerg, fast: enemies at a building, a cocoon and research; auto_cancel on vs off",
+    ),
+    "cancel_refunds": (
+        "scenarios.cancel_refunds",
+        "fast, --race: what SC2 gives back for each cancel, and what a destroyed building loses",
     ),
 }

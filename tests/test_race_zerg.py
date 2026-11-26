@@ -136,6 +136,7 @@ def test_zerg_macro_behaviors_and_modes() -> None:
         ("auto_supply", "auto"),
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
+        ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
         ("auto_inject", "auto"),
         ("auto_queens", "auto"),
         ("auto_creep", "auto"),

@@ -63,6 +63,8 @@ lean:
         covers: [auto_worker, auto_supply, idle_worker, auto_inject]
       - zerg_larva: scenario zerg_larva
         covers: [auto_supply, coach]
+      - auto_cancel: scenario auto_cancel
+        covers: [auto_cancel]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
 
@@ -160,6 +162,12 @@ investigate:
         covers: [auto_worker]
       - zerg_morphs: scenario zerg_morphs
         covers: [rule3]
+      - cancel_refunds-zerg: scenario cancel_refunds --race zerg
+        covers: [rule3, auto_cancel]
+      - cancel_refunds-terran: scenario cancel_refunds --race terran
+        covers: [rule3, auto_cancel]
+      - cancel_refunds-protoss: scenario cancel_refunds --race protoss
+        covers: [rule3, auto_cancel]
       - protoss_pylons-compare: scenario protoss_pylons --compare
         covers: [auto_supply.pylon_placement]
       - zerg_larva-compare: scenario zerg_larva --compare

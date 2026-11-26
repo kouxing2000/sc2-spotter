@@ -25,6 +25,7 @@ MACRO_IDS: tuple[str, ...] = (
     "auto_supply",
     "auto_worker",
     "auto_gas",
+    "auto_cancel",
 )
 
 

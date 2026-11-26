@@ -138,6 +138,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
   | `!supply off\|remind\|auto` | 补人口（auto_supply） |
   | `!scv off\|remind\|auto` | 补农民（auto_worker） |
   | `!gas off\|remind\|auto` | 气矿造好就派 3 个农民去采（auto_gas，三个种族都有） |
+  | `!cancel off\|remind\|auto` | 快被打爆、又来不及造好的：在造的建筑和虫族的茧，取消掉（auto_cancel，三个种族都有）。建筑返还 75%、虫族工蜂回来；茧里的单位回来。研究、在造的兵、巢穴/轨道这类升级，建筑被打掉游戏自己会退钱，所以不取消。remind：说“快取消！” |
   | `!status` | 说出当前各个开关的状态 |
   | `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（第 5 节） |
 
