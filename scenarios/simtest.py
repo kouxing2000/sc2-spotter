@@ -16,19 +16,34 @@ it for the human):
     after the player reacts; off: by itself): auto_supply (the supply building), auto_worker
     (workers), idle_worker (idle workers to mine), auto_gas (3 a gas building). A race's own
     assist that is not on auto is not played (reported as not played)
+  - worker transfers, idle_worker's other half (the copilot balances the bases and sends
+    workers ahead to a new one: copilot/macro/idle_worker.py), while idle_worker is not on
+    auto (2026-11-25: the off arm mined 28 at the main and 3 at the natural): a finished
+    townhall gets its worker rally onto its minerals (the profile forgets some); one just
+    finished gets a batch from the fullest base; a base transfer_over over its ideal while
+    another has transfer_room sends a batch there. After the reaction (remind:
+    remind_fallback_s, it has no line) plus the profile's transfer_late_s; transfer_batch
+    workers at a time (sloppy: fewer, later). Counted by the workers' orders, so a batch on its
+    way is not sent twice
 How (scenarios/sim_profile.py, config/simtest.yaml): a seeded profile. A reaction time after
 each thing it sees (a step due, a line said, a building done), an APM cap, one thing at a time
 (every think_s at most one), and mistakes on purpose (skip a step, spend money the copilot
 holds, take workers off gas, order a unit the copilot leases, ignore a remind line a while).
 Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` true with the
 detector's name; the summary lists them with their game times, the run index counts them.
+The tally (the value report's macro numbers, scenarios/value.py; 2026-11-25), every step, the
+same whoever does the job: worker production idle (a townhall free, Zerg: a larva, while
+workers are short of auto_worker's own target, with supply and 50 minerals), army production
+idle (the player's), workers without orders, a base IMBALANCE over its ideal while another is
+IMBALANCE under, something that waits on gas (the coach's gas_wait: the minerals would pay,
+the gas would not), and the workers at WORKERS_AT.
 Passing: the game runs to the end without an error. Marks are findings, not failures.
 """
 
 from __future__ import annotations
 
 import math
-from collections import Counter
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -48,7 +63,7 @@ from scenarios.coach_steps import FakeSay
 from scenarios.sim_army import ArmyBrain, Seen
 from scenarios.sim_detectors import CoachLine, Detectors, Observation
 from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
-from scenarios.sim_races import TOWNHALLS, Hands, pending, raw_orders
+from scenarios.sim_races import PRODUCTION, TOWNHALLS, Hands, pending, raw_orders
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -56,7 +71,9 @@ if TYPE_CHECKING:
     from copilot.coach.build_tracker import BuildStep
 
 # the copilot's jobs the player plays when they are not on auto: assist -> what it does
-DUTIES = ("auto_supply", "auto_worker", "idle_worker", "auto_gas")
+TRANSFER = "transfer"  # worker transfers and rallies: idle_worker's (its balancing)
+DUTIES = ("auto_supply", "auto_worker", "idle_worker", "auto_gas", TRANSFER)
+DUTY_ASSIST = {TRANSFER: "idle_worker"}  # a duty that is not an assist: whose mode it follows
 # the remind-mode lines each waits for (the coach's rule names)
 LINES = {
     "auto_supply": ("supply_soon", "supply_blocked"),
@@ -65,13 +82,14 @@ LINES = {
     "auto_gas": ("gas_short", "gas_needed"),
 }
 BUILD_RULES = ("build_next", "build_behind", "build_ready", "build_prereq")
-PRODUCE_EVERY_S = 5.0
 WORKER_IDLE_S = 10.0  # idle_worker off: an idle worker this long is sent to mine
 TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is due
 # remind: a need (an idle townhall, supply short) gone this briefly is the same need: the
 # coach's streak goes on (its backoff), the line said earlier in it answers it (the sloppy
 # run's 5:51 mark, 2026-11-24: the worker target flickered as you trained one)
 NEED_GRACE_S = 3.0
+IMBALANCE = 4  # the tally: a base this many over its ideal while another is this many under
+WORKERS_AT = (180.0, 300.0, 480.0)  # the tally: workers at 3:00, 5:00, 8:00
 GAS_PER_BUILDING = 3
 WORKERS_PER_BASE = 16
 MAX_WORKERS = 66
@@ -98,6 +116,7 @@ class Results:
     actions: int = 0
     apm: float = 0.0
     army_orders: int = 0
+    production_added: int = 0  # production buildings added while money floated
     attacks: int = 0  # the army's decisions (scenarios/sim_army.py)
     retreats: int = 0
     defends: int = 0
@@ -109,6 +128,14 @@ class Results:
     # the player's own production idle while banked (counted, not marked: idle_banked)
     player_idle_banked_s: float = 0.0
     player_blocked_s: float = 0.0  # supply blocked while the player builds the supply
+    workers_moved: int = 0  # by the player's transfers (idle_worker not on auto)
+    # the tally (the module's docstring): seconds, on and off alike
+    worker_idle_production_s: float = 0.0
+    army_idle_production_s: float = 0.0
+    idle_worker_s: float = 0.0  # summed over the workers
+    imbalance_s: float = 0.0
+    gas_wait_s: float = 0.0
+    workers_at: dict[str, int] = field(default_factory=dict)  # "180" -> workers then
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -121,6 +148,7 @@ class SimPlayer:
         self.apm = Apm(self.profile.apm)
         self.detectors = Detectors(sim.detectors)  # the race's curve: at on_start
         self.brain = ArmyBrain(sim.army)
+        self._float_since: float | None = None  # money floating since
         self._values: dict[UnitTypeId, float] = {}
         self.end_s = end_s
         self.results = Results(profile=profile, seed=seed)
@@ -148,6 +176,10 @@ class SimPlayer:
         self._holds_seen = False
         self._heard_now: list[tuple[str, str]] = []  # lines said, for the next think
         self._rally_spot: Point2 | None = None
+        self._rallied: set[int] = set()  # townhalls whose worker rally was set (or forgotten)
+        self._fed: set[int] | None = None  # townhalls fed or not to feed (the first ones)
+        self._forgot: dict[int, bool] = {}  # townhall -> its rally forgotten (the profile)
+        self._tally_t: float | None = None  # the game time the tally last counted
 
     # ------------------------------------------------------------ the game
 
@@ -213,6 +245,7 @@ class SimPlayer:
             self._build_step,
             self._duties,
             self._produce,
+            self._add_production,
             self._army,
         ):
             if not self.apm.take(t):
@@ -394,11 +427,13 @@ class SimPlayer:
         no line (2026-11-25: sim-p-sentryblink's player waited for lines all game)."""
         t = bot.time
         for duty in DUTIES:
-            mode = self.mode(bot, duty)
+            mode = self.mode(bot, DUTY_ASSIST.get(duty, duty))
             if mode == "auto" or not self._needed(bot, duty):
                 self._need_since.pop(duty, None)
                 continue
             wait = self.sched.reaction() if mode == "off" else self.sim.remind_fallback_s
+            if duty == TRANSFER and duty not in self._need_since:
+                wait += self.sched.uniform(self.profile.transfer_late_s)
             since = self._need_since.setdefault(duty, t + wait)
             if t >= since and await self._do_duty(bot, duty):
                 self._need_since.pop(duty, None)
@@ -413,6 +448,8 @@ class SimPlayer:
             return self._worker_count(bot) < self._worker_target(bot)
         if duty == "idle_worker":
             return bool(self._idle_workers(bot))
+        if duty == TRANSFER:
+            return self._transfer_plan(bot) is not None
         return bool(self._gas_short(bot))
 
     async def _do_duty(self, bot: CopilotBot, duty: str) -> bool:
@@ -424,12 +461,77 @@ class SimPlayer:
             done = self._worker_count(bot) < self._worker_target(bot) and await hands.train_worker()
         elif duty == "idle_worker":
             done = await hands.to_minerals([w.tag for w in self._idle_workers(bot)[:4]])
+        elif duty == TRANSFER:
+            done = await self._transfer(bot)
         else:
             short = self._gas_short(bot)
             done = bool(short) and await hands.fill_gas(short[0][0], short[0][1])
         if done:
             r.duties[duty] = r.duties.get(duty, 0) + 1
         return done
+
+    def _transfer_plan(self, bot: CopilotBot) -> tuple[str, Any, Any] | None:
+        """The player's next transfer: ("rally", hall, None) a finished townhall without its
+        worker rally; ("feed", source, hall) a townhall just finished, from the fullest base;
+        ("balance", source, target) a base transfer_over over its ideal while another has
+        transfer_room. None: nothing to do. Counts are the workers' orders (Hands.miners_at):
+        a batch on its way counts at its new base."""
+        assert self.hands is not None
+        halls = self.hands.mining_halls()
+        if self._fed is None:
+            self._fed = {h.tag for h in halls}  # the main: nothing to feed it from
+        for h in halls:
+            if h.tag in self._rallied:
+                continue
+            if h.tag not in self._forgot:  # decided once a base
+                self._forgot[h.tag] = self.sched.chance(self.profile.forget_rally)
+            if self._forgot[h.tag]:
+                continue  # forgotten: its workers stand idle (idle_worker)
+            return ("rally", h, None)
+        if len(halls) < 2:
+            return None
+        load = {h.tag: len(self.hands.miners_at(h)) - h.ideal_harvesters for h in halls}
+        for h in halls:
+            if h.tag not in self._fed:
+                others = [o for o in halls if o.tag != h.tag]
+                return ("feed", max(others, key=lambda o: load[o.tag]), h)
+        source = max(halls, key=lambda h: load[h.tag])
+        target = min(halls, key=lambda h: load[h.tag])
+        over, room = load[source.tag], -load[target.tag]
+        if over >= self.sim.transfer_over and room >= self.sim.transfer_room:
+            return ("balance", source, target)
+        return None
+
+    async def _transfer(self, bot: CopilotBot) -> bool:
+        assert self.hands is not None and self._fed is not None
+        plan = self._transfer_plan(bot)
+        if plan is None:
+            return False
+        kind, source, target = plan
+        if kind == "rally":
+            self._rallied.add(source.tag)  # once: a failed rally is not tried again
+            return await self.hands.rally(source)
+        lo, hi = self.profile.transfer_batch
+        batch = self.sched.rng.randint(lo, hi)
+        have = len(self.hands.miners_at(source))
+        room = target.ideal_harvesters - len(self.hands.miners_at(target))
+        if kind == "feed":
+            self._fed.add(target.tag)
+            n = min(batch, room, have - source.ideal_harvesters // 2)  # it keeps half
+        else:
+            n = min(batch, room, have - source.ideal_harvesters)
+        moved = await self.hands.transfer(source, target, n)
+        if moved:
+            self.results.workers_moved += moved
+            bot.telemetry.emit(
+                "sim_transfer",
+                t=round(bot.time, 1),
+                transfer=kind,  # "kind" is the event's own
+                source=source.tag,
+                target=target.tag,
+                workers=moved,
+            )
+        return moved > 0
 
     def _worker_count(self, bot: CopilotBot) -> int:
         worker = self.hands.worker if self.hands else UnitTypeId.SCV
@@ -481,20 +583,56 @@ class SimPlayer:
         floor = reserve + (self._step_minerals(bot) if self.saving(bot) else 0)
         if bot.minerals < floor + 50:
             return False
-        have = Counter(u.type_id.name for u in bot.units)
+        have: defaultdict[str, float] = defaultdict(float)
+        for u in bot.units:
+            have[u.type_id.name] += 1
         for name in army:  # eggs, cocoons, units in production count
             have[name] += int(pending(bot, UnitTypeId[name]))
-            self._never_came.seen(name, have[name])
+            self._never_came.seen(name, int(have[name]))
         weight = sum(army.values()) or 1.0
-        total = sum(have[u] for u in army) + 1
+        made = 0
+        if await self._merge_archons(bot, army, have, weight):
+            return True
+        # every free maker this look (a warp gate, a larva, a building), each order an action
+        # (2026-11-25: one unit a look and 5 s after a miss: 13.5 commands a minute of 90)
+        while made < self.sim.army.per_cycle and (made == 0 or self.apm.take(t)):
+            total = sum(have[u] for u in army) + 1
+            name = await self._produce_one(bot, army, have, weight, total, floor)
+            if name is None:
+                if made:
+                    self.apm.tokens += 1  # the extra action was not spent
+                break
+            have[name] += 1
+            made += 1
+        if made:
+            return True
+        self._next_produce = t + self.profile.produce_retry_s
+        return False
+
+    async def _produce_one(
+        self,
+        bot: CopilotBot,
+        army: dict[str, float],
+        have: defaultdict[str, float],
+        weight: float,
+        total: float,
+        floor: int,
+    ) -> str | None:
+        """Order one unit of the mix, the one furthest below its share that can be made now;
+        its name, or None."""
+        assert self.hands is not None
+        t = bot.time
         for name in sorted(army, key=lambda u: have[u] - army[u] / weight * total):
             if self._never_came.paused(name, t):
                 continue
-            unit = UnitTypeId[name]
+            unit = MADE_FROM.get(name, UnitTypeId[name])  # an archon: two high templar
             if bot.minerals - bot.calculate_cost(unit).minerals < floor:
                 continue  # it would eat into the step's money
             if await self.hands.make(unit):
-                self.results.units[name] = self.results.units.get(name, 0) + 1
+                self.results.units[unit.name] = self.results.units.get(unit.name, 0) + 1
+                if unit.name != name:
+                    have[name] += 0.5  # half an archon on the way
+                    have[unit.name] -= 1
                 if self._never_came.ordered(name, t):
                     tries, pause = self._never_came.tries, self._never_came.pause_s
                     stamp = f"{int(t // 60)}:{int(t % 60):02d}"
@@ -502,9 +640,50 @@ class SimPlayer:
                     how = f" ({sent[-1]['ability']})" if sent else ""
                     note = f"{stamp} {name}: {tries} orders{how}, none came; left {pause:.0f} s"
                     self.results.notes.append(note)
-                return True
-        self._next_produce = t + PRODUCE_EVERY_S
-        return False
+                return name
+        return None
+
+    async def _merge_archons(
+        self, bot: CopilotBot, army: dict[str, float], have: defaultdict[str, float], weight: float
+    ) -> bool:
+        """Two high templar beyond the mix's own share merge into an archon while archons are
+        below theirs (2026-11-25: chargearchon's six templar stood around unmerged)."""
+        assert self.hands is not None
+        if "ARCHON" not in army:
+            return False
+        total = sum(have[u] for u in army) + 1
+        if have["ARCHON"] >= army["ARCHON"] / weight * total:
+            return False
+        keep = army.get("HIGHTEMPLAR", 0.0) / weight * total
+        morph = AbilityId.MORPH_ARCHON.value
+        free = [u for u in bot.units(UnitTypeId.HIGHTEMPLAR) if morph not in raw_orders(u)]
+        if len(free) - keep < 2:
+            return False
+        pair = sorted(free, key=lambda u: u.tag)[:2]
+        await self.hands.order([u.tag for u in pair], AbilityId.MORPH_ARCHON)
+        self.results.units["ARCHON"] = self.results.units.get("ARCHON", 0) + 1
+        return True
+
+    async def _add_production(self, bot: CopilotBot, dt: float) -> bool:
+        """Money floats (army.float_minerals for army.float_s): one more production building,
+        the race's (barracks, gateway; Zerg: a hatchery for larva), up to the cap."""
+        assert self.hands is not None
+        c, t = self.sim.army, bot.time
+        if bot.minerals < c.float_minerals:
+            self._float_since = None
+            return False
+        if self._float_since is None:
+            self._float_since = t
+        if t - self._float_since < c.float_s:
+            return False
+        kind = PRODUCTION.get(self.hands.race)
+        if kind is None or not production_room(bot, self.hands.race, c):
+            return False
+        if not await self.hands.make(kind):
+            return False
+        self._float_since = t  # the next one after another float_s
+        self.results.production_added += 1
+        return True
 
     def _value(self, bot: CopilotBot, kind: UnitTypeId) -> float:
         value = self._values.get(kind)
@@ -647,12 +826,59 @@ class SimPlayer:
         said, self._said = self._said, []
         self._heard_now += said
         obs = self._observe(bot, snap, said)
+        self._tally(bot, obs)
         obs.said = [rule for rule, _ in said]
         overrides, self._overrides = self._overrides, []
         obs.overrides = overrides
         for name, note in self.detectors.step(obs):
             mark = bot.copilot.mark(note, snap, source="simtest", detector=name)
             self.results.marks.append({"clock": mark["clock"], "detector": name, "note": note})
+
+    def _tally(self, bot: CopilotBot, obs: Observation) -> None:
+        """The copilot's jobs as they went this step (the module's docstring)."""
+        r, t = self.results, obs.t
+        dt = t - self._tally_t if self._tally_t is not None else 0.0
+        self._tally_t = t
+        for at in WORKERS_AT:
+            if t >= at and str(int(at)) not in r.workers_at:
+                r.workers_at[str(int(at))] = int(bot.supply_workers)
+        if dt <= 0:
+            return
+        r.worker_idle_production_s += dt * self._worker_makers_idle(bot)
+        r.army_idle_production_s += dt * sum(1 for _, owner in obs.idle if owner == "player")
+        r.idle_worker_s += dt * sum(1 for w in bot.workers if not raw_orders(w))
+        over = any(a - i >= IMBALANCE for a, i in obs.bases)
+        if over and any(i - a >= IMBALANCE for a, i in obs.bases):
+            r.imbalance_s += dt
+        if obs.gas_waiting is not None:
+            r.gas_wait_s += dt
+
+    def _worker_makers_idle(self, bot: CopilotBot) -> int:
+        """Townhalls (Zerg: 1 for the larva) that could make a worker and do not, while workers
+        are short of the target, with supply and the money: auto_worker's job."""
+        if bot.minerals < 50 or bot.supply_left < 1:
+            return 0
+        if self.hands is not None and self.hands.race == "zerg":
+            idle = 1 if bot.larva else 0
+        else:
+            idle = sum(1 for h in bot.townhalls.ready if not raw_orders(h) and not h.is_flying)
+        if not idle or self._workers_enough(bot):
+            return 0
+        return idle
+
+    def _workers_enough(self, bot: CopilotBot) -> bool:
+        """The tally's yardstick: auto_worker's own target, on and off alike (the job as the
+        copilot does it: drying bases at their need, gas by auto_gas's plan). The player's
+        target (16 a base, 3 a gas) measured the copilot against a target it stops below by
+        design, and the off arm, which trains to it, at about 0 (the first value run,
+        2026-11-25). The player's count where the race's auto_worker has none (Zerg)."""
+        worker = bot.copilot.behaviors.get("auto_worker")
+        snap = bot.copilot.last_snapshot
+        target, count = getattr(worker, "target", None), getattr(worker, "worker_count", None)
+        if snap is None or not callable(target):
+            return self._worker_count(bot) >= self._worker_target(bot)
+        have = count(snap) if callable(count) else self._worker_count(bot)
+        return bool(have >= target(snap))
 
     def _observe(self, bot: CopilotBot, snap: Any, said: list[tuple[str, str]]) -> Observation:
         copilot, coach = bot.copilot, bot.copilot.coach
@@ -758,8 +984,18 @@ class SimPlayer:
             if since is not None:
                 out["supply_soon"] = (since, self._due(bot, "supply_soon", since, since, t))
         if self.mode(bot, "auto_worker") == "remind":
-            idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
-            wanted = bool(idle) and self._worker_count(bot) < self._worker_target(bot)
+            # as the coach sees it: something that makes workers idle (Zerg: a larva, the Zerg
+            # coach's rule; a hatchery makes no drones), and one affordable (2026-11-25:
+            # zvtbane's 3:35 "no worker_idle line" while every larva went to zerglings)
+            if self.hands is not None and self.hands.race == "zerg":
+                idle = list(bot.larva)
+            else:
+                idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
+            worker = self.hands.worker if self.hands else UnitTypeId.SCV
+            affordable = bot.minerals >= bot.calculate_cost(worker).minerals
+            wanted = (
+                bool(idle) and affordable and self._worker_count(bot) < self._worker_target(bot)
+            )
             since = self._need("expect:workers", t, wanted)
             if since is not None and wanted and t - since >= TOWNHALL_IDLE_S:
                 due = self._due(bot, "worker_idle", since, since + TOWNHALL_IDLE_S, t)
@@ -811,6 +1047,14 @@ class SimPlayer:
         r.end_s = round(t, 1)
         r.player_idle_banked_s = round(self.detectors.player_idle_s, 1)
         r.player_blocked_s = round(self.detectors.player_blocked_s, 1)
+        for name in (
+            "worker_idle_production_s",
+            "army_idle_production_s",
+            "idle_worker_s",
+            "imbalance_s",
+            "gas_wait_s",
+        ):
+            setattr(r, name, round(getattr(r, name), 1))
         r.actions = self.hands.actions if self.hands else 0
         r.apm = round(r.actions / max(1.0, t / 60.0), 1)
 
@@ -820,6 +1064,22 @@ class SimPlayer:
             self._totals(self._t)
             r.notes.append(f"the game ended at {self._t:.0f} s, before the {self.end_s:.0f} s end")
         return {"scenario": "simtest", "ok": error is None, "error": error, **asdict(r)}
+
+
+MADE_FROM = {"ARCHON": UnitTypeId.HIGHTEMPLAR}  # nothing trains it: two of these merge
+
+
+def production_room(bot: CopilotBot, race: str, c: Any) -> bool:
+    """Room for one more production building: Zerg, town halls under max_hatcheries; the
+    others, their barracks / gateways (warp gates too) under production_per_base a base."""
+    halls = bot.townhalls.amount + pending(bot, UnitTypeId.HATCHERY)
+    if race == "zerg":
+        return bool(halls < c.max_hatcheries)
+    kind = PRODUCTION[race]
+    have = bot.structures(kind).amount + pending(bot, kind)
+    if race == "protoss":
+        have += bot.structures(UnitTypeId.WARPGATE).amount
+    return bool(have < c.production_per_base * max(1, bot.townhalls.ready.amount))
 
 
 ALLY = 2  # Unit.alliance

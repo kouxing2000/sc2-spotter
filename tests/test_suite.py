@@ -49,7 +49,9 @@ def test_the_repo_suites_name_real_scenarios_and_commands() -> None:
                 if item.args[0] == "scenario":
                     assert item.args[1] in SCENARIOS, item
                 if item.args[0] == "simtest":
-                    assert ("--strict" in item.args) == s.strict and "--seed" in item.args, item
+                    value_game = item.name.startswith("v-")  # an outcome, not marks
+                    strict = s.strict and not value_game
+                    assert ("--strict" in item.args) == strict and "--seed" in item.args, item
     # spikes are in no suite (they take no game lock; README says when to run them)
     assert not any(i.args[0] == "spike" for s in suites.values() for st in s.streams for i in st)
 
@@ -182,6 +184,24 @@ def test_a_measurement_suite_is_not_strict(tmp_path: Path) -> None:
     m = su.load_suites(path)["m"]
     assert not m.strict and m.streams[0][0].args == ("simtest", "--seed", "1")
     value = su.load_suites()["value"]
-    assert not value.strict and sum(len(s) for s in value.streams) == 24
+    names = [i.name for s in value.streams for i in s]
+    assert not value.strict and sum(n.startswith("v-") for n in names) == 24
     offs = [i for s in value.streams for i in s if "-off-" in i.name]
     assert offs and all("all=off" in i.args for i in offs)
+    # the micro A/B items (2026-11-25): each scenario with its control
+    micro = {i.name: i.args for s in value.streams for i in s if i.name.startswith("m-")}
+    assert set(micro) == {f"m-{n}" for n in ("kite", "banelings", "storm", "lowhp", "blink")} | {
+        "m-kite_amove"
+    }
+    assert all("--compare" in a for n, a in micro.items() if n != "m-kite_amove")
+    lean = {i.name for st in su.load_suites()["lean"].streams for i in st}
+    assert not lean & set(names)  # the value suite is nightly or on demand, not lean
+
+
+def test_an_item_can_say_it_is_not_strict() -> None:
+    item = su.parse_item({"v-x": "simtest --seed 1", "strict": False, "covers": ["simtest"]})
+    assert item.args == ("simtest", "--seed", "1") and item.covers == ("simtest",)
+    nightly = su.load_suites()["nightly"]
+    value_games = [i for st in nightly.streams for i in st if i.name.startswith("v-")]
+    assert len(value_games) == 12 and all("-2v2-" in i.name for i in value_games)
+    assert all("--strict" not in i.args for i in value_games)

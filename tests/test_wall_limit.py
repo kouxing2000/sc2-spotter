@@ -177,7 +177,9 @@ def test_a_scenario_command_runs_under_the_limit(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setitem(SCENARIOS, "gas", (module.__name__, "a fake"))
     monkeypatch.setattr(cli, "_with_game_lock", lambda command, args: command(args))
     assert cli.main(["scenario", "gas"]) == 0
-    assert seen and seen[0] is not None and 179 < seen[0] <= 180
+    # <= 180 within float rounding: Windows' monotonic clock ticks every ~15 ms, so with no tick
+    # between the deadline and the read, (start + 180) - start is 180.00000000000728
+    assert seen and seen[0] is not None and 179 < seen[0] <= 180 + 1e-6
     assert wall_limit.remaining_s() is None  # over when the command returns
 
 

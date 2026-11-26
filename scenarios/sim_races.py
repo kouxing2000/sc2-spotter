@@ -10,6 +10,9 @@ the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say
   a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
                 a tech lab where one is needed); a gateway unit also warps in at a warp gate
   research      at an idle finished building that researches it
+  mining        idle workers to the minerals of the finished townhall nearest them; a
+                townhall's worker rally onto its minerals; n workers mining at one base to
+                another's minerals (one box-selected order each: the transfers, simtest)
 Every one checks the money (with supply) and the required building first; False: not now.
 The race parts are the placement and the warp-in; the rest is one path for every race.
 Modeled on protoss_build.py and zerg_build.py, which stay as they are.
@@ -53,6 +56,14 @@ MINING = frozenset(
     )
 )
 TOWNHALLS = frozenset({UnitTypeId.COMMANDCENTER, UnitTypeId.NEXUS, UnitTypeId.HATCHERY})
+# a townhall's worker rally (burnysc2's unit_abilities: the CC's also on the orbital and the
+# fortress, the hatchery's on the lair and the hive)
+RALLY = {
+    "terran": AbilityId.RALLY_COMMANDCENTER,
+    "protoss": AbilityId.RALLY_NEXUS,
+    "zerg": AbilityId.RALLY_HATCHERY_WORKERS,
+}
+BASE_RADIUS = 10.0  # a mineral field or a mining worker this close to a townhall: its base
 GAS_BUILDINGS = frozenset({UnitTypeId.REFINERY, UnitTypeId.ASSIMILATOR, UnitTypeId.EXTRACTOR})
 ADDON_MAKERS = frozenset({UnitTypeId.BARRACKS, UnitTypeId.FACTORY, UnitTypeId.STARPORT})
 # add-ons: not in TRAIN_INFO; the building that makes each and its build order
@@ -70,6 +81,13 @@ SUPPLY = {
     "zerg": UnitTypeId.OVERLORD,
 }
 REORDER_S = 5.0  # a unit or building given an order is not given another this soon
+WARP_REORDER_S = 2.0  # a warp gate just ordered: its cooldown shows in a later observation
+# what a race adds when its money floats (army.float_minerals for army.float_s)
+PRODUCTION = {
+    "terran": UnitTypeId.BARRACKS,
+    "protoss": UnitTypeId.GATEWAY,
+    "zerg": UnitTypeId.HATCHERY,
+}
 # Protoss buildings that need no power (SC2 still reports them is_powered False)
 NEED_NO_POWER = frozenset(
     {UnitTypeId.NEXUS, UnitTypeId.PYLON, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH}
@@ -130,6 +148,8 @@ class Hands:
         self.worker = WORKER[race]
         self.supply = SUPPLY[race]
         self._warp_tried: dict[int, float] = {}
+        self._ready_loop = -1  # the game loop the warp gates' abilities were asked at
+        self._ready: dict[int, set[AbilityId]] = {}
         self.actions = 0  # commands sent (the APM the profile allows is counted outside)
         self.why = ""  # why the last make / research could not be done (the report)
         self._ordered: dict[int, float] = {}  # maker -> when it was last given an order
@@ -190,6 +210,29 @@ class Hands:
         if not bot.townhalls or not bot.mineral_field:
             return None
         return bot.mineral_field.closest_to(bot.start_location).tag
+
+    def mineral_at(self, hall: Unit) -> int | None:
+        """The mineral field nearest this townhall, within BASE_RADIUS; None: mined out."""
+        fields = self.bot.mineral_field.closer_than(BASE_RADIUS, hall)
+        return fields.closest_to(hall).tag if fields else None
+
+    def mining_halls(self) -> list[Unit]:
+        """The finished townhalls with minerals left by them."""
+        return [h for h in self.bot.townhalls.ready if self.mineral_at(h) is not None]
+
+    def miners_at(self, hall: Unit) -> list[Unit]:
+        """The workers mining minerals at this townhall (gathering from or returning to it;
+        not the gas workers)."""
+        fields = {m.tag for m in self.bot.mineral_field.closer_than(BASE_RADIUS, hall)}
+        out = []
+        for w in self.bot.workers:
+            orders = w._proto.orders
+            if not orders or orders[0].ability_id not in MINING:
+                continue
+            target = orders[0].target_unit_tag
+            if target in fields or (target == hall.tag and w.distance_to(hall) < BASE_RADIUS):
+                out.append(w)
+        return out
 
     async def build(self, item: UnitTypeId) -> bool:
         bot = self.bot
@@ -326,9 +369,29 @@ class Hands:
             return await self.warp_in(item)
         return False
 
+    async def ready_gates(self, ability: AbilityId) -> list[Any]:
+        """The warp gates that can warp this in now: the game's own answer (the button a
+        person sees lit), asked once a game loop for all of them; one just ordered is left a
+        moment (the next observation shows it cooling down). Before (2026-11-25): one try per
+        gate every 15 s, whatever its cooldown."""
+        bot = self.bot
+        gates = list(bot.structures(UnitTypeId.WARPGATE).ready)
+        loop = bot.state.game_loop
+        if loop != self._ready_loop:
+            answers = await bot.get_available_abilities(gates) if gates else []
+            self._ready = {g.tag: set(a) for g, a in zip(gates, answers, strict=False)}
+            self._ready_loop = loop
+        t = bot.time
+        return [
+            g
+            for g in gates
+            if ability in self._ready.get(g.tag, set())
+            and t - self._warp_tried.get(g.tag, -99.0) >= WARP_REORDER_S
+        ]
+
     async def warp_in(self, item: UnitTypeId) -> bool:
-        """At a warp gate not tried in the last 15 s, to an open powered spot by a pylon (a
-        gate still cooling down refuses it: a person does not always know which one is)."""
+        """At a ready warp gate, to an open powered spot by a pylon (the one nearest home
+        first, then the next two)."""
         bot = self.bot
         info = TRAIN_INFO[UnitTypeId.WARPGATE].get(item)
         if info is None or not bot.can_afford(item):
@@ -336,36 +399,33 @@ class Hands:
         required = info.get("required_building")
         if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
             return False
-        t = bot.time
-        gates = [
-            g
-            for g in bot.structures(UnitTypeId.WARPGATE).ready
-            if t - self._warp_tried.get(g.tag, -99.0) >= 15.0
-        ]
+        ability = info["ability"]
+        assert isinstance(ability, AbilityId)
+        gates = await self.ready_gates(ability)
         pylons = bot.structures(UnitTypeId.PYLON).ready
         if not gates or not pylons:
             return False
-        near = pylons.closest_to(bot.start_location).position
-        points = [
-            Point2((near.x + r * math.cos(a), near.y + r * math.sin(a)))
-            for r in (3.0, 4.5, 6.0)
-            for a in (2 * math.pi * i / 12 for i in range(12))
-        ]
-        points = [
-            p for p in points if bot.in_pathing_grid(p) and bot.state.psionic_matrix.covers(p)
-        ]
-        if not points:
-            return False
-        ability = info["ability"]
-        assert isinstance(ability, AbilityId)
-        fits = await bot.can_place(ability, points)
-        open_points = [p for p, ok in zip(points, fits, strict=True) if ok]
-        if not open_points:
-            return False
-        gate = gates[0]
-        self._warp_tried[gate.tag] = t
-        await self.order([gate.tag], ability, open_points[0])
-        return True
+        for pylon in sorted(pylons, key=lambda p: p.distance_to(bot.start_location))[:3]:
+            near = pylon.position
+            points = [
+                Point2((near.x + r * math.cos(a), near.y + r * math.sin(a)))
+                for r in (3.0, 4.5, 6.0)
+                for a in (2 * math.pi * i / 12 for i in range(12))
+            ]
+            points = [
+                p for p in points if bot.in_pathing_grid(p) and bot.state.psionic_matrix.covers(p)
+            ]
+            if not points:
+                continue
+            fits = await bot.can_place(ability, points)
+            open_points = [p for p, ok in zip(points, fits, strict=True) if ok]
+            if not open_points:
+                continue
+            gate = gates[0]
+            self._warp_tried[gate.tag] = bot.time
+            await self.order([gate.tag], ability, open_points[0])
+            return True
+        return False
 
     # ------------------------------------------------------------ the copilot's jobs, by hand
 
@@ -379,11 +439,48 @@ class Hands:
         return await self.make(self.supply)
 
     async def to_minerals(self, tags: list[int]) -> bool:
-        mineral = self.home_mineral()
-        if not tags or mineral is None:
+        """Each worker to the minerals of the finished townhall nearest it (a person clicks the
+        patch by the base the worker stands at; 2026-11-25: every idle worker went to the
+        main's, 28 mining there and 3 at the natural): one order per base."""
+        halls = self.mining_halls()
+        workers = self.bot.workers.tags_in(tags)
+        if not workers or not halls:
+            mineral = self.home_mineral()
+            if not tags or mineral is None:
+                return False
+            await self.order(tags, GATHER[self.worker], mineral)
+            return True
+        groups: dict[int, list[int]] = {}
+        for w in workers:
+            hall = min(halls, key=lambda h: h.distance_to(w))
+            mineral = self.mineral_at(hall)
+            if mineral is not None:
+                groups.setdefault(mineral, []).append(w.tag)
+        for mineral, group in groups.items():
+            await self.order(group, GATHER[self.worker], mineral)
+        return bool(groups)
+
+    async def rally(self, hall: Unit) -> bool:
+        """The townhall's worker rally onto its minerals: workers made there go mining."""
+        mineral = self.mineral_at(hall)
+        if mineral is None:
             return False
-        await self.order(tags, GATHER[self.worker], mineral)
+        await self.order([hall.tag], RALLY[self.race], mineral)
         return True
+
+    async def transfer(self, source: Unit, target: Unit, n: int) -> int:
+        """Up to n workers mining at `source` onto `target`'s minerals (one box-selected
+        order; empty-handed ones first). Returns how many were sent."""
+        mineral = self.mineral_at(target)
+        if mineral is None or n <= 0:
+            return 0
+        miners = self.miners_at(source)
+        picked = sorted(miners, key=lambda w: (w.is_carrying_resource, w.distance_to(target)))
+        tags = [w.tag for w in picked[:n]]
+        if not tags:
+            return 0
+        await self.order(tags, GATHER[self.worker], mineral)
+        return len(tags)
 
     async def fill_gas(self, gas: Unit, n: int) -> bool:
         """n mining workers nearest the gas building onto it (one group order)."""

@@ -385,3 +385,260 @@ def test_the_benchmark_scales_with_the_profile_but_a_stall_still_fails() -> None
     profiles = load_simtest().profiles
     assert profiles["careful"].benchmark_factor == 1.0
     assert profiles["sloppy"].benchmark_factor == 0.85
+
+
+# ---------------------------------------------------------------- spending (2026-11-25)
+
+
+def test_more_production_has_a_cap_per_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from scenarios import simtest
+    from scenarios.sim_profile import ArmyConfig
+
+    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
+
+    def amount(n: int) -> Any:
+        return SimpleNamespace(amount=n, ready=SimpleNamespace(amount=n))
+
+    def bot(halls: int, **counts: int) -> Any:
+        return SimpleNamespace(
+            townhalls=amount(halls),
+            structures=lambda kind: amount(counts.get(kind.name, 0)),
+        )
+
+    c = ArmyConfig(production_per_base=3.0, max_hatcheries=6)
+    assert simtest.production_room(bot(2, BARRACKS=5), "terran", c)
+    assert not simtest.production_room(bot(2, BARRACKS=6), "terran", c)
+    assert not simtest.production_room(bot(2, GATEWAY=2, WARPGATE=4), "protoss", c)
+    assert simtest.production_room(bot(5), "zerg", c)
+    assert not simtest.production_room(bot(6), "zerg", c)
+    assert simtest.PRODUCTION["zerg"] == UnitTypeId.HATCHERY
+
+
+def test_the_zerg_worker_line_is_expected_only_with_an_idle_larva_and_money(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """zvtbane 3:35: every larva went to zerglings, so the Zerg coach rightly said nothing;
+    the player expected the line from a hatchery without orders."""
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from scenarios import simtest
+    from scenarios.simtest import SimPlayer
+
+    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
+    monkeypatch.setattr(simtest, "raw_orders", lambda unit: [])
+    modes = {"auto_supply": "auto", "auto_worker": "remind", "idle_worker": "auto"}
+
+    def expects(larva: int, minerals: int) -> bool:
+        player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+        player.hands = SimpleNamespace(race="zerg", worker=UnitTypeId.DRONE)  # type: ignore[assignment]
+        hatch = SimpleNamespace(tag=1)
+        bot: Any = SimpleNamespace(
+            copilot=SimpleNamespace(
+                switches=SimpleNamespace(mode=lambda name: modes[name]),
+                coach=SimpleNamespace(next_allowed=lambda rule, t: 0.0),
+            ),
+            townhalls=SimpleNamespace(),
+            larva=[SimpleNamespace(tag=100 + i) for i in range(larva)],
+            minerals=minerals,
+            calculate_cost=lambda kind: SimpleNamespace(minerals=50),
+            workers=SimpleNamespace(amount=10),  # under 16 for one base
+            gas_buildings=SimpleNamespace(ready=SimpleNamespace(amount=0)),
+        )
+        bot.townhalls.ready = type("Ready", (list,), {"amount": 1})([hatch])
+        seen = False
+        for t in (100.0, 103.0, 106.0, 109.0):
+            bot.time = t
+            seen = seen or "worker_idle" in player._expected(bot)
+        return seen
+
+    assert expects(larva=1, minerals=200)
+    assert not expects(larva=0, minerals=200)  # the hatchery alone makes no drones
+    assert not expects(larva=2, minerals=20)  # no money for a drone: the coach is quiet too
+
+
+class FakeHands:
+    """Townhalls by tag with their mining workers counted, for the player's transfers."""
+
+    def __init__(self, miners: dict[int, int]) -> None:
+        from types import SimpleNamespace
+
+        self.miners = dict(miners)
+        self.halls = [SimpleNamespace(tag=t, ideal_harvesters=16) for t in miners]
+        self.rallies: list[int] = []
+        self.sent: list[tuple[int, int, int]] = []
+
+    def add(self, tag: int, miners: int = 0) -> None:
+        from types import SimpleNamespace
+
+        self.miners[tag] = miners
+        self.halls.append(SimpleNamespace(tag=tag, ideal_harvesters=16))
+
+    def mining_halls(self) -> list[Any]:
+        return list(self.halls)
+
+    def miners_at(self, hall: Any) -> list[object]:
+        return [object()] * self.miners[hall.tag]
+
+    async def rally(self, hall: Any) -> bool:
+        self.rallies.append(hall.tag)
+        return True
+
+    async def transfer(self, source: Any, target: Any, n: int) -> int:
+        n = max(0, min(n, self.miners[source.tag]))
+        self.miners[source.tag] -= n
+        self.miners[target.tag] += n
+        self.sent.append((source.tag, target.tag, n))
+        return n
+
+
+def transfer_player(profile: str, idle_worker: str = "off") -> tuple[Any, Any, FakeHands]:
+    from types import SimpleNamespace
+
+    from scenarios.simtest import SimPlayer
+
+    player = SimPlayer(load_simtest(), profile, 1, 480.0)
+    hands = FakeHands({1: 20})
+    player.hands = hands  # type: ignore[assignment]
+    modes = {"auto_supply": "auto", "auto_worker": "auto", "idle_worker": idle_worker}
+    modes["auto_gas"] = "auto"
+    bot: Any = SimpleNamespace(
+        time=0.0,
+        workers=[],  # none idle: idle_worker's own half has nothing to do
+        copilot=SimpleNamespace(switches=SimpleNamespace(mode=lambda name: modes[name])),
+        telemetry=SimpleNamespace(emit=lambda *a, **k: None),
+    )
+    return player, bot, hands
+
+
+def test_the_player_rallies_feeds_a_new_base_and_balances_while_idle_worker_is_off() -> None:
+    """2026-11-25, the value suite's off arm: 28 mining at the main, 3 at the natural. The
+    copilot's idle_worker balances the bases; with it off the player does it, by hand."""
+    import asyncio
+
+    player, bot, hands = transfer_player("careful")
+
+    def think(t: float) -> bool:
+        bot.time = t
+        return asyncio.run(player._duties(bot, 0.25))
+
+    assert not think(10.0)  # the main needs its rally: after the reaction and transfer_late_s
+    late = player.profile.transfer_late_s[1]
+    assert think(10.0 + player.profile.reaction_s[1] + late + 0.1)
+    assert hands.rallies == [1] and not think(30.0)  # one base: nothing to move
+    hands.add(2)  # the natural finishes
+    for t in range(40, 80):
+        think(float(t))
+    assert hands.rallies == [1, 2]
+    (fed,) = hands.sent
+    assert fed[:2] == (1, 2) and 6 <= fed[2] <= 8  # the careful batch; the main keeps 8+
+    hands.miners.update({1: 24, 2: 6})  # the main overfills again
+    for t in range(80, 120):
+        think(float(t))
+    assert hands.sent[1][:2] == (1, 2) and 6 <= hands.sent[1][2] <= 8
+    assert player.results.workers_moved == fed[2] + hands.sent[1][2]
+    assert player.results.duties["transfer"] == 4  # 2 rallies, 2 batches
+
+
+def test_a_sloppy_player_moves_fewer_and_idle_worker_on_auto_moves_none() -> None:
+    import asyncio
+
+    player, bot, hands = transfer_player("sloppy")
+    player._rallied = {1}
+    player._fed = {1}
+    hands.add(2, 2)
+    hands.miners[1] = 30
+
+    def think(t: float) -> bool:
+        bot.time = t
+        return asyncio.run(player._duties(bot, 0.25))
+
+    for t in range(10, 200):
+        think(float(t))
+        if hands.sent:
+            break
+    (first,) = hands.sent
+    assert 4 <= first[2] <= 6  # the sloppy batch
+    assert bot.time >= 10 + player.profile.reaction_s[0] + player.profile.transfer_late_s[0]
+
+    player, bot, hands = transfer_player("careful", idle_worker="auto")
+    hands.add(2)
+    for t in range(10, 100):
+        bot.time = float(t)
+        assert not asyncio.run(player._duties(bot, 0.25))
+    assert hands.sent == [] and hands.rallies == []  # the copilot's job
+
+
+def test_the_transfer_profiles_are_in_range() -> None:
+    sim = load_simtest()
+    careful, sloppy = sim.profiles["careful"], sim.profiles["sloppy"]
+    assert sloppy.transfer_batch[1] <= careful.transfer_batch[0]
+    assert sloppy.transfer_late_s[0] >= careful.transfer_late_s[1]
+    with pytest.raises(ValueError, match="transfer_batch"):
+        Profile(transfer_batch=(0, 3))
+
+
+def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The value report's macro numbers (2026-11-25): seconds a job waited, whoever does it."""
+    from types import SimpleNamespace
+
+    from scenarios import simtest
+    from scenarios.simtest import SimPlayer
+
+    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
+    monkeypatch.setattr(simtest, "raw_orders", lambda unit: unit.orders)
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+    player.hands = SimpleNamespace(race="terran", worker=None)  # type: ignore[assignment]
+    hall = SimpleNamespace(orders=[], is_flying=False)
+    ready = type("Ready", (list,), {"amount": 1})([hall])
+    copilot = SimpleNamespace(behaviors={}, last_snapshot=None)  # no auto_worker: 16 a base
+    bot: Any = SimpleNamespace(
+        copilot=copilot,
+        minerals=100,
+        supply_left=4,
+        supply_workers=12,
+        townhalls=SimpleNamespace(ready=ready),
+        gas_buildings=SimpleNamespace(ready=SimpleNamespace(amount=0)),
+        workers=type("W", (list,), {"amount": 12})(
+            [SimpleNamespace(orders=[]), SimpleNamespace(orders=[1])]
+        ),
+    )
+
+    def obs(t: float, **kw: Any) -> Observation:
+        return Observation(t=t, supply_left=4, supply_cap=20, minerals=100, **kw)
+
+    player._tally(bot, obs(170.0))
+    player._tally(
+        bot,
+        obs(
+            182.0,
+            idle=[("BARRACKS", "player"), ("COMMANDCENTER", "auto_worker")],
+            bases=[(22, 16), (10, 16)],
+            gas_waiting="STIMPACK",
+        ),
+    )
+    r = player.results
+    assert r.worker_idle_production_s == 12.0  # the idle CC, 12 workers of 16
+    assert r.army_idle_production_s == 12.0  # the barracks (the CC's entry is not the army's)
+    assert r.idle_worker_s == 12.0  # one of the two workers had no orders
+    assert r.imbalance_s == 12.0 and r.gas_wait_s == 12.0
+    assert r.workers_at == {"180": 12}
+    bot.minerals = 20  # no money for a worker: not auto_worker's idle time
+    player._tally(bot, obs(190.0))
+    assert r.worker_idle_production_s == 12.0 and r.imbalance_s == 12.0
+    # auto_worker's own target is the yardstick when there is one: 12 of 12 is enough
+    bot.minerals = 100
+    worker = SimpleNamespace(target=lambda snap: 12, worker_count=lambda snap: 12)
+    copilot.behaviors, copilot.last_snapshot = {"auto_worker": worker}, object()
+    player._tally(bot, obs(200.0))
+    assert r.worker_idle_production_s == 12.0
+    worker.target = lambda snap: 14  # short of it: idle again
+    player._tally(bot, obs(205.0))
+    assert r.worker_idle_production_s == 17.0
