@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from copilot.config import UnseenFireConfig, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.lease.models import Command, Lease, LeaseRequest, can_move
 from copilot.micro.base import BehaviorBase
 from copilot.micro.geometry import normalize, safe_point, sub
 from copilot.snapshot import Point, Snapshot, UnitView, distance
@@ -157,6 +157,7 @@ class UnseenFire(BehaviorBase):
             and u.type_name not in snap.non_army
             and u.type_name not in self.skip
             and u.speed > 0
+            and can_move(u)  # not in stasis, not rooted (deviation 108)
             and snap.alive(u.tag)
         )
 

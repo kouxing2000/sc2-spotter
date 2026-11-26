@@ -28,6 +28,9 @@ lease:
   takeback_backoff: true
   takeback_window_s: 30.0
   takeback_max_s: 12.0
+  # The game refused an order as one the unit cannot take now (stasis, NotSupported): no
+  # behavior leases that unit for this long (deviation 108)
+  refused_backoff_s: 10.0
   # Window for matching the bot's own commands when they echo back in observation actions.
   # S3: the echo carried the very loop the bot sent at; realtime can add a loop or two.
   ledger_match_loops: 8
