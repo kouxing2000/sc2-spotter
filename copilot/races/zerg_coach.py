@@ -58,6 +58,7 @@ from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_alive, finished
 from copilot.races.zerg_settings import ZergSettings
+from copilot.races.zerg_team import ally_halls, enemy_starts, point
 from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
@@ -120,8 +121,11 @@ class ZergCoach(Coach):
         # the map (bot_query; tests set them)
         self.expansions: list[Point] = []
         self.start: Point | None = None
-        self.enemy_start: Point | None = None
+        self.enemy_start: Point | None = None  # 1v1 (team games: enemy_starts, Z33)
+        self.enemy_starts: list[Point] = []  # every start an enemy may have (zerg_team)
         self.enemy_halls: list[Point] = []
+        self.ally_halls: list[Point] = []  # an ally's base is not free (Z33)
+        self._starts: list[Point] = []  # every start location but yours (burnysc2's)
         self._next_enemy_read = 0
         self.tellers: list[TellFirst] = []  # the behaviors' tell-first (bot_query; tests set it)
         self._linked = False
@@ -345,7 +349,8 @@ class ZergCoach(Coach):
             return None
         start = self.start or (snap.base.start if snap.base is not None else halls[0].position)
         taken = [u.position for u in snap.own.values() if u.type_name in TOWNHALLS]
-        taken += self.enemy_halls
+        taken += self.enemy_halls + self.ally_halls
+        enemies = self.enemy_starts or ([self.enemy_start] if self.enemy_start else [])
 
         def near(e: Point) -> float:
             return min(distance(e, h.position) for h in halls)
@@ -355,7 +360,7 @@ class ZergCoach(Coach):
                 break
             if any(distance(e, p) < TAKEN_WITHIN for p in taken):
                 continue
-            if self.enemy_start is not None and distance(e, self.enemy_start) <= distance(e, start):
+            if any(distance(e, x) <= distance(e, start) for x in enemies):
                 continue
             if any(distance(e, u.position) < c.safe_distance for u in snap.enemies):
                 continue
@@ -411,6 +416,7 @@ class ZergCoach(Coach):
             self.start = (bot.start_location.x, bot.start_location.y)
             enemy = bot.enemy_start_locations[0] if bot.enemy_start_locations else None
             self.enemy_start = (enemy.x, enemy.y) if enemy is not None else None
+            self._starts = [point(x) for x in bot.enemy_start_locations]
             try:
                 spots = cast("list[Point2]", bot.expansion_locations_list)
                 self.expansions = [(float(p.x), float(p.y)) for p in spots]
@@ -419,6 +425,8 @@ class ZergCoach(Coach):
         loop = bot.state.game_loop
         if loop >= self._next_enemy_read:
             self._next_enemy_read = loop + ENEMY_HALLS_EVERY_LOOPS
+            self.ally_halls = ally_halls(bot)  # and the enemy starts with them (Z33)
+            self.enemy_starts = enemy_starts(self._starts, self.ally_halls)
             self.enemy_halls = [
                 (u.position.x, u.position.y)
                 for u in bot.enemy_structures

@@ -306,6 +306,15 @@ Z32. **铺毯女王分到不同的基地和方向**（Steven 2026-11-25："did w
   - 同一局 simtest（种子 63，Simple128）三次的军毯：以前 30.4%、只修注卵 29.7%、注卵 + lanes 30.0%；3、4、5、6、7、8 分钟分别是 8.4/9.2/14.7/26.0/28.6/30.4、8.4/9.2/14.6/24.5/27.7/29.7、8.4/9.2/14.6/25.0/27.7/30.0。女王放的肿瘤 30、32、30，扩散 29、28、23。lanes 2（两个目标、两个家），换过 1 次。也就是说两个铺毯女王确实分开了，但这一局总的军毯面积没有变：限制它的是能量和肿瘤数，不是方向。lanes 那局最后 6 个女王（最多 7），死了一个，没查是哪一个。
   - `copilot suite lean --only zerg_queens,zerg_build,zerg_macro,zerg_cocontrol`：4 个都 PASS（36、86、55、61 秒）。
 
+Z33. **2v2：两个敌人、一个盟友**（Steven 2026-11-25："can we support 2 V2 OR 3 V3 , OR 4V 4"，"start 2 v2 is fine"；Phase 1 在 runner 里加 2v2、在副驾里加盟友，启动器会话加菜单）：
+- burnysc2 里：盟友的单位在 `bot.all_units`（alliance 2），不在副驾的己方单位里，也不在敌人里（快照拿的是 all_own_units 和 enemy_units），所以本来就不算威胁，`safe_distance` 只看敌人。`enemy_start_locations` 是除了自己以外的所有出生点：2v2 里也包括盟友的。
+- 新文件 `copilot/races/zerg_team.py`：盟友的单位、主基地、建筑；敌人的出生点 = 其他出生点去掉附近（15 以内）有盟友主基地的那个（组队对战开局就能看见盟友的基地；看见之前所有其他出生点都可能是敌人）。Phase 1 的共用 helper（`enemy_starts()` 之类）进来以后换成它们。
+- auto_creep（`zerg_creep.py`）：`Geography` 多了 `enemies`（所有敌人出生点）和 `allies`（盟友的主基地），每 `TEAM_S`（5 秒）在 bot_query 里重读一次。front 我选的是**每个敌人出生点一个**（各 45%），这样两条铺毯 lane 自然各走一个方向；“不超过 front”按离那个点最近的敌人出生点算。next_bases：要比**任何一个**敌人出生点都离你近，盟友占了的基地不算目标。盟友的建筑和你的一样留出 `keep_off_structure`（贴着放游戏会拒），离盟友基地近的肿瘤没问题。
+- 教练（`zerg_coach.py`）：“去分矿补个孵化场”的空基地不能是盟友的，也不能离任何一个敌人出生点比离你近；这些也每 5 秒重读。
+- 对手种族：虫族代码里没有按对手种族的逻辑，build 是共用代码按 `config/races/zerg.yaml` 的 `default_builds` 和对手种族挑的；2v2 用第一个对手（Phase 1 那边定），这边没改。
+- 检查：pytest 1377 个，57 秒；新的 6 个（`tests/test_race_zerg_team.py`，假的 2v2：你 (50,50)、敌人 (150,50) 和 (50,150)、盟友 (130,130)，盟友还占了你旁边 (40,80) 的一个基地）：盟友的出生点不算敌人（没看见盟友基地时都算）；两个 front，盟友的基地不是目标（1v1 的看法会把它当目标）；三个基地都占了、两个铺毯女王：lane 各拿一个 front、肿瘤各朝自己的；盟友的建筑留出 keep_off，但肿瘤还在它旁边；快照的敌人里没有盟友；教练的空基地不是盟友的，也不是离第二个敌人更近的。`copilot suite lean --only zerg_queens,zerg_build,zerg_macro`：3 个都 PASS（58、91、61 秒）。
+- 没做的：游戏里的 2v2 simtest。Phase 1 的 `--mode 2v2` 还没进 try-all（e9c0094 里只有 `copilot maps make-team`），进来以后在 Flat64_2v2 跑一局（3 分钟以内），看肿瘤是往敌人出生点去、不往盟友基地去，再换成共用的 helper。
+
 ## 测试结果（2026-11-23）
 
 基础：主会话的 `e43a9c6`（从 `86cee4e` 快进，中间有共用测试修正、`autotest.spawn`、未知 ability id 不再崩溃、编队命令只重发一次）。
