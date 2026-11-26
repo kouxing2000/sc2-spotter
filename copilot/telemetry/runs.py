@@ -65,6 +65,15 @@ def index_record(
         "race": summary.get("race"),
         "race_requested": summary.get("race_requested"),
         "vs": {"race": them.race, "difficulty": them.difficulty, "ai_build": them.ai_build},
+        "mode": cfg.game.mode,  # 2v2: allies and opponents too (copilot/teams.py)
+        **(
+            {
+                "allies": [a.model_dump() for a in cfg.game.allies],
+                "opponents": [o.model_dump() for o in cfg.game.opponents],
+            }
+            if cfg.game.mode != "1v1"
+            else {}
+        ),
         "map": cfg.game.map,
         "build": build.get("key"),
         "build_done": [build.get("done"), build.get("steps")] if build else None,

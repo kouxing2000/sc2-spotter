@@ -71,7 +71,9 @@ uv run copilot gui --shortcut
 | 参数 | 可选值 | 默认 |
 | --- | --- | --- |
 | `--race` | `terran` `protoss` `zerg` `random` | `terran` |
-| `--vs` | `terran` `protoss` `zerg` `random` | `zerg` |
+| `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
+| `--mode` | `1v1` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
+| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法` | 随机种族，难度同第一个对手 |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
@@ -92,6 +94,23 @@ uv run copilot runs                                                  # 最近 20
 ```
 
 `--race random` 时 SC2 在开局那一刻给出种族，副驾这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。
+
+**2v2**（Steven 2026-11-25："start 2 v2 is fine"）：你和一个电脑盟友，对两个电脑。
+
+```powershell
+uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran   # 地图默认 Flat64_2v2
+uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran --strict
+uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
+```
+
+- **地图**：要用队伍地图，`Maps\Teams\*_2v2`，由 `uv run copilot maps make-team Flat64 2v2` 生成。它的脚本把 1、2 号设成盟友（共享视野），3、4 号设成盟友。
+  - 2v2 用普通地图（例如 Simple64）会被拒绝：SC2 会把它当混战打。
+  - 1v1 用队伍地图也会被拒绝：它会把对手设成你的盟友。
+  - 不写 `--map` 时用 `game.team_maps` 里的图。
+- **起点**：随机，你和盟友可能离得很远。
+- **结果**：按队伍算，你们两个一起赢或一起输。赛后摘要和 `runs\index.jsonl` 里有 `mode`、`allies`、`opponents`，还有每个玩家的结果。
+- **副驾怎么对待盟友**：不碰盟友的单位，不把它们当威胁，也不把它们当目标。盟友的视野你也有。
+- **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
 
 ## 4. 游戏里
 
@@ -155,7 +174,7 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 
 Blizzard 的天梯地图包（Ladder 2017–2019，每个 8–34 MB）的下载和解压步骤见 [`docs/manual-test.md`](docs/manual-test.md) 的“天梯地图包”。副驾是按 1v1 写的，地图选两人图。
 
-**2v2 的队伍图（程序生成）**：`uv run copilot maps make-team Flat64 2v2` 复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。副驾和开局菜单还不会开团队局，现在只有 spike S8 用它（`uv run python -m spikes.s8_teams --map Flat64_2v2`）。3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
+**2v2 的队伍图（程序生成）**：`uv run copilot maps make-team Flat64 2v2` 复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。副驾可以在上面打 2v2（`--mode 2v2`，见第 3 节）；开局菜单的团队局还在做。spike S8 也用它（`uv run python -m spikes.s8_teams --map Flat64_2v2`）。3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
 
 ## 7. 测试和开发
 

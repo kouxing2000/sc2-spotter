@@ -4275,3 +4275,115 @@ Steven："现在我们会把新造出来的兵自动编队到 group 1，我在�
 - 3v3、4v4：Melee 包里没有 6、8 个出生点的图（Flat64、Flat96、Flat128 都是 4 个）。可以在 Flat128 的 `Objects` 里加出生点和每个基地的矿（AI 要采矿），也可以用别的地图；都还没试。
 - 用编辑器打开生成的图，编辑器会按 `Triggers` 文件重新生成脚本，同盟设置就没了。游戏只跑 `MapScript.galaxy`，所以不影响玩。
 - 副驾这边要改的地方（runner 的玩家列表、配置里的盟友和对手、`Snapshot` 的盟友、`enemy_start_locations[0]` 等），见上面 Phase 1 的 S8 一节。
+
+## 2v2：副驾打团队局（2026-11-25，Phase 1 会话）
+
+Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"、"start 2 v2 is fine"，这次说 "Yes, start it"。队伍图是开局窗口会话做的：`Maps\Teams\Flat64_2v2.SC2Map`，由 `copilot maps make-team` 生成，S8 在上面通过。
+
+**接口**（开局窗口会话按这个做菜单）
+- 配置：
+  - `game.mode`：`1v1`（默认）、`2v2`、`3v3`、`4v4`；
+  - `game.allies`、`game.opponents`：每个是 `{race, difficulty, ai_build}` 的列表；
+  - `game.team_maps`：每种模式的默认图，默认 `{2v2: Flat64_2v2}`。
+  - 1v1 时 `game.opponent` 照旧。`opponents` 只给一个也行，会变成 `opponent`。1v1 不能有 `allies`。
+  - 团队模式下：对手的数量等于模式的人数，盟友少一个。对手没给就每个都用 `opponent`；盟友没给就是随机种族，难度同第一个对手。`opponent` 自动等于第一个对手，所以教练选对阵和 build 时用的是第一个对手。
+- 命令行（play、simtest、autotest）：
+  - `--mode 2v2 --ally RACE[:DIFFICULTY[:AIBUILD]] --vs SPEC,SPEC`；
+  - `--vs` 只给一个时，两个对手都用它；
+  - spec 里缺的部分用 `--difficulty`、`--ai-build`，再没有就用配置里对手的；
+  - 1v1 时 `--vs zerg` 的意思不变，也接受一个 spec，例如 `--vs terran:Hard:Air`；
+  - autotest 在 1v1 时 `--vs a,b` 还是一局接一局打；2v2 时它是一局里的两个对手；
+  - 不写 `--map` 时用 `game.team_maps` 里的图。
+  - 错的组合在启动 SC2 之前就以退出码 2 结束：1v1 写了 `--ally`、1v1 写了两个 `--vs`、2v2 写了三个对手、难度写错。
+- 地图（`copilot/teams.py` 的 `map_problem`，在 SC2 启动前检查，退出码 2）：
+  - 2v2 要用队伍图，也就是 `Maps\Teams\` 里脚本带 `// Teams 2v2 (copilot.team_maps)` 标记的图。
+  - 用普通地图（Simple64）会被拒绝，说明 SC2 会打成混战。
+  - 1v1 用队伍图也拒绝，因为它的脚本会把 2 号（对手）设成我们的盟友。
+  - 3v3、4v4 不管写的是哪张图，在 preflight 之前就拒绝：“needs a map with 6 start locations ... there is none yet”。
+- 玩家列表是 `[我们, 盟友, 对手, 对手]`（`player_list`）。burnysc2 按列表顺序编号，所以我们是 1 号。
+- 结果是队伍的结果。赛后摘要和 `runs/index.jsonl` 会记下 `mode`、`allies`、`opponents`。SC2 给了每个玩家结果的时候，还记 `results_by_player`：Zerg 那局是 `{1: Victory, 2: Victory, 3: Defeat, 4: Defeat}`。到时间、我们退出那种结束，burnysc2 只写我们自己一条（退出算 Defeat），这时不记。
+
+**副驾里的盟友**
+- `Snapshot.allies`：alliance 是 Ally 的单位。burnysc2 只把它们放在 `all_units` 里，不放进 `units` 和 `enemy_units`。
+  - 它们不会进 own（所以不会被租用），也不会进 enemies（所以不是威胁，也不是目标）。
+  - 它们还在 `positions` 里，因为人的指令可能以它们为目标，账本要靠它对回声。
+  - 盟友放的效果（比如风暴）`is_enemy` 是 False，effect_dodge 不会躲。
+  - 共享视野下，盟友看到的敌人对我们也是可见的。
+- auto_join 我选了不改：一场仗要算数，得有可见的敌方部队在我们某个单位的 `fight_range` 之内。所以盟友在我们兵旁边打的仗会去参加，地图另一头的不会。
+- `enemy_race`：4 个玩家时 burnysc2 不填它。副驾本来就不读它，用的是配置里的 `game.opponent.race`，现在就是第一个对手。
+  - 敌方的“不算部队”改成了两个对手种族的并集（`pipeline.enemy_non_army`）。
+  - 两个对手种族不同时，build 按第一个对手选，终端会写 “vs 2 races, the matchup of the first (zerg)”。
+- 敌人的起点：`teams.enemy_starts(bot)` 是去掉盟友起点以后的其他起点（12 以内有盟友主基地的起点算盟友的）；`teams.nearest_enemy_start(bot, point)` 是离某点最近的那个；核心逻辑在 `enemy_start_points`。
+  - 副驾自己现在不用 `enemy_start_locations[0]`。用到它的只有虫族的 `zerg_coach.py:412` 和 `zerg_creep.py:147`，我没改，已经告诉虫族会话可以换成 `nearest_enemy_start`。
+  - 场景（kite_amove、mineout、zerg_queens）只打 1v1。
+
+**顺带修的：auto_repair 一步开一步停**
+- 2v2 人族 simtest 的标记：auto_repair 有一条修理指令没有回声。原因是开始修理要钱 ≥ 50，停下也是 < 50；模拟玩家把钱花到 50 上下时，租约一步开、一步停，刚发出的修理指令马上被还原指令盖掉。
+- 改成停下用 `macro.auto_repair.repair_stop_minerals`（默认 25）。单测：`test_repair_stops_when_minerals_run_low` 里 40 块钱时继续修。改了以后同一局没有标记。
+
+175. **团队局（2v2）**：设计里没有。新配置 `game.mode`、`game.allies`、`game.opponents`、`game.team_maps`；新的命令行参数 `--mode`、`--ally`，`--vs` 接受 spec；新模块 `copilot/teams.py`。`Snapshot` 多了 `allies`。auto_repair 多了 `repair_stop_minerals`。1v1 的行为不变。
+
+**2v2 的游戏测试**（地图都是 Flat64_2v2，盟友和对手在下面写明；墙钟都在 3 分钟内）
+
+| 测试 | 结果 | 墙钟 |
+| --- | --- | --- |
+| simtest 人族 hellbanshee，盟友神族 Medium，对手虫族 Medium + 人族 Medium，`--strict` | 修 auto_repair 之前 1 个标记；修了以后 PASS（平局，8 分钟，没有标记），`runs/simtest-terran-20261125-162800` | 144 秒 |
+| simtest 神族 chargearchon，盟友人族 Medium，对手虫族 Easy + 神族 Easy，`--strict` | PASS（平局，没有标记），`runs/simtest-protoss-20261125-164113` | 125 秒 |
+| simtest 虫族 zvpmacro，盟友人族 Medium，对手神族 Medium + 人族 Medium，`--strict` | PASS，队伍胜利（7:54），`runs/simtest-zerg-20261125-164321` | 140 秒 |
+| autotest `--fast --mode 2v2`，盟友神族 Medium，对手虫族 Easy + 人族 Easy | PASS，`runs/autotest/20261125-164724` | 约 60 秒 |
+
+- **神族对两个 Medium**（`runs/simtest-protoss-20261125-163037`）：FAIL，7:21 有一个卡人口的标记。
+  - 原因：两个 Medium 电脑在 64×64 的小图上很早就打到我们主基地，4:50 起主基地水晶塔附近就有 2 到 6 个敌人。模拟玩家在这种情况下折跃不进兵，从 4:40 开始存钱（最后存到 4000），7:00 两个基地都没了，人口上限从 39 掉到 16。
+  - 同一个 build、同一个种子在 1v1 的 Flat64 上训练了 27 个狂热者、6 个先知。这是对局本身的结果，不是副驾或 2v2 接线的问题，所以神族的证明改用 Easy 对手。
+- **autotest 对两个 Medium**（`runs/autotest/20261125-164553`）：FAIL，空闲农民 27 worker-s、卡人口 12.7 秒、4 分钟 15 个农民。
+  - autotest 里只有副驾，没有部队；4:35 左右主基地被两个 Medium 拆了，人口上限变成 0。1v1 的 Medium 电脑 5 分钟内不会打过来，所以这些经济门槛在 2v2 里没意义。
+  - 要不要给 2v2 的 autotest 单独定门槛，由主会话或 Steven 定。
+
+**检查**
+- `copilot suite lean`（`runs/suite-lean-20261125-165036/`）：27 项都 PASS，没有一项 REFUSED。1v1 不变。
+- 单测：
+  - 新的 `tests/test_teams.py` 22 个：spec 的解析；配置的阵容（默认值、给全了、数量不对是配置错误、3v3 也接受）；命令行的阵容；错的团队命令在启动 SC2 之前停下；玩家列表的顺序；记录和那一行说明；runs/index 的记录；地图的检查；runner 在 preflight 之前就拒绝 3v3、拒绝在普通地图上打 2v2；敌人的起点；快照把盟友分开；同样的单位当敌人时有微操要租约，当盟友（包括盟友的风暴）时一个都没有。
+  - `tests/test_macro.py` 改了 1 个（auto_repair 在 40 块钱时继续修）。
+  - `tests/fakes.py` 的 `snapshot` 多了 `allies`。
+- ruff、mypy 通过；pytest 1393 个，46 秒。
+
+## 测试不能再启动 SC2，死掉的进程不再占着游戏位（2026-11-25，Phase 1 会话）
+
+出了什么事：
+- 合并 2v2 以后跑 pytest，开局窗口会话新加的 GUI 测试调了 `window.start()`，起了一个真的子进程 `python -m copilot.main play --mode 2v2 ...`。17:03 开了一局 realtime 的游戏，没人玩，占着两个游戏位。
+- conftest 的 NO_SC2 保护只在 pytest 这个进程里有效，管不到子进程。
+- 主会话把子进程（pid 8516）停掉以后，两个锁文件还在，记的是那个死了的 pid，要等 STALE_S（30 分钟）才会过期，只好手动删掉。
+- Steven："这种没有意义的测试就早点清掉啊，为什么要保留这种测试啊？"、"我们 Harness 里面有没有关于这些的啊？"。那个测试由开局窗口会话去改，这里改测试框架。
+
+**1. 测试起的任何进程都不能启动 SC2**（`copilot/no_sc2.py`）
+- `tests/conftest.py` 在整个 pytest 会话里设 `SC2_COPILOT_NO_SC2=1`，子进程会继承。
+- 设了这个变量，这些地方都会拒绝，打印原因，以退出码 3 结束（和 preflight 的 NOT READY 一样：环境不允许，什么都没开）：
+  - `main.py` 拿游戏锁之前（play、autotest、simtest、scenario）。这一层最要紧：`play` 是独占的，会先拿下机器上真的两个游戏位，然后才轮到 runner。第一版只在 runner 里拦，子进程的测试就碰到了别的会话正在用的真锁，退出码是 4。
+  - runner 本身；
+  - spike 的 harness；
+  - `copilot suite`。
+- 在 pytest 进程里面，conftest 原来的两层保护照旧：私有的锁文件，以及 burnysc2 的 run_game / SC2Process 一调就让测试失败。很多测试是用假的 runner 调 `main()` 的，所以 conftest 在进程里设了 `no_sc2.in_process_guard`，只有子进程才看这个变量。这样不用改其他会话的 30 多个测试。
+- 测试（`tests/test_no_sc2.py`）：
+  - 会话里设了这个变量；
+  - 当成子进程时，runner 在建运行文件夹和拿游戏位之前就拒绝；harness 和 suite 拒绝；play、autotest、scenario 在拿锁之前拒绝（把 `acquire_slots` 换成一调就失败的）；
+  - 在进程里，原来的保护照样让测试失败；
+  - 新的 slow 测试：真的起一个子进程 `python -m copilot.main play --mode 2v2 --vs zerg`，它以退出码 3 结束，输出里有拒绝的原因（没有 SC2 的机器上是 preflight 的 NOT READY），也没有新的运行文件夹。
+- 手动试过：`SC2_COPILOT_NO_SC2=1` 下 `copilot play`、`copilot spike s1`、`copilot suite lean --only storm` 都以退出码 3 结束。
+
+**2. 主人进程已经死了的游戏位马上过期**（`copilot/game_lock.py`）
+- 锁记录多了 `pid_started`：主人进程的启动时间，Windows 上是 GetProcessTimes 给的创建时间。
+- 拿锁时，如果记录里的 pid 已经不在了，这个位立刻算过期，马上接手。判断用 ctypes 调 `OpenProcess` 加 `GetExitCodeProcess`，返回 87 就是没有这个进程，不需要新的依赖。
+- pid 被重用的情况：pid 还在，但启动时间和记录的不一样，也算主人不在了。
+- 判断不了的时候（没有权限，比如 System 进程；旧代码写的记录里没有 pid），照旧按 30 分钟没更新来判断。macOS 上用 `os.kill(pid, 0)`，没有启动时间。
+- 单测：
+  - 本进程活着，有启动时间；刚退出的子进程是死的；
+  - 我们自己的记录里有启动时间；
+  - 刚 touch 过、但 pid 已经死了的位马上被接手；
+  - 同一个 pid、启动时间不同，被接手；启动时间相同，算有人占着；
+  - 判断不了的时候，新的位算占着，旧的位被接手；
+  - 没有 pid 的记录不算主人已死。
+  - `tests/test_game_slots.py` 里模拟旧记录用的 pid 从 1 改成了本进程（Windows 上没有 1 号进程，现在会被判成死的）。
+
+**3. 想过但没改：`play` 不受 3 分钟限制**
+- 这是故意的，有人在玩的局不限时间，所以那一局没人玩的游戏会一直开下去。
+- 现在测试起的进程到不了开游戏那一步，那种情况不会再从测试里出来，所以没有给 `play` 加时间限制。

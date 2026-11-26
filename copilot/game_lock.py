@@ -15,6 +15,12 @@ Two slots (`limits.game_slots`, 2; 1 is the old one-game-at-a-time):
     names a person's game (play, start, gui, sandbox, --drill).
   - no slot for us: GameLockHeld at once (no waiting); `copilot` exits with EXIT_BUSY (4). Do
     other work and try again later.
+  - a slot whose owner process is gone is stale at once and taken over (2026-11-25: a stray
+    `copilot play` a test spawned was stopped, and both slots stayed held by a dead pid for
+    30 minutes). The record has the owner's pid and its start time (`pid_started`, Windows:
+    the creation time GetProcessTimes gives), so a reused pid is not taken for the owner;
+    `owner_gone`. When that cannot be told (an older record without a pid, an owner of
+    another user), the time rule decides:
   - a slot not touched for STALE_S (30 min) is stale (its owner died) and is taken over. The
     owner touches its slots every HEARTBEAT_S (60 s) from a background thread while its game
     runs, so a long game (a 40-minute `play`) is never stale. Nothing of this runs in on_step.
@@ -45,6 +51,10 @@ STALE_S = 30 * 60.0
 HEARTBEAT_S = 60.0
 EXIT_BUSY = 4
 DEFAULT_SLOTS = 2
+# Windows (ctypes, kernel32): is a recorded owner still running
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+ERROR_INVALID_PARAMETER = 87  # OpenProcess: no process with that id
+STILL_ACTIVE = 259  # GetExitCodeProcess: still running
 # An older record (no "exclusive" field) whose owner runs one of these is a person's game
 PERSON_WORDS = (" play", " start", " gui", " sandbox", "--drill")
 
@@ -95,10 +105,63 @@ def _create(path: Path, record: dict[str, Any]) -> bool:
     return True
 
 
+def process_state(pid: int) -> tuple[bool | None, int | None]:
+    """(alive, start time) of a process; alive None: cannot tell. Windows: OpenProcess and
+    GetExitCodeProcess (STILL_ACTIVE), the start time from GetProcessTimes (100 ns since
+    1601); elsewhere os.kill(pid, 0), no start time."""
+    if pid <= 0:
+        return None, None
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False, None
+        except OSError:  # PermissionError: someone else's, alive
+            return True, None
+        return True, None
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        error = ctypes.get_last_error()
+        return (False if error == ERROR_INVALID_PARAMETER else None), None  # 87: no such pid
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return None, None
+        if code.value != STILL_ACTIVE:
+            return False, None
+        times = [wintypes.FILETIME() for _ in range(4)]  # creation, exit, kernel, user
+        if not kernel32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            return True, None
+        created = times[0]
+        return True, (created.dwHighDateTime << 32) | created.dwLowDateTime
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def owner_gone(held: dict[str, Any]) -> bool:
+    """The record's owner process is no longer running (or its pid now belongs to a process
+    started at another time). False when it cannot be told: the time rule decides then."""
+    pid = held.get("pid")
+    if not isinstance(pid, int) or isinstance(pid, bool):
+        return False
+    alive, started = process_state(pid)
+    if alive is False:
+        return True
+    recorded = held.get("pid_started")
+    return bool(alive and isinstance(recorded, int) and started is not None and started != recorded)
+
+
 def _record(label: str | None, exclusive: bool) -> dict[str, Any]:
     return {
         "owner": label or owner_label(),
         "pid": os.getpid(),
+        "pid_started": process_state(os.getpid())[1],
         "since": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         "token": uuid.uuid4().hex,
         "exclusive": exclusive,
@@ -118,10 +181,11 @@ def _try(path: Path, record: dict[str, Any], stale_s: float) -> tuple[bool, dict
         age = _age_s(path)
         if age is None:
             continue  # released between the two calls
-        if age <= stale_s:
-            return False, read_lock(path) or {}
+        held = read_lock(path) or {}
+        if age <= stale_s and not owner_gone(held):
+            return False, held
         with contextlib.suppress(FileNotFoundError):
-            path.unlink()  # stale: its owner stopped touching it STALE_S ago
+            path.unlink()  # stale: its owner is gone, or stopped touching it STALE_S ago
     return False, read_lock(path) or {}
 
 

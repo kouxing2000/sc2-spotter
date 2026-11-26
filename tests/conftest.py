@@ -7,18 +7,28 @@
   `run_game` and `SC2Process` fail the test at once; `pytest.fail` is not an Exception, so the
   runner's `except Exception` cannot swallow it. Tests that need the runner use fakes; real
   games are `copilot scenario` / `copilot autotest`.
+- No process a test starts can start SC2 either (2026-11-25: a GUI test's window.start()
+  spawned `copilot play`, a realtime game that held both game slots): SC2_COPILOT_NO_SC2 is set
+  here for the whole session and inherited by child processes; every place that starts SC2
+  refuses with it there, before the machine's real game slots (copilot/no_sc2.py). In this
+  process the two guards above do it, so `no_sc2.in_process_guard` is set here (tests drive
+  main() with faked runners).
 - `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
   default; `pytest -m "not slow"` leaves them out.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from copilot import no_sc2 as no_sc2_env
+
 NO_SC2 = "pytest must not launch SC2; use copilot autotest / copilot scenario, or fake the runner"
+os.environ[no_sc2_env.ENV] = "1"  # the whole session, and every process it starts
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -44,3 +54,4 @@ def no_sc2(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(sc2.main, "run_game", refuse)
     monkeypatch.setattr(sc2.sc2process.SC2Process, "__init__", refuse)
+    monkeypatch.setattr(no_sc2_env, "in_process_guard", True)  # children: the variable

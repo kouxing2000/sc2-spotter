@@ -10,7 +10,8 @@ Two parts:
 
 2. Repair leases (Steven, 2026-11-22: "Pull a miner to repair"; autocast never uses mining SCVs).
    For each finished structure or machine (not a worker) below `damaged_below` that has fewer
-   than `repairers_per_target` SCVs repairing it, while minerals >= `repair_min_minerals`:
+   than `repairers_per_target` SCVs repairing it, while minerals >= `repair_min_minerals` (it
+   stops below `repair_stop_minerals`):
      - an escort SCV first: one that is not mining, within `escort_radius` of the target (pulled
        out with the tanks, Steven); restore "keep", so it stays with the army
      - else, only if the target is within `home_radius` of a finished townhall, the nearest mining
@@ -178,7 +179,7 @@ class AutoRepair(MacroBase):
             finished = (
                 target is None
                 or target.health_percentage >= self.repair.repaired_above
-                or snap.minerals < self.repair.repair_min_minerals
+                or snap.minerals < self.repair.repair_stop_minerals
             )
             if finished:
                 self.repairing.pop(unit.tag, None)

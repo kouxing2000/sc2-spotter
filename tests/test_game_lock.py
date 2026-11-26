@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -127,3 +129,73 @@ def test_play_and_scenario_are_refused_while_another_game_runs(
     assert cli.main(["play"]) == gl.EXIT_BUSY
     assert "other worktree: copilot scenario macro" in capsys.readouterr().err
     assert cli.main(["scenario", "macro"]) == gl.EXIT_BUSY
+
+
+# ---------------------------------------------------------------- an owner that is gone
+
+
+def ended_pid() -> int:
+    """The pid of a process that has just exited."""
+    child = subprocess.run(
+        [sys.executable, "-c", "import os; print(os.getpid())"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return int(child.stdout)
+
+
+def holder(path: Path, pid: int, started: int | None = None) -> None:
+    """Another session's slot file, freshly touched."""
+    record = {"owner": "other session", "pid": pid, "since": "now", "token": "theirs"}
+    if started is not None:
+        record["pid_started"] = started
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_process_state_of_this_process_and_of_one_that_ended() -> None:
+    alive, started = gl.process_state(os.getpid())
+    assert alive is True
+    assert isinstance(started, int) if sys.platform == "win32" else started is None
+    assert gl.process_state(ended_pid())[0] is False
+    assert gl.process_state(0) == (None, None)
+
+
+def test_our_record_names_our_start_time(private_game_lock: Path) -> None:
+    with gl.game_lock(label="me"):
+        held = gl.read_lock(private_game_lock)
+        assert held is not None
+        assert held["pid_started"] == gl.process_state(os.getpid())[1]
+
+
+def test_a_slot_whose_owner_is_gone_is_taken_over_at_once(private_game_lock: Path) -> None:
+    """2026-11-25: a stray `copilot play` was stopped and its slots stayed for 30 minutes."""
+    holder(private_game_lock, ended_pid())  # touched just now
+    with gl.game_lock(label="me") as record:
+        assert gl.read_lock(private_game_lock)["token"] == record["token"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the start time is read on Windows")
+def test_a_reused_pid_is_not_the_owner(private_game_lock: Path) -> None:
+    started = gl.process_state(os.getpid())[1]
+    assert started is not None
+    holder(private_game_lock, os.getpid(), started + 1)  # same pid, another process's start
+    with gl.game_lock(label="me") as record:
+        assert gl.read_lock(private_game_lock)["token"] == record["token"]
+    holder(private_game_lock, os.getpid(), started)  # really running: held
+    with pytest.raises(gl.GameLockHeld, match="other session"), gl.game_lock(label="me"):
+        pass
+
+
+def test_when_it_cannot_be_told_the_time_rule_decides(
+    private_game_lock: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gl, "process_state", lambda pid: (None, None))  # e.g. access denied
+    holder(private_game_lock, 4)
+    with pytest.raises(gl.GameLockHeld), gl.game_lock(label="me"):
+        pass
+    old = time.time() - gl.STALE_S - 5
+    os.utime(private_game_lock, (old, old))
+    with gl.game_lock(label="me") as record:
+        assert gl.read_lock(private_game_lock)["token"] == record["token"]
+    assert not gl.owner_gone({"owner": "old code"})  # no pid: the time rule

@@ -245,7 +245,8 @@ macro:
     # copilot leases the nearest mining SCV, repairs, then sends it back to mining (prior).
     pull_miner: true
     repaired_above: 0.99       # stop at this health
-    repair_min_minerals: 50    # repair costs minerals: stop below this
+    repair_min_minerals: 50    # repair costs minerals: start at this much
+    repair_stop_minerals: 25   # ... and stop below this (no start-stop every step near 50)
     repair_max_s: 30.0         # one repair lease; it re-checks and continues after
     repairers_per_target: 1
     escort_radius: 6.0         # escort SCVs (near the target, not mining) repair first, then stay

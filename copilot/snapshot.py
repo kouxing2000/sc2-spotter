@@ -29,6 +29,7 @@ NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
 # Enemy structures that defend but have no weapon of their own in the game data: a bunker
 # shoots with the marines inside (kite keeps out of its range, `behaviors.kite.bunker_range`)
 DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
+ALLIANCE_ALLY = 2  # Unit.alliance: s2clientprotocol raw Alliance.Ally (1 Self, 3 Neutral, 4 Enemy)
 
 
 def distance(a: Point, b: Point) -> float:
@@ -193,6 +194,9 @@ class Snapshot:
     # index -> unit count, and the owner (player_relative, 1 = us) of each selected unit.
     ui_groups: Mapping[int, int] = field(default_factory=dict)
     selection: tuple[int, ...] = ()
+    # 2v2: the allies' units (copilot/teams.py; shared vision shows them all). Never own,
+    # never enemies: nothing leases them, no behavior targets or flees them.
+    allies: tuple[UnitView, ...] = ()
     # control group index -> its leader's UnitTypeId name (the UI shows no tags of a group)
     ui_group_leaders: Mapping[int, str] = field(default_factory=dict)
     # own units the human has selected (raw `is_selected`; S3: the observation shows no
@@ -529,6 +533,13 @@ class SnapshotBuilder:
         enemies = tuple(
             v for u in bot.enemy_units if not unknown_unit((v := view(u, False)).type_name)
         )
+        # burnysc2 keeps alliance-Ally units only in all_units (not units, not enemy_units)
+        allies = tuple(
+            v
+            for u in bot.all_units
+            if getattr(u, "alliance", None) == ALLIANCE_ALLY
+            and not unknown_unit((v := view(u, False)).type_name)
+        )
         defense = tuple(
             v
             for u in bot.enemy_structures
@@ -570,6 +581,7 @@ class SnapshotBuilder:
             time=bot.time,
             own=own,
             enemies=enemies,
+            allies=allies,
             enemy_defense=defense,
             enemy_unseen=_unseen(state, enemies),
             enemy_prev=prev,

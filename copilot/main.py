@@ -50,6 +50,13 @@ from spikes import SPIKES
 
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
 EXIT_CONFIG_ERROR = 2
+MODES = ("1v1", "2v2", "3v3", "4v4")
+MODE_HELP = "1v1 (default), 2v2 (a team map: Maps/Teams/*_2v2); 3v3 and 4v4: no maps yet"
+VS_HELP = (
+    "computer race (zerg, terran, protoss, random), or RACE[:DIFFICULTY[:AIBUILD]]; "
+    "2v2: one per opponent, comma-separated (one: both)"
+)
+ALLY_HELP = "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race)"
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
 DIFFICULTY_HELP = (
     "computer difficulty: VeryEasy, Easy, Medium, MediumHard, Hard, Harder, VeryHard, "
@@ -88,19 +95,11 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
     cfg = load_config(args.config)
     changes: dict[str, Any] = {}
     game: dict[str, Any] = {}
-    opponent: dict[str, Any] = {}
     if getattr(args, "race", None):
         game["race"] = args.race
     if getattr(args, "map", None):
         game["map"] = args.map
-    if getattr(args, "vs", None):
-        opponent["race"] = args.vs
-    if getattr(args, "difficulty", None):
-        opponent["difficulty"] = args.difficulty
-    if getattr(args, "ai_build", None):
-        opponent["ai_build"] = args.ai_build
-    if opponent:
-        game["opponent"] = opponent
+    game.update(_lineup_changes(args, cfg))
     if game:
         changes["game"] = game
     cfg = with_overrides(cfg, changes) if changes else cfg
@@ -129,6 +128,9 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
         cfg = with_overrides(cfg, {"coach": {"build": build.path if build else None}})
         label = f"{build.key} ({build.description or build.path})" if build else "none"
+        races = sorted({o.race for o in cfg.game.lineup()[1]})
+        if len(races) > 1:  # 2v2 against two races: the matchup is the first opponent's
+            label += f"; vs {len(races)} races, the matchup of the first ({cfg.game.opponent.race})"
         print(f"[copilot] build: {label}", flush=True)
     elif cfg.coach.build and cfg.game.race == RANDOM:
         from copilot.races import random_build
@@ -141,6 +143,72 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
     return cfg
+
+
+def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
+    """game.mode / opponent / opponents / allies / map from --mode, --vs, --ally,
+    --difficulty, --ai-build (copilot/teams.py). 1v1: --vs is the opponent's race (or one
+    spec), as before. A team mode: --vs a spec per opponent (one: all of them), --ally per
+    ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's;
+    no --map: game.team_maps' map for the mode."""
+    from copilot.config import TEAM_SIZES
+    from copilot.teams import TeamError, parse_specs
+
+    mode = getattr(args, "mode", None) or cfg.game.mode
+    difficulty = getattr(args, "difficulty", None)
+    ai_build = getattr(args, "ai_build", None)
+    vs_text = getattr(args, "vs", None)
+    ally_text = getattr(args, "ally", None)
+    out: dict[str, Any] = {}
+    if getattr(args, "mode", None):
+        out["mode"] = mode
+    if mode == "1v1":
+        if ally_text:
+            raise TeamError("--ally: only in a team game (--mode 2v2)")
+        opponent: dict[str, Any] = {}
+        specs = parse_specs(vs_text)
+        if len(specs) > 1:
+            raise TeamError(f"--vs: one opponent in 1v1, not {len(specs)} (or --mode 2v2)")
+        if specs:
+            opponent.update(specs[0])
+        if difficulty:
+            opponent.setdefault("difficulty", difficulty)
+        if ai_build:
+            opponent.setdefault("ai_build", ai_build)
+        if opponent:
+            out["opponent"] = opponent
+        return out
+    size = TEAM_SIZES[mode]
+    lead = cfg.game.opponent
+    difficulty = difficulty or lead.difficulty
+    ai_build = ai_build or lead.ai_build
+    same_mode = cfg.game.mode == mode
+    opponents = parse_specs(vs_text, difficulty, ai_build)
+    if len(opponents) == 1:
+        opponents *= size
+    if not opponents:
+        if same_mode and cfg.game.opponents:
+            opponents = [o.model_dump() for o in cfg.game.opponents]
+        else:
+            base = {"race": lead.race, "difficulty": difficulty, "ai_build": ai_build}
+            opponents = [base] * size
+    if len(opponents) != size:
+        raise TeamError(f"--vs: {size} opponents in {mode}, not {len(opponents)}")
+    allies = parse_specs(ally_text, difficulty, ai_build)
+    if len(allies) == 1:
+        allies *= size - 1
+    if not allies and same_mode and cfg.game.allies:
+        allies = [a.model_dump() for a in cfg.game.allies]
+    if allies and len(allies) != size - 1:
+        raise TeamError(f"--ally: {size - 1} in {mode}, not {len(allies)}")
+    out.update(mode=mode, opponents=opponents)
+    if allies:
+        out["allies"] = allies
+    if not getattr(args, "map", None) and not cfg.game.map.endswith(f"_{mode}"):
+        team_map = cfg.game.team_maps.get(mode)
+        if team_map:
+            out["map"] = team_map
+    return out
 
 
 def _cmd_builds(args: argparse.Namespace) -> int:
@@ -285,6 +353,9 @@ def _cmd_suite(args: argparse.Namespace) -> int:
         names = ", ".join(i.name for s in chosen.streams for i in s)
         print(f"[suite] {args.name} has no item {unknown or args.only!r}; it has: {names}")
         return EXIT_CONFIG_ERROR
+    from copilot.no_sc2 import refuse_if_set
+
+    refuse_if_set(f"suite {args.name}")  # its items would each refuse anyway (no_sc2.py)
     return run_suite(chosen, only=only)
 
 
@@ -347,7 +418,9 @@ def main(argv: list[str] | None = None) -> int:
     play.add_argument(
         "--race", help="your race: terran, protoss, zerg, random (default: game.race, terran)"
     )
-    play.add_argument("--vs", help="computer race: zerg, terran, protoss, random")
+    play.add_argument("--vs", help=VS_HELP)
+    play.add_argument("--mode", choices=MODES, help=MODE_HELP)
+    play.add_argument("--ally", help=ALLY_HELP)
     play.add_argument("--difficulty", help=DIFFICULTY_HELP)
     play.add_argument("--ai-build", help=AI_BUILD_HELP)
     play.add_argument("--map", help="map name (default: game.map, Simple64); see copilot start")
@@ -360,7 +433,11 @@ def main(argv: list[str] | None = None) -> int:
         "autotest", help="unattended games with the copilot alone, each summary checked"
     )
     auto.add_argument("--race", help="the copilot's race, or random (default: game.race)")
-    auto.add_argument("--vs", help="computer race, or a list run back to back: zerg,terran,protoss")
+    auto.add_argument(
+        "--vs", help="1v1: computer race, or a list run back to back (zerg,terran); " + VS_HELP
+    )
+    auto.add_argument("--mode", choices=MODES, help=MODE_HELP)
+    auto.add_argument("--ally", help=ALLY_HELP)
     auto.add_argument("--difficulty", help="computer difficulty (default: game's, Medium)")
     auto.add_argument("--ai-build", help=AI_BUILD_HELP)
     auto.add_argument("--map", help="map name (default: game.map, Simple64)")
@@ -381,7 +458,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     sim.add_argument("--race", help="the copilot's race (default: game.race)")
     sim.add_argument("--build", help="build key or file the player and coach follow")
-    sim.add_argument("--vs", help="computer race (default: game's)")
+    sim.add_argument("--vs", help=VS_HELP)
+    sim.add_argument("--mode", choices=MODES, help=MODE_HELP)
+    sim.add_argument("--ally", help=ALLY_HELP)
     sim.add_argument("--difficulty", help="computer difficulty (default: game's)")
     sim.add_argument("--ai-build", help=AI_BUILD_HELP)
     sim.add_argument("--map", help="map name (default: game.map, Simple64)")
@@ -496,7 +575,9 @@ def _cmd_autotest(args: argparse.Namespace) -> int:
 
     opponents = [o.strip().lower() for o in (args.vs or "").split(",") if o.strip()]
     configs = []
-    for opponent in opponents or [None]:
+    if (args.mode or "1v1") != "1v1":  # --vs names one game's opponents, not a list of games
+        configs.append(_load(args))
+    for opponent in [] if configs else opponents or [None]:
         args.vs = opponent
         configs.append(_load(args))
     folder = new_folder() if len(configs) > 1 else None
@@ -549,10 +630,14 @@ def exclusive_run(args: argparse.Namespace) -> bool:
 
 def _with_game_lock(command: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
     """A game slot on this machine (copilot/game_lock.py), held for the whole command, so a
-    scenario's several games run back to back in it; busy: EXIT_BUSY, SC2 not started."""
+    scenario's several games run back to back in it; busy: EXIT_BUSY, SC2 not started. In a
+    test run (SC2_COPILOT_NO_SC2, copilot/no_sc2.py) nothing is taken: a child `copilot play`
+    a test spawned would otherwise hold the machine's real slots before the runner refused."""
     from copilot.config import load_config
     from copilot.game_lock import DEFAULT_SLOTS, EXIT_BUSY, GameLockHeld, game_lock
+    from copilot.no_sc2 import refuse_if_set
 
+    refuse_if_set(f"copilot {args.command}")
     try:
         slots = load_config(getattr(args, "config", None)).limits.game_slots
     except Exception:  # a broken config: the command itself reports it
