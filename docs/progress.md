@@ -4548,3 +4548,64 @@ Steven 看了 2v2 输掉的几局："我觉得如果我们 2V2 加上了 Copilot
   - remind 模式：先等那句话，没来就到 `remind_fallback_s` 自己做；
   - nexus 不需要供能。
 - ruff、mypy 通过；pytest 1407 个，47 秒。
+
+## 不能接命令的单位不再租、不再反复发；神族 0:29 的卡人口是模拟玩家的错（2026-11-25，神族会话）
+
+主会话转来 Phase 1 新检测器（`player_stalled`、`below_benchmark`）和严格模式在 27 局里标出的三件事。基础是 `try-all` 5510462（fast-forward）。
+
+**1. unseen_fire 给一个哨兵发了 10 次 MOVE，都被拒（`YouCantIssueCommandsToThatUnit`）**（sim-p-sentryblink，对 Air AI，`runs\simtest-protoss-20261125-174301`）
+- 7:28 和 7:32 两次接管哨兵（“unseen fire (high ground; seen none)”），游戏不让命令它。对面是神谕，多半是停滞守卫（Stasis Ward）。
+- 第二次租约里每一步都再发一次，直到 3 秒超时。因为单位一直停在原地，signal B 的 stalled 让它重发。
+
+**2. unseen_fire 被拒 `NotSupported` 2 次**（r3-terran-minedrop，7:37）
+- 被拒的不是 MOVE，是 ATTACK（23）：没埋的寡妇雷。
+- 玩家（模拟的）的编队攻击移动从 unseen_fire 的租约中间过去，租约结束时 restore keep 把那条 ATTACK 还给它。寡妇雷没有武器，单独给它 ATTACK 游戏不收；编队的攻击移动里，没有武器的单位只是跟着走。
+
+**改了**（共用的 `copilot/lease/`，所有行为都适用）
+- `copilot/lease/models.py`：
+  - `NO_ORDERS`，这些 buff 下游戏不收命令：`ORACLESTASISTRAPTARGET`（停滞守卫）、`NEURALPARASITE`（被神经寄生）、`GRAVITONBEAM`（被引力束吊起来）、`STASIS`。
+  - `ROOTED`：`FUNGALGROWTH`（真菌，收命令但不会动）。
+  - 名字在 burnysc2 7.3.0 和 `data/stableid-98745.json` 里都查过（守则 3）。
+  - `takes_orders`、`can_move`；`EndReason.CANNOT_ORDER`（不 restore）；`UNORDERABLE_RESULTS`（`YouCantIssueCommandsToThatUnit`、`NotSupported`、`UnitCantMove`）。
+- 租约规则 0（`LeaseManager._review`），对每个行为：
+  - 单位有 `NO_ORDERS` 的 buff：不租，宏观的也不租。
+  - 微操不租这些：有 `ROOTED` 的；架起来的坦克、埋下的寡妇雷、守护模式的解放者、埋下的潜伏者（`IMMOBILE` 多了四个类型）；埋着的单位（蟑螂除外，有隧道爪能动）。
+  - 这样 kite、low_hp_retreat、effect_dodge 不会再给架起来的坦克发后退：它们按射程本来会挑坦克。
+- 租约中间单位被定住（`NO_ORDERS`）：租约结束，原因 `cannot_take_orders`，不 restore（restore 也会被拒）。
+- 游戏拒了一条命令，原因是 `UNORDERABLE_RESULTS`：
+  - `CommandLedger.note_errors` 现在返回对上的 (单位, 行为, 原因)，流水线交给 `LeaseManager.game_refused`。
+  - 这个单位 `lease.refused_backoff_s`（10 秒）内谁都不租；它的租约结束、不 restore；事件 `refused_backoff`。
+  - 别的原因（没钱、位置不对）还是那个行为自己的事。
+- restore 时给没有武器的单位（我方单位的 `weapon_cooldown` 是 -1）的 ATTACK，改成同一个目标的 MOVE，和游戏对编队攻击移动的做法一样。
+- unseen_fire 挑人时也跳过 `can_move` 不成立的单位。
+
+**3. r3-protoss-blinkcolossus 0:29 卡人口 8 秒（15 人口）**：是模拟玩家的错，副驾做得对。
+- sloppy 的玩家故意犯一次 `spend_held`：9.2 秒用副驾为第一个水晶塔存着的钱造了一个探机。
+- 0.4 秒后（9.6 秒）教练说了 `money_taken`（“钱被用了，先补水晶塔，B E”）。
+- 副驾重新存钱，17.7 秒钱够 100 就放了水晶塔：收入约 700 一分钟，100 要 8.5 秒，没有更早的办法。
+- 21.5 秒到 37.2 秒的卡人口是水晶塔造的时间。
+- 同一个种子重跑，时间完全一样（9.2、9.6、17.7、21.5–37.2 秒）。
+- 建议 Phase 1：`supply_blocked` 检测器不标紧跟在玩家自己 `spend_held` 后面的卡人口（这是 `scenarios/sim_detectors.py`，没动）。
+
+**检查**
+- 单测 `tests/test_unorderable.py` 7 个：
+  - buff 名字在 burnysc2 和 stableid 里；
+  - 规则 0 不租被定住的（每个行为）、真菌的只给宏观；
+  - 不动的模式（坦克、寡妇雷、埋着的小狗；埋着的蟑螂可以）；
+  - 租约中间被定住就结束，不 restore；
+  - `YouCantIssueCommandsToThatUnit` 以后 10 秒谁都不租，之后可以；没钱那种不退避；
+  - 没有武器的 ATTACK restore 成 MOVE；
+  - unseen_fire 不挑被定住的。
+- ruff、mypy 通过；pytest 全量 1441 个，67 秒（输出不过滤）。
+
+| simtest（同样的种子，`--strict`） | 改之前 | 改之后 |
+| --- | --- | --- |
+| r3-terran-minedrop | 游戏拒了 2 条（`NotSupported`，unseen_fire），7:37 标记 | 没有被拒的，没有标记，PASS，116 秒 |
+| r3-protoss-blinkcolossus | 0:29 卡人口 8 秒（模拟玩家的 `spend_held`） | 一样（同一个原因），FAIL，121 秒 |
+| sim-p-sentryblink | 游戏拒了 10 条（`YouCantIssueCommandsToThatUnit`，unseen_fire） | 没有被拒的（124 条全有回声）；还是 FAIL，117 秒：两个标记，都是改之前就有的（见下） |
+
+- `copilot suite lean --only sim-p-sentryblink` 那一次两个游戏位一直被 Phase 1 的 simtest 占着，429 秒后判 BUSY，所以用同一条命令单独跑。
+- sentryblink 剩下的两个标记，在改之前的那一局夜间套件里也有（`suite-nightly-20261125-174705`：4:59 工人 26 个、要 28；6:40 卡人口 8 秒，70 人口），和这次的改动无关：
+  - 4:59 `below_benchmark`（工人 24 个，要 28）；
+  - 6:59 `supply_blocked`（8 秒，70 人口）。
+  - 这一项的补人口、补农民、采气是 remind，模拟玩家听到教练的话才自己做（平均反应 7.3 秒）。要不要放宽 remind 局的基准，是 Phase 1 的检测器的事。

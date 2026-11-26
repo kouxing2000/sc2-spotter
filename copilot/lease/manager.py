@@ -36,7 +36,11 @@ from typing import Any, Protocol
 
 from copilot.config import LeaseConfig, seconds_to_loops
 from copilot.lease.models import (
+    ATTACK_ATTACK,
+    MOVE_MOVE,
     RESTORING_REASONS,
+    ROOTED,
+    UNORDERABLE_RESULTS,
     Command,
     EndReason,
     IssuedCommand,
@@ -44,6 +48,7 @@ from copilot.lease.models import (
     LeaseRequest,
     OrderSnapshot,
     TagState,
+    takes_orders,
 )
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView
 
@@ -62,8 +67,16 @@ IMMOBILE = frozenset(
         "TRANSPORTOVERLORDCOCOON",
         "BROODLORDCOCOON",
         "LURKERMPEGG",
+        # in a mode that does not move (deviation 108: kite's or low_hp_retreat's step back to
+        # a sieged tank would be refused, as unseen_fire's moves were to a widow mine)
+        "SIEGETANKSIEGED",
+        "WIDOWMINEBURROWED",
+        "LIBERATORAG",
+        "LURKERMPBURROWED",
     }
 )
+# Burrowed units do not move either, but a roach can (with Tunneling Claws)
+BURROWED_MOVERS = frozenset({"ROACHBURROWED"})
 
 
 class Ledger(Protocol):
@@ -117,6 +130,18 @@ def restore_command(lease: Lease, snap: Snapshot) -> Command | None:
 
 
 def _restore(lease: Lease, snap: Snapshot) -> Command | None:
+    """The restore, and an attack for a unit with no weapon given as a move to the same target:
+    SC2 refuses ATTACK to one alone (NotSupported; a widow mine, simtest 2026-11-25), while your
+    group's attack-move just moves it (deviation 108)."""
+    command = _restore_order(lease, snap)
+    unit = snap.own.get(lease.tag)
+    no_weapon = unit is not None and unit.weapon_cooldown < 0  # own units: -1 (the snapshot)
+    if command is not None and command.ability_id == ATTACK_ATTACK and no_weapon:
+        return replace(command, ability_id=MOVE_MOVE)
+    return command
+
+
+def _restore_order(lease: Lease, snap: Snapshot) -> Command | None:
     if lease.restore == "keep" and lease.group_order_step is None:
         return None  # macro behaviors: the unit carries on
     # keep, after a human group order ran through the lease: give the unit that order (prior).
@@ -158,6 +183,27 @@ class LeaseManager:
         self.rejections: Counter[tuple[str, int]] = Counter()
         # take-backs of one unit in a row (deviation 171): tag -> (how many, loop of the last)
         self._takebacks: dict[int, tuple[int, int]] = {}
+        # the game refused an order as one this unit cannot take: tag -> loop it is free again
+        self._refused_until: dict[int, int] = {}
+        self.refused_loops = seconds_to_loops(cfg.refused_backoff_s)
+
+    def game_refused(
+        self, tag: int, result: str, behavior: str, snap: Snapshot, ledger: Ledger
+    ) -> Ended | None:
+        """The game refused a command of `behavior`'s to this unit. A refusal that says the
+        unit cannot take it (UNORDERABLE_RESULTS) leaves the unit alone, by every behavior, for
+        refused_backoff_s, and ends its lease without a restore (refused as well). Other
+        refusals (no money, a bad spot) are the behavior's own to handle."""
+        if result not in UNORDERABLE_RESULTS:
+            return None
+        self._refused_until[tag] = snap.loop + self.refused_loops
+        self._on_event(
+            "refused_backoff", loop=snap.loop, tag=tag, behavior=behavior, result=result,
+            seconds=self.cfg.refused_backoff_s,
+        )  # fmt: skip
+        if tag not in self.leases:
+            return None  # the lease's restore was refused: it has ended already
+        return self.release(tag, EndReason.CANNOT_ORDER, snap, ledger)
 
     def human_cooldown(self, tag: int, loop: int) -> int:
         """Loops a unit you took back stays yours: human_cooldown_s (Steven's 3 s), doubled for
@@ -267,6 +313,8 @@ class LeaseManager:
             behavior = behaviors.get(lease.behavior)
             if unit is None or lease.tag in snap.dead:
                 reason = EndReason.UNIT_DIED
+            elif not takes_orders(unit):  # a stasis ward caught it mid-lease: no restore either
+                reason = EndReason.CANNOT_ORDER
             elif behavior is None or not (switches.master and switches.enabled(lease.behavior)):
                 reason = EndReason.DISABLED
             elif behavior.done(unit, lease, snap):
@@ -358,8 +406,16 @@ class LeaseManager:
             return Decision(False, 0, "SCV is constructing")
         if unit.warping:  # warping in: the game refuses its orders (NotSupported)
             return Decision(False, 0, "not ready (warping in)")
-        if not req.macro and unit.type_name in IMMOBILE:  # larva, eggs, cocoons: no move
+        if not req.macro and unit.type_name in IMMOBILE:  # larva, eggs, sieged: no move
             return Decision(False, 0, "cannot move")
+        if not req.macro and unit.is_burrowed and unit.type_name not in BURROWED_MOVERS:
+            return Decision(False, 0, "cannot move (burrowed)")
+        if not takes_orders(unit):  # stasis, neural parasite, graviton beam (deviation 108)
+            return Decision(False, 0, "cannot take orders")
+        if not req.macro and unit.buffs & ROOTED:  # fungal growth: it would not move
+            return Decision(False, 0, "rooted")
+        if self._refused_until.get(tag, -1) > loop:
+            return Decision(False, 0, "the game refused its last order: backing off")
         if not (switches.master and switches.enabled(req.behavior)):
             return Decision(False, 1, "switched off")
         if self._human_cooldown_until.get(tag, -1) > loop:

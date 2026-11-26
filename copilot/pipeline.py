@@ -377,7 +377,9 @@ class Copilot:
                 supply_cap=snap.supply_cap,
             )
         self.ledger.begin_frame(snap.loop, snap.positions, snap.dead, snap.enemy_unseen)
-        self.ledger.note_errors(snap.errors, snap.loop)
+        for refused_tag, whose, result in self.ledger.note_errors(snap.errors, snap.loop):
+            # a unit that cannot take the order (stasis, NotSupported): left alone a while
+            self.manager.game_refused(refused_tag, result, whose, snap, self.ledger)
 
         detection = self.detector.detect(snap, self.manager.leases)
         report = StepReport(detection)

@@ -252,10 +252,12 @@ class CommandLedger:
             return DROP_YOUR_ORDER
         return None
 
-    def note_errors(self, errors: Iterable[ObservedError], loop: int) -> None:
+    def note_errors(self, errors: Iterable[ObservedError], loop: int) -> list[tuple[int, str, str]]:
         """The game refused these commands: drop the matching records (oldest first), so they
         are not waited for or counted missing. An error matching no record (the human's, or
-        burnysc2 repeating a skipped observation's) is ignored."""
+        burnysc2 repeating a skipped observation's) is ignored. Returns (tag, behavior, result)
+        of each matched one (the lease manager backs off a unit that cannot take orders)."""
+        matched: list[tuple[int, str, str]] = []
         for error in errors:
             record = next(
                 (
@@ -288,6 +290,8 @@ class CommandLedger:
                 ability=error.ability_id,
                 result=error.result,
             )
+            matched.append((record.tag, record.behavior, error.result))
+        return matched
 
     def block(self, tags: Iterable[int]) -> None:
         """No command for these units until the next frame (the human just commanded them)."""

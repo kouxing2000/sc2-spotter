@@ -185,6 +185,9 @@ class LeaseConfig(_Strict):
     takeback_backoff: bool = True
     takeback_window_s: float = Field(default=30.0, gt=0.0)
     takeback_max_s: float = Field(default=12.0, ge=0.0)
+    # the game refused an order as one the unit cannot take (stasis, NotSupported...): no
+    # behavior leases it for this long (simtest 2026-11-25: 10 moves re-sent; deviation 108)
+    refused_backoff_s: float = Field(default=10.0, ge=0.0)
     ledger_match_loops: int = Field(default=8, ge=0)
     reissue_min_distance: float = Field(default=1.0, ge=0.0)
     group_order_min_units: int = Field(default=3, ge=0)  # 0 = every human command takes back

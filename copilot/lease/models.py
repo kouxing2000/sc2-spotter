@@ -103,6 +103,33 @@ class EndReason(Enum):
     UNIT_DIED = "unit_died"
     DISABLED = "disabled"
     PREEMPTED = "preempted"
+    # the unit cannot take orders (a buff in NO_ORDERS) or the game just refused one that way
+    # (UNORDERABLE_RESULTS): it ends without a restore, which would be refused too
+    CANNOT_ORDER = "cannot_take_orders"
+
+
+# Buffs under which SC2 refuses a unit's commands, YouCantIssueCommandsToThatUnit (simtest
+# 2026-11-25: unseen_fire's moves to a sentry, 10 times, vs an Air AI's oracles): a Stasis Ward,
+# an enemy's Neural Parasite, a phoenix's Graviton Beam, stasis. Rule 3: BuffId names in
+# burnysc2 7.3.0 and in data/stableid-98745.json (OracleStasisTrapTarget, NeuralParasite,
+# GravitonBeam, Stasis). Deviation 108.
+NO_ORDERS = frozenset({"ORACLESTASISTRAPTARGET", "NEURALPARASITE", "GRAVITONBEAM", "STASIS"})
+# Buffs that root a unit: it takes orders but does not move (FungalGrowth in stableid)
+ROOTED = frozenset({"FUNGALGROWTH"})
+# The game's answers that mean "this unit cannot do that now": after one, the unit is left
+# alone for lease.refused_backoff_s, by every behavior (no re-sending the same move)
+UNORDERABLE_RESULTS = frozenset({"YouCantIssueCommandsToThatUnit", "NotSupported", "UnitCantMove"})
+
+
+def takes_orders(unit: UnitView) -> bool:
+    """SC2 would carry out a command to this own unit (its buffs: own units only)."""
+    return not (unit.buffs & NO_ORDERS)
+
+
+def can_move(unit: UnitView) -> bool:
+    """It takes orders and is not rooted. (A type that never moves, a sieged tank: speed 0 in
+    the game data; behaviors that move units check that themselves.)"""
+    return takes_orders(unit) and not (unit.buffs & ROOTED)
 
 
 # Reasons that end with the restore command (the lease's last command). A human override keeps
