@@ -24,6 +24,20 @@ from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 
 @dataclass(frozen=True)
+class NextStep:
+    """The build's current step as a behavior sees it (copilot.pipeline `_build_step`: the
+    coach's last update, a step old). Zerg's auto_worker leaves it its minerals (Z39) and keeps
+    your larva share while it is a larva unit (Z36)."""
+
+    item: str  # UnitTypeId or UpgradeId name
+    supply: int | None  # the step is due at this supply...
+    time_s: float | None  # ...or at this game time
+    minerals: int  # its cost (the game data's)
+    vespene: int
+    due_for_s: float  # how long it has been due (0 while not)
+
+
+@dataclass(frozen=True)
 class Hold:
     """Money a macro behavior holds this step, and what for (the screen's `Save 100: Pylon`)."""
 

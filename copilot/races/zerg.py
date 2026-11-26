@@ -66,7 +66,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         zerg.auto_creep.human_hold_s,
     )
     return [
-        LarvaOverlords(m.auto_supply, race, larva, zerg.early_overlords),
+        LarvaOverlords(m.auto_supply, race, larva, zerg.early_overlords, zerg.larva),
         IdleWorker(m.idle_worker, race),
         LarvaDrones(m.auto_worker, race, zerg.larva, larva),
         AutoInject(zerg.auto_inject, race, roles),

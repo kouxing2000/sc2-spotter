@@ -5455,3 +5455,52 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - 第一次跑 lean 时写了 `--only kite`，lean 里没有这一项，那一步退出 2；脚本接着跑的 value 和第二次的抢游戏位，所以有几项 BUSY。
 
 177. **kite 不打无敌的**：设计第 6 节的 kite（偏差 93）按血量和距离挑目标。SC2 不让打无敌的单位（停滞守卫等），现在 Snapshot 记下有这种 buff 的单位，kite 不选；游戏因为目标拒了的，10 秒内不再选。
+
+## 虫族：在造的孵化场算进工蜂目标、血池前领主等幼虫、build 的下一步先留钱（2026-11-26，虫族会话）
+
+主会话转来（还是“幼虫和出农民闲着”的后半段，Steven：“我们的关键点是要测我们的 Copilot 呀”；授权 “no need ask for my confirm for those you can decide”），两件事。一是 Z36 留下的：工蜂目标只算造好的孵化场，分矿在造时副驾停在 19 只、钱堆着。二是种子 1 开着副驾分矿慢（0:55 对 0:47）：查是谁的钱或指令挡住的。分支先快进到 try-all `d574447`。细节在 `docs/races/zerg.md` 的 Z37–Z39。
+
+- **分矿慢的原因**：auto_supply 在 0:34.8、16/22 造了第二个领主。共用的 `late_supply_left: 6` 让它提前了，这 100 块正好是那 8 秒。
+- **血池也慢**（1:33 对 1:13）：气矿以后副驾的工蜂一只接一只，把模拟玩家攒的 200 花掉了。
+- **改了**（`copilot/races/zerg_macro.py`、`zerg_settings.py`、`zerg.py`、`config/races/zerg.yaml`；`copilot/pipeline.py`、`copilot/macro/base.py` 各加了一小块）：
+  - Z37：在 120 秒往前看里造好的孵化场，按它的矿算进工蜂目标（一片矿 2 只），建造时间读游戏数据。
+  - Z38：血池造好以前，领主等到幼虫能补满剩下的人口再造。这时幼虫只能变 1 人口的工蜂，所以不会卡人口。
+  - Z39：build 的当前一步到了以后，它的矿先留给玩家：钱在攒时一直留，够了再给 6 秒，一步最多 20 秒。气没到的步、auto_queens 自己造的女王不留。教练的当前一步由 `pipeline._build_step`（`NextStep`）交给 auto_worker。
+  - Z36 补一条：build 的当前一步是幼虫变的单位时，不放玩家那份幼虫。
+  - `scenarios/zerg_build.py` 的“工蜂晚了”按 Z39 算：留给 build 的钱不算晚。
+- **1v1 前后**（种子 1–2，开着副驾，每 10 分钟；分矿、血池是教练 build 记的时间）：
+
+| 代码 | 工蜂生产闲着（秒） | 工蜂 5:00 | 工蜂 8:00 | 分矿 | 血池 |
+| --- | --- | --- | --- | --- | --- |
+| 改之前（`suite-value-20261126-000246`） | 34.1 | 32 | 50 | 0:55 | 1:33 |
+| 现在（`suite-value-20261126-022153`） | 101.3 | 48 | 64 | 0:47、0:48 | 1:17、1:18 |
+| 现在但 `build_yield_s: 0` | 29.3 | 50 | 70 | 0:47、0:48 | 1:33 |
+| 关着副驾 | 53.1 | 35 | 62.5 | 0:48 | 1:13 |
+
+- **工蜂生产闲着变多是故意的**：目标变大了（在造的孵化场也算）；Z39 留给玩家的钱（一局 46–48 秒）报告也算闲着。关掉 Z39 时闲着 29.3 秒，可血池晚 20 秒。我留着 Z39，`build_yield_s: 0` 可以关。
+- **2v2**（onebase，`suite-value-20261126-022735`），开 / 关：
+  - 工蜂生产闲着 21.1 / 6.5 秒；
+  - 工蜂 5:00 是 21.5 / 24，8:00 是 22 / 32：一个基地的目标是 22，关着时模拟玩家造多了；
+  - 血池 0:42 / 0:34：模拟玩家关着时提前 2 人口造，和这次的改动无关。
+- 检查：
+  - ruff、mypy 通过；pytest 1529 个全过（新的 12 个）。
+  - `suite lean --only zerg_larva,zerg_macro,zerg_queens,zerg_money,zerg_build` 5 项都 PASS。
+  - value 1v1 四局、2v2 四局都 PASS，每局游戏墙钟 120–175 秒。
+
+**与设计文档的偏差（守则 9）**
+
+152. **在造的孵化场算进工蜂目标**：设计说目标是基地和气矿的 ideal_harvesters（SC2 对没造好的给 0）。现在在 `lookahead_s` 里造好的孵化场按它的矿算（`larva.count_building`）。
+153. **血池前领主等幼虫**：Z3 在上限 15 以后按人口上涨速度和 `late_supply_left` 提前造领主。现在血池造好以前，领主还要等到幼虫能补满剩下的人口（`larva.overlord_bound`）。
+154. **build 的下一步先留钱**：设计里 auto_worker 只看目标、钱和人口。现在虫族的 auto_worker 给 build 的当前一步留它的矿，最多 20 秒（`larva.build_yield_s`、`build_react_s`）。人族、神族的 auto_worker 没改。
+
+**已知问题 / 还没做的**
+
+- 给 Phase 1（`scenarios/simtest.py`）：
+  - 开着副驾时，模拟玩家的 build 在两个女王步上各停 60 秒（`step_give_up_s`，2:30、3:30 放弃，“not affordable”）。auto_queens 造的女王教练已经记成做完了，可 `_copilots` 只跳过补给建筑，它还要自己再造一个，又要留着 auto_queens 存的 175（`leaves_held`），等的时候也不出兵。
+  - 开着副驾时三矿晚 20–30 秒、跳虫速度晚 50 秒，都是这个。
+  - 建议 auto_queens 开着 auto 时也跳过女王那一步（或者教练的 build 记成做完的步就往下走）。
+- 两个数没核实：
+  - 孵化场的建造时间：读的是游戏数据，通常 71 秒，没在日志里看到。
+  - 自然幼虫 11 秒一只（`larva.spawn_s`）。
+- 人族、神族的 auto_worker 也只算造好的基地，也不给 build 留钱，没改（不在这次的范围）。
+- 开着副驾时 1v1 被游戏拒了 1.6 次：都是 auto_creep 女王放肿瘤（`CantFindPlacementLocation`、`CantBuildOnDenseTerrain`），在允许名单里，和这次无关。
