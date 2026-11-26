@@ -362,6 +362,14 @@ macro:
     window_s: 75.0             # the build hint: its next window_s of gas
     margin: 50
     min_supply_rate: 0.1       # supply a second, at least, for the build's steps by supply
+    # the spending (deviation 176): gas spent a second, from the game's income less what the
+    # bank grew, over spend_window_s (and its last 30 s). One less only if the bank lasts
+    # keep_s at that pace with one fewer; one more once it would not last window_s, or
+    # something waited waiting_share of the last short_watch_s; none less up_hold_s after one more
+    spend_window_s: 90.0
+    keep_s: 180.0
+    short_watch_s: 10.0
+    up_hold_s: 60.0
     remind_cooldown_s: 20.0
   # Steven, 2026-11-25 ("比如说马上被打爆了，Copilot 可以做吗"; deviation 150): a building under
   # construction or a cocoon about to be destroyed before it is done is cancelled (75% of a

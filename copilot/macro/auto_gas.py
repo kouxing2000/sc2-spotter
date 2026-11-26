@@ -50,7 +50,20 @@ PLAN_S over the last `watch_s`:
 One change at most every `min_change_s`; one more (gas short) every `min_change_up_s` (5 s),
 but not within min_change_s of taking one off, so a flapping signal changes nothing faster
 (simtest round 2, 2026-11-25: a Lair waited on gas 15 s with an extractor empty while the
-plan put one back every 15 s; deviation 171). With nothing to watch (no build step and no army mix
+plan put one back every 15 s; deviation 171).
+
+The spending (value runs 2026-11-25, deviation 176: with the copilot on the player waited on
+gas longer than alone, Protoss 1v1 44 s against 0 a 10 minutes, Zerg 2v2 27 against 0; the
+bank sat at ~250 unspent, workers came off, then the build's colossus or a roach wave spent it
+and everything waited): gas spent a second is measured, what came in (the game's income, a
+minute's rate) less what the bank grew, over `spend_window_s` and over its last 30 s (a
+burst); the pace wanted is the most of those and the army mix's production (Coach.gas_soon,
+which leaves Zerg larva out). With the build's gas in the window to pay first:
+  - one less only if the bank still lasts `keep_s` at that pace with one worker fewer (a
+    worker's share: the income over the workers on gas)
+  - one more as soon as the bank would not last `window_s` with what is on gas now (before
+    anything waits), or something waited waiting_share of the last `short_watch_s`
+  - none less for `up_hold_s` after one more With nothing to watch (no build step and no army mix
 unit that costs gas): workers_per_gas each, one less each time while the bank piles up, one
 more below `bank_low`; your take-off holds human_hold_s as before. auto_worker counts the gas
 buildings at these targets (no worker trained for a gas place left empty on purpose). remind
@@ -62,6 +75,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -89,6 +103,8 @@ REJECTED_S = 2.0  # a worker the lease manager refused is not asked for again th
 WARMUP_S = 4.0
 PLAN_S = 1.0  # the targets are worked out this often
 MIN_WATCH_S = 10.0  # watched at least this long before gas is called short
+SPEND_SHORT_S = 30.0  # the recent spending: a burst (a Zerg wave from larva) shows here first
+MIN_SPEND_S = 10.0  # spending measured over at least this long
 SUPPLY_S = 60.0  # the supply pace: over this long
 ACTING_S = 2.0  # auto_worker counts the targets while the plan was used this recently
 SMART = AbilityId.SMART.value
@@ -147,9 +163,16 @@ class AutoGas(MacroBase):
         self._next_plan = -1
         self._acting = -1  # loop the plan was last used on auto
         self._supply: deque[tuple[float, float]] = deque()  # (game seconds, supply used)
+        # the spending (deviation 176): (game seconds, bank, the game's gas income a minute)
+        self._flow: deque[tuple[float, int, float]] = deque()
+        self.spend_s = 0.0  # gas a second spent lately (the most of the long and short views)
+        self.need_s = 0.0  # gas a second wanted: that, or the army mix's production
+        self.lasts = True  # the bank lasts keep_s at that pace with one worker fewer
+        self.runs_dry = False  # the bank does not last window_s with the workers on gas now
         self.plan_loops = seconds_to_loops(PLAN_S)
         self.change_loops = seconds_to_loops(cfg.min_change_s)
         self.up_loops = seconds_to_loops(cfg.min_change_up_s)
+        self.up_hold_loops = seconds_to_loops(cfg.up_hold_s)
         self.short_hold_loops = seconds_to_loops(cfg.short_hold_s)
 
     # ------------------------------------------------------------ the human
@@ -284,6 +307,7 @@ class AutoGas(MacroBase):
         span = snap.time - self._seen[0][0]
         banks = [b for _, b, _ in self._seen]
         waits = sum(1 for _, _, w in self._seen if w)
+        lately = [w for t, _, w in self._seen if snap.time - t <= c.short_watch_s]
         count = {g.tag: self.count(g) for g in sites}
         have, bank = sum(count.values()), snap.vespene
         piling = (
@@ -294,17 +318,26 @@ class AutoGas(MacroBase):
             and snap.minerals < c.minerals_short
             and have > 0
         )
+        self.soon = soon = self.demand(snap, c.window_s, supply_rate) if self.demand else None
+        self._weigh_spending(snap, have, soon)
+        room = sum(self.target.values()) < sum(caps.values())
         if watched:
-            short = span >= MIN_WATCH_S and waits >= c.waiting_share * len(self._seen)
+            long_wait = span >= MIN_WATCH_S and waits >= c.waiting_share * len(self._seen)
+            # the last short_watch_s alone (value runs 2026-11-25: 30 % of 30 s came late)
+            watched_lately = len(lately) * PLAN_S >= c.short_watch_s - PLAN_S
+            short_wait = watched_lately and sum(lately) >= c.waiting_share * len(lately)
+            short = long_wait or short_wait or (self.runs_dry and room)
             self._follow_you(snap, sites, count, short)
         else:  # nothing to watch: 3 each, back up below bank_low
-            short = bank < c.bank_low and sum(self.target.values()) < sum(caps.values())
-        self.soon = soon = self.demand(snap, c.window_s, supply_rate) if self.demand else None
+            short = (bank < c.bank_low or self.runs_dry) and room
         coming = soon is not None and soon.gas > 0 and bank < soon.gas + c.margin
-        self.gas_short, self.gas_plenty = short, piling and not coming
+        self.gas_short, self.gas_plenty = short, piling and not coming and self.lasts
         loop = snap.loop
         may_up = loop - self._up_at >= self.up_loops and loop - self._down_at >= self.change_loops
-        may_down = loop - self._changed_at >= self.change_loops
+        may_down = (
+            loop - self._changed_at >= self.change_loops
+            and loop - self._up_at >= self.up_hold_loops
+        )
         if short and may_up and self._up(sites, caps):
             self._changed_at = self._up_at = loop
         elif self.gas_plenty and may_down and self._down(snap, sites):
@@ -318,6 +351,47 @@ class AutoGas(MacroBase):
             + f", {have} on gas{why}"
             + (f" -> {wanted}" if wanted != have else "")
         )
+
+    def _spent(self, since: float) -> float | None:
+        """Gas a second spent since `since` (game seconds): what came in (the game's income,
+        a minute's rate, between the samples) less what the bank grew; None over less than
+        MIN_SPEND_S."""
+        points = [p for p in self._flow if p[0] >= since]
+        if len(points) < 2 or points[-1][0] - points[0][0] < MIN_SPEND_S:
+            return None
+        came = sum((b[0] - a[0]) * b[2] / 60.0 for a, b in pairwise(points))
+        grew = points[-1][1] - points[0][1]
+        return max(0.0, came - grew) / (points[-1][0] - points[0][0])
+
+    def _weigh_spending(self, snap: Snapshot, have: int, soon: GasSoon | None) -> None:
+        """The spending against the income (deviation 176). The bank at the pace wanted (the
+        most of the spending over spend_window_s, over its last 30 s, and the army mix's
+        production), with the build's gas in the window to pay too:
+          runs_dry  it does not last window_s with what is on gas now: one more
+          lasts     it still lasts keep_s with one worker fewer: one less allowed
+        A worker's share is the game's income over the workers on gas (no fixed number)."""
+        c = self.gas_cfg
+        self._flow.append((snap.time, snap.vespene, snap.income_vespene))
+        while self._flow and snap.time - self._flow[0][0] > c.spend_window_s:
+            self._flow.popleft()
+        rates = [
+            r
+            for r in (
+                self._spent(snap.time - c.spend_window_s),
+                self._spent(snap.time - SPEND_SHORT_S),
+            )
+            if r is not None
+        ]
+        self.spend_s = max(rates, default=0.0)
+        army = soon.army_per_s if soon is not None else 0.0
+        items = sum(g for _, g, _ in soon.items) if soon is not None else 0
+        self.need_s = need = max(self.spend_s, army)
+        income = snap.income_vespene / 60.0
+        one = income / have if have > 0 else 0.0
+        bank = snap.vespene - items
+        wanted = need > 0 or items > 0
+        self.runs_dry = wanted and bank + (income - need) * c.window_s < 0
+        self.lasts = bank + (income - one - need) * c.keep_s >= c.margin
 
     def _follow_you(
         self, snap: Snapshot, sites: list[UnitView], count: dict[int, int], short: bool
