@@ -164,6 +164,9 @@ class CommandLedger:
         self._lost: deque[IssuedCommand] = deque(maxlen=LOST_KEPT)  # never carried out
         self.stats = LedgerStats()
         self.recent: deque[IssuedCommand] = deque(maxlen=keep_recent)  # sent, newest last
+        # the last note_errors: (target, behavior, result) of orders refused for their target
+        # (CantTarget*: an invulnerable enemy...); the pipeline tells the behaviors
+        self.refused_targets: list[tuple[int, str, str]] = []
 
     def begin_frame(
         self,
@@ -258,6 +261,7 @@ class CommandLedger:
         burnysc2 repeating a skipped observation's) is ignored. Returns (tag, behavior, result)
         of each matched one (the lease manager backs off a unit that cannot take orders)."""
         matched: list[tuple[int, str, str]] = []
+        self.refused_targets = []
         for error in errors:
             record = next(
                 (
@@ -289,8 +293,12 @@ class CommandLedger:
                 behavior=record.behavior,
                 ability=error.ability_id,
                 result=error.result,
+                target=record.command.target_tag,  # what the order was on (a unit), if any
             )
             matched.append((record.tag, record.behavior, error.result))
+            target = record.command.target_tag
+            if target is not None and error.result.startswith("CantTarget"):
+                self.refused_targets.append((target, record.behavior, error.result))
         return matched
 
     def block(self, tags: Iterable[int]) -> None:

@@ -29,6 +29,23 @@ NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
 # Enemy structures that defend but have no weapon of their own in the game data: a bunker
 # shoots with the marines inside (kite keeps out of its range, `behaviors.kite.bunker_range`)
 DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
+# Buffs that make a unit invulnerable: an attack ordered on it is refused
+# (CantTargetInvulnerableUnits; kite, Zerg 2v2 value run 2026-11-25). BuffId names checked in
+# burnysc2 7.3.0 and data/stableid-98745.json (rule 3); which a melee game uses is 待核实:
+# the stasis ward's for sure, NexusPhaseShift / NexusInvulnerability (the Nexus's recall)
+# likely, the rest are kept from the data (campaign and old ones).
+INVULNERABLE_BUFFS = (
+    "ORACLESTASISTRAPTARGET",
+    "STASIS",
+    "MOTHERSHIPSTASIS",
+    "BUILDINGSTASIS",
+    "ARBITERMPSTASISFIELD",
+    "BIOSTASIS",
+    "NEXUSPHASESHIFT",
+    "NEXUSINVULNERABILITY",
+    "SS_INVULNERABLE",
+    "INVULNERABILITYSHIELD",
+)
 ALLIANCE_ALLY = 2  # Unit.alliance: s2clientprotocol raw Alliance.Ally (1 Self, 3 Neutral, 4 Enemy)
 
 
@@ -82,6 +99,9 @@ class UnitView:
     # own units: BuffId names (per race: a chrono-boosted nexus has CHRONOBOOSTENERGYCOST, an
     # injected hatchery QUEENSPAWNLARVATIMER); added with the per-race files (deviation 71)
     buffs: frozenset[str] = frozenset()
+    # Any owner's unit with a buff in INVULNERABLE_BUFFS (stasis, the Nexus's): an attack
+    # ordered on it is refused (CantTargetInvulnerableUnits: kite, value run 2026-11-25)
+    invulnerable: bool = False
 
     @property
     def is_idle(self) -> bool:
@@ -264,6 +284,7 @@ class _Ids:
         self.constructing = frozenset(a.value for a in IS_CONSTRUCTING_SCV)
         self.carrying = frozenset(b.value for b in IS_CARRYING_RESOURCES)
         self.graviton = BuffId.GRAVITONBEAM.value
+        self.invulnerable = frozenset(BuffId[name].value for name in INVULNERABLE_BUFFS)
 
 
 _IDS: _Ids | None = None
@@ -354,6 +375,11 @@ def _unseen(state: Any, enemies: Sequence[UnitView]) -> frozenset[int]:
 def _scv_building(orders: tuple[OrderView, ...]) -> bool:
     """burnysc2's is_constructing_scv (first order a TERRANBUILD_*), from the raw ids."""
     return bool(orders) and orders[0].ability_id in _ids().constructing
+
+
+def _invulnerable(buff_ids: Any) -> bool:
+    """A buff in INVULNERABLE_BUFFS (any owner's unit)."""
+    return bool(buff_ids) and not _ids().invulnerable.isdisjoint(buff_ids)
 
 
 def _buff_names(unit: Unit) -> frozenset[str]:
@@ -460,6 +486,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         energy=p.energy if own else 0.0,
         addon=_addon(unit) if own and structure and p.add_on_tag else None,
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
+        invulnerable=buffed and _invulnerable(buff_ids),
     )
 
 
@@ -496,6 +523,8 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         energy=unit.energy if own else 0.0,
         addon=_addon(unit) if own else None,
         buffs=_buff_names(unit) if own else frozenset(),
+        # tests' stand-ins may have no proto
+        invulnerable=_invulnerable(getattr(getattr(unit, "_proto", None), "buff_ids", ())),
     )
 
 

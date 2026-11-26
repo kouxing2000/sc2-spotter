@@ -385,6 +385,12 @@ class Copilot:
         for refused_tag, whose, result in self.ledger.note_errors(snap.errors, snap.loop):
             # a unit that cannot take the order (stasis, NotSupported): left alone a while
             self.manager.game_refused(refused_tag, result, whose, snap, self.ledger)
+        for refused_on, whose, result in self.ledger.refused_targets:
+            # an order refused for its target (CantTargetInvulnerableUnits: kite, 2026-11-25)
+            behavior = self.behaviors.get(whose)
+            note = getattr(behavior, "note_refused_target", None)
+            if note is not None:
+                self._guarded(whose, snap, None, note, refused_on, result, snap.loop)
 
         detection = self.detector.detect(snap, self.manager.leases)
         report = StepReport(detection)

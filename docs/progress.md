@@ -5393,3 +5393,65 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - `tests/test_value.py`：加了“存着 500 矿”那一行。
 - ruff、mypy 通过；pytest 1519 个，73 秒。
 - lean 的 `sim-t-tvz211`、`sim-p-sentryblink` 都过了（游戏 115、124 秒）。value 套件每局都在 3 分钟以内，只有那一局超时，重跑过了。
+## 等气做完（第四个气矿）、kite 不打无敌的、integrate --keep 的退出码（2026-11-26，神族会话）
+
+主会话转来三件小事。基础是 `try-all` 2f8c5c1（fast-forward；主会话说的 d574447 在它里面）。
+
+**1. 等气：blinkcolossus 加上第四个气矿**
+- 剩下的等气：神族 1v1 开着副驾时，6:40 以后三个气矿都满、矿存着 400–1000，army mix 要的巨像、追猎者在等气。
+- 选了 build 步骤，不选教练提示：
+  - 模拟玩家只照 build 的步骤做，再加上 remind 模式里自己那几件事的话（`scenarios/simtest.py` 的 `LINES`）；新的教练提示它听不见，价值局的数不会变。
+  - 缺的是这个 build 文件自己：来源（Spawning Tool 190377，MaxPax）里 87 人口、6:35 有第四个气矿，文件里漏了（2026-11-26 重新看了那一页：气矿在 0:45、1:48、4:38、6:35）。
+- `builds/protoss/blinkcolossus.yaml` 在机械研究所（81）后面加 `{ supply: 87, item: ASSIMILATOR }`，文件头写了来由。
+- 教练提示（“气不够、矿多：再造一个气矿”）对真人、对别的 build 也有用，没做：要的话另开一件（守则 7：配置、单测、场景、ASCII）。
+
+神族 1v1 对人族 Medium，种子 1–4，开和关：
+
+| 等气（秒 / 10 分钟，`gas_wait_s`） | 种子 1 | 种子 2 | 种子 3 | 种子 4 | 平均 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 开，三个气矿（10d6ab6 以后，上一段） | 112.1 | 0 | 28.4 | 72.4 | 53.2 |
+| 关，三个气矿 | 0.1 | 64.1 | 11.5 | 7.3 | 20.8 |
+| 开，第四个气矿（现在） | 5.5 | 20.0 | 0 | 0.3 | 6.5 |
+| 关，第四个气矿 | 0 | 0 | 0 | 0 | 0 |
+
+| 平均（2:00 起） | 存气 | 气收入 / 分钟 | 结束时 | 气上的农民 | 空位（农民·秒 / 10 分钟） | 全满（秒 / 10 分钟） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 开，第四个气矿 | 363 | 433 | 598 | 8.2 | 162 | 364 |
+| 关，第四个气矿 | 467 | 439 | 649 | 8.3 | 94 | 403 |
+
+- 每局都在 6:41–6:55 造了第四个气矿，气收入从约 380 涨到约 440。
+- 开着的存气比关着少（363 对 467），不是在囤气。
+- 开着还剩一点：
+  - 种子 2 的 20 秒多半在 7:40 以后（simtest 只给总数）：那时四个气矿全满（12 个农民），矿存着 400–3500，巨像要 200 气；
+  - 那局 auto_gas 只拉了一次（4:34，存气 340–420），5:10 就放回去了，中间没有等气。
+  - 关着的那几局这时候矿没那么多，按定义不算等气。
+- 局：`runs/gas-r3-all`（每局的日志；种子 2 是 `suite-value-20261126-004555` 的，种子 1、3、4 是用 retry 单独跑的，命令和套件的一样）。
+- 两次 `suite value --only v-p-1v1-*` 大多判 BUSY：别的会话一直占着两个游戏位，套件等 430 秒就放弃。
+
+**2. kite 不选无敌的目标**（偏差 177）
+- Phase 1 的价值局 v-z-2v2-on-s2（`suite-value-20261125-230012`）：4:32 一只破坏者的 kite 攻击被拒，`CantTargetInvulnerableUnits`。事件里没有目标的类型，看不出是哪个 buff。
+- 改了：
+  - `copilot/snapshot.py`：`UnitView.invulnerable`（任何一方的单位），有 `INVULNERABLE_BUFFS` 里的 buff 就是。名字在 burnysc2 7.3.0 和 `data/stableid-98745.json` 都查过（守则 3）：先知的停滞守卫、几种 stasis、枢纽的 `NEXUSPHASESHIFT` / `NEXUSINVULNERABILITY` 等。哪几个对战里真会出现，待核实。
+  - kite 的 `targetable` 不选无敌的。
+  - 兜底，不管是什么原因：
+    - `CommandLedger.note_errors` 把因为目标被拒（`CantTarget*`）的命令的目标记进 `refused_targets`，`command_error` 事件也多了 `target`；
+    - 流水线交给那个行为的 `note_refused_target`；
+    - kite 在 `refused_target_s`（10 秒）内不再打它。
+- 没写进 `config/refusals.yaml`：挡得住。
+- 单测：`tests/test_kite.py` 3 个（无敌的不打、被拒的目标 10 秒内不打、流水线把被拒的目标交给 kite），`tests/test_snapshot.py` 的快、慢两种读法都看停滞守卫里的单位。`tests/fakes.py` 的 `Game` / `snapshot` 多了 `errors`。
+
+**3. `copilot integrate --keep` 全过也返回 1**
+- `--keep` 时 cleanup 那一步是 "left"，`Report.ok` 只认 ok / skipped。
+- 现在 "left" 也算通过（留下工作树不是检查没过；合并冲突自己那一步是 "conflict"，照旧失败）。
+- 单测 `tests/test_integrate.py`：`--keep` 全过是 ok，检查没过还是不 ok。
+
+**检查**
+- ruff、mypy 通过；pytest 全量 1521 个，78 秒（输出不过滤）。
+- `copilot suite lean --only kite_amove,protoss_macro,gas_plan-zerg`：
+  - kite_amove、gas_plan-zerg PASS；
+  - protoss_macro 在套件里 BUSY（等不到游戏位），用 retry 单独跑 PASS，30 秒。
+- `copilot suite nightly --only kite`（lean 里没有 kite，它在 nightly）：PASS，97 秒；40 次试验，2717 条命令全有回声，没有被拒的。
+- 价值局 8 局（种子 1–4 开和关）全跑完，每局 129–161 秒。
+- 第一次跑 lean 时写了 `--only kite`，lean 里没有这一项，那一步退出 2；脚本接着跑的 value 和第二次的抢游戏位，所以有几项 BUSY。
+
+177. **kite 不打无敌的**：设计第 6 节的 kite（偏差 93）按血量和距离挑目标。SC2 不让打无敌的单位（停滞守卫等），现在 Snapshot 记下有这种 buff 的单位，kite 不选；游戏因为目标拒了的，10 秒内不再选。

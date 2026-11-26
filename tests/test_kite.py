@@ -151,6 +151,59 @@ def test_an_enemy_out_of_our_vision_is_never_attacked() -> None:
     assert k.step(me, lease_on(1), beyond) is None  # no follow-up onto it either
 
 
+def test_an_invulnerable_enemy_is_never_attacked() -> None:
+    """Zerg 2v2 value run 2026-11-25: a ravager's kite attack on an enemy was refused,
+    CantTargetInvulnerableUnits. An enemy with a stasis or Nexus buff (UnitView.invulnerable)
+    is skipped for the next one."""
+    k = kite()
+    me = stalker(1, (50.0, 50.0), cooldown=0.0)
+    lings = [ling(10, (53.0, 50.0), hp=0.3, invulnerable=True), ling(11, (53.5, 51.0))]
+    command = k.step(me, lease_on(1), snapshot([me], lings))
+    assert command is not None and command.ability_id == ATTACK and command.target_tag == 11
+    only = snapshot([me], [ling(10, (58.0, 50.0), invulnerable=True)])  # out of range
+    assert k.step(me, lease_on(1), only) is None  # no follow-up onto it either
+
+
+def test_a_target_the_game_refused_is_skipped_for_a_while() -> None:
+    """Whatever made the game refuse it (a buff we do not list): kite leaves that enemy alone
+    for refused_target_s, then may try it again."""
+    k = kite()
+    me = stalker(1, (50.0, 50.0), cooldown=0.0)
+    lings = [ling(10, (53.0, 50.0), hp=0.3), ling(11, (53.5, 51.0))]
+    command = k.step(me, lease_on(1), snapshot([me], lings, loop=100))
+    assert command is not None and command.target_tag == 10  # the most hurt
+    k.note_refused_target(10, "CantTargetInvulnerableUnits", 102)
+    command = k.step(me, lease_on(1), snapshot([me], lings, loop=104))
+    assert command is not None and command.target_tag == 11
+    wait = 102 + seconds_to_loops(CFG.behaviors.kite.refused_target_s) + 2
+    command = k.step(me, lease_on(1), snapshot([me], lings, loop=wait))
+    assert command is not None and command.target_tag == 10  # the wait is over
+
+
+def test_the_pipeline_passes_a_refused_target_to_its_behavior() -> None:
+    """The ledger keeps what each refused order was on; a CantTarget* refusal of kite's
+    attack reaches kite (note_refused_target)."""
+    from copilot.snapshot import ObservedError
+
+    game = Game(CFG)
+    game.add(stalker(1, (50.0, 50.0)))
+    game.add_enemy(ling(10, (53.0, 50.0)))
+    attack = None
+    for _ in range(10):
+        _, sent = game.tick()
+        attack = next((c for t, c in sent if t == 1 and c.ability_id == ATTACK), None)
+        if attack is not None:
+            break
+    assert attack is not None and attack.target_tag == 10  # kite attacked the zergling
+    game.errors = [ObservedError(1, ATTACK, "CantTargetInvulnerableUnits")]
+    game.tick()
+    assert game.copilot.ledger.refused_targets == [(10, "kite", "CantTargetInvulnerableUnits")]
+    k = game.copilot.behaviors["kite"]
+    assert isinstance(k, Kite) and 10 in k.refused
+    errors = [e for e in game.telemetry.events if e.get("kind") == "command_error"]
+    assert errors and errors[-1]["target"] == 10  # the event names the target now
+
+
 def test_with_only_unseen_enemies_near_it_does_not_start_and_ends() -> None:
     k = kite()
     me = stalker(1, (50.0, 50.0))
