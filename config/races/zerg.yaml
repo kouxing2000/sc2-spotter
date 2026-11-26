@@ -5,7 +5,7 @@
 # Why each value: docs/races/zerg.md (deviations Z1, Z2...).
 
 # `copilot play --race zerg` without --build: opponent race -> build key (builds/zerg/)
-default_builds: { terran: zvtroach, protoss: zvpmacro, zerg: zvzstd, random: hgp }
+default_builds: { terran: zvtroach, protoss: zvpmacro, zerg: zvzstd, random: hgp, 2v2: onebase }  # 2v2 on a small map: one base (Steven 2026-11-25; onebase beat zvpmacro on seeds 1-2)
 
 # idle_production: larva piling up -> what to suggest when the build has no army shares (the
 # first one you can make now and afford)
