@@ -5116,3 +5116,11 @@ Steven：“我在想，我们有没有一种可以帮助取消的？比如说�
 
 - 想让农民完全不修普通建筑，得关掉自动施法。那样跟着坦克的农民也不会自己修了，所以没关。要不要加一个开关，等 Steven 定。
 
+
+## 合并：auto_join 先比一比、auto_cancel、自动修理先修机械、各种族的 2v2 一基地默认（2026-11-25，主会话）
+
+- 按顺序合进 `try-all`（77e1c72 起）：Phase 1 `bbfd496`（价值报告按模式分、农民生产的闲置按 auto_worker 自己的目标算）、神族 `f873c11`（auto_join 先比一比、撤下来的不送回去、团队模式自己的默认 build、神族 `2v2: onebase`）、虫族 `9233697`（auto_cancel、虫族 onebase build）、开局窗口 `18b0526`（自动修理先修机械单位、人族 2v2rax build、菜单里写这个模式的默认）。
+- 冲突只有一处：`copilot/launcher.py` 两块、`copilot/gui.py` 一块，都是 build 菜单的“默认”一行。神族那边用的是 `default_key(defaults, race, vs, mode)`，开局窗口那边是自己查 `2v2` 键，意思一样，留了神族的（用的是共用的函数）。
+- 主会话加的（Steven 的“这所有的种族应该都不开吧”；授权是 “no need ask for my confirm for those you can decide”）：`config/races/terran.yaml` 的 `2v2: 2v2rax`、`config/races/zerg.yaml` 的 `2v2: onebase`。两个会话都说等按模式选 build 的机制合进来再加，现在合进来了。三个种族的 2v2 默认现在都是一基地。
+- 改了 3 个测试：人族、虫族的设置测试列的键加上 `2v2`；`test_play_in_2v2_follows_the_races_2v2_default` 原来拿人族当“没有 2v2 键的种族”，现在改成人族走自己的 `2v2rax`。没有 2v2 键时怎么选，`test_a_team_mode_default_comes_first_and_1v1_is_unchanged` 里照旧测着。
+- 检查（临时副本 `%TEMP%\sc2-integrate-20261125-222130`）：ruff、mypy 通过；pytest 1507 个全过；`copilot suite lean` 30 项全过（包括新的 join-protoss、join-zerg、auto_cancel），测的树 `679b3aa`，和合进去的 `b96ea3b` 只差那 3 个测试文件。`try-all` 是快进到测过的提交，`git diff b96ea3b HEAD` 为空。
