@@ -280,18 +280,24 @@ def build_options(
     library: Library,
     defaults: Mapping[str, Mapping[str, str]],
     configured: str | None = None,
+    mode: str = ONE_V_ONE,
 ) -> list[Option]:
     """The matchup's build first, then `race`'s builds (those meant for `vs` first), then
-    none. Random: SC2 picks the race, so only the matchup's build or none."""
+    none. Random: SC2 picks the race, so only the matchup's build or none. A team mode: the
+    race's default for that mode (`default_builds: {2v2: KEY}` in config/races/<race>.yaml)
+    when it has one, else the matchup's against the first opponent (`vs`)."""
     none = Option(NO_BUILD, "no build order (the coach still reminds: supply, idle workers...)")
     if race == RANDOM:
         return [Option(DEFAULT_BUILD, "the matchup's build for the race SC2 gives you"), none]
     if configured:
         default = f"your config's: {configured}"
     else:
-        key = defaults.get(race, {}).get(vs) or defaults.get(race, {}).get(RANDOM)
+        table = defaults.get(race, {})
+        for_mode = table.get(mode) if mode != ONE_V_ONE else None
+        key = for_mode or table.get(vs) or table.get(RANDOM)
         build = library.find(key, race) if key else None
-        default = f"the matchup's: {build.key}, {build.description}" if build else "none set"
+        whose = f"the {mode} default" if for_mode else "the matchup's"
+        default = f"{whose}: {build.key}, {build.description}" if build else "none set"
     options = [Option(DEFAULT_BUILD, default)]
     mine = library.for_race(race)
     meant = [b for b in mine if vs in b.vs]
@@ -444,7 +450,9 @@ def initial_choices(
         allies=remembered_slots(last.get("allies"), DEFAULT_ALLIES),
         more_opponents=remembered_slots(last.get("more_opponents"), DEFAULT_OPPONENTS),
     )
-    builds = build_options(first.race, first.vs, library, cfg.default_builds(), cfg.coach.build)
+    builds = build_options(
+        first.race, first.vs, library, cfg.default_builds(), cfg.coach.build, first.mode
+    )
     return replace(first, build=_pick(last.get("build"), [o.value for o in builds], DEFAULT_BUILD))
 
 
@@ -512,7 +520,7 @@ def ask_choices(
         say(f"\nNo maps found in {where}: README.md section 6 says how to add them.")
         say(f"Map: {remembered.map} (preflight will say what is missing)")
         map_name = remembered.map
-    builds = build_options(race, vs, library, defaults, cfg.coach.build)
+    builds = build_options(race, vs, library, defaults, cfg.coach.build, mode)
     build_default = _pick(remembered.build, [o.value for o in builds], DEFAULT_BUILD)
     build = choose(f"Coach build ({race} vs {vs}):", builds, build_default, ask, say)
     assists = remembered.assists

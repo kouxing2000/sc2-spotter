@@ -487,3 +487,16 @@ def test_without_a_team_map_the_menu_is_as_before(
     assert first.mode == "1v1" and first.map == "Simple64"
     _, ask, _ = launch(maps_dir, last, *[""] * 8)
     assert not any("Mode" in prompt for prompt in ask.prompts)
+
+
+def test_a_team_mode_names_its_own_default_build() -> None:
+    """default_builds: {2v2: KEY} (config/races/<race>.yaml) is the 2v2 default; without one,
+    the matchup's against the first opponent, as in a 1v1."""
+    defaults = {"terran": {"zerg": "3rax", "random": "211", "2v2": "2v2rax"}}
+    two = build_options("terran", "zerg", LIBRARY, defaults, mode="2v2")[0]
+    assert two.value == DEFAULT_BUILD and two.note.startswith("the 2v2 default: 2v2rax, ")
+    one = build_options("terran", "zerg", LIBRARY, defaults)[0]
+    assert one.note.startswith("the matchup's: 3rax, ")
+    plain = {"terran": {"zerg": "3rax"}}
+    fallback = build_options("terran", "zerg", LIBRARY, plain, mode="2v2")[0]
+    assert fallback.note.startswith("the matchup's: 3rax, ")

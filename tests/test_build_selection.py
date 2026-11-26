@@ -96,7 +96,8 @@ def test_choose_by_key_path_none_and_the_matchup_default() -> None:
 
 
 def test_an_unknown_key_says_which_exist() -> None:
-    with pytest.raises(ValueError, match=r"key 'nope' \(there are: 111, 211, 3rax"):
+    # the keys it lists: any of them (a new build must not break this)
+    with pytest.raises(ValueError, match=r"key 'nope' \(there are: [^)]*3rax"):
         choose_build("nope", "terran", "zerg", DEFAULTS)
     with pytest.raises(ValueError, match=r"config/races/terran\.yaml default_builds"):
         choose_build(None, "terran", "zerg", {"terran": {"zerg": "gone"}})

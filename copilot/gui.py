@@ -175,8 +175,10 @@ def map_items(maps: Sequence[MapEntry], fallback: str) -> list[Item]:
     return out
 
 
-def build_items(race: str, vs: str, library: Library, cfg: Config) -> list[Item]:
-    return items(build_options(race, vs, library, cfg.default_builds(), cfg.coach.build))
+def build_items(
+    race: str, vs: str, library: Library, cfg: Config, mode: str = ONE_V_ONE
+) -> list[Item]:
+    return items(build_options(race, vs, library, cfg.default_builds(), cfg.coach.build, mode))
 
 
 def index_of(entries: Sequence[Item], value: str) -> int:
@@ -467,7 +469,7 @@ class LauncherWindow:
         self.difficulties = named(DIFFICULTIES)
         self.styles = named(AI_BUILDS)
         self.map_entries = map_items(maps_for_mode(self.maps, first.mode), first.map)
-        self.builds = build_items(first.race, first.vs, library, cfg)
+        self.builds = build_items(first.race, first.vs, library, cfg, first.mode)
         ttk.Frame(left, style="Panel.TFrame", height=pad).grid(row=4, column=0)
         self.labels: dict[str, Any] = {}  # each dropdown's label, by its 1v1 text
         self.difficulty = self._dropdown(left, 5, "Difficulty", self.difficulties, first.difficulty)
@@ -818,7 +820,7 @@ class LauncherWindow:
         self.map.configure(values=[e.text for e in self.map_entries])
         self.map.current(index_of(self.map_entries, wanted))
         self.show_team()
-        self.refresh_command()
+        self.refresh_builds()  # a mode may have its own default build
 
     def show_team(self) -> None:
         """The rows of this mode's players (none in a 1v1) and the titles that name them."""
@@ -842,7 +844,9 @@ class LauncherWindow:
     def refresh_builds(self) -> None:
         """The build list follows the matchup; the chosen build stays when it is still offered."""
         current = self.builds[max(self.build.current(), 0)].value
-        self.builds = build_items(self.race.get(), self.vs.get(), self.library, self.cfg)
+        self.builds = build_items(
+            self.race.get(), self.vs.get(), self.library, self.cfg, self.mode.get()
+        )
         self.build.configure(values=[e.text for e in self.builds])
         self.build.current(index_of(self.builds, current))
         self.refresh_cards()

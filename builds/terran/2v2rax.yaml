@@ -1,0 +1,41 @@
+# 2v2 on a small map: one base, no expansion (Steven, 2026-11-25, watching 2v2 games: "when 2 v 2,
+# and small map, should avoid create new base"; "这所有的种族应该都不开吧，怎么感觉那个人族还在").
+# Made from 3rax.yaml (the example) without its command center: the reactor barracks and two tech
+# lab barracks behind a bunker, stim and combat shield early (two opponents can attack at once),
+# +1, then a factory and a starport for medivacs. Two gases are what one base has (one gas until
+# stim was tried and did worse: 2v2 simtest, 2026-11-25, docs/progress.md). The copilot's
+# auto_supply builds the depots after the opening (its steps are skipped on auto).
+name: "人族 2v2：一基地三兵营生化（不开分矿）"
+key: 2v2rax
+race: terran
+vs: [zerg, protoss, terran, random]
+description: "2v2 one base, no expansion: 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 19, item: MARINE, say: 陆战队, label: Marine }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 20, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 21, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 22, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 22, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 23, item: BUNKER, say: 地堡, label: Bunker }
+  - { supply: 26, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
+  - { supply: 28, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 30, item: BARRACKSTECHLAB, say: 第二个科技挂件, label: Barracks Tech Lab }
+  - { supply: 32, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
+  - { supply: 36, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 40, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 44, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 50, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 56, item: MEDIVAC, say: 医疗运输机, label: Medivac }
+# What the idle barracks make: mostly marines, marauders from the tech labs, medivacs later.
+army:
+  MARINE: 16
+  MARAUDER: 6
+  MEDIVAC: 2
+armies:
+  bio: { MARINE: 16, MARAUDER: 6, MEDIVAC: 2 }
+  marines: { MARINE: 22, MEDIVAC: 2 }

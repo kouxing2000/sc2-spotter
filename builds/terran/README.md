@@ -24,6 +24,12 @@ Examples (the first set, kept):
 | `3rax` | zerg | reaper expand, 3 barracks bio, then medivacs |
 | `111` | protoss | 1-1-1 expand, bio with tanks and vikings |
 
+For team games (2026-11-25):
+
+| key | vs | what |
+| --- | --- | --- |
+| `2v2rax` | any (2v2) | one base, no expansion (Steven: no second base in 2v2 on a small map): 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs |
+
 The defaults are in `config/races/terran.yaml` (`default_builds`). In game: `!build list`,
 `!build KEY`, `!army list`.
 
