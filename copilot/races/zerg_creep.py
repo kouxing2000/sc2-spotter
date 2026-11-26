@@ -63,7 +63,7 @@ CREEPTUMORBURROWED. The game's numbers (tumor range 10, its cooldown, 25 energy)
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from sc2.ids.ability_id import AbilityId
@@ -75,6 +75,7 @@ from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import INJECT, INJECT_BUFF, ORDER_SETTLE_S, QUEEN, QueenRoles
 from copilot.races.zerg_settings import AutoCreepConfig
+from copilot.races.zerg_team import ally_buildings, ally_halls, enemy_starts, nearest, point
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
 if TYPE_CHECKING:
@@ -133,16 +134,29 @@ class GridCreep:
 
 @dataclass(frozen=True)
 class Geography:
-    """What does not change in a game: your start, the enemy's, the bases' spots, the ramps."""
+    """Your start, the enemy's, the bases' spots, the ramps; in a team game (Z33) every
+    enemy start (`enemies`, the ally's left out: zerg_team) and the allies' townhalls, read
+    again while the game goes (an ally's base may be seen after the first step)."""
 
     start: Point
-    enemy: Point | None = None
+    enemy: Point | None = None  # 1v1: the enemy's start (team games: `enemies`)
     expansions: tuple[Point, ...] = ()
     ramps: tuple[Point, ...] = ()  # each ramp's top and bottom center
+    enemies: tuple[Point, ...] = ()  # every start an enemy may have (none: `enemy`)
+    allies: tuple[Point, ...] = ()  # the allies' townhalls
+
+    def enemy_starts(self) -> tuple[Point, ...]:
+        if self.enemies:
+            return self.enemies
+        return (self.enemy,) if self.enemy is not None else ()
+
+    def nearest_enemy(self, p: Point) -> Point | None:
+        return nearest(p, self.enemy_starts())
 
 
 def geography(bot: BotAI) -> Geography:
-    """From burnysc2 (read once; a map it cannot read fully gives what it can)."""
+    """From burnysc2 (read once; a map it cannot read fully gives what it can). The team
+    part (enemies, allies) is read again by `with_team`."""
     start = (bot.start_location.x, bot.start_location.y)
     enemy = bot.enemy_start_locations[0] if bot.enemy_start_locations else None
     expansions: tuple[Point, ...] = ()
@@ -158,7 +172,19 @@ def geography(bot: BotAI) -> Geography:
                 ramps.append((float(side.x), float(side.y)))
         except Exception:  # a ramp without an upper or lower side
             continue
-    return Geography(start, (enemy.x, enemy.y) if enemy else None, expansions, tuple(ramps))
+    geo = Geography(start, (enemy.x, enemy.y) if enemy else None, expansions, tuple(ramps))
+    return with_team(geo, bot)
+
+
+def with_team(geo: Geography, bot: BotAI) -> Geography:
+    """The enemy starts and the allies' townhalls now (zerg_team, Z33). In a 1v1 the one
+    enemy start, no allies."""
+    allied = ally_halls(bot)
+    starts = [point(s) for s in bot.enemy_start_locations]
+    enemies = tuple(enemy_starts(starts, allied))
+    first = nearest(geo.start, enemies)
+    return replace(geo, enemy=first if first is not None else geo.enemy, enemies=enemies,
+                   allies=tuple(allied))  # fmt: skip
 
 
 def lerp(a: Point, b: Point, share: float) -> Point:
@@ -186,9 +212,10 @@ class Spots:
         return any(distance(p, e) < safe for e in self.enemies)
 
     def within_front(self, p: Point) -> bool:
-        if self.geo.enemy is None:
+        enemy = self.geo.nearest_enemy(p)  # team games: the nearest enemy start (Z33)
+        if enemy is None:
             return True
-        mine, theirs = distance(p, self.geo.start), distance(p, self.geo.enemy)
+        mine, theirs = distance(p, self.geo.start), distance(p, enemy)
         return mine + theirs <= 0 or mine / (mine + theirs) <= self.cfg.front + 1e-9
 
     def best(
@@ -244,6 +271,7 @@ class Spots:
 MOVE = AbilityId.MOVE_MOVE.value
 INJECT_RINGS = (0.0, 1.0, 2.0)  # inject_reach minus these: her own hatchery's creep
 HOME_NEAR = 2.0  # a queen this close to her home spot is there
+TEAM_S = 5.0  # the allies' bases and the enemy starts are read again this often (Z33)
 HOME_MAX = 25.0  # a queen further than this from every hatchery is somewhere on purpose
 # a spot the game refused a queen's tumor at (CantFindPlacementLocation: zerg_queens
 # 2026-11-24, the same spot three times) is not chosen again, nor this close to it
@@ -295,6 +323,8 @@ class AutoCreep(MacroBase):
         self._human: dict[int, int] = {}  # unit tag -> loop of your last command (not a tumor)
         self.refused_spots: list[Point] = []  # the game refused a queen's tumor there
         self.lanes: dict[int, Lane] = {}  # creep queen -> her goal and home (Z32)
+        self.ally_buildings: list[tuple[Point, float]] = []  # an ally's: kept off (Z33)
+        self._next_team = 0
         self.lane_changes = 0  # a queen's lane given up for another (the summary)
         self.extras = 0  # creep queens beyond creep_queens, without a lane (the last look)
         self.hold_loops = seconds_to_loops(cfg.human_hold_s)
@@ -322,16 +352,18 @@ class AutoCreep(MacroBase):
     def goals(self, snap: Snapshot, geo: Geography, grid: CreepMap) -> list[Point]:
         c = self.creep_cfg
         halls = [u.position for u in snap.own.values() if u.type_name in self.race.townhalls]
+        halls += list(geo.allies)  # an ally's base is taken (Z33)
+        enemies = geo.enemy_starts()
         bases = [
             e
             for e in geo.expansions
             if all(distance(e, h) > 3.0 for h in halls)
-            and (geo.enemy is None or distance(e, geo.start) < distance(e, geo.enemy))
+            and all(distance(e, geo.start) < distance(e, x) for x in enemies)
         ]
         bases.sort(key=lambda e: distance(e, geo.start))
         out = bases[: c.next_bases]
-        if geo.enemy is not None and c.front > 0:
-            out.append(lerp(geo.start, geo.enemy, c.front))
+        if c.front > 0:  # a front toward each enemy start (team games: lanes split them)
+            out += [lerp(geo.start, x, c.front) for x in enemies]
         return [g for g in out if not grid.creep(g)]
 
     def spots(self, snap: Snapshot) -> Spots | None:
@@ -348,7 +380,8 @@ class AutoCreep(MacroBase):
                 tumors.append(u.position)
             elif u.is_structure:
                 blockers.append((u.position, u.radius + c.keep_off_structure))
-        enemies = [e.position for e in snap.enemies]
+        blockers += [(at, r + c.keep_off_structure) for at, r in self.ally_buildings]  # Z33
+        enemies = [e.position for e in snap.enemies]  # an ally's units are not here (Z33)
         return Spots(c, geo, grid, self.goals(snap, geo, grid), blockers, tumors, enemies)
 
     def free_queens(self, snap: Snapshot, tags: list[int]) -> list[UnitView]:
@@ -647,6 +680,10 @@ class AutoCreep(MacroBase):
         if self.geo is None:
             self.geo = geography(bot)
             self._placeable_cells = grid.placeable_cells()
+        if loop >= self._next_team:  # the allies and the enemy starts (Z33), every TEAM_S
+            self._next_team = loop + seconds_to_loops(TEAM_S)
+            self.geo = with_team(self.geo, bot)
+            self.ally_buildings = ally_buildings(bot)
         if loop >= self._next_sample:
             self._next_sample = loop + seconds_to_loops(self.creep_cfg.sample_every_s)
             self.sample(loop, grid, len(bot.structures.of_type(_tumor_ids())))

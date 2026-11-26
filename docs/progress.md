@@ -4437,3 +4437,9 @@ Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"、"start 2 v2 is fine"，这次
 - 3v3、4v4 的行已经做了（每样 3 行），但 4v4 一共 6 行，窗口高度要再看。现在也没有那样的地图。
 - 盟友和对手的默认值还没从 Phase 1 的配置读。
 
+## 虫族：2v2（2026-11-25，虫族会话）
+
+- 主会话转来，Steven 说开始做 2v2（"start 2 v2 is fine"）。分支快进到 try-all e9c0094。只改了虫族代码：新的 `copilot/races/zerg_team.py`（盟友、敌人出生点），auto_creep 的地理（每个敌人出生点一个 front、盟友的基地不是目标、盟友的建筑留出空、每 5 秒重读），教练的空基地（不是盟友的、不离任何敌人更近）。对手种族：虫族这边没有逻辑，build 由共用代码按第一个对手挑。细节在 `docs/races/zerg.md` 的 Z33。
+- 检查：pytest 1377 个（新 6 个，假的 2v2 布局）；`suite lean` 的 zerg_queens、zerg_build、zerg_macro PASS。游戏里的 2v2 simtest 等 Phase 1 的 `--mode 2v2` 进来再跑。
+
+140. **虫族的敌人出生点是一组，盟友的基地不算空**（Z33）：设计只有一个敌人；现在 auto_creep 朝每个敌人出生点各有一个 front，next_bases 和教练的空基地要离你比离任何敌人都近、而且不是盟友占的。1v1 时和以前一样（一个敌人出生点、没有盟友）。
