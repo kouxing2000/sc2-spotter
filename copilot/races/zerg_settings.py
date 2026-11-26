@@ -40,6 +40,10 @@ class LarvaConfig(_Strict):
     opening_share: float = Field(default=1.0, ge=0.0, le=1.0)
     # you morphed larva yourself (zerglings, a drone...): auto_worker leaves larva alone this long
     human_pause_s: float = Field(default=3.0, ge=0.0)
+    # Z36 (the value report, 2026-11-25: worker production idle 166 s / 10 min on vs 48 off; 70%
+    # of it the share): you have not morphed a larva for this long and drones are short: your
+    # share is used too (share 1.0) until you morph one again. 0: always keep it (Z2 as before)
+    share_release_s: float = Field(default=8.0, ge=0.0)
     # the coach (idle production): a finished hatchery with this many larva (each larva counts
     # for its nearest hatchery) has stopped making larva: 3 is SC2's natural cap (unverified)
     full: int = Field(default=3, ge=1)

@@ -5124,3 +5124,49 @@ Steven：“我在想，我们有没有一种可以帮助取消的？比如说�
 - 主会话加的（Steven 的“这所有的种族应该都不开吧”；授权是 “no need ask for my confirm for those you can decide”）：`config/races/terran.yaml` 的 `2v2: 2v2rax`、`config/races/zerg.yaml` 的 `2v2: onebase`。两个会话都说等按模式选 build 的机制合进来再加，现在合进来了。三个种族的 2v2 默认现在都是一基地。
 - 改了 3 个测试：人族、虫族的设置测试列的键加上 `2v2`；`test_play_in_2v2_follows_the_races_2v2_default` 原来拿人族当“没有 2v2 键的种族”，现在改成人族走自己的 `2v2rax`。没有 2v2 键时怎么选，`test_a_team_mode_default_comes_first_and_1v1_is_unchanged` 里照旧测着。
 - 检查（临时副本 `%TEMP%\sc2-integrate-20261125-222130`）：ruff、mypy 通过；pytest 1507 个全过；`copilot suite lean` 30 项全过（包括新的 join-protoss、join-zerg、auto_cancel），测的树 `679b3aa`，和合进去的 `b96ea3b` 只差那 3 个测试文件。`try-all` 是快进到测过的提交，`git diff b96ea3b HEAD` 为空。
+
+
+## 虫族：幼虫闲着——你一阵子不用就用你那份，价值报告按 auto_worker 的数来数工蜂（2026-11-26，虫族会话）
+
+主会话转来（Steven：“我们的关键点是要测我们的 Copilot 呀”；授权 “no need ask for my confirm for those you can decide”）：价值报告里开着副驾时虫族的幼虫闲得比关着多得多（`suite-value-20261125-214734`，1v1 每 10 分钟：工蜂生产闲着 166 对 48 秒，兵的生产闲着 275 对 63 秒），查是不是 Z2 留给玩家的那份幼虫。分支先快进到 try-all `59e46ab`。细节在 `docs/races/zerg.md` 的 Z36。
+
+- **原因有两个，大的是尺子。**
+  - Z2 的那份确实挡着：副驾自己也算工蜂不够的那些步里，70% 是被它挡住的。
+  - 可报告算的闲着里，大半是副驾已经到了目标：一局 78 秒里 54 秒。报告数虫族的工蜂用的是看得见的加工蜂蛋，气矿里的看不见；人族、神族报告用 auto_worker 的 `worker_count`（偏差 105），虫族的 `LarvaDrones` 没有这个方法。
+- **改了**：
+  - `LarvaDrones.worker_count`（活着的、气矿里的也算，加在路上的）：报告开着和关着都用它。
+  - `larva.share_release_s`（8 秒）：你 8 秒没用幼虫、工蜂又不够时，你那份也用；你一用就回到 Z2。设成 0 就是以前的 Z2，场景 `zerg_macro` 用的是 0。
+  - 摘要里数副驾的工蜂有几只用了你那份。
+- **前后**（种子 1、2，每 10 分钟，开着副驾）：
+
+| 代码 | 尺子 | 工蜂生产闲着（秒） | 兵的生产闲着（秒） | 工蜂 5:00 | 工蜂 8:00 |
+| --- | --- | --- | --- | --- | --- |
+| 改之前 | 旧 | 166 | 275 | 31 | 53 |
+| `share_release_s: 0` | 新 | 97.6 | 287.1 | 31.5 | 52 |
+| 现在 | 新 | **34.1** | **238.4** | 32 | 50 |
+| 关着 | 新 | 31.5 | 59.8 | 35 | 62 |
+
+  8:00 那一格只有种子 1 的数，种子 2 在 7:33 就赢了。
+- **兵的生产闲着还是高，不是副驾占着幼虫。**
+  - 报告里虫族这一项只看有没有 3 只以上的幼虫，不看钱。
+  - 开着时注卵 35、23 次；关着时模拟玩家不注卵，幼虫少。
+  - 有钱时的闲着（存 500 以上，`player_idle_banked_s`）开着是 21.2、3.4 秒，关着是 96.3、15.1 秒。
+- **工蜂数没变**：5:00、8:00 都和以前差不多，还是比关着少（目标故意定得低，见 Z23–Z25）。
+- 检查：
+  - ruff、mypy 通过；pytest 1510 个全过，新的 3 个。
+  - `suite value --only v-z-1v1-on-s1,v-z-1v1-on-s2,v-z-1v1-off-s1,v-z-1v1-off-s2`：4 局 PASS，墙钟 126–179 秒，0 个标记。
+  - `suite lean --only zerg_larva,zerg_macro,zerg_queens,zerg_money,zerg_build`：5 项都 PASS（zerg_money 26、zerg_build 78、zerg_queens 49、zerg_macro 54、zerg_larva 35 秒）。
+
+**与设计文档的偏差（守则 9）**
+
+151. **你一阵子不用幼虫，副驾也用你那份**：任务说给玩家留一份可配置的幼虫（Z2）。现在你 `share_release_s`（8 秒）没用幼虫、工蜂又不够时，这份也用来造工蜂；你一用幼虫就回到 Z2。设成 0 就和以前一样。
+
+**已知问题 / 还没做的**
+
+- 给 Phase 1（`scenarios/simtest.py`，虫族会话不能改）：
+  - `_idle_buildings` 只排除了 `HATCHERY`。现在虫族有了 `worker_count`，工蜂不够时，闲着的巢穴（LAIR）、主巢（HIVE）会被算成 auto_worker 的闲置。存 500 矿 20 秒，就会有 `idle_banked` 标记。这次 6 局没有一个 `idle_banked`（只有 `share_release_s: 0` 种子 1 的一个 `below_benchmark`：5:00 工蜂 31，基准 32），可 nightly 的 `r3-zerg-*` 没跑。
+  - 虫族的兵的生产闲着，建议只在够造最便宜的兵时才算。
+- 没查的：
+  - 副驾的工蜂目标只算造好的孵化场。1:50 到 2:15 分矿还没好时，副驾停在 19 只，钱从 155 攒到 525。
+  - 第一次 value 里开着时开局慢一些（种子 1：分矿 0:55 对 0:47，血池 1:33 对 1:13），原因没查。
+- 2v2 的数（97.4/8.6、74.8/7.5）没重跑：主会话说 2v2 的模拟有孵化场的问题，先看 1v1。

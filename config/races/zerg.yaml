@@ -93,6 +93,7 @@ larva:
   share: 0.5                 # auto_worker: drone eggs at most half of your larva and eggs...
   opening_share: 1.0         # ...all of them before a spawning pool is finished
   human_pause_s: 3.0         # you morphed larva: auto_worker leaves the larva to you this long
+  share_release_s: 8.0       # no larva of yours morphed this long: your share too (Z36; 0: never)
   full: 3                    # the coach: a hatchery with 3 larva has stopped making more
 
 # auto_inject (Steven, 2026-11-22: "Yes, both"): !inject off|remind|auto in game. In remind and
