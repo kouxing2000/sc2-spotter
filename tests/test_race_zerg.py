@@ -190,7 +190,7 @@ def test_chat_words() -> None:
 def test_zerg_settings() -> None:
     settings = CFG.races["zerg"]
     assert isinstance(settings, ZergSettings)
-    assert set(settings.default_builds) == {"terran", "protoss", "zerg", "random"}
+    assert set(settings.default_builds) == {"terran", "protoss", "zerg", "random", "2v2"}
     assert "ZERGLING" in settings.suggest["LARVA"] and "QUEEN" in settings.casters
     assert {"SPAWNINGPOOL", "ZERGLING"} <= set(settings.hotkeys)
     assert settings.larva == LarvaConfig()  # zerg.yaml writes the defaults out

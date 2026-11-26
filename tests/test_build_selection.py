@@ -150,13 +150,13 @@ def test_play_in_2v2_follows_the_races_2v2_default(
     team = ["--mode", "2v2", "--ally", "terran:Medium", "--vs", "zerg,protoss"]
     assert cli.main(["play", "--race", "protoss", *team]) == 0
     assert cli.main(["play", "--race", "protoss", "--vs", "zerg"]) == 0  # 1v1: as before
-    assert cli.main(["play", "--race", "terran", *team]) == 0  # no terran 2v2 entry
+    assert cli.main(["play", "--race", "terran", *team]) == 0  # terran has its own now
     names = [Path(str(p)).stem for p in seen]
     assert names == [
         DEFAULTS["protoss"]["2v2"],
         DEFAULTS["protoss"]["zerg"],
-        DEFAULTS["terran"]["zerg"],
-    ]
+        DEFAULTS["terran"]["2v2"],
+    ]  # a race without a 2v2 entry: see the test above
     assert "; the 2v2 default" in capsys.readouterr().out
 
 

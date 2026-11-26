@@ -60,7 +60,7 @@ def test_terran_settings() -> None:
     """Rules, not the shipped values (test_races checks that the builds and lines exist)."""
     terran = CFG.races["terran"]
     assert CFG.race is terran  # Terran is the default race
-    assert set(terran.default_builds) == {"zerg", "protoss", "terran", "random"}
+    assert set(terran.default_builds) == {"zerg", "protoss", "terran", "random", "2v2"}
     assert "MARINE" in terran.suggest["BARRACKS"] and "ORBITALCOMMAND" in terran.casters
     assert "SUPPLYDEPOT" in terran.hotkeys and terran.labels["SIEGETANK"].isascii()
     assert terran.behaviors == {} and terran.macro == {}  # the shared defaults are Terran's
