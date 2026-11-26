@@ -685,6 +685,55 @@ def test_a_tumor_spreads_once_toward_a_goal() -> None:
     assert creep.spreads == 1
 
 
+class SeenCreep(FakeCreep):
+    """FakeCreep with vision: in sight only where `seen` says."""
+
+    def __init__(self, disks: list[tuple[Point, float]], seen: Callable[[Point], bool]) -> None:
+        super().__init__(disks)
+        self.seen = seen
+
+    def visible(self, p: Point) -> bool:
+        return self.seen(p)
+
+
+def test_a_tumor_spreads_only_to_a_spot_in_vision() -> None:
+    """r3-zerg-hgp, 2026-11-25: a spread refused CantSeeBuildLocation (a spot up a cliff:
+    creep gives no vision, a tumor below sees no higher ground). Z34: a tumor's spot is one
+    in vision now; with none, no spread (tried again later)."""
+    disks = [(HALL, 11.0), ((60.0, 50.0), 10.0)]
+    game = creep_game(tumor(60, (60.0, 50.0)), disks=disks)
+    creep = behavior(game, "auto_creep")
+    creep.grid = SeenCreep(disks, lambda p: p[0] < 66.0)  # the best spots (east) unseen
+    creep.ready_tumors = {60}
+    _, sent = game.tick()
+    [(_, spot)] = tumors_sent(sent, TUMOR_SPREAD)
+    assert spot[0] < 66.0
+    blind = creep_game(tumor(60, (60.0, 50.0)), disks=disks)
+    creep = behavior(blind, "auto_creep")
+    creep.grid = SeenCreep(disks, lambda p: False)
+    creep.ready_tumors = {60}
+    for _ in range(3):
+        assert tumors_sent(blind.tick()[1], TUMOR_SPREAD) == []
+
+
+def test_a_queen_walks_to_a_spot_out_of_vision() -> None:
+    """A queen's tumor is unchanged: she walks to the spot, and the game took hers (no refusal
+    in 27 runs); vision is the tumor's rule only."""
+    game = creep_game(queen(31, (48.0, 56.0)))
+    behavior(game, "auto_creep").grid = SeenCreep([(HALL, 11.0)], lambda p: False)
+    assert len(tumors_sent(game.tick()[1])) == 1
+
+
+def test_the_grid_reads_the_games_vision() -> None:
+    vision = np.zeros((4, 4), dtype=np.uint8)
+    vision[1, 2] = 2  # in vision: (2, 1)
+    vision[2, 1] = 1  # fogged: explored, not seen now
+    grid = GridCreep(np.ones((4, 4)), np.ones((4, 4)), vision)
+    assert grid.visible((2.5, 1.5)) and not grid.visible((1.5, 2.5))
+    assert not grid.visible((9.0, 9.0))  # off the map
+    assert GridCreep(np.ones((4, 4)), np.ones((4, 4))).visible((1.5, 2.5))  # no grid: seen
+
+
 def test_a_refused_spread_is_tried_again() -> None:
     disks = [(HALL, 11.0), ((60.0, 50.0), 10.0)]
     game = creep_game(tumor(60, (60.0, 50.0)), disks=disks)

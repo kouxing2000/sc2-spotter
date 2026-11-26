@@ -89,6 +89,7 @@ TUMOR_ABILITIES = frozenset({TUMOR_BY_QUEEN, TUMOR_SPREAD, TUMOR_ANY})
 BURROWED = UnitTypeId.CREEPTUMORBURROWED.name
 TUMORS = frozenset({UnitTypeId.CREEPTUMOR.name, UnitTypeId.CREEPTUMORQUEEN.name, BURROWED})
 ANGLES = 16
+VISIBLE = 2  # the game's visibility grid: 0 hidden, 1 fogged (explored), 2 in vision now
 QUEEN_RINGS = (0.0, 2.0, 4.0, 6.0, 8.0)  # queen_reach minus these
 TUMOR_RINGS = (0.0, 1.5, 3.0, 4.5)  # tumor_reach minus these
 MAX_SOURCES = 4  # queens and tumors looked at in one look
@@ -107,11 +108,13 @@ class CreepMap(Protocol):
 
 class GridCreep:
     """The game's creep and placement grids as the bot saw them at its last step (burnysc2's
-    PixelMap `data_numpy`: arrays indexed [y, x], nonzero = set). Cell (x, y) is [x, x+1)."""
+    PixelMap `data_numpy`: arrays indexed [y, x], nonzero = set). Cell (x, y) is [x, x+1).
+    `visibility`: the game's (2 = in vision now); None: everything counts as seen."""
 
-    def __init__(self, creep: Any, placement: Any) -> None:
+    def __init__(self, creep: Any, placement: Any, visibility: Any = None) -> None:
         self._creep = creep
         self._placement = placement
+        self._visibility = visibility
 
     @staticmethod
     def _at(grid: Any, p: Point) -> bool:
@@ -124,6 +127,15 @@ class GridCreep:
 
     def placeable(self, p: Point) -> bool:
         return self._at(self._placement, p)
+
+    def visible(self, p: Point) -> bool:
+        """In vision now (a tumor's spread must be: CantSeeBuildLocation otherwise, Z34)."""
+        grid = self._visibility
+        if grid is None:
+            return True
+        x, y = math.floor(p[0]), math.floor(p[1])
+        height, width = grid.shape
+        return 0 <= x < width and 0 <= y < height and int(grid[y, x]) == VISIBLE
 
     def creep_cells(self) -> int:
         return int(self._creep.sum())
@@ -233,6 +245,9 @@ class Spots:
         targets = self.goals if goals is None else goals
         if not targets:
             return None
+        # a tumor (progress) casts where it stands: its spot must be in vision (r3-zerg-hgp,
+        # 2026-11-25: refused CantSeeBuildLocation, a spot up a cliff); a queen walks to hers
+        seen = getattr(self.grid, "visible", None) if progress else None
         span = reach + 1.0
         blockers = [(b, r) for b, r in self.blockers if distance(source, b) <= span + r]
         tumors = [t for t in self.tumors if distance(source, t) <= span + c.min_gap]
@@ -250,6 +265,8 @@ class Spots:
                 )
                 if not (self.grid.creep(p) and self.grid.placeable(p)):
                     continue
+                if seen and not seen(p):
+                    continue  # a tumor's spread out of vision: CantSeeBuildLocation (Z34)
                 if any(distance(p, b) < keep for b, keep in blockers):
                     continue
                 if any(distance(p, t) < c.min_gap for t in tumors):
@@ -675,7 +692,10 @@ class AutoCreep(MacroBase):
         check_every_s, only while auto_creep runs: on auto or remind), and the summary's
         samples. Never a command."""
         loop = bot.state.game_loop
-        grid = GridCreep(bot.state.creep.data_numpy, bot.game_info.placement_grid.data_numpy)
+        visibility = getattr(getattr(bot.state, "visibility", None), "data_numpy", None)
+        grid = GridCreep(
+            bot.state.creep.data_numpy, bot.game_info.placement_grid.data_numpy, visibility
+        )
         self.grid = grid
         if self.geo is None:
             self.geo = geography(bot)
