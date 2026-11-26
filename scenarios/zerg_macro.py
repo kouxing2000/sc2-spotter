@@ -300,8 +300,14 @@ class ZergMacroScenario:
 
 
 def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
+    # `share` checks Z2's share itself while nobody morphs larva, which Z36 would release after
+    # share_release_s (tests/test_race_zerg_macro.py has that rule): kept here
     cfg = with_overrides(
-        cfg, {"game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}}
+        cfg,
+        {
+            "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
+            "races": {"zerg": {"larva": {"share_release_s": 0.0}}},
+        },
     )
     zerg = cfg.races["zerg"]
     share = float(getattr(getattr(zerg, "larva", None), "share", 0.5))

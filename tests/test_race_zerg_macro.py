@@ -106,6 +106,25 @@ def test_drones_inside_an_extractor_still_count() -> None:
     assert sent_with(0) == [10, 11]  # no number from SC2 (the tests): the drones seen
 
 
+def test_the_value_report_counts_the_drones_as_auto_worker_does() -> None:
+    """Z36: the value report's worker production idle reads `worker_count` against `target`
+    (scenarios/simtest.py `_workers_enough`). Without it, it counted the drones seen and the
+    eggs: at the target with 2 inside the extractor, 17 of 19, short for the whole time."""
+    gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
+    game = zerg()
+    game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (19, 30)
+    game.supply_workers = 18  # 16 seen + 2 inside
+    worker = game.copilot.behaviors["auto_worker"]
+    snap, sent = game.tick()
+    assert morphs(sent, DRONE) == []
+    assert worker.worker_count(snap) == worker.target(snap) == 19  # 18 + the egg
+    game.supply_workers = 17  # one inside: one short, and this step's morph is on the way
+    snap, sent = game.tick()
+    assert morphs(sent, DRONE) == [10]
+    assert worker.worker_count(snap) == 19
+
+
 def test_an_extractor_planned_at_1_counts_1_not_3() -> None:
     """Steven, 2026-11-24: "如果发现气满了用不了了, 就少拖" (Z25, deviation 163): an extractor
     the shared auto_gas plans at 1 counts 1 drone in the target, not SC2's 3: no drones
@@ -179,6 +198,49 @@ def test_the_share_is_configurable() -> None:
     game.add(hatchery(), *drones(10), *larva(10, 11, 12, 13))
     game.minerals, game.supply = 1000, (10, 30)
     assert morphs(game.tick()[1], DRONE) == []
+
+
+RELEASE_LOOPS = round(8.0 * 22.4)  # larva.share_release_s
+
+
+def share_game(changes: dict[str, Any] | None = None) -> Game:
+    """Four larva, a pool, drones short: the share (0.5) leaves you two."""
+    game = zerg(changes)
+    game.add(hatchery(), pool(), *drones(10), *larva(10, 11, 12, 13))
+    game.minerals, game.supply = 1000, (10, 30)
+    return game
+
+
+def test_your_share_is_used_when_you_leave_the_larva_alone() -> None:
+    """Z36 (the value report, 2026-11-25: worker production idle 166 s / 10 min with the copilot
+    on, 48 off; 70% of it the share): you have morphed no larva for share_release_s (8 s) and
+    drones are short: your share is used too."""
+    early = share_game()
+    assert morphs(early.tick()[1], DRONE) == [10, 11]  # 2 of 4: the other 2 are yours
+    late = share_game()
+    late.loop = 100 + RELEASE_LOOPS  # no larva of yours morphed since the start
+    assert morphs(late.tick()[1], DRONE) == [10, 11, 12, 13]  # yours too
+    worker = late.copilot.behaviors["auto_worker"]
+    late.tick()  # the morphs are sent in the leases' step
+    report = worker.report()
+    assert report["morphed"] == 4 and report["morphed_released"] == 2
+    assert "2 of them with your share" in report["line"]
+
+
+def test_your_larva_morph_keeps_your_share() -> None:
+    """You morphed a larva within share_release_s: your share stays yours (Z2), after the
+    human_pause_s pause (Z4)."""
+    game = share_game()
+    game.loop = 100 + RELEASE_LOOPS
+    game.human_command(LINGS, [13])  # you take one: zerglings
+    start = game.loop
+    sent: list[tuple[int, Any]] = []
+    while game.loop - start < round(4.0 * 22.4):  # past the 3 s pause, within the 8 s
+        sent += game.tick()[1]
+    assert morphs(sent, DRONE) == [10, 11]  # 2 of 4 (3 larva and yours), as Z2; released: 3
+    off = share_game({"races": {"zerg": {"larva": {"share_release_s": 0.0}}}})
+    off.loop = 100 + RELEASE_LOOPS
+    assert morphs(off.tick()[1], DRONE) == [10, 11]  # 0: never released (Z2 as before)
 
 
 def test_a_human_larva_morph_pauses_auto_worker() -> None:

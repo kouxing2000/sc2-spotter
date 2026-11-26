@@ -373,12 +373,31 @@ class LarvaDrones(MacroBase):
         self.morphs = _Morphs(MORPH_DRONE)
         self.pause_loops = seconds_to_loops(larva_cfg.human_pause_s)
         self.paused_until = -1
+        self.release_loops = seconds_to_loops(larva_cfg.share_release_s)
+        self._human_larva_at = 0  # loop of your last larva morph (none yet: the game's start)
+        self._released: set[int] = set()  # larva leased with your share (Z36)
+        self.morphed = 0  # drones the copilot morphed (the summary)
+        self.morphed_released = 0  # ...of them with your share
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
-        """You morphed larva (rule 4 in spirit, Z4): leave the larva to you for a moment."""
+        """You morphed larva (rule 4 in spirit, Z4): leave the larva to you for a moment, and
+        your share is yours again (Z36)."""
         self.larva.note_human(tag, loop)
         if observed.ability_id in LARVA_MORPHS:
             self.paused_until = max(self.paused_until, loop + self.pause_loops)
+            self._human_larva_at = max(self._human_larva_at, loop)
+
+    def worker_count(self, snap: Snapshot) -> int:
+        """The drones there (inside extractors too, Z28) and on the way: what find_triggers
+        counts against the target, as the shared auto_worker's `worker_count`. The value report
+        reads it (scenarios/simtest.py `_workers_enough`); without it, it counted the drones
+        seen and the eggs, so one inside an extractor read as short while this behavior was
+        at its target: 54 of the 78 s of worker production idle in a game (Z36)."""
+        return drones_alive(snap) + self.morphs.coming(snap)
+
+    def released(self, snap: Snapshot) -> bool:
+        """You have not morphed a larva for share_release_s: your share is used too (Z36)."""
+        return self.release_loops > 0 and snap.loop - self._human_larva_at >= self.release_loops
 
     def target(self, snap: Snapshot) -> int:
         """The finished townhalls' and extractors' ideal_harvesters (0 once mined out), a base
@@ -402,6 +421,10 @@ class LarvaDrones(MacroBase):
         return min(c.max_workers, need + sum(self.gas_count(g, snap) for g in gases))
 
     def share(self, snap: Snapshot) -> float:
+        """Z2: the share of larva and eggs drone eggs may be; all of it before a pool, and
+        while you have not used larva for share_release_s (Z36)."""
+        if self.released(snap):
+            return 1.0
         pool = finished(snap, frozenset({SPAWNING_POOL}))
         return self.larva_cfg.share if pool else self.larva_cfg.opening_share
 
@@ -426,6 +449,14 @@ class LarvaDrones(MacroBase):
         while count < limit and coming + count + 1 <= allowed + 1e-9:
             count += 1
         picked = free[:count]
+        if picked and self.released(snap):  # the ones past Z2's share were yours (the summary)
+            pool_share = (
+                self.larva_cfg.share
+                if finished(snap, frozenset({SPAWNING_POOL}))
+                else (self.larva_cfg.opening_share)
+            )
+            within = max(0, math.floor(pool_share * pool - coming + 1e-9))
+            self._released |= {u.tag for u in picked[within:]}
         for u in picked:
             self.larva.claim(snap, u.tag)
         self.larva.claim_supply(snap, count)
@@ -437,10 +468,26 @@ class LarvaDrones(MacroBase):
         if lease.last_issued is not None:
             return None
         self.morphs.sent(unit.tag, snap.loop)
+        self.morphed += 1
+        if unit.tag in self._released:
+            self._released.discard(unit.tag)
+            self.morphed_released += 1
         return Command(MORPH_DRONE)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         return morph_done(lease, snap)
+
+    def report(self) -> dict[str, Any]:
+        """The post-game summary's line (copilot.pipeline: behaviors' `report`)."""
+        return {
+            "line": (
+                f"drones: {self.morphed} morphed by the copilot, {self.morphed_released} of them "
+                f"with your share of the larva (you had used none for "
+                f"{self.larva_cfg.share_release_s:.0f} s, Z36)"
+            ),
+            "morphed": self.morphed,
+            "morphed_released": self.morphed_released,
+        }
 
 
 class QueenRoles:
