@@ -4275,3 +4275,54 @@ Steven："现在我们会把新造出来的兵自动编队到 group 1，我在�
 - 3v3、4v4：Melee 包里没有 6、8 个出生点的图（Flat64、Flat96、Flat128 都是 4 个）。可以在 Flat128 的 `Objects` 里加出生点和每个基地的矿（AI 要采矿），也可以用别的地图；都还没试。
 - 用编辑器打开生成的图，编辑器会按 `Triggers` 文件重新生成脚本，同盟设置就没了。游戏只跑 `MapScript.galaxy`，所以不影响玩。
 - 副驾这边要改的地方（runner 的玩家列表、配置里的盟友和对手、`Snapshot` 的盟友、`enemy_start_locations[0]` 等），见上面 Phase 1 的 S8 一节。
+
+## 开局窗口和命令行菜单：选模式、盟友和对手（2026-11-25）
+
+- Steven："等我们有了多对多的地图之后，我们的菜单可能也要升级一下，能支持这些地图"，主会话问他以后他说 "Yes, start it"。在 `try-all`（`e9c0094`）上 fast-forward 以后做的。
+- 接口按主会话定的写，Phase 1 同时在做 runner 和命令行：
+  - 配置里的 `game.mode`、`game.allies`、`game.opponents`；
+  - `copilot play --mode 2v2 --ally RACE:DIFFICULTY:AIBUILD --vs RACE:...,RACE:...`。
+  - 没动 `copilot/main.py` 的 argparse 和 runner。
+  - **在 Phase 1 的命令行合进来以前，窗口里 2v2 的 Start 会因为 `--mode` 不认识而退出（退出码 2）**；1v1 照旧能玩。
+- 做了：
+  1. **模式**（`copilot/launcher.py`）：1v1、2v2、3v3、4v4。
+     - 队伍图要满足三条才算：在 `Maps/Teams/`，名字以 `_2v2` 这样结尾，出生点不少于两队的人数（从地图文件里读）。
+     - 一个模式有这样的图才能选；1v1 总能选。现在只有 `Flat64_2v2`，所以 3v3、4v4 灰着，写着 "no team map yet"，有了 `_3v3`（6 个出生点）或 `_4v4`（8 个）的图会自己亮起来。
+     - 1v1 的地图列表不放队伍图：在队伍图上 2 号玩家是我们的盟友，1v1 用不了。
+  2. **玩家**：
+     - `Choices` 多了 `mode`，以及 `allies`、`more_opponents` 各 3 个 `Slot`（种族、难度、打法）。一个模式用每样的前“队伍人数 − 1”个；第一个对手还是原来的 `vs`、`difficulty`、`ai_build`，所以 build 菜单的默认就是对第一个对手的 1v1 默认 build。
+     - 选 1v1 时这些 Slot 也留着，下次选 2v2 还在。都可以是 random。
+     - 默认值：盟友是 random Medium Macro，对手是 random Medium RandomBuild。Phase 1 的配置里有 `game.allies` / `game.opponents` 以后，可以改成从配置读。
+  3. **命令**：
+     - 2v2 是 `play --mode 2v2 --race R --ally r:d:b --vs r:d:b,r:d:b --map M [--build B] [--assist ...]`，每个电脑玩家都写全，第一个对手在前。
+     - 1v1 的命令和以前一字不差。
+  4. **记住**：`runs/start-last.json` 多了 `mode`、`allies`、`more_opponents`。以前的文件没有这些，就是 1v1，回车照样能再开上一局。记住的模式现在没有地图了，就退回 1v1。
+  5. **命令行菜单**：有队伍图时第一个问题是模式，没有时不问，和以前一模一样。2v2 依次问你的种族、盟友的种族 / 难度 / 打法、第 1 个和第 2 个对手的种族 / 难度 / 打法，然后是地图（只有队伍图，前面提示出生点随机）、build、辅助技能。
+  6. **窗口**（`copilot/gui.py`）：
+     - 右上角 MODE 一排按钮；没有地图的模式灰着，下面一行写着原因。
+     - 选 2v2 时：
+       - COMPUTER 那一栏改叫 OPPONENT 1，难度、打法的标签改成 "Its difficulty" / "Its style"；
+       - Coach build 上面多两行，Your ally 和 Opponent 2，各三个下拉框（种族、难度、打法）；
+       - 地图列表只剩 2v2 的图；地图说明写 "4 start locations"，并提示 "start locations are random: your ally may spawn across the map"。
+     - 切回 1v1：回到这次 1v1 选过的地图，那两行藏起来，窗口和以前一样。
+     - 游戏进行中所有输入都变灰；结束后没有地图的模式仍然灰着。
+     - 为了在 200% 缩放下放得下，队伍模式下：地图说明不重复写文件夹（下拉框里有）；输出框 4 行，1v1 时还是 5 行。
+- 截图（在 scratchpad 里用 `PrintWindow` 从窗口自己取的，窗口在所有窗口后面，没有抢焦点）：
+  - 2v2 的窗口高 1684 像素（加标题栏），任务栏以上放得下（约 1720）；人族、神族、虫族一样高。
+  - 1v1 是 1606 像素。
+- 测试：
+  - `tests/test_launcher.py` 加了 5 个：每个模式的地图（`_2v2` 不在 Teams 文件夹里就算 1v1 的图；出生点不够的 `_3v3` 不算）；每个模式的命令；以前的文件就是 1v1，回车照样能再开；从菜单选一局 2v2、记住、再回车开同一局；没有队伍图时不问模式，记住的 2v2 退回 1v1。
+  - `tests/test_gui.py` 加了 2 个：窗口选 2v2，看按钮、行、地图、命令、记住，再切回 1v1；记住的 2v2 打开时原样。
+  - 原来的一个测试多了存下来的 `mode` 和两组 Slot。
+  - pytest 一共 1378 个，全部通过；ruff、mypy 都通过。
+
+**与设计文档的偏差（守则 9）**
+
+147. **菜单里的团队模式**：设计只有 1v1。窗口和命令行菜单可以选 2v2（3v3、4v4 等有图再说），每个电脑玩家各自选种族、难度、打法，记在 `runs/start-last.json`。真正开局靠 Phase 1 的 runner 和命令行。
+
+**已知问题 / 还没做的**
+
+- Phase 1 的 `--mode` / `--ally` / 多个 `--vs` 合进来以前，2v2 开不了局（见上）。
+- 3v3、4v4 的行已经做了（每样 3 行），但 4v4 一共 6 行，窗口高度要再看。现在也没有那样的地图。
+- 盟友和对手的默认值还没从 Phase 1 的配置读。
+

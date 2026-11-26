@@ -1,10 +1,14 @@
 """`copilot start` (and `start.cmd` at the repo root): a terminal menu for a game against the
 computer, so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23).
 
+  mode             1v1 | 2v2 | 3v3 | 4v4: asked only when a team map is installed (Maps/Teams,
+                   copilot maps make-team); a mode without one is "no team map yet"
   your race        terran | protoss | zerg | random (SC2 picks when the game starts)
   computer race    terran | protoss | zerg | random
   difficulty       burnysc2's Difficulty: VeryEasy ... VeryHard, CheatVision ... CheatInsane
   computer style   burnysc2's AIBuild: RandomBuild, Rush, Timing, Power, Macro, Air
+  (team games)     your ally's and each opponent's race, difficulty and style; the first
+                   opponent is the 1v1 questions' computer (the build's matchup)
   map              the .SC2Map files installed under <SC2PATH>/Maps, at the two folder depths
                    burnysc2's maps.get searches (copilot.preflight.map_files)
   coach build      the matchup's default, a build of your race (`copilot builds`), or none
@@ -61,6 +65,18 @@ NOTES = {
     "Air": "goes for air units",
 }
 
+# Team games (Steven, 2026-11-25: "等我们有了多对多的地图之后，我们的菜单可能也要升级一下，能支持  # noqa: RUF003 (his words)
+# 这些地图"). A team mode needs a team map: Maps/Teams/<name>_<mode>.SC2Map (copilot/team_maps.py)
+# with a start location for every player. On one, player 2 is our ally: a 1v1 never uses it.
+ONE_V_ONE = "1v1"
+MODES = (ONE_V_ONE, "2v2", "3v3", "4v4")
+TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
+TEAMS_FOLDER = "Teams"  # copilot.team_maps.TEAMS_FOLDER
+TEAM_MAP_NAME = re.compile(r".+_(\dv\d)")
+NO_TEAM_MAP = "no team map yet"
+RANDOM_STARTS = "start locations are random: your ally may spawn across the map"
+MAX_SLOTS = 3  # 4v4: three allies, and three opponents after the first
+
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
 
@@ -83,9 +99,31 @@ class MapEntry:
 
 
 @dataclass(frozen=True)
+class Slot:
+    """A computer player of a team game: race (or random), difficulty and style."""
+
+    race: str
+    difficulty: str
+    ai_build: str
+
+    def spec(self) -> str:
+        """For --ally and --vs: RACE:DIFFICULTY:AIBUILD."""
+        return f"{self.race}:{self.difficulty}:{self.ai_build}"
+
+    def describe(self) -> str:
+        return f"{self.race} {self.difficulty} ({self.ai_build})"
+
+
+DEFAULT_ALLY = Slot(RANDOM, "Medium", "Macro")
+DEFAULT_OPPONENT = Slot(RANDOM, "Medium", "RandomBuild")
+DEFAULT_ALLIES = (DEFAULT_ALLY,) * MAX_SLOTS
+DEFAULT_OPPONENTS = (DEFAULT_OPPONENT,) * MAX_SLOTS
+
+
+@dataclass(frozen=True)
 class Choices:
     race: str
-    vs: str
+    vs: str  # the computer of a 1v1; in a team game the first opponent (the build's matchup)
     difficulty: str
     ai_build: str
     map: str
@@ -93,6 +131,23 @@ class Choices:
     # (assist id, value) set apart from the config's start (copilot/assists.py), every race's:
     # a race's own are kept while another race is chosen. for_game: the game's only.
     assists: tuple[tuple[str, str], ...] = ()
+    mode: str = ONE_V_ONE
+    # the team players, kept in every mode (remembered while a 1v1 is chosen); a mode uses the
+    # first team size - 1 of each: allies, and the opponents after the first (vs ...)
+    allies: tuple[Slot, ...] = DEFAULT_ALLIES
+    more_opponents: tuple[Slot, ...] = DEFAULT_OPPONENTS
+
+    @property
+    def team_size(self) -> int:
+        return TEAM_SIZES.get(self.mode, 1)
+
+    def team_allies(self) -> tuple[Slot, ...]:
+        return self.allies[: self.team_size - 1]
+
+    def team_opponents(self) -> tuple[Slot, ...]:
+        """Every opponent of this mode, the first (vs, difficulty, ai_build) first."""
+        first = Slot(self.vs, self.difficulty, self.ai_build)
+        return (first, *self.more_opponents[: self.team_size - 1])
 
     def for_game(self, catalog: Catalog) -> Choices:
         """These choices with only the assists this race's game has that differ from its start."""
@@ -102,8 +157,14 @@ class Choices:
         """`copilot play` with these choices (the assists as they are: see for_game)."""
         from copilot.assists import argv as assist_argv
 
-        argv = ["play", "--race", self.race, "--vs", self.vs, "--difficulty", self.difficulty]
-        argv += ["--ai-build", self.ai_build, "--map", self.map]
+        if self.mode == ONE_V_ONE:
+            argv = ["play", "--race", self.race, "--vs", self.vs, "--difficulty", self.difficulty]
+            argv += ["--ai-build", self.ai_build, "--map", self.map]
+        else:  # each player in full: RACE:DIFFICULTY:AIBUILD (main.py: --mode, --ally, --vs)
+            argv = ["play", "--mode", self.mode, "--race", self.race]
+            argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
+            argv += ["--vs", ",".join(o.spec() for o in self.team_opponents())]
+            argv += ["--map", self.map]
         if self.build != DEFAULT_BUILD:
             argv += ["--build", self.build]
         argv += assist_argv(dict(self.assists))
@@ -115,10 +176,13 @@ class Choices:
         from copilot.assists import describe
 
         build = "the matchup's" if self.build == DEFAULT_BUILD else self.build
-        text = (
-            f"{self.race} vs {self.vs} {self.difficulty} ({self.ai_build}) on {self.map}, "
-            f"build: {build}"
-        )
+        if self.mode == ONE_V_ONE:
+            players = f"{self.race} vs {self.vs} {self.difficulty} ({self.ai_build})"
+        else:
+            allies = ", ".join(a.describe() for a in self.team_allies())
+            opponents = ", ".join(o.describe() for o in self.team_opponents())
+            players = f"{self.mode}: {self.race} with {allies} vs {opponents}"
+        text = f"{players} on {self.map}, build: {build}"
         return text + (f"; assists: {describe(dict(self.assists))}" if self.assists else "")
 
 
@@ -166,6 +230,41 @@ def installed_maps(maps_dir: Path | None) -> list[MapEntry]:
             folder = path.parent.name if path.parent != maps_dir else ""
             out.append(MapEntry(path.stem, folder, path))
     return sorted(out, key=map_order)
+
+
+def team_mode(entry: MapEntry) -> str | None:
+    """The mode of a team map (Maps/Teams/<name>_2v2.SC2Map), else None."""
+    found = TEAM_MAP_NAME.fullmatch(entry.name)
+    if entry.folder != TEAMS_FOLDER or found is None or found.group(1) not in TEAM_SIZES:
+        return None
+    return found.group(1)
+
+
+def start_count(entry: MapEntry) -> int:
+    """The map's start locations, read from the file (0: unreadable)."""
+    from copilot.map_preview import read_preview
+
+    preview = read_preview(entry.path) if entry.path is not None else None
+    return (preview.start_locations or 0) if preview is not None else 0
+
+
+def maps_for_mode(
+    maps: Sequence[MapEntry], mode: str, starts: Callable[[MapEntry], int] | None = None
+) -> list[MapEntry]:
+    """1v1: every map but the team maps (on one, player 2 is our ally); a team mode: its team
+    maps with a start location for every player."""
+    if mode == ONE_V_ONE:
+        return [m for m in maps if team_mode(m) is None]
+    count = starts or start_count
+    players = 2 * TEAM_SIZES[mode]
+    return [m for m in maps if team_mode(m) == mode and count(m) >= players]
+
+
+def available_modes(
+    maps: Sequence[MapEntry], starts: Callable[[MapEntry], int] | None = None
+) -> dict[str, bool]:
+    """Each mode, and whether it can be played here (1v1 always; a team mode: a map for it)."""
+    return {mode: mode == ONE_V_ONE or bool(maps_for_mode(maps, mode, starts)) for mode in MODES}
 
 
 def too_deep(maps_dir: Path | None) -> list[Path]:
@@ -218,6 +317,14 @@ def load_last(path: Path = LAST_PATH) -> dict[str, Any]:
     assists = data.get("assists")
     if isinstance(assists, dict):
         out["assists"] = {str(k): v for k, v in assists.items() if isinstance(v, str)}
+    for key in ("allies", "more_opponents"):  # the team players: lists of {race, ...}
+        slots = data.get(key)
+        if isinstance(slots, list):
+            out[key] = [
+                {str(k): v for k, v in slot.items() if isinstance(v, str)}
+                for slot in slots
+                if isinstance(slot, dict)
+            ]
     return out
 
 
@@ -258,11 +365,41 @@ def _pick(value: str | None, allowed: Sequence[str], fallback: str) -> str:
 
 
 def _valid(last: Mapping[str, Any], choices: Choices, maps: Sequence[MapEntry]) -> bool:
-    """The remembered game can be played as it is: every value was kept, none fell back."""
-    names = {m.name for m in maps}
-    plain = [f.name for f in fields(Choices) if f.name != "assists"]
+    """The remembered game can be played as it is: every value was kept, none fell back (a
+    file from before team games has no mode: a 1v1)."""
+    names = {m.name for m in maps_for_mode(maps, choices.mode)}
+    plain = [f.name for f in fields(Choices) if f.name not in ("assists", *SLOT_FIELDS)]
     kept = dict(choices.assists) == dict(last.get("assists") or {})
-    return all(last.get(n) == getattr(choices, n) for n in plain) and kept and choices.map in names
+    same = all(last.get(n, _default(n)) == getattr(choices, n) for n in plain)
+    slots = all(
+        key not in last or last[key] == [asdict(s) for s in getattr(choices, key)]
+        for key in SLOT_FIELDS
+    )
+    return same and kept and slots and choices.map in names
+
+
+SLOT_FIELDS = ("allies", "more_opponents")
+
+
+def _default(name: str) -> Any:
+    field_of = next(f for f in fields(Choices) if f.name == name)
+    return field_of.default
+
+
+def remembered_slots(saved: Any, defaults: Sequence[Slot]) -> tuple[Slot, ...]:
+    """MAX_SLOTS team players: each saved field that is still an option, else the default."""
+    out = []
+    for i, default in enumerate(defaults):
+        slot = saved[i] if isinstance(saved, list) and i < len(saved) else {}
+        slot = slot if isinstance(slot, Mapping) else {}
+        out.append(
+            Slot(
+                _pick(slot.get("race"), RACES, default.race),
+                _pick(slot.get("difficulty"), DIFFICULTIES, default.difficulty),
+                _pick(slot.get("ai_build"), AI_BUILDS, default.ai_build),
+            )
+        )
+    return tuple(out)
 
 
 def remembered_assists(
@@ -282,14 +419,20 @@ def initial_choices(
     library: Library,
     last: Mapping[str, Any],
     catalog: Catalog | None = None,
+    modes: Mapping[str, bool] | None = None,
 ) -> Choices:
     """What each question starts on: the last game's value where it is still one of the
-    options, else the config's (the map: the config's when installed, else the first one; the
-    build: the matchup's; the assists: the last game's that are still assists, given
-    `catalog`). Shared by the console menu and the window (copilot/gui.py)."""
+    options, else the config's (the mode: the last one when it can be played, else 1v1; the
+    map: the config's when installed and of the mode, else the mode's first; the build: the
+    matchup's; the assists: the last game's that are still assists, given `catalog`; the team
+    players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT). Shared by the console menu
+    and the window (copilot/gui.py). `modes`: available_modes(maps), when already known."""
     game, them = cfg.game, cfg.game.opponent
-    map_names = [m.name for m in maps]
-    map_default = game.map if game.map in map_names or not maps else map_names[0]
+    playable = modes if modes is not None else available_modes(maps)
+    mode = last.get("mode")
+    mode = mode if isinstance(mode, str) and playable.get(mode) else ONE_V_ONE
+    map_names = [m.name for m in maps_for_mode(maps, mode)]
+    map_default = game.map if game.map in map_names or not map_names else map_names[0]
     first = Choices(
         race=_pick(last.get("race"), RACES, game.race),
         vs=_pick(last.get("vs"), RACES, them.race),
@@ -297,6 +440,9 @@ def initial_choices(
         ai_build=_pick(last.get("ai_build"), AI_BUILDS, them.ai_build),
         map=_pick(last.get("map"), map_names, map_default),
         assists=remembered_assists(last, catalog),
+        mode=mode,
+        allies=remembered_slots(last.get("allies"), DEFAULT_ALLIES),
+        more_opponents=remembered_slots(last.get("more_opponents"), DEFAULT_OPPONENTS),
     )
     builds = build_options(first.race, first.vs, library, cfg.default_builds(), cfg.coach.build)
     return replace(first, build=_pick(last.get("build"), [o.value for o in builds], DEFAULT_BUILD))
@@ -312,10 +458,12 @@ def ask_choices(
     maps_dir: Path | None = None,
     catalog: Catalog | None = None,
 ) -> Choices:
-    """The six questions, then the assists given `catalog` (or one Enter for the last game).
-    Raises Quit."""
+    """The mode (when a team map is installed), the six questions (a team game: each
+    computer player's race, difficulty and style), then the assists given `catalog` (or one
+    Enter for the last game). Raises Quit."""
     defaults = cfg.default_builds()
-    remembered = initial_choices(cfg, maps, library, last, catalog)
+    playable = available_modes(maps)
+    remembered = initial_choices(cfg, maps, library, last, catalog, playable)
     if last and _valid(last, remembered, maps):
         game = remembered.for_game(catalog) if catalog is not None else remembered
         say(f"Last game: {game.describe()}")
@@ -325,16 +473,40 @@ def ask_choices(
         if not answer:
             return remembered
 
+    mode = remembered.mode
+    if sum(playable.values()) > 1:  # a team map is installed: the mode first
+        options = [Option(m, "" if playable[m] else NO_TEAM_MAP) for m in MODES if playable[m]]
+        missing = [m for m in MODES if not playable[m]]
+        if missing:
+            say(f"\n{', '.join(missing)}: {NO_TEAM_MAP} (copilot maps make-team)")
+        mode = choose("Mode:", options, mode, ask, say)
     race = choose("Your race:", _options(RACES), remembered.race, ask, say)
-    vs = choose("Computer's race:", _options(RACES), remembered.vs, ask, say)
-    difficulty = choose("Difficulty:", _options(DIFFICULTIES), remembered.difficulty, ask, say)
-    ai_build = choose("Computer's style:", _options(AI_BUILDS), remembered.ai_build, ask, say)
-    if maps:
+    allies, more = list(remembered.allies), list(remembered.more_opponents)
+    if mode == ONE_V_ONE:
+        vs = choose("Computer's race:", _options(RACES), remembered.vs, ask, say)
+        difficulty = choose("Difficulty:", _options(DIFFICULTIES), remembered.difficulty, ask, say)
+        ai_build = choose("Computer's style:", _options(AI_BUILDS), remembered.ai_build, ask, say)
+    else:
+        size = TEAM_SIZES[mode]
+        for i in range(size - 1):
+            allies[i] = ask_slot("Your ally" if size == 2 else f"Ally {i + 1}", allies[i], ask, say)
+        first = Slot(remembered.vs, remembered.difficulty, remembered.ai_build)
+        first = ask_slot("Opponent 1", first, ask, say)
+        vs, difficulty, ai_build = first.race, first.difficulty, first.ai_build
+        for i in range(size - 1):
+            more[i] = ask_slot(f"Opponent {i + 2}", more[i], ask, say)
+    mode_maps = maps_for_mode(maps, mode)
+    if mode_maps:
         options = [
             Option(m.name, ("test map, " if is_test_map(m.name) else "") + map_where(m))
-            for m in maps
+            for m in mode_maps
         ]
-        map_name = choose("Map:", options, remembered.map, ask, say)
+        names = [m.name for m in mode_maps]
+        fallback = cfg.game.map if mode == ONE_V_ONE and cfg.game.map in names else names[0]
+        map_default = _pick(remembered.map, names, fallback)
+        if mode != ONE_V_ONE:
+            say(f"\n({RANDOM_STARTS})")
+        map_name = choose("Map:", options, map_default, ask, say)
     else:
         where = maps_dir if maps_dir is not None else "the StarCraft II Maps folder"
         say(f"\nNo maps found in {where}: README.md section 6 says how to add them.")
@@ -346,7 +518,17 @@ def ask_choices(
     assists = remembered.assists
     if catalog is not None:
         assists = ask_assists(catalog, race, assists, ask, say)
-    return Choices(race, vs, difficulty, ai_build, map_name, build, assists)
+    return Choices(
+        race, vs, difficulty, ai_build, map_name, build, assists, mode, tuple(allies), tuple(more)
+    )
+
+
+def ask_slot(title: str, slot: Slot, ask: Ask, say: Say) -> Slot:
+    """A computer player of a team game: race, difficulty, style."""
+    race = choose(f"{title}'s race:", _options(RACES), slot.race, ask, say)
+    difficulty = choose(f"{title}'s difficulty:", _options(DIFFICULTIES), slot.difficulty, ask, say)
+    ai_build = choose(f"{title}'s style:", _options(AI_BUILDS), slot.ai_build, ask, say)
+    return Slot(race, difficulty, ai_build)
 
 
 def ask_assists(
