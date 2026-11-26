@@ -268,6 +268,11 @@ macro:
     repair_max_s: 30.0         # one repair lease; it re-checks and continues after
     repairers_per_target: 1
     escort_radius: 6.0         # escort SCVs (near the target, not mining) repair first, then stay
+    # Steven, 2026-11-25: "我发现人族农民自动修理很多时候去修建筑，除非是基地，我觉得建筑就没有那么着急去修。
+    # 我想的那种自动修理，往往是去修我们的机械单位". Machines (the Mechanical attribute) always; of
+    # the buildings only: townhalls | townhalls+defense (bunkers, turrets too) | all | none
+    repair_structures: townhalls
+    fight_radius: 10.0         # a machine with an enemy this close is repaired first, then a townhall under attack
     home_radius: 20.0          # miners are pulled only for targets this close to a townhall
   auto_supply:
     mode: auto

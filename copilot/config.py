@@ -370,6 +370,13 @@ class AutoRepairConfig(MacroBehaviorConfig):
     # finished townhall (never pull a miner across the map), and it goes back to mining.
     escort_radius: float = Field(default=6.0, ge=0.0)
     home_radius: float = Field(default=20.0, gt=0.0)
+    # Steven, 2026-11-25 (his words in config/default.yaml): repairing buildings is not urgent
+    # unless it is a base; auto repair is for our machines. Machines always; of the buildings:
+    # townhalls (the default), townhalls+defense (and bunkers, missile turrets), all, or none.
+    repair_structures: Literal["townhalls", "townhalls+defense", "all", "none"] = "townhalls"
+    # a machine with an enemy this close is in a fight (repaired first; then a townhall under
+    # attack, then the rest)
+    fight_radius: float = Field(default=10.0, gt=0.0)
 
 
 class AutoSupplyConfig(MacroBehaviorConfig):
