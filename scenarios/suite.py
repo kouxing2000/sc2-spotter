@@ -75,6 +75,7 @@ def parse_item(raw: dict[str, Any], strict: bool = True) -> Item:
     the suite says `strict: false` (a measurement: the outcome counts, not the marks)."""
     raw = dict(raw)
     covers = tuple(str(c) for c in raw.pop("covers", None) or ())
+    strict = bool(raw.pop("strict", strict))  # an item may say it too (nightly's value games)
     ((name, words),) = raw.items()
     args = shlex.split(words)
     if strict and args and args[0] == "simtest" and "--strict" not in args:

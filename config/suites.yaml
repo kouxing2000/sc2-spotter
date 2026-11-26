@@ -67,7 +67,7 @@ lean:
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
 
 nightly:
-  about: the lean suite, the other scenarios and the 27 builds' simtests, about 41 minutes
+  about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 55 minutes
   include: lean
   streams:
     - - gas: scenario gas
@@ -110,6 +110,24 @@ nightly:
         covers: [simtest, remind]
       - r3-zerg-zvzmuta: simtest --race zerg --build zvzmuta --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 66
         covers: [simtest]
+      - v-t-2v2-on-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1
+        covers: [simtest]
+        strict: false
+      - v-t-2v2-on-s2: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 2
+        covers: [simtest]
+        strict: false
+      - v-p-2v2-on-s1: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 1
+        covers: [simtest]
+        strict: false
+      - v-p-2v2-on-s2: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 2
+        covers: [simtest]
+        strict: false
+      - v-z-2v2-on-s1: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 1
+        covers: [simtest]
+        strict: false
+      - v-z-2v2-on-s2: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 2
+        covers: [simtest]
+        strict: false
     - - kite: scenario kite --compare
         covers: [kite]
       - mineout_moves: scenario mineout_moves
@@ -150,6 +168,24 @@ nightly:
         covers: [simtest]
       - r3-zerg-zvzstd: simtest --race zerg --build zvzstd --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 67
         covers: [simtest]
+      - v-t-2v2-off-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1 --assist all=off
+        covers: [simtest]
+        strict: false
+      - v-t-2v2-off-s2: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 2 --assist all=off
+        covers: [simtest]
+        strict: false
+      - v-p-2v2-off-s1: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 1 --assist all=off
+        covers: [simtest]
+        strict: false
+      - v-p-2v2-off-s2: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 2 --assist all=off
+        covers: [simtest]
+        strict: false
+      - v-z-2v2-off-s1: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 1 --assist all=off
+        covers: [simtest]
+        strict: false
+      - v-z-2v2-off-s2: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 2 --assist all=off
+        covers: [simtest]
+        strict: false
 
 investigate:
   about: measurements, not regressions; when a question needs them or after an SC2 patch

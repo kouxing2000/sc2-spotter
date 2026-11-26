@@ -8,9 +8,11 @@ without SC2 (tests/test_sim_army.py); scenarios/simtest.py turns it into the pla
 through the SyntheticHuman (attack-move, move), so the copilot's micro (kite, dodge, blink,
 low_hp_retreat, unseen_fire) gets real fights:
 
-  retreat  in a fight (enemy army within engage_radius of any of ours) while our units near
-           them are worth less than retreat_below of theirs (minerals + gas): move back to the
-           rally, and stay out for regroup_s
+  retreat  attacking, in a fight (enemy army within engage_radius of any of ours) while our
+           units near them are worth less than retreat_below of theirs (minerals + gas): move
+           back to the rally, and stay out for regroup_s. Not while defending a base: the rally
+           is at home, and a Protoss 2v2 army that retreated from its own base 8 times let it
+           die (2026-11-25); an attack on a base ends the regroup too
   defend   enemy army within defend_radius of a base of ours or of the ally's (2v2): attack-move
            onto it
   attack   army supply at attack_supply, or attack_time_s passed with attack_min_supply: attack-
@@ -107,7 +109,7 @@ class ArmyBrain:
         ours_value = sum(u.value for u in near_us)
         theirs_value = sum(e.value for e in near_them)
         if (
-            self.phase in ("attack", "defend")
+            self.phase == "attack"
             and theirs_value > 0
             and ours_value < c.retreat_below * theirs_value
         ):
@@ -115,15 +117,15 @@ class ArmyBrain:
             self.retreats += 1
             why = f"losing: {ours_value:.0f} vs {theirs_value:.0f}"
             return self._plan("move", rally, "retreat", why)
-        if self.phase == "retreat":
-            if t - self.since < c.regroup_s:
-                return self._plan("move", rally, "retreat", "regrouping")
-            self.phase = "gather"
         threats = [
             e
             for e in enemies
             if any(distance(e.position, h) <= c.defend_radius for h in [*homes, *ally_homes])
         ]
+        if self.phase == "retreat":
+            if t - self.since < c.regroup_s and not threats:
+                return self._plan("move", rally, "retreat", "regrouping")
+            self.phase = "gather"
         if threats:
             spot = min((e.position for e in threats), key=lambda p: distance(p, here))
             if self.phase != "defend":

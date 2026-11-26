@@ -70,6 +70,13 @@ SUPPLY = {
     "zerg": UnitTypeId.OVERLORD,
 }
 REORDER_S = 5.0  # a unit or building given an order is not given another this soon
+WARP_REORDER_S = 2.0  # a warp gate just ordered: its cooldown shows in a later observation
+# what a race adds when its money floats (army.float_minerals for army.float_s)
+PRODUCTION = {
+    "terran": UnitTypeId.BARRACKS,
+    "protoss": UnitTypeId.GATEWAY,
+    "zerg": UnitTypeId.HATCHERY,
+}
 # Protoss buildings that need no power (SC2 still reports them is_powered False)
 NEED_NO_POWER = frozenset(
     {UnitTypeId.NEXUS, UnitTypeId.PYLON, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH}
@@ -130,6 +137,8 @@ class Hands:
         self.worker = WORKER[race]
         self.supply = SUPPLY[race]
         self._warp_tried: dict[int, float] = {}
+        self._ready_loop = -1  # the game loop the warp gates' abilities were asked at
+        self._ready: dict[int, set[AbilityId]] = {}
         self.actions = 0  # commands sent (the APM the profile allows is counted outside)
         self.why = ""  # why the last make / research could not be done (the report)
         self._ordered: dict[int, float] = {}  # maker -> when it was last given an order
@@ -326,9 +335,29 @@ class Hands:
             return await self.warp_in(item)
         return False
 
+    async def ready_gates(self, ability: AbilityId) -> list[Any]:
+        """The warp gates that can warp this in now: the game's own answer (the button a
+        person sees lit), asked once a game loop for all of them; one just ordered is left a
+        moment (the next observation shows it cooling down). Before (2026-11-25): one try per
+        gate every 15 s, whatever its cooldown."""
+        bot = self.bot
+        gates = list(bot.structures(UnitTypeId.WARPGATE).ready)
+        loop = bot.state.game_loop
+        if loop != self._ready_loop:
+            answers = await bot.get_available_abilities(gates) if gates else []
+            self._ready = {g.tag: set(a) for g, a in zip(gates, answers, strict=False)}
+            self._ready_loop = loop
+        t = bot.time
+        return [
+            g
+            for g in gates
+            if ability in self._ready.get(g.tag, set())
+            and t - self._warp_tried.get(g.tag, -99.0) >= WARP_REORDER_S
+        ]
+
     async def warp_in(self, item: UnitTypeId) -> bool:
-        """At a warp gate not tried in the last 15 s, to an open powered spot by a pylon (a
-        gate still cooling down refuses it: a person does not always know which one is)."""
+        """At a ready warp gate, to an open powered spot by a pylon (the one nearest home
+        first, then the next two)."""
         bot = self.bot
         info = TRAIN_INFO[UnitTypeId.WARPGATE].get(item)
         if info is None or not bot.can_afford(item):
@@ -336,36 +365,33 @@ class Hands:
         required = info.get("required_building")
         if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
             return False
-        t = bot.time
-        gates = [
-            g
-            for g in bot.structures(UnitTypeId.WARPGATE).ready
-            if t - self._warp_tried.get(g.tag, -99.0) >= 15.0
-        ]
+        ability = info["ability"]
+        assert isinstance(ability, AbilityId)
+        gates = await self.ready_gates(ability)
         pylons = bot.structures(UnitTypeId.PYLON).ready
         if not gates or not pylons:
             return False
-        near = pylons.closest_to(bot.start_location).position
-        points = [
-            Point2((near.x + r * math.cos(a), near.y + r * math.sin(a)))
-            for r in (3.0, 4.5, 6.0)
-            for a in (2 * math.pi * i / 12 for i in range(12))
-        ]
-        points = [
-            p for p in points if bot.in_pathing_grid(p) and bot.state.psionic_matrix.covers(p)
-        ]
-        if not points:
-            return False
-        ability = info["ability"]
-        assert isinstance(ability, AbilityId)
-        fits = await bot.can_place(ability, points)
-        open_points = [p for p, ok in zip(points, fits, strict=True) if ok]
-        if not open_points:
-            return False
-        gate = gates[0]
-        self._warp_tried[gate.tag] = t
-        await self.order([gate.tag], ability, open_points[0])
-        return True
+        for pylon in sorted(pylons, key=lambda p: p.distance_to(bot.start_location))[:3]:
+            near = pylon.position
+            points = [
+                Point2((near.x + r * math.cos(a), near.y + r * math.sin(a)))
+                for r in (3.0, 4.5, 6.0)
+                for a in (2 * math.pi * i / 12 for i in range(12))
+            ]
+            points = [
+                p for p in points if bot.in_pathing_grid(p) and bot.state.psionic_matrix.covers(p)
+            ]
+            if not points:
+                continue
+            fits = await bot.can_place(ability, points)
+            open_points = [p for p, ok in zip(points, fits, strict=True) if ok]
+            if not open_points:
+                continue
+            gate = gates[0]
+            self._warp_tried[gate.tag] = bot.time
+            await self.order([gate.tag], ability, open_points[0])
+            return True
+        return False
 
     # ------------------------------------------------------------ the copilot's jobs, by hand
 

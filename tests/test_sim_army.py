@@ -102,3 +102,22 @@ def test_a_split_army_compares_the_units_in_the_fight() -> None:
     assert brain.decide(15.0, split, two_lings, [HOME], RALLY, [ENEMY_MAIN]).phase == "attack"
     many = [Seen((81.0, 80.0 + i), 200.0) for i in range(5)]  # 1000 vs the 500 there
     assert brain.decide(20.0, split, many, [HOME], RALLY, [ENEMY_MAIN]).phase == "retreat"
+
+
+def test_it_does_not_retreat_from_its_own_base() -> None:
+    """A Protoss 2v2 army retreated from its own base 8 times and the base died (2026-11-25)."""
+    brain = ArmyBrain(CFG)
+    wave = [Seen((21.0, 21.0 + i * 0.5), 300.0) for i in range(6)]  # 1800 at home
+    plan = brain.decide(10.0, army(3, (20.0, 20.0)), wave, [HOME], RALLY, [ENEMY_MAIN])
+    again = brain.decide(15.0, army(3, (20.0, 20.0)), wave, [HOME], RALLY, [ENEMY_MAIN])
+    assert plan.phase == again.phase == "defend" and brain.retreats == 0
+
+
+def test_an_attack_on_a_base_ends_the_regroup() -> None:
+    brain = ArmyBrain(CFG)
+    out = (60.0, 60.0)
+    brain.decide(10.0, army(10, out), [], [HOME], RALLY, [ENEMY_MAIN])
+    big = [Seen((62.0, 60.0), 300.0) for _ in range(6)]
+    assert brain.decide(15.0, army(10, out), big, [HOME], RALLY, [ENEMY_MAIN]).phase == "retreat"
+    raid = [Seen((22.0, 22.0), 50.0)]
+    assert brain.decide(17.0, army(10), raid, [HOME], RALLY, [ENEMY_MAIN]).phase == "defend"

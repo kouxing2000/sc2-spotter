@@ -37,6 +37,9 @@ class Profile(_Strict):
     # the benchmark curves (detectors.benchmarks) times this, rounded up: a sloppy player is
     # slower by design, a stalled one still far under (2026-11-25, the lean gate)
     benchmark_factor: float = Field(default=1.0, gt=0.0, le=1.0)
+    # a production look that could order nothing waits this long (2026-11-25: 5 s for every
+    # profile left 2840 minerals banked at 8:00 in a Protoss 2v2)
+    produce_retry_s: float = Field(default=1.0, gt=0.0)
 
     @model_validator(mode="after")
     def _ranges(self) -> Profile:
@@ -61,6 +64,14 @@ class ArmyConfig(_Strict):
     regroup_s: float = Field(default=25.0, ge=0.0)  # out of the fight this long after
     arrive_radius: float = Field(default=8.0, gt=0.0)  # a target this near: reached
     produce_reserve: int = Field(default=50, ge=0)  # production spends down to this
+    per_cycle: int = Field(default=8, ge=1)  # orders at most in one production look
+    # money floating: float_minerals or more for float_s, add a production building (the
+    # race's: barracks, gateway, hatchery), up to production_per_base a base (Zerg: at most
+    # max_hatcheries town halls)
+    float_minerals: int = Field(default=400, ge=0)
+    float_s: float = Field(default=20.0, gt=0.0)
+    production_per_base: float = Field(default=3.0, ge=0.0)
+    max_hatcheries: int = Field(default=6, ge=1)
 
 
 class Benchmark(_Strict):

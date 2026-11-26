@@ -385,3 +385,78 @@ def test_the_benchmark_scales_with_the_profile_but_a_stall_still_fails() -> None
     profiles = load_simtest().profiles
     assert profiles["careful"].benchmark_factor == 1.0
     assert profiles["sloppy"].benchmark_factor == 0.85
+
+
+# ---------------------------------------------------------------- spending (2026-11-25)
+
+
+def test_more_production_has_a_cap_per_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from scenarios import simtest
+    from scenarios.sim_profile import ArmyConfig
+
+    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
+
+    def amount(n: int) -> Any:
+        return SimpleNamespace(amount=n, ready=SimpleNamespace(amount=n))
+
+    def bot(halls: int, **counts: int) -> Any:
+        return SimpleNamespace(
+            townhalls=amount(halls),
+            structures=lambda kind: amount(counts.get(kind.name, 0)),
+        )
+
+    c = ArmyConfig(production_per_base=3.0, max_hatcheries=6)
+    assert simtest.production_room(bot(2, BARRACKS=5), "terran", c)
+    assert not simtest.production_room(bot(2, BARRACKS=6), "terran", c)
+    assert not simtest.production_room(bot(2, GATEWAY=2, WARPGATE=4), "protoss", c)
+    assert simtest.production_room(bot(5), "zerg", c)
+    assert not simtest.production_room(bot(6), "zerg", c)
+    assert simtest.PRODUCTION["zerg"] == UnitTypeId.HATCHERY
+
+
+def test_the_zerg_worker_line_is_expected_only_with_an_idle_larva_and_money(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """zvtbane 3:35: every larva went to zerglings, so the Zerg coach rightly said nothing;
+    the player expected the line from a hatchery without orders."""
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from scenarios import simtest
+    from scenarios.simtest import SimPlayer
+
+    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
+    monkeypatch.setattr(simtest, "raw_orders", lambda unit: [])
+    modes = {"auto_supply": "auto", "auto_worker": "remind", "idle_worker": "auto"}
+
+    def expects(larva: int, minerals: int) -> bool:
+        player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+        player.hands = SimpleNamespace(race="zerg", worker=UnitTypeId.DRONE)  # type: ignore[assignment]
+        hatch = SimpleNamespace(tag=1)
+        bot: Any = SimpleNamespace(
+            copilot=SimpleNamespace(
+                switches=SimpleNamespace(mode=lambda name: modes[name]),
+                coach=SimpleNamespace(next_allowed=lambda rule, t: 0.0),
+            ),
+            townhalls=SimpleNamespace(),
+            larva=[SimpleNamespace(tag=100 + i) for i in range(larva)],
+            minerals=minerals,
+            calculate_cost=lambda kind: SimpleNamespace(minerals=50),
+            workers=SimpleNamespace(amount=10),  # under 16 for one base
+            gas_buildings=SimpleNamespace(ready=SimpleNamespace(amount=0)),
+        )
+        bot.townhalls.ready = type("Ready", (list,), {"amount": 1})([hatch])
+        seen = False
+        for t in (100.0, 103.0, 106.0, 109.0):
+            bot.time = t
+            seen = seen or "worker_idle" in player._expected(bot)
+        return seen
+
+    assert expects(larva=1, minerals=200)
+    assert not expects(larva=0, minerals=200)  # the hatchery alone makes no drones
+    assert not expects(larva=2, minerals=20)  # no money for a drone: the coach is quiet too
