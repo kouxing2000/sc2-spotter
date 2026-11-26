@@ -55,6 +55,7 @@ class Suite:
     name: str
     about: str
     streams: list[list[Item]]
+    strict: bool = True  # its simtests get --strict (false: a measurement, `value`)
 
 
 @dataclass
@@ -69,13 +70,15 @@ class Outcome:
     refused: dict[str, int] = field(default_factory=dict)
 
 
-def parse_item(raw: dict[str, Any]) -> Item:
+def parse_item(raw: dict[str, Any], strict: bool = True) -> Item:
+    """One item. A simtest gets --strict (a fixed seed's game with a finding fails), unless
+    the suite says `strict: false` (a measurement: the outcome counts, not the marks)."""
     raw = dict(raw)
     covers = tuple(str(c) for c in raw.pop("covers", None) or ())
     ((name, words),) = raw.items()
     args = shlex.split(words)
-    if args and args[0] == "simtest" and "--strict" not in args:
-        args.append("--strict")  # a fixed seed's game with a finding fails in a suite
+    if strict and args and args[0] == "simtest" and "--strict" not in args:
+        args.append("--strict")
     return Item(str(name), tuple(args), covers)
 
 
@@ -84,7 +87,8 @@ def load_suites(path: Path = SUITES) -> dict[str, Suite]:
     out: dict[str, Suite] = {}
     for name in data:  # in order: an include names an earlier suite
         spec = data[name]
-        streams = [[parse_item(i) for i in stream] for stream in spec.get("streams") or []]
+        strict = bool(spec.get("strict", True))
+        streams = [[parse_item(i, strict) for i in stream] for stream in spec.get("streams") or []]
         base = spec.get("include")
         if base is not None:
             earlier = out[base].streams
@@ -93,7 +97,7 @@ def load_suites(path: Path = SUITES) -> dict[str, Suite]:
                 (earlier[i] if i < len(earlier) else []) + (streams[i] if i < len(streams) else [])
                 for i in range(width)
             ]
-        out[name] = Suite(name, str(spec.get("about", "")), streams)
+        out[name] = Suite(name, str(spec.get("about", "")), streams, strict)
     return out
 
 

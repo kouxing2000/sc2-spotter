@@ -203,8 +203,13 @@ def values_of(summary: dict[str, Any], probe: Probe) -> dict[str, Any]:
     }
 
 
-def check(values: dict[str, Any], limits: AutotestConfig, realtime: bool) -> list[str]:
-    """The thresholds this game missed (empty: it passed)."""
+def check(
+    values: dict[str, Any], limits: AutotestConfig, realtime: bool, team: bool = False
+) -> list[str]:
+    """The thresholds this game missed (empty: it passed). `team` (2v2): nobody plays the
+    army, so two Computers take the undefended base (2026-11-25, 4:35 against two Medium):
+    the economy (idle workers, supply blocked, the worker curve) is not judged, only what the
+    copilot does regardless (errors, on_step time, the ledger, its leases)."""
     out: list[str] = []
     if values["error"]:
         out.append(f"error: {values['error']}")
@@ -215,11 +220,11 @@ def check(values: dict[str, Any], limits: AutotestConfig, realtime: bool) -> lis
         out.append(f"ledger refused {values['refused']}")
     if values["echoes_missing"] > limits.max_echoes_missing:
         out.append(f"echoes missing {values['echoes_missing']}")
-    if values["worker_idle_s"] > limits.max_worker_idle_s:
+    if not team and values["worker_idle_s"] > limits.max_worker_idle_s:
         out.append(f"idle {values['worker_idle_s']} worker-s > {limits.max_worker_idle_s}")
-    if values["supply_blocked_s"] > limits.max_supply_blocked_s:
+    if not team and values["supply_blocked_s"] > limits.max_supply_blocked_s:
         out.append(f"supply blocked {values['supply_blocked_s']} s > {limits.max_supply_blocked_s}")
-    for minute, want in sorted(limits.min_workers.items()):
+    for minute, want in sorted(limits.min_workers.items()) if not team else ():
         if minute > limits.minutes:
             continue  # after the game: skipped (skipped_minutes), not failed
         have = values["workers_at"].get(minute)
@@ -320,7 +325,7 @@ def run_autotest(
         values = values_of(outcome.summary, probe)
         values["seed"] = game_seed
         values["skipped_minutes"] = sorted(m for m in played.min_workers if m > played.minutes)
-        failures = check(values, played, realtime)
+        failures = check(values, played, realtime, team=cfg.game.mode != "1v1")
         report = GameReport(index, not failures, failures, values, str(outcome.run_dir))
         reports.append(report)
         print(f"[autotest] {report.line()}", flush=True)

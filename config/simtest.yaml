@@ -30,10 +30,18 @@ profiles:
     ignore_reminder: 0.4
     ignore_s: [10.0, 25.0]
 
-army:
+army:                       # scenarios/sim_army.py (step 3: the player fights, 2026-11-25)
   every_s: 5.0              # looks at the army this often
-  defend_radius: 30.0       # enemy units this close to a townhall of ours: attack-move there
+  defend_radius: 30.0       # enemy army this close to a town hall (ours or the ally's): defend
   rally_out: 6.0            # idle army waits this far from the natural toward the map center
+  attack_supply: 36         # attack with this much army supply...
+  attack_time_s: 420        # ...or from 7:00 on...
+  attack_min_supply: 20     # ...with at least this much
+  engage_radius: 14.0       # a fight: enemy army this close to ours
+  retreat_below: 0.6        # retreat when ours there is worth less than this of theirs
+  regroup_s: 25.0           # and stay out this long
+  arrive_radius: 8.0        # an attack target this close: reached (then the next one)
+  produce_reserve: 50       # production keeps spending down to this (and the step's cost)
 
 # Automatic marks: each writes the same mark as `!bug` (auto: true, the detector's name).
 detectors:

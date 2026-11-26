@@ -324,3 +324,15 @@ def test_only_autotest_spawns_units() -> None:
         if "debug_create_unit(" in p.read_text(encoding="utf-8")  # a call, not a mention
     )
     assert users == ["autotest.py"]
+
+
+def test_a_team_game_judges_what_the_copilot_does_not_the_economy() -> None:
+    """2v2: nobody plays the army; two Computers took the undefended base at 4:35."""
+    lost = values_of(
+        summary(supply_blocked_s=99.0, ledger={"refused": 0, "echoes_missing": 0}),
+        probe({2.0: 16, 4.0: 3}, 9999.0),
+    )
+    assert check(lost, LIMITS, True) != []
+    assert check(lost, LIMITS, True, team=True) == []
+    broken = values_of(summary(ledger={"refused": 1, "echoes_missing": 0}), probe(None, 9999.0))
+    assert check(broken, LIMITS, True, team=True) == ["ledger refused 1"]

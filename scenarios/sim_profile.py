@@ -45,9 +45,19 @@ class Profile(_Strict):
 
 
 class ArmyConfig(_Strict):
+    """The simulated player's army (scenarios/sim_army.py)."""
+
     every_s: float = Field(default=5.0, gt=0.0)
     defend_radius: float = Field(default=30.0, gt=0.0)
     rally_out: float = Field(default=6.0, ge=0.0)
+    attack_supply: float = Field(default=36.0, ge=0.0)  # attack with this much army
+    attack_time_s: float | None = Field(default=420.0, ge=0.0)  # ... or from then on with
+    attack_min_supply: float = Field(default=20.0, ge=0.0)  # ... at least this much
+    engage_radius: float = Field(default=14.0, gt=0.0)  # a fight: enemy army this near ours
+    retreat_below: float = Field(default=0.6, ge=0.0)  # ours worth less than this of theirs
+    regroup_s: float = Field(default=25.0, ge=0.0)  # out of the fight this long after
+    arrive_radius: float = Field(default=8.0, gt=0.0)  # a target this near: reached
+    produce_reserve: int = Field(default=50, ge=0)  # production spends down to this
 
 
 class Benchmark(_Strict):

@@ -40,10 +40,12 @@ from sc2.position import Point2
 from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
-from copilot.teams import describe
+from copilot.teams import TOWNHALLS as TOWNHALL_NAMES
+from copilot.teams import describe, enemy_starts
 from copilot.telemetry.refusals import unexpected
 from copilot.wall_limit import wall_limit
 from scenarios.coach_steps import FakeSay
+from scenarios.sim_army import ArmyBrain, Seen
 from scenarios.sim_detectors import CoachLine, Detectors, Observation
 from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
 from scenarios.sim_races import TOWNHALLS, Hands, pending, raw_orders
@@ -96,6 +98,13 @@ class Results:
     actions: int = 0
     apm: float = 0.0
     army_orders: int = 0
+    attacks: int = 0  # the army's decisions (scenarios/sim_army.py)
+    retreats: int = 0
+    defends: int = 0
+    army_supply_peak: float = 0.0
+    # how the game stood at the last look (the outcome at the time limit): army value and
+    # supply, workers, bases, the enemy army value in sight
+    end: dict[str, float] = field(default_factory=dict)
     marks: list[dict[str, Any]] = field(default_factory=list)  # the detectors' marks
     # the player's own production idle while banked (counted, not marked: idle_banked)
     player_idle_banked_s: float = 0.0
@@ -110,6 +119,8 @@ class SimPlayer:
         self.sched = Scheduler(self.profile, seed)
         self.apm = Apm(self.profile.apm)
         self.detectors = Detectors(sim.detectors)  # the race's curve: at on_start
+        self.brain = ArmyBrain(sim.army)
+        self._values: dict[UnitTypeId, float] = {}
         self.end_s = end_s
         self.results = Results(profile=profile, seed=seed)
         self.hands: Hands | None = None
@@ -368,8 +379,8 @@ class SimPlayer:
         return keep <= 0 or bot.minerals - keep >= minerals
 
     def saving(self, bot: CopilotBot) -> bool:
-        """Waiting for money for the build's current step (no army meanwhile); not when it
-        waits for something else (a building free): a person keeps producing then."""
+        """Waiting for money for the build's current step (the army only with money beyond
+        it, _produce); not when it waits for something else (a building free)."""
         due = self._step_due is not None and self._index < len(self._steps)
         return due and (self.hands is None or self.hands.why in ("", "not affordable"))
 
@@ -446,16 +457,27 @@ class SimPlayer:
 
     # ------------------------------------------------------------ the army
 
+    def _step_minerals(self, bot: CopilotBot) -> int:
+        """What the build's current step costs (the money it waits for)."""
+        if self._index >= len(self._steps):
+            return 0
+        step = self._steps[self._index]
+        item = UpgradeId[step.item] if step.kind == "upgrade" else UnitTypeId[step.item]
+        return int(bot.calculate_cost(item).minerals)
+
     async def _produce(self, bot: CopilotBot, dt: float) -> bool:
-        """One unit of the army mix, the one furthest below its share (not while saving)."""
+        """One unit of the army mix, the one furthest below its share. It keeps spending down
+        to a small reserve, and while it saves for the build's step, down to that step's cost
+        (step 3, 2026-11-25: before, no army at all while saving; 6-12 army supply by 5:00)."""
         assert self.hands is not None
         t = bot.time
         army = bot.copilot.coach.army
-        if not army or t < self._next_produce or self.saving(bot):
+        if not army or t < self._next_produce:
             return False
         reserve = 100 if self.mode(bot, "auto_supply") == "auto" else 0  # leave the supply some
-        reserve = max(reserve, self.held(bot))  # and what the Save line asks
-        if bot.minerals < reserve + 50:
+        reserve = max(reserve, self.held(bot), self.sim.army.produce_reserve)  # the Save line
+        floor = reserve + (self._step_minerals(bot) if self.saving(bot) else 0)
+        if bot.minerals < floor + 50:
             return False
         have = Counter(u.type_id.name for u in bot.units)
         for name in army:  # eggs, cocoons, units in production count
@@ -467,6 +489,8 @@ class SimPlayer:
             if self._never_came.paused(name, t):
                 continue
             unit = UnitTypeId[name]
+            if bot.minerals - bot.calculate_cost(unit).minerals < floor:
+                continue  # it would eat into the step's money
             if await self.hands.make(unit):
                 self.results.units[name] = self.results.units.get(name, 0) + 1
                 if self._never_came.ordered(name, t):
@@ -480,40 +504,127 @@ class SimPlayer:
         self._next_produce = t + PRODUCE_EVERY_S
         return False
 
+    def _value(self, bot: CopilotBot, kind: UnitTypeId) -> float:
+        value = self._values.get(kind)
+        if value is None:
+            try:
+                cost = bot.calculate_unit_value(kind)
+                value = float(cost.minerals + cost.vespene)
+            except (KeyError, AttributeError):
+                value = 0.0
+            self._values[kind] = value
+        return value
+
     async def _army(self, bot: CopilotBot, dt: float) -> bool:
-        """Gather at the natural; attack-move onto enemies near our bases."""
+        """The army's look (scenarios/sim_army.py): retreat, defend (ours and the ally's
+        bases), attack, or gather at the natural; the orders through the SyntheticHuman."""
         assert self.hands is not None
         t = bot.time
         if t < self._next_army:
             return False
         self._next_army = t + self.sim.army.every_s
-        non_army = bot.copilot.non_army
-        army = [u for u in bot.units if u.type_id.name not in non_army and not u.is_structure]
+        copilot = bot.copilot
+        army = [
+            u for u in bot.units if u.type_id.name not in copilot.non_army and not u.is_structure
+        ]
+        ours = [
+            Seen(
+                (u.position.x, u.position.y),
+                self._value(bot, u.type_id),
+                bot.calculate_supply_cost(u.type_id),
+                idle=not raw_orders(u),
+            )
+            for u in army
+        ]
+        enemies = [
+            Seen((e.position.x, e.position.y), self._value(bot, e.type_id))
+            for e in bot.enemy_units
+            if not e.is_structure and e.type_id.name not in copilot.enemy_non_army
+        ]
+        self._note_state(bot, ours, enemies)
         if not army:
             return False
-        homes = [h.position for h in bot.townhalls]
-        near = [
-            e
-            for e in bot.enemy_units
-            if any(e.distance_to(p) <= self.sim.army.defend_radius for p in homes)
+        allied = [u for u in bot.all_units if u.alliance == ALLY]
+        ally_homes = [
+            (u.position.x, u.position.y)
+            for u in allied
+            if u.is_structure and u.type_id.name in TOWNHALL_NAMES
         ]
-        if near:
-            target = Point2(
-                (
-                    sum(e.position.x for e in near) / len(near),
-                    sum(e.position.y for e in near) / len(near),
-                )
+        ally_out = [
+            Seen((u.position.x, u.position.y), self._value(bot, u.type_id))
+            for u in allied
+            if not u.is_structure
+            and u.type_id.name not in copilot.non_army | copilot.enemy_non_army
+            and all(u.position.distance_to(Point2(h)) > ALLY_OUT for h in ally_homes)
+        ]
+        ally_army = center_of(ally_out) if len(ally_out) >= 3 else None
+        known = [
+            (s.position.x, s.position.y)
+            for s in bot.enemy_structures
+            if s.type_id.name in TOWNHALL_NAMES
+        ]
+        targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
+        rally = self._rally(bot)
+        plan = self.brain.decide(
+            t,
+            ours,
+            enemies,
+            [(h.position.x, h.position.y) for h in bot.townhalls],
+            (rally.x, rally.y),
+            targets,
+            ally_homes,
+            ally_army,
+        )
+        r = self.results
+        r.attacks, r.retreats, r.defends = (
+            self.brain.attacks,
+            self.brain.retreats,
+            self.brain.defends,
+        )
+        if not plan.kind or plan.target is None:
+            return False
+        spot = Point2(plan.target)
+        if plan.everyone:
+            tags = [u.tag for u in army]
+        else:  # only the idle ones, and in the gather phase only those away from the rally
+            far = 8.0 if plan.phase == "gather" else 0.0
+            tags = [
+                u.tag
+                for u, s in zip(army, ours, strict=True)
+                if s.idle and u.distance_to(spot) > far
+            ]
+        if not tags:
+            return False
+        ability = AbilityId.ATTACK_ATTACK if plan.kind == "attack" else AbilityId.MOVE_MOVE
+        await self.hands.order(tags, ability, spot)
+        r.army_orders += 1
+        if plan.everyone:
+            bot.telemetry.emit(
+                "sim_army",
+                t=round(t, 1),
+                phase=plan.phase,
+                reason=plan.reason,
+                target=plan.target,
+                units=len(tags),
             )
-            await self.hands.order([u.tag for u in army], AbilityId.ATTACK_ATTACK, target)
-        else:
-            idle = [u for u in army if not raw_orders(u)]
-            spot = self._rally(bot)
-            idle = [u for u in idle if u.distance_to(spot) > 8]
-            if not idle:
-                return False
-            await self.hands.order([u.tag for u in idle], AbilityId.ATTACK_ATTACK, spot)
-        self.results.army_orders += 1
         return True
+
+    def _note_state(self, bot: CopilotBot, ours: list[Seen], enemies: list[Seen]) -> None:
+        r = self.results
+        supply = float(bot.supply_army)
+        r.army_supply_peak = max(r.army_supply_peak, supply)
+        r.end = {
+            "t": round(bot.time, 1),
+            "army_value": round(sum(u.value for u in ours)),
+            "army_supply": supply,
+            "workers": float(bot.supply_workers),
+            "bases": float(bot.townhalls.ready.amount),
+            "enemy_army_value_seen": round(sum(e.value for e in enemies)),
+        }
+        score = getattr(bot.state, "score", None)
+        if score is not None:  # the game's own count: what we killed and what we lost
+            r.end["killed_value"] = float(score.killed_value_units + score.killed_value_structures)
+            r.end["lost_army_value"] = float(score.lost_minerals_army + score.lost_vespene_army)
 
     def _rally(self, bot: CopilotBot) -> Point2:
         if self._rally_spot is None:
@@ -705,6 +816,16 @@ class SimPlayer:
             self._totals(self._t)
             r.notes.append(f"the game ended at {self._t:.0f} s, before the {self.end_s:.0f} s end")
         return {"scenario": "simtest", "ok": error is None, "error": error, **asdict(r)}
+
+
+ALLY = 2  # Unit.alliance
+ALLY_OUT = 25.0  # the ally's army this far from its bases: out (we attack with it)
+
+
+def center_of(units: list[Seen]) -> tuple[float, float] | None:
+    from scenarios.sim_army import center
+
+    return center(units)
 
 
 # ---------------------------------------------------------------- running it

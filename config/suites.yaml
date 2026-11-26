@@ -176,3 +176,56 @@ realtime:
         covers: [autotest, realtime]
       - rt-zerg: autotest --race zerg --vs terran
         covers: [autotest, realtime]
+
+value:
+  about: "the copilot's value (Steven, 2026-11-25): one seeded player vs Medium, 1v1 and 2v2, copilot on and off (--assist all=off); the outcome counts, not marks; python -m scenarios.value FOLDER"
+  strict: false
+  streams:
+    - - v-t-1v1-on-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1
+        covers: [simtest]
+      - v-t-2v2-on-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1
+        covers: [simtest]
+      - v-t-1v1-on-s2: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 2
+        covers: [simtest]
+      - v-t-2v2-on-s2: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 2
+        covers: [simtest]
+      - v-p-1v1-on-s1: simtest --race protoss --vs terran --difficulty Medium --map Simple96 --minutes 10 --seed 1
+        covers: [simtest]
+      - v-p-2v2-on-s1: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 1
+        covers: [simtest]
+      - v-p-1v1-on-s2: simtest --race protoss --vs terran --difficulty Medium --map Simple96 --minutes 10 --seed 2
+        covers: [simtest]
+      - v-p-2v2-on-s2: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 2
+        covers: [simtest]
+      - v-z-1v1-on-s1: simtest --race zerg --vs protoss --difficulty Medium --map Simple96 --minutes 10 --seed 1
+        covers: [simtest]
+      - v-z-2v2-on-s1: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 1
+        covers: [simtest]
+      - v-z-1v1-on-s2: simtest --race zerg --vs protoss --difficulty Medium --map Simple96 --minutes 10 --seed 2
+        covers: [simtest]
+      - v-z-2v2-on-s2: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 2
+        covers: [simtest]
+    - - v-t-1v1-off-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1 --assist all=off
+        covers: [simtest]
+      - v-t-2v2-off-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1 --assist all=off
+        covers: [simtest]
+      - v-t-1v1-off-s2: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 2 --assist all=off
+        covers: [simtest]
+      - v-t-2v2-off-s2: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 2 --assist all=off
+        covers: [simtest]
+      - v-p-1v1-off-s1: simtest --race protoss --vs terran --difficulty Medium --map Simple96 --minutes 10 --seed 1 --assist all=off
+        covers: [simtest]
+      - v-p-2v2-off-s1: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 1 --assist all=off
+        covers: [simtest]
+      - v-p-1v1-off-s2: simtest --race protoss --vs terran --difficulty Medium --map Simple96 --minutes 10 --seed 2 --assist all=off
+        covers: [simtest]
+      - v-p-2v2-off-s2: simtest --race protoss --mode 2v2 --ally terran:Medium --vs zerg,protoss --difficulty Medium --seed 2 --assist all=off
+        covers: [simtest]
+      - v-z-1v1-off-s1: simtest --race zerg --vs protoss --difficulty Medium --map Simple96 --minutes 10 --seed 1 --assist all=off
+        covers: [simtest]
+      - v-z-2v2-off-s1: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 1 --assist all=off
+        covers: [simtest]
+      - v-z-1v1-off-s2: simtest --race zerg --vs protoss --difficulty Medium --map Simple96 --minutes 10 --seed 2 --assist all=off
+        covers: [simtest]
+      - v-z-2v2-off-s2: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 2 --assist all=off
+        covers: [simtest]
