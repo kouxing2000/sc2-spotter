@@ -316,13 +316,15 @@ def _mean(games: list[Game], key: str) -> float | None:
 
 
 def macro_table(games: list[Game]) -> dict[str, dict[str, dict[str, Any]]]:
-    """group ("terran", ..., "all") -> metric -> {on, off, verdict, games}."""
+    """group ("terran 1v1", ..., "all 2v2") -> metric -> {on, off, verdict, games}. By mode:
+    a 2v2 base the enemy razes leaves its workers idle and none at 8:00, which a mean over 1v1
+    and 2v2 together read as the copilot's (the first run, 2026-11-25)."""
     groups: dict[str, list[Game]] = {}
     for g in games:
-        groups.setdefault(g.race, []).append(g)
-    groups["all"] = list(games)
+        groups.setdefault(f"{g.race} {g.mode}", []).append(g)
+        groups.setdefault(f"all {g.mode}", []).append(g)
     out: dict[str, dict[str, dict[str, Any]]] = {}
-    for group, rows in groups.items():
+    for group, rows in sorted(groups.items()):
         on = [g for g in rows if g.copilot == "on"]
         off = [g for g in rows if g.copilot == "off"]
         out[group] = {}
@@ -363,36 +365,46 @@ def _num(value: float | None) -> str:
 def text(report: Report, folder: str = "") -> str:
     games, table = report.games, macro_table(report.games)
     lines = [f"The copilot's value: on vs off, the same seeded player and seeds ({folder})", ""]
-    lines.append("macro, per race (means; seconds and counts per 10 game minutes)")
+    lines.append("macro, per race and mode (means; seconds and counts per 10 game minutes)")
+    modes = sorted({g.mode for g in games})
+    head = "".join(f" {mode + ': on':>10} {'off':>7} {'copilot':>7}" for mode in modes)
     for race in ("terran", "protoss", "zerg"):
-        if race not in table:
+        groups = [f"{race} {mode}" for mode in modes]
+        if not any(group in table for group in groups):
             continue
-        on = sorted(f"{g.mode} s{g.seed}" for g in games if g.race == race and g.copilot == "on")
-        lines.append(f"{race} ({len(on)} games a side: {', '.join(on)})")
-        lines.append(f"  {'':46} {'on':>8} {'off':>8}  copilot")
+        seeds = sorted({f"s{g.seed}" for g in games if g.race == race})
+        lines.append(f"{race} (seeds {', '.join(seeds)})".ljust(46) + head)
         for m in MACRO:
-            row = table[race][m.key]
-            lines.append(
-                f"  {m.label:46} {_num(row['on']):>8} {_num(row['off']):>8}  {row['verdict']}"
-            )
-    lines += ["", "macro, every race: one line a metric"]
+            line = f"  {m.label:44}"
+            for group in groups:
+                got: dict[str, Any] = table.get(group, {}).get(m.key) or {}
+                line += f" {_num(got.get('on')):>10} {_num(got.get('off')):>7}"
+                line += f" {got.get('verdict', ''):>7}"
+            lines.append(line)
+    lines += [
+        "",
+        "macro, every race: one line a metric (each mode: the mean of every race's games)",
+    ]
     for m in MACRO:
-        if m.key not in table.get("all", {}):
-            continue
-        row = table["all"][m.key]
-        races = [r for r in ("terran", "protoss", "zerg") if r in table]
-        votes = [table[r][m.key]["verdict"] for r in races]
-        count = ", ".join(
-            f"{v} in {votes.count(v)}" for v in ("better", "worse", "same") if v in votes
-        )
-        word = row["verdict"] if row["verdict"] != "-" else "not judged"
-        extra = ""
-        if m.key == "player_actions" and row["on"] is not None and row["off"] is not None:
-            extra = f"; saved {row['off'] - row['on']:.0f} a 10 minutes"
-        lines.append(
-            f"  {m.label}: copilot {word} (on {_num(row['on'])}, off {_num(row['off'])}"
-            f"{extra}; races: {count or '-'})"
-        )
+        parts = []
+        for mode in modes:
+            if m.key not in table.get(f"all {mode}", {}):
+                continue
+            row = table[f"all {mode}"][m.key]
+            races = [r for r in ("terran", "protoss", "zerg") if f"{r} {mode}" in table]
+            votes = [table[f"{r} {mode}"][m.key]["verdict"] for r in races]
+            count = ", ".join(
+                f"{v} in {votes.count(v)}" for v in ("better", "worse", "same") if v in votes
+            )
+            word = row["verdict"] if row["verdict"] != "-" else "not judged"
+            extra = ""
+            if m.key == "player_actions" and row["on"] is not None and row["off"] is not None:
+                extra = f", saved {row['off'] - row['on']:.0f}"
+            parts.append(
+                f"{mode} {word} (on {_num(row['on'])}, off {_num(row['off'])}{extra}; "
+                f"races: {count or '-'})"
+            )
+        lines.append(f"  {m.label}: copilot " + "; ".join(parts))
     lines += ["", "micro (the behavior on vs off, the same trials)"]
     if not report.micro:
         lines.append("  (no micro items in this run)")

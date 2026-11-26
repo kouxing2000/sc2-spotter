@@ -598,7 +598,9 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     player.hands = SimpleNamespace(race="terran", worker=None)  # type: ignore[assignment]
     hall = SimpleNamespace(orders=[], is_flying=False)
     ready = type("Ready", (list,), {"amount": 1})([hall])
+    copilot = SimpleNamespace(behaviors={}, last_snapshot=None)  # no auto_worker: 16 a base
     bot: Any = SimpleNamespace(
+        copilot=copilot,
         minerals=100,
         supply_left=4,
         supply_workers=12,
@@ -631,3 +633,12 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     bot.minerals = 20  # no money for a worker: not auto_worker's idle time
     player._tally(bot, obs(190.0))
     assert r.worker_idle_production_s == 12.0 and r.imbalance_s == 12.0
+    # auto_worker's own target is the yardstick when there is one: 12 of 12 is enough
+    bot.minerals = 100
+    worker = SimpleNamespace(target=lambda snap: 12, worker_count=lambda snap: 12)
+    copilot.behaviors, copilot.last_snapshot = {"auto_worker": worker}, object()
+    player._tally(bot, obs(200.0))
+    assert r.worker_idle_production_s == 12.0
+    worker.target = lambda snap: 14  # short of it: idle again
+    player._tally(bot, obs(205.0))
+    assert r.worker_idle_production_s == 17.0

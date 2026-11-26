@@ -73,7 +73,7 @@ def test_the_report_puts_the_copilots_jobs_on_next_to_off(
     (tmp_path / "summary.json").write_text(json.dumps({"items": items}), encoding="utf-8")
     assert value.main([str(tmp_path)]) == 0
     data = json.loads((tmp_path / "value.json").read_text(encoding="utf-8"))
-    terran = data["macro"]["terran"]
+    terran = data["macro"]["terran 1v1"]
     assert terran["supply_blocked_s"] == {
         "on": 15.0,
         "off": 110.0,
@@ -105,8 +105,9 @@ def test_the_report_puts_the_copilots_jobs_on_next_to_off(
     assert (result["on"]["wins"], result["off"]["losses"]) == (1, 1)
     assert data["missing"] == ["v-z-1v1-on-s1"]
     out = capsys.readouterr().out
-    assert "supply blocked (s): copilot better (on 15, off 110" in out
-    assert "saved 100 a 10 minutes" in out
+    assert "supply blocked (s): copilot 1v1 better (on 15, off 110" in out
+    assert ", saved 100;" in out
+    assert set(data["macro"]) == {"terran 1v1", "all 1v1"}  # by mode
     assert "NOT the measure" in out.splitlines()[-4]
     assert (tmp_path / "value.txt").is_file()
 

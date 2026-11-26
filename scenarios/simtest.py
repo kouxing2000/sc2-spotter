@@ -33,10 +33,10 @@ Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` tr
 detector's name; the summary lists them with their game times, the run index counts them.
 The tally (the value report's macro numbers, scenarios/value.py; 2026-11-25), every step, the
 same whoever does the job: worker production idle (a townhall free, Zerg: a larva, while
-workers are short, with supply and 50 minerals), army production idle (the player's), workers
-without orders, a base IMBALANCE over its ideal while another is IMBALANCE under, something
-that waits on gas (the coach's gas_wait: the minerals would pay, the gas would not), and the
-workers at WORKERS_AT.
+workers are short of auto_worker's own target, with supply and 50 minerals), army production
+idle (the player's), workers without orders, a base IMBALANCE over its ideal while another is
+IMBALANCE under, something that waits on gas (the coach's gas_wait: the minerals would pay,
+the gas would not), and the workers at WORKERS_AT.
 Passing: the game runs to the end without an error. Marks are findings, not failures.
 """
 
@@ -862,9 +862,23 @@ class SimPlayer:
             idle = 1 if bot.larva else 0
         else:
             idle = sum(1 for h in bot.townhalls.ready if not raw_orders(h) and not h.is_flying)
-        if not idle or self._worker_count(bot) >= self._worker_target(bot):
+        if not idle or self._workers_enough(bot):
             return 0
         return idle
+
+    def _workers_enough(self, bot: CopilotBot) -> bool:
+        """The tally's yardstick: auto_worker's own target, on and off alike (the job as the
+        copilot does it: drying bases at their need, gas by auto_gas's plan). The player's
+        target (16 a base, 3 a gas) measured the copilot against a target it stops below by
+        design, and the off arm, which trains to it, at about 0 (the first value run,
+        2026-11-25). The player's count where the race's auto_worker has none (Zerg)."""
+        worker = bot.copilot.behaviors.get("auto_worker")
+        snap = bot.copilot.last_snapshot
+        target, count = getattr(worker, "target", None), getattr(worker, "worker_count", None)
+        if snap is None or not callable(target):
+            return self._worker_count(bot) >= self._worker_target(bot)
+        have = count(snap) if callable(count) else self._worker_count(bot)
+        return bool(have >= target(snap))
 
     def _observe(self, bot: CopilotBot, snap: Any, said: list[tuple[str, str]]) -> Observation:
         copilot, coach = bot.copilot, bot.copilot.coach
