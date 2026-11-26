@@ -182,6 +182,7 @@ def snapshot(
     enemy_defense: Iterable[UnitView] = (),
     enemy_unseen: Iterable[int] = (),
     supply_workers: float = 0,
+    income_vespene: float = 0,  # gas a minute (the score's collection rate)
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
@@ -223,6 +224,7 @@ def snapshot(
         enemy_defense=tuple(enemy_defense),
         enemy_unseen=frozenset(enemy_unseen),
         supply_workers=supply_workers,
+        income_vespene=income_vespene,
     )
 
 
@@ -304,6 +306,7 @@ class Game:
         self.chat: list[str] = []
         self.minerals = 0
         self.vespene = 0
+        self.income_vespene = 0.0  # gas a minute (0: the tests' no number)
         self.supply: tuple[float, float] = (0, 0)
         self.supply_workers: float = 0  # SC2's worker supply (0: the tests' no number)
         self.enemy_unseen: set[int] = set()  # enemies on a spot out of our vision
@@ -352,6 +355,7 @@ class Game:
             chat=self.chat,
             minerals=self.minerals,
             vespene=self.vespene,
+            income_vespene=self.income_vespene,
             supply=self.supply,
             supply_workers=self.supply_workers,
             mineral_fields=self.mineral_fields,

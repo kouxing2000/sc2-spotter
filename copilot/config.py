@@ -467,6 +467,16 @@ class AutoGasConfig(MacroBehaviorConfig):
     margin: int = Field(default=50, ge=0)
     # the build's steps by supply: supply grows at the rate of the last minute, at least this
     min_supply_rate: float = Field(default=0.1, ge=0.0)
+    # The spending (value runs 2026-11-25: on, the copilot waited on gas longer than the
+    # player alone; deviation 176): gas spent a second, measured from the game's income less
+    # what the bank grew, over spend_window_s (and its last 30 s, for a burst). One less only
+    # if the bank still lasts keep_s at that pace with one fewer; one more as soon as it would
+    # not last window_s with what is on gas now, or something waited waiting_share of the
+    # last short_watch_s. After one more, none less for up_hold_s.
+    spend_window_s: float = Field(default=90.0, gt=0.0)
+    keep_s: float = Field(default=180.0, ge=0.0)
+    short_watch_s: float = Field(default=10.0, gt=0.0)
+    up_hold_s: float = Field(default=60.0, ge=0.0)
 
 
 class AutoCancelConfig(MacroBehaviorConfig):
