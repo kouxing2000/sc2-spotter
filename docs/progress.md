@@ -4306,7 +4306,12 @@ Steven："我觉得最近我们一整天所做的所有事情，你能不能帮�
   - 读到的命令不变。
 - 例外只有一个：`auto_supply.urgent_hold`。存钱的事件不说是不是紧急的，所以找不到哪一局 lean 一定用到它；它有单测（`tests/test_urgent_hold.py`），来的时候 Phase 1 用 simtest 验过（f9aa72a）。要真的覆盖，得在事件里记下“紧急”，再给它一个场景或者挑一局 simtest 来检查。
 
-**检查**：ruff、mypy 通过；pytest 全量（输出不过滤）见下。
+**检查**
+- ruff、mypy 通过；pytest 全量 1384 个（输出不过滤），62 秒，全部通过。
+- 真跑了一次：`copilot integrate claude/stoic-chebyshev-eaf614 --suite none`（这个分支合进 try-all 试，不 apply），131 秒，全部 ok：
+  - 合并 1.1 秒，ruff 0.6 秒，mypy 66.2 秒（副本里没有 mypy 的缓存），pytest 61.9 秒（1384 个，rootdir 是 `%TEMP%\sc2-integrate-…`）；
+  - 副本删掉了，测过的树 `abb56bb1…`。
+  - 另外查了：在另一个 worktree 里用这个 venv 的 `python -c "import copilot"`，导入的是那个 worktree 的 `copilot` 和 `scenarios`。
 
 **还没做的**
-- `copilot integrate` 没有跑过真的游戏套件，只在这个仓库上用 `--suite none` 跑了一次（见下）。
+- `copilot integrate` 还没跑过带游戏的套件，也还没真的 `--apply` 过（这个分支不在 try-all 上）。
