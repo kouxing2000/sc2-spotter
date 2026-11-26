@@ -83,7 +83,10 @@ class Report:
 
     @property
     def ok(self) -> bool:
-        return all(s.result in ("ok", "skipped") for s in self.steps)
+        """Every step passed. A worktree left behind (cleanup "left": --keep, or one Windows
+        would not let go of) is no failed check: `integrate --keep` returned 1 with every
+        check green (runs/integrate-20261126-002001). A conflict fails by its own step."""
+        return all(s.result in ("ok", "skipped", "left") for s in self.steps)
 
 
 class GitError(RuntimeError):

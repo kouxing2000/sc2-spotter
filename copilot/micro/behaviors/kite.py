@@ -20,7 +20,9 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            `force_ratio` times the health we have near us.
   done     no enemy near, or one that cannot be kited (it out-ranges or outruns us), or beyond
            the leash with nothing in range, or none near that we can shoot
-  targets  only enemies we can shoot: not burrowed, and on a spot we have vision of
+  targets  only enemies we can shoot: not burrowed, not invulnerable (UnitView.invulnerable:
+           a stasis ward, the Nexus's; and one the game refused as a target, CantTarget*,
+           for `refused_target_s`), and on a spot we have vision of
            (`snap.enemy_unseen`). A roach shooting down from high ground we cannot see is in
            the observation, but SC2 does not carry out an attack ordered on it (it turns it
            into an attack on a point, with no echo: simtest 2026-11-24, deviation 104). It
@@ -73,6 +75,8 @@ class Kite(BehaviorBase):
         self.anchor: dict[int, tuple[Point, int]] = {}  # unit -> (where its lease began, start)
         self._observed = -1
         self._last_loop: int | None = None
+        self.refused: dict[int, int] = {}  # enemy -> loop: refused as a target until then
+        self.refused_loops = seconds_to_loops(cfg.refused_target_s)
 
     # ------------------------------------------------------------ what the enemy can do
 
@@ -186,10 +190,22 @@ class Kite(BehaviorBase):
 
     # ------------------------------------------------------------ helpers
 
-    @staticmethod
-    def targetable(e: UnitView, snap: Snapshot) -> bool:
-        """An enemy an attack can be ordered on: not burrowed, its spot in our vision."""
-        return not e.is_burrowed and e.tag not in snap.enemy_unseen
+    def targetable(self, e: UnitView, snap: Snapshot) -> bool:
+        """An enemy an attack can be ordered on: not burrowed, not invulnerable (a stasis or
+        Nexus buff: CantTargetInvulnerableUnits, Zerg 2v2 value run 2026-11-25), its spot in
+        our vision, and not one the game refused as a target within `refused_target_s`."""
+        return (
+            not e.is_burrowed
+            and not e.invulnerable
+            and e.tag not in snap.enemy_unseen
+            and self.refused.get(e.tag, -1) < snap.loop
+        )
+
+    def note_refused_target(self, target: int, result: str, loop: int) -> None:
+        """The game refused an attack on `target` (the pipeline's hook, CantTarget* results):
+        not targeted again for a while, whatever the reason we could not see."""
+        self.refused[target] = loop + self.refused_loops
+        self.refused = {t: until for t, until in self.refused.items() if until >= loop}
 
     def target_in_range(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
         reach = unit.ground_range + IN_RANGE_SLACK

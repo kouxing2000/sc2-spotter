@@ -109,6 +109,18 @@ def test_apply_makes_the_same_merges_here_and_the_tree_is_the_tested_one(
     assert g(repo, "rev-list", "--count", "--merges", f"{head}..HEAD") == "2"  # --no-ff
 
 
+def test_keep_leaves_the_worktree_and_still_passes(repo: Path, tmp_path: Path) -> None:
+    """--keep: cleanup is "left", and every check green is still a pass (`run` exits 0 on
+    report.ok); the 2026-11-26 run returned 1 with all of them ok."""
+    report = run(repo, tmp_path, ["a", "b"], keep=True)
+    assert report.steps[-1].name == "cleanup" and report.steps[-1].result == "left"
+    assert report.ok and Path(report.worktree).exists()
+    g(repo, "worktree", "remove", "--force", report.worktree)
+    failing = run(repo, tmp_path, ["a"], checks=FAIL, keep=True)
+    assert failing.steps[-1].result == "left" and not failing.ok  # a failed check still fails
+    g(repo, "worktree", "remove", "--force", failing.worktree)
+
+
 def test_a_conflict_stops_names_the_files_and_leaves_the_worktree(
     repo: Path, tmp_path: Path
 ) -> None:

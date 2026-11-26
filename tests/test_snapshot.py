@@ -281,14 +281,27 @@ def test_the_fast_view_is_the_reference_view() -> None:
         ],
         buff_ids=[BuffId.CARRYMINERALFIELDMINERALS.value],
     )
+    trapped = _real_unit(  # an enemy marine in a stasis ward: invulnerable (kite, 2026-11-25)
+        bot,
+        tag=4,
+        unit_type=48,
+        alliance=4,
+        pos=common_pb2.Point(x=40.0, y=40.0, z=10.0),
+        health=45.0,
+        health_max=45.0,
+        buff_ids=[BuffId.ORACLESTASISTRAPTARGET.value],
+    )
     facts: dict[int, tuple[str, bool, bool, float]] = {}
-    for real in (marine, refinery, probe):
+    for real in (marine, refinery, probe, trapped):
         for own in (True, False):
             assert _fast_view(real, own, facts) == _unit_view(real, own), (real.tag, own)
     assert facts[48] == ("MARINE", False, False, 5.0, True, 0.0) and facts[20][1:3] == (True, True)
     view = _fast_view(probe, True, facts)
     assert view.is_carrying and view.orders[0].target_tag == 2 and view.shield == 20.0
     assert _fast_view(marine, True, facts).buffs == {"STIMPACK"}
+    enemy = _fast_view(trapped, False, facts)
+    assert enemy.invulnerable and enemy.buffs == frozenset()  # enemies' buffs: only the flag
+    assert not _fast_view(marine, False, facts).invulnerable  # a stimpack is no such buff
 
 
 def test_enemies_out_of_our_vision_are_marked() -> None:

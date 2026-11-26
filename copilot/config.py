@@ -605,6 +605,10 @@ class KiteConfig(BehaviorConfig):
     # leases do not count there (four stalkers could not kite together otherwise); they still
     # count against lease.max_concurrent
     army_share: bool = False
+    # an enemy the game refused as a target (CantTargetInvulnerableUnits...) is not attacked
+    # again this long (Zerg 2v2 value run 2026-11-25; UnitView.invulnerable catches the
+    # known buffs first)
+    refused_target_s: float = Field(default=10.0, ge=0.0)
 
 
 class UnseenFireConfig(BehaviorConfig):

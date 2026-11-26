@@ -141,6 +141,7 @@ behaviors:
     force_radius: 8.0
     speed_memory_s: 10.0
     army_share: false         # not counted in lease.max_fraction (it keeps your attack going)
+    refused_target_s: 10.0    # an enemy the game refused as a target (invulnerable...): not attacked again this long
   # Steven, 2026-11-25 ("Yes, add it"): our units shot by something we cannot see (mostly from
   # high ground we have no vision of) step out of its reach, the group near them too, then stay
   # there. Kite leaves those units alone. A unit you commanded after the fire began is yours.

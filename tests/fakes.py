@@ -24,6 +24,7 @@ from copilot.snapshot import (
     NON_ARMY_TYPES,
     EffectView,
     ObservedCommand,
+    ObservedError,
     ObservedToggle,
     OpenTerrain,
     OrderView,
@@ -183,6 +184,7 @@ def snapshot(
     enemy_unseen: Iterable[int] = (),
     supply_workers: float = 0,
     income_vespene: float = 0,  # gas a minute (the score's collection rate)
+    errors: Iterable[ObservedError] = (),  # our commands the game refused
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
@@ -225,6 +227,7 @@ def snapshot(
         enemy_unseen=frozenset(enemy_unseen),
         supply_workers=supply_workers,
         income_vespene=income_vespene,
+        errors=tuple(errors),
     )
 
 
@@ -307,6 +310,7 @@ class Game:
         self.minerals = 0
         self.vespene = 0
         self.income_vespene = 0.0  # gas a minute (0: the tests' no number)
+        self.errors: list[ObservedError] = []  # refused by the game: the next step's only
         self.supply: tuple[float, float] = (0, 0)
         self.supply_workers: float = 0  # SC2's worker supply (0: the tests' no number)
         self.enemy_unseen: set[int] = set()  # enemies on a spot out of our vision
@@ -356,6 +360,7 @@ class Game:
             minerals=self.minerals,
             vespene=self.vespene,
             income_vespene=self.income_vespene,
+            errors=self.errors,
             supply=self.supply,
             supply_workers=self.supply_workers,
             mineral_fields=self.mineral_fields,
@@ -369,7 +374,7 @@ class Game:
         )
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)
-        self.chat, self.hotkeys, self.toggles = [], [], []
+        self.chat, self.hotkeys, self.toggles, self.errors = [], [], [], []
         sent = self.sink.sent[before:]
         # Unit commands echo as unit commands; autocast toggles echo as toggle actions (S3, and
         # the macro scenario: 20 sent, 20 echoed).
