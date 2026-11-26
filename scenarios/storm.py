@@ -15,6 +15,10 @@ command went out within MAX_FRAMES steps of its first observation, and on averag
 MIN_SURVIVORS of the MARINES marines lived (test audit, 2026-11-25: a trial without the effect
 used to be excused, and nothing checked that the dodge saved anyone).
 
+--compare (the value report, 2026-11-25): the trials alternate effect_dodge on, off, on, off...
+The off trials are the control: the same held marines, no dodge. The on trials are judged as
+above, and their mean survivors must beat the off trials' (`gain`, survivors saved a trial).
+
 Psionic storm needs the enemy to have researched it. The scenario turns on debug_tech_tree and
 debug_upgrade first; if no storm appears, the trial reports `no_effect` and the summary says so.
 Ravager bile needs no research.
@@ -69,15 +73,17 @@ class Trial:
     leases: int = 0
     survivors: int | None = None
     no_effect: bool = False
+    dodge_on: bool = True  # effect_dodge switched on for this trial (--compare: off trials)
     held: bool = False  # the synthetic human put the marines on hold position
     action_errors: list[str] = field(default_factory=list)
 
 
 class StormScenario:
-    def __init__(self, effect: str, trials: int) -> None:
+    def __init__(self, effect: str, trials: int, compare: bool = False) -> None:
         self.effect = effect
         self.caster_type, self.ability, self.effect_name = EFFECTS[effect]
-        self.planned = trials
+        self.plan = [True, False] * trials if compare else [True] * trials
+        self.planned = len(self.plan)
         self.trials: list[Trial] = []
         self.phase = "setup"
         self.since = 0.0
@@ -129,13 +135,18 @@ class StormScenario:
             return
         t, loop = bot.time, bot.state.game_loop
         if self.phase == "setup":
-            trial = Trial(index=len(self.trials), effect=self.effect)
+            on = self.plan[len(self.trials)]
+            trial = Trial(index=len(self.trials), effect=self.effect, dodge_on=on)
             self.trials.append(trial)
+            bot.copilot.queue_switch(BEHAVIOR, on)
             self.known_marines = {u.tag for u in bot.units(UnitTypeId.MARINE)}
             await bot.client.debug_create_unit(
                 [(UnitTypeId.MARINE, MARINES, self.center, player(bot.player_id))]
             )
-            print(f"[storm] trial {trial.index + 1}/{self.planned}: {self.effect}", flush=True)
+            state = "" if all(self.plan) else (" ON" if on else " off")
+            print(
+                f"[storm] trial {trial.index + 1}/{self.planned}: {self.effect}{state}", flush=True
+            )
             self.phase, self.since = "settle", t
             return
 
@@ -194,6 +205,7 @@ class StormScenario:
                 self.phase = "setup"
             else:
                 self.finished = True
+                bot.copilot.queue_switch(BEHAVIOR, True)
                 await bot.client.leave()
 
     def _caster(self, bot: CopilotBot) -> Unit | None:
@@ -222,10 +234,17 @@ class StormScenario:
     def results(self) -> dict[str, Any]:
         done = [t for t in self.trials if t.survivors is not None]
         with_effect = [t for t in done if not t.no_effect]
-        frames = [t.frames for t in with_effect if t.frames is not None]
-        late = [t.index + 1 for t in with_effect if t.frames is None or t.frames > MAX_FRAMES]
+        on = [t for t in with_effect if t.dodge_on]
+        off = [t for t in with_effect if not t.dodge_on]
+        frames = [t.frames for t in on if t.frames is not None]
+        late = [t.index + 1 for t in on if t.frames is None or t.frames > MAX_FRAMES]
         missing = [t.index + 1 for t in done if t.no_effect]
-        survivors = mean([t.survivors for t in with_effect if t.survivors is not None])
+        survivors = mean([t.survivors for t in on if t.survivors is not None])
+        survivors_off = mean([t.survivors for t in off if t.survivors is not None])
+        compare = not all(self.plan)
+        gain = None
+        if survivors is not None and survivors_off is not None:
+            gain = round(survivors - survivors_off, 2)
         if len(done) < self.planned:
             verdict = "FAIL (not every trial finished)"
         elif missing:
@@ -234,6 +253,8 @@ class StormScenario:
             verdict = f"FAIL (no dodge within {MAX_FRAMES} frames in trials {late})"
         elif survivors is None or survivors < MIN_SURVIVORS:
             verdict = f"FAIL (mean survivors {survivors} < {MIN_SURVIVORS} of {MARINES})"
+        elif compare and (gain is None or gain <= 0):
+            verdict = f"FAIL (effect_dodge saved no marines: {survivors} on, {survivors_off} off)"
         else:
             verdict = "PASS"
         return {
@@ -246,27 +267,36 @@ class StormScenario:
             "max_frames": MAX_FRAMES,
             "mean_survivors": survivors,
             "min_survivors": MIN_SURVIVORS,
+            "compare": compare,
+            "mean_survivors_off": survivors_off,  # --compare: effect_dodge off
+            "gain": gain,  # survivors saved a trial (on - off)
+            "marines": MARINES,
             "verdict": verdict,
             "trials": [asdict(t) for t in self.trials],
         }
 
 
-def run(cfg: Config, *, trials: int, effect: str | None = None, **_: object) -> int:
+def run(
+    cfg: Config, *, trials: int, effect: str | None = None, compare: bool = False, **_: object
+) -> int:
     effect = effect or "storm"
     cfg = with_overrides(cfg, {"game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}}})
-    scenario = StormScenario(effect, trials)
+    scenario = StormScenario(effect, trials, compare)
     outcome = run_copilot_game(
         cfg,
         realtime=False,
         run_prefix=f"scenario-{effect}",
         scenario=scenario,
-        game_time_limit=30 + 15 * trials,
+        game_time_limit=30 + 15 * scenario.planned,
     )
     results = scenario.results()
     results["game_error"] = outcome.error
     write_json(outcome.run_dir / "scenario.json", results)
     print(f"\n[storm] result ({effect})")
-    for key in ("frames", "trials_without_effect", "mean_survivors", "verdict"):
+    keys = ["frames", "trials_without_effect", "mean_survivors"]
+    if compare:
+        keys += ["mean_survivors_off", "gain"]
+    for key in [*keys, "verdict"]:
         print(f"  {key}: {results[key]}")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
     if outcome.error:

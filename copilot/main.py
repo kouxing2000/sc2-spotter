@@ -15,7 +15,8 @@ copilot builds                         list the build orders (keys for --build a
 copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
                  [--fast]              unattended games, each summary checked (copilot/autotest.py)
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
-copilot scenario storm [--effect storm|bile] [--trials N]
+copilot scenario storm [--effect storm|bile] [--trials N] [--compare]
+copilot scenario lowhp|blink [--compare]  --compare: the behavior on/off (value suite)
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
 copilot scenario drain [--race R] [--compare]   a drained main: expand line, pre-transfer
@@ -330,7 +331,7 @@ def scenario_groups() -> str:
         "regression (in a suite: copilot suite lean|nightly):",
         *(f"  {n}" for n in groups["regression"]),
         "investigate (measurements; copilot suite investigate, also every --compare variant"
-        " but kite's and banelings', and banelings --drill):",
+        " but the value suite's, and banelings --drill):",
         *(f"  {n}" for n in groups["investigate"]),
         "you play (realtime): " + ", ".join(groups["you"]),
     ]

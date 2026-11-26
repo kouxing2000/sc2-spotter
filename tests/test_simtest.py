@@ -581,3 +581,53 @@ def test_the_transfer_profiles_are_in_range() -> None:
     assert sloppy.transfer_late_s[0] >= careful.transfer_late_s[1]
     with pytest.raises(ValueError, match="transfer_batch"):
         Profile(transfer_batch=(0, 3))
+
+
+def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The value report's macro numbers (2026-11-25): seconds a job waited, whoever does it."""
+    from types import SimpleNamespace
+
+    from scenarios import simtest
+    from scenarios.simtest import SimPlayer
+
+    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
+    monkeypatch.setattr(simtest, "raw_orders", lambda unit: unit.orders)
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+    player.hands = SimpleNamespace(race="terran", worker=None)  # type: ignore[assignment]
+    hall = SimpleNamespace(orders=[], is_flying=False)
+    ready = type("Ready", (list,), {"amount": 1})([hall])
+    bot: Any = SimpleNamespace(
+        minerals=100,
+        supply_left=4,
+        supply_workers=12,
+        townhalls=SimpleNamespace(ready=ready),
+        gas_buildings=SimpleNamespace(ready=SimpleNamespace(amount=0)),
+        workers=type("W", (list,), {"amount": 12})(
+            [SimpleNamespace(orders=[]), SimpleNamespace(orders=[1])]
+        ),
+    )
+
+    def obs(t: float, **kw: Any) -> Observation:
+        return Observation(t=t, supply_left=4, supply_cap=20, minerals=100, **kw)
+
+    player._tally(bot, obs(170.0))
+    player._tally(
+        bot,
+        obs(
+            182.0,
+            idle=[("BARRACKS", "player"), ("COMMANDCENTER", "auto_worker")],
+            bases=[(22, 16), (10, 16)],
+            gas_waiting="STIMPACK",
+        ),
+    )
+    r = player.results
+    assert r.worker_idle_production_s == 12.0  # the idle CC, 12 workers of 16
+    assert r.army_idle_production_s == 12.0  # the barracks (the CC's entry is not the army's)
+    assert r.idle_worker_s == 12.0  # one of the two workers had no orders
+    assert r.imbalance_s == 12.0 and r.gas_wait_s == 12.0
+    assert r.workers_at == {"180": 12}
+    bot.minerals = 20  # no money for a worker: not auto_worker's idle time
+    player._tally(bot, obs(190.0))
+    assert r.worker_idle_production_s == 12.0 and r.imbalance_s == 12.0

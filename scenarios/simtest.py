@@ -31,6 +31,12 @@ each thing it sees (a step due, a line said, a building done), an APM cap, one t
 holds, take workers off gas, order a unit the copilot leases, ignore a remind line a while).
 Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` true with the
 detector's name; the summary lists them with their game times, the run index counts them.
+The tally (the value report's macro numbers, scenarios/value.py; 2026-11-25), every step, the
+same whoever does the job: worker production idle (a townhall free, Zerg: a larva, while
+workers are short, with supply and 50 minerals), army production idle (the player's), workers
+without orders, a base IMBALANCE over its ideal while another is IMBALANCE under, something
+that waits on gas (the coach's gas_wait: the minerals would pay, the gas would not), and the
+workers at WORKERS_AT.
 Passing: the game runs to the end without an error. Marks are findings, not failures.
 """
 
@@ -82,6 +88,8 @@ TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is 
 # coach's streak goes on (its backoff), the line said earlier in it answers it (the sloppy
 # run's 5:51 mark, 2026-11-24: the worker target flickered as you trained one)
 NEED_GRACE_S = 3.0
+IMBALANCE = 4  # the tally: a base this many over its ideal while another is this many under
+WORKERS_AT = (180.0, 300.0, 480.0)  # the tally: workers at 3:00, 5:00, 8:00
 GAS_PER_BUILDING = 3
 WORKERS_PER_BASE = 16
 MAX_WORKERS = 66
@@ -121,6 +129,13 @@ class Results:
     player_idle_banked_s: float = 0.0
     player_blocked_s: float = 0.0  # supply blocked while the player builds the supply
     workers_moved: int = 0  # by the player's transfers (idle_worker not on auto)
+    # the tally (the module's docstring): seconds, on and off alike
+    worker_idle_production_s: float = 0.0
+    army_idle_production_s: float = 0.0
+    idle_worker_s: float = 0.0  # summed over the workers
+    imbalance_s: float = 0.0
+    gas_wait_s: float = 0.0
+    workers_at: dict[str, int] = field(default_factory=dict)  # "180" -> workers then
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -164,6 +179,7 @@ class SimPlayer:
         self._rallied: set[int] = set()  # townhalls whose worker rally was set (or forgotten)
         self._fed: set[int] | None = None  # townhalls fed or not to feed (the first ones)
         self._forgot: dict[int, bool] = {}  # townhall -> its rally forgotten (the profile)
+        self._tally_t: float | None = None  # the game time the tally last counted
 
     # ------------------------------------------------------------ the game
 
@@ -810,12 +826,45 @@ class SimPlayer:
         said, self._said = self._said, []
         self._heard_now += said
         obs = self._observe(bot, snap, said)
+        self._tally(bot, obs)
         obs.said = [rule for rule, _ in said]
         overrides, self._overrides = self._overrides, []
         obs.overrides = overrides
         for name, note in self.detectors.step(obs):
             mark = bot.copilot.mark(note, snap, source="simtest", detector=name)
             self.results.marks.append({"clock": mark["clock"], "detector": name, "note": note})
+
+    def _tally(self, bot: CopilotBot, obs: Observation) -> None:
+        """The copilot's jobs as they went this step (the module's docstring)."""
+        r, t = self.results, obs.t
+        dt = t - self._tally_t if self._tally_t is not None else 0.0
+        self._tally_t = t
+        for at in WORKERS_AT:
+            if t >= at and str(int(at)) not in r.workers_at:
+                r.workers_at[str(int(at))] = int(bot.supply_workers)
+        if dt <= 0:
+            return
+        r.worker_idle_production_s += dt * self._worker_makers_idle(bot)
+        r.army_idle_production_s += dt * sum(1 for _, owner in obs.idle if owner == "player")
+        r.idle_worker_s += dt * sum(1 for w in bot.workers if not raw_orders(w))
+        over = any(a - i >= IMBALANCE for a, i in obs.bases)
+        if over and any(i - a >= IMBALANCE for a, i in obs.bases):
+            r.imbalance_s += dt
+        if obs.gas_waiting is not None:
+            r.gas_wait_s += dt
+
+    def _worker_makers_idle(self, bot: CopilotBot) -> int:
+        """Townhalls (Zerg: 1 for the larva) that could make a worker and do not, while workers
+        are short of the target, with supply and the money: auto_worker's job."""
+        if bot.minerals < 50 or bot.supply_left < 1:
+            return 0
+        if self.hands is not None and self.hands.race == "zerg":
+            idle = 1 if bot.larva else 0
+        else:
+            idle = sum(1 for h in bot.townhalls.ready if not raw_orders(h) and not h.is_flying)
+        if not idle or self._worker_count(bot) >= self._worker_target(bot):
+            return 0
+        return idle
 
     def _observe(self, bot: CopilotBot, snap: Any, said: list[tuple[str, str]]) -> Observation:
         copilot, coach = bot.copilot, bot.copilot.coach
@@ -984,6 +1033,14 @@ class SimPlayer:
         r.end_s = round(t, 1)
         r.player_idle_banked_s = round(self.detectors.player_idle_s, 1)
         r.player_blocked_s = round(self.detectors.player_blocked_s, 1)
+        for name in (
+            "worker_idle_production_s",
+            "army_idle_production_s",
+            "idle_worker_s",
+            "imbalance_s",
+            "gas_wait_s",
+        ):
+            setattr(r, name, round(getattr(r, name), 1))
         r.actions = self.hands.actions if self.hands else 0
         r.apm = round(r.actions / max(1.0, t / 60.0), 1)
 

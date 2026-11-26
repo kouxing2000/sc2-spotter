@@ -1,24 +1,39 @@
-"""The copilot's value: the same seeded simulated player with the copilot on and off (Steven,
-2026-11-25: "我觉得如果我们 2V2 加上了 Copilot 还打不过电脑，这个会很有问题啊").
+"""The copilot's value, measured on its own jobs (Steven, 2026-11-25: "我们的关键点是要测我们的
+Copilot 呀"): the same seeded simulated player and seeds with the copilot on and off, and the
+micro behaviors on and off in the same trials.
 
-`copilot suite value` plays the games (config/suites.yaml `value`: each race, 2 seeds, 1v1
-and 2v2 against Medium, copilot on and `--assist all=off`); this reads its folder and puts on
-next to off:
+`copilot suite value` plays it (config/suites.yaml `value`: each race, 2 seeds, 1v1 and 2v2
+against Medium, copilot on and `--assist all=off`; and the micro A/B scenarios); this reads its
+folder:
 
   python -m scenarios.value runs/suite-value-<time>
 
-Per game: the result (Victory, Defeat; Tie at the time limit), and how it stood at the end
-(simtest.json `end`): army value and supply, bases, workers, the value we killed and the army
-value we lost (the game's score). Per race and mode: wins / ties / losses and the means, on and
-off. Written to value.json and value.txt in the folder too.
-"""  # noqa: RUF002 (his words, with their full-width punctuation)
+Macro, per game (`v-<race>-<mode>-<on|off>-s<seed>`), from what the game already records
+(summary.json, and simtest.json's tally: scenarios/simtest.py): supply blocked, worker
+production idle (auto_worker's job) and army production idle (the player's), idle workers,
+bases out of balance, minerals banked, workers at 3:00 / 5:00 / 8:00, waiting on gas, commands
+refused, the copilot's commands and the player's (what it saved him). Seconds and counts are
+per 10 game minutes: a game won early is not better for being short. A run from before the
+tally gets the workers, idle workers and bases out of balance from its events.jsonl samples
+(every 5 s), and no production idle or gas wait. Per race: the means on and
+off; per metric: copilot better / worse / same, with the numbers.
+
+Micro (`m-<scenario>`): each scenario's own on/off numbers (scenario.json): kite (units lost,
+damage taken per matchup), banelings and storm (marines alive), lowhp and blink (the hurt unit
+lived, its damage, the group's losses; blink's off side is low_hp_retreat walking it back),
+kite_amove (cliff vs cliff_off: unseen_fire's marines lost and damage taken).
+
+The result (win / tie / loss, army value at the time limit) is a smoke line at the bottom, not
+the measure: it says more about the simulated player than about the copilot. Written to
+value.txt and value.json in the folder.
+"""
 
 from __future__ import annotations
 
 import json
 import re
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from statistics import mean
 from typing import Any
@@ -26,8 +41,38 @@ from typing import Any
 from scenarios.suite import run_folders
 
 NAME = re.compile(r"^v-(?P<race>[tpz])-(?P<mode>\dv\d)-(?P<state>on|off)-s(?P<seed>\d+)$")
+MICRO = re.compile(r"^m-(?P<name>\w+)$")
 RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
-NUMBERS = ("army_value", "army_supply", "bases", "workers", "killed_value", "lost_army_value")
+PER_S = 600.0  # seconds and counts: per 10 game minutes
+IMBALANCE = 4  # a base this many over its ideal while another is this many under (simtest's)
+SAME_SHARE = 0.05  # a difference within 5% of the larger mean: the same
+
+
+@dataclass(frozen=True)
+class Metric:
+    key: str
+    label: str
+    better: str  # "lower" / "higher" / "" (a count, not judged)
+    same: float  # an absolute difference within this: the same
+    per_time: bool = True  # per 10 game minutes
+
+
+MACRO = (
+    Metric("supply_blocked_s", "supply blocked (s)", "lower", 2.0),
+    Metric("worker_idle_production_s", "worker production idle (s, auto_worker)", "lower", 2.0),
+    Metric("army_idle_production_s", "army production idle (s, the player's)", "lower", 2.0),
+    Metric("idle_worker_s", "idle workers (worker-s)", "lower", 2.0),
+    Metric("imbalance_s", "bases out of balance (s, 4+ over / 4+ under)", "lower", 2.0),
+    Metric("mean_bank", "minerals banked (mean)", "lower", 25.0, per_time=False),
+    Metric("workers_180", "workers at 3:00", "higher", 0.5, per_time=False),
+    Metric("workers_300", "workers at 5:00", "higher", 0.5, per_time=False),
+    Metric("workers_480", "workers at 8:00", "higher", 0.5, per_time=False),
+    Metric("gas_wait_s", "waiting on gas (s)", "lower", 2.0),
+    Metric("refusals", "commands refused", "lower", 0.5),
+    Metric("copilot_commands", "the copilot's commands", "", 0.0),
+    Metric("player_actions", "the player's commands (off - on: saved)", "lower", 5.0),
+)
+BY_KEY = {m.key: m for m in MACRO}
 
 
 @dataclass
@@ -38,27 +83,130 @@ class Game:
     copilot: str  # on / off
     seed: int
     result: str
+    minutes: float
+    macro: dict[str, float | None]
     end: dict[str, float]
-    army_supply_peak: float
-    attacks: int
-    retreats: int
-    marks: int
     run: str
+
+
+@dataclass
+class MicroRow:
+    scenario: str  # "kite stalkers_lings", "banelings", ...
+    what: str
+    on: float | None
+    off: float | None
+    better: str  # "lower" / "higher"
+    verdict: str = ""
+    run: str = ""
+
+
+@dataclass
+class Report:
+    games: list[Game] = field(default_factory=list)
+    micro: list[MicroRow] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)  # items with no readable run
+
+
+def _json(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _run(log: Path) -> Path | None:
+    if not log.is_file():
+        return None
+    folders = run_folders(log.read_text(encoding="utf-8", errors="replace"))
+    return folders[-1] if folders else None
+
+
+def from_events(path: Path) -> dict[str, float]:
+    """For a run from before the tally: workers at 3:00 / 5:00 / 8:00 (the `state` samples),
+    idle workers and bases out of balance (the `bases` samples, each held until the next)."""
+    out: dict[str, float] = {}
+    last: tuple[float, int, bool] | None = None  # (t, idle workers, out of balance)
+    idle = imbalance = 0.0
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        if '"kind": "state"' not in line and '"kind": "bases"' not in line:
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        t = float(e.get("t") or 0.0)
+        if e.get("kind") == "state":
+            for at in (180, 300, 480):
+                if t >= at and f"workers_{at}" not in out:
+                    out[f"workers_{at}"] = float(e.get("worker_supply") or 0)
+            continue
+        if last is not None and t > last[0]:
+            idle += (t - last[0]) * last[1]
+            imbalance += (t - last[0]) * last[2]
+        ready = [(b[4], b[5]) for b in e.get("bases") or [] if len(b) > 5 and b[3] >= 1.0]
+        over = any(a - i >= IMBALANCE for a, i in ready)
+        under = any(i - a >= IMBALANCE for a, i in ready)
+        last = (t, int(e.get("idle") or 0), over and under)
+    if last is not None:
+        out["idle_worker_s"], out["imbalance_s"] = idle, imbalance
+    return out
+
+
+def macro_numbers(
+    sim: dict[str, Any], summary: dict[str, Any], events: dict[str, float] | None = None
+) -> dict[str, float | None]:
+    """One game's macro numbers; seconds and counts per 10 game minutes (None: not recorded).
+    `events` (from_events) stands in for the tally a run from before it lacks."""
+    seconds = float(summary.get("game_seconds") or sim.get("end_s") or 0.0)
+    ledger = summary.get("ledger") or {}
+    refused = float(ledger.get("refused") or 0) + sum(
+        float(v) for v in (ledger.get("refused_by_game") or {}).values()
+    )
+    bank = (summary.get("economy") or {}).get("mean_bank") or [None]
+    workers = sim.get("workers_at") or {}
+    raw: dict[str, Any] = {
+        "supply_blocked_s": summary.get("supply_blocked_s"),
+        "worker_idle_production_s": sim.get("worker_idle_production_s"),
+        "army_idle_production_s": sim.get("army_idle_production_s"),
+        "idle_worker_s": sim.get("idle_worker_s"),
+        "imbalance_s": sim.get("imbalance_s"),
+        "mean_bank": bank[0],
+        "workers_180": workers.get("180"),
+        "workers_300": workers.get("300"),
+        "workers_480": workers.get("480"),
+        "gas_wait_s": sim.get("gas_wait_s"),
+        "refusals": refused,
+        "copilot_commands": ledger.get("issued", 0),
+        "player_actions": sim.get("actions"),
+    }
+    for key, value in (events or {}).items():
+        if raw.get(key) is None:
+            raw[key] = value
+    out: dict[str, float | None] = {}
+    for key, value in raw.items():
+        if value is None:
+            out[key] = None
+        elif BY_KEY[key].per_time:
+            out[key] = round(float(value) * PER_S / seconds, 1) if seconds > 0 else None
+        else:
+            out[key] = float(value)
+    return out
 
 
 def read_game(name: str, log: Path) -> Game | None:
     found = NAME.match(name)
-    if found is None or not log.is_file():
+    run = _run(log) if found is not None else None
+    if found is None or run is None:
         return None
-    folders = run_folders(log.read_text(encoding="utf-8", errors="replace"))
-    if not folders:
+    sim, summary = _json(run / "simtest.json"), _json(run / "summary.json")
+    if sim is None or summary is None:
         return None
-    run = folders[-1]
-    try:
-        sim = json.loads((run / "simtest.json").read_text(encoding="utf-8"))
-        summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    seconds = float(summary.get("game_seconds") or sim.get("end_s") or 0.0)
     return Game(
         name,
         RACES[found["race"]],
@@ -66,75 +214,201 @@ def read_game(name: str, log: Path) -> Game | None:
         found["state"],
         int(found["seed"]),
         str(summary.get("result") or "?"),
+        round(seconds / 60.0, 1),
+        macro_numbers(
+            sim, summary, None if "imbalance_s" in sim else from_events(run / "events.jsonl")
+        ),
         {k: float(v) for k, v in (sim.get("end") or {}).items()},
-        float(sim.get("army_supply_peak") or 0.0),
-        int(sim.get("attacks") or 0),
-        int(sim.get("retreats") or 0),
-        len(sim.get("marks") or []),
         str(run),
     )
 
 
-def read_folder(folder: Path) -> list[Game]:
-    report = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-    games = [read_game(i["name"], Path(i["log"])) for i in report.get("items", [])]
-    return [g for g in games if g is not None]
+def _f(value: Any) -> float | None:
+    return float(value) if isinstance(value, int | float) else None
 
 
-def tally(games: list[Game]) -> dict[str, Any]:
-    """Wins, ties, losses and the means of the end numbers."""
-    out: dict[str, Any] = {
-        "games": len(games),
-        "wins": sum(g.result == "Victory" for g in games),
-        "ties": sum(g.result == "Tie" for g in games),
-        "losses": sum(g.result == "Defeat" for g in games),
-        "army_supply_peak": round(mean(g.army_supply_peak for g in games), 1) if games else 0.0,
-    }
-    for key in NUMBERS:
-        values = [g.end[key] for g in games if key in g.end]
-        out[key] = round(mean(values), 1) if values else None
-    return out
+def micro_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
+    """A micro scenario's on / off numbers (its scenario.json)."""
+    name, rows = data.get("scenario"), []
 
+    def row(scenario: str, what: str, on: Any, off: Any, better: str) -> None:
+        rows.append(MicroRow(scenario, what, _f(on), _f(off), better, run=run))
 
-def compare(games: list[Game]) -> dict[str, dict[str, Any]]:
-    """(race mode) -> {on: tally, off: tally}."""
-    out: dict[str, dict[str, Any]] = {}
-    for g in games:
-        out.setdefault(f"{g.race} {g.mode}", {})
-    for key in out:
-        race, mode = key.split()
-        for state in ("on", "off"):
-            rows = [g for g in games if g.race == race and g.mode == mode and g.copilot == state]
-            out[key][state] = tally(rows)
-    return out
-
-
-def text(games: list[Game], table: dict[str, dict[str, Any]]) -> str:
-    lines = [
-        f"{'game':18} {'result':8} {'army':>6} {'sup':>4} {'peak':>4} {'bases':>5} "
-        f"{'killed':>7} {'lost':>6} {'att':>3} {'ret':>3} {'marks':>5}"
-    ]
-    for g in sorted(games, key=lambda g: (g.race, g.mode, g.seed, g.copilot)):
-        e = g.end
-        army, supply = e.get("army_value", 0), e.get("army_supply", 0)
-        killed, lost = e.get("killed_value", 0), e.get("lost_army_value", 0)
-        lines.append(
-            f"{g.name:18} {g.result:8} {army:6.0f} {supply:4.0f} {g.army_supply_peak:4.0f} "
-            f"{e.get('bases', 0):5.0f} {killed:7.0f} {lost:6.0f} "
-            f"{g.attacks:3d} {g.retreats:3d} {g.marks:5d}"
+    if name == "kite":
+        for matchup, m in (data.get("matchups") or {}).items():
+            row(f"kite {matchup}", "units lost", m["own_lost"]["on"], m["own_lost"]["off"], "lower")
+            taken = m["damage_taken"]
+            row(f"kite {matchup}", "damage taken", taken["on"], taken["off"], "lower")
+    elif name == "banelings":
+        on, off = data.get("mean_survivors_on"), data.get("mean_survivors_off")
+        row("banelings", "marines alive (of 10)", on, off, "higher")
+    elif name == "storm" and data.get("compare"):
+        on, off = data.get("mean_survivors"), data.get("mean_survivors_off")
+        row(
+            f"{data.get('effect', 'storm')}",
+            f"marines alive (of {data.get('marines')})",
+            on,
+            off,
+            "higher",
         )
-    lines.append("")
-    head = f"{'race mode':14} {'copilot':7} {'W-T-L':7} {'army':>6} {'peak':>5} "
-    lines.append(head + f"{'killed':>7} {'lost':>6}")
-    for key, both in sorted(table.items()):
+    elif name in ("lowhp", "blink") and data.get("compare"):
+        lived, lost = data.get("victim_lived") or {}, data.get("group_lost") or {}
+        # blink_back off: low_hp_retreat walks the stalker back instead (2026-11-25)
+        name = "blink (off: walks)" if name == "blink" else name
+        row(name, "hurt unit lived (share)", lived.get("on"), lived.get("off"), "higher")
+        row(name, f"group lost (of {data.get('group')})", lost.get("on"), lost.get("off"), "lower")
+        damage = data.get("victim_damage") or {}
+        if damage:
+            row(name, "hurt unit's damage taken", damage.get("on"), damage.get("off"), "lower")
+    elif name == "kite_amove":
+        variants = data.get("variants") or {}
+        on, off = variants.get("cliff") or {}, variants.get("cliff_off") or {}
+        if on and off:
+            row(
+                "unseen_fire (cliff)",
+                "marines lost",
+                on.get("own_lost"),
+                off.get("own_lost"),
+                "lower",
+            )
+            taken_on, taken_off = on.get("damage_taken"), off.get("damage_taken")
+            row("unseen_fire (cliff)", "damage taken", taken_on, taken_off, "lower")
+    for r in rows:
+        r.verdict = judge(r.on, r.off, r.better, 0.0)
+    return rows
+
+
+def read_folder(folder: Path) -> Report:
+    summary = _json(folder / "summary.json") or {}
+    report = Report()
+    for item in summary.get("items", []):
+        name, log = str(item.get("name")), Path(str(item.get("log")))
+        if NAME.match(name):
+            game = read_game(name, log)
+            if game is None:
+                report.missing.append(name)
+            else:
+                report.games.append(game)
+        elif MICRO.match(name):
+            run = _run(log)
+            data = _json(run / "scenario.json") if run is not None else None
+            if data is None:
+                report.missing.append(name)
+            else:
+                report.micro += micro_rows(data, str(run))
+    return report
+
+
+def judge(on: float | None, off: float | None, better: str, same: float) -> str:
+    """copilot better / worse / same (a difference within `same` or SAME_SHARE of the larger:
+    the same); "-" with a side missing or nothing to judge."""
+    if on is None or off is None or not better:
+        return "-"
+    if abs(on - off) <= max(same, SAME_SHARE * max(abs(on), abs(off))):
+        return "same"
+    lower = on < off
+    return "better" if lower == (better == "lower") else "worse"
+
+
+def _mean(games: list[Game], key: str) -> float | None:
+    values = [g.macro[key] for g in games if g.macro.get(key) is not None]
+    return round(mean(v for v in values if v is not None), 1) if values else None
+
+
+def macro_table(games: list[Game]) -> dict[str, dict[str, dict[str, Any]]]:
+    """group ("terran", ..., "all") -> metric -> {on, off, verdict, games}."""
+    groups: dict[str, list[Game]] = {}
+    for g in games:
+        groups.setdefault(g.race, []).append(g)
+    groups["all"] = list(games)
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for group, rows in groups.items():
+        on = [g for g in rows if g.copilot == "on"]
+        off = [g for g in rows if g.copilot == "off"]
+        out[group] = {}
+        for m in MACRO:
+            a, b = _mean(on, m.key), _mean(off, m.key)
+            out[group][m.key] = {
+                "on": a,
+                "off": b,
+                "verdict": judge(a, b, m.better, m.same),
+                "games": [len(on), len(off)],
+            }
+    return out
+
+
+def result_table(games: list[Game]) -> dict[str, dict[str, Any]]:
+    """(race mode) -> {on, off}: wins / ties / losses and the mean army value at the end."""
+    out: dict[str, dict[str, Any]] = {}
+    for key in sorted({f"{g.race} {g.mode}" for g in games}):
+        race, mode = key.split()
+        out[key] = {}
+        for state in ("on", "off"):
+            rows = [g for g in games if (g.race, g.mode, g.copilot) == (race, mode, state)]
+            army = [g.end["army_value"] for g in rows if "army_value" in g.end]
+            out[key][state] = {
+                "games": len(rows),
+                "wins": sum(g.result == "Victory" for g in rows),
+                "ties": sum(g.result == "Tie" for g in rows),
+                "losses": sum(g.result == "Defeat" for g in rows),
+                "army_value": round(mean(army)) if army else None,
+            }
+    return out
+
+
+def _num(value: float | None) -> str:
+    return "-" if value is None else f"{value:g}"
+
+
+def text(report: Report, folder: str = "") -> str:
+    games, table = report.games, macro_table(report.games)
+    lines = [f"The copilot's value: on vs off, the same seeded player and seeds ({folder})", ""]
+    lines.append("macro, per race (means; seconds and counts per 10 game minutes)")
+    for race in ("terran", "protoss", "zerg"):
+        if race not in table:
+            continue
+        on = sorted(f"{g.mode} s{g.seed}" for g in games if g.race == race and g.copilot == "on")
+        lines.append(f"{race} ({len(on)} games a side: {', '.join(on)})")
+        lines.append(f"  {'':46} {'on':>8} {'off':>8}  copilot")
+        for m in MACRO:
+            row = table[race][m.key]
+            lines.append(
+                f"  {m.label:46} {_num(row['on']):>8} {_num(row['off']):>8}  {row['verdict']}"
+            )
+    lines += ["", "macro, every race: one line a metric"]
+    for m in MACRO:
+        if m.key not in table.get("all", {}):
+            continue
+        row = table["all"][m.key]
+        races = [r for r in ("terran", "protoss", "zerg") if r in table]
+        votes = [table[r][m.key]["verdict"] for r in races]
+        count = ", ".join(
+            f"{v} in {votes.count(v)}" for v in ("better", "worse", "same") if v in votes
+        )
+        word = row["verdict"] if row["verdict"] != "-" else "not judged"
+        extra = ""
+        if m.key == "player_actions" and row["on"] is not None and row["off"] is not None:
+            extra = f"; saved {row['off'] - row['on']:.0f} a 10 minutes"
+        lines.append(
+            f"  {m.label}: copilot {word} (on {_num(row['on'])}, off {_num(row['off'])}"
+            f"{extra}; races: {count or '-'})"
+        )
+    lines += ["", "micro (the behavior on vs off, the same trials)"]
+    if not report.micro:
+        lines.append("  (no micro items in this run)")
+    for r in report.micro:
+        lines.append(
+            f"  {r.scenario:24} {r.what:26} on {_num(r.on):>6}  off {_num(r.off):>6}  {r.verdict}"
+        )
+    lines += ["", "result (a smoke line, NOT the measure: W-T-L and army value at the end)"]
+    for key, both in result_table(games).items():
+        cells = []
         for state in ("on", "off"):
             t = both[state]
-            wtl = f"{t['wins']}-{t['ties']}-{t['losses']}"
-            army, peak = t["army_value"] or 0, t["army_supply_peak"]
-            killed, lost = t["killed_value"] or 0, t["lost_army_value"] or 0
-            lines.append(
-                f"{key:14} {state:7} {wtl:7} {army:6.0f} {peak:5.0f} {killed:7.0f} {lost:6.0f}"
-            )
+            cells.append(f"{state} {t['wins']}-{t['ties']}-{t['losses']} {_num(t['army_value'])}")
+        lines.append(f"  {key:12} " + "   ".join(cells))
+    if report.missing:
+        lines += ["", f"no readable run for: {', '.join(report.missing)}"]
     return "\n".join(lines)
 
 
@@ -144,14 +418,19 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: python -m scenarios.value runs/suite-value-<time>", file=sys.stderr)
         return 2
     folder = Path(args[0])
-    games = read_folder(folder)
-    table = compare(games)
-    out = text(games, table)
+    report = read_folder(folder)
+    out = text(report, str(folder))
     print(out)
     (folder / "value.txt").write_text(out + "\n", encoding="utf-8")
-    data = {"games": [asdict(g) for g in games], "compare": table}
+    data = {
+        "macro": macro_table(report.games),
+        "micro": [asdict(r) for r in report.micro],
+        "result": result_table(report.games),
+        "games": [asdict(g) for g in report.games],
+        "missing": report.missing,
+    }
     (folder / "value.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
-    return 0 if games else 1
+    return 0 if report.games or report.micro else 1
 
 
 if __name__ == "__main__":
