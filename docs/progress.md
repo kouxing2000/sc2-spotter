@@ -4275,3 +4275,38 @@ Steven："现在我们会把新造出来的兵自动编队到 group 1，我在�
 - 3v3、4v4：Melee 包里没有 6、8 个出生点的图（Flat64、Flat96、Flat128 都是 4 个）。可以在 Flat128 的 `Objects` 里加出生点和每个基地的矿（AI 要采矿），也可以用别的地图；都还没试。
 - 用编辑器打开生成的图，编辑器会按 `Triggers` 文件重新生成脚本，同盟设置就没了。游戏只跑 `MapScript.galaxy`，所以不影响玩。
 - 副驾这边要改的地方（runner 的玩家列表、配置里的盟友和对手、`Snapshot` 的盟友、`enemy_start_locations[0]` 等），见上面 Phase 1 的 S8 一节。
+
+## agent harness 第 2、4 条：`copilot integrate` 和精简套件的覆盖检查（2026-11-25，神族会话）
+
+Steven："我觉得最近我们一整天所做的所有事情，你能不能帮我总结一下，哪些东西可以沉淀成我们的 agent harness 啊"。主会话写了 `docs/agent-harness.md`，Steven 选了 "Do 1, 2, 4, 6"；第 1 条（`docs/progress.md merge=union`）主会话做了，第 6 条主会话在做，第 2、4 条是这里的。基础是 `try-all` 51c4dca（fast-forward）。
+
+**第 2 条：`copilot integrate BRANCH [BRANCH ...] [--base try-all] [--suite lean|nightly|none] [--only ITEMS] [--apply] [--keep]`**（`scenarios/integrate.py`；`copilot/main.py` 只加了参数和一个分支）
+- 在仓库外建临时副本 `%TEMP%\sc2-integrate-<时间>`（`git worktree add --detach`，从 `--base`），按顺序 `--no-ff` 合并（“Merge <分支> into <base>”）。冲突就停下，列出文件，副本留着。
+- 副本里跑 ruff、mypy、pytest（`-rfE`），每个的完整输出一个日志，不过滤；然后 `copilot suite lean`（或 nightly，或 `--only` 的几项；`--suite none` 不跑），套件的表和各项日志也复制出来。日志在 `runs\integrate-<时间>\`，还有 `summary.txt`、`summary.json`。
+- 打印表（步骤、结果、时间、日志）和测过的树的哈希。
+- `--apply`：所有步骤都过了才做。这里要在 `--base` 上、没有改动，否则拒绝。先记下 HEAD，做同样的合并，再比树；合并冲突或树不一样，就 `reset --hard` 回记下的 HEAD（只撤回这条命令的提交），说清楚。
+- 最后 `git worktree remove --force`。删不掉（Windows 占着文件）就报告，不算失败；`--keep` 留着。
+- 不 push，`--base` 是 master 或 main 时拒绝。
+- 放在 `scenarios/`：静态检查不许 `copilot/` 里用 subprocess。检查用这个项目的 Python 在副本里跑（`python -m` 把副本放在 `sys.path` 最前面，先于这里的 editable 安装），所以不用为每次合并建一个 venv；分支加了新依赖的话要先 `uv sync`。
+- 单测 `tests/test_integrate.py` 9 个，都在 tmp_path 里的一次性 git 仓库上，检查用几条小 Python 命令，不跑游戏：
+  - 干净的合并（副本删掉、这里不变、日志是完整输出）；`--apply`（两个 `--no-ff` 合并提交、树一样、`merge=union` 两边都在）；
+  - 冲突（停下、列出文件、副本留着、不 apply）；检查失败不 apply；不在 base 上、有改动时拒绝；树不一样撤回；apply 时冲突撤回；
+  - 不许 master、不认识的分支；命令行参数。
+  - 仓库模板每个模块建一次、每个测试复制一份：44 秒降到 17 秒。
+
+**第 4 条：每个功能都在精简套件里**
+- `config/suites.yaml` 每一项下面加了 `covers:`（所有套件的每一项）。名字是开局窗口目录里的 id；有自己开关的子功能（`auto_gas.plan`、`auto_group.group2`、`auto_supply.money_hold`、`auto_supply.urgent_hold`、`auto_supply.pylon_placement`、`auto_supply.repower`、`idle_worker.balance`）；或者测试的种类（`simtest`、`autotest`、`realtime`、`load`、`logging`、`takeback`、`remind`、`rule3`）。
+  - 是我按每个场景实际测的东西定的：审查的表只列了项，没写各项测什么。
+  - 新的也放进去了：unseen_fire 和 auto_join 的“看不见的不参加”（kite_amove）、group 2（group）、气的计划（gas_plan-zerg）、存钱（zerg_money）。
+- `scenarios/suite.py`：`parse_item` 认 `covers` 这个键（原来每项只能有一个键），`Item` 多一个 `covers`。只改了这两处（主会话说 Phase 1 可能也在改这个文件）。
+- 新测试 `tests/test_suite_covers.py` 4 个：
+  - 代码里的每个 id（`copilot/assists.py` 的目录、微操注册表、三个种族建出来的行为，包括教练和 auto_group）和每个子功能，都在 lean 某一项的 `covers` 里，没有就失败并说出名字；
+  - 每个套件的每一项都有 `covers`，里面只有真的 id、子功能或种类；
+  - 例外表 `NOT_IN_LEAN` 里的是真的，而且还没被覆盖（覆盖了就该删掉）；
+  - 读到的命令不变。
+- 例外只有一个：`auto_supply.urgent_hold`。存钱的事件不说是不是紧急的，所以找不到哪一局 lean 一定用到它；它有单测（`tests/test_urgent_hold.py`），来的时候 Phase 1 用 simtest 验过（f9aa72a）。要真的覆盖，得在事件里记下“紧急”，再给它一个场景或者挑一局 simtest 来检查。
+
+**检查**：ruff、mypy 通过；pytest 全量（输出不过滤）见下。
+
+**还没做的**
+- `copilot integrate` 没有跑过真的游戏套件，只在这个仓库上用 `--suite none` 跑了一次（见下）。

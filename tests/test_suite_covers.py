@@ -1,0 +1,110 @@
+"""Every behavior and assist is covered by the lean suite (docs/agent-harness.md #4; Steven,
+2026-11-25: "Do 1, 2, 4, 6"). A scenario nobody runs breaks quietly: the test audit found 15
+not run since 11-22/23 while copilot/ had 33 commits. So each id the code has (the assists
+catalog, the micro registry, every race's behaviors, the coach and auto_group) must be named in
+some lean item's `covers:` in config/suites.yaml, and every name there must be real."""
+
+from __future__ import annotations
+
+from copilot.assists import catalog
+from copilot.config import load_config
+from copilot.micro.registry import IMPLEMENTED, build_behaviors
+from copilot.races import get_race
+from scenarios.suite import load_suites
+
+RACES = ("terran", "protoss", "zerg")
+
+# Sub-features with a switch of their own, named <id>.<feature> in `covers`. Add one here when a
+# feature gets its own config switch, and name the item that exercises it in suites.yaml.
+FEATURES = {
+    "auto_gas.plan": "macro.auto_gas.plan: workers on gas by how the gas is used (deviation 163)",
+    "auto_group.group2": "auto_group.group 2: new army there, group 1 kept out (2026-11-25)",
+    "auto_supply.money_hold": "macro.auto_supply.max_hold_s: money held for the supply building",
+    "auto_supply.urgent_hold": "macro.auto_supply.urgent_hold: hold longer near a block (170)",
+    "auto_supply.pylon_placement": "races.protoss.pylon_placement: spread pylons (deviation 100)",
+    "auto_supply.repower": "races.protoss.repower: a pylon for unpowered buildings (deviation 103)",
+    "idle_worker.balance": "a drying base's workers to another base (deviations 98, 99)",
+}
+
+# What kind of test an item is: not an id, allowed in `covers`.
+TAGS = {
+    "simtest": "a simulated player plays a build (scenarios/simtest.py)",
+    "autotest": "an unattended game whose summary is checked (copilot/autotest.py)",
+    "realtime": "at game speed: step times",
+    "load": "a build played with real load (protoss_build, zerg_build)",
+    "logging": "the run's logs, marks and error isolation (logcheck)",
+    "takeback": "the human takes a lease back (the cocontrol drills)",
+    "remind": "macro behaviors on remind: the voice instead of acting",
+    "rule3": "ids and numbers checked against this SC2 (an investigation)",
+}
+
+# Deliberately in no lean item, and why (each must be a real id or feature, and not covered).
+NOT_IN_LEAN = {
+    # hold events do not say whether a hold was urgent, so no lean game is known to show it;
+    # unit tests in tests/test_urgent_hold.py, and Phase 1's simtests when it came (f9aa72a:
+    # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)
+    "auto_supply.urgent_hold": "unit tests only",
+}
+
+
+def code_ids() -> set[str]:
+    cfg = load_config()
+    ids = {a.id for a in catalog(cfg).assists}  # micro, macro (each race's too), coach, group
+    ids |= set(IMPLEMENTED)
+    for race in RACES:
+        ids |= set(build_behaviors(cfg, get_race(race)))
+    return ids
+
+
+def covered(suite: str) -> dict[str, list[str]]:
+    """name -> the items of `suite` that name it."""
+    out: dict[str, list[str]] = {}
+    for stream in load_suites()[suite].streams:
+        for item in stream:
+            for name in item.covers:
+                out.setdefault(name, []).append(item.name)
+    return out
+
+
+def test_every_id_in_the_code_is_covered_by_a_lean_item() -> None:
+    ids = code_ids()
+    assert {"unseen_fire", "auto_group", "coach", "auto_shield", "auto_creep"} <= ids
+    lean = covered("lean")
+    missing = sorted((ids | set(FEATURES)) - set(lean) - set(NOT_IN_LEAN))
+    assert not missing, (
+        f"in no lean item's covers (config/suites.yaml): {missing}. Add the item that exercises "
+        "it, or a scenario for it; or, deliberately, NOT_IN_LEAN here with the reason"
+    )
+
+
+def test_every_item_says_what_it_covers_with_real_names() -> None:
+    known = code_ids() | set(FEATURES) | set(TAGS)
+    problems = []
+    for suite in load_suites().values():
+        for stream in suite.streams:
+            for item in stream:
+                if not item.covers:
+                    problems.append(f"{suite.name}/{item.name}: no covers")
+                problems += [
+                    f"{suite.name}/{item.name}: {name!r} is no id, feature or tag"
+                    for name in item.covers
+                    if name not in known
+                ]
+    assert not problems, problems
+
+
+def test_the_exceptions_are_real_and_still_needed() -> None:
+    real = code_ids() | set(FEATURES)
+    assert set(NOT_IN_LEAN) <= real, set(NOT_IN_LEAN) - real
+    lean = covered("lean")
+    stale = {name: lean[name] for name in NOT_IN_LEAN if name in lean}
+    assert not stale, f"covered now, take them out of NOT_IN_LEAN: {stale}"
+
+
+def test_the_loader_reads_covers_and_keeps_the_command() -> None:
+    lean = load_suites()["lean"]
+    items = {i.name: i for s in lean.streams for i in s}
+    kite = items["kite_amove"]
+    assert kite.args == ("scenario", "kite_amove") and "unseen_fire" in kite.covers
+    sim = items["sim-t-tvz211"]
+    assert sim.args[0] == "simtest" and sim.args[-1] == "--strict" and "simtest" in sim.covers

@@ -45,6 +45,9 @@ RUN_FOLDER = re.compile(r"\[copilot\] run folder: (.+)$")
 class Item:
     name: str
     args: tuple[str, ...]
+    # the behavior, assist or feature ids the item exercises (tests/test_suite_covers.py:
+    # every id in the code is in some lean item's list)
+    covers: tuple[str, ...] = ()
 
 
 @dataclass
@@ -66,12 +69,14 @@ class Outcome:
     refused: dict[str, int] = field(default_factory=dict)
 
 
-def parse_item(raw: dict[str, str]) -> Item:
+def parse_item(raw: dict[str, Any]) -> Item:
+    raw = dict(raw)
+    covers = tuple(str(c) for c in raw.pop("covers", None) or ())
     ((name, words),) = raw.items()
     args = shlex.split(words)
     if args and args[0] == "simtest" and "--strict" not in args:
         args.append("--strict")  # a fixed seed's game with a finding fails in a suite
-    return Item(str(name), tuple(args))
+    return Item(str(name), tuple(args), covers)
 
 
 def load_suites(path: Path = SUITES) -> dict[str, Suite]:

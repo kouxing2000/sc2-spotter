@@ -28,6 +28,11 @@ copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and th
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
                                        players 1 and 2 against 3 and 4 (copilot/team_maps.py)
 copilot spike [sN]                     Phase 0 spikes
+copilot integrate BRANCH [BRANCH ...] [--base try-all] [--suite lean|nightly|none] [--only ITEMS]
+                  [--apply] [--keep]   merge the branches in a temporary worktree, run ruff,
+                                       mypy, pytest and the suite there; --apply: the same merges
+                                       here if all passed and the tree matches (scenarios/
+                                       integrate.py; never pushes, never touches master)
 
 Run as a command, everything the console shows also goes into the game's run folder as
 copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
@@ -434,6 +439,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     suite.add_argument("name", nargs="?", help="lean, nightly, investigate, realtime (none: list)")
     suite.add_argument("--only", help="just these items (comma list of item names)")
+    integrate = sub.add_parser(
+        "integrate",
+        help="merge branches in a temporary worktree, check them there; --apply merges here",
+    )
+    integrate.add_argument("branches", nargs="+", help="the branches, merged in this order")
+    integrate.add_argument("--base", default="try-all", help="merged into (default try-all)")
+    integrate.add_argument(
+        "--suite", default="lean", choices=["lean", "nightly", "none"], help="games after pytest"
+    )
+    integrate.add_argument("--only", help="just these suite items (comma list)")
+    integrate.add_argument(
+        "--apply", action="store_true", help="if all passed: the same merges in this checkout"
+    )
+    integrate.add_argument("--keep", action="store_true", help="keep the temporary worktree")
     runs = sub.add_parser(
         "runs", help="the last games (runs/index.jsonl): a table and totals across them"
     )
@@ -474,6 +493,10 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_gui(args)
     if args.command == "suite":
         return _cmd_suite(args)
+    if args.command == "integrate":
+        from scenarios.integrate import run as run_integrate  # the rig: subprocess, git
+
+        return run_integrate(args.branches, args.base, args.suite, args.only, args.apply, args.keep)
     if args.command == "scenario" and args.name is None:
         print(scenario_groups())
         return 0

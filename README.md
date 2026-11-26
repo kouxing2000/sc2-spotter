@@ -188,6 +188,24 @@ uv run copilot suite realtime        # realtime 的 autotest（占整台机器�
 uv run copilot suite lean --only storm,coach   # 只跑其中几项
 ```
 
+每一项下面有 `covers:`：它测的行为或辅助技能的 id（和开局窗口里的一样）、有自己开关的子功能（`auto_gas.plan` 这样）、或者测试的种类（`simtest`、`takeback`……）。`tests/test_suite_covers.py` 检查代码里的每个 id 都在 lean 的某一项里；新加的行为没有对应的项，这个测试就失败并说出名字。故意不放进 lean 的写在那个测试的 `NOT_IN_LEAN` 里，带原因。
+
+**合并 `copilot integrate`**（2026-11-25，`docs/agent-harness.md` 第 2 条）：主会话一周来手工做的合并流程，一条命令：
+
+```powershell
+uv run copilot integrate claude/branch-a claude/branch-b               # 合进 try-all 试一下，不改这里
+uv run copilot integrate claude/branch-a --suite none                  # 只跑 ruff、mypy、pytest
+uv run copilot integrate claude/branch-a --only macro,kite_amove       # 只跑这几项游戏测试
+uv run copilot integrate claude/branch-a claude/branch-b --apply       # 都过了才真的合进这里的 try-all
+```
+
+- 在仓库外面建一个临时副本（`%TEMP%\sc2-integrate-<时间>`，从 `--base` 开始，默认 `try-all`），按给的顺序合并（`--no-ff`，提交信息 “Merge <分支> into <base>”）。有冲突就停下，列出文件，副本留着给你看。
+- 在副本里跑 ruff、mypy、pytest，每个的完整输出各存一个日志（不过滤），再跑 `copilot suite lean`（`--suite nightly`，或 `--only` 只跑几项；`--suite none` 不跑游戏）。
+- 打印一张表（步骤、结果、时间、日志）和测过的树的哈希；日志和 `summary.txt` / `summary.json` 在 `runs\integrate-<时间>\`。
+- `--apply`：都过了，而且这里正在 `--base` 上、没有改动，才在这里做同样的合并；合完的树要和测过的一样，不一样（或者合并有冲突）就只撤回这条命令自己做的提交，说清楚。
+- 最后删掉临时副本（Windows 有时占着文件删不掉，就说一声，不算失败；`--keep` 留着）。它从不 push，也从不动 master。
+- 检查用的是这个项目的 Python：分支要是加了新的依赖，要先 `uv sync`。
+
 spike 不在任何测试集里（要单独跑；S1–S7 不占游戏锁，S8 占一个游戏位）：SC2 打补丁或换机器以后跑 S1 和 S7；S3 需要人在键盘前；改了语音或热键以后跑 S6；有了队伍地图以后跑 S8。
 
 提交前的检查（测试不启动 StarCraft II：`tests/conftest.py` 会让任何启动游戏的测试直接失败）：
