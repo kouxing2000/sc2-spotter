@@ -70,6 +70,10 @@ SUPPLY = {
     "zerg": UnitTypeId.OVERLORD,
 }
 REORDER_S = 5.0  # a unit or building given an order is not given another this soon
+# Protoss buildings that need no power (SC2 still reports them is_powered False)
+NEED_NO_POWER = frozenset(
+    {UnitTypeId.NEXUS, UnitTypeId.PYLON, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH}
+)
 WORKER = {"terran": UnitTypeId.SCV, "protoss": UnitTypeId.PROBE, "zerg": UnitTypeId.DRONE}
 
 
@@ -165,7 +169,7 @@ class Hands:
             if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
                 return False
             for b in bot.structures(kind).ready:
-                if not raw_orders(b) and (self.race != "protoss" or b.is_powered):
+                if not raw_orders(b) and not self.unpowered(b):
                     ability = info["ability"]
                     assert isinstance(ability, AbilityId)
                     await self.order([b.tag], ability)
@@ -281,8 +285,20 @@ class Hands:
         await self.order([larva.tag], self.ability(item, info))
         return True
 
+    def unpowered(self, building: Any) -> bool:
+        """A Protoss structure that needs power and has none. SC2 reports a nexus (and a
+        pylon, a gas building) as not powered: they need none (2026-11-25: the simulated
+        Protoss player in remind mode never trained a probe, 8 minutes on 12 workers)."""
+        return (
+            self.race == "protoss"
+            and building.is_structure
+            and building.type_id not in NEED_NO_POWER
+            and not building.is_powered
+        )
+
     async def at_maker(self, item: UnitTypeId, makers: list[UnitTypeId]) -> bool:
         bot = self.bot
+        self.why = "not affordable" if not bot.can_afford(item) else "no maker free"
         if not bot.can_afford(item):
             return False
         for kind in makers:
@@ -299,7 +315,7 @@ class Hands:
                     continue
                 if bot.time - self._ordered.get(maker.tag, -99.0) < REORDER_S:
                     continue  # just ordered (a morph shows a while later)
-                if self.race == "protoss" and maker.is_structure and not maker.is_powered:
+                if self.unpowered(maker):
                     continue
                 if info.get("requires_techlab") and not maker.has_techlab:
                     continue

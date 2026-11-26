@@ -4486,3 +4486,65 @@ Steven："我觉得最近我们一整天所做的所有事情，你能不能帮�
 ## 精简套件里的毒爆测试改回每边 5 次（2026-11-25，主会话）
 
 `config/suites.yaml` 的 `banelings` 原来是 `--compare --trials 3`（审计时为了省时间）。每边 3 次时收益在 1.67–3.33 之间摆动，门槛是 2.0，所以会时不时失败（11-25 的 integrate 就是这样：1.67）。同一份代码每边 5 次跑两遍：3.4、4.2，都过。改回默认的每边 5 次，多花约 15 秒。
+
+## 模拟玩家太弱，测不出副驾有没有用：第一部分（2026-11-25，Phase 1 会话）
+
+Steven 看了 2v2 输掉的几局："我觉得如果我们 2V2 加上了 Copilot 还打不过电脑，这个会很有问题啊。要么就是我们模拟主控的 AI 太弱了"。主会话查出 lean 里有一项是空的：`sim-p-sentryblink`（神族 sentryblink 对神族 Medium Air，Simple128，种子 57，sloppy，补给、农民、采气都是 remind）在 strict 下一直是 PASS，但整局什么都没发生：build 只走了 1 步，账本发了 0 条，没有部队，8 分钟都是 12 个农民，8:00 时存了 5295 矿，0 个标记。
+
+**原因：神族的 nexus 不出农民**
+- 模拟玩家在 `at_maker` 里跳过“没有供能”的神族建筑。SC2 给 nexus（还有水晶塔、气矿）报 `is_powered = False`，但它们本来就不需要供能。
+- auto_worker 是 auto 的时候，农民是副驾出的，所以没人发现。到了 remind 模式，玩家要自己出农民，结果每次都被拒（`why` 还停在上一次的 "not affordable"），人口一直到不了下一步 build。
+- 用探针跑了一局（1.5 分钟）证实：nexus powered=False，每次 `train_worker` 都失败。
+- 改了：
+  - 只对需要供能的神族建筑检查供能（`Hands.unpowered`，`NEED_NO_POWER`：nexus、水晶塔、气矿、富气矿），研究的路径也一样；
+  - `at_maker` 自己设 `why`。
+
+**remind 模式的兜底**（`remind_fallback_s`，默认 20 秒）
+- 以前 remind 模式下，玩家只在听到教练的那句话以后才做（补给、农民、采气）。
+- 现在需求持续了 `remind_fallback_s` 还没有那句话，玩家就自己做。一个人也会看屏幕；那句话没来，`reminder_missing` 照样会标记。
+
+**新的检测器：什么都不做的一局在 strict 下不会再过**（`config/simtest.yaml` 的 `detectors`）
+- `player_stalled`：人口 `stall_s`（90 秒）没涨，这段时间一直存着 `stall_minerals`（400）以上，人口还没到 200。
+- `below_benchmark`：农民数和部队人口低于这个种族的曲线，也就是一个 sloppy 的人类也能做到的数：
+
+  | 种族 | 3:00 农民 | 5:00 农民 | 6:00 部队人口 |
+  | --- | --- | --- | --- |
+  | 人族 | 18 | 28 | 16 |
+  | 神族 | 18 | 28 | 16 |
+  | 虫族 | 20 | 32 | 12 |
+
+  每个时间点只看一次。曲线按种族定，不按 build。
+- 模拟玩家的观测多了 `supply_used`、`workers`、`army_supply`。不知道的时候是 None，这两个检测器就跳过，所以以前的检测器测试不受影响。
+
+**sentryblink 重跑**（`runs/simtest-protoss-20261125-174301`，104 秒墙钟）
+- 现在打起来了：build 走了 23 步；出了 16 个狂热者、7 个哨兵、11 个追猎、2 个不朽、1 个 observer；玩家自己出农民 28 次、采气 25 次、补给 7 次；8:00 时 3 片矿、35 个农民。
+- strict 下有 2 个标记：
+  - `below_benchmark`：5:00 时 25 个农民（要 28），sloppy 加 remind 确实慢；
+  - `refused`：unseen_fire 对同一个单位发了 10 次 MOVE，游戏都回 `YouCantIssueCommandsToThatUnit`。对手是 Air，多半是那个单位被先知的静滞陷阱困住了。这是 unseen_fire 的问题（神族会话的行为），记在下面的发现里，这里没改。
+
+**lean 和 r3 的 27 局 simtest 重跑**（`runs/suite-nightly-20261125-174705/`，都是 strict）：17 局 PASS，10 局有标记。以前这 27 局都算“干净”。
+
+| 局 | 标记 | 说明 |
+| --- | --- | --- |
+| r3-protoss-3gatestalker | 5:00 22 个农民（要 28） | 1 矿压制的 build，3:25 才开分矿；加了这个 build 自己的点（5:00 要 20），现在不会再标 |
+| r3-protoss-blink | 5:00 22 个农民（要 28） | 2 门闪烁以后才开矿；同上，5:00 要 20 |
+| sim-p-sentryblink | 5:00 26 个农民；6:40 卡人口 8 秒（70 上限） | remind 加 sloppy，玩家自己补水晶塔，补晚了 |
+| r3-terran-tvtstd | 5:00 27 个农民（要 28） | 差 1 个 |
+| r3-zerg-zvpmacro | 5:00 31 个工蜂（要 32） | 差 1 个 |
+| r3-zerg-zvtbane | 3:35 没有 worker_idle 那句；5:00 31 个工蜂；7:14 `player_stalled`：人口 73，90 秒，存着 2320 | remind 模式。玩家中期停了 90 秒，第二部分要查 |
+| r3-terran-tvpstd | 6:00 部队人口 11（要 16） | 宏观 build，早期部队少 |
+| r3-protoss-blinkcolossus | 0:29 卡人口 8 秒（15 上限） | auto_supply 是 auto；第一个水晶塔晚了，sloppy 拿走了存着的钱？给神族会话 |
+| r3-terran-minedrop | 7:37 游戏拒绝了 unseen_fire 的 MOVE（NotSupported）2 次 | 给神族会话（unseen_fire） |
+| r3-zerg-hgp | 5:01 游戏拒绝了 auto_creep 的 `CantSeeBuildLocation` 1 次 | 肿瘤的位置看不见；给虫族会话（要不要放进允许名单） |
+
+- 其中 3 个检测器在这 27 局里都起了作用：`below_benchmark`（7 局）、`player_stalled`（1 局）、`reminder_missing`（1 局）。
+- 曲线按种族定，build 可以覆盖某个时间点（`protoss/3gatestalker`、`protoss/blink`）。宏观 build 差一两个农民的那几局，标记照留：这就是检测器要发现的东西。
+
+**检查**
+- 单测（`tests/test_simtest.py`）新加 5 个：
+  - `player_stalled`：人口不涨、钱也够才标；人口在涨、钱不够、或者不知道人口时都不标；
+  - `below_benchmark`：每个时间点只看一次；没有这个种族的曲线就不看；
+  - build 自己的点盖在种族曲线上；
+  - remind 模式：先等那句话，没来就到 `remind_fallback_s` 自己做；
+  - nexus 不需要供能。
+- ruff、mypy 通过；pytest 1407 个，47 秒。

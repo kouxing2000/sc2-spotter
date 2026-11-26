@@ -21,6 +21,11 @@ tested without SC2 (tests/test_simtest.py).
   gas_wait_empty     something waits on gas for gas_wait_empty_s with a gas building emptied
                      (auto_gas on auto) while auto_gas does not call gas short (it is not
                      putting workers back; round 2, 2026-11-25: 8 on gas and rising at the mark)
+  player_stalled     the player does nothing: supply has not grown for stall_s while
+                     stall_minerals or more were banked all that time, before 200 supply
+                     (2026-11-25: sim-p-sentryblink passed strict for days on 12 workers)
+  below_benchmark    workers or army supply under the race's curve (`benchmarks`: what a sloppy
+                     human still has by 3:00, 5:00, 6:00), checked once at each time
   reminder_missing   a remind-mode line the player waits for (supply, workers, idle workers)
                      not said since the need began, reminder_wait_s after it was due (a line
                      said before the player's own "due" counts: the coach's worker_idle
@@ -33,7 +38,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 
-from scenarios.sim_profile import DetectorConfig
+from scenarios.sim_profile import Benchmark, DetectorConfig
 
 # a line that answers what the player waits for (reminder_missing)
 SAME_AS = {"supply_blocked": "supply_soon", "gas_needed": "gas_short"}
@@ -69,11 +74,34 @@ class Observation:
     # remind mode: what the player waits to hear about (rule -> (need began, due))
     expected: dict[str, tuple[float, float]] = field(default_factory=dict)
     said: list[str] = field(default_factory=list)  # every coach rule spoken this step
+    # how the game goes (None: not known; player_stalled and below_benchmark skip it)
+    supply_used: float | None = None
+    workers: int | None = None
+    army_supply: float | None = None
+
+
+def curve(cfg: DetectorConfig, race: str, build: str | None = None) -> Benchmark | None:
+    """The race's benchmark, with the build's points over it ("protoss/3gatestalker": a
+    1-base pressure build has fewer workers at 5:00 by plan)."""
+    base = cfg.benchmarks.get(race)
+    special = cfg.benchmarks.get(f"{race}/{build}") if build else None
+    if base is None or special is None:
+        return special or base
+    return Benchmark(
+        workers={**base.workers, **special.workers},
+        army_supply={**base.army_supply, **special.army_supply},
+    )
 
 
 class Detectors:
-    def __init__(self, cfg: DetectorConfig) -> None:
+    def __init__(self, cfg: DetectorConfig, race: str = "", build: str | None = None) -> None:
         self.cfg = cfg
+        self.benchmark = curve(cfg, race, build)  # None: no curve for this race
+        self._peak: float | None = None  # the most supply so far, and since when
+        self._peak_since = 0.0
+        self._banked_since: float | None = None
+        self._stall_marked = False
+        self._checked: set[tuple[str, float]] = set()  # benchmark points already looked at
         self._blocked_since: float | None = None
         self._blocked_marked = False
         self._idle_since: float | None = None
@@ -106,6 +134,8 @@ class Detectors:
             *self._bases(o),
             *self._gas(o),
             *self._reminders(o),
+            *self._stalled(o),
+            *self._benchmarks(o),
         ]
         out = []
         for name, note in found:
@@ -137,6 +167,43 @@ class Detectors:
             self._blocked_marked = True
             return [("supply_blocked", f"supply blocked {long:.0f} s ({o.supply_cap:.0f} cap)")]
         return []
+
+    def _stalled(self, o: Observation) -> list[tuple[str, str]]:
+        if o.supply_used is None:
+            return []
+        if self._peak is None or o.supply_used > self._peak:
+            self._peak, self._peak_since, self._stall_marked = o.supply_used, o.t, False
+        if o.minerals < self.cfg.stall_minerals:
+            self._banked_since = None
+            return []
+        if self._banked_since is None:
+            self._banked_since = o.t
+        flat = o.t - max(self._peak_since, self._banked_since)
+        if flat < self.cfg.stall_s or self._stall_marked or self._peak >= 200:
+            return []
+        self._stall_marked = True
+        note = f"supply {self._peak:.0f} for {flat:.0f} s with {o.minerals} banked"
+        return [("player_stalled", note)]
+
+    def _benchmarks(self, o: Observation) -> list[tuple[str, str]]:
+        b = self.benchmark
+        if b is None:
+            return []
+        out = []
+        for what, curve, have in (
+            ("workers", b.workers, o.workers),
+            ("army supply", b.army_supply, o.army_supply),
+        ):
+            if have is None:
+                continue
+            for at, want in sorted(curve.items()):
+                if o.t < at or (what, at) in self._checked:
+                    continue
+                self._checked.add((what, at))
+                if have < want:
+                    clock = f"{int(at // 60)}:{int(at % 60):02d}"
+                    out.append(("below_benchmark", f"{what} {have:g} at {clock} (want {want:g})"))
+        return out
 
     def _idle(self, o: Observation) -> list[tuple[str, str]]:
         banked = o.minerals >= self.cfg.idle_banked_minerals
