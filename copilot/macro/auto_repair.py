@@ -28,7 +28,10 @@ Two parts:
        SCV (not carrying, if possible); restore "prior": back to mining. Never pull a miner
        across the map.
    The lease sends EFFECT_REPAIR_SCV on the target and ends when the target is at
-   `repaired_above`, gone, or minerals drop below the floor; at most `repair_max_s`, after which
+   `repaired_above`, gone, or minerals drop below the floor; a pulled miner's also when the
+   target is no longer within `home_radius` (the army moved out: the miner went after a
+   hellion across the map until repair_max_s, four of them at once, and took every macro
+   lease slot; value run 2026-11-25, v-t-1v1-on-s1 8:40); at most `repair_max_s`, after which
    it re-checks and continues.
 
 Switching auto_repair off later leaves the autocast it already turned on.
@@ -219,6 +222,8 @@ class AutoRepair(MacroBase):
                 target is None
                 or target.health_percentage >= self.repair.repaired_above
                 or snap.minerals < self.repair.repair_stop_minerals
+                # a pulled miner (back to mining after) stays at home: never across the map
+                or (lease.restore == "prior" and not self.near_home(target, snap))
             )
             if finished:
                 self.repairing.pop(unit.tag, None)

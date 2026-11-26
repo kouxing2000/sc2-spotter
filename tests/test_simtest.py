@@ -598,7 +598,9 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     player.hands = SimpleNamespace(race="terran", worker=None)  # type: ignore[assignment]
     hall = SimpleNamespace(orders=[], is_flying=False)
     ready = type("Ready", (list,), {"amount": 1})([hall])
-    copilot = SimpleNamespace(behaviors={}, last_snapshot=None)  # no auto_worker: 16 a base
+    switches = SimpleNamespace(mode=lambda name: "auto")
+    # no auto_worker: 16 a base
+    copilot = SimpleNamespace(behaviors={}, last_snapshot=None, switches=switches)
     bot: Any = SimpleNamespace(
         copilot=copilot,
         minerals=100,
@@ -607,7 +609,10 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
         townhalls=SimpleNamespace(ready=ready),
         gas_buildings=SimpleNamespace(ready=SimpleNamespace(amount=0)),
         workers=type("W", (list,), {"amount": 12})(
-            [SimpleNamespace(orders=[]), SimpleNamespace(orders=[1])]
+            [
+                SimpleNamespace(orders=[], tag=7, position=SimpleNamespace(x=10.2, y=20.6)),
+                SimpleNamespace(orders=[1], tag=8, position=SimpleNamespace(x=0.0, y=0.0)),
+            ]
         ),
     )
 
@@ -630,6 +635,10 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     assert r.idle_worker_s == 12.0  # one of the two workers had no orders
     assert r.imbalance_s == 12.0 and r.gas_wait_s == 12.0
     assert r.workers_at == {"180": 12}
+    # the idle one is named once a stretch (who idles, and what idle_worker made of it)
+    assert r.idle_seen == [
+        {"t": 170.0, "tag": 7, "at": [10, 21], "before": None, "idle_worker": "auto"}
+    ]
     bot.minerals = 20  # no money for a worker: not auto_worker's idle time
     player._tally(bot, obs(190.0))
     assert r.worker_idle_production_s == 12.0 and r.imbalance_s == 12.0
@@ -642,3 +651,43 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     worker.target = lambda snap: 14  # short of it: idle again
     player._tally(bot, obs(205.0))
     assert r.worker_idle_production_s == 17.0
+
+
+def test_a_zerg_float_hatchery_stays_home_when_the_build_never_expands(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-11-25: onebase (2v2 on a small map) took two new bases at 7:20 and 7:40 from the
+    money floating. As the Zerg coach says: no HATCHERY step, "家里补个孵化场"."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from scenarios import simtest
+    from scenarios.simtest import SimPlayer
+
+    made: list[tuple[str, bool]] = []
+
+    class Hands:
+        race = "zerg"
+
+        async def make(self, kind: Any, at_home: bool = False) -> bool:
+            made.append((kind.name, at_home))
+            return True
+
+    monkeypatch.setattr(simtest, "production_room", lambda bot, race, c: True)
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+    player.hands = Hands()  # type: ignore[assignment]
+    bot: Any = SimpleNamespace(minerals=500, time=0.0)
+
+    def floats(steps: list[str]) -> bool:
+        player._steps = tuple(SimpleNamespace(item=i) for i in steps)  # type: ignore[assignment,misc]
+        player._float_since = None
+        bot.time = 0.0
+        asyncio.run(player._add_production(bot, 1.0))  # the money starts floating
+        bot.time = player.sim.army.float_s + 1
+        assert asyncio.run(player._add_production(bot, 1.0))
+        return made[-1][1]
+
+    assert floats(["SPAWNINGPOOL", "QUEEN", "ROACHWARREN"])  # onebase: at home
+    assert not floats(["SPAWNINGPOOL", "HATCHERY", "QUEEN"])  # takes bases: the next one
+    assert not floats([])  # no build: as the coach, a new base
+    assert {name for name, _ in made} == {"HATCHERY"}

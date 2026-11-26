@@ -9,7 +9,11 @@ it for the human):
     says it: within supply_ahead or time_ahead_s) and the player has reacted; it saves for it
     (no army meanwhile) until step_give_up_s, then skips it. A step the copilot makes (the
     supply building while auto_supply is on auto) is left to it
-  - army from idle production by the build's army mix, between steps
+  - army from idle production by the build's army mix, between steps; money floating adds a
+    production building (Zerg: a hatchery, at the next expansion when the build takes bases,
+    in the main when it never does: onebase, 2v2 on a small map. The Zerg coach's larva_short
+    says the same, "去分矿补个孵化场" or "家里补个孵化场"; 2026-11-25: onebase took two new
+    bases at 7:20 and 7:40 this way)
   - the army: gathers at the natural, attack-moves onto enemies near our bases (minimal:
     real fights are a later step)
   - each assist by its mode (auto: left to the copilot; remind: when the coach's line is said,
@@ -89,6 +93,8 @@ TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is 
 # run's 5:51 mark, 2026-11-24: the worker target flickered as you trained one)
 NEED_GRACE_S = 3.0
 IMBALANCE = 4  # the tally: a base this many over its ideal while another is this many under
+IDLE_SEEN_S = 5.0  # the tally: a worker idle this long is named (idle_seen), once a stretch
+IDLE_SEEN_MAX = 40  # names kept a game
 WORKERS_AT = (180.0, 300.0, 480.0)  # the tally: workers at 3:00, 5:00, 8:00
 GAS_PER_BUILDING = 3
 WORKERS_PER_BASE = 16
@@ -136,6 +142,11 @@ class Results:
     imbalance_s: float = 0.0
     gas_wait_s: float = 0.0
     workers_at: dict[str, int] = field(default_factory=dict)  # "180" -> workers then
+    # workers idle IDLE_SEEN_S or more: when, where, its last order, and what idle_worker made
+    # of it as it stood (escort: near own mech army, parked: your order, arriving: at a new
+    # base; the step it stood decides the depot builder's quick return) - the value report's
+    # "who idles" (2026-11-25: Terran with the copilot on, 18 worker-s, off 0)
+    idle_seen: list[dict[str, Any]] = field(default_factory=list)
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -180,6 +191,10 @@ class SimPlayer:
         self._fed: set[int] | None = None  # townhalls fed or not to feed (the first ones)
         self._forgot: dict[int, bool] = {}  # townhall -> its rally forgotten (the profile)
         self._tally_t: float | None = None  # the game time the tally last counted
+        self._idle_from: dict[int, float] = {}  # worker -> idle since (the tally)
+        self._idle_named: set[int] = set()  # named in this idle stretch
+        self._last_order: dict[int, int] = {}  # worker -> its last order's raw ability id
+        self._idle_why_at: dict[int, dict[str, Any]] = {}  # worker -> _idle_why as it stood
 
     # ------------------------------------------------------------ the game
 
@@ -538,7 +553,12 @@ class SimPlayer:
         return int(bot.workers.amount + pending(bot, worker))
 
     def _worker_target(self, bot: CopilotBot) -> int:
-        bases = bot.townhalls.ready.amount
+        """16 a base with minerals by it (not a macro hatchery: one base would take 66 drones
+        with five of them), 3 a gas building."""
+        hands = self.hands
+        bases = (
+            len(hands.mining_halls()) if isinstance(hands, Hands) else bot.townhalls.ready.amount
+        )
         gas = bot.gas_buildings.ready.amount
         return min(MAX_WORKERS, WORKERS_PER_BASE * bases + GAS_PER_BUILDING * gas)
 
@@ -679,11 +699,18 @@ class SimPlayer:
         kind = PRODUCTION.get(self.hands.race)
         if kind is None or not production_room(bot, self.hands.race, c):
             return False
-        if not await self.hands.make(kind):
+        at_home = kind in TOWNHALLS and not self._build_expands()
+        if not await self.hands.make(kind, at_home=at_home):
             return False
         self._float_since = t  # the next one after another float_s
         self.results.production_added += 1
         return True
+
+    def _build_expands(self) -> bool:
+        """The build takes more bases (a townhall step), or there is no build: the Zerg
+        coach's build_expands (copilot/races/zerg_coach.py), for every race."""
+        names = {t.name for t in TOWNHALLS}
+        return not self._steps or any(step.item in names for step in self._steps)
 
     def _value(self, bot: CopilotBot, kind: UnitTypeId) -> float:
         value = self._values.get(kind)
@@ -799,7 +826,9 @@ class SimPlayer:
             "army_value": round(sum(u.value for u in ours)),
             "army_supply": supply,
             "workers": float(bot.supply_workers),
-            "bases": float(bot.townhalls.ready.amount),
+            # bases with minerals by them; a macro hatchery is a townhall, not a base
+            "bases": float(len(self.hands.mining_halls()) if self.hands else 0),
+            "townhalls": float(bot.townhalls.ready.amount),
             "enemy_army_value_seen": round(sum(e.value for e in enemies)),
         }
         score = getattr(bot.state, "score", None)
@@ -842,16 +871,75 @@ class SimPlayer:
         for at in WORKERS_AT:
             if t >= at and str(int(at)) not in r.workers_at:
                 r.workers_at[str(int(at))] = int(bot.supply_workers)
+        idle = []
+        for w in bot.workers:
+            orders = raw_orders(w)
+            if orders:
+                self._last_order[w.tag] = orders[0]
+            else:
+                idle.append(w)
+        self._name_idle(bot, idle, t)
         if dt <= 0:
             return
         r.worker_idle_production_s += dt * self._worker_makers_idle(bot)
         r.army_idle_production_s += dt * sum(1 for _, owner in obs.idle if owner == "player")
-        r.idle_worker_s += dt * sum(1 for w in bot.workers if not raw_orders(w))
+        r.idle_worker_s += dt * len(idle)
         over = any(a - i >= IMBALANCE for a, i in obs.bases)
         if over and any(i - a >= IMBALANCE for a, i in obs.bases):
             r.imbalance_s += dt
         if obs.gas_waiting is not None:
             r.gas_wait_s += dt
+
+    def _name_idle(self, bot: CopilotBot, idle: list[Any], t: float) -> None:
+        """A worker idle IDLE_SEEN_S: one idle_seen row a stretch (see Results)."""
+        tags = {w.tag for w in idle}
+        self._idle_from = {k: v for k, v in self._idle_from.items() if k in tags}
+        self._idle_why_at = {k: v for k, v in self._idle_why_at.items() if k in tags}
+        self._idle_named &= tags
+        for w in idle:
+            if w.tag not in self._idle_from:  # it just stood: what idle_worker made of it then
+                where = (w.position.x, w.position.y)
+                self._idle_why_at[w.tag] = self._idle_why(bot, w.tag, where)
+            since = self._idle_from.setdefault(w.tag, t)
+            if t - since < IDLE_SEEN_S or w.tag in self._idle_named:
+                continue
+            self._idle_named.add(w.tag)
+            if len(self.results.idle_seen) >= IDLE_SEEN_MAX:
+                continue
+            last = self._last_order.get(w.tag)
+            try:
+                before = AbilityId(last).name if last is not None else None
+            except ValueError:
+                before = str(last)
+            self.results.idle_seen.append(
+                {
+                    "t": round(since, 1),
+                    "tag": w.tag,
+                    "at": [round(w.position.x), round(w.position.y)],
+                    "before": before,  # its last order before it stood
+                }
+                | self._idle_why_at.get(w.tag, {})
+            )
+
+    def _idle_why(self, bot: CopilotBot, tag: int, p: tuple[float, float]) -> dict[str, Any]:
+        """What the copilot's idle_worker makes of an idle worker (its own checks)."""
+        from copilot.macro.base import mech_army
+
+        out: dict[str, Any] = {"idle_worker": self.mode(bot, "idle_worker")}
+        worker = bot.copilot.behaviors.get("idle_worker")
+        snap = bot.copilot.last_snapshot
+        if worker is None or snap is None:
+            return out
+        mech = mech_army(snap)
+        radius = getattr(getattr(worker, "idle_cfg", None), "escort_radius", 6.0)
+        near = [u for u in mech if math.dist(u.position, p) <= radius]
+        escorts = getattr(getattr(worker, "race", None), "escorts", False)
+        out["escort"] = bool(escorts) and bool(near)
+        out["mech_near"] = sorted({u.type_name for u in near})
+        parked = getattr(worker, "parked", None)
+        out["parked"] = bool(parked(tag, snap)) if callable(parked) else None
+        out["arriving"] = tag in getattr(worker, "_arriving", {})
+        return out
 
     def _worker_makers_idle(self, bot: CopilotBot) -> int:
         """Townhalls (Zerg: 1 for the larva) that could make a worker and do not, while workers
