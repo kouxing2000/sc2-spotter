@@ -1013,17 +1013,34 @@ class SimPlayer:
         )
 
     def _idle_buildings(self, bot: CopilotBot, snap: Any) -> list[tuple[str, str]]:
-        """Finished production with nothing to do, and whose job it is. The army's buildings
-        (and Zerg's larva piling up: auto_worker keeps a share for you) are the player's; a
-        townhall is auto_worker's while it is on auto, short of its own target, with supply."""
+        """Production that could make a unit now and does not, and whose job it is
+        (2026-11-26, the Zerg session: the measure had counted larva piling up while there was
+        no money, and the injects made more larva with the copilot on):
+          - an army building (the coach's `trains`) idle as the coach sees it (`_is_idle`: no
+            orders; Protoss: powered, a warp gate off its cooldown, which no order shows),
+            with the money and supply for the cheapest unit it can make now (its tech lab, its
+            required building: `can_make`): the player's
+          - Zerg's larva piling up (3 or more; auto_worker keeps a share for you), with an army
+            unit it can make now: the player's
+          - a townhall that trains workers (the race's worker_trainers: not a Zerg hatchery,
+            lair or hive) while auto_worker is on auto, short of its own target, with supply:
+            auto_worker's"""
         out: list[tuple[str, str]] = []
-        trains = bot.copilot.coach.trains
+        coach = bot.copilot.coach
+        trains = coach.trains
+        own = snap.own if snap is not None else {}
+        have = {u.type_name for u in own.values() if u.build_progress >= 1.0}
+        is_idle = getattr(coach, "_is_idle", None)
         for s in bot.structures.ready:
-            if raw_orders(s) or s.is_flying or s.type_id in TOWNHALLS:
+            name = s.type_id.name
+            if s.is_flying or name not in trains:
                 continue
-            if s.type_id.name in trains:
-                out.append((s.type_id.name, "player"))
-        if bot.copilot.race is not None and bot.copilot.race.name == "zerg" and len(bot.larva) >= 3:
+            view = own.get(s.tag)
+            idle = is_idle(view) if callable(is_idle) and view is not None else not raw_orders(s)
+            if idle and can_make(bot, coach, name, view.addon if view else None, have):
+                out.append((name, "player"))
+        zerg = bot.copilot.race is not None and bot.copilot.race.name == "zerg"
+        if zerg and len(bot.larva) >= 3 and can_make(bot, coach, "LARVA", None, have):
             out.append(("LARVA", "player"))
         worker = bot.copilot.behaviors.get("auto_worker")
         target = getattr(worker, "target", None)
@@ -1036,9 +1053,10 @@ class SimPlayer:
             and target(snap) > count(snap)
             and bot.supply_left >= 1
         )
+        trainers = bot.copilot.race.worker_trainers if bot.copilot.race is not None else ()
         if short:
             for h in bot.townhalls.ready:
-                if not raw_orders(h) and not h.is_flying and h.type_id.name != "HATCHERY":
+                if not raw_orders(h) and not h.is_flying and h.type_id.name in trainers:
                     out.append((h.type_id.name, "auto_worker"))
         return out
 
@@ -1155,6 +1173,26 @@ class SimPlayer:
 
 
 MADE_FROM = {"ARCHON": UnitTypeId.HIGHTEMPLAR}  # nothing trains it: two of these merge
+NOT_ARMY = frozenset({"DRONE", "OVERLORD"})  # a larva's other jobs (auto_worker, auto_supply)
+
+
+def can_make(bot: Any, coach: Any, building: str, addon: str | None, have: set[str]) -> bool:
+    """The building (or "LARVA") can make an army unit now: its tech lab where one is needed,
+    its required building, and the minerals, gas and supply for it (the game data's: the
+    coach's facts; the coach's idle_burst picks the cheapest the same way)."""
+    facts = coach.facts
+    for unit, row in coach.trains.get(building, {}).items():
+        if unit in NOT_ARMY or (row.techlab and addon != "TECHLAB"):
+            continue
+        if row.requires is not None and row.requires not in have:
+            continue
+        cost = facts.costs.get(unit)
+        if cost is None:
+            continue
+        supply = facts.supply.get(unit, 0.0)
+        if bot.minerals >= cost[0] and bot.vespene >= cost[1] and bot.supply_left >= supply:
+            return True
+    return False
 
 
 def production_room(bot: CopilotBot, race: str, c: Any) -> bool:
