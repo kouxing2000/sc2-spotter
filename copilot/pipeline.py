@@ -14,6 +14,7 @@ master switch is on or off: the kill switch is about units, mute is about the vo
 from __future__ import annotations
 
 import contextlib
+import time
 import traceback
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -260,6 +261,10 @@ class Copilot:
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
         self._perf_window: list[float] = []
+        # where on_step's time goes (rule 5): total ms per part this game, the summary's
+        # step_parts_ms (each behavior's calls through _guarded; snapshot and overlay: the bot)
+        self.part_ms: dict[str, float] = {}
+        self._parts_at_perf: dict[str, float] = {}  # part_ms at the last perf event
         self._next_bases_s = 0.0  # the next `bases` sample (telemetry.bases_every_s)
         self._next_state_s = 0.0  # the next `state` sample (telemetry.state_every_s)
         self.marks: list[dict[str, Any]] = []  # !bug / !mark this game (Copilot.mark)
@@ -439,7 +444,9 @@ class Copilot:
             if note is not None:
                 self._guarded(whose, snap, None, note, refused_on, result, snap.loop)
 
+        started = time.perf_counter()
         detection = self.detector.detect(snap, self.manager.leases)
+        self.add_part_ms("detect", started)
         report = StepReport(detection)
         for observed in detection.human_commands:
             self.event(
@@ -499,7 +506,9 @@ class Copilot:
             self._apply_control(hotkey_action(name), "hotkey", snap)
 
         done_checks = {bid: _GuardedDone(self, bid, b, snap) for bid, b in self.behaviors.items()}
+        started = time.perf_counter()
         report.ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
+        self.add_part_ms("lease_tick", started)  # with the behaviors' done(): counted twice
         if master_was_on and not self.switches.master:
             # Gate G2: no lease may survive the frame the kill switch went off in.
             self.event("kill_switch", loop=snap.loop, leases_left=len(self.manager.leases))
@@ -535,7 +544,10 @@ class Copilot:
         self.coach.money_short = getattr(supply, "money_short", None)  # (occasion, item)
         # build_afford: the money the copilot does not hold after this step (deviation 179)
         self.coach.money_free = self.budget.left(snap) if self.budget is not None else None
-        for reminder in self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker")):
+        started = time.perf_counter()
+        said = self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker"))
+        self.add_part_ms("coach", started)
+        for reminder in said:
             still = partial(self.coach.still_true, reminder) if reminder.steps else None
             self.speaker.say(
                 reminder.text,
@@ -738,13 +750,22 @@ class Copilot:
     ) -> T:
         """call(*args), and with isolate_errors an exception switches that behavior off for
         the game (behavior_failed) and gives `default`; without, it raises (tests, scenarios)."""
-        if not self.isolate_errors:
-            return call(*args)
+        started = time.perf_counter()
         try:
-            return call(*args)
-        except Exception as error:
-            self.behavior_failed(behavior_id, snap, error)
-            return default
+            if not self.isolate_errors:
+                return call(*args)
+            try:
+                return call(*args)
+            except Exception as error:
+                self.behavior_failed(behavior_id, snap, error)
+                return default
+        finally:
+            self.add_part_ms(behavior_id, started)
+
+    def add_part_ms(self, part: str, started: float) -> None:
+        """Time since `started` (perf_counter) to `part` (the summary's step_parts_ms)."""
+        ms = (time.perf_counter() - started) * 1000
+        self.part_ms[part] = self.part_ms.get(part, 0.0) + ms
 
     def behavior_failed(self, behavior_id: str, snap: Snapshot, error: Exception) -> None:
         """Log it with its traceback, switch the behavior off (its leases end at the next
@@ -789,7 +810,16 @@ class Copilot:
         self.stats.record_step_ms(ms)
         self._perf_window.append(ms)
         if len(self._perf_window) >= self.cfg.telemetry.perf_every_steps:
-            self.event("perf", loop=loop, on_step_ms=percentiles(self._perf_window))
+            before = self._parts_at_perf
+            delta = {k: v - before.get(k, 0.0) for k, v in self.part_ms.items()}
+            top = sorted(delta.items(), key=lambda kv: -kv[1])[:8]
+            self._parts_at_perf = dict(self.part_ms)
+            self.event(
+                "perf",
+                loop=loop,
+                on_step_ms=percentiles(self._perf_window),
+                parts_ms={k: round(v, 1) for k, v in top},  # this window's most (ms in all)
+            )
             self._perf_window = []
 
     def summary(self) -> dict[str, Any]:
@@ -805,6 +835,10 @@ class Copilot:
                 "rejections_by_rule": rejections,
                 "auto_supply_mode": self.switches.mode("auto_supply"),
                 "behavior_errors": dict(self.behavior_errors),
+                # the parts' total ms this game, the most first (rule 5: what makes a step slow)
+                "step_parts_ms": {
+                    k: round(v, 1) for k, v in sorted(self.part_ms.items(), key=lambda kv: -kv[1])
+                },
                 "build": self.coach.build_summary(),
                 "auto_group": {
                     "done": self.auto_group.done,

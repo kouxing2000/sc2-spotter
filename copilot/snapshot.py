@@ -9,6 +9,7 @@ tests without SC2, and a behavior has no object it could issue a command through
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
@@ -617,6 +618,8 @@ class SnapshotBuilder:
         self.enemy_non_army = NON_ARMY_TYPES
         self.facts: TypeFacts = {}  # per game: the game data's facts by unit type
         self._expansions: tuple[Point, ...] | None = None  # the map's bases, read once
+        # ms per section of take() this game (the summary's step_parts_ms, "snapshot:own"...)
+        self.laps: dict[str, float] = {}
         from sc2.unit import Unit
 
         self._unit_class = Unit
@@ -635,6 +638,15 @@ class SnapshotBuilder:
     ) -> Snapshot:
         """`refused`: what SC2 refused of the last step's actions when they arrived (the bot
         keeps them, CopilotBot._do_actions); they join the observation's action errors."""
+        laps = self.laps
+        t0 = time.perf_counter()
+
+        def lap(name: str) -> None:  # the section since the last lap: its time this game
+            nonlocal t0
+            now = time.perf_counter()
+            laps[name] = laps.get(name, 0.0) + (now - t0) * 1000
+            t0 = now
+
         view = self.view
         # A unit type burnysc2 does not know (UNKNOWN_2009, the Xel'Naga tower's range
         # indicator; copilot/compat.py) is left out: no behavior counts, leases or targets it
@@ -642,9 +654,11 @@ class SnapshotBuilder:
         own = {
             u.tag: v for u in bot.all_own_units if not unknown_unit((v := view(u, True)).type_name)
         }
+        lap("own")
         enemies = tuple(
             v for u in bot.enemy_units if not unknown_unit((v := view(u, False)).type_name)
         )
+        lap("enemies")
         # burnysc2 keeps alliance-Ally units only in all_units (not units, not enemy_units)
         allies = tuple(
             v
@@ -652,9 +666,11 @@ class SnapshotBuilder:
             if getattr(u, "alliance", None) == ALLIANCE_ALLY
             and not unknown_unit((v := view(u, False)).type_name)
         )
+        lap("allies")
         structures = [
             v for u in bot.enemy_structures if not unknown_unit((v := view(u, False)).type_name)
         ]
+        lap("structures")
         defense = tuple(
             v for v in structures if v.ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON
         )
@@ -674,7 +690,9 @@ class SnapshotBuilder:
             if not getattr(u, "is_snapshot", False)
             and not unknown_unit((v := view(u, False)).type_name)
         )
+        lap("halls_visible")
         grid = getattr(getattr(bot.state, "visibility", None), "data_numpy", None)
+        lap("grid")
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}
         state = bot.state
@@ -692,7 +710,9 @@ class SnapshotBuilder:
             )
             for c in state.actions_unit_commands
         )
+        lap("commands")
         effects = tuple(ev for e in state.effects if (ev := _effect_view(e)) is not None)
+        lap("effects")
         fields: dict[int, Point] = {}
         snapshots: set[int] = set()
         left: dict[int, int] = {}
@@ -703,8 +723,18 @@ class SnapshotBuilder:
                 snapshots.add(m.tag)
             else:
                 left[m.tag] = m.mineral_contents
+        lap("minerals")
+        geysers = {g.tag: (g.position.x, g.position.y) for g in getattr(bot, "vespene_geyser", ())}
+        lap("geysers")
+        unseen = _unseen(state, enemies)
+        lap("unseen")
+        positions = {u.tag: (u.position.x, u.position.y) for u in bot.all_units}
+        lap("positions")
+        terrain = terrain if terrain is not None else GridTerrain(bot)
+        selected = frozenset(u.tag for u in bot.all_own_units if getattr(u, "is_selected", False))
+        lap("selected")
         score = getattr(state, "score", None)
-        return Snapshot(
+        snap = Snapshot(
             loop=state.game_loop,
             step=step,
             time=bot.time,
@@ -713,13 +743,11 @@ class SnapshotBuilder:
             allies=allies,
             enemy_defense=defense,
             enemy_structures=visible_structures,
-            geysers={
-                g.tag: (g.position.x, g.position.y) for g in getattr(bot, "vespene_geyser", ())
-            },
+            geysers=geysers,
             sight=GridSight(grid) if grid is not None else NoSight(),
-            enemy_unseen=_unseen(state, enemies),
+            enemy_unseen=unseen,
             enemy_prev=prev,
-            positions={u.tag: (u.position.x, u.position.y) for u in bot.all_units},
+            positions=positions,
             effects=effects,
             commands=commands,
             dead=frozenset(state.dead_units),
@@ -730,7 +758,7 @@ class SnapshotBuilder:
             army_count=sum(
                 1 for u in own.values() if not u.is_structure and u.type_name not in self.non_army
             ),
-            terrain=terrain if terrain is not None else GridTerrain(bot),
+            terrain=terrain,
             upgrades=frozenset(u.name for u in state.upgrades),
             chat=tuple(m.message for m in state.chat if m.player_id == bot.player_id),
             toggles=tuple(
@@ -748,9 +776,7 @@ class SnapshotBuilder:
                 g.control_group_index: _type_name(g.leader_unit_type)
                 for g in state.observation.ui_data.groups
             },
-            selected=frozenset(
-                u.tag for u in bot.all_own_units if getattr(u, "is_selected", False)
-            ),
+            selected=selected,
             non_army=self.non_army,
             enemy_non_army=self.enemy_non_army,
             # (getattr: the tests' stand-in bots have no score)
@@ -762,3 +788,5 @@ class SnapshotBuilder:
             enemy_halls=enemy_halls,
             enemy_starts=tuple(enemy_start_points(starts, ally_halls)),
         )
+        lap("rest")
+        return snap
