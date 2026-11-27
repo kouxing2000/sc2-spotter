@@ -41,7 +41,8 @@ BAD = [
     ("behaviors:\n  support_safety: { hidden_types: [BANSHEEE] }\n", "BANSHEEE"),
     ("threats:\n  effects: { STORMM: 1.5 }\n", "not an EffectId name"),
     ("threats:\n  banelings: [BANE]\n", "BANE"),
-    ("coach:\n  build_afford: { warp_cooldown_s: { ZEALOTT: 20.0 } }\n", "ZEALOTT"),
+    # the warp-gate cooldowns moved to the Protoss settings (Protoss session, refactor batch 2)
+    ("races:\n  protoss: { warpgate_cooldowns: { ZEALOTT: 20.0 } }\n", "ZEALOTT"),
     ("coach:\n  scout: { rush_weights: { BARRAX: 1 } }\n", "BARRAX"),
     ("coach:\n  scout: { lookers: { terran: [ { unit: ORBITAL } ] } }\n", "ORBITAL"),
     ("coach:\n  army: { MARINEE: 1 }\n", "MARINEE"),

@@ -8481,3 +8481,24 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - banelings 按说的没动。
 - 人族的 auto_scan、stim 留给后一半。
 - value.py 的老格式读法留着（老的 run 要读）。
+
+## 合并：重构第二批前一半（2026-11-27 上午，主会话）
+
+五个会话第二批前一半的提交，在临时副本里从 try-all dbea6be 按顺序合：common logic（604ee6c）、开局窗口（adb1bb2）、神族（baa44ad）、虫族（f4fec3f）、人族（0e09d27）。
+
+**冲突和合并时改的**
+- `copilot/config.py`：开局窗口把 `coach.build_afford.warp_cooldown_s` 改成了 `UnitName` 类型，神族把这张表删了（搬到 `races.protoss.warpgate_cooldowns`）。取神族的，删掉。
+- `tests/test_config_names.py`：坏名字那一行原来查 `coach.build_afford.warp_cooldown_s`，改成查 `races.protoss.warpgate_cooldowns`，坏名字照样被拒、被点名。
+- 别的都自动合上了，包括虫族、人族都改过的 `tests/test_value.py`。
+
+**检查**
+- ruff、mypy（213 个文件）通过。
+- pytest 全量 1990 过，用了 173 秒：机器上当时没有游戏，已经贴着 Steven 的 3 分钟线了。交给开局窗口会话在第二批后一半先压下来。
+- `copilot suite lean`：53/54，`runs/suite-lean-20261127-084005`（在临时副本里）。
+  - 没过的是 zerg_build 的 inject 检查：3 个基地算“有女王”，只有 2 个注过卵。
+  - 重构以前就有这个失败：11-26 18:01、20:30 各一次，最近 25 局里一共 3 次。
+  - 单独重跑两次都 PASS。交给虫族会话查是检查的问题还是 auto_inject 的问题。
+- 改行为的只有神族的折跃门冷却（审查的“行为 3”）。神族量了前后：afford、hints、protoss_build 说的话一样或在每局的波动里，我收了。另外它修了 `POWER_FREE` 漏掉 PYLONOVERCHARGED 的 bug。
+- 人族把 lowhp 的判定改了（主会话让它修的）：租约结束允许晚一步；在租约里被打死、当时又是敌人第一个目标的，交给平均判（开着活下来至少 0.8，不低于关着）。
+
+**留给第二批后一半**：各种族的施法搬到 `CastBehavior`、`damage.py`；拆 `Copilot.step`；march、support_safety 搬到 trials.py 后删 `CastRig`；剩下的种族场景用 `run_scenario`；测试辅助函数；pytest 的时间。
