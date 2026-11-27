@@ -240,10 +240,13 @@ class RaceCard:
         unit: float,
         on_click: Callable[[str], None],
         pictures: tuple[Any, Any] | None = None,
+        name: str | None = None,
     ):
+        """`name`: the race's word under it (the window's language; "Terran" by default)."""
         import tkinter as tk
 
         self.race, self.unit, self.pictures = race, unit, pictures
+        self.name = name or race.capitalize()
         self.selected, self.enabled, self.hover = False, True, False
         self.canvas = tk.Canvas(
             parent,
@@ -293,9 +296,7 @@ class RaceCard:
             emblem(c, self.race, w / 2, h * 0.42, h * 0.22, color, fill)
         name_color = FG if self.selected and self.enabled else MUTED
         weight = "bold" if self.selected else "normal"
-        c.create_text(
-            w / 2, h * 0.82, text=self.race.capitalize(), fill=name_color, font=(FONT, 10, weight)
-        )
+        c.create_text(w / 2, h * 0.82, text=self.name, fill=name_color, font=(FONT, 10, weight))
 
 
 def emblem(c: Any, race: str, x: float, y: float, r: float, color: str, back: str) -> None:

@@ -949,3 +949,7 @@ Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 
   - Yellowjacket、FieldsofDeathCE、UndercurrentLE：MPQ 修好以后还要重新做组队版、试一局（`copilot maps make-team <图> 2v2`）。
   - OldSunTempleLE 其实是 1v1 图（4 个出生点、2 个玩家位），做不成 2v2。`Maps\Teams\OldSunTempleLE_2v2.SC2Map` 是以前做坏的，现在开局前就会被拒绝，可以删掉。
 - 在这些图上打一局，看：自动补给站的位置、分矿和分农民是不是正常。这些以前只在 Melee 图和 2019 年的天梯图上测过。
+## 中文 / English（2026-11-27）
+
+- 开局窗口右上角的“语言 中文 | English”：点一下，窗口马上换语言并记住（`runs/start-last.json`），已经选好的种族、地图不变。用英文打一局，听教练是不是英文（Windows 自带的 Microsoft David 语音），build 的提醒是不是 “Next: Barracks, B B”；游戏画面上的字两种语言都是英文。
+- `start.cmd` 的菜单跟着窗口选的语言（或 `copilot start --lang en`）。如果选了中文，菜单却是英文并多一句 “(The menu is in English: this console cannot show Chinese...)”，是控制台字体（Consolas）没有中文：教练照样说中文；想看中文菜单，把控制台字体改成新宋体，或者用 Windows Terminal 打开。

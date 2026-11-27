@@ -39,7 +39,7 @@ from copilot.launcher import (
 )
 from copilot.preflight import find_map
 
-CFG = config()
+CFG = config({"game": {"language": "en"}})  # these tests read the English words
 LIBRARY = load_library()
 
 
@@ -156,7 +156,9 @@ def test_enter_takes_each_default(maps_dir: Path, tmp_path: Path) -> None:
         "RandomBuild",
         "--map",
         "Simple64",
-    ]  # the config's defaults; the matchup's build: no --build
+        "--lang",
+        "en",
+    ]  # the config's defaults; the matchup's build: no --build; the language always
     assert said[-1] == "Same as:  " + command_line(argv)
     assert json.loads(last.read_text(encoding="utf-8")) == {
         "race": "terran",
@@ -169,6 +171,7 @@ def test_enter_takes_each_default(maps_dir: Path, tmp_path: Path) -> None:
         "mode": "1v1",  # and the team players, remembered for a team game
         "allies": [asdict(DEFAULT_ALLY)] * 3,
         "more_opponents": [asdict(DEFAULT_OPPONENT)] * 3,
+        "language": "en",  # the coach's and the menu's (the config's here)
     }
 
 
@@ -375,7 +378,7 @@ def test_copilot_start_plays_what_was_chosen(
     seen: list[Any] = []
     real = launcher.run_launcher
 
-    def menu(cfg: Any, config: Path | None = None) -> list[str] | None:
+    def menu(cfg: Any, config: Path | None = None, language: str | None = None) -> list[str] | None:
         ask = Answers("random", "protoss", "Harder", "Timing", "Flat32", "none", "")
         last = tmp_path / "last.json"
         return real(cfg, config, ask=ask, say=lambda _: None, maps_dir=maps_dir, last_path=last)
@@ -397,7 +400,7 @@ def test_copilot_start_quit_plays_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     def never(*_: Any, **__: Any) -> Any:
         raise AssertionError("no game may start")
 
-    monkeypatch.setattr(launcher, "run_launcher", lambda cfg, config=None: None)
+    monkeypatch.setattr(launcher, "run_launcher", lambda cfg, config=None, language=None: None)
     monkeypatch.setattr(runner, "run_copilot_game", never)
     assert cli.main(["start"]) == 0
 
@@ -442,7 +445,7 @@ def test_the_menu_shows_each_assists_chat_word_and_name(
     (deviation 190); piped (cp1252) the menu stays ASCII. The coach's rules are rows too."""
     from copilot.assists import catalog
 
-    assists = catalog(CFG).by_id()
+    assists = catalog(CFG, "zh").by_id()  # the Chinese names
     stim = launcher.assist_row(assists["auto_stim"], "terran", "auto", 17, 16, names=True)
     assert stim.split() == [
         "17",
@@ -462,9 +465,12 @@ def test_the_menu_shows_each_assists_chat_word_and_name(
     assert all(line.isascii() for line in rows)  # pytest's stdout is not a console
     assert any("!afford" in line and "build_afford" in line for line in rows)
     assert any("production_more" in line for line in rows)  # a Terran game: it has it
-    monkeypatch.setattr(launcher, "names_shown", lambda: True)
-    _, _, said = launch(maps_dir, tmp_path / "again.json", *answers)  # no last game: asked again
+    # Chinese, on a console that shows it: the menu and the names (the config's language)
+    monkeypatch.setattr(launcher, "console_shows_chinese", lambda: True)
+    _, _, said = launch(maps_dir, tmp_path / "again.json", *answers, cfg=config())
     assert any("!gasmore" in line and "再造气矿" in line for line in said)
+    assert any(line.startswith("选 1-") for line in said) is False  # prompts go to ask
+    assert "教练的开局（terran 打 zerg）：" in said
 
 
 # ---------------------------------------------------------------- team games (2026-11-25)
@@ -607,3 +613,87 @@ def test_a_team_mode_names_its_own_default_build() -> None:
     plain = {"terran": {"zerg": "3rax"}}
     fallback = build_options("terran", "zerg", LIBRARY, plain, mode="2v2")[0]
     assert fallback.note.startswith("the matchup's: 3rax, ")
+
+
+# ---------------------------------------------------------------- two languages (2026-11-27)
+
+
+def launch_in(
+    maps_dir: Path, last: Path, shows: bool, *answers: str, language: str | None = None
+) -> tuple[list[str] | None, Answers, list[str]]:
+    """The menu with the default config (zh) on a console that can (or cannot) show Chinese."""
+    ask, said = Answers(*answers), list[str]()
+    argv = run_launcher(
+        config(),
+        ask=ask,
+        say=said.append,
+        maps_dir=maps_dir,
+        last_path=last,
+        library=LIBRARY,
+        language=language,
+        shows_chinese=lambda: shows,
+    )
+    return argv, ask, said
+
+
+def test_the_menu_in_chinese(maps_dir: Path, tmp_path: Path) -> None:
+    last = tmp_path / "last.json"
+    argv, ask, said = launch_in(maps_dir, last, True, "", "", "", "", "", "", "")
+    assert said[0].startswith("SC2 Copilot：和电脑打一局")
+    assert ask.prompts[0] == "选 1-4 或输入名字 [回车 = 1 terran]："
+    assert "你的种族：" in said and "教练的开局（terran 打 zerg）：" in said
+    assert any("早期全力进攻" in line for line in said)  # the notes
+    assert any("人族打虫族" in line for line in said)  # the builds' Chinese descriptions
+    assert argv is not None and argv[argv.index("--lang") + 1] == "zh"
+    assert said[-1].startswith("等于命令：uv run copilot play")
+    assert json.loads(last.read_text(encoding="utf-8"))["language"] == "zh"
+
+
+def test_a_console_without_chinese_shows_the_menu_in_english(
+    maps_dir: Path, tmp_path: Path
+) -> None:
+    """Chinese chosen, the console cannot show it (Consolas; piped): the menu in English with
+    a note, the game still in Chinese."""
+    argv, ask, said = launch_in(maps_dir, tmp_path / "last.json", False, *[""] * 7)
+    assert said[0].startswith("SC2 Copilot: a game against the computer")
+    assert any(line.startswith("(The menu is in English") for line in said)
+    assert ask.prompts[0].startswith("Choose 1-4")
+    assert all(line.isascii() for line in said)
+    assert argv is not None and argv[argv.index("--lang") + 1] == "zh"
+
+
+def test_start_lang_chooses_the_language(maps_dir: Path, tmp_path: Path) -> None:
+    last = tmp_path / "last.json"
+    argv, _, said = launch_in(maps_dir, last, True, *[""] * 7, language="en")
+    assert said[0].startswith("SC2 Copilot: a game against the computer")
+    assert argv is not None and argv[argv.index("--lang") + 1] == "en"
+    again, ask, said = launch_in(maps_dir, last, True, "")  # remembered: one Enter
+    assert again == argv and ask.prompts == ["Enter = play it again, c = choose again, q = quit: "]
+
+
+def test_console_shows_chinese() -> None:
+    import io
+
+    from copilot import ui_text
+
+    class Console(io.StringIO):
+        encoding = "utf-8"
+
+        def isatty(self) -> bool:
+            return True
+
+    assert not ui_text.console_shows_chinese(io.StringIO())  # piped
+    piped = type("Piped", (Console,), {"isatty": lambda self: False})()
+    assert not ui_text.console_shows_chinese(piped)
+    cp1252 = type("Old", (Console,), {"encoding": "cp1252"})()
+    assert not ui_text.console_shows_chinese(cp1252)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(ui_text.sys, "platform", "win32")
+        m.delenv("WT_SESSION", raising=False)
+        m.setattr(ui_text, "console_font", lambda: "Consolas")
+        assert not ui_text.console_shows_chinese(Console())
+        m.setattr(ui_text, "console_font", lambda: "NSimSun")
+        assert ui_text.console_shows_chinese(Console())
+        m.setattr(ui_text, "console_font", lambda: None)
+        m.setenv("WT_SESSION", "1")  # Windows Terminal finds a font itself
+        assert ui_text.console_shows_chinese(Console())

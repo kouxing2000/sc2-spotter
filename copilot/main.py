@@ -259,7 +259,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
     """The menu (copilot/launcher.py), then `copilot play` with what was chosen."""
     from copilot.launcher import run_launcher
 
-    argv = run_launcher(_load(args), config=args.config)
+    argv = run_launcher(_load(args), config=args.config, language=args.lang)
     if argv is None:
         return 0
     return main(argv)
@@ -285,7 +285,7 @@ def _cmd_gui(args: argparse.Namespace) -> int:
     except (ValidationError, ValueError, OSError) as e:
         gui.show_error(f"config error:\n{e}")
         return EXIT_CONFIG_ERROR
-    return gui.run_gui(cfg, config=args.config)
+    return gui.run_gui(cfg, config=args.config, language=args.lang)
 
 
 def _cmd_play(args: argparse.Namespace) -> int:

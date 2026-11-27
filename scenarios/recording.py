@@ -21,11 +21,15 @@ Heard = Callable[[float, str], None]  # (game time, rounded to 0.1 s; the text w
 
 
 class FakeSay:
-    """A Popen stand-in: 'speaks' for 0.6 s + 0.15 s per character of game time."""
+    """A Popen stand-in: 'speaks' for 0.6 s + 0.15 s per character of game time (Mandarin); an
+    English line (all ASCII, game.language en) for 1.0 s + 0.04 s per character. Measured
+    2026-11-27 into WAV files, Microsoft David at Rate 2: 14 characters 1.85 s, 32 2.70 s, 46
+    3.03 s, 67 3.80 s (the Mandarin rate made English lines twice as long as they are)."""
 
     def __init__(self, bot: CopilotBot, text: str) -> None:
         self.bot = bot
-        self.until = bot.time + 0.6 + 0.15 * len(text)
+        english = text.isascii()
+        self.until = bot.time + (1.0 + 0.04 * len(text) if english else 0.6 + 0.15 * len(text))
 
     def poll(self) -> int | None:
         return None if self.bot.time < self.until else 0

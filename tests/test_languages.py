@@ -19,6 +19,7 @@ from copilot.coach.messages import Messages, load_messages, messages_file, plura
 from copilot.coach.voice import for_language, full_text
 from copilot.config import LANGUAGES, RACE_NAMES, load_config, safe_load
 from copilot.control.listing import Switch, help_chat, status_chat, status_voice
+from copilot.ui_text import ui_file, ui_words
 
 CJK = re.compile(r"[　-〿一-鿿＀-￯]")
 # grammar, not lines: the keys under them may differ (Chinese build steps count themselves)
@@ -29,6 +30,7 @@ def word_files() -> list[tuple[Path, Path]]:
     """(zh, en) of every file of words: the shared lines and each race's."""
     pairs = [(messages_file("zh"), messages_file("en"))]
     pairs += [(race_file(r, "zh"), race_file(r, "en")) for r in RACE_NAMES]
+    pairs.append((ui_file("zh"), ui_file("en")))  # the window and the menu
     return pairs
 
 
@@ -308,4 +310,43 @@ def test_the_game_speaks_its_build_in_its_language() -> None:
     zh = Copilot(with_overrides(load_config(), {"coach": {"build": "3rax"}}), sink=lambda *_: None)
     assert (
         zh.coach.build is not None and zh.coach.build.name == "人族打虫族：死神开矿三兵营（示例）"
+    )
+
+
+# ---------------------------------------------------------------- the window and the menu
+
+UI_CODE = ("launcher.py", "gui.py", "map_preview.py")
+# t("key"), words(...), self.words(...), ENGLISH(...), ui_words(lang)(...): not ui_words("en"),
+# which names a language
+UI_CALL = re.compile(
+    r"""(?:(?<![\w.])(?:t|words|ENGLISH)|self\.words|ui_words\([^()]*\))\(\s*["']([a-z][a-z0-9_]*)["']"""
+)
+DYNAMIC = ("race_", "note_", "result_")  # keys made in code: f"race_{race}"
+
+
+def test_every_word_the_window_and_menu_use_is_in_the_files() -> None:
+    """A word used in code is in config/ui.en.yaml (and so, by the parity test, in zh); a word
+    in the files is used (out_* by a table in gui.py, the DYNAMIC ones by their prefix)."""
+    from copilot.config import REPO_ROOT
+
+    code = "\n".join((REPO_ROOT / "copilot" / f).read_text(encoding="utf-8") for f in UI_CODE)
+    used = set(UI_CALL.findall(code))
+    known = set(ui_words("en").table)
+    assert sorted(used - known) == []
+    unused = {k for k in known - used if not k.startswith(DYNAMIC) and f'"{k}"' not in code}
+    assert sorted(unused) == []
+
+
+def test_the_menu_words_in_chinese() -> None:
+    zh = ui_words("zh")
+    assert zh("menu_build", race="terran", vs="zerg") == "教练的开局（terran 打 zerg）："
+    assert (
+        zh("menu_choose", count=4, number=1, default="terran")
+        == "选 1-4 或输入名字 [回车 = 1 terran]："
+    )
+    assert (
+        zh.race("zerg") == "虫族" and zh.note("Rush") == "早期全力进攻" and zh.note("Medium") == ""
+    )
+    assert ui_words("en")("menu_choose", count=4, number=1, default="terran") == (
+        "Choose 1-4 or a name [Enter = 1 terran]: "
     )

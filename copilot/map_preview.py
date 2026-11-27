@@ -271,21 +271,25 @@ def read_preview(path: Path) -> Preview | None:
     return Preview(width, height, rgb, starts, points)
 
 
-def blank_text(preview: Preview) -> str:
-    """The note under a blank minimap (ASCII: the window's small text)."""
+def blank_text(preview: Preview, language: str = "en") -> str:
+    """The note under a blank minimap (the window's small text, config/ui.<language>.yaml)."""
+    from copilot.ui_text import ui_words
+
     if not preview.blank:
         return ""
-    if preview.starts:
-        return "test map: no terrain in its minimap; start locations marked"
-    return "test map: no terrain in its minimap"
+    t = ui_words(language)
+    return t("map_blank_marked") if preview.starts else t("map_blank")
 
 
-def players_text(starts: int | None, team: bool = False) -> str:
+def players_text(starts: int | None, team: bool = False, language: str = "en") -> str:
     """`team`: a team game's map (every start location is used)."""
+    from copilot.ui_text import ui_words
+
+    t = ui_words(language)
     if starts is None:
-        return "start locations: unknown"
+        return t("map_starts_unknown")
     if starts == 0:
-        return "no start locations: a test map, not for a game"
+        return t("map_no_starts")
     if starts == 2 or team:
-        return f"{starts} start locations"
-    return f"{starts} start locations (a 1v1 uses two)"
+        return t("map_starts", count=starts)
+    return t("map_starts_1v1", count=starts)

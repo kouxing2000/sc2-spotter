@@ -95,6 +95,7 @@ class Catalog:
     in RACE_NAMES order), general."""
 
     assists: tuple[Assist, ...]
+    language: str = "zh"  # the language of the names (catalog's `language`)
 
     def by_id(self) -> dict[str, Assist]:
         return {a.id: a for a in self.assists}
@@ -279,7 +280,7 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
                 names={RANDOM: shared_names.get(assist_id, "")},
             )
         )
-    return Catalog(tuple(assists))
+    return Catalog(tuple(assists), language=words)
 
 
 def differences(cfg: Config, race: str) -> dict[str, str]:

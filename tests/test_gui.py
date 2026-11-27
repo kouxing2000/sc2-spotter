@@ -25,7 +25,7 @@ from copilot.gui import GameRun, Item, LauncherWindow, outcome_of
 from copilot.launcher import DEFAULT_BUILD, NO_BUILD, Choices, MapEntry, command_line, load_last
 from copilot.runner import RUN_FOLDER_LINE
 
-CFG = config()
+CFG = config({"game": {"language": "en"}})  # these tests read the English words
 LIBRARY = load_library()
 ASSISTS = catalog(CFG)
 
@@ -74,9 +74,11 @@ def test_build_entries_follow_the_matchup() -> None:
     # a 1v1: the builds meant for zerg (Steven, 2026-11-27)
     meant = {b.key for b in LIBRARY.for_race("terran") if "zerg" in b.vs}
     assert {b.value for b in builds[1:-1]} == meant
-    for build in builds[1:-1]:  # each with its one-line description
-        description = LIBRARY.find(build.value, "terran").description  # type: ignore[union-attr]
-        assert build.text.startswith(f"{build.value}  -  {description}")
+    for build in builds[1:-1]:  # each with its name, its one-line description under it
+        found = LIBRARY.find(build.value, "terran")
+        assert found is not None
+        assert build.text == f"{build.value}  -  {found.title('en')}"
+        assert build.note == found.description
     assert [b.value for b in gui.build_items("random", "zerg", LIBRARY, CFG)] == [
         DEFAULT_BUILD,
         NO_BUILD,
@@ -243,7 +245,7 @@ def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_copilot_gui_opens_the_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     seen: list[Any] = []
 
-    def run_gui(cfg: Any, config: Path | None = None) -> int:
+    def run_gui(cfg: Any, config: Path | None = None, language: str | None = None) -> int:
         seen.append((cfg, config))
         return 0
 
@@ -406,7 +408,8 @@ def pick(box: Any, entries: list[Item], value: str) -> None:
 def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     window = make_window(root, maps_dir, tmp_path)
     root.update_idletasks()
-    assert window.choices() == Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64")
+    default = Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64", language="en")
+    assert window.choices() == default
     assert window.command.get() == command_line(window.argv())
     assert window.command.get().startswith("uv run copilot play --race terran --vs zerg")
     assert [e.value for e in window.map_entries] == ["Simple64", "Flat32"]  # real maps first
@@ -417,7 +420,7 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
 def test_the_window_remembers_the_last_game(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     from copilot.launcher import save_last
 
-    last = Choices("protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD)
+    last = Choices("protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD, language="en")
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last  # a plain map name, saved before the "(test)" labels
@@ -776,7 +779,7 @@ def test_the_coach_rules_are_in_the_coach_section(
             "terran"
         )
         assert [segment(window, rule, v).cget("text") for v in ("off", "on")] == ["off", "on"]
-    assert window.assist_labels["plan"].cget("text") == "作战计划"
+    assert window.assist_labels["plan"].cget("text") == "Battle plan"  # English (CFG)
     own = [w for widgets in window.race_sections.values() for w in widgets]
     assert not {str(window.assist_labels[r]) for r in COACH_SWITCHES} & {str(w) for w in own}
     (races, more), *_ = [
@@ -830,7 +833,9 @@ def test_a_changed_assist_reaches_the_games_argv(root: Any, maps_dir: Path, tmp_
 def test_the_assists_are_remembered_and_reset(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     from copilot.launcher import save_last
 
-    last = Choices("zerg", "terran", "Hard", "Air", "Flat32", NO_BUILD, (("auto_creep", "off"),))
+    last = Choices(
+        "zerg", "terran", "Hard", "Air", "Flat32", NO_BUILD, (("auto_creep", "off"),), language="en"
+    )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last
@@ -922,7 +927,9 @@ def test_a_remembered_2v2_opens_as_it_was(
     touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     allies = (Slot("zerg", "Hard", "Power"),) * 3
-    last = Choices("protoss", "terran", "Easy", "Macro", "Flat64_2v2", mode="2v2", allies=allies)
+    last = Choices(
+        "protoss", "terran", "Easy", "Macro", "Flat64_2v2", mode="2v2", allies=allies, language="en"
+    )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last
@@ -936,3 +943,94 @@ def test_no_test_can_start_a_game(tmp_path: Path) -> None:
         GameRun(["play", "--race", "terran"], tmp_path / "x.log", python=Path(sys.executable))
     with pytest.raises(pytest.fail.Exception, match="must not start a game"):
         GameRun(["scenario", "gas"], tmp_path / "y.log", python=Path(sys.executable))
+
+
+# ---------------------------------------------------------------- two languages (2026-11-27)
+
+
+def label_texts(widget: Any) -> list[str]:
+    """Every label's and button's text under `widget`."""
+    out = []
+    for child in widget.winfo_children():
+        with contextlib.suppress(Exception):
+            text = str(child.cget("text"))
+            if text:
+                out.append(text)
+        out += label_texts(child)
+    return out
+
+
+def test_the_window_in_chinese(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """The config's language (zh, the default): the window's words, the build list's names and
+    descriptions, the assists' names, the race cards; the game is played in Chinese."""
+    window = make_window(root, maps_dir, tmp_path, cfg=config())
+    root.update_idletasks()
+    texts = label_texts(root)
+    assert {"开始游戏", "教练的开局", "你的种族", "地图", "模式", "复制", "语言"} <= set(texts)
+    assert window.notebook.tab(0, "text") == "对局"
+    assert window.cards["race"][0].name == "人族"
+    build = window.builds[window.build.current()]
+    assert build.value == DEFAULT_BUILD and "hellbanshee" in build.text
+    assert "人族打虫族" in build.text  # the matchup's build by its Chinese name
+    assert "死神开矿" in str(window.build_note.cget("text"))  # and its Chinese description
+    assert window.assist_labels["plan"].cget("text") == "作战计划"
+    assert window.argv()[-2:] == ["--lang", "zh"]
+    assert window.difficulties[0].text.startswith("VeryEasy")  # values stay as typed
+
+
+def test_the_language_switch_builds_the_window_again(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """English -> 中文: remembered at once (the last game's choices untouched), the window built
+    again with what was chosen in it; back to English the same way."""
+    from copilot.launcher import save_last
+
+    played = Choices("protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD, language="en")
+    save_last(played, tmp_path / "last.json")
+    window = make_window(root, maps_dir, tmp_path, cfg=config())
+    assert window.language == "en" and "START GAME" in label_texts(root)
+    window.race.set("zerg")  # chosen, not played
+    window.language_var.set("zh")
+    chinese = window.switch_language()
+    BUILT.append(chinese)
+    assert window.replaced_by is chinese and chinese.language == "zh"
+    assert "开始游戏" in label_texts(root) and "START GAME" not in label_texts(root)
+    assert chinese.choices().race == "zerg" and chinese.choices().vs == "terran"
+    saved = load_last(tmp_path / "last.json")
+    assert saved["language"] == "zh" and saved["race"] == "protoss"  # the last game stays
+    assert chinese.argv()[chinese.argv().index("--lang") + 1] == "zh"
+    chinese.language_var.set("zh")  # the same language: nothing happens
+    assert chinese.switch_language() is chinese
+    chinese.language_var.set("en")
+    english = chinese.switch_language()
+    BUILT.append(english)
+    assert english.language == "en" and english.choices().race == "zerg"
+
+
+def test_no_switch_while_a_game_runs(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    window = make_window(root, maps_dir, tmp_path)
+    window.start()
+    assert all(b.instate(["disabled"]) for b in window.language_buttons.values())
+    window.language_var.set("zh")
+    assert window.switch_language() is window and window.language_var.get() == "en"
+
+
+def test_gui_lang_opens_in_that_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Any] = []
+
+    def run_gui(cfg: Any, config: Path | None = None, language: str | None = None) -> int:
+        seen.append(language)
+        return 0
+
+    monkeypatch.setattr(gui, "run_gui", run_gui)
+    assert cli.main(["gui", "--lang", "en"]) == 0 and cli.main(["gui"]) == 0
+    assert seen == ["en", None]
+
+
+def test_a_result_in_each_language(tmp_path: Path) -> None:
+    (tmp_path / "summary.json").write_text(
+        json.dumps({"race": "zerg", "game_seconds": 75, "result": "Victory"}), encoding="utf-8"
+    )
+    assert outcome_of(0, tmp_path).headline == "Victory as zerg, game time 1:15"
+    assert outcome_of(0, tmp_path, "zh").headline == "胜利，你用的是zerg，游戏时间 1:15"
+    assert outcome_of(4, None, "zh").headline.startswith("这台机器上有别的游戏在打")

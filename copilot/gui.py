@@ -25,6 +25,12 @@ the game. Its output goes to runs/start-gui.log; the window reads that file ever
 blocking the Tk loop), shows the new lines, and when the process ends shows the result and the
 summary (summary.json in the run folder the game printed: runner.RUN_FOLDER_LINE).
 
+Two languages (Steven, 2026-11-27): a 中文 / English switch beside the tabs (`copilot gui --lang
+en` to open in one). Every word is config/ui.<language>.yaml (copilot/ui_text.py), the build
+list shows each build's name and description in it, and the game's coach speaks it (`--lang` on
+the play command). The switch remembers the language at once (runs/start-last.json, with the
+last game's choices untouched) and builds the window again with what was chosen in it.
+
 No console: the "SC2 Copilot" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
 `uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
 window; the game process gets a hidden one, which the voice's PowerShell inherits.
@@ -40,7 +46,7 @@ import subprocess
 import sys
 import traceback
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -75,11 +81,8 @@ from copilot.launcher import (
     LAST_PATH,
     MAX_SLOTS,
     MODES,
-    NO_TEAM_MAP,
-    NOTES,
     ONE_V_ONE,
     RACES,
-    RANDOM_STARTS,
     TEAM_SIZES,
     Choices,
     MapEntry,
@@ -93,10 +96,13 @@ from copilot.launcher import (
     is_test_map,
     load_last,
     maps_for_mode,
+    remember_language,
     save_last,
+    saved_form,
     swapped_build,
 )
 from copilot.map_preview import Preview, blank_text, players_text, read_preview
+from copilot.ui_text import Words, ui_words
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -131,11 +137,9 @@ TITLE = "SC2 Copilot"
 WRAP_START = 400  # pixels
 PREVIEW_POINTS = 150  # the map preview's side
 ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
-ASSISTS_NOTE = (
-    "A change holds from the start of the game. In game the chat words still switch each one "
-    "(!gas remind, !join on, !plan off...); !help puts them all in the game chat, !status what "
-    "each one is. auto_group started off cannot be turned on in that game."
-)
+ASSISTS_NOTE = ui_words("en")("gui_assists_note")  # config/ui.<language>.yaml
+# the switch: each language in its own words, whichever is shown
+LANGUAGE_BUTTONS = (("zh", "中文"), ("en", "English"))
 
 
 def window_icon(tk_module: Any) -> Any:
@@ -156,31 +160,46 @@ def window_icon(tk_module: Any) -> Any:
 class Item:
     value: str  # what goes into Choices
     text: str  # what the dropdown shows
+    note: str = field(default="", compare=False)  # the line under it (a build's description)
 
 
 def items(options: Sequence[Option]) -> list[Item]:
-    return [Item(o.value, f"{o.value}  -  {o.note}" if o.note else o.value) for o in options]
+    """ "key  -  its name" (a build: the description under it), or "value  -  its note"."""
+    return [
+        Item(
+            o.value, f"{o.value}  -  {o.title or o.note}" if o.title or o.note else o.value, o.note
+        )
+        for o in options
+    ]
 
 
-def named(values: Sequence[str]) -> list[Item]:
-    return items([Option(v, NOTES.get(v, "")) for v in values])
+def named(values: Sequence[str], words: Words | None = None) -> list[Item]:
+    t = words or ui_words("en")
+    return items([Option(v, t.note(v)) for v in values])
 
 
-def map_items(maps: Sequence[MapEntry], fallback: str) -> list[Item]:
+def map_items(maps: Sequence[MapEntry], fallback: str, words: Words | None = None) -> list[Item]:
     """The installed maps; none installed: only `fallback` (preflight will say what is missing)."""
+    t = words or ui_words("en")
     if not maps:
-        return [Item(fallback, f"{fallback}  (not installed: see README section 6)")]
+        return [Item(fallback, t("gui_map_missing", name=fallback))]
     out = []
     for m in maps:  # in installed_maps' order: the Simple maps first, the test maps last
-        label = f"{m.name} (test)" if is_test_map(m.name) else m.name
+        label = t("gui_map_test", name=m.name) if is_test_map(m.name) else m.name
         out.append(Item(m.name, f"{label}   (Maps/{m.folder})" if m.folder else label))
     return out
 
 
 def build_items(
-    race: str, vs: str, library: Library, cfg: Config, mode: str = ONE_V_ONE
+    race: str,
+    vs: str,
+    library: Library,
+    cfg: Config,
+    mode: str = ONE_V_ONE,
+    language: str = "en",
 ) -> list[Item]:
-    return items(build_options(race, vs, library, cfg.default_builds(), cfg.coach.build, mode))
+    defaults, configured = cfg.default_builds(), cfg.coach.build
+    return items(build_options(race, vs, library, defaults, configured, mode, language))
 
 
 def index_of(entries: Sequence[Item], value: str) -> int:
@@ -310,11 +329,14 @@ def game_clock(seconds: float) -> str:
     return f"{whole // 60}:{whole % 60:02d}"
 
 
-def outcome_of(code: int, run_dir: Path | None) -> Outcome:
-    """What the window says when the game process has ended (exit codes: README section 7)."""
+def outcome_of(code: int, run_dir: Path | None, language: str = "en") -> Outcome:
+    """What the window says when the game process has ended (exit codes: README section 7), in
+    `language` (the summary under it is `copilot play`'s, in English)."""
     import json
 
     from copilot.telemetry.summary import format_summary
+
+    t = ui_words(language)
 
     path = run_dir / "summary.json" if run_dir is not None else None
     summary: dict[str, Any] | None = None
@@ -326,24 +348,21 @@ def outcome_of(code: int, run_dir: Path | None) -> Outcome:
     if summary is not None:
         race = str(summary.get("race") or "?")
         if summary.get("race_requested"):
-            race += " (random)"
+            race = t("out_random", race=race)
         clock = game_clock(float(summary.get("game_seconds") or 0.0))
         result, error = summary.get("result"), str(summary.get("error") or "")
         if result:
-            headline = f"{result} as {race}, game time {clock}"
+            said = t.table.get(f"result_{result}", str(result))
+            headline = t("out_result", result=said, race=race, clock=clock)
         elif CLOSED.search(error):  # the SC2 window was closed (or SC2 quit)
-            headline = f"No result: StarCraft II was closed. You played {race}, game time {clock}"
+            headline = t("out_closed", race=race, clock=clock)
         else:
-            headline = f"No result as {race}, game time {clock}"
+            headline = t("out_none", race=race, clock=clock)
         if error and not CLOSED.search(error):
-            headline += f"; error: {error}"
+            headline += t("out_error", error=error)
         return Outcome(code, headline, path, format_summary(summary))
-    headline = {
-        0: "The game ended (no summary was written).",
-        2: "The settings were refused (config error): see the log below.",
-        3: "StarCraft II or the map is missing (preflight NOT READY): see the log below.",
-        4: "Another game is running on this machine: wait for it to end, then Start again.",
-    }.get(code, f"copilot stopped with exit code {code}: see the log below.")
+    keys = {0: "out_ended", 2: "out_config", 3: "out_preflight", 4: "out_busy"}
+    headline = t(keys[code]) if code in keys else t("out_code", code=code)
     return Outcome(code, headline, None, "")
 
 
@@ -369,12 +388,30 @@ class LauncherWindow:
         cache_dir: Path = CACHE_DIR,
         game_icon: Callable[[], Picture | None] | None = None,
         assists: Catalog | None = None,
+        language: str | None = None,
+        last: dict[str, Any] | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); `game_icon`: the StarCraft II
         icon (default: from StarCraft II.exe in the install); `assists`: the assists of `cfg`
-        (default: read from it, copilot/assists.py)."""
+        (default: read from it, copilot/assists.py). `language`: --lang (else the last one,
+        else the config's); `last`: start from these choices, not runs/start-last.json (the
+        window built again in another language)."""
         import tkinter as tk
         from tkinter import ttk
+
+        # what builds the window again in another language (switch_language)
+        self._made_with: dict[str, Any] = {
+            "maps_dir": maps_dir,
+            "config": config,
+            "last_path": last_path,
+            "log_path": log_path,
+            "start_game": start_game,
+            "open_path": open_path,
+            "images_dir": images_dir,
+            "cache_dir": cache_dir,
+            "game_icon": game_icon,
+        }
+        self.replaced_by: LauncherWindow | None = None
 
         self.root, self.cfg, self.library = root, cfg, library
         self.images_dir, self.cache_dir = images_dir, cache_dir
@@ -392,9 +429,17 @@ class LauncherWindow:
         self.swap_note: tuple[str, tuple[str, str]] | None = None
         self.maps = installed_maps(maps_dir)
         self.modes = available_modes(self.maps)  # 1v1, and a team mode with a team map
-        self.catalog: Catalog = assists if assists is not None else catalog(cfg)
-        last = load_last(last_path)
-        first = initial_choices(cfg, self.maps, library, last, self.catalog, self.modes)
+        last = last if last is not None else load_last(last_path)
+        first = initial_choices(cfg, self.maps, library, last, None, self.modes, language)
+        self.language: str = first.language or cfg.game.language
+        t = self.words = ui_words(self.language)
+        same = assists is not None and assists.language == self.language
+        self.catalog: Catalog = (
+            assists if assists is not None and same else catalog(cfg, self.language)
+        )
+        first = initial_choices(
+            cfg, self.maps, library, last, self.catalog, self.modes, self.language
+        )
         self.mode_maps: dict[str, str] = {}  # each mode's map chosen before, this time
         self.shown_mode = first.mode  # the mode whose maps the list shows
 
@@ -418,9 +463,7 @@ class LauncherWindow:
         outer.rowconfigure(5, weight=1)
         pad = int(10 * u)
 
-        header = Header(
-            outer, u, "A game against the computer, with the copilot playing beside you", self.logo
-        )
+        header = Header(outer, u, t("gui_header"), self.logo)
         header.canvas.grid(row=0, column=0, sticky="ew")
 
         # two tabs: the game (races, difficulty, build, map) and the assists
@@ -428,7 +471,7 @@ class LauncherWindow:
         self.notebook.grid(row=1, column=0, sticky="ew", padx=pad, pady=(pad, 0))
         body = ttk.Frame(self.notebook, padding=(0, pad, 0, 0))
         body.columnconfigure(0, weight=1)
-        self.notebook.add(body, text="Game")
+        self.notebook.add(body, text=t("gui_tab_game"))
         left = ttk.Frame(body, style="Panel.TFrame", padding=pad)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
         left.columnconfigure(1, weight=1)
@@ -448,9 +491,10 @@ class LauncherWindow:
         self.cards: dict[str, list[RaceCard]] = {}
         self.cards_enabled = True
         self.inputs: list[Any] = []
+        self._language_switch(outer)
         self.titles: dict[str, Any] = {}  # the section titles a team game renames
         for row, (title, key, var) in enumerate(
-            (("YOUR RACE", "race", self.race), ("COMPUTER", "vs", self.vs))
+            ((t("gui_your_race"), "race", self.race), (t("gui_computer"), "vs", self.vs))
         ):
             self.titles[key] = ttk.Label(left, text=title, style="Section.TLabel")
             self.titles[key].grid(
@@ -466,30 +510,38 @@ class LauncherWindow:
                     u,
                     functools.partial(self.pick_race, var),
                     self.race_pictures.get(race),
+                    name=t.race(race),
                 )
                 card.canvas.grid(row=0, column=i, padx=(0, int(6 * u)))
                 self.cards[key].append(card)
 
-        self.difficulties = named(DIFFICULTIES)
-        self.styles = named(AI_BUILDS)
-        self.map_entries = map_items(maps_for_mode(self.maps, first.mode), first.map)
-        self.builds = build_items(first.race, first.vs, library, cfg, first.mode)
+        self.difficulties = named(DIFFICULTIES, t)
+        self.styles = named(AI_BUILDS, t)
+        self.map_entries = map_items(maps_for_mode(self.maps, first.mode), first.map, t)
+        self.builds = build_items(first.race, first.vs, library, cfg, first.mode, self.language)
         ttk.Frame(left, style="Panel.TFrame", height=pad).grid(row=4, column=0)
-        self.labels: dict[str, Any] = {}  # each dropdown's label, by its 1v1 text
-        self.difficulty = self._dropdown(left, 5, "Difficulty", self.difficulties, first.difficulty)
+        self.labels: dict[str, Any] = {}  # each dropdown's label, by its English 1v1 text
+        self.difficulty = self._dropdown(
+            left, 5, t("gui_difficulty"), self.difficulties, first.difficulty, key="Difficulty"
+        )
         self.meter = LevelMeter(left, u)
         self.meter.canvas.grid(row=5, column=2, sticky="w", padx=(int(8 * u), 0))
-        self.style = self._dropdown(left, 6, "Computer's style", self.styles, first.ai_build)
+        self.style = self._dropdown(
+            left, 6, t("gui_style"), self.styles, first.ai_build, key="Computer's style"
+        )
         # a team game's other players (rows 7-12): shown for the mode, none in a 1v1, so a 1v1
         # window is as it was; every row keeps its values (remembered in every mode)
         self.ally_rows = [
-            self._team_row(left, 7 + i, f"Ally {i + 1}", first.allies[i]) for i in range(MAX_SLOTS)
-        ]
-        self.opponent_rows = [
-            self._team_row(left, 7 + MAX_SLOTS + i, f"Opponent {i + 2}", first.more_opponents[i])
+            self._team_row(left, 7 + i, t("ally", n=i + 1), first.allies[i])
             for i in range(MAX_SLOTS)
         ]
-        self.build = self._dropdown(left, 13, "Coach build", self.builds, first.build)
+        self.opponent_rows = [
+            self._team_row(left, 7 + MAX_SLOTS + i, t("opponent", n=i + 2), first.more_opponents[i])
+            for i in range(MAX_SLOTS)
+        ]
+        self.build = self._dropdown(
+            left, 13, t("gui_coach_build"), self.builds, first.build, key="Coach build"
+        )
         self.build_note = ttk.Label(left, style="Muted.TLabel")
         self.build_note.grid(row=14, column=1, columnspan=2, sticky="ew", pady=(2, 0))
         wrap_to(self.build, self.build_note)  # wraplength is pixels: follow the dropdown's width
@@ -497,7 +549,7 @@ class LauncherWindow:
         # the mode first: 1v1, or a team game when there is a team map for it
         mode_row = ttk.Frame(right, style="Panel.TFrame")  # MODE and its buttons on one line
         mode_row.grid(row=0, column=0, sticky="w")
-        ttk.Label(mode_row, text="MODE", style="Section.TLabel").grid(
+        ttk.Label(mode_row, text=t("gui_mode"), style="Section.TLabel").grid(
             row=0, column=0, sticky="w", padx=(0, int(10 * u))
         )
         segments = ttk.Frame(mode_row, style="Panel.TFrame")
@@ -518,14 +570,16 @@ class LauncherWindow:
         missing = [m for m in MODES if not self.modes[m]]
         self.mode_note = ttk.Label(
             right,
-            text=f"{', '.join(missing)}: {NO_TEAM_MAP}" if missing else "",
+            text=t("gui_mode_note", modes=", ".join(missing), no_team_map=t("no_team_map"))
+            if missing
+            else "",
             style="Small.TLabel",
         )
         self.mode_note.grid(row=1, column=0, sticky="w", pady=(2, int(6 * u)))
 
         # the map: its own minimap, its name, its start locations
         right_row = 2
-        ttk.Label(right, text="MAP", style="Section.TLabel").grid(
+        ttk.Label(right, text=t("gui_map"), style="Section.TLabel").grid(
             row=right_row, column=0, sticky="w"
         )
         self.preview_size = int(PREVIEW_POINTS * u)
@@ -556,14 +610,14 @@ class LauncherWindow:
         command_row = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
         command_row.grid(row=2, column=0, sticky="ew")
         command_row.columnconfigure(1, weight=1)
-        ttk.Label(command_row, text="Same as", foreground=MUTED).grid(
+        ttk.Label(command_row, text=t("gui_same_as"), foreground=MUTED).grid(
             row=0, column=0, padx=(0, int(8 * u))
         )
         self.command = tk.StringVar()
         ttk.Entry(command_row, textvariable=self.command, state="readonly").grid(
             row=0, column=1, sticky="ew"
         )
-        ttk.Button(command_row, text="Copy", command=self.copy_command).grid(
+        ttk.Button(command_row, text=t("gui_copy"), command=self.copy_command).grid(
             row=0, column=2, padx=(6, 0)
         )
 
@@ -571,7 +625,7 @@ class LauncherWindow:
         start_row.grid(row=3, column=0, sticky="ew")
         start_row.columnconfigure(1, weight=1)
         self.start_button: Any = ttk.Button(
-            start_row, text="START GAME", style="Start.TButton", command=self.start
+            start_row, text=t("gui_start"), style="Start.TButton", command=self.start
         )
         self.start_button.grid(row=0, column=0, sticky="w", padx=(0, int(12 * u)))
         self.status = tk.StringVar()
@@ -579,10 +633,7 @@ class LauncherWindow:
         status.grid(row=0, column=1, sticky="ew")
         wrap_to(start_row, status, less=int(150 * u))
 
-        self.headline = tk.StringVar(
-            value="StarCraft II opens in its own window. To stop a game, leave it from SC2's "
-            "menu (F10)."
-        )
+        self.headline = tk.StringVar(value=t("gui_intro"))
         headline = ttk.Label(outer, textvariable=self.headline, style="Headline.TLabel")
         headline.grid(row=4, column=0, sticky="ew", padx=pad, pady=(int(8 * u), int(4 * u)))
         wrap_to(outer, headline, less=2 * pad)
@@ -612,14 +663,14 @@ class LauncherWindow:
         actions = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
         actions.grid(row=6, column=0, sticky="ew")
         self.summary_button = ttk.Button(
-            actions, text="Open summary", command=self.open_summary, state="disabled"
+            actions, text=t("gui_open_summary"), command=self.open_summary, state="disabled"
         )
         self.summary_button.pack(side="left")
         self.folder_button = ttk.Button(
-            actions, text="Open run folder", command=self.open_folder, state="disabled"
+            actions, text=t("gui_open_folder"), command=self.open_folder, state="disabled"
         )
         self.folder_button.pack(side="left", padx=6)
-        ttk.Button(actions, text="Open log", command=self.open_log).pack(side="left")
+        ttk.Button(actions, text=t("gui_open_log"), command=self.open_log).pack(side="left")
 
         for var in (self.race, self.vs):
             var.trace_add("write", lambda *_: self.refresh_builds())
@@ -631,9 +682,10 @@ class LauncherWindow:
         # the last game's build, when this matchup's list does not have it (start-last.json)
         offered = [e.value for e in self.builds]
         matchup = (first.race, first.vs)
-        self.say_swapped(swapped_build(last.get("build"), offered, *matchup), matchup)
+        swapped = swapped_build(last.get("build"), offered, *matchup, self.language)
+        self.say_swapped(swapped, matchup)
         if not self.maps:
-            self.status.set("No maps found in the StarCraft II Maps folder: README section 6.")
+            self.status.set(t("gui_no_maps"))
         root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _assists_tab(self, first: Choices) -> list[Any]:
@@ -647,7 +699,7 @@ class LauncherWindow:
         tab.columnconfigure(0, weight=1)
         tab.columnconfigure(1, weight=1)
         tab.rowconfigure(0, weight=1)  # both panels as tall as the tab
-        self.notebook.add(tab, text="Assists")
+        self.notebook.add(tab, text=self.words("gui_tab_assists"))
         left = ttk.Frame(tab, style="Panel.TFrame", padding=pad)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
         right = ttk.Frame(tab, style="Panel.TFrame", padding=pad)
@@ -655,7 +707,7 @@ class LauncherWindow:
         for panel in (left, right):  # the spare width after the chat words, not between columns
             panel.columnconfigure(3, weight=1)
 
-        race, saved = first.race, dict(first.assists)
+        race, saved, t = first.race, dict(first.assists), self.words
         self.assist_vars: dict[str, Any] = {}
         self.assist_labels: dict[str, Any] = {}
         # race -> the widgets of its own section (shown for that race and for random)
@@ -699,26 +751,26 @@ class LauncherWindow:
             word.grid(row=row, column=3, sticky="w", padx=(int(8 * u), 0))
             return [name, ident, segments, word]
 
-        row, _ = section(left, 0, "MICRO   on / off")
+        row, _ = section(left, 0, t("gui_micro"))
         for assist in [a for a in self.catalog.shared() if a.kind == MICRO]:
             add(left, row, assist)
             row += 1
-        row, _ = section(left, row, "COACH AND CONTROL GROUP   on / off")
+        row, _ = section(left, row, t("gui_coach_group"))
         for assist in [a for a in self.catalog.assists if a.kind == GENERAL]:
             widgets = add(left, row, assist)
             if not assist.shared:  # in the coach's section, shown for its races (and random)
                 self.race_rows.append((assist.races, widgets))
             row += 1
-        note = ttk.Label(left, text=ASSISTS_NOTE, style="Small.TLabel", justify="left")
+        note = ttk.Label(left, text=t("gui_assists_note"), style="Small.TLabel", justify="left")
         note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(pad, 0))
         wrap_to(left, note, less=2 * pad)
-        self.reset_button = ttk.Button(left, text="Reset to defaults", command=self.reset_assists)
+        self.reset_button = ttk.Button(left, text=t("gui_reset"), command=self.reset_assists)
         self.reset_button.grid(
             row=row + 1, column=0, columnspan=4, sticky="w", pady=(int(6 * u), 0)
         )
         inputs.append(self.reset_button)
 
-        row, _ = section(right, 0, "MACRO AND SKILLS   off / remind / auto")
+        row, _ = section(right, 0, t("gui_macro"))
         for assist in [a for a in self.catalog.shared() if a.kind == MACRO]:
             add(right, row, assist)
             row += 1
@@ -726,7 +778,7 @@ class LauncherWindow:
             own = [a for a in self.catalog.own(own_race) if a.kind != GENERAL]
             if not own:
                 continue
-            row, label = section(right, row, f"{own_race.upper()} ONLY")
+            row, label = section(right, row, t("gui_race_only", race=t.race(own_race).upper()))
             widgets = [label]
             for assist in own:
                 widgets += add(right, row, assist)
@@ -734,13 +786,14 @@ class LauncherWindow:
             self.race_sections[own_race] = widgets
         return inputs
 
-    def _dropdown(self, parent: Any, row: int, label: str, entries: list[Item], value: str) -> Any:
+    def _dropdown(
+        self, parent: Any, row: int, label: str, entries: list[Item], value: str, key: str
+    ) -> Any:
+        """`key`: its label's key in self.labels (the English 1v1 text: show_team renames it)."""
         from tkinter import ttk
 
-        self.labels[label] = ttk.Label(parent, text=label, style="Panel.TLabel")
-        self.labels[label].grid(
-            row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3
-        )
+        self.labels[key] = ttk.Label(parent, text=label, style="Panel.TLabel")
+        self.labels[key].grid(row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3)
         box = ttk.Combobox(parent, state="readonly", width=44, values=[e.text for e in entries])
         box.current(index_of(entries, value))
         box.grid(row=row, column=1, sticky="ew", pady=3)
@@ -795,6 +848,7 @@ class LauncherWindow:
             mode=self.mode.get(),
             allies=tuple(r.slot() for r in self.ally_rows),
             more_opponents=tuple(r.slot() for r in self.opponent_rows),
+            language=self.language,
         )
 
     def game_choices(self) -> Choices:
@@ -828,7 +882,7 @@ class LauncherWindow:
         if wanted not in names:  # the config's map for a 1v1, else the mode's first
             config_map = self.cfg.game.map
             wanted = config_map if config_map in names else names[0] if names else config_map
-        self.map_entries = map_items(maps, wanted)
+        self.map_entries = map_items(maps, wanted, self.words)
         self.map.configure(values=[e.text for e in self.map_entries])
         self.map.current(index_of(self.map_entries, wanted))
         self.show_team()
@@ -836,17 +890,21 @@ class LauncherWindow:
 
     def show_team(self) -> None:
         """The rows of this mode's players (none in a 1v1) and the titles that name them."""
+        t = self.words
         others = TEAM_SIZES[self.mode.get()] - 1
         for i, team_row in enumerate(self.ally_rows):
             team_row.show(i < others)
-            team_row.label.configure(text="Your ally" if others == 1 else f"Ally {i + 1}")
+            team_row.label.configure(text=t("your_ally") if others == 1 else t("ally", n=i + 1))
         for i, team_row in enumerate(self.opponent_rows):
             team_row.show(i < others)
         team = others > 0
         self.log.configure(height=4 if team else 5)  # the team rows' room: the window must fit
-        self.titles["vs"].configure(text="OPPONENT 1" if team else "COMPUTER")
-        self.labels["Difficulty"].configure(text="Its difficulty" if team else "Difficulty")
-        self.labels["Computer's style"].configure(text="Its style" if team else "Computer's style")
+        self.titles["vs"].configure(text=t("gui_opponent_1") if team else t("gui_computer"))
+        difficulty = t("gui_its_difficulty") if team else t("gui_difficulty")
+        self.labels["Difficulty"].configure(text=difficulty)
+        self.labels["Computer's style"].configure(
+            text=t("gui_its_style") if team else t("gui_style")
+        )
 
     def set_mode_buttons(self, enabled: bool) -> None:
         """A mode with no map stays greyed out."""
@@ -857,11 +915,11 @@ class LauncherWindow:
         """The build list follows the matchup; the chosen build stays when it is still offered."""
         current = self.builds[max(self.build.current(), 0)].value
         race, vs = self.race.get(), self.vs.get()
-        self.builds = build_items(race, vs, self.library, self.cfg, self.mode.get())
+        self.builds = build_items(race, vs, self.library, self.cfg, self.mode.get(), self.language)
         self.build.configure(values=[e.text for e in self.builds])
         self.build.current(index_of(self.builds, current))
         offered = [e.value for e in self.builds]
-        self.say_swapped(swapped_build(current, offered, race, vs), (race, vs))
+        self.say_swapped(swapped_build(current, offered, race, vs, self.language), (race, vs))
         self.refresh_cards()
         self.refresh_command()
 
@@ -878,8 +936,7 @@ class LauncherWindow:
 
     def refresh_command(self) -> None:
         build = self.builds[max(self.build.current(), 0)]
-        note = build.text.split("  -  ", 1)[-1] if "  -  " in build.text else ""
-        self.build_note.configure(text=note)
+        self.build_note.configure(text=build.note)
         self.meter.set(max(self.difficulty.current(), 0))
         self.refresh_map()
         self.refresh_assists()
@@ -904,7 +961,8 @@ class LauncherWindow:
                 else:
                     widget.grid_remove()
         changed = len(self.game_choices().assists)
-        title = f"Assists ({changed} changed)" if changed else "Assists"
+        t = self.words
+        title = t("gui_tab_assists_changed", count=changed) if changed else t("gui_tab_assists")
         self.notebook.tab(ASSISTS_TAB, text=title)
 
     def reset_assists(self) -> None:
@@ -929,24 +987,28 @@ class LauncherWindow:
         if image is not None:
             c.create_image(size // 2, size // 2, image=image)
         else:
-            c.create_text(size // 2, size // 2, text="no preview", fill=MUTED)
+            c.create_text(size // 2, size // 2, text=self.words("gui_no_preview"), fill=MUTED)
         if blank and not starts:  # a blank test map with nothing to mark: say so
-            c.create_text(size // 2, size // 2, text="no start locations", fill=MUTED)
+            c.create_text(size // 2, size // 2, text=self.words("gui_no_starts"), fill=MUTED)
         c.create_rectangle(1, 1, size - 1, size - 1, outline=BORDER)
         self.map_title.configure(text=entry.value)
         team = self.mode.get() != ONE_V_ONE
         where = f"Maps/{found.folder}" if found and found.folder else "Maps"
+        t, lang = self.words, self.language
         if found is None:
-            where = "not installed: README section 6"
+            where = t("gui_not_installed")
         # a team map: its folder is in the list already (the window must fit the screen)
-        lines = [players_text(starts, team)] if team and found else [where, players_text(starts)]
+        if team and found:
+            lines = [players_text(starts, team, lang)]
+        else:
+            lines = [where, players_text(starts, language=lang)]
         note = "\n".join(lines)
         if blank and preview is not None:
-            note += f"\n{blank_text(preview)}"
+            note += f"\n{blank_text(preview, lang)}"
         if self.mode.get() != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
-            note += f"\n{RANDOM_STARTS}"
+            note += f"\n{t('random_starts')}"
         if map_file(entry.value, self.images_dir).is_file():
-            note += f"\npicture: images/maps/{entry.value}.png"
+            note += "\n" + t("gui_picture", name=entry.value)
         self.map_note.configure(text=note)
 
     def _preview_image(self, name: str, path: Path | None) -> tuple[Any, Preview | None]:
@@ -983,12 +1045,12 @@ class LauncherWindow:
         self.outcome = None
         self.summary_button.configure(state="disabled")
         self.folder_button.configure(state="disabled")
-        self.headline.set(f"Starting: {choices.describe()}")
-        self.status.set("StarCraft II is starting (this takes a little while)...")
+        self.headline.set(self.words("starting", game=choices.describe()))
+        self.status.set(self.words("gui_sc2_starting"))
         try:
             self.running = self.start_game(self.argv(), self.log_path)
         except OSError as e:
-            self.headline.set(f"Could not start the game: {e}")
+            self.headline.set(self.words("gui_cannot_start", error=e))
             self.status.set("")
             return
         self.set_inputs(False)
@@ -1015,9 +1077,9 @@ class LauncherWindow:
         close = getattr(run, "close", None)
         if close is not None:
             close()
-        self.outcome = outcome_of(code, run.run_dir if run is not None else None)
+        self.outcome = outcome_of(code, run.run_dir if run is not None else None, self.language)
         self.headline.set(self.outcome.headline)
-        self.status.set("Pick the next game and press Start." if code in (0, 1) else "")
+        self.status.set(self.words("gui_next_game") if code in (0, 1) else "")
         first = self.outcome.details.splitlines()[:1]
         if first and first[0] not in self.log_text():  # `copilot play` printed it already
             self.append(["", *self.outcome.details.splitlines()])
@@ -1050,7 +1112,7 @@ class LauncherWindow:
     def copy_command(self) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(self.command.get())
-        self.status.set("Command copied: paste it into PowerShell in the repo folder.")
+        self.status.set(self.words("gui_copied"))
 
     def open_summary(self) -> None:
         if self.outcome is not None and self.outcome.summary_path is not None:
@@ -1068,14 +1130,56 @@ class LauncherWindow:
         if self.running is not None:
             from tkinter import messagebox
 
-            if not messagebox.askokcancel(
-                TITLE,
-                "A game is running. It keeps running if you close this window "
-                "(leave it from SC2's menu, F10).\n\nClose the window?",
-                parent=self.root,
-            ):
+            if not messagebox.askokcancel(TITLE, self.words("gui_close_running"), parent=self.root):
                 return
         self.root.destroy()
+
+    # ------------------------------------------------------------ the language
+
+    def _language_switch(self, outer: Any) -> None:
+        """中文 | English, at the right of the tabs; a click builds the window again."""
+        import tkinter as tk
+        from tkinter import ttk
+
+        u = self.unit
+        frame = ttk.Frame(outer)
+        frame.place(in_=self.notebook, relx=1.0, x=0, y=0, anchor="ne")
+        ttk.Label(frame, text=self.words("gui_language"), style="Small.TLabel").grid(
+            row=0, column=0, padx=(0, int(6 * u))
+        )
+        self.language_var = tk.StringVar(value=self.language)
+        self.language_buttons: dict[str, Any] = {}
+        for i, (language, text) in enumerate(LANGUAGE_BUTTONS):
+            button = ttk.Radiobutton(
+                frame,
+                text=text,
+                value=language,
+                variable=self.language_var,
+                style="Mode.Seg.Toolbutton",
+                takefocus=False,
+                command=self.switch_language,
+            )
+            button.grid(row=0, column=i + 1, sticky="ew")
+            self.language_buttons[language] = button
+            self.inputs.append(button)  # not while a game runs
+
+    def switch_language(self) -> LauncherWindow:
+        """The window in the language chosen: remembered at once, built again with what is
+        chosen now (not yet played: the last game stays the last game). This window, when
+        the language did not change or a game runs."""
+        language = self.language_var.get()
+        if language == self.language or self.running is not None:
+            self.language_var.set(self.language)
+            return self
+        remember_language(language, self.last_path)
+        now = saved_form(self.choices())
+        for child in self.root.winfo_children():
+            child.destroy()
+        window = LauncherWindow(
+            self.root, self.cfg, self.library, language=language, last=now, **self._made_with
+        )
+        self.replaced_by = window
+        return window
 
 
 def wrap_to(source: Any, label: Any, less: int = 0) -> None:
@@ -1133,7 +1237,7 @@ def dpi_aware() -> None:
         pass
 
 
-def run_gui(cfg: Config, config: Path | None = None) -> int:
+def run_gui(cfg: Config, config: Path | None = None, language: str | None = None) -> int:
     import tkinter as tk
 
     from copilot.coach.library import load_library
@@ -1147,10 +1251,15 @@ def run_gui(cfg: Config, config: Path | None = None) -> int:
         log_error(text)
         from tkinter import messagebox
 
-        messagebox.showerror(TITLE, f"{value}\n\n(details: {ERROR_LOG})", parent=root)
+        words = ui_words(language or cfg.game.language)
+        messagebox.showerror(
+            TITLE, words("gui_error_details", error=value, log=ERROR_LOG), parent=root
+        )
 
     root.report_callback_exception = report  # type: ignore[method-assign]
-    LauncherWindow(root, cfg, load_library(), maps_dir=maps_folder(), config=config)
+    LauncherWindow(
+        root, cfg, load_library(), maps_dir=maps_folder(), config=config, language=language
+    )
     root.mainloop()
     return 0
 

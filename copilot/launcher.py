@@ -20,9 +20,12 @@ Each question has a default: the last game's choice (runs/start-last.json, UTF-8
 in git and not under AppData), else the config's. With a valid last game, one Enter plays it
 again. The launcher prints the same game as a `copilot play` command, then main.py runs that
 command (which takes the machine's game lock). No new dependency: input() and print().
-Menu text is ASCII: piped output on this Windows is cp1252. The one exception is the assists'
-Chinese names (deviation 190), printed only to a console that can encode them (`names_shown`;
-whether its font draws them is up to the console: Consolas on this machine has no Chinese).
+Two languages (Steven, 2026-11-27): the first question is the language (zh | en, remembered
+with the rest; `copilot start --lang en`), which is also the coach's (`--lang` on the play
+command). The words are config/ui.<language>.yaml (copilot/ui_text.py). Chinese is printed only
+to a console that can show it (`console_shows_chinese`: not piped, cp1252 here, and a font with
+Chinese, which Consolas is not): else the menu is in English with a note, and the game is still
+in Chinese. The assists' names are the language's too.
 
 The window (`copilot gui`, copilot/gui.py) offers the same options with the same defaults
 (initial_choices, build_options) and shares runs/start-last.json.
@@ -32,7 +35,6 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -40,7 +42,8 @@ from typing import TYPE_CHECKING, Any
 
 from sc2.data import AIBuild, Difficulty
 
-from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.config import LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.ui_text import Words, console_shows_chinese, ui_words
 
 if TYPE_CHECKING:
     from copilot.assists import Assist, Catalog
@@ -55,18 +58,9 @@ QUIT_WORDS = ("q", "quit", "exit")
 RACES = (*RACE_NAMES, RANDOM)
 DIFFICULTIES = tuple(Difficulty.__members__)  # burnysc2 7.3: VeryEasy (1) ... CheatInsane (10)
 AI_BUILDS = tuple(AIBuild.__members__)  # RandomBuild, Rush, Timing, Power, Macro, Air
-NOTES = {
-    RANDOM: "SC2 picks one when the game starts",
-    "VeryHard": "the strongest that does not cheat",
-    "CheatVision": "cheats: sees the whole map",
-    "CheatMoney": "cheats: extra income",
-    "CheatInsane": "cheats: map vision, extra income, faster",
-    "RandomBuild": "the AI picks one of the styles below",
-    "Rush": "early all-in attack",
-    "Timing": "attacks at a strong timing",
-    "Power": "big army, aggressive",
-    "Macro": "economy first, late game",
-    "Air": "goes for air units",
+ENGLISH = ui_words("en")  # the words of code that prints for itself (and the tests)
+NOTES = {  # beside a value, in English (Words.note: in a language)
+    v: ENGLISH.note(v) for v in (RANDOM, *DIFFICULTIES, *AI_BUILDS) if ENGLISH.note(v)
 }
 
 # Team games (Steven, 2026-11-25: "等我们有了多对多的地图之后，我们的菜单可能也要升级一下，能支持  # noqa: RUF003 (his words)
@@ -77,8 +71,8 @@ MODES = (ONE_V_ONE, "2v2", "3v3", "4v4")
 TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
 TEAMS_FOLDER = "Teams"  # copilot.team_maps.TEAMS_FOLDER
 TEAM_MAP_NAME = re.compile(r".+_(\dv\d)")
-NO_TEAM_MAP = "no team map yet"
-RANDOM_STARTS = "start locations are random: your ally may spawn across the map"
+NO_TEAM_MAP = ENGLISH("no_team_map")
+RANDOM_STARTS = ENGLISH("random_starts")
 MAX_SLOTS = 3  # 4v4: three allies, and three opponents after the first
 
 Ask = Callable[[str], str]
@@ -93,6 +87,7 @@ class Quit(Exception):
 class Option:
     value: str
     note: str = ""
+    title: str = ""  # a build's name (the window's list shows it; the note under it)
 
 
 @dataclass(frozen=True)
@@ -140,6 +135,8 @@ class Choices:
     # first team size - 1 of each: allies, and the opponents after the first (vs ...)
     allies: tuple[Slot, ...] = DEFAULT_ALLIES
     more_opponents: tuple[Slot, ...] = DEFAULT_OPPONENTS
+    # zh | en: the coach's and the menu's (`--lang`); None: not chosen, the config's
+    language: str | None = None
 
     @property
     def team_size(self) -> int:
@@ -169,6 +166,8 @@ class Choices:
             argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
             argv += ["--vs", ",".join(o.spec() for o in self.team_opponents())]
             argv += ["--map", self.map]
+        if self.language is not None:
+            argv += ["--lang", self.language]
         if self.build != DEFAULT_BUILD:
             argv += ["--build", self.build]
         argv += assist_argv(dict(self.assists))
@@ -177,17 +176,29 @@ class Choices:
         return argv
 
     def describe(self) -> str:
+        """The game in one line, in its language (none chosen: English)."""
         from copilot.assists import describe
 
-        build = "the matchup's" if self.build == DEFAULT_BUILD else self.build
+        t = ui_words(self.language or "en")
+        build = t("describe_build_default") if self.build == DEFAULT_BUILD else self.build
         if self.mode == ONE_V_ONE:
-            players = f"{self.race} vs {self.vs} {self.difficulty} ({self.ai_build})"
+            players = t(
+                "describe_1v1",
+                race=self.race,
+                vs=self.vs,
+                difficulty=self.difficulty,
+                ai_build=self.ai_build,
+            )
         else:
             allies = ", ".join(a.describe() for a in self.team_allies())
             opponents = ", ".join(o.describe() for o in self.team_opponents())
-            players = f"{self.mode}: {self.race} with {allies} vs {opponents}"
-        text = f"{players} on {self.map}, build: {build}"
-        return text + (f"; assists: {describe(dict(self.assists))}" if self.assists else "")
+            players = t(
+                "describe_team", mode=self.mode, race=self.race, allies=allies, opponents=opponents
+            )
+        text = t("describe_game", players=players, map=self.map, build=build)
+        if self.assists:
+            text += t("describe_assists", assists=describe(dict(self.assists)))
+        return text
 
 
 def command_line(argv: Sequence[str]) -> str:
@@ -285,41 +296,64 @@ def build_options(
     defaults: Mapping[str, Mapping[str, str]],
     configured: str | None = None,
     mode: str = ONE_V_ONE,
+    language: str = "en",
 ) -> list[Option]:
     """The matchup's build first (a team mode's own when the race has one: `2v2: onebase`),
     then `race`'s builds, then none. In a 1v1 only the builds meant for `vs`, as each build's
     `vs:` says (Steven, 2026-11-27: leave out the builds not meant for the opponent's race); a
     random opponent: the builds marked for random. A team game: all, those meant for `vs` (the
-    first opponent) first. Random race: SC2 picks it, so only the matchup's build or none."""
-    none = Option(NO_BUILD, "no build order (the coach still reminds: supply, idle workers...)")
+    first opponent) first. Random race: SC2 picks it, so only the matchup's build or none.
+    The notes in `language`: each build's description (`title`: its name)."""
+    t = ui_words(language)
+    none = Option(NO_BUILD, t("build_none"))
     if race == RANDOM:
-        return [Option(DEFAULT_BUILD, "the matchup's build for the race SC2 gives you"), none]
+        return [Option(DEFAULT_BUILD, t("build_random")), none]
+    title = ""
     if configured:
-        default = f"your config's: {configured}"
+        default = t("build_configured", key=configured)
     else:
         from copilot.coach.library import default_key
 
         key = default_key(defaults, race, vs, mode)
         build = library.find(key, race) if key else None
-        whose = f"the {mode} default" if mode in defaults.get(race, {}) else "the matchup's"
-        default = f"{whose}: {build.key}, {build.description}" if build else "none set"
-    options = [Option(DEFAULT_BUILD, default)]
+        if mode in defaults.get(race, {}):
+            whose = t("build_whose_mode", mode=mode)
+        else:
+            whose = t("build_whose_matchup")
+        default = t("build_none_set")
+        if build is not None:
+            default = t(
+                "build_default", whose=whose, key=build.key, description=build.blurb(language)
+            )
+            title = t(
+                "build_default", whose=whose, key=build.key, description=build.title(language)
+            )
+    options = [Option(DEFAULT_BUILD, default, title)]
     mine = library.for_race(race)
     meant = [b for b in mine if vs in b.vs]
     others = [b for b in mine if vs not in b.vs]
-    options += [Option(b.key, b.description) for b in meant]
+    options += [Option(b.key, b.blurb(language), b.title(language)) for b in meant]
     if mode != ONE_V_ONE:
-        options += [Option(b.key, f"{b.description} (for vs {', '.join(b.vs)})") for b in others]
+        options += [
+            Option(
+                b.key,
+                t("build_for_vs", description=b.blurb(language), races=", ".join(b.vs)),
+                b.title(language),
+            )
+            for b in others
+        ]
     return [*options, none]
 
 
-def swapped_build(build: object, offered: Iterable[str], race: str, vs: str) -> str | None:
+def swapped_build(
+    build: object, offered: Iterable[str], race: str, vs: str, language: str = "en"
+) -> str | None:
     """Why `build` (chosen before this change, or the last game's) is not in the list for this
     matchup any more, and the matchup's build is picked instead; None when it still is, or when
     it was the matchup's build or nothing."""
     if not isinstance(build, str) or build == DEFAULT_BUILD or build in set(offered):
         return None
-    return f"Build {build} is not one for {race} vs {vs}: the matchup's build instead."
+    return ui_words(language)("build_swapped", build=build, race=race, vs=vs)
 
 
 # ---------------------------------------------------------------- remembered choices
@@ -349,16 +383,41 @@ def load_last(path: Path = LAST_PATH) -> dict[str, Any]:
     return out
 
 
+def saved_form(choices: Choices) -> dict[str, Any]:
+    """The choices as runs/start-last.json keeps them (what load_last reads back)."""
+    data = {**asdict(choices), "assists": dict(choices.assists)}
+    return {k: v for k, v in data.items() if v is not None}
+
+
 def save_last(choices: Choices, path: Path = LAST_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {**asdict(choices), "assists": dict(choices.assists)}
+    data = saved_form(choices)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def remember_language(language: str, path: Path = LAST_PATH) -> None:
+    """The language switched in the window: kept at once, the last game's choices as they are."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    data["language"] = language
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------- the menu
 
 
-def choose(title: str, options: Sequence[Option], default: str, ask: Ask, say: Say) -> str:
+def choose(
+    title: str,
+    options: Sequence[Option],
+    default: str,
+    ask: Ask,
+    say: Say,
+    words: Words = ENGLISH,
+) -> str:
     """One numbered question; Enter takes `default`; a number or the name picks; q quits."""
     say("")
     say(title)
@@ -368,7 +427,8 @@ def choose(title: str, options: Sequence[Option], default: str, ask: Ask, say: S
         say(f" {mark}{i:2}  {o.value:<{width}}  {o.note}".rstrip())
     number = next(i for i, o in enumerate(options, 1) if o.value == default)
     while True:
-        answer = ask(f"Choose 1-{len(options)} or a name [Enter = {number} {default}]: ").strip()
+        prompt = words("menu_choose", count=len(options), number=number, default=default)
+        answer = ask(prompt).strip()
         if not answer:
             return default
         if answer.lower() in QUIT_WORDS:
@@ -378,7 +438,7 @@ def choose(title: str, options: Sequence[Option], default: str, ask: Ask, say: S
         named = [o.value for o in options if o.value.lower() == answer.lower()]
         if named:
             return named[0]
-        say(f"  {answer!r} is not in the list: type its number or name (q: quit)")
+        say(words("menu_not_listed", answer=answer))
 
 
 def _pick(value: str | None, allowed: Sequence[str], fallback: str) -> str:
@@ -389,7 +449,9 @@ def _valid(last: Mapping[str, Any], choices: Choices, maps: Sequence[MapEntry]) 
     """The remembered game can be played as it is: every value was kept, none fell back (a
     file from before team games has no mode: a 1v1)."""
     names = {m.name for m in maps_for_mode(maps, choices.mode)}
-    plain = [f.name for f in fields(Choices) if f.name not in ("assists", *SLOT_FIELDS)]
+    # the language is no game choice that falls back (a file from before it: the config's)
+    skip = ("assists", "language", *SLOT_FIELDS)
+    plain = [f.name for f in fields(Choices) if f.name not in skip]
     kept = dict(choices.assists) == dict(last.get("assists") or {})
     same = all(last.get(n, _default(n)) == getattr(choices, n) for n in plain)
     slots = all(
@@ -441,13 +503,15 @@ def initial_choices(
     last: Mapping[str, Any],
     catalog: Catalog | None = None,
     modes: Mapping[str, bool] | None = None,
+    language: str | None = None,
 ) -> Choices:
     """What each question starts on: the last game's value where it is still one of the
     options, else the config's (the mode: the last one when it can be played, else 1v1; the
     map: the config's when installed and of the mode, else the mode's first; the build: the
     matchup's; the assists: the last game's that are still assists, given `catalog`; the team
     players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT). Shared by the console menu
-    and the window (copilot/gui.py). `modes`: available_modes(maps), when already known."""
+    and the window (copilot/gui.py). `modes`: available_modes(maps), when already known.
+    The language: `language` (--lang), else the last one, else the config's."""
     game, them = cfg.game, cfg.game.opponent
     playable = modes if modes is not None else available_modes(maps)
     mode = last.get("mode")
@@ -464,6 +528,7 @@ def initial_choices(
         mode=mode,
         allies=remembered_slots(last.get("allies"), DEFAULT_ALLIES),
         more_opponents=remembered_slots(last.get("more_opponents"), DEFAULT_OPPONENTS),
+        language=language or _pick(last.get("language"), LANGUAGES, cfg.game.language),
     )
     builds = build_options(
         first.race, first.vs, library, cfg.default_builds(), cfg.coach.build, first.mode
@@ -480,97 +545,152 @@ def ask_choices(
     say: Say,
     maps_dir: Path | None = None,
     catalog: Catalog | None = None,
+    language: str | None = None,
+    shows_chinese: Callable[[], bool] | None = None,
 ) -> Choices:
-    """The mode (when a team map is installed), the six questions (a team game: each
-    computer player's race, difficulty and style), then the assists given `catalog` (or one
-    Enter for the last game). Raises Quit."""
+    """The mode (when a team map is installed), the six questions (a team game: each computer
+    player's race, difficulty and style), then the assists given `catalog` (or one Enter for
+    the last game). Raises Quit. The language is not asked: `language` (--lang), else the last
+    one (the window's switch), else the config's; the questions are in it when the console can
+    show it (`shows_chinese`), else in English."""
+    shows_chinese = shows_chinese or console_shows_chinese
     defaults = cfg.default_builds()
     playable = available_modes(maps)
-    remembered = initial_choices(cfg, maps, library, last, catalog, playable)
+    remembered = initial_choices(cfg, maps, library, last, catalog, playable, language)
+    chosen = remembered.language or "zh"
+    t = menu_words(chosen, say, shows_chinese)
     if last and _valid(last, remembered, maps):
         game = remembered.for_game(catalog) if catalog is not None else remembered
-        say(f"Last game: {game.describe()}")
-        answer = ask("Enter = play it again, c = choose again, q = quit: ").strip().lower()
+        say(t("menu_last_game", game=game.describe() if t.language == chosen else game_en(game)))
+        answer = ask(t("menu_again")).strip().lower()
         if answer in QUIT_WORDS:
             raise Quit
         if not answer:
             return remembered
 
+    if catalog is not None and catalog.language != chosen:  # the assists' names too
+        from copilot.assists import catalog as assists_catalog
+
+        catalog = assists_catalog(cfg, chosen)
     mode = remembered.mode
     if sum(playable.values()) > 1:  # a team map is installed: the mode first
-        options = [Option(m, "" if playable[m] else NO_TEAM_MAP) for m in MODES if playable[m]]
+        options = [Option(m) for m in MODES if playable[m]]
         missing = [m for m in MODES if not playable[m]]
         if missing:
-            say(f"\n{', '.join(missing)}: {NO_TEAM_MAP} (copilot maps make-team)")
-        mode = choose("Mode:", options, mode, ask, say)
-    race = choose("Your race:", _options(RACES), remembered.race, ask, say)
+            no_team = t("no_team_map")
+            say("\n" + t("menu_no_team_maps", modes=", ".join(missing), no_team_map=no_team))
+        mode = choose(t("menu_mode"), options, mode, ask, say, t)
+    race = choose(t("menu_your_race"), _options(RACES, t), remembered.race, ask, say, t)
     allies, more = list(remembered.allies), list(remembered.more_opponents)
     if mode == ONE_V_ONE:
-        vs = choose("Computer's race:", _options(RACES), remembered.vs, ask, say)
-        difficulty = choose("Difficulty:", _options(DIFFICULTIES), remembered.difficulty, ask, say)
-        ai_build = choose("Computer's style:", _options(AI_BUILDS), remembered.ai_build, ask, say)
+        vs = choose(t("menu_computer_race"), _options(RACES, t), remembered.vs, ask, say, t)
+        difficulty = choose(
+            t("menu_difficulty"), _options(DIFFICULTIES, t), remembered.difficulty, ask, say, t
+        )
+        ai_build = choose(t("menu_style"), _options(AI_BUILDS, t), remembered.ai_build, ask, say, t)
     else:
         size = TEAM_SIZES[mode]
         for i in range(size - 1):
-            allies[i] = ask_slot("Your ally" if size == 2 else f"Ally {i + 1}", allies[i], ask, say)
+            title = t("your_ally") if size == 2 else t("ally", n=i + 1)
+            allies[i] = ask_slot(title, allies[i], ask, say, t)
         first = Slot(remembered.vs, remembered.difficulty, remembered.ai_build)
-        first = ask_slot("Opponent 1", first, ask, say)
+        first = ask_slot(t("opponent", n=1), first, ask, say, t)
         vs, difficulty, ai_build = first.race, first.difficulty, first.ai_build
         for i in range(size - 1):
-            more[i] = ask_slot(f"Opponent {i + 2}", more[i], ask, say)
+            more[i] = ask_slot(t("opponent", n=i + 2), more[i], ask, say, t)
     mode_maps = maps_for_mode(maps, mode)
     if mode_maps:
         options = [
-            Option(m.name, ("test map, " if is_test_map(m.name) else "") + map_where(m))
+            Option(m.name, (t("menu_test_map") if is_test_map(m.name) else "") + map_where(m))
             for m in mode_maps
         ]
         names = [m.name for m in mode_maps]
         fallback = cfg.game.map if mode == ONE_V_ONE and cfg.game.map in names else names[0]
         map_default = _pick(remembered.map, names, fallback)
         if mode != ONE_V_ONE:
-            say(f"\n({RANDOM_STARTS})")
-        map_name = choose("Map:", options, map_default, ask, say)
+            say(f"\n({t('random_starts')})")
+        map_name = choose(t("menu_map"), options, map_default, ask, say, t)
     else:
-        where = maps_dir if maps_dir is not None else "the StarCraft II Maps folder"
-        say(f"\nNo maps found in {where}: README.md section 6 says how to add them.")
-        say(f"Map: {remembered.map} (preflight will say what is missing)")
+        where = maps_dir if maps_dir is not None else t("menu_maps_folder")
+        say("\n" + t("menu_no_maps", where=where))
+        say(t("menu_map_missing", map=remembered.map))
         map_name = remembered.map
-    builds = build_options(race, vs, library, defaults, cfg.coach.build, mode)
+    builds = build_options(race, vs, library, defaults, cfg.coach.build, mode, t.language)
     offered = [o.value for o in builds]
     before = last.get("build")  # the last game's, for the matchup chosen now
     build_default = _pick(before if isinstance(before, str) else None, offered, DEFAULT_BUILD)
-    swapped = swapped_build(before, offered, race, vs)
+    swapped = swapped_build(before, offered, race, vs, t.language)
     if swapped:
         say(f"\n({swapped})")
-    build = choose(f"Coach build ({race} vs {vs}):", builds, build_default, ask, say)
+    build = choose(t("menu_build", race=race, vs=vs), builds, build_default, ask, say, t)
     assists = remembered.assists
     if catalog is not None:
-        assists = ask_assists(catalog, race, assists, ask, say)
+        assists = ask_assists(catalog, race, assists, ask, say, t)
     return Choices(
-        race, vs, difficulty, ai_build, map_name, build, assists, mode, tuple(allies), tuple(more)
+        race,
+        vs,
+        difficulty,
+        ai_build,
+        map_name,
+        build,
+        assists,
+        mode,
+        tuple(allies),
+        tuple(more),
+        chosen,
     )
 
 
-def ask_slot(title: str, slot: Slot, ask: Ask, say: Say) -> Slot:
+def menu_words(language: str, say: Say, shows_chinese: Callable[[], bool]) -> Words:
+    """The menu's words: `language`'s, or English with a note when it is Chinese and the
+    console cannot show it."""
+    if language == "zh" and not shows_chinese():
+        say(ENGLISH("menu_no_chinese"))
+        return ENGLISH
+    return ui_words(language)
+
+
+def game_en(game: Choices) -> str:
+    """The game in English (the menu is in English: the console cannot show Chinese)."""
+    return replace(game, language="en").describe()
+
+
+def ask_slot(title: str, slot: Slot, ask: Ask, say: Say, words: Words = ENGLISH) -> Slot:
     """A computer player of a team game: race, difficulty, style."""
-    race = choose(f"{title}'s race:", _options(RACES), slot.race, ask, say)
-    difficulty = choose(f"{title}'s difficulty:", _options(DIFFICULTIES), slot.difficulty, ask, say)
-    ai_build = choose(f"{title}'s style:", _options(AI_BUILDS), slot.ai_build, ask, say)
+    t = words
+    race = choose(t("menu_slot_race", title=title), _options(RACES, t), slot.race, ask, say, t)
+    difficulty = choose(
+        t("menu_slot_difficulty", title=title),
+        _options(DIFFICULTIES, t),
+        slot.difficulty,
+        ask,
+        say,
+        t,
+    )
+    ai_build = choose(
+        t("menu_slot_style", title=title), _options(AI_BUILDS, t), slot.ai_build, ask, say, t
+    )
     return Slot(race, difficulty, ai_build)
 
 
 def ask_assists(
-    catalog: Catalog, race: str, values: Sequence[tuple[str, str]], ask: Ask, say: Say
+    catalog: Catalog,
+    race: str,
+    values: Sequence[tuple[str, str]],
+    ask: Ask,
+    say: Say,
+    words: Words = ENGLISH,
 ) -> tuple[tuple[str, str], ...]:
     """Enter keeps them; c changes them one by one; d puts every one back to its start."""
     from copilot.assists import describe
 
+    t = words
     current = dict(values)
     while True:
         changed = catalog.changed(current, race)
         say("")
-        say(f"Assists: {describe(changed) if changed else 'all as the config starts them'}")
-        answer = ask("Enter = keep, c = change, d = all back to the defaults: ").strip().lower()
+        say(t("menu_assists", assists=describe(changed) if changed else t("menu_assists_default")))
+        answer = ask(t("menu_assists_ask")).strip().lower()
         if answer in QUIT_WORDS:
             raise Quit
         if not answer:
@@ -579,51 +699,61 @@ def ask_assists(
         if answer == "d":
             current = {}
         elif answer == "c":
-            current = _change_assists(catalog, race, current, ask, say)
+            current = _change_assists(catalog, race, current, ask, say, t)
         else:
-            say(f"  {answer!r}: press Enter, c or d (q: quit)")
+            say(t("menu_assists_wrong", answer=answer))
 
 
 def names_shown() -> bool:
-    """May the menu print the assists' Chinese names? Only to a console (not piped: cp1252)
-    whose encoding has them."""
-    out = sys.stdout
-    try:
-        "自动采气".encode(out.encoding or "ascii")
-    except (LookupError, UnicodeEncodeError):
-        return False
-    return bool(out.isatty())
+    """May the menu print the assists' Chinese names? Only to a console that can show them
+    (copilot/ui_text.py console_shows_chinese)."""
+    return console_shows_chinese()
 
 
-def assist_row(a: Assist, race: str, value: str, number: int, width: int, names: bool) -> str:
+def assist_row(
+    a: Assist,
+    race: str,
+    value: str,
+    number: int,
+    width: int,
+    names: bool,
+    words: Words = ENGLISH,
+) -> str:
     """ " * 9  auto_gas  off     off|remind|auto  !gas       自动采气" (the name: `names`)."""
     mark = "*" if value != a.default(race) else " "
     word = f"!{a.word}" if a.word else ""
     name = f"  {a.name(race)}" if names else ""
-    only = "" if a.shared else f"  ({', '.join(a.races)} only)"
+    only = "" if a.shared else "  " + words("menu_assist_only", races=", ".join(a.races))
     values = "|".join(a.values)
     return f" {mark}{number:2}  {a.id:<{width}}  {value:<6}  {values:<15}  {word:<10}{name}{only}"
 
 
 def _change_assists(
-    catalog: Catalog, race: str, current: dict[str, str], ask: Ask, say: Say
+    catalog: Catalog,
+    race: str,
+    current: dict[str, str],
+    ask: Ask,
+    say: Say,
+    words: Words = ENGLISH,
 ) -> dict[str, str]:
+    t = words
     mine = catalog.for_race(race)
     width = max(len(a.id) for a in mine)
-    names = names_shown()
+    # the names: English ones always (ASCII); Chinese ones where the console shows them
+    names = catalog.language == "en" or (t.language == "zh" and names_shown())
     while True:
         say("")
         for i, a in enumerate(mine, 1):
             value = current.get(a.id, a.default(race))
-            say(assist_row(a, race, value, i, width, names).rstrip())
-        answer = ask("Number (or name) and value, e.g. 9 off [Enter = done]: ").strip().lower()
+            say(assist_row(a, race, value, i, width, names, t).rstrip())
+        answer = ask(t("menu_assist_ask")).strip().lower()
         if not answer:
             return current
         if answer in QUIT_WORDS:
             raise Quit
         parts = answer.replace("=", " ").split()
         if len(parts) != 2:
-            say("  type a number and a value, e.g. 9 off")
+            say(t("menu_assist_two"))
             continue
         key, value = parts
         if key.isdigit():
@@ -631,15 +761,15 @@ def _change_assists(
         else:
             found = next((a for a in mine if key in (a.id, a.word)), None)
         if found is None:
-            say(f"  {key!r} is not in the list")
+            say(t("menu_assist_unknown", key=key))
         elif value not in found.values:
-            say(f"  {found.id} takes {' | '.join(found.values)}")
+            say(t("menu_assist_values", id=found.id, values=" | ".join(found.values)))
         else:
             current[found.id] = value
 
 
-def _options(values: Sequence[str]) -> list[Option]:
-    return [Option(v, NOTES.get(v, "")) for v in values]
+def _options(values: Sequence[str], words: Words = ENGLISH) -> list[Option]:
+    return [Option(v, words.note(v)) for v in values]
 
 
 def run_launcher(
@@ -650,10 +780,12 @@ def run_launcher(
     maps_dir: Path | None = None,
     last_path: Path = LAST_PATH,
     library: Library | None = None,
+    language: str | None = None,
+    shows_chinese: Callable[[], bool] | None = None,
 ) -> list[str] | None:
     """The menu; the `copilot play` argv of the chosen game (also remembered and printed), or
     None when Steven quits (q, Ctrl+C, end of input). `maps_dir` None: the Maps folder of the
-    install preflight checks."""
+    install preflight checks. `language`: --lang (else the last one, else the config's)."""
     from copilot.assists import catalog
     from copilot.coach.library import load_library
     from copilot.preflight import maps_folder
@@ -662,28 +794,37 @@ def run_launcher(
     console_safe()
     folder = maps_dir if maps_dir is not None else maps_folder()
     maps = installed_maps(folder)
-    say("SC2 Copilot: a game against the computer. Enter keeps the [default]; q quits.")
+    shows_chinese = shows_chinese or console_shows_chinese
+    last = load_last(last_path)
+    start = language or _pick(last.get("language"), LANGUAGES, cfg.game.language)
+    t = ui_words(start) if start == "en" or shows_chinese() else ENGLISH
+    say(t("menu_hello"))
+    say(t("menu_language_hint"))
     for path in too_deep(folder):
-        say(f"  note: {path} is too deep to load: move it into Maps/<folder>/")
-    assists = catalog(cfg)
+        say(t("menu_too_deep", path=path))
+    assists = catalog(cfg, start)
     try:
         choices = ask_choices(
             cfg,
             maps,
             library if library is not None else load_library(),
-            load_last(last_path),
+            last,
             ask,
             say,
             folder,
             assists,
+            language,
+            shows_chinese,
         )
     except (Quit, EOFError, KeyboardInterrupt):
-        say("\nNo game started.")
+        say("\n" + t("menu_no_game"))
         return None
     save_last(choices, last_path)  # every race's assists; the game gets its own
     game = choices.for_game(assists)
     argv = game.play_argv(config)
+    shown = game if game.language == "en" or shows_chinese() else replace(game, language="en")
+    t = ui_words(shown.language or "en")
     say("")
-    say(f"Starting: {game.describe()}")
-    say(f"Same as:  {command_line(argv)}")
+    say(t("starting", game=shown.describe()))
+    say(t("menu_same_as", command=command_line(argv)))
     return argv
