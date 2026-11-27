@@ -8,7 +8,8 @@ it for the human):
   - the build (any builds/<race>/*.yaml, the coach's): each step once it is due (as the coach
     says it: within supply_ahead or time_ahead_s) and the player has reacted; it saves for it
     (no army meanwhile) until step_give_up_s, then skips it. A step the copilot makes (the
-    supply building while auto_supply is on auto) is left to it
+    supply building while auto_supply is on auto; a queen while auto_queens is, up to its
+    target) or that the coach's tracker has done already is left to it
   - army from idle production by the build's army mix, between steps; money floating adds a
     production building (Zerg: a hatchery, at the next expansion when the build takes bases,
     in the main when it never does: onebase, 2v2 on a small map. The Zerg coach's larva_short
@@ -37,7 +38,8 @@ Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` tr
 detector's name; the summary lists them with their game times, the run index counts them.
 The tally (the value report's macro numbers, scenarios/value.py; 2026-11-25), every step, the
 same whoever does the job: worker production idle (a townhall free, Zerg: a larva, while
-workers are short of auto_worker's own target, with supply and 50 minerals), army production
+workers are short of auto_worker's own target, with supply and 50 minerals; the time
+auto_worker holds the drones back for the build's step, Z39, is worker_held_s), army production
 idle (the player's), workers without orders, a base IMBALANCE over its ideal while another is
 IMBALANCE under, something that waits on gas (the coach's gas_wait: the minerals would pay,
 the gas would not), and the workers at WORKERS_AT.
@@ -97,6 +99,7 @@ IDLE_SEEN_S = 5.0  # the tally: a worker idle this long is named (idle_seen), on
 IDLE_SEEN_MAX = 40  # names kept a game
 WORKERS_AT = (180.0, 300.0, 480.0)  # the tally: workers at 3:00, 5:00, 8:00
 GAS_PER_BUILDING = 3
+QUEEN = "QUEEN"  # a build step auto_queens makes while it is on auto (_copilots)
 WORKERS_PER_BASE = 16
 MAX_WORKERS = 66
 
@@ -137,6 +140,9 @@ class Results:
     workers_moved: int = 0  # by the player's transfers (idle_worker not on auto)
     # the tally (the module's docstring): seconds, on and off alike
     worker_idle_production_s: float = 0.0
+    # ... while auto_worker held the drones back for the build's next step, its minerals kept
+    # for it (Zerg, Z39: 46-48 s a game); counted apart, not as idle (2026-11-26)
+    worker_held_s: float = 0.0
     army_idle_production_s: float = 0.0
     idle_worker_s: float = 0.0  # summed over the workers
     imbalance_s: float = 0.0
@@ -339,13 +345,27 @@ class SimPlayer:
         return bot.time >= (step.time_s or 0.0) - coach.time_ahead_s
 
     def _copilots(self, bot: CopilotBot, step: BuildStep) -> bool:
-        """A step the copilot makes: the supply building while auto_supply is on auto."""
+        """A step the copilot makes, or that is done already (the coach's tracker: by the
+        copilot, or by an earlier building of yours): the supply building while auto_supply is
+        on auto; a queen while auto_queens is (Zerg: a queen per hatchery plus creep queens)
+        and its target covers the step's count. 2026-11-26, the Zerg session: the player made
+        its own queens too, saved 350 for one with the copilot's 175 held, made no army
+        meanwhile and gave both queen steps up after 60 s (2:30, 3:30): the third base 20-30 s
+        late, ling speed about 50 s."""
         race = bot.copilot.race
-        return (
-            race is not None
-            and step.item in race.same_as(race.supply_item)
-            and self.mode(bot, "auto_supply") == "auto"
-        )
+        if race is None:
+            return False
+        tracker = bot.copilot.coach.tracker
+        if tracker is not None and step.index in tracker.done:
+            return True
+        if step.item in race.same_as(race.supply_item):
+            return self.mode(bot, "auto_supply") == "auto"
+        if step.item == QUEEN and self.mode(bot, "auto_queens") == "auto":
+            queens = bot.copilot.behaviors.get("auto_queens")
+            target = getattr(queens, "target", None)
+            snap = bot.copilot.last_snapshot
+            return snap is not None and callable(target) and step.count <= target(snap)
+        return False
 
     async def _build_step(self, bot: CopilotBot, dt: float) -> bool:
         """The current step, after the player reacted to it coming up; False: nothing to do
@@ -355,7 +375,7 @@ class SimPlayer:
         if await self._come_back(bot):
             return True
         while self._index < len(self._steps) and self._copilots(bot, self._steps[self._index]):
-            self._index += 1
+            self._next_step()
         if self._index >= len(self._steps):
             return False
         step = self._steps[self._index]
@@ -881,7 +901,11 @@ class SimPlayer:
         self._name_idle(bot, idle, t)
         if dt <= 0:
             return
-        r.worker_idle_production_s += dt * self._worker_makers_idle(bot)
+        makers = self._worker_makers_idle(bot)
+        if makers and self._held_for_step(bot):
+            r.worker_held_s += dt * makers  # kept for the build's step on purpose (Z39)
+        else:
+            r.worker_idle_production_s += dt * makers
         r.army_idle_production_s += dt * sum(1 for _, owner in obs.idle if owner == "player")
         r.idle_worker_s += dt * len(idle)
         over = any(a - i >= IMBALANCE for a, i in obs.bases)
@@ -940,6 +964,13 @@ class SimPlayer:
         out["parked"] = bool(parked(tag, snap)) if callable(parked) else None
         out["arriving"] = tag in getattr(worker, "_arriving", {})
         return out
+
+    @staticmethod
+    def _held_for_step(bot: CopilotBot) -> bool:
+        """auto_worker held drones back for the build's step at its last step (Zerg's
+        LarvaDrones, Z39: `_yield_at` is that step's loop, None when it did not)."""
+        worker = bot.copilot.behaviors.get("auto_worker")
+        return getattr(worker, "_yield_at", None) is not None
 
     def _worker_makers_idle(self, bot: CopilotBot) -> int:
         """Townhalls (Zerg: 1 for the larva) that could make a worker and do not, while workers
@@ -1155,6 +1186,7 @@ class SimPlayer:
         r.player_blocked_s = round(self.detectors.player_blocked_s, 1)
         for name in (
             "worker_idle_production_s",
+            "worker_held_s",
             "army_idle_production_s",
             "idle_worker_s",
             "imbalance_s",

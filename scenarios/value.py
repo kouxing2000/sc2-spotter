@@ -10,9 +10,11 @@ folder:
 
 Macro, per game (`v-<race>-<mode>-<on|off>-s<seed>`), from what the game already records
 (summary.json, and simtest.json's tally: scenarios/simtest.py): supply blocked, worker
-production idle (auto_worker's job) and army production idle (the player's: building-seconds
-that could have made an army unit, money and supply for its cheapest; and the seconds of it
-with 500 minerals banked, which runs from before 2026-11-26 have too), idle workers,
+production idle (auto_worker's job; the time Zerg's auto_worker keeps the build's next step
+its minerals, Z39, is a row of its own, not judged) and army production idle (the player's:
+building-seconds that could have made an army unit, money and supply for its cheapest; and
+the seconds of it with 500 minerals banked, which runs from before 2026-11-26 have too),
+idle workers,
 bases out of balance, minerals banked, workers at 3:00 / 5:00 / 8:00, waiting on gas, commands
 refused, the copilot's commands and the player's (what it saved him). Seconds and counts are
 per 10 game minutes: a game won early is not better for being short. A run from before the
@@ -62,6 +64,7 @@ class Metric:
 MACRO = (
     Metric("supply_blocked_s", "supply blocked (s)", "lower", 2.0),
     Metric("worker_idle_production_s", "worker production idle (s, auto_worker)", "lower", 2.0),
+    Metric("worker_held_s", "... held for the build's step (s, Z39)", "", 0.0),
     Metric("army_idle_production_s", "army production idle (s, the player's)", "lower", 2.0),
     Metric("player_idle_banked_s", "... of it with 500 banked (s)", "lower", 2.0),
     Metric("idle_worker_s", "idle workers (worker-s)", "lower", 2.0),
@@ -175,6 +178,7 @@ def macro_numbers(
     raw: dict[str, Any] = {
         "supply_blocked_s": summary.get("supply_blocked_s"),
         "worker_idle_production_s": sim.get("worker_idle_production_s"),
+        "worker_held_s": sim.get("worker_held_s"),
         "army_idle_production_s": sim.get("army_idle_production_s"),
         "player_idle_banked_s": sim.get("player_idle_banked_s"),
         "idle_worker_s": sim.get("idle_worker_s"),

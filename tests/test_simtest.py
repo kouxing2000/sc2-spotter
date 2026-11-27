@@ -651,6 +651,9 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     worker.target = lambda snap: 14  # short of it: idle again
     player._tally(bot, obs(205.0))
     assert r.worker_idle_production_s == 17.0
+    worker._yield_at = 4590  # Z39: held back for the build's step: apart, not idle
+    player._tally(bot, obs(208.0))
+    assert r.worker_idle_production_s == 17.0 and r.worker_held_s == 3.0
 
 
 def test_a_zerg_float_hatchery_stays_home_when_the_build_never_expands(
@@ -773,3 +776,35 @@ def test_a_lair_is_not_auto_workers_idle_townhall(monkeypatch: pytest.MonkeyPatc
     assert idle_halls("zerg", frozenset(), ["HATCHERY", "LAIR", "HIVE"]) == []
     cc = frozenset({"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"})
     assert idle_halls("terran", cc, ["ORBITALCOMMAND"]) == [("ORBITALCOMMAND", "auto_worker")]
+
+
+def test_the_copilots_queens_and_done_steps_are_left_to_it() -> None:
+    """2026-11-26, the Zerg session: the player made its own queens as well, saving 350 with
+    the copilot's 175 held, and gave both queen steps up after 60 s."""
+    from types import SimpleNamespace
+
+    from scenarios.simtest import SimPlayer
+
+    modes = {"auto_supply": "auto", "auto_queens": "auto"}
+    race = SimpleNamespace(supply_item="OVERLORD", same_as=lambda item: {"OVERLORD"})
+    queens = SimpleNamespace(target=lambda snap: 3)  # a queen a hatchery plus creep queens
+    copilot = SimpleNamespace(
+        race=race,
+        coach=SimpleNamespace(tracker=SimpleNamespace(done={7})),
+        switches=SimpleNamespace(mode=lambda name: modes.get(name, "off")),
+        behaviors={"auto_queens": queens},
+        last_snapshot=object(),
+    )
+    bot: Any = SimpleNamespace(copilot=copilot)
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+
+    def step(item: str, count: int = 1, index: int = 0) -> Any:
+        return SimpleNamespace(item=item, count=count, index=index)
+
+    assert player._copilots(bot, step("QUEEN", count=2))
+    assert not player._copilots(bot, step("QUEEN", count=4))  # beyond its target: yours
+    assert player._copilots(bot, step("OVERLORD"))
+    assert not player._copilots(bot, step("SPAWNINGPOOL"))
+    assert player._copilots(bot, step("SPAWNINGPOOL", index=7))  # done already
+    modes["auto_queens"] = "remind"
+    assert not player._copilots(bot, step("QUEEN", count=2))  # remind: you make it

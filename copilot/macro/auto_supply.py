@@ -39,11 +39,18 @@ that also ordered for gaps before the depots on the way land only over-ordered (
 "On the way": unfinished depots or SCVs carrying the order (the larger of the two, since a
 building SCV keeps its order), plus orders just sent that the observation does not show yet.
 
-Placement: the bot (copilot/bot.py) answers `placement_wanted` with burnysc2's `find_placement`
-near the main base, `base_offset` from the start location away from both the ramp and the
-mineral line; it is an awaited query, so it runs outside the pipeline and only when wanted.
-Spots of depots ordered but not yet started are `reserved`: the bot looks further on rather
-than send a second SCV to the same spot.
+Placement: the bot (copilot/bot.py) answers `placement_wanted` near the main base,
+`base_offset` from the start location away from both the ramp and the mineral line; it is an
+awaited query, so it runs outside the pipeline and only when wanted. The spots are a grid
+around that point with SPOT_GAP (1 cell) of free ground between a supply building and every
+own structure, mineral field and geyser (`spaced_spots`): depots stand in rows with lanes
+between them, so they never close a pocket (2026-11-26: seven depots flush on a 2-cell grid
+walled an SCV in; it stood idle 11 times from 7:12 to 9:39 and idle_worker could not get it
+out), never stand in the path between a townhall and its minerals, and leave a production
+building's add-on spot free. The game answers which of them can be placed (one `can_place`
+query for all), and the nearest one is taken. Spots of depots ordered but not yet started are
+`reserved`: they count as taken. Depots are never lowered: with the lanes nothing is walled
+in, and a lowered depot is no wall (Steven may build one on purpose).
 
 The lease takes a mining SCV (not carrying, if possible) nearest the spot and sends one
 TERRANBUILD_SUPPLYDEPOT. It ends as soon as the SCV is constructing (a Terran SCV builds for the
@@ -70,7 +77,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.ledger import SPENDING
@@ -80,11 +87,59 @@ from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
 ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
+SPOT_GAP = 1.0  # cells of free ground around a supply building (the module docstring)
+MAX_SPOTS = 64  # candidate spots in one placement query, nearest first
+MINING_LANE = 1.5  # a spot this near the line from a townhall to its minerals is in the path
+MINING_REACH = 12.0  # a mineral field this near a townhall is its (the path to it is kept)
 RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
 MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
 # SPENDING (now in copilot/lease/ledger.py, which also uses it): orders that cost money (rule 3:
 # burnysc2's names): build, train (warp-ins and larva too), research, upgrade-to and morph
 SPEND_SLACK_LOOPS = 4  # the human's order may show up a step before the money is seen gone
+
+
+Footprint = tuple[float, float, float]  # center x, y and half the side (a square)
+
+
+def _to_segment(p: Point, a: Point, b: Point) -> float:
+    ab = (b[0] - a[0], b[1] - a[1])
+    length = ab[0] ** 2 + ab[1] ** 2
+    t = 0.0 if length == 0 else ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / length
+    t = max(0.0, min(1.0, t))
+    return math.dist(p, (a[0] + t * ab[0], a[1] + t * ab[1]))
+
+
+def spaced_spots(
+    near: Point,
+    size: float,
+    reach: float,
+    taken: list[Footprint],
+    mining: Sequence[tuple[Point, Point]] = (),
+    gap: float = SPOT_GAP,
+) -> list[Point]:
+    """Spots for a size x size building on a grid around `near` (pitch size + gap; centers on
+    whole cells for an even size, half cells for an odd one, as the game places them), within
+    `reach`, nearest first, at most MAX_SPOTS: each at least `gap` cells from every `taken`
+    footprint and MINING_LANE plus its half from every (townhall, mineral) line in `mining`."""
+    half = size / 2
+    offset = 0.0 if round(size) % 2 == 0 else 0.5
+    cx = round(near[0] - offset) + offset
+    cy = round(near[1] - offset) + offset
+    pitch = size + gap
+    steps = int(reach // pitch)
+    out: list[Point] = []
+    for i in range(-steps, steps + 1):
+        for j in range(-steps, steps + 1):
+            p = (cx + i * pitch, cy + j * pitch)
+            if math.dist(p, near) > reach:
+                continue
+            if any(max(abs(p[0] - x), abs(p[1] - y)) - half - h < gap for x, y, h in taken):
+                continue
+            if any(_to_segment(p, a, b) < half + MINING_LANE for a, b in mining):
+                continue
+            out.append(p)
+    out.sort(key=lambda p: math.dist(p, near))
+    return out[:MAX_SPOTS]
 
 
 class AutoSupply(MacroBase):
