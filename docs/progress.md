@@ -5858,3 +5858,48 @@ Steven 的话：
 - ruff、mypy（copilot spikes scenarios）通过；pytest 1557 个，78 秒。
 - lean 的 `group`、`zerg_cocontrol` 都过了：`group` 的游戏本身约 58 秒，174 秒里大部分是等游戏位（试了 8 次）；`zerg_cocontrol` 31 秒。`scenario zerg_group` 也过了，23 秒。
 - 每个测试都在 3 分钟以内。
+
+## march 让给部署：架起、埋地的不算进行进的队伍，auto_deploy 拿着的单位不碰（2026-11-26，Phase 1 会话）
+
+协调规则（主会话转述 Steven 的“确保它们的工作之间可以配合好”）：部署比 march 优先；support_safety 比部署优先；解放者是作战单位。人族会话的 `auto_deploy` 在 `claude/terran-dc4c65` 上，还没进 try-all。它的交接说明在共享笔记的 `terran-deploy-handover.md`。
+
+**march 这边改了什么**（`copilot/micro/behaviors/march.py`）
+- 新配置 `behaviors.march.deployed_types`，默认是这些形态：架起的坦克、埋地的寡妇雷、AG 模式的解放者、埋地的潜伏者、相位模式的折跃棱镜、固定模式的观察者和监察王虫。另外，任何 `is_burrowed` 的单位也算。这些名字都在 burnysc2 和 `data/stableid-98745.json` 里查过。
+- 这些单位在这个形态时不算进行进的队伍：
+  - 不算 `min_units`；
+  - 不算队伍的中心；
+  - 不算核心，也不算前沿；
+  - 不会被拉回线上。
+- 你 A 的时候它们还是记在这次行进里。收起来以后就重新算进队伍，坦克算核心。
+- 原来的问题：
+  - 架起的坦克速度是 0，会被算进核心。
+  - 坦克架在前面时，前沿就变成那辆坦克的位置，快的单位就不被拦了。
+  - 坦克架在离你的点 6 格以内时，行进会提前结束。
+- `deploy_holds`：接 `AutoDeploy.holding(tag, loop)`。只要它说这个单位归它，march 就当这个单位是部署的：
+  - 正在为你的命令收起；
+  - 正在走到自己的位置；
+  - 刚发过自己的命令。
+- 部署接手时 march 怎么收尾：
+  - march 正拉着的单位被部署接手（部署那一步的命令是借着 march 的租约发的），march 的 `done()` 结束租约。
+  - 租约的 restore 改成 keep，不再把你的 A 发回去盖掉部署的命令。参照的是 auto_supply 在租约上设 `restore_queued` 的做法。
+- 接线在 `copilot/pipeline.py`：behaviors 里同时有 `march` 和带 `holding` 的 `auto_deploy` 时，`march.deploy_holds = auto_deploy.holding`。现在这个分支上没有 auto_deploy，所以什么都不接。合进来以后自动接上，march 这边不用再改。
+- 优先级不变：march 20，低于 auto_deploy 的 38；support_safety 55，高于 38。和交接说明的要求一致。
+
+**单测**（`tests/test_march_safety.py`，新加 3 个）
+- 前面有架起的坦克和埋地的蟑螂：拦下的单位和没有它们时一样。坦克收起以后算前沿，人数不够 `min_units` 不开始行进。
+- `deploy_holds` 说归部署的单位：
+  - 不会被拉回线上；
+  - 正拉着的单位被部署接手时，租约结束，restore 变成 keep。
+- Pipeline 的接线：没有 auto_deploy 时不接，有一个带 `holding` 的就接上。
+
+**没做的**
+- 没有在游戏里和 auto_deploy 一起跑，它不在这个分支上。合进 try-all 以后，可以跑人族会话的 `scenario terran_deploy` 和 lean 的 `march`。
+- 观察者固定模式加进部署表、棱镜相位场要不要做，等 auto_deploy 进了 try-all 再做。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1560 个，78 秒。
+- lean 的 `march` 过了，24 秒。
+- `sim-t-tvz211` 过了，131 秒。模拟玩家会 A，所以拿它看 march 有没有和别的行为抢单位：
+  - march 管了 7 次 A，拦了 12 个单位；
+  - 发了 896 条命令，游戏一条也没拒。
+- 每个测试都在 3 分钟以内。

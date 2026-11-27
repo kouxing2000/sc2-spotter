@@ -195,6 +195,10 @@ behaviors:
     engage_radius: 12.0       # an enemy that fights this close to a unit of the march: it ends
     arrive_radius: 6.0        # the front this close to your point: it ends
     support_types: [MEDIVAC, WARPPRISM, WARPPRISMPHASING, OBSERVER, OBSERVERSIEGEMODE, OVERSEER, OVERSEERSIEGEMODE, RAVEN, OVERLORDTRANSPORT]
+    # Deployed (sieged, burrowed, phasing, a fixed mode; any burrowed unit too): deploy's, not
+    # of the march while so: neither paced nor its core nor its front. Unsieged, a unit is of
+    # the march again (a tank: of its core). Deploy beats march (2026-11-26).
+    deployed_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG, LURKERMPBURROWED, WARPPRISMPHASING, OBSERVERSIEGEMODE, OVERSEERSIEGEMODE]
   # Steven, 2026-11-26: "没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？" A support unit
   # under fire with no job there goes behind the army (support_safety.py). !safety on|off.
   support_safety:

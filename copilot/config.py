@@ -682,8 +682,18 @@ class MarchConfig(BehaviorConfig):
     engage_radius: float = Field(default=12.0, gt=0.0)  # an enemy this close: the march ends
     arrive_radius: float = Field(default=6.0, ge=0.0)  # the front this close to the point: ends
     support_types: list[str] = SUPPORT_TYPES
+    # deployed: not of the march while so (any burrowed unit too); deploy's (2026-11-26)
+    deployed_types: list[str] = [
+        "SIEGETANKSIEGED",
+        "WIDOWMINEBURROWED",
+        "LIBERATORAG",
+        "LURKERMPBURROWED",
+        "WARPPRISMPHASING",
+        "OBSERVERSIEGEMODE",
+        "OVERSEERSIEGEMODE",
+    ]
 
-    @field_validator("support_types")
+    @field_validator("support_types", "deployed_types")
     @classmethod
     def _support(cls, v: list[str]) -> list[str]:
         return _check_unit_types(v)

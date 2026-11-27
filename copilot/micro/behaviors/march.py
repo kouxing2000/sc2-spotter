@@ -20,6 +20,16 @@ Ends  an enemy that fights (or a defense) within `engage_radius` (12) of the cor
       of the point; your next command to a unit (the lease is yours again, rule 4); or
       max_duration_s. A lease ends with restore "prior": your attack-move to your point.
 
+Deployed  a unit of `deployed_types` (sieged tank, burrowed mine, liberator in defender mode,
+      burrowed lurker, phasing prism, observer or overseer in its fixed mode) or burrowed is
+      not of the march while so: not counted for `min_units`, not of its core or its front,
+      never paced (deploy's: deploy beats march, 2026-11-26). Undeployed it is of the march
+      again (a tank is of its core). So is a unit auto_deploy says it has (`deploy_holds`:
+      AutoDeploy.holding, the Terran session's; the pipeline wires it when auto_deploy is
+      there): undeploying for your order, walking to its place. A lease march holds on one
+      ends then with restore keep (deploy's cast rode on it: no attack-move back over it).
+      auto_deploy's casts (priority 38) are above march's 20.
+
 Deviation (rule 9, docs/progress.md): this behavior acts because of the order you just gave,
 the opposite of min_human_quiet_ms (0 here) and keep_through_group_order. What it keeps: it only
 sets the pace, never the destination: every unit gets your own attack-move back.
@@ -31,6 +41,7 @@ of the micro from the army. priority 20, the lowest: any other behavior takes th
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sc2.ids.ability_id import AbilityId
@@ -75,6 +86,9 @@ class Marcher(BehaviorBase):
         self.march = cfg
         self.in_army_share = False
         self.support = frozenset(cfg.support_types)
+        self.deployed_types = frozenset(cfg.deployed_types)
+        # (tag, loop) -> auto_deploy has it (AutoDeploy.holding; the pipeline sets it)
+        self.deploy_holds: Callable[[int, int], bool] | None = None
         self.marches: list[March] = []
         self._pending: list[tuple[ObservedCommand, int]] = []  # your orders seen this step
         self._seen: set[tuple[int, int]] = set()
@@ -104,17 +118,18 @@ class Marcher(BehaviorBase):
                 for t in observed.unit_tags
                 if t in snap.own and self.army_unit(snap.own[t], snap)
             ]
-            if len(army) < c.min_units or observed.target_point is None:
+            mobile = [u for u in army if not self.deployed(u, snap.loop)]  # the rest: later
+            if len(mobile) < c.min_units or observed.target_point is None:
                 continue
             start = (
-                sum(u.position[0] for u in army) / len(army),
-                sum(u.position[1] for u in army) / len(army),
+                sum(u.position[0] for u in mobile) / len(mobile),
+                sum(u.position[1] for u in mobile) / len(mobile),
             )
             target = observed.target_point
             if distance(start, target) < c.min_distance:
                 continue
             direction = _unit((target[0] - start[0], target[1] - start[1]))
-            if direction is None or not self.mixed(army):
+            if direction is None or not self.mixed(mobile):
                 continue
             key = (observed.game_loop, observed.ability_id)
             self.marches.append(March(key, {u.tag for u in army}, start, target, direction, loop))
@@ -130,6 +145,13 @@ class Marcher(BehaviorBase):
         if u.is_structure or u.type_name in snap.non_army or u.type_name in WORKERS:
             return False
         return u.ground_range > 0 or u.air_range > 0
+
+    def deployed(self, u: UnitView, loop: int) -> bool:
+        """Sieged, burrowed, phasing, a fixed mode, or auto_deploy has it: deploy's, not of
+        the march while so."""
+        if u.is_burrowed or u.type_name in self.deployed_types:
+            return True
+        return self.deploy_holds is not None and self.deploy_holds(u.tag, loop)
 
     def core(self, units: list[UnitView]) -> list[UnitView]:
         """The ground fighters of the slowest kind; none on the ground: the slowest kind."""
@@ -160,7 +182,11 @@ class Marcher(BehaviorBase):
     def state(self, m: March, snap: Snapshot) -> tuple[list[UnitView], float] | None:
         """(the march's units alive, the front), or None when it is over."""
         c = self.march
-        units = [snap.own[t] for t in m.tags if t in snap.own and snap.alive(t)]
+        units = [
+            snap.own[t]
+            for t in m.tags
+            if t in snap.own and snap.alive(t) and not self.deployed(snap.own[t], snap.loop)
+        ]
         if len(units) < 2 or snap.loop - m.loop > self.cfg.max_loops:
             return None
         foes = [e for e in snap.enemies if e.ground_range > 0 or e.air_range > 0]
@@ -216,6 +242,11 @@ class Marcher(BehaviorBase):
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         m = self._march_of(unit.tag)
+        if self.deployed(unit, snap.loop):
+            lease.restore = "keep"  # deploy has it now: your attack-move is not sent over it
+            if m is not None:
+                m.sent.pop(unit.tag, None)
+            return True
         finished = m is None or m.over or self.state(m, snap) is None
         if finished and m is not None:
             m.over = True

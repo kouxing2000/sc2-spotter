@@ -102,6 +102,60 @@ def test_no_march_for_few_near_uniform_or_a_right_click() -> None:
         assert m.marches == []
 
 
+def test_sieged_and_burrowed_units_are_not_of_the_march_until_they_move_again() -> None:
+    """Deploy beats march (2026-11-26): a sieged tank or a burrowed roach far ahead is neither
+    the front nor paced; unsieged, the tank is of the march again, of its core."""
+    m = Marcher(CFG.behaviors.march)
+    sieged = fighter(30, "SIEGETANKSIEGED", (45.0, 31.0), 0.0, ground_range=13.0)
+    burrowed = fighter(31, "ROACH", (44.0, 32.0), 3.15, is_burrowed=True)
+    units = [*army(), sieged, burrowed]
+    ordered(m, units)
+    snap = snapshot(units)
+    assert sorted(r.tag for r in m.find_triggers(snap)) == [10, 11, 20]  # front 30.9, as alone
+    assert m.marches[0].tags >= {30, 31}  # it follows your attack-move once undeployed
+    tank = fighter(30, "SIEGETANK", (45.0, 31.0), 3.15, ground_range=7.0)
+    moving = snapshot([*army(), tank, burrowed], loop=104)
+    assert m.find_triggers(moving) == []  # the tank is the front now: the hellions within
+    few = [*army()[:5], sieged, burrowed]  # 5 that move: fewer than min_units
+    m2 = Marcher(CFG.behaviors.march)
+    ordered(m2, few)
+    assert m2.find_triggers(snapshot(few)) == [] and m2.marches == []
+    assert "SIEGETANKSIEGED" in CFG.behaviors.march.deployed_types
+
+
+def test_a_unit_auto_deploy_has_is_left_to_it() -> None:
+    """AutoDeploy.holding (the Terran session's): a hellion it has is neither paced nor, once
+    paced, given your attack-move back when it ends (restore keep: deploy's cast rode on it)."""
+    m = Marcher(CFG.behaviors.march)
+    held: set[int] = {11}
+    m.deploy_holds = lambda tag, loop: tag in held
+    units = army()
+    ordered(m, units)
+    snap = snapshot(units)
+    assert sorted(r.tag for r in m.find_triggers(snap)) == [10, 20]  # 11 is deploy's
+    paced = lease(10, m.id)
+    m.step(snap.own[10], paced, snap)
+    assert not m.done(snap.own[10], paced, snap) and paced.restore == "prior"
+    held.add(10)  # deploy takes it (its cast rode on march's lease)
+    assert m.done(snap.own[10], paced, snap) and paced.restore == "keep"
+
+
+def test_the_pipeline_wires_march_to_auto_deploy_when_it_is_there() -> None:
+    from types import SimpleNamespace
+
+    from fakes import FakeSink
+
+    from copilot.pipeline import Copilot
+
+    alone = Copilot(CFG, FakeSink())
+    march = alone.behaviors["march"]
+    assert isinstance(march, Marcher) and march.deploy_holds is None  # no auto_deploy yet
+    deploy = SimpleNamespace(holding=lambda tag, loop: tag == 7)  # AutoDeploy.holding's shape
+    m = Marcher(CFG.behaviors.march)
+    Copilot(CFG, FakeSink(), behaviors={"march": m, "auto_deploy": deploy})  # type: ignore[dict-item]
+    assert m.deploy_holds is not None and m.deploy_holds(7, 100)
+
+
 def test_your_next_order_frees_the_unit() -> None:
     m = Marcher(CFG.behaviors.march)
     units = army()
