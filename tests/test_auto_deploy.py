@@ -251,6 +251,11 @@ def test_the_review_cases() -> None:
     quiet = seconds_to_loops(DEPLOY.resume_quiet_s)
     for loop in (200, 200 + quiet, 200 + 3 * quiet):
         assert run(d, snapshot([mine(2, burrowed=True)], [ling], loop=loop)) == {}, loop
+    # your A-move to a mobile mine that the game shows as a move: still burrows on the way
+    d = deployer()
+    hear(d, group_order(target, [2, 10, 11, 12]), 100)
+    as_move = mine(2, (50.0, 50.0), orders=(order(MOVE_MOVE, target),))
+    assert run(d, snapshot([as_move, *bio()], [ling], loop=100)) == {2: Command(BURROW)}
     # your A-move then your own unsiege in the same step: the A-move is still carried out
     d = deployer()
     hear(d, group_order(target, [1, 10, 11, 12]), 100)
@@ -666,3 +671,58 @@ def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
     above = LeaseRequest(2, "march", 40, 200, "prior")  # march above 38: deploy could not
     assert m.try_acquire(above, s, FakeSwitches()).accepted
     assert not m.try_acquire(d.request(2, reason=STOPPED_DEPLOY), s, FakeSwitches()).accepted
+
+
+# ---------------------------------------------------------------- every race
+
+# A row each race could add (docs/races/terran.md, "接口"); here for the test only: the Zerg
+# and Protoss sessions add their real rows to config/default.yaml
+RACE_ROWS: dict[str, tuple[str, dict[str, Any]]] = {
+    "terran": ("SIEGETANK", {}),  # the shipped row
+    "zerg": (
+        "LURKERMP",
+        {
+            "deployed": "LURKERMPBURROWED",
+            "deploy": "BURROWDOWN_LURKER",
+            "undeploy": "BURROWUP_LURKER",
+            "place": "ahead",
+            "offset": 2.0,
+            "spacing": 2.0,
+            "reach": 8.0,
+        },
+    ),
+    "protoss": (
+        "OBSERVER",
+        {
+            "deployed": "OBSERVERSIEGEMODE",
+            "deploy": "MORPH_SURVEILLANCEMODE",
+            "undeploy": "MORPH_OBSERVERMODE",
+            "place": "with_army",
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("race", ["terran", "zerg", "protoss"])
+def test_every_race_deploys_its_rows_in_a_game(race: str) -> None:
+    """agents.md (2026-11-26): a shared behavior is tested for each race. A unit of the table
+    deploys once stopped, and undeploys for your far order, in a game of that race."""
+    mobile, row = RACE_ROWS[race]
+    changes: dict[str, Any] = {"game": {"race": race}}
+    if row:
+        changes["macro"] = {"auto_deploy": {"units": {mobile: row}}}
+    game = Game(config(changes))
+    d = game.copilot.behaviors["auto_deploy"]
+    assert isinstance(d, AutoDeploy)
+    kind = d.kinds[mobile]
+    game.add(unit(1, mobile, (50.0, 50.0), is_flying=mobile == "OBSERVER"), *bio())
+    sent: list[tuple[int, Command]] = []
+    for _ in range(SETTLE // game.step_loops + 3):
+        sent += game.tick()[1]
+    assert (1, Command(kind.deploy)) in sent, race
+    game.own[1] = unit(1, kind.deployed, (50.0, 50.0))
+    for _ in range(15):
+        game.tick()
+    game.human_command(ATTACK_ATTACK, [1, 10, 11, 12], (80.0, 50.0))
+    _, now = game.tick()
+    assert (1, Command(kind.undeploy)) in now, race

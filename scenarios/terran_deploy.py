@@ -90,7 +90,7 @@ class Trial:
     kind: str  # move | way
     on: bool
     deployables: list[int] = field(default_factory=list)
-    default_deploy_s: float | None = None  # spawn -> all deployed by themselves (on)
+    default_deploy_s: float | None = None  # spawn -> all deployed by themselves, done (on)
     undeploy_s: float | None = None  # the A-move -> all mobile
     redeploy_s: float | None = None  # the A-move -> all deployed again (on)
     tank_along: list[float] = field(default_factory=list)  # where each deployed, along A -> B
@@ -243,7 +243,9 @@ class DeployScenario:
             return
         mine = self.tracked(bot, trial)
         if self.phase == "deploying":
-            if mine and all(u.type_id in DEPLOYED for u in mine):
+            # deployed and done with it (the type changes as the morph starts: an A-move then
+            # waits for it to end, which is not what this measures)
+            if mine and all(u.type_id in DEPLOYED and not _busy(u) for u in mine):
                 if trial.on:
                     trial.default_deploy_s = round(t - self.since, 2)
                 await self._abilities(bot, mine)
