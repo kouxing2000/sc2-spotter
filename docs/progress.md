@@ -8502,3 +8502,71 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - 人族把 lowhp 的判定改了（主会话让它修的）：租约结束允许晚一步；在租约里被打死、当时又是敌人第一个目标的，交给平均判（开着活下来至少 0.8，不低于关着）。
 
 **留给第二批后一半**：各种族的施法搬到 `CastBehavior`、`damage.py`；拆 `Copilot.step`；march、support_safety 搬到 trials.py 后删 `CastRig`；剩下的种族场景用 `run_scenario`；测试辅助函数；pytest 的时间。
+
+## 重构第二批（后一半）：神族的施法搬到 CastBehavior，protoss_pylons 用 run_scenario（2026-11-27，神族会话）
+
+从 try-all 2c9181e 开始。只调结构，不改行为。四个提交：8c292d1、81eb089、eb8aa4a、cd07434。
+
+**1. 四个施法用共用的 `CastBehavior`**（`copilot/micro/cast.py`，8c292d1）
+- auto_shield、auto_feedback、auto_beam、auto_shade 不再是 `MacroBase`：
+  - `choose` 给出“单位 tag → 指令”，`why` 给租约的理由；
+  - `sent` 记各自的账：护盾记位置（一处一个），反馈记目标（`pending_s` 里别的圣堂不再打它），光束清掉安静的时间，影子记“已取消”；
+  - `step`、`done`、`report` 都是共用的。
+- 租约标记照旧：还是运营租约，`macro = True` 写成类属性；在规则 5 的部队份额里，不是 `cast_lease`。新测试查这一点。
+- 每个的结束时间照旧，放在 `landed` 里：
+  - 护盾、光束、影子是瞬发的，单位的命令也不变，命令发出后的下一步就算完；
+  - 反馈还是原来的条件：命令从圣堂身上没了、能量掉了，或者到了 `max_duration_s`。共用的“等两步”（虫族输血那个问题）反馈原来就不用，这次没改。
+- 四个都搬得动：
+  - 光束只关不开（开是玩家的），一个指令；
+  - 影子跟着使徒走的那部分在 `choose` 前的 `observe` 里，不受影响。
+- 和原来不一样的两处：
+  - 摘要那一行换成共用的：“auto_shield: 1 casts; 0 remind lines”，影子后面再加看到的影子数。原来的键（casts、offs、cancels）没有别处读。
+  - 命令发出去失败（ledger 的 `send_failed`）时：原来在同一个租约里下一步再发，现在租约结束，下一步重新选。这是共用基类的做法，虫族的也一样。人来下命令的那种拒绝不受影响：那时租约已经被人接管了。
+- 测试：
+  - `test_race_protoss.py` 的运营行为清单里，四个施法单列为 `CastBehavior`；
+  - `test_gaps.py` 的护盾测试先放一条本步选中的指令，再查“还没发”；
+  - feedback 的两个测试改读 `_commands`；
+  - 新加两个测试：四个都是 `CastBehavior` 且是运营租约；影子的摘要行。
+
+**2. 掉血和谁在打从 `copilot/micro/damage.py` import**（81eb089）
+- protoss_feedback、protoss_shield、protoss_supply 和 `tests/test_race_protoss_assists.py` 直接 import `DamageWatch`、`own_army`、`enemy_army`、`near`。
+- `protoss_combat.py` 的转接留着，给人族的 terran_stim.py 用。新测试查神族自己的文件不再 import 它。没人用了以后再删。
+
+**3. 共用小工具**（eb8aa4a）
+- 反馈的施法距离、护盾的两个“远程敌人数”改用 `geometry.edge`：原来是手写的距离加两个半径。
+- 影子在没有 auto_join 时的血量改用 `UnitView.hit_points`。
+- protoss_pylons 的卡人口秒数改用 `config.LOOPS_PER_SECOND`，不再写 22.4。
+- 种族文件里没有别的手写边到边、血量或 22.4。测试里的 22.4 没动。
+
+**4. protoss_pylons 用 `trials.run_scenario`**（cd07434）
+- 两局（spread，和 `--compare` 的 shared）都走 `run_scenario`：
+  - scenario.json 有固定字段（value_rows、game_error、wall_s、details）；
+  - 报告的每个字段都打印；
+  - 退出码按第一局的判定。
+- 手写的打印清单、`write_json` 和 `run_copilot_game` 删了。
+- 这局游戏原来没有 seed，现在是 run_scenario 的 seed 1。
+
+**5. 没做：行为类里和 yaml 一样的 priority、color、label 默认值**
+- 这三项删掉以后，`ProtossConfig` 的 `auto_shield: AutoShieldConfig = AutoShieldConfig()` 这类分节默认值，和 `macro_behaviors` 里 `ProtossConfig()` 的兜底都建不起来。所以要连带把这些分节改成必填，像 BehaviorsConfig、MacroConfig 那样。
+- 人族（3 个类）、虫族（9 个）是同一个写法，最好三个种族一次改，由一个会话做。
+- 现在 `tests/test_config_defaults.py` 已经保证它们和 yaml 一样。label 的 ASCII 检查是 BehaviorConfig 的 validator，删不删都在。
+
+**检查**
+- ruff、mypy（213 个文件）通过。
+- pytest 全量 1993 过：合并时是 1990，这次加了 3 个。用了 193 秒，输出不过滤。跑的时候机器上同时有两局游戏，所以比合并时的 173 秒长，也超过了 3 分钟。
+- 四个施法的 `--compare` 各跑三局：改前（2c9181e 的冻结副本）、第 1 项之后（8c292d1 的冻结副本）、最后的代码。三局数字一字不差，判定都是 PASS：
+
+| 场景 | 值 | 开 / 关 |
+| --- | --- | --- |
+| protoss_shield | 掉血；死的单位（共 6 个） | 138.2 / 198.4；0 / 0.2 |
+| protoss_feedback | 敌人剩的能量；敌人剩的血 | 6.72 / 460.52；11.24 / 94.12 |
+| protoss_beam | 先知剩的能量 | 171.3 / 155.06 |
+| protoss_shade | 死的使徒（共 3 个）；使徒走进去的距离 | 0 / 1.2；0.6 / 14.16 |
+
+- `suite lean --only protoss_shield,protoss_feedback,protoss_beam,protoss_shade,protoss_pylons,protoss_repower,protoss_macro`：7/7 PASS。shield 用了 137 秒、pylons 用了 136 秒，大部分在排队等游戏位（各试了 6 次）。每局游戏本身 22–30 秒。
+- protoss_pylons 前后各一局：12 项检查都过。8 个水晶塔的位置一样，只是放的顺序不同。最小间距 4.0、满间距 6.0 的 5 个、离矿线 2.5、离坡 4.83、tiers、卡人口 3.0 秒，前后都一样。
+- 改前那几局用的是冻结副本：同一个 venv，`PYTHONPATH` 指向副本。所以改代码的时候，那几局照跑，不受影响。
+
+**留给别的会话**
+- `copilot/micro/cast.py` 的文件说明还写着神族的是“macro, MacroBase”。现在是 CastBehavior 加 `macro = True`。那是 common logic 的文件，我没动。
+- `protoss_combat.py` 等人族的 terran_stim.py 改完 import 后再删。删的时候连同 `tests/test_shared_base.py` 里查它转接的那个测试一起删。
