@@ -5671,3 +5671,35 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
   - 教练 gas_wait：神族，暮光议会到了、矿够气不够，说等气；气够了不说。
 - **测出来的问题（没修，`copilot/micro/` 归 common logic）**：low_hp_retreat 只看血，不看护盾。30% 血、护盾满的追猎者（160 里还有 104）也会像快死了一样后撤；blink_back 是看护盾的。写成了一个严格的 xfail 测试（`test_a_stalker_with_full_shields_is_not_low`），修好以后它会失败，提醒把 xfail 去掉。已经告诉主会话。
 - 检查：ruff、mypy 通过；pytest 1552 个过、1 个 xfail。
+
+## 团队局的基地：盟友的函数共用，空基地都被占了不再催开矿（2026-11-26，开局窗口会话）
+
+- 主会话定的（上面那张表的更正之后）：a，`zerg_team.py` 的盟友函数搬到共用的 `copilot/teams.py`；b，2v2 里空基地都被占了（盟友的、敌人的）时，`expand_soon` 不再催开矿。
+
+**a（`d259ff7`，行为不变）**
+
+- `ally_units`、`ally_halls`、`ally_buildings`、`point`、`nearest` 搬进 `copilot/teams.py`，那里本来的 `enemy_starts` 也改用 `ally_halls`。
+- 虫族的教练和 auto_creep 改从 `copilot/teams.py` 导入。`copilot/races/zerg_team.py` 删了。
+- 敌人出生点：虫族用的是自己的一份，离出生点 15 以内有盟友的主城就算盟友的；共用的 `enemy_start_points` 是 12。盟友的主城就在它的出生点上，所以结果一样。
+- 虫族的测试都照旧通过（`tests/test_race_zerg_team.py` 只改了导入）。
+
+**b（`d08a8fc`）**
+
+- 快照只加了三个字段，没改已有的：`expansions`（地图的分矿点，burnysc2 的 `expansion_locations_list`，读一次）、`enemy_halls`（观察里敌人的主城，见过的留着快照）、`enemy_starts`（敌人可能在的出生点，不算盟友的）。
+- `copilot/teams.py` 有共用的 `free_bases`：就是虫族教练原来的规则。
+  - 不算空的：我们、盟友、看到过的敌人的主城在 `TAKEN_WITHIN`（6）以内的；离敌人出生点比离我们近的；附近有敌人的。
+  - 按离我们（或离我们的主城）近的排。
+  - `free_bases_in(snap)` 从快照算；不知道地图的分矿或我们的出生点时给 None。
+- 虫族教练的 `free_base`（提醒补孵化场时说去哪）改成调用它，规则不变。
+- 教练只改了 `expand_soon` 那一处：团队局（快照里有盟友）里一个空基地都没有时不说，等有了空基地再说。1v1（没有盟友）和不知道地图的分矿时跟以前一样。选了不说，没有新加一句“没有空的分矿了”。
+- 新的 `tests/test_team_bases.py`：
+  - 盟友的函数；
+  - `free_bases` 的每一条；
+  - 快照的三个新字段；
+  - `expand_soon` 三个种族各一遍：2v2 有空的分矿照说，盟友占了就不说；1v1 就算每个基地都被占了也照说（写明 1v1 不变）；
+  - 不知道地图时 None。
+- 检查：ruff、mypy 通过；pytest 1559 个过、1 个 xfail（上一节的护盾）。
+- 2v2 simtest，三个种族各一局（种子 1，Flat64_2v2，对 Medium）：
+  - 人族 2v2rax、神族 onebase、虫族 onebase，都打满 8 分钟（平局），没有错误；
+  - 虫族听到一次 `expand_soon`：主矿快挖完了，地图上还有空的分矿；
+  - 人族、神族 8 分钟里主矿没挖到 40%，没碰到这条，所以“都被占了就不说”这一条只有单测验证过。
