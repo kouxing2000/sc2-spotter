@@ -36,6 +36,9 @@ from copilot.snapshot import (
 from copilot.telemetry.log import MemoryTelemetry
 
 SMART = 1  # a human right-click (S3)
+# Instant abilities that leave the unit's order as it was in the game (a stim: the marine
+# goes on with its attack); in Game.tick every other command becomes the unit's order
+KEEPS_ORDER = frozenset({380, 253})  # EFFECT_STIM_MARINE, EFFECT_STIM_MARAUDER
 HALL: Point = (50.0, 50.0)  # where the Zerg tests' main hatchery stands
 LING_SPEED = 2.95 * 1.4  # a zergling's (and a stalker's) speed at "faster", per game second
 
@@ -185,6 +188,7 @@ def snapshot(
     supply_workers: float = 0,
     income_vespene: float = 0,  # gas a minute (the score's collection rate)
     errors: Iterable[ObservedError] = (),  # our commands the game refused
+    upgrades: Iterable[str] = (),  # UpgradeId names researched
 ) -> Snapshot:
     own_map = {u.tag: u for u in own}
     enemy_list = tuple(enemies)
@@ -228,6 +232,7 @@ def snapshot(
         supply_workers=supply_workers,
         income_vespene=income_vespene,
         errors=tuple(errors),
+        upgrades=frozenset(upgrades),
     )
 
 
@@ -321,6 +326,7 @@ class Game:
         self._toggle_echoes: list[ObservedToggle] = []
         self.hotkeys: list[str] = []
         self.selection: tuple[int, ...] = (1,)  # the human has one of his units selected
+        self.upgrades: set[str] = set()  # UpgradeId names researched
 
     def add(self, *units: UnitView) -> None:
         for u in units:
@@ -371,6 +377,7 @@ class Game:
             enemy_non_army=self.copilot.enemy_non_army,
             enemy_unseen=self.enemy_unseen,
             terrain=self.terrain,
+            upgrades=self.upgrades,
         )
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)
@@ -383,8 +390,8 @@ class Game:
             ObservedToggle(self.loop, cmd.ability_id, (tag,)) for tag, cmd in sent if cmd.toggle
         ]
         for tag, cmd in sent:
-            if tag not in self.own or cmd.toggle:
-                continue  # an autocast toggle does not change the unit's order
+            if tag not in self.own or cmd.toggle or cmd.ability_id in KEEPS_ORDER:
+                continue  # an autocast toggle or a stim does not change the unit's order
             if cmd.ability_id == STOP_STOP:
                 orders: tuple[OrderView, ...] = ()
             else:

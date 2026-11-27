@@ -29,6 +29,7 @@ from copilot.races import RaceNotSupported, get_race, non_army_types, settings_m
 from copilot.snapshot import OrderView
 
 CFG = config()
+TERRAN_SKILLS = ("auto_mule", "auto_scan", "auto_stim", "auto_siege")  # config/races/terran.zh.yaml
 SUPPORTED = supported()  # the real races with a PROFILE: the contract checks run on them
 REPO = Path(__file__).resolve().parents[1]
 
@@ -198,7 +199,12 @@ def test_race_voice_words_are_merged_onto_the_shared_lines() -> None:
     terran = load_messages(race="terran")
     assert "MARINE" not in shared.unit_names and terran.unit_names["MARINE"] == "陆战队"
     assert terran.energy["ORBITALCOMMAND"] == "可以扔矿骡"
-    assert terran.names == shared.names and terran.reminders == shared.reminders
+    # the shared lines stay; Terran adds its skills' names and lines (2026-11-26)
+    assert terran.names == {**shared.names, **{k: terran.names[k] for k in TERRAN_SKILLS}}
+    assert terran.reminders == {
+        **shared.reminders,
+        **{k: terran.reminders[k] for k in ("mule_ready", "scan_needed", "stim_now", "siege_now")},
+    }
 
 
 # ---------------------------------------------------------------- hooks a race may use

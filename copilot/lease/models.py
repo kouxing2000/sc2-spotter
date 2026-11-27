@@ -157,6 +157,10 @@ class LeaseRequest:
     macro: bool = False  # counted against lease.macro_max_concurrent, not rule 5's army share
     structure: bool = False  # may lease a building (auto_worker's townhalls)
     share: bool = True  # counted in rule 5's army share (lease.max_fraction); kite: no
+    # A one-step cast that keeps the unit's order (Terran's stim, siege; deviation 180): in no
+    # lease cap, no cooldown after it, and a lease it takes over is put aside and given back
+    # when it ends (kite's lease runs on after the stim)
+    cast: bool = False
 
 
 @dataclass
@@ -181,6 +185,7 @@ class Lease:
     macro: bool = False
     share: bool = True  # counted in rule 5's army share
     reason: str = ""  # what triggered it (LeaseRequest.reason), for a `!bug` mark's state
+    cast: bool = False  # LeaseRequest.cast
 
     def following_group_order(self) -> bool:
         """The unit runs the human's group order and the bot has not re-asserted since.

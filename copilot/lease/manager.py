@@ -186,6 +186,8 @@ class LeaseManager:
         # the game refused an order as one this unit cannot take: tag -> loop it is free again
         self._refused_until: dict[int, int] = {}
         self.refused_loops = seconds_to_loops(cfg.refused_backoff_s)
+        # a cast lease's tag -> the lease it took over, given back when the cast ends (180)
+        self._under: dict[int, Lease] = {}
 
     def game_refused(
         self, tag: int, result: str, behavior: str, snap: Snapshot, ledger: Ledger
@@ -266,6 +268,9 @@ class LeaseManager:
                 item, signal=(sources or {}).get(tag, ""), detail=(details or {}).get(tag, "")
             )
             ended.append(item)
+            under = self._under.pop(tag, None)  # the lease a cast rode on is taken back too
+            if under is not None:
+                ended.append(self._end_under(under, EndReason.HUMAN_OVERRIDE, snap.loop))
         return ended
 
     def keep_through_group_order(self, tag: int, observed: ObservedCommand, snap: Snapshot) -> bool:
@@ -275,11 +280,14 @@ class LeaseManager:
         if lease is None:
             return False
         last = snap.positions.get(observed.target_tag) if observed.target_tag else None
-        lease.prior = OrderSnapshot(
-            observed.ability_id, observed.target_tag, observed.target_point, last
-        )
-        lease.group_order_step = snap.step
-        lease.group_orders += 1
+        for held in (lease, self._under.get(tag)):  # a cast's lease below it restores it later
+            if held is None:
+                continue
+            held.prior = OrderSnapshot(
+                observed.ability_id, observed.target_tag, observed.target_point, last
+            )
+            held.group_order_step = snap.step
+            held.group_orders += 1
         self._on_event(
             "group_order_kept",
             loop=snap.loop,
@@ -305,7 +313,10 @@ class LeaseManager:
         """End leases whose unit died, whose behavior was switched off, that are done, or whose
         time is up (looking one step ahead)."""
         ended = []
-        for lease in list(self.leases.values()):
+        todo = list(self.leases.values())
+        for lease in todo:  # a lease given back by a cast that ended joins the list (G2)
+            if self.leases.get(lease.tag) is not lease:
+                continue
             prior = lease.prior
             if prior.target_tag is not None and prior.target_tag in snap.positions:
                 prior.target_last_point = snap.positions[prior.target_tag]
@@ -324,12 +335,17 @@ class LeaseManager:
             else:
                 continue
             ended.append(self.release(lease.tag, reason, snap, ledger))
+            back = self.leases.get(lease.tag)
+            if back is not None and back is not lease:
+                todo.append(back)
         return ended
 
     def release(self, tag: int, reason: EndReason, snap: Snapshot, ledger: Ledger) -> Ended:
         lease = self.leases[tag]
         sent: Command | None = None
-        if reason in RESTORING_REASONS:
+        under = self._under.pop(tag, None)
+        gives_back = under is not None and reason in RESTORING_REASONS
+        if reason in RESTORING_REASONS and not gives_back:  # the lease below restores, later
             command = restore_command(lease, snap)
             target = (
                 snap.positions.get(command.target_tag) if command and command.target_tag else None
@@ -349,9 +365,24 @@ class LeaseManager:
             self._takebacks.pop(tag, None)
         elif reason is EndReason.HUMAN_OVERRIDE:
             self._human_cooldown_until[tag] = snap.loop + self.human_cooldown(tag, snap.loop)
-        else:
+        elif not lease.cast:  # a cast leaves no cooldown: the unit's own lease goes on
             self._cooldown_until[tag] = snap.loop + self.cooldown_loops
         item = Ended(lease, reason, snap.loop, sent)
+        self._emit_release(item)
+        if under is not None and gives_back:
+            self.leases[tag] = under
+            self._on_event(
+                "lease", loop=snap.loop, tag=tag, unit_type=under.unit_type,
+                behavior=under.behavior, event="given_back", cast=lease.behavior,
+            )  # fmt: skip
+        elif under is not None:
+            self._end_under(under, reason, snap.loop)
+        return item
+
+    def _end_under(self, under: Lease, reason: EndReason, loop: int) -> Ended:
+        """The lease a cast rode on ends with it (the unit died, you took it, it cannot take
+        orders, or a higher one took it over): no restore."""
+        item = Ended(under, reason, loop, None)
         self._emit_release(item)
         return item
 
@@ -364,10 +395,18 @@ class LeaseManager:
             return decision
         unit = snap.own[req.tag]
         old = self.leases.get(req.tag)
+        rides_on = None
         if old is not None:
             # Rule 6: the old lease ends without a command and hands over what to restore.
             del self.leases[req.tag]
-            self._emit_release(Ended(old, EndReason.PREEMPTED, snap.loop, None))
+            if req.cast:  # a cast rides on it: put aside, given back when the cast ends
+                self._under[req.tag] = old
+                rides_on = old.behavior
+            else:
+                self._emit_release(Ended(old, EndReason.PREEMPTED, snap.loop, None))
+                under = self._under.pop(req.tag, None)  # old was a cast: its lease below too
+                if under is not None:
+                    self._end_under(under, EndReason.PREEMPTED, snap.loop)
             prior = old.prior
         else:
             prior = OrderSnapshot.of(unit, snap.positions)
@@ -383,7 +422,10 @@ class LeaseManager:
             macro=req.macro,
             share=req.share,
             reason=req.reason,
+            cast=req.cast,
         )
+        if rides_on is not None:
+            self._on_event("lease_cast_over", loop=snap.loop, tag=req.tag, under=rides_on)
         self._on_event(
             "lease",
             loop=snap.loop,
@@ -426,14 +468,16 @@ class LeaseManager:
         if last_human is not None and loop - last_human <= req.min_human_quiet_loops:
             return Decision(False, 4, "human commanded it too recently")
         old = self.leases.get(tag)
-        if old is None and req.macro:
+        if old is None and req.cast:
+            pass  # a one-step cast is in no cap: a whole group stims in one step (180)
+        elif old is None and req.macro:
             if (
-                sum(1 for lease in self.leases.values() if lease.macro)
+                sum(1 for lease in self.leases.values() if lease.macro and not lease.cast)
                 >= self.cfg.macro_max_concurrent
             ):
                 return Decision(False, 5, "macro_max_concurrent reached")
         elif old is None:
-            micro = [lease for lease in self.leases.values() if not lease.macro]
+            micro = [lease for lease in self.leases.values() if not lease.macro and not lease.cast]
             if len(micro) >= self.cfg.max_concurrent:
                 return Decision(False, 5, "max_concurrent reached")
             shared = sum(1 for lease in micro if lease.share)
@@ -441,6 +485,8 @@ class LeaseManager:
                 return Decision(False, 5, "max_fraction of the army reached")
         elif old.behavior == req.behavior:
             return Decision(False, 6, "already leased by this behavior")
+        elif old.cast and req.cast:
+            return Decision(False, 6, f"a cast of {old.behavior} is on")
         elif req.priority <= old.priority:
             return Decision(False, 6, f"leased by {old.behavior} at equal or higher priority")
         return ACCEPTED

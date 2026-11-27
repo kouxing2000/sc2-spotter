@@ -39,7 +39,14 @@ def test_the_facts_moved_from_the_config() -> None:
     assert TERRAN.supply_providers == {"SUPPLYDEPOT"}  # no townhalls (71 s CC)
     assert TERRAN.same_as("SUPPLYDEPOT") == {"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED"}
     assert TERRAN.aliases["COMMANDCENTER"][0] == "ORBITALCOMMAND"
-    assert TERRAN.escorts and TERRAN.coach is None and dict(TERRAN.chat_words) == {}
+    assert TERRAN.escorts and TERRAN.coach is None
+    assert dict(TERRAN.chat_words) == {
+        "mule": "auto_mule",
+        "scan": "auto_scan",
+        "stim": "auto_stim",
+        "siege": "auto_siege",
+        "tank": "auto_siege",
+    }
 
 
 def test_terran_macro_behaviors() -> None:
@@ -53,6 +60,11 @@ def test_terran_macro_behaviors() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
+        # Terran's skills (copilot/races/terran_*.py), highest priority first
+        ("auto_stim", "auto"),
+        ("auto_siege", "auto"),
+        ("auto_scan", "auto"),
+        ("auto_mule", "auto"),
     ]
 
 
@@ -61,7 +73,8 @@ def test_terran_settings() -> None:
     terran = CFG.races["terran"]
     assert CFG.race is terran  # Terran is the default race
     assert set(terran.default_builds) == {"zerg", "protoss", "terran", "random", "2v2"}
-    assert "MARINE" in terran.suggest["BARRACKS"] and "ORBITALCOMMAND" in terran.casters
+    assert "MARINE" in terran.suggest["BARRACKS"]
+    assert terran.casters == {}  # the orbital's energy is auto_mule's and auto_scan's
     assert "SUPPLYDEPOT" in terran.hotkeys and terran.labels["SIEGETANK"].isascii()
     assert terran.behaviors == {} and terran.macro == {}  # the shared defaults are Terran's
     played = CFG.for_race()

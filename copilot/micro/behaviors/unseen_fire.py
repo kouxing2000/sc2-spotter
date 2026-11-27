@@ -49,7 +49,7 @@ from copilot.config import UnseenFireConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest, can_move
 from copilot.micro.base import BehaviorBase
 from copilot.micro.geometry import normalize, safe_point, sub
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.snapshot import Point, Snapshot, UnitView, distance, self_inflicted
 
 WORKERS = frozenset({"SCV", "MULE", "PROBE", "DRONE"})
 SCAN_RINGS = 4  # rings out to scan_radius
@@ -123,6 +123,7 @@ class UnseenFire(BehaviorBase):
         self.last_human: dict[int, int] = {}  # unit -> loop of your latest command to it
         self.screen: str | None = None  # ASCII line for the screen with a notice
         self._hp: dict[int, float] = {}
+        self._buffs: dict[int, frozenset[str]] = {}  # each unit's buffs at the last step
         self._loop = -1
         self._prev_unseen: frozenset[int] = frozenset()
         self._notice: str | None = None
@@ -243,13 +244,17 @@ class UnseenFire(BehaviorBase):
         c = self.fire_cfg
         self.remember(snap)
         now: dict[int, float] = {}
+        buffs: dict[int, frozenset[str]] = {}
         for tag, u in snap.own.items():
             if not self.eligible(u, snap):
                 continue
             value = now[tag] = hit_points(u)
+            buffs[tag] = u.buffs
             before = self._hp.get(tag)
             if before is None or before - value < c.min_damage or self.explained(u, snap):
                 continue
+            if self_inflicted(self._buffs.get(tag), u.buffs):
+                continue  # its own stim (2026-11-26)
             fire = self.fires.get(tag)
             source = self.source(u, snap)
             if fire is None or snap.loop - fire.last > self.quiet_loops:
@@ -263,6 +268,7 @@ class UnseenFire(BehaviorBase):
                 fire.last = snap.loop
                 fire.source = source or fire.source
         self._hp = now
+        self._buffs = buffs
         self._prev_unseen = snap.enemy_unseen
         self.fires = {
             t: f

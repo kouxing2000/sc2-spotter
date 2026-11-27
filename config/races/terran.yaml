@@ -10,8 +10,10 @@ default_builds: { zerg: hellbanshee, protoss: tvpstd, terran: tvtstd, random: "2
 # shares (the first the building can make and you can afford).
 suggest: { BARRACKS: [MARINE], FACTORY: [HELLION, WIDOWMINE], STARPORT: [VIKINGFIGHTER, MEDIVAC] }
 
-# energy_ready: caster -> energy (the line: energy.ORBITALCOMMAND in terran.zh.yaml)
-casters: { ORBITALCOMMAND: 50 }
+# energy_ready: caster -> energy (a line: energy.<caster> in terran.zh.yaml). None: the
+# orbital's energy is auto_mule's and auto_scan's (as a nexus's is auto_chrono's); auto_mule on
+# remind says "可以扔矿骡" instead (2026-11-26).
+casters: {}
 
 # Said with "next" (Steven: "同时提醒快捷键"). SC2 Standard layout, which Steven uses.
 # All unverified: check each in the game before relying on it (G3). Structures: SCV first
@@ -82,6 +84,95 @@ labels:
 # for idle_worker (value run 2026-11-25, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes
 # with the copilot on, 0 off). As Protoss's.
 lease: { macro_max_concurrent: 4 }
+
+# The skills the copilot casts (Steven, 2026-11-26: "交给会话做第一批吧"). Each: mode off |
+# remind | auto, `!mule` / `!scan` / `!stim` / `!siege` in game. Numbers the game data does not
+# give are marked unverified. copilot/races/terran_*.py has the rules.
+
+# MULE (deviation 178). An orbital with 50 energy calls one down on the richest field of the
+# base that needs workers most; once cloak may come it keeps one scan.
+auto_mule:
+  mode: auto
+  priority: 15               # below auto_worker (25): an orbital about to train is left to it
+  max_duration_s: 0.5        # one call-down, done the next step
+  min_human_quiet_ms: 3000   # an orbital you just ordered (your own MULE, a scan) is left alone
+  restore: keep
+  color: [255, 190, 90]
+  label: AI-mule
+  remind_cooldown_s: 20.0
+  energy: 50.0               # one MULE (unverified)
+  pending_s: 1.0             # just cast, before the energy drops
+  scan_reserve: 50.0         # kept for a scan once it may be needed
+  reserve_after_s: 330.0     # ... from 5:30 on, or once the enemy showed cloak (cloak_types)
+  cloak_types: [DARKTEMPLAR, BANSHEE, LURKERMP, LURKERMPBURROWED, LURKERMPEGG, WIDOWMINE, WIDOWMINEBURROWED, GHOST, OBSERVER, OBSERVERSIEGEMODE]
+  min_field_minerals: 400    # never on a field this low (a MULE mines about 225, unverified)
+
+# Scanner sweep against cloak and unseen fire (deviation 179). With unseen_fire: once the scan
+# shows the shooter, its hits are explained and the army can fight it.
+auto_scan:
+  mode: auto
+  priority: 35               # above auto_worker (25) and auto_mule (15): it takes the orbital
+  max_duration_s: 0.5
+  min_human_quiet_ms: 1000   # an orbital you just ordered (maybe your own scan) is left alone
+  restore: keep
+  color: [120, 200, 255]
+  label: AI-scan
+  remind_cooldown_s: 10.0
+  energy: 50.0               # one scan (unverified)
+  hit_window_s: 2.0          # hits this recent count
+  min_damage: 20.0           # unexplained life + shields lost, all our units together
+  cloak_reach: 7.0           # a cloaked enemy this close to a hurt unit of ours: scan on it
+  explain_extra: 2.0         # a seen enemy within its range + this explains a hit (unseen_fire's)
+  memory_s: 1.5              # ... also one seen there this recently (a shot in flight)
+  explain_gone_radius: 7.0   # ... or one gone since the last step, this close (a baneling)
+  effect_radius: 3.0         # ... or an effect this close (storm, bile)
+  detectors: [MISSILETURRET, RAVEN]
+  detect_radius: 11.0        # a detector of ours this close: no scan (unverified)
+  scan_radius: 13.0          # a scan shows this far (unverified)
+  scan_lasts_s: 12.3         # and this long: no second scan there meanwhile (unverified)
+  min_gap_s: 4.0             # between two scans anywhere
+
+# Stimpack (deviation 180). A group of marines and marauders in a fight stims together; not
+# when auto_join's weighing says the fight is lost (the stim is kept for the retreat).
+auto_stim:
+  mode: auto
+  priority: 47               # rides on kite (45) and auto_join (40); below unseen_fire (48)
+  max_duration_s: 0.5        # one stim, done the next step (a cast: in no lease cap)
+  min_human_quiet_ms: 500    # a unit you just ordered (maybe your own stim) is left alone
+  restore: keep              # a stim does not change the order
+  color: [255, 80, 80]
+  label: AI-stim
+  remind_cooldown_s: 15.0
+  min_life: { MARINE: 35.0, MARAUDER: 60.0 }          # a stim costs 10 / 20
+  min_life_medivac: { MARINE: 25.0, MARAUDER: 45.0 }  # with a medivac this close:
+  medivac_radius: 6.0
+  engage_margin: 1.5         # a visible enemy within the unit's range + this: engaged
+  hit_window_s: 1.0          # ... or the unit was hit this recently
+  group_radius: 8.0          # the group: linked within this
+  min_group: 3               # fewer marines and marauders there: nobody stims
+  pending_s: 1.0             # stimmed: no second stim before the buff shows
+  hold_when_losing: true
+
+# Siege tanks (deviation 181). Siege as enemy ground units come into reach; tanks the copilot
+# sieged unsiege after a quiet while and go on with their order; your move unsieges any tank.
+auto_siege:
+  mode: auto
+  priority: 38               # below every micro behavior: a tank one of them moves is left to it
+  max_duration_s: 0.5        # one command, done the next step (a cast: in no lease cap)
+  min_human_quiet_ms: 2000   # a tank you just ordered is not sieged
+  restore: keep
+  color: [200, 160, 255]
+  label: AI-siege
+  remind_cooldown_s: 15.0
+  siege_range: 13.0          # the sieged weapon's range (unverified; the scenario prints the data)
+  approach_margin: 2.0       # siege when the nearest enemy is within the range + this
+  too_close: 4.0             # ... but not closer than this (the mobile tank fights it better)
+  quiet_s: 5.0               # no enemy within the range + quiet_margin this long: unsiege
+  quiet_margin: 2.0
+  unsiege_on_move: true      # your move to a sieged tank: it unsieges, then goes
+  move_wait_s: 6.0           # your move is carried out within this
+  after_your_unsiege_s: 10.0 # a tank you unsieged is not sieged again this long
+  pending_s: 1.0             # no second command before the first shows
 
 # copilot autotest: leases each Terran behavior must take in a 5-minute game (seen in 3
 # realtime games: auto_worker 4, the 12 -> 16 SCVs; auto_supply 1, the opening depot;

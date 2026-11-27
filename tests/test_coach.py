@@ -227,12 +227,20 @@ def test_bank_minerals_after_five_seconds_over_600() -> None:
     assert fired(again, snap(base, t=11.6, minerals=700)) == ["bank_minerals"]
 
 
-def test_energy_ready_for_a_mule() -> None:
+def test_energy_ready_for_a_caster() -> None:
+    """The rule, with the orbital as a caster again (the shipped Terran config has none: its
+    energy is auto_mule's and auto_scan's, 2026-11-26)."""
     orbital = structure(100, "ORBITALCOMMAND", orders=(OrderView(TRAIN_SCV),), energy=50.0)
-    out = make_coach().step(snap([orbital]), "auto")
+    assert fired(make_coach(), snap([orbital]), "auto") == []  # casters: {}
+    cfg = with_overrides(CFG, {"races": {"terran": {"casters": {"ORBITALCOMMAND": 50}}}})
+
+    def caster_coach() -> Coach:
+        return Coach(cfg.coach, MSG, TERRAN, cfg.race, FACTS)
+
+    out = caster_coach().step(snap([orbital]), "auto")
     assert out == [Reminder("energy_ready", MSG.energy_line("ORBITALCOMMAND"), 50)]
     low = structure(100, "ORBITALCOMMAND", orders=(OrderView(TRAIN_SCV),), energy=49.0)
-    assert fired(make_coach(), snap([low]), "auto") == []
+    assert fired(caster_coach(), snap([low]), "auto") == []
 
 
 def test_a_rule_can_be_turned_off_and_the_coach_switch_silences_all() -> None:
