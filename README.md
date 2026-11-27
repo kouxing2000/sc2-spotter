@@ -4,7 +4,7 @@
 
 - **微操**：bot 只在需要时短暂接管单个兵（躲技能、躲毒爆、闪烁、残血后撤），你一下命令就交还。
 - **运营**：自动补农民、补人口、修理、星空加速、注卵，在基地之间分农民。
-- **教练**：用普通话语音提醒运营，跟着一套 build order 报下一步。
+- **教练**：用普通话（或英文）语音提醒运营，跟着一套 build order 报下一步。
 
 只在 python-sc2（burnysc2）启动的本地对电脑局里运行，所有状态和指令都走 Blizzard 官方 bot API；不读内存、不模拟键鼠、不连 Battle.net。人族、神族、虫族都能玩。完整设计见 [`docs/design.md`](docs/design.md)，进度和与设计的偏差见 [`docs/progress.md`](docs/progress.md)。
 
@@ -48,6 +48,7 @@ uv run copilot gui --shortcut
 5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
 6. **辅助技能的开关**：在第二个标签页 **Assists** 里。左边是微操（躲技能、拉散、后撤、闪烁、参战，各自 on / off）和教练、自动编队（on / off）；右边是运营（空闲农民、补人口、补农民、采气，各自 off / remind / auto：关 / 只提醒 / 自动做），下面是你选的种族自己的（人族自动修理；神族星空加速；虫族注卵、补女王、铺军毯）。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（`Assists (2 changed)`）；**Reset to defaults** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
 7. **模式**（右上角 MODE）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着 `no team map yet`。选 2v2 时：电脑那一栏变成 OPPONENT 1（教练的 build 按它的种族选），下面多两行：你的盟友（Your ally）和 Opponent 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。命令行菜单（`copilot start`）一样：有队伍图时第一个问题是模式。都记在 `runs\start-last.json`；以前存的文件没有模式，就是 1v1。
+8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言，默认中文。点一下窗口马上换，并记在 `runs\start-last.json`；命令行是 `--lang zh|en`（`play`、`start`、`gui`、`autotest` 都认）。英文用 Windows 自带的英文语音（Microsoft David）；没装英文语音时这局照样说中文，并提示一句。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 
 下面的 “Same as” 是等价的 `copilot play` 命令（改过的辅助技能是 `--assist auto_gas=off` 这样的参数），“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
 

@@ -9003,3 +9003,26 @@ Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛�
 - 战斗类测试几项合在一次游戏启动里（交给人族会话）。
 - 中文、英文能切换（交给开局窗口会话）。
 - Battle.net 下载的新图“全部都放”，3v3、4v4 "we can support later"。见 `docs/manual-test.md` 的“新地图”一节。
+## 中文、英文两种语言，能切换（2026-11-27，开局窗口会话）
+
+Steven："还有个问题，Coach Guild 目前全是英文的。我在想我们这个将来可以支持中英文，所以希望你能把中英文都能切换"。照主会话给他的方案做（他没反对）：一个设置管他看到、听到的所有字，默认中文。
+
+**做了什么**
+- 设置：`game.language`（`zh` | `en`，默认 `zh`），命令行 `--lang zh|en`（play、autotest、simtest、scenario、start、gui）。原来的 `voice.lang`（只能是 zh）删了。
+- 教练的话：`config/messages.en.yaml` 和三个种族的 `.en.yaml`，和中文的键、占位符一样。代码里夹在词之间的中文标点（，、：；）改成按语言取；英文的复数（"two Gateways"）。侦查说的“工程车/探机/工蜂”从 `scout.py` 挪进种族文件（`reminders.worker`）。
+- build：30 个的 `name`、`description` 都是 `{zh, en}`（英文名、中文说明是这次写的）。`say` 仍是中文，`say_en` 是英文。**英文的 build 步骤怎么说（我定的）**：没有 `say_en` 就说 `label`（本来就是英文），中文带序数的（第二个补给站）前面加 second、third；中文说得比 label 多的 18 种写了 `say_en`（开分矿 "expand"、四只蟑螂 "four Roaches"……）。作战计划每一阶段、分队、侦查的中文都写了英文。`BuildOrder.localized(language)`：zh 就是原来的 build。
+- 语音：英文时用 `voice_en` / `windows_culture_en`（这台机器有 Microsoft David、Zira，en-US）。开局前（只在有人玩的 `play`）问一次装没装；没装就这局照旧说中文，打一句警告，不崩溃。按键前的逗号：中文“，”，英文“, ”。
+- 开局窗口：标签页右边“语言 中文 | English”，点一下马上记进 `runs/start-last.json`（上一局的其他选择不动），窗口按现在选的重建一遍。build 列表显示名字，下面灰字是说明，都按语言。种族卡片、辅助的名字、地图说明、结果行也是。窗口的字在 `config/ui.zh.yaml` / `ui.en.yaml`（`copilot/ui_text.py`）。
+- 菜单（`start.cmd`）：按记住的语言（或 `--lang`）。**不在菜单里问语言**（每次多一问；语言在窗口里切或 `--lang`）。控制台显示不了中文时（管道输出是 cp1252；这台机器控制台字体 Consolas 没有中文，用 `GetCurrentConsoleFontEx` 查）菜单用英文，多一句说明，游戏照样中文。
+- 游戏画面上的字两种语言都是英文（S4），没动。
+- **游戏里不加 `!lang`（我定的）**：换语言要在对局中换掉语音、教练的话和 build 的话，收益小；开局前在窗口、菜单或 `--lang` 定。
+
+**检查（加的）**：`tests/test_languages.py`：每对文件（教练的话、三个种族、窗口）中英文键一样、占位符一样，英文里没有中文；30 个 build 两种语言的名字、说明都有，英文说的话里没有中文；代码里用到的窗口的字都在文件里、文件里的都有人用；英文语音没装时的退路；`--lang`。
+
+**和以前一字不差**：改之前把所有中文的话（四份话术、30 个 build 的名字、说明、每一步、计划、侦查、辅助的名字）存成 JSON，改完再存一次比较：0 处变化，只多了 4 个 `worker`（从代码挪进来的）。
+
+**场景**：教练类场景（coach、coach_steps、hints、scout、plan）原来写死了中文，改成按 `game.language` 从话术文件算出要听到的话；中文时和原来写的一字不差。`scenarios/recording.py` 的假语音按普通话的语速（每字 0.15 秒）算英文，一句英文占的时间是真的两倍，后面的话被挤掉；量了 David（Rate 2）写成 WAV 的长度，全 ASCII 的一句改成 1.0 秒 + 每字 0.04 秒，中文不变。
+
+**三张 2v2 图**：MPQ 修好以后重新 `make-team` 了 Yellowjacket、FieldsofDeathCE、UndercurrentLE（做出来和 10:30 那份一样大），各跑一局 `autotest --fast --mode 2v2`（人族 2v2rax 对两个 Medium 虫族）：都 PASS，116–119 秒，p95 6.3–6.8 ms，refused 0、missing 0。三局都是 5 分钟到时判 Defeat（只是冒烟测试，不看输赢）。日志里 burnysc2 报一句 `Unknown creation_ability ... BYPASSARMORDRONE`，是它不认识的 5.0.17 单位，不影响。`docs/manual-test.md` 的“新地图”一节已更新。
+
+**偏差**：`copilot/bot.py`、`copilot/pipeline.py`、`copilot/coach/plan.py`、`scout.py`、`rules.py`、`copilot/control/` 不是开局窗口的文件，这一批按任务改了几行（传语言、取标点）。`launcher`、`gui` 原来的测试改成英文配置（它们查的是英文字），中文另有测试。

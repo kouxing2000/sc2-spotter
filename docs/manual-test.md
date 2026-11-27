@@ -939,14 +939,13 @@ Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 
 | 文件夹 | 张数 | 能不能用 |
 | --- | --- | --- |
 | `Maps\Ladder2026-1v1` | 7 | 每张跑了一局 `autotest --fast`，都过了，每局 80–110 秒 |
-| `Maps\Ladder2026-2v2` | 9 | 5 张做了组队版，各跑一局 2v2，都过了（见下） |
+| `Maps\Ladder2026-2v2` | 9 | 8 张做了组队版，各跑一局 2v2，都过了（见下） |
 | `Maps\Ladder2026-3v3` | 9 | 先放着，以后支持 3v3 |
 | `Maps\Ladder2026-4v4` | 7 | 先放着，以后支持 4v4 |
 
 - **1v1**：WashoutLE、AtEternitysEdgeLE、RorschachLE、RainfallLE、BlackrockLE、LockdownLE、SanctuaryIIILE。开局窗口里直接选，或者 `--map BlackrockLE`。
 - **2v2**：要选 `Maps\Teams` 里的组队版，例如 `--mode 2v2 --map RustBucketLE_2v2`。
-  - 能用的：FearandFaithLE_2v2、NewBedofChaosLE_2v2、ReclamationLE_2v2、RustBucketLE_2v2、RhoskallianLE_2v2。
-  - Yellowjacket、FieldsofDeathCE、UndercurrentLE：MPQ 修好以后还要重新做组队版、试一局（`copilot maps make-team <图> 2v2`）。
+  - 能用的：FearandFaithLE_2v2、NewBedofChaosLE_2v2、ReclamationLE_2v2、RustBucketLE_2v2、RhoskallianLE_2v2，以及 MPQ 修好以后重新做的 Yellowjacket_2v2、FieldsofDeathCE_2v2、UndercurrentLE_2v2（2026-11-27 各跑一局 `autotest --fast --mode 2v2`，人族 2v2rax，都 PASS，每局约 2 分钟：`runsutotest61127-120502`、`-120700`、`-120856`）。
   - OldSunTempleLE 其实是 1v1 图（4 个出生点、2 个玩家位），做不成 2v2。`Maps\Teams\OldSunTempleLE_2v2.SC2Map` 是以前做坏的，现在开局前就会被拒绝，可以删掉。
 - 在这些图上打一局，看：自动补给站的位置、分矿和分农民是不是正常。这些以前只在 Melee 图和 2019 年的天梯图上测过。
 ## 中文 / English（2026-11-27）
