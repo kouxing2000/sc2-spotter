@@ -38,13 +38,11 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.config import Config
 from scenarios.arena import Clearing
 from scenarios.common import (
     available,
     find_pathable,
-    plan,
     player,
     refusals,
     set_mode,
@@ -52,8 +50,9 @@ from scenarios.common import (
     weapon_range,
 )
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import Spec, Trial, TrialRig, alternating, failed, run_trials
 from scenarios.value import value_row
-from scenarios.zerg_common import ASSISTS_OFF
+from scenarios.zerg_common import MICRO_OFF
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -108,10 +107,9 @@ class Probe:
 
 
 @dataclass
-class Trial:
-    index: int
-    kind: str  # crawlers | lurkers | way
-    on: bool
+class DeployTrial(Trial):
+    """`kind`: crawlers | lurkers | way."""
+
     tags: list[int] = field(default_factory=list)
     heard: bool | None = None  # crawlers: your move to them uprooted them
     # crawlers: the human's move to B, each step after it (the echo, the orders), and how many
@@ -138,7 +136,6 @@ class Trial:
     rooted_back_s: float | None = None
     on_way_from_b: list[float] = field(default_factory=list)
     resumed_s: float | None = None
-    notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -148,7 +145,6 @@ class Results:
     structure: dict[str, bool] = field(default_factory=dict)  # form -> is_structure (the game's)
     probes: list[Probe] = field(default_factory=list)
     spots: dict[str, list[float]] = field(default_factory=dict)  # A, B, C, the lurkers'
-    trials: list[Trial] = field(default_factory=list)
     stats: dict[str, int] = field(default_factory=dict)
     refusals: dict[str, int] = field(default_factory=dict)
     checks: dict[str, bool] = field(default_factory=dict)
@@ -168,19 +164,32 @@ def _spread(units: list[Unit]) -> float | None:
     return round(min(gaps), 2) if gaps else None
 
 
-class DeployScenario:
+class DeploySpec(Spec):
+    """The scenario on scenarios/trials.py's rig: the arena and the facts are its begin(), the
+    trials its plan (crawlers, lurkers on / off, way), each trial's steps its act(); a trial's
+    own steps say when it is over (`_cleanup`), and everything it made dies then."""
+
+    name = "zerg_deploy"
+    behavior = SKILL
+    race = "zerg"
+    trial_type = DeployTrial
+    switch_at = "setup"
+    settle_s = 0.0  # each trial's own steps wait for what they need
+    cleanup_s = 0.0  # the next trial is set up the step after the last one's end
     micro_only = True  # no macro (auto_deploy runs in micro_only: registry._deploy_alone)
+    micro_off = (*MICRO_OFF, "unseen_fire")
+    arena = None  # the spec's own Clearing (begin): our town hall and its creep stay
+    feature_layer = True  # auto_group's feature layer: the synthetic human's F2
 
     def __init__(self, compare: bool) -> None:
-        self.plan: list[tuple[str, bool]] = [("crawlers", True)]
-        self.plan += [("lurkers", on) for on in plan(1, compare, MOST)]
-        self.plan.append(("way", True))
+        self.compare = compare
+        self.plan = [(True, "crawlers"), *alternating(1, compare, "lurkers", MOST), (True, "way")]
         self.r = Results()
-        self.phase = "start"
+        self.stage = "arena"  # begin(): arena, facts, then the trials
+        self.over = False  # the trial's steps are done
         self.step_name = ""
         self.since = 0.0
         self.order_t = 0.0
-        self.finished = False
         self.human: SyntheticHuman | None = None
         self.field = Clearing(keep_map=True, our_home=True)
         self.a = self.b = self.c = Point2((0.0, 0.0))  # crawlers: on creep, on creep, off it
@@ -202,12 +211,17 @@ class DeployScenario:
         self._resent = False
         self._planned_at: dict[int, Point2] = {}  # lurkers: the last place auto_deploy planned
 
+    def game_limit_s(self) -> int:
+        return 300
+
+    @staticmethod
+    def trials(rig: TrialRig) -> list[DeployTrial]:
+        return [t for t in rig.trials if isinstance(t, DeployTrial)]
+
     # ------------------------------------------------------------ the field
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        self.human = SyntheticHuman(bot)
-        bot.copilot.auto_group.enabled = False  # its feature layer is for the F2 only
-        await bot.client.debug_control_enemy()
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        self.human = rig.human
         await self.field.start(bot)
         for t in (SPINE, SPORE, LURKER_DOWN):
             self.r.ranges[t.name] = weapon_range(bot, t)
@@ -279,32 +293,36 @@ class DeployScenario:
                     best = p
         return best if best is not None else self.a
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        """The arena (our town hall and its creep kept), then the facts; True: the trials."""
         t = bot.time
-        if self.phase == "start":
+        if self.stage == "arena":
             if await self.field.step(bot, bot.start_location):
                 if self.field.note:
                     self.r.notes.append(self.field.note)
                 self._places(bot)
                 set_mode(bot, SKILL, False)
                 await self._spawn_facts(bot)
-                self.phase, self.since = "facts", t
-            return
-        if self.phase == "facts":
+                self.stage, self.since = "facts", t
+            return False
+        if self.stage == "facts":
             await self._facts(bot, t)
+        return self.stage == "trials"
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        if t < 0 or self.over:
             return
-        if self.phase == "next":
-            await self._next(bot, t)
-            return
-        trial = self.r.trials[-1]
+        assert isinstance(trial, DeployTrial)
+        now = bot.time  # the trial's own steps count in game time (since, order_t)
         if trial.kind == "crawlers":
-            await self._crawlers(bot, trial, t)
+            await self._crawlers(bot, trial, now)
         elif trial.kind == "lurkers":
-            await self._lurkers(bot, trial, t)
+            await self._lurkers(bot, trial, now)
         else:
-            await self._way(bot, trial, t)
+            await self._way(bot, trial, now)
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return self.over
 
     # ------------------------------------------------------------ facts
 
@@ -343,7 +361,7 @@ class DeployScenario:
             if len(seen) < len(FORMS) + 1:
                 if t - self.since > 3.0:
                     self.r.notes.append(f"facts: only {sorted(seen)} spawned")
-                    await self._cleanup(bot)
+                    await self._facts_done(bot)
                 return
             self.tags = seen
             lists = await available(bot, [seen[f.name] for f in FORMS])
@@ -372,7 +390,7 @@ class DeployScenario:
             await self.human.order(self._probe_tags, AbilityId.STOP_STOP)
             return
         if not self._probes:
-            await self._cleanup(bot)
+            await self._facts_done(bot)
             return
         name, ability, units = self._probes.pop(0)
         self._probe = Probe(name, ability.name, units)
@@ -403,15 +421,10 @@ class DeployScenario:
 
     # ------------------------------------------------------------ trials
 
-    async def _next(self, bot: CopilotBot, t: float) -> None:
-        index = len(self.r.trials)
-        if index == len(self.plan):
-            await self._end(bot)
-            return
-        kind, on = self.plan[index]
-        set_mode(bot, SKILL, on)
-        trial = Trial(index, kind, on)
-        self.r.trials.append(trial)
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        """The trial's units (the rig set auto_deploy's mode for it)."""
+        kind = trial.kind
+        self.over = False
         self.mobile_seen, self.first = set(), {}
         me = player(bot.player_id)
         if kind == "crawlers":
@@ -425,13 +438,12 @@ class DeployScenario:
                 units.append((MARINE, MARINES, self.lb.towards(self.la, -3.0), foe))
             await bot.client.debug_create_unit(units)
             await bot.client.move_camera(self.la.towards(self.lb, LURKER_GAP / 2))
-        print(f"[zerg_deploy] trial {index + 1}/{len(self.plan)}: {kind} {'on' if on else 'off'}")
-        self.phase, self.step_name, self.since = "trial", "spawned", t
+        self.step_name, self.since = "spawned", bot.time
 
-    def mine(self, bot: CopilotBot, trial: Trial) -> list[Unit]:
+    def mine(self, bot: CopilotBot, trial: DeployTrial) -> list[Unit]:
         return [u for u in bot.all_own_units if u.tag in trial.tags]
 
-    async def _crawlers(self, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def _crawlers(self, bot: CopilotBot, trial: DeployTrial, t: float) -> None:
         assert self.human is not None
         if self.step_name == "spawned":
             crawlers = [u for u in bot.structures if u.type_id in ROOTED]
@@ -557,7 +569,7 @@ class DeployScenario:
         for tag in tags:
             await self.human.move([tag], point)
 
-    def _watch_move(self, bot: CopilotBot, trial: Trial, units: list[Unit]) -> None:
+    def _watch_move(self, bot: CopilotBot, trial: DeployTrial, units: list[Unit]) -> None:
         """For WATCH_STEPS after the human's move to B: each step's echo (its crawlers, by
         type) and each crawler's orders (raw ids)."""
         if not self._move_from or self._move_steps >= WATCH_STEPS:
@@ -573,7 +585,7 @@ class DeployScenario:
         orders = {names[u.tag]: [o.ability_id for o in u._proto.orders] for u in units}
         trial.move_watch.append({"echoed": sorted(echoed), "orders": orders})
 
-    def _uprooted(self, trial: Trial, units: list[Unit], t: float) -> bool:
+    def _uprooted(self, trial: DeployTrial, units: list[Unit], t: float) -> bool:
         """Every crawler uprooted, done with it, for HAND_S: a move sent as the uproot ends is
         dropped (the first runs' spore stayed, and rooted again where it was)."""
         if (
@@ -598,7 +610,7 @@ class DeployScenario:
         d = (self.lb - self.la) / max(self.la.distance_to(self.lb), 1e-6)
         return float((p.x - self.la.x) * d.x + (p.y - self.la.y) * d.y)
 
-    async def _a_move(self, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def _a_move(self, bot: CopilotBot, trial: DeployTrial, t: float) -> None:
         """The synthetic human: F2 (all the army selected), then an A-move of it all to B."""
         assert self.human is not None
         await self.human.select_army()
@@ -610,7 +622,7 @@ class DeployScenario:
     def _lurker_units(self, bot: CopilotBot) -> list[Unit]:
         return [u for u in bot.units if u.type_id in (LURKER, LURKER_DOWN)]
 
-    async def _lurkers(self, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def _lurkers(self, bot: CopilotBot, trial: DeployTrial, t: float) -> None:
         assert self.human is not None
         if self.step_name == "spawned":
             lurkers = self._lurker_units(bot)
@@ -679,7 +691,7 @@ class DeployScenario:
         spot = march.frames[LURKER.name].spot((u.position.x, u.position.y), march.across[u.tag])
         return Point2(spot)
 
-    def _where(self, bot: CopilotBot, trial: Trial, units: list[Unit]) -> None:
+    def _where(self, bot: CopilotBot, trial: DeployTrial, units: list[Unit]) -> None:
         lings = bot.units(ZERGLING)
         trial.spots = [_p(u.position) for u in units]
         trial.from_point = sorted(round(u.distance_to(self.lb), 2) for u in units)
@@ -688,7 +700,7 @@ class DeployScenario:
             front = max(self.along(z.position) for z in lings)
             trial.end_front_gap = round(min(self.along(u.position) for u in units) - front, 2)
 
-    async def _way(self, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def _way(self, bot: CopilotBot, trial: DeployTrial, t: float) -> None:
         for e in bot.enemy_units:
             e.hold_position()  # the rig's (debug_control_enemy): they stay where they are
         if self.step_name == "spawned":
@@ -731,6 +743,15 @@ class DeployScenario:
             await self._cleanup(bot)
 
     async def _cleanup(self, bot: CopilotBot) -> None:
+        """The trial's steps are done: the rig ends it in this step (done), and cleanup kills
+        what it made."""
+        self.over = True
+
+    async def _facts_done(self, bot: CopilotBot) -> None:
+        await self._kill_all(bot)
+        self.stage = "trials"
+
+    async def _kill_all(self, bot: CopilotBot) -> None:
         """Every unit of ours and theirs but the arena's keepers (our hatchery, the depot, the
         enemy's town hall) and the crawlers of a finished trial."""
         tags = [u.tag for u in bot.units]
@@ -738,20 +759,23 @@ class DeployScenario:
         tags += [u.tag for u in bot.enemy_units]
         if tags:
             await bot.client.debug_kill_unit(tags)
-        self.phase, self.since = "next", bot.time
         self.step_name = ""
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        await self._kill_all(bot)
 
     # ------------------------------------------------------------ the verdict
 
-    async def _end(self, bot: CopilotBot) -> None:
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         r.stats = dict(getattr(bot.copilot.behaviors[SKILL], "stats", {}))
         r.refusals = refusals(bot, SKILL)
         listed = r.abilities
-        crawlers = [x for x in r.trials if x.kind == "crawlers"]
-        on = [x for x in r.trials if x.kind == "lurkers" and x.on]
-        off = [x for x in r.trials if x.kind == "lurkers" and not x.on]
-        way = [x for x in r.trials if x.kind == "way"]
+        done = self.trials(rig)
+        crawlers = [x for x in done if x.kind == "crawlers"]
+        on = [x for x in done if x.kind == "lurkers" and x.on]
+        off = [x for x in done if x.kind == "lurkers" and not x.on]
+        way = [x for x in done if x.kind == "way"]
         far = bot.copilot.cfg.macro.auto_deploy.far
         r.checks = {
             "facts": len(r.probes) == 6,
@@ -794,23 +818,20 @@ class DeployScenario:
         }
         if off:
             r.checks["off_stays"] = all(x.moved is not None and x.moved < STAYED for x in off)
-        bot.telemetry.emit("zerg_deploy_results", **asdict(r))
-        self.finished = True
-        await bot.client.leave()
+        trials = [asdict(t) for t in self.trials(rig)]
+        bot.telemetry.emit("zerg_deploy_results", **asdict(r), trials=trials)
 
-    def report(self, error: str | None) -> dict[str, Any]:
-        checks = {**self.r.checks, "finished": self.finished, "no_error": error is None}
-        return {
-            "scenario": "zerg_deploy",
-            "verdict": "PASS" if all(checks.values()) else "FAIL",
-            **asdict(self.r),
-            "checks": checks,
-            "value_rows": value_rows(self.r.trials),
-            "game_error": error,
-        }
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.r.checks)  # the rig adds a game error and trials not finished
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
+        return asdict(self.r)
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        return value_rows(self.trials(rig))
 
 
-def value_rows(trials: list[Trial]) -> list[dict[str, Any]]:
+def value_rows(trials: list[DeployTrial]) -> list[dict[str, Any]]:
     """--compare's row for the value report (scenarios/value.py): the lurkers' distance from
     your A-move's point at the end of a lurker trial, the mean of every lurker (on: where they
     burrowed again; off: where they stayed burrowed). None without an off trial."""
@@ -826,31 +847,4 @@ def value_rows(trials: list[Trial]) -> list[dict[str, Any]]:
 
 
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:
-    scenario = DeployScenario(compare)
-    changes: dict[str, Any] = {
-        "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-        **ASSISTS_OFF,
-        "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
-    }
-    changes["behaviors"] = {**ASSISTS_OFF["behaviors"], "unseen_fire": {"enabled": False}}
-    outcome = run_copilot_game(
-        with_overrides(cfg, changes),
-        realtime=False,
-        run_prefix="scenario-zerg_deploy",
-        scenario=scenario,
-        game_time_limit=300,
-        random_seed=1,
-    )
-    results = scenario.report(outcome.error)
-    results["wall_s"] = outcome.wall_seconds
-    write_json(outcome.run_dir / "scenario.json", results)
-    print("\n[zerg_deploy] result")
-    for key, value in results.items():
-        if key != "trials":
-            print(f"  {key}: {value}")
-    for trial in results.get("trials", []):
-        print(f"  trial: {trial}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_trials(cfg, DeploySpec(compare))

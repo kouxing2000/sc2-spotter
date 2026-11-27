@@ -27,7 +27,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.zerg_common import ASSISTS_OFF
+from scenarios.trials import quiet
+from scenarios.zerg_common import MICRO_OFF
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -69,6 +70,8 @@ class DroneCountScenario:
         self._last: tuple[int, int, int, int] | None = None
 
     async def on_start(self, bot: CopilotBot) -> None:
+        # the copilot stays out of it: its macro would spend the bank, its micro move the units
+        quiet(bot, micro_off=MICRO_OFF)
         bot.telemetry.emit("scenario_start", scenario="drone_count")
         self.human = SyntheticHuman(bot)
 
@@ -159,7 +162,6 @@ class DroneCountScenario:
 def run(cfg: Config, **_: object) -> int:
     changes: dict[str, Any] = {
         "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-        **ASSISTS_OFF,
     }
     scenario = DroneCountScenario()
     outcome = run_copilot_game(

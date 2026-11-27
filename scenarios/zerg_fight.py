@@ -1,57 +1,62 @@
 """The Zerg casts' fights (zerg_transfuse, zerg_bile: copilot/races/zerg_casts.py; zerg_lurker:
 the shared auto_deploy's lurker row; docs/races/zerg.md Z40-Z42): one debug fight per trial,
-the behavior on, or with --compare on and
-off in turn (on, off, on, off). Plays Zerg on Simple64, unattended, not realtime; every other
-assist off (the fight measures one behavior); each run well under 3 minutes of wall time.
+the behavior on, or with --compare on and off in turn (on, off, on, off). Plays Zerg on
+Simple64, unattended, not realtime, seed 1; only the behavior on (the rig's `quiet`: every macro
+mode off, the coach off, MICRO_OFF and unseen_fire switched off); each run well under 3 minutes
+of wall time. A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27;
+it was its own FightScenario).
 
-First the shared arena (scenarios/arena.py Clearing; Steven, 2026-11-26: "能不能直接把兵种
-做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊"): every unit of both
-sides killed but our depot behind our start and the enemy's town hall, the map kept shown
-(`keep_map`: the opponent's units are ordered and counted wherever they are); for a fight on
-creep (`creep`: a queen transfuses only standing on creep) creep tumors there, and the trials
-wait for their creep (at most ARENA_WAIT_S, then on with a note). Not `micro_only`: that
-leaves out every race behavior, these three too; the other assists are off instead.
+First the shared arena (scenarios/arena.py Clearing, in the spec's begin(); Steven, 2026-11-26:
+"能不能直接把兵种做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊"): every
+unit of both sides killed but our depot behind our start and the enemy's town hall, the map kept
+shown (`keep_map`: the opponent's units are ordered and counted wherever they are); for a fight
+on creep (`creep`: a queen transfuses only standing on creep) creep tumors there, and the trials
+wait for their creep (at most ARENA_WAIT_S, then on with a note). Not `micro_only`: that leaves
+out every race behavior, these three too.
 
-Each trial at the map centre (the map revealed): our units (debug; `hold`: the synthetic human holds
-first, the lease rules' quiet time passes), then the opponent's (debug, under debug_control_enemy)
-`gap` away; `charge`: they attack-move at our group every step, else they stand. The trial
-ends when either side is gone, or after FIGHT_S. Counted per trial: our units lost and their value
-(minerals + gas), the opponent's units lost, the behavior's casts.
+Each trial at the map centre (the map revealed): our units (debug; `hold`: the synthetic human
+holds first, the lease rules' quiet time passes; the setup), then, after SETTLE_S, the
+opponent's (debug, under debug_control_enemy) `gap` away (the run's start); `charge`: they
+attack-move at our group every step, else they stand. The run ends when either side is gone, or
+after FIGHT_S. Measured per trial: our units lost and their value (minerals + gas), the
+opponent's units lost (and its `targets`), the behavior's casts. Then every unit the trial made
+dies, by tag (the cannon too), and the next trial follows CLEANUP_S later.
 
 PASS: every on trial cast at least once and every off trial never; with --compare also the main
-number (the scenario's `main`) is no worse on than off. With --compare scenario.json has
-`value_rows` (scenarios/value.py value_row: own value lost, own lost, the opponent's lost, and
-the targets lost when the fight has targets) for the value report; without it, none.
+number (the fight's `main`) is no worse on than off. With --compare scenario.json has
+`value_rows` (own value lost, own lost, the opponent's lost, and the targets lost when the fight
+has targets) for the value report; without it, none.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.config import Config
 from scenarios.arena import Clearing
-from scenarios.common import find_pathable, mean, player, spawn_spot
-from scenarios.synthetic_human import SyntheticHuman
-from scenarios.value import value_row
-from scenarios.zerg_common import ASSISTS_OFF
+from scenarios.common import player, spawn_spot
+from scenarios.trials import Spec, Trial, TrialRig, alternating, failed, run_trials
+from scenarios.zerg_common import MICRO_OFF
 
 if TYPE_CHECKING:
+    from sc2.position import Point2
+    from sc2.unit import Unit
+
     from copilot.bot import CopilotBot
 
 SETTLE_S = 1.5  # after our units appear (and are held): the human's quiet time passes
 FIGHT_S = 25.0
 CLEANUP_S = 1.0
-RETARGET_S = 0.0  # every step: the computer gives them its own orders between ours (as lowhp)
 SPAWN_RADIUS = 6.0  # a trial's units are those of its types this near their spawn point
 ARENA_WAIT_S = 20.0  # at most, for the tumors' creep under the arena
 CREEP_SPOTS = ((0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0))  # tumors, offsets
 CREEP_CHECK = ((0.0, 0.0), (2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0))  # creep there first
 ENERGY = 1  # debug_set_unit_value
+MEASURES = ("own_lost", "own_value_lost", "foes_lost", "targets_lost", "casts")
 
 
 @dataclass(frozen=True)
@@ -72,11 +77,9 @@ class Fight:
 
 
 @dataclass
-class Trial:
-    index: int
-    on: bool
-    own: list[int] = field(default_factory=list)
-    foes: list[int] = field(default_factory=list)
+class FightTrial(Trial):
+    """`own` and `enemies` (the opponent's units) are the trial's, by tag."""
+
     own_lost: int = 0
     own_value_lost: int = 0
     foes_lost: int = 0
@@ -87,53 +90,71 @@ class Trial:
     items: list[str] = field(default_factory=list)  # what the behavior cast at
 
 
-class FightScenario:
+class FightSpec(Spec):
+    race = "zerg"
+    trial_type = FightTrial
+    switch_at = "setup"  # the settle has the trial's mode too (held units, a caster's energy)
+    settle_s = SETTLE_S
+    cleanup_s = CLEANUP_S
+    duration_s = FIGHT_S
+    micro_off = (*MICRO_OFF, "unseen_fire")
+    arena = None  # the spec's own Clearing (begin): creep relative to the map's middle
+
     def __init__(self, fight: Fight, compare: bool) -> None:
         self.fight = fight
+        self.name = fight.name
+        self.behavior = fight.behavior
         self.compare = compare
-        sides = [True, False] if compare else [True]
-        self.plan = [on for _ in range(fight.trials) for on in sides]
-        self.trials: list[Trial] = []
-        self.phase = "arena"
+        self.plan = alternating(fight.trials, compare)
         self.field: Clearing | None = None
         self.notes: list[str] = []
-        self.since = 0.0
-        self.finished = False
-        self.human: SyntheticHuman | None = None
+        self.foe_spot: Point2 | None = None
         self.values: dict[str, int] = {}
         self.types: dict[int, UnitTypeId] = {}  # this trial's own units, seen alive
         self.foe_types: dict[int, UnitTypeId] = {}
         self._spawned: set[int] = set()  # every unit a trial made: killed by tag after it
-        self._known: set[int] = set()
-        self._retarget = 0.0
         self._casts = 0
         self._items = 0
+        self._own: list[Unit] = []
+        self._foes: list[Unit] = []
+        self._fought = False  # a step of the fight seen (not only the one that found theirs)
+        self._t = 0.0
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        await bot.client.debug_control_enemy()
-        self.human = SyntheticHuman(bot)
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.foe_spot = spawn_spot(bot, self.center, self.fight.gap)
+    # ------------------------------------------------------------ the arena
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        assert rig.center is not None
+        center = rig.center
+        self.foe_spot = spawn_spot(bot, center, self.fight.gap)
         # keep_map: every unit in sight, the opponent's can be ordered and counted wherever
         # they are (the first runs: marines spawned out of our sight never charged, or left it
         # and were counted as lost)
         creep = self.fight.creep
         self.field = Clearing(
             keep_map=True,
-            creep=[self.center.offset(d) for d in CREEP_SPOTS] if creep else [],
-            creep_check=[self.center.offset(d) for d in CREEP_CHECK] if creep else None,
+            creep=[center.offset(d) for d in CREEP_SPOTS] if creep else [],
+            creep_check=[center.offset(d) for d in CREEP_CHECK] if creep else None,
             creep_wait_s=ARENA_WAIT_S,
         )
         await self.field.start(bot)
-        bot.telemetry.emit("scenario_start", scenario=self.fight.name, trials=len(self.plan))
 
-    def behavior(self, bot: CopilotBot) -> Any:
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        assert self.field is not None
+        if not await self.field.step(bot, rig.center):
+            return False
+        if self.field.note:
+            self.notes.append(self.field.note)
+        return True
+
+    # ------------------------------------------------------------ the counts
+
+    def behavior_of(self, bot: CopilotBot) -> Any:
         return bot.copilot.behaviors[self.fight.behavior]
 
     def casts(self, bot: CopilotBot) -> int:
         """The behavior's count so far: a cast's `cast`; auto_deploy's deploys (where they
         stopped and on the way: zerg_lurker)."""
-        behavior = self.behavior(bot)
+        behavior = self.behavior_of(bot)
         cast = getattr(behavior, "cast", None)
         if isinstance(cast, int):
             return cast
@@ -146,111 +167,100 @@ class FightScenario:
             self.values[kind.name] = int(cost.minerals + cost.vespene)
         return self.values[kind.name]
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t, f = bot.time, self.fight
-        if self.phase == "arena":
-            assert self.field is not None
-            if await self.field.step(bot, self.center):
-                if self.field.note:
-                    self.notes.append(self.field.note)
-                self.phase = "setup"
-            return
-        if self.phase == "setup":
-            on = self.plan[len(self.trials)]
-            self.trials.append(Trial(len(self.trials), on))
-            self.types, self.foe_types = {}, {}
-            bot.copilot.switches.set_mode(f.behavior, "auto" if on else "off")
-            self._known = {u.tag for u in bot.all_units}
-            me = player(bot.player_id)
-            await bot.client.debug_create_unit([(k, n, self.center, me) for k, n in f.own])
-            state = (" ON" if on else " off") if self.compare else ""
-            print(f"[{f.name}] trial {len(self.trials)}/{len(self.plan)}{state}", flush=True)
-            self.phase, self.since = "settle", t
-            return
-        trial = self.trials[-1]
-        if self.phase == "settle":
-            await self._settle(bot, trial)
-        elif self.phase == "fight":
-            await self._fight(bot, trial, t)
-        elif self.phase == "cleanup" and t - self.since >= CLEANUP_S:
-            if len(self.trials) >= len(self.plan):
-                self.finished = True
-                await bot.client.leave()
-                return
-            self.phase = "setup"
+    # ------------------------------------------------------------ a trial
 
-    async def _settle(self, bot: CopilotBot, trial: Trial) -> None:
-        assert self.human is not None
-        f = self.fight
-        if not trial.own:
-            kinds = {k for k, _ in f.own}
-            mine = [
-                u
-                for u in bot.units
-                if u.tag not in self._known
-                and u.type_id in kinds
-                and u.distance_to(self.center) <= SPAWN_RADIUS
-            ]
-            if not mine:
-                return
-            trial.own = sorted(u.tag for u in mine)
-            self._spawned |= set(trial.own)
-            if f.energy:
-                casters = [u.tag for u in mine if u.energy_max > 0]
-                if casters:
-                    await bot.client.debug_set_unit_value(casters, ENERGY, f.energy)
-            if f.hold:
-                await self.human.order(trial.own, AbilityId.HOLDPOSITION_HOLD)
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert rig.center is not None
+        self.types, self.foe_types = {}, {}
+        me = player(bot.player_id)
+        await bot.client.debug_create_unit([(k, n, rig.center, me) for k, n in self.fight.own])
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        if t < 0:
+            await self._settle(rig, bot, trial)
+        else:
+            self._fight(rig, bot, trial, t)
+
+    async def _settle(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        """Our units, once they are there: their energy, the human's hold."""
+        assert rig.center is not None and rig.human is not None
+        if trial.own:
             return
-        if bot.time - self.since < SETTLE_S:
+        f, center = self.fight, rig.center
+        kinds = {k for k, _ in f.own}
+        mine = [
+            u
+            for u in bot.units
+            if u.tag not in rig.known
+            and u.type_id in kinds
+            and u.distance_to(center) <= SPAWN_RADIUS
+        ]
+        if not mine:
             return
+        trial.own = sorted(u.tag for u in mine)
+        self._spawned |= set(trial.own)
+        if f.energy:
+            casters = [u.tag for u in mine if u.energy_max > 0]
+            if casters:
+                await bot.client.debug_set_unit_value(casters, ENERGY, f.energy)
+        if f.hold:
+            await rig.human.order(trial.own, AbilityId.HOLDPOSITION_HOLD)
+
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return bool(trial.own)
+
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert self.foe_spot is not None
         foe = player(3 - bot.player_id)
-        await bot.client.debug_create_unit([(k, n, self.foe_spot, foe) for k, n in f.foes])
+        spot = self.foe_spot
+        await bot.client.debug_create_unit([(k, n, spot, foe) for k, n in self.fight.foes])
         self._casts = self.casts(bot)
-        self._items = len(self.behavior(bot).report().get("items", []))
-        self.phase, self.since = "fight", bot.time
+        self._items = len(self.behavior_of(bot).report().get("items", []))
+        self._own, self._foes, self._fought = [], [], False
 
-    async def _fight(self, bot: CopilotBot, trial: Trial, t: float) -> None:
-        f = self.fight
-        if not trial.foes:
+    def _fight(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        assert self.foe_spot is not None
+        f, spot = self.fight, self.foe_spot
+        self._t = t
+        if not trial.enemies:
             kinds = {k for k, _ in f.foes}
             foes = [
                 u
                 for u in (*bot.enemy_units, *bot.enemy_structures)
-                if u.tag not in self._known
+                if u.tag not in rig.enemy_known
                 and u.type_id in kinds
-                and u.distance_to(self.foe_spot) <= SPAWN_RADIUS
+                and u.distance_to(spot) <= SPAWN_RADIUS
             ]
-            trial.foes = sorted(u.tag for u in foes)
-            self._spawned |= set(trial.foes)
+            trial.enemies = sorted(u.tag for u in foes)
+            self._spawned |= set(trial.enemies)
             self.foe_types = {u.tag: u.type_id for u in foes}
             return
         own = [u for u in bot.units if u.tag in set(trial.own)]
         self.types.update({u.tag: u.type_id for u in own})
-        foes = [u for u in (*bot.enemy_units, *bot.enemy_structures) if u.tag in set(trial.foes)]
-        if f.charge and own and t - self._retarget >= RETARGET_S:
-            self._retarget = t
+        theirs = set(trial.enemies)
+        foes = [u for u in (*bot.enemy_units, *bot.enemy_structures) if u.tag in theirs]
+        if f.charge and own:
+            # every step: the computer gives them its own orders between ours (as lowhp)
             for u in foes:
                 u.attack(own[0].position)  # the opponent's unit, under debug_control_enemy
-        if own and foes and t - self.since < FIGHT_S:
-            return
-        await self._end(bot, trial, t, own, foes)
+        self._own, self._foes, self._fought = own, foes, True
 
-    async def _end(
-        self, bot: CopilotBot, trial: Trial, t: float, own: list[Any], foes: list[Any]
-    ) -> None:
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return self._fought and not (self._own and self._foes)
+
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, FightTrial)
+        own, foes = self._own, self._foes
         alive = {u.tag for u in own}
         trial.own_lost = len(trial.own) - len(alive)
-        trial.foes_lost = len(trial.foes) - len(foes)
+        trial.foes_lost = len(trial.enemies) - len(foes)
         standing = {u.tag for u in foes}
         trial.targets_lost = sum(
             1
             for tag, kind in self.foe_types.items()
             if kind.name in self.fight.targets and tag not in standing
         )
-        trial.seconds = round(t - self.since, 1)
+        trial.seconds = round(self._t, 1)
         pairs = [a.distance_to(b) for a in own for b in foes]
         trial.gap_end = round(min(pairs), 1) if pairs else None
         trial.own_value_lost = sum(
@@ -258,91 +268,55 @@ class FightScenario:
             for tag in trial.own
             if tag not in alive and tag in self.types
         )
-        behavior = self.behavior(bot)
         trial.casts = self.casts(bot) - self._casts
-        trial.items = list(behavior.report().get("items", []))[self._items :]
+        trial.items = list(self.behavior_of(bot).report().get("items", []))[self._items :]
+        return {key: float(getattr(trial, key)) for key in MEASURES}
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         # by tag, only what the trial made (the map is revealed: the opponent's base is in
         # sight too); one left over fought in the next trial (the first runs: 9 of 8 marines)
-        await bot.client.debug_kill_unit(sorted(self._spawned))
+        if self._spawned:
+            await bot.client.debug_kill_unit(sorted(self._spawned))
         self._spawned = set()
-        self.phase, self.since = "cleanup", t
 
-    def results(self) -> dict[str, Any]:
-        f = self.fight
-        on = [x for x in self.trials if x.on]
-        off = [x for x in self.trials if not x.on]
+    # ------------------------------------------------------------ the verdict
 
-        def side(xs: list[Trial]) -> dict[str, float | None]:
-            return {
-                "own_lost": mean([x.own_lost for x in xs]),
-                "own_value_lost": mean([x.own_value_lost for x in xs]),
-                "foes_lost": mean([x.foes_lost for x in xs]),
-                "targets_lost": mean([x.targets_lost for x in xs]),
-                "casts": mean([x.casts for x in xs]),
-            }
-
-        means = {"on": side(on), "off": side(off)}
+    def checks(self, rig: TrialRig) -> dict[str, bool]:
+        on, off = rig.of(True), rig.of(False)
+        casts = {t.index: t.measures.get("casts", 0.0) for t in rig.of()}
         ok = {
-            "on_casts": bool(on) and all(x.casts >= 1 for x in on),
-            "off_never": all(x.casts == 0 for x in off),
+            "on_casts": bool(on) and all(casts[x.index] >= 1 for x in on),
+            "off_never": all(casts[x.index] == 0 for x in off),
         }
-        rows = []
         if self.compare and on and off:
-            lower = f.main not in ("foes_lost", "targets_lost")
-            a, b = means["on"][f.main], means["off"][f.main]
+            main = self.fight.main
+            lower = main not in ("foes_lost", "targets_lost")
+            a, b = rig.side(main, True), rig.side(main, False)
             if a is not None and b is not None:
                 ok["main_no_worse"] = a <= b if lower else a >= b
-            keys = [("own_value_lost", "lower"), ("own_lost", "lower"), ("foes_lost", "higher")]
-            if f.targets:
-                keys.append(("targets_lost", "higher"))
-            for key, better in keys:
-                what = key.replace("_", " ")
-                rows.append(value_row(what, means["on"][key], means["off"][key], better))
-        verdict = "PASS" if len(self.trials) == len(self.plan) and all(ok.values()) else "FAIL"
-        return {
-            "scenario": f.name,
-            "behavior": f.behavior,
-            "compare": self.compare,
-            "verdict": verdict,
-            "ok": ok,
-            "means": means,
-            "value_rows": rows,
-            "trials": [asdict(x) for x in self.trials],
-            "notes": list(self.notes),
+        return ok
+
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.checks(rig))
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
+        means = {
+            side: {key: rig.side(key, on) for key in MEASURES}
+            for side, on in (("on", True), ("off", False))
         }
+        return {"ok": self.checks(rig), "means": means, "notes": list(self.notes)}
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        if not self.compare:
+            return []
+        keys = [("own_value_lost", "lower"), ("own_lost", "lower"), ("foes_lost", "higher")]
+        if self.fight.targets:
+            keys.append(("targets_lost", "higher"))
+        return [rig.row(key.replace("_", " "), key, better) for key, better in keys]
 
 
 def run_fight(cfg: Config, fight: Fight, compare: bool) -> int:
-    changes: dict[str, Any] = {
-        "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-        **ASSISTS_OFF,
-    }
-    changes["behaviors"] = {**ASSISTS_OFF["behaviors"], "unseen_fire": {"enabled": False}}
-    scenario = FightScenario(fight, compare)
-    planned = len(scenario.plan) * (SETTLE_S + FIGHT_S + CLEANUP_S + 2)
-    outcome = run_copilot_game(
-        with_overrides(cfg, changes),
-        realtime=False,
-        run_prefix=f"scenario-{fight.name}",
-        scenario=scenario,
-        game_time_limit=int(30 + planned),
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[{fight.name}] {fight.behavior}: {results['means']}")
-    for x in results["trials"]:
-        state = "on " if x["on"] else "off"
-        print(
-            f"  trial {x['index'] + 1} {state}: own lost {x['own_lost']} ({x['own_value_lost']}), "
-            f"theirs lost {x['foes_lost']} (targets {x['targets_lost']}), casts {x['casts']} "
-            f"{x['items'][:6]}, {x['seconds']} s, gap at the end {x['gap_end']}"
-        )
-    print(f"  checks {results['ok']}  verdict: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_trials(cfg, FightSpec(fight, compare))
 
 
 TRANSFUSE = Fight(

@@ -8335,3 +8335,72 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 第 3 项：afford、afford-protoss、hints、scout、protoss_build、protoss_macro；
   - 第 4 项：protoss_repower、protoss_pylons。
 - 第 3 项另跑：`scenario hints --race protoss`、第二局 `scenario protoss_build`，都 PASS。
+### 代码审查第二批前一半（虫族）（2026-11-27，虫族会话）
+
+#### 1. 三份抢回练习合成一个 `TakebackDrill`
+
+- `scenarios/takeback.py` 是共用的底子，原来是三个文件，每个都有一整套：
+  - 四项练习里共用的三项：single、group、select；
+  - 阶段：等租约、人动手、检查、恢复、收尾、等冷却；
+  - single 的四个检查、计数器、结果、跑一局的 `run_drill`。
+- 各种族的文件只剩自己的钩子：
+  - `holder`：哪个单位在租约上；
+  - `take_back`：single 时人怎么抢回；
+  - `group_others`：group 时跟它一起被命令的两个单位；
+  - `check_task`：group、select、第四项的检查；
+  - `start_trial`：每回开始前准备租约（人族把指挥中心打掉一半血，神族清掉上一回没造完的水晶塔，虫族让女王先走出去）；
+  - 第四项：人族、神族的 unleased 共用；虫族的幼虫有自己的阶段。
+- 等待时间、`CHECK_S` 照旧，各在各的文件里；名字、注册项、lean 项都不变。
+- 共用的地方原来有三种写法，统一了，结果不变：
+  - 读单位的命令改成读原始 proto（`order_ids`、`first_target_point`）。原来人族用 burnysc2 的 `Unit.orders`，神族、虫族已经是 proto。
+  - 人族原来有一个设了没用的 `_lease_start`，删了。
+- scenario.json 里每回的单位字段原来叫 `scv`、`probe`、`queen`，现在都叫 `unit`。别的字段不变，没有代码读这几个字段。
+- 行数：takeback.py 451 行，三个种族文件 122、146、235 行，一共 954 行；原来三个文件一共 1140 行。
+- 单测 `tests/test_takeback.py`（11 个）：每个种族的计划和第四项、租约和恢复的设置、single 的四个检查、unleased 的检查名用各种族的工人名。
+- 对比：同一份代码改前、改后各跑一次三个练习（cocontrol、zerg_cocontrol 在 lean，protoss_cocontrol 在 nightly）。三个都 PASS，12 回每一回的检查名、顺序、结果和计数器都一样。
+
+#### 2. 虫族场景搬到 `scenarios/trials.py`
+
+- `zerg_fight.py` 的 `FightScenario` 和 `run_fight` 改成试验框架的 spec（`FightSpec`）。zerg_transfuse、zerg_bile、zerg_lurker 照旧调 `run_fight`。
+  - 原来 `FightScenario` 自己写的那套都删了：逐步的阶段、计划、开关、跑一局、写 scenario.json。
+  - 一回的样子没变：先放我们的单位（设置），等 1.5 秒；再放对面的（开始），最多打 25 秒；然后按 tag 杀掉这一回放的东西，1 秒后下一回。
+  - 开关在设置时就切（`switch_at` setup），和原来一样。
+  - 判定原样：on_casts、off_never、带 `--compare` 时 main_no_worse。
+  - `value_rows` 用 `rig.row` 写，还是那几行。
+  - 竞技场还是共用的 `Clearing`，放在 spec 的 `begin()` 里。trials.py 的 `ArenaSetup` 只有 keep_map 和 look_at；输血要的肿瘤位置是相对地图中间的，还要单独的菌毯检查点和 20 秒的等待。所以 trials.py、arena.py 都没改。
+- `zerg_deploy.py` 改成 `DeploySpec`：
+  - 竞技场和 facts 在 `begin()` 里。
+  - 计划是爬虫、潜伏者开/关、路上三种。
+  - 每回的步骤函数原样，从 `act()` 里调；一回结束时原来调 `_cleanup`，现在只标记结束，杀单位挪到 spec 的 `cleanup()`，还在同一步。
+  - 原来的 `_end` 成了 `finish()`。settle、cleanup 都是 0，原来也是一回完了马上下一回。
+- 和原来不一样的地方：
+  - 三个战斗现在走 `run_scenario`，种子固定为 1；原来不固定，zerg_deploy 原来就是 1。
+  - scenario.json 多了框架的固定字段（compare、details、wall_s）。
+  - 战斗原来有一个 `compare: true/false`，现在 `compare` 是框架按开关分的平均值；`ok`、`means`、`notes` 还在。
+- 搬的时候出过一个错，已修：找到对面单位的那一步原来是直接返回的，没有判结束；新代码在那一步就判了结束，每回都把所有单位算成“死了”，第一次跑 3 个都 FAIL。现在要先看到一步真正的战斗才判结束（`_fought`），有单测 `tests/test_zerg_fight.py`（7 个）。
+- `tests/test_value.py` 改了两个辅助函数（`fight`、`zerg_deploy`）和一个测试的两行：它们以前直接建旧的类。这个文件这一半归人族会话，我只动了这三处。
+- 结果（这次跑的，和搬之前一样的结论）：
+
+| 场景 | 判定 | 主要的数（开 / 关） |
+| --- | --- | --- |
+| lean zerg_transfuse、zerg_bile、zerg_deploy | 都 PASS（31、27、38 秒） | |
+| zerg_transfuse --compare | PASS | 损失价值 0 / 208 |
+| zerg_bile --compare | PASS | 打掉目标 2.0 / 0.5 |
+| zerg_lurker --compare | PASS | 机枪兵死 8 / 0 |
+| zerg_deploy --compare | PASS，12 项检查都过 | 潜伏者最后离 A 的点 1.75 / 16.07 格 |
+
+- 输血那一局的说明“no creep under the tumors after 20 s”以前就有（11-26 17:34 起每次都有），施法次数也和以前一样（1.67–2.0）。
+
+#### 3. 虫族场景的“只开要测的”改用 trials.py 的办法
+
+- `zerg_common.ASSISTS_OFF` 删了。原来它在配置里关掉一串宏观模式、虫族模式、微操和教练。现在：
+  - 试验框架上的场景（三个战斗、zerg_deploy）由框架的 `quiet()` 关：除了要测的，所有宏观模式都关，教练和 auto_group 也关；再加上 spec 的 `micro_off`，即 `MICRO_OFF` 和 unseen_fire。
+  - 三个调查用的场景（drone_count、zerg_morphs、zerg_casts）不在框架上，在自己的 on_start 里调 `quiet(bot, micro_off=MICRO_OFF)`。
+- 关掉的比原来多：原来没在名单里的宏观模式（例如 auto_deploy、auto_cancel）现在也关了，auto_group 也关了。这几个场景里没有它们要管的单位，结果不受影响。
+- 结果：drone_count、zerg_morphs、zerg_casts 各跑一次，都 PASS，所有检查都过（以前最近一次也都是 PASS）。三个战斗和 zerg_deploy 的结果见上一节，那几次跑的已经是这个办法。
+
+**这一半的检查**（在 1dea2b5 上，主会话改了规矩以后只跑相关的项）：
+- ruff、mypy 通过，pytest 1918 个过、5 个 xfail（人族的价值项）。
+- lean `--only cocontrol,zerg_cocontrol,zerg_transfuse,zerg_bile,zerg_deploy`：5 项都 PASS。
+- nightly `--only protoss_cocontrol`：PASS（它不在 lean 里）。
+- 这次的墙钟 36–418 秒，大部分是排队等游戏位（重试 1–19 次）；每局本身和前面单独跑的一样，27–38 秒。

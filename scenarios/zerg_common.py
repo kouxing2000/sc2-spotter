@@ -27,37 +27,9 @@ if TYPE_CHECKING:
 BANELING_MORPH = "MorphToBaneling"
 # the probes' (zerg_morphs, drone_count): the plain commands every unit lists
 PLAIN = frozenset({1, 4, 16, 17, 18, 23})  # smart, stop, move, patrol, hold, attack
-# the probes' config: the copilot stays out of it (its macro would spend the bank, its micro
-# move the units)
-ASSISTS_OFF: dict[str, Any] = {
-    "macro": {
-        k: {"mode": "off"} for k in ("auto_worker", "auto_supply", "idle_worker", "auto_gas")
-    },
-    "races": {
-        "zerg": {
-            k: {"mode": "off"}
-            for k in (
-                "auto_inject",
-                "auto_queens",
-                "auto_creep",
-                "auto_transfuse",
-                "auto_bile",
-            )
-        }
-    },
-    "behaviors": {
-        k: {"enabled": False}
-        for k in (
-            "effect_dodge",
-            "baneling_split",
-            "low_hp_retreat",
-            "blink_back",
-            "auto_join",
-            "kite",
-        )
-    },
-    "coach": {"enabled": False},
-}
+# The micro behaviors a Zerg scenario switches off besides the rig's `quiet` (scenarios/trials.py:
+# every macro mode and the coach off): they would move the units the scenario measures
+MICRO_OFF = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join", "kite")
 _MORPHS: dict[int, tuple[Any, AbilityId]] = {}  # id(game data) -> (it, the morph): once a game
 
 

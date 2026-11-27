@@ -163,17 +163,20 @@ def test_value_rows_are_the_one_format(tmp_path: Path) -> None:
 
 
 def fight(name: str) -> dict[str, Any]:
-    """A finished --compare run of a Zerg fight (scenarios/zerg_fight.py), its own results()."""
+    """A finished --compare run of a Zerg fight (scenarios/zerg_fight.py, a spec of the trial
+    rig), its own report."""
     from scenarios import zerg_fight as zf
+    from scenarios.trials import TrialRig
 
     f = {"zerg_transfuse": zf.TRANSFUSE, "zerg_bile": zf.BILE, "zerg_lurker": zf.LURKER}[name]
-    s = zf.FightScenario(f, compare=True)
-    for i, on in enumerate(s.plan):
+    rig = TrialRig(zf.FightSpec(f, compare=True))
+    for i, (on, kind) in enumerate(rig.spec.plan):
         lost = 0 if on else 2
-        trial = zf.Trial(i, on, own=[1, 2], foes=[3], own_lost=lost, own_value_lost=100 * lost)
-        trial.casts = int(on)
-        s.trials.append(trial)
-    return s.results()
+        counts = {"own_lost": lost, "own_value_lost": 100 * lost, "casts": int(on)}
+        measures = {key: float(counts.get(key, 0)) for key in zf.MEASURES}
+        rig.trials.append(zf.FightTrial(i, on, kind, own=[1, 2], enemies=[3], measures=measures))
+    rig.finished = True
+    return rig.report(None)
 
 
 def banelings() -> dict[str, Any]:
@@ -186,14 +189,16 @@ def banelings() -> dict[str, Any]:
 
 
 def zerg_deploy() -> dict[str, Any]:
-    from scenarios.zerg_deploy import DeployScenario, Trial
+    from scenarios.trials import TrialRig
+    from scenarios.zerg_deploy import DeploySpec, DeployTrial
 
-    s = DeployScenario(compare=True)
-    s.r.trials = [
-        Trial(1, "lurkers", True, from_point=[1.5, 2.5]),
-        Trial(2, "lurkers", False, from_point=[16.0, 16.2]),
+    rig = TrialRig(DeploySpec(compare=True))
+    rig.trials = [
+        DeployTrial(1, True, "lurkers", from_point=[1.5, 2.5]),
+        DeployTrial(2, False, "lurkers", from_point=[16.0, 16.2]),
     ]
-    return s.report(None)
+    rig.finished = True
+    return rig.report(None)
 
 
 def pair(on: float = 1.0, off: float = 2.0) -> dict[str, float]:
@@ -273,9 +278,10 @@ def test_zerg_deploy_compares_where_the_lurkers_end() -> None:
     mean distance from the A-move's point, on (they went) and off (they stayed burrowed)."""
     (row,) = value.micro_rows(zerg_deploy())
     assert (row.on, row.off, row.better, row.verdict) == (2.0, 16.1, "lower", "better")
-    from scenarios.zerg_deploy import DeployScenario
+    from scenarios.trials import TrialRig
+    from scenarios.zerg_deploy import DeploySpec
 
-    assert DeployScenario(compare=False).report(None)["value_rows"] == []
+    assert TrialRig(DeploySpec(compare=False)).report(None)["value_rows"] == []
 
 
 @pytest.mark.parametrize(("item", "scenario"), value_items())
