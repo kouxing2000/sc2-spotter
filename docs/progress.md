@@ -8119,3 +8119,22 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 要在游戏里量，得有一个场景：门全变成折跃门以后，下一步是追猎者。现在没有，可以以后加。
 
 **检查**：见第 4 项那段（第 3、4 项一起测的）。
+
+## 重构第二批（前一半）：ProtossSupply 的两份 targets 合成一份（2026-11-27，神族会话）
+
+第二批神族的第 4 项。只调结构，不改行为。
+
+**改了**
+- `copilot/races/protoss_supply.py`：
+  - `targets`（读快照）和 `targets_now`（为了找位置，直接读 bot）各写了一遍“哪些没电的建筑还没有水晶塔管”。要算的是：我们的水晶塔（造没造好都算）、预留的位置、工人正要去放的水晶塔，再按供电半径过滤。
+  - 现在这段是 `_uncovered(dark, pylons, ordered)`，两边只各自收集自己的位置。
+  - 读“哪些建筑没电”的那两行，`targets_now` 和 `bot_query` 共用 `_read_unpowered`。
+
+**检查**（第 2、3、4 项在最后的代码上一起跑；主会话 2026-11-27 改了规矩：只跑和改动相关的 lean 项，加 pytest 全量）
+- ruff、mypy（208 个文件）通过。
+- pytest 全量 1905 过、5 个 xfail，126 秒，输出不过滤。xfail 是 `tests/test_value.py` 里人族的 5 个 m- 项，原来就有。
+- `suite lean --only` 11/11 PASS：
+  - 第 2 项：coach、coach_steps、zerg_queens；
+  - 第 3 项：afford、afford-protoss、hints、scout、protoss_build、protoss_macro；
+  - 第 4 项：protoss_repower、protoss_pylons。
+- 第 3 项另跑：`scenario hints --race protoss`、第二局 `scenario protoss_build`，都 PASS。
