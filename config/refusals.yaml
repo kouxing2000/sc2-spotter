@@ -28,3 +28,9 @@ allowed:
   - behavior: kite
     result: Cooldown
     why: putting a cyclone's lock-on back after kiting, the lock-on still cooling down
+  - behavior: baneling_split
+    result: Error
+    why: >-
+      putting a worker's "return cargo" back after it stepped away (the townhall as the target);
+      the SCVs still carried their minerals (scenario banelings_workers, 2026-11-26), so the
+      targeted return may be what SC2 refuses, for effect_dodge and auto_repair too

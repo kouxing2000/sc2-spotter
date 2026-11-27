@@ -1,7 +1,9 @@
-"""baneling_split: small bio units step away from an incoming baneling and from each other.
+"""baneling_split: small units step away from an incoming baneling and from each other.
 
 Spec section 6:
-  units    configured types (default MARINE, MARAUDER), ground, not burrowed
+  units    configured types by the race played (`units.<race>`; spec: MARINE, MARAUDER;
+           Steven 2026-11-26, every race where it applies: zerglings, zealots and adepts...,
+           and the workers), ground, not burrowed
   trigger  an enemy baneling (types in `threats.banelings`) within `trigger_range` and approaching
   step     move away from the nearest baneling, plus a repulsion from nearby own ground units
   done     no baneling within `clear_range`
@@ -11,17 +13,21 @@ Spec section 6:
 `approach_min_closing`; on its first sighting (no previous position), it faces the unit within
 60 degrees. Distances are center to center. When no move target is pathable in any fan
 direction, the unit is not requested (section 6: give up).
+
+A worker's lease is not in rule 5's army share: workers are not army (army_count leaves them
+out), so the share would never let one step away.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from copilot.config import BanelingSplitConfig, ThreatsConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
 from copilot.micro.geometry import add, angle_between, away_from, repulsion, safe_point, scale, sub
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.snapshot import NON_ARMY_TYPES, Point, Snapshot, UnitView, distance
 
 FIRST_SIGHTING_FACING_DEGREES = 60.0
 
@@ -29,10 +35,10 @@ FIRST_SIGHTING_FACING_DEGREES = 60.0
 class BanelingSplit(BehaviorBase):
     id = "baneling_split"
 
-    def __init__(self, cfg: BanelingSplitConfig, threats: ThreatsConfig) -> None:
+    def __init__(self, cfg: BanelingSplitConfig, threats: ThreatsConfig, race: str) -> None:
         super().__init__(cfg)
         self.split = cfg
-        self.unit_types = frozenset(cfg.units)
+        self.unit_types = cfg.units_for(race)
         self.threat_types = frozenset(threats.banelings)
 
     # ------------------------------------------------------------ helpers
@@ -94,7 +100,10 @@ class BanelingSplit(BehaviorBase):
             d, bane_tag = min(close)
             if self.move_target(unit, snap, banelings) is None:
                 continue
-            found.append((d, self.request(unit.tag, reason=f"baneling {bane_tag} at {d:.1f}")))
+            request = self.request(unit.tag, reason=f"baneling {bane_tag} at {d:.1f}")
+            if unit.type_name in NON_ARMY_TYPES:  # a worker: not in the army share
+                request = replace(request, share=False)
+            found.append((d, request))
         found.sort(key=lambda item: item[0])  # closest first: the lease cap goes to the most urgent
         return [request for _, request in found]
 

@@ -77,7 +77,13 @@ behaviors:
     restore: prior
     color: [255, 160, 0]
     label: AI-split
-    units: [MARINE, MARAUDER]
+    # By the race played (Steven 2026-11-26: every race where it applies). Light units that a
+    # few banelings kill (game data's attributes; scenario banelings prints them), the
+    # marauder as before, and each race's worker in a mineral line. A plain list: every race.
+    units:
+      terran: [MARINE, MARAUDER, SCV]
+      zerg: [ZERGLING, DRONE]
+      protoss: [ZEALOT, ADEPT, HIGHTEMPLAR, PROBE]
     trigger_range: 4.0        # enemy baneling this close (center to center) and approaching
     clear_range: 5.0          # done when no baneling is this close
     flee_distance: 2.5        # how far ahead of the unit each move target is

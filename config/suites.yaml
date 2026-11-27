@@ -105,6 +105,12 @@ lean:
         covers: [auto_deploy]
       - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
         covers: [auto_deploy]
+      - banelings-zerg: scenario banelings --race zerg --compare  # every race (Steven 2026-11-26): 8 zerglings vs 2
+        covers: [baneling_split]
+      - banelings-protoss: scenario banelings --race protoss --compare  # 6 adepts vs 6
+        covers: [baneling_split]
+      - banelings-workers: scenario banelings_workers --race terran --compare  # SCVs in the mineral line
+        covers: [baneling_split]
 
 nightly:
   about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 55 minutes

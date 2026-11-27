@@ -37,7 +37,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
     `race` None (micro_only): no macro behaviors but auto_deploy (_deploy_alone)."""
     behaviors: list[Behavior] = [
         EffectDodge(cfg.behaviors.effect_dodge, cfg.threats),
-        BanelingSplit(cfg.behaviors.baneling_split, cfg.threats),
+        BanelingSplit(cfg.behaviors.baneling_split, cfg.threats, cfg.game.race),
         LowHpRetreat(cfg.behaviors.low_hp_retreat),
         BlinkBack(cfg.behaviors.blink_back),
         AutoJoin(cfg.behaviors.auto_join, cfg.threats),
