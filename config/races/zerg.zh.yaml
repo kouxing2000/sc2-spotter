@@ -43,3 +43,7 @@ reminders:
   creep_ready: 可以铺军毯                    # auto_creep on remind (zerg_creep.py)
   transfuse: 女王输血                        # auto_transfuse on remind (zerg_casts.py)
   bile: 胆汁打不会动的                       # auto_bile on remind: a sieged tank, a cannon...
+  # the shared auto_deploy (copilot/micro/behaviors/auto_deploy.py) with Zerg's rows (Z42)
+  deploy_now: 潜伏者钻地，爬虫扎下           # on remind: one of them stopped
+  undeploy_now: 先出土、拔起爬虫再走         # on remind: your order sends a burrowed or rooted one far
+  no_creep: 这里没菌毯，爬虫扎不下            # a notice: a crawler stopped off creep (it roots once creep comes)

@@ -1,5 +1,6 @@
-"""The Zerg casts' fights (zerg_transfuse, zerg_bile; copilot/races/zerg_casts.py,
-docs/races/zerg.md Z40, Z41): one debug fight per trial, the behavior on, or with --compare on and
+"""The Zerg casts' fights (zerg_transfuse, zerg_bile: copilot/races/zerg_casts.py; zerg_lurker:
+the shared auto_deploy's lurker row; docs/races/zerg.md Z40-Z42): one debug fight per trial,
+the behavior on, or with --compare on and
 off in turn (on, off, on, off). Plays Zerg on Simple64, unattended, not realtime; every other
 assist off (the fight measures one behavior); each run well under 3 minutes of wall time.
 
@@ -119,6 +120,16 @@ class FightScenario:
     def behavior(self, bot: CopilotBot) -> Any:
         return bot.copilot.behaviors[self.fight.behavior]
 
+    def casts(self, bot: CopilotBot) -> int:
+        """The behavior's count so far: a cast's `cast`; auto_deploy's deploys (where they
+        stopped and on the way: zerg_lurker)."""
+        behavior = self.behavior(bot)
+        cast = getattr(behavior, "cast", None)
+        if isinstance(cast, int):
+            return cast
+        stats = getattr(behavior, "stats", {})
+        return int(stats.get("deploys", 0)) + int(stats.get("engaged", 0))
+
     def value(self, bot: CopilotBot, kind: UnitTypeId) -> int:
         if kind.name not in self.values:
             cost = bot.calculate_cost(kind)
@@ -215,7 +226,7 @@ class FightScenario:
             return
         foe = player(3 - bot.player_id)
         await bot.client.debug_create_unit([(k, n, self.foe_spot, foe) for k, n in f.foes])
-        self._casts = self.behavior(bot).cast
+        self._casts = self.casts(bot)
         self._items = len(self.behavior(bot).report().get("items", []))
         self.phase, self.since = "fight", bot.time
 
@@ -266,7 +277,7 @@ class FightScenario:
             if tag not in alive and tag in self.types
         )
         behavior = self.behavior(bot)
-        trial.casts = behavior.cast - self._casts
+        trial.casts = self.casts(bot) - self._casts
         trial.items = list(behavior.report().get("items", []))[self._items :]
         # by tag, only what the trial made (the map is revealed: the opponent's base is in
         # sight too); one left over fought in the next trial (the first runs: 9 of 8 marines)
@@ -385,4 +396,15 @@ BILE = Fight(
     hold=True,
     main="targets_lost",
     targets=frozenset({"SIEGETANKSIEGED", "PHOTONCANNON"}),
+)
+# the shared auto_deploy's lurker row (Z42): off, an unburrowed lurker has no weapon
+LURKER = Fight(
+    name="zerg_lurker",
+    behavior="auto_deploy",
+    own=((UnitTypeId.LURKERMP, 2),),
+    foes=((UnitTypeId.MARINE, 8),),
+    gap=14.0,
+    charge=True,
+    hold=False,
+    main="foes_lost",
 )

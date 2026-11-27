@@ -8,8 +8,9 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+import numpy as np
 import pytest
-from fakes import Game, config, marine, observed, order, snapshot, unit
+from fakes import Game, config, ling, marine, observed, order, snapshot, unit
 from pydantic import ValidationError
 from sc2.ids.ability_id import AbilityId
 
@@ -28,7 +29,7 @@ from copilot.micro.behaviors.auto_deploy import (
 )
 from copilot.overlay.draw import SHORT_NAMES
 from copilot.races import get_race
-from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
+from copilot.snapshot import GridCreep, ObservedCommand, Point, Snapshot, UnitView, distance
 
 CFG = config()
 DEPLOY = CFG.macro.auto_deploy
@@ -679,18 +680,7 @@ def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
 # and Protoss sessions add their real rows to config/default.yaml
 RACE_ROWS: dict[str, tuple[str, dict[str, Any]]] = {
     "terran": ("SIEGETANK", {}),  # the shipped row
-    "zerg": (
-        "LURKERMP",
-        {
-            "deployed": "LURKERMPBURROWED",
-            "deploy": "BURROWDOWN_LURKER",
-            "undeploy": "BURROWUP_LURKER",
-            "place": "ahead",
-            "offset": 2.0,
-            "spacing": 2.0,
-            "reach": 8.0,
-        },
-    ),
+    "zerg": ("LURKERMP", {}),  # the shipped row (the Zerg session, Z42)
     "protoss": (
         "OBSERVER",
         {
@@ -726,3 +716,226 @@ def test_every_race_deploys_its_rows_in_a_game(race: str) -> None:
     game.human_command(ATTACK_ATTACK, [1, 10, 11, 12], (80.0, 50.0))
     _, now = game.tick()
     assert (1, Command(kind.undeploy)) in now, race
+
+
+# ---------------------------------------------------------------- Zerg's rows (Z42)
+
+ZERG = get_race("zerg")
+LURKER, LURKER_DOWN = "LURKERMP", "LURKERMPBURROWED"
+SPINE_UP, SPINE = "SPINECRAWLERUPROOTED", "SPINECRAWLER"
+SPORE_UP, SPORE = "SPORECRAWLERUPROOTED", "SPORECRAWLER"
+LURKER_BURROW = AbilityId.BURROWDOWN_LURKER.value  # 2108
+LURKER_UP = AbilityId.BURROWUP_LURKER.value  # 2110
+ROOT_SPINE = AbilityId.SPINECRAWLERROOT_SPINECRAWLERROOT.value  # 1729
+UPROOT_SPINE = AbilityId.SPINECRAWLERUPROOT_SPINECRAWLERUPROOT.value  # 1725
+ROOT_SPORE = AbilityId.SPORECRAWLERROOT_SPORECRAWLERROOT.value  # 1731
+UPROOT_SPORE = AbilityId.SPORECRAWLERUPROOT_SPORECRAWLERUPROOT.value  # 1727
+SCAN_MOVE = AbilityId.SCAN_MOVE.value  # an unburrowed lurker's attack-move (no weapon)
+
+
+def lurker(tag: int, pos: Point = (50.0, 50.0), burrowed: bool = False, **kw: Any) -> UnitView:
+    """A lurker; up, it has no weapon (an own unit without one reads -1)."""
+    values: dict[str, Any] = {"radius": 0.75, "health_max": 190.0, "is_burrowed": burrowed}
+    if not burrowed:
+        values["weapon_cooldown"] = -1.0
+    return unit(tag, LURKER_DOWN if burrowed else LURKER, pos=pos, **{**values, **kw})
+
+
+def crawler(
+    tag: int, pos: Point = (50.0, 50.0), rooted: bool = False, spore: bool = False, **kw: Any
+) -> UnitView:
+    """A spine (or spore) crawler: a structure, rooted or not (the game's, scenario zerg_deploy)."""
+    name = (SPORE if spore else SPINE) if rooted else (SPORE_UP if spore else SPINE_UP)
+    values: dict[str, Any] = {"radius": 1.0, "health_max": 300.0, "is_structure": True, **kw}
+    return unit(tag, name, pos=pos, **values)
+
+
+def ground(box: tuple[int, int, int, int] | None = None, size: int = 100) -> GridCreep:
+    """Placeable everywhere; creep everywhere, or only in the cells x0 <= x < x1, y0 <= y < y1."""
+    creep = np.ones((size, size)) if box is None else np.zeros((size, size))
+    if box is not None:
+        x0, y0, x1, y1 = box
+        creep[y0:y1, x0:x1] = 1
+    return GridCreep(creep, np.ones((size, size)))
+
+
+def zerg_deployer(grid: GridCreep | None = None) -> AutoDeploy:
+    d = AutoDeploy(DEPLOY, ZERG)
+    d.ground = grid
+    return d
+
+
+def test_zergs_rows_a_lurker_and_two_crawlers() -> None:
+    rows = DEPLOY.units
+    assert rows[LURKER].deployed == LURKER_DOWN and rows[LURKER].place == "ahead"
+    assert rows[LURKER].engage and not rows[LURKER].on_creep
+    for mobile, rooted in ((SPINE_UP, SPINE), (SPORE_UP, SPORE)):
+        row = rows[mobile]
+        assert row.deployed == rooted and row.on_creep and row.at_spot and not row.engage, mobile
+        assert row.footprint == 2 and row.place == "here"
+    kinds = zerg_deployer().kinds
+    assert (kinds[LURKER].deploy, kinds[LURKER].undeploy) == (LURKER_BURROW, LURKER_UP)
+    assert AbilityId.BURROWDOWN.value in kinds[LURKER].yours  # the generic burrow is yours too
+    assert (kinds[SPINE].deploy, kinds[SPINE].undeploy) == (ROOT_SPINE, UPROOT_SPINE)
+    assert (kinds[SPORE].deploy, kinds[SPORE].undeploy) == (ROOT_SPORE, UPROOT_SPORE)
+    generic = {AbilityId.MORPH_ROOT.value, AbilityId.MORPH_UPROOT.value}  # 3680, 3681
+    assert generic <= kinds[SPINE].yours and generic <= kinds[SPORE].busy
+    with pytest.raises(ValidationError):  # the root takes its point
+        DeployUnitConfig.model_validate({**rows[SPINE_UP].model_dump(), "at_spot": False})
+    words = load_messages(race="zerg")
+    assert words.reminder("no_creep") != "no_creep"
+    assert words.reminder("deploy_now") != load_messages().reminder("deploy_now")
+    game = Game(config({"game": {"race": "zerg"}}))
+    game.chat = ["!crawler remind"]
+    game.tick()
+    assert game.copilot.switches.mode("auto_deploy") == "remind"
+
+
+def test_lurkers_burrow_at_the_armys_front() -> None:
+    """Steven: "潜伏者跟着部队前沿钻地". Your A-move of 4 zerglings and 2 lurkers to x=70."""
+    d = zerg_deployer()
+    lings = [(0.0, -2.0), (0.0, 0.0), (0.0, 2.0), (-1.0, 0.0)]
+    lurkers = [(-1.0, -1.0), (-1.0, 1.0)]
+
+    def group(x: float, *orders: Any) -> list[UnitView]:
+        at = [(x + dx, 50.0 + dy) for dx, dy in (*lings, *lurkers)]
+        return [
+            *(ling(10 + i, at[i], orders=orders) for i in range(4)),
+            *(lurker(1 + i, at[4 + i], orders=orders) for i in range(2)),
+        ]
+
+    hear(d, group_order((70.0, 50.0), [1, 2, 10, 11, 12, 13]), 100)
+    run(d, snapshot(group(50.0, order(SCAN_MOVE, (70.0, 50.0))), loop=100))
+    there = group(70.0)
+    assert run(d, snapshot(there, loop=300)) == {}
+    out = run(d, snapshot(there, loop=300 + ARRIVE))
+    assert set(out) == {1, 2} and all(c.ability_id == MOVE_MOVE for c in out.values())
+    spots = {tag: c.target_point for tag, c in out.items() if c.target_point is not None}
+    front = 70.0  # the zerglings' front, along +x
+    for tag in (1, 2):  # offset before the front, side by side
+        assert spots[tag][0] == pytest.approx(front + DEPLOY.units[LURKER].offset)
+    ys = sorted(spots[t][1] for t in (1, 2))
+    assert ys[1] - ys[0] == pytest.approx(DEPLOY.units[LURKER].spacing)
+    # lurker 2 stopped 2 short (zerglings in its way: scenario zerg_deploy): it walks once
+    # more; lurker 1 got there and burrows
+    short = (spots[2][0] - 2.0, spots[2][1])
+    placed = [u for u in there if u.tag >= 10] + [lurker(1, spots[1]), lurker(2, short)]
+    run(d, snapshot(placed, loop=400))
+    out = run(d, snapshot(placed, loop=400 + ARRIVE))
+    assert out == {1: Command(LURKER_BURROW), 2: Command.move_to(spots[2])}
+    # short again: it burrows where it is (MAX_WALKS)
+    run(d, snapshot(placed, loop=500))
+    assert run(d, snapshot(placed, loop=500 + ARRIVE)) == {2: Command(LURKER_BURROW)}
+    assert d.stats["placed"] == 3
+
+
+def test_a_lurker_burrows_on_the_way_and_gets_your_attack_as_a_move() -> None:
+    d = zerg_deployer()
+    walking = [lurker(1, orders=(order(SCAN_MOVE, (80.0, 50.0)),))]
+    assert run(d, snapshot(walking, [marine(900, (62.5, 50.0))], loop=100)) == {}  # beyond 10
+    near = run(d, snapshot(walking, [marine(900, (60.5, 50.0))], loop=104))
+    assert near == {1: Command(LURKER_BURROW)}
+    # burrowed, your far A-move: up, then your order again as a move (no weapon up: the game
+    # refuses an attack to it alone), still an attack (it burrows on the way)
+    d = zerg_deployer()
+    hear(d, observed(99, ATTACK_ATTACK, [1], (80.0, 50.0)), 100)
+    assert run(d, snapshot([lurker(1, burrowed=True)], loop=100)) == {1: Command(LURKER_UP)}
+    again = run(d, snapshot([lurker(1)], loop=130))
+    assert again == {1: Command(MOVE_MOVE, target_point=(80.0, 50.0))}
+    assert d.tracks[1].attack_move
+
+
+def test_a_crawler_roots_on_creep_where_it_stops() -> None:
+    d = zerg_deployer(ground())
+    up = [crawler(1, (50.3, 49.6)), crawler(2, (60.0, 50.0), spore=True)]
+    assert run(d, snapshot(up, loop=100)) == {}
+    assert run(d, snapshot(up, loop=100 + SETTLE)) == {
+        1: Command(ROOT_SPINE, target_point=(50.0, 50.0)),  # a 2 x 2: its center on a grid point
+        2: Command(ROOT_SPORE, target_point=(60.0, 50.0)),
+    }
+    assert d.stats["deploys"] == 2
+    # no grid read yet (the first step): where it stands, the game says if not
+    fresh = zerg_deployer()
+    assert fresh.creep_spot(up[0], fresh.kinds[SPINE_UP], (50.3, 49.6), snapshot(up)) == (
+        50.3,
+        49.6,
+    )
+
+
+def test_a_crawlers_lease_asks_for_a_structure() -> None:
+    """The game calls crawlers structures, rooted or not: the lease manager refuses a lease on
+    one unless the request says so (zerg_deploy's first run: 629 refusals, rule 0)."""
+    from fakes import FakeSwitches
+
+    from copilot.lease.manager import LeaseManager
+
+    d = zerg_deployer(ground())
+    up = [crawler(1)]
+    d.find_triggers(snapshot(up, loop=100))
+    s = snapshot(up, loop=100 + SETTLE)
+    asks = d.find_triggers(s)
+    assert [a.structure for a in asks] == [True]
+    assert LeaseManager(CFG.lease).try_acquire(asks[0], s, FakeSwitches()).accepted
+    lurkers = zerg_deployer()
+    lurkers.find_triggers(snapshot([lurker(2)], loop=100))
+    asks = lurkers.find_triggers(snapshot([lurker(2)], loop=100 + SETTLE))
+    assert [a.structure for a in asks] == [False]
+
+
+def test_crawlers_root_side_by_side_and_never_on_a_building() -> None:
+    d = zerg_deployer(ground())
+    tumor = unit(500, "CREEPTUMORBURROWED", (50.0, 50.0), is_structure=True, radius=0.5)
+    up = [crawler(1, (50.2, 50.1)), crawler(2, (50.6, 49.8), spore=True), tumor]
+    run(d, snapshot(up, loop=100))
+    out = run(d, snapshot(up, loop=100 + SETTLE))
+    assert {c.ability_id for c in out.values()} == {ROOT_SPINE, ROOT_SPORE}
+    a, b = (c.target_point for c in out.values())
+    assert a is not None and b is not None
+    assert max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 2.0  # two 2 x 2 squares, apart
+    for p in (a, b):  # not over the tumor's cell
+        assert max(abs(p[0] - 50.0), abs(p[1] - 50.0)) >= 1.5
+        assert distance(p, (50.4, 50.0)) <= DEPLOY.max_adjust + 1.0
+
+
+def test_off_creep_a_crawler_stays_says_so_once_and_roots_when_creep_comes() -> None:
+    d = zerg_deployer(ground((0, 0, 30, 30)))  # creep far away only
+    up = [crawler(1, (50.0, 50.0))]
+    run(d, snapshot(up, loop=100))
+    assert run(d, snapshot(up, loop=100 + SETTLE)) == {}
+    assert d.stats["no_creep"] == 1
+    s = snapshot(up, loop=100 + SETTLE + 1)
+    assert d.notice(s) == "no_creep" and d.notice(s) is None  # said once
+    assert run(d, snapshot(up, loop=100 + SETTLE + 10)) == {}
+    assert d.stats["no_creep"] == 1  # once a stop
+    assert "1 stopped off creep" in d.report()["line"]
+    d.ground = ground((53, 48, 56, 52))  # a tumor spread creep 4 away: it roots there
+    out = run(d, snapshot(up, loop=100 + SETTLE + 20))
+    assert out == {1: Command(ROOT_SPINE, target_point=(54.0, 50.0))}
+
+
+def test_a_crawler_never_roots_on_the_way() -> None:
+    d = zerg_deployer(ground())
+    for ability in (MOVE_MOVE, ATTACK_ATTACK):
+        walking = [crawler(1, orders=(order(ability, (70.0, 50.0)),))]
+        for loop in (100, 100 + SETTLE * 2):
+            assert run(d, snapshot(walking, [roach(53.0)], loop=loop)) == {}, ability
+
+
+def test_your_far_order_uproots_crawlers_and_they_root_where_they_get_to() -> None:
+    """Steven: "你 A 或移动它们时, 拔起、走过去, 到了在菌毯上扎下"."""
+    d = zerg_deployer(ground())
+    rooted = [crawler(1, rooted=True), crawler(2, (53.0, 50.0), rooted=True, spore=True)]
+    hear(d, observed(99, MOVE_MOVE, [1, 2], (70.0, 50.0)), 100)
+    assert run(d, snapshot(rooted, loop=100)) == {
+        1: Command(UPROOT_SPINE),
+        2: Command(UPROOT_SPORE),
+    }
+    up = [crawler(1), crawler(2, (53.0, 50.0), spore=True)]
+    go = Command(MOVE_MOVE, target_point=(70.0, 50.0))
+    assert run(d, snapshot(up, loop=160)) == {1: go, 2: go}
+    there = [crawler(1, (70.0, 49.0)), crawler(2, (70.0, 51.0), spore=True)]
+    assert run(d, snapshot(there, loop=400)) == {}
+    assert run(d, snapshot(there, loop=400 + ARRIVE)) == {
+        1: Command(ROOT_SPINE, target_point=(70.0, 49.0)),
+        2: Command(ROOT_SPORE, target_point=(70.0, 51.0)),
+    }

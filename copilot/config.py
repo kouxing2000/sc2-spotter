@@ -568,6 +568,20 @@ class DeployUnitConfig(_Strict):
     keep_for_air: float = Field(default=0.0, ge=0.0)
     # other AbilityId names that are your deploy or undeploy of it too (the liberator's morphs)
     also: list[str] = []
+    # on the way, an enemy within reach + engage_margin deploys it there; False: it deploys only
+    # where it stops (a crawler roots where you take it, Steven 2026-11-26)
+    engage: bool = True
+    # the deploy point must have creep under its whole footprint (a spine or spore crawler's
+    # root; at_spot): the nearest free one within max_adjust of where it stopped. None there:
+    # it stays mobile and says so once (no_creep), and roots once creep comes
+    on_creep: bool = False
+    footprint: int = Field(default=2, ge=1)  # on_creep: the building's side in cells (2 x 2)
+
+    @model_validator(mode="after")
+    def _creep_needs_a_point(self) -> DeployUnitConfig:
+        if self.on_creep and not self.at_spot:
+            raise ValueError("on_creep needs at_spot (the root takes its point)")
+        return self
 
     @field_validator("deployed")
     @classmethod

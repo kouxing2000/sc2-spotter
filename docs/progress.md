@@ -7044,3 +7044,57 @@ plan:
 - 检查：ruff、mypy 通过；pytest 1748 过、1 个 xfail；lean 50/50。树 `a5a83113`，`try-all` 快进到 `3097398`。
   - 前一次只合到人族 14b2ea8 时是 42/44：`coach` 要求轨道的“能量满了”，可轨道已经归 auto_mule 了；`terran_scan` 的寡妇雷在竞技场里没开火。人族会话修了（91efe09）。
 - 偏差编号重了两对，主会话改了后来那一个：开局窗口的 183 → 188，神族竞技场的 185 → 189，代码注释和文档一起改了。人族的 183（auto_siege）、185（auto_deploy）不变。
+
+## 潜伏者和两种爬虫进共用的部署表（2026-11-26，虫族会话）
+
+主会话转来（try-all `a7db7e0`）：人族会话的共用 `auto_deploy` 进了 try-all，“潜伏者和两种爬虫进部署表”：潜伏者跟着部队前沿钻地；Steven：“你 A 或移动它们时，拔起、走过去，到了在菌毯上扎下。没菌毯怎么办你定”；场景用共用的竞技场。详情（各形态的能力、规则、事实）在 `docs/races/zerg.md` 的 Z42。
+
+- **表**（`config/default.yaml` 的 `macro.auto_deploy.units`）：
+  - `LURKERMP`：钻在部队前沿再往前 1 格（`ahead`、offset 1、spacing 2），路上敌人进 8 + 2 就地钻。
+  - `SPINECRAWLERUPROOTED`、`SPORECRAWLERUPROOTED`：停下的地方扎根（`here`、`at_spot`），路上不扎（`engage: false`）。扎根的点要 2 x 2 格都有菌毯、没建筑（`on_creep`、`footprint: 2`），6 格内找最近的。
+  - 没菌毯（我定的）：不扎，说一次“这里没菌毯，爬虫扎不下”，菌毯铺过来再自己扎；不送它去别处（偏差 185 守住的那条）。
+- **共用代码里改的**：
+  - `copilot/config.py` 的 `DeployUnitConfig`：加 `engage`、`on_creep`、`footprint` 三项（默认值不改人族的行）。
+  - `auto_deploy.py`：
+    - 菌毯的点：`creep_spot`。菌毯格子在 `bot_query` 里读，只在有爬虫时读。
+    - 没菌毯时说一次（`notice`，`no_creep`）。
+    - 爬虫的租约带 `structure=True`。游戏把爬虫（扎着、拔起的都是）算建筑，第一次跑租约被拒 629 次。
+    - 走到位置的路上停在半路的，再走一次（`MAX_WALKS` 2）。
+  - `GridCreep` 从 `copilot/races/zerg_creep.py` 挪到 `copilot/snapshot.py`（auto_creep 和 auto_deploy 共用）。
+  - `scenarios/arena.py` 的 `Clearing`：加 `our_home=True`，我们开局的基地和它的菌毯留着（debug 的肿瘤 30 秒铺不到 2 格）。
+  - `scenarios/zerg_fight.py`：数“放了几次”时也认 auto_deploy 的 `stats`。
+- **虫族的**：
+  - `!lurker`、`!burrow`、`!crawler`、`!spine`、`!spore` 都是 `!deploy`。
+  - remind 和 notice 的话在 `config/races/zerg.zh.yaml`。
+- **游戏里查到的**（守则 3，`scenario zerg_deploy` 的 facts）：
+  - 扎着的爬虫、钻地的潜伏者，单独给它们的移动、右键、攻击，游戏既不回声也不报错。
+  - 和别的单位一起下的命令，回声里没有它们。副驾只能按“下命令时选中了”来认（`by_selection`，F2 选中的潜伏者测过）。
+  - 爬虫是建筑，F2 选不到：单独搬爬虫要你自己先按拔起。
+  - 一条移动命令给两个拔起的爬虫，游戏只执行脊针的。
+  - 射程：脊针 7、孢子 7、钻地的潜伏者 8（game data）。
+- **场景**：
+  - `scenario zerg_deploy`（新，lean 一项，micro only，竞技场，32 秒墙钟，PASS）：
+    - 爬虫：拔起后各自移到 B，18.8 秒后两个都扎在 B 的菌毯上（相隔 2）；移到没菌毯的 C，留着不扎（`no_creep` 2）；移回 A 又扎下。
+    - 潜伏者：生成 4.1 秒自己钻；F2 全选 A 到 16 格外，0.27 秒开始出土，11.7 秒在 B 重新钻。
+      - 副驾给的位置在跳虫前沿前 0.3–0.4。实际一个在前沿前 0.4，一个在前沿后 1.8：跳虫挡路，走两次也没到。
+      - 跑了 10 次，每次都有一个停在跳虫里，最多前沿后 2.2，门槛 2.5。
+    - 关着：人自己钻的，A 过去不动。
+    - 路上：机枪兵在前面，两个在离 B 8.6 处就地钻；机枪兵去掉 15.1 秒后在 B 附近重新钻。
+  - `scenario zerg_lurker`（我存着的那个，换成测 auto_deploy；value 里加 `m-lurker`）：2 个潜伏者，8 个机枪兵从 14 格外冲过来，各 2 回。
+    - 开着：机枪兵 8 个全死，潜伏者一个不丢。
+    - 关着：机枪兵一个没死，潜伏者丢 2 个（300）。
+- **单测**：`tests/test_auto_deploy.py` 加了 9 个。
+  - 虫族的三行，`RACE_ROWS` 的虫族用表里的真行。
+  - 潜伏者钻在前沿、路上钻、A 改成移动。
+  - 爬虫：在菌毯上扎、两个不挤、不压建筑、没菌毯不扎只说一次、菌毯来了再扎、路上不扎、你的命令先拔起再走、租约带 structure。
+  - 半路停下的再走一次。
+
+**与设计文档的偏差（守则 9）**
+
+190. **爬虫的自动收放要菌毯，没菌毯不扎**：设计里没有爬虫。偏差 185 的 auto_deploy 加了虫族的潜伏者和两种爬虫。爬虫只在停下的地方扎，扎根的点要有菌毯、能放建筑、上面没建筑，6 格内找最近的；找不到就不扎，说一次，等菌毯来。auto_deploy 走到位置的路上被挡住的再走一次（三族都是）。
+
+**已知问题 / 还没做的**
+
+- 单独搬扎着的爬虫，副驾看不到你的命令（游戏不回声），要你自己先按拔起。真人在游戏里的右键是不是也这样，写进了 `docs/manual-test.md`。
+- 潜伏者常有一个钻在跳虫里，不在前沿前面（见上）。
+- 共用部署行为本身的毛病没动（人族会话的）。

@@ -27,8 +27,9 @@ kind in the table (finished, alive), in this order:
                 never the unit's current one: an attack the game picked)
   stopped       mobile with no order (or hold, stop) for settle_s (2), or arrive_s (1) where
                 your order to two or more units took it: it deploys. After such an order it first
-                walks to its place (below), at most max_adjust (6) from where it stopped
-  yours         you deploy or undeploy it yourself (E, ...): nothing automatic for respect_s
+                walks to its place (below), at most max_adjust (6) from where it stopped; once
+                more if that walk stopped short (MAX_WALKS: the army in its way), then it deploys
+  yours        you deploy or undeploy it yourself (E, ...): nothing automatic for respect_s
                 (10), until your next order to it
   air           a row with keep_for_air (the liberator: 9): enemy air that close, it stays
                 mobile (its ground mode cannot shoot air), neither on the way nor stopped
@@ -49,6 +50,16 @@ most cast_range + max_adjust away (it flies in range itself), not a walk. Alone 
 group) the point is `offset` before it, toward the nearest enemy within enemy_radius, else away
 from our main base; with a group and no army in it, `offset` before where it stopped. On the
 way, the point is the nearest enemy ground unit in reach (its circle covers them).
+
+Zerg's rows (Steven, 2026-11-26: "你 A 或移动它们时, 拔起、走过去, 到了在菌毯上扎下"):
+  lurker      burrows at the army's front (`ahead`), and on the way like a tank
+  crawlers    a spine or spore crawler (`engage: false`: never on the way) roots where it stops,
+              `on_creep`: at the nearest free spot with creep under its whole footprint
+              (`footprint` x `footprint` cells, placeable, no building on them), at most
+              max_adjust from where it stopped. None there: it stays uprooted, says "no_creep"
+              once (a notice), and roots once creep comes (a tumor); it is never sent anywhere
+              else (your destination stays yours). The creep is the game's grid, read in
+              bot_query one step late; before it is read, the root goes where the crawler stands.
 
 Other behaviors read `holding(tag, loop)` (common logic's march, 2026-11-26: deploy goes first):
 True while auto_deploy has the unit (deployed, deploying, undeploying for your order, walking to
@@ -86,7 +97,7 @@ from copilot.lease.models import (
 from copilot.macro.base import WORKERS, MacroBase
 from copilot.micro.geometry import add, normalize, path_clear, scale, sub
 from copilot.races.base import RaceProfile
-from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
+from copilot.snapshot import GridCreep, ObservedCommand, Point, Snapshot, UnitView, distance
 
 SMART = AbilityId.SMART.value
 # your orders that send a unit somewhere: a right-click, a move, an attack (a-move), a patrol,
@@ -109,6 +120,13 @@ CARRY_OUT = frozenset({YOUR_UNDEPLOY, YOUR_ORDER})  # your own order: no quiet t
 HELD_STALE_LOOPS = 45
 # a plan after more pipeline steps than this without one starts afresh (it was off)
 MISSED_STEPS = 2
+# bot_query reads the creep grid while a crawler (an on_creep row) was seen this recently
+GROUND_WANTED_LOOPS = 45
+NO_CREEP = "no_creep"  # the notice: a crawler stopped where it cannot root
+# walks to its place a stop: a second when the first stopped short (scenario zerg_deploy: the
+# zerglings in a lurker's way to the front), then it deploys where it is
+MAX_WALKS = 2
+NO_CREEP_COOLDOWN_S = 15.0
 
 
 def ability_ids(name: str) -> frozenset[int]:
@@ -198,9 +216,11 @@ class Track:
     resuming: bool = False  # undeployed to go on with `interrupted`
     still_since: int | None = None  # loop it was first seen stopped
     adjusted: bool = False  # it walked to its place (once a stop)
+    walks: int = 0  # how often: a second walk when the first stopped short (MAX_WALKS)
     # your attack given as a move (no weapon: a widow mine): it still deploys on the way
     attack_move: bool = False
     respect_until: int = -1  # you deployed or undeployed it: nothing automatic till then
+    no_creep: bool = False  # stopped where it cannot root (said once, until its next stop)
 
 
 def middle(points: Iterable[Point]) -> Point | None:
@@ -212,6 +232,23 @@ def middle(points: Iterable[Point]) -> Point | None:
 
 def dot(a: Point, b: Point) -> float:
     return a[0] * b[0] + a[1] * b[1]
+
+
+def footprint_half(s: UnitView) -> float:
+    """Half the side of a building's square, from its radius, rounded up to a half cell (a
+    little larger than the footprint: a root next to it is never on it)."""
+    return max(0.5, math.ceil(s.radius * 2.0) / 2.0)
+
+
+def footprint_on_creep(ground: GridCreep, center: Point, size: int) -> bool:
+    """Every cell of a size x size footprint at `center` has creep and is placeable."""
+    x0, y0 = center[0] - size / 2, center[1] - size / 2
+    for i in range(size):
+        for j in range(size):
+            cell = (x0 + i + 0.5, y0 + j + 0.5)
+            if not (ground.creep(cell) and ground.placeable(cell)):
+                return False
+    return True
 
 
 class AutoDeploy(MacroBase):
@@ -243,6 +280,11 @@ class AutoDeploy(MacroBase):
         self._held: set[int] = set()  # holding(): the units it has, at its last plan
         self._held_loop = -(10**9)
         self._plan_step: int | None = None  # the pipeline step of its last plan
+        # the game's creep and placement grids (bot_query; tests set it), for on_creep rows
+        self.ground: GridCreep | None = None
+        self._creep_rows = any(row.on_creep for row in cfg.units.values())
+        self._ground_wanted = -(10**9)  # loop a unit of an on_creep row was last seen
+        self._no_creep_new = False  # a unit stopped where it cannot root, not said yet
         self.stats = {
             "deploys": 0,  # stopped (and placed)
             "placed": 0,  # walked the last cells to its place
@@ -252,6 +294,7 @@ class AutoDeploy(MacroBase):
             "by_selection": 0,  # deployed units of your order seen by the selection only
             "resumed": 0,  # deployed on the way, then on again
             "yours": 0,  # you deployed or undeployed one yourself
+            "no_creep": 0,  # stopped where no creep spot was near (an on_creep row)
         }
 
     # ------------------------------------------------------------ for other behaviors
@@ -392,9 +435,12 @@ class AutoDeploy(MacroBase):
         threats = self.threats(snap)
         out: dict[int, tuple[Command, str]] = {}
         held: set[int] = set()
+        taken: list[tuple[Point, float]] = []  # root spots planned this step (on_creep)
         for u in units:
             tag, kind = u.tag, self.kinds[u.type_name]
             t = self.tracks.setdefault(tag, Track())
+            if kind.row.on_creep:
+                self._ground_wanted = snap.loop  # bot_query reads the creep grid
             if t.yours is not None and snap.loop - t.yours_loop > self.order_loops:
                 t.yours = None  # not carried out in time (remind mode, a lease refused)
             if (
@@ -436,7 +482,7 @@ class AutoDeploy(MacroBase):
                 continue
             order = u.order
             if order is not None and order.ability_id not in STOPPED:
-                t.still_since = None
+                t.still_since, t.no_creep = None, False
                 continue
             if t.still_since is None:
                 t.still_since = snap.loop
@@ -448,16 +494,66 @@ class AutoDeploy(MacroBase):
                 wait = self.settle_loops * 2 if moving else self.arrive_loops
             if snap.loop - t.still_since < wait or close:
                 continue
-            spot = None if t.adjusted else self.place(u, kind, t, snap, threats)
+            spot = None if t.walks >= MAX_WALKS else self.place(u, kind, t, snap, threats)
             walk = spot is not None and distance(spot, u.position) > cfg.spot_tolerance
             if walk and spot is not None and not kind.row.at_spot:
                 out[tag] = (Command.move_to(spot), TO_PLACE)
                 held.add(tag)
                 continue
-            out[tag] = (self._deploy(kind, spot or u.position), STOPPED_DEPLOY)
+            point = spot or u.position
+            if kind.row.on_creep:
+                root = self.creep_spot(u, kind, point, snap, taken)
+                if root is None:  # no creep near: it stays as it is, said once
+                    if not t.no_creep:
+                        t.no_creep, self._no_creep_new = True, True
+                        self.stats["no_creep"] += 1
+                    continue
+                point = root
+            out[tag] = (self._deploy(kind, point), STOPPED_DEPLOY)
             held.add(tag)
         self._held, self._held_loop = held, snap.loop
         return out
+
+    def creep_spot(
+        self,
+        u: UnitView,
+        kind: Kind,
+        near: Point,
+        snap: Snapshot,
+        taken: list[tuple[Point, float]] | None = None,
+    ) -> Point | None:
+        """An on_creep row's root: the spot nearest `near` with creep and placeable ground under
+        every cell of its footprint and no building on it (ours, the enemy's, a root planned this
+        step: `taken`, which it adds to), at most max_adjust from the unit. No grid read yet:
+        `near` (the game answers if it is not)."""
+        ground = self.ground
+        if ground is None:
+            return near
+        size = kind.row.footprint
+        half = size / 2
+        most = self.deploy_cfg.max_adjust
+        blocked = [
+            (s.position, footprint_half(s))
+            for s in snap.own.values()
+            if s.is_structure and s.tag != u.tag
+        ]
+        blocked += [(s.position, footprint_half(s)) for s in snap.enemy_structures]
+        blocked += taken or []
+        off = 0.0 if size % 2 == 0 else 0.5  # an even side: its center on a grid point
+        cx = math.floor(near[0] - off + 0.5) + off
+        cy = math.floor(near[1] - off + 0.5) + off
+        r = math.ceil(most) + 1
+        spots = [(cx + dx, cy + dy) for dx in range(-r, r + 1) for dy in range(-r, r + 1)]
+        spots.sort(key=lambda p: (distance(p, near), p))
+        for p in spots:
+            if distance(p, u.position) > most or not footprint_on_creep(ground, p, size):
+                continue
+            if any(abs(p[0] - b[0]) < half + h and abs(p[1] - b[1]) < half + h for b, h in blocked):
+                continue
+            if taken is not None:
+                taken.append((p, half))
+            return p
+        return None
 
     def _air_near(
         self, u: UnitView, kind: Kind, threats: tuple[list[UnitView], list[UnitView]]
@@ -476,6 +572,8 @@ class AutoDeploy(MacroBase):
 
     def _engage(self, u: UnitView, kind: Kind, t: Track, gap: float | None, close: bool) -> bool:
         """An enemy came within its reach on the way (or while it stands): deploy there."""
+        if not kind.row.engage:
+            return False  # a crawler roots only where it stops
         if gap is None or close or gap > kind.row.reach + kind.row.engage_margin:
             return False
         if t.walk_from is not None and distance(u.position, t.walk_from) < self.deploy_cfg.far:
@@ -644,6 +742,9 @@ class AutoDeploy(MacroBase):
             ask = self.request(tag, reason=why)
             if why in CARRY_OUT:  # your own order, carried out: no quiet time for it
                 ask = replace(ask, min_human_quiet_loops=0)
+            unit = snap.own.get(tag)
+            if unit is not None and unit.is_structure:  # a crawler, rooted or not (the game's)
+                ask = replace(ask, structure=True)
             asks.append(ask)
         return asks
 
@@ -686,7 +787,7 @@ class AutoDeploy(MacroBase):
             t.interrupted, t.resuming = None, False
             t.walk_from, t.still_since = unit.position, None
         elif why == TO_PLACE:
-            t.adjusted, t.still_since = True, None
+            t.adjusted, t.walks, t.still_since = True, t.walks + 1, None
             self.stats["placed"] += 1
         return command
 
@@ -694,13 +795,31 @@ class AutoDeploy(MacroBase):
         issued = lease.last_issued
         return issued is not None and snap.step > issued.step
 
+    async def bot_query(self, bot: Any) -> None:
+        """The game's creep and placement grids for an on_creep row's root, read while one of
+        its units was seen within GROUND_WANTED_LOOPS (copilot/bot.py: after the pipeline, once
+        a step). Never a command."""
+        wanted = self._ground_wanted  # against its last plan's loop: nothing asked of the bot
+        if not self._creep_rows or wanted < 0 or self._held_loop - wanted > GROUND_WANTED_LOOPS:
+            return
+        self.ground = GridCreep(bot.state.creep.data_numpy, bot.game_info.placement_grid.data_numpy)
+
+    def notice(self, snap: Snapshot) -> str | None:
+        """A crawler stopped where no creep spot is near (on_creep): said once a stop, through
+        the coach's queue (copilot/pipeline.py _notices), at most every NO_CREEP_COOLDOWN_S."""
+        if not self._no_creep_new:
+            return None
+        self._no_creep_new = False
+        return self.reminder(NO_CREEP, snap, NO_CREEP_COOLDOWN_S)
+
     def report(self) -> dict[str, Any]:
         """The summary's line (Copilot.reports)."""
         s = self.stats
+        creep = f", {s['no_creep']} stopped off creep" if s["no_creep"] else ""
         return {
             **s,
             "line": f"deploy: {s['deploys']} deployed ({s['placed']} placed), "
-            f"{s['engaged']} on the way, {s['your_orders']} undeployed for your order",
+            f"{s['engaged']} on the way, {s['your_orders']} undeployed for your order{creep}",
         }
 
     def remind(self, snap: Snapshot) -> str | None:

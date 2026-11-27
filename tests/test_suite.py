@@ -195,6 +195,7 @@ def test_a_measurement_suite_is_not_strict(tmp_path: Path) -> None:
     casts = {f"m-protoss_{n}" for n in ("shield", "feedback", "beam", "shade")}  # 2026-11-26
     casts |= {f"m-{n}" for n in ("mule", "scan", "stim", "siege", "deploy")}  # Terran's skills
     casts |= {"m-transfuse", "m-bile"}  # the Zerg casts (2026-11-26; zerg_fight.py)
+    casts |= {"m-lurker"}  # auto_deploy's lurker row (zerg_fight.py)
     assert set(micro) == shared | casts
     assert all("--compare" in a for n, a in micro.items() if n != "m-kite_amove")
     lean = {i.name for st in su.load_suites()["lean"].streams for i in st}
