@@ -68,7 +68,7 @@ from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.macro.bases import base_fields, minerals_left
 from copilot.micro.strength import Strength
 from copilot.races.base import RaceProfile
-from copilot.snapshot import Point, Snapshot, UnitView
+from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
@@ -205,6 +205,13 @@ class Coach:
         self._paid_at: dict[int, float] = {}
         self.money_free: tuple[int, int] | None = None
         self._warped: dict[int, tuple[float, str]] = {}  # warp gate -> (when, the unit warped)
+        # deviation 187: since when every production building is busy with money banked, the
+        # kind to add (this evaluation), when a "build more" line was said (bank_minerals is
+        # quiet after it), gas waiting over the last gas_more.window_s
+        self._busy_since: float | None = None
+        self._more: str | None = None
+        self._more_at = float("-inf")
+        self._gas_window: deque[tuple[float, bool]] = deque()
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
         self._about: dict[str, tuple[int, ...]] = {}  # rule -> the build steps its line is about
         # a build line as said (words and keys) -> its steps, the last LINE_STEPS_KEPT: for the
@@ -365,6 +372,8 @@ class Coach:
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._completed.extend(self.status.completed)
             self.next_line = self._next_line(self.status, snap)
+        self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
+        self._track_gas(snap)
         if snap.time > self._make_until:
             self.make_line = None
         if self.scout is not None:  # on screen even while the coach is quiet
@@ -394,6 +403,7 @@ class Coach:
             "idle_production": self._idle_production,
             "worker_idle": lambda s: None if auto_worker_mode == "auto" else self._worker_idle(s),
             "bank_minerals": self._bank_minerals,
+            "gas_more": self._gas_more,
             "energy_ready": self._energy_ready,
             "build_next": self._build_next,
             "build_afford": self._build_afford,
@@ -549,6 +559,7 @@ class Coach:
 
     def _idle_production(self, snap: Snapshot) -> Line | None:
         c = self.cfg.idle_production
+        self._more = None
         if snap.supply_left < 1:
             return None  # blocked: supply_blocked says it
         choices = []
@@ -561,7 +572,7 @@ class Coach:
             if unit is not None:
                 choices.append((self._idle_for(u, snap.time), -u.tag, u.type_name, unit))
         if not choices:
-            return None
+            return self._production_more(snap)
         _, _, building, unit = max(choices)
         self._suggested = (unit, building)
         text = self.messages.reminder("idle_production").format(
@@ -610,7 +621,118 @@ class Coach:
                 count += sum(1 for o in u.orders if o.ability_id in abilities)
         return count
 
+    # ------------------------------------------------------------ build more (deviation 187)
+
+    def _production(self, snap: Snapshot) -> list[UnitView]:
+        """Our finished production buildings: the race's `suggest`, but larva (Zerg's is its
+        own: larva_short)."""
+        kinds = {k for k in self.settings.suggest if k != "LARVA"}
+        return [
+            u
+            for u in snap.own.values()
+            if u.type_name in kinds and u.build_progress >= 1.0 and not u.is_flying
+        ]
+
+    def _busy(self, u: UnitView, now: float) -> bool:
+        if u.type_name == "WARPGATE":
+            return not self._warp_ready(u.tag, now)
+        return bool(u.orders)
+
+    def _track_busy(self, snap: Snapshot) -> None:
+        """Since when every production building is busy with min_minerals free."""
+        c = self.cfg.idle_production.more
+        made = self._production(snap)
+        minerals = self.money_free[0] if self.money_free is not None else snap.minerals
+        busy = bool(made) and all(self._busy(u, snap.time) for u in made)
+        if busy and minerals >= c.min_minerals:
+            if self._busy_since is None:
+                self._busy_since = snap.time
+        else:
+            self._busy_since = None
+
+    def _production_more(self, snap: Snapshot) -> Line | None:
+        """Every production building busy for short_s with money banked: one more of the kind
+        there is most of ("兵营都在忙, 钱也攒着: 再造一个兵营"). Not supply blocked, under 200, not
+        while one is being built or the build's step is one."""
+        c = self.cfg.idle_production.more
+        since = self._busy_since
+        if not c.enabled or since is None or snap.time - since < c.short_s:
+            return None
+        if snap.supply_left < 2 or snap.supply_used >= 200:
+            return None
+        kinds = {k for k in self.settings.suggest if k != "LARVA"} | {"GATEWAY"}
+        if any(u.type_name in kinds and u.build_progress < 1.0 for u in snap.own.values()):
+            return None
+        status = self.status
+        step = status.current if status is not None else None
+        if step is not None and step.item in kinds:
+            return None  # the build's own line
+        count: dict[str, int] = {}
+        for u in self._production(snap):
+            name = "GATEWAY" if u.type_name == "WARPGATE" else u.type_name
+            count[name] = count.get(name, 0) + 1
+        building = max(sorted(count), key=lambda k: count[k])
+        self._more = building
+        text = self.messages.reminder("production_more").format(
+            name=self.messages.unit_name(building)
+        )
+        return text, self.hotkeys.get(building)
+
+    def _track_gas(self, snap: Snapshot) -> None:
+        c = self.cfg.gas_more
+        self._gas_window.append((snap.time, self.gas_wait(snap)[1] is not None))
+        while self._gas_window and snap.time - self._gas_window[0][0] > c.window_s:
+            self._gas_window.popleft()
+
+    def _gas_more(self, snap: Snapshot) -> Line | None:
+        """Gas short with every gas building full: one more (GasMoreConfig)."""
+        c, race, window = self.cfg.gas_more, self.race, self._gas_window
+        if race is None or len(window) < 2 or snap.time - window[0][0] < c.window_s - 1.0:
+            return None
+        if sum(1 for _, waiting in window if waiting) < c.waiting_share * len(window):
+            return None
+        minerals = self.money_free[0] if self.money_free is not None else snap.minerals
+        if minerals < c.min_minerals:
+            return None
+        gas = [u for u in snap.own.values() if u.type_name in race.gas_buildings]
+        if not gas or any(u.build_progress < 1.0 for u in gas):
+            return None  # none yet: the build's; one coming: it helps soon
+        if any(u.assigned_harvesters < u.ideal_harvesters for u in gas):
+            return None  # workers first: auto_gas ("派农民去采气")
+        status = self.status
+        step = status.current if status is not None else None
+        if step is not None and step.item in race.gas_buildings:
+            return None
+        halls = [
+            u.position
+            for u in snap.own.values()
+            if u.type_name in race.townhalls and u.build_progress >= 1.0
+        ]
+        taken = [u.position for u in gas]
+        free = [
+            p
+            for p in snap.geysers.values()
+            if any(distance(p, h) <= c.base_radius for h in halls)
+            and all(distance(p, g) > 1.0 for g in taken)
+        ]
+        if not free:
+            return None
+        item = min(g for g in race.gas_buildings if not g.endswith("RICH"))
+        keys = self.hotkeys.get(item)
+        self.show(
+            f"Make: {self.label(item)}" + (f" [{keys}]" if keys else "") + " (gas short, all full)",
+            snap.time,
+        )
+        return self.messages.reminder("gas_more"), keys
+
     def _show_make(self, snap: Snapshot) -> None:
+        if self._more is not None:
+            keys = self.hotkeys.get(self._more)
+            self.make_line = (
+                f"Make: {self.label(self._more)}" + (f" [{keys}]" if keys else "") + " (all busy)"
+            )
+            self._make_until = snap.time + self.cfg.make_line_s
+            return
         if self._suggested is None:
             return
         unit, building = self._suggested
@@ -659,6 +781,10 @@ class Coach:
         since = self._bank_since
         if since is None or snap.time - since < self.cfg.bank_minerals.for_s:
             return None
+        if self._busy_since is not None:
+            return None  # every production building busy: idle_production's "再造一个" comes
+        if snap.time - self._more_at < self.cfg.idle_production.max_cooldown_s:
+            return None  # "build more" was said (Zerg: its hatchery line): not "花钱" on top
         status = self.status
         step = status.current if status is not None else None
         if (
@@ -1136,6 +1262,13 @@ class Coach:
 
     def _fired(self, rule: str, snap: Snapshot) -> None:
         """Count a build line that was said (the checks above only look)."""
+        # "build more": ours, or Zerg's larva_short (zerg_coach.py sets _hatch_text for it)
+        if rule == "idle_production" and (
+            self._more is not None or getattr(self, "_hatch_text", None) is not None
+        ):
+            self._more_at = snap.time
+            if self._more is not None:
+                self._busy_since = snap.time  # again only after another short_s all busy
         if rule == "expand_soon" and self._low_now is not None:
             tag, left = self._low_now
             self._low_done.add(tag)

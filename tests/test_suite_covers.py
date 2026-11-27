@@ -27,6 +27,8 @@ FEATURES = {
     "coach.plan": "coach.plan: the build's game plan, when to defend or attack (deviation 178)",
     "coach.build_afford": "coach.build_afford: a step said again once affordable (deviation 179)",
     "coach.scout": "coach.scout: scouting timings, not seen for a while, reads (deviation 186)",
+    "coach.production_more": "idle_production.more: all production busy, money banked (187)",
+    "coach.gas_more": "coach.gas_more: gas short, every gas building full (deviation 187)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

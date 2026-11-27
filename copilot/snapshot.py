@@ -211,6 +211,9 @@ class Snapshot:
     # the coach's scout (copilot/coach/scout.py; deviation 186)
     enemy_structures: tuple[UnitView, ...] = ()
     sight: Sight = field(default_factory=NoSight)
+    # every vespene geyser known (tag -> position; snapshots too): the coach's gas_more looks
+    # for a free one at a base of ours (deviation 187)
+    geysers: Mapping[int, Point] = field(default_factory=dict)
     # Enemy units in `enemies` whose spot we have no vision of (the visibility grid, as
     # burnysc2's is_visible reads it): a roach shooting down from high ground is in the
     # observation (display Visible) but SC2 does not carry out an attack ordered on it; it
@@ -652,6 +655,9 @@ class SnapshotBuilder:
             allies=allies,
             enemy_defense=defense,
             enemy_structures=structures,
+            geysers={
+                g.tag: (g.position.x, g.position.y) for g in getattr(bot, "vespene_geyser", ())
+            },
             sight=GridSight(grid) if grid is not None else NoSight(),
             enemy_unseen=_unseen(state, enemies),
             enemy_prev=prev,

@@ -95,6 +95,8 @@ reminders:
   idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
   worker_idle: 补农民
   bank_minerals: 晶矿多了，花钱
+  production_more: "{name}都在忙，钱也攒着：再造一个{name}"   # every production building busy (2026-11-26)
+  gas_more: 气不够，气矿都满了：再造一个气矿   # gas short, every gas building full (2026-11-26)
   bank_minerals_step: "晶矿多了，先{verb}{name}"   # the build is behind on it (deviation 171)
   group_unavailable: 这局没开自动编队，下一局在配置里打开
   behavior_error: "{name}出错了，这局先关掉"

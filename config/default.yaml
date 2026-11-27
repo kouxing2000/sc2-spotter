@@ -524,8 +524,14 @@ coach:
     backoff: 2.0
     max_cooldown_s: 60.0
     # the buildings it watches and what it suggests without army shares: the race's `suggest`
+    # none idle the other way round (2026-11-26): every one busy short_s with min_minerals free
+    # all along: "兵营都在忙，钱也攒着：再造一个兵营" (Zerg: its larva_short); bank_minerals quiet then
+    more: { enabled: true, short_s: 20.0, min_minerals: 400 }
   worker_idle: { enabled: true, cooldown_s: 10.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, idle_s: 3.0, per_base: 16, per_gas: 3, max_workers: 70 }
   bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
+  # 2026-11-26: gas short (gas_wait: something waited on gas waiting_share of window_s), every gas
+  # building full, minerals there, a free geyser at a base: "气不够，气矿都满了：再造一个气矿"
+  gas_more: { enabled: true, cooldown_s: 30.0, priority: 55, backoff: 2.0, max_cooldown_s: 120.0, window_s: 30.0, waiting_share: 0.5, min_minerals: 300, base_radius: 10.0 }
   energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
   # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
