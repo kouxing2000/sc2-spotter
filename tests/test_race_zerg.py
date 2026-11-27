@@ -103,6 +103,9 @@ def test_the_game_facts() -> None:
         "creep": "auto_creep",
         "drone": "auto_worker",
         "overlord": "auto_supply",
+        "transfuse": "auto_transfuse",
+        "transfusion": "auto_transfuse",
+        "bile": "auto_bile",
     }
 
 
@@ -137,6 +140,8 @@ def test_zerg_macro_behaviors_and_modes() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
+        ("auto_transfuse", "auto"),  # zerg_casts.py (Z40, Z41), priority 47
+        ("auto_bile", "auto"),
         ("auto_inject", "auto"),
         ("auto_queens", "auto"),
         ("auto_creep", "auto"),
@@ -148,10 +153,10 @@ def test_zerg_macro_behaviors_and_modes() -> None:
     assert built["auto_inject"].color == (200, 255, 80)
     assert built["auto_queens"].color == (255, 140, 210)
     assert built["auto_creep"].color == (190, 90, 255)
-    # one QueenRoles for the three queen behaviors
-    roles = {
-        id(getattr(built[b], "roles", None)) for b in ("auto_inject", "auto_queens", "auto_creep")
-    }
+    assert labels["auto_transfuse"] == "AI-transfuse" and labels["auto_bile"] == "AI-bile"
+    # one QueenRoles for the four queen behaviors
+    queens = ("auto_inject", "auto_queens", "auto_creep", "auto_transfuse")
+    roles = {id(getattr(built[b], "roles", None)) for b in queens}
     assert len(roles) == 1
 
 

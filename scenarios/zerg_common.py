@@ -33,7 +33,18 @@ ASSISTS_OFF: dict[str, Any] = {
     "macro": {
         k: {"mode": "off"} for k in ("auto_worker", "auto_supply", "idle_worker", "auto_gas")
     },
-    "races": {"zerg": {k: {"mode": "off"} for k in ("auto_inject", "auto_queens", "auto_creep")}},
+    "races": {
+        "zerg": {
+            k: {"mode": "off"}
+            for k in (
+                "auto_inject",
+                "auto_queens",
+                "auto_creep",
+                "auto_transfuse",
+                "auto_bile",
+            )
+        }
+    },
     "behaviors": {
         k: {"enabled": False}
         for k in (

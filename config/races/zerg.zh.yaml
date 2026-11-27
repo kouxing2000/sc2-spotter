@@ -30,6 +30,8 @@ names:
   auto_inject: 自动注卵
   auto_queens: 自动补女王
   auto_creep: 自动铺军毯     # Steven's word for creep
+  auto_transfuse: 自动输血
+  auto_bile: 自动腐蚀胆汁
 reminders:
   supply_soon: 快卡人口了，补领主
   supply_blocked: 卡人口！补领主
@@ -39,3 +41,5 @@ reminders:
   larva_short_expand: 幼虫不够了，去分矿补个孵化场
   larva_short_home: 幼虫不够了，家里补个孵化场
   creep_ready: 可以铺军毯                    # auto_creep on remind (zerg_creep.py)
+  transfuse: 女王输血                        # auto_transfuse on remind (zerg_casts.py)
+  bile: 胆汁打不会动的                       # auto_bile on remind: a sieged tank, a cannon...

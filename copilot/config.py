@@ -490,6 +490,10 @@ class AutoCancelConfig(MacroBehaviorConfig):
     only."""
 
     death_s: float = Field(default=1.5, gt=0.0)
+    # a cocoon earlier: its unit comes out with what the cocoon has left and the cancel takes a
+    # step or two (lean 2026-11-26: cancelled at "0.0 s", the roach came out nearly dead). Too
+    # early costs 24% of the morph (76% back); too late, the unit (a roach: 100)
+    cocoon_death_s: float = Field(default=3.0, gt=0.0)
     window_s: float = Field(default=1.5, gt=0.0)
     min_value: int = Field(default=50, ge=0)
     human_hold_s: float = Field(default=5.0, ge=0.0)

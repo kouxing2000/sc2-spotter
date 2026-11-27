@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from copilot.config import MacroBehaviorConfig, RaceConfig
+from copilot.config import MacroBehaviorConfig, RaceConfig, RestoreMode
 
 
 class _Strict(BaseModel):
@@ -212,6 +212,53 @@ class LarvaShortConfig(_Strict):
     safe_distance: float = Field(default=15.0, ge=0.0)
 
 
+class AutoTransfuseConfig(MacroBehaviorConfig):
+    """auto_transfuse (Z40): a queen transfuses an own unit or building that is hurt in a fight
+    and worth it. Measured (scenario zerg_casts): 50 energy, 75 life at once (and more over the
+    TRANSFUSION buff's 7.14 s), cast range 7 (the game data's; read in the game)."""
+
+    priority: int = 47  # above kite (45), auto_join and auto_inject; below low_hp_retreat (50)
+    max_duration_s: float = Field(default=2.0, gt=0.0)  # a short walk into range, the cast
+    min_human_quiet_ms: int = Field(default=500, ge=0)  # a queen you just ordered is yours
+    restore: RestoreMode = "prior"  # she goes back to what she was doing
+    color: tuple[int, int, int] = (255, 120, 170)
+    label: str = "AI-transfuse"
+    remind_cooldown_s: float = Field(default=8.0, ge=0.0)
+    energy: float = Field(default=50.0, gt=0.0)  # measured: 49.9 (with regeneration)
+    heal: float = Field(default=75.0, gt=0.0)  # at once (measured: 30.7 -> 106.2)
+    range: float = Field(default=7.0, gt=0.0)  # the game data's cast range when it is read
+    walk: float = Field(default=1.5, ge=0.0)  # a target this far beyond the range: she walks
+    below: float = Field(default=0.5, gt=0.0, le=1.0)  # life at most this share of its max
+    min_missing: float = Field(default=75.0, ge=0.0)  # missing at least this much (the heal)
+    min_value: int = Field(default=100, ge=0)  # minerals + gas: no zerglings, banelings, drones
+    hit_s: float = Field(default=2.0, gt=0.0)  # it lost life this recently: in a fight
+    target_cooldown_s: float = Field(default=7.0, ge=0.0)  # the same target again (buff: 7.14 s)
+    inject_keep: float = Field(default=25.0, ge=0.0)  # an inject queen keeps her next inject
+    creep_keep: float = Field(default=25.0, ge=0.0)  # a creep queen keeps her next tumor
+
+
+class AutoBileConfig(MacroBehaviorConfig):
+    """auto_bile (Z41): a ravager throws Corrosive Bile only at a target that cannot move away
+    (a sieged tank, a landed liberator, a burrowed widow mine or lurker, a force field, an enemy
+    building that shoots ground or a bunker), and only as many as it takes. Measured (scenario
+    zerg_casts): cast range 9 (game data), 60 damage (armor does not lower it), lands 2.23 s
+    after the order."""
+
+    priority: int = 47  # as auto_transfuse (other units); above kite (45)
+    max_duration_s: float = Field(default=1.0, gt=0.0)  # one throw, done the next step
+    min_human_quiet_ms: int = Field(default=500, ge=0)
+    restore: RestoreMode = "prior"  # the ravager goes back to what it was doing
+    color: tuple[int, int, int] = (190, 255, 60)
+    label: str = "AI-bile"
+    remind_cooldown_s: float = Field(default=8.0, ge=0.0)
+    range: float = Field(default=9.0, gt=0.0)  # the game data's cast range when it is read
+    damage: float = Field(default=60.0, gt=0.0)  # measured against armor 1: 60
+    land_s: float = Field(default=2.3, gt=0.0)  # measured: 2.23 s; a bile in flight counts
+    # a ravager's next bile: one 7.05 s after the last order was refused (Cooldown; lean
+    # 2026-11-26), so about 7.14 s (10 at normal speed) from the cast itself (unverified)
+    cooldown_s: float = Field(default=7.5, ge=0.0)
+
+
 class ZergSettings(RaceConfig):
     """`SETTINGS` of copilot/races/zerg.py: config/races/zerg.yaml is validated with this."""
 
@@ -222,3 +269,5 @@ class ZergSettings(RaceConfig):
     supply_warn: SupplyWarnConfig = SupplyWarnConfig()
     early_overlords: EarlyOverlordsConfig = EarlyOverlordsConfig()
     larva_short: LarvaShortConfig = LarvaShortConfig()
+    auto_transfuse: AutoTransfuseConfig = AutoTransfuseConfig()
+    auto_bile: AutoBileConfig = AutoBileConfig()

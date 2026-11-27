@@ -385,7 +385,8 @@ macro:
     color: [255, 80, 80]
     label: AI-cancel
     death_s: 1.5               # it would be destroyed within this, at the last window_s's damage
-    window_s: 1.5
+    cocoon_death_s: 3.0        # a cocoon: within this (its unit comes out with what it has left)
+    window_s: 1.5              # the damage over this, or its last third when that is more
     min_value: 50              # minerals + gas the cancel keeps, at least
     human_hold_s: 5.0          # one you commanded within this is yours
     cocoons: true              # baneling and ravager cocoons too (their unit comes back)
