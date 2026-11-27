@@ -7570,3 +7570,76 @@ Steven 问：“现在是守、是骚扰，还是打？”“什么时候该去�
   - 可以考虑：丢掉的句子还给规则（不算冷却和名额），或者排队的年龄从“本来可以开始说”的时候算起。
 - 检查：ruff、mypy 通过；pytest 1749 个过（1 个 xfail 不是人族的）；lean `coach`、`coach_steps`、`afford` 都 PASS（30、40、29 秒）。
 - tvz211 改完复查（lean `sim-t-tvz211`，严格模式）：PASS，135.5 秒墙钟（上次单独跑 177.6 秒；这次机器上没有别的对局）。侦查说到了：1:40 工程车、2:12 死神、4:42“很久没看对面了，派死神去看一眼”、5:45“侦查：用扫描去看科技、兵力”，没有一句过期；“兵营空闲 / 工厂空闲”说了 8 次。
+
+## 重构第一批（共用逻辑）：接线改成明确的接口（2026-11-26，共用逻辑会话）
+
+Steven："如果你的测试完成之后，我想让你做一次源代码的 audit，确保我们有一个比较好的代码结构 做对应的重构"。计划见 `docs/code-audit.md` 第一批“common logic”那一行。先合了 `integrate/final-1126`（d78922c，快进）。只调结构，不改行为。
+
+**1. `Services` 和 `wire()`**（`copilot/micro/base.py`）
+- `Services` 是 pipeline 给行为的东西，全是调用，用的时候才读：
+  - 游戏数据：`value_of`、`cost_of`、`build_time`；
+  - build 的当前一步：`build_step`；
+  - 运营行为的模式：`assist_mode`；
+  - 教练的数：`gas_soon`、`gas_wait`、`production_rate`、`idle_burst`；
+  - 别的行为：`behavior(id)`。
+- `BehaviorBase.wire(services)` 默认什么都不做。现在有 `wire()` 的行为：
+  - auto_gas、auto_repair、auto_supply、auto_worker；
+  - auto_join、march、auto_deploy；
+  - 人族 auto_stim；神族 auto_feedback、auto_shade。
+  每个只写接线那几行，逻辑没动。
+- pipeline 原来那一段 `hasattr` 接线和 5 个 `# type: ignore` 都删了，换成每个行为调一次 `wire()`。
+  - 测试里的替身不是 `BehaviorBase`，跳过。
+  - `tests/test_wiring.py` 检查 `pipeline.py` 里没有 `getattr(`、`hasattr(` 和 `type: ignore`。
+- 游戏数据由 pipeline 拿着：`Copilot.facts`、`Copilot.set_facts()`。
+  - bot 在 on_start 调它，pipeline 再交给教练。
+  - `Services` 调用时读 `Copilot.facts`，所以开局换掉数据也没关系。
+  - `tests/test_game_facts.py` 改成调 `copilot.set_facts`。
+- 撞名理顺了：
+  - `AutoJoin.join` 是它自己的配置，不变；
+  - `AutoShade.join`（拿的是 AutoJoin 行为）改名 `auto_join`，类型写成 `AutoJoin | None`。
+- 教练那边由 pipeline 设的照旧，是教练的属性，归神族会话拆教练时处理：
+  - `coach.strength`（值从 `Services.value_of` 来）；
+  - `supply_ahead`、`supply_opening`；
+  - 每一步的 `money_short`、`money_free`。
+  `Coach.set_rule()` 还没进来，`_switch_coach_rule` 还是直接改 `coach.cfg`、`coach.scout`；等它进来再改调用的地方。
+
+**2. 每一步的可选钩子**（`copilot/micro/hooks.py`）
+- 写成可在运行时判断的 Protocol：`note_human_command`、`note_human_toggles`、`note_refused_target`、`note_rejected`、`remind`、`notice`、`screen`、`money_short`、`placement_summary`、`report`。
+- `Hooks.collect()` 在 Copilot 建好时收集一次，顺序还是行为的顺序（优先级）；`remind` 还按开关表的顺序调。
+- 调的时候用的是行为当时的方法。所以测试把某个行为的 `report` 换掉（`test_race_zerg_queens`），照样调到换上的那个。
+- `bot_query` 和放补给建筑（`placement_wanted`、`find_spot`）仍由 bot 每一步动态找。那两个在建好后换行为的测试（`test_races.py:337`、`test_race_protoss_placement.py:355`）没动，照样通过。
+
+**3. `copilot/control/names.py`**
+- 共用开关的 id、聊天词、显示顺序只写在这里：微操、运营、教练规则；教练规则还带它在 `CoachConfig` 里的那一段。
+- 从它生成：
+  - `chat.py` 的 `BEHAVIOR_WORDS`、`MACRO_WORDS`、`COACH_WORDS`；
+  - `switches.py` 的 `BEHAVIOR_IDS`、`MACRO_IDS`、`COACH_SWITCHES`；
+  - `overlay/draw.py` 的 `SHORT_NAMES`：每个 id 的第一个聊天词，先共用的，再各种族 `RaceProfile.chat_words` 的，再教练规则。
+- 原来的名字都还能 import，别的会话的代码不用改。
+- “共用的先、种族自己的后”只写一处（`shared_first`），pipeline、overlay、assists 都用它。
+- id 到聊天词的反查只写一处（`first_words`，取第一个词），pipeline 的 `!status`/`!help` 和 assists 都用它。
+- 种族自己的词（`!probe`、`!drone`、`!siege`、种族自己的行为）还在各种族的 `RaceProfile.chat_words`，没搬：审查说种族接口不动。
+- `tests/test_wiring.py` 写了原来手写的表：`SHORT_NAMES`、三张词表、两个 id 表、`COACH_SWITCHES`，和生成的逐项一样。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过。
+- pytest 全量：1849 过，1 个不过。不过的是 `tests/test_unit_forms.py::test_every_auto_deploy_row_is_a_form_of_its_unit`（虫族的 `SPINECRAWLERUPROOTED` 行，部署后是 `SPINECRAWLER`）。在 d78922c 上不带本次改动也一样不过：是合并带来的，不是本次改的。
+- 新单测 `tests/test_wiring.py` 11 个：
+  - 三族接线和以前一样（每个被接的属性是同一个方法）；
+  - 游戏数据调用时才读；
+  - 没给的服务等于没接；
+  - 钩子按行为顺序收集；
+  - `screen` 在显示时才读。
+- lean：整个 `copilot suite lean` 54/54 PASS（`runs/suite-lean-20261126-234429`），每项都在 3 分钟以内。
+  - 墙钟超过 180 秒的几项（protoss_repower 194 秒、sim-t-tvz211 204 秒、zerg_bile 238 秒、join 406 秒）
+    都含着等对局空位的时间：试了 5 到 19 次。那时别的会话也在跑对局。
+    单局自己的墙钟：join 18.7 秒、protoss_repower 19.8 秒、zerg_bile 21.7 秒，
+    最长的是 sim-t-tvz211 115.6 秒、sim-p-sentryblink 101.3 秒。
+  - 合并分支 d78922c 上主会话跑的是 52/54，不过的是 protoss_build（probes）和 banelings-protoss。
+    主会话查清了，两项都和这次无关：
+    - banelings-protoss 看出生点，同一份代码在 (59.5, 27.5) 只多活 1.2 到 1.6 个；
+    - protoss_build 的探机检查卡在线上，是 Z39 留钱那 2.7 秒；神族会话在 30dbd81 里改了。
+    这次两项都过：
+    - banelings-protoss 多活 2.8 个；
+    - protoss_build 的 probes 为 True，3:12 那段 2.6 秒。
+  - 其余 52 项的结论和合并分支上一样。
