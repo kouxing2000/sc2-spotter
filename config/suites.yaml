@@ -49,6 +49,10 @@ lean:
         covers: [auto_beam]
       - protoss_shade: scenario protoss_shade  # a safe shade goes on, a lost one is cancelled
         covers: [auto_shade]
+      - march: scenario march  # one trial on: the hellions and medivacs held to the thors (2026-11-26)
+        covers: [march]
+      - support_safety: scenario support_safety  # one trial on: the medivacs out of fire
+        covers: [support_safety]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
@@ -245,6 +249,8 @@ value:
         covers: [auto_shield]
       - m-protoss_feedback: scenario protoss_feedback --compare
         covers: [auto_feedback]
+      - m-march: scenario march --compare
+        covers: [march]
       - v-t-1v1-on-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1
         covers: [simtest]
       - v-t-2v2-on-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1
@@ -279,6 +285,8 @@ value:
         covers: [auto_beam]
       - m-protoss_shade: scenario protoss_shade --compare
         covers: [auto_shade]
+      - m-support_safety: scenario support_safety --compare
+        covers: [support_safety]
       - v-t-1v1-off-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1 --assist all=off
         covers: [simtest]
       - v-t-2v2-off-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1 --assist all=off

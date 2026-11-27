@@ -28,6 +28,8 @@ SHORT_NAMES = {
     "auto_join": "join",
     "kite": "kite",
     "unseen_fire": "unseen",
+    "march": "march",
+    "support_safety": "safety",
     "idle_worker": "work",
     "auto_repair": "repair",
     "auto_supply": "supply",

@@ -70,6 +70,14 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
     ),
+    "march": (
+        "scenarios.march",
+        "an attack-move across the map: hellions and medivacs kept with the marines; --compare",
+    ),
+    "support_safety": (
+        "scenarios.support_safety",
+        "medivacs in the enemy's reach with nothing to do get out of fire; --compare",
+    ),
     "kite_amove": (
         "scenarios.kite_amove",
         "kite under your attack-move: each kite command's echo, the raw order (idle|amove)",

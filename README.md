@@ -128,6 +128,8 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
   | `!join on\|off` | 附近闲着的部队加入战斗（auto_join） |
   | `!kite on\|off` | 放风筝：射程更远、不比对方慢的远程兵打一下退一下，对方退了就追（kite，标签 `AI-kite`）；没有视野的敌人（例如在高地上往下打的）不打 |
   | `!unseen on\|off` | 躲看不见的火力：兵被看不见的敌人打（多半是没有视野的高地上），拉出它的射程，旁边会挨打的一起；你在它挨打以后下过命令的不管（unseen_fire，标签 `AI-unseen`），教练说一句“高地上有看不见的敌人，拉开或拿视野” |
+  | `!march on\|off` | 保持阵型：A 过去（远、6 个以上、混合部队）时，快的兵最多领先慢的核心 3 格，辅助单位跟在后面 2 格；碰到敌人就全部放开，最后还原成你自己的 A（march，标签 `AI-march`） |
+  | `!safety on\|off` | 辅助单位躲火力：医疗运输机、棱镜、观察者等没事做时挨打或进了射程，就退到部队后面，再跟着部队；在治疗、折跃、反隐的不躲，除非血低或打它的人多；装着兵的（空投）不管（support_safety，标签 `AI-safe`） |
   | `!voice on\|off` | 语音（静音） |
   | `!coach on\|off` | 教练的提醒；语音本身不关 |
   | `!group on\|off` | 新造的部队自动编进 2 队；1 队是你自己编的，里面的兵会从 2 队拿掉（auto_group） |

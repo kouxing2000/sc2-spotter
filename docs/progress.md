@@ -5672,3 +5672,101 @@ Steven 的话：“再帮我想一下，还有哪些兵种的哪些技能是可�
 - ruff、mypy 通过；pytest 1546 个，70 秒。
 - lean 的 `protoss_shield`、`protoss_macro`、`sim-p-sentryblink`，加上新的 `protoss_feedback`、`protoss_beam`、`protoss_shade`：6 项全过。
 - 每个测试都在 3 分钟以内。
+
+## 共用微操：A 过去时保持阵型（march）、辅助单位躲火力（support_safety）（2026-11-26，Phase 1 会话）
+
+Steven 的话：
+- “当我把一大堆部队 A 过去的时候，能不能让他们保持阵型？不要有些跑得快的，比如辅助的飞机就直接飞过去在那瞎被别人打。能不能做到这种前进？”
+- “我发现有时候没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？”
+- 授权：“no need ask for my confirm for those you can decide”。下面的规则和默认值是这个会话定的。
+
+两个都是三个种族共用的微操行为（`copilot/micro/behaviors/march.py`、`support_safety.py`），和别的微操一样只有开和关：`!march on|off`、`!safety on|off`，默认开。remind 模式对它们没意义，所以没做。
+
+**march**
+- 什么时候管：
+  - 你对至少 `min_units`（6）个自己的作战单位下攻击移动（ATTACK 到一个点），点离它们中心至少 `min_distance`（20）；
+  - 这群是混合的：里面有辅助单位，或者有比核心快 `fast_ratio`（1.15 倍）以上的单位。
+  - 右键移动不管：可能是你要跑。
+- 核心：这群里最慢那一类的地面作战单位（速度用 game data 的 movement_speed，守则 3）；没有地面的，就是最慢的那一类。前沿：核心在行进方向上最靠前的那个。
+- 节奏：
+  - 快的作战单位最多领先前沿 `lead`（3）；
+  - 辅助单位（`support_types`：医疗运输机、折跃棱镜和相位模式、观察者和监察王虫和它们的固定模式、渡鸦、运输状态的领主）跟在前沿后面 `support_behind`（2）；
+  - 超过自己那条线 `slack`（1）就租过来，移到线上自己那一格；线往前走了 `repath`（2.5）再移一次；一直租到行进结束。
+- 什么时候放开：
+  - 能打的敌人（或者防御建筑）进了核心 `engage_radius`（12）以内：全部放开，微操接手。只看核心，不看被拦着的快单位：第一次跑场景时看所有单位，快单位提前 12 格被放开，又冲到前面去了。
+  - 前沿到了你的点 `arrive_radius`（6）以内；
+  - 你对这个单位下了新命令；
+  - 或者到了 max_duration_s（60）。
+- 放开时 restore prior：还原成你原来的 A，去你原来的点。
+- 租约不算进守则 5 的部队份额（和 kite 一样）：拦一个快单位不能挡住别的微操。优先级 20，最低：别的行为都可以先拿这个单位。
+- **偏差（守则 9）**：这个行为是因为你刚下的命令才动手（`min_human_quiet_ms` 是 0），和平时“你刚命令过的单位不碰”（min_human_quiet_ms、keep_through_group_order）相反。理由是 Steven 上面那句话：A 过去时让快的、辅助的别冲到前面。守住的一条：只调节奏，不改目的地，每个单位最后都还原成你自己的 A。
+
+**support_safety**
+- 管谁：自己的 `support_types`（同上）。
+- 什么时候躲：
+  - 它在挨打（`hit_window_s` 1 秒内血或盾掉了），或者进了一个能打它的敌人（飞的看对空射程，地面的看对地射程，同样从 game data 读；防御建筑也算）的射程 + `reach_margin`（1）。射程按边到边算，同 low_hp_retreat。
+  - 而且它在那边没有正事。正事：
+    - 医疗运输机：正在治疗（命令是 MEDIVACHEAL_HEAL）；
+    - 棱镜：相位模式，`phase_radius`（6）以内有自己的单位正在折跃进来；
+    - 观察者、监察王虫：旁边自己的单位在交战（`fight_radius` 10），`detect_radius`（11）以内有隐形或钻地的敌人（`hidden_types`）。
+  - 有正事也躲：血低于 `job_hp`（0.5），或者能打它的敌人有 `many`（4）个以上。
+  - 运输机里装着兵的，不管：那是你在空投。我选的：不卸兵、不拉回来。为此快照里加了自己单位的 `cargo`。
+- 躲到哪：从我方部队中心，往远离威胁中心的方向退 `behind`（4），不够远就再往后推，直到离每个威胁的射程 + `margin`（2）以外；没有部队就直接远离威胁。
+- 躲完：离开所有射程 + `margin`、1 秒没挨打以后，移到离它最近的自己作战单位那里（跟着部队，不飞回原处），然后放开，restore keep。
+  - 一开始想用“对那个单位移动”（跟随），游戏每次都拒（NotSupported），而且被拒的单位 10 秒内不能再租。右键会让医疗运输机去装那个兵，也不行。所以改成移到那个单位现在的位置。
+- 和别的行为：同一个单位只给一个租约，按优先级。support_safety 是 55，高于 low_hp_retreat（50，地面远程）和 march（20）。
+- 发现：SC2 自己会让没有武器、闲着的单位挨打时往后退一点：第一次跑场景时，“关”的那边的医疗运输机也退回到了陆战队身边。Steven 说的情况是带着命令的辅助单位（跟着 A 过去、往前飞），它们不会自己退。场景按这个摆。
+
+**共用文件的改动**
+- `copilot/snapshot.py`：UnitView 加了 `air_range`（对空射程，game data 的）和 `cargo`（自己运输机装了多少）。都加在最后，旧的字段不动。
+- `copilot/config.py`：MarchConfig、SupportSafetyConfig 和 SUPPORT_TYPES；BehaviorsConfig 末尾加两项。
+- 其他共用文件：
+  - `config/default.yaml` 加两段；
+  - `copilot/control/switches.py` 的 BEHAVIOR_IDS、`chat.py` 的词（`march`、`safety`）、`overlay/draw.py` 的短名；
+  - `config/messages.zh.yaml` 的中文名（保持阵型、辅助单位躲火力）；
+  - `copilot/micro/registry.py` 加在列表末尾。
+- `scenarios/protoss_casts.py` 的对比框架现在可以选种族（`race`），也可以多关几个行为（`also_off`）；微操用开关切，运营用模式切。
+
+**场景**（`--compare`，人族）
+- `march`：
+  - 摆法：3 个雷神（慢的核心）、4 个恶火、2 个医疗运输机在西边，6 个敌方追猎在东边按住不动（上面放一个自己的观察者看着，不然对手的 AI 会把没人看着的单位挪走）。合成玩家对我方所有单位下一个 A。
+  - 关掉 support_safety。
+  - 第一次用陆战队做核心，量不出差别：恶火自己就打得过陆战队，医疗运输机也只比陆战队快一点点。
+- `support_safety`：
+  - 摆法：6 个陆战队按住不动，2 个医疗运输机在它们旁边，5 个敌方陆战队在东边 9 格按住不动。合成玩家把医疗运输机派到东边 12 格，要飞过敌人头上，就像跟着 A 往前飞。
+  - 关掉 march。
+- 每边 5 次：
+
+| 场景 | 量什么 | 开 | 关 | 墙钟 |
+| --- | --- | --- | --- | --- |
+| `march` | 恶火或医疗运输机领先雷神 5 格以上的秒数 | 5.6 | 13.1 | 54 秒 |
+| | 死的恶火（共 4 个） | 2.0 | 3.2 | |
+| | 医疗运输机受的伤害 | 13.6 | 51 | |
+| `support_safety` | 医疗运输机受的伤害 | 0 | 139 | 31 秒 |
+| | 在射程里的秒数 | 0 | 4.8 | |
+| | 结束时离陆战队多远 | 0.2 | 16.3 | |
+
+- 开着时 march 的 5.6 秒，是核心接近敌人、全部放开以后恶火冲上去的那一段。
+- 套件：
+  - lean 加了 `march`、`support_safety`（各跑一次开着的）；
+  - value 加了 `m-march`、`m-support_safety`；
+  - `scenarios/value.py` 的 CASTS 读它们的开关数。
+
+**真对局**（lean 的 `sim-t-tvz211`，strict，过了）
+- march 管了 6 次 A，拦了 13 个单位，一共 17 次租约：13 次是正常结束，2 次是模拟玩家下了新命令（human override）。
+- 没有和别的行为抢单位（没有 march 或 support_safety 相关的抢占），游戏没拒任何命令。
+- support_safety 在这局里没有触发。
+
+**检查**
+- 单测：`tests/test_march_safety.py` 新加 7 个：
+  - 默认值、词、短名、中文名；
+  - 远处的 A：快的和辅助的被拉回线上，有敌人就放开；
+  - 单位少、太近、右键、全是一种兵：不管；
+  - 你的新命令放开那个单位；
+  - 医疗运输机在射程里又没事做，就退到部队后面；
+  - 在治疗的不退，除非血低或者打它的人多；
+  - 安全以后跟着部队，然后放开。
+- `tests/test_snapshot.py`：快照的类型信息多了对空射程。`tests/test_suite.py`：value 里的 `m-*`。
+- ruff、mypy 通过；pytest 1553 个，78 秒。
+- lean 的 `cocontrol`、`join`、`group`、`lowhp`、`kite_amove`、`march`、`support_safety`、`sim-t-tvz211` 全过。`cocontrol` 第一次一直等不到游戏位，单独重跑过了。
+- 每个测试都在 3 分钟以内。

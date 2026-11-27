@@ -173,6 +173,49 @@ behaviors:
     notice_cooldown_s: 20.0   # the coach's line at most this often
     army_share: false         # a group under fire comes back together (not in max_fraction)
     skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG, LURKERMPBURROWED]
+  # Steven, 2026-11-26: "当我把一大堆部队 A 过去的时候，能不能让他们保持阵型？" An attack-move far
+  # keeps the fast and the support units with the slow core (copilot/micro/behaviors/march.py).
+  # It acts on the order you just gave (deviation, docs/progress.md): it sets the pace only,
+  # and gives your own attack-move back. !march on|off in game.
+  march:
+    enabled: true
+    priority: 20              # the lowest: any other behavior takes the unit first
+    max_duration_s: 60.0      # a march at most this long
+    min_human_quiet_ms: 0     # your order is what it paces
+    restore: prior            # your attack-move, to your point
+    color: [150, 200, 120]
+    label: AI-march
+    min_units: 6              # an attack-move to fewer units: left alone
+    min_distance: 20.0        # the point at least this far from their center
+    fast_ratio: 1.15          # this much faster than the slowest ground fighters: fast
+    lead: 3.0                 # a fast fighter leads the core's front by this at most
+    support_behind: 2.0       # a support unit keeps this far behind the front
+    slack: 1.0                # this far past its line: held
+    repath: 2.5               # its place moved this far: a new move
+    engage_radius: 12.0       # an enemy that fights this close to a unit of the march: it ends
+    arrive_radius: 6.0        # the front this close to your point: it ends
+    support_types: [MEDIVAC, WARPPRISM, WARPPRISMPHASING, OBSERVER, OBSERVERSIEGEMODE, OVERSEER, OVERSEERSIEGEMODE, RAVEN, OVERLORDTRANSPORT]
+  # Steven, 2026-11-26: "没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？" A support unit
+  # under fire with no job there goes behind the army (support_safety.py). !safety on|off.
+  support_safety:
+    enabled: true
+    priority: 55              # above low_hp_retreat (50) and march (20)
+    max_duration_s: 6.0
+    min_human_quiet_ms: 1000  # one you just ordered (maybe in) is left alone a second
+    restore: keep             # it then follows the army, not back into the fire
+    color: [255, 200, 80]
+    label: AI-safe
+    reach_margin: 1.0         # an enemy's range (air for a flier) + this: in its reach
+    margin: 2.0               # out of every range + this: safe
+    behind: 4.0               # behind the army's center this far (pushed on until safe)
+    hit_window_s: 1.0         # hit this recently: under fire
+    job_hp: 0.5               # a job (heal, warp-in, detection) is left below this health
+    many: 4                   # ... or with this many enemies that can shoot it
+    phase_radius: 6.0         # a phasing prism's job: own units warping in this close
+    fight_radius: 10.0        # a detector's job: a fight of own units this close
+    detect_radius: 11.0       # ... with a hidden enemy this close to it
+    support_types: [MEDIVAC, WARPPRISM, WARPPRISMPHASING, OBSERVER, OBSERVERSIEGEMODE, OVERSEER, OVERSEERSIEGEMODE, RAVEN, OVERLORDTRANSPORT]
+    hidden_types: [BANSHEE, GHOST, WIDOWMINEBURROWED, DARKTEMPLAR, OBSERVER, MOTHERSHIP, LURKERMPBURROWED, ROACHBURROWED, INFESTORBURROWED, SWARMHOSTBURROWEDMP]
   # Steven, 2026-11-22: idle army near a fight joins it with one attack-move (deviation 51).
   # !join on|off in game.
   auto_join:

@@ -34,6 +34,8 @@ BEHAVIOR_WORDS = {
     "join": "auto_join",
     "kite": "kite",
     "unseen": "unseen_fire",
+    "march": "march",
+    "safety": "support_safety",
 }
 ON_OFF = {"on": True, "off": False}
 MACRO_WORDS = {

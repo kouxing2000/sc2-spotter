@@ -63,6 +63,16 @@ CASTS: dict[str, list[tuple[str, str, str, str]]] = {
         ("all", "enemy_life", "enemy life left", "lower"),
     ],
     "protoss_beam": [("all", "energy_left", "oracle energy left", "higher")],
+    # the shared micro behaviors on the same rig (2026-11-26)
+    "march": [
+        ("all", "ahead_s", "s fast/support units ahead", "lower"),
+        ("all", "hellions_lost", "hellions lost (of 4)", "lower"),
+        ("all", "medivac_damage", "medivac damage", "lower"),
+    ],
+    "support_safety": [
+        ("all", "medivac_damage", "medivac damage", "lower"),
+        ("all", "in_reach_s", "s medivacs in reach", "lower"),
+    ],
     "protoss_shade": [
         ("danger", "adepts_lost", "adepts lost (of 3)", "lower"),
         ("danger", "moved", "adepts moved in (cells)", "lower"),

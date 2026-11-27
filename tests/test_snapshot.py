@@ -295,7 +295,10 @@ def test_the_fast_view_is_the_reference_view() -> None:
     for real in (marine, refinery, probe, trapped):
         for own in (True, False):
             assert _fast_view(real, own, facts) == _unit_view(real, own), (real.tag, own)
-    assert facts[48] == ("MARINE", False, False, 5.0, True, 0.0) and facts[20][1:3] == (True, True)
+    assert facts[48] == ("MARINE", False, False, 5.0, True, 0.0, 0.0) and facts[20][1:3] == (
+        True,
+        True,
+    )
     view = _fast_view(probe, True, facts)
     assert view.is_carrying and view.orders[0].target_tag == 2 and view.shield == 20.0
     assert _fast_view(marine, True, facts).buffs == {"STIMPACK"}

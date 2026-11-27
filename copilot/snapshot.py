@@ -95,6 +95,9 @@ class UnitView:
     # Protoss: the full shield (with `shield`, auto_join weighs a fight by health and shields)
     shield_max: float = 0.0
     energy: float = 0.0  # casters (orbital command): the coach's energy_ready
+    # weapon range against air (game data), 0 = cannot shoot air: support_safety (2026-11-26)
+    air_range: float = 0.0
+    cargo: int = 0  # own transports: cargo space taken (support_safety leaves a drop alone)
     addon: str | None = None  # own barracks/factory/starport: "TECHLAB", "REACTOR" or None
     # own units: BuffId names (per race: a chrono-boosted nexus has CHRONOBOOSTENERGYCOST, an
     # injected hatchery QUEENSPAWNLARVATIMER); added with the per-race files (deviation 71)
@@ -428,7 +431,7 @@ def _addon(unit: Unit) -> str | None:
 
 # unit type id -> (type name, is_structure, is_mechanical, ground range or 0): game data, the
 # same for every unit of the type (burnysc2 works them out again for each Unit object)
-TypeFacts = dict[int, tuple[str, bool, bool, float, bool, float]]
+TypeFacts = dict[int, tuple[str, bool, bool, float, bool, float, float]]  # + air range
 FASTER = 1.4  # burnysc2 Unit.movement_speed is at game speed "normal": x 1.4 for "faster"
 
 
@@ -449,9 +452,10 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
             ground,
             bool(unit.can_attack),
             speed,
+            float(unit.air_range) if unit.can_attack_air else 0.0,
         )
         facts[p.unit_type] = fact
-    name, structure, mechanical, ground_range, can_attack, speed = fact
+    name, structure, mechanical, ground_range, can_attack, speed, air_range = fact
     ids = _ids()
     buff_ids = p.buff_ids
     buffed = len(buff_ids) > 0  # most units have none: membership in a proto list is slow
@@ -472,6 +476,8 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         facing=p.facing,
         orders=orders,
         ground_range=ground_range,
+        air_range=air_range,
+        cargo=p.cargo_space_taken if own else 0,
         shield=p.shield,
         build_progress=p.build_progress if structure else 1.0,
         warping=not structure and p.build_progress < 1.0,
@@ -488,6 +494,13 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
         invulnerable=buffed and _invulnerable(buff_ids),
     )
+
+
+def _air_range(unit: Unit) -> float:
+    """The game data's range against air, 0 when it cannot shoot air (tests' stand-in units
+    may not say)."""
+    can = getattr(unit, "can_attack_air", False)
+    return float(getattr(unit, "air_range", 0.0)) if can else 0.0
 
 
 def _unit_view(unit: Unit, own: bool) -> UnitView:
@@ -509,6 +522,8 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         facing=unit.facing,
         orders=orders,
         ground_range=unit.ground_range if unit.can_attack_ground else 0.0,
+        air_range=_air_range(unit),
+        cargo=int(getattr(unit, "cargo_used", 0) or 0) if own else 0,
         shield=unit.shield,
         build_progress=unit.build_progress if unit.is_structure else 1.0,
         warping=not unit.is_structure and unit.build_progress < 1.0,

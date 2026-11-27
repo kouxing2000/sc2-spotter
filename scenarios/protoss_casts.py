@@ -11,7 +11,10 @@ same spot with the same units, so what differs is the cast:
               the ability the behavior sends must be there (`abilities` in the report)
 
 The other micro behaviors are off for the game (auto_join would send the army at the enemy,
-kite would move it), and the other casts' modes too: one behavior measured. Test rig only: it
+kite would move it), and the other casts' modes too: one behavior measured. The shared micro
+behaviors march and support_safety use the same rig (scenarios/march.py, support_safety.py):
+a spec may play another race (`race`) and turn more off (`also_off`); a micro behavior is
+switched on and off, a macro one gets its mode. Test rig only: it
 orders the opponent's units (under debug_control_enemy), never ours (the synthetic human does,
 as the human would).
 """
@@ -89,7 +92,7 @@ class CastRig:
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
         self.center = find_pathable(bot, bot.game_info.map_center)
-        for behavior in OFF_BEHAVIORS:
+        for behavior in (*OFF_BEHAVIORS, *getattr(self.spec, "also_off", ())):
             if behavior in bot.copilot.behaviors:
                 bot.copilot.queue_switch(behavior, False)
         for cast in CASTS:
@@ -125,7 +128,7 @@ class CastRig:
             on, kind = spec.plan[len(self.trials)]
             trial = Trial(index=len(self.trials), on=on, kind=kind, start=t)
             self.trials.append(trial)
-            bot.copilot.switches.set_mode(spec.behavior, "off")  # the trial's from the run
+            self.switch(bot, False)  # the trial's from the run
             self.known = {u.tag for u in bot.all_own_units}
             self.enemy_known = {u.tag for u in bot.all_enemy_units}
             self._baseline = acquires(bot, spec.behavior)
@@ -140,7 +143,7 @@ class CastRig:
         if self.phase == "settle":
             if t - self.since >= SETTLE_S:
                 self.phase, self.since = "run", t
-                bot.copilot.switches.set_mode(spec.behavior, "auto" if trial.on else "off")
+                self.switch(bot, trial.on)
             await spec.act(self, bot, trial, t - self.since if self.phase == "run" else -1.0)
             return
         if self.phase == "run":
@@ -162,8 +165,16 @@ class CastRig:
                 self.phase = "next"
             else:
                 self.finished = True
-                bot.copilot.switches.set_mode(spec.behavior, "auto")
+                self.switch(bot, True)
                 await bot.client.leave()
+
+    def switch(self, bot: CopilotBot, on: bool) -> None:
+        """The behavior under test on or off: its mode (macro) or its switch (micro)."""
+        behavior = self.spec.behavior
+        if bot.copilot.switches.has_mode(behavior):
+            bot.copilot.switches.set_mode(behavior, "auto" if on else "off")
+        else:
+            bot.copilot.queue_switch(behavior, on)
 
     @staticmethod
     def _structure(bot: CopilotBot, tag: int) -> bool:
@@ -211,7 +222,9 @@ def alternating(trials: int, compare: bool, kind: str = "") -> list[tuple[bool, 
 def run_spec(cfg: Config, spec: Spec, per_trial_s: float) -> int:
     rig = CastRig(spec)
     limit = int(30 + (SETTLE_S + spec.duration_s + CLEANUP_S + per_trial_s) * len(spec.plan))
-    return run_scenario(cfg, spec.name, rig, limit)
+    race = getattr(spec, "race", "protoss")
+    game = {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
+    return run_scenario(cfg, spec.name, rig, limit, {"game": game})
 
 
 def life(units: list[Unit]) -> float:
