@@ -38,20 +38,18 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
+from copilot.config import Config
 from copilot.micro.behaviors.auto_deploy import AutoDeploy
 from copilot.micro.behaviors.march import Marcher
-from copilot.runner import run_copilot_game, write_json
-from scenarios.arena import arena
-from scenarios.common import find_pathable, spawn_spot
-from scenarios.protoss_rig import spawn
+from scenarios.common import find_pathable, refusals, spawn, spawn_spot
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import refusals
+from scenarios.trials import ArenaSetup, run_scenario, versus
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
 
     from copilot.bot import CopilotBot
+    from copilot.runner import GameOutcome
 
 TANKS, MARINES, HELLIONS, THORS = 2, 6, 2, 2
 GAP = 26.0  # A -> B (march: min_distance 20)
@@ -326,34 +324,25 @@ def _rides(events: Path) -> int:
 
 def run(cfg: Config, **_: object) -> int:
     scenario = MarchDeployScenario()
-    played = with_overrides(
+    overrides = {
+        **versus("terran"),
+        "macro": {"auto_deploy": {"mode": "auto"}},
+        "behaviors": {b: {"enabled": False} for b in (*OTHERS, "kite", "unseen_fire")},
+        "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
+    }
+
+    def rides(outcome: GameOutcome) -> None:
+        scenario.r.rides = _rides(outcome.run_dir / "events.jsonl")
+
+    limit = int(20 + SIEGE_WAIT_S + 2 * (LIMIT_S + 2) + 10)
+    arena = ArenaSetup(keep_map=True)
+    return run_scenario(
         cfg,
-        {
-            "game": {"race": "terran", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            "macro": {"auto_deploy": {"mode": "auto"}},
-            "behaviors": {b: {"enabled": False} for b in (*OTHERS, "kite", "unseen_fire")},
-            "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
-        },
+        "march_deploy",
+        scenario,
+        limit,
+        overrides,
+        arena=arena,
+        keep=("auto_deploy",),
+        after=rides,
     )
-    outcome = run_copilot_game(
-        played,
-        realtime=False,
-        run_prefix="scenario-march_deploy",
-        scenario=arena(scenario, keep=("auto_deploy",), keep_map=True),
-        game_time_limit=int(20 + SIEGE_WAIT_S + 2 * (LIMIT_S + 2) + 10),
-        random_seed=1,
-    )
-    scenario.r.rides = _rides(outcome.run_dir / "events.jsonl")
-    results = scenario.report(outcome.error)
-    results["wall_s"] = outcome.wall_seconds
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[march_deploy] {results['verdict']}")
-    for key, value in results.items():
-        if key not in ("scenario", "verdict", "trials"):
-            print(f"  {key}: {value}")
-    for trial in results["trials"]:
-        print(f"  trial: {trial}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1

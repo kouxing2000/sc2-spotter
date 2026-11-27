@@ -40,9 +40,17 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.arena import Clearing
-from scenarios.common import find_pathable, player, spawn_spot
+from scenarios.common import (
+    available,
+    find_pathable,
+    plan,
+    player,
+    refusals,
+    set_mode,
+    spawn_spot,
+    weapon_range,
+)
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import available, plan, refusals, set_mode, weapon_range
 from scenarios.zerg_common import ASSISTS_OFF
 
 if TYPE_CHECKING:

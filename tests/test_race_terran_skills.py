@@ -119,6 +119,24 @@ def test_mule_on_the_richest_field_until_a_scan_must_be_kept() -> None:
     assert cloak.find_triggers(mule_snap(orbital(energy=50.0))) == [] and cloak.cloak_seen
 
 
+def test_mule_keeps_the_scan_for_a_cloak_unit_in_any_form() -> None:
+    """cloak_types by unit (copilot/unit_forms.py): an observer in surveillance mode
+    (OBSERVERSIEGEMODE, auto_deploy's form) is an OBSERVER; a burrowed mine is a WIDOWMINE."""
+    assert {"OBSERVERSIEGEMODE", "WIDOWMINEBURROWED", "LURKERMPBURROWED"} <= AutoMule(
+        SETTINGS.auto_mule, TERRAN
+    ).cloak_types
+    only_base = SETTINGS.auto_mule.model_copy(update={"cloak_types": ["OBSERVER"]})
+    for form in ("OBSERVER", "OBSERVERSIEGEMODE"):
+        mule = AutoMule(only_base, TERRAN)
+        seen = unit(800, form, pos=(90.0, 90.0))
+        assert mule.find_triggers(mule_snap(orbital(energy=50.0), enemies=(seen,))) == [], form
+        assert mule.cloak_seen, form
+    other = AutoMule(only_base, TERRAN)  # not a form of an observer: no scan kept
+    marine_seen = unit(800, "MARINE", pos=(90.0, 90.0))
+    assert other.find_triggers(mule_snap(orbital(energy=50.0), enemies=(marine_seen,)))
+    assert not other.cloak_seen
+
+
 def test_mule_goes_to_the_base_short_of_workers_and_not_on_a_poor_field() -> None:
     mule = AutoMule(SETTINGS.auto_mule, TERRAN)
     full = orbital(100, energy=50.0, assigned_harvesters=16)  # saturated; fields 901 1800

@@ -16,7 +16,11 @@ Rule 3: the game's own list of a tank's abilities has SIEGEMODE_SIEGEMODE (388) 
 and UNSIEGE_UNSIEGE (390) when sieged; the sieged tank's weapon range from the game data
 (config reach 13, unverified) is recorded.
 Checks: sieged_first, better (--compare: the tanks keep more life, or more roaches die),
-abilities_listed, no_refusal.
+abilities_listed, no_refusal. Value rows: the tanks' life left, the roaches killed.
+
+A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena with the map
+left shown: a trial's setup spawns the tanks, the settle waits for them (SETTLE_S), the run is
+the fight.
 """
 
 from __future__ import annotations
@@ -28,17 +32,9 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.arena import Clearing
-from scenarios.common import find_pathable, mean, spawn_spot
-from scenarios.protoss_rig import spawn
-from scenarios.terran_rig import (
-    available,
-    plan,
-    refusals,
-    run_scenario,
-    set_mode,
-    weapon_range,
-)
+from scenarios.common import available, mean, refusals, spawn, spawn_spot, weapon_range
+from scenarios.terran_rig import TerranSpec
+from scenarios.trials import ArenaSetup, Trial, TrialRig, alternating, failed, run_trials
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -60,9 +56,7 @@ TANK, SIEGED = UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED
 
 
 @dataclass
-class Trial:
-    index: int
-    on: bool
+class SiegeTrial(Trial):
     tanks: list[int] = field(default_factory=list)
     sieged_at_contact: int | None = None  # tanks sieged when a roach first got within CONTACT
     contact_s: float | None = None
@@ -74,7 +68,6 @@ class Trial:
 
 @dataclass
 class Results:
-    trials: list[Trial] = field(default_factory=list)
     siege_range_data: float | None = None
     mobile_range_data: float | None = None
     siege_listed: bool | None = None
@@ -85,72 +78,60 @@ class Results:
     notes: list[str] = field(default_factory=list)
 
 
-class SiegeScenario:
+class SiegeSpec(TerranSpec):
+    name = "terran_siege"
+    behavior = SKILL
+    trial_type = SiegeTrial
+    arena = ArenaSetup(keep_map=True)  # a sieged tank shoots farther than it sees
+
     def __init__(self, trials: int, compare: bool) -> None:
-        self.plan = plan(trials, compare, MOST)
+        self.plan = alternating(trials, compare, "", MOST)
         self.r = Results()
-        self.phase = "start"
-        self.since = 0.0
-        self.finished = False
-        self.center: Point2 | None = None
         self.roach_spot: Point2 | None = None
         self.roach_tags: set[int] = set()
         self.dead: set[int] = set()
         self.base_sieges = 0
-        self.arena = Clearing(keep_map=True)
+        self.mine: list[Unit] = []
+        self.roaches_seen = True  # a roach of the trial was in this step's observation
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        await bot.client.debug_control_enemy()
-        # no bases, no workers; the map stays shown (scenarios/arena.py)
-        await self.arena.start(bot)
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.roach_spot = spawn_spot(bot, self.center, ROACH_GAP)
+    def game_limit_s(self) -> int:
+        return int(20 + (FIGHT_S + 4) * len(self.plan) + 30)
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        assert rig.center is not None
+        self.roach_spot = spawn_spot(bot, rig.center, ROACH_GAP)
         self.r.siege_range_data = weapon_range(bot, SIEGED)
         self.r.mobile_range_data = weapon_range(bot, TANK)
 
-    def tanks(self, bot: CopilotBot, tags: list[int]) -> list[Unit]:
-        return [u for u in bot.units if u.tag in tags]
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        return bot.time > 1.0
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        assert self.center is not None and self.roach_spot is not None
+    def observe(self, rig: TrialRig, bot: CopilotBot) -> None:
         self.dead |= set(bot.state.dead_units)
-        if self.phase == "start":
-            if await self.arena.step(bot, self.center) and t > 1.0:
-                self.phase, self.since = "next", t
-            return
-        if self.phase == "next":
-            index = len(self.r.trials)
-            if index == len(self.plan):
-                await self._end(bot)
-                return
-            on = self.plan[index]
-            set_mode(bot, SKILL, on)
-            self.r.trials.append(Trial(index, on))
-            await spawn(bot, TANK, self.center, TANKS)
-            self.phase, self.since = "settle", t
-            return
-        if self.phase in ("settle", "fight"):
-            await self._fight_step(bot, t)
 
-    async def _fight_step(self, bot: CopilotBot, t: float) -> None:
-        assert self.center is not None and self.roach_spot is not None
-        trial = self.r.trials[-1]
-        if self.phase == "settle":
-            tanks = [u for u in bot.units if u.type_id in (TANK, SIEGED)]
-            if len(tanks) >= TANKS and t - self.since > SETTLE_S:
-                trial.tanks = [u.tag for u in tanks]
-                if self.r.siege_listed is None:
-                    abilities = await available(bot, trial.tanks[:1])
-                    self.r.siege_listed = SIEGE in abilities.get(trial.tanks[0], [])
-                await spawn(bot, UnitTypeId.ROACH, self.roach_spot, ROACHES, own=False)
-                self.roach_tags = set()
-                self.base_sieges = self._sieges(bot)
-                self.phase, self.since = "fight", t
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert rig.center is not None
+        await spawn(bot, TANK, rig.center, TANKS)
+
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        tanks = [u for u in bot.units if u.type_id in (TANK, SIEGED)]
+        return len(tanks) >= TANKS and t - rig.since > SETTLE_S
+
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, SiegeTrial) and self.roach_spot is not None
+        trial.tanks = [u.tag for u in bot.units if u.type_id in (TANK, SIEGED)]
+        if self.r.siege_listed is None:
+            abilities = await available(bot, trial.tanks[:1])
+            self.r.siege_listed = SIEGE in abilities.get(trial.tanks[0], [])
+        await spawn(bot, UnitTypeId.ROACH, self.roach_spot, ROACHES, own=False)
+        self.roach_tags = set()
+        self.base_sieges = self._sieges(bot)
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        if t < 0:
             return
-        tanks = self.tanks(bot, trial.tanks)
+        assert isinstance(trial, SiegeTrial)
+        tanks = [u for u in bot.units if u.tag in trial.tanks]
         roaches = bot.enemy_units(UnitTypeId.ROACH)
         self.roach_tags |= {r.tag for r in roaches}
         for r in roaches:
@@ -160,37 +141,46 @@ class SiegeScenario:
             gap = min(r.distance_to(k) - r.radius - k.radius for r in roaches for k in tanks)
             if gap <= CONTACT:
                 trial.sieged_at_contact = sum(1 for k in tanks if k.type_id == SIEGED)
-                trial.contact_s = round(t - self.since, 2)
+                trial.contact_s = round(t, 2)
         if self.r.unsiege_listed is None:
             sieged = [k.tag for k in tanks if k.type_id == SIEGED]
             if sieged:
                 abilities = await available(bot, sieged[:1])
                 self.r.unsiege_listed = UNSIEGE in abilities.get(sieged[0], [])
-        if not tanks or (self.roach_tags and not roaches) or t - self.since > FIGHT_S:
-            trial.roaches_killed = len(self.roach_tags & self.dead)
-            trial.tanks_alive = len(tanks)
-            trial.tank_life = round(sum(k.health for k in tanks), 1)
-            trial.sieges = self._sieges(bot) - self.base_sieges
-            await self._cleanup(bot)
-            self.phase, self.since = "next", t
+        self.mine, self.roaches_seen = tanks, bool(roaches)
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return not self.mine or bool(self.roach_tags and not self.roaches_seen) or t > FIGHT_S
+
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, SiegeTrial)
+        tanks = self.mine
+        trial.roaches_killed = len(self.roach_tags & self.dead)
+        trial.tanks_alive = len(tanks)
+        trial.tank_life = round(sum(k.health for k in tanks), 1)
+        trial.sieges = self._sieges(bot) - self.base_sieges
+        return {
+            "roaches_killed": float(trial.roaches_killed),
+            "tank_life": trial.tank_life,
+            "tanks_alive": float(trial.tanks_alive),
+        }
 
     def _sieges(self, bot: CopilotBot) -> int:
         stats = getattr(bot.copilot.behaviors[SKILL], "stats", {})
         return int(stats.get("deploys", 0)) + int(stats.get("engaged", 0))
 
-    async def _cleanup(self, bot: CopilotBot) -> None:
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         tags = [u.tag for u in bot.units if u.type_id in (TANK, SIEGED)]
         tags += [u.tag for u in bot.enemy_units]
         if tags:
             await bot.client.debug_kill_unit(tags)
 
-    async def _end(self, bot: CopilotBot) -> None:
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         behavior = bot.copilot.behaviors[SKILL]
         r.stats = dict(getattr(behavior, "stats", {}))
         r.refusals = refusals(bot, SKILL)
-        on = [x for x in r.trials if x.on]
-        off = [x for x in r.trials if not x.on]
+        on, off = self.trials(rig, True), self.trials(rig, False)
         r.checks = {
             "sieged_first": bool(on) and all((x.sieged_at_contact or 0) >= 1 for x in on),
             "abilities_listed": bool(r.siege_listed) and bool(r.unsiege_listed),
@@ -198,50 +188,55 @@ class SiegeScenario:
         }
         if off:
             r.checks["no_siege_off"] = all(x.sieges == 0 for x in off)
-            life = self.life_gain()
-            r.checks["better"] = (life is not None and life > 0) or (self.gain() or 0) > 0
-        bot.telemetry.emit("terran_siege_results", **asdict(r))
-        self.finished = True
-        await bot.client.leave()
+            life = self.life_gain(rig)
+            r.checks["better"] = (life is not None and life > 0) or (self.gain(rig) or 0) > 0
+        trials = [asdict(t) for t in rig.trials]
+        bot.telemetry.emit("terran_siege_results", **asdict(r), trials=trials)
 
-    def killed(self, on: bool) -> float | None:
-        return mean([x.roaches_killed for x in self.r.trials if x.on == on])
+    @staticmethod
+    def trials(rig: TrialRig, on: bool) -> list[SiegeTrial]:
+        return [t for t in rig.of(on) if isinstance(t, SiegeTrial)]
 
-    def life(self, on: bool) -> float | None:
-        values = [x.tank_life for x in self.r.trials if x.on == on and x.tank_life is not None]
+    def killed(self, rig: TrialRig, on: bool) -> float | None:
+        return mean([x.roaches_killed for x in self.trials(rig, on)])
+
+    def life(self, rig: TrialRig, on: bool) -> float | None:
+        values = [x.tank_life for x in self.trials(rig, on) if x.tank_life is not None]
         return round(sum(values) / len(values), 1) if values else None
 
-    def life_gain(self) -> float | None:
-        a, b = self.life(True), self.life(False)
+    def life_gain(self, rig: TrialRig) -> float | None:
+        a, b = self.life(rig, True), self.life(rig, False)
         return None if a is None or b is None else round(a - b, 1)
 
-    def gain(self) -> float | None:
-        a, b = self.killed(True), self.killed(False)
+    def gain(self, rig: TrialRig) -> float | None:
+        a, b = self.killed(rig, True), self.killed(rig, False)
         return None if a is None or b is None else round(a - b, 2)
 
-    def report(self, error: str | None) -> dict[str, Any]:
-        checks = {**self.r.checks, "finished": self.finished, "no_error": error is None}
-        verdict = "PASS" if all(checks.values()) else "FAIL"
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.r.checks)
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
         return {
-            "scenario": "terran_siege",
-            "verdict": verdict,
-            "roaches_killed_on": self.killed(True),
-            "roaches_killed_off": self.killed(False),
-            "gain": self.gain(),  # roaches more killed a fight
-            "tank_life_on": self.life(True),
-            "tank_life_off": self.life(False),
-            "life_gain": self.life_gain(),  # tank life the siege saves a fight
-            "tanks_alive_on": mean([x.tanks_alive or 0 for x in self.r.trials if x.on]),
-            "tanks_alive_off": mean([x.tanks_alive or 0 for x in self.r.trials if not x.on]),
+            "roaches_killed_on": self.killed(rig, True),
+            "roaches_killed_off": self.killed(rig, False),
+            "gain": self.gain(rig),  # roaches more killed a fight
+            "tank_life_on": self.life(rig, True),
+            "tank_life_off": self.life(rig, False),
+            "life_gain": self.life_gain(rig),  # tank life the siege saves a fight
+            "tanks_alive_on": mean([x.tanks_alive or 0 for x in self.trials(rig, True)]),
+            "tanks_alive_off": mean([x.tanks_alive or 0 for x in self.trials(rig, False)]),
             "tanks": TANKS,
             "roaches": ROACHES,
             **asdict(self.r),
-            "checks": checks,
-            "game_error": error,
         }
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        fight = f"{TANKS} idle tanks, {ROACHES} roaches attack"
+        return [
+            rig.row(f"tank life left ({fight})", "tank_life", "higher"),
+            rig.row(f"roaches killed of {ROACHES} ({fight})", "roaches_killed", "higher"),
+        ]
 
 
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    scenario = SiegeScenario(trials, compare)
-    limit = int(20 + (FIGHT_S + 4) * len(scenario.plan) + 30)
-    return run_scenario(cfg, "terran_siege", scenario, SKILL, game_limit_s=limit)
+    return run_trials(cfg, SiegeSpec(trials, compare))

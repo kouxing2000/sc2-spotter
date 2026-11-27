@@ -104,7 +104,9 @@ auto_mule:
   pending_s: 1.0             # just cast, before the energy drops
   scan_reserve: 50.0         # kept for a scan once it may be needed
   reserve_after_s: 330.0     # ... from 5:30 on, or once the enemy showed cloak (cloak_types)
-  cloak_types: [DARKTEMPLAR, BANSHEE, LURKERMP, LURKERMPBURROWED, LURKERMPEGG, WIDOWMINE, WIDOWMINEBURROWED, GHOST, OBSERVER, OBSERVERSIEGEMODE]
+  # each in every form (copilot/unit_forms.py): LURKERMP a burrowed lurker too, WIDOWMINE a
+  # burrowed mine, OBSERVER one in surveillance mode; a form's name (WIDOWMINEBURROWED) itself only
+  cloak_types: [DARKTEMPLAR, BANSHEE, LURKERMP, LURKERMPEGG, WIDOWMINE, GHOST, OBSERVER]
   min_field_minerals: 400    # never on a field this low (a MULE mines about 225, unverified)
 
 # Scanner sweep against cloak and unseen fire (deviation 181). With unseen_fire: once the scan

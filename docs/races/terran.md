@@ -8,7 +8,7 @@
 - `copilot/races/terran_mule.py`、`terran_scan.py`、`terran_stim.py`：矿骡、扫描、兴奋剂（偏差 182–182）。
 - `config/races/terran.yaml`、`terran.zh.yaml`：可调的设置、语音用词。
 - `builds/terran/`：人族的开局。
-- 人族场景：`scenarios/terran_rig.py`（共用部分）、`terran_mule.py`、`terran_scan.py`、`terran_stim.py`、`terran_siege.py`、`terran_deploy.py`。
+- 人族场景：`terran_mule.py`、`terran_scan.py`、`terran_stim.py`、`terran_siege.py`、`terran_deploy.py`，都是 `scenarios/trials.py` 的 spec（开关交替的试验框架，2026-11-26 代码审查第一批）；`scenarios/terran_rig.py` 只剩人族自己的设置（`TerranSpec`）和 `natural()`，共用的小工具在 `scenarios/common.py`。
 - 测试：`tests/test_race_terran.py`、`test_race_terran_skills.py`、`test_auto_deploy.py`。
 - 共用的 `copilot/micro/behaviors/auto_deploy.py`（三个种族都用）也是人族会话写的；它的单位表在 `config/default.yaml` 的 `macro.auto_deploy.units`，虫族、神族往里加自己的行。
 
