@@ -43,6 +43,7 @@ MACRO_WORDS = {
     "scv": "auto_worker",
     "gas": "auto_gas",
     "cancel": "auto_cancel",
+    "deploy": "auto_deploy",  # !deploy off|remind|auto (deviation 183)
 }
 MODES = ("off", "remind", "auto")
 MARK_WORDS = ("bug", "mark")

@@ -41,7 +41,7 @@ SHORT_NAMES = {
     "auto_mule": "mule",
     "auto_scan": "scan",
     "auto_stim": "stim",
-    "auto_siege": "siege",
+    "auto_deploy": "deploy",  # shared (deviation 183)
 }
 STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")

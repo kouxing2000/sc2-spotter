@@ -29,7 +29,9 @@ from copilot.races import RaceNotSupported, get_race, non_army_types, settings_m
 from copilot.snapshot import OrderView
 
 CFG = config()
-TERRAN_SKILLS = ("auto_mule", "auto_scan", "auto_stim", "auto_siege")  # config/races/terran.zh.yaml
+TERRAN_SKILLS = ("auto_mule", "auto_scan", "auto_stim")  # config/races/terran.zh.yaml
+# its lines: the skills' and its own words for the shared auto_deploy's
+TERRAN_LINES = ("mule_ready", "scan_needed", "stim_now", "deploy_now", "undeploy_now")
 SUPPORTED = supported()  # the real races with a PROFILE: the contract checks run on them
 REPO = Path(__file__).resolve().parents[1]
 
@@ -144,8 +146,10 @@ def test_micro_only_runs_any_race(race: str) -> None:
     for _ in range(5):
         game.tick()
     assert game.copilot.race is None and game.speaker.lines == []
-    assert not [b for b in game.copilot.behaviors.values() if isinstance(b, MacroBase)]
-    assert set(game.copilot.switches.modes()) == set()
+    # only auto_deploy, micro with a mode (deviation 183); none for random (no RaceProfile)
+    macro = {b.id for b in game.copilot.behaviors.values() if isinstance(b, MacroBase)}
+    assert macro == (set() if race == "random" else {"auto_deploy"})
+    assert set(game.copilot.switches.modes()) == {(m, "auto") for m in macro}
 
 
 # ---------------------------------------------------------------- the config files
@@ -203,7 +207,7 @@ def test_race_voice_words_are_merged_onto_the_shared_lines() -> None:
     assert terran.names == {**shared.names, **{k: terran.names[k] for k in TERRAN_SKILLS}}
     assert terran.reminders == {
         **shared.reminders,
-        **{k: terran.reminders[k] for k in ("mule_ready", "scan_needed", "stim_now", "siege_now")},
+        **{k: terran.reminders[k] for k in TERRAN_LINES},
     }
 
 
@@ -222,11 +226,12 @@ def test_a_race_without_a_behavior_says_so(monkeypatch: pytest.MonkeyPatch) -> N
     )
     monkeypatch.setattr(pipeline, "get_race", lambda name: no_repair)
     game = Game()
-    # and the shared auto_gas (every race with gas buildings) and auto_cancel (every race)
+    # and the shared auto_gas (every race with gas buildings), auto_cancel and auto_deploy
     assert dict(game.copilot.switches.modes()) == {
         "idle_worker": "auto",
         "auto_gas": "auto",
         "auto_cancel": "auto",
+        "auto_deploy": "auto",
     }
     game.chat = ["!repair auto"]
     game.tick()

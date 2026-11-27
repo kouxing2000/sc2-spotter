@@ -1,5 +1,5 @@
 """Shared parts of the Terran skill scenarios (terran_mule, terran_scan, terran_stim,
-terran_siege; 2026-11-26): an orbital at the natural, the game's own list of a unit's
+terran_siege, terran_deploy; 2026-11-26): an orbital at the natural, the game's own list of a unit's
 abilities (rule 3: query_available_abilities), numbers from the game data, the on/off plan of
 --compare, and the run / report wrapper. Test rig only: it orders the opponent's units (under
 debug_control_enemy), never ours (the synthetic human does, as the human would).
@@ -24,7 +24,9 @@ if TYPE_CHECKING:
 ENERGY, LIFE = 1, 2  # debug_set_unit_value
 # Everything but the skill under test is off, so on and off trials differ in that alone
 QUIET = {"auto_supply", "auto_worker", "auto_gas", "auto_repair"}
-SKILLS = ("auto_mule", "auto_scan", "auto_stim", "auto_siege")
+SKILLS = ("auto_mule", "auto_scan", "auto_stim")
+# the shared auto_deploy (macro.auto_deploy): tanks and mines (deviation 183)
+DEPLOY = "auto_deploy"
 
 
 def plan(trials: int, compare: bool, most: int) -> list[bool]:
@@ -102,11 +104,14 @@ def run_scenario(
     overrides: dict[str, Any] | None = None,
 ) -> int:
     """One game, Terran vs a VeryEasy Zerg on Simple64 without realtime; prints the report.
-    The other Terran skills and QUIET are off; `skill` starts on auto (the rig flips it)."""
+    The other Terran skills, auto_deploy and QUIET are off; `skill` starts on auto (the rig
+    flips it)."""
     races = {s: {"mode": "auto" if s == skill else "off"} for s in SKILLS}
+    macro = {m: {"mode": "off"} for m in QUIET}
+    macro[DEPLOY] = {"mode": "auto" if skill == DEPLOY else "off"}
     changes: dict[str, Any] = {
         "game": {"race": "terran", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-        "macro": {m: {"mode": "off"} for m in QUIET},
+        "macro": macro,
         "races": {"terran": races},
     }
     if overrides:

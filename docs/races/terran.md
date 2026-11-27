@@ -1,0 +1,78 @@
+# 人族（terran）
+
+人族会话的记录：做了什么、和设计的偏差、测试结果、Steven 打人族时要看什么。人族会话 2026-11-26 开张（Steven："你可以再起一个人族的sub agent"）。以前人族由 Phase 1 和开局窗口会话顺手做，第一批自动技能（矿骡、扫描、兴奋剂、坦克）是开局窗口会话在 `claude/kind-davinci-36825a` 上做的（6dfb2e6、dbb578f），人族会话接过来了。偏差用 `docs/progress.md` 的统一编号，人族的是 178–183。
+
+## 人族会话的文件
+
+- `copilot/races/terran.py`：人族的 `PROFILE`、`SETTINGS`（`TerranConfig`）、`macro`（人族的运营行为和技能）。
+- `copilot/races/terran_mule.py`、`terran_scan.py`、`terran_stim.py`：矿骡、扫描、兴奋剂（偏差 178–180）。
+- `config/races/terran.yaml`、`terran.zh.yaml`：可调的设置、语音用词。
+- `builds/terran/`：人族的开局。
+- 人族场景：`scenarios/terran_rig.py`（共用部分）、`terran_mule.py`、`terran_scan.py`、`terran_stim.py`、`terran_siege.py`、`terran_deploy.py`。
+- 测试：`tests/test_race_terran.py`、`test_race_terran_skills.py`、`test_auto_deploy.py`。
+- 共用的 `copilot/micro/behaviors/auto_deploy.py`（三个种族都用）也是人族会话写的；它的单位表在 `config/default.yaml` 的 `macro.auto_deploy.units`，虫族、神族往里加自己的行。
+
+## 自动技能（都是 off / remind / auto，默认 auto）
+
+| 技能 | 文件 | 做什么 | 开关 | 标签、颜色 |
+| --- | --- | --- | --- | --- |
+| auto_mule | `terran_mule.py` | 轨道 50 能量扔矿骡，挑缺农民、剩矿多的基地的富矿；露过隐形或 5:30 以后留一次扫描（偏差 178） | `!mule` | `AI-mule`，[255, 190, 90] |
+| auto_scan | `terran_scan.py` | 被看不见的隐形、钻地敌人打，或看得见的东西解释不了的伤害，就扫（偏差 179） | `!scan` | `AI-scan`，[120, 200, 255] |
+| auto_stim | `terran_stim.py` | 3 个以上陆战队、掠夺者交战时同一步打针，打不过不打（偏差 180） | `!stim` | `AI-stim`，[255, 80, 80] |
+| auto_deploy（共用） | `copilot/micro/behaviors/auto_deploy.py` | 坦克、寡妇雷停下就架起、埋下；你 A 远了先收起再走，到了按兵种的位置再放；路上敌人进射程就地放（偏差 183，下一节） | `!deploy`（`!siege`、`!tank` 同） | `AI-deploy`，[200, 160, 255] |
+
+第一批的 auto_siege（偏差 181）合进了 auto_deploy，不再有两份。
+
+## 自动收放 auto_deploy（偏差 183）
+
+Steven 2026-11-26 的原话：
+
+- “关于技能自动释放，我在想，有些兵种（比如寡妇雷和坦克），默认都让它们埋地或者架起。但是如果我让它们往一个地方 A，系统能自动帮我把它们收起来、移动，然后再重新放下去吗？我不想每次都手动收放”
+- “其他有些类似的兵种也都可以照做”
+- “当然要根据兵种的不同情况，选择不同的埋设位置。比如说，寡妇雷稍微靠前埋一点，坦克可能往后架一点。”
+
+**单位表**（`config/default.yaml` 的 `macro.auto_deploy.units`；能力名在 burnysc2 7.3.0 和 `data/stableid-98745.json` 里查过，场景里又问了游戏）
+
+| 移动形态 | 部署形态 | 部署 / 收起 | 位置规则 | offset | spacing | reach（部署后射程） | 路上部署 | too_close | 对空 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SIEGETANK | SIEGETANKSIEGED | SIEGEMODE_SIEGEMODE 388 / UNSIEGE_UNSIEGE 390 | `behind` | 3.5 | 2.5 | 13（游戏数据 13.0） | 13 + 2 | 4 | 否 |
+| WIDOWMINE | WIDOWMINEBURROWED | BURROWDOWN_WIDOWMINE 2095 / BURROWUP_WIDOWMINE 2097 | `ahead` | 4.0 | 3.0 | 5（待核实） | 5 + 3 | 0 | 是 |
+
+位置规则：`ahead`（军队前沿再往前 offset）、`behind`（军队后沿再往后 offset）、`with_army`（沿行进方向不动，只横着拉开）、`here`（停在哪就在哪放）。“军队”是你那条命令里不在表里的地面单位（生化部队），方向朝 15 格内最近的敌人，没有就是你命令的方向。同一种单位横着拉开 spacing，按它们站的左右顺序排，最多调 `max_adjust`（6）格。
+
+**其余默认值**：`settle_s` 2（停下没命令这么久就部署）、`arrive_s` 1（你给一群单位的命令带到的地方，军队也停了）、`far` 3（你的命令目标超过这么远才收起）、`order_wait_s` 6、`respect_s` 10（你自己收放的不改回去）、`resume_quiet_s` 5、`quiet_margin` 2、`spot_tolerance` 1、`enemy_radius` 15、`march_s` 60、`pending_s` 1；优先级 38（比所有微操低）。
+
+**规则**（按顺序，详见文件头的说明）
+
+1. **你的命令**：你给架着、埋着的单位下 A、移动、右键、巡逻，目标（点或单位）超过 `far`：先收起，收好以后把你的命令原样再发一次，目的地不变。点射射程内的敌人不算（不收）。游戏对架着的坦克的移动不回声，所以你下命令时选中着的部署单位也算你命令了（`is_selected`）。
+2. **路上**：在 A（攻击）、停着或原地不动的单位，敌人进了 reach + engage_margin、又不在 too_close 以内：就地部署。你的命令刚让它出发、还没走出 `far` 时不部署（免得刚收起又架上）。它原来去的地方远，敌人离开 `resume_quiet_s` 后收起，接着去。普通移动（右键）不在路上部署（`on_move` 默认关）：你在摆位置。
+3. **停下来**：没有命令（或 hold、stop）`settle_s`，或者你给一群单位的命令到了、军队也停了 `arrive_s`：部署。后一种先走到它的位置（上面的规则），再部署。你只命令它一个：你在摆它，停在哪放在哪。
+4. **你自己收放**：你按了它的部署、收起（准确的和通用的能力编号都算）：`respect_s` 内不自动做什么，直到你给它下一个命令。
+
+**和平时的规矩相反的地方（守则 9）**：平时“你刚命令过的单位副驾不碰”（`min_human_quiet_ms`，组命令 `keep_through_group_order`）。这个行为正因为你刚下的命令才动手，所以守住一条：只部署、收起、走最后几格，从不换目的地。执行你的命令的那两步（收起、再发你的命令）不管静默期；平时的部署照常要 2 秒静默。
+
+**接口：别的种族怎么加**
+
+在 `config/default.yaml` 的 `macro.auto_deploy.units` 加一行（不用写代码）：
+
+```yaml
+      LURKERMP:                       # 虫族会话：潜伏者
+        deployed: LURKERMPBURROWED
+        deploy: BURROWDOWN_LURKER
+        undeploy: BURROWUP_LURKER
+        place: ahead                  # 或 with_army
+        offset: 2.0
+        spacing: 2.0
+        reach: 8.0                    # 待核实；场景里读游戏数据
+        engage_margin: 2.0
+```
+
+- 名字先在 burnysc2 和 `data/stableid-98745.json` 查（守则 3），加载时 `DeployUnitConfig` 会查一遍；场景里再问游戏单位能用哪些能力。
+- 部署要指定一个点的（脊针爬虫、孢子爬虫扎根要点在菌毯上；解放者的圈）：`at_spot: true`，部署命令带上它的位置，不先走过去。脊针、孢子的“位置要在菌毯上”这一条代码里没有，虫族会话要自己加（可以在表里加个规则值，或者 `place: here`）。
+- 观察者（`OBSERVER` → `OBSERVERSIEGEMODE`，`MORPH_SURVEILLANCEMODE` / `MORPH_OBSERVERMODE`）是飞的：不在“军队”里，自己可以 `with_army` 或 `here`；Phase 1 加。
+- 对某个种族改默认值：`config/races/<race>.yaml` 的 `macro: { auto_deploy: { ... } }`。
+- 加完在 `tests/test_auto_deploy.py` 里加一条，和一个场景（可以照 `scenarios/terran_deploy.py`）。
+
+## 测试结果
+
+（见下面“场景”一节，和 `docs/progress.md` 的“自动收放”一节。）

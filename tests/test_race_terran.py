@@ -44,8 +44,8 @@ def test_the_facts_moved_from_the_config() -> None:
         "mule": "auto_mule",
         "scan": "auto_scan",
         "stim": "auto_stim",
-        "siege": "auto_siege",
-        "tank": "auto_siege",
+        "siege": "auto_deploy",  # the shared auto_deploy took over auto_siege (183)
+        "tank": "auto_deploy",
     }
 
 
@@ -60,9 +60,9 @@ def test_terran_macro_behaviors() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
+        ("auto_deploy", "auto"),  # shared (copilot/micro/behaviors/auto_deploy.py)
         # Terran's skills (copilot/races/terran_*.py), highest priority first
         ("auto_stim", "auto"),
-        ("auto_siege", "auto"),
         ("auto_scan", "auto"),
         ("auto_mule", "auto"),
     ]

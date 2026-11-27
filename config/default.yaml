@@ -390,6 +390,60 @@ macro:
     human_hold_s: 5.0          # one you commanded within this is yours
     cocoons: true              # baneling and ravager cocoons too (their unit comes back)
     remind_cooldown_s: 8.0     # remind: "快取消！"
+  # Steven, 2026-11-26 ("寡妇雷和坦克，默认都让它们埋地或者架起……我让它们往一个地方 A，系统能
+  # 自动帮我把它们收起来、移动，然后再重新放下去"; deviation 183): every race. A unit in `units`
+  # deploys once it stopped settle_s; your order to a point more than `far` away undeploys it and
+  # is given again; where it gets to it deploys, each kind at its `place` (ahead: before the
+  # army's front, behind: behind its rear, with_army: where it stands, here: no walk), at most
+  # max_adjust away. On the way an enemy within reach + engage_margin: it deploys there, and goes
+  # on resume_quiet_s after the last enemy left. You deploy or undeploy one yourself: it is yours
+  # for respect_s. Only deploy, undeploy and the last cells: never another destination.
+  # copilot/micro/behaviors/auto_deploy.py has the rules. !deploy off|remind|auto
+  auto_deploy:
+    mode: auto
+    priority: 38               # below every micro behavior (auto_join 40): their units are theirs
+    max_duration_s: 0.5        # each command one step (a cast lease: in no cap)
+    min_human_quiet_ms: 2000   # a unit you just ordered by itself is not deployed (your order is carried out)
+    restore: keep
+    color: [200, 160, 255]
+    label: AI-deploy
+    remind_cooldown_s: 15.0
+    settle_s: 2.0              # stopped, no order this long: deploy ("停下来一阵子")
+    arrive_s: 1.0              # ... where your order to a group took it: this long
+    far: 3.0                   # your order to a point or unit farther: undeploy, then your order
+    order_wait_s: 6.0          # your order is carried out within this (an unsiege takes ~2.7 s, unverified)
+    respect_s: 10.0            # you deployed or undeployed it yourself: nothing automatic this long
+    resume_quiet_s: 5.0        # deployed on the way: no enemy within reach + quiet_margin this long, go on
+    quiet_margin: 2.0
+    max_adjust: 6.0            # its place at most this far from where it stopped ("只调最后那几格")
+    spot_tolerance: 1.0        # this close to its place: deploy where it stands
+    enemy_radius: 15.0         # visible enemies this close to the group: the place faces them
+    march_s: 60.0              # your order to a group: its places are used this long (then: where it stops)
+    pending_s: 1.0             # no second command before the first shows
+    # mobile UnitTypeId -> its deployed form, the two abilities (rule 3: burnysc2 7.3.0 and
+    # data/stableid-98745.json, the game's own list in scenario terran_deploy) and its place.
+    # Zerg (lurker, spine and spore crawlers) and Protoss (observer) add their rows here.
+    units:
+      SIEGETANK:
+        deployed: SIEGETANKSIEGED
+        deploy: SIEGEMODE_SIEGEMODE    # 388
+        undeploy: UNSIEGE_UNSIEGE      # 390
+        place: behind          # "坦克可能往后架一点"
+        offset: 3.5            # behind the rear of the army it goes with
+        spacing: 2.5           # side by side, not in a heap
+        reach: 13.0            # the sieged range (game data 13.0, scenario terran_siege)
+        engage_margin: 2.0     # on the way: an enemy ground unit within 13 + 2
+        too_close: 4.0         # ... but not one at its side (the mobile tank fights it better)
+      WIDOWMINE:
+        deployed: WIDOWMINEBURROWED
+        deploy: BURROWDOWN_WIDOWMINE   # 2095
+        undeploy: BURROWUP_WIDOWMINE   # 2097
+        place: ahead           # "寡妇雷稍微靠前埋一点"
+        offset: 4.0            # before the front of the army it goes with
+        spacing: 3.0           # apart more than its splash (1.75, unverified): one found is one lost
+        reach: 5.0             # its Sentinel Missile (unverified)
+        engage_margin: 3.0
+        air: true              # it shoots air too
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the

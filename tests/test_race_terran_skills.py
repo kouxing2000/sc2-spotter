@@ -1,4 +1,5 @@
-"""Terran's first skills (Steven, 2026-11-26): auto_mule, auto_scan, auto_stim, auto_siege
+"""Terran's first skills (Steven, 2026-11-26): auto_mule, auto_scan, auto_stim (auto_siege went
+into the shared auto_deploy: tests/test_auto_deploy.py)
 (copilot/races/terran_*.py) and the cast lease they use (copilot/lease/manager.py, deviation
 180). No SC2: snapshots by hand, the pipeline through tests/fakes.Game."""
 
@@ -8,7 +9,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
-from fakes import FakeSink, FakeSwitches, Game, config, marine, observed, order, snapshot, unit
+from fakes import FakeSink, FakeSwitches, Game, config, marine, order, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.messages import load_messages
@@ -17,7 +18,6 @@ from copilot.lease.ledger import CommandLedger
 from copilot.lease.manager import LeaseManager
 from copilot.lease.models import (
     ATTACK_ATTACK,
-    MOVE_MOVE,
     Command,
     EndReason,
     IssuedCommand,
@@ -31,7 +31,6 @@ from copilot.races import get_race
 from copilot.races.terran import TerranConfig
 from copilot.races.terran_mule import CALLDOWN_MULE, AutoMule
 from copilot.races.terran_scan import SCAN, AutoScan
-from copilot.races.terran_siege import SIEGE, SIEGED, TANK, UNSIEGE, AutoSiege
 from copilot.races.terran_stim import AutoStim
 from copilot.snapshot import Point, Snapshot, UnitView
 
@@ -43,7 +42,7 @@ SETTINGS: TerranConfig = _TERRAN_SETTINGS
 MSG = load_messages(race="terran")
 STIM_MARINE = AbilityId.EFFECT_STIM_MARINE.value
 STIM_MARAUDER = AbilityId.EFFECT_STIM_MARAUDER.value
-SKILLS = ("auto_mule", "auto_scan", "auto_stim", "auto_siege")
+SKILLS = ("auto_mule", "auto_scan", "auto_stim")
 
 
 def orbital(tag: int = 100, energy: float = 50.0, pos: Point = (50.0, 50.0), **kw: Any) -> UnitView:
@@ -76,15 +75,14 @@ def test_the_skills_are_built_configured_named_and_switchable() -> None:
         assert section.mode == "auto" and section.restore == "keep" and section.label.isascii()
         assert MSG.names[skill] and SHORT_NAMES[skill].isascii()
     assert built["auto_mule"].priority < built["auto_worker"].priority < built["auto_scan"].priority
-    assert built["auto_siege"].priority < built["auto_join"].priority  # never takes a micro lease
     assert built["kite"].priority < built["auto_stim"].priority < built["unseen_fire"].priority
-    for key in ("mule_ready", "scan_needed", "stim_now", "siege_now"):
+    for key in ("mule_ready", "scan_needed", "stim_now"):
         assert MSG.reminder(key)
     game = Game()
-    game.chat = ["!stim remind", "!siege off", "!mule remind", "!scan off"]
+    game.chat = ["!stim remind", "!mule remind", "!scan off"]
     game.tick()
     modes = dict(game.copilot.switches.modes())
-    assert [modes[s] for s in SKILLS] == ["remind", "off", "remind", "off"]
+    assert [modes[s] for s in SKILLS] == ["remind", "off", "remind"]
 
 
 # ---------------------------------------------------------------- auto_mule
@@ -412,7 +410,7 @@ def test_casts_are_in_no_cap_and_leave_no_cooldown() -> None:
     assert all(m.state(u.tag, 104) is TagState.FREE for u in units)
     assert m.try_acquire(cast_req(1), later, FakeSwitches()).accepted
     assert not m.try_acquire(
-        replace(cast_req(1), behavior="auto_siege"), later, FakeSwitches()
+        replace(cast_req(1), behavior="auto_deploy"), later, FakeSwitches()
     ).accepted
 
 
@@ -435,106 +433,6 @@ def test_a_cast_and_the_lease_below_end_together() -> None:
             later = replace(s, loop=130, step=20)
             m.tick(later, {"effect_dodge": Done("effect_dodge")}, FakeSwitches(), ledger)
         assert not m.leases, how
-
-
-# ---------------------------------------------------------------- auto_siege
-
-
-def tank(tag: int = 1, pos: Point = (50.0, 50.0), type_name: str = TANK, **kw: Any) -> UnitView:
-    values: dict[str, Any] = {"radius": 0.875, "ground_range": 7.0, "health_max": 175.0, **kw}
-    return unit(tag, type_name, pos=pos, **values)
-
-
-def roach(x: float, y: float = 50.0, tag: int = 800) -> UnitView:
-    return unit(tag, "ROACH", pos=(x, y), ground_range=4.0, radius=0.625)
-
-
-def plan(siege: AutoSiege, s: Snapshot) -> dict[int, Command]:
-    """Its commands this step, stepped (as the leases would)."""
-    out = {}
-    for ask in siege.find_triggers(s):
-        lease = Lease(ask.tag, "auto_siege", 38, s.loop, 11, OrderSnapshot(None), "keep")
-        command = siege.step(s.own[ask.tag], lease, s)
-        if command is not None:
-            out[ask.tag] = command
-    return out
-
-
-def test_a_tank_sieges_as_enemies_come_into_reach() -> None:
-    a_move = order(ATTACK_ATTACK, (90.0, 50.0))
-    reach = SETTINGS.auto_siege.siege_range + SETTINGS.auto_siege.approach_margin
-    edge = 0.875 + 0.625
-    assert (
-        plan(
-            AutoSiege(SETTINGS.auto_siege, TERRAN),
-            snapshot([tank(orders=(a_move,))], [roach(50.0 + reach + edge + 0.5)]),
-        )
-        == {}
-    )
-    assert plan(
-        AutoSiege(SETTINGS.auto_siege, TERRAN),
-        snapshot([tank(orders=(a_move,))], [roach(50.0 + reach + edge - 0.5)]),
-    ) == {1: Command(SIEGE)}
-    assert plan(AutoSiege(SETTINGS.auto_siege, TERRAN), snapshot([tank()], [roach(62.0)])) == {
-        1: Command(SIEGE)
-    }  # idle
-    moving = tank(orders=(order(MOVE_MOVE, (90.0, 50.0)),))
-    assert (
-        plan(AutoSiege(SETTINGS.auto_siege, TERRAN), snapshot([moving], [roach(62.0)])) == {}
-    )  # you place it
-    assert (
-        plan(AutoSiege(SETTINGS.auto_siege, TERRAN), snapshot([tank()], [roach(54.0)])) == {}
-    )  # at its side
-    flier = unit(801, "MUTALISK", pos=(60.0, 50.0), is_flying=True, ground_range=3.0)
-    assert plan(AutoSiege(SETTINGS.auto_siege, TERRAN), snapshot([tank()], [flier])) == {}
-
-
-def test_a_tank_the_copilot_sieged_unsieges_when_quiet_and_goes_on() -> None:
-    siege = AutoSiege(SETTINGS.auto_siege, TERRAN)
-    a_move = order(ATTACK_ATTACK, (90.0, 50.0))
-    assert plan(siege, snapshot([tank(orders=(a_move,))], [roach(62.0)], loop=100)) == {
-        1: Command(SIEGE)
-    }
-    sieging = tank(orders=(a_move,))  # the order shows a step later: no second siege
-    assert plan(siege, snapshot([sieging], [roach(62.0)], loop=102)) == {}
-    sieged = tank(type_name=SIEGED, ground_range=13.0)
-    assert plan(siege, snapshot([sieged], [roach(62.0)], loop=200)) == {}  # enemy in reach
-    quiet = seconds_to_loops(SETTINGS.auto_siege.quiet_s)
-    assert plan(siege, snapshot([sieged], loop=200 + quiet - 2)) == {}
-    assert plan(siege, snapshot([sieged], loop=200 + quiet)) == {1: Command(UNSIEGE)}
-    unsieging = tank(type_name=SIEGED, ground_range=13.0, orders=(order(UNSIEGE),))
-    assert plan(siege, snapshot([unsieging], loop=200 + quiet + 40)) == {}
-    mobile = tank()
-    assert plan(siege, snapshot([mobile], loop=200 + quiet + 80)) == {
-        1: Command(ATTACK_ATTACK, target_point=(90.0, 50.0))
-    }
-    assert siege.stats == {"sieges": 1, "unsieges": 1, "your_moves": 0, "resumed": 1}
-    yours = AutoSiege(SETTINGS.auto_siege, TERRAN)  # one you sieged stays sieged
-    assert plan(yours, snapshot([sieged], loop=200 + quiet)) == {}
-
-
-def test_your_move_unsieges_a_sieged_tank_and_it_goes_there() -> None:
-    siege = AutoSiege(SETTINGS.auto_siege, TERRAN)
-    sieged = tank(type_name=SIEGED, ground_range=13.0)
-    assert plan(siege, snapshot([sieged], [roach(62.0)], loop=100)) == {}  # yours: it stays
-    move = observed(101, MOVE_MOVE, [1], point=(30.0, 50.0))
-    siege.note_human_command(1, move, 101)
-    asks = siege.find_triggers(snapshot([sieged], [roach(62.0)], loop=102))
-    assert [a.min_human_quiet_loops for a in asks] == [0]  # your command, carried out
-    s = snapshot([sieged], [roach(62.0)], loop=102)
-    assert siege.step(
-        sieged, Lease(1, "auto_siege", 38, 102, 11, OrderSnapshot(None), "keep"), s
-    ) == Command(UNSIEGE)
-    assert plan(siege, snapshot([tank()], [roach(62.0)], loop=160)) == {
-        1: Command(MOVE_MOVE, target_point=(30.0, 50.0))
-    }
-    assert siege.stats["your_moves"] == 1 and not siege.moves
-    # you unsieged it yourself: not sieged again for a while
-    siege.note_human_command(1, observed(170, UNSIEGE, [1]), 170)
-    assert plan(siege, snapshot([tank()], [roach(62.0)], loop=172)) == {}
-    after = 170 + seconds_to_loops(SETTINGS.auto_siege.after_your_unsiege_s)
-    assert plan(siege, snapshot([tank()], [roach(62.0)], loop=after)) == {1: Command(SIEGE)}
-    assert siege.remind(snapshot([tank()], [roach(62.0)], loop=after + 100)) == "siege_now"
 
 
 # ---------------------------------------------------------------- a stim is not a hit

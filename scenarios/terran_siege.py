@@ -1,26 +1,22 @@
-"""terran_siege: tanks siege as roaches come into reach, unsiege after the fight, and unsiege
-for your move (auto_siege, deviation 181). Plays Terran on Simple64, unattended, without
-realtime; about a minute of wall time.
+"""terran_siege: idle tanks are sieged before roaches reach them (auto_deploy, deviation 183;
+first written for auto_siege, deviation 181). Plays Terran on Simple64, unattended, without
+realtime; about half a minute of wall time.
 
 Setup (debug): the map is shown (debug_show_map: the vision an army around the tanks would
 give; a tank sees 11, less than it shoots sieged). Each trial: TANKS siege tanks at the map
 center, idle; ROACHES roaches (the opponent's, under debug_control_enemy) ROACH_GAP away attack
 them. A trial ends when one side is dead or after FIGHT_S.
-  on    auto_siege on auto: a tank must be sieged before the first roach gets within
-        CONTACT of one (a roach shoots 4: the tanks shot first)
-  off   auto_siege off (--compare): the control, mobile tanks
-Then `after` (on): two fresh tanks siege on a roach held at HELD_GAP, the roach is removed, and
-  - the synthetic human moves tank A: it must unsiege and go (moved at least MOVED) within
-    MOVE_S (unsiege_on_move)
-  - tank B, left alone, must unsiege within quiet_s + QUIET_SLACK_S (no enemy near)
+  on    auto_deploy on auto: a tank must be sieged before the first roach gets within
+        CONTACT of one (a roach shoots 4: the tanks shot first): stopped (settle_s) or as the
+        roaches come into reach
+  off   auto_deploy off (--compare): the control, mobile tanks
+What auto_siege also did, unsiege when quiet and for your move, is auto_deploy's "on the way"
+and "your order" now: scenario terran_deploy.
 Rule 3: the game's own list of a tank's abilities has SIEGEMODE_SIEGEMODE (388) when mobile
 and UNSIEGE_UNSIEGE (390) when sieged; the sieged tank's weapon range from the game data
-(config siege_range 13, unverified) is recorded.
+(config reach 13, unverified) is recorded.
 Checks: sieged_first, better (--compare: the tanks keep more life, or more roaches die),
-quiet_unsiege, abilities_listed, no_refusal. `your_move` is recorded, not checked: the game
-dropped the synthetic human's raw MOVE to a sieged tank without an echo or an error (run
-2026-11-26), so the copilot never saw it; whether Steven's own click shows up is a manual
-step (docs/manual-test.md).
+abilities_listed, no_refusal.
 """
 
 from __future__ import annotations
@@ -34,7 +30,6 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import Config
 from scenarios.common import find_pathable, mean, spawn_spot
 from scenarios.protoss_rig import spawn
-from scenarios.synthetic_human import SyntheticHuman
 from scenarios.terran_rig import available, plan, refusals, run_scenario, set_mode, weapon_range
 
 if TYPE_CHECKING:
@@ -43,19 +38,14 @@ if TYPE_CHECKING:
 
     from copilot.bot import CopilotBot
 
-SKILL = "auto_siege"
+SKILL = "auto_deploy"
 MOST = 2  # trials a side
 TANKS = 2
 ROACHES = 4
 ROACH_GAP = 20.0
-HELD_GAP = 11.0
 CONTACT = 5.0  # a roach's range (4) + 1, edge to edge
 FIGHT_S = 25.0
 SETTLE_S = 1.5
-MOVE_S = 8.0
-MOVED = 2.0
-QUIET_SLACK_S = 4.0
-SIEGE_WAIT_S = 8.0
 SIEGE = AbilityId.SIEGEMODE_SIEGEMODE.value
 UNSIEGE = AbilityId.UNSIEGE_UNSIEGE.value
 TANK, SIEGED = UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED
@@ -71,7 +61,7 @@ class Trial:
     roaches_killed: int = 0
     tanks_alive: int | None = None
     tank_life: float | None = None  # life left, all tanks together (dead ones 0)
-    sieges: int = 0
+    sieges: int = 0  # auto_deploy's sieges in this trial (stopped or on the way)
 
 
 @dataclass
@@ -81,8 +71,6 @@ class Results:
     mobile_range_data: float | None = None
     siege_listed: bool | None = None
     unsiege_listed: bool | None = None
-    your_move_s: float | None = None  # tank A mobile and moved, after the move
-    quiet_unsiege_s: float | None = None  # tank B mobile, after the roach was removed
     stats: dict[str, int] = field(default_factory=dict)
     refusals: dict[str, int] = field(default_factory=dict)
     checks: dict[str, bool] = field(default_factory=dict)
@@ -96,24 +84,17 @@ class SiegeScenario:
         self.phase = "start"
         self.since = 0.0
         self.finished = False
-        self.human: SyntheticHuman | None = None
         self.center: Point2 | None = None
         self.roach_spot: Point2 | None = None
-        self.held_spot: Point2 | None = None
         self.roach_tags: set[int] = set()
         self.dead: set[int] = set()
-        self.after: list[int] = []  # tank A, tank B
-        self.a_from: Point2 | None = None
-        self.quiet_from = 0.0
         self.base_sieges = 0
 
     async def on_start(self, bot: CopilotBot) -> None:
-        self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
         await bot.client.debug_show_map()
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.roach_spot = spawn_spot(bot, self.center, ROACH_GAP)
-        self.held_spot = spawn_spot(bot, self.center, HELD_GAP)
         self.r.siege_range_data = weapon_range(bot, SIEGED)
         self.r.mobile_range_data = weapon_range(bot, TANK)
 
@@ -124,7 +105,7 @@ class SiegeScenario:
         if self.finished:
             return
         t = bot.time
-        assert self.center is not None and self.roach_spot is not None and self.human is not None
+        assert self.center is not None and self.roach_spot is not None
         self.dead |= set(bot.state.dead_units)
         if self.phase == "start":
             if t > 1.0:
@@ -133,8 +114,7 @@ class SiegeScenario:
         if self.phase == "next":
             index = len(self.r.trials)
             if index == len(self.plan):
-                self.phase, self.since = "after", t
-                await self._after_start(bot)
+                await self._end(bot)
                 return
             on = self.plan[index]
             set_mode(bot, SKILL, on)
@@ -144,8 +124,6 @@ class SiegeScenario:
             return
         if self.phase in ("settle", "fight"):
             await self._fight_step(bot, t)
-            return
-        await self._after_step(bot, t)
 
     async def _fight_step(self, bot: CopilotBot, t: float) -> None:
         assert self.center is not None and self.roach_spot is not None
@@ -159,7 +137,7 @@ class SiegeScenario:
                     self.r.siege_listed = SIEGE in abilities.get(trial.tanks[0], [])
                 await spawn(bot, UnitTypeId.ROACH, self.roach_spot, ROACHES, own=False)
                 self.roach_tags = set()
-                self.base_sieges = self._stat(bot, "sieges")
+                self.base_sieges = self._sieges(bot)
                 self.phase, self.since = "fight", t
             return
         tanks = self.tanks(bot, trial.tanks)
@@ -182,12 +160,13 @@ class SiegeScenario:
             trial.roaches_killed = len(self.roach_tags & self.dead)
             trial.tanks_alive = len(tanks)
             trial.tank_life = round(sum(k.health for k in tanks), 1)
-            trial.sieges = self._stat(bot, "sieges") - self.base_sieges
+            trial.sieges = self._sieges(bot) - self.base_sieges
             await self._cleanup(bot)
             self.phase, self.since = "next", t
 
-    def _stat(self, bot: CopilotBot, key: str) -> int:
-        return int(getattr(bot.copilot.behaviors[SKILL], "stats", {}).get(key, 0))
+    def _sieges(self, bot: CopilotBot) -> int:
+        stats = getattr(bot.copilot.behaviors[SKILL], "stats", {})
+        return int(stats.get("deploys", 0)) + int(stats.get("engaged", 0))
 
     async def _cleanup(self, bot: CopilotBot) -> None:
         tags = [u.tag for u in bot.units if u.type_id in (TANK, SIEGED)]
@@ -195,63 +174,15 @@ class SiegeScenario:
         if tags:
             await bot.client.debug_kill_unit(tags)
 
-    async def _after_start(self, bot: CopilotBot) -> None:
-        assert self.center is not None and self.held_spot is not None
-        set_mode(bot, SKILL, True)
-        await spawn(bot, TANK, self.center, 2)
-        await spawn(bot, UnitTypeId.ROACH, self.held_spot, 1, own=False)
-
-    async def _after_step(self, bot: CopilotBot, t: float) -> None:
-        assert self.center is not None and self.human is not None
-        roaches = bot.enemy_units(UnitTypeId.ROACH)
-        for r in roaches:
-            r.hold_position()
-        if self.phase == "after":
-            tanks = [u for u in bot.units if u.type_id in (TANK, SIEGED)]
-            if len(tanks) >= 2 and all(k.type_id == SIEGED for k in tanks[:2]):
-                self.after = [tanks[0].tag, tanks[1].tag]
-                if roaches:
-                    await bot.client.debug_kill_unit([r.tag for r in roaches])
-                self.a_from = tanks[0].position
-                target = self.center.towards(bot.start_location, 8)
-                await self.human.move([self.after[0]], target)
-                self.phase, self.since = "after_wait", t
-                self.quiet_from = t
-            elif t - self.since > SIEGE_WAIT_S:
-                self.r.notes.append(
-                    f"after: the tanks did not siege on the held roach ({len(tanks)})"
-                )
-                await self._end(bot)
-            return
-        if self.phase == "after_wait":
-            a, b = (bot.units.find_by_tag(tag) for tag in self.after)
-            moved = (
-                a is not None
-                and self.a_from is not None
-                and a.type_id == TANK
-                and a.position.distance_to(self.a_from) >= MOVED
-            )
-            if self.r.your_move_s is None and moved:
-                self.r.your_move_s = round(t - self.since, 2)
-            if self.r.quiet_unsiege_s is None and b is not None and b.type_id == TANK:
-                self.r.quiet_unsiege_s = round(t - self.quiet_from, 2)
-            quiet_s = bot.copilot.behaviors[SKILL].siege.quiet_s  # type: ignore[attr-defined]
-            done = self.r.your_move_s is not None and self.r.quiet_unsiege_s is not None
-            if done or t - self.since > max(MOVE_S, quiet_s + QUIET_SLACK_S) + 1:
-                await self._end(bot)
-
     async def _end(self, bot: CopilotBot) -> None:
         r = self.r
         behavior = bot.copilot.behaviors[SKILL]
         r.stats = dict(getattr(behavior, "stats", {}))
         r.refusals = refusals(bot, SKILL)
-        quiet_s = behavior.siege.quiet_s  # type: ignore[attr-defined]
         on = [x for x in r.trials if x.on]
         off = [x for x in r.trials if not x.on]
         r.checks = {
             "sieged_first": bool(on) and all((x.sieged_at_contact or 0) >= 1 for x in on),
-            "quiet_unsiege": r.quiet_unsiege_s is not None
-            and r.quiet_unsiege_s <= quiet_s + QUIET_SLACK_S,
             "abilities_listed": bool(r.siege_listed) and bool(r.unsiege_listed),
             "no_refusal": not r.refusals,
         }
@@ -290,7 +221,6 @@ class SiegeScenario:
             "tank_life_on": self.life(True),
             "tank_life_off": self.life(False),
             "life_gain": self.life_gain(),  # tank life the siege saves a fight
-            "your_move_seen": self.r.your_move_s is not None,
             "tanks_alive_on": mean([x.tanks_alive or 0 for x in self.r.trials if x.on]),
             "tanks_alive_off": mean([x.tanks_alive or 0 for x in self.r.trials if not x.on]),
             "tanks": TANKS,

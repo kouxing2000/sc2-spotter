@@ -21,6 +21,7 @@ from pydantic import (
 )
 from sc2.constants import FakeEffectID
 from sc2.data import AIBuild, Difficulty, Race
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
@@ -496,6 +497,74 @@ class AutoCancelConfig(MacroBehaviorConfig):
     cocoons: bool = True
 
 
+DeployPlace = Literal["ahead", "behind", "with_army", "here"]
+
+
+class DeployUnitConfig(_Strict):
+    """One row of `macro.auto_deploy.units` (copilot/micro/behaviors/auto_deploy.py): a unit
+    that fights deployed. The key is its mobile UnitTypeId name. Rule 3: every name is checked
+    against the installed burnysc2; the numbers the game data does not give are unverified."""
+
+    deployed: str  # UnitTypeId of the deployed form (SIEGETANKSIEGED)
+    deploy: str  # AbilityId: mobile -> deployed (SIEGEMODE_SIEGEMODE)
+    undeploy: str  # AbilityId: deployed -> mobile (UNSIEGE_UNSIEGE)
+    # where it deploys after your order to a group: ahead of the army's front, behind its rear,
+    # with the army (where it stands, only spread out), or here (where it stops)
+    place: DeployPlace = "here"
+    offset: float = Field(default=0.0, ge=0.0)  # ahead / behind by this much
+    spacing: float = Field(default=0.0, ge=0.0)  # sideways between units of this kind
+    reach: float = Field(default=0.0, ge=0.0)  # the deployed weapon's range (unverified)
+    engage_margin: float = Field(default=2.0, ge=0.0)  # on the way: an enemy within reach + this
+    too_close: float = Field(default=0.0, ge=0.0)  # an enemy closer than this: stay mobile
+    air: bool = False  # air enemies count (a widow mine shoots air; a tank does not)
+    on_move: bool = False  # deploy on the way under a plain move too (not only an attack)
+    # the deploy ability takes a point (a spine crawler's root, a liberator's zone): the place,
+    # else it is used where the unit stands
+    at_spot: bool = False
+
+    @field_validator("deployed")
+    @classmethod
+    def _deployed(cls, v: str) -> str:
+        _check_unit_types([v])
+        return v
+
+    @field_validator("deploy", "undeploy")
+    @classmethod
+    def _ability(cls, v: str) -> str:
+        if v not in AbilityId.__members__:
+            raise ValueError(f"not an AbilityId name in the installed burnysc2: {v}")
+        return v
+
+
+class AutoDeployConfig(MacroBehaviorConfig):
+    """Steven, 2026-11-26 (deviation 183): units that fight deployed (sieged, burrowed) deploy
+    when they stop, undeploy for your order to go somewhere and deploy again where they get to,
+    each kind at its own place. copilot/micro/behaviors/auto_deploy.py has the rules."""
+
+    units: dict[str, DeployUnitConfig] = {}
+    settle_s: float = Field(default=2.0, ge=0.0)  # stopped, no order this long: deploy
+    arrive_s: float = Field(default=1.0, ge=0.0)  # ... after your order to a group: this long
+    far: float = Field(default=3.0, ge=0.0)  # your order's target farther: undeploy and go
+    order_wait_s: float = Field(default=6.0, gt=0.0)  # your order is carried out within this
+    respect_s: float = Field(default=10.0, ge=0.0)  # you deployed / undeployed it: left alone
+    resume_quiet_s: float = Field(default=5.0, gt=0.0)  # deployed on the way: quiet, go on
+    quiet_margin: float = Field(default=2.0, ge=0.0)  # quiet: no enemy within reach + this
+    max_adjust: float = Field(default=6.0, ge=0.0)  # its place at most this far from its stop
+    spot_tolerance: float = Field(default=1.0, ge=0.0)  # this close to its place: deploy there
+    enemy_radius: float = Field(default=15.0, ge=0.0)  # enemies this close set the direction
+    march_s: float = Field(default=60.0, gt=0.0)  # your order to a group places them this long
+    pending_s: float = Field(default=1.0, ge=0.0)  # no second command before the first shows
+
+    @field_validator("units")
+    @classmethod
+    def _units(cls, v: dict[str, DeployUnitConfig]) -> dict[str, DeployUnitConfig]:
+        _check_unit_types(list(v))
+        forms = [row.deployed for row in v.values()] + list(v)
+        if len(set(forms)) != len(forms):
+            raise ValueError(f"auto_deploy.units: a unit type is in two rows: {sorted(forms)}")
+        return v
+
+
 class MacroConfig(_Strict):
     idle_worker: IdleWorkerConfig
     auto_repair: AutoRepairConfig
@@ -513,6 +582,11 @@ class MacroConfig(_Strict):
     )
     auto_cancel: AutoCancelConfig = AutoCancelConfig(
         priority=40, max_duration_s=0.5, color=(255, 80, 80), label="AI-cancel"
+    )
+    # every race (copilot/micro/behaviors/auto_deploy.py, deviation 183); its table of units
+    # is config/default.yaml's
+    auto_deploy: AutoDeployConfig = AutoDeployConfig(
+        priority=38, max_duration_s=0.5, color=(200, 160, 255), label="AI-deploy"
     )
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:

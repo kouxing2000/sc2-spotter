@@ -153,26 +153,10 @@ auto_stim:
   pending_s: 1.0             # stimmed: no second stim before the buff shows
   hold_when_losing: true
 
-# Siege tanks (deviation 181). Siege as enemy ground units come into reach; tanks the copilot
-# sieged unsiege after a quiet while and go on with their order; your move unsieges any tank.
-auto_siege:
-  mode: auto
-  priority: 38               # below every micro behavior: a tank one of them moves is left to it
-  max_duration_s: 0.5        # one command, done the next step (a cast: in no lease cap)
-  min_human_quiet_ms: 2000   # a tank you just ordered is not sieged
-  restore: keep
-  color: [200, 160, 255]
-  label: AI-siege
-  remind_cooldown_s: 15.0
-  siege_range: 13.0          # the sieged weapon's range (unverified; the scenario prints the data)
-  approach_margin: 2.0       # siege when the nearest enemy is within the range + this
-  too_close: 4.0             # ... but not closer than this (the mobile tank fights it better)
-  quiet_s: 5.0               # no enemy within the range + quiet_margin this long: unsiege
-  quiet_margin: 2.0
-  unsiege_on_move: true      # your move to a sieged tank: it unsieges, then goes
-  move_wait_s: 6.0           # your move is carried out within this
-  after_your_unsiege_s: 10.0 # a tank you unsieged is not sieged again this long
-  pending_s: 1.0             # no second command before the first shows
+# Siege tanks and widow mines: the shared auto_deploy (config/default.yaml `macro.auto_deploy`,
+# its `units` table; deviation 183) took over auto_siege (deviation 181): tanks siege once they
+# stop or as enemies come, unsiege for your order and siege again where they get to.
+# A Terran-only change goes in `macro: { auto_deploy: ... }` here.
 
 # copilot autotest: leases each Terran behavior must take in a 5-minute game (seen in 3
 # realtime games: auto_worker 4, the 12 -> 16 SCVs; auto_supply 1, the opening depot;
