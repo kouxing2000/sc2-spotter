@@ -7,10 +7,11 @@
 | 会话 | 分支 | 负责的文件 |
 | --- | --- | --- |
 | 主会话（协调） | 直接在 `try-all` 上 | 不写功能代码。只做：交代任务、看结果、在临时副本里合并测试、合进 `try-all`、写文档（`docs/test-audit.md`、`docs/agent-harness.md`、本文件） |
-| Phase 1 | `claude/heuristic-bell-b1821e` | 共用代码：租约、账本、`pipeline`、运营（`copilot/macro/`）、教练（`copilot/coach/`）、微操、`snapshot`、`runner`、`game_lock`、`main.py` 的命令行、模拟玩家和测试工具（`scenarios/sim*`、`scenarios/suite.py`、`config/suites.yaml`）、`tests/conftest.py` |
+| common logic（原 Phase 1，Steven 11-26 改名） | `claude/heuristic-bell-b1821e` | 共用代码：租约、账本、`pipeline`、运营（`copilot/macro/`）、教练（`copilot/coach/`）、微操、`snapshot`、`runner`、`game_lock`、`main.py` 的命令行、模拟玩家和测试工具（`scenarios/sim*`、`scenarios/suite.py`、`config/suites.yaml`）、`tests/conftest.py` |
 | 神族 | `claude/stoic-chebyshev-eaf614` | `copilot/races/protoss*`、`config/races/protoss*`、`builds/protoss/`、`docs/races/protoss.md`、神族场景；临时也接共用的小活（例如风筝、不认识的单位编号、`copilot integrate`） |
 | 虫族 | `claude/jolly-lumiere-ec8068` | `copilot/races/zerg*`、`config/races/zerg*`、`builds/zerg/`、`docs/races/zerg.md`、虫族场景、`scenarios/zerg_common.py` |
-| 开局窗口 | `claude/kind-davinci-36825a` | `copilot/gui.py`、`copilot/launcher.py`、`copilot/map_preview.py`、`copilot/images.py`、`copilot/mpq.py`、`copilot/team_maps.py`、日志（`copilot.log`、`!bug`、对局索引） |
+| 人族（11-26 新开："你可以再起一个人族的sub agent"） | `claude/terran-dc4c65` | `copilot/races/terran*`、`config/races/terran*`、`builds/terran/`、`docs/races/terran.md`、人族场景；共用的部署行为（坦克、寡妇雷、潜伏者……收起走过去再部署） |
+| 开局窗口 | `claude/kind-davinci-36825a` | `copilot/gui.py`、`copilot/launcher.py`、`copilot/map_preview.py`、`copilot/images.py`、`copilot/mpq.py`、`copilot/team_maps.py`、日志（`copilot.log`、`!bug`、对局索引）；11-26 以前顺手做过人族，之后交给人族会话 |
 
 两个会话要改同一个文件时，由主会话先说清谁改哪部分；`docs/progress.md` 大家都往末尾追加（合并时 git 自动保留两边）。
 
