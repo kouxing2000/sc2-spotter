@@ -80,4 +80,4 @@ Steven："如果你的测试完成之后，我想让你做一次源代码的 aud
   - `plan.py` 的基地集合少了会飞的基地，和 `teams.TOWNHALLS` 合了会改计划。
 - **auto_chrono 自己建一个 `WarpTracker`**：和神族教练的那个用同一张表，但不是同一个实例。要共用就得经过 `Services` 接线。
 - **同一个意思两个名字**：`notice_cooldown_s`（auto_join、unseen_fire）和 `remind_cooldown_s`（运营行为）。它们在不同的配置类里，先不改。虫族的 `hit_s`、`range` 在第二批后一半改成 `hit_window_s`、`cast_range`。
-- **pytest 全量的时间**：合并时 173 秒，机器上没有游戏，已经贴着 Steven 的 3 分钟线。开局窗口会话在第二批后一半先压下来。`CLAUDE.md` 里写的“现在约 25 秒”已经过时了，那是 Steven 的文件，等他改。
+- **pytest 全量的时间**：合并时 173 秒，机器上没有游戏，已经贴着 Steven 的 3 分钟线。开局窗口会话在第二批后一半先压下来。`CLAUDE.md` 里写的“现在约 25 秒”过时了，2026-11-27 Steven 同意改成 4 分钟上限时一起改成了约 46 秒。
