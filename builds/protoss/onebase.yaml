@@ -45,3 +45,19 @@ army:
 armies:
   stalker: { STALKER: 10 }
   gateway: { STALKER: 8, ZEALOT: 4 }
+
+# The plan (ours, as the build): one base on a small 2v2 map: hold the ramp with the battery
+# until blink and ten stalkers, then go with the ally on their natural; two stalkers stay home.
+plan:
+  - posture: defend
+    label: Hold the ramp
+    say: 一矿，守住斜坡和电池
+    squads:
+      - { name: main, units: rest, group: 1, target: our_ramp }
+  - posture: attack
+    when: { BLINKTECH: done, STALKER: 10 }
+    label: Blink push with the ally
+    say: 闪烁好了，十个追猎者，跟盟友一起进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: home, units: { STALKER: 2 }, group: 2, target: our_ramp }

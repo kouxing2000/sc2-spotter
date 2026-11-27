@@ -49,3 +49,32 @@ army:
 armies:
   stalker: { STALKER: 10 }
   chargelot: { ZEALOT: 8, STALKER: 6, ADEPT: 2, WARPPRISM: 1 }
+
+# The plan (format: builds/protoss/README.md). The source's 3-gate pressure: 6-10 stalkers on
+# their natural at ~2:50, our natural nexus at ~3:25 behind it, blink at ~5:40. Coming home once
+# the natural is up, and the blink harass, are ours.
+plan:
+  - posture: defend
+    label: Hold the ramp
+    say: 先守斜坡
+    squads:
+      - { name: main, units: rest, group: 1, target: our_ramp }
+  - posture: attack
+    when: { STALKER: 6 }
+    label: Stalker pressure
+    say: 六个追猎者了，去压制
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }
+  - posture: defend
+    when: { NEXUS: 2 }
+    label: Hold the natural
+    say: 分矿好了，回来守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { BLINKTECH: done }
+    label: Blink into their main
+    say: 闪烁好了，去对面主矿骚扰
+    squads:
+      - { name: blink, units: { STALKER: 4 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }

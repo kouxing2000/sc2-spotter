@@ -58,6 +58,7 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import AutoJoinConfig, ThreatsConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
+from copilot.micro.strength import Strength
 from copilot.snapshot import (
     NON_ARMY_TYPES,
     ObservedCommand,
@@ -70,7 +71,6 @@ from copilot.snapshot import (
 HOLDPOSITION_HOLD = AbilityId.HOLDPOSITION_HOLD.value
 MOVE_MOVE = AbilityId.MOVE_MOVE.value
 SMART = AbilityId.SMART.value  # a right-click: on the ground, a move
-ATTACKS = frozenset({AbilityId.ATTACK.value, AbilityId.ATTACK_ATTACK.value})  # a worker sent in
 
 EVEN, BETWEEN, LOSING = "even", "between", "losing"
 NOTICE = "join_outnumbered"  # config/messages.zh.yaml reminders
@@ -111,8 +111,7 @@ class AutoJoin(BehaviorBase):
         self.join = cfg
         self.avoid = frozenset(threats.banelings if threats is not None else ())
         self.skip = frozenset(cfg.skip_types)
-        self.support = frozenset(cfg.support_types)
-        self.uncounted = frozenset(cfg.uncounted_types)
+        self._weights = Strength.of_config(cfg)  # how much a unit adds to a fight (shared)
         self.holding: set[int] = set()  # the human's last order to these was hold position
         self.moves: dict[int, Move] = {}  # unit -> your last order to it, when a move
         self.moved_hold_loops = seconds_to_loops(cfg.moved_hold_s)
@@ -216,31 +215,14 @@ class AutoJoin(BehaviorBase):
     # ------------------------------------------------------------ the weighing
 
     def strength(self, unit: UnitView) -> float:
-        """Minerals + gas (the game data; free units free_value, types it lacks
-        unknown_value) times what is left of its health and shields."""
-        value = self.value_of(unit.type_name) if self.value_of is not None else None
-        if value is None:
-            value = self.join.unknown_value
-        elif value <= 0:
-            value = self.join.free_value
-        full = unit.health_max + unit.shield_max
-        if full <= 0:
-            return value * max(unit.health_percentage, 0.0)
-        left = unit.health_percentage * unit.health_max + min(unit.shield, unit.shield_max)
-        return value * max(left / full, 0.0)
+        """Minerals + gas times what is left of its health and shields (copilot/micro/
+        strength.py, shared with the coach's plan)."""
+        self._weights.value_of = self.value_of
+        return self._weights.of(unit)
 
     def counts(self, unit: UnitView, non_army: frozenset[str]) -> bool:
-        """A unit that adds to its side in a fight, for every race: one that can shoot ground
-        (a sieged tank, a burrowed lurker; not a burrowed roach: no weapon while burrowed) or
-        a support unit (support_types: medivac, high templar, infestor, a burrowed mine...);
-        a worker only when it was sent to attack (our own: enemy orders are not seen); never
-        a structure (enemy defenses are counted apart) or uncounted_types."""
-        if unit.is_structure or unit.type_name in self.uncounted:
-            return False
-        if unit.type_name in non_army:
-            order = unit.order
-            return order is not None and order.ability_id in ATTACKS
-        return unit.ground_range > 0 or unit.type_name in self.support
+        """A unit that adds to its side in a fight, for every race (Strength.counts)."""
+        return self._weights.counts(unit, non_army)
 
     def weigh(self, snap: Snapshot) -> dict[int, Odds]:
         """Fighting enemy tag -> its fight's odds, once per step."""

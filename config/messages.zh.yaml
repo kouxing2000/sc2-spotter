@@ -29,6 +29,31 @@ reminders:
   unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire (Steven 2026-11-25)
   unseen_fire: 有看不见的敌人在打，拉开或拿视野
   join_outnumbered: 敌人太多，别添油   # auto_join: a losing fight holds idle units back (Steven 2026-11-25)
+  # the build's plan (copilot/coach/plan.py; Steven 2026-11-26: "什么时候该去进攻, 以及进攻部队大概怎么分")
+  plan_hold: 兵力不够，先守，补兵再打
+  plan_early: 兵力占优，可以提前打
+  plan_fall_back: 打不过了，撤回来，补兵再打
+  plan_home_away: 家里被打了，主力回防
+  plan_home_hold: 对面打过来了，先守住
+  plan_ally_help: 盟友家被打了，去帮盟友
+  plan_ally_attack: 盟友在进攻，跟盟友一起打
+  plan_soon: "再{seconds}秒{posture}"
+  plan_soon_wait: "，等{what}"
+  plan_posture_defend: 防守
+  plan_posture_harass: 骚扰
+  plan_posture_attack: 进攻
+  plan_rest: 主力
+  plan_group: "{n}队"
+  plan_to_our_main: 守主矿
+  plan_to_our_ramp: 守主矿斜坡
+  plan_to_our_natural: 守分矿
+  plan_to_our_third: 守三矿
+  plan_to_enemy_main: 打对面主矿
+  plan_to_enemy_natural: 打对面分矿
+  plan_to_enemy_third: 打对面三矿
+  plan_to_enemy_mineral_line: 骚扰对面矿区
+  plan_to_map_center: 到地图中间
+  plan_to_ally_main: 去盟友家
   # the coach (section 8)
   idle_production: "{name}空闲：造{unit}"   # Steven: say which army to make
   worker_idle: 补农民
@@ -74,7 +99,7 @@ names:
   coach: 教练
   auto_group: 自动编队
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
-numbers: { 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }
+numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")
 # Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for
 # every race; config/races/<race>.zh.yaml has the rest and wins for a name it also has.
 unit_names:

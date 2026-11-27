@@ -33,3 +33,18 @@ army:
 armies:
   colossus: { STALKER: 6, ZEALOT: 4, IMMORTAL: 1, COLOSSUS: 2, OBSERVER: 1 }
   blink: { STALKER: 10, SENTRY: 1, OBSERVER: 1, IMMORTAL: 2 }
+
+# The plan (ours: an example build has no source): hold the natural until two colossi and
+# blink, then push their natural.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { COLOSSUS: 2, BLINKTECH: done }
+    label: Colossus push
+    say: 两个巨像和闪烁好了，进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }

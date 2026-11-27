@@ -50,3 +50,35 @@ army:
 armies:
   blink: { STALKER: 8, ORACLE: 2 }
   storm: { ZEALOT: 8, STALKER: 6, HIGHTEMPLAR: 2, ARCHON: 2, ORACLE: 1 }
+
+# The plan (format: builds/protoss/README.md). MaxPax's (the source above): adepts and two
+# oracles harass while the third goes down (~3:50), blink and +1 at ~5:05, about 8 blink
+# stalkers and 2 oracles move out at ~6:10. Where each squad stands is ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ORACLE: 1 }
+    label: Oracle and adepts harass
+    say: 先知好了，和使徒一起骚扰
+    squads:
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: adepts, units: { ADEPT: 3 }, group: 4, target: enemy_natural, say: 4队三个使徒去对面分矿骚扰 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "3:50" }
+    label: Hold the third
+    say: 开三矿了，守住三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+  - posture: attack
+    when: { BLINKTECH: done, time: "6:10" }
+    label: Blink stalker push
+    say: 闪烁好了，追猎者和先知出门进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: oracles, units: { ORACLE: 2 }, group: 3, target: enemy_mineral_line }

@@ -57,12 +57,14 @@ from dataclasses import dataclass, field
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages
+from copilot.coach.plan import GamePlan, plan_items
 from copilot.coach.requirements import all_names, first_missing, needs
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.macro.bases import base_fields, minerals_left
+from copilot.micro.strength import Strength
 from copilot.races.base import RaceProfile
-from copilot.snapshot import Snapshot, UnitView
+from copilot.snapshot import Point, Snapshot, UnitView
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
@@ -190,6 +192,35 @@ class Coach:
         self._providers = {
             name for p in self._supply_providers for name in (p, *self.aliases.get(p, []))
         }
+        # the build's plan (deviation 178): the armies weighed as auto_join weighs a fight (the
+        # pipeline gives it auto_join's settings), the map's targets from the bot (set_map)
+        self.strength = Strength()
+        self.strength.value_of = lambda name: self.facts.values.get(name)
+        self.map_points: dict[str, Point] = {}
+        self.plan = self._make_plan(build)
+        self._plan_line: Line | None = None
+
+    def _make_plan(self, build: BuildOrder | None) -> GamePlan | None:
+        if build is None or not build.plan or self.race is None:
+            return None
+        said = {s.item: s.say for s in reversed(build.steps)}  # an item's words: its first step's
+        plan = GamePlan(
+            build.plan,
+            self.cfg.plan,
+            self.messages,
+            lambda item: said.get(item) or self.messages.unit_name(item),
+            self.label,
+            frozenset(self.race.townhalls),
+        )
+        plan.points = self.map_points
+        plan.research_abilities = {a: name for name, a in self.facts.research.items()}
+        return plan
+
+    def set_map(self, points: dict[str, Point]) -> None:
+        """The plan's targets on this map (copilot/coach/plan.py read_map_points)."""
+        self.map_points = dict(points)
+        if self.plan is not None:
+            self.plan.points = self.map_points
 
     def _tracker(self, build: BuildOrder | None) -> BuildTracker | None:
         if build is None:
@@ -219,6 +250,8 @@ class Coach:
         self._streak.pop("build_behind", None)
         self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
         self.army_name = ""
+        self.plan = self._make_plan(build)
+        self._plan_line = None
         self._next_eval = float("-inf")  # look at it on the next step
 
     def set_army(self, name: str) -> bool:
@@ -245,6 +278,8 @@ class Coach:
         self.facts = facts
         if self.tracker is not None:
             self.tracker.facts = facts
+        if self.plan is not None:
+            self.plan.research_abilities = {a: name for name, a in facts.research.items()}
 
     # ------------------------------------------------------------ the step
 
@@ -267,6 +302,12 @@ class Coach:
             self.next_line = self._next_line(self.status, snap)
         if snap.time > self._make_until:
             self.make_line = None
+        if self.plan is not None:  # on screen even while the coach is quiet
+            research = {
+                n: t for n, t in self.facts.times.items() if n in self.facts.research
+            }  # an upgrade's research time
+            said = self.plan.step(snap, self.strength, research)
+            self._plan_line = (said[1], None) if said is not None else None
         if not self.enabled:
             return []
         checks: dict[str, Callable[[Snapshot], Line | None]] = {
@@ -285,6 +326,7 @@ class Coach:
             "bank_minerals": self._bank_minerals,
             "energy_ready": self._energy_ready,
             "build_next": self._build_next,
+            "plan": self._take_plan_line,
         }
         out = []
         while self._capped_times and snap.time - self._capped_times[0] >= 60.0:
@@ -320,6 +362,11 @@ class Coach:
                 while len(self.line_steps) > LINE_STEPS_KEPT:
                     del self.line_steps[next(iter(self.line_steps))]
         return sorted(out, key=lambda r: -r.priority)
+
+    def _take_plan_line(self, snap: Snapshot) -> Line | None:
+        """The plan's line of this evaluation, once (it keeps its own cooldowns)."""
+        line, self._plan_line = self._plan_line, None
+        return line
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
         return now >= self._cooled_at(rule, c)
@@ -1040,6 +1087,8 @@ class Coach:
         names |= set(self.army) | self._also_units
         if self.tracker is not None:
             names |= self.tracker.order.unit_items()
+        if self.build is not None:
+            names |= plan_items(self.build.plan)[0]
         # what the build steps need first (build_prereq): their creation ability, to see one
         # on the way, and the game's own tech requirement
         upgrades = self._also_upgrades | (
@@ -1049,4 +1098,5 @@ class Coach:
 
     def wanted_upgrades(self) -> set[str]:
         mine = self.tracker.order.upgrade_items() if self.tracker is not None else set()
-        return mine | self._also_upgrades
+        planned = plan_items(self.build.plan)[1] if self.build is not None else set()
+        return mine | planned | self._also_upgrades

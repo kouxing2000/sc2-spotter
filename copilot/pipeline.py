@@ -41,6 +41,7 @@ from copilot.macro.base import Hold, MacroBase, NextStep
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.registry import build_behaviors
+from copilot.micro.strength import Strength
 from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, UnitView, distance
 from copilot.telemetry.bases import base_sample
@@ -212,6 +213,9 @@ class Copilot:
         join = self.behaviors.get("auto_join")
         if isinstance(join, AutoJoin):
             join.value_of = lambda name: self.coach.facts.values.get(name)
+        # the coach's plan weighs the armies as auto_join weighs a fight (deviation 178)
+        self.coach.strength = Strength.of_config(cfg.behaviors.auto_join)
+        self.coach.strength.value_of = lambda name: self.coach.facts.values.get(name)
         # auto_supply looks ahead at what the production buildings take (deviation 169)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):

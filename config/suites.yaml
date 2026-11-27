@@ -33,6 +33,8 @@ lean:
         covers: [auto_join]
       - join-zerg: scenario join --race zerg
         covers: [auto_join]
+      - plan: scenario plan  # the build's game plan (Steven 2026-11-26; deviation 178)
+        covers: [coach, coach.plan]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - kite_amove: scenario kite_amove
