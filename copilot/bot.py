@@ -26,8 +26,8 @@ from copilot.coach.voice import Voice
 from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink
-from copilot.macro.auto_supply import MINING_REACH, AutoSupply, Footprint, spaced_spots
-from copilot.micro.geometry import add, normalize, scale, sub
+from copilot.macro import placement
+from copilot.macro.auto_supply import AutoSupply
 from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
 from copilot.races import assigned
@@ -37,12 +37,6 @@ from copilot.telemetry.runlog import RUN_LOG
 
 if TYPE_CHECKING:
     from sc2.unit_command import UnitCommand
-
-# Where to look for a depot spot when the nearest one is reserved for an SCV on its way.
-# an add-on's spot: this far right and down of its building's center, 2x2 (burnysc2's
-# addon_place); kept free next to a production building without one
-ADDON_OFFSET = (2.5, -0.5)
-ADDON_MAKERS = frozenset({"BARRACKS", "FACTORY", "STARPORT"})
 
 
 class ScenarioHooks(Protocol):
@@ -289,94 +283,26 @@ class CopilotBot(BotAI):
         )
         return BaseInfo((start.x, start.y), ramp, minerals)
 
+    # ------------------------------------------------------------ supply placement
+    # copilot/macro/placement.py places; these are the bot's side of it, which the race hook
+    # (ProtossSupply.find_spot) and scenarios (sandbox) call on the bot
+
     def depot_search_point(self, supply: AutoSupply) -> Point:
-        """Where to look for a depot spot: `base_offset` from the start location, away from the
-        mineral line and the ramp (Steven: in the main, away from the ramp)."""
+        """Where to look for a depot spot (placement.search_point)."""
         base = self._builder.base
-        if base is None:
+        if base is None:  # before on_start
             return (self.start_location.x, self.start_location.y)
-        away = (0.0, 0.0)
-        for p in (base.minerals, base.ramp):
-            if p is not None:
-                away = add(away, normalize(sub(base.start, p)) or (0.0, 0.0))
-        direction = normalize(away)
-        if direction is None:
-            center = self.game_info.map_center
-            direction = normalize(sub((center.x, center.y), base.start)) or (1.0, 0.0)
-        return add(base.start, scale(direction, supply.supply.base_offset))
+        center = self.game_info.map_center
+        offset = supply.supply.base_offset
+        return placement.search_point(base, (center.x, center.y), offset)
 
     async def _answer_placement(self) -> None:
-        """Race hook: an auto_supply with an async `find_spot(bot, near)` picks its own spot
-        (Protoss spreads its pylons: copilot/races/protoss_placement.py); otherwise the shared
-        `default_supply_spot`. Read-only queries, after the pipeline, only when wanted."""
-        supply = self.copilot.behaviors.get("auto_supply")
-        if not isinstance(supply, AutoSupply) or not supply.placement_wanted:
-            return
-        if supply.placement is not None:
-            return
-        near = self.depot_search_point(supply)
-        started = time.perf_counter()
-        find_spot = getattr(supply, "find_spot", None)
-        if find_spot is not None:
-            supply.placement = await find_spot(self, near)
-        else:
-            supply.placement = await self.default_supply_spot(supply, near)
-        supply.placement_wanted = False
-        self.telemetry.emit(
-            "placement",
-            loop=self.state.game_loop,
-            near=near,
-            spot=supply.placement,
-            ms=round((time.perf_counter() - started) * 1000, 2),
-        )
+        """auto_supply's spot, when it wants one (placement.answer_placement)."""
+        await placement.answer_placement(self)
 
     async def default_supply_spot(self, supply: AutoSupply, near: Point) -> Point | None:
-        """The shared placement (copilot/macro/auto_supply.py, Placement): the nearest spot
-        on a grid around `near` that keeps a lane to every own structure, mineral field and
-        geyser, stays out of the mining paths and the add-on spots, is not `reserved` (depots
-        ordered but not started yet), and that the game says can be placed."""
-        from sc2.position import Point2
-
-        size = supply.race.supply_footprint  # a depot is 2x2
-        taken = self.footprints()
-        taken += [(r[0], r[1], size / 2) for r in supply.reserved()]
-        spots = spaced_spots(
-            near, size, supply.supply.placement_distance, taken, self.mining_lines()
-        )
-        if not spots:
-            return None
-        placeable = await self.can_place(
-            UnitTypeId[supply.race.supply_item], [Point2(p) for p in spots]
-        )
-        return next((p for p, ok in zip(spots, placeable, strict=False) if ok), None)
-
-    def footprints(self) -> list[Footprint]:
-        """What a supply building keeps its lane from: own structures on the ground (finished or
-        not; a production building's add-on spot too), mineral fields and geysers."""
-        out: list[Footprint] = []
-        for s in self.structures:
-            radius = s.footprint_radius
-            if s.is_flying or radius is None:
-                continue
-            x, y = s.position.x, s.position.y
-            out.append((x, y, radius))
-            if s.type_id.name in ADDON_MAKERS and not s.has_add_on:
-                out.append((x + ADDON_OFFSET[0], y + ADDON_OFFSET[1], 1.0))
-        out += [(m.position.x, m.position.y, 1.0) for m in self.mineral_field]
-        out += [(g.position.x, g.position.y, 1.5) for g in self.vespene_geyser]
-        return out
-
-    def mining_lines(self) -> list[tuple[Point, Point]]:
-        """From each own townhall to each mineral field and geyser of its base: the path its
-        workers walk."""
-        out: list[tuple[Point, Point]] = []
-        resources = [*self.mineral_field, *self.vespene_geyser]
-        for hall in self.townhalls:
-            a = (hall.position.x, hall.position.y)
-            for r in resources:
-                if r.distance_to(hall) <= MINING_REACH:
-                    out.append((a, (r.position.x, r.position.y)))
-        return out
+        """The shared placement (placement.default_supply_spot)."""
+        return await placement.default_supply_spot(self, supply, near)
 
     async def _send_chat(self) -> None:
         """The coach's Chinese build steps to the game chat (coach.chat_next; the on-screen

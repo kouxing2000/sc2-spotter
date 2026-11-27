@@ -19,7 +19,8 @@ guard. The hook is called on the behavior as it is then, so a test that replaces
   report()                                  the summary's line for it (a dict)
 
 The bot looks up two more itself each step, on the behavior there at the time: `bot_query(bot)`
-(awaited queries) and auto_supply's placement (`placement_wanted`, `find_spot`).
+(awaited queries) and auto_supply's placement (`placement_wanted`, `find_spot`:
+copilot/macro/placement.py).
 """
 
 from __future__ import annotations
