@@ -8075,3 +8075,9 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 三个调查用的场景（drone_count、zerg_morphs、zerg_casts）不在框架上，在自己的 on_start 里调 `quiet(bot, micro_off=MICRO_OFF)`。
 - 关掉的比原来多：原来没在名单里的宏观模式（例如 auto_deploy、auto_cancel）现在也关了，auto_group 也关了。这几个场景里没有它们要管的单位，结果不受影响。
 - 结果：drone_count、zerg_morphs、zerg_casts 各跑一次，都 PASS，所有检查都过（以前最近一次也都是 PASS）。三个战斗和 zerg_deploy 的结果见上一节，那几次跑的已经是这个办法。
+
+**这一半的检查**（在 1dea2b5 上，主会话改了规矩以后只跑相关的项）：
+- ruff、mypy 通过，pytest 1918 个过、5 个 xfail（人族的价值项）。
+- lean `--only cocontrol,zerg_cocontrol,zerg_transfuse,zerg_bile,zerg_deploy`：5 项都 PASS。
+- nightly `--only protoss_cocontrol`：PASS（它不在 lean 里）。
+- 这次的墙钟 36–418 秒，大部分是排队等游戏位（重试 1–19 次）；每局本身和前面单独跑的一样，27–38 秒。
