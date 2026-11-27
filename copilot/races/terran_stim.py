@@ -20,13 +20,17 @@ Mode off / remind / auto, default auto; `!stim off|remind|auto`. Every step:
             (`hold_when_losing`)
 
 The lease is a cast (LeaseRequest.cast, deviation 182): one EFFECT_STIM_MARINE /
-EFFECT_STIM_MARAUDER, done the next step, restore "keep" (a stim does not change the order). It
+EFFECT_STIM_MARAUDER, done the next step (InstantCast, copilot/races/terran_cast.py, on the shared
+CastBehavior), restore "keep" (a stim does not change the order). It
 is in no lease cap (a group of 20 stims at once), leaves no cooldown, and a lease below priority
 47 (kite 45, auto_join 40) is put aside and given back after it: a kited marine goes on being
 kited, stimmed. Above it (unseen_fire, low_hp_retreat, blink, splits, dodges) the unit is left
 alone. A unit you commanded within `min_human_quiet_ms` (0.5 s) is left alone: maybe you
 stimmed it yourself.
 remind: "打兴奋剂" (reminders.stim_now) when a group would stim.
+The hits are copilot/micro/damage.py's DamageWatch with `skip_self` (refactor batch 2,
+2026-11-27): the life a stim costs is not a hit (deviation 184). Before, it was: a unit you
+stimmed counted as engaged for `hit_window_s`, and could make its group stim with no enemy near.
 """
 
 from __future__ import annotations
@@ -41,12 +45,13 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command
 from copilot.micro.base import Services
 from copilot.micro.behaviors.auto_join import LOSING, AutoJoin
+from copilot.micro.damage import DamageWatch, enemy_army
+from copilot.micro.geometry import gap
 from copilot.races.base import RaceProfile
-from copilot.races.protoss_combat import DamageWatch, enemy_army
+from copilot.races.terran_cast import InstantCast
 from copilot.snapshot import Snapshot, UnitView, distance, hidden
 
 MARINE = UnitTypeId.MARINE.name
@@ -83,7 +88,7 @@ class AutoStimConfig(MacroBehaviorConfig):
     hold_when_losing: bool = True  # auto_join's weighing says losing: no stim
 
 
-class AutoStim(MacroBase):
+class AutoStim(InstantCast):
     id = "auto_stim"
     cast_lease = True  # one-step casts in no lease cap (deviation 182)
 
@@ -91,14 +96,12 @@ class AutoStim(MacroBase):
         super().__init__(cfg, race)
         self.stim = cfg
         self.unit_types = frozenset(STIM_ABILITY)
-        self.watch = DamageWatch()
+        self.watch = DamageWatch(skip_self=True)  # a stim's own cost is not a hit
         self.hit_loops = seconds_to_loops(cfg.hit_window_s)
         self.pending_loops = seconds_to_loops(cfg.pending_s)
         # enemy tag -> its fight's odds (auto_join.weigh; wire())
         self.fight_odds: Callable[[Snapshot], Mapping[int, Any]] | None = None
         self._stimmed: dict[int, int] = {}  # tag -> loop we stimmed it
-        self._chosen: set[int] = set()  # this step's
-        self.stims = 0  # units stimmed this game (the summary's report)
         self.groups = 0  # steps it stimmed in (a group stims in one step)
         self.held = 0  # steps a group did not stim: the fight was losing
         self._stim_step = -1
@@ -108,6 +111,11 @@ class AutoStim(MacroBase):
         join = services.behavior("auto_join")
         if isinstance(join, AutoJoin):
             self.fight_odds = join.weigh
+
+    @property
+    def stims(self) -> int:
+        """Units stimmed this game (the summary's report): the casts sent."""
+        return self.cast
 
     # ------------------------------------------------------------ who
 
@@ -130,7 +138,7 @@ class AutoStim(MacroBase):
             for m in snap.own.values()
         )
         need = (c.min_life_medivac if medivac else c.min_life).get(u.type_name, 0.0)
-        return u.health_percentage * u.health_max >= need
+        return u.life >= need
 
     def targets(self, u: UnitView, snap: Snapshot) -> list[UnitView]:
         """Visible enemies (army, defense) within its range + engage_margin, edge to edge."""
@@ -141,7 +149,7 @@ class AutoStim(MacroBase):
                 continue
             if e.is_flying and u.type_name not in AIR_TOO:
                 continue
-            if distance(e.position, u.position) - e.radius - u.radius <= reach:
+            if gap(e.position, e.radius, u.position, u.radius) <= reach:
                 out.append(e)
         return out
 
@@ -200,26 +208,19 @@ class AutoStim(MacroBase):
             out += ready
         return out
 
-    # ------------------------------------------------------------ Behavior
+    # ------------------------------------------------------------ the cast
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        units = self.wanted(snap)
-        self._chosen = {u.tag for u in units}
-        return [self.request(u.tag, reason=f"stim ({len(units)} at once)") for u in units]
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
+        return {u.tag: Command(STIM_ABILITY[u.type_name]) for u in self.wanted(snap)}
 
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None or unit.type_name not in STIM_ABILITY:
-            return None
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        return f"stim ({len(self._commands)} at once)"
+
+    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
         self._stimmed[unit.tag] = snap.loop
-        self.stims += 1
         if snap.step != self._stim_step:
             self._stim_step = snap.step
             self.groups += 1
-        return Command(STIM_ABILITY[unit.type_name])
-
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        issued = lease.last_issued
-        return issued is not None and snap.step > issued.step
 
     def report(self) -> dict[str, Any]:
         """The summary's line (Copilot.reports)."""

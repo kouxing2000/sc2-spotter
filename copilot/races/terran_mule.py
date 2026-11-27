@@ -2,7 +2,8 @@
 "交给会话做第一批吧", the first Terran batch of skills the copilot casts; deviation 180).
 
 Mode off / remind / auto, default auto; `!mule off|remind|auto`. Through a lease and the ledger,
-like every macro behavior:
+a cast on the shared CastBehavior (InstantCast, copilot/races/terran_cast.py; refactor batch 2,
+2026-11-27), on a macro lease as when it was a MacroBase behavior:
 
 Caster: a finished orbital command with at least `energy` (50) energy, not one that cast within
 `pending_s` (the energy drops a step later), and not when the MULE would spend a scan that has
@@ -36,9 +37,9 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command
 from copilot.races.base import RaceProfile
+from copilot.races.terran_cast import InstantCast
 from copilot.snapshot import Snapshot, UnitView, distance, hidden
 from copilot.unit_forms import expand
 
@@ -76,7 +77,7 @@ class AutoMuleConfig(MacroBehaviorConfig):
     min_field_minerals: int = Field(default=400, ge=0)  # a MULE mines about 225 (unverified)
 
 
-class AutoMule(MacroBase):
+class AutoMule(InstantCast):
     id = "auto_mule"
     structures = True  # it leases orbital commands
 
@@ -84,12 +85,16 @@ class AutoMule(MacroBase):
         super().__init__(cfg, race)
         self.mule = cfg
         self.unit_types = frozenset({ORBITAL})
+        self.halls = race.townhalls  # the bases whose fields a MULE mines
         self.cloak_types = expand(cfg.cloak_types)  # each in every form
         self.pending_loops = seconds_to_loops(cfg.pending_s)
-        self._cast: dict[int, int] = {}  # orbital tag -> loop it called a MULE
-        self._target: dict[int, int] = {}  # orbital tag -> the field chosen this step
+        self._called: dict[int, int] = {}  # orbital tag -> loop it called a MULE
         self.cloak_seen = False  # the enemy showed cloak (kept for the game)
-        self.calls = 0  # MULEs called this game (the summary's report)
+
+    @property
+    def calls(self) -> int:
+        """MULEs called this game (the summary's report): the casts sent."""
+        return self.cast
 
     # ------------------------------------------------------------ when and where
 
@@ -112,18 +117,26 @@ class AutoMule(MacroBase):
 
     def casters(self, snap: Snapshot) -> list[UnitView]:
         """The orbitals that call a MULE this step, the richest first."""
-        self._cast = {t: at for t, at in self._cast.items() if snap.loop - at < self.pending_loops}
+        self._called = {
+            t: at for t, at in self._called.items() if snap.loop - at < self.pending_loops
+        }
         orbitals = self.orbitals(snap)
         spare = sum(u.energy for u in orbitals) - self.keep_for_scan(snap)
         out = []
         for u in sorted(orbitals, key=lambda o: (-o.energy, o.tag)):
-            if u.tag in self._cast or u.energy < self.mule.energy:
+            if u.tag in self._called or u.energy < self.mule.energy:
                 continue
             if spare < self.mule.energy:
                 break
             spare -= self.mule.energy
             out.append(u)
         return out
+
+    def townhalls(self, snap: Snapshot) -> list[UnitView]:
+        """Finished bases (MacroBase's, before the move)."""
+        return [
+            u for u in snap.own.values() if u.type_name in self.halls and u.build_progress >= 1.0
+        ]
 
     def field(self, snap: Snapshot) -> int | None:
         """The mineral field for a MULE (module docstring), or None."""
@@ -145,33 +158,20 @@ class AutoMule(MacroBase):
                 best = (key, tag)
         return best[1] if best is not None else None
 
-    # ------------------------------------------------------------ Behavior
+    # ------------------------------------------------------------ the cast
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        self._target = {}
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
         casters = self.casters(snap)
         target = self.field(snap) if casters else None
         if target is None:
-            return []
-        found = []
-        for u in casters:
-            self._target[u.tag] = target
-            found.append(self.request(u.tag, reason=f"MULE at {u.energy:.0f} energy"))
-        return found
+            return {}
+        return {u.tag: Command(CALLDOWN_MULE, target_tag=target) for u in casters}
 
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None:
-            return None
-        target = self._target.get(unit.tag) or self.field(snap)
-        if target is None:
-            return None
-        self._cast[unit.tag] = snap.loop
-        self.calls += 1
-        return Command(CALLDOWN_MULE, target_tag=target)
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        return f"MULE at {snap.own[tag].energy:.0f} energy"
 
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        issued = lease.last_issued
-        return issued is not None and snap.step > issued.step
+    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
+        self._called[unit.tag] = snap.loop
 
     def report(self) -> dict[str, Any]:
         """The summary's line (Copilot.reports)."""
