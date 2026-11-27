@@ -344,6 +344,12 @@ macro:
     # can be paid within max_hold_s (0: always); SC2 takes the money when the worker gets the
     # build order, so nothing is held after that. On screen while held: "Save 100: Pylon"
     max_hold_s: 4.0
+    # The opening's supply building gets its minerals first (P10, every race since 2026-11-26:
+    # Steven, "我们很多逻辑不是只在同一个种族上起作用"): in the opening, at this supply left or
+    # less, the supply building wanted and not paid yet, every mineral is held for it (0: off).
+    # Protoss's own pylon_save_supply_left (config/races/protoss.yaml) sets it for Protoss;
+    # Zerg's overlord keeps its own hold (zerg_macro.LarvaOverlords: Z3, Z21, Z38)
+    save_supply_left: 2
     income_per_worker_s: 0.9   # minerals a second per mining worker (mineout: 0.90-0.93 at 1-2 a field)
     production_rate: true      # the rate is at least what the production buildings take (deviation 169)
     # Steven: "Yes, hold longer" (deviation 170): a block coming even with a depot ordered now ->

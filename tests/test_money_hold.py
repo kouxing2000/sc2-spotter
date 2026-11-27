@@ -121,7 +121,32 @@ def test_terran_looks_for_the_spot_only_when_the_money_is_near() -> None:
     assert not supply.placement_wanted
     supply.find_triggers(snap(own, minerals=70, loop=102))  # 30 short: 2.8 s
     assert supply.placement_wanted
-    assert supply.budget.holds(snap(own, minerals=70, loop=102)) == []  # Terran never saves
+
+
+def test_the_opening_supply_building_gets_its_minerals_first_for_every_race() -> None:
+    """P10, shared since 2026-11-26 (Steven: "我们很多逻辑不是只在同一个种族上起作用"): in the
+    opening, 2 supply left, the depot (the pylon) paid within max_hold_s: every mineral held,
+    nothing for an SCV (a probe). Before, Terran never saved, and the SCVs spent each 50 first.
+    Zerg's overlord has its own hold (zerg_macro.LarvaOverlords: Z3, Z21; tests/
+    test_race_zerg_larva.py, the 13 overlord saved for from 9 s away)."""
+    supply = terran_supply()
+    own = [cc(), *miners(12)]
+    far = snap(own, minerals=40)  # 5.6 s away: as short as possible, no hold yet
+    supply.find_triggers(far)
+    assert supply.budget.holds(far) == []
+    near = snap(own, minerals=70, loop=102)  # 2.8 s away: all 70 held
+    supply.find_triggers(near)
+    (hold,) = supply.budget.holds(near)
+    assert hold.held == 70 and supply.budget.left(near, "auto_worker")[0] == 0
+    roomy = snap(own, minerals=70, left=4, loop=104)  # 4 left: not yet
+    early = terran_supply()
+    early.find_triggers(roomy)
+    assert early.budget.holds(roomy) == []
+    off = terran_supply()
+    off.save_supply_left = 0  # macro.auto_supply.save_supply_left: 0 turns it off
+    off.find_triggers(snap(own, minerals=70, loop=102))
+    assert off.budget.holds(snap(own, minerals=70, loop=102)) == []
+    assert CFG.macro.auto_supply.save_supply_left == 2
 
 
 def test_protoss_saves_for_the_pylon_only_when_it_is_near() -> None:

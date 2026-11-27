@@ -12,7 +12,9 @@ So in the opening (supply cap below auto_supply's late_from_cap) once supply lef
 affordable yet, this behavior holds every mineral there is (up to the pylon's cost) in the
 shared Budget: auto_worker, which runs after it, trains nothing until the pylon is paid. It also
 asks the bot for the spot meanwhile, so the probe goes the step the money is there. After the
-opening the shared rule (keep ahead of the supply rate) decides alone.
+opening the shared rule (keep ahead of the supply rate) decides alone. Since 2026-11-26 the rule
+is the shared AutoSupply's (`saving`, every race: Steven, "我们很多逻辑不是只在同一个种族上起作用");
+Protoss keeps its own number, `pylon_save_supply_left`.
 
 Where the pylon goes (Steven, 2026-11-23: spread them out so gateways fit): `find_spot`, the
 bot's placement hook, uses copilot/races/protoss_placement.py, and the shared placement when
@@ -98,27 +100,10 @@ class ProtossSupply(AutoSupply):
         self._repower_placement = False  # self.placement is a repower spot
         self._radius = self.placement_cfg.power_radius  # the API's once a pylon stands
 
-    def saving(self, snap: Snapshot) -> bool:
-        """The opening, supply nearly out, a pylon wanted and not affordable yet."""
-        s = self.supply
-        return (
-            self.save_supply_left > 0
-            and self.opening(snap)
-            and snap.supply_left <= self.save_supply_left
-            and self.budget.left(snap, self.id)[0] < s.min_minerals
-            and self.needed(snap)
-        )
-
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         self.repower_targets = self.targets(snap) if self.repower.enabled else []
-        found = super().find_triggers(snap)
-        if found:
-            return found
-        if self.saving(snap):
-            have = max(0, min(snap.minerals, self.supply.min_minerals))
-            self.budget.take(snap, self.id, have)  # nothing left for a probe this step
-            if self.placement is None:
-                self.placement_wanted = True  # the spot is ready when the money is
+        found = super().find_triggers(snap)  # the opening's save is the shared one (P10)
+        if found or self.saving(snap):
             return found
         if self.repower_targets and not self.enemy_near(snap):
             return self.repower_request(snap)

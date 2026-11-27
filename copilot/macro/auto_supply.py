@@ -159,6 +159,7 @@ class AutoSupply(MacroBase):
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
         self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
         self._past_opening = False  # the cap once reached late_from_cap
+        self.save_supply_left = cfg.save_supply_left  # P10 (0: never; Protoss sets its own)
         self._history_loop = -1
         # the pipeline: Coach.production_rate (supply a second the production takes)
         self.production: Callable[[Snapshot], float] | None = None
@@ -220,6 +221,20 @@ class AutoSupply(MacroBase):
         else:
             self.urgent_now = self.urgent(snap)
         return self.urgent_now
+
+    def saving(self, snap: Snapshot) -> bool:
+        """P10, every race (Protoss's since 2026-11-23; shared 2026-11-26): the opening,
+        supply left at most `save_supply_left`, the supply building wanted and not affordable
+        yet: every mineral is held for it, once it can be paid within max_hold_s (Steven,
+        2026-11-24: hold money as short as possible). Without it the worker production spent
+        each 50 first (Protoss: the first pylon at 17-19 s, 15 s blocked at 15/15)."""
+        return (
+            self.save_supply_left > 0
+            and self.opening(snap)
+            and snap.supply_left <= self.save_supply_left
+            and self.budget.left(snap, self.id)[0] < self.supply.min_minerals
+            and self.needed(snap)
+        )
 
     def opening(self, snap: Snapshot) -> bool:
         """Below late_from_cap and never past it: a cap that drops back (supply buildings
@@ -350,6 +365,8 @@ class AutoSupply(MacroBase):
             eta = (cost - left) / self.income(snap)
             soon = self.supply.max_hold_s <= 0 or eta <= self.supply.max_hold_s
             self.budget.allow_saving(snap, self.id, soon)
+            if soon and self.saving(snap):  # P10: the opening's, paid within max_hold_s
+                self.budget.take(snap, self.id, max(0, left))  # nothing left for a worker
             if self.placement is None:
                 self.placement_wanted = soon  # the spot is ready by the time the money is
             return []

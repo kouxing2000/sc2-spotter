@@ -400,6 +400,10 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     # 0.81 with 3). Nothing is held once the worker is
     # sent: SC2 takes the money when the build order is given (scenario money, 2026-11-24).
     max_hold_s: float = Field(default=4.0, ge=0.0)
+    # P10 for every race (Steven, 2026-11-26: "我们很多逻辑不是只在同一个种族上起作用"): in the
+    # opening, once supply left is this low and the supply building is wanted but not paid
+    # yet, every mineral is held for it: the worker that would take them waits (0: off)
+    save_supply_left: int = Field(default=2, ge=0)
     income_per_worker_s: float = Field(default=0.9, gt=0.0)
     # the rate is at least what the production buildings take while they keep producing
     # (simtest 2026-11-24, deviation 169); false: the supply seen rising only

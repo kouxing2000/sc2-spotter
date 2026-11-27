@@ -70,6 +70,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
     ),
+    "opening_supply": (
+        "scenarios.opening_supply",
+        "each race: the opening's supply building gets its minerals first (P10); --compare",
+    ),
     "march": (
         "scenarios.march",
         "an attack-move across the map: hellions and medivacs kept with the marines; --compare",
