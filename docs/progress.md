@@ -9082,3 +9082,21 @@ Steven："关于测试兵种战斗相关的，我们是不是尽量可以把它�
 - value 的 `mt-arena`、`mt-micro` 没在游戏里跑过，只做了静态检查（`test_the_repo_groups_resolve_and_can_share_a_game` 对每个组都建出 spec 并跑 `check_together`）。value 两条流的工作量没有重新平衡。
 - 没进组的：banelings 系列、march_deploy、deploy_observer/overseer、protoss_shield（不带 `--compare`），这几个不是 Spec，用的是自己的 rig；zerg_deploy 要用我方的虫巢，又是 micro_only，没有能和它一组的项；nightly 里的 zerg_lowhp、zerg_lurker、kite 也没分组。
 - `copilot scenario` 不带名字时，会把 `together` 列在 "in no suite yet"。原因是 `copilot/main.py` 的 `scenario_groups()` 不认识 `scenarios.GROUPS`，这是 common logic 的文件，我没有改。
+
+## 合并：中英文切换，战斗测试几项合成一局（2026-11-27，主会话）
+
+- 合进 try-all 的提交：
+  - 开局窗口会话：e3a3ba9（语言设置和教练的话）、c6a4a63（build 两种语言）、c8b00b5（窗口和菜单）、b7987f7（三张 2v2 图重做）；
+  - 人族会话：4941581（一局跑几项，套件按组报）。
+- 两个分支没有冲突，`pyproject.toml`、`uv.lock` 没变。
+- 检查（临时 worktree，合并后的树）：
+  - ruff 通过；mypy 219 个文件没有问题；
+  - pytest 2201 个全过，46 秒；
+  - `copilot suite lean` 54/54（`runs/suite-lean-20261127-123803`）：40 条命令，5 组；wall s 加起来 1797.6（改前 2108.5）；整套从 12:38:03 到 12:54:29，约 986 秒（改前 1129 秒）。
+- 人族会话没跑的、这次合并补上的：改了残留单位以后整套 lean 没有重跑过，这次跑了，全过。
+- 还没跑的：价值套件的 `mt-arena`、`mt-micro` 两组只做了静态检查。下一步跑整套 `copilot suite value`，和以前的结果比。
+- 留给以后的：
+  - `copilot scenario` 不带名字时把 `together` 列成“还不在任何套件里”，来自 `copilot/main.py` 的 `scenario_groups()`；
+  - lean 的说明还写着约 17 分钟；
+  - `coach_steps` 一项 168–179 秒，贴着 3 分钟线，这批以前就这么慢；
+  - 开局菜单在这台机器的控制台（字体 Consolas）显示不了中文，会退回英文，见 `docs/manual-test.md` 的“中文 / English”。
