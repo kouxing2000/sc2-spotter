@@ -8502,3 +8502,76 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - 人族把 lowhp 的判定改了（主会话让它修的）：租约结束允许晚一步；在租约里被打死、当时又是敌人第一个目标的，交给平均判（开着活下来至少 0.8，不低于关着）。
 
 **留给第二批后一半**：各种族的施法搬到 `CastBehavior`、`damage.py`；拆 `Copilot.step`；march、support_safety 搬到 trials.py 后删 `CastRig`；剩下的种族场景用 `run_scenario`；测试辅助函数；pytest 的时间。
+
+## 重构第二批后一半：虫族（2026-11-27，虫族会话）
+
+从 try-all 2c9181e 快进以后做的，五个本地提交，没推送。
+
+**先做的：zerg_build 的 inject 检查时不时失败（9647c54，单独提交）**
+- 是检查的问题，不是 auto_inject 的。
+- 跑了 4 局带追踪的 zerg_build（每 16 个 loop 记一次每只女王的位置、能量、命令、角色、附近的敌人，还有每个单位的死亡），第一局就复现了。
+- 经过：
+  - Simple64 上我们的第三个基地就是人族电脑的分矿（62.5, 64.5）。它 5:16 造好，QueenRoles 把一只铺菌毯的女王派过去（Z31），从主基地走了 24 秒。
+  - 5:40 她进了 10 格（`max_distance`），旧检查就把这个基地算“有女王”了。
+  - 5:41 她走到离基地 4 格的地方，能量 76，可是那里有电脑的 2 个陆战队和 1 个掠夺者在打她。游戏让她还手（攻击命令 23），她就一直不空闲。auto_inject 的 `ready()` 只用空闲的女王（照设计），所以没注卵。
+  - 5:48 她死了。QueenRoles 又派了一只，6:00 前走不到。
+- 以前那三次失败（11-27 08:44 合并的那局、11-26 18:00、11-26 20:28）事件里都是同一个样子：往第三个基地派了两次女王，大约 5:16 和 5:48，第三个基地一次都没注。通过的局里，派去的女王大约 5:41 就注上了；有两局后来也派了第二只，那是注过卵以后第一只死了。
+- 改法：只有在 `max_distance` 里有一只 auto_inject 用得上的女王（空闲、能量够 `min_energy`，就是 auto_inject 自己等的条件），这个基地才要求注过卵；最后 2 秒不算（注了要一两步才看得见）。
+- 另外报告，不判：`queen_near_hatcheries`（进过范围的，原来的算法）、`queens_lost`（死了几只女王）；有女王进过范围却从来没能注的基地，在 notes 里写一句。
+- 单测 `tests/test_zerg_build.py`：这次的情形（在打架、不空闲）不算；空闲、能量够算，没注就失败；能量不够和最后 2 秒不算。
+- 改完从 9647c54 的副本连跑 5 局：5 局都 PASS，inject 都过。第 1 局只有 2 个基地（build 的第三个基地那一步来不及，以前 50 局里 13 局有这种跳过）；另外 4 局第三个基地都注上了，第 3、5 局各死了一只女王，都在注过以后。每局墙钟 85–111 秒。。
+- 没改的：女王在打架时要不要停下来注卵。那会改 auto_inject 的行为，要 Steven 定。
+
+**1. 输血、胆汁用 `CastBehavior` 的 `choose()`、`why()`（39b0a01）**
+- 两个原来都自己写 `find_triggers`。现在 `choose` 给这一步的施法，`why` 给每个租约的原因，由共用的底子去要租约。原因字符串和以前一模一样，加了单测。
+- 标记照旧：不是运营租约，不算第 5 条的军队份额。用整个造价还是变形的造价没动（Steven 定）。
+- 用了 common logic 的共用件：输血自己的掉血监视换成 `copilot/micro/damage.py` 的 `DamageWatch`（同样 0.5 的门槛、新单位不算被打，“`hit_s` 内掉过血”就是 `hit_since(loop - hit_loops)`）；自己的 `life()` 换成 `UnitView.life`，血加护盾换成 `UnitView.hit_points`；女王中心到目标边缘换成 `geometry.gap(q, 0, target, radius)`。
+  - 唯一的细微差别：`DamageWatch` 只记这一步还在快照里的单位，原来的会多记几步已经不在快照里的。对输血没有影响（它只看快照里的单位）。
+- 输血没用 `protoss_combat` 的东西，不用改 import。
+
+**2. 共用小工具（c8511ae）**
+- `zerg_macro` 的 `LOOPS_PER_S` 和 `zerg_creep` 的两处 22.4 换成 `config.LOOPS_PER_SECOND`。
+- 内联的边到边：虫族代码里只有输血那一处（上面第 1 条）。胆汁的“落点在目标半径 + 0.5 以内”是点在圆里，不是两个单位边到边，没改。
+
+**3. 配置名统一（6779e32，只改名字）**
+- `auto_transfuse.hit_s` → `hit_window_s`（2.0），`auto_transfuse.range` → `cast_range`（7.0），`auto_bile.range` → `cast_range`（9.0）。zerg.yaml、配置类、行为（`self.cast_range`）、`docs/races/zerg.md` 都改了。
+- 配置是严格的，旧名字的覆盖现在会被拒。
+
+**4. 四个虫族场景用 `trials.run_scenario()`（6b4715f）**
+- `zerg_group`、`zerg_larva`、`zerg_money`、`zerg_tell`：游戏照旧（虫族打 VeryEasy 虫族，用 `versus()`；时限一样；不是 realtime），scenario.json 有固定字段（verdict、game_error、wall_s、details、value_rows），退出码按判定和游戏错误。每个 rig 的 `report(error)` 遇到游戏错误就判 FAIL。
+- `zerg_larva --compare` 还是两局（第二局关掉提前补领主），比两个 rig 的结果。
+- 变了的：这四个现在用种子 1（`run_scenario` 的），和以前搬过去的场景一样。
+- 顺手改了：`zerg_tell` 文档里 TellFirst 的旧路径（现在是 `copilot/coach/tell.py`）；`zerg_tell`、`zerg_larva` 里内联的 22.4 换成 `LOOPS_PER_SECOND`。
+- 单测 `tests/test_zerg_scenarios_run.py`：用假游戏查游戏参数、固定字段、退出码、游戏错误、`--compare` 的两局。
+
+**5. zerg_settings 里和 yaml 一样的 priority、color、label 默认值：没删**
+- 删了这三个字段就成了必填（`BehaviorConfig` 里是必填的），`ZergSettings()` 的各段默认值和直接建 `AutoTransfuseConfig()` 的地方都得改。神族、人族的类也都留着。`tests/test_config_defaults.py` 已经保证它们和 yaml 一样，不会悄悄不同。
+
+**前后对比（同一个副本跑“前”，提交以后跑“后”，各一局）**
+- 三个施法 `--compare`，判定和数字都一样（种子 1）：
+  - transfuse：开着自己损失 0 价值，关着 208.33；foes_lost 都是 4.0；开着平均施法 1.67 次。
+  - bile：开着打掉目标 2.0 个，关着 0.5；自己损失价值 250 对 200（开着反而多，判的是 targets_lost）。
+  - lurker：开着打死陆战队 8.0 个，关着 0；自己损失价值 0 对 225。
+- zerg_group：一样，三次检查 4、5、7（army 4、5、6），选中的还是工蜂，F2 选了监察王、没选女王。
+- zerg_larva `--compare`：一样，补给卡住 0.0 对 0.0 秒，工蜂 19 对 20，领主 5 对 4，PASS。
+- zerg_money：一样，说了 1 次、0.54 秒后，没有补给的话，保留 11.96 秒，16.96 秒下了领主，PASS。
+- zerg_tell：判定一样，五项都过。时间差零点几秒（以前不设种子，现在种子 1）：“补女王”在 2.23、25.18、40.98 秒（前 2.23、25.27、41.52），拒绝 1 次（dropped），副驾的女王 40.71（前 41.25），你的女王 54.11（前 55.27）。。
+
+**检查**
+- ruff、mypy（213 个文件）通过。`ruff format --check` 还报两个不是我的文件（`copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py`，common logic 的）。
+- pytest 全量：2000 个都过。机器上没有游戏时 169.7 秒（第一次跑时有两局游戏同时在跑，200 秒）。。
+- lean，只跑相关的：`zerg_build,zerg_transfuse,zerg_bile,zerg_deploy,zerg_larva,zerg_money,zerg_macro,zerg_queens`，7/8 PASS（`runs/suite-lean-20261127-093027`）。
+  - zerg_build FAIL 在 idle：工蜂空闲 20.5 秒，门槛 20.0（见下面的已知问题）。inject 检查这局是过的，而且正好是原来会失败的情形：第三个基地的女王进过范围、一直不能注、死了，notes 里写了那一句。
+  - 单独重跑一次 zerg_build：PASS，idle 1.3 秒。。
+- nightly：`zerg_group,zerg_tell,zerg_lurker`，3/3 PASS（`runs/suite-nightly-20261127-094109`）。。
+- 每局游戏都在 3 分钟以内：zerg_build 83–111 秒，别的 23–41 秒。套件里的墙钟长（zerg_money 140、zerg_build 241 秒）是排队等游戏位（6 次、8 次）。。
+
+**已知问题（不是这一批改出来的）：zerg_build 的 idle 检查贴着门槛**
+- 最近 50 局的工蜂空闲秒数：11-26 00:15 以前都在 0–5 秒；从 11-26 00:58 起（这个 worktree 当时在做 1acd2d1 的虫族开局 Z37–Z39：在造的基地算进工蜂目标等）常在 10–20 秒。今天早上 2c9181e 上带追踪的 4 局是 16.3、15.8、18.4、18.4，这次 lean 是 20.5，门槛 20。
+- 是哪些工蜂、为什么空闲还没查（应该是虫族自己的，可能和提前转去新基地的工蜂有关），门槛没动。
+
+**没做、留着的**
+- 女王在打架时要不要停下来注卵（上面），要 Steven 定。
+- zerg_build 的 idle（上面）。
+- 施法用整个造价还是变形的造价，要 Steven 定（没动）。
+- 别的虫族场景还是自己跑游戏：zerg_build（审查说先不动）、zerg_macro、zerg_queens、zerg_casts、zerg_morphs、drone_count、banelings、takeback 的 `run_drill`。这次没要求搬。
