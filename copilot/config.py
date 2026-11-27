@@ -521,6 +521,13 @@ class DeployUnitConfig(_Strict):
     # the deploy ability takes a point (a spine crawler's root, a liberator's zone): the place,
     # else it is used where the unit stands
     at_spot: bool = False
+    # at_spot: how far from the unit the point may be (a liberator's zone, unverified): its
+    # place is at most this + max_adjust away (it moves max_adjust at most)
+    cast_range: float = Field(default=0.0, ge=0.0)
+    # enemy air within this: it stays mobile (a liberator's ground mode cannot shoot air); 0 off
+    keep_for_air: float = Field(default=0.0, ge=0.0)
+    # other AbilityId names that are your deploy or undeploy of it too (the liberator's morphs)
+    also: list[str] = []
 
     @field_validator("deployed")
     @classmethod
@@ -533,6 +540,14 @@ class DeployUnitConfig(_Strict):
     def _ability(cls, v: str) -> str:
         if v not in AbilityId.__members__:
             raise ValueError(f"not an AbilityId name in the installed burnysc2: {v}")
+        return v
+
+    @field_validator("also")
+    @classmethod
+    def _also(cls, v: list[str]) -> list[str]:
+        unknown = [n for n in v if n not in AbilityId.__members__]
+        if unknown:
+            raise ValueError(f"not an AbilityId name in the installed burnysc2: {unknown}")
         return v
 
 

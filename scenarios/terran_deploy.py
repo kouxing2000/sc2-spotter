@@ -1,7 +1,7 @@
-"""terran_deploy: siege tanks and widow mines your A-move sends 20 away undeploy, go, and deploy
-again at their places, mines ahead of the tanks; on the way, an enemy deploys them there
-(auto_deploy, deviation 183; Steven, 2026-11-26). Plays Terran on Simple64, unattended, without
-realtime, micro only: about a minute of wall time.
+"""terran_deploy: siege tanks, widow mines and a liberator your A-move sends 20 away undeploy,
+go, and deploy again at their places, mines ahead of the tanks, the liberator's circle before the
+army; on the way, an enemy deploys them there (auto_deploy, deviation 183; Steven, 2026-11-26).
+Plays Terran on Simple64, unattended, without realtime, micro only: about a minute of wall time.
 
 Setup (Steven: no test that starts from mining): the Terran rig's Arena (scenarios/terran_rig.py,
 until the shared scenarios/arena.py) clears both sides' workers and bases and keeps one building
@@ -9,16 +9,20 @@ each far away; the map stays shown (a sieged tank shoots farther than it sees), 
 the field. micro_only, and the other micro behaviors off: the trials differ in auto_deploy
 alone. The opponent's units are the rig's (debug_control_enemy).
 
-  move (on)   TANKS tanks, MINES mines and MARINES marines at A, idle: they must deploy by
-              themselves (settle_s). Then the synthetic human selects the army (F2, so the
-              copilot sees the selection as Steven's) and A-moves all of it to B, GAP (20) away.
+  move (on)   TANKS tanks, MINES mines, LIBERATORS liberator and MARINES marines at A, idle:
+              they must deploy by themselves (settle_s). Then the synthetic human selects the
+              army (F2, so the copilot sees the selection as Steven's) and A-moves all of it to
+              B, GAP (20) away.
               Measured: the seconds to undeploy, to deploy again; where each deployed, along
               A -> B: every mine ahead of every tank (Steven: "寡妇雷稍微靠前埋一点, 坦克可能
-              往后架一点"), side by side at least SPREAD apart
-  move (off)  --compare: auto_deploy off; the synthetic human sieges and burrows them itself,
-              then the same A-move: the tanks stay where they are (the control)
-  way (on)    tanks and mines (no marines) A-moved to B as they spawn; two roaches held beyond
-              B and an overlord held ahead of the mines: each must deploy on the way, not at
+              往后架一点"), side by side at least SPREAD apart; the liberator's circle (the
+              point of its ground-mode command) before the marines' front
+  move (off)  --compare: auto_deploy off; the synthetic human sieges, burrows and sets the
+              circle itself, then the same A-move: the tanks and the liberator stay (the control)
+  way (on)    tanks, mines and the liberator (no marines) A-moved to B as they spawn; two
+              roaches held beyond B and a mutalisk held ahead of the mines: the liberator stays
+              in air mode while the mutalisk is near (its ground mode cannot shoot air), its
+              circle goes on a roach; tanks and mines must deploy on the way, not at
               B (a tank sieges, a mine burrows where the enemy came in reach). Then the enemies
               are removed: they go on (resume_quiet_s) and deploy again near B
 Rule 3: the game's own list of abilities for each form (SIEGEMODE_SIEGEMODE 388,
@@ -57,7 +61,8 @@ if TYPE_CHECKING:
 
 SKILL = "auto_deploy"
 MOST = 2  # move trials a side (--compare)
-TANKS, MINES, MARINES = 2, 2, 6
+TANKS, MINES, LIBERATORS, MARINES = 2, 2, 1, 6
+ZONE_R = 5.0  # a liberator's circle (unverified: the game data's numbers are recorded)
 GAP = 20.0  # A -> B
 DEPLOY_WAIT_S = 10.0  # spawned: deployed by now (settle_s 2 + the siege)
 MOVE_LIMIT_S = 30.0  # the A-move: deployed again at B by now
@@ -71,8 +76,11 @@ SIEGE = AbilityId.SIEGEMODE_SIEGEMODE
 BURROW = AbilityId.BURROWDOWN_WIDOWMINE
 TANK, SIEGED = UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED
 MINE, BURROWED = UnitTypeId.WIDOWMINE, UnitTypeId.WIDOWMINEBURROWED
-MOBILE = {TANK, MINE}
-DEPLOYED = {SIEGED, BURROWED}
+LIB, LIBAG = UnitTypeId.LIBERATOR, UnitTypeId.LIBERATORAG
+AG_MODE, AA_MODE = AbilityId.MORPH_LIBERATORAGMODE, AbilityId.MORPH_LIBERATORAAMODE
+MOBILE = {TANK, MINE, LIB}
+DEPLOYED = {SIEGED, BURROWED, LIBAG}
+COUNT = TANKS + MINES + LIBERATORS
 TRACKED = MOBILE | DEPLOYED
 
 
@@ -92,6 +100,11 @@ class Trial:
     tank_spread: float | None = None  # the smallest distance between two tanks deployed
     mine_spread: float | None = None
     tank_moved: float | None = None  # off: the most a tank moved after the A-move
+    lib_moved: float | None = None  # off: how far the liberator moved after the A-move
+    zone_ahead: float | None = None  # its circle's center along A -> B, beyond the marines' front
+    zone_from_lib: float | None = None  # its circle's center from the liberator
+    zone_on_enemy: float | None = None  # way: its circle's center from the nearest roach
+    lib_air_breach: bool = False  # way: in ground mode (or going) with the mutalisk near
     on_way_from_b: list[float] = field(default_factory=list)  # way: deployed this far from B
     resumed_s: float | None = None  # way: enemies gone -> all deployed again near B
     end_from_b: list[float] = field(default_factory=list)  # where they ended, from B
@@ -104,6 +117,7 @@ class Results:
     abilities: dict[str, list[int]] = field(default_factory=dict)  # form -> the game's list
     ranges: dict[str, float | None] = field(default_factory=dict)  # the game data's
     by_selection: int = 0  # deployed units the copilot saw ordered by the selection only
+    sent_tags: int = 0  # units in the synthetic human's last A-move
     stats: dict[str, int] = field(default_factory=dict)
     refusals: dict[str, int] = field(default_factory=dict)
     checks: dict[str, bool] = field(default_factory=dict)
@@ -136,8 +150,11 @@ class DeployScenario:
         await self.arena.start(bot)  # no bases, no workers (scenarios/terran_rig.py)
         self.a = find_pathable(bot, bot.game_info.map_center)
         self.b = spawn_spot(bot, self.a, GAP)
-        for name in ("SIEGETANKSIEGED", "WIDOWMINEBURROWED"):
+        for name in ("SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATOR", "LIBERATORAG"):
             self.r.ranges[name] = weapon_range(bot, UnitTypeId[name])
+        ability = bot.game_data.abilities.get(AG_MODE.value)
+        cast = float(ability._proto.cast_range) if ability is not None else None
+        self.r.ranges["MORPH_LIBERATORAGMODE cast_range"] = cast
 
     def along(self, p: Point2) -> float:
         """Distance along A -> B from A."""
@@ -181,12 +198,13 @@ class DeployScenario:
         back = self.a.towards(self.b, -1.5)
         await spawn(bot, TANK, back, TANKS)
         await spawn(bot, MINE, forward if kind == "move" else self.a, MINES)
+        await spawn(bot, LIB, self.a, LIBERATORS)
         if kind == "move":
             await spawn(bot, UnitTypeId.MARINE, self.a, MARINES)
-        else:
+        else:  # a ground target for the circle, an air one the liberator must not land for
             beyond = self.b.towards(self.a, -4.0)
             await spawn(bot, UnitTypeId.ROACH, beyond, 2, own=False)
-            await spawn(bot, UnitTypeId.OVERLORD, self.a.towards(self.b, 7.0), 1, own=False)
+            await spawn(bot, UnitTypeId.MUTALISK, self.a.towards(self.b, 7.0), 1, own=False)
         self.phase, self.since = "spawned", t
 
     async def _abilities(self, bot: CopilotBot, units: list[Unit]) -> None:
@@ -204,6 +222,7 @@ class DeployScenario:
         await self.human.select_army()
         army = [u.tag for u in bot.units if u.type_id in TRACKED or u.type_id == UnitTypeId.MARINE]
         await self.human.order(army, AbilityId.ATTACK_ATTACK, self.b)
+        self.r.sent_tags = len(army)
         self.order_t = t
         self.first = {u.tag: u.position for u in bot.units if u.type_id in TRACKED}
 
@@ -211,13 +230,15 @@ class DeployScenario:
         assert self.human is not None
         units = [u for u in bot.units if u.type_id in TRACKED]
         if self.phase == "spawned":
-            if len(units) < TANKS + MINES:
+            if len(units) < COUNT:
                 return
             trial.deployables = [u.tag for u in units]
             await self._abilities(bot, units)
             if not trial.on:  # the human deploys them (auto_deploy is off)
                 await self.human.order([u.tag for u in units if u.type_id == TANK], SIEGE)
                 await self.human.order([u.tag for u in units if u.type_id == MINE], BURROW)
+                circle = self.a.towards(self.b, 4.0)
+                await self.human.order([u.tag for u in units if u.type_id == LIB], AG_MODE, circle)
             self.phase = "deploying"
             return
         mine = self.tracked(bot, trial)
@@ -245,6 +266,12 @@ class DeployScenario:
                     if u.type_id in (TANK, SIEGED)
                 ]
                 trial.tank_moved = round(max(moved, default=0.0), 2)
+                lib = [
+                    u.position.distance_to(self.first[u.tag])
+                    for u in mine
+                    if u.type_id in (LIB, LIBAG)
+                ]
+                trial.lib_moved = round(max(lib, default=0.0), 2)
                 await self._cleanup(bot)
             return
         redone = [u for u in mine if u.type_id in DEPLOYED and u.tag in self.mobile_seen]
@@ -269,13 +296,20 @@ class DeployScenario:
         trial.tank_spread = _spread(tanks)
         trial.mine_spread = _spread(mines)
         trial.end_from_b = [round(u.position.distance_to(self.b), 2) for u in units]
+        zones: dict[int, Any] = getattr(bot.copilot.behaviors[SKILL], "zones", {})
+        for u in units:
+            if u.type_id == LIBAG and u.tag in zones:
+                zone = Point2(zones[u.tag])
+                if trial.marine_front is not None:
+                    trial.zone_ahead = round(self.along(zone) - trial.marine_front, 2)
+                trial.zone_from_lib = round(zone.distance_to(u.position), 2)
 
     async def _way_step(self, bot: CopilotBot, trial: Trial, t: float) -> None:
         for e in bot.enemy_units:
             e.hold_position()  # the rig's (debug_control_enemy): they stay where they are
         units = [u for u in bot.units if u.type_id in TRACKED]
         if self.phase == "spawned":
-            if len(units) < TANKS + MINES:
+            if len(units) < COUNT:
                 return
             trial.deployables = [u.tag for u in units]
             await self._a_move(bot, t)  # at once: before they deploy by themselves
@@ -283,9 +317,30 @@ class DeployScenario:
             return
         mine = self.tracked(bot, trial)
         if self.phase == "way":
+            keep = bot.copilot.cfg.macro.auto_deploy.units["LIBERATOR"].keep_for_air
+            mutas = bot.enemy_units(UnitTypeId.MUTALISK)
+            for u in mine:
+                landing = u.type_id == LIBAG or any(
+                    o.ability_id == AG_MODE.value for o in u._proto.orders
+                )
+                if landing and any(m.distance_to(u) <= keep for m in mutas):
+                    trial.lib_air_breach = True
+            zones: dict[int, Any] = getattr(bot.copilot.behaviors[SKILL], "zones", {})
+            roaches = bot.enemy_units(UnitTypeId.ROACH)
+            for u in mine:
+                if (
+                    u.type_id == LIBAG
+                    and trial.zone_on_enemy is None
+                    and u.tag in zones
+                    and roaches
+                ):
+                    zone = Point2(zones[u.tag])
+                    trial.zone_on_enemy = round(min(r.distance_to(zone) for r in roaches), 2)
             done = [u for u in mine if u.type_id in DEPLOYED]
             if mine and len(done) == len(mine) and not any(_busy(u) for u in mine):
-                trial.on_way_from_b = sorted(round(u.position.distance_to(self.b), 2) for u in done)
+                trial.on_way_from_b = sorted(
+                    round(u.position.distance_to(self.b), 2) for u in done if u.type_id != LIBAG
+                )
                 enemies = [e.tag for e in bot.enemy_units]
                 if enemies:
                     await bot.client.debug_kill_unit(enemies)
@@ -349,15 +404,26 @@ class DeployScenario:
             "on_the_way": bool(way)
             and all(x.on_way_from_b and min(x.on_way_from_b) > far for x in way),
             "resumed": bool(way) and all(x.resumed_s is not None for x in way),
+            "zone_ahead": bool(moves_on)
+            and all(x.zone_ahead is not None and x.zone_ahead > 0 for x in moves_on),
+            "zone_on_enemy": bool(way)
+            and all(x.zone_on_enemy is not None and x.zone_on_enemy <= ZONE_R for x in way),
+            "liberator_kept_air": bool(way) and not any(x.lib_air_breach for x in way),
             "abilities_listed": SIEGE.value in listed.get("SIEGETANK", [])
             and AbilityId.UNSIEGE_UNSIEGE.value in listed.get("SIEGETANKSIEGED", [])
             and BURROW.value in listed.get("WIDOWMINE", [])
-            and AbilityId.BURROWUP_WIDOWMINE.value in listed.get("WIDOWMINEBURROWED", []),
+            and AbilityId.BURROWUP_WIDOWMINE.value in listed.get("WIDOWMINEBURROWED", [])
+            and bool(set(listed.get("LIBERATOR", [])) & {AG_MODE.value, 2554})
+            and bool(set(listed.get("LIBERATORAG", [])) & {AA_MODE.value, 2556}),
             "no_refusal": not r.refusals,
         }
         if moves_off:
             r.checks["off_stays"] = all(
-                x.tank_moved is not None and x.tank_moved < STAYED for x in moves_off
+                x.tank_moved is not None
+                and x.tank_moved < STAYED
+                and x.lib_moved is not None
+                and x.lib_moved < STAYED
+                for x in moves_off
             )
         bot.telemetry.emit("terran_deploy_results", **asdict(r))
         self.finished = True
@@ -382,7 +448,7 @@ class DeployScenario:
 def _busy(u: Unit) -> bool:
     """Deploying or undeploying (the order shows on the unit; raw ids, as the snapshot reads)."""
     ids = {SIEGE.value, BURROW.value, AbilityId.UNSIEGE_UNSIEGE.value}
-    ids.add(AbilityId.BURROWUP_WIDOWMINE.value)
+    ids |= {AbilityId.BURROWUP_WIDOWMINE.value, AG_MODE.value, AA_MODE.value, 2554, 2556}
     return any(o.ability_id in ids for o in u._proto.orders)
 
 

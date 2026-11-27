@@ -444,6 +444,21 @@ macro:
         reach: 5.0             # its Sentinel Missile (unverified)
         engage_margin: 3.0
         air: true              # it shoots air too
+      # Steven, 2026-11-26: "人族好像也有一个飞机，也有类似的特性" (the liberator). Its ground
+      # mode guards a circle: deployed with the circle's center as the point (at_spot)
+      LIBERATOR:
+        deployed: LIBERATORAG
+        deploy: MORPH_LIBERATORAGMODE  # 2558, takes the circle's center
+        undeploy: MORPH_LIBERATORAAMODE  # 2560
+        also: [LIBERATORMORPHTOAG_LIBERATORAGMODE, LIBERATORMORPHTOAA_LIBERATORAAMODE]  # 2554, 2556
+        place: ahead           # the circle over the ground before the army's front
+        offset: 4.0            # its center this far before the front (alone: before the liberator)
+        spacing: 6.0           # two circles side by side
+        at_spot: true
+        cast_range: 5.0        # the circle's center at most this far from it (unverified)
+        reach: 10.0            # on the way: ground enemies within the cast range + the circle's 5 (unverified)
+        engage_margin: 2.0
+        keep_for_air: 9.0      # enemy air this close: it stays in air mode (ground mode cannot shoot air)
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the

@@ -55,7 +55,14 @@ def tank(tag: int = 1, pos: Point = (50.0, 50.0), sieged: bool = False, **kw: An
 
 
 def mine(tag: int = 2, pos: Point = (50.0, 50.0), burrowed: bool = False, **kw: Any) -> UnitView:
-    values: dict[str, Any] = {"radius": 0.5, "health_max": 90.0, "is_burrowed": burrowed, **kw}
+    """A widow mine: no weapon of its own (an own unit without one reads -1, snapshot.py)."""
+    values: dict[str, Any] = {
+        "radius": 0.5,
+        "health_max": 90.0,
+        "is_burrowed": burrowed,
+        "weapon_cooldown": -1.0,
+        **kw,
+    }
     return unit(tag, BURROWED if burrowed else MINE, pos=pos, **values)
 
 
@@ -194,6 +201,7 @@ def test_deployed_on_the_way_it_goes_on_with_your_order_once_quiet() -> None:
     d = deployer()
     target = (90.0, 50.0)
     a_move = (order(ATTACK_ATTACK, target),)
+    hear(d, observed(99, ATTACK_ATTACK, [1], target), 100)  # your A-move
     s = snapshot([tank(1, orders=a_move)], [roach(62.0)], loop=100)
     assert run(d, s) == {1: Command(SIEGE)}
     sieged = tank(1, sieged=True)
@@ -213,6 +221,63 @@ def test_deployed_on_the_way_it_goes_on_with_your_order_once_quiet() -> None:
     d = deployer()
     assert run(d, snapshot([tank(1)], [roach(62.0)], loop=100)) == {1: Command(SIEGE)}
     assert run(d, snapshot([sieged], loop=1000)) == {}
+    # an attack the game picked (no order of yours), on a unit: nothing to go on with
+    d = deployer()
+    picked = (order(ATTACK_ATTACK, target=800),)
+    assert run(d, snapshot([tank(1, orders=picked)], [roach(62.0)], loop=100)) == {
+        1: Command(SIEGE)
+    }
+    assert d.tracks[1].interrupted is None
+    assert run(d, snapshot([sieged], loop=200 + quiet * 3)) == {}
+
+
+def test_the_review_cases() -> None:
+    """An independent review (2026-11-26) found these; each was a sequence that went wrong."""
+    target = (80.0, 50.0)
+    # your order a step after the copilot's siege (not shown yet): undeployed once it is sieged
+    d = deployer()
+    run(d, snapshot([tank(1)], loop=100))
+    assert run(d, snapshot([tank(1)], loop=100 + SETTLE)) == {1: Command(SIEGE)}
+    hear(d, group_order(target, [1, 10, 11, 12]), 100 + SETTLE + 2)
+    run(d, snapshot([tank(1), *bio()], loop=100 + SETTLE + 2))
+    sieged = [tank(1, sieged=True), *bio()]
+    assert run(d, snapshot(sieged, loop=100 + SETTLE + 60)) == {1: Command(UNSIEGE)}
+    # a mine: burrowed for an enemy within reach + engage_margin, not unburrowed while it stays
+    d = deployer()
+    hear(d, observed(99, MOVE_MOVE, [2], target), 100)
+    walking = mine(2, (50.0, 50.0), orders=(order(ATTACK_ATTACK, target),))
+    ling = unit(810, "ZERGLING", pos=(57.5, 50.0), radius=0.375)  # 7.5: within 5 + 3
+    assert run(d, snapshot([walking], [ling], loop=100)) == {2: Command(BURROW)}
+    quiet = seconds_to_loops(DEPLOY.resume_quiet_s)
+    for loop in (200, 200 + quiet, 200 + 3 * quiet):
+        assert run(d, snapshot([mine(2, burrowed=True)], [ling], loop=loop)) == {}, loop
+    # your A-move then your own unsiege in the same step: the A-move is still carried out
+    d = deployer()
+    hear(d, group_order(target, [1, 10, 11, 12]), 100)
+    hear(d, observed(99, UNSIEGE, [1]), 100)
+    assert run(d, snapshot([tank(1, sieged=True), *bio()], loop=100)) == {1: Command(UNSIEGE)}
+    assert run(d, snapshot([tank(1), *bio()], loop=160)) == {
+        1: Command(ATTACK_ATTACK, target_point=target)
+    }
+    # a mobile tank you A-move that meets enemies at once deploys there (no walk first)
+    d = deployer()
+    hear(d, group_order(target, [1, 10, 11, 12]), 100)
+    s = snapshot([tank(1, orders=(order(ATTACK_ATTACK, target),)), *bio()], [roach(62.0)])
+    assert run(d, s) == {1: Command(SIEGE)}
+    # off for a while (no plan): what it knew is not carried on
+    d = deployer()
+    hear(d, observed(99, ATTACK_ATTACK, [1], target), 100)
+    s = snapshot([tank(1, orders=(order(ATTACK_ATTACK, target),))], [roach(62.0)], step=10)
+    assert run(d, s) == {1: Command(SIEGE)}
+    assert d.tracks[1].interrupted is not None
+    run(d, snapshot([tank(1, sieged=True)], loop=900, step=40))  # 30 steps later
+    assert 1 not in d.tracks or d.tracks[1].interrupted is None
+    # max_adjust 0: no walk at all
+    d = deployer(DEPLOY.model_copy(update={"max_adjust": 0.0}))
+    there = arrived(d)
+    run(d, snapshot(there, loop=300))
+    out = run(d, snapshot(there, loop=300 + ARRIVE))
+    assert {c.ability_id for c in out.values()} == {SIEGE, BURROW}
 
 
 # ---------------------------------------------------------------- your order
@@ -250,7 +315,8 @@ def test_your_far_order_undeploys_it_and_is_carried_out() -> None:
     hear(d2, group_order(target, [1, 2, 10, 11, 12]), 100)
     run(d2, snapshot(units, loop=100))
     command = Command(ATTACK_ATTACK, target_point=target)
-    assert run(d2, snapshot(mobile, loop=160)) == {1: command, 2: command}
+    as_move = Command(MOVE_MOVE, target_point=target)  # the mine: no weapon (NotSupported)
+    assert run(d2, snapshot(mobile, loop=160)) == {1: command, 2: as_move}
     assert d2.stats["your_orders"] == 2 and d2.stats["carried"] == 2
     # just set off: no deploy on the spot for an enemy already in reach
     walking = [tank(1, orders=(order(ATTACK_ATTACK, target),)), *bio()]
@@ -382,7 +448,8 @@ def test_a_place_is_at_most_max_adjust_away_and_waits_for_the_army() -> None:
     ]
     assert run(d, snapshot(still_going, loop=300)) == {}
     assert run(d, snapshot(still_going, loop=300 + ARRIVE)) == {}  # a marine still on its way
-    assert set(run(d, snapshot(still_going, loop=300 + SETTLE))) == {1, 2, 3, 4}
+    assert run(d, snapshot(still_going, loop=300 + SETTLE)) == {}  # up to 2 x settle_s
+    assert set(run(d, snapshot(still_going, loop=300 + 2 * SETTLE))) == {1, 2, 3, 4}
 
 
 def test_an_order_to_one_unit_alone_deploys_it_where_it_stops() -> None:
@@ -427,6 +494,10 @@ def test_remind_mode_says_what_it_would_do() -> None:
     d = deployer()
     hear(d, group_order((70.0, 50.0), [1, 10, 11, 12]), 100)
     assert d.remind(snapshot([tank(1, sieged=True), *bio()], loop=100)) == "undeploy_now"
+    d = deployer()  # where your order to a group took them (a walk to its place first)
+    there = arrived(d)
+    assert d.remind(snapshot(there, loop=300)) is None
+    assert d.remind(snapshot(there, loop=300 + ARRIVE)) == "deploy_now"
 
 
 # ---------------------------------------------------------------- in the pipeline
@@ -458,3 +529,140 @@ def test_your_order_in_a_game_unsieges_and_goes() -> None:
     assert (1, Command(ATTACK_ATTACK, target_point=(80.0, 50.0))) in sent
     report = game.copilot.reports()["auto_deploy"]
     assert report["your_orders"] == 1 and report["carried"] == 1 and "line" in report
+
+
+# ---------------------------------------------------------------- a mine: your attack as a move
+
+
+def test_a_mine_gets_your_attack_as_a_move_and_still_deploys_on_the_way() -> None:
+    """SC2 refuses an attack to a widow mine alone (NotSupported; scenario terran_deploy,
+    2026-11-26): the copilot gives it your A-move as a move to the same place."""
+    d = deployer()
+    hear(d, group_order((80.0, 50.0), [2, 10, 11, 12]), 100)
+    units = [mine(2, burrowed=True, weapon_cooldown=-1.0), *bio()]
+    assert run(d, snapshot(units, loop=100)) == {2: Command(UNBURROW)}
+    mobile = [mine(2, weapon_cooldown=-1.0), *bio()]
+    assert run(d, snapshot(mobile, loop=160)) == {2: Command(MOVE_MOVE, target_point=(80.0, 50.0))}
+    walking = mine(2, (55.0, 50.0), weapon_cooldown=-1.0, orders=(order(MOVE_MOVE, (80.0, 50.0)),))
+    assert run(d, snapshot([walking, *bio()], [roach(61.0)], loop=200)) == {2: Command(BURROW)}
+
+
+# ---------------------------------------------------------------- the liberator
+
+LIB, LIBAG = "LIBERATOR", "LIBERATORAG"
+AG = AbilityId.MORPH_LIBERATORAGMODE.value
+AA = AbilityId.MORPH_LIBERATORAAMODE.value
+LIB_ROW = DEPLOY.units[LIB]
+
+
+def liberator(tag: int = 5, pos: Point = (50.0, 50.0), ground: bool = False, **kw: Any) -> UnitView:
+    values: dict[str, Any] = {"radius": 0.75, "is_flying": True, "is_mechanical": True, **kw}
+    return unit(tag, LIBAG if ground else LIB, pos=pos, **values)
+
+
+def test_the_liberator_row() -> None:
+    """Steven, 2026-11-26: "人族好像也有一个飞机, 也有类似的特性" (the liberator's ground mode)."""
+    assert LIB_ROW.deployed == LIBAG and LIB_ROW.at_spot and LIB_ROW.place == "ahead"
+    kind = deployer().kinds[LIB]
+    assert (kind.deploy, kind.undeploy) == (AG, AA) == (2558, 2560)
+    assert {2554, 2556} <= kind.yours and {2554, 2556} <= kind.busy  # its morphs are yours too
+    assert LIB_ROW.keep_for_air > LIB_ROW.cast_range > 0 and not LIB_ROW.air
+
+
+def test_a_liberator_sets_its_circle_before_it_when_it_stops() -> None:
+    d = deployer()
+    lib = liberator(5, (50.0, 50.0))  # facing 0: +x (no enemy, no base in the snapshot)
+    assert run(d, snapshot([lib], loop=100)) == {}
+    ahead = (50.0 + LIB_ROW.offset, 50.0)
+    assert run(d, snapshot([lib], loop=100 + SETTLE)) == {5: Command(AG, target_point=ahead)}
+    assert d.zones[5] == ahead
+    d = deployer()  # toward a visible enemy within enemy_radius (beyond its reach + margin)
+    far = unit(800, "ROACH", pos=(50.0, 64.5), ground_range=4.0, radius=0.625)
+    run(d, snapshot([lib], [far], loop=100))
+    out = run(d, snapshot([lib], [far], loop=100 + SETTLE))
+    assert out == {5: Command(AG, target_point=(50.0, 50.0 + LIB_ROW.offset))}
+
+
+def test_a_liberator_stays_in_air_mode_with_enemy_air_near() -> None:
+    d = deployer()
+    lib = liberator(5, (50.0, 50.0))
+    muta = mutalisk(57.0)  # within keep_for_air
+    for loop in (100, 100 + SETTLE, 100 + 2 * SETTLE):
+        assert run(d, snapshot([lib], [muta], loop=loop)) == {}, loop
+    a_move = (order(ATTACK_ATTACK, (90.0, 50.0)),)
+    on_way = [liberator(5, orders=a_move)]
+    assert run(deployer(), snapshot(on_way, [roach(58.0), muta])) == {}
+    # no air near: its circle on the nearest ground enemy in reach
+    assert run(deployer(), snapshot(on_way, [roach(58.0)])) == {
+        5: Command(AG, target_point=(58.0, 50.0))
+    }
+
+
+def test_your_far_order_lifts_a_liberator_and_it_circles_before_the_army() -> None:
+    d = deployer()
+    target = (70.0, 50.0)
+    walking = (order(ATTACK_ATTACK, target),)
+    start = [liberator(5, ground=True), *(replace(m, orders=walking) for m in bio())]
+    hear(d, group_order(target, [5, 10, 11, 12]), 100)
+    assert run(d, snapshot(start, loop=100)) == {5: Command(AA)}
+    lifted = [liberator(5), *(replace(m, orders=walking) for m in bio())]
+    assert run(d, snapshot(lifted, loop=160)) == {5: Command(ATTACK_ATTACK, target_point=target)}
+    there = [liberator(5, target), *bio(3, 70.0)]
+    assert run(d, snapshot(there, loop=300)) == {}
+    out = run(d, snapshot(there, loop=300 + ARRIVE))  # the marines' front 70: its circle at 74
+    assert out == {5: Command(AG, target_point=(70.0 + LIB_ROW.offset, 50.0))}
+
+
+def test_your_own_liberator_morph_is_respected() -> None:
+    d = deployer()
+    hear(d, observed(99, AbilityId.LIBERATORMORPHTOAA_LIBERATORAAMODE.value, [5]), 100)
+    for loop in (100, 100 + 2 * SETTLE):
+        assert run(d, snapshot([liberator(5)], loop=loop)) == {}
+    assert d.stats["yours"] == 1
+
+
+# ---------------------------------------------------------------- with march (common logic)
+
+
+def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
+    """The coordinator, 2026-11-26: deploy goes first. `holding()` tells march (common logic's,
+    not in try-all yet) which units are auto_deploy's: deployed, undeploying for your order,
+    walking to their place; not the fast units, not a tank walking your order."""
+    from fakes import FakeSwitches
+
+    from copilot.lease.manager import LeaseManager
+    from copilot.lease.models import LeaseRequest
+
+    d = deployer()
+    target = (80.0, 50.0)
+    hellions = [unit(20 + i, "HELLION", (48.0, 45.0 + 2 * i), speed=5.95) for i in range(3)]
+    sieged = [tank(1, sieged=True), tank(2, (50.0, 53.0), sieged=True)]
+    fast = [20, 21, 22, 10, 11, 12]
+    hear(d, group_order(target, fast), 100)  # the tanks: by the selection
+    s = snapshot([*sieged, *hellions, *bio()], loop=100, selected=[1, 2, *fast])
+    assert run(d, s) == {1: Command(UNSIEGE), 2: Command(UNSIEGE)}  # nothing for the hellions
+    assert d.holding(1, 100) and d.holding(2, 100) and not d.holding(20, 100)
+    assert {SIEGED, BURROWED, LIBAG} <= d.deployed_types
+    mobile = [tank(1), tank(2, (50.0, 53.0)), *hellions, *bio()]
+    assert set(run(d, snapshot(mobile, loop=160)).values()) == {
+        Command(ATTACK_ATTACK, target_point=target)
+    }
+    walking = [
+        tank(1, (60.0, 50.0), orders=(order(ATTACK_ATTACK, target),)),
+        tank(2, (60.0, 53.0), orders=(order(ATTACK_ATTACK, target),)),
+        *hellions,
+        *bio(),
+    ]
+    assert run(d, snapshot(walking, loop=200)) == {}
+    assert not d.holding(1, 200) and not d.holding(2, 200)  # walking your order: march's
+    assert not d.holding(1, 200 + 100)  # an old plan (mode off) says nothing
+    # the leases: march below auto_deploy (38) paces a walking tank; deploy's one-step cast
+    # rides on it at arrival and gives it back (march then sees holding() and lets go)
+    m = LeaseManager(CFG.lease)
+    s = snapshot(walking, loop=200)
+    pace = LeaseRequest(1, "march", 30, 200, "prior")
+    assert m.try_acquire(pace, s, FakeSwitches()).accepted
+    assert m.try_acquire(d.request(1, reason=STOPPED_DEPLOY), s, FakeSwitches()).accepted
+    above = LeaseRequest(2, "march", 40, 200, "prior")  # march above 38: deploy could not
+    assert m.try_acquire(above, s, FakeSwitches()).accepted
+    assert not m.try_acquire(d.request(2, reason=STOPPED_DEPLOY), s, FakeSwitches()).accepted

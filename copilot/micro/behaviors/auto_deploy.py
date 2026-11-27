@@ -1,12 +1,13 @@
 """auto_deploy: units that fight deployed (sieged, burrowed) deploy once they stop, undeploy for
 your order to go somewhere, go there, and deploy again, each kind at its own place (Steven,
 2026-11-26; deviation 183). Shared by every race; the units are a table in config/default.yaml
-(`macro.auto_deploy.units`: Terran's siege tank and widow mine; Zerg and Protoss add theirs).
+(`macro.auto_deploy.units`: Terran's siege tank, widow mine and liberator; Zerg and Protoss
+add theirs).
 
   Steven: "有些兵种(比如寡妇雷和坦克), 默认都让它们埋地或者架起。但是如果我让它们往一个地方 A, 系统
   能自动帮我把它们收起来、移动, 然后再重新放下去吗? 我不想每次都手动收放", "其他有些类似的兵种也都
   可以照做" and "当然要根据兵种的不同情况, 选择不同的埋设位置。比如说, 寡妇雷稍微靠前埋一点, 坦克
-  可能往后架一点。"
+  可能往后架一点。", and of the liberator: "人族好像也有一个飞机, 也有类似的特性".
 
 Mode off / remind / auto, default auto; `!deploy off|remind|auto`. Every step, for each unit of a
 kind in the table (finished, alive), in this order:
@@ -19,15 +20,18 @@ kind in the table (finished, alive), in this order:
                 order to others counts as ordered too (raw `is_selected`)
   on the way    a mobile unit under an attack order (or idle, holding; a plain move only with
                 `on_move`), with an enemy within `reach` + `engage_margin` and beyond
-                `too_close`: it deploys where it is. Not before it walked `far` from where your
-                order started it (no unsiege-siege on the spot). Under your order to a far
-                point, it goes on resume_quiet_s (5) after the last enemy within reach +
-                quiet_margin left: undeploy, then the same order
+                `too_close`: it deploys where it is. After an undeploy for your order, not
+                before it walked `far` (no unsiege-siege on the spot). Under your order to a far
+                point, it goes on resume_quiet_s (5) after the last enemy within reach + the
+                larger of quiet_margin and engage_margin left: undeploy, then that order (yours,
+                never the unit's current one: an attack the game picked)
   stopped       mobile with no order (or hold, stop) for settle_s (2), or arrive_s (1) where
                 your order to two or more units took it: it deploys. After such an order it first
                 walks to its place (below), at most max_adjust (6) from where it stopped
   yours         you deploy or undeploy it yourself (E, ...): nothing automatic for respect_s
                 (10), until your next order to it
+  air           a row with keep_for_air (the liberator: 9): enemy air that close, it stays
+                mobile (its ground mode cannot shoot air), neither on the way nor stopped
 No second command to a unit within pending_s (1) of the last: the game shows it a step later.
 
 Its place (the row's `place`), against the army your order went to (its units but those of the
@@ -40,6 +44,17 @@ your order went:
 Side by side, `spacing` apart (mines 3, more than their splash; tanks 2.5), in the order they
 stand. An order to one unit alone: you are placing it, it deploys where it stops.
 
+A row with `at_spot` deploys at a point (the liberator's circle): its place is that point, at
+most cast_range + max_adjust away (it flies in range itself), not a walk. Alone (no order to a
+group) the point is `offset` before it, toward the nearest enemy within enemy_radius, else away
+from our main base; with a group and no army in it, `offset` before where it stopped. On the
+way, the point is the nearest enemy ground unit in reach (its circle covers them).
+
+Other behaviors read `holding(tag, loop)` (common logic's march, 2026-11-26: deploy goes first):
+True while auto_deploy has the unit (deployed, deploying, undeploying for your order, walking to
+its place, going on after a deploy on the way); not while it walks under your order. And
+`deployed_types`: the deployed forms (never part of a group on the move).
+
 Steven's rule kept (deviation 183): it only deploys, undeploys and walks the last cells. It never
 picks another destination than yours. Leases are casts (LeaseRequest.cast, deviation 180): one
 command, done the next step, restore "keep", in no lease cap; macro leases, so a sieged tank (an
@@ -51,6 +66,7 @@ remind: "deploy_now" when one would deploy, "undeploy_now" when your order needs
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -89,6 +105,10 @@ ENGAGE = "deploy: enemy in reach"
 STOPPED_DEPLOY = "deploy: stopped"
 TO_PLACE = "to its place"
 CARRY_OUT = frozenset({YOUR_UNDEPLOY, YOUR_ORDER})  # your own order: no quiet time for it
+# holding(): a plan older than this says nothing (2 s: a realtime step can skip a few loops)
+HELD_STALE_LOOPS = 45
+# a plan after more pipeline steps than this without one starts afresh (it was off)
+MISSED_STEPS = 2
 
 
 def ability_ids(name: str) -> frozenset[int]:
@@ -109,14 +129,17 @@ class Kind:
     deployed: str
     deploy: int
     undeploy: int
-    yours: frozenset[int]  # your deploy or undeploy of it (exact and generic ids)
+    yours: frozenset[int]  # your deploy or undeploy of it (exact, generic and `also` ids)
+    busy: frozenset[int]  # orders it has while deploying or undeploying
     row: DeployUnitConfig
 
     @classmethod
     def of(cls, mobile: str, row: DeployUnitConfig) -> Kind:
         deploy, undeploy = AbilityId[row.deploy].value, AbilityId[row.undeploy].value
         yours = ability_ids(row.deploy) | ability_ids(row.undeploy)
-        return cls(mobile, row.deployed, deploy, undeploy, yours, row)
+        also = frozenset(AbilityId[name].value for name in row.also)
+        busy = frozenset({deploy, undeploy}) | also
+        return cls(mobile, row.deployed, deploy, undeploy, yours | also, busy, row)
 
 
 @dataclass
@@ -139,10 +162,12 @@ class Frame:
     mid: Point
     facing: Point
     base: float | None
+    ahead: float = 0.0  # base None: this much before where each stopped (a liberator's circle)
 
     def spot(self, position: Point, across: float) -> Point:
         side = (-self.facing[1], self.facing[0])
-        along = dot(sub(position, self.mid), self.facing) if self.base is None else self.base
+        own = dot(sub(position, self.mid), self.facing) + self.ahead
+        along = own if self.base is None else self.base
         return add(self.mid, add(scale(self.facing, along), scale(side, across)))
 
 
@@ -165,6 +190,7 @@ class Track:
 
     yours: Order | None = None  # your order, to give once it is mobile again
     yours_loop: int = 0
+    go: Order | None = None  # your order to a point it follows (gone on with after a deploy)
     march: March | None = None  # your last order to it with others
     walk_from: Point | None = None  # where your order set it off (no deploy on the way before far)
     interrupted: Order | None = None  # deployed on the way: the order to go on with
@@ -172,6 +198,8 @@ class Track:
     resuming: bool = False  # undeployed to go on with `interrupted`
     still_since: int | None = None  # loop it was first seen stopped
     adjusted: bool = False  # it walked to its place (once a stop)
+    # your attack given as a move (no weapon: a widow mine): it still deploys on the way
+    attack_move: bool = False
     respect_until: int = -1  # you deployed or undeployed it: nothing automatic till then
 
 
@@ -211,6 +239,10 @@ class AutoDeploy(MacroBase):
         self._heard: list[tuple[int, ObservedCommand]] = []  # your orders this step
         self._heard_loop = -1
         self._plan: dict[int, tuple[Command, str]] = {}
+        self.zones: dict[int, Point] = {}  # tag -> the point of its last deploy (at_spot)
+        self._held: set[int] = set()  # holding(): the units it has, at its last plan
+        self._held_loop = -(10**9)
+        self._plan_step: int | None = None  # the pipeline step of its last plan
         self.stats = {
             "deploys": 0,  # stopped (and placed)
             "placed": 0,  # walked the last cells to its place
@@ -221,6 +253,20 @@ class AutoDeploy(MacroBase):
             "resumed": 0,  # deployed on the way, then on again
             "yours": 0,  # you deployed or undeployed one yourself
         }
+
+    # ------------------------------------------------------------ for other behaviors
+
+    @property
+    def deployed_types(self) -> frozenset[str]:
+        """The deployed forms of its table (sieged, burrowed): never part of a moving group."""
+        return frozenset(kind.deployed for kind in self.kinds.values())
+
+    def holding(self, tag: int, loop: int) -> bool:
+        """auto_deploy has this unit now (its last plan, at most HELD_STALE_LOOPS old; mode
+        off: never): deployed or deploying, undeploying for your order or about to give it, walking
+        to its place, going on after a deploy on the way. Not while it walks under your order: a
+        behavior that paces a group (march) may take it then, below auto_deploy's priority."""
+        return loop - self._held_loop <= HELD_STALE_LOOPS and tag in self._held
 
     # ------------------------------------------------------------ what is near
 
@@ -293,7 +339,12 @@ class AutoDeploy(MacroBase):
             if kind is None:
                 continue
             if observed.ability_id in kind.yours:  # your own deploy or undeploy
-                self.tracks[u.tag] = Track(respect_until=loop + self.respect_loops)
+                before = self.tracks.get(u.tag)
+                t = Track(respect_until=loop + self.respect_loops)
+                if before is not None and before.yours is not None and before.yours_loop == loop:
+                    t.yours, t.yours_loop = before.yours, before.yours_loop  # this step's order
+                    t.march, t.go = before.march, before.go
+                self.tracks[u.tag] = t
                 self.stats["yours"] += 1
                 continue
             t = Track()  # anything else of yours: what it did for you before is over
@@ -301,8 +352,14 @@ class AutoDeploy(MacroBase):
             if not goes or target is None:
                 continue  # stop, hold, another ability: it deploys once stopped
             t.march = march
-            if u.type_name == kind.mobile and not self._doing(u, kind):
-                t.walk_from = u.position  # it goes there by itself
+            t.attack_move = observed.ability_id in ATTACKS  # a mine's may show as a move
+            # deploying just now (our command a step ago may not show yet): as if deployed
+            changing = self._doing(u, kind) or u.tag in self._sent
+            point = observed.target_point is not None
+            if u.type_name == kind.mobile and not changing:
+                # it goes there by itself. No walk_from: only after an undeploy does it walk
+                # `far` before deploying on the way again (a fight right here: deploy)
+                t.go = Order(observed.ability_id, observed.target_point, None) if point else None
             elif distance(target, u.position) > self.deploy_cfg.far and not self._focus(
                 u, kind, observed, snap
             ):
@@ -324,16 +381,31 @@ class AutoDeploy(MacroBase):
         """The command for each unit this step, and why."""
         cfg = self.deploy_cfg
         units = self.units(snap)
+        if self._plan_step is not None and snap.step - self._plan_step > MISSED_STEPS:
+            # steps without a plan (the copilot or auto_deploy was off): you may have moved,
+            # sieged or unsieged them meanwhile, so nothing from before is carried on
+            self.tracks, self._sent = {}, {}
+        self._plan_step = snap.step
         self.tracks = {t: k for t, k in self.tracks.items() if snap.alive(t)}
         self._sent = {t: at for t, at in self._sent.items() if snap.loop - at < self.pending_loops}
         self._hear(snap, units)
         threats = self.threats(snap)
         out: dict[int, tuple[Command, str]] = {}
+        held: set[int] = set()
         for u in units:
             tag, kind = u.tag, self.kinds[u.type_name]
             t = self.tracks.setdefault(tag, Track())
             if t.yours is not None and snap.loop - t.yours_loop > self.order_loops:
                 t.yours = None  # not carried out in time (remind mode, a lease refused)
+            if (
+                u.type_name == kind.deployed
+                or self._doing(u, kind)
+                or t.yours is not None
+                or t.resuming
+                or t.adjusted
+                or tag in self._sent
+            ):
+                held.add(tag)
             if tag in self._sent or self._doing(u, kind):
                 continue
             auto = snap.loop >= t.respect_until  # yours (you deployed it): nothing automatic
@@ -342,23 +414,25 @@ class AutoDeploy(MacroBase):
                 if t.yours is not None:
                     out[tag] = (Command(kind.undeploy), YOUR_UNDEPLOY)
                 elif t.interrupted is not None and auto:
-                    if gap is not None and gap <= kind.row.reach + cfg.quiet_margin:
+                    margin = max(cfg.quiet_margin, kind.row.engage_margin)  # no flip-flop
+                    if gap is not None and gap <= kind.row.reach + margin:
                         t.last_enemy = snap.loop
                     elif snap.loop - t.last_enemy >= self.resume_loops:
                         out[tag] = (Command(kind.undeploy), QUIET_UNDEPLOY)
                 continue
             if t.yours is not None:
-                out[tag] = (t.yours.command(), YOUR_ORDER)
+                out[tag] = (self._again(u, t.yours, t), YOUR_ORDER)
                 continue
             if t.resuming and t.interrupted is not None:
-                out[tag] = (t.interrupted.command(), GO_ON)
+                out[tag] = (self._again(u, t.interrupted, t), GO_ON)
                 continue
-            if not auto:
-                t.still_since = None
+            if not auto or self._air_near(u, kind, threats):
+                t.still_since = None  # yours; or enemy air near a unit that stays mobile for it
                 continue
             close = gap is not None and kind.row.too_close > 0 and gap <= kind.row.too_close
             if self._engage(u, kind, t, gap, close):
-                out[tag] = (self._deploy(kind, u.position), ENGAGE)
+                out[tag] = (self._deploy(kind, self._engage_spot(u, kind, threats)), ENGAGE)
+                held.add(tag)
                 continue
             order = u.order
             if order is not None and order.ability_id not in STOPPED:
@@ -369,17 +443,36 @@ class AutoDeploy(MacroBase):
             if t.march is not None and snap.loop - t.march.loop > self.march_loops:
                 t.march = None  # long ago: something else took it since (auto_join...)
             wait = self.settle_loops
-            if t.march is not None and not self._army_moving(t.march, snap):
-                wait = self.arrive_loops  # where your order took it, the army there too
+            if t.march is not None:  # where your order took it: the army there too, or 2 x
+                moving = self._army_moving(t.march, snap)
+                wait = self.settle_loops * 2 if moving else self.arrive_loops
             if snap.loop - t.still_since < wait or close:
                 continue
-            spot = None if t.adjusted else self.place(u, kind, t, snap)
+            spot = None if t.adjusted else self.place(u, kind, t, snap, threats)
             walk = spot is not None and distance(spot, u.position) > cfg.spot_tolerance
             if walk and spot is not None and not kind.row.at_spot:
                 out[tag] = (Command.move_to(spot), TO_PLACE)
+                held.add(tag)
                 continue
             out[tag] = (self._deploy(kind, spot or u.position), STOPPED_DEPLOY)
+            held.add(tag)
+        self._held, self._held_loop = held, snap.loop
         return out
+
+    def _air_near(
+        self, u: UnitView, kind: Kind, threats: tuple[list[UnitView], list[UnitView]]
+    ) -> bool:
+        """Enemy air within the row's keep_for_air: it stays mobile (a liberator)."""
+        most = kind.row.keep_for_air
+        return most > 0 and any(distance(e.position, u.position) <= most for e in threats[1])
+
+    def _engage_spot(
+        self, u: UnitView, kind: Kind, threats: tuple[list[UnitView], list[UnitView]]
+    ) -> Point:
+        """Where it deploys on the way: where it is; at_spot, on the nearest ground enemy."""
+        if not kind.row.at_spot or not threats[0]:
+            return u.position
+        return min(threats[0], key=lambda e: distance(e.position, u.position)).position
 
     def _engage(self, u: UnitView, kind: Kind, t: Track, gap: float | None, close: bool) -> bool:
         """An enemy came within its reach on the way (or while it stands): deploy there."""
@@ -390,12 +483,24 @@ class AutoDeploy(MacroBase):
         order = u.order
         if order is None or order.ability_id in STOPPED or order.ability_id in ATTACKS:
             return True
-        return order.ability_id in MOVES and (kind.row.on_move or t.adjusted)
+        return order.ability_id in MOVES and (kind.row.on_move or t.adjusted or t.attack_move)
+
+    @staticmethod
+    def _again(u: UnitView, order: Order, t: Track) -> Command:
+        """Your order once more; an attack to a unit with no weapon (a mobile widow mine)
+        as a move to the same place: SC2 refuses an attack to it alone, NotSupported
+        (scenario terran_deploy 2026-11-26, as the lease restore does: deviation 108), while
+        your group's attack-move just moves it."""
+        command = order.command()
+        if command.ability_id in ATTACKS and u.weapon_cooldown < 0:
+            t.attack_move = True
+            return replace(command, ability_id=MOVE_MOVE)
+        return command
 
     @staticmethod
     def _doing(u: UnitView, kind: Kind) -> bool:
         """Deploying or undeploying now."""
-        return any(o.ability_id in (kind.deploy, kind.undeploy) for o in u.orders)
+        return any(o.ability_id in kind.busy for o in u.orders)
 
     @staticmethod
     def _deploy(kind: Kind, spot: Point) -> Command:
@@ -405,20 +510,52 @@ class AutoDeploy(MacroBase):
 
     # ------------------------------------------------------------ its place
 
-    def place(self, u: UnitView, kind: Kind, t: Track, snap: Snapshot) -> Point | None:
+    def place(
+        self,
+        u: UnitView,
+        kind: Kind,
+        t: Track,
+        snap: Snapshot,
+        threats: tuple[list[UnitView], list[UnitView]] = ([], []),
+    ) -> Point | None:
         """Its place after your order to a group, at most max_adjust from where it stopped
-        (None: deploy where it is)."""
+        (None: deploy where it is). An at_spot row alone: `offset` before it, toward the enemy."""
         march = t.march
-        if march is None or kind.row.place == "here":
+        if kind.row.place == "here":
             return None
+        if march is None:
+            if not kind.row.at_spot:
+                return None
+            facing = self._alone_facing(u, snap, threats)
+            return self._reachable(u, add(u.position, scale(facing, kind.row.offset)), kind, snap)
         if kind.mobile not in march.frames:
             self._line(march, kind, snap)
         frame = march.frames.get(kind.mobile)
         across = march.across.get(u.tag)
         if frame is None or across is None:
             return None
-        spot = frame.spot(u.position, across)
-        return self._reachable(u.position, spot, self.deploy_cfg.max_adjust, snap)
+        return self._reachable(u, frame.spot(u.position, across), kind, snap)
+
+    def _alone_facing(
+        self, u: UnitView, snap: Snapshot, threats: tuple[list[UnitView], list[UnitView]]
+    ) -> Point:
+        """Toward the nearest enemy within enemy_radius, else away from our main base, else
+        the way it faces."""
+        near = [
+            e
+            for e in (*threats[0], *threats[1])
+            if distance(e.position, u.position) <= self.deploy_cfg.enemy_radius
+        ]
+        if near:
+            nearest = min(near, key=lambda e: distance(e.position, u.position))
+            way = normalize(sub(nearest.position, u.position))
+            if way is not None:
+                return way
+        if snap.base is not None:
+            way = normalize(sub(u.position, snap.base.start))
+            if way is not None:
+                return way
+        return (math.cos(u.facing), math.sin(u.facing))
 
     def _line(self, march: March, kind: Kind, snap: Snapshot) -> None:
         """A kind's line and its units' slots on it, side by side in the order they stand."""
@@ -438,7 +575,8 @@ class AutoDeploy(MacroBase):
             base = max(along[g.tag] for g in army) + row.offset
         elif army and row.place == "behind":
             base = min(along[g.tag] for g in army) - row.offset
-        march.frames[kind.mobile] = Frame(mid, facing, base)
+        ahead = row.offset if row.at_spot and base is None else 0.0
+        march.frames[kind.mobile] = Frame(mid, facing, base, ahead)
         line = army or mates
         center = sum(across[g.tag] for g in line) / len(line)
         mates.sort(key=lambda g: (across[g.tag], g.tag))
@@ -475,18 +613,25 @@ class AutoDeploy(MacroBase):
                 return way
         return (1.0, 0.0)
 
-    @staticmethod
-    def _reachable(start: Point, spot: Point, most: float, snap: Snapshot) -> Point | None:
-        """The spot, at most `most` from start, on open ground: shortened toward start if
-        needed; None when nothing near it is."""
-        way = sub(spot, start)
+    def _reachable(self, u: UnitView, spot: Point, kind: Kind, snap: Snapshot) -> Point | None:
+        """The spot, at most max_adjust from it (at_spot: + cast_range), on open ground
+        (walking: all the way; a flier: no way needed, a point to deploy at: the point only),
+        shortened toward it if needed; None when nothing near it is."""
+        start = u.position
+        most = self.deploy_cfg.max_adjust + (kind.row.cast_range if kind.row.at_spot else 0.0)
         length = distance(spot, start)
-        if length > most > 0:
-            spot = add(start, scale(way, most / length))
+        if length > most:
+            spot = add(start, scale(sub(spot, start), most / length)) if most > 0 else start
         terrain = snap.terrain
         for k in (1.0, 0.66, 0.33):
             p = add(start, scale(sub(spot, start), k))
-            if terrain.is_pathable(p) and path_clear(start, p, terrain):
+            if kind.row.at_spot:
+                ok = terrain.is_pathable(p)
+            elif u.is_flying:
+                ok = True
+            else:
+                ok = terrain.is_pathable(p) and path_clear(start, p, terrain)
+            if ok:
                 return p
         return None
 
@@ -512,12 +657,16 @@ class AutoDeploy(MacroBase):
         tag = unit.tag
         t = self.tracks.setdefault(tag, Track())
         self._sent[tag] = snap.loop
+        if why in (ENGAGE, STOPPED_DEPLOY) and command.target_point is not None:
+            self.zones[tag] = command.target_point
         if why == ENGAGE:
-            order = unit.order  # your far order: gone on with once it is quiet
-            if order is not None and order.ability_id in GOES and self._far(unit, order, snap):
-                t.interrupted = Order(order.ability_id, order.target_point, order.target_tag)
-            else:
-                t.interrupted = None
+            # your order to a far point, gone on with once it is quiet (never the unit's own
+            # order: an attack the game picked, or one on a unit that may die meanwhile)
+            go = t.go
+            far = go is not None and go.target_point is not None
+            if go is not None and go.target_point is not None:
+                far = distance(go.target_point, unit.position) > self.deploy_cfg.far
+            t.interrupted = go if far else None
             t.last_enemy, t.walk_from, t.still_since = snap.loop, None, None
             self.stats["engaged"] += 1
         elif why == STOPPED_DEPLOY:
@@ -529,6 +678,8 @@ class AutoDeploy(MacroBase):
             t.resuming = True
             self.stats["resumed"] += 1
         elif why == YOUR_ORDER:
+            point = t.yours is not None and t.yours.target_point is not None
+            t.go = t.yours if point else None
             t.yours, t.walk_from, t.still_since = None, unit.position, None
             self.stats["carried"] += 1
         elif why == GO_ON:
@@ -538,12 +689,6 @@ class AutoDeploy(MacroBase):
             t.adjusted, t.still_since = True, None
             self.stats["placed"] += 1
         return command
-
-    def _far(self, unit: UnitView, order: Any, snap: Snapshot) -> bool:
-        target = order.target_point
-        if target is None and order.target_tag is not None:
-            target = snap.positions.get(order.target_tag)
-        return target is not None and distance(target, unit.position) > self.deploy_cfg.far
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
@@ -562,6 +707,6 @@ class AutoDeploy(MacroBase):
         whys = {why for _, why in self.plan(snap).values()}
         if YOUR_UNDEPLOY in whys:
             return self.reminder("undeploy_now", snap)
-        if whys & {ENGAGE, STOPPED_DEPLOY}:
+        if whys & {ENGAGE, STOPPED_DEPLOY, TO_PLACE}:  # TO_PLACE: never stepped in remind
             return self.reminder("deploy_now", snap)
         return None
