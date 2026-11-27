@@ -15,7 +15,10 @@ Rule 3: the game's own list of a marine's abilities has a stim (EFFECT_STIM_MARI
 general EFFECT_STIM 3675), and the STIMPACK buff (27) shows on the stimmed marines.
 Checks: stimmed, together, buff, order_kept, held_losing, better (--compare: the roaches die
 sooner, and at most STIM_COST marines fewer live: a stim costs 10 life), ability_listed,
-no_refusal.
+no_refusal. Value rows: the seconds to kill the roaches, the marines alive.
+
+A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena: a trial's setup
+spawns the marines, the settle waits for them (SETTLE_S), the run is the fight.
 """
 
 from __future__ import annotations
@@ -28,14 +31,13 @@ from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.arena import Clearing
-from scenarios.common import find_pathable, mean, spawn_spot
-from scenarios.protoss_rig import has_buff, spawn
-from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import available, plan, refusals, run_scenario, set_mode
+from scenarios.common import available, has_buff, mean, refusals, spawn, spawn_spot
+from scenarios.terran_rig import TerranSpec
+from scenarios.trials import Trial, TrialRig, alternating, failed, run_trials
 
 if TYPE_CHECKING:
     from sc2.position import Point2
+    from sc2.unit import Unit
 
     from copilot.bot import CopilotBot
 
@@ -56,10 +58,7 @@ ATTACK = AbilityId.ATTACK_ATTACK
 
 
 @dataclass
-class Trial:
-    index: int
-    on: bool
-    kind: str = "fight"  # fight | losing
+class StimTrial(Trial):
     marines: list[int] = field(default_factory=list)
     stims: int = 0  # units auto_stim stimmed
     first_stim_count: int = 0  # how many in the first step it stimmed in
@@ -75,7 +74,6 @@ class Trial:
 
 @dataclass
 class Results:
-    trials: list[Trial] = field(default_factory=list)
     stimpack_researched: bool = False
     ability_listed: bool | None = None
     refusals: dict[str, int] = field(default_factory=dict)
@@ -83,114 +81,118 @@ class Results:
     notes: list[str] = field(default_factory=list)
 
 
-class StimScenario:
+class StimSpec(TerranSpec):
+    name = "terran_stim"
+    behavior = SKILL
+    trial_type = StimTrial
+
     def __init__(self, trials: int, compare: bool) -> None:
-        self.plan: list[tuple[bool, str]] = [(on, "fight") for on in plan(trials, compare, MOST)]
-        self.plan.append((True, "losing"))
+        self.plan = [*alternating(trials, compare, "fight", MOST), (True, "losing")]
         self.r = Results()
-        self.phase = "start"
-        self.since = 0.0
-        self.finished = False
-        self.human: SyntheticHuman | None = None
-        self.center: Point2 | None = None
         self.roach_spot: Point2 | None = None
         self.base_stims = 0
         self.buffed: set[int] = set()
-        self.arena = Clearing()
+        self.mine: list[Unit] = []
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        self.human = SyntheticHuman(bot)
-        await bot.client.debug_control_enemy()
+    def game_limit_s(self) -> int:
+        return int(20 + (TRIAL_S + 4) * len(self.plan) + 10)
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
         await bot.client.debug_upgrade()
-        await self.arena.start(bot)  # no bases, no workers (scenarios/arena.py)
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.roach_spot = spawn_spot(bot, self.center, ROACH_GAP)
+        assert rig.center is not None
+        self.roach_spot = spawn_spot(bot, rig.center, ROACH_GAP)
+
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        if bot.time <= 2.0:
+            return False
+        self.r.stimpack_researched = "STIMPACK" in {u.name for u in bot.state.upgrades}
+        return True
 
     def _stims(self, bot: CopilotBot) -> int:
         return int(getattr(bot.copilot.behaviors[SKILL], "stims", 0))
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        assert self.center is not None and self.roach_spot is not None and self.human is not None
-        if self.phase == "start":
-            if await self.arena.step(bot, self.center) and t > 2.0:
-                self.r.stimpack_researched = "STIMPACK" in {u.name for u in bot.state.upgrades}
-                self.phase, self.since = "next", t
-            return
-        if self.phase == "next":
-            index = len(self.r.trials)
-            if index == len(self.plan):
-                await self._end(bot)
-                return
-            on, kind = self.plan[index]
-            set_mode(bot, SKILL, on)
-            self.r.trials.append(Trial(index, on, kind))
-            n = LOSING_MARINES if kind == "losing" else MARINES
-            await spawn(bot, UnitTypeId.MARINE, self.center, n)
-            self.phase, self.since = "settle", t
-            return
-        trial = self.r.trials[-1]
-        if self.phase == "settle":
-            n = LOSING_MARINES if trial.kind == "losing" else MARINES
-            marines = [u for u in bot.units(UnitTypeId.MARINE) if u.distance_to(self.center) < 6]
-            if len(marines) >= n and t - self.since > SETTLE_S:
-                trial.marines = [u.tag for u in marines]
-                if self.r.ability_listed is None:
-                    abilities = await available(bot, trial.marines[:1])
-                    self.r.ability_listed = bool(
-                        STIM_IDS & set(abilities.get(trial.marines[0], []))
-                    )
-                count = LOSING_ROACHES if trial.kind == "losing" else ROACHES
-                await spawn(bot, UnitTypeId.ROACH, self.roach_spot, count, own=False)
-                await self.human.order(trial.marines, ATTACK, self.roach_spot)
-                self.base_stims = self._stims(bot)
-                self.buffed = set()
-                self.phase, self.since = "fight", t
-            return
-        if self.phase == "fight":
-            mine = [u for u in bot.units if u.tag in trial.marines]
-            roaches = bot.enemy_units(UnitTypeId.ROACH)
-            for r in roaches:
-                if mine:
-                    r.attack(min(mine, key=lambda m: m.distance_to(r)).position)
-            stims = self._stims(bot) - self.base_stims
-            if stims > trial.stims:
-                trial.stim_steps += 1
-                trial.stim_times.append(round(t - self.since, 2))
-                trial.stim_counts.append(stims - trial.stims)
-                if trial.stims == 0:
-                    trial.first_stim_count = stims
-                trial.stims = stims
-            for u in mine:
-                if has_buff(u, STIM_BUFF) and u.tag not in self.buffed:
-                    self.buffed.add(u.tag)
-                    if not trial.orders_after_stim:
-                        trial.orders_after_stim = [o.ability_id for o in u._proto.orders]
-            trial.buffed = len(self.buffed)
-            if roaches.amount == 0 and trial.kill_s is None and t - self.since > 1.0:
-                trial.kill_s = round(t - self.since, 2)
-            if not mine or (trial.kill_s is not None) or t - self.since > TRIAL_S:
-                trial.survivors = len(mine)
-                trial.roaches_left = roaches.amount
-                await self._cleanup(bot)
-                self.phase, self.since = "next", t
-            return
+    @staticmethod
+    def _count(trial: Trial) -> int:
+        return LOSING_MARINES if trial.kind == "losing" else MARINES
 
-    async def _cleanup(self, bot: CopilotBot) -> None:
+    def _marines(self, rig: TrialRig, bot: CopilotBot) -> list[Unit]:
+        assert rig.center is not None
+        center = rig.center
+        return [u for u in bot.units(UnitTypeId.MARINE) if u.distance_to(center) < 6]
+
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert rig.center is not None
+        await spawn(bot, UnitTypeId.MARINE, rig.center, self._count(trial))
+
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        marines = self._marines(rig, bot)
+        return len(marines) >= self._count(trial) and t - rig.since > SETTLE_S
+
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, StimTrial) and rig.human is not None
+        assert self.roach_spot is not None
+        trial.marines = [u.tag for u in self._marines(rig, bot)]
+        if self.r.ability_listed is None:
+            abilities = await available(bot, trial.marines[:1])
+            self.r.ability_listed = bool(STIM_IDS & set(abilities.get(trial.marines[0], [])))
+        count = LOSING_ROACHES if trial.kind == "losing" else ROACHES
+        await spawn(bot, UnitTypeId.ROACH, self.roach_spot, count, own=False)
+        await rig.human.order(trial.marines, ATTACK, self.roach_spot)
+        self.base_stims = self._stims(bot)
+        self.buffed = set()
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        if t < 0:
+            return
+        assert isinstance(trial, StimTrial)
+        mine = [u for u in bot.units if u.tag in trial.marines]
+        roaches = bot.enemy_units(UnitTypeId.ROACH)
+        for r in roaches:
+            if mine:
+                r.attack(min(mine, key=lambda m: m.distance_to(r)).position)
+        stims = self._stims(bot) - self.base_stims
+        if stims > trial.stims:
+            trial.stim_steps += 1
+            trial.stim_times.append(round(t, 2))
+            trial.stim_counts.append(stims - trial.stims)
+            if trial.stims == 0:
+                trial.first_stim_count = stims
+            trial.stims = stims
+        for u in mine:
+            if has_buff(u, STIM_BUFF) and u.tag not in self.buffed:
+                self.buffed.add(u.tag)
+                if not trial.orders_after_stim:
+                    trial.orders_after_stim = [o.ability_id for o in u._proto.orders]
+        trial.buffed = len(self.buffed)
+        if roaches.amount == 0 and trial.kill_s is None and t > 1.0:
+            trial.kill_s = round(t, 2)
+        trial.roaches_left = roaches.amount
+        self.mine = mine
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        assert isinstance(trial, StimTrial)
+        return not self.mine or trial.kill_s is not None or t > TRIAL_S
+
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, StimTrial)
+        trial.survivors = len(self.mine)
+        out = {"survivors": float(trial.survivors)}
+        if trial.kill_s is not None:
+            out["kill_s"] = trial.kill_s
+        return out
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         tags = [u.tag for u in bot.units(UnitTypeId.MARINE)] + [u.tag for u in bot.enemy_units]
         if tags:
             await bot.client.debug_kill_unit(tags)
 
-    async def _end(self, bot: CopilotBot) -> None:
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         r.refusals = refusals(bot, SKILL)
         need = bot.copilot.behaviors[SKILL].stim.min_group  # type: ignore[attr-defined]
-        fights = [x for x in r.trials if x.kind == "fight"]
-        on = [x for x in fights if x.on]
-        off = [x for x in fights if not x.on]
-        losing = [x for x in r.trials if x.kind == "losing"]
+        on = self.fights(rig, True)
+        off = self.fights(rig, False)
+        losing = self.trials(rig, kind="losing")
         r.checks = {
             "stimpack_researched": r.stimpack_researched,
             "stimmed": bool(on) and all(x.stims > 0 for x in on),
@@ -205,18 +207,24 @@ class StimScenario:
         }
         if off:
             r.checks["no_stim_off"] = all(x.stims == 0 for x in off)
-            gain, faster = self.gain(), self.faster()
+            gain, faster = self.gain(rig), self.faster(rig)
             # a stim trades life for speed: the roaches die sooner, at most one marine fewer
             # lives on average (10 life each; run 2026-11-26: 2.6 s sooner, 0.67 fewer)
             r.checks["better"] = (
                 faster is not None and faster > 0 and gain is not None and gain >= -STIM_COST
             )
-        bot.telemetry.emit("terran_stim_results", **asdict(r))
-        self.finished = True
-        await bot.client.leave()
+        trials = [asdict(t) for t in rig.trials]
+        bot.telemetry.emit("terran_stim_results", **asdict(r), trials=trials)
 
     @staticmethod
-    def early_stims(trial: Trial) -> int:
+    def trials(rig: TrialRig, on: bool | None = None, kind: str | None = None) -> list[StimTrial]:
+        return [t for t in rig.of(on, kind) if isinstance(t, StimTrial)]
+
+    def fights(self, rig: TrialRig, on: bool) -> list[StimTrial]:
+        return self.trials(rig, on, "fight")
+
+    @staticmethod
+    def early_stims(trial: StimTrial) -> int:
         """Stims within STIM_LASTS_S of the first (the stim counter only says how many)."""
         if not trial.stim_times:
             return 0
@@ -224,43 +232,41 @@ class StimScenario:
         pairs = zip(trial.stim_times, trial.stim_counts, strict=True)
         return sum(n for at, n in pairs if at - first < STIM_LASTS_S)
 
-    def mean_of(self, on: bool, key: str) -> float | None:
-        values = [
-            getattr(x, key)
-            for x in self.r.trials
-            if x.kind == "fight" and x.on == on and getattr(x, key) is not None
-        ]
+    def mean_of(self, rig: TrialRig, on: bool, key: str) -> float | None:
+        values = [getattr(x, key) for x in self.fights(rig, on) if getattr(x, key) is not None]
         return mean(values)
 
-    def gain(self) -> float | None:
-        a, b = self.mean_of(True, "survivors"), self.mean_of(False, "survivors")
+    def gain(self, rig: TrialRig) -> float | None:
+        a, b = self.mean_of(rig, True, "survivors"), self.mean_of(rig, False, "survivors")
         return None if a is None or b is None else round(a - b, 2)
 
-    def faster(self) -> float | None:
-        a, b = self.mean_of(True, "kill_s"), self.mean_of(False, "kill_s")
+    def faster(self, rig: TrialRig) -> float | None:
+        a, b = self.mean_of(rig, True, "kill_s"), self.mean_of(rig, False, "kill_s")
         return None if a is None or b is None else round(b - a, 2)
 
-    def report(self, error: str | None) -> dict[str, Any]:
-        checks = {**self.r.checks, "finished": self.finished, "no_error": error is None}
-        verdict = "PASS" if all(checks.values()) else "FAIL"
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.r.checks)
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
         return {
-            "scenario": "terran_stim",
-            "verdict": verdict,
-            "survivors_on": self.mean_of(True, "survivors"),
-            "survivors_off": self.mean_of(False, "survivors"),
-            "gain": self.gain(),  # marines stim saves a fight
-            "kill_s_on": self.mean_of(True, "kill_s"),
-            "kill_s_off": self.mean_of(False, "kill_s"),
-            "faster_s": self.faster(),
+            "survivors_on": self.mean_of(rig, True, "survivors"),
+            "survivors_off": self.mean_of(rig, False, "survivors"),
+            "gain": self.gain(rig),  # marines stim saves a fight
+            "kill_s_on": self.mean_of(rig, True, "kill_s"),
+            "kill_s_off": self.mean_of(rig, False, "kill_s"),
+            "faster_s": self.faster(rig),
             "marines": MARINES,
             "roaches": ROACHES,
             **asdict(self.r),
-            "checks": checks,
-            "game_error": error,
         }
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        fight = f"{MARINES} marines A-moved into {ROACHES} roaches"
+        return [
+            rig.row(f"seconds to kill the roaches ({fight})", "kill_s", "lower", "fight"),
+            rig.row(f"marines alive of {MARINES} ({fight})", "survivors", "higher", "fight"),
+        ]
 
 
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    scenario = StimScenario(trials, compare)
-    limit = int(20 + (TRIAL_S + 4) * len(scenario.plan) + 10)
-    return run_scenario(cfg, "terran_stim", scenario, SKILL, game_limit_s=limit)
+    return run_trials(cfg, StimSpec(trials, compare))

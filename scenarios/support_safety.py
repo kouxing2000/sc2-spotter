@@ -24,9 +24,8 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.common import find_pathable
+from scenarios.common import find_pathable, spawn
 from scenarios.protoss_casts import HOLD, CastRig, Trial, alternating, life, offset, run_spec
-from scenarios.protoss_rig import spawn
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot

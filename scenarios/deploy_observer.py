@@ -28,13 +28,10 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
-from scenarios.arena import arena
-from scenarios.common import find_pathable
-from scenarios.protoss_rig import spawn
+from copilot.config import Config
+from scenarios.common import available, find_pathable, refusals, spawn
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import available, refusals
+from scenarios.trials import ArenaSetup, run_scenario, versus
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -350,32 +347,18 @@ def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
         return 2
     scenario = DetectorScenario(race)
     limit = int(30 + ON_LIMIT_S * 2 + MOVE_LIMIT_S * 2 + DANGER_LIMIT_S + 10)
-    played = with_overrides(
+    overrides = {
+        **versus(race),
+        "macro": {SKILL: {"mode": "auto"}},
+        "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
+    }
+    return run_scenario(
         cfg,
-        {
-            "game": {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            "macro": {SKILL: {"mode": "auto"}},
-            "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
-        },
-    )
-    outcome = run_copilot_game(
-        played,
-        realtime=False,
+        "deploy_observer",
+        scenario,
+        limit,
+        overrides,
+        arena=ArenaSetup(keep_map=True),
+        keep=(SKILL,),
         run_prefix=f"scenario-deploy_observer-{race}",
-        scenario=arena(scenario, keep=(SKILL,), keep_map=True),
-        game_time_limit=limit,
-        random_seed=1,
     )
-    results = scenario.report(outcome.error)
-    results["wall_s"] = outcome.wall_seconds
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[deploy_observer] {race}: {results['verdict']}")
-    shown = ("checks", "alone_heard", "abilities", "stats", "safety_moved", "refusals")
-    for key in (*shown, "marine_range"):
-        print(f"  {key}: {results[key]}")
-    for trial in results["trials"]:
-        print(f"  trial: {trial}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1

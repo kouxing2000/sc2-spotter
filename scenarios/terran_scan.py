@@ -38,7 +38,12 @@ saves: our marines target a debug-spawned enemy widow mine burrowed or not (its 
 reads NotCloaked 3, or 0; their raw orders name it, its life drops), so it dies with or without
 the scan, and in some trials before it fires. The one unit that read Cloaked (1), a dark
 templar, takes no command from the rig. The cloaked path is unit-tested (tests/
-test_race_terran_skills.py); the value is left to a real game (docs/manual-test.md).
+test_race_terran_skills.py); the value is left to a real game (docs/manual-test.md). Value rows:
+the share of trials the mine died, the marines alive.
+
+A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena: the setup spawns
+the mine; the settle is its burrow, the marines' spawn, hold and walk (a mine that does not
+burrow, or marines that do not show: the trial is given up); the run is the fight.
 """
 
 from __future__ import annotations
@@ -50,25 +55,25 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.arena import Clearing
-from scenarios.common import find_pathable, mean, spawn_spot
-from scenarios.protoss_rig import HitWatch, spawn
-from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import (
+from scenarios.common import (
     ENERGY,
     LIFE,
-    acquired,
+    HitWatch,
+    acquires,
     available,
     effect_radius,
-    natural,
-    plan,
+    find_pathable,
+    mean,
     refusals,
-    run_scenario,
-    set_mode,
+    spawn,
+    spawn_spot,
 )
+from scenarios.terran_rig import TerranSpec, natural
+from scenarios.trials import Trial, TrialRig, alternating, failed, run_trials
 
 if TYPE_CHECKING:
     from sc2.position import Point2
+    from sc2.unit import Unit
 
     from copilot.bot import CopilotBot
 
@@ -96,13 +101,11 @@ DT_NOTE = (
 
 
 @dataclass
-class Trial:
-    index: int
-    on: bool
+class ScanTrial(Trial):
     marines: list[int] = field(default_factory=list)
     mine: int | None = None
     burrowed_s: float | None = None
-    first_hit_s: float | None = None  # after the mine burrowed
+    first_hit_s: float | None = None  # after the marines set off
     scan_after_hit_s: float | None = None
     scans: int = 0
     mine_killed: bool = False
@@ -124,7 +127,6 @@ class Trial:
 
 @dataclass
 class Results:
-    trials: list[Trial] = field(default_factory=list)
     ability_listed: bool | None = None
     why: dict[str, int] = field(default_factory=dict)
     scan_effects: dict[str, float] = field(default_factory=dict)
@@ -133,183 +135,189 @@ class Results:
     notes: list[str] = field(default_factory=lambda: [DT_NOTE])
 
 
-class ScanScenario:
+class ScanSpec(TerranSpec):
+    name = "terran_scan"
+    behavior = SKILL
+    trial_type = ScanTrial
+
     def __init__(self, trials: int, compare: bool) -> None:
-        self.plan = plan(trials, compare, MOST)
+        self.plan = alternating(trials, compare, "", MOST)
         self.r = Results()
-        self.phase = "start"
-        self.since = 0.0
-        self.finished = False
-        self.human: SyntheticHuman | None = None
         self.orbital: int | None = None
         self.orbital_spawned = False
-        self.center: Point2 | None = None
         self.mine_spot: Point2 | None = None
         self.approach: Point2 | None = None  # where the marines spawn
         self.watch = HitWatch()
         self.base_scans = 0
         self.dead: set[int] = set()  # every unit seen dying (the raw dead_units)
-        self.arena = Clearing()
+        self.step = ""  # the settle's: burrow, settle, fight (the run)
+        self.step_since = 0.0
+        self.ours: list[Unit] = []
+        self.mine_dead = False
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        self.human = SyntheticHuman(bot)
-        await bot.client.debug_control_enemy()
-        await self.arena.start(bot)  # no bases, no workers (scenarios/arena.py)
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.mine_spot = spawn_spot(bot, self.center, MINE_GAP)
-        self.approach = find_pathable(bot, self.mine_spot.towards(self.center, APPROACH_GAP))
+    def game_limit_s(self) -> int:
+        return int(20 + (TRIAL_S + BURROW_WAIT_S + 4) * len(self.plan) + 10)
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        assert rig.center is not None
+        self.mine_spot = spawn_spot(bot, rig.center, MINE_GAP)
+        self.approach = find_pathable(bot, self.mine_spot.towards(rig.center, APPROACH_GAP))
         self.r.scan_effects = effect_radius(bot, "scan")
         # vision of the mine's spot for the rig, which a widow mine does not attack (a
-        # building); the map is not left shown for that (Arena shows it for one step only)
-        assert self.mine_spot is not None
+        # building); the map is not left shown for that (the arena shows it for one step only)
         await spawn(bot, UnitTypeId.SUPPLYDEPOT, spawn_spot(bot, self.mine_spot, DEPOT_GAP))
 
     def _scans(self, bot: CopilotBot) -> int:
         return int(getattr(bot.copilot.behaviors[SKILL], "scans", 0))
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        assert self.center is not None and self.mine_spot is not None and self.human is not None
+    def observe(self, rig: TrialRig, bot: CopilotBot) -> None:
         self.dead |= set(bot.state.dead_units)
-        if self.phase == "start":
-            if not await self.arena.step(bot, self.center):
-                return
-            if not self.orbital_spawned:  # after the clear: it kills all of ours but a depot
-                await spawn(bot, UnitTypeId.ORBITALCOMMAND, natural(bot))
-                self.orbital_spawned = True
-                return
-            found = bot.structures(UnitTypeId.ORBITALCOMMAND)
-            if found and t > 2.0:
-                self.orbital = found.first.tag
-                abilities = await available(bot, [self.orbital])
-                self.r.ability_listed = SCAN in abilities.get(self.orbital, [])
-                self.phase, self.since = "next", t
-            return
-        assert self.orbital is not None
-        if self.phase == "next":
-            index = len(self.r.trials)
-            if index == len(self.plan):
-                await self._end(bot)
-                return
-            on = self.plan[index]
-            set_mode(bot, SKILL, on)
-            self.r.trials.append(Trial(index, on))
-            await bot.client.debug_set_unit_value([self.orbital], ENERGY, 200)
-            # the mine burrows before any marine is near: while it burrows it is not cloaked
-            # (raw CloakState 3) and held marines shot it within 1.3 s (run 2026-11-26). The
-            # depot (on_start) gives the rig vision to order it.
-            await spawn(bot, MINE, self.mine_spot, 1, own=False)
-            self.phase, self.since = "burrow", t
-            return
-        trial = self.r.trials[-1]
-        ours = [u for u in bot.units if u.tag in trial.marines]
-        if self.phase == "burrow":
-            for m in bot.enemy_units(MINE):
-                trial.mine = m.tag
-                m(AbilityId.BURROWDOWN_WIDOWMINE)
-            burrowed = [m for m in bot.enemy_units(MINE_BURROWED) if m.tag == trial.mine]
-            for m in burrowed:
-                if int(m._proto.cloak) not in trial.burrow_cloak_states:
-                    trial.burrow_cloak_states.append(int(m._proto.cloak))
-            if burrowed and t - self.since > ARM_S:
-                assert self.approach is not None
-                trial.burrowed_s = round(t - self.since, 2)
-                trial.spawn_gap = round(self.approach.distance_to(self.mine_spot), 2)
-                trial.mine_at_spawn = round(burrowed[0].distance_to(self.mine_spot), 2)
-                await spawn(bot, UnitTypeId.MARINE, self.approach, MARINES)
-                self.phase, self.since = "settle", t
-            elif t - self.since > BURROW_WAIT_S:
-                self.r.notes.append(f"trial {trial.index}: the mine did not burrow and cloak")
-                await self._cleanup(bot)
-                self.phase, self.since = "next", t
-            return
-        if self.phase in ("settle", "fight"):
-            # the computer unburrows its mine and walks it off once our marines show (the arena
-            # leaves it no base; run 2026-11-26: mobile at the spot, then 6 away): the rig keeps
-            # it burrowed, as terran_siege keeps ordering its roaches
-            for m in bot.enemy_units(MINE):
-                if m.tag == trial.mine:
-                    m(AbilityId.BURROWDOWN_WIDOWMINE)
-                    trial.reburrows += 1
-        if self.phase == "settle":
-            assert self.approach is not None
-            near = [u for u in bot.units(UnitTypeId.MARINE) if u.distance_to(self.approach) < 6]
-            if len(near) >= MARINES and not trial.marines:
-                trial.marines = [u.tag for u in near]
-                await self.human.order(trial.marines, AbilityId.HOLDPOSITION)  # nothing in range
-                self.since = t
-            elif trial.marines and t - self.since > 0.5:  # held: now walk them onto the mine
-                await self.human.move(trial.marines, self.mine_spot)
-                self.watch = HitWatch()
-                self.watch.observe(ours, t)
-                self.base_scans = self._scans(bot)
-                self.phase, self.since = "fight", t
-            elif t - self.since > SETTLE_S + 2:
-                self.r.notes.append(f"trial {trial.index}: the marines did not show")
-                await self._cleanup(bot)
-                self.phase, self.since = "next", t
-            return
-        if self.phase == "fight":
-            for m in bot.enemy_units(MINE_BURROWED):
-                if m.tag == trial.mine:
-                    trial.mine_steps_in_observation += 1
-                    life = round(float(m.health), 1)
-                    if not trial.mine_life or trial.mine_life[-1] != life:
-                        trial.mine_life.append(life)
-                    if int(m._proto.cloak) not in trial.mine_cloak_states:
-                        trial.mine_cloak_states.append(int(m._proto.cloak))
-            if any(o.target_unit_tag == trial.mine for u in ours for o in u._proto.orders):
-                trial.marines_on_mine += 1
-            late = t - self.since > FIRE_WAIT_S
-            if self.watch.first_hit is None and not trial.debug_hit and ours and late:
-                spot = self.mine_spot
-                assert spot is not None
-                hit = min(ours, key=lambda u: u.distance_to(spot))  # the rig's hit
-                left = max(1.0, float(hit.health) - RIG_HIT)
-                await bot.client.debug_set_unit_value([hit.tag], LIFE, left)
-                trial.debug_hit = True
-            self.watch.observe(ours, t)
-            gaps = [u.distance_to(self.mine_spot) for u in ours]
-            second = round(t - self.since)
-            if not trial.seen_near or trial.seen_near[-1][0] < second:
-                for e in (*bot.enemy_units, *bot.enemy_structures):
-                    gap = e.distance_to(self.mine_spot)
-                    if gap <= 8:
-                        trial.seen_near.append(
-                            (float(second), e.type_id.name, int(e._proto.cloak), round(gap, 1))
-                        )
-            if gaps and (trial.closest is None or min(gaps) < trial.closest):
-                trial.closest = round(min(gaps), 2)
-            if self.watch.first_hit is not None and trial.first_hit_s is None:
-                trial.first_hit_s = round(self.watch.first_hit - self.since, 2)
-            scans = self._scans(bot) - self.base_scans
-            if scans > trial.scans:
-                if trial.scans == 0 and self.watch.first_hit is not None:
-                    trial.scan_after_hit_s = round(t - self.watch.first_hit, 2)
-                trial.scans = scans
-            mine_dead = trial.mine is not None and trial.mine in self.dead
-            trial.mine_killed = trial.mine_killed or mine_dead
-            if not ours or mine_dead or t - self.since > TRIAL_S:
-                trial.survivors = len(ours)
-                await self._cleanup(bot)
-                self.phase, self.since = "next", t
-            return
 
-    async def _cleanup(self, bot: CopilotBot) -> None:
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        if not self.orbital_spawned:  # on the clear field: the clear kills all ours but a depot
+            await spawn(bot, UnitTypeId.ORBITALCOMMAND, natural(bot))
+            self.orbital_spawned = True
+            return False
+        found = bot.structures(UnitTypeId.ORBITALCOMMAND)
+        if not found or bot.time <= 2.0:
+            return False
+        self.orbital = found.first.tag
+        abilities = await available(bot, [self.orbital])
+        self.r.ability_listed = SCAN in abilities.get(self.orbital, [])
+        return True
+
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert self.orbital is not None and self.mine_spot is not None
+        await bot.client.debug_set_unit_value([self.orbital], ENERGY, 200)
+        # the mine burrows before any marine is near: while it burrows it is not cloaked (raw
+        # CloakState 3) and held marines shot it within 1.3 s (run 2026-11-26). The depot
+        # (on_start) gives the rig vision to order it.
+        await spawn(bot, MINE, self.mine_spot, 1, own=False)
+        self.step, self.step_since = "burrow", bot.time
+
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return self.step == "fight"
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        assert isinstance(trial, ScanTrial)
+        now = bot.time
+        self.ours = [u for u in bot.units if u.tag in trial.marines]
+        if self.step == "burrow":
+            await self._burrow(rig, bot, trial, now)
+            return
+        # the computer unburrows its mine and walks it off once our marines show (run
+        # 2026-11-26: mobile at the spot, then 6 away): the rig keeps it burrowed, as
+        # terran_siege keeps ordering its roaches
+        for m in bot.enemy_units(MINE):
+            if m.tag == trial.mine:
+                m(AbilityId.BURROWDOWN_WIDOWMINE)
+                trial.reburrows += 1
+        if t < 0:
+            await self._settle(rig, bot, trial, now)
+        else:
+            await self._fight(rig, bot, trial, now, t)
+
+    async def _burrow(self, rig: TrialRig, bot: CopilotBot, trial: ScanTrial, now: float) -> None:
+        assert self.approach is not None and self.mine_spot is not None
+        for m in bot.enemy_units(MINE):
+            trial.mine = m.tag
+            m(AbilityId.BURROWDOWN_WIDOWMINE)
+        burrowed = [m for m in bot.enemy_units(MINE_BURROWED) if m.tag == trial.mine]
+        for m in burrowed:
+            if int(m._proto.cloak) not in trial.burrow_cloak_states:
+                trial.burrow_cloak_states.append(int(m._proto.cloak))
+        if burrowed and now - self.step_since > ARM_S:
+            trial.burrowed_s = round(now - self.step_since, 2)
+            trial.spawn_gap = round(self.approach.distance_to(self.mine_spot), 2)
+            trial.mine_at_spawn = round(burrowed[0].distance_to(self.mine_spot), 2)
+            await spawn(bot, UnitTypeId.MARINE, self.approach, MARINES)
+            self.step, self.step_since = "settle", now
+        elif now - self.step_since > BURROW_WAIT_S:
+            self.r.notes.append(f"trial {trial.index}: the mine did not burrow and cloak")
+            rig.abort(trial)
+
+    async def _settle(self, rig: TrialRig, bot: CopilotBot, trial: ScanTrial, now: float) -> None:
+        assert self.approach is not None and self.mine_spot is not None
+        assert rig.human is not None
+        approach = self.approach
+        near = [u for u in bot.units(UnitTypeId.MARINE) if u.distance_to(approach) < 6]
+        if len(near) >= MARINES and not trial.marines:
+            trial.marines = [u.tag for u in near]
+            await rig.human.order(trial.marines, AbilityId.HOLDPOSITION)  # nothing in range
+            self.step_since = now
+        elif trial.marines and now - self.step_since > 0.5:  # held: now walk them onto the mine
+            await rig.human.move(trial.marines, self.mine_spot)
+            self.watch = HitWatch()
+            self.watch.observe(self.ours, now)
+            self.base_scans = self._scans(bot)
+            self.step = "fight"
+        elif now - self.step_since > SETTLE_S + 2:
+            self.r.notes.append(f"trial {trial.index}: the marines did not show")
+            rig.abort(trial)
+
+    async def _fight(
+        self, rig: TrialRig, bot: CopilotBot, trial: ScanTrial, now: float, t: float
+    ) -> None:
+        assert self.mine_spot is not None
+        ours = self.ours
+        for m in bot.enemy_units(MINE_BURROWED):
+            if m.tag == trial.mine:
+                trial.mine_steps_in_observation += 1
+                life = round(float(m.health), 1)
+                if not trial.mine_life or trial.mine_life[-1] != life:
+                    trial.mine_life.append(life)
+                if int(m._proto.cloak) not in trial.mine_cloak_states:
+                    trial.mine_cloak_states.append(int(m._proto.cloak))
+        if any(o.target_unit_tag == trial.mine for u in ours for o in u._proto.orders):
+            trial.marines_on_mine += 1
+        if self.watch.first_hit is None and not trial.debug_hit and ours and t > FIRE_WAIT_S:
+            spot = self.mine_spot
+            hit = min(ours, key=lambda u: u.distance_to(spot))  # the rig's hit
+            left = max(1.0, float(hit.health) - RIG_HIT)
+            await bot.client.debug_set_unit_value([hit.tag], LIFE, left)
+            trial.debug_hit = True
+        self.watch.observe(ours, now)
+        gaps = [u.distance_to(self.mine_spot) for u in ours]
+        second = round(t)
+        if not trial.seen_near or trial.seen_near[-1][0] < second:
+            for e in (*bot.enemy_units, *bot.enemy_structures):
+                gap = e.distance_to(self.mine_spot)
+                if gap <= 8:
+                    trial.seen_near.append(
+                        (float(second), e.type_id.name, int(e._proto.cloak), round(gap, 1))
+                    )
+        if gaps and (trial.closest is None or min(gaps) < trial.closest):
+            trial.closest = round(min(gaps), 2)
+        if self.watch.first_hit is not None and trial.first_hit_s is None:
+            trial.first_hit_s = round(self.watch.first_hit - rig.since, 2)
+        scans = self._scans(bot) - self.base_scans
+        if scans > trial.scans:
+            if trial.scans == 0 and self.watch.first_hit is not None:
+                trial.scan_after_hit_s = round(now - self.watch.first_hit, 2)
+            trial.scans = scans
+        self.mine_dead = trial.mine is not None and trial.mine in self.dead
+        trial.mine_killed = trial.mine_killed or self.mine_dead
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return not self.ours or self.mine_dead or t > TRIAL_S
+
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, ScanTrial)
+        trial.survivors = len(self.ours)
+        return {"mine_killed": float(trial.mine_killed), "survivors": float(trial.survivors)}
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         tags = [u.tag for u in bot.units(UnitTypeId.MARINE)] + [u.tag for u in bot.enemy_units]
-        tags += [x.mine for x in self.r.trials if x.mine is not None and x.mine not in self.dead]
+        tags += [x.mine for x in self.trials(rig) if x.mine is not None and x.mine not in self.dead]
         if tags:
             await bot.client.debug_kill_unit(list(set(tags)))
 
-    async def _end(self, bot: CopilotBot) -> None:
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         behavior = bot.copilot.behaviors[SKILL]
         r.why = dict(getattr(behavior, "why", {}))
         r.refusals = refusals(bot, SKILL)
-        on = [x for x in r.trials if x.on]
-        off = [x for x in r.trials if not x.on]
+        on, off = self.trials(rig, True), self.trials(rig, False)
         hit = [x for x in on if x.first_hit_s is not None]
         r.checks = {
             # every on trial the mine hit in scanned at once (some trials it never fires: the
@@ -321,40 +329,46 @@ class ScanScenario:
             "no_scan_without_hit": all(x.scans == 0 for x in on if x.first_hit_s is None),
             "ability_listed": bool(r.ability_listed),
             "no_refusal": not r.refusals,
-            "acquired": acquired(bot, SKILL) >= len(hit),
+            "acquired": acquires(bot, SKILL) >= len(hit),
         }
         if off:
             r.checks["no_scan_off"] = all(x.scans == 0 for x in off)
-        bot.telemetry.emit("terran_scan_results", **asdict(r))
-        self.finished = True
-        await bot.client.leave()
+        trials = [asdict(t) for t in rig.trials]
+        bot.telemetry.emit("terran_scan_results", **asdict(r), trials=trials)
 
-    def killed(self, on: bool) -> float | None:
-        return mean([int(x.mine_killed) for x in self.r.trials if x.on == on])
+    @staticmethod
+    def trials(rig: TrialRig, on: bool | None = None) -> list[ScanTrial]:
+        """Every trial, the given-up ones too (as the checks always counted them)."""
+        return [t for t in rig.trials if isinstance(t, ScanTrial) and (on is None or t.on == on)]
 
-    def gain(self) -> float | None:
-        a, b = self.killed(True), self.killed(False)
+    def killed(self, rig: TrialRig, on: bool) -> float | None:
+        return mean([int(x.mine_killed) for x in self.trials(rig, on)])
+
+    def gain(self, rig: TrialRig) -> float | None:
+        a, b = self.killed(rig, True), self.killed(rig, False)
         return None if a is None or b is None else round(a - b, 2)
 
-    def report(self, error: str | None) -> dict[str, Any]:
-        checks = {**self.r.checks, "finished": self.finished, "no_error": error is None}
-        verdict = "PASS" if all(checks.values()) else "FAIL"
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.r.checks)
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
         return {
-            "scenario": "terran_scan",
-            "verdict": verdict,
-            "mine_killed_on": self.killed(True),
-            "mine_killed_off": self.killed(False),
-            "gain": self.gain(),  # how much more often the mine dies with the scan
-            "survivors_on": mean([x.survivors or 0 for x in self.r.trials if x.on]),
-            "survivors_off": mean([x.survivors or 0 for x in self.r.trials if not x.on]),
+            "mine_killed_on": self.killed(rig, True),
+            "mine_killed_off": self.killed(rig, False),
+            "gain": self.gain(rig),  # how much more often the mine dies with the scan
+            "survivors_on": mean([x.survivors or 0 for x in self.trials(rig, True)]),
+            "survivors_off": mean([x.survivors or 0 for x in self.trials(rig, False)]),
             "marines": MARINES,
             **asdict(self.r),
-            "checks": checks,
-            "game_error": error,
         }
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        mine = f"a burrowed widow mine on {MARINES} marines"
+        return [
+            rig.row(f"share of trials the mine died ({mine})", "mine_killed", "higher"),
+            rig.row(f"marines alive of {MARINES} ({mine})", "survivors", "higher"),
+        ]
 
 
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    scenario = ScanScenario(trials, compare)
-    limit = int(20 + (TRIAL_S + BURROW_WAIT_S + 4) * len(scenario.plan) + 10)
-    return run_scenario(cfg, "terran_scan", scenario, SKILL, game_limit_s=limit)
+    return run_trials(cfg, ScanSpec(trials, compare))

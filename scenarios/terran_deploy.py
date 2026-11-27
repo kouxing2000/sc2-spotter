@@ -29,6 +29,10 @@ Rule 3: the game's own list of abilities for each form (SIEGEMODE_SIEGEMODE 388,
 UNSIEGE_UNSIEGE 390, BURROWDOWN_WIDOWMINE 2095, BURROWUP_WIDOWMINE 2097) and the deployed weapon
 ranges in the game data (config reach 13 and 5, unverified) are recorded. Also whether the game
 echoed the human's A-move for the deployed units, or the copilot saw them by the selection.
+Value row (move): how many of the five ended deployed near B (on: all; off: none, they stay).
+
+A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), in the arena with the map
+left shown: each trial runs from its setup (the spawn), its own steps as above, to its end.
 """
 
 from __future__ import annotations
@@ -41,18 +45,9 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config
-from scenarios.arena import Clearing
-from scenarios.common import find_pathable, spawn_spot
-from scenarios.protoss_rig import spawn
-from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import (
-    available,
-    plan,
-    refusals,
-    run_scenario,
-    set_mode,
-    weapon_range,
-)
+from scenarios.common import available, find_pathable, refusals, spawn, spawn_spot, weapon_range
+from scenarios.terran_rig import TerranSpec
+from scenarios.trials import ArenaSetup, Trial, TrialRig, alternating, failed, run_trials
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -82,13 +77,13 @@ MOBILE = {TANK, MINE, LIB}
 DEPLOYED = {SIEGED, BURROWED, LIBAG}
 COUNT = TANKS + MINES + LIBERATORS
 TRACKED = MOBILE | DEPLOYED
+# off for every trial: the trials differ in auto_deploy alone
+OTHERS = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
+MOVE, WAY = "move", "way"
 
 
 @dataclass
-class Trial:
-    index: int
-    kind: str  # move | way
-    on: bool
+class DeployTrial(Trial):
     deployables: list[int] = field(default_factory=list)
     default_deploy_s: float | None = None  # spawn -> all deployed by themselves, done (on)
     undeploy_s: float | None = None  # the A-move -> all mobile
@@ -108,12 +103,11 @@ class Trial:
     on_way_from_b: list[float] = field(default_factory=list)  # way: deployed this far from B
     resumed_s: float | None = None  # way: enemies gone -> all deployed again near B
     end_from_b: list[float] = field(default_factory=list)  # where they ended, from B
-    notes: list[str] = field(default_factory=list)
+    near_b: int | None = None  # move: deployed within NEAR_B of B at the end (the value row)
 
 
 @dataclass
 class Results:
-    trials: list[Trial] = field(default_factory=list)
     abilities: dict[str, list[int]] = field(default_factory=dict)  # form -> the game's list
     ranges: dict[str, float | None] = field(default_factory=dict)  # the game data's
     by_selection: int = 0  # deployed units the copilot saw ordered by the selection only
@@ -123,31 +117,35 @@ class Results:
     checks: dict[str, bool] = field(default_factory=dict)
 
 
-class DeployScenario:
+class DeploySpec(TerranSpec):
+    name = "terran_deploy"
+    behavior = SKILL
+    trial_type = DeployTrial
     micro_only = True  # Steven: no test that starts from the base (bot.py)
+    micro_off = (*OTHERS, "kite", "unseen_fire")
+    feature_layer = True  # auto_group's feature layer: the synthetic human's F2
+    arena = ArenaSetup(keep_map=True)  # a sieged tank shoots farther than it sees
 
     def __init__(self, trials: int, compare: bool) -> None:
-        self.plan: list[tuple[str, bool]] = [("move", on) for on in plan(trials, compare, MOST)]
-        self.plan.append(("way", True))
+        self.plan = [*alternating(trials, compare, MOVE, MOST), (True, WAY)]
         self.r = Results()
-        self.phase = "start"
-        self.since = 0.0
-        self.finished = False
-        self.human: SyntheticHuman | None = None
         self.a = Point2((0.0, 0.0))
         self.b = Point2((0.0, 0.0))
         self.order_t = 0.0
         self.mobile_seen: set[int] = set()  # moved off since the A-move
         self.first: dict[int, Point2] = {}  # where each was at the A-move
-        self.arena = Clearing(keep_map=True)
+        self.step = ""  # spawned, deploying, go (move); spawned, way, resume (way)
+        self.step_since = 0.0
+        self.over = False
+
+    def game_limit_s(self) -> int:
+        moves = sum(1 for _, kind in self.plan if kind == MOVE)
+        per_move = DEPLOY_WAIT_S + MOVE_LIMIT_S + 2
+        return int(20 + per_move * moves + WAY_LIMIT_S + RESUME_LIMIT_S + 20)
 
     # ------------------------------------------------------------ the field
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        self.human = SyntheticHuman(bot)
-        bot.copilot.auto_group.enabled = False  # its feature layer is for the F2 only
-        await bot.client.debug_control_enemy()
-        await self.arena.start(bot)  # no bases, no workers (scenarios/arena.py)
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
         self.a = find_pathable(bot, bot.game_info.map_center)
         self.b = spawn_spot(bot, self.a, GAP)
         for name in ("SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATOR", "LIBERATORAG"):
@@ -156,56 +154,43 @@ class DeployScenario:
         cast = float(ability._proto.cast_range) if ability is not None else None
         self.r.ranges["MORPH_LIBERATORAGMODE cast_range"] = cast
 
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        return bot.time > 1.5
+
     def along(self, p: Point2) -> float:
         """Distance along A -> B from A."""
         d = (self.b - self.a) / max(self.a.distance_to(self.b), 1e-6)
         return float((p.x - self.a.x) * d.x + (p.y - self.a.y) * d.y)
 
-    def tracked(self, bot: CopilotBot, trial: Trial) -> list[Unit]:
+    def tracked(self, bot: CopilotBot, trial: DeployTrial) -> list[Unit]:
         return [u for u in bot.units if u.tag in trial.deployables]
 
-    # ------------------------------------------------------------ the steps
+    # ------------------------------------------------------------ the trial
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        if self.phase == "start":
-            camera = self.a.towards(self.b, GAP / 2)
-            if await self.arena.step(bot, camera) and t > 1.5:
-                self.phase, self.since = "next", t
-            return
-        if self.phase == "next":
-            await self._next(bot, t)
-            return
-        trial = self.r.trials[-1]
-        if trial.kind == "move":
-            await self._move_step(bot, trial, t)
-        else:
-            await self._way_step(bot, trial, t)
-
-    async def _next(self, bot: CopilotBot, t: float) -> None:
-        index = len(self.r.trials)
-        if index == len(self.plan):
-            await self._end(bot)
-            return
-        kind, on = self.plan[index]
-        set_mode(bot, SKILL, on)
-        trial = Trial(index, kind, on)
-        self.r.trials.append(trial)
-        self.mobile_seen, self.first = set(), {}
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        self.mobile_seen, self.first, self.over = set(), {}, False
         forward = self.a.towards(self.b, 1.0)
         back = self.a.towards(self.b, -1.5)
         await spawn(bot, TANK, back, TANKS)
-        await spawn(bot, MINE, forward if kind == "move" else self.a, MINES)
+        await spawn(bot, MINE, forward if trial.kind == MOVE else self.a, MINES)
         await spawn(bot, LIB, self.a, LIBERATORS)
-        if kind == "move":
+        if trial.kind == MOVE:
             await spawn(bot, UnitTypeId.MARINE, self.a, MARINES)
         else:  # a ground target for the circle, an air one the liberator must not land for
             beyond = self.b.towards(self.a, -4.0)
             await spawn(bot, UnitTypeId.ROACH, beyond, 2, own=False)
             await spawn(bot, UnitTypeId.MUTALISK, self.a.towards(self.b, 7.0), 1, own=False)
-        self.phase, self.since = "spawned", t
+        self.step, self.step_since = "spawned", bot.time
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        assert isinstance(trial, DeployTrial)
+        if trial.kind == MOVE:
+            await self._move_step(rig, bot, trial, bot.time)
+        else:
+            await self._way_step(rig, bot, trial, bot.time)
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return self.over
 
     async def _abilities(self, bot: CopilotBot, units: list[Unit]) -> None:
         """Rule 3: the game's own list, once per form."""
@@ -216,44 +201,46 @@ class DeployScenario:
         for name, tag in wanted.items():
             self.r.abilities[name] = lists.get(tag, [])
 
-    async def _a_move(self, bot: CopilotBot, t: float) -> None:
+    async def _a_move(self, rig: TrialRig, bot: CopilotBot, t: float) -> None:
         """The synthetic human: F2 (all the army selected), then an A-move of it all to B."""
-        assert self.human is not None
-        await self.human.select_army()
+        assert rig.human is not None
+        await rig.human.select_army()
         army = [u.tag for u in bot.units if u.type_id in TRACKED or u.type_id == UnitTypeId.MARINE]
-        await self.human.order(army, AbilityId.ATTACK_ATTACK, self.b)
+        await rig.human.order(army, AbilityId.ATTACK_ATTACK, self.b)
         self.r.sent_tags = len(army)
         self.order_t = t
         self.first = {u.tag: u.position for u in bot.units if u.type_id in TRACKED}
 
-    async def _move_step(self, bot: CopilotBot, trial: Trial, t: float) -> None:
-        assert self.human is not None
+    async def _move_step(
+        self, rig: TrialRig, bot: CopilotBot, trial: DeployTrial, t: float
+    ) -> None:
+        assert rig.human is not None
         units = [u for u in bot.units if u.type_id in TRACKED]
-        if self.phase == "spawned":
+        if self.step == "spawned":
             if len(units) < COUNT:
                 return
             trial.deployables = [u.tag for u in units]
             await self._abilities(bot, units)
             if not trial.on:  # the human deploys them (auto_deploy is off)
-                await self.human.order([u.tag for u in units if u.type_id == TANK], SIEGE)
-                await self.human.order([u.tag for u in units if u.type_id == MINE], BURROW)
+                await rig.human.order([u.tag for u in units if u.type_id == TANK], SIEGE)
+                await rig.human.order([u.tag for u in units if u.type_id == MINE], BURROW)
                 circle = self.a.towards(self.b, 4.0)
-                await self.human.order([u.tag for u in units if u.type_id == LIB], AG_MODE, circle)
-            self.phase = "deploying"
+                await rig.human.order([u.tag for u in units if u.type_id == LIB], AG_MODE, circle)
+            self.step = "deploying"
             return
         mine = self.tracked(bot, trial)
-        if self.phase == "deploying":
+        if self.step == "deploying":
             # deployed and done with it (the type changes as the morph starts: an A-move then
             # waits for it to end, which is not what this measures)
             if mine and all(u.type_id in DEPLOYED and not _busy(u) for u in mine):
                 if trial.on:
-                    trial.default_deploy_s = round(t - self.since, 2)
+                    trial.default_deploy_s = round(t - self.step_since, 2)
                 await self._abilities(bot, mine)
-                await self._a_move(bot, t)
-                self.phase = "go"
-            elif t - self.since > DEPLOY_WAIT_S:
+                await self._a_move(rig, bot, t)
+                self.step = "go"
+            elif t - self.step_since > DEPLOY_WAIT_S:
                 trial.notes.append(f"not deployed in {DEPLOY_WAIT_S} s: {_kinds(mine)}")
-                await self._cleanup(bot)
+                self.over = True
             return
         # go
         await self._abilities(bot, mine)
@@ -274,19 +261,26 @@ class DeployScenario:
                     if u.type_id in (LIB, LIBAG)
                 ]
                 trial.lib_moved = round(max(lib, default=0.0), 2)
-                await self._cleanup(bot)
+                trial.near_b = self._near_b(mine)
+                self.over = True
             return
         redone = [u for u in mine if u.type_id in DEPLOYED and u.tag in self.mobile_seen]
         if mine and len(redone) == len(mine) and not any(_busy(u) for u in mine):
             trial.redeploy_s = round(t - self.order_t, 2)
             self._where(bot, trial, mine)
-            await self._cleanup(bot)
+            self.over = True
         elif t - self.order_t > MOVE_LIMIT_S:
             trial.notes.append(f"not deployed again in {MOVE_LIMIT_S} s: {_kinds(mine)}")
             self._where(bot, trial, mine)
-            await self._cleanup(bot)
+            self.over = True
 
-    def _where(self, bot: CopilotBot, trial: Trial, units: list[Unit]) -> None:
+    def _near_b(self, units: list[Unit]) -> int:
+        """Deployed within NEAR_B of B (the value row: on, they went with the A-move)."""
+        return sum(
+            1 for u in units if u.type_id in DEPLOYED and u.position.distance_to(self.b) <= NEAR_B
+        )
+
+    def _where(self, bot: CopilotBot, trial: DeployTrial, units: list[Unit]) -> None:
         tanks = [u for u in units if u.type_id in (TANK, SIEGED)]
         mines = [u for u in units if u.type_id in (MINE, BURROWED)]
         marines = bot.units(UnitTypeId.MARINE)
@@ -298,6 +292,7 @@ class DeployScenario:
         trial.tank_spread = _spread(tanks)
         trial.mine_spread = _spread(mines)
         trial.end_from_b = [round(u.position.distance_to(self.b), 2) for u in units]
+        trial.near_b = self._near_b(units)
         zones: dict[int, Any] = getattr(bot.copilot.behaviors[SKILL], "zones", {})
         for u in units:
             if u.type_id == LIBAG and u.tag in zones:
@@ -306,19 +301,19 @@ class DeployScenario:
                     trial.zone_ahead = round(self.along(zone) - trial.marine_front, 2)
                 trial.zone_from_lib = round(zone.distance_to(u.position), 2)
 
-    async def _way_step(self, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def _way_step(self, rig: TrialRig, bot: CopilotBot, trial: DeployTrial, t: float) -> None:
         for e in bot.enemy_units:
             e.hold_position()  # the rig's (debug_control_enemy): they stay where they are
         units = [u for u in bot.units if u.type_id in TRACKED]
-        if self.phase == "spawned":
+        if self.step == "spawned":
             if len(units) < COUNT:
                 return
             trial.deployables = [u.tag for u in units]
-            await self._a_move(bot, t)  # at once: before they deploy by themselves
-            self.phase = "way"
+            await self._a_move(rig, bot, t)  # at once: before they deploy by themselves
+            self.step = "way"
             return
         mine = self.tracked(bot, trial)
-        if self.phase == "way":
+        if self.step == "way":
             keep = bot.copilot.cfg.macro.auto_deploy.units["LIBERATOR"].keep_for_air
             mutas = bot.enemy_units(UnitTypeId.MUTALISK)
             for u in mine:
@@ -346,11 +341,11 @@ class DeployScenario:
                 enemies = [e.tag for e in bot.enemy_units]
                 if enemies:
                     await bot.client.debug_kill_unit(enemies)
-                self.phase, self.since = "resume", t
+                self.step, self.step_since = "resume", t
                 self.mobile_seen = set()
             elif t - self.order_t > WAY_LIMIT_S:
                 trial.notes.append(f"not deployed on the way in {WAY_LIMIT_S} s: {_kinds(mine)}")
-                await self._cleanup(bot)
+                self.over = True
             return
         # resume: enemies gone, they go on to B and deploy there
         self.mobile_seen |= {u.tag for u in mine if u.type_id in MOBILE}
@@ -362,32 +357,36 @@ class DeployScenario:
             and u.position.distance_to(self.b) <= NEAR_B
         ]
         if mine and len(there) == len(mine) and not any(_busy(u) for u in mine):
-            trial.resumed_s = round(t - self.since, 2)
+            trial.resumed_s = round(t - self.step_since, 2)
             trial.end_from_b = sorted(round(u.position.distance_to(self.b), 2) for u in mine)
-            await self._cleanup(bot)
-        elif t - self.since > RESUME_LIMIT_S:
+            self.over = True
+        elif t - self.step_since > RESUME_LIMIT_S:
             trial.end_from_b = sorted(round(u.position.distance_to(self.b), 2) for u in mine)
             trial.notes.append(f"not deployed again near B in {RESUME_LIMIT_S} s: {_kinds(mine)}")
-            await self._cleanup(bot)
+            self.over = True
 
-    async def _cleanup(self, bot: CopilotBot) -> None:
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, DeployTrial)
+        keys = ("default_deploy_s", "undeploy_s", "redeploy_s", "resumed_s", "near_b")
+        values = {key: getattr(trial, key) for key in keys}
+        return {key: float(v) for key, v in values.items() if v is not None}
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         tags = [u.tag for u in bot.units]  # units, not the arena's buildings
         tags += [u.tag for u in bot.enemy_units]
         if tags:
             await bot.client.debug_kill_unit(tags)
-        self.phase, self.since = "next", bot.time
 
     # ------------------------------------------------------------ the verdict
 
-    async def _end(self, bot: CopilotBot) -> None:
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         behavior = bot.copilot.behaviors[SKILL]
         r.stats = dict(getattr(behavior, "stats", {}))
         r.by_selection = r.stats.get("by_selection", 0)
         r.refusals = refusals(bot, SKILL)
-        moves_on = [x for x in r.trials if x.kind == "move" and x.on]
-        moves_off = [x for x in r.trials if x.kind == "move" and not x.on]
-        way = [x for x in r.trials if x.kind == "way"]
+        moves_on, moves_off = self.trials(rig, MOVE, True), self.trials(rig, MOVE, False)
+        way = self.trials(rig, WAY)
         far = bot.copilot.cfg.macro.auto_deploy.far
         listed = r.abilities
         r.checks = {
@@ -427,24 +426,28 @@ class DeployScenario:
                 and x.lib_moved < STAYED
                 for x in moves_off
             )
-        bot.telemetry.emit("terran_deploy_results", **asdict(r))
-        self.finished = True
-        await bot.client.leave()
+        trials = [asdict(t) for t in rig.trials]
+        bot.telemetry.emit("terran_deploy_results", **asdict(r), trials=trials)
 
-    def report(self, error: str | None) -> dict[str, Any]:
-        checks = {**self.r.checks, "finished": self.finished, "no_error": error is None}
-        verdict = "PASS" if all(checks.values()) else "FAIL"
-        on = [x for x in self.r.trials if x.kind == "move" and x.on]
+    @staticmethod
+    def trials(rig: TrialRig, kind: str, on: bool | None = None) -> list[DeployTrial]:
+        return [t for t in rig.of(on, kind) if isinstance(t, DeployTrial)]
+
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.r.checks)
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
+        on = self.trials(rig, MOVE, True)
         return {
-            "scenario": "terran_deploy",
-            "verdict": verdict,
             "redeploy_s": _mean([x.redeploy_s for x in on]),  # the A-move -> deployed again
             "undeploy_s": _mean([x.undeploy_s for x in on]),
             "default_deploy_s": _mean([x.default_deploy_s for x in on]),
             **asdict(self.r),
-            "checks": checks,
-            "game_error": error,
         }
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        what = f"of {COUNT} tanks, mines and the liberator, deployed near B after an A-move"
+        return [rig.row(what, "near_b", "higher", MOVE)]
 
 
 def _busy(u: Unit) -> bool:
@@ -469,14 +472,4 @@ def _mean(values: list[float | None]) -> float | None:
 
 
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    scenario = DeployScenario(trials, compare)
-    moves = sum(1 for kind, _ in scenario.plan if kind == "move")
-    limit = int(20 + (DEPLOY_WAIT_S + MOVE_LIMIT_S + 2) * moves + WAY_LIMIT_S + RESUME_LIMIT_S + 20)
-    others = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
-    overrides: dict[str, Any] = {
-        "behaviors": {b: {"enabled": False} for b in (*others, "kite", "unseen_fire")},
-        "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
-    }
-    return run_scenario(
-        cfg, "terran_deploy", scenario, SKILL, game_limit_s=limit, overrides=overrides
-    )
+    return run_trials(cfg, DeploySpec(trials, compare))

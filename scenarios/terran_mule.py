@@ -3,9 +3,9 @@ scan's energy once the enemy shows cloak (auto_mule, deviation 180). Plays Terra
 unattended, without realtime; about a minute of wall time.
 
 Setup (debug): an orbital command at the natural (its minerals in sight, no workers there);
-auto_supply, auto_worker, auto_gas and auto_repair off, so only the MULE changes the mining.
-Each trial: the leftover MULEs are removed, the orbital gets 50 energy, and the minerals
-collected (the score) are counted for WINDOW_S.
+every macro assist off but auto_mule and idle_worker (the SCVs mine), so only the MULE changes
+the mining. Each trial: the leftover MULEs are removed, the orbital gets 50 energy, and the
+minerals collected (the score) are counted for WINDOW_S.
   on    auto_mule on auto: it must call the MULE within CALL_SLACK_S of the first step the
         orbital shows 50 energy, and the MULE must land on a field with at least
         min_field_minerals (it lands about 3 s after the 50 energy was set: the debug step,
@@ -15,7 +15,11 @@ Then `reserve`: an enemy banshee shows up near the orbital (cloak tech); at 50 e
 (the scan's 50 is kept), at 100 one MULE.
 Rule 3: the game's own list of the orbital's abilities at 50 energy has CALLDOWNMULE (171).
 Checks: called, on_a_good_field, no_mule_off, gain (--compare: on collects more), reserve,
-ability_listed, no_refusal.
+ability_listed, no_refusal. Value row: the minerals collected in WINDOW_S.
+
+A spec of scenarios/trials.py's rig (the code audit, 2026-11-26), on the usual map (the SCVs
+mine): a window trial runs from its setup (the energy set) for WINDOW_S, a second between
+trials; the reserve is the last trial, its run the banshee's steps.
 """
 
 from __future__ import annotations
@@ -27,17 +31,9 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.common import mean
-from scenarios.protoss_rig import spawn
-from scenarios.terran_rig import (
-    ENERGY,
-    available,
-    natural,
-    plan,
-    refusals,
-    run_scenario,
-    set_mode,
-)
+from scenarios.common import ENERGY, available, mean, refusals, spawn
+from scenarios.terran_rig import TerranSpec, natural
+from scenarios.trials import Trial, TrialRig, alternating, failed, run_trials
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -54,12 +50,11 @@ RESERVE_S = 4.0
 # "empty" is 1
 EMPTY = 1
 CALLDOWN = AbilityId.CALLDOWNMULE_CALLDOWNMULE.value
+WINDOW, RESERVE = "window", "reserve"
 
 
 @dataclass
-class Trial:
-    index: int
-    on: bool
+class MuleTrial(Trial):
     collected: int | None = None  # minerals collected in WINDOW_S
     energy_s: float | None = None  # the orbital first showed 50 energy
     called_after_s: float | None = None  # auto_mule called, after energy_s
@@ -69,7 +64,6 @@ class Trial:
 
 @dataclass
 class Results:
-    trials: list[Trial] = field(default_factory=list)
     ability_listed: bool | None = None
     reserve_at_50: int | None = None  # MULEs called with the banshee seen at 50 energy
     reserve_at_100: int | None = None
@@ -78,26 +72,30 @@ class Results:
     notes: list[str] = field(default_factory=list)
 
 
-class MuleScenario:
+class MuleSpec(TerranSpec):
+    name = "terran_mule"
+    behavior = SKILL
+    trial_type = MuleTrial
+    cleanup_s = 1.0
+    keep = ("idle_worker",)  # the SCVs mine
+    arena = None  # the usual start: the MULE needs the SCVs' mining to add to
+
     def __init__(self, trials: int, compare: bool) -> None:
-        self.plan = plan(trials, compare, MOST)
+        self.plan = [*alternating(trials, compare, WINDOW, MOST), (True, RESERVE)]
         self.r = Results()
-        self.phase = "start"
-        self.since = 0.0
-        self.finished = False
         self.orbital: int | None = None
         self.spot: Point2 | None = None
         self.start_collected = 0
         self.known_mules: set[int] = set()
         self.calls_before = 0
+        self.step = ""  # the reserve's: wait, at50, at100, over
+        self.step_since = 0.0
+
+    def game_limit_s(self) -> int:
+        return int(20 + (WINDOW_S + 2) * len(self.plan) + 20)
 
     def _calls(self, bot: CopilotBot) -> int:
         return int(getattr(bot.copilot.behaviors[SKILL], "calls", 0))
-
-    async def on_start(self, bot: CopilotBot) -> None:
-        await bot.client.debug_control_enemy()
-        self.spot = natural(bot)
-        await spawn(bot, UnitTypeId.ORBITALCOMMAND, self.spot)
 
     def mules(self, bot: CopilotBot) -> list[Any]:
         return list(bot.units(UnitTypeId.MULE))
@@ -110,106 +108,102 @@ class MuleScenario:
         if tags:
             await bot.client.debug_kill_unit(tags)
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        if self.phase == "start":
-            found = bot.structures(UnitTypeId.ORBITALCOMMAND)
-            if found and t > SETTLE_S:
-                self.orbital = found.first.tag
-                await bot.client.debug_set_unit_value([self.orbital], ENERGY, EMPTY)
-                self.phase, self.since = "next", t
-            return
+    async def _energy(self, bot: CopilotBot, value: float) -> None:
         assert self.orbital is not None
-        if self.phase == "next":
-            if t - self.since < 1.0:
-                return
-            index = len(self.r.trials)
-            if index == len(self.plan):
-                self.phase, self.since = "reserve", t
-                return
-            on = self.plan[index]
-            set_mode(bot, SKILL, on)
-            await self._clear_mules(bot)
-            self.r.trials.append(Trial(index, on))
-            await bot.client.debug_set_unit_value([self.orbital], ENERGY, 50)
-            self.start_collected = self.collected(bot)
-            self.known_mules = set()
-            self.phase, self.since = "trial", t
-            return
-        if self.phase == "trial":
-            trial = self.r.trials[-1]
-            orbital = bot.structures.find_by_tag(self.orbital)
-            if trial.energy_s is None and orbital is not None and orbital.energy >= 50:
-                trial.energy_s = round(t - self.since, 2)
-                self.calls_before = self._calls(bot)
-            called = self._calls(bot) > self.calls_before
-            if trial.energy_s is not None and trial.called_after_s is None and called:
-                # the copilot called in the step it saw the energy (after this hook): seen here
-                # one step later
-                trial.called_after_s = round(t - self.since - trial.energy_s, 2)
-            if self.r.ability_listed is None and orbital is not None and orbital.energy >= 50:
-                # before the copilot's step (the rig's hook runs first): the MULE not called yet
-                abilities = await available(bot, [self.orbital])
-                self.r.ability_listed = CALLDOWN in abilities.get(self.orbital, [])
-            for m in self.mules(bot):
-                if m.tag in self.known_mules:
-                    continue
-                self.known_mules.add(m.tag)
-                if trial.mule_after_s is None:
-                    trial.mule_after_s = round(t - self.since, 2)
-                    # raw: burnysc2's Unit.orders fails on ability ids newer than it
-                    orders = m._proto.orders
-                    target = orders[0].target_unit_tag if orders else 0
-                    fields = {f.tag: f for f in bot.mineral_field}
-                    if target in fields:
-                        trial.mule_field_left = fields[target].mineral_contents
-            if t - self.since >= WINDOW_S:
-                trial.collected = self.collected(bot) - self.start_collected
-                await bot.client.debug_set_unit_value([self.orbital], ENERGY, EMPTY)
-                self.phase, self.since = "next", t
-            return
-        if self.phase == "reserve":
-            # cloak tech shows: one scan is kept from now on
-            set_mode(bot, SKILL, True)
-            await self._clear_mules(bot)
-            assert self.spot is not None
-            await spawn(
-                bot,
-                UnitTypeId.BANSHEE,
-                self.spot.towards(bot.game_info.map_center, 6),
-                1,
-                own=False,
-            )
-            self.phase, self.since = "reserve_wait", t
-            return
-        if self.phase == "reserve_wait":
-            if t - self.since > 1.0 and bot.enemy_units(UnitTypeId.BANSHEE):
-                await bot.client.debug_set_unit_value([self.orbital], ENERGY, 50)
-                self.known_mules = {m.tag for m in self.mules(bot)}
-                self.phase, self.since = "reserve50", t
-            elif t - self.since > 6.0:
-                self.r.notes.append("the banshee never showed")
-                await self._end(bot)
-            return
-        if self.phase == "reserve50":
-            if t - self.since >= RESERVE_S:
-                self.r.reserve_at_50 = len({m.tag for m in self.mules(bot)} - self.known_mules)
-                await bot.client.debug_set_unit_value([self.orbital], ENERGY, 100)
-                self.phase, self.since = "reserve100", t
-            return
-        if self.phase == "reserve100":
-            if t - self.since >= RESERVE_S:
-                self.r.reserve_at_100 = len({m.tag for m in self.mules(bot)} - self.known_mules)
-                await self._end(bot)
-            return
+        await bot.client.debug_set_unit_value([self.orbital], ENERGY, value)
 
-    async def _end(self, bot: CopilotBot) -> None:
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        self.spot = natural(bot)
+        await spawn(bot, UnitTypeId.ORBITALCOMMAND, self.spot)
+
+    async def begin(self, rig: TrialRig, bot: CopilotBot) -> bool:
+        found = bot.structures(UnitTypeId.ORBITALCOMMAND)
+        if not found or bot.time <= SETTLE_S:
+            return False
+        self.orbital = found.first.tag
+        await self._energy(bot, EMPTY)
+        return True
+
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        await self._clear_mules(bot)
+        if trial.kind == RESERVE:  # cloak tech shows: one scan is kept from now on
+            assert self.spot is not None
+            near = self.spot.towards(bot.game_info.map_center, 6)
+            await spawn(bot, UnitTypeId.BANSHEE, near, 1, own=False)
+            self.step, self.step_since = "wait", bot.time
+            return
+        await self._energy(bot, 50)
+        self.start_collected = self.collected(bot)
+        self.known_mules = set()
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        if trial.kind == RESERVE:
+            await self._reserve(rig, bot, trial)
+            return
+        assert isinstance(trial, MuleTrial) and self.orbital is not None
+        orbital = bot.structures.find_by_tag(self.orbital)
+        if trial.energy_s is None and orbital is not None and orbital.energy >= 50:
+            trial.energy_s = round(t, 2)
+            self.calls_before = self._calls(bot)
+        called = self._calls(bot) > self.calls_before
+        if trial.energy_s is not None and trial.called_after_s is None and called:
+            # the copilot called in the step it saw the energy (after this hook): seen here one
+            # step later
+            trial.called_after_s = round(t - trial.energy_s, 2)
+        if self.r.ability_listed is None and orbital is not None and orbital.energy >= 50:
+            # before the copilot's step (the rig's hook runs first): the MULE not called yet
+            abilities = await available(bot, [self.orbital])
+            self.r.ability_listed = CALLDOWN in abilities.get(self.orbital, [])
+        for m in self.mules(bot):
+            if m.tag in self.known_mules:
+                continue
+            self.known_mules.add(m.tag)
+            if trial.mule_after_s is None:
+                trial.mule_after_s = round(t, 2)
+                # raw: burnysc2's Unit.orders fails on ability ids newer than it
+                orders = m._proto.orders
+                target = orders[0].target_unit_tag if orders else 0
+                fields = {f.tag: f for f in bot.mineral_field}
+                if target in fields:
+                    trial.mule_field_left = fields[target].mineral_contents
+
+    async def _reserve(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        since = bot.time - self.step_since
+        if self.step == "wait":
+            if since > 1.0 and bot.enemy_units(UnitTypeId.BANSHEE):
+                await self._energy(bot, 50)
+                self.known_mules = {m.tag for m in self.mules(bot)}
+                self.step, self.step_since = "at50", bot.time
+            elif since > 6.0:
+                self.r.notes.append("the banshee never showed")
+                self.step = "over"
+        elif self.step == "at50" and since >= RESERVE_S:
+            self.r.reserve_at_50 = len({m.tag for m in self.mules(bot)} - self.known_mules)
+            await self._energy(bot, 100)
+            self.step, self.step_since = "at100", bot.time
+        elif self.step == "at100" and since >= RESERVE_S:
+            self.r.reserve_at_100 = len({m.tag for m in self.mules(bot)} - self.known_mules)
+            self.step = "over"
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        if trial.kind == RESERVE:
+            return self.step == "over"
+        return t >= WINDOW_S
+
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        if not isinstance(trial, MuleTrial) or trial.kind == RESERVE:
+            return {}
+        trial.collected = self.collected(bot) - self.start_collected
+        return {"collected": float(trial.collected)}
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        if trial.kind == WINDOW:
+            await self._energy(bot, EMPTY)  # the MULEs go at the next setup
+
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         r.refusals = refusals(bot, SKILL)
-        on = [x for x in r.trials if x.on]
-        off = [x for x in r.trials if not x.on]
+        on, off = self.windows(rig, True), self.windows(rig, False)
         threshold = bot.copilot.behaviors[SKILL].mule.min_field_minerals  # type: ignore[attr-defined]
         r.checks = {
             "called": bool(on)
@@ -229,36 +223,37 @@ class MuleScenario:
             "no_refusal": not r.refusals,
         }
         if off:
-            r.checks["gain"] = (self.gain() or 0) > 0
-        bot.telemetry.emit("terran_mule_results", **asdict(r))
-        self.finished = True
-        await bot.client.leave()
+            r.checks["gain"] = (self.gain(rig) or 0) > 0
+        trials = [asdict(t) for t in rig.trials]
+        bot.telemetry.emit("terran_mule_results", **asdict(r), trials=trials)
 
-    def gain(self) -> float | None:
-        on = mean([x.collected for x in self.r.trials if x.on and x.collected is not None])
-        off = mean([x.collected for x in self.r.trials if not x.on and x.collected is not None])
+    @staticmethod
+    def windows(rig: TrialRig, on: bool) -> list[MuleTrial]:
+        return [t for t in rig.of(on, WINDOW) if isinstance(t, MuleTrial)]
+
+    def collected_mean(self, rig: TrialRig, on: bool) -> float | None:
+        return mean([x.collected for x in self.windows(rig, on) if x.collected is not None])
+
+    def gain(self, rig: TrialRig) -> float | None:
+        on, off = self.collected_mean(rig, True), self.collected_mean(rig, False)
         return None if on is None or off is None else round(on - off, 1)
 
-    def report(self, error: str | None) -> dict[str, Any]:
-        checks = {**self.r.checks, "finished": self.finished, "no_error": error is None}
-        verdict = "PASS" if all(checks.values()) else "FAIL"
-        on = mean([x.collected for x in self.r.trials if x.on and x.collected is not None])
-        off = mean([x.collected for x in self.r.trials if not x.on and x.collected is not None])
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return failed(self.r.checks)
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
         return {
-            "scenario": "terran_mule",
-            "verdict": verdict,
-            "collected_on": on,
-            "collected_off": off,
-            "gain": self.gain(),  # minerals a MULE adds in WINDOW_S
+            "collected_on": self.collected_mean(rig, True),
+            "collected_off": self.collected_mean(rig, False),
+            "gain": self.gain(rig),  # minerals a MULE adds in WINDOW_S
             "window_s": WINDOW_S,
             **asdict(self.r),
-            "checks": checks,
-            "game_error": error,
         }
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        what = f"minerals collected in {WINDOW_S:.0f} s from 50 energy (an orbital, its SCVs)"
+        return [rig.row(what, "collected", "higher", WINDOW)]
 
 
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    scenario = MuleScenario(trials, compare)
-    limit = int(20 + (WINDOW_S + 2) * len(scenario.plan) + 20)
-    # the MULE mines: a normal start (the SCVs mine; of the macro behaviors only idle_worker)
-    return run_scenario(cfg, "terran_mule", scenario, SKILL, game_limit_s=limit, arena=False)
+    return run_trials(cfg, MuleSpec(trials, compare))

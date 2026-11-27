@@ -1,87 +1,46 @@
-"""Shared parts of the Terran skill scenarios (terran_mule, terran_scan, terran_stim,
-terran_siege, terran_deploy; 2026-11-26): an orbital at the natural, the game's own list of a
-unit's abilities (rule 3: query_available_abilities), numbers from the game data, the on/off
-plan of --compare, and the run / report wrapper. Test rig only: it orders the opponent's units
-(under debug_control_enemy), never ours (the synthetic human does, as the human would).
+"""What the Terran skill scenarios (terran_mule, terran_scan, terran_stim, terran_siege,
+terran_deploy) share beyond scenarios/trials.py: their spec's settings (TerranSpec) and the
+natural, where their orbital goes.
+
+They are specs of scenarios/trials.py's rig (the code audit's first batch, docs/code-audit.md,
+2026-11-26): the trials on and off, the run, scenario.json and the exit code are its. This
+module's other tools (the game's own list of abilities, refusals, the on/off plan, the mode
+switch, weapon ranges, effect radii, leases) went to scenarios/common.py, which every race's
+scenarios use. Test rig only: the specs order the opponent's units (under debug_control_enemy),
+never ours (the synthetic human does, as the human would).
 
 The arena (Steven, 2026-11-26: fights straight away, units made and two armies set up, not
 from mining at the base each time: "these have nothing to do with the buildings"): scan, stim,
-siege and deploy start without mining, on the shared field, `scenarios.arena.Clearing` (the
-Protoss session's; this rig's own Arena, 2e2ec2a, is gone). scan, stim and siege are not
-`micro_only`: those skills are Terran's macro behaviors (its RaceProfile), and micro_only builds
-none. So the race plays, with every other macro behavior, the coach and auto_group off (SILENT).
-terran_deploy is micro_only (auto_deploy runs there too: deviation 185).
+siege and deploy are played on the shared field (scenarios/arena.py); mule on the usual map,
+where the SCVs mine. scan, stim and siege are not `micro_only`: those skills are Terran's macro
+behaviors (its RaceProfile), and micro_only builds none; terran_deploy is micro_only (auto_deploy
+runs there too: deviation 185).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from sc2.ids.unit_typeid import UnitTypeId
-
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
-from scenarios.protoss_rig import Rig
+from scenarios.trials import Spec
 
 if TYPE_CHECKING:
     from sc2.position import Point2
 
     from copilot.bot import CopilotBot
 
-ENERGY, LIFE = 1, 2  # debug_set_unit_value
-# Everything but the skill under test is off, so on and off trials differ in that alone
-QUIET = {"auto_supply", "auto_worker", "auto_gas", "auto_repair"}
-SKILLS = ("auto_mule", "auto_scan", "auto_stim")
-# the shared auto_deploy (macro.auto_deploy): tanks and mines (deviation 185)
-DEPLOY = "auto_deploy"
-# off for every scenario: no one hears the coach, nothing is grouped (only the skill acts)
-SILENT: dict[str, Any] = {"coach": {"enabled": False}, "auto_group": {"enabled": False}}
 
+class TerranSpec(Spec):
+    """The Terran scenarios' settings, as their own rig had them: Terran; auto_group's feature
+    layer off (nothing selects by the screen; terran_deploy's F2 turns it on); the skill's mode
+    for the trial set at the setup (both the settle and the run have it); no settle and no gap
+    of the rig's own: each spec's ready() and begin() wait for what it needs, and the next trial
+    is set up the step after the last one's cleanup."""
 
-def plan(trials: int, compare: bool, most: int) -> list[bool]:
-    """The trials, True = the skill on: on, off, on, off... with --compare. At most `most` a
-    side, so one scenario stays within 3 minutes (Steven, 2026-11-23)."""
-    n = max(1, min(trials, most))
-    return [True, False] * n if compare else [True] * n
-
-
-def set_mode(bot: CopilotBot, skill: str, on: bool) -> None:
-    """The rig flips the mode (as `!stim off` would; scenarios/auto_cancel.py does the same)."""
-    bot.copilot.switches.set_mode(skill, "auto" if on else "off")
-
-
-async def available(bot: CopilotBot, tags: Iterable[int]) -> dict[int, list[int]]:
-    """The abilities the game says each unit can use now (raw ids: burnysc2's AbilityId fails
-    on ids newer than it)."""
-    from s2clientprotocol import query_pb2 as query_pb
-
-    wanted = list(tags)
-    if not wanted:
-        return {}
-    result = await bot.client._execute(
-        query=query_pb.RequestQuery(
-            abilities=[query_pb.RequestQueryAvailableAbilities(unit_tag=t) for t in wanted],
-            ignore_resource_requirements=False,
-        )
-    )
-    return {b.unit_tag: sorted(a.ability_id for a in b.abilities) for b in result.query.abilities}
-
-
-def weapon_range(bot: CopilotBot, type_id: UnitTypeId) -> float | None:
-    """The unit type's longest weapon range in the game data."""
-    data = bot.game_data.units.get(type_id.value)
-    weapons = list(data._proto.weapons) if data is not None else []
-    return max((float(w.range) for w in weapons), default=None)
-
-
-def effect_radius(bot: CopilotBot, name_part: str) -> dict[str, float]:
-    """Effects in the game data whose name has `name_part`: name -> radius."""
-    proto = getattr(bot.game_data, "_proto", None)
-    effects = list(getattr(proto, "effects", [])) if proto is not None else []
-    return {
-        e.name: round(float(e.radius), 2) for e in effects if name_part.lower() in e.name.lower()
-    }
+    race = "terran"
+    feature_layer: bool | None = False
+    switch_at = "setup"
+    settle_s = 0.0
+    cleanup_s = 0.0
 
 
 def natural(bot: CopilotBot) -> Point2:
@@ -89,67 +48,3 @@ def natural(bot: CopilotBot) -> Point2:
     start = bot.start_location
     spots: list[Point2] = sorted(bot.expansion_locations_list, key=lambda p: p.distance_to(start))
     return spots[1]
-
-
-def refusals(bot: CopilotBot, behavior: str) -> dict[str, int]:
-    """The game's refusals of this behavior's commands, by result."""
-    out = {}
-    for key, n in bot.copilot.ledger.stats.refused_by_game.items():
-        who, _, result = key.partition("/")
-        if who == behavior:
-            out[result] = n
-    return out
-
-
-def acquired(bot: CopilotBot, behavior: str) -> int:
-    return int(bot.copilot.stats.acquires.get(behavior, 0))
-
-
-def run_scenario(
-    cfg: Config,
-    name: str,
-    rig: Rig,
-    skill: str,
-    game_limit_s: int,
-    overrides: dict[str, Any] | None = None,
-    arena: bool = True,
-) -> int:
-    """One game, Terran vs a VeryEasy Zerg on Simple64 without realtime; prints the report.
-    The other Terran skills, auto_deploy (unless it is `skill`), QUIET, the coach and
-    auto_group are off; `skill` starts on auto (the rig flips it). `arena`: idle_worker off too
-    (no workers: the rig's Arena)."""
-    races = {s: {"mode": "auto" if s == skill else "off"} for s in SKILLS}
-    off = QUIET | {"idle_worker"} if arena else QUIET
-    macro = {m: {"mode": "off"} for m in off}
-    macro[DEPLOY] = {"mode": "auto" if skill == DEPLOY else "off"}
-    changes: dict[str, Any] = {
-        "game": {"race": "terran", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-        "macro": macro,
-        "races": {"terran": races},
-        **SILENT,
-    }
-    if overrides:
-        changes.update(overrides)
-    played = with_overrides(cfg, changes)
-    outcome = run_copilot_game(
-        played,
-        realtime=False,
-        run_prefix=f"scenario-{name}",
-        scenario=rig,
-        game_time_limit=game_limit_s,
-        random_seed=1,
-    )
-    results = rig.report(outcome.error)
-    results["wall_s"] = outcome.wall_seconds
-    results["details"] = str(outcome.run_dir / "scenario.json")
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[{name}] result")
-    for key, value in results.items():
-        if key not in ("scenario", "trials"):
-            print(f"  {key}: {value}")
-    for trial in results.get("trials", []):
-        print(f"  trial: {trial}")
-    print(flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results.get("verdict") == "PASS" else 1
