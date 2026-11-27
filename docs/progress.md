@@ -5848,3 +5848,131 @@ lean 总时间：
 - ruff、mypy 通过；pytest 全量 1632 个，99 秒（输出不过滤）。
 
 187. **教练的两个提示：再造一个出兵建筑，再造一个气矿**：设计第 8 节的教练只说出兵建筑空闲、钱堆着、补给。现在出兵建筑全忙 20 秒、钱也攒着，说再造一个（虫族是原来的补孵化场）；等气、气矿全满、有空气泉，说再造一个气矿。都不和原来的“花钱”“闲着”“派农民采气”重复说。
+
+## 教练按 build 的战术说什么时候守、骚扰、进攻，部队怎么分（2026-11-26，神族会话）
+
+主会话转来 Steven 的话（2026-11-26）：“我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分。因为我遵照它的 guide，就不知道造出来的兵要去干什么”；“是龟缩防守还是主动骚扰？我觉得我们可以做得更好一点”；“no need ask for my confirm for those you can decide”。基础是 `try-all` 64e5f31（fast-forward）。共用机制和神族的 build 在这边做；人族、虫族的 build 之后由各自的会话照格式加。
+
+**选了什么**（偏差 178）
+- 只提建议：教练说话、屏幕上写一行、地图上标目标，不为这个发任何命令（计划不是行为，到不了 ledger；守则 4 照旧）。auto_join 等微操照旧。
+- build 文件加 `plan:`，按顺序的几个阶段（`copilot/coach/plan.py`，格式写在 `builds/protoss/README.md`）：
+  - `posture`：defend / harass / attack，每个阶段都回答 Steven 问的守还是打。
+  - `when`：几个条件都满足才开始：`time`、`supply`、`army_supply`、某个单位造好了几个（`COLOSSUS: 2`）、某个研究好了（`BLINKTECH: done`）。第一个阶段不要。
+  - `squads`：每队有名字（ASCII）、`units`（`rest` 是剩下的，每个阶段最多一队；或者 `{STALKER: 4}`）、建议的编队号 `group`（0–9），和去哪 `target`。
+  - `say`（中文）、`label`（ASCII）。载入时都检查：名字在 burnysc2 里（守则 3），目标名字是固定的那几个，label 是 ASCII。
+- 目标从地图和出生点算（`read_map_points`，开局一次，事件 `plan_targets`）：
+  - 我方：主矿、主矿斜坡（burnysc2 的 `main_base_ramp`）、分矿和三矿（离主矿最近的两个扩张点，出生点不算）；
+  - 敌方：主矿（2v2 是最近的敌人出生点，`copilot/teams.py`）、分矿、三矿、主矿矿区（主矿 12 以内的矿的中间）；
+  - 还有地图中间、盟友主矿。
+- 教练什么时候说（`coach.plan`，是教练的一条规则，优先级 68）：
+  - 阶段换的时候说一句，连着每队：“先知好了，去杀工蜂：3队一个先知骚扰对面矿区，1队主力守分矿”。队的话没写就拼：编队号 + 兵 + 目标。
+  - 下一个阶段能算出还有多久时（一个时间点，或者一个正在研究的升级：开始研究的时刻 + 游戏数据里的研究时间），提前 `countdown_s`（30 秒）说一次：“再25秒进攻，等闪烁”。
+  - 屏幕上一直有一行（教练那几行下面，ASCII），例如 `PLAN: DEFEND (Hold the natural) -> ATTACK at Blinktech + 4:00 (0:25)  [800 vs 1177]`；地图上每队的目标画一个圈，写 `1: main -> enemy_natural`。
+- 按局面调整（三个种族共用）。比兵力用 auto_join 的算法：抽成共用的 `copilot/micro/strength.py`，晶矿 + 气乘剩下的血和护盾；敌方是最近 `memory_s`（45 秒）看到过的部队。
+  - 要进攻了，兵力 < `hold_below`（0.8）× 对面：先不换阶段，说“兵力不够，先守，补兵再打”（一次）；到 0.9 × 才进攻。
+  - 进攻前，兵力 ≥ `early_above`（1.5）× 对面、军队人口 ≥ 20：“兵力占优，可以提前打”（每个阶段一次）。
+  - 进攻中（开始 10 秒以后），兵力 < `retreat_below`（0.6）× 对面，或者掉到开始以来最多时的一半以下：“打不过了，撤回来，补兵再打”。
+  - 敌方部队（≥ `min_threat` 200）在我方主基地 15 以内：
+    - 主力不在家（主力的中心离每个主基地都超过 30）：“家里被打了，主力回防”；
+    - 主力在家、又不是进攻阶段：“对面打过来了，先守住”（开局早期进攻也是这句）。
+    - 互拆没选：说不准对面拆得快还是我们拆得快，选了回防。
+  - 2v2：
+    - 敌方部队在盟友主基地旁边：“盟友家被打了，去帮盟友”；
+    - 盟友部队在敌方的主矿、分矿或三矿 20 以内，我们又不在进攻：“盟友在进攻，跟盟友一起打”。
+  - 每种警告最多每 `warn_cooldown_s`（45 秒）一次；每次评估最多一句，阶段换优先。
+  - 记住的敌人什么时候忘：
+    - 死了；
+    - 超过 `memory_s`；
+    - 我方单位就在它最后出现的地方 8 以内、却看不到它（场景里发现：debug 杀掉的单位不在 dead 列表里）。
+- 研究时间：`GameFacts.times` 现在也有升级的研究时间（游戏数据，`UpgradeData.cost`）。
+- 配置：`coach.plan`（`config/default.yaml`）：开关、优先级、倒数、冷却、几条兵力比的线、半径、颜色 [255, 200, 80]、圈的大小、要不要画目标。
+- 话：`config/messages.zh.yaml` 的 `plan_*`；`numbers` 多了 1（“一个先知”）。
+
+**神族的 build**：10 个都加了 `plan`。时间点按文件头里的来源；来源没说的（每队站哪、来源里没有的骚扰）在 plan 的注释里写了“ours”。
+
+| build | 阶段 |
+| --- | --- |
+| blinkcolossus（对人默认，MaxPax） | 守分矿 → 使徒好了：骚扰对面矿区 → 4:30 守三矿 → 两个巨像和冲锋好了：进攻对面三矿（4 个追猎者守家） |
+| chargearchon（对虫默认，Joaco） | 守分矿 → 先知好了：杀工蜂，虚空守家 → 4:00 守三矿 → 冲锋和两个白球好了：进攻对面三矿 |
+| sentryblink（对神默认，SpeCial） | 守分矿（电池旁边） → 闪烁好了：4 个追猎者去对面主矿骚扰 → 三矿好了：守三矿 → 冲锋和攻击一级好了：进攻对面分矿 |
+| robo（random 默认，例子） | 守分矿 → 两个巨像和闪烁好了：进攻对面分矿 |
+| onebase（2v2 默认，我们自己的） | 一矿守斜坡和电池 → 闪烁好了、十个追猎者：跟盟友一起进攻对面分矿（2 个守家） |
+| 3gatestalker | 守斜坡 → 6 个追猎者：压制对面分矿 → 分矿好了：回来守 → 闪烁好了：骚扰对面主矿 |
+| 3gateblink（Harstem） | 守分矿 → 两个使徒去对面看三兵营 → 闪烁和棱镜好了：闪烁进对面主矿 → 6:30 回来守三矿 |
+| oracleblink（MaxPax） | 守分矿 → 先知和使徒骚扰 → 3:50 守三矿 → 闪烁好了、6:10：追猎者和先知出门打对面三矿 |
+| stargate、blink（例子） | 守 → 骚扰 / 压制 → 进攻 / 回来守 |
+
+例子：blinkcolossus 的 plan
+
+```yaml
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ADEPT: 1 }
+    label: Adept to their mineral line
+    say: 使徒好了，去对面矿区骚扰
+    squads:
+      - { name: adept, units: { ADEPT: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "4:30" }
+    label: Hold the third
+    say: 开三矿了，守住三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { COLOSSUS: 2, CHARGE: done }
+    label: Colossus push on their third
+    say: 两个巨像和冲锋好了，进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: home, units: { STALKER: 4 }, group: 2, target: our_natural }
+```
+
+**真打的局里教练说了什么**（模拟玩家按 build 打，但不照作战计划指挥部队；都说出来了）：
+- `simtest --race protoss --build blinkcolossus --vs terran`，seed 1（`runs/simtest-protoss-20261126-163528`）：
+  - 2:47 “使徒好了，去对面矿区骚扰：3队一个使徒骚扰对面矿区，1队主力守分矿”
+  - 4:00 “再30秒防守”（之后改了：只给骚扰和进攻倒数，“再 30 秒防守”没有用）
+  - 4:30 “开三矿了，守住三矿：1队主力守三矿”
+  - 7:11 “兵力占优，可以提前打”
+  - 9:33 “两个巨像和冲锋好了，进攻：1队主力打对面三矿，2队四个追猎者守分矿”
+- lean 里的 `sim-p-sentryblink`（打 Medium 神族，2026-11-26 晚上，带侦查）：
+  - 6:06 “再30秒骚扰，等闪烁”
+  - 6:24 “闪烁好了，去对面主矿骚扰：3队四个追猎者骚扰对面矿区，1队主力守分矿”
+  - 6:58 “三矿好了，守住三矿：1队主力守三矿”
+  - 中间有侦查的话（见“教练提醒侦查”那一段）。
+- copilot.log 里只有总结里的计数（“plan 5”）。每一句在 events.jsonl 的 coach 事件里（rule、text、spoken）。
+
+**场景 `scenario plan`**（lean 里多了 `plan`，covers `coach`、`coach.plan`）
+- 打神族，测试 build 的 plan：开局守；一个狂热者出来就进攻。
+- 4 个追猎者离主矿 10，12 只敌方蟑螂离主矿 19、在 hold position（在追猎者视野里，超过 home_radius，不算家里被打）；kite、auto_join 关掉，免得追猎者自己开打。
+- 狂热者出来：进攻到了，兵力 800 对 1177（0.7×）：教练要说“兵力不够，先守”，还在防守。
+- 杀掉蟑螂，在那里放一个观察者：教练要说“援军到了，进攻：1队主力打对面分矿”，屏幕上是 `PLAN: ATTACK`。
+
+结果 PASS，23 秒：狂热者出来时说了“兵力不够，先守，补兵再打”，没换阶段；蟑螂没了以后说“援军到了，进攻：1队主力打对面分矿”，屏幕上 `PLAN: ATTACK`。后来几次 lean 都 PASS（23–28 秒）。
+
+**没做的**
+- 模拟玩家不照 plan 打（主会话说先不做）：价值局量不出 plan 有没有用。
+- 人族、虫族的 build 还没有 plan（之后各自的会话照 `builds/protoss/README.md` 加）。
+- 比兵力时我方只算自己的部队，2v2 不算盟友的。
+- 地图上只标现在这个阶段的目标。
+- plan 的话不发到游戏聊天。
+- 分矿、三矿按离主矿的直线距离挑，不按路；小地图（Simple64 这种 4 个基地的）三矿就是对面的分矿。
+
+**检查**
+- 单测 `tests/test_plan.py` 20 个：
+  - 文件格式和出错时的话；
+  - 什么时候换阶段、倒数、先守、提前打、撤回来、回防、帮盟友；
+  - 每队的话怎么拼；兵力怎么比；屏幕和地图上的标记。
+  - 另外，侦查的早攻判断让计划先不骚扰：在 `tests/test_scout.py`。
+- `tests/test_build_selection.py` 的 `test_build_metadata_is_checked` 多了 `plan` 的情况。
+- `copilot/micro/strength.py` 是从 auto_join 抽出来的，auto_join 的单测和 join 场景（三个种族）照旧 PASS。
+- lean 的 plan、coach、coach_steps、protoss_build 一直 PASS（这一天的每次 lean 和 `--only`）。
+- 作战计划的代码在 b681e4a；这一段的进度是后补的，和侦查、两个提示之后一起提交。那时 ruff、mypy 通过，pytest 全量 1632 个。
+- 格式说明（`builds/protoss/README.md` 的“The plan”和“Scouting”两节，标了 any race）是给人族、虫族会话照着写的：字段、条件、目标名字、说话的规则都在里面，例子是神族的。
+
+178. **教练按 build 的 plan 说什么时候守、骚扰、进攻，部队怎么分**：设计第 8 节的教练只管造什么、闲着、存钱、补给，build 文件只有 steps、army、armies。现在 build 可以有 `plan:`（阶段：姿态、条件、分队、目标）。教练在阶段换时说、快到时倒数、屏幕上一直显示、地图上标目标，按兵力比（auto_join 的算法）说先守、可以提前打、撤回来、回防、帮盟友。只提建议，不发命令。
