@@ -10,10 +10,18 @@ while it is still seen, then sits cloaked and fires by itself.
 Setup (debug): an orbital command at the natural with energy for scans. Each trial: a widow
 mine (the opponent's, under debug_control_enemy) spawns MINE_GAP from the map center and is
 ordered to burrow (a supply depot of ours DEPOT_GAP beyond gives the rig vision; a widow mine
-does not attack buildings); ARM_S after it burrowed, MARINES marines spawn at the center, put on
-hold position by the synthetic human (they fire at what they see in range, they do not chase).
-(Burrowing next to the marines, it was not cloaked yet and they shot it.) A trial ends TRIAL_S
-after the marines came, or when the marines or the mine are dead.
+does not attack buildings); ARM_S after it burrowed, MARINES marines spawn APPROACH_GAP from it,
+out of its reach and theirs, on hold position, and the synthetic human walks them onto it:
+moving units do not shoot, so the mine fires first, then they shoot it where they stop. The
+computer pulls its mine up as our marines show (the arena leaves it no base) and it never fired
+again, re-burrowed or not, Zerg or Terran computer (runs 2026-11-26): so the rig keeps ordering
+it down, and when no hit came FIRE_WAIT_S after they set off, the rig takes RIG_HIT life off the
+marine nearest the mine (`debug_hit` in the trial). auto_scan must scan for that hit as for the
+mine's: a hit beside a hidden (burrowed) enemy, or damage nothing seen explains.
+(Burrowing next to the marines, it was not cloaked yet and they shot it. Spawned at the center,
+3 from it, on hold, the six marines killed it in every first trial before it fired: the lean
+run, one trial, failed each time, 2026-11-26.) A trial ends TRIAL_S after the marines set off,
+or when the marines or the mine are dead.
   on    auto_scan on auto: a scan (SCANNERSWEEP_SCAN) must go down within SCAN_SLACK_S of the
         first hit; the marines then kill the mine
   off   auto_scan off (--compare): the control; the mine is never shown
@@ -46,6 +54,7 @@ from scenarios.protoss_rig import HitWatch, spawn
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.terran_rig import (
     ENERGY,
+    LIFE,
     Arena,
     acquired,
     available,
@@ -74,6 +83,9 @@ BURROW_WAIT_S = 6.0
 # three before it fired (still burrowing; run 2026-11-26)
 ARM_S = 5.0
 DEPOT_GAP = 4.0  # the vision depot, this far beyond the mine
+APPROACH_GAP = 9.0  # the marines spawn this far from the mine: beyond its reach (5) and theirs
+FIRE_WAIT_S = 5.0  # no hit from the mine this long after they set off: the rig's own hit
+RIG_HIT = 25.0  # life the rig's hit takes from the marine nearest the mine (min_damage is 20)
 SCAN = AbilityId.SCANNERSWEEP_SCAN.value
 MINE, MINE_BURROWED = UnitTypeId.WIDOWMINE, UnitTypeId.WIDOWMINEBURROWED
 DT_NOTE = (
@@ -99,6 +111,14 @@ class Trial:
     mine_life: list[float] = field(default_factory=list)  # each time it changed, in the fight
     marines_on_mine: int = 0  # steps a marine's raw order targeted the mine
     mine_steps_in_observation: int = 0  # burrowed
+    closest: float | None = None  # the nearest a marine came to the mine's spot, in the fight
+    spawn_gap: float | None = None  # the marines' spawn from the mine's spot
+    # the enemy units within 8 of the mine's spot, each second of the fight: (s, type, raw
+    # CloakState, distance); and where the mine was when the marines came
+    seen_near: list[tuple[float, str, int, float]] = field(default_factory=list)
+    mine_at_spawn: float | None = None  # the mine's distance from its spot then
+    reburrows: int = 0  # steps the rig ordered its mine back down
+    debug_hit: bool = False  # the mine did not fire in FIRE_WAIT_S: the rig hit a marine
 
 
 @dataclass
@@ -123,6 +143,7 @@ class ScanScenario:
         self.orbital: int | None = None
         self.center: Point2 | None = None
         self.mine_spot: Point2 | None = None
+        self.approach: Point2 | None = None  # where the marines spawn
         self.watch = HitWatch()
         self.base_scans = 0
         self.dead: set[int] = set()  # every unit seen dying (the raw dead_units)
@@ -135,6 +156,7 @@ class ScanScenario:
         await spawn(bot, UnitTypeId.ORBITALCOMMAND, natural(bot))
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.mine_spot = spawn_spot(bot, self.center, MINE_GAP)
+        self.approach = find_pathable(bot, self.mine_spot.towards(self.center, APPROACH_GAP))
         self.r.scan_effects = effect_radius(bot, "scan")
         # vision of the mine's spot for the rig, which a widow mine does not attack (a
         # building); the map is not left shown for that (Arena shows it for one step only)
@@ -187,21 +209,36 @@ class ScanScenario:
                 if int(m._proto.cloak) not in trial.burrow_cloak_states:
                     trial.burrow_cloak_states.append(int(m._proto.cloak))
             if burrowed and t - self.since > ARM_S:
+                assert self.approach is not None
                 trial.burrowed_s = round(t - self.since, 2)
-                await spawn(bot, UnitTypeId.MARINE, self.center, MARINES)
+                trial.spawn_gap = round(self.approach.distance_to(self.mine_spot), 2)
+                trial.mine_at_spawn = round(burrowed[0].distance_to(self.mine_spot), 2)
+                await spawn(bot, UnitTypeId.MARINE, self.approach, MARINES)
                 self.phase, self.since = "settle", t
             elif t - self.since > BURROW_WAIT_S:
                 self.r.notes.append(f"trial {trial.index}: the mine did not burrow and cloak")
                 await self._cleanup(bot)
                 self.phase, self.since = "next", t
             return
+        if self.phase in ("settle", "fight"):
+            # the computer unburrows its mine and walks it off once our marines show (the arena
+            # leaves it no base; run 2026-11-26: mobile at the spot, then 6 away): the rig keeps
+            # it burrowed, as terran_siege keeps ordering its roaches
+            for m in bot.enemy_units(MINE):
+                if m.tag == trial.mine:
+                    m(AbilityId.BURROWDOWN_WIDOWMINE)
+                    trial.reburrows += 1
         if self.phase == "settle":
-            marines = [u for u in bot.units(UnitTypeId.MARINE) if u.distance_to(self.center) < 6]
-            if len(marines) >= MARINES:
-                trial.marines = [u.tag for u in marines]
-                await self.human.order(trial.marines, AbilityId.HOLDPOSITION)
+            assert self.approach is not None
+            near = [u for u in bot.units(UnitTypeId.MARINE) if u.distance_to(self.approach) < 6]
+            if len(near) >= MARINES and not trial.marines:
+                trial.marines = [u.tag for u in near]
+                await self.human.order(trial.marines, AbilityId.HOLDPOSITION)  # nothing in range
+                self.since = t
+            elif trial.marines and t - self.since > 0.5:  # held: now walk them onto the mine
+                await self.human.move(trial.marines, self.mine_spot)
                 self.watch = HitWatch()
-                self.watch.observe(marines, t)
+                self.watch.observe(ours, t)
                 self.base_scans = self._scans(bot)
                 self.phase, self.since = "fight", t
             elif t - self.since > SETTLE_S + 2:
@@ -220,7 +257,26 @@ class ScanScenario:
                         trial.mine_cloak_states.append(int(m._proto.cloak))
             if any(o.target_unit_tag == trial.mine for u in ours for o in u._proto.orders):
                 trial.marines_on_mine += 1
+            late = t - self.since > FIRE_WAIT_S
+            if self.watch.first_hit is None and not trial.debug_hit and ours and late:
+                spot = self.mine_spot
+                assert spot is not None
+                hit = min(ours, key=lambda u: u.distance_to(spot))  # the rig's hit
+                left = max(1.0, float(hit.health) - RIG_HIT)
+                await bot.client.debug_set_unit_value([hit.tag], LIFE, left)
+                trial.debug_hit = True
             self.watch.observe(ours, t)
+            gaps = [u.distance_to(self.mine_spot) for u in ours]
+            second = round(t - self.since)
+            if not trial.seen_near or trial.seen_near[-1][0] < second:
+                for e in (*bot.enemy_units, *bot.enemy_structures):
+                    gap = e.distance_to(self.mine_spot)
+                    if gap <= 8:
+                        trial.seen_near.append(
+                            (float(second), e.type_id.name, int(e._proto.cloak), round(gap, 1))
+                        )
+            if gaps and (trial.closest is None or min(gaps) < trial.closest):
+                trial.closest = round(min(gaps), 2)
             if self.watch.first_hit is not None and trial.first_hit_s is None:
                 trial.first_hit_s = round(self.watch.first_hit - self.since, 2)
             scans = self._scans(bot) - self.base_scans
