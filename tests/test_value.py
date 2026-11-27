@@ -196,6 +196,35 @@ def zerg_deploy() -> dict[str, Any]:
     return s.report(None)
 
 
+def trials_run(spec: Any, measures: tuple[str, ...]) -> dict[str, Any]:
+    """A finished --compare run of a scenarios/trials.py spec, its rig's own report: each
+    planned trial measured (on 1.0, off 2.0)."""
+    from scenarios.trials import TrialRig
+
+    rig = TrialRig(spec)
+    for i, (on, kind) in enumerate(spec.plan):
+        trial = spec.trial_type(index=i, on=on, kind=kind)
+        trial.measures = {key: 1.0 if on else 2.0 for key in measures}
+        rig.trials.append(trial)
+    rig.finished = True
+    return rig.report(None)
+
+
+def terran(name: str) -> dict[str, Any]:
+    """The Terran skill scenarios (specs of scenarios/trials.py) and what each measures."""
+    from scenarios import terran_deploy, terran_mule, terran_scan, terran_siege, terran_stim
+
+    specs: dict[str, tuple[Any, tuple[str, ...]]] = {
+        "terran_mule": (terran_mule.MuleSpec, ("collected",)),
+        "terran_scan": (terran_scan.ScanSpec, ("mine_killed", "survivors")),
+        "terran_stim": (terran_stim.StimSpec, ("kill_s", "survivors")),
+        "terran_siege": (terran_siege.SiegeSpec, ("tank_life", "roaches_killed", "tanks_alive")),
+        "terran_deploy": (terran_deploy.DeploySpec, ("near_b", "redeploy_s")),
+    }
+    spec, measures = specs[name]
+    return trials_run(spec(trials=1, compare=True), measures)
+
+
 def pair(on: float = 1.0, off: float = 2.0) -> dict[str, float]:
     return {"on": on, "off": off}
 
@@ -245,10 +274,14 @@ PRODUCERS: dict[str, Any] = {
         "variants": {"cliff": {"own_lost": 0.5}, "cliff_off": {"own_lost": 3.0}},
     },
     **{name: (lambda name=name: casts(name)) for name in value.CASTS},
+    **{
+        name: (lambda name=name: terran(name))
+        for name in ("terran_mule", "terran_scan", "terran_stim", "terran_siege", "terran_deploy")
+    },
 }
-# m- items whose scenarios do not write value_rows yet: the Terran session writes them on its
-# trial framework (scenarios/trials.py, refactor batch 1) and adds them to PRODUCERS
-PENDING = frozenset({"terran_mule", "terran_scan", "terran_stim", "terran_siege", "terran_deploy"})
+# m- items whose scenarios do not write value_rows yet (an xfail each, strict: it says when one
+# starts to); none since the Terran scenarios moved onto scenarios/trials.py
+PENDING: frozenset[str] = frozenset()
 
 
 def value_items() -> list[Any]:
@@ -262,7 +295,7 @@ def value_items() -> list[Any]:
         assert "--compare" in item.args or item.args[1] == "kite_amove", item
         marks = []
         if item.args[1] in PENDING:
-            reason = "the Terran session writes its value_rows (scenarios/trials.py)"
+            reason = "its scenario writes no value_rows yet (scenarios/trials.py)"
             marks.append(pytest.mark.xfail(strict=True, reason=reason))
         out.append(pytest.param(item.name, item.args[1], id=item.name, marks=marks))
     return out
