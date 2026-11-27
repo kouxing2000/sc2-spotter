@@ -4,6 +4,7 @@ when larva runs short (copilot/races/zerg_coach.py; Z20)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from fakes import Game, config, order, unit
@@ -26,7 +27,7 @@ from copilot.coach.build_tracker import load_build
 from copilot.config import deep_merge
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_macro import INJECT_BUFF
-from copilot.snapshot import Snapshot, UnitView
+from copilot.snapshot import BaseInfo, Point, Snapshot, UnitView
 
 OVERLORD = AbilityId.LARVATRAIN_OVERLORD.value
 GATHER = AbilityId.HARVEST_GATHER_DRONE.value
@@ -134,14 +135,28 @@ def busy_larva(n: int, start: int = 10) -> list[UnitView]:
     ]
 
 
+def on_map(s: Snapshot, bases: list[Point], enemy: Point = (160.0, 50.0)) -> Snapshot:
+    """The snapshot's bases (copilot.teams.free_bases_in reads them): the map's `bases`, our
+    start at the hatchery, the enemy's at `enemy`."""
+    start = BaseInfo((50.0, 50.0), None, None)
+    return replace(s, base=start, expansions=tuple(bases), enemy_starts=(enemy,))
+
+
 def short_run(
-    c: ZergCoach, own: list[UnitView], until: float, minerals: int = 500, **kw: Any
+    c: ZergCoach,
+    own: list[UnitView],
+    until: float,
+    minerals: int = 500,
+    bases: list[Point] | None = None,
+    **kw: Any,
 ) -> list[tuple[float, str]]:
-    """The coach every second from 10 s to `until`: (time, text) of each line."""
+    """The coach every second from 10 s to `until`: (time, text) of each line; with `bases`
+    the snapshots know the map's bases (on_map)."""
     out = []
     t = 10.0
     while t <= until:
-        for r in c.step(snap(own, t, minerals=minerals, **kw), "auto", "auto"):
+        s = snap(own, t, minerals=minerals, **kw)
+        for r in c.step(on_map(s, bases) if bases is not None else s, "auto", "auto"):
             out.append((t, r.text))
         t += 1.0
     return out
@@ -162,10 +177,9 @@ def test_larva_short_says_build_a_hatchery() -> None:
 
 def test_a_free_base_near_and_safe_is_named() -> None:
     c = coach()
-    c.expansions = [(50.0, 50.0), (80.0, 50.0), (150.0, 50.0)]
-    c.enemy_start = (160.0, 50.0)
+    bases = [(50.0, 50.0), (80.0, 50.0), (150.0, 50.0)]
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]  # no larva at all
-    said = short_run(c, own, 31.0, supply=(30, 44))
+    said = short_run(c, own, 31.0, supply=(30, 44), bases=bases)
     assert (30.0, EXPAND) in said
     assert c.make_line == "Make: Hatchery [B H] at a new base"
 
@@ -178,22 +192,19 @@ def test_a_one_base_build_never_says_expand() -> None:
     assert all(step.item != "HATCHERY" for step in build.steps)
     assert not [step.say for step in build.steps if "分矿" in step.say or "三矿" in step.say]
     c = ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS, build=build)
-    c.expansions = [(50.0, 50.0), (80.0, 50.0), (150.0, 50.0)]
-    c.enemy_start = (160.0, 50.0)
+    bases = [(50.0, 50.0), (80.0, 50.0), (150.0, 50.0)]
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
-    said = [text for _, text in short_run(c, own, 31.0, supply=(30, 44))]
+    said = [text for _, text in short_run(c, own, 31.0, supply=(30, 44), bases=bases)]
     assert HOME in said and EXPAND not in said
     assert c.make_line == "Make: Hatchery [B H] at home"
 
 
 def test_an_enemy_at_the_free_base_means_home() -> None:
     c = coach()
-    c.expansions = [(50.0, 50.0), (80.0, 50.0)]
-    c.enemy_start = (160.0, 50.0)
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     out: list[str] = []
     for t in range(10, 32):
-        s = snap(own, float(t), minerals=500, supply=(30, 44))
+        s = on_map(snap(own, float(t), minerals=500, supply=(30, 44)), [(50.0, 50.0), (80.0, 50.0)])
         enemy = unit(900, "ZERGLING", (82.0, 50.0))
         s = Snapshot(**{**s.__dict__, "enemies": (enemy,)})
         out += [r.text for r in c.step(s, "auto", "auto")]

@@ -21,7 +21,8 @@ stay, the crawlers root on it; debug creep tumors spread too little). About a mi
                The human selects the army (F2) and A-moves it 16 away: they come up, go, and
                burrow at the zerglings' front: the place auto_deploy planned is ahead of their
                front, and each lurker begins its burrow at most FRONT behind it (the zerglings
-               are in its way). --compare: off, the human burrows them, the same A-move: they stay
+               are in its way). --compare: off, the human burrows them, the same A-move: they
+               stay; scenario.json's `value_rows` (value_rows) compares where they end up
   way          lurkers and zerglings A-moved 16 away as they spawn, 4 marines held beyond the
                point: the lurkers burrow on the way (farther than `far` from it); the marines
                are removed, and they go on and burrow near the point (resume_quiet_s)
@@ -51,6 +52,7 @@ from scenarios.common import (
     weapon_range,
 )
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.value import value_row
 from scenarios.zerg_common import ASSISTS_OFF
 
 if TYPE_CHECKING:
@@ -637,6 +639,7 @@ class DeployScenario:
             if t - self.order_t >= OFF_WATCH_S:
                 moved = [u.position.distance_to(self.first[u.tag]) for u in units]
                 trial.moved = round(max(moved, default=0.0), 2)
+                trial.from_point = sorted(round(u.distance_to(self.lb), 2) for u in units)
                 await self._cleanup(bot)
             return
         lings = bot.units(ZERGLING)
@@ -802,8 +805,24 @@ class DeployScenario:
             "verdict": "PASS" if all(checks.values()) else "FAIL",
             **asdict(self.r),
             "checks": checks,
+            "value_rows": value_rows(self.r.trials),
             "game_error": error,
         }
+
+
+def value_rows(trials: list[Trial]) -> list[dict[str, Any]]:
+    """--compare's row for the value report (scenarios/value.py): the lurkers' distance from
+    your A-move's point at the end of a lurker trial, the mean of every lurker (on: where they
+    burrowed again; off: where they stayed burrowed). None without an off trial."""
+
+    def side(on: bool) -> float | None:
+        far = [d for x in trials if x.kind == "lurkers" and x.on == on for d in x.from_point]
+        return round(sum(far) / len(far), 2) if far else None
+
+    on, off = side(True), side(False)
+    if on is None or off is None:
+        return []
+    return [value_row("lurkers from your A-move's point (cells)", on, off, "lower")]
 
 
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:

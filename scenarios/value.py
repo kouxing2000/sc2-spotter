@@ -22,11 +22,18 @@ tally gets the workers, idle workers and bases out of balance from its events.js
 (every 5 s), and no production idle or gas wait. Per race: the means on and
 off; per metric: copilot better / worse / same, with the numbers.
 
-Micro (`m-<scenario>`): each scenario's own on/off numbers (scenario.json): kite (units lost,
-damage taken per matchup), banelings and storm (marines alive), the Protoss casts (CASTS:
-Guardian Shield, Feedback, the oracle's beam, the adepts' shade), lowhp and blink (the hurt unit
-lived, its damage, the group's losses; blink's off side is low_hp_retreat walking it back),
-kite_amove (cliff vs cliff_off: unseen_fire's marines lost and damage taken).
+Micro (`m-<scenario>`): each scenario's own on/off numbers, from its scenario.json's
+`value_rows`, the one on/off format (code audit 2026-11-26): a list of {what, on, off, better}
+(`value_row`; better "lower" or "higher"; optional `scenario`, a label of its own such as a
+matchup; else the scenario.json's `scenario`). A scenario.json without `value_rows` is read the
+old way (LEGACY, `legacy_rows`): runs from before them, and the scenarios that still write only
+their own fields (kite: units lost, damage taken per matchup; banelings and storm: marines
+alive; the Protoss casts and the shared march, support_safety: CASTS; lowhp and blink: the hurt
+unit lived, its damage, the group's losses, blink's off side low_hp_retreat walking it back;
+kite_amove: cliff vs cliff_off, unseen_fire's marines lost and damage taken). An m- item whose
+run gives no row (no scenario.json, or no on/off: run without --compare, or a format the
+report does not read) is missing, said at the bottom; tests/test_value.py has every m- item of
+the value suite give at least one row.
 
 The result (win / tie / loss, army value at the time limit) is a smoke line at the bottom, not
 the measure: it says more about the simulated player than about the copilot. Written to
@@ -134,11 +141,29 @@ class MicroRow:
     run: str = ""
 
 
+BETTER = ("lower", "higher")
+
+
+def value_row(
+    what: str, on: float | None, off: float | None, better: str, scenario: str | None = None
+) -> dict[str, Any]:
+    """One row of a scenario.json's `value_rows`: `what` measured with the behavior on and off
+    (the same trials; None: that side has none), and which way is better."""
+    if better not in BETTER:
+        raise ValueError(f"better is one of {BETTER}, not {better!r}")
+    row: dict[str, Any] = {"what": what, "on": on, "off": off, "better": better}
+    if scenario is not None:
+        row["scenario"] = scenario
+    return row
+
+
 @dataclass
 class Report:
     games: list[Game] = field(default_factory=list)
     micro: list[MicroRow] = field(default_factory=list)
-    missing: list[str] = field(default_factory=list)  # items with no readable run
+    # items with no readable run, and micro items whose run gave no on/off row
+    missing: list[str] = field(default_factory=list)
+    no_rows: list[str] = field(default_factory=list)  # the micro items of `missing` that ran
 
 
 def _json(path: Path) -> dict[str, Any] | None:
@@ -264,7 +289,42 @@ def _f(value: Any) -> float | None:
 
 
 def micro_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
-    """A micro scenario's on / off numbers (its scenario.json)."""
+    """A micro scenario's on / off rows (its scenario.json): its `value_rows`; a scenario.json
+    without them, its old fields (legacy_rows)."""
+    rows = rows_of(data, run) if "value_rows" in data else legacy_rows(data, run)
+    for r in rows:
+        r.verdict = judge(r.on, r.off, r.better, 0.0)
+    return rows
+
+
+def rows_of(data: dict[str, Any], run: str = "") -> list[MicroRow]:
+    """The scenario.json's `value_rows` (value_row); a row without `what` is left out."""
+    label = str(data.get("scenario") or "?")
+    rows = []
+    for raw in data.get("value_rows") or []:
+        if not isinstance(raw, dict) or not raw.get("what"):
+            continue
+        better = str(raw.get("better") or "")
+        rows.append(
+            MicroRow(
+                str(raw.get("scenario") or label),
+                str(raw["what"]),
+                _f(raw.get("on")),
+                _f(raw.get("off")),
+                better if better in BETTER else "",
+                run=run,
+            )
+        )
+    return rows
+
+
+# The scenarios whose own fields legacy_rows reads: runs from before `value_rows`, and the
+# scenarios that do not write them yet (their sessions move them onto scenarios/trials.py)
+LEGACY = frozenset({"kite", "banelings", "storm", "lowhp", "blink", "kite_amove", *CASTS})
+
+
+def legacy_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
+    """The on / off numbers of a scenario.json without `value_rows` (LEGACY's fields)."""
     name, rows = data.get("scenario"), []
 
     def row(scenario: str, what: str, on: Any, off: Any, better: str) -> None:
@@ -313,9 +373,12 @@ def micro_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
             )
             taken_on, taken_off = on.get("damage_taken"), off.get("damage_taken")
             row("unseen_fire (cliff)", "damage taken", taken_on, taken_off, "lower")
-    for r in rows:
-        r.verdict = judge(r.on, r.off, r.better, 0.0)
     return rows
+
+
+def compared(rows: list[MicroRow]) -> bool:
+    """At least one row has both sides: an on / off comparison."""
+    return any(r.on is not None and r.off is not None for r in rows)
 
 
 def read_folder(folder: Path) -> Report:
@@ -332,10 +395,12 @@ def read_folder(folder: Path) -> Report:
         elif MICRO.match(name):
             run = _run(log)
             data = _json(run / "scenario.json") if run is not None else None
-            if data is None:
+            rows = micro_rows(data, str(run)) if data is not None else []
+            if not compared(rows):  # no run, or no on / off from it: missing too
                 report.missing.append(name)
-            else:
-                report.micro += micro_rows(data, str(run))
+                if data is not None:
+                    report.no_rows.append(name)
+            report.micro += rows
     return report
 
 
@@ -459,8 +524,14 @@ def text(report: Report, folder: str = "") -> str:
             t = both[state]
             cells.append(f"{state} {t['wins']}-{t['ties']}-{t['losses']} {_num(t['army_value'])}")
         lines.append(f"  {key:12} " + "   ".join(cells))
-    if report.missing:
-        lines += ["", f"no readable run for: {', '.join(report.missing)}"]
+    unread = [name for name in report.missing if name not in report.no_rows]
+    if unread:
+        lines += ["", f"no readable run for: {', '.join(unread)}"]
+    if report.no_rows:
+        lines += [
+            "",
+            f"ran, but no on/off row (value_rows) from: {', '.join(report.no_rows)}",
+        ]
     return "\n".join(lines)
 
 
@@ -480,6 +551,7 @@ def main(argv: list[str] | None = None) -> int:
         "result": result_table(report.games),
         "games": [asdict(g) for g in report.games],
         "missing": report.missing,
+        "no_rows": report.no_rows,
     }
     (folder / "value.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     return 0 if report.games or report.micro else 1

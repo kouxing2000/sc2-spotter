@@ -19,8 +19,9 @@ ends when either side is gone, or after FIGHT_S. Counted per trial: our units lo
 (minerals + gas), the opponent's units lost, the behavior's casts.
 
 PASS: every on trial cast at least once and every off trial never; with --compare also the main
-number (the scenario's `main`) is no worse on than off. scenario.json has `value_rows` (what,
-on, off, better) for the value report.
+number (the scenario's `main`) is no worse on than off. With --compare scenario.json has
+`value_rows` (scenarios/value.py value_row: own value lost, own lost, the opponent's lost, and
+the targets lost when the fight has targets) for the value report; without it, none.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from copilot.runner import run_copilot_game, write_json
 from scenarios.arena import Clearing
 from scenarios.common import find_pathable, mean, player, spawn_spot
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.value import value_row
 from scenarios.zerg_common import ASSISTS_OFF
 
 if TYPE_CHECKING:
@@ -294,14 +296,8 @@ class FightScenario:
             if f.targets:
                 keys.append(("targets_lost", "higher"))
             for key, better in keys:
-                rows.append(
-                    {
-                        "what": key.replace("_", " "),
-                        "on": means["on"][key],
-                        "off": means["off"][key],
-                        "better": better,
-                    }
-                )
+                what = key.replace("_", " ")
+                rows.append(value_row(what, means["on"][key], means["off"][key], better))
         verdict = "PASS" if len(self.trials) == len(self.plan) and all(ok.values()) else "FAIL"
         return {
             "scenario": f.name,

@@ -253,16 +253,34 @@ def free_bases(
     return out
 
 
-def free_bases_in(snap: Snapshot) -> list[Point] | None:
+def free_bases_in(
+    snap: Snapshot,
+    *,
+    near: Sequence[Point] = (),
+    within: float | None = None,
+    threats: Sequence[Point] = (),
+    safe_distance: float = 0.0,
+) -> list[Point] | None:
     """`free_bases` from what the snapshot has: its bases, every townhall of ours, the
-    allies' and the enemy's seen ones, our start and the enemy starts. None when it does not
-    know the map's bases or our start (tests, a map burnysc2 finds no bases on)."""
+    allies' and the enemy's seen ones, our start and the enemy starts; `near`, `within`,
+    `threats` and `safe_distance` as free_bases' (Zerg's coach: its hatcheries, the enemies in
+    sight). None when it does not know the map's bases or our start (tests, a map burnysc2
+    finds no bases on)."""
     if not snap.expansions or snap.base is None:
         return None
     taken = [u.position for u in snap.own.values() if u.type_name in TOWNHALLS]
     taken += [a.position for a in snap.allies if a.is_structure and a.type_name in TOWNHALLS]
     taken += list(snap.enemy_halls)
-    return free_bases(snap.expansions, taken, snap.base.start, snap.enemy_starts)
+    return free_bases(
+        snap.expansions,
+        taken,
+        snap.base.start,
+        snap.enemy_starts,
+        near=near,
+        within=within,
+        threats=threats,
+        safe_distance=safe_distance,
+    )
 
 
 def nearest(p: Point, points: Sequence[Point]) -> Point | None:

@@ -102,16 +102,192 @@ def test_the_report_puts_the_copilots_jobs_on_next_to_off(
             "verdict": "better",
             "run": str(tmp_path / "run-m-banelings"),
         }
-    ]  # storm without --compare: no control, no row
+    ]  # storm without --compare: no control, no row, so it is missing
     result = data["result"]["terran 1v1"]
     assert (result["on"]["wins"], result["off"]["losses"]) == (1, 1)
-    assert data["missing"] == ["v-z-1v1-on-s1"]
+    assert data["missing"] == ["m-storm", "v-z-1v1-on-s1"]
+    assert data["no_rows"] == ["m-storm"]
     out = capsys.readouterr().out
     assert "supply blocked (s): copilot 1v1 better (on 15, off 110" in out
     assert ", saved 100;" in out
     assert set(data["macro"]) == {"terran 1v1", "all 1v1"}  # by mode
-    assert "NOT the measure" in out.splitlines()[-4]
+    lines = out.splitlines()
+    assert "NOT the measure" in lines[-6]
+    assert lines[-3:] == [
+        "no readable run for: v-z-1v1-on-s1",
+        "",
+        "ran, but no on/off row (value_rows) from: m-storm",
+    ]
     assert (tmp_path / "value.txt").is_file()
+
+
+def test_value_rows_are_the_one_format(tmp_path: Path) -> None:
+    """scenario.json's `value_rows` is read for any scenario, ahead of its old fields; a row
+    without `what` is left out, an unknown `better` not judged; an m- item whose rows have no
+    on / off pair is missing (code audit, 2026-11-26)."""
+    rows = [
+        value.value_row("own lost", 0.0, 1.5, "lower"),
+        value.value_row("foes lost", 8.0, 1.0, "higher", scenario="lurker vs marines"),
+        {"on": 1.0, "off": 2.0, "better": "lower"},  # no what
+        {"what": "odd", "on": 1.0, "off": 2.0, "better": "sideways"},
+    ]
+    data = {"scenario": "zerg_lurker", "value_rows": rows, "mean_survivors_on": 99.0}
+    got = value.micro_rows(data, "run")
+    assert [(r.scenario, r.what, r.on, r.off, r.verdict) for r in got] == [
+        ("zerg_lurker", "own lost", 0.0, 1.5, "better"),
+        ("lurker vs marines", "foes lost", 8.0, 1.0, "better"),
+        ("zerg_lurker", "odd", 1.0, 2.0, "-"),
+    ]
+    # banelings writes value_rows now: they, not its old fields
+    banes = {"scenario": "banelings", "mean_survivors_on": 8.0, "mean_survivors_off": 3.0}
+    new = {**banes, "value_rows": [value.value_row("units alive of 10", 7.0, 2.0, "higher")]}
+    assert [r.what for r in value.micro_rows(banes)] == ["marines alive (of 10)"]
+    assert [r.what for r in value.micro_rows(new)] == ["units alive of 10"]
+    with pytest.raises(ValueError, match="better is one of"):
+        value.value_row("x", 1.0, 2.0, "more")
+    one_side = {"scenario": "zerg_bile", "value_rows": [value.value_row("x", 1.0, None, "lower")]}
+    empty = {"scenario": "zerg_transfuse", "value_rows": []}  # run without --compare
+    items = [
+        micro(tmp_path, "m-lurker", data),
+        micro(tmp_path, "m-bile", one_side),
+        micro(tmp_path, "m-transfuse", empty),
+        micro(tmp_path, "m-mule", {"scenario": "terran_mule", "verdict": "PASS"}),
+    ]
+    (tmp_path / "summary.json").write_text(json.dumps({"items": items}), encoding="utf-8")
+    report = value.read_folder(tmp_path)
+    assert report.missing == report.no_rows == ["m-bile", "m-transfuse", "m-mule"]
+    assert {r.scenario for r in report.micro} == {"zerg_lurker", "lurker vs marines", "zerg_bile"}
+
+
+# ---------------------------------------------------------------- every m- item gives a row
+
+
+def fight(name: str) -> dict[str, Any]:
+    """A finished --compare run of a Zerg fight (scenarios/zerg_fight.py), its own results()."""
+    from scenarios import zerg_fight as zf
+
+    f = {"zerg_transfuse": zf.TRANSFUSE, "zerg_bile": zf.BILE, "zerg_lurker": zf.LURKER}[name]
+    s = zf.FightScenario(f, compare=True)
+    for i, on in enumerate(s.plan):
+        lost = 0 if on else 2
+        trial = zf.Trial(i, on, own=[1, 2], foes=[3], own_lost=lost, own_value_lost=100 * lost)
+        trial.casts = int(on)
+        s.trials.append(trial)
+    return s.results()
+
+
+def banelings() -> dict[str, Any]:
+    from scenarios.banelings import BanelingsScenario, Trial
+
+    s = BanelingsScenario([True, False] * 2)
+    for i, (on, n) in enumerate(zip(s.plan, [6, 1, 7, 2], strict=True)):
+        s.trials.append(Trial(index=i, split_on=on, survivors=n))
+    return s.results()
+
+
+def zerg_deploy() -> dict[str, Any]:
+    from scenarios.zerg_deploy import DeployScenario, Trial
+
+    s = DeployScenario(compare=True)
+    s.r.trials = [
+        Trial(1, "lurkers", True, from_point=[1.5, 2.5]),
+        Trial(2, "lurkers", False, from_point=[16.0, 16.2]),
+    ]
+    return s.report(None)
+
+
+def pair(on: float = 1.0, off: float = 2.0) -> dict[str, float]:
+    return {"on": on, "off": off}
+
+
+def casts(name: str) -> dict[str, Any]:
+    """The shape the Protoss casts and march / support_safety write (CASTS: compare -> trial
+    kind -> measure -> on / off)."""
+    shape: dict[str, dict[str, Any]] = {}
+    for kind, key, _, _ in value.CASTS[name]:
+        shape.setdefault(kind, {})[key] = pair()
+    return {"scenario": name, "compare": shape}
+
+
+# scenario name -> its scenario.json from a --compare run: the scenario's own results() where it
+# builds them without a game (value_rows), else its old fields' shape (value.LEGACY)
+PRODUCERS: dict[str, Any] = {
+    "zerg_transfuse": lambda: fight("zerg_transfuse"),
+    "zerg_bile": lambda: fight("zerg_bile"),
+    "zerg_lurker": lambda: fight("zerg_lurker"),
+    "zerg_deploy": zerg_deploy,
+    "banelings": banelings,
+    "kite": lambda: {
+        "scenario": "kite",
+        "matchups": {"stalkers_lings": {"own_lost": pair(), "damage_taken": pair()}},
+    },
+    "storm": lambda: {
+        "scenario": "storm",
+        "compare": True,
+        "marines": 8,
+        "mean_survivors": 7.0,
+        "mean_survivors_off": 2.0,
+    },
+    **{
+        name: (
+            lambda name=name: {
+                "scenario": name,
+                "compare": True,
+                "group": 5,
+                "victim_lived": pair(0.8, 0.2),
+                "group_lost": pair(),
+            }
+        )
+        for name in ("lowhp", "blink")
+    },
+    "kite_amove": lambda: {
+        "scenario": "kite_amove",
+        "variants": {"cliff": {"own_lost": 0.5}, "cliff_off": {"own_lost": 3.0}},
+    },
+    **{name: (lambda name=name: casts(name)) for name in value.CASTS},
+}
+# m- items whose scenarios do not write value_rows yet: the Terran session writes them on its
+# trial framework (scenarios/trials.py, refactor batch 1) and adds them to PRODUCERS
+PENDING = frozenset({"terran_mule", "terran_scan", "terran_stim", "terran_siege", "terran_deploy"})
+
+
+def value_items() -> list[Any]:
+    from scenarios import suite as su
+
+    items = [i for st in su.load_suites()["value"].streams for i in st if i.name.startswith("m-")]
+    out = []
+    for item in items:
+        assert item.args[0] == "scenario", item
+        # on and off in one run (kite_amove: its cliff and cliff_off variants are the two)
+        assert "--compare" in item.args or item.args[1] == "kite_amove", item
+        marks = []
+        if item.args[1] in PENDING:
+            reason = "the Terran session writes its value_rows (scenarios/trials.py)"
+            marks.append(pytest.mark.xfail(strict=True, reason=reason))
+        out.append(pytest.param(item.name, item.args[1], id=item.name, marks=marks))
+    return out
+
+
+def test_zerg_deploy_compares_where_the_lurkers_end() -> None:
+    """Not in the value suite (lean runs it without --compare: no row); with it, the lurkers'
+    mean distance from the A-move's point, on (they went) and off (they stayed burrowed)."""
+    (row,) = value.micro_rows(zerg_deploy())
+    assert (row.on, row.off, row.better, row.verdict) == (2.0, 16.1, "lower", "better")
+    from scenarios.zerg_deploy import DeployScenario
+
+    assert DeployScenario(compare=False).report(None)["value_rows"] == []
+
+
+@pytest.mark.parametrize(("item", "scenario"), value_items())
+def test_every_micro_item_of_the_value_suite_gives_an_on_off_row(item: str, scenario: str) -> None:
+    """The first value runs read 8 of the micro items' results not at all and said nothing (code
+    audit, 2026-11-26): every m- item's scenario gives at least one row with both sides, from
+    its value_rows or, for LEGACY's, its old fields."""
+    assert scenario in PRODUCERS, f"{item}: no producer here for {scenario}'s scenario.json"
+    data = PRODUCERS[scenario]()
+    if "value_rows" not in data:
+        assert scenario in value.LEGACY, f"{item}: {scenario} writes no value_rows"
+    assert value.compared(value.micro_rows(data)), f"{item}: no on/off row"
 
 
 def test_seconds_are_per_10_game_minutes_and_an_old_run_reads_its_events(tmp_path: Path) -> None:
