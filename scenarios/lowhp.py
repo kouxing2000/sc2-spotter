@@ -11,13 +11,20 @@ Each trial:
 
 Pass (section 10): in every trial the victim was taken by the expected behavior, ended further
 from the enemy than it started (blink: it jumped at least BLINK_JUMP), and the lease lasted no
-longer than the behavior's max_duration_s.
+longer than the behavior's max_duration_s, give or take one step: the scenario runs before the
+copilot each step, so it sees a lease end a step after the manager released it (2026-11-27: a
+lease the manager let go after 44 loops of 45 measured 46 here). A victim killed under the
+behavior's lease passes the trial when it was the enemy's first target as the lease began (the
+group's unit nearest an enemy, `victim_rank` 0): three marines' first shots (18) take its 13.5
+life wherever it turns (2026-11-27: 2 of 55 on-trials, both 36 loops into the lease, both from
+6.62 away); killed while another unit was nearer, it fails (a retreat that should have saved it).
 
 --compare (the value report, 2026-11-25): the trials alternate the behavior on, off, on, off...
 and every trial watches the same window, COMPARE_S from the enemy's spawn (or until the victim
 dies), not the lease: did the victim live, the damage it took (health and shields), how many
 of the group died. The on trials are judged as above; the verdict fails when the victim lived
-less often with the behavior on than off.
+in fewer than MIN_LIVED_ON of the on trials, or less often on than off (measured 2026-11-27, 11
+runs of 5 + 5: on 0.8-1.0 a run, 0.96 in all; off 0.69; on minus off 0 to 0.6 a run).
 
 unseen_fire is off for the whole game, in every mode (the trial measures one behavior): the
 victim's debug hurt, seen in the same observation as the enemy ENEMY_GAP away (out of its
@@ -28,23 +35,28 @@ off), 3 runs in 4 in the arena, which starts the scenario 4 loops later (2026-11
 `blink` plays Protoss and turns on debug_tech_tree and debug_upgrade so Blink is researched.
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
+
+A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
+its own loop ran it (gap_style "next", auto_group on, no fixed seed). Value rows: the hurt unit
+lived, the group's losses, the hurt unit's damage, on and off.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
+from copilot.config import Config
 from copilot.races import supported
-from copilot.runner import run_copilot_game, write_json
-from scenarios.arena import arena
-from scenarios.common import find_pathable, player, spawn_spot
+from scenarios.common import LIFE, SHIELDS, player, spawn_spot
+from scenarios.trials import Spec, Trial, TrialRig, alternating, run_trials
 
 if TYPE_CHECKING:
+    from sc2.unit import Unit
+
     from copilot.bot import CopilotBot
 
 GROUP = 5
@@ -57,7 +69,8 @@ COMPARE_S = 6.0  # --compare: each trial watches this long from the enemy's spaw
 ISOLATE = "unseen_fire"  # off for the whole game (the docstring)
 CLEANUP_S = 1.0
 BLINK_JUMP = 5.0
-LIFE, SHIELDS = 2, 3  # debug_set_unit_value
+MIN_LIVED_ON = 0.8  # --compare: the victim lived in at least this share of the on trials
+TRACK_MAX = 40  # steps of the victim's track kept from its lease's start
 
 MODES: dict[str, tuple[UnitTypeId, str, str]] = {
     # mode -> (own unit type, expected behavior, race)
@@ -67,9 +80,8 @@ MODES: dict[str, tuple[UnitTypeId, str, str]] = {
 
 
 @dataclass
-class Trial:
-    index: int
-    mode: str
+class LowHpTrial(Trial):
+    mode: str = "lowhp"
     group: list[int] = field(default_factory=list)
     victim: int | None = None
     behavior: str | None = None  # behavior holding the victim's first lease
@@ -85,244 +97,274 @@ class Trial:
     ok: bool = False
     victim_shield: float | None = None  # when the fight starts
     upgrades: list[str] = field(default_factory=list)  # our researched upgrades then
-    behavior_on: bool = True  # --compare: the off trials are the control
     victim_lived: bool | None = None  # at the trial's end
     group_lost: int | None = None  # of GROUP, at the trial's end
     victim_damage: float | None = None  # health + shields lost from the fight's start
+    step_loops: int = 2  # the game step: the lease's end is seen this late
+    # as the lease began: the victim's place among the group by distance to the nearest enemy
+    # (0: nearest, the enemy's first target); and its track under the lease, each step: (loop,
+    # x, y, distance to the nearest enemy, life)
+    victim_rank: int | None = None
+    track: list[tuple[int, float, float, float | None, float]] = field(default_factory=list)
+
+    @property
+    def behavior_on(self) -> bool:  # --compare: the off trials are the control
+        return self.on
 
 
-class LowHpScenario:
+class LowHpSpec(Spec):
+    """The lowhp / blink trials (the module docstring) as a spec of scenarios/trials.py: the
+    setup spawns the group, the settle waits SETTLE_S, the run is the fight from the hurt."""
+
+    behavior = ""
+    trial_type = LowHpTrial
+    settle_s = 0.0  # ready(): SETTLE_S, the group there and its first unit seen
+    cleanup_s = CLEANUP_S
+    switch_at = "setup"
+    gap_style = "next"
+    group_off = False
+    seed = None
+    micro_off = (ISOLATE,)  # one behavior measured (the docstring)
+
     def __init__(self, mode: str, trials: int, compare: bool = False) -> None:
-        self.mode = mode
-        self.unit_type, self.expected, race = MODES[mode]
+        self.mode = self.name = mode
+        self.unit_type, self.expected, self.race = MODES[mode]
+        self.behavior = self.expected
         # blink plays Protoss: until Protoss has a RaceProfile only the micro behaviors run (the
         # copilot would refuse the race); once it has one, everything runs, as for lowhp.
-        self.micro_only = race not in supported()
+        self.micro_only = self.race not in supported()
         self.compare = compare
+        self.plan = alternating(trials, compare)
         self._victim_start = 0.0  # the victim's health + shields when the fight starts
-        self.plan = [True, False] * trials if compare else [True] * trials
-        self.planned = len(self.plan)
-        self.trials: list[Trial] = []
-        self.phase = "setup"
-        self.since = 0.0
-        self.center = Point2((0, 0))
         self.enemy_spot = Point2((0, 0))
         self.known: set[int] = set()
-        self.finished = False
         self._start_pos: Point2 | None = None
         # The scenario runs before the copilot each step, so it first sees a lease one step after
         # its first command (a blink has already happened): measure from the step before.
         self._before: tuple[Point2, float | None] | None = None
+        self.over = False
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        await bot.client.debug_control_enemy()
-        bot.copilot.queue_switch(ISOLATE, False)  # one behavior measured (the docstring)
+    def game_limit_s(self) -> int:
+        return int(30 + (SETTLE_S + TIMEOUT_S + CLEANUP_S + 2) * len(self.plan))
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
         if self.mode == "blink":
             await bot.client.debug_tech_tree()
             await bot.client.debug_upgrade()
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.enemy_spot = spawn_spot(bot, self.center, ENEMY_GAP)
-        bot.telemetry.emit(
-            "scenario_start", scenario=self.mode, trials=self.planned, center=tuple(self.center)
-        )
+        assert rig.center is not None
+        self.enemy_spot = spawn_spot(bot, rig.center, ENEMY_GAP)
 
     def _enemy_distance(self, bot: CopilotBot, pos: Point2) -> float | None:
         enemies = bot.enemy_units(UnitTypeId.MARINE)
         return round(enemies.closest_distance_to(pos), 2) if enemies else None
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t, loop = bot.time, bot.state.game_loop
-        if self.phase == "setup":
-            on = self.plan[len(self.trials)]
-            trial = Trial(index=len(self.trials), mode=self.mode, behavior_on=on)
-            self._before = None
-            self.trials.append(trial)
-            bot.copilot.queue_switch(self.expected, on)
-            self.known = {u.tag for u in bot.units(self.unit_type)}
-            await bot.client.debug_create_unit(
-                [(self.unit_type, GROUP, self.center, player(bot.player_id))]
-            )
-            state = (" ON" if on else " off") if self.compare else ""
-            print(f"[{self.mode}] trial {trial.index + 1}/{self.planned}{state}", flush=True)
-            self.phase, self.since = "settle", t
-            return
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, LowHpTrial) and rig.center is not None
+        trial.mode = self.mode
+        self._before, self.over = None, False
+        self.known = {u.tag for u in bot.units(self.unit_type)}
+        await bot.client.debug_create_unit(
+            [(self.unit_type, GROUP, rig.center, player(bot.player_id))]
+        )
 
-        trial = self.trials[-1]
-        if self.phase == "settle":
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        assert isinstance(trial, LowHpTrial)
+        if t - rig.since < SETTLE_S or not trial.group:
+            return False
+        return bot.units.find_by_tag(trial.group[0]) is not None
+
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, LowHpTrial)
+        victim = bot.units.find_by_tag(trial.group[0])
+        assert victim is not None
+        trial.victim = victim.tag
+        await bot.client.debug_set_unit_value(
+            [victim.tag], LIFE, max(1.0, victim.health_max * HURT_FRACTION)
+        )
+        if self.mode == "blink":
+            # The game ignores a debug value of exactly 0 for shields.
+            await bot.client.debug_set_unit_value([victim.tag], SHIELDS, 0.5)
+        await bot.client.debug_create_unit(
+            [(UnitTypeId.MARINE, ENEMIES, self.enemy_spot, player(3 - bot.player_id))]
+        )
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        assert isinstance(trial, LowHpTrial)
+        if t < 0:  # the settle
             if not trial.group:
                 trial.group = sorted(
                     u.tag for u in bot.units(self.unit_type) if u.tag not in self.known
                 )
-            if t - self.since >= SETTLE_S and trial.group:
-                victim = bot.units.find_by_tag(trial.group[0])
-                if victim is None:
-                    return
-                trial.victim = victim.tag
-                await bot.client.debug_set_unit_value(
-                    [victim.tag], LIFE, max(1.0, victim.health_max * HURT_FRACTION)
-                )
-                if self.mode == "blink":
-                    # The game ignores a debug value of exactly 0 for shields.
-                    await bot.client.debug_set_unit_value([victim.tag], SHIELDS, 0.5)
-                await bot.client.debug_create_unit(
-                    [(UnitTypeId.MARINE, ENEMIES, self.enemy_spot, player(3 - bot.player_id))]
-                )
-                self.phase, self.since = "fight", t
             return
-
-        if self.phase == "fight":
-            group = [u for u in bot.units(self.unit_type) if u.tag in set(trial.group)]
-            for enemy in bot.enemy_units(UnitTypeId.MARINE):
-                if group:
-                    enemy.attack(Point2.center([u.position for u in group]))  # opponent's unit
-            victim = bot.units.find_by_tag(trial.victim) if trial.victim else None
-            lease = bot.copilot.manager.leases.get(trial.victim or -1)
-            if victim is not None and trial.victim_shield is None:
-                trial.victim_shield = victim.shield
-                self._victim_start = victim.health + victim.shield
-                trial.upgrades = sorted(u.name for u in bot.state.upgrades)
-            if victim is None:
-                trial.died = True
-                await self._finish(bot, trial)
-                return
-            if lease is None and trial.start_loop is None:
-                self._before = (victim.position, self._enemy_distance(bot, victim.position))
-            if lease is not None and trial.start_loop is None:
-                trial.behavior = lease.behavior
-                trial.start_loop = lease.start_loop
-                trial.max_loops = lease.max_loops
-                if self._before is not None:
-                    self._start_pos, trial.start_enemy_distance = self._before
-                else:
-                    self._start_pos = victim.position
-                    trial.start_enemy_distance = self._enemy_distance(bot, victim.position)
-            elif lease is None and trial.start_loop is not None and trial.end_loop is None:
-                trial.end_loop = loop
-                trial.duration_loops = loop - trial.start_loop
-                trial.end_enemy_distance = self._enemy_distance(bot, victim.position)
-                if self._start_pos is not None:
-                    trial.jump = round(victim.position.distance_to(self._start_pos), 2)
-                if not self.compare:
-                    await self._finish(bot, trial)
-                    return
-            if self.compare and t - self.since >= COMPARE_S:
-                await self._finish(bot, trial)  # the same window on and off
-                return
-            if t - self.since > TIMEOUT_S:
-                trial.timed_out = True
-                await self._finish(bot, trial)
+        loop = bot.state.game_loop
+        group = [u for u in bot.units(self.unit_type) if u.tag in set(trial.group)]
+        for enemy in bot.enemy_units(UnitTypeId.MARINE):
+            if group:
+                enemy.attack(Point2.center([u.position for u in group]))  # opponent's unit
+        victim = bot.units.find_by_tag(trial.victim) if trial.victim else None
+        lease = bot.copilot.manager.leases.get(trial.victim or -1)
+        if victim is not None and trial.victim_shield is None:
+            trial.victim_shield = victim.shield
+            self._victim_start = victim.health + victim.shield
+            trial.upgrades = sorted(u.name for u in bot.state.upgrades)
+        if victim is None:
+            trial.died = True
+            self.over = True
             return
-
-        if self.phase == "cleanup" and t - self.since >= CLEANUP_S:
-            if len(self.trials) < self.planned:
-                self.phase = "setup"
+        if lease is None and trial.start_loop is None:
+            self._before = (victim.position, self._enemy_distance(bot, victim.position))
+        if lease is not None and trial.start_loop is None:
+            trial.behavior = lease.behavior
+            trial.start_loop = lease.start_loop
+            trial.max_loops = lease.max_loops
+            trial.victim_rank = self._rank(bot, victim, group)
+            if self._before is not None:
+                self._start_pos, trial.start_enemy_distance = self._before
             else:
-                self.finished = True
-                bot.copilot.queue_switch(self.expected, True)
-                bot.copilot.queue_switch(ISOLATE, True)
-                await bot.client.leave()
+                self._start_pos = victim.position
+                trial.start_enemy_distance = self._enemy_distance(bot, victim.position)
+        elif lease is None and trial.start_loop is not None and trial.end_loop is None:
+            trial.end_loop = loop
+            trial.duration_loops = loop - trial.start_loop
+            trial.end_enemy_distance = self._enemy_distance(bot, victim.position)
+            if self._start_pos is not None:
+                trial.jump = round(victim.position.distance_to(self._start_pos), 2)
+            if not self.compare:
+                self.over = True
+                return
+        if trial.start_loop is not None and trial.end_loop is None and len(trial.track) < TRACK_MAX:
+            p, gap = victim.position, self._enemy_distance(bot, victim.position)
+            trial.track.append((loop, round(p.x, 2), round(p.y, 2), gap, round(victim.health, 1)))
+        if self.compare and t >= COMPARE_S:
+            self.over = True  # the same window on and off
+            return
+        if t > TIMEOUT_S:
+            trial.timed_out = True
+            self.over = True
 
-    def _judge(self, trial: Trial) -> bool:
-        if not trial.behavior_on:
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return self.over
+
+    def _rank(self, bot: CopilotBot, victim: Unit, group: list[Unit]) -> int | None:
+        """The victim's place in the group by distance to the nearest enemy (0: nearest)."""
+        enemies = bot.enemy_units(UnitTypeId.MARINE)
+        if not enemies:
+            return None
+        order = sorted(group, key=lambda u: enemies.closest_distance_to(u.position))
+        return next((i for i, u in enumerate(order) if u.tag == victim.tag), None)
+
+    def _judge(self, trial: LowHpTrial) -> bool:
+        if not trial.on:
             return True  # the control: nothing to judge
-        if trial.behavior != self.expected or trial.duration_loops is None:
+        if trial.behavior != self.expected:
             return False
-        if trial.max_loops is not None and trial.duration_loops > trial.max_loops:
+        if trial.died and trial.duration_loops is None:  # killed under the behavior's lease
+            return trial.victim_rank == 0  # the enemy's first target: the averages judge it
+        if trial.duration_loops is None:
+            return False
+        # the lease's end is seen a step late (the module docstring)
+        if (
+            trial.max_loops is not None
+            and trial.duration_loops > trial.max_loops + trial.step_loops
+        ):
             return False
         if self.mode == "blink":
             return trial.jump is not None and trial.jump >= BLINK_JUMP
         start, end = trial.start_enemy_distance, trial.end_enemy_distance
         return start is not None and end is not None and end > start
 
-    async def _finish(self, bot: CopilotBot, trial: Trial) -> None:
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, LowHpTrial)
         alive = {u.tag for u in bot.units(self.unit_type)}
         trial.victim_lived = trial.victim in alive
         victim = bot.units.find_by_tag(trial.victim) if trial.victim else None
         left = victim.health + victim.shield if victim is not None else 0.0
         trial.victim_damage = round(max(0.0, self._victim_start - left), 1)
         trial.group_lost = sum(1 for tag in trial.group if tag not in alive)
+        trial.step_loops = bot.client.game_step
         trial.ok = self._judge(trial)
-        bot.telemetry.emit("trial", **asdict(trial))
         print(
             f"[{self.mode}]   behavior {trial.behavior}, lease {trial.duration_loops}/"
             f"{trial.max_loops} loops, enemy distance {trial.start_enemy_distance} -> "
             f"{trial.end_enemy_distance}, moved {trial.jump}, "
             f"{'ok' if trial.ok else 'NOT OK'}"
-            + (", died" if trial.died else "")
+            + (f", died (first target: {trial.victim_rank == 0})" if trial.died else "")
             + (", timed out" if trial.timed_out else ""),
             flush=True,
         )
+        return {
+            "victim_lived": float(trial.victim_lived),
+            "group_lost": float(trial.group_lost),
+            "victim_damage": trial.victim_damage,
+        }
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, LowHpTrial)
         leftovers = {u.tag for u in bot.units(self.unit_type) if u.tag in set(trial.group)}
         leftovers |= {u.tag for u in bot.enemy_units(UnitTypeId.MARINE)}
         if leftovers:
             await bot.client.debug_kill_unit(leftovers)
-        self.phase, self.since = "cleanup", bot.time
 
-    def results(self) -> dict[str, Any]:
-        done = [t for t in self.trials if t.victim_lived is not None]
+    async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
+        bot.copilot.queue_switch(ISOLATE, True)
+
+    # ------------------------------------------------------------ the verdict
+
+    @staticmethod
+    def done_trials(rig: TrialRig) -> list[LowHpTrial]:
+        return [t for t in rig.trials if isinstance(t, LowHpTrial) and t.victim_lived is not None]
+
+    def share(self, rig: TrialRig, on: bool, key: str) -> float | None:
+        rows = [float(getattr(t, key)) for t in self.done_trials(rig) if t.on == on]
+        return round(sum(rows) / len(rows), 2) if rows else None
+
+    def verdict(self, rig: TrialRig) -> list[str]:
+        done = self.done_trials(rig)
         failed = [t.index + 1 for t in done if not t.ok]
+        lived_on, lived_off = (
+            self.share(rig, True, "victim_lived"),
+            self.share(rig, False, "victim_lived"),
+        )
+        if len(done) < len(self.plan):
+            return ["not every trial finished"]
+        if failed:
+            return [f"trials {failed}"]
+        if self.compare and (lived_on or 0.0) < MIN_LIVED_ON:
+            return [f"the victim lived in {lived_on} of the trials with {self.expected} on"]
+        if self.compare and (lived_on or 0.0) < (lived_off or 0.0):
+            return [f"the victim lived less with {self.expected} on: {lived_on} vs {lived_off}"]
+        return []
 
-        def share(on: bool, key: str) -> float | None:
-            rows = [float(getattr(t, key)) for t in done if t.behavior_on == on]
-            return round(sum(rows) / len(rows), 2) if rows else None
+    def report(self, rig: TrialRig) -> dict[str, Any]:
+        done = self.done_trials(rig)
 
-        lived_on, lived_off = share(True, "victim_lived"), share(False, "victim_lived")
-        if len(done) < self.planned:
-            verdict = "FAIL (not every trial finished)"
-        elif failed:
-            verdict = f"FAIL (trials {failed})"
-        elif self.compare and (lived_on or 0.0) < (lived_off or 0.0):
-            verdict = (
-                f"FAIL (the victim lived less with {self.expected} on: {lived_on} vs {lived_off})"
-            )
-        else:
-            verdict = "PASS"
+        def pair(key: str) -> dict[str, float | None]:
+            return {"on": self.share(rig, True, key), "off": self.share(rig, False, key)}
+
         return {
-            "scenario": self.mode,
             "expected_behavior": self.expected,
-            "trials_planned": self.planned,
+            "trials_planned": len(self.plan),
             "trials_done": len(done),
-            "failed_trials": failed,
-            "compare": self.compare,
+            "failed_trials": [t.index + 1 for t in done if not t.ok],
             # the share of trials the victim lived, and the group's mean losses, on and off
-            "victim_lived": {"on": lived_on, "off": lived_off},
-            "group_lost": {"on": share(True, "group_lost"), "off": share(False, "group_lost")},
-            "victim_damage": {
-                "on": share(True, "victim_damage"),
-                "off": share(False, "victim_damage"),
-            },
+            "victim_lived": pair("victim_lived"),
+            "group_lost": pair("group_lost"),
+            "victim_damage": pair("victim_damage"),
             "group": GROUP,
-            "verdict": verdict,
-            "trials": [asdict(t) for t in self.trials],
         }
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        # blink_back off: low_hp_retreat walks the stalker back instead (2026-11-25)
+        label = "blink (off: walks)" if self.mode == "blink" else self.mode
+        return [
+            rig.row("hurt unit lived (share)", "victim_lived", "higher", scenario=label),
+            rig.row(f"group lost (of {GROUP})", "group_lost", "lower", scenario=label),
+            rig.row("hurt unit's damage taken", "victim_damage", "lower", scenario=label),
+        ]
 
 
 def run_mode(cfg: Config, mode: str, trials: int, compare: bool = False) -> int:
-    race = MODES[mode][2]
-    cfg = with_overrides(
-        cfg,
-        {"game": {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}},
-    )
-    scenario = LowHpScenario(mode, trials, compare)
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix=f"scenario-{mode}",
-        scenario=arena(scenario),
-        game_time_limit=int(30 + (SETTLE_S + TIMEOUT_S + CLEANUP_S + 2) * scenario.planned),
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    if compare:
-        print(f"\n[{mode}] victim lived {results['victim_lived']}, lost {results['group_lost']}")
-    print(f"\n[{mode}] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 1 if results["verdict"].startswith("FAIL") else 0
+    return run_trials(cfg, LowHpSpec(mode, trials, compare), run_prefix=f"scenario-{mode}")
 
 
 def run(cfg: Config, *, trials: int, compare: bool = False, **_: object) -> int:

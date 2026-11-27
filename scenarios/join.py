@@ -23,23 +23,25 @@ Each trial is two fights, one after the other (`--trials N`: N of each):
 Pass: every fight.
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
+
+A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
+its own loop ran it (gap_style "next", auto_group on, no fixed seed). auto_join is on in every
+trial: no on/off, so no value rows.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
+from copilot.config import Config
 from copilot.micro.behaviors.auto_join import AutoJoin
-from copilot.runner import run_copilot_game, write_json
-from scenarios.arena import arena
 from scenarios.common import find_pathable, player, spawn_spot
-from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import Spec, Trial, TrialRig, run_trials
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -61,9 +63,7 @@ KINDS = ("even", "hopeless")
 
 
 @dataclass
-class Trial:
-    index: int
-    kind: str
+class JoinTrial(Trial):
     front: list[int] = field(default_factory=list)
     near: list[int] = field(default_factory=list)
     mid: list[int] = field(default_factory=list)
@@ -77,31 +77,43 @@ class Trial:
     ok: bool = False
 
 
-class JoinScenario:
-    def __init__(self, trials: int, race: str = "terran") -> None:
-        self.unit = UNIT[race]
-        self.planned = [k for _ in range(trials) for k in KINDS]
-        self.trials: list[Trial] = []
-        self.phase = "setup"
-        self.since = 0.0
-        self.center = self.near_spot = self.far_spot = self.ling_spot = Point2((0, 0))
-        self.mid_spot = self.moved_spot = self.moved_to = Point2((0, 0))
-        self.human: SyntheticHuman | None = None
-        self.known: set[int] = set()
-        self.finished = False
+class JoinSpec(Spec):
+    """The join fights (the module docstring) as a spec of scenarios/trials.py: auto_join is on
+    in every trial (the rig never switches it); a trial's kind is even or hopeless; the setup
+    spawns the groups, the settle waits SETTLE_S, the run is JOIN_WAIT_S of the fight."""
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        await bot.client.debug_control_enemy()
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.ling_spot = spawn_spot(bot, self.center, LING_GAP)
-        away = self.center.towards
+    name = "join"
+    behavior = "auto_join"
+    trial_type = JoinTrial
+    settle_s = 0.0  # ready(): SETTLE_S and the near marines there
+    cleanup_s = CLEANUP_S
+    duration_s = JOIN_WAIT_S
+    switch_at = "never"
+    gap_style = "next"
+    group_off = False
+    seed = None
+
+    def __init__(self, trials: int, race: str = "terran") -> None:
+        self.race = race
+        self.unit = UNIT[race]
+        self.plan = [(True, kind) for _ in range(trials) for kind in KINDS]
+        self.near_spot = self.far_spot = self.ling_spot = Point2((0, 0))
+        self.mid_spot = self.moved_spot = self.moved_to = Point2((0, 0))
+        self.known: set[int] = set()
+
+    def game_limit_s(self) -> int:
+        return 30 + 16 * (len(self.plan) // len(KINDS))
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        assert rig.center is not None
+        center = rig.center
+        self.ling_spot = spawn_spot(bot, center, LING_GAP)
+        away = center.towards
         self.near_spot = find_pathable(bot, away(self.ling_spot, -NEAR_GAP))
         self.mid_spot = find_pathable(bot, away(self.ling_spot, -MID_GAP))
         self.far_spot = find_pathable(bot, away(self.ling_spot, -FAR_GAP))
         self.moved_spot = find_pathable(bot, away(self.ling_spot, -MOVED_GAP))
         self.moved_to = self._back_from(bot, self.moved_spot)
-        self.human = SyntheticHuman(bot)
-        bot.telemetry.emit("scenario_start", scenario="join", trials=len(self.planned))
 
     def _back_from(self, bot: CopilotBot, spot: Point2) -> Point2:
         """The retreat's target: a pathable point at least BACK_BY farther from the enemy's
@@ -140,69 +152,59 @@ class JoinScenario:
             t for t, lease in bot.copilot.manager.leases.items() if lease.behavior == "auto_join"
         }
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        if self.phase == "setup":
-            kind = self.planned[len(self.trials)]
-            self.trials.append(Trial(index=len(self.trials), kind=kind))
-            self.known = {u.tag for u in bot.units(self.unit)}
-            me = player(bot.player_id)
-            await bot.client.debug_create_unit(
-                [
-                    (self.unit, FRONT, self.center, me),
-                    (self.unit, NEAR, self.near_spot, me),
-                    (self.unit, MID, self.mid_spot, me),
-                    (self.unit, FAR, self.far_spot, me),
-                    (self.unit, MOVED, self.moved_spot, me),
-                ]
-            )
-            print(f"[join] fight {len(self.trials)}/{len(self.planned)}: {kind}", flush=True)
-            self.phase, self.since = "settle", t
-            return
-        trial = self.trials[-1]
-        if self.phase == "settle":
-            if not trial.near:  # each group claims its own (closest first)
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert rig.center is not None
+        self.known = {u.tag for u in bot.units(self.unit)}
+        me = player(bot.player_id)
+        await bot.client.debug_create_unit(
+            [
+                (self.unit, FRONT, rig.center, me),
+                (self.unit, NEAR, self.near_spot, me),
+                (self.unit, MID, self.mid_spot, me),
+                (self.unit, FAR, self.far_spot, me),
+                (self.unit, MOVED, self.moved_spot, me),
+            ]
+        )
+
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        assert isinstance(trial, JoinTrial)
+        return t - rig.since >= SETTLE_S and bool(trial.near)
+
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, JoinTrial)
+        enemy = player(3 - bot.player_id)
+        count = EVEN_ENEMIES if trial.kind == "even" else HOPELESS_ENEMIES
+        await bot.client.debug_create_unit([(self.unit, count, self.ling_spot, enemy)])
+        if rig.human is not None and trial.moved:  # the retreat: one group move
+            await rig.human.move(trial.moved, self.moved_to)
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        assert isinstance(trial, JoinTrial) and rig.center is not None
+        if t < 0:  # the settle: each group claims its own (closest first)
+            if not trial.near:
                 taken: set[int] = set()
-                trial.front = self._new_marines(bot, self.center, FRONT, taken)
+                trial.front = self._new_marines(bot, rig.center, FRONT, taken)
                 trial.moved = self._new_marines(bot, self.moved_spot, MOVED, taken)
                 trial.near = self._new_marines(bot, self.near_spot, NEAR, taken)
                 trial.mid = self._new_marines(bot, self.mid_spot, MID, taken)
                 trial.far = self._new_marines(bot, self.far_spot, FAR, taken)
-            if t - self.since >= SETTLE_S and trial.near:
-                enemy = player(3 - bot.player_id)
-                count = EVEN_ENEMIES if trial.kind == "even" else HOPELESS_ENEMIES
-                await bot.client.debug_create_unit([(self.unit, count, self.ling_spot, enemy)])
-                if self.human is not None and trial.moved:  # the retreat: one group move
-                    await self.human.move(trial.moved, self.moved_to)
-                self.phase, self.since = "fight", t
             return
-        if self.phase == "fight":
-            for e in bot.enemy_units.of_type({self.unit}):
-                e.attack(self.center)  # the opponent's unit, under debug_control_enemy
-            for tag in self._join_leases(bot):
-                if tag not in trial.joined:
-                    trial.joined.append(tag)
-            join = self._join(bot)
-            if join is not None:
-                ours = set(trial.near) | set(trial.mid)
-                trial.held = sorted(set(trial.held) | (join.held_tags & ours))
-                for odds in join.odds:
-                    line = f"{odds.state} {odds.ours:.0f} vs {odds.theirs:.0f}"
-                    if not trial.odds or trial.odds[-1] != line:
-                        trial.odds.append(line)
-            if t - self.since >= JOIN_WAIT_S:
-                await self._judge(bot, trial)
-            return
-        if self.phase == "cleanup" and t - self.since >= CLEANUP_S:
-            if len(self.trials) < len(self.planned):
-                self.phase = "setup"
-            else:
-                self.finished = True
-                await bot.client.leave()
+        for e in bot.enemy_units.of_type({self.unit}):
+            e.attack(rig.center)  # the opponent's unit, under debug_control_enemy
+        for tag in self._join_leases(bot):
+            if tag not in trial.joined:
+                trial.joined.append(tag)
+        join = self._join(bot)
+        if join is not None:
+            ours = set(trial.near) | set(trial.mid)
+            trial.held = sorted(set(trial.held) | (join.held_tags & ours))
+            for odds in join.odds:
+                line = f"{odds.state} {odds.ours:.0f} vs {odds.theirs:.0f}"
+                if not trial.odds or trial.odds[-1] != line:
+                    trial.odds.append(line)
 
-    async def _judge(self, bot: CopilotBot, trial: Trial) -> None:
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, JoinTrial)
         join = self._join(bot)
         for tag in trial.moved:
             move = join.moves.get(tag) if join is not None else None
@@ -222,7 +224,6 @@ class JoinScenario:
             fight_ok = not (set(trial.near) | set(trial.mid) | set(trial.front)) & joined
             fight_ok = fight_ok and bool(set(trial.held) & set(trial.near))
         trial.ok = counts_ok and stayed and fight_ok
-        bot.telemetry.emit("trial", **asdict(trial))
 
         def n(group: list[int]) -> str:
             return f"{len(set(group) & joined)}/{len(group)}"
@@ -236,19 +237,20 @@ class JoinScenario:
         )
         lings = ", ".join(f"({e.position.x:.1f}, {e.position.y:.1f})" for e in bot.enemy_units)
         print(f"[join]   retreat: {'; '.join(trial.retreat)}; enemy at {lings}", flush=True)
+        return {}
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, JoinTrial)
         tags = set(trial.front) | set(trial.near) | set(trial.mid) | set(trial.far)
         tags |= set(trial.moved)
         leftovers = {u.tag for u in bot.units(self.unit) if u.tag in tags}
         leftovers |= {u.tag for u in bot.enemy_units}
         if leftovers:
             await bot.client.debug_kill_unit(leftovers)
-        self.phase, self.since = "cleanup", bot.time
 
-    def results(self) -> dict[str, Any]:
-        failed = [t.index + 1 for t in self.trials if not t.ok]
-        done = len(self.trials) == len(self.planned)
-        verdict = "PASS" if done and not failed else f"FAIL (fights {failed or 'unfinished'})"
-        return {"scenario": "join", "verdict": verdict, "trials": [asdict(t) for t in self.trials]}
+    def verdict(self, rig: TrialRig) -> list[str]:
+        failed = [t.index + 1 for t in rig.trials if isinstance(t, JoinTrial) and not t.ok]
+        return [f"fights {failed}"] if failed else []
 
 
 def run(cfg: Config, *, trials: int, race: str | None = None, **_: object) -> int:
@@ -256,21 +258,4 @@ def run(cfg: Config, *, trials: int, race: str | None = None, **_: object) -> in
     if race not in UNIT:
         print(f"[join] --race: one of {', '.join(UNIT)}, not {race!r}", flush=True)
         return 2
-    game = {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
-    cfg = with_overrides(cfg, {"game": game})
-    scenario = JoinScenario(max(1, trials), race)
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix="scenario-join",
-        scenario=arena(scenario),
-        game_time_limit=30 + 16 * max(1, trials),
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[join] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 1 if results["verdict"].startswith("FAIL") else 0
+    return run_trials(cfg, JoinSpec(max(1, trials), race))

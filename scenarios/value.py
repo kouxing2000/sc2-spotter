@@ -26,11 +26,13 @@ Micro (`m-<scenario>`): each scenario's own on/off numbers, from its scenario.js
 `value_rows`, the one on/off format (code audit 2026-11-26): a list of {what, on, off, better}
 (`value_row`; better "lower" or "higher"; optional `scenario`, a label of its own such as a
 matchup; else the scenario.json's `scenario`). A scenario.json without `value_rows` is read the
-old way (LEGACY, `legacy_rows`): runs from before them, and the scenarios that still write only
-their own fields (kite: units lost, damage taken per matchup; banelings and storm: marines
-alive; the Protoss casts and the shared march, support_safety: CASTS; lowhp and blink: the hurt
-unit lived, its damage, the group's losses, blink's off side low_hp_retreat walking it back;
-kite_amove: cliff vs cliff_off, unseen_fire's marines lost and damage taken). An m- item whose
+old way (LEGACY, `legacy_rows`): runs from before them (kite: units lost, damage taken per
+matchup; banelings and storm: marines alive; lowhp and blink: the hurt unit lived, its damage,
+the group's losses, blink's off side low_hp_retreat walking it back; kite_amove: cliff vs
+cliff_off, unseen_fire's marines lost and damage taken; these write the same rows as
+value_rows now: scenarios/trials.py, the code audit's second batch), and the scenarios that
+still write only their own fields (the Protoss casts and the shared march, support_safety:
+CASTS). An m- item whose
 run gives no row (no scenario.json, or no on/off: run without --compare, or a format the
 report does not read) is missing, said at the bottom; tests/test_value.py has every m- item of
 the value suite give at least one row.
@@ -318,8 +320,9 @@ def rows_of(data: dict[str, Any], run: str = "") -> list[MicroRow]:
     return rows
 
 
-# The scenarios whose own fields legacy_rows reads: runs from before `value_rows`, and the
-# scenarios that do not write them yet (their sessions move them onto scenarios/trials.py)
+# The scenarios whose own fields legacy_rows reads: runs from before `value_rows` (kept: old runs
+# must still read), and the scenarios that do not write them yet (CASTS: their sessions move them
+# onto scenarios/trials.py)
 LEGACY = frozenset({"kite", "banelings", "storm", "lowhp", "blink", "kite_amove", *CASTS})
 
 

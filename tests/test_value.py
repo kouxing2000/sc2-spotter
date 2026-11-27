@@ -201,6 +201,60 @@ def zerg_deploy() -> dict[str, Any]:
     return rig.report(None)
 
 
+def trials_run(spec: Any, measures: tuple[str, ...]) -> dict[str, Any]:
+    """A finished --compare run of a scenarios/trials.py spec, its rig's own report: each
+    planned trial measured (on 1.0, off 2.0)."""
+    from scenarios.trials import TrialRig
+
+    rig = TrialRig(spec)
+    for i, (on, kind) in enumerate(spec.plan):
+        trial = spec.trial_type(index=i, on=on, kind=kind)
+        trial.measures = {key: 1.0 if on else 2.0 for key in measures}
+        rig.trials.append(trial)
+    rig.finished = True
+    return rig.report(None)
+
+
+def terran(name: str) -> dict[str, Any]:
+    """The Terran skill scenarios (specs of scenarios/trials.py) and what each measures."""
+    from scenarios import terran_deploy, terran_mule, terran_scan, terran_siege, terran_stim
+
+    specs: dict[str, tuple[Any, tuple[str, ...]]] = {
+        "terran_mule": (terran_mule.MuleSpec, ("collected",)),
+        "terran_scan": (terran_scan.ScanSpec, ("mine_killed", "survivors")),
+        "terran_stim": (terran_stim.StimSpec, ("kill_s", "survivors")),
+        "terran_siege": (terran_siege.SiegeSpec, ("tank_life", "roaches_killed", "tanks_alive")),
+        "terran_deploy": (terran_deploy.DeploySpec, ("near_b", "redeploy_s")),
+    }
+    spec, measures = specs[name]
+    return trials_run(spec(trials=1, compare=True), measures)
+
+
+def shared(name: str) -> dict[str, Any]:
+    """The shared micro scenarios (specs of scenarios/trials.py since the code audit's second
+    batch) and what each measures."""
+    from scenarios import kite, lowhp, storm
+
+    if name == "kite_amove":  # cliff (unseen_fire on) against cliff_off
+        from scenarios.kite_amove import KiteAmoveSpec, KiteAmoveTrial, amove_plan
+        from scenarios.trials import TrialRig
+
+        rig = TrialRig(KiteAmoveSpec(amove_plan(["cliff", "cliff_off"], 1)))
+        for i, (on, kind) in enumerate(rig.spec.plan):
+            lost, taken = (0, 40.0) if on else (3, 200.0)
+            trial = KiteAmoveTrial(index=i, on=on, kind=kind, own_lost=lost, damage_taken=taken)
+            rig.trials.append(trial)
+        rig.finished = True
+        return rig.report(None)
+    if name == "storm":
+        return trials_run(storm.StormSpec("storm", 1, compare=True), ("survivors",))
+    if name in ("lowhp", "blink"):
+        measures = ("victim_lived", "group_lost", "victim_damage")
+        return trials_run(lowhp.LowHpSpec(name, 1, compare=True), measures)
+    plan = kite.kite_plan(["stalkers_lings"], 1, compare=True)
+    return trials_run(kite.KiteSpec(plan), ("own_lost", "damage_taken"))
+
+
 def pair(on: float = 1.0, off: float = 2.0) -> dict[str, float]:
     return {"on": on, "off": off}
 
@@ -222,38 +276,70 @@ PRODUCERS: dict[str, Any] = {
     "zerg_lurker": lambda: fight("zerg_lurker"),
     "zerg_deploy": zerg_deploy,
     "banelings": banelings,
-    "kite": lambda: {
+    **{
+        name: (lambda name=name: shared(name))
+        for name in ("kite", "storm", "lowhp", "blink", "kite_amove")
+    },
+    **{name: (lambda name=name: casts(name)) for name in value.CASTS},
+    **{
+        name: (lambda name=name: terran(name))
+        for name in ("terran_mule", "terran_scan", "terran_stim", "terran_siege", "terran_deploy")
+    },
+}
+# m- items whose scenarios do not write value_rows yet (an xfail each, strict: it says when one
+# starts to); none since the Terran scenarios moved onto scenarios/trials.py
+PENDING: frozenset[str] = frozenset()
+
+
+# What these scenarios wrote before value_rows (their old fields; the value report still
+# reads such runs: value.LEGACY)
+OLD_RUNS: dict[str, Any] = {
+    "kite_amove": {
+        "scenario": "kite_amove",
+        "variants": {
+            "cliff": {"own_lost": 0.5, "damage_taken": 40.0},
+            "cliff_off": {"own_lost": 3.0, "damage_taken": 200.0},
+        },
+    },
+    "kite": {
         "scenario": "kite",
         "matchups": {"stalkers_lings": {"own_lost": pair(), "damage_taken": pair()}},
     },
-    "storm": lambda: {
+    "storm": {
         "scenario": "storm",
+        "effect": "storm",
         "compare": True,
         "marines": 8,
         "mean_survivors": 7.0,
         "mean_survivors_off": 2.0,
     },
     **{
-        name: (
-            lambda name=name: {
-                "scenario": name,
-                "compare": True,
-                "group": 5,
-                "victim_lived": pair(0.8, 0.2),
-                "group_lost": pair(),
-            }
-        )
+        name: {
+            "scenario": name,
+            "compare": True,
+            "group": 5,
+            "victim_lived": pair(0.8, 0.2),
+            "group_lost": pair(),
+            "victim_damage": pair(),
+        }
         for name in ("lowhp", "blink")
     },
-    "kite_amove": lambda: {
-        "scenario": "kite_amove",
-        "variants": {"cliff": {"own_lost": 0.5}, "cliff_off": {"own_lost": 3.0}},
-    },
-    **{name: (lambda name=name: casts(name)) for name in value.CASTS},
 }
-# m- items whose scenarios do not write value_rows yet: the Terran session writes them on its
-# trial framework (scenarios/trials.py, refactor batch 1) and adds them to PRODUCERS
-PENDING = frozenset({"terran_mule", "terran_scan", "terran_stim", "terran_siege", "terran_deploy"})
+
+
+@pytest.mark.parametrize("name", sorted(OLD_RUNS))
+def test_a_shared_micro_scenarios_rows_read_as_its_old_runs(name: str) -> None:
+    """Moved onto scenarios/trials.py (the code audit's second batch), each writes the rows the
+    report read from its old fields: the same labels, what and better, so the value report's
+    lines go on; and an old run still reads."""
+
+    def labels(data: dict[str, Any]) -> list[tuple[str, str, str]]:
+        return [(r.scenario, r.what, r.better) for r in value.micro_rows(data)]
+
+    new = shared(name)
+    assert "value_rows" in new and value.compared(value.micro_rows(new))
+    assert labels(new) == labels(OLD_RUNS[name])
+    assert value.compared(value.micro_rows(OLD_RUNS[name]))
 
 
 def value_items() -> list[Any]:
@@ -267,7 +353,7 @@ def value_items() -> list[Any]:
         assert "--compare" in item.args or item.args[1] == "kite_amove", item
         marks = []
         if item.args[1] in PENDING:
-            reason = "the Terran session writes its value_rows (scenarios/trials.py)"
+            reason = "its scenario writes no value_rows yet (scenarios/trials.py)"
             marks.append(pytest.mark.xfail(strict=True, reason=reason))
         out.append(pytest.param(item.name, item.args[1], id=item.name, marks=marks))
     return out
