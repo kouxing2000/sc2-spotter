@@ -132,7 +132,8 @@ PREVIEW_POINTS = 150  # the map preview's side
 ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
 ASSISTS_NOTE = (
     "A change holds from the start of the game. In game the chat words still switch each one "
-    "(!gas remind, !join on...). auto_group started off cannot be turned on in that game."
+    "(!gas remind, !join on, !plan off...); !help puts them all in the game chat, !status what "
+    "each one is. auto_group started off cannot be turned on in that game."
 )
 
 
@@ -652,6 +653,8 @@ class LauncherWindow:
         self.assist_labels: dict[str, Any] = {}
         # race -> the widgets of its own section (shown for that race and for random)
         self.race_sections: dict[str, list[Any]] = {}
+        # the coach's rows some races have (production_more): (its races, its widgets)
+        self.race_rows: list[tuple[tuple[str, ...], list[Any]]] = []
         inputs: list[Any] = []
 
         def section(parent: Any, row: int, title: str) -> tuple[int, Any]:
@@ -695,7 +698,9 @@ class LauncherWindow:
             row += 1
         row, _ = section(left, row, "COACH AND CONTROL GROUP   on / off")
         for assist in [a for a in self.catalog.assists if a.kind == GENERAL]:
-            add(left, row, assist)
+            widgets = add(left, row, assist)
+            if not assist.shared:  # in the coach's section, shown for its races (and random)
+                self.race_rows.append((assist.races, widgets))
             row += 1
         note = ttk.Label(left, text=ASSISTS_NOTE, style="Small.TLabel", justify="left")
         note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(pad, 0))
@@ -706,12 +711,12 @@ class LauncherWindow:
         )
         inputs.append(self.reset_button)
 
-        row, _ = section(right, 0, "MACRO   off / remind / auto")
+        row, _ = section(right, 0, "MACRO AND SKILLS   off / remind / auto")
         for assist in [a for a in self.catalog.shared() if a.kind == MACRO]:
             add(right, row, assist)
             row += 1
         for own_race in RACE_NAMES:
-            own = self.catalog.own(own_race)
+            own = [a for a in self.catalog.own(own_race) if a.kind != GENERAL]
             if not own:
                 continue
             row, label = section(right, row, f"{own_race.upper()} ONLY")
@@ -872,9 +877,10 @@ class LauncherWindow:
             label.configure(
                 text=assist.name(race), style="Changed.TLabel" if changed else "Panel.TLabel"
             )
-        for own_race, widgets in self.race_sections.items():
+        shown = [((own_race,), widgets) for own_race, widgets in self.race_sections.items()]
+        for races, widgets in [*shown, *self.race_rows]:
             for widget in widgets:
-                if race in (own_race, RANDOM):
+                if race in races or race == RANDOM:
                     widget.grid()
                 else:
                     widget.grid_remove()

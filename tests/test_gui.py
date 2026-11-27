@@ -726,6 +726,42 @@ def test_the_assists_tab_lists_the_catalog(root: Any, maps_dir: Path, tmp_path: 
     assert all(shown(widgets) for widgets in window.race_sections.values())
 
 
+def test_the_coach_rules_are_in_the_coach_section(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """The plan, the scout, "钱够了" and the two hints (deviation 190): on/off rows under the
+    coach, with their Chinese names and chat words; production_more only where the race has
+    it (not Zerg; random: shown). None of them in a race's own section on the right."""
+    from copilot.control.switches import COACH_SWITCHES
+
+    window = make_window(root, maps_dir, tmp_path)
+    for rule in COACH_SWITCHES:
+        assert window.assist_labels[rule].cget("text") == window.catalog.by_id()[rule].name(
+            "terran"
+        )
+        assert [segment(window, rule, v).cget("text") for v in ("off", "on")] == ["off", "on"]
+    assert window.assist_labels["plan"].cget("text") == "作战计划"
+    own = [w for widgets in window.race_sections.values() for w in widgets]
+    assert not {str(window.assist_labels[r]) for r in COACH_SWITCHES} & {str(w) for w in own}
+    (races, more), *_ = [
+        (r, w) for r, w in window.race_rows if window.assist_labels["production_more"] in w
+    ]
+    assert races == ("terran", "protoss") and shown(more)
+    assert any(w.cget("text") == "!more" for w in more if w.winfo_class() == "TLabel")
+    window.race.set("zerg")
+    assert not any(w.winfo_manager() == "grid" for w in more) and shown(
+        [window.assist_labels["plan"]]
+    )
+    window.race.set("random")
+    assert shown(more)
+    window.race.set("terran")
+    segment(window, "plan", "off").invoke()
+    segment(window, "production_more", "off").invoke()
+    assert window.argv()[-4:] == ["--assist", "plan=off", "--assist", "production_more=off"]
+    window.race.set("zerg")  # Zerg's game: production_more is not its
+    assert window.argv()[-2:] == ["--assist", "plan=off"]
+
+
 def test_a_changed_assist_reaches_the_games_argv(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     started: list[list[str]] = []
 

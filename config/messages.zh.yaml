@@ -111,6 +111,22 @@ reminders:
   army_list: "可选的部队：{names}"
   army_set: "部队换成：{name}"
   army_unknown: "没有这个部队：{name}"
+  # !status and !help (copilot/control/listing.py, deviation 190): the voice says what is off or
+  # on remind, then status_rest; the game chat gets every switch, by group, or every command
+  status_rest: 其余都开着
+  status_all: 全都开着
+  group_micro: 微操
+  group_macro: 运营和技能
+  group_coach: 教练和编队
+  group_other: 其他
+  help_sent: 命令列表发在聊天里了
+  help_master: 总开关
+  help_voice: 语音
+  help_status: 看开关
+  help_help: 命令列表
+  help_build: 换开局
+  help_army: 换部队
+  help_bug: 记下这一刻
   energy_ready: 能量满了
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
@@ -142,6 +158,12 @@ names:
   auto_cancel: 自动取消
   auto_deploy: 自动收放
   coach: 教练
+  # the coach's rules switched on their own (deviation 190): !plan !scout !afford !more !gasmore
+  plan: 作战计划
+  scout: 侦查
+  build_afford: 钱够了提醒
+  production_more: 再造生产建筑
+  gas_more: 再造气矿
   auto_group: 自动编队
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
 numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")

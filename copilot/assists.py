@@ -16,9 +16,13 @@ A new behavior shows up here (and in the window) once it is built and has its co
   macro    macro.<id>.mode                           (MacroConfig), or a MacroBehaviorConfig
            races.<race>.<id>.mode                    field of the race's settings (SETTINGS)
   general  coach.enabled, auto_group.enabled         (not behaviors: !coach, !group)
+           coach.<rule>.enabled                      the coach's rules switched on their own
+                                                     (copilot/control/switches.py COACH_SWITCHES:
+                                                     !plan, !scout, !afford, !more, !gasmore)
 
 An assist built for every race is shared; one built for some races only is those races' own
-(Terran auto_repair, Protoss auto_chrono, Zerg auto_inject / auto_queens / auto_creep).
+(Terran auto_repair, Protoss auto_chrono, Zerg auto_inject / auto_queens / auto_creep; of the
+coach's rules production_more, which Zerg's coach does not have: coach_rule_applies).
 """
 
 from __future__ import annotations
@@ -28,7 +32,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from copilot.config import RACE_NAMES, RANDOM, MacroBehaviorConfig, with_overrides
-from copilot.control.chat import BEHAVIOR_WORDS, MACRO_WORDS, MODES
+from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS, MODES
+from copilot.control.switches import COACH_SWITCHES, coach_rule_applies
 
 if TYPE_CHECKING:
     from copilot.config import Config
@@ -37,9 +42,14 @@ ON, OFF = "on", "off"
 ALL = "all"  # --assist all=off: every assist off (the copilot does nothing)
 SWITCH = (OFF, ON)
 MICRO, MACRO, GENERAL = "micro", "macro", "general"
-# (id, its key in the config, chat word): the switches that are not behaviors
+# (id, its key in the config, chat word): the switches that are not behaviors: the coach, its
+# rules switched on their own (deviation 190), auto_group
 GENERAL_SWITCHES = (
     ("coach", ("coach", "enabled"), "coach"),
+    *(
+        (rule, ("coach", *path, "enabled"), next(w for w, r in COACH_WORDS.items() if r == rule))
+        for rule, path in COACH_SWITCHES.items()
+    ),
     ("auto_group", ("auto_group", "enabled"), "group"),
 )
 
@@ -197,8 +207,14 @@ def catalog(cfg: Config) -> Catalog:
 
     found: dict[str, dict[str, Any]] = {}  # id -> kind, path, word, defaults, names, order
     shared_names = load_messages().names
+    general: dict[str, dict[str, str]] = {i: {} for i, _, _ in GENERAL_SWITCHES}  # race -> value
     for race in RACE_NAMES:
         race_cfg = with_overrides(cfg, {"game": {"race": race}}).for_race()
+        settings = race_cfg.races.get(race)
+        suggest = settings.suggest if settings is not None else {}
+        for assist_id, key, _ in GENERAL_SWITCHES:
+            if assist_id not in COACH_SWITCHES or coach_rule_applies(assist_id, suggest):
+                general[assist_id][race] = _text(_get(race_cfg, key))
         profile = get_race(race)
         names = load_messages(race=race).names
         words = {**MACRO_WORDS, **profile.chat_words}
@@ -250,15 +266,14 @@ def catalog(cfg: Config) -> Catalog:
         for i in ordered
     ]
     for assist_id, key, word in GENERAL_SWITCHES:
-        start = _text(_get(cfg, key))
         assists.append(
             Assist(
                 id=assist_id,
                 kind=GENERAL,
                 path=key,
-                races=RACE_NAMES,
-                defaults=dict.fromkeys(RACE_NAMES, start),
-                base=start,
+                races=tuple(r for r in RACE_NAMES if r in general[assist_id]),
+                defaults=general[assist_id],
+                base=_text(_get(cfg, key)),
                 word=word,
                 names={RANDOM: shared_names.get(assist_id, "")},
             )

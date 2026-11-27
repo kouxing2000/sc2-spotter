@@ -13,13 +13,16 @@ computer, so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23).
                    burnysc2's maps.get searches (copilot.preflight.map_files)
   coach build      the matchup's default, a build of your race (`copilot builds`), or none
   assists          Enter keeps them; c changes them (each micro behavior on/off, each macro
-                   behavior off/remind/auto, the coach, auto_group: copilot/assists.py)
+                   behavior off/remind/auto, the coach, its rules, auto_group:
+                   copilot/assists.py), each with its chat word (!gas) and Chinese name
 
 Each question has a default: the last game's choice (runs/start-last.json, UTF-8; runs/ is not
 in git and not under AppData), else the config's. With a valid last game, one Enter plays it
 again. The launcher prints the same game as a `copilot play` command, then main.py runs that
 command (which takes the machine's game lock). No new dependency: input() and print().
-Menu text is ASCII: piped output on this Windows is cp1252.
+Menu text is ASCII: piped output on this Windows is cp1252. The one exception is the assists'
+Chinese names (deviation 190), printed only to a console that can encode them (`names_shown`;
+whether its font draws them is up to the console: Consolas on this machine has no Chinese).
 
 The window (`copilot gui`, copilot/gui.py) offers the same options with the same defaults
 (initial_choices, build_options) and shares runs/start-last.json.
@@ -29,6 +32,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -39,7 +43,7 @@ from sc2.data import AIBuild, Difficulty
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
 
 if TYPE_CHECKING:
-    from copilot.assists import Catalog
+    from copilot.assists import Assist, Catalog
     from copilot.coach.library import Library
     from copilot.config import Config
 
@@ -563,18 +567,38 @@ def ask_assists(
             say(f"  {answer!r}: press Enter, c or d (q: quit)")
 
 
+def names_shown() -> bool:
+    """May the menu print the assists' Chinese names? Only to a console (not piped: cp1252)
+    whose encoding has them."""
+    out = sys.stdout
+    try:
+        "自动采气".encode(out.encoding or "ascii")
+    except (LookupError, UnicodeEncodeError):
+        return False
+    return bool(out.isatty())
+
+
+def assist_row(a: Assist, race: str, value: str, number: int, width: int, names: bool) -> str:
+    """ " * 9  auto_gas  off     off|remind|auto  !gas       自动采气" (the name: `names`)."""
+    mark = "*" if value != a.default(race) else " "
+    word = f"!{a.word}" if a.word else ""
+    name = f"  {a.name(race)}" if names else ""
+    only = "" if a.shared else f"  ({', '.join(a.races)} only)"
+    values = "|".join(a.values)
+    return f" {mark}{number:2}  {a.id:<{width}}  {value:<6}  {values:<15}  {word:<10}{name}{only}"
+
+
 def _change_assists(
     catalog: Catalog, race: str, current: dict[str, str], ask: Ask, say: Say
 ) -> dict[str, str]:
     mine = catalog.for_race(race)
     width = max(len(a.id) for a in mine)
+    names = names_shown()
     while True:
         say("")
         for i, a in enumerate(mine, 1):
             value = current.get(a.id, a.default(race))
-            mark = "*" if value != a.default(race) else " "
-            only = "" if a.shared else f"  ({', '.join(a.races)} only)"
-            say(f" {mark}{i:2}  {a.id:<{width}}  {value:<6}  {'|'.join(a.values)}{only}")
+            say(assist_row(a, race, value, i, width, names).rstrip())
         answer = ask("Number (or name) and value, e.g. 9 off [Enter = done]: ").strip().lower()
         if not answer:
             return current

@@ -7239,3 +7239,97 @@ plan:
 **检查**
 - ruff、mypy 通过；pytest 1760 个，没有 xfail。
 - lean 的 `lowhp`（24 秒）、`blink`（24 秒）都过了。
+## 新行为的开关：开局窗口、菜单、`--assist`、游戏里（2026-11-26，开局窗口会话）
+
+主会话的要求（给 Steven 自己测）：这两天新加的行为在开局窗口的 Assists 里、`start.cmd` 菜单里、`--assist` 都能开关，有中文名，只属于某个种族的只在那个种族下出现；游戏里 `!status` 看得到，`!help` 查得到每个的 `!` 命令；再写一张表。
+
+**先查了哪些已经有了**：开关的清单是从代码里读的（`copilot/assists.py` 的 `catalog`：每个种族建出来的行为和它们的配置），所以主会话列的 14 个行为（auto_cancel、auto_mule、auto_scan、auto_stim、auto_deploy、march、support_safety、auto_transfuse、auto_bile、auto_shield、auto_feedback、auto_beam、auto_shade、baneling_split）早就在窗口、菜单和 `--assist` 里了：种族对、中文名在、聊天词在，游戏里也能用聊天词切换。缺的是：
+
+- 教练的五样（作战计划、侦查、钱够了、两个新提示）只能跟着教练总开关一起关，没有自己的开关；
+- `!status` 的语音把所有开关念一遍（一个种族现在约 30 个，要半分钟），而且不说教练的这几样；
+- 没有 `!help`；
+- 屏幕状态行里 7 个新行为没有短名，显示成 `auto_shade:auto` 这样的 id。
+
+**做了什么**
+
+1. **教练的五条规则单独开关**（`copilot/control/switches.py` 的 `COACH_SWITCHES`，偏差 190）：开关就是配置里那条规则的 `enabled`（`coach.plan`、`coach.scout`、`coach.build_afford`、`coach.idle_production.more`、`coach.gas_more`）。
+   - 它们进了 `catalog`，所以开局窗口、菜单、`--assist plan=off`（或者用聊天词：`--assist afford=off`）都有了。
+   - 再造生产建筑（`production_more`）只有人族、神族有：它看的是种族 `suggest` 里除幼虫以外的生产建筑，虫族没有（虫族对应的是幼虫不够的提醒 larva_short）。这一点由 `coach_rule_applies` 判断，不是手写的名单。
+2. **游戏里**：
+   - `!plan|!scout|!afford|!more|!gasmore on|off`（`copilot/control/chat.py` 的 `COACH_WORDS`）：pipeline 换一份关掉或打开了这条规则的教练配置（配置是 frozen 的，`with_coach_rule` 沿路径复制）。教练每次评估都读规则的 `enabled`，所以下一次评估就生效。虫族打 `!more` 说“这个种族没有再造生产建筑”。
+   - `!scout off` 把侦查整个拿掉，和开局就关一样（教练只在侦查开着时建它）：不看、不报，也不再因为“像早攻”推迟作战计划。`!scout on` 重新建一个，之前看到的不留。
+   - `!plan off`：计划照样在后台算（只是建议，不发命令），但语音不说，屏幕上的 `PLAN:` 一行和地图上的目标也不画（`copilot/overlay/draw.py`）。
+   - 状态行在教练开着、有规则关着时末尾加 `| plan:off more:off`。7 个新行为也有了短名（就是它们的聊天词）。
+3. **`!status` 和 `!help`**（`copilot/control/listing.py`）：
+   - `!status` 的语音只说关着的和只提醒的，最后说“其余都开着”，例如“副驾开：拉散关，自动采气提醒，作战计划关；其余都开着”。全都开着时说“副驾开：全都开着”。队伍聊天里先发这一句，再按组发每个开关的状态：微操、运营和技能、教练和编队，每行 5 个。
+   - `!help`：语音说“命令列表发在聊天里了”。聊天里按组发每个命令和它管什么，例如“微操 on|off：!dodge 躲技能，!split 拉散，……”，每行 4 个；最后两行是其他命令（`!on / !off`、`!voice`、`!status`、`!help`、`!build`、`!army`、`!bug`）。
+   - 只列这一局这个种族有的开关，名字用这个种族的（虫族是“自动补领主”）。
+   - 聊天的每一行都不以 `!` 开头：副驾自己发的话会回到聊天里，只有 `!` 开头的才当命令。单测查了每一行 `parse_chat` 都是 None。
+   - 最长的一行 76 个字符。
+4. **开局窗口**（`copilot/gui.py`）：
+   - 教练的五条规则在左边“COACH AND CONTROL GROUP”一组里，在教练和自动编队中间，每行有中文名、id、on/off 和聊天词；再造生产建筑选虫族时隐藏，random 时显示。
+   - 右边的标题从 “MACRO” 改成 “MACRO AND SKILLS”：各种族自己的那几组里有兴奋剂、扫描、护盾这类技能。
+   - 下面的说明加了 `!plan off` 和 `!help`。
+5. **菜单**（`copilot/launcher.py`，`c` 改开关时的列表）：
+   - 每行加了聊天词（`!stim`）。
+   - 中文名只打到能编码它的控制台上（`names_shown`）；输出被管道接走时（cp1252）菜单还是纯 ASCII。
+6. README 的命令表和 `docs/manual-test.md` 里 `!status` 那一步跟着改了。
+
+**表：这两天新加的行为**（默认值是开局时的；三个种族一样的写一个）
+
+| 中文名 | id（`--assist`、窗口） | 游戏里的命令 | 默认 | 种族 |
+| --- | --- | --- | --- | --- |
+| 自动取消 | `auto_cancel` | `!cancel` off\|remind\|auto | auto | 三族 |
+| 自动矿骡 | `auto_mule` | `!mule` off\|remind\|auto | auto | 人族 |
+| 自动扫描 | `auto_scan` | `!scan` off\|remind\|auto | auto | 人族 |
+| 自动兴奋剂 | `auto_stim` | `!stim` off\|remind\|auto | auto | 人族 |
+| 自动收放 | `auto_deploy` | `!deploy`、`!siege`、`!tank` off\|remind\|auto | auto | 三族 |
+| 保持阵型 | `march` | `!march` on\|off | on | 三族 |
+| 辅助单位躲火力 | `support_safety` | `!safety` on\|off | on | 三族 |
+| 自动输血 | `auto_transfuse` | `!transfuse`、`!transfusion` off\|remind\|auto | auto | 虫族 |
+| 自动腐蚀胆汁 | `auto_bile` | `!bile` off\|remind\|auto | auto | 虫族 |
+| 自动守护者护盾 | `auto_shield` | `!shield`、`!guardian` off\|remind\|auto | auto | 神族 |
+| 自动反馈 | `auto_feedback` | `!feedback` off\|remind\|auto | auto | 神族 |
+| 自动关先知光束 | `auto_beam` | `!beam`、`!oracle` off\|remind\|auto | auto | 神族 |
+| 安全影子 | `auto_shade` | `!shade`、`!adept` off\|remind\|auto | auto | 神族 |
+| 拉散 | `baneling_split` | `!split` on\|off | on | 三族 |
+| 作战计划 | `plan` | `!plan` on\|off | on | 三族 |
+| 侦查 | `scout` | `!scout` on\|off | on | 三族 |
+| 钱够了提醒 | `build_afford` | `!afford` on\|off | on | 三族 |
+| 再造生产建筑 | `production_more` | `!more` on\|off | on | 人族、神族 |
+| 再造气矿 | `gas_more` | `!gasmore` on\|off | on | 三族 |
+
+- 同一行里的几个命令是同一个开关。窗口和 `!help` 里写的是第一个。
+- 微操行为（march、support_safety、baneling_split）和教练的规则只有开、关，没有提醒：微操的配置只有 `enabled`，给它们加“提醒”是改行为本身，没做。
+- 另外两个游戏里的命令：`!status`（看开关）、`!help`（命令列表）。
+
+**单测**
+- `tests/test_switches_in_game.py`（新）：
+  - 表里每一行：种族、中文名、值、聊天词。
+  - `--assist` 关掉教练的规则；开局关掉侦查就没有侦查。
+  - 每个种族游戏里切换规则；侦查跟着开关建、拿掉；虫族的 `!more`。
+  - 三个种族的 `!status`、`!help`：每个开关都在，没有一行以 `!` 开头，每行不超过 80 个字符。
+  - 所有聊天词不重复。
+  - 状态行；作战计划关掉时屏幕上没有 `PLAN:` 和目标，打开又有。
+- `tests/test_gui.py`：教练那一组的几行、虫族隐藏、选了以后进 argv。
+- `tests/test_launcher.py`：每行的聊天词和中文名。
+- `tests/test_assists.py`：总表里多了教练的五条规则。
+
+**与设计文档的偏差（守则 9）**
+
+190. **`!status` 只念关着的和只提醒的；有 `!help`；教练的规则能单独开关**：
+   - 第 7 节写的是 `!status`“说出当前开关状态”。现在一个种族约 30 个开关，全念要半分钟。改成语音只说不是开着（或自动）的，最后说“其余都开着”；全部的状态发到队伍聊天里。
+   - 第 7 节没有 `!help`。
+   - 第 8 节只有教练的总开关。现在作战计划、侦查、钱够了、再造生产建筑、再造气矿也能各自开关，开局（窗口、菜单、`--assist`）和游戏里（`!plan` 等）都行。
+
+- `tests/test_suite_covers.py`：教练的这五个开关的 id（`plan` 等）就是它已经认的 `coach.plan` 这些功能名，lean 里早有场景覆盖（afford、plan、scout、hints），所以测试把它们对上，不在 `config/suites.yaml` 里再写一遍。
+
+**检查**：ruff、mypy 通过；pytest 1794 过、1 个 xfail（`test_a_stalker_with_full_shields_is_not_low`，common logic 的护盾问题，早就报过）。没起游戏。
+
+**已知问题 / 还没做的**
+
+- 没在真游戏里看过 `!help`、`!status` 发到聊天里的样子：
+  - SC2 的聊天一条有没有长度上限没查过（最长的一行 76 个字符，中文占大半）；
+  - 十几行一起发，聊天框只显示最近几行，过一会儿就淡掉（可以在游戏菜单的消息记录里看全）。
+- 菜单里的中文名在这台机器的 `start.cmd` 窗口里多半显示成方框：系统区域是 en-US，控制台字体是 Consolas，没有中文字形。没在真的控制台窗口里看过（会抢 Steven 的焦点）。开局窗口里的中文名没问题。
+- `copilot/coach/messages.py` 的 `Messages.status_line` 现在没人用了（`!status` 改用 `copilot/control/listing.py`）。那是教练的文件，没删，单测还在测它。

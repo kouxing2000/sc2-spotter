@@ -7,7 +7,10 @@ control runs).
 
 from __future__ import annotations
 
-from copilot.config import Config, MacroMode
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from copilot.config import CoachConfig, Config, MacroMode
 
 # Micro behaviors (on/off) and auto-macro behaviors (off/remind/auto), in display order.
 BEHAVIOR_IDS: tuple[str, ...] = (
@@ -30,6 +33,45 @@ MACRO_IDS: tuple[str, ...] = (
     "auto_cancel",
     "auto_deploy",  # shared micro with a mode (deviation 185)
 )
+# The coach's rules switched on their own (2026-11-26, for Steven's test: the plan, the scout,
+# "钱够了" and the two hints of deviation 187; deviation 190): id -> its section of CoachConfig,
+# whose `enabled` is the switch. In the start window, the menu and --assist (copilot/assists.py);
+# in game !plan|!scout|!afford|!more|!gasmore on|off (copilot/control/chat.py).
+COACH_SWITCHES: dict[str, tuple[str, ...]] = {
+    "plan": ("plan",),
+    "scout": ("scout",),
+    "build_afford": ("build_afford",),
+    "production_more": ("idle_production", "more"),
+    "gas_more": ("gas_more",),
+}
+
+
+def coach_rule_applies(rule_id: str, suggest: Mapping[str, Sequence[str]]) -> bool:
+    """Does a race's coach have the rule? production_more watches the production buildings
+    (Coach._production: the race's `suggest` but larva), so Zerg has none (its form is
+    larva_short); every race has the others."""
+    if rule_id == "production_more":
+        return any(name != "LARVA" for name in suggest)
+    return True
+
+
+def coach_rule_on(cfg: CoachConfig, rule_id: str) -> bool:
+    node: Any = cfg
+    for key in COACH_SWITCHES[rule_id]:
+        node = getattr(node, key)
+    return bool(node.enabled)
+
+
+def with_coach_rule(cfg: CoachConfig, rule_id: str, on: bool) -> CoachConfig:
+    """The coach's config with one rule switched (the config is frozen: copies down the path)."""
+
+    def switched(node: Any, path: Sequence[str]) -> Any:
+        if not path:
+            return node.model_copy(update={"enabled": on})
+        return node.model_copy(update={path[0]: switched(getattr(node, path[0]), path[1:])})
+
+    out: CoachConfig = switched(cfg, COACH_SWITCHES[rule_id])
+    return out
 
 
 class SwitchBoard:
