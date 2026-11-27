@@ -7570,3 +7570,91 @@ Steven 问：“现在是守、是骚扰，还是打？”“什么时候该去�
   - 可以考虑：丢掉的句子还给规则（不算冷却和名额），或者排队的年龄从“本来可以开始说”的时候算起。
 - 检查：ruff、mypy 通过；pytest 1749 个过（1 个 xfail 不是人族的）；lean `coach`、`coach_steps`、`afford` 都 PASS（30、40、29 秒）。
 - tvz211 改完复查（lean `sim-t-tvz211`，严格模式）：PASS，135.5 秒墙钟（上次单独跑 177.6 秒；这次机器上没有别的对局）。侦查说到了：1:40 工程车、2:12 死神、4:42“很久没看对面了，派死神去看一眼”、5:45“侦查：用扫描去看科技、兵力”，没有一句过期；“兵营空闲 / 工厂空闲”说了 8 次。
+
+## 代码审查第一批（人族）：场景的试验框架 `scenarios/trials.py`（2026-11-27，人族会话）
+
+Steven："如果你的测试完成之后，我想让你做一次源代码的 audit，确保我们有一个比较好的代码结构 做对应的重构"。计划见 `docs/code-audit.md` 的“第一批 人族”。先合了 `integrate/final-1126`（d78922c）。
+
+**只调结构，不改测的东西。** 每个场景的判定原样搬过去。lean 的 5 个人族场景，新旧两边结论一样，数字也一模一样，见下面的表。
+
+**`scenarios/trials.py`（新）**
+- 照 `protoss_casts` 的 CastRig：spec 写 setup、act、measure、verdict，`alternating()` 开关交替（加了 `most`，每边最多几次）。
+- 人族场景要的几样加在上面，都有默认值：`begin`（第一次试验前的准备）、`ready`（settle 等到单位到齐）、`done`（run 提前结束）、`rig.abort()`（放弃这一次）、`finish`（最后算检查）、`observe`（每一步先看一眼）。
+- 两个开关时机：`switch_at = "run"` 是 CastRig 的做法（setup 和 settle 时关着，run 才按这次开或关）；`"setup"` 是人族原来的做法（setup 时就开或关）。
+- 一个 `run_scenario()`：
+  - 统一写固定字段：verdict、game_error、wall_s、details、value_rows；
+  - 统一对退出码 `exit_code()`：PASS 0，RAN 对 `EXIT_NOT_JUDGED`（从 `scenarios/suite.py` import，不另抄一份），其余 1；
+  - 可选在竞技场里跑（`ArenaSetup`），`after=` 在出报告前读这局的事件（march_deploy 数顺风施法）。
+- `run_trials(cfg, spec)`：spec 的种族对 VeryEasy 虫族、竞技场、feature layer，一行跑完。
+- “除了要测的都关掉”一种写法：`quiet()`。宏观行为的模式除了被测的和 spec 的 `keep` 都关；教练关；auto_group 关；spec 的 `micro_off` 关。和竞技场开局时做的一样，rig 开始时再做一遍。
+- auto_group 的 feature layer 是开局设置（`feature_layer`），不归 `quiet()`。模拟玩家的 F2 要它。
+- 报告：verdict（"PASS"，或 "FAIL: " 加问题：游戏出错、试验没跑完、spec 的 verdict）、compare（每个 measure 的开、关均值，按 kind 分）、spec 自己的字段、value_rows、trials。
+- 单测 `tests/test_trials.py`（7 个，不开游戏）：阶段顺序和时间、两种开关时机、提前结束、放弃一次、verdict、`quiet()`、退出码。
+
+**人族场景搬上去**：mule、scan、stim、siege、deploy 都是 spec 了，`scenarios/terran_rig.py` 只剩 `TerranSpec`（人族原来的设置：feature layer 关、setup 时开关、没有 rig 自己的 settle 和间隔）和 `natural()`。
+- 每个场景的阶段原样搬：scan 的埋雷、等武装、刷兵、hold、走过去在 settle 里，两种放弃（雷没埋下、兵没出来）用 `rig.abort`；mule 的 reserve、stim 的 losing、deploy 的 way 是最后一次试验的 kind。
+- 和以前的不同（判定都没变）：
+  - 竞技场改用 `scenarios/arena.py` 的 `arena()` 包装，不再在场景里自己调 `Clearing`。所以 rig 在场地清完之后才开始，比以前晚一步（arena 说的“约 4 loop”）。每个场景第一次试验前本来就要等 `t > 1.0 / 1.5 / 2.0` 秒，所以试验的开始时间没变，量出来一样。相机跟着我们的单位走（arena 的做法），以前只在清场时放到中间。
+  - mule 的 reserve 早一步开始（0.09 秒），结束后晚一步离开游戏。
+  - 以前的宏观开关是配置覆盖（QUIET、SKILLS、SILENT），现在是 `quiet()`，在游戏里切。结果是 auto_cancel 也关了（以前开着，这几个场景里没有它的事）；mule 和以前一样留着 idle_worker。
+  - terran_deploy 关掉其他微操，以前是配置 `enabled: false`，现在是 `quiet()` 的 `micro_off`，在清场后切。清场前那几步只有 SCV，没有可操作的兵。
+  - `checks` 里不再有 `finished`、`no_error`，这两条归 rig 的 verdict。
+  - verdict 失败时写出哪几条检查没过（"FAIL: better; no_refusal"），以前只写 "FAIL"。
+- **value_rows**（虫族会话这一批要让价值报告通用地读它；只在开、关两边都有数时才写）：
+
+| 场景 | 行 | 哪边好 |
+| --- | --- | --- |
+| terran_mule | 30 秒采到的晶矿（一个轨道、它的 SCV，50 能量） | higher |
+| terran_scan | 雷死掉的比例；6 个陆战队活下来的数 | higher |
+| terran_stim | 打死 4 只蟑螂的秒数；10 个陆战队活下来的数 | lower；higher |
+| terran_siege | 坦克剩下的血；4 只蟑螂打死几只 | higher |
+| terran_deploy | A 过去以后，5 个（坦克、雷、解放者）在 B 附近部署好的数 | higher |
+
+  - terran_deploy 为这一行多记了一个数 `near_b`：关着的那次以前不量终点。检查不用它。
+
+**共用的工具搬到 `scenarios/common.py`**
+- 从 `protoss_rig`：`spawn`、`HitWatch`、`Rig`、`has_buff`、`vitality`、`acquires`、`ENERGY`、`LIFE`、`SHIELDS`。`protoss_rig.py` 留了这些旧名字的转接（神族场景第二批自己搬），神族自己的 `building_spot` 留着。
+- `protoss_rig.run_scenario` 改成调 `trials.run_scenario`，参数不变。打印格式和人族的一样了，多了 game_error 和 value_rows 两个字段。
+- 从 `terran_rig`：`available`、`refusals`、`plan`、`set_mode`、`weapon_range`、`effect_radius`。`terran_rig.acquired` 删了，用 `common.acquires`（同一个东西）。
+- `natural()` 按说的各自保持原样：人族的在 `terran_rig`，虫族的在 `zerg_common`。
+- 用到旧名字的非神族场景都改成从 `common` import：march、support_safety、march_deploy、deploy_observer、zerg_deploy（各一两行）。
+- march_deploy、deploy_observer 的 `run()` 改用 `trials.run_scenario`（固定字段、退出码），场景本身没动。
+
+**`copilot/races/terran_mule.py` 的隐形名单**改用 `copilot/unit_forms.py`（神族会话的 `base_form()`；名单用它的 `expand()`）。
+- 写基本名字就算它所有的形态：`OBSERVER` 也算开着监视模式的 `OBSERVERSIEGEMODE`，`WIDOWMINE` 也算埋下的，`LURKERMP` 也算埋下的。
+- 默认名单和 `config/races/terran.yaml` 从 10 个名字改成 7 个基本名字。展开以后和以前一样，只多了 `GHOSTNOVA`（对战里没有）。
+- 单测 `test_mule_keeps_the_scan_for_a_cloak_unit_in_any_form`：名单只写 OBSERVER 时，看到 OBSERVERSIEGEMODE 也留扫描的能量，看到陆战队不留。
+
+**新旧对比**
+- 用同一份 copilot 代码对比：旧的场景代码是 d78922c，放在一个临时 worktree 里跑；新的是这个分支。每局都在 3 分钟以内。
+- `--compare`（value 套件的 m- 项），每个场景一局，判定和检查两边一样：
+
+| 场景 | 旧 | 新 |
+| --- | --- | --- |
+| terran_mule | PASS，采矿 开 423.33 / 关 343.33，reserve 0 / 1 | 一样，每次试验的每个字段都一样 |
+| terran_scan | PASS，雷死 1.0 / 1.0，陆战队活 5.67 / 6.0 | 一样（只记录、不判定的数不一样，见下） |
+| terran_stim | PASS，打死蟑螂 6.22 / 9.2 秒，陆战队活 7.33 / 8.33 | 一样，每个字段都一样 |
+| terran_siege | PASS，坦克剩血 215 / 92.5，蟑螂 4 / 4 | 一样，每个字段都一样 |
+| terran_deploy | PASS，重新架起 15.94 秒，收起 0.32，自己架起 5.18 | 一样，每个字段都一样 |
+
+  - scan 只是记录的数不一样：单位 tag、雷的血、观察到的步数（73 对 66）、重新埋下的次数（12 对 10）。旧代码自己跑两次也会这样，今天旧代码的两次是陆战队活 6.0 和 5.67：电脑 AI 会把雷收起来走开，每局不一样。
+  - mule 的 trials 多了一条：reserve 现在是第 7 次试验。
+- lean（不对比）：5 个人族项和今天早些时候旧代码的结果一样（mule 410，scan 陆战队 5 个，stim 7 个、6.43 秒，siege 215，deploy 16.07 / 0.36 / 5.18 秒），都 PASS。
+
+**检查**
+- ruff、mypy（copilot、spikes、scenarios）通过。
+- pytest 1846 个过，1 个不过：`tests/test_unit_forms.py::test_every_auto_deploy_row_is_a_form_of_its_unit`。
+  - 断言错误是 `('SPINECRAWLERUPROOTED', 'SPINECRAWLER')`：脊针爬虫那一行，能动的形态是拔起来的，`base_form()` 却把架起的 SPINECRAWLER 当本体。
+  - 在没改过的 d78922c 上也一样不过，不是这一批带来的。该改那个测试还是那一行，由神族会话（`unit_forms`）和虫族会话（那一行）定，报给主会话了。
+- lean 12 项都 PASS：
+  - 人族 5 个；
+  - march、support_safety、protoss_shield（它们用 protoss_rig）；
+  - march_deploy、deploy_observer、deploy_overseer、zerg_deploy（import 改了）。
+  - 每局游戏都在 3 分钟以内（20–40 秒）。套件里显示的长时间（siege 220 秒、march_deploy 353 秒、16 次）是在等别的会话占着的游戏位，不是游戏本身。
+  - march_deploy 第一次在 SC2 建游戏时断了连接（场景代码还没开始跑），重跑就过了。
+
+**留给第二批**
+- 神族、虫族的场景还没搬：protoss_casts 的 CastRig 和 run_spec，zerg_fight 的 FightScenario 和 run_fight，还有 storm、lowhp、kite、banelings、join 各自的循环。
+- 搬过来的时候要注意两点：
+  - trials 的阶段切换要等下一步（setup 那一步只在 settle_s 为 0 时直接进 run），开始第一次试验前也有一个 `cleanup_s` 的间隔。CastRig 在 run 开始那一步就调 act，所以搬过来会差一步。
+  - `quiet()` 会把 auto_group 和教练关掉。神族的场景现在开着 auto_group。
