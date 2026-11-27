@@ -852,6 +852,17 @@ class BuildNextConfig(CoachRuleConfig):
     time_ahead_s: float = Field(default=10.0, ge=0.0)
 
 
+class BuildAffordConfig(CoachRuleConfig):
+    """Steven, 2026-11-26 ("比如系统提醒你该造兵营了, 但当时还没有足够的钱. 等有了足够的钱的
+    时候, 我们能不能再次提醒用户?"; deviation 179): a step said by build_next (or build_ready)
+    while you could not pay for it is said once more when you can: its minerals and gas left
+    after what the copilot holds (Budget), its supply, its buildings. Not when you started it.
+    build_behind counts from then (its 15 s start once the money is there)."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # once per step instead
+    priority: int = Field(default=60, ge=0, le=99)
+
+
 class BuildBehindConfig(CoachRuleConfig):
     cooldown_s: float = Field(default=20.0, ge=0.0)
     priority: int = Field(default=80, ge=0, le=99)
@@ -897,6 +908,43 @@ class BuildPrereqConfig(CoachRuleConfig):
     repeat_after_s: float = Field(default=15.0, ge=0.0)
 
 
+class PlanConfig(CoachRuleConfig):
+    """The build's game plan (Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉
+    我们什么时候该去进攻, 以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰?"; deviation 178):
+    the build's `plan:` phases (defend / harass / attack, when, squads), said when a phase
+    begins and `countdown_s` before the next, on screen all the time, the squads' targets
+    marked on the map (copilot/coach/plan.py). Advice only: no command is sent for it.
+    The armies are compared as auto_join weighs a fight (copilot/micro/strength.py), the
+    enemy's from the units seen in the last `memory_s`."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # each kind of line keeps its own below
+    priority: int = Field(default=68, ge=0, le=99)
+    countdown_s: float = Field(default=30.0, ge=0.0)  # "再 30 秒进攻, 等闪烁" this long before
+    warn_cooldown_s: float = Field(default=45.0, ge=0.0)  # each warning at most this often
+    memory_s: float = Field(default=45.0, gt=0.0)  # an enemy unit seen counts this long
+    # an attack phase is held ("兵力不够, 先守") while ours are below hold_below x theirs; it
+    # goes once they are at hold_below + hysteresis
+    hold_below: float = Field(default=0.8, gt=0.0)
+    hysteresis: float = Field(default=0.1, ge=0.0)
+    # before an attack: "可以提前打" when ours are early_above x theirs, with this much army
+    early_above: float = Field(default=1.5, gt=0.0)
+    early_min_army_supply: int = Field(default=20, ge=0)
+    # in an attack: "撤回来, 补兵再打" when ours fell below retreat_below x theirs, or to
+    # lost_share of the most we had since the attack began
+    retreat_below: float = Field(default=0.6, gt=0.0)
+    lost_share: float = Field(default=0.5, gt=0.0, le=1.0)
+    # an enemy army of min_threat (minerals + gas) within home_radius of a townhall of ours
+    # (or of an ally's): home is attacked; our army is away when its middle is more than
+    # away_radius from every townhall of ours
+    home_radius: float = Field(default=15.0, gt=0.0)
+    away_radius: float = Field(default=30.0, gt=0.0)
+    min_threat: float = Field(default=200.0, ge=0.0)
+    ally_radius: float = Field(default=20.0, gt=0.0)  # an ally's army this close to an enemy base
+    color: tuple[int, int, int] = (255, 200, 80)  # the PLAN: line and the targets on the map
+    marker_radius: float = Field(default=2.5, gt=0.0)
+    show_targets: bool = True
+
+
 class CoachConfig(_Strict):
     enabled: bool = True
     interval_s: float = Field(default=0.5, gt=0.0)  # section 8: rules every 0.5 s
@@ -924,10 +972,12 @@ class CoachConfig(_Strict):
     bank_minerals: BankMineralsConfig = BankMineralsConfig()
     energy_ready: EnergyReadyConfig = EnergyReadyConfig()
     build_next: BuildNextConfig = BuildNextConfig()
+    build_afford: BuildAffordConfig = BuildAffordConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
     build_prereq: BuildPrereqConfig = BuildPrereqConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
+    plan: PlanConfig = PlanConfig()
 
     @field_validator("army")
     @classmethod
@@ -957,6 +1007,8 @@ class CoachConfig(_Strict):
             "bank_minerals": self.bank_minerals,
             "energy_ready": self.energy_ready,
             "build_next": self.build_next,
+            "build_afford": self.build_afford,
+            "plan": self.plan,
         }
 
 

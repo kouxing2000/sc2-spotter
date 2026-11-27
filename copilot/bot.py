@@ -21,6 +21,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts, unit_values
+from copilot.coach.plan import read_map_points
 from copilot.coach.voice import Voice
 from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
@@ -146,6 +147,13 @@ class CopilotBot(BotAI):
         facts = read_game_facts(self, coach.wanted_units() | machines, coach.wanted_upgrades())
         facts = replace(facts, values=unit_values(self))  # auto_join weighs fights with them
         coach.set_facts(facts)
+        try:  # the build plan's targets on this map (deviation 178)
+            coach.set_map(read_map_points(self))
+        except Exception as error:  # an odd map: the plan is said, nothing marked
+            print(f"[copilot] plan targets: {error}", flush=True)
+        self.telemetry.emit(
+            "plan_targets", points={k: list(v) for k, v in coach.map_points.items()}
+        )
         self.telemetry.emit(
             "game_facts",
             creation=dict(facts.creation),

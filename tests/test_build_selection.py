@@ -58,7 +58,8 @@ def test_a_broken_or_duplicate_file_is_reported_not_fatal(tmp_path: Path) -> Non
         ({"key": "兵营"}, "ASCII"),
         ({"key": "two words"}, "one word"),
         ({"vs": ["orc"]}, "vs must list"),
-        ({"plan": 1}, "unknown keys"),
+        ({"tactic": 1}, "unknown keys"),  # (plan is a key now: deviation 178)
+        ({"plan": 1}, "plan must be a non-empty list"),
         ({"armies": {"bio": {"MARINEE": 1}}}, "not a UnitTypeId"),
         ({"description": "生化"}, "ASCII"),
     ],

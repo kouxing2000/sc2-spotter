@@ -49,3 +49,34 @@ army:
 armies:
   blink: { STALKER: 12, WARPPRISM: 1, OBSERVER: 1 }
   macro: { STALKER: 8, ZEALOT: 4, IMMORTAL: 2, OBSERVER: 1, WARPPRISM: 1 }
+
+# The plan (format: builds/protoss/README.md). Harstem's (the source above): two adepts scout
+# for three barracks, blink stalkers with a warp prism hit the main at ~5:15 with the third at
+# ~4:50 behind them, then macro (forge, more gates). The adepts' harass and holding the third
+# after the hit are ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ADEPT: 2 }
+    label: Adepts scout their main
+    say: 两个使徒去对面看看有没有三兵营，顺便骚扰
+    squads:
+      - { name: adepts, units: { ADEPT: 2 }, group: 3, target: enemy_main }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { BLINKTECH: done, WARPPRISM: 1 }
+    label: Blink into their main
+    say: 闪烁和棱镜好了，闪烁进对面主矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_main }
+      - { name: prism, units: { WARPPRISM: 1 }, group: 4, target: enemy_main, say: 4队棱镜跟着主力，在对面主矿折跃 }
+  - posture: defend
+    when: { time: "6:30" }
+    label: Back home, hold the third
+    say: 打完了，回来守三矿，开始运营
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }

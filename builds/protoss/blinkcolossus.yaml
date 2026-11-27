@@ -59,3 +59,33 @@ army:
 armies:
   colossus: { STALKER: 8, ZEALOT: 6, COLOSSUS: 3, IMMORTAL: 1, OBSERVER: 1, WARPPRISM: 1 }
   blink: { STALKER: 12, OBSERVER: 1, WARPPRISM: 1 }
+
+# The plan (format: builds/protoss/README.md). MaxPax's (the source above) is a macro game: an
+# adept scouts, blink stalkers hold the third (~4:30), and the army moves out with two colossi
+# (~7:20) and charge. The adept's harass and where each squad stands are ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ADEPT: 1 }
+    label: Adept to their mineral line
+    say: 使徒好了，去对面矿区骚扰
+    squads:
+      - { name: adept, units: { ADEPT: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "4:30" }
+    label: Hold the third
+    say: 开三矿了，守住三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { COLOSSUS: 2, CHARGE: done }
+    label: Colossus push on their third
+    say: 两个巨像和冲锋好了，进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: home, units: { STALKER: 4 }, group: 2, target: our_natural }

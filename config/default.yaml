@@ -463,6 +463,30 @@ coach:
   # to low_minerals when above 0): "主矿快挖完了，该开分矿了" once per base; not while a new
   # townhall with its own fields is being built. On screen: "Expand: main 3900 minerals left".
   expand_soon: { enabled: true, cooldown_s: 10.0, priority: 65, low_share: 0.4, low_minerals: 0 }
+  # Steven, 2026-11-26 ("不会根据我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分";
+  # "是龟缩防守还是主动骚扰?"): the build's plan: phases (defend / harass / attack, when,
+  # squads; builds/protoss/README.md). Said when a phase begins and countdown_s before the next,
+  # "PLAN: ..." on screen, the squads' targets on the map. Advice only: no commands. The armies
+  # compared as auto_join weighs a fight (enemy units seen in the last memory_s).
+  plan:
+    enabled: true
+    priority: 68
+    countdown_s: 30.0        # "再 30 秒进攻，等闪烁"
+    warn_cooldown_s: 45.0    # each warning (hold, early, fall back, home, ally) at most this often
+    memory_s: 45.0
+    hold_below: 0.8          # an attack waits ("兵力不够，先守") below this x theirs ...
+    hysteresis: 0.1          # ... until ours are hold_below + this
+    early_above: 1.5         # "可以提前打" at this x theirs ...
+    early_min_army_supply: 20  # ... with at least this much army
+    retreat_below: 0.6       # "撤回来，补兵再打" below this x theirs ...
+    lost_share: 0.5          # ... or down to this share of the most since the attack began
+    home_radius: 15.0        # an enemy army this close to a townhall of ours (or an ally's) ...
+    min_threat: 200.0        # ... worth this much (minerals + gas): home is attacked
+    away_radius: 30.0        # our army's middle this far from every townhall: away from home
+    ally_radius: 20.0        # an ally's army this close to an enemy base: the ally attacks
+    color: [255, 200, 80]    # the PLAN: line and the targets on the map
+    marker_radius: 2.5
+    show_targets: true
   supply_soon:              # quiet while auto_supply is on auto (Steven, 2026-11-22)
     enabled: true
     cooldown_s: 8.0
@@ -482,6 +506,11 @@ coach:
   bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
   energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
+  # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
+  # 我们能不能再次提醒用户？"): a step said while you could not pay for it is said once more when
+  # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after
+  # what the copilot holds, its supply and buildings. build_behind counts from then.
+  build_afford: { enabled: true, priority: 60 }
 # Steven, 2026-11-22: every army unit in a control group, new ones added (deviation 66);
 # 2026-11-25: new army into group 2, and group 2 never holds what is in group 1 (yours, by
 # hand). The API can only group the current selection: the copilot saves your selection in
