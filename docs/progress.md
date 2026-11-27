@@ -8011,3 +8011,39 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 合了虫族 ed2d431 以后，pytest 1900 过，banelings 四项 4/4。
   - 树 `66928e9d`，`try-all` 快进到 `8be852a`。
 - **偏差编号**：190 撞了三次，开局窗口的留 190，虫族爬虫改 192，common logic 的 support_safety 改 193。
+
+## 重构第二批（前一半）：神族场景搬到 trials.py（2026-11-27，神族会话）
+
+`docs/code-audit.md` 第二批里神族的第 1 项。只调结构，不改行为（判定照旧）。
+
+**改了**
+- `protoss_shield --compare`、`protoss_feedback`、`protoss_beam`、`protoss_shade` 的 spec 改成 `scenarios/trials.py` 的 `Spec`，由 `TrialRig` 和 `run_trials` 跑：
+  - 四个共用的东西放在 `scenarios/protoss_casts.py` 的 `CastSpec`：关掉别的微操（`OFF_BEHAVIORS`）；规则 3 的“现在能放什么”（`ask_abilities`，报告里的 `abilities`）；`own_new`、`enemy_new`、`set_energy`。
+  - 别的施法的模式由 trials 的 `quiet` 关（只留被测的那个），和原来一样。
+  - 每个场景写 `value_rows`，字句和 `scenarios/value.py` 的 `CASTS` 一样：护盾“damage taken”“units lost (of 6)”，反馈“enemy energy left”“enemy life left”，光束“oracle energy left”，影子（danger 那几次）“adepts lost (of 3)”“adepts moved in (cells)”。
+- `protoss_shield` 不带 `--compare` 的那局、`protoss_repower` 不是开关对比，改成直接用 `trials.run_scenario`（`versus("protoss")`；护盾在竞技场，repower 在平常的开局）。`building_spot` 只有 repower 用，搬进 `protoss_repower.py`。
+- 删了 `scenarios/protoss_rig.py`：`run_scenario` 那套和旧名字的转接都没了，场景直接从 `scenarios/common.py` import。
+- `protoss_casts.py` 里的旧 `CastRig`、`run_spec` 还留着，只给 `scenarios/march.py`、`support_safety.py` 用：这两个是共用的微操场景，这一半归人族会话，它们搬到 trials.py 以后这两样就删。`run_spec` 不再经过 `protoss_rig`，直接调 `trials.run_scenario`，参数和原来一样。
+
+**和旧框架的差别，判定不受影响**
+- trials 在第一次试验前也等 `cleanup_s`（1 秒），run 的第一步 `act` 比旧框架晚一步（开关在前一步打开）。
+- 这一步差点改了一个判定：护盾的第一次试验是开着的，问“能放什么”时哨兵已经放过护盾（能量 25），列表里没有 GUARDIANSHIELD，规则 3 的检查判 FAIL。
+- 改法：护盾、反馈把“run 的第一步”要做的事（起始的血量、能量，问能放什么）放进 spec 的 `start()`。它在打开开关的那一步跑，和旧框架的第一次 `act` 是同一步。光束、影子的“玩家下令”还在 `act` 里，晚一步没有影响。
+- `quiet` 还会关掉 auto_group，旧框架不关；这四个场景用不到它。
+- `FeedbackSpec.start`（一个 dict）改名 `start_energy`：它会盖住 `Spec.start` 钩子（mypy 查出来的）。
+
+**前后对比**（都是 `--compare`，默认试验次数；前 = 旧框架，后 = trials）
+
+| 场景 | 判定 | 前 | 后 |
+| --- | --- | --- | --- |
+| protoss_shield | PASS → PASS | 受伤 开 143.8 / 关 201.2，损失 0 / 0.6 | 138.2 / 198.4，0 / 0.2 |
+| protoss_feedback | PASS → PASS | 敌方剩能量 6.46 / 460.56，剩血 7.22 / 78.46 | 6.72 / 460.52，11.24 / 94.12 |
+| protoss_beam | PASS → PASS | 剩能量 171.4 / 154.86，光束开着 4.1 / 9.92 秒 | 171.3 / 155.06，4.1 / 9.82 秒 |
+| protoss_shade | PASS → PASS | 损失 0 / 1.2，走进去 0.6 / 14.4 格 | 0 / 1.2，0.6 / 14.16 格 |
+| protoss_shield（不对比） | PASS → PASS | 6 项检查都过 | 6 项检查都过 |
+| protoss_repower | PASS → PASS | 6 项检查都过 | 6 项检查都过 |
+
+**检查**
+- ruff、mypy（208 个文件）通过。
+- pytest 全量 1900 过、5 个 xfail，130 秒，输出不过滤。xfail 是 `tests/test_value.py` 里人族的 5 个 m- 项，原来就有。
+- `suite lean --only protoss_shield,protoss_feedback,protoss_beam,protoss_shade,protoss_repower`：5/5 PASS。

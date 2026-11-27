@@ -24,7 +24,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
 from copilot.races.protoss_coach import ProtossCoach
-from scenarios.protoss_rig import building_spot, run_scenario, spawn
+from scenarios.common import spawn
+from scenarios.trials import run_scenario, versus
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -55,6 +56,14 @@ class Results:
     checks: dict[str, bool] = field(default_factory=dict)
     ledger: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+
+
+async def building_spot(
+    bot: CopilotBot, type_id: UnitTypeId, near: Point2, max_distance: int = 10
+) -> Point2 | None:
+    return await bot.find_placement(
+        type_id, near=near, max_distance=max_distance, random_alternative=False
+    )
 
 
 class RepowerScenario:
@@ -188,10 +197,6 @@ class RepowerScenario:
 
 
 def run(cfg: Config, **_: object) -> int:
-    return run_scenario(
-        cfg,
-        "protoss_repower",
-        RepowerScenario(),
-        game_limit_s=90,
-        overrides={"races": {"protoss": {"macro": {"auto_worker": {"mode": "off"}}}}},
-    )
+    changes = versus("protoss")
+    changes["races"] = {"protoss": {"macro": {"auto_worker": {"mode": "off"}}}}
+    return run_scenario(cfg, "protoss_repower", RepowerScenario(), 90, changes)

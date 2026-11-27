@@ -1,34 +1,31 @@
-"""The rig of the Protoss cast comparisons (the first batch, 2026-11-26: protoss_shield --compare,
-protoss_feedback, protoss_beam, protoss_shade). One game as Protoss on Simple64, unattended,
-without realtime. With --compare the trials alternate the behavior on (auto) and off, at the
-same spot with the same units, so what differs is the cast:
+"""The Protoss cast comparisons (the first batch of casts, 2026-11-26: protoss_shield --compare,
+protoss_feedback, protoss_beam, protoss_shade) on the shared trial rig, scenarios/trials.py (the
+code audit's second batch, 2026-11-27). One game as Protoss on Simple64, unattended, without
+realtime, in the shared arena (scenarios/arena.py: no bases, no workers, the fight in the map's
+middle). With --compare the trials alternate the behavior on (auto) and off, at the same spot
+with the same units, so what differs is the cast:
 
   each trial  spawn the spec's units (debug), give them their energy, the synthetic human's
               first orders (hold position), then the behavior's mode for the trial (on: auto,
-              off: off; only from here, so the setup is the same both ways), what a player does
-              (a beam on, a shade), run `duration_s`, measure, remove what is left
+              off: off; only from the run, so the setup is the same both ways), what a player
+              does (a beam on, a shade), run `duration_s`, measure, remove what is left
   rule 3      once a game, the units are asked what they can cast now (get_available_abilities):
               the ability the behavior sends must be there (`abilities` in the report)
 
-The other micro behaviors are off for the game (auto_join would send the army at the enemy,
-kite would move it), and the other casts' modes too: one behavior measured. The shared micro
-behaviors march and support_safety use the same rig (scenarios/march.py, support_safety.py):
-a spec may play another race (`race`) and turn more off (`also_off`); a micro behavior is
-switched on and off, a macro one gets its mode. Test rig only: it
-orders the opponent's units (under debug_control_enemy), never ours (the synthetic human does,
-as the human would).
+CastSpec is what the four share: the other micro behaviors off (OFF_BEHAVIORS: auto_join would
+send the army at the enemy, kite would move it), and the other casts' modes off with every macro
+mode but the one under test (the rig's `quiet`): one behavior measured. The casts are Protoss's
+macro behaviors (its RaceProfile), which micro_only does not build, so a cast spec cannot set it.
+Test rig only: it orders the opponent's units (under debug_control_enemy), never ours (the
+synthetic human does, as the human would).
 
-Every game is played in the shared arena (scenarios/arena.py, 2026-11-26: Steven, "能不能直接
-把兵种做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊"): no bases, no
-workers, the fight in the map's middle; the arena switches every macro assist off but the one
-under test, and the rig sets that one per trial. A spec of a shared micro behavior sets
-`micro_only` (march, support_safety): the copilot then runs only its micro. The Protoss casts
-cannot: they are Protoss's macro behaviors (its RaceProfile), which micro_only does not build.
+CastRig and run_spec at the end are the old rig, kept only for the shared micro scenarios still
+on it (scenarios/march.py, support_safety.py: the Terran session's part of the second batch moves
+them to trials.py); they go then.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from statistics import mean
 from typing import TYPE_CHECKING, Any, Protocol
@@ -37,9 +34,9 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.common import find_pathable
-from scenarios.protoss_rig import ENERGY, acquires, run_scenario, vitality
+from scenarios.common import ENERGY, acquires, find_pathable, vitality
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import ArenaSetup, Plan, Spec, TrialRig, run_scenario, versus
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -51,6 +48,67 @@ CASTS = ("auto_shield", "auto_feedback", "auto_beam", "auto_shade")
 SETTLE_S = 1.0
 CLEANUP_S = 1.0
 OFF_BEHAVIORS = ("auto_join", "kite", "low_hp_retreat", "blink_back", "unseen_fire")
+HOLD = AbilityId.HOLDPOSITION_HOLD
+
+
+class CastSpec(Spec):
+    """A Protoss cast's trials (the module docstring); a subclass sets name, behavior,
+    duration_s and the hooks."""
+
+    race = "protoss"
+    micro_off = OFF_BEHAVIORS
+
+    def __init__(self, plan: Plan) -> None:
+        self.plan = plan
+        self.abilities: dict[str, list[str]] = {}  # unit type -> what it can cast (rule 3)
+
+    @staticmethod
+    def own_new(rig: TrialRig, bot: CopilotBot, kind: UnitTypeId) -> list[Unit]:
+        """Our units of a type made since the trial's setup."""
+        return [u for u in bot.units(kind) if u.tag not in rig.known]
+
+    @staticmethod
+    def enemy_new(rig: TrialRig, bot: CopilotBot, kind: UnitTypeId) -> list[Unit]:
+        return [u for u in bot.enemy_units(kind) if u.tag not in rig.enemy_known]
+
+    async def ask_abilities(self, bot: CopilotBot, units: list[Unit]) -> None:
+        """Rule 3: what these units can cast now, once a type (the report's `abilities`)."""
+        units = [u for u in units if u.type_id.name not in self.abilities]
+        if not units:
+            return
+        found = await bot.get_available_abilities(units)
+        for u, abilities in zip(units, found, strict=False):
+            self.abilities[u.type_id.name] = sorted(a.name for a in abilities)
+
+    @staticmethod
+    async def set_energy(bot: CopilotBot, tags: list[int], value: float) -> None:
+        if tags:
+            await bot.client.debug_set_unit_value(tags, ENERGY, value)
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
+        return {"abilities": self.abilities}
+
+
+def life(units: list[Unit]) -> float:
+    return sum(vitality(u) for u in units)
+
+
+def offset(p: Point2, dx: float, dy: float = 0.0) -> Point2:
+    from sc2.position import Point2
+
+    return Point2((p.x + dx, p.y + dy))
+
+
+def alternating(trials: int, compare: bool, kind: str = "") -> list[tuple[bool, str]]:
+    """The old rig's plan (scenarios/trials.py's alternating is the same with `most` None)."""
+    return [(True, kind), (False, kind)] * trials if compare else [(True, kind)] * trials
+
+
+# ------------------------------------------------------------ the old rig (march, support_safety)
+# The shared micro behaviors march and support_safety still use it (scenarios/march.py,
+# support_safety.py): a spec may play another race (`race`) and turn more off (`also_off`); a
+# micro behavior is switched on and off, a macro one gets its mode. A spec of a shared micro
+# behavior sets `micro_only`: the copilot then runs only its micro.
 
 
 @dataclass
@@ -66,7 +124,7 @@ class Trial:
     notes: list[str] = field(default_factory=list)
 
 
-class Spec(Protocol):
+class OldSpec(Protocol):
     name: str
     behavior: str
     duration_s: float
@@ -82,7 +140,7 @@ class Spec(Protocol):
 
 
 class CastRig:
-    def __init__(self, spec: Spec) -> None:
+    def __init__(self, spec: OldSpec) -> None:
         self.spec = spec
         self.trials: list[Trial] = []
         self.phase = "start"
@@ -224,31 +282,9 @@ class CastRig:
         }
 
 
-def alternating(trials: int, compare: bool, kind: str = "") -> list[tuple[bool, str]]:
-    return [(True, kind), (False, kind)] * trials if compare else [(True, kind)] * trials
-
-
-def run_spec(cfg: Config, spec: Spec, per_trial_s: float) -> int:
+def run_spec(cfg: Config, spec: OldSpec, per_trial_s: float) -> int:
     rig = CastRig(spec)
     limit = int(30 + (SETTLE_S + spec.duration_s + CLEANUP_S + per_trial_s) * len(spec.plan))
-    race = getattr(spec, "race", "protoss")
-    game = {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
-    return run_scenario(cfg, spec.name, rig, limit, {"game": game}, arena_keep=(spec.behavior,))
-
-
-def life(units: list[Unit]) -> float:
-    return sum(vitality(u) for u in units)
-
-
-def offset(p: Point2, dx: float, dy: float = 0.0) -> Point2:
-    from sc2.position import Point2
-
-    return Point2((p.x + dx, p.y + dy))
-
-
-def tags_of(units: list[Unit]) -> list[int]:
-    return [u.tag for u in units]
-
-
-Check = Callable[[CastRig], list[str]]
-HOLD = AbilityId.HOLDPOSITION_HOLD
+    changes = versus(getattr(spec, "race", "protoss"))
+    keep = (spec.behavior,)
+    return run_scenario(cfg, spec.name, rig, limit, changes, arena=ArenaSetup(), keep=keep)
