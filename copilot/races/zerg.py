@@ -51,6 +51,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     (zerg_macro.Larva), auto_queens and auto_worker the step's supply (the same object); the
     three queen behaviors share the queens' roles (QueenRoles)."""
     from copilot.macro.idle_worker import IdleWorker
+    from copilot.races.zerg_casts import AutoBile, AutoTransfuse
     from copilot.races.zerg_creep import AutoCreep
     from copilot.races.zerg_macro import AutoInject, Larva, LarvaDrones, LarvaOverlords, QueenRoles
     from copilot.races.zerg_queens import AutoQueens
@@ -72,6 +73,8 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         AutoInject(zerg.auto_inject, race, roles),
         AutoQueens(zerg.auto_queens, race, roles, larva),
         AutoCreep(zerg.auto_creep, race, roles),
+        AutoTransfuse(zerg.auto_transfuse, race, roles),  # Z40
+        AutoBile(zerg.auto_bile, race),  # Z41
     ]
 
 
@@ -157,6 +160,9 @@ PROFILE = RaceProfile(
         "creep": "auto_creep",
         "drone": "auto_worker",
         "overlord": "auto_supply",
+        "transfuse": "auto_transfuse",
+        "transfusion": "auto_transfuse",
+        "bile": "auto_bile",
     },
     coach=ZergCoach,
 )

@@ -1,5 +1,5 @@
 """terran_mule: an orbital at 50 energy calls a MULE down at once, on a good field, and keeps a
-scan's energy once the enemy shows cloak (auto_mule, deviation 178). Plays Terran on Simple64,
+scan's energy once the enemy shows cloak (auto_mule, deviation 180). Plays Terran on Simple64,
 unattended, without realtime; about a minute of wall time.
 
 Setup (debug): an orbital command at the natural (its minerals in sight, no workers there);

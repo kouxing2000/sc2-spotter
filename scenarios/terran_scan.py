@@ -1,5 +1,5 @@
 """terran_scan: a burrowed widow mine no one detects fires on our marines; the orbital scans it
-and the marines shoot it (auto_scan, deviation 179). Plays Terran on Simple64, unattended,
+and the marines shoot it (auto_scan, deviation 181). Plays Terran on Simple64, unattended,
 without realtime; about a minute of wall time.
 
 Why a widow mine (run 2026-11-26): the first rig used a dark templar, and the game refused

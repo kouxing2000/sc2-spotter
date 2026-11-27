@@ -306,6 +306,7 @@ class Game:
         self.step_index = 0
         self.own: dict[int, UnitView] = {}
         self.enemies: dict[int, UnitView] = {}
+        self.enemy_defense: list[UnitView] = []  # enemy buildings that shoot ground, bunkers
         self._enemy_prev: dict[int, Point] = {}
         self._echoes: list[ObservedCommand] = []
         self.human: list[ObservedCommand] = []
@@ -378,6 +379,7 @@ class Game:
             enemy_unseen=self.enemy_unseen,
             terrain=self.terrain,
             upgrades=self.upgrades,
+            enemy_defense=self.enemy_defense,
         )
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)

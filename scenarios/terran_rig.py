@@ -10,7 +10,7 @@ from mining at the base each time: "these have nothing to do with the buildings"
 siege and deploy start without mining. scan, stim and siege are not `micro_only`: those skills
 are Terran's macro behaviors (its RaceProfile), and micro_only builds none. So the race plays,
 with every other macro behavior, the coach and auto_group off (SILENT), and `Arena` clears both
-bases. terran_deploy is micro_only (auto_deploy runs there too: deviation 183). Until the
+bases. terran_deploy is micro_only (auto_deploy runs there too: deviation 185). Until the
 shared scenarios/arena.py (the Protoss session) is in try-all.
 """
 
@@ -34,7 +34,7 @@ ENERGY, LIFE = 1, 2  # debug_set_unit_value
 # Everything but the skill under test is off, so on and off trials differ in that alone
 QUIET = {"auto_supply", "auto_worker", "auto_gas", "auto_repair"}
 SKILLS = ("auto_mule", "auto_scan", "auto_stim")
-# the shared auto_deploy (macro.auto_deploy): tanks and mines (deviation 183)
+# the shared auto_deploy (macro.auto_deploy): tanks and mines (deviation 185)
 DEPLOY = "auto_deploy"
 # off for every scenario: no one hears the coach, nothing is grouped (only the skill acts)
 SILENT: dict[str, Any] = {"coach": {"enabled": False}, "auto_group": {"enabled": False}}

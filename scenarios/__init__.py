@@ -15,12 +15,20 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 #                blink) and banelings --drill
 #   you          a person plays (realtime): no suite
 # The rest are regressions, in config/suites.yaml's lean or nightly suite.
-INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "cancel_refunds"})
+INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts"})
 YOU = frozenset({"sandbox"})
 
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
 # ignores the CLI options it does not use.
 SCENARIOS: dict[str, tuple[str, str]] = {
+    "afford": (
+        "scenarios.afford",
+        "a build step said while unaffordable is said again when the money is there (build_afford)",
+    ),
+    "plan": (
+        "scenarios.plan",
+        "the coach's game plan (plays Protoss): an attack held while the army is short, then said",
+    ),
     "banelings": (
         "scenarios.banelings",
         "10 marines vs 4 banelings; --compare: baneling_split on/off, 5 trials each",
@@ -188,6 +196,18 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "auto_cancel": (
         "scenarios.auto_cancel",
         "plays Zerg, fast: enemies at a building, a cocoon and research; auto_cancel on vs off",
+    ),
+    "zerg_transfuse": (
+        "scenarios.zerg_transfuse",
+        "plays Zerg, fast: 4 roaches and 2 queens vs 6 marines; auto_transfuse; --compare",
+    ),
+    "zerg_bile": (
+        "scenarios.zerg_bile",
+        "plays Zerg, fast: 4 ravagers vs 2 sieged tanks and a cannon; auto_bile; --compare",
+    ),
+    "zerg_casts": (
+        "scenarios.zerg_casts",
+        "plays Zerg, fast: transfusion, corrosive bile, the lurker's burrow in this SC2 (rule 3)",
     ),
     "cancel_refunds": (
         "scenarios.cancel_refunds",

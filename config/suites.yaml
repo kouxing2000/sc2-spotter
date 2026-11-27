@@ -33,6 +33,10 @@ lean:
         covers: [auto_join]
       - join-zerg: scenario join --race zerg
         covers: [auto_join]
+      - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
+        covers: [coach, coach.build_afford]
+      - plan: scenario plan  # the build's game plan (Steven 2026-11-26; deviation 178)
+        covers: [coach, coach.plan]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - kite_amove: scenario kite_amove
@@ -71,6 +75,10 @@ lean:
         covers: [auto_cancel]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
+      - zerg_transfuse: scenario zerg_transfuse
+        covers: [auto_transfuse]
+      - zerg_bile: scenario zerg_bile
+        covers: [auto_bile]
       - terran_mule: scenario terran_mule
         covers: [auto_mule]
       - terran_scan: scenario terran_scan
@@ -309,3 +317,7 @@ value:
         covers: [simtest]
       - v-z-2v2-off-s2: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 2 --assist all=off
         covers: [simtest]
+      - m-transfuse: scenario zerg_transfuse --compare
+        covers: [auto_transfuse]
+      - m-bile: scenario zerg_bile --compare
+        covers: [auto_bile]

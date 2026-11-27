@@ -41,7 +41,7 @@ SHORT_NAMES = {
     "auto_mule": "mule",
     "auto_scan": "scan",
     "auto_stim": "stim",
-    "auto_deploy": "deploy",  # shared (deviation 183)
+    "auto_deploy": "deploy",  # shared (deviation 185)
 }
 STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
@@ -49,6 +49,9 @@ NEXT_POS = (0.01, 0.04)  # "Next: Barracks [B B] @16"
 MAKE_POS = (0.01, 0.08)  # "Make: Marauder [D] at Barracks"
 SAVE_POS = (0.01, 0.12)  # "Save 100: Pylon" while the copilot holds money (Steven, 2026-11-24)
 NOTICE_POS = (0.01, 0.16)  # "Marked 3:12 (#1): ..." after a !bug (Copilot.notice_line)
+# the build's plan (deviation 178): "PLAN: DEFEND (Hold the natural) -> ATTACK at Blink (0:35)"
+PLAN_POS = (0.01, 0.20)
+MARKER_LIFT = 0.5
 NOTICE_COLOR = (255, 255, 255)
 SHADOW_OFFSET = (0.0012, 0.0016)
 STATUS_COLOR = (0, 255, 0)
@@ -128,13 +131,25 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
     client.debug_text_screen(line, shadow, color=(0, 0, 0), size=cfg.status_size)
     client.debug_text_screen(line, STATUS_POS, color=color, size=cfg.status_size)
     coach = copilot.cfg.coach
+    plan = copilot.coach.plan
     for text, pos, color in (
         (copilot.coach.next_line, NEXT_POS, coach.color),
         (copilot.coach.make_line, MAKE_POS, coach.make_color),
         (save_line(copilot), SAVE_POS, cfg.save_color),
         (copilot.notice_line(snap.time), NOTICE_POS, NOTICE_COLOR),
+        (plan.screen if plan is not None else None, PLAN_POS, coach.plan.color),
     ):
         if text:
             shadow = (pos[0] + SHADOW_OFFSET[0] * 1.5, pos[1] + SHADOW_OFFSET[1] * 1.5)
             client.debug_text_screen(text, shadow, color=(0, 0, 0), size=cfg.coach_size)
             client.debug_text_screen(text, pos, color=color, size=cfg.coach_size)
+    if plan is not None and coach.plan.show_targets:
+        height = getattr(snap.terrain, "height", None)  # not in the Terrain protocol
+        for marker in plan.markers:  # each squad's target (ASCII)
+            x, y = marker.point
+            ground = height(marker.point) if callable(height) else 0.0
+            z = (ground if ground > float("-inf") else 0.0) + MARKER_LIFT
+            client.debug_sphere_out(Point3((x, y, z)), coach.plan.marker_radius, coach.plan.color)
+            client.debug_text_world(
+                marker.text, Point3((x, y, z + 1.0)), coach.plan.color, cfg.label_size
+            )

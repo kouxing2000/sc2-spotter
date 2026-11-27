@@ -338,7 +338,7 @@ def test_stim_through_the_pipeline_and_its_switch() -> None:
     game.tick()
     leases = game.copilot.manager.leases
     assert "auto_stim" not in {lease.behavior for lease in leases.values()}  # done next step
-    # no cooldown left behind (deviation 180): kite takes them the very next step
+    # no cooldown left behind (deviation 182): kite takes them the very next step
     assert {leases[t].behavior for t in stims if t in leases} == {"kite"}
     off = Game()
     off.upgrades = {"STIMPACK"}

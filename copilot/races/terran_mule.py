@@ -1,5 +1,5 @@
 """auto_mule: an orbital command calls down a MULE when it has the energy (Steven, 2026-11-26:
-"交给会话做第一批吧", the first Terran batch of skills the copilot casts; deviation 178).
+"交给会话做第一批吧", the first Terran batch of skills the copilot casts; deviation 180).
 
 Mode off / remind / auto, default auto; `!mule off|remind|auto`. Through a lease and the ledger,
 like every macro behavior:

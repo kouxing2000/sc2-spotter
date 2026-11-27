@@ -1,5 +1,5 @@
-"""terran_siege: idle tanks are sieged before roaches reach them (auto_deploy, deviation 183;
-first written for auto_siege, deviation 181). Plays Terran on Simple64, unattended, without
+"""terran_siege: idle tanks are sieged before roaches reach them (auto_deploy, deviation 185;
+first written for auto_siege, deviation 183). Plays Terran on Simple64, unattended, without
 realtime; about half a minute of wall time.
 
 Setup (debug): the map is shown (debug_show_map: the vision an army around the tanks would

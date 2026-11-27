@@ -157,7 +157,7 @@ class LeaseRequest:
     macro: bool = False  # counted against lease.macro_max_concurrent, not rule 5's army share
     structure: bool = False  # may lease a building (auto_worker's townhalls)
     share: bool = True  # counted in rule 5's army share (lease.max_fraction); kite: no
-    # A one-step cast that keeps the unit's order (Terran's stim, siege; deviation 180): in no
+    # A one-step cast that keeps the unit's order (Terran's stim, siege; deviation 182): in no
     # lease cap, no cooldown after it, and a lease it takes over is put aside and given back
     # when it ends (kite's lease runs on after the stim)
     cast: bool = False

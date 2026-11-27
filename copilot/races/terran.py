@@ -13,7 +13,7 @@ auto, default auto:
   auto_stim    terran_stim.py: marines and marauders stim together as a fight starts (!stim)
 Siege tanks and widow mines: the shared auto_deploy (copilot/micro/behaviors/auto_deploy.py,
 config/default.yaml `macro.auto_deploy`; !deploy, or !siege / !tank here). It took over the
-first batch's auto_siege (deviation 183).
+first batch's auto_siege (deviation 185).
 """
 
 from __future__ import annotations

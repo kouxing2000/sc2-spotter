@@ -12,8 +12,10 @@ then off, each at its own spot by the main:
 
 Once each runs (the cocoon: COCOON_WAIT_S, past your human_hold_s after the morph order), ATTACKERS
 enemy roaches (debug, under debug_control_enemy) attack each target until it is gone (cancelled
-or destroyed), or TRIAL_S. Per trial: the bank's change, drones and roaches back, what
-auto_cancel sent.
+or destroyed), or TRIAL_S. Per trial: the bank's change, drones back, the roach back (counted the
+step its cocoon is a roach again: the attackers may kill it after, which is not the cancel's
+doing; lean 2026-11-26 failed 1 in 3 so, "roaches 1 -> 0"), what auto_cancel sent, and the
+cocoon's hit points while attacked and the roach's when it came back.
 
 PASS: on, the evolution chamber and the cocoon are cancelled (the drone and the roach come back)
 and the research is not (the game refunds it when the pool dies); off, nothing is; on keeps at
@@ -61,7 +63,10 @@ class Trial:
     drones_before: int = 0
     drones_after: int = 0
     roaches_before: int = 0
-    roaches_after: int = 0
+    roaches_after: int = 0  # at the trial's end (the attackers may have killed it since)
+    roach_back: bool = False  # its cocoon became the roach again (a cancel)
+    roach_back_hp: float = 0.0  # its hit points then
+    cocoon_hp: list[str] = field(default_factory=list)  # "s.s hp" while attacked, each change
     chamber: str = ""  # cancelled | destroyed | ""
     cocoon: str = ""
     research: str = ""
@@ -172,6 +177,7 @@ class AutoCancelScenario:
             trial.drones_before = len(bot.units(UnitTypeId.DRONE))
             trial.roaches_before = 1  # this trial's roach, in its cocoon
         if trial.bank_before:
+            self._watch_cocoon(bot, t)
             await self._attack(bot, t)
         done = trial.bank_before and all(
             self._gone(bot, w) for w in ("chamber", "cocoon", "research")
@@ -221,6 +227,21 @@ class AutoCancelScenario:
             cocoon = bot.units.find_by_tag(self._roach)
             if cocoon is not None and cocoon.type_id == UnitTypeId.RAVAGERCOCOON:
                 self.targets["cocoon"] = cocoon.tag
+
+    def _watch_cocoon(self, bot: CopilotBot, t: float) -> None:
+        """The cocoon's hit points while attacked, and the roach the step it is one again."""
+        trial = self.trial
+        assert trial is not None
+        u = bot.units.find_by_tag(self._roach)
+        if u is None or trial.roach_back:
+            return
+        if u.type_id == UnitTypeId.RAVAGERCOCOON:
+            hp = round(u.health)
+            last = trial.cocoon_hp[-1].split()[1] if trial.cocoon_hp else None
+            if str(hp) != last:
+                trial.cocoon_hp.append(f"{t - self.since:.1f} {hp}")
+        elif u.type_id == UnitTypeId.ROACH:
+            trial.roach_back, trial.roach_back_hp = True, round(u.health)
 
     def _gone(self, bot: CopilotBot, what: str) -> bool:
         tag = self.targets.get(what)
@@ -284,8 +305,7 @@ class AutoCancelScenario:
         trial.research = "cancelled" if "SPAWNINGPOOL" in sent else "not cancelled"
         bank = sum(trial.bank_after) - sum(trial.bank_before) if trial.bank_before else 0
         drones = trial.drones_after - trial.drones_before
-        roaches = trial.roaches_after - trial.roaches_before
-        trial.kept = float(bank + DRONE_VALUE * drones + ROACH_VALUE * roaches)
+        trial.kept = float(bank + DRONE_VALUE * drones + ROACH_VALUE * int(trial.roach_back))
         foes = [u.tag for u in bot.enemy_units(ATTACKER)]
         if foes:
             await bot.client.debug_kill_unit(foes)
@@ -304,7 +324,7 @@ class AutoCancelScenario:
             r.ok = {
                 "on_cancels_the_chamber": on.chamber == "cancelled"
                 and on.drones_after == on.drones_before + 1,  # its drone back
-                "on_cancels_the_cocoon": on.cocoon == "cancelled",
+                "on_cancels_the_cocoon": on.cocoon == "cancelled" and on.roach_back,
                 "never_the_research": on.research == "not cancelled"
                 and off.research == "not cancelled",
                 "off_cancels_nothing": not off.sent,
@@ -340,9 +360,11 @@ def run(cfg: Config, **_: object) -> int:
         print(
             f"  {x['mode']}: kept {x['kept']:.0f} (bank {x['bank_before']} -> {x['bank_after']}, "
             f"drones {x['drones_before']} -> {x['drones_after']}, roaches {x['roaches_before']} -> "
-            f"{x['roaches_after']}); chamber {x['chamber']}, cocoon {x['cocoon']}, research "
-            f"{x['research']}; sent {x['sent']} {x['notes'] or ''}"
+            f"{x['roaches_after']}, back {x['roach_back']} at {x['roach_back_hp']:.0f} hp); "
+            f"chamber {x['chamber']}, cocoon {x['cocoon']}, research {x['research']}; "
+            f"sent {x['sent']} {x['notes'] or ''}"
         )
+        print(f"    cocoon hp (s since the orders, hp): {x['cocoon_hp']}")
     print(f"  saved (on - off): {results['saved']:.0f}  checks {results['ok']}")
     print(f"  verdict: {results['verdict']}  notes {results['notes']}")
     print(f"  game_error: {results['game_error']}")

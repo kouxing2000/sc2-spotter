@@ -7,10 +7,11 @@
 | 会话 | 分支 | 负责的文件 |
 | --- | --- | --- |
 | 主会话（协调） | 直接在 `try-all` 上 | 不写功能代码。只做：交代任务、看结果、在临时副本里合并测试、合进 `try-all`、写文档（`docs/test-audit.md`、`docs/agent-harness.md`、本文件） |
-| Phase 1 | `claude/heuristic-bell-b1821e` | 共用代码：租约、账本、`pipeline`、运营（`copilot/macro/`）、教练（`copilot/coach/`）、微操、`snapshot`、`runner`、`game_lock`、`main.py` 的命令行、模拟玩家和测试工具（`scenarios/sim*`、`scenarios/suite.py`、`config/suites.yaml`）、`tests/conftest.py` |
+| common logic（原 Phase 1，Steven 11-26 改名） | `claude/heuristic-bell-b1821e` | 共用代码：租约、账本、`pipeline`、运营（`copilot/macro/`）、教练（`copilot/coach/`）、微操、`snapshot`、`runner`、`game_lock`、`main.py` 的命令行、模拟玩家和测试工具（`scenarios/sim*`、`scenarios/suite.py`、`config/suites.yaml`）、`tests/conftest.py` |
 | 神族 | `claude/stoic-chebyshev-eaf614` | `copilot/races/protoss*`、`config/races/protoss*`、`builds/protoss/`、`docs/races/protoss.md`、神族场景；临时也接共用的小活（例如风筝、不认识的单位编号、`copilot integrate`） |
 | 虫族 | `claude/jolly-lumiere-ec8068` | `copilot/races/zerg*`、`config/races/zerg*`、`builds/zerg/`、`docs/races/zerg.md`、虫族场景、`scenarios/zerg_common.py` |
-| 开局窗口 | `claude/kind-davinci-36825a` | `copilot/gui.py`、`copilot/launcher.py`、`copilot/map_preview.py`、`copilot/images.py`、`copilot/mpq.py`、`copilot/team_maps.py`、日志（`copilot.log`、`!bug`、对局索引） |
+| 人族（11-26 新开："你可以再起一个人族的sub agent"） | `claude/terran-dc4c65` | `copilot/races/terran*`、`config/races/terran*`、`builds/terran/`、`docs/races/terran.md`、人族场景；共用的部署行为（坦克、寡妇雷、潜伏者……收起走过去再部署） |
+| 开局窗口 | `claude/kind-davinci-36825a` | `copilot/gui.py`、`copilot/launcher.py`、`copilot/map_preview.py`、`copilot/images.py`、`copilot/mpq.py`、`copilot/team_maps.py`、日志（`copilot.log`、`!bug`、对局索引）；11-26 以前顺手做过人族，之后交给人族会话 |
 
 两个会话要改同一个文件时，由主会话先说清谁改哪部分；`docs/progress.md` 大家都往末尾追加（合并时 git 自动保留两边）。
 
@@ -22,7 +23,7 @@
 2. **现在的状态**：`try-all` 在哪个提交，先快进（fast-forward）到它；相关的发现，带文件和行号、对局文件夹。
 3. **要做什么、做完是什么样**：分条写；拿不准的地方写明“你来定，说清楚选了什么”。
 4. **不许碰的文件**：别的会话正在改的。
-5. **要跑的检查**：ruff、mypy、pytest（完整输出，不过滤）；相关场景或 `copilot suite lean --only ...`；每个测试不超过 3 分钟；游戏位忙（退出码 4）就等着重试。
+5. **要跑的检查**：三族通用的，每个种族都要测；ruff、mypy、pytest（完整输出，不过滤）；相关场景或 `copilot suite lean --only ...`；每个测试不超过 3 分钟；游戏位忙（退出码 4）就等着重试。
 6. **提交规矩**：只在自己的分支上本地提交，不推送，不合进 `try-all` 或 master；`docs/progress.md` 末尾追加；做完回报。
 
 会话回报时说：提交号、改了什么、检查结果（带数字）、没做或没验证的、需要 Steven 定的。
@@ -53,6 +54,16 @@ Steven："我们花了那么多精力去写一个主控的 AI，不能直接借�
 - 模拟玩家只需要做到：照 build 走、把钱花出去、被打会还手、像人一样会犯错，好让副驾遇到真实的局面。到这一步就停，不再往“更会打仗”上投入。
 - 副驾好不好，看它负责的事，开和关副驾比一比：卡人口、建筑和农民闲着的时间、存着没花的钱、基地之间是否平衡、气是否够用、少下了多少命令；微操看对照场景救下了多少兵。输赢只当冒烟测试（能打完、没出错），不当作衡量标准。
 - 以后真要更强的“人”，先评估现成的开源 bot（比如基于 python-sc2 的 Sharpy）当它的手，不要自己从头写。
+
+## 能三个种族都用的，就三个种族都用（2026-11-26 定）
+
+Steven："钱够了再提醒 这个是所有种族通用的。我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用"。
+
+- 新功能先问：别的种族用得上吗？用得上就写进共用代码（`copilot/coach/`、`copilot/macro/`、`copilot/micro/`），种族之间的差别放进种族的配置或钩子里，不要写在某个种族自己的文件里。
+- 共用的功能，每个种族各有一个测试：单测里三个种族各一个，场景至少换着种族跑。只用一个种族测的，不算做完。
+- 只能用于一个种族的（例如人族修理、虫族注卵、神族星空加速），在进度文档里写一句为什么别的种族没有。
+- 一个种族的会话做出了别的种族也该有的东西（例如虫族的 Z37 在造的基地算进农民目标、Z39 给 build 的下一步留钱），回报里要写出来，由主会话交给共用代码的负责人。
+- 交代任务时，主会话写明这件事是三族通用还是只给一族。
 
 ## 游戏数据以游戏为准
 

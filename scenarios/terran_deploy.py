@@ -1,6 +1,6 @@
 """terran_deploy: siege tanks, widow mines and a liberator your A-move sends 20 away undeploy,
 go, and deploy again at their places, mines ahead of the tanks, the liberator's circle before the
-army; on the way, an enemy deploys them there (auto_deploy, deviation 183; Steven, 2026-11-26).
+army; on the way, an enemy deploys them there (auto_deploy, deviation 185; Steven, 2026-11-26).
 Plays Terran on Simple64, unattended, without realtime, micro only: about a minute of wall time.
 
 Setup (Steven: no test that starts from mining): the Terran rig's Arena (scenarios/terran_rig.py,

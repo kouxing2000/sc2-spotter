@@ -1,0 +1,7 @@
+# scenario afford: one step due at once that the starting 50 minerals cannot pay for.
+name: "afford test"
+key: affordtest
+race: terran
+description: "scenario afford: an engineering bay at 12 supply"
+steps:
+  - { supply: 12, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }

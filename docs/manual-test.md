@@ -770,7 +770,7 @@ Steven：“also make sure we have a mechanism which have good logging for futur
 
 ## 自动收放：坦克、寡妇雷、解放者（2026-11-26）
 
-默认 auto，`!deploy off|remind|auto`（`!siege`、`!tank` 是同一个开关，坦克、雷、解放者一起）。规则见 `docs/progress.md` 的“自动收放”一节（偏差 183）。场景 `terran_deploy` 过了；下面几件要你在键盘前看。
+默认 auto，`!deploy off|remind|auto`（`!siege`、`!tank` 是同一个开关，坦克、雷、解放者一起）。规则见 `docs/progress.md` 的“自动收放”一节（偏差 185）。场景 `terran_deploy` 过了；下面几件要你在键盘前看。
 
 ```powershell
 C:\Users\flash\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Medium

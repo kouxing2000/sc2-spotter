@@ -26,7 +26,7 @@ MACRO_IDS: tuple[str, ...] = (
     "auto_worker",
     "auto_gas",
     "auto_cancel",
-    "auto_deploy",  # shared micro with a mode (deviation 183)
+    "auto_deploy",  # shared micro with a mode (deviation 185)
 )
 
 

@@ -43,3 +43,26 @@ army:
 armies:
   chargelot: { ZEALOT: 6, ADEPT: 2, STALKER: 3, ORACLE: 1, IMMORTAL: 2 }
   skytoss: { VOIDRAY: 4, PHOENIX: 2, ORACLE: 1, STALKER: 3 }
+
+# The plan (ours: an example build has no source): hold the natural, the oracle hunts drones,
+# then push their third once charge is done.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ORACLE: 1 }
+    label: Oracle on the drones
+    say: 先知好了，去杀工蜂
+    squads:
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { CHARGE: done }
+    label: Charge push
+    say: 冲锋好了，进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }

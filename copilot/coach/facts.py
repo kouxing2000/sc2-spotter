@@ -162,6 +162,9 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
         if upgrade is not None:
             cost = bot.calculate_cost(UpgradeId[name])
             costs[name] = (cost.minerals, cost.vespene)
+            research_time = getattr(upgrade.cost, "time", None)
+            if research_time:  # game loops: the plan's countdown to an upgrade (deviation 178)
+                times[name] = research_time / 22.4
     return GameFacts(
         creation=creation,
         research=research,

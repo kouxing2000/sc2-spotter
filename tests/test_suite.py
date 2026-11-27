@@ -192,7 +192,8 @@ def test_a_measurement_suite_is_not_strict(tmp_path: Path) -> None:
     micro = {i.name: i.args for s in value.streams for i in s if i.name.startswith("m-")}
     shared = ("kite", "banelings", "storm", "lowhp", "blink")
     terran = ("mule", "scan", "stim", "siege", "deploy")  # Terran's skills (2026-11-26)
-    assert set(micro) == {f"m-{n}" for n in (*shared, *terran)} | {"m-kite_amove"}
+    zerg = ("transfuse", "bile")  # the Zerg casts (2026-11-26; zerg_fight.py)
+    assert set(micro) == {f"m-{n}" for n in (*shared, *terran, *zerg)} | {"m-kite_amove"}
     assert all("--compare" in a for n, a in micro.items() if n != "m-kite_amove")
     lean = {i.name for st in su.load_suites()["lean"].streams for i in st}
     assert not lean & set(names)  # the value suite is nightly or on demand, not lean

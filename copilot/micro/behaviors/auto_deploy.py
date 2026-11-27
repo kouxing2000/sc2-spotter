@@ -1,6 +1,6 @@
 """auto_deploy: units that fight deployed (sieged, burrowed) deploy once they stop, undeploy for
 your order to go somewhere, go there, and deploy again, each kind at its own place (Steven,
-2026-11-26; deviation 183). Shared by every race; the units are a table in config/default.yaml
+2026-11-26; deviation 185). Shared by every race; the units are a table in config/default.yaml
 (`macro.auto_deploy.units`: Terran's siege tank, widow mine and liberator; Zerg and Protoss
 add theirs).
 
@@ -55,8 +55,8 @@ True while auto_deploy has the unit (deployed, deploying, undeploying for your o
 its place, going on after a deploy on the way); not while it walks under your order. And
 `deployed_types`: the deployed forms (never part of a group on the move).
 
-Steven's rule kept (deviation 183): it only deploys, undeploys and walks the last cells. It never
-picks another destination than yours. Leases are casts (LeaseRequest.cast, deviation 180): one
+Steven's rule kept (deviation 185): it only deploys, undeploys and walks the last cells. It never
+picks another destination than yours. Leases are casts (LeaseRequest.cast, deviation 182): one
 command, done the next step, restore "keep", in no lease cap; macro leases, so a sieged tank (an
 immobile unit for micro) may be leased. priority 38, below every micro behavior (auto_join 40,
 kite 45...): a unit one of them holds is left to it. A unit you ordered by itself within
@@ -216,7 +216,7 @@ def dot(a: Point, b: Point) -> float:
 
 class AutoDeploy(MacroBase):
     id = "auto_deploy"
-    cast = True  # one-step commands in no lease cap (deviation 180)
+    cast_lease = True  # one-step commands in no lease cap (deviation 182)
 
     def __init__(self, cfg: AutoDeployConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)

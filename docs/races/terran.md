@@ -1,11 +1,11 @@
 # 人族（terran）
 
-人族会话的记录：做了什么、和设计的偏差、测试结果、Steven 打人族时要看什么。人族会话 2026-11-26 开张（Steven："你可以再起一个人族的sub agent"）。以前人族由 Phase 1 和开局窗口会话顺手做，第一批自动技能（矿骡、扫描、兴奋剂、坦克）是开局窗口会话在 `claude/kind-davinci-36825a` 上做的（6dfb2e6、dbb578f），人族会话接过来了。偏差用 `docs/progress.md` 的统一编号，人族的是 178–183。
+人族会话的记录：做了什么、和设计的偏差、测试结果、Steven 打人族时要看什么。人族会话 2026-11-26 开张（Steven："你可以再起一个人族的sub agent"）。以前人族由 Phase 1 和开局窗口会话顺手做，第一批自动技能（矿骡、扫描、兴奋剂、坦克）是开局窗口会话在 `claude/kind-davinci-36825a` 上做的（6dfb2e6、dbb578f），人族会话接过来了。偏差用 `docs/progress.md` 的统一编号，人族的是 180–185（开局窗口会话原来编的 178–182 和 try-all 的 178 作战计划、179 钱够了撞号，2026-11-26 合 try-all 时改成 180–184）。
 
 ## 人族会话的文件
 
 - `copilot/races/terran.py`：人族的 `PROFILE`、`SETTINGS`（`TerranConfig`）、`macro`（人族的运营行为和技能）。
-- `copilot/races/terran_mule.py`、`terran_scan.py`、`terran_stim.py`：矿骡、扫描、兴奋剂（偏差 178–180）。
+- `copilot/races/terran_mule.py`、`terran_scan.py`、`terran_stim.py`：矿骡、扫描、兴奋剂（偏差 182–182）。
 - `config/races/terran.yaml`、`terran.zh.yaml`：可调的设置、语音用词。
 - `builds/terran/`：人族的开局。
 - 人族场景：`scenarios/terran_rig.py`（共用部分）、`terran_mule.py`、`terran_scan.py`、`terran_stim.py`、`terran_siege.py`、`terran_deploy.py`。
@@ -16,14 +16,14 @@
 
 | 技能 | 文件 | 做什么 | 开关 | 标签、颜色 |
 | --- | --- | --- | --- | --- |
-| auto_mule | `terran_mule.py` | 轨道 50 能量扔矿骡，挑缺农民、剩矿多的基地的富矿；露过隐形或 5:30 以后留一次扫描（偏差 178） | `!mule` | `AI-mule`，[255, 190, 90] |
-| auto_scan | `terran_scan.py` | 被看不见的隐形、钻地敌人打，或看得见的东西解释不了的伤害，就扫（偏差 179） | `!scan` | `AI-scan`，[120, 200, 255] |
-| auto_stim | `terran_stim.py` | 3 个以上陆战队、掠夺者交战时同一步打针，打不过不打（偏差 180） | `!stim` | `AI-stim`，[255, 80, 80] |
-| auto_deploy（共用） | `copilot/micro/behaviors/auto_deploy.py` | 坦克、寡妇雷、解放者停下就架起、埋下、放圈；你 A 远了先收起再走，到了按兵种的位置再放；路上敌人进射程就地放（偏差 183，下一节） | `!deploy`（`!siege`、`!tank` 同） | `AI-deploy`，[200, 160, 255] |
+| auto_mule | `terran_mule.py` | 轨道 50 能量扔矿骡，挑缺农民、剩矿多的基地的富矿；露过隐形或 5:30 以后留一次扫描（偏差 180） | `!mule` | `AI-mule`，[255, 190, 90] |
+| auto_scan | `terran_scan.py` | 被看不见的隐形、钻地敌人打，或看得见的东西解释不了的伤害，就扫（偏差 181） | `!scan` | `AI-scan`，[120, 200, 255] |
+| auto_stim | `terran_stim.py` | 3 个以上陆战队、掠夺者交战时同一步打针，打不过不打（偏差 182） | `!stim` | `AI-stim`，[255, 80, 80] |
+| auto_deploy（共用） | `copilot/micro/behaviors/auto_deploy.py` | 坦克、寡妇雷、解放者停下就架起、埋下、放圈；你 A 远了先收起再走，到了按兵种的位置再放；路上敌人进射程就地放（偏差 185，下一节） | `!deploy`（`!siege`、`!tank` 同） | `AI-deploy`，[200, 160, 255] |
 
-第一批的 auto_siege（偏差 181）合进了 auto_deploy，不再有两份。
+第一批的 auto_siege（偏差 183）合进了 auto_deploy，不再有两份。
 
-## 自动收放 auto_deploy（偏差 183）
+## 自动收放 auto_deploy（偏差 185）
 
 Steven 2026-11-26 的原话：
 

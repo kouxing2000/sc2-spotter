@@ -40,7 +40,7 @@ def test_all_behaviors_are_built(race: str) -> None:
     emergency = [b.priority for b in built.values() if getattr(b, "emergency", False)]
     others = [b.priority for b in built.values() if not getattr(b, "emergency", False)]
     assert emergency and min(emergency) > max(others)
-    # micro_only: no macro, but the shared auto_deploy (micro with a mode, deviation 183)
+    # micro_only: no macro, but the shared auto_deploy (micro with a mode, deviation 185)
     assert build_behaviors(race_cfg, None).keys() == IMPLEMENTED | {"auto_deploy"}
 
 

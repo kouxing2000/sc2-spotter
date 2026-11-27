@@ -1,5 +1,5 @@
 """auto_stim: marines and marauders stim together as a fight starts (Steven, 2026-11-26, the
-first Terran batch; deviation 180).
+first Terran batch; deviation 182).
 
 Mode off / remind / auto, default auto; `!stim off|remind|auto`. Every step:
 
@@ -19,7 +19,7 @@ Mode off / remind / auto, default auto; `!stim off|remind|auto`. Every step:
             group's enemies is losing: nobody stims, the stim is kept for the retreat
             (`hold_when_losing`)
 
-The lease is a cast (LeaseRequest.cast, deviation 180): one EFFECT_STIM_MARINE /
+The lease is a cast (LeaseRequest.cast, deviation 182): one EFFECT_STIM_MARINE /
 EFFECT_STIM_MARAUDER, done the next step, restore "keep" (a stim does not change the order). It
 is in no lease cap (a group of 20 stims at once), leaves no cooldown, and a lease below priority
 47 (kite 45, auto_join 40) is put aside and given back after it: a kited marine goes on being
@@ -84,7 +84,7 @@ class AutoStimConfig(MacroBehaviorConfig):
 
 class AutoStim(MacroBase):
     id = "auto_stim"
-    cast = True  # one-step casts in no lease cap (deviation 180)
+    cast_lease = True  # one-step casts in no lease cap (deviation 182)
 
     def __init__(self, cfg: AutoStimConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)

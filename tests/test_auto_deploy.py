@@ -1,4 +1,4 @@
-"""auto_deploy (copilot/micro/behaviors/auto_deploy.py, deviation 183): units of its table deploy
+"""auto_deploy (copilot/micro/behaviors/auto_deploy.py, deviation 185): units of its table deploy
 when they stop, undeploy for your far order and carry it out, deploy on the way as enemies come,
 and deploy again where they get to, each kind at its place. No SC2: snapshots by hand, the
 pipeline through tests/fakes.Game."""

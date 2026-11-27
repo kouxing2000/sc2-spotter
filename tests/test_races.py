@@ -146,7 +146,7 @@ def test_micro_only_runs_any_race(race: str) -> None:
     for _ in range(5):
         game.tick()
     assert game.copilot.race is None and game.speaker.lines == []
-    # only auto_deploy, micro with a mode (deviation 183); none for random (no RaceProfile)
+    # only auto_deploy, micro with a mode (deviation 185); none for random (no RaceProfile)
     macro = {b.id for b in game.copilot.behaviors.values() if isinstance(b, MacroBase)}
     assert macro == (set() if race == "random" else {"auto_deploy"})
     assert set(game.copilot.switches.modes()) == {(m, "auto") for m in macro}

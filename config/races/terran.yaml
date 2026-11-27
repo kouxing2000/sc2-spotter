@@ -89,7 +89,7 @@ lease: { macro_max_concurrent: 4 }
 # remind | auto, `!mule` / `!scan` / `!stim` / `!siege` in game. Numbers the game data does not
 # give are marked unverified. copilot/races/terran_*.py has the rules.
 
-# MULE (deviation 178). An orbital with 50 energy calls one down on the richest field of the
+# MULE (deviation 180). An orbital with 50 energy calls one down on the richest field of the
 # base that needs workers most; once cloak may come it keeps one scan.
 auto_mule:
   mode: auto
@@ -107,7 +107,7 @@ auto_mule:
   cloak_types: [DARKTEMPLAR, BANSHEE, LURKERMP, LURKERMPBURROWED, LURKERMPEGG, WIDOWMINE, WIDOWMINEBURROWED, GHOST, OBSERVER, OBSERVERSIEGEMODE]
   min_field_minerals: 400    # never on a field this low (a MULE mines about 225, unverified)
 
-# Scanner sweep against cloak and unseen fire (deviation 179). With unseen_fire: once the scan
+# Scanner sweep against cloak and unseen fire (deviation 181). With unseen_fire: once the scan
 # shows the shooter, its hits are explained and the army can fight it.
 auto_scan:
   mode: auto
@@ -132,7 +132,7 @@ auto_scan:
   scan_lasts_s: 12.3         # and this long: no second scan there meanwhile (unverified)
   min_gap_s: 4.0             # between two scans anywhere
 
-# Stimpack (deviation 180). A group of marines and marauders in a fight stims together; not
+# Stimpack (deviation 182). A group of marines and marauders in a fight stims together; not
 # when auto_join's weighing says the fight is lost (the stim is kept for the retreat).
 auto_stim:
   mode: auto
@@ -154,7 +154,7 @@ auto_stim:
   hold_when_losing: true
 
 # Siege tanks and widow mines: the shared auto_deploy (config/default.yaml `macro.auto_deploy`,
-# its `units` table; deviation 183) took over auto_siege (deviation 181): tanks siege once they
+# its `units` table; deviation 185) took over auto_siege (deviation 183): tanks siege once they
 # stop or as enemies come, unsiege for your order and siege again where they get to.
 # A Terran-only change goes in `macro: { auto_deploy: ... }` here.
 

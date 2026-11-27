@@ -1,5 +1,5 @@
 """terran_stim: marines attack-moved into roaches stim together as the fight starts, and not in
-a fight they cannot win (auto_stim, deviation 180). Plays Terran on Simple64, unattended,
+a fight they cannot win (auto_stim, deviation 182). Plays Terran on Simple64, unattended,
 without realtime; about a minute of wall time.
 
 Setup (debug): every upgrade (debug_upgrade: Stimpack, also combat shields and +3, the same in

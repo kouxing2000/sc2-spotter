@@ -1,5 +1,5 @@
 """auto_scan: an orbital command scans where something we cannot see or detect is hurting us
-(Steven, 2026-11-26, the first Terran batch; deviation 179).
+(Steven, 2026-11-26, the first Terran batch; deviation 181).
 
 Mode off / remind / auto, default auto; `!scan off|remind|auto`.
 

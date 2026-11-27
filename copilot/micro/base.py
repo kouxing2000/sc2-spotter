@@ -40,7 +40,9 @@ class BehaviorBase:
     macro: bool = False  # auto-macro behaviors: own lease cap, off/remind/auto mode
     structures: bool = False  # leases buildings (auto_worker), not units
     in_army_share: bool = True  # its leases count in rule 5's army share (kite: army_share)
-    cast: bool = False  # one-step casts that keep the unit's order (LeaseRequest.cast)
+    # one-step casts that keep the unit's order (LeaseRequest.cast; Terran's stim, auto_deploy).
+    # Not `cast`: Zerg's casts count their casts in `self.cast` (zerg_casts.py)
+    cast_lease: bool = False
 
     def __init__(self, cfg: BehaviorConfig) -> None:
         self.cfg = cfg
@@ -73,5 +75,5 @@ class BehaviorBase:
             macro=self.macro,
             structure=self.structures,
             share=self.in_army_share,
-            cast=self.cast,
+            cast=self.cast_lease,
         )

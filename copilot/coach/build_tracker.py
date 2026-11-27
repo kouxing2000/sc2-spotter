@@ -6,7 +6,8 @@ and the words to say (`say`, Mandarin). `label` is the ASCII text for the screen
 name when left out. An optional `army:` maps unit names to their share of the army (Steven, G3
 game: "it didn't tell me which army I should build"): an idle production building is told to
 make the unit furthest below its share. Optional `armies:` holds other named mixes (bio, mech)
-to switch to in game (`!army mech`).
+to switch to in game (`!army mech`). Optional `plan:` says what the army is for, phase by phase:
+defend, harass or attack, when, and how to split it (copilot/coach/plan.py, deviation 178).
 
 Choosing builds (Steven, 2026-11-22: "how to select different 战术"): `key` is the short
 name typed in `--build` and `!build` (ASCII, the file name by default), `vs` the opponent
@@ -35,12 +36,13 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.coach.facts import GameFacts
+from copilot.coach.plan import Phase, parse_plan
 from copilot.config import REPO_ROOT, safe_load
 from copilot.snapshot import Snapshot
 
 RACES = ("terran", "protoss", "zerg")
 OPPONENTS = (*RACES, "random")
-TOP_KEYS = {"name", "key", "race", "vs", "description", "steps", "army", "armies"}
+TOP_KEYS = {"name", "key", "race", "vs", "description", "steps", "army", "armies", "plan"}
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,8 @@ class BuildOrder:
     description: str = ""  # ASCII, for `copilot builds`
     armies: tuple[tuple[str, tuple[tuple[str, float], ...]], ...] = ()  # other named mixes
     path: str = ""
+    # what the army is for, phase by phase (copilot/coach/plan.py, deviation 178)
+    plan: tuple[Phase, ...] = ()
 
     def army_mix(self, name: str) -> tuple[tuple[str, float], ...] | None:
         return next((mix for key, mix in self.armies if key == name), None)
@@ -163,6 +167,7 @@ def load_build(path: str | Path) -> BuildOrder:
     if not vs or any(v not in OPPONENTS for v in vs):
         raise ValueError(f"{file}: vs must list races from {OPPONENTS}, got {vs_raw!r}")
     description = _ascii(str(data.get("description", "")), f"{file}: description")
+    plan = parse_plan(data.get("plan"), str(file))
     return BuildOrder(
         str(data.get("name", file.stem)),
         race,
@@ -173,6 +178,7 @@ def load_build(path: str | Path) -> BuildOrder:
         description=description,
         armies=armies,
         path=str(file),
+        plan=plan,
     )
 
 

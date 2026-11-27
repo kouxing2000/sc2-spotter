@@ -50,7 +50,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         # auto_cancel is shared: every race (deviation 150)
         if not any(b.id == AutoCancel.id for b in macro):
             macro.append(AutoCancel(cfg.macro.auto_cancel, race))
-        # auto_deploy is shared: every race (deviation 183)
+        # auto_deploy is shared: every race (deviation 185)
         if not any(b.id == AutoDeploy.id for b in macro):
             macro.append(AutoDeploy(cfg.macro.auto_deploy, race))
         not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
@@ -85,7 +85,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
 
 
 def _deploy_alone(cfg: Config) -> list[Behavior]:
-    """micro_only: auto_deploy runs too (it is micro, with a mode: deviation 183), for the race
+    """micro_only: auto_deploy runs too (it is micro, with a mode: deviation 185), for the race
     played when it has a RaceProfile (random has none until SC2 picks)."""
     from copilot.races import RaceNotSupported, get_race
 

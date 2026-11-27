@@ -33,7 +33,7 @@ DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
 CLOAKED_HIDDEN = 1
 # Buffs whose start costs the unit its own life (a stim: 10 for a marine, 20 for a marauder).
 # The life lost in the step one appears is not a hit: unseen_fire pulled freshly stimmed
-# marines out of the fight as unseen fire (scenario terran_stim, 2026-11-26; deviation 182)
+# marines out of the fight as unseen fire (scenario terran_stim, 2026-11-26; deviation 184)
 SELF_DAMAGE_BUFFS = frozenset({"STIMPACK", "STIMPACKMARAUDER"})
 
 
