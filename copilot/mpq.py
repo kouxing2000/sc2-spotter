@@ -1,4 +1,6 @@
-"""Writing an MPQ archive (a .SC2Map), for maps made in code (copilot/team_maps.py).
+"""Writing an MPQ archive (a .SC2Map), for maps made in code (copilot/team_maps.py), and reading
+one: mpyq parses the header and the tables, read_file reads the files (mpyq's own reading takes a
+full sector stored as it is for a compressed one; 2026-11-27).
 
 mpyq (burnysc2's dependency) reads MPQs but cannot write them, so this writes the oldest and
 simplest form, format 1 (a 32-byte header), which every MPQ reader takes:
@@ -18,10 +20,12 @@ Names use backslashes, as inside SC2 maps (enUS.SC2Data\\LocalizedData\\GameStri
 
 from __future__ import annotations
 
+import bz2
 import struct
 import zlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 MAGIC = b"MPQ\x1a"
 HEADER_SIZE = 32
@@ -75,8 +79,20 @@ def encrypt(data: bytes, key: int) -> bytes:
     return bytes(out)
 
 
-def pack(files: Mapping[str, bytes]) -> bytes:
-    """The archive's bytes: `files` (name -> contents, in this order) and a (listfile)."""
+Store = Callable[[bytes], tuple[bytes, int]]  # a file's contents -> stored bytes, block flags
+
+
+def single_unit(data: bytes) -> tuple[bytes, int]:
+    """Whole, zlib-compressed when that is smaller (how this writes every file)."""
+    packed = bytes([ZLIB]) + zlib.compress(data, 9)
+    if len(packed) < len(data):
+        return packed, FILE_EXISTS | FILE_SINGLE_UNIT | FILE_COMPRESS
+    return data, FILE_EXISTS | FILE_SINGLE_UNIT
+
+
+def pack(files: Mapping[str, bytes], store: Store = single_unit) -> bytes:
+    """The archive's bytes: `files` (name -> contents, in this order) and a (listfile).
+    `store`: how each file is stored (tests write sectors, as the map editor does)."""
     names = [n for n in files if n != LISTFILE]
     contents = [files[n] for n in names]
     names.append(LISTFILE)
@@ -84,11 +100,7 @@ def pack(files: Mapping[str, bytes]) -> bytes:
     body = bytearray()
     blocks = []
     for data in contents:
-        packed = bytes([ZLIB]) + zlib.compress(data, 9)
-        if len(packed) < len(data):
-            stored, flags = packed, FILE_EXISTS | FILE_SINGLE_UNIT | FILE_COMPRESS
-        else:
-            stored, flags = data, FILE_EXISTS | FILE_SINGLE_UNIT
+        stored, flags = store(data)
         blocks.append((HEADER_SIZE + len(body), len(stored), len(data), flags))
         body += stored
     size = 16
@@ -134,21 +146,88 @@ def write(path: Path, files: Mapping[str, bytes]) -> None:
 
 
 def read_all(path: Path) -> dict[str, bytes]:
-    """Every file an archive lists ((listfile)), in its order, read with mpyq; the (listfile)
-    and (attributes) themselves are left out (a new archive writes its own list)."""
+    """Every file an archive lists ((listfile)), in its order; the (listfile) and (attributes)
+    themselves are left out (a new archive writes its own list). mpyq parses the header and
+    the tables; the files are read here (read_file). Raises ValueError, naming the file, for
+    one this cannot read (copilot maps says it, no crash)."""
     import mpyq
 
-    archive = mpyq.MPQArchive(str(path))
+    try:
+        archive = mpyq.MPQArchive(str(path), listfile=False)
+    except Exception as e:  # not an MPQ, a damaged one: mpyq's own errors
+        raise ValueError(f"{path.name}: not an archive this reads ({e})") from e
+    listed = read_file(archive, LISTFILE, path.name).decode("utf-8")
     out: dict[str, bytes] = {}
-    for raw in archive.files or []:
-        name = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
-        if name in (LISTFILE, "(attributes)"):
-            continue
-        data = archive.read_file(name)
-        if data is None:  # mpyq gives None for a missing file and for an empty one
-            entry = archive.get_hash_table_entry(name)
-            if entry is None or archive.block_table[entry.block_table_index].size != 0:
-                raise ValueError(f"{path.name}: {name} is listed but cannot be read")
-            data = b""
-        out[name] = data
+    for name in listed.splitlines():
+        if name and name not in (LISTFILE, "(attributes)"):
+            out[name] = read_file(archive, name, path.name)
     return out
+
+
+FILE_IMPLODE = 0x00000100  # PKWARE's implode, the oldest compression (not in SC2 maps seen)
+FILE_ENCRYPTED = 0x00010000
+FILE_SECTOR_CRC = 0x04000000  # a checksum per sector after the sectors (not checked here)
+BZIP2 = 0x10
+# The compression byte's names (StormLib's; masks combine: 0x22 is zlib after sparse)
+COMPRESSIONS = {
+    0x01: "Huffman",
+    ZLIB: "zlib",
+    0x08: "PKWARE implode",
+    BZIP2: "bzip2",
+    0x12: "LZMA",
+    0x20: "sparse",
+    0x40: "ADPCM mono",
+    0x80: "ADPCM stereo",
+}
+
+
+def read_file(archive: Any, name: str, where: str) -> bytes:
+    """One file of an mpyq MPQArchive, by the format's rule: a file of several sectors keeps a
+    table of where each starts, and a sector is compressed only when it is stored shorter than
+    it is (its own length, a whole sector but the last). mpyq compares with what is left of the
+    whole file instead, so it "decompresses" a full sector stored as it is: the JPG screenshots
+    of the 2026 ladder's 2v2 maps (Yellowjacket, FieldsofDeathCE, UndercurrentLE: "Unsupported
+    compression type", 2026-11-27). Compressed: zlib or bzip2; anything else is named."""
+    entry = archive.get_hash_table_entry(name)
+    if entry is None:
+        raise ValueError(f"{where}: {name} is listed but not in the archive")
+    block = archive.block_table[entry.block_table_index]
+    if not block.flags & FILE_EXISTS:
+        raise ValueError(f"{where}: {name} is listed but deleted")
+    if block.size == 0:
+        return b""
+    for flag, what in ((FILE_ENCRYPTED, "encrypted"), (FILE_IMPLODE, "PKWARE-imploded")):
+        if block.flags & flag:
+            raise ValueError(f"{where}: {name} is {what}, which this does not read")
+    archive.file.seek(block.offset + archive.header["offset"])
+    data: bytes = archive.file.read(block.archived_size)
+    if not block.flags & FILE_COMPRESS:  # stored as it is, sectors or not
+        return data[: block.size]
+    if block.flags & FILE_SINGLE_UNIT:
+        return _unpack(data, f"{name}", where) if len(data) < block.size else data
+    sector = 512 << archive.header["sector_size_shift"]
+    count = -(-block.size // sector)
+    table = count + 1 + (1 if block.flags & FILE_SECTOR_CRC else 0)
+    starts = struct.unpack(f"<{table}I", data[: 4 * table])
+    out = bytearray()
+    for i in range(count):
+        part = data[starts[i] : starts[i + 1]]
+        whole = min(sector, block.size - i * sector)
+        out += _unpack(part, f"{name} sector {i}", where) if len(part) < whole else part
+    if len(out) != block.size:
+        raise ValueError(f"{where}: {name} reads as {len(out)} bytes, not {block.size}")
+    return bytes(out)
+
+
+def _unpack(data: bytes, what: str, where: str) -> bytes:
+    """A compressed sector (or file): its compression byte, then the stream."""
+    kind = data[0] if data else -1
+    if kind == ZLIB:
+        return zlib.decompress(data[1:])
+    if kind == BZIP2:
+        return bz2.decompress(data[1:])
+    bits = [n for k, n in COMPRESSIONS.items() if k != 0x12 and kind > 0 and kind & k == k]
+    named = COMPRESSIONS.get(kind) or " + ".join(bits) or "unknown"
+    raise ValueError(
+        f"{where}: {what} is compressed with {kind:#04x} ({named}); this reads zlib and bzip2"
+    )

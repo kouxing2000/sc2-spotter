@@ -8635,3 +8635,43 @@ Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛�
 - 改了两个原来的测试：它们写的是“1v1 时列出全部 build”，现在只列针对对手的。
 - ruff、mypy（213 个文件）通过；pytest 全量 2010 个通过（新加 18 个），58.64 秒，旁边有一局游戏。
 - 没开游戏；窗口没请 Steven 看。`docs/manual-test.md` 开局窗口那一节加了怎么看。
+
+## make-team 做不出的 3 张 2v2 图：mpyq 读错了没压缩的扇区（2026-11-27，开局窗口会话）
+
+主会话转来的：Steven 下载的 2026 天梯 2v2 图里，`Yellowjacket`、`FieldsofDeathCE`、`UndercurrentLE` 三张 `copilot maps make-team ... 2v2` 崩了，mpyq 报 `RuntimeError: Unsupported compression type.`。
+
+**原因**：不是没见过的压缩方式，是 mpyq 的判断错了。
+- 出错的 12 个文件都是地图里的 JPG 截图（每张图 4 张，每张 33–53 万字节）。
+- 编辑器把文件分成 16 KB 的扇区，一个扇区压缩后变小才压缩，不变小就原样存。JPG 压不小，所以大部分扇区原样存。
+- 格式的规矩（StormLib 也这样读）：扇区存的长度比它本来的长度（一个整扇区，最后一个是剩下的）短，才是压缩过的。
+- mpyq 拿存的长度跟“整个文件还剩多少”比，所以把原样存的整扇区当成压缩过的，读第一个字节当压缩方式，就报 Unsupported。报出来的“压缩方式”其实是图片的字节。
+- 另外 mpyq 对没压缩、分扇区的文件也照样读扇区表（这种文件没有扇区表），文件长度正好是整数个扇区时扇区数也会多算一个。这些图里没遇到，新读法一并按格式来。
+
+**改的**（`copilot/mpq.py`）
+- 新的 `read_file`：表头和哈希表、块表照旧用 mpyq 解析，文件内容自己按格式读。
+  - 一个文件整块存的、分扇区的、带每扇区校验的都能读。
+  - 压缩方式读 zlib（0x02）和 bzip2（0x10）。
+- 读不了的不崩：报 `ValueError`，写明哪张图、哪个文件、哪个扇区、什么压缩，例如 `Odd.SC2Map: MapScript.galaxy sector 0 is compressed with 0x12 (LZMA); this reads zlib and bzip2`。
+  - 加密的、PKWARE implode 的、组合的（`0x22 (zlib + sparse)`），以及根本不是 MPQ 的文件，也一样报。
+  - `copilot maps make-team` 本来就接 ValueError：打印 `could not make it: …`，退出码 2，不留半张图。
+- `read_all` 的 (listfile) 也用新读法读，不再用 mpyq 的。
+- `pack()` 多了一个参数，可以换存法（默认照旧整块 zlib），测试用它写编辑器那种分扇区的档案。
+- 选这个办法，没选“原样搬压缩块”：后者要让写的一方也会写分扇区、带校验的块，更复杂；而且 make-team 写完会读回来比一遍，还是要能读。
+- `copilot/map_preview.py` 还用 mpyq 读小地图（Minimap.tga 等，没遇到问题，读不了时它本来就不显示预览），没动。
+
+**核对**
+- 机器上装的 55 张图，mpyq 能读的 2223 个文件，新读法读出来的字节一样；mpyq 读不了的 36 个文件（这 3 张和 3v3、4v4 图里的截图），新读法都读出来了，JPG 头尾都对。
+- 3 张图都做出来了：`Maps\Teams\Yellowjacket_2v2.SC2Map`、`FieldsofDeathCE_2v2`、`UndercurrentLE_2v2`。
+- 各跑一局 `copilot autotest --fast --mode 2v2 --map <名字>_2v2`，都 PASS：
+  - Yellowjacket 157 秒；
+  - FieldsofDeathCE 137 秒；
+  - UndercurrentLE 132 秒。
+  - 三局都在 300 游戏秒时 Defeat（fast 的时限），refused 0、missing 0。
+  - 记录在这个副本的 `runs\autotest\20261127-103052`、`-103329`、`-103546`。
+
+**测试**（`tests/test_team_maps.py`，小的假档案，不用真图）
+- 原样存的整扇区、压缩过的扇区、最后一个短扇区、正好整数个扇区，都读回原样；同一个档案 mpyq 读截图报 Unsupported（说明原因）。
+- bzip2 扇区能读。
+- 读不了的 5 种（0x08、0x12、0x22、加密、implode）都报错，写明图名和文件；不是 MPQ 的文件也报。
+- `copilot maps make-team` 对编辑器那种图：做出来，截图原样；有读不了的文件时退出码 2、写明原因、不留文件。
+- ruff、mypy（213 个文件）通过；pytest 全量 2018 个通过（新加 8 个），65.55 秒，当时机器上有两个 SC2 进程。
