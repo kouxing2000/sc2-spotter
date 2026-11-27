@@ -37,6 +37,7 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_gas import AutoGas
 from copilot.macro.auto_repair import AutoRepair
 from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import Hold, MacroBase, NextStep
 from copilot.micro.base import Behavior
 from copilot.micro.behaviors.auto_join import AutoJoin
@@ -221,11 +222,13 @@ class Copilot:
             supply.build_time = lambda: self.coach.facts.times.get(item)  # deviation 170
             self.coach.supply_ahead = supply.ahead  # remind mode's supply_soon (deviation 171)
             self.coach.supply_opening = supply.opening
-        # Zerg's auto_worker leaves the build's next step its minerals for a while (Z39)
+        # every race's auto_worker: the build's next step keeps its minerals for a while, a
+        # townhall being built counts by its build time (deviation 183; Zerg's Z37, Z39 first)
         worker = self.behaviors.get("auto_worker")
-        if worker is not None and hasattr(worker, "build_step") and hasattr(worker, "assist_mode"):
+        if isinstance(worker, AutoWorker):
             worker.build_step = self._build_step
             worker.assist_mode = self.switches.mode  # a step another assist makes itself
+            worker.build_time = lambda name: self.coach.facts.times.get(name)
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()

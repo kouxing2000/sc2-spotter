@@ -290,7 +290,7 @@ def test_the_builds_next_step_keeps_its_minerals() -> None:
     assert step_game(at(10, 275, item="HATCHERY")) == []  # a hatchery's 275: none
     assert step_game(at(10, 275, 21.0)) == [10, 11, 12]  # due 21 s: you are not doing it
     assert step_game(at(None, 275, time_s=600.0)) == [10, 11, 12]  # by time, not due yet
-    off = {"races": {"zerg": {"larva": {"build_yield_s": 0.0}}}}
+    off = {"macro": {"auto_worker": {"build_yield_s": 0.0}}}  # every race's (deviation 183)
     assert step_game(at(10, 275), changes=off) == [10, 11, 12]
 
 
@@ -555,19 +555,20 @@ def test_a_hatchery_being_built_counts_in_the_drone_target() -> None:
     worker = game.copilot.behaviors["auto_worker"]
     assert worker.target(snap) == 16 + 16
     assert morphs(sent, DRONE) == [10, 11, 12]
-    off = natural_building(0.1, {"races": {"zerg": {"larva": {"count_building": False}}}})
+    off = natural_building(0.1, {"macro": {"auto_worker": {"count_building": False}}})
     snap, sent = off.tick()
     assert off.copilot.behaviors["auto_worker"].target(snap) == 16  # finished ones only
     assert morphs(sent, DRONE) == []
 
 
 def test_a_hatchery_done_after_the_look_ahead_does_not_count_yet() -> None:
-    """The build time is the game data's (Larva.read_game_data); here 300 s, so at half done
-    150 s are left (> 120 s): not yet; at 0.7 done, 90 s: it counts."""
+    """The build time is the game data's (the shared auto_worker's `build_time`, the coach's
+    GameFacts); here 300 s, so at half done 150 s are left (> 120 s): not yet; at 0.7 done,
+    90 s: it counts."""
     for progress, target in ((0.5, 16), (0.7, 32)):
         game = natural_building(progress)
         worker = game.copilot.behaviors["auto_worker"]
-        worker.larva.hatch_build_s = 300.0
+        worker.build_time = lambda name: 300.0 if name == "HATCHERY" else None
         snap, _ = game.tick()
         assert worker.target(snap) == target, progress
 

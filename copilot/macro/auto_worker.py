@@ -16,20 +16,41 @@ within `min_human_quiet_ms` is left alone (rule 4), e.g. one he just cancelled.
 remind mode: auto_worker says nothing itself; the coach's worker_idle speaks whenever
 auto_worker is not on auto (as with auto_supply and supply_soon).
 The townhalls that train the worker and the gas buildings are the race's
-(`worker_trainers`, `gas_buildings`); a race without such townhalls (Zerg: larva) writes its
-own auto_worker.
+(`worker_trainers`, `gas_buildings`); a race without such townhalls (Zerg: larva) subclasses
+this one (copilot/races/zerg_macro.LarvaDrones) and keeps the rules below.
+
+Every race (Steven, 2026-11-26: "我们很多逻辑不是只在同一个种族上起作用"; Zerg's Z37 and Z39,
+made shared; deviation 183):
+  building   a townhall being built counts in the target once it is done within
+             idle_worker.lookahead_s (120 s): 2 workers a mineral field it will have
+             (`BaseMinerals.future_ideal`, as idle_worker sends workers to it). Its build time
+             is the game data's (`build_time`, the coach's GameFacts); unknown: done.
+             `count_building` false: finished townhalls only
+  next step  the build's current step (copilot.pipeline `_build_step`, NextStep): workers up
+             to its supply as before; from there (a step by time: at its time) its minerals are
+             yours, a worker only from the minerals above them; while they come in, and
+             `build_react_s` (6 s) once they are there (you start it); never more than
+             `build_yield_s` (20 s) after it is due (you are not following the build); not a
+             step waiting for its gas; not one another assist makes itself (`copilot_makes`:
+             Zerg's queen while auto_queens is on auto). `build_yield_s` 0: never
 """
 
 from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from typing import Any
 
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import AutoWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.macro.base import MacroBase, NextStep
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
+
+LOOPS_PER_S = 22.4
 
 
 def train_ability(townhall: str, worker: str) -> int | None:
@@ -53,6 +74,15 @@ class AutoWorker(MacroBase):
             if (a := train_ability(t, race.worker)) is not None
         }
         self._train_ids = set(self.trains.values())
+        # wired by copilot.pipeline: the build's current step, the assists' modes, build times
+        self.build_step: Callable[[], NextStep | None] | None = None
+        self.assist_mode: Callable[[str], str] | None = None
+        self.build_time: Callable[[str], float | None] | None = None
+        self.react_loops = seconds_to_loops(cfg.build_react_s)
+        self._affordable: dict[tuple[str, int | None, float | None], int] = {}  # step -> loop
+        self.yielded_s = 0.0  # a worker waited for the build's step this long (the summary)
+        self._yield_at: int | None = None
+        self.trained = 0  # workers this behavior ordered (the summary)
 
     def halls(self, snap: Snapshot) -> list[UnitView]:
         return [
@@ -66,26 +96,106 @@ class AutoWorker(MacroBase):
         return hall.assigned_harvesters < self.bases.need(snap, hall)
 
     def target(self, snap: Snapshot) -> int:
-        """The townhalls' and refineries' ideal_harvesters (0 once mined out), a drying base
-        counted at its need (one worker per idle_worker.minerals_per_worker minerals left,
-        copilot/macro/bases.py: Steven, 2026-11-24, "不用补过多的农民"). per_base / per_gas
-        only when the game gives none of that: SC2's ideal is 0 everywhere and no mineral
-        field is known (tests). A mined-out base counts 0, its need 0 too (deviation 160)."""
-        c, gas = self.worker_cfg, self.gas_buildings
+        """The finished townhalls' and gas buildings' ideal_harvesters (0 once mined out), a
+        drying base counted at its need idle_worker.lookahead_s from now (one worker per
+        idle_worker.minerals_per_worker minerals left then, copilot/macro/bases.py; Steven,
+        2026-11-24: "不用补过多的农民"; deviations 98, 162), a gas building at auto_gas's plan
+        (`gas_count`, deviation 163), and a townhall being built that is done within the
+        look-ahead (module docstring, Z37). per_base / per_gas only when the game gives none
+        of that: SC2's ideal is 0 everywhere and no mineral field is known (tests). A
+        mined-out base counts 0, its need 0 too (deviation 160). At most max_workers."""
+        c, gas, halls = self.worker_cfg, self.gas_buildings, self.race.townhalls
         need = reported = 0
         for u in snap.own.values():
             if u.build_progress < 1.0:
                 continue
-            if u.type_name in self.trains:
+            if u.type_name in halls:
                 need += self.bases.need_ahead(snap, u)  # what the drying bases will not free
                 reported += u.ideal_harvesters
             elif u.type_name in gas:
                 need += self.gas_count(u, snap)  # auto_gas's plan: fewer when gas is plenty
                 reported += u.ideal_harvesters
         if reported > 0 or snap.mineral_fields:
+            need += sum(self.bases.future_ideal(snap, h) for h in self.building(snap))
             return min(c.max_workers, need)
-        gases = sum(1 for u in snap.own.values() if u.type_name in gas and u.build_progress >= 1.0)
-        return min(c.max_workers, c.per_base * len(self.halls(snap)) + c.per_gas * gases)
+        done = [u for u in snap.own.values() if u.build_progress >= 1.0 and not u.is_flying]
+        bases = sum(1 for u in done if u.type_name in halls)
+        gases = sum(1 for u in done if u.type_name in gas)
+        return min(c.max_workers, c.per_base * bases + c.per_gas * gases)
+
+    # ------------------------------------------------------------ every race (Z37, Z39)
+
+    def remaining_s(self, hall: UnitView) -> float:
+        """Seconds until a townhall being built is done (0 once finished, or without its
+        build time)."""
+        seconds = self.build_time(hall.type_name) if self.build_time is not None else None
+        return max(0.0, (seconds or 0.0) * (1.0 - hall.build_progress))
+
+    def building(self, snap: Snapshot) -> list[UnitView]:
+        """Townhalls being built that are done within idle_worker.lookahead_s (Z37)."""
+        ahead = self.bases.lookahead_s
+        if not self.worker_cfg.count_building or ahead <= 0:
+            return []
+        return [
+            u
+            for u in snap.own.values()
+            if u.type_name in self.race.townhalls
+            and u.is_structure
+            and u.build_progress < 1.0
+            and snap.alive(u.tag)
+            and self.remaining_s(u) <= ahead
+        ]
+
+    def next_step(self) -> NextStep | None:
+        return self.build_step() if self.build_step is not None else None
+
+    def copilot_makes(self, item: str) -> bool:
+        """A step another assist makes itself, with money it holds on its own: no second
+        hold for it here. None for the shared races (the coach skips the supply steps while
+        auto_supply is on auto); Zerg: a queen while auto_queens is on auto."""
+        return False
+
+    def step_hold(self, snap: Snapshot) -> tuple[int, int] | None:
+        """Z39: (workers before the build's current step is due, its minerals) while that
+        step keeps its money: a step by supply is due once the supply gets there (the workers
+        before it are free), a step by time at its time; for build_yield_s after it is due (you
+        may not follow the build), and only once its gas is there (before that you cannot
+        start it: the workers would only wait); once its minerals are there, for
+        build_react_s more (you start it, or the workers go on). None without a build step,
+        with a free step, or build_yield_s 0."""
+        yield_s = self.worker_cfg.build_yield_s
+        step = self.next_step() if yield_s > 0 else None
+        if step is None or step.minerals <= 0 or step.due_for_s > yield_s:
+            return None
+        if step.vespene > snap.vespene or self.copilot_makes(step.item):
+            return None
+        if snap.minerals >= step.minerals:  # its money is there: build_react_s to start it
+            since = self._affordable.setdefault((step.item, step.supply, step.time_s), snap.loop)
+            if snap.loop - since > self.react_loops:
+                return None
+        if step.supply is not None:
+            return max(0, math.floor(step.supply - snap.supply_used + 1e-9)), step.minerals
+        if snap.time < (step.time_s or 0.0):
+            return None
+        return 0, step.minerals
+
+    def hold_limit(self, snap: Snapshot, limit: int, left: int, cost: int) -> int:
+        """How many of `limit` workers may be ordered now, with the build's step keeping its
+        minerals (`left`: the minerals after the other macro behaviors' holds)."""
+        held = self.step_hold(snap)
+        if held is None:
+            self._note_yield(snap, False)
+            return limit
+        before, keep = held
+        yours = min(limit, before + max(0, left - before * cost - keep) // cost)
+        self._note_yield(snap, yours < limit)
+        return yours
+
+    def _note_yield(self, snap: Snapshot, held_back: bool) -> None:
+        """The summary's seconds a worker waited for the build's step."""
+        if held_back and self._yield_at is not None:
+            self.yielded_s += (snap.loop - self._yield_at) / LOOPS_PER_S
+        self._yield_at = snap.loop if held_back else None
 
     def worker_count(self, snap: Snapshot) -> int:
         """Workers alive plus in production. A worker inside a gas building is not in the
@@ -118,7 +228,8 @@ class AutoWorker(MacroBase):
             for tag, since in self.idle_since.items()
             if snap.loop - since >= self.idle_loops and tag in snap.own
         )
-        count = max(0, min(missing, affordable, int(snap.supply_left)))
+        limit = max(0, min(missing, affordable, int(snap.supply_left), len(ready)))
+        count = self.hold_limit(snap, limit, self.budget.left(snap, self.id)[0], cost)
         requests = [
             self.request(tag, reason=f"{missing} workers short of {self.target(snap)}")
             for _, _, tag in ready[:count]
@@ -130,8 +241,20 @@ class AutoWorker(MacroBase):
         if lease.last_issued is not None:
             return None
         ability = self.trains.get(unit.type_name)
-        return Command(ability) if ability is not None else None
+        if ability is None:
+            return None
+        self.trained += 1
+        return Command(ability)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
         return issued is not None and snap.step > issued.step
+
+    def report(self) -> dict[str, Any]:
+        """The post-game summary's line (copilot.pipeline: behaviors' `report`)."""
+        return {
+            "line": f"workers: {self.trained} trained by the copilot; waited "
+            f"{self.yielded_s:.0f} s for the build's next step",
+            "trained": self.trained,
+            "yielded_s": round(self.yielded_s, 1),
+        }

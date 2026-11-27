@@ -1,0 +1,152 @@
+"""auto_worker's every-race rules (deviation 183; Zerg's Z37 and Z39 first, Steven 2026-11-26:
+"我们很多逻辑不是只在同一个种族上起作用"): a townhall being built counts in the worker target,
+and the build's next step keeps its minerals. Terran's command center and Protoss's nexus here
+(the shared copilot/macro/auto_worker.py); Zerg's larva in tests/test_race_zerg_macro.py (the
+same code: LarvaDrones subclasses it)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from fakes import Game, config, order, unit
+from sc2.ids.ability_id import AbilityId
+
+from copilot.config import deep_merge
+from copilot.macro.auto_worker import AutoWorker
+from copilot.macro.base import NextStep
+from copilot.snapshot import Point, UnitView
+
+HALL: Point = (50.0, 50.0)
+NATURAL: Point = (80.0, 50.0)
+MAIN_FIELDS = {900 + i: (56.0, 46.0 + i) for i in range(8)}
+NATURAL_FIELDS = {950 + i: (86.0, 46.0 + i) for i in range(8)}
+RACES = {
+    # race: (townhall, worker, its train ability, the build's step at 16: a 150 building)
+    "terran": ("COMMANDCENTER", "SCV", AbilityId.COMMANDCENTERTRAIN_SCV.value, "BARRACKS"),
+    "protoss": ("NEXUS", "PROBE", AbilityId.NEXUSTRAIN_PROBE.value, "GATEWAY"),
+}
+GATHER = {
+    "terran": AbilityId.HARVEST_GATHER_SCV.value,
+    "protoss": AbilityId.HARVEST_GATHER_PROBE.value,
+}
+
+
+def game_of(race: str, changes: dict[str, Any] | None = None) -> Game:
+    game = Game(config(deep_merge({"game": {"race": race}}, changes or {})))
+    game.mineral_fields = dict(MAIN_FIELDS)
+    game.mineral_left = {t: 1500 for t in MAIN_FIELDS}
+    return game
+
+
+def hall(race: str, tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
+    values: dict[str, Any] = {"radius": 2.75, "ideal_harvesters": 16, "is_structure": True, **kw}
+    return unit(tag, RACES[race][0], pos=pos, **values)
+
+
+def workers(race: str, n: int, start: int = 100) -> list[UnitView]:
+    mining = (order(GATHER[race], target=900),)
+    return [unit(start + i, RACES[race][1], (54.0, 50.0), orders=mining) for i in range(n)]
+
+
+def trained(race: str, sent: list[tuple[int, Any]]) -> int:
+    return sum(1 for _, c in sent if c.ability_id == RACES[race][2])
+
+
+def behavior(game: Game) -> AutoWorker:
+    worker = game.copilot.behaviors["auto_worker"]
+    assert isinstance(worker, AutoWorker)
+    return worker
+
+
+def ticks(game: Game, n: int) -> list[tuple[int, Any]]:
+    sent: list[tuple[int, Any]] = []
+    for _ in range(n):  # a townhall idle 0.5 s (idle_s) before it trains
+        sent += game.tick()[1]
+    return sent
+
+
+@pytest.mark.parametrize("race", sorted(RACES))
+def test_a_townhall_being_built_counts_in_the_worker_target(race: str) -> None:
+    """Z37 for every race: a full main (16 workers) and a natural being built that is done
+    within idle_worker.lookahead_s (120 s): 2 workers a field it will have, so the main trains
+    while it builds. Its build time is the game data's (`build_time`); unknown: done."""
+
+    def natural_game(progress: float, changes: dict[str, Any] | None = None) -> Game:
+        game = game_of(race, changes)
+        game.mineral_fields = {**MAIN_FIELDS, **NATURAL_FIELDS}
+        game.mineral_left = {t: 1500 for t in (*MAIN_FIELDS, *NATURAL_FIELDS)}
+        natural = hall(race, 2, NATURAL, build_progress=progress, ideal_harvesters=0)
+        game.add(hall(race, assigned_harvesters=16), natural, *workers(race, 16))
+        game.minerals, game.supply = 500, (16, 30)
+        return game
+
+    game = natural_game(0.1)
+    snap, _ = game.tick()
+    assert behavior(game).target(snap) == 16 + 16
+    assert trained(race, ticks(game, 8)) == 1  # the main trains: one at a time
+    off = natural_game(0.1, {"macro": {"auto_worker": {"count_building": False}}})
+    snap, _ = off.tick()
+    assert behavior(off).target(snap) == 16  # finished ones only
+    assert trained(race, ticks(off, 8)) == 0
+    for progress, target in ((0.5, 16), (0.7, 32)):  # a 300 s build: 150 s left, then 90 s
+        slow = natural_game(progress)
+        behavior(slow).build_time = lambda name: 300.0
+        snap, _ = slow.tick()
+        assert behavior(slow).target(snap) == target, progress
+
+
+def step_game(race: str, step: NextStep | None, minerals: int, supply: int = 16) -> Game:
+    """A main with 12 of its 16 workers, the build's current step as the pipeline gives it."""
+    game = game_of(race)
+    game.add(hall(race, assigned_harvesters=12), *workers(race, 12))
+    game.minerals, game.supply = minerals, (supply, 30)
+    behavior(game).build_step = lambda: step
+    return game
+
+
+def at(
+    race: str, supply: int | None, due_for: float = 0.0, time_s: float | None = None
+) -> NextStep:
+    return NextStep(RACES[race][3], supply, time_s, 150, 0, due_for)
+
+
+@pytest.mark.parametrize("race", sorted(RACES))
+def test_the_builds_next_step_keeps_its_minerals(race: str) -> None:
+    """Z39 for every race (the shared auto_worker trained away the 150 the player saved for
+    the 16 barracks / gateway): at the step's supply a worker only from the minerals above its
+    cost; before it, as before; once it is due 20 s (build_yield_s), as before."""
+    assert trained(race, ticks(step_game(race, None, 160), 8)) == 1  # no build: as before
+    assert trained(race, ticks(step_game(race, at(race, 16), 160), 8)) == 0  # 160 - 150 < 50
+    assert trained(race, ticks(step_game(race, at(race, 16), 200), 8)) == 1  # 200 - 150 = 50
+    assert trained(race, ticks(step_game(race, at(race, 18), 160), 8)) == 1  # 2 before it
+    late = at(race, 16, due_for=21.0)  # due 21 s: you are not doing it
+    assert trained(race, ticks(step_game(race, late, 160), 8)) == 1
+    off = Game(config({"game": {"race": race}, "macro": {"auto_worker": {"build_yield_s": 0.0}}}))
+    off.mineral_fields, off.mineral_left = dict(MAIN_FIELDS), {t: 1500 for t in MAIN_FIELDS}
+    off.add(hall(race, assigned_harvesters=12), *workers(race, 12))
+    off.minerals, off.supply = 160, (16, 30)
+    behavior(off).build_step = lambda: at(race, 16)
+    assert trained(race, ticks(off, 8)) == 1  # 0: never kept
+
+
+@pytest.mark.parametrize("race", sorted(RACES))
+def test_you_have_build_react_s_once_the_money_is_there(race: str) -> None:
+    """Z39: the step's money is kept while it comes in; once it is there, build_react_s (6 s)
+    to start it; then the workers go on, and the summary counts the wait."""
+    game = step_game(race, at(race, 16), 150)
+    assert trained(race, ticks(game, 8)) == 0  # 150 there, yours: 6 s from now
+    sent = ticks(game, round(6.5 * 22.4 / 2))
+    assert trained(race, sent) == 1  # you did not start it: one worker
+    worker = behavior(game)
+    assert worker.yielded_s > 5.0 and worker.report()["yielded_s"] == round(worker.yielded_s, 1)
+
+
+def test_the_pipeline_wires_every_races_auto_worker() -> None:
+    """copilot.pipeline gives every race's auto_worker the build's step, the modes and the
+    game data's build times (Zerg's LarvaDrones is one: it subclasses the shared one)."""
+    for race in ("terran", "protoss", "zerg"):
+        worker = behavior(Game(config({"game": {"race": race}})))
+        assert worker.build_step is not None and worker.assist_mode is not None, race
+        assert worker.build_time is not None, race
+        assert worker.next_step() is None  # no build in the tests' config
