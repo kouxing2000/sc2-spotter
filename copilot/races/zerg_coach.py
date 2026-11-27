@@ -58,9 +58,9 @@ from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_alive, finished
 from copilot.races.zerg_settings import ZergSettings
-from copilot.races.zerg_team import ally_halls, enemy_starts, point
 from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.teams import ally_halls, enemy_start_points, point
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -122,7 +122,7 @@ class ZergCoach(Coach):
         self.expansions: list[Point] = []
         self.start: Point | None = None
         self.enemy_start: Point | None = None  # 1v1 (team games: enemy_starts, Z33)
-        self.enemy_starts: list[Point] = []  # every start an enemy may have (zerg_team)
+        self.enemy_starts: list[Point] = []  # every start an enemy may have (copilot.teams)
         self.enemy_halls: list[Point] = []
         self.ally_halls: list[Point] = []  # an ally's base is not free (Z33)
         self._starts: list[Point] = []  # every start location but yours (burnysc2's)
@@ -433,7 +433,7 @@ class ZergCoach(Coach):
         if loop >= self._next_enemy_read:
             self._next_enemy_read = loop + ENEMY_HALLS_EVERY_LOOPS
             self.ally_halls = ally_halls(bot)  # and the enemy starts with them (Z33)
-            self.enemy_starts = enemy_starts(self._starts, self.ally_halls)
+            self.enemy_starts = enemy_start_points(self._starts, self.ally_halls)
             self.enemy_halls = [
                 (u.position.x, u.position.y)
                 for u in bot.enemy_structures

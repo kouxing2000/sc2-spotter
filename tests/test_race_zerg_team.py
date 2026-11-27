@@ -1,5 +1,5 @@
 """Zerg in a team game (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", "start 2 v2
-is fine"; copilot/races/zerg_team.py, docs/races/zerg.md Z33), with a fake two-enemy layout:
+is fine"; copilot/teams.py, docs/races/zerg.md Z33), with a fake two-enemy layout:
 
   you (50, 50), the enemies' starts (150, 50) and (50, 150), the ally's (130, 130) with its
   hatchery there, and a base the ally took near you (40, 80).
@@ -20,8 +20,9 @@ from test_race_zerg_queens import HALL, NATURAL, FakeCreep, behavior, pool, tumo
 
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_creep import Geography, Lane, with_team
-from copilot.races.zerg_team import ALLY, enemy_starts
 from copilot.snapshot import Point, distance
+from copilot.teams import ALLY
+from copilot.teams import enemy_start_points as enemy_starts
 
 E1: Point = (150.0, 50.0)
 E2: Point = (50.0, 150.0)

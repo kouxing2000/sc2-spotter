@@ -19,6 +19,13 @@ game when a side is gone, and Victory or Defeat is the same for both of a pair (
 Start locations are random. `enemy_starts` is the other start locations without the allies'
 (their town halls are seen from the start: shared vision); `nearest_enemy_start` the closest
 of those to a point. 1v1: the one enemy start, as before.
+
+Allies (every race; Zerg's Z33 first, copilot/races/zerg_team.py until 2026-11-26): burnysc2
+keeps no list of allies. An ally's units are in `bot.all_units` with alliance 2 (Ally), and in
+neither the copilot's own units nor its enemies (the snapshot takes all_own_units and
+enemy_units: never threats; Snapshot.allies has them). `ally_halls` / `ally_buildings` read
+them from the bot; auto_creep (its fronts, an ally's base and buildings kept off) and Zerg's
+coach (a free base for a hatchery) use them in their bot_query.
 """
 
 from __future__ import annotations
@@ -174,13 +181,37 @@ def enemy_starts(bot: BotAI) -> list[Point2]:
     allies' (1v1: the one). Before an ally's town hall is seen, all of the others."""
     from sc2.position import Point2
 
-    starts = [(p.x, p.y) for p in bot.enemy_start_locations]
-    halls = [
-        (u.position.x, u.position.y)
-        for u in bot.all_units
-        if u.alliance == ALLY and u.is_structure and u.type_id.name in TOWNHALLS
+    starts = [point(p) for p in bot.enemy_start_locations]
+    return [Point2(p) for p in enemy_start_points(starts, ally_halls(bot))]
+
+
+# ---------------------------------------------------------------- allies
+
+
+def point(p: Any) -> Point:
+    return (float(p.x), float(p.y))
+
+
+def ally_units(bot: Any) -> list[Any]:
+    """The allies' units and buildings (none in a 1v1, nor from a bot stub without units)."""
+    return [u for u in getattr(bot, "all_units", ()) if u.alliance == ALLY]
+
+
+def ally_halls(bot: Any) -> list[Point]:
+    """Where the allies' townhalls stand."""
+    return [
+        point(u.position) for u in ally_units(bot) if u.is_structure and u.type_id.name in TOWNHALLS
     ]
-    return [Point2(p) for p in enemy_start_points(starts, halls)]
+
+
+def ally_buildings(bot: Any) -> list[tuple[Point, float]]:
+    """The allies' buildings: (center, radius), kept off as your own (auto_creep)."""
+    return [(point(u.position), float(u.radius)) for u in ally_units(bot) if u.is_structure]
+
+
+def nearest(p: Point, points: Sequence[Point]) -> Point | None:
+    """The point of `points` closest to `p` (None: none)."""
+    return min(points, key=lambda q: (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2) if points else None
 
 
 def nearest_enemy_start(bot: BotAI, point: Point2 | Point) -> Point2 | None:
