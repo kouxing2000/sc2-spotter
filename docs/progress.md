@@ -7570,3 +7570,88 @@ Steven 问：“现在是守、是骚扰，还是打？”“什么时候该去�
   - 可以考虑：丢掉的句子还给规则（不算冷却和名额），或者排队的年龄从“本来可以开始说”的时候算起。
 - 检查：ruff、mypy 通过；pytest 1749 个过（1 个 xfail 不是人族的）；lean `coach`、`coach_steps`、`afford` 都 PASS（30、40、29 秒）。
 - tvz211 改完复查（lean `sim-t-tvz211`，严格模式）：PASS，135.5 秒墙钟（上次单独跑 177.6 秒；这次机器上没有别的对局）。侦查说到了：1:40 工程车、2:12 死神、4:42“很久没看对面了，派死神去看一眼”、5:45“侦查：用扫描去看科技、兵力”，没有一句过期；“兵营空闲 / 工厂空闲”说了 8 次。
+
+## 重构第一批：命令行、runner 和测试工具（2026-11-26 夜，开局窗口会话）
+
+Steven（2026-11-26 睡前，主会话转来）："如果你的测试完成之后，我想让你做一次源代码的 audit，确保我们有一个比较好的代码结构 做对应的重构"。这一份是 `docs/code-audit.md` 第一批里“开局窗口”那一行。规矩：只调结构，不改行为；测试只更严。
+
+**做了什么**
+
+1. `copilot/main.py`：
+   - **共用的参数各定义一次**：三个父解析器。
+     - `--config`：8 个命令共用，原来写了 8 遍。
+     - 对局阵容：`--mode`、`--ally`、`--difficulty`、`--ai-build`、`--map`，`play`、`autotest`、`simtest` 共用，原来各写 3 遍。
+     - `--assist`：上面三个加 `scenario`，原来写了 4 遍。
+   - **参数没变**：`tests/test_command_line.py` 把 16 个命令的参数逐个钉住（改之前从解析器取出来的）。
+     - 开局窗口和菜单拼的命令行（两边都用 `Choices.play_argv`）测了四种：1v1；`--build none` 加 `--assist` 加带空格路径的 `--config`；random；2v2 带队友和两个对手。
+     - 每种都走一遍 `main()`，runner 换成假的，查游戏的配置就是选的那些。
+   - **分派**：`set_defaults(func=…)` 代替了 if 链。
+     - `play`、`autotest`、`simtest` 经 `_in_a_game_slot` 拿游戏位。
+     - `scenario` 不带名字时照旧只列出场景，不占游戏位。
+   - **`resolve_build(cfg, choice)` 和 `require_race(build, race)`**：在新文件 `copilot/build_choice.py`，main.py 原来的两处都改用它们。
+     - `pipeline.py:206` 那处留给 common logic，改成 `require_race(build, cfg.game.race)` 就行。
+   - **`EXIT_CONFIG_ERROR`**：只在新文件 `copilot/exit_codes.py` 定义，main 和 runner 都从那里拿。有测试查只有这一处定义。
+   - **帮助文字**：`autotest`、`simtest` 的 `--difficulty`、`--map` 原来和 `play` 的说法不一样，现在三个都用 `play` 的。只改了帮助文字。
+2. `copilot/runner.py` 和 `copilot/compat.py`：
+   - **`GameRequest`**：`_run_locked` 的 8 个位置参数改成这一个 dataclass。`run_copilot_game` 的参数没变。
+   - **burnysc2 的私有部分都收进 `compat.py`**：
+     - `feature_layer_interface`（从 runner 搬过来）；
+     - `clear_debug_draws`（`Client._debug_*`，`bot.py` 离开游戏时用）；
+     - `game_results`（`Client._game_result`）；
+     - `raw_request`（`Client._execute`，`ledger.py` 发编队用）。
+   - 有测试查 `copilot/` 里只有 `compat.py` 碰这几个名字。单位的 `_proto` 很多模块都读，没收进来，也不在这一批。
+3. 测试不会卡死：
+   - **`scenarios/processes.py` 的 `run_until`**：等子进程最多 `timeout_s`；超了连它起的进程一起结束，然后返回 None。Windows 上用 `taskkill /T`：SC2 是 `copilot` 进程起的，只结束 `copilot` 会留下一局没人管的游戏。
+   - **`copilot suite`**：
+     - 每一项每试一次最多 `limits.max_wall_s` 加 60 秒（`TIMEOUT_EXTRA_S`）。60 秒算的是限时开始前 Python 启动和读配置，加上限时到了以后离开游戏、关 SC2。lean 里最慢的一项跑满了 180 秒。
+     - 超了算 TIMEOUT，表里退出码记 -1，不再重试。
+     - `max_wall_s` 为 0 时不限时。
+   - **`copilot integrate`**：
+     - `Check.timeout_s` 默认 180 秒。2026-11-26 新 worktree 里冷启动的用时：mypy 70–80 秒，pytest 70–80 秒。
+     - pytest 加了 `--durations=15`。
+     - suite 那一步自己不限时，因为它的每一项都有限时。
+     - 超了算 TIMEOUT，不算通过，也不会 `--apply`。
+   - **`tests/conftest.py`**：每个测试都设 `faulthandler.dump_traceback_later(60 秒, exit=True)`。
+     - 一个测试连准备和收尾超过 60 秒，所有线程的 traceback 写到终端，pytest 退出（退出码 1）。
+     - 写到终端，是因为用的是 pytest 接管输出之前复制的 stderr，和 pytest 自带的 faulthandler 插件一个办法。
+     - 没加依赖，没动 `pyproject.toml`。
+     - 环境变量 `SC2_COPILOT_STUCK_S` 可以改这个秒数，只给测这个机制的测试用。
+   - **测试**：
+     - `tests/test_processes.py`（真进程，slow）：子进程里再起一个每 0.1 秒写一次文件的孙进程，到点后孙进程也停了；另起一个子 pytest，`SC2_COPILOT_STUCK_S=1`，卡住的测试 1 秒后结束整个运行，输出里有它的 traceback。
+     - `tests/test_suite.py`、`tests/test_integrate.py`：TIMEOUT 的判定、记录、不重试、不 apply；各有一个真进程的测试。
+4. 套件和注册表对得上：
+   - **新测试** `tests/test_suite.py::test_every_scenario_is_in_a_suite_or_set_aside`。`SCENARIOS` 里的每个场景，三种之一：
+     - 在 lean 或 nightly 里；
+     - 在 `INVESTIGATE` 里，而且在 investigate 套件里；
+     - 在 `YOU` 里。
+   - **加进套件**：
+     - nightly 加了 `opening_supply`、`xelnaga`、`zerg_lurker`；
+     - investigate 加了 `zerg_casts`；
+     - `xelnaga` 的 covers 用了新标签 `unknown_ids`（`tests/test_suite_covers.py` 的 TAGS）。
+     - 这四个这次没跑：nightly 和 investigate 不在这次的检查里。xelnaga 上次是 PASS，36 秒（见上文）。
+   - **过时的说明改了**：
+     - lean 写的“约 10 分钟”现在约 17 分钟（`config/suites.yaml` 和 README）；
+     - `INVESTIGATE` 的注释不再逐个列出 value 套件里的项（原来只列了 5 个，现在有 20 个 `m-` 项）；
+     - `SCENARIOS` 里 march 的说明，“和陆战队一起”改成“和雷神一起”（场景早就换成雷神了）。
+5. **静音录音的语音桩只留一份**：`scenarios/recording.py`，里面是 `FakeSay`、`spoken_text`、`silent_voice(bot, heard)`。
+   - coach、coach_steps、drain、gas_plan、mineout、money、simtest 七个场景都改用它。`simtest.py` 只改了 import 和那几行。
+   - gas_plan、mineout、simtest 原来只判断了 `if env`：环境里没有 `TEXT_ENV` 时会 KeyError。现在和另外四个一样，判断 `TEXT_ENV in env`。Windows 上 `voice_argv` 总会放 `TEXT_ENV`，所以实际没出过错。
+   - 测试 `tests/test_recording.py`，包括查没有场景再自己写一份。
+6. **守则 7 的静态检查**（`tests/test_rules_static.py`）：
+   - 场景那一项，原来是行为的 id 出现在任何场景的源码里就算过，现在要求 lean 里有一项跑 `copilot scenario …`，并且它的 `covers` 里有这个 id。三个种族的行为都满足。
+   - UTF-8 检查扩到 `scenarios/`、`spikes/`。这两个目录没有要改的地方。
+
+**检查**
+
+- ruff 全部通过；mypy 通过（201 个源文件）。
+- pytest 共 1859 个，1858 个通过，1 个失败，138.6 秒。失败的是 `tests/test_unit_forms.py::test_every_auto_deploy_row_is_a_form_of_its_unit`：`SPINECRAWLERUPROOTED` 那一行的 `deployed` 是 `SPINECRAWLER`。这是合并进来的问题：在 d78922c 上不带我的改动也一样失败，已报给主会话。用时比上次（102 秒）长，原因是合并多了 65 个测试，我新加的真进程测试又多了约 15 秒；离 integrate 给 pytest 的 180 秒还有余量。最慢的几个：我新加的两个真进程测试（6.8 秒、4.6 秒），其次是 integrate 的 git 测试（1.4–4.2 秒），没有一个接近 60 秒。
+- `copilot suite lean --only logcheck,coach,coach_steps,drain-terran`：4 项都 PASS。用时 logcheck 152 秒（包括等游戏位，试了 7 次），coach 29 秒，drain-terran 35 秒，coach_steps 81 秒（试了 3 次）。当时别的会话也在跑游戏，两个游戏位经常被占。
+- 开局窗口和菜单的测试：`tests/test_gui.py`、`tests/test_launcher.py`、`tests/test_command_line.py` 都在上面那次 pytest 里，都过了。
+- 测试都没起游戏。
+
+**已知问题，没做的**
+
+- `pipeline.py:206` 的“build 是给 X 的”判断还在，归 common logic。
+- `scenarios/march.py` 自己的 docstring 里还写着陆战队，变量名 `marines` 其实是雷神。人族这一批在把人族场景搬到 `trials.py`，我没动，留给它。
+- integrate 的 suite 那一步没有自己的总限时，只有每一项的限时。BUSY 时每项最多重试 20 次，每次等 20 秒，所以整个 suite 理论上能等很久，不过不会卡死。
+- `Messages.status_line`（`copilot/coach/messages.py`）上一次就已经没人用了，那是神族的文件，没动。
