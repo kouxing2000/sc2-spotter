@@ -8502,3 +8502,100 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - 人族把 lowhp 的判定改了（主会话让它修的）：租约结束允许晚一步；在租约里被打死、当时又是敌人第一个目标的，交给平均判（开着活下来至少 0.8，不低于关着）。
 
 **留给第二批后一半**：各种族的施法搬到 `CastBehavior`、`damage.py`；拆 `Copilot.step`；march、support_safety 搬到 trials.py 后删 `CastRig`；剩下的种族场景用 `run_scenario`；测试辅助函数；pytest 的时间。
+
+## 重构第二批的后一半：pytest 的时间、测试辅助函数（2026-11-27，开局窗口会话）
+
+主会话转来的两件事：
+1. 先把 pytest 全量压到 3 分钟以内，留足余量。目标：没有游戏 90 秒以内，旁边有两局游戏 180 秒以内。
+2. 再把测试辅助函数收进 `tests/fakes.py` 和新的 `tests/fakes_bot.py`（审查的测试 11）。
+
+规矩：修原因，不少测；不动 `copilot/`（为速度非改不可的先说）、`scenarios/`；不跑游戏。分五次提交：8096c58、b14ef08、792e9c9、2ffbb9d、79b32f2。
+
+**1. pytest 的时间**
+
+先量：`--durations=0` 和 `--junitxml` 按文件加总，再用一个插件数调用次数。改之前（try-all 2c9181e，机器上没有游戏）是 1990 个，179.65 秒。
+- 时间很散，没有哪个文件独大：
+  - integrate 的 git 测试 21 秒，真进程的测试 10 秒，GUI 10 秒；
+  - 剩下是几百个 150–300 毫秒的测试。
+- 一半花在读配置：`load_config` 802 次，37 秒；`with_overrides`（含 `for_race`）1642 次，37 秒。
+  - 一次 load_config 约 50–70 毫秒：读 4 个 yaml 约 23 毫秒，校验约 23 毫秒。
+  - 校验的 23 毫秒里约 18 毫秒是 `ItemName`，是我第二批引进的回退：hotkeys 的键改成一个一个查，每查一个都重新建一遍 UnitTypeId 和 UpgradeId 的名字集合（约 2300 个）。
+- 别的：
+  - 给游戏锁的 tmp_path 每个测试一个，2000 次，约 3.6 秒；
+  - 静态规则的测试把 copilot/ 的每个文件解析 4 遍，约 4 秒。
+- 还有一条，没改，只记下：Claude 应用的 shell 里设了 `PYTHONDONTWRITEBYTECODE=1`。新的副本里每次跑都要把所有模块从源码编译一遍（约 2400 次编译，3 秒以上）。Steven 自己的终端里没有这个变量，从第二次起就快了。
+
+改的：
+- **8096c58（只改 tests/）**：
+  - `fakes.config()` 对每一组 changes 只读、只校验一次，每次调用给一份深拷贝（约 3 毫秒），测试之间改不到彼此的配置。
+  - conftest 的游戏锁改成一个会话一个文件夹，每个测试一个自己的文件名，槽 n 还在它旁边。
+  - `test_rules_static` 的 `code_lines` 每个文件只解析一次。
+- **b14ef08（第 2 项）**：`coach_for` 改走 `fakes.config()`，也有缓存。
+- **792e9c9（`copilot/config.py`，先告诉了主会话）**：名字集合在模块里只建一次。effect 名字也一样。
+  - 一次 load_config 从约 50–70 毫秒降到 25 毫秒，with_overrides 从 24 毫秒降到 2 毫秒。
+  - 接受和拒绝的名字不变：test_config_names 的 36 个照过。
+
+时间（都是新的副本，没有 .pyc；1990 个，第 2 项起 1992 个；最后两行是 integrate 自己的 pytest 命令）：
+
+| 提交 | 机器上的游戏 | pytest 报的时间 |
+| --- | --- | --- |
+| 2c9181e（改之前） | 0 | 179.65 秒 |
+| 8096c58 | 2 | 167.12 秒 |
+| b14ef08 | 1–2 | 142.26 秒 |
+| 792e9c9 | 2 | 103.85 秒 |
+| 792e9c9 | 开始时没有，中途起了 1 局 | 113.74 秒 |
+| 2ffbb9d（4 个进程） | 0 | 46.37 秒 |
+| 79b32f2（4 个进程，conftest 打开） | 0 | 44.09 秒 |
+| 2ffbb9d 之前（命令行给 `-n 4 --dist loadfile`，同一个设置） | 1 | 48.94 秒 |
+
+- **旁边两局游戏时，4 个进程没量到**：等了 25 分钟，机器上最多一局（各会话都闲着），我按规矩不自己起游戏。
+  - 量到的是一局时 48.94 秒；一个进程、两局时是 103.85 秒，这也是没装 xdist 时的上限。离 180 秒都远。
+  - 主会话合并时如果旁边有游戏，integrate 的 pytest 日志里就有这个数。
+- 只修原因到不了 90 秒：
+  - 一个进程跑要 104–114 秒，快慢不只看游戏，也看别的会话这时在跑什么：开始时没有游戏的那次（113.74 秒）比两局游戏那次还慢。
+  - 剩下最慢的都是有意的真进程：integrate 的 git 测试约 19 秒；GUI 11–21 秒，是 Tk 建窗口，一次全量约 7600 个控件；test_processes 约 10 秒。没动。
+- **所以加了 pytest-xdist（2ffbb9d、79b32f2）**：
+  - `pyproject.toml` 的 dev 组加了 `pytest-xdist>=3.6`（装上的是 3.8.0，另带 execnet 2.1.2），`uv.lock` 跟着改。
+  - 4 个进程，一个测试文件归一个进程（`--dist loadfile`）：模块级的 fixture（integrate 的模板仓库、GUI 的 Tk）一个文件只建一次。
+  - 这个默认写在 `tests/conftest.py`（`pytest_cmdline_main`），不写在 pyproject 的 addopts。2ffbb9d 先写在 addopts，随后改了（79b32f2），原因是：
+    - addopts 要求每个 venv 都装了 xdist，不然 pytest 报不认识 `-n`，一个测试都不跑；
+    - `copilot integrate` 用跑它的那个会话自己的 Python，那个 venv 没 sync 时，合并的检查就全挂。
+  - 现在没装 xdist 的 venv 照样能跑，只是一个进程。
+  - 4、6 个进程，loadfile、load 都试过，都在 46–50 秒；6 个不比 4 个快多少，旁边有游戏时进程少一点好。
+  - 只跑一两个测试时加 `-n 0`，省掉起进程的几秒（README 写了）。
+  - 卡住的测试照样不会拖住全量：它所在的 worker 被 faulthandler 结束，xdist 报这个测试失败，剩下的接着跑，退出码 1。拿一个睡 60 秒的测试试过，10 秒结束。conftest 的说明改了。
+  - 各会话 `uv sync` 一次就有 4 个进程；`uv run` 会自己 sync。不 sync 也不会坏，只是一个进程，约 105 秒。
+  - 只在这个仓库自己的 pytest 里打开：测试在 tmp_path 里用这份 conftest 起的 pytest（test_processes）不开，worker 里不开；给了 `-n` 的照给的来。
+- **`copilot integrate` 给 pytest 的上限（`CHECK_TIMEOUT_S` 180 秒）不用调**：现在一个进程、两局游戏时也只要约 104 秒，4 个进程约 45–50 秒，余量很大；180 秒也正是 Steven 定的一个测试的上限。integrate.py 里“pytest 70-80 s”的注释过时了，是 scenarios/ 的，没动。
+
+**2. 测试辅助函数**（b14ef08）
+
+- **测试文件之间不再互相 import**：原来有 33 处，现在 0 处。新的 `tests/test_fakes.py` 查这一条。
+- **放到哪**：两个以上文件共用的辅助函数，按原样搬进来。
+  - `tests/fakes.py` 分节：教练和 build 的话、侦察、人族基地和工人、auto_gas 和气矿计划、auto_cancel、support_safety、神族的计划点、虫族（教练、女王）。每节写了用它的测试文件。
+  - 新的 `tests/fakes_bot.py`：给 SnapshotBuilder 的 BotAI、记录画图调用的 client、神族放水晶塔读的 bot、给 auto_creep 的菌毯，共 224 行。
+- **名字**：
+  - 两个文件里同名不同义的，在 fakes 里起了长一点的名字，例如 `coach_snap`、`zerg_snap`、`scout_snap`、`plain_cc`、`gas_coach`、`bases_coach`、`ZERG_NATURAL`。
+  - 用的地方按原名 import（`from fakes import coach_snap as snap`），测试本身一行没动，只改了定义和 import 行。
+  - test_macro 里 `MAIN, NATURAL, REFINERY_TAG = …` 那一行拆开了，因为 MAIN、NATURAL 两个文件共用。
+- **重复的合成一份**：
+  - test_macro 的 `MAIN_MINERALS`、`NATURAL_MINERALS` 就是 test_bases_minerals 的 `MAIN_FIELDS`、`NATURAL_FIELDS`；
+  - `GATHER_SCV` 原来定义了 3 次；
+  - 搬过来的辅助函数里读配置的（`coach_for`、虫族教练的 CFG、`scout`、`safety`、`terran_supply`）都改走 `fakes.config()`。
+- **stalker（原来 6 份）**：
+  - `fakes.stalker` 一份，用游戏的数值：半径 0.625、射程 6、80 血、80 盾、速度。
+  - test_every_race 的那份和它一样，直接用。
+  - 另外 5 个文件按 fakes.marine 的老规矩，留一个同签名的小包装，把跟游戏不一样的值写明，例如 kite 的不带盾、retreat_blink 的只有半径。
+  - 每个文件的 stalker 跟原来一模一样：拿 git 里旧的定义，在样例参数上逐个比过。
+- **没合的**：几个同名不同值的 `zerg()`、`pool()`、`roach()`，参数和位置真的不同，合了就改了测试的输入。只有一个文件用的辅助函数也留在原文件。
+
+**检查**
+- ruff check 全部通过；mypy（copilot spikes scenarios）通过。
+- pytest 全量 1992 个通过：原来 1990 个，加 test_fakes 的 2 个。一个都没少。
+- mypy 对 tests/ 本来不查。拿改前的 tests/ 比过，错误一条不多：搬走的照旧在新位置，test_fakes 的一条已修。
+- 没有起游戏。
+
+**没做的、要定的**
+- `ruff format --check` 说 `copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py` 没格式化。这是合并进来的，不是这一批，我没动。
+- PYTHONDONTWRITEBYTECODE 是应用的环境，不是项目的。要不要在 integrate 里给 pytest 去掉它，是 scenarios/ 的事，没动。
+- CLAUDE.md 写着“一次 pytest（现在约 25 秒）”，现在是 4 个进程约 50 秒。CLAUDE.md 是 Steven 的，我没改。
