@@ -33,7 +33,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -287,8 +287,10 @@ def build_options(
     mode: str = ONE_V_ONE,
 ) -> list[Option]:
     """The matchup's build first (a team mode's own when the race has one: `2v2: onebase`),
-    then `race`'s builds (those meant for `vs` first), then none. Random: SC2 picks the race,
-    so only the matchup's build or none."""
+    then `race`'s builds, then none. In a 1v1 only the builds meant for `vs`, as each build's
+    `vs:` says (Steven, 2026-11-27: leave out the builds not meant for the opponent's race); a
+    random opponent: the builds marked for random. A team game: all, those meant for `vs` (the
+    first opponent) first. Random race: SC2 picks it, so only the matchup's build or none."""
     none = Option(NO_BUILD, "no build order (the coach still reminds: supply, idle workers...)")
     if race == RANDOM:
         return [Option(DEFAULT_BUILD, "the matchup's build for the race SC2 gives you"), none]
@@ -306,8 +308,18 @@ def build_options(
     meant = [b for b in mine if vs in b.vs]
     others = [b for b in mine if vs not in b.vs]
     options += [Option(b.key, b.description) for b in meant]
-    options += [Option(b.key, f"{b.description} (for vs {', '.join(b.vs)})") for b in others]
+    if mode != ONE_V_ONE:
+        options += [Option(b.key, f"{b.description} (for vs {', '.join(b.vs)})") for b in others]
     return [*options, none]
+
+
+def swapped_build(build: object, offered: Iterable[str], race: str, vs: str) -> str | None:
+    """Why `build` (chosen before this change, or the last game's) is not in the list for this
+    matchup any more, and the matchup's build is picked instead; None when it still is, or when
+    it was the matchup's build or nothing."""
+    if not isinstance(build, str) or build == DEFAULT_BUILD or build in set(offered):
+        return None
+    return f"Build {build} is not one for {race} vs {vs}: the matchup's build instead."
 
 
 # ---------------------------------------------------------------- remembered choices
@@ -524,7 +536,12 @@ def ask_choices(
         say(f"Map: {remembered.map} (preflight will say what is missing)")
         map_name = remembered.map
     builds = build_options(race, vs, library, defaults, cfg.coach.build, mode)
-    build_default = _pick(remembered.build, [o.value for o in builds], DEFAULT_BUILD)
+    offered = [o.value for o in builds]
+    before = last.get("build")  # the last game's, for the matchup chosen now
+    build_default = _pick(before if isinstance(before, str) else None, offered, DEFAULT_BUILD)
+    swapped = swapped_build(before, offered, race, vs)
+    if swapped:
+        say(f"\n({swapped})")
     build = choose(f"Coach build ({race} vs {vs}):", builds, build_default, ask, say)
     assists = remembered.assists
     if catalog is not None:

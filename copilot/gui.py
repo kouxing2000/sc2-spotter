@@ -94,6 +94,7 @@ from copilot.launcher import (
     load_last,
     maps_for_mode,
     save_last,
+    swapped_build,
 )
 from copilot.map_preview import Preview, blank_text, players_text, read_preview
 
@@ -387,6 +388,8 @@ class LauncherWindow:
         self.open_path = open_path or open_in_windows
         self.running: Running | None = None
         self.outcome: Outcome | None = None
+        # the status line's word on a build that gave way, and the matchup it was said for
+        self.swap_note: tuple[str, tuple[str, str]] | None = None
         self.maps = installed_maps(maps_dir)
         self.modes = available_modes(self.maps)  # 1v1, and a team mode with a team map
         self.catalog: Catalog = assists if assists is not None else catalog(cfg)
@@ -625,6 +628,10 @@ class LauncherWindow:
         self.show_team()
         self.set_mode_buttons(True)
         self.refresh_builds()
+        # the last game's build, when this matchup's list does not have it (start-last.json)
+        offered = [e.value for e in self.builds]
+        matchup = (first.race, first.vs)
+        self.say_swapped(swapped_build(last.get("build"), offered, *matchup), matchup)
         if not self.maps:
             self.status.set("No maps found in the StarCraft II Maps folder: README section 6.")
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -849,13 +856,25 @@ class LauncherWindow:
     def refresh_builds(self) -> None:
         """The build list follows the matchup; the chosen build stays when it is still offered."""
         current = self.builds[max(self.build.current(), 0)].value
-        self.builds = build_items(
-            self.race.get(), self.vs.get(), self.library, self.cfg, self.mode.get()
-        )
+        race, vs = self.race.get(), self.vs.get()
+        self.builds = build_items(race, vs, self.library, self.cfg, self.mode.get())
         self.build.configure(values=[e.text for e in self.builds])
         self.build.current(index_of(self.builds, current))
+        offered = [e.value for e in self.builds]
+        self.say_swapped(swapped_build(current, offered, race, vs), (race, vs))
         self.refresh_cards()
         self.refresh_command()
+
+    def say_swapped(self, note: str | None, matchup: tuple[str, str]) -> None:
+        """The status line says why the chosen build gave way to the matchup's (a 1v1 lists only
+        the builds meant for the opponent), until the races change again."""
+        if note:
+            self.status.set(note)
+            self.swap_note = (note, matchup)
+        elif self.swap_note is not None and matchup != self.swap_note[1]:
+            if self.status.get() == self.swap_note[0]:
+                self.status.set("")
+            self.swap_note = None
 
     def refresh_command(self) -> None:
         build = self.builds[max(self.build.current(), 0)]

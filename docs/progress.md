@@ -8599,3 +8599,39 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - `ruff format --check` 说 `copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py` 没格式化。这是合并进来的，不是这一批，我没动。
 - PYTHONDONTWRITEBYTECODE 是应用的环境，不是项目的。要不要在 integrate 里给 pytest 去掉它，是 scenarios/ 的事，没动。
 - CLAUDE.md 写着“一次 pytest（现在约 25 秒）”，现在是 4 个进程约 50 秒。CLAUDE.md 是 Steven 的，我没改。
+
+## 1v1 的 Coach build 按对手种族过滤（2026-11-27，开局窗口会话）
+
+Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛选一下吗？……如果我选了对手的种族，最好能把那些不是针对该对手种族的给过滤掉"。
+
+**改的**（`copilot/launcher.py`、`copilot/gui.py`，都是开局窗口自己的文件；共用的 build 代码 `copilot/coach/` 没动）
+- `launcher.build_options` 本来就是开局窗口和 `copilot start`（`start.cmd`）菜单共用的一个函数，过滤加在这里。三个种族都一样，只看 build 文件的 `vs:`，不写死哪个种族。
+  - 1v1、对手选了某个种族：只列 `vs:` 里有它的 build。
+  - 对手选 random：只列 `vs:` 里有 `random` 的，例如人族的 211、2v2rax，神族的 onebase、robo。
+  - default（这个对阵的默认 build）照旧排第一，none 照旧排最后。
+  - 你的种族选 random 时照旧只有 default 和 none。
+  - 2v2：不过滤，和原来一样，先列针对第一个对手的，其余的带“(for vs …)”。
+- 原来选的 build 不在新列表里了，就换成这个对阵的默认 build，并说一句为什么：`Build hellbanshee is not one for terran vs protoss: the matchup's build instead.`
+  - 开局窗口：换种族时，以及打开窗口时 `runs/start-last.json` 里上一局的 build 不在列表里时，写在状态行。在同一个对阵里重算列表，这句话不消失；换了种族就清掉。
+  - 菜单：问 Coach build 之前打印这一句。默认值现在按上一局的 build 算，而不是按上一局对阵里还剩的那个；所以换了对手、上一局的 build 仍然适用时，照样默认选它。
+  - 新函数 `launcher.swapped_build` 两边共用。
+- **`--build` 照旧不拦**，Steven 自己写的就照用。
+- **游戏里的 `!build list` 没改**，照旧列你这个种族的全部 build。原因：
+  - 它在 `copilot/pipeline.py`，common logic 这一批正在拆这个文件；
+  - 对手是 random 时，开局还不知道对手种族；
+  - 游戏中途换 build 跟 `--build` 一样，Steven 想换什么就换什么。
+  - 等 pipeline 拆完，可以按开局时的对手种族（`cfg.game.opponent.race`，random 时不过滤）只念针对它的。
+
+**测试**
+- `tests/test_launcher.py`：
+  - 三个种族 × 四个对手（含 random）各一个，每个都比对 build 文件的 `vs:`，而且确实滤掉了一些；
+  - 每个种族各一个具体例子（hellbanshee、robo、roach、211）；
+  - 2v2 不过滤；
+  - `swapped_build` 的话；
+  - 菜单：上一局 hellbanshee 对虫族，这次选神族，默认变成这个对阵的 build、打印原因；再选回虫族，hellbanshee 能选。
+- `tests/test_gui.py`：
+  - 窗口里选 hellbanshee 再换神族：列表里没有它、选中的变 default、状态行说原因；同一对阵重算不清、换回虫族清掉；
+  - 上一局的 build 不在列表里时，打开窗口就说。
+- 改了两个原来的测试：它们写的是“1v1 时列出全部 build”，现在只列针对对手的。
+- ruff、mypy（213 个文件）通过；pytest 全量 2010 个通过（新加 18 个），58.64 秒，旁边有一局游戏。
+- 没开游戏；窗口没请 Steven 看。`docs/manual-test.md` 开局窗口那一节加了怎么看。
