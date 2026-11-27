@@ -47,10 +47,12 @@ DEFAULT_COOLDOWNS = {
     "HIGHTEMPLAR": 32.0,
     "DARKTEMPLAR": 32.0,
 }
-# Protoss buildings that work without a pylon's power
+# Protoss buildings that work without a pylon's power (and need none to be placed); a power
+# field to warp into (ProtossCoach._race_can_make)
 NO_POWER_NEEDED = frozenset(
     {"NEXUS", "PYLON", "PYLONOVERCHARGED", "ASSIMILATOR", "ASSIMILATORRICH"}
 )
+POWER_FIELDS = frozenset({"PYLON", "WARPPRISMPHASING"})
 
 
 def unpowered(bot: BotAI, names: Iterable[str]) -> set[int]:

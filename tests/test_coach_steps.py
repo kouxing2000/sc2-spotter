@@ -65,11 +65,13 @@ def coach_for(
     build: BuildOrder,
     changes: dict[str, Any] | None = None,
     facts: GameFacts | None = None,
+    cls: type[Coach] = Coach,
 ) -> Coach:
+    """`cls`: the race's own coach (ProtossCoach) where a test needs it; the shared one else."""
     cfg = with_overrides(CFG, {"game": {"race": race}, **({"coach": changes} if changes else {})})
     played = cfg.for_race()
     messages = load_messages(race=race)
-    return Coach(played.coach, messages, get_race(race), played.race, facts or GameFacts(), build)
+    return cls(played.coach, messages, get_race(race), played.race, facts or GameFacts(), build)
 
 
 def lines(coach: Coach, s: Snapshot) -> list[Reminder]:

@@ -730,13 +730,11 @@ coach:
   # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after
   # what the copilot holds, its supply and buildings. build_behind counts from then.
   # Every race: who makes it must be there (a worker, a larva), a Protoss building needs a
-  # pylon, a warp-gate unit a warp gate off its cooldown and a power field.
+  # pylon, a warp-gate unit a warp gate off its cooldown (counted with config/races/protoss.yaml
+  # warpgate_cooldowns) and a power field.
   build_afford:
     enabled: true
     priority: 60
-    # a warp gate's cooldown after warping in each unit (LotV values, unverified: no cooldowns
-    # in the game data)
-    warp_cooldown_s: { ZEALOT: 20.0, STALKER: 23.0, ADEPT: 20.0, SENTRY: 23.0, HIGHTEMPLAR: 32.0, DARKTEMPLAR: 32.0 }
 # Steven, 2026-11-22: every army unit in a control group, new ones added (deviation 66);
 # 2026-11-25: new army into group 2, and group 2 never holds what is in group 1 (yours, by
 # hand). The API can only group the current selection: the copilot saves your selection in

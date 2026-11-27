@@ -8071,3 +8071,51 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - ruff、mypy（208 个文件）通过；pytest 全量 1901 过、5 个 xfail，134 秒，输出不过滤。
 - `copilot scenario zerg_tell`：PASS（三次：你造了 1 次，副驾在你的回合后造了 2 次）。
 - `suite lean --only coach,coach_steps,zerg_queens`：和第 3、4 项一起在最后的代码上跑（主会话 2026-11-27 改了规矩：只跑相关的 lean 项），结果见第 4 项那段。
+
+## 重构第二批（前一半）：折跃门冷却合成一套（2026-11-27，神族会话）
+
+第二批神族的第 3 项。**这一项改行为**（`docs/code-audit.md` 的“行为 3”），前后都量了。
+
+**改了**
+- 共用的教练里不再有神族的东西：
+  - `build_afford` 的“谁来造”先查共用的（工人、幼虫），再调种族的钩子 `Coach._race_can_make`。基类什么都不查；`ProtossCoach` 覆盖它：建筑要有造好的水晶塔（不用供电的除外）；只有折跃门能造的兵（传送门都变成了折跃门）要有一个供着电、冷却好了的折跃门，还要有能折跃的电场（水晶塔、展开的棱镜）。
+  - `production_more` 的“出兵建筑都在忙”：折跃门忙不忙由 `ProtossCoach._busy` 判断。共用的 `busy` 只看有没有命令。
+- 只留一套数法：`ProtossCoach` 的 `WarpTracker`。它数正在折跃进来的兵，按 `config/races/protoss.yaml` 的 `warpgate_cooldowns` 算冷却；空闲提醒和 auto_chrono 原来就用它。
+- 删掉的：
+  - 共用教练自己数折跃命令的那套：`note_warps`、`warp_ready`、`_warped`、`WARP_IN`；
+  - 它自己的冷却表：`config.py` 和 `default.yaml` 里的 `coach.build_afford.warp_cooldown_s`；
+  - `rules.py` 转出去的 `POWER_FREE`、`POWER_FIELDS`、`WARP_IN`。
+- 剩下的表：
+  - `DEFAULT_COOLDOWNS` 只作 `ProtossConfig.warpgate_cooldowns` 的代码默认值，加了“默认值等于 protoss.yaml”的测试。
+  - auto_chrono 还是自己建一个 `WarpTracker`，用的是同一张表。共用一个实例要经过 `Services` 接线，那是 common logic 的文件，没动。
+- 不用供电的建筑只剩一个集合：`POWER_FREE` 并进 `protoss_warpgates.NO_POWER_NEEDED`。它有 PYLONOVERCHARGED，原来的 `POWER_FREE` 漏了，这是 bug。`POWER_FIELDS` 也搬到那里。
+- `RaceProfile.canonical(type)`：类型算作哪一种（`aliases` 里第一个列出它的；WARPGATE 算 GATEWAY，HIVE 算 HATCHERY）。手写的 `"GATEWAY" if ... == "WARPGATE"` 改用它：
+  - `production_more` 的计数，以及“正在造一个”的那组类型（原来写死加了 `GATEWAY`）；
+  - 侦查的 `production()` 和 `_summary()`。看的是对手的建筑，用 `copilot.races.canonical`（三个种族里谁的别名列出它）。`_summary` 里另一个变化：虫族的 GREATERSPIRE 现在算 SPIRE。
+
+**行为上变了什么**
+- 原来数的是折跃命令，记在命令里的每个折跃门上：选了一群门折跃一个兵，所有选中的门都算冷却中。现在数的是折跃进来的兵，一个兵占一个门的冷却。
+- 没电的折跃门既不算冷却好了，也不算在忙。原来没下过命令的门总算冷却好了。
+- `WarpTracker` 由 `bot_query` 读，晚一步。所以开局第一步没有“冷却好了的折跃门”。
+
+**前后对比**：教练说的话和游戏时间（秒；侦查、计划的话略去）
+
+| 场景 | 改之前 | 改之后 |
+| --- | --- | --- |
+| `afford --race protoss` | 0.0 下一步：锻炉；27.9 钱够了：锻炉；42.9 落后了：锻炉；补农民 3.2 / 13.4 / 23.6 / 43.9 | 完全一样 |
+| `hints --race protoss` | 22.0 传送门都在忙…再造一个传送门；29.5 气不够…再造一个气矿；42.3 传送门都在忙…；其余 0.0–33.8 的五句 | 完全一样 |
+| `hints`（人族） | 22.0 兵营都在忙…；29.5 气不够…；40.2 兵营空闲 | 一样，另多一句 42.9 钱够了：升级（见下） |
+| `protoss_build`（各两局） | A、B 两局 | 后 B = 前 A，35 句一字不差、时间一样；后 A 在前 B 的范围里（见下） |
+
+- 人族 `hints` 的 42.9“钱够了：升级”：2026-11-26 23:57 那局还是旧代码，也有这一句。升级要的 100 气正好在结尾到，最后的状态一局 80 气、一局 92 气，是每局不一样，不是这一项。
+- `protoss_build`：
+  - 改之前的两局本来就不一样。前 A 有 147.3 钱够了：使徒、160.7 钱够了：星门；前 B 有 206.8 钱够了：先知、240.0 钱够了：地面攻击一级。
+  - 后 A 和前 B 同一路：先知 206.2（前 B 206.8），暮光议会 210.0（211.1）。多了 147.3“下一步：折跃门科技”和 260.9 一句折跃门空闲，少了两句“钱够了”。
+  - 这几句都不在这一项改的路上。
+- 这四个场景都没走到改了的那两条路：只有折跃门能造的一步的“钱够了”，和折跃门都在冷却时的“再造一个传送门”。这两条路由单测查：
+  - `test_build_afford` 的两个神族折跃测试改用 `ProtossCoach` 和它的 `WarpTracker`；
+  - `test_coach_hints` 的“冷却中的折跃门算忙”也改了；
+  - `test_race_protoss` 新加：折跃门忙不忙、不用供电的集合、一张冷却表、`canonical`。
+  - 要在游戏里量，得有一个场景：门全变成折跃门以后，下一步是追猎者。现在没有，可以以后加。
+
+**检查**：见第 4 项那段（第 3、4 项一起测的）。

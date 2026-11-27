@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from copilot.coach.plan import TOWNHALLS, Need, _when
+from copilot.races import canonical
 from copilot.snapshot import Point, Snapshot, distance
 from copilot.unit_forms import base_form
 
@@ -228,7 +229,7 @@ class Scout:
         for s in self.seen.values():
             kind = base_form(s.type_name)  # a lifted barracks is a barracks
             if kind in self.cfg.rush_weights:
-                name = "GATEWAY" if kind == "WARPGATE" else kind
+                name = canonical(kind)  # a warp gate is a gateway
                 counts[name] = counts.get(name, 0) + 1
         return sorted(counts.items(), key=lambda kv: -kv[1])
 
@@ -330,8 +331,7 @@ class Scout:
         skip = GAS | TOWNHALLS | SUPPLY
         other: dict[str, int] = {}
         for s in self.seen.values():
-            kind = base_form(s.type_name)
-            name = "GATEWAY" if kind == "WARPGATE" else kind
+            name = canonical(base_form(s.type_name))
             if name not in skip:
                 other[name] = other.get(name, 0) + 1
         return (gas, natural, tuple(sorted(other.items(), key=lambda kv: (-kv[1], kv[0]))))

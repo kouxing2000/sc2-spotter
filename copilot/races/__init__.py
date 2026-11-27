@@ -18,6 +18,7 @@ One module per race; a race session edits only its own module, config files, bui
 from __future__ import annotations
 
 import importlib
+from functools import cache
 from types import ModuleType
 from typing import TYPE_CHECKING
 
@@ -54,6 +55,20 @@ def get_race(name: str) -> RaceProfile:
             "(docs/progress.md, 'Per-race files')"
         )
     return profile
+
+
+@cache
+def canonical(type_name: str) -> str:
+    """The type a unit of any race counts as (each race's RaceProfile.canonical): for the
+    enemy's buildings, whose race the scout reads from them."""
+    for name in RACE_NAMES:
+        try:
+            base = get_race(name).canonical(type_name)
+        except RaceNotSupported:
+            continue
+        if base != type_name:
+            return base
+    return type_name
 
 
 def settings_model(name: str) -> type[RaceConfig]:

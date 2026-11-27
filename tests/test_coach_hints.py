@@ -12,11 +12,12 @@ from typing import Any
 
 import pytest
 from sc2.ids.ability_id import AbilityId
-from test_build_afford import warp_in, worker
+from test_build_afford import worker
 from test_coach_steps import building, coach_for, snap, write_build
 
 from copilot.coach.facts import GameFacts
 from copilot.coach.rules import Coach
+from copilot.races.protoss_coach import ProtossCoach
 from copilot.snapshot import OrderView, Snapshot, UnitView
 
 LATE = "  - { supply: 190, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }\n"
@@ -80,7 +81,10 @@ def test_one_idle_building_is_the_idle_line_and_little_money_nothing(tmp_path: P
 
 
 def test_protoss_warp_gates_on_their_cooldown_count_as_busy(tmp_path: Path) -> None:
-    coach = coach_for("protoss", write_build(tmp_path, "protoss", LATE_TOSS))
+    """The Protoss coach's WarpTracker says which gates cool down (it counts the warping units;
+    the shared coach counted warp-in commands by its own table before, 2026-11-27)."""
+    coach = coach_for("protoss", write_build(tmp_path, "protoss", LATE_TOSS), cls=ProtossCoach)
+    assert isinstance(coach, ProtossCoach)
     gates = [
         building(1, "NEXUS"),
         worker(90, "PROBE"),
@@ -88,8 +92,9 @@ def test_protoss_warp_gates_on_their_cooldown_count_as_busy(tmp_path: Path) -> N
         building(6, "WARPGATE"),
         building(7, "WARPGATE"),
     ]
-    warped = (warp_in(6, "STALKER", 1.0), warp_in(7, "STALKER", 1.0))
-    coach.step(at(gates, 0.5, 700, commands=warped), "auto", "auto")  # both warped at 0.5
+    warping = [(50, "STALKER"), (51, "STALKER")]  # both warped in at 0.5 (bot_query reads them)
+    coach.warps.observe(round(0.5 * 22.4), [6, 7], warping)
+    coach.step(at(gates, 0.5, 700), "auto", "auto")
     said = lines(coach, gates, 1.0, 22.0, 700)
     more = [r.text for _, r in said if r.rule == "idle_production"]
     assert more == ["传送门都在忙，钱也攒着：再造一个传送门"]

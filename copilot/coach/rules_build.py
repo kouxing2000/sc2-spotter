@@ -10,8 +10,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from sc2.ids.ability_id import AbilityId
-
 from copilot.coach.build_tracker import BuildStatus, BuildStep
 from copilot.coach.requirements import first_missing, needs
 from copilot.snapshot import Snapshot
@@ -22,23 +20,6 @@ if TYPE_CHECKING:
 
 
 Line = tuple[str, str | None]  # words, hotkeys
-
-# build_afford, every race (deviation 179): Protoss buildings need power but these; a power
-# field to warp into; the warp-ins (ids checked in burnysc2 and the game's stableid: 1413-1419,
-# the adept's TRAINWARP_ADEPT) and the unit each makes
-POWER_FREE = frozenset({"NEXUS", "PYLON", "ASSIMILATOR", "ASSIMILATORRICH"})
-POWER_FIELDS = frozenset({"PYLON", "WARPPRISMPHASING"})
-WARP_IN = {
-    AbilityId[name].value: unit
-    for name, unit in (
-        ("WARPGATETRAIN_ZEALOT", "ZEALOT"),
-        ("WARPGATETRAIN_STALKER", "STALKER"),
-        ("WARPGATETRAIN_HIGHTEMPLAR", "HIGHTEMPLAR"),
-        ("WARPGATETRAIN_DARKTEMPLAR", "DARKTEMPLAR"),
-        ("WARPGATETRAIN_SENTRY", "SENTRY"),
-        ("TRAINWARP_ADEPT", "ADEPT"),
-    )
-}
 
 
 def build_next(coach: Coach, snap: Snapshot) -> Line | None:
@@ -136,38 +117,15 @@ def affordable(coach: Coach, step: BuildStep, snap: Snapshot) -> bool:
 def can_make(coach: Coach, step: BuildStep, snap: Snapshot) -> bool:
     """Who makes it can start it now, every race (Steven 2026-11-26: "钱够了再提醒 这个是
     所有种族通用的"): a worker for a building (Zerg spends a drone), a larva for a larva
-    unit; a Protoss building but a nexus, pylon or assimilator needs a finished pylon
-    (power); a unit only warp gates can make (every gateway became one) needs a warp gate
-    off its cooldown (build_afford.warp_cooldown_s from its last warp-in) and a power field
-    (a finished pylon, a phasing warp prism)."""
+    unit; then the race's own (Coach._race_can_make; ProtossCoach: power, a warp gate off
+    its cooldown)."""
     n = needs(step.item, coach.facts)
     done = [u for u in snap.own.values() if u.build_progress >= 1.0]
     # a form counts as its unit too (an overcharged pylon still powers: copilot/unit_forms.py)
     kinds = {u.type_name for u in done} | {base_form(u.type_name) for u in done}
     if n.by and not kinds & set(n.by):
         return False
-    if "PROBE" in n.by and step.item not in POWER_FREE and "PYLON" not in kinds:
-        return False
-    if "WARPGATE" in n.makers and "GATEWAY" not in kinds and "WARPGATE" in kinds:
-        ready = any(coach._warp_ready(u.tag, snap.time) for u in done if u.type_name == "WARPGATE")
-        return ready and bool(kinds & POWER_FIELDS)
-    return True
-
-
-def note_warps(coach: Coach, snap: Snapshot) -> None:
-    for c in snap.commands:
-        unit = WARP_IN.get(c.ability_id)
-        if unit is not None:
-            for tag in c.unit_tags:
-                coach._warped[tag] = (snap.time, unit)
-
-
-def warp_ready(coach: Coach, tag: int, now: float) -> bool:
-    last = coach._warped.get(tag)
-    if last is None:
-        return True
-    at, unit = last
-    return now - at >= coach.cfg.build_afford.warp_cooldown_s.get(unit, 0.0)
+    return coach._race_can_make(step, n, kinds, snap)
 
 
 def build_afford(coach: Coach, snap: Snapshot) -> Line | None:

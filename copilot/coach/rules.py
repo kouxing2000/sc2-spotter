@@ -61,10 +61,7 @@ from copilot.coach.economy import GasSoon
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.plan import GamePlan, need_met, plan_items
-from copilot.coach.requirements import all_names
-from copilot.coach.rules_build import POWER_FIELDS as POWER_FIELDS  # moved; callers import here
-from copilot.coach.rules_build import POWER_FREE as POWER_FREE
-from copilot.coach.rules_build import WARP_IN as WARP_IN
+from copilot.coach.requirements import Needs, all_names
 from copilot.coach.said import SaidLog
 from copilot.coach.scout import Scout
 from copilot.coach.tell import TELL_PRIORITY, TellFirst, TellsFirst
@@ -177,7 +174,6 @@ class Coach:
         self._short: set[int] = set()
         self._paid_at: dict[int, float] = {}
         self.money_free: tuple[int, int] | None = None
-        self._warped: dict[int, tuple[float, str]] = {}  # warp gate -> (when, the unit warped)
         # deviation 187: since when every production building is busy with money banked, the
         # kind to add (this evaluation), when a "build more" line was said (bank_minerals is
         # quiet after it), gas waiting over the last gas_more.window_s
@@ -365,7 +361,6 @@ class Coach:
         """The rules, every `interval_s` of game time, highest priority first."""
         if self._first is None:
             self._first = snap
-        self._note_warps(snap)  # every step: a warp-in seen once
         if self.race is None or snap.time < self._next_eval:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
@@ -594,11 +589,15 @@ class Coach:
     def can_make(self, step: BuildStep, snap: Snapshot) -> bool:
         return rules_build.can_make(self, step, snap)
 
-    def _note_warps(self, snap: Snapshot) -> None:
-        rules_build.note_warps(self, snap)
+    def _race_can_make(self, step: BuildStep, n: Needs, kinds: set[str], snap: Snapshot) -> bool:
+        """The race's own conditions on who makes a step, after the shared ones (can_make;
+        `kinds`: our finished types and their forms). None here; ProtossCoach: power, a warp
+        gate off its cooldown."""
+        return True
 
-    def _warp_ready(self, tag: int, now: float) -> bool:
-        return rules_build.warp_ready(self, tag, now)
+    def canonical(self, type_name: str) -> str:
+        """The type it counts as for our race (RaceProfile.canonical: a WARPGATE is a GATEWAY)."""
+        return self.race.canonical(type_name) if self.race is not None else type_name
 
     def _build_afford(self, snap: Snapshot) -> Line | None:
         return rules_build.build_afford(self, snap)
