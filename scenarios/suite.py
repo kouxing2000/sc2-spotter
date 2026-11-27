@@ -8,10 +8,15 @@ parallel, the second a few seconds after the first; an item that finds both slot
 goes to a log in runs/suite-<name>-<time>/; after it, the run folders it names are read for the
 game's refusals not on config/refusals.yaml (copilot/telemetry/refusals.py), which fail it.
 
+Each try of an item may take limits.max_wall_s plus TIMEOUT_EXTRA_S (code audit, 2026-11-26: a
+game stuck while SC2 started held the whole suite); past that the command and the SC2 it
+started are killed (scenarios/processes.py).
+
 The verdict per item: PASS (exit 0, nothing refused), FAIL (another exit), REFUSED (exit 0 but
 the game refused something unexpected), BUSY (exit 4 to the end), NOT JUDGED (exit 5: a
-scenario that ran without a verdict). The summary table is printed and written as
-summary.json; the suite exits 1 unless every item passed.
+scenario that ran without a verdict), TIMEOUT (killed at its deadline; exit -1 in the table).
+The summary table is printed and written as summary.json; the suite exits 1 unless every item
+passed.
 """
 
 from __future__ import annotations
@@ -20,7 +25,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import sys
 import threading
 import time
@@ -29,12 +33,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from copilot.config import REPO_ROOT, safe_load
+from copilot.config import REPO_ROOT, LimitsConfig, load_config, safe_load
+from copilot.game_lock import EXIT_BUSY
 from copilot.telemetry.refusals import unexpected
+from scenarios.processes import run_until
 
 SUITES = REPO_ROOT / "config" / "suites.yaml"
-EXIT_BUSY = 4
 EXIT_NOT_JUDGED = 5  # a scenario that ran but judged nothing (banelings without --compare)
+EXIT_TIMEOUT = -1  # not an exit: killed at its deadline (the table and summary.json show it)
+# A try's deadline past limits.max_wall_s: Python and the config before the limit starts, and
+# after it leaving the game and closing SC2 (the slowest lean item ran to the limit: 180 s)
+TIMEOUT_EXTRA_S = 60.0
 RETRY_S = 20.0
 MAX_TRIES = 20
 STAGGER_S = 10.0  # the second stream starts this much later (two SC2 starts at once are slow)
@@ -124,7 +133,18 @@ def refused_in(folders: list[Path]) -> dict[str, int]:
     return out
 
 
+def item_timeout_s(limits: LimitsConfig) -> float | None:
+    """How long one try of an item may run (None: max_wall_s 0, no limit)."""
+    return limits.max_wall_s + TIMEOUT_EXTRA_S if limits.max_wall_s > 0 else None
+
+
+def item_command(item: Item) -> list[str]:
+    return [sys.executable, "-m", "copilot.main", *item.args]
+
+
 def verdict(code: int, refused: dict[str, int]) -> str:
+    if code == EXIT_TIMEOUT:
+        return "TIMEOUT"
     if code == EXIT_BUSY:
         return "BUSY"
     if code == EXIT_NOT_JUDGED:
@@ -134,19 +154,28 @@ def verdict(code: int, refused: dict[str, int]) -> str:
     return "REFUSED" if refused else "PASS"
 
 
-def run_item(item: Item, folder: Path, retry_s: float = RETRY_S, tries: int = MAX_TRIES) -> Outcome:
+def run_item(
+    item: Item,
+    folder: Path,
+    retry_s: float = RETRY_S,
+    tries: int = MAX_TRIES,
+    limits: LimitsConfig | None = None,
+) -> Outcome:
+    """`limits`: the limits the item's command runs under (default: the repo config's), whose
+    max_wall_s sets each try's deadline (item_timeout_s)."""
     log = folder / f"{item.name}.log"
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    command = [sys.executable, "-m", "copilot.main", *item.args]
+    command = item_command(item)
+    timeout_s = item_timeout_s(limits or load_config().limits)
     start = time.monotonic()
     code, n = EXIT_BUSY, 0
     while n < tries:
         n += 1
         with log.open("w", encoding="utf-8") as out:
-            code = subprocess.run(
-                command, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, stdout=out,
-                stderr=subprocess.STDOUT, check=False,
-            ).returncode  # fmt: skip
+            done = run_until(command, timeout_s=timeout_s, cwd=REPO_ROOT, env=env, out=out)
+            if done is None:
+                out.write(f"\n[suite] TIMEOUT: past {timeout_s} s, killed with its game\n")
+        code = EXIT_TIMEOUT if done is None else done
         if code != EXIT_BUSY:
             break
         time.sleep(retry_s)  # both game slots busy: another session's game
@@ -175,13 +204,14 @@ def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = No
     streams = [[i for i in s if only is None or i.name in only] for s in suite.streams]
     outcomes: list[Outcome] = []
     lock = threading.Lock()
+    limits = load_config().limits
     total = sum(len(s) for s in streams)
     print(f"[suite] {suite.name}: {total} items in {len(streams)} stream(s); logs in {folder}")
 
     def stream(items: list[Item], delay: float) -> None:
         time.sleep(delay)
         for item in items:
-            o = run_item(item, folder)
+            o = run_item(item, folder, limits=limits)
             with lock:
                 outcomes.append(o)
                 extra = f" ({', '.join(o.refused)})" if o.refused else ""

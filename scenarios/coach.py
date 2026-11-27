@@ -31,10 +31,10 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
+from scenarios.recording import silent_voice
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -53,20 +53,6 @@ RULES = (
 WANT_LINES = ("下一步：补给站，B S", "下一步：兵营，B B")  # Steven: hotkeys with "next"
 WANT_STEPS = {0: "SUPPLYDEPOT", 1: "BARRACKS", 3: "ORBITALCOMMAND"}
 END_S = 55.0
-
-
-class FakeSay:
-    """A Popen stand-in: 'speaks' for 0.6 s + 0.15 s per character of game time."""
-
-    def __init__(self, bot: CopilotBot, text: str) -> None:
-        self.bot = bot
-        self.until = bot.time + 0.6 + 0.15 * len(text)
-
-    def poll(self) -> int | None:
-        return None if self.bot.time < self.until else 0
-
-    def terminate(self) -> None:
-        self.until = self.bot.time
 
 
 @dataclass
@@ -96,15 +82,7 @@ class CoachScenario:
 
         bot.chat_send = recording  # type: ignore[method-assign]
 
-        def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
-            if env and TEXT_ENV in env:  # Windows: the words and the keys in two variables
-                text = full_text(env[TEXT_ENV], env.get(KEYS_ENV) or None)
-            else:
-                text = argv[-1]
-            self.spoken.append(Spoken(round(bot.time, 1), text))
-            return FakeSay(bot, text)
-
-        bot.copilot.speaker = Voice(bot.cfg.voice, popen=popen, clock=lambda: bot.time)
+        bot.copilot.speaker = silent_voice(bot, lambda t, text: self.spoken.append(Spoken(t, text)))
         facts = bot.copilot.coach.facts
         self.facts = {
             "creation": dict(facts.creation),

@@ -243,15 +243,7 @@ class CopilotBot(BotAI):
         which a game already left refuses, uncaught (zerg_cocontrol 2026-11-25: "Not in a
         game"). Nothing drawn is left to clear; queued debug draws and actions are dropped.
         """
-        client = self.client
-        client._debug_draw_last_frame = False
-        for queued in (
-            client._debug_texts,
-            client._debug_lines,
-            client._debug_boxes,
-            client._debug_spheres,
-        ):
-            queued.clear()
+        compat.clear_debug_draws(self.client)
         self.actions.clear()
 
     async def _do_actions(  # type: ignore[misc]  # burnysc2 marks it final

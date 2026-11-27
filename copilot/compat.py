@@ -1,7 +1,19 @@
-"""burnysc2 7.3.0 against SC2 5.0.17: ids newer than burnysc2's enums (2026-11-23, deviation 77).
+"""burnysc2 7.3.0 against SC2 5.0.17: ids newer than burnysc2's enums (2026-11-23, deviation 77),
+and every place the copilot reaches into burnysc2's private parts (code audit, 2026-11-26).
 
-The Protoss session's scenario died at 48 s when a gateway auto-morphed into a warpgate: the
-gateway's order had ability 4115, which burnysc2 does not know, and `Unit.orders` looks every
+The private parts, so a burnysc2 update has one file to check (the tests' fake clients have the
+same attributes):
+
+  feature_layer_interface  wraps sc2.client's InterfaceOptions while the game starts
+                           (auto_group needs the feature layer; deviation 66)
+  clear_debug_draws        Client._debug_* : the queued draws and the last-frame flag
+  game_results             Client._game_result : SC2's result for every player
+  raw_request              Client._execute : a RequestAction with UI actions (control groups)
+
+The unit protos (`unit._proto`) are read in several modules; they are not wrapped here.
+
+The ids. The Protoss session's scenario died at 48 s when a gateway auto-morphed into a warpgate:
+the gateway's order had ability 4115, which burnysc2 does not know, and `Unit.orders` looks every
 order up in `game_data.abilities[...]` (KeyError). The snapshot now reads orders from the raw
 protos (copilot/snapshot.py). What burnysc2 itself parses every step, before our code runs, is
 made safe here:
@@ -30,10 +42,14 @@ no behavior counts, leases or targets them. The ids seen are reported once each
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from enum import Enum
 from typing import Any
 
 UNKNOWN: dict[str, set[int]] = {"upgrade": set(), "effect": set(), "unit": set()}
+# auto_group's feature layer: as small as SC2 takes; only the UI part of it is used.
+FEATURE_LAYER = {"width": 24, "screen": 24, "minimap": 16}
 _reported: dict[str, set[int]] = {kind: set() for kind in UNKNOWN}
 _installed = False
 UNKNOWN_UNIT = "UNKNOWN_"  # the name of a unit type burnysc2 does not know: UNKNOWN_2009
@@ -127,3 +143,60 @@ def drain_unknown() -> dict[str, list[int]]:
             out[kind] = sorted(new)
             reported |= new
     return out
+
+
+# ---------------------------------------------------------------- burnysc2's private parts
+
+
+@contextmanager
+def feature_layer_interface(enabled: bool) -> Iterator[None]:
+    """auto_group needs the feature-layer interface: with raw only, SC2 answers every UI
+    action (select_army, control groups) with Error and sends no ui_data (spike 2026-11-22).
+    burnysc2 7.3 builds the InterfaceOptions inside Client.join_game with no option for it,
+    so the constructor it calls is wrapped while the game starts (deviation 66)."""
+    if not enabled:
+        yield
+        return
+    import sc2.client as client_module
+
+    proto = client_module.sc_pb
+    real = proto.InterfaceOptions
+
+    def with_feature_layer(*args: Any, **kwargs: Any) -> Any:
+        opts = real(*args, **kwargs)
+        layer = opts.feature_layer
+        layer.width = FEATURE_LAYER["width"]
+        layer.resolution.x = layer.resolution.y = FEATURE_LAYER["screen"]
+        layer.minimap_resolution.x = layer.minimap_resolution.y = FEATURE_LAYER["minimap"]
+        return opts
+
+    setattr(proto, "InterfaceOptions", with_feature_layer)  # noqa: B010 (mypy: a proto class)
+    try:
+        yield
+    finally:
+        setattr(proto, "InterfaceOptions", real)  # noqa: B010
+
+
+def clear_debug_draws(client: Any) -> None:
+    """burnysc2's queued debug draws dropped, and its flag that the last step drew cleared, so
+    its _after_step sends no request to clear the drawing (after leaving the game: bot.py)."""
+    client._debug_draw_last_frame = False
+    for queued in (
+        client._debug_texts,
+        client._debug_lines,
+        client._debug_boxes,
+        client._debug_spheres,
+    ):
+        queued.clear()
+
+
+def game_results(client: Any) -> dict[Any, Any]:
+    """SC2's result for each player as burnysc2 got it (its public result is ours only);
+    empty with no client or no result yet."""
+    return getattr(client, "_game_result", None) or {}
+
+
+async def raw_request(client: Any, **request: Any) -> Any:
+    """One request sent as it is and SC2's response: burnysc2 has no public call for a
+    RequestAction of UI actions (the ledger's control groups)."""
+    return await client._execute(**request)

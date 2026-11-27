@@ -33,11 +33,10 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
-from scenarios.coach_steps import FakeSay
 from scenarios.common import player
+from scenarios.recording import silent_voice
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -143,11 +142,7 @@ class MineoutScenario:
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
 
-        def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
-            text = full_text(env[TEXT_ENV], env.get(KEYS_ENV) or None) if env else argv[-1]
-            return FakeSay(bot, text)
-
-        bot.copilot.speaker = Voice(bot.cfg.voice, popen=popen, clock=lambda: bot.time)
+        bot.copilot.speaker = silent_voice(bot)
         bot.telemetry.emit("scenario_start", scenario=self.part)
 
     async def on_step(self, bot: CopilotBot) -> None:

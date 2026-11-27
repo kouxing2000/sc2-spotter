@@ -11,7 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from scenarios.integrate import Check, apply_merges, integrate, table, tree_of
+from scenarios.integrate import (
+    CHECK_TIMEOUT_S,
+    Check,
+    apply_merges,
+    default_checks,
+    integrate,
+    suite_check,
+    table,
+    tree_of,
+)
 
 OK = [Check("ruff", (sys.executable, "-c", "print('all fine')"))]
 FAIL = [
@@ -144,6 +153,26 @@ def test_a_failing_check_is_not_applied(repo: Path, tmp_path: Path) -> None:
     ]
     assert "1 failed: test_x" in Path(report.steps[1].log).read_text(encoding="utf-8")
     assert g(repo, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.slow
+def test_a_check_past_its_deadline_is_a_timeout_and_not_applied(repo: Path, tmp_path: Path) -> None:
+    sleeps = (sys.executable, "-c", "import time; print('running', flush=True); time.sleep(60)")
+    head = g(repo, "rev-parse", "HEAD")
+    report = run(repo, tmp_path, ["a"], checks=[Check("pytest", sleeps, timeout_s=1.0)], apply=True)
+    step = report.steps[1]
+    assert (step.name, step.result) == ("pytest", "TIMEOUT") and step.seconds < 20
+    assert not report.ok and report.steps[2].result == "skipped"  # not applied
+    log = Path(step.log).read_text(encoding="utf-8")
+    assert "running" in log and "TIMEOUT: past 1.0 s" in log
+    assert g(repo, "rev-parse", "HEAD") == head
+
+
+def test_each_check_has_a_deadline_and_pytest_names_its_slowest() -> None:
+    checks = {c.name: c for c in default_checks("py")}
+    assert all(c.timeout_s == CHECK_TIMEOUT_S == 180.0 for c in checks.values())
+    assert "--durations=15" in checks["pytest"].argv
+    assert suite_check("lean", None, "py").timeout_s is None  # each item has its own (suite.py)
 
 
 def test_apply_is_refused_off_the_base_or_with_changes(repo: Path, tmp_path: Path) -> None:

@@ -13,8 +13,6 @@ import json
 import sys
 import time
 import traceback
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +20,9 @@ from typing import Any
 
 from copilot import wall_limit
 from copilot.bot import CopilotBot, ScenarioHooks
+from copilot.compat import feature_layer_interface, game_results
 from copilot.config import REPO_ROOT, Config, dump_yaml
+from copilot.exit_codes import EXIT_CONFIG_ERROR
 from copilot.game_lock import game_lock
 from copilot.no_sc2 import refuse_if_set
 from copilot.preflight import require
@@ -31,39 +31,22 @@ from copilot.telemetry.runlog import RUN_LOG
 from copilot.telemetry.summary import format_summary
 
 RUNS_DIR = REPO_ROOT / "runs"
-EXIT_CONFIG_ERROR = 2  # main.py's: the game does not fit its map (nothing started)
 RUN_FOLDER_LINE = "[copilot] run folder: "  # + the path; the window (copilot/gui.py) reads it
-# auto_group's feature layer: as small as SC2 takes; only the UI part of it is used.
-FEATURE_LAYER = {"width": 24, "screen": 24, "minimap": 16}
 
 
-@contextmanager
-def feature_layer_interface(enabled: bool) -> Iterator[None]:
-    """auto_group needs the feature-layer interface: with raw only, SC2 answers every UI
-    action (select_army, control groups) with Error and sends no ui_data (spike 2026-11-22).
-    burnysc2 7.3 builds the InterfaceOptions inside Client.join_game with no option for it,
-    so the constructor it calls is wrapped while the game starts (deviation 66)."""
-    if not enabled:
-        yield
-        return
-    import sc2.client as client_module
+@dataclass(frozen=True)
+class GameRequest:
+    """One game to run: run_copilot_game's arguments, handed on as one (code audit, 2026-11-26:
+    _run_locked took eight positional arguments)."""
 
-    proto = client_module.sc_pb
-    real = proto.InterfaceOptions
-
-    def with_feature_layer(*args: Any, **kwargs: Any) -> Any:
-        opts = real(*args, **kwargs)
-        layer = opts.feature_layer
-        layer.width = FEATURE_LAYER["width"]
-        layer.resolution.x = layer.resolution.y = FEATURE_LAYER["screen"]
-        layer.minimap_resolution.x = layer.minimap_resolution.y = FEATURE_LAYER["minimap"]
-        return opts
-
-    setattr(proto, "InterfaceOptions", with_feature_layer)  # noqa: B010 (mypy: a proto class)
-    try:
-        yield
-    finally:
-        setattr(proto, "InterfaceOptions", real)  # noqa: B010
+    cfg: Config
+    realtime: bool
+    run_prefix: str = ""
+    scenario: ScenarioHooks | None = None
+    game_time_limit: int | None = None
+    print_summary: bool = True
+    interactive: bool = False
+    random_seed: int | None = None
 
 
 @dataclass
@@ -135,36 +118,29 @@ def run_copilot_game(
     # GameLockHeld: no game slot free on this machine; SC2 is not started. A person's game or
     # a realtime one (it measures step time) runs alone; unattended fast tests share slots.
     exclusive = interactive or realtime
+    request = GameRequest(
+        cfg,
+        realtime,
+        run_prefix=run_prefix,
+        scenario=scenario,
+        game_time_limit=game_time_limit,
+        print_summary=print_summary,
+        interactive=interactive,
+        random_seed=random_seed,
+    )
     with game_lock(exclusive=exclusive, slots=cfg.limits.game_slots):
-        return _run_locked(
-            cfg,
-            realtime,
-            run_prefix,
-            scenario,
-            game_time_limit,
-            print_summary,
-            interactive,
-            random_seed,
-        )
+        return _run_locked(request)
 
 
-def _run_locked(
-    cfg: Config,
-    realtime: bool,
-    run_prefix: str,
-    scenario: ScenarioHooks | None,
-    game_time_limit: int | None,
-    print_summary: bool,
-    interactive: bool,
-    random_seed: int | None = None,
-) -> GameOutcome:
+def _run_locked(request: GameRequest) -> GameOutcome:
     from sc2 import maps
     from sc2.main import run_game
 
     from copilot.teams import lineup_record, player_list
 
-    run_dir = new_run_dir(run_prefix)
-    if not interactive and wall_limit.over():  # a test out of time starts no further game
+    cfg = request.cfg
+    run_dir = new_run_dir(request.run_prefix)
+    if not request.interactive and wall_limit.over():  # a test out of time starts no further game
         text = wall_limit.over_text()
         print(f"[copilot] {text}; not started", flush=True)
         stub: dict[str, Any] = {"error": text, "result": None, "steps": 0}
@@ -173,7 +149,7 @@ def _run_locked(
     (run_dir / "config.snapshot.yaml").write_text(dump_yaml(cfg), encoding="utf-8")
     log_path = RUN_LOG.open_run(run_dir, cfg.telemetry.log_level)  # None: not a command (tests)
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
-    bot = CopilotBot(cfg, telemetry, scenario, interactive=interactive)
+    bot = CopilotBot(cfg, telemetry, request.scenario, interactive=request.interactive)
     print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
 
     started = time.perf_counter()
@@ -185,10 +161,10 @@ def _run_locked(
                 # game.race random -> Race.Random: SC2 picks; the bot takes it at on_start.
                 # [us, opponent]; 2v2: [us, ally, opponent, opponent] (copilot/teams.py)
                 player_list(cfg.game, bot),
-                realtime=realtime,
+                realtime=request.realtime,
                 save_replay_as=str(run_dir / "replay.SC2Replay") if cfg.game.save_replays else None,
-                game_time_limit=game_time_limit,
-                random_seed=random_seed,
+                game_time_limit=request.game_time_limit,
+                random_seed=request.random_seed,
             )
     except KeyboardInterrupt:
         error = "interrupted with Ctrl+C"
@@ -218,7 +194,7 @@ def _run_locked(
         summary["race_requested"] = cfg.game.race
     if cfg.game.mode != "1v1":  # who is who, and SC2's result for each (one per side)
         summary.update(lineup_record(cfg.game))
-        results = getattr(getattr(bot, "client", None), "_game_result", None) or {}
+        results = game_results(getattr(bot, "client", None))
         if len(results) > 1:  # SC2's own result for each (leaving, burnysc2 writes only ours)
             summary["results_by_player"] = {str(k): v.name for k, v in results.items()}
     summary.update(
@@ -235,7 +211,7 @@ def _run_locked(
     write_json(run_dir / "summary.json", summary)
     if cfg.telemetry.run_index:
         add_to_index(summary, bot.cfg, run_dir)
-    if print_summary:
+    if request.print_summary:
         print()
         print(format_summary(summary))
         played = summary["race"] + (" (random)" if "race_requested" in summary else "")

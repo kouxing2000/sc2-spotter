@@ -37,12 +37,11 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.coach.build_tracker import BuildOrder, BuildStep
-from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import AutoGasConfig, Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from copilot.telemetry.refusals import unexpected
-from scenarios.coach_steps import FakeSay
 from scenarios.common import player
+from scenarios.recording import silent_voice
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -125,12 +124,8 @@ class GasPlanScenario:
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
 
-        def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
-            text = full_text(env[TEXT_ENV], env.get(KEYS_ENV) or None) if env else argv[-1]
-            self.results.spoken.append((round(bot.time, 1), text))
-            return FakeSay(bot, text)
-
-        bot.copilot.speaker = Voice(bot.cfg.voice, popen=popen, clock=lambda: bot.time)
+        heard = self.results.spoken
+        bot.copilot.speaker = silent_voice(bot, lambda t, text: heard.append((t, text)))
         near = bot.start_location.towards(bot.game_info.map_center, 7)
         if self.race == "zerg":
             bot.copilot.coach.set_build(zerg_build())

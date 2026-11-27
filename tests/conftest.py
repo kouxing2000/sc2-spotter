@@ -15,11 +15,18 @@
   main() with faked runners).
 - `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
   default; `pytest -m "not slow"` leaves them out.
+- No test hangs the run (code audit, 2026-11-26): one that takes longer than STUCK_S, setup and
+  teardown included, has every thread's traceback written to the terminal and ends pytest
+  (faulthandler, exit code 1). The whole run is one test, at most 3 minutes (CLAUDE.md); no
+  single test comes near STUCK_S (`pytest --durations=15` shows the slowest).
 """
 
 from __future__ import annotations
 
+import faulthandler
 import os
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +36,30 @@ from copilot import no_sc2 as no_sc2_env
 
 NO_SC2 = "pytest must not launch SC2; use copilot autotest / copilot scenario, or fake the runner"
 os.environ[no_sc2_env.ENV] = "1"  # the whole session, and every process it starts
+STUCK_ENV = "SC2_COPILOT_STUCK_S"  # tests/test_processes.py checks the guard with 1 s
+# one test longer than this is stuck: its traceback, and the run ends
+STUCK_S = float(os.environ.get(STUCK_ENV) or 60.0)
+_terminal: list[int] = []  # the terminal's stderr, kept before pytest captures it
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "slow: starts a real process; runs by default")
+    # pytest captures fd 2 while a test runs; faulthandler writes to a copy of the real one
+    # (pytest's own faulthandler plugin does the same). Capture is suspended at configure.
+    stream = sys.__stderr__
+    _terminal.append(os.dup(stream.fileno() if stream is not None else 2))
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    while _terminal:
+        os.close(_terminal.pop())
+
+
+@pytest.fixture(autouse=True)
+def stuck_test_ends_the_run() -> Iterator[None]:
+    faulthandler.dump_traceback_later(STUCK_S, exit=True, file=_terminal[0])
+    yield
+    faulthandler.cancel_dump_traceback_later()
 
 
 @pytest.fixture(autouse=True)

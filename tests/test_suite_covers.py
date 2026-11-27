@@ -42,6 +42,7 @@ TAGS = {
     "takeback": "the human takes a lease back (the cocontrol drills)",
     "remind": "macro behaviors on remind: the voice instead of acting",
     "rule3": "ids and numbers checked against this SC2 (an investigation)",
+    "unknown_ids": "unit types burnysc2 lacks do not stop the game (copilot/compat.py; xelnaga)",
 }
 
 # Deliberately in no lean item, and why (each must be a real id or feature, and not covered).

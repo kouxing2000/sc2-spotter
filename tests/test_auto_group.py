@@ -8,9 +8,9 @@ import pytest
 from fakes import Game, config, snapshot, unit
 from pydantic import ValidationError
 
+from copilot.compat import FEATURE_LAYER, feature_layer_interface
 from copilot.control.auto_group import MIXED, AutoGroup
 from copilot.lease.models import GroupAction
-from copilot.runner import FEATURE_LAYER, feature_layer_interface
 from copilot.snapshot import Snapshot
 
 CFG = config()
