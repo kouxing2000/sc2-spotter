@@ -26,11 +26,13 @@ one step, restore keep, and min_human_quiet_ms is short (0.5 s: a sentry you jus
 maybe to cast the shield yourself, is left alone). priority 45: above auto_join (40), below
 low_hp_retreat (50), blink and the dodges. remind: "开守护者护盾". !shield (or !guardian)
 off|remind|auto.
+
+On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
+says who casts what, and the base sends each cast once, counts it and gives the summary its
+line. A macro lease as before (`macro`, a class attribute).
 """
 
 from __future__ import annotations
-
-from typing import Any
 
 from pydantic import Field
 from sc2.ids.ability_id import AbilityId
@@ -38,8 +40,8 @@ from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command
+from copilot.micro.cast import CastBehavior
 from copilot.races.base import RaceProfile
 from copilot.races.protoss_combat import DamageWatch, enemy_army, near, own_army
 from copilot.snapshot import Point, Snapshot, UnitView, distance
@@ -70,8 +72,10 @@ class AutoShieldConfig(MacroBehaviorConfig):
     in_range: int = Field(default=3, ge=0)  # this many in their own range: cast before a hit
 
 
-class AutoShield(MacroBase):
+class AutoShield(CastBehavior):
     id = "auto_shield"
+    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    cast_id = GUARDIAN
 
     def __init__(self, cfg: AutoShieldConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)
@@ -81,7 +85,6 @@ class AutoShield(MacroBase):
         self.hit_loops = seconds_to_loops(cfg.hit_window_s)
         self.pending_loops = seconds_to_loops(cfg.pending_s)
         self._sent: dict[int, tuple[int, Point]] = {}  # sentry tag -> (loop, where it cast)
-        self.casts = 0  # Guardian Shields sent this game (the summary's report)
 
     def ranged_threat(self, enemies: list[UnitView], covered: list[UnitView]) -> int:
         """Ranged enemies that can shoot a unit the shield would cover."""
@@ -105,7 +108,7 @@ class AutoShield(MacroBase):
                 count += 1
         return count
 
-    def choose(self, snap: Snapshot) -> list[UnitView]:
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
         """The sentries to cast now, one per spot."""
         self.watch.observe(snap)
         self._sent = {
@@ -115,7 +118,7 @@ class AutoShield(MacroBase):
         army = own_army(snap)
         enemies = enemy_army(snap)
         if not enemies:
-            return []
+            return {}
         since = snap.loop - self.hit_loops
         spots = [p for _, p in self._sent.values()]
         ranked = []
@@ -140,25 +143,17 @@ class AutoShield(MacroBase):
                 continue  # this spot is shielded already, or will be
             chosen.append(u)
             spots.append(u.position)
-        return chosen
+        return {u.tag: Command(GUARDIAN) for u in chosen}
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        return [self.request(u.tag, reason="army shot by ranged units") for u in self.choose(snap)]
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        return "army shot by ranged units"
 
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None:
-            return None
-        self._sent[unit.tag] = (snap.loop, unit.position)
-        self.casts += 1
-        return Command(GUARDIAN)
+    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
+        self._sent[unit.tag] = (snap.loop, unit.position)  # one shield per spot (choose)
 
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        issued = lease.last_issued
-        return issued is not None and snap.step > issued.step
-
-    def report(self) -> dict[str, Any]:
-        """The summary's line (Copilot.reports)."""
-        return {"casts": self.casts, "line": f"guardian shield: {self.casts} cast"}
+    def landed(self, unit: UnitView, snap: Snapshot) -> bool:
+        """Instant, and the sentry keeps its order: done the step after the cast."""
+        return True
 
     def remind(self, snap: Snapshot) -> str | None:
         if not self.choose(snap):

@@ -26,6 +26,7 @@ from copilot.control.chat import MODES
 from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import MacroBase
+from copilot.micro.cast import CastBehavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import get_race, non_army_types
 from copilot.races.protoss import ProtossConfig
@@ -149,13 +150,12 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_worker",
         "auto_chrono",
         "auto_gas",
-        "auto_shield",
         "auto_cancel",
-        "auto_feedback",
-        "auto_beam",
-        "auto_shade",
         "auto_deploy",  # shared: no Protoss unit in its table yet
     }
+    # the casts: copilot/micro/cast.py's CastBehavior (refactor batch 2, 2026-11-27)
+    casts = {k for k, b in built.items() if isinstance(b, CastBehavior)}
+    assert casts == {"auto_shield", "auto_feedback", "auto_beam", "auto_shade"}
     assert "auto_repair" not in built  # probes cannot repair
     # !status order: the shared ones as for Terran, then the race's own
     assert game.copilot.switches.modes() == [
@@ -175,7 +175,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
     supply = built["auto_supply"]
     assert isinstance(supply, AutoSupply) and supply.restore == "prior"
     assert supply.supply.lead_s == 22.0  # an 18 s pylon + walking
-    labels = {k: b.label for k, b in macro.items()}
+    labels = {k: b.label for k, b in built.items() if k in macro or k in casts}
     assert labels == {
         "idle_worker": "AI-work",
         "auto_supply": "AI-pylon",

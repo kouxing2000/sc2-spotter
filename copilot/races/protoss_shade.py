@@ -20,6 +20,11 @@ CANCEL_ADEPTPHASESHIFT on the adept (the adept's own cancel button: the shade go
 stays), once per shade. The lease is one step, restore keep.
 priority 60: above low_hp_retreat (50) and blink_back; min_human_quiet_ms 0 (your shade order
 is what it looks after). remind: "影子那边危险". !shade (or !adept) off|remind|auto.
+
+On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
+says who casts what, and the base sends each cast once, counts it and gives the summary its
+line. A macro lease as before (`macro`, a class attribute).
+The summary's line adds the shades seen.
 """  # noqa: RUF002 (his words, with their full-width punctuation)
 
 from __future__ import annotations
@@ -31,10 +36,10 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command
 from copilot.micro.base import Services
 from copilot.micro.behaviors.auto_join import AutoJoin
+from copilot.micro.cast import CastBehavior
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
@@ -68,8 +73,10 @@ class Shade:
         self.cancelled = False
 
 
-class AutoShade(MacroBase):
+class AutoShade(CastBehavior):
     id = "auto_shade"
+    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    cast_id = CANCEL_SHIFT
 
     def __init__(self, cfg: AutoShadeConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)
@@ -81,8 +88,8 @@ class AutoShade(MacroBase):
         # AutoJoin's own config (code audit, 2026-11-26)
         self.auto_join: AutoJoin | None = None
         self.shades: dict[int, Shade] = {}  # shade tag -> its adept and when it appeared
+        self._shade_of: dict[int, int] = {}  # adept -> its shade to cancel (the last choose)
         self._loop = -1
-        self.cancels = 0  # shifts cancelled this game (the summary's report)
         self.seen = 0  # shades paired with an adept this game
 
     def wire(self, services: Services) -> None:
@@ -151,8 +158,8 @@ class AutoShade(MacroBase):
                 ours += self.strength(u)
         return ours, theirs
 
-    def choose(self, snap: Snapshot) -> list[tuple[int, int]]:
-        """(shade, adept) pairs to cancel now."""
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
+        """Adept -> the cancel of its shift, for the shades to cancel now."""
         self.observe(snap)
         c = self.shade
         out = []
@@ -167,38 +174,35 @@ class AutoShade(MacroBase):
                 continue  # the shade is still at its adept: here is there
             if self.lost(*self.odds(snap, there)) and not self.lost(*self.odds(snap, here)):
                 out.append((tag, s.adept))
-        return out
+        self._shade_of = {adept: shade for shade, adept in out}
+        return {adept: Command(CANCEL_SHIFT) for _, adept in out}
 
     def lost(self, ours: float, theirs: float) -> bool:
         c = self.shade
         return theirs >= c.min_enemy_value and theirs >= c.cancel_ratio * ours
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        out = []
-        for shade, adept in self.choose(snap):
-            ours, theirs = self.odds(snap, snap.own[shade].position)
-            reason = f"shade {shade}: {theirs:.0f} against {ours:.0f}"
-            out.append(self.request(adept, reason=reason))
-        return out
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        shade = self._shade_of[tag]
+        ours, theirs = self.odds(snap, snap.own[shade].position)
+        return f"shade {shade}: {theirs:.0f} against {ours:.0f}"
 
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None:
-            return None
+    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
+        """Its shade is cancelled: once a shade."""
         for s in self.shades.values():
             if s.adept == unit.tag and not s.cancelled:
                 s.cancelled = True
-                self.cancels += 1
-                return Command(CANCEL_SHIFT)
-        return None
+                return
 
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        issued = lease.last_issued
-        return issued is not None and snap.step > issued.step
+    def landed(self, unit: UnitView, snap: Snapshot) -> bool:
+        """Instant, and the adept keeps its order: done the step after the cancel."""
+        return True
 
     def report(self) -> dict[str, Any]:
-        """The summary's line (Copilot.reports)."""
-        line = f"adept shades: {self.cancels} cancelled of {self.seen}"
-        return {"cancels": self.cancels, "shades": self.seen, "line": line}
+        """The shared line and the shades seen (Copilot.reports)."""
+        out = super().report()
+        out["shades"] = self.seen
+        out["line"] = f"{out['line']}; {self.seen} shades"
+        return out
 
     def remind(self, snap: Snapshot) -> str | None:
         if not self.choose(snap):
