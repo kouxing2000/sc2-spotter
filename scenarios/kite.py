@@ -17,6 +17,8 @@ kite leases. Per matchup: the means with kite on and off. Verdict: FAIL when a t
 finish, when kite leased a unit in stalkers_stalkers (it must leave that alone), or when kite on
 lost clearly more units than off (MAX_WORSE); otherwise PASS, with "helped" per matchup.
 Several matchups x trials fit the 3-minute limit for one test (limits.max_wall_s).
+
+In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import find_pathable, player, spawn_spot
 
 if TYPE_CHECKING:
@@ -296,7 +299,7 @@ def run(
         cfg,
         realtime=False,
         run_prefix="scenario-kite",
-        scenario=scenario,
+        scenario=arena(scenario),
         game_time_limit=int(30 + per_trial * len(plan)),
     )
     results = scenario.results()

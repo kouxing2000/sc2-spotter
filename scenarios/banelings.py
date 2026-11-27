@@ -17,6 +17,9 @@ measurable effect. `--gap` overrides it (docs/progress.md, Phase 1 gate G1, devi
 No human plays, so every human override in a trial is a false positive of the IntentDetector;
 the summary counts them. `--drill` is the exception: a realtime version near the human's base
 for the manual G1 check (docs/manual-test.md), where overrides are the point.
+
+The unattended runs are in the arena (scenarios/arena.py): no bases, no macro, only the
+copilot's micro. The drill is not: the human plays it from their base, as before.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import find_pathable, mean, player, spawn_spot
 from scenarios.suite import EXIT_NOT_JUDGED
 
@@ -352,7 +356,7 @@ def run(
         realtime=drill,
         interactive=drill,
         run_prefix="drill-banelings" if drill else "scenario-banelings",
-        scenario=scenario,
+        scenario=scenario if drill else arena(scenario),
         game_time_limit=int(30 + setup.seconds_per_trial * len(plan)),
     )
     results = scenario.results()

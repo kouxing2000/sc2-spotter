@@ -16,12 +16,18 @@ longer than the behavior's max_duration_s.
 --compare (the value report, 2026-11-25): the trials alternate the behavior on, off, on, off...
 and every trial watches the same window, COMPARE_S from the enemy's spawn (or until the victim
 dies), not the lease: did the victim live, the damage it took (health and shields), how many
-of the group died. unseen_fire is off for the whole game, on and off alike: once in 5 it took
-the victim before low_hp_retreat did (2026-11-25), and the trial measures one behavior. The on
-trials are judged as above; the verdict fails when the victim lived less often with the
-behavior on than off.
+of the group died. The on trials are judged as above; the verdict fails when the victim lived
+less often with the behavior on than off.
+
+unseen_fire is off for the whole game, in every mode (the trial measures one behavior): the
+victim's debug hurt, seen in the same observation as the enemy ENEMY_GAP away (out of its
+range), reads to unseen_fire as a shot from high ground ("unseen fire (high ground; seen MARINE
+7.2/5)"), and it took the victim first: once in 5 on 2026-11-25 (then only --compare turned it
+off), 3 runs in 4 in the arena, which starts the scenario 4 loops later (2026-11-26).
 
 `blink` plays Protoss and turns on debug_tech_tree and debug_upgrade so Blink is researched.
+
+In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.races import supported
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import find_pathable, player, spawn_spot
 
 if TYPE_CHECKING:
@@ -47,7 +54,7 @@ SETTLE_S = 1.0
 HURT_FRACTION = 0.3
 TIMEOUT_S = 8.0
 COMPARE_S = 6.0  # --compare: each trial watches this long from the enemy's spawn
-ISOLATE = "unseen_fire"  # --compare: off for the whole game (the docstring)
+ISOLATE = "unseen_fire"  # off for the whole game (the docstring)
 CLEANUP_S = 1.0
 BLINK_JUMP = 5.0
 LIFE, SHIELDS = 2, 3  # debug_set_unit_value
@@ -109,8 +116,7 @@ class LowHpScenario:
 
     async def on_start(self, bot: CopilotBot) -> None:
         await bot.client.debug_control_enemy()
-        if self.compare:
-            bot.copilot.queue_switch(ISOLATE, False)  # one behavior measured (the docstring)
+        bot.copilot.queue_switch(ISOLATE, False)  # one behavior measured (the docstring)
         if self.mode == "blink":
             await bot.client.debug_tech_tree()
             await bot.client.debug_upgrade()
@@ -215,8 +221,7 @@ class LowHpScenario:
             else:
                 self.finished = True
                 bot.copilot.queue_switch(self.expected, True)
-                if self.compare:
-                    bot.copilot.queue_switch(ISOLATE, True)
+                bot.copilot.queue_switch(ISOLATE, True)
                 await bot.client.leave()
 
     def _judge(self, trial: Trial) -> bool:
@@ -305,7 +310,7 @@ def run_mode(cfg: Config, mode: str, trials: int, compare: bool = False) -> int:
         cfg,
         realtime=False,
         run_prefix=f"scenario-{mode}",
-        scenario=scenario,
+        scenario=arena(scenario),
         game_time_limit=int(30 + (SETTLE_S + TIMEOUT_S + CLEANUP_S + 2) * scenario.planned),
     )
     results = scenario.results()

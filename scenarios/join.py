@@ -21,6 +21,8 @@ Each trial is two fights, one after the other (`--trials N`: N of each):
      there, and auto_join must leave them alone (moved_hold_s; Protoss 2v2 simtests
      2026-11-25: retreats were sent straight back in; deviation 109)
 Pass: every fight.
+
+In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import find_pathable, player, spawn_spot
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -260,7 +263,7 @@ def run(cfg: Config, *, trials: int, race: str | None = None, **_: object) -> in
         cfg,
         realtime=False,
         run_prefix="scenario-join",
-        scenario=scenario,
+        scenario=arena(scenario),
         game_time_limit=30 + 16 * max(1, trials),
     )
     results = scenario.results()

@@ -22,6 +22,9 @@ of its selection (the selected tags, raw `is_selected`):
 
 Group 1 must hold A (4) from `group1` on: the copilot never changes it. Group 3 is measured, not
 judged: the steal takes group 1's units out of every other group, so it is expected to empty.
+
+In the arena (scenarios/arena.py): no bases, no macro; the stand-in SCV and the army come where
+our base was (the start location), and the camera follows them.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -245,7 +249,11 @@ def run(cfg: Config, **_: object) -> int:
     exclude = cfg.auto_group.exclude_group
     scenario = GroupScenario(cfg.auto_group.group, 1 if exclude is None else exclude)
     outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-group", scenario=scenario, game_time_limit=60
+        cfg,
+        realtime=False,
+        run_prefix="scenario-group",
+        scenario=arena(scenario),
+        game_time_limit=60,
     )
     results = scenario.results()
     results["game_error"] = outcome.error
