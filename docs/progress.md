@@ -5648,3 +5648,38 @@ lean 总时间：
 - 每个测试都不到 3 分钟：最长的是 kite `--compare`，79 秒。
 
 185. **微操场景在竞技场里打**：设计第 10 节的场景在 Simple64 上用 debug 摆一场仗，双方的基地和经济照常跑。现在微操场景开局先清场：双方的单位都杀掉，只留我们开局后面的一个补给站和对面开局的主基地；宏观助手（要测的除外）和教练都关掉；镜头跟着交战。场景要的敌人动作照旧自己下命令。
+
+## 竞技场的第二种用法：Clearing，给自己管阶段的场景（2026-11-26，神族会话）
+
+主会话转来：虫族会话（`scenarios/zerg_fight.py`）和人族会话（2e2ec2a，`scenarios/terran_rig.py` 的 `Arena`）等不及，各自写了临时的清场代码；共用的 arena 要让它们能直接换过来。Steven：“你看了几个 sub agent，确保它们的工作之间可以配合好。”
+
+**改了**（`scenarios/arena.py`，还是偏差 185）
+- 清场的部分抽成 `Clearing`，接口和人族的 `Arena` 一样：
+  - `Clearing()`、`Clearing(keep_map=True)`；
+  - on_start 里 `await field.start(bot)`；
+  - on_step 里 `if not await field.step(bot, camera): return`；
+  - 还有 `note`。
+  - 所以人族那边 `from scenarios.arena import Clearing as Arena` 就能换过来。
+- 新的选项：
+  - `keep_map`：清场以后地图一直显示（terran_siege、虫族的战斗场景都要）。
+  - `creep` 和 `creep_check`：在这些点放我方的菌毯瘤，清场时留着，等检查点上有了菌毯才算好（最多 20 秒，过了就照常开始，留一条 note）。女王只在菌毯上输血。
+  - `enemy_home=False`：对面一个建筑都不留，在它开局后面放一个对面的补给站保它不输。
+- `Clearing` 不动开关：用它的场景自己管。`arena()` 包装器还是原来那样：关宏观（`keep` 的除外）、关教练、清完场再跑场景的 on_start、镜头跟着兵。包装器里面就是 `Clearing`，也多了 `keep_map`、`creep` 两个选项。
+- 怎么换：写在 `scenarios/arena.py` 的文档字符串，和共用笔记 `arena-howto.md` 里（给每个会话的，带人族、虫族的替换写法和差别）。
+- 用虫族那份的点（中间和四周 4 格放瘤，检查中间和四周 2 格）在游戏里查了一次：东边 4 格那个瘤一直是没埋下的 `CREEPTUMOR`，所以东边 2 格和南边 2 格 20 秒都没菌毯，另外四个铺开了。他们自己的写法也会这样；已经写进笔记，给虫族会话。
+
+**检查**
+- 单测 `tests/test_arena.py` 11 个，多了 6 个：
+  - 照人族的调用方式用 `Clearing`，不动开关；
+  - `keep_map` 不把地图关回去；
+  - 菌毯瘤留着，等到有菌毯；
+  - 没菌毯，等够时间照常开始，留 note；
+  - `enemy_home=False` 留对面一个补给站；
+  - 包装器把 `keep_map`、`creep` 传下去。
+- 游戏里：
+  - 用 `Clearing` 打人族：0.18 秒就好了，剩下我们的补给站和对面的孵化场。
+  - 用 `Clearing` 打虫族，带菌毯：结果见上。
+  - storm `--compare`：PASS，活 7.0 / 0.2。
+  - join --race zerg：PASS。
+  - `suite lean --only` 竞技场的 9 项：9 项都 PASS，227 秒。
+- ruff、mypy 通过；pytest 全量 1574 个，77 秒（输出不过滤）。
