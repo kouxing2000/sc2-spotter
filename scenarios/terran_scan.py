@@ -13,11 +13,12 @@ ordered to burrow (a supply depot of ours DEPOT_GAP beyond gives the rig vision;
 does not attack buildings); ARM_S after it burrowed, MARINES marines spawn APPROACH_GAP from it,
 out of its reach and theirs, on hold position, and the synthetic human walks them onto it:
 moving units do not shoot, so the mine fires first, then they shoot it where they stop. The
-computer pulls its mine up as our marines show (the arena leaves it no base) and it never fired
-again, re-burrowed or not, Zerg or Terran computer (runs 2026-11-26): so the rig keeps ordering
-it down, and when no hit came FIRE_WAIT_S after they set off, the rig takes RIG_HIT life off the
-marine nearest the mine (`debug_hit` in the trial). auto_scan must scan for that hit as for the
-mine's: a hit beside a hidden (burrowed) enemy, or damage nothing seen explains.
+computer pulled its mine up as our marines showed (the Terran rig's old arena left it no base)
+and it never fired, re-burrowed or not, Zerg or Terran computer (runs 2026-11-26): so the rig
+keeps ordering it down, and when no hit came FIRE_WAIT_S after they set off, the rig takes
+RIG_HIT life off the marine nearest the mine (`debug_hit` in the trial). auto_scan must scan
+for that hit as for the mine's: a hit beside a hidden (burrowed) enemy, or damage nothing seen
+explains.
 (Burrowing next to the marines, it was not cloaked yet and they shot it. Spawned at the center,
 3 from it, on hold, the six marines killed it in every first trial before it fired: the lean
 run, one trial, failed each time, 2026-11-26.) A trial ends TRIAL_S after the marines set off,
@@ -49,13 +50,13 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
+from scenarios.arena import Clearing
 from scenarios.common import find_pathable, mean, spawn_spot
 from scenarios.protoss_rig import HitWatch, spawn
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.terran_rig import (
     ENERGY,
     LIFE,
-    Arena,
     acquired,
     available,
     effect_radius,
@@ -141,19 +142,19 @@ class ScanScenario:
         self.finished = False
         self.human: SyntheticHuman | None = None
         self.orbital: int | None = None
+        self.orbital_spawned = False
         self.center: Point2 | None = None
         self.mine_spot: Point2 | None = None
         self.approach: Point2 | None = None  # where the marines spawn
         self.watch = HitWatch()
         self.base_scans = 0
         self.dead: set[int] = set()  # every unit seen dying (the raw dead_units)
-        self.arena = Arena()
+        self.arena = Clearing()
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
-        await self.arena.start(bot)  # no bases, no workers (scenarios/terran_rig.py)
-        await spawn(bot, UnitTypeId.ORBITALCOMMAND, natural(bot))
+        await self.arena.start(bot)  # no bases, no workers (scenarios/arena.py)
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.mine_spot = spawn_spot(bot, self.center, MINE_GAP)
         self.approach = find_pathable(bot, self.mine_spot.towards(self.center, APPROACH_GAP))
@@ -174,6 +175,10 @@ class ScanScenario:
         self.dead |= set(bot.state.dead_units)
         if self.phase == "start":
             if not await self.arena.step(bot, self.center):
+                return
+            if not self.orbital_spawned:  # after the clear: it kills all of ours but a depot
+                await spawn(bot, UnitTypeId.ORBITALCOMMAND, natural(bot))
+                self.orbital_spawned = True
                 return
             found = bot.structures(UnitTypeId.ORBITALCOMMAND)
             if found and t > 2.0:

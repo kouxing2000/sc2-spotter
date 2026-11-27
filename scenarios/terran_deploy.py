@@ -3,11 +3,11 @@ go, and deploy again at their places, mines ahead of the tanks, the liberator's 
 army; on the way, an enemy deploys them there (auto_deploy, deviation 185; Steven, 2026-11-26).
 Plays Terran on Simple64, unattended, without realtime, micro only: about a minute of wall time.
 
-Setup (Steven: no test that starts from mining): the Terran rig's Arena (scenarios/terran_rig.py,
-until the shared scenarios/arena.py) clears both sides' workers and bases and keeps one building
-each far away; the map stays shown (a sieged tank shoots farther than it sees), the camera on
-the field. micro_only, and the other micro behaviors off: the trials differ in auto_deploy
-alone. The opponent's units are the rig's (debug_control_enemy).
+Setup (Steven: no test that starts from mining): the shared field (scenarios/arena.py's
+Clearing) clears both sides' workers and bases (the enemy keeps its town hall, out of the way);
+the map stays shown (a sieged tank shoots farther than it sees), the camera on the field.
+micro_only, and the other micro behaviors off: the trials differ in auto_deploy alone. The
+opponent's units are the rig's (debug_control_enemy).
 
   move (on)   TANKS tanks, MINES mines, LIBERATORS liberator and MARINES marines at A, idle:
               they must deploy by themselves (settle_s). Then the synthetic human selects the
@@ -41,11 +41,11 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config
+from scenarios.arena import Clearing
 from scenarios.common import find_pathable, spawn_spot
 from scenarios.protoss_rig import spawn
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.terran_rig import (
-    Arena,
     available,
     plan,
     refusals,
@@ -139,7 +139,7 @@ class DeployScenario:
         self.order_t = 0.0
         self.mobile_seen: set[int] = set()  # moved off since the A-move
         self.first: dict[int, Point2] = {}  # where each was at the A-move
-        self.arena = Arena(keep_map=True)
+        self.arena = Clearing(keep_map=True)
 
     # ------------------------------------------------------------ the field
 
@@ -147,7 +147,7 @@ class DeployScenario:
         self.human = SyntheticHuman(bot)
         bot.copilot.auto_group.enabled = False  # its feature layer is for the F2 only
         await bot.client.debug_control_enemy()
-        await self.arena.start(bot)  # no bases, no workers (scenarios/terran_rig.py)
+        await self.arena.start(bot)  # no bases, no workers (scenarios/arena.py)
         self.a = find_pathable(bot, bot.game_info.map_center)
         self.b = spawn_spot(bot, self.a, GAP)
         for name in ("SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATOR", "LIBERATORAG"):

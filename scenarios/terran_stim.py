@@ -28,10 +28,11 @@ from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
+from scenarios.arena import Clearing
 from scenarios.common import find_pathable, mean, spawn_spot
 from scenarios.protoss_rig import has_buff, spawn
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import Arena, available, plan, refusals, run_scenario, set_mode
+from scenarios.terran_rig import available, plan, refusals, run_scenario, set_mode
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -95,13 +96,13 @@ class StimScenario:
         self.roach_spot: Point2 | None = None
         self.base_stims = 0
         self.buffed: set[int] = set()
-        self.arena = Arena()
+        self.arena = Clearing()
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
         await bot.client.debug_upgrade()
-        await self.arena.start(bot)  # no bases, no workers (scenarios/terran_rig.py)
+        await self.arena.start(bot)  # no bases, no workers (scenarios/arena.py)
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.roach_spot = spawn_spot(bot, self.center, ROACH_GAP)
 

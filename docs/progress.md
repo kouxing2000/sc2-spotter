@@ -7044,3 +7044,11 @@ plan:
 - 检查：ruff、mypy 通过；pytest 1748 过、1 个 xfail；lean 50/50。树 `a5a83113`，`try-all` 快进到 `3097398`。
   - 前一次只合到人族 14b2ea8 时是 42/44：`coach` 要求轨道的“能量满了”，可轨道已经归 auto_mule 了；`terran_scan` 的寡妇雷在竞技场里没开火。人族会话修了（91efe09）。
 - 偏差编号重了两对，主会话改了后来那一个：开局窗口的 183 → 188，神族竞技场的 185 → 189，代码注释和文档一起改了。人族的 183（auto_siege）、185（auto_deploy）不变。
+
+## 人族场景换成共用竞技场（2026-11-26，人族会话）
+
+- 主会话：`scenarios/terran_rig.py` 里开局窗口会话那套清场（2e2ec2a 的 `Arena`）换成神族会话的 `scenarios/arena.py`，不留两套。
+- 改了：`terran_rig.Arena`（连同 `GONE_TYPES` 等）删掉；`terran_stim`、`terran_siege`、`terran_scan`、`terran_deploy` 用 `scenarios.arena.Clearing`（接口一样：`Clearing()`、`Clearing(keep_map=True)`、`start`、`step(bot, camera)`）。`terran_mule` 本来就是正常开局，不用竞技场。
+- 一处不同：共用的 Clearing 杀掉我们除了留守补给站以外的所有单位和建筑（原来只杀农民和基地），`terran_scan` 原来在清场前就放了轨道，现在等清完再放。
+- 好处：共用的竞技场给对面留着主基地（它的说明里写了：没基地的电脑会自己调兵）。`terran_scan --compare` 第一次开着的试次里寡妇雷真的打到人了（4.46 秒，没用场景自己那一击），0.09 秒后扫描。其余几次还是场景那一击（`debug_hit`）。
+- 检查：`suite lean --only terran_scan,terran_stim,terran_siege,terran_deploy,terran_mule` 5 项都 PASS（27–36 秒）；`terran_scan --compare` PASS；ruff、mypy 通过；pytest 1749 个过（1 个 xfail 不是人族的）。
