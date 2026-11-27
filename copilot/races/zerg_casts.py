@@ -5,8 +5,8 @@ Z42, goes into the shared deploy behavior). Each is a race behavior with off / r
 
   auto_transfuse  a queen transfuses (TRANSFUSION_TRANSFUSION, 1664) an own unit or building hurt
                   in a fight and worth it: at most `below` of its life, missing at least the
-                  heal, worth `min_value`, hit within `hit_s`, no transfusion on it (buff) nor
-                  one sent within `target_cooldown_s`. The queen keeps the energy of her job
+                  heal, worth `min_value`, hit within `hit_window_s`, no transfusion on it (buff)
+                  nor one sent within `target_cooldown_s`. The queen keeps the energy of her job
                   (QueenRoles: an inject queen her next inject, a creep queen her next tumor),
                   and stands on creep (SC2 refuses the cast off creep: NotSupported); the
                   nearest that can wins, one target a queen. `!transfuse`
@@ -15,8 +15,8 @@ Z42, goes into the shared deploy behavior). Each is a race behavior with off / r
                   widow mine or lurker, a force field, an enemy building that shoots ground or a
                   bunker (the snapshot's enemy_defense). As many as it takes: ceil(life +
                   shields / damage), less the biles already in the air at it (ours and yours,
-                  within `land_s`). A ravager within `range`, not within `cooldown_s` of its last
-                  bile; the most valuable target first. Moving units are yours. `!bile`
+                  within `land_s`). A ravager within `cast_range`, not within `cooldown_s` of its
+                  last bile; the most valuable target first. Moving units are yours. `!bile`
 
 Each is a CastBehavior (copilot/micro/cast.py): `choose` gives the casts of the step, `why` each
 lease's reason; the shared base sends them and tells when they are done. Who was hit lately is
@@ -87,8 +87,8 @@ class AutoTransfuse(OneCast):
         self.t_cfg = cfg
         self.roles = roles
         self.unit_types = frozenset({QUEEN})
-        self.range = cfg.range
-        self.hit_loops = seconds_to_loops(cfg.hit_s)
+        self.cast_range = cfg.cast_range
+        self.hit_loops = seconds_to_loops(cfg.hit_window_s)
         self.cooldown_loops = seconds_to_loops(cfg.target_cooldown_s)
         self.values: dict[str, int] = {}  # type -> minerals + gas (game data)
         self.damage = DamageWatch()  # who lost life lately: in a fight
@@ -107,7 +107,7 @@ class AutoTransfuse(OneCast):
         self.on_creep = {q.tag for q in bot.units(UnitTypeId.QUEEN) if bot.has_creep(q.position)}
         if not self._read:
             self._read = True
-            self.range = cast_range(bot, TRANSFUSE) or self.t_cfg.range
+            self.cast_range = cast_range(bot, TRANSFUSE) or self.t_cfg.cast_range
         names = {u.type_id.name for u in bot.all_own_units}
         costs_of(bot, names, self.values)
 
@@ -153,7 +153,7 @@ class AutoTransfuse(OneCast):
         """(queen, target): the nearest queen with the energy past her job's for each target."""
         self.roles.update(snap)
         self.watch(snap)
-        reach = self.range + self.t_cfg.walk
+        reach = self.cast_range + self.t_cfg.walk
         queens = [
             q
             for q in snap.own.values()
@@ -237,7 +237,7 @@ class AutoBile(OneCast):
         super().__init__(cfg, race)
         self.b_cfg = cfg
         self.unit_types = frozenset({RAVAGER})
-        self.range = cfg.range
+        self.cast_range = cfg.cast_range
         self.land_loops = seconds_to_loops(cfg.land_s)
         self.cooldown_loops = seconds_to_loops(cfg.cooldown_s)
         self.values: dict[str, int] = {}  # enemy type -> minerals + gas (game data)
@@ -249,7 +249,7 @@ class AutoBile(OneCast):
     async def bot_query(self, bot: Any) -> None:
         if not self._read:
             self._read = True
-            self.range = cast_range(bot, BILE) or self.b_cfg.range
+            self.cast_range = cast_range(bot, BILE) or self.b_cfg.cast_range
         names = {u.type_id.name for u in (*bot.enemy_units, *bot.enemy_structures)}
         costs_of(bot, names, self.values)
 
@@ -294,7 +294,9 @@ class AutoBile(OneCast):
         out: list[tuple[UnitView, UnitView]] = []
         for target in self.targets(snap):
             for _ in range(self.needed(target, snap)):
-                near = [r for r in ravagers if distance(r.position, target.position) <= self.range]
+                near = [
+                    r for r in ravagers if distance(r.position, target.position) <= self.cast_range
+                ]
                 if not near:
                     break
                 ravager = min(near, key=lambda r: distance(r.position, target.position))

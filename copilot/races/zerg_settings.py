@@ -215,12 +215,12 @@ class AutoTransfuseConfig(MacroBehaviorConfig):
     remind_cooldown_s: float = Field(default=8.0, ge=0.0)
     energy: float = Field(default=50.0, gt=0.0)  # measured: 49.9 (with regeneration)
     heal: float = Field(default=75.0, gt=0.0)  # at once (measured: 30.7 -> 106.2)
-    range: float = Field(default=7.0, gt=0.0)  # the game data's cast range when it is read
+    cast_range: float = Field(default=7.0, gt=0.0)  # the game data's when it is read
     walk: float = Field(default=1.5, ge=0.0)  # a target this far beyond the range: she walks
     below: float = Field(default=0.5, gt=0.0, le=1.0)  # life at most this share of its max
     min_missing: float = Field(default=75.0, ge=0.0)  # missing at least this much (the heal)
     min_value: int = Field(default=100, ge=0)  # minerals + gas: no zerglings, banelings, drones
-    hit_s: float = Field(default=2.0, gt=0.0)  # it lost life this recently: in a fight
+    hit_window_s: float = Field(default=2.0, gt=0.0)  # it lost life this recently: in a fight
     target_cooldown_s: float = Field(default=7.0, ge=0.0)  # the same target again (buff: 7.14 s)
     inject_keep: float = Field(default=25.0, ge=0.0)  # an inject queen keeps her next inject
     creep_keep: float = Field(default=25.0, ge=0.0)  # a creep queen keeps her next tumor
@@ -240,7 +240,7 @@ class AutoBileConfig(MacroBehaviorConfig):
     color: tuple[int, int, int] = (190, 255, 60)
     label: str = "AI-bile"
     remind_cooldown_s: float = Field(default=8.0, ge=0.0)
-    range: float = Field(default=9.0, gt=0.0)  # the game data's cast range when it is read
+    cast_range: float = Field(default=9.0, gt=0.0)  # the game data's when it is read
     damage: float = Field(default=60.0, gt=0.0)  # measured against armor 1: 60
     land_s: float = Field(default=2.3, gt=0.0)  # measured: 2.23 s; a bile in flight counts
     # a ravager's next bile: one 7.05 s after the last order was refused (Cooldown; lean
