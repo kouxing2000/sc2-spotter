@@ -38,6 +38,7 @@ from copilot.lease.models import Command
 from copilot.micro.base import Services
 from copilot.micro.cast import CastBehavior
 from copilot.micro.damage import enemy_army, own_army
+from copilot.micro.geometry import edge
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
@@ -97,8 +98,7 @@ class AutoFeedback(CastBehavior):
         self.value_of = services.value_of
 
     def in_range(self, templar: UnitView, enemy: UnitView) -> bool:
-        reach = self.feedback.cast_range + templar.radius + enemy.radius
-        return distance(templar.position, enemy.position) <= reach
+        return edge(templar, enemy) <= self.feedback.cast_range
 
     def worth(self, enemy: UnitView) -> float:
         value = self.value_of(enemy.type_name) if self.value_of is not None else None

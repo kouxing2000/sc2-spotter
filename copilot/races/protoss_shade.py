@@ -126,8 +126,7 @@ class AutoShade(CastBehavior):
         if self.auto_join is not None:
             return float(self.auto_join.strength(unit))
         full = unit.health_max + unit.shield_max
-        left = unit.health_percentage * unit.health_max + unit.shield
-        return 100.0 * (left / full if full > 0 else 1.0)
+        return 100.0 * (unit.hit_points / full if full > 0 else 1.0)
 
     def counts(self, unit: UnitView, non_army: frozenset[str]) -> bool:
         if self.auto_join is not None:

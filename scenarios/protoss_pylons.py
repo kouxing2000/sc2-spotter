@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import Config, with_overrides
+from copilot.config import LOOPS_PER_SECOND, Config, with_overrides
 from copilot.races.protoss_placement import (
     MINING_REACH,
     SLOT_MARGIN,
@@ -244,7 +244,7 @@ class ProtossPylonsScenario:
             times = [float(i["ms"]) for i in s.spots if "ms" in i]
             r.spot_ms_max = max(times) if times else None
         stats = bot.copilot.stats
-        r.supply_blocked_s = round(stats.supply_blocked_loops / 22.4, 1)
+        r.supply_blocked_s = round(stats.supply_blocked_loops / LOOPS_PER_SECOND, 1)
         r.ledger = bot.copilot.ledger.stats.as_dict()
         eps = 1e-6
         r.checks = {

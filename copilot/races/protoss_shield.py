@@ -43,6 +43,7 @@ from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.lease.models import Command
 from copilot.micro.cast import CastBehavior
 from copilot.micro.damage import DamageWatch, enemy_army, near, own_army
+from copilot.micro.geometry import edge
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
@@ -92,8 +93,8 @@ class AutoShield(CastBehavior):
         for e in enemies:
             if e.ground_range < self.shield.ranged_from:
                 continue
-            reach = e.ground_range + self.shield.reach_margin + e.radius
-            if any(distance(e.position, c.position) <= reach + c.radius for c in covered):
+            reach = e.ground_range + self.shield.reach_margin
+            if any(edge(e, c) <= reach for c in covered):
                 count += 1
         return count
 
@@ -103,8 +104,7 @@ class AutoShield(CastBehavior):
         for e in enemies:
             if e.ground_range < self.shield.ranged_from:
                 continue
-            reach = e.ground_range + e.radius
-            if any(distance(e.position, c.position) <= reach + c.radius for c in covered):
+            if any(edge(e, c) <= e.ground_range for c in covered):
                 count += 1
         return count
 
