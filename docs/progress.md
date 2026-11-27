@@ -5627,3 +5627,13 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - 潜伏者（Z42）：等部署行为进 try-all，把潜伏者、脊针爬虫、孢子爬虫加进它的单位表；补丁在共享笔记 `zerg-lurker-auto_lurker.patch`，场景 `scenarios/zerg_lurker.py` 留在 worktree 里（没提交）。
 - 胆汁的冷却 7.5 秒是从被拒推的，没直接量；孢子、导弹塔、护盾电池不在快照里，胆汁不打。
 - 输血的“在交战”只看 2 秒内掉过血；值不值看 game data 的价。
+
+## 合并：钱够了再提醒、作战计划第一部分、auto_cancel 修复、女王输血和腐蚀胆汁（2026-11-26，主会话）
+
+- 第一次试着合三支：开局窗口 `6225b30`（Z37、Z39 三族通用）+ `2cc9d82`（三族审查表），神族 `437d72a` + `b681e4a`，虫族 `21056d6` + `3ab0e9b`。
+  - pytest 1585 全过；lean 32/34（`runs/integrate-20261126-183708`）。
+  - `lowhp`：别的会话占着两个游戏位，等了 422 秒没轮上（BUSY）。
+  - `drain-terran`：没过。检查 `no_workers_for_the_drained_main`：主矿快干、分矿在造时，农民从 13 涨到 19。这是 6225b30 的 Z37 在人族起作用了，在造的基地算进了农民目标，和这个场景“主矿快干了别再造农民”的意思冲突。交回开局窗口会话去对上。
+- 所以先只合神族和虫族两支：pytest 1578 全过；受影响的 12 项 lean 全过，包括 `drain-terran`、`lowhp`、`afford`、`plan`、`auto_cancel`、`zerg_transfuse`、`zerg_bile`（`runs/integrate-20261126-190724`）。树 `d524a5ff`，`try-all` 快进到 `a89d74d`。
+  - 没有重跑整个 lean：没合的只有开局窗口那支，剩下的两支在上一次的整套 lean 里都过了。
+- 开局窗口那支等它修好 `drain-terran` 再合。
