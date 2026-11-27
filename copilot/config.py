@@ -3,6 +3,10 @@ pydantic (docs/design.md section 10).
 
 Unit type names are checked against the installed burnysc2 enums at load time (rule 3), so a typo
 fails at start-up instead of silently never matching a unit.
+
+One source (code audit, 2026-11-26): every behavior's section is required, its priority, color
+and label only in the yaml. Where a field keeps a Python default, it equals the yaml's value
+(tests/test_config_defaults.py), the race sections' too.
 """
 
 from __future__ import annotations
@@ -206,14 +210,18 @@ class IntentConfig(_Strict):
 
 
 class BehaviorConfig(_Strict):
+    """A behavior's section: its own priority, color and label come only from the yaml (code
+    audit, 2026-11-26: the Python fallbacks white and "AI" were never what a behavior had).
+    The other fields here are the same for most behaviors: a section names what differs."""
+
     enabled: bool = True
     priority: int
     emergency: bool = False
     max_duration_s: float = Field(gt=0.0)
     min_human_quiet_ms: int = Field(default=400, ge=0)
     restore: RestoreMode = "prior"
-    color: tuple[int, int, int] = (255, 255, 255)
-    label: str = "AI"
+    color: tuple[int, int, int]
+    label: str
 
     @field_validator("label")
     @classmethod
@@ -638,28 +646,17 @@ class AutoDeployConfig(MacroBehaviorConfig):
 
 
 class MacroConfig(_Strict):
+    """Every section is config/default.yaml's (none has a Python default: one source)."""
+
     idle_worker: IdleWorkerConfig
     auto_repair: AutoRepairConfig
     auto_supply: AutoSupplyConfig
-    auto_worker: AutoWorkerConfig = AutoWorkerConfig(
-        priority=25, max_duration_s=0.5, color=(255, 255, 120), label="AI-scv"
-    )
-    auto_gas: AutoGasConfig = AutoGasConfig(
-        priority=15,
-        max_duration_s=1.0,
-        min_human_quiet_ms=5000,
-        restore="keep",
-        color=(80, 230, 200),
-        label="AI-gas",
-    )
-    auto_cancel: AutoCancelConfig = AutoCancelConfig(
-        priority=40, max_duration_s=0.5, color=(255, 80, 80), label="AI-cancel"
-    )
+    auto_worker: AutoWorkerConfig
+    auto_gas: AutoGasConfig
+    auto_cancel: AutoCancelConfig
     # every race (copilot/micro/behaviors/auto_deploy.py, deviation 185); its table of units
     # is config/default.yaml's
-    auto_deploy: AutoDeployConfig = AutoDeployConfig(
-        priority=38, max_duration_s=0.5, color=(200, 160, 255), label="AI-deploy"
-    )
+    auto_deploy: AutoDeployConfig
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}
@@ -881,37 +878,17 @@ class SupportSafetyConfig(BehaviorConfig):
 
 
 class BehaviorsConfig(_Strict):
+    """Every section is config/default.yaml's (none has a Python default: one source)."""
+
     effect_dodge: EffectDodgeConfig
     baneling_split: BanelingSplitConfig
     low_hp_retreat: LowHpRetreatConfig
     blink_back: BlinkBackConfig
     auto_join: AutoJoinConfig
-    kite: KiteConfig = KiteConfig(
-        priority=45, max_duration_s=12.0, restore="prior", color=(0, 230, 255), label="AI-kite"
-    )
-    unseen_fire: UnseenFireConfig = UnseenFireConfig(
-        priority=48,
-        max_duration_s=3.0,
-        restore="keep",
-        color=(255, 110, 40),
-        label="AI-unseen",
-    )
-    march: MarchConfig = MarchConfig(
-        priority=20,
-        max_duration_s=60.0,
-        min_human_quiet_ms=0,
-        restore="prior",
-        color=(150, 200, 120),
-        label="AI-march",
-    )
-    support_safety: SupportSafetyConfig = SupportSafetyConfig(
-        priority=55,
-        max_duration_s=6.0,
-        min_human_quiet_ms=1000,
-        restore="keep",
-        color=(255, 200, 80),
-        label="AI-safe",
-    )
+    kite: KiteConfig
+    unseen_fire: UnseenFireConfig
+    march: MarchConfig
+    support_safety: SupportSafetyConfig
 
     def by_id(self) -> dict[str, BehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}
