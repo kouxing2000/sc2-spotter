@@ -5770,3 +5770,91 @@ Steven 的话：
 - ruff、mypy 通过；pytest 1553 个，78 秒。
 - lean 的 `cocontrol`、`join`、`group`、`lowhp`、`kite_amove`、`march`、`support_safety`、`sim-t-tvz211` 全过。`cocontrol` 第一次一直等不到游戏位，单独重跑过了。
 - 每个测试都在 3 分钟以内。
+
+## 开局第一个补给建筑先拿钱（P10）三个种族共用；Shift+1 把 group 2 合进 group 1，group 2 马上去掉合进去的兵（2026-11-26，Phase 1 会话）
+
+Steven 的话：
+- “我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用”
+- “现在会把新造出来的兵编为 group 2。但是我在想，如果我把 group 2 的兵合到 group 1 里面，能不能自动从 group 2 里面把所有在 group 1 里面的兵都去掉？”
+
+### P10 三个种族共用
+
+**原来**：只有神族有这条规则（`copilot/races/protoss_supply.py` 的 `saving`，2026-11-23）。开局补给剩 2 以下，要造水晶塔但钱不够时，把钱全留给水晶塔，探机先不造。
+
+**现在**
+- 规则搬到共用的 `copilot/macro/auto_supply.py`（`AutoSupply.saving`）。下面几条都成立时，把手上的钱都留给补给建筑，这一步不造农民：
+  - 在开局（补给上限低于 `late_from_cap`）；
+  - 补给剩 `macro.auto_supply.save_supply_left`（新配置，默认 2）以下；
+  - 要补给建筑，但还没付钱；
+  - 钱在 `max_hold_s`（4 秒）以内能攒够。
+- 设成 0 就关掉。
+- 已经卡人口（urgent）时本来就会留钱，这部分没变。
+- 种族的差别留在种族配置里：
+  - 神族还是用自己的 `races.protoss.pylon_save_supply_left`（2）。`ProtossSupply` 自己那份 `saving` 删了，改调共用的。
+  - 虫族不走这条规则。领主有自己的留钱和等幼虫（`zerg_macro.LarvaOverlords`：Z3、Z21、Z38），`zerg_macro.py` 没动，所以和 Z38 不冲突。
+
+**单测**（每个种族一个）
+- 人族：`tests/test_money_hold.py` 新加 `test_the_opening_supply_building_gets_its_minerals_first_for_every_race`，覆盖四种情况：
+  - 钱 2.8 秒能攒够：全留，SCV 一分钱也拿不到；
+  - 要 5.6 秒：不留；
+  - 补给还剩 4：不留；
+  - `save_supply_left 0`：关掉。
+- 原来的人族测试写的是“人族从不留钱”，按新设计改了。
+- 神族：原有的 `test_protoss_saves_for_the_pylon_only_when_it_is_near`，现在走的是共用代码。
+- 虫族：原有的 `tests/test_race_zerg_larva.py` 的 `test_the_13_overlord_is_saved_for_from_9_s_away`，用的是虫族自己的规则。
+
+**场景** `copilot scenario opening_supply [--race R] [--compare]`（新加）
+- 每个种族从开局打一局，打 45 秒游戏时间，不用 realtime，副驾自己做运营。
+- `--compare` 再打一局，把规则关掉：`save_supply_left 0`，神族是 `pylon_save_supply_left 0`。
+- 量三样：
+  - 第一个补给建筑开工的时间：人族是补给站出现，神族是水晶塔出现，虫族是领主蛋或者第二个领主；
+  - 卡人口的秒数（取自 summary）；
+  - 结束时的农民数。
+- 判定：每局都开工了补给建筑；开着不比关着晚，卡人口不比关着长（允许差 0.5 秒）。
+- 三个种族都加 `--compare`，一共 6 局：PASS，墙钟 144 秒（每局约 24 秒）。
+
+| 种族 | 第一个补给建筑（开 / 关） | 卡人口（开 / 关） |
+| --- | --- | --- |
+| 人族 | 15.1 / 15.1 秒 | 6.9 / 6.9 秒 |
+| 神族 | 15.1 / 19.1 秒 | 5.4 / 15.5 秒 |
+| 虫族 | 12.9 / 12.9 秒 | 13.8 / 13.8 秒 |
+
+- **人族**：开和关结果一样。15.1 秒时第一个补给站的钱已经够了，这条规则没东西可做。那 6.9 秒的卡人口不是钱的问题，是补给站开工时离 15/15 太近、造的时间来不及，属于 `early_supply_left` 的事。这里没改，留给人族会话。
+- **神族**：和 11-23 只有神族有这条规则时一样，第一个水晶塔早了 4 秒，卡人口少了 10 秒。
+- **虫族**：两局一样，因为走的是虫族自己的领主规则。13.8 秒的卡人口是那条规则（Z3、Z21）的结果，这里没动。
+
+### Shift+1 合编队
+
+**原来已经对的部分**：Ctrl+1 新编一个 group 1 时，group 1 的兵会离开 group 2（`steal`）。
+
+**原来不对的部分**：Shift+1 把 group 2 的兵加进 group 1 以后，
+- 全部合进去（按 2 再 Shift+1）：被当成“他按了 2”，碰巧也会更新；
+- 只合一部分：选中的兵一半在 group 1、一半不在，被当成“可能混着 group 1 的兵”，一直等到你选别的东西才更新（`skipped`）。
+
+**改了什么**（`copilot/control/auto_group.py`）
+- 新规则：group 1 从上次更新以来正好多了“选中的兵数”，而且 group 1 比选中的多，就认为你刚做了 Shift+1。马上更新：
+  - 选中全军，设成 group 2；
+  - 选 group 1，SetAndSteal 1：合进去的兵离开 group 2，也离开 group 9 和别的编队。
+- **之后选中的是什么**：选中 group 1（`restore` "excluded"），里面是原来的兵加上刚合进来的。选这个是因为原来的选择回不来了：steal 把这些兵从保存选择的 group 9 里也拿走了。而你刚把兵加进 group 1，下一步多半就是指挥 group 1。这是这个会话定的。
+- 顺带改的一条：选中的正好是 group 1，即使 group 1 已经是全军，也按“他按了 1”处理，选择原样不动，新兵只进 group 2。原来这种情况会按 F2 处理，把新兵也选上。场景里全部合进去以后来了一个新陆战队，第一次跑就被选上了（selected 13，应该是 12）。
+- 计数加了 `merges`。
+
+**合成玩家和场景**
+- `scenarios/synthetic_human.py` 加了 `append_group`（Shift+数字，`ActionControlGroup.Append`）。
+- `scenario group` 加了三个阶段，每个动作等上一个动作的选择出现了再做：
+  - `merge`：按 2（8 个），Shift+1，然后来 1 个陆战队。结果 group 2 = 1（只有新兵），group 1 = 12，选中 group 1（12 个）。
+  - `refill`：选 SCV，来 3 个陆战队。结果 group 2 = 4。
+  - `partial`：按 2（4 个），Shift 点掉 2 个，Shift+1。结果 group 2 = 2，group 1 = 14，选中 group 1。
+- 场景本身的两个毛病，跑出来才发现，改的是测试不是副驾：
+  - 两个 Shift 点选放在同一步只生效一个，所以一步点一个。
+  - “选空闲农民”会选上所有空闲农民，包括造完补给站后闲着的那个（场景关了 idle_worker）。所以 SCV 阶段的要求改成“它选上的那些空闲农民，其中有那个 SCV”。
+- 结果：11 个阶段全过，58 秒。auto_group 更新 11 次、steal 10 次、合编队 2 次；选择 11 次原样还回，0 次变了。40 次 skipped 是 `mixed` 阶段按设计在等。
+- 单测 `tests/test_auto_group.py` 新加 3 个：
+  - 全部合进去和只合一部分，都马上去掉；
+  - Ctrl+1 新编不算合编队；
+  - 全军合进 group 1 以后来了新兵，group 1 保持选中，新兵不加进选择。
+
+### 检查
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1557 个，78 秒。
+- lean 的 `group`、`zerg_cocontrol` 都过了：`group` 的游戏本身约 58 秒，174 秒里大部分是等游戏位（试了 8 次）；`zerg_cocontrol` 31 秒。`scenario zerg_group` 也过了，23 秒。
+- 每个测试都在 3 分钟以内。

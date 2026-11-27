@@ -237,3 +237,46 @@ def test_group_on_is_refused_when_the_game_has_no_feature_layer() -> None:
     game.tick()
     assert not game.copilot.auto_group.enabled and game.sink.ui == []
     assert "这局没开自动编队" in game.speaker.lines[-1][0]
+
+
+MERGED = [ARMY, SET2, *STEAL]  # Shift+1: no save, no give-back; group 1 stays selected
+
+
+def test_group_2_merged_into_group_1_leaves_group_2_at_once() -> None:
+    """Steven, 2026-11-26: "如果我把 group 2 的兵合到 group 1 里面，能不能自动从 group 2 里面把
+    所有在 group 1 里面的兵都去掉？" Whole (2, then Shift+1) or a part of it."""  # noqa: RUF002
+    group = AutoGroup(CFG.auto_group)
+    group.step(snap(1, 2, 3, 4, 5, 6, time=10.0))
+    assert group.step(snap(1, 2, 3, 4, 5, 6, time=13.0, g1=2, g2=6))[0] == SAVED  # 1, 2 in 1
+    group.step(snap(1, 2, 3, 4, 5, 6, time=13.1, g1=2, g2=4))  # the SCV came back: kept
+    # he presses 2 (3-6) and Shift+1: group 1 grew by the selection's 4
+    whole = snap(1, 2, 3, 4, 5, 6, time=16.0, selected=(3, 4, 5, 6), g1=6, g2=4)
+    actions, record = group.step(whole)
+    assert actions == MERGED and record is not None and record["restore"] == "excluded"
+    assert group.merges == 1
+    # the next step: group 1 selected (all six): the selection counts as given back
+    group.step(snap(1, 2, 3, 4, 5, 6, time=16.1, selected=(1, 2, 3, 4, 5, 6), g1=6))
+    assert group.selection_kept == 3 and group.selection_changed == 0
+    # a part: 7, 8, 9 come into group 2; he selects 7 and 8 of them and appends
+    group.step(snap(1, 2, 3, 4, 5, 6, 7, 8, 9, time=19.0, g1=6, g2=3))
+    part = snap(1, 2, 3, 4, 5, 6, 7, 8, 9, time=22.0, selected=(7, 8), g1=8, g2=3)
+    assert group.step(part)[0] == MERGED  # not "wait until he selects something else"
+    assert group.merges == 2
+
+
+def test_after_a_merge_of_the_whole_army_group_1_stays_selected_without_the_new_units() -> None:
+    group = AutoGroup(CFG.auto_group)
+    group.step(snap(1, 2, 3, 4, time=10.0))
+    group.step(snap(1, 2, 3, 4, time=13.0, g1=2, g2=4))  # 1, 2 in group 1
+    whole = snap(1, 2, 3, 4, time=16.0, selected=(3, 4), g1=4, g2=2)
+    assert group.step(whole)[0] == MERGED  # group 1 is the whole army now, and selected
+    # a new marine: group 1 (all four) is selected; it stays so, 5 is not added (not F2)
+    assert group.step(snap(1, 2, 3, 4, 5, time=19.0, selected=(1, 2, 3, 4), g1=4))[0] == SAVED
+
+
+def test_a_new_group_1_by_ctrl_1_is_no_merge() -> None:
+    group = AutoGroup(CFG.auto_group)
+    group.step(snap(1, 2, 3, time=10.0))
+    # Ctrl+1 on 1, 2 (they stay selected): group 1 is the selection, as before
+    assert group.step(snap(1, 2, 3, time=13.0, selected=(1, 2), g1=2, g2=3))[0] == SAVED
+    assert group.merges == 0
