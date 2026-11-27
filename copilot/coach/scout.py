@@ -61,7 +61,6 @@ SUPPLY = frozenset({"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED", "PYLON"})
 # spread toward us as the game goes: never a proxy, never news
 CREEP = frozenset({"CREEPTUMOR", "CREEPTUMORBURROWED", "CREEPTUMORQUEEN"})
 ON_BASE = 6.0  # a town hall this close to a base's spot stands on it
-WORKER_WORDS = {"terran": "工程车", "protoss": "探机", "zerg": "工蜂"}
 # a timing that is a cast waits for its caster's energy (the race's lookers say how much): a
 # sentry comes out with 50, a hallucination costs 75 (sentryblink's line came ~30 s early)
 CASTERS = {"hallucination": "SENTRY", "scan": "ORBITALCOMMAND", "changeling": "OVERSEER"}
@@ -234,7 +233,9 @@ class Scout:
         return sorted(counts.items(), key=lambda kv: -kv[1])
 
     def _many(self, items: list[tuple[str, int]]) -> str:
-        return "、".join(self.messages.many(n, self.name_of(t)) for t, n in items)
+        return self.messages.joined(
+            [self.messages.many(n, self.name_of(t)) for t, n in items], pause=True
+        )
 
     def _read(self, snap: Snapshot) -> tuple[str, str] | None:
         c = self.cfg
@@ -288,14 +289,17 @@ class Scout:
         )
 
     def worker_word(self) -> str:
-        return WORKER_WORDS.get(self.race, "农民")
+        """The race's worker (reminders.worker: 工程车, 探机, 工蜂; the shared file: 农民)."""
+        return self.messages.reminder("worker")
 
     def who_words(self, who: str) -> str:
         """ "派探机", "用扫描": who goes, with its verb."""
         return self.messages.reminder(f"scout_who_{who}").format(worker=self.worker_word())
 
     def timing_words(self, step: ScoutStep) -> str:
-        looks = "、".join(self.messages.reminder(f"scout_look_{x}") for x in step.look)
+        looks = self.messages.joined(
+            [self.messages.reminder(f"scout_look_{x}") for x in step.look], pause=True
+        )
         key = "scout_timing" if looks else "scout_timing_any"
         return self.messages.reminder(key).format(who=self.who_words(step.who), what=looks)
 
@@ -358,7 +362,10 @@ class Scout:
             parts.append(self._many(list(other)))
         if not parts:
             return None
-        return ("report", self.messages.reminder("scout_report").format(what="，".join(parts)))
+        return (
+            "report",
+            self.messages.reminder("scout_report").format(what=self.messages.joined(parts)),
+        )
 
     # ------------------------------------------------------------ the screen
 

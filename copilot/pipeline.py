@@ -154,7 +154,11 @@ class Copilot:
         cfg = cfg.for_race()  # the race's behaviors / macro overrides (config/races/)
         self.cfg = cfg
         self.speaker: Speaker = speaker if speaker is not None else NullSpeaker()
-        self.messages = messages if messages is not None else load_messages(race=cfg.game.race)
+        self.messages = (
+            messages
+            if messages is not None
+            else load_messages(race=cfg.game.race, language=cfg.game.language)
+        )
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.stats = RunStats()
         if behaviors is None:

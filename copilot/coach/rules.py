@@ -88,12 +88,12 @@ def expansion_type(race: RaceProfile) -> str | None:
 
 
 @cache
-def all_unit_names() -> dict[str, str]:
+def all_unit_names(language: str = "zh") -> dict[str, str]:
     """Every race's words for units and buildings (the scout names the enemy's; the messages
-    are our race's)."""
+    are our race's), in `language`."""
     names: dict[str, str] = {}
     for race in ("terran", "protoss", "zerg"):
-        names.update(load_messages(race=race).unit_names)
+        names.update(load_messages(race=race, language=language).unit_names)
     return names
 
 
@@ -219,7 +219,7 @@ class Coach:
     def _make_scout(self, build: BuildOrder | None) -> Scout | None:
         if self.race is None or not self.cfg.scout.enabled:
             return None
-        names = all_unit_names()
+        names = all_unit_names(self.messages.language)
         scout = Scout(
             build.scout if build is not None else (),
             self.cfg.scout,

@@ -566,7 +566,9 @@ class GamePlan:
             posture=self.posture_words(nxt.posture),
         )
         if waits:
-            words += self.messages.reminder("plan_soon_wait").format(what="、".join(waits))
+            words += self.messages.reminder("plan_soon_wait").format(
+                what=self.messages.joined(waits, pause=True)
+            )
         return ("countdown", words)
 
     # ------------------------------------------------------------ the words
@@ -580,7 +582,9 @@ class GamePlan:
         who = (
             self.messages.reminder("plan_rest")
             if squad.rest
-            else "、".join(self.messages.many(n, self.name_of(u)) for u, n in squad.units)
+            else self.messages.joined(
+                [self.messages.many(n, self.name_of(u)) for u, n in squad.units], pause=True
+            )
         )
         group = (
             self.messages.reminder("plan_group").format(n=squad.group)
@@ -590,8 +594,8 @@ class GamePlan:
         return f"{group}{who}{self.messages.reminder(f'plan_to_{squad.target}')}"
 
     def phase_words(self, phase: Phase) -> str:
-        squads = "，".join(self.squad_words(s) for s in phase.squads)
-        return f"{phase.say}：{squads}" if squads else phase.say
+        squads = self.messages.joined([self.squad_words(s) for s in phase.squads])
+        return f"{phase.say}{self.messages.colon}{squads}" if squads else phase.say
 
     # ------------------------------------------------------------ the screen
 

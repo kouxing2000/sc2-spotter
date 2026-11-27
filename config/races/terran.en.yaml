@@ -1,0 +1,34 @@
+# Terran voice words in English, merged onto config/messages.en.yaml when you play Terran.
+energy:
+  ORBITALCOMMAND: "Drop a MULE"  # the coach's energy_ready, if casters has the orbital again
+names:
+  auto_mule: "Auto MULE"
+  auto_scan: "Auto scan"
+  auto_stim: "Auto stim"
+reminders:
+  worker: "SCV"
+  mule_ready: "Drop a MULE"                 # auto_mule on remind
+  scan_needed: "Unseen enemies are shooting: scan"  # auto_scan on remind
+  stim_now: "Stim"                     # auto_stim on remind
+  deploy_now: "Siege the tanks, burrow the mines"         # auto_deploy on remind (the shared line: messages.zh.yaml)
+  undeploy_now: "Unsiege the tanks and unburrow the mines before moving"     # auto_deploy on remind: your order sends them far
+unit_names:
+  MARINE: "Marine"
+  MARAUDER: "Marauder"
+  REAPER: "Reaper"
+  GHOST: "Ghost"
+  HELLION: "Hellion"
+  HELLIONTANK: "Hellbat"
+  WIDOWMINE: "Widow Mine"
+  SIEGETANK: "Siege Tank"
+  CYCLONE: "Cyclone"
+  THOR: "Thor"
+  VIKINGFIGHTER: "Viking"
+  MEDIVAC: "Medivac"
+  LIBERATOR: "Liberator"
+  RAVEN: "Raven"
+  BANSHEE: "Banshee"
+  BATTLECRUISER: "Battlecruiser"
+  BARRACKS: "Barracks"
+  FACTORY: "Factory"
+  STARPORT: "Starport"

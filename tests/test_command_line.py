@@ -25,23 +25,24 @@ REPO = Path(cli.__file__).resolve().parents[1]
 # Every command's options as they were before the parser was cleaned up (captured from it):
 # the same flags, none lost, none added by a shared parent where it was not before.
 OPTIONS = {
-    "autotest": "--ai-build --ally --assist --build --config --difficulty --fast --games --map "
-    "--minutes --mode --race --seed --vs",
+    "autotest": "--ai-build --ally --assist --build --config --difficulty --fast --games --lang "
+    "--map --minutes --mode --race --seed --vs",
     "builds": "--config",
-    "gui": "--config --shortcut",
+    "gui": "--config --lang --shortcut",
     "integrate": "--apply --base --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
     "maps make-team": "map teams",
-    "play": "--ai-build --ally --assist --build --config --difficulty --map --mode --race --vs",
+    "play": "--ai-build --ally --assist --build --config --difficulty --lang --map --mode --race "
+    "--vs",
     "preflight": "",
     "runs": "--kind --last",
-    "scenario": "--assist --compare --config --drill --effect --gap --matchup --race --trials "
-    "--waves name",
-    "simtest": "--ai-build --ally --assist --build --config --difficulty --map --minutes --mode "
-    "--profile --race --seed --strict --vs",
+    "scenario": "--assist --compare --config --drill --effect --gap --lang --matchup --race "
+    "--trials --waves name",
+    "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
+    "--mode --profile --race --seed --strict --vs",
     "spike": "id",
-    "start": "--config",
+    "start": "--config --lang",
     "suite": "--only name",
 }
 

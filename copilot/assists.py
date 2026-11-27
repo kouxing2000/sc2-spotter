@@ -197,7 +197,7 @@ def macro_path(cfg: Config, race: str, assist_id: str) -> tuple[str, ...] | None
     return None
 
 
-def catalog(cfg: Config) -> Catalog:
+def catalog(cfg: Config, language: str | None = None) -> Catalog:
     """The assists of each race's game with this config (each race's behaviors are built once:
     about 25 ms for the three)."""
     from copilot.coach.messages import load_messages
@@ -207,7 +207,8 @@ def catalog(cfg: Config) -> Catalog:
     from copilot.races import get_race
 
     found: dict[str, dict[str, Any]] = {}  # id -> kind, path, word, defaults, names, order
-    shared_names = load_messages().names
+    words = language or cfg.game.language  # the names' language (the window's choice)
+    shared_names = load_messages(language=words).names
     general: dict[str, dict[str, str]] = {i: {} for i, _, _ in GENERAL_SWITCHES}  # race -> value
     for race in RACE_NAMES:
         race_cfg = with_overrides(cfg, {"game": {"race": race}}).for_race()
@@ -217,7 +218,7 @@ def catalog(cfg: Config) -> Catalog:
             if assist_id not in COACH_SWITCHES or coach_rule_applies(assist_id, suggest):
                 general[assist_id][race] = _text(_get(race_cfg, key))
         profile = get_race(race)
-        names = load_messages(race=race).names
+        names = load_messages(race=race, language=words).names
         macro_word = first_words({**MACRO_WORDS, **profile.chat_words})
         micro_word = first_words(BEHAVIOR_WORDS)
         for behavior in build_behaviors(race_cfg, profile).values():

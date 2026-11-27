@@ -1,0 +1,49 @@
+# Protoss voice words in English, merged onto config/messages.en.yaml when you play Protoss.
+# Keys: energy, unit_names, names, reminders.
+names:
+  auto_chrono: "Auto chrono boost"
+  auto_supply: "Auto pylons"
+  auto_shield: "Auto guardian shield"
+  auto_feedback: "Auto feedback"
+  auto_beam: "Auto oracle beam off"
+  auto_shade: "Safe shades"
+reminders:
+  worker: "Probe"
+  chrono_ready: "Chrono boost ready"           # auto_chrono on remind
+  guardian_shield: "Guardian Shield"        # auto_shield on remind: the army is shot by ranged units
+  feedback_ready: "Feedback ready"              # auto_feedback on remind: an enemy caster with energy in range
+  beam_idle: "You can turn the Oracle beam off"          # auto_beam on remind: the beam is on, nothing near
+  shade_danger: "The shade is heading into danger"            # auto_shade on remind: the shade leads into a lost fight
+  unpowered_auto: "Buildings lost power: the copilot places a Pylon"  # the coach; auto_supply on auto places the pylon
+  unpowered: "Buildings lost power: build a Pylon"    # the coach; auto_supply not on auto
+  supply_soon: "Supply block soon: build a Pylon"
+  supply_blocked: "Supply blocked! Build a Pylon"
+unit_names:
+  PROBE: "Probe"
+  ZEALOT: "Zealot"
+  STALKER: "Stalker"
+  SENTRY: "Sentry"
+  ADEPT: "Adept"
+  HIGHTEMPLAR: "High Templar"
+  DARKTEMPLAR: "Dark Templar"
+  ARCHON: "Archon"
+  OBSERVER: "Observer"
+  WARPPRISM: "Warp Prism"
+  IMMORTAL: "Immortal"
+  COLOSSUS: "Colossus"
+  DISRUPTOR: "Disruptor"
+  PHOENIX: "Phoenix"
+  ORACLE: "Oracle"
+  VOIDRAY: "Void Ray"
+  TEMPEST: "Tempest"
+  CARRIER: "Carrier"
+  MOTHERSHIP: "Mothership"
+  NEXUS: "Nexus"
+  PYLON: "Pylon"
+  GATEWAY: "Gateway"
+  WARPGATE: "Warp Gate"
+  ROBOTICSFACILITY: "Robotics Facility"
+  STARGATE: "Stargate"
+  CYBERNETICSCORE: "Cybernetics Core"
+  FORGE: "Forge"
+  TWILIGHTCOUNCIL: "Twilight Council"

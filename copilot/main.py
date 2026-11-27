@@ -2,15 +2,19 @@
 
 copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
-copilot start [--config F]             menu: race, opponent, difficulty, AI style, map, build;
+copilot start [--lang zh|en] [--config F]   menu: race, opponent, difficulty, AI style, map,
+                                       build, language;
                                        remembers the last choices, then plays (copilot/launcher.py)
-copilot gui [--config F] [--shortcut]  the same choices in a window (copilot/gui.py); --shortcut:
+copilot gui [--lang zh|en] [--config F] [--shortcut]  the same choices in a window (copilot/gui.py);
+                                       a 中文 / English switch; --shortcut:
                                        put an "SC2 Copilot" shortcut on the desktop (no console)
 copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Medium]
              [--ai-build RandomBuild] [--map Simple64] [--config F]
              [--build KEY|FILE|none]   the coach's build (default: the matchup's)
              [--assist auto_gas=off]   start an assist off/remind/auto, on/off (repeatable;
                                        copilot/assists.py; in game: the chat words)
+             [--lang zh|en]            what the coach says (game.language; play, autotest,
+                                       simtest, scenario, start, gui); the screen stays English
 copilot builds                         list the build orders (keys for --build and !build)
 copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
                  [--fast]              unattended games, each summary checked (copilot/autotest.py)
@@ -80,6 +84,9 @@ DIFFICULTY_HELP = (
 AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
 MAP_HELP = "map name (default: game.map, Simple64; copilot start shows the installed ones)"
 CONFIG_HELP = "YAML file merged over config/default.yaml"
+LANG_HELP = (
+    "zh or en: the coach's voice and chat, the build words, the window and menu (game.language)"
+)
 ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
     "a comma list; macro: off|remind|auto, others: on|off; the chat word works as the name)"
@@ -117,6 +124,8 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         game["race"] = args.race
     if getattr(args, "map", None):
         game["map"] = args.map
+    if getattr(args, "lang", None):
+        game["language"] = args.lang
     game.update(_lineup_changes(args, cfg))
     if game:
         changes["game"] = game
@@ -282,9 +291,33 @@ def _cmd_gui(args: argparse.Namespace) -> int:
 def _cmd_play(args: argparse.Namespace) -> int:
     from copilot.runner import run_copilot_game
 
-    cfg = _load(args)
+    cfg = spoken_language(_load(args))
     outcome = run_copilot_game(cfg, realtime=True, interactive=True)
     return 1 if outcome.error else 0
+
+
+NO_VOICE = (
+    "[copilot] no {language} voice is installed (Windows: Settings, Time & Language, Speech, "
+    "add a voice; macOS: {voice}): the coach speaks Chinese this game"
+)
+
+
+def spoken_language(cfg: Any, installed: Callable[[Any], bool | None] | None = None) -> Any:
+    """A game a person plays with the voice on in English: is an English voice installed
+    (copilot/coach/voice.py installed, asked once here, before the game)? None installed: say
+    so and play the game in Chinese (its voice, chat and build words), rather than an English
+    line in a Chinese voice or none at all. Cannot tell (None): English as chosen."""
+    if cfg.game.language == "zh" or not cfg.voice.enabled:
+        return cfg
+    from copilot.coach.voice import for_language
+    from copilot.coach.voice import installed as voice_installed
+    from copilot.config import with_overrides
+
+    voice = for_language(cfg.voice, cfg.game.language)
+    if (installed or voice_installed)(voice) is not False:
+        return cfg
+    print(NO_VOICE.format(language="English", voice=voice.voice), flush=True)
+    return with_overrides(cfg, {"game": {"language": "zh"}})
 
 
 def _cmd_scenario(args: argparse.Namespace) -> int:
@@ -456,6 +489,16 @@ def _lineup_options() -> argparse.ArgumentParser:
     return options
 
 
+def _language_options() -> argparse.ArgumentParser:
+    """--lang: what the coach says and the window and menu show (game.language; Steven,
+    2026-11-27). The game screen is English in both."""
+    from copilot.config import LANGUAGES
+
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--lang", choices=LANGUAGES, help=LANG_HELP)
+    return options
+
+
 def _assist_options() -> argparse.ArgumentParser:
     """--assist: play, autotest, simtest, scenario (copilot/assists.py)."""
     options = argparse.ArgumentParser(add_help=False)
@@ -468,6 +511,7 @@ def build_parser() -> argparse.ArgumentParser:
     (play, autotest, simtest, a named scenario). The options several commands share come from
     one parent parser each (code audit, 2026-11-26: --config was defined 8 times)."""
     config, lineup, assist = _config_options(), _lineup_options(), _assist_options()
+    lang = _language_options()
     parser = argparse.ArgumentParser(prog="copilot", description="SC2 Copilot")
     sub = parser.add_subparsers(dest="command", required=True)
     preflight_cmd = sub.add_parser(
@@ -484,17 +528,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     start = sub.add_parser(
         "start",
-        parents=[config],
+        parents=[lang, config],
         help="choose race, opponent, map and build from a menu, then play (remembered)",
     )
     start.set_defaults(func=_cmd_start)
-    window = sub.add_parser("gui", parents=[config], help="the same choices as start, in a window")
+    window = sub.add_parser(
+        "gui", parents=[lang, config], help="the same choices as start, in a window"
+    )
     window.add_argument(
         "--shortcut", action="store_true", help="make an 'SC2 Copilot' shortcut on the desktop"
     )
     window.set_defaults(func=_cmd_gui)
 
-    game = [lineup, assist, config]
+    game = [lineup, assist, lang, config]
     play = sub.add_parser(
         "play", parents=game, help="play a realtime game vs the computer with the copilot"
     )
@@ -546,7 +592,7 @@ def build_parser() -> argparse.ArgumentParser:
     builds.set_defaults(func=_cmd_builds)
 
     scenario = sub.add_parser(
-        "scenario", parents=[assist, config], help="run an unattended scenario test"
+        "scenario", parents=[assist, lang, config], help="run an unattended scenario test"
     )
     scenario.add_argument(
         "name",

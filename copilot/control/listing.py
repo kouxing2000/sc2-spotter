@@ -59,12 +59,22 @@ def status_voice(messages: Messages, master: bool, switches: Iterable[Switch]) -
     the messages' full-width punctuation); status_all when none is quiet."""
     quiet = [s for s in switches if s.quiet]
     if quiet:
-        listed = "，".join(f"{messages.name(s.id)}{state(messages, s)}" for s in quiet)
-        behaviors = f"{listed}；{messages.reminder('status_rest')}"
+        listed = messages.joined([switch_state(messages, s) for s in quiet])
+        behaviors = f"{listed}{messages.semicolon}{messages.reminder('status_rest')}"
     else:
         behaviors = messages.reminder("status_all")
     master_state = messages.on if master else messages.off
     return messages.status.format(state=master_state, behaviors=behaviors)
+
+
+def switch_state(messages: Messages, s: Switch) -> str:
+    """ "拉散关" / "Split off": the switch's name and its state (English puts a space)."""
+    gap = " " if messages.language == "en" else ""
+    return f"{messages.name(s.id)}{gap}{state(messages, s)}"
+
+
+def _line(messages: Messages, label: str, chunk: Sequence[str]) -> str:
+    return f"{label}{messages.colon}{messages.joined(list(chunk))}"
 
 
 def _groups(switches: Sequence[Switch]) -> list[tuple[str, list[Switch]]]:
@@ -80,8 +90,8 @@ def status_chat(messages: Messages, master: bool, switches: Sequence[Switch]) ->
     lines = [status_voice(messages, master, switches)]
     for group, members in _groups(switches):
         label = messages.reminder(f"group_{group}")
-        states = [f"{messages.name(s.id)}{state(messages, s)}" for s in members]
-        lines += [f"{label}：" + "，".join(chunk) for chunk in _chunks(states, STATES_PER_LINE)]
+        states = [switch_state(messages, s) for s in members]
+        lines += [_line(messages, label, chunk) for chunk in _chunks(states, STATES_PER_LINE)]
     return lines
 
 
@@ -93,8 +103,8 @@ def help_chat(messages: Messages, switches: Sequence[Switch]) -> list[str]:
         values = "|".join(MODE_VALUES if group == MACRO else SWITCH_VALUES)
         label = f"{messages.reminder(f'group_{group}')} {values}"
         named = [f"!{s.word} {messages.name(s.id)}" for s in members if s.word]
-        lines += [f"{label}：" + "，".join(chunk) for chunk in _chunks(named, COMMANDS_PER_LINE)]
+        lines += [_line(messages, label, chunk) for chunk in _chunks(named, COMMANDS_PER_LINE)]
     other = [f"{typed} {messages.reminder(key)}" for typed, key in OTHER_COMMANDS]
     label = messages.reminder("group_other")
-    lines += [f"{label}：" + "，".join(chunk) for chunk in _chunks(other, COMMANDS_PER_LINE)]
+    lines += [_line(messages, label, chunk) for chunk in _chunks(other, COMMANDS_PER_LINE)]
     return lines

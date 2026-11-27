@@ -22,7 +22,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts, unit_values
 from copilot.coach.plan import read_map_points
-from copilot.coach.voice import Voice
+from copilot.coach.voice import Voice, for_language
 from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink
@@ -160,7 +160,9 @@ class CopilotBot(BotAI):
         if self.interactive:
             if self.cfg.voice.enabled:
                 # game seconds: the queue's gaps and ages follow the game (pauses included)
-                self.copilot.speaker = Voice(self.cfg.voice, clock=lambda: self.time)
+                # game.language en: the English voice (main.py checked it is installed)
+                voice = for_language(self.cfg.voice, self.cfg.game.language)
+                self.copilot.speaker = Voice(voice, clock=lambda: self.time)
             if self.cfg.hotkeys.enabled:
                 self.hotkeys = HotkeyListener(self.cfg.hotkeys)
                 for problem in self.hotkeys.start():

@@ -8,6 +8,7 @@ names:
   auto_beam: 自动关先知光束
   auto_shade: 安全影子
 reminders:
+  worker: 探机                         # the scout: 派探机
   chrono_ready: 可以星空加速           # auto_chrono on remind
   guardian_shield: 开守护者护盾        # auto_shield on remind: the army is shot by ranged units
   feedback_ready: 可以反馈              # auto_feedback on remind: an enemy caster with energy in range

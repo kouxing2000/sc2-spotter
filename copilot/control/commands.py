@@ -225,7 +225,7 @@ class ControlHandler:
         race = self.race_name
         if key == "list":
             keys = self.library.keys(race)
-            say(line("build_list").format(keys="，".join(keys) or "-"), urgent=True)
+            say(line("build_list").format(keys=self.messages.joined(keys) or "-"), urgent=True)
             self.coach.show("Builds: " + " | ".join(keys) + "   (!build KEY)", snap.time)
             return None
         if key in ("off", "none"):
@@ -249,7 +249,7 @@ class ControlHandler:
         build = self.coach.build
         names = [n for n, _ in build.armies] if build is not None else []
         if name == "list":
-            say(line("army_list").format(names="，".join(names) or "-"), urgent=True)
+            say(line("army_list").format(names=self.messages.joined(names) or "-"), urgent=True)
             self.coach.show("Armies: " + " | ".join(names) + "   (!army NAME)", snap.time)
             return None
         if not self.coach.set_army(name):

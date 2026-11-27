@@ -33,6 +33,7 @@ names:
   auto_transfuse: 自动输血
   auto_bile: 自动腐蚀胆汁
 reminders:
+  worker: 工蜂                               # the scout: 派工蜂
   supply_soon: 快卡人口了，补领主
   supply_blocked: 卡人口！补领主
   idle_production: "幼虫攒满了：造{unit}"   # larva piling up (zerg_coach.py)

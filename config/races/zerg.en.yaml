@@ -1,0 +1,50 @@
+# Zerg voice words in English, merged onto config/messages.en.yaml when you play Zerg.
+# energy_ready's queen line: an inject is late (copilot/races/zerg_coach.py)
+energy:
+  QUEEN: "Inject"
+unit_names:
+  LARVA: "Larva"
+  DRONE: "Drone"
+  OVERLORD: "Overlord"
+  OVERSEER: "Overseer"
+  QUEEN: "Queen"
+  ZERGLING: "Zergling"
+  BANELING: "Baneling"
+  ROACH: "Roach"
+  RAVAGER: "Ravager"
+  HYDRALISK: "Hydralisk"
+  LURKERMP: "Lurker"
+  MUTALISK: "Mutalisk"
+  CORRUPTOR: "Corruptor"
+  INFESTOR: "Infestor"
+  SWARMHOSTMP: "Swarm Host"
+  VIPER: "Viper"
+  ULTRALISK: "Ultralisk"
+  BROODLORD: "Brood Lord"
+  HATCHERY: "Hatchery"
+  SPAWNINGPOOL: "Spawning Pool"
+  CREEPTUMOR: "Creep Tumor"
+names:
+  auto_supply: "Auto overlords"
+  auto_worker: "Auto drones"
+  auto_inject: "Auto inject"
+  auto_queens: "Auto queens"
+  auto_creep: "Auto creep"     # Steven's word for creep
+  auto_transfuse: "Auto transfuse"
+  auto_bile: "Auto bile"
+reminders:
+  worker: "Drone"
+  supply_soon: "Supply block soon: make an Overlord"
+  supply_blocked: "Supply blocked! Make an Overlord"
+  idle_production: "Larva piling up: make {unit}"   # larva piling up (zerg_coach.py)
+  queens_short: "Make a Queen"                       # auto_queens on remind (zerg_queens.py)
+  # larva runs short with money banked (zerg_coach.py, larva_short; Steven 2026-11-24)
+  larva_short_expand: "Not enough larva: build a Hatchery at an expansion"
+  larva_short_home: "Not enough larva: build a Hatchery at home"
+  creep_ready: "Spread creep"                    # auto_creep on remind (zerg_creep.py)
+  transfuse: "Transfuse"                        # auto_transfuse on remind (zerg_casts.py)
+  bile: "Bile what can't move"                       # auto_bile on remind: a sieged tank, a cannon...
+  # the shared auto_deploy (copilot/micro/behaviors/auto_deploy.py) with Zerg's rows (Z42)
+  deploy_now: "Burrow the Lurkers, root the crawlers"           # on remind: one of them stopped
+  undeploy_now: "Unburrow and uproot before moving"         # on remind: your order sends a burrowed or rooted one far
+  no_creep: "No creep here: the crawler can't root"            # a notice: a crawler stopped off creep (it roots once creep comes)

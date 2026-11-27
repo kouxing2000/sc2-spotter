@@ -1,4 +1,5 @@
-"""Mandarin voice with the section 8 queue (Phase 3).
+"""The coach's voice with the section 8 queue (Phase 3): Mandarin, or English (game.language en,
+`for_language`: voice_en / windows_culture_en; Steven, 2026-11-27).
 
 One line at a time, started with Popen and never waited for (rule 5); `pump()` runs every step
 and only polls the process. Rules of the queue (section 8):
@@ -27,6 +28,10 @@ variable. The first enabled SAPI5 voice of `windows_culture` speaks (e.g. Micros
 Desktop), through a PromptBuilder in that voice's culture (another culture could switch the
 voice). Checked 2026-11-22 into a WAV file: Huihui; "next: barracks" plus B B at Slow
 3.6 s, against 2.6 s for the old single line. macOS: `say -v -r`, the keys after a comma.
+
+English: `installed(cfg)` asks once, before the game (main.py, never in on_step: rule 5), whether
+a voice of the language is installed; this machine has Microsoft Zira and David (en-US), as
+English Windows does. Without one main.py warns and the game speaks Chinese.
 """
 
 from __future__ import annotations
@@ -144,7 +149,56 @@ class RecordingSpeaker(NullSpeaker):
 
 
 def full_text(text: str, keys: str | None) -> str:
-    return f"{text}，{keys}" if keys else text
+    """The words, then the hotkeys after a comma: full-width after Chinese, ", " after English."""
+    if not keys:
+        return text
+    return f"{text}, {keys}" if text.isascii() else f"{text}，{keys}"
+
+
+def for_language(cfg: VoiceConfig, language: str) -> VoiceConfig:
+    """The voice settings that speak `language`: en takes voice_en and windows_culture_en."""
+    if language != "en":
+        return cfg
+    return cfg.model_copy(update={"voice": cfg.voice_en, "windows_culture": cfg.windows_culture_en})
+
+
+def installed(cfg: VoiceConfig, timeout_s: float = 20.0) -> bool | None:
+    """Is a voice for these settings installed (Windows: an enabled SAPI5 voice of
+    windows_culture; macOS: `voice`)? None when it cannot be told. Runs a process and waits:
+    only before a game, never in on_step (rule 5)."""
+    if sys.platform == "win32":
+        exe = voice_argv(cfg, "")[0][0]
+        culture = cfg.windows_culture
+        script = (
+            "Add-Type -AssemblyName System.Speech; "
+            "(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | "
+            f"Where-Object {{ $_.Enabled -and $_.VoiceInfo.Culture.Name -eq '{culture}' }} "
+            "| ForEach-Object { $_.VoiceInfo.Name }"
+        )
+        argv = [exe, "-NoProfile", "-NonInteractive", "-Command", script]
+    else:
+        argv = ["say", "-v", "?"]
+    try:
+        proc = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=NO_WINDOW,
+        )
+        out, _ = proc.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        return None
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    if sys.platform == "win32":
+        return bool(out.strip())
+    return any(line.split(" ")[0] == cfg.voice for line in out.splitlines())
 
 
 def sapi_script(cfg: VoiceConfig) -> str:

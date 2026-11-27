@@ -43,6 +43,12 @@ OPPONENT_NAMES = (*RACE_NAMES, RANDOM)
 TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
 TEAM_MODES = tuple(m for m in TEAM_SIZES if m != "1v1")  # default_builds keys beside the races
 LOOPS_PER_SECOND = 22.4
+# game.language (Steven, 2026-11-27: "将来可以支持中英文"): what the coach says and writes
+# (config/messages.<language>.yaml, config/races/<race>.<language>.yaml, the builds' words), the
+# voice, and the window's and menu's text (config/ui.<language>.yaml). The screen is English in
+# both (S4: only ASCII is drawn).
+LANGUAGES = ("zh", "en")
+Language = Literal["zh", "en"]
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
 RestoreMode = Literal["prior", "idle", "hold", "keep"]
@@ -161,6 +167,7 @@ class GameConfig(_Strict):
     # off for the game, its leases end with their restore, the voice says so once) and
     # raises in tests and scenarios; "isolate" / "raise" always do that.
     behavior_errors: Literal["play", "isolate", "raise"] = "play"
+    language: Language = "zh"  # LANGUAGES; `copilot play --lang en`
 
     @model_validator(mode="before")
     @classmethod
@@ -962,7 +969,10 @@ class VoiceConfig(_Strict):
     queue_max: int = Field(default=3, ge=1)  # section 8: at most 3 waiting lines
     # A waiting line this old is dropped: it may no longer be true (not in section 8).
     max_queue_age_s: float = Field(default=5.0, gt=0.0)
-    lang: Literal["zh"] = "zh"
+    # game.language en: these instead of voice and windows_culture (copilot/coach/voice.py
+    # for_language); no English voice installed: the coach speaks Chinese (main.py says so)
+    voice_en: str = "Samantha"
+    windows_culture_en: str = "en-US"
 
 
 # ---------------------------------------------------------------- coach (section 8, Phase 3)

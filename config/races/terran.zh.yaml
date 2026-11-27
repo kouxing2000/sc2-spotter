@@ -6,6 +6,7 @@ names:
   auto_scan: 自动扫描
   auto_stim: 自动兴奋剂
 reminders:
+  worker: 工程车                        # the scout: 派工程车
   mule_ready: 可以扔矿骡                 # auto_mule on remind
   scan_needed: 有看不见的敌人在打，扫描一下  # auto_scan on remind
   stim_now: 打兴奋剂                     # auto_stim on remind

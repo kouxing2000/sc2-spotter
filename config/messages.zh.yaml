@@ -9,11 +9,19 @@ unknown_command: 命令没听懂
 "on": 开     # quoted: bare on/off are booleans in YAML 1.1
 "off": 关
 mode_set: "{name}：{mode}"
+# The punctuation the code puts between words (copilot/coach/messages.py): full-width here
+comma: "，"       # between the items of a list: 拉散关，自动采气提醒
+pause: "、"       # between things of one kind: 兴奋剂、战斗盾
+colon: "："
+semicolon: "；"
+plural: false     # English: "two Gateways"
+ordinals: {}      # English: "second Supply Depot"; a Chinese build step says its own (第二个补给站)
 modes:
   "off": 关
   remind: 提醒
   auto: 自动
 reminders:
+  worker: 农民   # the scout's word for our worker; each race's file has its own (工程车, 探机, 工蜂)
   idle_worker: 有农民闲着
   gas_short: 气矿缺农民
   gas_needed: 气不够了，派农民去采气      # Steven: the build wants more gas soon than comes in

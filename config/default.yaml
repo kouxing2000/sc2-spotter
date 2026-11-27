@@ -17,6 +17,10 @@ game:
   # (logged with its traceback, said once) instead of ending the game; tests and scenarios
   # still stop on it. isolate | raise: always that.
   behavior_errors: play
+  # zh | en: the coach's voice and chat, the builds' words, the window and the menu (Steven,
+  # 2026-11-27). The game screen is English in both. `copilot play --lang en`; the window and
+  # `copilot start` remember the last choice.
+  language: zh
 
 lease:
   max_concurrent: 12
@@ -608,6 +612,8 @@ hotkeys:
 # between line starts; a higher-priority line interrupts the current one.
 # macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of
 # windows_culture, SAPI Rate windows_rate (-10..10; 2 is about say -r 220, unverified).
+# game.language en: voice_en / windows_culture_en instead (Windows: Microsoft Zira or David,
+# installed with English Windows); none installed: the coach speaks Chinese, with a warning.
 voice:
   enabled: true
   voice: Tingting
@@ -618,7 +624,8 @@ voice:
   min_gap_s: 2.5           # between line starts; on/off announcements interrupt instead
   queue_max: 3             # waiting lines; past this the oldest lowest-priority one goes
   max_queue_age_s: 5.0     # a line waiting longer than this is dropped (stale)
-  lang: zh
+  voice_en: Samantha       # macOS, game.language en
+  windows_culture_en: en-US
 coach:
   enabled: true
   interval_s: 0.5           # section 8: the rules run every 0.5 s
