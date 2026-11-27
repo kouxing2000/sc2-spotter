@@ -367,5 +367,10 @@ def run_mode(cfg: Config, mode: str, trials: int, compare: bool = False) -> int:
     return run_trials(cfg, LowHpSpec(mode, trials, compare), run_prefix=f"scenario-{mode}")
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> LowHpSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return LowHpSpec("lowhp", trials, compare)
+
+
 def run(cfg: Config, *, trials: int, compare: bool = False, **_: object) -> int:
     return run_mode(cfg, "lowhp", trials, compare)

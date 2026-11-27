@@ -122,5 +122,10 @@ class FeedbackSpec(CastSpec):
         ]
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> FeedbackSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return FeedbackSpec(alternating(trials, compare))
+
+
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, FeedbackSpec(alternating(trials, compare)))
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare))

@@ -306,9 +306,17 @@ class ShieldCompare(CastSpec):
         ]
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> ShieldCompare:
+    """The spec `copilot scenario protoss_shield --compare` plays (also a part of a group:
+    scenarios/together.py); without --compare it plays its own scenario, not a spec."""
+    if not compare:
+        raise ValueError("protoss_shield plays a trials spec only with --compare")
+    return ShieldCompare(alternating(trials, True))
+
+
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
     if compare:
-        return run_trials(cfg, ShieldCompare(alternating(trials, True)))
+        return run_trials(cfg, spec(cfg, trials=trials, compare=compare))
     scenario, keep = ShieldScenario(), ("auto_shield",)
     changes = versus("protoss")
     return run_scenario(cfg, "protoss_shield", scenario, 90, changes, arena=ArenaSetup(), keep=keep)

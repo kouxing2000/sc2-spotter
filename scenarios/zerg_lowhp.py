@@ -17,7 +17,13 @@ from scenarios import lowhp
 MODE = "zerg_lowhp"
 
 
-def run(cfg: Config, *, trials: int, **_: object) -> int:
+def spec(cfg: Config, *, trials: int = 1, **_: object) -> lowhp.LowHpSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
     # lowhp's table of modes: own unit, expected behavior, race (added here, not in lowhp.py)
+    lowhp.MODES.setdefault(MODE, (UnitTypeId.ROACH, "low_hp_retreat", "zerg"))
+    return lowhp.LowHpSpec(MODE, trials, False)
+
+
+def run(cfg: Config, *, trials: int, **_: object) -> int:
     lowhp.MODES.setdefault(MODE, (UnitTypeId.ROACH, "low_hp_retreat", "zerg"))
     return lowhp.run_mode(cfg, MODE, trials)

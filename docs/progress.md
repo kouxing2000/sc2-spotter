@@ -9003,3 +9003,59 @@ Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛�
 - 战斗类测试几项合在一次游戏启动里（交给人族会话）。
 - 中文、英文能切换（交给开局窗口会话）。
 - Battle.net 下载的新图“全部都放”，3v3、4v4 "we can support later"。见 `docs/manual-test.md` 的“新地图”一节。
+
+## 战斗类测试几项合成一局（代码审查的测试 8；2026-11-27，人族会话）
+
+Steven："关于测试兵种战斗相关的，我们是不是尽量可以把它们多地合在一个游戏启动里面？因为每次游戏启动其实挺浪费时间，也浪费资源。我也没有说非得只有一个，但是可以一个里面包含多个相关的"。
+
+**做了什么**
+- `scenarios/trials.py` 加了 `run_together` 和 `Together`：同一局里按顺序跑几个 Spec（一项叫一个 part）。每一项和单独跑时一样，有自己的 rig、准备、清场、开关、判定和 `value_rows`。
+  - 一局共用的东西要一样：种族、`micro_only`、auto_group 的 feature layer（`check_together` 查）。各项的配置 override 合并，冲突就报错；种子各项一致就用它，不一致用 1。需要普通开局（基地、农民）的项（`needs_start`：terran_mule、zerg_deploy）只能排第一。
+  - 每项开始前：开关恢复到第一项开始时的样子（宏观模式、微操开关、教练、auto_group）。用竞技场的项，如果前面是不用竞技场的项，先清一次场（竞技场的 `Clearing`）。地图显示与否按这一项的 `keep_map` 来，镜头移到它的 `look_at`。
+  - 每项结束后：它开始以后出现的单位全杀掉（双方都杀，建筑也杀），只留 keeper：我方的补给站、敌方出生点的基地。然后显示整张地图一步，视野外新出现的也杀掉。等这些单位没了（最多 `BETWEEN_S`），再开始下一项。
+  - SC2 的调试作弊是整局生效的。`control_enemy`、`tech_tree`、`upgrade` 只开一次：前两个再调一次就关掉了，`upgrade` 再调一次会升到下一级。`show_map` 是开关，Together 记着它现在的状态。如果某项跑的时候某个作弊已经被前面的项打开，而它自己没要，这一项判失败。所以开 upgrade 的项排在最后（storm、blink、terran_stim）。
+  - 一项抛异常，或者超过它自己的 `game_limit_s`，这一项判失败，后面几项照跑。游戏中途结束时，正在跑的那项判失败，还没跑的记为 "not run"。
+  - `scenario.json` 里有 `parts`（每项一份，和单独跑时一样，另加这一项自己的 `wall_s`、`game_s`）。每项还在 `parts/<名字>/scenario.json` 单独写一份，`scenarios/value.py` 不用改就能读。
+- `scenarios/together.py`（新的场景 `together`）：`copilot scenario together --matchup GROUP`。`GROUP:A,B` 只跑其中几项；不带 `--matchup` 时列出所有组。组的内容只写在 `config/suites.yaml` 里，每一项的命令和单独跑时一样，用 `copilot/main.py` 的解析器解析。`--matchup` 本来是 kite 的参数，借来传组名，是因为 `copilot/` 不能改。
+- `scenarios/suite.py`：stream 里的一项，如果它的值是一个列表，就是一组。组里的项照样算 stream 的项（带 `Item.group`），所以规则 7 的 covers 检查、`copilot scenario` 的列表、`--only` 都照旧。一组用一条命令跑。套件表里先有这一组自己的一行（这一局的用时、重试、拒绝），下面每项一行（判定、它在这局里的用时）；有一项没过，这一组就算没过。每项的 log 指向自己的文件夹。
+- 23 个战斗场景模块加了 `spec()`（`run()` 用的就是它），`run()` 的行为不变：storm、lowhp、blink、zerg_lowhp、join、kite、kite_amove、march、support_safety、神族的 feedback/beam/shade/shield（shield 只有 `--compare` 有 spec）、人族的 mule/scan/stim/siege/deploy、虫族的 bile/transfuse/lurker/deploy。kite 和 kite_amove 的 override 移到了 `Spec.overrides`。
+- `config/suites.yaml` 分组：
+  - lean 5 组：`t-arena`（lowhp、join、kite_amove、storm）、`p-arena`（join-protoss、feedback、beam、shade、blink）、`t-micro`（march、support_safety、terran_deploy）、`z-arena`（join-zerg、zerg_bile、zerg_transfuse）、`t-skills`（terran_mule、scan、siege、stim）。
+  - value 6 组：`mt-kite`（m-kite、m-lowhp）、`mt-arena`（m-kite_amove、m-storm）、`mp-arena`（5 项神族）、`mt-micro`（m-march、m-support_safety、m-deploy）、`mt-skills`（m-mule、m-scan、m-siege、m-stim）、`mz-fight`（m-bile、m-lurker、m-transfuse）。
+  - zerg_build 移到 lean 的第一条流，让两条流的工作量差不多。
+
+**跑的时候找到的两个问题（已修，各有单测）**
+- 敌方基地被当成“新单位”杀了，游戏直接 Victory。terran_siege 开始的那一步，地图刚切到显示，雾里的基地这一步还看不到，等看到时就算成了它的新单位。现在改成记下整局见过的所有单位，并且不杀 keeper。
+- kite 最后一个对局是追猎者对追猎者，走出视野的敌方追猎者留到了下一项，m-lowhp 前四次试验里伤兵全死了。现在每项结束后显示整张地图一步，再扫一遍。
+
+**检查**
+- ruff 通过；mypy 218 个文件通过；pytest 全量 2067 过，46 秒。
+- 整套 lean（`runs/suite-lean-20261127-114413`，在加扫场之前跑的）：53/54。5 组、19 项全过。没过的是 march_deploy：SC2 连接断开（0 步，`ConnectionAlreadyClosedError`），它不在组里，代码也没动过，重跑一次过了。
+- 加了扫场以后，lean 的 5 组重跑全过；value 的 `mz-fight` 也过（`runs/suite-groupcheck-*`）。value 的 `mt-skills`、`mp-arena` 在加扫场之前跑过，都过了（`runs/suite-valuecheck-*`）。三个种族的组都跑到了。
+- `mt-kite` 跑了 3 次。m-kite 有 1 次没过：stalkers_stalkers 里 kite 租了 1 个单位（应该是 0）。m-kite 是这一组的第一项，前面没有别的项，条件和单独跑一样（种子同样是 None，override 一样）。单独跑的 16 次都是 0，所以我当它是 SC2 自己的随机，只见过这一次。要是还出现，就让 m-kite 单独跑。
+- 和单独跑比（19 项单独又跑了一遍，`runs/suite-lean-20261127-120753`）：
+  - 判定 19/19 一样。
+  - 大部分数字完全一样。不一样的有：
+    - zerg_bile：损失 3→2。同一次单独跑里，两次一样的试验就是 4 和 2。
+    - terran_stim：存活 7→8。单独跑换种子 2/3/4，是 8、8、9。
+    - kite_amove 的关闭一侧：一次试验损失 5。单独跑种子 3 也正好是损失 5、伤害 225。
+    - terran_deploy、support_safety：零点几秒的时间差。
+  - 都在噪声以内。
+
+**用时**（两个游戏位；整套 lean 跑的时候别的会话也在用游戏位，所以下面也给出了扣掉等位时间的数）
+
+| | 改前（`suite-lean-20261127-105317`） | 改后，实测（`114413`） | 改后，扣掉等游戏位的时间 |
+| --- | --- | --- | --- |
+| 命令数 | 54 | 40（5 组） | 40 |
+| `summary.txt` 的 wall s 加起来 | 2108.5 | 2126.9（其中约 524 秒在等游戏位） | 约 1603–1616 |
+| 第一条流 / 第二条流 墙钟 | 989 / 1119 秒 | 813 / 1315 秒（zerg_macro 等了 15 次） | 按新的分流估计 790 / 826 秒 |
+| 整套的墙钟 | 1129 秒（约 19 分钟） | 1324 秒 | 估计约 826 秒（约 14 分钟） |
+
+- 分到组里的 19 项：单独跑 544 秒（改前的 lean；今天单独重跑是 489 秒），合成 5 局后 169 秒（t-arena 38、p-arena 29、t-micro 35、z-arena 36、t-skills 32），少了约 65%。
+- value：`mt-skills` 69 秒，同样 4 项单独跑 139 秒；`mp-arena` 5 项 71 秒；`mt-kite` 约 89 秒（m-kite 自己就要 86 秒，这一组只省了 lowhp 的那一局）；`mz-fight` 49 秒。每局都在 150 秒以内。
+
+**没做或没验证的**
+- 加扫场和改分流以后，整套 lean 没再完整跑一遍。5 个组重跑过；新分流下的墙钟是用实测时间算出来的。lean 的 `about` 还写着 "about 17 minutes"。
+- value 的 `mt-arena`、`mt-micro` 没在游戏里跑过，只做了静态检查（`test_the_repo_groups_resolve_and_can_share_a_game` 对每个组都建出 spec 并跑 `check_together`）。value 两条流的工作量没有重新平衡。
+- 没进组的：banelings 系列、march_deploy、deploy_observer/overseer、protoss_shield（不带 `--compare`），这几个不是 Spec，用的是自己的 rig；zerg_deploy 要用我方的虫巢，又是 micro_only，没有能和它一组的项；nightly 里的 zerg_lowhp、zerg_lurker、kite 也没分组。
+- `copilot scenario` 不带名字时，会把 `together` 列在 "in no suite yet"。原因是 `copilot/main.py` 的 `scenario_groups()` 不认识 `scenarios.GROUPS`，这是 common logic 的文件，我没有改。

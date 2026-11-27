@@ -370,5 +370,10 @@ class ScanSpec(TerranSpec):
         ]
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> ScanSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return ScanSpec(trials, compare)
+
+
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, ScanSpec(trials, compare))
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare))

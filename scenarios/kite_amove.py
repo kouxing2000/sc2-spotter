@@ -600,15 +600,26 @@ def _row(s: Send) -> dict[str, Any]:
     return row
 
 
-def run(cfg: Config, *, trials: int = 1, matchup: str | None = None, **_: object) -> int:
+def spec(cfg: Config, *, trials: int = 1, matchup: str | None = None, **_: object) -> KiteAmoveSpec:
     """`--matchup idle|amove|cliff` runs one variant (default all); `--trials N`: N x TRIALS_PER
-    trials per variant, alternating."""
+    trials per variant, alternating (also a part of a group: scenarios/together.py)."""
     names = list(VARIANTS) if matchup in (None, "all") else [matchup]
     if any(n not in VARIANTS for n in names):
-        print(f"[kite_amove] unknown variant {matchup}; there are: {', '.join(VARIANTS)}, all")
-        return 2
+        raise ValueError(
+            f"[kite_amove] unknown variant {matchup}; there are: {', '.join(VARIANTS)}, all"
+        )
+    played = KiteAmoveSpec(amove_plan(names, trials))
     off = {"mode": "off"}
-    overrides = {
+    played.overrides = {
         "macro": {k: off for k in ("auto_repair", "auto_supply", "auto_worker", "idle_worker")}
     }
-    return run_trials(cfg, KiteAmoveSpec(amove_plan(names, trials)), overrides)
+    return played
+
+
+def run(cfg: Config, *, trials: int = 1, matchup: str | None = None, **_: object) -> int:
+    try:
+        played = spec(cfg, trials=trials, matchup=matchup)
+    except ValueError as e:
+        print(e, flush=True)
+        return 2
+    return run_trials(cfg, played)

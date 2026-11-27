@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from copilot.config import LimitsConfig, load_config
-from scenarios import INVESTIGATE, SCENARIOS, YOU
+from scenarios import GROUPS, INVESTIGATE, SCENARIOS, YOU
 from scenarios import suite as su
 
 
@@ -181,7 +181,8 @@ def test_every_scenario_is_in_a_suite_or_set_aside() -> None:
     """A scenario in no suite is never run (opening_supply, xelnaga and zerg_lurker were not,
     zerg_casts was in no investigate item; code audit, 2026-11-26). Each is a regression (lean
     or nightly), an investigation (INVESTIGATE, and in the investigate suite) or a person's
-    game (YOU)."""
+    game (YOU). The group runner (GROUPS: together) plays the suites' groups, whose parts are
+    items of their own."""
     suites = su.load_suites()
 
     def scenarios_in(name: str) -> set[str]:
@@ -192,7 +193,7 @@ def test_every_scenario_is_in_a_suite_or_set_aside() -> None:
     investigate = scenarios_in("investigate")
     problems = []
     for name in sorted(SCENARIOS):
-        if name in YOU:
+        if name in YOU or name in GROUPS:
             continue
         if name in INVESTIGATE:
             if name not in investigate:
@@ -279,3 +280,149 @@ def test_an_item_can_say_it_is_not_strict() -> None:
     value_games = [i for st in nightly.streams for i in st if i.name.startswith("v-")]
     assert len(value_games) == 12 and all("-2v2-" in i.name for i in value_games)
     assert all("--strict" not in i.args for i in value_games)
+
+
+GROUPED = """\
+g:
+  streams:
+    - - a: scenario coach
+      - two:
+          - storm: scenario storm
+            covers: [effect_dodge]
+          - lowhp: scenario lowhp --compare
+      - b: scenario macro
+"""
+
+
+def test_a_group_is_its_parts_as_items_of_the_stream(tmp_path: Path) -> None:
+    path = tmp_path / "suites.yaml"
+    path.write_text(GROUPED, encoding="utf-8")
+    suite = su.load_suites(path)["g"]
+    (stream,) = suite.streams
+    assert [(i.name, i.group) for i in stream] == [
+        ("a", ""), ("storm", "two"), ("lowhp", "two"), ("b", ""),
+    ]  # fmt: skip
+    assert stream[1].covers == ("effect_dodge",) and stream[2].args[-1] == "--compare"
+    assert [[i.name for i in r] for r in su.runs_of(stream)] == [["a"], ["storm", "lowhp"], ["b"]]
+    assert su.groups({"g": suite}) == {"two": stream[1:3]}
+    whole = su.group_item(stream[1:3], every=2)
+    assert whole.args == ("scenario", "together", "--matchup", "two")
+    assert whole.name == "two" and whole.covers == ("effect_dodge",)
+    some = su.group_item(stream[2:3], every=2)  # --only lowhp
+    assert some.args[-1] == "two:lowhp"
+
+
+NOT_A_GROUP = {
+    "not-a-scenario": "      - two:\n          - x: simtest --seed 1\n",
+    "empty": "      - two: []\n",
+    "group-and-item": "      - a:\n          - b: scenario storm\n",
+    "two-groups-one-name": "      - t:\n          - b: scenario storm\n"
+    "    - - t:\n          - c: scenario lowhp\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(NOT_A_GROUP))
+def test_a_group_that_cannot_be_is_an_error(tmp_path: Path, name: str) -> None:
+    path = tmp_path / "suites.yaml"
+    path.write_text("g:\n  streams:\n    - - a: scenario coach\n" + NOT_A_GROUP[name], "utf-8")
+    with pytest.raises(ValueError):
+        su.load_suites(path)
+
+
+def group_game(tmp_path: Path, parts: list[dict[str, Any]]) -> Path:
+    """A group's game as its command leaves it: the run folder's scenario.json, a part's own."""
+    run = tmp_path / "scenario-together-two-1"
+    run.mkdir()
+    for part in parts:
+        (run / "parts" / part["part"]).mkdir(parents=True)
+        part["details"] = str(run / "parts" / part["part"] / "scenario.json")
+    data = {"scenario": "together", "parts": parts}
+    (run / "scenario.json").write_text(json.dumps(data), encoding="utf-8")
+    return run
+
+
+TWO = [
+    su.Item("storm", ("scenario", "storm"), group="two"),
+    su.Item("lowhp", ("scenario", "lowhp"), group="two"),
+]
+
+
+def test_a_groups_game_gives_a_row_for_it_and_for_each_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = group_game(
+        tmp_path,
+        [
+            {"part": "storm", "verdict": "PASS", "wall_s": 9.5},
+            {"part": "lowhp", "verdict": "FAIL: the hurt marine died", "wall_s": 10.25},
+        ],
+    )
+    monkeypatch.setattr(su, "run_until", fake_runs([1], f"[copilot] run folder: {run}\n"))
+    game, storm, lowhp = su.run_group(TWO, tmp_path, every=2)
+    assert (game.name, game.parts, game.verdict, game.exit) == ("two", 2, "FAIL", 1)
+    assert (storm.verdict, storm.exit, storm.wall_s, storm.group) == ("PASS", 0, 9.5, "two")
+    assert (lowhp.verdict, lowhp.exit, lowhp.wall_s) == ("FAIL", 1, 10.2)
+    assert lowhp.command == "copilot scenario lowhp"
+    # the part's log points at its own folder: scenarios/value.py reads it as a run
+    assert su.run_folders(Path(lowhp.log).read_text("utf-8")) == [run / "parts" / "lowhp"]
+    text = su.table([game, storm, lowhp])
+    assert "two (2 in 1 game)" in text and "\n  lowhp" in text
+    assert "1 of 2 passed" in text and "not passed: two" in text
+
+
+def test_a_part_without_a_report_takes_the_games_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = group_game(tmp_path, [{"part": "storm", "verdict": "PASS", "wall_s": 9.0}])
+    monkeypatch.setattr(su, "run_until", fake_runs([None], f"[copilot] run folder: {run}\n"))
+    limits = LimitsConfig(max_wall_s=1)
+    game, storm, lowhp = su.run_group(TWO, tmp_path, every=2, limits=limits)
+    assert game.verdict == "TIMEOUT" and storm.verdict == "PASS"
+    assert (lowhp.verdict, lowhp.exit) == ("TIMEOUT", su.EXIT_TIMEOUT)
+
+
+def test_run_suite_runs_a_group_as_one_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    def run_item(item: su.Item, folder: Path, **_: Any) -> su.Outcome:
+        commands.append(item.args)
+        return su.Outcome(item.name, "copilot x", 0, "PASS", 1.0, 1, str(folder / "none.log"))
+
+    monkeypatch.setattr(su, "run_item", run_item)
+    monkeypatch.setattr(su, "STAGGER_S", 0.0)
+    path = tmp_path / "suites.yaml"
+    path.write_text(GROUPED, encoding="utf-8")
+    suite = su.load_suites(path)["g"]
+    assert su.run_suite(suite, root=tmp_path) == 1  # no report of the parts: they fail
+    assert commands == [
+        ("scenario", "coach"), ("scenario", "together", "--matchup", "two"), ("scenario", "macro"),
+    ]  # fmt: skip
+    commands.clear()
+    su.run_suite(suite, only={"lowhp"}, root=tmp_path)
+    assert commands == [("scenario", "together", "--matchup", "two:lowhp")]
+    summary = json.loads(sorted(tmp_path.glob("suite-g-*/summary.json"))[-1].read_text("utf-8"))
+    assert [(i["name"], i["group"], i["parts"]) for i in summary["items"]] == [
+        ("two", "", 1), ("lowhp", "two", 0),
+    ]  # fmt: skip
+
+
+def test_the_repo_groups_resolve_and_can_share_a_game() -> None:
+    """Every group's parts make their specs (each module's spec()) and fit one game
+    (check_together: the race, micro_only, the feature layer, the overrides, the usual start
+    first), without SC2; lean and value have groups, each race has one."""
+    from scenarios.together import parts
+    from scenarios.trials import check_together
+
+    cfg = load_config()
+    suites = su.load_suites()
+    races = set()
+    for name in su.groups(suites):
+        _, chosen = parts(cfg, name)
+        setup = check_together(cfg, chosen)
+        races.add(setup.race or cfg.game.race)
+        assert all(p.spec.name for p in chosen)
+    assert races == {"terran", "protoss", "zerg"}
+    for suite in ("lean", "value"):
+        assert any(i.group for s in suites[suite].streams for i in s), suite

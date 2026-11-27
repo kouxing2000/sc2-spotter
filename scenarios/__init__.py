@@ -18,6 +18,9 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 # (tests/test_suite.py: every scenario is in one of the three).
 INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts"})
 YOU = frozenset({"sandbox"})
+#   groups       plays other scenarios: a suite's group of them in one game (scenarios/together.py;
+#                the suites run it for their groups, whose parts are their items)
+GROUPS = frozenset({"together"})
 
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
 # ignores the CLI options it does not use.
@@ -294,5 +297,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.banelings_workers",
         "fast, --race: banelings down the main's mineral line; baneling_split for workers; "
         "--compare",
+    ),
+    #
+    # ---- several in one game (test 8 of the code audit, 2026-11-27) ----
+    "together": (
+        "scenarios.together",
+        "--matchup GROUP: a group of config/suites.yaml (trial scenarios) played in one game, "
+        "each part with its own verdict; no --matchup: the groups",
     ),
 }

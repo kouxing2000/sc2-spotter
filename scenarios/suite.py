@@ -17,6 +17,16 @@ the game refused something unexpected), BUSY (exit 4 to the end), NOT JUDGED (ex
 scenario that ran without a verdict), TIMEOUT (killed at its deadline; exit -1 in the table).
 The summary table is printed and written as summary.json; the suite exits 1 unless every item
 passed.
+
+A group (test 8 of the code audit, Steven 2026-11-27: "可以一个里面包含多个相关的"): an item
+whose value is a list of items, each a `scenario NAME ...` of a trial scenario. Its items (the
+parts) stay items of the stream (`Item.group` names the group: the covers check and the lists
+read them as before), but run as one command, one game: `copilot scenario together --matchup
+GROUP` (scenarios/together.py; `GROUP:A,B` for some of them, --only). The table has the group's
+own row (the game: its wall time, refusals, tries) and each part's row under it, with the
+part's verdict and its own wall time in the game; a part's log points to its own folder
+(parts/<name>/ of the game's run folder), so scenarios/value.py reads it as a run of its own.
+The group passes when the game and every part passed.
 """
 
 from __future__ import annotations
@@ -28,7 +38,7 @@ import shlex
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -57,6 +67,7 @@ class Item:
     # the behavior, assist or feature ids the item exercises (tests/test_suite_covers.py:
     # every id in the code is in some lean item's list)
     covers: tuple[str, ...] = ()
+    group: str = ""  # a group's part: the group's parts play in one game (the docstring)
 
 
 @dataclass
@@ -77,6 +88,8 @@ class Outcome:
     tries: int
     log: str
     refused: dict[str, int] = field(default_factory=dict)
+    group: str = ""  # a part's row: its group
+    parts: int = 0  # a group's own row: how many parts its game played
 
 
 def parse_item(raw: dict[str, Any], strict: bool = True) -> Item:
@@ -92,13 +105,64 @@ def parse_item(raw: dict[str, Any], strict: bool = True) -> Item:
     return Item(str(name), tuple(args), covers)
 
 
+def as_group(raw: dict[str, Any]) -> tuple[str, list[Any]] | None:
+    """A group (its name and items) or None: an item whose only key holds a list."""
+    if len(raw) != 1:
+        return None
+    ((name, value),) = raw.items()
+    return (str(name), value) if isinstance(value, list) else None
+
+
+def parse_stream(raw: list[dict[str, Any]], strict: bool = True) -> list[Item]:
+    """A stream's items; a group's items in its place, each with `group` set."""
+    out: list[Item] = []
+    for entry in raw:
+        group = as_group(entry)
+        if group is None:
+            out.append(parse_item(entry, strict))
+            continue
+        name, parts = group
+        if not parts or any(c in name for c in ":,"):
+            raise ValueError(f"group {name!r}: no items, or a ':' or ',' in its name")
+        for part in parts:
+            item = parse_item(part, strict)
+            if item.args[:1] != ("scenario",) or any(c in item.name for c in ":,"):
+                raise ValueError(f"group {name}: {item.name} is not a `scenario` item")
+            out.append(replace(item, group=name))
+    return out
+
+
+def groups(suites: dict[str, Suite]) -> dict[str, list[Item]]:
+    """Each group's parts, in order (a suite that includes another has its groups too: the same
+    parts); ValueError if a name is two groups, or a group and an item."""
+    out: dict[str, list[Item]] = {}
+    items: set[str] = set()
+    for suite in suites.values():
+        mine: dict[str, list[Item]] = {}
+        for stream in suite.streams:
+            for item in stream:
+                items.add(item.name)
+                if item.group:
+                    mine.setdefault(item.group, []).append(item)
+        for name, parts in mine.items():
+            if out.setdefault(name, parts) != parts:
+                raise ValueError(f"group {name}: two groups of that name in {SUITES.name}")
+    clash = sorted(set(out) & items)
+    if clash:
+        raise ValueError(f"{clash}: both a group and an item")
+    return out
+
+
 def load_suites(path: Path = SUITES) -> dict[str, Suite]:
     data = safe_load(path.read_text(encoding="utf-8")) or {}
     out: dict[str, Suite] = {}
     for name in data:  # in order: an include names an earlier suite
         spec = data[name]
         strict = bool(spec.get("strict", True))
-        streams = [[parse_item(i, strict) for i in stream] for stream in spec.get("streams") or []]
+        streams = [parse_stream(stream, strict) for stream in spec.get("streams") or []]
+        named = [run[0].group for s in streams for run in runs_of(s) if run[0].group]
+        if len(named) != len(set(named)):
+            raise ValueError(f"{name}: a group name used twice: {sorted(named)}")
         base = spec.get("include")
         if base is not None:
             earlier = out[base].streams
@@ -108,6 +172,7 @@ def load_suites(path: Path = SUITES) -> dict[str, Suite]:
                 for i in range(width)
             ]
         out[name] = Suite(name, str(spec.get("about", "")), streams, strict)
+    groups(out)  # a name that is two groups, or a group and an item: ValueError
     return out
 
 
@@ -186,15 +251,106 @@ def run_item(
     )  # fmt: skip
 
 
+def runs_of(items: list[Item]) -> list[list[Item]]:
+    """A stream's commands: a group's parts (next to each other) as one, every other item alone."""
+    out: list[list[Item]] = []
+    for item in items:
+        if item.group and out and out[-1][0].group == item.group:
+            out[-1].append(item)
+        else:
+            out.append([item])
+    return out
+
+
+def group_item(parts: list[Item], every: int) -> Item:
+    """The command of a group's game: all its parts (`every` of them), or these by name."""
+    name = parts[0].group
+    which = name if len(parts) == every else f"{name}:{','.join(p.name for p in parts)}"
+    covers = tuple(dict.fromkeys(c for p in parts for c in p.covers))
+    return Item(name, ("scenario", "together", "--matchup", which), covers)
+
+
+def part_reports(log: Path) -> dict[str, dict[str, Any]]:
+    """The parts' reports of a group's game (its scenario.json), by part name."""
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    folders = run_folders(text)
+    for folder in reversed(folders):
+        try:
+            data = json.loads((folder / "scenario.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        return {str(r.get("part")): r for r in data.get("parts") or [] if isinstance(r, dict)}
+    return {}
+
+
+def part_code(verdict_text: str) -> int:
+    """A part's exit as its command alone would give it (trials.exit_code's)."""
+    if verdict_text == "PASS":
+        return 0
+    return EXIT_NOT_JUDGED if verdict_text.startswith("RAN") else 1
+
+
+def run_group(
+    parts: list[Item], folder: Path, every: int, limits: LimitsConfig | None = None
+) -> list[Outcome]:
+    """A group's game (one command, run_item's tries and deadline), then a row for each part:
+    its verdict and wall time from the game's scenario.json, its log a pointer to its own folder
+    (parts/<name>/); with no report (the game timed out, crashed, never got a slot) the game's
+    verdict. The group's row passes when the game and every part passed."""
+    game = run_item(group_item(parts, every), folder, limits=limits)
+    reports = part_reports(Path(game.log))
+    rows = []
+    for item in parts:
+        report = reports.get(item.name)
+        log = folder / f"{item.name}.log"
+        lines = [f"[suite] {item.name}: a part of {game.name}; the game's log is {game.log}"]
+        if report is None:
+            code, wall = (game.exit if game.exit != 0 else 1), 0.0
+            text = game.verdict if game.verdict != "PASS" else "FAIL"
+            lines.append(f"no report of this part in the game's scenario.json: {text}")
+        else:
+            words = str(report.get("verdict"))
+            code, wall = part_code(words), float(report.get("wall_s") or 0.0)
+            text = verdict(code, {})
+            details = report.get("details")
+            if details:
+                lines.append(f"[copilot] run folder: {Path(str(details)).parent}")
+            lines.append(f"verdict: {words}")
+        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        command = "copilot " + " ".join(item.args)
+        rows.append(
+            Outcome(item.name, command, code, text, round(wall, 1), game.tries, str(log),
+                    group=item.group)
+        )  # fmt: skip
+    if game.verdict == "PASS" and any(r.verdict != "PASS" for r in rows):
+        game.verdict, game.exit = "FAIL", game.exit or 1
+    game.parts = len(parts)
+    return [game, *rows]
+
+
 def table(outcomes: list[Outcome]) -> str:
+    """Every item's row; a group's row (the game) with its parts' rows under it. The count is of
+    the items (parts included), as before groups; the wall time of the commands (each game once)
+    under it."""
     rows = [f"{'item':26} {'verdict':10} {'exit':>4} {'wall s':>7} {'tries':>5}  refused"]
     for o in outcomes:
         refused = ", ".join(f"{k} {n}" for k, n in o.refused.items())
+        name = f"  {o.name}" if o.group else o.name
+        name = f"{name} ({o.parts} in 1 game)" if o.parts else name
         rows.append(
-            f"{o.name:26} {o.verdict:10} {o.exit:>4} {o.wall_s:>7.1f} {o.tries:>5}  {refused}"
+            f"{name:26} {o.verdict:10} {o.exit:>4} {o.wall_s:>7.1f} {o.tries:>5}  {refused}"
         )
-    passed = sum(1 for o in outcomes if o.verdict == "PASS")
-    rows.append(f"{passed} of {len(outcomes)} passed")
+    items = [o for o in outcomes if not o.parts]
+    passed = sum(1 for o in items if o.verdict == "PASS")
+    rows.append(f"{passed} of {len(items)} passed")
+    games = [o for o in outcomes if not o.group]
+    if len(games) != len(items):
+        bad = [o.name for o in games if o.parts and o.verdict != "PASS"]
+        rows.append(
+            f"{len(games)} commands (groups: {sum(1 for o in games if o.parts)}"
+            + (f", not passed: {', '.join(bad)}" if bad else "")
+            + f"), {sum(o.wall_s for o in games):.1f} wall s in all"
+        )
     return "\n".join(rows)
 
 
@@ -202,6 +358,9 @@ def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = No
     folder = (root or REPO_ROOT / "runs") / f"suite-{suite.name}-{datetime.now():%Y%m%d-%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
     streams = [[i for i in s if only is None or i.name in only] for s in suite.streams]
+    every: dict[str, int] = {}  # each group's parts in the suite (all of them: GROUP alone)
+    for item in (i for s in suite.streams for i in s if i.group):
+        every[item.group] = every.get(item.group, 0) + 1
     outcomes: list[Outcome] = []
     lock = threading.Lock()
     limits = load_config().limits
@@ -210,13 +369,19 @@ def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = No
 
     def stream(items: list[Item], delay: float) -> None:
         time.sleep(delay)
-        for item in items:
-            o = run_item(item, folder, limits=limits)
+        for run in runs_of(items):
+            if run[0].group:
+                done = run_group(run, folder, every[run[0].group], limits=limits)
+            else:
+                done = [run_item(run[0], folder, limits=limits)]
             with lock:
-                outcomes.append(o)
-                extra = f" ({', '.join(o.refused)})" if o.refused else ""
-                done = f"{len(outcomes)}/{total} {o.name}"
-                print(f"[suite] {done}: {o.verdict}{extra} in {o.wall_s:.0f} s", flush=True)
+                for o in done:
+                    outcomes.append(o)
+                    extra = f" ({', '.join(o.refused)})" if o.refused else ""
+                    n = sum(1 for x in outcomes if not x.parts)
+                    which = f"{n}/{total} {o.name}"
+                    which = f"{o.name} ({o.parts} in 1 game)" if o.parts else which
+                    print(f"[suite] {which}: {o.verdict}{extra} in {o.wall_s:.0f} s", flush=True)
 
     threads = [
         threading.Thread(target=stream, args=(items, i * STAGGER_S), daemon=True)
@@ -227,7 +392,11 @@ def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = No
         t.start()
     for t in threads:
         t.join()
-    order = {i.name: n for n, i in enumerate(i for s in streams for i in s)}
+    order: dict[str, float] = {}
+    for n, i in enumerate(i for s in streams for i in s):
+        order[i.name] = n
+        if i.group:
+            order.setdefault(i.group, n - 0.5)  # a group's row just before its parts
     outcomes.sort(key=lambda o: order.get(o.name, 0))
     text = table(outcomes)
     print("\n" + text)

@@ -4,7 +4,12 @@
 from __future__ import annotations
 
 from copilot.config import Config
-from scenarios.zerg_fight import TRANSFUSE, run_fight
+from scenarios.zerg_fight import TRANSFUSE, FightSpec, fight_spec, run_fight
+
+
+def spec(cfg: Config, *, compare: bool = False, **_: object) -> FightSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return fight_spec(TRANSFUSE, compare)
 
 
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:

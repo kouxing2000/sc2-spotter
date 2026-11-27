@@ -1,7 +1,9 @@
 """scenarios/trials.py, the rig of every on/off scenario (the code audit, 2026-11-26), without a
 game: a stand-in bot steps it through the phases (setup, settle, run, gap), the switch, an early
 end, a trial given up, the report, the value rows and the exit code; quiet() turns all but the
-tested off."""
+tested off. Together (test 8, 2026-11-27): several specs in one game, each with its own report,
+the switches back between them, what a part made killed after it, the cheats once, a part that
+raises, a game that ends early; check_together's reasons."""
 
 from __future__ import annotations
 
@@ -10,15 +12,21 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.bot import CopilotBot
 from scenarios.suite import EXIT_NOT_JUDGED
 from scenarios.trials import (
+    ArenaSetup,
+    Part,
     Spec,
+    Together,
     Trial,
     TrialRig,
     alternating,
+    check_together,
     exit_code,
     failed,
     quiet,
@@ -281,3 +289,227 @@ def test_exit_codes() -> None:
     assert exit_code("FAIL: x", None) == 1
     assert exit_code("RAN (no control group)", None) == EXIT_NOT_JUDGED
     assert exit_code(None, None) == 1
+
+
+# ------------------------------------------------------------ several specs in one game
+
+
+class Board(Switches):
+    """The macro modes and the micro switches (a queued switch applies at once here)."""
+
+    def __init__(self, modes: dict[str, str], micro: dict[str, bool]) -> None:
+        super().__init__(modes)
+        self.micro = dict(micro)
+
+    def items(self) -> list[tuple[str, bool]]:
+        return list(self.micro.items())
+
+
+class GameClient(Client):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[str] = []
+        self.leaves = 0
+
+    async def debug_control_enemy(self) -> None:
+        self.calls.append("control_enemy")
+
+    async def debug_tech_tree(self) -> None:
+        self.calls.append("tech_tree")
+
+    async def debug_upgrade(self) -> None:
+        self.calls.append("upgrade")
+
+    async def debug_show_map(self) -> None:
+        self.calls.append("show_map")
+        self.bot.all_enemy_units.extend(self.hidden)  # in sight from the next step
+        self.hidden = []
+
+    async def move_camera(self, _: Any) -> None:
+        self.calls.append("camera")
+
+    async def leave(self) -> None:
+        self.leaves += 1
+
+
+def game_bot() -> Any:
+    bot = fake_bot()
+    board = Board({"auto_x": "off", "auto_y": "off", "idle_worker": "auto"}, {"kite": True})
+
+    def queue(behavior: str, on: bool) -> None:
+        bot.copilot.queued.append((behavior, on))
+        board.micro[behavior] = on
+
+    bot.copilot.switches, bot.copilot.queue_switch = board, queue
+    bot.copilot.stats.acquires["auto_y"] = 0
+    bot.client = GameClient()
+    bot.client.bot, bot.client.hidden = bot, []
+    units: dict[int, Any] = {}
+    bot.units_by_tag = units
+    bot.all_units = SimpleNamespace(find_by_tag=units.get)
+    bot.enemy_start_locations = [Point2((50.0, 50.0))]
+    return bot
+
+
+def spawn(bot: Any, tag: int, kind: str = "MARINE", structure: bool = False) -> None:
+    unit = SimpleNamespace(tag=tag, type_id=kind, is_structure=structure)
+    bot.units_by_tag[tag] = unit
+    bot.all_own_units.append(unit)
+
+
+class Part2(Recorder):
+    """A second spec: its own behavior; keeps idle_worker; asks for cheats as told; may break;
+    makes a marine and a bunker in its first trial."""
+
+    name = "part2"
+    behavior = "auto_y"
+    keep = ("idle_worker",)
+
+    def __init__(self, cheats: tuple[str, ...] = (), broken: bool = False) -> None:
+        super().__init__([(True, "")])
+        self.cheats = cheats
+        self.broken = broken
+        self.idle_worker = ""
+
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        for cheat in self.cheats:
+            await getattr(bot.client, f"debug_{cheat}")()
+
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        if self.broken:
+            raise RuntimeError("no units to spawn")
+        self.idle_worker = dict(bot.copilot.switches.modes())["idle_worker"]
+        spawn(bot, 100)
+        spawn(bot, 101, "BUNKER", structure=True)
+        # the enemy's town hall, out of sight (fog) until now: it is not the part's, it stays
+        hall = SimpleNamespace(tag=200, type_id=UnitTypeId.HATCHERY, distance_to=lambda p: 0.0)
+        bot.all_enemy_units.append(hall)
+
+    def _mode(self, bot: Any) -> str:
+        return dict(bot.copilot.switches.modes())["auto_y"]
+
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return []
+
+
+class Upgraded(Recorder):
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        await bot.client.debug_tech_tree()
+        await bot.client.debug_upgrade()
+
+
+def play_together(together: Together, bot: Any, steps: int = 400) -> None:
+    async def go() -> None:
+        await together.on_start(bot)
+        for _ in range(steps):
+            if together.finished:
+                break
+            await together.on_step(bot)
+            bot.time = round(bot.time + STEP, 2)
+
+    asyncio.run(go())
+
+
+def test_parts_play_one_after_another_each_with_its_own_report() -> None:
+    bot = game_bot()
+    spawn(bot, 1, "SUPPLYDEPOT", structure=True)  # the arena's keeper: it stays
+    first, second = Recorder([(True, ""), (False, "")]), Part2()
+    together = Together("g", [Part("one", "scenario one", first), Part("two", "x", second)])
+    play_together(together, bot)
+    assert together.finished and bot.client.leaves == 1  # the game is left once, at the end
+    one, two = together.close(None)
+    assert (one["part"], one["scenario"], one["verdict"]) == ("one", "recorder", "PASS")
+    assert (two["part"], two["command"], two["verdict"]) == ("two", "x", "PASS")
+    assert len(one["trials"]) == 2 and one["value_rows"] and one["game_s"] > 0
+    assert "wall_s" in two and two["game_error"] is None
+    # the switches as at the first part's start, then the part's own quiet(): idle_worker kept
+    assert second.idle_worker == "auto"
+    # what part two made dies after it (its bunker too), the keeper does not
+    assert {100, 101} in bot.client.killed
+    assert not any(1 in k or 200 in k for k in bot.client.killed)
+    assert bot.client.calls.count("control_enemy") == 1  # each rig asks, once is enough
+
+
+def test_a_cheat_is_turned_on_once_and_a_part_after_it_must_ask_for_it() -> None:
+    bot = game_bot()
+    parts = [
+        Part("up", "x", Upgraded([(True, "")])),
+        Part("asks", "x", Part2(cheats=("tech_tree", "upgrade"))),
+        Part("unasked", "x", Recorder([(True, "")])),
+    ]
+    together = Together("g", parts)
+    play_together(together, bot)
+    reports = {r["part"]: r["verdict"] for r in together.close(None)}
+    assert bot.client.calls.count("upgrade") == 1 and bot.client.calls.count("tech_tree") == 1
+    assert reports["up"] == "PASS" and reports["asks"] == "PASS"
+    assert reports["unasked"].startswith("FAIL: ran with debug_tech_tree, debug_upgrade on")
+
+
+def test_a_part_that_raises_fails_and_the_next_still_plays() -> None:
+    bot = game_bot()
+    parts = [Part("broken", "x", Part2(broken=True)), Part("fine", "x", Recorder([(True, "")]))]
+    together = Together("g", parts)
+    play_together(together, bot)
+    broken, fine = together.close(None)
+    assert broken["verdict"].startswith("FAIL: game error: RuntimeError: no units to spawn")
+    assert fine["verdict"] == "PASS"
+
+
+class MapSpy(Recorder):
+    """Notes whether the map is shown as its trial is set up (show_map is a toggle)."""
+
+    def __init__(self, keep_map: bool, hide: bool = False) -> None:
+        super().__init__([(True, "")])
+        self.arena = ArenaSetup(keep_map=keep_map)
+        self.hide = hide
+        self.shown: bool | None = None
+        self.stalker_killed = False  # before this part set up
+
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        self.shown = bot.client.calls.count("show_map") % 2 == 1
+        self.stalker_killed = any(300 in k for k in bot.client.killed)
+        if self.hide:  # an enemy that walks out of sight: the sweep kills it
+            bot.client.hidden.append(SimpleNamespace(tag=300, type_id="STALKER"))
+
+
+def test_the_map_follows_each_parts_arena_and_the_sweep_kills_what_was_out_of_sight() -> None:
+    bot = game_bot()
+    fog, shown, fog2 = MapSpy(False, hide=True), MapSpy(True), MapSpy(False)
+    parts = [Part("fog", "x", fog), Part("shown", "x", shown), Part("fog2", "x", fog2)]
+    play_together(Together("g", parts), bot)
+    assert (fog.shown, shown.shown, fog2.shown) == (False, True, False)
+    assert shown.stalker_killed  # seen once the map was shown after `fog`, killed before `shown`
+
+
+def test_a_game_that_ends_early_fails_the_part_playing_and_those_after() -> None:
+    bot = game_bot()
+    parts = [Part("a", "x", Recorder([(True, "")])), Part("b", "x", Recorder([(True, "")]))]
+    parts.append(Part("c", "x", Recorder([(True, "")])))
+    together = Together("g", parts)
+    play_together(together, bot, steps=16)  # into b
+    a, b, c = together.close("SC2 crashed")
+    assert a["verdict"] == "PASS"
+    assert b["verdict"].startswith("FAIL: game error: SC2 crashed")
+    assert c["verdict"] == "FAIL: not run (the game ended before it)"
+
+
+def test_check_together_says_why_specs_cannot_share_a_game() -> None:
+    from copilot.config import load_config
+
+    cfg = load_config()
+    zerg, start, kite, keeper = Recorder([]), Recorder([]), Recorder([]), Part2()
+    zerg.race = "zerg"
+    start.needs_start = True
+    kite.overrides = {"macro": {"idle_worker": {"mode": "off"}}}
+    other = Recorder([])
+    other.overrides = {"macro": {"idle_worker": {"mode": "auto"}}}
+    first = Part("first", "x", Recorder([]))
+    with pytest.raises(ValueError) as e:
+        check_together(cfg, [first, Part("z", "x", zerg), Part("s", "x", start)])
+    assert "z: race 'zerg', first: 'protoss'" in str(e.value) and "s needs" in str(e.value)
+    with pytest.raises(ValueError, match="overrides"):
+        check_together(cfg, [Part("k", "x", kite), Part("o", "x", other)])
+    with pytest.raises(ValueError, match="keeps idle_worker"):
+        check_together(cfg, [Part("k", "x", kite), Part("p", "x", keeper)])
+    setup = check_together(cfg, [Part("s", "x", start), first, Part("k", "x", kite)])
+    assert setup.overrides == kite.overrides and setup.seed == 1 and setup.race == "protoss"

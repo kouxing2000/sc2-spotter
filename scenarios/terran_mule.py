@@ -79,6 +79,7 @@ class MuleSpec(TerranSpec):
     cleanup_s = 1.0
     keep = ("idle_worker",)  # the SCVs mine
     arena = None  # the usual start: the MULE needs the SCVs' mining to add to
+    needs_start = True  # so first in a group (scenarios/together.py)
 
     def __init__(self, trials: int, compare: bool) -> None:
         self.plan = [*alternating(trials, compare, WINDOW, MOST), (True, RESERVE)]
@@ -255,5 +256,10 @@ class MuleSpec(TerranSpec):
         return [rig.row(what, "collected", "higher", WINDOW)]
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> MuleSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return MuleSpec(trials, compare)
+
+
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, MuleSpec(trials, compare))
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare))
