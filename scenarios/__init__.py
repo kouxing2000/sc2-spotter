@@ -265,6 +265,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.terran_siege",
         "auto_deploy: idle tanks are sieged before roaches reach them; --compare",
     ),
+    "march_deploy": (
+        "scenarios.march_deploy",
+        "march and auto_deploy in one A-move: sieged tanks, marines, hellions, a medivac; "
+        "march never holds what deploy has; micro only",
+    ),
     "deploy_observer": (
         "scenarios.deploy_observer",
         "auto_deploy: the observer's surveillance (--race zerg: the overseer's oversight) on "
