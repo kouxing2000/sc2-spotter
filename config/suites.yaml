@@ -9,7 +9,7 @@
 # takeback...). tests/test_suite_covers.py fails when an id in the code is in no lean item's
 # list, or a name here is none of those (docs/agent-harness.md #4).
 lean:
-  about: before a merge, about 10 minutes, every behavior at least once
+  about: before a merge, about 17 minutes, every behavior at least once
   streams:
     - - logcheck: scenario logcheck
         covers: [logging, idle_worker]
@@ -197,6 +197,12 @@ nightly:
         strict: false
     - - kite: scenario kite --compare
         covers: [kite]
+      - opening_supply: scenario opening_supply  # each race's first supply building (P10); in no suite until 2026-11-26
+        covers: [auto_supply]
+      - xelnaga: scenario xelnaga  # a ladder map's tower: unit types burnysc2 lacks (AcropolisLE)
+        covers: [unknown_ids]
+      - zerg_lurker: scenario zerg_lurker  # one trial on: the lurkers burrow (m-lurker measures it)
+        covers: [auto_deploy]
       - mineout_moves: scenario mineout_moves
         covers: [idle_worker, idle_worker.balance, auto_worker]
       - drain-protoss: scenario drain --race protoss
@@ -275,6 +281,8 @@ investigate:
         covers: [auto_supply]
       - drain-compare: scenario drain --race terran --compare
         covers: [idle_worker, idle_worker.balance]
+      - zerg_casts: scenario zerg_casts  # transfusion, bile, the lurker's burrow in this SC2
+        covers: [rule3]
 
 realtime:
   about: realtime autotests (they take the whole machine); weekly or after an SC2 patch

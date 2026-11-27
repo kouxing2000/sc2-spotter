@@ -31,12 +31,11 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.coach.voice import KEYS_ENV, TEXT_ENV, Voice, full_text
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from copilot.telemetry.bases import format_bases
 from copilot.telemetry.refusals import unexpected
-from scenarios.coach_steps import FakeSay
+from scenarios.recording import silent_voice
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -109,15 +108,8 @@ class DrainScenario:
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
 
-        def popen(argv: list[str], env: dict[str, str] | None = None, **_: Any) -> FakeSay:
-            if env and TEXT_ENV in env:
-                text = full_text(env[TEXT_ENV], env.get(KEYS_ENV) or None)
-            else:
-                text = argv[-1]
-            self.results.spoken.append((round(bot.time, 1), text))
-            return FakeSay(bot, text)
-
-        bot.copilot.speaker = Voice(bot.cfg.voice, popen=popen, clock=lambda: bot.time)
+        heard = self.results.spoken
+        bot.copilot.speaker = silent_voice(bot, lambda t, text: heard.append((t, text)))
         bot.telemetry.emit("scenario_start", scenario="drain", race=self.race)
 
     def idle_worker(self, bot: CopilotBot) -> IdleWorker:

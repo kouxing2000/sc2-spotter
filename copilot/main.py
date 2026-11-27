@@ -25,6 +25,8 @@ copilot simtest [--race R] [--build KEY] [--vs Z] [--difficulty D] [--seed N] [-
                 [--assist name=mode]   a simulated player plays the build with the copilot
 copilot scenario kite --compare [--matchup M] [--trials N]   kiting on/off, debug matchups
                                          (play, autotest and scenario take --assist too)
+copilot suite [NAME] [--only ITEMS]    a named list of game tests (config/suites.yaml; no name:
+                                       list them), each item with a deadline (scenarios/suite.py)
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
                                        override rate per behavior, errors, refusals, marks
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
@@ -35,6 +37,10 @@ copilot integrate BRANCH [BRANCH ...] [--base try-all] [--suite lean|nightly|non
                                        mypy, pytest and the suite there; --apply: the same merges
                                        here if all passed and the tree matches (scenarios/
                                        integrate.py; never pushes, never touches master)
+
+The parser (build_parser): each command's `func` runs it; options several commands share come
+from one parent parser each (--config; the lineup's --mode --ally --difficulty --ai-build --map;
+--assist); play, autotest, simtest and a named scenario run under a game slot (_with_game_lock).
 
 Run as a command, everything the console shows also goes into the game's run folder as
 copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
@@ -52,11 +58,13 @@ from pathlib import Path
 from typing import Any
 
 from copilot import preflight
+from copilot.build_choice import resolve_build
+from copilot.exit_codes import EXIT_CONFIG_ERROR
 from scenarios import SCENARIOS
 from spikes import SPIKES
 
+Command = Callable[[argparse.Namespace], int]
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
-EXIT_CONFIG_ERROR = 2
 MODES = ("1v1", "2v2", "3v3", "4v4")
 MODE_HELP = "1v1 (default), 2v2 (a team map: Maps/Teams/*_2v2); 3v3 and 4v4: no maps yet"
 VS_HELP = (
@@ -70,6 +78,8 @@ DIFFICULTY_HELP = (
     "CheatVision, CheatMoney, CheatInsane (default: Medium)"
 )
 AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
+MAP_HELP = "map name (default: game.map, Simple64; copilot start shows the installed ones)"
+CONFIG_HELP = "YAML file merged over config/default.yaml"
 ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
     "a comma list; macro: off|remind|auto, others: on|off; the chat word works as the name)"
@@ -77,7 +87,8 @@ ASSIST_HELP = (
 DRILL_WAVES = 6
 
 
-def _cmd_spike(name: str | None) -> int:
+def _cmd_spike(args: argparse.Namespace) -> int:
+    name = args.id
     if name is None:
         for spike_id, (_, description) in SPIKES.items():
             print(f"  {spike_id}  {description}")
@@ -118,7 +129,6 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         cfg = assists.apply(cfg, values)
         print(f"[copilot] assists: {describe(values)}", flush=True)
     if getattr(args, "command", None) in ("play", "autotest", "simtest"):  # before SC2
-        from copilot.coach.library import choose_build
         from copilot.races import RACE_NAMES, assigned, get_race, random_build
 
         choice = str(args.build) if getattr(args, "build", None) else cfg.coach.build
@@ -131,9 +141,7 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
             return cfg
         get_race(cfg.game.race)  # RaceNotSupported (a ValueError): a race without a PROFILE
         mode, defaults = cfg.game.mode, cfg.default_builds()
-        build = choose_build(choice, cfg.game.race, cfg.game.opponent.race, defaults, mode)
-        if build is not None and build.race != cfg.game.race:
-            raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+        build = resolve_build(cfg, choice)
         cfg = with_overrides(cfg, {"coach": {"build": build.path if build else None}})
         label = f"{build.key} ({build.description or build.path})" if build else "none"
         races = sorted({o.race for o in cfg.game.lineup()[1]})
@@ -146,12 +154,8 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         from copilot.races import random_build
 
         random_build(cfg.coach.build)
-    elif cfg.coach.build:
-        from copilot.coach.library import choose_build
-
-        build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
-        if build is not None and build.race != cfg.game.race:
-            raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+    elif cfg.coach.build:  # keytest, builds, scenario, start, gui: the config's own, checked
+        resolve_build(cfg, cfg.coach.build, matchup_default=False)
     return cfg
 
 
@@ -284,6 +288,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
 
 def _cmd_scenario(args: argparse.Namespace) -> int:
+    """No name: the scenarios by group (no game slot taken); a name: that scenario, in a game
+    slot."""
+    if args.name is None:
+        print(scenario_groups())
+        return 0
+    return _with_game_lock(_run_scenario, args)
+
+
+def _run_scenario(args: argparse.Namespace) -> int:
     if args.compare and args.drill:
         print("--compare and --drill do not mix: a drill has no control group", file=sys.stderr)
         return EXIT_CONFIG_ERROR
@@ -400,61 +413,109 @@ def _cmd_maps(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    from copilot.config import REPO_ROOT
-    from copilot.telemetry.runlog import RUN_LOG
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    return preflight.main()
 
-    if argv is None:  # run as a command, not a test calling main(): copilot.log (runlog.py)
-        RUN_LOG.install(crash_dir=REPO_ROOT / "runs")
-    RUN_LOG.command = list(sys.argv[1:] if argv is None else argv)
+
+def _cmd_keytest(args: argparse.Namespace) -> int:
+    from copilot.control.hotkeys import run_keytest
+
+    return run_keytest(_load(args).hotkeys, args.seconds)
+
+
+def _cmd_integrate(args: argparse.Namespace) -> int:
+    from scenarios.integrate import run as run_integrate  # the rig: subprocess, git
+
+    return run_integrate(args.branches, args.base, args.suite, args.only, args.apply, args.keep)
+
+
+def _in_a_game_slot(command: Command) -> Command:
+    """`command` under a game slot of this machine (_with_game_lock, looked up when it runs)."""
+
+    def run(args: argparse.Namespace) -> int:
+        return _with_game_lock(command, args)
+
+    return run
+
+
+def _config_options() -> argparse.ArgumentParser:
+    """--config: every command that loads the config (a parent parser: one definition)."""
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--config", type=Path, help=CONFIG_HELP)
+    return options
+
+
+def _lineup_options() -> argparse.ArgumentParser:
+    """Who plays on which map, besides --race and --vs: play, autotest, simtest (teams.py)."""
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--mode", choices=MODES, help=MODE_HELP)
+    options.add_argument("--ally", help=ALLY_HELP)
+    options.add_argument("--difficulty", help=DIFFICULTY_HELP)
+    options.add_argument("--ai-build", help=AI_BUILD_HELP)
+    options.add_argument("--map", help=MAP_HELP)
+    return options
+
+
+def _assist_options() -> argparse.ArgumentParser:
+    """--assist: play, autotest, simtest, scenario (copilot/assists.py)."""
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--assist", action="append", help=ASSIST_HELP)
+    return options
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line. Each command's `func` runs it; the game commands take a game slot
+    (play, autotest, simtest, a named scenario). The options several commands share come from
+    one parent parser each (code audit, 2026-11-26: --config was defined 8 times)."""
+    config, lineup, assist = _config_options(), _lineup_options(), _assist_options()
     parser = argparse.ArgumentParser(prog="copilot", description="SC2 Copilot")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("preflight", help="check that StarCraft II and the Simple64 map are in place")
+    preflight_cmd = sub.add_parser(
+        "preflight", help="check that StarCraft II and the Simple64 map are in place"
+    )
+    preflight_cmd.set_defaults(func=_cmd_preflight)
     keytest = sub.add_parser(
-        "keytest", help="show what the copilot sees when you press a mouse button or key"
+        "keytest",
+        parents=[config],
+        help="show what the copilot sees when you press a mouse button or key",
     )
     keytest.add_argument("--seconds", type=float, default=30.0, help="how long to listen")
-    keytest.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    keytest.set_defaults(func=_cmd_keytest)
 
     start = sub.add_parser(
-        "start", help="choose race, opponent, map and build from a menu, then play (remembered)"
+        "start",
+        parents=[config],
+        help="choose race, opponent, map and build from a menu, then play (remembered)",
     )
-    start.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
-    window = sub.add_parser("gui", help="the same choices as start, in a window")
-    window.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    start.set_defaults(func=_cmd_start)
+    window = sub.add_parser("gui", parents=[config], help="the same choices as start, in a window")
     window.add_argument(
         "--shortcut", action="store_true", help="make an 'SC2 Copilot' shortcut on the desktop"
     )
+    window.set_defaults(func=_cmd_gui)
 
-    play = sub.add_parser("play", help="play a realtime game vs the computer with the copilot")
+    game = [lineup, assist, config]
+    play = sub.add_parser(
+        "play", parents=game, help="play a realtime game vs the computer with the copilot"
+    )
     play.add_argument(
         "--race", help="your race: terran, protoss, zerg, random (default: game.race, terran)"
     )
     play.add_argument("--vs", help=VS_HELP)
-    play.add_argument("--mode", choices=MODES, help=MODE_HELP)
-    play.add_argument("--ally", help=ALLY_HELP)
-    play.add_argument("--difficulty", help=DIFFICULTY_HELP)
-    play.add_argument("--ai-build", help=AI_BUILD_HELP)
-    play.add_argument("--map", help="map name (default: game.map, Simple64); see copilot start")
-    play.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     play.add_argument(
         "--build", help="build key (copilot builds), a build file, or none (default: the matchup's)"
     )
-    play.add_argument("--assist", action="append", help=ASSIST_HELP)
+    play.set_defaults(func=_in_a_game_slot(_cmd_play))
     auto = sub.add_parser(
-        "autotest", help="unattended games with the copilot alone, each summary checked"
+        "autotest",
+        parents=game,
+        help="unattended games with the copilot alone, each summary checked",
     )
     auto.add_argument("--race", help="the copilot's race, or random (default: game.race)")
     auto.add_argument(
         "--vs", help="1v1: computer race, or a list run back to back (zerg,terran); " + VS_HELP
     )
-    auto.add_argument("--mode", choices=MODES, help=MODE_HELP)
-    auto.add_argument("--ally", help=ALLY_HELP)
-    auto.add_argument("--difficulty", help="computer difficulty (default: game's, Medium)")
-    auto.add_argument("--ai-build", help=AI_BUILD_HELP)
-    auto.add_argument("--map", help="map name (default: game.map, Simple64)")
     auto.add_argument("--build", help="build key or file the coach follows (default: matchup's)")
-    auto.add_argument("--assist", action="append", help=ASSIST_HELP)
     auto.add_argument("--games", type=int, default=1, help="how many games (default 1)")
     auto.add_argument(
         "--fast", action="store_true", help="no realtime: a quick smoke run (p95 not checked)"
@@ -463,31 +524,30 @@ def main(argv: list[str] | None = None) -> int:
     auto.add_argument(
         "--seed", type=int, help="SC2 random seed of game 1; game N: seed + N - 1 (autotest.seed)"
     )
-    auto.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    auto.set_defaults(func=_in_a_game_slot(_cmd_autotest))
     sim = sub.add_parser(
         "simtest",
+        parents=game,
         help="a simulated player does what is not the copilot's job (fast, unattended)",
     )
     sim.add_argument("--race", help="the copilot's race (default: game.race)")
     sim.add_argument("--build", help="build key or file the player and coach follow")
     sim.add_argument("--vs", help=VS_HELP)
-    sim.add_argument("--mode", choices=MODES, help=MODE_HELP)
-    sim.add_argument("--ally", help=ALLY_HELP)
-    sim.add_argument("--difficulty", help="computer difficulty (default: game's)")
-    sim.add_argument("--ai-build", help=AI_BUILD_HELP)
-    sim.add_argument("--map", help="map name (default: game.map, Simple64)")
     sim.add_argument("--seed", type=int, help="the player's choices and SC2's (simtest.yaml seed)")
     sim.add_argument("--profile", help="careful, sloppy... (config/simtest.yaml profiles)")
     sim.add_argument("--minutes", type=float, help="game minutes (config/simtest.yaml minutes)")
-    sim.add_argument("--assist", action="append", help=ASSIST_HELP)
-    sim.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
     sim.add_argument(
         "--strict", action="store_true", help="any mark fails the run (exit 1; the suites use it)"
     )
-    builds = sub.add_parser("builds", help="list the build orders and the matchup defaults")
-    builds.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    sim.set_defaults(func=_in_a_game_slot(_cmd_simtest))
+    builds = sub.add_parser(
+        "builds", parents=[config], help="list the build orders and the matchup defaults"
+    )
+    builds.set_defaults(func=_cmd_builds)
 
-    scenario = sub.add_parser("scenario", help="run an unattended scenario test")
+    scenario = sub.add_parser(
+        "scenario", parents=[assist, config], help="run an unattended scenario test"
+    )
     scenario.add_argument(
         "name",
         nargs="?",
@@ -518,14 +578,14 @@ def main(argv: list[str] | None = None) -> int:
         "(default terran)",
     )
     scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
-    scenario.add_argument("--assist", action="append", help=ASSIST_HELP)
-    scenario.add_argument("--config", type=Path, help="YAML file merged over config/default.yaml")
+    scenario.set_defaults(func=_cmd_scenario)
 
     suite = sub.add_parser(
         "suite", help="run a named list of game tests (config/suites.yaml), two streams"
     )
     suite.add_argument("name", nargs="?", help="lean, nightly, investigate, realtime (none: list)")
     suite.add_argument("--only", help="just these items (comma list of item names)")
+    suite.set_defaults(func=_cmd_suite)
     integrate = sub.add_parser(
         "integrate",
         help="merge branches in a temporary worktree, check them there; --apply merges here",
@@ -540,11 +600,13 @@ def main(argv: list[str] | None = None) -> int:
         "--apply", action="store_true", help="if all passed: the same merges in this checkout"
     )
     integrate.add_argument("--keep", action="store_true", help="keep the temporary worktree")
+    integrate.set_defaults(func=_cmd_integrate)
     runs = sub.add_parser(
         "runs", help="the last games (runs/index.jsonl): a table and totals across them"
     )
     runs.add_argument("--last", type=int, default=20, help="how many games (0: all; default 20)")
     runs.add_argument("--kind", help="only these: play, autotest or scenario")
+    runs.set_defaults(func=_cmd_runs)
     maps = sub.add_parser("maps", help="maps made in code (copilot/team_maps.py)")
     maps_sub = maps.add_subparsers(dest="maps_command", required=True)
     make_team = maps_sub.add_parser(
@@ -552,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
     make_team.add_argument("teams", choices=["2v2", "3v3", "4v4"], help="the teams")
+    make_team.set_defaults(func=_cmd_maps)
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
     spike.add_argument(
         "id",
@@ -560,42 +623,20 @@ def main(argv: list[str] | None = None) -> int:
         metavar="ID",
         help="one of: " + ", ".join(sorted(SPIKES)),
     )
-    args = parser.parse_args(argv)
+    spike.set_defaults(func=_cmd_spike)
+    return parser
 
-    if args.command == "preflight":
-        return preflight.main()
-    if args.command == "keytest":
-        from copilot.control.hotkeys import run_keytest
 
-        return run_keytest(_load(args).hotkeys, args.seconds)
-    if args.command == "builds":
-        return _cmd_builds(args)
-    if args.command == "runs":
-        return _cmd_runs(args)
-    if args.command == "maps":
-        return _cmd_maps(args)
-    if args.command == "start":
-        return _cmd_start(args)
-    if args.command == "gui":
-        return _cmd_gui(args)
-    if args.command == "suite":
-        return _cmd_suite(args)
-    if args.command == "integrate":
-        from scenarios.integrate import run as run_integrate  # the rig: subprocess, git
+def main(argv: list[str] | None = None) -> int:
+    from copilot.config import REPO_ROOT
+    from copilot.telemetry.runlog import RUN_LOG
 
-        return run_integrate(args.branches, args.base, args.suite, args.only, args.apply, args.keep)
-    if args.command == "scenario" and args.name is None:
-        print(scenario_groups())
-        return 0
-    if args.command in ("play", "scenario", "autotest", "simtest"):
-        command = {
-            "play": _cmd_play,
-            "scenario": _cmd_scenario,
-            "autotest": _cmd_autotest,
-            "simtest": _cmd_simtest,
-        }
-        return _with_game_lock(command[args.command], args)
-    return _cmd_spike(args.id)
+    if argv is None:  # run as a command, not a test calling main(): copilot.log (runlog.py)
+        RUN_LOG.install(crash_dir=REPO_ROOT / "runs")
+    RUN_LOG.command = list(sys.argv[1:] if argv is None else argv)
+    args = build_parser().parse_args(argv)
+    command: Command = args.func
+    return int(command(args))
 
 
 def _cmd_autotest(args: argparse.Namespace) -> int:

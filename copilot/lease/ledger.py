@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from sc2.ids.ability_id import AbilityId
 
+from copilot.compat import raw_request
 from copilot.lease.models import Command, GroupAction, IssuedCommand
 from copilot.snapshot import ObservedCommand, ObservedError, ObservedToggle, Point, distance
 
@@ -541,7 +542,7 @@ class BurnySink:
                 kind = kinds[a.kind]
                 ui = ui_pb2.ActionUI(control_group=group(action=kind, control_group_index=a.group))
             out.append(sc_pb.Action(action_ui=ui))
-        response = await self._bot.client._execute(action=sc_pb.RequestAction(actions=out))
+        response = await raw_request(self._bot.client, action=sc_pb.RequestAction(actions=out))
         results = list(response.action.result)
         if any(r != 1 for r in results):  # 1 = Success (error_pb2.ActionResult)
             self.ui_errors += 1

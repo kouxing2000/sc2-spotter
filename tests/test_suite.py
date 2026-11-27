@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-import subprocess
+import sys
+import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from copilot.config import LimitsConfig, load_config
 from scenarios import INVESTIGATE, SCENARIOS, YOU
 from scenarios import suite as su
 
@@ -75,6 +76,7 @@ def test_verdicts() -> None:
     assert su.verdict(1, {}) == "FAIL"
     assert su.verdict(su.EXIT_BUSY, {}) == "BUSY"
     assert su.verdict(su.EXIT_NOT_JUDGED, {}) == "NOT JUDGED"
+    assert su.verdict(su.EXIT_TIMEOUT, {}) == "TIMEOUT"
 
 
 def test_run_folders_and_refusals_from_their_summaries(tmp_path: Path) -> None:
@@ -95,13 +97,14 @@ def test_run_folders_and_refusals_from_their_summaries(tmp_path: Path) -> None:
     assert su.refused_in(folders) == {"effect_dodge/NotSupported": 2}
 
 
-def fake_runs(codes: list[int], log_text: str = "") -> Any:
-    calls: list[list[str]] = []
+def fake_runs(codes: list[int | None], log_text: str = "") -> Any:
+    """run_until's stand-in: each call's exit code in turn (None: past its deadline)."""
+    calls: list[tuple[list[str], float | None]] = []
 
-    def run(command: list[str], **kw: Any) -> Any:
-        calls.append(command)
-        kw["stdout"].write(log_text)
-        return SimpleNamespace(returncode=codes[len(calls) - 1])
+    def run(argv: list[str], *, timeout_s: float | None, out: Any, **_: Any) -> int | None:
+        calls.append((list(argv), timeout_s))
+        out.write(log_text)
+        return codes[len(calls) - 1]
 
     run.calls = calls  # type: ignore[attr-defined]
     return run
@@ -111,17 +114,19 @@ def test_run_item_retries_while_both_slots_are_busy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = fake_runs([su.EXIT_BUSY, su.EXIT_BUSY, 0])
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(su, "run_until", run)
     out = su.run_item(su.Item("coach", ("scenario", "coach")), tmp_path, retry_s=0.0)
     assert (out.exit, out.tries, out.verdict) == (0, 3, "PASS")
-    assert run.calls[0][-2:] == ["scenario", "coach"]
+    argv, timeout = run.calls[0]
+    assert argv[-2:] == ["scenario", "coach"]
+    assert timeout == load_config().limits.max_wall_s + su.TIMEOUT_EXTRA_S  # each try's own
     assert Path(out.log) == tmp_path / "coach.log"
 
 
 def test_run_item_gives_up_busy_and_reads_the_refusals(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(subprocess, "run", fake_runs([su.EXIT_BUSY] * 3))
+    monkeypatch.setattr(su, "run_until", fake_runs([su.EXIT_BUSY] * 3))
     out = su.run_item(su.Item("a", ("scenario", "coach")), tmp_path, retry_s=0.0, tries=3)
     assert (out.exit, out.tries, out.verdict) == (su.EXIT_BUSY, 3, "BUSY")
 
@@ -129,9 +134,74 @@ def test_run_item_gives_up_busy_and_reads_the_refusals(
     run.mkdir()
     ledger = {"refused_by_game": {"auto_join/NotSupported": 1}}
     (run / "summary.json").write_text(json.dumps({"ledger": ledger}), encoding="utf-8")
-    monkeypatch.setattr(subprocess, "run", fake_runs([0], f"[copilot] run folder: {run}\n"))
+    monkeypatch.setattr(su, "run_until", fake_runs([0], f"[copilot] run folder: {run}\n"))
     out = su.run_item(su.Item("b", ("scenario", "coach")), tmp_path, retry_s=0.0)
     assert out.verdict == "REFUSED" and out.refused == {"auto_join/NotSupported": 1}
+
+
+def test_an_item_past_its_deadline_is_a_timeout_and_not_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_runs([None, 0])
+    monkeypatch.setattr(su, "run_until", run)
+    out = su.run_item(su.Item("stuck", ("scenario", "coach")), tmp_path, retry_s=0.0)
+    assert (out.exit, out.tries, out.verdict) == (su.EXIT_TIMEOUT, 1, "TIMEOUT")
+    assert len(run.calls) == 1  # a timeout is no busy slot: no second try
+    assert "TIMEOUT" in Path(out.log).read_text(encoding="utf-8")
+    assert su.table([out]).splitlines()[-1] == "0 of 1 passed"
+
+
+def test_each_try_may_take_the_wall_limit_and_the_start_and_leave() -> None:
+    assert su.item_timeout_s(LimitsConfig()) == 180.0 + su.TIMEOUT_EXTRA_S
+    assert su.item_timeout_s(LimitsConfig(max_wall_s=0.0)) is None  # no limit: no deadline
+    assert su.item_command(su.Item("a", ("scenario", "coach")))[1:] == [
+        "-m",
+        "copilot.main",
+        "scenario",
+        "coach",
+    ]
+
+
+@pytest.mark.slow
+def test_a_real_command_past_its_deadline_is_killed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real process (no SC2): sleeps 30 s, killed at 1 s; run_suite fails on it."""
+    sleeper = [sys.executable, "-c", "import time; print('started', flush=True); time.sleep(30)"]
+    monkeypatch.setattr(su, "item_command", lambda item: sleeper)
+    monkeypatch.setattr(su, "TIMEOUT_EXTRA_S", 0.5)
+    limits = LimitsConfig(max_wall_s=0.5)
+    start = time.monotonic()
+    out = su.run_item(su.Item("stuck", ("scenario", "coach")), tmp_path, limits=limits)
+    assert out.verdict == "TIMEOUT" and time.monotonic() - start < 15
+    assert "started" in Path(out.log).read_text(encoding="utf-8")
+
+
+def test_every_scenario_is_in_a_suite_or_set_aside() -> None:
+    """A scenario in no suite is never run (opening_supply, xelnaga and zerg_lurker were not,
+    zerg_casts was in no investigate item; code audit, 2026-11-26). Each is a regression (lean
+    or nightly), an investigation (INVESTIGATE, and in the investigate suite) or a person's
+    game (YOU)."""
+    suites = su.load_suites()
+
+    def scenarios_in(name: str) -> set[str]:
+        items = (i for s in suites[name].streams for i in s)
+        return {i.args[1] for i in items if i.args[0] == "scenario"}
+
+    regression = scenarios_in("lean") | scenarios_in("nightly")
+    investigate = scenarios_in("investigate")
+    problems = []
+    for name in sorted(SCENARIOS):
+        if name in YOU:
+            continue
+        if name in INVESTIGATE:
+            if name not in investigate:
+                problems.append(f"{name}: in INVESTIGATE but in no investigate item")
+        elif name not in regression:
+            problems.append(f"{name}: in no lean or nightly item (or INVESTIGATE / YOU)")
+    assert not problems, problems
+    assert not investigate - INVESTIGATE - regression, "investigate runs a scenario set aside"
+    assert not YOU & (regression | investigate)  # a person's game in no suite
 
 
 def test_run_suite_writes_a_summary_and_fails_on_any_failure(

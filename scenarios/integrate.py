@@ -5,7 +5,11 @@ as one command (docs/agent-harness.md #2; Steven, 2026-11-25: "Do 1, 2, 4, 6").
   2. the branches merged there in the order given (--no-ff, "Merge <branch> into <base>"); on a
      conflict it stops, prints the files and leaves the worktree for a look
   3. ruff, mypy and pytest there, each one's full output in its own log (never filtered), then
-     `copilot suite lean` (or --suite nightly, or only --only items; --suite none: no games)
+     `copilot suite lean` (or --suite nightly, or only --only items; --suite none: no games).
+     Each has a deadline (Check.timeout_s; code audit, 2026-11-26): past it the command and
+     every process it started are killed and the step is TIMEOUT. pytest gets 180 s (one
+     test: at most 3 minutes) and prints its 15 slowest tests; the suite has no deadline of
+     its own, each of its items has one (scenarios/suite.py)
   4. a table (step, result, time, log) and the tested tree's hash
   5. with --apply, only when everything passed: in this checkout (refused unless it is on --base
      and clean) the same merges, then the tree must be the tested one; if it is not, or a merge
@@ -36,36 +40,45 @@ from pathlib import Path
 from typing import Any
 
 from copilot.config import REPO_ROOT
+from scenarios.processes import run_until
 
 PROTECTED = frozenset({"master", "main"})  # never a --base: integrate never touches them
+# The deadline of each check (Steven: one test at most 3 minutes). Cold in a new worktree (the
+# runs of 2026-11-26): ruff 1 s, mypy 70-80 s, pytest 70-80 s.
+CHECK_TIMEOUT_S = 180.0
+SLOWEST_TESTS = 15  # pytest --durations: which tests to make smaller when it nears the limit
 
 
 @dataclass(frozen=True)
 class Check:
     name: str
     argv: tuple[str, ...]
+    timeout_s: float | None = CHECK_TIMEOUT_S  # None: no deadline of its own
 
 
 def default_checks(python: str = sys.executable) -> list[Check]:
     """CLAUDE.md's commands (rule 8), with this Python."""
+    pytest = (python, "-m", "pytest", "-p", "no:cacheprovider", "-rfE")
     return [
         Check("ruff", (python, "-m", "ruff", "check", ".")),
         Check("mypy", (python, "-m", "mypy", "copilot", "spikes", "scenarios")),
-        Check("pytest", (python, "-m", "pytest", "-p", "no:cacheprovider", "-rfE")),
+        Check("pytest", (*pytest, f"--durations={SLOWEST_TESTS}")),
     ]
 
 
 def suite_check(suite: str, only: str | None, python: str = sys.executable) -> Check:
+    """No deadline of its own: each item has one (scenarios/suite.py item_timeout_s)."""
     argv = [python, "-m", "copilot.main", "suite", suite]
     if only:
         argv += ["--only", only]
-    return Check(f"suite {suite}" + (f" --only {only}" if only else ""), tuple(argv))
+    name = f"suite {suite}" + (f" --only {only}" if only else "")
+    return Check(name, tuple(argv), timeout_s=None)
 
 
 @dataclass
 class Step:
     name: str
-    result: str  # ok | FAIL | conflict | refused | skipped | mismatch | left
+    result: str  # ok | FAIL | TIMEOUT | conflict | refused | skipped | mismatch | left
     seconds: float
     log: str = ""
     detail: str = ""
@@ -127,20 +140,25 @@ def merge_all(cwd: Path, base: str, branches: Sequence[str], log: Path) -> tuple
     return True, []
 
 
-def run_logged(check: Check, cwd: Path, log: Path) -> tuple[int, float]:
-    """The command's whole output, stdout and stderr, in the log: never filtered."""
+def run_logged(check: Check, cwd: Path, log: Path) -> tuple[int | None, float]:
+    """The command's whole output, stdout and stderr, in the log: never filtered. Its exit
+    code; None when it ran past check.timeout_s and was killed (with what it started)."""
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     env.pop("VIRTUAL_ENV", None)
     start = time.monotonic()
     with log.open("w", encoding="utf-8") as out:
         out.write(f"$ {' '.join(check.argv)}\n(in {cwd})\n\n")
         out.flush()
-        code = subprocess.run(
-            list(check.argv), cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out,
-            stderr=subprocess.STDOUT, check=False,
-        ).returncode  # fmt: skip
-        out.write(f"\nexit {code}\n")
+        code = run_until(check.argv, timeout_s=check.timeout_s, cwd=cwd, env=env, out=out)
+        if code is None:
+            out.write(f"\nTIMEOUT: past {check.timeout_s} s, killed\n")
+        else:
+            out.write(f"\nexit {code}\n")
     return code, round(time.monotonic() - start, 1)
+
+
+def result_of(code: int | None) -> str:
+    return "TIMEOUT" if code is None else "ok" if code == 0 else "FAIL"
 
 
 def apply_merges(repo: Path, base: str, branches: Sequence[str], tested: str, log: Path) -> Step:
@@ -233,7 +251,7 @@ def integrate(
     for check in todo:
         log = logs / f"{check.name.split()[0]}.log"
         code, seconds = run_logged(check, path, log)
-        report.steps.append(Step(check.name, "ok" if code == 0 else "FAIL", seconds, str(log)))
+        report.steps.append(Step(check.name, result_of(code), seconds, str(log)))
         if check.name.startswith("suite"):
             for folder in (path / "runs").glob("suite-*"):  # the suite's table and item logs
                 shutil.copytree(folder, logs / folder.name, dirs_exist_ok=True)

@@ -10,11 +10,12 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 
 # What each is for (test audit, 2026-11-25; `copilot scenario` with no name lists them):
 #   investigate  measurements, not regressions: when a question needs them or after an SC2
-#                patch (config/suites.yaml `investigate`); in no regression suite. So are every
-#                --compare variant (but those in the value suite: kite, banelings, storm, lowhp,
-#                blink) and banelings --drill
+#                patch; each in config/suites.yaml's `investigate` suite and in no regression
+#                suite. So are the --compare variants not in the value suite (its m- items
+#                measure the micro ones) and banelings --drill
 #   you          a person plays (realtime): no suite
-# The rest are regressions, in config/suites.yaml's lean or nightly suite.
+# The rest are regressions, in config/suites.yaml's lean or nightly suite
+# (tests/test_suite.py: every scenario is in one of the three).
 INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts"})
 YOU = frozenset({"sandbox"})
 
@@ -93,7 +94,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "march": (
         "scenarios.march",
-        "an attack-move across the map: hellions and medivacs kept with the marines; --compare",
+        "an attack-move across the map: hellions and medivacs kept with the thors; --compare",
     ),
     "support_safety": (
         "scenarios.support_safety",

@@ -4,10 +4,12 @@ Rule 3: every SC2 enum name the code and config use exists in the installed burn
 Rule 4: only copilot/lease/ledger.py builds or sends unit commands.
 Rule 5: nothing under copilot/ blocks (sleep, synchronous subprocess or network calls), and the
         modules on the on_step path do not write files.
-UTF-8 (CLAUDE.md): every text-mode file call in copilot/ names its encoding; this Windows
-        defaults to cp1252 and Chinese text raises UnicodeEncodeError (S5's summary.json).
+UTF-8 (CLAUDE.md): every text-mode file call in copilot/, scenarios/ and spikes/ names its
+        encoding; this Windows defaults to cp1252 and Chinese text raises UnicodeEncodeError
+        (S5's summary.json).
 Rule 7: every behavior a race's game builds has its config entry, an ASCII overlay label and a
-        color of its own, a scenario and a unit test.
+        color of its own, a scenario that a lean item runs and names in its `covers`, and a
+        unit test.
 """
 
 from __future__ import annotations
@@ -335,10 +337,15 @@ def test_utf8_check_catches_what_it_should() -> None:
     assert without_encoding(SAMPLE) == [1, 2, 6, 7, 8, 9]
 
 
-def test_utf8_every_text_file_call_in_copilot_names_its_encoding() -> None:
+UTF8_FOLDERS = ("copilot", "scenarios", "spikes")  # the rig writes summaries too (code audit)
+
+
+def test_utf8_every_text_file_call_names_its_encoding() -> None:
+    paths = [p for folder in UTF8_FOLDERS for p in sorted((REPO / folder).rglob("*.py"))]
+    assert len({p.parent.relative_to(REPO).parts[0] for p in paths}) == len(UTF8_FOLDERS)
     offenders = [
         f"{path.relative_to(REPO).as_posix()}:{line}"
-        for path in sorted(PACKAGE.rglob("*.py"))
+        for path in paths
         for line in without_encoding(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
@@ -354,12 +361,18 @@ def _word(behavior_id: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9_]){re.escape(behavior_id)}(?![A-Za-z0-9_])")
 
 
-def _scenario_text() -> str:
-    """The scenario names and descriptions, and the source of each scenario module."""
-    parts = [f"{name} {description}" for name, (_, description) in SCENARIOS.items()]
-    for module, _ in SCENARIOS.values():
-        parts.append((REPO / f"{module.replace('.', '/')}.py").read_text(encoding="utf-8"))
-    return "\n".join(parts)
+def _lean_scenarios() -> dict[str, list[str]]:
+    """id -> the lean items that run a scenario and name it in their `covers` (code audit,
+    2026-11-26: before, the id anywhere in a scenario's source passed, run or not)."""
+    from scenarios.suite import load_suites
+
+    out: dict[str, list[str]] = {}
+    for stream in load_suites()["lean"].streams:
+        for item in stream:
+            if item.args[0] == "scenario" and item.args[1] in SCENARIOS:
+                for name in item.covers:
+                    out.setdefault(name, []).append(item.name)
+    return out
 
 
 def _test_text() -> str:
@@ -374,10 +387,11 @@ def _test_text() -> str:
 
 @pytest.mark.parametrize("race", RACE_NAMES)
 def test_rule7_every_behavior_has_config_label_color_scenario_and_test(race: str) -> None:
-    """Built the way copilot/assists.py catalog() builds a race's game."""
+    """Built the way copilot/assists.py catalog() builds a race's game. Its scenario: a lean
+    item that runs a scenario (`copilot scenario NAME`) and has the id in its `covers`."""
     cfg = with_overrides(load_config(), {"game": {"race": race}}).for_race()
     behaviors = build_behaviors(cfg, get_race(race))
-    scenarios, tests = _scenario_text(), _test_text()
+    scenarios, tests = _lean_scenarios(), _test_text()
     problems = []
     for behavior_id, b in behaviors.items():
         if isinstance(b, MacroBase):
@@ -393,8 +407,10 @@ def test_rule7_every_behavior_has_config_label_color_scenario_and_test(race: str
         color = tuple(b.color)
         if len(color) != 3 or not all(0 <= c <= 255 for c in color) or color == FALLBACK_COLOR:
             problems.append(f"{behavior_id}: color {color} (its own, RGB 0-255)")
-        if not _word(behavior_id).search(scenarios):
-            problems.append(f"{behavior_id}: in no scenario (scenarios/__init__.py SCENARIOS)")
+        if behavior_id not in scenarios:
+            problems.append(
+                f"{behavior_id}: in no lean scenario item's covers (config/suites.yaml lean)"
+            )
         if not _word(behavior_id).search(tests):
             problems.append(f"{behavior_id}: in no unit test (tests/*.py)")
     labels = [b.label for b in behaviors.values()]
