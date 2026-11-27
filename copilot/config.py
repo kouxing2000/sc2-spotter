@@ -59,10 +59,13 @@ def _check_unit_types(names: list[str]) -> list[str]:
     return names
 
 
+# EffectId names, plus the strings burnysc2 uses for unit-based effects (e.g. KD8CHARGE); built
+# once, as _ITEM_NAMES
+_EFFECT_NAMES = frozenset(EffectId.__members__) | frozenset(FakeEffectID.values())
+
+
 def _check_effect_names(names: list[str]) -> list[str]:
-    # EffectId names, plus the strings burnysc2 uses for unit-based effects (e.g. KD8CHARGE).
-    known = set(EffectId.__members__) | set(FakeEffectID.values())
-    unknown = [n for n in names if n not in known]
+    unknown = [n for n in names if n not in _EFFECT_NAMES]
     if unknown:
         raise ValueError(f"not an EffectId name in the installed burnysc2: {unknown}")
     return names
@@ -965,10 +968,14 @@ class VoiceConfig(_Strict):
 # ---------------------------------------------------------------- coach (section 8, Phase 3)
 
 
+# Built once: a set for each name checked was most of a config load (ItemName checks the hotkeys'
+# keys one at a time; 2026-11-27, pytest's time)
+_ITEM_NAMES = frozenset(UnitTypeId.__members__) | frozenset(UpgradeId.__members__)
+
+
 def _check_items(names: list[str]) -> list[str]:
     """Build-order items and hotkey keys: UnitTypeId or UpgradeId names (section 8)."""
-    known = set(UnitTypeId.__members__) | set(UpgradeId.__members__)
-    unknown = [n for n in names if n not in known]
+    unknown = [n for n in names if n not in _ITEM_NAMES]
     if unknown:
         raise ValueError(f"not a UnitTypeId or UpgradeId name in the installed burnysc2: {unknown}")
     return names
