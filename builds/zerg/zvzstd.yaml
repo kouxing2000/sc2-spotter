@@ -53,3 +53,45 @@ army:
 armies:
   roach: { ROACH: 10, RAVAGER: 3, ZERGLING: 4 }
   lingbane: { ZERGLING: 10, BANELING: 6 }
+
+# The plan (format: builds/protoss/README.md). From the source (SortOf, Spawning Tool 201916), "a
+# slightly safer ZvZ opener": safety banes (3:39, 4:56), the roach warren at 3:31, 10 roaches by
+# 5:36, 4 ravagers by 6:22, roach speed after the 4th base. The source names no harass and no
+# attack: ours are the speedling poke on their third while the roach warren builds, the roach-
+# ravager push once roach speed is done with at least 6 roaches (the source's 10, less the ones
+# that became ravagers), the enemy third as the target, and four lings at home against a
+# counter run-by.
+plan:
+  - posture: defend
+    label: Drone up, hold the natural
+    say: 先守，狂补工蜂，小心对面早期跳虫
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ZERGLINGMOVEMENTSPEED: done }
+    label: Speedlings at their third
+    say: 跳虫速度好了，去骚扰
+    squads:
+      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬工蜂，看到毒爆就跑 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { ROACHWARREN: 1 }
+    label: Hold the third, drone to 5:00
+    say: 蟑螂巢好了，跳虫回家，继续补工蜂，五分钟出蟑螂
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { GLIALRECONSTITUTION: done, ROACH: 6 }
+    label: Roach ravager push
+    say: 蟑螂速度好了，蟑螂破坏者进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: home, units: { ZERGLING: 4 }, group: 2, target: our_third, say: 2队四只跳虫留在家防偷袭 }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural (hatch or pool first, how many lings)" }
+  - { who: overlord, when: { OVERLORD: 2 }, look: [third], source: "SortOf (the source): the 0:22 overlord goes to their third" }
+  - { who: worker, when: { supply: 17 }, look: [gas, natural], source: "ours: a drone after the pool, to see pool or hatch first and their gas (an early ling flood, a fast Lair)" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [third, natural, tech], say: "侦查：头两只跳虫去看对面三矿、分矿和主矿", source: "SortOf (the source): the first two lings (2:03) look at their third, natural and main" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面有没有飞龙塔、多少蟑螂", source: "SortOf (the source) makes an overseer at 5:14; ours: its changeling looks at their tech and army before the roach push" }

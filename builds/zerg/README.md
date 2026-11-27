@@ -33,3 +33,29 @@ Examples (the first set, kept):
 `config/races/zerg.yaml`); `--build KEY` or `!build KEY` in game picks another.
 While auto_supply is on auto the copilot makes the overlords, so the overlord steps are skipped.
 A step for several units ("Roach x4") is one step: the tracker marks it done at the first one.
+
+## The plan: what the army is for (2026-11-26)
+
+Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Groups: 1 the main army, 2 a few units left home, 3 the harass (speedlings, mutas, a run-by). Queens and spores are no squad: they stay home.
+
+| key | phases (posture: when) | from the source / ours |
+| --- | --- | --- |
+| `zvtroach` | defend natural; defend: 4 roaches, the third; attack: +1/+1 and roach speed, the enemy third, 2 roaches home | safety roaches 3:50, the +1/+1 roach speed all-in ~7:00, "get ready to defend" from 6:00: verthimax; targets and the 2 roaches home ours |
+| `zvpmacro` | defend natural (spores); harass: ling speed, 2 lings on their third; defend: 5:00, the third; attack: hydra speed, +1 missile, 8:00, army 70, the enemy third, 8 lings into their main | 66 drones at 5:00, the 8:00 push with +1 and the hydra upgrade: verthimax; the ling harass, the army floor and the run-by ours |
+| `zvzstd` | defend natural; harass: ling speed, 4 lings on their third; defend: roach warren, the third; attack: roach speed and 6 roaches, the enemy third, 4 lings home | roach warren 3:31, 10 roaches 5:13-5:36, ravagers to 6:22: SortOf; the harass and the attack ours (the source has neither) |
+| `hgp` | defend natural; harass: ling speed, 4 lings on their third; defend: bane nest and 4:30, the third; attack: bane speed, +1 melee, army 30, 8 lings into their main | ours (an example) |
+| `onebase` | defend the ramp; attack: +1 missile, roach speed, 8 roaches, the nearest enemy natural (with the ally), 2 roaches home | ours (no source), like the Protoss onebase; no ling harass (no ling speed) |
+| `zvtbane` | defend natural (queens, creep); defend: bane nest, the third; attack: bane speed, +1 melee, army 45, 8 lings into their main | banes or roaches by 5:30 for the 3-CC push: SortOf; the attack ours |
+| `zvzmuta` | defend natural (no bane nest); harass: 5 mutas on the drones, the army escorts the third; attack: +1 missile, roach speed, 7:10, mutas keep harassing | 5 mutas only, the third escorted at 5:03, maxed ~7:09: verthimax; the push ours |
+| `zvp2base` | defend natural; harass: ling speed, 2 lings on their third; defend: roach warren; attack: +1/+1, roach speed, 16 roaches, the enemy third | warren 3:46, +1/+1 4:16, roach speed 4:27 "saturate and make roaches": MrGrim; the harass and the push size ours |
+| `roach`, `pool` | defend natural; harass: ling speed, lings on their third / natural; (pool: defend at the roach warren); attack: roach speed, +1, 10 roaches / 8 roaches and 5:30 | ours (examples) |
+
+A `when` counts one unit type, finished: a Lair is no HATCHERY there and a ravager no ROACH, so the plans count roaches low (`ROACH: 6` where the source has 10 and some become ravagers), use `army_supply` for ling-bane (banelings are morphed by hand), and never count a hatchery.
+
+## Scouting (2026-11-26)
+
+Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". Every Zerg build has `scout:` (format: `builds/protoss/README.md`); the coach says each when it is due, once. The Zerg pattern:
+- `overlord` at 0:01: the first overlord to their natural (zvpmacro: first over our own natural against a probe's hatch block, the source's; zvzmuta: their natural entrance, for a third). Where the source names a second overlord (zvpmacro: our natural entrance for a cannon rush; zvzstd: their third; zvzmuta: their other way out) it is a step at `OVERLORD: 2`.
+- `worker`: a drone after the gas or the pool (supply 17-18) for their gas and a proxy. Not in `pool` (pool first: the lings look) or `zvzmuta` (the source sends none).
+- `zergling`: the first two lings (`ZERGLING: 2`) or speedlings (ling speed done, a time): their natural, third, tech, army. Sources: zvzstd (2:03, their third, natural and main), zvtbane (3:40, two depots at their natural: 2 CCs), zvpmacro (3:30, a stargate decides the roach warren timing), zvzmuta (their third, drone counts).
+- `changeling` at `LAIR: 1` (zvzmuta: 5:20, the source's overseer): "变一只眼虫，用变形虫去看对面的科技和兵力" before the attack.

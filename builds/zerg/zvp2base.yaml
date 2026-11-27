@@ -44,3 +44,41 @@ army:
 armies:
   roach: { ROACH: 10 }
   ravager: { ROACH: 8, RAVAGER: 3 }
+
+# The plan (format: builds/protoss/README.md). From the source (MrGrim, Spawning Tool 193535,
+# "Roach push tweaked"): the roach warren at 3:46, +1/+1 at 4:16, roach speed at 4:27, "saturate
+# and make roaches". The source names no push time or size and no harass: ours are the speedling
+# poke on their third, the lings home with the roach warren, and the push on their third once
+# +1/+1 and roach speed are done with sixteen roaches (a floor so it is not a handful).
+plan:
+  - posture: defend
+    label: Drone up, hold the natural
+    say: 先守，狂补工蜂，四个女王守家
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ZERGLINGMOVEMENTSPEED: done }
+    label: Speedlings at their third
+    say: 跳虫速度好了，去骚扰
+    squads:
+      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { ROACHWARREN: 1 }
+    label: Saturate, mass roaches
+    say: 蟑螂巢好了，跳虫回家，补满工蜂，开始出蟑螂
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { ZERGMISSILEWEAPONSLEVEL1: done, ZERGGROUNDARMORSLEVEL1: done, GLIALRECONSTITUTION: done, ROACH: 16 }
+    label: +1/+1 roach push
+    say: 攻防一级和蟑螂速度好了，蟑螂全军进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). The source names
+# no scouting: all ours.
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, to count their gases and find a proxy gateway" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army, third], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技、兵力和三矿", source: "ours: Lair at 3:25 (the source); before the push, their tech (immortals, stargate) and third" }

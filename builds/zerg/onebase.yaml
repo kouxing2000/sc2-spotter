@@ -44,3 +44,30 @@ army:
 armies:
   roach: { ROACH: 10, ZERGLING: 4, RAVAGER: 2 }
   lings: { ZERGLING: 10, ROACH: 4 }
+
+# The plan (format: builds/protoss/README.md). Ours, as the build (no source), like
+# builds/protoss/onebase.yaml: one base on a small 2v2 map, so hold the ramp with the queens and
+# the roaches until +1 missile and roach speed with eight roaches (about 6:20), then attack the
+# nearest enemy's natural, with the ally when there is one; two roaches stay home. No ling
+# harass: the build has no ling speed. In 2v2 the coach adds the ally's calls on its own
+# ("盟友家被打了，去帮盟友", "盟友在进攻，跟盟友一起打"), so no phase needs ally_main.
+plan:
+  - posture: defend
+    label: One base, hold the ramp
+    say: 一矿，先守斜坡，女王和蟑螂守家
+    squads:
+      - { name: main, units: rest, group: 1, target: our_ramp }
+  - posture: attack
+    when: { ZERGMISSILEWEAPONSLEVEL1: done, GLIALRECONSTITUTION: done, ROACH: 8 }
+    label: Roach push with the ally
+    say: 攻击一级和蟑螂速度好了，蟑螂进攻，有盟友就一起打
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: home, units: { ROACH: 2 }, group: 2, target: our_ramp, say: 2队两只蟑螂留在斜坡守家 }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to the nearest enemy's natural (2v2: the nearest enemy start)" }
+  - { who: worker, when: { supply: 17 }, look: [gas, proxy], source: "ours: a drone after the pool, the usual check for proxies and their gas" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [army], say: "侦查：头两只跳虫站在地图中间的路口，看对面的兵什么时候出来", source: "ours: on a small map two enemies come at once; the first lings watch the way in" }
+  - { who: changeling, when: { LAIR: 1 }, look: [army, tech], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的兵力和科技", source: "ours: before the roach push, a look at the enemies' armies" }
