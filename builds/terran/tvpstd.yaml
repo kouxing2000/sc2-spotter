@@ -84,3 +84,10 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_third, say: 2队两辆坦克留在家 }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: reaper, when: { REAPER: 1 }, look: [proxy, gas, natural], source: "HeroMarine (the source, note 1): the reaper scouts for proxies" }
+  - { who: unit, when: { time: "3:00" }, look: [natural, tech], source: "HeroMarine (note 2): scouting with the reaper and a hellion" }
+  - { who: scan, when: { time: "4:30" }, look: [tech, army], source: "ours: robo, stargate or twilight before the third (the source: \"try to get scouting info\", note 7)" }
+  - { who: unit, when: { time: "6:00" }, look: [army, third], source: "HeroMarine (note 6): single marines scout (warp prisms, their third)" }

@@ -46,3 +46,8 @@ plan:
     say: 兴奋剂、战斗盾和医疗运输机好了，推对面三矿
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, natural], source: "ours (an example): an SCV, hatch first or pool first" }
+  - { who: reaper, when: { REAPER: 1 }, look: [natural, third], source: "ours: the reaper looks at their natural and third" }

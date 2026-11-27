@@ -53,3 +53,18 @@ Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什�
 | `3rax`, `111` | defend natural; attack: stim + combat shield + 2 medivacs / stim + concussive + army 40 | ours (examples) |
 
 A tank, a widow mine or a liberator is never counted in `when`: the plan counts one unit type, and auto_deploy keeps them sieged / burrowed / in ground mode (another type). `tests/test_race_terran.py` checks it. Scouting steps come once that part of the plan is in try-all.
+
+## Scouting (2026-11-26)
+
+Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". Every Terran build has `scout:` (the format: `builds/protoss/README.md`, "Scouting"; the coach says each step once when it is due, advice only). Who: an SCV (`worker`), the `reaper`, a `scan`, or a unit (a hellion, a banshee, a marine, the drop's medivac).
+
+| key | steps | from the source / ours |
+| --- | --- | --- |
+| `hellbanshee` | SCV once the barracks is done (gas, natural); the reaper (natural, third); the first banshee (tech, army); a scan at 5:30 (tech, army) | the SCV, the reaper "back around 3:20" and the banshees: HeroMarine's notes 2, 4, 8; the scan ours |
+| `tvpstd` | the reaper (proxies, gas, natural); a unit at 3:00 (natural, tech); a scan at 4:30 (tech, army); single marines at 6:00 (army, third) | the reaper for proxies, reaper + hellion, single marines: HeroMarine's notes 1, 2, 6; the scan ours |
+| `tvtstd`, `tvt211` | SCV (gas, proxy); the reaper(s) (natural, factory); a scan at 4:00 | ours |
+| `minedrop` | the reaper (proxies, natural); the drop's medivac at 4:00 (tech, army); a scan at 6:30 | ours (the drop at 4:00 is Clem's) |
+| `tvz211`, `3rax` | SCV (gas, natural); the reaper (natural, third); `tvz211`: the 2 hellions (third, army) | ours |
+| `211`, `111`, `2v2rax` | SCV (gas, proxy); a scan at 4:30 / 4:00, or in 2v2 a marine at 3:30 (army, natural) | ours |
+
+A scan step before 5:30 spends energy that auto_mule would make a MULE with; from 5:30 (or once cloak was seen) auto_mule keeps one scan's energy anyway (deviation 180).

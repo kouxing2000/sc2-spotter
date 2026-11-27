@@ -7052,3 +7052,16 @@ plan:
 - 一处不同：共用的 Clearing 杀掉我们除了留守补给站以外的所有单位和建筑（原来只杀农民和基地），`terran_scan` 原来在清场前就放了轨道，现在等清完再放。
 - 好处：共用的竞技场给对面留着主基地（它的说明里写了：没基地的电脑会自己调兵）。`terran_scan --compare` 第一次开着的试次里寡妇雷真的打到人了（4.46 秒，没用场景自己那一击），0.09 秒后扫描。其余几次还是场景那一击（`debug_hit`）。
 - 检查：`suite lean --only terran_scan,terran_stim,terran_siege,terran_deploy,terran_mule` 5 项都 PASS（27–36 秒）；`terran_scan --compare` PASS；ruff、mypy 通过；pytest 1749 个过（1 个 xfail 不是人族的）。
+
+## 人族 build 的侦查步骤（2026-11-26，人族会话）
+
+- Steven："我觉得我们的Copilot也可以提醒一下去做侦查之类的"。机制是共用的（`copilot/coach/scout.py`，偏差 186），格式见 `builds/protoss/README.md` 的“Scouting”。
+- `builds/terran/` 的 10 个 build 都加了 `scout:`：谁去（工程车、死神、扫描、一个兵）、什么时候、看什么（气矿、分矿、野兵营、科技、兵力、三矿），每一步写了出处。表在 `builds/terran/README.md`。
+  - hellbanshee、tvpstd 用了出处页面（HeroMarine）的说明：兵营好了派工程车看是先基地还是先血池（note 2）、死神看三矿 3:20 回来（note 4）、女妖侦查兼骚扰（note 8）；死神找野兵营（note 1）、死神加恶火侦查（note 2）、单个陆战队侦查（note 6）。
+  - 扫描的时间点和其余 build 的步骤是我们定的（“ours”）。5:30 以前的扫描会用掉能扔矿骡的能量；5:30 以后（或露过隐形）auto_mule 本来就留一次扫描的能量（偏差 180）。
+- 对局里听到了（模拟玩家 sloppy、困难虫族 Power、Simple128、种子 49、8 分钟、`--strict`、0 个标记）：
+  - **tvz211**：1:40 “侦查：派工程车去看气矿数、分矿”，2:12 “侦查：派死神去看分矿、三矿”，4:34 恶火那一步（排队时被更急的挤掉，没说出来），6:58 “很久没看对面了，派一个工程车去看一眼”。
+  - **hellbanshee**：1:40 工程车，2:12 死神，5:30 “侦查：用扫描去看科技、兵力”，6:21 “侦查：派一个兵去看科技、兵力”（女妖），7:48 “看到了：已开分矿”。
+- `tests/test_race_terran.py` 加了一条：每个人族 build 都有侦查、每一步都有出处，第一步是工程车或死神。
+- 检查：ruff、mypy 通过；pytest 1749 个过。lean 的 `sim-t-tvz211` 第一次跑超了 3 分钟墙钟（181 秒，游戏到 470 秒，0 个标记；同时在跑别的对局），单独重跑见下。
+- 单独重跑 `sim-t-tvz211`：PASS，177.6 秒（离 3 分钟只差 2 秒）。同一局以前 126–129 秒；这次 on_step 的 p50 从 3.3–3.5 ms 涨到 4.8 ms，p95 从 10 ms 涨到 19.6 ms（设计的上限 20 ms）。人族分支在 126 秒那次已经有 auto_deploy，所以是这次合进来的别的部分让每一步变慢了（报给主会话）。

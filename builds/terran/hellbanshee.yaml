@@ -85,3 +85,10 @@ plan:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: banshees, units: { BANSHEE: 2 }, group: 3, target: enemy_mineral_line }
       - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火留在家 }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, natural], source: "HeroMarine (the source, note 2): a worker scout once the barracks is done, against hatch first or pool first" }
+  - { who: reaper, when: { REAPER: 1 }, look: [natural, third], source: "HeroMarine (note 4): the reaper scouts for their third base and goes back around 3:20" }
+  - { who: unit, when: { BANSHEE: 1 }, look: [tech, army], source: "HeroMarine (note 8): scouting and harass with the banshees" }
+  - { who: scan, when: { time: "5:30" }, look: [tech, army], source: "ours: a scan into the main before the stim +1 push (banelings, mutas or roaches)" }
