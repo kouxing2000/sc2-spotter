@@ -3,10 +3,11 @@ again at their places, mines ahead of the tanks; on the way, an enemy deploys th
 (auto_deploy, deviation 183; Steven, 2026-11-26). Plays Terran on Simple64, unattended, without
 realtime, micro only: about a minute of wall time.
 
-Setup (Steven: no test that starts from mining): both sides' workers and bases are removed at
-the start; each side keeps one supply depot in its corner so nobody loses. The map is shown
-(debug_show_map), the camera on the field. The other micro behaviors are off, so the trials
-differ in auto_deploy alone. The opponent's units are the rig's (debug_control_enemy).
+Setup (Steven: no test that starts from mining): the Terran rig's Arena (scenarios/terran_rig.py,
+until the shared scenarios/arena.py) clears both sides' workers and bases and keeps one building
+each far away; the map stays shown (a sieged tank shoots farther than it sees), the camera on
+the field. micro_only, and the other micro behaviors off: the trials differ in auto_deploy
+alone. The opponent's units are the rig's (debug_control_enemy).
 
   move (on)   TANKS tanks, MINES mines and MARINES marines at A, idle: they must deploy by
               themselves (settle_s). Then the synthetic human selects the army (F2, so the
@@ -39,7 +40,15 @@ from copilot.config import Config
 from scenarios.common import find_pathable, spawn_spot
 from scenarios.protoss_rig import spawn
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import available, plan, refusals, run_scenario, set_mode, weapon_range
+from scenarios.terran_rig import (
+    Arena,
+    available,
+    plan,
+    refusals,
+    run_scenario,
+    set_mode,
+    weapon_range,
+)
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -116,7 +125,7 @@ class DeployScenario:
         self.order_t = 0.0
         self.mobile_seen: set[int] = set()  # moved off since the A-move
         self.first: dict[int, Point2] = {}  # where each was at the A-move
-        self.cleared = False
+        self.arena = Arena(keep_map=True)
 
     # ------------------------------------------------------------ the field
 
@@ -124,25 +133,11 @@ class DeployScenario:
         self.human = SyntheticHuman(bot)
         bot.copilot.auto_group.enabled = False  # its feature layer is for the F2 only
         await bot.client.debug_control_enemy()
-        await bot.client.debug_show_map()
+        await self.arena.start(bot)  # no bases, no workers (scenarios/terran_rig.py)
         self.a = find_pathable(bot, bot.game_info.map_center)
         self.b = spawn_spot(bot, self.a, GAP)
-        await bot.client.move_camera(self.a.towards(self.b, GAP / 2))
         for name in ("SIEGETANKSIEGED", "WIDOWMINEBURROWED"):
             self.r.ranges[name] = weapon_range(bot, UnitTypeId[name])
-        # one depot each, in its corner (nobody loses once the bases are gone)
-        ours, theirs = bot.start_location, bot.enemy_start_locations[0]
-        for owner, near in ((True, ours), (False, theirs)):
-            corner = find_pathable(bot, near.towards(bot.game_info.map_center, -6))
-            await spawn(bot, UnitTypeId.SUPPLYDEPOT, corner, 1, own=owner)
-
-    async def _clear(self, bot: CopilotBot) -> None:
-        """Both sides' workers and bases (the depots stay)."""
-        keep = {UnitTypeId.SUPPLYDEPOT, UnitTypeId.SUPPLYDEPOTLOWERED}
-        tags = [u.tag for u in bot.all_own_units if u.type_id not in keep]
-        tags += [u.tag for u in (*bot.enemy_units, *bot.enemy_structures) if u.type_id not in keep]
-        if tags:
-            await bot.client.debug_kill_unit(tags)
 
     def along(self, p: Point2) -> float:
         """Distance along A -> B from A."""
@@ -159,10 +154,8 @@ class DeployScenario:
             return
         t = bot.time
         if self.phase == "start":
-            if not self.cleared and t > 0.3:
-                await self._clear(bot)
-                self.cleared = True
-            if t > 1.5:
+            camera = self.a.towards(self.b, GAP / 2)
+            if await self.arena.step(bot, camera) and t > 1.5:
                 self.phase, self.since = "next", t
             return
         if self.phase == "next":
@@ -321,8 +314,7 @@ class DeployScenario:
             await self._cleanup(bot)
 
     async def _cleanup(self, bot: CopilotBot) -> None:
-        keep = {UnitTypeId.SUPPLYDEPOT, UnitTypeId.SUPPLYDEPOTLOWERED}
-        tags = [u.tag for u in bot.units if u.type_id not in keep]
+        tags = [u.tag for u in bot.units]  # units, not the arena's buildings
         tags += [u.tag for u in bot.enemy_units]
         if tags:
             await bot.client.debug_kill_unit(tags)
@@ -414,7 +406,6 @@ def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> 
     limit = int(20 + (DEPLOY_WAIT_S + MOVE_LIMIT_S + 2) * moves + WAY_LIMIT_S + RESUME_LIMIT_S + 20)
     others = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
     overrides: dict[str, Any] = {
-        "game": {"race": "terran", "opponent": {"race": "terran", "difficulty": "VeryEasy"}},
         "behaviors": {b: {"enabled": False} for b in (*others, "kite", "unseen_fire")},
         "auto_group": {"enabled": True},  # its feature layer: the synthetic human's F2
     }
