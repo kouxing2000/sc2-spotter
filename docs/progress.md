@@ -7105,3 +7105,33 @@ plan:
 - ruff、mypy（copilot spikes scenarios）通过；pytest 1756 个，1 个 xfail，106 秒。
 - lean 的 `support_safety`（29 秒）、`terran_deploy`（56 秒）、`deploy_observer`（30 秒）、`deploy_overseer`（30 秒）都过了。
 - 每个测试都在 3 分钟以内。
+
+## 新加的场景换到共用竞技场（2026-11-26，共用逻辑会话）
+
+主会话的要求：这个会话新加的场景用 `scenarios/arena.py`；已经在用的不动；opening_supply 要开局经济，不进。
+
+**改了什么**
+- `scenarios/protoss_casts.py` 的 `run_spec` 现在一律在竞技场里跑（`arena_keep=(被测的行为,)`）。用它的场景都换过来了：
+  - `protoss_feedback`、`protoss_beam`、`protoss_shade`；
+  - `protoss_shield --compare`；
+  - `march`、`support_safety`。
+- 竞技场先关掉所有宏观辅助，再由 rig 每轮开关被测的那个。
+- `march`、`support_safety` 的 spec 设了 `micro_only = True`。
+- 神族技能不能设 micro_only：它们是神族的宏观行为（RaceProfile），micro_only 不建它们。人族技能场景也是这样（`scenarios/terran_rig.py` 的说明）。
+- `protoss_shield`（不带 --compare）也换了（`arena_keep=("auto_shield",)`）。
+- 不进竞技场的：`opening_supply`（要开局经济）、`group`（要基地边的 SCV 和造兵）。
+- 这次新加的 `deploy_observer`、`march_deploy` 一开始就用竞技场。
+
+**protoss_shield 的检查改了**
+- 竞技场里第一次跑，“只放一个守护盾”（`once`）没过：第二个哨兵在第一个之后 4.4 秒也放了。
+- 竞技场的说明里写过，这个检查会随开局早几帧而翻转。
+- 记下每次施放以后发现：第二次放的时候，第一个哨兵已经死了（`earlier_alive` 0）。护盾跟着施放者走，它死了护盾就没了，所以第二次是对的。
+- 检查改成 `one_per_spot`（auto_shield 自己的规则）：后放的哨兵，离还活着的、先放过的哨兵要超过 4.5。这样同一批兵放两次还是会失败。
+- 每次施放记在 `casts` 里。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1756 个，1 个 xfail，100 秒。
+- lean 的 `protoss_feedback`（23 秒）、`protoss_beam`（25 秒）、`protoss_shade`（26 秒）、`march`（27 秒）、`support_safety`（25 秒）在竞技场里都过了。
+- `protoss_shield` 改了检查以后单独重跑，过了，18 秒。
+- `protoss_shield --compare`（value 套件的 `m-protoss_shield`）没单独跑；它和 feedback 等走同一个 `run_spec`。
+- 每个测试都在 3 分钟以内。
