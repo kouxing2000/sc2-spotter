@@ -8011,3 +8011,81 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 合了虫族 ed2d431 以后，pytest 1900 过，banelings 四项 4/4。
   - 树 `66928e9d`，`try-all` 快进到 `8be852a`。
 - **偏差编号**：190 撞了三次，开局窗口的留 190，虫族爬虫改 192，common logic 的 support_safety 改 193。
+
+## 代码审查第二批前一半（人族会话）：价值报告的 5 个 xfail；共用的微操场景搬到 trials.py（2026-11-27）
+
+主会话：第一批合进 try-all（dbea6be）以后，先快进，再做第二批的前一半。
+
+**1. `tests/test_value.py` 的 5 个 xfail（b14e6b2）**
+- m-mule、m-scan、m-stim、m-siege、m-deploy 的样例结果是场景自己的报告：spec 的 TrialRig，每次计划的试验都量了（开 1.0、关 2.0），`rig.report(None)`。所以 value_rows 是场景代码自己写出来的，不是测试里手抄的。
+- `PENDING` 清空了，xfail（strict）就没了，这五项现在真的通过。
+
+**2. 共用的微操场景搬到 `scenarios/trials.py`（a2acf2a）**：storm、lowhp（blink 和 zerg_lowhp 用它）、kite、join、kite_amove。
+- 每个场景的步骤和判定原样搬过去，`lowhp.MODES`、`run_mode` 留着给 zerg_lowhp 用，`KiteWatch` 留着。
+- 它们原来自己的循环和人族的不一样，rig 加了几个 spec 设置，让它们照原样跑。人族的默认值不变：
+  - `gap_style = "next"`：第一次试验在第一步就开始；一次试验清理完，等 `cleanup_s` 过去的下一步再开下一次；最后一次过了 `cleanup_s` 就在那一步结束。人族的是 "same"。
+  - `switch_at = "never"`：join 的 auto_join 一直开着，rig 不碰它。
+  - `group_off = False`：这几个场景原来一直开着 auto_group，`quiet()` 不关它。
+  - `seed`：storm、lowhp、kite、join 原来不设随机种子（None），kite_amove 是 1。
+  - `race = None`：用配置里的种族（storm、kite、kite_amove 原来只设对手）。
+  - `rig.row(..., scenario=)`：行的标签，例如 "kite stalkers_lings"、"storm"、"blink (off: walks)"、"unseen_fire (cliff)"。
+  - 计划是空的时候马上结束（kite_amove 找不到悬崖时会删掉悬崖的试验）。
+- **value_rows** 写的就是 `scenarios/value.py` 以前从老字段读出来的那些行：标签、what、better 都一样。新测试 `test_a_shared_micro_scenarios_rows_read_as_its_old_runs` 查这一点，所以价值报告的行接得上。
+  - kite：每个对阵一行损失、一行受到的伤害（lower）。
+  - storm：活下来的陆战队（higher）。
+  - lowhp 和 blink：受伤的单位活下来的比例（higher）、这一组的损失和受伤单位受到的伤害（lower）。
+  - kite_amove：cliff 对 cliff_off，陆战队损失和受到的伤害（lower）。
+  - join 没有开关对比，不写行。
+- 和以前的不同（判定都没变）：
+  - verdict 的写法从 "FAIL (原因)" 变成 "FAIL: 原因"。
+  - 报告里的 `compare` 以前是 true/false，现在是 rig 的开、关均值表（storm、lowhp）。
+  - trial 里的 `dodge_on`、`behavior_on`、`kite_on`、`unseen_on`、`matchup`、`variant` 变成了 rig 的 `on`、`kind`（代码里留着同名的 property）。
+  - kite 的 `kite_trial`、kite_amove 的 `kite_amove_trial` 遥测改成了 rig 的 `trial`，没有地方读它们。
+- 测试：
+  - `tests/test_scenario_verdicts.py` 里 storm、kite、kite_amove 的情形不变，改成通过 spec 和 rig 判。
+  - `tests/test_value.py` 的样例改用这几个场景自己的报告，老格式的数据移到 `OLD_RUNS`，用来证明老的 run 还读得出来。
+  - `tests/test_trials.py` 加了 "next"、"never" 和空计划的测试。
+
+**3. `scenarios/value.py`（ab84dd6）**：老格式的读法没删。kite、storm、lowhp、blink、kite_amove 以前的 run 还要靠它读（主会话说老的 run 还得读得出来），神族的施法和 march、support_safety（CASTS）也还没写 value_rows。只改了注释，说明它现在是给谁用的。
+
+**新旧对比**（每个场景搬之前、之后各一局。旧代码是 dbea6be，放在临时 worktree 里，用同一份 copilot 代码）
+- kite_amove（种子 1）：完全一样，四个变体的损失、伤害、kite 和 unseen_fire 的租约次数都一样，PASS。
+- join：完全一样，even 9 个加入，hopeless 留住 6 个，PASS。
+- storm、lowhp、blink、kite（原来就不设种子，每局不一样）：判定一样（lowhp 见下），数字在同一个范围里。
+  - storm：开着 7.4 / 7.2 个陆战队活下来，关着 0.0 / 0.2。
+  - blink：开着都活下来。
+  - kite：三个该 kite 的对阵 kite 都占优，stalkers_stalkers 一模一样。
+- lowhp 新的那一局 FAIL（trials [7]）：开着的一次，受伤的陆战队在撤退的租约里被打死了。旧代码也这样：今天以前 11 次 `lowhp --compare` 有 4 次 FAIL，其中一次就是同样的死法（stoic-chebyshev 的 scenario-lowhp-20261126-173132，第 3 次），另外 3 次是租约量出来 46 个 loop、上限 45。主会话让我顺手修（下面第 4 条）。
+
+**4. lowhp 的两个不稳定（adddce1，搬和修分开提交）**
+- **租约 46 对 45**：
+  - 查了 `copilot/lease/manager.py` 和那局的事件。管理器在 loop 814 就放了（持续 44，原因 done，不变量 3 成立）。
+  - 场景每一步在副驾之前跑，所以到 816 才看到租约没了，量出来 46，晚了一步。
+  - 不是管理器晚放，也不是行为的问题。检查改成允许多一步（这局的 game_step），`low_hp_retreat` 没改。
+- **撤的时候死了**：
+  - 55 次开着的试验里死过 2 次，都在租约开始后 36 个 loop，开始时离敌人都是 6.62。
+  - 受伤的陆战队只剩 13.5 血，三个敌人陆战队每发 6，一轮就是 18。
+  - 撤的方向是对的：记下来的轨迹里，每一步离最近的敌人都在变远（6.99 → 7.9）。`low_hp_retreat` 的退法是退到自己兵的中心后面、背对最近的敌人。
+  - 新的 5 局里开着的 25 次都活下来了，所以还没有一次死亡的轨迹。现在记了两个数，下次死了能看清：
+    - `victim_rank`：租约开始时它在这一组里离敌人的远近名次，0 是最近，也就是敌人的第一个目标；
+    - `track`：租约里每一步的位置、离最近敌人的距离、血。
+  - 判定：
+    - 在行为的租约里被打死，而且当时是第一个目标（`victim_rank` 0）：这次不算失败，交给平均判。
+    - 被打死时别的单位离敌人更近：算失败，说明撤法有问题，该报给 common logic。
+    - 25 次里它是最近的有 7 次，7 次都活下来了，所以“最近”不等于“必死”，只是最可能被集火。
+  - `--compare` 的平均：开着活下来的比例至少 0.8，而且不比关着低。门槛按 11 局旧数据定：开着每局 0.8–1.0，合起来 0.96（53/55）；关着 0.69（38/55）；每局开减关在 0 到 0.6 之间。blink 开着每局都是 1.0。
+- 改完连跑 5 次 `lowhp --compare`（每次开 5、关 5），同时有别的游戏在跑，5 次都 PASS，每局约 25 秒。其中有一次租约量出 46/45，按新规则过了。
+- 顺带修了 rig 的问题：`trial` 遥测事件的 kind 被试验自己的 kind 字段盖掉了，现在试验的写在 `trial_kind`。CastRig 也有同样的问题，归神族会话。
+
+**检查**
+- ruff、mypy 通过；pytest 全量 1915 个都过。
+- lean，只跑和改动有关的：storm、lowhp、blink、join、join-protoss、join-zerg、kite_amove，7 个都 PASS。
+- nightly：zerg_lowhp、kite（`--compare`）都 PASS。
+- 新旧对比各一局：kite_amove、storm、lowhp、blink、kite（都带 `--compare`，kite_amove 和 join 不带）、join。
+- 修完以后：`lowhp --compare` 5 次。
+- 每局游戏都在 3 分钟以内，kite `--compare` 最长，约 84 秒。
+
+**没做的**
+- banelings 按说的没动。
+- 人族的 auto_scan、stim 留给后一半。
+- value.py 的老格式读法留着（老的 run 要读）。
