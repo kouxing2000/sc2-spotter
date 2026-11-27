@@ -63,8 +63,10 @@ Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". E
 | `hellbanshee` | SCV once the barracks is done (gas, natural); the reaper (natural, third); the first banshee (tech, army); a scan at 5:30 (tech, army) | the SCV, the reaper "back around 3:20" and the banshees: HeroMarine's notes 2, 4, 8; the scan ours |
 | `tvpstd` | the reaper (proxies, gas, natural); a unit at 3:00 (natural, tech); a scan at 4:30 (tech, army); single marines at 6:00 (army, third) | the reaper for proxies, reaper + hellion, single marines: HeroMarine's notes 1, 2, 6; the scan ours |
 | `tvtstd`, `tvt211` | SCV (gas, proxy); the reaper(s) (natural, factory); a scan at 4:00 | ours |
-| `minedrop` | the reaper (proxies, natural); the drop's medivac at 4:00 (tech, army); a scan at 6:30 | ours (the drop at 4:00 is Clem's) |
-| `tvz211`, `3rax` | SCV (gas, natural); the reaper (natural, third); `tvz211`: the 2 hellions (third, army) | ours |
+| `minedrop` | the reaper (proxies, natural); the drop's medivac at 4:20 (tech, army); a scan at 6:30 | ours (the drop at 4:00 is Clem's) |
+| `tvz211`, `3rax` | SCV (gas, natural); the reaper (natural, third); `tvz211`: a scan at 5:45 (tech, army) before the drop | ours |
 | `211`, `111`, `2v2rax` | SCV (gas, proxy); a scan at 4:30 / 4:00, or in 2v2 a marine at 3:30 (army, natural) | ours |
+
+No step comes due with a plan phase (the same unit count, or the same time): the plan's line is long ("两个恶火好了，去对面三矿烧工蜂：..." about 6 s), a step said with it waits behind it past the voice's `max_queue_age_s` (5 s) and is lost, since each step is said once (tvz211's hellion step, simtest 2026-11-26).
 
 A scan step before 5:30 spends energy that auto_mule would make a MULE with; from 5:30 (or once cloak was seen) auto_mule keeps one scan's energy anyway (deviation 180).

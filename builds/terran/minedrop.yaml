@@ -80,5 +80,5 @@ plan:
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:
   - { who: reaper, when: { REAPER: 1 }, look: [proxy, natural], source: "ours (the source opens reaper expand): the reaper checks for proxies and their natural" }
-  - { who: unit, when: { time: "4:00" }, look: [tech, army], source: "ours: the mine drop medivac sees their main on the way in (Clem: the drop around 4:00)" }
+  - { who: unit, when: { time: "4:20" }, look: [tech, army], source: "ours: the mine drop medivac sees their main on the way in (Clem: the drop around 4:00; 4:20, not with the plan's 4:00 drop line, which a step at the same moment waits behind)" }
   - { who: scan, when: { time: "6:30" }, look: [army, third], source: "ours: a scan before the 7:00 push" }
