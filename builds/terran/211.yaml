@@ -66,3 +66,8 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
       - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, proxy], source: "ours (an example): an SCV once the barracks is done, the usual proxy and gas check" }
+  - { who: scan, when: { time: "4:30" }, look: [tech, army], source: "ours: a scan before the drop and the +1 push" }

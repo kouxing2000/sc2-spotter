@@ -82,3 +82,9 @@ plan:
     say: 兴奋剂和维京好了，坦克维京推对面三矿
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, proxy], source: "ours (the source has no notes): an SCV checks for a proxy barracks and their gas" }
+  - { who: reaper, when: { REAPER: 1 }, look: [natural, tech, gas], source: "ours: the two reapers look at their natural and factory" }
+  - { who: scan, when: { time: "4:00" }, look: [tech, army], source: "ours: a scan for a banshee, raven or tank count before the third" }

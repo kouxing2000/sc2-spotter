@@ -28,10 +28,10 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
+from scenarios.arena import Clearing
 from scenarios.common import find_pathable, mean, spawn_spot
 from scenarios.protoss_rig import spawn
 from scenarios.terran_rig import (
-    Arena,
     available,
     plan,
     refusals,
@@ -97,11 +97,11 @@ class SiegeScenario:
         self.roach_tags: set[int] = set()
         self.dead: set[int] = set()
         self.base_sieges = 0
-        self.arena = Arena(keep_map=True)
+        self.arena = Clearing(keep_map=True)
 
     async def on_start(self, bot: CopilotBot) -> None:
         await bot.client.debug_control_enemy()
-        # no bases, no workers; the map stays shown (scenarios/terran_rig.py)
+        # no bases, no workers; the map stays shown (scenarios/arena.py)
         await self.arena.start(bot)
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.roach_spot = spawn_spot(bot, self.center, ROACH_GAP)

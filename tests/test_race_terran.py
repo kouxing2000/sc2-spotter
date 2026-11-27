@@ -106,3 +106,16 @@ def test_every_terran_build_has_a_plan() -> None:
             counted = {need.item for need in phase.when if need.kind == "unit"}
             assert not counted & deployables, f"{build.key}: {counted & deployables} in when"
     assert defaults <= {b.key for b in builds}  # every matchup's default and 2v2rax have one
+
+
+def test_every_terran_build_says_when_to_scout() -> None:
+    """Steven, 2026-11-26: "我觉得我们的Copilot也可以提醒一下去做侦查之类的" (deviation 186; the
+    format: builds/protoss/README.md). Every Terran build has scouting steps (an SCV, the reaper,
+    a scan or a unit), each naming where its timing comes from: the build's source or ours."""
+    from copilot.coach.library import load_library
+
+    for build in load_library().for_race("terran"):
+        assert build.scout, f"{build.key}: no scouting"
+        assert {s.who for s in build.scout} <= {"worker", "reaper", "scan", "unit"}, build.key
+        assert all(s.source and s.look and s.when for s in build.scout), build.key
+        assert build.scout[0].who in ("worker", "reaper"), build.key  # first an early look

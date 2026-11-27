@@ -76,3 +76,9 @@ plan:
     say: 七分钟了，生化带雷推出去
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: reaper, when: { REAPER: 1 }, look: [proxy, natural], source: "ours (the source opens reaper expand): the reaper checks for proxies and their natural" }
+  - { who: unit, when: { time: "4:00" }, look: [tech, army], source: "ours: the mine drop medivac sees their main on the way in (Clem: the drop around 4:00)" }
+  - { who: scan, when: { time: "6:30" }, look: [army, third], source: "ours: a scan before the 7:00 push" }

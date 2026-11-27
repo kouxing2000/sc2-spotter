@@ -57,3 +57,8 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
       - { name: home, units: { MARINE: 4 }, group: 2, target: our_ramp, say: 2队四个陆战队守地堡 }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [proxy, gas], source: "ours: an SCV checks for proxies (two opponents can rush)" }
+  - { who: unit, when: { time: "3:30" }, look: [army, natural], source: "ours: a marine looks at the nearest enemy before the push" }
