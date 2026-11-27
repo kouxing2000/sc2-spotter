@@ -10,7 +10,7 @@ from typing import Any
 
 import fakes
 from fakes import config, ling, marine, snapshot, unit
-from test_race_protoss_placement import FakePlacementBot
+from fakes_bot import FakePlacementBot
 
 from copilot.coach.messages import load_messages
 from copilot.lease.models import Command, Lease
@@ -90,7 +90,12 @@ def sentry(tag: int, pos: tuple[float, float], energy: float = 75.0, **kw: Any) 
 
 
 def stalker(tag: int, pos: tuple[float, float], shield: float = 80.0, **kw: Any) -> UnitView:
-    return unit(tag, "STALKER", pos=pos, health_max=80.0, shield=shield, **kw)
+    """fakes.stalker with only its life and shields, as these tests had it: the default radius,
+    no weapon, no full shield, no speed."""
+    values: dict[str, Any] = {
+        "radius": 0.375, "ground_range": 0.0, "shield_max": 0.0, "speed": 0.0, **kw,
+    }  # fmt: skip
+    return fakes.stalker(tag, pos, shield=shield, **values)
 
 
 def shot(
@@ -319,7 +324,7 @@ def test_the_casts_go_into_the_summary() -> None:
 def test_the_spot_reads_dark_buildings_from_the_bot_itself() -> None:
     """A pylon that just died drops supply in the same step: the supply pylon's spot must
     already be the repower one (find_spot runs before bot_query; protoss_repower)."""
-    from test_race_protoss_placement import thing
+    from fakes_bot import thing
 
     bot = FakePlacementBot()
     bot.structures.append(thing("GATEWAY", 20.5, 44.5, 1.5, tag=300, is_powered=False))

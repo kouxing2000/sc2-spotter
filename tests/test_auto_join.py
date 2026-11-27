@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+import fakes
 from fakes import SMART, Game, config, ling, marine, observed, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
@@ -220,10 +221,9 @@ def every_race() -> AutoJoin:
 
 
 def stalker(tag: int, pos: tuple[float, float], shield: float = 80.0, **kw: Any) -> UnitView:
-    return unit(
-        tag, "STALKER", pos=pos, ground_range=6.0, health_max=80.0, shield=shield,
-        shield_max=80.0, **kw,
-    )  # fmt: skip
+    """fakes.stalker with the default radius and no speed, as these tests had it."""
+    values: dict[str, Any] = {"radius": 0.375, "speed": 0.0, **kw}
+    return fakes.stalker(tag, pos, shield=shield, **values)
 
 
 def test_zerg_a_hopeless_fight_is_not_joined() -> None:

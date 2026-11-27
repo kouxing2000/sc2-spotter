@@ -10,12 +10,24 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from fakes import Game, config, effect, ling, snapshot, unit
+from fakes import (
+    ONLY_GAS,
+    Game,
+    canceller,
+    cancels,
+    config,
+    effect,
+    gas,
+    gas_coach,
+    ling,
+    snapshot,
+    stalker,
+    unit,
+    wanting,
+    watching,
+)
+from fakes import build_step as step
 from sc2.ids.ability_id import AbilityId
-from test_auto_cancel import canceller, cancels
-from test_auto_gas import ONLY_GAS, gas
-from test_gas_plan import coach as gas_coach
-from test_gas_plan import step, wanting, watching
 
 from copilot.coach.build_tracker import BuildOrder, BuildStatus
 from copilot.coach.facts import GameFacts
@@ -33,21 +45,6 @@ from copilot.snapshot import OrderView, Point, UnitView
 CFG = config()
 SPEED = 2.95 * 1.4  # a stalker's, a zergling's (game data x 1.4 at faster)
 STORM = "PSISTORMPERSISTENT"
-
-
-def stalker(tag: int, pos: Point, hp: float = 1.0, shield: float = 80.0, **kw: Any) -> UnitView:
-    """A stalker: range 6, 80 life and 80 shields, the game's radius and speed."""
-    values: dict[str, Any] = {
-        "radius": 0.625,
-        "ground_range": 6.0,
-        "health_max": 80.0,
-        "shield": shield,
-        "shield_max": 80.0,
-        "speed": SPEED,
-        "health_percentage": hp,
-        **kw,
-    }
-    return unit(tag, "STALKER", pos=pos, **values)
 
 
 def roach(tag: int, pos: Point, hp: float = 1.0, **kw: Any) -> UnitView:

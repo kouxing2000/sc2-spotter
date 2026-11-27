@@ -10,10 +10,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import snapshot, unit
+from fakes import FIELDS, MAIN, expand, hall, left, snapshot, unit
+from fakes import bases_coach as coach
+from fakes_bot import fake_bot
 from sc2.position import Point2
-from test_bases_minerals import FIELDS, MAIN, coach, expand, hall, left
-from test_snapshot import fake_bot
 
 from copilot.snapshot import BaseInfo, OpenTerrain, Snapshot, SnapshotBuilder, UnitView
 from copilot.teams import (

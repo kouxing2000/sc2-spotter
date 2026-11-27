@@ -10,16 +10,27 @@ from dataclasses import replace
 from itertools import pairwise
 from typing import Any
 
-from fakes import config, observed, snapshot, unit
-from test_auto_gas import GATHER, ONLY_GAS, REFINERY, base_game, gas, gas_orders
+from fakes import GATHER_SCV as GATHER
+from fakes import (
+    ONLY_GAS,
+    REFINERY,
+    base_game,
+    config,
+    gas,
+    gas_orders,
+    observed,
+    snapshot,
+    unit,
+    wanting,
+    watching,
+)
+from fakes import build_step as step
+from fakes import gas_coach as coach
 
-from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep
+from copilot.coach.build_tracker import BuildOrder, BuildStatus
 from copilot.coach.facts import GameFacts
-from copilot.coach.messages import load_messages
-from copilot.coach.rules import Coach, GasSoon
 from copilot.config import seconds_to_loops
 from copilot.macro.auto_gas import AutoGas
-from copilot.races import get_race
 from copilot.snapshot import OrderView
 
 CFG = config(ONLY_GAS)
@@ -27,19 +38,8 @@ GAS = CFG.macro.auto_gas
 MINERAL_FIELDS = {900, 901, 950}
 
 
-def watching(what: str | None) -> Any:
-    """Something to watch; `what` waits on gas (None: nothing waits)."""
-    return lambda snap: (True, what)
-
-
 def nothing_to_watch(snap: object) -> tuple[bool, None]:
     return False, None
-
-
-def wanting(n: int, when: float = 30.0) -> Any:
-    """The build hint: n gas wanted `when` seconds from now."""
-    items = ((when, n, "Thing"),) if n else ()
-    return lambda snap, window_s, supply_rate: GasSoon(items, 0.0, window_s)
 
 
 def auto_gas(game: Any) -> AutoGas:
@@ -80,19 +80,6 @@ def targets(game: Any, seconds: float) -> list[tuple[float, int]]:
 
 
 # ---------------------------------------------------------------- the coach's signal
-
-
-def coach(race: str, build: BuildOrder | None, facts: GameFacts) -> Coach:
-    played = config({"game": {"race": race}}).for_race()
-    profile = get_race(race)
-    make = profile.coach or Coach
-    out: Coach = make(played.coach, load_messages(race=race), profile, played.race, facts, build)
-    return out
-
-
-def step(i: int, item: str, supply: int | None = None, time_s: float | None = None) -> BuildStep:
-    kind = "upgrade" if "SPEED" in item else "unit"
-    return BuildStep(i, item, kind, item, item.title(), supply=supply, time_s=time_s)  # type: ignore[arg-type]
 
 
 def test_what_waits_on_gas() -> None:

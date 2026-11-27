@@ -8,8 +8,8 @@ import math
 from types import SimpleNamespace
 from typing import Any
 
-import numpy as np
 from fakes import config
+from fakes_bot import FakePlacementBot, thing
 
 from copilot.bot import CopilotBot
 from copilot.macro.auto_supply import AutoSupply
@@ -156,108 +156,6 @@ def test_nothing_buildable_gives_nothing() -> None:
 
 
 # ------------------------------------------------------------------ reading the bot
-
-
-class Pt(SimpleNamespace):
-    x: float
-    y: float
-
-
-def pt(x: float, y: float) -> Pt:
-    return Pt(x=x, y=y)
-
-
-def thing(name: str, x: float, y: float, half: float | None = 1.0, **kw: Any) -> SimpleNamespace:
-    defaults: dict[str, Any] = {
-        "tag": hash((name, x, y)) % 10_000,
-        "type_id": SimpleNamespace(name=name),
-        "position": pt(x, y),
-        "is_flying": False,
-        "is_mineral_field": False,
-        "is_vespene_geyser": False,
-        "footprint_radius": half,
-        "radius": 1.0,
-        "build_progress": 1.0,
-        "is_powered": True,
-    }
-    defaults.update(kw)
-    unit = SimpleNamespace(**defaults)
-    unit.distance_to = lambda other: math.dist((x, y), (other.position.x, other.position.y))
-    return unit
-
-
-class Ready(list[Any]):
-    """bot.structures: a list with burnysc2's `.ready`."""
-
-    @property
-    def ready(self) -> Ready:
-        return Ready(u for u in self if u.build_progress >= 1.0)
-
-
-class Order(SimpleNamespace):
-    def HasField(self, name: str) -> bool:
-        return name == "target_world_space_pos" and self.target_world_space_pos is not None
-
-
-class FakePlacementBot:
-    """What read_site and find_pylon_spot read from burnysc2's BotAI."""
-
-    def __init__(
-        self, refuse: int = 0, sources: list[Any] | None = None, refuse_queries: int = 99
-    ) -> None:
-        grid = np.ones((64, 64), dtype=np.uint8)
-        grid[:, :5] = 0  # a cliff on the left
-        heights = np.full((64, 64), 100, dtype=np.uint8)
-        heights[:, 48:] = 84  # the low ground, one level down, right of x = 48
-        self.game_info = SimpleNamespace(
-            placement_grid=SimpleNamespace(data_numpy=grid),
-            pathing_grid=SimpleNamespace(data_numpy=grid),
-            terrain_height=SimpleNamespace(data_numpy=heights),
-        )
-        self.start_location = pt(20.5, 20.5)
-        self.nexus = thing("NEXUS", 20.5, 20.5, 2.5)
-        self.structures = Ready([self.nexus, thing("PYLON", 30.0, 20.0, tag=7)])
-        self.townhalls = [self.nexus]
-        self.enemy_structures: list[Any] = []
-        self.mineral_field = [thing("MINERALFIELD", 20.0, 28.5, None, is_mineral_field=True)]
-        self.vespene_geyser = [thing("VESPENEGEYSER", 27.5, 27.5, None, is_vespene_geyser=True)]
-        self.destructables: list[Any] = []
-        planned = Order(ability_id=881, target_world_space_pos=pt(40.0, 40.0))  # a pylon
-        gateway = Order(ability_id=883, target_world_space_pos=pt(10.5, 40.5))
-        self.workers = [SimpleNamespace(_proto=SimpleNamespace(orders=[planned, gateway]))]
-        footprints = {881: 1.0, 883: 1.5}
-        self.game_data = SimpleNamespace(
-            units={
-                60: SimpleNamespace(  # PYLON
-                    creation_ability=SimpleNamespace(id=SimpleNamespace(value=881)),
-                    footprint_radius=1.0,
-                ),
-                62: SimpleNamespace(footprint_radius=1.5),  # GATEWAY
-            },
-            abilities={
-                a: SimpleNamespace(_proto=SimpleNamespace(footprint_radius=r))
-                for a, r in footprints.items()
-            },
-        )
-        self.state = SimpleNamespace(
-            psionic_matrix=SimpleNamespace(sources=sources or []), game_loop=100
-        )
-        self.main_base_ramp = SimpleNamespace(top_center=pt(20.0, 10.0), bottom_center=pt(20, 5))
-        self.refuse = refuse  # the first `refuse` spots of a query are refused,
-        self.refuse_queries = refuse_queries  # in this many queries
-        self.asked: list[list[Any]] = []
-        self.events: list[tuple[str, dict[str, Any]]] = []
-        self.telemetry = SimpleNamespace(emit=lambda kind, **f: self.events.append((kind, f)))
-        self.default_asked = 0
-
-    async def can_place(self, building: Any, positions: list[Any]) -> list[bool]:
-        self.asked.append(positions)
-        refuse = self.refuse if len(self.asked) <= self.refuse_queries else 0
-        return [i >= refuse for i in range(len(positions))]
-
-    async def default_supply_spot(self, supply: Any, near: Point) -> Point | None:
-        self.default_asked += 1
-        return (11.0, 11.0)
 
 
 def test_read_site_sees_buildings_resources_plans_and_the_api_radius() -> None:

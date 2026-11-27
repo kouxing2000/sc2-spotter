@@ -13,10 +13,10 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from fakes import Game, config, unit
+from fakes import Game, canceller, cancels, config, unit
 from sc2.ids.ability_id import AbilityId
 
-from copilot.macro.auto_cancel import CANCEL_BUILDING, AutoCancel
+from copilot.macro.auto_cancel import CANCEL_BUILDING
 from copilot.snapshot import UnitView
 
 DEPOT = 50
@@ -41,17 +41,6 @@ def game_with(
     cancel.costs.update({"SUPPLYDEPOT": (100, 0), "SPAWNINGPOOL": (200, 0), "ROACH": (75, 25),
                          "ZERGLING": (25, 0)})  # fmt: skip
     return game
-
-
-def canceller(game: Game) -> AutoCancel:
-    behavior = game.copilot.behaviors["auto_cancel"]
-    assert isinstance(behavior, AutoCancel)
-    return behavior
-
-
-def cancels(sent: list[tuple[int, Any]]) -> list[tuple[int, int]]:
-    return [(t, c.ability_id) for t, c in sent if c.target_tag is None and c.target_point is None
-            and c.ability_id in (CANCEL_BUILDING, 3659, 2331)]  # fmt: skip
 
 
 def hit(game: Game, tag: int, per_tick: float, ticks: int) -> list[tuple[int, int]]:

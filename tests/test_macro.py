@@ -4,9 +4,25 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import fakes
 import pytest
-from fakes import FakeSink, Game, config, snapshot, unit
+from fakes import GATHER_SCV as GATHER
+from fakes import (
+    MAIN,
+    NATURAL,
+    TERRAN,
+    FakeSink,
+    Game,
+    cc,
+    config,
+    miners_at,
+    scv,
+    snapshot,
+    supply_snap,
+    unit,
+)
+from fakes import MAIN_FIELDS as MAIN_MINERALS
+from fakes import NATURAL_FIELDS as NATURAL_MINERALS
+from fakes import macro_lease as lease
 from sc2.ids.ability_id import AbilityId
 
 from copilot.config import seconds_to_loops
@@ -15,41 +31,14 @@ from copilot.lease.models import Command, Lease, OrderSnapshot
 from copilot.macro.auto_repair import EFFECT_REPAIR_SCV, AutoRepair
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.idle_worker import IdleWorker
-from copilot.races import get_race
 from copilot.snapshot import ObservedToggle, OrderView, UnitView
 
 CFG = config()
 # idle_worker alone: auto_repair toggles also take macro lease slots.
 NO_REPAIR = config({"macro": {"auto_repair": {"mode": "off"}}})
-TERRAN = get_race("terran")
-GATHER = AbilityId.HARVEST_GATHER_SCV.value
 HARVEST_GATHER_SCV = AbilityId.HARVEST_GATHER_SCV.value
 TERRANBUILD_SUPPLYDEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 IDLE_LOOPS = seconds_to_loops(CFG.macro.idle_worker.idle_s)
-
-
-def lease(behavior: str, tag: int = 1) -> Lease:
-    """A macro behavior's: priority 20, about a second, keep."""
-    return fakes.lease(behavior, tag, priority=20, max_loops=22, restore="keep")
-
-
-def cc(tag: int = 100, pos: tuple[float, float] = (30.0, 30.0), assigned: int = 12) -> UnitView:
-    return unit(
-        tag,
-        "COMMANDCENTER",
-        pos=pos,
-        is_structure=True,
-        assigned_harvesters=assigned,
-        ideal_harvesters=16,
-        radius=2.75,
-    )
-
-
-def scv(
-    tag: int, pos: tuple[float, float] = (32.0, 32.0), gathering: bool = False, **kw: object
-) -> UnitView:
-    orders = (OrderView(GATHER, target_tag=900),) if gathering else ()
-    return unit(tag, "SCV", pos=pos, orders=orders, **kw)  # type: ignore[arg-type]
 
 
 MINERALS = {900: (25.0, 30.0), 901: (25.0, 32.0), 950: (70.0, 70.0)}
@@ -195,21 +184,6 @@ def test_idle_after_a_build_or_a_mineral_click_is_not_parked() -> None:
 
 
 # ---------------------------------------------------------------- auto_supply
-
-
-def supply_snap(
-    left: float,
-    cap: float = 15,
-    minerals: int = 120,
-    own: list[UnitView] | None = None,
-    loop: int = 100,
-):  # type: ignore[no-untyped-def]
-    units = (
-        own
-        if own is not None
-        else [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True)]
-    )
-    return snapshot(units, minerals=minerals, supply=(cap - left, cap), loop=loop)
 
 
 def test_auto_supply_thresholds_minerals_and_placement() -> None:
@@ -862,23 +836,8 @@ def test_a_probe_places_then_follows_the_group_order(monkeypatch: pytest.MonkeyP
 
 # ---------------------------------------------------------------- balancing bases (27/16)
 
-MAIN, NATURAL, REFINERY_TAG = 100, 200, 500
-MAIN_MINERALS = {900 + i: (25.0, 26.0 + i) for i in range(8)}
-NATURAL_MINERALS = {950 + i: (65.0, 56.0 + i) for i in range(8)}
+REFINERY_TAG = 500
 TWO_BASES_MINERALS = {**MAIN_MINERALS, **NATURAL_MINERALS}
-
-
-def miners_at(base: dict[int, tuple[float, float]], first: int, n: int, x: float) -> list[UnitView]:
-    fields = sorted(base)
-    return [
-        unit(
-            first + i,
-            "SCV",
-            pos=(x, 30.0 + i * 0.1),
-            orders=(OrderView(GATHER, target_tag=fields[i % len(fields)]),),
-        )
-        for i in range(n)
-    ]
 
 
 def two_bases(main_workers: int, natural_workers: int, gas: int = 0) -> list[UnitView]:

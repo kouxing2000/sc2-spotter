@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import fakes
 import pytest
 from fakes import Game, config, lease, ling, snapshot, unit
@@ -116,7 +118,14 @@ def test_retreat_restores_idle_with_stop() -> None:
 
 
 def stalker(tag: int = 1, hp: float = 0.3, shield: float = 0.0) -> UnitView:
-    return unit(tag, "STALKER", pos=(50.0, 50.0), health_percentage=hp, shield=shield, radius=0.625)
+    """A hurt stalker (blink_back's): fakes.stalker with only its radius, as these tests had it."""
+    values: dict[str, Any] = {
+        "ground_range": 0.0,
+        "health_max": 0.0,
+        "shield_max": 0.0,
+        "speed": 0.0,
+    }
+    return fakes.stalker(tag, (50.0, 50.0), hp, shield, **values)
 
 
 def blink_snap(

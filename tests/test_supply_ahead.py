@@ -7,10 +7,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fakes import config, unit
+from fakes import TERRAN, cc, coach_for, config, scv, supply_snap, unit, write_build
+from fakes import macro_lease as lease
 from sc2.ids.ability_id import AbilityId
-from test_coach_steps import coach_for, write_build
-from test_macro import TERRAN, cc, lease, scv, supply_snap
 
 from copilot.coach.facts import GameFacts
 from copilot.config import seconds_to_loops, with_overrides

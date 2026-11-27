@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from fakes import Game, config, observed, snapshot, unit
+from fakes import GATHER_SCV, Game, config, look, miners, observed, snapshot, terran_supply, unit
+from fakes import plain_cc as cc
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.messages import load_messages
@@ -24,27 +25,9 @@ from copilot.snapshot import OrderView, UnitView
 
 CFG = config()
 TERRAN, PROTOSS = get_race("terran"), get_race("protoss")
-GATHER_SCV = AbilityId.HARVEST_GATHER_SCV.value
 GATHER_PROBE = AbilityId.HARVEST_GATHER_PROBE.value
 DEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 TRAIN_SCV = AbilityId.COMMANDCENTERTRAIN_SCV.value
-
-
-def miners(n: int, kind: str = "SCV", gather: int = GATHER_SCV) -> list[UnitView]:
-    return [
-        unit(1 + i, kind, pos=(28.0, 30.0 + 0.1 * i), orders=(OrderView(gather, target_tag=900),))
-        for i in range(n)
-    ]
-
-
-def cc() -> UnitView:
-    return unit(100, "COMMANDCENTER", pos=(30.0, 30.0), is_structure=True, ideal_harvesters=16)
-
-
-def terran_supply() -> AutoSupply:
-    supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
-    supply.budget.describe(supply.id, "SUPPLYDEPOT", 100)
-    return supply
 
 
 def snap(own: list[UnitView], minerals: int, left: float = 2, loop: int = 100, **kw: Any) -> Any:
@@ -181,12 +164,6 @@ def protoss_saving() -> tuple[ProtossSupply, list[UnitView]]:
     supply.budget.describe(supply.id, "PYLON", 100)
     nexus = unit(100, "NEXUS", pos=(30.0, 30.0), is_structure=True, ideal_harvesters=16)
     return supply, [nexus, *miners(12, "PROBE", GATHER_PROBE)]
-
-
-def look(supply: AutoSupply, s: Any) -> None:
-    """One pipeline step: the behavior looks, then the Budget's step ends."""
-    supply.find_triggers(s)
-    supply.budget.end_step(s)
 
 
 def test_held_money_you_spend_is_seen() -> None:

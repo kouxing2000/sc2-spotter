@@ -62,7 +62,7 @@ def test_the_screen_the_voice_and_the_log_say_so() -> None:
 
 
 def test_the_overlay_draws_the_notice() -> None:
-    from test_overlay import FakeClient
+    from fakes_bot import FakeClient
 
     game = fight(started=True)
     game.chat = ["!bug"]

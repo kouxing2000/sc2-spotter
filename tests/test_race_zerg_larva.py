@@ -7,21 +7,15 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from fakes import Game, config, order, unit
+from fakes import SHIPPED as CFG
+from fakes import ZERG, Game, config, hatchery, larva, order, rules, unit
+from fakes import ZERG_BUILDS as BUILDS
+from fakes import ZERG_FACTS as FACTS
+from fakes import ZERG_MSG as MSG
+from fakes import ZERG_POOL as POOL
+from fakes import ZERG_SETTINGS as SETTINGS
+from fakes import zerg_snap as snap
 from sc2.ids.ability_id import AbilityId
-from test_race_zerg_coach import (
-    BUILDS,
-    CFG,
-    FACTS,
-    MSG,
-    POOL,
-    SETTINGS,
-    ZERG,
-    hatchery,
-    larva,
-    rules,
-    snap,
-)
 
 from copilot.coach.build_tracker import load_build
 from copilot.config import deep_merge

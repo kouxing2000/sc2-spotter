@@ -8,8 +8,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import fakes
 import pytest
-from fakes import config, snapshot, unit, write_yaml
+from fakes import PLAN_POINTS as POINTS
+from fakes import config, nexus, snapshot, unit, write_yaml
 
 from copilot.coach.build_tracker import load_build
 from copilot.coach.library import load_library
@@ -22,13 +24,6 @@ CFG = config()
 PLAN = CFG.coach.plan
 MESSAGES = load_messages(race="protoss")
 VALUES = {"STALKER": 175.0, "ZEALOT": 100.0, "ORACLE": 250.0, "MARINE": 50.0, "NEXUS": 400.0}
-POINTS = {
-    "our_main": (20.0, 20.0),
-    "our_natural": (30.0, 30.0),
-    "enemy_natural": (90.0, 90.0),
-    "enemy_mineral_line": (100.0, 98.0),
-    "enemy_main": (100.0, 100.0),
-}
 RAW = [
     {
         "posture": "defend",
@@ -73,13 +68,8 @@ def game_plan(raw: list[dict[str, Any]] | None = None) -> GamePlan:
 
 
 def stalker(tag: int, pos: tuple[float, float]) -> UnitView:
-    return unit(
-        tag, "STALKER", pos=pos, ground_range=6.0, health_max=80.0, shield_max=80.0, shield=80.0
-    )
-
-
-def nexus(tag: int = 1, pos: tuple[float, float] = (20.0, 20.0)) -> UnitView:
-    return unit(tag, "NEXUS", pos=pos, is_structure=True)
+    """fakes.stalker with the default radius and no speed, as these tests had it."""
+    return fakes.stalker(tag, pos, radius=0.375, speed=0.0)
 
 
 def snap_at(t: float, own: list[UnitView], enemies: list[UnitView] = (), **kw: Any) -> Snapshot:  # type: ignore[assignment]

@@ -10,12 +10,25 @@ import math
 from dataclasses import replace
 
 import fakes
-from fakes import Game, config, observed, snapshot, unit
+from fakes import (
+    FIELDS,
+    MAIN,
+    MAIN_FIELDS,
+    NATURAL,
+    NATURAL_FIELDS,
+    Game,
+    config,
+    expand,
+    hall,
+    left,
+    observed,
+    snapshot,
+    unit,
+)
+from fakes import bases_coach as coach
 from sc2.ids.ability_id import AbilityId
 
-from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach
-from copilot.coach.voice import full_text
 from copilot.lease.models import Lease, LeaseRequest
 from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.bases import BaseMinerals, base_fields, minerals_left
@@ -29,41 +42,11 @@ CFG = config()
 TERRAN = get_race("terran")
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 MOVE = AbilityId.MOVE_MOVE.value
-MAIN, NATURAL = 100, 200
-MAIN_FIELDS = {900 + i: (25.0, 26.0 + i) for i in range(8)}
-NATURAL_FIELDS = {950 + i: (65.0, 56.0 + i) for i in range(8)}
-FIELDS = {**MAIN_FIELDS, **NATURAL_FIELDS}
 CC_LOOPS = 1590  # a command center's build time in loops (71 s at faster)
-
-
-def expand(base: str, keys: str, race: str = "terran") -> str:
-    """expand_soon as said: this base (expand_main / expand_other) and the townhall's keys."""
-    words = load_messages(race=race)
-    line = words.reminder("expand_soon").format(base=words.reminder(base))
-    return full_text(line, keys)
 
 
 def lease(tag: int) -> Lease:
     return fakes.lease("idle_worker", tag, priority=20, max_loops=22, restore="keep")
-
-
-def hall(
-    tag: int,
-    pos: tuple[float, float],
-    assigned: int = 0,
-    progress: float = 1.0,
-    name: str = "COMMANDCENTER",
-) -> UnitView:
-    return unit(
-        tag,
-        name,
-        pos=pos,
-        is_structure=True,
-        assigned_harvesters=assigned if progress >= 1.0 else 0,
-        ideal_harvesters=16 if progress >= 1.0 else 0,  # SC2 says 0 until it is finished
-        build_progress=progress,
-        radius=2.75,
-    )
 
 
 def miners(fields: dict[int, tuple[float, float]], first: int, n: int, x: float) -> list[UnitView]:
@@ -77,13 +60,6 @@ def miners(fields: dict[int, tuple[float, float]], first: int, n: int, x: float)
         )
         for i in range(n)
     ]
-
-
-def left(main_each: int, natural_each: int = 1500) -> dict[int, int]:
-    return {
-        **{t: main_each for t in MAIN_FIELDS},
-        **{t: natural_each for t in NATURAL_FIELDS},
-    }
 
 
 def snap(own: list[UnitView], loop: int = 200, contents: dict[int, int] | None = None) -> Snapshot:
@@ -332,14 +308,6 @@ def test_nothing_goes_ahead_without_extra_or_when_off() -> None:
 
 
 # ---------------------------------------------------------------- the expand line
-
-
-def coach(race: str = "terran", **changes: object) -> Coach:
-    played = config({"game": {"race": race}, "coach": {"expand_soon": changes}}).for_race()
-    profile = get_race(race)
-    make = profile.coach or Coach  # the race's own (Zerg's, Protoss's)
-    coach: Coach = make(played.coach, load_messages(race=race), profile, played.race)
-    return coach
 
 
 def said(c: Coach, own: list[UnitView], contents: dict[int, int], t: float) -> list[str]:

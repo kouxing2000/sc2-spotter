@@ -9,32 +9,29 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from test_coach_steps import building, coach_for, snap, write_build
+from fakes import (
+    FORGE,
+    FORGE_FACTS,
+    TOSS,
+    afford_lines,
+    building,
+    coach_for,
+    money,
+    worker,
+    write_build,
+)
+from fakes import afford_said as said
+from fakes import coach_snap as snap
 
 from copilot.coach.facts import GameFacts
-from copilot.coach.rules import Reminder
 from copilot.races.protoss_coach import ProtossCoach
-from copilot.snapshot import Snapshot, UnitView
 
 BAY = "  - { supply: 12, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }\n"
 FACTS = GameFacts(costs={"ENGINEERINGBAY": (125, 0)}, supply={"ENGINEERINGBAY": 0.0})
-LINES = ("build_next", "build_afford", "build_behind")
-
-
-def money(s: Snapshot, minerals: int, vespene: int = 0) -> Snapshot:
-    return replace(s, minerals=minerals, vespene=vespene)
-
-
-def said(coach, s: Snapshot) -> list[Reminder]:  # type: ignore[no-untyped-def]
-    return [r for r in coach.step(s, "auto", "auto") if r.rule in LINES]
 
 
 def hall() -> list:  # type: ignore[type-arg]
     return [building(1, "COMMANDCENTER"), worker(90, "SCV")]
-
-
-def worker(tag: int, name: str) -> UnitView:
-    return UnitView(tag=tag, type_name=name, position=(50.0, 50.0))
 
 
 def run(
@@ -128,11 +125,6 @@ def test_supply_and_the_buildings_it_needs_count_too(tmp_path: Path) -> None:
 # ------------------------------------------------------------ every race (Coach.can_make)
 
 
-def afford_lines(coach, own: list, t: float, minerals: int, **kw) -> list[str]:  # type: ignore[no-untyped-def, type-arg]
-    s = replace(money(snap(own, t), minerals), **kw)
-    return [r.rule for r in coach.step(s, "auto", "auto") if r.rule == "build_afford"]
-
-
 def test_terran_a_building_needs_an_scv(tmp_path: Path) -> None:
     coach = coach_for("terran", write_build(tmp_path, "terran", BAY), facts=FACTS)
     said(coach, money(snap(hall(), 1.0), 50))
@@ -162,11 +154,6 @@ def test_zerg_a_building_needs_a_drone(tmp_path: Path) -> None:
     said(coach, money(snap(ZERG, 1.0), 20))
     assert afford_lines(coach, [building(1, "HATCHERY")], 2.0, 200) == []  # no drone
     assert afford_lines(coach, ZERG, 2.5, 200) == ["build_afford"]
-
-
-TOSS = [building(1, "NEXUS"), worker(90, "PROBE")]
-FORGE = "  - { supply: 12, item: FORGE, say: 锻炉, label: Forge }\n"
-FORGE_FACTS = GameFacts(costs={"FORGE": (150, 0)}, supply={"FORGE": 0.0})
 
 
 def toss(tmp_path: Path, step: str, facts: GameFacts) -> ProtossCoach:
