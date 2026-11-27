@@ -66,9 +66,18 @@ Steven："如果你的测试完成之后，我想让你做一次源代码的 aud
 ### 先不做，或者要先量、先问
 
 - **施法租约的标记统一**：例如神族的施法不再占运营租约的名额。这会改行为，要 Steven 定。第一批、第二批都保持每个施法现在的标记。
-- **折跃门冷却合成一套**（行为 3）：两套数法不一样，合了以后“钱够了”和“再造生产建筑”的时机会变一点。`POWER_FREE` 缺了 PYLONOVERCHARGED，这算 bug。第二批之后由神族会话做，量前后。
+- **折跃门冷却合成一套**（行为 3）：神族会话在第二批前一半做了（4528a89），量了前后，见 `docs/progress.md`。`POWER_FREE` 漏掉 PYLONOVERCHARGED 的 bug 一起修了。还差一个场景：传送门全变成折跃门以后，build 的下一步是追猎者。改了的那两条路现在只有单测在查。
 - **虫族施法用整个造价还是变形的造价**（行为 5）：破坏者约 200 对约 100，会改输血的 `min_value` 和胆汁的排序。要重新调，先不动。
 - **`protoss_build`、`zerg_build` 改用模拟玩家的手**（测试 6）：风险高，门槛是照现在的玩家调的，先不动。
 - **竞技场里的几项合成一局**（测试 8）：精简套件能省 2–3 分钟，但出错时更难看出是哪一项。等试验框架统一以后再说。
-- **模拟玩家拆出计数部分**（测试 9）：中等，第二批以后。
+- **模拟玩家拆出计数部分**（测试 9）：开局窗口会话在第二批前一半做了（6eefe28，`scenarios/sim_tally.py`）。
 - **`config.py` 拆成包**：可选。
+
+第二批前一半做的时候又找到的（2026-11-27，主会话记）：
+- **共用的运营、教练场景还是自己跑游戏、自己写 `scenario.json`**：afford、cancel_refunds、coach、coach_steps、drain、expand、gas、gas_plan、group、hints、mineout、mineout_moves、money、opening_supply、plan、scout、xelnaga，一共 17 个。第二批后一半只搬种族自己的（虫族 4 个、神族 1 个）；这 17 个以后改用 `trials.run_scenario()`，每个都要前后各跑一局。
+- **会改行为、所以没合的**：
+  - `workers()` 认别名：虫族的别名里有 DRONEBURROWED，加了以后钻地的工蜂也算工人；
+  - `plan.py` 的基地集合少了会飞的基地，和 `teams.TOWNHALLS` 合了会改计划。
+- **auto_chrono 自己建一个 `WarpTracker`**：和神族教练的那个用同一张表，但不是同一个实例。要共用就得经过 `Services` 接线。
+- **同一个意思两个名字**：`notice_cooldown_s`（auto_join、unseen_fire）和 `remind_cooldown_s`（运营行为）。它们在不同的配置类里，先不改。虫族的 `hit_s`、`range` 在第二批后一半改成 `hit_window_s`、`cast_range`。
+- **pytest 全量的时间**：合并时 173 秒，机器上没有游戏，已经贴着 Steven 的 3 分钟线。开局窗口会话在第二批后一半先压下来。`CLAUDE.md` 里写的“现在约 25 秒”已经过时了，那是 Steven 的文件，等他改。
