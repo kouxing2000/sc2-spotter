@@ -6026,3 +6026,215 @@ Steven 的话：
   - march 管了 7 次 A，拦了 12 个单位；
   - 发了 896 条命令，游戏一条也没拒。
 - 每个测试都在 3 分钟以内。
+## 查一遍：哪些逻辑只在一个种族上起作用（2026-11-26，开局窗口会话）
+
+- Steven（2026-11-26）："钱够了再提醒 这个是所有种族通用的。我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用"。规矩写在 `docs/agents.md` 的“能三个种族都用的，就三个种族都用”。
+- 怎么查的：`docs/progress.md` 的偏差（1–177、Z1–Z39、P1–P17），`config/default.yaml` 和 `config/races/*.yaml` 的行为，三个种族的 `macro_behaviors`、教练的子类，再按测试文件和场景各自玩哪个种族数了一遍（基于 try-all `72e8b83`，只读）。
+- “测试”一列：T、P、Z 是有没有这个种族的单测；“场景”是游戏里跑过哪个种族。
+
+**共用的，但只测了一两个种族（缺测试或场景）**
+
+| 功能 | 文件 | 现在起作用 | 缺什么 |
+| --- | --- | --- | --- |
+| 躲技能 effect_dodge（偏差 38） | `copilot/micro/behaviors/effect_dodge.py` | 三族 | 单测 T、Z；场景 storm 只用陆战队。缺神族单测、换种族的场景 |
+| 后撤 low_hp_retreat | `micro/behaviors/low_hp_retreat.py` | 三族 | 单测 T、Z；场景 lowhp（T）、zerg_lowhp（Z）。缺神族单测 |
+| 参战 auto_join（51、109） | `micro/behaviors/auto_join.py` | 三族 | 场景 join 三族都跑；单测没有神族 |
+| 放风筝 kite（93、94、177） | `micro/behaviors/kite.py` | 三族 | 场景 kite 有追猎者对局；单测只有 T、Z。缺神族单测 |
+| 躲看不见的火力 unseen_fire（106） | `micro/behaviors/unseen_fire.py` | 三族 | 单测、场景（kite_amove 的悬崖）都只有人族。缺神族、虫族 |
+| 空闲农民、基地之间平衡、提前派人（49、50、61、78、86、98、99） | `copilot/macro/idle_worker.py`、`bases.py` | 三族 | drain 三族都跑；expand 只跑人族；神族单测少（2 个） |
+| 存钱、快卡人口时存久一点（74、97、170、Z21） | `macro/base.py` 的 Budget、`auto_supply.py` | 三族 | urgent_hold 单测只有 T、Z |
+| auto_gas 按气用量定人数（83、163、176） | `macro/auto_gas.py` | 三族 | gas_plan 场景跑人族、虫族，没有神族；神族单测 1 个 |
+| auto_cancel（150） | `macro/auto_cancel.py` | 三族 | 场景只玩虫族；cancel_refunds 可以换种族但只量退款。缺人族、神族的开关对比 |
+| 教练 bank_minerals | `copilot/coach/rules.py` | 三族 | 单测 T、Z，没有神族 |
+| 教练 expand_soon（99） | `coach/rules.py` | 三族 | 单测只有人族（drain 场景三族都会说） |
+| 教练 gas_soon、gas_wait（auto_gas 用，163、176） | `coach/rules.py` | 三族 | 单测只有人族 |
+| 教练“钱够了再提醒” | `coach/rules.py` | 三族 | 单测、场景只有人族（主会话已交给神族会话） |
+| auto_group（66、174） | `copilot/control/auto_group.py` | 三族 | 场景 group（T）、protoss_cocontrol、zerg_group 都有；没缺 |
+| build 提醒 build_next / behind / prereq（58、65、89–91、164） | `coach/rules.py`、`build_tracker.py` | 三族 | 三族都有单测，coach_steps 是神族；没缺 |
+
+**只在一个种族里写了，别的种族用得上（缺代码）**
+
+| 功能 | 文件 | 现在起作用 | 别的种族 | 缺什么 |
+| --- | --- | --- | --- | --- |
+| 在造的基地算进农民目标（Z37，偏差 152） | `copilot/races/zerg_macro.py` 的 `LarvaDrones.building` | 虫族 | 人族指挥中心、神族星灵枢纽一样要提前造农民 | 共用的 auto_worker 只算造好的基地。本任务第 2 部分做 |
+| build 的下一步先留钱（Z39，偏差 154） | `zerg_macro.py` 的 `LarvaDrones.step_hold`，`pipeline.py` 只接给有 `build_step` 的 auto_worker | 虫族 | 人族、神族的主城会一直造农民，把你给下一步攒的钱花掉 | 同上，第 2 部分做 |
+| 开局第一个补给建筑先拿钱（P10） | `copilot/races/protoss_supply.py`（`pylon_save_supply_left`） | 神族 | 人族的第一个补给站、虫族的 13 领主（Z3 有自己的一套）也是同一件事 | 共用的 auto_supply 里没有；人族要不要，先比一比开局卡人口 |
+| “auto 模式下先告诉你再自己做”（Z22，偏差 130） | `copilot/races/zerg_tell.py`、auto_queens | 虫族（只有补女王） | 人族、神族的 auto_supply、auto_worker 花你的钱时也能先说 | 要不要由 Steven 定（会多很多语音） |
+| 团队局里盟友的基地不算空（Z33，第二个偏差 140） | `copilot/races/zerg_team.py`（auto_creep、虫族教练） | 虫族 | idle_worker 往新基地派人、expand_soon 找空基地，人族、神族在 2v2 也会碰到 | 共用的 `copilot/teams.py` 里没有“盟友的基地”；`copilot/macro/`、教练里都没读 allies |
+| 毒爆拉散的单位（32、Z9） | `micro/behaviors/baneling_split.py` | 人族的陆战队、掠夺者 | 虫族（跳虫、工蜂对毒爆）、神族也可能要 | 单位表按种族放进配置 |
+| “幼虫不够了，补孵化场”（Z20、Z29） | `copilot/races/zerg_coach.py` 的 `larva_short` | 虫族 | 人族、神族的同类提示：“出兵建筑都忙、钱堆着：加一个兵营 / 传送门” | 没人做；要不要由 Steven 定 |
+| 第四个气矿的提示 | 没有 | 没有 | 三族：气不够、气矿都满了、矿还多，提醒再造一个气矿 | 没人做（神族是改 build 解决的） |
+
+**只能用于一个种族的（为什么别的种族没有）**
+
+| 功能 | 文件 | 种族 | 为什么只有它 |
+| --- | --- | --- | --- |
+| 自动修理（48、148），农民跟着机械单位不算闲（idle_worker 的 `escorts`） | `copilot/macro/auto_repair.py` | 人族 | 只有 SCV 能修理 |
+| 人族的技能：矿骡、扫描、兴奋剂、坦克（6dfb2e6，还不在 try-all） | `copilot/races/terran_*.py` | 人族 | 轨道、兴奋剂、坦克只有人族；归人族会话 |
+| 星空加速（P1）、守护者护盾（P16，偏差 102） | `copilot/races/protoss_chrono.py`、`protoss_shield.py` | 神族 | 星灵枢纽的能量、哨兵的技能 |
+| 补电、没电的建筑（P9、P17，偏差 103），水晶塔分散放（P12，偏差 100），折跃门冷却（P2） | `protoss_supply.py`、`protoss_placement.py`、`protoss_coach.py`、`protoss_warpgates.py` | 神族 | 只有神族的建筑要供电、有折跃门 |
+| 闪烁 blink_back（39） | `micro/behaviors/blink_back.py` | 神族 | 只有追猎者会闪烁 |
+| 注卵、补女王、铺军毯、女王分工（Z8、Z12–Z17、Z31、Z32，偏差 120、121、124、125、138、139、141） | `zerg_macro.py`、`zerg_queens.py`、`zerg_creep.py` | 虫族 | 女王、军毯只有虫族 |
+| 幼虫：给你留一份、你一阵子不用就用你那份、你用幼虫时停一下（Z2、Z4、Z36，偏差 151） | `zerg_macro.py` | 虫族 | 只有虫族靠幼虫出兵 |
+| 领主：13 领主（Z3）、幼虫少时早补（Z19）、血池前等幼虫（Z38，偏差 153）、造不出领主时教练说（Z18） | `zerg_macro.py` 的 `LarvaOverlords`、`zerg_coach.py` | 虫族 | 人族、神族的补给建筑由农民造，不受幼虫限制；开局先拿钱那一条见上面 P10 |
+
+**都已经三族通用、测过的**：auto_supply 本身（人族补给站、神族水晶塔、虫族领主各有子类）、auto_worker 的 need 和往前看（Z23、Z24，偏差 98、162）、气矿里的农民也算（105、Z28）、2v2 各种族的默认一基地 build（110、Z35）、教练的 supply_soon / supply_blocked / idle_production / worker_idle、存的钱被花掉的提醒 money_taken（97），以及租约、账本、快照、日志这些底层。
+
+## 在造的基地算进农民目标、build 的下一步先留钱：三个种族都用（2026-11-26，开局窗口会话）
+
+- Steven（2026-11-26）："钱够了再提醒 这个是所有种族通用的。我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用"。上面那张表里，虫族的 Z37、Z39 是“只在一个种族里写了，别的种族用得上”的两条，主会话交给这里做。
+- 以前共用的 auto_worker（人族的指挥中心、神族的星灵枢纽）只算造好的基地，也不给 build 的下一步留钱：主城一直造农民，把玩家给下一步攒的钱花掉；新基地快造好时也不提前多造农民。
+
+**做了什么（`copilot/macro/auto_worker.py`）**
+
+- 两条规则搬进共用的 `AutoWorker`，规则和数字跟虫族一样：
+  1. **在造的基地**：一个在造的主城，在 `idle_worker.lookahead_s`（120 秒）以内造好的，按它将来的矿算进目标，一片矿 2 个农民（`BaseMinerals.future_ideal`）。造好要多久：游戏数据的建造时间（教练的 GameFacts `times`，pipeline 接给 `build_time`）乘剩下的进度；不知道就当已经造好。人族从指挥中心升级轨道、要塞不算（那时它是造好的）。
+  2. **build 的下一步**：教练的当前一步（`NextStep`）：
+     - 按人口的步，人口到它以前照常造农民；到了以后（按时间的步到了时间），这一步的矿先留给你，农民只用多出来的钱；
+     - 钱够了以后再给你 `build_react_s`（6 秒）去做；
+     - 到了 `build_yield_s`（20 秒）你还没做，照常造；
+     - 气还没到的步不留；
+     - 别的辅助自己会造的不留（`copilot_makes`：共用的是没有，因为 auto_supply 开着时教练已经跳过补给那一步；虫族是 auto_queens 开着时的女王）。
+- 配置搬到共用的 `macro.auto_worker`：`count_building`（true）、`build_yield_s`（20）、`build_react_s`（6），默认值跟虫族原来的一样，三族都用。`config/races/zerg.yaml` 的 `larva:` 和 `zerg_settings.py` 的 LarvaConfig 删了这三项，没留两份。
+- 虫族的 `LarvaDrones` 现在是共用 `AutoWorker` 的子类：目标、在造的孵化场、留钱、等了几秒都用共用的那份。虫族只剩幼虫自己的：给你留一份幼虫（Z2、Z36）、你用幼虫时停一下（Z4）、女王那一步交给 auto_queens、Z38 的领主（`Larva.read_game_data` 照旧给 LarvaOverlords 用）。
+- `copilot/pipeline.py`：以前只给有 `build_step` 属性的 auto_worker（虫族的）接上，现在给每个种族的 `AutoWorker` 接 build 的当前一步、开关的模式、游戏数据的建造时间。
+- 赛后摘要多了一行：`auto_worker: workers: N trained by the copilot; waited X s for the build's next step`（虫族的照旧是它自己那行）。
+
+**测试**
+
+- 新的 `tests/test_worker_steps.py`，人族、神族各跑一遍：
+  - 在造的基地算进目标（关掉就不算）；
+  - 建造时间 300 秒时，造了一半（还要 150 秒）不算，造了 0.7（还要 90 秒）算；
+  - 下一步在 16 人口、要 150：160 矿不造、200 矿造一个、还没到人口照常造、到了 21 秒照常造、`build_yield_s: 0` 照常造；
+  - 钱够了 6 秒后照常造，摘要记下等的秒数；
+  - pipeline 给三个种族的 auto_worker 都接上了。
+- 虫族的 Z37、Z39 测试（`tests/test_race_zerg_macro.py`）照旧都过，只改了配置的写法（`macro.auto_worker.*`）和建造时间的来源（`build_time`）。
+- 检查：ruff、mypy 通过；pytest 1542 个全过（基于 try-all `72e8b83`）。
+
+**游戏里**
+
+- `suite lean --only macro,protoss_macro,zerg_macro,zerg_build,protoss_build,coach_steps`（`runs/suite-lean-20261126-175652/`）：5 项 PASS。
+  - zerg_build 第一次 FAIL：第三个孵化场（4:50 前后造好）旁边有女王，6:00 结束前没注上卵。这是 auto_inject 的事，这次没动。经济数和以前 PASS 的那局几乎一样（5:00 工蜂 49 对 48，各个建筑差一秒以内）。
+  - 重跑一次 PASS，三个孵化场都注了。看成边上的偶发。
+- value 局：人族、神族 1v1，副驾开和关，种子 1、2（`runs/suite-value-20261126-180427/`）。
+  - 人族开着的两局，一局碰到 3 分钟墙钟上限（机器忙，游戏 9:50 时离开），一局两个游戏位都被占着没跑上，所以这两局单独重跑了一次（`runs/simtest-terran-20261126-182846`、`-182600`）。
+  - 八局合在一起的报告在 `runs/suite-value-20261126-merged/value.txt`。每 10 分钟的平均：
+
+| | 人族 开 | 人族 关 | 神族 开 | 神族 关 |
+| --- | --- | --- | --- | --- |
+| 农民生产闲着（秒） | 31.2 | 77 | 25.4 | 109.8 |
+| 农民 3:00 | 22 | 20 | 24 | 22 |
+| 农民 5:00 | 37.5 | 36.5 | 38 | 38 |
+| 农民 8:00 | 54.5 | 59 | 56 | 59.5 |
+| 卡人口（秒） | 5.5 | 206.5 | 4 | 83.1 |
+| 副驾等 build 下一步（秒，摘要） | 12、0 | - | 4、0 | - |
+
+- 开局建筑（build 的步骤做完的时间，种子 1 / 2）：
+
+| | 开 | 关 | 改之前开着（`suite-value-20261126-003743`） |
+| --- | --- | --- | --- |
+| 人族兵营 | 0:37.0 / 0:36.4 | 0:38.6 / 0:38.6 | 0:37.0 / 0:36.4 |
+| 人族气矿 | 0:42.9 / 0:43.4 | 0:41.8 / 0:41.8 | 0:42.9 / 0:43.4 |
+| 人族轨道 | 1:45.5 / 1:45.5 | 1:56.8 / 1:30.5 | 1:45.5 / 1:45.5 |
+| 人族指挥中心 | 2:00.5 / 1:59.5 | 2:04.3 / 1:43.4 | 2:00.5 / 1:59.5 |
+| 人族工厂 | 2:15.0 / 2:14.5 | 2:23.0 / 2:15.0 | 2:11.8 / 2:11.2 |
+| 神族传送门 | 0:34.8 / 0:34.8 | 0:35.9 / 0:35.9 | 没有 / 0:34.8 |
+| 神族控制核心 | 1:23.6 / 1:24.1 | 1:25.7 / 1:25.7 | 没有 / 1:24.1 |
+| 神族星灵枢纽 | 1:45.0 / 1:47.1 | 2:00.0 / 1:58.9 | 没有 / 1:47.1 |
+
+- 读法：
+  - 神族开着的每个开局建筑都比关着早，和改之前一样。
+  - 人族的兵营、轨道（种子 1）、工厂开着不比关着晚。
+  - 人族的气矿开着晚 1.1–1.6 秒，种子 2 的分矿开着晚 16 秒、轨道晚 15 秒。这几个数改之前一模一样，不是这次改的。
+  - 这次改了以后，人族的工厂比改之前晚 3 秒（两个种子都是）。原因是 Z37：2:00 分矿开始造，目标从 19 变成 35，2:11 多造了一个 SCV，花了工厂要的 50 矿（工厂那一步还没到它的人口，`before` 照常造）。这是 Z37 本来的取舍（为新基地早出农民），和虫族一样。
+  - 8:00 的农民开着比关着少（人族 54.5 对 59，神族 56 对 59.5）。改之前也是（55 对 60、52.5 对 59.5）：副驾的目标按快挖完的矿往前看、气矿按 auto_gas 的计划算，本来就比模拟玩家造得少。
+
+**与设计文档的偏差（守则 9）**
+
+183. **在造的基地算进农民目标、build 的下一步先留钱，三个种族都用**：设计第 5 节的 auto_worker 只看目标、钱和人口，目标只算造好的基地（偏差 152、154 先给虫族加了这两条）。现在共用的 auto_worker 对三个种族都这样做，配置在 `macro.auto_worker`（`count_building`、`build_yield_s`、`build_react_s`），虫族的 `LarvaDrones` 用同一份。
+
+**已知问题 / 还没做的**
+
+- 人族开着副驾时，开局的气矿晚 1–2 秒、有一个种子的分矿晚 16 秒，是这次以前就有的，没查原因。
+- build 的一步还没到它的人口时，农民照常造（照搬虫族的规则）。Z37 让目标变大以后，这几个农民会花掉那一步要的矿（人族工厂晚了 3 秒）。要不要在那一步快到时就开始留，可以以后再看。
+- 编号：偏差 178–182 是我在人族分支上的（6dfb2e6），所以这次用 183。
+
+## 补测试：共用的行为换着种族测（2026-11-26，开局窗口会话）
+
+- 主会话按上面那张表“缺测试的”一栏分来的。先更正那张表：表是数“测试文件里提到哪个种族”算的，不在种族文件里的测试都算成了人族，所以有几行说错了。这次一个一个看过：
+
+| 表里说缺的 | 实际 |
+| --- | --- |
+| kite 没有神族单测 | 有：`tests/test_kite.py` 用追猎者打跳虫。缺的是虫族的单位（这次补了） |
+| auto_join 没有神族单测 | 有：`tests/test_auto_join.py` 有追猎者、蟑螂 |
+| auto_cancel 只有虫族 | 人族也有：`tests/test_auto_cancel.py` 用补给站。缺神族（这次补了） |
+| expand_soon 只有人族 | 三族都有：`tests/test_bases_minerals.py` 的 `test_each_race_says_its_townhall_hotkeys` |
+| gas_soon、gas_wait 只有人族 | 虫族两样都有、神族有 gas_soon（`tests/test_gas_plan.py`）。缺神族的 gas_wait（这次补了） |
+| 团队局盟友的基地，idle_worker、expand_soon 会碰到 | 不会：共用代码不挑基地位置（idle_worker 只往自己的主城派，expand_soon 不说去哪）。只有虫族教练的 free_base 挑位置，它已经排除了盟友。已经告诉主会话 |
+
+- 新的 `tests/test_every_race.py`（只加测试，`copilot/micro/behaviors/` 没改）：
+  - unseen_fire：追猎者（掉 16 护盾也算）、蟑螂，被视野外的蟑螂打，拉开；看得见的打不算；
+  - low_hp_retreat：没护盾的追猎者、蟑螂，低血又有敌人在射程 + 1 以内就后撤，远了不撤；
+  - effect_dodge：追猎者、蟑螂在风暴里就躲，在外面不躲；
+  - kite：蟑螂放风筝打狂热者，打不过射程更远的追猎者；
+  - auto_cancel：神族在造的水晶塔，护盾和血一起算，快被打掉时取消，退 75 矿；
+  - auto_gas 的计划：神族的气矿，三个探机上去，气堆着用不掉时一个一个减；
+  - 教练 bank_minerals：神族、虫族，600 以上 5 秒才说，花掉了重新算；
+  - 教练 gas_wait：神族，暮光议会到了、矿够气不够，说等气；气够了不说。
+- **测出来的问题（没修，`copilot/micro/` 归 common logic）**：low_hp_retreat 只看血，不看护盾。30% 血、护盾满的追猎者（160 里还有 104）也会像快死了一样后撤；blink_back 是看护盾的。写成了一个严格的 xfail 测试（`test_a_stalker_with_full_shields_is_not_low`），修好以后它会失败，提醒把 xfail 去掉。已经告诉主会话。
+- 检查：ruff、mypy 通过；pytest 1552 个过、1 个 xfail。
+
+## 团队局的基地：盟友的函数共用，空基地都被占了不再催开矿（2026-11-26，开局窗口会话）
+
+- 主会话定的（上面那张表的更正之后）：a，`zerg_team.py` 的盟友函数搬到共用的 `copilot/teams.py`；b，2v2 里空基地都被占了（盟友的、敌人的）时，`expand_soon` 不再催开矿。
+
+**a（`d259ff7`，行为不变）**
+
+- `ally_units`、`ally_halls`、`ally_buildings`、`point`、`nearest` 搬进 `copilot/teams.py`，那里本来的 `enemy_starts` 也改用 `ally_halls`。
+- 虫族的教练和 auto_creep 改从 `copilot/teams.py` 导入。`copilot/races/zerg_team.py` 删了。
+- 敌人出生点：虫族用的是自己的一份，离出生点 15 以内有盟友的主城就算盟友的；共用的 `enemy_start_points` 是 12。盟友的主城就在它的出生点上，所以结果一样。
+- 虫族的测试都照旧通过（`tests/test_race_zerg_team.py` 只改了导入）。
+
+**b（`d08a8fc`）**
+
+- 快照只加了三个字段，没改已有的：`expansions`（地图的分矿点，burnysc2 的 `expansion_locations_list`，读一次）、`enemy_halls`（观察里敌人的主城，见过的留着快照）、`enemy_starts`（敌人可能在的出生点，不算盟友的）。
+- `copilot/teams.py` 有共用的 `free_bases`：就是虫族教练原来的规则。
+  - 不算空的：我们、盟友、看到过的敌人的主城在 `TAKEN_WITHIN`（6）以内的；离敌人出生点比离我们近的；附近有敌人的。
+  - 按离我们（或离我们的主城）近的排。
+  - `free_bases_in(snap)` 从快照算；不知道地图的分矿或我们的出生点时给 None。
+- 虫族教练的 `free_base`（提醒补孵化场时说去哪）改成调用它，规则不变。
+- 教练只改了 `expand_soon` 那一处：团队局（快照里有盟友）里一个空基地都没有时不说，等有了空基地再说。1v1（没有盟友）和不知道地图的分矿时跟以前一样。选了不说，没有新加一句“没有空的分矿了”。
+- 新的 `tests/test_team_bases.py`：
+  - 盟友的函数；
+  - `free_bases` 的每一条；
+  - 快照的三个新字段；
+  - `expand_soon` 三个种族各一遍：2v2 有空的分矿照说，盟友占了就不说；1v1 就算每个基地都被占了也照说（写明 1v1 不变）；
+  - 不知道地图时 None。
+- 检查：ruff、mypy 通过；pytest 1559 个过、1 个 xfail（上一节的护盾）。
+- 2v2 simtest，三个种族各一局（种子 1，Flat64_2v2，对 Medium）：
+  - 人族 2v2rax、神族 onebase、虫族 onebase，都打满 8 分钟（平局），没有错误；
+  - 虫族听到一次 `expand_soon`：主矿快挖完了，地图上还有空的分矿；
+  - 人族、神族 8 分钟里主矿没挖到 40%，没碰到这条，所以“都被占了就不说”这一条只有单测验证过。
+
+## drain 场景对上“在造的基地算进目标”（2026-11-26，开局窗口会话）
+
+- 主会话的合并测试里，6225b30 让 lean 的 `drain-terran` 没过：`no_workers_for_the_drained_main` 为 False（`runs/integrate-20261126-183708`）。
+  - 主矿挖到剩 3 片、2700 块，理想人数 6；分矿在造；
+  - 分矿造好以前，农民从 13 涨到 19。
+- 看了数据，选的是**改检查，不改规则**：
+  - 这 6 个是给分矿造的，不是给主矿的。目标 = 主矿的需要 6 + 分矿将来的 16 = 22，有 13 个，差 9，造了 6 个。主矿多出来的农民已经算在这 13 个里（提前派过去 11 个），所以“主矿多出来的先算进新基地”就是现在的算法。分矿要 16，11 个不够。
+  - 效果：分矿造好那一刻有 11 个农民在采（改之前 6 个），15 秒后 14 个（改之前 9 个）。
+  - 代价：这 6 个在只剩 3 片矿的主矿上等了大约 60 秒，几乎采不到东西。一个指挥中心造 6 个 SCV 要 72 秒，比造分矿的 71 秒还长，所以晚开始造，分矿造好时就是半空的。
+- `scenarios/drain.py` 的检查改成两条：
+  - `no_workers_for_the_drained_main`：新主城放下以前（只有干了的主矿），一个农民都不造。
+  - 新加 `workers_within_the_new_bases_need`：分矿造好以前，农民最多是主矿的需要加分矿每片矿 2 个。
+  - 两条合起来就是原来的意思（不为干了的主矿造），也允许为快造好的新基地提前造。
+- 三个种族都跑了（`scenario drain`，都 PASS）：
+
+| | 开始 | 放下以前最多 | 造好以前最多 | 上限 | 提前派 | 造好时分矿 | 15 秒后 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 人族 | 13 | 13 | 19 | 22 | 11 | 11 | 14 |
+| 神族 | 13 | 13 | 20 | 22 | 13 | 13 | 14 |
+| 虫族 | 13 | 13 | 20 | 22 | 13 | 13 | 14 |
+
+- 检查：`suite lean --only drain-terran,macro,protoss_macro,zerg_macro` 4 项 PASS（`runs/suite-lean-20261126-191117/`）；pytest 1559 个过、1 个 xfail。

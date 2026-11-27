@@ -65,6 +65,7 @@ from copilot.macro.bases import base_fields, minerals_left
 from copilot.micro.strength import Strength
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView
+from copilot.teams import free_bases_in
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
@@ -866,6 +867,11 @@ class Coach:
             if expanding:
                 self._low_done.add(hall.tag)  # already on it: nothing to say for this one
                 continue
+            if snap.allies and free_bases_in(snap) == []:
+                # a team game with every base taken (yours, the allies', the enemies' seen, or
+                # nearer an enemy start): nowhere to expand, so no nagging; said once one is
+                # free. 1v1 (no allies): as before (2026-11-26)
+                return None
             self._low_now = (hall.tag, left)
             main = self._base_number[hall.tag] == 1
             base = self.messages.reminder("expand_main" if main else "expand_other")

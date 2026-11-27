@@ -64,7 +64,6 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Callable
 from typing import Any
 
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
@@ -75,7 +74,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import AutoSupplyConfig, AutoWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
-from copilot.macro.base import MacroBase, NextStep
+from copilot.macro.auto_worker import AutoWorker
+from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_settings import AutoInjectConfig, EarlyOverlordsConfig, LarvaConfig
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
@@ -425,16 +425,20 @@ class LarvaOverlords(AutoSupply):
         }
 
 
-class LarvaDrones(MacroBase):
-    """auto_worker for Zerg: drones from larva, keeping a share of the larva for you."""
+class LarvaDrones(AutoWorker):
+    """auto_worker for Zerg: drones from larva, keeping a share of the larva for you. The
+    target (a hatchery being built counts, Z37) and the build's next step keeping its
+    minerals (Z39) are the shared auto_worker's (deviation 183); here only what larva needs:
+    your share (Z2, Z36), the pause after your morph (Z4), the queen step left to
+    auto_queens."""
 
     id = "auto_worker"
+    structures = False  # it leases larva, not townhalls
 
     def __init__(
         self, cfg: AutoWorkerConfig, race: RaceProfile, larva_cfg: LarvaConfig, larva: Larva
     ) -> None:
         super().__init__(cfg, race)
-        self.worker_cfg = cfg
         self.larva_cfg = larva_cfg
         self.larva = larva
         self.unit_types = frozenset({LARVA})  # it leases larva
@@ -446,13 +450,6 @@ class LarvaDrones(MacroBase):
         self._released: set[int] = set()  # larva leased with your share (Z36)
         self.morphed = 0  # drones the copilot morphed (the summary)
         self.morphed_released = 0  # ...of them with your share
-        # the build's current step (copilot.pipeline `_build_step`; Z36, Z39)
-        self.build_step: Callable[[], NextStep | None] | None = None
-        self.assist_mode: Callable[[str], str] | None = None  # the switches' (the pipeline)
-        self.react_loops = seconds_to_loops(larva_cfg.build_react_s)
-        self._affordable: dict[tuple[str, int | None, float | None], int] = {}  # step -> loop
-        self.yielded_s = 0.0  # a drone waited for the build's step this long (the summary)
-        self._yield_at: int | None = None
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         """You morphed larva (rule 4 in spirit, Z4): leave the larva to you for a moment, and
@@ -462,44 +459,11 @@ class LarvaDrones(MacroBase):
             self.paused_until = max(self.paused_until, loop + self.pause_loops)
             self._human_larva_at = max(self._human_larva_at, loop)
 
-    def step_hold(self, snap: Snapshot) -> tuple[int, int] | None:
-        """Z39: (drones before the build's current step is due, its minerals) while that
-        step keeps its money: a step by supply is due once the supply gets there (the drones
-        before it are free), a step by time at its time; for larva.build_yield_s after it is
-        due (you may not follow the build), and only once its gas is there (before that you
-        cannot start it: the drones would only wait); once its minerals are there, for
-        larva.build_react_s more (you start it, or the drones go on). None without a build
-        step, with a free step, or build_yield_s 0."""
-        yield_s = self.larva_cfg.build_yield_s
-        step = self.next_step() if yield_s > 0 else None
-        if step is None or step.minerals <= 0 or step.due_for_s > yield_s:
-            return None
-        if step.vespene > snap.vespene or self.copilot_makes(step.item):
-            return None
-        if snap.minerals >= step.minerals:  # its money is there: build_react_s to start it
-            since = self._affordable.setdefault((step.item, step.supply, step.time_s), snap.loop)
-            if snap.loop - since > self.react_loops:
-                return None
-        if step.supply is not None:
-            return max(0, math.floor(step.supply - snap.supply_used + 1e-9)), step.minerals
-        if snap.time < (step.time_s or 0.0):
-            return None
-        return 0, step.minerals
-
     def copilot_makes(self, item: str) -> bool:
         """A step another assist makes itself: a queen while auto_queens is on auto (it holds
         its own 175 in the Budget; keeping them again here held the same queen twice)."""
         mode = self.assist_mode
         return item in QUEENS and mode is not None and mode("auto_queens") == "auto"
-
-    def next_step(self) -> NextStep | None:
-        return self.build_step() if self.build_step is not None else None
-
-    def _note_yield(self, snap: Snapshot, held_back: bool) -> None:
-        """The summary's seconds a drone waited for the build's step."""
-        if held_back and self._yield_at is not None:
-            self.yielded_s += (snap.loop - self._yield_at) / LOOPS_PER_S
-        self._yield_at = snap.loop if held_back else None
 
     def worker_count(self, snap: Snapshot) -> int:
         """The drones there (inside extractors too, Z28) and on the way: what find_triggers
@@ -518,47 +482,6 @@ class LarvaDrones(MacroBase):
             return False
         step = self.next_step()
         return step is None or step.item not in LARVA_UNITS
-
-    def target(self, snap: Snapshot) -> int:
-        """The finished townhalls' and extractors' ideal_harvesters (0 once mined out), a base
-        running dry counted at its need `idle_worker.lookahead_s` (120 s) from now: without the
-        fields two drones would empty by then, one drone per idle_worker.minerals_per_worker
-        (250) minerals left then (copilot/macro/bases.py `need_ahead`, deviations 98 and 162;
-        Steven, 2026-11-24: "不用补过多的农民", "主矿的农民可以少一点, 毕竟快要挖光了"; Z23, Z24).
-        Only the target looks ahead: the drones on a dying field stay until it is done
-        (idle_worker moves them by the need now). per_base / per_gas only when the game gives
-        none of that: SC2's ideal is 0 everywhere and no mineral field is known (tests), as
-        the shared auto_worker; a mined-out base (need 0, SC2 16 or 0) gets no drones. An
-        extractor counts what the shared auto_gas plans for it (`gas_count`: fewer while gas
-        piles up, deviation 163; Steven, 2026-11-24: "如果发现气满了用不了了, 就少拖"; Z25), SC2's
-        ideal while auto_gas is not acting. A hatchery being built counts too once it is done
-        within the same look-ahead (larva.count_building, Z37): 2 drones a mineral field it
-        will have (`future_ideal`, as idle_worker sends drones to it), so the drones are made
-        while it builds and mine at home until it is done; else they stopped at the main's
-        ideal with the money piling up. At most max_workers."""
-        c, race = self.worker_cfg, self.race
-        halls = finished(snap, race.townhalls)
-        gases = finished(snap, race.gas_buildings)
-        if sum(u.ideal_harvesters for u in (*halls, *gases)) <= 0 and not snap.mineral_fields:
-            return min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
-        need = sum(self.bases.need_ahead(snap, h) for h in halls)  # what dying fields won't free
-        need += sum(self.bases.future_ideal(snap, h) for h in self.building(snap))
-        return min(c.max_workers, need + sum(self.gas_count(g, snap) for g in gases))
-
-    def building(self, snap: Snapshot) -> list[UnitView]:
-        """Hatcheries being built that are done within idle_worker.lookahead_s (Z37)."""
-        ahead = self.bases.lookahead_s
-        if not self.larva_cfg.count_building or ahead <= 0:
-            return []
-        return [
-            u
-            for u in snap.own.values()
-            if u.type_name in self.race.townhalls
-            and u.is_structure
-            and u.build_progress < 1.0
-            and snap.alive(u.tag)
-            and self.larva.remaining_s(u) <= ahead
-        ]
 
     async def bot_query(self, bot: Any) -> None:
         """A hatchery's build time from the game data (Larva.read_game_data, once)."""
@@ -587,14 +510,7 @@ class LarvaDrones(MacroBase):
         quiet = self.cfg.min_human_quiet_loops
         free = self.larva.free(snap, self.race.townhalls, quiet, room_first=True)
         limit = min(missing, affordable, int(supply), len(free))
-        held = self.step_hold(snap)
-        if held is not None:  # the build's next step is yours: its minerals stay (Z39)
-            before, keep = held
-            yours = min(limit, before + max(0, left - before * cost - keep) // cost)
-            self._note_yield(snap, yours < limit)
-            limit = yours
-        else:
-            self._note_yield(snap, False)
+        limit = self.hold_limit(snap, limit, left, cost)  # the build's step keeps its (Z39)
         # Z2: drone eggs (with this one) <= share x (larva + eggs): the rest is yours
         pool = len(self.larva.all(snap)) + own_count(snap, EGG)
         allowed = self.share(snap) * pool

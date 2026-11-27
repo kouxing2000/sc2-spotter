@@ -7,7 +7,7 @@ auto_supply, auto_worker and idle_worker on auto, the coach into a fake voice:
         has well under expand_soon.low_share of what it had; 5000 minerals
         -> the coach says "主矿快挖完了, 该开分矿了" once, "Expand: main ..." on screen
         -> SC2's ideal for the main drops to 2 a field left; auto_worker trains no worker for
-           it (more workers than it can use) until the new base is done
+           it (more workers than it can use): none until the new townhall is placed
   2 s   the synthetic human (as Steven would) sends the worker nearest the natural to build
         the race's townhall there (a command center, a nexus, a hatchery: about 71 s)
         -> pre-transfer: the main's extra workers (more than its need) walk to the natural's
@@ -15,6 +15,9 @@ auto_supply, auto_worker and idle_worker on auto, the coach into a fake voice:
            mine there within ARRIVE_S of it finishing
         Arrival is counted by where the moved workers are (within NEAR of the new townhall):
         SC2's assigned count goes up as soon as a worker has the gather order, wherever it is.
+        -> while it is built, auto_worker trains for it (a townhall being built counts in the
+           target, every race since 2026-11-26, deviation 183): at most the main's need and 2 a
+           field at the new base, the main's extra workers counted first (they move there)
   done + END_AFTER_S  leave; the summary has the minerals left per base and the workers moved
 `--compare`: the same game again with pre_transfer_s 0 (the balancing alone, after it is done).
 """
@@ -68,6 +71,8 @@ class Results:
     main_ideal_after: int | None = None  # SC2's, a step after the drain
     workers_start: int = 0
     workers_most_before_done: int = 0  # the most workers (alive + training) until it is done
+    workers_most_before_placed: int = 0  # ...until the new townhall is placed (the main alone)
+    natural_fields: int = 0  # mineral fields at the new base
     expand_lines: list[str] = field(default_factory=list)  # the spoken expand_soon lines
     expand_screen: str | None = None  # the "Expand: ..." line on screen
     ordered_at: float | None = None
@@ -152,14 +157,18 @@ class DrainScenario:
             r.main_ideal_after = main.ideal_harvesters
         if self.phase == "drained":
             r.workers_most_before_done = max(r.workers_most_before_done, self.workers(bot))
+            r.workers_most_before_placed = max(r.workers_most_before_placed, self.workers(bot))
             if t >= BUILD_AT_S and await self._build(bot):
                 self.phase = "building"
             return
         hall = self._new_hall(bot, main.tag)
         if self.phase == "building":
             r.workers_most_before_done = max(r.workers_most_before_done, self.workers(bot))
+            if hall is None and r.placed_at is None:
+                r.workers_most_before_placed = max(r.workers_most_before_placed, self.workers(bot))
             if hall is not None and r.placed_at is None:
                 r.placed_at = round(t, 1)
+                r.natural_fields = len(bot.mineral_field.closer_than(10, hall))
             worker = self.idle_worker(bot)
             if worker.moved["pre_transfer"] > 0 and r.first_sent_at is None:
                 r.first_sent_at = round(t, 1)
@@ -264,7 +273,11 @@ class DrainScenario:
             "expand_said_once": len(r.expand_lines) == 1,
             "expand_on_screen": bool(r.expand_screen),
             "main_ideal_is_2_a_field": r.main_ideal_after == 2 * KEEP,
-            "no_workers_for_the_drained_main": r.workers_most_before_done <= r.workers_start,
+            # nothing for the main alone: no worker until the new townhall is there
+            "no_workers_for_the_drained_main": r.workers_most_before_placed <= r.workers_start,
+            # then for the new base, within the two bases' need (the main's extra count first)
+            "workers_within_the_new_bases_need": r.workers_most_before_done
+            <= max(r.workers_start, (r.main_ideal_after or 0) + 2 * r.natural_fields),
             "built": r.done_at is not None,
             "sent_ahead": (r.sent > 0 and early) if ahead else r.sent == 0,
             "arrived_in_time": (
@@ -331,7 +344,9 @@ def _one(cfg: Config, race: str, pre_transfer_s: float | None) -> str:
         "main_minerals_after",
         "main_ideal_after",
         "workers_start",
+        "workers_most_before_placed",
         "workers_most_before_done",
+        "natural_fields",
         "expand_lines",
         "expand_screen",
         "ordered_at",

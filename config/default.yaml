@@ -379,6 +379,11 @@ macro:
     per_base: 16
     per_gas: 3
     max_workers: 70
+    # Every race (deviation 183; Zerg's Z37, Z39 first). Steven, 2026-11-26: "我们很多逻辑不是
+    # 只在同一个种族上起作用".
+    count_building: true       # a townhall done within idle_worker.lookahead_s counts in the target
+    build_yield_s: 20.0        # the build's due step keeps its minerals from the workers this long (0: never)
+    build_react_s: 6.0         # ...and this long once they are there (you start it)
 
   # Steven, 2026-11-23: "auto build/assign seems not works for gas". Each finished gas building
   # at a finished base gets workers_per_gas workers from that base's minerals. !gas off|remind|auto

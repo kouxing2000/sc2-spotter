@@ -75,8 +75,8 @@ from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import INJECT, INJECT_BUFF, ORDER_SETTLE_S, QUEEN, QueenRoles
 from copilot.races.zerg_settings import AutoCreepConfig
-from copilot.races.zerg_team import ally_buildings, ally_halls, enemy_starts, nearest, point
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
+from copilot.teams import ally_buildings, ally_halls, enemy_start_points, nearest, point
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -147,7 +147,7 @@ class GridCreep:
 @dataclass(frozen=True)
 class Geography:
     """Your start, the enemy's, the bases' spots, the ramps; in a team game (Z33) every
-    enemy start (`enemies`, the ally's left out: zerg_team) and the allies' townhalls, read
+    enemy start (`enemies`, the ally's left out: copilot.teams) and the allies' townhalls, read
     again while the game goes (an ally's base may be seen after the first step)."""
 
     start: Point
@@ -189,11 +189,11 @@ def geography(bot: BotAI) -> Geography:
 
 
 def with_team(geo: Geography, bot: BotAI) -> Geography:
-    """The enemy starts and the allies' townhalls now (zerg_team, Z33). In a 1v1 the one
+    """The enemy starts and the allies' townhalls now (copilot.teams, Z33). In a 1v1 the one
     enemy start, no allies."""
     allied = ally_halls(bot)
     starts = [point(s) for s in bot.enemy_start_locations]
-    enemies = tuple(enemy_starts(starts, allied))
+    enemies = tuple(enemy_start_points(starts, allied))
     first = nearest(geo.start, enemies)
     return replace(geo, enemy=first if first is not None else geo.enemy, enemies=enemies,
                    allies=tuple(allied))  # fmt: skip
