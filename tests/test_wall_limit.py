@@ -149,11 +149,12 @@ def test_the_runner_reports_over_the_limit_and_starts_no_game_after_it(
 
 def test_realtime_autotest_minutes_are_cut_to_fit(capsys: pytest.CaptureFixture[str]) -> None:
     assert fit_minutes(CFG, None, realtime=False) is None  # 36 s a game: nothing to cut
-    assert fit_minutes(CFG, None, realtime=True) == 2.3  # (180 - 40) / 60, whole tenths
-    assert "playing 2.3 min" in capsys.readouterr().out
+    assert fit_minutes(CFG, None, realtime=True) == 3.3  # (240 - 40) / 60, whole tenths
+    assert "playing 3.3 min" in capsys.readouterr().out
     assert fit_minutes(CFG, 2.0, realtime=True) == 2.0  # already fits
-    protoss = config({"game": {"race": "protoss"}})  # its own 3.0 minutes
-    assert fit_minutes(protoss, None, realtime=True) == 2.3
+    protoss = config({"game": {"race": "protoss"}})  # its own 3.0 minutes: they fit now
+    assert fit_minutes(protoss, None, realtime=True) is None
+    assert fit_minutes(config({"limits": {"max_wall_s": 180}}), None, realtime=True) == 2.3
     unlimited = config({"limits": {"max_wall_s": 0}})
     assert fit_minutes(unlimited, None, realtime=True) is None
 
@@ -177,13 +178,13 @@ def test_a_scenario_command_runs_under_the_limit(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setitem(SCENARIOS, "gas", (module.__name__, "a fake"))
     monkeypatch.setattr(cli, "_with_game_lock", lambda command, args: command(args))
     assert cli.main(["scenario", "gas"]) == 0
-    # <= 180 within float rounding: Windows' monotonic clock ticks every ~15 ms, so with no tick
-    # between the deadline and the read, (start + 180) - start is 180.00000000000728
-    assert seen and seen[0] is not None and 179 < seen[0] <= 180 + 1e-6
+    # <= 240 (the limit) within float rounding: Windows' monotonic clock ticks every ~15 ms, so
+    # with no tick between the deadline and the read, (start + 240) - start is 240.0000000000x
+    assert seen and seen[0] is not None and 239 < seen[0] <= 240 + 1e-6
     assert wall_limit.remaining_s() is None  # over when the command returns
 
 
-def test_each_autotest_game_gets_its_own_three_minutes(
+def test_each_autotest_game_gets_its_own_limit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import copilot.autotest as autotest
@@ -200,7 +201,7 @@ def test_each_autotest_game_gets_its_own_three_minutes(
     monkeypatch.setattr(runner, "run_copilot_game", fake_game)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path)
     autotest.run_autotest(CFG, games=2, realtime=False, folder=tmp_path / "autotest")
-    assert len(limits) == 2 and all(x is not None and 179 < x <= 180 for x in limits)
+    assert len(limits) == 2 and all(x is not None and 239 < x <= 240 + 1e-6 for x in limits)
 
 
 def test_a_scenario_that_leaves_ends_the_step(clock: Clock) -> None:

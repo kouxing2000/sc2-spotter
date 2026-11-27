@@ -1339,10 +1339,11 @@ class AutoGroupConfig(_Strict):
 
 
 class LimitsConfig(_Strict):
-    """Steven, 2026-11-23: no single test longer than 3 minutes (copilot/wall_limit.py). One
-    test: one autotest game, or one `copilot scenario` command with all its games."""
+    """Steven, 2026-11-23: no single test longer than 3 minutes; 2026-11-27: 4 minutes ("改成 4
+    分钟"; copilot/wall_limit.py). One test: one autotest game, or one `copilot scenario`
+    command with all its games."""
 
-    max_wall_s: float = Field(default=180.0, ge=0.0)  # 0: no limit
+    max_wall_s: float = Field(default=240.0, ge=0.0)  # 0: no limit (180 until 2026-11-27)
     # A realtime autotest game also spends this long starting SC2 and leaving: its minutes
     # are cut to fit max_wall_s (5.0 min realtime would take about 5.5 min)
     startup_s: float = Field(default=40.0, ge=0.0)

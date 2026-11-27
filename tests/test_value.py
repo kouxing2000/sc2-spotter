@@ -508,3 +508,14 @@ def test_assist_all_off_turns_every_assist_off() -> None:
     assert back["coach"] == "on" and back["auto_supply"] == "off"
     with pytest.raises(ValueError, match="all takes only off"):
         assists.resolve(parse(["all=auto"]))
+
+
+def test_blink_plays_its_own_game_in_the_value_suite() -> None:
+    """Last in the mp-arena group its third trial's blink was refused (CantFindPlacementLocation)
+    in 4 runs of 4, alone in none of 4 (2026-11-27; config/suites.yaml): its own game until
+    that is understood."""
+    from scenarios import suite as su
+
+    items = [i for st in su.load_suites()["value"].streams for i in st]
+    blink = [i for i in items if i.args[:2] == ("scenario", "blink")]
+    assert [(i.name, i.group) for i in blink] == [("m-blink", "")]

@@ -70,7 +70,7 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("intent.signal_b_unleased", False),
     ("macro.idle_worker.idle_s", 6.0),  # Steven: 3 s was too short
     ("macro.idle_worker.human_park_s", 60.0),
-    ("limits.max_wall_s", 180.0),  # Steven: no single test over 3 minutes
+    ("limits.max_wall_s", 240.0),  # Steven, 2026-11-27: 4 minutes a test is fine (was 3)
     ("limits.startup_s", 40.0),
     ("hotkeys.master", "mouse5"),  # Steven's mouse side buttons
     ("hotkeys.mute", "mouse4"),

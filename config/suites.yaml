@@ -313,7 +313,7 @@ value:
             covers: [kite, unseen_fire]
           - m-storm: scenario storm --compare
             covers: [effect_dodge]
-      - mp-arena:  # Protoss in the arena, about 115 s; blink last (debug upgrades)
+      - mp-arena:  # Protoss in the arena, about 70 s
           - m-protoss_shield: scenario protoss_shield --compare
             covers: [auto_shield]
           - m-protoss_feedback: scenario protoss_feedback --compare
@@ -322,8 +322,11 @@ value:
             covers: [auto_beam]
           - m-protoss_shade: scenario protoss_shade --compare
             covers: [auto_shade]
-          - m-blink: scenario blink --compare
-            covers: [blink_back]
+      # its own game (2026-11-27): last in mp-arena its trial 3's blink was refused
+      # (CantFindPlacementLocation) 4 runs of 4, alone 0 of 4 (about 37 s); after shade alone,
+      # or after shield, feedback and beam, it passed. tests/test_value.py
+      - m-blink: scenario blink --compare
+        covers: [blink_back]
       - mt-micro:  # Terran, micro only, about 100 s
           - m-march: scenario march --compare
             covers: [march]
