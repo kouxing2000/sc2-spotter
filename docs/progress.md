@@ -8502,3 +8502,71 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - 人族把 lowhp 的判定改了（主会话让它修的）：租约结束允许晚一步；在租约里被打死、当时又是敌人第一个目标的，交给平均判（开着活下来至少 0.8，不低于关着）。
 
 **留给第二批后一半**：各种族的施法搬到 `CastBehavior`、`damage.py`；拆 `Copilot.step`；march、support_safety 搬到 trials.py 后删 `CastRig`；剩下的种族场景用 `run_scenario`；测试辅助函数；pytest 的时间。
+
+## 代码审查第二批后一半（人族会话）：人族施法搬到 CastBehavior；march、support_safety 搬到 trials.py，删掉 CastRig（2026-11-27）
+
+主会话：第二批前一半合进 try-all（2c9181e）以后，先快进，再做后一半。只调结构；改了行为的一处在下面第 1 条，是主会话点名要的。
+
+**1. 三个施法搬到共用的 `CastBehavior`（aac11b5、0ac4003）**
+- 新文件 `copilot/races/terran_cast.py`：`InstantCast(CastBehavior)`。人族的三个施法都没有施法时间，发出去就算放出来了（`landed` 为 True），所以跟以前一样，发指令的下一步租约就结束。`CastBehavior` 等施法命令消失的那套是给有施法时间的（女王的输血）。
+- 租约标记照旧：三个都还是 macro 租约（原来 `MacroBase` 给的）。这样，被真菌钉住的陆战队还能打针，轨道的两种租约（矿骡、扫描）照旧算进 `lease.macro_max_concurrent`。`structures`（轨道）、`cast_lease`（兴奋剂）各自照旧。新测试查这些标记。
+- 各自的写法：`choose` 说这一步谁放什么，`why` 是租约的理由，`sent` 记自己的账，`report` 的摘要行和以前一样。计数（`stims`、`scans`、`calls`）现在读 `CastBehavior.cast`。
+- **auto_stim**：
+  - 掉血改用 `copilot/micro/damage.py` 的 `DamageWatch(skip_self=True)`，不再 import 神族的 `protoss_combat.py`。
+  - 这一处改了行为（主会话点名要 `skip_self=True`）：以前自己打针掉的 10 血算“被打”，在 `hit_window_s` 里这个单位算交战。你自己给一个陆战队打了针、附近没有敌人，副驾也会给它那一组别的人打针。现在不会了，和偏差 184（兴奋剂不算被打）一致。新测试 `test_a_stim_of_ours_is_not_a_hit_for_auto_stim`，旧代码上它不过。
+  - 边到边用 `geometry.gap`，血量用 `UnitView.life`。
+- **auto_scan**：
+  - 掉血用 `DamageWatch(skip_self=True)`，“看得见的东西能不能解释”用 `copilot/micro/fire.py` 的 `FireExplainer`。
+  - 保留一个不同（`SeenOnly`，`FireExplainer` 的子类）：看得见、但不反隐就打不了的敌人（`snapshot.hidden`：隐形、钻地）不算看得见的射手。原来 auto_scan 自己那份就是这样，扫描就是为了让它现形；unseen_fire 的算它。例子：钻地的潜伏者在 9 射程里、离受伤单位超过 `cloak_reach`（7），共用的那份会说“解释得了”，就不扫了。测试 `test_auto_scan_counts_no_hidden_enemy_as_a_seen_shooter`。
+  - 四个重复的配置项（`explain_extra`、`memory_s`、`explain_gone_radius`、`effect_radius`）没合。值和 unseen_fire 的一样，但浪费一次扫描是 50 能量，误撤退只是几步路，以后可能要分开调；合的话种族的配置要去读共用行为那一节。
+  - 按原因记的计数从 `why` 改名 `found`：`why` 是 `CastBehavior` 的租约理由方法。摘要里的键还是 "why"。`scenarios/terran_scan.py` 读它的那一行一起改了（0ac4003，第一局新代码就是在这里报错的）。
+  - 受伤单位的中心用 `geometry.centroid`。
+- **auto_mule**：自己写了 `townhalls`（原来是 `MacroBase` 的，三行）。它不用 `MacroBase` 的钱、基地和气，所以不用留在 `MacroBase` 上。
+- 和以前不一样的只在边角：租约批下来了、指令被 ledger 拒了（人刚好在这一帧下了命令），以前同一个租约下一步再发，现在租约下一步就结束，下一步可以重新要（`CastBehavior` 的做法）。
+- `terran_*.py` 里没有 `22.4`。场景里的边到边（`terran_siege`、`support_safety`、`deploy_observer`）用的是 burnysc2 的 Unit 和 Point2，`geometry.gap` 的类型不收 Point2，没换。
+- 第 7 条（行为类里和 yaml 一样的 priority、color、label 默认值）没做：`macro_behaviors` 在没读到 terran.yaml 时用 `TerranConfig()` 兜底，要靠这些默认值；神族、虫族也都留着。
+
+**2. march、support_safety 搬到 `scenarios/trials.py`（5c406c2、2dea22f）**
+- `MarchSpec`、`SafetySpec` 是 `Spec`，照旧 rig 的跑法：
+  - `gap_style = "next"`、开关在 run 开始时切、run 的第一步就发人的指令（`start()` 里用 t=0 调一次 `act`，旧 rig 也是在切开关的那一步调 `act(0)`）；
+  - auto_group 照原来的配置开着（`group_off = False`，旧 rig 不动它）；
+  - 关掉的微操一样：`common.OTHER_MICRO`（就是 protoss_casts 的 `OFF_BEHAVIORS`）加上另一个；
+  - 游戏时长上限、种子一样。
+- 各自写 `value_rows`，就是 `value.py` 以前从 `compare` 里读出来的那几行（CASTS 表）。march：领先的秒数、损失的恶火、医疗艇受到的伤害；support_safety：医疗艇受到的伤害、在射程里的秒数，都是越低越好。测试查标签对得上，老 run 还读得出来。
+- `--race`：两个都可以换种族玩，单位一样，默认人族（2dea22f）。`copilot/main.py` 里 `--race` 的说明只写了 join，没改（不是我的文件）。
+- `scenarios/common.py` 加了 `life`、`offset`、`OTHER_MICRO`；`TrialRig` 加了 `own_new`、`enemy_new`。`protoss_casts.py` 自己的 `life`、`offset` 还在，神族的场景还在用，可以改成从 common import。
+- `scenarios/protoss_casts.py` 只删了旧 rig：`alternating`、`Trial`、`OldSpec`、`CastRig`、`run_spec`、只有它们用的 import 和讲旧 rig 的那段 docstring。trial 遥测里 kind 被盖掉的问题跟着没了。那里的 `CASTS`、`SETTLE_S`、`CLEANUP_S` 现在没人用了，归神族处理。
+- `scenarios/value.py` 读老格式的几段留着（老 run 要读），只改了注释。
+
+**新旧对比**（旧代码 2c9181e、新代码各一局，同一台机器，临时 worktree）
+- terran_stim、terran_mule（种子 1）：完全一样。判定、各项检查、均值、value_rows 一样，每次试验的每个字段也一样。
+  - stim：打赢的时间开着 6.22 秒、关着 9.2 秒，活下来的陆战队 7.33 / 8.33；
+  - mule：30 秒采矿开着 423.33、关着 343.33。
+- terran_scan：新代码第一局在 `finish` 里报错（场景读 `why`，上面说的改名）。6 次试验都跑完了，修好（0ac4003）重跑：每次试验都和旧的一样，PASS。
+  - 雷死了的比例开着、关着都是 1.0；活下来的陆战队开着 5.67、关着 6.0；
+  - 按原因扫：cloaked 1、unseen 2。
+- march、support_safety（种子 1）：每次试验开始的那一步、租约次数、量出来的数都一样。只有开始时间的写法不同：新 rig 保留两位小数，所以 0.268 写成 0.27。
+  - march：领先的时间开着 6.7 秒、关着 14.22 秒；医疗艇受到的伤害 3.4 / 13.6；损失的恶火 1.6 / 1.4。
+  - support_safety：医疗艇受到的伤害开着 0、关着 149；在射程里的秒数 0 / 5.28。
+- 换种族（新代码）：
+  - `march --compare --race protoss`：PASS，领先的时间 6.82 / 14.12 秒，医疗艇受到的伤害 20.4 / 23.8，损失的恶火 1.8 / 2.8；
+  - `support_safety --compare --race zerg`：PASS，医疗艇受到的伤害 0 / 152，在射程里的秒数 0 / 5.42。
+
+**检查**
+- ruff、mypy 通过；pytest 全量 1998 个都过，用了 181 秒，刚好在 3 分钟的线上，要注意。前面一次在别的游戏同时跑时用了 210 秒。
+- lean，只跑相关的 7 项，都 PASS：terran_stim、terran_scan、terran_mule、march、march_deploy、support_safety、deploy_observer。每局游戏 20 到 23 秒。
+  - terran_mule 在第一轮里 20 次都没等到游戏位（BUSY），单独重跑一次 PASS。
+  - march 那一项的 405 秒里，大部分是等游戏位（试了 18 次）。
+- `--compare` 新旧各一局：terran_stim、terran_scan、terran_mule、march、support_safety。terran_scan 修好后新代码又跑了一局。
+- 换种族各一局：march 用神族，support_safety 用虫族。
+- 每局游戏都在 3 分钟以内，最长的是旧代码的 march，46 秒。
+
+**没做的、要别人定的**
+- 统一的租约标记（主会话说归 Steven 定），这次没动。
+- auto_scan 的四个配置项没合（理由见第 1 条）。要合的话可以在 `macro_behaviors` 里把 `cfg.behaviors.unseen_fire` 传给 auto_scan。
+- 给 common logic：auto_scan 和 unseen_fire 对看得见、打不了的敌人判法不一样。auto_scan 不算它们（`SeenOnly`），unseen_fire 的 `FireExplainer` 算它们。被隐形的黑暗圣堂武士打的时候，unseen_fire 会当成看得见的火、不撤；可它自己的 docstring 把隐形单位算作什么都不知道的来源（`source` 那一条）。如果这不是有意的，可以给 `FireExplainer` 加一个 `skip_hidden` 选项，`SeenOnly` 就不用了。
+- 给神族会话：
+  - `protoss_casts.py` 的 `life`、`offset` 现在 common 里也有，神族的场景可以改成从 common import；
+  - `CASTS`、`SETTLE_S`、`CLEANUP_S` 现在没人用了；
+  - `CastSpec.own_new`、`enemy_new` 可以换成 rig 的。
+- `copilot/main.py` 里 `scenario --race` 的说明没写 march、support_safety（不是我的文件）。
