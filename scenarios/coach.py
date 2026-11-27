@@ -221,7 +221,12 @@ def run(cfg: Config, **_: object) -> int:
         cfg,
         {
             "game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            "coach": {"build": BUILD},
+            # scout off: the build's scouting step (an SCV once the barracks is done, 01a9c39)
+            # came due at 32 s with the barracks, so 4 lines in 8 s; idle_production waited
+            # past the voice's 5 s and was dropped, and the per-minute cap held it to the end
+            # (55 s). This staged opening squeezes a minute into seconds; in the simtests it is
+            # said 6-9 times. Scouting is `scenario scout`'s (deviation 186).
+            "coach": {"build": BUILD, "scout": {"enabled": False}},
             "macro": {
                 "auto_supply": {"mode": "remind"},
                 "auto_worker": {"mode": "remind"},  # else the coach is quiet about SCVs
