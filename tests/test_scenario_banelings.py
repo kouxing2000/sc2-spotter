@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import pytest
+from fakes import config
 from sc2.position import Point2
 
 from scenarios.banelings import (
     DEFAULT_GAP,
     MIN_GAIN,
+    SIDES,
+    WORKER_SIDES,
     BanelingsScenario,
     Setup,
     Trial,
     player,
+    scenario_name,
     spawn_spot,
 )
 
@@ -74,3 +78,31 @@ def test_setup_and_player() -> None:
     drill = Setup.for_drill(4.0)
     assert drill.drill and drill.gap == 4.0 and drill.settle_s > Setup().settle_s
     assert player(1) == 1 and player(2) == 2
+
+
+def test_each_race_is_tested_with_units_its_list_splits() -> None:
+    """Every race's side (and its workers) is made of the units baneling_split moves for that
+    race: a side the behavior ignores would measure nothing."""
+    split = config().behaviors.baneling_split
+    for race in ("terran", "zerg", "protoss"):
+        for side in (SIDES[race], WORKER_SIDES[race]):
+            assert side.race == race and side.types <= split.units_for(race), side
+    assert SIDES["terran"].count == 10 and SIDES["terran"].min_gain == MIN_GAIN  # G1 unchanged
+    assert [scenario_name(s) for s in (SIDES["terran"], SIDES["zerg"], WORKER_SIDES["zerg"])] == [
+        "banelings",
+        "banelings-zerg",
+        "banelings_workers-zerg",
+    ]
+
+
+def test_the_side_sets_the_bar_and_the_report() -> None:
+    side = SIDES["protoss"]
+    plan = [True, False] * 2
+    s = BanelingsScenario(plan, side=side)
+    for i, (on, n) in enumerate(zip(plan, [4, 2, 5, 2], strict=True)):
+        s.trials.append(Trial(index=i, split_on=on, survivors=n))
+    results = s.results()
+    assert results["race"] == "protoss" and results["min_gain"] == side.min_gain
+    assert results["gain"] == 2.5 and results["verdict"] == "PASS"
+    (row,) = results["value_rows"]
+    assert row["on"] == 4.5 and row["off"] == 2.0 and row["better"] == "higher"

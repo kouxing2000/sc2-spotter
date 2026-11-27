@@ -1,18 +1,28 @@
-"""banelings: 10 marines vs 4 charging banelings (section 10, gate G1).
+"""banelings: charging banelings into each race's units (section 10, gate G1; every race
+where it applies, Steven 2026-11-26; docs/progress.md).
+
+`--race` picks the side that is split (SIDES; default terran, the G1 gate: 10 marines vs 4
+banelings). `scenario banelings_workers --race R` is the mineral line: the race's workers in
+its main, mining, and banelings rolling along the line (every other assist off).
 
 One game, several trials in a row at the same spot. Each trial:
-  1. set the baneling_split switch for this trial, spawn 10 marines (they stay idle: no human)
-  2. after `settle_s`, spawn 4 enemy banelings `gap` away and attack-move them at the marines'
+  1. set the baneling_split switch for this trial, spawn the side's units (they stay idle: no
+     human); in the mineral line, top the workers up to the count and send the new ones to mine
+  2. after `settle_s`, spawn the enemy banelings `gap` away and attack-move them at the units'
      centroid (re-sent every RETARGET_LOOPS, since the Computer AI may also move them)
-  3. when every baneling is gone (or every marine is dead) wait RESOLVE_S, count the marines
-     still alive, then debug-kill what is left
+  3. when every baneling is gone (or every unit is dead) wait RESOLVE_S, count the units still
+     alive, then debug-kill what is left (the mineral line: only the banelings)
 With --compare the trials alternate on, off, on, off... so drift over the game hits both groups
-alike. Pass: mean survivors with the behavior on beat the control by at least MIN_GAIN.
+alike. Pass: mean survivors with the behavior on beat the control by at least the side's
+`min_gain`.
 
 The spawn distance decides whether the banelings reach the marines at all. The default is 4.0,
 the trigger range: they hit, and the gate measures what the split saves (Steven's choice for G1,
 2026-11-22). From 6.0 on, ten idle marines shoot most of them down first and the split shows no
 measurable effect. `--gap` overrides it (docs/progress.md, Phase 1 gate G1, deviation 34).
+
+Rule 3: the start prints the game data's attributes of every race's listed units (light or
+not) and the baneling's weapon; scenario.json keeps them (`game_data`).
 
 No human plays, so every human override in a trial is a false positive of the IntentDetector;
 the summary counts them. `--drill` is the exception: a realtime version near the human's base
@@ -24,9 +34,11 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from sc2.data import Attribute
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
+from copilot.assists import catalog
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import find_pathable, mean, player, spawn_spot
@@ -46,12 +58,54 @@ MIN_GAIN = 2.0  # marines; "clearly better than the control" made concrete
 DRILL_BASE_OFFSET = 12.0  # drill arena: this far from the start location toward the map center
 BANNER_POS = (0.01, 0.06)
 BANNER_GAP = 0.035
+WORKER_GAP = 6.0  # the mineral line: banelings this far along the line from the workers
+MINERAL_RADIUS = 10.0  # the main's mineral fields: this close to its townhall
+LIFE, SHIELDS = 2, 3  # debug_set_unit_value
+
+
+@dataclass(frozen=True)
+class Side:
+    """What the race played puts in the banelings' way, and what counts as clearly better."""
+
+    race: str
+    units: tuple[tuple[str, int], ...]  # UnitTypeId name, count
+    banelings: int
+    min_gain: float  # mean survivors on minus off
+    minerals: bool = False  # the race's workers mining in its main, not units in the open
+
+    @property
+    def types(self) -> frozenset[str]:
+        return frozenset(name for name, _ in self.units)
+
+    @property
+    def count(self) -> int:
+        return sum(n for _, n in self.units)
+
+
+# The setups and gains measured 2026-11-26, 3 trials a side (docs/progress.md, "毒爆拉散三族"):
+# 16 zerglings vs 2 or 4 banelings gained 0.3-1.7, 8 vs 2 1.7; 6 adepts vs 6 2.3 (4 high
+# templar vs 4: 2.0, 4 zealots vs 6: 1.3, a mix of the three: -0.7, the rule 5 share is 3 of 8).
+SIDES: dict[str, Side] = {
+    "terran": Side("terran", (("MARINE", MARINES),), BANELINGS, MIN_GAIN),
+    # one baneling kills a zergling (35 life, light: 16 + 19): the split saves a few
+    "zerg": Side("zerg", (("ZERGLING", 8),), 2, 0.5),
+    # 4 banelings (35 a hit on light) take an adept
+    "protoss": Side("protoss", (("ADEPT", 6),), 6, 1.5),
+}
+WORKERS: dict[str, str] = {"terran": "SCV", "zerg": "DRONE", "protoss": "PROBE"}
+# A worker lives through one baneling (SCV 45, drone 40, probe 20 + 20), not two. Measured with
+# 6 banelings, 5 trials a side: SCVs +4.2, probes +3.2, drones +2.4 (3 a side: +1.7, +4.0, +0.3).
+WORKER_GAINS: dict[str, float] = {"terran": 1.0, "zerg": 1.0, "protoss": 2.0}
+WORKER_SIDES: dict[str, Side] = {
+    race: Side(race, ((worker, 12),), 6, WORKER_GAINS[race], minerals=True)
+    for race, worker in WORKERS.items()
+}
 
 
 @dataclass(frozen=True)
 class Setup:
     gap: float = DEFAULT_GAP
-    settle_s: float = 1.5  # marines on the field before the banelings come
+    settle_s: float = 1.5  # units on the field before the banelings come
     timeout_s: float = 12.0
     cleanup_s: float = 1.0
     drill: bool = False  # realtime, near the human's base, with on-screen instructions
@@ -59,6 +113,11 @@ class Setup:
     @classmethod
     def for_drill(cls, gap: float) -> Setup:
         return cls(gap=gap, settle_s=8.0, timeout_s=15.0, cleanup_s=4.0, drill=True)
+
+    @classmethod
+    def for_minerals(cls, gap: float) -> Setup:
+        # the new workers reach their minerals and the line looks like one being mined
+        return cls(gap=gap, settle_s=4.0, timeout_s=10.0, cleanup_s=1.0)
 
     @property
     def seconds_per_trial(self) -> float:
@@ -69,7 +128,7 @@ class Setup:
 class Trial:
     index: int
     split_on: bool
-    marines: list[int] = field(default_factory=list)
+    marines: list[int] = field(default_factory=list)  # the side's units this trial (any type)
     banelings_seen: list[int] = field(default_factory=list)
     survivors: int | None = None
     leases: int = 0
@@ -127,10 +186,31 @@ def drill_lines(phase: str, index: int, waves: int) -> list[str]:
     return [f"DRILL wave {index + 1}/{waves}", *body] if body else []
 
 
+def game_data_facts(bot: CopilotBot, names: list[str]) -> dict[str, Any]:
+    """Rule 3: each listed unit's attributes in the game data (light: a baneling's bonus), and
+    the baneling's weapon (damage, bonus by attribute)."""
+    units = bot.game_data.units
+    facts: dict[str, Any] = {}
+    for name in names:
+        data = units.get(UnitTypeId[name].value)
+        if data is None:
+            facts[name] = None
+            continue
+        attributes = sorted(Attribute(a).name for a in data._proto.attributes)
+        facts[name] = {"attributes": attributes, "light": "Light" in attributes}
+    bane = units.get(UnitTypeId.BANELING.value)
+    weapons = []
+    for w in bane._proto.weapons if bane is not None else ():
+        bonus = {Attribute(b.attribute).name: b.bonus for b in w.damage_bonus}
+        weapons.append({"damage": w.damage, "bonus": bonus, "range": round(w.range, 2)})
+    return {"units": facts, "baneling_weapons": weapons}
+
+
 class BanelingsScenario:
-    def __init__(self, plan: list[bool], setup: Setup | None = None) -> None:
+    def __init__(self, plan: list[bool], setup: Setup | None = None, side: Side | None = None):
         self.plan = plan
         self.setup = setup or Setup()
+        self.side = side or SIDES["terran"]
         self.trials: list[Trial] = []
         self.phase = "setup"
         self.since = 0.0
@@ -139,33 +219,68 @@ class BanelingsScenario:
         self.bane_spot = Point2((0, 0))
         self.known_marines: set[int] = set()
         self.finished = False
+        self.game_data: dict[str, Any] = {}
+        self.life: dict[str, tuple[float, float]] = {}  # type -> life, shields (spawned units)
         self._baseline = (0, 0, 0)
         self._last_retarget = -RETARGET_LOOPS
+        self._townhall = Point2((0, 0))
+        self._minerals: list[int] = []
+        self._human: Any = None
+        self._sent_to_mine = False
 
     async def on_start(self, bot: CopilotBot) -> None:
         await bot.client.debug_control_enemy()
-        if self.setup.drill:
-            anchor = bot.start_location.towards(bot.game_info.map_center, DRILL_BASE_OFFSET)
+        listed = bot.copilot.cfg.behaviors.baneling_split.units
+        self.game_data = game_data_facts(bot, sorted({n for v in listed.values() for n in v}))
+        if self.side.minerals:
+            self._line(bot)
         else:
-            anchor = bot.game_info.map_center
-        self.center = find_pathable(bot, anchor)
-        toward = bot.game_info.map_center if self.setup.drill else None
-        self.bane_spot = spawn_spot(bot, self.center, self.setup.gap, toward)
+            if self.setup.drill:
+                anchor = bot.start_location.towards(bot.game_info.map_center, DRILL_BASE_OFFSET)
+            else:
+                anchor = bot.game_info.map_center
+            self.center = find_pathable(bot, anchor)
+            toward = bot.game_info.map_center if self.setup.drill else None
+            self.bane_spot = spawn_spot(bot, self.center, self.setup.gap, toward)
         bot.telemetry.emit(
             "scenario_start",
             scenario="banelings",
+            race=self.side.race,
+            units=[list(u) for u in self.side.units],
+            minerals=self.side.minerals,
             plan=self.plan,
             setup=asdict(self.setup),
             center=tuple(self.center),
             bane_spot=tuple(self.bane_spot),
             spawn_distance=round(self.center.distance_to(self.bane_spot), 2),
+            game_data=self.game_data,
         )
+        where = "workers" if self.side.minerals else "units"
         print(
-            f"[banelings] marines at {tuple(self.center)}, banelings at "
-            f"{tuple(round(c, 2) for c in self.bane_spot)} "
+            f"[banelings] {self.side.race}: {where} at {tuple(round(c, 2) for c in self.center)}"
+            f", banelings at {tuple(round(c, 2) for c in self.bane_spot)} "
             f"({self.center.distance_to(self.bane_spot):.2f} away)",
             flush=True,
         )
+        for name, fact in self.game_data["units"].items():
+            print(f"[banelings]   game data {name}: {fact}", flush=True)
+        print(f"[banelings]   baneling weapons: {self.game_data['baneling_weapons']}", flush=True)
+
+    def _line(self, bot: CopilotBot) -> None:
+        """The main's mineral line: the workers' middle (between the fields and the townhall)
+        and a spot `gap` from it along the line, so the banelings roll down the line."""
+        from scenarios.synthetic_human import SyntheticHuman
+
+        self._human = SyntheticHuman(bot)
+        hall = bot.townhalls.closest_to(bot.start_location)
+        self._townhall = hall.position
+        fields = bot.mineral_field.closer_than(MINERAL_RADIUS, hall.position)
+        self._minerals = [f.tag for f in fields]
+        middle = fields.center.towards(hall.position, 2.0) if fields else hall.position
+        self.center = find_pathable(bot, middle)
+        axis = hall.position - fields.center if fields else Point2((1, 0))
+        along = Point2((-axis.y, axis.x))  # across the line from the townhall to the fields
+        self.bane_spot = spawn_spot(bot, self.center, self.setup.gap, self.center + along)
 
     def _counts(self, bot: CopilotBot) -> tuple[int, int, int]:
         stats = bot.copilot.stats
@@ -175,8 +290,15 @@ class BanelingsScenario:
             stats.group_orders_kept,
         )
 
+    def _mine(self, bot: CopilotBot) -> list[Any]:
+        """Our units of the side's types (workers: those near the main)."""
+        units = [u for u in bot.units if u.type_id.name in self.side.types]
+        if self.side.minerals:
+            units = [u for u in units if u.distance_to(self._townhall) <= MINERAL_RADIUS + 4]
+        return units
+
     def _trial_marines(self, bot: CopilotBot, trial: Trial) -> list[int]:
-        alive = {u.tag for u in bot.units(UnitTypeId.MARINE)}
+        alive = {u.tag for u in self._mine(bot)}
         return [t for t in trial.marines if t in alive]
 
     def _banner(self, bot: CopilotBot) -> None:
@@ -188,6 +310,36 @@ class BanelingsScenario:
             shadow = (pos[0] + 0.0012, pos[1] + 0.0016)
             bot.client.debug_text_screen(line, shadow, color=(0, 0, 0), size=18)
             bot.client.debug_text_screen(line, pos, color=(255, 255, 0), size=18)
+
+    async def _spawn(self, bot: CopilotBot) -> None:
+        me = player(bot.player_id)
+        if not self.side.minerals:
+            await bot.client.debug_create_unit(
+                [(UnitTypeId[name], n, self.center, me) for name, n in self.side.units]
+            )
+            return
+        # the banelings hit the townhall too: back to full life, or it falls (and the game ends,
+        # a Defeat at 1:12 in the first lean run)
+        halls = [h for h in bot.townhalls if h.distance_to(self._townhall) < 1.0]
+        for hall in halls:
+            await bot.client.debug_set_unit_value([hall.tag], LIFE, hall.health_max)
+            if hall.shield_max:
+                await bot.client.debug_set_unit_value([hall.tag], SHIELDS, hall.shield_max)
+        ((name, n),) = self.side.units
+        missing = n - len(self._mine(bot))
+        if missing > 0:
+            spot = self._townhall.towards(self.center, 3.0)
+            await bot.client.debug_create_unit([(UnitTypeId[name], missing, spot, me)])
+
+    async def _send_to_mine(self, bot: CopilotBot) -> None:
+        """The mineral line: idle workers to a field each, as the human would (the synthetic
+        human: outside the ledger; every other assist is off)."""
+        idle = [u for u in self._mine(bot) if u.is_idle]
+        found = [bot.mineral_field.find_by_tag(t) for t in self._minerals]
+        fields = [f.tag for f in found if f is not None]
+        for i, worker in enumerate(idle):
+            if fields:
+                await self._human.right_click([worker.tag], fields[i % len(fields)])
 
     async def on_step(self, bot: CopilotBot) -> None:
         if self.finished:
@@ -202,10 +354,8 @@ class BanelingsScenario:
                 trial.drill_task = drill_task(index)
             self.trials.append(trial)
             bot.copilot.queue_switch(BEHAVIOR, trial.split_on)
-            self.known_marines = {u.tag for u in bot.units(UnitTypeId.MARINE)}
-            await bot.client.debug_create_unit(
-                [(UnitTypeId.MARINE, MARINES, self.center, player(bot.player_id))]
-            )
+            self.known_marines = {u.tag for u in self._mine(bot)}
+            await self._spawn(bot)
             if self.setup.drill:
                 await bot.client.move_camera(self.center)
             task = f" - {trial.drill_task}" if trial.drill_task else ""
@@ -215,21 +365,39 @@ class BanelingsScenario:
                 flush=True,
             )
             self.phase, self.since = "settle", t
+            self._sent_to_mine = False
             return
 
         trial = self.trials[-1]
         if self.phase == "settle":
-            if not trial.marines:
+            if self.side.minerals:
+                if not self._sent_to_mine and t - self.since >= 0.3:  # the new ones are here
+                    await self._send_to_mine(bot)
+                    self._sent_to_mine = True
+            elif not trial.marines:
                 trial.marines = sorted(
-                    u.tag for u in bot.units(UnitTypeId.MARINE) if u.tag not in self.known_marines
+                    u.tag for u in self._mine(bot) if u.tag not in self.known_marines
                 )
-            if t - self.since >= self.setup.settle_s and trial.marines:
-                await bot.client.debug_create_unit(
-                    [(UnitTypeId.BANELING, BANELINGS, self.bane_spot, player(3 - bot.player_id))]
-                )
-                self._baseline = self._counts(bot)
-                self.resolving_since = None
-                self.phase, self.since = "fight", t
+            if t - self.since >= self.setup.settle_s:
+                if self.side.minerals:
+                    trial.marines = sorted(u.tag for u in self._mine(bot))
+                for u in self._mine(bot):
+                    if u.tag in trial.marines and u.type_id.name not in self.life:
+                        self.life[u.type_id.name] = (u.health_max, u.shield_max)
+                if trial.marines:
+                    await bot.client.debug_create_unit(
+                        [
+                            (
+                                UnitTypeId.BANELING,
+                                self.side.banelings,
+                                self.bane_spot,
+                                player(3 - bot.player_id),
+                            )
+                        ]
+                    )
+                    self._baseline = self._counts(bot)
+                    self.resolving_since = None
+                    self.phase, self.since = "fight", t
             return
 
         if self.phase == "fight":
@@ -237,14 +405,15 @@ class BanelingsScenario:
             for b in banes:
                 if b.tag not in trial.banelings_seen:
                     trial.banelings_seen.append(b.tag)
-            marines = [u for u in bot.units(UnitTypeId.MARINE) if u.tag in set(trial.marines)]
+            wanted = set(trial.marines)
+            mine = [u for u in self._mine(bot) if u.tag in wanted]
             loop = bot.state.game_loop
-            if banes and marines and loop - self._last_retarget >= RETARGET_LOOPS:
-                centroid = Point2.center([m.position for m in marines])
+            if banes and mine and loop - self._last_retarget >= RETARGET_LOOPS:
+                centroid = Point2.center([m.position for m in mine])
                 for b in banes:
                     b.attack(centroid)  # the opponent's unit, under debug_control_enemy
                 self._last_retarget = loop
-            over = (trial.banelings_seen and not banes) or not marines
+            over = (trial.banelings_seen and not banes) or not mine
             if over and self.resolving_since is None:
                 self.resolving_since = t
             timed_out = t - self.since > self.setup.timeout_s
@@ -272,13 +441,14 @@ class BanelingsScenario:
         trial.fight_seconds = round(bot.time - self.since, 2)
         bot.telemetry.emit("trial", **asdict(trial))
         print(
-            f"[banelings]   survivors {trial.survivors}/{MARINES}, leases {trial.leases}, "
-            f"human overrides {trial.human_overrides}, group orders kept {trial.group_orders_kept}"
-            + (", TIMED OUT" if timed_out else ""),
+            f"[banelings]   survivors {trial.survivors}/{len(trial.marines)}, leases "
+            f"{trial.leases}, human overrides {trial.human_overrides}, group orders kept "
+            f"{trial.group_orders_kept}" + (", TIMED OUT" if timed_out else ""),
             flush=True,
         )
-        leftovers = {u.tag for u in bot.units(UnitTypeId.MARINE) if u.tag in set(trial.marines)}
-        leftovers |= {u.tag for u in bot.enemy_units(UnitTypeId.BANELING)}
+        leftovers = {u.tag for u in bot.enemy_units(UnitTypeId.BANELING)}
+        if not self.side.minerals:  # the mineral line keeps its workers (topped up next trial)
+            leftovers |= {u.tag for u in self._mine(bot) if u.tag in set(trial.marines)}
         if leftovers:
             await bot.client.debug_kill_unit(leftovers)
         self.phase, self.since = "cleanup", bot.time
@@ -294,18 +464,24 @@ class BanelingsScenario:
         compare = any(self.plan) and not all(self.plan)
         complete = len(done) == len(self.plan)
         overrides = sum(t.human_overrides for t in done)
+        min_gain = self.side.min_gain
         if not complete:
             verdict = "FAIL (not every trial finished)"
         elif self.setup.drill:
             verdict = "DRILL (judged by the human: see docs/manual-test.md)"
         elif not compare:
             verdict = "RAN (no control group; use --compare for the gate)"
-        elif gain is not None and gain >= MIN_GAIN:
+        elif gain is not None and gain >= min_gain:
             verdict = "PASS"
         else:
             verdict = "FAIL"
+        name = "banelings_workers" if self.side.minerals else "banelings"
+        what = "workers" if self.side.minerals else "units"
         return {
-            "scenario": "banelings",
+            "scenario": name,
+            "race": self.side.race,
+            "units": [list(u) for u in self.side.units],
+            "banelings": self.side.banelings,
             "setup": asdict(self.setup),
             "center": tuple(self.center),
             "bane_spot": tuple(self.bane_spot),
@@ -317,12 +493,23 @@ class BanelingsScenario:
             "mean_survivors_on": mean_on,
             "mean_survivors_off": mean_off,
             "gain": gain,
-            "min_gain": MIN_GAIN,
+            "min_gain": min_gain,
             # Without a human every override is a detector false positive; in a drill they are
             # the human taking marines back.
             "human_overrides": overrides,
             "false_human_overrides": None if self.setup.drill else overrides,
             "timed_out_trials": sum(1 for t in done if t.timed_out),
+            "game_data": self.game_data,
+            "life": {k: list(v) for k, v in self.life.items()},
+            "value_rows": [
+                {
+                    "what": f"{self.side.race} {what} alive of {self.side.count} "
+                    f"after {self.side.banelings} banelings",
+                    "on": mean_on,
+                    "off": mean_off,
+                    "better": "higher",
+                }
+            ],
             "verdict": verdict,
             "trials": [asdict(t) for t in self.trials],
         }
@@ -335,38 +522,56 @@ def run(
     trials: int,
     gap: float | None = None,
     drill: bool = False,
+    race: str | None = None,
+    workers: bool = False,
     **_: object,
 ) -> int:
-    gap = DEFAULT_GAP if gap is None else gap
+    race = race or "terran"
+    if drill and (race != "terran" or workers):
+        print("[banelings] --drill is the marines' (terran)", flush=True)
+        return 2
+    side = WORKER_SIDES[race] if workers else SIDES[race]
+    gap = (WORKER_GAP if workers else DEFAULT_GAP) if gap is None else gap
     if drill:
         setup = Setup.for_drill(gap)
         plan = [True] * trials
     else:
-        setup = Setup(gap=gap)
+        setup = Setup.for_minerals(gap) if workers else Setup(gap=gap)
         plan = [True, False] * trials if compare else [True] * trials
     # A passive opponent keeps the field empty; the fight is all debug-spawned.
-    cfg = with_overrides(cfg, {"game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}}})
-    scenario = BanelingsScenario(plan, setup)
+    cfg = with_overrides(
+        cfg,
+        {"game": {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}},
+    )
+    if workers:  # nothing else moves the workers: every other assist off
+        cfg = catalog(cfg).apply(cfg, {"all": "off", BEHAVIOR: "on"})
+    scenario = BanelingsScenario(plan, setup, side)
+    prefix = "drill-banelings" if drill else f"scenario-{scenario_name(side)}"
     outcome = run_copilot_game(
         cfg,
         realtime=drill,
         interactive=drill,
-        run_prefix="drill-banelings" if drill else "scenario-banelings",
+        run_prefix=prefix,
         scenario=scenario,
         game_time_limit=int(30 + setup.seconds_per_trial * len(plan)),
     )
     results = scenario.results()
     results["game_error"] = outcome.error
     write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[banelings] result (gap {gap})")
+    print(f"\n[banelings] result ({race}{', workers' if workers else ''}, gap {gap})")
     keys = ["survivors_on", "survivors_off", "mean_survivors_on", "mean_survivors_off", "gain"]
-    keys += ["human_overrides" if drill else "false_human_overrides", "timed_out_trials"]
-    for key in [*keys, "verdict"]:
+    keys += ["min_gain", "human_overrides" if drill else "false_human_overrides"]
+    for key in [*keys, "timed_out_trials", "verdict"]:
         print(f"  {key}: {results[key]}")
     if not drill and results["false_human_overrides"]:
         print("  WARNING: no human played; every human override is a detector false positive")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
     return exit_code(results["verdict"], outcome.error)
+
+
+def scenario_name(side: Side) -> str:
+    base = "banelings_workers" if side.minerals else "banelings"
+    return base if side.race == "terran" and not side.minerals else f"{base}-{side.race}"
 
 
 def exit_code(verdict: str, error: str | None) -> int:

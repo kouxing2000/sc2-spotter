@@ -31,7 +31,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "banelings": (
         "scenarios.banelings",
-        "10 marines vs 4 banelings; --compare: baneling_split on/off, 5 trials each",
+        "10 marines vs 4 banelings (--race: zerglings, Protoss light units); --compare: "
+        "baneling_split on/off, 5 trials each",
     ),
     "storm": (
         "scenarios.storm",
@@ -199,7 +200,7 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "zerg_transfuse": (
         "scenarios.zerg_transfuse",
-        "plays Zerg, fast: 4 roaches and 2 queens vs 6 marines; auto_transfuse; --compare",
+        "plays Zerg, fast: 4 roaches and 2 queens vs 4 zealots; auto_transfuse; --compare",
     ),
     "zerg_bile": (
         "scenarios.zerg_bile",
@@ -212,5 +213,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "cancel_refunds": (
         "scenarios.cancel_refunds",
         "fast, --race: what SC2 gives back for each cancel, and what a destroyed building loses",
+    ),
+    "banelings_workers": (
+        "scenarios.banelings_workers",
+        "fast, --race: banelings down the main's mineral line; baneling_split for workers; "
+        "--compare",
     ),
 }

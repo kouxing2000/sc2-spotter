@@ -103,7 +103,8 @@ def test_code_lines_sees_code_after_a_docstring_closed_at_a_line_end(tmp_path: P
 
 def test_rule3_config_unit_names_exist() -> None:
     cfg = load_config()
-    names = set(cfg.behaviors.baneling_split.units) | set(cfg.threats.banelings) | NON_ARMY_TYPES
+    split = {n for names in cfg.behaviors.baneling_split.units.values() for n in names}
+    names = split | set(cfg.threats.banelings) | NON_ARMY_TYPES
     assert names <= set(UnitTypeId.__members__)
     assert set(cfg.threats.effects) <= set(EffectId.__members__)
 

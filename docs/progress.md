@@ -5637,3 +5637,60 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - 所以先只合神族和虫族两支：pytest 1578 全过；受影响的 12 项 lean 全过，包括 `drain-terran`、`lowhp`、`afford`、`plan`、`auto_cancel`、`zerg_transfuse`、`zerg_bile`（`runs/integrate-20261126-190724`）。树 `d524a5ff`，`try-all` 快进到 `a89d74d`。
   - 没有重跑整个 lean：没合的只有开局窗口那支，剩下的两支在上一次的整套 lean 里都过了。
 - 开局窗口那支等它修好 `drain-terran` 再合。
+
+## 毒爆拉散三族都用：名单按种族分，工人在矿区也躲（2026-11-26，虫族会话）
+
+主会话转来，Steven：“我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用”。任务：`baneling_split` 原来只认陆战队、劫掠者；扩到虫族小狗、神族狂热者和使徒；工人在矿区要不要也躲，“你定”。名单写进配置，按种族分，单位类型以 game data 为准（守则 3）；三个种族各一个单测，场景换着种族跑。分支先快进到 `78a925f`。
+
+- **名单**（`config/default.yaml` 的 `behaviors.baneling_split.units`，按玩的种族取；写成一个列表就是三族都用）：
+  - 人族：`MARINE`、`MARAUDER`（原来的）、`SCV`；
+  - 虫族：`ZERGLING`、`DRONE`；
+  - 神族：`ZEALOT`、`ADEPT`、`HIGHTEMPLAR`、`PROBE`。
+- **game data 查过**（守则 3，`scenario banelings` 一开始打印，`scenario.json` 的 `game_data`）：上面除了劫掠者（Armored）都是 Light。**哨兵不是**（Mechanical、Psionic，毒爆的轻甲加成打不到它），所以没加。毒爆在 game data 里没有武器（它的攻击是技能），16 + 19 的伤害和 2.2 的溅射半径还是待核实。
+- **工人也躲**（我定的）：毒爆冲矿区是常见的打法，人常常反应不过来；拉开的工人 1 秒多就回去采矿，代价小。工人不是部队，它的租约不算守则 5 的部队比例（不然 `army_count` 里没有工人，一个都租不到）。
+- **场景**：`scenario banelings --race R`（默认 terran，就是 G1：10 陆战队对 4 毒爆，不变）；新的 `scenario banelings_workers --race R`：主矿的工人在采矿，毒爆从矿线一头滚过来，别的辅助都关；死了的下一回补上，由模拟的人送去采矿。
+- **先量了几种摆法**（`--compare`，3 回对 3 回，开着比关着平均多活几个）：
+
+| 种族 | 摆法 | 多活 |
+| --- | --- | --- |
+| 虫族 | 16 跳虫对 4 毒爆 / 对 2 个 / 8 跳虫对 2 个 | +0.3 / +1.3 / +1.7 |
+| 神族 | 6 使徒对 6 毒爆 | +2.3 |
+| 神族 | 4 高阶圣堂对 4 个 | +2.0 |
+| 神族 | 4 狂热者对 6 个 | +1.3 |
+| 神族 | 4 使徒 + 2 高阶 + 2 狂热者对 6 个 | −0.7 |
+| 矿区 | 12 SCV 对 6 毒爆（对 3 个） | +1.7（+0.7） |
+| 矿区 | 12 探机对 6 个 | +4.0 |
+| 矿区 | 12 工蜂对 6 个 | +0.3（5 回对 5 回：+2.4，见下） |
+
+  - 跳虫的好处小：守则 5 一次只让 40% 的部队走开，没被租的跳虫自己冲上去咬毒爆（近战，碰上就炸），租约结束后走开的也回头再咬。
+  - 神族混在一起反而差：8 个里一次只能租 3 个，先租最近的，正在打的那几个停火了。
+
+- **lean 加了三项**（`config/suites.yaml`）：`banelings-zerg`（8 跳虫对 2 毒爆，门槛 0.5 只）、`banelings-protoss`（6 使徒对 6 毒爆，门槛 1.5）、`banelings-workers`（SCV，6 毒爆，门槛 1.0）。神族矿区的门槛 2.0、虫族的 1.0，不在 lean 里，跑了一次（下表）。
+- **结果**（`suite lean --only banelings,banelings-zerg,banelings-protoss,banelings-workers`，strict，5 回对 5 回；都 PASS）：
+
+| 项 | 开着活下来的 | 关着 | 多活 | 门槛 |
+| --- | --- | --- | --- | --- |
+| `banelings`（G1，10 陆战队对 4 毒爆） | 5 4 5 5 5 | 1 1 1 4 1 | +3.2 | 2.0 |
+| `banelings-zerg`（8 跳虫对 2） | 1 1 2 2 1 | 0 0 0 0 0 | +1.4 | 0.5 |
+| `banelings-protoss`（6 使徒对 6） | 5 4 4 6 4 | 2 2 2 2 2 | +2.6 | 1.5 |
+| `banelings-workers`（12 SCV，6 毒爆） | 7 9 5 8 9 | 1 4 5 0 7 | +4.2 | 1.0 |
+| `banelings_workers --race protoss`（12 探机） | 6 5 7 7 10 | 4 1 5 5 4 | +3.2 | 2.0 |
+| `banelings_workers --race zerg`（12 工蜂） | 7 6 7 7 8 | 4 7 4 4 4 | +2.4 | 1.0 |
+
+  - 第一次跑 `banelings-workers` 只跑完 6 回：毒爆也炸基地，几回下来指挥中心没了，游戏判负。现在每回开始把基地的血补满。
+  - 矿区场景每回十几次游戏拒绝（Error），都是 restore 送矿（见下面的已知问题）；有 1 次误判的“人下了命令”。
+
+- **单测**：`tests/test_baneling_split.py` 三个种族各一个（各自的单位走开，别的不走：人族的坦克、虫族的蟑螂、神族的追猎和哨兵；工人的租约在部队比例外），加上名单本身（按种族取、一个列表就是三族、不认识的种族报错）；`tests/test_scenario_banelings.py` 查每个种族的场景用的都是名单里的单位，G1 的设置没变。
+- 检查：ruff、mypy 通过；pytest 1584 个全过。
+
+**与设计文档的偏差（守则 9）**
+
+157. **毒爆拉散三族都用，工人也躲**：设计第 6 节写的是“陆战队、劫掠者等小型生物单位”。现在名单按种族分，加了各族 game data 里 Light 的单位和工人；工人的租约不算部队比例。
+
+**已知问题 / 还没做的**
+
+- 给 common logic（租约）：
+  - restore prior 把工人的“送矿回家”（`HARVEST_RETURN_*`，目标是基地）还回去，游戏回答 Error（每回十几次）。这些 SCV 当时还带着矿，所以多半是“带目标的送矿”被拒，不是 `config/refusals.yaml` 给 effect_dodge、auto_repair 写的“矿已经没了”。不带目标发也许就好了。先在 `refusals.yaml` 里给 baneling_split 也加了一条。
+  - 租着的工人，游戏自己把它的命令换成送矿，IntentDetector 当成人下的命令（信号 B，`ability 296`）：矿区场景 56 次租约里有 2 次。
+- 跳虫的拉散好处小（见上）。要更有用，大概得让跳虫跑开、不回头咬，或者近战单位不跟着 restore prior 回去打；这是改行为本身，没做。
+- 价值报告（`scenarios/value.py`）还读不到新场景的 `value_rows`（和输血、胆汁一样）。

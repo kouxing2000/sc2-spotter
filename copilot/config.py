@@ -236,7 +236,13 @@ class BehaviorConfig(_Strict):
 
 
 class BanelingSplitConfig(BehaviorConfig):
-    units: list[str] = ["MARINE", "MARAUDER"]
+    # race played -> the units that step away (Steven 2026-11-26: every race where it applies;
+    # docs/progress.md). A plain list is every race's.
+    units: dict[str, list[str]] = {
+        "terran": ["MARINE", "MARAUDER", "SCV"],
+        "zerg": ["ZERGLING", "DRONE"],
+        "protoss": ["ZEALOT", "ADEPT", "HIGHTEMPLAR", "PROBE"],
+    }
     trigger_range: float = Field(default=4.0, gt=0.0)
     clear_range: float = Field(default=5.0, gt=0.0)
     flee_distance: float = Field(default=2.5, gt=0.0)
@@ -244,10 +250,25 @@ class BanelingSplitConfig(BehaviorConfig):
     split_weight: float = Field(default=1.0, ge=0.0)
     approach_min_closing: float = Field(default=0.02, ge=0.0)
 
-    @field_validator("units")
+    @field_validator("units", mode="before")
     @classmethod
-    def _units(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
+    def _units(cls, v: Any) -> Any:
+        if isinstance(v, list):
+            v = {race: list(v) for race in RACE_NAMES}
+        if isinstance(v, dict):
+            unknown = sorted(set(v) - set(RACE_NAMES))
+            if unknown:
+                raise ValueError(f"units: not a race {unknown}")
+            for names in v.values():
+                _check_unit_types(list(names))
+        return v
+
+    def units_for(self, race: str) -> frozenset[str]:
+        """The units of `race` (none listed: none); not one of the three (random before SC2
+        gives one): every race's."""
+        if race in RACE_NAMES:
+            return frozenset(self.units.get(race, []))
+        return frozenset(name for names in self.units.values() for name in names)
 
     @model_validator(mode="after")
     def _ranges(self) -> BanelingSplitConfig:
