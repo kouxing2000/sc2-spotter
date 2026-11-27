@@ -12,6 +12,10 @@
 - 测试：`tests/test_race_terran.py`、`test_race_terran_skills.py`、`test_auto_deploy.py`。
 - 共用的 `copilot/micro/behaviors/auto_deploy.py`（三个种族都用）也是人族会话写的；它的单位表在 `config/default.yaml` 的 `macro.auto_deploy.units`，虫族、神族往里加自己的行。
 
+## 作战计划（2026-11-26）
+
+`builds/terran/` 的 10 个 build 都有 `plan:`：每一段说守、骚扰还是打，部队怎么分（几队、去哪）。表和出处在 `builds/terran/README.md`，经过见 `docs/progress.md` 的“人族 build 的作战计划”。计划的 `when` 里不数坦克、雷、解放者（架起、埋下以后是别的类型，数不到）。侦查步骤等共用的那部分进来再加。
+
 ## 自动技能（都是 off / remind / auto，默认 auto）
 
 | 技能 | 文件 | 做什么 | 开关 | 标签、颜色 |

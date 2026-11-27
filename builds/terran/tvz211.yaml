@@ -47,3 +47,34 @@ army:
 armies:
   drop: { MARINE: 16, MEDIVAC: 2, HELLION: 2 }
   mines: { MARINE: 20, MEDIVAC: 4, SIEGETANK: 2, WIDOWMINE: 4 }
+
+# The plan (format: builds/protoss/README.md). From the source as this file's header has it
+# (Clem, Spawning Tool 188255): two hellions early, fast stim, a 2-medivac 16-marine drop around
+# 5:00, then double +1 into marine-tank-medivac. Where the hellions go and the push after +1 are
+# ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { HELLION: 2 }
+    label: Hellions on the drones
+    say: 两个恶火好了，去对面三矿烧工蜂
+    squads:
+      - { name: hellions, units: { HELLION: 2 }, group: 3, target: enemy_third }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { STIMPACK: done, MEDIVAC: 2 }
+    label: 16 marine drop
+    say: 兴奋剂和两架医疗运输机好了，十六个陆战队空投对面主矿
+    squads:
+      - { name: drop, units: { MARINE: 16, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done, army_supply: 50 }
+    label: +1 bio-tank push
+    say: 攻击一级和战斗盾好了，生化带坦克推对面三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }

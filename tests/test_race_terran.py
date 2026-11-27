@@ -82,3 +82,27 @@ def test_terran_settings() -> None:
     built = build_behaviors(played, TERRAN)
     minimums = played.autotest.min_acquires  # Terran's autotest leases: its own behaviors
     assert minimums and set(minimums) <= set(built) and min(minimums.values()) >= 1
+
+
+def test_every_terran_build_has_a_plan() -> None:
+    """Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻" and
+    "是龟缩防守还是主动骚扰?": every Terran build says, phase by phase, defend, harass or attack
+    (the format: builds/protoss/README.md). A deploying unit is not counted in `when`: the plan
+    counts one unit type, and auto_deploy keeps tanks, mines and liberators in their other form
+    (SIEGETANKSIEGED...), so such a phase would never come."""
+    from copilot.coach.library import load_library
+
+    table = config().macro.auto_deploy.units
+    deployables = set(table) | {row.deployed for row in table.values()}
+    assert {"SIEGETANK", "WIDOWMINE", "LIBERATOR"} <= deployables
+    builds = load_library().for_race("terran")
+    assert len(builds) >= 10
+    defaults = set(config().races["terran"].default_builds.values())
+    for build in builds:
+        assert build.plan, f"{build.key}: no plan"
+        assert build.plan[0].posture == "defend" and not build.plan[0].when, build.key
+        assert {p.posture for p in build.plan} & {"harass", "attack"}, build.key
+        for phase in build.plan:
+            counted = {need.item for need in phase.when if need.kind == "unit"}
+            assert not counted & deployables, f"{build.key}: {counted & deployables} in when"
+    assert defaults <= {b.key for b in builds}  # every matchup's default and 2v2rax have one

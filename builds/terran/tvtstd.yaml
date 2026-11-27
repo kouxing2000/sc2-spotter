@@ -51,3 +51,34 @@ army:
 armies:
   tank_viking: { MARINE: 16, SIEGETANK: 4, VIKINGFIGHTER: 4, RAVEN: 2, MEDIVAC: 2, CYCLONE: 1 }
   bio: { MARINE: 20, MARAUDER: 4, MEDIVAC: 4, SIEGETANK: 3, VIKINGFIGHTER: 2 }
+
+# The plan is ours (format: builds/protoss/README.md): the source (HeroMarine, Spawning Tool
+# 202942) has no notes, only its VOD. From its timings: the two reapers (2:34) poke the mineral
+# line, the cyclone (3:27), raven (3:54) and first tank (4:02) hold the natural, the third CC
+# goes down at ~4:30, and with stim and the vikings (5:28) the army moves out to the enemy's
+# third. Tanks are not counted in `when`: a sieged tank is another unit type.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { REAPER: 2 }
+    label: Reapers poke the mineral line
+    say: 两个死神去对面矿区骚扰，别硬拼
+    squads:
+      - { name: reapers, units: { REAPER: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "4:30" }
+    label: Hold the third
+    say: 开三矿了，坦克守在三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { STIMPACK: done, VIKINGFIGHTER: 2, army_supply: 60 }
+    label: Tank viking push
+    say: 兴奋剂和维京好了，坦克维京推对面三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }

@@ -51,3 +51,28 @@ army:
 armies:
   drop: { WIDOWMINE: 2, MEDIVAC: 1, MARINE: 6, HELLION: 1 }
   bio: { MARINE: 20, MARAUDER: 8, MEDIVAC: 4 }
+
+# The plan (format: builds/protoss/README.md). From the source as this file's header has it
+# (Clem, Spawning Tool 189922): two widow mines dropped in the probe line around 4:00, then the
+# marine-marauder-medivac-mine push around 7:00. Holding the natural behind the bunker and where
+# each squad stands are ours. Mines are not counted in `when`: a burrowed mine is another unit
+# type (auto_deploy burrows them), so the drop waits for the time and a medivac.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，在地堡后面
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { time: "4:00", MEDIVAC: 1 }
+    label: Mine drop in the probe line
+    say: 医疗运输机带两个寡妇雷，空投到对面探机里
+    squads:
+      - { name: drop, units: { WIDOWMINE: 2, MEDIVAC: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { time: "7:00", STIMPACK: done }
+    label: Bio mine push
+    say: 七分钟了，生化带雷推出去
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }

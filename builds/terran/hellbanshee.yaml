@@ -48,3 +48,40 @@ army:
 armies:
   harass: { HELLION: 6, BANSHEE: 2, MARINE: 8 }
   bio: { MARINE: 24, MARAUDER: 4, MEDIVAC: 4, SIEGETANK: 2 }
+
+# The plan (format: builds/protoss/README.md). From the source's notes (HeroMarine, Spawning
+# Tool 202885): two hellions and the reaper move out at ~3:10, "slight delay to be safe vs ling
+# floods" (note 5); two cloaked banshees harass and scout while the hellions defend against
+# run-bys (note 8); tanks, hellions and banshees defend run-bys (note 9). The source gives no
+# attack timing ("from here it's freestyle", note 12): the push once stim and +1 are done is
+# ours, and so is where each squad stands. Tanks are not counted in `when`: a sieged tank is
+# another unit type (auto_deploy sieges them).
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { HELLION: 2 }
+    label: Hellions and reaper out
+    say: 两个恶火好了，和死神一起出门，去对面三矿看看
+    squads:
+      - { name: hellions, units: { HELLION: 2, REAPER: 1 }, group: 3, target: enemy_third }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { BANSHEE: 2, BANSHEECLOAK: done }
+    label: Cloaked banshees on the drones
+    say: 两个隐形女妖好了，去对面矿区杀工蜂
+    squads:
+      - { name: banshees, units: { BANSHEE: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火守三矿，防跳虫偷袭 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { STIMPACK: done, TERRANINFANTRYWEAPONSLEVEL1: done, army_supply: 50 }
+    label: Stim +1 bio-tank push
+    say: 兴奋剂和攻击一级好了，生化带坦克推对面三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: banshees, units: { BANSHEE: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火留在家 }

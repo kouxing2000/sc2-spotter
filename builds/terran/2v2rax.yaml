@@ -39,3 +39,21 @@ army:
 armies:
   bio: { MARINE: 16, MARAUDER: 6, MEDIVAC: 2 }
   marines: { MARINE: 22, MEDIVAC: 2 }
+
+# The plan is ours (format: builds/protoss/README.md): one base, so the army holds the top of the
+# ramp behind the bunker; with stim and combat shield it pushes the nearest enemy's natural,
+# four marines staying in the bunker. In 2v2 the coach also says when the ally is attacked or
+# attacking (copilot/coach/plan.py).
+plan:
+  - posture: defend
+    label: Hold the ramp
+    say: 守住斜坡，在地堡后面
+    squads:
+      - { name: main, units: rest, group: 1, target: our_ramp }
+  - posture: attack
+    when: { STIMPACK: done, SHIELDWALL: done, army_supply: 30 }
+    label: Stim shield push with the ally
+    say: 兴奋剂和战斗盾好了，和盟友一起推对面分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: home, units: { MARINE: 4 }, group: 2, target: our_ramp, say: 2队四个陆战队守地堡 }

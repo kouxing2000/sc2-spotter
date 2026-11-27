@@ -50,3 +50,37 @@ army:
 armies:
   bio: { MARINE: 20, MARAUDER: 8, MEDIVAC: 4, SIEGETANK: 2 }
   vikings: { MARINE: 18, MARAUDER: 6, MEDIVAC: 4, SIEGETANK: 2, VIKINGFIGHTER: 4 }
+
+# The plan (format: builds/protoss/README.md). From the source's notes (HeroMarine, Spawning
+# Tool 202941): the raven harasses probes "when you feel safe enough" (cyclone and vikings
+# instead against a stargate); 2-3 tanks stay defensive against blink stalkers and 2-base blink
+# all-ins (note 4); take the third around the time stim is done; mines at the entrances, turrets
+# against warp prisms, a bunker at the third (notes 6-7). The source gives no attack timing: the
+# push once +1 and combat shield are done is ours, and so is where each squad stands.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，在地堡后面
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { RAVEN: 1 }
+    label: Raven on the probes
+    say: 渡鸦好了，觉得安全就去骚扰探机
+    squads:
+      - { name: raven, units: { RAVEN: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { STIMPACK: done }
+    label: Take and hold the third
+    say: 兴奋剂好了，开三矿，守住三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_natural, say: 2队两辆坦克守分矿，防闪烁追猎 }
+  - posture: attack
+    when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done, army_supply: 50 }
+    label: +1 shield bio push
+    say: 攻击一级和战斗盾好了，生化推对面三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_third, say: 2队两辆坦克留在家 }

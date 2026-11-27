@@ -31,3 +31,20 @@ army:
 armies:
   bio: { MARINE: 8, MARAUDER: 4, SIEGETANK: 2, MEDIVAC: 2, VIKINGFIGHTER: 2 }
   air: { MARINE: 6, MARAUDER: 2, VIKINGFIGHTER: 4, LIBERATOR: 2, MEDIVAC: 2 }
+
+# The plan is ours (the example has no source; format: builds/protoss/README.md): hold the
+# natural; with stim and concussive shells push the enemy's natural, a viking or two watching
+# for the observer and warp prism at home.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { STIMPACK: done, PUNISHERGRENADES: done, army_supply: 40 }
+    label: Stim concussive push
+    say: 兴奋剂和震撼弹好了，推对面分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: home, units: { VIKINGFIGHTER: 1 }, group: 2, target: our_natural, say: 2队一个维京留家，打观察者和棱镜 }

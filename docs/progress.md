@@ -6914,3 +6914,54 @@ plan:
 - 格式说明（`builds/protoss/README.md` 的“The plan”和“Scouting”两节，标了 any race）是给人族、虫族会话照着写的：字段、条件、目标名字、说话的规则都在里面，例子是神族的。
 
 178. **教练按 build 的 plan 说什么时候守、骚扰、进攻，部队怎么分**：设计第 8 节的教练只管造什么、闲着、存钱、补给，build 文件只有 steps、army、armies。现在 build 可以有 `plan:`（阶段：姿态、条件、分队、目标）。教练在阶段换时说、快到时倒数、屏幕上一直显示、地图上标目标，按兵力比（auto_join 的算法）说先守、可以提前打、撤回来、回防、帮盟友。只提建议，不发命令。
+
+## 人族 build 的作战计划：每个阶段说是守、骚扰还是打（2026-11-26，人族会话）
+
+- Steven："我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分"、"是龟缩防守还是主动骚扰？"。机制是神族会话做的（`copilot/coach/plan.py`，偏差 178，已在 try-all）。主会话让人族照格式给 build 加 `plan`，侦查等那部分进来再加。
+- 先把 try-all（78a925f）合进了人族分支（偏差改号、`cast_lease` 改名，见上一节末尾）。
+- `builds/terran/` 的 10 个 build 都加了 `plan:`：每个对位的默认 build（hellbanshee、tvpstd、tvtstd、211）、2v2rax，还有 minedrop、tvz211、tvt211、3rax、111。每一段都回答“守、骚扰还是打”，第一段都是守。表在 `builds/terran/README.md`。
+- 时间点按出处写：
+  - hellbanshee 和 tvpstd 的出处页面（HeroMarine，Spawning Tool 202885、202941），这次读了它们的说明：
+    - 恶火加死神 ~3:10 出门，"slight delay to be safe vs ling floods"；
+    - 两个女妖骚扰兼侦查，恶火守家防偷袭；
+    - 渡鸦"when you feel safe enough"骚扰探机；
+    - 2–3 辆坦克防闪烁追猎；
+    - 兴奋剂好的时候开三矿。
+  - 三个页面都没有进攻时间（tvtstd 那个页面什么说明都没有），所以进攻那一段是我们定的，按 build 自己的升级（兴奋剂、攻击一级、战斗盾）加部队人口，注释里写了“ours”。
+  - minedrop、tvz211、tvt211 用文件头记下的出处时间（4:00 雷空投、7:00 推进；~5:00 十六枪兵空投；~4:30 兴奋剂空投、5:00 三矿）。211、3rax、111、2v2rax 是示例或我们自己的，全是“ours”。
+- **跨功能的一件事（报给主会话）**：作战计划数单位只数一种类型（`GamePlan._count`，`u.type_name == item`）。坦克架起来是 SIEGETANKSIEGED，雷埋下是 WIDOWMINEBURROWED，解放者对地是 LIBERATORAG，自动收放默认就把它们变过去了。所以 `when: { SIEGETANK: 2 }` 这种条件永远不会成立。人族的计划里一个都没用（`tests/test_race_terran.py` 查）。根本的改法是计划按种族的别名数（`RaceProfile.same_as`，人族已经有 SIEGETANK → SIEGETANKSIEGED 等），那是共用教练的代码，人族会话没改。
+- 真对局（模拟玩家 sloppy、困难虫族 Power、Simple128、种子 49、8 分钟、`--strict`）：
+  - **tvz211**（lean 的 `sim-t-tvz211`，PASS，131 秒）：3:43 说“两个恶火好了，去对面三矿烧工蜂：3队两个恶火打对面三矿，1队主力守分矿”，4:58 “兵力占优，可以提前打”，7:18 “对面打过来了，先守住”。
+  - **hellbanshee**（默认对虫族的，127 秒，0 个标记）：4:42 说“两个恶火好了，和死神一起出门，去对面三矿看看：3队两个恶火、一个死神打对面三矿，1队主力守分矿”，5:44 “兵力占优，可以提前打”，7:07 “对面打过来了，先守住”。
+  - 8 分钟里模拟玩家没走到后面的阶段（空投、女妖、进攻）：它是 sloppy 的，恶火也比出处晚（4:42 对 ~3:10）。后面几段只有加载和单测查过，没在对局里听到。
+- 检查：`tests/test_race_terran.py` 加了一条：每个人族 build 都有计划、第一段是守、有骚扰或进攻、`when` 里不数会变形的单位、每个对位的默认 build 都在。ruff、mypy 通过，pytest 1624 个全过。
+
+## 合并测试里人族的两项：`coach` 和 `terran_scan`（2026-11-26，人族会话）
+
+主会话的合并副本（try-all 加上四个分支）里，lean 有两项没过，都是人族的，不是合进来的别人带来的。
+
+**1. `coach`："rules never spoken: ['energy_ready']"**
+
+- 原因：人族的第一批技能（偏差 180）把轨道的能量交给 auto_mule（`config/races/terran.yaml` 的 `casters: {}`），教练的 energy_ready 不再为轨道说话，这是主会话当初要的。`scenario coach` 是人族的，42 秒放一个 50 能量的轨道，要求 energy_ready 说过。
+- 当时只跑了 lean 的四项，`coach` 不在里面，所以没人发现。
+- 改：只在这个场景里关掉 auto_mule，把轨道加回 casters（和 `tests/test_coach.py` 一样），`scenarios/coach.py`。auto_mule 自己 remind 的那句由单测查。
+- 别的种族：`coach_steps` 是神族的，不查 energy_ready（合并里过了）；没有虫族的教练场景。
+
+**2. `terran_scan`：开着的那一次，寡妇雷没打到人就死了，从没扫描**
+
+- **不是合进来的**：在人族分支上一样（同样的单位编号，`scenario terran_scan` 不带 `--compare`，一次）。lean 这一项只跑一次，就是第 0 次；以前跑的都是 `--compare`（6 次），靠第 2 次过的。2e2ec2a 把场景搬进竞技场以后，lean 这一项没人跑过。
+- **加了诊断才看清**（每秒记下雷附近的敌方单位，记下陆战队离雷最近多少）：
+  - 电脑一看到我们的陆战队，就把它的雷收起来开走（竞技场里它没有基地了）。原来的场景让陆战队就出生在雷 3 格外、原地不动，雷正在收起来时就被打死了。
+  - 改成让陆战队出生在 9 格外，由模拟的人走到雷上（走着的不开火，雷先打）。雷还是被电脑收起来开走：一秒在 0 格，再一秒在 6 格外。
+  - 场景一直命令它再埋下（20 次）：它待在原地，但电脑一直又把它收起来，一次都没打出去，陆战队把它打死了。
+  - 对手换成人族的电脑也一样（19 次），就换回了虫族。
+- **改了什么**（`scenarios/terran_scan.py`）：
+  - 陆战队从 9 格外走到雷上，场景一直把雷命令回地下；
+  - 陆战队出发 5 秒还没被雷打到，场景自己（debug）扣离雷最近的陆战队 25 血，试次里记 `debug_hit`；
+  - auto_scan 要像对待雷的一击一样扫：旁边有钻地的敌人，或者看得见的东西解释不了的伤害。
+  - 这样这一项查的是“被打了就扫”这条链（快照、扫描租约、游戏收不收这个命令），不靠电脑的雷争气。
+  - 雷真打到人的情况，`--compare` 里以前出现过（被打后 0.09 秒扫描），扫描值不值得还是要在真对局里看（`docs/manual-test.md`）。
+- 结果：`scenario terran_scan`（lean 的样子）PASS：场景的一击在 5.18 秒，0.09 秒后扫描（原因 unseen）。
+- `scenario terran_scan --compare`（value 的 m-scan）：PASS。三次开着都在场景那一击后 0.09 秒扫描，三次关着都不扫。六次都是场景自己的那一击（5.18 秒），雷一次都没打出去。
+- `copilot suite lean --only coach,terran_scan`：两项都 PASS（32 秒、49 秒）。`scenario coach` 里 energy_ready 说了 1 次。
+- 检查：ruff、mypy 通过；pytest 1624 个全过。

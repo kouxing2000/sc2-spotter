@@ -35,3 +35,21 @@ The defaults are in `config/races/terran.yaml` (`default_builds`). In game: `!bu
 
 Add-on swaps (e.g. the factory taking the barracks reactor) are steps on the new owner's add-on
 type (`FACTORYREACTOR`); how the tracker counts a swapped add-on is still to be seen in a real game.
+
+## The plan: what the army is for (2026-11-26)
+
+Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment.
+
+| key | phases (posture: when) | from the source / ours |
+| --- | --- | --- |
+| `hellbanshee` | defend natural; harass: 2 hellions + reaper out to the enemy third; harass: 2 cloaked banshees on the drones, hellions home; attack: stim, +1, army 50, the enemy third | hellions and reaper out ~3:10, banshee harass, hellions home vs run-bys: HeroMarine's notes; the attack: ours |
+| `tvpstd` | defend natural (bunker); harass: the raven on probes; defend: stim done, take and hold the third, 2 tanks at the natural; attack: +1, combat shield, army 50, the enemy third | raven harass "when safe", tanks defensive vs blink, third with stim: HeroMarine's notes; the attack: ours |
+| `tvtstd` | defend natural; harass: 2 reapers; defend: 4:30 the third; attack: stim, 2 vikings, army 60, the enemy third | ours (the source has no notes), from its timings |
+| `211` | defend natural; harass: stim and 2 medivacs, an 8-marine drop; attack: +1 and combat shield, the enemy natural | ours (an example) |
+| `2v2rax` | defend the ramp (bunker); attack: stim, combat shield, army 30, the nearest enemy natural with the ally, 4 marines home | ours |
+| `minedrop` | defend natural; harass: 4:00 and a medivac, the mine drop; attack: 7:00 and stim, the enemy third | the 4:00 drop and the 7:00 push: Clem (the header); the rest ours |
+| `tvz211` | defend natural; harass: 2 hellions; harass: stim and 2 medivacs, a 16-marine drop; attack: +1, combat shield, army 50 | the drop ~5:00: Clem (the header); hellion targets and the attack ours |
+| `tvt211` | defend natural; harass: stim and 2 medivacs, the stim drop; defend: 5:00 the third; attack: 7:00 and army 60 | the 4:30 drop and the 5:00 third: the header; the attack ours |
+| `3rax`, `111` | defend natural; attack: stim + combat shield + 2 medivacs / stim + concussive + army 40 | ours (examples) |
+
+A tank, a widow mine or a liberator is never counted in `when`: the plan counts one unit type, and auto_deploy keeps them sieged / burrowed / in ground mode (another type). `tests/test_race_terran.py` checks it. Scouting steps come once that part of the plan is in try-all.

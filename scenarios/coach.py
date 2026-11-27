@@ -12,6 +12,9 @@ nothing else acts):
   32 s   a finished barracks + 5000 each    the barracks step is done; idle_production,
                                              bank_minerals
   42 s   an orbital command (50 energy)     energy_ready; the orbital step is done
+         (Terran gives the orbital's energy to auto_mule, casters {}: deviation 180. Here
+         auto_mule is off and the orbital is a caster again, so energy_ready is still heard;
+         auto_mule's own line is its remind test, tests/test_race_terran_skills.py)
   55 s   leave
 
 The voice is the real queue (copilot/coach/voice.py) with a fake process that "speaks" for a
@@ -224,6 +227,11 @@ def run(cfg: Config, **_: object) -> int:
                 "auto_worker": {"mode": "remind"},  # else the coach is quiet about SCVs
                 "idle_worker": {"mode": "off"},
                 "auto_repair": {"mode": "off"},
+            },
+            # the rule under test speaks for the orbital: auto_mule (which takes its energy,
+            # casters {}) off, the orbital a caster again, as tests/test_coach.py does
+            "races": {
+                "terran": {"casters": {"ORBITALCOMMAND": 50.0}, "auto_mule": {"mode": "off"}}
             },
         },
     )
