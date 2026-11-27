@@ -46,6 +46,7 @@ from scenarios.protoss_rig import HitWatch, spawn
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.terran_rig import (
     ENERGY,
+    Arena,
     acquired,
     available,
     effect_radius,
@@ -125,17 +126,18 @@ class ScanScenario:
         self.watch = HitWatch()
         self.base_scans = 0
         self.dead: set[int] = set()  # every unit seen dying (the raw dead_units)
+        self.arena = Arena()
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
+        await self.arena.start(bot)  # no bases, no workers (scenarios/terran_rig.py)
         await spawn(bot, UnitTypeId.ORBITALCOMMAND, natural(bot))
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.mine_spot = spawn_spot(bot, self.center, MINE_GAP)
         self.r.scan_effects = effect_radius(bot, "scan")
         # vision of the mine's spot for the rig, which a widow mine does not attack (a
-        # building). Not debug_show_map: it shows cloaked units too, and a second call did not
-        # hide them again (the marines shot the burrowed mine; run 2026-11-26)
+        # building); the map is not left shown for that (Arena shows it for one step only)
         assert self.mine_spot is not None
         await spawn(bot, UnitTypeId.SUPPLYDEPOT, spawn_spot(bot, self.mine_spot, DEPOT_GAP))
 
@@ -149,6 +151,8 @@ class ScanScenario:
         assert self.center is not None and self.mine_spot is not None and self.human is not None
         self.dead |= set(bot.state.dead_units)
         if self.phase == "start":
+            if not await self.arena.step(bot, self.center):
+                return
             found = bot.structures(UnitTypeId.ORBITALCOMMAND)
             if found and t > 2.0:
                 self.orbital = found.first.tag

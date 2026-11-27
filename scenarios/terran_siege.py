@@ -35,7 +35,15 @@ from copilot.config import Config
 from scenarios.common import find_pathable, mean, spawn_spot
 from scenarios.protoss_rig import spawn
 from scenarios.synthetic_human import SyntheticHuman
-from scenarios.terran_rig import available, plan, refusals, run_scenario, set_mode, weapon_range
+from scenarios.terran_rig import (
+    Arena,
+    available,
+    plan,
+    refusals,
+    run_scenario,
+    set_mode,
+    weapon_range,
+)
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -106,11 +114,13 @@ class SiegeScenario:
         self.a_from: Point2 | None = None
         self.quiet_from = 0.0
         self.base_sieges = 0
+        self.arena = Arena(keep_map=True)
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
-        await bot.client.debug_show_map()
+        # no bases, no workers; the map stays shown (scenarios/terran_rig.py)
+        await self.arena.start(bot)
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.roach_spot = spawn_spot(bot, self.center, ROACH_GAP)
         self.held_spot = spawn_spot(bot, self.center, HELD_GAP)
@@ -127,7 +137,7 @@ class SiegeScenario:
         assert self.center is not None and self.roach_spot is not None and self.human is not None
         self.dead |= set(bot.state.dead_units)
         if self.phase == "start":
-            if t > 1.0:
+            if await self.arena.step(bot, self.center) and t > 1.0:
                 self.phase, self.since = "next", t
             return
         if self.phase == "next":

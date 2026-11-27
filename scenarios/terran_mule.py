@@ -260,4 +260,5 @@ class MuleScenario:
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
     scenario = MuleScenario(trials, compare)
     limit = int(20 + (WINDOW_S + 2) * len(scenario.plan) + 20)
-    return run_scenario(cfg, "terran_mule", scenario, SKILL, game_limit_s=limit)
+    # the MULE mines: a normal start (the SCVs mine; of the macro behaviors only idle_worker)
+    return run_scenario(cfg, "terran_mule", scenario, SKILL, game_limit_s=limit, arena=False)
