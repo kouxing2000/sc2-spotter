@@ -16,9 +16,14 @@
 - `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
   default; `pytest -m "not slow"` leaves them out.
 - No test hangs the run (code audit, 2026-11-26): one that takes longer than STUCK_S, setup and
-  teardown included, has every thread's traceback written to the terminal and ends pytest
-  (faulthandler, exit code 1). The whole run is one test, at most 3 minutes (CLAUDE.md); no
-  single test comes near STUCK_S (`pytest --durations=15` shows the slowest).
+  teardown included, has every thread's traceback written to the terminal and ends its process
+  (faulthandler): pytest itself with `-n 0`, else its worker, which xdist reports as crashed
+  (the test fails, the rest still run, exit code 1). The whole run is one test, at most 3
+  minutes (CLAUDE.md); no single test comes near STUCK_S (`pytest --durations=15` shows the
+  slowest).
+- The run is split over four processes, a test file to each (pyproject.toml's addopts,
+  2026-11-27): a module's fixtures run once in its process; nothing here is shared across
+  processes but the read-only repo.
 """
 
 from __future__ import annotations

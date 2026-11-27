@@ -246,4 +246,6 @@ uv run mypy copilot spikes scenarios
 uv run pytest
 ```
 
+pytest 分四个进程跑（pytest-xdist，每个测试文件归一个进程），全量约 50 秒；只跑一两个测试时加 `-n 0`，省掉起进程的几秒。
+
 退出码：`0` 正常；`1` 对局出错或检查没过；`2` 配置或参数有错（没有启动游戏）；`3` 环境缺东西（preflight NOT READY，没有启动游戏）；`4` 另一局正在跑；`5` 场景跑完了但没有判定（`banelings` 不加 `--compare`：没有对照组）。
