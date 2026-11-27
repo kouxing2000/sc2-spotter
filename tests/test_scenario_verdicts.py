@@ -149,3 +149,80 @@ def test_lowhp_compare_needs_the_victim_alive_in_most_on_trials() -> None:
     assert run([True] * 4 + [False], [True, False] * 2 + [True]) == "PASS"  # 0.8 vs 0.6
     assert run([True] * 3 + [False] * 2, [False] * 5).startswith("FAIL: the victim lived in 0.6")
     assert run([True] * 4 + [False], [True] * 5).startswith("FAIL: the victim lived less")
+
+
+# ---------------------------------------------------------------- march, support_safety
+# On scenarios/trials.py since refactor batch 2 (2026-11-27; they were protoss_casts' CastRig):
+# the old rig's loop and switches, the same checks.
+
+
+def measured(i: int, on: bool, **measures: float) -> Trial:
+    return Trial(index=i, on=on, acquires=3 if on else 0, measures=dict(measures))
+
+
+def test_march_and_support_safety_keep_the_old_rigs_loop() -> None:
+    from scenarios.common import OTHER_MICRO
+    from scenarios.march import DURATION_S as MARCH_S
+    from scenarios.march import MarchSpec
+    from scenarios.support_safety import DURATION_S as SAFETY_S
+    from scenarios.support_safety import SafetySpec
+
+    for spec, other, duration in (
+        (MarchSpec([(True, ""), (False, "")]), "support_safety", MARCH_S),
+        (SafetySpec([(True, ""), (False, "")]), "march", SAFETY_S),
+    ):
+        assert (spec.gap_style, spec.switch_at, spec.group_off, spec.micro_only) == (
+            "next",
+            "run",
+            False,
+            True,
+        )
+        assert spec.micro_off == (*OTHER_MICRO, other) and spec.race == "terran"
+        assert (spec.settle_s, spec.cleanup_s, spec.seed) == (1.0, 1.0, 1)
+        # the old run_spec's limit: 30 + (settle + duration + cleanup + 2) a trial
+        assert spec.game_limit_s() == int(30 + (1.0 + duration + 1.0 + 2.0) * 2)
+
+
+def test_march_needs_the_units_kept_together_and_no_more_lost() -> None:
+    from scenarios.march import MarchSpec
+
+    plan = [(True, ""), (False, "")]
+    kept = dict(hellions_lost=1.0, medivacs_lost=0.0)
+    good = [measured(0, True, ahead_s=2.0, **kept), measured(1, False, ahead_s=10.0, **kept)]
+    assert verdict_of(MarchSpec(plan), good) == "PASS"
+    ahead = [measured(0, True, ahead_s=8.0, **kept), measured(1, False, ahead_s=10.0, **kept)]
+    assert "not kept together" in verdict_of(MarchSpec(plan), ahead)
+    lost = [
+        measured(0, True, ahead_s=2.0, hellions_lost=3.0, medivacs_lost=0.0),
+        measured(1, False, ahead_s=10.0, **kept),
+    ]
+    assert "hellions_lost 3.0 with it on" in verdict_of(MarchSpec(plan), lost)
+    never = [measured(0, True, ahead_s=2.0, **kept), measured(1, False, ahead_s=10.0, **kept)]
+    never[0].acquires = 0
+    assert "march never held a unit" in verdict_of(MarchSpec(plan), never)
+
+
+def test_support_safety_needs_safer_medivacs_near_the_marines() -> None:
+    from scenarios.support_safety import SafetySpec
+
+    plan = [(True, ""), (False, "")]
+
+    def run(on: dict[str, float], off: dict[str, float]) -> str:
+        return verdict_of(SafetySpec(plan), [measured(0, True, **on), measured(1, False, **off)])
+
+    near = dict(from_marines=3.0)
+    assert (
+        run(
+            dict(medivac_damage=10.0, in_reach_s=1.0, **near),
+            dict(medivac_damage=60.0, in_reach_s=4.0, **near),
+        )
+        == "PASS"
+    )
+    assert "no safer" in run(
+        dict(medivac_damage=50.0, in_reach_s=1.0, **near),
+        dict(medivac_damage=60.0, in_reach_s=4.0, **near),
+    )
+    assert "ended away from the marines" in run(
+        dict(medivac_damage=10.0, in_reach_s=1.0, from_marines=9.0),
+        dict(medivac_damage=60.0, in_reach_s=4.0, **near),
+    )

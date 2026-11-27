@@ -29,10 +29,10 @@ matchup; else the scenario.json's `scenario`). A scenario.json without `value_ro
 old way (LEGACY, `legacy_rows`): runs from before them (kite: units lost, damage taken per
 matchup; banelings and storm: marines alive; lowhp and blink: the hurt unit lived, its damage,
 the group's losses, blink's off side low_hp_retreat walking it back; kite_amove: cliff vs
-cliff_off, unseen_fire's marines lost and damage taken; these write the same rows as
-value_rows now: scenarios/trials.py, the code audit's second batch), and the scenarios that
-still write only their own fields (the Protoss casts and the shared march, support_safety:
-CASTS). An m- item whose
+cliff_off, unseen_fire's marines lost and damage taken; march and support_safety: CASTS'
+rows; these write the same rows as value_rows now: scenarios/trials.py, the code audit's second
+batch), and the scenarios that still write only their own fields (the Protoss casts: CASTS).
+An m- item whose
 run gives no row (no scenario.json, or no on/off: run without --compare, or a format the
 report does not read) is missing, said at the bottom; tests/test_value.py has every m- item of
 the value suite give at least one row.
@@ -72,7 +72,8 @@ CASTS: dict[str, list[tuple[str, str, str, str]]] = {
         ("all", "enemy_life", "enemy life left", "lower"),
     ],
     "protoss_beam": [("all", "energy_left", "oracle energy left", "higher")],
-    # the shared micro behaviors on the same rig (2026-11-26)
+    # the shared micro behaviors on the same rig (2026-11-26); kept for their old runs: they
+    # write value_rows since refactor batch 2 (2026-11-27)
     "march": [
         ("all", "ahead_s", "s fast/support units ahead", "lower"),
         ("all", "hellions_lost", "hellions lost (of 4)", "lower"),
@@ -321,8 +322,8 @@ def rows_of(data: dict[str, Any], run: str = "") -> list[MicroRow]:
 
 
 # The scenarios whose own fields legacy_rows reads: runs from before `value_rows` (kept: old runs
-# must still read), and the scenarios that do not write them yet (CASTS: their sessions move them
-# onto scenarios/trials.py)
+# must still read; march and support_safety write value_rows since refactor batch 2), and the
+# scenarios that do not write them yet (the Protoss casts in CASTS: their session moves them)
 LEGACY = frozenset({"kite", "banelings", "storm", "lowhp", "blink", "kite_amove", *CASTS})
 
 

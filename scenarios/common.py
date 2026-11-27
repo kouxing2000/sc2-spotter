@@ -107,6 +107,21 @@ def vitality(unit: Unit) -> float:
     return float(unit.health + unit.shield)
 
 
+def life(units: Iterable[Unit]) -> float:
+    """Life + shields of the units together (protoss_casts' `life`, refactor batch 2)."""
+    return sum(vitality(u) for u in units)
+
+
+def offset(p: Point2, dx: float, dy: float = 0.0) -> Point2:
+    """`p` moved by (dx, dy) (protoss_casts' `offset`, refactor batch 2)."""
+    return Point2((p.x + dx, p.y + dy))
+
+
+# the micro behaviors that would move a trial's units on their own: off in the cast and march
+# scenarios (protoss_casts' OFF_BEHAVIORS)
+OTHER_MICRO = ("auto_join", "kite", "low_hp_retreat", "blink_back", "unseen_fire")
+
+
 class HitWatch:
     """Life + shields of own units per step: the loop of the first drop (the rig's own,
     independent of the copilot's DamageWatch)."""
