@@ -507,6 +507,8 @@ class Copilot:
         modes = self.switches
         supply = self.behaviors.get("auto_supply")
         self.coach.money_short = getattr(supply, "money_short", None)  # (occasion, item)
+        # build_afford: the money the copilot does not hold after this step (deviation 179)
+        self.coach.money_free = self.budget.left(snap) if self.budget is not None else None
         for reminder in self.coach.step(snap, modes.mode("auto_supply"), modes.mode("auto_worker")):
             still = partial(self.coach.still_true, reminder) if reminder.steps else None
             self.speaker.say(

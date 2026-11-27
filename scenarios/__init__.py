@@ -21,6 +21,10 @@ YOU = frozenset({"sandbox"})
 # name -> (module, one-line description). Each module has run(cfg, trials=..., **options) and
 # ignores the CLI options it does not use.
 SCENARIOS: dict[str, tuple[str, str]] = {
+    "afford": (
+        "scenarios.afford",
+        "a build step said while unaffordable is said again when the money is there (build_afford)",
+    ),
     "plan": (
         "scenarios.plan",
         "the coach's game plan (plays Protoss): an attack held while the army is short, then said",

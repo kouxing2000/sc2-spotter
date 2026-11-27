@@ -506,6 +506,11 @@ coach:
   bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
   energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
+  # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
+  # 我们能不能再次提醒用户？"): a step said while you could not pay for it is said once more when
+  # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after
+  # what the copilot holds, its supply and buildings. build_behind counts from then.
+  build_afford: { enabled: true, priority: 60 }
 # Steven, 2026-11-22: every army unit in a control group, new ones added (deviation 66);
 # 2026-11-25: new army into group 2, and group 2 never holds what is in group 1 (yours, by
 # hand). The API can only group the current selection: the copilot saves your selection in

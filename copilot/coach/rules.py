@@ -166,6 +166,14 @@ class Coach:
         self._waited: dict[int, str] = {}
         self._doable_at: dict[int, float] = {}
         self._ready_said: set[int] = set()
+        # build_afford (Steven, 2026-11-26; deviation 179): steps said while you could not pay
+        # for them, those whose "钱够了" was said, and when each could first be paid for (the
+        # 15 s of build_behind count from then); the pipeline sets money_free each step: the
+        # minerals and gas the copilot does not hold (Budget.left), None: all of it
+        self._short: set[int] = set()
+        self._afford_said: set[int] = set()
+        self._paid_at: dict[int, float] = {}
+        self.money_free: tuple[int, int] | None = None
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
         self._about: dict[str, tuple[int, ...]] = {}  # rule -> the build steps its line is about
         # a build line as said (words and keys) -> its steps, the last LINE_STEPS_KEPT: for the
@@ -245,6 +253,7 @@ class Coach:
         self._announced = set()
         self._behind_said = {}
         self._waited, self._doable_at, self._ready_said = {}, {}, set()
+        self._short, self._afford_said, self._paid_at = set(), set(), {}
         self._prereq_said = {}
         self._last_fired.pop("build_behind", None)
         self._streak.pop("build_behind", None)
@@ -326,6 +335,7 @@ class Coach:
             "bank_minerals": self._bank_minerals,
             "energy_ready": self._energy_ready,
             "build_next": self._build_next,
+            "build_afford": self._build_afford,
             "plan": self._take_plan_line,
         }
         out = []
@@ -631,11 +641,15 @@ class Coach:
             self._ready_said.add(step.index)
             if self.tracker is not None and self.tracker.complete(step, snap):
                 return None  # you started it already: nothing to tell
+            if not self.affordable(step, snap):
+                self._short.add(step.index)  # build_afford says it once the money is there
             return self._step_line("build_ready", step, waited)
         if not status.near:
             return None
         run = self.same_run(step)
         self._announced |= {s.index for s in run}
+        if not self.affordable(step, snap):
+            self._short.add(step.index)  # build_afford says it once the money is there
         if waiting is not None and self.has_building(waiting, snap):
             self._waited[step.index] = waiting
             return self._step_line("build_after", step, waiting)
@@ -656,8 +670,10 @@ class Coach:
         return text, self.hotkeys.get(step.item)
 
     def behind_for_s(self, status: BuildStatus, snap: Snapshot) -> float:
-        """How long the current step has been due and doable: a step made at a building that
-        is not finished yet (or missing) is not behind; from when it could be done."""
+        """How long the current step has been due, doable and paid for: a step made at a
+        building that is not finished yet (or missing) is not behind; nor is one you could not
+        pay for yet (Steven, 2026-11-26: "等有了足够的钱的时候..."; deviation 179): from when
+        it could be done and the money was there."""
         step = status.current
         if step is None or not status.due:
             return 0.0
@@ -665,7 +681,54 @@ class Coach:
             self._doable_at.pop(step.index, None)
             return 0.0
         since = self._doable_at.setdefault(step.index, snap.time)
-        return min(status.due_for_s, snap.time - since)
+        if self.affordable(step, snap):
+            paid = self._paid_at.setdefault(step.index, snap.time)
+        else:
+            paid_or_none = self._paid_at.get(step.index)
+            if paid_or_none is None:
+                return 0.0  # the money was never there: no "behind" for it
+            paid = paid_or_none
+        return min(status.due_for_s, snap.time - max(since, paid))
+
+    def affordable(self, step: BuildStep, snap: Snapshot) -> bool:
+        """You could start this step now: its minerals and gas (the game data) are left after
+        what the copilot holds (money_free: Budget.left), a unit's supply is free, and its
+        buildings are there (waiting_for, missing_prereq). An item without a cost in the game
+        data counts as affordable (nothing to wait for)."""
+        cost = self.facts.costs.get(step.item)
+        if cost is None:
+            return True
+        minerals, gas = (
+            self.money_free if self.money_free is not None else (snap.minerals, snap.vespene)
+        )
+        if minerals < cost[0] or gas < cost[1]:
+            return False
+        if step.kind == "unit" and snap.supply_left < self.facts.supply.get(step.item, 0.0):
+            return False
+        return self.waiting_for(step, snap) is None and self.missing_prereq(step, snap) is None
+
+    def _build_afford(self, snap: Snapshot) -> Line | None:
+        """A step said while you could not pay for it, once you can: "钱够了: 兵营" with its
+        keys, and "Can afford now: Barracks [B B]" on screen; once a step, not when you
+        started it already. Steps said together (same_run): the current one, the one you can
+        start now (deviation 179)."""
+        status = self.status
+        if status is None or status.current is None:
+            return None
+        step = status.current
+        if step.index not in self._short or step.index in self._afford_said:
+            return None
+        if self.tracker is not None and self.tracker.complete(step, snap):
+            return None
+        if not self.affordable(step, snap):
+            return None
+        self._afford_said.add(step.index)
+        self._paid_at.setdefault(step.index, snap.time)
+        keys = self.shown_keys(step, snap)
+        self.show(f"Can afford now: {step.label}" + (f" [{keys}]" if keys else ""), snap.time)
+        self._shown["build_afford"] = self._other_keys(step, snap)
+        self._about["build_afford"] = (step.index,)
+        return self.messages.build_line("build_afford", step.say), self.hotkeys.get(step.item)
 
     def still_true(self, reminder: Reminder) -> bool:
         """Asked by the voice just before a waiting line starts: a build line whose steps were

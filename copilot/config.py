@@ -852,6 +852,17 @@ class BuildNextConfig(CoachRuleConfig):
     time_ahead_s: float = Field(default=10.0, ge=0.0)
 
 
+class BuildAffordConfig(CoachRuleConfig):
+    """Steven, 2026-11-26 ("比如系统提醒你该造兵营了, 但当时还没有足够的钱. 等有了足够的钱的
+    时候, 我们能不能再次提醒用户?"; deviation 179): a step said by build_next (or build_ready)
+    while you could not pay for it is said once more when you can: its minerals and gas left
+    after what the copilot holds (Budget), its supply, its buildings. Not when you started it.
+    build_behind counts from then (its 15 s start once the money is there)."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # once per step instead
+    priority: int = Field(default=60, ge=0, le=99)
+
+
 class BuildBehindConfig(CoachRuleConfig):
     cooldown_s: float = Field(default=20.0, ge=0.0)
     priority: int = Field(default=80, ge=0, le=99)
@@ -961,6 +972,7 @@ class CoachConfig(_Strict):
     bank_minerals: BankMineralsConfig = BankMineralsConfig()
     energy_ready: EnergyReadyConfig = EnergyReadyConfig()
     build_next: BuildNextConfig = BuildNextConfig()
+    build_afford: BuildAffordConfig = BuildAffordConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
     build_prereq: BuildPrereqConfig = BuildPrereqConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
@@ -995,6 +1007,7 @@ class CoachConfig(_Strict):
             "bank_minerals": self.bank_minerals,
             "energy_ready": self.energy_ready,
             "build_next": self.build_next,
+            "build_afford": self.build_afford,
             "plan": self.plan,
         }
 

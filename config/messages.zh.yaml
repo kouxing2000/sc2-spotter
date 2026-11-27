@@ -74,6 +74,7 @@ reminders:
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
   build_behind: "落后了：{name}"
+  build_afford: "钱够了：{name}"   # said once when a step's money comes after its line (Steven 2026-11-26)
   build_many: "{count}个{name}"                  # several steps of one item at once: 两个传送门
   build_prereq: "先造{building}，{item}要用"      # Steven: remind the missing building
   # Steven, 2026-11-24: research and units made at a building that is still being built
