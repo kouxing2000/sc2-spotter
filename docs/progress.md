@@ -8675,3 +8675,40 @@ Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛�
 - 读不了的 5 种（0x08、0x12、0x22、加密、implode）都报错，写明图名和文件；不是 MPQ 的文件也报。
 - `copilot maps make-team` 对编辑器那种图：做出来，截图原样；有读不了的文件时退出码 2、写明原因、不留文件。
 - ruff、mypy（213 个文件）通过；pytest 全量 2018 个通过（新加 8 个），65.55 秒，当时机器上有两个 SC2 进程。
+
+## OldSunTempleLE_2v2 一开局就赢：它是 1v1 的图（2026-11-27，开局窗口会话）
+
+主会话转来的：6 张做出来的 2v2 图里 5 张 PASS，`OldSunTempleLE_2v2` 一开局就 "Victory at 0.0 s"，行为拿不到租约，FAIL。
+
+**原因**：Old Sun Temple LE 是 1v1 的图，只是有 4 个出生点。
+- 它自己的说明是 "On this expansive 4 spawn map … One close spawn is disabled."，短说明是 `2`（2v2 的图都是 `4`）。它是混在 Battle.net 缓存的 2v2 图里拷过来的。
+- 地图的 MapInfo 里有一张玩家表：每个玩家一行，写着是谁控制。这张图只有中立（0）、玩家 1、玩家 2、敌对（15），没有玩家 3、4。
+- 所以 4 个人的对局里，玩家 3、4（两个电脑对手）什么都没有，SC2 当场判他们输，我们赢。
+- make-team 原来只数出生点（4 个，够），没看玩家表。
+
+**改的**
+- `copilot/map_preview.py` 新的 `player_slots(map_info)`：从 MapInfo 的玩家表读出能给人或电脑玩的玩家号。
+  - 不是从头逐字段解析，而是按表的样子找：一个数，后面是那么多行，每行 23 字节，第一行是中立（0），最后一行是敌对（15），玩家号从小到大。
+  - 找不到或者找到两处，就返回 None，不猜。
+  - 机器上装的 58 张图每张都正好找到一处，而且对得上：1v1 的图是 1–2，2v2 的 1–4，3v3 的 1–6，4v4 的 1–8，Melee 包的 Flat48/64/96/128 是 1–4。只有 Old Sun Temple（和用它做的 2v2）有 4 个出生点、2 个玩家位。
+- `copilot maps make-team`（`team_maps.slots_problem`）：队伍里有玩家号不在表里，就拒绝，退出码 2，写明原因：`could not make it: OldSunTempleLE has player slots for players 1, 2 only (a map for 2, whatever its start locations); 2v2 needs players 3, 4 too`。表读不出来时照旧只看出生点。
+- 开局前的检查（`teams.map_problem`，play、autotest、窗口都走这里）：以前已经做出来的 `Maps\Teams\OldSunTempleLE_2v2.SC2Map` 不开游戏就拒绝，说同样的原因，再加一句 `make it from a map made for 4 players`。
+- `copilot autotest`：一局在 30 游戏秒以内就结束了（`EARLY_END_S`），只报这一条原因（有出错的话出错也报），不再报“租约太少”那几条。
+  - 例如：`the game ended at 0.0 s (Victory): the opponents had nothing on the map from the start; the map's player slots or start locations do not fit this mode (copilot maps make-team checks both)`。
+  - 真实的对局不会这么早结束：SC2 只在一方一开始就没有建筑时才当场判。
+
+**核对**
+- `copilot maps make-team OldSunTempleLE 2v2`：拒绝，退出码 2，原因如上。
+- `copilot autotest --fast --mode 2v2 --map OldSunTempleLE_2v2`：4.4 秒拒绝，没有开 SC2，退出码 2。主会话说的“修好以后再跑一局 2v2”，结果就是这个：这张图做不成 2v2。
+- 当 1v1 跑一局 `copilot autotest --fast --map OldSunTempleLE`：PASS，101 秒。它可以放进 1v1 的图里用。
+- 其他 8 张 2v2 图的玩家表都是 1–4，不受影响。
+
+**测试**
+- `tests/fakes.py` 加了 `player_table(*users)`，造带玩家表的假 MapInfo。
+- `test_map_preview`：找到 1–4、1–2；前面有乱字节也能找到；没有表、两张表都是 None。
+- `test_team_maps`：只有 1、2 号位的图做 2v2 被拒、不留文件；1–4 号位的能做。
+- `test_teams`：已经做出来、只有 1、2 号位的 2v2 图，开局前就被拒。
+- `test_autotest`：0.0 秒 Victory、12.5 秒 Defeat 都只报这一条原因；有出错时出错排第一；正常的局不报。
+- ruff、mypy（213 个文件）通过；pytest 全量 2022 个通过（新加 4 个），55.88 秒，机器上没有游戏。
+
+**留给主会话或 Steven 定的**：`Maps\Teams\OldSunTempleLE_2v2.SC2Map` 还在（主会话做的）。现在开局前就会被拒，不会再白跑一局，但窗口的 2v2 地图列表里还会列出它。要删就删掉；原图 `Ladder2026-2v2\OldSunTempleLE.SC2Map` 可以挪到 1v1 那一组。我没动这两个文件。

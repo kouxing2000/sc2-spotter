@@ -203,6 +203,21 @@ def values_of(summary: dict[str, Any], probe: Probe) -> dict[str, Any]:
     }
 
 
+# No real game ends this early: SC2 ends one at once when a side has no building from the start,
+# i.e. the map has no player slot or start location for someone (OldSunTempleLE_2v2, 2026-11-27:
+# a 1v1 map with 4 spawns made into a 2v2; "Victory at 0.0 s" and only "too few leases").
+EARLY_END_S = 30.0
+
+
+def early_end(result: str, game_s: float) -> str:
+    empty = {"Victory": "the opponents", "Defeat": "our side"}.get(result, "a side")
+    return (
+        f"the game ended at {game_s} s ({result}): {empty} had nothing on the map from the start;"
+        " the map's player slots or start locations do not fit this mode (copilot maps make-team"
+        " checks both)"
+    )
+
+
 def check(
     values: dict[str, Any], limits: AutotestConfig, realtime: bool, team: bool = False
 ) -> list[str]:
@@ -213,6 +228,10 @@ def check(
     out: list[str] = []
     if values["error"]:
         out.append(f"error: {values['error']}")
+    game_s = values.get("game_s")
+    if values.get("result") and game_s is not None and game_s < EARLY_END_S:
+        # nothing else is worth judging in such a game (its leases, its workers)
+        return [*out, early_end(values["result"], game_s)]
     p95 = values["step_p95_ms"]
     if realtime and (p95 is None or p95 >= limits.max_step_p95_ms):
         out.append(f"on_step p95 {p95} ms >= {limits.max_step_p95_ms}")

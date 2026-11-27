@@ -67,6 +67,22 @@ def test_each_threshold_fails_a_game(
     assert any(f.startswith(message) for f in failures), failures
 
 
+def test_a_game_over_at_once_says_why() -> None:
+    """OldSunTempleLE_2v2 (2026-11-27): Victory at 0.0 s, the opponents had no slot. The reason
+    is said, not only "too few leases"."""
+    won = check(values_of(summary(result="Victory", game_seconds=0.0), probe()), LIMITS, True)
+    assert won == [
+        "the game ended at 0.0 s (Victory): the opponents had nothing on the map from the start;"
+        " the map's player slots or start locations do not fit this mode (copilot maps"
+        " make-team checks both)"
+    ]
+    lost = check(values_of(summary(game_seconds=12.5), probe()), LIMITS, True)
+    assert lost[0].startswith("the game ended at 12.5 s (Defeat): our side had nothing")
+    broken = summary(result="Victory", game_seconds=0.0, error="boom")
+    assert check(values_of(broken, probe()), LIMITS, True)[0] == "error: boom"
+    assert not any("ended at" in f for f in check(values_of(summary(), probe()), LIMITS, True))
+
+
 def test_on_step_time_is_only_checked_in_realtime() -> None:
     slow = values_of(summary(on_step_ms={"p95": 80.0}), probe())
     assert check(slow, LIMITS, realtime=False) == []

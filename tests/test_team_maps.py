@@ -15,6 +15,7 @@ from pathlib import Path
 
 import mpyq
 import pytest
+from fakes import player_table
 
 from copilot import main as cli
 from copilot import mpq, preflight
@@ -213,6 +214,23 @@ def test_make_team_map(tmp_path: Path) -> None:
         make_team_map(source, "3v3", tmp_path)
     with pytest.raises(ValueError, match="one of 2v2"):
         make_team_map(source, "5v5", tmp_path)
+
+
+def test_the_map_needs_a_player_slot_for_everyone(tmp_path: Path) -> None:
+    """OldSunTempleLE (2026-11-27): a 1v1 map with 4 start locations has player slots 1 and 2
+    only; made into a 2v2, players 3 and 4 got nothing and the game was won at 0.0 s."""
+    source = melee_map(tmp_path)
+    files = mpq.read_all(source)
+    mpq.write(source, {**files, "MapInfo": player_table(1, 2)})
+    with pytest.raises(ValueError) as caught:
+        make_team_map(source, "2v2", tmp_path)
+    assert str(caught.value) == (
+        "Four has player slots for players 1, 2 only (a map for 2, whatever its start"
+        " locations); 2v2 needs players 3, 4 too"
+    )
+    assert not (tmp_path / "Teams" / "Four_2v2.SC2Map").exists()
+    mpq.write(source, {**files, "MapInfo": player_table(1, 2, 3, 4)})
+    assert make_team_map(source, "2v2", tmp_path).is_file()
 
 
 def test_copilot_maps_make_team(

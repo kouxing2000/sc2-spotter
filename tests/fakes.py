@@ -1032,3 +1032,18 @@ def tumors_sent(
     sent: list[tuple[int, Any]], ability: int = TUMOR_BY_QUEEN
 ) -> list[tuple[int, Point]]:
     return [(t, c.target_point) for t, c in sent_with(sent, ability)]
+
+
+# ---------------------------------------------------------------- a map's MapInfo
+# (test_team_maps, test_teams, test_map_preview)
+
+
+def player_table(*users: int, before: bytes = b"IpaM'\x00\x00\x00" + bytes(40)) -> bytes:
+    """MapInfo with a player table as SC2 maps have it: Neutral (player 0), `users` (control
+    user), Hostile (player 15); each row 23 bytes. `before`: what comes ahead of the table."""
+
+    def row(player: int, control: int) -> bytes:
+        return bytes([player, control]) + b"\x00\x00\x00\xff\xff\xff\xff" + bytes(14)
+
+    rows = [row(0, 3), *(row(p, 1) for p in users), row(15, 4)]
+    return before + len(rows).to_bytes(4, "little") + b"".join(rows) + bytes(30)

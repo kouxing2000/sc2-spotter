@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import config, effect, ling, marine, snapshot, unit
+from fakes import config, effect, ling, marine, player_table, snapshot, unit
 from pydantic import ValidationError
 from sc2.data import Difficulty, Race
 from sc2.player import Bot, Computer
@@ -193,6 +193,19 @@ def test_the_map_a_mode_needs(tmp_path: Path) -> None:
     assert "makes player 2, the opponent, our ally" in str(teams.map_problem("1v1", "x", two))
     assert "none yet" in str(teams.map_problem("3v3", "Flat64_2v2", two))
     assert "8 start locations" in str(teams.map_problem("4v4", "x", None))
+
+
+def test_a_team_map_without_slots_for_everyone_is_refused_before_sc2(tmp_path: Path) -> None:
+    """OldSunTempleLE_2v2 was made before make-team read the slots: play and autotest refuse
+    it with the reason, instead of a game won at 0.0 s."""
+    path = team_map(tmp_path / teams.TEAM_FOLDER, "OldSunTempleLE_2v2.SC2Map", "2v2")
+    script = mpq.read_all(path)["MapScript.galaxy"]
+    mpq.write(path, {"MapScript.galaxy": script, "MapInfo": player_table(1, 2)})
+    problem = str(teams.map_problem("2v2", "OldSunTempleLE_2v2", path))
+    assert problem.startswith("OldSunTempleLE_2v2 has player slots for players 1, 2 only")
+    assert problem.endswith("needs players 3, 4 too: make it from a map made for 4 players")
+    mpq.write(path, {"MapScript.galaxy": script, "MapInfo": player_table(1, 2, 3, 4)})
+    assert teams.map_problem("2v2", "OldSunTempleLE_2v2", path) is None
 
 
 def test_the_runner_refuses_before_sc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
