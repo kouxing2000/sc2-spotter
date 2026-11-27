@@ -6,13 +6,14 @@ debug_control_enemy), never ours (the synthetic human does, as the human would).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, Protocol
 
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import player
 
 if TYPE_CHECKING:
@@ -91,8 +92,11 @@ def run_scenario(
     rig: Rig,
     game_limit_s: int,
     overrides: dict[str, Any] | None = None,
+    arena_keep: Iterable[str] | None = None,
 ) -> int:
-    """One game, Protoss vs a VeryEasy Zerg on Simple64 without realtime; prints the report."""
+    """One game, Protoss vs a VeryEasy Zerg on Simple64 without realtime; prints the report.
+    `arena_keep`: play it in the arena (scenarios/arena.py) with these macro assists left on; None:
+    on the usual map with the bases (protoss_repower: its pylons and buildings)."""
     changes: dict[str, Any] = {
         "game": {"race": "protoss", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
     }
@@ -103,7 +107,7 @@ def run_scenario(
         played,
         realtime=False,
         run_prefix=f"scenario-{name}",
-        scenario=rig,
+        scenario=rig if arena_keep is None else arena(rig, keep=arena_keep),
         game_time_limit=game_limit_s,
         random_seed=1,
     )

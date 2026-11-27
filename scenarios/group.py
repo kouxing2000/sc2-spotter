@@ -35,6 +35,9 @@ units he appended are in it, and the steal takes them out of group 9 too, so the
 leaves the group he just added to selected (copilot/control/auto_group.py, `restore`
 "excluded"). Group 3 is measured, not
 judged: the steal takes group 1's units out of every other group, so it is expected to empty.
+
+In the arena (scenarios/arena.py): no bases, no macro; the stand-in SCV and the army come where
+our base was (the start location), and the camera follows them.
 """
 
 from __future__ import annotations
@@ -47,6 +50,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -275,7 +279,11 @@ def run(cfg: Config, **_: object) -> int:
     exclude = cfg.auto_group.exclude_group
     scenario = GroupScenario(cfg.auto_group.group, 1 if exclude is None else exclude)
     outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-group", scenario=scenario, game_time_limit=75
+        cfg,
+        realtime=False,
+        run_prefix="scenario-group",
+        scenario=arena(scenario),
+        game_time_limit=75,  # the merge stages (2026-11-26) in the arena
     )
     results = scenario.results()
     results["game_error"] = outcome.error

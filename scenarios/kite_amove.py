@@ -29,6 +29,9 @@ Verdict: FAIL when a trial did not finish, when kite leased nothing in idle or a
 attacked a target whose spot we cannot see, when a kite command went missing (sent, no echo,
 no reason), when unseen_fire pulled nobody back in cliff or acted in cliff_off, or when cliff
 lost more marines or took no less damage than cliff_off; otherwise PASS.
+
+In the arena (scenarios/arena.py) on Simple64 as before (the cliff is the enemy's main): both
+bases gone, no macro, only the copilot's micro; the camera follows the marines to the cliff.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, IssuedCommand
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import find_pathable, player, spawn_spot
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -404,7 +408,9 @@ class KiteAmoveScenario:
             over = bool(trial.theirs) and (not theirs or not mine)
             if over and self.resolving_since is None:
                 self.resolving_since = t
-            timed_out = t - self.since > TIMEOUT_S
+            # a trial already over (one side gone) waits out RESOLVE_S: not a timeout (the arena
+            # run, 2026-11-26: the last marine died at 19.1 s, the wait ran past TIMEOUT_S)
+            timed_out = self.resolving_since is None and t - self.since > TIMEOUT_S
             resolved = self.resolving_since is not None and t - self.resolving_since >= RESOLVE_S
             if timed_out or resolved:
                 await self._finish(bot, trial, timed_out)
@@ -580,7 +586,7 @@ def run(cfg: Config, *, trials: int = 1, matchup: str | None = None, **_: object
         cfg,
         realtime=False,
         run_prefix="scenario-kite_amove",
-        scenario=scenario,
+        scenario=arena(scenario),
         game_time_limit=int(30 + per_trial * len(plan)),
         random_seed=1,
     )

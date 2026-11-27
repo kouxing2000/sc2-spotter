@@ -22,6 +22,8 @@ above, and their mean survivors must beat the off trials' (`gain`, survivors sav
 Psionic storm needs the enemy to have researched it. The scenario turns on debug_tech_tree and
 debug_upgrade first; if no storm appears, the trial reports `no_effect` and the summary says so.
 Ravager bile needs no research.
+
+In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import arena
 from scenarios.common import find_pathable, mean, player, spawn_spot
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -286,7 +289,7 @@ def run(
         cfg,
         realtime=False,
         run_prefix=f"scenario-{effect}",
-        scenario=scenario,
+        scenario=arena(scenario),
         game_time_limit=30 + 15 * scenario.planned,
     )
     results = scenario.results()
