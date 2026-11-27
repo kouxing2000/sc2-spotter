@@ -8011,3 +8011,97 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 合了虫族 ed2d431 以后，pytest 1900 过，banelings 四项 4/4。
   - 树 `66928e9d`，`try-all` 快进到 `8be852a`。
 - **偏差编号**：190 撞了三次，开局窗口的留 190，虫族爬虫改 192，common logic 的 support_safety 改 193。
+
+## 重构第二批的前一半：配置只留一个来源、名字校验、模拟玩家的计数（2026-11-27，开局窗口会话）
+
+主会话转来的，`docs/code-audit.md` 第二批：配置只留一个来源（核心 5、行为 10），校验器用 `Annotated`，模拟玩家拆出计数（测试 9）。规矩照旧：只调结构，不改行为，测试只能更严。分四次提交：3765222、7d5ea5c、b95c41a（修 7d5ea5c 的一处）、6eefe28。
+
+**1. 配置只留一个来源**（3765222）
+
+- **行为的段都必填了**：
+  - 删掉了 Python 里写满默认值的 8 段（共 45 行）：
+    - `BehaviorsConfig` 的 kite、unseen_fire、march、support_safety；
+    - `MacroConfig` 的 auto_worker、auto_gas、auto_cancel、auto_deploy。
+  - 这几段 Python 默认值只在 yaml 缺这一段时才用，而 yaml 从来不缺。
+  - `BehaviorConfig` 的 priority、color、label 都没有默认值了，只从 yaml 来。原来的默认值是白色和 `"AI"`，没有哪个行为真用这个。
+- **行为不变**：读出来的配置改前改后一模一样。共用的和三个种族各自的（`for_race()`）都转成 JSON 比过，校验器那次改完又比了一遍。
+- **新测试 `tests/test_config_defaults.py`**：凡是 Python 里有默认值的字段，必须等于 yaml 里的值。
+  - 一共比了 630 个值：共用的 397 个，种族的段 233 个（人族 46、神族 84、虫族 103）。
+  - 种族的段指人族 mule、scan、stim，神族 8 段，虫族 9 段。它们和 Python 默认值完全一样，按要求先不删，测试里一起比，保证它们不会悄悄跑偏。
+  - 改一个值它就报，例如 `auto_gas.watch_s` 改成 31、mule 的 priority 改成 16（测试里有）。
+  - **不比的三种**：
+    - 每个行为都有的基本字段里的通用默认值：写在 `BehaviorConfig`、`MacroBehaviorConfig` 上的 restore、min_human_quiet_ms、remind_cooldown_s 等。每个行为在 yaml 里写自己的值。
+    - 空的默认值（`{}`、`[]`）：这些值只在 yaml 里，例如 `auto_deploy.units`、`threats.effects`，以及种族的 default_builds、suggest、hotkeys、labels、casters。
+    - 表里的行，例如 `auto_deploy.units` 的每一行。
+  - **审查说有 55 个不一样，我数出 69 个**：
+    - 52 个是基本字段：color 和 label 各 16 个，min_human_quiet_ms 10 个，restore 5 个，emergency 1 个，remind_cooldown_s 4 个；
+    - 15 个是空默认值；
+    - 2 个只是类型不同，值其实一样：`50` 和 `50.0`，`2` 和 `2.0`。
+- **同一个旋钮的不同名字**（这次只列出来，不改名；都在 common logic 和各种族这一半要改的文件里）：
+
+  | 意思 | 名字 | 在哪 |
+  | --- | --- | --- |
+  | 最近挨打多久算在挨打 | `hit_window_s` | support_safety（default.yaml）；auto_scan、auto_stim（terran.yaml）；auto_shield（protoss.yaml） |
+  | | `hit_s` | auto_transfuse（zerg.yaml） |
+  | 施法距离 | `cast_range` | auto_feedback（protoss.yaml）；auto_deploy 的 LIBERATOR 行（default.yaml） |
+  | | `range` | auto_transfuse、auto_bile（zerg.yaml） |
+  | 那一句话多久说一次 | `notice_cooldown_s` | auto_join、unseen_fire（default.yaml） |
+  | | `remind_cooldown_s` | 所有运营行为（`MacroBehaviorConfig`） |
+
+**2. 名字校验用 `Annotated` 类型**（7d5ea5c、b95c41a）
+
+- **新加的类型**：`UnitName`、`AbilityName`、`UpgradeName`、`EffectName`、`ItemName`（单位或升级）、`RaceName`（转小写）、`AsciiText`。
+  - 一个字段、列表里的每一项、字典的每个键都可以用。
+  - `@field_validator` 从 31 个减到 11 个。剩下的做的不只是查名字：difficulty、ai_build、label、color、毒爆分散的 units（先把列表转成字典）、auto_deploy 两行重复、army 的份额为正、spawn 的数目、min_workers、default_builds、races。
+- **label 还是 field validator**：种族的行为类（copilot/races/ 里 13 个）自己重新声明了 `label: str = "AI-chrono"`。重新声明的字段会丢掉父类的 `Annotated` 检查，但继承来的 field validator 不会丢。
+  - 第一次全量 pytest 抓到了这个（`test_race_protoss`、`test_race_zerg`）：非 ASCII 的 auto_chrono、auto_inject label 通过了校验。b95c41a 改了回来。
+  - 别的改过类型的字段没有哪个子类重新声明（查过）。
+- **接受和拒绝的值一样**：
+  - 新测试 `tests/test_config_names.py` 有 36 个坏名字：每个改过的字段一个，三个种族的 label 各一个。在改之前的提交（3765222）上也全部通过。
+  - 读出来的配置也和改前一样。
+- **报错的字**：前缀没变（例如 "not a UnitTypeId name in the installed burnysc2: ['X']"）。原来一个列表里的几个坏名字放在一条里报，现在每个一条，带位置。
+- **没做的**：`races/protoss.py` 的 `warpgate_cooldowns`、`protoss_chrono.py` 的 `targets` 还是自己写的检查，因为神族这一半在改它们的文件。
+
+**3. 模拟玩家拆出计数**（6eefe28）
+
+- **新文件 `scenarios/sim_tally.py`**，两半：
+  - **读游戏**：拿 bot 当参数、返回普通数据、自己不留状态的函数，有 `observe()`（检测器的 Observation）、`idle_buildings()`、`build_line()`、`expected()`、`workers_seen()`、`worker_makers_idle()`、`workers_enough()`、`held_for_step()`、`idle_why()`、`can_make()`。
+  - **计数**：纯的，像 sim_detectors 那样不用 SC2 也不用 bot 就能测，有 `Needs`（等的那句话从什么时候起要、什么时候该说）、`Tally`（价值报告的运营数字，写进 Results）、`totals()`、`report()`。`Results` 也搬了过来。
+- **`scenarios/simtest.py` 从 1330 行变成 988 行**。SimPlayer 只剩几行把游戏和玩家的状态交给 sim_tally：`_detect`、`_tally`、`_expected`、`_totals`、`report`。
+- **逻辑没改**：函数体就是原来的方法，玩家的状态（模式、hands、工人数、目标、空闲工人）作为参数传进去。
+  - 原来共用的一个字典拆成了两个：玩家做事用的 `_need_since`（键是 DUTIES 里的名字）留在 SimPlayer；等提醒用的（键是 `expect:…`）进了 `Needs`。两边的键从来不重叠。
+  - 有两处计算顺序变了，结果不变：
+    - `_expected` 现在在 `observe` 之前算。它只改玩家自己的空闲工人记录，`observe` 不读那个记录。
+    - auto_worker 的空闲和“为 build 留着”现在每一步都算（原来时间没走时不算）。这两个只读不写。
+- **过时的说明改了**：“Passing…”那句加上了 `--strict`；“minimal”的部队改成 sim_army 的 ArmyBrain。
+- **FakeSay**：simtest 第一批就已经改用 `scenarios/recording.py` 的 `silent_voice`，现在没有文件再从 coach_steps import 它（`tests/test_recording.py` 在查）。
+- **测试**：
+  - `tests/test_simtest.py` 里直接调私有方法的 5 个测试改调 sim_tally，断言不变；
+  - 新的 `tests/test_sim_tally.py` 不用 bot，测 `Tally`、`totals`、`report`。
+
+**检查**
+
+- ruff 全部通过，mypy 通过（210 个源文件）。
+- pytest：1941 个通过，5 个 xfail（人族的 value_rows，原来就是 xfail）。
+  - 第一次全量有 2 个失败，就是上面说的 label，已修好。
+- lean 只跑了这四项（主会话 2026-11-27 的新规矩：只跑和改动有关的项）：`copilot suite lean --only sim-t-tvz211,sim-p-sentryblink,macro,coach`，4 项都 PASS。
+  - 用时：coach 96 秒（试 4 次），macro 414 秒（试 18 次），sim-t-tvz211 119 秒（试 1 次），sim-p-sentryblink 220 秒（试 6 次）。用时主要花在等游戏位。
+  - **两个 simtest 的数字**（和主会话 54/54 那次比；还看了同一个种子在旧代码上的几局，看本来有多大的波动）：
+    - 结论一样：都 PASS，0 个标记。
+    - tvz211（种子 49）：做完 11 步，操作 114 次，APM 16.3，3:00 / 5:00 的工人数 22 / 40。这些和旧代码那几局一样，或者在它们的范围里（旧的：11–13 步，5:00 工人 39）。
+    - tvz211 的“army production idle”是 46.0 秒，比旧代码三局（23.6–31.6 秒）高。worker_held 是 4.9 秒，比旧代码（6.9–11.3 秒）低。
+      - 这两个数都是玩家那边的对局走得不一样，不是计数变了：计数的代码就是原来的方法；挪动的那一处调用顺序，碰到的 `coach.next_allowed`、`coach.gas_wait` 都只读不写（查过）；读出来的配置和原来一样。
+      - 同一个种子的对局本来就会变：旧代码那几局做完的步数就有 11、12、13。
+    - sentryblink（种子 57）：worker idle 258.5、army idle 261.8、gas wait 136.7 秒，部队人口最高 38。旧代码那三局分别是 234–278、104–246、165–229 秒，部队人口 35–48。
+      - 只有 gas wait 比旧代码的范围低一点。主会话那一局（army idle 104）本身就是三局里偏离的那一局。
+- 没有测试起游戏。
+
+**已知问题**
+
+- **pytest 的时间到了 3 分钟的线**：
+  - 第二次全量用了 180.65 秒，第一次 178 秒。两次跑的时候，机器上都有别的会话的 SC2 对局在跑（一两局）。
+  - 第一批那次机器上没有游戏，是 138 秒。
+  - 这一批新加的测试大约 3 秒（主要是读配置）。最慢的单个测试是第一批的两个真进程测试（6.3 秒、4.8 秒）。所以涨上去主要是机器上有别的游戏，再加上测试变多（1859 → 1941 个）。
+  - `copilot integrate` 给 pytest 180 秒，所以旁边有游戏的时候，它的 pytest 这一步会被判 TIMEOUT。
+  - 要 Steven 或主会话定：把测试弄小、拆开，或者跑 integrate 时机器上不跑别的游戏。我没有改这个上限。
+- 种族文件里的行为类（terran_mule.py、protoss_*.py、zerg_settings.py 里共 13 个）在 Python 里还写着 priority、color、label 的默认值，和 yaml 一样，测试在比。没删，因为那是各种族的文件。
