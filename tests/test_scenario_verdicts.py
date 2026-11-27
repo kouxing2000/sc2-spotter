@@ -6,6 +6,7 @@ from __future__ import annotations
 from scenarios import banelings, logcheck, simtest
 from scenarios.kite import KiteSpec, KiteTrial
 from scenarios.kite_amove import KiteAmoveSpec
+from scenarios.lowhp import LowHpSpec, LowHpTrial
 from scenarios.storm import MARINES, MIN_SURVIVORS, StormSpec, StormTrial
 from scenarios.suite import EXIT_NOT_JUDGED
 from scenarios.trials import Trial, TrialRig
@@ -92,3 +93,59 @@ def test_simtest_strict_fails_on_any_mark() -> None:
     assert simtest.exit_code(marked, None, strict=True) == 1
     assert simtest.exit_code({"marks": []}, None, strict=True) == 0
     assert simtest.exit_code({"marks": []}, "error", strict=False) == 1
+
+
+def lowhp_trial(i: int, on: bool = True, **kw: object) -> LowHpTrial:
+    values: dict[str, object] = {
+        "behavior": "low_hp_retreat" if on else None,
+        "start_loop": 100,
+        "end_loop": 144,
+        "duration_loops": 44,
+        "max_loops": 45,
+        "start_enemy_distance": 6.6,
+        "end_enemy_distance": 7.9,
+        "victim_lived": True,
+        "group_lost": 0,
+        "victim_damage": 0.0,
+        **kw,
+    }
+    return LowHpTrial(index=i, on=on, **values)  # type: ignore[arg-type]
+
+
+def test_lowhp_allows_one_step_past_the_lease_limit() -> None:
+    """The scenario sees a lease end a step after the manager released it (2026-11-27: let go
+    after 44 loops of 45, measured 46)."""
+    spec = LowHpSpec("lowhp", 1)
+    assert spec._judge(lowhp_trial(0, duration_loops=46, step_loops=2))
+    assert spec._judge(lowhp_trial(0, duration_loops=47, step_loops=2))
+    assert not spec._judge(lowhp_trial(0, duration_loops=48, step_loops=2))
+
+
+def test_lowhp_a_victim_killed_as_the_first_target_is_left_to_the_averages() -> None:
+    """Killed under the behavior's lease: passes when it was the group's unit nearest the enemy
+    (its first target: three marines' first shots take its 13.5 life), fails otherwise."""
+    spec = LowHpSpec("lowhp", 1)
+    first = lowhp_trial(0, end_loop=None, duration_loops=None, died=True, victim_rank=0)
+    behind = lowhp_trial(0, end_loop=None, duration_loops=None, died=True, victim_rank=2)
+    assert spec._judge(first) and not spec._judge(behind)
+    never = lowhp_trial(0, behavior=None, end_loop=None, duration_loops=None, died=True)
+    assert not spec._judge(never)  # not taken by the behavior at all
+
+
+def test_lowhp_compare_needs_the_victim_alive_in_most_on_trials() -> None:
+    def run(lived_on: list[bool], lived_off: list[bool]) -> str:
+        spec = LowHpSpec("lowhp", len(lived_on), compare=True)
+        trials: list[Trial] = []
+        for i, (a, b) in enumerate(zip(lived_on, lived_off, strict=True)):
+            trials += [
+                lowhp_trial(2 * i, victim_lived=a),
+                lowhp_trial(2 * i + 1, False, victim_lived=b),
+            ]
+        for t in trials:
+            assert isinstance(t, LowHpTrial)
+            t.ok = spec._judge(t)
+        return verdict_of(spec, trials)
+
+    assert run([True] * 4 + [False], [True, False] * 2 + [True]) == "PASS"  # 0.8 vs 0.6
+    assert run([True] * 3 + [False] * 2, [False] * 5).startswith("FAIL: the victim lived in 0.6")
+    assert run([True] * 4 + [False], [True] * 5).startswith("FAIL: the victim lived less")

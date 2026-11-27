@@ -323,7 +323,9 @@ class TrialRig:
         spec = self.spec
         trial.measures = spec.measure(self, bot, trial)
         trial.acquires = acquires(bot, spec.behavior) - self._baseline
-        bot.telemetry.emit("trial", **asdict(trial))
+        fields = asdict(trial)
+        fields["trial_kind"] = fields.pop("kind")  # the event's own kind is "trial"
+        bot.telemetry.emit("trial", **fields)
         print(f"[{spec.name}]   {trial.measures} leases {trial.acquires}", flush=True)
         await spec.cleanup(self, bot, trial)
         self.phase, self.since = "gap", t

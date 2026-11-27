@@ -11,13 +11,20 @@ Each trial:
 
 Pass (section 10): in every trial the victim was taken by the expected behavior, ended further
 from the enemy than it started (blink: it jumped at least BLINK_JUMP), and the lease lasted no
-longer than the behavior's max_duration_s.
+longer than the behavior's max_duration_s, give or take one step: the scenario runs before the
+copilot each step, so it sees a lease end a step after the manager released it (2026-11-27: a
+lease the manager let go after 44 loops of 45 measured 46 here). A victim killed under the
+behavior's lease passes the trial when it was the enemy's first target as the lease began (the
+group's unit nearest an enemy, `victim_rank` 0): three marines' first shots (18) take its 13.5
+life wherever it turns (2026-11-27: 2 of 55 on-trials, both 36 loops into the lease, both from
+6.62 away); killed while another unit was nearer, it fails (a retreat that should have saved it).
 
 --compare (the value report, 2026-11-25): the trials alternate the behavior on, off, on, off...
 and every trial watches the same window, COMPARE_S from the enemy's spawn (or until the victim
 dies), not the lease: did the victim live, the damage it took (health and shields), how many
 of the group died. The on trials are judged as above; the verdict fails when the victim lived
-less often with the behavior on than off.
+in fewer than MIN_LIVED_ON of the on trials, or less often on than off (measured 2026-11-27, 11
+runs of 5 + 5: on 0.8-1.0 a run, 0.96 in all; off 0.69; on minus off 0 to 0.6 a run).
 
 unseen_fire is off for the whole game, in every mode (the trial measures one behavior): the
 victim's debug hurt, seen in the same observation as the enemy ENEMY_GAP away (out of its
@@ -48,6 +55,8 @@ from scenarios.common import LIFE, SHIELDS, player, spawn_spot
 from scenarios.trials import Spec, Trial, TrialRig, alternating, run_trials
 
 if TYPE_CHECKING:
+    from sc2.unit import Unit
+
     from copilot.bot import CopilotBot
 
 GROUP = 5
@@ -60,6 +69,8 @@ COMPARE_S = 6.0  # --compare: each trial watches this long from the enemy's spaw
 ISOLATE = "unseen_fire"  # off for the whole game (the docstring)
 CLEANUP_S = 1.0
 BLINK_JUMP = 5.0
+MIN_LIVED_ON = 0.8  # --compare: the victim lived in at least this share of the on trials
+TRACK_MAX = 40  # steps of the victim's track kept from its lease's start
 
 MODES: dict[str, tuple[UnitTypeId, str, str]] = {
     # mode -> (own unit type, expected behavior, race)
@@ -89,6 +100,12 @@ class LowHpTrial(Trial):
     victim_lived: bool | None = None  # at the trial's end
     group_lost: int | None = None  # of GROUP, at the trial's end
     victim_damage: float | None = None  # health + shields lost from the fight's start
+    step_loops: int = 2  # the game step: the lease's end is seen this late
+    # as the lease began: the victim's place among the group by distance to the nearest enemy
+    # (0: nearest, the enemy's first target); and its track under the lease, each step: (loop,
+    # x, y, distance to the nearest enemy, life)
+    victim_rank: int | None = None
+    track: list[tuple[int, float, float, float | None, float]] = field(default_factory=list)
 
     @property
     def behavior_on(self) -> bool:  # --compare: the off trials are the control
@@ -200,6 +217,7 @@ class LowHpSpec(Spec):
             trial.behavior = lease.behavior
             trial.start_loop = lease.start_loop
             trial.max_loops = lease.max_loops
+            trial.victim_rank = self._rank(bot, victim, group)
             if self._before is not None:
                 self._start_pos, trial.start_enemy_distance = self._before
             else:
@@ -214,6 +232,9 @@ class LowHpSpec(Spec):
             if not self.compare:
                 self.over = True
                 return
+        if trial.start_loop is not None and trial.end_loop is None and len(trial.track) < TRACK_MAX:
+            p, gap = victim.position, self._enemy_distance(bot, victim.position)
+            trial.track.append((loop, round(p.x, 2), round(p.y, 2), gap, round(victim.health, 1)))
         if self.compare and t >= COMPARE_S:
             self.over = True  # the same window on and off
             return
@@ -224,12 +245,28 @@ class LowHpSpec(Spec):
     def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
         return self.over
 
+    def _rank(self, bot: CopilotBot, victim: Unit, group: list[Unit]) -> int | None:
+        """The victim's place in the group by distance to the nearest enemy (0: nearest)."""
+        enemies = bot.enemy_units(UnitTypeId.MARINE)
+        if not enemies:
+            return None
+        order = sorted(group, key=lambda u: enemies.closest_distance_to(u.position))
+        return next((i for i, u in enumerate(order) if u.tag == victim.tag), None)
+
     def _judge(self, trial: LowHpTrial) -> bool:
         if not trial.on:
             return True  # the control: nothing to judge
-        if trial.behavior != self.expected or trial.duration_loops is None:
+        if trial.behavior != self.expected:
             return False
-        if trial.max_loops is not None and trial.duration_loops > trial.max_loops:
+        if trial.died and trial.duration_loops is None:  # killed under the behavior's lease
+            return trial.victim_rank == 0  # the enemy's first target: the averages judge it
+        if trial.duration_loops is None:
+            return False
+        # the lease's end is seen a step late (the module docstring)
+        if (
+            trial.max_loops is not None
+            and trial.duration_loops > trial.max_loops + trial.step_loops
+        ):
             return False
         if self.mode == "blink":
             return trial.jump is not None and trial.jump >= BLINK_JUMP
@@ -244,13 +281,14 @@ class LowHpSpec(Spec):
         left = victim.health + victim.shield if victim is not None else 0.0
         trial.victim_damage = round(max(0.0, self._victim_start - left), 1)
         trial.group_lost = sum(1 for tag in trial.group if tag not in alive)
+        trial.step_loops = bot.client.game_step
         trial.ok = self._judge(trial)
         print(
             f"[{self.mode}]   behavior {trial.behavior}, lease {trial.duration_loops}/"
             f"{trial.max_loops} loops, enemy distance {trial.start_enemy_distance} -> "
             f"{trial.end_enemy_distance}, moved {trial.jump}, "
             f"{'ok' if trial.ok else 'NOT OK'}"
-            + (", died" if trial.died else "")
+            + (f", died (first target: {trial.victim_rank == 0})" if trial.died else "")
             + (", timed out" if trial.timed_out else ""),
             flush=True,
         )
@@ -291,6 +329,8 @@ class LowHpSpec(Spec):
             return ["not every trial finished"]
         if failed:
             return [f"trials {failed}"]
+        if self.compare and (lived_on or 0.0) < MIN_LIVED_ON:
+            return [f"the victim lived in {lived_on} of the trials with {self.expected} on"]
         if self.compare and (lived_on or 0.0) < (lived_off or 0.0):
             return [f"the victim lived less with {self.expected} on: {lived_on} vs {lived_off}"]
         return []
