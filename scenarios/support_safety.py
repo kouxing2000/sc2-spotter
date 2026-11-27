@@ -1,7 +1,8 @@
 """support_safety: medivacs in the enemy's reach with nothing to do get out of fire (Steven,
 2026-11-26; copilot/micro/behaviors/support_safety.py). The rig: scenarios/trials.py (refactor
 batch 2, 2026-11-27; it was protoss_casts' CastRig, its loop kept: gap_style "next", the order
-in the run's first step), played as Terran in the arena, the copilot's micro only.
+in the run's first step), played as Terran in the arena (`--race`: another race, the same
+units), the copilot's micro only.
 
 Each trial: MARINES marines hold position at the map center with MEDIVACS medivacs; ENEMY enemy
 marines hold position GAP east of it. The synthetic human sends the medivacs FLY_TO east, past
@@ -56,8 +57,9 @@ class SafetySpec(Spec):
     gap_style = "next"  # the old rig's loop
     duration_s = DURATION_S
 
-    def __init__(self, plan: Plan) -> None:
+    def __init__(self, plan: Plan, race: str = "terran") -> None:
         self.plan = plan
+        self.race = race  # the race played; the same units (a shared micro behavior)
         self.start_life: dict[int, float] = {}
         self.in_reach: dict[int, float] = {}
         self.last_t: dict[int, float] = {}
@@ -146,5 +148,12 @@ class SafetySpec(Spec):
         ]
 
 
-def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, SafetySpec(alternating(trials, compare)))
+def run(
+    cfg: Config,
+    *,
+    trials: int = 1,
+    compare: bool = False,
+    race: str | None = None,
+    **_: object,
+) -> int:
+    return run_trials(cfg, SafetySpec(alternating(trials, compare), race or "terran"))

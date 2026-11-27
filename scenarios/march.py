@@ -1,7 +1,8 @@
 """march: an attack-move across the map, the fast and the support units kept with the core
 (Steven, 2026-11-26; copilot/micro/behaviors/march.py). The rig: scenarios/trials.py (refactor
 batch 2, 2026-11-27; it was protoss_casts' CastRig, its loop kept: gap_style "next", the order
-in the run's first step), played as Terran in the arena, the copilot's micro only.
+in the run's first step), played as Terran in the arena (`--race`: another race, the same
+units), the copilot's micro only.
 
 Each trial: THORS thors (the slow core), HELLIONS hellions and MEDIVACS medivacs stand WEST of
 the map center; ENEMY enemy stalkers (they beat hellions alone and shoot medivacs) hold position
@@ -59,8 +60,9 @@ class MarchSpec(Spec):
     gap_style = "next"  # the old rig's loop
     duration_s = DURATION_S
 
-    def __init__(self, plan: Plan) -> None:
+    def __init__(self, plan: Plan, race: str = "terran") -> None:
         self.plan = plan
+        self.race = race  # the race played; the same units (a shared micro behavior)
         self.ordered: set[int] = set()
         self.ahead: dict[int, float] = {}  # trial -> seconds a fast or support unit led
         self.last_t: dict[int, float] = {}
@@ -154,5 +156,12 @@ class MarchSpec(Spec):
         ]
 
 
-def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, MarchSpec(alternating(trials, compare)))
+def run(
+    cfg: Config,
+    *,
+    trials: int = 1,
+    compare: bool = False,
+    race: str | None = None,
+    **_: object,
+) -> int:
+    return run_trials(cfg, MarchSpec(alternating(trials, compare), race or "terran"))
