@@ -9,7 +9,7 @@ from __future__ import annotations
 from copilot.assists import catalog
 from copilot.config import load_config
 from copilot.control.switches import COACH_SWITCHES
-from copilot.micro.registry import IMPLEMENTED, build_behaviors
+from copilot.micro.registry import BEHAVIOR_IDS, build_behaviors
 from copilot.races import get_race
 from scenarios.suite import load_suites
 
@@ -59,7 +59,7 @@ def code_ids() -> set[str]:
     # micro, macro (each race's too), coach, group; the coach's rules with a switch of their own
     # (deviation 190) are its features: the assist `plan` is coach.plan
     ids = {f"coach.{a.id}" if a.id in COACH_SWITCHES else a.id for a in catalog(cfg).assists}
-    ids |= set(IMPLEMENTED)
+    ids |= set(BEHAVIOR_IDS)
     for race in RACES:
         ids |= set(build_behaviors(cfg, get_race(race)))
     return ids

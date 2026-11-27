@@ -23,8 +23,8 @@ from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach
 from copilot.config import RACE_NAMES, RaceConfig, load_config
 from copilot.control.chat import MACRO_WORDS
-from copilot.macro.base import MacroBase
 from copilot.macro.idle_worker import IdleWorker
+from copilot.micro.base import ModedBehavior
 from copilot.races import RaceNotSupported, get_race, non_army_types, settings_model, supported
 from copilot.snapshot import OrderView
 
@@ -58,7 +58,7 @@ def test_macro_behaviors_are_macro_named_and_switchable(race: str) -> None:
     cfg = config({"game": {"race": race}}).for_race()
     built = profile.macro(cfg, profile)
     ids = [b.id for b in built]
-    assert built and all(isinstance(b, MacroBase) for b in built)
+    assert built and all(isinstance(b, ModedBehavior) for b in built)
     assert len(set(ids)) == len(ids)
     messages = load_messages(race=race)
     words = {**MACRO_WORDS, **profile.chat_words}
@@ -101,7 +101,7 @@ def test_a_game_runs_as_the_race(race: str) -> None:
         game.tick()
     assert game.copilot.race is profile
     assert {mid for mid, _ in game.copilot.switches.modes()} == {
-        b.id for b in game.copilot.behaviors.values() if isinstance(b, MacroBase)
+        b.id for b in game.copilot.behaviors.values() if isinstance(b, ModedBehavior)
     }
 
 
@@ -147,7 +147,7 @@ def test_micro_only_runs_any_race(race: str) -> None:
         game.tick()
     assert game.copilot.race is None and game.speaker.lines == []
     # only auto_deploy, micro with a mode (deviation 185); none for random (no RaceProfile)
-    macro = {b.id for b in game.copilot.behaviors.values() if isinstance(b, MacroBase)}
+    macro = {b.id for b in game.copilot.behaviors.values() if isinstance(b, ModedBehavior)}
     assert macro == (set() if race == "random" else {"auto_deploy"})
     assert set(game.copilot.switches.modes()) == {(m, "auto") for m in macro}
 
@@ -262,7 +262,7 @@ def test_a_race_macro_must_return_macro_behaviors(monkeypatch: pytest.MonkeyPatc
     join = AutoJoin(CFG.behaviors.auto_join, CFG.threats)
     bad = replace(get_race("terran"), macro=lambda cfg, race: [join])
     monkeypatch.setattr(pipeline, "get_race", lambda name: bad)
-    with pytest.raises(TypeError, match="must return MacroBase"):
+    with pytest.raises(TypeError, match="must return ModedBehavior"):
         Game()
 
 

@@ -11,7 +11,8 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.config import seconds_to_loops
 from copilot.lease.models import MOVE_MOVE, Lease, OrderSnapshot
-from copilot.micro.behaviors.kite import Kite, edge_distance
+from copilot.micro.behaviors.kite import Kite
+from copilot.micro.geometry import edge as edge_distance
 from copilot.snapshot import UnitView, distance
 
 CFG = config()

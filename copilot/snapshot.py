@@ -3,7 +3,7 @@
 Everything after this step reads a `Snapshot`, never the BotAI. The views are plain frozen
 dataclasses rather than burnysc2 `Unit` objects, so the lease logic and behaviors run in unit
 tests without SC2, and a behavior has no object it could issue a command through (rule 4).
-`build_snapshot` is the only part that touches burnysc2.
+`SnapshotBuilder` (and the view helpers it uses) is the only part that touches burnysc2.
 """
 
 from __future__ import annotations
@@ -28,6 +28,8 @@ Point = tuple[float, float]
 # (`non_army`: army_count for rule 5, auto_group, auto_join, low_hp_retreat) and of the
 # opponent's (`enemy_non_army`). Names checked in tests.
 NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
+# Every race's workers, the MULE too (code audit 2026-11-26: defined once)
+WORKERS = frozenset({"SCV", "MULE", "PROBE", "DRONE"})
 # Enemy structures that defend but have no weapon of their own in the game data: a bunker
 # shoots with the marines inside (kite keeps out of its range, `behaviors.kite.bunker_range`)
 DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
@@ -129,6 +131,16 @@ class UnitView:
     # An enemy cloaked or burrowed that we do not detect (the proto's CloakState Cloaked): only
     # a scan or a detector shows it (Terran's auto_scan, 2026-11-26)
     cloaked: bool = False
+
+    @property
+    def life(self) -> float:
+        """Its life now (no shields)."""
+        return self.health_percentage * self.health_max
+
+    @property
+    def hit_points(self) -> float:
+        """Life plus shields now: what a hit takes from."""
+        return self.health_percentage * self.health_max + self.shield
 
     @property
     def is_idle(self) -> bool:

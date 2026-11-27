@@ -9,13 +9,16 @@ from fakes import Game, config, lease, ling, snapshot, unit
 from copilot.config import RACE_NAMES, with_overrides
 from copilot.lease.models import STOP_STOP, IssuedCommand
 from copilot.micro.behaviors.blink_back import EFFECT_BLINK_STALKER, BlinkBack
-from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat, edge_distance
-from copilot.micro.registry import IMPLEMENTED, build_behaviors
+from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
+from copilot.micro.geometry import edge as edge_distance
+from copilot.micro.registry import BEHAVIOR_IDS, build_behaviors
 from copilot.races import get_race
 from copilot.snapshot import UnitView, distance
 
 CFG = config()
 RETREAT = LowHpRetreat(CFG.behaviors.low_hp_retreat)
+
+MICRO = frozenset(BEHAVIOR_IDS)
 
 
 def marine(tag: int = 1, hp: float = 0.2, pos: tuple[float, float] = (50.0, 50.0)) -> UnitView:
@@ -32,16 +35,16 @@ def test_all_behaviors_are_built(race: str) -> None:
     outranks every other."""
     race_cfg = with_overrides(CFG, {"game": {"race": race}}).for_race()
     built = build_behaviors(race_cfg, get_race(race))
-    assert set(built) >= IMPLEMENTED and set(built) - IMPLEMENTED  # micro, and macro beside
+    assert set(built) >= MICRO and set(built) - MICRO  # micro, and macro beside
     priorities = [b.priority for b in built.values()]
     assert priorities == sorted(priorities, reverse=True)
-    micro = [b.priority for i, b in built.items() if i in IMPLEMENTED]
+    micro = [b.priority for i, b in built.items() if i in MICRO]
     assert len(set(micro)) == len(micro)
     emergency = [b.priority for b in built.values() if getattr(b, "emergency", False)]
     others = [b.priority for b in built.values() if not getattr(b, "emergency", False)]
     assert emergency and min(emergency) > max(others)
     # micro_only: no macro, but the shared auto_deploy (micro with a mode, deviation 185)
-    assert build_behaviors(race_cfg, None).keys() == IMPLEMENTED | {"auto_deploy"}
+    assert build_behaviors(race_cfg, None).keys() == MICRO | {"auto_deploy"}
 
 
 # ---------------------------------------------------------------- low_hp_retreat

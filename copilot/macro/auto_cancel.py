@@ -33,7 +33,7 @@ import math
 from collections import deque
 from typing import TYPE_CHECKING, Any
 
-from copilot.config import AutoCancelConfig, seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, AutoCancelConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
@@ -52,11 +52,6 @@ REFUND = 0.75  # of a building's cost, cancelled under construction (measured: 7
 DRONE = "DRONE"
 DRONE_VALUE = 50  # a drone back (Zerg: the drone became the building)
 FREE = frozenset({"CREEPTUMOR", "CREEPTUMORQUEEN", "CREEPTUMORBURROWED"})  # nothing to save
-LOOPS_PER_S = 22.4
-
-
-def hit_points(u: UnitView) -> float:
-    return u.health_percentage * u.health_max + u.shield
 
 
 class AutoCancel(MacroBase):
@@ -104,7 +99,7 @@ class AutoCancel(MacroBase):
                 kind = UnitTypeId[name]
                 data = bot.game_data.units.get(kind.value)
                 if data is not None and data.cost.time:
-                    self.build_s[name] = float(data.cost.time) / LOOPS_PER_S
+                    self.build_s[name] = float(data.cost.time) / LOOPS_PER_SECOND
                 cost = bot.calculate_cost(kind)
                 self.costs[name] = (int(cost.minerals), int(cost.vespene))
             except Exception:  # a type burnysc2 cannot price: never cancelled
@@ -136,7 +131,7 @@ class AutoCancel(MacroBase):
         self._cocoon_since = {t: at for t, at in self._cocoon_since.items() if t in tags}
         for u in found:
             q = self._seen.setdefault(u.tag, deque())
-            q.append((snap.loop, hit_points(u), u.build_progress))
+            q.append((snap.loop, u.hit_points, u.build_progress))
             while q and snap.loop - q[0][0] > self.window_loops:
                 q.popleft()
             if u.type_name in COCOONS:
@@ -159,7 +154,7 @@ class AutoCancel(MacroBase):
             loop0, hp0, progress0 = next(s for s in q if loop1 - s[0] <= span)
             if loop0 >= loop1:
                 continue
-            dt = max(loop1 - loop0, span) / LOOPS_PER_S
+            dt = max(loop1 - loop0, span) / LOOPS_PER_SECOND
             grown = max(0.0, progress1 - progress0) * u.health_max if u.is_structure else 0.0
             rate = max(rate, (hp0 + grown - hp1) / dt)
         return hp1 / rate if rate > 1e-6 else math.inf
@@ -170,7 +165,7 @@ class AutoCancel(MacroBase):
             made = COCOONS[u.type_name][2]
             total = self.build_s.get(made, 0.0)
             since = self._cocoon_since.get(u.tag, snap.loop)
-            return max(0.0, total - (snap.loop - since) / LOOPS_PER_S) if total else math.inf
+            return max(0.0, total - (snap.loop - since) / LOOPS_PER_SECOND) if total else math.inf
         total = self.build_s.get(u.type_name, 0.0)
         return (1.0 - u.build_progress) * total if total else math.inf
 

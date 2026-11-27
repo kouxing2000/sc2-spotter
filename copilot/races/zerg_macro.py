@@ -483,10 +483,6 @@ class LarvaDrones(AutoWorker):
         step = self.next_step()
         return step is None or step.item not in LARVA_UNITS
 
-    async def bot_query(self, bot: Any) -> None:
-        """A hatchery's build time from the game data (Larva.read_game_data, once)."""
-        self.larva.read_game_data(bot)
-
     def share(self, snap: Snapshot) -> float:
         """Z2: the share of larva and eggs drone eggs may be; all of it before a pool, and
         while you have not used larva for share_release_s (Z36)."""
@@ -736,7 +732,7 @@ class AutoInject(MacroBase):
         roles = self.roles.update(snap) if self.roles is not None else None
         return [
             q
-            for q in self.workers(snap)
+            for q in self.leasable(snap)
             if q.is_idle and q.energy >= need and (roles is None or roles.is_inject(q.tag))
         ]
 

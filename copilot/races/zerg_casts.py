@@ -35,8 +35,8 @@ from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command, LeaseRequest
+from copilot.micro.cast import CastBehavior, cast_range, costs_of
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import QueenRoles
 from copilot.races.zerg_settings import AutoBileConfig, AutoTransfuseConfig
@@ -57,83 +57,17 @@ STILL = frozenset(
         UnitTypeId.FORCEFIELD.name,
     }
 )
-LOOPS_PER_S = 22.4
 
 
 def life(u: UnitView) -> float:
     return u.health_percentage * u.health_max
 
 
-def costs_of(bot: Any, names: set[str], into: dict[str, int]) -> None:
-    """Minerals + gas of each type (the game data's), once (an unknown type: 0)."""
-    for name in names - set(into):
-        try:
-            cost = bot.calculate_cost(UnitTypeId[name])
-            into[name] = int(cost.minerals + cost.vespene)
-        except Exception:  # a type burnysc2 cannot price
-            into[name] = 0
-
-
-def cast_range(bot: Any, ability: int) -> float | None:
-    """The game data's cast range of an ability (None: none there)."""
-    try:
-        data = bot.game_data.abilities.get(ability)
-    except Exception:
-        return None
-    value = float(data._proto.cast_range) if data is not None else 0.0
-    return value if value > 0 else None
-
-
-class OneCast(MacroBase):
-    """A cast a lease: the command once; done once the cast is out (`landed`), or the unit no
-    longer carries the cast's order (it is done, or it failed), or the lease's time is up.
-    Done the step after the command, the lease's restore (prior) gave the unit its old order
-    back before a cast with a cast time was out: an attacking queen's transfusion was dropped
-    without a word from the game (scenario zerg_casts: life 72 -> 60)."""
-
-    cast_id = 0  # the cast's ability (its order while the unit is casting)
+class OneCast(CastBehavior):
+    """Zerg's casts on the shared CastBehavior (copilot/micro/cast.py, its steps and `done`):
+    not macro leases (each sets macro False) and not in rule 5's army share, as before."""
 
     in_army_share = False  # one step: rule 5's army share is for moves that last
-
-    def __init__(self, cfg: Any, race: RaceProfile) -> None:
-        super().__init__(cfg, race)
-        self._commands: dict[int, Command] = {}  # tag -> this step's cast
-        self._read = False  # the game data read (bot_query)
-        self.cast = 0  # casts sent (the summary)
-        self.lines = 0  # remind lines said
-
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None:
-            return None
-        command = self._commands.pop(unit.tag, None)
-        if command is not None:
-            self.cast += 1
-            self.sent(unit, command, snap)
-        return command
-
-    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
-        """A cast went out (the behavior's own bookkeeping)."""
-
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        issued = lease.last_issued
-        if issued is None:
-            return unit.tag not in self._commands
-        if snap.step <= issued.step:
-            return False
-        if self.landed(unit, snap):
-            return True
-        casting = any(o.ability_id == self.cast_id for o in unit.orders)
-        return not casting and snap.step > issued.step + 1
-
-    def landed(self, unit: UnitView, snap: Snapshot) -> bool:
-        """The cast is out (a behavior that can tell); False: wait for the order to go."""
-        return False
-
-    def say(self, key: str, snap: Snapshot) -> str | None:
-        line = self.reminder(key, snap)
-        if line is not None:
-            self.lines += 1
-        return line
 
 
 # ------------------------------------------------------------------ auto_transfuse

@@ -4,8 +4,6 @@ plus the shared auto_gas for every race with gas buildings."""
 
 from __future__ import annotations
 
-from typing import cast
-
 from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
 from copilot.macro.auto_cancel import AutoCancel
@@ -13,7 +11,7 @@ from copilot.macro.auto_gas import AutoGas
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Budget, MacroBase
 from copilot.macro.bases import BaseMinerals
-from copilot.micro.base import Behavior
+from copilot.micro.base import Behavior, ModedBehavior
 from copilot.micro.behaviors.auto_deploy import AutoDeploy
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.baneling_split import BanelingSplit
@@ -26,9 +24,7 @@ from copilot.micro.behaviors.support_safety import SupportSafety
 from copilot.micro.behaviors.unseen_fire import UnseenFire
 from copilot.races.base import RaceProfile
 
-__all__ = ["BEHAVIOR_IDS", "IMPLEMENTED", "MACRO_IDS", "build_behaviors"]
-
-IMPLEMENTED: frozenset[str] = frozenset(BEHAVIOR_IDS)
+__all__ = ["BEHAVIOR_IDS", "MACRO_IDS", "build_behaviors"]
 
 
 def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior]:
@@ -57,9 +53,12 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         # auto_deploy is shared: every race (deviation 185)
         if not any(b.id == AutoDeploy.id for b in macro):
             macro.append(AutoDeploy(cfg.macro.auto_deploy, race))
-        not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
-        if not_macro:
-            raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")
+        not_moded = [b.id for b in macro if not isinstance(b, ModedBehavior)]
+        if not_moded:
+            raise TypeError(
+                f"{race.name}: RaceProfile.macro must return ModedBehavior (MacroBase, a cast), "
+                f"{not_moded}"
+            )
         budget = Budget()  # one per game: no two of them spend the same minerals in a step
         # one per game: every macro behavior counts a drying base the same (deviation 98)
         work = cfg.macro.idle_worker
@@ -72,10 +71,12 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         )
         gas = next((b for b in macro if isinstance(b, AutoGas)), None)
         for behavior in macro:
-            cast(MacroBase, behavior).budget = budget
-            cast(MacroBase, behavior).bases = bases
+            if not isinstance(behavior, MacroBase):  # a cast: no money, bases or gas of its own
+                continue
+            behavior.budget = budget
+            behavior.bases = bases
             if gas is not None:  # gas places counted as auto_gas plans them (deviation 163)
-                cast(MacroBase, behavior).gas_slots = gas.slots
+                behavior.gas_slots = gas.slots
             if isinstance(behavior, AutoSupply):  # its holds are for the supply building
                 budget.describe(behavior.id, race.supply_item, behavior.supply.min_minerals)
         behaviors += macro

@@ -16,7 +16,7 @@ from copilot.assists import GENERAL, MACRO, MICRO, OFF, ON, argv, catalog, descr
 from copilot.config import RACE_NAMES, RANDOM, with_overrides
 from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS
 from copilot.control.switches import BEHAVIOR_IDS, COACH_SWITCHES, MACRO_IDS
-from copilot.macro.base import MacroBase
+from copilot.micro.base import ModedBehavior
 from copilot.micro.registry import build_behaviors
 from copilot.pipeline import Copilot
 from copilot.races import assigned, get_race
@@ -179,7 +179,7 @@ def test_random_takes_every_races_own() -> None:
     for race, modes in expected.items():
         game = assigned(cfg, race).for_race()
         behaviors = build_behaviors(game, get_race(race))
-        macro = {i: b.macro_cfg.mode for i, b in behaviors.items() if isinstance(b, MacroBase)}
+        macro = {i: b.macro_cfg.mode for i, b in behaviors.items() if isinstance(b, ModedBehavior)}
         assert {i: macro[i] for i in modes} == modes, race
         assert all(mode == "auto" for i, mode in macro.items() if i not in modes), race
     assert set(MACRO_IDS) <= set(CATALOG.by_id())

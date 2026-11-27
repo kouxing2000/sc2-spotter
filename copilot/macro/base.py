@@ -4,8 +4,9 @@ A macro behavior is a Behavior (find_triggers / step / done, through leases and 
 three differences:
   - its leases are `macro`: they count against `lease.macro_max_concurrent`, not rule 5's army
     share (SCVs are not army, so the share would block every SCV lease)
-  - its mode is off / remind / auto: in auto it acts; in remind `remind(snap)` returns the key of
-    a voice line (config/messages.zh.yaml), at most once per `remind_cooldown_s`
+  - its mode is off / remind / auto (ModedBehavior, copilot/micro/base.py): in auto it acts; in
+    remind `remind(snap)` returns the key of a voice line (config/messages.zh.yaml), at most
+    once per `remind_cooldown_s`
   - its restore is usually "keep": at the end the unit carries on (mining, building)
 The race's names (its worker, townhalls, supply building) come from its RaceProfile
 (copilot/races/<race>.py), given to every macro behavior.
@@ -16,11 +17,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from copilot.config import MacroBehaviorConfig, seconds_to_loops
+from copilot.config import MacroBehaviorConfig
 from copilot.macro.bases import BaseMinerals
-from copilot.micro.base import BehaviorBase
+from copilot.micro.base import ModedBehavior
 from copilot.races.base import RaceProfile
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.snapshot import WORKERS, Point, Snapshot, UnitView, distance
 
 
 @dataclass(frozen=True)
@@ -150,15 +151,17 @@ class Budget:
         return ended
 
 
-class MacroBase(BehaviorBase):
+class MacroBase(ModedBehavior):
     macro = True
 
     def __init__(self, cfg: MacroBehaviorConfig, race: RaceProfile) -> None:
         super().__init__(cfg)
-        self.macro_cfg = cfg
         self.race = race
-        self.unit_types = frozenset({race.worker})
-        self._last_reminder: dict[str, int] = {}
+        # the race's worker: workers() and the worker counts (code audit 2026-11-26: no longer
+        # the same attribute as what it leases, `lease_types`, which a behavior that leases
+        # other units sets for itself: larva, queens, a caster)
+        self.worker_types = frozenset({race.worker})
+        self.lease_types = self.worker_types
         self.budget = Budget()  # its own; build_behaviors shares one among them
         # each base's minerals left and need (its own: SC2's ideal; build_behaviors shares one
         # with idle_worker.minerals_per_worker)
@@ -168,10 +171,11 @@ class MacroBase(BehaviorBase):
         self.gas_slots: Callable[[UnitView, Snapshot], int] | None = None
 
     def workers(self, snap: Snapshot) -> list[UnitView]:
+        """The race's workers, alive and not inside a building being made."""
         return [
             u
             for u in snap.own.values()
-            if u.type_name in self.unit_types and snap.alive(u.tag) and not u.is_constructing
+            if u.type_name in self.worker_types and snap.alive(u.tag) and not u.is_constructing
         ]
 
     def off_gas(self, units: list[UnitView], snap: Snapshot) -> list[UnitView]:
@@ -190,22 +194,6 @@ class MacroBase(BehaviorBase):
         halls = self.race.townhalls
         return [u for u in snap.own.values() if u.type_name in halls and u.build_progress >= 1.0]
 
-    def reminder(self, key: str, snap: Snapshot, cooldown_s: float | None = None) -> str | None:
-        """`key` if this reminder has not been given within its cooldown, else None."""
-        cooldown = seconds_to_loops(
-            self.macro_cfg.remind_cooldown_s if cooldown_s is None else cooldown_s
-        )
-        last = self._last_reminder.get(key)
-        if last is not None and snap.loop - last < cooldown:
-            return None
-        self._last_reminder[key] = snap.loop
-        return key
-
-    def remind(self, snap: Snapshot) -> str | None:
-        return None
-
-
-WORKERS = frozenset({"SCV", "MULE", "PROBE", "DRONE"})
 
 
 def mech_army(snap: Snapshot) -> list[UnitView]:

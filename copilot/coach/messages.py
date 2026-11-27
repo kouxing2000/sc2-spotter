@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,17 +55,6 @@ class Messages:
     def build_line(self, key: str, name: str) -> str:
         """build_next / build_behind; the voice says the hotkeys after it."""
         return self.reminder(key).format(name=name)
-
-    def status_line(
-        self,
-        master: bool,
-        switches: Sequence[tuple[str, bool]],
-        modes: Sequence[tuple[str, str]] | None = None,
-    ) -> str:
-        parts = [f"{self.name(b)}{self.on if on else self.off}" for b, on in switches]
-        parts += [f"{self.name(m)}{self.modes.get(v, v)}" for m, v in modes or []]
-        state = self.on if master else self.off
-        return self.status.format(state=state, behaviors="，".join(parts))
 
 
 MAPPINGS = ("modes", "reminders", "names", "unit_names", "energy", "numbers")  # merged by key

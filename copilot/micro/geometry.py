@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Sequence
 
-from copilot.snapshot import Point, Terrain, distance
+from copilot.snapshot import Point, Terrain, UnitView, distance
 
 # Spec section 6: start straight away from the threat, then +-30, +-60, +-90 degrees.
 FAN_DEGREES: tuple[float, ...] = (0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0)
@@ -25,6 +25,21 @@ def scale(a: Point, k: float) -> Point:
 
 def length(a: Point) -> float:
     return math.hypot(a[0], a[1])
+
+
+def gap(p: Point, p_radius: float, q: Point, q_radius: float) -> float:
+    """Edge to edge between two circles; below 0 where they overlap."""
+    return distance(p, q) - p_radius - q_radius
+
+
+def edge(a: UnitView, b: UnitView) -> float:
+    """Edge to edge between two units, as SC2 measures weapon range (0 where they touch)."""
+    return max(0.0, gap(a.position, a.radius, b.position, b.radius))
+
+
+def centroid(points: Sequence[Point]) -> Point:
+    """The mean of the points (at least one)."""
+    return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
 
 
 def normalize(a: Point) -> Point | None:

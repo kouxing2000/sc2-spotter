@@ -36,7 +36,7 @@ from copilot.config import (
     with_overrides,
 )
 from copilot.lease import models
-from copilot.macro.base import MacroBase
+from copilot.micro.base import ModedBehavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import get_race
 from copilot.snapshot import NON_ARMY_TYPES
@@ -394,7 +394,7 @@ def test_rule7_every_behavior_has_config_label_color_scenario_and_test(race: str
     scenarios, tests = _lean_scenarios(), _test_text()
     problems = []
     for behavior_id, b in behaviors.items():
-        if isinstance(b, MacroBase):
+        if isinstance(b, ModedBehavior):
             has_config = macro_path(cfg, race, behavior_id) is not None and isinstance(
                 b.macro_cfg, MacroBehaviorConfig
             )

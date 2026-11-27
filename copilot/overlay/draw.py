@@ -3,8 +3,8 @@ status line in the top-left corner.
 
 All text is ASCII: S4 showed that SC2 drops a whole debug string containing any non-ASCII
 character (docs/progress.md deviation 12). "AI-split" stands for the spec's "AI·散", and
-`Copilot ON | dodge:-- split:on retreat:-- blink:-- | leased 2` for
-`Copilot ON | 躲✓ 散✓ 撤✗ 闪✓ | 接管 2` ("--" = not implemented yet).
+`Copilot ON | dodge:on split:on retreat:off ... | work:auto ... | leased 2` for
+`Copilot ON | 躲✓ 散✓ 撤✗ ... | 接管 2` ("--": a micro behavior this game did not build).
 """
 
 from __future__ import annotations
