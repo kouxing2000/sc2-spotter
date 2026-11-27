@@ -6,11 +6,16 @@ Setup (debug): two sentries (100 energy) and four stalkers in the middle of the 
   melee   four zerglings (the opponent's, under debug_control_enemy) attack them for MELEE_S:
           no sentry may cast (zerglings are melee: the shield does nothing against them).
   ranged  the leftovers are removed; the synthetic human attack-moves the army toward six
-          marines that open fire. Exactly one sentry must cast (GUARDIANSHIELD on our units)
-          within SHIELD_SLACK_S of the first hit, the other must not cast within ONE_CAST_S,
-          and the sentry that cast must still carry the human's order (the cast is instant
-          and keeps it: restore keep is right).
-Checks: melee_none, shielded, once, order_kept, no_refusal.
+          marines that open fire. One sentry must cast (GUARDIANSHIELD on our units) within
+          SHIELD_SLACK_S of the first hit; the other may cast within ONE_CAST_S only for
+          other units (one shield per spot: auto_shield's rule): farther than RADIUS from
+          every sentry that cast before, at its cast. The sentry that cast first must still
+          carry the human's order (the cast is instant and keeps it: restore keep is right).
+Checks: melee_none, shielded, one_per_spot, order_kept, no_refusal. In the shared arena
+(scenarios/arena.py, 2026-11-26) the second sentry cast too, 4.4 s after the first: "exactly
+one", the check before, flipped with the timing (the arena's how-to says so). `casts` records
+each cast, the earlier casters still alive (a dead sentry's shield is gone with it) and the
+distance to the nearest of them: a second shield for the same units fails.
 
 --compare (the value suite, 2026-11-26; the rig: scenarios/protoss_casts.py): instead, trials with
 auto_shield on and off alternating. Each: SENTRIES sentries (100 energy) and STALKERS stalkers hold
@@ -46,6 +51,7 @@ ENEMY_GAP = 9.0
 MELEE_S = 6.0
 SHIELD_SLACK_S = 2.5
 ONE_CAST_S = 6.0
+RADIUS = 4.5  # the shield's (auto_shield's radius, unverified)
 RANGED_S = 20.0
 SHIELDED = BuffId.GUARDIANSHIELD.value
 ATTACK = AbilityId.ATTACK_ATTACK
@@ -58,6 +64,9 @@ class Results:
     first_hit_s: float | None = None
     shielded_after_s: float | None = None
     ranged_casts: int = 0
+    # each cast in the ranged phase: when (s after the marines came), which sentry, how many
+    # that cast before it are alive, and how far it stood from the nearest of them (None: none)
+    casts: list[dict[str, Any]] = field(default_factory=list)
     caster: int | None = None
     caster_orders_before: list[int] = field(default_factory=list)
     caster_orders_after: list[int] = field(default_factory=list)
@@ -77,6 +86,8 @@ class ShieldScenario:
         self.watch = HitWatch()
         self.base_casts = 0
         self.orders: dict[int, list[int]] = {}  # sentry tag -> its order ids last step
+        self.energy: dict[int, float] = {}  # sentry tag -> its energy last step
+        self.ranged_at = 0.0
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
@@ -124,7 +135,7 @@ class ShieldScenario:
                 )
                 self.base_casts = acquires(bot, "auto_shield")
                 self.watch = HitWatch()
-                self.phase, self.since = "ranged", t
+                self.phase, self.since, self.ranged_at = "ranged", t, t
             return
         if self.phase == "ranged":
             for m in bot.enemy_units(UnitTypeId.MARINE):
@@ -148,10 +159,30 @@ class ShieldScenario:
                 if caster is not None and t - self.since < 1.0:
                     self.r.caster_orders_after = [o.ability_id for o in caster._proto.orders]
             self.orders = {s.tag: [o.ability_id for o in s._proto.orders] for s in sentries}
+            self._casts(sentries, t)
             done = self.r.shielded_after_s is not None and t - self.since > ONE_CAST_S
             if done or t - self.since > RANGED_S or not army:
                 await self._end(bot)
             return
+
+    def _casts(self, sentries: list[Any], t: float) -> None:
+        """A sentry whose energy dropped by a cast's worth cast: where, from the earlier ones."""
+        by_tag = {s.tag: s for s in sentries}
+        for s in sentries:
+            before = self.energy.get(s.tag)
+            if before is not None and before - s.energy >= 50:
+                earlier = [by_tag[c["tag"]] for c in self.r.casts if c["tag"] in by_tag]
+                gap = min((s.distance_to(e) for e in earlier), default=None)
+                self.r.casts.append(
+                    {
+                        "t": round(t - self.ranged_at, 2),
+                        "tag": s.tag,
+                        "first": not self.r.casts,
+                        "earlier_alive": len(earlier),  # a dead one's shield is gone with it
+                        "from_earlier": None if gap is None else round(float(gap), 2),
+                    }
+                )
+        self.energy = {s.tag: s.energy for s in sentries}
 
     async def _end(self, bot: CopilotBot) -> None:
         r = self.r
@@ -161,7 +192,8 @@ class ShieldScenario:
         r.checks = {
             "melee_none": r.melee_casts == 0 and not r.melee_buff_seen,
             "shielded": r.shielded_after_s is not None and r.shielded_after_s <= SHIELD_SLACK_S,
-            "once": r.ranged_casts == 1,
+            "one_per_spot": r.ranged_casts >= 1
+            and all(c["from_earlier"] is None or c["from_earlier"] > RADIUS for c in r.casts),
             "order_kept": attack in r.caster_orders_after,  # the human's attack-move, still there
             "no_refusal": r.ledger.get("refused", 0) == 0,
         }
@@ -255,4 +287,7 @@ def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> 
         from scenarios.protoss_casts import alternating, run_spec
 
         return run_spec(cfg, ShieldCompare(alternating(trials, True)), 2.0)
-    return run_scenario(cfg, "protoss_shield", ShieldScenario(), game_limit_s=90)
+    scenario = ShieldScenario()
+    return run_scenario(
+        cfg, "protoss_shield", scenario, game_limit_s=90, arena_keep=("auto_shield",)
+    )

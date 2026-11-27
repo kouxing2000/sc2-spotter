@@ -2,7 +2,11 @@
 
 Spec section 6:
   units    own ground ranged units: ground_range >= `min_range` (4, from game data)
-  trigger  health_percentage < `hp_threshold` (0.35) and an enemy within own range + 1
+  trigger  its life is low and an enemy within own range + 1. Low: what it has left, the hull
+           and its shields (Protoss), below `hp_threshold` (0.35) of its hull's maximum
+           (2026-11-26, deviation 191: a stalker at 30% hull with 80 shields, 104 of 160, backed
+           off as if nearly dead; blink_back reads shields too). Without shields (Terran, Zerg,
+           or shields gone) it is the hull alone, as before: health_percentage < hp_threshold
   step     move behind the own army centroid (away from the enemy), or to the nearest medivac
   done     every enemy that can hit ground is beyond its range + 2
   default  priority 50, at most 2.0 s, restore "idle" (do not send it back to die)
@@ -94,19 +98,31 @@ class LowHpRetreat(BehaviorBase):
             snap.terrain,
         )
 
+    @staticmethod
+    def life(unit: UnitView) -> float:
+        """What it has left, the hull and its shields, as a share of its hull's maximum (the
+        hull's share alone when the maximum is unknown: tests' stand-ins)."""
+        if unit.health_max <= 0:
+            return unit.health_percentage
+        return (unit.health_percentage * unit.health_max + unit.shield) / unit.health_max
+
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         found: list[tuple[float, LeaseRequest]] = []
         for unit in snap.own.values():
             if not self.eligible(unit, snap) or not snap.alive(unit.tag):
                 continue
-            if unit.health_percentage >= self.retreat.hp_threshold:
+            life = self.life(unit)
+            if life >= self.retreat.hp_threshold:
                 continue
             enemy = self.pressed(unit, snap)
             if enemy is None or self.move_target(unit, snap, enemy) is None:
                 continue
-            reason = f"hp {unit.health_percentage:.2f}, enemy {enemy.type_name} in range"
-            found.append((unit.health_percentage, self.request(unit.tag, reason=reason)))
-        found.sort(key=lambda item: item[0])  # lowest health first
+            reason = f"hp {unit.health_percentage:.2f}"
+            reason += f" + shields {unit.shield:.0f}" if unit.shield_max > 0 else ""
+            found.append(
+                (life, self.request(unit.tag, reason=f"{reason}, {enemy.type_name} in range"))
+            )
+        found.sort(key=lambda item: item[0])  # lowest life first
         return [request for _, request in found]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:

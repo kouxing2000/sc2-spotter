@@ -67,7 +67,10 @@ lean:
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
         covers: [auto_supply, auto_supply.pylon_placement]
-      - sim-t-tvz211: simtest --race terran --build tvz211 --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 49 --profile sloppy
+      # 7 game minutes, not 8 (2026-11-26): the copilot's macro made the game bigger (army 53 ->
+      # 83 supply at the end), the wall time went 125 -> 180 s, at the 3-minute limit; the last
+      # game minutes cost ~23 s of wall each
+      - sim-t-tvz211: simtest --race terran --build tvz211 --vs zerg --difficulty Hard --ai-build Power --map Simple128 --seed 49 --profile sloppy --minutes 7
         covers: [simtest, auto_supply, auto_worker, auto_gas, idle_worker, coach, auto_repair]
     - - coach_steps: scenario coach_steps
         covers: [coach]
@@ -89,7 +92,7 @@ lean:
         covers: [auto_supply, coach]
       - auto_cancel: scenario auto_cancel
         covers: [auto_cancel]
-      - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind
+      - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
       - zerg_transfuse: scenario zerg_transfuse
         covers: [auto_transfuse]
@@ -105,6 +108,12 @@ lean:
         covers: [auto_deploy]
       - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
         covers: [auto_deploy]
+      - march_deploy: scenario march_deploy  # march and deploy in one A-move: no unit fought over (2026-11-26)
+        covers: [march, auto_deploy]
+      - deploy_observer: scenario deploy_observer  # the observer's surveillance; out of fire first (2026-11-26)
+        covers: [auto_deploy, support_safety]
+      - deploy_overseer: scenario deploy_observer --race zerg  # the same for the overseer's oversight
+        covers: [auto_deploy, support_safety]
       - banelings-zerg: scenario banelings --race zerg --compare  # every race (Steven 2026-11-26): 8 zerglings vs 2
         covers: [baneling_split]
       - banelings-protoss: scenario banelings --race protoss --compare  # 6 adepts vs 6

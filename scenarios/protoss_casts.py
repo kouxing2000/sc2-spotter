@@ -17,6 +17,13 @@ a spec may play another race (`race`) and turn more off (`also_off`); a micro be
 switched on and off, a macro one gets its mode. Test rig only: it
 orders the opponent's units (under debug_control_enemy), never ours (the synthetic human does,
 as the human would).
+
+Every game is played in the shared arena (scenarios/arena.py, 2026-11-26: Steven, "能不能直接
+把兵种做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊"): no bases, no
+workers, the fight in the map's middle; the arena switches every macro assist off but the one
+under test, and the rig sets that one per trial. A spec of a shared micro behavior sets
+`micro_only` (march, support_safety): the copilot then runs only its micro. The Protoss casts
+cannot: they are Protoss's macro behaviors (its RaceProfile), which micro_only does not build.
 """
 
 from __future__ import annotations
@@ -87,6 +94,8 @@ class CastRig:
         self.abilities: dict[str, list[str]] = {}  # unit type -> what it can cast (rule 3)
         self.finished = False
         self._baseline = 0
+        # a shared micro behavior's spec: only the micro runs (the arena's games, bot.py)
+        self.micro_only = bool(getattr(spec, "micro_only", False))
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
@@ -224,7 +233,7 @@ def run_spec(cfg: Config, spec: Spec, per_trial_s: float) -> int:
     limit = int(30 + (SETTLE_S + spec.duration_s + CLEANUP_S + per_trial_s) * len(spec.plan))
     race = getattr(spec, "race", "protoss")
     game = {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
-    return run_scenario(cfg, spec.name, rig, limit, {"game": game})
+    return run_scenario(cfg, spec.name, rig, limit, {"game": game}, arena_keep=(spec.behavior,))
 
 
 def life(units: list[Unit]) -> float:

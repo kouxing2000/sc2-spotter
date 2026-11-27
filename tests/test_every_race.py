@@ -111,15 +111,31 @@ def test_low_hp_retreat_takes_a_hurt_stalker_and_a_hurt_roach() -> None:
         assert RETREAT.find_triggers(far) == [], me.type_name
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="low_hp_retreat reads the hull alone (copilot/micro/behaviors/low_hp_retreat.py, "
-    "common logic's): a stalker with 30% life and full shields (104 of 160) retreats as if "
-    "nearly dead; blink_back reads shields. Reported 2026-11-26, not fixed here",
-)
 def test_a_stalker_with_full_shields_is_not_low() -> None:
+    """Its shields count (deviation 191): 30% hull + 80 shields is 104 left, 1.3 of its hull's
+    80, not below 0.35; with 3 shields left (27, 0.34) it is."""
     me = stalker(1, (50.0, 50.0), hp=0.3, shield=80.0)
     assert RETREAT.find_triggers(snapshot([me], [ling(900, (57.0, 50.0))])) == []
+    almost = stalker(1, (50.0, 50.0), hp=0.3, shield=3.0)
+    assert [
+        r.tag for r in RETREAT.find_triggers(snapshot([almost], [ling(900, (57.0, 50.0))]))
+    ] == [1]
+
+
+def marine(tag: int, pos: Point, hp: float = 1.0) -> UnitView:
+    values: dict[str, Any] = {"ground_range": 5.0, "radius": 0.375, "health_max": 45.0}
+    return unit(tag, "MARINE", pos=pos, health_percentage=hp, **values)
+
+
+def test_without_shields_the_hull_alone_decides_as_before() -> None:
+    """Terran and Zerg (no shields): below 35% of the hull retreats, at it does not."""
+    for make in (marine, roach):
+        low = make(1, (50.0, 50.0), hp=0.34)
+        ok = make(1, (50.0, 50.0), hp=0.35)
+        assert [
+            r.tag for r in RETREAT.find_triggers(snapshot([low], [ling(900, (55.0, 50.0))]))
+        ] == [1]
+        assert RETREAT.find_triggers(snapshot([ok], [ling(900, (55.0, 50.0))])) == []
 
 
 # ---------------------------------------------------------------- effect_dodge

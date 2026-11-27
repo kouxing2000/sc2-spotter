@@ -194,7 +194,9 @@ class CopilotBot(BotAI):
                 self._left_game()
             return
         if self.scenario is not None:
-            await self.scenario.on_step(self)
+            hooked = time.perf_counter()
+            await self.scenario.on_step(self)  # a scenario's or the simulated player's part
+            self.copilot.add_part_ms("scenario", hooked)
             if not self.client.in_game:
                 # the scenario left the game in its hook (its end): the copilot's half of the
                 # step would send to a game already left (scenario zerg_macro, 2026-11-25:
@@ -205,6 +207,9 @@ class CopilotBot(BotAI):
         started = time.perf_counter()
         refused, self._refused = self._refused, []
         snap = self._builder.take(self, iteration, self._terrain, refused)
+        self.copilot.add_part_ms("snapshot", started)
+        for lap, ms in self._builder.laps.items():  # its sections, totals so far
+            self.copilot.part_ms[f"snapshot:{lap}"] = ms
         for kind, ids in compat.drain_unknown().items():  # each id once, id only
             extra: dict[str, Any] = {}
             if kind == "unit":  # the game's own name, when its data has the type (deviation 107)
@@ -215,13 +220,22 @@ class CopilotBot(BotAI):
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)
         if self.cfg.overlay.enabled:
+            drawn = time.perf_counter()
             draw(self.client, snap, self.copilot, self.cfg.overlay)
+            self.copilot.add_part_ms("overlay", drawn)
         self.copilot.record_step_ms((time.perf_counter() - started) * 1000, snap.loop)
         # Awaited requests, outside the timed pipeline and only when something is queued.
-        await self.sink.flush()
-        await self._answer_placement()
-        await self._answer_queries()
-        await self._send_chat()
+        # Their wall time goes to step_parts_ms too ("await:..."): a round trip to the game
+        # each, not in on_step_ms
+        for part, request in (
+            ("await:send", self.sink.flush),
+            ("await:placement", self._answer_placement),
+            ("await:queries", self._answer_queries),
+            ("await:chat", self._send_chat),
+        ):
+            awaited = time.perf_counter()
+            await request()
+            self.copilot.add_part_ms(part, awaited)
 
     def _left_game(self) -> None:
         """After leaving the game in on_step: burnysc2's _after_step still runs, and when the

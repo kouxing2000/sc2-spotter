@@ -51,6 +51,7 @@ class MarchSpec:
     name = "march"
     behavior = "march"
     race = "terran"
+    micro_only = True  # the arena: the copilot runs only its micro (scenarios/protoss_casts.py)
     also_off = ("support_safety",)
     duration_s = DURATION_S
 

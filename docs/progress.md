@@ -7044,3 +7044,198 @@ plan:
 - 检查：ruff、mypy 通过；pytest 1748 过、1 个 xfail；lean 50/50。树 `a5a83113`，`try-all` 快进到 `3097398`。
   - 前一次只合到人族 14b2ea8 时是 42/44：`coach` 要求轨道的“能量满了”，可轨道已经归 auto_mule 了；`terran_scan` 的寡妇雷在竞技场里没开火。人族会话修了（91efe09）。
 - 偏差编号重了两对，主会话改了后来那一个：开局窗口的 183 → 188，神族竞技场的 185 → 189，代码注释和文档一起改了。人族的 183（auto_siege）、185（auto_deploy）不变。
+
+## 观察者的监视模式进部署表（监察王虫的固定模式一起进）；挨打先躲，部署等它安全（2026-11-26，共用逻辑会话）
+
+主会话的要求：观察者停下来就开监视模式，你移动它就关，到了再开；挨打时先躲，部署等它安全；棱镜进不进由这个会话定。
+
+**部署表**（`config/default.yaml` 的 `macro.auto_deploy.units`）
+- 新加两行：
+  - `OBSERVER`：开是 MORPH_SURVEILLANCEMODE（3741），收是 MORPH_OBSERVERMODE（3739）；
+  - `OVERSEER`：开是 MORPH_OVERSIGHTMODE（3743），收是 MORPH_OVERSEERMODE（3745）。
+- 守则 3：四个 id 在 burnysc2 和 `data/stableid-98745.json` 里都查过。游戏自己的技能表（场景里记下的）：
+  - OBSERVER 有 3741，OBSERVERSIEGEMODE 有 3739；
+  - OVERSEER 有 3743，OVERSEERSIEGEMODE 有 3745。
+- 监察王虫是这个会话加的：Steven 说过“如果适用的话，我们很多逻辑不是只在同一个种族上起作用”，虫族的固定模式和观察者是一回事。
+- 两行都是 `place: here`：停在哪儿就在哪儿开；跟着一群兵走的，到了你的点再开。
+- **棱镜不进表**（这个会话定的，和主会话的倾向一样）：
+  - 相位模式是为了折跃兵，什么时候、在哪儿折跃是你的决定；
+  - 开着就不能动、不能装卸，自动开会让它停在危险的地方。
+
+**`auto_deploy` 改了什么**（`copilot/micro/behaviors/auto_deploy.py`）
+- 没有 `reach`（没武器）的行只在停下来时开，路上不开。原来 reach 0 加上 engage_margin 2，敌人到 2 格以内就会在路上开。
+- 新配置 `wait_safe`（每行一个，观察者和监察王虫是 true）：
+  - 有敌人把它放进射程 + support_safety 的 reach_margin，或者刚挨了打（`unsafe`，接 `SupportSafety.exposed`），就不开；
+  - 等它安全以后才开始算 settle_s。
+- 接线在 `copilot/pipeline.py`：有 support_safety 就接上。
+
+**`support_safety` 改了什么**
+- 固定形态（观察者监视模式、监察王虫固定模式、相位棱镜）动不了，所以先发变回去的命令（3739 / 3745 / 1530），等它能动了再躲。
+- 固定形态、原地已经安全的，租约直接结束。
+- 新方法 `exposed`：不管它在不在干活，只看危不危险，给 auto_deploy 用。
+- **偏差 190**：不算部队的单位（观察者、监察王虫，`RaceProfile.non_army`）不算进规则 5 的部队份额。
+  - 为什么：它们本来就不算在部队人数里。场景第一次跑时，只有一个观察者，部队人数是 0，support_safety 的租约每次都被拒（“max_fraction of the army reached”），观察者就这么被打死了。
+  - 医疗运输机照旧算。
+
+**场景** `copilot scenario deploy_observer [--race zerg]`（新加，用共用竞技场 `scenarios/arena.py`，micro_only）
+
+| 试验 | 做什么 | 神族（观察者） | 虫族（监察王虫） |
+| --- | --- | --- | --- |
+| stop | 停着不动 | 2.59 秒开 | 2.59 秒开 |
+| alone | 只选它，移到 12 格外 | 游戏没有回显，也没有报错 | 同左 |
+| group | 和 2 个狂热者一起 F2、A 到 C | 0.18 秒关，12.3 秒后在 C 开（离 C 0 格） | 0.18 秒关，12.8 秒后在 C 开 |
+| danger | 敌方陆战队在 4 格外、旁边有敌方观察者探测 | 0.18 秒变回能动的，躲开，5.2 秒后在离陆战队 8.4 格处再开 | 0.18 秒，6.9 秒，12.4 格 |
+
+- danger 那一项：两族都没有在陆战队射程 + 1 以内开过，单位都活着。
+- 判定：stop、group、danger、技能表、游戏没拒命令。两族都过：神族 28 秒，虫族 29 秒。
+- **alone 只记录，不判定**：只选它一个时，游戏把移动命令丢掉，既不回显也不报错。这和架起的坦克一样（auto_deploy 的说明里写过）。副驾看不到这个命令，所以“你移动它就关”只在命令里还有别的单位时才做得到（`by_selection`）。只有它一个时，要你自己按收起。
+- lean 加了 `deploy_observer`、`deploy_overseer`。
+
+**单测**（`tests/test_deploy_detectors.py`，8 个）
+- 两行的 id；
+- 停下来开、路上不开；
+- 你的命令：先关，再执行，到了再开；
+- 危险时等着，安全以后才开始算时间；坦克不受影响；
+- support_safety 先变回能动的再躲；
+- 一个观察者不算部队份额，医疗运输机照旧算；
+- `exposed` 不看它在不在干活；
+- pipeline 的接线。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1756 个，1 个 xfail，106 秒。
+- lean 的 `support_safety`（29 秒）、`terran_deploy`（56 秒）、`deploy_observer`（30 秒）、`deploy_overseer`（30 秒）都过了。
+- 每个测试都在 3 分钟以内。
+
+## 新加的场景换到共用竞技场（2026-11-26，共用逻辑会话）
+
+主会话的要求：这个会话新加的场景用 `scenarios/arena.py`；已经在用的不动；opening_supply 要开局经济，不进。
+
+**改了什么**
+- `scenarios/protoss_casts.py` 的 `run_spec` 现在一律在竞技场里跑（`arena_keep=(被测的行为,)`）。用它的场景都换过来了：
+  - `protoss_feedback`、`protoss_beam`、`protoss_shade`；
+  - `protoss_shield --compare`；
+  - `march`、`support_safety`。
+- 竞技场先关掉所有宏观辅助，再由 rig 每轮开关被测的那个。
+- `march`、`support_safety` 的 spec 设了 `micro_only = True`。
+- 神族技能不能设 micro_only：它们是神族的宏观行为（RaceProfile），micro_only 不建它们。人族技能场景也是这样（`scenarios/terran_rig.py` 的说明）。
+- `protoss_shield`（不带 --compare）也换了（`arena_keep=("auto_shield",)`）。
+- 不进竞技场的：`opening_supply`（要开局经济）、`group`（要基地边的 SCV 和造兵）。
+- 这次新加的 `deploy_observer`、`march_deploy` 一开始就用竞技场。
+
+**protoss_shield 的检查改了**
+- 竞技场里第一次跑，“只放一个守护盾”（`once`）没过：第二个哨兵在第一个之后 4.4 秒也放了。
+- 竞技场的说明里写过，这个检查会随开局早几帧而翻转。
+- 记下每次施放以后发现：第二次放的时候，第一个哨兵已经死了（`earlier_alive` 0）。护盾跟着施放者走，它死了护盾就没了，所以第二次是对的。
+- 检查改成 `one_per_spot`（auto_shield 自己的规则）：后放的哨兵，离还活着的、先放过的哨兵要超过 4.5。这样同一批兵放两次还是会失败。
+- 每次施放记在 `casts` 里。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1756 个，1 个 xfail，100 秒。
+- lean 的 `protoss_feedback`（23 秒）、`protoss_beam`（25 秒）、`protoss_shade`（26 秒）、`march`（27 秒）、`support_safety`（25 秒）在竞技场里都过了。
+- `protoss_shield` 改了检查以后单独重跑，过了，18 秒。
+- `protoss_shield --compare`（value 套件的 `m-protoss_shield`）没单独跑；它和 feedback 等走同一个 `run_spec`。
+- 每个测试都在 3 分钟以内。
+
+## march 和部署一起跑：一次 A 里有架着的坦克、快的兵，两个行为不抢单位（2026-11-26，共用逻辑会话）
+
+主会话的要求：A 一群兵，里面有架着的坦克、有快的兵，看 march 和 auto_deploy 不抢单位。
+
+**场景** `copilot scenario march_deploy`（新加；人族，竞技场，micro_only；两轮，一共约 25 秒墙钟）
+
+每一轮都是合成玩家 F2，然后把全军从 A 攻击移动到 26 格外的 B。
+
+- **move**：
+  - 兵力：2 辆坦克（先由部署架起来）、6 个陆战队、2 个恶火、1 个医疗运输机。
+  - 结果：
+    - A 以后 0.45 秒两辆坦克都收起来了；
+    - march 拦了恶火和医疗运输机，恶火最多领先核心 4.2 格；
+    - 17.1 秒时两辆坦克在离 B 4.8–4.9 格处重新架起，在陆战队后面（坦克 21.3，陆战队最后面 24.8）。
+  - 坦克和陆战队一样快，算 march 的核心，march 没有租过坦克。
+- **way**：
+  - 兵力：2 个雷神做核心（比坦克慢），2 辆能动的坦克在雷神前面 5 格，再加恶火、医疗运输机、2 个陆战队；B 后面放 2 只敌方蟑螂，按住不动。
+  - 对雷神来说坦克是快单位：march 一开始就租了坦克，压在线上，一共 27 步。
+  - 坦克进了射程，蟑螂离雷神还在 march 的 engage_radius（12）外面，这时部署在路上把坦克架起：6.3 秒，离 B 12.2 格。
+  - 其中一辆的交接事件序列：
+    - loop 560：march 租下这辆坦克；
+    - loop 614：部署的架起命令借着 march 的租约发出（`lease_cast_over`，under march）；
+    - loop 616：部署的租约结束，租约还给 march，march 当场以 done 结束，restore 是空的，没有把 A 发回去盖掉架起。
+  - 另一辆坦克被部署架起时，march 刚好没在租它。
+- 判定：两轮都跑完；march 开始了两次。march 拿着部署在管的单位，最长连续 0 步（允许 2 步）。另外：
+  - 部署的租约一次也没被拒；
+  - 快单位最多领先核心 5.3 格，没超过 7；
+  - 游戏没拒任何命令；
+  - way 轮有一次交接（`rides` 1）。
+- lean 加了 `march_deploy`。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1756 个，1 个 xfail，99 秒。
+- lean 的 `march_deploy`（27 秒）、`march`（27 秒）、`terran_deploy`（51 秒）都过了。
+- 每个测试都在 3 分钟以内。
+
+## sim-t-tvz211 快到 3 分钟：是局面变大了，不是行为变慢；两项模拟改成 7 分钟（2026-11-26，共用逻辑会话）
+
+主会话的要求：人族会话跑 lean 的 `sim-t-tvz211`，墙钟 177.6 秒，离 180 秒上限只差一点（之前 125–133 秒，上次合并 162.5 秒）。查是行为让 `on_step` 变慢了，还是模拟玩家慢了；不是行为的问题，就让这一项留出余量（150 秒以内），`sim-p-sentryblink`（139 秒）一起看。
+
+**新加的计时**（留着，以后查慢用）
+- summary 里新加 `step_parts_ms`：每一部分这一局一共花了多少毫秒，最多的排前面。分这几类：
+  - 每个行为经过 `_guarded` 的调用；
+  - `snapshot`，和它的几段（`snapshot:own`、`snapshot:minerals`、`snapshot:positions`……）；
+  - `detect`、`lease_tick`（含行为的 done，有重复计算）、`coach`、`overlay`；
+  - step 之后 await 的请求（`await:send`、`await:queries`……，这些不算在 on_step_ms 里）；
+  - `scenario`（场景或模拟玩家的钩子）。
+- 每个 `perf` 事件多了 `parts_ms`：这 200 步里花得最多的 8 项。
+- 单测 `tests/test_step_parts.py`。
+
+**查到的**
+- 慢的两局（人族分支，21:14、21:20）：
+  - on_step p50 4.7–4.8 毫秒、p95 16.8–19.6、max 39–44；
+  - 这两天早些时候是 p50 3.3、p95 9–10、max 15 左右。
+- 副驾这边涨了约 10 秒，大约从 19 秒到 30 秒。但新加的行为和快照字段每步只多 0.41 毫秒，一局约 2.2 秒：
+  - auto_scan、auto_stim、auto_mule、auto_deploy、march、support_safety、auto_cancel；
+  - 快照里的 geysers、grid、敌方建筑。
+- 主因是局面变大了。副驾的运营好了：
+  - 结束时部队人口从 53 到 71–83；
+  - 进攻从 2 次到 3 次；
+  - 5 分钟时农民从 32 到 39–40。
+- 单位多了，SC2 自己每步要算得更久；快照给每个单位做一份视图（`snapshot:own`，这一局 9.3 秒，最大的一项），也跟着单位数涨。
+- 副驾一局的总花费约 30 秒，墙钟是 160–180 秒，其余都是 SC2 和模拟玩家。模拟玩家自己一局只要 2.5–4.7 秒，不是它慢。
+- 最后 3 分钟游戏时间，每分钟要大约 23 秒墙钟（5:03 时墙钟 85 秒，7:53 时 155 秒）。
+- 守则 5：on_step 最多 26–44 毫秒，都在大战里，离实时一步（2 帧约 89 毫秒）还远，真人对局不受影响。所以这次不改代码。
+- 跑的时候发现另一件事：一轮里两局一起停了 615 秒，人族那局停在游戏 89 秒，神族那局在等启动。是机器层面的停顿（比如休眠），不是代码的问题。
+  - 墙钟上限只在 on_step 里检查，游戏卡住时它不起作用，要等游戏恢复。可以算一个后续问题。
+
+**改了什么**：`config/suites.yaml` 里 lean 的两项模拟都加了 `--minutes 7`（原来 8 分钟）。
+- 少的是 8:00 的农民统计（`workers_at` 的 480）。只有 value 套件读它，value 有自己的项，没动。
+
+**检查**（两项在 lean 里并行跑，和平时一样；各两次有效的）
+
+| 项 | 墙钟 | on_step p50 / p95 / max（毫秒） | 模拟玩家 | 快照 |
+| --- | --- | --- | --- | --- |
+| sim-t-tvz211 第 1 次 | 108.6 秒 | 3.5 / 8.4 / 26.5 | 2.5 秒 | 9.1 秒 |
+| sim-t-tvz211 第 2 次 | 124.3 秒 | 4.1 / 8.9 / 17.5 | 2.9 秒 | 10.9 秒 |
+| sim-p-sentryblink 第 1 次 | 98.3 秒 | 2.7 / 5.5 / 11.6 | 4.0 秒 | 7.8 秒 |
+| sim-p-sentryblink 第 2 次 | 109.6 秒 | 3.1 / 5.4 / 10.4 | 4.7 秒 | 8.5 秒 |
+
+- 套件表里的墙钟：sim-p-sentryblink 是 186.8 秒（5 次）和 135.0 秒（2 次），里面包括等游戏位的时间，测试本身是上表的数。
+- 第一轮作废，就是上面那次机器停顿。
+- ruff、mypy 通过；pytest 1760 个，没有 xfail（低血量那件修好以后，`test_a_stalker_with_full_shields_is_not_low` 不再是 xfail）。
+
+## low_hp_retreat 把护盾算进去（偏差 191，2026-11-26，共用逻辑会话）
+
+主会话转来的问题：开局窗口会话补测试时（1c8f816）发现，写成了 xfail，即 `tests/test_every_race.py` 的 `test_a_stalker_with_full_shields_is_not_low`。一个追猎生命 30%、护盾满（160 里还有 104），low_hp_retreat 还是当它快死了往后撤。blink_back 是看护盾的。规则由这个会话定。
+
+**规则**（这个会话定的）
+- 剩下的生命 + 护盾，低于最大生命的 `hp_threshold`（0.35），才算残血。
+- 没有护盾的单位（人族、虫族，或者护盾已经打光的神族）就是原来的规则：生命百分比 < 0.35，行为不变。
+- 例子：生命 30% 的追猎（24 + 护盾 80 = 104）是最大生命 80 的 1.3 倍，不撤；护盾只剩 3 时是 27，0.34，撤。
+- 没选“（生命 + 护盾）/（最大生命 + 最大护盾）”。原因：那样护盾打光、生命还有 55% 的追猎也会撤（44 / 160 = 0.275），比原来撤得多得多；现在的规则在没有护盾时和原来完全一样。
+- 撤退的先后按这个剩余比例排，最低的先撤。
+
+**单测**（`tests/test_every_race.py`）
+- 去掉了 xfail。原来的用例里加了“护盾只剩 3 时撤”。
+- 新加 `test_without_shields_the_hull_alone_decides_as_before`：陆战队和蟑螂，生命 0.34 撤，0.35 不撤。
+- 原有的神族、虫族撤退用例照样过。
+
+**检查**
+- ruff、mypy 通过；pytest 1760 个，没有 xfail。
+- lean 的 `lowhp`（24 秒）、`blink`（24 秒）都过了。

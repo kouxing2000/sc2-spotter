@@ -568,6 +568,9 @@ class DeployUnitConfig(_Strict):
     keep_for_air: float = Field(default=0.0, ge=0.0)
     # other AbilityId names that are your deploy or undeploy of it too (the liberator's morphs)
     also: list[str] = []
+    # it gets away first (the observer, the overseer): no deploy while an enemy has it in range
+    # or it was just hit (support_safety's danger, AutoDeploy.unsafe; 2026-11-26)
+    wait_safe: bool = False
 
     @field_validator("deployed")
     @classmethod
