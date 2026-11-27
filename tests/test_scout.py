@@ -140,8 +140,29 @@ def test_a_timing_is_said_once_when_due_in_each_race(race: str, worker: str) -> 
     kind, words = s.step(snap(40.0, supply=(16, 200))) or ("", "")
     assert kind == "timing" and words == f"侦查：派{worker}去看气矿数、分矿"
     assert s.step(snap(41.0, supply=(17, 200))) is None
-    kind, words = s.step(snap(240.0, supply=(40, 200))) or ("", "")
+    sentry = unit(5, "SENTRY", (20.0, 20.0), energy=75.0)  # the cast waits for its energy
+    kind, words = s.step(snap(240.0, own=[sentry], supply=(40, 200))) or ("", "")
     assert kind == "timing" and words == "侦查：用哨兵的幻象去看科技"
+
+
+@pytest.mark.parametrize(
+    ("race", "who", "caster", "energy"),
+    [
+        ("protoss", "hallucination", "SENTRY", 75.0),
+        ("terran", "scan", "ORBITALCOMMAND", 50.0),
+        ("zerg", "changeling", "OVERSEER", 50.0),
+    ],
+)
+def test_a_cast_timing_waits_for_its_casters_energy(
+    race: str, who: str, caster: str, energy: float
+) -> None:
+    raw = [{"who": who, "when": {caster: 1}, "look": "tech", "source": "ours"}]
+    s = scout(race, raw)
+    fresh = unit(1, caster, (20.0, 20.0), is_structure=caster == "ORBITALCOMMAND", energy=25.0)
+    assert s.step(snap(100.0, own=[fresh])) is None  # out, not enough energy
+    ready = replace(fresh, energy=energy)
+    kind, words = s.step(snap(130.0, own=[ready])) or ("", "")
+    assert kind == "timing" and words.endswith("去看科技")
 
 
 def test_a_timing_with_its_own_words_says_them() -> None:

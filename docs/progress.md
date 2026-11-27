@@ -7333,3 +7333,15 @@ plan:
   - 十几行一起发，聊天框只显示最近几行，过一会儿就淡掉（可以在游戏菜单的消息记录里看全）。
 - 菜单里的中文名在这台机器的 `start.cmd` 窗口里多半显示成方框：系统区域是 en-US，控制台字体是 Consolas，没有中文字形。没在真的控制台窗口里看过（会抢 Steven 的焦点）。开局窗口里的中文名没问题。
 - `copilot/coach/messages.py` 的 `Messages.status_line` 现在没人用了（`!status` 改用 `copilot/control/listing.py`）。那是教练的文件，没删，单测还在测它。
+## 侦查：施法的时间点等能量（2026-11-26，神族会话）
+
+主会话：神族 build 的侦查步骤（已经在 7bf9dd0 里，10 个都有）。查的时候发现一个时间点不对：sentryblink 的“用哨兵的幻象去看”在哨兵一出来就说了。哨兵出来只有 50 能量，幻象要 75，所以早了大约半分钟。人族的扫描、虫族的变形虫也会这样。
+
+**改了**（`copilot/coach/scout.py`，偏差 186）
+- `who` 是施法的侦查时间点（`hallucination` 哨兵、`scan` 轨道指挥部、`changeling` 王虫），除了 `when`，还要等一个造好的施法单位有了种族 `coach.scout.lookers` 里写的能量（75、50、50）才说。
+- `builds/protoss/README.md` 的侦查那一节写了这一条，人族、虫族会话照着写就行。
+
+**检查**
+- 单测 `tests/test_scout.py` 44 个，新加三个种族各一个：能量不够不说，够了说。
+- lean 的 `sim-p-sentryblink`：“侦查：用哨兵的幻象去看科技、分矿”从 2:41（哨兵刚出来）变成 3:18（哨兵有了 75 能量）。`scout` 也 PASS。
+- ruff、mypy 通过；pytest 全量 1751 个（1 个 xfail），106 秒（输出不过滤）。
