@@ -8973,3 +8973,33 @@ Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛�
   - `CASTS`、`SETTLE_S`、`CLEANUP_S` 现在没人用了；
   - `CastSpec.own_new`、`enemy_new` 可以换成 rig 的。
 - `copilot/main.py` 里 `scenario --race` 的说明没写 march、support_safety（不是我的文件）。
+
+## 合并：重构第二批后一半，加上按对手过滤 build、新地图的工具修复（2026-11-27，主会话）
+
+从 try-all d2ed79e 在临时副本里按顺序合，没有冲突：common logic（6d3a26a）、开局窗口（e0e164c）、神族（567bf8c）、虫族（6897ebd）、人族（c94ec6f）。
+
+**合进来的**
+- 第二批后一半的重构，只调结构：
+  - 拆开 `Copilot.step`，命令处理搬进 `ControlHandler`，摘要和遥测、补给站的放法搬出 pipeline；
+  - 三个种族的施法搬到 `CastBehavior`、`damage.py`；
+  - march、support_safety 搬到 trials.py，旧的 `CastRig` 删了；
+  - 剩下的种族场景用 `run_scenario`；
+  - 测试辅助函数收进 `tests/fakes.py`、`tests/fakes_bot.py`。
+- pytest 提速：`pyproject.toml` 加了 pytest-xdist（四个进程），配置按会话只读一次。**主副本的 `.venv` 要 `uv sync` 一次**，Steven 不玩的时候做。
+- Steven 今天提的：1v1 时 Coach build 只列针对所选对手种族的。
+- 新地图的工具：
+  - MPQ 改成自己读，不再用 mpyq：mpyq 把一个原样存放的整扇区当成压缩过的，所以有 3 张图读不了；
+  - make-team 要求每个队员都有玩家位，不只是出生点：OldSunTempleLE 是有 4 个出生点的 1v1 图，做不成 2v2。
+- 虫族：zerg_build 的 inject 检查改了（9647c54）。原因是女王在人族的分矿打仗死了，不是 auto_inject 的问题。
+
+**检查**
+- ruff、mypy（217 个文件）通过。
+- pytest 全量 2052 过，**54 秒**（上次合并时 173 秒）。
+- `copilot suite lean`：54/54，`runs/suite-lean-20261127-105317`。
+
+**Steven 今天定的**
+- 第二批后一半“全部继续”。
+- “合完就清空重开”：每批合完，清空各会话的上下文，再按文档发新的任务。原因见 `docs/agents.md` 的“省 token”。
+- 战斗类测试几项合在一次游戏启动里（交给人族会话）。
+- 中文、英文能切换（交给开局窗口会话）。
+- Battle.net 下载的新图“全部都放”，3v3、4v4 "we can support later"。见 `docs/manual-test.md` 的“新地图”一节。

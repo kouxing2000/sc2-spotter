@@ -931,3 +931,21 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 | `!bile` | 自动腐蚀胆汁（虫族） | auto |
 
 **觉得不对**：马上在聊天里打 `!bug` 加一句备注（例如 `!bug 计划说进攻太早`），怎么事后找到见“标记问题、事后找到”。告诉 Claude 哪一局（文件夹名）、第几个标记就行。
+
+## 新地图：Battle.net 下载的天梯图（2026-11-27）
+
+Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 Battle.net 缓存（`C:\ProgramData\Blizzard Entertainment\Battle.net\Cache`）复制了依赖虚空之遗的 32 张，放进 SC2 的 `Maps`。缓存里的原文件没动。只依赖虫群之心的两张（JD-2研究站、泥泞都市）没放，Steven 说去掉的两张（Big Game Hunters、Emerald City）也没放。
+
+| 文件夹 | 张数 | 能不能用 |
+| --- | --- | --- |
+| `Maps\Ladder2026-1v1` | 7 | 每张跑了一局 `autotest --fast`，都过了，每局 80–110 秒 |
+| `Maps\Ladder2026-2v2` | 9 | 5 张做了组队版，各跑一局 2v2，都过了（见下） |
+| `Maps\Ladder2026-3v3` | 9 | 先放着，以后支持 3v3 |
+| `Maps\Ladder2026-4v4` | 7 | 先放着，以后支持 4v4 |
+
+- **1v1**：WashoutLE、AtEternitysEdgeLE、RorschachLE、RainfallLE、BlackrockLE、LockdownLE、SanctuaryIIILE。开局窗口里直接选，或者 `--map BlackrockLE`。
+- **2v2**：要选 `Maps\Teams` 里的组队版，例如 `--mode 2v2 --map RustBucketLE_2v2`。
+  - 能用的：FearandFaithLE_2v2、NewBedofChaosLE_2v2、ReclamationLE_2v2、RustBucketLE_2v2、RhoskallianLE_2v2。
+  - Yellowjacket、FieldsofDeathCE、UndercurrentLE：MPQ 修好以后还要重新做组队版、试一局（`copilot maps make-team <图> 2v2`）。
+  - OldSunTempleLE 其实是 1v1 图（4 个出生点、2 个玩家位），做不成 2v2。`Maps\Teams\OldSunTempleLE_2v2.SC2Map` 是以前做坏的，现在开局前就会被拒绝，可以删掉。
+- 在这些图上打一局，看：自动补给站的位置、分矿和分农民是不是正常。这些以前只在 Melee 图和 2019 年的天梯图上测过。
