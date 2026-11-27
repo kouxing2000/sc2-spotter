@@ -164,4 +164,16 @@ def run(
     race: str | None = None,
     **_: object,
 ) -> int:
-    return run_trials(cfg, MarchSpec(alternating(trials, compare), race or "terran"))
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare, race=race))
+
+
+def spec(
+    cfg: Config,
+    *,
+    trials: int = 1,
+    compare: bool = False,
+    race: str | None = None,
+    **_: object,
+) -> MarchSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return MarchSpec(alternating(trials, compare), race or "terran")

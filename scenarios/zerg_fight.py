@@ -319,6 +319,11 @@ def run_fight(cfg: Config, fight: Fight, compare: bool) -> int:
     return run_trials(cfg, FightSpec(fight, compare))
 
 
+def fight_spec(fight: Fight, compare: bool) -> FightSpec:
+    """A fight's spec (each fight's spec(): also a part of a group, scenarios/together.py)."""
+    return FightSpec(fight, compare)
+
+
 TRANSFUSE = Fight(
     name="zerg_transfuse",
     behavior="auto_transfuse",

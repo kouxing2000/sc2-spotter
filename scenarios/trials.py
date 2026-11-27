@@ -52,17 +52,47 @@ the problems: the game's error, trials not all run, the spec's `verdict`), compa
 off means of each measure, by kind), the spec's own fields (`report`), value_rows (the spec's:
 what, on, off, better "higher" or "lower"; scenarios/value.py reads them; a row needs both
 sides), the trials.
+
+Several specs in one game (`run_together`, `Together`; test 8 of the code audit, Steven
+2026-11-27: "每次游戏启动其实挺浪费时间, 也浪费资源 ... 可以一个里面包含多个相关的"). A part
+is one spec, as `copilot scenario NAME` makes it; the parts play one after another in the same
+game, each with its own rig, report and value rows, as if alone:
+  - one game for all: the race, micro_only and auto_group's feature layer must be the same
+    (`check_together`); the parts' config overrides are merged (a conflict is an error); the
+    seed is the parts' own when they agree, else 1. A part that needs the game's usual start
+    (`needs_start`: bases and workers) can only be the first
+  - before each part: the switches as they were when the first part began (the macro modes,
+    the micro switches, the coach, auto_group); in the arena (`arena` set) the field cleared
+    first if a part without the arena came before (the arena's Clearing), the map shown or
+    not as its `keep_map` says, the camera at its `look_at`
+  - after each part: everything made since it began dies, ours and theirs, structures too, but
+    the keepers (our depots, the enemy's town hall at its start); then the whole map is shown
+    for a step and what is new there dies too (kite's stalkers that walked out of sight attacked
+    lowhp's marines in the next part); the next begins once those are gone (at most BETWEEN_S)
+  - SC2's debug cheats are game-wide: control_enemy, tech_tree and upgrade are turned on once
+    (a second call would turn the first two off and take upgrade a level up); show_map is
+    followed (a toggle). A part that ran with a cheat an earlier part turned on and did not ask
+    for itself fails (order the parts: those without upgrades first)
+  - a part that raises, or runs past its own game_limit_s, fails; the next one still runs
+  - the report: scenario.json with `parts` (each part's report, as alone, with its own wall_s
+    and game_s), the verdict (PASS when every part passed), and each part's report in
+    parts/<name>/scenario.json too (scenarios/suite.py points the part's row there, so
+    scenarios/value.py reads it as a run of its own)
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import copy
+import time
+import traceback
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from statistics import mean
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import ENEMY_START_TYPES, KEEPER, Clearing
 from scenarios.arena import arena as arena_hooks
 from scenarios.common import Rig, acquires, find_pathable, plan
 from scenarios.suite import EXIT_NOT_JUDGED
@@ -165,6 +195,8 @@ class Spec:
     micro_only: bool = False  # the copilot runs only its micro (bot.py)
     arena: ArenaSetup | None = ArenaSetup()  # None: the usual start (bases, workers)
     feature_layer: bool | None = None  # auto_group's feature layer (None: as configured)
+    overrides: dict[str, Any] | None = None  # the game's config changes (with_overrides)
+    needs_start: bool = False  # the usual start's bases and workers: first of a Together
 
     def game_limit_s(self) -> int:
         """The game's limit (game seconds); a spec whose run has no duration sets its own."""
@@ -221,8 +253,9 @@ class Spec:
 class TrialRig:
     """Runs a spec's trials (the module docstring)."""
 
-    def __init__(self, spec: Spec) -> None:
+    def __init__(self, spec: Spec, leave: bool = True) -> None:
         self.spec = spec
+        self.leave = leave  # the game is left after the last trial (False: a Together's part)
         self.trials: list[Trial] = []
         self.phase = "begin"
         self.since = 0.0  # game time the phase began
@@ -354,7 +387,8 @@ class TrialRig:
         self.finished = True
         if self.spec.switch_at != "never":
             self.switch(bot, True)
-        await bot.client.leave()
+        if self.leave:
+            await bot.client.leave()
 
     # ------------------------------------------------------------ for the specs
 
@@ -530,6 +564,7 @@ def run_trials(
     changes: dict[str, Any] = versus(spec.race)
     if spec.feature_layer is not None:
         changes["auto_group"] = {"enabled": spec.feature_layer}
+    changes.update(spec.overrides or {})
     changes.update(overrides or {})
     limit = game_limit_s if game_limit_s is not None else spec.game_limit_s()
     rig = TrialRig(spec)
@@ -545,3 +580,415 @@ def run_trials(
         run_prefix=run_prefix,
         seed=spec.seed,
     )
+
+
+# ------------------------------------------------------------ several specs in one game
+
+BETWEEN_S = 1.0  # at most, after a part, for its units to be gone before the next begins
+# SC2's debug cheats turned on once a game (a second call turns control_enemy and tech_tree off
+# again, and takes upgrade to the next level)
+ONCE = ("debug_control_enemy", "debug_tech_tree", "debug_upgrade")
+SwitchState = tuple[dict[str, Any], dict[str, bool], bool, bool]
+
+
+@dataclass
+class Part:
+    """One spec of a Together: `name` the suite item's (storm, m-storm), `command` its words."""
+
+    name: str
+    command: str
+    spec: Spec
+
+
+@dataclass(frozen=True)
+class GameSetup:
+    """What the parts of a Together share (check_together)."""
+
+    race: str | None  # None: the configured one
+    micro_only: bool
+    feature_layer: bool
+    overrides: dict[str, Any]
+    seed: int | None
+    game_limit_s: int
+
+
+def merge(into: dict[str, Any], more: dict[str, Any], path: str = "") -> list[str]:
+    """`more` merged into `into` (nested dicts, in place); the keys set to two values."""
+    clashes = []
+    for key, value in more.items():
+        where = f"{path}{key}"
+        if isinstance(value, dict) and isinstance(into.get(key), dict):
+            clashes += merge(into[key], value, where + ".")
+        elif key in into and into[key] != value:
+            clashes.append(where)
+        else:
+            into[key] = copy.deepcopy(value)
+    return clashes
+
+
+def check_together(cfg: Config, parts: list[Part]) -> GameSetup:
+    """The game the parts share; ValueError with every problem if they cannot share one."""
+    if not parts:
+        raise ValueError("no parts")
+    problems = []
+    names = [p.name for p in parts]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        problems.append(f"parts named twice: {twice}")
+
+    def race(spec: Spec) -> str:
+        return spec.race or cfg.game.race
+
+    def layer(spec: Spec) -> bool:
+        return cfg.auto_group.enabled if spec.feature_layer is None else spec.feature_layer
+
+    first = parts[0]
+    for p in parts[1:]:
+        for what, mine, theirs in (
+            ("race", race(p.spec), race(first.spec)),
+            ("micro_only", p.spec.micro_only, first.spec.micro_only),
+            ("feature_layer", layer(p.spec), layer(first.spec)),
+        ):
+            if mine != theirs:
+                problems.append(f"{p.name}: {what} {mine!r}, {first.name}: {theirs!r}")
+        if p.spec.needs_start:
+            problems.append(f"{p.name} needs the game's usual start: it can only be the first")
+    overrides: dict[str, Any] = {}
+    for p in parts:
+        clashes = merge(overrides, p.spec.overrides or {})
+        if clashes:
+            problems.append(f"{p.name}: its overrides {clashes} differ from an earlier part's")
+    macro = overrides.get("macro") or {}
+    for p in parts:
+        for kept in (p.spec.behavior, *p.spec.keep):
+            if (macro.get(kept) or {}).get("mode") == "off":
+                problems.append(f"{p.name} keeps {kept}; another part's overrides turn it off")
+    if problems:
+        raise ValueError("; ".join(problems))
+    seeds = {p.spec.seed for p in parts}
+    return GameSetup(
+        race=next((p.spec.race for p in parts if p.spec.race), None),
+        micro_only=first.spec.micro_only,
+        feature_layer=layer(first.spec),
+        overrides=overrides,
+        seed=seeds.pop() if len(seeds) == 1 else 1,
+        game_limit_s=sum(p.spec.game_limit_s() for p in parts),
+    )
+
+
+def switch_state(bot: CopilotBot) -> SwitchState:
+    """The macro modes, the micro switches, the coach and auto_group, as they are."""
+    copilot = bot.copilot
+    return (
+        dict(copilot.switches.modes()),
+        dict(copilot.switches.items()),
+        bool(copilot.coach.enabled),
+        bool(copilot.auto_group.enabled),
+    )
+
+
+def restore_switches(bot: CopilotBot, state: SwitchState, touched: Iterable[str] = ()) -> None:
+    """The switches back to `state`: the modes at once; a micro switch that differs, or that the
+    last part queued (`touched`: it may still be in the queue), queued back."""
+    modes, micro, coach, group = state
+    switches = bot.copilot.switches
+    for behavior_id, mode in modes.items():
+        switches.set_mode(behavior_id, mode)
+    now, again = dict(switches.items()), set(touched)
+    for behavior_id, on in micro.items():
+        if now.get(behavior_id) != on or behavior_id in again:
+            bot.copilot.queue_switch(behavior_id, on)
+    bot.copilot.coach.enabled = coach
+    bot.copilot.auto_group.enabled = group
+
+
+def with_problems(verdict: str, problems: list[str]) -> str:
+    if not problems:
+        return verdict
+    rest = [] if verdict == "PASS" else [verdict.removeprefix("FAIL: ")]
+    return "FAIL: " + "; ".join(problems + rest)
+
+
+class Together:
+    """Parts played one after another in one game (the module docstring's last section)."""
+
+    def __init__(self, name: str, parts: list[Part]) -> None:
+        self.name = name
+        self.parts = parts
+        first = parts[0].spec
+        self.micro_only = first.micro_only  # read by bot.py (through the arena)
+        self.field_clear = first.arena is not None  # the arena cleared it before on_start
+        self.shown = bool(first.arena and first.arena.keep_map)  # debug_show_map's state
+        self.cheats: set[str] = set()  # ONCE's turned on so far
+        self.results: list[dict[str, Any]] = []
+        self.index = -1
+        self.phase = "between"  # part, sweep, between, clearing
+        self.rig: TrialRig | None = None
+        self.finished = False
+        self._state: SwitchState | None = None
+        self._touched: set[str] = set()
+        self._known: set[int] = set()
+        self._doomed: set[int] = set()
+        self._before: set[str] = set()  # the cheats on as the part began
+        self._asked: set[str] = set()  # the cheats the part asked for
+        self._since = 0.0
+        self._wall = 0.0
+        self._clearing: Clearing | None = None
+
+    @property
+    def part(self) -> Part:
+        return self.parts[self.index]
+
+    async def on_start(self, bot: CopilotBot) -> None:
+        self._wrap(bot.client)
+        self._state = switch_state(bot)
+        self._see(bot)
+        await self._next(bot)
+
+    def _see(self, bot: CopilotBot) -> None:
+        """Every unit seen so far: a part kills only what is new since it began (the enemy's
+        town hall, out of sight in the fog as a part begins, is not)."""
+        self._known |= {u.tag for u in (*bot.all_own_units, *bot.all_enemy_units)}
+
+    async def on_step(self, bot: CopilotBot) -> None:
+        if self.finished:
+            return
+        if self.phase in ("between", "clearing"):  # a part's own units are new, until killed
+            self._see(bot)
+        if self.phase == "part":
+            await self._play(bot)
+        elif self.phase == "sweep":  # the whole map in sight: what the part left out of it
+            await self._kill_new(bot)
+            self.phase, self._since = "between", bot.time
+        elif self.phase == "clearing":
+            assert self._clearing is not None
+            arena = self.part.spec.arena
+            if await self._clearing.step(bot, arena.look_at if arena else None):
+                self.field_clear = True
+                await self._begin(bot)
+        else:
+            alive = {u.tag for u in (*bot.all_own_units, *bot.all_enemy_units)}
+            if not alive & self._doomed or bot.time - self._since >= BETWEEN_S:
+                await self._next(bot)
+
+    def close(self, error: str | None) -> list[dict[str, Any]]:
+        """Every part's report once the game is over: the one playing when it ended fails with
+        the game's error (or its end); those not reached are not run."""
+        out = list(self.results)
+        if self.rig is not None and self.phase == "part":
+            report = self.rig.report(error or "the game ended during this part")
+            out.append(self._fields(report, error, None))
+        for part in self.parts[len(out) :]:
+            out.append(
+                {
+                    "scenario": part.spec.name,
+                    "part": part.name,
+                    "command": part.command,
+                    "verdict": "FAIL: not run (the game ended before it)",
+                    "game_error": error,
+                    "value_rows": [],
+                    "trials": [],
+                }
+            )
+        return out
+
+    # ------------------------------------------------------------ a part
+
+    async def _next(self, bot: CopilotBot) -> None:
+        self.index += 1
+        if self.index >= len(self.parts):
+            self.finished = True
+            await bot.client.leave()
+            return
+        assert self._state is not None
+        restore_switches(bot, self._state, self._touched)
+        spec = self.part.spec
+        if spec.arena is not None and not self.field_clear:
+            # a part without the arena came before: the field as the arena leaves it
+            await self._show(bot, False)  # Clearing.start shows it (a toggle)
+            quiet(bot, keep=(spec.behavior, *spec.keep), group_off=False)  # as Arena's start
+            self._clearing = Clearing(keep_map=spec.arena.keep_map)
+            await self._clearing.start(bot)
+            self.phase = "clearing"
+            return
+        await self._begin(bot)
+
+    async def _begin(self, bot: CopilotBot) -> None:
+        part, spec = self.part, self.part.spec
+        if spec.arena is not None:
+            await self._show(bot, spec.arena.keep_map)
+            if self.index > 0:  # the arena moved it for the first
+                await bot.client.move_camera(spec.arena.look_at or bot.game_info.map_center)
+        else:
+            await self._show(bot, False)  # as at a game's start: its own Clearing shows it
+            self.field_clear = False  # what it leaves is its own: the next arena part clears
+        self._see(bot)
+        self._before, self._asked = set(self.cheats), set()
+        self._since, self._wall = bot.time, time.monotonic()
+        self.rig = TrialRig(spec, leave=False)
+        self.phase = "part"
+        n = len(self.parts)
+        print(f"[together] {self.name} {self.index + 1}/{n}: {part.name} ({part.command})")
+        bot.telemetry.emit("together_part", group=self.name, part=part.name, index=self.index)
+        try:
+            await self.rig.on_start(bot)
+        except Exception as e:  # the part's own error: it fails, the next one plays
+            await self._end(bot, self._error(e))
+
+    async def _play(self, bot: CopilotBot) -> None:
+        rig = self.rig
+        assert rig is not None
+        try:
+            await rig.on_step(bot)
+        except Exception as e:  # the part's own error: it fails, the next one plays
+            await self._end(bot, self._error(e))
+            return
+        limit = self.part.spec.game_limit_s()
+        if rig.finished:
+            await self._end(bot, None)
+        elif bot.time - self._since > limit:
+            await self._end(bot, None, f"past its game limit ({limit} s)")
+
+    async def _end(self, bot: CopilotBot, error: str | None, problem: str | None = None) -> None:
+        part, rig = self.part, self.rig
+        assert rig is not None
+        report = rig.report(error)
+        problems = [problem] if problem else []
+        leaked = sorted(self._before - self._asked - {"debug_control_enemy"})
+        if leaked:
+            problems.append(f"ran with {', '.join(leaked)} on from an earlier part (put it first)")
+        report["verdict"] = with_problems(report["verdict"], problems)
+        report = self._fields(report, error, round(bot.time - self._since, 2))
+        self.results.append(report)
+        print(f"[together] {self.name}: {part.name} {report['verdict']} ({report['wall_s']} s)")
+        self._doomed = set()
+        await self._kill_new(bot)
+        await self._show(bot, True)  # the next step sees what walked out of sight: the sweep
+        self._touched = {part.spec.behavior, *part.spec.micro_off}
+        self.rig = None
+        self.phase, self._since = "sweep", bot.time
+
+    async def _kill_new(self, bot: CopilotBot) -> None:
+        """Every unit not seen before the part began dies, ours and theirs, but the keepers."""
+        units = (*bot.all_own_units, *bot.all_enemy_units)
+        doomed = {u.tag for u in units if u.tag not in self._known and not _keeper(bot, u)}
+        doomed -= self._doomed
+        if doomed:
+            await bot.client.debug_kill_unit(doomed)
+        self._doomed |= doomed
+
+    def _fields(
+        self, report: dict[str, Any], error: str | None, game_s: float | None
+    ) -> dict[str, Any]:
+        part = self.part
+        report.update(
+            part=part.name,
+            command=part.command,
+            game_error=error,
+            game_s=game_s,
+            wall_s=round(time.monotonic() - self._wall, 1),
+        )
+        return report
+
+    @staticmethod
+    def _error(e: Exception) -> str:
+        print(traceback.format_exc(), flush=True)
+        return f"{type(e).__name__}: {e}"
+
+    # ------------------------------------------------------------ the cheats
+
+    def _wrap(self, client: Any) -> None:
+        """ONCE's calls turn their cheat on once a game; debug_show_map's toggle is followed."""
+        for name in ONCE:
+            setattr(client, name, self._once(name, getattr(client, name)))
+        show = client.debug_show_map
+
+        async def toggle() -> None:
+            self.shown = not self.shown
+            await show()
+
+        client.debug_show_map = toggle
+
+    def _once(
+        self, name: str, call: Callable[[], Awaitable[None]]
+    ) -> Callable[[], Awaitable[None]]:
+        async def once() -> None:
+            self._asked.add(name)
+            if name not in self.cheats:
+                self.cheats.add(name)
+                await call()
+
+        return once
+
+    async def _show(self, bot: CopilotBot, on: bool) -> None:
+        if self.shown != on:
+            await bot.client.debug_show_map()
+
+
+def _keeper(bot: CopilotBot, unit: Unit) -> bool:
+    """The arena's keepers, which stay (a side with no structure left loses): our depot, the
+    enemy's town hall at its start."""
+    if unit.type_id == KEEPER:
+        return True
+    starts = bot.enemy_start_locations
+    return bool(unit.type_id in ENEMY_START_TYPES and starts and unit.distance_to(starts[0]) < 3)
+
+
+def run_together(cfg: Config, name: str, parts: list[Part]) -> int:
+    """The parts in one game (the module docstring's last section): scenario.json with each
+    part's report (`parts`) and parts/<name>/scenario.json, the exit code (PASS: every part
+    passed)."""
+    setup = check_together(cfg, parts)
+    changes: dict[str, Any] = versus(setup.race)
+    changes["auto_group"] = {"enabled": setup.feature_layer}
+    clashes = merge(changes, setup.overrides)
+    if clashes:
+        raise ValueError(f"the parts' overrides set {clashes}, which the game's setup sets")
+    together = Together(name, parts)
+    hooks: ScenarioHooks = together
+    first = parts[0].spec.arena
+    if first is not None:
+        keep = sorted({k for p in parts for k in (p.spec.behavior, *p.spec.keep)})
+        hooks = arena_hooks(together, keep=keep, look_at=first.look_at, keep_map=first.keep_map)
+    outcome = run_copilot_game(
+        with_overrides(cfg, changes),
+        realtime=False,
+        run_prefix=f"scenario-together-{name}",
+        scenario=hooks,
+        game_time_limit=setup.game_limit_s,
+        random_seed=setup.seed,
+    )
+    reports = together.close(outcome.error)
+    for report in reports:
+        folder = outcome.run_dir / "parts" / str(report["part"])
+        folder.mkdir(parents=True, exist_ok=True)
+        report["details"] = str(folder / "scenario.json")
+        write_json(folder / "scenario.json", {**report, "group": name})
+    failing = [r["part"] for r in reports if not str(r["verdict"]).startswith(("PASS", "RAN"))]
+    unjudged = [r["part"] for r in reports if str(r["verdict"]).startswith("RAN")]
+    if failing or outcome.error:
+        verdict = "FAIL: " + ", ".join(failing or ["the game"])
+    elif unjudged:
+        verdict = "RAN: judged nothing: " + ", ".join(unjudged)
+    else:
+        verdict = "PASS"
+    results = {
+        "scenario": "together",
+        "group": name,
+        "verdict": verdict,
+        "game_error": outcome.error,
+        "wall_s": outcome.wall_seconds,
+        "details": str(outcome.run_dir / "scenario.json"),
+        "parts": reports,
+        "value_rows": [],  # each part's are in its own (parts/<name>/scenario.json)
+    }
+    write_json(outcome.run_dir / "scenario.json", results)
+    print(f"\n[together] {name}: {verdict} ({outcome.wall_seconds:.1f} s)")
+    for report in reports:
+        print(f"  {report['part']}: {report['verdict']}; wall {report.get('wall_s')} s, "
+              f"game {report.get('game_s')} s")  # fmt: skip
+        for key in ("compare", "value_rows"):
+            if report.get(key):
+                print(f"    {key}: {report[key]}")
+    print(flush=True)
+    return exit_code(verdict, outcome.error)

@@ -109,9 +109,14 @@ class BeamSpec(CastSpec):
         return [rig.row("oracle energy left", "energy_left", "higher")]
 
 
-def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> BeamSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
     from copilot.races.protoss import ProtossConfig
 
     settings = cfg.races.get("protoss")
     idle = settings.auto_beam.idle_s if isinstance(settings, ProtossConfig) else 4.0
-    return run_trials(cfg, BeamSpec(alternating(trials, compare), idle))
+    return BeamSpec(alternating(trials, compare), idle)
+
+
+def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare))

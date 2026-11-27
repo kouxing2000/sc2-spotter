@@ -21,18 +21,28 @@ lean:
         covers: [idle_worker, auto_supply, auto_worker, auto_repair]
       - drain-terran: scenario drain --race terran
         covers: [idle_worker, idle_worker.balance, auto_worker, coach]
-      - storm: scenario storm
-        covers: [effect_dodge]
       - banelings: scenario banelings --compare  # 5 trials a side: with 3 the gain swung 1.67-3.33 around the 2.0 line (2026-11-25)
         covers: [baneling_split]
-      - lowhp: scenario lowhp
-        covers: [low_hp_retreat]
-      - join: scenario join
-        covers: [auto_join]
-      - join-protoss: scenario join --race protoss  # the fight check for every race (Steven 2026-11-25)
-        covers: [auto_join]
-      - join-zerg: scenario join --race zerg
-        covers: [auto_join]
+      - t-arena:  # Terran in the arena; storm last (it turns debug upgrades on)
+          - lowhp: scenario lowhp
+            covers: [low_hp_retreat]
+          - join: scenario join
+            covers: [auto_join]
+          - kite_amove: scenario kite_amove
+            covers: [kite, unseen_fire, auto_join]
+          - storm: scenario storm
+            covers: [effect_dodge]
+      - p-arena:  # Protoss in the arena; blink last (debug upgrades)
+          - join-protoss: scenario join --race protoss  # the fight check for every race (Steven 2026-11-25)
+            covers: [auto_join]
+          - protoss_feedback: scenario protoss_feedback  # one trial on: Feedback cast, once each (2026-11-26)
+            covers: [auto_feedback]
+          - protoss_beam: scenario protoss_beam
+            covers: [auto_beam]
+          - protoss_shade: scenario protoss_shade  # a safe shade goes on, a lost one is cancelled
+            covers: [auto_shade]
+          - blink: scenario blink
+            covers: [blink_back]
       - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
         covers: [coach, coach.build_afford]
       - afford-protoss: scenario afford --race protoss  # waits for a finished pylon (power)
@@ -45,28 +55,23 @@ lean:
         covers: [coach, coach.production_more, coach.gas_more]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
-      - kite_amove: scenario kite_amove
-        covers: [kite, unseen_fire, auto_join]
-      - blink: scenario blink
-        covers: [blink_back]
       - zerg_cocontrol: scenario zerg_cocontrol
         covers: [auto_inject, takeback]
       - protoss_shield: scenario protoss_shield
         covers: [auto_shield]
-      - protoss_feedback: scenario protoss_feedback  # one trial on: Feedback cast, once each (2026-11-26)
-        covers: [auto_feedback]
-      - protoss_beam: scenario protoss_beam
-        covers: [auto_beam]
-      - protoss_shade: scenario protoss_shade  # a safe shade goes on, a lost one is cancelled
-        covers: [auto_shade]
-      - march: scenario march  # one trial on: the hellions and medivacs held to the thors (2026-11-26)
-        covers: [march]
-      - support_safety: scenario support_safety  # one trial on: the medivacs out of fire
-        covers: [support_safety]
+      - t-micro:  # Terran, micro only (march, support_safety, auto_deploy)
+          - march: scenario march  # one trial on: the hellions and medivacs held to the thors (2026-11-26)
+            covers: [march]
+          - support_safety: scenario support_safety  # one trial on: the medivacs out of fire
+            covers: [support_safety]
+          - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
+            covers: [auto_deploy]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
         covers: [auto_supply, auto_supply.pylon_placement]
+      - zerg_build: scenario zerg_build  # in stream 1 since the groups (2026-11-27): even streams
+        covers: [load, auto_supply, auto_worker, idle_worker, auto_inject, coach]
       # 7 game minutes, not 8 (2026-11-26): the copilot's macro made the game bigger (army 53 ->
       # 83 supply at the end), the wall time went 125 -> 180 s, at the 3-minute limit; the last
       # game minutes cost ~23 s of wall each
@@ -82,8 +87,6 @@ lean:
         covers: [idle_worker, auto_supply, auto_worker, auto_chrono, coach]
       - protoss_build: scenario protoss_build
         covers: [load, auto_supply, auto_worker, idle_worker, auto_chrono, coach]
-      - zerg_build: scenario zerg_build
-        covers: [load, auto_supply, auto_worker, idle_worker, auto_inject, coach]
       - zerg_queens: scenario zerg_queens
         covers: [auto_queens, auto_inject, auto_creep]
       - zerg_macro: scenario zerg_macro
@@ -94,20 +97,22 @@ lean:
         covers: [auto_cancel]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
-      - zerg_transfuse: scenario zerg_transfuse
-        covers: [auto_transfuse]
-      - zerg_bile: scenario zerg_bile
-        covers: [auto_bile]
-      - terran_mule: scenario terran_mule
-        covers: [auto_mule]
-      - terran_scan: scenario terran_scan
-        covers: [auto_scan]
-      - terran_stim: scenario terran_stim
-        covers: [auto_stim]
-      - terran_siege: scenario terran_siege
-        covers: [auto_deploy]
-      - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
-        covers: [auto_deploy]
+      - z-arena:  # Zerg; the fights clear their own field; transfuse's creep last
+          - join-zerg: scenario join --race zerg
+            covers: [auto_join]
+          - zerg_bile: scenario zerg_bile
+            covers: [auto_bile]
+          - zerg_transfuse: scenario zerg_transfuse
+            covers: [auto_transfuse]
+      - t-skills:  # Terran's skills; the MULE first (the usual start), stim last (upgrades)
+          - terran_mule: scenario terran_mule
+            covers: [auto_mule]
+          - terran_scan: scenario terran_scan
+            covers: [auto_scan]
+          - terran_siege: scenario terran_siege
+            covers: [auto_deploy]
+          - terran_stim: scenario terran_stim
+            covers: [auto_stim]
       - march_deploy: scenario march_deploy  # march and deploy in one A-move: no unit fought over (2026-11-26)
         covers: [march, auto_deploy]
       - deploy_observer: scenario deploy_observer  # the observer's surveillance; out of fire first (2026-11-26)
@@ -298,18 +303,34 @@ value:
   about: "the copilot's value on its own jobs (Steven, 2026-11-25: \"我们的关键点是要测我们的 Copilot 呀\"): one seeded player vs Medium, 1v1 and 2v2, copilot on and off (--assist all=off), and the micro behaviors on and off; python -m scenarios.value FOLDER. Not in lean: nightly or on demand"
   strict: false
   streams:
-    - - m-kite: scenario kite --compare
-        covers: [kite]
-      - m-storm: scenario storm --compare
-        covers: [effect_dodge]
-      - m-lowhp: scenario lowhp --compare
-        covers: [low_hp_retreat]
-      - m-protoss_shield: scenario protoss_shield --compare
-        covers: [auto_shield]
-      - m-protoss_feedback: scenario protoss_feedback --compare
-        covers: [auto_feedback]
-      - m-march: scenario march --compare
-        covers: [march]
+    - - mt-kite:  # Terran in the arena, about 105 s (kite alone about 85 s)
+          - m-kite: scenario kite --compare
+            covers: [kite]
+          - m-lowhp: scenario lowhp --compare
+            covers: [low_hp_retreat]
+      - mt-arena:  # Terran in the arena; storm last (debug upgrades)
+          - m-kite_amove: scenario kite_amove  # cliff vs cliff_off: unseen_fire on and off
+            covers: [kite, unseen_fire]
+          - m-storm: scenario storm --compare
+            covers: [effect_dodge]
+      - mp-arena:  # Protoss in the arena, about 115 s; blink last (debug upgrades)
+          - m-protoss_shield: scenario protoss_shield --compare
+            covers: [auto_shield]
+          - m-protoss_feedback: scenario protoss_feedback --compare
+            covers: [auto_feedback]
+          - m-protoss_beam: scenario protoss_beam --compare
+            covers: [auto_beam]
+          - m-protoss_shade: scenario protoss_shade --compare
+            covers: [auto_shade]
+          - m-blink: scenario blink --compare
+            covers: [blink_back]
+      - mt-micro:  # Terran, micro only, about 100 s
+          - m-march: scenario march --compare
+            covers: [march]
+          - m-support_safety: scenario support_safety --compare
+            covers: [support_safety]
+          - m-deploy: scenario terran_deploy --compare  # off: the tanks stay sieged where they were
+            covers: [auto_deploy]
       - v-t-1v1-on-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1
         covers: [simtest]
       - v-t-2v2-on-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1
@@ -336,26 +357,15 @@ value:
         covers: [simtest]
     - - m-banelings: scenario banelings --compare
         covers: [baneling_split]
-      - m-blink: scenario blink --compare
-        covers: [blink_back]
-      - m-kite_amove: scenario kite_amove  # cliff vs cliff_off: unseen_fire on and off
-        covers: [kite, unseen_fire]
-      - m-protoss_beam: scenario protoss_beam --compare
-        covers: [auto_beam]
-      - m-protoss_shade: scenario protoss_shade --compare
-        covers: [auto_shade]
-      - m-support_safety: scenario support_safety --compare
-        covers: [support_safety]
-      - m-mule: scenario terran_mule --compare
-        covers: [auto_mule]
-      - m-scan: scenario terran_scan --compare
-        covers: [auto_scan]
-      - m-stim: scenario terran_stim --compare
-        covers: [auto_stim]
-      - m-siege: scenario terran_siege --compare
-        covers: [auto_deploy]
-      - m-deploy: scenario terran_deploy --compare  # off: the tanks stay sieged where they were
-        covers: [auto_deploy]
+      - mt-skills:  # Terran's skills, about 105 s; the MULE first, stim last
+          - m-mule: scenario terran_mule --compare
+            covers: [auto_mule]
+          - m-scan: scenario terran_scan --compare
+            covers: [auto_scan]
+          - m-siege: scenario terran_siege --compare
+            covers: [auto_deploy]
+          - m-stim: scenario terran_stim --compare
+            covers: [auto_stim]
       - v-t-1v1-off-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1 --assist all=off
         covers: [simtest]
       - v-t-2v2-off-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1 --assist all=off
@@ -380,9 +390,10 @@ value:
         covers: [simtest]
       - v-z-2v2-off-s2: simtest --race zerg --mode 2v2 --ally terran:Medium --vs protoss,terran --difficulty Medium --seed 2 --assist all=off
         covers: [simtest]
-      - m-transfuse: scenario zerg_transfuse --compare
-        covers: [auto_transfuse]
-      - m-bile: scenario zerg_bile --compare
-        covers: [auto_bile]
-      - m-lurker: scenario zerg_lurker --compare  # off: nobody burrows them (no weapon up)
-        covers: [auto_deploy]
+      - mz-fight:  # Zerg fights; transfuse's creep last
+          - m-bile: scenario zerg_bile --compare
+            covers: [auto_bile]
+          - m-lurker: scenario zerg_lurker --compare  # off: nobody burrows them (no weapon up)
+            covers: [auto_deploy]
+          - m-transfuse: scenario zerg_transfuse --compare
+            covers: [auto_transfuse]

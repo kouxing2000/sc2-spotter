@@ -291,9 +291,15 @@ class StormSpec(Spec):
         return [rig.row(what, "survivors", "higher", scenario=self.effect)]
 
 
+def spec(
+    cfg: Config, *, trials: int = 1, effect: str | None = None, compare: bool = False, **_: object
+) -> StormSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return StormSpec(effect or "storm", trials, compare)
+
+
 def run(
     cfg: Config, *, trials: int, effect: str | None = None, compare: bool = False, **_: object
 ) -> int:
-    effect = effect or "storm"
-    spec = StormSpec(effect, trials, compare)
-    return run_trials(cfg, spec, run_prefix=f"scenario-{effect}")
+    played = spec(cfg, trials=trials, effect=effect, compare=compare)
+    return run_trials(cfg, played, run_prefix=f"scenario-{played.effect}")

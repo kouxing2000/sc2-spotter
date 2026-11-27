@@ -471,5 +471,10 @@ def _mean(values: list[float | None]) -> float | None:
     return round(sum(got) / len(got), 2) if got else None
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> DeploySpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return DeploySpec(trials, compare)
+
+
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, DeploySpec(trials, compare))
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare))

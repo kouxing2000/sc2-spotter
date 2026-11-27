@@ -6,7 +6,12 @@ scenarios/zerg_fight.py runs it."""
 from __future__ import annotations
 
 from copilot.config import Config
-from scenarios.zerg_fight import LURKER, run_fight
+from scenarios.zerg_fight import LURKER, FightSpec, fight_spec, run_fight
+
+
+def spec(cfg: Config, *, compare: bool = False, **_: object) -> FightSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return fight_spec(LURKER, compare)
 
 
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:

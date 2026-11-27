@@ -136,6 +136,10 @@ class ShadeSpec(CastSpec):
         ]
 
 
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> ShadeSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return ShadeSpec([(True, "safe"), *alternating(trials, compare, "danger")])
+
+
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    plan = [(True, "safe"), *alternating(trials, compare, "danger")]
-    return run_trials(cfg, ShadeSpec(plan))
+    return run_trials(cfg, spec(cfg, trials=trials, compare=compare))

@@ -253,9 +253,18 @@ class JoinSpec(Spec):
         return [f"fights {failed}"] if failed else []
 
 
-def run(cfg: Config, *, trials: int, race: str | None = None, **_: object) -> int:
+def spec(cfg: Config, *, trials: int = 1, race: str | None = None, **_: object) -> JoinSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
     race = race or "terran"
     if race not in UNIT:
-        print(f"[join] --race: one of {', '.join(UNIT)}, not {race!r}", flush=True)
+        raise ValueError(f"[join] --race: one of {', '.join(UNIT)}, not {race!r}")
+    return JoinSpec(max(1, trials), race)
+
+
+def run(cfg: Config, *, trials: int, race: str | None = None, **_: object) -> int:
+    try:
+        played = spec(cfg, trials=trials, race=race)
+    except ValueError as e:
+        print(e, flush=True)
         return 2
-    return run_trials(cfg, JoinSpec(max(1, trials), race))
+    return run_trials(cfg, played)

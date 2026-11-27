@@ -180,6 +180,7 @@ class DeploySpec(Spec):
     micro_off = (*MICRO_OFF, "unseen_fire")
     arena = None  # the spec's own Clearing (begin): our town hall and its creep stay
     feature_layer = True  # auto_group's feature layer: the synthetic human's F2
+    needs_start = True  # our town hall at our start and its creep: first in a group
 
     def __init__(self, compare: bool) -> None:
         self.compare = compare
@@ -846,5 +847,10 @@ def value_rows(trials: list[DeployTrial]) -> list[dict[str, Any]]:
     return [value_row("lurkers from your A-move's point (cells)", on, off, "lower")]
 
 
+def spec(cfg: Config, *, compare: bool = False, **_: object) -> DeploySpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return DeploySpec(compare)
+
+
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:
-    return run_trials(cfg, DeploySpec(compare))
+    return run_trials(cfg, spec(cfg, compare=compare))

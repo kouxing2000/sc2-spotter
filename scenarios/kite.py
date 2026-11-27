@@ -298,6 +298,28 @@ class KiteSpec(Spec):
         return rows
 
 
+def spec(
+    cfg: Config,
+    *,
+    compare: bool = False,
+    trials: int = 1,
+    matchup: str | None = None,
+    **_: object,
+) -> KiteSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    names = list(MATCHUPS) if matchup in (None, "all") else [matchup]
+    unknown = [n for n in names if n not in MATCHUPS]
+    if unknown:
+        raise ValueError(f"[kite] unknown matchup {unknown}; there are: {', '.join(MATCHUPS)}, all")
+    played = KiteSpec(kite_plan(names, trials, compare))
+    off = {"mode": "off"}
+    # no SCVs walking in to "repair" the (mechanical) stalkers, nothing but the fight
+    played.overrides = {
+        "macro": {k: off for k in ("auto_repair", "auto_supply", "auto_worker", "idle_worker")}
+    }
+    return played
+
+
 def run(
     cfg: Config,
     *,
@@ -306,14 +328,9 @@ def run(
     matchup: str | None = None,
     **_: object,
 ) -> int:
-    names = list(MATCHUPS) if matchup in (None, "all") else [matchup]
-    unknown = [n for n in names if n not in MATCHUPS]
-    if unknown:
-        print(f"[kite] unknown matchup {unknown}; there are: {', '.join(MATCHUPS)}, all")
+    try:
+        played = spec(cfg, compare=compare, trials=trials, matchup=matchup)
+    except ValueError as e:
+        print(e, flush=True)
         return 2
-    off = {"mode": "off"}
-    # no SCVs walking in to "repair" the (mechanical) stalkers, nothing but the fight
-    overrides = {
-        "macro": {k: off for k in ("auto_repair", "auto_supply", "auto_worker", "idle_worker")}
-    }
-    return run_trials(cfg, KiteSpec(kite_plan(names, trials, compare)), overrides)
+    return run_trials(cfg, played)

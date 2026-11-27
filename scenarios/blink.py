@@ -7,7 +7,12 @@ blink_back on and off, as lowhp's.
 from __future__ import annotations
 
 from copilot.config import Config
-from scenarios.lowhp import run_mode
+from scenarios.lowhp import LowHpSpec, run_mode
+
+
+def spec(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> LowHpSpec:
+    """The spec run() plays (also a part of a group: scenarios/together.py)."""
+    return LowHpSpec("blink", trials, compare)
 
 
 def run(cfg: Config, *, trials: int, compare: bool = False, **_: object) -> int:
