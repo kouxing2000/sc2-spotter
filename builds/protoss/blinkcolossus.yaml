@@ -89,3 +89,9 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: home, units: { STALKER: 4 }, group: 2, target: our_natural }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). MaxPax's (the source above): the adept scouts; the robo is for observers.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, proxy], source: "ours: a probe after the gateway, the usual check for proxies and their gas" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army], source: "MaxPax (the source): the adept scouts" }
+  - { who: observer, when: { OBSERVER: 1 }, look: [tech, army], source: "MaxPax (the source): the robotics facility for observers" }

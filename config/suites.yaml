@@ -39,6 +39,8 @@ lean:
         covers: [coach.build_afford]
       - plan: scenario plan  # the build's game plan (Steven 2026-11-26; deviation 178)
         covers: [coach, coach.plan]
+      - scout: scenario scout  # "提醒一下去做侦查" (Steven 2026-11-26; deviation 186)
+        covers: [coach, coach.scout]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - kite_amove: scenario kite_amove
@@ -84,6 +86,10 @@ nightly:
   streams:
     - - gas: scenario gas
         covers: [auto_gas]
+      - scout-terran: scenario scout --race terran  # the scout lean item plays Protoss
+        covers: [coach.scout]
+      - scout-zerg: scenario scout --race zerg
+        covers: [coach.scout]
       - afford-zerg: scenario afford --race zerg
         covers: [coach.build_afford]
       - gas_plan-terran: scenario gas_plan --race terran

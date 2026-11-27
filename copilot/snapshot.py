@@ -163,6 +163,30 @@ class Terrain(Protocol):
     def is_pathable(self, p: Point) -> bool: ...
 
 
+class Sight(Protocol):
+    def visible(self, p: Point) -> bool: ...
+
+
+class NoSight:
+    """Nothing in sight (tests, and when no grid is available)."""
+
+    def visible(self, p: Point) -> bool:
+        return False
+
+
+class GridSight:
+    """Our vision this step: SC2's visibility grid (2 = visible), read per point as
+    burnysc2's is_visible reads it (the coach's scout: was their natural in sight?)."""
+
+    def __init__(self, grid: Any) -> None:
+        self.grid = grid
+
+    def visible(self, p: Point) -> bool:
+        h, w = self.grid.shape
+        x, y = math.floor(p[0]), math.floor(p[1])
+        return bool(0 <= x < w and 0 <= y < h and self.grid[y, x] == VISIBLE)
+
+
 class OpenTerrain:
     """Everything pathable (tests, and the fallback when no grid is available)."""
 
@@ -183,6 +207,10 @@ class Snapshot:
     enemies: tuple[UnitView, ...] = ()  # visible enemy units (not structures)
     # visible enemy structures that shoot ground (a cannon, a spine, a planetary) and bunkers
     enemy_defense: tuple[UnitView, ...] = ()
+    # every enemy structure in sight (no snapshots: those are memories) and our vision, for
+    # the coach's scout (copilot/coach/scout.py; deviation 186)
+    enemy_structures: tuple[UnitView, ...] = ()
+    sight: Sight = field(default_factory=NoSight)
     # Enemy units in `enemies` whose spot we have no vision of (the visibility grid, as
     # burnysc2's is_visible reads it): a roach shooting down from high ground is in the
     # observation (display Visible) but SC2 does not carry out an attack ordered on it; it
@@ -579,6 +607,13 @@ class SnapshotBuilder:
             if not unknown_unit((v := view(u, False)).type_name)
             and (v.ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON)
         )
+        structures = tuple(
+            v
+            for u in bot.enemy_structures
+            if not getattr(u, "is_snapshot", False)
+            and not unknown_unit((v := view(u, False)).type_name)
+        )
+        grid = getattr(getattr(bot.state, "visibility", None), "data_numpy", None)
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}
         state = bot.state
@@ -616,6 +651,8 @@ class SnapshotBuilder:
             enemies=enemies,
             allies=allies,
             enemy_defense=defense,
+            enemy_structures=structures,
+            sight=GridSight(grid) if grid is not None else NoSight(),
             enemy_unseen=_unseen(state, enemies),
             enemy_prev=prev,
             positions={u.tag: (u.position.x, u.position.y) for u in bot.all_units},

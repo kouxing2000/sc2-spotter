@@ -48,3 +48,8 @@ plan:
     say: 两个巨像和闪烁好了，进攻
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: an example build has no source.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, proxy], source: "ours: a probe after the gateway, the usual check for proxies and their gas" }
+  - { who: observer, when: { OBSERVER: 1 }, look: [tech, army], source: "ours: the first observer goes to their side" }

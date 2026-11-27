@@ -26,6 +26,7 @@ FEATURES = {
     "idle_worker.balance": "a drying base's workers to another base (deviations 98, 99)",
     "coach.plan": "coach.plan: the build's game plan, when to defend or attack (deviation 178)",
     "coach.build_afford": "coach.build_afford: a step said again once affordable (deviation 179)",
+    "coach.scout": "coach.scout: scouting timings, not seen for a while, reads (deviation 186)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

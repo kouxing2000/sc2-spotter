@@ -82,3 +82,9 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: oracles, units: { ORACLE: 2 }, group: 3, target: enemy_mineral_line }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). MaxPax's (the source above): adepts and two oracles scout and harass.
+scout:
+  - { who: worker, when: { supply: 14 }, look: [gas, natural], source: "ours: a probe after the pylon, the usual PvZ look at hatchery first or pool first" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army], source: "MaxPax (the source): the adepts scout" }
+  - { who: oracle, when: { ORACLE: 1 }, look: [tech, third], source: "MaxPax (the source): the oracles scout" }

@@ -37,12 +37,24 @@ from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.coach.facts import GameFacts
 from copilot.coach.plan import Phase, parse_plan
+from copilot.coach.scout import ScoutStep, parse_scouts
 from copilot.config import REPO_ROOT, safe_load
 from copilot.snapshot import Snapshot
 
 RACES = ("terran", "protoss", "zerg")
 OPPONENTS = (*RACES, "random")
-TOP_KEYS = {"name", "key", "race", "vs", "description", "steps", "army", "armies", "plan"}
+TOP_KEYS = {
+    "name",
+    "key",
+    "race",
+    "vs",
+    "description",
+    "steps",
+    "army",
+    "armies",
+    "plan",
+    "scout",
+}
 
 
 @dataclass(frozen=True)
@@ -77,6 +89,8 @@ class BuildOrder:
     path: str = ""
     # what the army is for, phase by phase (copilot/coach/plan.py, deviation 178)
     plan: tuple[Phase, ...] = ()
+    # when to scout, with what, what to look at (copilot/coach/scout.py, deviation 186)
+    scout: tuple[ScoutStep, ...] = ()
 
     def army_mix(self, name: str) -> tuple[tuple[str, float], ...] | None:
         return next((mix for key, mix in self.armies if key == name), None)
@@ -168,6 +182,7 @@ def load_build(path: str | Path) -> BuildOrder:
         raise ValueError(f"{file}: vs must list races from {OPPONENTS}, got {vs_raw!r}")
     description = _ascii(str(data.get("description", "")), f"{file}: description")
     plan = parse_plan(data.get("plan"), str(file))
+    scout = parse_scouts(data.get("scout"), str(file))
     return BuildOrder(
         str(data.get("name", file.stem)),
         race,
@@ -179,6 +194,7 @@ def load_build(path: str | Path) -> BuildOrder:
         armies=armies,
         path=str(file),
         plan=plan,
+        scout=scout,
     )
 
 

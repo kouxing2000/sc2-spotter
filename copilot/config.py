@@ -963,6 +963,60 @@ class PlanConfig(CoachRuleConfig):
     show_targets: bool = True
 
 
+class LookerConfig(_Strict):
+    """One thing to scout with: a unit of ours, with this much energy (a scan, a
+    hallucination, a changeling); its words are messages scout_with_<UNIT>."""
+
+    unit: str
+    energy: float = Field(default=0.0, ge=0.0)
+
+    @field_validator("unit")
+    @classmethod
+    def _unit(cls, v: str) -> str:
+        _check_unit_types([v])
+        return v
+
+
+def _lookers() -> dict[str, list[LookerConfig]]:
+    def row(*items: tuple[str, float]) -> list[LookerConfig]:
+        return [LookerConfig(unit=u, energy=e) for u, e in items]
+
+    # the main session's lists (2026-11-26), the best first; nothing owned: a worker
+    return {
+        "terran": row(("ORBITALCOMMAND", 50.0), ("REAPER", 0.0)),  # a scan, a reaper
+        "protoss": row(("OBSERVER", 0.0), ("SENTRY", 75.0), ("ORACLE", 0.0)),  # hallucination
+        "zerg": row(("OVERSEER", 50.0), ("ZERGLING", 0.0), ("OVERLORD", 0.0)),  # changeling
+    }
+
+
+class ScoutConfig(CoachRuleConfig):
+    """Scouting (Steven, 2026-11-26: "我觉得我们的Copilot也可以提醒一下去做侦查之类的"; deviation
+    186): the build's `scout:` timings; "很久没看对面了" when no enemy building was in sight for
+    `stale_s`, with what to look with (`lookers`, by race); what was seen, judged only where it
+    is reliable (a proxy, their natural by `natural_by_s`, no natural with production worth
+    `rush_production`), else reported (copilot/coach/scout.py). Advice only. A rush or a proxy
+    holds the plan's harass and attack for `rush_hold_s`."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # each kind of line keeps its own below
+    priority: int = Field(default=64, ge=0, le=99)
+    stale_s: float = Field(default=150.0, gt=0.0)  # Steven: "2-3 分钟" not seen
+    report_settle_s: float = Field(default=3.0, ge=0.0)  # a look's sightings pooled this long
+    report_cooldown_s: float = Field(default=60.0, ge=0.0)
+    natural_by_s: float = Field(default=150.0, gt=0.0)  # their natural by 2:30: no early attack
+    proxy_until_s: float = Field(default=300.0, ge=0.0)  # a building on our side this early
+    rush_production: int = Field(default=3, ge=1)
+    rush_weights: dict[str, int] = {"BARRACKS": 1, "GATEWAY": 1, "WARPGATE": 1, "SPAWNINGPOOL": 3}
+    rush_hold_s: float = Field(default=90.0, ge=0.0)
+    lookers: dict[str, list[LookerConfig]] = Field(default_factory=_lookers)
+    color: tuple[int, int, int] = (150, 220, 255)  # the SCOUT: line
+
+    @field_validator("rush_weights")
+    @classmethod
+    def _weights(cls, v: dict[str, int]) -> dict[str, int]:
+        _check_unit_types(list(v))
+        return v
+
+
 class CoachConfig(_Strict):
     enabled: bool = True
     interval_s: float = Field(default=0.5, gt=0.0)  # section 8: rules every 0.5 s
@@ -996,6 +1050,7 @@ class CoachConfig(_Strict):
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
     plan: PlanConfig = PlanConfig()
+    scout: ScoutConfig = ScoutConfig()
 
     @field_validator("army")
     @classmethod
@@ -1027,6 +1082,7 @@ class CoachConfig(_Strict):
             "build_next": self.build_next,
             "build_afford": self.build_afford,
             "plan": self.plan,
+            "scout": self.scout,
         }
 
 

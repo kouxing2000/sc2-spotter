@@ -75,4 +75,6 @@ def test_draw_marks_every_leased_unit() -> None:
     assert all(args[0] == "AI-split" and args[2] == split.color for args, _ in labels)
     assert all(args[1].z == 12.0 for args, _ in labels)  # label above the unit
     texts = [args[0] for args, _ in screen]
-    assert texts[-1].endswith("| leased 4") and all(t.isascii() for t in texts)
+    status = [t for t in texts if t.startswith("Copilot")]  # the coach's lines come after it
+    assert status[-1].endswith("| leased 4") and all(t.isascii() for t in texts)
+    assert "SCOUT: not seen yet" in texts  # the scout's line (deviation 186)

@@ -487,6 +487,28 @@ coach:
     color: [255, 200, 80]    # the PLAN: line and the targets on the map
     marker_radius: 2.5
     show_targets: true
+  # Steven, 2026-11-26 ("我觉得我们的Copilot也可以提醒一下去做侦查之类的"): the build's scout:
+  # timings (who, when, what to look at; builds/protoss/README.md); "很久没看对面了，用观察者去看
+  # 一眼" when no enemy building was in sight for stale_s; what a look saw, judged only where it
+  # is reliable, else reported. "SCOUT: ..." on screen. A rush or proxy read holds the plan.
+  scout:
+    enabled: true
+    priority: 64
+    stale_s: 150.0           # Steven: 2-3 minutes without seeing them
+    report_settle_s: 3.0     # a look's sightings pooled this long before "看到了：..."
+    report_cooldown_s: 60.0
+    natural_by_s: 150.0      # their natural seen taken by 2:30: "不像要早攻，可以按计划压制"
+    proxy_until_s: 300.0     # an enemy building nearer our main than theirs this early: a proxy
+    rush_production: 3       # no natural after natural_by_s, production worth this: a rush
+    rush_weights: { BARRACKS: 1, GATEWAY: 1, WARPGATE: 1, SPAWNINGPOOL: 3 }
+    rush_hold_s: 90.0        # the plan's harass and attack wait this long after a rush read
+    color: [150, 220, 255]
+    # what to look with, by race, the best first: the first one owned (with energy: at least)
+    # is said; none owned: a worker (an SCV, a probe, a drone)
+    lookers:
+      terran: [{ unit: ORBITALCOMMAND, energy: 50 }, { unit: REAPER }]              # scan, reaper
+      protoss: [{ unit: OBSERVER }, { unit: SENTRY, energy: 75 }, { unit: ORACLE }]  # hallucination
+      zerg: [{ unit: OVERSEER, energy: 50 }, { unit: ZERGLING }, { unit: OVERLORD }] # changeling
   supply_soon:              # quiet while auto_supply is on auto (Steven, 2026-11-22)
     enabled: true
     cooldown_s: 8.0

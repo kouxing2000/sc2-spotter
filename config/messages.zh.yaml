@@ -37,6 +37,43 @@ reminders:
   plan_home_hold: 对面打过来了，先守住
   plan_ally_help: 盟友家被打了，去帮盟友
   plan_ally_attack: 盟友在进攻，跟盟友一起打
+  # scouting (copilot/coach/scout.py; Steven 2026-11-26: "提醒一下去做侦查")
+  scout_timing: "侦查：{who}去看{what}"
+  scout_timing_any: "侦查：{who}去看看对面"
+  scout_who_worker: "派{worker}"
+  scout_who_reaper: 派死神
+  scout_who_overlord: 派领主
+  scout_who_zergling: 派小狗
+  scout_who_hallucination: 用哨兵的幻象
+  scout_who_scan: 用扫描
+  scout_who_changeling: 用变形虫
+  scout_who_observer: 派观察者
+  scout_who_adept: 用使徒的影子
+  scout_who_oracle: 派先知
+  scout_who_unit: 派一个兵
+  scout_look_gas: 气矿数
+  scout_look_natural: 分矿
+  scout_look_proxy: 附近有没有野建筑
+  scout_look_tech: 科技
+  scout_look_army: 兵力
+  scout_look_third: 三矿
+  scout_stale: "很久没看对面了，{how}去看一眼"
+  scout_with_worker: "派一个{worker}"
+  scout_with_ORBITALCOMMAND: 用扫描
+  scout_with_REAPER: 派死神
+  scout_with_OBSERVER: 用观察者
+  scout_with_SENTRY: 用哨兵的幻象
+  scout_with_ORACLE: 派先知
+  scout_with_OVERSEER: 用变形虫
+  scout_with_ZERGLING: 派一只小狗
+  scout_with_OVERLORD: 派一个领主
+  scout_proxy: "发现对面的野{name}：可能要早攻，先守"
+  scout_natural: "对面{at}就开了分矿，不像要早攻，可以按计划压制"
+  scout_rush: "对面没开分矿，{what}：可能早期进攻，先守"
+  scout_report: "看到了：{what}"
+  scout_gas: 气矿
+  scout_natural_taken: 已开分矿
+  scout_natural_empty: 还没开分矿
   plan_soon: "再{seconds}秒{posture}"
   plan_soon_wait: "，等{what}"
   plan_posture_defend: 防守

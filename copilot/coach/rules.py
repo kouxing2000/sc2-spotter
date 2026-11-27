@@ -53,14 +53,16 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
 
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.facts import GameFacts, train_table
-from copilot.coach.messages import Messages
-from copilot.coach.plan import GamePlan, plan_items
+from copilot.coach.messages import Messages, load_messages
+from copilot.coach.plan import GamePlan, need_met, plan_items
 from copilot.coach.requirements import all_names, first_missing, needs
+from copilot.coach.scout import Scout
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.macro.bases import base_fields, minerals_left
@@ -113,6 +115,16 @@ class GasSoon:
     def gas(self) -> int:
         """In all over the window."""
         return sum(g for _, g, _ in self.items) + round(self.army_per_s * self.window_s)
+
+
+@cache
+def all_unit_names() -> dict[str, str]:
+    """Every race's words for units and buildings (the scout names the enemy's; the messages
+    are our race's)."""
+    names: dict[str, str] = {}
+    for race in ("terran", "protoss", "zerg"):
+        names.update(load_messages(race=race).unit_names)
+    return names
 
 
 @dataclass(frozen=True)
@@ -226,6 +238,25 @@ class Coach:
         self.map_points: dict[str, Point] = {}
         self.plan = self._make_plan(build)
         self._plan_line: Line | None = None
+        # scouting (deviation 186): the build's timings, "很久没看对面了", what a look saw
+        self.scout = self._make_scout(build)
+        self._scout_line: Line | None = None
+
+    def _make_scout(self, build: BuildOrder | None) -> Scout | None:
+        if self.race is None or not self.cfg.scout.enabled:
+            return None
+        names = all_unit_names()
+        scout = Scout(
+            build.scout if build is not None else (),
+            self.cfg.scout,
+            self.messages,
+            self.race.name,
+            self.label,
+            need_met,
+            lambda item: names.get(item, item),
+        )
+        scout.points = self.map_points
+        return scout
 
     def _make_plan(self, build: BuildOrder | None) -> GamePlan | None:
         if build is None or not build.plan or self.race is None:
@@ -248,6 +279,8 @@ class Coach:
         self.map_points = dict(points)
         if self.plan is not None:
             self.plan.points = self.map_points
+        if self.scout is not None:
+            self.scout.points = self.map_points
 
     def _tracker(self, build: BuildOrder | None) -> BuildTracker | None:
         if build is None:
@@ -280,6 +313,9 @@ class Coach:
         self.army_name = ""
         self.plan = self._make_plan(build)
         self._plan_line = None
+        if self.scout is not None:  # what was seen stays; the new build's timings
+            self.scout.steps = build.scout if build is not None else ()
+            self.scout.done = set()
         self._next_eval = float("-inf")  # look at it on the next step
 
     def set_army(self, name: str) -> bool:
@@ -331,6 +367,11 @@ class Coach:
             self.next_line = self._next_line(self.status, snap)
         if snap.time > self._make_until:
             self.make_line = None
+        if self.scout is not None:  # on screen even while the coach is quiet
+            seen = self.scout.step(snap)
+            self._scout_line = (seen[1], None) if seen is not None else None
+            if seen is not None and seen[0] in ("rush", "proxy") and self.plan is not None:
+                self.plan.rush_until = snap.time + self.cfg.scout.rush_hold_s
         if self.plan is not None:  # on screen even while the coach is quiet
             research = {
                 n: t for n, t in self.facts.times.items() if n in self.facts.research
@@ -357,6 +398,7 @@ class Coach:
             "build_next": self._build_next,
             "build_afford": self._build_afford,
             "plan": self._take_plan_line,
+            "scout": self._take_scout_line,
         }
         out = []
         while self._capped_times and snap.time - self._capped_times[0] >= 60.0:
@@ -396,6 +438,11 @@ class Coach:
     def _take_plan_line(self, snap: Snapshot) -> Line | None:
         """The plan's line of this evaluation, once (it keeps its own cooldowns)."""
         line, self._plan_line = self._plan_line, None
+        return line
+
+    def _take_scout_line(self, snap: Snapshot) -> Line | None:
+        """The scout's line of this evaluation, once (it keeps its own cooldowns)."""
+        line, self._scout_line = self._scout_line, None
         return line
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:

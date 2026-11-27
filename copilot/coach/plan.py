@@ -216,6 +216,21 @@ def _squad(raw: Any, at: str) -> Squad:
     return Squad(name, tuple(units), rest, target, group, str(raw.get("say", "")).strip())
 
 
+def need_met(need: Need, snap: Snapshot) -> bool:
+    """A `when` condition (the plan's phases, the build's scouting timings): a unit or
+    building counts once finished."""
+    if need.kind == "time":
+        return snap.time >= need.value
+    if need.kind == "supply":
+        return snap.supply_used >= need.value
+    if need.kind == "army_supply":
+        return snap.supply_army >= need.value
+    if need.kind == "upgrade":
+        return need.item in snap.upgrades
+    done = sum(1 for u in snap.own.values() if u.type_name == need.item and u.build_progress >= 1)
+    return done >= need.value
+
+
 def plan_items(phases: tuple[Phase, ...]) -> tuple[set[str], set[str]]:
     """The units and upgrades the plan's conditions and squads name (for the game data)."""
     units = {n.item for p in phases for n in p.when if n.kind == "unit"}
@@ -231,7 +246,7 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
     """TARGETS from the map at the start: the expansions nearest each main are its natural
     and third (straight distance); the enemy main is the nearest enemy start (2v2: the allies'
     starts left out, copilot/teams.py); its mineral line the middle of the fields near it."""
-    from copilot.teams import ALLY, nearest_enemy_start
+    from copilot.teams import ALLY, enemy_starts, nearest_enemy_start
     from copilot.teams import TOWNHALLS as HALLS
 
     def pt(p: Any) -> Point:
@@ -248,6 +263,8 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
         for p in getattr(bot, "expansion_locations_list", [])
         if all(distance(pt(p), s) > 6.0 for s in starts)
     ]
+    for i, p in enumerate(enemy_starts(bot), 1):  # the scout's proxies (2v2: both)
+        out[f"enemy_start_{i}"] = pt(p)
     enemy = nearest_enemy_start(bot, bot.start_location)
     for side, main in (("our", ours), ("enemy", pt(enemy) if enemy is not None else None)):
         if main is None:
@@ -320,6 +337,9 @@ class GamePlan:
         self.screen: str | None = None
         self.markers: tuple[Marker, ...] = ()
         self.said: list[tuple[float, str, str]] = []  # (game time, kind, words)
+        # the scout read a rush or a proxy (copilot/coach/scout.py): no harass or attack begins
+        # before this game time unless our army is ahead (early_above)
+        self.rush_until = float("-inf")
 
     @property
     def phase(self) -> Phase:
@@ -331,19 +351,8 @@ class GamePlan:
 
     # ------------------------------------------------------------ what holds
 
-    def _count(self, item: str, snap: Snapshot) -> int:
-        return sum(1 for u in snap.own.values() if u.type_name == item and u.build_progress >= 1.0)
-
     def met(self, need: Need, snap: Snapshot) -> bool:
-        if need.kind == "time":
-            return snap.time >= need.value
-        if need.kind == "supply":
-            return snap.supply_used >= need.value
-        if need.kind == "army_supply":
-            return snap.supply_army >= need.value
-        if need.kind == "upgrade":
-            return need.item in snap.upgrades
-        return self._count(need.item, snap) >= need.value
+        return need_met(need, snap)
 
     def eta(self, phase: Phase, snap: Snapshot, research: Mapping[str, float]) -> float | None:
         """Seconds until the phase can begin, when every unmet condition can be timed: a time,
@@ -447,6 +456,8 @@ class GamePlan:
         nxt = self.phases[self.at + 1]
         if not all(self.met(n, snap) for n in nxt.when):
             return None
+        if self._rushed(nxt, snap):
+            return None  # the scout said "先守"
         if nxt.posture == "attack" and self.theirs > 0:
             line = self._hold()
             if line is not None or self.held:
@@ -456,6 +467,12 @@ class GamePlan:
         self.started_at = snap.time
         self.peak = self.ours
         return ("phase", self.phase_words(nxt))
+
+    def _rushed(self, phase: Phase, snap: Snapshot) -> bool:
+        """A harass or an attack waits while the scout's rush read holds, unless ours are
+        clearly ahead of an army we saw (none seen: not ahead)."""
+        ahead = self.theirs > 0 and self.ratio >= self.cfg.early_above
+        return phase.posture != "defend" and snap.time < self.rush_until and not ahead
 
     def _hold(self) -> tuple[str, str] | None:
         """The next phase is an attack and our army is short: held (said once), until ours
@@ -529,7 +546,7 @@ class GamePlan:
         if self.at + 1 >= len(self.phases) or self.held:
             return None
         nxt = self.phases[self.at + 1]
-        if nxt.index in self._counted or nxt.posture == "defend":
+        if nxt.index in self._counted or nxt.posture == "defend" or self._rushed(nxt, snap):
             return None  # "再30秒防守" tells nothing (simtest 2026-11-26): harass and attack only
         eta = self.eta(nxt, snap, research)
         if eta is None or eta <= 0 or eta > self.cfg.countdown_s:
