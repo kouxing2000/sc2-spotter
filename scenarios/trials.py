@@ -3,8 +3,8 @@ docs/code-audit.md, the first batch, 2026-11-26: Steven, "做一次源代码的 
 比较好的代码结构 做对应的重构"). One rig and one wrapper for every on/off comparison, where each
 race had its own loop and its own wrapper (protoss_casts' CastRig and run_spec, zerg_fight's
 FightScenario and run_fight, the Terran rig's plan and run_scenario, and the loops of storm,
-lowhp, kite, banelings and join). The Terran scenarios run on it first; the others move in the
-second batch.
+lowhp, kite, banelings and join). The Terran scenarios ran on it first (batch 1); the shared
+micro scenarios storm, lowhp, blink, kite and join moved in batch 2.
 
 It is CastRig's shape: a spec says what a trial does (setup, act, measure, verdict) and the plan
 (`alternating`: on, off, on, off...); the rig runs the trials one after another at the same spot,
@@ -14,11 +14,16 @@ first trial (`begin`), a settle that waits for the units (`ready`), a run that e
 
 A trial, as the rig runs it:
 
-  gap     after `begin` said True, and after each trial: `cleanup_s`, then the next trial is set
-          up in that step; none left: the spec's `finish`, then the game is left (the next step)
+  gap     after `begin` said True, and after each trial. `gap_style` "same" (the Terran
+          scenarios'): `cleanup_s`, then the next trial is set up in that step; none left: the
+          spec's `finish`, then the game is left, the step after the last cleanup. "next"
+          (CastRig's and the shared micro scenarios' own loops): the first trial is set up in
+          begin's step; after a trial, the next one the step after `cleanup_s` has passed, and
+          with none left the spec's `finish` and the end in the step it passed in
   setup   the behavior's switch for the trial (`switch_at` "setup": now, so the settle has it
-          too; "run": off now and the trial's at the run, so the setup is the same both ways),
-          the units so far noted (`known`, `enemy_known`), the spec's `setup` (spawn, orders)
+          too; "run": off now and the trial's at the run, so the setup is the same both ways;
+          "never": the rig leaves it alone, join's auto_join), the units so far noted (`known`,
+          `enemy_known`), the spec's `setup` (spawn, orders)
   settle  every step `act(t=-1)`, then, once `settle_s` passed and `ready()`, the spec's
           `start()` and the run. With settle_s 0, ready() is asked in the setup step too: a
           trial with nothing to wait for runs from its setup's step (its times count from there)
@@ -34,8 +39,9 @@ A step does one phase's work; the next phase starts the next step, but for the g
 setup in the same step) and a settle of 0 (above). `observe()` runs first in every step.
 
 Only what is tested is on, one way for every scenario (`quiet`, at the rig's start): every macro
-assist's mode off but the behavior and the spec's `keep`, the coach off, auto_group off, the
-spec's `micro_off` switched off. The behavior's own switch is the rig's, trial by trial. In the
+assist's mode off but the behavior and the spec's `keep`, the coach off, auto_group off (unless
+the spec's `group_off` is False: the shared micro scenarios always ran with it on), the spec's
+`micro_off` switched off. The behavior's own switch is the rig's, trial by trial. In the
 arena (the spec's `arena`, scenarios/arena.py) the rig starts once the field is clear; the arena
 already switched the macro assists and the coach off at the game's start. auto_group's feature
 layer is part of the game's setup (`feature_layer`: the synthetic human's F2 needs it).
@@ -104,15 +110,24 @@ def alternating(trials: int, compare: bool, kind: str = "", most: int | None = N
     return [(on, kind) for on in plan(n, compare, n)]
 
 
-def versus(race: str) -> dict[str, Any]:
-    """The game of every trial scenario: `race` against a VeryEasy Zerg (its units are the
-    rig's, under debug_control_enemy)."""
-    return {"game": {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}}
+def versus(race: str | None) -> dict[str, Any]:
+    """The game of every trial scenario: `race` (None: the configured one) against a VeryEasy
+    Zerg (its units are the rig's, under debug_control_enemy)."""
+    game: dict[str, Any] = {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
+    if race is not None:
+        game["race"] = race
+    return {"game": game}
 
 
-def quiet(bot: CopilotBot, keep: Iterable[str] = (), micro_off: Iterable[str] = ()) -> None:
-    """Only what is tested is on: every macro mode off but `keep`, the coach and auto_group off,
-    `micro_off` switched off (the arena's way, which does the first two at its start)."""
+def quiet(
+    bot: CopilotBot,
+    keep: Iterable[str] = (),
+    micro_off: Iterable[str] = (),
+    group_off: bool = True,
+) -> None:
+    """Only what is tested is on: every macro mode off but `keep`, the coach off, auto_group off
+    (`group_off`), `micro_off` switched off (the arena's way, which does the first two at its
+    start)."""
     kept = set(keep)
     switches = bot.copilot.switches
     for behavior_id, _ in switches.modes():
@@ -122,7 +137,8 @@ def quiet(bot: CopilotBot, keep: Iterable[str] = (), micro_off: Iterable[str] = 
         if behavior_id in bot.copilot.behaviors:
             bot.copilot.queue_switch(behavior_id, False)
     bot.copilot.coach.enabled = False
-    bot.copilot.auto_group.enabled = False  # its feature layer, if on, is the human's F2
+    if group_off:
+        bot.copilot.auto_group.enabled = False  # its feature layer, if on, is the human's F2
 
 
 class Spec:
@@ -131,15 +147,18 @@ class Spec:
 
     name: str = ""
     behavior: str = ""
-    race: str = "protoss"
+    race: str | None = "protoss"  # None: the configured one
     plan: Plan
     trial_type: ClassVar[type[Trial]] = Trial
     settle_s: float = SETTLE_S
     cleanup_s: float = CLEANUP_S
     duration_s: float | None = None  # the run's length; None: until done()
-    switch_at: Literal["setup", "run"] = "run"
+    switch_at: Literal["setup", "run", "never"] = "run"
+    gap_style: Literal["same", "next"] = "same"
     keep: tuple[str, ...] = ()  # macro modes left on beside the behavior
     micro_off: tuple[str, ...] = ()
+    group_off: bool = True  # quiet() turns auto_group off
+    seed: int | None = 1  # the game's random seed (None: SC2's own)
     micro_only: bool = False  # the copilot runs only its micro (bot.py)
     arena: ArenaSetup | None = ArenaSetup()  # None: the usual start (bases, workers)
     feature_layer: bool | None = None  # auto_group's feature layer (None: as configured)
@@ -212,13 +231,15 @@ class TrialRig:
         self.micro_only = spec.micro_only  # read by bot.py (through the arena)
         self._baseline = 0
         self._abort = False
+        self._gap_passed = False  # gap_style "next": cleanup_s passed, the setup is next step
 
     async def on_start(self, bot: CopilotBot) -> None:
         spec = self.spec
         self.human = SyntheticHuman(bot)
         await bot.client.debug_control_enemy()
         self.center = find_pathable(bot, bot.game_info.map_center)
-        quiet(bot, keep=(spec.behavior, *spec.keep), micro_off=spec.micro_off)
+        keep = (spec.behavior, *spec.keep)
+        quiet(bot, keep=keep, micro_off=spec.micro_off, group_off=spec.group_off)
         await spec.on_start(self, bot)
         bot.telemetry.emit("scenario_start", scenario=spec.name, trials=len(spec.plan))
 
@@ -230,12 +251,11 @@ class TrialRig:
         if self.phase == "begin":
             if await spec.begin(self, bot):
                 self.phase, self.since = "gap", t
+                if spec.gap_style == "next":  # the first trial in begin's step
+                    await self._gap(bot, t)
             return
         if self.phase == "gap":
-            if len(self.trials) == len(spec.plan):
-                await self._finish(bot)
-            elif t - self.since >= spec.cleanup_s:
-                await self._setup(bot, t)
+            await self._gap(bot, t)
             return
         trial = self.trials[-1]
         if self.phase == "settle":
@@ -256,12 +276,31 @@ class TrialRig:
 
     # ------------------------------------------------------------ the phases
 
+    async def _gap(self, bot: CopilotBot, t: float) -> None:
+        spec = self.spec
+        left = len(self.trials) < len(spec.plan)
+        passed = t - self.since >= spec.cleanup_s
+        if spec.gap_style == "same":
+            if not left:
+                await self._finish(bot)
+            elif passed:
+                await self._setup(bot, t)
+            return
+        if not left and (passed or not self.trials):  # "next"; an empty plan ends at once
+            await self._finish(bot)
+        elif not self.trials or self._gap_passed:
+            await self._setup(bot, t)
+        elif passed:
+            self._gap_passed = True
+
     async def _setup(self, bot: CopilotBot, t: float) -> None:
         spec = self.spec
+        self._gap_passed = False
         on, kind = spec.plan[len(self.trials)]
         trial = spec.trial_type(index=len(self.trials), on=on, kind=kind, start=round(t, 2))
         self.trials.append(trial)
-        self.switch(bot, on if spec.switch_at == "setup" else False)
+        if spec.switch_at != "never":
+            self.switch(bot, on if spec.switch_at == "setup" else False)
         self.known = {u.tag for u in bot.all_own_units}
         self.enemy_known = {u.tag for u in bot.all_enemy_units}
         self._baseline = acquires(bot, spec.behavior)
@@ -308,7 +347,8 @@ class TrialRig:
     async def _finish(self, bot: CopilotBot) -> None:
         await self.spec.finish(self, bot)
         self.finished = True
-        self.switch(bot, True)
+        if self.spec.switch_at != "never":
+            self.switch(bot, True)
         await bot.client.leave()
 
     # ------------------------------------------------------------ for the specs
@@ -342,14 +382,25 @@ class TrialRig:
         rows = [t.measures[key] for t in self.of(on, kind) if key in t.measures]
         return round(mean(rows), 2) if rows else None
 
-    def row(self, what: str, key: str, better: str, kind: str | None = None) -> dict[str, Any]:
-        """A value row of a measure: what, on, off, better ("higher" or "lower")."""
-        return {
+    def row(
+        self,
+        what: str,
+        key: str,
+        better: str,
+        kind: str | None = None,
+        scenario: str | None = None,
+    ) -> dict[str, Any]:
+        """A value row of a measure: what, on, off, better ("higher" or "lower"); `scenario`:
+        the report's label for it (a matchup; None: the scenario's name)."""
+        row = {
             "what": what,
             "on": self.side(key, True, kind),
             "off": self.side(key, False, kind),
             "better": better,
         }
+        if scenario is not None:
+            row["scenario"] = scenario
+        return row
 
     def compare(self) -> dict[str, Any]:
         done = [t for t in self.trials if t.measures]
@@ -416,8 +467,9 @@ def run_scenario(
     keep: Iterable[str] = (),
     after: Callable[[GameOutcome], None] | None = None,
     run_prefix: str | None = None,
+    seed: int | None = 1,
 ) -> int:
-    """One game without realtime (seed 1), `rig` its scenario; scenario.json with the fixed
+    """One game without realtime (`seed`), `rig` its scenario; scenario.json with the fixed
     fields (verdict, game_error, wall_s, details, value_rows), the report printed, the exit
     code. `arena`: played in the arena (scenarios/arena.py), the macro assists off but `keep`;
     None: the usual start. `after`: called with the game's outcome before the report (a count
@@ -432,7 +484,7 @@ def run_scenario(
         run_prefix=run_prefix or f"scenario-{name}",
         scenario=hooks,
         game_time_limit=game_limit_s,
-        random_seed=1,
+        random_seed=seed,
     )
     if after is not None:
         after(outcome)
@@ -458,9 +510,10 @@ def run_trials(
     spec: Spec,
     overrides: dict[str, Any] | None = None,
     game_limit_s: int | None = None,
+    run_prefix: str | None = None,
 ) -> int:
     """A spec's trials in one game: its race against a VeryEasy Zerg, in the arena unless the
-    spec says otherwise, auto_group's feature layer as the spec says."""
+    spec says otherwise, auto_group's feature layer as the spec says, its seed."""
     changes: dict[str, Any] = versus(spec.race)
     if spec.feature_layer is not None:
         changes["auto_group"] = {"enabled": spec.feature_layer}
@@ -468,4 +521,14 @@ def run_trials(
     limit = game_limit_s if game_limit_s is not None else spec.game_limit_s()
     rig = TrialRig(spec)
     keep = (spec.behavior, *spec.keep)
-    return run_scenario(cfg, spec.name, rig, limit, changes, arena=spec.arena, keep=keep)
+    return run_scenario(
+        cfg,
+        spec.name,
+        rig,
+        limit,
+        changes,
+        arena=spec.arena,
+        keep=keep,
+        run_prefix=run_prefix,
+        seed=spec.seed,
+    )

@@ -4,47 +4,55 @@ nothing must not pass."""
 from __future__ import annotations
 
 from scenarios import banelings, logcheck, simtest
-from scenarios.kite import KiteScenario
-from scenarios.kite import Trial as KiteTrial
-from scenarios.kite_amove import KiteAmoveScenario
-from scenarios.storm import MARINES, MIN_SURVIVORS, StormScenario
-from scenarios.storm import Trial as StormTrial
+from scenarios.kite import KiteSpec, KiteTrial
+from scenarios.kite_amove import KiteAmoveSpec
+from scenarios.storm import MARINES, MIN_SURVIVORS, StormSpec, StormTrial
 from scenarios.suite import EXIT_NOT_JUDGED
+from scenarios.trials import Trial, TrialRig
+
+
+def verdict_of(spec: object, trials: list[Trial]) -> str:
+    """A finished game of `spec` (scenarios/trials.py) with these trials: its verdict."""
+    rig = TrialRig(spec)  # type: ignore[arg-type]
+    rig.trials = list(trials)
+    rig.finished = True
+    return str(rig.report(None)["verdict"])
 
 
 def storm(trials: list[StormTrial]) -> str:
-    s = StormScenario("storm", len(trials))
-    s.trials = trials
-    return str(s.results()["verdict"])
+    return verdict_of(StormSpec("storm", len(trials)), list(trials))
 
 
 def dodged(i: int, survivors: int = MARINES) -> StormTrial:
-    return StormTrial(i, "storm", effect_loop=40, dodge_loop=40, frames=0.0, survivors=survivors)
+    return StormTrial(
+        index=i, on=True, effect_loop=40, dodge_loop=40, frames=0.0, survivors=survivors
+    )
 
 
 def test_storm_fails_a_trial_without_the_effect() -> None:
     assert storm([dodged(0), dodged(1)]) == "PASS"
-    missing = StormTrial(1, "storm", survivors=MARINES, no_effect=True)
-    assert storm([dodged(0), missing]).startswith("FAIL (no storm in trials [2]")
+    missing = StormTrial(index=1, on=True, survivors=MARINES, no_effect=True)
+    assert storm([dodged(0), missing]).startswith("FAIL: no storm in trials [2]")
 
 
 def test_storm_fails_when_the_dodge_saves_too_few() -> None:
     # held marines with effect_dodge off: 0.33 of 8 lived; with it on 7.33 (2026-11-25)
     assert MIN_SURVIVORS > 1 and MIN_SURVIVORS < 7
-    assert storm([dodged(0, 1), dodged(1, 0)]).startswith("FAIL (mean survivors 0.5")
+    assert storm([dodged(0, 1), dodged(1, 0)]).startswith("FAIL: mean survivors 0.5")
     assert storm([dodged(0, 7), dodged(1, 8)]) == "PASS"
 
 
 def test_storm_still_fails_a_late_dodge() -> None:
-    late = StormTrial(0, "storm", effect_loop=40, dodge_loop=None, survivors=MARINES)
-    assert storm([late]).startswith("FAIL (no dodge within")
+    late = StormTrial(index=0, on=True, effect_loop=40, dodge_loop=None, survivors=MARINES)
+    assert storm([late]).startswith("FAIL: no dodge within")
 
 
 def kite(plan: list[tuple[str, bool]], leases: list[int]) -> str:
-    s = KiteScenario(plan)
-    for i, ((name, on), n) in enumerate(zip(plan, leases, strict=True)):
-        s.trials.append(KiteTrial(i, name, on, own_lost=1, enemy_lost=3, leases=n))
-    return str(s.results()["verdict"])
+    trials: list[Trial] = [
+        KiteTrial(index=i, on=on, kind=name, own_lost=1, enemy_lost=3, leases=n)
+        for i, ((name, on), n) in enumerate(zip(plan, leases, strict=True))
+    ]
+    return verdict_of(KiteSpec([(on, name) for name, on in plan]), trials)
 
 
 def test_kite_compare_needs_kite_leases_where_it_kites() -> None:
@@ -57,10 +65,10 @@ def test_kite_compare_needs_kite_leases_where_it_kites() -> None:
 
 
 def test_kite_amove_without_a_cliff_fails() -> None:
-    s = KiteAmoveScenario([])
-    assert s.results()["verdict"] == "PASS"
+    s = KiteAmoveSpec([])
+    assert verdict_of(s, []) == "PASS"
     s.no_cliff = True
-    assert "no cliff" in s.results()["verdict"]
+    assert "no cliff" in verdict_of(s, [])
 
 
 def test_logcheck_judges_false_not_none() -> None:

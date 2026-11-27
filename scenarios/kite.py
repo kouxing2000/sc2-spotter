@@ -19,20 +19,23 @@ lost clearly more units than off (MAX_WORSE); otherwise PASS, with "helped" per 
 Several matchups x trials fit the 3-minute limit for one test (limits.max_wall_s).
 
 In the arena (scenarios/arena.py): no bases, no macro, only the copilot's micro.
+
+A spec of scenarios/trials.py's rig (the code audit's second batch, 2026-11-27), each step as
+its own loop ran it (gap_style "next", auto_group on, no fixed seed); a trial's kind is its
+matchup. Value rows, per matchup: units lost, damage taken, on and off.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
-from scenarios.arena import arena
-from scenarios.common import find_pathable, player, spawn_spot
+from copilot.config import Config
+from scenarios.common import acquires, player, spawn_spot
+from scenarios.trials import Plan, Spec, Trial, TrialRig, run_trials
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -55,55 +58,80 @@ CLEANUP_S = 1.5
 RETARGET_LOOPS = 8
 STRAY_RADIUS = 25.0  # the computer's units this close to the arena are removed before a trial
 MAX_WORSE = 1.0  # units: kite on losing more than this many more, on average, is worse
+NUMBERS = ("own_lost", "enemy_lost", "damage_dealt", "damage_taken", "fight_s")
 
 
 @dataclass
-class Trial:
-    index: int
-    matchup: str
-    kite_on: bool
+class KiteTrial(Trial):
     ours: list[int] = field(default_factory=list)
     theirs: list[int] = field(default_factory=list)
     own_lost: int | None = None
     enemy_lost: int | None = None
     damage_dealt: float = 0.0
     damage_taken: float = 0.0
-    leases: int = 0
+    leases: int = 0  # kite's leases from the enemy's spawn
     timed_out: bool = False
     fight_s: float = 0.0
+
+    @property
+    def matchup(self) -> str:
+        return self.kind
+
+    @property
+    def kite_on(self) -> bool:
+        return self.on
 
 
 def hit_points(u: Unit) -> float:
     return float(u.health + u.shield)
 
 
-class KiteScenario:
-    def __init__(self, plan: list[tuple[str, bool]]) -> None:
+def kite_plan(names: list[str], trials: int, compare: bool) -> Plan:
+    """Per matchup, `trials` of on (and off with --compare), one after the other."""
+    sides = (True, False) if compare else (True,)
+    return [(on, name) for name in names for _ in range(trials) for on in sides]
+
+
+class KiteSpec(Spec):
+    """The kite trials (the module docstring) as a spec of scenarios/trials.py: a trial's kind is
+    its matchup; the setup spawns ours, the settle waits SETTLE_S, the run is the fight."""
+
+    name = "kite"
+    behavior = BEHAVIOR
+    race = None  # the configured one
+    trial_type = KiteTrial
+    settle_s = 0.0  # ready(): SETTLE_S and ours there
+    cleanup_s = CLEANUP_S
+    switch_at = "setup"
+    gap_style = "next"
+    group_off = False
+    seed = None
+
+    def __init__(self, plan: Plan) -> None:
         self.plan = plan
-        self.trials: list[Trial] = []
-        self.phase = "setup"
-        self.since = 0.0
         self.resolving_since: float | None = None
-        self.center = Point2((0, 0))
         self.enemy_spot = Point2((0, 0))
-        self.finished = False
         self.known: set[int] = set()
         self.start_hp: dict[int, float] = {}
         self.last_hp: dict[int, float] = {}
         self._leases_before = 0
         self._last_retarget = -RETARGET_LOOPS
+        self.over = False
+        self.timed_out = False
 
-    async def on_start(self, bot: CopilotBot) -> None:
-        await bot.client.debug_control_enemy()
-        self.center = find_pathable(bot, bot.game_info.map_center)
-        self.enemy_spot = spawn_spot(bot, self.center, GAP)
-        bot.telemetry.emit("scenario_start", scenario="kite", plan=self.plan)
+    def game_limit_s(self) -> int:
+        per_trial = SETTLE_S + TIMEOUT_S + RESOLVE_S + CLEANUP_S + 2
+        return int(30 + per_trial * len(self.plan))
 
-    def _mine(self, bot: CopilotBot, trial: Trial) -> list[Unit]:
+    async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
+        assert rig.center is not None
+        self.enemy_spot = spawn_spot(bot, rig.center, GAP)
+
+    def _mine(self, bot: CopilotBot, trial: KiteTrial) -> list[Unit]:
         tags = set(trial.ours)
         return [u for u in bot.units if u.tag in tags]
 
-    def _theirs(self, bot: CopilotBot, trial: Trial) -> list[Unit]:
+    def _theirs(self, bot: CopilotBot, trial: KiteTrial) -> list[Unit]:
         tags = set(trial.theirs)
         return [u for u in bot.enemy_units if u.tag in tags]
 
@@ -112,85 +140,78 @@ class KiteScenario:
             self.start_hp.setdefault(u.tag, float(u.health_max + u.shield_max))
             self.last_hp[u.tag] = hit_points(u)
 
-    async def on_step(self, bot: CopilotBot) -> None:
-        if self.finished:
-            return
-        t = bot.time
-        if self.phase == "setup":
-            await self._clear_strays(bot)
-            matchup, on = self.plan[len(self.trials)]
-            trial = Trial(len(self.trials), matchup, on)
-            self.trials.append(trial)
-            bot.copilot.queue_switch(BEHAVIOR, on)
-            ours, n, _, _ = MATCHUPS[matchup]
-            self.known = {u.tag for u in bot.all_units}
-            await bot.client.debug_create_unit([(ours, n, self.center, player(bot.player_id))])
-            print(
-                f"[kite] trial {trial.index + 1}/{len(self.plan)}: {matchup}, kite "
-                f"{'ON' if on else 'off'}",
-                flush=True,
-            )
-            self.phase, self.since = "settle", t
-            return
-        trial = self.trials[-1]
-        ours_type, _, theirs_type, m = MATCHUPS[trial.matchup]
-        if self.phase == "settle":
-            await self._clear_strays(bot)
-            if not trial.ours:
-                trial.ours = sorted(u.tag for u in bot.units(ours_type) if u.tag not in self.known)
-            if t - self.since >= SETTLE_S and trial.ours:
-                self.known = {u.tag for u in bot.all_units}
-                enemy = player(3 - bot.player_id)
-                await bot.client.debug_create_unit([(theirs_type, m, self.enemy_spot, enemy)])
-                self._leases_before = bot.copilot.stats.acquires[BEHAVIOR]
-                self.resolving_since = None
-                self.phase, self.since = "fight", t
-            return
-        if self.phase == "fight":
-            if not trial.theirs:
-                trial.theirs = sorted(
-                    u.tag for u in bot.enemy_units(theirs_type) if u.tag not in self.known
-                )
-            if trial.theirs:  # (not before the trial's own have appeared: they would go too)
-                await self._clear_strays(bot, keep=frozenset(trial.theirs))
-            mine, theirs = self._mine(bot, trial), self._theirs(bot, trial)
-            self._track_hp(mine + theirs)
-            loop = bot.state.game_loop
-            if theirs and mine and loop - self._last_retarget >= RETARGET_LOOPS:
-                target = Point2.center([u.position for u in mine])
-                for e in theirs:
-                    e.attack(target)  # the opponent's units, under debug_control_enemy
-                self._last_retarget = loop
-            over = bool(trial.theirs) and (not theirs or not mine)
-            if over and self.resolving_since is None:
-                self.resolving_since = t
-            timed_out = t - self.since > TIMEOUT_S
-            resolved = self.resolving_since is not None and t - self.resolving_since >= RESOLVE_S
-            if timed_out or resolved:
-                await self._finish(bot, trial, timed_out)
-            return
-        if self.phase == "cleanup" and t - self.since >= CLEANUP_S:
-            if len(self.trials) < len(self.plan):
-                self.phase = "setup"
-            else:
-                self.finished = True
-                bot.copilot.queue_switch(BEHAVIOR, True)
-                await bot.client.leave()
-
-    async def _clear_strays(self, bot: CopilotBot, keep: frozenset[int] = frozenset()) -> None:
+    async def _clear_strays(
+        self, rig: TrialRig, bot: CopilotBot, keep: frozenset[int] = frozenset()
+    ) -> None:
         """The computer's own units near the arena (a VeryEasy Zerg's zerglings wandered in:
         kite then rightly kited them in a stalkers_stalkers trial, 2026-11-24). Before each
         trial, and during it too, all but the trial's own enemies (`keep`): its roaches came in
         at 7.5 minutes, in the middle of a stalkers_stalkers trial (2026-11-24, later)."""
+        assert rig.center is not None
+        center = rig.center
         strays = {
             u.tag
             for u in bot.enemy_units
-            if u.tag not in keep and u.distance_to(self.center) < STRAY_RADIUS
+            if u.tag not in keep and u.distance_to(center) < STRAY_RADIUS
         }
         if strays:
             await bot.client.debug_kill_unit(strays)
 
-    async def _finish(self, bot: CopilotBot, trial: Trial, timed_out: bool) -> None:
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert rig.center is not None
+        await self._clear_strays(rig, bot)
+        ours, n, _, _ = MATCHUPS[trial.kind]
+        self.known = {u.tag for u in bot.all_units}
+        self.over = self.timed_out = False
+        await bot.client.debug_create_unit([(ours, n, rig.center, player(bot.player_id))])
+
+    def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        assert isinstance(trial, KiteTrial)
+        return t - rig.since >= SETTLE_S and bool(trial.ours)
+
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        _, _, theirs_type, m = MATCHUPS[trial.kind]
+        self.known = {u.tag for u in bot.all_units}
+        enemy = player(3 - bot.player_id)
+        await bot.client.debug_create_unit([(theirs_type, m, self.enemy_spot, enemy)])
+        self._leases_before = acquires(bot, BEHAVIOR)
+        self.resolving_since = None
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+        assert isinstance(trial, KiteTrial)
+        ours_type, _, theirs_type, _ = MATCHUPS[trial.kind]
+        if t < 0:  # the settle
+            await self._clear_strays(rig, bot)
+            if not trial.ours:
+                trial.ours = sorted(u.tag for u in bot.units(ours_type) if u.tag not in self.known)
+            return
+        now = bot.time
+        if not trial.theirs:
+            trial.theirs = sorted(
+                u.tag for u in bot.enemy_units(theirs_type) if u.tag not in self.known
+            )
+        if trial.theirs:  # (not before the trial's own have appeared: they would go too)
+            await self._clear_strays(rig, bot, keep=frozenset(trial.theirs))
+        mine, theirs = self._mine(bot, trial), self._theirs(bot, trial)
+        self._track_hp(mine + theirs)
+        loop = bot.state.game_loop
+        if theirs and mine and loop - self._last_retarget >= RETARGET_LOOPS:
+            target = Point2.center([u.position for u in mine])
+            for e in theirs:
+                e.attack(target)  # the opponent's units, under debug_control_enemy
+            self._last_retarget = loop
+        over = bool(trial.theirs) and (not theirs or not mine)
+        if over and self.resolving_since is None:
+            self.resolving_since = now
+        self.timed_out = t > TIMEOUT_S
+        resolved = self.resolving_since is not None and now - self.resolving_since >= RESOLVE_S
+        self.over = self.timed_out or resolved
+
+    def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        return self.over
+
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+        assert isinstance(trial, KiteTrial)
         mine, theirs = self._mine(bot, trial), self._theirs(bot, trial)
         alive = {u.tag for u in mine + theirs}
         trial.own_lost = len(trial.ours) - len(mine)
@@ -204,37 +225,40 @@ class KiteScenario:
 
         trial.damage_dealt = round(lost(trial.theirs), 1)
         trial.damage_taken = round(lost(trial.ours), 1)
-        trial.leases = bot.copilot.stats.acquires[BEHAVIOR] - self._leases_before
-        trial.timed_out = timed_out
-        trial.fight_s = round(bot.time - self.since, 1)
-        bot.telemetry.emit("kite_trial", **asdict(trial))
+        trial.leases = acquires(bot, BEHAVIOR) - self._leases_before
+        trial.timed_out = self.timed_out
+        trial.fight_s = round(bot.time - rig.since, 1)
         print(
             f"[kite]   lost {trial.own_lost}/{len(trial.ours)}, killed "
             f"{trial.enemy_lost}/{len(trial.theirs)}, dealt {trial.damage_dealt:g}, taken "
             f"{trial.damage_taken:g}, kite leases {trial.leases}, {trial.fight_s:g} s"
-            + (", TIMED OUT" if timed_out else ""),
+            + (", TIMED OUT" if trial.timed_out else ""),
             flush=True,
         )
+        return {key: float(getattr(trial, key)) for key in NUMBERS}
+
+    async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        assert isinstance(trial, KiteTrial)
+        alive = {u.tag for u in self._mine(bot, trial) + self._theirs(bot, trial)}
         if alive:
             await bot.client.debug_kill_unit(alive)
-        self.phase, self.since = "cleanup", bot.time
 
-    def results(self) -> dict[str, Any]:
-        done = [t for t in self.trials if t.own_lost is not None]
+    # ------------------------------------------------------------ the verdict
+
+    def matchups(self, trials: list[Trial]) -> tuple[dict[str, dict[str, Any]], list[str]]:
+        """Per matchup the means on and off, and the problems (also without a game: tests)."""
+        done = [t for t in trials if isinstance(t, KiteTrial) and t.own_lost is not None]
         per: dict[str, dict[str, Any]] = {}
         problems = []
-        for name in dict.fromkeys(m for m, _ in self.plan):
-            rows = {
-                on: [t for t in done if t.matchup == name and t.kite_on == on]
-                for on in (True, False)
-            }
+        for name in dict.fromkeys(kind for _, kind in self.plan):
+            rows = {on: [t for t in done if t.kind == name and t.on == on] for on in (True, False)}
 
-            def avg(trials: list[Trial], key: str) -> float | None:
+            def avg(trials: list[KiteTrial], key: str) -> float | None:
                 values = [float(getattr(t, key)) for t in trials]
                 return round(sum(values) / len(values), 2) if values else None
 
             row: dict[str, Any] = {}
-            for key in ("own_lost", "enemy_lost", "damage_dealt", "damage_taken", "fight_s"):
+            for key in NUMBERS:
                 row[key] = {"on": avg(rows[True], key), "off": avg(rows[False], key)}
             row["kite_leases_on"] = sum(t.leases for t in rows[True])
             on_lost, off_lost = row["own_lost"]["on"], row["own_lost"]["off"]
@@ -257,12 +281,21 @@ class KiteScenario:
             problems.append(f"{len(done)} of {len(self.plan)} trials finished")
         if any(t.timed_out for t in done):
             problems.append("a trial timed out")
-        return {
-            "scenario": "kite",
-            "verdict": "PASS" if not problems else "FAIL: " + "; ".join(problems),
-            "matchups": per,
-            "trials": [asdict(t) for t in self.trials],
-        }
+        return per, problems
+
+    def verdict(self, rig: TrialRig) -> list[str]:
+        return self.matchups(rig.trials)[1]
+
+    def report(self, rig: TrialRig) -> dict[str, Any]:
+        return {"matchups": self.matchups(rig.trials)[0]}
+
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        rows = []
+        for name in dict.fromkeys(kind for _, kind in self.plan):
+            label = f"kite {name}"
+            rows.append(rig.row("units lost", "own_lost", "lower", name, label))
+            rows.append(rig.row("damage taken", "damage_taken", "lower", name, label))
+        return rows
 
 
 def run(
@@ -278,44 +311,9 @@ def run(
     if unknown:
         print(f"[kite] unknown matchup {unknown}; there are: {', '.join(MATCHUPS)}, all")
         return 2
-    plan = [
-        (name, on)
-        for name in names
-        for _ in range(trials)
-        for on in ((True, False) if compare else (True,))
-    ]
     off = {"mode": "off"}
-    cfg = with_overrides(
-        cfg,
-        {
-            "game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            # no SCVs walking in to "repair" the (mechanical) stalkers, nothing but the fight
-            "macro": {k: off for k in ("auto_repair", "auto_supply", "auto_worker", "idle_worker")},
-        },
-    )
-    scenario = KiteScenario(plan)
-    per_trial = SETTLE_S + TIMEOUT_S + RESOLVE_S + CLEANUP_S + 2
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix="scenario-kite",
-        scenario=arena(scenario),
-        game_time_limit=int(30 + per_trial * len(plan)),
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print("\n[kite] per matchup (kite on / off; means per trial)")
-    for name, row in results["matchups"].items():
-        cells = ", ".join(
-            f"{key} {row[key]['on']}/{row[key]['off']}"
-            for key in ("own_lost", "enemy_lost", "damage_dealt", "damage_taken", "fight_s")
-        )
-        print(
-            f"  {name:18} {cells}, kite leases {row['kite_leases_on']}, helped {row.get('helped')}"
-        )
-    print(f"[kite] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    # no SCVs walking in to "repair" the (mechanical) stalkers, nothing but the fight
+    overrides = {
+        "macro": {k: off for k in ("auto_repair", "auto_supply", "auto_worker", "idle_worker")}
+    }
+    return run_trials(cfg, KiteSpec(kite_plan(names, trials, compare)), overrides)

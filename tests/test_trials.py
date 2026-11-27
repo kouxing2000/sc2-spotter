@@ -206,6 +206,40 @@ def test_switch_at_setup_and_no_settle_run_from_the_setup_step() -> None:
     assert trial.mode_in_run == "auto" and trial.mode_in_settle == ""  # no settle step
 
 
+class OldLoop(Recorder):
+    """The shared micro scenarios' own loops: the first trial in begin's step, the next one the
+    step after cleanup_s passed, the end in the step it passed in; the switch never touched."""
+
+    gap_style = "next"
+
+
+def test_gap_style_next_as_the_old_loops_ran() -> None:
+    spec = OldLoop([(True, ""), (False, "")])
+    spec.switch_at = "never"
+    rig, bot = TrialRig(spec), fake_bot()
+    play(rig, bot)
+    setups = [c for c in spec.calls if c[0] == "setup"]
+    cleanups = [c for c in spec.calls if c[0] == "cleanup"]
+    assert setups[0] == ("setup", 0, 0.0)  # begin's step
+    # the run from 0.5 (settle 0.5) to 1.5 (1 s); the gap's 0.5 s passed at 2.0: setup at 2.25
+    assert cleanups[0] == ("cleanup", 0, 1.5) and setups[1] == ("setup", 1, 2.25)
+    # the last trial's gap passed: the end in that step
+    assert spec.finished_at == cleanups[1][2] + 0.5
+    # "never": the rig left auto_x's mode as it was in every trial and at the end
+    first, second = rig.trials
+    assert isinstance(first, MyTrial) and isinstance(second, MyTrial)
+    assert {first.mode_in_run, second.mode_in_run} == {"off"}
+    assert dict(bot.copilot.switches.modes())["auto_x"] == "off"
+
+
+def test_an_empty_plan_ends_at_once() -> None:
+    spec = OldLoop([])
+    rig, bot = TrialRig(spec), fake_bot()
+    phases = play(rig, bot)
+    assert rig.finished and bot.client.left and len(phases) == 1
+    assert "did not finish" not in rig.report(None)["verdict"]
+
+
 def test_an_early_end_and_a_trial_given_up() -> None:
     spec = Recorder([(True, "broken"), (True, "short"), (False, "")])
     rig, bot = TrialRig(spec), fake_bot()
