@@ -109,6 +109,37 @@ def test_a_cocoon_with_a_unit_worth_it() -> None:
     assert hit(off, 70, 20.0, 6) == []
 
 
+def test_a_burst_that_just_began_counts_at_its_own_rate() -> None:
+    """Full for 3 s, then 160 off a 400 depot in two steps (0.18 s): over the whole 1.5 s window
+    that read as 107 a second (2.25 s left: not cancelled; lean 2026-11-26 lost a ravager cocoon
+    so); over its last third (0.5 s) it is 330 a second, 0.7 s left: cancelled."""
+    game = game_with(depot())
+    assert hit(game, DEPOT, 0.0, 34) == []  # 3 s untouched
+    assert hit(game, DEPOT, 80.0, 2) == [(DEPOT, CANCEL_BUILDING)]
+
+
+def test_one_hit_on_a_unit_just_seen_is_no_burst() -> None:
+    """A cocoon seen for one step and hit once (11 off 100): each rate is over at least its
+    span (0.5 s: 22 a second, 4 s left), not over one step (123 a second, 0.7 s)."""
+    cocoon = unit(70, "RAVAGERCOCOON", (60.0, 50.0), health_max=100.0, health_percentage=1.0)
+    game = game_with(cocoon, race="zerg")
+    assert hit(game, 70, 0.0, 1) == []
+    assert hit(game, 70, 11.0, 1) == []
+
+
+def test_a_cocoon_is_cancelled_earlier_than_a_building() -> None:
+    """cocoon_death_s (3 s) for a cocoon: its unit comes out with what the cocoon has left.
+    About 2.5-3 s left all the way: the cocoon is cancelled, a building is not (death_s 1.5)."""
+    cocoon = unit(70, "RAVAGERCOCOON", (60.0, 50.0), health_max=100.0, health_percentage=1.0)
+    game = game_with(cocoon, race="zerg")
+    assert hit(game, 70, 2.5, 12) == [(70, 2331)]
+    building = game_with(depot())
+    assert hit(building, DEPOT, 10.0, 12) == []
+    late = {"macro": {"auto_cancel": {"cocoon_death_s": 1.5}}}
+    as_before = game_with(cocoon, race="zerg", changes=late)
+    assert hit(as_before, 70, 2.5, 12) == []
+
+
 def test_a_zerg_building_gives_its_drone_back() -> None:
     pool = unit(
         80, "SPAWNINGPOOL", (60.0, 50.0), is_structure=True, build_progress=0.3,

@@ -18,7 +18,9 @@ drone) and a cocoon (the unit inside), when that is worth `min_value` (minerals 
 
 When: from the target's hit points and shields over the last `window_s`, how long it has at
 that rate (a building under construction gains hit points as it builds: that is counted); it
-is cancelled when that is at most `death_s` and its work would not be done before (a building's
+is cancelled when that is at most `death_s` (a cocoon: `cocoon_death_s`, earlier: its unit comes
+out with what the cocoon has left, and the cancel takes a step or two) and its work would not be
+done before (a building's
 build time from the game data x what is left of it; a cocoon's morph time less how long it has
 been one). Not a target you commanded within `human_hold_s` (you may have cancelled or
 re-ordered it yourself), nor one you command now (the lease rules). One command each, a lease of
@@ -142,18 +144,24 @@ class AutoCancel(MacroBase):
         return found
 
     def time_to_death(self, u: UnitView, snap: Snapshot) -> float:
-        """Seconds left at the damage of the last window_s (math.inf: none); a building under
-        construction gains hit points as it builds, counted back in."""
+        """Seconds left at the damage of the last window_s, or of its last third when that is
+        more (math.inf: none). Damage that just began: the whole window still starts at full
+        health, so a burst read as slow, and a ravager cocoon under six roaches died before it
+        was cancelled (lean, 2026-11-26). Each rate is over at least its span, so one hit on a
+        unit just seen is not a burst. A building under construction gains hit points as it
+        builds, counted back in."""
         q = self._seen.get(u.tag)
         if not q or len(q) < 2:
             return math.inf
-        loop0, hp0, progress0 = q[0]
         loop1, hp1, progress1 = q[-1]
-        dt = (loop1 - loop0) / LOOPS_PER_S
-        if dt <= 0:
-            return math.inf
-        grown = max(0.0, progress1 - progress0) * u.health_max if u.is_structure else 0.0
-        rate = (hp0 + grown - hp1) / dt
+        rate = 0.0
+        for span in (self.window_loops, max(1, self.window_loops // 3)):
+            loop0, hp0, progress0 = next(s for s in q if loop1 - s[0] <= span)
+            if loop0 >= loop1:
+                continue
+            dt = max(loop1 - loop0, span) / LOOPS_PER_S
+            grown = max(0.0, progress1 - progress0) * u.health_max if u.is_structure else 0.0
+            rate = max(rate, (hp0 + grown - hp1) / dt)
         return hp1 / rate if rate > 1e-6 else math.inf
 
     def time_left(self, u: UnitView, snap: Snapshot) -> float:
@@ -187,7 +195,8 @@ class AutoCancel(MacroBase):
             if u.type_name in COCOONS and not c.cocoons:
                 continue
             death = self.time_to_death(u, snap)
-            if death > c.death_s or self.time_left(u, snap) <= death:
+            limit = c.cocoon_death_s if u.type_name in COCOONS else c.death_s
+            if death > limit or self.time_left(u, snap) <= death:
                 continue
             worth = self.value(u)
             if worth < c.min_value:
