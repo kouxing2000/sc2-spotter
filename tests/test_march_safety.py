@@ -147,9 +147,13 @@ def test_the_pipeline_wires_march_to_auto_deploy_when_it_is_there() -> None:
 
     from copilot.pipeline import Copilot
 
-    alone = Copilot(CFG, FakeSink())
-    march = alone.behaviors["march"]
-    assert isinstance(march, Marcher) and march.deploy_holds is None  # no auto_deploy yet
+    # auto_deploy is shared now (the Terran session, 2026-11-26)
+    shipped = Copilot(CFG, FakeSink())
+    march, real = shipped.behaviors["march"], shipped.behaviors["auto_deploy"]
+    assert isinstance(march, Marcher) and march.deploy_holds == real.holding  # type: ignore[attr-defined]
+    alone = Marcher(CFG.behaviors.march)
+    Copilot(CFG, FakeSink(), behaviors={"march": alone})
+    assert alone.deploy_holds is None  # without auto_deploy: nothing to leave to it
     deploy = SimpleNamespace(holding=lambda tag, loop: tag == 7)  # AutoDeploy.holding's shape
     m = Marcher(CFG.behaviors.march)
     Copilot(CFG, FakeSink(), behaviors={"march": m, "auto_deploy": deploy})  # type: ignore[dict-item]
