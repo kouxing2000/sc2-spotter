@@ -60,6 +60,9 @@ SUPPLY = frozenset({"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED", "PYLON"})
 CREEP = frozenset({"CREEPTUMOR", "CREEPTUMORBURROWED", "CREEPTUMORQUEEN"})
 ON_BASE = 6.0  # a town hall this close to a base's spot stands on it
 WORKER_WORDS = {"terran": "工程车", "protoss": "探机", "zerg": "工蜂"}
+# a timing that is a cast waits for its caster's energy (the race's lookers say how much): a
+# sentry comes out with 50, a hallucination costs 75 (sentryblink's line came ~30 s early)
+CASTERS = {"hallucination": "SENTRY", "scan": "ORBITALCOMMAND", "changeling": "OVERSEER"}
 
 
 @dataclass(frozen=True)
@@ -260,10 +263,26 @@ class Scout:
         for step in self.steps:
             if step.index in self.done or not all(self.met(n, snap) for n in step.when):
                 continue
+            if not self.caster_ready(step.who, snap):
+                continue
             self.done.add(step.index)
             self._looked = snap.time
             return ("timing", step.say or self.timing_words(step))
         return None
+
+    def caster_ready(self, who: str, snap: Snapshot) -> bool:
+        """A cast (hallucination, scan, changeling): a finished caster of ours with the energy
+        the race's lookers give it. Anything else: ready (its `when` says the unit)."""
+        caster = CASTERS.get(who)
+        if caster is None:
+            return True
+        need = next(
+            (x.energy for x in self.cfg.lookers.get(self.race, []) if x.unit == caster), 0.0
+        )
+        return any(
+            u.type_name == caster and u.build_progress >= 1.0 and u.energy >= need
+            for u in snap.own.values()
+        )
 
     def worker_word(self) -> str:
         return WORKER_WORDS.get(self.race, "农民")

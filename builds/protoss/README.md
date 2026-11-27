@@ -98,7 +98,7 @@ scout:
 ```
 
 - `who`: `worker`, `reaper`, `overlord`, `zergling`, `hallucination`, `scan`, `changeling`, `observer`, `adept` (its shade), `oracle`, `unit` (any army unit).
-- `when`: as the plan's (a time, a supply, a unit or building finished, an upgrade).
+- `when`: as the plan's (a time, a supply, a unit or building finished, an upgrade). A cast also waits for its caster's energy (the race's `coach.scout.lookers`): `hallucination` a sentry with 75, `scan` an orbital command with 50, `changeling` an overseer with 50. So `when: { SENTRY: 1 }` is said once the sentry can cast, not when it comes out with 50.
 - `look`: some of `gas` (how many), `natural`, `proxy` (buildings near us), `tech`, `army`, `third`.
 - `source`: where the timing comes from: the build's source by name, or `ours: ...` and why.
 - `say` (optional): the words instead of the composed ones; `label` (optional, ASCII).
