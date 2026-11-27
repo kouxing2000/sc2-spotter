@@ -54,6 +54,8 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from sc2.ids.ability_id import AbilityId
+
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages
@@ -68,6 +70,22 @@ from copilot.snapshot import Point, Snapshot, UnitView
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
+# build_afford, every race (deviation 179): Protoss buildings need power but these; a power
+# field to warp into; the warp-ins (ids checked in burnysc2 and the game's stableid: 1413-1419,
+# the adept's TRAINWARP_ADEPT) and the unit each makes
+POWER_FREE = frozenset({"NEXUS", "PYLON", "ASSIMILATOR", "ASSIMILATORRICH"})
+POWER_FIELDS = frozenset({"PYLON", "WARPPRISMPHASING"})
+WARP_IN = {
+    AbilityId[name].value: unit
+    for name, unit in (
+        ("WARPGATETRAIN_ZEALOT", "ZEALOT"),
+        ("WARPGATETRAIN_STALKER", "STALKER"),
+        ("WARPGATETRAIN_HIGHTEMPLAR", "HIGHTEMPLAR"),
+        ("WARPGATETRAIN_DARKTEMPLAR", "DARKTEMPLAR"),
+        ("WARPGATETRAIN_SENTRY", "SENTRY"),
+        ("TRAINWARP_ADEPT", "ADEPT"),
+    )
+}
 
 
 def expansion_type(race: RaceProfile) -> str | None:
@@ -174,6 +192,7 @@ class Coach:
         self._afford_said: set[int] = set()
         self._paid_at: dict[int, float] = {}
         self.money_free: tuple[int, int] | None = None
+        self._warped: dict[int, tuple[float, str]] = {}  # warp gate -> (when, the unit warped)
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
         self._about: dict[str, tuple[int, ...]] = {}  # rule -> the build steps its line is about
         # a build line as said (words and keys) -> its steps, the last LINE_STEPS_KEPT: for the
@@ -298,6 +317,7 @@ class Coach:
         """Every `interval_s` of game time: the reminders that fire now, highest priority first."""
         if self._first is None:
             self._first = snap
+        self._note_warps(snap)  # every step: a warp-in seen once
         if self.race is None or snap.time < self._next_eval:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
@@ -705,7 +725,44 @@ class Coach:
             return False
         if step.kind == "unit" and snap.supply_left < self.facts.supply.get(step.item, 0.0):
             return False
-        return self.waiting_for(step, snap) is None and self.missing_prereq(step, snap) is None
+        if self.waiting_for(step, snap) is not None or self.missing_prereq(step, snap) is not None:
+            return False
+        return self.can_make(step, snap)
+
+    def can_make(self, step: BuildStep, snap: Snapshot) -> bool:
+        """Who makes it can start it now, every race (Steven 2026-11-26: "钱够了再提醒 这个是
+        所有种族通用的"): a worker for a building (Zerg spends a drone), a larva for a larva
+        unit; a Protoss building but a nexus, pylon or assimilator needs a finished pylon
+        (power); a unit only warp gates can make (every gateway became one) needs a warp gate
+        off its cooldown (build_afford.warp_cooldown_s from its last warp-in) and a power field
+        (a finished pylon, a phasing warp prism)."""
+        n = needs(step.item, self.facts)
+        done = [u for u in snap.own.values() if u.build_progress >= 1.0]
+        kinds = {u.type_name for u in done}
+        if n.by and not kinds & set(n.by):
+            return False
+        if "PROBE" in n.by and step.item not in POWER_FREE and "PYLON" not in kinds:
+            return False
+        if "WARPGATE" in n.makers and "GATEWAY" not in kinds and "WARPGATE" in kinds:
+            ready = any(
+                self._warp_ready(u.tag, snap.time) for u in done if u.type_name == "WARPGATE"
+            )
+            return ready and bool(kinds & POWER_FIELDS)
+        return True
+
+    def _note_warps(self, snap: Snapshot) -> None:
+        for c in snap.commands:
+            unit = WARP_IN.get(c.ability_id)
+            if unit is not None:
+                for tag in c.unit_tags:
+                    self._warped[tag] = (snap.time, unit)
+
+    def _warp_ready(self, tag: int, now: float) -> bool:
+        last = self._warped.get(tag)
+        if last is None:
+            return True
+        at, unit = last
+        return now - at >= self.cfg.build_afford.warp_cooldown_s.get(unit, 0.0)
 
     def _build_afford(self, snap: Snapshot) -> Line | None:
         """A step said while you could not pay for it, once you can: "钱够了: 兵营" with its

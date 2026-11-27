@@ -1,0 +1,7 @@
+# scenario afford --race zerg: one step due at once that the starting 50 minerals cannot pay for.
+name: "afford test (zerg)"
+key: affordtestzerg
+race: zerg
+description: "scenario afford: an evolution chamber at 12 supply"
+steps:
+  - { supply: 12, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }

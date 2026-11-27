@@ -857,10 +857,28 @@ class BuildAffordConfig(CoachRuleConfig):
     时候, 我们能不能再次提醒用户?"; deviation 179): a step said by build_next (or build_ready)
     while you could not pay for it is said once more when you can: its minerals and gas left
     after what the copilot holds (Budget), its supply, its buildings. Not when you started it.
-    build_behind counts from then (its 15 s start once the money is there)."""
+    build_behind counts from then (its 15 s start once the money is there). Every race: who
+    makes it is there (a worker, a larva), a Protoss building has power, a warp-gate unit has a
+    warp gate off its cooldown and a power field (Coach.can_make)."""
 
     cooldown_s: float = Field(default=0.0, ge=0.0)  # once per step instead
     priority: int = Field(default=60, ge=0, le=99)
+    # a warp gate's cooldown after it warped in this unit (the game data has no cooldowns: the
+    # LotV values, unverified); a unit not here: ready again at once
+    warp_cooldown_s: dict[str, float] = {
+        "ZEALOT": 20.0,
+        "STALKER": 23.0,
+        "ADEPT": 20.0,
+        "SENTRY": 23.0,
+        "HIGHTEMPLAR": 32.0,
+        "DARKTEMPLAR": 32.0,
+    }
+
+    @field_validator("warp_cooldown_s")
+    @classmethod
+    def _warp(cls, v: dict[str, float]) -> dict[str, float]:
+        _check_unit_types(list(v))
+        return v
 
 
 class BuildBehindConfig(CoachRuleConfig):

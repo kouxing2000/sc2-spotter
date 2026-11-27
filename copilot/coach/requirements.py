@@ -35,6 +35,9 @@ class Needs:
     makers: tuple[str, ...] = ()  # one of these must exist (the building that makes it)
     building: str | None = None  # this must exist too (its tech requirement)
     addon: str | None = None  # a tech lab on its maker, e.g. BARRACKSTECHLAB
+    # who makes it when that is a worker or a larva (ALWAYS_THERE: never "missing", but there
+    # must be one to start it: build_afford, deviation 179)
+    by: tuple[str, ...] = ()
 
     def names(self) -> set[str]:
         return {
@@ -69,6 +72,7 @@ def static_needs(item: str) -> Needs:
         return Needs()
     unit = UnitTypeId[item]
     makers: list[str] = []
+    by: list[str] = []
     building = None
     techlab = False
     for maker, products in TRAIN_INFO.items():
@@ -77,13 +81,15 @@ def static_needs(item: str) -> Needs:
             continue
         if maker.name not in ALWAYS_THERE:
             makers.append(maker.name)
+        elif maker.name != "MULE":
+            by.append(maker.name)
         required = info.get("required_building")
         if required is not None:
             building = required.name  # type: ignore[union-attr]
         techlab = techlab or bool(info.get("requires_techlab", False))
     makers.sort()
     addon = f"{makers[0]}TECHLAB" if techlab and makers and makers[0] in ADDON_MAKERS else None
-    return Needs(makers=tuple(makers), building=building, addon=addon)
+    return Needs(makers=tuple(makers), building=building, addon=addon, by=tuple(sorted(by)))
 
 
 def needs(item: str, facts: GameFacts | None = None) -> Needs:
@@ -97,7 +103,7 @@ def needs(item: str, facts: GameFacts | None = None) -> Needs:
         building = facts.requires[item]
     if item in facts.attached and base.makers and base.makers[0] in ADDON_MAKERS:
         addon = f"{base.makers[0]}TECHLAB" if facts.attached[item] else None
-    return Needs(makers=base.makers, building=building, addon=addon)
+    return Needs(makers=base.makers, building=building, addon=addon, by=base.by)
 
 
 def all_names(items: set[str]) -> set[str]:

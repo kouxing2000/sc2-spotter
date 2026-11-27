@@ -35,6 +35,8 @@ lean:
         covers: [auto_join]
       - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
         covers: [coach, coach.build_afford]
+      - afford-protoss: scenario afford --race protoss  # waits for a finished pylon (power)
+        covers: [coach.build_afford]
       - plan: scenario plan  # the build's game plan (Steven 2026-11-26; deviation 178)
         covers: [coach, coach.plan]
       - group: scenario group
@@ -82,6 +84,8 @@ nightly:
   streams:
     - - gas: scenario gas
         covers: [auto_gas]
+      - afford-zerg: scenario afford --race zerg
+        covers: [coach.build_afford]
       - gas_plan-terran: scenario gas_plan --race terran
         covers: [auto_gas, auto_gas.plan]
       - money: scenario money

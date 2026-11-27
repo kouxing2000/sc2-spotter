@@ -1,6 +1,8 @@
 """The money for a build step came after its line (Steven, 2026-11-26: "比如系统提醒你该造兵营了,
 但当时还没有足够的钱. 等有了足够的钱的时候, 我们能不能再次提醒用户?"): said once when it is
-affordable, after what the copilot holds; build_behind counts from then. No SC2."""
+affordable, after what the copilot holds; build_behind counts from then. Every race ("钱够了再
+提醒 这个是所有种族通用的"): who makes it must be there (a worker, a larva), a Protoss building
+needs power, a warp-gate unit a warp gate off its cooldown and a power field. No SC2."""
 
 from __future__ import annotations
 
@@ -10,8 +12,8 @@ from pathlib import Path
 from test_coach_steps import building, coach_for, snap, write_build
 
 from copilot.coach.facts import GameFacts
-from copilot.coach.rules import Reminder
-from copilot.snapshot import Snapshot
+from copilot.coach.rules import WARP_IN, Reminder
+from copilot.snapshot import ObservedCommand, Snapshot, UnitView
 
 BAY = "  - { supply: 12, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }\n"
 FACTS = GameFacts(costs={"ENGINEERINGBAY": (125, 0)}, supply={"ENGINEERINGBAY": 0.0})
@@ -27,7 +29,11 @@ def said(coach, s: Snapshot) -> list[Reminder]:  # type: ignore[no-untyped-def]
 
 
 def hall() -> list:  # type: ignore[type-arg]
-    return [building(1, "COMMANDCENTER")]
+    return [building(1, "COMMANDCENTER"), worker(90, "SCV")]
+
+
+def worker(tag: int, name: str) -> UnitView:
+    return UnitView(tag=tag, type_name=name, position=(50.0, 50.0))
 
 
 def run(
@@ -116,3 +122,105 @@ def test_supply_and_the_buildings_it_needs_count_too(tmp_path: Path) -> None:
     assert [r.rule for r in coach.step(room, "auto", "auto") if r.rule == "build_afford"] == [
         "build_afford"
     ]
+
+
+# ------------------------------------------------------------ every race (Coach.can_make)
+
+
+def afford_lines(coach, own: list, t: float, minerals: int, **kw) -> list[str]:  # type: ignore[no-untyped-def, type-arg]
+    s = replace(money(snap(own, t), minerals), **kw)
+    return [r.rule for r in coach.step(s, "auto", "auto") if r.rule == "build_afford"]
+
+
+def test_terran_a_building_needs_an_scv(tmp_path: Path) -> None:
+    coach = coach_for("terran", write_build(tmp_path, "terran", BAY), facts=FACTS)
+    said(coach, money(snap(hall(), 1.0), 50))
+    no_scv = [building(1, "COMMANDCENTER")]
+    assert afford_lines(coach, no_scv, 2.0, 300) == []
+    assert afford_lines(coach, hall(), 2.5, 300) == ["build_afford"]
+
+
+ZERG = [building(1, "HATCHERY"), worker(90, "DRONE")]
+
+
+def test_zerg_a_larva_unit_needs_a_larva(tmp_path: Path) -> None:
+    drone = "  - { supply: 12, item: DRONE, say: 工蜂, label: Drone }\n"
+    facts = GameFacts(costs={"DRONE": (50, 0)}, supply={"DRONE": 1.0})
+    coach = coach_for("zerg", write_build(tmp_path, "zerg", drone), facts=facts)
+    said(coach, money(snap(ZERG, 1.0), 20))
+    room = {"supply_used": 12, "supply_cap": 14}
+    assert afford_lines(coach, ZERG, 2.0, 200, **room) == []  # no larva: cannot start it
+    larva = [*ZERG, worker(91, "LARVA")]
+    assert afford_lines(coach, larva, 2.5, 200, **room) == ["build_afford"]
+
+
+def test_zerg_a_building_needs_a_drone(tmp_path: Path) -> None:
+    evo = "  - { supply: 12, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }\n"
+    facts = GameFacts(costs={"EVOLUTIONCHAMBER": (75, 0)}, supply={"EVOLUTIONCHAMBER": 0.0})
+    coach = coach_for("zerg", write_build(tmp_path, "zerg", evo), facts=facts)
+    said(coach, money(snap(ZERG, 1.0), 20))
+    assert afford_lines(coach, [building(1, "HATCHERY")], 2.0, 200) == []  # no drone
+    assert afford_lines(coach, ZERG, 2.5, 200) == ["build_afford"]
+
+
+TOSS = [building(1, "NEXUS"), worker(90, "PROBE")]
+FORGE = "  - { supply: 12, item: FORGE, say: 锻炉, label: Forge }\n"
+FORGE_FACTS = GameFacts(costs={"FORGE": (150, 0)}, supply={"FORGE": 0.0})
+
+
+def test_protoss_a_building_needs_a_finished_pylon(tmp_path: Path) -> None:
+    coach = coach_for("protoss", write_build(tmp_path, "protoss", FORGE), facts=FORGE_FACTS)
+    said(coach, money(snap(TOSS, 1.0), 50))
+    assert afford_lines(coach, TOSS, 2.0, 300) == []  # no power anywhere
+    building_pylon = [*TOSS, building(2, "PYLON", progress=0.5)]
+    assert afford_lines(coach, building_pylon, 2.5, 300) == []
+    powered = [*TOSS, building(2, "PYLON")]
+    assert afford_lines(coach, powered, 3.0, 300) == ["build_afford"]
+
+
+def test_protoss_a_nexus_needs_no_power(tmp_path: Path) -> None:
+    nexus = "  - { supply: 12, item: NEXUS, say: 开分矿, label: Nexus }\n"
+    facts = GameFacts(costs={"NEXUS": (400, 0)}, supply={"NEXUS": 0.0})
+    coach = coach_for("protoss", write_build(tmp_path, "protoss", nexus), facts=facts)
+    said(coach, money(snap(TOSS, 1.0), 50))
+    assert afford_lines(coach, TOSS, 2.0, 500) == ["build_afford"]
+
+
+STALKER = "  - { supply: 12, item: STALKER, say: 追猎者, label: Stalker }\n"
+STALKER_FACTS = GameFacts(costs={"STALKER": (125, 50)}, supply={"STALKER": 2.0})
+WARPED = [
+    *TOSS,
+    building(2, "PYLON"),
+    building(3, "CYBERNETICSCORE"),
+    building(4, "WARPGATE"),
+]
+ROOM = {"supply_used": 12, "supply_cap": 23, "vespene": 100}
+
+
+def warp_in(tag: int, unit: str, t: float) -> ObservedCommand:
+    ability = next(a for a, u in WARP_IN.items() if u == unit)
+    return ObservedCommand(game_loop=round(t * 22.4), ability_id=ability, unit_tags=(tag,))
+
+
+def test_protoss_a_warp_gate_must_be_off_its_cooldown(tmp_path: Path) -> None:
+    coach = coach_for("protoss", write_build(tmp_path, "protoss", STALKER), facts=STALKER_FACTS)
+    said(coach, replace(money(snap(WARPED, 1.0), 50), **ROOM))
+    used = replace(money(snap(WARPED, 2.0), 50), commands=(warp_in(4, "ZEALOT", 2.0),), **ROOM)
+    coach.step(used, "auto", "auto")  # the human warped a zealot in at 2.0
+    cooldown = coach.cfg.build_afford.warp_cooldown_s["ZEALOT"]
+    assert afford_lines(coach, WARPED, 2.5, 300, **ROOM) == []
+    assert afford_lines(coach, WARPED, 2.0 + cooldown - 0.5, 300, **ROOM) == []
+    assert afford_lines(coach, WARPED, 2.0 + cooldown + 0.5, 300, **ROOM) == ["build_afford"]
+
+
+def test_protoss_a_warp_in_needs_a_power_field_but_a_gateway_does_not(tmp_path: Path) -> None:
+    coach = coach_for("protoss", write_build(tmp_path, "protoss", STALKER), facts=STALKER_FACTS)
+    unpowered = [u for u in WARPED if u.type_name != "PYLON"]
+    said(coach, replace(money(snap(unpowered, 1.0), 50), **ROOM))
+    assert afford_lines(coach, unpowered, 2.0, 300, **ROOM) == []  # nowhere to warp in
+    prism = [*unpowered, worker(5, "WARPPRISMPHASING")]
+    assert afford_lines(coach, prism, 2.5, 300, **ROOM) == ["build_afford"]
+    other = coach_for("protoss", write_build(tmp_path, "protoss", STALKER), facts=STALKER_FACTS)
+    gateway = [*TOSS, building(3, "CYBERNETICSCORE"), building(6, "GATEWAY")]
+    said(other, replace(money(snap(gateway, 1.0), 50), **ROOM))
+    assert afford_lines(other, gateway, 2.0, 300, **ROOM) == ["build_afford"]  # trains there
