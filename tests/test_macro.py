@@ -1051,7 +1051,7 @@ def test_no_repair_that_costs_gas_while_there_is_none() -> None:
 
 
 def test_depots_stand_in_rows_with_a_lane_between_them() -> None:
-    from copilot.macro.auto_supply import spaced_spots
+    from copilot.macro.placement import spaced_spots
 
     near = (95.1, 31.0)
     placed: list[tuple[float, float]] = []
@@ -1068,7 +1068,7 @@ def test_depots_stand_in_rows_with_a_lane_between_them() -> None:
 
 
 def test_depot_spots_keep_off_structures_mining_paths_and_add_on_spots() -> None:
-    from copilot.macro.auto_supply import MINING_LANE, spaced_spots
+    from copilot.macro.placement import MINING_LANE, spaced_spots
 
     hall, mineral = (30.0, 30.0), (23.0, 30.0)
     barracks = (40.5, 30.5, 1.5)

@@ -1,14 +1,23 @@
 """The per-step pipeline of section 3, without burnysc2: Snapshot in, commands out through the
 ledger's sink. `CopilotBot` (copilot/bot.py) builds the Snapshot and draws the overlay around it.
 
-Order (section 3), so that a human override is handled before any new takeover:
-  1 Snapshot (given)          2 IntentDetector -> LeaseManager.human_override (take-backs) and
-                                keep_through_group_order (group orders keep the lease)
-  3 Controls (switches)       4 LeaseManager.tick (ends leases, sends restores)
-  5 find_triggers/try_acquire 6 Behavior.step -> CommandLedger.issue
-  7 Coach (section 8): rules -> the voice queue; the queue is pumped last, every step
-Overlay (8) and telemetry (9) live in the bot and telemetry/. The coach runs whether the
-master switch is on or off: the kill switch is about units, mute is about the voice.
+`Copilot.step` runs the stages, one method each, in this order, so that a human override is
+handled before any new takeover:
+  1 Snapshot (given): the supply count (telemetry), then SC2's answers to the last step's
+    commands (`_answers`: orders refused)
+  2 `_intent`: IntentDetector -> LeaseManager.human_override (take-backs) and
+    keep_through_group_order (group orders keep the lease); the behaviors' human-order hooks
+  3 Controls: queued switches, chat commands, hotkeys (copilot/control/commands.py)
+  4 `_tick`: LeaseManager.tick (ends leases, sends restores)
+  5 `_acquire`: find_triggers / try_acquire
+    then the Budget's holds (`_end_holds`), remind mode and notices, auto_group
+  7 `_coach`: the coach's rules -> the voice queue (section 8). It runs here, before 6, as it
+    always has: section 3 lists it after
+  6 `_issue`: Behavior.step -> CommandLedger.issue
+  9 `_after`: the bases / state samples, the voice queue pumped, its lines recorded
+Overlay (8) is the bot's; the telemetry's records and the summary are copilot/telemetry/
+recorder.py's. The coach runs whether the master switch is on or off: the kill switch is about
+units, mute is about the voice.
 """
 
 from __future__ import annotations
@@ -16,11 +25,10 @@ from __future__ import annotations
 import contextlib
 import time
 import traceback
-from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any, TypeVar, cast
+from typing import Any, TypeVar
 
 from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.facts import GameFacts
@@ -28,25 +36,12 @@ from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.rules import Coach
 from copilot.coach.voice import NullSpeaker, Speaker
-from copilot.config import Config, MacroMode, RaceConfig
+from copilot.config import Config, RaceConfig
 from copilot.control.auto_group import AutoGroup
-from copilot.control.chat import (
-    BEHAVIOR_WORDS,
-    COACH_WORDS,
-    MACRO_WORDS,
-    ControlAction,
-    hotkey_action,
-    parse_chat,
-)
-from copilot.control.listing import COACH, MACRO, MICRO, Switch, help_chat, status_chat
-from copilot.control.names import first_words, shared_first
-from copilot.control.switches import (
-    COACH_SWITCHES,
-    MACRO_IDS,
-    SwitchBoard,
-    coach_rule_applies,
-    coach_rule_on,
-)
+from copilot.control.commands import ControlHandler
+from copilot.control.listing import Switch
+from copilot.control.names import shared_first
+from copilot.control.switches import MACRO_IDS, SwitchBoard
 from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
@@ -59,20 +54,18 @@ from copilot.micro.registry import build_behaviors
 from copilot.micro.strength import Strength
 from copilot.races import RaceProfile, get_race, non_army_types
 from copilot.snapshot import Snapshot, UnitView, distance
-from copilot.telemetry.bases import base_sample
 from copilot.telemetry.log import NullTelemetry, Telemetry
-from copilot.telemetry.runlog import RUN_LOG, clock_text
-from copilot.telemetry.state import (
-    command_rows,
-    hold_rows,
-    lease_rows,
-    mark_text,
-    state_sample,
+from copilot.telemetry.recorder import (
+    StepRecorder,
+    behavior_reports,
+    game_summary,
+    mark_record,
 )
-from copilot.telemetry.summary import RunStats, percentiles
+from copilot.telemetry.runlog import RUN_LOG
+from copilot.telemetry.state import mark_text
+from copilot.telemetry.summary import RunStats
 
 T = TypeVar("T")
-COACH_LINES_KEPT = 5  # the coach's last lines, for a `!bug` mark
 NOTICE_S = 6.0  # how long "Marked 3:12" stays on the screen (game seconds)
 
 
@@ -177,8 +170,6 @@ class Copilot:
         else:  # tests: the shared switches
             self.behaviors = behaviors
             self.switches = SwitchBoard(cfg)
-        words = self.race.chat_words if self.race is not None else {}
-        self.macro_words = {**MACRO_WORDS, **words}
         # never army (the bot puts them on every Snapshot): ours, and the opponents' (2v2:
         # both of them, copilot/teams.py)
         self.non_army = non_army_types(cfg.game.race)
@@ -244,17 +235,33 @@ class Copilot:
         # the behaviors' tell-first lines are the coach's to say (copilot/coach/tell.py)
         self.coach.collect_tellers(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
-        self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
-        self._switch_queue: deque[tuple[str | None, bool]] = deque()
-        self._perf_window: list[float] = []
-        # where on_step's time goes (rule 5): total ms per part this game, the summary's
-        # step_parts_ms (each behavior's calls through _guarded; snapshot and overlay: the bot)
-        self.part_ms: dict[str, float] = {}
-        self._parts_at_perf: dict[str, float] = {}  # part_ms at the last perf event
-        self._next_bases_s = 0.0  # the next `bases` sample (telemetry.bases_every_s)
-        self._next_state_s = 0.0  # the next `state` sample (telemetry.state_every_s)
+        self._chat_out: list[str] = []  # lines for the game chat (the bot sends them)
+        # the telemetry's records (copilot/telemetry/recorder.py); `event` is read when it
+        # records, as everywhere (a test may replace it)
+        self.recorder = StepRecorder(
+            cfg.telemetry,
+            self.race,
+            self.telemetry,
+            self.stats,
+            lambda kind, /, **fields: self.event(kind, **fields),
+        )
+        # stage 3: the chat commands, hotkeys and queued switches (copilot/control/commands.py);
+        # the speaker is read when it speaks (the bot gives the copilot its voice in on_start)
+        self.controls = ControlHandler(
+            race_name=cfg.game.race,
+            race=self.race,
+            switches=self.switches,
+            behaviors=self.behaviors,
+            coach=self.coach,
+            auto_group=self.auto_group,
+            library=self.library,
+            messages=self.messages,
+            speaker=lambda: self.speaker,
+            event=lambda kind, /, **fields: self.event(kind, **fields),
+            mark=self.mark,
+            chat=self._chat_out_add,
+        )
         self.marks: list[dict[str, Any]] = []  # !bug / !mark this game (Copilot.mark)
-        self._coach_said: deque[dict[str, Any]] = deque(maxlen=COACH_LINES_KEPT)
         # an ASCII line on the screen until a game time (the overlay draws it): "Marked 3:12"
         self.notice: tuple[str, float] | None = None
         # the macro behaviors' shared Budget: what it holds now, for the screen (Save 100: ...)
@@ -275,168 +282,18 @@ class Copilot:
         self.facts = facts
         self.coach.set_facts(facts)
 
-    # ------------------------------------------------------------ controls (step 3 input)
+    # ------------------------------------------------------------ controls (stage 3)
 
     def queue_switch(self, behavior_id: str | None, on: bool) -> None:
         """Flip a behavior switch (None: the master switch) at the next step's Controls stage."""
-        self._switch_queue.append((behavior_id, on))
-
-    def _apply_switches(self, snap: Snapshot) -> None:
-        while self._switch_queue:
-            behavior_id, on = self._switch_queue.popleft()
-            if behavior_id is None:
-                self.switches.set_master(on)
-            else:
-                self.switches.set(behavior_id, on)
-            self.event("switch", loop=snap.loop, behavior=behavior_id or "master", on=on)
-
-    def _apply_control(self, action: ControlAction, source: str, snap: Snapshot) -> None:
-        """A chat command or hotkey: flip a switch now (this step's tick sees it) and say so."""
-        say = self.speaker.say
-        on: bool | None
-        if action.kind == "master":
-            on = not self.switches.master if action.on is None else action.on
-            self.switches.set_master(on)
-            say(self.messages.copilot_on if on else self.messages.copilot_off, urgent=True)
-        elif action.kind == "behavior" and action.target is not None:
-            on = not self.switches.enabled(action.target) if action.on is None else action.on
-            self.switches.set(action.target, on)
-            say(self.messages.switched(action.target, on), urgent=True)
-        elif action.kind == "mode" and action.target is not None and action.mode is not None:
-            mode = cast(MacroMode, action.mode)
-            if self.switches.has_mode(action.target):
-                self.switches.set_mode(action.target, mode)
-                on = mode == "auto"
-                say(self.messages.mode_changed(action.target, mode), urgent=True)
-            else:  # e.g. !repair as Protoss: the race has no such behavior
-                on = None
-                name = self.messages.name(action.target)
-                say(self.messages.reminder("not_for_race").format(name=name), urgent=True)
-        elif action.kind == "voice":
-            on = self.speaker.muted if action.on is None else action.on
-            self.speaker.muted = not on
-            if on:
-                say(self.messages.voice_on, urgent=True)
-        elif action.kind == "group":
-            on = not self.auto_group.enabled if action.on is None else action.on
-            if on and not self.auto_group.available:
-                on = False  # no feature layer this game: the UI actions would all fail
-                say(self.messages.reminder("group_unavailable"), urgent=True)
-            else:
-                say(self.messages.switched("auto_group", on), urgent=True)
-            self.auto_group.enabled = on
-        elif action.kind == "build":
-            on = self._switch_build(action.target or "", snap)
-        elif action.kind == "army":
-            on = self._switch_army(action.target or "", snap)
-        elif action.kind == "coach":
-            on = not self.coach.enabled if action.on is None else action.on
-            self.coach.enabled = on
-            say(self.messages.switched("coach", on), urgent=True)
-        elif action.kind == "coach_rule" and action.target is not None:
-            on = self._switch_coach_rule(action.target, action.on)
-        elif action.kind == "mark":
-            on = None
-            self.mark(action.text, snap, source)
-        elif action.kind == "status":  # deviation 190: what is not on, and all in the chat
-            on = self.switches.master
-            lines = status_chat(self.messages, on, self.switch_list())
-            say(lines[0], urgent=True)
-            self._chat_out += lines
-        elif action.kind == "help":
-            on = None
-            self._chat_out += help_chat(self.messages, self.switch_list())
-            say(self.messages.reminder("help_sent"), urgent=True)
-        else:
-            on = None
-            say(self.messages.unknown_command)
-        self.event(
-            "control",
-            loop=snap.loop,
-            source=source,
-            mode=action.mode,
-            action=action.kind,  # not `kind`: that is the record type
-            target=action.target,
-            on=on,
-            text=action.text,
-        )
-
-    def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
-        """!plan|!scout|!afford|!more|!gasmore on|off (deviation 190): Coach.set_rule switches
-        it (its config, and the scout with it); here only whether it applies to the race and
-        what is said. The plan keeps running while off (advice only): its screen line and
-        markers go with the switch (overlay)."""
-        say, coach = self.speaker.say, self.coach
-        if self.race is None or not coach_rule_applies(rule, coach.settings.suggest):
-            name = self.messages.name(rule)  # !more as Zerg: its form is larva_short
-            say(self.messages.reminder("not_for_race").format(name=name), urgent=True)
-            return None
-        on = not coach_rule_on(coach.cfg, rule) if on is None else on
-        coach.set_rule(rule, on)
-        say(self.messages.switched(rule, on), urgent=True)
-        return on
+        self.controls.queue_switch(behavior_id, on)
 
     def switch_list(self) -> list[Switch]:
-        """Every switch this game has, by group, with its state and chat word (!status, !help):
-        the micro behaviors built, the macro ones' modes, the coach, its rules and auto_group."""
-        micro_word = first_words(BEHAVIOR_WORDS)
-        macro_word = first_words(self.macro_words)
-        out = [
-            Switch(b, MICRO, "on" if on else "off", micro_word.get(b))
-            for b, on in self.switches.items()
-            if b in self.behaviors
-        ]
-        out += [Switch(m, MACRO, mode, macro_word.get(m)) for m, mode in self.switches.modes()]
-        out.append(Switch("coach", COACH, "on" if self.coach.enabled else "off", "coach"))
-        if self.race is not None:
-            rule_word = first_words(COACH_WORDS)
-            out += [
-                Switch(r, COACH, "on" if coach_rule_on(self.coach.cfg, r) else "off", rule_word[r])
-                for r in COACH_SWITCHES
-                if coach_rule_applies(r, self.coach.settings.suggest)
-            ]
-        out.append(Switch("auto_group", COACH, "on" if self.auto_group.enabled else "off", "group"))
-        return out
+        """Every switch this game has, with its state and chat word (ControlHandler's)."""
+        return self.controls.switch_list()
 
-    def _switch_build(self, key: str, snap: Snapshot) -> bool | None:
-        """!build list | KEY | off (Steven: "how to select different 战术")."""
-        say, line = self.speaker.say, self.messages.reminder
-        race = self.cfg.game.race
-        if key == "list":
-            keys = self.library.keys(race)
-            say(line("build_list").format(keys="，".join(keys) or "-"), urgent=True)
-            self.coach.show("Builds: " + " | ".join(keys) + "   (!build KEY)", snap.time)
-            return None
-        if key in ("off", "none"):
-            self.coach.set_build(None)
-            say(line("build_off"), urgent=True)
-            self.event("build_switch", loop=snap.loop, key=None)
-            return False
-        build = self.library.find(key, race)
-        if build is None:
-            say(line("build_unknown").format(key=key), urgent=True)
-            return None
-        self.coach.set_build(build)
-        say(line("build_set").format(name=build.name), urgent=True)
-        self.coach.show(f"Build: {build.key}  {build.description}", snap.time)
-        self.event("build_switch", loop=snap.loop, key=build.key)
-        return True
-
-    def _switch_army(self, name: str, snap: Snapshot) -> bool | None:
-        """!army list | NAME: one of the build's `armies:` mixes."""
-        say, line = self.speaker.say, self.messages.reminder
-        build = self.coach.build
-        names = [n for n, _ in build.armies] if build is not None else []
-        if name == "list":
-            say(line("army_list").format(names="，".join(names) or "-"), urgent=True)
-            self.coach.show("Armies: " + " | ".join(names) + "   (!army NAME)", snap.time)
-            return None
-        if not self.coach.set_army(name):
-            say(line("army_unknown").format(name=name), urgent=True)
-            return None
-        say(line("army_set").format(name=name), urgent=True)
-        self.coach.show(f"Army: {name}", snap.time)
-        return True
+    def _chat_out_add(self, lines: list[str]) -> None:
+        self._chat_out += lines
 
     # ------------------------------------------------------------ the step
 
@@ -453,17 +310,30 @@ class Copilot:
         )
 
     def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
-        """One pipeline step. `hotkeys`: action names pressed since the last step."""
+        """One pipeline step, its stages in the module docstring's order. `hotkeys`: action
+        names pressed since the last step."""
         self.last_snapshot = snap
-        change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap)
-        if change is not None:
-            self.telemetry.emit(
-                "supply_block",
-                loop=snap.loop,
-                event="start" if change else "end",
-                supply_used=snap.supply_used,
-                supply_cap=snap.supply_cap,
-            )
+        self.recorder.supply(snap)
+        self._answers(snap)
+        report = self._intent(snap)
+        master_was_on = self.switches.master
+        self.controls.step(snap, hotkeys)
+        report.ended = self._tick(snap, master_was_on)
+        report.acquired = self._acquire(snap)
+        self._end_holds(snap)
+        if self.switches.master:
+            self._remind(snap)
+            self._notices(snap)
+        self._auto_group(snap)
+        self._coach(snap)
+        report.issued = self._issue(snap)
+        self._after(snap)
+        return report
+
+    def _answers(self, snap: Snapshot) -> None:
+        """The ledger's new frame, with SC2's answers to the last step's commands: a unit that
+        cannot take the order is left alone a while; an order refused for its target goes to
+        the behavior that sent it."""
         self.ledger.begin_frame(snap.loop, snap.positions, snap.dead, snap.enemy_unseen)
         for refused_tag, whose, result in self.ledger.note_errors(snap.errors, snap.loop):
             # a unit that cannot take the order (stasis, NotSupported): left alone a while
@@ -475,29 +345,14 @@ class Copilot:
                 on_refused = refused.note_refused_target
                 self._guarded(whose, snap, None, on_refused, refused_on, result, snap.loop)
 
+    def _intent(self, snap: Snapshot) -> StepReport:
+        """Stage 2: the human's orders this step take their units back (human_override), and
+        the behaviors that listen hear of them; a group order keeps its leases."""
         started = time.perf_counter()
         detection = self.detector.detect(snap, self.manager.leases)
         self.add_part_ms("detect", started)
         report = StepReport(detection)
-        for observed in detection.human_commands:
-            self.event(
-                "human_command",
-                loop=snap.loop,
-                game_loop=observed.game_loop,
-                ability=observed.ability_id,
-                tags=[t for t in observed.unit_tags if t in snap.own],
-                queue=observed.queue,
-                group=self.detector.is_group(observed, snap),
-            )
-        for tag, human_loop, bot_loop, deliberate in detection.superseded:
-            self.event(
-                "superseded_human_command",
-                loop=snap.loop,
-                tag=tag,
-                human_loop=human_loop,
-                bot_loop=bot_loop,
-                deliberate=deliberate,
-            )
+        self.recorder.detection(detection, snap, self.detector.is_group)
         report.overridden = self.manager.human_override(
             detection.tags, snap, detection.sources, detection.details
         )
@@ -524,51 +379,55 @@ class Copilot:
         for tag, observed in detection.group_kept.items():
             if self.manager.keep_through_group_order(tag, observed, snap):
                 report.group_kept.append(tag)
+        return report
 
-        master_was_on = self.switches.master
-        self._apply_switches(snap)
-        for message in snap.chat:
-            action = parse_chat(message, self.macro_words)
-            if action is not None:
-                self._apply_control(action, "chat", snap)
-        for name in hotkeys:
-            self._apply_control(hotkey_action(name), "hotkey", snap)
-
+    def _tick(self, snap: Snapshot, master_was_on: bool) -> list[Ended]:
+        """Stage 4: the leases that end (done, timed out, dead, switched off), restored."""
         done_checks = {bid: _GuardedDone(self, bid, b) for bid, b in self.behaviors.items()}
         started = time.perf_counter()
-        report.ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
+        ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
         self.add_part_ms("lease_tick", started)  # with the behaviors' done(): counted twice
         if master_was_on and not self.switches.master:
             # Gate G2: no lease may survive the frame the kill switch went off in.
             self.event("kill_switch", loop=snap.loop, leases_left=len(self.manager.leases))
+        return ended
 
-        if self.switches.master:
-            for behavior_id, candidate in self.behaviors.items():
-                if not self.switches.enabled(behavior_id):
-                    continue
-                none: list[LeaseRequest] = []
-                requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
-                rejected = self.hooks.rejected.get(behavior_id)
-                for request in requests:
-                    decision = self.manager.try_acquire(request, snap, self.switches)
-                    if decision.accepted:
-                        report.acquired.append(request.tag)
-                    elif rejected is not None:  # e.g. auto_gas asks for another worker
-                        on_rejected = rejected.note_rejected
-                        self._guarded(
-                            behavior_id, snap, None, on_rejected, request, decision.rule, snap.loop
-                        )
+    def _acquire(self, snap: Snapshot) -> list[int]:
+        """Stage 5 (master switch on): each switched-on behavior's requests, in priority
+        order, through the lease manager; a refused one goes back to its note_rejected."""
+        acquired: list[int] = []
+        if not self.switches.master:
+            return acquired
+        for behavior_id, candidate in self.behaviors.items():
+            if not self.switches.enabled(behavior_id):
+                continue
+            none: list[LeaseRequest] = []
+            requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
+            rejected = self.hooks.rejected.get(behavior_id)
+            for request in requests:
+                decision = self.manager.try_acquire(request, snap, self.switches)
+                if decision.accepted:
+                    acquired.append(request.tag)
+                elif rejected is not None:  # e.g. auto_gas asks for another worker
+                    on_rejected = rejected.note_rejected
+                    self._guarded(
+                        behavior_id, snap, None, on_rejected, request, decision.rule, snap.loop
+                    )
+        return acquired
 
-        self._end_holds(snap)
-        if self.switches.master:
-            self._remind(snap)
-            self._notices(snap)
-        if self.switches.master and self.auto_group.enabled:
-            actions, record = self.auto_group.step(snap)
-            if self.auto_group.outcome is not None:  # the last update changed the selection
-                self.event("auto_group_selection", loop=snap.loop, **self.auto_group.outcome)
-            if actions and self.ledger.send_ui(actions) and record is not None:
-                self.event("auto_group", loop=snap.loop, **record)
+    def _auto_group(self, snap: Snapshot) -> None:
+        """auto_group's UI actions (master switch on and it enabled), sent by the ledger."""
+        if not (self.switches.master and self.auto_group.enabled):
+            return
+        actions, record = self.auto_group.step(snap)
+        if self.auto_group.outcome is not None:  # the last update changed the selection
+            self.event("auto_group_selection", loop=snap.loop, **self.auto_group.outcome)
+        if actions and self.ledger.send_ui(actions) and record is not None:
+            self.event("auto_group", loop=snap.loop, **record)
+
+    def _coach(self, snap: Snapshot) -> None:
+        """Stage 7: the coach's rules (on or off with the master switch), their lines to the
+        voice queue and build_next's to the game chat; each build step done, an event."""
         modes = self.switches
         short = self.hooks.money_short  # auto_supply's (occasion, item)
         self.coach.money_short = short.money_short if short is not None else None
@@ -600,6 +459,10 @@ class Copilot:
                 supply=snap.supply_used,
             )
 
+    def _issue(self, snap: Snapshot) -> list[tuple[int, Command]]:
+        """Stage 6: one command per active lease from its behavior, through the ledger (not
+        the same command again; a group order replaced it in the game: sent again)."""
+        issued_now: list[tuple[int, Command]] = []
         for lease in self.manager.active():
             unit = snap.own.get(lease.tag)
             behavior = self.behaviors.get(lease.behavior)
@@ -622,7 +485,7 @@ class Copilot:
             if issued is not None:
                 lease.last_issued = issued
                 lease.resend = False
-                report.issued.append((lease.tag, command))
+                issued_now.append((lease.tag, command))
                 if reassert:
                     self.event(
                         "group_order_reassert",
@@ -631,29 +494,14 @@ class Copilot:
                         behavior=lease.behavior,
                         ability=command.ability_id,
                     )
-        self._sample_bases(snap)
-        self._sample_state(snap)
+        return issued_now
+
+    def _after(self, snap: Snapshot) -> None:
+        """Stage 9: the telemetry's samples; the voice queue pumped (last, every step) and the
+        lines it said recorded."""
+        self.recorder.sample(snap, self.manager.leases.values(), self.holds)
         self.speaker.pump()
-        for outcome in self.speaker.drain_outcomes():
-            if outcome.rule is not None:  # coach and remind-mode lines (section 10)
-                self._coach_said.append(
-                    {
-                        "t": round(snap.time, 1),
-                        "rule": outcome.rule,
-                        "text": outcome.text,
-                        "spoken": outcome.spoken,
-                        "why": outcome.why,
-                    }
-                )
-                self.event(
-                    "coach",
-                    loop=snap.loop,
-                    rule=outcome.rule,
-                    text=outcome.text,
-                    spoken=outcome.spoken,
-                    why=outcome.why,
-                )
-        return report
+        self.recorder.voice(self.speaker.drain_outcomes(), snap)
 
     def _end_holds(self, snap: Snapshot) -> None:
         """What the Budget holds after the behaviors looked (for the screen), and each hold
@@ -664,24 +512,6 @@ class Copilot:
         for who, item, seconds in self.budget.end_step(snap):
             self.event("hold", loop=snap.loop, behavior=who, item=item, seconds=seconds)
 
-    def _sample_bases(self, snap: Snapshot) -> None:
-        """Workers per base and gas building, every telemetry.bases_every_s game seconds (one
-        pass over the units then, nothing in between)."""
-        every = self.cfg.telemetry.bases_every_s
-        if self.race is None or every <= 0 or snap.time < self._next_bases_s:
-            return
-        self._next_bases_s = snap.time + every
-        self.event("bases", loop=snap.loop, **base_sample(snap, self.race))
-
-    def _sample_state(self, snap: Snapshot) -> None:
-        """The economy and the leases, every telemetry.state_every_s game seconds."""
-        every = self.cfg.telemetry.state_every_s
-        if self.race is None or every <= 0 or snap.time < self._next_state_s:
-            return
-        self._next_state_s = snap.time + every
-        sample = state_sample(snap, self.race, self.manager.leases.values(), self.holds)
-        self.event("state", loop=snap.loop, **sample)
-
     # ------------------------------------------------------------ !bug: mark this moment
 
     def mark(
@@ -689,35 +519,11 @@ class Copilot:
     ) -> dict[str, Any]:
         """Steven types `!bug <note>` (or `!mark`) when he sees the copilot do something wrong
         (2026-11-24): a `mark` event with the game time, his note and the state then
-        (copilot/telemetry/state.py), the same in copilot.log, "Marked 3:12" on the screen
-        (ASCII only, S4) and the post-game summary lists it, to find it in the replay.
-        `detector`: a mark the test rig's simulated player made by itself (copilot simtest,
-        deviation 165): `auto` true and the detector's name, and nothing is said."""
-        race = self.race
-        mark: dict[str, Any] = {
-            "n": len(self.marks) + 1,
-            "loop": snap.loop,
-            "t": round(snap.time, 1),
-            "clock": clock_text(snap.time),
-            "note": note,
-            "source": source,
-            "state": state_sample(snap, race, self.manager.leases.values(), self.holds)
-            if race is not None
-            else {},
-            "bases": base_sample(snap, race) if race is not None else {},
-            "leases": lease_rows(self.manager.active(), snap),
-            "holds": hold_rows(self.holds),
-            "build": self.coach.build_summary(),
-            "switches": {
-                "master": self.switches.master,
-                "off": [i for i, on in self.switches.items() if not on],
-                "modes": dict(self.switches.modes()),
-                "coach": self.coach.enabled,
-                "auto_group": self.auto_group.enabled,
-            },
-            "coach_said": list(self._coach_said),
-            "commands": command_rows(self.ledger.recent, snap),
-        }
+        (copilot/telemetry/recorder.py `mark_record`), the same in copilot.log, "Marked 3:12"
+        on the screen (ASCII only, S4) and the post-game summary lists it, to find it in the
+        replay. `detector`: a mark the test rig's simulated player made by itself (copilot
+        simtest, deviation 165): `auto` true and the detector's name, and nothing is said."""
+        mark = mark_record(self, note, snap, source)
         if detector is not None:
             mark["auto"], mark["detector"] = True, detector
         self.marks.append(mark)
@@ -792,11 +598,6 @@ class Copilot:
         finally:
             self.add_part_ms(behavior_id, started)
 
-    def add_part_ms(self, part: str, started: float) -> None:
-        """Time since `started` (perf_counter) to `part` (the summary's step_parts_ms)."""
-        ms = (time.perf_counter() - started) * 1000
-        self.part_ms[part] = self.part_ms.get(part, 0.0) + ms
-
     def behavior_failed(self, behavior_id: str, snap: Snapshot, error: Exception) -> None:
         """Log it with its traceback, switch the behavior off (its leases end at the next
         tick, DISABLED, with their restore), and say so once a game."""
@@ -835,60 +636,24 @@ class Copilot:
         return moved < self.cfg.lease.reissue_min_distance
 
     # ------------------------------------------------------------ timing and summary
+    # copilot/telemetry/recorder.py keeps them; these are the copilot's side, which the bot,
+    # scenarios and tests call
+
+    @property
+    def part_ms(self) -> dict[str, float]:
+        """Where on_step's time goes: total ms per part this game (StepRecorder.part_ms)."""
+        return self.recorder.part_ms
+
+    def add_part_ms(self, part: str, started: float) -> None:
+        """Time since `started` (perf_counter) to `part` (the summary's step_parts_ms)."""
+        self.recorder.add_part_ms(part, started)
 
     def record_step_ms(self, ms: float, loop: int) -> None:
-        self.stats.record_step_ms(ms)
-        self._perf_window.append(ms)
-        if len(self._perf_window) >= self.cfg.telemetry.perf_every_steps:
-            before = self._parts_at_perf
-            delta = {k: v - before.get(k, 0.0) for k, v in self.part_ms.items()}
-            top = sorted(delta.items(), key=lambda kv: -kv[1])[:8]
-            self._parts_at_perf = dict(self.part_ms)
-            self.event(
-                "perf",
-                loop=loop,
-                on_step_ms=percentiles(self._perf_window),
-                parts_ms={k: round(v, 1) for k, v in top},  # this window's most (ms in all)
-            )
-            self._perf_window = []
+        self.recorder.record_step_ms(ms, loop)
 
     def summary(self) -> dict[str, Any]:
-        rejections: dict[str, dict[str, int]] = {}
-        for (behavior, rule), count in sorted(self.manager.rejections.items()):
-            rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
-        # Race hook: an auto_supply that picks its own spots sums them up (Protoss pylons)
-        placement = self.hooks.placement
-        return self.stats.summary(
-            {
-                "placement": placement.placement_summary() if placement is not None else None,
-                "ledger": self.ledger.stats.as_dict(),
-                "rejections_by_rule": rejections,
-                "auto_supply_mode": self.switches.mode("auto_supply"),
-                "behavior_errors": dict(self.behavior_errors),
-                # the parts' total ms this game, the most first (rule 5: what makes a step slow)
-                "step_parts_ms": {
-                    k: round(v, 1) for k, v in sorted(self.part_ms.items(), key=lambda kv: -kv[1])
-                },
-                "build": self.coach.build_summary(),
-                "auto_group": {
-                    "done": self.auto_group.done,
-                    "steals": self.auto_group.steals,
-                    "skipped_steps": dict(self.auto_group.skipped),
-                    "selection_kept": self.auto_group.selection_kept,
-                    "selection_changed": self.auto_group.selection_changed,
-                },
-                "reports": self.reports(),
-            }
-        )
+        return game_summary(self)
 
     def reports(self) -> dict[str, dict[str, Any]]:
-        """Race hook: a behavior with a `report()` method (a dict; its "line", if any, is
-        printed in the summary: Zerg's queens and creep) adds it under summary["reports"]. A
-        report that fails is left out: the game's summary must still be written."""
-        out: dict[str, dict[str, Any]] = {}
-        for behavior_id, reports in self.hooks.report:
-            try:
-                out[behavior_id] = dict(reports.report())
-            except Exception as error:  # the summary comes first
-                out[behavior_id] = {"error": f"{type(error).__name__}: {error}"}
-        return out
+        """Each behavior's report() for the summary (recorder.behavior_reports)."""
+        return behavior_reports(self.hooks)
