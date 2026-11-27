@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from pathlib import Path
 from typing import Any
 
 import fakes
@@ -16,11 +17,11 @@ from copilot.coach.messages import load_messages
 from copilot.lease.models import Command, Lease
 from copilot.macro.base import MacroBase
 from copilot.micro.cast import CastBehavior
+from copilot.micro.damage import DamageWatch
 from copilot.races import get_race
 from copilot.races.protoss import ProtossConfig
 from copilot.races.protoss_beam import BEAM_OFF, AutoBeam
 from copilot.races.protoss_coach import ProtossCoach
-from copilot.races.protoss_combat import DamageWatch
 from copilot.races.protoss_feedback import FEEDBACK, AutoFeedback
 from copilot.races.protoss_placement import repower_spot
 from copilot.races.protoss_shade import CANCEL_SHIFT, AutoShade
@@ -541,3 +542,14 @@ def test_the_shade_report_has_the_shared_line_and_the_shades_seen() -> None:
     s.step(there.own[10], lease(10, s.id), there)
     line = "auto_shade: 1 casts; 0 remind lines; 2 shades"
     assert s.report() == {"line": line, "cast": 1, "lines": 0, "shades": 2}
+
+
+def test_the_protoss_files_take_the_damage_watch_from_the_shared_module() -> None:
+    """copilot/micro/damage.py, not protoss_combat.py's pass-on (left for terran_stim.py)."""
+    races = Path(__file__).resolve().parents[1] / "copilot" / "races"
+    users = [
+        p.name
+        for p in sorted(races.glob("protoss_*.py"))
+        if p.name != "protoss_combat.py" and "protoss_combat" in p.read_text(encoding="utf-8")
+    ]
+    assert users == []

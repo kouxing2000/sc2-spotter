@@ -3,7 +3,8 @@ Snapshot alone: who was hit recently, and which enemies count.
 
 These are shared now (code audit, 2026-11-26): `DamageWatch`, `enemy_army`, `own_army` and
 `near` are copilot/micro/damage.py's, `WORKERS` the snapshot's. This module passes them on until
-each race's code imports them from there (the second half of refactor batch 2).
+each race's code imports them from there (the second half of refactor batch 2): Protoss's own
+files do (2026-11-27); Terran's terran_stim.py is moving.
 """
 
 from __future__ import annotations

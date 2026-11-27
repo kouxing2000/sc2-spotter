@@ -13,7 +13,7 @@ the GUARDIANSHIELD buff. A sentry casts when all of these hold:
     melee) are within their range + `reach_margin` (1.5) of an own army unit within
     `hit_reach` (6.5) of the sentry;
   - one of those units lost life or shields within `hit_window_s` (1.5): the army is being shot
-    (protoss_combat.DamageWatch). `hit_reach` is wider than the shield: the army moves with
+    (damage.DamageWatch). `hit_reach` is wider than the shield: the army moves with
     the sentry, and stalkers ahead of it are shot first (protoss_shield, the first game: with
     4.5 the shield came 4 s after the marines opened fire). Or, before the first hit, at least
     `in_range` (3; 0: off) of them are within their own weapon range of those units, no
@@ -42,8 +42,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.lease.models import Command
 from copilot.micro.cast import CastBehavior
+from copilot.micro.damage import DamageWatch, enemy_army, near, own_army
 from copilot.races.base import RaceProfile
-from copilot.races.protoss_combat import DamageWatch, enemy_army, near, own_army
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 GUARDIAN = AbilityId.GUARDIANSHIELD_GUARDIANSHIELD.value

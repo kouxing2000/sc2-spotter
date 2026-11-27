@@ -37,8 +37,8 @@ from copilot.config import MacroBehaviorConfig, RestoreMode, seconds_to_loops
 from copilot.lease.models import Command
 from copilot.micro.base import Services
 from copilot.micro.cast import CastBehavior
+from copilot.micro.damage import enemy_army, own_army
 from copilot.races.base import RaceProfile
-from copilot.races.protoss_combat import enemy_army, own_army
 from copilot.snapshot import Snapshot, UnitView, distance
 
 FEEDBACK = AbilityId.FEEDBACK_FEEDBACK.value
