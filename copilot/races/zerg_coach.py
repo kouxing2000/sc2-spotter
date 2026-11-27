@@ -60,7 +60,7 @@ from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_a
 from copilot.races.zerg_settings import ZergSettings
 from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
-from copilot.teams import ally_halls, enemy_start_points, point
+from copilot.teams import ally_halls, enemy_start_points, free_bases, point
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -69,7 +69,6 @@ if TYPE_CHECKING:
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 BUILD_HATCHERY = AbilityId.ZERGBUILD_HATCHERY.value
 HATCHERY = "HATCHERY"
-TAKEN_WITHIN = 6.0  # a base with a townhall this close is taken
 # larva units that are the copilot's, not what more larva is for (larva_unit_wanted, Z29)
 MACRO_UNITS = frozenset({"DRONE", "OVERLORD"})
 # every race's townhalls: an enemy base is not free (bot_query reads them)
@@ -358,21 +357,17 @@ class ZergCoach(Coach):
         taken = [u.position for u in snap.own.values() if u.type_name in TOWNHALLS]
         taken += self.enemy_halls + self.ally_halls
         enemies = self.enemy_starts or ([self.enemy_start] if self.enemy_start else [])
-
-        def near(e: Point) -> float:
-            return min(distance(e, h.position) for h in halls)
-
-        for e in sorted(self.expansions, key=near):
-            if near(e) > c.expand_within:
-                break
-            if any(distance(e, p) < TAKEN_WITHIN for p in taken):
-                continue
-            if any(distance(e, x) <= distance(e, start) for x in enemies):
-                continue
-            if any(distance(e, u.position) < c.safe_distance for u in snap.enemies):
-                continue
-            return e
-        return None
+        found = free_bases(  # every race's rule (copilot/teams.py)
+            self.expansions,
+            taken,
+            start,
+            enemies,
+            near=[h.position for h in halls],
+            within=c.expand_within,
+            threats=[u.position for u in snap.enemies],
+            safe_distance=c.safe_distance,
+        )
+        return found[0] if found else None
 
     def _fired(self, rule: str, snap: Snapshot) -> None:
         super()._fired(rule, snap)

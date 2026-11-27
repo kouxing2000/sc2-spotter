@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from sc2.player import Bot, Computer, Human
     from sc2.position import Point2
 
+    from copilot.snapshot import Snapshot
+
 Point = tuple[float, float]
 TEAM_FOLDER = "Teams"
 MARKER = re.compile(r"// Teams (\d+v\d+) \(copilot\.team_maps\)")
@@ -207,6 +209,60 @@ def ally_halls(bot: Any) -> list[Point]:
 def ally_buildings(bot: Any) -> list[tuple[Point, float]]:
     """The allies' buildings: (center, radius), kept off as your own (auto_creep)."""
     return [(point(u.position), float(u.radius)) for u in ally_units(bot) if u.is_structure]
+
+
+# ---------------------------------------------------------------- free bases
+
+TAKEN_WITHIN = 6.0  # a base with a townhall this close is taken (Zerg's coach first)
+
+
+def _gap(p: Point, q: Point) -> float:
+    return float(((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5)
+
+
+def free_bases(
+    expansions: Sequence[Point],
+    taken: Sequence[Point],
+    start: Point,
+    enemies: Sequence[Point],
+    *,
+    near: Sequence[Point] = (),
+    within: float | None = None,
+    threats: Sequence[Point] = (),
+    safe_distance: float = 0.0,
+) -> list[Point]:
+    """The map's bases nobody holds, for every race (Zerg's coach first, Z33): no townhall of
+    `taken` (yours, an ally's, a seen enemy's) within TAKEN_WITHIN; nearer to `start` than to
+    every enemy start; no threat within `safe_distance`. Nearest first: to the nearest of
+    `near` (your townhalls) when given, else to `start`; with `within`, only that close."""
+
+    def gap(e: Point) -> float:
+        return min(_gap(e, p) for p in near) if near else _gap(e, start)
+
+    out: list[Point] = []
+    for e in sorted(expansions, key=gap):
+        if within is not None and gap(e) > within:
+            break
+        if any(_gap(e, p) < TAKEN_WITHIN for p in taken):
+            continue
+        if any(_gap(e, x) <= _gap(e, start) for x in enemies):
+            continue
+        if any(_gap(e, t) < safe_distance for t in threats):
+            continue
+        out.append(e)
+    return out
+
+
+def free_bases_in(snap: Snapshot) -> list[Point] | None:
+    """`free_bases` from what the snapshot has: its bases, every townhall of ours, the
+    allies' and the enemy's seen ones, our start and the enemy starts. None when it does not
+    know the map's bases or our start (tests, a map burnysc2 finds no bases on)."""
+    if not snap.expansions or snap.base is None:
+        return None
+    taken = [u.position for u in snap.own.values() if u.type_name in TOWNHALLS]
+    taken += [a.position for a in snap.allies if a.is_structure and a.type_name in TOWNHALLS]
+    taken += list(snap.enemy_halls)
+    return free_bases(snap.expansions, taken, snap.base.start, snap.enemy_starts)
 
 
 def nearest(p: Point, points: Sequence[Point]) -> Point | None:

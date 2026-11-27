@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.compat import unknown_unit
+from copilot.teams import TOWNHALLS, enemy_start_points
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -233,6 +234,13 @@ class Snapshot:
     supply_workers: float = 0
     income_minerals: float = 0
     income_vespene: float = 0
+    # The bases, for every race (2026-11-26; Zerg's coach read them itself first, Z33): the
+    # map's bases (burnysc2's expansion_locations_list, read once), the enemy townhalls in the
+    # observation (seen ones stay as snapshots), and the start locations an enemy may hold (not
+    # ours, not an ally's: copilot/teams.py). copilot.teams.free_bases_in reads them
+    expansions: tuple[Point, ...] = ()
+    enemy_halls: tuple[Point, ...] = ()
+    enemy_starts: tuple[Point, ...] = ()
 
     @property
     def supply_left(self) -> float:
@@ -538,6 +546,7 @@ class SnapshotBuilder:
         self.non_army = NON_ARMY_TYPES
         self.enemy_non_army = NON_ARMY_TYPES
         self.facts: TypeFacts = {}  # per game: the game data's facts by unit type
+        self._expansions: tuple[Point, ...] | None = None  # the map's bases, read once
         from sc2.unit import Unit
 
         self._unit_class = Unit
@@ -573,12 +582,21 @@ class SnapshotBuilder:
             if getattr(u, "alliance", None) == ALLIANCE_ALLY
             and not unknown_unit((v := view(u, False)).type_name)
         )
+        structures = [
+            v for u in bot.enemy_structures if not unknown_unit((v := view(u, False)).type_name)
+        ]
         defense = tuple(
-            v
-            for u in bot.enemy_structures
-            if not unknown_unit((v := view(u, False)).type_name)
-            and (v.ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON)
+            v for v in structures if v.ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON
         )
+        enemy_halls = tuple(v.position for v in structures if v.type_name in TOWNHALLS)
+        ally_halls = [a.position for a in allies if a.is_structure and a.type_name in TOWNHALLS]
+        starts = [(float(p.x), float(p.y)) for p in getattr(bot, "enemy_start_locations", ())]
+        if self._expansions is None:
+            try:
+                spots: list[Any] = list(bot.expansion_locations_list)
+                self._expansions = tuple((float(p.x), float(p.y)) for p in spots)
+            except Exception:  # burnysc2 finds no bases on some maps; tests' stand-in bots
+                self._expansions = ()
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}
         state = bot.state
@@ -657,4 +675,7 @@ class SnapshotBuilder:
             supply_workers=getattr(bot, "supply_workers", 0),
             income_minerals=getattr(score, "collection_rate_minerals", 0),
             income_vespene=getattr(score, "collection_rate_vespene", 0),
+            expansions=self._expansions,
+            enemy_halls=enemy_halls,
+            enemy_starts=tuple(enemy_start_points(starts, ally_halls)),
         )
