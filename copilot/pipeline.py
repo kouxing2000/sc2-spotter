@@ -214,6 +214,10 @@ class Copilot:
         join = self.behaviors.get("auto_join")
         if isinstance(join, AutoJoin):
             join.value_of = lambda name: self.coach.facts.values.get(name)
+        # Terran's auto_stim keeps the stim when auto_join's weighing says losing (deviation 182)
+        stim = self.behaviors.get("auto_stim")
+        if isinstance(join, AutoJoin) and hasattr(stim, "fight_odds"):
+            stim.fight_odds = join.weigh  # type: ignore[union-attr]
         # the coach's plan weighs the armies as auto_join weighs a fight (deviation 178)
         self.coach.strength = Strength.of_config(cfg.behaviors.auto_join)
         self.coach.strength.value_of = lambda name: self.coach.facts.values.get(name)

@@ -154,6 +154,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_feedback",
         "auto_beam",
         "auto_shade",
+        "auto_deploy",  # shared: no Protoss unit in its table yet
     }
     assert "auto_repair" not in built  # probes cannot repair
     # !status order: the shared ones as for Terran, then the race's own
@@ -163,6 +164,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
+        ("auto_deploy", "auto"),  # shared (copilot/micro/behaviors/auto_deploy.py)
         ("auto_shade", "auto"),  # the race's own, highest priority first
         ("auto_feedback", "auto"),
         ("auto_shield", "auto"),
@@ -185,6 +187,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_feedback": "AI-feedback",
         "auto_beam": "AI-beam",
         "auto_shade": "AI-shade",
+        "auto_deploy": "AI-deploy",
     }
     assert all(label.isascii() for label in labels.values())
     assert built["auto_chrono"].color == (160, 120, 255)

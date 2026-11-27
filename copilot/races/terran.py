@@ -2,7 +2,18 @@
 config (docs/progress.md, deviation 71); the behavior is unchanged.
 
 Its tunable settings are config/races/terran.yaml (hotkeys, labels, default builds, what
-idle_production suggests, casters) and its voice words config/races/terran.zh.yaml.
+idle_production suggests, casters, the skills below) and its voice words
+config/races/terran.zh.yaml.
+
+The skills the copilot casts (Steven, 2026-11-26: the first Terran batch), each off / remind /
+auto, default auto:
+  auto_mule    copilot/races/terran_mule.py: an orbital's MULE, a scan's energy kept once
+               cloak may come (!mule)
+  auto_scan    terran_scan.py: a scan where cloaked or unseen enemies hurt us (!scan)
+  auto_stim    terran_stim.py: marines and marauders stim together as a fight starts (!stim)
+Siege tanks and widow mines: the shared auto_deploy (copilot/micro/behaviors/auto_deploy.py,
+config/default.yaml `macro.auto_deploy`; !deploy, or !siege / !tank here). It took over the
+first batch's auto_siege (deviation 185).
 """
 
 from __future__ import annotations
@@ -11,6 +22,9 @@ from typing import TYPE_CHECKING
 
 from copilot.config import RaceConfig
 from copilot.races.base import RaceProfile
+from copilot.races.terran_mule import AutoMule, AutoMuleConfig
+from copilot.races.terran_scan import AutoScan, AutoScanConfig
+from copilot.races.terran_stim import AutoStim, AutoStimConfig
 
 if TYPE_CHECKING:
     from copilot.config import Config
@@ -19,19 +33,33 @@ if TYPE_CHECKING:
 COMMAND_CENTERS = frozenset({"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"})
 
 
+class TerranConfig(RaceConfig):
+    """config/races/terran.yaml: the shared race settings plus the Terran skills' (rule 7)."""
+
+    auto_mule: AutoMuleConfig = AutoMuleConfig()
+    auto_scan: AutoScanConfig = AutoScanConfig()
+    auto_stim: AutoStimConfig = AutoStimConfig()
+
+
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
-    """idle_worker, auto_supply (depots), auto_repair (Terran only), auto_worker (SCVs)."""
+    """idle_worker, auto_supply (depots), auto_repair (Terran only), auto_worker (SCVs), and
+    the skills: auto_mule, auto_scan, auto_stim (tanks and mines: the shared auto_deploy)."""
     from copilot.macro.auto_repair import AutoRepair
     from copilot.macro.auto_supply import AutoSupply
     from copilot.macro.auto_worker import AutoWorker
     from copilot.macro.idle_worker import IdleWorker
 
     m = cfg.macro
+    settings = cfg.races.get(race.name)
+    terran = settings if isinstance(settings, TerranConfig) else TerranConfig()
     return [
         AutoSupply(m.auto_supply, race),
         IdleWorker(m.idle_worker, race),
         AutoRepair(m.auto_repair, race),
         AutoWorker(m.auto_worker, race),
+        AutoMule(terran.auto_mule, race),
+        AutoScan(terran.auto_scan, race),
+        AutoStim(terran.auto_stim, race),
     ]
 
 
@@ -75,6 +103,14 @@ PROFILE = RaceProfile(
     non_army=frozenset({"MULE", "AUTOTURRET", "POINTDEFENSEDRONE", "KD8CHARGE"}),
     builder_stays=True,  # an SCV builds the whole time
     macro=macro_behaviors,
+    chat_words={
+        "mule": "auto_mule",
+        "scan": "auto_scan",
+        "stim": "auto_stim",
+        # the shared auto_deploy (!deploy) by its old words: tanks and mines alike (183)
+        "siege": "auto_deploy",
+        "tank": "auto_deploy",
+    },
 )
 
-SETTINGS = RaceConfig  # Terran has no settings of its own beyond the shared RaceConfig
+SETTINGS = TerranConfig

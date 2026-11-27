@@ -140,6 +140,7 @@ def test_zerg_macro_behaviors_and_modes() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
+        ("auto_deploy", "auto"),  # shared (copilot/micro/behaviors/auto_deploy.py)
         ("auto_transfuse", "auto"),  # zerg_casts.py (Z40, Z41), priority 47
         ("auto_bile", "auto"),
         ("auto_inject", "auto"),

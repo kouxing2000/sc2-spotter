@@ -1,6 +1,16 @@
 # Terran voice words, merged onto config/messages.zh.yaml when you play Terran.
 energy:
-  ORBITALCOMMAND: 可以扔矿骡
+  ORBITALCOMMAND: 可以扔矿骡  # the coach's energy_ready, if casters has the orbital again
+names:
+  auto_mule: 自动矿骡
+  auto_scan: 自动扫描
+  auto_stim: 自动兴奋剂
+reminders:
+  mule_ready: 可以扔矿骡                 # auto_mule on remind
+  scan_needed: 有看不见的敌人在打，扫描一下  # auto_scan on remind
+  stim_now: 打兴奋剂                     # auto_stim on remind
+  deploy_now: 架起坦克，埋下寡妇雷         # auto_deploy on remind (the shared line: messages.zh.yaml)
+  undeploy_now: 先收起坦克和寡妇雷再走     # auto_deploy on remind: your order sends them far
 unit_names:
   MARINE: 陆战队
   MARAUDER: 掠夺者

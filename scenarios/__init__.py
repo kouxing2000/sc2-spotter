@@ -237,4 +237,28 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.cancel_refunds",
         "fast, --race: what SC2 gives back for each cancel, and what a destroyed building loses",
     ),
+    #
+    # ---- Terran skills (2026-11-26): auto_mule, auto_scan, auto_stim; tanks and mines: the
+    # shared auto_deploy (terran_siege, terran_deploy) ----
+    "terran_mule": (
+        "scenarios.terran_mule",
+        "auto_mule: a MULE at 50 energy on a good field, a scan kept once cloak shows; --compare",
+    ),
+    "terran_scan": (
+        "scenarios.terran_scan",
+        "auto_scan: a dark templar hits held marines, the orbital scans it; --compare",
+    ),
+    "terran_stim": (
+        "scenarios.terran_stim",
+        "auto_stim: marines stim together against roaches, not in a losing fight; --compare",
+    ),
+    "terran_siege": (
+        "scenarios.terran_siege",
+        "auto_deploy: idle tanks are sieged before roaches reach them; --compare",
+    ),
+    "terran_deploy": (
+        "scenarios.terran_deploy",
+        "auto_deploy: tanks and mines A-moved 20 away unsiege, go, siege again (mines ahead); "
+        "on the way an enemy sieges them there; micro only; --compare",
+    ),
 }

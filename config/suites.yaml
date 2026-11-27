@@ -89,6 +89,16 @@ lean:
         covers: [auto_transfuse]
       - zerg_bile: scenario zerg_bile
         covers: [auto_bile]
+      - terran_mule: scenario terran_mule
+        covers: [auto_mule]
+      - terran_scan: scenario terran_scan
+        covers: [auto_scan]
+      - terran_stim: scenario terran_stim
+        covers: [auto_stim]
+      - terran_siege: scenario terran_siege
+        covers: [auto_deploy]
+      - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
+        covers: [auto_deploy]
 
 nightly:
   about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 55 minutes
@@ -295,6 +305,16 @@ value:
         covers: [auto_shade]
       - m-support_safety: scenario support_safety --compare
         covers: [support_safety]
+      - m-mule: scenario terran_mule --compare
+        covers: [auto_mule]
+      - m-scan: scenario terran_scan --compare
+        covers: [auto_scan]
+      - m-stim: scenario terran_stim --compare
+        covers: [auto_stim]
+      - m-siege: scenario terran_siege --compare
+        covers: [auto_deploy]
+      - m-deploy: scenario terran_deploy --compare  # off: the tanks stay sieged where they were
+        covers: [auto_deploy]
       - v-t-1v1-off-s1: simtest --race terran --vs zerg --difficulty Medium --map Simple96 --minutes 10 --seed 1 --assist all=off
         covers: [simtest]
       - v-t-2v2-off-s1: simtest --race terran --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Medium --seed 1 --assist all=off

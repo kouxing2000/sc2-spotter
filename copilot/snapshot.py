@@ -30,6 +30,25 @@ NON_ARMY_TYPES = frozenset({"SCV", "PROBE", "DRONE", "MULE", "LARVA", "EGG"})
 # Enemy structures that defend but have no weapon of their own in the game data: a bunker
 # shoots with the marines inside (kite keeps out of its range, `behaviors.kite.bunker_range`)
 DEFENSE_WITHOUT_WEAPON = frozenset({"BUNKER"})
+# s2clientprotocol raw CloakState: Cloaked (1) is cloaked and not detected by the observer
+CLOAKED_HIDDEN = 1
+# Buffs whose start costs the unit its own life (a stim: 10 for a marine, 20 for a marauder).
+# The life lost in the step one appears is not a hit: unseen_fire pulled freshly stimmed
+# marines out of the fight as unseen fire (scenario terran_stim, 2026-11-26; deviation 184)
+SELF_DAMAGE_BUFFS = frozenset({"STIMPACK", "STIMPACKMARAUDER"})
+
+
+def hidden(u: UnitView) -> bool:
+    """An enemy we cannot attack without detection: cloaked, or burrowed (a burrowed widow
+    mine reads CloakState NotCloaked, 3, not Cloaked: scenario terran_scan, 2026-11-26)."""
+    return u.cloaked or u.is_burrowed
+
+
+def self_inflicted(before: frozenset[str] | None, now: frozenset[str]) -> bool:
+    """A self-damage buff started since the last step (`before`: its buffs then)."""
+    return bool((now & SELF_DAMAGE_BUFFS) - (before or frozenset()))
+
+
 # Buffs that make a unit invulnerable: an attack ordered on it is refused
 # (CantTargetInvulnerableUnits; kite, Zerg 2v2 value run 2026-11-25). BuffId names checked in
 # burnysc2 7.3.0 and data/stableid-98745.json (rule 3); which a melee game uses is 待核实:
@@ -106,6 +125,9 @@ class UnitView:
     # Any owner's unit with a buff in INVULNERABLE_BUFFS (stasis, the Nexus's): an attack
     # ordered on it is refused (CantTargetInvulnerableUnits: kite, value run 2026-11-25)
     invulnerable: bool = False
+    # An enemy cloaked or burrowed that we do not detect (the proto's CloakState Cloaked): only
+    # a scan or a detector shows it (Terran's auto_scan, 2026-11-26)
+    cloaked: bool = False
 
     @property
     def is_idle(self) -> bool:
@@ -501,6 +523,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         addon=_addon(unit) if own and structure and p.add_on_tag else None,
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
         invulnerable=buffed and _invulnerable(buff_ids),
+        cloaked=not own and p.cloak == CLOAKED_HIDDEN,
     )
 
 
@@ -548,6 +571,7 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         buffs=_buff_names(unit) if own else frozenset(),
         # tests' stand-ins may have no proto
         invulnerable=_invulnerable(getattr(getattr(unit, "_proto", None), "buff_ids", ())),
+        cloaked=not own and getattr(getattr(unit, "_proto", None), "cloak", 0) == CLOAKED_HIDDEN,
     )
 
 

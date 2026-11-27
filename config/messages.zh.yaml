@@ -19,6 +19,8 @@ reminders:
   gas_needed: 气不够了，派农民去采气      # Steven: the build wants more gas soon than comes in
   gas_plenty: 气太多了，可以拉几个去采矿  # Steven: gas banked for what comes, minerals short
   cancel_now: 快取消！            # auto_cancel, remind: a building or cocoon about to die before it is done
+  deploy_now: 停下了，架起来      # auto_deploy, remind: a unit of its table stopped (a race's own words win)
+  undeploy_now: 要走了，先收起来  # auto_deploy, remind: your order sends a deployed unit far
   supply_soon: 快卡人口了
   supply_blocked: 卡人口！
   money_taken: "钱被用了，先补{name}"   # Steven: the money held for supply was spent
@@ -99,6 +101,7 @@ names:
   auto_worker: 自动造农民
   auto_gas: 自动采气
   auto_cancel: 自动取消
+  auto_deploy: 自动收放
   coach: 教练
   auto_group: 自动编队
 # Count words for several of one item ("两个传送门"); other counts are said as digits.

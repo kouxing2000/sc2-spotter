@@ -14,6 +14,7 @@ from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Budget, MacroBase
 from copilot.macro.bases import BaseMinerals
 from copilot.micro.base import Behavior
+from copilot.micro.behaviors.auto_deploy import AutoDeploy
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.baneling_split import BanelingSplit
 from copilot.micro.behaviors.blink_back import BlinkBack
@@ -33,7 +34,7 @@ IMPLEMENTED: frozenset[str] = frozenset(BEHAVIOR_IDS)
 def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior]:
     """Implemented behaviors by id, highest priority first. A behavior whose config says
     `enabled: false` is still built: the switch decides, so it can be turned on mid-game.
-    `race` None (micro_only): no macro behaviors."""
+    `race` None (micro_only): no macro behaviors but auto_deploy (_deploy_alone)."""
     behaviors: list[Behavior] = [
         EffectDodge(cfg.behaviors.effect_dodge, cfg.threats),
         BanelingSplit(cfg.behaviors.baneling_split, cfg.threats),
@@ -53,6 +54,9 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         # auto_cancel is shared: every race (deviation 150)
         if not any(b.id == AutoCancel.id for b in macro):
             macro.append(AutoCancel(cfg.macro.auto_cancel, race))
+        # auto_deploy is shared: every race (deviation 185)
+        if not any(b.id == AutoDeploy.id for b in macro):
+            macro.append(AutoDeploy(cfg.macro.auto_deploy, race))
         not_macro = [b.id for b in macro if not isinstance(b, MacroBase)]
         if not_macro:
             raise TypeError(f"{race.name}: RaceProfile.macro must return MacroBase, {not_macro}")
@@ -75,8 +79,22 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
             if isinstance(behavior, AutoSupply):  # its holds are for the supply building
                 budget.describe(behavior.id, race.supply_item, behavior.supply.min_minerals)
         behaviors += macro
+    else:
+        behaviors += _deploy_alone(cfg)
     ids = [b.id for b in behaviors]
     if len(set(ids)) != len(ids):
         raise ValueError(f"two behaviors share an id: {sorted(ids)}")
     behaviors.sort(key=lambda b: -b.priority)
     return {b.id: b for b in behaviors}
+
+
+def _deploy_alone(cfg: Config) -> list[Behavior]:
+    """micro_only: auto_deploy runs too (it is micro, with a mode: deviation 185), for the race
+    played when it has a RaceProfile (random has none until SC2 picks)."""
+    from copilot.races import RaceNotSupported, get_race
+
+    try:
+        race = get_race(cfg.game.race)
+    except RaceNotSupported:
+        return []
+    return [AutoDeploy(cfg.macro.auto_deploy, race)]
