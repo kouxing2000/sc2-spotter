@@ -245,7 +245,7 @@ class Copilot:
             self.coach.supply_ahead = supply.ahead  # remind mode's supply_soon (deviation 171)
             self.coach.supply_opening = supply.opening
         # every race's auto_worker: the build's next step keeps its minerals for a while, a
-        # townhall being built counts by its build time (deviation 183; Zerg's Z37, Z39 first)
+        # townhall being built counts by its build time (deviation 188; Zerg's Z37, Z39 first)
         worker = self.behaviors.get("auto_worker")
         if isinstance(worker, AutoWorker):
             worker.build_step = self._build_step

@@ -1,4 +1,4 @@
-"""auto_worker's every-race rules (deviation 183; Zerg's Z37 and Z39 first, Steven 2026-11-26:
+"""auto_worker's every-race rules (deviation 188; Zerg's Z37 and Z39 first, Steven 2026-11-26:
 "我们很多逻辑不是只在同一个种族上起作用"): a townhall being built counts in the worker target,
 and the build's next step keeps its minerals. Terran's command center and Protoss's nexus here
 (the shared copilot/macro/auto_worker.py); Zerg's larva in tests/test_race_zerg_macro.py (the

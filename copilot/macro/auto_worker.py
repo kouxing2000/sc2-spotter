@@ -20,7 +20,7 @@ The townhalls that train the worker and the gas buildings are the race's
 this one (copilot/races/zerg_macro.LarvaDrones) and keeps the rules below.
 
 Every race (Steven, 2026-11-26: "我们很多逻辑不是只在同一个种族上起作用"; Zerg's Z37 and Z39,
-made shared; deviation 183):
+made shared; deviation 188):
   building   a townhall being built counts in the target once it is done within
              idle_worker.lookahead_s (120 s): 2 workers a mineral field it will have
              (`BaseMinerals.future_ideal`, as idle_worker sends workers to it). Its build time

@@ -450,7 +450,7 @@ class AutoWorkerConfig(MacroBehaviorConfig):
     per_base: int = Field(default=16, ge=0)  # the same target as coach.worker_idle
     per_gas: int = Field(default=3, ge=0)
     max_workers: int = Field(default=70, ge=0)
-    # Every race (deviation 183; Zerg's Z37 and Z39 first, value 2026-11-26). A townhall being
+    # Every race (deviation 188; Zerg's Z37 and Z39 first, value 2026-11-26). A townhall being
     # built counts in the target, 2 a mineral field it will have, once it is done within
     # idle_worker.lookahead_s (the build time from the game data). false: finished ones only
     count_building: bool = True

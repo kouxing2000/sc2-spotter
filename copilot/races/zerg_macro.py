@@ -428,7 +428,7 @@ class LarvaOverlords(AutoSupply):
 class LarvaDrones(AutoWorker):
     """auto_worker for Zerg: drones from larva, keeping a share of the larva for you. The
     target (a hatchery being built counts, Z37) and the build's next step keeping its
-    minerals (Z39) are the shared auto_worker's (deviation 183); here only what larva needs:
+    minerals (Z39) are the shared auto_worker's (deviation 188); here only what larva needs:
     your share (Z2, Z36), the pause after your morph (Z4), the queen step left to
     auto_queens."""
 

@@ -46,7 +46,7 @@ class LarvaConfig(_Strict):
     share_release_s: float = Field(default=8.0, ge=0.0)
     # Z37 and Z39 (a hatchery being built in the drone target, the build's next step keeps its
     # minerals) are every race's now: macro.auto_worker count_building, build_yield_s,
-    # build_react_s (copilot/macro/auto_worker.py, deviation 183)
+    # build_react_s (copilot/macro/auto_worker.py, deviation 188)
     # Z38 (seed 1: the 2nd overlord at 16/22, 0:35, put the natural 8 s behind): before a pool
     # is finished, larva can only be drones or overlords, so auto_supply's overlord waits while
     # the supply left is more than the larva could fill before it is out. false: Z3's rule only

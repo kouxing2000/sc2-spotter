@@ -6404,13 +6404,13 @@ Steven 的话：
 
 **与设计文档的偏差（守则 9）**
 
-183. **在造的基地算进农民目标、build 的下一步先留钱，三个种族都用**：设计第 5 节的 auto_worker 只看目标、钱和人口，目标只算造好的基地（偏差 152、154 先给虫族加了这两条）。现在共用的 auto_worker 对三个种族都这样做，配置在 `macro.auto_worker`（`count_building`、`build_yield_s`、`build_react_s`），虫族的 `LarvaDrones` 用同一份。
+188. **在造的基地算进农民目标、build 的下一步先留钱，三个种族都用**：设计第 5 节的 auto_worker 只看目标、钱和人口，目标只算造好的基地（偏差 152、154 先给虫族加了这两条）。现在共用的 auto_worker 对三个种族都这样做，配置在 `macro.auto_worker`（`count_building`、`build_yield_s`、`build_react_s`），虫族的 `LarvaDrones` 用同一份。
 
 **已知问题 / 还没做的**
 
 - 人族开着副驾时，开局的气矿晚 1–2 秒、有一个种子的分矿晚 16 秒，是这次以前就有的，没查原因。
 - build 的一步还没到它的人口时，农民照常造（照搬虫族的规则）。Z37 让目标变大以后，这几个农民会花掉那一步要的矿（人族工厂晚了 3 秒）。要不要在那一步快到时就开始留，可以以后再看。
-- 编号：偏差 178–182 是我在人族分支上的（6dfb2e6），所以这次用 183。
+- 编号：偏差 178–182 是我在人族分支上的（6dfb2e6），所以这次用 183。合并时主会话改成了 188：人族的 auto_siege 已经用了 183。
 
 ## 补测试：共用的行为换着种族测（2026-11-26，开局窗口会话）
 
@@ -6495,7 +6495,7 @@ Steven 的话：
 
 主会话转来 Steven 的话（2026-11-26）：“我们关于 Copilot 操作兵种的这些测试，能不能不要每次都从基地采矿重新开始？能不能直接把兵种做好，设置好两军交战这样的场景？因为这些都跟那些 building 没有关系啊”。
 
-**改了**（`scenarios/arena.py`，偏差 185）
+**改了**（`scenarios/arena.py`，偏差 189）
 - `arena(场景, keep=(...), look_at=None)` 包住一个场景的 on_start / on_step。场景的别的属性（`micro_only`、结果）照旧从场景本身读。地图还是 Simple64：
   1. 开局：在我们开局的地方往外（背对地图中间）7 格放一个我们的补给站（keeper）。混战模式里一方没有建筑就算输，有了它，基地没了也不算输。三个种族开局都没有补给站，所以认补给站就是认它。先试过放在地图角上：打虫族时那个补给站没立住，清场一杀就输了（join --race zerg）。用 debug 显示全图一次，下一步就能看到对面的主基地。宏观助手除了 `keep` 里的（要测的那个，例如 auto_shield）全部关掉，教练也关掉：副驾只做微操。
   2. 看到对面主基地以后（最多等 12 步，大约 0.2 秒游戏时间）：双方的单位全部杀掉（基地、农民、幼虫、领主），只留我们的补给站和对面开局的那个主基地。地图回到正常的迷雾，场景看到的又是自己的视野。镜头移到地图中间（交战的地方）。
@@ -6580,13 +6580,13 @@ lean 总时间：
 - `copilot suite lean` 全部跑了：后那次 29/32。没过的三项：lowhp、kite_amove 改了以后单独重跑都过了；auto_cancel 单独重跑也过了。
 - 每个测试都不到 3 分钟：最长的是 kite `--compare`，79 秒。
 
-185. **微操场景在竞技场里打**：设计第 10 节的场景在 Simple64 上用 debug 摆一场仗，双方的基地和经济照常跑。现在微操场景开局先清场：双方的单位都杀掉，只留我们开局后面的一个补给站和对面开局的主基地；宏观助手（要测的除外）和教练都关掉；镜头跟着交战。场景要的敌人动作照旧自己下命令。
+189. **微操场景在竞技场里打**：设计第 10 节的场景在 Simple64 上用 debug 摆一场仗，双方的基地和经济照常跑。现在微操场景开局先清场：双方的单位都杀掉，只留我们开局后面的一个补给站和对面开局的主基地；宏观助手（要测的除外）和教练都关掉；镜头跟着交战。场景要的敌人动作照旧自己下命令。
 
 ## 竞技场的第二种用法：Clearing，给自己管阶段的场景（2026-11-26，神族会话）
 
 主会话转来：虫族会话（`scenarios/zerg_fight.py`）和人族会话（2e2ec2a，`scenarios/terran_rig.py` 的 `Arena`）等不及，各自写了临时的清场代码；共用的 arena 要让它们能直接换过来。Steven：“你看了几个 sub agent，确保它们的工作之间可以配合好。”
 
-**改了**（`scenarios/arena.py`，还是偏差 185）
+**改了**（`scenarios/arena.py`，还是偏差 189。合并时主会话从 185 改过来：人族的 auto_deploy 已经用了 185）
 - 清场的部分抽成 `Clearing`，接口和人族的 `Arena` 一样：
   - `Clearing()`、`Clearing(keep_map=True)`；
   - on_start 里 `await field.start(bot)`；
@@ -7022,3 +7022,25 @@ plan:
   - 租着的工人，游戏自己把它的命令换成送矿，IntentDetector 当成人下的命令（信号 B，`ability 296`）：矿区场景 56 次租约里有 2 次。
 - 跳虫的拉散好处小（见上）。要更有用，大概得让跳虫跑开、不回头咬，或者近战单位不跟着 restore prior 回去打；这是改行为本身，没做。
 - 价值报告（`scenarios/value.py`）还读不到新场景的 `value_rows`（和输血、胆汁一样）。
+
+## 合并：五个会话的第二批（2026-11-26，主会话）
+
+- 合进 `try-all` 的（在临时副本里按顺序合）：
+  - common logic `claude/heuristic-bell-b1821e`：补给站成排留路、女王步骤、神族四个技能、march 和 support_safety、P10 三族、Shift+1 编队、march 让给部署。
+  - 开局窗口 `claude/kind-davinci-36825a`：三族审查表、Z37/Z39 三族通用（偏差 188）、补测试、团队局的基地三族通用、drain 的检查。
+  - 神族 `claude/stoic-chebyshev-eaf614`：竞技场（偏差 189）、钱够了三族、侦查（186）、两个教练提示（187）。
+  - 人族 `claude/terran-dc4c65`：矿骡、扫描、兴奋剂（180–184）、部署（185）、人族 build 的作战计划、coach 和 terran_scan 的修复。
+  - 虫族 `claude/jolly-lumiere-ec8068`：毒爆拉散三族。
+- 主会话解的冲突，都是两边都要的：
+  - `copilot/pipeline.py`：教练的兵力比和 march、deploy 的接线都留。
+  - `tests/test_suite.py`：value 的微操项取并集。
+  - `copilot/coach/rules.py`：import 取并集。
+  - `scenarios/group.py`：用竞技场，时间 75 秒，因为加了合并编队的几步。
+  - `config/suites.yaml`、`scenarios/__init__.py`：都留。
+  - `tests/test_race_protoss.py`：部署是共用的，排在神族自己的技能前面。
+  - `copilot/snapshot.py`：两份敌方建筑都留。`structures` 是看过的都算，给“哪些基地被占了”用；`visible_structures` 是现在看得见的，给侦查用。
+  - `scenarios/banelings.py`：农民那一项（要矿区和 SCV）和练习不进竞技场，其余进。
+- 主会话改的一个测试：`test_the_pipeline_wires_march_to_auto_deploy_when_it_is_there`。原来写着“还没有 auto_deploy”，现在有了，改成查 march 确实接到了 deploy。
+- 检查：ruff、mypy 通过；pytest 1748 过、1 个 xfail；lean 50/50。树 `a5a83113`，`try-all` 快进到 `3097398`。
+  - 前一次只合到人族 14b2ea8 时是 42/44：`coach` 要求轨道的“能量满了”，可轨道已经归 auto_mule 了；`terran_scan` 的寡妇雷在竞技场里没开火。人族会话修了（91efe09）。
+- 偏差编号重了两对，主会话改了后来那一个：开局窗口的 183 → 188，神族竞技场的 185 → 189，代码注释和文档一起改了。人族的 183（auto_siege）、185（auto_deploy）不变。

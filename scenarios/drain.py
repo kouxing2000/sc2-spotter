@@ -16,7 +16,7 @@ auto_supply, auto_worker and idle_worker on auto, the coach into a fake voice:
         Arrival is counted by where the moved workers are (within NEAR of the new townhall):
         SC2's assigned count goes up as soon as a worker has the gather order, wherever it is.
         -> while it is built, auto_worker trains for it (a townhall being built counts in the
-           target, every race since 2026-11-26, deviation 183): at most the main's need and 2 a
+           target, every race since 2026-11-26, deviation 188): at most the main's need and 2 a
            field at the new base, the main's extra workers counted first (they move there)
   done + END_AFTER_S  leave; the summary has the minerals left per base and the workers moved
 `--compare`: the same game again with pre_transfer_s 0 (the balancing alone, after it is done).

@@ -290,7 +290,7 @@ def test_the_builds_next_step_keeps_its_minerals() -> None:
     assert step_game(at(10, 275, item="HATCHERY")) == []  # a hatchery's 275: none
     assert step_game(at(10, 275, 21.0)) == [10, 11, 12]  # due 21 s: you are not doing it
     assert step_game(at(None, 275, time_s=600.0)) == [10, 11, 12]  # by time, not due yet
-    off = {"macro": {"auto_worker": {"build_yield_s": 0.0}}}  # every race's (deviation 183)
+    off = {"macro": {"auto_worker": {"build_yield_s": 0.0}}}  # every race's (deviation 188)
     assert step_game(at(10, 275), changes=off) == [10, 11, 12]
 
 
