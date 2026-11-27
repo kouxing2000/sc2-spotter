@@ -8,9 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fakes import unit
+from fakes import building, coach_for, run_for, unit, write_build
 from sc2.ids.ability_id import AbilityId
-from test_coach_steps import building, coach_for, run_for, write_build
 
 from copilot.coach.facts import GameFacts
 from copilot.coach.messages import load_messages
@@ -214,7 +213,7 @@ def test_minerals_piling_up_while_behind_say_what_to_spend_on(tmp_path: Path) ->
     bank line now names the behind step and its keys, while it can be done."""
     from dataclasses import replace
 
-    from test_coach_steps import snap
+    from fakes import coach_snap as snap
 
     build = write_build(
         tmp_path, "zerg", "  - { time: '0:10', item: SPAWNINGPOOL, say: 血池, label: Pool }\n"

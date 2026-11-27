@@ -2,28 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fakes import Game, enemy, unit
+from fakes_bot import FakeClient
 
 from copilot.config import load_config
 from copilot.control.switches import BEHAVIOR_IDS
 from copilot.overlay.draw import draw as draw_overlay
 from copilot.overlay.draw import status_line
-
-
-class FakeClient:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
-
-    def __getattr__(self, name: str) -> Any:
-        def record(*args: Any, **kwargs: Any) -> None:
-            self.calls.append((name, args, kwargs))
-
-        return record
-
-    def of(self, name: str) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
-        return [(a, k) for n, a, k in self.calls if n == name]
 
 
 def test_status_line_micro_part() -> None:

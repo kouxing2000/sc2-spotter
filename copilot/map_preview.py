@@ -210,6 +210,33 @@ def playable_area(map_info: bytes) -> Area | None:
     return left, bottom, right, top
 
 
+PLAYER_ROW = 23  # a MapInfo player row: its number, its control, then 21 bytes (color, race...)
+USER, NEUTRAL, HOSTILE = 1, 3, 4  # a row's control (2: a computer the map sets)
+
+
+def player_slots(map_info: bytes) -> list[int] | None:
+    """The players a person or a computer can take (control "user"), from MapInfo's player
+    table; None when it cannot be found. A map has one row per player it defines, from Neutral
+    (player 0) to Hostile (player 15). Found by that shape (a count, then the rows), not by
+    reading every field before it: it is the one place in each of the 58 maps installed on
+    2026-11-27 that fits, and the slots are the maps' own (1v1 maps 1-2, 2v2 1-4, 3v3 1-6, 4v4
+    1-8). Old Sun Temple LE is a 1v1 map with 4 start locations ("one close spawn is
+    disabled"): slots 1 and 2 only, so a 2v2 there has no players 3 and 4."""
+    found = []
+    for at in range(8, len(map_info) - 4):
+        (count,) = struct.unpack_from("<I", map_info, at)
+        end = at + 4 + count * PLAYER_ROW
+        if not 2 <= count <= 16 or end > len(map_info):
+            continue
+        rows = [map_info[at + 4 + i * PLAYER_ROW : at + 6 + i * PLAYER_ROW] for i in range(count)]
+        ids = [r[0] for r in rows]
+        if rows[0] != bytes([0, NEUTRAL]) or rows[-1] != bytes([15, HOSTILE]):
+            continue
+        if ids == sorted(set(ids)) and all(1 <= r[1] <= 4 for r in rows):
+            found.append([r[0] for r in rows if r[1] == USER])
+    return found[0] if len(found) == 1 else None
+
+
 def minimap_point(point: Point, area: Area, width: int, height: int) -> Point:
     """A map cell's place in the minimap image: the playable area 1:1 in its middle (smaller
     when it would not fit), map y up, image rows down."""

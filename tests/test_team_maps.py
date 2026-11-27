@@ -1,13 +1,21 @@
 """Team maps made in code (copilot/mpq.py, copilot/team_maps.py; Steven, 2026-11-25: 2v2): the
-MPQ writer reads back with mpyq, the teams' alliances go into the melee script, and
-`copilot maps make-team` writes Maps/Teams/<map>_<teams>.SC2Map. No SC2 (spike S8 plays it)."""
+MPQ writer reads back with mpyq, what the map editor writes (sectors) reads back, the teams'
+alliances go into the melee script, and `copilot maps make-team` writes
+Maps/Teams/<map>_<teams>.SC2Map. No SC2 (spike S8 plays it)."""
 
 from __future__ import annotations
 
+import bz2
+import random
+import re
+import struct
+import zlib
+from collections.abc import Callable
 from pathlib import Path
 
 import mpyq
 import pytest
+from fakes import player_table
 
 from copilot import main as cli
 from copilot import mpq, preflight
@@ -78,6 +86,91 @@ def test_an_archive_reads_back_with_mpyq(tmp_path: Path) -> None:
     assert not list(tmp_path.glob("*.part"))
 
 
+# ---------------------------------------------------------------- reading what the editor writes
+# The map editor stores files in sectors, each compressed only when that is smaller; mpyq takes a
+# full sector stored as it is for a compressed one (the 2026 2v2 maps' JPG screenshots).
+
+SECTOR = 512 << mpq.SECTOR_SHIFT
+PHOTO = random.Random(1).randbytes(3 * SECTOR + 700)  # like a JPG: does not compress
+TEXT = ("void InitMap () {}\r\n" * 900).encode()  # compresses, several sectors
+
+
+def sectors(
+    how: Callable[[bytes], bytes] | None = None, only: bytes | None = None, flags: int = 0
+) -> mpq.Store:
+    """Each file in sectors with a checksum table after them, as the editor writes: a sector
+    zlib-compressed (or `how`) when that is smaller, else as it is. `only`: `how` and `flags`
+    for that file alone."""
+
+    def store(data: bytes) -> tuple[bytes, int]:
+        mine = only is None or data == only
+        pack = how if how is not None and mine else lambda c: bytes([mpq.ZLIB]) + zlib.compress(c)
+        parts = []
+        for i in range(0, len(data), SECTOR):
+            chunk = data[i : i + SECTOR]
+            packed = pack(chunk)
+            parts.append(packed if len(packed) < len(chunk) else chunk)
+        starts = [4 * (len(parts) + 2)]
+        for part in parts:
+            starts.append(starts[-1] + len(part))
+        crc = b"".join(struct.pack("<I", zlib.adler32(p)) for p in parts)
+        starts.append(starts[-1] + len(crc))
+        table = struct.pack(f"<{len(starts)}I", *starts)
+        kind = mpq.FILE_EXISTS | mpq.FILE_COMPRESS | mpq.FILE_SECTOR_CRC | (flags if mine else 0)
+        return table + b"".join(parts) + crc, kind
+
+    return store
+
+
+def test_sectors_stored_as_they_are_read_back(tmp_path: Path) -> None:
+    """A full sector stored as it is, a compressed one, a last short one, a size that is a
+    whole number of sectors: the bytes as they went in. mpyq cannot read the photo."""
+    files = {"Screenshot-01.jpg": PHOTO, "MapScript.galaxy": TEXT, "Even": PHOTO[: 2 * SECTOR]}
+    path = tmp_path / "Edited.SC2Map"
+    path.write_bytes(mpq.pack(files, sectors()))
+    assert mpq.read_all(path) == files
+    with pytest.raises(RuntimeError, match="Unsupported compression"):
+        mpyq.MPQArchive(str(path)).read_file("Screenshot-01.jpg")
+
+
+def test_bzip2_sectors_are_read(tmp_path: Path) -> None:
+    path = tmp_path / "Bzip2.SC2Map"
+    path.write_bytes(
+        mpq.pack({"MapScript.galaxy": TEXT}, sectors(lambda c: b"\x10" + bz2.compress(c)))
+    )
+    assert mpq.read_all(path) == {"MapScript.galaxy": TEXT}
+
+
+@pytest.mark.parametrize(
+    ("how", "flags", "says"),
+    [
+        (
+            lambda c: b"\x08" + zlib.compress(c),
+            0,
+            "sector 0 is compressed with 0x08 (PKWARE implode)",
+        ),
+        (lambda c: b"\x12" + zlib.compress(c), 0, "0x12 (LZMA); this reads zlib and bzip2"),
+        (lambda c: b"\x22" + zlib.compress(c), 0, "0x22 (zlib + sparse)"),
+        (None, mpq.FILE_ENCRYPTED, "MapScript.galaxy is encrypted"),
+        (None, mpq.FILE_IMPLODE, "MapScript.galaxy is PKWARE-imploded"),
+    ],
+)
+def test_a_file_this_cannot_read_is_named(
+    how: Callable[[bytes], bytes] | None, flags: int, says: str, tmp_path: Path
+) -> None:
+    """Not a crash (an unknown number must never crash the game): a ValueError naming the map,
+    the file and what it is."""
+    path = tmp_path / "Odd.SC2Map"
+    files = {"Objects": b"<PlacedObjects/>", "MapScript.galaxy": TEXT}
+    path.write_bytes(mpq.pack(files, sectors(how, only=TEXT, flags=flags)))
+    with pytest.raises(ValueError, match=re.escape(says)) as caught:
+        mpq.read_all(path)
+    assert str(caught.value).startswith("Odd.SC2Map: ")
+    (tmp_path / "Not.SC2Map").write_bytes(b"not an archive")
+    with pytest.raises(ValueError, match=re.escape("Not.SC2Map: not an archive this reads")):
+        mpq.read_all(tmp_path / "Not.SC2Map")
+
+
 # ---------------------------------------------------------------- the teams
 
 
@@ -123,6 +216,23 @@ def test_make_team_map(tmp_path: Path) -> None:
         make_team_map(source, "5v5", tmp_path)
 
 
+def test_the_map_needs_a_player_slot_for_everyone(tmp_path: Path) -> None:
+    """OldSunTempleLE (2026-11-27): a 1v1 map with 4 start locations has player slots 1 and 2
+    only; made into a 2v2, players 3 and 4 got nothing and the game was won at 0.0 s."""
+    source = melee_map(tmp_path)
+    files = mpq.read_all(source)
+    mpq.write(source, {**files, "MapInfo": player_table(1, 2)})
+    with pytest.raises(ValueError) as caught:
+        make_team_map(source, "2v2", tmp_path)
+    assert str(caught.value) == (
+        "Four has player slots for players 1, 2 only (a map for 2, whatever its start"
+        " locations); 2v2 needs players 3, 4 too"
+    )
+    assert not (tmp_path / "Teams" / "Four_2v2.SC2Map").exists()
+    mpq.write(source, {**files, "MapInfo": player_table(1, 2, 3, 4)})
+    assert make_team_map(source, "2v2", tmp_path).is_file()
+
+
 def test_copilot_maps_make_team(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -134,6 +244,38 @@ def test_copilot_maps_make_team(
     assert cli.main(["maps", "make-team", "Nowhere", "2v2"]) == cli.EXIT_CONFIG_ERROR
     assert cli.main(["maps", "make-team", "Four", "3v3"]) == cli.EXIT_CONFIG_ERROR
     assert "needs 6" in capsys.readouterr().err
+
+
+def editor_map(folder: Path, name: str, store: mpq.Store) -> Path:
+    """A melee map as the editor writes it (in sectors), with a screenshot."""
+    path = folder / "Ladder" / f"{name}.SC2Map"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    files = {"MapScript.galaxy": MELEE_SCRIPT.encode(), "Objects": objects(4), "Shot.jpg": PHOTO}
+    path.write_bytes(mpq.pack(files, store))
+    return path
+
+
+def test_make_team_from_a_map_the_editor_wrote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Yellowjacket, FieldsofDeathCE, UndercurrentLE (2026-11-27): their screenshots' full
+    sectors stored as they are. The made map has the screenshot as it was; a map with a file
+    this cannot read is refused with the file named, no crash."""
+    maps = tmp_path / "Maps"
+    editor_map(maps, "Jacket", sectors())
+    monkeypatch.setattr(preflight, "maps_folder", lambda *a, **k: maps)
+    assert cli.main(["maps", "make-team", "Jacket", "2v2"]) == 0
+    made = mpq.read_all(maps / "Teams" / "Jacket_2v2.SC2Map")
+    assert made["Shot.jpg"] == PHOTO and b"SetAlliance" in made["MapScript.galaxy"]
+    # the script compressed some other way (a photo would be stored as it is: it does not shrink)
+    odd = sectors(lambda c: b"\x12" + zlib.compress(c), only=MELEE_SCRIPT.encode())
+    editor_map(maps, "Odd", odd)
+    capsys.readouterr()
+    assert cli.main(["maps", "make-team", "Odd", "2v2"]) == cli.EXIT_CONFIG_ERROR
+    err = capsys.readouterr().err
+    says = "Odd.SC2Map: MapScript.galaxy sector 0 is compressed with 0x12 (LZMA)"
+    assert f"could not make it: {says}" in err
+    assert not (maps / "Teams" / "Odd_2v2.SC2Map").exists()
 
 
 FLAT64 = Path("C:/Program Files (x86)/StarCraft II/Maps/Melee/Flat64.SC2Map")

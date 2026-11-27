@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 import pytest
+from fakes import player_table
 
 from copilot.map_preview import (
     BLANK_COLORS,
@@ -16,6 +17,7 @@ from copilot.map_preview import (
     decode_tga,
     minimap_point,
     playable_area,
+    player_slots,
     players_text,
     read_preview,
     start_locations,
@@ -206,3 +208,14 @@ def test_the_installed_melee_maps(name: str) -> None:
         assert preview.start_locations == 2
     for x, y in preview.starts:
         assert 0 <= x < preview.width and 0 <= y < preview.height
+
+
+def test_the_player_slots_from_mapinfo() -> None:
+    """The table found by its shape: Neutral (0) first, Hostile (15) last, the users between;
+    no table, or two that fit, is None (not a guess)."""
+    assert player_slots(player_table(1, 2, 3, 4)) == [1, 2, 3, 4]
+    assert player_slots(player_table(1, 2)) == [1, 2]  # Old Sun Temple LE: a 1v1 map, 4 spawns
+    junk = b"IpaM'\x00\x00\x00" + bytes(range(256)) * 3
+    assert player_slots(player_table(1, 2, before=junk)) == [1, 2]
+    assert player_slots(junk) is None
+    assert player_slots(player_table(1, 2) + player_table(1, 2, 3, 4)) is None

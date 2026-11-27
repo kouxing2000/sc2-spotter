@@ -5,78 +5,32 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from fakes import Game, config, observed, unit
+from fakes import GAS_CFG as CFG
+from fakes import GAS_MAIN_FIELDS as MAIN_FIELDS
+from fakes import GATHER_SCV as GATHER
+from fakes import (
+    ONLY_GAS,
+    REFINERY,
+    Game,
+    base_game,
+    config,
+    gas,
+    gas_orders,
+    miner,
+    observed,
+    townhall,
+    unit,
+)
 from sc2.ids.ability_id import AbilityId
 
 from copilot.config import seconds_to_loops
 from copilot.lease.models import LeaseRequest
 from copilot.macro.auto_gas import LOST_S, WARMUP_S, AutoGas
 from copilot.races import get_race
-from copilot.snapshot import OrderView, UnitView
+from copilot.snapshot import OrderView
 
-GATHER = AbilityId.HARVEST_GATHER_SCV.value
 RETURN = AbilityId.HARVEST_RETURN_SCV.value
-# auto_gas alone (the other macro behaviors would take workers and lease slots too)
-ONLY_GAS = {
-    "macro": {
-        "idle_worker": {"mode": "off"},
-        "auto_repair": {"mode": "off"},
-        "auto_supply": {"mode": "off"},
-        "auto_worker": {"mode": "off"},
-        # most tests start with the gas building long finished (test_..._waits_for_its_builder)
-        "auto_gas": {"finished_grace_s": 0.0},
-    }
-}
-CFG = config(ONLY_GAS)
 HOLD_LOOPS = seconds_to_loops(CFG.macro.auto_gas.human_hold_s)
-MAIN_FIELDS = {900: (25.0, 30.0), 901: (25.0, 32.0)}
-FAR_FIELDS = {950: (75.0, 70.0)}
-REFINERY = 300
-
-
-def townhall(tag: int, pos: tuple[float, float], kind: str = "COMMANDCENTER") -> UnitView:
-    return unit(tag, kind, pos=pos, is_structure=True, ideal_harvesters=16, assigned_harvesters=8)
-
-
-def gas(
-    tag: int = REFINERY,
-    pos: tuple[float, float] = (37.0, 30.0),
-    kind: str = "REFINERY",
-    progress: float = 1.0,
-    ideal: int = 3,
-    assigned: int = 0,
-) -> UnitView:
-    return unit(
-        tag,
-        kind,
-        pos=pos,
-        is_structure=True,
-        build_progress=progress,
-        ideal_harvesters=ideal,
-        assigned_harvesters=assigned,
-    )
-
-
-def miner(
-    tag: int, field: int = 900, pos: tuple[float, float] = (28.0, 30.0), kind: str = "SCV"
-) -> UnitView:
-    ability = getattr(AbilityId, f"HARVEST_GATHER_{'SCV' if kind == 'SCV' else kind}").value
-    return unit(tag, kind, pos=pos, orders=(OrderView(ability, target_tag=field),))
-
-
-def base_game(cfg: object = CFG, **gas_kw: object) -> Game:
-    """A Terran main (CC 100) with six miners, a far base (CC 200) with two, one refinery."""
-    game = Game(cfg)  # type: ignore[arg-type]
-    game.mineral_fields = {**MAIN_FIELDS, **FAR_FIELDS}
-    game.add(townhall(100, (30.0, 30.0)), townhall(200, (72.0, 72.0)))
-    game.add(*(miner(t, 900 + t % 2, (27.0 + t * 0.1, 30.0)) for t in range(1, 7)))
-    game.add(miner(11, 950, (74.0, 70.0)), miner(12, 950, (74.0, 71.0)))
-    game.add(gas(**gas_kw))  # type: ignore[arg-type]
-    return game
-
-
-def gas_orders(game: Game, target: int = REFINERY) -> list[int]:
-    return [t for t, c in game.sink.sent if c.ability_id == GATHER and c.target_tag == target]
 
 
 def test_a_finished_refinery_gets_three_from_its_own_base() -> None:

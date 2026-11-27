@@ -4,89 +4,29 @@ that first, and every build in builds/ is checked step by step. No SC2: snapshot
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
 
 import pytest
-from fakes import unit
+from fakes import build_lines as lines
+from fakes import building, coach_for, run_for, unit, write_build
+from fakes import coach_snap as snap
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
-from copilot.coach.build_tracker import BuildOrder, load_build
+from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.facts import GameFacts
 from copilot.coach.library import load_library
 from copilot.coach.messages import load_messages
 from copilot.coach.requirements import first_missing, needs, static_needs
-from copilot.coach.rules import Coach, Reminder
-from copilot.config import load_config, with_overrides
+from copilot.coach.rules import Reminder
 from copilot.races import get_race
-from copilot.snapshot import Snapshot, UnitView
-
-CFG = load_config()
-BUILD_LINES = ("build_next", "build_behind", "build_prereq")
+from copilot.snapshot import UnitView
 
 
 def prereq(race: str, building: str, item: str) -> str:
     """build_prereq's words: build `building` first, `item` needs it (the message files)."""
     words = load_messages(race=race)
     return words.reminder("build_prereq").format(building=words.unit_name(building), item=item)
-
-
-def snap(
-    own: Iterable[UnitView],
-    t: float,
-    supply: float = 12,
-    upgrades: Iterable[str] = (),
-) -> Snapshot:
-    return Snapshot(
-        loop=round(t * 22.4),
-        step=round(t * 11.2),
-        time=t,
-        own={u.tag: u for u in own},
-        supply_used=supply,
-        supply_cap=200,
-        upgrades=frozenset(upgrades),
-    )
-
-
-def building(tag: int, name: str, progress: float = 1.0) -> UnitView:
-    return unit(tag, name, is_structure=True, build_progress=progress)
-
-
-def write_build(tmp_path: Path, race: str, steps: str) -> BuildOrder:
-    path = tmp_path / "test_build.yaml"
-    path.write_text(f"name: test\nrace: {race}\nsteps:\n{steps}", encoding="utf-8")
-    return load_build(path)
-
-
-def coach_for(
-    race: str,
-    build: BuildOrder,
-    changes: dict[str, Any] | None = None,
-    facts: GameFacts | None = None,
-    cls: type[Coach] = Coach,
-) -> Coach:
-    """`cls`: the race's own coach (ProtossCoach) where a test needs it; the shared one else."""
-    cfg = with_overrides(CFG, {"game": {"race": race}, **({"coach": changes} if changes else {})})
-    played = cfg.for_race()
-    messages = load_messages(race=race)
-    return cls(played.coach, messages, get_race(race), played.race, facts or GameFacts(), build)
-
-
-def lines(coach: Coach, s: Snapshot) -> list[Reminder]:
-    return [r for r in coach.step(s, "auto", "auto") if r.rule in BUILD_LINES]
-
-
-def run_for(
-    coach: Coach, own: list[UnitView], seconds: float, start: float = 0.0, **kw: Any
-) -> list[Reminder]:
-    out = []
-    t = start
-    while t < start + seconds:
-        out += lines(coach, snap(own, t, **kw))
-        t += 0.5
-    return out
 
 
 # ---------------------------------------------------------------- requirements (rule 3)

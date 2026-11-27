@@ -129,10 +129,16 @@ def team_map_kind(script: str) -> str | None:
 
 def read_kind(path: Path) -> str | None:
     """The team mode of the map file (its MapScript.galaxy), else None."""
+    return read_team_map(path)[0]
+
+
+def read_team_map(path: Path) -> tuple[str | None, bytes]:
+    """The map file's team mode (else None) and its MapInfo (the player slots)."""
     from copilot import mpq
 
     files = mpq.read_all(path)
-    return team_map_kind(files.get("MapScript.galaxy", b"").decode("utf-8", "replace"))
+    script = files.get("MapScript.galaxy", b"").decode("utf-8", "replace")
+    return team_map_kind(script), files.get("MapInfo", b"")
 
 
 def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
@@ -140,7 +146,7 @@ def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
     are read: a melee map is never a team map."""
     size = TEAM_SIZES[mode]
     in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
-    kind = read_kind(map_path) if in_teams and map_path is not None else None
+    kind, map_info = read_team_map(map_path) if in_teams and map_path is not None else (None, b"")
     if size == 1:
         if kind is not None:
             return (
@@ -160,6 +166,11 @@ def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
             f"{mode} needs a team map whose script sets the teams (Maps/{TEAM_FOLDER}/*_{mode}, "
             f"made by `copilot maps make-team Flat64 {mode}`); {map_name} is {what}"
         )
+    from copilot.team_maps import slots_problem
+
+    problem = slots_problem(map_name, map_info, mode)  # a team map made before make-team checked
+    if problem:
+        return f"{problem}: make it from a map made for {players} players"
     return None
 
 

@@ -29,7 +29,7 @@ from itertools import combinations
 from pathlib import Path
 
 from copilot import mpq
-from copilot.map_preview import start_points
+from copilot.map_preview import player_slots, start_points
 
 SCRIPT = "MapScript.galaxy"
 ALLY = "libNtve_ge_AllianceSetting_AllyWithSharedVision"
@@ -81,6 +81,24 @@ def team_script(script: str, teams: Sequence[Sequence[int]], kind: str) -> str:
     return newline.join(out)
 
 
+def slots_problem(name: str, map_info: bytes, kind: str) -> str | None:
+    """Why the map's player slots (MapInfo) cannot hold `kind`'s teams; None when they can,
+    or when the table does not read (the start locations were checked). A player the map has
+    no slot for gets nothing in the game and loses at once (OldSunTempleLE_2v2, 2026-11-27:
+    Victory at 0.0 s)."""
+    slots = player_slots(map_info)
+    if slots is None:
+        return None
+    missing = [p for team in TEAMS[kind] for p in team if p not in slots]
+    if not missing:
+        return None
+    have = ", ".join(map(str, slots)) or "none"
+    return (
+        f"{name} has player slots for players {have} only (a map for {len(slots)}, whatever its"
+        f" start locations); {kind} needs players {', '.join(map(str, missing))} too"
+    )
+
+
 def make_team_map(source: Path, kind: str, maps_dir: Path) -> Path:
     """Maps/Teams/<source>_<kind>.SC2Map from a melee map with enough start locations; read
     back and compared before it counts. Returns its path."""
@@ -92,6 +110,9 @@ def make_team_map(source: Path, kind: str, maps_dir: Path) -> Path:
     starts = len(start_points(files.get("Objects", b"")))
     if starts < players:
         raise ValueError(f"{source.stem} has {starts} start locations; {kind} needs {players}")
+    problem = slots_problem(source.stem, files.get("MapInfo", b""), kind)
+    if problem:
+        raise ValueError(problem)
     if SCRIPT not in files:
         raise ValueError(f"{source.stem}: no {SCRIPT}")
     script = files[SCRIPT].decode("utf-8")

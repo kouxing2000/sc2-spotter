@@ -171,10 +171,12 @@ def test_a_unit_type_burnysc2_does_not_know_goes_through_the_snapshot() -> None:
     step, and the game data may lack the type too (it keeps only available ones). With
     copilot.compat the type is UNKNOWN_2009 (its number kept), its data an inert stand-in, and
     the snapshot leaves the unit out whoever owns it: no behavior counts, leases or targets it."""
+    from fakes_bot import fake_bot
+    from fakes_bot import game_data as _game_data
+    from fakes_bot import real_unit as _real_unit
     from s2clientprotocol import common_pb2
     from sc2.ids.unit_typeid import UnitTypeId
     from sc2.units import Units
-    from test_snapshot import _game_data, _real_unit, fake_bot
 
     from copilot.snapshot import OpenTerrain, SnapshotBuilder
 

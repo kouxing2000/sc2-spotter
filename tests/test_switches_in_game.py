@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import Game, config, unit
-from test_overlay import FakeClient
-from test_plan import POINTS, nexus
+from fakes import PLAN_POINTS as POINTS
+from fakes import Game, config, nexus, unit
+from fakes_bot import FakeClient
 
 from copilot.assists import GENERAL, MACRO, MICRO, catalog
 from copilot.coach.messages import load_messages

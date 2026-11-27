@@ -34,6 +34,7 @@ from copilot.launcher import (
     maps_for_mode,
     run_launcher,
     save_last,
+    swapped_build,
     too_deep,
 )
 from copilot.preflight import find_map
@@ -228,20 +229,82 @@ def test_build_options_put_the_matchups_first() -> None:
     values = [o.value for o in options]
     assert values[0] == DEFAULT_BUILD and defaults["terran"]["zerg"] in options[0].note
     assert values[-1] == NO_BUILD
-    # meant for zerg first (vs zerg, or vs any like 211), then the other terran builds, marked;
+    # a 1v1: only the builds meant for zerg (vs zerg, or vs any like 211; Steven, 2026-11-27);
     # read from the library, so adding builds (2026-11-23: 18 researched ones) keeps this true
     terran = LIBRARY.for_race("terran")
     meant = {b.key for b in terran if "zerg" in b.vs}
-    assert {"3rax", "211"} <= meant
-    n = len(meant)
-    assert set(values[1 : 1 + n]) == meant
-    assert set(values[1 + n : -1]) == {b.key for b in terran} - meant
-    assert all("(for vs " in o.note for o in options[1 + n : -1])
-    assert any("(for vs protoss)" in o.note for o in options if o.value == "111")
+    assert {"3rax", "211"} <= meant and "111" not in meant  # 111 is vs protoss
+    assert sorted(values[1:-1]) == sorted(meant)
     vs_random = build_options("zerg", "random", LIBRARY, defaults)
     assert defaults["zerg"]["random"] in vs_random[0].note  # zerg's random fallback
     configured = build_options("terran", "zerg", LIBRARY, {}, configured="my.yaml")
     assert configured[0].note == "your config's: my.yaml"
+
+
+@pytest.mark.parametrize("race", ["terran", "protoss", "zerg"])
+@pytest.mark.parametrize("vs", ["terran", "protoss", "zerg", "random"])
+def test_a_1v1_lists_only_the_builds_meant_for_the_opponent(race: str, vs: str) -> None:
+    """Steven, 2026-11-27: each build's `vs:` says which opponents it is for; a 1v1 lists
+    those (a random opponent: the builds marked for random), after the matchup's build and
+    before none. Every race the same way, from the files."""
+    values = [o.value for o in build_options(race, vs, LIBRARY, CFG.default_builds())]
+    assert values[0] == DEFAULT_BUILD and values[-1] == NO_BUILD
+    mine = LIBRARY.for_race(race)
+    assert sorted(values[1:-1]) == sorted(b.key for b in mine if vs in b.vs)
+    assert values[1:-1], f"{race} has no build for vs {vs}"
+    assert len(values) - 2 < len(mine)  # something was left out
+
+
+def test_some_builds_per_matchup() -> None:
+    """The files' own examples: hellbanshee is vs zerg, robo vs terran and random, roach vs
+    protoss and random."""
+
+    def keys(race: str, vs: str) -> list[str]:
+        return [o.value for o in build_options(race, vs, LIBRARY, CFG.default_builds())]
+
+    assert "hellbanshee" in keys("terran", "zerg")
+    assert "hellbanshee" not in keys("terran", "protoss")
+    assert "robo" in keys("protoss", "terran") and "robo" in keys("protoss", "random")
+    assert "robo" not in keys("protoss", "zerg")
+    assert "roach" in keys("zerg", "protoss") and "zvzmuta" not in keys("zerg", "protoss")
+    assert "211" in keys("terran", "random") and "3rax" not in keys("terran", "random")
+
+
+def test_a_team_game_lists_every_build() -> None:
+    """2v2 is not filtered (Steven asked for 1v1): the builds meant for the first opponent
+    first, then the others with whom they are for."""
+    options = build_options("terran", "zerg", LIBRARY, CFG.default_builds(), mode="2v2")
+    values = [o.value for o in options]
+    terran = LIBRARY.for_race("terran")
+    meant = [b.key for b in terran if "zerg" in b.vs]
+    assert sorted(values[1:-1]) == sorted(b.key for b in terran)
+    assert sorted(values[1 : 1 + len(meant)]) == sorted(meant)
+    assert all("(for vs " in o.note for o in options[1 + len(meant) : -1])
+    assert any("(for vs protoss)" in o.note for o in options if o.value == "111")
+
+
+def test_a_build_that_is_not_listed_any_more_says_why() -> None:
+    offered = [o.value for o in build_options("terran", "protoss", LIBRARY, {})]
+    assert swapped_build("hellbanshee", offered, "terran", "protoss") == (
+        "Build hellbanshee is not one for terran vs protoss: the matchup's build instead."
+    )
+    assert swapped_build("211", offered, "terran", "protoss") is None  # still listed
+    for nothing in (DEFAULT_BUILD, NO_BUILD, None, 3):
+        assert swapped_build(nothing, offered, "terran", "protoss") is None
+
+
+def test_the_menu_says_why_the_last_games_build_gave_way(maps_dir: Path, tmp_path: Path) -> None:
+    """The last game was terran vs zerg with hellbanshee; vs protoss it is not offered: the
+    matchup's build is the default, and the menu says why."""
+    last = tmp_path / "last.json"
+    save_last(Choices("terran", "zerg", "Easy", "Rush", "Flat32", "hellbanshee"), last)
+    argv, _, said = launch(maps_dir, last, "c", "", "protoss", "", "", "", "", "")
+    assert argv is not None and "--build" not in argv  # the matchup's build
+    note = "Build hellbanshee is not one for terran vs protoss: the matchup's build instead."
+    assert any(note in line for line in said)
+    kept, _, said = launch(maps_dir, last, "c", "", "zerg", "", "", "", "hellbanshee", "")
+    assert kept is not None and kept[kept.index("--build") + 1] == "hellbanshee"
+    assert not any("is not one for" in line for line in said)
 
 
 # ---------------------------------------------------------------- remembered choices

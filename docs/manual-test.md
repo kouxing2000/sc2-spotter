@@ -626,6 +626,7 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 2. 看窗口里的默认值：上一局的选择（和 `start.cmd` 共用 `runs\start-last.json`）。
 3. 点一下 “YOUR RACE” 或 “COMPUTER” 下面的种族卡片：选中的卡片换成那个种族的颜色和边框；Coach build 的列表跟着变，第一项是这个对阵的默认 build，下面一行灰字是它的说明；选 Random 时只剩 default 和 none。
    - 右边 “MAP”：换一张图，上面的小地图跟着换（Simple64 是蓝色的两块高地，Flat 系列是一块平地），下面写着文件夹和出生点个数（Empty128 写着没有出生点）。
+   - 1v1 时 Coach build 只列针对所选电脑种族的（2026-11-27，看 build 文件的 `vs:`）。人族对虫族时列表里有 hellbanshee；先选上它，再把 COMPUTER 换成神族：列表里没有 hellbanshee 了，选中的换回第一项（这个对阵的默认 build），状态行写着 `Build hellbanshee is not one for terran vs protoss: the matchup's build instead.`。电脑选 Random 时只列标了 random 的（人族是 211、2v2rax）。2v2 不过滤，和原来一样。`start.cmd` 菜单的 Coach build 也一样。
    - Difficulty 旁边的色块：选 Hard 亮到橙色，选 CheatInsane 全亮。
    - 看起来怎么样（颜色、字的大小、窗口在屏幕上放不放得下），告诉 Claude。
    - 标题栏、任务栏和顶上横幅左边应该是星际争霸 II 的图标。

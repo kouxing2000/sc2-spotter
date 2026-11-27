@@ -5,43 +5,25 @@ steps left to auto_supply. No SC2: GameFacts are written by hand with burnysc2's
 from __future__ import annotations
 
 from collections.abc import Iterable
-from pathlib import Path
 from typing import Any
 
-from fakes import hatchery, queen, unit
+from fakes import MORPH_DRONE, MORPH_OVERLORD, ZERG, hatchery, larva, queen, rules, unit
+from fakes import SHIPPED as CFG
+from fakes import ZERG_BUILDS as BUILDS
+from fakes import ZERG_FACTS as FACTS
+from fakes import ZERG_MSG as MSG
+from fakes import ZERG_POOL as POOL
+from fakes import ZERG_SETTINGS as SETTINGS
+from fakes import zerg_snap as snap
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.build_tracker import BuildOrder, load_build
-from copilot.coach.facts import GameFacts
-from copilot.coach.messages import load_messages
 from copilot.coach.rules import Reminder
-from copilot.config import load_config
-from copilot.races import get_race
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_macro import INJECT_BUFF
-from copilot.snapshot import OrderView, Snapshot, UnitView
+from copilot.snapshot import OrderView, UnitView
 
-CFG = load_config()
-ZERG = get_race("zerg")
-SETTINGS = CFG.races["zerg"]
-MSG = load_messages(race="zerg")
-BUILDS = Path(__file__).resolve().parents[1] / "builds" / "zerg"
-
-MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
-MORPH_OVERLORD = AbilityId.LARVATRAIN_OVERLORD.value
-MORPH_LINGS = AbilityId.LARVATRAIN_ZERGLING.value
 INJECT = AbilityId.EFFECT_INJECTLARVA.value
-FACTS = GameFacts(
-    creation={
-        "OVERLORD": MORPH_OVERLORD,
-        "DRONE": MORPH_DRONE,
-        "ZERGLING": MORPH_LINGS,
-        "HATCHERY": AbilityId.ZERGBUILD_HATCHERY.value,
-        "SPAWNINGPOOL": AbilityId.ZERGBUILD_SPAWNINGPOOL.value,
-        "EXTRACTOR": AbilityId.ZERGBUILD_EXTRACTOR.value,
-    },
-    costs={"ZERGLING": (50, 0), "DRONE": (50, 0), "ROACH": (75, 25), "OVERLORD": (100, 0)},
-)
 
 
 def larva_line(unit: str) -> str:
@@ -55,40 +37,8 @@ def coach(build: BuildOrder | None = None) -> ZergCoach:
     return ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS, build=build)
 
 
-def snap(
-    own: Iterable[UnitView],
-    t: float,
-    minerals: int = 0,
-    vespene: int = 0,
-    supply: tuple[float, float] = (12, 30),
-    supply_workers: float = 0,
-) -> Snapshot:
-    return Snapshot(
-        loop=round(t * 22.4),
-        step=round(t * 11.2),
-        time=t,
-        own={u.tag: u for u in own},
-        minerals=minerals,
-        vespene=vespene,
-        supply_used=supply[0],
-        supply_cap=supply[1],
-        supply_workers=supply_workers,
-    )
-
-
-POOL = unit(2, "SPAWNINGPOOL", (44.0, 44.0), is_structure=True)
-
-
-def larva(n: int, start: int = 10) -> list[UnitView]:
-    return [unit(start + i, "LARVA", (50.0 + 0.2 * i, 48.0)) for i in range(n)]
-
-
 def drones(n: int, start: int = 100) -> list[UnitView]:
     return [unit(start + i, "DRONE", (55.0, 50.0), orders=(OrderView(1),)) for i in range(n)]
-
-
-def rules(out: list[Reminder]) -> dict[str, Reminder]:
-    return {r.rule: r for r in out}
 
 
 def run(c: ZergCoach, own: list[UnitView], times: Iterable[float], **kw: Any) -> list[Reminder]:

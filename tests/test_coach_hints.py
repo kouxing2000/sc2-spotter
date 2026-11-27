@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fakes import building, coach_for, worker, write_build
+from fakes import coach_snap as snap
 from sc2.ids.ability_id import AbilityId
-from test_build_afford import worker
-from test_coach_steps import building, coach_for, snap, write_build
 
 from copilot.coach.facts import GameFacts
 from copilot.coach.rules import Coach

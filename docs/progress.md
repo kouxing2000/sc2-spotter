@@ -8558,3 +8558,212 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - 配置单一来源：开局窗口会话已经做完。
 - bot 的 `_answer_queries` 还是用 `getattr(target, "bot_query", None)` 找钩子，没在这次的范围里。
 - `docs/races/protoss.md`、`copilot/races/protoss_placement.py` 的说明里写的是 `copilot/bot.py` 的 `default_supply_spot`：bot 上还有这个方法，说法没错，种族文件也不归我改。
+## 重构第二批的后一半：pytest 的时间、测试辅助函数（2026-11-27，开局窗口会话）
+
+主会话转来的两件事：
+1. 先把 pytest 全量压到 3 分钟以内，留足余量。目标：没有游戏 90 秒以内，旁边有两局游戏 180 秒以内。
+2. 再把测试辅助函数收进 `tests/fakes.py` 和新的 `tests/fakes_bot.py`（审查的测试 11）。
+
+规矩：修原因，不少测；不动 `copilot/`（为速度非改不可的先说）、`scenarios/`；不跑游戏。分五次提交：8096c58、b14ef08、792e9c9、2ffbb9d、79b32f2。
+
+**1. pytest 的时间**
+
+先量：`--durations=0` 和 `--junitxml` 按文件加总，再用一个插件数调用次数。改之前（try-all 2c9181e，机器上没有游戏）是 1990 个，179.65 秒。
+- 时间很散，没有哪个文件独大：
+  - integrate 的 git 测试 21 秒，真进程的测试 10 秒，GUI 10 秒；
+  - 剩下是几百个 150–300 毫秒的测试。
+- 一半花在读配置：`load_config` 802 次，37 秒；`with_overrides`（含 `for_race`）1642 次，37 秒。
+  - 一次 load_config 约 50–70 毫秒：读 4 个 yaml 约 23 毫秒，校验约 23 毫秒。
+  - 校验的 23 毫秒里约 18 毫秒是 `ItemName`，是我第二批引进的回退：hotkeys 的键改成一个一个查，每查一个都重新建一遍 UnitTypeId 和 UpgradeId 的名字集合（约 2300 个）。
+- 别的：
+  - 给游戏锁的 tmp_path 每个测试一个，2000 次，约 3.6 秒；
+  - 静态规则的测试把 copilot/ 的每个文件解析 4 遍，约 4 秒。
+- 还有一条，没改，只记下：Claude 应用的 shell 里设了 `PYTHONDONTWRITEBYTECODE=1`。新的副本里每次跑都要把所有模块从源码编译一遍（约 2400 次编译，3 秒以上）。Steven 自己的终端里没有这个变量，从第二次起就快了。
+
+改的：
+- **8096c58（只改 tests/）**：
+  - `fakes.config()` 对每一组 changes 只读、只校验一次，每次调用给一份深拷贝（约 3 毫秒），测试之间改不到彼此的配置。
+  - conftest 的游戏锁改成一个会话一个文件夹，每个测试一个自己的文件名，槽 n 还在它旁边。
+  - `test_rules_static` 的 `code_lines` 每个文件只解析一次。
+- **b14ef08（第 2 项）**：`coach_for` 改走 `fakes.config()`，也有缓存。
+- **792e9c9（`copilot/config.py`，先告诉了主会话）**：名字集合在模块里只建一次。effect 名字也一样。
+  - 一次 load_config 从约 50–70 毫秒降到 25 毫秒，with_overrides 从 24 毫秒降到 2 毫秒。
+  - 接受和拒绝的名字不变：test_config_names 的 36 个照过。
+
+时间（都是新的副本，没有 .pyc；1990 个，第 2 项起 1992 个；最后两行是 integrate 自己的 pytest 命令）：
+
+| 提交 | 机器上的游戏 | pytest 报的时间 |
+| --- | --- | --- |
+| 2c9181e（改之前） | 0 | 179.65 秒 |
+| 8096c58 | 2 | 167.12 秒 |
+| b14ef08 | 1–2 | 142.26 秒 |
+| 792e9c9 | 2 | 103.85 秒 |
+| 792e9c9 | 开始时没有，中途起了 1 局 | 113.74 秒 |
+| 2ffbb9d（4 个进程） | 0 | 46.37 秒 |
+| 79b32f2（4 个进程，conftest 打开） | 0 | 44.09 秒 |
+| 2ffbb9d 之前（命令行给 `-n 4 --dist loadfile`，同一个设置） | 1 | 48.94 秒 |
+
+- **旁边两局游戏时，4 个进程没量到**：等了 25 分钟，机器上最多一局（各会话都闲着），我按规矩不自己起游戏。
+  - 量到的是一局时 48.94 秒；一个进程、两局时是 103.85 秒，这也是没装 xdist 时的上限。离 180 秒都远。
+  - 主会话合并时如果旁边有游戏，integrate 的 pytest 日志里就有这个数。
+- 只修原因到不了 90 秒：
+  - 一个进程跑要 104–114 秒，快慢不只看游戏，也看别的会话这时在跑什么：开始时没有游戏的那次（113.74 秒）比两局游戏那次还慢。
+  - 剩下最慢的都是有意的真进程：integrate 的 git 测试约 19 秒；GUI 11–21 秒，是 Tk 建窗口，一次全量约 7600 个控件；test_processes 约 10 秒。没动。
+- **所以加了 pytest-xdist（2ffbb9d、79b32f2）**：
+  - `pyproject.toml` 的 dev 组加了 `pytest-xdist>=3.6`（装上的是 3.8.0，另带 execnet 2.1.2），`uv.lock` 跟着改。
+  - 4 个进程，一个测试文件归一个进程（`--dist loadfile`）：模块级的 fixture（integrate 的模板仓库、GUI 的 Tk）一个文件只建一次。
+  - 这个默认写在 `tests/conftest.py`（`pytest_cmdline_main`），不写在 pyproject 的 addopts。2ffbb9d 先写在 addopts，随后改了（79b32f2），原因是：
+    - addopts 要求每个 venv 都装了 xdist，不然 pytest 报不认识 `-n`，一个测试都不跑；
+    - `copilot integrate` 用跑它的那个会话自己的 Python，那个 venv 没 sync 时，合并的检查就全挂。
+  - 现在没装 xdist 的 venv 照样能跑，只是一个进程。
+  - 4、6 个进程，loadfile、load 都试过，都在 46–50 秒；6 个不比 4 个快多少，旁边有游戏时进程少一点好。
+  - 只跑一两个测试时加 `-n 0`，省掉起进程的几秒（README 写了）。
+  - 卡住的测试照样不会拖住全量：它所在的 worker 被 faulthandler 结束，xdist 报这个测试失败，剩下的接着跑，退出码 1。拿一个睡 60 秒的测试试过，10 秒结束。conftest 的说明改了。
+  - 各会话 `uv sync` 一次就有 4 个进程；`uv run` 会自己 sync。不 sync 也不会坏，只是一个进程，约 105 秒。
+  - 只在这个仓库自己的 pytest 里打开：测试在 tmp_path 里用这份 conftest 起的 pytest（test_processes）不开，worker 里不开；给了 `-n` 的照给的来。
+- **`copilot integrate` 给 pytest 的上限（`CHECK_TIMEOUT_S` 180 秒）不用调**：现在一个进程、两局游戏时也只要约 104 秒，4 个进程约 45–50 秒，余量很大；180 秒也正是 Steven 定的一个测试的上限。integrate.py 里“pytest 70-80 s”的注释过时了，是 scenarios/ 的，没动。
+
+**2. 测试辅助函数**（b14ef08）
+
+- **测试文件之间不再互相 import**：原来有 33 处，现在 0 处。新的 `tests/test_fakes.py` 查这一条。
+- **放到哪**：两个以上文件共用的辅助函数，按原样搬进来。
+  - `tests/fakes.py` 分节：教练和 build 的话、侦察、人族基地和工人、auto_gas 和气矿计划、auto_cancel、support_safety、神族的计划点、虫族（教练、女王）。每节写了用它的测试文件。
+  - 新的 `tests/fakes_bot.py`：给 SnapshotBuilder 的 BotAI、记录画图调用的 client、神族放水晶塔读的 bot、给 auto_creep 的菌毯，共 224 行。
+- **名字**：
+  - 两个文件里同名不同义的，在 fakes 里起了长一点的名字，例如 `coach_snap`、`zerg_snap`、`scout_snap`、`plain_cc`、`gas_coach`、`bases_coach`、`ZERG_NATURAL`。
+  - 用的地方按原名 import（`from fakes import coach_snap as snap`），测试本身一行没动，只改了定义和 import 行。
+  - test_macro 里 `MAIN, NATURAL, REFINERY_TAG = …` 那一行拆开了，因为 MAIN、NATURAL 两个文件共用。
+- **重复的合成一份**：
+  - test_macro 的 `MAIN_MINERALS`、`NATURAL_MINERALS` 就是 test_bases_minerals 的 `MAIN_FIELDS`、`NATURAL_FIELDS`；
+  - `GATHER_SCV` 原来定义了 3 次；
+  - 搬过来的辅助函数里读配置的（`coach_for`、虫族教练的 CFG、`scout`、`safety`、`terran_supply`）都改走 `fakes.config()`。
+- **stalker（原来 6 份）**：
+  - `fakes.stalker` 一份，用游戏的数值：半径 0.625、射程 6、80 血、80 盾、速度。
+  - test_every_race 的那份和它一样，直接用。
+  - 另外 5 个文件按 fakes.marine 的老规矩，留一个同签名的小包装，把跟游戏不一样的值写明，例如 kite 的不带盾、retreat_blink 的只有半径。
+  - 每个文件的 stalker 跟原来一模一样：拿 git 里旧的定义，在样例参数上逐个比过。
+- **没合的**：几个同名不同值的 `zerg()`、`pool()`、`roach()`，参数和位置真的不同，合了就改了测试的输入。只有一个文件用的辅助函数也留在原文件。
+
+**检查**
+- ruff check 全部通过；mypy（copilot spikes scenarios）通过。
+- pytest 全量 1992 个通过：原来 1990 个，加 test_fakes 的 2 个。一个都没少。
+- mypy 对 tests/ 本来不查。拿改前的 tests/ 比过，错误一条不多：搬走的照旧在新位置，test_fakes 的一条已修。
+- 没有起游戏。
+
+**没做的、要定的**
+- `ruff format --check` 说 `copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py` 没格式化。这是合并进来的，不是这一批，我没动。
+- PYTHONDONTWRITEBYTECODE 是应用的环境，不是项目的。要不要在 integrate 里给 pytest 去掉它，是 scenarios/ 的事，没动。
+- CLAUDE.md 写着“一次 pytest（现在约 25 秒）”，现在是 4 个进程约 50 秒。CLAUDE.md 是 Steven 的，我没改。
+
+## 1v1 的 Coach build 按对手种族过滤（2026-11-27，开局窗口会话）
+
+Steven："如果我们的对战是 1 打 1，我们的一些 coach build 能筛选一下吗？……如果我选了对手的种族，最好能把那些不是针对该对手种族的给过滤掉"。
+
+**改的**（`copilot/launcher.py`、`copilot/gui.py`，都是开局窗口自己的文件；共用的 build 代码 `copilot/coach/` 没动）
+- `launcher.build_options` 本来就是开局窗口和 `copilot start`（`start.cmd`）菜单共用的一个函数，过滤加在这里。三个种族都一样，只看 build 文件的 `vs:`，不写死哪个种族。
+  - 1v1、对手选了某个种族：只列 `vs:` 里有它的 build。
+  - 对手选 random：只列 `vs:` 里有 `random` 的，例如人族的 211、2v2rax，神族的 onebase、robo。
+  - default（这个对阵的默认 build）照旧排第一，none 照旧排最后。
+  - 你的种族选 random 时照旧只有 default 和 none。
+  - 2v2：不过滤，和原来一样，先列针对第一个对手的，其余的带“(for vs …)”。
+- 原来选的 build 不在新列表里了，就换成这个对阵的默认 build，并说一句为什么：`Build hellbanshee is not one for terran vs protoss: the matchup's build instead.`
+  - 开局窗口：换种族时，以及打开窗口时 `runs/start-last.json` 里上一局的 build 不在列表里时，写在状态行。在同一个对阵里重算列表，这句话不消失；换了种族就清掉。
+  - 菜单：问 Coach build 之前打印这一句。默认值现在按上一局的 build 算，而不是按上一局对阵里还剩的那个；所以换了对手、上一局的 build 仍然适用时，照样默认选它。
+  - 新函数 `launcher.swapped_build` 两边共用。
+- **`--build` 照旧不拦**，Steven 自己写的就照用。
+- **游戏里的 `!build list` 没改**，照旧列你这个种族的全部 build。原因：
+  - 它在 `copilot/pipeline.py`，common logic 这一批正在拆这个文件；
+  - 对手是 random 时，开局还不知道对手种族；
+  - 游戏中途换 build 跟 `--build` 一样，Steven 想换什么就换什么。
+  - 等 pipeline 拆完，可以按开局时的对手种族（`cfg.game.opponent.race`，random 时不过滤）只念针对它的。
+
+**测试**
+- `tests/test_launcher.py`：
+  - 三个种族 × 四个对手（含 random）各一个，每个都比对 build 文件的 `vs:`，而且确实滤掉了一些；
+  - 每个种族各一个具体例子（hellbanshee、robo、roach、211）；
+  - 2v2 不过滤；
+  - `swapped_build` 的话；
+  - 菜单：上一局 hellbanshee 对虫族，这次选神族，默认变成这个对阵的 build、打印原因；再选回虫族，hellbanshee 能选。
+- `tests/test_gui.py`：
+  - 窗口里选 hellbanshee 再换神族：列表里没有它、选中的变 default、状态行说原因；同一对阵重算不清、换回虫族清掉；
+  - 上一局的 build 不在列表里时，打开窗口就说。
+- 改了两个原来的测试：它们写的是“1v1 时列出全部 build”，现在只列针对对手的。
+- ruff、mypy（213 个文件）通过；pytest 全量 2010 个通过（新加 18 个），58.64 秒，旁边有一局游戏。
+- 没开游戏；窗口没请 Steven 看。`docs/manual-test.md` 开局窗口那一节加了怎么看。
+
+## make-team 做不出的 3 张 2v2 图：mpyq 读错了没压缩的扇区（2026-11-27，开局窗口会话）
+
+主会话转来的：Steven 下载的 2026 天梯 2v2 图里，`Yellowjacket`、`FieldsofDeathCE`、`UndercurrentLE` 三张 `copilot maps make-team ... 2v2` 崩了，mpyq 报 `RuntimeError: Unsupported compression type.`。
+
+**原因**：不是没见过的压缩方式，是 mpyq 的判断错了。
+- 出错的 12 个文件都是地图里的 JPG 截图（每张图 4 张，每张 33–53 万字节）。
+- 编辑器把文件分成 16 KB 的扇区，一个扇区压缩后变小才压缩，不变小就原样存。JPG 压不小，所以大部分扇区原样存。
+- 格式的规矩（StormLib 也这样读）：扇区存的长度比它本来的长度（一个整扇区，最后一个是剩下的）短，才是压缩过的。
+- mpyq 拿存的长度跟“整个文件还剩多少”比，所以把原样存的整扇区当成压缩过的，读第一个字节当压缩方式，就报 Unsupported。报出来的“压缩方式”其实是图片的字节。
+- 另外 mpyq 对没压缩、分扇区的文件也照样读扇区表（这种文件没有扇区表），文件长度正好是整数个扇区时扇区数也会多算一个。这些图里没遇到，新读法一并按格式来。
+
+**改的**（`copilot/mpq.py`）
+- 新的 `read_file`：表头和哈希表、块表照旧用 mpyq 解析，文件内容自己按格式读。
+  - 一个文件整块存的、分扇区的、带每扇区校验的都能读。
+  - 压缩方式读 zlib（0x02）和 bzip2（0x10）。
+- 读不了的不崩：报 `ValueError`，写明哪张图、哪个文件、哪个扇区、什么压缩，例如 `Odd.SC2Map: MapScript.galaxy sector 0 is compressed with 0x12 (LZMA); this reads zlib and bzip2`。
+  - 加密的、PKWARE implode 的、组合的（`0x22 (zlib + sparse)`），以及根本不是 MPQ 的文件，也一样报。
+  - `copilot maps make-team` 本来就接 ValueError：打印 `could not make it: …`，退出码 2，不留半张图。
+- `read_all` 的 (listfile) 也用新读法读，不再用 mpyq 的。
+- `pack()` 多了一个参数，可以换存法（默认照旧整块 zlib），测试用它写编辑器那种分扇区的档案。
+- 选这个办法，没选“原样搬压缩块”：后者要让写的一方也会写分扇区、带校验的块，更复杂；而且 make-team 写完会读回来比一遍，还是要能读。
+- `copilot/map_preview.py` 还用 mpyq 读小地图（Minimap.tga 等，没遇到问题，读不了时它本来就不显示预览），没动。
+
+**核对**
+- 机器上装的 55 张图，mpyq 能读的 2223 个文件，新读法读出来的字节一样；mpyq 读不了的 36 个文件（这 3 张和 3v3、4v4 图里的截图），新读法都读出来了，JPG 头尾都对。
+- 3 张图都做出来了：`Maps\Teams\Yellowjacket_2v2.SC2Map`、`FieldsofDeathCE_2v2`、`UndercurrentLE_2v2`。
+- 各跑一局 `copilot autotest --fast --mode 2v2 --map <名字>_2v2`，都 PASS：
+  - Yellowjacket 157 秒；
+  - FieldsofDeathCE 137 秒；
+  - UndercurrentLE 132 秒。
+  - 三局都在 300 游戏秒时 Defeat（fast 的时限），refused 0、missing 0。
+  - 记录在这个副本的 `runs\autotest\20261127-103052`、`-103329`、`-103546`。
+
+**测试**（`tests/test_team_maps.py`，小的假档案，不用真图）
+- 原样存的整扇区、压缩过的扇区、最后一个短扇区、正好整数个扇区，都读回原样；同一个档案 mpyq 读截图报 Unsupported（说明原因）。
+- bzip2 扇区能读。
+- 读不了的 5 种（0x08、0x12、0x22、加密、implode）都报错，写明图名和文件；不是 MPQ 的文件也报。
+- `copilot maps make-team` 对编辑器那种图：做出来，截图原样；有读不了的文件时退出码 2、写明原因、不留文件。
+- ruff、mypy（213 个文件）通过；pytest 全量 2018 个通过（新加 8 个），65.55 秒，当时机器上有两个 SC2 进程。
+
+## OldSunTempleLE_2v2 一开局就赢：它是 1v1 的图（2026-11-27，开局窗口会话）
+
+主会话转来的：6 张做出来的 2v2 图里 5 张 PASS，`OldSunTempleLE_2v2` 一开局就 "Victory at 0.0 s"，行为拿不到租约，FAIL。
+
+**原因**：Old Sun Temple LE 是 1v1 的图，只是有 4 个出生点。
+- 它自己的说明是 "On this expansive 4 spawn map … One close spawn is disabled."，短说明是 `2`（2v2 的图都是 `4`）。它是混在 Battle.net 缓存的 2v2 图里拷过来的。
+- 地图的 MapInfo 里有一张玩家表：每个玩家一行，写着是谁控制。这张图只有中立（0）、玩家 1、玩家 2、敌对（15），没有玩家 3、4。
+- 所以 4 个人的对局里，玩家 3、4（两个电脑对手）什么都没有，SC2 当场判他们输，我们赢。
+- make-team 原来只数出生点（4 个，够），没看玩家表。
+
+**改的**
+- `copilot/map_preview.py` 新的 `player_slots(map_info)`：从 MapInfo 的玩家表读出能给人或电脑玩的玩家号。
+  - 不是从头逐字段解析，而是按表的样子找：一个数，后面是那么多行，每行 23 字节，第一行是中立（0），最后一行是敌对（15），玩家号从小到大。
+  - 找不到或者找到两处，就返回 None，不猜。
+  - 机器上装的 58 张图每张都正好找到一处，而且对得上：1v1 的图是 1–2，2v2 的 1–4，3v3 的 1–6，4v4 的 1–8，Melee 包的 Flat48/64/96/128 是 1–4。只有 Old Sun Temple（和用它做的 2v2）有 4 个出生点、2 个玩家位。
+- `copilot maps make-team`（`team_maps.slots_problem`）：队伍里有玩家号不在表里，就拒绝，退出码 2，写明原因：`could not make it: OldSunTempleLE has player slots for players 1, 2 only (a map for 2, whatever its start locations); 2v2 needs players 3, 4 too`。表读不出来时照旧只看出生点。
+- 开局前的检查（`teams.map_problem`，play、autotest、窗口都走这里）：以前已经做出来的 `Maps\Teams\OldSunTempleLE_2v2.SC2Map` 不开游戏就拒绝，说同样的原因，再加一句 `make it from a map made for 4 players`。
+- `copilot autotest`：一局在 30 游戏秒以内就结束了（`EARLY_END_S`），只报这一条原因（有出错的话出错也报），不再报“租约太少”那几条。
+  - 例如：`the game ended at 0.0 s (Victory): the opponents had nothing on the map from the start; the map's player slots or start locations do not fit this mode (copilot maps make-team checks both)`。
+  - 真实的对局不会这么早结束：SC2 只在一方一开始就没有建筑时才当场判。
+
+**核对**
+- `copilot maps make-team OldSunTempleLE 2v2`：拒绝，退出码 2，原因如上。
+- `copilot autotest --fast --mode 2v2 --map OldSunTempleLE_2v2`：4.4 秒拒绝，没有开 SC2，退出码 2。主会话说的“修好以后再跑一局 2v2”，结果就是这个：这张图做不成 2v2。
+- 当 1v1 跑一局 `copilot autotest --fast --map OldSunTempleLE`：PASS，101 秒。它可以放进 1v1 的图里用。
+- 其他 8 张 2v2 图的玩家表都是 1–4，不受影响。
+
+**测试**
+- `tests/fakes.py` 加了 `player_table(*users)`，造带玩家表的假 MapInfo。
+- `test_map_preview`：找到 1–4、1–2；前面有乱字节也能找到；没有表、两张表都是 None。
+- `test_team_maps`：只有 1、2 号位的图做 2v2 被拒、不留文件；1–4 号位的能做。
+- `test_teams`：已经做出来、只有 1、2 号位的 2v2 图，开局前就被拒。
+- `test_autotest`：0.0 秒 Victory、12.5 秒 Defeat 都只报这一条原因；有出错时出错排第一；正常的局不报。
+- ruff、mypy（213 个文件）通过；pytest 全量 2022 个通过（新加 4 个），55.88 秒，机器上没有游戏。
+
+**留给主会话或 Steven 定的**：`Maps\Teams\OldSunTempleLE_2v2.SC2Map` 还在（主会话做的）。现在开局前就会被拒，不会再白跑一局，但窗口的 2v2 地图列表里还会列出它。要删就删掉；原图 `Ladder2026-2v2\OldSunTempleLE.SC2Map` 可以挪到 1v1 那一组。我没动这两个文件。

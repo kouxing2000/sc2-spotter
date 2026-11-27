@@ -5,43 +5,14 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+from fakes_bot import fake_bot
+from fakes_bot import game_data as _game_data
+from fakes_bot import real_unit as _real_unit
 from s2clientprotocol import common_pb2, raw_pb2, ui_pb2
 from sc2.game_state import ActionRawUnitCommand
 from sc2.position import Point2
 
 from copilot.snapshot import OpenTerrain, SnapshotBuilder
-
-
-def fake_bot(
-    commands: list[ActionRawUnitCommand],
-    enemies: list[Any] = (),  # type: ignore[assignment]
-    ui: ui_pb2.ObservationUI | None = None,
-) -> Any:
-    state = SimpleNamespace(
-        observation=SimpleNamespace(ui_data=ui if ui is not None else ui_pb2.ObservationUI()),
-        game_loop=880,
-        actions_unit_commands=commands,
-        effects=set(),
-        dead_units={7},
-        upgrades=set(),
-        chat=[],
-        actions_toggle_autocast=[],
-        action_errors=[],
-    )
-    return SimpleNamespace(
-        all_own_units=[],
-        enemy_units=list(enemies),
-        enemy_structures=[],
-        all_units=[],
-        mineral_field=[],
-        state=state,
-        time=880 / 22.4,
-        player_id=1,
-        minerals=50,
-        vespene=0,
-        supply_used=12,
-        supply_cap=15,
-    )
 
 
 def test_observed_commands_keep_tags_ability_loop_and_target() -> None:
@@ -191,35 +162,6 @@ def test_the_builder_counts_army_with_the_races_non_army_types() -> None:
 
 
 # ---------------------------------------------------------------- the fast view (deviation 85)
-
-
-def _game_data() -> Any:
-    """Just enough burnysc2 game data for real `Unit` objects: a marine (light, biological, a
-    5-range ground weapon), a refinery (structure, mechanical), a probe."""
-    from s2clientprotocol import data_pb2
-    from sc2.game_data import UnitTypeData
-
-    def kind(unit_id: int, name: str, attributes: list[int], weapon_range: float = 0.0) -> Any:
-        proto = data_pb2.UnitTypeData(unit_id=unit_id, name=name, attributes=attributes)
-        if weapon_range:
-            proto.weapons.add(type=data_pb2.Weapon.Ground, range=weapon_range)
-        return proto
-
-    data = SimpleNamespace(units={})
-    for proto in (
-        kind(48, "Marine", [data_pb2.Light, data_pb2.Biological], 5.0),
-        kind(20, "Refinery", [data_pb2.Armored, data_pb2.Mechanical, data_pb2.Structure]),
-        kind(84, "Probe", [data_pb2.Light, data_pb2.Mechanical], 0.1),
-    ):
-        data.units[proto.unit_id] = UnitTypeData(data, proto)  # type: ignore[arg-type]
-    return data
-
-
-def _real_unit(bot: Any, **fields: Any) -> Any:
-    from sc2.unit import Unit
-
-    proto = raw_pb2.Unit(**fields)
-    return Unit(proto, bot)
 
 
 def test_the_fast_view_is_the_reference_view() -> None:

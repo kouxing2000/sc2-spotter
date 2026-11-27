@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
+from sc2.ids.ability_id import AbilityId
 
-from copilot.coach.voice import RecordingSpeaker
-from copilot.config import Config, RestoreMode, load_config, with_overrides
+from copilot.coach.build_tracker import BuildOrder, BuildStep, load_build
+from copilot.coach.facts import GameFacts
+from copilot.coach.messages import load_messages
+from copilot.coach.plan import need_met
+from copilot.coach.rules import Coach, GasSoon, Reminder, all_unit_names
+from copilot.coach.scout import Scout, parse_scouts
+from copilot.coach.voice import RecordingSpeaker, full_text
+from copilot.config import Config, RestoreMode, deep_merge, load_config, with_overrides
 from copilot.lease.models import (
     STOP_STOP,
     Command,
@@ -19,7 +26,12 @@ from copilot.lease.models import (
     Lease,
     OrderSnapshot,
 )
+from copilot.macro.auto_cancel import CANCEL_BUILDING, AutoCancel
+from copilot.macro.auto_supply import AutoSupply
+from copilot.micro.behaviors.support_safety import SupportSafety
 from copilot.pipeline import Copilot
+from copilot.races import get_race
+from copilot.races.zerg_creep import TUMOR_BY_QUEEN
 from copilot.snapshot import (
     NON_ARMY_TYPES,
     EffectView,
@@ -43,9 +55,29 @@ HALL: Point = (50.0, 50.0)  # where the Zerg tests' main hatchery stands
 LING_SPEED = 2.95 * 1.4  # a zergling's (and a stalker's) speed at "faster", per game second
 
 
+_SHIPPED: dict[Hashable, Config] = {}  # config()'s, read and checked once a session
+
+
+def _key(value: Any) -> Hashable:
+    """`changes` as a key: equal only for the same plain data (1, 1.0, True and "1" differ)."""
+    if isinstance(value, dict):
+        return ("dict", tuple(sorted((repr(k), _key(v)) for k, v in value.items())))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(_key(v) for v in value))
+    return repr(value)
+
+
 def config(changes: dict[str, Any] | None = None) -> Config:
-    cfg = load_config()
-    return with_overrides(cfg, changes) if changes else cfg
+    """The shipped config (default.yaml and the race files) with `changes`. Each set of changes
+    is read and checked once a session (a load was most of pytest's time: 800 of them, about
+    37 s, 2026-11-27); every call gets its own deep copy, so a test that changes a list or a
+    dict in its config does not change the next test's."""
+    key = _key(changes or {})
+    cfg = _SHIPPED.get(key)
+    if cfg is None:
+        cfg = with_overrides(config(), changes) if changes else load_config()
+        _SHIPPED[key] = cfg
+    return cfg.model_copy(deep=True)
 
 
 def unit(
@@ -98,6 +130,21 @@ def hatchery(tag: int = 1, pos: Point = HALL, **kw: Any) -> UnitView:
 def queen(tag: int = 30, pos: Point = (53.0, 50.0), energy: float = 25.0, **kw: Any) -> UnitView:
     """A queen beside the hatchery, with enough energy for one inject."""
     return unit(tag, "QUEEN", pos=pos, energy=energy, **kw)
+
+
+def stalker(tag: int, pos: Point, hp: float = 1.0, shield: float = 80.0, **kw: Any) -> UnitView:
+    """A stalker: range 6, 80 life and 80 shields, the game's radius and speed."""
+    values: dict[str, Any] = {
+        "radius": 0.625,
+        "ground_range": 6.0,
+        "health_max": 80.0,
+        "shield": shield,
+        "shield_max": 80.0,
+        "speed": LING_SPEED,
+        "health_percentage": hp,
+        **kw,
+    }
+    return unit(tag, "STALKER", pos=pos, **values)
 
 
 def lease(
@@ -437,3 +484,566 @@ def releases(game: Game, reason: str | None = None) -> list[dict[str, Any]]:
         for e in game.telemetry.of("lease")
         if e["event"] == "release" and (reason is None or e["reason"] == reason)
     ]
+
+
+# ---------------------------------------------------------------- the coach and its build lines
+# (test_coach_steps, test_build_afford, test_coach_hints, test_coach_makers, test_game_facts,
+# test_supply_ahead, test_unit_forms)
+
+
+BUILD_LINES = ("build_next", "build_behind", "build_prereq")
+
+
+def coach_snap(
+    own: Iterable[UnitView],
+    t: float,
+    supply: float = 12,
+    upgrades: Iterable[str] = (),
+) -> Snapshot:
+    return Snapshot(
+        loop=round(t * 22.4),
+        step=round(t * 11.2),
+        time=t,
+        own={u.tag: u for u in own},
+        supply_used=supply,
+        supply_cap=200,
+        upgrades=frozenset(upgrades),
+    )
+
+
+def building(tag: int, name: str, progress: float = 1.0) -> UnitView:
+    return unit(tag, name, is_structure=True, build_progress=progress)
+
+
+def worker(tag: int, name: str) -> UnitView:
+    return UnitView(tag=tag, type_name=name, position=(50.0, 50.0))
+
+
+def write_build(tmp_path: Path, race: str, steps: str) -> BuildOrder:
+    path = tmp_path / "test_build.yaml"
+    path.write_text(f"name: test\nrace: {race}\nsteps:\n{steps}", encoding="utf-8")
+    return load_build(path)
+
+
+def coach_for(
+    race: str,
+    build: BuildOrder,
+    changes: dict[str, Any] | None = None,
+    facts: GameFacts | None = None,
+    cls: type[Coach] = Coach,
+) -> Coach:
+    """`cls`: the race's own coach (ProtossCoach) where a test needs it; the shared one else."""
+    cfg = config({"game": {"race": race}, **({"coach": changes} if changes else {})})
+    played = cfg.for_race()
+    messages = load_messages(race=race)
+    return cls(played.coach, messages, get_race(race), played.race, facts or GameFacts(), build)
+
+
+def build_lines(coach: Coach, s: Snapshot) -> list[Reminder]:
+    return [r for r in coach.step(s, "auto", "auto") if r.rule in BUILD_LINES]
+
+
+def run_for(
+    coach: Coach, own: list[UnitView], seconds: float, start: float = 0.0, **kw: Any
+) -> list[Reminder]:
+    out = []
+    t = start
+    while t < start + seconds:
+        out += build_lines(coach, coach_snap(own, t, **kw))
+        t += 0.5
+    return out
+
+
+AFFORD_RULES = ("build_next", "build_afford", "build_behind")
+
+
+def money(s: Snapshot, minerals: int, vespene: int = 0) -> Snapshot:
+    return replace(s, minerals=minerals, vespene=vespene)
+
+
+def afford_said(coach, s: Snapshot) -> list[Reminder]:  # type: ignore[no-untyped-def]
+    return [r for r in coach.step(s, "auto", "auto") if r.rule in AFFORD_RULES]
+
+
+def afford_lines(coach, own: list, t: float, minerals: int, **kw) -> list[str]:  # type: ignore[no-untyped-def, type-arg]
+    s = replace(money(coach_snap(own, t), minerals), **kw)
+    return [r.rule for r in coach.step(s, "auto", "auto") if r.rule == "build_afford"]
+
+
+TOSS = [building(1, "NEXUS"), worker(90, "PROBE")]
+
+
+FORGE = "  - { supply: 12, item: FORGE, say: 锻炉, label: Forge }\n"
+
+
+FORGE_FACTS = GameFacts(costs={"FORGE": (150, 0)}, supply={"FORGE": 0.0})
+
+
+# ---------------------------------------------------------------- the scout
+# (test_scout, test_unit_forms)
+
+
+SCOUT = config().coach.scout
+
+
+SCOUT_POINTS = {
+    "our_main": (20.0, 20.0),
+    "our_natural": (30.0, 30.0),
+    "enemy_main": (100.0, 100.0),
+    "enemy_start_1": (100.0, 100.0),
+    "enemy_natural": (90.0, 90.0),
+}
+
+
+UNIT_NAMES = all_unit_names()
+
+
+SCOUT_RAW = [
+    {"who": "worker", "when": {"supply": 16}, "look": ["gas", "natural"], "source": "ours"},
+    {"who": "hallucination", "when": {"time": "4:00"}, "look": "tech", "source": "MaxPax"},
+]
+
+
+class Sight:
+    def __init__(self, *points: tuple[float, float]) -> None:
+        self.points = points
+
+    def visible(self, p: tuple[float, float]) -> bool:
+        return p in self.points
+
+
+def scout_snap(
+    t: float,
+    own: list[UnitView] | None = None,
+    theirs: list[UnitView] | None = None,
+    sight: Sight | None = None,
+    **kw: Any,
+) -> Snapshot:
+    s = snapshot(own or [], **kw)
+    return replace(s, time=t, enemy_structures=tuple(theirs or ()), sight=sight or Sight())
+
+
+def scout(race: str = "protoss", raw: list[dict[str, Any]] | None = None, **cfg: Any) -> Scout:
+    rows = SCOUT_RAW if raw is None else raw
+    steps = parse_scouts(rows, "test.yaml") if rows else ()
+    s = Scout(
+        steps,
+        SCOUT.model_copy(update=cfg),
+        load_messages(race=race),
+        race,
+        lambda item: item.title(),
+        need_met,
+        lambda t: UNIT_NAMES.get(t, t),
+    )
+    s.points = SCOUT_POINTS
+    return s
+
+
+# ---------------------------------------------------------------- a Terran base and its workers
+# (test_macro, test_bases_minerals, test_money_hold, test_retagged_targets, test_supply_ahead,
+# test_team_bases, test_urgent_hold)
+
+
+GATHER_SCV = AbilityId.HARVEST_GATHER_SCV.value
+
+
+TERRAN = get_race("terran")
+
+
+MAIN, NATURAL = 100, 200
+
+
+MAIN_FIELDS = {900 + i: (25.0, 26.0 + i) for i in range(8)}
+
+
+NATURAL_FIELDS = {950 + i: (65.0, 56.0 + i) for i in range(8)}
+
+
+FIELDS = {**MAIN_FIELDS, **NATURAL_FIELDS}
+
+
+def macro_lease(behavior: str, tag: int = 1) -> Lease:
+    """A macro behavior's: priority 20, about a second, keep."""
+    return lease(behavior, tag, priority=20, max_loops=22, restore="keep")
+
+
+def cc(tag: int = 100, pos: tuple[float, float] = (30.0, 30.0), assigned: int = 12) -> UnitView:
+    return unit(
+        tag,
+        "COMMANDCENTER",
+        pos=pos,
+        is_structure=True,
+        assigned_harvesters=assigned,
+        ideal_harvesters=16,
+        radius=2.75,
+    )
+
+
+def plain_cc() -> UnitView:
+    return unit(100, "COMMANDCENTER", pos=(30.0, 30.0), is_structure=True, ideal_harvesters=16)
+
+
+def hall(
+    tag: int,
+    pos: tuple[float, float],
+    assigned: int = 0,
+    progress: float = 1.0,
+    name: str = "COMMANDCENTER",
+) -> UnitView:
+    return unit(
+        tag,
+        name,
+        pos=pos,
+        is_structure=True,
+        assigned_harvesters=assigned if progress >= 1.0 else 0,
+        ideal_harvesters=16 if progress >= 1.0 else 0,  # SC2 says 0 until it is finished
+        build_progress=progress,
+        radius=2.75,
+    )
+
+
+def scv(
+    tag: int, pos: tuple[float, float] = (32.0, 32.0), gathering: bool = False, **kw: object
+) -> UnitView:
+    orders = (OrderView(GATHER_SCV, target_tag=900),) if gathering else ()
+    return unit(tag, "SCV", pos=pos, orders=orders, **kw)  # type: ignore[arg-type]
+
+
+def miners_at(base: dict[int, tuple[float, float]], first: int, n: int, x: float) -> list[UnitView]:
+    fields = sorted(base)
+    return [
+        unit(
+            first + i,
+            "SCV",
+            pos=(x, 30.0 + i * 0.1),
+            orders=(OrderView(GATHER_SCV, target_tag=fields[i % len(fields)]),),
+        )
+        for i in range(n)
+    ]
+
+
+def miners(n: int, kind: str = "SCV", gather: int = GATHER_SCV) -> list[UnitView]:
+    return [
+        unit(1 + i, kind, pos=(28.0, 30.0 + 0.1 * i), orders=(OrderView(gather, target_tag=900),))
+        for i in range(n)
+    ]
+
+
+def supply_snap(
+    left: float,
+    cap: float = 15,
+    minerals: int = 120,
+    own: list[UnitView] | None = None,
+    loop: int = 100,
+):  # type: ignore[no-untyped-def]
+    units = (
+        own
+        if own is not None
+        else [cc(), scv(1, gathering=True), scv(2, (40.0, 40.0), gathering=True)]
+    )
+    return snapshot(units, minerals=minerals, supply=(cap - left, cap), loop=loop)
+
+
+def left(main_each: int, natural_each: int = 1500) -> dict[int, int]:
+    return {
+        **{t: main_each for t in MAIN_FIELDS},
+        **{t: natural_each for t in NATURAL_FIELDS},
+    }
+
+
+def expand(base: str, keys: str, race: str = "terran") -> str:
+    """expand_soon as said: this base (expand_main / expand_other) and the townhall's keys."""
+    words = load_messages(race=race)
+    line = words.reminder("expand_soon").format(base=words.reminder(base))
+    return full_text(line, keys)
+
+
+def bases_coach(race: str = "terran", **changes: object) -> Coach:
+    played = config({"game": {"race": race}, "coach": {"expand_soon": changes}}).for_race()
+    profile = get_race(race)
+    make = profile.coach or Coach  # the race's own (Zerg's, Protoss's)
+    coach: Coach = make(played.coach, load_messages(race=race), profile, played.race)
+    return coach
+
+
+def terran_supply() -> AutoSupply:
+    supply = AutoSupply(config().macro.auto_supply, TERRAN)
+    supply.budget.describe(supply.id, "SUPPLYDEPOT", 100)
+    return supply
+
+
+def look(supply: AutoSupply, s: Any) -> None:
+    """One pipeline step: the behavior looks, then the Budget's step ends."""
+    supply.find_triggers(s)
+    supply.budget.end_step(s)
+
+
+# ---------------------------------------------------------------- auto_gas and the gas plan
+# (test_auto_gas, test_gas_plan, test_every_race)
+
+
+# auto_gas alone (the other macro behaviors would take workers and lease slots too)
+ONLY_GAS = {
+    "macro": {
+        "idle_worker": {"mode": "off"},
+        "auto_repair": {"mode": "off"},
+        "auto_supply": {"mode": "off"},
+        "auto_worker": {"mode": "off"},
+        # most tests start with the gas building long finished (test_..._waits_for_its_builder)
+        "auto_gas": {"finished_grace_s": 0.0},
+    }
+}
+
+
+GAS_CFG = config(ONLY_GAS)
+
+
+GAS_MAIN_FIELDS = {900: (25.0, 30.0), 901: (25.0, 32.0)}
+
+
+GAS_FAR_FIELDS = {950: (75.0, 70.0)}
+
+
+REFINERY = 300
+
+
+def townhall(tag: int, pos: tuple[float, float], kind: str = "COMMANDCENTER") -> UnitView:
+    return unit(tag, kind, pos=pos, is_structure=True, ideal_harvesters=16, assigned_harvesters=8)
+
+
+def gas(
+    tag: int = REFINERY,
+    pos: tuple[float, float] = (37.0, 30.0),
+    kind: str = "REFINERY",
+    progress: float = 1.0,
+    ideal: int = 3,
+    assigned: int = 0,
+) -> UnitView:
+    return unit(
+        tag,
+        kind,
+        pos=pos,
+        is_structure=True,
+        build_progress=progress,
+        ideal_harvesters=ideal,
+        assigned_harvesters=assigned,
+    )
+
+
+def miner(
+    tag: int, field: int = 900, pos: tuple[float, float] = (28.0, 30.0), kind: str = "SCV"
+) -> UnitView:
+    ability = getattr(AbilityId, f"HARVEST_GATHER_{'SCV' if kind == 'SCV' else kind}").value
+    return unit(tag, kind, pos=pos, orders=(OrderView(ability, target_tag=field),))
+
+
+def base_game(cfg: object = GAS_CFG, **gas_kw: object) -> Game:
+    """A Terran main (CC 100) with six miners, a far base (CC 200) with two, one refinery."""
+    game = Game(cfg)  # type: ignore[arg-type]
+    game.mineral_fields = {**GAS_MAIN_FIELDS, **GAS_FAR_FIELDS}
+    game.add(townhall(100, (30.0, 30.0)), townhall(200, (72.0, 72.0)))
+    game.add(*(miner(t, 900 + t % 2, (27.0 + t * 0.1, 30.0)) for t in range(1, 7)))
+    game.add(miner(11, 950, (74.0, 70.0)), miner(12, 950, (74.0, 71.0)))
+    game.add(gas(**gas_kw))  # type: ignore[arg-type]
+    return game
+
+
+def gas_orders(game: Game, target: int = REFINERY) -> list[int]:
+    return [t for t, c in game.sink.sent if c.ability_id == GATHER_SCV and c.target_tag == target]
+
+
+def watching(what: str | None) -> Any:
+    """Something to watch; `what` waits on gas (None: nothing waits)."""
+    return lambda snap: (True, what)
+
+
+def wanting(n: int, when: float = 30.0) -> Any:
+    """The build hint: n gas wanted `when` seconds from now."""
+    items = ((when, n, "Thing"),) if n else ()
+    return lambda snap, window_s, supply_rate: GasSoon(items, 0.0, window_s)
+
+
+def gas_coach(race: str, build: BuildOrder | None, facts: GameFacts) -> Coach:
+    played = config({"game": {"race": race}}).for_race()
+    profile = get_race(race)
+    make = profile.coach or Coach
+    out: Coach = make(played.coach, load_messages(race=race), profile, played.race, facts, build)
+    return out
+
+
+def build_step(
+    i: int, item: str, supply: int | None = None, time_s: float | None = None
+) -> BuildStep:
+    kind = "upgrade" if "SPEED" in item else "unit"
+    return BuildStep(i, item, kind, item, item.title(), supply=supply, time_s=time_s)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- auto_cancel
+# (test_auto_cancel, test_every_race)
+
+
+def canceller(game: Game) -> AutoCancel:
+    behavior = game.copilot.behaviors["auto_cancel"]
+    assert isinstance(behavior, AutoCancel)
+    return behavior
+
+
+def cancels(sent: list[tuple[int, Any]]) -> list[tuple[int, int]]:
+    return [(t, c.ability_id) for t, c in sent if c.target_tag is None and c.target_point is None
+            and c.ability_id in (CANCEL_BUILDING, 3659, 2331)]  # fmt: skip
+
+
+# ---------------------------------------------------------------- support_safety
+# (test_march_safety, test_unit_forms)
+
+
+def fighter(tag: int, name: str, pos: Point, speed: float, **kw: Any) -> UnitView:
+    values: dict[str, Any] = {"ground_range": 5.0, "speed": speed, "health_max": 45.0, **kw}
+    return unit(tag, name, pos=pos, **values)
+
+
+def safety() -> SupportSafety:
+    return SupportSafety(config().behaviors.support_safety)
+
+
+def marine_enemy(tag: int, pos: Point) -> UnitView:
+    return unit(tag, "MARINE", pos=pos, ground_range=5.0, air_range=5.0, radius=0.375)
+
+
+GROUND = [fighter(i, "MARINE", (44.0, 50.0 + i), 3.15) for i in range(3)]
+
+
+# ---------------------------------------------------------------- a Protoss plan
+# (test_plan, test_switches_in_game)
+
+
+PLAN_POINTS = {
+    "our_main": (20.0, 20.0),
+    "our_natural": (30.0, 30.0),
+    "enemy_natural": (90.0, 90.0),
+    "enemy_mineral_line": (100.0, 98.0),
+    "enemy_main": (100.0, 100.0),
+}
+
+
+def nexus(tag: int = 1, pos: tuple[float, float] = (20.0, 20.0)) -> UnitView:
+    return unit(tag, "NEXUS", pos=pos, is_structure=True)
+
+
+# ---------------------------------------------------------------- Zerg: the coach, the queens
+# (test_race_zerg_coach, test_race_zerg_larva, test_race_zerg_queens, test_race_zerg_team)
+
+
+SHIPPED = config()  # the shipped config (the Zerg coach tests')
+
+
+ZERG = get_race("zerg")
+
+
+ZERG_SETTINGS = SHIPPED.races["zerg"]
+
+
+ZERG_MSG = load_messages(race="zerg")
+
+
+ZERG_BUILDS = Path(__file__).resolve().parents[1] / "builds" / "zerg"
+
+
+MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
+
+
+MORPH_OVERLORD = AbilityId.LARVATRAIN_OVERLORD.value
+
+
+MORPH_LINGS = AbilityId.LARVATRAIN_ZERGLING.value
+
+
+ZERG_FACTS = GameFacts(
+    creation={
+        "OVERLORD": MORPH_OVERLORD,
+        "DRONE": MORPH_DRONE,
+        "ZERGLING": MORPH_LINGS,
+        "HATCHERY": AbilityId.ZERGBUILD_HATCHERY.value,
+        "SPAWNINGPOOL": AbilityId.ZERGBUILD_SPAWNINGPOOL.value,
+        "EXTRACTOR": AbilityId.ZERGBUILD_EXTRACTOR.value,
+    },
+    costs={"ZERGLING": (50, 0), "DRONE": (50, 0), "ROACH": (75, 25), "OVERLORD": (100, 0)},
+)
+
+
+def zerg_snap(
+    own: Iterable[UnitView],
+    t: float,
+    minerals: int = 0,
+    vespene: int = 0,
+    supply: tuple[float, float] = (12, 30),
+    supply_workers: float = 0,
+) -> Snapshot:
+    return Snapshot(
+        loop=round(t * 22.4),
+        step=round(t * 11.2),
+        time=t,
+        own={u.tag: u for u in own},
+        minerals=minerals,
+        vespene=vespene,
+        supply_used=supply[0],
+        supply_cap=supply[1],
+        supply_workers=supply_workers,
+    )
+
+
+ZERG_POOL = unit(2, "SPAWNINGPOOL", (44.0, 44.0), is_structure=True)
+
+
+def larva(n: int, start: int = 10) -> list[UnitView]:
+    return [unit(start + i, "LARVA", (50.0 + 0.2 * i, 48.0)) for i in range(n)]
+
+
+def rules(out: list[Reminder]) -> dict[str, Reminder]:
+    return {r.rule: r for r in out}
+
+
+ZERG_NATURAL: Point = (75.0, 50.0)
+
+
+MINERAL = 900
+
+
+def zerg_game(changes: dict[str, Any] | None = None) -> Game:
+    game = Game(config(deep_merge({"game": {"race": "zerg"}}, changes or {})))
+    game.mineral_fields = {MINERAL: (44.0, 50.0)}  # behind the main, away from the natural
+    game.supply = (20, 30)
+    return game
+
+
+def pool(tag: int = 2) -> UnitView:
+    return unit(tag, "SPAWNINGPOOL", (44.0, 56.0), is_structure=True, radius=1.8)
+
+
+def sent_with(sent: list[tuple[int, Any]], ability: int) -> list[tuple[int, Any]]:
+    return [(t, c) for t, c in sent if c.ability_id == ability]
+
+
+def behavior(game: Game, bid: str) -> Any:
+    return game.copilot.behaviors[bid]
+
+
+def tumors_sent(
+    sent: list[tuple[int, Any]], ability: int = TUMOR_BY_QUEEN
+) -> list[tuple[int, Point]]:
+    return [(t, c.target_point) for t, c in sent_with(sent, ability)]
+
+
+# ---------------------------------------------------------------- a map's MapInfo
+# (test_team_maps, test_teams, test_map_preview)
+
+
+def player_table(*users: int, before: bytes = b"IpaM'\x00\x00\x00" + bytes(40)) -> bytes:
+    """MapInfo with a player table as SC2 maps have it: Neutral (player 0), `users` (control
+    user), Hostile (player 15); each row 23 bytes. `before`: what comes ahead of the table."""
+
+    def row(player: int, control: int) -> bytes:
+        return bytes([player, control]) + b"\x00\x00\x00\xff\xff\xff\xff" + bytes(14)
+
+    rows = [row(0, 3), *(row(p, 1) for p in users), row(15, 4)]
+    return before + len(rows).to_bytes(4, "little") + b"".join(rows) + bytes(30)

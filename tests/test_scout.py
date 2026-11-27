@@ -9,70 +9,22 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import config, snapshot, unit, write_yaml
+from fakes import SCOUT, Sight, config, scout, unit, write_yaml
+from fakes import SCOUT_POINTS as POINTS
+from fakes import SCOUT_RAW as RAW
+from fakes import scout_snap as snap
 
 from copilot.coach.build_tracker import load_build
 from copilot.coach.library import load_library
-from copilot.coach.messages import load_messages
-from copilot.coach.plan import need_met
-from copilot.coach.rules import all_unit_names
-from copilot.coach.scout import Scout, parse_scouts
-from copilot.snapshot import Snapshot, UnitView
+from copilot.coach.scout import parse_scouts
+from copilot.snapshot import UnitView
 
 CFG = config()
-SCOUT = CFG.coach.scout
-POINTS = {
-    "our_main": (20.0, 20.0),
-    "our_natural": (30.0, 30.0),
-    "enemy_main": (100.0, 100.0),
-    "enemy_start_1": (100.0, 100.0),
-    "enemy_natural": (90.0, 90.0),
-}
 NATURAL = POINTS["enemy_natural"]
-NAMES = all_unit_names()
-RAW = [
-    {"who": "worker", "when": {"supply": 16}, "look": ["gas", "natural"], "source": "ours"},
-    {"who": "hallucination", "when": {"time": "4:00"}, "look": "tech", "source": "MaxPax"},
-]
-
-
-class Sight:
-    def __init__(self, *points: tuple[float, float]) -> None:
-        self.points = points
-
-    def visible(self, p: tuple[float, float]) -> bool:
-        return p in self.points
 
 
 def building(tag: int, type_name: str, pos: tuple[float, float], **kw: Any) -> UnitView:
     return unit(tag, type_name, pos, is_structure=True, **kw)
-
-
-def snap(
-    t: float,
-    own: list[UnitView] | None = None,
-    theirs: list[UnitView] | None = None,
-    sight: Sight | None = None,
-    **kw: Any,
-) -> Snapshot:
-    s = snapshot(own or [], **kw)
-    return replace(s, time=t, enemy_structures=tuple(theirs or ()), sight=sight or Sight())
-
-
-def scout(race: str = "protoss", raw: list[dict[str, Any]] | None = None, **cfg: Any) -> Scout:
-    rows = RAW if raw is None else raw
-    steps = parse_scouts(rows, "test.yaml") if rows else ()
-    s = Scout(
-        steps,
-        SCOUT.model_copy(update=cfg),
-        load_messages(race=race),
-        race,
-        lambda item: item.title(),
-        need_met,
-        lambda t: NAMES.get(t, t),
-    )
-    s.points = POINTS
-    return s
 
 
 # ------------------------------------------------------------ the file

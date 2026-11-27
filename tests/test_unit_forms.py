@@ -8,13 +8,27 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fakes import config, snapshot, unit
+from fakes import (
+    FORGE,
+    FORGE_FACTS,
+    GROUND,
+    TOSS,
+    afford_lines,
+    building,
+    coach_for,
+    coach_snap,
+    config,
+    marine_enemy,
+    money,
+    safety,
+    scout,
+    snapshot,
+    unit,
+    write_build,
+)
+from fakes import afford_said as said
+from fakes import scout_snap as snap
 from sc2.ids.unit_typeid import UnitTypeId
-from test_build_afford import FORGE, FORGE_FACTS, TOSS, afford_lines, money, said
-from test_coach_steps import building, coach_for, write_build
-from test_coach_steps import snap as coach_snap
-from test_march_safety import GROUND, marine_enemy, safety
-from test_scout import scout, snap
 
 from copilot.coach.plan import Need, need_met
 from copilot.micro.strength import Strength

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import fakes
 from fakes import Game, config, ling, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
@@ -22,17 +23,9 @@ LING_SPEED = 2.95 * 1.4
 
 
 def stalker(tag: int, pos: tuple[float, float], cooldown: float = 0.0, **kw: Any) -> UnitView:
-    return unit(
-        tag,
-        "STALKER",
-        pos=pos,
-        radius=0.625,
-        ground_range=6.0,
-        weapon_cooldown=cooldown,
-        speed=STALKER_SPEED,
-        health_max=80.0,
-        **kw,
-    )
+    """fakes.stalker without shields, as these tests had it; its weapon ready in `cooldown`."""
+    values: dict[str, Any] = {"shield": 0.0, "shield_max": 0.0, "weapon_cooldown": cooldown, **kw}
+    return fakes.stalker(tag, pos, **values)
 
 
 def enemy_stalker(tag: int, pos: tuple[float, float]) -> UnitView:

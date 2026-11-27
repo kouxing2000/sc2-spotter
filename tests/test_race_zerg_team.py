@@ -14,10 +14,15 @@ from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
-from fakes import hatchery, queen, snapshot
+from fakes import HALL, ZERG, behavior, hatchery, pool, queen, snapshot, tumors_sent
+from fakes import SHIPPED as CFG
+from fakes import ZERG_FACTS as FACTS
+from fakes import ZERG_MSG as MSG
+from fakes import ZERG_NATURAL as NATURAL
+from fakes import ZERG_SETTINGS as SETTINGS
+from fakes import zerg_game as zerg
+from fakes_bot import FakeCreep
 from sc2.position import Point2
-from test_race_zerg_coach import CFG, FACTS, MSG, SETTINGS, ZERG
-from test_race_zerg_queens import HALL, NATURAL, FakeCreep, behavior, pool, tumors_sent, zerg
 
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_creep import Geography, Lane, with_team

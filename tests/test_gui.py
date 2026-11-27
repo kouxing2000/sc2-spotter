@@ -71,7 +71,9 @@ def test_build_entries_follow_the_matchup() -> None:
     key = CFG.default_builds()["terran"]["zerg"]
     assert builds[0].value == DEFAULT_BUILD and key in builds[0].text
     assert builds[-1].value == NO_BUILD
-    assert {b.value for b in builds[1:-1]} == {b.key for b in LIBRARY.for_race("terran")}
+    # a 1v1: the builds meant for zerg (Steven, 2026-11-27)
+    meant = {b.key for b in LIBRARY.for_race("terran") if "zerg" in b.vs}
+    assert {b.value for b in builds[1:-1]} == meant
     for build in builds[1:-1]:  # each with its one-line description
         description = LIBRARY.find(build.value, "terran").description  # type: ignore[union-attr]
         assert build.text.startswith(f"{build.value}  -  {description}")
@@ -420,6 +422,40 @@ def test_the_window_remembers_the_last_game(root: Any, maps_dir: Path, tmp_path:
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last  # a plain map name, saved before the "(test)" labels
     assert window.map_entries[window.map.current()].value == "Flat32"
+
+
+def test_a_build_not_for_the_new_opponent_gives_way(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """Steven, 2026-11-27: a 1v1 lists only the builds meant for the opponent. hellbanshee is
+    vs zerg: changing the computer to protoss picks the matchup's build and the status line
+    says why; back to zerg, the line clears."""
+    window = make_window(root, maps_dir, tmp_path)
+    window.race.set("terran")
+    window.vs.set("zerg")
+    window.build.current(next(i for i, e in enumerate(window.builds) if e.value == "hellbanshee"))
+    window.vs.set("protoss")  # its trace runs refresh_builds, as the radio button does
+    assert "hellbanshee" not in [e.value for e in window.builds]
+    assert window.choices().build == DEFAULT_BUILD
+    note = "Build hellbanshee is not one for terran vs protoss: the matchup's build instead."
+    assert window.status.get() == note
+    window.refresh_builds()  # again, the same matchup: the line stays
+    assert window.status.get() == note
+    window.vs.set("zerg")
+    assert window.status.get() == ""
+
+
+def test_the_last_games_build_that_gave_way_is_said(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """start-last.json from before the filter: a vs-zerg build played vs protoss."""
+    from copilot.launcher import save_last
+
+    last = Choices("terran", "protoss", "Hard", "Air", "Flat32", "hellbanshee")
+    save_last(last, tmp_path / "last.json")
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.choices().build == DEFAULT_BUILD
+    assert window.status.get().startswith("Build hellbanshee is not one for terran vs protoss")
 
 
 def test_the_build_list_follows_the_races(root: Any, maps_dir: Path, tmp_path: Path) -> None:

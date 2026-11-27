@@ -9,9 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from fakes import snapshot, unit
+from fakes import coach_for, snapshot, unit, write_build
 from sc2.ids.unit_typeid import UnitTypeId
-from test_coach_steps import coach_for, write_build
 
 from copilot.coach.facts import GameFacts, made_by, read_game_facts
 from copilot.snapshot import OrderView

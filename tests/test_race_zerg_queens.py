@@ -15,11 +15,28 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
-from fakes import Game, config, hatchery, order, queen, snapshot, unit
+from fakes import (
+    HALL,
+    MINERAL,
+    Game,
+    behavior,
+    config,
+    hatchery,
+    order,
+    pool,
+    queen,
+    sent_with,
+    snapshot,
+    tumors_sent,
+    unit,
+)
+from fakes import ZERG_NATURAL as NATURAL
+from fakes import zerg_game as zerg
+from fakes_bot import FakeCreep
 from sc2.ids.ability_id import AbilityId
 from sc2.position import Point2
 
-from copilot.config import deep_merge, seconds_to_loops
+from copilot.config import seconds_to_loops
 from copilot.races.zerg_creep import (
     BURROWED,
     TUMOR_BY_QUEEN,
@@ -38,47 +55,13 @@ MOVE = AbilityId.MOVE_MOVE.value
 INJECT = AbilityId.EFFECT_INJECTLARVA.value
 DRONE = AbilityId.LARVATRAIN_DRONE.value
 GATHER = AbilityId.HARVEST_GATHER_DRONE.value
-HALL: Point = (50.0, 50.0)
-NATURAL: Point = (75.0, 50.0)
 ENEMY: Point = (150.0, 50.0)
-MINERAL = 900
 GEO = Geography(start=HALL, enemy=ENEMY, expansions=(HALL, NATURAL), ramps=())
 HALLS = frozenset({"HATCHERY", "LAIR", "HIVE"})
 
 
-def zerg(changes: dict[str, Any] | None = None) -> Game:
-    game = Game(config(deep_merge({"game": {"race": "zerg"}}, changes or {})))
-    game.mineral_fields = {MINERAL: (44.0, 50.0)}  # behind the main, away from the natural
-    game.supply = (20, 30)
-    return game
-
-
-def pool(tag: int = 2) -> UnitView:
-    return unit(tag, "SPAWNINGPOOL", (44.0, 56.0), is_structure=True, radius=1.8)
-
-
 def tumor(tag: int, pos: Point, kind: str = BURROWED) -> UnitView:
     return unit(tag, kind, pos, is_structure=True, radius=0.5)
-
-
-def sent_with(sent: list[tuple[int, Any]], ability: int) -> list[tuple[int, Any]]:
-    return [(t, c) for t, c in sent if c.ability_id == ability]
-
-
-class FakeCreep:
-    """Creep in disks (center, radius); placeable everywhere unless `blocked`."""
-
-    def __init__(
-        self, disks: list[tuple[Point, float]], blocked: Callable[[Point], bool] | None = None
-    ) -> None:
-        self.disks = disks
-        self.blocked = blocked or (lambda p: False)
-
-    def creep(self, p: Point) -> bool:
-        return any(distance(p, c) <= r for c, r in self.disks)
-
-    def placeable(self, p: Point) -> bool:
-        return not self.blocked(p)
 
 
 def creep_game(*units: UnitView, disks: list[tuple[Point, float]] | None = None) -> Game:
@@ -90,10 +73,6 @@ def creep_game(*units: UnitView, disks: list[tuple[Point, float]] | None = None)
     creep.grid = FakeCreep(disks if disks is not None else [(HALL, 11.0)])
     creep.geo = GEO
     return game
-
-
-def behavior(game: Game, bid: str) -> Any:
-    return game.copilot.behaviors[bid]
 
 
 def ticks_for(game: Game, seconds: float) -> int:
@@ -465,12 +444,6 @@ def test_the_queens_report() -> None:
 
 
 # ---------------------------------------------------------------- auto_creep: queens
-
-
-def tumors_sent(
-    sent: list[tuple[int, Any]], ability: int = TUMOR_BY_QUEEN
-) -> list[tuple[int, Point]]:
-    return [(t, c.target_point) for t, c in sent_with(sent, ability)]
 
 
 def assert_a_good_spot(spot: Point, game: Game, near: Point, reach: float) -> None:

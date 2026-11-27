@@ -5,24 +5,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import config, snapshot, unit
+from fakes import GROUND, config, fighter, marine_enemy, safety, snapshot, unit
 
 from copilot.coach.messages import load_messages
 from copilot.control.chat import BEHAVIOR_WORDS, parse_chat
 from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
 from copilot.micro.behaviors.march import ATTACKS, Marcher
-from copilot.micro.behaviors.support_safety import HEAL, SupportSafety
+from copilot.micro.behaviors.support_safety import HEAL
 from copilot.overlay.draw import SHORT_NAMES
 from copilot.snapshot import ObservedCommand, OrderView, Point, UnitView
 
 CFG = config()
 ATTACK = min(ATTACKS)
 TARGET = (80.0, 30.0)
-
-
-def fighter(tag: int, name: str, pos: Point, speed: float, **kw: Any) -> UnitView:
-    values: dict[str, Any] = {"ground_range": 5.0, "speed": speed, "health_max": 45.0, **kw}
-    return unit(tag, name, pos=pos, **values)
 
 
 def medivac(tag: int, pos: Point, hp: float = 1.0, **kw: Any) -> UnitView:
@@ -174,17 +169,6 @@ def test_your_next_order_frees_the_unit() -> None:
     again = ObservedCommand(140, 16, (10,), target_point=(20.0, 20.0))
     m.note_human_command(10, again, 142)
     assert m.done(snap.own[10], lease(10, m.id), snapshot(units, loop=142))
-
-
-def safety() -> SupportSafety:
-    return SupportSafety(CFG.behaviors.support_safety)
-
-
-def marine_enemy(tag: int, pos: Point) -> UnitView:
-    return unit(tag, "MARINE", pos=pos, ground_range=5.0, air_range=5.0, radius=0.375)
-
-
-GROUND = [fighter(i, "MARINE", (44.0, 50.0 + i), 3.15) for i in range(3)]
 
 
 def test_a_medivac_in_reach_with_nothing_to_do_goes_behind_the_army() -> None:

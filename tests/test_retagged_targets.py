@@ -74,7 +74,9 @@ NEXUS_LIKE = 200
 
 
 def natural_snap(snapshots: set[int], loop: int = 200):  # type: ignore[no-untyped-def]
-    from test_macro import MAIN, MAIN_MINERALS, NATURAL_MINERALS, cc, miners_at
+    from fakes import MAIN, cc, miners_at
+    from fakes import MAIN_FIELDS as MAIN_MINERALS
+    from fakes import NATURAL_FIELDS as NATURAL_MINERALS
 
     own = [
         cc(MAIN, (30.0, 30.0), assigned=22),
@@ -86,7 +88,7 @@ def natural_snap(snapshots: set[int], loop: int = 200):  # type: ignore[no-untyp
 
 
 def test_a_visible_field_is_picked_before_a_nearer_snapshot() -> None:
-    from test_macro import NATURAL_MINERALS
+    from fakes import NATURAL_FIELDS as NATURAL_MINERALS
 
     worker = IdleWorker(config().macro.idle_worker, TERRAN)
     fields = sorted(NATURAL_MINERALS)
@@ -99,7 +101,7 @@ def test_a_visible_field_is_picked_before_a_nearer_snapshot() -> None:
 
 
 def test_balancing_waits_a_step_for_a_base_whose_fields_are_all_snapshots() -> None:
-    from test_macro import NATURAL_MINERALS
+    from fakes import NATURAL_FIELDS as NATURAL_MINERALS
 
     worker = IdleWorker(config().macro.idle_worker, TERRAN)
     assert worker.find_triggers(natural_snap(set(NATURAL_MINERALS))) == []  # nothing seen yet

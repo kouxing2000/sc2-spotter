@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import config, observed, snapshot, unit
+from fakes import config, look, miners, observed, snapshot, terran_supply, unit
+from fakes import plain_cc as cc
 from sc2.ids.ability_id import AbilityId
-from test_money_hold import cc, look, miners, terran_supply
 
 from copilot.config import with_overrides
 from copilot.macro.auto_supply import AutoSupply
