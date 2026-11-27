@@ -7,8 +7,9 @@ like every macro behavior:
 Caster: a finished orbital command with at least `energy` (50) energy, not one that cast within
 `pending_s` (the energy drops a step later), and not when the MULE would spend a scan that has
 to be kept: once the enemy showed a cloaked or burrowed unit (a burrowed roach: burrow tech),
-or one of `cloak_types` (dark
-templar, banshee, lurker, widow mine, ghost, observer...), or from `reserve_after_s` (5:30) on,
+or one of `cloak_types` (dark templar, banshee, lurker, widow mine, ghost, observer...; a unit
+in any of its forms: a base name stands for each, copilot/unit_forms.py, so an observer in
+surveillance mode counts, OBSERVERSIEGEMODE), or from `reserve_after_s` (5:30) on,
 the orbitals together keep `scan_reserve` (50) energy, so a MULE is called only from energy
 above that (the richest orbital first).
 Target: a mineral field at one of our finished bases, the field with the most minerals left at
@@ -39,22 +40,22 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance, hidden
+from copilot.unit_forms import expand
 
 CALLDOWN_MULE = AbilityId.CALLDOWNMULE_CALLDOWNMULE.value
 ORBITAL = UnitTypeId.ORBITALCOMMAND.name
 FIELD_REACH = 10.0  # a mineral field this close to a townhall is that base's
-# enemy units that are or make cloaked or burrowed attackers: keep a scan's energy
+# enemy units that are or make cloaked or burrowed attackers: keep a scan's energy. Each in
+# every form (expand: LURKERMP is a burrowed one too, WIDOWMINE a burrowed mine, OBSERVER one in
+# surveillance mode, GHOST GHOSTNOVA)
 DEFAULT_CLOAK_TYPES = [
     "DARKTEMPLAR",
     "BANSHEE",
     "LURKERMP",
-    "LURKERMPBURROWED",
     "LURKERMPEGG",
     "WIDOWMINE",
-    "WIDOWMINEBURROWED",
     "GHOST",
     "OBSERVER",
-    "OBSERVERSIEGEMODE",
 ]
 
 
@@ -83,7 +84,7 @@ class AutoMule(MacroBase):
         super().__init__(cfg, race)
         self.mule = cfg
         self.unit_types = frozenset({ORBITAL})
-        self.cloak_types = frozenset(cfg.cloak_types)
+        self.cloak_types = expand(cfg.cloak_types)  # each in every form
         self.pending_loops = seconds_to_loops(cfg.pending_s)
         self._cast: dict[int, int] = {}  # orbital tag -> loop it called a MULE
         self._target: dict[int, int] = {}  # orbital tag -> the field chosen this step
