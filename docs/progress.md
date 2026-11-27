@@ -7985,3 +7985,29 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 跳虫 1.0（门槛 0.5）；
   - 使徒 1.2（门槛 1.0）；
   - SCV 2.0（门槛 1.0）。
+
+## 合并：最后一批功能，加上重构第一批（2026-11-27 凌晨，主会话）
+
+- **最后一批功能**：
+  - common logic：观察者、监察王虫进部署表，场景进竞技场，march 和部署一起跑，模拟对局改成 7 分钟，低血量算护盾（偏差 191）。
+  - 开局窗口：所有新开关进窗口、菜单、游戏里，有 `!help`（偏差 190）。
+  - 神族：侦查的施法步骤等能量；共用的 `copilot/unit_forms.py`，部署后的单位认得回原来的单位。
+  - 人族：场景进竞技场、人族 build 的侦查、第一个补给站量过（不改）、coach 场景关侦查。
+  - 虫族：潜伏者和两种爬虫进部署表（偏差 192）、场景进竞技场、虫族 build 的计划和侦查。
+- **合并时没过、修了的**：
+  - `scout`：观察者部署后类型变成 `OBSERVERSIEGEMODE`，侦查不认得。神族加了 `base_form()`（1a5ff7c）。
+  - `coach`：人族 build 的侦查那一句挤掉了“兵营闲着”。人族在场景里关了侦查（f8d1fc0）。
+  - `test_unit_forms`：爬虫的本体是扎下的那个，测试的方向写反了（e19c7d5）。
+  - `banelings-protoss` 换出生点结果差很多：是场景的问题，电脑在两次重新下令之间把毒爆往我们家派。场景改成每一步都重新下令，并固定出生点（ed2d431）。
+  - `protoss_build`：探机检查卡在线上，那段空当是 Z39 给 build 下一步留钱，现在不算晚（30dbd81）。
+- **重构第一批**（计划在 `docs/code-audit.md`）：
+  - common logic `fdf6f12`：`Services` + `wire()`，代替 `hasattr` 接线；每一步的钩子开局收集一次；`copilot/control/names.py`。
+  - 开局窗口 `31d7dde`：命令行、`GameRequest`、套件和 integrate 的超时、套件和注册表对得上的测试、`scenarios/recording.py`、守则 7 的检查改严。
+  - 神族 `0ff90cd`：`coach/rules.py` 从 1,410 行拆到 722 行，加 `SaidLog`、`Coach.set_rule`。
+  - 人族 `4a0ab0b`：`scenarios/trials.py`，人族场景搬上去并写 `value_rows`，共用的场景工具搬到 `scenarios/common.py`。
+  - 虫族 `6926490`：价值报告通用地读 `value_rows`，虫族教练用快照里的基地。
+- **检查**：
+  - ruff、mypy 通过；pytest 1900 过、5 个 xfail；lean 54/54。xfail 是人族的 5 个 m- 项，`tests/test_value.py` 里还没有它们的样例，人族会话在第二批补。
+  - 合了虫族 ed2d431 以后，pytest 1900 过，banelings 四项 4/4。
+  - 树 `66928e9d`，`try-all` 快进到 `8be852a`。
+- **偏差编号**：190 撞了三次，开局窗口的留 190，虫族爬虫改 192，common logic 的 support_safety 改 193。
