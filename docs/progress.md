@@ -8032,6 +8032,38 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 读单位的命令改成读原始 proto（`order_ids`、`first_target_point`）。原来人族用 burnysc2 的 `Unit.orders`，神族、虫族已经是 proto。
   - 人族原来有一个设了没用的 `_lease_start`，删了。
 - scenario.json 里每回的单位字段原来叫 `scv`、`probe`、`queen`，现在都叫 `unit`。别的字段不变，没有代码读这几个字段。
-- 行数：takeback.py 380 行，三个种族文件 120–220 行；原来三个文件一共 1140 行。
+- 行数：takeback.py 451 行，三个种族文件 122、146、235 行，一共 954 行；原来三个文件一共 1140 行。
 - 单测 `tests/test_takeback.py`（11 个）：每个种族的计划和第四项、租约和恢复的设置、single 的四个检查、unleased 的检查名用各种族的工人名。
 - 对比：同一份代码改前、改后各跑一次三个练习（cocontrol、zerg_cocontrol 在 lean，protoss_cocontrol 在 nightly）。三个都 PASS，12 回每一回的检查名、顺序、结果和计数器都一样。
+
+#### 2. 虫族场景搬到 `scenarios/trials.py`
+
+- `zerg_fight.py` 的 `FightScenario` 和 `run_fight` 改成试验框架的 spec（`FightSpec`）。zerg_transfuse、zerg_bile、zerg_lurker 照旧调 `run_fight`。
+  - 原来 `FightScenario` 自己写的那套都删了：逐步的阶段、计划、开关、跑一局、写 scenario.json。
+  - 一回的样子没变：先放我们的单位（设置），等 1.5 秒；再放对面的（开始），最多打 25 秒；然后按 tag 杀掉这一回放的东西，1 秒后下一回。
+  - 开关在设置时就切（`switch_at` setup），和原来一样。
+  - 判定原样：on_casts、off_never、带 `--compare` 时 main_no_worse。
+  - `value_rows` 用 `rig.row` 写，还是那几行。
+  - 竞技场还是共用的 `Clearing`，放在 spec 的 `begin()` 里。trials.py 的 `ArenaSetup` 只有 keep_map 和 look_at；输血要的肿瘤位置是相对地图中间的，还要单独的菌毯检查点和 20 秒的等待。所以 trials.py、arena.py 都没改。
+- `zerg_deploy.py` 改成 `DeploySpec`：
+  - 竞技场和 facts 在 `begin()` 里。
+  - 计划是爬虫、潜伏者开/关、路上三种。
+  - 每回的步骤函数原样，从 `act()` 里调；一回结束时原来调 `_cleanup`，现在只标记结束，杀单位挪到 spec 的 `cleanup()`，还在同一步。
+  - 原来的 `_end` 成了 `finish()`。settle、cleanup 都是 0，原来也是一回完了马上下一回。
+- 和原来不一样的地方：
+  - 三个战斗现在走 `run_scenario`，种子固定为 1；原来不固定，zerg_deploy 原来就是 1。
+  - scenario.json 多了框架的固定字段（compare、details、wall_s）。
+  - 战斗原来有一个 `compare: true/false`，现在 `compare` 是框架按开关分的平均值；`ok`、`means`、`notes` 还在。
+- 搬的时候出过一个错，已修：找到对面单位的那一步原来是直接返回的，没有判结束；新代码在那一步就判了结束，每回都把所有单位算成“死了”，第一次跑 3 个都 FAIL。现在要先看到一步真正的战斗才判结束（`_fought`），有单测 `tests/test_zerg_fight.py`（7 个）。
+- `tests/test_value.py` 改了两个辅助函数（`fight`、`zerg_deploy`）和一个测试的两行：它们以前直接建旧的类。这个文件这一半归人族会话，我只动了这三处。
+- 结果（这次跑的，和搬之前一样的结论）：
+
+| 场景 | 判定 | 主要的数（开 / 关） |
+| --- | --- | --- |
+| lean zerg_transfuse、zerg_bile、zerg_deploy | 都 PASS（31、27、38 秒） | |
+| zerg_transfuse --compare | PASS | 损失价值 0 / 208 |
+| zerg_bile --compare | PASS | 打掉目标 2.0 / 0.5 |
+| zerg_lurker --compare | PASS | 机枪兵死 8 / 0 |
+| zerg_deploy --compare | PASS，12 项检查都过 | 潜伏者最后离 A 的点 1.75 / 16.07 格 |
+
+- 输血那一局的说明“no creep under the tumors after 20 s”以前就有（11-26 17:34 起每次都有），施法次数也和以前一样（1.67–2.0）。
