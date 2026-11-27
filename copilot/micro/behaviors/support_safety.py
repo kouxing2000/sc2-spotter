@@ -46,6 +46,7 @@ from copilot.config import SupportSafetyConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
 from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.unit_forms import expand
 
 HEAL = AbilityId.MEDIVACHEAL_HEAL.value
 # a fixed form -> the morph that makes it mobile again (rule 3: burnysc2, data/stableid-98745)
@@ -75,7 +76,9 @@ class SupportSafety(BehaviorBase):
         super().__init__(cfg)
         self.safety = cfg
         self.support = frozenset(cfg.support_types)
-        self.hidden = frozenset(cfg.hidden_types)
+        # a base name stands for every form (an observer in surveillance mode is cloaked too;
+        # WIDOWMINEBURROWED only the burrowed mine): copilot/unit_forms.py
+        self.hidden = expand(cfg.hidden_types)
         self.hit_loops = max(1, seconds_to_loops(cfg.hit_window_s))
         self._life: dict[int, float] = {}
         self._hit: dict[int, int] = {}

@@ -782,11 +782,16 @@ class UnseenFireConfig(BehaviorConfig):
     notice_cooldown_s: float = Field(default=20.0, ge=0.0)  # the coach's line, at most this often
     # rule 5's army share: a group under fire comes back together (as kite's army_share)
     army_share: bool = False
+    # units in a form that does not move (pulling them is refused); auto_deploy's observer,
+    # overseer and prism forms too (2026-11-26, copilot/unit_forms.py)
     skip_types: list[str] = [
         "SIEGETANKSIEGED",
         "WIDOWMINEBURROWED",
         "LIBERATORAG",
         "LURKERMPBURROWED",
+        "OBSERVERSIEGEMODE",
+        "OVERSEERSIEGEMODE",
+        "WARPPRISMPHASING",
     ]
 
     @field_validator("skip_types")

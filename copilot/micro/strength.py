@@ -18,6 +18,7 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.config import AutoJoinConfig
 from copilot.snapshot import UnitView
+from copilot.unit_forms import base_form, expand
 
 ATTACKS = frozenset({AbilityId.ATTACK.value, AbilityId.ATTACK_ATTACK.value})  # a worker sent in
 
@@ -30,8 +31,8 @@ class Strength:
         unknown_value: float = 50.0,
         free_value: float = 10.0,
     ) -> None:
-        self.support = frozenset(support)
-        self.uncounted = frozenset(uncounted)
+        self.support = expand(support)  # a base name: every form of it (copilot/unit_forms.py)
+        self.uncounted = expand(uncounted)
         self.unknown_value = unknown_value
         self.free_value = free_value
         # the pipeline: a unit type's minerals + gas (GameFacts.values); None in tests
@@ -44,6 +45,12 @@ class Strength:
 
     def of(self, unit: UnitView) -> float:
         value = self.value_of(unit.type_name) if self.value_of is not None else None
+        if (
+            value is None
+            and self.value_of is not None
+            and base_form(unit.type_name) != unit.type_name
+        ):
+            value = self.value_of(base_form(unit.type_name))  # a sieged tank: a tank's cost
         if value is None:
             value = self.unknown_value
         elif value <= 0:

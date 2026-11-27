@@ -47,6 +47,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.snapshot import NON_ARMY_TYPES, Point, Snapshot, UnitView, distance
+from copilot.unit_forms import base_form
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -227,7 +228,12 @@ def need_met(need: Need, snap: Snapshot) -> bool:
         return snap.supply_army >= need.value
     if need.kind == "upgrade":
         return need.item in snap.upgrades
-    done = sum(1 for u in snap.own.values() if u.type_name == need.item and u.build_progress >= 1)
+    # a sieged tank is a SIEGETANK, an observer in surveillance an OBSERVER (copilot/unit_forms.py)
+    done = sum(
+        1
+        for u in snap.own.values()
+        if base_form(u.type_name) == need.item and u.build_progress >= 1
+    )
     return done >= need.value
 
 
