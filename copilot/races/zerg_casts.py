@@ -5,8 +5,8 @@ Z42, goes into the shared deploy behavior). Each is a race behavior with off / r
 
   auto_transfuse  a queen transfuses (TRANSFUSION_TRANSFUSION, 1664) an own unit or building hurt
                   in a fight and worth it: at most `below` of its life, missing at least the
-                  heal, worth `min_value`, hit within `hit_s`, no transfusion on it (buff) nor
-                  one sent within `target_cooldown_s`. The queen keeps the energy of her job
+                  heal, worth `min_value`, hit within `hit_window_s`, no transfusion on it (buff)
+                  nor one sent within `target_cooldown_s`. The queen keeps the energy of her job
                   (QueenRoles: an inject queen her next inject, a creep queen her next tumor),
                   and stands on creep (SC2 refuses the cast off creep: NotSupported); the
                   nearest that can wins, one target a queen. `!transfuse`
@@ -15,8 +15,12 @@ Z42, goes into the shared deploy behavior). Each is a race behavior with off / r
                   widow mine or lurker, a force field, an enemy building that shoots ground or a
                   bunker (the snapshot's enemy_defense). As many as it takes: ceil(life +
                   shields / damage), less the biles already in the air at it (ours and yours,
-                  within `land_s`). A ravager within `range`, not within `cooldown_s` of its last
-                  bile; the most valuable target first. Moving units are yours. `!bile`
+                  within `land_s`). A ravager within `cast_range`, not within `cooldown_s` of its
+                  last bile; the most valuable target first. Moving units are yours. `!bile`
+
+Each is a CastBehavior (copilot/micro/cast.py): `choose` gives the casts of the step, `why` each
+lease's reason; the shared base sends them and tells when they are done. Who was hit lately is
+copilot/micro/damage.py's DamageWatch.
 
 Measured in this SC2 (scenario zerg_casts, rule 3; the ids in burnysc2 and stableid-98745):
 transfusion 50 energy, 75 life at once, the TRANSFUSION buff 7.14 s, cast range 7, the queen on
@@ -35,8 +39,10 @@ from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import seconds_to_loops
-from copilot.lease.models import Command, LeaseRequest
+from copilot.lease.models import Command
 from copilot.micro.cast import CastBehavior, cast_range, costs_of
+from copilot.micro.damage import DamageWatch
+from copilot.micro.geometry import gap
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import QueenRoles
 from copilot.races.zerg_settings import AutoBileConfig, AutoTransfuseConfig
@@ -57,10 +63,6 @@ STILL = frozenset(
         UnitTypeId.FORCEFIELD.name,
     }
 )
-
-
-def life(u: UnitView) -> float:
-    return u.health_percentage * u.health_max
 
 
 class OneCast(CastBehavior):
@@ -85,12 +87,11 @@ class AutoTransfuse(OneCast):
         self.t_cfg = cfg
         self.roles = roles
         self.unit_types = frozenset({QUEEN})
-        self.range = cfg.range
-        self.hit_loops = seconds_to_loops(cfg.hit_s)
+        self.cast_range = cfg.cast_range
+        self.hit_loops = seconds_to_loops(cfg.hit_window_s)
         self.cooldown_loops = seconds_to_loops(cfg.target_cooldown_s)
         self.values: dict[str, int] = {}  # type -> minerals + gas (game data)
-        self._life: dict[int, float] = {}  # tag -> life + shields last step
-        self._hit: dict[int, int] = {}  # tag -> loop it last lost life
+        self.damage = DamageWatch()  # who lost life lately: in a fight
         self._given: dict[int, int] = {}  # target tag -> loop a transfusion was sent at it
         self._pending: dict[int, tuple[int, float]] = {}  # queen -> (target, energy then)
         # queens on creep (bot_query, a step old; None: not read yet, as in the tests): SC2
@@ -106,21 +107,16 @@ class AutoTransfuse(OneCast):
         self.on_creep = {q.tag for q in bot.units(UnitTypeId.QUEEN) if bot.has_creep(q.position)}
         if not self._read:
             self._read = True
-            self.range = cast_range(bot, TRANSFUSE) or self.t_cfg.range
+            self.cast_range = cast_range(bot, TRANSFUSE) or self.t_cfg.cast_range
         names = {u.type_id.name for u in bot.all_own_units}
         costs_of(bot, names, self.values)
 
     def watch(self, snap: Snapshot) -> None:
-        """Who lost life this step (once a step)."""
+        """Who lost life this step, and the targets' cooldowns (once a step)."""
         if snap.loop == self._loop:
             return
         self._loop = snap.loop
-        now = {t: life(u) + u.shield for t, u in snap.own.items() if u.health_max > 0}
-        for tag, value in now.items():
-            if value < self._life.get(tag, value) - 0.5:
-                self._hit[tag] = snap.loop
-        self._life = now
-        self._hit = {t: at for t, at in self._hit.items() if snap.loop - at <= self.hit_loops}
+        self.damage.observe(snap, [u for u in snap.own.values() if u.health_max > 0])
         self._given = {
             t: at for t, at in self._given.items() if snap.loop - at <= self.cooldown_loops
         }
@@ -136,13 +132,16 @@ class AutoTransfuse(OneCast):
     def hurt(self, snap: Snapshot) -> list[UnitView]:
         """Own units and buildings worth a transfusion now, the most valuable first."""
         c = self.t_cfg
+        since = snap.loop - self.hit_loops
         out = []
         for u in snap.own.values():
             if not snap.alive(u.tag) or u.health_max <= 0 or u.build_progress < 1.0:
                 continue
-            if u.tag not in self._hit or u.tag in self._given or TRANSFUSED in u.buffs:
+            if not self.damage.hit_since(u.tag, since):
                 continue
-            missing = u.health_max - life(u)
+            if u.tag in self._given or TRANSFUSED in u.buffs:
+                continue
+            missing = u.health_max - u.life
             if u.health_percentage > c.below or missing < c.min_missing:
                 continue
             if self.values.get(u.type_name, 0) < c.min_value:
@@ -154,7 +153,7 @@ class AutoTransfuse(OneCast):
         """(queen, target): the nearest queen with the energy past her job's for each target."""
         self.roles.update(snap)
         self.watch(snap)
-        reach = self.range + self.t_cfg.walk
+        reach = self.cast_range + self.t_cfg.walk
         queens = [
             q
             for q in snap.own.values()
@@ -167,11 +166,11 @@ class AutoTransfuse(OneCast):
         ]
         out: list[tuple[UnitView, UnitView]] = []
         for target in self.hurt(snap):
-            near = [
+            near = [  # the queen's middle to the target's edge
                 q
                 for q in queens
                 if q.tag != target.tag
-                and distance(q.position, target.position) <= reach + target.radius
+                and gap(q.position, 0.0, target.position, target.radius) <= reach
             ]
             if not near:
                 continue
@@ -180,18 +179,19 @@ class AutoTransfuse(OneCast):
             out.append((queen, target))
         return out
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        self._commands = {}
-        out = []
-        for queen, target in self.pairs(snap):
-            self._commands[queen.tag] = Command(TRANSFUSE, target_tag=target.tag)
-            gap = distance(queen.position, target.position)
-            reason = (
-                f"transfuse {target.type_name} at {target.health_percentage:.0%}, {gap:.1f} away, "
-                f"energy {queen.energy:.0f}"
-            )
-            out.append(self.request(queen.tag, reason=reason))
-        return out
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
+        return {q.tag: Command(TRANSFUSE, target_tag=t.tag) for q, t in self.pairs(snap)}
+
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        queen = snap.own.get(tag)
+        target = snap.own.get(command.target_tag) if command.target_tag is not None else None
+        if queen is None or target is None:
+            return super().why(tag, command, snap)
+        away = distance(queen.position, target.position)
+        return (
+            f"transfuse {target.type_name} at {target.health_percentage:.0%}, {away:.1f} away, "
+            f"energy {queen.energy:.0f}"
+        )
 
     def landed(self, unit: UnitView, snap: Snapshot) -> bool:
         """The target carries the transfusion, or her energy went down by most of a cast."""
@@ -237,18 +237,19 @@ class AutoBile(OneCast):
         super().__init__(cfg, race)
         self.b_cfg = cfg
         self.unit_types = frozenset({RAVAGER})
-        self.range = cfg.range
+        self.cast_range = cfg.cast_range
         self.land_loops = seconds_to_loops(cfg.land_s)
         self.cooldown_loops = seconds_to_loops(cfg.cooldown_s)
         self.values: dict[str, int] = {}  # enemy type -> minerals + gas (game data)
         self._thrown: dict[int, int] = {}  # ravager tag -> loop of its last bile (ours, yours)
         self._air: list[tuple[int, Point]] = []  # (loop, where) biles in the air
+        self._aims: dict[int, UnitView] = {}  # this step: ravager tag -> its target
         self.hits: list[str] = []  # "m:ss TYPE" (the summary)
 
     async def bot_query(self, bot: Any) -> None:
         if not self._read:
             self._read = True
-            self.range = cast_range(bot, BILE) or self.b_cfg.range
+            self.cast_range = cast_range(bot, BILE) or self.b_cfg.cast_range
         names = {u.type_id.name for u in (*bot.enemy_units, *bot.enemy_structures)}
         costs_of(bot, names, self.values)
 
@@ -274,7 +275,7 @@ class AutoBile(OneCast):
 
     def needed(self, target: UnitView, snap: Snapshot) -> int:
         """Biles it takes, less those in the air at it."""
-        total = life(target) + target.shield
+        total = target.hit_points
         want = max(1, math.ceil(total / self.b_cfg.damage - 1e-9))
         near = target.radius + 0.5
         flying = sum(1 for _, p in self._air if distance(p, target.position) <= near)
@@ -293,7 +294,9 @@ class AutoBile(OneCast):
         out: list[tuple[UnitView, UnitView]] = []
         for target in self.targets(snap):
             for _ in range(self.needed(target, snap)):
-                near = [r for r in ravagers if distance(r.position, target.position) <= self.range]
+                near = [
+                    r for r in ravagers if distance(r.position, target.position) <= self.cast_range
+                ]
                 if not near:
                     break
                 ravager = min(near, key=lambda r: distance(r.position, target.position))
@@ -301,13 +304,15 @@ class AutoBile(OneCast):
                 out.append((ravager, target))
         return out
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        self._commands = {}
-        out = []
-        for ravager, target in self.pairs(snap):
-            self._commands[ravager.tag] = Command(BILE, target_point=target.position)
-            out.append(self.request(ravager.tag, reason=f"bile at {target.type_name}"))
-        return out
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
+        self._aims = {r.tag: target for r, target in self.pairs(snap)}
+        return {tag: Command(BILE, target_point=t.position) for tag, t in self._aims.items()}
+
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        target = self._aims.get(tag)
+        return (
+            f"bile at {target.type_name}" if target is not None else super().why(tag, command, snap)
+        )
 
     def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
         self._thrown[unit.tag] = snap.loop

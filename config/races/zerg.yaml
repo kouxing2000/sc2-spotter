@@ -202,12 +202,12 @@ auto_transfuse:
   remind_cooldown_s: 8.0     # remind: "女王输血"
   energy: 50                 # measured: 49.9
   heal: 75                   # at once (measured)
-  range: 7.0                 # the game data's cast range when it is read
+  cast_range: 7.0            # the game data's when it is read
   walk: 1.5                  # a target this far beyond the range: she walks
   below: 0.5                 # life at most half its max...
   min_missing: 75            # ...missing at least the heal...
   min_value: 100             # ...worth at least this (minerals + gas): no zerglings, banelings, drones
-  hit_s: 2.0                 # ...and it lost life this recently (a fight)
+  hit_window_s: 2.0          # ...and it lost life this recently (a fight)
   target_cooldown_s: 7.0     # the same target again (the buff lasts 7.14 s)
   inject_keep: 25            # an inject queen keeps her next inject
   creep_keep: 25             # a creep queen keeps her next tumor
@@ -224,7 +224,7 @@ auto_bile:
   color: [190, 255, 60]
   label: AI-bile
   remind_cooldown_s: 8.0     # remind: "胆汁打不会动的"
-  range: 9.0                 # the game data's cast range when it is read
+  cast_range: 9.0            # the game data's when it is read
   damage: 60
   land_s: 2.3                # a bile in the air this long still counts at its target
   cooldown_s: 7.5            # a ravager's next bile: 7.05 s after the last was refused (Cooldown; unverified)

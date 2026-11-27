@@ -71,7 +71,7 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import AutoSupplyConfig, AutoWorkerConfig, seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, AutoSupplyConfig, AutoWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.auto_worker import AutoWorker
@@ -99,7 +99,6 @@ LARVA_MORPHS = frozenset(
 # What larva can become but a drone: a build step for one of these wants your larva (Z36)
 LARVA_UNITS = frozenset(t.name for t in TRAIN_INFO[UnitTypeId.LARVA] if t is not UnitTypeId.DRONE)
 ORDER_SETTLE_S = 2.0  # a morph or inject just sent counts as on the way this long, seen or not
-LOOPS_PER_S = 22.4  # game loops a second at faster speed (the game data's times are in loops)
 
 
 def own_count(snap: Snapshot, types: str | frozenset[str]) -> int:
@@ -150,7 +149,7 @@ class Larva:
         except Exception:  # no game data: 0 stays
             return
         if data is not None and data.cost.time:
-            self.hatch_build_s = float(data.cost.time) / LOOPS_PER_S
+            self.hatch_build_s = float(data.cost.time) / LOOPS_PER_SECOND
 
     def remaining_s(self, hall: UnitView) -> float:
         """Seconds until a townhall being built is done (0 once finished, or without the game
@@ -332,7 +331,7 @@ class LarvaOverlords(AutoSupply):
             self._wait_at = None
             return want
         if self._wait_at is not None:
-            self.waited_s += (snap.loop - self._wait_at) / LOOPS_PER_S
+            self.waited_s += (snap.loop - self._wait_at) / LOOPS_PER_SECOND
         self._wait_at = snap.loop
         self._early_now = False
         return False

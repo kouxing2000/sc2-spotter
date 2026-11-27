@@ -227,3 +227,29 @@ def test_bile_remind_says_it_and_casts_nothing() -> None:
     game.add_enemy(tank())
     assert casts(game.tick()[1], BILE) == []
     assert "胆汁打不会动的" in [text for text, _ in game.speaker.lines]
+
+
+# ---------------------------------------------------------------- choose() and why()
+
+
+def acquired(game: Game, behavior: str) -> list[str]:
+    return [
+        e["reason"]
+        for e in game.telemetry.of("lease")
+        if e["event"] == "acquire" and e["behavior"] == behavior
+    ]
+
+
+def test_the_casts_come_from_choose_and_their_leases_say_why_as_before() -> None:
+    """Both casts on CastBehavior's choose() and why() (copilot/micro/cast.py; refactor batch
+    2): the same casts and the same lease reasons as their own find_triggers gave."""
+    game = transfuse_game(queen(), roach())
+    behavior = game.copilot.behaviors["auto_transfuse"]
+    snap = game.tick()[0]
+    assert behavior.choose(snap) == {}
+    assert casts(hurt(game, 40, 0.4), TRANSFUSE) == [(30, 40)]
+    assert acquired(game, "auto_transfuse") == ["transfuse ROACH at 40%, 3.0 away, energy 100"]
+    game = bile_game(ravager(10))
+    game.add_enemy(tank())
+    assert casts(game.tick()[1], BILE) == [(10, TANK_AT)]
+    assert acquired(game, "auto_bile") == ["bile at SIEGETANKSIEGED"]

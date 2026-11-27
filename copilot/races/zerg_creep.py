@@ -69,7 +69,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
 from copilot.races.base import RaceProfile
@@ -455,7 +455,7 @@ class AutoCreep(MacroBase):
         at = self._buff_on_at.get(hall.tag)
         if at is None:
             return -1.0
-        return self.creep_cfg.inject_s - (snap.loop - at) / 22.4
+        return self.creep_cfg.inject_s - (snap.loop - at) / LOOPS_PER_SECOND
 
     def _track_buffs(self, snap: Snapshot) -> None:
         for h in self.townhalls(snap):
@@ -708,7 +708,12 @@ class AutoCreep(MacroBase):
         self.tumors_now = tumors
         self.tumors_most = max(self.tumors_most, tumors)
         self.samples.append(
-            {"t": round(loop / 22.4), "creep_pct": share, "tumors": tumors, "spreads": self.spreads}
+            {
+                "t": round(loop / LOOPS_PER_SECOND),
+                "creep_pct": share,
+                "tumors": tumors,
+                "spreads": self.spreads,
+            }
         )
 
     def lane_goals(self) -> int:

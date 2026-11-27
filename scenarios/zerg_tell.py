@@ -1,6 +1,7 @@
 """zerg_tell: auto_queens tells you first and trains a queen only if you have not (Steven,
-2026-11-24; copilot/races/zerg_tell.py, docs/races/zerg.md Z22), on Simple64, unattended.
-About 30 s of wall time.
+2026-11-24; TellFirst, now copilot/coach/tell.py; docs/races/zerg.md Z22), on Simple64,
+unattended. About 30 s of wall time. The game and scenario.json's fixed fields are
+scenarios/trials.py's run_scenario (seed 1).
 
 At POOL_AT_S a spawning pool and an overlord appear (debug; the overlord: a queen's supply, run
 5 waited for the 13 overlord): one hatchery, 3 queens wanted, and the copilot cannot pay for
@@ -37,10 +38,10 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.config import LOOPS_PER_SECOND, Config
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario, versus
 from scenarios.zerg_common import natural, order_ids
 
 if TYPE_CHECKING:
@@ -56,7 +57,7 @@ AFTER_YOURS_S = 3.0  # watched after your queen: the copilot orders none
 END_S = 130.0
 COOLDOWN_S = 5.0
 MAX_SPENDS = 8
-STEP_S = 2 / 22.4  # an order is seen in the step after it was sent
+STEP_S = 2 / LOOPS_PER_SECOND  # an order is seen in the step after it was sent
 TRAIN_QUEEN = AbilityId.TRAINQUEEN_QUEEN
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE
 
@@ -168,7 +169,7 @@ class ZergTellScenario:
         if tell.told_at is not None and tell.told_at != self._told_at:
             report = tell.report()
             self._open = {
-                "told_s": round(tell.told_at / 22.4, 2),
+                "told_s": round(tell.told_at / LOOPS_PER_SECOND, 2),
                 "money_s": None,
                 "end": None,
                 "player0": report["player"],
@@ -177,7 +178,7 @@ class ZergTellScenario:
             r.occasions.append(self._open)
         self._told_at = tell.told_at
         if self._open is not None and tell.money_at is not None and self._open["money_s"] is None:
-            self._open["money_s"] = round(tell.money_at / 22.4, 2)
+            self._open["money_s"] = round(tell.money_at / LOOPS_PER_SECOND, 2)
 
     def _idle_hall(self, bot: CopilotBot) -> int | None:
         idle = [h for h in bot.townhalls.ready if not order_ids(h)]
@@ -210,9 +211,9 @@ class ZergTellScenario:
         tell, since = q.tell, self.results.natural_s or 0.0
         if tell.told_at is None or tell.money_at is None or self.human is None:
             return
-        if tell.told_at / 22.4 < since - 0.1:
+        if tell.told_at / LOOPS_PER_SECOND < since - 0.1:
             return  # an occasion from before the natural
-        if bot.state.game_loop - tell.money_at < round(REACT_S * 22.4):
+        if bot.state.game_loop - tell.money_at < round(REACT_S * LOOPS_PER_SECOND):
             return
         hall = self._idle_hall(bot)
         if hall is None or bot.minerals < q.cost:
@@ -260,32 +261,16 @@ class ZergTellScenario:
         self.finished = True
         bot.telemetry.emit("zerg_tell_results", **asdict(r))
 
-    def report(self) -> dict[str, Any]:
+    def report(self, error: str | None) -> dict[str, Any]:
         r = self.results
         ok = r.told_ok and r.refusal_ok and r.copilot_ok and r.yours_ok and r.price_ok
-        return {"scenario": "zerg_tell", "verdict": "PASS" if ok else "FAIL", **asdict(r)}
+        verdict = "PASS" if ok and error is None else "FAIL"
+        return {"scenario": "zerg_tell", "verdict": verdict, **asdict(r)}
 
 
 def run(cfg: Config, **_: object) -> int:
     changes: dict[str, Any] = {
-        "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
+        **versus("zerg"),
         "races": {"zerg": {"auto_queens": {"remind_cooldown_s": COOLDOWN_S}}},
     }
-    scenario = ZergTellScenario()
-    outcome = run_copilot_game(
-        with_overrides(cfg, changes),
-        realtime=False,
-        run_prefix="scenario-zerg_tell",
-        scenario=scenario,
-        game_time_limit=int(END_S) + 30,
-    )
-    results = scenario.report()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print("\n[zerg_tell] result")
-    for key, value in results.items():
-        print(f"  {key}: {value}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_scenario(cfg, "zerg_tell", ZergTellScenario(), int(END_S) + 30, changes)
