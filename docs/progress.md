@@ -5513,3 +5513,57 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
   - 合并后的副本 1/3 过；虫族分支单独 2/3；神族分支单独 2/3 没过；合并前的 `try-all`（`2f8c5c1`）一次只跑一局 3/3，两局同时跑 2/3；Phase 1 分支（只改了量法）3/3。
   - 没过的几次，取消破坏者茧时离被打掉只剩 0–0.5 秒（过的时候是 0.8–1.5 秒），蟑螂一出来就被打死。没有别的行为碰过那只蟑螂。
   - 所以主会话决定照样合（授权："no need ask for my confirm for those you can decide"），这一项交给虫族会话修：茧要更早取消，或者场景改成量取消那一刻省下的。
+
+## 查一遍：哪些逻辑只在一个种族上起作用（2026-11-26，开局窗口会话）
+
+- Steven（2026-11-26）："钱够了再提醒 这个是所有种族通用的。我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用"。规矩写在 `docs/agents.md` 的“能三个种族都用的，就三个种族都用”。
+- 怎么查的：`docs/progress.md` 的偏差（1–177、Z1–Z39、P1–P17），`config/default.yaml` 和 `config/races/*.yaml` 的行为，三个种族的 `macro_behaviors`、教练的子类，再按测试文件和场景各自玩哪个种族数了一遍（基于 try-all `72e8b83`，只读）。
+- “测试”一列：T、P、Z 是有没有这个种族的单测；“场景”是游戏里跑过哪个种族。
+
+**共用的，但只测了一两个种族（缺测试或场景）**
+
+| 功能 | 文件 | 现在起作用 | 缺什么 |
+| --- | --- | --- | --- |
+| 躲技能 effect_dodge（偏差 38） | `copilot/micro/behaviors/effect_dodge.py` | 三族 | 单测 T、Z；场景 storm 只用陆战队。缺神族单测、换种族的场景 |
+| 后撤 low_hp_retreat | `micro/behaviors/low_hp_retreat.py` | 三族 | 单测 T、Z；场景 lowhp（T）、zerg_lowhp（Z）。缺神族单测 |
+| 参战 auto_join（51、109） | `micro/behaviors/auto_join.py` | 三族 | 场景 join 三族都跑；单测没有神族 |
+| 放风筝 kite（93、94、177） | `micro/behaviors/kite.py` | 三族 | 场景 kite 有追猎者对局；单测只有 T、Z。缺神族单测 |
+| 躲看不见的火力 unseen_fire（106） | `micro/behaviors/unseen_fire.py` | 三族 | 单测、场景（kite_amove 的悬崖）都只有人族。缺神族、虫族 |
+| 空闲农民、基地之间平衡、提前派人（49、50、61、78、86、98、99） | `copilot/macro/idle_worker.py`、`bases.py` | 三族 | drain 三族都跑；expand 只跑人族；神族单测少（2 个） |
+| 存钱、快卡人口时存久一点（74、97、170、Z21） | `macro/base.py` 的 Budget、`auto_supply.py` | 三族 | urgent_hold 单测只有 T、Z |
+| auto_gas 按气用量定人数（83、163、176） | `macro/auto_gas.py` | 三族 | gas_plan 场景跑人族、虫族，没有神族；神族单测 1 个 |
+| auto_cancel（150） | `macro/auto_cancel.py` | 三族 | 场景只玩虫族；cancel_refunds 可以换种族但只量退款。缺人族、神族的开关对比 |
+| 教练 bank_minerals | `copilot/coach/rules.py` | 三族 | 单测 T、Z，没有神族 |
+| 教练 expand_soon（99） | `coach/rules.py` | 三族 | 单测只有人族（drain 场景三族都会说） |
+| 教练 gas_soon、gas_wait（auto_gas 用，163、176） | `coach/rules.py` | 三族 | 单测只有人族 |
+| 教练“钱够了再提醒” | `coach/rules.py` | 三族 | 单测、场景只有人族（主会话已交给神族会话） |
+| auto_group（66、174） | `copilot/control/auto_group.py` | 三族 | 场景 group（T）、protoss_cocontrol、zerg_group 都有；没缺 |
+| build 提醒 build_next / behind / prereq（58、65、89–91、164） | `coach/rules.py`、`build_tracker.py` | 三族 | 三族都有单测，coach_steps 是神族；没缺 |
+
+**只在一个种族里写了，别的种族用得上（缺代码）**
+
+| 功能 | 文件 | 现在起作用 | 别的种族 | 缺什么 |
+| --- | --- | --- | --- | --- |
+| 在造的基地算进农民目标（Z37，偏差 152） | `copilot/races/zerg_macro.py` 的 `LarvaDrones.building` | 虫族 | 人族指挥中心、神族星灵枢纽一样要提前造农民 | 共用的 auto_worker 只算造好的基地。本任务第 2 部分做 |
+| build 的下一步先留钱（Z39，偏差 154） | `zerg_macro.py` 的 `LarvaDrones.step_hold`，`pipeline.py` 只接给有 `build_step` 的 auto_worker | 虫族 | 人族、神族的主城会一直造农民，把你给下一步攒的钱花掉 | 同上，第 2 部分做 |
+| 开局第一个补给建筑先拿钱（P10） | `copilot/races/protoss_supply.py`（`pylon_save_supply_left`） | 神族 | 人族的第一个补给站、虫族的 13 领主（Z3 有自己的一套）也是同一件事 | 共用的 auto_supply 里没有；人族要不要，先比一比开局卡人口 |
+| “auto 模式下先告诉你再自己做”（Z22，偏差 130） | `copilot/races/zerg_tell.py`、auto_queens | 虫族（只有补女王） | 人族、神族的 auto_supply、auto_worker 花你的钱时也能先说 | 要不要由 Steven 定（会多很多语音） |
+| 团队局里盟友的基地不算空（Z33，第二个偏差 140） | `copilot/races/zerg_team.py`（auto_creep、虫族教练） | 虫族 | idle_worker 往新基地派人、expand_soon 找空基地，人族、神族在 2v2 也会碰到 | 共用的 `copilot/teams.py` 里没有“盟友的基地”；`copilot/macro/`、教练里都没读 allies |
+| 毒爆拉散的单位（32、Z9） | `micro/behaviors/baneling_split.py` | 人族的陆战队、掠夺者 | 虫族（跳虫、工蜂对毒爆）、神族也可能要 | 单位表按种族放进配置 |
+| “幼虫不够了，补孵化场”（Z20、Z29） | `copilot/races/zerg_coach.py` 的 `larva_short` | 虫族 | 人族、神族的同类提示：“出兵建筑都忙、钱堆着：加一个兵营 / 传送门” | 没人做；要不要由 Steven 定 |
+| 第四个气矿的提示 | 没有 | 没有 | 三族：气不够、气矿都满了、矿还多，提醒再造一个气矿 | 没人做（神族是改 build 解决的） |
+
+**只能用于一个种族的（为什么别的种族没有）**
+
+| 功能 | 文件 | 种族 | 为什么只有它 |
+| --- | --- | --- | --- |
+| 自动修理（48、148），农民跟着机械单位不算闲（idle_worker 的 `escorts`） | `copilot/macro/auto_repair.py` | 人族 | 只有 SCV 能修理 |
+| 人族的技能：矿骡、扫描、兴奋剂、坦克（6dfb2e6，还不在 try-all） | `copilot/races/terran_*.py` | 人族 | 轨道、兴奋剂、坦克只有人族；归人族会话 |
+| 星空加速（P1）、守护者护盾（P16，偏差 102） | `copilot/races/protoss_chrono.py`、`protoss_shield.py` | 神族 | 星灵枢纽的能量、哨兵的技能 |
+| 补电、没电的建筑（P9、P17，偏差 103），水晶塔分散放（P12，偏差 100），折跃门冷却（P2） | `protoss_supply.py`、`protoss_placement.py`、`protoss_coach.py`、`protoss_warpgates.py` | 神族 | 只有神族的建筑要供电、有折跃门 |
+| 闪烁 blink_back（39） | `micro/behaviors/blink_back.py` | 神族 | 只有追猎者会闪烁 |
+| 注卵、补女王、铺军毯、女王分工（Z8、Z12–Z17、Z31、Z32，偏差 120、121、124、125、138、139、141） | `zerg_macro.py`、`zerg_queens.py`、`zerg_creep.py` | 虫族 | 女王、军毯只有虫族 |
+| 幼虫：给你留一份、你一阵子不用就用你那份、你用幼虫时停一下（Z2、Z4、Z36，偏差 151） | `zerg_macro.py` | 虫族 | 只有虫族靠幼虫出兵 |
+| 领主：13 领主（Z3）、幼虫少时早补（Z19）、血池前等幼虫（Z38，偏差 153）、造不出领主时教练说（Z18） | `zerg_macro.py` 的 `LarvaOverlords`、`zerg_coach.py` | 虫族 | 人族、神族的补给建筑由农民造，不受幼虫限制；开局先拿钱那一条见上面 P10 |
+
+**都已经三族通用、测过的**：auto_supply 本身（人族补给站、神族水晶塔、虫族领主各有子类）、auto_worker 的 need 和往前看（Z23、Z24，偏差 98、162）、气矿里的农民也算（105、Z28）、2v2 各种族的默认一基地 build（110、Z35）、教练的 supply_soon / supply_blocked / idle_production / worker_idle、存的钱被花掉的提醒 money_taken（97），以及租约、账本、快照、日志这些底层。
