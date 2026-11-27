@@ -27,7 +27,7 @@ Done   out of every threat's range + `margin` and not hit for `hit_window_s`: it
        keep. A move on the unit itself (follow) the game refused, NotSupported, every time for
        a medivac on a move order (the lean run, 2026-11-26); a right-click on it would load it.
        A unit that is not army (an observer, an overseer: RaceProfile.non_army) is outside
-       rule 5's army share (deviation 190): it is not in the army count, so a lone observer (0)
+       rule 5's army share (deviation 193): it is not in the army count, so a lone observer (0)
        was refused every time ("max_fraction of the army reached", deploy_observer
        2026-11-26). A medivac still counts.
        One lease per unit (rule 6): low_hp_retreat is for ground ranged units, march only
