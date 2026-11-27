@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from copilot.coach.plan import TOWNHALLS, Need, _when
 from copilot.snapshot import Point, Snapshot, distance
+from copilot.unit_forms import base_form
 
 if TYPE_CHECKING:
     from copilot.coach.messages import Messages
@@ -225,8 +226,9 @@ class Scout:
         """Their production buildings seen (rush_weights' types), most first."""
         counts: dict[str, int] = {}
         for s in self.seen.values():
-            if s.type_name in self.cfg.rush_weights:
-                name = "GATEWAY" if s.type_name == "WARPGATE" else s.type_name
+            kind = base_form(s.type_name)  # a lifted barracks is a barracks
+            if kind in self.cfg.rush_weights:
+                name = "GATEWAY" if kind == "WARPGATE" else kind
                 counts[name] = counts.get(name, 0) + 1
         return sorted(counts.items(), key=lambda kv: -kv[1])
 
@@ -280,7 +282,7 @@ class Scout:
             (x.energy for x in self.cfg.lookers.get(self.race, []) if x.unit == caster), 0.0
         )
         return any(
-            u.type_name == caster and u.build_progress >= 1.0 and u.energy >= need
+            base_form(u.type_name) == caster and u.build_progress >= 1.0 and u.energy >= need
             for u in snap.own.values()
         )
 
@@ -301,7 +303,8 @@ class Scout:
         energy), as a key of messages scout_with; None: nothing but a worker."""
         own = [u for u in snap.own.values() if u.build_progress >= 1.0]
         for item in self.cfg.lookers.get(self.race, []):
-            if any(u.type_name == item.unit and u.energy >= item.energy for u in own):
+            # an observer in surveillance mode, an overseer in oversight: still lookers
+            if any(base_form(u.type_name) == item.unit and u.energy >= item.energy for u in own):
                 return item.unit
         return None
 
@@ -327,7 +330,8 @@ class Scout:
         skip = GAS | TOWNHALLS | SUPPLY
         other: dict[str, int] = {}
         for s in self.seen.values():
-            name = "GATEWAY" if s.type_name == "WARPGATE" else s.type_name
+            kind = base_form(s.type_name)
+            name = "GATEWAY" if kind == "WARPGATE" else kind
             if name not in skip:
                 other[name] = other.get(name, 0) + 1
         return (gas, natural, tuple(sorted(other.items(), key=lambda kv: (-kv[1], kv[0]))))

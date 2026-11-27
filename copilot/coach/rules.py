@@ -70,6 +70,7 @@ from copilot.micro.strength import Strength
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 from copilot.teams import free_bases_in
+from copilot.unit_forms import base_form
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
@@ -912,7 +913,8 @@ class Coach:
         (a finished pylon, a phasing warp prism)."""
         n = needs(step.item, self.facts)
         done = [u for u in snap.own.values() if u.build_progress >= 1.0]
-        kinds = {u.type_name for u in done}
+        # a form counts as its unit too (an overcharged pylon still powers: copilot/unit_forms.py)
+        kinds = {u.type_name for u in done} | {base_form(u.type_name) for u in done}
         if n.by and not kinds & set(n.by):
             return False
         if "PROBE" in n.by and step.item not in POWER_FREE and "PYLON" not in kinds:

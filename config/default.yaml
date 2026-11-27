@@ -178,7 +178,8 @@ behaviors:
     group_radius: 6.0         # own units this close to a hurt one, in the source's reach, too
     notice_cooldown_s: 20.0   # the coach's line at most this often
     army_share: false         # a group under fire comes back together (not in max_fraction)
-    skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG, LURKERMPBURROWED]
+    # forms that do not move: never pulled (auto_deploy's observer, overseer, prism too)
+    skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG, LURKERMPBURROWED, OBSERVERSIEGEMODE, OVERSEERSIEGEMODE, WARPPRISMPHASING]
   # Steven, 2026-11-26: "当我把一大堆部队 A 过去的时候，能不能让他们保持阵型？" An attack-move far
   # keeps the fast and the support units with the slow core (copilot/micro/behaviors/march.py).
   # It acts on the order you just gave (deviation, docs/progress.md): it sets the pace only,
