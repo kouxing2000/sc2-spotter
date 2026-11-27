@@ -51,7 +51,16 @@ ASSISTS_OFF: dict[str, Any] = {
         for k in ("auto_worker", "auto_supply", "idle_worker", "auto_gas", "auto_repair")
     },
     "races": {
-        "zerg": {k: {"mode": "off"} for k in ("auto_inject", "auto_queens", "auto_creep")},
+        "zerg": {
+            k: {"mode": "off"}
+            for k in (
+                "auto_inject",
+                "auto_queens",
+                "auto_creep",
+                "auto_transfuse",
+                "auto_bile",
+            )
+        },
         "protoss": {k: {"mode": "off"} for k in ("auto_chrono", "auto_shield")},
     },
     "behaviors": {

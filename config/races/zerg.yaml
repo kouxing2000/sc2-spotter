@@ -190,6 +190,47 @@ larva_short:
   expand_within: 40.0
   safe_distance: 15.0
 
+# auto_transfuse (Z40; Steven 2026-11-26, the first casts): !transfuse off|remind|auto. A queen
+# transfuses an own unit or building hurt in a fight and worth it; she keeps her job's energy.
+# Measured (scenario zerg_casts): 50 energy, 75 life at once, the buff 7.14 s, cast range 7.
+auto_transfuse:
+  mode: auto
+  priority: 47               # above kite (45), auto_join, auto_inject; below low_hp_retreat (50)
+  max_duration_s: 2.0        # a short walk into range, the cast
+  min_human_quiet_ms: 500
+  restore: prior             # she goes back to what she was doing
+  color: [255, 120, 170]
+  label: AI-transfuse
+  remind_cooldown_s: 8.0     # remind: "女王输血"
+  energy: 50                 # measured: 49.9
+  heal: 75                   # at once (measured)
+  range: 7.0                 # the game data's cast range when it is read
+  walk: 1.5                  # a target this far beyond the range: she walks
+  below: 0.5                 # life at most half its max...
+  min_missing: 75            # ...missing at least the heal...
+  min_value: 100             # ...worth at least this (minerals + gas): no zerglings, banelings, drones
+  hit_s: 2.0                 # ...and it lost life this recently (a fight)
+  target_cooldown_s: 7.0     # the same target again (the buff lasts 7.14 s)
+  inject_keep: 25            # an inject queen keeps her next inject
+  creep_keep: 25             # a creep queen keeps her next tumor
+
+# auto_bile (Z41): !bile off|remind|auto. Corrosive Bile only at what cannot move away (a sieged
+# tank, a landed liberator, a burrowed mine or lurker, a force field, a ground-shooting building
+# or a bunker), as many as it takes. Measured: 60 damage (armor not counted), lands 2.23 s later.
+auto_bile:
+  mode: auto
+  priority: 47
+  max_duration_s: 1.0
+  min_human_quiet_ms: 500
+  restore: prior
+  color: [190, 255, 60]
+  label: AI-bile
+  remind_cooldown_s: 8.0     # remind: "胆汁打不会动的"
+  range: 9.0                 # the game data's cast range when it is read
+  damage: 60
+  land_s: 2.3                # a bile in the air this long still counts at its target
+  cooldown_s: 7.5            # a ravager's next bile: 7.05 s after the last was refused (Cooldown; unverified)
+
 # Z6: inject, overlords, drones (several larva in one step after an inject) and idle drones want
 # macro leases at the same time; the shared cap is 2. Z13: queens, creep queens and tumors too.
 lease: { macro_max_concurrent: 8 }

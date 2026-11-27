@@ -5541,3 +5541,46 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 **已知问题 / 还没做的**
 
 - 场景里取消后攻击的蟑螂还会继续打回来的蟑螂（数在那一刻，所以不影响结果）。真实对局里取消后要不要让它跑开，是另一件事，没做。
+
+
+## 虫族第一批自动技能：女王输血、腐蚀胆汁（2026-11-26，虫族会话）
+
+主会话转来，Steven：“再帮我想一下，还有哪些兵种的哪些技能是可以自动释放的？”、“交给会话做第一批吧”；授权 “no need ask for my confirm for those you can decide”。分支在 `21056d6`（auto_cancel）上接着做。细节和规则在 `docs/races/zerg.md` 的 Z40–Z42。潜伏者钻地后来改了分工：并进三个种族共用的“部署”行为（人族会话 `claude/terran-dc4c65`），这次不提交，查到的东西写在 Z42。
+
+- **先在游戏里查**（守则 3，新调查场景 `zerg_casts`）：
+  - 1664 输血、2338 胆汁、2108 / 2110 潜伏者钻下 / 钻出，burnysc2、stableid、游戏的“现在能用哪些技能”都对得上；施法距离 7、9 和钻地射程 8 读 game data。
+  - 量到：输血 50 能量、立刻 75 血、buff 7.14 秒；胆汁 2.23 秒落地、60 伤害（不算护甲）。
+  - **输血要女王站在菌毯上**（菌毯外施放 NotSupported，目标在哪都行）。**钻地的潜伏者不接移动命令**（NotSupported）。
+- **做了**（`copilot/races/zerg_casts.py`，配置在 `config/races/zerg.yaml`，`!transfuse`、`!bile`，默认 auto）：
+  - 输血：交战中血不到一半、少了至少 75、值 100 以上的单位或建筑，菌毯上最近的、能量够 50 + 她的活要留的（注卵 25、肿瘤 25）的女王去输；同一个目标 7 秒内不再输。
+  - 胆汁：只打不会动的（架起的坦克、对地的解放者、钻地的雷和潜伏者、力场、会打地面的建筑和地堡）；要几发按血 + 护盾 / 60 算，减去在空中的（我们和你的）；破坏者冷却 7.5 秒。
+  - 两个的租约都等施法出去才结束：下一步就结束时，restore prior 把攻击命令还给女王，输血被打断了，游戏也不报错（别的种族有施法时间的技能也会碰到）。
+- **场景**（`zerg_transfuse`、`zerg_bile`，共用 `scenarios/zerg_fight.py`；lean 各一项，value 里 `m-transfuse`、`m-bile`）：
+  - 按 Steven 后来的话，开局清场：两边的农民、基地都杀掉，各留一个角落的水晶塔（不然游戏结束），镜头对着交战的地方。
+  - 没用 `micro_only`：它会去掉所有种族行为，输血和胆汁也在里面；用的是“种族照旧、别的辅助都关，只开要测的那个”。
+  - 输血的场地放肿瘤，等菌毯。
+  - `--compare` 的结果：
+
+| 场景 | 开 | 关 |
+| --- | --- | --- |
+| zerg_transfuse（4 蟑螂 + 2 女王对 4 狂热者） | 损失 0 | 损失 275（一女王一蟑螂） |
+| zerg_bile（4 破坏者对 2 坦克 + 1 炮台） | 打掉 2.0 个目标，丢 2.5 个破坏者 | 打掉 0，丢 4 个 |
+
+- **真对局**：zvtroach 对人族 Medium（默认和 Timing 各一局，`--strict`）：两边一次没交战，输血、胆汁放了 0 次。按主会话的话不再加跑。
+- 检查：
+  - ruff、mypy 通过；pytest 1550 个全过（新的 12 个：输血 7 个、胆汁 5 个）。
+  - 两个新场景的 `--compare` 都 PASS，0 个被游戏拒的命令。
+  - `suite lean --only zerg_cocontrol,zerg_queens,zerg_macro,auto_cancel,zerg_transfuse,zerg_bile,zerg_lurker`（潜伏者拿掉以前）：7 项都 PASS，strict，没有被拒的命令。拿掉以后 `zerg_transfuse,zerg_bile` 再跑：都 PASS。
+
+**与设计文档的偏差（守则 9）**
+
+155. **自动输血**：设计里没有。女王只在菌毯上输（游戏的规定），留够她的活要的能量。
+156. **自动腐蚀胆汁**：设计里没有。只打不会动的目标，发数按伤害算够。
+
+**已知问题 / 还没做的**
+
+- 给 Phase 1（`scenarios/value.py`）：`m-transfuse`、`m-bile`、`m-lurker` 的 `scenario.json` 有通用的 `value_rows`（what、on、off、better），可 `micro_rows` 只认得自己列出的几个场景名，所以报告里现在没有这三项。加一个读 `value_rows` 的通用分支就行。
+- 神族会话的共用 `scenarios/arena.py` 进 try-all 以后，场景换成它。
+- 潜伏者（Z42）：等部署行为进 try-all，把潜伏者、脊针爬虫、孢子爬虫加进它的单位表；补丁在共享笔记 `zerg-lurker-auto_lurker.patch`，场景 `scenarios/zerg_lurker.py` 留在 worktree 里（没提交）。
+- 胆汁的冷却 7.5 秒是从被拒推的，没直接量；孢子、导弹塔、护盾电池不在快照里，胆汁不打。
+- 输血的“在交战”只看 2 秒内掉过血；值不值看 game data 的价。
