@@ -1,0 +1,328 @@
+"""The coach's production and money rules: idle production (and every one busy), idle workers,
+energy, banked minerals, another gas, a base running dry (section 8; deviation 187).
+
+Each function is the body of a Coach method of the same rule (Coach keeps a one-line forward, so
+a race coach can override it).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from copilot.macro.bases import base_fields, minerals_left
+from copilot.snapshot import Snapshot, UnitView, distance
+from copilot.teams import free_bases_in
+
+if TYPE_CHECKING:
+    from copilot.coach.rules import Coach
+
+
+Line = tuple[str, str | None]  # words, hotkeys
+
+
+def idle_production(coach: Coach, snap: Snapshot) -> Line | None:
+    c = coach.cfg.idle_production
+    coach._more = None
+    if snap.supply_left < 1:
+        return None  # blocked: supply_blocked says it
+    choices = []
+    for u in snap.own.values():
+        if u.type_name not in coach.settings.suggest or not coach._is_idle(u):
+            continue
+        if coach._idle_for(u, snap.time) < c.idle_s:
+            continue
+        unit = coach.suggest(u, snap)
+        if unit is not None:
+            choices.append((coach._idle_for(u, snap.time), -u.tag, u.type_name, unit))
+    if not choices:
+        return coach._production_more(snap)
+    _, _, building, unit = max(choices)
+    coach._suggested = (unit, building)
+    text = coach.messages.reminder("idle_production").format(
+        name=coach.messages.unit_name(building), unit=coach.messages.unit_name(unit)
+    )
+    return text, coach.hotkeys.get(unit)
+
+
+def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
+    """The unit this idle building should make now, or None when it can make nothing."""
+    table = coach.trains.get(building.type_name, {})
+    have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
+
+    def can(unit: str) -> bool:
+        t = table.get(unit)
+        return (
+            t is not None
+            and (not t.techlab or building.addon == "TECHLAB")
+            and (t.requires is None or t.requires in have)
+            and coach._affordable(unit, snap)
+        )
+
+    options = [u for u in coach.army if can(u)]
+    if not options:
+        fallback = [u for u in coach.settings.suggest.get(building.type_name, []) if can(u)]
+        return fallback[0] if fallback else None
+    counts = {u: coach.army_count(u, snap) for u in coach.army}
+    total, weight = sum(counts.values()), sum(coach.army.values())
+
+    def short(unit: str) -> tuple[float, int]:
+        cost = coach.facts.costs.get(unit, (0, 0))
+        return coach.army[unit] / weight * (total + 1) - counts[unit], -(cost[0] + cost[1])
+
+    return max(options, key=short)
+
+
+def army_count(coach: Coach, unit: str, snap: Snapshot) -> int:
+    """Own units of this type (sieged tanks, burrowed mines count) plus those in production:
+    an order with its train ability (burnysc2's table) or its creation ability (the game
+    data: a morph, e.g. the baneling cocoon carrying 4124, deviation 167)."""
+    names = {unit, *coach.aliases.get(unit, [])}
+    abilities = {coach._train_ability.get(unit), coach.facts.creation.get(unit)} - {None}
+    count = 0
+    for u in snap.own.values():
+        if u.type_name in names:
+            count += 1
+        if abilities:
+            count += sum(1 for o in u.orders if o.ability_id in abilities)
+    return count
+
+
+def production(coach: Coach, snap: Snapshot) -> list[UnitView]:
+    """Our finished production buildings: the race's `suggest`, but larva (Zerg's is its
+    own: larva_short)."""
+    kinds = {k for k in coach.settings.suggest if k != "LARVA"}
+    return [
+        u
+        for u in snap.own.values()
+        if u.type_name in kinds and u.build_progress >= 1.0 and not u.is_flying
+    ]
+
+
+def busy(coach: Coach, u: UnitView, now: float) -> bool:
+    if u.type_name == "WARPGATE":
+        return not coach._warp_ready(u.tag, now)
+    return bool(u.orders)
+
+
+def track_busy(coach: Coach, snap: Snapshot) -> None:
+    """Since when every production building is busy with min_minerals free."""
+    c = coach.cfg.idle_production.more
+    made = coach._production(snap)
+    minerals = coach.money_free[0] if coach.money_free is not None else snap.minerals
+    busy = bool(made) and all(coach._busy(u, snap.time) for u in made)
+    if busy and minerals >= c.min_minerals:
+        if coach._busy_since is None:
+            coach._busy_since = snap.time
+    else:
+        coach._busy_since = None
+
+
+def production_more(coach: Coach, snap: Snapshot) -> Line | None:
+    """Every production building busy for short_s with money banked: one more of the kind
+    there is most of ("兵营都在忙, 钱也攒着: 再造一个兵营"). Not supply blocked, under 200, not
+    while one is being built or the build's step is one."""
+    c = coach.cfg.idle_production.more
+    since = coach._busy_since
+    if not c.enabled or since is None or snap.time - since < c.short_s:
+        return None
+    if snap.supply_left < 2 or snap.supply_used >= 200:
+        return None
+    kinds = {k for k in coach.settings.suggest if k != "LARVA"} | {"GATEWAY"}
+    if any(u.type_name in kinds and u.build_progress < 1.0 for u in snap.own.values()):
+        return None
+    status = coach.status
+    step = status.current if status is not None else None
+    if step is not None and step.item in kinds:
+        return None  # the build's own line
+    count: dict[str, int] = {}
+    for u in coach._production(snap):
+        name = "GATEWAY" if u.type_name == "WARPGATE" else u.type_name
+        count[name] = count.get(name, 0) + 1
+    building = max(sorted(count), key=lambda k: count[k])
+    coach._more = building
+    text = coach.messages.reminder("production_more").format(
+        name=coach.messages.unit_name(building)
+    )
+    return text, coach.hotkeys.get(building)
+
+
+def track_gas(coach: Coach, snap: Snapshot) -> None:
+    c = coach.cfg.gas_more
+    coach._gas_window.append((snap.time, coach.gas_wait(snap)[1] is not None))
+    while coach._gas_window and snap.time - coach._gas_window[0][0] > c.window_s:
+        coach._gas_window.popleft()
+
+
+def gas_more(coach: Coach, snap: Snapshot) -> Line | None:
+    """Gas short with every gas building full: one more (GasMoreConfig)."""
+    c, race, window = coach.cfg.gas_more, coach.race, coach._gas_window
+    if race is None or len(window) < 2 or snap.time - window[0][0] < c.window_s - 1.0:
+        return None
+    if sum(1 for _, waiting in window if waiting) < c.waiting_share * len(window):
+        return None
+    minerals = coach.money_free[0] if coach.money_free is not None else snap.minerals
+    if minerals < c.min_minerals:
+        return None
+    gas = [u for u in snap.own.values() if u.type_name in race.gas_buildings]
+    if not gas or any(u.build_progress < 1.0 for u in gas):
+        return None  # none yet: the build's; one coming: it helps soon
+    if any(u.assigned_harvesters < u.ideal_harvesters for u in gas):
+        return None  # workers first: auto_gas ("派农民去采气")
+    status = coach.status
+    step = status.current if status is not None else None
+    if step is not None and step.item in race.gas_buildings:
+        return None
+    halls = [
+        u.position
+        for u in snap.own.values()
+        if u.type_name in race.townhalls and u.build_progress >= 1.0
+    ]
+    taken = [u.position for u in gas]
+    free = [
+        p
+        for p in snap.geysers.values()
+        if any(distance(p, h) <= c.base_radius for h in halls)
+        and all(distance(p, g) > 1.0 for g in taken)
+    ]
+    if not free:
+        return None
+    item = min(g for g in race.gas_buildings if not g.endswith("RICH"))
+    keys = coach.hotkeys.get(item)
+    coach.show(
+        f"Make: {coach.label(item)}" + (f" [{keys}]" if keys else "") + " (gas short, all full)",
+        snap.time,
+    )
+    return coach.messages.reminder("gas_more"), keys
+
+
+def show_make(coach: Coach, snap: Snapshot) -> None:
+    if coach._more is not None:
+        keys = coach.hotkeys.get(coach._more)
+        coach.make_line = (
+            f"Make: {coach.label(coach._more)}" + (f" [{keys}]" if keys else "") + " (all busy)"
+        )
+        coach._make_until = snap.time + coach.cfg.make_line_s
+        return
+    if coach._suggested is None:
+        return
+    unit, building = coach._suggested
+    keys = coach.hotkeys.get(unit)
+    coach.make_line = (
+        f"Make: {coach.label(unit)}"
+        + (f" [{keys}]" if keys else "")
+        + f" at {coach.label(building)}"
+    )
+    coach._make_until = snap.time + coach.cfg.make_line_s
+
+
+def worker_idle(coach: Coach, snap: Snapshot) -> Line | None:
+    c, race = coach.cfg.worker_idle, coach.race
+    if race is None:
+        return None
+    bases = [
+        u
+        for u in snap.own.values()
+        if u.type_name in race.worker_trainers and u.build_progress >= 1.0
+    ]
+    idle = [u for u in bases if coach._is_idle(u) and coach._idle_for(u, snap.time) >= c.idle_s]
+    if not idle:
+        return None
+    gases = sum(
+        1
+        for u in snap.own.values()
+        if u.type_name in race.gas_buildings and u.build_progress >= 1.0
+    )
+    target = min(c.max_workers, c.per_base * len(bases) + c.per_gas * gases)
+    worker = race.worker
+    workers = sum(1 for u in snap.own.values() if u.type_name == worker and snap.alive(u.tag))
+    if workers >= target:
+        return None
+    if worker in coach.facts.costs and not coach._affordable(worker, snap):
+        return None
+    return coach.messages.reminder("worker_idle"), coach.hotkeys.get(worker)
+
+
+def bank_minerals(coach: Coach, snap: Snapshot) -> Line | None:
+    """Minerals piling up: "晶矿多了, 花钱"; while the build is behind on a step that can
+    be done now, what to spend on: "晶矿多了, 先造血池" with its keys (the coordinator's
+    call, deviation 171: build_behind stays at Steven's "两次就够了"; a Zerg game sat 6
+    minutes on a skipped pool with only "晶矿多了, 花钱" said)."""
+    since = coach._bank_since
+    if since is None or snap.time - since < coach.cfg.bank_minerals.for_s:
+        return None
+    if coach._busy_since is not None:
+        return None  # every production building busy: idle_production's "再造一个" comes
+    if snap.time - coach._more_at < coach.cfg.idle_production.max_cooldown_s:
+        return None  # "build more" was said (Zerg: its hatchery line): not "花钱" on top
+    status = coach.status
+    step = status.current if status is not None else None
+    if (
+        step is not None
+        and status is not None
+        and coach.behind_for_s(status, snap) > coach.cfg.build_behind.behind_s
+        and coach.waiting_for(step, snap) is None
+    ):
+        run = coach.same_run(step)
+        verb = coach.messages.reminder("verb_upgrade" if step.kind == "upgrade" else "verb_unit")
+        text = coach.messages.reminder("bank_minerals_step").format(
+            verb=verb, name=coach.words(run)
+        )
+        coach._shown["bank_minerals"] = coach._other_keys(step, snap)
+        coach._about["bank_minerals"] = tuple(st.index for st in run)
+        return text, coach.hotkeys.get(step.item)
+    return coach.messages.reminder("bank_minerals"), None
+
+
+def energy_ready(coach: Coach, snap: Snapshot) -> Line | None:
+    casters = coach.settings.casters
+    ready = sorted(
+        u.type_name
+        for u in snap.own.values()
+        if u.type_name in casters and u.build_progress >= 1.0 and u.energy >= casters[u.type_name]
+    )
+    return (coach.messages.energy_line(ready[0]), None) if ready else None
+
+
+def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
+    """A base running low on minerals (Steven, 2026-11-24, "主矿矿快干了"): expand now,
+    once per base. Side effects only on what was seen (idempotent: the loop also calls it
+    while the rule waits); _fired marks the base told."""
+    coach._low_now = None
+    race = coach.race
+    if race is None:
+        return None
+    c = coach.cfg.expand_soon
+    fields = base_fields(snap, race.townhalls)
+    finished = sorted(
+        (snap.own[tag] for tag in fields if snap.own[tag].build_progress >= 1.0),
+        key=lambda u: u.tag,
+    )
+    expanding = any(
+        fields[tag] and snap.own[tag].build_progress < 1.0 for tag in fields
+    )  # a new townhall with its own fields is on the way
+    for hall in finished:
+        coach._base_number.setdefault(hall.tag, len(coach._base_number) + 1)
+        left = minerals_left(snap, fields[hall.tag])
+        if left is None:
+            continue
+        most = max(coach._base_most.get(hall.tag, 0), left)
+        coach._base_most[hall.tag] = most
+        if coach.said_log.has("low", hall.tag) or most <= 0:
+            continue
+        low = left <= c.low_share * most or (c.low_minerals > 0 and left <= c.low_minerals)
+        if not low:
+            continue
+        if expanding:
+            coach.said_log.said("low", hall.tag, snap.time)  # already on it: nothing to say
+            continue
+        if snap.allies and free_bases_in(snap) == []:
+            # a team game with every base taken (yours, the allies', the enemies' seen, or
+            # nearer an enemy start): nowhere to expand, so no nagging; said once one is
+            # free. 1v1 (no allies): as before (2026-11-26)
+            return None
+        coach._low_now = (hall.tag, left)
+        main = coach._base_number[hall.tag] == 1
+        base = coach.messages.reminder("expand_main" if main else "expand_other")
+        text = coach.messages.reminder("expand_soon").format(base=base)
+        return text, coach.hotkeys.get(coach.expansion) if coach.expansion else None
+    return None

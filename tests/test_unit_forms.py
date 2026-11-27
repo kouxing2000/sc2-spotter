@@ -56,11 +56,15 @@ def test_expand_a_base_name_has_every_form_a_form_only_itself() -> None:
     assert "WIDOWMINE" not in got  # a walking mine is not hidden
 
 
-def test_every_auto_deploy_row_is_a_form_of_its_unit() -> None:
+def test_every_auto_deploy_row_is_two_forms_of_one_unit() -> None:
+    """The table's key moves, its `deployed` does not: for a tank the base is the mobile one, for
+    a crawler the rooted one (the game's alias: SPINECRAWLERUPROOTED is the form). Either way
+    both are forms of one unit."""
     rows = config().macro.auto_deploy.units
     assert rows
     for mobile, row in rows.items():
-        assert base_form(row.deployed) == mobile, (mobile, row.deployed)
+        assert mobile != row.deployed and base_form(row.deployed) == base_form(mobile), mobile
+    assert base_form("SPINECRAWLERUPROOTED") == "SPINECRAWLER"  # the rooted one is the unit
 
 
 # ------------------------------------------------------------ the users

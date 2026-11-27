@@ -7727,3 +7727,83 @@ Steven（2026-11-26 睡前，主会话转来）："如果你的测试完成之�
 - `scenarios/march.py` 自己的 docstring 里还写着陆战队，变量名 `marines` 其实是雷神。人族这一批在把人族场景搬到 `trials.py`，我没动，留给它。
 - integrate 的 suite 那一步没有自己的总限时，只有每一项的限时。BUSY 时每项最多重试 20 次，每次等 20 秒，所以整个 suite 理论上能等很久，不过不会卡死。
 - `Messages.status_line`（`copilot/coach/messages.py`）上一次就已经没人用了，那是神族的文件，没动。
+## 最后一次合并里没过的三处（2026-11-26 深夜，神族会话）
+
+主会话把五支最新的合在一起（`integrate/final-1126`，d78922c），有三处没过，看起来都和 unit_forms（1a5ff7c）有关。
+
+1. **`test_every_auto_deploy_row_is_a_form_of_its_unit`：改了测试。**
+   - 虫族把爬虫放进了部署表，表的键是拔起来能走的 `SPINECRAWLERUPROOTED`，部署后是扎下的 `SPINECRAWLER`。按游戏的别名，扎下的才是本体，拔起的是形态。
+   - 测试原来要求“部署后的形态对回表的键”，对坦克成立，对爬虫反了。
+   - 现在查的是两者是同一个单位的两种形态（`base_form(deployed) == base_form(键)`，而且不是同一个）。
+   - `base_form` 用在数数和算价值上，方向不影响：拔起的爬虫数成爬虫，价钱也一样。`unit_forms.py` 的说明写了这一点。
+2. **lean 的 `banelings-protoss`（开 3.0 / 关 2.0，多活 1.0，要 1.5）：不是 unit_forms，是开局位置。**
+   - 合并副本里，过的那次（多活 2.0）我们在 (28.5, 60.5) 开局，没过的那次在 (59.5, 27.5)。虫族会话自己量的五次也都在 (28.5, 60.5)。
+   - 固定种子各跑一次：
+     - 现在的代码：种子 1，(28.5, 60.5)，多活 2.4；种子 2、3、4，(59.5, 27.5)，多活 1.2、1.6、1.2。
+     - 1a5ff7c 以前的代码（4504878）：种子 2 和 4 都是 1.2；种子 1 是 2.4。
+     - 一个数都没变。
+   - 这一局里只有 baneling_split 有租约（auto_join、support_safety、unseen_fire 一个都没有），它不用 unit_forms，也不用 Strength。
+   - 建议（虫族会话的场景，没动）：给 `banelings --race protoss` 固定开局（像 kite_amove、protoss_rig 那样 `random_seed=1`），或者门槛按那一边的数调到 1.0。两边开局分裂都有用，只是从 (59.5, 27.5) 那边省得少一些。
+3. **lean 的 `protoss_build`（`probes: False`）：偶发，门槛在边上。**
+   - 没过的检查是 `nexus_late_s` ≤ 3.0（基地闲着、农民没到目标、钱和人口都够）。没过那次是 3.2 秒：3:12 闲了 2.7 秒，3:15 又闲了 1.5 秒。
+   - 各跑两次：
+     - 现在的代码：PASS、PASS，0.0 和 2.8 秒；
+     - 1a5ff7c 以前的代码：PASS、PASS，2.3 和 2.9 秒。
+   - 3:12 那 2.7 秒，新旧代码都有。是这个检查离 3.0 太近，不是这次的改动。
+
+**检查**：`tests/test_unit_forms.py` 20 个通过；ruff 通过。
+
+## 重构第一批：拆教练（2026-11-26 深夜，神族会话）
+
+`docs/code-audit.md` 第一批里神族这份。只调结构，不改行为。
+
+**改了**
+- `copilot/coach/rules.py`（1,410 行 → 722 行）只留 `Coach` 本身：状态、每一步怎么评估、冷却、换 build、`set_rule`、`_fired`，还有 `Reminder`。规则的身子按类搬出去，每个都是“教练的函数”（第一个参数是教练）：
+  - `coach/economy.py`：经济预测：`gas_soon`、`production_rate`、`gas_wait`、`producer_ready`（原来的 `_can_make`）、`idle_burst`、`army_gas_per_s`，还有 `GasSoon`。
+  - `coach/rules_supply.py`：卡人口、快卡人口、存的钱被用了。
+  - `coach/rules_build.py`：build 的下一步、钱够了、落后了、先造某个建筑，以及一步在哪个建筑造、热键怎么显示；“钱够了”的那几个常数（供电、折跃）也在这里。
+  - `coach/rules_production.py`：出兵建筑闲着 / 都忙、农民闲着、能量、晶矿多了、再造一个气矿、基地快挖完了。
+- `Coach` 上每个搬走的方法都留一行转接（`def _build_next(self, snap): return rules_build.build_next(self, snap)`）：
+  - 虫族、神族教练照旧覆盖 `_idle_production`、`_worker_idle`、`_show_make` 这些；
+  - auto_gas、auto_supply、模拟玩家、测试照旧调 `coach.gas_wait`、`coach.production_rate`；
+  - 搬走的函数之间也经过 `coach._x` 调，所以子类的覆盖照样起作用；
+  - 原来从 `rules` import 的名字（`GasSoon`、`WARP_IN`……）还能从 `rules` import。
+- “说过几次、多久再说”统一成 `coach/said.py` 的 `SaidLog`，一个记录，按种类和键记次数和上次的时间。原来六个各管各的：
+  - `_behind_said`、`_prereq_said`、`_money_said`、`_afford_said`、`_ready_said`、`_low_done`；
+  - 现在是 `said_log` 的 behind、prereq、money、afford、ready、low；
+  - 换 build 时忘掉 build 那四种，和原来一样。
+- `Coach.set_rule(rule, on)`：`!plan`、`!scout`、`!afford`、`!more`、`!gasmore` 改的是教练自己的配置，侦查跟着开关。pipeline 的 `_switch_coach_rule` 只管“这个种族用不用得上”和说什么，不再直接改 `coach.cfg`、`coach.scout`、`coach._make_scout`。
+- `TellFirst` 搬家留到第二批（要动虫族的文件）。
+
+**检查**
+- 新单测 `tests/test_coach_split.py` 4 个：
+  - `SaidLog`；
+  - 每个搬走的函数在 `Coach` 上都有转接；
+  - 虫族教练还覆盖着自己的规则；
+  - `set_rule` 改配置、侦查跟着开关。
+- 原来的测试一个没改，全部通过。
+- ruff、mypy（202 个文件）通过；pytest 全量 1843 个，116 秒（输出不过滤）。
+- `suite lean --only coach,coach_steps,afford,afford-protoss,plan,scout,hints,protoss_build`：8 项都 PASS（有几项等了别的会话占着的游戏位，游戏本身都不到 3 分钟）。
+
+## protoss_build 的探机检查：给 build 下一步留钱不算晚（2026-11-27，神族会话）
+
+主会话：`protoss_build` 的 `probes` 卡在线上。3:12 前后基地闲了 2.7 秒，新旧代码都有，差一点就超过 3.0 秒。
+
+**查到的**：是 Z39。开局窗口会话把它做成了三族通用（偏差 188）：build 的下一步到了，auto_worker 把那一步的矿留着，钱到了以后再等 `build_react_s`（6 秒）让你去造。
+- 那一局：3:00 教练说了“星门造好后造先知”；星门 3:10 左右好了，先知（150 / 150）就到了；auto_worker 留着那 150，基地等着；6 秒以后它接着造探机。
+- 那段时间矿是 170，留了 150，剩 20，不够一个探机。
+- auto_worker 自己的总结也写着“waited 2 s for the build's next step”（`yielded_s` 2.3）。
+- 这段等是故意的，不是晚了。
+
+**改了**（`scenarios/protoss_build.py`，只改检查，不改副驾）
+- 判断“基地本该造探机”时，像 `zerg_build` 那样问 auto_worker 自己的 `step_hold`（流水线上一步的快照）：build 的这一步留着钱，剩下的不够一个探机，这段时间就不算晚，记在新的 `nexus_build_wait_s` 里。
+- `step_hold` 会记下“那一步的钱什么时候到的”（6 秒从那时算起）。场景问完把这个记录放回原样，免得测试这边一问就改了副驾什么时候接着造。`zerg_build` 现在的写法没有放回。
+- 3.0 秒的线没动。
+
+**检查**
+- 单测 `tests/test_protoss_build_check.py`：留着钱、不够一个探机算等；够一个探机、留之前还能造、没留，都不算等；记录放回原样。
+- `copilot suite lean --only protoss_build,protoss_macro` 跑两次，四项都 PASS：
+  - 第一次：没有遇到留钱，`nexus_build_wait_s` 0.0；
+  - 第二次：留钱等了 1.7 秒，算成等，不算晚；
+  - 两次的 `nexus_late_s` 都是 0.0（以前同样的局是 2.3–3.2 秒）。
+- ruff、mypy 通过；pytest 全量 1844 个，105 秒（输出不过滤）。

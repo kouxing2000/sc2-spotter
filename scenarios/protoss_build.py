@@ -30,7 +30,11 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
               idle_s (0.5 s) by design, so only the
               part of each idle stretch beyond idle_s + GAP_SLACK_S counts ("late"), after the
               opening <= NEXUS_LATE_OK_S (in the opening the second probe waits for the pylon
-              on purpose: reported as nexus_late_opening_s); every stretch: nexus_idle_short_s
+              on purpose: reported as nexus_late_opening_s); every stretch: nexus_idle_short_s.
+              Not late either: the build's due step keeping its minerals (Z39, every race since
+              deviation 188: auto_worker's own step_hold, as zerg_build reads it), reported as
+              nexus_build_wait_s (2026-11-27: the 3:12 gap of 2.7 s was the oracle's 150 kept
+              for build_react_s, auto_worker "waited 2 s for the build's next step")
   probes_not_over  no probe started while the probes (with those inside assimilators) plus
               the ones in production already met that target (<= OVER_TARGET_OK)
   saturation  at 3, 5 and 6 min no nexus more than SATURATION_SLACK over its ideal while
@@ -110,6 +114,7 @@ class Results:
     supply_blocked_after_opening_s: float = 0.0
     first_pylon_s: float | None = None  # when the first pylon was placed
     nexus_idle_short_s: float = 0.0  # every idle stretch, the designed 0.5 s waits included
+    nexus_build_wait_s: float = 0.0  # idle while the build's due step kept its minerals (Z39)
     nexus_late_opening_s: float = 0.0  # in the opening: the probe that waits for the pylon
     nexus_late_s: float = 0.0  # after the opening, beyond idle_s + GAP_SLACK_S
     saturation: dict[str, list[str]] = field(default_factory=dict)  # "5m" -> ["27/16", ...]
@@ -180,8 +185,12 @@ class ProtossBuildScenario:
         r.worker_target_end, r.workers_end = target, total
         short = total < target
         able = bot.supply_left >= 1 and bot.minerals >= 50
+        kept = short and able and self.build_keeps(bot)
         for n in bot.townhalls.ready:
-            if short and able and not n._proto.orders:
+            if short and able and not n._proto.orders and kept:
+                r.nexus_build_wait_s += dt  # waits for the build's step on purpose: not late
+                self._close_run(n.tag, t)
+            elif short and able and not n._proto.orders:
                 r.nexus_idle_short_s += dt
                 self._idle_run[n.tag] = self._idle_run.get(n.tag, 0.0) + dt
             else:
@@ -197,6 +206,22 @@ class ProtossBuildScenario:
             if key not in r.workers_at and t >= minute * 60:
                 r.workers_at[key] = bot.workers.amount
                 self._saturation(bot, key)
+
+    @staticmethod
+    def build_keeps(bot: CopilotBot) -> bool:
+        """auto_worker leaves the build's due step its minerals and has none above them for a
+        probe (Z39: its own step_hold on the pipeline's last snapshot, as zerg_build asks it).
+        step_hold notes when the step's money came (its build_react_s count from then): that
+        note is put back, so the rig asking cannot change when the copilot goes on."""
+        worker = bot.copilot.behaviors.get("auto_worker")
+        hold = getattr(worker, "step_hold", None)
+        snap = bot.copilot.last_snapshot
+        if not callable(hold) or snap is None:
+            return False
+        noted = dict(getattr(worker, "_affordable", {}))
+        held = hold(snap)
+        worker._affordable = noted  # type: ignore[union-attr]
+        return held is not None and held[0] <= 0 and bot.minerals - held[1] < 50
 
     @staticmethod
     def worker_target(bot: CopilotBot) -> int:
@@ -490,6 +515,7 @@ class ProtossBuildScenario:
         r.supply_blocked_after_opening_s = round(r.supply_blocked_after_opening_s, 1)
         r.supply_blocked_opening_s = round(r.supply_blocked_opening_s, 1)
         r.nexus_idle_short_s = round(r.nexus_idle_short_s, 1)
+        r.nexus_build_wait_s = round(r.nexus_build_wait_s, 1)
         r.nexus_late_s = round(r.nexus_late_s, 1)
         r.nexus_late_opening_s = round(r.nexus_late_opening_s, 1)
         r.worker_idle_s = round(r.worker_idle_s, 1)

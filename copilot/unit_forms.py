@@ -3,9 +3,11 @@ OBSERVERSIEGEMODE, a burrowed roach a ROACHBURROWED, a lifted barracks a BARRACK
 session, 2026-11-26: scouting knew no observer once auto_deploy put it in surveillance mode).
 
 From the game data's unit_alias (burnysc2's UNIT_UNIT_ALIAS, made from it: rule 3); every row of
-macro.auto_deploy's table maps back to its unit (tests/test_unit_forms.py). Not tech_alias: that
-is "counts as for a requirement", and would make an orbital command a command center, a lair a
-hatchery, a warp gate a gateway.
+macro.auto_deploy's table is two forms of one unit (tests/test_unit_forms.py). The base is the
+game's: a tank's is the mobile one, a crawler's the rooted one (SPINECRAWLERUPROOTED is the
+form that walks); base_form is for counting and values, so the direction does not matter
+there. Not tech_alias: that is "counts as for a requirement", and would make an orbital command
+a command center, a lair a hatchery, a warp gate a gateway.
 
   base_form(name)   the unit it is a form of (itself when it is no form): for counting and for
                     values ("2 siege tanks" counts sieged ones; a sieged tank is worth a tank)
