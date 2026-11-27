@@ -8502,3 +8502,59 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - 人族把 lowhp 的判定改了（主会话让它修的）：租约结束允许晚一步；在租约里被打死、当时又是敌人第一个目标的，交给平均判（开着活下来至少 0.8，不低于关着）。
 
 **留给第二批后一半**：各种族的施法搬到 `CastBehavior`、`damage.py`；拆 `Copilot.step`；march、support_safety 搬到 trials.py 后删 `CastRig`；剩下的种族场景用 `run_scenario`；测试辅助函数；pytest 的时间。
+
+## 重构第二批后一半（共用逻辑）：拆开 Copilot.step，命令、遥测和摘要、补给站的放法搬出去（2026-11-27，共用逻辑会话）
+
+计划见 `docs/code-audit.md` 第二批“common logic（接着）”。先快进到 try-all 2c9181e（前一半已合）。只调结构，不改行为。配置单一来源已经由开局窗口会话做完，这次不做。
+
+**1. `Copilot.step()` 拆成阶段**
+- `step()` 现在只是按顺序调各阶段，每个阶段一个方法，做的事和顺序都和原来一样：
+  1. 快照给进来以后：`recorder.supply`（记卡人口），`_answers`（账本的新一帧，SC2 对上一步指令的拒绝）；
+  2. `_intent`：IntentDetector，人类抢回，监听人类指令的钩子，编队指令保留租约；
+  3. `controls.step`：排队的开关、聊天命令、热键；
+  4. `_tick`：LeaseManager.tick，总开关在这一步关掉时记 `kill_switch`；
+  5. `_acquire`：find_triggers、try_acquire；
+  - 然后 `_end_holds`（Budget 留的钱），总开关开着时 `_remind`、`_notices`，`_auto_group`；
+  7. `_coach`：教练的规则，话进语音队列，build_next 进游戏聊天；
+  6. `_issue`：Behavior.step，经 CommandLedger 发出；
+  9. `_after`：bases、state 采样，语音队列 pump，说出去的话记下来。
+- 教练（第 7 步）在发指令（第 6 步）之前，代码一直是这样，第 3 节的写法是 6 在 7 前。这次没改顺序，只在文件说明里写明。
+- 新单测 `tests/test_pipeline_parts.py` 把阶段顺序钉住了（总开关开、关各一次）。
+
+**2. 命令处理：`copilot/control/commands.py` 的 `ControlHandler`**
+- 搬过去的：开关队列（`queue_switch`）、聊天命令和热键（`apply`，原来的 `_apply_control`）、`!plan` 这类教练规则、`!build`、`!army`、`switch_list`，还有 `macro_words`。pipeline 只调 `controls.step(snap, hotkeys)`。
+- 它要用的东西都在构造时显式传进去：开关、行为、教练、auto_group、build 库、话术。
+- 语音是调用时才读（`speaker=lambda: self.speaker`）：bot 在 on_start、有些场景在自己的 on_start 才给副驾换上语音，构造时拿住就会说给旧的那个。单测查了这一点（换了语音后 `!split off`、`!voice off`）。
+- `Copilot.queue_switch`、`Copilot.switch_list` 还在，转给它；场景和测试照旧用。
+
+**3. 遥测和摘要：`copilot/telemetry/recorder.py`**
+- 文件名选 `recorder.py`：`telemetry/` 里已经有 `summary.py`（RunStats、赛后打印），这个是“流水线每步交给它记的”，加上要读整个副驾的两个函数。
+- `StepRecorder`：卡人口（`supply_block`）、人类指令和被顶掉的人类指令的事件、`part_ms` 和 `add_part_ms`、`perf` 窗口（`record_step_ms`）、bases / state 采样、教练说出去的话（`coach` 事件和留给 `!bug` 的最后 5 句）。
+- `mark_record`（`!bug` 那一刻的状态）、`game_summary`、`behavior_reports`：读整个副驾，在被问到时读。
+- `Copilot.mark` 留着：记下、事件、copilot.log、屏幕上的 "Marked"、说一句，这些是命令的效果；那一刻的状态由 `mark_record` 拼。
+- `Copilot.part_ms`（属性）、`add_part_ms`、`record_step_ms`、`summary`、`reports`、`stats`、`marks` 都还在，转给它；bot、场景、测试照旧用。
+- 事件照旧走 `Copilot.event`，而且是调用时才读（`test_step_parts` 会把它换掉）。
+
+**4. 补给站的放法：`copilot/macro/placement.py`**
+- 从 `bot.py` 搬来：`depot_search_point` 的算法（`search_point`，纯函数）、`footprints`、`mining_lines`、`default_supply_spot`、`_answer_placement`（`answer_placement`），`ADDON_OFFSET`、`ADDON_MAKERS`。
+- 从 `auto_supply.py` 搬来：网格本身（`spaced_spots`、`_to_segment`、`Footprint`，`SPOT_GAP`、`MAX_SPOTS`、`MINING_LANE`、`MINING_REACH`）。auto_supply 自己不用它们，原来只有 bot 用；`tests/test_macro.py` 的两处 import 跟着改了。auto_supply 的说明改成指向 placement.py。
+- bot 上留了三个一行的方法：`depot_search_point`、`default_supply_spot`、`_answer_placement`。神族的 `ProtossSupply.find_spot` 调 `bot.default_supply_spot`，sandbox 场景调 `bot.depot_search_point`，神族的单测调 `CopilotBot._answer_placement(fake)`，这些文件不归我改，所以接口留在 bot 上。
+- 种族自己找位置的钩子写成 Protocol `FindsSpot`，代替 `getattr(supply, "find_spot", None)`。
+
+**顺带改的说明**
+- `copilot/control/__init__.py` 原来写着“热键和聊天命令在 Phase 2”，`copilot/macro/__init__.py` 只列了三个行为，都改了。
+- `copilot/micro/hooks.py` 里 `find_spot` 那一句指向 placement.py。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios，216 个文件）通过。
+- pytest 全量 1999 过，190.7 秒；第一次（新单测还没加进去）1990 过，202.8 秒。两次都超了 Steven 的 3 分钟：当时别的会话有两局游戏在跑。最慢的一个测试 5.4 秒（`test_processes`），是测试多，不是哪个慢。主会话合并时没有游戏是 173 秒，已经交给开局窗口会话压。这次加了 9 个测试，约 4 秒。
+- 新单测 `tests/test_pipeline_parts.py` 9 个：阶段顺序、换语音以后的命令、`!status` 进聊天、采样的间隔和没有种族时不采、教练的话留最后 5 句、卡人口事件、找位置的点、footprints 和 mining_lines、共用的放法取游戏接受的最近一个。
+- lean，只跑和改动有关的（主会话点的）：coach、macro、group、cocontrol、deploy_observer、kite_amove、afford、protoss_macro、zerg_macro、sim-t-tvz211，10/10 PASS（`runs/suite-lean-20261127-091737`）。
+  - `zerg_group` 不在 lean 里，在 nightly 里，用 `copilot suite nightly --only zerg_group` 跑的：PASS（`runs/suite-nightly-20261127-092332`）。
+  - 每局都在 3 分钟以内：最长的 sim-t-tvz211，游戏 421 秒，墙钟 124.8 秒；其他都在 70 秒以内。
+  - 搬过去的放法在游戏里用上了：macro 放了 6 次、protoss_macro 2 次（神族的 `find_spot`）、sim-t-tvz211 10 次，没有一次找不到位置。`perf`、`state` 事件照常有，没有 `behavior_error`。
+
+**没做的**
+- 配置单一来源：开局窗口会话已经做完。
+- bot 的 `_answer_queries` 还是用 `getattr(target, "bot_query", None)` 找钩子，没在这次的范围里。
+- `docs/races/protoss.md`、`copilot/races/protoss_placement.py` 的说明里写的是 `copilot/bot.py` 的 `default_supply_spot`：bot 上还有这个方法，说法没错，种族文件也不归我改。
