@@ -42,25 +42,15 @@ from __future__ import annotations
 
 from sc2.ids.ability_id import AbilityId
 
-from copilot.config import KiteConfig, seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, KiteConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
-from copilot.micro.geometry import add, away_from, normalize, safe_point, scale, sub
+from copilot.micro.geometry import add, away_from, edge, normalize, safe_point, scale, sub
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 ATTACK_ATTACK = AbilityId.ATTACK_ATTACK.value
-LOOPS_PER_SECOND = 22.4
 IMPLAUSIBLE = 2.5  # a "speed" over this times the data's is a blink or a teleport: not a speed
 IN_RANGE_SLACK = 0.1
-
-
-def edge_distance(a: UnitView, b: UnitView) -> float:
-    """Edge to edge, as SC2 measures weapon range."""
-    return max(0.0, distance(a.position, b.position) - a.radius - b.radius)
-
-
-def hit_points(u: UnitView) -> float:
-    return u.health_percentage * u.health_max + u.shield
 
 
 class Kite(BehaviorBase):
@@ -150,8 +140,8 @@ class Kite(BehaviorBase):
             seen = [e for e in threats if self.targetable(e, snap)]
             if not seen:
                 continue  # nothing near we can shoot: no trade to make
-            nearest = min(seen, key=lambda e: edge_distance(unit, e))
-            gap = edge_distance(unit, nearest)
+            nearest = min(seen, key=lambda e: edge(unit, e))
+            gap = edge(unit, nearest)
             if gap > unit.ground_range + self.kite.start_extra:
                 continue  # not in the fight yet
             reason = (
@@ -169,9 +159,9 @@ class Kite(BehaviorBase):
         threats = self.threats(unit, snap)
         if not threats:
             return None
-        nearest = min(threats, key=lambda e: edge_distance(unit, e))
+        nearest = min(threats, key=lambda e: edge(unit, e))
         if unit.weapon_cooldown > self.kite.ready_loops:  # it just fired
-            if edge_distance(unit, nearest) < unit.ground_range - self.kite.keep_distance:
+            if edge(unit, nearest) < unit.ground_range - self.kite.keep_distance:
                 back = self.back_point(unit, threats, snap)
                 return Command.move_to(back) if back is not None else None
             return None  # far enough: let the weapon cool where it stands
@@ -212,11 +202,11 @@ class Kite(BehaviorBase):
         close = [
             e
             for e in snap.enemies
-            if not e.is_flying and self.targetable(e, snap) and edge_distance(unit, e) <= reach
+            if not e.is_flying and self.targetable(e, snap) and edge(unit, e) <= reach
         ]
         if not close:
             return None
-        return min(close, key=lambda e: (hit_points(e), edge_distance(unit, e), e.tag))
+        return min(close, key=lambda e: (e.hit_points, edge(unit, e), e.tag))
 
     def beyond_leash(self, unit: UnitView) -> bool:
         anchor = self.anchor.get(unit.tag)
@@ -236,13 +226,13 @@ class Kite(BehaviorBase):
             return None
         c = self.kite
         theirs = sum(
-            hit_points(e)
+            e.hit_points
             for e in snap.enemies
             if e.type_name not in snap.enemy_non_army
             and distance(e.position, target.position) <= c.force_radius
         )
         ours = sum(
-            hit_points(u)
+            u.hit_points
             for u in snap.own.values()
             if not u.is_structure
             and u.type_name not in snap.non_army
@@ -267,7 +257,7 @@ class Kite(BehaviorBase):
         for e in threats:
             v = normalize(sub(unit.position, e.position))
             if v is not None:
-                away = add(away, scale(v, 1.0 / max(0.5, edge_distance(unit, e))))
+                away = add(away, scale(v, 1.0 / max(0.5, edge(unit, e))))
         nearest = min(threats, key=lambda e: distance(e.position, unit.position))
         direction = normalize(away) or away_from(unit.position, nearest.position, unit.facing)
         army = [

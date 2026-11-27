@@ -3,14 +3,14 @@
 Only messages starting with `!` count; everything else is ordinary chat and ignored.
 
   !on / !off                         master switch (the kill switch)
-  !dodge|!split|!retreat|!blink|!join|!kite|!unseen on|off   one micro behavior
+  !dodge|!split|... on|off           one micro behavior (its words: copilot/control/names.py)
   !voice on|off                      voice (mute)
   !coach on|off                      the coach's reminders (section 8); voice stays on
   !group on|off                      auto_group: new army in control group 2, minus group 1
   !build list|KEY|off                the coach's build order: list, switch, none
   !army list|NAME                    the build's army mix (its armies: section)
-  !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36);
-                                     a race may add words (RaceProfile.chat_words)
+  !work|!supply|... off|remind|auto  a moded behavior's mode (deviation 36; names.py); a race
+                                     adds words (RaceProfile.chat_words: !chrono, !drone...)
   !plan|!scout|!afford|!more|!gasmore on|off   one of the coach's rules (deviation 190):
                                      the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿"
   !status                            say the switches that are off or on remind ("其余都开着");

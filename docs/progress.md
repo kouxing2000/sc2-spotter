@@ -8011,3 +8011,108 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 合了虫族 ed2d431 以后，pytest 1900 过，banelings 四项 4/4。
   - 树 `66928e9d`，`try-all` 快进到 `8be852a`。
 - **偏差编号**：190 撞了三次，开局窗口的留 190，虫族爬虫改 192，common logic 的 support_safety 改 193。
+
+## 重构第二批前一半（共用逻辑）：施法、掉血、火力的共用底子，共用小工具（2026-11-27，共用逻辑会话）
+
+计划见 `docs/code-audit.md` 第二批“common logic”第一行。先快进到 try-all dbea6be（第一批已合）。只调结构，不改行为。种族代码的搬迁是第二批后一半，由各会话自己做；本次只动了接口要求的几行。
+
+**1. `ModedBehavior` 和 `CastBehavior`**
+- `ModedBehavior(BehaviorBase)`（`copilot/micro/base.py`）从 `MacroBase` 拆出来，有这些：
+  - 模式：`macro_cfg`；
+  - `reminder()`：每个 key 在冷却内只说一次；
+  - `say()`：说出来就记进 `lines`；
+  - `remind()`；
+  - `lease_types`：它接管的单位类型。原名 `unit_types` 还能用，赋值就是设 `lease_types`；
+  - `leasable()`。
+- `MacroBase` 是 `ModedBehavior` 的子类。
+- registry 改成接受 `ModedBehavior`；pipeline 开关表的模式、assists 也改成看 `ModedBehavior`。
+  - 钱（Budget）、矿区、气矿名额只给 `MacroBase`，施法用不到。
+- `copilot/micro/cast.py` 的 `CastBehavior` 是从虫族的 `OneCast` 提升上来的：
+  - `cast_id`；
+  - `choose()`：单位到指令；`why()`：租约的理由；
+  - 只发一次的 `step`，发出后单位在 `waiting` 里（时间和当时的能量）；
+  - `done`：落地（`landed`）了，或者命令发出后第二步起身上没有这个技能的指令了，就算完；
+  - 默认的 `report()`；
+  - `cast_range`、`costs_of`（从 game data 读）。
+- 虫族的 `OneCast` 现在是 `CastBehavior` 的子类。
+  - 标记照旧：不是运营租约，不算第 5 条的军队份额。
+  - AutoTransfuse、AutoBile 的代码没动，后一半再搬到 `choose()`。
+- 各施法的租约标记都保持原样，标记统一要 Steven 定：
+  - 神族的还是 `MacroBase`（运营租约）；
+  - 人族 stim 是 `cast_lease`。
+
+**2. `copilot/micro/damage.py`**
+- `DamageWatch` 从神族 `protoss_combat` 搬来，新加了几项：
+  - 可以只看一部分单位；
+  - `min_drop`；
+  - `skip_self`：兴奋剂开始那一步扣的血不算掉血，也不算挨打（偏差 184）；
+  - `drops`：这一步每个单位掉了多少；
+  - `watched`：上一步看着的单位。
+  同时搬来的还有 `own_army`、`enemy_army`、`near`。
+- 共用文件里换上了它：
+  - `unseen_fire` 的 `_hp` / `_buffs`，用 `skip_self`，判断顺序和阈值照旧；
+  - `support_safety` 的 `observe`。
+- `protoss_combat.py` 现在只是转接，把共用的那几个名字原样给出去。神族的护盾、人族的 stim 和扫描、虫族的输血，照旧从它 import，后一半各自改成直接 import。人族 stim 改了以后，就不用再 import 神族的文件了。
+
+**3. `copilot/micro/fire.py`**
+- `FireExplainer` 从 `unseen_fire` 搬来：`remember`、`nearest_seen`、`explained`，碉堡的射程 `BUNKER` 也一起搬来。
+- 上一步看不见的敌人，原来在 observe 末尾记，现在在 `remember` 开头换。`explained` 读到的还是上一步的。
+- unseen_fire 已经换上；人族 auto_scan 后一半换。
+- 四个重复的配置项（`explain_extra`、`memory_s`、`explain_gone_radius`、`effect_radius`）先没合。
+
+**4. 共用小工具**
+- `copilot/micro/geometry.py`：
+  - `gap(p, r, q, r)`：边到边，不夹 0。共用文件里内联的 5 处都换成它：auto_deploy 1 处，support_safety 1 处，unseen_fire 2 处，fire 1 处。算式和原来一样，所以重叠时的负值也一样；
+  - `edge(a, b)`：夹 0。kite、low_hp_retreat、support_safety、unseen_fire 那 4 个函数都换成它；
+  - `centroid`。
+- `UnitView.life`、`UnitView.hit_points`（生命 + 护盾），共用文件里的 `hit_points` 函数换掉了：kite、unseen_fire、auto_cancel、low_hp_retreat。
+- `WORKERS` 只在 `snapshot.py` 定义一次。march、support_safety、unseen_fire 和 `macro/base.py` 都从这里 import；`macro/base` 的名字还在，别的文件照旧从那里 import。
+- 22.4：auto_cancel、auto_worker、idle_worker、kite 改用 `config.LOOPS_PER_SECOND`。
+- 种族文件里的重复先没换（zerg_macro 的 `LOOPS_PER_S`、各施法的 `life`、内联的边到边），后一半各自换。
+- `tests/test_shared_base.py` 有一个静态检查：`copilot/` 里除了种族文件，没有别的 `WORKERS =` 或 `= 22.4`。
+
+**5. `MacroBase.unit_types` 的两种意思分开**
+- `worker_types` 是种族的工人，给 `workers()` 和工人计数用：auto_gas、auto_worker 的 `worker_count`、idle_worker。
+- `lease_types` 是它接管的单位，就是原来的 `unit_types`。
+- 原来是一个属性，所以有三处在借这一个属性：
+  - 虫族 auto_inject 的 `workers()` 拿的是女王：改成 `leasable()`，拿到的单位一样；
+  - LarvaOverlords、LarvaDrones 拿的是幼虫，但这两个类自己重写了 `income` 和 `worker_count`，没有用到共用的那两个，所以不受影响。
+
+**6. 删死代码、改过时的注释**
+- 删了：
+  - `Messages.status_line` 和它的测试；
+  - `_GuardedDone.snap`；
+  - `IMPLEMENTED`，测试改用 `BEHAVIOR_IDS`；
+  - `zerg_casts.LOOPS_PER_S`；
+  - `LarvaDrones.bot_query`：幼虫是和 LarvaOverlords 共用的，由那边读一次。
+- 改了注释：
+  - snapshot.py:6：`build_snapshot` 已经没有了，现在是 `SnapshotBuilder`；
+  - switches.py 的文件说明（原来写着“Phase 1 还没有热键和聊天命令”）；
+  - draw.py:7：“--”现在的意思是这局没建的微操；
+  - chat.py 的命令表：词改成指向 names.py；
+  - auto_worker.py:11：现在接管建筑的不止它一个；
+  - races/base.py:65：`ModedBehavior`；
+  - micro/base.py 里 `macro` 和 `cast_lease` 的说明。
+
+**没做的**
+- `workers()` 没加别名：虫族的别名里有 `DRONEBURROWED`，加了以后钻地的工蜂也算工人，会改行为。
+- `ALL_TOWNHALLS` 没合：
+  - zerg_coach 那份已经在虫族第一批里搬进了 `teams.free_bases_in`，现在完全一样的只剩 `teams.TOWNHALLS` 一份；
+  - plan.py 的那份少了会飞的基地，合了会改行为，没动。
+- 种族文件里的 DamageWatch、施法、`edge`、`life`、`LOOPS_PER_S`：留给后一半。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios，212 个文件）通过。
+- pytest 全量 1911 过、5 个 xfail（`tests/test_value.py` 的 strict 标记，原来就有），118 秒。
+- 新单测 `tests/test_shared_base.py` 11 个。
+- 改动跟着调的测试：
+  - `MacroBase` 换成 `ModedBehavior`：test_races、test_rules_static、test_assists；
+  - 改了 import：test_kite、test_retreat_blink、test_suite_covers；
+  - 删了 status_line 那一句：test_controls。
+- lean：整个 `copilot suite lean` 54/54 PASS（`runs/suite-lean-20261127-011001`），和 try-all dbea6be 上的结论一样。
+  - 这次之后只跑和改动相关的 lean 项（主会话 2026-11-27 的新规矩），整套由主会话在合并时跑。
+  - 单局墙钟最长的是 sim-t-tvz211 112.7 秒、sim-p-sentryblink 98.2 秒，都在 3 分钟以内。
+  - 这次直接相关的几项都过了：
+    - 施法：zerg_transfuse、zerg_bile；
+    - 掉血、火力：kite_amove、support_safety、deploy_observer；
+    - 工人：zerg_queens、zerg_macro、zerg_larva、macro、protoss_macro。

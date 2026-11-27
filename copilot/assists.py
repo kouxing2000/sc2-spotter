@@ -202,7 +202,7 @@ def catalog(cfg: Config) -> Catalog:
     about 25 ms for the three)."""
     from copilot.coach.messages import load_messages
     from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
-    from copilot.macro.base import MacroBase
+    from copilot.micro.base import ModedBehavior
     from copilot.micro.registry import build_behaviors
     from copilot.races import get_race
 
@@ -223,7 +223,7 @@ def catalog(cfg: Config) -> Catalog:
         for behavior in build_behaviors(race_cfg, profile).values():
             path: tuple[str, ...] | None
             value: str
-            if isinstance(behavior, MacroBase):
+            if isinstance(behavior, ModedBehavior):
                 kind, path = MACRO, macro_path(race_cfg, race, behavior.id)
                 value = behavior.macro_cfg.mode
                 word = macro_word.get(behavior.id)

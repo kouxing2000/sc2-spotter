@@ -62,7 +62,8 @@ class RaceProfile:
     # stands unfinished at the spot, or the worker no longer has the build order), restore
     # prior: back to mining.
     builder_stays: bool
-    # (cfg, profile) -> the race's auto-macro behaviors (Behavior with macro = True)
+    # (cfg, profile) -> the race's moded behaviors (ModedBehavior: MacroBase, or a cast,
+    # copilot/micro/cast.py), each with its mode off / remind / auto
     macro: Callable[[Config, RaceProfile], list[Behavior]]
     # `!word off|remind|auto` for race-only macro behaviors: word -> behavior id
     chat_words: Mapping[str, str] = field(default_factory=dict)

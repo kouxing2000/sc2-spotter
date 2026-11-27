@@ -45,7 +45,9 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import SupportSafetyConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.micro.damage import DamageWatch
+from copilot.micro.geometry import edge, gap
+from copilot.snapshot import WORKERS, Point, Snapshot, UnitView, distance
 from copilot.unit_forms import expand
 
 HEAL = AbilityId.MEDIVACHEAL_HEAL.value
@@ -56,12 +58,7 @@ MOBILE_AGAIN = {
     "WARPPRISMPHASING": AbilityId.MORPH_WARPPRISMTRANSPORTMODE.value,  # 1530
 }
 DETECTORS = frozenset({"OBSERVER", "OBSERVERSIEGEMODE", "OVERSEER", "OVERSEERSIEGEMODE"})
-WORKERS = frozenset({"SCV", "PROBE", "DRONE", "MULE"})
 PUSH_STEPS = 5  # the safe spot is pushed back this many times at most
-
-
-def edge(a: UnitView, b: UnitView) -> float:
-    return max(0.0, distance(a.position, b.position) - a.radius - b.radius)
 
 
 def reach_of(enemy: UnitView, target: UnitView) -> float:
@@ -80,8 +77,7 @@ class SupportSafety(BehaviorBase):
         # WIDOWMINEBURROWED only the burrowed mine): copilot/unit_forms.py
         self.hidden = expand(cfg.hidden_types)
         self.hit_loops = max(1, seconds_to_loops(cfg.hit_window_s))
-        self._life: dict[int, float] = {}
-        self._hit: dict[int, int] = {}
+        self.watch = DamageWatch()  # its support units' hits (copilot/micro/damage.py)
         self._loop = -1
         self._following: set[int] = set()
         self.moved = 0  # times a support unit was taken out of fire (the summary's report)
@@ -92,15 +88,7 @@ class SupportSafety(BehaviorBase):
         if snap.loop == self._loop:
             return
         self._loop = snap.loop
-        now = {}
-        for u in self.units(snap):
-            value = u.health_percentage * u.health_max + u.shield
-            before = self._life.get(u.tag)
-            if before is not None and value < before - 0.5:
-                self._hit[u.tag] = snap.loop
-            now[u.tag] = value
-        self._life = now
-        self._hit = {t: at for t, at in self._hit.items() if t in now}
+        self.watch.observe(snap, self.units(snap))
 
     def units(self, snap: Snapshot) -> list[UnitView]:
         return [
@@ -118,8 +106,7 @@ class SupportSafety(BehaviorBase):
         ]
 
     def hit(self, u: UnitView, snap: Snapshot) -> bool:
-        at = self._hit.get(u.tag)
-        return at is not None and snap.loop - at <= self.hit_loops
+        return self.watch.hit_since(u.tag, snap.loop - self.hit_loops)
 
     def fighters(self, snap: Snapshot) -> list[UnitView]:
         return [
@@ -204,7 +191,7 @@ class SupportSafety(BehaviorBase):
         spot = (ax + dx * c.behind, ay + dy * c.behind)
         for _ in range(PUSH_STEPS):
             clear = all(
-                distance(e.position, spot) - e.radius - u.radius > reach_of(e, u) + c.margin
+                gap(e.position, e.radius, spot, u.radius) > reach_of(e, u) + c.margin
                 for e in threats
             )
             if clear:

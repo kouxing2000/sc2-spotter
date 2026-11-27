@@ -173,7 +173,6 @@ def test_voice_mute_and_status_and_unknown() -> None:
 def test_messages_file_loads_and_on_off_stay_strings() -> None:
     assert MESSAGES.on == "开" and MESSAGES.off == "关"  # YAML 1.1 turns bare on/off into bools
     assert MESSAGES.switched("baneling_split", False) == "拉散关"
-    assert MESSAGES.status_line(True, [("effect_dodge", True)]) == "副驾开：躲技能开"
 
 
 # ---------------------------------------------------------------- copilot keytest

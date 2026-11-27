@@ -19,19 +19,20 @@ from __future__ import annotations
 from copilot.config import LowHpRetreatConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase
-from copilot.micro.geometry import add, away_from, normalize, safe_point, scale, sub
+from copilot.micro.geometry import (
+    add,
+    away_from,
+    centroid,
+    edge,
+    normalize,
+    safe_point,
+    scale,
+    sub,
+)
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 MEDIVAC = "MEDIVAC"
 FALLBACK_STEP = 3.0  # no army and no medivac: step straight away from the enemy this far
-
-
-def edge_distance(a: UnitView, b: UnitView) -> float:
-    return max(0.0, distance(a.position, b.position) - a.radius - b.radius)
-
-
-def centroid(points: list[Point]) -> Point:
-    return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
 
 
 class LowHpRetreat(BehaviorBase):
@@ -57,12 +58,12 @@ class LowHpRetreat(BehaviorBase):
     def pressed(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
         """The nearest enemy within own range + trigger_extra, or None."""
         reach = unit.ground_range + self.retreat.trigger_extra
-        close = [e for e in self.threats(snap) if edge_distance(unit, e) <= reach]
-        return min(close, key=lambda e: edge_distance(unit, e)) if close else None
+        close = [e for e in self.threats(snap) if edge(unit, e) <= reach]
+        return min(close, key=lambda e: edge(unit, e)) if close else None
 
     def safe(self, unit: UnitView, snap: Snapshot) -> bool:
         return all(
-            edge_distance(unit, e) > e.ground_range + self.retreat.clear_extra
+            edge(unit, e) > e.ground_range + self.retreat.clear_extra
             for e in self.threats(snap)
         )
 
@@ -104,7 +105,7 @@ class LowHpRetreat(BehaviorBase):
         hull's share alone when the maximum is unknown: tests' stand-ins)."""
         if unit.health_max <= 0:
             return unit.health_percentage
-        return (unit.health_percentage * unit.health_max + unit.shield) / unit.health_max
+        return unit.hit_points / unit.health_max
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         found: list[tuple[float, LeaseRequest]] = []
@@ -129,7 +130,7 @@ class LowHpRetreat(BehaviorBase):
         threats = self.threats(snap)
         if not threats:
             return None
-        enemy = min(threats, key=lambda e: edge_distance(unit, e))
+        enemy = min(threats, key=lambda e: edge(unit, e))
         target = self.move_target(unit, snap, enemy)
         return Command.move_to(target) if target is not None else None
 

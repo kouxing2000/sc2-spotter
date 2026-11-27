@@ -43,7 +43,7 @@ from typing import Any
 
 from sc2.ids.ability_id import AbilityId
 
-from copilot.config import IdleWorkerConfig, seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, IdleWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, mech_army, nearest
 from copilot.races.base import RaceProfile
@@ -65,7 +65,6 @@ MINERAL_RADIUS = 10.0
 QUICK_GRACE_S = 1.0
 RATE_WINDOW_S = 1.0  # a townhall's build rate: its progress over at least this long
 WORKER_SPEED = 3.94  # an SCV's speed at faster (2.8125 x 1.4), when the view has none
-LOOPS_PER_S = 22.4
 MOVE = AbilityId.MOVE_MOVE.value
 
 
@@ -118,7 +117,7 @@ class IdleWorker(MacroBase):
             return
         self._observed_loop = snap.loop
         for u in snap.own.values():
-            if u.type_name in self.unit_types and u.order and u.order.ability_id in self.quick:
+            if u.type_name in self.worker_types and u.order and u.order.ability_id in self.quick:
                 self.building_at[u.tag] = snap.loop
         mech = [m.position for m in mech_army(snap)] if self.race.escorts else []
         idle = {
@@ -141,7 +140,7 @@ class IdleWorker(MacroBase):
         for tag in new:  # just trained (auto_worker has no rally): straight to mining
             since.setdefault(tag, snap.loop - self.idle_loops)
             since[tag] = min(since[tag], snap.loop - self.idle_loops)
-        mine = {u.tag for u in snap.own.values() if u.type_name in self.unit_types}
+        mine = {u.tag for u in snap.own.values() if u.type_name in self.worker_types}
         self.seen = (self.seen or set()) | mine  # building ones too
         self.idle_since = since
         self.building_at = {
@@ -229,7 +228,7 @@ class IdleWorker(MacroBase):
         rate = self._rate.get(hall.tag)
         if rate is None or rate <= 0:
             return None
-        return (1.0 - hall.build_progress) / rate / LOOPS_PER_S
+        return (1.0 - hall.build_progress) / rate / LOOPS_PER_SECOND
 
     def walk_s(self, unit: UnitView, spot: tuple[float, float]) -> float:
         speed = unit.speed if unit.speed > 0 else WORKER_SPEED
@@ -317,7 +316,7 @@ class IdleWorker(MacroBase):
         counts = {h.tag: 0 for h in halls}
         base_of = self._mineral_bases(snap, halls)
         for u in snap.own.values():
-            if u.type_name not in self.unit_types or u.order is None:
+            if u.type_name not in self.worker_types or u.order is None:
                 continue
             o = u.order
             if o.ability_id == self.gather and o.target_tag in base_of:

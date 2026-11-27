@@ -8,7 +8,7 @@ refinery, at most `max_workers` 70); minerals >= the SCV's cost (`min_minerals`,
 one ordered this step, after what the other macro behaviors hold this step (Budget: a depot
 first); supply left >= 1.
 
-The lease is on the townhall itself (the only behavior that leases a building, `structures`);
+The lease is on the townhall itself (it leases a building: `structures`);
 one train command (the ability from burnysc2's TRAIN_INFO), done on the next step, restore
 "keep". One SCV at a time and nothing queued: no minerals are locked up in a queue, and the
 human can still queue an orbital or planetary upgrade behind it. A townhall the human ordered
@@ -44,14 +44,12 @@ from typing import Any
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import AutoWorkerConfig, seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, AutoWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, NextStep
 from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
-
-LOOPS_PER_S = 22.4
 
 
 def train_ability(townhall: str, worker: str) -> int | None:
@@ -202,7 +200,7 @@ class AutoWorker(MacroBase):
     def _note_yield(self, snap: Snapshot, held_back: bool) -> None:
         """The summary's seconds a worker waited for the build's step."""
         if held_back and self._yield_at is not None:
-            self.yielded_s += (snap.loop - self._yield_at) / LOOPS_PER_S
+            self.yielded_s += (snap.loop - self._yield_at) / LOOPS_PER_SECOND
         self._yield_at = snap.loop if held_back else None
 
     def worker_count(self, snap: Snapshot) -> int:
@@ -211,7 +209,7 @@ class AutoWorker(MacroBase):
         probes trained for a target of 41): SC2's own worker supply (`food_workers`, without
         the ones in production) counts it, so the larger of the two (deviation 105)."""
         seen = sum(
-            1 for u in snap.own.values() if u.type_name in self.unit_types and snap.alive(u.tag)
+            1 for u in snap.own.values() if u.type_name in self.worker_types and snap.alive(u.tag)
         )
         alive = max(seen, int(snap.supply_workers))
         training = sum(

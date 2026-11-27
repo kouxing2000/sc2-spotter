@@ -50,9 +50,8 @@ from copilot.config import MarchConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase, Services
 from copilot.micro.behaviors.auto_deploy import AutoDeploy
-from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
+from copilot.snapshot import WORKERS, ObservedCommand, Point, Snapshot, UnitView, distance
 
-WORKERS = frozenset({"SCV", "PROBE", "DRONE", "MULE"})
 ATTACKS = frozenset(
     a.value for a in (AbilityId.ATTACK_ATTACK, AbilityId.ATTACK, AbilityId.SCAN_MOVE)
 )

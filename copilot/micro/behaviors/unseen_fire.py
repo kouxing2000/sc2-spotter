@@ -48,31 +48,18 @@ from typing import Any
 from copilot.config import UnseenFireConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest, can_move
 from copilot.micro.base import BehaviorBase
-from copilot.micro.geometry import normalize, safe_point, sub
-from copilot.snapshot import Point, Snapshot, UnitView, distance, self_inflicted
+from copilot.micro.damage import DamageWatch
+from copilot.micro.fire import FireExplainer
+from copilot.micro.geometry import centroid, edge, gap, normalize, safe_point, sub
+from copilot.snapshot import WORKERS, Point, Snapshot, UnitView, distance
 
-WORKERS = frozenset({"SCV", "MULE", "PROBE", "DRONE"})
 SCAN_RINGS = 4  # rings out to scan_radius
 SCAN_ANGLES = 16
 ARRIVED = 0.75  # this close to the move target counts as there
 STEPPED_LOOPS = 4  # stepped this recently: its lease is still on (steps are 2 loops apart)
-BUNKER = 6.0  # a bunker shoots with its marines (no weapon in the data; kite's bunker_range)
 NOTICE_HIGH = "unseen_fire_high"
 NOTICE = "unseen_fire"
 SCREEN = "Unseen enemy fire: pull back or get vision"
-
-
-def edge(a: UnitView, b: UnitView) -> float:
-    """Edge to edge, as SC2 measures weapon range."""
-    return max(0.0, distance(a.position, b.position) - a.radius - b.radius)
-
-
-def hit_points(u: UnitView) -> float:
-    return u.health_percentage * u.health_max + u.shield
-
-
-def centroid(points: list[Point]) -> Point:
-    return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
 
 
 @dataclass(frozen=True)
@@ -122,16 +109,16 @@ class UnseenFire(BehaviorBase):
         self.pulls: dict[int, Pull] = {}
         self.last_human: dict[int, int] = {}  # unit -> loop of your latest command to it
         self.screen: str | None = None  # ASCII line for the screen with a notice
-        self._hp: dict[int, float] = {}
-        self._buffs: dict[int, frozenset[str]] = {}  # each unit's buffs at the last step
+        # the eligible units' hits, not the step their own stim starts (2026-11-26)
+        self.watch = DamageWatch(skip_self=True)
         self._loop = -1
-        self._prev_unseen: frozenset[int] = frozenset()
         self._notice: str | None = None
         self._noticed_at: int | None = None
         self._stepped: dict[int, int] = {}  # unit -> the last loop its lease stepped
-        self.memory_loops = seconds_to_loops(cfg.memory_s)
-        # enemy -> (where, reach, radius, type, loop) while seen in vision, kept memory_s
-        self._seen: dict[int, tuple[Point, float, float, str, int]] = {}
+        # what we see, or saw a moment ago, that could have done a hit (copilot/micro/fire.py)
+        self.explainer = FireExplainer(
+            cfg.memory_s, cfg.explain_extra, cfg.explain_gone_radius, cfg.effect_radius
+        )
         self.stats = {"fires": 0, "pulled": 0, "yours": 0}
 
     # ------------------------------------------------------------ you
@@ -161,44 +148,6 @@ class UnseenFire(BehaviorBase):
             and can_move(u)  # not in stasis, not rooted (deviation 108)
             and snap.alive(u.tag)
         )
-
-    def remember(self, snap: Snapshot) -> None:
-        """The enemies in vision that shoot ground, kept `memory_s` after they were last seen:
-        a shot still in flight lands after its shooter died or stepped out of sight (kite
-        scenario 2026-11-25: stalkers against stalkers, all in vision, read as unseen fire)."""
-        for e in (*snap.enemies, *snap.enemy_defense):
-            if e.tag in snap.enemy_unseen:
-                continue
-            reach = e.ground_range if e.ground_range > 0 else (BUNKER if e.is_structure else 0.0)
-            if reach > 0:
-                self._seen[e.tag] = (e.position, reach, e.radius, e.type_name, snap.loop)
-        self._seen = {t: v for t, v in self._seen.items() if snap.loop - v[4] <= self.memory_loops}
-
-    def nearest_seen(self, u: UnitView) -> tuple[float, float, str] | None:
-        """(edge distance, reach, type) of the closest enemy remembered as seen."""
-        best = None
-        for p, reach, radius, name, _ in self._seen.values():
-            gap = max(0.0, distance(p, u.position) - radius - u.radius)
-            if best is None or gap - reach < best[0] - best[1]:
-                best = (gap, reach, name)
-        return best
-
-    def explained(self, u: UnitView, snap: Snapshot) -> bool:
-        """Something we can see (or saw a moment ago) could have done it."""
-        c = self.fire_cfg
-        near = self.nearest_seen(u)
-        if near is not None and near[0] <= near[1] + c.explain_extra:
-            return True
-        now = {e.tag for e in snap.enemies}
-        for tag, p in snap.enemy_prev.items():
-            if tag in now or tag in self._prev_unseen:
-                continue  # still here (judged above), or was out of vision then too
-            if distance(p, u.position) <= c.explain_gone_radius:
-                return True
-        for effect in snap.effects:
-            if any(distance(p, u.position) <= c.effect_radius + u.radius for p in effect.positions):
-                return True
-        return False
 
     def source(self, u: UnitView, snap: Snapshot) -> Source | None:
         c = self.fire_cfg
@@ -242,23 +191,16 @@ class UnseenFire(BehaviorBase):
             return
         self._loop = snap.loop
         c = self.fire_cfg
-        self.remember(snap)
-        now: dict[int, float] = {}
-        buffs: dict[int, frozenset[str]] = {}
-        for tag, u in snap.own.items():
-            if not self.eligible(u, snap):
+        self.explainer.remember(snap)
+        self.watch.observe(snap, [u for u in snap.own.values() if self.eligible(u, snap)])
+        for tag, lost in self.watch.drops.items():  # not its own stim (2026-11-26)
+            u = snap.own[tag]
+            if lost < c.min_damage or self.explainer.explained(u, snap):
                 continue
-            value = now[tag] = hit_points(u)
-            buffs[tag] = u.buffs
-            before = self._hp.get(tag)
-            if before is None or before - value < c.min_damage or self.explained(u, snap):
-                continue
-            if self_inflicted(self._buffs.get(tag), u.buffs):
-                continue  # its own stim (2026-11-26)
             fire = self.fires.get(tag)
             source = self.source(u, snap)
             if fire is None or snap.loop - fire.last > self.quiet_loops:
-                near = self.nearest_seen(u)
+                near = self.explainer.nearest_seen(u)
                 why = f"{near[2]} {near[0]:.1f}/{near[1]:g}" if near is not None else "none"
                 self.fires[tag] = fire = Fire(snap.loop, snap.loop, source, why=why)
                 self.stats["fires"] += 1
@@ -267,13 +209,11 @@ class UnseenFire(BehaviorBase):
             else:
                 fire.last = snap.loop
                 fire.source = source or fire.source
-        self._hp = now
-        self._buffs = buffs
-        self._prev_unseen = snap.enemy_unseen
+        watched = self.watch.watched
         self.fires = {
             t: f
             for t, f in self.fires.items()
-            if t in now and snap.loop - f.last <= self.quiet_loops
+            if t in watched and snap.loop - f.last <= self.quiet_loops
         }
 
     # ------------------------------------------------------------ the behavior
@@ -320,8 +260,8 @@ class UnseenFire(BehaviorBase):
                 continue
             if distance(u.position, unit.position) > c.group_radius:
                 continue
-            gap = distance(u.position, source.spot) - u.radius - source.radius
-            if gap <= source.reach + c.clear_margin:
+            apart = gap(u.position, u.radius, source.spot, source.radius)
+            if apart <= source.reach + c.clear_margin:
                 out.append(u)
         return out
 
@@ -383,8 +323,8 @@ class UnseenFire(BehaviorBase):
         source = pull.source
         if source is None:
             return True
-        gap = distance(unit.position, source.spot) - unit.radius - source.radius
-        return gap >= source.reach + self.fire_cfg.clear_margin - 0.25
+        apart = gap(unit.position, unit.radius, source.spot, source.radius)
+        return apart >= source.reach + self.fire_cfg.clear_margin - 0.25
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         pull = self.pulls.get(unit.tag)

@@ -53,7 +53,7 @@ from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Hold, MacroBase, NextStep
-from copilot.micro.base import Behavior, BehaviorBase, Services
+from copilot.micro.base import Behavior, BehaviorBase, ModedBehavior, Services
 from copilot.micro.hooks import Hooks
 from copilot.micro.registry import build_behaviors
 from copilot.micro.strength import Strength
@@ -80,13 +80,8 @@ class _GuardedDone:
     """The lease manager's view of a behavior's `done`, through Copilot._guarded: an error
     ends that lease (True) and switches the behavior off; its other leases end DISABLED."""
 
-    def __init__(self, copilot: Copilot, behavior_id: str, behavior: Behavior, snap: Snapshot):
-        self.copilot, self.behavior_id, self.behavior, self.snap = (
-            copilot,
-            behavior_id,
-            behavior,
-            snap,
-        )
+    def __init__(self, copilot: Copilot, behavior_id: str, behavior: Behavior) -> None:
+        self.copilot, self.behavior_id, self.behavior = copilot, behavior_id, behavior
 
     def done(self, unit: Any, lease: Lease, snap: Snapshot) -> bool:
         return self.copilot._guarded(
@@ -172,7 +167,9 @@ class Copilot:
         if behaviors is None:
             self.behaviors = build_behaviors(cfg, self.race)
             built = {
-                b.id: b.macro_cfg.mode for b in self.behaviors.values() if isinstance(b, MacroBase)
+                b.id: b.macro_cfg.mode
+                for b in self.behaviors.values()
+                if isinstance(b, ModedBehavior)
             }
             # the shared ones in their usual order (!status, overlay), then the race's own
             order = shared_first(built, MACRO_IDS)
@@ -535,7 +532,7 @@ class Copilot:
         for name in hotkeys:
             self._apply_control(hotkey_action(name), "hotkey", snap)
 
-        done_checks = {bid: _GuardedDone(self, bid, b, snap) for bid, b in self.behaviors.items()}
+        done_checks = {bid: _GuardedDone(self, bid, b) for bid, b in self.behaviors.items()}
         started = time.perf_counter()
         report.ended = self.manager.tick(snap, done_checks, self.switches, self.ledger)
         self.add_part_ms("lease_tick", started)  # with the behaviors' done(): counted twice

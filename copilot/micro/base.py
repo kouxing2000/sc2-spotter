@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from copilot.config import BehaviorConfig, RestoreMode
+from copilot.config import BehaviorConfig, MacroBehaviorConfig, RestoreMode, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.snapshot import Snapshot, UnitView
 
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from copilot.coach.rules import GasSoon
     from copilot.macro.base import NextStep
 
-__all__ = ["Behavior", "BehaviorBase", "Command", "LeaseRequest", "Services"]
+__all__ = ["Behavior", "BehaviorBase", "Command", "LeaseRequest", "ModedBehavior", "Services"]
 
 
 class Behavior(Protocol):
@@ -76,11 +76,13 @@ class BehaviorBase:
     """Copies the common settings from the behavior's config section."""
 
     id: str = ""
-    macro: bool = False  # auto-macro behaviors: own lease cap, off/remind/auto mode
+    # its leases count against lease.macro_max_concurrent, not rule 5's army share (MacroBase;
+    # the mode off/remind/auto is ModedBehavior's)
+    macro: bool = False
     structures: bool = False  # leases buildings (auto_worker), not units
     in_army_share: bool = True  # its leases count in rule 5's army share (kite: army_share)
     # one-step casts that keep the unit's order (LeaseRequest.cast; Terran's stim, auto_deploy).
-    # Not `cast`: Zerg's casts count their casts in `self.cast` (zerg_casts.py)
+    # Not `cast`: a CastBehavior counts its casts in `self.cast` (copilot/micro/cast.py)
     cast_lease: bool = False
 
     def __init__(self, cfg: BehaviorConfig) -> None:
@@ -120,3 +122,59 @@ class BehaviorBase:
             share=self.in_army_share,
             cast=self.cast_lease,
         )
+
+
+class ModedBehavior(BehaviorBase):
+    """A behavior with a mode, off / remind / auto (deviation 36; from MacroBase, code audit
+    2026-11-26): the switchboard starts it in `macro_cfg.mode`; on auto it takes leases; on
+    remind `remind(snap)` gives a voice line's key instead (config/messages.zh.yaml), each key
+    at most once per `remind_cooldown_s` (`reminder`); `say` counts the lines (`lines`, the
+    summary). The macro behaviors (MacroBase) and the casts (copilot/micro/cast.py) are moded.
+    Its lease flags (macro, in_army_share, cast_lease) are each subclass's own."""
+
+    def __init__(self, cfg: MacroBehaviorConfig) -> None:
+        super().__init__(cfg)
+        self.macro_cfg = cfg
+        self._last_reminder: dict[str, int] = {}
+        self.lines = 0  # remind lines said through say() this game
+        # the unit types it leases (`unit_types`, the older name, sets the same)
+        self.lease_types: frozenset[str] = frozenset()
+
+    @property
+    def unit_types(self) -> frozenset[str]:
+        """The types it leases (lease_types): the name the race files set."""
+        return self.lease_types
+
+    @unit_types.setter
+    def unit_types(self, types: frozenset[str]) -> None:
+        self.lease_types = types
+
+    def leasable(self, snap: Snapshot) -> list[UnitView]:
+        """Own units of the types it leases, alive and not under construction."""
+        return [
+            u
+            for u in snap.own.values()
+            if u.type_name in self.lease_types and snap.alive(u.tag) and not u.is_constructing
+        ]
+
+    def reminder(self, key: str, snap: Snapshot, cooldown_s: float | None = None) -> str | None:
+        """`key` if this reminder has not been given within its cooldown, else None."""
+        cooldown = seconds_to_loops(
+            self.macro_cfg.remind_cooldown_s if cooldown_s is None else cooldown_s
+        )
+        last = self._last_reminder.get(key)
+        if last is not None and snap.loop - last < cooldown:
+            return None
+        self._last_reminder[key] = snap.loop
+        return key
+
+    def say(self, key: str, snap: Snapshot) -> str | None:
+        """`reminder`, counted in `lines` when it is said."""
+        line = self.reminder(key, snap)
+        if line is not None:
+            self.lines += 1
+        return line
+
+    def remind(self, snap: Snapshot) -> str | None:
+        """On remind: a voice line's key now, or None (nothing by default)."""
+        return None

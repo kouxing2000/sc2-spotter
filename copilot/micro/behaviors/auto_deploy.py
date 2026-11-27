@@ -104,7 +104,7 @@ from copilot.lease.models import (
 from copilot.macro.base import WORKERS, MacroBase
 from copilot.micro.base import Services
 from copilot.micro.behaviors.support_safety import SupportSafety
-from copilot.micro.geometry import add, normalize, path_clear, scale, sub
+from copilot.micro.geometry import add, gap, normalize, path_clear, scale, sub
 from copilot.races.base import RaceProfile
 from copilot.snapshot import GridCreep, ObservedCommand, Point, Snapshot, UnitView, distance
 
@@ -350,7 +350,7 @@ class AutoDeploy(MacroBase):
         """The nearest enemy it fights, edge to edge."""
         ground, air = threats
         near = [*ground, *air] if kind.row.air else ground
-        gaps = [distance(e.position, u.position) - e.radius - u.radius for e in near]
+        gaps = [gap(e.position, e.radius, u.position, u.radius) for e in near]
         return min(gaps, default=None)
 
     def units(self, snap: Snapshot) -> list[UnitView]:

@@ -229,7 +229,7 @@ class AutoGas(MacroBase):
         self._gas_seen |= {u.tag for u in mine}
         self.finished_at = {g: self.finished_at.get(g, snap.loop) for g in gases}
         for u in snap.own.values():
-            if u.type_name not in self.unit_types:
+            if u.type_name not in self.worker_types:
                 continue
             o = u.order
             if o is not None and o.ability_id == self.gather and o.target_tag in gases:
@@ -499,7 +499,7 @@ class AutoGas(MacroBase):
         out = []
         for u in snap.own.values():
             o = u.order
-            if u.type_name not in self.unit_types or o is None or o.ability_id != self.gather:
+            if u.type_name not in self.worker_types or o is None or o.ability_id != self.gather:
                 continue
             field = snap.mineral_fields.get(o.target_tag or -1)
             if field is not None:

@@ -1,8 +1,7 @@
-"""On/off state: the master switch and one switch per behavior (section 7).
-
-Phase 1 has no hotkeys or chat commands yet (Phase 2); switches start from the config and
-scenarios flip them (e.g. `scenario banelings --compare` turns baneling_split off for the
-control runs).
+"""On/off state: the master switch, one switch per micro behavior, a mode per moded behavior
+(section 7). They start from the config; the chat commands and hotkeys (copilot/control/chat.py,
+hotkeys.py) flip them in game, scenarios too (`scenario banelings --compare` turns
+baneling_split off for the control runs). The ids and their order: copilot/control/names.py.
 """
 
 from __future__ import annotations
