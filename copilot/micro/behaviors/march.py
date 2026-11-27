@@ -48,7 +48,8 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.config import MarchConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.micro.base import BehaviorBase
+from copilot.micro.base import BehaviorBase, Services
+from copilot.micro.behaviors.auto_deploy import AutoDeploy
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
 WORKERS = frozenset({"SCV", "PROBE", "DRONE", "MULE"})
@@ -87,13 +88,19 @@ class Marcher(BehaviorBase):
         self.in_army_share = False
         self.support = frozenset(cfg.support_types)
         self.deployed_types = frozenset(cfg.deployed_types)
-        # (tag, loop) -> auto_deploy has it (AutoDeploy.holding; the pipeline sets it)
+        # (tag, loop) -> auto_deploy has it (AutoDeploy.holding; wire())
         self.deploy_holds: Callable[[int, int], bool] | None = None
         self.marches: list[March] = []
         self._pending: list[tuple[ObservedCommand, int]] = []  # your orders seen this step
         self._seen: set[tuple[int, int]] = set()
         self.started = 0  # marches this game (the summary's report)
         self.paced: set[int] = set()  # units paced this game
+
+    def wire(self, services: Services) -> None:
+        """auto_deploy's units are left to it (deploy beats march, 2026-11-26)."""
+        deploy = services.behavior("auto_deploy")
+        if isinstance(deploy, AutoDeploy):
+            self.deploy_holds = deploy.holding
 
     # ------------------------------------------------------------ your orders
 

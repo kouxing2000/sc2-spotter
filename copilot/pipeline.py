@@ -23,6 +23,7 @@ from functools import partial
 from typing import Any, TypeVar, cast
 
 from copilot.coach.build_tracker import BuildOrder
+from copilot.coach.facts import GameFacts
 from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.rules import Coach
@@ -38,6 +39,7 @@ from copilot.control.chat import (
     parse_chat,
 )
 from copilot.control.listing import COACH, MACRO, MICRO, Switch, help_chat, status_chat
+from copilot.control.names import first_words, shared_first
 from copilot.control.switches import (
     COACH_SWITCHES,
     MACRO_IDS,
@@ -50,13 +52,10 @@ from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.auto_gas import AutoGas
-from copilot.macro.auto_repair import AutoRepair
 from copilot.macro.auto_supply import AutoSupply
-from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import Hold, MacroBase, NextStep
-from copilot.micro.base import Behavior
-from copilot.micro.behaviors.auto_join import AutoJoin
+from copilot.micro.base import Behavior, BehaviorBase, Services
+from copilot.micro.hooks import Hooks
 from copilot.micro.registry import build_behaviors
 from copilot.micro.strength import Strength
 from copilot.races import RaceProfile, get_race, non_army_types
@@ -177,7 +176,7 @@ class Copilot:
                 b.id: b.macro_cfg.mode for b in self.behaviors.values() if isinstance(b, MacroBase)
             }
             # the shared ones in their usual order (!status, overlay), then the race's own
-            order = [m for m in MACRO_IDS if m in built] + [m for m in built if m not in MACRO_IDS]
+            order = shared_first(built, MACRO_IDS)
             self.switches = SwitchBoard(cfg, {m: built[m] for m in order})
         else:  # tests: the shared switches
             self.behaviors = behaviors
@@ -217,61 +216,35 @@ class Copilot:
             {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},
             {i for b in mine for i in b.upgrade_items()},
         )
-        # auto_gas watches what waits on gas, with the build's coming gas as a hint (deviation 163)
-        gas = self.behaviors.get("auto_gas")
-        if isinstance(gas, AutoGas):
-            gas.demand = self.coach.gas_soon
-            gas.watch = self.coach.gas_wait
-        # auto_repair: no repair that costs gas while there is none (test audit, 2026-11-25)
-        repair = self.behaviors.get("auto_repair")
-        if isinstance(repair, AutoRepair):
-            repair.costs = lambda name: self.coach.facts.costs.get(name)
-        # auto_join weighs a fight by the game data's unit values (deviation 109)
-        join = self.behaviors.get("auto_join")
-        if isinstance(join, AutoJoin):
-            join.value_of = lambda name: self.coach.facts.values.get(name)
-        # Terran's auto_stim keeps the stim when auto_join's weighing says losing (deviation 182)
-        stim = self.behaviors.get("auto_stim")
-        if isinstance(join, AutoJoin) and hasattr(stim, "fight_odds"):
-            stim.fight_odds = join.weigh  # type: ignore[union-attr]
+        # the game data: the bot reads it in on_start (set_facts), after this; the behaviors'
+        # Services read it when they call
+        self.facts: GameFacts = self.coach.facts
+        self.services = Services(
+            value_of=lambda name: self.facts.values.get(name),
+            cost_of=lambda name: self.facts.costs.get(name),
+            build_time=lambda name: self.facts.times.get(name),
+            build_step=self._build_step,
+            assist_mode=self.switches.mode,
+            gas_soon=self.coach.gas_soon,
+            gas_wait=self.coach.gas_wait,
+            production_rate=self.coach.production_rate,
+            idle_burst=self.coach.idle_burst,
+            behaviors=self.behaviors,
+        )
+        # each behavior takes what it needs (BehaviorBase.wire; a test's stand-in has none)
+        for behavior in self.behaviors.values():
+            if isinstance(behavior, BehaviorBase):
+                behavior.wire(self.services)
         # the coach's plan weighs the armies as auto_join weighs a fight (deviation 178)
         self.coach.strength = Strength.of_config(cfg.behaviors.auto_join)
-        self.coach.strength.value_of = lambda name: self.coach.facts.values.get(name)
-        # a race's caster that ranks by value or weighs a fight as auto_join does (Protoss
-        # auto_feedback, auto_shade; 2026-11-26). Not auto_join itself: its `join` is its config
-        for other in self.behaviors.values():
-            if other is join:
-                continue
-            if hasattr(other, "value_of"):
-                other.value_of = lambda name: self.coach.facts.values.get(name)  # type: ignore[attr-defined]
-            if hasattr(other, "join") and isinstance(join, AutoJoin):
-                other.join = join  # type: ignore[attr-defined]
-        # march leaves auto_deploy's units to it (deploy beats march, 2026-11-26; auto_deploy
-        # is the Terran session's: wired once it is here)
-        march, deploy = self.behaviors.get("march"), self.behaviors.get("auto_deploy")
-        if hasattr(march, "deploy_holds") and hasattr(deploy, "holding"):
-            march.deploy_holds = deploy.holding  # type: ignore[union-attr]
-        # ... and does not deploy an observer (a wait_safe row) in danger: support_safety's,
-        # which takes it out of fire first ("挨打时先躲, 部署等它安全", 2026-11-26)
-        safety = self.behaviors.get("support_safety")
-        if hasattr(deploy, "unsafe") and hasattr(safety, "exposed"):
-            deploy.unsafe = safety.exposed  # type: ignore[union-attr]
-        # auto_supply looks ahead at what the production buildings take (deviation 169)
+        self.coach.strength.value_of = self.services.value_of
+        # remind mode's supply_soon reads auto_supply's look ahead and opening (deviation 171)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):
-            supply.production = self.coach.production_rate
-            supply.burst = self.coach.idle_burst  # deviation 172
-            item = supply.race.supply_item
-            supply.build_time = lambda: self.coach.facts.times.get(item)  # deviation 170
-            self.coach.supply_ahead = supply.ahead  # remind mode's supply_soon (deviation 171)
+            self.coach.supply_ahead = supply.ahead
             self.coach.supply_opening = supply.opening
-        # every race's auto_worker: the build's next step keeps its minerals for a while, a
-        # townhall being built counts by its build time (deviation 188; Zerg's Z37, Z39 first)
-        worker = self.behaviors.get("auto_worker")
-        if isinstance(worker, AutoWorker):
-            worker.build_step = self._build_step
-            worker.assist_mode = self.switches.mode  # a step another assist makes itself
-            worker.build_time = lambda name: self.coach.facts.times.get(name)
+        # the behaviors' optional hooks, once (copilot/micro/hooks.py), in the behaviors' order
+        self.hooks = Hooks.collect(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
@@ -297,6 +270,12 @@ class Copilot:
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
         self.stats.emit(kind, **fields)
+
+    def set_facts(self, facts: GameFacts) -> None:
+        """The game data, once the game has started (the bot reads it in on_start): the
+        behaviors read it through their Services, and the coach gets it."""
+        self.facts = facts
+        self.coach.set_facts(facts)
 
     # ------------------------------------------------------------ controls (step 3 input)
 
@@ -407,8 +386,8 @@ class Copilot:
     def switch_list(self) -> list[Switch]:
         """Every switch this game has, by group, with its state and chat word (!status, !help):
         the micro behaviors built, the macro ones' modes, the coach, its rules and auto_group."""
-        micro_word = {b: w for w, b in reversed(BEHAVIOR_WORDS.items())}
-        macro_word = {b: w for w, b in reversed(self.macro_words.items())}  # the first word
+        micro_word = first_words(BEHAVIOR_WORDS)
+        macro_word = first_words(self.macro_words)
         out = [
             Switch(b, MICRO, "on" if on else "off", micro_word.get(b))
             for b, on in self.switches.items()
@@ -417,7 +396,7 @@ class Copilot:
         out += [Switch(m, MACRO, mode, macro_word.get(m)) for m, mode in self.switches.modes()]
         out.append(Switch("coach", COACH, "on" if self.coach.enabled else "off", "coach"))
         if self.race is not None:
-            rule_word = {r: w for w, r in COACH_WORDS.items()}
+            rule_word = first_words(COACH_WORDS)
             out += [
                 Switch(r, COACH, "on" if coach_rule_on(self.coach.cfg, r) else "off", rule_word[r])
                 for r in COACH_SWITCHES
@@ -475,7 +454,7 @@ class Copilot:
         if status is None or status.current is None:
             return None
         step = status.current
-        minerals, vespene = self.coach.facts.costs.get(step.item, (0, 0))
+        minerals, vespene = self.facts.costs.get(step.item, (0, 0))
         return NextStep(
             step.item, step.supply, step.time_s, int(minerals), int(vespene), status.due_for_s
         )
@@ -498,10 +477,10 @@ class Copilot:
             self.manager.game_refused(refused_tag, result, whose, snap, self.ledger)
         for refused_on, whose, result in self.ledger.refused_targets:
             # an order refused for its target (CantTargetInvulnerableUnits: kite, 2026-11-25)
-            behavior = self.behaviors.get(whose)
-            note = getattr(behavior, "note_refused_target", None)
-            if note is not None:
-                self._guarded(whose, snap, None, note, refused_on, result, snap.loop)
+            refused = self.hooks.refused_target.get(whose)
+            if refused is not None:
+                on_refused = refused.note_refused_target
+                self._guarded(whose, snap, None, on_refused, refused_on, result, snap.loop)
 
         started = time.perf_counter()
         detection = self.detector.detect(snap, self.manager.leases)
@@ -535,18 +514,16 @@ class Copilot:
             mine = sorted(t for t in human if t in snap.own)
             if mine:
                 self.event("human_toggle", loop=snap.loop, ability=toggle.ability_id, tags=mine)
-                for listener_id, listener in self.behaviors.items():
-                    note = getattr(listener, "note_human_toggles", None)
-                    if note is not None:
-                        self._guarded(listener_id, snap, None, note, toggle.ability_id, mine)
+                for listener_id, toggles in self.hooks.human_toggles:
+                    on_toggle = toggles.note_human_toggles
+                    self._guarded(listener_id, snap, None, on_toggle, toggle.ability_id, mine)
         for observed in detection.human_commands:
             for tag in observed.unit_tags:
                 if tag not in snap.own:
                     continue
-                for listener_id, listener in self.behaviors.items():
-                    note = getattr(listener, "note_human_command", None)
-                    if note is not None:
-                        self._guarded(listener_id, snap, None, note, tag, observed, snap.loop)
+                for listener_id, listener in self.hooks.human_command:
+                    on_command = listener.note_human_command
+                    self._guarded(listener_id, snap, None, on_command, tag, observed, snap.loop)
         for tag in detection.stalled:
             lease = self.manager.leases.get(tag)
             if lease is not None:
@@ -578,14 +555,15 @@ class Copilot:
                     continue
                 none: list[LeaseRequest] = []
                 requests = self._guarded(behavior_id, snap, none, candidate.find_triggers, snap)
-                rejected = getattr(candidate, "note_rejected", None)
+                rejected = self.hooks.rejected.get(behavior_id)
                 for request in requests:
                     decision = self.manager.try_acquire(request, snap, self.switches)
                     if decision.accepted:
                         report.acquired.append(request.tag)
                     elif rejected is not None:  # e.g. auto_gas asks for another worker
+                        on_rejected = rejected.note_rejected
                         self._guarded(
-                            behavior_id, snap, None, rejected, request, decision.rule, snap.loop
+                            behavior_id, snap, None, on_rejected, request, decision.rule, snap.loop
                         )
 
         self._end_holds(snap)
@@ -599,8 +577,8 @@ class Copilot:
             if actions and self.ledger.send_ui(actions) and record is not None:
                 self.event("auto_group", loop=snap.loop, **record)
         modes = self.switches
-        supply = self.behaviors.get("auto_supply")
-        self.coach.money_short = getattr(supply, "money_short", None)  # (occasion, item)
+        short = self.hooks.money_short  # auto_supply's (occasion, item)
+        self.coach.money_short = short.money_short if short is not None else None
         # build_afford: the money the copilot does not hold after this step (deviation 179)
         self.coach.money_free = self.budget.left(snap) if self.budget is not None else None
         started = time.perf_counter()
@@ -777,29 +755,29 @@ class Copilot:
         for behavior_id, mode in self.switches.modes():
             if mode != "remind":
                 continue
-            behavior = self.behaviors.get(behavior_id)
-            remind = getattr(behavior, "remind", None)
-            key = self._guarded(behavior_id, snap, None, remind, snap) if remind else None
+            reminds = self.hooks.remind.get(behavior_id)
+            if reminds is None:
+                continue
+            key = self._guarded(behavior_id, snap, None, reminds.remind, snap)
             if key is not None:
                 self.speaker.say(self.messages.reminder(key), priority=50, rule=key)
-                screen = getattr(behavior, "screen", None)  # its ASCII numbers (auto_gas)
-                if isinstance(screen, str):
+                screen = self.hooks.screen_of(behavior_id)  # its ASCII numbers (auto_gas)
+                if screen is not None:
                     self.coach.show(screen, snap.time)
 
     def _notices(self, snap: Snapshot) -> None:
         """A switched-on behavior with `notice(snap)` (unseen_fire: "高地上有看不见的敌人") says
         its line through the coach's queue when it gives a reminder key (it keeps its own
         cooldown), with its ASCII `screen` text; not while the coach is off (deviation 106)."""
-        for behavior_id, behavior in self.behaviors.items():
-            notice = getattr(behavior, "notice", None)
-            if notice is None or not self.switches.enabled(behavior_id):
+        for behavior_id, notices in self.hooks.notice:
+            if not self.switches.enabled(behavior_id):
                 continue
-            key = self._guarded(behavior_id, snap, None, notice, snap)
+            key = self._guarded(behavior_id, snap, None, notices.notice, snap)
             if key is None or not self.coach.enabled:
                 continue
             self.speaker.say(self.messages.reminder(key), priority=60, rule=key)
-            screen = getattr(behavior, "screen", None)
-            if isinstance(screen, str):
+            screen = self.hooks.screen_of(behavior_id)
+            if screen is not None:
                 self.coach.show(screen, snap.time)
 
     # ------------------------------------------------------------ one behavior's error
@@ -886,10 +864,10 @@ class Copilot:
         for (behavior, rule), count in sorted(self.manager.rejections.items()):
             rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
         # Race hook: an auto_supply that picks its own spots sums them up (Protoss pylons)
-        placement = getattr(self.behaviors.get("auto_supply"), "placement_summary", None)
+        placement = self.hooks.placement
         return self.stats.summary(
             {
-                "placement": placement() if placement is not None else None,
+                "placement": placement.placement_summary() if placement is not None else None,
                 "ledger": self.ledger.stats.as_dict(),
                 "rejections_by_rule": rejections,
                 "auto_supply_mode": self.switches.mode("auto_supply"),
@@ -915,12 +893,9 @@ class Copilot:
         printed in the summary: Zerg's queens and creep) adds it under summary["reports"]. A
         report that fails is left out: the game's summary must still be written."""
         out: dict[str, dict[str, Any]] = {}
-        for behavior_id, behavior in self.behaviors.items():
-            report = getattr(behavior, "report", None)
-            if report is None:
-                continue
+        for behavior_id, reports in self.hooks.report:
             try:
-                out[behavior_id] = dict(report())
+                out[behavior_id] = dict(reports.report())
             except Exception as error:  # the summary comes first
                 out[behavior_id] = {"error": f"{type(error).__name__}: {error}"}
         return out

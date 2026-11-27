@@ -102,6 +102,8 @@ from copilot.lease.models import (
     LeaseRequest,
 )
 from copilot.macro.base import WORKERS, MacroBase
+from copilot.micro.base import Services
+from copilot.micro.behaviors.support_safety import SupportSafety
 from copilot.micro.geometry import add, normalize, path_clear, scale, sub
 from copilot.races.base import RaceProfile
 from copilot.snapshot import GridCreep, ObservedCommand, Point, Snapshot, UnitView, distance
@@ -288,7 +290,7 @@ class AutoDeploy(MacroBase):
         self._held_loop = -(10**9)
         self._plan_step: int | None = None  # the pipeline step of its last plan
         # (unit, snapshot) -> in danger: a wait_safe row does not deploy (SupportSafety.exposed;
-        # the pipeline wires it)
+        # wire())
         self.unsafe: Callable[[UnitView, Snapshot], bool] | None = None
         # the game's creep and placement grids (bot_query; tests set it), for on_creep rows
         self.ground: GridCreep | None = None
@@ -306,6 +308,13 @@ class AutoDeploy(MacroBase):
             "yours": 0,  # you deployed or undeployed one yourself
             "no_creep": 0,  # stopped where no creep spot was near (an on_creep row)
         }
+
+    def wire(self, services: Services) -> None:
+        """An observer (a wait_safe row) in danger is support_safety's, which takes it out
+        of fire first ("挨打时先躲, 部署等它安全", 2026-11-26)."""
+        safety = services.behavior("support_safety")
+        if isinstance(safety, SupportSafety):
+            self.unsafe = safety.exposed
 
     # ------------------------------------------------------------ for other behaviors
 

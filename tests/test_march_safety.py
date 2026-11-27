@@ -141,11 +141,15 @@ def test_a_unit_auto_deploy_has_is_left_to_it() -> None:
 
 
 def test_the_pipeline_wires_march_to_auto_deploy_when_it_is_there() -> None:
-    from types import SimpleNamespace
-
     from fakes import FakeSink
 
+    from copilot.micro.behaviors.auto_deploy import AutoDeploy
     from copilot.pipeline import Copilot
+    from copilot.races import get_race
+
+    class Holds(AutoDeploy):
+        def holding(self, tag: int, loop: int) -> bool:
+            return tag == 7
 
     # auto_deploy is shared now (the Terran session, 2026-11-26)
     shipped = Copilot(CFG, FakeSink())
@@ -154,9 +158,9 @@ def test_the_pipeline_wires_march_to_auto_deploy_when_it_is_there() -> None:
     alone = Marcher(CFG.behaviors.march)
     Copilot(CFG, FakeSink(), behaviors={"march": alone})
     assert alone.deploy_holds is None  # without auto_deploy: nothing to leave to it
-    deploy = SimpleNamespace(holding=lambda tag, loop: tag == 7)  # AutoDeploy.holding's shape
+    deploy = Holds(CFG.macro.auto_deploy, get_race("terran"))  # Marcher.wire takes its holding
     m = Marcher(CFG.behaviors.march)
-    Copilot(CFG, FakeSink(), behaviors={"march": m, "auto_deploy": deploy})  # type: ignore[dict-item]
+    Copilot(CFG, FakeSink(), behaviors={"march": m, "auto_deploy": deploy})
     assert m.deploy_holds is not None and m.deploy_holds(7, 100)
 
 

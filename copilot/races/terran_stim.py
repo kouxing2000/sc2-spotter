@@ -43,7 +43,8 @@ from sc2.ids.upgrade_id import UpgradeId
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
-from copilot.micro.behaviors.auto_join import LOSING
+from copilot.micro.base import Services
+from copilot.micro.behaviors.auto_join import LOSING, AutoJoin
 from copilot.races.base import RaceProfile
 from copilot.races.protoss_combat import DamageWatch, enemy_army
 from copilot.snapshot import Snapshot, UnitView, distance, hidden
@@ -93,7 +94,7 @@ class AutoStim(MacroBase):
         self.watch = DamageWatch()
         self.hit_loops = seconds_to_loops(cfg.hit_window_s)
         self.pending_loops = seconds_to_loops(cfg.pending_s)
-        # enemy tag -> its fight's odds (auto_join.weigh; the pipeline wires it)
+        # enemy tag -> its fight's odds (auto_join.weigh; wire())
         self.fight_odds: Callable[[Snapshot], Mapping[int, Any]] | None = None
         self._stimmed: dict[int, int] = {}  # tag -> loop we stimmed it
         self._chosen: set[int] = set()  # this step's
@@ -101,6 +102,12 @@ class AutoStim(MacroBase):
         self.groups = 0  # steps it stimmed in (a group stims in one step)
         self.held = 0  # steps a group did not stim: the fight was losing
         self._stim_step = -1
+
+    def wire(self, services: Services) -> None:
+        """The stim is kept when auto_join's weighing says losing (deviation 182)."""
+        join = services.behavior("auto_join")
+        if isinstance(join, AutoJoin):
+            self.fight_odds = join.weigh
 
     # ------------------------------------------------------------ who
 

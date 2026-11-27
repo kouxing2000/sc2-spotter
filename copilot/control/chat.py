@@ -29,37 +29,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-# chat word -> behavior id (and the hotkey action names in config/default.yaml)
-BEHAVIOR_WORDS = {
-    "dodge": "effect_dodge",
-    "split": "baneling_split",
-    "retreat": "low_hp_retreat",
-    "blink": "blink_back",
-    "join": "auto_join",
-    "kite": "kite",
-    "unseen": "unseen_fire",
-    "march": "march",
-    "safety": "support_safety",
-}
+from copilot.control import names
+
+# chat word -> behavior id (and the hotkey action names in config/default.yaml); the words and
+# ids are copilot/control/names.py's
+BEHAVIOR_WORDS = names.words(names.MICRO)
 ON_OFF = {"on": True, "off": False}
-MACRO_WORDS = {
-    "work": "idle_worker",
-    "repair": "auto_repair",
-    "supply": "auto_supply",
-    "scv": "auto_worker",
-    "gas": "auto_gas",
-    "cancel": "auto_cancel",
-    "deploy": "auto_deploy",  # !deploy off|remind|auto (deviation 185)
-}
+MACRO_WORDS = names.words(names.MACRO)  # !deploy off|remind|auto (deviation 185)
 MODES = ("off", "remind", "auto")
 # chat word -> one of the coach's rules (copilot/control/switches.py COACH_SWITCHES)
-COACH_WORDS = {
-    "plan": "plan",
-    "scout": "scout",
-    "afford": "build_afford",
-    "more": "production_more",
-    "gasmore": "gas_more",
-}
+COACH_WORDS = names.words(names.COACH_RULES)
 MARK_WORDS = ("bug", "mark")
 
 

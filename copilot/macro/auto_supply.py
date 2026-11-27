@@ -83,6 +83,7 @@ from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.ledger import SPENDING
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
+from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
 
@@ -161,11 +162,11 @@ class AutoSupply(MacroBase):
         self._past_opening = False  # the cap once reached late_from_cap
         self.save_supply_left = cfg.save_supply_left  # P10 (0: never; Protoss sets its own)
         self._history_loop = -1
-        # the pipeline: Coach.production_rate (supply a second the production takes)
+        # wire(): Coach.production_rate (supply a second the production takes)
         self.production: Callable[[Snapshot], float] | None = None
-        # the pipeline: Coach.idle_burst (supply idle production could start with the bank)
+        # wire(): Coach.idle_burst (supply idle production could start with the bank)
         self.burst: Callable[[Snapshot], float] | None = None
-        # the pipeline: the supply building's build time, game seconds (GameFacts.times)
+        # wire(): the supply building's build time, game seconds (GameFacts.times)
         self.build_time: Callable[[], float | None] | None = None
         self._urgent_since: float | None = None  # the current urgent hold began
         self._urgent_capped = False  # it ran urgent_hold_max_s: not again until it ends
@@ -177,6 +178,16 @@ class AutoSupply(MacroBase):
         self._taken = False  # in this occasion the human spent money held for it
         self._last_loop = -1  # the loop of the last find_triggers
         self.money_short: tuple[int, str] | None = None  # (occasion, item) for the coach
+
+    def wire(self, services: Services) -> None:
+        """It looks ahead at what the production buildings take (deviation 169) and could
+        start now (172), with its supply building's build time (170)."""
+        self.production = services.production_rate
+        self.burst = services.idle_burst
+        build_time = services.build_time
+        if build_time is not None:
+            item = self.race.supply_item
+            self.build_time = lambda: build_time(item)
 
     walks = True  # the supply building is placed by a worker that walks there first
 

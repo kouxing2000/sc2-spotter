@@ -83,6 +83,7 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import AutoGasConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, nearest
+from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
@@ -142,8 +143,8 @@ class AutoGas(MacroBase):
         self._plan: dict[int, int] = {}  # this step's requests: worker -> target tag
         self._observed = -1
         # the plan (deviation 163)
-        self.demand: GasDemand | None = None  # the pipeline: Coach.gas_soon (a hint)
-        self.watch: GasWait | None = None  # the pipeline: Coach.gas_wait
+        self.demand: GasDemand | None = None  # wire(): Coach.gas_soon (a hint)
+        self.watch: GasWait | None = None  # wire(): Coach.gas_wait
         self.watching = False  # something to watch (else the old 3 each)
         self.waiting_for: str | None = None  # what waits on gas now (ASCII)
         self.before: dict[int, int] = {}  # gas building -> its target before you took one off
@@ -174,6 +175,11 @@ class AutoGas(MacroBase):
         self.up_loops = seconds_to_loops(cfg.min_change_up_s)
         self.up_hold_loops = seconds_to_loops(cfg.up_hold_s)
         self.short_hold_loops = seconds_to_loops(cfg.short_hold_s)
+
+    def wire(self, services: Services) -> None:
+        """What waits on gas, with the build's coming gas as a hint (deviation 163)."""
+        self.demand = services.gas_soon
+        self.watch = services.gas_wait
 
     # ------------------------------------------------------------ the human
 

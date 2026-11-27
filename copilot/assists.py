@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from copilot.config import RACE_NAMES, RANDOM, MacroBehaviorConfig, with_overrides
 from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS, MODES
+from copilot.control.names import first_words, shared_first
 from copilot.control.switches import COACH_SWITCHES, coach_rule_applies
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ MICRO, MACRO, GENERAL = "micro", "macro", "general"
 GENERAL_SWITCHES = (
     ("coach", ("coach", "enabled"), "coach"),
     *(
-        (rule, ("coach", *path, "enabled"), next(w for w, r in COACH_WORDS.items() if r == rule))
+        (rule, ("coach", *path, "enabled"), first_words(COACH_WORDS)[rule])
         for rule, path in COACH_SWITCHES.items()
     ),
     ("auto_group", ("auto_group", "enabled"), "group"),
@@ -217,20 +218,21 @@ def catalog(cfg: Config) -> Catalog:
                 general[assist_id][race] = _text(_get(race_cfg, key))
         profile = get_race(race)
         names = load_messages(race=race).names
-        words = {**MACRO_WORDS, **profile.chat_words}
+        macro_word = first_words({**MACRO_WORDS, **profile.chat_words})
+        micro_word = first_words(BEHAVIOR_WORDS)
         for behavior in build_behaviors(race_cfg, profile).values():
             path: tuple[str, ...] | None
             value: str
             if isinstance(behavior, MacroBase):
                 kind, path = MACRO, macro_path(race_cfg, race, behavior.id)
                 value = behavior.macro_cfg.mode
-                word = next((w for w, b in words.items() if b == behavior.id), None)
+                word = macro_word.get(behavior.id)
             else:
                 switch = race_cfg.behaviors.by_id().get(behavior.id)
                 kind = MICRO
                 path = ("behaviors", behavior.id, "enabled") if switch is not None else None
                 value = _text(switch.enabled) if switch is not None else OFF
-                word = next((w for w, b in BEHAVIOR_WORDS.items() if b == behavior.id), None)
+                word = micro_word.get(behavior.id)
             if path is None:  # no config to switch it with (tests/test_assists.py catches it)
                 continue
             entry = found.setdefault(
@@ -240,10 +242,8 @@ def catalog(cfg: Config) -> Catalog:
             entry["defaults"][race] = value
             entry["names"][race] = names.get(behavior.id, "")
     # the usual order (!status, the overlay), then the others as built (priority)
-    micro = [i for i in BEHAVIOR_IDS if i in found]
-    micro += [i for i in found if found[i]["kind"] == MICRO and i not in micro]
-    macro = [i for i in MACRO_IDS if i in found]
-    macro += [i for i in found if found[i]["kind"] == MACRO and i not in macro]
+    micro = shared_first((i for i in found if found[i]["kind"] == MICRO), BEHAVIOR_IDS)
+    macro = shared_first((i for i in found if found[i]["kind"] == MACRO), MACRO_IDS)
     every = [i for i in micro + macro if len(found[i]["defaults"]) == len(RACE_NAMES)]
     ordered = list(every)
     for race in RACE_NAMES:  # then each race's own (one some races have: its first race's)

@@ -149,7 +149,7 @@ class CopilotBot(BotAI):
         }
         facts = read_game_facts(self, coach.wanted_units() | machines, coach.wanted_upgrades())
         facts = replace(facts, values=unit_values(self))  # auto_join weighs fights with them
-        coach.set_facts(facts)
+        self.copilot.set_facts(facts)  # the pipeline holds it: the behaviors and the coach
         try:  # the build plan's targets on this map (deviation 178)
             coach.set_map(read_map_points(self))
         except Exception as error:  # an odd map: the plan is said, nothing marked

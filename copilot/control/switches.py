@@ -11,39 +11,15 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from copilot.config import CoachConfig, Config, MacroMode
+from copilot.control import names
 
-# Micro behaviors (on/off) and auto-macro behaviors (off/remind/auto), in display order.
-BEHAVIOR_IDS: tuple[str, ...] = (
-    "effect_dodge",
-    "baneling_split",
-    "low_hp_retreat",
-    "blink_back",
-    "auto_join",
-    "kite",
-    "unseen_fire",
-    "march",
-    "support_safety",
-)
-MACRO_IDS: tuple[str, ...] = (
-    "idle_worker",
-    "auto_repair",
-    "auto_supply",
-    "auto_worker",
-    "auto_gas",
-    "auto_cancel",
-    "auto_deploy",  # shared micro with a mode (deviation 185)
-)
-# The coach's rules switched on their own (2026-11-26, for Steven's test: the plan, the scout,
-# "钱够了" and the two hints of deviation 187; deviation 190): id -> its section of CoachConfig,
-# whose `enabled` is the switch. In the start window, the menu and --assist (copilot/assists.py);
-# in game !plan|!scout|!afford|!more|!gasmore on|off (copilot/control/chat.py).
-COACH_SWITCHES: dict[str, tuple[str, ...]] = {
-    "plan": ("plan",),
-    "scout": ("scout",),
-    "build_afford": ("build_afford",),
-    "production_more": ("idle_production", "more"),
-    "gas_more": ("gas_more",),
-}
+# Micro behaviors (on/off) and auto-macro behaviors (off/remind/auto), in display order
+# (copilot/control/names.py).
+BEHAVIOR_IDS: tuple[str, ...] = names.ids(names.MICRO)
+MACRO_IDS: tuple[str, ...] = names.ids(names.MACRO)
+# The coach's rules switched on their own (deviation 190): id -> its section of CoachConfig,
+# whose `enabled` is the switch (names.COACH_RULES).
+COACH_SWITCHES: dict[str, tuple[str, ...]] = {r.id: r.config for r in names.COACH_RULES}
 
 
 def coach_rule_applies(rule_id: str, suggest: Mapping[str, Sequence[str]]) -> bool:

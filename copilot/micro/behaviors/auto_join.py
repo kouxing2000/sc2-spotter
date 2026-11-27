@@ -57,7 +57,7 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.config import AutoJoinConfig, ThreatsConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.micro.base import BehaviorBase
+from copilot.micro.base import BehaviorBase, Services
 from copilot.micro.strength import Strength
 from copilot.snapshot import (
     NON_ARMY_TYPES,
@@ -118,7 +118,7 @@ class AutoJoin(BehaviorBase):
         self.even_quiet_loops = seconds_to_loops(cfg.even_quiet_ms / 1000.0)
         self.forget_loops = seconds_to_loops(cfg.forget_s)
         self.notice_loops = seconds_to_loops(cfg.notice_cooldown_s)
-        # the pipeline: a unit type's minerals + gas (GameFacts.values); None in tests
+        # wire(): a unit type's minerals + gas (GameFacts.values); None in tests
         self.value_of: Callable[[str], float | None] | None = None
         self.odds: list[Odds] = []  # the last step's fights, weighed
         self.screen: str | None = None
@@ -128,6 +128,10 @@ class AutoJoin(BehaviorBase):
         self.held_tags: set[int] = set()  # units a losing fight kept out (stats: how many)
         self._fights: tuple[Snapshot, list[UnitView]] | None = None  # this step's
         self._weighed: tuple[Snapshot, dict[int, Odds]] | None = None  # this step's
+
+    def wire(self, services: Services) -> None:
+        """A fight is weighed by the game data's unit values (deviation 109)."""
+        self.value_of = services.value_of
 
     # ------------------------------------------------------------ your orders
 

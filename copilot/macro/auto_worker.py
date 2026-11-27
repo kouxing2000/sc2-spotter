@@ -47,6 +47,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import AutoWorkerConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase, NextStep
+from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView
 
@@ -74,7 +75,7 @@ class AutoWorker(MacroBase):
             if (a := train_ability(t, race.worker)) is not None
         }
         self._train_ids = set(self.trains.values())
-        # wired by copilot.pipeline: the build's current step, the assists' modes, build times
+        # wire(): the build's current step, the assists' modes, build times
         self.build_step: Callable[[], NextStep | None] | None = None
         self.assist_mode: Callable[[str], str] | None = None
         self.build_time: Callable[[str], float | None] | None = None
@@ -83,6 +84,13 @@ class AutoWorker(MacroBase):
         self.yielded_s = 0.0  # a worker waited for the build's step this long (the summary)
         self._yield_at: int | None = None
         self.trained = 0  # workers this behavior ordered (the summary)
+
+    def wire(self, services: Services) -> None:
+        """The build's next step keeps its minerals for a while; a townhall being built
+        counts by its build time (deviation 188); a step another assist makes itself."""
+        self.build_step = services.build_step
+        self.assist_mode = services.assist_mode
+        self.build_time = services.build_time
 
     def halls(self, snap: Snapshot) -> list[UnitView]:
         return [
