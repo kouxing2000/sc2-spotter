@@ -5646,3 +5646,28 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - 人族开着副驾时，开局的气矿晚 1–2 秒、有一个种子的分矿晚 16 秒，是这次以前就有的，没查原因。
 - build 的一步还没到它的人口时，农民照常造（照搬虫族的规则）。Z37 让目标变大以后，这几个农民会花掉那一步要的矿（人族工厂晚了 3 秒）。要不要在那一步快到时就开始留，可以以后再看。
 - 编号：偏差 178–182 是我在人族分支上的（6dfb2e6），所以这次用 183。
+
+## 补测试：共用的行为换着种族测（2026-11-26，开局窗口会话）
+
+- 主会话按上面那张表“缺测试的”一栏分来的。先更正那张表：表是数“测试文件里提到哪个种族”算的，不在种族文件里的测试都算成了人族，所以有几行说错了。这次一个一个看过：
+
+| 表里说缺的 | 实际 |
+| --- | --- |
+| kite 没有神族单测 | 有：`tests/test_kite.py` 用追猎者打跳虫。缺的是虫族的单位（这次补了） |
+| auto_join 没有神族单测 | 有：`tests/test_auto_join.py` 有追猎者、蟑螂 |
+| auto_cancel 只有虫族 | 人族也有：`tests/test_auto_cancel.py` 用补给站。缺神族（这次补了） |
+| expand_soon 只有人族 | 三族都有：`tests/test_bases_minerals.py` 的 `test_each_race_says_its_townhall_hotkeys` |
+| gas_soon、gas_wait 只有人族 | 虫族两样都有、神族有 gas_soon（`tests/test_gas_plan.py`）。缺神族的 gas_wait（这次补了） |
+| 团队局盟友的基地，idle_worker、expand_soon 会碰到 | 不会：共用代码不挑基地位置（idle_worker 只往自己的主城派，expand_soon 不说去哪）。只有虫族教练的 free_base 挑位置，它已经排除了盟友。已经告诉主会话 |
+
+- 新的 `tests/test_every_race.py`（只加测试，`copilot/micro/behaviors/` 没改）：
+  - unseen_fire：追猎者（掉 16 护盾也算）、蟑螂，被视野外的蟑螂打，拉开；看得见的打不算；
+  - low_hp_retreat：没护盾的追猎者、蟑螂，低血又有敌人在射程 + 1 以内就后撤，远了不撤；
+  - effect_dodge：追猎者、蟑螂在风暴里就躲，在外面不躲；
+  - kite：蟑螂放风筝打狂热者，打不过射程更远的追猎者；
+  - auto_cancel：神族在造的水晶塔，护盾和血一起算，快被打掉时取消，退 75 矿；
+  - auto_gas 的计划：神族的气矿，三个探机上去，气堆着用不掉时一个一个减；
+  - 教练 bank_minerals：神族、虫族，600 以上 5 秒才说，花掉了重新算；
+  - 教练 gas_wait：神族，暮光议会到了、矿够气不够，说等气；气够了不说。
+- **测出来的问题（没修，`copilot/micro/` 归 common logic）**：low_hp_retreat 只看血，不看护盾。30% 血、护盾满的追猎者（160 里还有 104）也会像快死了一样后撤；blink_back 是看护盾的。写成了一个严格的 xfail 测试（`test_a_stalker_with_full_shields_is_not_low`），修好以后它会失败，提醒把 xfail 去掉。已经告诉主会话。
+- 检查：ruff、mypy 通过；pytest 1552 个过、1 个 xfail。
