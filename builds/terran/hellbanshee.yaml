@@ -5,30 +5,34 @@
 # Idea: reaper expand, factory swaps onto the barracks reactor for hellions, third CC built in the
 # main, two cloaked banshees to harass, then 5 barracks, double engineering bay, marine-tank-medivac.
 # Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
-name: "人族打虫族：恶火女妖三基地（2026 标准）"
+name:
+  zh: "人族打虫族：恶火女妖三基地（2026 标准）"
+  en: "TvZ: hellions and banshees into three bases (2026 standard)"
 key: hellbanshee
 race: terran
 vs: [zerg]
-description: "TvZ reaper expand, reactor hellions, 3rd CC in main, cloak banshees, 5 rax bio-tank (Spawning Tool: HeroMarine 2026, Clem)"
+description:
+  zh: "人族打虫族：死神开矿，反应堆恶火，主矿里造三矿基地，隐形女妖，五兵营生化带坦克（Spawning Tool：HeroMarine 2026、Clem）"
+  en: "TvZ reaper expand, reactor hellions, 3rd CC in main, cloak banshees, 5 rax bio-tank (Spawning Tool: HeroMarine 2026, Clem)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: REAPER, say: 死神, label: Reaper }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
-  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 24, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
-  - { supply: 25, item: COMMANDCENTER, say: 主矿里造三矿基地, label: 3rd CC (in main) }
-  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 25, item: COMMANDCENTER, say: 主矿里造三矿基地, say_en: "third Command Center, in the main", label: 3rd CC (in main) }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
   - { supply: 26, item: STARPORT, say: 星港, label: Starport }
   - { supply: 27, item: FACTORYREACTOR, say: 重工厂换到反应堆上，出恶火, label: Swap Factory to Reactor }
   - { supply: 28, item: REFINERY, say: 第二个气矿, label: Refinery }
   - { supply: 32, item: BARRACKSTECHLAB, say: 兵营科技挂件，给星港用, label: Barracks Tech Lab }
   - { supply: 34, item: STARPORTTECHLAB, say: 星港换到科技挂件上, label: Swap Starport to Tech Lab }
   - { supply: 36, item: BANSHEE, say: 女妖, label: Banshee }
-  - { supply: 45, item: ORBITALCOMMAND, say: 三矿升轨道, label: Orbital Command }
+  - { supply: 45, item: ORBITALCOMMAND, say: 三矿升轨道, say_en: "Orbital Command at the third", label: Orbital Command }
   - { supply: 46, item: BANSHEECLOAK, say: 女妖隐形, label: Cloak }
   - { supply: 54, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 54, item: BARRACKS, say: 第三个兵营, label: Barracks }
@@ -60,12 +64,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { HELLION: 2 }
     label: Hellions and reaper out
     say: 两个恶火好了，和死神一起出门，去对面三矿看看
+    say_en: "Two Hellions are out: go with the Reaper and look at their third"
     squads:
       - { name: hellions, units: { HELLION: 2, REAPER: 1 }, group: 3, target: enemy_third }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -73,18 +79,20 @@ plan:
     when: { BANSHEE: 2, BANSHEECLOAK: done }
     label: Cloaked banshees on the drones
     say: 两个隐形女妖好了，去对面矿区杀工蜂
+    say_en: "Two cloaked Banshees: kill drones in their mineral line"
     squads:
       - { name: banshees, units: { BANSHEE: 2 }, group: 3, target: enemy_mineral_line }
-      - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火守三矿，防跳虫偷袭 }
+      - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火守三矿，防跳虫偷袭, say_en: "group 2, the Hellions hold the third against zergling runbys" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: attack
     when: { STIMPACK: done, TERRANINFANTRYWEAPONSLEVEL1: done, army_supply: 50 }
     label: Stim +1 bio-tank push
     say: 兴奋剂和攻击一级好了，生化带坦克推对面三矿
+    say_en: "Stim and +1 are done: bio and tanks push their third"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: banshees, units: { BANSHEE: 2 }, group: 3, target: enemy_mineral_line }
-      - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火留在家 }
+      - { name: hellions, units: { HELLION: 4 }, group: 2, target: our_third, say: 2队恶火留在家, say_en: "group 2, the Hellions stay home" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

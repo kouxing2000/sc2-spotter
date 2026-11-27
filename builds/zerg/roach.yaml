@@ -1,21 +1,25 @@
 # Example build (Steven chose examples). The default against Protoss (config/races/zerg.yaml).
 # `copilot play --race zerg --vs protoss --build roach`, or `!build roach` in game.
 # The step format: builds/zerg/hgp.yaml.
-name: "虫族 三矿 蟑螂（示例）"
+name:
+  zh: "虫族 三矿 蟑螂（示例）"
+  en: "Zerg three-base roaches (example)"
 race: zerg
 key: roach
 vs: [protoss, random]
-description: "16 hatch 18 gas 17 pool, third base, roach ravager (example)"
+description:
+  zh: "16 孵化场 18 气矿 17 血池，开三矿，蟑螂破坏者（示例）"
+  en: "16 hatch 18 gas 17 pool, third base, roach ravager (example)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 16, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 19, item: QUEEN, say: 女王, label: Queen }
   - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
   - { supply: 21, item: ZERGLING, say: 跳虫, label: Zergling }
-  - { time: "2:30", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "2:30", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
   - { supply: 32, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 34, item: QUEEN, say: 第四个女王, label: Queen }
@@ -42,19 +46,22 @@ plan:
   - posture: defend
     label: Drone up, hold the natural
     say: 先守，狂补工蜂，女王守家
+    say_en: "Defend, drone hard, Queens hold home"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
+    say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬农民，看到兵就跑 }
+      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬农民，看到兵就跑, say_en: "group 3, two Zerglings bite workers at their third, run from the army" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: attack
     when: { GLIALRECONSTITUTION: done, ZERGMISSILEWEAPONSLEVEL1: done, ROACH: 10 }
     label: Roach push
     say: 蟑螂速度和远程攻击一级好了，蟑螂进攻
+    say_en: "Roach speed and missile +1 are done: Roaches attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 
@@ -62,4 +69,4 @@ plan:
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
   - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy and their gas count" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: before the roach push, their tech and army" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech and army", source: "ours: before the roach push, their tech and army" }

@@ -53,7 +53,7 @@ WHO = (
     "unit",
 )
 LOOKS = ("gas", "natural", "proxy", "tech", "army", "third")
-SCOUT_KEYS = {"who", "when", "look", "say", "label", "source"}
+SCOUT_KEYS = {"who", "when", "look", "say", "say_en", "label", "source"}
 GAS = frozenset(
     {"ASSIMILATOR", "ASSIMILATORRICH", "EXTRACTOR", "EXTRACTORRICH", "REFINERY", "REFINERYRICH"}
 )
@@ -75,6 +75,7 @@ class ScoutStep:
     source: str  # where the timing comes from: the build's source, or "ours"
     say: str = ""  # the words, instead of the made-up ones
     label: str = ""  # ASCII, on screen
+    say_en: str = ""  # say in English (game.language en; else the made-up English ones)
 
 
 def parse_scouts(raw: Any, where: str) -> tuple[ScoutStep, ...]:
@@ -109,7 +110,11 @@ def parse_scouts(raw: Any, where: str) -> tuple[ScoutStep, ...]:
         if not label.isascii():
             raise ValueError(f"{at}: label must be ASCII (S4), got {label!r}")
         say = str(item.get("say", "")).strip()
-        out.append(ScoutStep(i, who, when, tuple(str(x) for x in look_raw), source, say, label))
+        say_en = str(item.get("say_en", "")).strip()
+        if not say_en.isascii():
+            raise ValueError(f"{at}: say_en must be English (ASCII), got {say_en!r}")
+        looks = tuple(str(x) for x in look_raw)
+        out.append(ScoutStep(i, who, when, looks, source, say, label, say_en))
     return tuple(out)
 
 

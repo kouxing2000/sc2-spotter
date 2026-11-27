@@ -8,25 +8,29 @@
 # would help larva, but a HATCHERY step is "expand" to the simulated player and the coach ("开分
 # 矿"), so it is left to you. `copilot play --race zerg --build onebase`, or `!build onebase`.
 # The step format: builds/zerg/hgp.yaml.
-name: "虫族 单矿 蟑螂（2v2 小地图）"
+name:
+  zh: "虫族 单矿 蟑螂（2v2 小地图）"
+  en: "Zerg one-base roaches (2v2 small maps)"
 race: zerg
 key: onebase
 vs: [terran, protoss, zerg, random]
-description: "16 pool 17 gas, two queens, roach warren, no second base: roaches +1 and speed (2v2 small maps)"
+description:
+  zh: "16 血池 17 气矿，两个女王，蟑螂巢，不开二矿：蟑螂攻击一级和速度（2v2 小地图）"
+  en: "16 pool 17 gas, two queens, roach warren, no second base: roaches +1 and speed (2v2 small maps)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
   - { supply: 16, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 18, item: QUEEN, say: 女王, label: Queen }
-  - { supply: 18, item: ZERGLING, say: 两只跳虫, label: Zergling }
+  - { supply: 18, item: ZERGLING, say: 两只跳虫, say_en: "two Zerglings", label: Zergling }
   - { supply: 18, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
   - { supply: 20, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
   - { supply: 21, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
-  - { supply: 22, item: ZERGLING, say: 两只跳虫, label: Zergling }
+  - { supply: 22, item: ZERGLING, say: 两只跳虫, say_en: "two Zerglings", label: Zergling }
   - { supply: 22, item: ZERGLING, say: 跳虫, label: Zergling }
-  - { supply: 24, item: ROACH, say: 四只蟑螂, label: Roach }
+  - { supply: 24, item: ROACH, say: 四只蟑螂, say_en: "four Roaches", label: Roach }
   - { supply: 24, item: ROACH, say: 蟑螂, label: Roach }
   - { supply: 24, item: ROACH, say: 蟑螂, label: Roach }
   - { supply: 24, item: ROACH, say: 蟑螂, label: Roach }
@@ -55,19 +59,21 @@ plan:
   - posture: defend
     label: One base, hold the ramp
     say: 一矿，先守斜坡，女王和蟑螂守家
+    say_en: "One base: hold the ramp, Queens and Roaches at home"
     squads:
       - { name: main, units: rest, group: 1, target: our_ramp }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, GLIALRECONSTITUTION: done, ROACH: 8 }
     label: Roach push with the ally
     say: 攻击一级和蟑螂速度好了，蟑螂进攻，有盟友就一起打
+    say_en: "+1 and Roach speed are done: Roaches attack, with your ally if you have one"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { ROACH: 2 }, group: 2, target: our_ramp, say: 2队两只蟑螂留在斜坡守家 }
+      - { name: home, units: { ROACH: 2 }, group: 2, target: our_ramp, say: 2队两只蟑螂留在斜坡守家, say_en: "group 2, two Roaches stay on the ramp" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to the nearest enemy's natural (2v2: the nearest enemy start)" }
   - { who: worker, when: { supply: 17 }, look: [gas, proxy], source: "ours: a drone after the pool, the usual check for proxies and their gas" }
-  - { who: zergling, when: { ZERGLING: 2 }, look: [army], say: "侦查：头两只跳虫站在地图中间的路口，看对面的兵什么时候出来", source: "ours: on a small map two enemies come at once; the first lings watch the way in" }
-  - { who: changeling, when: { LAIR: 1 }, look: [army, tech], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的兵力和科技", source: "ours: before the roach push, a look at the enemies' armies" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [army], say: "侦查：头两只跳虫站在地图中间的路口，看对面的兵什么时候出来", say_en: "Scout: park the first two Zerglings at the crossroads in the middle and watch for their army", source: "ours: on a small map two enemies come at once; the first lings watch the way in" }
+  - { who: changeling, when: { LAIR: 1 }, look: [army, tech], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的兵力和科技", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their army and tech", source: "ours: before the roach push, a look at the enemies' armies" }

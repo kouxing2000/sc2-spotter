@@ -195,13 +195,16 @@ class Copilot:
             build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
         if build is not None and build.race != cfg.game.race:
             raise ValueError(f"build {build.name!r} is for {build.race}, you play {cfg.game.race}")
+        if build is not None:  # its words in the game's language (zh: as it is)
+            build = build.localized(cfg.game.language)
         coach_class = (self.race.coach if self.race is not None else None) or Coach
         # micro_only may play a race without settings (random): an empty RaceConfig then
         settings = cfg.race if self.race is not None else cfg.races.get(cfg.game.race)
         self.coach = coach_class(
             cfg.coach, self.messages, self.race, settings or RaceConfig(), build=build
         )
-        self.library = library if library is not None else load_library()
+        library = library if library is not None else load_library()
+        self.library = library.localized(cfg.game.language)  # !build KEY speaks it too
         mine = self.library.for_race(cfg.game.race)
         self.coach.also_want(
             {i for b in mine for i in b.unit_items()} | {u for b in mine for u, _ in b.army},

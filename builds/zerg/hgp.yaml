@@ -3,19 +3,25 @@
 #
 # Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
 # UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).
+# In English (game.language en) a step says say_en, else its label ("second ..." where say
+# counts: 第二个); name and description are given in both languages: { zh: ..., en: ... }.
 # A step is done when you have as many of the item as the steps up to it ask for (on top of what
 # the game starts with), counting ones on the way (a drone walking to build, an egg). Upgrades:
 # done once research starts. While auto_supply is on auto the copilot makes the overlords: the
 # overlord steps are skipped. A drone that becomes a building takes 1 supply off, so "16 hatch,
 # 18 gas, 17 pool" reads as usual.
-name: "虫族 双开 毒爆（示例）"
+name:
+  zh: "虫族 双开 毒爆（示例）"
+  en: "Zerg hatch first, ling bane (example)"
 race: zerg
 key: hgp
 vs: [terran, random]
-description: "16 hatch 18 gas 17 pool, third base, ling bane (example)"
+description:
+  zh: "16 孵化场 18 气矿 17 血池，开三矿，跳虫毒爆（示例）"
+  en: "16 hatch 18 gas 17 pool, third base, ling bane (example)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 16, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
@@ -23,7 +29,7 @@ steps:
   - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
   - { supply: 21, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 23, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
-  - { time: "2:45", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "2:45", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
   - { supply: 32, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
   - { supply: 34, item: QUEEN, say: 第四个女王, label: Queen }
@@ -51,32 +57,36 @@ plan:
   - posture: defend
     label: Drone up, hold the natural
     say: 先守，狂补工蜂，女王守家
+    say_en: "Defend, drone hard, Queens hold home"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
+    say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬农民，看到兵就跑 }
+      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬农民，看到兵就跑, say_en: "group 3, four Zerglings bite workers at their third, run from the army" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { BANELINGNEST: 1, time: "4:30" }
     label: Ling bane at the third
     say: 跳虫回家，等毒爆速度
+    say_en: "Zerglings come home: wait for Baneling speed"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { CENTRIFICALHOOKS: done, ZERGMELEEWEAPONSLEVEL1: done, army_supply: 30 }
     label: Ling bane push
     say: 毒爆速度和近战攻击一级好了，跳虫毒爆进攻
+    say_en: "Baneling speed and melee +1 are done: ling bane attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民 }
+      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民, say_en: "group 3, eight Zerglings run into their main and bite workers" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
   - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy and their gas count (also tells the race against random)" }
-  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, army], say: "侦查：头两只跳虫去对面分矿门口，看兵出来没有", source: "ours: the first lings watch their natural until speed" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: before the ling-bane push, their tech (tanks, colossi, banelings) and army" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, army], say: "侦查：头两只跳虫去对面分矿门口，看兵出来没有", say_en: "Scout: the first two Zerglings watch the front of their natural for an army moving out", source: "ours: the first lings watch their natural until speed" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech and army", source: "ours: before the ling-bane push, their tech (tanks, colossi, banelings) and army" }

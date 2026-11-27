@@ -14,17 +14,21 @@
 # geyser full and minerals banked). Left out: a second observer at ~4:55.
 # Afterwards (not listed): gates 7-8, warp prism, immortal, the fourth nexus ~7:05, two colossi
 # ~7:20. `copilot play --build blinkcolossus`. Format: see stargate.yaml.
-name: "神族打人族：闪烁追猎转巨像（MaxPax）"
+name:
+  zh: "神族打人族：闪烁追猎转巨像（MaxPax）"
+  en: "PvT: blink stalkers into colossus (MaxPax)"
 key: blinkcolossus
 race: protoss
 vs: [terran]
-description: "PvT gate expand, early blink, robo and observers, third at 4:30, charge, robotics bay (MaxPax, Spawning Tool)"
+description:
+  zh: "神族打人族：一门开矿，早闪烁，机械台和观察者，4:30 开三矿，冲锋，机械研究所（MaxPax，Spawning Tool）"
+  en: "PvT gate expand, early blink, robo and observers, third at 4:30, charge, robotics bay (MaxPax, Spawning Tool)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
   - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
-  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
   - { supply: 22, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
@@ -37,7 +41,7 @@ steps:
   - { supply: 40, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
   - { supply: 40, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 53, item: OBSERVER, say: 观察者, label: Observer }
-  - { supply: 54, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 54, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 62, item: FORGE, say: 锻炉, label: Forge }
   - { supply: 70, item: CHARGE, say: 冲锋, label: Charge }
@@ -67,12 +71,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ADEPT: 1 }
     label: Adept to their mineral line
     say: 使徒好了，去对面矿区骚扰
+    say_en: "The Adept is out: harass their mineral line"
     squads:
       - { name: adept, units: { ADEPT: 1 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -80,12 +86,14 @@ plan:
     when: { time: "4:30" }
     label: Hold the third
     say: 开三矿了，守住三矿
+    say_en: "The third is up: hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { COLOSSUS: 2, CHARGE: done }
     label: Colossus push on their third
     say: 两个巨像和冲锋好了，进攻
+    say_en: "Two Colossi and Charge are ready: attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: home, units: { STALKER: 4 }, group: 2, target: our_natural }

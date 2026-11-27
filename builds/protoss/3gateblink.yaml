@@ -11,17 +11,21 @@
 # two gases) while stalkers warp in non-stop (about 10 by 5:00, the army mix asks for them);
 # blink into the main at ~5:15; the third nexus at ~4:50 (the stalkers come first), then forge,
 # a fourth gate and probes again. `copilot play --build 3gateblink`. Format: see stargate.yaml.
-name: "神族打人族：三门闪烁追猎带折跃棱镜（Harstem）"
+name:
+  zh: "神族打人族：三门闪烁追猎带折跃棱镜（Harstem）"
+  en: "PvT: 3-gate blink stalkers with a warp prism (Harstem)"
 key: 3gateblink
 race: protoss
 vs: [terran]
-description: "PvT 3-gate blink with a warp prism, blink into the main at 5:15, third at 4:50 (Harstem, Spawning Tool)"
+description:
+  zh: "神族打人族：三门闪烁追猎带折跃棱镜，5:15 闪烁进对面主矿，4:50 开三矿（Harstem，Spawning Tool）"
+  en: "PvT 3-gate blink with a warp prism, blink into the main at 5:15, third at 4:50 (Harstem, Spawning Tool)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
   - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
-  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 22, item: ADEPT, say: 使徒, label: Adept }
@@ -36,7 +40,7 @@ steps:
   - { supply: 41, item: STALKER, say: 第二个追猎者, label: Stalker }
   - { supply: 46, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism }
   - { supply: 48, item: STALKER, say: 第三个追猎者, label: Stalker }
-  - { supply: 60, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 60, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 62, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 78, item: FORGE, say: 锻炉, label: Forge }
   - { supply: 79, item: GATEWAY, say: 第四个传送门, label: Gateway }
@@ -58,12 +62,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ADEPT: 2 }
     label: Adepts scout their main
     say: 两个使徒去对面看看有没有三兵营，顺便骚扰
+    say_en: "Two Adepts: check their main for three Barracks, and harass"
     squads:
       - { name: adepts, units: { ADEPT: 2 }, group: 3, target: enemy_main }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -71,13 +77,15 @@ plan:
     when: { BLINKTECH: done, WARPPRISM: 1 }
     label: Blink into their main
     say: 闪烁和棱镜好了，闪烁进对面主矿
+    say_en: "Blink and the Prism are ready: blink into their main"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_main }
-      - { name: prism, units: { WARPPRISM: 1 }, group: 4, target: enemy_main, say: 4队棱镜跟着主力，在对面主矿折跃 }
+      - { name: prism, units: { WARPPRISM: 1 }, group: 4, target: enemy_main, say: 4队棱镜跟着主力，在对面主矿折跃, say_en: "group 4, the Prism follows the army and warps in at their main" }
   - posture: defend
     when: { time: "6:30" }
     label: Back home, hold the third
     say: 打完了，回来守三矿，开始运营
+    say_en: "Done: come home, hold the third and macro"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
 

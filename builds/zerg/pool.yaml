@@ -1,15 +1,19 @@
 # Example build (Steven chose examples). The default against Zerg (config/races/zerg.yaml):
 # pool first, for early zerglings. `copilot play --race zerg --vs zerg --build pool`, or
 # `!build pool` in game. The step format: builds/zerg/hgp.yaml.
-name: "虫族 先血池 毒爆（示例）"
+name:
+  zh: "虫族 先血池 毒爆（示例）"
+  en: "Zerg pool first, ling bane (example)"
 race: zerg
 key: pool
 vs: [zerg, random]
-description: "17 pool 17 hatch 17 gas, ling bane into roach (example)"
+description:
+  zh: "17 血池 17 孵化场 17 气矿，跳虫毒爆转蟑螂（示例）"
+  en: "17 pool 17 hatch 17 gas, ling bane into roach (example)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
-  - { supply: 17, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 17, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 19, item: QUEEN, say: 女王, label: Queen }
@@ -18,7 +22,7 @@ steps:
   - { supply: 21, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 24, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
   - { supply: 27, item: QUEEN, say: 第三个女王, label: Queen }
-  - { time: "3:30", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "3:30", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 34, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
   - { supply: 38, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
   - { supply: 42, item: LAIR, say: 升级巢穴, label: Lair }
@@ -38,30 +42,34 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿，跳虫毒爆守家
+    say_en: "Hold the natural, lings and banes at home"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their natural
     say: 跳虫速度好了，去骚扰
+    say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 6 }, group: 3, target: enemy_natural, say: 3队六只跳虫去对面分矿咬工蜂，看到毒爆就跑 }
+      - { name: lings, units: { ZERGLING: 6 }, group: 3, target: enemy_natural, say: 3队六只跳虫去对面分矿咬工蜂，看到毒爆就跑, say_en: "group 3, six Zerglings bite drones at their natural, run from Banelings" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { ROACHWARREN: 1 }
     label: Hold the third, roaches next
     say: 蟑螂巢好了，跳虫回家，开始出蟑螂
+    say_en: "The Roach Warren is done: Zerglings come home, start Roaches"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { ROACH: 8, time: "5:30" }
     label: Roach ling bane push
     say: 八只蟑螂了，蟑螂跳虫毒爆进攻
+    say_en: "Eight Roaches: roach ling bane attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural (hatch or pool first)" }
-  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, tech], say: "侦查：头两只跳虫去看对面分矿和血池", source: "ours: pool first, so no drone scout; the first lings look at their natural and pool" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: before the roach push, their tech (a spire) and army" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, tech], say: "侦查：头两只跳虫去看对面分矿和血池", say_en: "Scout: the first two Zerglings look at their natural and pool", source: "ours: pool first, so no drone scout; the first lings look at their natural and pool" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech and army", source: "ours: before the roach push, their tech (a spire) and army" }

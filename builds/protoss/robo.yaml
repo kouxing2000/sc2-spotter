@@ -1,15 +1,19 @@
 # Example: PvT one gate expand into a robotics facility, then blink stalkers and colossus
 # (Steven chose examples first). `copilot play --build robo`. Format: see stargate.yaml.
-name: "神族打人族：一门开矿机械台（示例）"
+name:
+  zh: "神族打人族：一门开矿机械台（示例）"
+  en: "PvT: 1-gate expand into robo (example)"
 key: robo
 race: protoss
 vs: [terran, random]
-description: "PvT 1-gate expand, robotics facility, blink, colossus (example)"
+description:
+  zh: "神族打人族：一门开矿，机械台，闪烁，巨像（示例）"
+  en: "PvT 1-gate expand, robotics facility, blink, colossus (example)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
   - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
-  - { supply: 19, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 19, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 19, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 20, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
@@ -40,12 +44,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: attack
     when: { COLOSSUS: 2, BLINKTECH: done }
     label: Colossus push
     say: 两个巨像和闪烁好了，进攻
+    say_en: "Two Colossi and Blink are ready: attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
 

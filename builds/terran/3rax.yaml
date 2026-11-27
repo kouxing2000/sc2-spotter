@@ -1,17 +1,21 @@
 # Example: TvZ reaper expand into 3 barracks, bio with medivacs (Steven chose examples first).
 # Change it, or copy it under a new key for your own build.
-name: "人族打虫族：死神开矿三兵营（示例）"
+name:
+  zh: "人族打虫族：死神开矿三兵营（示例）"
+  en: "TvZ: reaper expand, 3 barracks (example)"
 key: 3rax
 race: terran
 vs: [zerg]
-description: "TvZ reaper expand, 3 barracks bio, then medivacs (example)"
+description:
+  zh: "人族打虫族：死神开矿，三兵营生化，再出医疗运输机（示例）"
+  en: "TvZ reaper expand, 3 barracks bio, then medivacs (example)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: REAPER, say: 死神, label: Reaper }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
-  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 22, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
   - { supply: 24, item: BARRACKS, say: 第二个兵营, label: Barracks }
@@ -38,12 +42,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: attack
     when: { STIMPACK: done, SHIELDWALL: done, MEDIVAC: 2 }
     label: Stim shield medivac push
     say: 兴奋剂、战斗盾和医疗运输机好了，推对面三矿
+    say_en: "Stim, Combat Shield and Medivacs are ready: push their third"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 

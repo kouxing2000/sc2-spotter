@@ -7,28 +7,32 @@
 # line around 4:00, tech labs for a tank and a raven, then stim, +1, a third CC and a marine-marauder-
 # medivac-mine push. The source lists stim at 5:19 with no barracks tech lab of its own, so Clem
 # probably lands a barracks on the starport's tech lab; building a new one does the step too.
-name: "人族打神族：寡妇雷空投转生化（Clem）"
+name:
+  zh: "人族打神族：寡妇雷空投转生化（Clem）"
+  en: "TvP: widow mine drop into bio (Clem)"
 key: minedrop
 race: terran
 vs: [protoss]
-description: "TvP reaper expand, bunker, widow mine drop, tank and raven, stim +1, 3rd CC, bio push (Spawning Tool: Clem)"
+description:
+  zh: "人族打神族：死神开矿，地堡，寡妇雷空投，坦克和渡鸦，兴奋剂和攻击一级，三矿，生化推进（Spawning Tool：Clem）"
+  en: "TvP reaper expand, bunker, widow mine drop, tank and raven, stim +1, 3rd CC, bio push (Spawning Tool: Clem)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: REAPER, say: 死神, label: Reaper }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
-  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 23, item: BUNKER, say: 分矿地堡, label: Bunker }
   - { supply: 24, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
   - { supply: 24, item: REFINERY, say: 第二个气矿, label: Refinery }
-  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
   - { supply: 28, item: STARPORT, say: 星港, label: Starport }
-  - { supply: 31, item: WIDOWMINE, say: 寡妇雷，做两个, label: Widow Mine }
+  - { supply: 31, item: WIDOWMINE, say: 寡妇雷，做两个, say_en: "Widow Mine, make two", label: Widow Mine }
   - { supply: 31, item: WIDOWMINE, say: 寡妇雷, label: Widow Mine }
-  - { supply: 37, item: MEDIVAC, say: 医疗运输机，带寡妇雷空投, label: Medivac (mine drop) }
+  - { supply: 37, item: MEDIVAC, say: 医疗运输机，带寡妇雷空投, say_en: "Medivac for the mine drop", label: Medivac (mine drop) }
   - { supply: 47, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 49, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
   - { supply: 49, item: STARPORTTECHLAB, say: 星港科技挂件, label: Starport Tech Lab }
@@ -38,7 +42,7 @@ steps:
   - { supply: 70, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
   - { supply: 70, item: STIMPACK, say: 兴奋剂, label: Stimpack }
   - { supply: 70, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
-  - { supply: 81, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+  - { supply: 81, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
   - { supply: 81, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
 # Around 7:00: Clem's push. One tank and one raven from the tech labs; mines and medivacs keep coming.
 army:
@@ -61,12 +65,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿，在地堡后面
+    say_en: "Hold the natural behind the Bunker"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { time: "4:00", MEDIVAC: 1 }
     label: Mine drop in the probe line
     say: 医疗运输机带两个寡妇雷，空投到对面探机里
+    say_en: "A Medivac with two Widow Mines: drop them in their probe line"
     squads:
       - { name: drop, units: { WIDOWMINE: 2, MEDIVAC: 1 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -74,6 +80,7 @@ plan:
     when: { time: "7:00", STIMPACK: done }
     label: Bio mine push
     say: 七分钟了，生化带雷推出去
+    say_en: "Seven minutes: push out with bio and mines"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 

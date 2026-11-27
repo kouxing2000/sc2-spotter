@@ -33,7 +33,7 @@ names:
   auto_transfuse: "Auto transfuse"
   auto_bile: "Auto bile"
 reminders:
-  worker: "Drone"
+  worker: "a Drone"
   supply_soon: "Supply block soon: make an Overlord"
   supply_blocked: "Supply blocked! Make an Overlord"
   idle_production: "Larva piling up: make {unit}"   # larva piling up (zerg_coach.py)

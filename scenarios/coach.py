@@ -50,7 +50,24 @@ RULES = (
     "bank_minerals",
     "energy_ready",
 )
-WANT_LINES = ("下一步：补给站，B S", "下一步：兵营，B B")  # Steven: hotkeys with "next"
+KEYS = ("B S", "B B")  # the first two steps' hotkeys (Steven: hotkeys with "next")
+
+
+def want_lines(language: str = "zh") -> tuple[str, ...]:
+    """The first two steps' lines, hotkeys after them, in game.language: zh "下一步: 补给站, B S",
+    "下一步: 兵营, B B"; en "Next: Supply Depot, B S", "Next: Barracks, B B"."""
+    from copilot.coach.build_tracker import load_build
+    from copilot.coach.messages import load_messages
+    from copilot.coach.voice import full_text
+
+    words = load_messages(race="terran", language=language)
+    steps = load_build(BUILD).localized(language).steps
+    return tuple(
+        full_text(words.build_line("build_next", step.say), keys)
+        for step, keys in zip(steps, KEYS, strict=False)
+    )
+
+
 WANT_STEPS = {0: "SUPPLYDEPOT", 1: "BARRACKS", 3: "ORBITALCOMMAND"}
 END_S = 55.0
 
@@ -71,6 +88,7 @@ class CoachScenario:
     bot: CopilotBot | None = None
     chat_back: list[tuple[float, str]] = field(default_factory=list)  # our chat, as SC2 shows it
     chat_sent: list[str] = field(default_factory=list)  # what the bot sent (coach.chat_next)
+    language: str = "zh"  # game.language: the words want_lines() expects
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.bot = bot
@@ -163,7 +181,7 @@ class CoachScenario:
         done_steps = sorted(tracker.done) if tracker is not None else []
         missing_steps = [f"{i} {item}" for i, item in WANT_STEPS.items() if i not in done_steps]
         texts = [s.text for s in self.spoken]
-        missing_lines = [line for line in WANT_LINES if line not in texts]
+        missing_lines = [line for line in want_lines(self.language) if line not in texts]
         problems = []
         if not self.facts_ok:
             problems.append("game data")
@@ -218,7 +236,7 @@ def run(cfg: Config, **_: object) -> int:
             },
         },
     )
-    scenario = CoachScenario()
+    scenario = CoachScenario(language=cfg.game.language)
     outcome = run_copilot_game(
         cfg, realtime=False, run_prefix="scenario-coach", scenario=scenario, game_time_limit=90
     )

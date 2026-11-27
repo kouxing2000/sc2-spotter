@@ -99,7 +99,11 @@ def test_each_language_loads_with_its_punctuation() -> None:
 @pytest.mark.parametrize("race", RACE_NAMES)
 def test_each_race_has_its_words_in_both(race: str) -> None:
     """The race's words win over the shared ones in each language (the scout's worker)."""
-    workers = {"terran": ("工程车", "SCV"), "protoss": ("探机", "Probe"), "zerg": ("工蜂", "Drone")}
+    workers = {
+        "terran": ("工程车", "an SCV"),
+        "protoss": ("探机", "a Probe"),
+        "zerg": ("工蜂", "a Drone"),
+    }
     for language, word in zip(LANGUAGES, workers[race], strict=True):
         assert load_messages(race=race, language=language).reminder("worker") == word
     assert load_messages().reminder("worker") == "农民"
@@ -193,3 +197,115 @@ def test_lang_on_the_command_line() -> None:
 def test_messages_know_every_language() -> None:
     assert LANGUAGES == ("zh", "en")
     assert {f.name for f in Messages.__dataclass_fields__.values()} >= {"comma", "language"}
+
+
+# ---------------------------------------------------------------- the builds
+
+
+def repo_builds() -> list[Any]:
+    from copilot.coach.library import load_library
+
+    library = load_library()
+    assert library.problems == []
+    return library.builds
+
+
+def build_id(build: Any) -> str:
+    return f"{build.race}/{build.key}"
+
+
+@pytest.mark.parametrize("build", repo_builds(), ids=build_id)
+def test_every_build_has_both_languages(build: Any) -> None:
+    """A name and a description of its own in each language (not the other's copied)."""
+    names, descriptions = dict(build.names), dict(build.descriptions)
+    assert set(names) == set(descriptions) == set(LANGUAGES)
+    assert names["zh"] != names["en"] and descriptions["zh"] != descriptions["en"]
+    assert CJK.search(names["zh"]) and CJK.search(descriptions["zh"])
+    assert names["en"].isascii() and descriptions["en"].isascii()
+    assert (build.name, build.description) == (names["zh"], descriptions["en"])  # as before
+
+
+@pytest.mark.parametrize("build", repo_builds(), ids=build_id)
+def test_a_build_in_english_says_no_chinese(build: Any) -> None:
+    english = build.localized("en")
+    said = [english.name, english.description]
+    said += [s.say for s in english.steps] + [p.say for p in english.plan]
+    said += [q.say for p in english.plan for q in p.squads] + [s.say for s in english.scout]
+    assert [t for t in said if CJK.search(t)] == []
+    assert all(s.say for s in english.steps) and all(p.say for p in english.plan)
+    assert english.language == "en" and english.localized("en") is english
+
+
+@pytest.mark.parametrize("build", repo_builds(), ids=build_id)
+def test_a_build_in_chinese_is_as_it_was(build: Any) -> None:
+    assert build.localized("zh") is build
+    assert build.language == "zh"
+
+
+def test_the_english_words_of_a_step() -> None:
+    from copilot.coach.library import load_library
+
+    terran = load_library().find("3rax", "terran")
+    assert terran is not None
+    words = [s.say for s in terran.localized("en").steps]
+    assert words[:9] == [
+        "Supply Depot",
+        "Barracks",
+        "Refinery",
+        "Reaper",
+        "Orbital Command",
+        "expand",  # say_en: 开分矿
+        "second Supply Depot",  # 第二个补给站
+        "Barracks Reactor",
+        "second Barracks",
+    ]
+    zerg = load_library().find("hgp", "zerg")
+    assert zerg is not None
+    plan = zerg.localized("en").plan
+    assert plan[0].say == "Defend, drone hard, Queens hold home"
+    assert plan[1].squads[0].say.startswith("group 3, four Zerglings")
+
+
+def test_a_build_of_your_own(tmp_path: Path) -> None:
+    """One string for the name and the description: both languages; no say_en: the label."""
+    from copilot.coach.build_tracker import load_build
+
+    path = tmp_path / "mine.yaml"
+    path.write_text(
+        'name: "my build"\nrace: terran\ndescription: "mine"\n'
+        "steps:\n  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }\n"
+        "  - { supply: 15, item: SUPPLYDEPOT, say: 第二个补给站, label: Depot }\n",
+        encoding="utf-8",
+    )
+    build = load_build(path)
+    assert (build.title("en"), build.title("zh"), build.blurb("zh")) == ("my build",) * 2 + (
+        "mine",
+    )
+    assert [s.say for s in build.localized("en").steps] == ["Supply Depot", "second Depot"]
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("label: Depot", "label: Depot, say_en: 第二"),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="say_en must be English"):
+        load_build(path)
+    steps = "steps:\n  - { supply: 14, item: SUPPLYDEPOT, say: 补给站 }\n"
+    path.write_text("name: { zh: 我的, fr: x }\nrace: terran\n" + steps, encoding="utf-8")
+    with pytest.raises(ValueError, match="languages are"):
+        load_build(path)
+
+
+def test_the_game_speaks_its_build_in_its_language() -> None:
+    """The pipeline: the build and !build's library in game.language."""
+    from copilot.config import with_overrides
+    from copilot.pipeline import Copilot
+
+    cfg = with_overrides(load_config(), {"game": {"language": "en"}, "coach": {"build": "3rax"}})
+    copilot = Copilot(cfg, sink=lambda *_: None)
+    assert copilot.messages.language == "en"
+    assert copilot.coach.build is not None and copilot.coach.build.language == "en"
+    found = copilot.library.find("211", "terran")
+    assert found is not None and found.language == "en"
+    zh = Copilot(with_overrides(load_config(), {"coach": {"build": "3rax"}}), sink=lambda *_: None)
+    assert (
+        zh.coach.build is not None and zh.coach.build.name == "人族打虫族：死神开矿三兵营（示例）"
+    )

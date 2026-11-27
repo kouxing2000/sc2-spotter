@@ -8,11 +8,15 @@
 # into marine-tank-viking-raven.
 # The source has stim at 5:27 and two vikings at 5:28 with no barracks tech lab or starport reactor:
 # the barracks and starport swap add-ons. The swap (or a new tech lab) does the Barracks Tech Lab step.
-name: "人族内战：渡鸦坦克维京（2026 标准）"
+name:
+  zh: "人族内战：渡鸦坦克维京（2026 标准）"
+  en: "TvT: raven, tanks and vikings (2026 standard)"
 key: tvtstd
 race: terran
 vs: [terran]
-description: "TvT 1-1-1 expand: double gas reaper, factory first, raven, tanks, 3rd CC at 4:30, marine-tank-viking (Spawning Tool: HeroMarine 2026)"
+description:
+  zh: "人族内战 1-1-1 开矿：双气死神，先工厂，渡鸦，坦克，4:30 开三矿，陆战队坦克维京（Spawning Tool：HeroMarine 2026）"
+  en: "TvT 1-1-1 expand: double gas reaper, factory first, raven, tanks, 3rd CC at 4:30, marine-tank-viking (Spawning Tool: HeroMarine 2026)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
@@ -23,22 +27,22 @@ steps:
   - { supply: 19, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 20, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 21, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
-  - { supply: 22, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 22, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 31, item: STARPORT, say: 星港, label: Starport }
   - { supply: 32, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
   - { supply: 36, item: REFINERY, say: 第三个气矿, label: Refinery }
-  - { supply: 36, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 36, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
   - { supply: 39, item: STARPORTTECHLAB, say: 星港科技挂件, label: Starport Tech Lab }
   - { supply: 43, item: RAVEN, say: 渡鸦, label: Raven }
   - { supply: 45, item: SIEGETANK, say: 坦克, label: Siege Tank }
   - { supply: 53, item: INTERFERENCEMATRIX, say: 干扰矩阵, label: Interference Matrix }
-  - { supply: 53, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+  - { supply: 53, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
   - { supply: 71, item: BARRACKSTECHLAB, say: 兵营和星港交换挂件, label: Swap Barracks to Tech Lab }
   - { supply: 71, item: STIMPACK, say: 兴奋剂, label: Stimpack }
   - { supply: 77, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 77, item: BARRACKS, say: 第三个兵营, label: Barracks }
   - { supply: 82, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
-  - { supply: 82, item: ORBITALCOMMAND, say: 三矿升轨道, label: Orbital Command }
+  - { supply: 82, item: ORBITALCOMMAND, say: 三矿升轨道, say_en: "Orbital Command at the third", label: Orbital Command }
   - { supply: 86, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
 # Around 7:00: tanks, vikings and two ravens behind marines; a cyclone and hellions from the opening.
 army:
@@ -61,12 +65,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { REAPER: 2 }
     label: Reapers poke the mineral line
     say: 两个死神去对面矿区骚扰，别硬拼
+    say_en: "Two Reapers harass their mineral line: no bad fights"
     squads:
       - { name: reapers, units: { REAPER: 2 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -74,12 +80,14 @@ plan:
     when: { time: "4:30" }
     label: Hold the third
     say: 开三矿了，坦克守在三矿
+    say_en: "The third is up: tanks hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { STIMPACK: done, VIKINGFIGHTER: 2, army_supply: 60 }
     label: Tank viking push
     say: 兴奋剂和维京好了，坦克维京推对面三矿
+    say_en: "Stim and Vikings are ready: tanks and Vikings push their third"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 

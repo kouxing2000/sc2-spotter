@@ -3,20 +3,26 @@
 #
 # Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
 # UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).
+# In English (game.language en) a step says say_en, else its label ("second ..." where say
+# counts: 第二个); name and description are given in both languages: { zh: ..., en: ... }.
 # A step is done when you have as many of the item as the steps up to it ask for (on top of what
 # the game starts with), counting ones on the way. Upgrades: done once research starts.
 # While auto_supply is on auto, the copilot places the pylons: pylon steps are skipped. A gateway
 # that became a warp gate still counts as a gateway.
-name: "神族打虫族：开矿星门先知（示例）"
+name:
+  zh: "神族打虫族：开矿星门先知（示例）"
+  en: "PvZ: expand into a stargate oracle (example)"
 key: stargate
 race: protoss
 vs: [zerg]
-description: "PvZ gate expand, stargate oracle, then charge (example)"
+description:
+  zh: "神族打虫族：一门开矿，星门先知，再升冲锋（示例）"
+  en: "PvZ gate expand, stargate oracle, then charge (example)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
   - { supply: 17, item: ASSIMILATOR, say: 气矿, label: Assimilator }
-  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
@@ -50,12 +56,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ORACLE: 1 }
     label: Oracle on the drones
     say: 先知好了，去杀工蜂
+    say_en: "The Oracle is out: kill drones"
     squads:
       - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -63,6 +71,7 @@ plan:
     when: { CHARGE: done }
     label: Charge push
     say: 冲锋好了，进攻
+    say_en: "Charge is done: attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }

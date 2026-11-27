@@ -111,3 +111,17 @@ Besides the timings, for every build (none needed):
   - their natural seen empty after 2:30 with three barracks or gateways, or a spawning pool: "对面没开分矿，三个兵营：可能早期进攻，先守".
   A rush or a proxy holds the plan's harass and attack for 90 s, unless the army is clearly ahead.
 - Otherwise what it saw: "看到了：两个气矿，已开分矿，一个兵营". On screen: `SCOUT: seen 0:12 ago | nat 1:40 | gas 2 | 1 Barracks`.
+
+## Two languages (Steven, 2026-11-27)
+
+The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).
+A build gives both:
+
+- `name` and `description`: `{ zh: ..., en: ... }`; the window and the menu list the one of their
+  language. `description.en` is ASCII: it is the one shown on the game screen (`!build KEY`).
+  A build of your own may give one string: it is used for both.
+- `say` is Chinese; `say_en` the English (ASCII). A step without `say_en` says its `label`, with
+  "second", "third"... where its `say` counts (第二个补给站: "second Supply Depot"); give
+  `say_en` when the Chinese says more than the label (四只蟑螂: "four Roaches"). A plan phase
+  without one says its `label`; a squad or scout step without one, the composed English words.
+- tests/test_languages.py checks that every build here has both.

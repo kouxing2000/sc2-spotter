@@ -22,7 +22,7 @@ modes:
   remind: "remind"
   auto: "auto"
 reminders:
-  worker: "worker"
+  worker: "a worker"   # with its article: "send {worker}"
   idle_worker: "Idle worker"
   gas_short: "Gas needs workers"
   gas_needed: "Not enough gas: send workers to gas"      # Steven: the build wants more gas soon than comes in
@@ -51,7 +51,7 @@ reminders:
   # scouting (copilot/coach/scout.py; Steven 2026-11-26: "提醒一下去做侦查")
   scout_timing: "Scout: {who} to look at {what}"
   scout_timing_any: "Scout: {who} to look at them"
-  scout_who_worker: "send a {worker}"
+  scout_who_worker: "send {worker}"
   scout_who_reaper: "send the Reaper"
   scout_who_overlord: "send an Overlord"
   scout_who_zergling: "send a Zergling"
@@ -69,7 +69,7 @@ reminders:
   scout_look_army: "their army"
   scout_look_third: "their third"
   scout_stale: "No scouting for a while: {how} to take a look"
-  scout_with_worker: "send a {worker}"
+  scout_with_worker: "send {worker}"
   scout_with_ORBITALCOMMAND: "use a scan"
   scout_with_REAPER: "send the Reaper"
   scout_with_OBSERVER: "use an Observer"

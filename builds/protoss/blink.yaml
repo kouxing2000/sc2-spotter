@@ -1,10 +1,14 @@
 # Example: PvP two gates, blink stalkers, then expand with a robotics facility (Steven chose
 # examples first). `copilot play --build blink`. Format: see stargate.yaml.
-name: "神族内战：两门闪烁追猎（示例）"
+name:
+  zh: "神族内战：两门闪烁追猎（示例）"
+  en: "PvP: 2-gate blink stalkers (example)"
 key: blink
 race: protoss
 vs: [protoss]
-description: "PvP 2-gate blink stalkers, then expand and robo (example)"
+description:
+  zh: "神族内战：两门闪烁追猎，然后开矿、机械台（示例）"
+  en: "PvP 2-gate blink stalkers, then expand and robo (example)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
@@ -18,7 +22,7 @@ steps:
   - { supply: 25, item: STALKER, say: 第二个追猎者, label: Stalker }
   - { supply: 27, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 31, item: BLINKTECH, say: 闪烁, label: Blink }
-  - { supply: 34, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 34, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 36, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
   - { supply: 40, item: OBSERVER, say: 观察者, label: Observer }
   - { supply: 42, item: GATEWAY, say: 第三个传送门, label: Gateway }
@@ -38,18 +42,21 @@ plan:
   - posture: defend
     label: Hold the ramp
     say: 先守斜坡
+    say_en: "Hold the ramp"
     squads:
       - { name: main, units: rest, group: 1, target: our_ramp }
   - posture: attack
     when: { BLINKTECH: done }
     label: Blink pressure
     say: 闪烁好了，去压制
+    say_en: "Blink is done: go pressure"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
   - posture: defend
     when: { NEXUS: 2 }
     label: Hold the natural
     say: 分矿好了，回来守分矿
+    say_en: "The natural is up: come back and hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
 

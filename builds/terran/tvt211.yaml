@@ -7,24 +7,28 @@
 # reactor that the starport takes for two medivacs (a stim drop at about 4:30), the factory then makes
 # a tech lab for tanks; third CC at 5:00, then a third barracks and double engineering bay.
 # Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
-name: "人族内战：2-1-1 兴奋剂运输机（2025）"
+name:
+  zh: "人族内战：2-1-1 兴奋剂运输机（2025）"
+  en: "TvT: 2-1-1 stim and medivacs (2025)"
 key: tvt211
 race: terran
 vs: [terran]
-description: "TvT 2-1-1: reaper expand, 2 rax fast stim, 2 medivacs at 4:00, tanks, 3rd CC at 5:00 (Spawning Tool: 2-1-1 2025 tvt)"
+description:
+  zh: "人族内战 2-1-1：死神开矿，两兵营快兴奋剂，4:00 两架医疗运输机，坦克，5:00 开三矿（Spawning Tool：2-1-1 2025 tvt）"
+  en: "TvT 2-1-1: reaper expand, 2 rax fast stim, 2 medivacs at 4:00, tanks, 3rd CC at 5:00 (Spawning Tool: 2-1-1 2025 tvt)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
   - { supply: 19, item: REAPER, say: 死神, label: Reaper }
-  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 21, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
   - { supply: 22, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 23, item: REFINERY, say: 第二个气矿, label: Refinery }
-  - { supply: 27, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 27, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
   - { supply: 29, item: BARRACKSTECHLAB, say: 兵营科技挂件, label: Barracks Tech Lab }
   - { supply: 30, item: STARPORT, say: 星港, label: Starport }
   - { supply: 30, item: FACTORYREACTOR, say: 重工厂反应堆，给星港用, label: Factory Reactor }
@@ -33,7 +37,7 @@ steps:
   - { supply: 44, item: MEDIVAC, say: 医疗运输机, label: Medivac }
   - { supply: 52, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
   - { supply: 62, item: SIEGETANK, say: 坦克, label: Siege Tank }
-  - { supply: 62, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+  - { supply: 62, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
   - { supply: 64, item: REFINERY, say: 第三个气矿, label: Refinery }
   - { supply: 69, item: BARRACKS, say: 第三个兵营, label: Barracks }
   - { supply: 69, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
@@ -56,12 +60,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { STIMPACK: done, MEDIVAC: 2 }
     label: Stim drop
     say: 兴奋剂和两架医疗运输机好了，十二个陆战队空投对面主矿
+    say_en: "Stim and two Medivacs are ready: drop twelve Marines in their main"
     squads:
       - { name: drop, units: { MARINE: 12, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -69,12 +75,14 @@ plan:
     when: { time: "5:00" }
     label: Hold the third
     say: 开三矿了，守住三矿
+    say_en: "The third is up: hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { time: "7:00", army_supply: 60 }
     label: Marine tank push
     say: 陆战队带坦克推对面三矿
+    say_en: "Marines and tanks push their third"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 

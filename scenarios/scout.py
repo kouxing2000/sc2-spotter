@@ -13,7 +13,7 @@ coach's scout lines:
      "很久没看对面了" after it (it was seen)
   5. no more scout lines than those (and the report of the barracks); the SCOUT: line on
      screen, ASCII
-Pass: all of them by END_S.
+Pass: all of them by END_S. The words are lines() below, in game.language (`--lang en`).
 """
 
 from __future__ import annotations
@@ -40,15 +40,34 @@ SUPPLY = {
     "protoss": ("PYLON", "水晶塔"),
     "zerg": ("OVERLORD", "领主"),
 }
-WORKER = {"terran": "工程车", "protoss": "探机", "zerg": "工蜂"}
-FIRST_LOOK = {"terran": "派一个工程车", "protoss": "派一个探机", "zerg": "派一个领主"}
-LOOKER = {
-    "terran": (UnitTypeId.REAPER, "派死神"),
-    "protoss": (UnitTypeId.OBSERVER, "用观察者"),
-    "zerg": (UnitTypeId.ZERGLING, "派一只小狗"),
-}
+LOOKER = {"terran": UnitTypeId.REAPER, "protoss": UnitTypeId.OBSERVER, "zerg": UnitTypeId.ZERGLING}
 PROXY = UnitTypeId.BARRACKS
 MAX_LINES = 5  # timing, two stale, proxy, the report of what was seen
+
+
+def lines(race: str, language: str = "zh") -> dict[str, str]:
+    """The lines expected, in `language` (config/messages.<language>.yaml). zh, Protoss:
+    "侦查: 派探机去看气矿数、分矿", "很久没看对面了, 派一个探机去看一眼" (Zerg: 派一个领主),
+    "很久没看对面了, 用观察者去看一眼" (派死神, 派一只小狗), "发现对面的野兵营: 可能要早攻, 先守";
+    `stale`: how a stale line starts ("很久没看对面了, ")."""
+    from copilot.coach.messages import load_messages
+    from copilot.coach.rules import all_unit_names
+
+    words = load_messages(race=race, language=language)
+    say = words.reminder
+    worker = say("worker")
+    looks = words.joined([say("scout_look_gas"), say("scout_look_natural")], pause=True)
+    first = say("scout_with_OVERLORD") if race == "zerg" else say("scout_with_worker")
+    stale = say("scout_stale")
+    return {
+        "timing": say("scout_timing").format(
+            who=say("scout_who_worker").format(worker=worker), what=looks
+        ),
+        "first": stale.format(how=first.format(worker=worker)),
+        "second": stale.format(how=say(f"scout_with_{LOOKER[race].name}")),
+        "proxy": say("scout_proxy").format(name=all_unit_names(language)[PROXY.name]),
+        "stale": stale.split("{how}")[0],
+    }
 
 
 def build_file(race: str) -> str:
@@ -75,8 +94,9 @@ def build_file(race: str) -> str:
 
 
 class ScoutScenario:
-    def __init__(self, race: str) -> None:
+    def __init__(self, race: str, language: str = "zh") -> None:
         self.race = race
+        self.language = language
         self.heard: list[dict[str, Any]] = []
         self.screens: list[str] = []
         self.looker_at: float | None = None
@@ -106,7 +126,7 @@ class ScoutScenario:
         if self.looker_at is None and t >= LOOKER_AT_S:
             self.looker_at = round(t, 1)
             spot = bot.start_location.towards(bot.game_info.map_center, 4)
-            await bot.client.debug_create_unit([(LOOKER[self.race][0], 1, spot, me)])
+            await bot.client.debug_create_unit([(LOOKER[self.race], 1, spot, me)])
         if self.proxy_at is None and t >= PROXY_AT_S:
             self.proxy_at = round(t, 1)
             spot = find_pathable(bot, bot.start_location.towards(bot.game_info.map_center, 9))
@@ -117,10 +137,8 @@ class ScoutScenario:
 
     def results(self) -> dict[str, Any]:
         texts = [h["text"] for h in self.heard]
-        timing = f"侦查：派{WORKER[self.race]}去看气矿数、分矿"
-        first = f"很久没看对面了，{FIRST_LOOK[self.race]}去看一眼"
-        second = f"很久没看对面了，{LOOKER[self.race][1]}去看一眼"
-        proxy = "发现对面的野兵营：可能要早攻，先守"
+        want = lines(self.race, self.language)
+        timing, first, second, proxy = want["timing"], want["first"], want["second"], want["proxy"]
 
         def at(text: str) -> float | None:
             return next((h["t"] for h in self.heard if h["text"] == text), None)
@@ -129,7 +147,7 @@ class ScoutScenario:
         stale_after_proxy = [
             h
             for h in self.heard
-            if t_proxy is not None and h["t"] > t_proxy and "很久" in h["text"]
+            if t_proxy is not None and h["t"] > t_proxy and h["text"].startswith(want["stale"])
         ]
         checks = {
             "timing": t_timing is not None and TIMING_S <= t_timing <= TIMING_S + 1.0,
@@ -168,7 +186,7 @@ def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
         "coach": {"build": build_file(race), "scout": {"stale_s": STALE_S}},
     }
     cfg = with_overrides(cfg, changes)
-    scenario = ScoutScenario(race)
+    scenario = ScoutScenario(race, cfg.game.language)
     outcome = run_copilot_game(
         cfg, realtime=False, run_prefix="scenario-scout", scenario=scenario, game_time_limit=90
     )

@@ -6,7 +6,7 @@ names:
   auto_scan: "Auto scan"
   auto_stim: "Auto stim"
 reminders:
-  worker: "SCV"
+  worker: "an SCV"
   mule_ready: "Drop a MULE"                 # auto_mule on remind
   scan_needed: "Unseen enemies are shooting: scan"  # auto_scan on remind
   stim_now: "Stim"                     # auto_stim on remind

@@ -9,20 +9,24 @@
 # Not as listed: the source lists ground armor and missile attacks both starting at 4:16 but only
 # one evolution chamber; one chamber cannot research both at once, so this file has two.
 # `copilot play --race zerg --build zvp2base`. The step format: builds/zerg/hgp.yaml.
-name: "虫族 对神族 两矿 蟑螂压制"
+name:
+  zh: "虫族 对神族 两矿 蟑螂压制"
+  en: "ZvP: two-base roach pressure"
 race: zerg
 key: zvp2base
 vs: [protoss]
-description: "13 overlord 17 hatch 18 gas 17 pool, 4 queens, Lair 3:25, +1/+1 speed roach push on 2 bases (Spawning Tool, MrGrim)"
+description:
+  zh: "13 领主 17 孵化场 18 气矿 17 血池，四个女王，3:25 巢穴，两矿攻防一级带速度的蟑螂推进（Spawning Tool，MrGrim）"
+  en: "13 overlord 17 hatch 18 gas 17 pool, 4 queens, Lair 3:25, +1/+1 speed roach push on 2 bases (Spawning Tool, MrGrim)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 17, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 17, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 22, item: QUEEN, say: 女王, label: Queen }
   - { supply: 22, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 22, item: ZERGLING, say: 两只跳虫, label: Zergling }
+  - { supply: 22, item: ZERGLING, say: 两只跳虫, say_en: "two Zerglings", label: Zergling }
   - { supply: 22, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 26, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
@@ -54,25 +58,29 @@ plan:
   - posture: defend
     label: Drone up, hold the natural
     say: 先守，狂补工蜂，四个女王守家
+    say_en: "Defend, drone hard, four Queens hold home"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
+    say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑 }
+      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑, say_en: "group 3, two Zerglings bite probes at their third, run from the army" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { ROACHWARREN: 1 }
     label: Saturate, mass roaches
     say: 蟑螂巢好了，跳虫回家，补满工蜂，开始出蟑螂
+    say_en: "The Roach Warren is done: Zerglings come home, saturate, start Roaches"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, ZERGGROUNDARMORSLEVEL1: done, GLIALRECONSTITUTION: done, ROACH: 16 }
     label: +1/+1 roach push
     say: 攻防一级和蟑螂速度好了，蟑螂全军进攻
+    say_en: "+1/+1 and Roach speed are done: all Roaches attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
 
@@ -81,4 +89,4 @@ plan:
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
   - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, to count their gases and find a proxy gateway" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army, third], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技、兵力和三矿", source: "ours: Lair at 3:25 (the source); before the push, their tech (immortals, stargate) and third" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army, third], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技、兵力和三矿", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech, army and third", source: "ours: Lair at 3:25 (the source); before the push, their tech (immortals, stargate) and third" }

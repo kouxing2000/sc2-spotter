@@ -42,6 +42,18 @@ class Library:
     def keys(self, race: str) -> list[str]:
         return [b.key for b in self.for_race(race)]
 
+    def localized(self, language: str) -> Library:
+        """Every build speaking `language` (BuildOrder.localized; zh: as they are)."""
+        if language == "zh":
+            return self
+        from copilot.coach.messages import load_messages
+
+        ordinals = load_messages(language=language).ordinals
+        return Library(
+            builds=[b.localized(language, ordinals) for b in self.builds],
+            problems=list(self.problems),
+        )
+
 
 _CACHE: dict[Path, tuple[tuple[tuple[str, int, int], ...], Library]] = {}
 

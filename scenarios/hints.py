@@ -49,7 +49,6 @@ class Case:
     lab: UnitTypeId  # where the build's upgrade is researched
     upgrade: str
     gas: UnitTypeId
-    words: str = ""  # the production line expected
 
 
 RACES = {
@@ -60,7 +59,6 @@ RACES = {
         U.ENGINEERINGBAY,
         "TERRANINFANTRYWEAPONSLEVEL1",
         U.REFINERY,
-        "兵营都在忙，钱也攒着：再造一个兵营",
     ),
     "protoss": Case(
         U.GATEWAY,
@@ -69,11 +67,29 @@ RACES = {
         U.FORGE,
         "PROTOSSGROUNDWEAPONSLEVEL1",
         U.ASSIMILATOR,
-        "传送门都在忙，钱也攒着：再造一个传送门",
     ),
     "zerg": Case(None, None, U.OVERLORD, U.EVOLUTIONCHAMBER, "ZERGMELEEWEAPONSLEVEL1", U.EXTRACTOR),
 }
-GAS_LINE = "气不够，气矿都满了：再造一个气矿"
+
+
+def lines(race: str, language: str = "zh") -> tuple[str, str]:
+    """The production line expected ("" for Zerg) and the gas line, in game.language: zh
+    "兵营都在忙, 钱也攒着: 再造一个兵营" ("传送门..."), "气不够, 气矿都满了: 再造一个气矿"."""
+    from copilot.coach.messages import load_messages
+
+    words = load_messages(race=race, language=language)
+    production = RACES[race].production
+    busy = words.reminder("production_more")
+    busy = busy.format(name=words.unit_name(production.name)) if production is not None else ""
+    return busy, words.reminder("gas_more")
+
+
+def load_production_mark(language: str, race: str) -> str:
+    from copilot.coach.messages import load_messages
+
+    return (
+        load_messages(race=race, language=language).reminder("production_more").split("{name}")[1]
+    )
 
 
 def build_file(race: str, case: Case) -> str:
@@ -96,9 +112,12 @@ def build_file(race: str, case: Case) -> str:
 
 
 class HintsScenario:
-    def __init__(self, race: str) -> None:
+    def __init__(self, race: str, language: str = "zh") -> None:
         self.race = race
         self.case = RACES[race]
+        self.busy_words, self.gas_words = lines(race, language)
+        # how a production_more line reads between the names: "都在忙, 钱也攒着: 再造一个"
+        self.busy_mark = load_production_mark(language, race)
         self.heard: list[dict[str, Any]] = []
         self.human: SyntheticHuman | None = None
         self.phase = "setup"
@@ -170,19 +189,21 @@ class HintsScenario:
     def results(self, short_s: float, window_s: float) -> dict[str, Any]:
         c = self.case
         rules = [h["rule"] for h in self.heard]
-        more = [h for h in self.heard if h["rule"] == "idle_production" and "都在忙" in h["text"]]
+        more = [
+            h for h in self.heard if h["rule"] == "idle_production" and self.busy_mark in h["text"]
+        ]
         gas = [h for h in self.heard if h["rule"] == "gas_more"]
         checks = {
             "gas_full": self.gas_full >= GAS_WORKERS,
             # the rule's window is full 1 s early (GasMoreConfig: window_s - 1)
             "gas_line": len(gas) == 1
-            and gas[0]["text"] == GAS_LINE
+            and gas[0]["text"] == self.gas_words
             and gas[0]["t"] >= window_s - 1.0,
         }
         if c.production is not None:
             checks["busy_line"] = (
                 bool(more)
-                and more[0]["text"] == c.words
+                and more[0]["text"] == self.busy_words
                 and self.busy_at is not None
                 and more[0]["t"] >= self.busy_at + short_s
                 and all(b["t"] - a["t"] >= short_s for a, b in pairwise(more))
@@ -212,7 +233,7 @@ def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
         "macro": {k: off for k in ("auto_worker", "auto_supply", "auto_gas")},
     }
     cfg = with_overrides(cfg, changes)
-    scenario = HintsScenario(race)
+    scenario = HintsScenario(race, cfg.game.language)
     outcome = run_copilot_game(
         cfg,
         realtime=False,

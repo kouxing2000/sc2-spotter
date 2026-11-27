@@ -12,34 +12,38 @@
 # first overlord is at 13; the 10 safety lings at 3:39 (make them by hand). The source's table
 # stops at 5:00: the last five steps follow its plan, with supply and time estimated from the
 # SortOf build. `copilot play --race zerg --build zvpmacro`. The step format: builds/zerg/hgp.yaml.
-name: "虫族 对神族 标准运营 蟑螂刺蛇"
+name:
+  zh: "虫族 对神族 标准运营 蟑螂刺蛇"
+  en: "ZvP: standard macro into roach hydra"
 race: zerg
 key: zvpmacro
 vs: [protoss]
-description: "16 hatch 18 gas 17 pool, 3rd at 2:43, spores, roach warren, Lair 4:40, 4th base into roach hydra (Spawning Tool, verthimax)"
+description:
+  zh: "16 孵化场 18 气矿 17 血池，2:43 开三矿，孢子，蟑螂巢，4:40 巢穴，四矿转蟑螂刺蛇（Spawning Tool，verthimax）"
+  en: "16 hatch 18 gas 17 pool, 3rd at 2:43, spores, roach warren, Lair 4:40, 4th base into roach hydra (Spawning Tool, verthimax)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 16, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 21, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 21, item: QUEEN, say: 女王, label: Queen }
   - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 21, item: ZERGLING, say: 两只跳虫, label: Zergling }
+  - { supply: 21, item: ZERGLING, say: 两只跳虫, say_en: "two Zerglings", label: Zergling }
   - { supply: 21, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
-  - { time: "2:43", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "2:43", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 45, item: QUEEN, say: 第四个女王, label: Queen }
   - { supply: 47, item: SPORECRAWLER, say: 主矿孢子, label: Spore Crawler }
   - { supply: 47, item: QUEEN, say: 第五个女王, label: Queen }
-  - { supply: 47, item: SPORECRAWLER, say: 分矿孢子, label: Spore Crawler }
+  - { supply: 47, item: SPORECRAWLER, say: 分矿孢子, say_en: "Spore Crawler at the natural", label: Spore Crawler }
   - { supply: 60, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
   - { supply: 71, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
   - { supply: 71, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
   - { supply: 71, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
   - { supply: 75, item: LAIR, say: 升级巢穴, label: Lair }
-  - { supply: 82, item: HATCHERY, say: 开四矿, label: Hatchery }
+  - { supply: 82, item: HATCHERY, say: 开四矿, say_en: "take the fourth", label: Hatchery }
   - { supply: 84, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
   - { time: "5:30", item: ZERGMISSILEWEAPONSLEVEL1, say: 远程攻击一级, label: Missile Attacks 1 }
   - { time: "5:40", item: HYDRALISKDEN, say: 刺蛇巢, label: Hydralisk Den }
@@ -66,33 +70,37 @@ plan:
   - posture: defend
     label: Drone up, spores vs oracles
     say: 先守，狂补工蜂，女王和孢子防先知
+    say_en: "Defend, drone hard, Queens and Spores against Oracles"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
+    say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑 }
+      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑, say_en: "group 3, two Zerglings bite probes at their third, run from the army" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { time: "5:00" }
     label: 66 drones, army up at the third
     say: 五分钟了，开四矿，开始出兵，跳虫回家
+    say_en: "Five minutes: take the fourth, start the army, Zerglings come home"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { EVOLVEMUSCULARAUGMENTS: done, ZERGMISSILEWEAPONSLEVEL1: done, time: "8:00", army_supply: 70 }
     label: Roach hydra push at 8:00
     say: 八分钟，刺蛇速度和远程攻击一级好了，蟑螂刺蛇进攻
+    say_en: "Eight minutes, Hydralisk speed and missile +1: roach hydra attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬探机 }
+      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬探机, say_en: "group 3, eight Zerglings run into their main and bite probes" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:
-  - { who: overlord, when: { time: "0:01" }, look: [natural], say: "侦查：第一个领主先看自己分矿，开了分矿再飞去对面分矿门口", source: "verthimax (the source): the first overlord watches our natural against a probe's hatch block, then their natural entrance (on high ground once stalkers come)" }
-  - { who: overlord, when: { OVERLORD: 2 }, look: [proxy], say: "侦查：第二个领主守自己分矿口，看有没有炮台", source: "verthimax (the source): the second overlord watches our natural entrance for a cannon rush" }
+  - { who: overlord, when: { time: "0:01" }, look: [natural], say: "侦查：第一个领主先看自己分矿，开了分矿再飞去对面分矿门口", say_en: "Scout: the first Overlord watches your natural, then flies to the front of theirs once you expand", source: "verthimax (the source): the first overlord watches our natural against a probe's hatch block, then their natural entrance (on high ground once stalkers come)" }
+  - { who: overlord, when: { OVERLORD: 2 }, look: [proxy], say: "侦查：第二个领主守自己分矿口，看有没有炮台", say_en: "Scout: the second Overlord watches your natural for cannons", source: "verthimax (the source): the second overlord watches our natural entrance for a cannon rush" }
   - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, to count their gases (two early: stargate or a gateway attack) and find a proxy gateway" }
-  - { who: zergling, when: { time: "3:30" }, look: [tech, third], say: "侦查：派跳虫去对面主矿看科技：有星门就补孢子，蟑螂巢晚点造", source: "verthimax (the source): the roach warren at 3:40, or 4:30 when you scout a Stargate; the lings at 3:39 look at their base" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "verthimax (the source) scouts with an overseer; ours: as soon as Lair is done, to see their tech switch (air, robo, templar)" }
+  - { who: zergling, when: { time: "3:30" }, look: [tech, third], say: "侦查：派跳虫去对面主矿看科技：有星门就补孢子，蟑螂巢晚点造", say_en: "Scout: send a Zergling to look at their tech: a Stargate means Spores and a later Roach Warren", source: "verthimax (the source): the roach warren at 3:40, or 4:30 when you scout a Stargate; the lings at 3:39 look at their base" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech and army", source: "verthimax (the source) scouts with an overseer; ours: as soon as Lair is done, to see their tech switch (air, robo, templar)" }

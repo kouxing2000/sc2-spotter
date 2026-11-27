@@ -19,7 +19,8 @@ scenarios/coach_steps.yaml:
          READY_TIMEOUT_S later), it researches blink: done. The forge is next and due at
          once: build_next, 15 s later build_behind, once; nothing more about it until the
          end (END_S)
-The exact words are WANT below (config/messages.zh.yaml).
+The exact words are want() below: config/messages.<language>.yaml and the build's words, in
+game.language (`--lang en`; zh: the lines this file used to spell out).
 Checks: each of those lines said exactly once (with its hotkeys after it), no other build line,
 the steps done, and "Gateway x2" / "NEED" on the Next line when they apply.
 """
@@ -33,6 +34,8 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
+from copilot.coach.build_tracker import load_build
+from copilot.coach.messages import Messages, load_messages
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
@@ -47,16 +50,47 @@ END_S = 130.0
 # the human researches blink once the coach has said the council is done (as a person
 # would: hear it, then act), or this long after the council is done if it never does
 READY_TIMEOUT_S = 10.0
-READY_WORDS = "暮光议会好了"
-WANT = (  # (rule, the words before the hotkeys): each said exactly once
-    ("build_next", "下一步：两个传送门"),
-    ("build_next", "下一步：闪烁"),
-    ("build_prereq", "先造控制核心，闪烁要用"),
-    ("build_prereq", "先造暮光议会，闪烁要用"),
-    ("build_next", "暮光议会好了，升闪烁"),
-    ("build_next", "下一步：锻炉"),
-    ("build_behind", "落后了：锻炉"),
-)
+
+
+def words_of(language: str) -> tuple[Messages, str, str]:
+    """The messages, and the build's words for blink and the forge, in `language`."""
+    build = load_build(BUILD).localized(language)
+    return load_messages(race="protoss", language=language), build.steps[2].say, build.steps[3].say
+
+
+def ready_words(language: str) -> str:
+    """ "暮光议会好了, 升闪烁": the council is done (the human researches blink once heard)."""
+    words, blink, _ = words_of(language)
+    return words.reminder("build_ready").format(
+        maker=words.unit_name("TWILIGHTCOUNCIL"), verb=words.reminder("verb_upgrade"), item=blink
+    )
+
+
+def want(language: str = "zh") -> tuple[tuple[str, str], ...]:
+    """(rule, the words before the hotkeys): each said exactly once. zh: "下一步: 两个传送门",
+    "下一步: 闪烁", "先造控制核心, 闪烁要用", "先造暮光议会, 闪烁要用", "暮光议会好了, 升闪烁",
+    "下一步: 锻炉", "落后了: 锻炉"."""
+    words, blink, forge = words_of(language)
+    prereq = words.reminder("build_prereq")
+    return (
+        ("build_next", words.build_line("build_next", words.many(2, words.unit_name("GATEWAY")))),
+        ("build_next", words.build_line("build_next", blink)),
+        ("build_prereq", prereq.format(building=words.unit_name("CYBERNETICSCORE"), item=blink)),
+        ("build_prereq", prereq.format(building=words.unit_name("TWILIGHTCOUNCIL"), item=blink)),
+        ("build_next", ready_words(language)),
+        ("build_next", words.build_line("build_next", forge)),
+        ("build_behind", words.build_line("build_behind", forge)),
+    )
+
+
+def build_starts(language: str) -> tuple[str, ...]:
+    """How a build line starts: "下一步: ", "落后了: ", "先造" (the text before the name)."""
+    words = load_messages(race="protoss", language=language)
+    return tuple(
+        words.reminder(k).split("{")[0] for k in ("build_next", "build_behind", "build_prereq")
+    )
+
+
 BUILD_RULES = {"build_next", "build_behind", "build_prereq"}
 
 
@@ -70,6 +104,7 @@ class CoachStepsScenario:
     human: SyntheticHuman | None = None
     notes: list[str] = field(default_factory=list)
     ready_at: float | None = None  # the twilight council done
+    language: str = "zh"  # game.language: the words want() expects
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.bot = bot
@@ -129,7 +164,7 @@ class CoachStepsScenario:
         twilight = next(iter(bot.structures(UnitTypeId.TWILIGHTCOUNCIL).ready), None)
         if twilight is not None and self.ready_at is None:
             self.ready_at = t
-        heard = any(text.startswith(READY_WORDS) for _, text in self.spoken)
+        heard = any(text.startswith(ready_words(self.language)) for _, text in self.spoken)
         late = self.ready_at is not None and t >= self.ready_at + READY_TIMEOUT_S
         ready = self.ready_at is not None and (heard or late)
         if "blink" not in self.done and ready and twilight is not None and self.human:
@@ -144,15 +179,16 @@ class CoachStepsScenario:
         if bot is None:
             return {"scenario": "coach_steps", "verdict": "FAIL: the game did not start"}
         texts = [text for _, text in self.spoken]
+        wanted = want(self.language)
         counts = {
             f"{rule}: {words}": sum(1 for text in texts if text.startswith(words))
-            for rule, words in WANT
+            for rule, words in wanted
         }
-        build_words = ("下一步：", "落后了：", "先造")
+        build_words = build_starts(self.language)
         extra = [
             text
             for text in texts
-            if text.startswith(build_words) and not any(text.startswith(w) for _, w in WANT)
+            if text.startswith(build_words) and not any(text.startswith(w) for _, w in wanted)
         ]
         tracker = bot.copilot.coach.tracker
         done_steps = sorted(tracker.done) if tracker is not None else []
@@ -200,7 +236,7 @@ def run(cfg: Config, **_: object) -> int:
             "macro": {"auto_supply": off, "auto_worker": off, "idle_worker": off},
         },
     )
-    scenario = CoachStepsScenario()
+    scenario = CoachStepsScenario(language=cfg.game.language)
     outcome = run_copilot_game(
         cfg,
         realtime=False,

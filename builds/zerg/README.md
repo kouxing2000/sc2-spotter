@@ -59,3 +59,17 @@ Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". E
 - `worker`: a drone after the gas or the pool (supply 17-18) for their gas and a proxy. Not in `pool` (pool first: the lings look) or `zvzmuta` (the source sends none).
 - `zergling`: the first two lings (`ZERGLING: 2`) or speedlings (ling speed done, a time): their natural, third, tech, army. Sources: zvzstd (2:03, their third, natural and main), zvtbane (3:40, two depots at their natural: 2 CCs), zvpmacro (3:30, a stargate decides the roach warren timing), zvzmuta (their third, drone counts).
 - `changeling` at `LAIR: 1` (zvzmuta: 5:20, the source's overseer): "变一只眼虫，用变形虫去看对面的科技和兵力" before the attack.
+
+## Two languages (Steven, 2026-11-27)
+
+The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).
+A build gives both:
+
+- `name` and `description`: `{ zh: ..., en: ... }`; the window and the menu list the one of their
+  language. `description.en` is ASCII: it is the one shown on the game screen (`!build KEY`).
+  A build of your own may give one string: it is used for both.
+- `say` is Chinese; `say_en` the English (ASCII). A step without `say_en` says its `label`, with
+  "second", "third"... where its `say` counts (第二个补给站: "second Supply Depot"); give
+  `say_en` when the Chinese says more than the label (四只蟑螂: "four Roaches"). A plan phase
+  without one says its `label`; a squad or scout step without one, the composed English words.
+- tests/test_languages.py checks that every build here has both.

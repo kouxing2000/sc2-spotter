@@ -14,6 +14,14 @@ name typed in `--build` and `!build` (ASCII, the file name by default), `vs` the
 races it is for (terran, protoss, zerg, random; all when left out), `description` one ASCII
 line for `copilot builds`. copilot/coach/library.py finds builds by key.
 
+Two languages (game.language; Steven, 2026-11-27): `name` and `description` are a mapping
+`{zh: ..., en: ...}` (a plain string: the same in both; the window and the menu show the one of
+their language; `description.en` is ASCII, the one on screen). The words to say: `say` in
+Chinese, `say_en` in English. A step without say_en says its label ("Barracks"), with the
+English ordinal when the Chinese counts ("第二个补给站": "second Supply Depot"); a plan phase
+without one says its label; a squad or scout step without one, the made-up English words.
+`localized(language)` is the build that speaks a language; zh is the build as it is.
+
 A step is done when the human has as many of the item as the steps up to it ask for, on top of
 what the game started with: finished ones, plus those on the way (section 8: count +
 already_pending). "On the way" follows burnysc2's `already_pending`: orders with the item's
@@ -28,7 +36,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -38,7 +46,7 @@ from sc2.ids.upgrade_id import UpgradeId
 from copilot.coach.facts import GameFacts
 from copilot.coach.plan import Phase, parse_plan
 from copilot.coach.scout import ScoutStep, parse_scouts
-from copilot.config import REPO_ROOT, safe_load
+from copilot.config import LANGUAGES, REPO_ROOT, safe_load
 from copilot.snapshot import Snapshot
 
 RACES = ("terran", "protoss", "zerg")
@@ -67,6 +75,15 @@ class BuildStep:
     supply: int | None = None
     time_s: float | None = None
     count: int = 1  # how many of `item` the steps up to and including this one ask for
+    say_en: str = ""  # its English words (game.language en); else made from the label
+
+    def english(self, ordinals: Mapping[int, str]) -> str:
+        """The English words: say_en, else the label, with an ordinal where the Chinese counts
+        ("第二个补给站" -> "second Supply Depot")."""
+        if self.say_en:
+            return self.say_en
+        ordinal = ordinals.get(self.count) if self.say.startswith("第") else None
+        return f"{ordinal} {self.label}" if ordinal else self.label
 
     def when(self) -> str:
         """ASCII: "@16" or "@1:45"."""
@@ -91,6 +108,49 @@ class BuildOrder:
     plan: tuple[Phase, ...] = ()
     # when to scout, with what, what to look at (copilot/coach/scout.py, deviation 186)
     scout: tuple[ScoutStep, ...] = ()
+    # (language, text) of each language given; `name` is the Chinese, `description` the English
+    names: tuple[tuple[str, str], ...] = ()
+    descriptions: tuple[tuple[str, str], ...] = ()
+    language: str = "zh"  # what `localized` made it speak
+
+    def title(self, language: str) -> str:
+        """The name in `language` (the window's and the menu's build list)."""
+        return dict(self.names).get(language) or self.name
+
+    def blurb(self, language: str) -> str:
+        """The one-line description in `language`; English (ASCII) is the one on screen."""
+        return dict(self.descriptions).get(language) or self.description
+
+    def localized(self, language: str, ordinals: Mapping[int, str] | None = None) -> BuildOrder:
+        """This build speaking `language`: its say words, its plan's and scouting's, and its
+        name in that language (the description stays the English: it is shown on screen).
+        zh: the build as it is. `ordinals`: the English ones (messages.en.yaml) when known."""
+        if language not in LANGUAGES:
+            raise ValueError(f"language must be one of {LANGUAGES}, got {language!r}")
+        if language == self.language or language == "zh":
+            return self
+        if ordinals is None:
+            from copilot.coach.messages import load_messages
+
+            ordinals = load_messages(language=language).ordinals
+        steps = tuple(replace(s, say=s.english(ordinals)) for s in self.steps)
+        plan = tuple(
+            replace(
+                p,
+                say=p.say_en or p.label,
+                squads=tuple(replace(q, say=q.say_en) for q in p.squads),
+            )
+            for p in self.plan
+        )
+        scout = tuple(replace(s, say=s.say_en) for s in self.scout)
+        return replace(
+            self,
+            name=self.title(language),
+            steps=steps,
+            plan=plan,
+            scout=scout,
+            language=language,
+        )
 
     def army_mix(self, name: str) -> tuple[tuple[str, float], ...] | None:
         return next((mix for key, mix in self.armies if key == name), None)
@@ -141,7 +201,7 @@ def load_build(path: str | Path) -> BuildOrder:
         where = f"{file}: step {i + 1}"
         if not isinstance(raw, dict):
             raise ValueError(f"{where}: must be a mapping")
-        unknown = sorted(set(raw) - {"supply", "time", "item", "say", "label"})
+        unknown = sorted(set(raw) - {"supply", "time", "item", "say", "say_en", "label"})
         if unknown:
             raise ValueError(f"{where}: unknown keys {unknown}")
         item = str(raw.get("item", ""))
@@ -163,8 +223,11 @@ def load_build(path: str | Path) -> BuildOrder:
         label = str(raw.get("label", item))
         if not label.isascii():
             raise ValueError(f"{where}: label must be ASCII (S4), got {label!r}")
+        say_en = str(raw.get("say_en", "")).strip()
+        if not say_en.isascii():
+            raise ValueError(f"{where}: say_en must be English (ASCII), got {say_en!r}")
         seen[item] += 1
-        steps.append(BuildStep(i, item, kind, say, label, supply, time_s, seen[item]))
+        steps.append(BuildStep(i, item, kind, say, label, supply, time_s, seen[item], say_en))
     shares = _shares(data.get("army") or {}, f"{file}: army")
     armies_raw = data.get("armies") or {}
     if not isinstance(armies_raw, dict):
@@ -180,11 +243,13 @@ def load_build(path: str | Path) -> BuildOrder:
     vs = tuple(str(v).lower() for v in (vs_raw if isinstance(vs_raw, list) else [vs_raw]))
     if not vs or any(v not in OPPONENTS for v in vs):
         raise ValueError(f"{file}: vs must list races from {OPPONENTS}, got {vs_raw!r}")
-    description = _ascii(str(data.get("description", "")), f"{file}: description")
+    names = _languages(data.get("name", file.stem), f"{file}: name")
+    descriptions = _languages(data.get("description", ""), f"{file}: description")
+    description = _ascii(dict(descriptions)["en"], f"{file}: description (en)")
     plan = parse_plan(data.get("plan"), str(file))
     scout = parse_scouts(data.get("scout"), str(file))
     return BuildOrder(
-        str(data.get("name", file.stem)),
+        dict(names)["zh"],
         race,
         tuple(steps),
         shares,
@@ -195,7 +260,25 @@ def load_build(path: str | Path) -> BuildOrder:
         path=str(file),
         plan=plan,
         scout=scout,
+        names=names,
+        descriptions=descriptions,
     )
+
+
+def _languages(raw: Any, where: str) -> tuple[tuple[str, str], ...]:
+    """name / description: `{zh: ..., en: ...}`, or one string for both languages. A missing
+    language takes the other's (a build of your own may give one)."""
+    if isinstance(raw, dict):
+        unknown = sorted(set(map(str, raw)) - set(LANGUAGES))
+        if unknown:
+            raise ValueError(f"{where}: languages are {LANGUAGES}, got {unknown}")
+        given = {str(k): str(v).strip() for k, v in raw.items() if str(v).strip()}
+        if not given:
+            raise ValueError(f"{where}: give zh, en or both")
+    else:
+        given = {language: str(raw).strip() for language in LANGUAGES}
+    fallback = given.get("zh") or given.get("en", "")
+    return tuple((language, given.get(language, fallback)) for language in LANGUAGES)
 
 
 def _ascii(text: str, where: str) -> str:

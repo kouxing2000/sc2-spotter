@@ -13,23 +13,27 @@
 # later); the 8th and 9th queens (4:40, 5:10). After this list the source goes infestation pit
 # and hydra den at about 5:55, then hive and lurker den. `copilot play --race zerg --build
 # zvtbane`. The step format: builds/zerg/hgp.yaml.
-name: "虫族 对人族 多女王 毒爆刺蛇"
+name:
+  zh: "虫族 对人族 多女王 毒爆刺蛇"
+  en: "ZvT: mass queens, ling bane into hydra"
 race: zerg
 key: zvtbane
 vs: [terran]
-description: "15 hatch 17 pool 17 gas, 3rd at 2:20, 7 queens, Lair 4:12, ling bane +1/+1 into hydra (Spawning Tool, SortOf)"
+description:
+  zh: "15 孵化场 17 血池 17 气矿，2:20 开三矿，七个女王，4:12 巢穴，跳虫毒爆攻防一级转刺蛇（Spawning Tool，SortOf）"
+  en: "15 hatch 17 pool 17 gas, 3rd at 2:20, 7 queens, Lair 4:12, ling bane +1/+1 into hydra (Spawning Tool, SortOf)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 15, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 15, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 20, item: QUEEN, say: 女王, label: Queen }
   - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 26, item: ZERGLING, say: 四只跳虫, label: Zergling }
+  - { supply: 26, item: ZERGLING, say: 四只跳虫, say_en: "four Zerglings", label: Zergling }
   - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
-  - { time: "2:20", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "2:20", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
   - { supply: 35, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 42, item: QUEEN, say: 第四个女王, label: Queen }
@@ -39,9 +43,9 @@ steps:
   - { supply: 66, item: LAIR, say: 升级巢穴, label: Lair }
   - { supply: 74, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
   - { supply: 74, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
-  - { supply: 76, item: HATCHERY, say: 开四矿, label: Hatchery }
+  - { supply: 76, item: HATCHERY, say: 开四矿, say_en: "take the fourth", label: Hatchery }
   - { supply: 76, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
-  - { supply: 81, item: EXTRACTOR, say: 再开两个气矿, label: Extractor }
+  - { supply: 81, item: EXTRACTOR, say: 再开两个气矿, say_en: "two more Extractors", label: Extractor }
   - { supply: 81, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 82, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
   - { supply: 82, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
@@ -68,25 +72,28 @@ plan:
   - posture: defend
     label: Queens and creep, drone up
     say: 先守，狂补工蜂，女王铺毯守家
+    say_en: "Defend, drone hard, Queens spread creep and hold home"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { BANELINGNEST: 1 }
     label: Banes for their first push
     say: 毒爆巢好了，人族第一波快来了，出毒爆
+    say_en: "The Baneling Nest is done: their first push is coming, make Banelings"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { CENTRIFICALHOOKS: done, ZERGMELEEWEAPONSLEVEL1: done, army_supply: 45 }
     label: Ling bane push
     say: 毒爆速度和近战攻击一级好了，跳虫毒爆进攻
+    say_en: "Baneling speed and melee +1 are done: ling bane attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民 }
+      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民, say_en: "group 3, eight Zerglings run into their main and bite workers" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look (a CC there, a reaper)" }
   - { who: worker, when: { supply: 17 }, look: [gas, proxy], source: "ours: a drone after the pool, for a proxy barracks and their gas count" }
-  - { who: zergling, when: { time: "3:40" }, look: [natural], say: "侦查：派一只跳虫去看对面分矿，有两个补给站就是两基地，要防进攻", source: "SortOf (the source): at 3:40 an overlord or a zergling looks at their natural; a 2-CC Terran has two depots there by 4:00" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: Lair at 4:12 (the source; its overseers have no note); a look before their first push" }
+  - { who: zergling, when: { time: "3:40" }, look: [natural], say: "侦查：派一只跳虫去看对面分矿，有两个补给站就是两基地，要防进攻", say_en: "Scout: send a Zergling to their natural: two Supply Depots there mean two bases, get ready for a push", source: "SortOf (the source): at 3:40 an overlord or a zergling looks at their natural; a 2-CC Terran has two depots there by 4:00" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech and army", source: "ours: Lair at 4:12 (the source; its overseers have no note); a look before their first push" }

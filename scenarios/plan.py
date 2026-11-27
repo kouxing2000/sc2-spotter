@@ -71,7 +71,7 @@ class PlanScenario:
 
     async def on_start(self, bot: CopilotBot) -> None:
         await bot.client.debug_control_enemy()
-        bot.copilot.coach.set_build(plan_build())
+        bot.copilot.coach.set_build(plan_build().localized(bot.copilot.messages.language))
         self.result["targets"] = {
             k: [round(c, 1) for c in v] for k, v in bot.copilot.coach.map_points.items()
         }

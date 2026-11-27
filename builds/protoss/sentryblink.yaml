@@ -13,11 +13,15 @@
 # five gates, charge and +1 at ~5:25. Left out: the natural pylon at ~2:15 (the copilot places
 # pylons) and stalkers 4-5 at ~4:00 (the army mix asks for them).
 # `copilot play --build sentryblink`. Format: see stargate.yaml.
-name: "神族内战：两门哨兵追猎开矿转闪烁（SpeCial）"
+name:
+  zh: "神族内战：两门哨兵追猎开矿转闪烁（SpeCial）"
+  en: "PvP: 2-gate stalker sentry expand into blink (SpeCial)"
 key: sentryblink
 race: protoss
 vs: [protoss]
-description: "PvP 2-gate expand with stalker and sentry, battery, blink, robo, third at 4:35 (SpeCial, Spawning Tool)"
+description:
+  zh: "神族内战：两门开矿，追猎者和哨兵，护盾充能器，闪烁，机械台，4:35 开三矿（SpeCial，Spawning Tool）"
+  en: "PvP 2-gate expand with stalker and sentry, battery, blink, robo, third at 4:35 (SpeCial, Spawning Tool)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
@@ -29,7 +33,7 @@ steps:
   - { supply: 24, item: STALKER, say: 追猎者, label: Stalker }
   - { supply: 24, item: SENTRY, say: 哨兵, label: Sentry }
   - { supply: 24, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
-  - { supply: 28, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 28, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 29, item: STALKER, say: 第二个追猎者, label: Stalker }
   - { supply: 29, item: STALKER, say: 第三个追猎者, label: Stalker }
   - { supply: 33, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
@@ -37,7 +41,7 @@ steps:
   - { supply: 39, item: BLINKTECH, say: 闪烁, label: Blink }
   - { supply: 39, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 50, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
-  - { supply: 53, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 53, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 55, item: FORGE, say: 锻炉, label: Forge }
   - { supply: 59, item: OBSERVER, say: 观察者, label: Observer }
@@ -65,12 +69,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿，在电池旁边打
+    say_en: "Hold the natural, fight by the battery"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { BLINKTECH: done }
     label: Blink into their main
     say: 闪烁好了，去对面主矿骚扰
+    say_en: "Blink is done: harass their main"
     squads:
       - { name: blink, units: { STALKER: 4 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -78,12 +84,14 @@ plan:
     when: { NEXUS: 3 }
     label: Hold the third
     say: 三矿好了，守住三矿
+    say_en: "The third is up: hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { CHARGE: done, PROTOSSGROUNDWEAPONSLEVEL1: done }
     label: Charge +1 push
     say: 冲锋和攻击一级好了，进攻
+    say_en: "Charge and +1 are done: attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
       - { name: home, units: { STALKER: 3 }, group: 2, target: our_natural }

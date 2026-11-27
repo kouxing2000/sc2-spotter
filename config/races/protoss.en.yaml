@@ -8,7 +8,7 @@ names:
   auto_beam: "Auto oracle beam off"
   auto_shade: "Safe shades"
 reminders:
-  worker: "Probe"
+  worker: "a Probe"
   chrono_ready: "Chrono boost ready"           # auto_chrono on remind
   guardian_shield: "Guardian Shield"        # auto_shield on remind: the army is shot by ranged units
   feedback_ready: "Feedback ready"              # auto_feedback on remind: an enemy caster with energy in range

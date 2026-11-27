@@ -1,16 +1,20 @@
 # Example: TvP 1-1-1 expand, marines and marauders with tanks and vikings (Steven chose examples
 # first). Change it, or copy it under a new key for your own build.
-name: "人族打神族：一兵营一工厂一星港开矿（示例）"
+name:
+  zh: "人族打神族：一兵营一工厂一星港开矿（示例）"
+  en: "TvP: 1-1-1 expand (example)"
 key: "111"
 race: terran
 vs: [protoss]
-description: "TvP 1-1-1 expand, bio with tanks and vikings (example)"
+description:
+  zh: "人族打神族：一兵营一工厂一星港开矿，生化带坦克和维京（示例）"
+  en: "TvP 1-1-1 expand, bio with tanks and vikings (example)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
-  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 21, item: REFINERY, say: 第二个气矿, label: Refinery }
   - { supply: 22, item: STARPORT, say: 星港, label: Starport }
@@ -39,15 +43,17 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: attack
     when: { STIMPACK: done, PUNISHERGRENADES: done, army_supply: 40 }
     label: Stim concussive push
     say: 兴奋剂和震撼弹好了，推对面分矿
+    say_en: "Stim and Concussive Shells are done: push their natural"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { VIKINGFIGHTER: 1 }, group: 2, target: our_natural, say: 2队一个维京留家，打观察者和棱镜 }
+      - { name: home, units: { VIKINGFIGHTER: 1 }, group: 2, target: our_natural, say: 2队一个维京留家，打观察者和棱镜, say_en: "group 2, one Viking stays home for Observers and Prisms" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

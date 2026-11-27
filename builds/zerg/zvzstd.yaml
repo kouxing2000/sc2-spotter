@@ -11,23 +11,27 @@
 # first overlord is at 13; the single safety banes (3:39, 4:56) and lings (2:56, 3:43): make them
 # by hand when lings come. `copilot play --race zerg --build zvzstd`.
 # The step format: builds/zerg/hgp.yaml.
-name: "虫族 对虫族 标准 毒爆转蟑螂"
+name:
+  zh: "虫族 对虫族 标准 毒爆转蟑螂"
+  en: "ZvZ: standard banes into roaches"
 race: zerg
 key: zvzstd
 vs: [zerg]
-description: "15 hatch 17 pool 17 gas, 3rd at 2:37, bane nest, roach warren 3:31, Lair 4:07, roach ravager (Spawning Tool, SortOf)"
+description:
+  zh: "15 孵化场 17 血池 17 气矿，2:37 开三矿，毒爆巢，3:31 蟑螂巢，4:07 巢穴，蟑螂破坏者（Spawning Tool，SortOf）"
+  en: "15 hatch 17 pool 17 gas, 3rd at 2:37, bane nest, roach warren 3:31, Lair 4:07, roach ravager (Spawning Tool, SortOf)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 15, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 15, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 20, item: QUEEN, say: 女王, label: Queen }
   - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
   - { supply: 26, item: OVERLORD, say: 第二个领主, label: Overlord }
-  - { supply: 26, item: ZERGLING, say: 两只跳虫去侦察, label: Zergling }
+  - { supply: 26, item: ZERGLING, say: 两只跳虫去侦察, say_en: "two Zerglings to scout", label: Zergling }
   - { supply: 26, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
-  - { time: "2:37", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "2:37", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 32, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
   - { supply: 41, item: QUEEN, say: 第三个女王, label: Queen }
   - { supply: 44, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
@@ -39,11 +43,11 @@ steps:
   - { supply: 61, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
   - { supply: 72, item: OVERLORDSPEED, say: 领主速度, label: Pneumatized Carapace }
   - { supply: 74, item: EVOLUTIONCHAMBER, say: 第二个进化腔, label: Evolution Chamber }
-  - { supply: 74, item: EXTRACTOR, say: 再开两个气矿, label: Extractor }
+  - { supply: 74, item: EXTRACTOR, say: 再开两个气矿, say_en: "two more Extractors", label: Extractor }
   - { supply: 74, item: EXTRACTOR, say: 气矿, label: Extractor }
-  - { time: "5:00", item: HATCHERY, say: 开四矿, label: Hatchery }
+  - { time: "5:00", item: HATCHERY, say: 开四矿, say_en: "take the fourth", label: Hatchery }
   - { supply: 74, item: GLIALRECONSTITUTION, say: 蟑螂速度, label: Glial Reconstitution }
-  - { supply: 74, item: ROACH, say: 开始造蟑螂, label: Roach x10 }
+  - { supply: 74, item: ROACH, say: 开始造蟑螂, say_en: "start making Roaches", label: Roach x10 }
 # Roach-ravager from 5:00 (the source: 10 roaches 5:13-5:36, 4 ravagers by 6:22); `!army lingbane`
 # for the early ling-bane fights.
 army:
@@ -65,33 +69,37 @@ plan:
   - posture: defend
     label: Drone up, hold the natural
     say: 先守，狂补工蜂，小心对面早期跳虫
+    say_en: "Defend, drone hard, watch for early Zerglings"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
+    say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬工蜂，看到毒爆就跑 }
+      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬工蜂，看到毒爆就跑, say_en: "group 3, four Zerglings bite drones at their third, run from Banelings" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { ROACHWARREN: 1 }
     label: Hold the third, drone to 5:00
     say: 蟑螂巢好了，跳虫回家，继续补工蜂，五分钟出蟑螂
+    say_en: "The Roach Warren is done: Zerglings come home, keep droning, Roaches at five minutes"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { GLIALRECONSTITUTION: done, ROACH: 6 }
     label: Roach ravager push
     say: 蟑螂速度好了，蟑螂破坏者进攻
+    say_en: "Roach speed is done: Roaches and Ravagers attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: home, units: { ZERGLING: 4 }, group: 2, target: our_third, say: 2队四只跳虫留在家防偷袭 }
+      - { name: home, units: { ZERGLING: 4 }, group: 2, target: our_third, say: 2队四只跳虫留在家防偷袭, say_en: "group 2, four Zerglings stay home against runbys" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural (hatch or pool first, how many lings)" }
   - { who: overlord, when: { OVERLORD: 2 }, look: [third], source: "SortOf (the source): the 0:22 overlord goes to their third" }
   - { who: worker, when: { supply: 17 }, look: [gas, natural], source: "ours: a drone after the pool, to see pool or hatch first and their gas (an early ling flood, a fast Lair)" }
-  - { who: zergling, when: { ZERGLING: 2 }, look: [third, natural, tech], say: "侦查：头两只跳虫去看对面三矿、分矿和主矿", source: "SortOf (the source): the first two lings (2:03) look at their third, natural and main" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面有没有飞龙塔、多少蟑螂", source: "SortOf (the source) makes an overseer at 5:14; ours: its changeling looks at their tech and army before the roach push" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [third, natural, tech], say: "侦查：头两只跳虫去看对面三矿、分矿和主矿", say_en: "Scout: the first two Zerglings look at their third, natural and main", source: "SortOf (the source): the first two lings (2:03) look at their third, natural and main" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面有没有飞龙塔、多少蟑螂", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look for a Spire and count Roaches", source: "SortOf (the source) makes an overseer at 5:14; ours: its changeling looks at their tech and army before the roach push" }

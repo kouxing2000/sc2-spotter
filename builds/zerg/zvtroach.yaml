@@ -10,29 +10,33 @@
 # source's table stops at 5:00; the evos, +1/+1 and roach speed below follow its plan ("+1/+1
 # roach ravager"), with supply and time estimated. `copilot play --race zerg --build zvtroach`.
 # The step format: builds/zerg/hgp.yaml.
-name: "虫族 对人族 三矿 蟑螂破坏者"
+name:
+  zh: "虫族 对人族 三矿 蟑螂破坏者"
+  en: "ZvT: three-base roach ravager"
 race: zerg
 key: zvtroach
 vs: [terran]
-description: "16 hatch 18 gas 17 pool, 3rd at 2:43, safety roaches, +1/+1 roach ravager (Spawning Tool, verthimax)"
+description:
+  zh: "16 孵化场 18 气矿 17 血池，2:43 开三矿，保险蟑螂，攻防一级蟑螂破坏者（Spawning Tool，verthimax）"
+  en: "16 hatch 18 gas 17 pool, 3rd at 2:43, safety roaches, +1/+1 roach ravager (Spawning Tool, verthimax)"
 steps:
   - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
-  - { supply: 16, item: HATCHERY, say: 开分矿, label: Hatchery }
+  - { supply: 16, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
   - { supply: 21, item: OVERLORD, say: 第二个领主, label: Overlord }
   - { supply: 21, item: QUEEN, say: 女王, label: Queen }
   - { supply: 21, item: QUEEN, say: 第二个女王, label: Queen }
-  - { supply: 21, item: ZERGLING, say: 两只跳虫, label: Zergling }
+  - { supply: 21, item: ZERGLING, say: 两只跳虫, say_en: "two Zerglings", label: Zergling }
   - { supply: 21, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 27, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
   - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
-  - { time: "2:43", item: HATCHERY, say: 开三矿, label: Hatchery }
+  - { time: "2:43", item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
   - { supply: 40, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
   - { supply: 45, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
   - { supply: 45, item: QUEEN, say: 第四个女王, label: Queen }
   - { supply: 47, item: QUEEN, say: 第五个女王, label: Queen }
-  - { supply: 55, item: ROACH, say: 四只蟑螂, label: Roach }
+  - { supply: 55, item: ROACH, say: 四只蟑螂, say_en: "four Roaches", label: Roach }
   - { supply: 55, item: ROACH, say: 蟑螂, label: Roach }
   - { supply: 55, item: ROACH, say: 蟑螂, label: Roach }
   - { supply: 55, item: ROACH, say: 蟑螂, label: Roach }
@@ -67,26 +71,29 @@ plan:
   - posture: defend
     label: Drone up, hold the natural
     say: 先守，狂补工蜂，女王守家
+    say_en: "Defend, drone hard, Queens hold home"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { ROACH: 4 }
     label: Safety roaches at the third
     say: 四只蟑螂好了，还是守，补工蜂到六十六个
+    say_en: "Four Roaches are out: still defend, drone to sixty-six"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, ZERGGROUNDARMORSLEVEL1: done, GLIALRECONSTITUTION: done }
     label: +1/+1 roach ravager push
     say: 攻防一级和蟑螂速度好了，蟑螂破坏者全军进攻
+    say_en: "+1/+1 and Roach speed are done: all Roaches and Ravagers attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: home, units: { ROACH: 2 }, group: 2, target: our_main, say: 2队两只蟑螂留在主矿防空投 }
+      - { name: home, units: { ROACH: 2 }, group: 2, target: our_main, say: 2队两只蟑螂留在主矿防空投, say_en: "group 2, two Roaches stay in the main against drops" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). The source names
 # no scouting: all ours.
 scout:
   - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look (a CC there, a reaper)" }
   - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy barracks and their gas count" }
-  - { who: zergling, when: { ZERGLINGMOVEMENTSPEED: done }, look: [natural, third, army], say: "侦查：跳虫速度好了，两只跳虫去对面分矿和三矿门口，看几个基地、兵出来没有", source: "ours: SortOf (zvtbane's source) checks their natural with a zergling at 3:40 for 2 or 3 CCs; here once speed is done, and they stay out to see the army move" }
-  - { who: changeling, when: { LAIR: 1 }, look: [tech, army, third], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: Lair at 4:40 (the source); before the ~7:00 push, see their tanks, starports and army" }
+  - { who: zergling, when: { ZERGLINGMOVEMENTSPEED: done }, look: [natural, third, army], say: "侦查：跳虫速度好了，两只跳虫去对面分矿和三矿门口，看几个基地、兵出来没有", say_en: "Scout: Zergling speed is done: two Zerglings watch their natural and third, count bases and watch for an army", source: "ours: SortOf (zvtbane's source) checks their natural with a zergling at 3:40 for 2 or 3 CCs; here once speed is done, and they stay out to see the army move" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army, third], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look at their tech and army", source: "ours: Lair at 4:40 (the source); before the ~7:00 push, see their tanks, starports and army" }

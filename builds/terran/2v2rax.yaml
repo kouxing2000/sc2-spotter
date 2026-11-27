@@ -5,11 +5,15 @@
 # +1, then a factory and a starport for medivacs. Two gases are what one base has (one gas until
 # stim was tried and did worse: 2v2 simtest, 2026-11-25, docs/progress.md). The copilot's
 # auto_supply builds the depots after the opening (its steps are skipped on auto).
-name: "人族 2v2：一基地三兵营生化（不开分矿）"
+name:
+  zh: "人族 2v2：一基地三兵营生化（不开分矿）"
+  en: "Terran 2v2: one base, 3-barracks bio (no expansion)"
 key: 2v2rax
 race: terran
 vs: [zerg, protoss, terran, random]
-description: "2v2 one base, no expansion: 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs"
+description:
+  zh: "2v2 一基地不开矿：地堡后面三兵营生化，兴奋剂，战斗盾，攻击一级，医疗运输机"
+  en: "2v2 one base, no expansion: 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
@@ -48,15 +52,17 @@ plan:
   - posture: defend
     label: Hold the ramp
     say: 守住斜坡，在地堡后面
+    say_en: "Hold the ramp behind the Bunker"
     squads:
       - { name: main, units: rest, group: 1, target: our_ramp }
   - posture: attack
     when: { STIMPACK: done, SHIELDWALL: done, army_supply: 30 }
     label: Stim shield push with the ally
     say: 兴奋剂和战斗盾好了，和盟友一起推对面分矿
+    say_en: "Stim and Combat Shield are done: push their natural with your ally"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { MARINE: 4 }, group: 2, target: our_ramp, say: 2队四个陆战队守地堡 }
+      - { name: home, units: { MARINE: 4 }, group: 2, target: our_ramp, say: 2队四个陆战队守地堡, say_en: "group 2, four Marines hold the Bunker" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

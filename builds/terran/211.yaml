@@ -3,20 +3,26 @@
 #
 # Each step: supply (fires at this supply) or time ("m:ss" game time), item (a UnitTypeId or
 # UpgradeId name, checked when the file loads), say (the words spoken), label (ASCII, on screen).
+# In English (game.language en) a step says say_en, else its label ("second ..." where say
+# counts: 第二个); name and description are given in both languages: { zh: ..., en: ... }.
 # A step is done when you have as many of the item as the steps up to it ask for (on top of what
 # the game starts with), counting ones on the way. Upgrades: done once research starts.
 # While auto_supply is on auto, the copilot builds the depots: depot steps are skipped.
-name: "人族 2-1-1 标准开局（示例）"
+name:
+  zh: "人族 2-1-1 标准开局（示例）"
+  en: "Terran 2-1-1 standard opener (example)"
 race: terran
 key: "211"                # --build 211, !build 211
 vs: [terran, protoss, zerg, random]
-description: "2-1-1 standard opener, any matchup (example)"
+description:
+  zh: "2-1-1 标准开局，打哪个种族都能用（示例）"
+  en: "2-1-1 standard opener, any matchup (example)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
-  - { time: "1:45", item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { time: "1:45", item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 22, item: REFINERY, say: 第二个气矿, label: Refinery }
@@ -50,12 +56,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { STIMPACK: done, MEDIVAC: 2 }
     label: Marine drop in the main
     say: 兴奋剂和两架医疗运输机好了，八个陆战队空投对面主矿
+    say_en: "Stim and two Medivacs are ready: drop eight Marines in their main"
     squads:
       - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -63,6 +71,7 @@ plan:
     when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done }
     label: +1 shield push
     say: 攻击一级和战斗盾好了，推对面分矿
+    say_en: "+1 and Combat Shield are done: push their natural"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
       - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }

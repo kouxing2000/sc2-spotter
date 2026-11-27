@@ -7,25 +7,29 @@
 # stim, +1 and combat shield, then a third CC at about 5:30 and 5 barracks bio with tanks.
 # Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
 # The source has stim at 4:17 but no barracks tech lab; the Barracks Tech Lab step is added for it.
-name: "人族打神族：渡鸦坦克转生化（2026 标准）"
+name:
+  zh: "人族打神族：渡鸦坦克转生化（2026 标准）"
+  en: "TvP: raven and tanks into bio (2026 standard)"
 key: tvpstd
 race: terran
 vs: [protoss]
-description: "TvP reaper expand, bunker, raven and 2 tanks, 3 rax stim +1, 3rd CC at 5:30, bio-tank (Spawning Tool: HeroMarine 2026)"
+description:
+  zh: "人族打神族：死神开矿，地堡，渡鸦和两辆坦克，三兵营兴奋剂和攻击一级，5:30 开三矿，生化带坦克（Spawning Tool：HeroMarine 2026）"
+  en: "TvP reaper expand, bunker, raven and 2 tanks, 3 rax stim +1, 3rd CC at 5:30, bio-tank (Spawning Tool: HeroMarine 2026)"
 steps:
   - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
   - { supply: 16, item: BARRACKS, say: 兵营, label: Barracks }
   - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
   - { supply: 19, item: REAPER, say: 死神, label: Reaper }
   - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
-  - { supply: 20, item: COMMANDCENTER, say: 开分矿, label: Command Center }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
   - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
   - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
   - { supply: 23, item: BUNKER, say: 分矿地堡, label: Bunker }
   - { supply: 23, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
   - { supply: 24, item: REFINERY, say: 第二个气矿, label: Refinery }
   - { supply: 26, item: STARPORT, say: 星港, label: Starport }
-  - { supply: 31, item: ORBITALCOMMAND, say: 分矿升轨道, label: Orbital Command }
+  - { supply: 31, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
   - { supply: 32, item: FACTORYTECHLAB, say: 重工厂科技挂件，给星港用, label: Factory Tech Lab }
   - { supply: 35, item: BARRACKS, say: 第二个兵营, label: Barracks }
   - { supply: 36, item: STARPORTTECHLAB, say: 星港换到科技挂件上, label: Swap Starport to Tech Lab }
@@ -38,7 +42,7 @@ steps:
   - { supply: 61, item: REFINERY, say: 第三个气矿, label: Refinery }
   - { supply: 68, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
   - { supply: 75, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
-  - { supply: 76, item: COMMANDCENTER, say: 开三矿, label: Command Center }
+  - { supply: 76, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
 # Around 7:00: bio with two tanks, a raven, medivacs and a few mines (vikings come at about 8:00).
 army:
   MARINE: 20
@@ -61,12 +65,14 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿，在地堡后面
+    say_en: "Hold the natural behind the Bunker"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { RAVEN: 1 }
     label: Raven on the probes
     say: 渡鸦好了，觉得安全就去骚扰探机
+    say_en: "The Raven is out: harass probes when it is safe"
     squads:
       - { name: raven, units: { RAVEN: 1 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
@@ -74,16 +80,18 @@ plan:
     when: { STIMPACK: done }
     label: Take and hold the third
     say: 兴奋剂好了，开三矿，守住三矿
+    say_en: "Stim is done: take the third and hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
-      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_natural, say: 2队两辆坦克守分矿，防闪烁追猎 }
+      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_natural, say: 2队两辆坦克守分矿，防闪烁追猎, say_en: "group 2, two Siege Tanks hold the natural against blink Stalkers" }
   - posture: attack
     when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done, army_supply: 50 }
     label: +1 shield bio push
     say: 攻击一级和战斗盾好了，生化推对面三矿
+    say_en: "+1 and Combat Shield are done: bio pushes their third"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_third, say: 2队两辆坦克留在家 }
+      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_third, say: 2队两辆坦克留在家, say_en: "group 2, two Siege Tanks stay home" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

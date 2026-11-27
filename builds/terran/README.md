@@ -70,3 +70,17 @@ Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". E
 No step comes due with a plan phase (the same unit count, or the same time): the plan's line is long ("两个恶火好了，去对面三矿烧工蜂：..." about 6 s), a step said with it waits behind it past the voice's `max_queue_age_s` (5 s) and is lost, since each step is said once (tvz211's hellion step, simtest 2026-11-26).
 
 A scan step before 5:30 spends energy that auto_mule would make a MULE with; from 5:30 (or once cloak was seen) auto_mule keeps one scan's energy anyway (deviation 180).
+
+## Two languages (Steven, 2026-11-27)
+
+The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).
+A build gives both:
+
+- `name` and `description`: `{ zh: ..., en: ... }`; the window and the menu list the one of their
+  language. `description.en` is ASCII: it is the one shown on the game screen (`!build KEY`).
+  A build of your own may give one string: it is used for both.
+- `say` is Chinese; `say_en` the English (ASCII). A step without `say_en` says its `label`, with
+  "second", "third"... where its `say` counts (第二个补给站: "second Supply Depot"); give
+  `say_en` when the Chinese says more than the label (四只蟑螂: "four Roaches"). A plan phase
+  without one says its `label`; a squad or scout step without one, the composed English words.
+- tests/test_languages.py checks that every build here has both.

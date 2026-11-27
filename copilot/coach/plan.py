@@ -12,7 +12,8 @@ A build file's `plan:` is a list of phases, in order (builds/protoss/README.md h
            phase needs none (it is the plan from the start).
   squads   the army split: name (ASCII), units ("rest", or {STALKER: 4}), group (the control
            group to put them on, 0-9), target (TARGETS below), optional say
-  say      the words when it begins (Mandarin); label: ASCII for the screen (S4)
+  say      the words when it begins (Mandarin); say_en: in English (game.language en, else
+           the label); label: ASCII for the screen (S4)
 
 TARGETS are worked out from the map at the start (read_map_points): our main, its ramp, our
 natural and third (the expansions nearest our main), the enemy's main (2v2: the nearest enemy
@@ -71,8 +72,8 @@ TARGETS = (
 )
 ENEMY_BASES = ("enemy_main", "enemy_natural", "enemy_third")
 REST = "rest"
-PHASE_KEYS = {"posture", "when", "squads", "say", "label"}
-SQUAD_KEYS = {"name", "units", "group", "target", "say"}
+PHASE_KEYS = {"posture", "when", "squads", "say", "say_en", "label"}
+SQUAD_KEYS = {"name", "units", "group", "target", "say", "say_en"}
 WHEN_NUMBERS = ("time", "supply", "army_supply")
 TOWNHALLS = frozenset(
     {"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS", "NEXUS", "HATCHERY", "LAIR", "HIVE"}
@@ -100,6 +101,7 @@ class Squad:
     target: str  # one of TARGETS
     group: int | None = None  # the control group to put them on
     say: str = ""  # its own words (else composed)
+    say_en: str = ""  # its own words in English (else composed: game.language en)
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,7 @@ class Phase:
     squads: tuple[Squad, ...]
     say: str
     label: str  # ASCII
+    say_en: str = ""  # the English words (game.language en); else the label
 
 
 # ---------------------------------------------------------------- the file
@@ -147,7 +150,8 @@ def parse_plan(raw: Any, where: str) -> tuple[Phase, ...]:
         squads = tuple(_squad(s, f"{at}: squad {j + 1}") for j, s in enumerate(squads_raw))
         if sum(1 for s in squads if s.rest) > 1:
             raise ValueError(f"{at}: at most one squad takes the rest")
-        phases.append(Phase(i, posture, when, squads, say, label))
+        say_en = _english(phase.get("say_en", ""), f"{at}: say_en")
+        phases.append(Phase(i, posture, when, squads, say, label, say_en))
     return tuple(phases)
 
 
@@ -214,7 +218,17 @@ def _squad(raw: Any, at: str) -> Squad:
             if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
                 raise ValueError(f"{at}: how many {unit} must be a positive whole number")
             units.append((str(unit), count))
-    return Squad(name, tuple(units), rest, target, group, str(raw.get("say", "")).strip())
+    say = str(raw.get("say", "")).strip()
+    say_en = _english(raw.get("say_en", ""), f"{at}: say_en")
+    return Squad(name, tuple(units), rest, target, group, say, say_en)
+
+
+def _english(raw: Any, where: str) -> str:
+    """say_en: English words, ASCII (no Chinese slips in; the voice of game.language en)."""
+    text = str(raw or "").strip()
+    if not text.isascii():
+        raise ValueError(f"{where} must be English (ASCII), got {text!r}")
+    return text
 
 
 def need_met(need: Need, snap: Snapshot) -> bool:

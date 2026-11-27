@@ -12,11 +12,15 @@
 # is at the next one (~5:40). Left out: two pylons at ~2:15 (the copilot places pylons) and two
 # adepts at ~6:40. Afterwards (not listed): robotics facility ~7:15, warp prism, 8+ gates,
 # chargelots. `copilot play --build 3gatestalker`. Format: see stargate.yaml.
-name: "神族内战：三门追猎者压制后开矿"
+name:
+  zh: "神族内战：三门追猎者压制后开矿"
+  en: "PvP: 3-gate stalker pressure, then expand"
 key: 3gatestalker
 race: protoss
 vs: [protoss]
-description: "PvP 3-gate stalker pressure, natural at 3:25, blink, third at 6:40 (Spawning Tool, Liquipedia)"
+description:
+  zh: "神族内战：三门追猎者压制，3:25 开分矿，闪烁，6:40 开三矿（Spawning Tool、Liquipedia）"
+  en: "PvP 3-gate stalker pressure, natural at 3:25, blink, third at 6:40 (Spawning Tool, Liquipedia)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
@@ -33,13 +37,13 @@ steps:
   - { supply: 31, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 31, item: STALKER, say: 第五个追猎者, label: Stalker }
   - { supply: 31, item: STALKER, say: 第六个追猎者, label: Stalker }
-  - { supply: 35, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 35, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 35, item: STALKER, say: 第七个追猎者, label: Stalker }
   - { supply: 35, item: STALKER, say: 第八个追猎者, label: Stalker }
   - { supply: 47, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 53, item: BLINKTECH, say: 闪烁, label: Blink }
   - { supply: 53, item: GATEWAY, say: 第四个传送门, label: Gateway }
-  - { supply: 65, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 65, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 65, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
   - { supply: 69, item: CHARGE, say: 冲锋, label: Charge }
 # Stalkers for the pressure.
@@ -57,24 +61,28 @@ plan:
   - posture: defend
     label: Hold the ramp
     say: 先守斜坡
+    say_en: "Hold the ramp"
     squads:
       - { name: main, units: rest, group: 1, target: our_ramp }
   - posture: attack
     when: { STALKER: 6 }
     label: Stalker pressure
     say: 六个追猎者了，去压制
+    say_en: "Six Stalkers: go pressure"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
   - posture: defend
     when: { NEXUS: 2 }
     label: Hold the natural
     say: 分矿好了，回来守分矿
+    say_en: "The natural is up: come back and hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { BLINKTECH: done }
     label: Blink into their main
     say: 闪烁好了，去对面主矿骚扰
+    say_en: "Blink is done: harass their main"
     squads:
       - { name: blink, units: { STALKER: 4 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }

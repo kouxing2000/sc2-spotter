@@ -12,16 +12,20 @@
 # Afterwards (not listed): gates 7-8 at ~5:30, four high templar into two archons at ~5:55, a
 # robotics facility at 6:00 (observer, immortal, later disruptors), the fourth nexus ~7:00, +2.
 # `copilot play --build chargearchon`. Format: see stargate.yaml.
-name: "神族打虫族：星门开局转攻击一级冲锋狂热者和执政官（Joaco）"
+name:
+  zh: "神族打虫族：星门开局转攻击一级冲锋狂热者和执政官（Joaco）"
+  en: "PvZ: stargate into +1 chargelots and archons (Joaco)"
 key: chargearchon
 race: protoss
 vs: [zerg]
-description: "PvZ stargate (void ray, oracle), third at 4:00, +1 charge, 6 gates, templar archives (Joaco, Spawning Tool)"
+description:
+  zh: "神族打虫族：星门开局（虚空辉光舰、先知），4:00 开三矿，攻击一级和冲锋，六门，圣堂文献馆（Joaco，Spawning Tool）"
+  en: "PvZ stargate (void ray, oracle), third at 4:00, +1 charge, 6 gates, templar archives (Joaco, Spawning Tool)"
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
   - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
-  - { supply: 20, item: NEXUS, say: 开分矿, label: Nexus }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
@@ -33,7 +37,7 @@ steps:
   - { supply: 39, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
   - { supply: 45, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 47, item: ORACLE, say: 先知, label: Oracle }
-  - { supply: 53, item: NEXUS, say: 开三矿, label: 3rd Nexus }
+  - { supply: 53, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 55, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
   - { supply: 57, item: FORGE, say: 锻炉, label: Forge }
@@ -68,20 +72,23 @@ plan:
   - posture: defend
     label: Hold the natural
     say: 先守分矿
+    say_en: "Hold the natural"
     squads:
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: harass
     when: { ORACLE: 1 }
     label: Oracle on the drones
     say: 先知好了，去杀工蜂
+    say_en: "The Oracle is out: kill drones"
     squads:
       - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: voidray, units: { VOIDRAY: 1 }, group: 2, target: our_natural, say: 2队虚空辉光舰守家，赶走领主 }
+      - { name: voidray, units: { VOIDRAY: 1 }, group: 2, target: our_natural, say: 2队虚空辉光舰守家，赶走领主, say_en: "group 2, the Void Ray stays home and chases Overlords away" }
       - { name: main, units: rest, group: 1, target: our_natural }
   - posture: defend
     when: { time: "4:00" }
     label: Hold the third
     say: 开三矿了，守住三矿
+    say_en: "The third is up: hold it"
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
       - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
@@ -89,6 +96,7 @@ plan:
     when: { CHARGE: done, ARCHON: 2 }
     label: Chargelot archon push
     say: 冲锋和两个白球好了，进攻
+    say_en: "Charge and two Archons are ready: attack"
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
