@@ -15,6 +15,7 @@ Rule 7: every behavior a race's game builds has its config entry, an ASCII overl
 from __future__ import annotations
 
 import ast
+import functools
 import io
 import re
 import tokenize
@@ -56,6 +57,13 @@ def code_lines(path: Path) -> list[tuple[int, str]]:
     Counting quotes at line starts, as before, missed a docstring closed at the end of a line
     of text and then skipped the code after it: 5897 of copilot/'s lines went unchecked
     (2026-11-25; a new docstring in bot.py flipped the count and showed it)."""
+    return list(_code_lines(path))
+
+
+@functools.cache
+def _code_lines(path: Path) -> tuple[tuple[int, str], ...]:
+    """Each file is parsed once a session: four rules read all of copilot/ (2026-11-27: about
+    4 s of pytest's time)."""
     text = path.read_text(encoding="utf-8")
     strings: set[int] = set()
     for node in ast.walk(ast.parse(text)):
@@ -77,7 +85,7 @@ def code_lines(path: Path) -> list[tuple[int, str]]:
         code = line[: comment_at[number]] if number in comment_at else line
         if code.strip():
             out.append((number, code))
-    return out
+    return tuple(out)
 
 
 def test_code_lines_sees_code_after_a_docstring_closed_at_a_line_end(tmp_path: Path) -> None:

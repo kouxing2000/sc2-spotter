@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -43,9 +43,29 @@ HALL: Point = (50.0, 50.0)  # where the Zerg tests' main hatchery stands
 LING_SPEED = 2.95 * 1.4  # a zergling's (and a stalker's) speed at "faster", per game second
 
 
+_SHIPPED: dict[Hashable, Config] = {}  # config()'s, read and checked once a session
+
+
+def _key(value: Any) -> Hashable:
+    """`changes` as a key: equal only for the same plain data (1, 1.0, True and "1" differ)."""
+    if isinstance(value, dict):
+        return ("dict", tuple(sorted((repr(k), _key(v)) for k, v in value.items())))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(_key(v) for v in value))
+    return repr(value)
+
+
 def config(changes: dict[str, Any] | None = None) -> Config:
-    cfg = load_config()
-    return with_overrides(cfg, changes) if changes else cfg
+    """The shipped config (default.yaml and the race files) with `changes`. Each set of changes
+    is read and checked once a session (a load was most of pytest's time: 800 of them, about
+    37 s, 2026-11-27); every call gets its own deep copy, so a test that changes a list or a
+    dict in its config does not change the next test's."""
+    key = _key(changes or {})
+    cfg = _SHIPPED.get(key)
+    if cfg is None:
+        cfg = with_overrides(config(), changes) if changes else load_config()
+        _SHIPPED[key] = cfg
+    return cfg.model_copy(deep=True)
 
 
 def unit(

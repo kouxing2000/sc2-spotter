@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import faulthandler
+import itertools
 import os
 import sys
 from collections.abc import Iterator
@@ -40,6 +41,7 @@ STUCK_ENV = "SC2_COPILOT_STUCK_S"  # tests/test_processes.py checks the guard wi
 # one test longer than this is stuck: its traceback, and the run ends
 STUCK_S = float(os.environ.get(STUCK_ENV) or 60.0)
 _terminal: list[int] = []  # the terminal's stderr, kept before pytest captures it
+_lock_numbers = itertools.count(1)  # each test's own game lock file
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -62,11 +64,18 @@ def stuck_test_ends_the_run() -> Iterator[None]:
     faulthandler.cancel_dump_traceback_later()
 
 
+@pytest.fixture(scope="session")
+def game_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("game-lock")
+
+
 @pytest.fixture(autouse=True)
-def private_game_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def private_game_lock(game_lock_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A lock file of this test's own (slot n beside it: <name>.n), in one folder for the session:
+    a tmp_path for every test was about 2 ms each, 2000 times (2026-11-27)."""
     import copilot.game_lock as game_lock
 
-    path = tmp_path / "sc2-copilot-game.lock"
+    path = game_lock_dir / f"{next(_lock_numbers)}.sc2-copilot-game.lock"
     monkeypatch.setattr(game_lock, "LOCK_PATH", path)
     return path
 
