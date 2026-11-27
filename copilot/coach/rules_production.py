@@ -99,8 +99,7 @@ def production(coach: Coach, snap: Snapshot) -> list[UnitView]:
 
 
 def busy(coach: Coach, u: UnitView, now: float) -> bool:
-    if u.type_name == "WARPGATE":
-        return not coach._warp_ready(u.tag, now)
+    """Making something (ProtossCoach: a warp gate on its cooldown)."""
     return bool(u.orders)
 
 
@@ -127,7 +126,8 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
         return None
     if snap.supply_left < 2 or snap.supply_used >= 200:
         return None
-    kinds = {k for k in coach.settings.suggest if k != "LARVA"} | {"GATEWAY"}
+    kinds = {k for k in coach.settings.suggest if k != "LARVA"}
+    kinds |= {coach.canonical(k) for k in kinds}  # a warp gate's: a gateway
     if any(u.type_name in kinds and u.build_progress < 1.0 for u in snap.own.values()):
         return None
     status = coach.status
@@ -136,7 +136,7 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
         return None  # the build's own line
     count: dict[str, int] = {}
     for u in coach._production(snap):
-        name = "GATEWAY" if u.type_name == "WARPGATE" else u.type_name
+        name = coach.canonical(u.type_name)
         count[name] = count.get(name, 0) + 1
     building = max(sorted(count), key=lambda k: count[k])
     coach._more = building

@@ -127,19 +127,29 @@ class ProtossSupply(AutoSupply):
         ]
         if not found:
             return []
-        # any pylon of ours, finished or not: a building in a standing pylon's field is powered,
-        # whatever the last reading said (the power shows a step after a pylon finishes:
-        # protoss_repower, the first game, asked for a third pylon then)
-        coming = [u.position for u in snap.own.values() if u.type_name in self.depots]
-        coming += self.reserved()
-        coming += [
+        pylons = [u.position for u in snap.own.values() if u.type_name in self.depots]
+        ordered = [
             o.target_point
             for u in snap.own.values()
             for o in u.orders
             if o.ability_id == self.build_ability and o.target_point is not None
         ]
+        return self._uncovered(found, pylons, ordered)
+
+    def _uncovered(
+        self, dark: list[Point], pylons: list[Point], ordered: list[Point]
+    ) -> list[Point]:
+        """The dark buildings no pylon covers or will: any pylon of ours, finished or not (a
+        building in a standing pylon's field is powered, whatever the last reading said: the
+        power shows a step after a pylon finishes; protoss_repower, the first game, asked for a
+        third pylon then), the reserved spots, the pylons a worker is ordered to place."""
+        coming = [*pylons, *self.reserved(), *ordered]
         reach = self._radius - self.repower.margin
-        return [b for b in found if not any(distance(b, p) <= reach for p in coming)]
+        return [b for b in dark if not any(distance(b, p) <= reach for p in coming)]
+
+    def _read_unpowered(self, bot: CopilotBot) -> None:
+        names = {s.type_id.name for s in bot.structures}
+        self.unpowered_now = unpowered(bot, names)
 
     def enemy_near(self, snap: Snapshot) -> bool:
         enemies = enemy_army(snap)
@@ -163,8 +173,7 @@ class ProtossSupply(AutoSupply):
         bot_query in a step: a pylon that just died drops supply in the same step, and the
         supply pylon's spot must already know which buildings went dark; protoss_repower: it
         went to the usual spot and a second pylon was needed). after_s is not waited here."""
-        names = {s.type_id.name for s in bot.structures}
-        self.unpowered_now = unpowered(bot, names)
+        self._read_unpowered(bot)
         dark = [
             (s.position.x, s.position.y)
             for s in bot.structures
@@ -172,25 +181,22 @@ class ProtossSupply(AutoSupply):
         ]
         if not dark:
             return []
-        coming = [
+        pylons = [
             (u.position.x, u.position.y) for u in bot.structures if u.type_id.name in self.depots
         ]
-        coming += self.reserved()
-        for worker in bot.workers:
-            for order in worker._proto.orders:
-                if order.ability_id == self.build_ability and order.HasField(
-                    "target_world_space_pos"
-                ):
-                    coming.append((order.target_world_space_pos.x, order.target_world_space_pos.y))
-        reach = self._radius - self.repower.margin
-        return [b for b in dark if not any(distance(b, p) <= reach for p in coming)]
+        ordered = [
+            (order.target_world_space_pos.x, order.target_world_space_pos.y)
+            for worker in bot.workers
+            for order in worker._proto.orders
+            if order.ability_id == self.build_ability and order.HasField("target_world_space_pos")
+        ]
+        return self._uncovered(dark, pylons, ordered)
 
     async def bot_query(self, bot: CopilotBot) -> None:
         """Read-only, no request: own buildings without power; the API's power radius."""
         if not self.repower.enabled:
             return
-        names = {s.type_id.name for s in bot.structures}
-        self.unpowered_now = unpowered(bot, names)
+        self._read_unpowered(bot)
         self._radius = power_radius(bot, self.placement_cfg, self.depots)
 
     async def find_spot(self, bot: CopilotBot, near: Point) -> Point | None:

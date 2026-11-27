@@ -706,3 +706,61 @@ def test_the_coach_does_not_call_an_unpowered_gateway_idle() -> None:
     coach.step(coach_snap(base, 5.0), "auto", "auto")
     (line,) = lines(coach, coach_snap(base, 8.5))
     assert line.text == idle_line("GATEWAY", "ZEALOT")
+
+
+# ------------------------------------------------------------ one warp-gate count (2026-11-27)
+
+
+def test_a_warp_gate_is_busy_while_it_cools_down() -> None:
+    """production_more's "every production building busy": a warp gate is busy while the
+    WarpTracker counts it cooling, one with no power is not (it makes nothing either way)."""
+    coach = make_coach()
+    gates = [building(300, "WARPGATE"), building(301, "WARPGATE"), building(302, "WARPGATE")]
+    coach.warps.observe(10, [300, 301], [(900, "ZEALOT")])  # 302 has no power
+    busy = {u.tag for u in gates if coach._busy(u, 1.0)}
+    assert busy == {301}  # one warp-in cooling: the lowest-tag gate is the ready one
+    coach.warps.observe(10 + coach.warps.cooldown_loops["ZEALOT"], [300, 301], [])
+    assert not any(coach._busy(u, 30.0) for u in gates)
+    assert coach._busy(building(400, "GATEWAY", TRAIN_ZEALOT), 1.0)  # a gateway: its order
+
+
+def test_the_power_check_uses_the_one_no_power_set() -> None:
+    """A building that needs no power is makeable without a pylon: unpowered()'s set, with the
+    overcharged pylon the shared coach's own set was missing."""
+    from copilot.coach.build_tracker import BuildStep
+    from copilot.coach.requirements import Needs
+    from copilot.races.protoss_warpgates import NO_POWER_NEEDED
+
+    coach = make_coach()
+    probe = Needs(by=("PROBE",))
+    kinds = {"NEXUS", "PROBE"}
+    for item in sorted(NO_POWER_NEEDED):
+        step = BuildStep(index=0, item=item, kind="unit", say=item, label=item, supply=12)
+        assert coach._race_can_make(step, probe, kinds, coach_snap([], 1.0)), item
+    forge = BuildStep(index=0, item="FORGE", kind="unit", say="FORGE", label="Forge", supply=12)
+    assert not coach._race_can_make(forge, probe, kinds, coach_snap([], 1.0))
+    assert coach._race_can_make(forge, probe, kinds | {"PYLON"}, coach_snap([], 1.0))
+
+
+def test_the_warp_cooldowns_are_one_table() -> None:
+    """protoss.yaml's warpgate_cooldowns is the code default (DEFAULT_COOLDOWNS) and what the
+    coach and auto_chrono count with; the coach config has no table of its own."""
+    from copilot.config import BuildAffordConfig
+
+    assert dict(SETTINGS.warpgate_cooldowns) == DEFAULT_COOLDOWNS
+    assert make_coach().warps.cooldown_loops == WarpTracker(DEFAULT_COOLDOWNS).cooldown_loops
+    assert "warp_cooldown_s" not in BuildAffordConfig.model_fields
+
+
+def test_canonical_counts_a_form_as_its_type() -> None:
+    from copilot.races import canonical
+    from copilot.races.terran import PROFILE as TERRAN
+    from copilot.races.zerg import PROFILE as ZERG
+
+    assert PROTOSS.canonical("WARPGATE") == "GATEWAY"
+    assert PROTOSS.canonical("STALKER") == "STALKER"
+    assert (
+        ZERG.canonical("HIVE") == "HATCHERY"
+        and TERRAN.canonical("ORBITALCOMMAND") == "COMMANDCENTER"
+    )
+    assert canonical("WARPGATE") == "GATEWAY" and canonical("BARRACKS") == "BARRACKS"

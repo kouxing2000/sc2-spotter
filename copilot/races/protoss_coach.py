@@ -5,10 +5,13 @@ its cooldown. The shared `_is_idle` (no orders) would call every warp gate idle 
 idle_production would nag about it. Here warp gates are idle as many as are off cooldown,
 counted by a WarpTracker from the warp-ins the game shows (copilot/races/protoss_warpgates.py,
 read through the race hook `bot_query`): the game cannot say which gate is the ready one, so
-the lowest-tag powered gates are. A production building without power (its pylon died) is
-never idle: it cannot make anything (P9). Then idle_production names the warp gate and the
-unit to make, with the unit's hotkey, like a Terran barracks (reminders.idle_production with
-unit_names.WARPGATE, protoss.zh.yaml).
+the lowest-tag powered gates are. The same count says which are busy (production_more: every
+production building busy) and whether a step only warp gates make can start now (build_afford,
+`_race_can_make`, with power for a building: the code audit's second batch, 2026-11-27; the
+shared coach counted warp-in commands by its own table before). A production building without
+power (its pylon died) is never idle: it cannot make anything (P9). Then idle_production names
+the warp gate and the unit to make, with the unit's hotkey, like a Terran barracks
+(reminders.idle_production with unit_names.WARPGATE, protoss.zh.yaml).
 
 The rest is shared and reads the race's names: worker_idle (probes from nexuses), supply_soon /
 supply_blocked (pylons; the Pylon wording is in config/races/protoss.zh.yaml), the build
@@ -30,8 +33,17 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
+from copilot.coach.build_tracker import BuildStep
+from copilot.coach.requirements import Needs
 from copilot.coach.rules import Coach, Reminder
-from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS, WARPGATE, WarpTracker, unpowered
+from copilot.races.protoss_warpgates import (
+    DEFAULT_COOLDOWNS,
+    NO_POWER_NEEDED,
+    POWER_FIELDS,
+    WARPGATE,
+    WarpTracker,
+    unpowered,
+)
 from copilot.snapshot import Snapshot, UnitView
 
 if TYPE_CHECKING:
@@ -99,6 +111,23 @@ class ProtossCoach(Coach):
         if u.type_name == WARPGATE:
             return u.build_progress >= 1.0 and self.warps.is_ready(u.tag)
         return Coach._is_idle(u)
+
+    def _busy(self, u: UnitView, now: float) -> bool:
+        """A warp gate is busy while on its cooldown: a powered one not among the ready."""
+        if u.type_name == WARPGATE:
+            return u.tag in self.warps.gates and not self.warps.is_ready(u.tag)
+        return super()._busy(u, now)
+
+    def _race_can_make(self, step: BuildStep, n: Needs, kinds: set[str], snap: Snapshot) -> bool:
+        """A building a probe makes needs a finished pylon (power) but those that need none; a
+        unit only warp gates make (every gateway became one) needs a powered warp gate off its
+        cooldown (the WarpTracker, a step behind) and a power field to warp into (a pylon, a
+        phasing warp prism)."""
+        if "PROBE" in n.by and step.item not in NO_POWER_NEEDED and "PYLON" not in kinds:
+            return False
+        if WARPGATE in n.makers and "GATEWAY" not in kinds and WARPGATE in kinds:
+            return self.warps.ready_count() > 0 and bool(kinds & POWER_FIELDS)
+        return True
 
     async def bot_query(self, bot: BotAI) -> None:
         """Count warp-ins, only when idle_production watches warp gates, and note the

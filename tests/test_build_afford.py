@@ -12,8 +12,9 @@ from pathlib import Path
 from test_coach_steps import building, coach_for, snap, write_build
 
 from copilot.coach.facts import GameFacts
-from copilot.coach.rules import WARP_IN, Reminder
-from copilot.snapshot import ObservedCommand, Snapshot, UnitView
+from copilot.coach.rules import Reminder
+from copilot.races.protoss_coach import ProtossCoach
+from copilot.snapshot import Snapshot, UnitView
 
 BAY = "  - { supply: 12, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }\n"
 FACTS = GameFacts(costs={"ENGINEERINGBAY": (125, 0)}, supply={"ENGINEERINGBAY": 0.0})
@@ -168,8 +169,17 @@ FORGE = "  - { supply: 12, item: FORGE, say: 锻炉, label: Forge }\n"
 FORGE_FACTS = GameFacts(costs={"FORGE": (150, 0)}, supply={"FORGE": 0.0})
 
 
+def toss(tmp_path: Path, step: str, facts: GameFacts) -> ProtossCoach:
+    """The Protoss coach, as the game builds it: power and warp gates are its _race_can_make."""
+    coach = coach_for(
+        "protoss", write_build(tmp_path, "protoss", step), facts=facts, cls=ProtossCoach
+    )
+    assert isinstance(coach, ProtossCoach)
+    return coach
+
+
 def test_protoss_a_building_needs_a_finished_pylon(tmp_path: Path) -> None:
-    coach = coach_for("protoss", write_build(tmp_path, "protoss", FORGE), facts=FORGE_FACTS)
+    coach = toss(tmp_path, FORGE, FORGE_FACTS)
     said(coach, money(snap(TOSS, 1.0), 50))
     assert afford_lines(coach, TOSS, 2.0, 300) == []  # no power anywhere
     building_pylon = [*TOSS, building(2, "PYLON", progress=0.5)]
@@ -181,7 +191,7 @@ def test_protoss_a_building_needs_a_finished_pylon(tmp_path: Path) -> None:
 def test_protoss_a_nexus_needs_no_power(tmp_path: Path) -> None:
     nexus = "  - { supply: 12, item: NEXUS, say: 开分矿, label: Nexus }\n"
     facts = GameFacts(costs={"NEXUS": (400, 0)}, supply={"NEXUS": 0.0})
-    coach = coach_for("protoss", write_build(tmp_path, "protoss", nexus), facts=facts)
+    coach = toss(tmp_path, nexus, facts)
     said(coach, money(snap(TOSS, 1.0), 50))
     assert afford_lines(coach, TOSS, 2.0, 500) == ["build_afford"]
 
@@ -197,30 +207,39 @@ WARPED = [
 ROOM = {"supply_used": 12, "supply_cap": 23, "vespene": 100}
 
 
-def warp_in(tag: int, unit: str, t: float) -> ObservedCommand:
-    ability = next(a for a, u in WARP_IN.items() if u == unit)
-    return ObservedCommand(game_loop=round(t * 22.4), ability_id=ability, unit_tags=(tag,))
+def gates_at(coach: ProtossCoach, t: float, gates: list[int], warping: tuple = ()) -> None:  # type: ignore[type-arg]
+    """What ProtossCoach.bot_query reads each step: the powered warp gates, the units warping
+    in (a warp-in shows as its unit, warping)."""
+    coach.warps.observe(round(t * 22.4), gates, warping)
 
 
 def test_protoss_a_warp_gate_must_be_off_its_cooldown(tmp_path: Path) -> None:
-    coach = coach_for("protoss", write_build(tmp_path, "protoss", STALKER), facts=STALKER_FACTS)
+    """The cooldown is the WarpTracker's, from protoss.yaml's warpgate_cooldowns (the one
+    table; the shared coach counted warp-in commands by its own before, 2026-11-27)."""
+    coach = toss(tmp_path, STALKER, STALKER_FACTS)
+    gates_at(coach, 1.0, [4])
     said(coach, replace(money(snap(WARPED, 1.0), 50), **ROOM))
-    used = replace(money(snap(WARPED, 2.0), 50), commands=(warp_in(4, "ZEALOT", 2.0),), **ROOM)
-    coach.step(used, "auto", "auto")  # the human warped a zealot in at 2.0
-    cooldown = coach.cfg.build_afford.warp_cooldown_s["ZEALOT"]
-    assert afford_lines(coach, WARPED, 2.5, 300, **ROOM) == []
-    assert afford_lines(coach, WARPED, 2.0 + cooldown - 0.5, 300, **ROOM) == []
-    assert afford_lines(coach, WARPED, 2.0 + cooldown + 0.5, 300, **ROOM) == ["build_afford"]
+    gates_at(coach, 2.0, [4], ((50, "ZEALOT"),))  # the human warped a zealot in at 2.0
+    cooldown = coach.settings.warpgate_cooldowns["ZEALOT"]  # type: ignore[attr-defined]
+    for t, said_then in (
+        (2.5, []),
+        (2.0 + cooldown - 0.5, []),
+        (2.0 + cooldown + 0.5, ["build_afford"]),
+    ):
+        gates_at(coach, t, [4])
+        assert afford_lines(coach, WARPED, t, 300, **ROOM) == said_then, t
 
 
-def test_protoss_a_warp_in_needs_a_power_field_but_a_gateway_does_not(tmp_path: Path) -> None:
-    coach = coach_for("protoss", write_build(tmp_path, "protoss", STALKER), facts=STALKER_FACTS)
+def test_protoss_a_warp_in_needs_a_powered_warp_gate_but_a_gateway_does_not(tmp_path: Path) -> None:
+    coach = toss(tmp_path, STALKER, STALKER_FACTS)
     unpowered = [u for u in WARPED if u.type_name != "PYLON"]
     said(coach, replace(money(snap(unpowered, 1.0), 50), **ROOM))
+    gates_at(coach, 2.0, [])  # its pylon died: the game says the gate has no power
     assert afford_lines(coach, unpowered, 2.0, 300, **ROOM) == []  # nowhere to warp in
     prism = [*unpowered, worker(5, "WARPPRISMPHASING")]
+    gates_at(coach, 2.5, [4])  # a phasing warp prism powers it
     assert afford_lines(coach, prism, 2.5, 300, **ROOM) == ["build_afford"]
-    other = coach_for("protoss", write_build(tmp_path, "protoss", STALKER), facts=STALKER_FACTS)
+    other = toss(tmp_path, STALKER, STALKER_FACTS)
     gateway = [*TOSS, building(3, "CYBERNETICSCORE"), building(6, "GATEWAY")]
     said(other, replace(money(snap(gateway, 1.0), 50), **ROOM))
     assert afford_lines(other, gateway, 2.0, 300, **ROOM) == ["build_afford"]  # trains there

@@ -8209,3 +8209,129 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - `copilot integrate` 给 pytest 180 秒，所以旁边有游戏的时候，它的 pytest 这一步会被判 TIMEOUT。
   - 要 Steven 或主会话定：把测试弄小、拆开，或者跑 integrate 时机器上不跑别的游戏。我没有改这个上限。
 - 种族文件里的行为类（terran_mule.py、protoss_*.py、zerg_settings.py 里共 13 个）在 Python 里还写着 priority、color、label 的默认值，和 yaml 一样，测试在比。没删，因为那是各种族的文件。
+## 重构第二批（前一半）：神族场景搬到 trials.py（2026-11-27，神族会话）
+
+`docs/code-audit.md` 第二批里神族的第 1 项。只调结构，不改行为（判定照旧）。
+
+**改了**
+- `protoss_shield --compare`、`protoss_feedback`、`protoss_beam`、`protoss_shade` 的 spec 改成 `scenarios/trials.py` 的 `Spec`，由 `TrialRig` 和 `run_trials` 跑：
+  - 四个共用的东西放在 `scenarios/protoss_casts.py` 的 `CastSpec`：关掉别的微操（`OFF_BEHAVIORS`）；规则 3 的“现在能放什么”（`ask_abilities`，报告里的 `abilities`）；`own_new`、`enemy_new`、`set_energy`。
+  - 别的施法的模式由 trials 的 `quiet` 关（只留被测的那个），和原来一样。
+  - 每个场景写 `value_rows`，字句和 `scenarios/value.py` 的 `CASTS` 一样：护盾“damage taken”“units lost (of 6)”，反馈“enemy energy left”“enemy life left”，光束“oracle energy left”，影子（danger 那几次）“adepts lost (of 3)”“adepts moved in (cells)”。
+- `protoss_shield` 不带 `--compare` 的那局、`protoss_repower` 不是开关对比，改成直接用 `trials.run_scenario`（`versus("protoss")`；护盾在竞技场，repower 在平常的开局）。`building_spot` 只有 repower 用，搬进 `protoss_repower.py`。
+- 删了 `scenarios/protoss_rig.py`：`run_scenario` 那套和旧名字的转接都没了，场景直接从 `scenarios/common.py` import。
+- `protoss_casts.py` 里的旧 `CastRig`、`run_spec` 还留着，只给 `scenarios/march.py`、`support_safety.py` 用：这两个是共用的微操场景，这一半归人族会话，它们搬到 trials.py 以后这两样就删。`run_spec` 不再经过 `protoss_rig`，直接调 `trials.run_scenario`，参数和原来一样。
+
+**和旧框架的差别，判定不受影响**
+- trials 在第一次试验前也等 `cleanup_s`（1 秒），run 的第一步 `act` 比旧框架晚一步（开关在前一步打开）。
+- 这一步差点改了一个判定：护盾的第一次试验是开着的，问“能放什么”时哨兵已经放过护盾（能量 25），列表里没有 GUARDIANSHIELD，规则 3 的检查判 FAIL。
+- 改法：护盾、反馈把“run 的第一步”要做的事（起始的血量、能量，问能放什么）放进 spec 的 `start()`。它在打开开关的那一步跑，和旧框架的第一次 `act` 是同一步。光束、影子的“玩家下令”还在 `act` 里，晚一步没有影响。
+- `quiet` 还会关掉 auto_group，旧框架不关；这四个场景用不到它。
+- `FeedbackSpec.start`（一个 dict）改名 `start_energy`：它会盖住 `Spec.start` 钩子（mypy 查出来的）。
+
+**前后对比**（都是 `--compare`，默认试验次数；前 = 旧框架，后 = trials）
+
+| 场景 | 判定 | 前 | 后 |
+| --- | --- | --- | --- |
+| protoss_shield | PASS → PASS | 受伤 开 143.8 / 关 201.2，损失 0 / 0.6 | 138.2 / 198.4，0 / 0.2 |
+| protoss_feedback | PASS → PASS | 敌方剩能量 6.46 / 460.56，剩血 7.22 / 78.46 | 6.72 / 460.52，11.24 / 94.12 |
+| protoss_beam | PASS → PASS | 剩能量 171.4 / 154.86，光束开着 4.1 / 9.92 秒 | 171.3 / 155.06，4.1 / 9.82 秒 |
+| protoss_shade | PASS → PASS | 损失 0 / 1.2，走进去 0.6 / 14.4 格 | 0 / 1.2，0.6 / 14.16 格 |
+| protoss_shield（不对比） | PASS → PASS | 6 项检查都过 | 6 项检查都过 |
+| protoss_repower | PASS → PASS | 6 项检查都过 | 6 项检查都过 |
+
+**检查**
+- ruff、mypy（208 个文件）通过。
+- pytest 全量 1900 过、5 个 xfail，130 秒，输出不过滤。xfail 是 `tests/test_value.py` 里人族的 5 个 m- 项，原来就有。
+- `suite lean --only protoss_shield,protoss_feedback,protoss_beam,protoss_shade,protoss_repower`：5/5 PASS。
+
+## 重构第二批（前一半）：TellFirst 归共用的教练（2026-11-27，神族会话）
+
+第二批神族的第 2 项。只调结构，不改行为。
+
+**改了**
+- `copilot/races/zerg_tell.py` 搬成 `copilot/coach/tell.py`，`TellFirst` 本身一行没改；`TELL_PRIORITY`（50）也从虫族教练搬过来。新加 `TellsFirst`：有 `tell` 的行为（runtime Protocol，和 `copilot/micro/hooks.py` 的写法一样）。
+- 共用的 `Coach` 收集、说话：
+  - `Coach.collect_tellers(behaviors)`：pipeline 建好行为、收集钩子以后调一次（`copilot/pipeline.py` 加了一行）。
+  - `Coach.step` 先评估规则（原来的身子，改名 `_evaluate`），再在每一步取各个 `tell` 要说的话（`_told`）；教练关着时不取，和原来一样。
+  - `tellers`、`tell_lines` 在基类上。
+- `ZergCoach` 删了自己的 `step`、`bot_query`、`tellers`、`_linked`、`tell_lines`。`bot_query` 原来只剩找 TellFirst，那个 `isinstance(getattr(behavior, "tell", None), TellFirst)` 也没了。
+- `zerg_queens.py` 只改了 import 和文档里的路径。
+
+**会不会改变什么**
+- 原来虫族教练在第一次 `bot_query`（第一步之后）才找到 `tell`，现在建 copilot 时就有。开局第一步不会缺女王，所以说的话一样。
+- 测试里原来自己把 `tellers` 设成 `[queens.tell]`，现在由假游戏的 pipeline 接上，和真游戏一样。
+- `scenarios/zerg_tell.py` 文档里还写着旧路径 `copilot/races/zerg_tell.py`：虫族场景这一半归虫族会话，我没改。
+
+**检查**
+- 单测：`test_race_zerg_tell.py` 的“教练找一次”改成“pipeline 给教练一次”；`test_coach_split.py` 加一个：人族、神族的教练也说行为的 tell（两次评估之间也说，优先级 50）。
+- ruff、mypy（208 个文件）通过；pytest 全量 1901 过、5 个 xfail，134 秒，输出不过滤。
+- `copilot scenario zerg_tell`：PASS（三次：你造了 1 次，副驾在你的回合后造了 2 次）。
+- `suite lean --only coach,coach_steps,zerg_queens`：和第 3、4 项一起在最后的代码上跑（主会话 2026-11-27 改了规矩：只跑相关的 lean 项），结果见第 4 项那段。
+
+## 重构第二批（前一半）：折跃门冷却合成一套（2026-11-27，神族会话）
+
+第二批神族的第 3 项。**这一项改行为**（`docs/code-audit.md` 的“行为 3”），前后都量了。
+
+**改了**
+- 共用的教练里不再有神族的东西：
+  - `build_afford` 的“谁来造”先查共用的（工人、幼虫），再调种族的钩子 `Coach._race_can_make`。基类什么都不查；`ProtossCoach` 覆盖它：建筑要有造好的水晶塔（不用供电的除外）；只有折跃门能造的兵（传送门都变成了折跃门）要有一个供着电、冷却好了的折跃门，还要有能折跃的电场（水晶塔、展开的棱镜）。
+  - `production_more` 的“出兵建筑都在忙”：折跃门忙不忙由 `ProtossCoach._busy` 判断。共用的 `busy` 只看有没有命令。
+- 只留一套数法：`ProtossCoach` 的 `WarpTracker`。它数正在折跃进来的兵，按 `config/races/protoss.yaml` 的 `warpgate_cooldowns` 算冷却；空闲提醒和 auto_chrono 原来就用它。
+- 删掉的：
+  - 共用教练自己数折跃命令的那套：`note_warps`、`warp_ready`、`_warped`、`WARP_IN`；
+  - 它自己的冷却表：`config.py` 和 `default.yaml` 里的 `coach.build_afford.warp_cooldown_s`；
+  - `rules.py` 转出去的 `POWER_FREE`、`POWER_FIELDS`、`WARP_IN`。
+- 剩下的表：
+  - `DEFAULT_COOLDOWNS` 只作 `ProtossConfig.warpgate_cooldowns` 的代码默认值，加了“默认值等于 protoss.yaml”的测试。
+  - auto_chrono 还是自己建一个 `WarpTracker`，用的是同一张表。共用一个实例要经过 `Services` 接线，那是 common logic 的文件，没动。
+- 不用供电的建筑只剩一个集合：`POWER_FREE` 并进 `protoss_warpgates.NO_POWER_NEEDED`。它有 PYLONOVERCHARGED，原来的 `POWER_FREE` 漏了，这是 bug。`POWER_FIELDS` 也搬到那里。
+- `RaceProfile.canonical(type)`：类型算作哪一种（`aliases` 里第一个列出它的；WARPGATE 算 GATEWAY，HIVE 算 HATCHERY）。手写的 `"GATEWAY" if ... == "WARPGATE"` 改用它：
+  - `production_more` 的计数，以及“正在造一个”的那组类型（原来写死加了 `GATEWAY`）；
+  - 侦查的 `production()` 和 `_summary()`。看的是对手的建筑，用 `copilot.races.canonical`（三个种族里谁的别名列出它）。`_summary` 里另一个变化：虫族的 GREATERSPIRE 现在算 SPIRE。
+
+**行为上变了什么**
+- 原来数的是折跃命令，记在命令里的每个折跃门上：选了一群门折跃一个兵，所有选中的门都算冷却中。现在数的是折跃进来的兵，一个兵占一个门的冷却。
+- 没电的折跃门既不算冷却好了，也不算在忙。原来没下过命令的门总算冷却好了。
+- `WarpTracker` 由 `bot_query` 读，晚一步。所以开局第一步没有“冷却好了的折跃门”。
+
+**前后对比**：教练说的话和游戏时间（秒；侦查、计划的话略去）
+
+| 场景 | 改之前 | 改之后 |
+| --- | --- | --- |
+| `afford --race protoss` | 0.0 下一步：锻炉；27.9 钱够了：锻炉；42.9 落后了：锻炉；补农民 3.2 / 13.4 / 23.6 / 43.9 | 完全一样 |
+| `hints --race protoss` | 22.0 传送门都在忙…再造一个传送门；29.5 气不够…再造一个气矿；42.3 传送门都在忙…；其余 0.0–33.8 的五句 | 完全一样 |
+| `hints`（人族） | 22.0 兵营都在忙…；29.5 气不够…；40.2 兵营空闲 | 一样，另多一句 42.9 钱够了：升级（见下） |
+| `protoss_build`（各两局） | A、B 两局 | 后 B = 前 A，35 句一字不差、时间一样；后 A 在前 B 的范围里（见下） |
+
+- 人族 `hints` 的 42.9“钱够了：升级”：2026-11-26 23:57 那局还是旧代码，也有这一句。升级要的 100 气正好在结尾到，最后的状态一局 80 气、一局 92 气，是每局不一样，不是这一项。
+- `protoss_build`：
+  - 改之前的两局本来就不一样。前 A 有 147.3 钱够了：使徒、160.7 钱够了：星门；前 B 有 206.8 钱够了：先知、240.0 钱够了：地面攻击一级。
+  - 后 A 和前 B 同一路：先知 206.2（前 B 206.8），暮光议会 210.0（211.1）。多了 147.3“下一步：折跃门科技”和 260.9 一句折跃门空闲，少了两句“钱够了”。
+  - 这几句都不在这一项改的路上。
+- 这四个场景都没走到改了的那两条路：只有折跃门能造的一步的“钱够了”，和折跃门都在冷却时的“再造一个传送门”。这两条路由单测查：
+  - `test_build_afford` 的两个神族折跃测试改用 `ProtossCoach` 和它的 `WarpTracker`；
+  - `test_coach_hints` 的“冷却中的折跃门算忙”也改了；
+  - `test_race_protoss` 新加：折跃门忙不忙、不用供电的集合、一张冷却表、`canonical`。
+  - 要在游戏里量，得有一个场景：门全变成折跃门以后，下一步是追猎者。现在没有，可以以后加。
+
+**检查**：见第 4 项那段（第 3、4 项一起测的）。
+
+## 重构第二批（前一半）：ProtossSupply 的两份 targets 合成一份（2026-11-27，神族会话）
+
+第二批神族的第 4 项。只调结构，不改行为。
+
+**改了**
+- `copilot/races/protoss_supply.py`：
+  - `targets`（读快照）和 `targets_now`（为了找位置，直接读 bot）各写了一遍“哪些没电的建筑还没有水晶塔管”。要算的是：我们的水晶塔（造没造好都算）、预留的位置、工人正要去放的水晶塔，再按供电半径过滤。
+  - 现在这段是 `_uncovered(dark, pylons, ordered)`，两边只各自收集自己的位置。
+  - 读“哪些建筑没电”的那两行，`targets_now` 和 `bot_query` 共用 `_read_unpowered`。
+
+**检查**（第 2、3、4 项在最后的代码上一起跑；主会话 2026-11-27 改了规矩：只跑和改动相关的 lean 项，加 pytest 全量）
+- ruff、mypy（208 个文件）通过。
+- pytest 全量 1905 过、5 个 xfail，126 秒，输出不过滤。xfail 是 `tests/test_value.py` 里人族的 5 个 m- 项，原来就有。
+- `suite lean --only` 11/11 PASS：
+  - 第 2 项：coach、coach_steps、zerg_queens；
+  - 第 3 项：afford、afford-protoss、hints、scout、protoss_build、protoss_macro；
+  - 第 4 项：protoss_repower、protoss_pylons。
+- 第 3 项另跑：`scenario hints --race protoss`、第二局 `scenario protoss_build`，都 PASS。

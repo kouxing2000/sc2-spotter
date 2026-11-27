@@ -17,14 +17,15 @@ safe trial moved; with it on the adepts stay and lose clearly fewer than with it
 from __future__ import annotations
 
 from math import dist
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.protoss_casts import CastRig, Trial, alternating, offset, run_spec
-from scenarios.protoss_rig import spawn
+from scenarios.common import spawn
+from scenarios.protoss_casts import CastSpec, offset
+from scenarios.trials import Trial, TrialRig, alternating, run_trials
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -41,18 +42,18 @@ HOLD_AGAIN_S = 1.0  # the roaches' hold position, sent again this often
 SHIFT = AbilityId.ADEPTPHASESHIFT_ADEPTPHASESHIFT
 
 
-class ShadeSpec:
+class ShadeSpec(CastSpec):
     name = "protoss_shade"
     behavior = "auto_shade"
     duration_s = DURATION_S
 
     def __init__(self, plan: list[tuple[bool, str]]) -> None:
-        self.plan = plan
+        super().__init__(plan)
         self.shaded: set[int] = set()
         self.held_at = -10.0
         self.shades: dict[int, list[float]] = {}  # shade tag -> [first seen, last seen]
 
-    async def setup(self, rig: CastRig, bot: CopilotBot, trial: Trial) -> None:
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         assert rig.center is not None
         await spawn(bot, UnitTypeId.ADEPT, rig.center, ADEPTS)
         if trial.kind == "danger":
@@ -62,17 +63,17 @@ class ShadeSpec:
             await spawn(bot, UnitTypeId.OBSERVER, self.spot(bot, rig, ROACH_AT), 1)
 
     @staticmethod
-    def spot(bot: CopilotBot, rig: CastRig, east: float) -> Point2:
+    def spot(bot: CopilotBot, rig: TrialRig, east: float) -> Point2:
         from scenarios.common import find_pathable
 
         assert rig.center is not None
         return find_pathable(bot, offset(rig.center, east))
 
-    async def act(self, rig: CastRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
         assert rig.center is not None and rig.human is not None
         if not trial.own:
-            adepts = rig.own_new(bot, UnitTypeId.ADEPT)
-            roaches = rig.enemy_new(bot, UnitTypeId.ROACH)
+            adepts = self.own_new(rig, bot, UnitTypeId.ADEPT)
+            roaches = self.enemy_new(rig, bot, UnitTypeId.ROACH)
             want = ROACHES if trial.kind == "danger" else 0
             if len(adepts) == ADEPTS and len(roaches) == want:
                 trial.own = [u.tag for u in adepts]
@@ -92,13 +93,13 @@ class ShadeSpec:
         for s in bot.units(UnitTypeId.ADEPTPHASESHIFT):
             seen = self.shades.setdefault(s.tag, [bot.time, bot.time])
             seen[1] = bot.time
-            if "ADEPTPHASESHIFT" not in rig.abilities:
-                await rig.ask_abilities(bot, [s])
-        if self.shades and "ADEPT" not in rig.abilities:
+            if "ADEPTPHASESHIFT" not in self.abilities:
+                await self.ask_abilities(bot, [s])
+        if self.shades and "ADEPT" not in self.abilities:
             adepts = [u for u in bot.units(UnitTypeId.ADEPT) if u.tag in set(trial.own)]
-            await rig.ask_abilities(bot, adepts[:1])
+            await self.ask_abilities(bot, adepts[:1])
 
-    def measure(self, rig: CastRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
         assert rig.center is not None
         alive = [u for u in bot.units(UnitTypeId.ADEPT) if u.tag in set(trial.own)]
         moved = [dist((u.position.x, u.position.y), rig.center) for u in alive]
@@ -113,9 +114,9 @@ class ShadeSpec:
             "shade_life_s": round(max(lives), 2) if lives else 0.0,
         }
 
-    def verdict(self, rig: CastRig) -> list[str]:
+    def verdict(self, rig: TrialRig) -> list[str]:
         problems = []
-        if "CANCEL_ADEPTPHASESHIFT" not in rig.abilities.get("ADEPT", []):
+        if "CANCEL_ADEPTPHASESHIFT" not in self.abilities.get("ADEPT", []):
             problems.append("an adept with its shade out could not cast CANCEL_ADEPTPHASESHIFT")
         for t in rig.trials:
             if t.kind == "safe" and t.measures and t.measures["moved"] < MOVED:
@@ -128,7 +129,13 @@ class ShadeSpec:
             problems.append(f"adepts lost {on} with it on vs {off} off: none saved")
         return problems
 
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        return [
+            rig.row("adepts lost (of 3)", "adepts_lost", "lower", "danger"),
+            rig.row("adepts moved in (cells)", "moved", "lower", "danger"),
+        ]
+
 
 def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
     plan = [(True, "safe"), *alternating(trials, compare, "danger")]
-    return run_spec(cfg, ShadeSpec(plan), 2.0)
+    return run_trials(cfg, ShadeSpec(plan))

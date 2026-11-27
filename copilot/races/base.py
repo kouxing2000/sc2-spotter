@@ -92,6 +92,14 @@ class RaceProfile:
         """The type and its aliases (SUPPLYDEPOT: SUPPLYDEPOT, SUPPLYDEPOTLOWERED)."""
         return frozenset({type_name, *self.aliases.get(type_name, ())})
 
+    def canonical(self, type_name: str) -> str:
+        """The type it counts as (`aliases`: a WARPGATE is a GATEWAY, a HIVE a HATCHERY): the
+        first type whose aliases name it; itself when none does."""
+        for base, names in self.aliases.items():
+            if type_name in names:
+                return base
+        return type_name
+
     # ------------------------------------------------------------ checks (rule 3)
 
     def problems(self) -> list[str]:

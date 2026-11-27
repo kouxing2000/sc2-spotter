@@ -51,7 +51,7 @@ its own module (RaceProfile.coach).
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -61,12 +61,10 @@ from copilot.coach.economy import GasSoon
 from copilot.coach.facts import GameFacts, train_table
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.plan import GamePlan, need_met, plan_items
-from copilot.coach.requirements import all_names
-from copilot.coach.rules_build import POWER_FIELDS as POWER_FIELDS  # moved; callers import here
-from copilot.coach.rules_build import POWER_FREE as POWER_FREE
-from copilot.coach.rules_build import WARP_IN as WARP_IN
+from copilot.coach.requirements import Needs, all_names
 from copilot.coach.said import SaidLog
 from copilot.coach.scout import Scout
+from copilot.coach.tell import TELL_PRIORITY, TellFirst, TellsFirst
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.control.switches import with_coach_rule
@@ -162,6 +160,8 @@ class Coach:
         self._announced: set[int] = set()
         # what was said, how often, when last: behind, prereq, money, afford, ready, low
         self.said_log = SaidLog()
+        self.tellers: list[TellFirst] = []  # the behaviors' tell-first (collect_tellers)
+        self.tell_lines = 0  # their lines said (the summary / scenarios)
         # a step made at a building (research at a twilight council, a stalker at a gateway;
         # Steven, 2026-11-24): the building it waited for after it was announced, when it
         # first could be done (build_behind counts from then), the "好了" lines said
@@ -174,7 +174,6 @@ class Coach:
         self._short: set[int] = set()
         self._paid_at: dict[int, float] = {}
         self.money_free: tuple[int, int] | None = None
-        self._warped: dict[int, tuple[float, str]] = {}  # warp gate -> (when, the unit warped)
         # deviation 187: since when every production building is busy with money banked, the
         # kind to add (this evaluation), when a "build more" line was said (bank_minerals is
         # quiet after it), gas waiting over the last gas_more.window_s
@@ -332,13 +331,36 @@ class Coach:
 
     # ------------------------------------------------------------ the step
 
+    def collect_tellers(self, behaviors: Mapping[str, object]) -> None:
+        """The behaviors' tell-first, whose lines this coach says (copilot/coach/tell.py): the
+        pipeline's, once, when the copilot is built."""
+        self.tellers = [b.tell for b in behaviors.values() if isinstance(b, TellsFirst)]
+
     def step(
         self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
     ) -> list[Reminder]:
-        """Every `interval_s` of game time: the reminders that fire now, highest priority first."""
+        """Every `interval_s` of game time: the reminders that fire now; every step, the
+        tell-first lines the behaviors asked for in it (TellFirst.take: once an occasion, their
+        own cooldown). Highest priority first."""
+        out = self._evaluate(snap, auto_supply_mode, auto_worker_mode)
+        told = self._told(snap) if self.enabled else []
+        return sorted([*out, *told], key=lambda r: -r.priority) if told else out
+
+    def _told(self, snap: Snapshot) -> list[Reminder]:
+        out = []
+        for tell in self.tellers:
+            key = tell.take(snap)
+            if key is not None:
+                self.tell_lines += 1
+                out.append(Reminder(key, self.messages.reminder(key), TELL_PRIORITY))
+        return out
+
+    def _evaluate(
+        self, snap: Snapshot, auto_supply_mode: str, auto_worker_mode: str
+    ) -> list[Reminder]:
+        """The rules, every `interval_s` of game time, highest priority first."""
         if self._first is None:
             self._first = snap
-        self._note_warps(snap)  # every step: a warp-in seen once
         if self.race is None or snap.time < self._next_eval:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
@@ -567,11 +589,15 @@ class Coach:
     def can_make(self, step: BuildStep, snap: Snapshot) -> bool:
         return rules_build.can_make(self, step, snap)
 
-    def _note_warps(self, snap: Snapshot) -> None:
-        rules_build.note_warps(self, snap)
+    def _race_can_make(self, step: BuildStep, n: Needs, kinds: set[str], snap: Snapshot) -> bool:
+        """The race's own conditions on who makes a step, after the shared ones (can_make;
+        `kinds`: our finished types and their forms). None here; ProtossCoach: power, a warp
+        gate off its cooldown."""
+        return True
 
-    def _warp_ready(self, tag: int, now: float) -> bool:
-        return rules_build.warp_ready(self, tag, now)
+    def canonical(self, type_name: str) -> str:
+        """The type it counts as for our race (RaceProfile.canonical: a WARPGATE is a GATEWAY)."""
+        return self.race.canonical(type_name) if self.race is not None else type_name
 
     def _build_afford(self, snap: Snapshot) -> Line | None:
         return rules_build.build_afford(self, snap)
