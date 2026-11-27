@@ -16,7 +16,8 @@ copilot gets only the larva that hatch between your morphs. Nobody else plays.
           nearer the enemy)
 --compare: the same game with `early_overlords.enabled: false`; the result line has both
 supply-blocked times and both drone counts; it passes when early overlords block no longer
-than without them (+ COMPARE_SLACK_S).
+than without them (+ COMPARE_SLACK_S). Each game and its scenario.json's fixed fields are
+scenarios/trials.py's run_scenario (seed 1).
 """
 
 from __future__ import annotations
@@ -27,10 +28,10 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.config import LOOPS_PER_SECOND, Config
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario, versus
 from scenarios.zerg_common import natural, order_ids
 
 if TYPE_CHECKING:
@@ -70,6 +71,7 @@ class ZergLarvaScenario:
         self._next_human = 0.0
         self._blocked_start = 0
         self._drone_eggs: set[int] = set()
+        self.error: str | None = None  # the game's, once reported
 
     async def on_start(self, bot: CopilotBot) -> None:
         bot.telemetry.emit("scenario_start", scenario="zerg_larva")
@@ -122,7 +124,7 @@ class ZergLarvaScenario:
     def _finish(self, bot: CopilotBot) -> None:
         r = self.results
         blocked = bot.copilot.stats.supply_blocked_loops - self._blocked_start
-        r.supply_blocked_s = round(blocked / 22.4, 1)
+        r.supply_blocked_s = round(blocked / LOOPS_PER_SECOND, 1)
         supply = bot.copilot.behaviors["auto_supply"]
         r.overlords = int(getattr(supply, "made", 0))
         r.early = int(getattr(supply, "early", 0))
@@ -135,51 +137,46 @@ class ZergLarvaScenario:
         self.finished = True
         bot.telemetry.emit("zerg_larva_results", **asdict(r))
 
-    def report(self) -> dict[str, Any]:
+    def report(self, error: str | None) -> dict[str, Any]:
+        self.error = error
         r = self.results
-        verdict = "PASS" if (r.supply_ok and r.early_ok and r.larva_ok) else "FAIL"
+        ok = r.supply_ok and r.early_ok and r.larva_ok
+        verdict = "PASS" if ok and error is None else "FAIL"
         return {"scenario": "zerg_larva", "verdict": verdict, **asdict(r)}
 
+    @property
+    def passed(self) -> bool:
+        r = self.results
+        return self.error is None and r.supply_ok and r.early_ok and r.larva_ok
 
-def play(cfg: Config, early: bool) -> tuple[dict[str, Any], str | None]:
-    changes: dict[str, Any] = {
-        "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
-    }
+
+def play(cfg: Config, early: bool) -> ZergLarvaScenario:
+    """One game, early overlords on or off (its own run folder); the scenario, reported."""
+    changes: dict[str, Any] = versus("zerg")
     if not early:
         changes["races"] = {"zerg": {"early_overlords": {"enabled": False}}}
     scenario = ZergLarvaScenario(early)
-    outcome = run_copilot_game(
-        with_overrides(cfg, changes),
-        realtime=False,
-        run_prefix="scenario-zerg_larva" + ("" if early else "-off"),
-        scenario=scenario,
-        game_time_limit=200,
-    )
-    results = scenario.report()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[zerg_larva] early overlords {'on' if early else 'off'}")
-    for key, value in results.items():
-        print(f"  {key}: {value}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    return results, outcome.error
+    prefix = "scenario-zerg_larva" + ("" if early else "-off")
+    run_scenario(cfg, "zerg_larva", scenario, 200, changes, run_prefix=prefix)
+    return scenario
 
 
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:
-    on, error = play(cfg, early=True)
-    if error:
+    on = play(cfg, early=True)
+    if on.error:
         return 1
     if not compare:
-        return 0 if on["verdict"] == "PASS" else 1
-    off, error = play(cfg, early=False)
-    if error:
+        return 0 if on.passed else 1
+    off = play(cfg, early=False)
+    if off.error:
         return 1
-    better = on["supply_blocked_s"] <= off["supply_blocked_s"] + COMPARE_SLACK_S
+    a, b = on.results, off.results
+    better = a.supply_blocked_s <= b.supply_blocked_s + COMPARE_SLACK_S
     print(
-        f"\n[zerg_larva] compare: supply blocked {on['supply_blocked_s']} s with early "
-        f"overlords, {off['supply_blocked_s']} s without; drones {on['drones']} vs "
-        f"{off['drones']}; overlords {on['overlords']} vs {off['overlords']}: "
-        + ("PASS" if better and on["verdict"] == "PASS" else "FAIL"),
+        f"\n[zerg_larva] compare: supply blocked {a.supply_blocked_s} s with early "
+        f"overlords, {b.supply_blocked_s} s without; drones {a.drones} vs "
+        f"{b.drones}; overlords {a.overlords} vs {b.overlords}: "
+        + ("PASS" if better and on.passed else "FAIL"),
         flush=True,
     )
-    return 0 if better and on["verdict"] == "PASS" else 1
+    return 0 if better and on.passed else 1

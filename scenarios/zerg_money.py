@@ -13,6 +13,8 @@ morphs a drone from a larva with them (outside the ledger, as you would). Then:
   hold     "Save ...: Overlord" was on screen (the pipeline's holds), and no hold lasted longer
            than Zerg's max_hold_s + SPENT_BACK_S (your spending sets it back) + HOLD_SLACK_S
   overlord the copilot still orders the overlord by OVERLORD_BY_S
+
+The game and scenario.json's fixed fields are scenarios/trials.py's run_scenario (seed 1).
 """
 
 from __future__ import annotations
@@ -24,8 +26,8 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario, versus
 from scenarios.zerg_common import order_ids
 
 if TYPE_CHECKING:
@@ -128,29 +130,16 @@ class ZergMoneyScenario:
         self.finished = True
         bot.telemetry.emit("zerg_money_results", **asdict(r))
 
-    def report(self) -> dict[str, Any]:
+    def report(self, error: str | None) -> dict[str, Any]:
         r = self.results
-        verdict = "PASS" if (r.said_ok and r.once_ok and r.hold_ok and r.overlord_ok) else "FAIL"
+        ok = r.said_ok and r.once_ok and r.hold_ok and r.overlord_ok
+        verdict = "PASS" if ok and error is None else "FAIL"
         return {"scenario": "zerg_money", "verdict": verdict, **asdict(r)}
 
 
 def run(cfg: Config, **_: object) -> int:
-    cfg = with_overrides(
-        cfg, {"game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}}
-    )
-    played = cfg.for_race()
+    changes = versus("zerg")
+    played = with_overrides(cfg, changes).for_race()
     said = 1 + played.coach.money_taken.max_repeats
     scenario = ZergMoneyScenario(played.macro.auto_supply.max_hold_s, said)
-    outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-zerg_money", scenario=scenario, game_time_limit=90
-    )
-    results = scenario.report()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print("\n[zerg_money] result")
-    for key, value in results.items():
-        print(f"  {key}: {value}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_scenario(cfg, "zerg_money", scenario, 90, changes)

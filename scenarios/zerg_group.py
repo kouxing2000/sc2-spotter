@@ -13,7 +13,8 @@ game decides what F2 takes: docs/progress.md asked to check it in a game. Unatte
 are not army to the copilot.)
 
 PASS: every check holds at least the copilot's army (4, 5, 6) and the drone is selected again.
-What F2 took is reported (`queens_in_group`, `overseer_in_group`), not judged.
+What F2 took is reported (`queens_in_group`, `overseer_in_group`), not judged. The game and
+scenario.json's fixed fields are scenarios/trials.py's run_scenario (seed 1).
 """
 
 from __future__ import annotations
@@ -25,10 +26,10 @@ from s2clientprotocol import sc2api_pb2 as sc_pb
 from s2clientprotocol import ui_pb2
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.config import Config
 from scenarios.common import player
 from scenarios.group import ui_view
+from scenarios.trials import run_scenario, versus
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -103,35 +104,22 @@ class ZergGroupScenario:
             "overseer_in_group": overseer_extra >= 1,
         }
 
-    def results(self) -> dict[str, Any]:
+    def report(self, error: str | None) -> dict[str, Any]:
         first_ok = self.checks[0].group == self.checks[0].army
         ok = first_ok and all(c.ok for c in self.checks)
         return {
             "scenario": "zerg_group",
-            "verdict": "PASS" if ok else "FAIL",
+            "verdict": "PASS" if ok and error is None else "FAIL",
             "checks": [asdict(c) for c in self.checks],
             "select_army_took": self.found(),
         }
 
 
 def run(cfg: Config, **_: object) -> int:
-    cfg = with_overrides(
-        cfg,
-        {
-            "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            "auto_group": {"enabled": True},
-            "macro": {"idle_worker": {"mode": "off"}},  # the stand-in drone stays idle
-        },
-    )
+    changes = {
+        **versus("zerg"),
+        "auto_group": {"enabled": True},
+        "macro": {"idle_worker": {"mode": "off"}},  # the stand-in drone stays idle
+    }
     scenario = ZergGroupScenario(cfg.auto_group.group)
-    outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-zerg_group", scenario=scenario, game_time_limit=30
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[zerg_group] result: {results['verdict']}  select army took: {scenario.found()}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 1 if results["verdict"] != "PASS" else 0
+    return run_scenario(cfg, "zerg_group", scenario, 30, changes)
