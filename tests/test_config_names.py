@@ -20,6 +20,10 @@ BAD = [
     ("game:\n  race: orc\n", "unknown race 'orc'"),
     ("game:\n  opponent: { race: orc }\n", "unknown race 'orc'"),
     ("behaviors:\n  kite: { label: AI-カイト }\n", "must be ASCII"),
+    # the race behaviors' classes redeclare label (copilot/races/): still checked
+    ("races:\n  terran: { auto_mule: { label: 矿骡 } }\n", "must be ASCII"),
+    ("races:\n  protoss: { auto_chrono: { label: 星空 } }\n", "must be ASCII"),
+    ("races:\n  zerg: { auto_inject: { label: 注卵 } }\n", "must be ASCII"),
     ("behaviors:\n  blink_back: { units: [STALKR] }\n", "STALKR"),
     ("behaviors:\n  blink_back: { upgrade: BLINK }\n", "not an UpgradeId name"),
     (DEPLOY.format("deployed: SIEGETANKSIEGE, deploy: SIEGEMODE_SIEGEMODE, undeploy: X"), "SIEGE"),

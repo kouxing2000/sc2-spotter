@@ -247,7 +247,14 @@ class BehaviorConfig(_Strict):
     min_human_quiet_ms: int = Field(default=400, ge=0)
     restore: RestoreMode = "prior"
     color: tuple[int, int, int]
-    label: AsciiText
+    label: str
+
+    # A validator, not AsciiText: the race behaviors' classes redeclare `label` with their own
+    # default (copilot/races/), which drops the base field's type and its check, not this
+    @field_validator("label")
+    @classmethod
+    def _label(cls, v: str) -> str:
+        return _check_ascii(v)
 
     @field_validator("color")
     @classmethod
