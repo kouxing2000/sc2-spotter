@@ -10,6 +10,7 @@ are in all_units with alliance 2, in neither the copilot's own units nor its ene
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -20,7 +21,7 @@ from test_race_zerg_queens import HALL, NATURAL, FakeCreep, behavior, pool, tumo
 
 from copilot.races.zerg_coach import ZergCoach
 from copilot.races.zerg_creep import Geography, Lane, with_team
-from copilot.snapshot import Point, distance
+from copilot.snapshot import BaseInfo, Point, UnitView, distance
 from copilot.teams import ALLY
 from copilot.teams import enemy_start_points as enemy_starts
 
@@ -148,17 +149,19 @@ def test_an_allys_unit_is_no_threat() -> None:
 
 
 def test_the_coachs_free_base_is_not_the_allys_nor_nearer_an_enemy() -> None:
-    def coach(**team: Any) -> ZergCoach:
-        c = ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS)
-        c.expansions = [HALL, NATURAL, N2]
-        c.enemy_start = E1
-        for k, v in team.items():
-            setattr(c, k, v)
-        return c
+    """From the snapshot's bases (copilot.teams.free_bases_in; the coach read them itself
+    before the code audit, 2026-11-26)."""
+    c = ZergCoach(CFG.coach, MSG, ZERG, SETTINGS, facts=FACTS)
 
-    snap = snapshot([hatchery(1)], [])
-    halls = [snap.own[1]]
-    assert coach().free_base(snap, halls) == NATURAL  # a 1v1 view
-    assert coach(ally_halls=[NATURAL]).free_base(snap, halls) == N2  # the ally's: taken
-    near_e2 = coach(ally_halls=[NATURAL], enemy_starts=[E1, (50.0, 95.0)])
-    assert near_e2.free_base(snap, halls) is None  # N2 is nearer the second enemy start
+    def on_map(allies: list[UnitView] | None = None, enemies: tuple[Point, ...] = (E1,)) -> Any:
+        s = snapshot([hatchery(1)], [], allies=allies or [])
+        start = BaseInfo(HALL, None, None)
+        return replace(s, base=start, expansions=(HALL, NATURAL, N2), enemy_starts=enemies)
+
+    halls = [on_map().own[1]]
+    assert c.free_base(on_map(), halls) == NATURAL  # a 1v1 view
+    ally = [hatchery(70, NATURAL)]
+    assert c.free_base(on_map(ally), halls) == N2  # the ally's: taken
+    near_e2 = on_map(ally, (E1, (50.0, 95.0)))
+    assert c.free_base(near_e2, halls) is None  # N2 is nearer the second enemy start
+    assert c.free_base(replace(on_map(), base=None), halls) is None  # no start known: none

@@ -60,7 +60,9 @@ def test_every_auto_deploy_row_is_a_form_of_its_unit() -> None:
     rows = config().macro.auto_deploy.units
     assert rows
     for mobile, row in rows.items():
-        assert base_form(row.deployed) == mobile, (mobile, row.deployed)
+        # one unit's two forms; the base is the rooted crawler (the game's alias: the uprooted
+        # one is its form, and the row's key), the mobile form for the rest
+        assert base_form(row.deployed) == base_form(mobile), (mobile, row.deployed)
 
 
 # ------------------------------------------------------------ the users

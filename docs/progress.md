@@ -7570,3 +7570,48 @@ Steven 问：“现在是守、是骚扰，还是打？”“什么时候该去�
   - 可以考虑：丢掉的句子还给规则（不算冷却和名额），或者排队的年龄从“本来可以开始说”的时候算起。
 - 检查：ruff、mypy 通过；pytest 1749 个过（1 个 xfail 不是人族的）；lean `coach`、`coach_steps`、`afford` 都 PASS（30、40、29 秒）。
 - tvz211 改完复查（lean `sim-t-tvz211`，严格模式）：PASS，135.5 秒墙钟（上次单独跑 177.6 秒；这次机器上没有别的对局）。侦查说到了：1:40 工程车、2:12 死神、4:42“很久没看对面了，派死神去看一眼”、5:45“侦查：用扫描去看科技、兵力”，没有一句过期；“兵营空闲 / 工厂空闲”说了 8 次。
+
+### 代码审查第一批（虫族）：价值报告通用地读 `value_rows`，虫族教练用快照里的基地（2026-11-26，虫族会话）
+
+Steven：“如果你的测试完成之后，我想让你做一次源代码的 audit，确保我们有一个比较好的代码结构 做对应的重构”。计划在 `docs/code-audit.md`，这是第一批里虫族那一行。先合了 `integrate/final-1126`（d78922c，快进）。只调结构；改了行为的地方下面单独说。
+
+**价值报告**（`scenarios/value.py`）
+- 原来 `micro_rows()` 只认 kite、banelings、storm、lowhp、blink、`CASTS`、kite_amove 自己的字段。m-mule、m-scan、m-stim、m-siege、m-deploy、m-transfuse、m-bile、m-lurker 跑了也不出行，`read_folder` 也不报缺。
+- 现在 scenario.json 有 `value_rows` 就只读它：每行 what、on、off、better，可以带 `scenario` 当自己的标签（比如对位），不带就用 scenario.json 的 `scenario`。写一行用 `value_row()`，它检查 better 只能是 lower 或 higher。
+- 没有 `value_rows` 的走老分支 `legacy_rows`（名单 `LEGACY`），给两种 run 用：
+  - 以前的 run；
+  - 还没写 `value_rows` 的场景：kite、storm、lowhp、blink、kite_amove、神族四个、march、support_safety。它们第二批搬到 `scenarios/trials.py` 时由各自的会话改，我没动。
+- m- 项里没有一行是两边都有数的，就算缺：进 `missing`；跑了但没有开关对比的另列在 `no_rows`。value.txt 末尾分两行说：“no readable run for”和“ran, but no on/off row (value_rows) from”。
+- 单测 `tests/test_value.py::test_every_micro_item_of_the_value_suite_gives_an_on_off_row`：
+  - 价值套件里每个 m- 项一个参数，要求至少出一行两边都有数的。
+  - scenario.json 怎么来：能不开游戏造出来的，用场景自己的 `results()`（虫族三个战斗、banelings、zerg_deploy）；老格式的，照它们写的样子造。
+  - 套件里新加一个 m- 项，`PRODUCERS` 里没有它就失败。
+  - 人族五个（m-mule、m-scan、m-stim、m-siege、m-deploy）标成 strict xfail（`PENDING`）。人族会话写好 `value_rows`、在 `PRODUCERS` 里加上以后，它们会 XPASS 失败，到时把它们从 `PENDING` 删掉。
+- 我的场景：
+  - zerg_transfuse、zerg_bile、zerg_lurker 本来就写了 `value_rows`（`zerg_fight.py`），只是没人读；现在改用 `value_row`。
+  - zerg_deploy 带 `--compare` 时写一行：潜伏者最后离你 A 的点多远（开：重新钻地的地方；关：原地），越小越好。为此关的那一局也记 `from_point`，别的不变。
+- 用真的 run 查：
+  - 主会话的 `suite-value-20261126-003743`：把 summary.json 复制出来读，不覆盖那里的 value.txt。微操部分和原来的 value.txt 一字不差；宏观部分只多了 Z39 那一行，那是这个 run 之后别的会话加的。
+  - 再把我自己的 zerg_lurker、zerg_transfuse、zerg_bile、banelings_workers 的 `--compare` run 和那个 run 的 kite、storm 拼进一个 summary：都出行了。三个虫族的原来一行都没有，现在例如潜伏者开着损失 0、关着 150，机枪兵死 8 对 0。
+
+**虫族教练用快照里的基地**（`copilot/races/zerg_coach.py`、`copilot/teams.py`）
+- `teams.free_bases_in(snap, near=, within=, threats=, safe_distance=)` 多了四个关键字参数，传给 `free_bases`；`coach/rules.py` 原来的调用不变。
+- `ZergCoach.free_base` 只调它。`bot_query` 只剩找 TellFirst。删了教练自己的这些：
+  - 地图字段：expansions、start、enemy_start、enemy_starts、enemy_halls、ally_halls、_starts；
+  - 自己的 `TOWNHALLS`；
+  - 每 5 秒读一次的计时。
+- 会不会改变什么：
+  - 敌人的主城、盟友的主城，还有跟着盟友主城算的敌人出生点，原来每 5 秒读一次，现在每一步读（快照本来就每一步算）。所以一个主城刚被看到或刚没了之后，“去分矿补 / 家里补”的选择最多早 5 秒变。幼虫不够要连着 20 秒才说，影响很小。
+  - 两个兜底没了：
+    - 没有 `snap.base` 时，原来拿第一个孵化场当出生点。真实对局里 `base` 在 on_start 就设好了；只有测试会没有。现在没有 base 就不说分矿，只说家里，和别的种族用的 `free_bases_in` 一样。
+    - 原来敌人出生点算出来是空的时候，用 `enemy_start_locations[0]`。只有每个敌人出生点上都有盟友主城才会空，真实对局里不会。
+  - 第一步：原来教练第一次 `bot_query` 之前不知道分矿在哪，现在第一步就知道。
+- 测试：幼虫的三个、2v2 的一个原来往教练身上塞字段，改成往快照里放 base、expansions、enemy_starts、allies；2v2 那个多查了一条：不知道出生点就没有空分矿。
+
+**顺带改的别的会话的测试（一行）**：`tests/test_unit_forms.py::test_every_auto_deploy_row_is_a_form_of_its_unit` 在 d78922c 上就不过。游戏的 unit_alias 里，脊针、孢子的基本形态是扎下的那个（`SPINECRAWLERUPROOTED` 是 `SPINECRAWLER` 的一个形态），而部署表的键是能走的形态。改成比较两边的 `base_form`；代码里别处没有这样假设。
+
+**检查**
+- ruff check、ruff format、mypy 都通过；pytest 1856 个过，5 个 xfail 都是上面人族那五项，用了 120 秒。全量 pytest 现在要 2 分钟，离 3 分钟的上限不远了。
+- lean `--only zerg_build,zerg_macro,zerg_queens,join-zerg,zerg_larva,zerg_deploy`：6 项都 PASS（84、59、54、24、37、37 秒）。
+  - zerg_larva 是在对局里用到教练选空分矿的那一项：幼虫不够那句说了 3 次，都说“家里补个孵化场”，和以前一样（Simple64 的空分矿离敌人更近）。
+  - zerg_deploy 不带 `--compare`，`value_rows` 是空的，和预期一样。

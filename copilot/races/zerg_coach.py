@@ -12,8 +12,8 @@ the Zerg way. The others (build steps, supply, banked minerals) are the shared o
                    banked, every inject on time (a late one is energy_ready's), not supply
                    blocked, under 200 supply, no hatchery on the way: build a hatchery, at a
                    free base near one of yours (nearer to you than the enemy, no enemy within
-                   safe_distance; the map's bases come from `bot_query`), else at home.
-                   reminders.larva_short_expand / larva_short_home; "Make: Hatchery [B H] at
+                   safe_distance; the snapshot's bases: copilot.teams.free_bases_in), else at
+                   home. reminders.larva_short_expand / larva_short_home; "Make: Hatchery [B H] at
                    a new base / at home" on screen. Same rule: its cooldown, backoff, cap.
   worker_idle      no townhall trains drones: a larva has waited idle_s while drones (alive, and
                    in eggs) are below the target and a drone is affordable. As for Terran, only
@@ -46,7 +46,7 @@ the remind-mode priority, and the behavior then gives you your turn. Linked once
 from __future__ import annotations
 
 from collections import deque
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
 
@@ -60,32 +60,16 @@ from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_a
 from copilot.races.zerg_settings import ZergSettings
 from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
-from copilot.teams import ally_halls, enemy_start_points, free_bases, point
+from copilot.teams import free_bases_in
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
-    from sc2.position import Point2
 
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 BUILD_HATCHERY = AbilityId.ZERGBUILD_HATCHERY.value
 HATCHERY = "HATCHERY"
 # larva units that are the copilot's, not what more larva is for (larva_unit_wanted, Z29)
 MACRO_UNITS = frozenset({"DRONE", "OVERLORD"})
-# every race's townhalls: an enemy base is not free (bot_query reads them)
-TOWNHALLS = frozenset(
-    {
-        "HATCHERY",
-        "LAIR",
-        "HIVE",
-        "COMMANDCENTER",
-        "COMMANDCENTERFLYING",
-        "ORBITALCOMMAND",
-        "ORBITALCOMMANDFLYING",
-        "PLANETARYFORTRESS",
-        "NEXUS",
-    }
-)
-ENEMY_HALLS_EVERY_LOOPS = 112  # 5 s
 TELL_PRIORITY = 50  # a tell-first line: as remind mode's lines (copilot.pipeline._remind)
 
 
@@ -117,15 +101,6 @@ class ZergCoach(Coach):
         self._hatch_text: str | None = None
         self.larva_short_fired = 0  # the summary / scenarios
         self.larva_short_text: str | None = None
-        # the map (bot_query; tests set them)
-        self.expansions: list[Point] = []
-        self.start: Point | None = None
-        self.enemy_start: Point | None = None  # 1v1 (team games: enemy_starts, Z33)
-        self.enemy_starts: list[Point] = []  # every start an enemy may have (copilot.teams)
-        self.enemy_halls: list[Point] = []
-        self.ally_halls: list[Point] = []  # an ally's base is not free (Z33)
-        self._starts: list[Point] = []  # every start location but yours (burnysc2's)
-        self._next_enemy_read = 0
         self.tellers: list[TellFirst] = []  # the behaviors' tell-first (bot_query; tests set it)
         self._linked = False
         self.tell_lines = 0  # said (the summary / scenarios)
@@ -349,19 +324,13 @@ class ZergCoach(Coach):
 
     def free_base(self, snap: Snapshot, halls: list[UnitView]) -> Point | None:
         """The nearest base nobody has taken, within expand_within of a hatchery of yours,
-        nearer to you than to the enemy, with no enemy seen within safe_distance."""
-        c = self.short_cfg
-        if not halls or not self.expansions:
+        nearer to you than to the enemy, with no enemy seen within safe_distance (every race's
+        rule from the snapshot's bases: copilot.teams.free_bases_in)."""
+        if not halls:
             return None
-        start = self.start or (snap.base.start if snap.base is not None else halls[0].position)
-        taken = [u.position for u in snap.own.values() if u.type_name in TOWNHALLS]
-        taken += self.enemy_halls + self.ally_halls
-        enemies = self.enemy_starts or ([self.enemy_start] if self.enemy_start else [])
-        found = free_bases(  # every race's rule (copilot/teams.py)
-            self.expansions,
-            taken,
-            start,
-            enemies,
+        c = self.short_cfg
+        found = free_bases_in(
+            snap,
             near=[h.position for h in halls],
             within=c.expand_within,
             threats=[u.position for u in snap.enemies],
@@ -404,8 +373,8 @@ class ZergCoach(Coach):
         return sorted(out, key=lambda r: -r.priority)
 
     async def bot_query(self, bot: BotAI) -> None:
-        """Race hook (copilot/bot.py): the behaviors' tell-first, the map's bases and the
-        starts once, the enemy's townhalls every 5 s. Read-only, no request."""
+        """Race hook (copilot/bot.py): the behaviors' tell-first, once. Read-only, no request.
+        The map's bases, the starts and the townhalls are the snapshot's (free_base)."""
         if not self._linked:
             self._linked = True
             behaviors = getattr(getattr(bot, "copilot", None), "behaviors", {})
@@ -413,26 +382,6 @@ class ZergCoach(Coach):
                 tell
                 for behavior in behaviors.values()
                 if isinstance(tell := getattr(behavior, "tell", None), TellFirst)
-            ]
-        if self.start is None:
-            self.start = (bot.start_location.x, bot.start_location.y)
-            enemy = bot.enemy_start_locations[0] if bot.enemy_start_locations else None
-            self.enemy_start = (enemy.x, enemy.y) if enemy is not None else None
-            self._starts = [point(x) for x in bot.enemy_start_locations]
-            try:
-                spots = cast("list[Point2]", bot.expansion_locations_list)
-                self.expansions = [(float(p.x), float(p.y)) for p in spots]
-            except Exception:  # burnysc2 finds no bases on some maps
-                self.expansions = []
-        loop = bot.state.game_loop
-        if loop >= self._next_enemy_read:
-            self._next_enemy_read = loop + ENEMY_HALLS_EVERY_LOOPS
-            self.ally_halls = ally_halls(bot)  # and the enemy starts with them (Z33)
-            self.enemy_starts = enemy_start_points(self._starts, self.ally_halls)
-            self.enemy_halls = [
-                (u.position.x, u.position.y)
-                for u in bot.enemy_structures
-                if u.type_id.name in TOWNHALLS
             ]
 
     def _supply_blocked_auto(self, snap: Snapshot) -> Line | None:
