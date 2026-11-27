@@ -92,3 +92,8 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_third }
       - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source names no scouting but the oracle.
+scout:
+  - { who: worker, when: { supply: 14 }, look: [gas, natural], source: "ours: a probe after the pylon, the usual PvZ look at hatchery first or pool first" }
+  - { who: oracle, when: { ORACLE: 1 }, look: [tech, army, third], source: "ours: the oracle looks at their tech on the way in" }

@@ -25,6 +25,14 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.afford",
         "a build step said while unaffordable is said again when the money is there (build_afford)",
     ),
+    "hints": (
+        "scenarios.hints",
+        "two coach hints (any race, --race): production all busy, gas short with every gas full",
+    ),
+    "scout": (
+        "scenarios.scout",
+        "the coach's scouting (any race, --race): a timing, not seen for a while, a proxy read",
+    ),
     "plan": (
         "scenarios.plan",
         "the coach's game plan (plays Protoss): an attack held while the army is short, then said",

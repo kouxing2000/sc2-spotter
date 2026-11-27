@@ -53,6 +53,8 @@ SAVE_POS = (0.01, 0.12)  # "Save 100: Pylon" while the copilot holds money (Stev
 NOTICE_POS = (0.01, 0.16)  # "Marked 3:12 (#1): ..." after a !bug (Copilot.notice_line)
 # the build's plan (deviation 178): "PLAN: DEFEND (Hold the natural) -> ATTACK at Blink (0:35)"
 PLAN_POS = (0.01, 0.20)
+# the scout (deviation 186): "SCOUT: seen 1:20 ago | nat 1:40 | gas 2 | 1 Barracks"
+SCOUT_POS = (0.01, 0.24)
 MARKER_LIFT = 0.5
 NOTICE_COLOR = (255, 255, 255)
 SHADOW_OFFSET = (0.0012, 0.0016)
@@ -134,12 +136,14 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
     client.debug_text_screen(line, STATUS_POS, color=color, size=cfg.status_size)
     coach = copilot.cfg.coach
     plan = copilot.coach.plan
+    scout = copilot.coach.scout
     for text, pos, color in (
         (copilot.coach.next_line, NEXT_POS, coach.color),
         (copilot.coach.make_line, MAKE_POS, coach.make_color),
         (save_line(copilot), SAVE_POS, cfg.save_color),
         (copilot.notice_line(snap.time), NOTICE_POS, NOTICE_COLOR),
         (plan.screen if plan is not None else None, PLAN_POS, coach.plan.color),
+        (scout.screen if scout is not None else None, SCOUT_POS, coach.scout.color),
     ):
         if text:
             shadow = (pos[0] + SHADOW_OFFSET[0] * 1.5, pos[1] + SHADOW_OFFSET[1] * 1.5)

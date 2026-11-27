@@ -615,6 +615,28 @@ coach:
     color: [255, 200, 80]    # the PLAN: line and the targets on the map
     marker_radius: 2.5
     show_targets: true
+  # Steven, 2026-11-26 ("我觉得我们的Copilot也可以提醒一下去做侦查之类的"): the build's scout:
+  # timings (who, when, what to look at; builds/protoss/README.md); "很久没看对面了，用观察者去看
+  # 一眼" when no enemy building was in sight for stale_s; what a look saw, judged only where it
+  # is reliable, else reported. "SCOUT: ..." on screen. A rush or proxy read holds the plan.
+  scout:
+    enabled: true
+    priority: 64
+    stale_s: 150.0           # Steven: 2-3 minutes without seeing them
+    report_settle_s: 3.0     # a look's sightings pooled this long before "看到了：..."
+    report_cooldown_s: 60.0
+    natural_by_s: 150.0      # their natural seen taken by 2:30: "不像要早攻，可以按计划压制"
+    proxy_until_s: 300.0     # an enemy building nearer our main than theirs this early: a proxy
+    rush_production: 3       # no natural after natural_by_s, production worth this: a rush
+    rush_weights: { BARRACKS: 1, GATEWAY: 1, WARPGATE: 1, SPAWNINGPOOL: 3 }
+    rush_hold_s: 90.0        # the plan's harass and attack wait this long after a rush read
+    color: [150, 220, 255]
+    # what to look with, by race, the best first: the first one owned (with energy: at least)
+    # is said; none owned: a worker (an SCV, a probe, a drone)
+    lookers:
+      terran: [{ unit: ORBITALCOMMAND, energy: 50 }, { unit: REAPER }]              # scan, reaper
+      protoss: [{ unit: OBSERVER }, { unit: SENTRY, energy: 75 }, { unit: ORACLE }]  # hallucination
+      zerg: [{ unit: OVERSEER, energy: 50 }, { unit: ZERGLING }, { unit: OVERLORD }] # changeling
   supply_soon:              # quiet while auto_supply is on auto (Steven, 2026-11-22)
     enabled: true
     cooldown_s: 8.0
@@ -630,15 +652,28 @@ coach:
     backoff: 2.0
     max_cooldown_s: 60.0
     # the buildings it watches and what it suggests without army shares: the race's `suggest`
+    # none idle the other way round (2026-11-26): every one busy short_s with min_minerals free
+    # all along: "兵营都在忙，钱也攒着：再造一个兵营" (Zerg: its larva_short); bank_minerals quiet then
+    more: { enabled: true, short_s: 20.0, min_minerals: 400 }
   worker_idle: { enabled: true, cooldown_s: 10.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, idle_s: 3.0, per_base: 16, per_gas: 3, max_workers: 70 }
   bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
+  # 2026-11-26: gas short (gas_wait: something waited on gas waiting_share of window_s), every gas
+  # building full, minerals there, a free geyser at a base: "气不够，气矿都满了：再造一个气矿"
+  gas_more: { enabled: true, cooldown_s: 30.0, priority: 55, backoff: 2.0, max_cooldown_s: 120.0, window_s: 30.0, waiting_share: 0.5, min_minerals: 300, base_radius: 10.0 }
   energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
   # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
   # 我们能不能再次提醒用户？"): a step said while you could not pay for it is said once more when
   # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after
   # what the copilot holds, its supply and buildings. build_behind counts from then.
-  build_afford: { enabled: true, priority: 60 }
+  # Every race: who makes it must be there (a worker, a larva), a Protoss building needs a
+  # pylon, a warp-gate unit a warp gate off its cooldown and a power field.
+  build_afford:
+    enabled: true
+    priority: 60
+    # a warp gate's cooldown after warping in each unit (LotV values, unverified: no cooldowns
+    # in the game data)
+    warp_cooldown_s: { ZEALOT: 20.0, STALKER: 23.0, ADEPT: 20.0, SENTRY: 23.0, HIGHTEMPLAR: 32.0, DARKTEMPLAR: 32.0 }
 # Steven, 2026-11-22: every army unit in a control group, new ones added (deviation 66);
 # 2026-11-25: new army into group 2, and group 2 never holds what is in group 1 (yours, by
 # hand). The API can only group the current selection: the copilot saves your selection in

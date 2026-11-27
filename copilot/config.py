@@ -1018,12 +1018,44 @@ class SupplyBlockedConfig(CoachRuleConfig):
     priority: int = Field(default=90, ge=0, le=99)
 
 
+class ProductionMoreConfig(_Strict):
+    """idle_production the other way round (the main session, 2026-11-26; deviation 187): every
+    production building (the race's `suggest`, but larva) busy for `short_s` with at least
+    `min_minerals` free all along: "兵营都在忙, 钱也攒着: 再造一个兵营" (the kind there is most
+    of; a warp gate on its cooldown is busy). Zerg's form is its own larva_short (zerg_coach.py).
+    bank_minerals is quiet meanwhile and for idle_production.max_cooldown_s after it."""
+
+    enabled: bool = True
+    short_s: float = Field(default=20.0, gt=0.0)
+    min_minerals: int = Field(default=400, ge=0)
+
+
 class IdleProductionConfig(CoachRuleConfig):
     """The buildings it watches, and the units it suggests without army shares, are the race's
-    `suggest` (config/races/<race>.yaml)."""
+    `suggest` (config/races/<race>.yaml). `more`: none idle, all busy and money banked."""
 
     backoff: float = Field(default=2.0, ge=1.0)
     idle_s: float = Field(default=3.0, ge=0.0)
+    more: ProductionMoreConfig = ProductionMoreConfig()
+
+
+class GasMoreConfig(CoachRuleConfig):
+    """Gas short with every gas building full (the main session, 2026-11-26; deviation 187):
+    over the last `window_s`, something waited on gas (Coach.gas_wait, auto_gas's signal) at
+    least `waiting_share` of the time; every finished gas building has its workers (assigned >=
+    ideal) and none is being built; `min_minerals` free; a geyser with nothing on it within
+    `base_radius` of a finished town hall of ours: "气不够, 气矿都满了: 再造一个气矿". Not while the
+    build's current step is a gas building (build_next says it); a gas building short of
+    workers is auto_gas's ("派农民去采气")."""
+
+    cooldown_s: float = Field(default=30.0, ge=0.0)
+    priority: int = Field(default=55, ge=0, le=99)
+    backoff: float = Field(default=2.0, ge=1.0)
+    max_cooldown_s: float = Field(default=120.0, ge=0.0)
+    window_s: float = Field(default=30.0, gt=0.0)
+    waiting_share: float = Field(default=0.5, gt=0.0, le=1.0)
+    min_minerals: int = Field(default=300, ge=0)
+    base_radius: float = Field(default=10.0, gt=0.0)
 
 
 class WorkerIdleConfig(CoachRuleConfig):
@@ -1061,10 +1093,28 @@ class BuildAffordConfig(CoachRuleConfig):
     时候, 我们能不能再次提醒用户?"; deviation 179): a step said by build_next (or build_ready)
     while you could not pay for it is said once more when you can: its minerals and gas left
     after what the copilot holds (Budget), its supply, its buildings. Not when you started it.
-    build_behind counts from then (its 15 s start once the money is there)."""
+    build_behind counts from then (its 15 s start once the money is there). Every race: who
+    makes it is there (a worker, a larva), a Protoss building has power, a warp-gate unit has a
+    warp gate off its cooldown and a power field (Coach.can_make)."""
 
     cooldown_s: float = Field(default=0.0, ge=0.0)  # once per step instead
     priority: int = Field(default=60, ge=0, le=99)
+    # a warp gate's cooldown after it warped in this unit (the game data has no cooldowns: the
+    # LotV values, unverified); a unit not here: ready again at once
+    warp_cooldown_s: dict[str, float] = {
+        "ZEALOT": 20.0,
+        "STALKER": 23.0,
+        "ADEPT": 20.0,
+        "SENTRY": 23.0,
+        "HIGHTEMPLAR": 32.0,
+        "DARKTEMPLAR": 32.0,
+    }
+
+    @field_validator("warp_cooldown_s")
+    @classmethod
+    def _warp(cls, v: dict[str, float]) -> dict[str, float]:
+        _check_unit_types(list(v))
+        return v
 
 
 class BuildBehindConfig(CoachRuleConfig):
@@ -1149,6 +1199,60 @@ class PlanConfig(CoachRuleConfig):
     show_targets: bool = True
 
 
+class LookerConfig(_Strict):
+    """One thing to scout with: a unit of ours, with this much energy (a scan, a
+    hallucination, a changeling); its words are messages scout_with_<UNIT>."""
+
+    unit: str
+    energy: float = Field(default=0.0, ge=0.0)
+
+    @field_validator("unit")
+    @classmethod
+    def _unit(cls, v: str) -> str:
+        _check_unit_types([v])
+        return v
+
+
+def _lookers() -> dict[str, list[LookerConfig]]:
+    def row(*items: tuple[str, float]) -> list[LookerConfig]:
+        return [LookerConfig(unit=u, energy=e) for u, e in items]
+
+    # the main session's lists (2026-11-26), the best first; nothing owned: a worker
+    return {
+        "terran": row(("ORBITALCOMMAND", 50.0), ("REAPER", 0.0)),  # a scan, a reaper
+        "protoss": row(("OBSERVER", 0.0), ("SENTRY", 75.0), ("ORACLE", 0.0)),  # hallucination
+        "zerg": row(("OVERSEER", 50.0), ("ZERGLING", 0.0), ("OVERLORD", 0.0)),  # changeling
+    }
+
+
+class ScoutConfig(CoachRuleConfig):
+    """Scouting (Steven, 2026-11-26: "我觉得我们的Copilot也可以提醒一下去做侦查之类的"; deviation
+    186): the build's `scout:` timings; "很久没看对面了" when no enemy building was in sight for
+    `stale_s`, with what to look with (`lookers`, by race); what was seen, judged only where it
+    is reliable (a proxy, their natural by `natural_by_s`, no natural with production worth
+    `rush_production`), else reported (copilot/coach/scout.py). Advice only. A rush or a proxy
+    holds the plan's harass and attack for `rush_hold_s`."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # each kind of line keeps its own below
+    priority: int = Field(default=64, ge=0, le=99)
+    stale_s: float = Field(default=150.0, gt=0.0)  # Steven: "2-3 分钟" not seen
+    report_settle_s: float = Field(default=3.0, ge=0.0)  # a look's sightings pooled this long
+    report_cooldown_s: float = Field(default=60.0, ge=0.0)
+    natural_by_s: float = Field(default=150.0, gt=0.0)  # their natural by 2:30: no early attack
+    proxy_until_s: float = Field(default=300.0, ge=0.0)  # a building on our side this early
+    rush_production: int = Field(default=3, ge=1)
+    rush_weights: dict[str, int] = {"BARRACKS": 1, "GATEWAY": 1, "WARPGATE": 1, "SPAWNINGPOOL": 3}
+    rush_hold_s: float = Field(default=90.0, ge=0.0)
+    lookers: dict[str, list[LookerConfig]] = Field(default_factory=_lookers)
+    color: tuple[int, int, int] = (150, 220, 255)  # the SCOUT: line
+
+    @field_validator("rush_weights")
+    @classmethod
+    def _weights(cls, v: dict[str, int]) -> dict[str, int]:
+        _check_unit_types(list(v))
+        return v
+
+
 class CoachConfig(_Strict):
     enabled: bool = True
     interval_s: float = Field(default=0.5, gt=0.0)  # section 8: rules every 0.5 s
@@ -1182,6 +1286,8 @@ class CoachConfig(_Strict):
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
     plan: PlanConfig = PlanConfig()
+    scout: ScoutConfig = ScoutConfig()
+    gas_more: GasMoreConfig = GasMoreConfig()
 
     @field_validator("army")
     @classmethod
@@ -1209,10 +1315,12 @@ class CoachConfig(_Strict):
             "idle_production": self.idle_production,
             "worker_idle": self.worker_idle,
             "bank_minerals": self.bank_minerals,
+            "gas_more": self.gas_more,
             "energy_ready": self.energy_ready,
             "build_next": self.build_next,
             "build_afford": self.build_afford,
             "plan": self.plan,
+            "scout": self.scout,
         }
 
 

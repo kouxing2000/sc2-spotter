@@ -61,3 +61,8 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
       - { name: home, units: { STALKER: 2 }, group: 2, target: our_ramp }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours, as the build.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, proxy], source: "ours: a probe after the gateway, the usual check for proxies and their gas" }
+  - { who: unit, when: { time: "3:30" }, look: [army, natural], source: "ours: a stalker looks at both enemies before the push" }

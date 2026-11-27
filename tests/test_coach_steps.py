@@ -102,7 +102,11 @@ def test_requirements_come_from_burnysc2s_tables() -> None:
     stalker = static_needs("STALKER")
     assert stalker.makers == ("GATEWAY", "WARPGATE") and stalker.building == "CYBERNETICSCORE"
     assert static_needs("MARAUDER").addon == "BARRACKSTECHLAB"
-    assert static_needs("TWILIGHTCOUNCIL") == type(stalker)(building="CYBERNETICSCORE")
+    council = type(stalker)(building="CYBERNETICSCORE", by=("PROBE",))
+    assert static_needs("TWILIGHTCOUNCIL") == council
+    # who makes it when that is a worker or larva: never missing, but one must be there
+    assert static_needs("BARRACKS").by == ("SCV",) and static_needs("HATCHERY").by == ("DRONE",)
+    assert static_needs("ZERGLING").by == ("LARVA",) and not static_needs("STALKER").by
     assert static_needs("BARRACKSTECHLAB").makers == ("BARRACKS",)
     assert (
         static_needs("ZERGLING").building == "SPAWNINGPOOL" and not static_needs("ZERGLING").makers

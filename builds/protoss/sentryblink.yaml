@@ -87,3 +87,9 @@ plan:
     squads:
       - { name: main, units: rest, group: 1, target: enemy_natural }
       - { name: home, units: { STALKER: 3 }, group: 2, target: our_natural }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). SpeCial's (the source above): a hallucinated phoenix scouts once the sentry is out.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural], source: "ours: a probe after the gateway, the usual PvP look at their gas and natural" }
+  - { who: hallucination, when: { SENTRY: 1 }, look: [tech, natural], source: "SpeCial (the source): the sentry's hallucinated phoenix" }
+  - { who: observer, when: { OBSERVER: 1 }, look: [tech, army], source: "ours: the first observer goes to their side" }

@@ -1,0 +1,8 @@
+# scenario afford --race protoss: a forge at 12 supply. It needs power: "钱够了" must wait for
+# the first pylon (auto_supply's) to be finished.
+name: "afford test (protoss)"
+key: affordtestprotoss
+race: protoss
+description: "scenario afford: a forge at 12 supply, power from the first pylon"
+steps:
+  - { supply: 12, item: FORGE, say: 锻炉, label: Forge }

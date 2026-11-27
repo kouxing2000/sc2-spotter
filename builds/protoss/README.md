@@ -86,3 +86,28 @@ plan:
   - home attacked while the army is out: "家里被打了，主力回防";
   - 2v2: "盟友家被打了，去帮盟友", "盟友在进攻，跟盟友一起打".
   Settings: `coach.plan` in `config/default.yaml`.
+
+## Scouting: when, with what, what to look at (any race)
+
+Optional `scout:` (Steven, 2026-11-26: "我觉得我们的Copilot也可以提醒一下去做侦查之类的"). The coach says each timing once when it is due ("侦查：派探机去看气矿数、分矿"); advice only.
+
+```yaml
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, proxy], source: "ours: a probe after the gateway" }
+  - { who: hallucination, when: { SENTRY: 1 }, look: [tech, natural], source: "SpeCial (the source): the sentry's hallucinated phoenix" }
+```
+
+- `who`: `worker`, `reaper`, `overlord`, `zergling`, `hallucination`, `scan`, `changeling`, `observer`, `adept` (its shade), `oracle`, `unit` (any army unit).
+- `when`: as the plan's (a time, a supply, a unit or building finished, an upgrade).
+- `look`: some of `gas` (how many), `natural`, `proxy` (buildings near us), `tech`, `army`, `third`.
+- `source`: where the timing comes from: the build's source by name, or `ours: ...` and why.
+- `say` (optional): the words instead of the composed ones; `label` (optional, ASCII).
+
+Besides the timings, for every build (none needed):
+- No enemy building in sight for 2:30 (`coach.scout.stale_s`): "很久没看对面了，用观察者去看一眼", with the first thing you have to look with (a scan with 50 energy, an observer, a sentry with 75, an overseer with 50, a zergling, an overlord...; `coach.scout.lookers`). Again 2:30 later while they stay unseen.
+- What a look saw, read only where it is reliable:
+  - an enemy building nearer our main than theirs before 5:00: "发现对面的野兵营：可能要早攻，先守";
+  - their natural seen taken by 2:30: "对面1:40就开了分矿，不像要早攻，可以按计划压制";
+  - their natural seen empty after 2:30 with three barracks or gateways, or a spawning pool: "对面没开分矿，三个兵营：可能早期进攻，先守".
+  A rush or a proxy holds the plan's harass and attack for 90 s, unless the army is clearly ahead.
+- Otherwise what it saw: "看到了：两个气矿，已开分矿，一个兵营". On screen: `SCOUT: seen 0:12 ago | nat 1:40 | gas 2 | 1 Barracks`.

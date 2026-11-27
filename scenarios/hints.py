@@ -1,0 +1,234 @@
+"""hints: two coach hints, every race (the main session, 2026-11-26; Steven: "我觉得你要确保, 如果
+适用的话, 我们很多逻辑不是只在同一个种族上起作用"; deviation 187; rule 7). `--race terran`
+(default), `protoss`, `zerg`. On Simple64 vs a VeryEasy Zerg, nobody plays but the synthetic
+human, not realtime; auto_worker, auto_supply and auto_gas off (nothing else spends or moves).
+
+Setup (debug, at the start): 5000 minerals; for Terran and Protoss two production buildings (two
+barracks, two gateways) and supply for them, and the synthetic human queues five units at each
+(busy for the whole test); a finished gas building on the main's nearest geyser and three
+workers sent to it (full); the build's only step, due at once, an upgrade that costs gas at a
+building there (+1 infantry weapons at an engineering bay, +1 ground weapons at a
+forge, +1 melee at an evolution chamber): gas is what it waits for. The main's other geyser
+stays free. Checks, from the coach's lines, by END_S:
+  1. Terran, Protoss: "兵营都在忙, 钱也攒着: 再造一个兵营" ("传送门...") from idle_production, at
+     least idle_production.more.short_s after both were busy; never "晶矿多了" (bank_minerals)
+     though 5000 are banked all along. Zerg: not asked (its form is larva_short, zerg_larva's)
+  2. every race: "气不够, 气矿都满了: 再造一个气矿" (gas_more) once, at least gas_more.window_s in,
+     with the gas building's three workers on it
+Pass: all of them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import TYPE_CHECKING, Any
+
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
+
+from copilot.config import Config, with_overrides
+from copilot.runner import RUNS_DIR, run_copilot_game, write_json
+from scenarios.common import find_pathable, player
+from scenarios.synthetic_human import SyntheticHuman
+
+if TYPE_CHECKING:
+    from copilot.bot import CopilotBot
+
+END_S = 45.0
+QUEUE = 5
+GAS_WORKERS = 3
+U = UnitTypeId
+
+
+@dataclass(frozen=True)
+class Case:
+    production: UnitTypeId | None  # two of these, busy (None: Zerg, larva_short is its form)
+    train: AbilityId | None
+    supply: UnitTypeId  # three of these: room for what is queued
+    lab: UnitTypeId  # where the build's upgrade is researched
+    upgrade: str
+    gas: UnitTypeId
+    words: str = ""  # the production line expected
+
+
+RACES = {
+    "terran": Case(
+        U.BARRACKS,
+        AbilityId.BARRACKSTRAIN_MARINE,
+        U.SUPPLYDEPOT,
+        U.ENGINEERINGBAY,
+        "TERRANINFANTRYWEAPONSLEVEL1",
+        U.REFINERY,
+        "兵营都在忙，钱也攒着：再造一个兵营",
+    ),
+    "protoss": Case(
+        U.GATEWAY,
+        AbilityId.GATEWAYTRAIN_ZEALOT,
+        U.PYLON,
+        U.FORGE,
+        "PROTOSSGROUNDWEAPONSLEVEL1",
+        U.ASSIMILATOR,
+        "传送门都在忙，钱也攒着：再造一个传送门",
+    ),
+    "zerg": Case(None, None, U.OVERLORD, U.EVOLUTIONCHAMBER, "ZERGMELEEWEAPONSLEVEL1", U.EXTRACTOR),
+}
+GAS_LINE = "气不够，气矿都满了：再造一个气矿"
+
+
+def build_file(race: str, case: Case) -> str:
+    path = RUNS_DIR / f"hints-build-{race}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "\n".join(
+            [
+                f"name: hints test ({race})",
+                f"key: hintstest{race}",
+                f"race: {race}",
+                "steps:",
+                f"  - {{ supply: 12, item: {case.upgrade}, say: 升级, label: Upgrade }}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+class HintsScenario:
+    def __init__(self, race: str) -> None:
+        self.race = race
+        self.case = RACES[race]
+        self.heard: list[dict[str, Any]] = []
+        self.human: SyntheticHuman | None = None
+        self.phase = "setup"
+        self.busy_at: float | None = None  # the queues sent
+        self.gas_at: float | None = None  # the workers sent
+        self.gas_tag: int | None = None
+        self.gas_full = 0  # the most workers seen on it
+        self.finished = False
+
+    async def on_start(self, bot: CopilotBot) -> None:
+        coach = bot.copilot.coach
+        step = coach.step
+
+        def recording(snap: Any, *args: Any) -> Any:
+            out = step(snap, *args)
+            for r in out:
+                if r.rule in ("idle_production", "bank_minerals", "gas_more"):
+                    self.heard.append({"t": round(snap.time, 1), "rule": r.rule, "text": r.text})
+            return out
+
+        coach.step = recording  # type: ignore[method-assign]
+        self.human = SyntheticHuman(bot)
+        c, me = self.case, player(bot.player_id)
+        await bot.client.debug_minerals()
+        start, middle = bot.start_location, bot.game_info.map_center
+        units: list[tuple[UnitTypeId, int, Any, Any]] = []
+        lab = find_pathable(bot, start.towards(middle, 4).offset((3, 3)))
+        spots = [lab]
+        if c.production is not None:
+            for i, d in enumerate((7, 10)):
+                spot = find_pathable(bot, start.towards(middle, d).offset((0, 3 * i - 1.5)))
+                units.append((c.production, 1, spot, me))
+                spots.append(spot)
+        # the supply buildings next to the others: a Protoss one powers what is 3.5 from it
+        for spot in spots:
+            units.append((c.supply, 1, find_pathable(bot, spot.offset((0, 3.5))), me))
+        units.append((c.lab, 1, lab, me))
+        geyser = min(bot.vespene_geyser, key=lambda g: g.distance_to(start))
+        units.append((c.gas, 1, geyser.position, me))
+        await bot.client.debug_create_unit(units)
+
+    async def on_step(self, bot: CopilotBot) -> None:
+        if self.finished or self.human is None:
+            return
+        c, t = self.case, bot.time
+        if self.phase == "setup" and t > 1.0:
+            gas = bot.structures(c.gas).ready
+            makers = bot.structures(c.production).ready if c.production is not None else []
+            if not gas or (c.production is not None and len(makers) < 2):
+                return
+            self.gas_tag = gas.first.tag
+            if c.production is not None and c.train is not None:
+                for _ in range(QUEUE):
+                    await self.human.order([m.tag for m in makers], c.train, queue=True)
+                self.busy_at = round(t, 1)
+            workers = sorted(bot.workers, key=lambda w: w.distance_to(gas.first))[:GAS_WORKERS]
+            await self.human.order([w.tag for w in workers], AbilityId.HARVEST_GATHER, self.gas_tag)
+            self.gas_at = round(t, 1)
+            self.phase = "watch"
+            return
+        if self.gas_tag is not None:
+            g = bot.structures.find_by_tag(self.gas_tag)
+            if g is not None:
+                self.gas_full = max(self.gas_full, g.assigned_harvesters)
+        if t >= END_S:
+            self.finished = True
+            await bot.client.leave()
+
+    def results(self, short_s: float, window_s: float) -> dict[str, Any]:
+        c = self.case
+        rules = [h["rule"] for h in self.heard]
+        more = [h for h in self.heard if h["rule"] == "idle_production" and "都在忙" in h["text"]]
+        gas = [h for h in self.heard if h["rule"] == "gas_more"]
+        checks = {
+            "gas_full": self.gas_full >= GAS_WORKERS,
+            # the rule's window is full 1 s early (GasMoreConfig: window_s - 1)
+            "gas_line": len(gas) == 1
+            and gas[0]["text"] == GAS_LINE
+            and gas[0]["t"] >= window_s - 1.0,
+        }
+        if c.production is not None:
+            checks["busy_line"] = (
+                bool(more)
+                and more[0]["text"] == c.words
+                and self.busy_at is not None
+                and more[0]["t"] >= self.busy_at + short_s
+                and all(b["t"] - a["t"] >= short_s for a, b in pairwise(more))
+            )
+            checks["no_bank_line"] = "bank_minerals" not in rules
+        return {
+            "scenario": "hints",
+            "race": self.race,
+            "verdict": "PASS" if all(checks.values()) else "FAIL",
+            "checks": checks,
+            "heard": self.heard,
+            "busy_at": self.busy_at,
+            "gas_at": self.gas_at,
+            "gas_full": self.gas_full,
+        }
+
+
+def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
+    race = race or "terran"
+    if race not in RACES:
+        print(f"[hints] --race: one of {', '.join(RACES)}, not {race!r}", flush=True)
+        return 2
+    off = {"mode": "off"}
+    changes = {
+        "game": {"race": race, "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
+        "coach": {"build": build_file(race, RACES[race])},
+        "macro": {k: off for k in ("auto_worker", "auto_supply", "auto_gas")},
+    }
+    cfg = with_overrides(cfg, changes)
+    scenario = HintsScenario(race)
+    outcome = run_copilot_game(
+        cfg,
+        realtime=False,
+        run_prefix=f"scenario-hints-{race}",
+        scenario=scenario,
+        game_time_limit=int(END_S + 15),
+    )
+    results = scenario.results(cfg.coach.idle_production.more.short_s, cfg.coach.gas_more.window_s)
+    results["game_error"] = outcome.error
+    write_json(outcome.run_dir / "scenario.json", results)
+    for h in results["heard"]:
+        print(f"[hints] {h['t']:5.1f}s {h['rule']}: {h['text']}")
+    print(f"[hints] busy at {results['busy_at']} s, gas workers sent at {results['gas_at']} s")
+    print(f"[hints] checks: {results['checks']}")
+    print(f"\n[hints] result ({race}): {results['verdict']}")
+    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
+    if outcome.error:
+        return 1
+    return 0 if results["verdict"] == "PASS" else 1

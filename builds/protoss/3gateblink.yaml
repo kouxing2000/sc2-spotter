@@ -80,3 +80,9 @@ plan:
     say: 打完了，回来守三矿，开始运营
     squads:
       - { name: main, units: rest, group: 1, target: our_third }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). Harstem's (the source above): two adepts scout the map for 3-rax.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, proxy], source: "ours: a probe after the gateway, the usual check for proxies and their gas" }
+  - { who: adept, when: { ADEPT: 1 }, look: [proxy, natural, army], source: "Harstem (the source): the adepts scout the map for 3-rax" }
+  - { who: observer, when: { OBSERVER: 1 }, look: [tech, army], source: "ours: the first observer goes to their side" }

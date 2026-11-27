@@ -78,3 +78,8 @@ plan:
     squads:
       - { name: blink, units: { STALKER: 4 }, group: 3, target: enemy_mineral_line }
       - { name: main, units: rest, group: 1, target: our_natural }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source names no scouting.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural], source: "ours: a probe after the gateway, the usual PvP look at their gas and natural" }
+  - { who: unit, when: { time: "3:00" }, look: [natural, tech], source: "ours: a stalker looks before the pressure (their natural, robo or blink)" }

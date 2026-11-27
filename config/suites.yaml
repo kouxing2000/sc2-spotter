@@ -35,8 +35,14 @@ lean:
         covers: [auto_join]
       - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
         covers: [coach, coach.build_afford]
+      - afford-protoss: scenario afford --race protoss  # waits for a finished pylon (power)
+        covers: [coach.build_afford]
       - plan: scenario plan  # the build's game plan (Steven 2026-11-26; deviation 178)
         covers: [coach, coach.plan]
+      - scout: scenario scout  # "提醒一下去做侦查" (Steven 2026-11-26; deviation 186)
+        covers: [coach, coach.scout]
+      - hints: scenario hints  # production all busy, another gas (2026-11-26; deviation 187)
+        covers: [coach, coach.production_more, coach.gas_more]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - kite_amove: scenario kite_amove
@@ -106,6 +112,16 @@ nightly:
   streams:
     - - gas: scenario gas
         covers: [auto_gas]
+      - scout-terran: scenario scout --race terran  # the scout lean item plays Protoss
+        covers: [coach.scout]
+      - scout-zerg: scenario scout --race zerg
+        covers: [coach.scout]
+      - afford-zerg: scenario afford --race zerg
+        covers: [coach.build_afford]
+      - hints-protoss: scenario hints --race protoss
+        covers: [coach.production_more, coach.gas_more]
+      - hints-zerg: scenario hints --race zerg
+        covers: [coach.gas_more]
       - gas_plan-terran: scenario gas_plan --race terran
         covers: [auto_gas, auto_gas.plan]
       - money: scenario money
