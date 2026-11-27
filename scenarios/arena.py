@@ -50,7 +50,8 @@ Two ways to use it (every race):
 Options: `keep_map` (the map stays shown: a fight that orders or counts units out of our
 sight), `creep` (creep tumors of ours at these points, kept; the field is ready once there is
 creep under them: a queen transfuses only on creep), Clearing's `enemy_home=False` (no enemy
-base at all, an enemy depot behind its start keeps it in the game).
+base at all, an enemy depot behind its start keeps it in the game) and `our_home=True` (our
+town hall at our start stays, with its creep: debug tumors spread little).
 Fight near the map's middle (the camera is there); spawn what you need once the field is clear
 (nothing is killed after); do not count on a worker, a town hall or the opponent's base; order
 the enemy yourself (debug_control_enemy) and re-send now and then (the computer still gives
@@ -97,8 +98,10 @@ class Clearing:
     run, a tumor in the middle and one 4 east, had creep under the first only after 20 s; the
     Zerg fights check 2 around the middle (their CREEP_CHECK). `enemy_home`: the enemy's town
     hall at its start stays (the module docstring); False: an enemy depot behind its start
-    instead, and everything else dies. Macro switches are not touched: the scenario sets its
-    own (arena() does it for you)."""
+    instead, and everything else dies. `our_home`: our town hall at our start stays too, with
+    its creep (the Zerg session's zerg_deploy, 2026-11-26: crawlers root only on creep, and a
+    debug tumor's creep did not reach 2 cells in 30 s). Macro switches are not touched: the
+    scenario sets its own (arena() does it for you)."""
 
     def __init__(
         self,
@@ -107,12 +110,15 @@ class Clearing:
         creep_wait_s: float = CREEP_WAIT_S,
         enemy_home: bool = True,
         creep_check: Iterable[Point2] | None = None,
+        our_home: bool = False,
     ) -> None:
         self.keep_map = keep_map
         self.creep = tuple(creep)
         self.creep_check = tuple(creep_check) if creep_check is not None else self.creep
         self.creep_wait_s = creep_wait_s
         self.enemy_home = enemy_home
+        self.our_home = our_home
+        self.our_start: Point2 | None = None
         self.ready = False  # clear, and the creep there
         self.cleared = False
         self.keepers: list[Point2] = []  # ours, and the enemy's when enemy_home is False
@@ -126,6 +132,7 @@ class Clearing:
         """The keepers (and tumors), the map shown: call it in on_start."""
         if bot.enemy_start_locations:
             self.enemy_start = bot.enemy_start_locations[0]
+        self.our_start = bot.start_location
         middle = bot.game_info.map_center
         me, foe = player(bot.player_id), player(3 - bot.player_id)
         ours = find_pathable(bot, bot.start_location.towards(middle, -KEEPER_BEHIND))
@@ -140,8 +147,17 @@ class Clearing:
         await bot.client.debug_show_map()  # the enemy's start in the next observation
 
     def is_keeper(self, unit: Any) -> bool:
-        """Ours that stay: the depot (nobody starts with one) and the tumors."""
-        return bool(unit.type_id == KEEPER or unit.type_id in TUMORS)
+        """Ours that stay: the depot (nobody starts with one) and the tumors; with our_home our
+        town hall at our start too."""
+        if unit.type_id == KEEPER or unit.type_id in TUMORS:
+            return True
+        start = self.our_start
+        return bool(
+            self.our_home
+            and start is not None
+            and unit.type_id in ENEMY_START_TYPES
+            and unit.distance_to(start) < 3
+        )
 
     def is_enemy_keeper(self, unit: Any) -> bool:
         if not self.enemy_home:
@@ -209,11 +225,12 @@ class Arena:
         look_at: Point2 | None = None,
         keep_map: bool = False,
         creep: Iterable[Point2] = (),
+        our_home: bool = False,
     ) -> None:
         self.inner = inner
         self.keep = frozenset(keep)  # macro assists left as they are (the one under test)
         self.look_at = look_at  # None: the map's middle
-        self.field = Clearing(keep_map=keep_map, creep=creep)
+        self.field = Clearing(keep_map=keep_map, creep=creep, our_home=our_home)
         self.camera: Point2 | None = None
         self._camera_at = -FOLLOW_S
 
@@ -259,6 +276,8 @@ def arena(
     look_at: Point2 | None = None,
     keep_map: bool = False,
     creep: Iterable[Point2] = (),
+    our_home: bool = False,
 ) -> Arena:
-    """`inner` played in the arena (the module docstring); keep_map, creep: as Clearing's."""
-    return Arena(inner, keep, look_at, keep_map, creep)
+    """`inner` played in the arena (the module docstring); keep_map, creep, our_home: as
+    Clearing's."""
+    return Arena(inner, keep, look_at, keep_map, creep, our_home)

@@ -225,6 +225,45 @@ class OpenTerrain:
         return 0.0
 
 
+class GridCreep:
+    """The game's creep and placement grids as the bot saw them at its last step (burnysc2's
+    PixelMap `data_numpy`: arrays indexed [y, x], nonzero = set). Cell (x, y) is [x, x+1).
+    `visibility`: the game's (2 = in vision now); None: everything counts as seen. Read by
+    bot_query: Zerg's auto_creep, and auto_deploy for a crawler's root (every race)."""
+
+    def __init__(self, creep: Any, placement: Any, visibility: Any = None) -> None:
+        self._creep = creep
+        self._placement = placement
+        self._visibility = visibility
+
+    @staticmethod
+    def _at(grid: Any, p: Point) -> bool:
+        x, y = math.floor(p[0]), math.floor(p[1])
+        height, width = grid.shape
+        return 0 <= x < width and 0 <= y < height and bool(grid[y, x])
+
+    def creep(self, p: Point) -> bool:
+        return self._at(self._creep, p)
+
+    def placeable(self, p: Point) -> bool:
+        return self._at(self._placement, p)
+
+    def visible(self, p: Point) -> bool:
+        """In vision now (a tumor's spread must be: CantSeeBuildLocation otherwise, Z34)."""
+        grid = self._visibility
+        if grid is None:
+            return True
+        x, y = math.floor(p[0]), math.floor(p[1])
+        height, width = grid.shape
+        return 0 <= x < width and 0 <= y < height and int(grid[y, x]) == VISIBLE
+
+    def creep_cells(self) -> int:
+        return int(self._creep.sum())
+
+    def placeable_cells(self) -> int:
+        return int(self._placement.sum())
+
+
 @dataclass(frozen=True)
 class Snapshot:
     loop: int

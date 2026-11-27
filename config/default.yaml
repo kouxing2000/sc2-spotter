@@ -541,6 +541,45 @@ macro:
         undeploy: MORPH_OVERSEERMODE     # 3745
         place: here
         wait_safe: true
+      # Zerg (the Zerg session, Steven 2026-11-26: "你 A 或移动它们时，拔起、走过去，到了在菌毯
+      # 上扎下"; docs/races/zerg.md Z42). The lurker burrows with the army's front ("跟着部队前沿
+      # 钻地"), and on the way like a tank. Unburrowed it has no weapon: your A-move shows as
+      # SCAN_MOVE (19) and is given again as a move (as a widow mine's), still an attack.
+      LURKERMP:
+        deployed: LURKERMPBURROWED
+        deploy: BURROWDOWN_LURKER      # 2108 (the generic BURROWDOWN 3661 counts as yours too)
+        undeploy: BURROWUP_LURKER      # 2110 (BURROWUP 3662)
+        place: ahead           # at the army's front: its spines reach 8 before it
+        offset: 1.0
+        spacing: 2.0
+        reach: 8.0             # burrowed (game data 8.0, scenario zerg_deploy)
+        engage_margin: 2.0     # on the way: an enemy ground unit within 8 + 2 (it burrows in about a second)
+      # The crawlers root only where they stop (engage false), on creep: the nearest free 2 x 2
+      # spot with creep within max_adjust (on_creep). None there: they stay uprooted and say so
+      # once ("no_creep"), and root once creep comes. Never sent anywhere else.
+      SPINECRAWLERUPROOTED:
+        deployed: SPINECRAWLER
+        deploy: SPINECRAWLERROOT_SPINECRAWLERROOT        # 1729, takes the point
+        undeploy: SPINECRAWLERUPROOT_SPINECRAWLERUPROOT  # 1725
+        also: [MORPH_ROOT, MORPH_UPROOT]                 # 3680, 3681: the generic root and uproot
+        place: here
+        at_spot: true
+        on_creep: true
+        footprint: 2
+        engage: false
+        reach: 7.0             # rooted (game data 7.0, scenario zerg_deploy)
+      SPORECRAWLERUPROOTED:
+        deployed: SPORECRAWLER
+        deploy: SPORECRAWLERROOT_SPORECRAWLERROOT        # 1731, takes the point
+        undeploy: SPORECRAWLERUPROOT_SPORECRAWLERUPROOT  # 1727
+        also: [MORPH_ROOT, MORPH_UPROOT]
+        place: here
+        at_spot: true
+        on_creep: true
+        footprint: 2
+        engage: false
+        reach: 7.0             # air (game data 7.0, scenario zerg_deploy)
+        air: true
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the

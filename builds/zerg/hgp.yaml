@@ -41,3 +41,42 @@ army:
 armies:
   lingbane: { ZERGLING: 10, BANELING: 4, MUTALISK: 2 }
   roach: { ROACH: 8, RAVAGER: 2, ZERGLING: 4, HYDRALISK: 4 }
+
+# The plan (format: builds/protoss/README.md). Ours, as the build (an example, no source): drone
+# behind queens; once ling speed is done a few speedlings poke at their third; the lings come
+# home at 4:30 with the baneling nest up (a first push may come from 5:00 on); then a ling-bane
+# attack on their third once baneling speed and +1 melee are done (army_supply 30 with the
+# queens: some 40 lings and 12 banes), with eight lings running into their main.
+plan:
+  - posture: defend
+    label: Drone up, hold the natural
+    say: 先守，狂补工蜂，女王守家
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ZERGLINGMOVEMENTSPEED: done }
+    label: Speedlings at their third
+    say: 跳虫速度好了，去骚扰
+    squads:
+      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬农民，看到兵就跑 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { BANELINGNEST: 1, time: "4:30" }
+    label: Ling bane at the third
+    say: 跳虫回家，等毒爆速度
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { CENTRIFICALHOOKS: done, ZERGMELEEWEAPONSLEVEL1: done, army_supply: 30 }
+    label: Ling bane push
+    say: 毒爆速度和近战攻击一级好了，跳虫毒爆进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民 }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy and their gas count (also tells the race against random)" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, army], say: "侦查：头两只跳虫去对面分矿门口，看兵出来没有", source: "ours: the first lings watch their natural until speed" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: before the ling-bane push, their tech (tanks, colossi, banelings) and army" }

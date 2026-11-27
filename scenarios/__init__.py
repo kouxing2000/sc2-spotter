@@ -238,6 +238,15 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.zerg_bile",
         "plays Zerg, fast: 4 ravagers vs 2 sieged tanks and a cannon; auto_bile; --compare",
     ),
+    "zerg_lurker": (
+        "scenarios.zerg_lurker",
+        "plays Zerg, fast: 2 lurkers, 8 marines charge; auto_deploy burrows them; --compare",
+    ),
+    "zerg_deploy": (
+        "scenarios.zerg_deploy",
+        "plays Zerg, micro only: auto_deploy's lurkers (at the front, on the way) and crawlers "
+        "(uproot, walk, root on creep); the game's echo of a rooted crawler's move; --compare",
+    ),
     "zerg_casts": (
         "scenarios.zerg_casts",
         "plays Zerg, fast: transfusion, corrosive bile, the lurker's burrow in this SC2 (rule 3)",

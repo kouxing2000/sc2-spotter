@@ -163,6 +163,12 @@ PROFILE = RaceProfile(
         "transfuse": "auto_transfuse",
         "transfusion": "auto_transfuse",
         "bile": "auto_bile",
+        # the shared auto_deploy with Zerg's rows (Z42): !lurker off, !crawler remind
+        "lurker": "auto_deploy",
+        "burrow": "auto_deploy",
+        "crawler": "auto_deploy",
+        "spine": "auto_deploy",
+        "spore": "auto_deploy",
     },
     coach=ZergCoach,
 )

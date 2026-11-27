@@ -56,3 +56,37 @@ armies:
   roach: { ROACH: 10, RAVAGER: 4, ZERGLING: 4 }
   hydra: { ROACH: 6, HYDRALISK: 6, RAVAGER: 2 }
   lurker: { HYDRALISK: 6, LURKERMP: 3, ROACH: 4 }
+
+# The plan (format: builds/protoss/README.md). From the source (verthimax, Spawning Tool 199819):
+# drone to 66 behind queens and 4 safety roaches (3:50), then "+1/+1 roach ravager all in" once
+# +1/+1 and roach speed finish, about 7:00. No harass: the source has none, all-in builds drone.
+# Ours: where the army stands (the natural, then the third once it is up), the enemy third as the
+# target (a 3-CC Terran's weakest base), and two roaches home with the queens (the source: "at
+# 6:00 or later get ready to defend", a big attack or a drop may come).
+plan:
+  - posture: defend
+    label: Drone up, hold the natural
+    say: 先守，狂补工蜂，女王守家
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { ROACH: 4 }
+    label: Safety roaches at the third
+    say: 四只蟑螂好了，还是守，补工蜂到六十六个
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { ZERGMISSILEWEAPONSLEVEL1: done, ZERGGROUNDARMORSLEVEL1: done, GLIALRECONSTITUTION: done }
+    label: +1/+1 roach ravager push
+    say: 攻防一级和蟑螂速度好了，蟑螂破坏者全军进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: home, units: { ROACH: 2 }, group: 2, target: our_main, say: 2队两只蟑螂留在主矿防空投 }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). The source names
+# no scouting: all ours.
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look (a CC there, a reaper)" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy barracks and their gas count" }
+  - { who: zergling, when: { ZERGLINGMOVEMENTSPEED: done }, look: [natural, third, army], say: "侦查：跳虫速度好了，两只跳虫去对面分矿和三矿门口，看几个基地、兵出来没有", source: "ours: SortOf (zvtbane's source) checks their natural with a zergling at 3:40 for 2 or 3 CCs; here once speed is done, and they stay out to see the army move" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army, third], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: Lair at 4:40 (the source); before the ~7:00 push, see their tanks, starports and army" }

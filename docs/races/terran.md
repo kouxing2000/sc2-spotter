@@ -79,7 +79,7 @@ Steven 2026-11-26 的原话：
 ```
 
 - 名字先在 burnysc2 和 `data/stableid-98745.json` 查（守则 3），加载时 `DeployUnitConfig` 会查一遍；场景里再问游戏单位能用哪些能力。
-- 部署要指定一个点的（脊针爬虫、孢子爬虫扎根要点在菌毯上；解放者的圈）：`at_spot: true`，部署命令带上它的位置，不先走过去。脊针、孢子的“位置要在菌毯上”这一条代码里没有，虫族会话要自己加（可以在表里加个规则值，或者 `place: here`）。
+- 部署要指定一个点的（脊针爬虫、孢子爬虫扎根要点在菌毯上；解放者的圈）：`at_spot: true`，部署命令带上它的位置，不先走过去。脊针、孢子的“位置要在菌毯上”虫族会话加了（2026-11-26：表项 `on_creep`、`footprint`，路上不扎是 `engage: false`，见 `docs/races/zerg.md` Z42）。
 - 观察者（`OBSERVER` → `OBSERVERSIEGEMODE`，`MORPH_SURVEILLANCEMODE` / `MORPH_OBSERVERMODE`）是飞的：不在“军队”里，自己可以 `with_army` 或 `here`；common logic 会话加。单测 `test_every_race_deploys_its_rows_in_a_game` 里潜伏者、观察者的行能用（只在单测里加了）。
 - 有对空的形态要防空军的（像解放者）：`keep_for_air`；部署要指定点的：`at_spot` 加 `cast_range`；你按的别的变形能力也算你的：`also`。
 - 对某个种族改默认值：`config/races/<race>.yaml` 的 `macro: { auto_deploy: { ... } }`。

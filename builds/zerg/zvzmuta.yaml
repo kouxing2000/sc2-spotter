@@ -56,3 +56,37 @@ army:
 armies:
   roachmuta: { ROACH: 10, RAVAGER: 3, MUTALISK: 5 }
   roach: { ROACH: 10, RAVAGER: 4 }
+
+# The plan (format: builds/protoss/README.md). From the source (verthimax, Spawning Tool 199493):
+# no baneling nest, so ling pressure may come at about 28 supply (more lings or a wall); five
+# mutas (4:43-4:58) "to one-shot drones and scout", only those harass; the third at 5:03 with
+# roaches escorting it; maxed on roach-ravager with the attack upgrades at about 7:09. Ours: the
+# attack at 7:10 on their third once roach speed and +1 missile are done (the source maxes out
+# there but names no push), and the mutas on their mineral line the whole time.
+plan:
+  - posture: defend
+    label: Drone up, no bane nest
+    say: 先守，狂补工蜂，对面跳虫来了就补跳虫
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { MUTALISK: 5 }
+    label: Five mutas on the drones
+    say: 五只飞龙好了，去骚扰，蟑螂护送三矿
+    squads:
+      - { name: mutas, units: { MUTALISK: 5 }, group: 3, target: enemy_mineral_line, say: 3队五只飞龙去对面矿区咬工蜂 }
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { ZERGMISSILEWEAPONSLEVEL1: done, GLIALRECONSTITUTION: done, time: "7:10" }
+    label: Maxed roach ravager push
+    say: 七分钟满人口，蟑螂速度好了，蟑螂破坏者进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: mutas, units: { MUTALISK: 5 }, group: 3, target: enemy_mineral_line, say: 3队飞龙继续咬工蜂 }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural, third], source: "verthimax (the source): the first overlord straight to their natural entrance, to see if they take a third (on high ground, or over air space when a queen walks out)" }
+  - { who: overlord, when: { OVERLORD: 2 }, look: [natural], say: "侦查：第二个领主去对面另一条出口，看他们的墙", source: "verthimax (the source): the second overlord along their other way out, to look at their wall" }
+  - { who: zergling, when: { time: "3:00" }, look: [third], say: "侦查：造两只跳虫去看对面三矿，比一比双方工蜂数", source: "verthimax (the source): a zergling looks at their third, and the drone counts tell whether to all-in; the 3:00 is ours (the steps make no lings: make a pair)" }
+  - { who: changeling, when: { time: "5:20" }, look: [army, tech], say: "侦查：变一只眼虫，用变形虫去看对面的兵力和科技", source: "verthimax (the source): an overseer at 5:20" }

@@ -106,6 +106,11 @@ def test_the_game_facts() -> None:
         "transfuse": "auto_transfuse",
         "transfusion": "auto_transfuse",
         "bile": "auto_bile",
+        "lurker": "auto_deploy",  # the shared auto_deploy's Zerg rows (Z42)
+        "burrow": "auto_deploy",
+        "crawler": "auto_deploy",
+        "spine": "auto_deploy",
+        "spore": "auto_deploy",
     }
 
 

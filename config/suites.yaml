@@ -120,6 +120,8 @@ lean:
         covers: [baneling_split]
       - banelings-workers: scenario banelings_workers --race terran --compare  # SCVs in the mineral line
         covers: [baneling_split]
+      - zerg_deploy: scenario zerg_deploy  # micro only: lurkers at the front and on the way, crawlers root on creep
+        covers: [auto_deploy]
 
 nightly:
   about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 55 minutes
@@ -374,3 +376,5 @@ value:
         covers: [auto_transfuse]
       - m-bile: scenario zerg_bile --compare
         covers: [auto_bile]
+      - m-lurker: scenario zerg_lurker --compare  # off: nobody burrows them (no weapon up)
+        covers: [auto_deploy]

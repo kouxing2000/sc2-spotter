@@ -34,3 +34,32 @@ army:
 armies:
   roach: { ROACH: 8, RAVAGER: 3, ZERGLING: 4, HYDRALISK: 4 }
   hydra: { HYDRALISK: 8, ROACH: 4, ZERGLING: 4 }
+
+# The plan (format: builds/protoss/README.md). Ours, as the build (an example, no source): drone
+# behind queens; a speedling poke on their third once ling speed is done; a roach push on their
+# third once roach speed and +1 missile are done with ten roaches.
+plan:
+  - posture: defend
+    label: Drone up, hold the natural
+    say: 先守，狂补工蜂，女王守家
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ZERGLINGMOVEMENTSPEED: done }
+    label: Speedlings at their third
+    say: 跳虫速度好了，去骚扰
+    squads:
+      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬农民，看到兵就跑 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { GLIALRECONSTITUTION: done, ZERGMISSILEWEAPONSLEVEL1: done, ROACH: 10 }
+    label: Roach push
+    say: 蟑螂速度和远程攻击一级好了，蟑螂进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy and their gas count" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "ours: before the roach push, their tech and army" }

@@ -29,7 +29,8 @@ the summary counts them. `--drill` is the exception: a realtime version near the
 for the manual G1 check (docs/manual-test.md), where overrides are the point.
 
 The unattended runs are in the arena (scenarios/arena.py): no bases, no macro, only the
-copilot's micro. The drill is not: the human plays it from their base, as before.
+copilot's micro; the mineral line (`banelings_workers`) with our town hall kept (`our_home`),
+its workers spawned each trial. The drill is not: the human plays it from their base, as before.
 """
 
 from __future__ import annotations
@@ -99,7 +100,9 @@ SIDES: dict[str, Side] = {
 WORKERS: dict[str, str] = {"terran": "SCV", "zerg": "DRONE", "protoss": "PROBE"}
 # A worker lives through one baneling (SCV 45, drone 40, probe 20 + 20), not two. Measured with
 # 6 banelings, 5 trials a side: SCVs +4.2, probes +3.2, drones +2.4 (3 a side: +1.7, +4.0, +0.3).
-WORKER_GAINS: dict[str, float] = {"terran": 1.0, "zerg": 1.0, "protoss": 2.0}
+# In the arena (our_home, 2026-11-26): probes +1.0 and +1.8, drones +0.6 and +1.4 (two runs):
+# more of them live with the split off than before, so the probes' bar is 1.0 too
+WORKER_GAINS: dict[str, float] = {"terran": 1.0, "zerg": 1.0, "protoss": 1.0}
 WORKER_SIDES: dict[str, Side] = {
     race: Side(race, ((worker, 12),), 6, WORKER_GAINS[race], minerals=True)
     for race, worker in WORKERS.items()
@@ -556,8 +559,9 @@ def run(
         realtime=drill,
         interactive=drill,
         run_prefix=prefix,
-        # the arena clears bases and workers: not for the drill, nor for the mineral line's SCVs
-        scenario=scenario if drill or workers else arena(scenario),
+        # the arena clears bases and workers: not for the drill (the human plays from the base);
+        # the mineral line keeps our town hall (our_home), its workers are spawned each trial
+        scenario=scenario if drill else arena(scenario, our_home=workers),
         game_time_limit=int(30 + setup.seconds_per_trial * len(plan)),
     )
     results = scenario.results()

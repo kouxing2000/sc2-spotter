@@ -54,3 +54,45 @@ armies:
   roachhydra: { HYDRALISK: 8, ROACH: 8, RAVAGER: 2, ZERGLING: 4 }
   lurker: { HYDRALISK: 6, LURKERMP: 4, ROACH: 4 }
   corruptor: { HYDRALISK: 8, ROACH: 4, CORRUPTOR: 4 }
+
+# The plan (format: builds/protoss/README.md). From the source (verthimax, Spawning Tool 199494):
+# queens and spores against oracles, 66 drones at 5:00 before the 4th base (the build "dies to
+# mass roaches": defend while droning), then attack at about 8:00 near 180 supply with some 16
+# hydras, roaches, lings and ravagers, +1 missile and the hydra upgrade. Ours: the speedling
+# harass on their third (the source's lings only look), where the army stands, army_supply 70
+# as a floor for the 8:00 push (about two thirds of a maxed army), the enemy third as the target
+# and eight lings running into their main while the army fights there.
+plan:
+  - posture: defend
+    label: Drone up, spores vs oracles
+    say: 先守，狂补工蜂，女王和孢子防先知
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ZERGLINGMOVEMENTSPEED: done }
+    label: Speedlings at their third
+    say: 跳虫速度好了，去骚扰
+    squads:
+      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑 }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "5:00" }
+    label: 66 drones, army up at the third
+    say: 五分钟了，开四矿，开始出兵，跳虫回家
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { EVOLVEMUSCULARAUGMENTS: done, ZERGMISSILEWEAPONSLEVEL1: done, time: "8:00", army_supply: 70 }
+    label: Roach hydra push at 8:00
+    say: 八分钟，刺蛇速度和远程攻击一级好了，蟑螂刺蛇进攻
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬探机 }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], say: "侦查：第一个领主先看自己分矿，开了分矿再飞去对面分矿门口", source: "verthimax (the source): the first overlord watches our natural against a probe's hatch block, then their natural entrance (on high ground once stalkers come)" }
+  - { who: overlord, when: { OVERLORD: 2 }, look: [proxy], say: "侦查：第二个领主守自己分矿口，看有没有炮台", source: "verthimax (the source): the second overlord watches our natural entrance for a cannon rush" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, to count their gases (two early: stargate or a gateway attack) and find a proxy gateway" }
+  - { who: zergling, when: { time: "3:30" }, look: [tech, third], say: "侦查：派跳虫去对面主矿看科技：有星门就补孢子，蟑螂巢晚点造", source: "verthimax (the source): the roach warren at 3:40, or 4:30 when you scout a Stargate; the lings at 3:39 look at their base" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面的科技和兵力", source: "verthimax (the source) scouts with an overseer; ours: as soon as Lair is done, to see their tech switch (air, robo, templar)" }
