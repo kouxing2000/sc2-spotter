@@ -21,9 +21,11 @@
   (the test fails, the rest still run, exit code 1). The whole run is one test, at most 3
   minutes (CLAUDE.md); no single test comes near STUCK_S (`pytest --durations=15` shows the
   slowest).
-- The run is split over four processes, a test file to each (pyproject.toml's addopts,
-  2026-11-27): a module's fixtures run once in its process; nothing here is shared across
-  processes but the read-only repo.
+- The run is split over WORKERS processes, a test file to each (pytest-xdist, 2026-11-27: 180 s
+  down to about 50): a module's fixtures run once in its process; nothing here is shared across
+  processes but the read-only repo. Set here, not in pyproject.toml's addopts, so that a venv
+  without pytest-xdist yet (not synced; `copilot integrate` runs pytest on its own session's
+  Python) still runs, in one process. `-n 0` for one process; `-n 6` for six.
 """
 
 from __future__ import annotations
@@ -47,6 +49,21 @@ STUCK_ENV = "SC2_COPILOT_STUCK_S"  # tests/test_processes.py checks the guard wi
 STUCK_S = float(os.environ.get(STUCK_ENV) or 60.0)
 _terminal: list[int] = []  # the terminal's stderr, kept before pytest captures it
 _lock_numbers = itertools.count(1)  # each test's own game lock file
+WORKERS = 4  # pytest-xdist processes: 4 and 6 took the same (46-50 s); fewer beside games
+REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config: pytest.Config) -> None:
+    """WORKERS processes, a test file to each, unless `-n` was given; only where pytest-xdist is
+    installed (else there is no `numprocesses`), only in this repo's own run (not a pytest a test
+    starts in tmp_path with this conftest, tests/test_processes.py), never in a worker. Runs
+    before xdist's own hook (registered later), which starts the processes."""
+    option = config.option
+    unset = getattr(option, "numprocesses", 0) is None
+    if unset and not hasattr(config, "workerinput") and config.rootpath == REPO:
+        option.numprocesses = WORKERS
+        option.dist = "loadfile"
 
 
 def pytest_configure(config: pytest.Config) -> None:

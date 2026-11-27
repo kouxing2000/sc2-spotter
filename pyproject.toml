@@ -54,6 +54,3 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Four processes (pytest-xdist), a test file to each: the whole run went from 180 s to about 50 s
-# (2026-11-27; Steven: one test, one pytest, at most 3 minutes). `-n 0` for one process.
-addopts = "-n 4 --dist loadfile"
