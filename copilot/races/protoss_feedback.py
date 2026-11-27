@@ -31,6 +31,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import MacroBehaviorConfig, RestoreMode, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
+from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.races.protoss_combat import enemy_army, own_army
 from copilot.snapshot import Snapshot, UnitView, distance
@@ -80,11 +81,15 @@ class AutoFeedback(MacroBase):
         self.targets = frozenset(cfg.targets)
         self.pending_loops = seconds_to_loops(cfg.pending_s)
         self.cast_loops = seconds_to_loops(cfg.max_duration_s)
-        self.value_of: Any = None  # name -> minerals + gas (the pipeline sets the game data's)
+        self.value_of: Any = None  # name -> minerals + gas (wire(): the game data's)
         self._planned: dict[int, int] = {}  # templar -> its target (this step's choice)
         self._sent: dict[int, int] = {}  # target -> loop a templar was sent at it
         self._cast_from: dict[int, float] = {}  # templar -> its energy when sent
         self.casts = 0  # Feedbacks sent this game (the summary's report)
+
+    def wire(self, services: Services) -> None:
+        """Targets ranked by the game data's unit values (2026-11-26)."""
+        self.value_of = services.value_of
 
     def in_range(self, templar: UnitView, enemy: UnitView) -> bool:
         reach = self.feedback.cast_range + templar.radius + enemy.radius

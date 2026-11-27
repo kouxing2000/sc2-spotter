@@ -88,7 +88,7 @@ def test_unit_values_are_minerals_and_gas_of_every_known_type_for_auto_join() ->
     values = unit_values(SimpleNamespace(game_data=SimpleNamespace(units=units)))  # type: ignore[arg-type]
     assert values == {"ZERGLING": 25.0, "BANELING": 75.0}
     game = Game()
-    game.copilot.coach.set_facts(GameFacts(values=values))
+    game.copilot.set_facts(GameFacts(values=values))
     join = game.copilot.behaviors["auto_join"]
     assert isinstance(join, AutoJoin) and join.value_of is not None
     assert join.value_of("BANELING") == 75.0 and join.value_of("MARINE") is None

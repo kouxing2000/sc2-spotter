@@ -33,6 +33,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
+from copilot.micro.base import Services
+from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
@@ -75,11 +77,19 @@ class AutoShade(MacroBase):
         self.unit_types = frozenset({ADEPT})
         self.shade_loops = seconds_to_loops(cfg.shade_s)
         self.last_loops = seconds_to_loops(cfg.last_s)
-        self.join: Any = None  # auto_join (the pipeline sets it): its strength and counts
+        # the auto_join behavior (wire()): its strength and counts. Not `join`: that is
+        # AutoJoin's own config (code audit, 2026-11-26)
+        self.auto_join: AutoJoin | None = None
         self.shades: dict[int, Shade] = {}  # shade tag -> its adept and when it appeared
         self._loop = -1
         self.cancels = 0  # shifts cancelled this game (the summary's report)
         self.seen = 0  # shades paired with an adept this game
+
+    def wire(self, services: Services) -> None:
+        """A fight weighed as auto_join weighs it (2026-11-26)."""
+        join = services.behavior("auto_join")
+        if isinstance(join, AutoJoin):
+            self.auto_join = join
 
     def observe(self, snap: Snapshot) -> None:
         """Pair new shades with their adepts; forget the shades gone (once per loop)."""
@@ -106,15 +116,15 @@ class AutoShade(MacroBase):
                 self.seen += 1
 
     def strength(self, unit: UnitView) -> float:
-        if self.join is not None:
-            return float(self.join.strength(unit))
+        if self.auto_join is not None:
+            return float(self.auto_join.strength(unit))
         full = unit.health_max + unit.shield_max
         left = unit.health_percentage * unit.health_max + unit.shield
         return 100.0 * (left / full if full > 0 else 1.0)
 
     def counts(self, unit: UnitView, non_army: frozenset[str]) -> bool:
-        if self.join is not None:
-            return bool(self.join.counts(unit, non_army))
+        if self.auto_join is not None:
+            return bool(self.auto_join.counts(unit, non_army))
         return not unit.is_structure and unit.ground_range > 0
 
     def odds(self, snap: Snapshot, at: tuple[float, float]) -> tuple[float, float]:

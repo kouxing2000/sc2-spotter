@@ -47,6 +47,7 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import AutoRepairConfig, RestoreMode, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import WORKERS, MacroBase
+from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
@@ -70,8 +71,12 @@ class AutoRepair(MacroBase):
         self._planned: dict[int, int] = {}  # this step's requests: SCV tag -> target tag
         self._stepped: dict[int, int] = {}  # SCV tag -> last loop its repair lease stepped
         self.repair_loops = seconds_to_loops(cfg.repair_max_s)
-        # the pipeline: a unit type's (minerals, gas) from the game data (GameFacts.costs)
+        # wire(): a unit type's (minerals, gas) from the game data (GameFacts.costs)
         self.costs: Callable[[str], tuple[int, int] | None] | None = None
+
+    def wire(self, services: Services) -> None:
+        """No repair that costs gas while there is none (test audit, 2026-11-25)."""
+        self.costs = services.cost_of
 
     def note_human_toggles(self, ability_id: int, tags: Iterable[int]) -> None:
         if ability_id == EFFECT_REPAIR_SCV:

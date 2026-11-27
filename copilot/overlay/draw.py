@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from copilot.config import OverlayConfig
-from copilot.control.chat import COACH_WORDS
+from copilot.control.names import shared_first, short_names
 from copilot.control.switches import COACH_SWITCHES, coach_rule_on
 from copilot.micro.registry import BEHAVIOR_IDS, MACRO_IDS
 
@@ -23,40 +23,10 @@ if TYPE_CHECKING:
     from copilot.pipeline import Copilot
     from copilot.snapshot import Snapshot
 
-SHORT_NAMES = {
-    "effect_dodge": "dodge",
-    "baneling_split": "split",
-    "low_hp_retreat": "retreat",
-    "blink_back": "blink",
-    "auto_join": "join",
-    "kite": "kite",
-    "unseen_fire": "unseen",
-    "march": "march",
-    "support_safety": "safety",
-    "idle_worker": "work",
-    "auto_repair": "repair",
-    "auto_supply": "supply",
-    "auto_worker": "scv",
-    "auto_gas": "gas",
-    # the races' own (Steven, 2026-11-22: "Yes, both"); built in copilot/races/<race>.py
-    "auto_chrono": "chrono",
-    "auto_inject": "inject",
-    "auto_queens": "queens",
-    "auto_creep": "creep",
-    "auto_mule": "mule",
-    "auto_scan": "scan",
-    "auto_stim": "stim",
-    "auto_deploy": "deploy",  # shared (deviation 185)
-    "auto_cancel": "cancel",
-    "auto_shade": "shade",
-    "auto_feedback": "feedback",
-    "auto_shield": "shield",
-    "auto_beam": "beam",
-    "auto_transfuse": "transfuse",
-    "auto_bile": "bile",
-    # the coach's rules switched on their own (deviation 190): "| plan:off" when one is off
-    **{rule: word for word, rule in COACH_WORDS.items()},
-}
+# id -> its chat word (copilot/control/names.py): the shared behaviors, the races' own (Steven,
+# 2026-11-22: "Yes, both"; their words in copilot/races/<race>.py) and the coach's rules
+# switched on their own (deviation 190: "| plan:off" when one is off)
+SHORT_NAMES = short_names()
 STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
 NEXT_POS = (0.01, 0.04)  # "Next: Barracks [B B] @16"
@@ -97,7 +67,7 @@ def status_line(
     line = f"Copilot {'ON' if master else 'OFF'} | {' '.join(parts)}"
     if modes:
         # the shared ones first, then a race's own (by id: ASCII, S4)
-        order = [m for m in MACRO_IDS if m in modes] + [m for m in modes if m not in MACRO_IDS]
+        order = shared_first(modes, MACRO_IDS)
         line += " | " + " ".join(f"{SHORT_NAMES.get(m, m)}:{modes[m]}" for m in order)
     line += f" | leased {leased}"
     if not coach:
