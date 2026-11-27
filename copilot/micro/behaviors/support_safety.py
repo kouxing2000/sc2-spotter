@@ -17,10 +17,19 @@ When   it is hit (life or shields dropped within `hit_window_s`), or an enemy th
 Where  behind the own army: from the army's center away from the threats' center, `behind`
        (4) on, pushed further until every threat's range + `margin` (2) is clear; with no army,
        straight away from the threats. Units in it stay in (no unload).
+Fixed  one in a fixed form (an observer's surveillance, an overseer's oversight, a phasing
+       prism: they cannot move) is turned mobile first (MORPH_OBSERVERMODE 3739,
+       MORPH_OVERSEERMODE 3745, MORPH_WARPPRISMTRANSPORTMODE 1530), then moved. auto_deploy
+       waits until it is safe to deploy it again (`exposed`, its wait_safe rows: "挨打时先躲，部署
+       等它安全", 2026-11-26).
 Done   out of every threat's range + `margin` and not hit for `hit_window_s`: it then moves to
        where the nearest own fighter stands (with the army, not back into the fire), restore
        keep. A move on the unit itself (follow) the game refused, NotSupported, every time for
        a medivac on a move order (the lean run, 2026-11-26); a right-click on it would load it.
+       A unit that is not army (an observer, an overseer: RaceProfile.non_army) is outside
+       rule 5's army share (deviation 190): it is not in the army count, so a lone observer (0)
+       was refused every time ("max_fraction of the army reached", deploy_observer
+       2026-11-26). A medivac still counts.
        One lease per unit (rule 6): low_hp_retreat is for ground ranged units, march only
        paces; support_safety's priority 55 is above both.
 `!safety on|off`.
@@ -29,6 +38,7 @@ Done   out of every threat's range + `margin` and not hit for `hit_window_s`: it
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from sc2.ids.ability_id import AbilityId
 
@@ -38,6 +48,12 @@ from copilot.micro.base import BehaviorBase
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 HEAL = AbilityId.MEDIVACHEAL_HEAL.value
+# a fixed form -> the morph that makes it mobile again (rule 3: burnysc2, data/stableid-98745)
+MOBILE_AGAIN = {
+    "OBSERVERSIEGEMODE": AbilityId.MORPH_OBSERVERMODE.value,  # 3739
+    "OVERSEERSIEGEMODE": AbilityId.MORPH_OVERSEERMODE.value,  # 3745
+    "WARPPRISMPHASING": AbilityId.MORPH_WARPPRISMTRANSPORTMODE.value,  # 1530
+}
 DETECTORS = frozenset({"OBSERVER", "OBSERVERSIEGEMODE", "OVERSEER", "OVERSEERSIEGEMODE"})
 WORKERS = frozenset({"SCV", "PROBE", "DRONE", "MULE"})
 PUSH_STEPS = 5  # the safe spot is pushed back this many times at most
@@ -153,6 +169,12 @@ class SupportSafety(BehaviorBase):
     def safe(self, u: UnitView, snap: Snapshot) -> bool:
         return not self.threats(u, snap, self.safety.margin) and not self.hit(u, snap)
 
+    def exposed(self, u: UnitView, snap: Snapshot) -> bool:
+        """In danger whatever its job: an enemy has it within its range + reach_margin, or it
+        was just hit. auto_deploy does not deploy a wait_safe unit then (it gets away first)."""
+        self.observe(snap)
+        return bool(self.threats(u, snap, self.safety.reach_margin)) or self.hit(u, snap)
+
     # ------------------------------------------------------------ where to
 
     def refuge(self, u: UnitView, snap: Snapshot) -> Point | None:
@@ -198,11 +220,23 @@ class SupportSafety(BehaviorBase):
         for u in self.units(snap):
             if self.endangered(u, snap) and self.refuge(u, snap) is not None:
                 n = len(self.threats(u, snap, self.safety.reach_margin))
-                out.append(self.request(u.tag, reason=f"{u.type_name} under fire ({n} in range)"))
+                ask = self.request(u.tag, reason=f"{u.type_name} under fire ({n} in range)")
+                if u.type_name in snap.non_army:  # not in the army count: not in its share
+                    ask = replace(ask, share=False)
+                out.append(ask)
         return out
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         self.observe(snap)
+        back = MOBILE_AGAIN.get(unit.type_name)
+        if back is not None:  # fixed: it cannot move; mobile first (the morph shows a step on)
+            if self.safe(unit, snap) or any(o.ability_id == back for o in unit.orders):
+                return None
+            issued = lease.last_issued
+            if issued is not None and issued.command.ability_id == back:
+                return None if snap.step <= issued.step + 1 else Command(back)
+            self.moved += 1
+            return Command(back)
         if self.safe(unit, snap):
             army = self.fighters(snap)
             if unit.tag not in self._following and army:
@@ -215,13 +249,15 @@ class SupportSafety(BehaviorBase):
         if spot is None:
             return None
         if lease.last_issued is None:
-            self.moved += 1
+            self.moved += 1  # (a fixed one counted at its morph)
         return Command.move_to(spot)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
         if not self.safe(unit, snap):
             return False
+        if unit.type_name in MOBILE_AGAIN:
+            return True  # safe where it stands: nothing to follow
         following = unit.tag in self._following or not self.fighters(snap)
         return following and (issued is None or snap.step > issued.step)
 

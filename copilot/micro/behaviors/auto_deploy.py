@@ -32,6 +32,13 @@ kind in the table (finished, alive), in this order:
                 (10), until your next order to it
   air           a row with keep_for_air (the liberator: 9): enemy air that close, it stays
                 mobile (its ground mode cannot shoot air), neither on the way nor stopped
+  safe first    a row with wait_safe (the observer, the overseer: 2026-11-26, "挨打时先躲, 部署
+                等它安全"): while an enemy has it within its range + reach_margin or it was
+                just hit (`unsafe`: SupportSafety.exposed, the pipeline wires it) it does not
+                deploy, neither on the way nor stopped. support_safety (55, above auto_deploy)
+                takes it out of fire, and turns a deployed one mobile again first
+A row with no `reach` (no weapon: the observer's surveillance, the overseer's oversight) never
+deploys on the way: only once stopped. Your order undeploys it and is carried out, as above.
 No second command to a unit within pending_s (1) of the last: the game shows it a step later.
 
 Its place (the row's `place`), against the army your order went to (its units but those of the
@@ -67,7 +74,7 @@ remind: "deploy_now" when one would deploy, "undeploy_now" when your order needs
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -243,6 +250,9 @@ class AutoDeploy(MacroBase):
         self._held: set[int] = set()  # holding(): the units it has, at its last plan
         self._held_loop = -(10**9)
         self._plan_step: int | None = None  # the pipeline step of its last plan
+        # (unit, snapshot) -> in danger: a wait_safe row does not deploy (SupportSafety.exposed;
+        # the pipeline wires it)
+        self.unsafe: Callable[[UnitView, Snapshot], bool] | None = None
         self.stats = {
             "deploys": 0,  # stopped (and placed)
             "placed": 0,  # walked the last cells to its place
@@ -426,8 +436,10 @@ class AutoDeploy(MacroBase):
             if t.resuming and t.interrupted is not None:
                 out[tag] = (self._again(u, t.interrupted, t), GO_ON)
                 continue
-            if not auto or self._air_near(u, kind, threats):
-                t.still_since = None  # yours; or enemy air near a unit that stays mobile for it
+            if not auto or self._air_near(u, kind, threats) or self._in_danger(u, kind, snap):
+                # yours; or enemy air near a unit that stays mobile for it; or it gets away
+                # first (support_safety), and its wait starts once it is safe
+                t.still_since = None
                 continue
             close = gap is not None and kind.row.too_close > 0 and gap <= kind.row.too_close
             if self._engage(u, kind, t, gap, close):
@@ -459,6 +471,10 @@ class AutoDeploy(MacroBase):
         self._held, self._held_loop = held, snap.loop
         return out
 
+    def _in_danger(self, u: UnitView, kind: Kind, snap: Snapshot) -> bool:
+        """A wait_safe row in danger (support_safety's): it does not deploy now."""
+        return kind.row.wait_safe and self.unsafe is not None and self.unsafe(u, snap)
+
     def _air_near(
         self, u: UnitView, kind: Kind, threats: tuple[list[UnitView], list[UnitView]]
     ) -> bool:
@@ -475,7 +491,10 @@ class AutoDeploy(MacroBase):
         return min(threats[0], key=lambda e: distance(e.position, u.position)).position
 
     def _engage(self, u: UnitView, kind: Kind, t: Track, gap: float | None, close: bool) -> bool:
-        """An enemy came within its reach on the way (or while it stands): deploy there."""
+        """An enemy came within its reach on the way (or while it stands): deploy there. Not
+        a row with no reach (no weapon: an observer deploys once stopped only)."""
+        if kind.row.reach <= 0:
+            return False
         if gap is None or close or gap > kind.row.reach + kind.row.engage_margin:
             return False
         if t.walk_from is not None and distance(u.position, t.walk_from) < self.deploy_cfg.far:

@@ -7044,3 +7044,64 @@ plan:
 - 检查：ruff、mypy 通过；pytest 1748 过、1 个 xfail；lean 50/50。树 `a5a83113`，`try-all` 快进到 `3097398`。
   - 前一次只合到人族 14b2ea8 时是 42/44：`coach` 要求轨道的“能量满了”，可轨道已经归 auto_mule 了；`terran_scan` 的寡妇雷在竞技场里没开火。人族会话修了（91efe09）。
 - 偏差编号重了两对，主会话改了后来那一个：开局窗口的 183 → 188，神族竞技场的 185 → 189，代码注释和文档一起改了。人族的 183（auto_siege）、185（auto_deploy）不变。
+
+## 观察者的监视模式进部署表（监察王虫的固定模式一起进）；挨打先躲，部署等它安全（2026-11-26，共用逻辑会话）
+
+主会话的要求：观察者停下来就开监视模式，你移动它就关，到了再开；挨打时先躲，部署等它安全；棱镜进不进由这个会话定。
+
+**部署表**（`config/default.yaml` 的 `macro.auto_deploy.units`）
+- 新加两行：
+  - `OBSERVER`：开是 MORPH_SURVEILLANCEMODE（3741），收是 MORPH_OBSERVERMODE（3739）；
+  - `OVERSEER`：开是 MORPH_OVERSIGHTMODE（3743），收是 MORPH_OVERSEERMODE（3745）。
+- 守则 3：四个 id 在 burnysc2 和 `data/stableid-98745.json` 里都查过。游戏自己的技能表（场景里记下的）：
+  - OBSERVER 有 3741，OBSERVERSIEGEMODE 有 3739；
+  - OVERSEER 有 3743，OVERSEERSIEGEMODE 有 3745。
+- 监察王虫是这个会话加的：Steven 说过“如果适用的话，我们很多逻辑不是只在同一个种族上起作用”，虫族的固定模式和观察者是一回事。
+- 两行都是 `place: here`：停在哪儿就在哪儿开；跟着一群兵走的，到了你的点再开。
+- **棱镜不进表**（这个会话定的，和主会话的倾向一样）：
+  - 相位模式是为了折跃兵，什么时候、在哪儿折跃是你的决定；
+  - 开着就不能动、不能装卸，自动开会让它停在危险的地方。
+
+**`auto_deploy` 改了什么**（`copilot/micro/behaviors/auto_deploy.py`）
+- 没有 `reach`（没武器）的行只在停下来时开，路上不开。原来 reach 0 加上 engage_margin 2，敌人到 2 格以内就会在路上开。
+- 新配置 `wait_safe`（每行一个，观察者和监察王虫是 true）：
+  - 有敌人把它放进射程 + support_safety 的 reach_margin，或者刚挨了打（`unsafe`，接 `SupportSafety.exposed`），就不开；
+  - 等它安全以后才开始算 settle_s。
+- 接线在 `copilot/pipeline.py`：有 support_safety 就接上。
+
+**`support_safety` 改了什么**
+- 固定形态（观察者监视模式、监察王虫固定模式、相位棱镜）动不了，所以先发变回去的命令（3739 / 3745 / 1530），等它能动了再躲。
+- 固定形态、原地已经安全的，租约直接结束。
+- 新方法 `exposed`：不管它在不在干活，只看危不危险，给 auto_deploy 用。
+- **偏差 190**：不算部队的单位（观察者、监察王虫，`RaceProfile.non_army`）不算进规则 5 的部队份额。
+  - 为什么：它们本来就不算在部队人数里。场景第一次跑时，只有一个观察者，部队人数是 0，support_safety 的租约每次都被拒（“max_fraction of the army reached”），观察者就这么被打死了。
+  - 医疗运输机照旧算。
+
+**场景** `copilot scenario deploy_observer [--race zerg]`（新加，用共用竞技场 `scenarios/arena.py`，micro_only）
+
+| 试验 | 做什么 | 神族（观察者） | 虫族（监察王虫） |
+| --- | --- | --- | --- |
+| stop | 停着不动 | 2.59 秒开 | 2.59 秒开 |
+| alone | 只选它，移到 12 格外 | 游戏没有回显，也没有报错 | 同左 |
+| group | 和 2 个狂热者一起 F2、A 到 C | 0.18 秒关，12.3 秒后在 C 开（离 C 0 格） | 0.18 秒关，12.8 秒后在 C 开 |
+| danger | 敌方陆战队在 4 格外、旁边有敌方观察者探测 | 0.18 秒变回能动的，躲开，5.2 秒后在离陆战队 8.4 格处再开 | 0.18 秒，6.9 秒，12.4 格 |
+
+- danger 那一项：两族都没有在陆战队射程 + 1 以内开过，单位都活着。
+- 判定：stop、group、danger、技能表、游戏没拒命令。两族都过：神族 28 秒，虫族 29 秒。
+- **alone 只记录，不判定**：只选它一个时，游戏把移动命令丢掉，既不回显也不报错。这和架起的坦克一样（auto_deploy 的说明里写过）。副驾看不到这个命令，所以“你移动它就关”只在命令里还有别的单位时才做得到（`by_selection`）。只有它一个时，要你自己按收起。
+- lean 加了 `deploy_observer`、`deploy_overseer`。
+
+**单测**（`tests/test_deploy_detectors.py`，8 个）
+- 两行的 id；
+- 停下来开、路上不开；
+- 你的命令：先关，再执行，到了再开；
+- 危险时等着，安全以后才开始算时间；坦克不受影响；
+- support_safety 先变回能动的再躲；
+- 一个观察者不算部队份额，医疗运输机照旧算；
+- `exposed` 不看它在不在干活；
+- pipeline 的接线。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1756 个，1 个 xfail，106 秒。
+- lean 的 `support_safety`（29 秒）、`terran_deploy`（56 秒）、`deploy_observer`（30 秒）、`deploy_overseer`（30 秒）都过了。
+- 每个测试都在 3 分钟以内。

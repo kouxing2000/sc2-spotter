@@ -524,6 +524,23 @@ macro:
         reach: 10.0            # on the way: ground enemies within the cast range + the circle's 5 (unverified)
         engage_margin: 2.0
         keep_for_air: 9.0      # enemy air this close: it stays in air mode (ground mode cannot shoot air)
+      # The coordinator, 2026-11-26: the observer's surveillance mode (it sees farther, cannot
+      # move) on when it stops, off when you move it, on again where it gets to. No weapon
+      # (reach 0): never on the way, only stopped. wait_safe: not while an enemy has it in
+      # range or it was just hit ("挨打时先躲，部署等它安全": support_safety takes it away first)
+      OBSERVER:
+        deployed: OBSERVERSIEGEMODE
+        deploy: MORPH_SURVEILLANCEMODE   # 3741
+        undeploy: MORPH_OBSERVERMODE     # 3739
+        place: here            # where it stops (or where your order took it)
+        wait_safe: true
+      # The same for Zerg (the shared logic serves every race it fits): the overseer's oversight
+      OVERSEER:
+        deployed: OVERSEERSIEGEMODE
+        deploy: MORPH_OVERSIGHTMODE      # 3743
+        undeploy: MORPH_OVERSEERMODE     # 3745
+        place: here
+        wait_safe: true
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the

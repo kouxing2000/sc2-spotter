@@ -235,6 +235,11 @@ class Copilot:
         march, deploy = self.behaviors.get("march"), self.behaviors.get("auto_deploy")
         if hasattr(march, "deploy_holds") and hasattr(deploy, "holding"):
             march.deploy_holds = deploy.holding  # type: ignore[union-attr]
+        # ... and does not deploy an observer (a wait_safe row) in danger: support_safety's,
+        # which takes it out of fire first ("挨打时先躲, 部署等它安全", 2026-11-26)
+        safety = self.behaviors.get("support_safety")
+        if hasattr(deploy, "unsafe") and hasattr(safety, "exposed"):
+            deploy.unsafe = safety.exposed  # type: ignore[union-attr]
         # auto_supply looks ahead at what the production buildings take (deviation 169)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):

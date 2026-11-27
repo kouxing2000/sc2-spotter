@@ -105,6 +105,10 @@ lean:
         covers: [auto_deploy]
       - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
         covers: [auto_deploy]
+      - deploy_observer: scenario deploy_observer  # the observer's surveillance; out of fire first (2026-11-26)
+        covers: [auto_deploy, support_safety]
+      - deploy_overseer: scenario deploy_observer --race zerg  # the same for the overseer's oversight
+        covers: [auto_deploy, support_safety]
       - banelings-zerg: scenario banelings --race zerg --compare  # every race (Steven 2026-11-26): 8 zerglings vs 2
         covers: [baneling_split]
       - banelings-protoss: scenario banelings --race protoss --compare  # 6 adepts vs 6
