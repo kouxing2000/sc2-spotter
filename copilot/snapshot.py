@@ -483,7 +483,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
         speed=speed,
         health_max=health_max,
         shield_max=p.shield_max,
-        energy=p.energy if own else 0.0,
+        energy=p.energy,  # enemy casters' too: auto_feedback (2026-11-26)
         addon=_addon(unit) if own and structure and p.add_on_tag else None,
         buffs=_raw_buffs(buff_ids) if own and buffed else frozenset(),
         invulnerable=buffed and _invulnerable(buff_ids),
@@ -520,7 +520,7 @@ def _unit_view(unit: Unit, own: bool) -> UnitView:
         speed=float(unit.movement_speed) * FASTER,
         health_max=unit.health_max,
         shield_max=getattr(unit, "shield_max", 0.0),  # tests' stand-ins may have none
-        energy=unit.energy if own else 0.0,
+        energy=unit.energy if own else float(getattr(unit, "energy", 0.0)),
         addon=_addon(unit) if own else None,
         buffs=_buff_names(unit) if own else frozenset(),
         # tests' stand-ins may have no proto

@@ -119,6 +119,11 @@ def test_the_protoss_facts() -> None:
         "pylon": "auto_supply",
         "shield": "auto_shield",
         "guardian": "auto_shield",
+        "feedback": "auto_feedback",
+        "beam": "auto_beam",
+        "oracle": "auto_beam",
+        "shade": "auto_shade",
+        "adept": "auto_shade",
     }
 
 
@@ -146,6 +151,9 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_gas",
         "auto_shield",
         "auto_cancel",
+        "auto_feedback",
+        "auto_beam",
+        "auto_shade",
     }
     assert "auto_repair" not in built  # probes cannot repair
     # !status order: the shared ones as for Terran, then the race's own
@@ -155,7 +163,10 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         ("auto_worker", "auto"),
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
-        ("auto_shield", "auto"),  # the race's own, highest priority first
+        ("auto_shade", "auto"),  # the race's own, highest priority first
+        ("auto_feedback", "auto"),
+        ("auto_shield", "auto"),
+        ("auto_beam", "auto"),
         ("auto_chrono", "auto"),
     ]
     assert isinstance(game.copilot.coach, ProtossCoach)
@@ -171,6 +182,9 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_gas": "AI-gas",
         "auto_shield": "AI-shield",
         "auto_cancel": "AI-cancel",
+        "auto_feedback": "AI-feedback",
+        "auto_beam": "AI-beam",
+        "auto_shade": "AI-shade",
     }
     assert all(label.isascii() for label in labels.values())
     assert built["auto_chrono"].color == (160, 120, 255)

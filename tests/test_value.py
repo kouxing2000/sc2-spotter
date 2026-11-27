@@ -201,6 +201,20 @@ def test_each_micro_scenario_gives_its_on_and_off() -> None:
         },
     }
     assert [r.verdict for r in value.micro_rows(amove)] == ["better", "better"]
+    beam = {
+        "scenario": "protoss_beam",
+        "compare": {"all": {"energy_left": {"on": 171.4, "off": 154.9}}},
+    }
+    (row,) = value.micro_rows(beam)
+    assert (row.scenario, row.what, row.verdict) == ("beam", "oracle energy left", "better")
+    shade = {
+        "scenario": "protoss_shade",
+        "compare": {"danger": {"adepts_lost": {"on": 0.0, "off": 1.5}, "moved": {"on": 0.6}}},
+    }
+    assert [(r.what, r.verdict) for r in value.micro_rows(shade)] == [
+        ("adepts lost (of 3)", "better"),
+        ("adepts moved in (cells)", "-"),
+    ]
 
 
 def test_assist_all_off_turns_every_assist_off() -> None:

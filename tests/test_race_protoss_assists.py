@@ -16,9 +16,12 @@ from copilot.coach.messages import load_messages
 from copilot.lease.models import Command, Lease
 from copilot.races import get_race
 from copilot.races.protoss import ProtossConfig
+from copilot.races.protoss_beam import BEAM_OFF, AutoBeam
 from copilot.races.protoss_coach import ProtossCoach
 from copilot.races.protoss_combat import DamageWatch
+from copilot.races.protoss_feedback import FEEDBACK, AutoFeedback
 from copilot.races.protoss_placement import repower_spot
+from copilot.races.protoss_shade import CANCEL_SHIFT, AutoShade
 from copilot.races.protoss_shield import GUARDIAN, AutoShield
 from copilot.races.protoss_supply import ProtossSupply
 from copilot.snapshot import OrderView, Snapshot, UnitView
@@ -325,3 +328,185 @@ def test_the_spot_reads_dark_buildings_from_the_bot_itself() -> None:
     spot = asyncio.run(s.find_spot(bot, (35.0, 30.0)))  # type: ignore[arg-type]
     assert spot is not None and math.dist(spot, (20.5, 44.5)) <= 6.0  # (40, 40) is planned
     assert bot.events[-1][1]["tier"] == "repower" and s.unpowered_now == {300}
+
+
+# ---------------------------------------------------------------- the first batch of casts
+# Steven, 2026-11-26: "交给会话做第一批吧". copilot/races/protoss_feedback.py, protoss_beam.py,
+# protoss_shade.py; auto_shield's in-range trigger.
+
+
+def test_guardian_shield_before_the_first_hit_when_three_are_in_range() -> None:
+    marines = [marine(500 + i, (54.5, 49.0 + i)) for i in range(3)]  # in their range already
+    s = shield()
+    first, now = shot([sentry(10, (50.0, 50.0))], marines, hit=False)
+    s.find_triggers(first)
+    assert [r.tag for r in s.find_triggers(now)] == [10]  # nobody hit yet: three in range
+    s = shield()
+    first, now = shot([sentry(10, (50.0, 50.0))], marines[:2], hit=False)
+    s.find_triggers(first)
+    assert s.find_triggers(now) == []  # two: wait for the hit
+
+
+def templar(tag: int, pos: tuple[float, float], energy: float = 75.0) -> UnitView:
+    return unit(tag, "HIGHTEMPLAR", pos=pos, energy=energy, health_max=40.0, shield=40.0)
+
+
+def caster(tag: int, name: str, pos: tuple[float, float], energy: float) -> UnitView:
+    return unit(tag, name, pos=pos, energy=energy, health_max=140.0, radius=0.6)
+
+
+def feedback() -> AutoFeedback:
+    f = AutoFeedback(SETTINGS.auto_feedback, PROTOSS)
+    f.value_of = {"RAVEN": 300.0, "MEDIVAC": 200.0, "GHOST": 275.0}.get
+    return f
+
+
+def test_feedback_the_caster_with_the_most_energy_one_templar_each() -> None:
+    f = feedback()
+    raven = caster(500, "RAVEN", (58.0, 50.0), 120.0)
+    medivac = caster(501, "MEDIVAC", (58.0, 52.0), 120.0)
+    weak = caster(502, "GHOST", (57.0, 48.0), 40.0)  # under min_target_energy
+    far = caster(503, "RAVEN", (80.0, 50.0), 200.0)  # out of range
+    enemies = [raven, medivac, weak, far]
+    snap = snapshot([templar(10, (50.0, 50.0)), templar(11, (50.0, 52.0))], enemies)
+    requests = f.find_triggers(snap)
+    assert sorted(r.tag for r in requests) == [10, 11]
+    # the same energy: the raven (worth more) first, to the nearest templar; one each
+    assert f._planned == {10: 500, 11: 501}
+    assert f.step(snap.own[10], lease(10, f.id), snap) == Command(FEEDBACK, target_tag=500)
+    # the raven was just sent at: another templar takes the medivac, not the raven again
+    again = snapshot([templar(11, (50.0, 52.0))], enemies, loop=104)
+    assert {t: e.tag for t, e in f.choose(again).items()} == {11: 501}
+
+
+def test_no_feedback_without_energy_or_a_caster() -> None:
+    cases = [
+        ([templar(10, (50.0, 50.0), energy=40.0)], [caster(500, "RAVEN", (55.0, 50.0), 150.0)]),
+        ([templar(10, (50.0, 50.0))], [marine(500, (55.0, 50.0), energy=80.0)]),  # no caster
+        ([templar(10, (50.0, 50.0))], [caster(500, "RAVEN", (55.0, 50.0), 20.0)]),
+    ]
+    for own, enemies in cases:
+        assert feedback().find_triggers(snapshot(own, enemies)) == [], (own, enemies)
+
+
+def test_feedback_ends_once_cast_and_says_its_words() -> None:
+    f = feedback()
+    raven = caster(500, "RAVEN", (58.0, 50.0), 120.0)
+    snap = snapshot([templar(10, (50.0, 50.0))], [raven])
+    f.find_triggers(snap)
+    sent = f.step(snap.own[10], lease(10, f.id), snap)
+    held = lease(10, f.id, step=10, command=sent)
+    order = OrderView(FEEDBACK, 500)
+    casting = unit(10, "HIGHTEMPLAR", (50.0, 50.0), orders=[order], energy=75.0)
+    assert not f.done(casting, held, snapshot([casting], [raven], step=11))
+    spent = templar(10, (50.0, 50.0), energy=25.0)
+    assert f.done(spent, held, snapshot([spent], [raven], step=12))
+    ghost = caster(504, "GHOST", (55.0, 50.0), 90.0)
+    assert f.remind(snapshot([templar(10, (50.0, 50.0))], [ghost], loop=200)) == "feedback_ready"
+    assert MSG.reminder("feedback_ready") == "可以反馈" and MSG.name("auto_feedback") == "自动反馈"
+
+
+def oracle(tag: int, pos: tuple[float, float], on: bool = True) -> UnitView:
+    buffs = frozenset({"ORACLEWEAPON"}) if on else frozenset()
+    return unit(tag, "ORACLE", pos=pos, energy=100.0, is_flying=True, buffs=buffs)
+
+
+def test_the_beam_goes_off_after_idle_s_with_nothing_on_the_ground_near() -> None:
+    loops = int(SETTINGS.auto_beam.idle_s * 22.4)
+    lone = [oracle(10, (50.0, 50.0))]
+    b = AutoBeam(SETTINGS.auto_beam, PROTOSS)
+    assert b.find_triggers(snapshot(lone, loop=100)) == []  # quiet from now
+    assert b.find_triggers(snapshot(lone, loop=100 + loops - 4)) == []
+    (request,) = b.find_triggers(snapshot(lone, loop=100 + loops + 1))
+    assert request.tag == 10
+    assert b.step(lone[0], lease(10, b.id), snapshot(lone)) == Command(BEAM_OFF)
+    # a drone near: the beam is working
+    b = AutoBeam(SETTINGS.auto_beam, PROTOSS)
+    drone = unit(500, "DRONE", (54.0, 50.0))
+    for loop in (100, 100 + loops + 1):
+        assert b.find_triggers(snapshot(lone, [drone], loop=loop)) == []
+    # a flier near does not count: the beam cannot hit it
+    b = AutoBeam(SETTINGS.auto_beam, PROTOSS)
+    flier = unit(500, "OVERLORD", (54.0, 50.0), is_flying=True)
+    b.find_triggers(snapshot(lone, [flier], loop=100))
+    assert [r.tag for r in b.find_triggers(snapshot(lone, [flier], loop=100 + loops + 1))] == [10]
+    # the beam off: nothing to do
+    off = [oracle(10, (50.0, 50.0), on=False)]
+    b = AutoBeam(SETTINGS.auto_beam, PROTOSS)
+    for loop in (100, 100 + loops + 1):
+        assert b.find_triggers(snapshot(off, loop=loop)) == []
+    assert MSG.reminder("beam_idle") == "先知光束可以关了" and MSG.name("auto_beam")
+
+
+def adept(tag: int, pos: tuple[float, float]) -> UnitView:
+    return unit(tag, "ADEPT", pos=pos, health_max=70.0, shield=70.0, shield_max=70.0)
+
+
+def shade_of(tag: int, pos: tuple[float, float]) -> UnitView:
+    return unit(tag, "ADEPTPHASESHIFT", pos=pos)
+
+
+def shades() -> AutoShade:
+    s = AutoShade(SETTINGS.auto_shade, PROTOSS)
+    values = {"ADEPT": 125.0, "ROACH": 100.0, "STALKER": 50.0}
+    s.strength = lambda u: values.get(u.type_name, 50.0)  # type: ignore[method-assign]
+    s.counts = lambda u, non_army: u.type_name != "ADEPTPHASESHIFT"  # type: ignore[method-assign]
+    return s
+
+
+def at(
+    adepts: list[UnitView], places: list[tuple[float, float]], *more: UnitView
+) -> list[UnitView]:
+    return [*adepts, *more, *(shade_of(90 + i, p) for i, p in enumerate(places))]
+
+
+def test_a_shade_into_a_lost_fight_is_cancelled_a_safe_one_not() -> None:
+    s = shades()
+    adepts = [adept(10, (30.0, 30.0)), adept(11, (30.5, 30.0))]
+    born = snapshot(at(adepts, [(30.0, 30.0), (30.5, 30.0)]), loop=100)
+    assert s.find_triggers(born) == []  # no enemy near the shades yet
+    assert {t: v.adept for t, v in s.shades.items()} == {90: 10, 91: 11}
+    roaches = [unit(500 + i, "ROACH", (50.0 + i * 0.5, 30.0)) for i in range(6)]  # 600
+    there = snapshot(at(adepts, [(48.0, 30.0), (48.5, 30.0)]), roaches, loop=120)
+    assert sorted(r.tag for r in s.find_triggers(there)) == [10, 11]  # 600 vs 250: cancel
+    assert s.step(there.own[10], lease(10, s.id), there) == Command(CANCEL_SHIFT)
+    assert s.step(there.own[10], lease(10, s.id), there) is None  # once a shade
+    # two roaches: 200 vs 250, not clearly lost: the shade goes on
+    s = shades()
+    s.find_triggers(born)
+    two = snapshot(at(adepts, [(48.0, 30.0), (48.5, 30.0)]), roaches[:2], loop=120)
+    assert s.find_triggers(two) == []
+    # too late: the adepts are about to be there
+    s = shades()
+    s.find_triggers(born)
+    late = 100 + int(SETTINGS.auto_shade.shade_s * 22.4) - 2
+    end = snapshot(at(adepts, [(48.0, 30.0), (48.5, 30.0)]), roaches, loop=late)
+    assert s.find_triggers(end) == []
+    assert MSG.reminder("shade_danger") == "影子那边危险" and MSG.name("auto_shade") == "安全影子"
+
+
+def test_own_units_already_there_count_for_the_shade() -> None:
+    adepts = [adept(10, (30.0, 30.0))]
+    roaches = [unit(500 + i, "ROACH", (50.0, 30.0 + i)) for i in range(3)]  # 300
+    stalkers = [unit(20 + i, "STALKER", (47.0, 30.0 + i)) for i in range(2)]  # 2 x 50 there
+    s = shades()
+    s.find_triggers(snapshot(at(adepts, [(30.0, 30.0)]), loop=100))
+    alone = snapshot(at(adepts, [(48.0, 30.0)]), roaches, loop=120)
+    assert [r.tag for r in s.find_triggers(alone)] == [10]  # 300 vs 125
+    s = shades()
+    s.find_triggers(snapshot(at(adepts, [(30.0, 30.0)]), loop=100))
+    helped = snapshot(at(adepts, [(48.0, 30.0)], *stalkers), roaches, loop=120)
+    assert s.find_triggers(helped) == []  # 300 vs 225: not clearly lost
+
+
+def test_no_cancel_while_the_shade_is_at_its_adept_or_both_spots_are_lost() -> None:
+    """The scenario's first run: roaches near the adepts and the shade's start; the shade was
+    cancelled at 0.09 s and the adepts died where they stood."""
+    adepts = [adept(10, (30.0, 30.0))]
+    roaches = [unit(500 + i, "ROACH", (36.0, 30.0 + i)) for i in range(4)]  # near both spots
+    s = shades()
+    s.find_triggers(snapshot(at(adepts, [(30.0, 30.0)]), roaches, loop=100))
+    start = snapshot(at(adepts, [(31.0, 30.0)]), roaches, loop=104)  # 1 away: still here
+    assert s.find_triggers(start) == []
+    both = snapshot(at(adepts, [(38.0, 30.0)]), roaches, loop=120)  # lost here as well
+    assert s.find_triggers(both) == []

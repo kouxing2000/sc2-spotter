@@ -23,7 +23,8 @@ tally gets the workers, idle workers and bases out of balance from its events.js
 off; per metric: copilot better / worse / same, with the numbers.
 
 Micro (`m-<scenario>`): each scenario's own on/off numbers (scenario.json): kite (units lost,
-damage taken per matchup), banelings and storm (marines alive), lowhp and blink (the hurt unit
+damage taken per matchup), banelings and storm (marines alive), the Protoss casts (CASTS:
+Guardian Shield, Feedback, the oracle's beam, the adepts' shade), lowhp and blink (the hurt unit
 lived, its damage, the group's losses; blink's off side is low_hp_retreat walking it back),
 kite_amove (cliff vs cliff_off: unseen_fire's marines lost and damage taken).
 
@@ -50,6 +51,23 @@ RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
 PER_S = 600.0  # seconds and counts: per 10 game minutes
 IMBALANCE = 4  # a base this many over its ideal while another is this many under (simtest's)
 SAME_SHARE = 0.05  # a difference within 5% of the larger mean: the same
+# The Protoss casts' comparisons (scenarios/protoss_casts.py; 2026-11-26): scenario -> (trial
+# kind, measure, the report's words, better)
+CASTS: dict[str, list[tuple[str, str, str, str]]] = {
+    "protoss_shield": [
+        ("all", "damage_taken", "damage taken", "lower"),
+        ("all", "own_lost", "units lost (of 6)", "lower"),
+    ],
+    "protoss_feedback": [
+        ("all", "enemy_energy", "enemy energy left", "lower"),
+        ("all", "enemy_life", "enemy life left", "lower"),
+    ],
+    "protoss_beam": [("all", "energy_left", "oracle energy left", "higher")],
+    "protoss_shade": [
+        ("danger", "adepts_lost", "adepts lost (of 3)", "lower"),
+        ("danger", "moved", "adepts moved in (cells)", "lower"),
+    ],
+}
 
 
 @dataclass(frozen=True)
@@ -268,6 +286,10 @@ def micro_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
         damage = data.get("victim_damage") or {}
         if damage:
             row(name, "hurt unit's damage taken", damage.get("on"), damage.get("off"), "lower")
+    elif name in CASTS:
+        for kind, key, what, better in CASTS[name]:
+            pair = (data.get("compare") or {}).get(kind, {}).get(key) or {}
+            row(name.replace("protoss_", ""), what, pair.get("on"), pair.get("off"), better)
     elif name == "kite_amove":
         variants = data.get("variants") or {}
         on, off = variants.get("cliff") or {}, variants.get("cliff_off") or {}

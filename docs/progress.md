@@ -5564,3 +5564,111 @@ Steven 的话：“fix those obvious bugs”。授权：“no need ask for my co
   - value 的 `v-t-1v1-on-s1` 和虫族 1v1 开、关各两个种子，5 局全过（`runs/suite-value-20261126-161837/`）；
   - lean 的 `macro`、`sim-t-tvz211`、`sim-p-sentryblink` 3 项全过；
   - 每局都在 3 分钟以内，游戏本身最长 160 秒。
+
+## 神族第一批自动技能：守护盾补全、反馈、先知光束、安全影子（2026-11-26，Phase 1 会话）
+
+Steven 的话：“再帮我想一下，还有哪些兵种的哪些技能是可以自动释放的？比如说神族的使徒？”；主会话列了单子以后，他说“交给会话做第一批吧”。授权：“no need ask for my confirm for those you can decide”。下面的默认值和规则是这个会话定的。
+
+四个都是神族自己的运营类行为（`MacroBase`，off / remind / auto），放在 `copilot/races/protoss_*.py`，经 `macro_behaviors` 加在列表末尾。配置在 `config/races/protoss.yaml`，中文名和提醒在 `protoss.zh.yaml`。每次施放只占一步租约。
+
+**守则 3**：所有编号都在 burnysc2 和 `data/stableid-98745.json` 里查到了，又在游戏里问了单位“现在能用哪些技能”（每个场景报告里的 `abilities`）。
+
+| 用途 | 名字 | 编号 | 游戏里问到的 |
+| --- | --- | --- | --- |
+| 守护盾 | GUARDIANSHIELD_GUARDIANSHIELD；buff GUARDIANSHIELD | 76；18 | 哨兵有 |
+| 反馈 | FEEDBACK_FEEDBACK | 140 | 高阶圣堂有 |
+| 先知光束 | BEHAVIOR_PULSARBEAMON / OFF；buff ORACLEWEAPON | 2375 / 2376；99 | 光束开着时先知有 OFF |
+| 影子 | ADEPTPHASESHIFT_ADEPTPHASESHIFT；影子单位 ADEPTPHASESHIFT | 2544；801 | |
+| 取消影子 | 使徒的 CANCEL_ADEPTPHASESHIFT；影子的 CANCEL_ADEPTSHADEPHASESHIFT | 2594；2596 | 影子活着时使徒和影子各有自己的 |
+
+- 影子的寿命实测 6.96 秒（配置写的 7.0）。
+- 反馈的能量（50）、射程（10），光束的射程（4），在配置里标了“待核实”。
+
+**1. 守护盾（`auto_shield`，原来就有，补了一条）**
+- 原来：部队被远程兵打了才开。
+- 补了：还没挨打，但已经有 `in_range`（3）个远程敌人把我们的单位放进了自己的射程（不加余量），也开（Steven：“或者敌方远程部队进了射程”）。
+- 原来的规则不变：能量够、盾没开、一个位置只开一个哨兵。
+
+**2. 反馈（`auto_feedback`，`!feedback`）**
+- 我选的规则：
+  - 目标：敌方施法单位，能量至少 `min_target_energy`（50，够放一个技能）。名单 `targets`：幽灵、渡鸦、医疗运输机、女妖、感染虫、蝰蛇、高阶圣堂、哨兵、先知、母舰。
+  - 只打射程里的（射程加两边半径），不让圣堂走过去。
+  - 先挑能量最多的；能量一样，挑更值钱的（游戏数据的矿加气），再按 tag。
+  - 每个目标给最近的空闲圣堂。刚反馈过的目标 `pending_s`（1 秒）内不再派人，所以几个圣堂不会打同一个。
+  - 反馈只打目标本身，不会伤到自己人。
+- 反馈会顶掉圣堂原来的命令，所以 restore 用 prior：放完（命令没了，或者能量掉了）就把原来的命令放回去。
+- 优先级 47：高于守护盾（45）和 auto_join（40），低于 low_hp_retreat（50）。
+- remind：“可以反馈”。
+
+**3. 先知光束（`auto_beam`，`!beam`、`!oracle`）**
+- 我选的规则：光束开着（ORACLEWEAPON buff），`reach`（9 格：光束射程 4，加上往目标飞的余地）里 `idle_s`（4 秒）没有地面上的敌人（单位或建筑；光束打不了空中），就关。
+- 刚开的光束也先等 `idle_s`：玩家可能正飞过去。开光束还是玩家的事。
+- remind：“先知光束可以关了”。
+
+**4. 安全影子（`auto_shade`，`!shade`、`!adept`）**
+- 怎么做：
+  - 新出现的影子配给 `pair_radius`（1.5）以内最近、还没配的使徒。
+  - 影子活着时，用 auto_join 自己的算法（它的 `strength` 和 `counts`），算影子周围 `danger_radius`（10，就是 auto_join 的 weigh_radius）里的双方：
+    - 敌方：算数的敌人和防御建筑；
+    - 我方：影子在那边的使徒，加上已经在那边的自己人。
+  - 流水线给 `auto_shade` 一个 auto_join 的引用（`pipeline.py` 加了几行）。
+- 我选的线（保守，明显打不过才取消）：
+  - 敌方至少 `cancel_ratio`（2）倍于我方，并且至少 `min_enemy_value`（200）；
+  - 影子还剩 `last_s`（0.4 秒）以上，来得及取消；
+  - 影子已经离开使徒 `min_away`（3 格）；
+  - 使徒现在站的地方没有同样明显打不过。
+- 后两条是第一次跑场景发现的：蟑螂离使徒和影子的起点都近，影子出来 0.09 秒就被取消了，使徒还是在原地被打死。只有影子那边比这边更危险时，取消才有用。
+- 取消：使徒的 CANCEL_ADEPTPHASESHIFT。影子消失，使徒留在原地；每个影子只取消一次。
+- remind：“影子那边危险”。
+
+**共用文件的改动（都很小）**
+- `copilot/snapshot.py`：敌方单位的能量也记下来，反馈要用（原来是 0；只有自己的单位读能量）。
+- `copilot/pipeline.py`：种族的行为如果有 `value_of`，给它游戏数据的单位价值；有 `join`，给它 auto_join 本身。auto_join 自己除外：它的 `join` 是它的配置。
+- `README.md`：种族自己的词里加了 `!shield`、`!feedback`、`!beam`、`!shade`。
+
+**场景**（`scenarios/protoss_casts.py` 是共用的对比框架）
+- 每次试验都是：
+  - 用 debug 摆出单位、给能量；
+  - 合成玩家先下玩家的命令（按住不动）；
+  - 然后才把行为切到这次试验的模式，所以开和关的摆法完全一样；
+  - 再做玩家会做的事（开光束、放影子），跑一段时间，量。
+- 其他微操（auto_join、kite、low_hp_retreat、blink_back、unseen_fire）和其他三个技能整局关掉：一次只量一个行为。
+- `--compare`，每边 5 次：
+
+| 场景 | 量什么 | 开 | 关 | 墙钟 |
+| --- | --- | --- | --- | --- |
+| `protoss_shield --compare` | 我方受的伤害；死的 | 149；0.2 | 200；0.6 | 29 秒 |
+| `protoss_feedback` | 敌方剩下的能量；剩下的血 | 6；14 | 460；95 | 25 秒 |
+| `protoss_beam` | 先知剩下的能量；光束开着的秒数 | 171；4.1 | 155；9.9 | 31 秒 |
+| `protoss_shade`（危险那几次） | 使徒死几个（共 3 个）；移过去多远 | 0；0.6 | 1.6；14.3 | 38 秒 |
+
+- `protoss_shade` 先跑一次安全的（那边没有敌人），影子照常传过去、不取消。开着时影子平均 1.48 秒就被取消（看到蟑螂的时候），关着时活满 6.96 秒。
+- 场景里踩过的坑：
+  - 一开始用的幽灵会开枪，打死了一个圣堂；
+  - 5.0.17 的高阶圣堂自己也有一点攻击；
+  - 渡鸦会飘出视野，所以能量按最后看到的值算；
+  - 对手的 AI 会把没人看着的蟑螂挪走，所以危险试验放了一个自己的观察者，每秒让蟑螂按住不动。
+- 套件：
+  - lean 加了 `protoss_feedback`、`protoss_beam`、`protoss_shade`（各跑一次开着的，`covers` 是各自的 id）；
+  - value 加了 `m-protoss_shield`、`m-protoss_feedback`、`m-protoss_beam`、`m-protoss_shade`；
+  - `scenarios/value.py` 的 `CASTS` 读它们的开关数。
+
+**真对局**（模拟玩家的 simtest）
+- lean 的 `sim-p-sentryblink`（对 Air）、nightly 的 `r3-protoss-chargearchon`（对虫族）、`chargearchon` 对人族 Macro 10 分钟：四个技能都是 0 次。
+- 原因：
+  - 这几局里没有遇到有能量的敌方施法单位在射程里；
+  - 模拟玩家不开先知光束、不放影子；
+  - 哨兵那局没有满足条件的远程交火。
+- 场景说明它们能用、有用；真对局里放几次，要等有人类玩家或者对手出施法单位的局。
+- 另外看到的（没改）：`chargearchon` 对人族那局，模拟玩家从 8:00 起存钱从 1860 涨到 5700，人口卡在 94 不动，9:13 被标 `player_stalled`，strict 判 FAIL。它下了 45 次高阶圣堂的命令，只合出 6 个执政官，像是高阶圣堂折跃不出来。这是模拟玩家的问题，不是副驾的。nightly 对虫族那局是过的。
+
+**检查**
+- 单测：`tests/test_race_protoss_assists.py` 新加 8 个：
+  - 守护盾：进了射程就开；
+  - 反馈：挑目标、一个目标一个圣堂、没能量不放、放完结束；
+  - 光束：没目标 4 秒就关，有地面目标不关，空中的不算；
+  - 影子：打不过就取消、打得过不取消、来不及不取消、自己人在那边也算、影子还在使徒身边或者两边都打不过时不取消。
+- `tests/test_race_protoss.py`：神族的行为、模式、标签、词。`tests/test_suite.py`：value 的 `m-*`。`tests/test_value.py`：技能对比那几行。
+- ruff、mypy 通过；pytest 1546 个，70 秒。
+- lean 的 `protoss_shield`、`protoss_macro`、`sim-p-sentryblink`，加上新的 `protoss_feedback`、`protoss_beam`、`protoss_shade`：6 项全过。
+- 每个测试都在 3 分钟以内。

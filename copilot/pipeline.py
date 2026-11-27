@@ -212,6 +212,15 @@ class Copilot:
         join = self.behaviors.get("auto_join")
         if isinstance(join, AutoJoin):
             join.value_of = lambda name: self.coach.facts.values.get(name)
+        # a race's caster that ranks by value or weighs a fight as auto_join does (Protoss
+        # auto_feedback, auto_shade; 2026-11-26). Not auto_join itself: its `join` is its config
+        for other in self.behaviors.values():
+            if other is join:
+                continue
+            if hasattr(other, "value_of"):
+                other.value_of = lambda name: self.coach.facts.values.get(name)  # type: ignore[attr-defined]
+            if hasattr(other, "join") and isinstance(join, AutoJoin):
+                other.join = join  # type: ignore[attr-defined]
         # auto_supply looks ahead at what the production buildings take (deviation 169)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):

@@ -16,6 +16,11 @@ Macro (`macro_behaviors`):
   auto_chrono   Protoss only (copilot/races/protoss_chrono.py): Chrono Boost on busy buildings
   auto_shield   Protoss only (protoss_shield.py): Guardian Shield when the army is shot by
                 ranged units
+  auto_feedback Protoss only (protoss_feedback.py): a high templar Feedbacks an enemy caster
+                with energy in range (the first batch of casts, 2026-11-26)
+  auto_beam     Protoss only (protoss_beam.py): an oracle's Pulsar Beam off when nothing is near
+  auto_shade    Protoss only (protoss_shade.py): your adepts' shade cancelled before it brings
+                them into a fight they clearly lose
 auto_supply also repowers: a pylon for buildings that lost theirs (protoss_supply.py), and the
 coach says so (protoss_coach.py).
 No auto_repair: probes cannot repair (`!repair` says the race has none).
@@ -34,9 +39,12 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import RaceConfig
 from copilot.races.base import RaceProfile
+from copilot.races.protoss_beam import AutoBeam, AutoBeamConfig
 from copilot.races.protoss_chrono import AutoChrono, AutoChronoConfig
 from copilot.races.protoss_coach import ProtossCoach, UnpoweredAlertConfig
+from copilot.races.protoss_feedback import AutoFeedback, AutoFeedbackConfig
 from copilot.races.protoss_placement import PylonPlacementConfig
+from copilot.races.protoss_shade import AutoShade, AutoShadeConfig
 from copilot.races.protoss_shield import AutoShield, AutoShieldConfig
 from copilot.races.protoss_supply import ProtossSupply, RepowerConfig
 from copilot.races.protoss_warpgates import DEFAULT_COOLDOWNS
@@ -55,6 +63,10 @@ class ProtossConfig(RaceConfig):
 
     auto_chrono: AutoChronoConfig = AutoChronoConfig()
     auto_shield: AutoShieldConfig = AutoShieldConfig()
+    # the first batch of casts (2026-11-26): Feedback, the oracle's beam off, a safe shade
+    auto_feedback: AutoFeedbackConfig = AutoFeedbackConfig()
+    auto_beam: AutoBeamConfig = AutoBeamConfig()
+    auto_shade: AutoShadeConfig = AutoShadeConfig()
     # unit -> warp gate cooldown after its warp-in, seconds (the zealot's 20 measured)
     warpgate_cooldowns: dict[str, float] = DEFAULT_COOLDOWNS
     # The opening pylon gets its minerals first once supply left is this low (0: off);
@@ -77,7 +89,8 @@ class ProtossConfig(RaceConfig):
 
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     """auto_supply (pylons, and a pylon for buildings that lost power), idle_worker,
-    auto_worker (probes), auto_chrono, auto_shield; no auto_repair."""
+    auto_worker (probes), auto_chrono, auto_shield, auto_feedback, auto_beam, auto_shade; no
+    auto_repair."""
     from copilot.macro.auto_worker import AutoWorker
     from copilot.macro.idle_worker import IdleWorker
 
@@ -97,6 +110,9 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         AutoWorker(m.auto_worker, race),
         AutoChrono(protoss.auto_chrono, race, protoss.warpgate_cooldowns),
         AutoShield(protoss.auto_shield, race),
+        AutoFeedback(protoss.auto_feedback, race),
+        AutoBeam(protoss.auto_beam, race),
+        AutoShade(protoss.auto_shade, race),
     ]
 
 
@@ -147,6 +163,11 @@ PROFILE = RaceProfile(
         "pylon": "auto_supply",
         "shield": "auto_shield",
         "guardian": "auto_shield",
+        "feedback": "auto_feedback",
+        "beam": "auto_beam",
+        "oracle": "auto_beam",
+        "shade": "auto_shade",
+        "adept": "auto_shade",
     },
     coach=ProtossCoach,
 )
