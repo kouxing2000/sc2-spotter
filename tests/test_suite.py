@@ -152,7 +152,7 @@ def test_an_item_past_its_deadline_is_a_timeout_and_not_tried_again(
 
 
 def test_each_try_may_take_the_wall_limit_and_the_start_and_leave() -> None:
-    assert su.item_timeout_s(LimitsConfig()) == 180.0 + su.TIMEOUT_EXTRA_S
+    assert su.item_timeout_s(LimitsConfig()) == 240.0 + su.TIMEOUT_EXTRA_S
     assert su.item_timeout_s(LimitsConfig(max_wall_s=0.0)) is None  # no limit: no deadline
     assert su.item_command(su.Item("a", ("scenario", "coach")))[1:] == [
         "-m",

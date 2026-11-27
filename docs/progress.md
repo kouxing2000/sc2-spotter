@@ -9120,7 +9120,7 @@ Steven："关于测试兵种战斗相关的，我们是不是尽量可以把它�
 | v-z-1v1-on-s1 | 185.6 秒 | 601 秒（满长） | Tie |
 
 - 两局人族赢在 10 分钟以前，所以没打满。最长的 208 秒，离 240 还有 32 秒。机器忙的时候（11-27 上午这四局都打到了 180 秒）会更慢，余量不算大。
-- **没做完**：`copilot/config.py` 里 `LimitsConfig.max_wall_s` 的 Python 默认值还是 180。`tests/test_config_defaults.py` 要求它和 YAML 一样，所以 pytest 现在有 2 项不过。这个文件在 `copilot/` 下，交代里不许碰，我没有改，已经问主会话。另外 `copilot/wall_limit.py`（第 5、52 行）和 `copilot/autotest.py`（第 364–379 行）的说明和提示还写着 "3 min"。
+- `copilot/config.py` 里 `LimitsConfig.max_wall_s` 的 Python 默认值也改成了 240（`tests/test_config_defaults.py` 要求它和 YAML 一样）。交代原本不许碰 `copilot/`，主会话随后放开了这一处："只改这一处和它的说明"；Steven 同意了 4 分钟（"改成 4 分钟"）。`tests/test_suite.py` 跟着改。`copilot/wall_limit.py`（第 5、52 行）和 `copilot/autotest.py`（第 364–379 行）的说明和提示还写着 "3 min"，没有改。
 
 **第 2 件：`m-blink` 在 `mp-arena` 一组里没过，是分组带来的**
 - 单独跑 `scenario blink --compare` 4 遍：4 遍全过，每遍 36–38 秒，20 次闪烁一次都没被拒。
@@ -9133,4 +9133,4 @@ Steven："关于测试兵种战斗相关的，我们是不是尽量可以把它�
 
 **检查**
 - ruff 通过；mypy 219 个文件没有问题。
-- pytest：2200 过、2 个不过，45 秒。不过的是 `tests/test_config_defaults.py` 的两项，原因见上面“没做完”。
+- pytest：2202 个全过，46 秒。
