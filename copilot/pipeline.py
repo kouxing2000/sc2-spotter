@@ -44,7 +44,6 @@ from copilot.control.switches import (
     SwitchBoard,
     coach_rule_applies,
     coach_rule_on,
-    with_coach_rule,
 )
 from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
@@ -385,22 +384,17 @@ class Copilot:
         )
 
     def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
-        """!plan|!scout|!afford|!more|!gasmore on|off (deviation 190): the coach's config with
-        the rule switched (it reads its rules' `enabled` each evaluation). The scout goes with
-        its switch, as at the start (the coach makes it only when it starts on): off, it looks
-        at nothing and holds no plan back; on again, it starts over. The plan keeps running
-        while off (advice only): its screen line and markers go with the switch (overlay)."""
+        """!plan|!scout|!afford|!more|!gasmore on|off (deviation 190): Coach.set_rule switches
+        it (its config, and the scout with it); here only whether it applies to the race and
+        what is said. The plan keeps running while off (advice only): its screen line and
+        markers go with the switch (overlay)."""
         say, coach = self.speaker.say, self.coach
         if self.race is None or not coach_rule_applies(rule, coach.settings.suggest):
             name = self.messages.name(rule)  # !more as Zerg: its form is larva_short
             say(self.messages.reminder("not_for_race").format(name=name), urgent=True)
             return None
         on = not coach_rule_on(coach.cfg, rule) if on is None else on
-        coach.cfg = with_coach_rule(coach.cfg, rule, on)
-        if rule == "scout" and not on:
-            coach.scout = None
-        elif rule == "scout" and coach.scout is None:
-            coach.scout = coach._make_scout(coach.build)
+        coach.set_rule(rule, on)
         say(self.messages.switched(rule, on), urgent=True)
         return on
 

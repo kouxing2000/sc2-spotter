@@ -7596,3 +7596,35 @@ Steven 问：“现在是守、是骚扰，还是打？”“什么时候该去�
    - 3:12 那 2.7 秒，新旧代码都有。是这个检查离 3.0 太近，不是这次的改动。
 
 **检查**：`tests/test_unit_forms.py` 20 个通过；ruff 通过。
+
+## 重构第一批：拆教练（2026-11-26 深夜，神族会话）
+
+`docs/code-audit.md` 第一批里神族这份。只调结构，不改行为。
+
+**改了**
+- `copilot/coach/rules.py`（1,410 行 → 722 行）只留 `Coach` 本身：状态、每一步怎么评估、冷却、换 build、`set_rule`、`_fired`，还有 `Reminder`。规则的身子按类搬出去，每个都是“教练的函数”（第一个参数是教练）：
+  - `coach/economy.py`：经济预测：`gas_soon`、`production_rate`、`gas_wait`、`producer_ready`（原来的 `_can_make`）、`idle_burst`、`army_gas_per_s`，还有 `GasSoon`。
+  - `coach/rules_supply.py`：卡人口、快卡人口、存的钱被用了。
+  - `coach/rules_build.py`：build 的下一步、钱够了、落后了、先造某个建筑，以及一步在哪个建筑造、热键怎么显示；“钱够了”的那几个常数（供电、折跃）也在这里。
+  - `coach/rules_production.py`：出兵建筑闲着 / 都忙、农民闲着、能量、晶矿多了、再造一个气矿、基地快挖完了。
+- `Coach` 上每个搬走的方法都留一行转接（`def _build_next(self, snap): return rules_build.build_next(self, snap)`）：
+  - 虫族、神族教练照旧覆盖 `_idle_production`、`_worker_idle`、`_show_make` 这些；
+  - auto_gas、auto_supply、模拟玩家、测试照旧调 `coach.gas_wait`、`coach.production_rate`；
+  - 搬走的函数之间也经过 `coach._x` 调，所以子类的覆盖照样起作用；
+  - 原来从 `rules` import 的名字（`GasSoon`、`WARP_IN`……）还能从 `rules` import。
+- “说过几次、多久再说”统一成 `coach/said.py` 的 `SaidLog`，一个记录，按种类和键记次数和上次的时间。原来六个各管各的：
+  - `_behind_said`、`_prereq_said`、`_money_said`、`_afford_said`、`_ready_said`、`_low_done`；
+  - 现在是 `said_log` 的 behind、prereq、money、afford、ready、low；
+  - 换 build 时忘掉 build 那四种，和原来一样。
+- `Coach.set_rule(rule, on)`：`!plan`、`!scout`、`!afford`、`!more`、`!gasmore` 改的是教练自己的配置，侦查跟着开关。pipeline 的 `_switch_coach_rule` 只管“这个种族用不用得上”和说什么，不再直接改 `coach.cfg`、`coach.scout`、`coach._make_scout`。
+- `TellFirst` 搬家留到第二批（要动虫族的文件）。
+
+**检查**
+- 新单测 `tests/test_coach_split.py` 4 个：
+  - `SaidLog`；
+  - 每个搬走的函数在 `Coach` 上都有转接；
+  - 虫族教练还覆盖着自己的规则；
+  - `set_rule` 改配置、侦查跟着开关。
+- 原来的测试一个没改，全部通过。
+- ruff、mypy（202 个文件）通过；pytest 全量 1843 个，116 秒（输出不过滤）。
+- `suite lean --only coach,coach_steps,afford,afford-protoss,plan,scout,hints,protoss_build`：8 项都 PASS（有几项等了别的会话占着的游戏位，游戏本身都不到 3 分钟）。
