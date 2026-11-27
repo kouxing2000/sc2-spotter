@@ -225,11 +225,12 @@ class Arena:
         look_at: Point2 | None = None,
         keep_map: bool = False,
         creep: Iterable[Point2] = (),
+        our_home: bool = False,
     ) -> None:
         self.inner = inner
         self.keep = frozenset(keep)  # macro assists left as they are (the one under test)
         self.look_at = look_at  # None: the map's middle
-        self.field = Clearing(keep_map=keep_map, creep=creep)
+        self.field = Clearing(keep_map=keep_map, creep=creep, our_home=our_home)
         self.camera: Point2 | None = None
         self._camera_at = -FOLLOW_S
 
@@ -275,6 +276,8 @@ def arena(
     look_at: Point2 | None = None,
     keep_map: bool = False,
     creep: Iterable[Point2] = (),
+    our_home: bool = False,
 ) -> Arena:
-    """`inner` played in the arena (the module docstring); keep_map, creep: as Clearing's."""
-    return Arena(inner, keep, look_at, keep_map, creep)
+    """`inner` played in the arena (the module docstring); keep_map, creep, our_home: as
+    Clearing's."""
+    return Arena(inner, keep, look_at, keep_map, creep, our_home)

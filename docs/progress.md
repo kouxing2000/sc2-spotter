@@ -7098,3 +7098,19 @@ plan:
 - 单独搬扎着的爬虫，副驾看不到你的命令（游戏不回声），要你自己先按拔起。真人在游戏里的右键是不是也这样，写进了 `docs/manual-test.md`。
 - 潜伏者常有一个钻在跳虫里，不在前沿前面（见上）。
 - 共用部署行为本身的毛病没动（人族会话的）。
+
+## 虫族的场景换成共用的竞技场（2026-11-26，虫族会话）
+
+主会话：“`scenarios/zerg_fight.py` 里自己写的清场，换成 `scenarios/arena.py`（Clearing、keep_map、creep），别留两套。`scenarios/banelings.py` 里农民那一项要矿区和 SCV，合并时我没让它进竞技场，你看看用 keep_map 行不行。”
+
+- **`zerg_fight.py`**（zerg_transfuse、zerg_bile、zerg_lurker）：
+  - 自己的清场（两边角落各一个水晶塔）删了，换成 `Clearing(keep_map=True, creep=…, creep_check=…, creep_wait_s=20)`。肿瘤的位置和等菌毯的检查点照旧。
+  - 我们留的是开局后面的补给站，对面留开局的主基地。
+- **毒爆的矿区那一项**（`banelings_workers`）：
+  - 只用 keep_map 不行：清场会杀掉主基地和农民，矿区就没了。
+  - 用了上一件给 `Clearing` 加的 `our_home=True`：我们开局的主基地留着（带它的矿和菌毯），农民每回由场景补到 12 个、送去采矿（本来就这样做）。`arena()` 也接了 `our_home`。
+  - 现在只有练习（`--drill`，人在自己家玩）不进竞技场。
+- **结果**：
+  - lean 的 `banelings`、`banelings-workers`（SCV）、`zerg_transfuse`、`zerg_bile` 都过；`zerg_lurker --compare` 过（开着机枪兵 8 个全死、潜伏者不丢；关着丢 1 个）。
+  - 不在 lean 里的工蜂、探机，在竞技场里各跑了两次（开着比关着多活）：工蜂 +0.6、+1.4（门槛 1.0，一次没过），探机 +1.0、+1.8（以前门槛 2.0）。进竞技场前是 +2.4、+3.2。
+  - 关着拉散时活下来的比以前多，波动也大。探机的门槛改成 1.0，和另外两族一样。

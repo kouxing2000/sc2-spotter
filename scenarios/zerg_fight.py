@@ -4,12 +4,13 @@ the behavior on, or with --compare on and
 off in turn (on, off, on, off). Plays Zerg on Simple64, unattended, not realtime; every other
 assist off (the fight measures one behavior); each run well under 3 minutes of wall time.
 
-First the arena (Steven, 2026-11-26: "能不能直接把兵种做好, 设置好两军交战这样的场景? 因为这些都跟
-那些 building 没有关系啊"): both sides' workers, bases and overlords killed, a pylon left in each
-side's corner (SC2 ends the game for a side with no building), the camera on the arena; for a fight
-on creep (`creep`: a queen transfuses only standing on creep) creep tumors there, and the trials
-wait for their creep. Not `micro_only`: that leaves out every race behavior, these three too; the
-other assists are off instead.
+First the shared arena (scenarios/arena.py Clearing; Steven, 2026-11-26: "能不能直接把兵种
+做好, 设置好两军交战这样的场景? 因为这些都跟那些 building 没有关系啊"): every unit of both
+sides killed but our depot behind our start and the enemy's town hall, the map kept shown
+(`keep_map`: the opponent's units are ordered and counted wherever they are); for a fight on
+creep (`creep`: a queen transfuses only standing on creep) creep tumors there, and the trials
+wait for their creep (at most ARENA_WAIT_S, then on with a note). Not `micro_only`: that
+leaves out every race behavior, these three too; the other assists are off instead.
 
 Each trial at the map centre (the map revealed): our units (debug; `hold`: the synthetic human holds
 first, the lease rules' quiet time passes), then the opponent's (debug, under debug_control_enemy)
@@ -32,6 +33,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
+from scenarios.arena import Clearing
 from scenarios.common import find_pathable, mean, player, spawn_spot
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.zerg_common import ASSISTS_OFF
@@ -47,7 +49,6 @@ SPAWN_RADIUS = 6.0  # a trial's units are those of its types this near their spa
 ARENA_WAIT_S = 20.0  # at most, for the tumors' creep under the arena
 CREEP_SPOTS = ((0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0))  # tumors, offsets
 CREEP_CHECK = ((0.0, 0.0), (2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0))  # creep there first
-KEEP = frozenset({UnitTypeId.PYLON, UnitTypeId.CREEPTUMORBURROWED, UnitTypeId.CREEPTUMOR})
 ENERGY = 1  # debug_set_unit_value
 
 
@@ -92,7 +93,7 @@ class FightScenario:
         self.plan = [on for _ in range(fight.trials) for on in sides]
         self.trials: list[Trial] = []
         self.phase = "arena"
-        self._arena_step = 0
+        self.field: Clearing | None = None
         self.notes: list[str] = []
         self.since = 0.0
         self.finished = False
@@ -108,13 +109,20 @@ class FightScenario:
 
     async def on_start(self, bot: CopilotBot) -> None:
         await bot.client.debug_control_enemy()
-        # every unit in sight: the opponent's can be ordered and counted wherever they are (the
-        # first runs: marines spawned out of our sight never charged, or left it and were
-        # counted as lost)
-        await bot.client.debug_show_map()
         self.human = SyntheticHuman(bot)
         self.center = find_pathable(bot, bot.game_info.map_center)
         self.foe_spot = spawn_spot(bot, self.center, self.fight.gap)
+        # keep_map: every unit in sight, the opponent's can be ordered and counted wherever
+        # they are (the first runs: marines spawned out of our sight never charged, or left it
+        # and were counted as lost)
+        creep = self.fight.creep
+        self.field = Clearing(
+            keep_map=True,
+            creep=[self.center.offset(d) for d in CREEP_SPOTS] if creep else [],
+            creep_check=[self.center.offset(d) for d in CREEP_CHECK] if creep else None,
+            creep_wait_s=ARENA_WAIT_S,
+        )
+        await self.field.start(bot)
         bot.telemetry.emit("scenario_start", scenario=self.fight.name, trials=len(self.plan))
 
     def behavior(self, bot: CopilotBot) -> Any:
@@ -141,7 +149,11 @@ class FightScenario:
             return
         t, f = bot.time, self.fight
         if self.phase == "arena":
-            await self._arena(bot, t)
+            assert self.field is not None
+            if await self.field.step(bot, self.center):
+                if self.field.note:
+                    self.notes.append(self.field.note)
+                self.phase = "setup"
             return
         if self.phase == "setup":
             on = self.plan[len(self.trials)]
@@ -166,38 +178,6 @@ class FightScenario:
                 await bot.client.leave()
                 return
             self.phase = "setup"
-
-    async def _arena(self, bot: CopilotBot, t: float) -> None:
-        """The arena (the module docstring): pylons and tumors, then everything else killed,
-        then (on creep) the creep."""
-        f = self.fight
-        if self._arena_step == 0:
-            me, foe = player(bot.player_id), player(3 - bot.player_id)
-            middle = bot.game_info.map_center
-            units = [
-                (UnitTypeId.PYLON, 1, bot.start_location.towards(middle, -5), me),
-                (UnitTypeId.PYLON, 1, bot.enemy_start_locations[0].towards(middle, -5), foe),
-            ]
-            if f.creep:
-                units += [
-                    (UnitTypeId.CREEPTUMORBURROWED, 1, self.center.offset(d), me)
-                    for d in CREEP_SPOTS
-                ]
-            await bot.client.debug_create_unit(units)
-            await bot.client.move_camera(self.center)
-            self._arena_step, self.since = 1, t
-        elif self._arena_step == 1 and t - self.since >= 0.5:
-            sides = (*bot.units, *bot.structures, *bot.enemy_units, *bot.enemy_structures)
-            gone = [u.tag for u in sides if u.type_id not in KEEP]
-            if gone:
-                await bot.client.debug_kill_unit(gone)
-            self._arena_step = 2
-        elif self._arena_step == 2:
-            on = not f.creep or all(bot.has_creep(self.center.offset(d)) for d in CREEP_CHECK)
-            if on or t - self.since >= ARENA_WAIT_S:
-                if not on:
-                    self.notes.append(f"no creep under the arena after {ARENA_WAIT_S:.0f} s")
-                self.phase = "setup"
 
     async def _settle(self, bot: CopilotBot, trial: Trial) -> None:
         assert self.human is not None
