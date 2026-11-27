@@ -33,7 +33,7 @@
   - Steven 2026-11-23 定的是 3 分钟（"单个测试的时间不能超过3分钟"、"尽量把测试弄得小一点也没关系"），2026-11-24 要求写进本文件。
   - 2026-11-27 放宽到 4 分钟："不用非得3分钟，4分钟也能接受，但是我希望我们的测试是效率比较高的那种"。
   - 一个测试 = 一局 autotest、一条 `copilot scenario` 命令、一次 `pytest`（现在约 46 秒）。
-- 代码里有上限：`config/default.yaml` 的 `limits.max_wall_s`（240 秒；人族会话在把它从 180 改过来）。超了就离开游戏、放开机器锁、算失败；realtime 的 autotest 每局自动缩短，给上限留出余量。有人玩的局（`play`、sandbox、drill）不限。
+- 代码里有上限：`config/default.yaml` 的 `limits.max_wall_s`（240 秒）。超了就离开游戏、放开机器锁、算失败；realtime 的 autotest 每局自动缩短，给上限留出余量。有人玩的局（`play`、sandbox、drill）不限。
 - 优先用 `copilot autotest --fast`（一局约 36 秒）和用 debug 摆出来的小场景。新加或改的场景必须在 4 分钟内跑完，太长就拆小或减少试验次数。不要因为上限放宽了就把测试做长；相关的几项尽量合在一次游戏启动里跑（`trials.run_together`）。
 
 ## 常用命令
