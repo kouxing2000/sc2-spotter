@@ -8011,3 +8011,27 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
   - 合了虫族 ed2d431 以后，pytest 1900 过，banelings 四项 4/4。
   - 树 `66928e9d`，`try-all` 快进到 `8be852a`。
 - **偏差编号**：190 撞了三次，开局窗口的留 190，虫族爬虫改 192，common logic 的 support_safety 改 193。
+
+### 代码审查第二批前一半（虫族）（2026-11-27，虫族会话）
+
+#### 1. 三份抢回练习合成一个 `TakebackDrill`
+
+- `scenarios/takeback.py` 是共用的底子，原来是三个文件，每个都有一整套：
+  - 四项练习里共用的三项：single、group、select；
+  - 阶段：等租约、人动手、检查、恢复、收尾、等冷却；
+  - single 的四个检查、计数器、结果、跑一局的 `run_drill`。
+- 各种族的文件只剩自己的钩子：
+  - `holder`：哪个单位在租约上；
+  - `take_back`：single 时人怎么抢回；
+  - `group_others`：group 时跟它一起被命令的两个单位；
+  - `check_task`：group、select、第四项的检查；
+  - `start_trial`：每回开始前准备租约（人族把指挥中心打掉一半血，神族清掉上一回没造完的水晶塔，虫族让女王先走出去）；
+  - 第四项：人族、神族的 unleased 共用；虫族的幼虫有自己的阶段。
+- 等待时间、`CHECK_S` 照旧，各在各的文件里；名字、注册项、lean 项都不变。
+- 共用的地方原来有三种写法，统一了，结果不变：
+  - 读单位的命令改成读原始 proto（`order_ids`、`first_target_point`）。原来人族用 burnysc2 的 `Unit.orders`，神族、虫族已经是 proto。
+  - 人族原来有一个设了没用的 `_lease_start`，删了。
+- scenario.json 里每回的单位字段原来叫 `scv`、`probe`、`queen`，现在都叫 `unit`。别的字段不变，没有代码读这几个字段。
+- 行数：takeback.py 380 行，三个种族文件 120–220 行；原来三个文件一共 1140 行。
+- 单测 `tests/test_takeback.py`（11 个）：每个种族的计划和第四项、租约和恢复的设置、single 的四个检查、unleased 的检查名用各种族的工人名。
+- 对比：同一份代码改前、改后各跑一次三个练习（cocontrol、zerg_cocontrol 在 lean，protoss_cocontrol 在 nightly）。三个都 PASS，12 回每一回的检查名、顺序、结果和计数器都一样。
