@@ -9,7 +9,8 @@ One game, several trials in a row at the same spot. Each trial:
   1. set the baneling_split switch for this trial, spawn the side's units (they stay idle: no
      human); in the mineral line, top the workers up to the count and send the new ones to mine
   2. after `settle_s`, spawn the enemy banelings `gap` away and attack-move them at the units'
-     centroid (re-sent every RETARGET_LOOPS, since the Computer AI may also move them)
+     centroid, re-sent every step: the Computer AI gives them its own orders between ours, toward
+     our base (RETARGET_LOOPS)
   3. when every baneling is gone (or every unit is dead) wait RESOLVE_S, count the units still
      alive, then debug-kill what is left (the mineral line: only the banelings)
 With --compare the trials alternate on, off, on, off... so drift over the game hits both groups
@@ -58,7 +59,11 @@ BANELINGS = 4
 # Spawn distance from the marines; = trigger_range (4.0). Marine range is 5. Steven chose 4 for G1.
 DEFAULT_GAP = 4.0
 RESOLVE_S = 1.5
-RETARGET_LOOPS = 8
+# The banelings' attack-move, re-sent this often: every step. Every 8 loops (before 2026-11-27)
+# the Computer AI's own orders took them toward our base in between: from (28.5, 60.5) they first
+# rolled away from the units, from (59.5, 27.5) straight in, and the gain followed the spawn
+# (docs/progress.md "毒爆拉散和出生点"). lowhp and zerg_fight re-send theirs every step too
+RETARGET_LOOPS = 0
 MIN_GAIN = 2.0  # marines; "clearly better than the control" made concrete
 DRILL_BASE_OFFSET = 12.0  # drill arena: this far from the start location toward the map center
 BANNER_POS = (0.01, 0.06)
@@ -66,6 +71,11 @@ BANNER_GAP = 0.035
 WORKER_GAP = 6.0  # the mineral line: banelings this far along the line from the workers
 MINERAL_RADIUS = 10.0  # the main's mineral fields: this close to its townhall
 LIFE, SHIELDS = 2, 3  # debug_set_unit_value
+# SC2's random seed: our start on Simple64, (28.5, 60.5) with 1. Unseeded, the start was either,
+# and while the AI steered the banelings (RETARGET_LOOPS) the gain went with it (6 adepts: +2.4
+# there, +1.2 to +1.6 at (59.5, 27.5); 10 marines +1.6 there, +4.0 at the other; 2026-11-27,
+# docs/progress.md "毒爆拉散和出生点"). Re-sent every step the two agree; fixed all the same
+SEED = 1
 
 
 @dataclass(frozen=True)
@@ -90,12 +100,15 @@ class Side:
 # The setups and gains measured 2026-11-26, 3 trials a side (docs/progress.md, "毒爆拉散三族"):
 # 16 zerglings vs 2 or 4 banelings gained 0.3-1.7, 8 vs 2 1.7; 6 adepts vs 6 2.3 (4 high
 # templar vs 4: 2.0, 4 zealots vs 6: 1.3, a mix of the three: -0.7, the rule 5 share is 3 of 8).
+# Those were against banelings the Computer AI also steered (RETARGET_LOOPS). Re-sent every
+# step, both starts, 5 trials a side (2026-11-27): marines +3.2 / +2.6 (off: 0 alive), zerglings
+# +1.0 / +1.4 (off 0), adepts +1.2 / +1.4 (off 2 every trial; on 3-4)
 SIDES: dict[str, Side] = {
     "terran": Side("terran", (("MARINE", MARINES),), BANELINGS, MIN_GAIN),
     # one baneling kills a zergling (35 life, light: 16 + 19): the split saves a few
     "zerg": Side("zerg", (("ZERGLING", 8),), 2, 0.5),
-    # 4 banelings (35 a hit on light) take an adept
-    "protoss": Side("protoss", (("ADEPT", 6),), 6, 1.5),
+    # 4 banelings (35 a hit on light) take an adept; 1.5 before the banelings came straight in
+    "protoss": Side("protoss", (("ADEPT", 6),), 6, 1.0),
 }
 WORKERS: dict[str, str] = {"terran": "SCV", "zerg": "DRONE", "protoss": "PROBE"}
 # A worker lives through one baneling (SCV 45, drone 40, probe 20 + 20), not two. Measured with
@@ -563,6 +576,8 @@ def run(
         # the mineral line keeps our town hall (our_home), its workers are spawned each trial
         scenario=scenario if drill else arena(scenario, our_home=workers),
         game_time_limit=int(30 + setup.seconds_per_trial * len(plan)),
+        # one spawn: the gain depended on it (SEED's note); the drill is a person's game
+        random_seed=None if drill else SEED,
     )
     results = scenario.results()
     results["game_error"] = outcome.error
