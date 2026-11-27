@@ -31,3 +31,18 @@ army:
 armies:
   bio: { MARINE: 12, MARAUDER: 3, MEDIVAC: 2 }
   mines: { MARINE: 10, MARAUDER: 2, MEDIVAC: 2, WIDOWMINE: 3 }
+
+# The plan is ours (the example has no source; format: builds/protoss/README.md): hold the
+# natural, then with stim, combat shield and two medivacs push the enemy's third.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { STIMPACK: done, SHIELDWALL: done, MEDIVAC: 2 }
+    label: Stim shield medivac push
+    say: 兴奋剂、战斗盾和医疗运输机好了，推对面三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }

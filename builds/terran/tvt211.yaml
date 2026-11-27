@@ -48,3 +48,32 @@ army:
 armies:
   drop: { MARINE: 12, MEDIVAC: 2 }
   tank_viking: { MARINE: 16, SIEGETANK: 4, VIKINGFIGHTER: 4, MEDIVAC: 2, RAVEN: 1 }
+
+# The plan (format: builds/protoss/README.md). From the source as this file's header has it
+# (Spawning Tool 193386): two medivacs for a stim drop at about 4:30, the third CC at 5:00. Its
+# steps end at 5:38: the push after it is ours, and so is where each squad stands.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { STIMPACK: done, MEDIVAC: 2 }
+    label: Stim drop
+    say: 兴奋剂和两架医疗运输机好了，十二个陆战队空投对面主矿
+    squads:
+      - { name: drop, units: { MARINE: 12, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "5:00" }
+    label: Hold the third
+    say: 开三矿了，守住三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+  - posture: attack
+    when: { time: "7:00", army_supply: 60 }
+    label: Marine tank push
+    say: 陆战队带坦克推对面三矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }

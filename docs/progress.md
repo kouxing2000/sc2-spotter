@@ -5890,3 +5890,24 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - 所以先只合神族和虫族两支：pytest 1578 全过；受影响的 12 项 lean 全过，包括 `drain-terran`、`lowhp`、`afford`、`plan`、`auto_cancel`、`zerg_transfuse`、`zerg_bile`（`runs/integrate-20261126-190724`）。树 `d524a5ff`，`try-all` 快进到 `a89d74d`。
   - 没有重跑整个 lean：没合的只有开局窗口那支，剩下的两支在上一次的整套 lean 里都过了。
 - 开局窗口那支等它修好 `drain-terran` 再合。
+
+## 人族 build 的作战计划：每个阶段说是守、骚扰还是打（2026-11-26，人族会话）
+
+- Steven："我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分"、"是龟缩防守还是主动骚扰？"。机制是神族会话做的（`copilot/coach/plan.py`，偏差 178，已在 try-all）。主会话让人族照格式给 build 加 `plan`，侦查等那部分进来再加。
+- 先把 try-all（78a925f）合进了人族分支（偏差改号、`cast_lease` 改名，见上一节末尾）。
+- `builds/terran/` 的 10 个 build 都加了 `plan:`：每个对位的默认 build（hellbanshee、tvpstd、tvtstd、211）、2v2rax，还有 minedrop、tvz211、tvt211、3rax、111。每一段都回答“守、骚扰还是打”，第一段都是守。表在 `builds/terran/README.md`。
+- 时间点按出处写：
+  - hellbanshee 和 tvpstd 的出处页面（HeroMarine，Spawning Tool 202885、202941），这次读了它们的说明：
+    - 恶火加死神 ~3:10 出门，"slight delay to be safe vs ling floods"；
+    - 两个女妖骚扰兼侦查，恶火守家防偷袭；
+    - 渡鸦"when you feel safe enough"骚扰探机；
+    - 2–3 辆坦克防闪烁追猎；
+    - 兴奋剂好的时候开三矿。
+  - 三个页面都没有进攻时间（tvtstd 那个页面什么说明都没有），所以进攻那一段是我们定的，按 build 自己的升级（兴奋剂、攻击一级、战斗盾）加部队人口，注释里写了“ours”。
+  - minedrop、tvz211、tvt211 用文件头记下的出处时间（4:00 雷空投、7:00 推进；~5:00 十六枪兵空投；~4:30 兴奋剂空投、5:00 三矿）。211、3rax、111、2v2rax 是示例或我们自己的，全是“ours”。
+- **跨功能的一件事（报给主会话）**：作战计划数单位只数一种类型（`GamePlan._count`，`u.type_name == item`）。坦克架起来是 SIEGETANKSIEGED，雷埋下是 WIDOWMINEBURROWED，解放者对地是 LIBERATORAG，自动收放默认就把它们变过去了。所以 `when: { SIEGETANK: 2 }` 这种条件永远不会成立。人族的计划里一个都没用（`tests/test_race_terran.py` 查）。根本的改法是计划按种族的别名数（`RaceProfile.same_as`，人族已经有 SIEGETANK → SIEGETANKSIEGED 等），那是共用教练的代码，人族会话没改。
+- 真对局（模拟玩家 sloppy、困难虫族 Power、Simple128、种子 49、8 分钟、`--strict`）：
+  - **tvz211**（lean 的 `sim-t-tvz211`，PASS，131 秒）：3:43 说“两个恶火好了，去对面三矿烧工蜂：3队两个恶火打对面三矿，1队主力守分矿”，4:58 “兵力占优，可以提前打”，7:18 “对面打过来了，先守住”。
+  - **hellbanshee**（默认对虫族的，127 秒，0 个标记）：4:42 说“两个恶火好了，和死神一起出门，去对面三矿看看：3队两个恶火、一个死神打对面三矿，1队主力守分矿”，5:44 “兵力占优，可以提前打”，7:07 “对面打过来了，先守住”。
+  - 8 分钟里模拟玩家没走到后面的阶段（空投、女妖、进攻）：它是 sloppy 的，恶火也比出处晚（4:42 对 ~3:10）。后面几段只有加载和单测查过，没在对局里听到。
+- 检查：`tests/test_race_terran.py` 加了一条：每个人族 build 都有计划、第一段是守、有骚扰或进攻、`when` 里不数会变形的单位、每个对位的默认 build 都在。ruff、mypy 通过，pytest 1624 个全过。

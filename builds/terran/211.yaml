@@ -42,3 +42,27 @@ army:
 armies:
   bio: { MARINE: 10, MARAUDER: 3, MEDIVAC: 2, SIEGETANK: 2, WIDOWMINE: 2, VIKINGFIGHTER: 1 }
   mech: { HELLION: 4, SIEGETANK: 4, WIDOWMINE: 2, CYCLONE: 2, THOR: 1, VIKINGFIGHTER: 1 }
+
+# The plan is ours (the example has no source; format: builds/protoss/README.md): hold the
+# natural; once stim is done and two medivacs are out, eight marines drop the enemy's main while
+# the rest holds; with +1 and combat shield, the army pushes the enemy's natural.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { STIMPACK: done, MEDIVAC: 2 }
+    label: Marine drop in the main
+    say: 兴奋剂和两架医疗运输机好了，八个陆战队空投对面主矿
+    squads:
+      - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: attack
+    when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done }
+    label: +1 shield push
+    say: 攻击一级和战斗盾好了，推对面分矿
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
