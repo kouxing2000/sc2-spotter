@@ -4,6 +4,7 @@ behind Coach's forwards, Coach.set_rule. No SC2."""
 from __future__ import annotations
 
 import inspect
+from types import SimpleNamespace
 
 from fakes import Game, config
 
@@ -43,6 +44,27 @@ def test_every_moved_rule_is_a_forward_on_coach() -> None:
 def test_the_zerg_coach_still_overrides_its_rules() -> None:
     for name in ("_idle_production", "_worker_idle", "_energy_ready", "_show_make", "_fired"):
         assert getattr(ZergCoach, name) is not getattr(Coach, name), name
+
+
+def test_every_races_coach_says_a_behaviors_tell_first_line() -> None:
+    """TellFirst is the shared coach's (copilot/coach/tell.py): a behavior's tell asks, any race's
+    coach says the line in that step at TELL_PRIORITY, even between its evaluations."""
+    from fakes import snapshot
+
+    from copilot.coach.tell import TELL_PRIORITY, TellFirst
+
+    for race in ("terran", "protoss"):
+        coach = Game(config({"game": {"race": race}})).copilot.coach
+        assert coach.tellers == []  # no behavior of these races has one
+        tell = TellFirst("supply_blocked", wait_s=5.0, cooldown_s=30.0)
+        coach.collect_tellers({"x": SimpleNamespace(tell=tell), "y": SimpleNamespace()})
+        assert coach.tellers == [tell]
+        coach._next_eval = 1e9  # no evaluation in this step: the line still comes
+        snap = snapshot([], loop=100)
+        tell.short(snap, 0)
+        out = coach.step(snap)
+        assert [(r.rule, r.priority) for r in out] == [("supply_blocked", TELL_PRIORITY)], race
+        assert coach.tell_lines == 1 and tell.told == 1
 
 
 def test_set_rule_switches_the_config_and_the_scout_with_it() -> None:

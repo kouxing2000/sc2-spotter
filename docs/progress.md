@@ -8047,3 +8047,27 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 - ruff、mypy（208 个文件）通过。
 - pytest 全量 1900 过、5 个 xfail，130 秒，输出不过滤。xfail 是 `tests/test_value.py` 里人族的 5 个 m- 项，原来就有。
 - `suite lean --only protoss_shield,protoss_feedback,protoss_beam,protoss_shade,protoss_repower`：5/5 PASS。
+
+## 重构第二批（前一半）：TellFirst 归共用的教练（2026-11-27，神族会话）
+
+第二批神族的第 2 项。只调结构，不改行为。
+
+**改了**
+- `copilot/races/zerg_tell.py` 搬成 `copilot/coach/tell.py`，`TellFirst` 本身一行没改；`TELL_PRIORITY`（50）也从虫族教练搬过来。新加 `TellsFirst`：有 `tell` 的行为（runtime Protocol，和 `copilot/micro/hooks.py` 的写法一样）。
+- 共用的 `Coach` 收集、说话：
+  - `Coach.collect_tellers(behaviors)`：pipeline 建好行为、收集钩子以后调一次（`copilot/pipeline.py` 加了一行）。
+  - `Coach.step` 先评估规则（原来的身子，改名 `_evaluate`），再在每一步取各个 `tell` 要说的话（`_told`）；教练关着时不取，和原来一样。
+  - `tellers`、`tell_lines` 在基类上。
+- `ZergCoach` 删了自己的 `step`、`bot_query`、`tellers`、`_linked`、`tell_lines`。`bot_query` 原来只剩找 TellFirst，那个 `isinstance(getattr(behavior, "tell", None), TellFirst)` 也没了。
+- `zerg_queens.py` 只改了 import 和文档里的路径。
+
+**会不会改变什么**
+- 原来虫族教练在第一次 `bot_query`（第一步之后）才找到 `tell`，现在建 copilot 时就有。开局第一步不会缺女王，所以说的话一样。
+- 测试里原来自己把 `tellers` 设成 `[queens.tell]`，现在由假游戏的 pipeline 接上，和真游戏一样。
+- `scenarios/zerg_tell.py` 文档里还写着旧路径 `copilot/races/zerg_tell.py`：虫族场景这一半归虫族会话，我没改。
+
+**检查**
+- 单测：`test_race_zerg_tell.py` 的“教练找一次”改成“pipeline 给教练一次”；`test_coach_split.py` 加一个：人族、神族的教练也说行为的 tell（两次评估之间也说，优先级 50）。
+- ruff、mypy（208 个文件）通过；pytest 全量 1901 过、5 个 xfail，134 秒，输出不过滤。
+- `copilot scenario zerg_tell`：PASS（三次：你造了 1 次，副驾在你的回合后造了 2 次）。
+- `suite lean --only coach,coach_steps,zerg_queens`：和第 3、4 项一起在最后的代码上跑（主会话 2026-11-27 改了规矩：只跑相关的 lean 项），结果见第 4 项那段。

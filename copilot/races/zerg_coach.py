@@ -37,40 +37,33 @@ One occasion, one line (Z21): while the shared money_taken has its occasion (the
 money for the overlord and you spent it: reminders.money_taken, auto_supply's `money_short`),
 these two stay quiet; they are for the rest, mostly no larva left (money_taken never covers).
 
-Tell you first (Steven, 2026-11-24; Z22): a behavior with a `tell` (zerg_tell.TellFirst; now
-auto_queens) that cannot pay asks for its line; the coach says it in the same step (`take`), at
-the remind-mode priority, and the behavior then gives you your turn. Linked once in `bot_query`
-(the coach is built apart from the behaviors); tests set `tellers`.
+Tell you first (Steven, 2026-11-24; Z22): auto_queens' `tell` that cannot pay asks for its
+line; the shared coach says it in the same step (copilot/coach/tell.py, Coach.step), at the
+remind-mode priority, and the behavior then gives you your turn.
 """
 
 from __future__ import annotations
 
 from collections import deque
-from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.facts import GameFacts
 from copilot.coach.messages import Messages
-from copilot.coach.rules import Coach, Line, Reminder
+from copilot.coach.rules import Coach, Line
 from copilot.config import CoachConfig, RaceConfig
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import INJECT, INJECT_BUFF, LARVA, QUEEN, drones_alive, finished
 from copilot.races.zerg_settings import ZergSettings
-from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 from copilot.teams import free_bases_in
-
-if TYPE_CHECKING:
-    from sc2.bot_ai import BotAI
 
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
 BUILD_HATCHERY = AbilityId.ZERGBUILD_HATCHERY.value
 HATCHERY = "HATCHERY"
 # larva units that are the copilot's, not what more larva is for (larva_unit_wanted, Z29)
 MACRO_UNITS = frozenset({"DRONE", "OVERLORD"})
-TELL_PRIORITY = 50  # a tell-first line: as remind mode's lines (copilot.pipeline._remind)
 
 
 class ZergCoach(Coach):
@@ -101,9 +94,6 @@ class ZergCoach(Coach):
         self._hatch_text: str | None = None
         self.larva_short_fired = 0  # the summary / scenarios
         self.larva_short_text: str | None = None
-        self.tellers: list[TellFirst] = []  # the behaviors' tell-first (bot_query; tests set it)
-        self._linked = False
-        self.tell_lines = 0  # said (the summary / scenarios)
 
     # ------------------------------------------------------------ state (every evaluation)
 
@@ -356,33 +346,6 @@ class ZergCoach(Coach):
             + f" {self._hatch_where}"
         )
         self._make_until = snap.time + self.cfg.make_line_s
-
-    def step(
-        self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
-    ) -> list[Reminder]:
-        """The shared rules, then every step the tell-first lines the behaviors asked for in it
-        (TellFirst.take: once an occasion, their own cooldown)."""
-        out = super().step(snap, auto_supply_mode, auto_worker_mode)
-        if not self.enabled:
-            return out
-        for tell in self.tellers:
-            key = tell.take(snap)
-            if key is not None:
-                self.tell_lines += 1
-                out.append(Reminder(key, self.messages.reminder(key), TELL_PRIORITY))
-        return sorted(out, key=lambda r: -r.priority)
-
-    async def bot_query(self, bot: BotAI) -> None:
-        """Race hook (copilot/bot.py): the behaviors' tell-first, once. Read-only, no request.
-        The map's bases, the starts and the townhalls are the snapshot's (free_base)."""
-        if not self._linked:
-            self._linked = True
-            behaviors = getattr(getattr(bot, "copilot", None), "behaviors", {})
-            self.tellers += [
-                tell
-                for behavior in behaviors.values()
-                if isinstance(tell := getattr(behavior, "tell", None), TellFirst)
-            ]
 
     def _supply_blocked_auto(self, snap: Snapshot) -> Line | None:
         """auto_supply on auto could not make the overlord: blocked, none coming (supply_warn)."""

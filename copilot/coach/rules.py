@@ -51,7 +51,7 @@ its own module (RaceProfile.coach).
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -67,6 +67,7 @@ from copilot.coach.rules_build import POWER_FREE as POWER_FREE
 from copilot.coach.rules_build import WARP_IN as WARP_IN
 from copilot.coach.said import SaidLog
 from copilot.coach.scout import Scout
+from copilot.coach.tell import TELL_PRIORITY, TellFirst, TellsFirst
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.control.switches import with_coach_rule
@@ -162,6 +163,8 @@ class Coach:
         self._announced: set[int] = set()
         # what was said, how often, when last: behind, prereq, money, afford, ready, low
         self.said_log = SaidLog()
+        self.tellers: list[TellFirst] = []  # the behaviors' tell-first (collect_tellers)
+        self.tell_lines = 0  # their lines said (the summary / scenarios)
         # a step made at a building (research at a twilight council, a stalker at a gateway;
         # Steven, 2026-11-24): the building it waited for after it was announced, when it
         # first could be done (build_behind counts from then), the "好了" lines said
@@ -332,10 +335,34 @@ class Coach:
 
     # ------------------------------------------------------------ the step
 
+    def collect_tellers(self, behaviors: Mapping[str, object]) -> None:
+        """The behaviors' tell-first, whose lines this coach says (copilot/coach/tell.py): the
+        pipeline's, once, when the copilot is built."""
+        self.tellers = [b.tell for b in behaviors.values() if isinstance(b, TellsFirst)]
+
     def step(
         self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
     ) -> list[Reminder]:
-        """Every `interval_s` of game time: the reminders that fire now, highest priority first."""
+        """Every `interval_s` of game time: the reminders that fire now; every step, the
+        tell-first lines the behaviors asked for in it (TellFirst.take: once an occasion, their
+        own cooldown). Highest priority first."""
+        out = self._evaluate(snap, auto_supply_mode, auto_worker_mode)
+        told = self._told(snap) if self.enabled else []
+        return sorted([*out, *told], key=lambda r: -r.priority) if told else out
+
+    def _told(self, snap: Snapshot) -> list[Reminder]:
+        out = []
+        for tell in self.tellers:
+            key = tell.take(snap)
+            if key is not None:
+                self.tell_lines += 1
+                out.append(Reminder(key, self.messages.reminder(key), TELL_PRIORITY))
+        return out
+
+    def _evaluate(
+        self, snap: Snapshot, auto_supply_mode: str, auto_worker_mode: str
+    ) -> list[Reminder]:
+        """The rules, every `interval_s` of game time, highest priority first."""
         if self._first is None:
             self._first = snap
         self._note_warps(snap)  # every step: a warp-in seen once

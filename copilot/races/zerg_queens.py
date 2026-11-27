@@ -19,11 +19,12 @@ from minerals nobody else holds this step. The screen shows the hold ("Save N: Q
 a queen's 2, claimed for the step (zerg_macro.Larva), so auto_worker's drones only count the
 supply left after it.
 
-Tell you first (Steven, 2026-11-24; zerg_tell.TellFirst, Z22): when it wants a queen and cannot
-pay, or the game refused its order for money, the coach says "补女王" (reminders.queens_short)
-once, at most every remind_cooldown_s. Your turn then lasts until `tell_first_s` (5 s) after the
-money for it is there; meanwhile it trains none and keeps that money from its drones. A queen
-started in your turn (yours) ends it; otherwise it trains one after your turn.
+Tell you first (Steven, 2026-11-24; copilot/coach/tell.py's TellFirst, Z22): when it wants a
+queen and cannot pay, or the game refused its order for money, the coach says "补女王"
+(reminders.queens_short) once, at most every remind_cooldown_s. Your turn then lasts until
+`tell_first_s` (5 s) after the money for it is there; meanwhile it trains none and keeps that
+money from its drones. A queen started in your turn (yours) ends it; otherwise it trains one
+after your turn.
 
 You: a hatchery you commanded (a cancel, a rally, a lair) trains no queen for `human_hold_s`
 (20 s), beyond rule 4's min_human_quiet_ms; your own queens count like the copilot's.
@@ -43,6 +44,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
+from copilot.coach.tell import TellFirst
 from copilot.config import seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
@@ -58,7 +60,6 @@ from copilot.races.zerg_macro import (
     own_count,
 )
 from copilot.races.zerg_settings import AutoQueensConfig
-from copilot.races.zerg_tell import TellFirst
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
 if TYPE_CHECKING:

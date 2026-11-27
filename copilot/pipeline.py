@@ -244,6 +244,8 @@ class Copilot:
             self.coach.supply_opening = supply.opening
         # the behaviors' optional hooks, once (copilot/micro/hooks.py), in the behaviors' order
         self.hooks = Hooks.collect(self.behaviors)
+        # the behaviors' tell-first lines are the coach's to say (copilot/coach/tell.py)
+        self.coach.collect_tellers(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
         self._chat_out: list[str] = []  # Chinese build steps for the game chat (the bot sends)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()

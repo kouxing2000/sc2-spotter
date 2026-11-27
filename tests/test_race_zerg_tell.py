@@ -1,9 +1,9 @@
 """Tell you first, then do it (Steven, 2026-11-24; docs/races/zerg.md, Z22): TellFirst
-(copilot/races/zerg_tell.py) on its own, and auto_queens with the Zerg coach in the fake game
+(copilot/coach/tell.py) on its own, and auto_queens with the Zerg coach in the fake game
 played as Zerg: the line once, your turn with the money there, then the copilot; a queen order
 the game refused for money; the queen's price from the game data.
 
-The fake game has no bot_query: a test links the coach to auto_queens' TellFirst itself.
+The fake game's pipeline gives the coach auto_queens' TellFirst, as the game's does.
 """
 
 from __future__ import annotations
@@ -15,11 +15,10 @@ from typing import Any
 
 from fakes import Game, config, hatchery, queen, snapshot, unit
 from sc2.ids.ability_id import AbilityId
-from sc2.position import Point2
 
+from copilot.coach.tell import GAP_LOOPS, TellFirst
 from copilot.config import deep_merge, seconds_to_loops
 from copilot.races.zerg_queens import TRAIN_QUEEN
-from copilot.races.zerg_tell import GAP_LOOPS, TellFirst
 from copilot.snapshot import ObservedError, Point, UnitView
 from copilot.telemetry.summary import format_summary
 
@@ -129,14 +128,13 @@ def pool(tag: int = 2) -> UnitView:
 def tell_game(
     *units: UnitView, minerals: int = 100, changes: dict[str, Any] | None = None
 ) -> tuple[Game, Any]:
-    """One hatchery and a pool (3 queens wanted), the coach linked to auto_queens' tell."""
+    """One hatchery and a pool (3 queens wanted); the coach has auto_queens' tell."""
     game = Game(config(deep_merge({"game": {"race": "zerg"}}, changes or {})))
     game.mineral_fields = {MINERAL: (44.0, 50.0)}
     game.supply = (20, 30)
     game.add(hatchery(), pool(), *units)
     game.minerals = minerals
     queens = game.copilot.behaviors["auto_queens"]
-    game.copilot.coach.tellers = [queens.tell]
     return game, queens
 
 
@@ -299,21 +297,10 @@ def test_the_price_comes_from_the_game_data() -> None:
     assert (plain.cost, plain.cost_from) == (175, "config (no game data)")
 
 
-def test_the_coach_finds_the_behaviors_tell_once() -> None:
+def test_the_pipeline_gives_the_coach_the_behaviors_tell_once() -> None:
     game, queens = tell_game()
-    coach = game.copilot.coach
-    coach.tellers = []
-    bot = SimpleNamespace(
-        copilot=game.copilot,
-        start_location=Point2((50.0, 50.0)),
-        enemy_start_locations=[Point2((150.0, 50.0))],
-        expansion_locations_list=[],
-        state=SimpleNamespace(game_loop=0),
-        enemy_structures=[],
-    )
-    asyncio.run(coach.bot_query(bot))
-    asyncio.run(coach.bot_query(bot))
-    assert coach.tellers == [queens.tell]
+    assert game.copilot.coach.tellers == [queens.tell]
+    assert not hasattr(game.copilot.coach, "bot_query")  # the Zerg coach no longer looks
 
 
 def test_an_order_the_game_dropped_tells_you_first() -> None:
