@@ -7057,3 +7057,45 @@ plan:
 - 单测 `tests/test_scout.py` 44 个，新加三个种族各一个：能量不够不说，够了说。
 - lean 的 `sim-p-sentryblink`：“侦查：用哨兵的幻象去看科技、分矿”从 2:41（哨兵刚出来）变成 3:18（哨兵有了 75 能量）。`scout` 也 PASS。
 - ruff、mypy 通过；pytest 全量 1751 个（1 个 xfail），106 秒（输出不过滤）。
+
+## 单位的其他形态：`copilot/unit_forms.py`（2026-11-26，神族会话）
+
+主会话最后一次合并测试里 `scout` 没过（`looker: False`：两次“很久没看对面了”都说“派一个探机”）。原因：共用逻辑会话的 auto_deploy（3fca3c2）让观察者停下就开监视模式，类型变成 `OBSERVERSIEGEMODE`；侦查的“用什么去看”只认 `OBSERVER`。
+
+**改了**
+- 新的小工具 `copilot/unit_forms.py`：
+  - `base_form(名字)`：一个形态是哪个单位的（坦克架起来是 `SIEGETANK`）。用来数数和算价值。
+  - `forms(名字)`：一个单位的所有形态。
+  - `expand(名单)`：配置里的名单，写基本名字就包括它所有形态，写某个形态就只是那个形态。`[OBSERVER]` 两种模式都算；`[WIDOWMINEBURROWED]` 只算埋下的雷，走着的不算：隐不隐形看形态。
+  - 来源是游戏数据的 `unit_alias`（burnysc2 的 `UNIT_UNIT_ALIAS`，就是从它生成的，守则 3）。单测查 `macro.auto_deploy.units` 每一行的 `deployed` 都对得回它的单位。
+  - 不用 `tech_alias`：那是“算作某个前置建筑”，会把轨道指挥部当成指挥中心、虫穴当成孵化场、折跃门当成传送门。
+- 用到它的地方：
+  - 侦查：“用什么去看”和施法的人（开着监视模式的观察者、开着监视的王虫照样算）；看到的建筑（飞起来的兵营算兵营）。
+  - 作战计划和侦查的 `when` 计数：架起来的坦克算 `SIEGETANK`，开着监视的观察者算 `OBSERVER`。
+  - 比兵力（`copilot/micro/strength.py`）：架起来的坦克按坦克的价钱算。以前它不在游戏数据的价钱里，按“不知道”的 50 算。`support_types`、`uncounted_types` 也用 `expand`。
+  - “钱够了”的供电：超载的水晶塔（`PYLONOVERCHARGED`）照样供电。
+  - `support_safety` 的 `hidden_types`（共用逻辑会话的文件，按主会话说的改了一行）用 `expand`：敌方开着监视模式的观察者算隐形单位。
+  - unseen_fire 的 `skip_types` 加了 `OBSERVERSIEGEMODE`、`OVERSEERSIEGEMODE`、`WARPPRISMPHASING`：这几个形态不能动，拉它们会被拒。
+
+**检查**
+- 单测 `tests/test_unit_forms.py` 20 个：
+  - 每个部署形态对回原来的单位；名字都是 burnysc2 的；
+  - 轨道、虫穴、折跃门不变；
+  - `expand` 的规则；
+  - auto_deploy 表的每一行；
+  - 开着监视的观察者、监视的王虫能被派去侦查；
+  - 敌方开着监视的观察者算隐形，走着的寡妇雷不算；
+  - 计划数坦克算上架起来的；架起来的坦克按坦克算价钱；
+  - 超载的水晶塔供电。
+- 本分支：ruff、mypy 通过；pytest 全量 1771 个（1 个 xfail），94 秒（输出不过滤）。
+- 和 `claude/heuristic-bell-b1821e` 合在一起的临时副本（那边的部署表有观察者和王虫两行）：
+  - 相关单测 82 个通过；ruff、mypy 通过；
+  - `suite lean --only` afford-protoss、plan、scout、hints、kite_amove、march_deploy、deploy_observer，7 项都 PASS。scout 里观察者 42.1 秒被 auto_deploy 开了监视模式，60.5 秒照样说“用观察者去看一眼”。
+
+**别人文件里按类型判断、没想到会变形的**（交给主会话分给对应的会话）
+- `copilot/lease/manager.py` 的 `IMMOBILE`：少了 `OBSERVERSIEGEMODE`、`OVERSEERSIEGEMODE`、`WARPPRISMPHASING`。这几个形态不能动，kite、low_hp_retreat 给它们的移动会被拒（偏差 108 那种情况）。这里是总的关口，加上以后各行为就不用各自去躲了。
+- `copilot/races/terran_mule.py` 的 `DEFAULT_CLOAK_TYPES`：观察者两种形态都写了；少了 `GHOSTNOVA`。可以改成 `expand(...)`。
+- 下面这些是手写全了的，以后可以改成 `expand`，不急：
+  - `copilot/races/protoss_feedback.py` 的 `CASTERS`；
+  - `config` 的 `march.deployed_types`、`SUPPORT_TYPES`；
+  - 各种族的 `non_army` 和 `aliases`。
