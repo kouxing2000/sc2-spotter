@@ -7628,3 +7628,26 @@ Steven 问：“现在是守、是骚扰，还是打？”“什么时候该去�
 - 原来的测试一个没改，全部通过。
 - ruff、mypy（202 个文件）通过；pytest 全量 1843 个，116 秒（输出不过滤）。
 - `suite lean --only coach,coach_steps,afford,afford-protoss,plan,scout,hints,protoss_build`：8 项都 PASS（有几项等了别的会话占着的游戏位，游戏本身都不到 3 分钟）。
+
+## protoss_build 的探机检查：给 build 下一步留钱不算晚（2026-11-27，神族会话）
+
+主会话：`protoss_build` 的 `probes` 卡在线上。3:12 前后基地闲了 2.7 秒，新旧代码都有，差一点就超过 3.0 秒。
+
+**查到的**：是 Z39。开局窗口会话把它做成了三族通用（偏差 188）：build 的下一步到了，auto_worker 把那一步的矿留着，钱到了以后再等 `build_react_s`（6 秒）让你去造。
+- 那一局：3:00 教练说了“星门造好后造先知”；星门 3:10 左右好了，先知（150 / 150）就到了；auto_worker 留着那 150，基地等着；6 秒以后它接着造探机。
+- 那段时间矿是 170，留了 150，剩 20，不够一个探机。
+- auto_worker 自己的总结也写着“waited 2 s for the build's next step”（`yielded_s` 2.3）。
+- 这段等是故意的，不是晚了。
+
+**改了**（`scenarios/protoss_build.py`，只改检查，不改副驾）
+- 判断“基地本该造探机”时，像 `zerg_build` 那样问 auto_worker 自己的 `step_hold`（流水线上一步的快照）：build 的这一步留着钱，剩下的不够一个探机，这段时间就不算晚，记在新的 `nexus_build_wait_s` 里。
+- `step_hold` 会记下“那一步的钱什么时候到的”（6 秒从那时算起）。场景问完把这个记录放回原样，免得测试这边一问就改了副驾什么时候接着造。`zerg_build` 现在的写法没有放回。
+- 3.0 秒的线没动。
+
+**检查**
+- 单测 `tests/test_protoss_build_check.py`：留着钱、不够一个探机算等；够一个探机、留之前还能造、没留，都不算等；记录放回原样。
+- `copilot suite lean --only protoss_build,protoss_macro` 跑两次，四项都 PASS：
+  - 第一次：没有遇到留钱，`nexus_build_wait_s` 0.0；
+  - 第二次：留钱等了 1.7 秒，算成等，不算晚；
+  - 两次的 `nexus_late_s` 都是 0.0（以前同样的局是 2.3–3.2 秒）。
+- ruff、mypy 通过；pytest 全量 1844 个，105 秒（输出不过滤）。
