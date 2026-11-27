@@ -15,8 +15,9 @@ it for the human):
     in the main when it never does: onebase, 2v2 on a small map. The Zerg coach's larva_short
     says the same, "去分矿补个孵化场" or "家里补个孵化场"; 2026-11-25: onebase took two new
     bases at 7:20 and 7:40 this way)
-  - the army: gathers at the natural, attack-moves onto enemies near our bases (minimal:
-    real fights are a later step)
+  - the army: scenarios/sim_army.py's ArmyBrain decides each look (gather at the natural,
+    defend a base, attack at its supply or time, retreat from a fight it loses); the player
+    gives its orders
   - each assist by its mode (auto: left to the copilot; remind: when the coach's line is said,
     after the player reacts; off: by itself): auto_supply (the supply building), auto_worker
     (workers), idle_worker (idle workers to mine), auto_gas (3 a gas building). A race's own
@@ -36,21 +37,18 @@ each thing it sees (a step due, a line said, a building done), an APM cap, one t
 holds, take workers off gas, order a unit the copilot leases, ignore a remind line a while).
 Automatic marks (scenarios/sim_detectors.py): the same mark as `!bug`, `auto` true with the
 detector's name; the summary lists them with their game times, the run index counts them.
-The tally (the value report's macro numbers, scenarios/value.py; 2026-11-25), every step, the
-same whoever does the job: worker production idle (a townhall free, Zerg: a larva, while
-workers are short of auto_worker's own target, with supply and 50 minerals; the time
-auto_worker holds the drones back for the build's step, Z39, is worker_held_s), army production
-idle (the player's), workers without orders, a base IMBALANCE over its ideal while another is
-IMBALANCE under, something that waits on gas (the coach's gas_wait: the minerals would pay,
-the gas would not), and the workers at WORKERS_AT.
-Passing: the game runs to the end without an error. Marks are findings, not failures.
+What it measures while it plays, the marks' look and the value report's tally, is
+scenarios/sim_tally.py (code audit, 2026-11-26); this module plays.
+Passing: the game runs to the end without an error. Marks are findings, not failures, unless
+--strict (the suites' simtests): then any mark fails the run (exit_code).
 """
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable
+from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
@@ -62,13 +60,26 @@ from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from copilot.teams import TOWNHALLS as TOWNHALL_NAMES
 from copilot.teams import describe, enemy_starts
-from copilot.telemetry.refusals import unexpected
 from copilot.wall_limit import wall_limit
 from scenarios.recording import silent_voice
 from scenarios.sim_army import ArmyBrain, Seen
-from scenarios.sim_detectors import CoachLine, Detectors, Observation
+from scenarios.sim_detectors import Detectors, Observation
 from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
 from scenarios.sim_races import PRODUCTION, TOWNHALLS, Hands, pending, raw_orders
+from scenarios.sim_tally import (
+    Needs,
+    Results,
+    Tally,
+    expected,
+    held_for_step,
+    idle_why,
+    observe,
+    report,
+    totals,
+    worker_makers_idle,
+    workers_enough,
+    workers_seen,
+)
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
@@ -86,74 +97,11 @@ LINES = {
     "idle_worker": ("idle_worker",),
     "auto_gas": ("gas_short", "gas_needed"),
 }
-BUILD_RULES = ("build_next", "build_behind", "build_ready", "build_prereq")
 WORKER_IDLE_S = 10.0  # idle_worker off: an idle worker this long is sent to mine
-TOWNHALL_IDLE_S = 5.0  # remind: an idle townhall this long, the worker line is due
-# remind: a need (an idle townhall, supply short) gone this briefly is the same need: the
-# coach's streak goes on (its backoff), the line said earlier in it answers it (the sloppy
-# run's 5:51 mark, 2026-11-24: the worker target flickered as you trained one)
-NEED_GRACE_S = 3.0
-IMBALANCE = 4  # the tally: a base this many over its ideal while another is this many under
-IDLE_SEEN_S = 5.0  # the tally: a worker idle this long is named (idle_seen), once a stretch
-IDLE_SEEN_MAX = 40  # names kept a game
-WORKERS_AT = (180.0, 300.0, 480.0)  # the tally: workers at 3:00, 5:00, 8:00
 GAS_PER_BUILDING = 3
 QUEEN = "QUEEN"  # a build step auto_queens makes while it is on auto (_copilots)
 WORKERS_PER_BASE = 16
 MAX_WORKERS = 66
-
-
-@dataclass
-class Results:
-    race: str = ""
-    build: str | None = None
-    profile: str = ""
-    seed: int = 0
-    modes: dict[str, str] = field(default_factory=dict)
-    not_played: list[str] = field(default_factory=list)  # a race's assist not on auto
-    steps_done: list[str] = field(default_factory=list)
-    steps_skipped: list[str] = field(default_factory=list)  # on purpose (the profile)
-    steps_came_back: list[str] = field(default_factory=list)  # skipped, then done after all
-    steps_given_up: list[str] = field(default_factory=list)  # could not in time
-    units: dict[str, int] = field(default_factory=dict)  # army ordered
-    duties: dict[str, int] = field(default_factory=dict)  # the copilot's jobs it did
-    lines_heard: dict[str, int] = field(default_factory=dict)
-    reactions: list[float] = field(default_factory=list)  # seconds, to a remind line
-    ignored: int = 0
-    mistakes: dict[str, int] = field(default_factory=dict)
-    actions: int = 0
-    apm: float = 0.0
-    army_orders: int = 0
-    production_added: int = 0  # production buildings added while money floated
-    attacks: int = 0  # the army's decisions (scenarios/sim_army.py)
-    retreats: int = 0
-    defends: int = 0
-    army_supply_peak: float = 0.0
-    # how the game stood at the last look (the outcome at the time limit): army value and
-    # supply, workers, bases, the enemy army value in sight
-    end: dict[str, float] = field(default_factory=dict)
-    marks: list[dict[str, Any]] = field(default_factory=list)  # the detectors' marks
-    # the player's own production idle while banked (counted, not marked: idle_banked)
-    player_idle_banked_s: float = 0.0
-    player_blocked_s: float = 0.0  # supply blocked while the player builds the supply
-    workers_moved: int = 0  # by the player's transfers (idle_worker not on auto)
-    # the tally (the module's docstring): seconds, on and off alike
-    worker_idle_production_s: float = 0.0
-    # ... while auto_worker held the drones back for the build's next step, its minerals kept
-    # for it (Zerg, Z39: 46-48 s a game); counted apart, not as idle (2026-11-26)
-    worker_held_s: float = 0.0
-    army_idle_production_s: float = 0.0
-    idle_worker_s: float = 0.0  # summed over the workers
-    imbalance_s: float = 0.0
-    gas_wait_s: float = 0.0
-    workers_at: dict[str, int] = field(default_factory=dict)  # "180" -> workers then
-    # workers idle IDLE_SEEN_S or more: when, where, its last order, and what idle_worker made
-    # of it as it stood (escort: near own mech army, parked: your order, arriving: at a new
-    # base; the step it stood decides the depot builder's quick return) - the value report's
-    # "who idles" (2026-11-25: Terran with the copilot on, 18 worker-s, off 0)
-    idle_seen: list[dict[str, Any]] = field(default_factory=list)
-    end_s: float | None = None
-    notes: list[str] = field(default_factory=list)
 
 
 class SimPlayer:
@@ -168,6 +116,8 @@ class SimPlayer:
         self._values: dict[UnitTypeId, float] = {}
         self.end_s = end_s
         self.results = Results(profile=profile, seed=seed)
+        self.tally = Tally(self.results)  # what it measures (scenarios/sim_tally.py)
+        self.needs = Needs()  # remind mode: the lines it waits for
         self.hands: Hands | None = None
         self.finished = False
         self._next_think = 0.0
@@ -185,8 +135,6 @@ class SimPlayer:
         self._overrides: list[int] = []  # lease tags taken back since the last step
         self._pending: dict[str, float] = {}  # duty -> when to act on its line
         self._need_since: dict[str, float] = {}  # duty -> since when it is needed
-        self._need_gone: dict[str, float] = {}  # expected line -> since when not needed
-        self._dues: dict[tuple[str, float], float] = {}  # (rule, need began) -> its line's due
         self._idle_since: dict[int, float] = {}  # worker / townhall tag -> idle since
         self._last_think = 0.0
         self._holds_seen = False
@@ -195,11 +143,6 @@ class SimPlayer:
         self._rallied: set[int] = set()  # townhalls whose worker rally was set (or forgotten)
         self._fed: set[int] | None = None  # townhalls fed or not to feed (the first ones)
         self._forgot: dict[int, bool] = {}  # townhall -> its rally forgotten (the profile)
-        self._tally_t: float | None = None  # the game time the tally last counted
-        self._idle_from: dict[int, float] = {}  # worker -> idle since (the tally)
-        self._idle_named: set[int] = set()  # named in this idle stretch
-        self._last_order: dict[int, int] = {}  # worker -> its last order's raw ability id
-        self._idle_why_at: dict[int, dict[str, Any]] = {}  # worker -> _idle_why as it stood
 
     # ------------------------------------------------------------ the game
 
@@ -869,7 +812,7 @@ class SimPlayer:
             return
         said, self._said = self._said, []
         self._heard_now += said
-        obs = self._observe(bot, snap, said)
+        obs = observe(bot, snap, said, self._mode_of(bot), self._expected(bot))
         self._tally(bot, obs)
         obs.said = [rule for rule, _ in said]
         overrides, self._overrides = self._overrides, []
@@ -878,290 +821,38 @@ class SimPlayer:
             mark = bot.copilot.mark(note, snap, source="simtest", detector=name)
             self.results.marks.append({"clock": mark["clock"], "detector": name, "note": note})
 
+    def _mode_of(self, bot: CopilotBot) -> Callable[[str], str]:
+        return lambda assist: self.mode(bot, assist)
+
     def _tally(self, bot: CopilotBot, obs: Observation) -> None:
-        """The copilot's jobs as they went this step (the module's docstring)."""
-        r, t = self.results, obs.t
-        dt = t - self._tally_t if self._tally_t is not None else 0.0
-        self._tally_t = t
-        for at in WORKERS_AT:
-            if t >= at and str(int(at)) not in r.workers_at:
-                r.workers_at[str(int(at))] = int(bot.supply_workers)
-        idle = []
-        for w in bot.workers:
-            orders = raw_orders(w)
-            if orders:
-                self._last_order[w.tag] = orders[0]
-            else:
-                idle.append(w)
-        self._name_idle(bot, idle, t)
-        if dt <= 0:
-            return
-        makers = self._worker_makers_idle(bot)
-        if makers and self._held_for_step(bot):
-            r.worker_held_s += dt * makers  # kept for the build's step on purpose (Z39)
-        else:
-            r.worker_idle_production_s += dt * makers
-        r.army_idle_production_s += dt * sum(1 for _, owner in obs.idle if owner == "player")
-        r.idle_worker_s += dt * len(idle)
-        over = any(a - i >= IMBALANCE for a, i in obs.bases)
-        if over and any(i - a >= IMBALANCE for a, i in obs.bases):
-            r.imbalance_s += dt
-        if obs.gas_waiting is not None:
-            r.gas_wait_s += dt
+        """This step into the tally (scenarios/sim_tally.py), from the game as it is."""
+        mode = self._mode_of(bot)
+        zerg = self.hands is not None and self.hands.race == "zerg"
 
-    def _name_idle(self, bot: CopilotBot, idle: list[Any], t: float) -> None:
-        """A worker idle IDLE_SEEN_S: one idle_seen row a stretch (see Results)."""
-        tags = {w.tag for w in idle}
-        self._idle_from = {k: v for k, v in self._idle_from.items() if k in tags}
-        self._idle_why_at = {k: v for k, v in self._idle_why_at.items() if k in tags}
-        self._idle_named &= tags
-        for w in idle:
-            if w.tag not in self._idle_from:  # it just stood: what idle_worker made of it then
-                where = (w.position.x, w.position.y)
-                self._idle_why_at[w.tag] = self._idle_why(bot, w.tag, where)
-            since = self._idle_from.setdefault(w.tag, t)
-            if t - since < IDLE_SEEN_S or w.tag in self._idle_named:
-                continue
-            self._idle_named.add(w.tag)
-            if len(self.results.idle_seen) >= IDLE_SEEN_MAX:
-                continue
-            last = self._last_order.get(w.tag)
-            try:
-                before = AbilityId(last).name if last is not None else None
-            except ValueError:
-                before = str(last)
-            self.results.idle_seen.append(
-                {
-                    "t": round(since, 1),
-                    "tag": w.tag,
-                    "at": [round(w.position.x), round(w.position.y)],
-                    "before": before,  # its last order before it stood
-                }
-                | self._idle_why_at.get(w.tag, {})
-            )
+        def enough() -> bool:
+            count, target = (lambda: self._worker_count(bot)), (lambda: self._worker_target(bot))
+            return workers_enough(bot, count, target)
 
-    def _idle_why(self, bot: CopilotBot, tag: int, p: tuple[float, float]) -> dict[str, Any]:
-        """What the copilot's idle_worker makes of an idle worker (its own checks)."""
-        from copilot.macro.base import mech_army
-
-        out: dict[str, Any] = {"idle_worker": self.mode(bot, "idle_worker")}
-        worker = bot.copilot.behaviors.get("idle_worker")
-        snap = bot.copilot.last_snapshot
-        if worker is None or snap is None:
-            return out
-        mech = mech_army(snap)
-        radius = getattr(getattr(worker, "idle_cfg", None), "escort_radius", 6.0)
-        near = [u for u in mech if math.dist(u.position, p) <= radius]
-        escorts = getattr(getattr(worker, "race", None), "escorts", False)
-        out["escort"] = bool(escorts) and bool(near)
-        out["mech_near"] = sorted({u.type_name for u in near})
-        parked = getattr(worker, "parked", None)
-        out["parked"] = bool(parked(tag, snap)) if callable(parked) else None
-        out["arriving"] = tag in getattr(worker, "_arriving", {})
-        return out
-
-    @staticmethod
-    def _held_for_step(bot: CopilotBot) -> bool:
-        """auto_worker held drones back for the build's step at its last step (Zerg's
-        LarvaDrones, Z39: `_yield_at` is that step's loop, None when it did not)."""
-        worker = bot.copilot.behaviors.get("auto_worker")
-        return getattr(worker, "_yield_at", None) is not None
-
-    def _worker_makers_idle(self, bot: CopilotBot) -> int:
-        """Townhalls (Zerg: 1 for the larva) that could make a worker and do not, while workers
-        are short of the target, with supply and the money: auto_worker's job."""
-        if bot.minerals < 50 or bot.supply_left < 1:
-            return 0
-        if self.hands is not None and self.hands.race == "zerg":
-            idle = 1 if bot.larva else 0
-        else:
-            idle = sum(1 for h in bot.townhalls.ready if not raw_orders(h) and not h.is_flying)
-        if not idle or self._workers_enough(bot):
-            return 0
-        return idle
-
-    def _workers_enough(self, bot: CopilotBot) -> bool:
-        """The tally's yardstick: auto_worker's own target, on and off alike (the job as the
-        copilot does it: drying bases at their need, gas by auto_gas's plan). The player's
-        target (16 a base, 3 a gas) measured the copilot against a target it stops below by
-        design, and the off arm, which trains to it, at about 0 (the first value run,
-        2026-11-25). The player's count where the race's auto_worker has none (Zerg)."""
-        worker = bot.copilot.behaviors.get("auto_worker")
-        snap = bot.copilot.last_snapshot
-        target, count = getattr(worker, "target", None), getattr(worker, "worker_count", None)
-        if snap is None or not callable(target):
-            return self._worker_count(bot) >= self._worker_target(bot)
-        have = count(snap) if callable(count) else self._worker_count(bot)
-        return bool(have >= target(snap))
-
-    def _observe(self, bot: CopilotBot, snap: Any, said: list[tuple[str, str]]) -> Observation:
-        copilot, coach = bot.copilot, bot.copilot.coach
-        t = bot.time
-        stats = copilot.ledger.stats.as_dict()
-        missing_by = stats.get("missing_by_behavior") or {}
-        lines = [
-            self._build_line(bot, snap, rule, text) for rule, text in said if rule in BUILD_RULES
-        ]
-        idle = self._idle_buildings(bot, snap)
-        bases = [(h.assigned_harvesters, h.ideal_harvesters) for h in bot.townhalls.ready]
-        gas_empty = sum(
-            1
-            for g in bot.gas_buildings.ready
-            if g.vespene_contents > 0 and g.assigned_harvesters == 0
+        self.tally.step(
+            obs,
+            int(bot.supply_workers),
+            workers_seen(bot),
+            worker_makers_idle(bot, zerg, enough),
+            held_for_step(bot),
+            lambda tag, p: idle_why(bot, mode, tag, p),
         )
-        waiting = coach.gas_wait(snap)[1]
-        return Observation(
-            t=t,
-            supply_left=bot.supply_left,
-            supply_cap=bot.supply_cap,
-            minerals=bot.minerals,
-            supply_used=bot.supply_used,
-            supply_auto=self.mode(bot, "auto_supply") == "auto",
-            workers=int(bot.supply_workers),
-            army_supply=float(bot.supply_army),
-            idle=idle,
-            # the ledger's own refusals and the game's that are not on config/refusals.yaml
-            refused=int(stats.get("refused", 0))
-            + sum(
-                unexpected(
-                    stats, f"simtest-{bot.copilot.race.name}" if bot.copilot.race else ""
-                ).values()
-            ),
-            missing=int(stats.get("echoes_missing", 0)),
-            missing_by={str(k): int(v) for k, v in missing_by.items()},
-            lines=[line for line in lines if line is not None],
-            bases=bases,
-            gas_waiting=waiting,
-            gas_empty=gas_empty,
-            gas_auto=self.mode(bot, "auto_gas") == "auto",
-            gas_short=bool(getattr(bot.copilot.behaviors.get("auto_gas"), "gas_short", False)),
-            expected=self._expected(bot),
-        )
-
-    def _idle_buildings(self, bot: CopilotBot, snap: Any) -> list[tuple[str, str]]:
-        """Production that could make a unit now and does not, and whose job it is
-        (2026-11-26, the Zerg session: the measure had counted larva piling up while there was
-        no money, and the injects made more larva with the copilot on):
-          - an army building (the coach's `trains`) idle as the coach sees it (`_is_idle`: no
-            orders; Protoss: powered, a warp gate off its cooldown, which no order shows),
-            with the money and supply for the cheapest unit it can make now (its tech lab, its
-            required building: `can_make`): the player's
-          - Zerg's larva piling up (3 or more; auto_worker keeps a share for you), with an army
-            unit it can make now: the player's
-          - a townhall that trains workers (the race's worker_trainers: not a Zerg hatchery,
-            lair or hive) while auto_worker is on auto, short of its own target, with supply:
-            auto_worker's"""
-        out: list[tuple[str, str]] = []
-        coach = bot.copilot.coach
-        trains = coach.trains
-        own = snap.own if snap is not None else {}
-        have = {u.type_name for u in own.values() if u.build_progress >= 1.0}
-        is_idle = getattr(coach, "_is_idle", None)
-        for s in bot.structures.ready:
-            name = s.type_id.name
-            if s.is_flying or name not in trains:
-                continue
-            view = own.get(s.tag)
-            idle = is_idle(view) if callable(is_idle) and view is not None else not raw_orders(s)
-            if idle and can_make(bot, coach, name, view.addon if view else None, have):
-                out.append((name, "player"))
-        zerg = bot.copilot.race is not None and bot.copilot.race.name == "zerg"
-        if zerg and len(bot.larva) >= 3 and can_make(bot, coach, "LARVA", None, have):
-            out.append(("LARVA", "player"))
-        worker = bot.copilot.behaviors.get("auto_worker")
-        target = getattr(worker, "target", None)
-        count = getattr(worker, "worker_count", None)
-        short = (
-            self.mode(bot, "auto_worker") == "auto"
-            and snap is not None
-            and callable(target)
-            and callable(count)
-            and target(snap) > count(snap)
-            and bot.supply_left >= 1
-        )
-        trainers = bot.copilot.race.worker_trainers if bot.copilot.race is not None else ()
-        if short:
-            for h in bot.townhalls.ready:
-                if not raw_orders(h) and not h.is_flying and h.type_id.name in trainers:
-                    out.append((h.type_id.name, "auto_worker"))
-        return out
-
-    def _build_line(self, bot: CopilotBot, snap: Any, rule: str, text: str) -> CoachLine | None:
-        coach = bot.copilot.coach
-        tracker = coach.tracker
-        if tracker is None:
-            return None
-        current = coach.status.current if coach.status is not None else None
-        # the steps the line is about (the coach's own record): every one of them started.
-        # (Matching the words found the wrong steps: "two gateways" is the build's third and
-        # fourth gateway, not the first one, whose word is in it; round 1, 2026-11-24.)
-        steps = coach.line_steps.get(text, ())
-        started = bool(steps) and all(i in tracker.done for i in steps)
-        blocked = (
-            current is not None
-            and current.index in steps
-            and coach.waiting_for(current, snap) is not None
-        )
-        return CoachLine(rule, text, started=started, blocked=blocked)
 
     def _expected(self, bot: CopilotBot) -> dict[str, tuple[float, float]]:
-        """Remind mode: the lines the player waits for: (since when the need began, since
-        when the line is due). A line said since the need began answers it."""
-        t = bot.time
-        out: dict[str, tuple[float, float]] = {}
-        if self.mode(bot, "auto_supply") == "remind":
-            coming = pending(bot, self.hands.supply) if self.hands else 0
-            short = 0 < bot.supply_cap < 200 and bot.supply_left <= 2 and not coming
-            since = self._need("expect:supply", t, short)
-            if since is not None:
-                out["supply_soon"] = (since, self._due(bot, "supply_soon", since, since, t))
-        if self.mode(bot, "auto_worker") == "remind":
-            # as the coach sees it: something that makes workers idle (Zerg: a larva, the Zerg
-            # coach's rule; a hatchery makes no drones), and one affordable (2026-11-25:
-            # zvtbane's 3:35 "no worker_idle line" while every larva went to zerglings)
-            if self.hands is not None and self.hands.race == "zerg":
-                idle = list(bot.larva)
-            else:
-                idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
-            worker = self.hands.worker if self.hands else UnitTypeId.SCV
-            affordable = bot.minerals >= bot.calculate_cost(worker).minerals
-            wanted = (
-                bool(idle) and affordable and self._worker_count(bot) < self._worker_target(bot)
-            )
-            since = self._need("expect:workers", t, wanted)
-            if since is not None and wanted and t - since >= TOWNHALL_IDLE_S:
-                due = self._due(bot, "worker_idle", since, since + TOWNHALL_IDLE_S, t)
-                out["worker_idle"] = (since, due)
-        if self.mode(bot, "idle_worker") == "remind":
-            since = self._need("expect:idle", t, bool(self._idle_workers(bot)))
-            if since is not None:
-                out["idle_worker"] = (since, since)
-        return out
-
-    def _due(self, bot: CopilotBot, rule: str, since: float, base: float, t: float) -> float:
-        """When this need's line is due: once the coach may speak (its cooldown with the
-        backoff, its per-minute cap: it holds a line back on purpose; round 3, 2026-11-25,
-        deviation 172), the latest such time seen in this need, so a cap slot that just freed
-        does not count as missed before the coach could take it."""
-        key = (rule, since)
-        due = max(base, bot.copilot.coach.next_allowed(rule, t), self._dues.get(key, base))
-        self._dues = {k: v for k, v in self._dues.items() if k[0] != rule or k == key}
-        self._dues[key] = due
-        return due
-
-    def _need(self, key: str, t: float, now: bool) -> float | None:
-        """Since when this need began (None: not needed); gone less than NEED_GRACE_S, it is
-        the same need."""
-        if now:
-            self._need_gone.pop(key, None)
-            return self._need_since.setdefault(key, t)
-        if key not in self._need_since:
-            return None
-        gone = self._need_gone.setdefault(key, t)
-        if t - gone >= NEED_GRACE_S:
-            self._need_since.pop(key, None)
-            self._need_gone.pop(key, None)
-        return None
+        """Remind mode: the lines the player waits for (scenarios/sim_tally.py expected)."""
+        return expected(
+            bot,
+            self.needs,
+            self._mode_of(bot),
+            self.hands,
+            lambda: self._worker_count(bot),
+            lambda: self._worker_target(bot),
+            lambda: bool(self._idle_workers(bot)),
+        )
 
     # ------------------------------------------------------------ the end
 
@@ -1175,51 +866,18 @@ class SimPlayer:
         # send to a game already left ("Not in a game"); the game's time limit ends it
 
     def _totals(self, t: float) -> None:
-        r = self.results
-        r.end_s = round(t, 1)
-        r.player_idle_banked_s = round(self.detectors.player_idle_s, 1)
-        r.player_blocked_s = round(self.detectors.player_blocked_s, 1)
-        for name in (
-            "worker_idle_production_s",
-            "worker_held_s",
-            "army_idle_production_s",
-            "idle_worker_s",
-            "imbalance_s",
-            "gas_wait_s",
-        ):
-            setattr(r, name, round(getattr(r, name), 1))
-        r.actions = self.hands.actions if self.hands else 0
-        r.apm = round(r.actions / max(1.0, t / 60.0), 1)
+        idle_s, blocked_s = self.detectors.player_idle_s, self.detectors.player_blocked_s
+        totals(self.results, t, idle_s, blocked_s, self.hands.actions if self.hands else 0)
 
     def report(self, error: str | None, summary: dict[str, Any]) -> dict[str, Any]:
         r = self.results
         if not self.finished:  # the game ended first (a win, a loss, an error)
             self._totals(self._t)
             r.notes.append(f"the game ended at {self._t:.0f} s, before the {self.end_s:.0f} s end")
-        return {"scenario": "simtest", "ok": error is None, "error": error, **asdict(r)}
+        return report(r, error)
 
 
 MADE_FROM = {"ARCHON": UnitTypeId.HIGHTEMPLAR}  # nothing trains it: two of these merge
-NOT_ARMY = frozenset({"DRONE", "OVERLORD"})  # a larva's other jobs (auto_worker, auto_supply)
-
-
-def can_make(bot: Any, coach: Any, building: str, addon: str | None, have: set[str]) -> bool:
-    """The building (or "LARVA") can make an army unit now: its tech lab where one is needed,
-    its required building, and the minerals, gas and supply for it (the game data's: the
-    coach's facts; the coach's idle_burst picks the cheapest the same way)."""
-    facts = coach.facts
-    for unit, row in coach.trains.get(building, {}).items():
-        if unit in NOT_ARMY or (row.techlab and addon != "TECHLAB"):
-            continue
-        if row.requires is not None and row.requires not in have:
-            continue
-        cost = facts.costs.get(unit)
-        if cost is None:
-            continue
-        supply = facts.supply.get(unit, 0.0)
-        if bot.minerals >= cost[0] and bot.vespene >= cost[1] and bot.supply_left >= supply:
-            return True
-    return False
 
 
 def production_room(bot: CopilotBot, race: str, c: Any) -> bool:

@@ -214,34 +214,29 @@ def test_a_need_gone_for_a_moment_is_the_same_need() -> None:
     """The sloppy run's 5:51 mark (2026-11-24): the worker target flickered as the player
     trained one; the need restarted, so the coach's lines earlier in its streak did not
     count. Gone less than NEED_GRACE_S: the same need, from when it began."""
-    from scenarios.simtest import NEED_GRACE_S, SimPlayer
+    from scenarios.sim_tally import NEED_GRACE_S, Needs
 
-    player = SimPlayer(load_simtest(), "sloppy", 1, 480.0)
-    assert player._need("expect:workers", 300.0, True) == 300.0
-    assert player._need("expect:workers", 331.4, False) is None  # a moment: kept
-    assert player._need("expect:workers", 331.9, True) == 300.0
-    player._need("expect:workers", 340.0, False)
-    player._need("expect:workers", 340.0 + NEED_GRACE_S, False)  # gone long enough: over
-    assert player._need("expect:workers", 345.0, True) == 345.0
-    assert player._need("expect:idle", 10.0, False) is None
+    needs = Needs()
+    assert needs.need("expect:workers", 300.0, True) == 300.0
+    assert needs.need("expect:workers", 331.4, False) is None  # a moment: kept
+    assert needs.need("expect:workers", 331.9, True) == 300.0
+    needs.need("expect:workers", 340.0, False)
+    needs.need("expect:workers", 340.0 + NEED_GRACE_S, False)  # gone long enough: over
+    assert needs.need("expect:workers", 345.0, True) == 345.0
+    assert needs.need("expect:idle", 10.0, False) is None
 
 
 def test_a_reminder_held_back_by_the_coach_is_due_when_the_coach_may_speak() -> None:
     """Round 3 (2026-11-25, deviation 172): worker_idle held back by the coach's per-minute
     cap. The line is due once the coach may speak, and the latest such time in the need is
     kept: a slot freeing a moment before the coach takes it is not a missed line."""
-    from types import SimpleNamespace
+    from scenarios.sim_tally import Needs
 
-    from scenarios.simtest import SimPlayer
-
-    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
-    allowed = {"t": 144.1}
-    coach = SimpleNamespace(next_allowed=lambda rule, t: allowed["t"])
-    bot = SimpleNamespace(copilot=SimpleNamespace(coach=coach))
-    assert player._due(bot, "worker_idle", 117.0, 122.0, 130.0) == pytest.approx(144.1)  # cap
-    allowed["t"] = 113.2  # the cap freed: only the cooldown, long past
-    assert player._due(bot, "worker_idle", 117.0, 122.0, 144.2) == pytest.approx(144.1)  # kept
-    assert player._due(bot, "worker_idle", 200.0, 205.0, 206.0) == pytest.approx(205.0)  # new
+    needs = Needs()  # `allowed`: when the coach may speak (Coach.next_allowed)
+    assert needs.due("worker_idle", 117.0, 122.0, allowed=144.1) == pytest.approx(144.1)  # cap
+    # the cap freed: only the cooldown, long past
+    assert needs.due("worker_idle", 117.0, 122.0, allowed=113.2) == pytest.approx(144.1)  # kept
+    assert needs.due("worker_idle", 200.0, 205.0, allowed=113.2) == pytest.approx(205.0)  # new
 
 
 # ---------------------------------------------------------------- a player who does nothing
@@ -427,11 +422,12 @@ def test_the_zerg_worker_line_is_expected_only_with_an_idle_larva_and_money(
 
     from sc2.ids.unit_typeid import UnitTypeId
 
-    from scenarios import simtest
+    from scenarios import sim_tally, simtest
     from scenarios.simtest import SimPlayer
 
-    monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
-    monkeypatch.setattr(simtest, "raw_orders", lambda unit: [])
+    for module in (simtest, sim_tally):
+        monkeypatch.setattr(module, "pending", lambda bot, kind: 0)
+        monkeypatch.setattr(module, "raw_orders", lambda unit: [])
     modes = {"auto_supply": "auto", "auto_worker": "remind", "idle_worker": "auto"}
 
     def expects(larva: int, minerals: int) -> bool:
@@ -589,11 +585,11 @@ def test_the_tally_counts_the_copilots_jobs_the_same_on_and_off(
     """The value report's macro numbers (2026-11-25): seconds a job waited, whoever does it."""
     from types import SimpleNamespace
 
-    from scenarios import simtest
+    from scenarios import sim_tally, simtest
     from scenarios.simtest import SimPlayer
 
     monkeypatch.setattr(simtest, "pending", lambda bot, kind: 0)
-    monkeypatch.setattr(simtest, "raw_orders", lambda unit: unit.orders)
+    monkeypatch.setattr(sim_tally, "raw_orders", lambda unit: unit.orders)
     player = SimPlayer(load_simtest(), "careful", 1, 480.0)
     player.hands = SimpleNamespace(race="terran", worker=None)  # type: ignore[assignment]
     hall = SimpleNamespace(orders=[], is_flying=False)
@@ -719,7 +715,7 @@ def test_idle_production_needs_the_money_for_its_cheapest_unit() -> None:
     21 vs 96). Idle now means: could make an army unit now."""
     from types import SimpleNamespace
 
-    from scenarios.simtest import can_make
+    from scenarios.sim_tally import can_make
 
     coach = idle_coach()
 
@@ -745,16 +741,14 @@ def test_a_lair_is_not_auto_workers_idle_townhall(monkeypatch: pytest.MonkeyPatc
     lair or hive is no auto_worker job now that LarvaDrones has a worker_count."""
     from types import SimpleNamespace
 
-    from scenarios import simtest
-    from scenarios.simtest import SimPlayer
+    from scenarios import sim_tally
 
-    monkeypatch.setattr(simtest, "raw_orders", lambda unit: unit.orders)
+    monkeypatch.setattr(sim_tally, "raw_orders", lambda unit: unit.orders)
 
     def hall(name: str) -> Any:
         return SimpleNamespace(type_id=SimpleNamespace(name=name), orders=[], is_flying=False)
 
     def idle_halls(race: str, trainers: frozenset[str], halls: list[str]) -> list[tuple[str, str]]:
-        player = SimPlayer(load_simtest(), "careful", 1, 480.0)
         worker = SimpleNamespace(target=lambda snap: 20, worker_count=lambda snap: 12)
         copilot = SimpleNamespace(
             coach=idle_coach(),
@@ -771,7 +765,7 @@ def test_a_lair_is_not_auto_workers_idle_townhall(monkeypatch: pytest.MonkeyPatc
             vespene=0,
             townhalls=SimpleNamespace(ready=[hall(n) for n in halls]),
         )
-        return player._idle_buildings(bot, SimpleNamespace(own={}))
+        return sim_tally.idle_buildings(bot, SimpleNamespace(own={}), copilot.switches.mode)
 
     assert idle_halls("zerg", frozenset(), ["HATCHERY", "LAIR", "HIVE"]) == []
     cc = frozenset({"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS"})
