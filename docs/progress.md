@@ -8067,3 +8067,11 @@ Steven：“如果你的测试完成之后，我想让你做一次源代码的 a
 | zerg_deploy --compare | PASS，12 项检查都过 | 潜伏者最后离 A 的点 1.75 / 16.07 格 |
 
 - 输血那一局的说明“no creep under the tumors after 20 s”以前就有（11-26 17:34 起每次都有），施法次数也和以前一样（1.67–2.0）。
+
+#### 3. 虫族场景的“只开要测的”改用 trials.py 的办法
+
+- `zerg_common.ASSISTS_OFF` 删了。原来它在配置里关掉一串宏观模式、虫族模式、微操和教练。现在：
+  - 试验框架上的场景（三个战斗、zerg_deploy）由框架的 `quiet()` 关：除了要测的，所有宏观模式都关，教练和 auto_group 也关；再加上 spec 的 `micro_off`，即 `MICRO_OFF` 和 unseen_fire。
+  - 三个调查用的场景（drone_count、zerg_morphs、zerg_casts）不在框架上，在自己的 on_start 里调 `quiet(bot, micro_off=MICRO_OFF)`。
+- 关掉的比原来多：原来没在名单里的宏观模式（例如 auto_deploy、auto_cancel）现在也关了，auto_group 也关了。这几个场景里没有它们要管的单位，结果不受影响。
+- 结果：drone_count、zerg_morphs、zerg_casts 各跑一次，都 PASS，所有检查都过（以前最近一次也都是 PASS）。三个战斗和 zerg_deploy 的结果见上一节，那几次跑的已经是这个办法。

@@ -32,7 +32,8 @@ from sc2.position import Point2
 from copilot.config import Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
-from scenarios.zerg_common import ASSISTS_OFF, PLAIN
+from scenarios.trials import quiet
+from scenarios.zerg_common import MICRO_OFF, PLAIN
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -78,6 +79,8 @@ class ZergCastsScenario:
         self._known: set[int] = set()
 
     async def on_start(self, bot: CopilotBot) -> None:
+        # the copilot stays out of it: its macro would spend the bank, its micro move the units
+        quiet(bot, micro_off=MICRO_OFF)
         bot.telemetry.emit("scenario_start", scenario="zerg_casts")
 
     async def on_step(self, bot: CopilotBot) -> None:
@@ -372,7 +375,6 @@ class ZergCastsScenario:
 def run(cfg: Config, **_: object) -> int:
     changes: dict[str, Any] = {
         "game": {"race": "zerg", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-        **ASSISTS_OFF,
     }
     scenario = ZergCastsScenario()
     outcome = run_copilot_game(
