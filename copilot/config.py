@@ -3,15 +3,20 @@ pydantic (docs/design.md section 10).
 
 Unit type names are checked against the installed burnysc2 enums at load time (rule 3), so a typo
 fails at start-up instead of silently never matching a unit.
+
+One source (code audit, 2026-11-26): every behavior's section is required, its priority, color
+and label only in the yaml. Where a field keeps a Python default, it equals the yaml's value
+(tests/test_config_defaults.py), the race sections' too.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -70,23 +75,55 @@ def _check_ascii(text: str) -> str:
     return text
 
 
+def _unit_name(name: str) -> str:
+    _check_unit_types([name])
+    return name
+
+
+def _ability_name(name: str) -> str:
+    if name not in AbilityId.__members__:
+        raise ValueError(f"not an AbilityId name in the installed burnysc2: {name}")
+    return name
+
+
+def _upgrade_name(name: str) -> str:
+    if name not in UpgradeId.__members__:
+        raise ValueError(f"not an UpgradeId name in the installed burnysc2: {name}")
+    return name
+
+
+def _effect_name(name: str) -> str:
+    _check_effect_names([name])
+    return name
+
+
+def _race_name(name: str) -> str:
+    if name.capitalize() not in Race.__members__:
+        raise ValueError(f"unknown race {name!r}")
+    return name.lower()
+
+
+# Names checked against the installed burnysc2 as they load (rule 3): a field of this type, each
+# item of a list, each key of a dict (code audit, 2026-11-26: 14 field validators only called
+# _check_unit_types). The same values pass and fail as before; a bad one is named on its own.
+UnitName = Annotated[str, AfterValidator(_unit_name)]
+AbilityName = Annotated[str, AfterValidator(_ability_name)]
+UpgradeName = Annotated[str, AfterValidator(_upgrade_name)]
+EffectName = Annotated[str, AfterValidator(_effect_name)]
+RaceName = Annotated[str, AfterValidator(_race_name)]  # terran, protoss, zerg, random; lower case
+AsciiText = Annotated[str, AfterValidator(_check_ascii)]  # on screen (S4)
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class OpponentConfig(_Strict):
-    race: str = "zerg"
+    race: RaceName = "zerg"
     difficulty: str = "Medium"
     # The computer's style: burnysc2's AIBuild (Computer(..., ai_build=...)); RandomBuild lets
     # the AI pick one of the others each game.
     ai_build: str = "RandomBuild"
-
-    @field_validator("race")
-    @classmethod
-    def _race(cls, v: str) -> str:
-        if v.capitalize() not in Race.__members__:
-            raise ValueError(f"unknown race {v!r}")
-        return v.lower()
 
     @field_validator("difficulty")
     @classmethod
@@ -104,7 +141,7 @@ class OpponentConfig(_Strict):
 
 
 class GameConfig(_Strict):
-    race: str = "terran"
+    race: RaceName = "terran"
     # 1v1: `opponent` (the Computer). 2v2: `allies` (1 Computer on our side) and `opponents`
     # (2); `opponent` is then the first opponent (the coach's matchup and build). A team mode
     # needs a team map (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
@@ -121,13 +158,6 @@ class GameConfig(_Strict):
     # off for the game, its leases end with their restore, the voice says so once) and
     # raises in tests and scenarios; "isolate" / "raise" always do that.
     behavior_errors: Literal["play", "isolate", "raise"] = "play"
-
-    @field_validator("race")
-    @classmethod
-    def _race(cls, v: str) -> str:
-        if v.capitalize() not in Race.__members__:
-            raise ValueError(f"unknown race {v!r}")
-        return v.lower()
 
     @model_validator(mode="before")
     @classmethod
@@ -206,15 +236,21 @@ class IntentConfig(_Strict):
 
 
 class BehaviorConfig(_Strict):
+    """A behavior's section: its own priority, color and label come only from the yaml (code
+    audit, 2026-11-26: the Python fallbacks white and "AI" were never what a behavior had).
+    The other fields here are the same for most behaviors: a section names what differs."""
+
     enabled: bool = True
     priority: int
     emergency: bool = False
     max_duration_s: float = Field(gt=0.0)
     min_human_quiet_ms: int = Field(default=400, ge=0)
     restore: RestoreMode = "prior"
-    color: tuple[int, int, int] = (255, 255, 255)
-    label: str = "AI"
+    color: tuple[int, int, int]
+    label: str
 
+    # A validator, not AsciiText: the race behaviors' classes redeclare `label` with their own
+    # default (copilot/races/), which drops the base field's type and its check, not this
     @field_validator("label")
     @classmethod
     def _label(cls, v: str) -> str:
@@ -294,25 +330,13 @@ class LowHpRetreatConfig(BehaviorConfig):
 
 
 class BlinkBackConfig(BehaviorConfig):
-    units: list[str] = ["STALKER"]
+    units: list[UnitName] = ["STALKER"]
     hp_threshold: float = Field(default=0.5, gt=0.0, lt=1.0)
     shield_below: float = Field(default=1.0, gt=0.0)  # shields under this count as 0
     distance: float = Field(default=8.0, gt=0.0)  # blink range, unverified
     cooldown_s: float = Field(default=7.0, gt=0.0)  # blink cooldown, unverified
     enemy_range: float = Field(default=12.0, gt=0.0)  # "back" = away from enemies this close
-    upgrade: str = "BLINKTECH"
-
-    @field_validator("units")
-    @classmethod
-    def _units(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
-
-    @field_validator("upgrade")
-    @classmethod
-    def _upgrade(cls, v: str) -> str:
-        if v not in UpgradeId.__members__:
-            raise ValueError(f"not an UpgradeId name in the installed burnysc2: {v}")
-        return v
+    upgrade: UpgradeName = "BLINKTECH"
 
 
 MacroMode = Literal["off", "remind", "auto"]
@@ -545,9 +569,9 @@ class DeployUnitConfig(_Strict):
     that fights deployed. The key is its mobile UnitTypeId name. Rule 3: every name is checked
     against the installed burnysc2; the numbers the game data does not give are unverified."""
 
-    deployed: str  # UnitTypeId of the deployed form (SIEGETANKSIEGED)
-    deploy: str  # AbilityId: mobile -> deployed (SIEGEMODE_SIEGEMODE)
-    undeploy: str  # AbilityId: deployed -> mobile (UNSIEGE_UNSIEGE)
+    deployed: UnitName  # the deployed form (SIEGETANKSIEGED)
+    deploy: AbilityName  # mobile -> deployed (SIEGEMODE_SIEGEMODE)
+    undeploy: AbilityName  # deployed -> mobile (UNSIEGE_UNSIEGE)
     # where it deploys after your order to a group: ahead of the army's front, behind its rear,
     # with the army (where it stands, only spread out), or here (where it stops)
     place: DeployPlace = "here"
@@ -567,7 +591,7 @@ class DeployUnitConfig(_Strict):
     # enemy air within this: it stays mobile (a liberator's ground mode cannot shoot air); 0 off
     keep_for_air: float = Field(default=0.0, ge=0.0)
     # other AbilityId names that are your deploy or undeploy of it too (the liberator's morphs)
-    also: list[str] = []
+    also: list[AbilityName] = []
     # it gets away first (the observer, the overseer): no deploy while an enemy has it in range
     # or it was just hit (support_safety's danger, AutoDeploy.unsafe; 2026-11-26)
     wait_safe: bool = False
@@ -586,34 +610,13 @@ class DeployUnitConfig(_Strict):
             raise ValueError("on_creep needs at_spot (the root takes its point)")
         return self
 
-    @field_validator("deployed")
-    @classmethod
-    def _deployed(cls, v: str) -> str:
-        _check_unit_types([v])
-        return v
-
-    @field_validator("deploy", "undeploy")
-    @classmethod
-    def _ability(cls, v: str) -> str:
-        if v not in AbilityId.__members__:
-            raise ValueError(f"not an AbilityId name in the installed burnysc2: {v}")
-        return v
-
-    @field_validator("also")
-    @classmethod
-    def _also(cls, v: list[str]) -> list[str]:
-        unknown = [n for n in v if n not in AbilityId.__members__]
-        if unknown:
-            raise ValueError(f"not an AbilityId name in the installed burnysc2: {unknown}")
-        return v
-
 
 class AutoDeployConfig(MacroBehaviorConfig):
     """Steven, 2026-11-26 (deviation 185): units that fight deployed (sieged, burrowed) deploy
     when they stop, undeploy for your order to go somewhere and deploy again where they get to,
     each kind at its own place. copilot/micro/behaviors/auto_deploy.py has the rules."""
 
-    units: dict[str, DeployUnitConfig] = {}
+    units: dict[UnitName, DeployUnitConfig] = {}  # mobile form -> its row
     settle_s: float = Field(default=2.0, ge=0.0)  # stopped, no order this long: deploy
     arrive_s: float = Field(default=1.0, ge=0.0)  # ... after your order to a group: this long
     far: float = Field(default=3.0, ge=0.0)  # your order's target farther: undeploy and go
@@ -630,7 +633,6 @@ class AutoDeployConfig(MacroBehaviorConfig):
     @field_validator("units")
     @classmethod
     def _units(cls, v: dict[str, DeployUnitConfig]) -> dict[str, DeployUnitConfig]:
-        _check_unit_types(list(v))
         forms = [row.deployed for row in v.values()] + list(v)
         if len(set(forms)) != len(forms):
             raise ValueError(f"auto_deploy.units: a unit type is in two rows: {sorted(forms)}")
@@ -638,28 +640,17 @@ class AutoDeployConfig(MacroBehaviorConfig):
 
 
 class MacroConfig(_Strict):
+    """Every section is config/default.yaml's (none has a Python default: one source)."""
+
     idle_worker: IdleWorkerConfig
     auto_repair: AutoRepairConfig
     auto_supply: AutoSupplyConfig
-    auto_worker: AutoWorkerConfig = AutoWorkerConfig(
-        priority=25, max_duration_s=0.5, color=(255, 255, 120), label="AI-scv"
-    )
-    auto_gas: AutoGasConfig = AutoGasConfig(
-        priority=15,
-        max_duration_s=1.0,
-        min_human_quiet_ms=5000,
-        restore="keep",
-        color=(80, 230, 200),
-        label="AI-gas",
-    )
-    auto_cancel: AutoCancelConfig = AutoCancelConfig(
-        priority=40, max_duration_s=0.5, color=(255, 80, 80), label="AI-cancel"
-    )
+    auto_worker: AutoWorkerConfig
+    auto_gas: AutoGasConfig
+    auto_cancel: AutoCancelConfig
     # every race (copilot/micro/behaviors/auto_deploy.py, deviation 185); its table of units
     # is config/default.yaml's
-    auto_deploy: AutoDeployConfig = AutoDeployConfig(
-        priority=38, max_duration_s=0.5, color=(200, 160, 255), label="AI-deploy"
-    )
+    auto_deploy: AutoDeployConfig
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}
@@ -691,11 +682,11 @@ class AutoJoinConfig(BehaviorConfig):
     # a unit that costs nothing (broodling, locust, auto-turret, MULE) counts this much
     free_value: float = Field(default=10.0, ge=0.0)
     notice_cooldown_s: float = Field(default=20.0, ge=0.0)  # "too many enemies" at most this often
-    skip_types: list[str] = ["SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATORAG"]
+    skip_types: list[UnitName] = ["SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATORAG"]
     # Every race (Steven 2026-11-25: "this can be a common practice for all races"): units with
     # no ground weapon in the game data that still count in a fight (healers, casters, mines);
     # units that never count (an interceptor: its carrier's cost has it)
-    support_types: list[str] = [
+    support_types: list[UnitName] = [
         "MEDIVAC",
         "RAVEN",
         "WIDOWMINEBURROWED",
@@ -707,12 +698,7 @@ class AutoJoinConfig(BehaviorConfig):
         "SWARMHOSTMP",
         "BANELINGBURROWED",
     ]
-    uncounted_types: list[str] = ["INTERCEPTOR"]
-
-    @field_validator("skip_types", "support_types", "uncounted_types")
-    @classmethod
-    def _skip(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
+    uncounted_types: list[UnitName] = ["INTERCEPTOR"]
 
     @model_validator(mode="after")
     def _odds(self) -> AutoJoinConfig:
@@ -784,7 +770,7 @@ class UnseenFireConfig(BehaviorConfig):
     army_share: bool = False
     # units in a form that does not move (pulling them is refused); auto_deploy's observer,
     # overseer and prism forms too (2026-11-26, copilot/unit_forms.py)
-    skip_types: list[str] = [
+    skip_types: list[UnitName] = [
         "SIEGETANKSIEGED",
         "WIDOWMINEBURROWED",
         "LIBERATORAG",
@@ -793,11 +779,6 @@ class UnseenFireConfig(BehaviorConfig):
         "OVERSEERSIEGEMODE",
         "WARPPRISMPHASING",
     ]
-
-    @field_validator("skip_types")
-    @classmethod
-    def _skip_types(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
 
 
 # Support units that cannot fight (march keeps them behind, support_safety takes them out of
@@ -828,9 +809,9 @@ class MarchConfig(BehaviorConfig):
     repath: float = Field(default=2.5, gt=0.0)  # its place moved this far: a new move
     engage_radius: float = Field(default=12.0, gt=0.0)  # an enemy this close: the march ends
     arrive_radius: float = Field(default=6.0, ge=0.0)  # the front this close to the point: ends
-    support_types: list[str] = SUPPORT_TYPES
+    support_types: list[UnitName] = SUPPORT_TYPES
     # deployed: not of the march while so (any burrowed unit too); deploy's (2026-11-26)
-    deployed_types: list[str] = [
+    deployed_types: list[UnitName] = [
         "SIEGETANKSIEGED",
         "WIDOWMINEBURROWED",
         "LIBERATORAG",
@@ -839,11 +820,6 @@ class MarchConfig(BehaviorConfig):
         "OBSERVERSIEGEMODE",
         "OVERSEERSIEGEMODE",
     ]
-
-    @field_validator("support_types", "deployed_types")
-    @classmethod
-    def _support(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
 
 
 class SupportSafetyConfig(BehaviorConfig):
@@ -859,9 +835,9 @@ class SupportSafetyConfig(BehaviorConfig):
     phase_radius: float = Field(default=6.0, gt=0.0)  # a phasing prism's warp-ins this close
     fight_radius: float = Field(default=10.0, gt=0.0)  # a detector's fight: enemies this close
     detect_radius: float = Field(default=11.0, gt=0.0)  # hidden enemies this close to a detector
-    support_types: list[str] = SUPPORT_TYPES
+    support_types: list[UnitName] = SUPPORT_TYPES
     # cloaked or burrowed enemies a detector is there for (UnitTypeId names)
-    hidden_types: list[str] = [
+    hidden_types: list[UnitName] = [
         "BANSHEE",
         "GHOST",
         "WIDOWMINEBURROWED",
@@ -874,44 +850,19 @@ class SupportSafetyConfig(BehaviorConfig):
         "SWARMHOSTBURROWEDMP",
     ]
 
-    @field_validator("support_types", "hidden_types")
-    @classmethod
-    def _types(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
-
 
 class BehaviorsConfig(_Strict):
+    """Every section is config/default.yaml's (none has a Python default: one source)."""
+
     effect_dodge: EffectDodgeConfig
     baneling_split: BanelingSplitConfig
     low_hp_retreat: LowHpRetreatConfig
     blink_back: BlinkBackConfig
     auto_join: AutoJoinConfig
-    kite: KiteConfig = KiteConfig(
-        priority=45, max_duration_s=12.0, restore="prior", color=(0, 230, 255), label="AI-kite"
-    )
-    unseen_fire: UnseenFireConfig = UnseenFireConfig(
-        priority=48,
-        max_duration_s=3.0,
-        restore="keep",
-        color=(255, 110, 40),
-        label="AI-unseen",
-    )
-    march: MarchConfig = MarchConfig(
-        priority=20,
-        max_duration_s=60.0,
-        min_human_quiet_ms=0,
-        restore="prior",
-        color=(150, 200, 120),
-        label="AI-march",
-    )
-    support_safety: SupportSafetyConfig = SupportSafetyConfig(
-        priority=55,
-        max_duration_s=6.0,
-        min_human_quiet_ms=1000,
-        restore="keep",
-        color=(255, 200, 80),
-        label="AI-safe",
-    )
+    kite: KiteConfig
+    unseen_fire: UnseenFireConfig
+    march: MarchConfig
+    support_safety: SupportSafetyConfig
 
     def by_id(self) -> dict[str, BehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}
@@ -920,19 +871,8 @@ class BehaviorsConfig(_Strict):
 class ThreatsConfig(_Strict):
     # Effect name -> radius used when the observation reports none (radius 0). Observed radius
     # wins otherwise: game data first (rule 3).
-    effects: dict[str, float] = {}
-    banelings: list[str] = ["BANELING"]
-
-    @field_validator("effects")
-    @classmethod
-    def _effects(cls, v: dict[str, float]) -> dict[str, float]:
-        _check_effect_names(list(v))
-        return v
-
-    @field_validator("banelings")
-    @classmethod
-    def _banelings(cls, v: list[str]) -> list[str]:
-        return _check_unit_types(v)
+    effects: dict[EffectName, float] = {}
+    banelings: list[UnitName] = ["BANELING"]
 
 
 class OverlayConfig(_Strict):
@@ -1032,6 +972,14 @@ def _check_items(names: list[str]) -> list[str]:
     if unknown:
         raise ValueError(f"not a UnitTypeId or UpgradeId name in the installed burnysc2: {unknown}")
     return names
+
+
+def _item_name(name: str) -> str:
+    _check_items([name])
+    return name
+
+
+ItemName = Annotated[str, AfterValidator(_item_name)]  # a unit or an upgrade (rule 3)
 
 
 class CoachRuleConfig(_Strict):
@@ -1144,7 +1092,7 @@ class BuildAffordConfig(CoachRuleConfig):
     priority: int = Field(default=60, ge=0, le=99)
     # a warp gate's cooldown after it warped in this unit (the game data has no cooldowns: the
     # LotV values, unverified); a unit not here: ready again at once
-    warp_cooldown_s: dict[str, float] = {
+    warp_cooldown_s: dict[UnitName, float] = {
         "ZEALOT": 20.0,
         "STALKER": 23.0,
         "ADEPT": 20.0,
@@ -1152,12 +1100,6 @@ class BuildAffordConfig(CoachRuleConfig):
         "HIGHTEMPLAR": 32.0,
         "DARKTEMPLAR": 32.0,
     }
-
-    @field_validator("warp_cooldown_s")
-    @classmethod
-    def _warp(cls, v: dict[str, float]) -> dict[str, float]:
-        _check_unit_types(list(v))
-        return v
 
 
 class BuildBehindConfig(CoachRuleConfig):
@@ -1246,14 +1188,8 @@ class LookerConfig(_Strict):
     """One thing to scout with: a unit of ours, with this much energy (a scan, a
     hallucination, a changeling); its words are messages scout_with_<UNIT>."""
 
-    unit: str
+    unit: UnitName
     energy: float = Field(default=0.0, ge=0.0)
-
-    @field_validator("unit")
-    @classmethod
-    def _unit(cls, v: str) -> str:
-        _check_unit_types([v])
-        return v
 
 
 def _lookers() -> dict[str, list[LookerConfig]]:
@@ -1284,16 +1220,15 @@ class ScoutConfig(CoachRuleConfig):
     natural_by_s: float = Field(default=150.0, gt=0.0)  # their natural by 2:30: no early attack
     proxy_until_s: float = Field(default=300.0, ge=0.0)  # a building on our side this early
     rush_production: int = Field(default=3, ge=1)
-    rush_weights: dict[str, int] = {"BARRACKS": 1, "GATEWAY": 1, "WARPGATE": 1, "SPAWNINGPOOL": 3}
+    rush_weights: dict[UnitName, int] = {
+        "BARRACKS": 1,
+        "GATEWAY": 1,
+        "WARPGATE": 1,
+        "SPAWNINGPOOL": 3,
+    }
     rush_hold_s: float = Field(default=90.0, ge=0.0)
     lookers: dict[str, list[LookerConfig]] = Field(default_factory=_lookers)
     color: tuple[int, int, int] = (150, 220, 255)  # the SCOUT: line
-
-    @field_validator("rush_weights")
-    @classmethod
-    def _weights(cls, v: dict[str, int]) -> dict[str, int]:
-        _check_unit_types(list(v))
-        return v
 
 
 class CoachConfig(_Strict):
@@ -1315,7 +1250,7 @@ class CoachConfig(_Strict):
     chat_next: bool = True
     # Army shares when the build has no `army:` (unit -> share); empty: the first unit of the
     # race's `suggest` the building can make.
-    army: dict[str, float] = {}
+    army: dict[UnitName, float] = {}
     supply_soon: SupplySoonConfig = SupplySoonConfig()
     supply_blocked: SupplyBlockedConfig = SupplyBlockedConfig()
     idle_production: IdleProductionConfig = IdleProductionConfig()
@@ -1335,7 +1270,6 @@ class CoachConfig(_Strict):
     @field_validator("army")
     @classmethod
     def _army(cls, v: dict[str, float]) -> dict[str, float]:
-        _check_unit_types(list(v))
         if any(share <= 0 for share in v.values()):
             raise ValueError("army shares must be positive")
         return v
@@ -1429,7 +1363,7 @@ class AutotestConfig(_Strict):
     # debug_create_unit, never in `copilot play`. UnitTypeId -> count: structures are placed
     # on valid ground near the main, units next to the townhall. Each game's result says what
     # was spawned, and a spawn that never showed up fails the game.
-    spawn: dict[str, int] = {}
+    spawn: dict[UnitName, int] = {}
     # SC2's random seed: game N of a run plays with seed + N - 1, so reruns are directly
     # comparable (`--seed` changes it). Recorded in each result line.
     seed: int = Field(default=1, ge=0)
@@ -1437,7 +1371,6 @@ class AutotestConfig(_Strict):
     @field_validator("spawn")
     @classmethod
     def _spawn(cls, v: dict[str, int]) -> dict[str, int]:
-        _check_unit_types(list(v))
         if any(n < 1 for n in v.values()):
             raise ValueError("autotest.spawn: counts must be >= 1")
         return v
@@ -1466,14 +1399,14 @@ class RaceConfig(_Strict):
     default_builds: dict[str, str] = {}
     # idle_production: the buildings it watches -> the units to suggest when the build has no
     # army shares (the first one the building can make and you can afford)
-    suggest: dict[str, list[str]] = {}
+    suggest: dict[UnitName, list[UnitName]] = {}
     # energy_ready: caster -> energy (the voice line is `energy.<caster>`, <race>.zh.yaml)
-    casters: dict[str, float] = {}
+    casters: dict[UnitName, float] = {}
     # Said with build_next / build_behind / idle_production (Steven, 2026-11-22); SC2 Standard
     # layout. UnitTypeId or UpgradeId -> keys.
-    hotkeys: dict[str, str] = {}
+    hotkeys: dict[ItemName, AsciiText] = {}
     # ASCII names on screen; other units: the UnitTypeId name in title case
-    labels: dict[str, str] = {}
+    labels: dict[UnitName, AsciiText] = {}
     # When this race is played, these replace the shared defaults: behaviors.<id>.<key>,
     # macro.<id>.<key> (e.g. a pylon's build time in macro.auto_supply.lead_s), autotest.<key>
     # and lease.<key> (e.g. macro_max_concurrent: more macro leases at once).
@@ -1488,36 +1421,6 @@ class RaceConfig(_Strict):
         unknown = sorted(set(v) - set(OPPONENT_NAMES) - set(TEAM_MODES))
         if unknown:
             raise ValueError(f"default_builds: unknown opponent races or team modes {unknown}")
-        return v
-
-    @field_validator("suggest")
-    @classmethod
-    def _suggest(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
-        _check_unit_types(list(v))
-        for units in v.values():
-            _check_unit_types(units)
-        return v
-
-    @field_validator("casters")
-    @classmethod
-    def _casters(cls, v: dict[str, float]) -> dict[str, float]:
-        _check_unit_types(list(v))
-        return v
-
-    @field_validator("hotkeys")
-    @classmethod
-    def _hotkeys(cls, v: dict[str, str]) -> dict[str, str]:
-        _check_items(list(v))
-        for keys in v.values():
-            _check_ascii(keys)
-        return v
-
-    @field_validator("labels")
-    @classmethod
-    def _labels(cls, v: dict[str, str]) -> dict[str, str]:
-        _check_unit_types(list(v))
-        for label in v.values():
-            _check_ascii(label)
         return v
 
 

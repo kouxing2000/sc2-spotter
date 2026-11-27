@@ -353,8 +353,11 @@ def test_utf8_every_text_file_call_names_its_encoding() -> None:
 
 # ---------------------------------------------------------------- rule 7
 
-FALLBACK_LABEL = BehaviorConfig.model_fields["label"].default  # "AI": not its own
-FALLBACK_COLOR = BehaviorConfig.model_fields["color"].default
+# The fallbacks BehaviorConfig had until the code audit (2026-11-26; now label and color are
+# required, from the yaml): a behavior with these would still have no label or color of its own
+FALLBACK_LABEL = "AI"
+FALLBACK_COLOR = (255, 255, 255)
+assert BehaviorConfig.model_fields["label"].is_required()
 
 
 def _word(behavior_id: str) -> re.Pattern[str]:
