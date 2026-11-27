@@ -28,8 +28,23 @@ from copilot.coach.rules import Coach
 from copilot.coach.voice import NullSpeaker, Speaker
 from copilot.config import Config, MacroMode, RaceConfig
 from copilot.control.auto_group import AutoGroup
-from copilot.control.chat import MACRO_WORDS, ControlAction, hotkey_action, parse_chat
-from copilot.control.switches import MACRO_IDS, SwitchBoard
+from copilot.control.chat import (
+    BEHAVIOR_WORDS,
+    COACH_WORDS,
+    MACRO_WORDS,
+    ControlAction,
+    hotkey_action,
+    parse_chat,
+)
+from copilot.control.listing import COACH, MACRO, MICRO, Switch, help_chat, status_chat
+from copilot.control.switches import (
+    COACH_SWITCHES,
+    MACRO_IDS,
+    SwitchBoard,
+    coach_rule_applies,
+    coach_rule_on,
+    with_coach_rule,
+)
 from copilot.intent.detector import Detection, IntentDetector
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
@@ -331,18 +346,20 @@ class Copilot:
             on = not self.coach.enabled if action.on is None else action.on
             self.coach.enabled = on
             say(self.messages.switched("coach", on), urgent=True)
+        elif action.kind == "coach_rule" and action.target is not None:
+            on = self._switch_coach_rule(action.target, action.on)
         elif action.kind == "mark":
             on = None
             self.mark(action.text, snap, source)
-        elif action.kind == "status":
+        elif action.kind == "status":  # deviation 190: what is not on, and all in the chat
             on = self.switches.master
-            items = [
-                *self.switches.items(),
-                ("auto_group", self.auto_group.enabled),
-                ("coach", self.coach.enabled),
-            ]
-            line = self.messages.status_line(on, items, self.switches.modes())
-            say(line, urgent=True)
+            lines = status_chat(self.messages, on, self.switch_list())
+            say(lines[0], urgent=True)
+            self._chat_out += lines
+        elif action.kind == "help":
+            on = None
+            self._chat_out += help_chat(self.messages, self.switch_list())
+            say(self.messages.reminder("help_sent"), urgent=True)
         else:
             on = None
             say(self.messages.unknown_command)
@@ -356,6 +373,48 @@ class Copilot:
             on=on,
             text=action.text,
         )
+
+    def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
+        """!plan|!scout|!afford|!more|!gasmore on|off (deviation 190): the coach's config with
+        the rule switched (it reads its rules' `enabled` each evaluation). The scout goes with
+        its switch, as at the start (the coach makes it only when it starts on): off, it looks
+        at nothing and holds no plan back; on again, it starts over. The plan keeps running
+        while off (advice only): its screen line and markers go with the switch (overlay)."""
+        say, coach = self.speaker.say, self.coach
+        if self.race is None or not coach_rule_applies(rule, coach.settings.suggest):
+            name = self.messages.name(rule)  # !more as Zerg: its form is larva_short
+            say(self.messages.reminder("not_for_race").format(name=name), urgent=True)
+            return None
+        on = not coach_rule_on(coach.cfg, rule) if on is None else on
+        coach.cfg = with_coach_rule(coach.cfg, rule, on)
+        if rule == "scout" and not on:
+            coach.scout = None
+        elif rule == "scout" and coach.scout is None:
+            coach.scout = coach._make_scout(coach.build)
+        say(self.messages.switched(rule, on), urgent=True)
+        return on
+
+    def switch_list(self) -> list[Switch]:
+        """Every switch this game has, by group, with its state and chat word (!status, !help):
+        the micro behaviors built, the macro ones' modes, the coach, its rules and auto_group."""
+        micro_word = {b: w for w, b in reversed(BEHAVIOR_WORDS.items())}
+        macro_word = {b: w for w, b in reversed(self.macro_words.items())}  # the first word
+        out = [
+            Switch(b, MICRO, "on" if on else "off", micro_word.get(b))
+            for b, on in self.switches.items()
+            if b in self.behaviors
+        ]
+        out += [Switch(m, MACRO, mode, macro_word.get(m)) for m, mode in self.switches.modes()]
+        out.append(Switch("coach", COACH, "on" if self.coach.enabled else "off", "coach"))
+        if self.race is not None:
+            rule_word = {r: w for w, r in COACH_WORDS.items()}
+            out += [
+                Switch(r, COACH, "on" if coach_rule_on(self.coach.cfg, r) else "off", rule_word[r])
+                for r in COACH_SWITCHES
+                if coach_rule_applies(r, self.coach.settings.suggest)
+            ]
+        out.append(Switch("auto_group", COACH, "on" if self.auto_group.enabled else "off", "group"))
+        return out
 
     def _switch_build(self, key: str, snap: Snapshot) -> bool | None:
         """!build list | KEY | off (Steven: "how to select different 战术")."""

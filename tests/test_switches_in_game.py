@@ -1,0 +1,312 @@
+"""The new behaviors switchable everywhere (2026-11-26, the main session for Steven's test;
+deviation 190): each in the assists (the start window, the menu, --assist) with its races, its
+Chinese name and its values; the coach's rules (the plan, the scout, "钱够了", the two hints)
+switched on their own, before the game and in it (!plan off...); !status says what is not on and
+puts every switch in the game chat; !help puts every command there. No SC2."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from fakes import Game, config, unit
+from test_overlay import FakeClient
+from test_plan import POINTS, nexus
+
+from copilot.assists import GENERAL, MACRO, MICRO, catalog
+from copilot.coach.messages import load_messages
+from copilot.config import RACE_NAMES, load_config
+from copilot.control.chat import (
+    BEHAVIOR_WORDS,
+    COACH_WORDS,
+    MACRO_WORDS,
+    MARK_WORDS,
+    ControlAction,
+    parse_chat,
+)
+from copilot.control.listing import COACH, Switch, help_chat, status_chat, status_voice
+from copilot.control.switches import (
+    COACH_SWITCHES,
+    coach_rule_applies,
+    coach_rule_on,
+    with_coach_rule,
+)
+from copilot.overlay.draw import SHORT_NAMES, status_line
+from copilot.overlay.draw import draw as draw_overlay
+from copilot.races import get_race
+
+CFG = config()
+CATALOG = catalog(CFG)
+MSG = load_messages()
+EVERY = RACE_NAMES
+# the behaviors of the last two days, as the main session listed them: (kind, races)
+NEW = {
+    "auto_cancel": (MACRO, EVERY),
+    "auto_mule": (MACRO, ("terran",)),
+    "auto_scan": (MACRO, ("terran",)),
+    "auto_stim": (MACRO, ("terran",)),
+    "auto_deploy": (MACRO, EVERY),
+    "march": (MICRO, EVERY),
+    "support_safety": (MICRO, EVERY),
+    "auto_transfuse": (MACRO, ("zerg",)),
+    "auto_bile": (MACRO, ("zerg",)),
+    "auto_shield": (MACRO, ("protoss",)),
+    "auto_feedback": (MACRO, ("protoss",)),
+    "auto_beam": (MACRO, ("protoss",)),
+    "auto_shade": (MACRO, ("protoss",)),
+    "baneling_split": (MICRO, EVERY),
+    "plan": (GENERAL, EVERY),
+    "scout": (GENERAL, EVERY),
+    "build_afford": (GENERAL, EVERY),
+    "production_more": (GENERAL, ("terran", "protoss")),  # Zerg's form: larva_short
+    "gas_more": (GENERAL, EVERY),
+}
+
+
+# ---------------------------------------------------------------- the assists
+
+
+@pytest.mark.parametrize("assist_id", sorted(NEW))
+def test_each_new_behavior_is_an_assist(assist_id: str) -> None:
+    """In the window and the menu for its races only, with a Chinese name and its chat word."""
+    kind, races = NEW[assist_id]
+    a = CATALOG.by_id()[assist_id]
+    assert (a.kind, a.races) == (kind, races)
+    assert a.values == (("off", "remind", "auto") if kind == MACRO else ("off", "on"))
+    for race in EVERY:
+        assert (assist_id in {x.id for x in CATALOG.for_race(race)}) == (race in races)
+    for race in races:
+        assert not a.name(race).isascii(), a.name(race)  # 自动兴奋剂, 作战计划
+        assert a.default(race) in ("on", "auto")
+    assert a.word and a.chat().startswith(f"!{a.word} ")
+
+
+def test_the_coach_rules_are_set_before_the_game() -> None:
+    """--assist plan=off (or its chat word: afford=off, more=off) starts the rule off."""
+    values = CATALOG.resolve({"plan": "off", "afford": "off", "more": "off", "gasmore": "off"})
+    assert values == {
+        "plan": "off",
+        "build_afford": "off",
+        "production_more": "off",
+        "gas_more": "off",
+    }
+    cfg = CATALOG.apply(CFG, values)
+    assert not cfg.coach.plan.enabled and not cfg.coach.build_afford.enabled
+    assert not cfg.coach.idle_production.more.enabled and not cfg.coach.gas_more.enabled
+    assert cfg.coach.scout.enabled and cfg.coach.idle_production.enabled  # the others stay
+    game = Game(CATALOG.apply(CFG, CATALOG.resolve({"scout": "off"})))
+    assert game.copilot.coach.scout is None  # the coach makes no scout
+    assert CATALOG.changed({"production_more": "off"}, "zerg") == {}  # not a Zerg game's
+
+
+def test_a_rule_switched_copies_the_coach_config() -> None:
+    cfg = load_config().coach
+    for rule in COACH_SWITCHES:
+        off = with_coach_rule(cfg, rule, False)
+        assert coach_rule_on(cfg, rule) and not coach_rule_on(off, rule)
+        assert [r for r in COACH_SWITCHES if not coach_rule_on(off, r)] == [rule]
+    more = with_coach_rule(cfg, "production_more", False)
+    assert (
+        more.idle_production.enabled and more.idle_production.idle_s == cfg.idle_production.idle_s
+    )
+    assert coach_rule_applies("production_more", {"BARRACKS": ["MARINE"]})
+    assert not coach_rule_applies("production_more", {"LARVA": ["ZERGLING"]})
+    assert coach_rule_applies("gas_more", {"LARVA": ["ZERGLING"]})
+
+
+# ---------------------------------------------------------------- chat
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("!plan off", ControlAction("coach_rule", target="plan", on=False)),
+        ("!scout on", ControlAction("coach_rule", target="scout", on=True)),
+        ("!afford off", ControlAction("coach_rule", target="build_afford", on=False)),
+        ("!more off", ControlAction("coach_rule", target="production_more", on=False)),
+        ("!gasmore on", ControlAction("coach_rule", target="gas_more", on=True)),
+        ("!help", ControlAction("help")),
+        ("!plan remind", ControlAction("unknown", text="!plan remind")),
+    ],
+)
+def test_parse_the_new_commands(message: str, expected: ControlAction) -> None:
+    assert parse_chat(message) == expected
+
+
+def test_every_chat_word_is_one_commands() -> None:
+    """No word switches two things: the shared ones, each race's, the coach's, the others."""
+    fixed = {"on", "off", "status", "help", "voice", "coach", "group", "build", "army"}
+    fixed |= set(MARK_WORDS)
+    shared = [*BEHAVIOR_WORDS, *MACRO_WORDS, *COACH_WORDS]
+    assert len(shared) == len(set(shared)) and not set(shared) & fixed
+    for race in EVERY:
+        own = set(get_race(race).chat_words) - set(MACRO_WORDS)
+        assert not own & (set(BEHAVIOR_WORDS) | set(COACH_WORDS) | fixed), race
+
+
+def said(game: Game) -> list[str]:
+    return [text for text, _ in game.speaker.lines]
+
+
+@pytest.mark.parametrize("race", EVERY)
+def test_a_coach_rule_is_switched_in_game(race: str) -> None:
+    game = Game(config({"game": {"race": race}}))
+    coach = game.copilot.coach
+    game.chat = ["!plan off", "!afford off", "!gasmore off"]
+    game.tick()
+    assert not coach.cfg.plan.enabled and not coach.cfg.build_afford.enabled
+    assert not coach.cfg.gas_more.enabled and coach.cfg.scout.enabled
+    assert said(game)[-3:] == [MSG.switched(r, False) for r in ("plan", "build_afford", "gas_more")]
+    assert said(game)[-3] == "作战计划关"
+    game.chat = ["!plan on"]
+    game.tick()
+    assert coach.cfg.plan.enabled and said(game)[-1] == "作战计划开"
+    rule = game.telemetry.of("control")[-1]
+    assert (rule["action"], rule["target"], rule["on"]) == ("coach_rule", "plan", True)
+
+
+def test_the_scout_goes_with_its_switch() -> None:
+    game = Game()
+    coach = game.copilot.coach
+    assert coach.scout is not None
+    game.chat = ["!scout off"]
+    game.tick()
+    assert coach.scout is None and not coach.cfg.scout.enabled
+    game.chat = ["!scout on"]
+    game.tick()
+    assert coach.scout is not None and coach.scout.points is coach.map_points
+    kept = coach.scout
+    game.chat = ["!scout on"]  # already on: the same scout, what it saw kept
+    game.tick()
+    assert coach.scout is kept
+
+
+def test_a_rule_the_race_does_not_have() -> None:
+    game = Game(config({"game": {"race": "zerg"}}))
+    game.chat = ["!more off"]
+    game.tick()
+    assert said(game)[-1] == MSG.reminder("not_for_race").format(name="再造生产建筑")
+    assert game.copilot.coach.cfg.idle_production.more.enabled  # unchanged
+    assert "production_more" not in {s.id for s in game.copilot.switch_list()}
+
+
+# ---------------------------------------------------------------- !status and !help
+
+
+@pytest.mark.parametrize("race", EVERY)
+def test_status_says_what_is_not_on_and_lists_all_in_the_chat(race: str) -> None:
+    game = Game(config({"game": {"race": race}}))
+    game.tick()
+    game.copilot.drain_chat()
+    game.chat = ["!status"]
+    game.tick()
+    assert said(game)[-1] == "副驾开：全都开着"
+    chat = game.copilot.drain_chat()
+    assert chat[0] == said(game)[-1]
+    switches, msg = game.copilot.switch_list(), game.copilot.messages  # the race's names
+    for s in switches:  # every switch of the game, with its state, in the chat
+        assert any(
+            f"{msg.name(s.id)}{'开' if s.value == 'on' else '自动'}" in line for line in chat
+        )
+    ids = {s.id for s in switches}
+    assert {i for i, (_, races) in NEW.items() if race in races} <= ids
+    game.chat = ["!split off", "!gas remind", "!plan off"]
+    game.tick()
+    game.chat = ["!status"]
+    game.tick()
+    assert said(game)[-1] == "副驾开：拉散关，自动采气提醒，作战计划关；其余都开着"
+    chat = game.copilot.drain_chat()
+    assert any("拉散关" in line for line in chat) and any("作战计划关" in line for line in chat)
+    assert not any(line.lstrip().startswith("!") for line in chat)  # never read back as commands
+
+
+@pytest.mark.parametrize("race", EVERY)
+def test_help_puts_every_command_in_the_chat(race: str) -> None:
+    game = Game(config({"game": {"race": race}}))
+    game.tick()
+    game.copilot.drain_chat()
+    game.chat = ["!help"]
+    game.tick()
+    assert said(game)[-1] == MSG.reminder("help_sent")
+    chat = game.copilot.drain_chat()
+    text = "\n".join(chat)
+    for s in game.copilot.switch_list():  # the race's names: Zerg's 自动补领主
+        assert f"!{s.word} {game.copilot.messages.name(s.id)}" in text, s.id
+    mine = {a.id: a for a in CATALOG.for_race(race)}
+    for assist_id, (_, races) in NEW.items():  # the window's word is the one listed
+        if race in races:
+            assert f"!{mine[assist_id].word} " in text
+    for typed in ("!on / !off", "!voice on|off", "!status", "!help", "!build", "!army", "!bug"):
+        assert typed in text
+    assert "微操 off|on" not in text and "微操 on|off：" in text
+    assert "运营和技能 off|remind|auto：" in text
+    assert not any(line.lstrip().startswith("!") for line in chat)
+    assert all(len(line) <= 80 for line in chat), max(chat, key=len)
+    assert all(parse_chat(line) is None for line in chat)
+
+
+def test_the_listing_functions() -> None:
+    switches = [
+        Switch("baneling_split", "micro", "off", "split"),
+        Switch("auto_gas", "macro", "remind", "gas"),
+        Switch("plan", COACH, "on", "plan"),
+    ]
+    assert status_voice(MSG, False, switches) == "副驾关：拉散关，自动采气提醒；其余都开着"
+    assert status_voice(MSG, True, switches[2:]) == "副驾开：全都开着"
+    assert status_chat(MSG, True, switches)[1:] == [
+        "微操：拉散关",
+        "运营和技能：自动采气提醒",
+        "教练和编队：作战计划开",
+    ]
+    assert help_chat(MSG, switches)[:3] == [
+        "微操 on|off：!split 拉散",
+        "运营和技能 off|remind|auto：!gas 自动采气",
+        "教练和编队 on|off：!plan 作战计划",
+    ]
+    many = [Switch(f"x{i}", "micro", "on", f"w{i}") for i in range(9)]
+    assert len(status_chat(MSG, True, many)) == 1 + 2  # five a line
+    assert len([line for line in help_chat(MSG, many) if line.startswith("微操")]) == 3  # four
+
+
+# ---------------------------------------------------------------- the overlay
+
+
+def test_the_status_line_shows_the_coach_rules_that_are_off() -> None:
+    line = status_line(True, {}, set(), 0, coach_off=["plan", "production_more"])
+    assert line.endswith("| leased 0 | plan:off more:off") and line.isascii()
+    assert status_line(True, {}, set(), 0, coach=False, coach_off=["plan"]).endswith("coach:off")
+
+
+def test_short_names_are_the_chat_words() -> None:
+    """Every assist with a switch on the status line: its chat word, ASCII."""
+    for a in CATALOG.assists:
+        if a.kind != GENERAL or a.id in COACH_SWITCHES:
+            assert SHORT_NAMES.get(a.id) == a.word, a.id
+
+
+def test_the_plan_is_off_the_screen_when_switched_off() -> None:
+    from copilot.coach.library import choose_build
+
+    build = choose_build("chargearchon", "protoss", "zerg", {})
+    assert build is not None and build.plan
+    game = Game(config({"game": {"race": "protoss"}, "coach": {"build": build.path}}))
+    game.copilot.coach.set_map(POINTS)
+    game.add(nexus(), unit(11, "ORACLE", pos=(30.0, 30.0), is_flying=True))
+    game.chat = ["!plan off"]
+    for _ in range(3):
+        snap, _ = game.tick()
+        game.chat = []
+    plan = game.copilot.coach.plan
+    assert plan is not None and plan.screen and plan.markers  # it still runs (advice only)
+    assert not any("骚扰对面矿区" in t for t in said(game))  # its line is not said
+    client: Any = FakeClient()
+    draw_overlay(client, snap, game.copilot, load_config().overlay)
+    texts = [args[0] for args, _ in client.of("debug_text_screen")]
+    assert not any(t.startswith("PLAN:") for t in texts)
+    assert not client.of("debug_text_world")  # no squad targets either
+    assert any(t.endswith("| plan:off") for t in texts)
+    game.chat = ["!plan on"]
+    snap, _ = game.tick()
+    client = FakeClient()
+    draw_overlay(client, snap, game.copilot, load_config().overlay)
+    assert any(args[0].startswith("PLAN:") for args, _ in client.of("debug_text_screen"))

@@ -372,6 +372,38 @@ def test_the_assists_are_changed_kept_and_reset(maps_dir: Path, tmp_path: Path) 
     assert json.loads(last.read_text(encoding="utf-8"))["assists"] == {}
 
 
+def test_the_menu_shows_each_assists_chat_word_and_name(
+    maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each row: its chat word (!stim) and, on a console that can show it, its Chinese name
+    (deviation 190); piped (cp1252) the menu stays ASCII. The coach's rules are rows too."""
+    from copilot.assists import catalog
+
+    assists = catalog(CFG).by_id()
+    stim = launcher.assist_row(assists["auto_stim"], "terran", "auto", 17, 16, names=True)
+    assert stim.split() == [
+        "17",
+        "auto_stim",
+        "auto",
+        "off|remind|auto",
+        "!stim",
+        "自动兴奋剂",
+        "(terran",
+        "only)",
+    ]
+    plan = launcher.assist_row(assists["plan"], "terran", "off", 30, 16, names=False)
+    assert plan.split() == ["*30", "plan", "off", "off|on", "!plan"] and plan.isascii()
+    answers = ("", "", "", "", "", "", "c", "", "")
+    _, _, said = launch(maps_dir, tmp_path / "last.json", *answers)
+    rows = [line for line in said if "off|on" in line or "off|remind|auto" in line]
+    assert all(line.isascii() for line in rows)  # pytest's stdout is not a console
+    assert any("!afford" in line and "build_afford" in line for line in rows)
+    assert any("production_more" in line for line in rows)  # a Terran game: it has it
+    monkeypatch.setattr(launcher, "names_shown", lambda: True)
+    _, _, said = launch(maps_dir, tmp_path / "again.json", *answers)  # no last game: asked again
+    assert any("!gasmore" in line and "再造气矿" in line for line in said)
+
+
 # ---------------------------------------------------------------- team games (2026-11-25)
 
 

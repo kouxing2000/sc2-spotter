@@ -11,7 +11,11 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !army list|NAME                    the build's army mix (its armies: section)
   !work|!repair|!supply|!scv off|remind|auto   an auto-macro behavior's mode (deviation 36);
                                      a race may add words (RaceProfile.chat_words)
-  !status                            say the current switch states
+  !plan|!scout|!afford|!more|!gasmore on|off   one of the coach's rules (deviation 190):
+                                     the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿"
+  !status                            say the switches that are off or on remind ("其余都开着");
+                                     every switch goes to the game chat (deviation 190)
+  !help                              every command and what it switches, to the game chat
   !bug <note> / !mark <note>         mark this moment: the note (any language) and the state
                                      then go in the log and the post-game summary (Steven,
                                      2026-11-24: to find what the copilot did wrong, later)
@@ -48,14 +52,23 @@ MACRO_WORDS = {
     "deploy": "auto_deploy",  # !deploy off|remind|auto (deviation 185)
 }
 MODES = ("off", "remind", "auto")
+# chat word -> one of the coach's rules (copilot/control/switches.py COACH_SWITCHES)
+COACH_WORDS = {
+    "plan": "plan",
+    "scout": "scout",
+    "afford": "build_afford",
+    "more": "production_more",
+    "gasmore": "gas_more",
+}
 MARK_WORDS = ("bug", "mark")
 
 
 @dataclass(frozen=True)
 class ControlAction:
-    # master | behavior | mode | voice | coach | group | build | army | status | mark | unknown
+    # master | behavior | mode | voice | coach | coach_rule | group | build | army | status |
+    # help | mark | unknown
     kind: str
-    target: str | None = None  # behavior id for "behavior"
+    target: str | None = None  # behavior id for "behavior"; the rule for "coach_rule"
     on: bool | None = None  # None: toggle (hotkeys)
     text: str = ""  # the original message, for "unknown"; the note, as typed, for "mark"
     mode: str | None = None  # for "mode": off | remind | auto
@@ -76,8 +89,8 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
         return ControlAction("mark", text=typed[len(typed.split()[0]) :].strip())
     if head in ("on", "off") and not args:
         return ControlAction("master", on=head == "on")
-    if head == "status" and not args:
-        return ControlAction("status")
+    if head in ("status", "help") and not args:
+        return ControlAction(head)
     if len(args) == 1 and head in ("build", "army"):
         return ControlAction(head, target=args[0], text=text)
     if len(args) == 1 and head in macro_words and args[0] in MODES:
@@ -90,6 +103,8 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
             return ControlAction("coach", on=on)
         if head == "group":
             return ControlAction("group", on=on)
+        if head in COACH_WORDS:
+            return ControlAction("coach_rule", target=COACH_WORDS[head], on=on)
         if head in BEHAVIOR_WORDS:
             return ControlAction("behavior", target=BEHAVIOR_WORDS[head], on=on)
     return ControlAction("unknown", text=text)

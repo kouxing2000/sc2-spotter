@@ -14,8 +14,8 @@ from copilot import main as cli
 from copilot import runner
 from copilot.assists import GENERAL, MACRO, MICRO, OFF, ON, argv, catalog, describe, parse
 from copilot.config import RACE_NAMES, RANDOM, with_overrides
-from copilot.control.chat import BEHAVIOR_WORDS, MACRO_WORDS
-from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
+from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS
+from copilot.control.switches import BEHAVIOR_IDS, COACH_SWITCHES, MACRO_IDS
 from copilot.macro.base import MacroBase
 from copilot.micro.registry import build_behaviors
 from copilot.pipeline import Copilot
@@ -41,7 +41,8 @@ def test_every_built_behavior_has_its_switch() -> None:
     for race in RACE_NAMES:
         mine = {a.id for a in CATALOG.for_race(race) if a.kind != GENERAL}
         assert mine == set(built(CFG, race)), race
-    assert {a.id for a in CATALOG.assists if a.kind == GENERAL} == {"coach", "auto_group"}
+    general = {a.id for a in CATALOG.assists if a.kind == GENERAL}
+    assert general == {"coach", "auto_group", *COACH_SWITCHES}  # with the coach's rules (190)
     assert {a.id for a in CATALOG.for_race(RANDOM)} == {a.id for a in CATALOG.assists}
 
 
@@ -54,8 +55,14 @@ def test_kinds_values_order_and_words() -> None:
         assert by_id[behavior_id].values == ("off", "remind", "auto")
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
-    assert ids[-2:] == ["coach", "auto_group"]
-    words = {**BEHAVIOR_WORDS, **MACRO_WORDS, "coach": "coach", "group": "auto_group"}
+    assert ids[-7:] == ["coach", *COACH_SWITCHES, "auto_group"]
+    words = {
+        **BEHAVIOR_WORDS,
+        **MACRO_WORDS,
+        **COACH_WORDS,
+        "coach": "coach",
+        "group": "auto_group",
+    }
     for word, assist_id in words.items():  # the chat word shown beside each one
         assert by_id[assist_id].word == word and by_id[assist_id].chat().startswith(f"!{word} ")
     assert by_id["auto_chrono"].word == "chrono" and by_id["auto_inject"].word == "inject"

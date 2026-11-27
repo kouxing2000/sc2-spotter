@@ -9,9 +9,12 @@ character (docs/progress.md deviation 12). "AI-split" stands for the spec's "AIÂ
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from copilot.config import OverlayConfig
+from copilot.control.chat import COACH_WORDS
+from copilot.control.switches import COACH_SWITCHES, coach_rule_on
 from copilot.micro.registry import BEHAVIOR_IDS, MACRO_IDS
 
 if TYPE_CHECKING:
@@ -44,6 +47,15 @@ SHORT_NAMES = {
     "auto_scan": "scan",
     "auto_stim": "stim",
     "auto_deploy": "deploy",  # shared (deviation 185)
+    "auto_cancel": "cancel",
+    "auto_shade": "shade",
+    "auto_feedback": "feedback",
+    "auto_shield": "shield",
+    "auto_beam": "beam",
+    "auto_transfuse": "transfuse",
+    "auto_bile": "bile",
+    # the coach's rules switched on their own (deviation 190): "| plan:off" when one is off
+    **{rule: word for word, rule in COACH_WORDS.items()},
 }
 STATUS_POS = (0.01, 0.01)
 # The coach's lines (Phase 3), at overlay.coach_size (Steven, G3 game: "the text is small")
@@ -73,6 +85,7 @@ def status_line(
     modes: dict[str, str] | None = None,
     coach: bool = True,
     group: bool = True,
+    coach_off: Sequence[str] = (),
 ) -> str:
     parts = []
     for behavior_id in BEHAVIOR_IDS:
@@ -89,6 +102,8 @@ def status_line(
     line += f" | leased {leased}"
     if not coach:
         line += " | coach:off"
+    elif coach_off:  # the coach's rules that are off (deviation 190)
+        line += " | " + " ".join(f"{SHORT_NAMES.get(r, r)}:off" for r in coach_off)
     if not group:
         line += " | group:off"
     return line + " | voice:off" if muted else line
@@ -129,13 +144,15 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         dict(copilot.switches.modes()),
         copilot.coach.enabled,
         copilot.auto_group.enabled,
+        [r for r in COACH_SWITCHES if not coach_rule_on(copilot.coach.cfg, r)],
     )
     color = STATUS_COLOR if copilot.switches.master else STATUS_COLOR_OFF
     shadow = (STATUS_POS[0] + SHADOW_OFFSET[0], STATUS_POS[1] + SHADOW_OFFSET[1])
     client.debug_text_screen(line, shadow, color=(0, 0, 0), size=cfg.status_size)
     client.debug_text_screen(line, STATUS_POS, color=color, size=cfg.status_size)
     coach = copilot.cfg.coach
-    plan = copilot.coach.plan
+    # the plan's line and markers go with its switch (!plan off: deviation 190)
+    plan = copilot.coach.plan if copilot.coach.cfg.plan.enabled else None
     scout = copilot.coach.scout
     for text, pos, color in (
         (copilot.coach.next_line, NEXT_POS, coach.color),
