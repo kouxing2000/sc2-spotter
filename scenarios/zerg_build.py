@@ -37,8 +37,13 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
   drones_not_over  no drone egg started while the drones (inside extractors too) plus the
             eggs already met that target (<= OVER_TARGET_OK; Z28: the copilot counted only the
             drones seen and morphed one more for each drone inside an extractor)
-  inject    every finished hatchery near a queen (auto_inject.max_distance) injected at least
-            once, and auto_inject leases >= MIN_INJECTS
+  inject    every finished hatchery that had a queen auto_inject could use (within
+            auto_inject.max_distance, idle, auto_inject.min_energy) injected at least once, and
+            auto_inject leases >= MIN_INJECTS. Not counted in the last INJECT_LAST_S (the inject
+            shows a step or two later). Until 2026-11-27 any queen within reach counted: on
+            Simple64 the third hatchery is at the Terran's natural, and the queen fetched to it
+            sometimes met its marines there, fought back (never idle) and died before injecting
+            (3 of the last 25 runs; `queen_near_hatcheries` and `queens_lost` report it)
   idle      idle drone-seconds <= WORKER_IDLE_OK_S
   build     >= STEPS_OK of the build's non-overlord steps done
   ledger    refused 0; every command the game did not echo explained (`missing_echoes`): the
@@ -94,6 +99,8 @@ PRODUCE_LARVA = 2  # larva the human morphs into army each time
 # the copilot could not afford an overlord for 30 s and the game was blocked 13 s at 44/44)
 RESERVE_FOR_COPILOT = 150
 INJECT_REACH = 10.0  # auto_inject.max_distance (run() reads the real one)
+INJECT_ENERGY = 25.0  # auto_inject.min_energy (run() reads the real one)
+INJECT_LAST_S = 2.0  # a queen ready this close to GAME_S: her inject may not show yet
 GATHER = AbilityId.HARVEST_GATHER_DRONE.value
 MINING = {GATHER, AbilityId.HARVEST_RETURN_DRONE.value}
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
@@ -134,7 +141,11 @@ class Results:
     larva_at: dict[str, int] = field(default_factory=dict)
     hatcheries: int = 0
     injected_hatcheries: list[int] = field(default_factory=list)
-    queen_hatcheries: list[int] = field(default_factory=list)  # with a queen near, at some point
+    # with a queen auto_inject could use (in reach, idle, the energy), at some point (judged)
+    queen_hatcheries: list[int] = field(default_factory=list)
+    # with any queen in reach at some point: walking there, fighting, passing (reported)
+    queen_near_hatcheries: list[int] = field(default_factory=list)
+    queens_lost: int = 0  # queens seen that died (reported)
     army_supply: float = 0.0
     acquires: dict[str, int] = field(default_factory=dict)
     human_overrides: dict[str, int] = field(default_factory=dict)
@@ -152,12 +163,14 @@ class ZergBuildScenario:
         ahead: int = 2,
         share: float = 0.5,
         reach: float = INJECT_REACH,
+        energy: float = INJECT_ENERGY,
     ) -> None:
         self.steps = [s for s in steps if s.item != "OVERLORD"]  # the copilot's
         self.army = army
         self.ahead = ahead  # coach.build_next.supply_ahead
         self.share = share  # larva.share (the pool stands from 17 supply on)
         self.reach = reach
+        self.energy = energy
         self.results = Results(steps_total=len(self.steps))
         self.human: SyntheticHuman | None = None
         self.index = 0
@@ -172,7 +185,9 @@ class ZergBuildScenario:
         self._human_spent: set[int] = set()  # loops the human spent minerals at
         self._human_tags: dict[int, list[int]] = {}  # unit tag -> loops the human ordered it
         self._injected: set[int] = set()
-        self._with_queen: set[int] = set()
+        self._with_queen: set[int] = set()  # a queen auto_inject could use was there
+        self._queen_near: set[int] = set()  # any queen was in reach
+        self._queens: set[int] = set()  # every queen seen
         self._banes: set[int] = set()  # tags seen as a BANELINGCOCOON or a BANELING
         self._last_drones: int | None = None  # drones there + eggs, the last step
 
@@ -270,17 +285,28 @@ class ZergBuildScenario:
             self._late_run += dt
         else:
             self._close_run(t)
-        queens = [q.position for q in bot.units(UnitTypeId.QUEEN)]
-        for h in bot.structures.filter(lambda s: s.type_id in HATCHERIES and s.is_ready):
-            if INJECTED in h._proto.buff_ids:
-                self._injected.add(h.tag)
-            if any(q.distance_to(h) <= self.reach for q in queens):
-                self._with_queen.add(h.tag)
+        halls = bot.structures.filter(lambda s: s.type_id in HATCHERIES and s.is_ready)
+        self.watch_injects(t, list(halls), list(bot.units(UnitTypeId.QUEEN)))
         for minute in (2, 3, 4, 5, 6):
             key = f"{minute}m"
             if key not in r.workers_at and t >= minute * 60:
                 r.workers_at[key] = bot.workers.amount
                 r.larva_at[key] = bot.larva.amount
+
+    def watch_injects(self, t: float, halls: list[Unit], queens: list[Unit]) -> None:
+        """The finished hatcheries injected, with any queen in reach, and with a queen
+        auto_inject could use (its ready(): idle, the energy; a fighting queen is not idle),
+        that last one not in the final INJECT_LAST_S."""
+        self._queens |= {q.tag for q in queens}
+        judged = t <= GAME_S - INJECT_LAST_S
+        for h in halls:
+            if INJECTED in h._proto.buff_ids:
+                self._injected.add(h.tag)
+            near = [q for q in queens if q.distance_to(h) <= self.reach]
+            if near:
+                self._queen_near.add(h.tag)
+            if judged and any(not q._proto.orders and q.energy >= self.energy for q in near):
+                self._with_queen.add(h.tag)
 
     def _close_overlord_run(self) -> None:
         run, self._overlord_run = self._overlord_run, 0.0
@@ -567,6 +593,10 @@ class ZergBuildScenario:
         r.hatcheries = bot.townhalls.ready.amount
         r.injected_hatcheries = sorted(self._injected)
         r.queen_hatcheries = sorted(self._with_queen)
+        r.queen_near_hatcheries = sorted(self._queen_near)
+        r.queens_lost = len(self._queens - {q.tag for q in bot.units(UnitTypeId.QUEEN)})
+        for tag in sorted(self._queen_near - self._with_queen - self._injected):
+            r.notes.append(f"hatchery {tag}: a queen in reach, never idle with the energy")
         r.army_supply = bot.supply_army
         r.steps_skipped += [f"- {s.item}" for s in self.steps[self.index :]]
         self.finished = True
@@ -621,9 +651,11 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         return 1
     zerg = cfg.races["zerg"]
     share = float(getattr(getattr(zerg, "larva", None), "share", 0.5))
-    reach = float(getattr(getattr(zerg, "auto_inject", None), "max_distance", INJECT_REACH))
+    inject = getattr(zerg, "auto_inject", None)
+    reach = float(getattr(inject, "max_distance", INJECT_REACH))
+    energy = float(getattr(inject, "min_energy", INJECT_ENERGY))
     ahead = cfg.coach.build_next.supply_ahead
-    scenario = ZergBuildScenario(list(build.steps), dict(build.army), ahead, share, reach)
+    scenario = ZergBuildScenario(list(build.steps), dict(build.army), ahead, share, reach, energy)
     outcome = run_copilot_game(
         cfg,
         realtime=False,
