@@ -120,6 +120,15 @@ class SyntheticHuman:
         kind = group.SetAndSteal if steal else group.Set
         await self._ui(ui_pb2.ActionUI(control_group=group(action=kind, control_group_index=index)))
 
+    async def append_group(self, index: int) -> None:
+        """Shift+number: the selection is added to the group (what was in it stays)."""
+        from s2clientprotocol import ui_pb2
+
+        group = ui_pb2.ActionControlGroup
+        await self._ui(
+            ui_pb2.ActionUI(control_group=group(action=group.Append, control_group_index=index))
+        )
+
     async def deselect(self, panel_index: int) -> None:
         """Shift+click on one unit of the selection panel: it leaves the selection."""
         from s2clientprotocol import ui_pb2

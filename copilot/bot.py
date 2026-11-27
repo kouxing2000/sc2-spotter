@@ -26,7 +26,7 @@ from copilot.coach.voice import Voice
 from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink
-from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.auto_supply import MINING_REACH, AutoSupply, Footprint, spaced_spots
 from copilot.micro.geometry import add, normalize, scale, sub
 from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
@@ -39,7 +39,10 @@ if TYPE_CHECKING:
     from sc2.unit_command import UnitCommand
 
 # Where to look for a depot spot when the nearest one is reserved for an SCV on its way.
-PLACEMENT_TRIES = ((0.0, 0.0), (4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0), (4.0, 4.0))
+# an add-on's spot: this far right and down of its building's center, 2x2 (burnysc2's
+# addon_place); kept free next to a production building without one
+ADDON_OFFSET = (2.5, -0.5)
+ADDON_MAKERS = frozenset({"BARRACKS", "FACTORY", "STARPORT"})
 
 
 class ScenarioHooks(Protocol):
@@ -322,26 +325,52 @@ class CopilotBot(BotAI):
         )
 
     async def default_supply_spot(self, supply: AutoSupply, near: Point) -> Point | None:
-        """The shared placement: burnysc2's find_placement around `near` and PLACEMENT_TRIES,
-        skipping spots of depots ordered but not started yet (`reserved`)."""
-        from sc2.ids.unit_typeid import UnitTypeId
+        """The shared placement (copilot/macro/auto_supply.py, Placement): the nearest spot
+        on a grid around `near` that keeps a lane to every own structure, mineral field and
+        geyser, stays out of the mining paths and the add-on spots, is not `reserved` (depots
+        ordered but not started yet), and that the game says can be placed."""
         from sc2.position import Point2
 
-        reserved = supply.reserved()  # depots ordered but not started yet
         size = supply.race.supply_footprint  # a depot is 2x2
-        for dx, dy in PLACEMENT_TRIES:
-            found = await self.find_placement(
-                UnitTypeId[supply.race.supply_item],
-                near=Point2((near[0] + dx, near[1] + dy)),
-                max_distance=supply.supply.placement_distance,
-                random_alternative=False,
-                placement_step=2,
-            )
-            if found is not None and all(
-                abs(found.x - r[0]) >= size or abs(found.y - r[1]) >= size for r in reserved
-            ):
-                return (found.x, found.y)
-        return None
+        taken = self.footprints()
+        taken += [(r[0], r[1], size / 2) for r in supply.reserved()]
+        spots = spaced_spots(
+            near, size, supply.supply.placement_distance, taken, self.mining_lines()
+        )
+        if not spots:
+            return None
+        placeable = await self.can_place(
+            UnitTypeId[supply.race.supply_item], [Point2(p) for p in spots]
+        )
+        return next((p for p, ok in zip(spots, placeable, strict=False) if ok), None)
+
+    def footprints(self) -> list[Footprint]:
+        """What a supply building keeps its lane from: own structures on the ground (finished or
+        not; a production building's add-on spot too), mineral fields and geysers."""
+        out: list[Footprint] = []
+        for s in self.structures:
+            radius = s.footprint_radius
+            if s.is_flying or radius is None:
+                continue
+            x, y = s.position.x, s.position.y
+            out.append((x, y, radius))
+            if s.type_id.name in ADDON_MAKERS and not s.has_add_on:
+                out.append((x + ADDON_OFFSET[0], y + ADDON_OFFSET[1], 1.0))
+        out += [(m.position.x, m.position.y, 1.0) for m in self.mineral_field]
+        out += [(g.position.x, g.position.y, 1.5) for g in self.vespene_geyser]
+        return out
+
+    def mining_lines(self) -> list[tuple[Point, Point]]:
+        """From each own townhall to each mineral field and geyser of its base: the path its
+        workers walk."""
+        out: list[tuple[Point, Point]] = []
+        resources = [*self.mineral_field, *self.vespene_geyser]
+        for hall in self.townhalls:
+            a = (hall.position.x, hall.position.y)
+            for r in resources:
+                if r.distance_to(hall) <= MINING_REACH:
+                    out.append((a, (r.position.x, r.position.y)))
+        return out
 
     async def _send_chat(self) -> None:
         """The coach's Chinese build steps to the game chat (coach.chat_next; the on-screen

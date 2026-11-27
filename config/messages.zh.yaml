@@ -91,6 +91,8 @@ names:
   auto_join: 参战
   kite: 放风筝
   unseen_fire: 躲看不见的火力
+  march: 保持阵型
+  support_safety: 辅助单位躲火力
   idle_worker: 空闲农民
   auto_repair: 自动修理
   auto_supply: 自动补给站

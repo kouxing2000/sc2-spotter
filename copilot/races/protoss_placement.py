@@ -3,8 +3,9 @@
 place; his words are in config/races/protoss.yaml). Deviation 100 in docs/progress.md;
 docs/races/protoss.md.
 
-The shared placement (copilot/bot.py `default_supply_spot`: burnysc2's find_placement around
-the depot search point) puts each new pylon right next to the last. Terran depots keep it. For
+The shared placement (copilot/bot.py `default_supply_spot`: a grid around the depot search
+point, a 1-cell lane around each) puts each new pylon one lane from the last. Terran depots
+keep it. For
 Protoss the bot asks `ProtossSupply.find_spot` instead, which uses this module. Only the
 copilot's own pylons follow it. A pylon the human places is left where it is; it is one more
 pylon to keep the spacing from, and one more structure.

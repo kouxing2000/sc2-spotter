@@ -400,6 +400,10 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     # 0.81 with 3). Nothing is held once the worker is
     # sent: SC2 takes the money when the build order is given (scenario money, 2026-11-24).
     max_hold_s: float = Field(default=4.0, ge=0.0)
+    # P10 for every race (Steven, 2026-11-26: "我们很多逻辑不是只在同一个种族上起作用"): in the
+    # opening, once supply left is this low and the supply building is wanted but not paid
+    # yet, every mineral is held for it: the worker that would take them waits (0: off)
+    save_supply_left: int = Field(default=2, ge=0)
     income_per_worker_s: float = Field(default=0.9, gt=0.0)
     # the rate is at least what the production buildings take while they keep producing
     # (simtest 2026-11-24, deviation 169); false: the supply seen rising only
@@ -653,6 +657,86 @@ class UnseenFireConfig(BehaviorConfig):
         return _check_unit_types(v)
 
 
+# Support units that cannot fight (march keeps them behind, support_safety takes them out of
+# fire; 2026-11-26). UnitTypeId names (rule 3).
+SUPPORT_TYPES = [
+    "MEDIVAC",
+    "WARPPRISM",
+    "WARPPRISMPHASING",
+    "OBSERVER",
+    "OBSERVERSIEGEMODE",
+    "OVERSEER",
+    "OVERSEERSIEGEMODE",
+    "RAVEN",
+    "OVERLORDTRANSPORT",
+]
+
+
+class MarchConfig(BehaviorConfig):
+    """Steven, 2026-11-26: an army attack-moved far keeps together (copilot/micro/behaviors/
+    march.py). Distances along the march, speeds the game data's."""
+
+    min_units: int = Field(default=6, ge=2)  # an attack-move to fewer: left alone
+    min_distance: float = Field(default=20.0, gt=0.0)  # the point this far from their center
+    fast_ratio: float = Field(default=1.15, ge=1.0)  # this much faster than the core: fast
+    lead: float = Field(default=3.0, ge=0.0)  # a fighter ahead of the core's front at most
+    support_behind: float = Field(default=2.0, ge=0.0)  # a support unit behind the front
+    slack: float = Field(default=1.0, ge=0.0)  # past its line by this: leased
+    repath: float = Field(default=2.5, gt=0.0)  # its place moved this far: a new move
+    engage_radius: float = Field(default=12.0, gt=0.0)  # an enemy this close: the march ends
+    arrive_radius: float = Field(default=6.0, ge=0.0)  # the front this close to the point: ends
+    support_types: list[str] = SUPPORT_TYPES
+    # deployed: not of the march while so (any burrowed unit too); deploy's (2026-11-26)
+    deployed_types: list[str] = [
+        "SIEGETANKSIEGED",
+        "WIDOWMINEBURROWED",
+        "LIBERATORAG",
+        "LURKERMPBURROWED",
+        "WARPPRISMPHASING",
+        "OBSERVERSIEGEMODE",
+        "OVERSEERSIEGEMODE",
+    ]
+
+    @field_validator("support_types", "deployed_types")
+    @classmethod
+    def _support(cls, v: list[str]) -> list[str]:
+        return _check_unit_types(v)
+
+
+class SupportSafetyConfig(BehaviorConfig):
+    """Steven, 2026-11-26: a support unit that cannot fight gets out of fire (copilot/micro/
+    behaviors/support_safety.py). Distances edge to edge, ranges the game data's."""
+
+    reach_margin: float = Field(default=1.0, ge=0.0)  # an enemy's range + this: in its reach
+    margin: float = Field(default=2.0, ge=0.0)  # out of every range + this: safe
+    behind: float = Field(default=4.0, gt=0.0)  # behind the army's center this far (and on)
+    hit_window_s: float = Field(default=1.0, gt=0.0)  # hit this recently: under fire
+    job_hp: float = Field(default=0.5, ge=0.0, le=1.0)  # a job is left below this health
+    many: int = Field(default=4, ge=1)  # ... or with this many enemies that can shoot it
+    phase_radius: float = Field(default=6.0, gt=0.0)  # a phasing prism's warp-ins this close
+    fight_radius: float = Field(default=10.0, gt=0.0)  # a detector's fight: enemies this close
+    detect_radius: float = Field(default=11.0, gt=0.0)  # hidden enemies this close to a detector
+    support_types: list[str] = SUPPORT_TYPES
+    # cloaked or burrowed enemies a detector is there for (UnitTypeId names)
+    hidden_types: list[str] = [
+        "BANSHEE",
+        "GHOST",
+        "WIDOWMINEBURROWED",
+        "DARKTEMPLAR",
+        "OBSERVER",
+        "MOTHERSHIP",
+        "LURKERMPBURROWED",
+        "ROACHBURROWED",
+        "INFESTORBURROWED",
+        "SWARMHOSTBURROWEDMP",
+    ]
+
+    @field_validator("support_types", "hidden_types")
+    @classmethod
+    def _types(cls, v: list[str]) -> list[str]:
+        return _check_unit_types(v)
+
+
 class BehaviorsConfig(_Strict):
     effect_dodge: EffectDodgeConfig
     baneling_split: BanelingSplitConfig
@@ -668,6 +752,22 @@ class BehaviorsConfig(_Strict):
         restore="keep",
         color=(255, 110, 40),
         label="AI-unseen",
+    )
+    march: MarchConfig = MarchConfig(
+        priority=20,
+        max_duration_s=60.0,
+        min_human_quiet_ms=0,
+        restore="prior",
+        color=(150, 200, 120),
+        label="AI-march",
+    )
+    support_safety: SupportSafetyConfig = SupportSafetyConfig(
+        priority=55,
+        max_duration_s=6.0,
+        min_human_quiet_ms=1000,
+        restore="keep",
+        color=(255, 200, 80),
+        label="AI-safe",
     )
 
     def by_id(self) -> dict[str, BehaviorConfig]:

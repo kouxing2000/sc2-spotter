@@ -78,6 +78,18 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
     ),
+    "opening_supply": (
+        "scenarios.opening_supply",
+        "each race: the opening's supply building gets its minerals first (P10); --compare",
+    ),
+    "march": (
+        "scenarios.march",
+        "an attack-move across the map: hellions and medivacs kept with the marines; --compare",
+    ),
+    "support_safety": (
+        "scenarios.support_safety",
+        "medivacs in the enemy's reach with nothing to do get out of fire; --compare",
+    ),
     "kite_amove": (
         "scenarios.kite_amove",
         "kite under your attack-move: each kite command's echo, the raw order (idle|amove)",
@@ -138,7 +150,19 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "protoss_shield": (
         "scenarios.protoss_shield",
-        "Protoss: Guardian Shield against marines, not zerglings, one sentry per spot",
+        "Protoss: Guardian Shield against marines, not zerglings, one sentry per spot; --compare",
+    ),
+    "protoss_feedback": (
+        "scenarios.protoss_feedback",
+        "Protoss: high templar Feedback enemy casters with energy (auto_feedback); --compare",
+    ),
+    "protoss_beam": (
+        "scenarios.protoss_beam",
+        "Protoss: an oracle's beam goes off with nothing near (auto_beam); --compare",
+    ),
+    "protoss_shade": (
+        "scenarios.protoss_shade",
+        "Protoss: a shade into a lost fight is cancelled, a safe one not (auto_shade); --compare",
     ),
     "protoss_repower": (
         "scenarios.protoss_repower",

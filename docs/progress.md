@@ -5637,3 +5637,392 @@ Steven 的话：“我们的关键点是要测我们的 Copilot 呀”。尺子�
 - 所以先只合神族和虫族两支：pytest 1578 全过；受影响的 12 项 lean 全过，包括 `drain-terran`、`lowhp`、`afford`、`plan`、`auto_cancel`、`zerg_transfuse`、`zerg_bile`（`runs/integrate-20261126-190724`）。树 `d524a5ff`，`try-all` 快进到 `a89d74d`。
   - 没有重跑整个 lean：没合的只有开局窗口那支，剩下的两支在上一次的整套 lean 里都过了。
 - 开局窗口那支等它修好 `drain-terran` 再合。
+## 补给站留路；模拟玩家不再自己造副驾的女王；Z39 留钱单独记（2026-11-26，Phase 1 会话）
+
+Steven 的话：“fix those obvious bugs”。授权：“no need ask for my confirm for those you can decide”。下面“我选的”是这个会话在交代的范围内定的。
+
+**1. 补给站把 SCV 围住**（`copilot/macro/auto_supply.py` 的 `spaced_spots`，`copilot/bot.py` 的 `default_supply_spot`）
+- 原因：找位置用的是 burnysc2 的 `find_placement`，`placement_step=2`。补给站是 2×2，所以一个紧挨一个，连成一整块，中间没有缝。value 局 `v-t-1v1-on-s1` 里 7 个补给站把一个 SCV 围在 (94,32)：它闲了 11 次，idle_worker 派了 12 次都出不来。
+- 改了：
+  - 在原来的搜索点周围按格子找：间距是补给站的边长加 1（3 格），每个补给站和每个自己的建筑、矿、气之间都留 1 格空地。补给站一排一排的，中间有路，围不出死角。
+  - 不放在基地到矿、到气的采集路线上。
+  - 兵营、重工、星港还没有挂件的，挂件的位置留空。
+  - 先订了、还没开工的补给站的位置也算占了。
+  - 剩下的候选点一次问游戏能不能放（`can_place`），取最近的。
+  - 神族的水晶塔分散放法在找不到位置时也用这个，现在也会留路。
+- 我选的：不降补给站（SUPPLYDEPOT_LOWER）。留了路就不会把单位围住；降下来的补给站挡不住人，Steven 自己搭的墙会被打开。
+- 结果：同一个种子重跑（`runs/suite-value-20261126-161837/` 的 `v-t-1v1-on-s1`）：
+  - 15 个补给站都在格子上，两个之间至少 1 格；
+  - 空闲农民 1.4 人·秒（原来 143.4），没有闲 5 秒以上的农民。
+
+**2. 模拟玩家的女王步骤**（`scenarios/simtest.py` 的 `_copilots`）
+- 原因：模拟玩家只把补给建筑留给副驾，build 里的 QUEEN 步骤它还是自己造。它又要留着 auto_queens 存的 175，所以要等到 350 矿，等的时候不出兵；两个女王步骤都等满 60 秒才放弃（2:30、3:30）。
+- 改了：
+  - auto_queens 是 auto，而且它的目标（每个孵化场一只，加上铺菌毯的）够这一步要的数量时，女王步骤留给副驾。超过目标的女王还是玩家自己造。
+  - 跳步骤用 `_next_step()`，不再留下上一步的“到期时间”。
+  - 教练的 tracker 已经算完成的步骤（副驾造的，或者玩家之前多造的建筑）也直接跳过，和回头补跳过的步骤时一样。
+- 结果：虫族 1v1，副驾开着，同样两个种子（之前是 `runs/suite-value-20261126-003743/`）。
+
+| | 之前（开） | 之后（开） | 关着（之后） |
+| --- | --- | --- | --- |
+| 玩家自己造的女王 | 4 只，放弃 1 次 | 各 1 只（超过目标的那只） | 5 只 |
+| 跳虫速度 | 3:35、3:45 | 2:36、2:35 | 2:41、2:48 |
+| 第二个开矿步骤 | 3:50、4:10 | 3:34；种子 2 在 3:35 放弃，6:02 才开 | 3:23、3:25 |
+
+- 种子 2 那次放弃，不是模拟玩家的问题，是副驾把钱花完了：2:35 到 3:35 auto_worker 一直出工蜂（差 13 个），加上领主和两只女王，矿一直攒不到 300 加副驾存着的钱。Z39 只在步骤到期后 `build_yield_s` 秒内让工蜂等，过了这段工蜂就接着出。这是 `zerg_macro.py` 的事，交给虫族会话（这次没碰）。那局 7:05 赢了。
+
+**3. Z39 留钱的那段时间**（`scenarios/simtest.py` 的计数、`scenarios/value.py`）
+- 我选的：不算成“出农民的闲着”，单独记一行 `worker_held_s`（“其中为 build 的下一步留钱”）。
+  - 判断：auto_worker 的 `_yield_at` 在它上一步为 build 的步骤让开了工蜂时有值。
+  - 这一行不判好坏：留钱是为了让 build 按时走，不是闲着。
+  - 关着副驾的那边永远是 0。
+- 这次虫族 1v1 开着的两局：31.3、29.6 秒。
+
+**检查**
+- 单测：
+  - `tests/test_macro.py` 新加 2 个：补给站一排一排、中间有路；补给站不挨着建筑、不挡采集路线和挂件的位置，3×3 的建筑落在半格上。
+  - `tests/test_simtest.py` 新加 1 个：副驾的女王和已经完成的步骤留给副驾，超过目标的女王、remind 模式的女王还是玩家造。计数的测试加了 Z39 留钱的那段。
+- ruff、mypy 通过；pytest 1538 个，64 秒。
+- 游戏：
+  - value 的 `v-t-1v1-on-s1` 和虫族 1v1 开、关各两个种子，5 局全过（`runs/suite-value-20261126-161837/`）；
+  - lean 的 `macro`、`sim-t-tvz211`、`sim-p-sentryblink` 3 项全过；
+  - 每局都在 3 分钟以内，游戏本身最长 160 秒。
+
+## 神族第一批自动技能：守护盾补全、反馈、先知光束、安全影子（2026-11-26，Phase 1 会话）
+
+Steven 的话：“再帮我想一下，还有哪些兵种的哪些技能是可以自动释放的？比如说神族的使徒？”；主会话列了单子以后，他说“交给会话做第一批吧”。授权：“no need ask for my confirm for those you can decide”。下面的默认值和规则是这个会话定的。
+
+四个都是神族自己的运营类行为（`MacroBase`，off / remind / auto），放在 `copilot/races/protoss_*.py`，经 `macro_behaviors` 加在列表末尾。配置在 `config/races/protoss.yaml`，中文名和提醒在 `protoss.zh.yaml`。每次施放只占一步租约。
+
+**守则 3**：所有编号都在 burnysc2 和 `data/stableid-98745.json` 里查到了，又在游戏里问了单位“现在能用哪些技能”（每个场景报告里的 `abilities`）。
+
+| 用途 | 名字 | 编号 | 游戏里问到的 |
+| --- | --- | --- | --- |
+| 守护盾 | GUARDIANSHIELD_GUARDIANSHIELD；buff GUARDIANSHIELD | 76；18 | 哨兵有 |
+| 反馈 | FEEDBACK_FEEDBACK | 140 | 高阶圣堂有 |
+| 先知光束 | BEHAVIOR_PULSARBEAMON / OFF；buff ORACLEWEAPON | 2375 / 2376；99 | 光束开着时先知有 OFF |
+| 影子 | ADEPTPHASESHIFT_ADEPTPHASESHIFT；影子单位 ADEPTPHASESHIFT | 2544；801 | |
+| 取消影子 | 使徒的 CANCEL_ADEPTPHASESHIFT；影子的 CANCEL_ADEPTSHADEPHASESHIFT | 2594；2596 | 影子活着时使徒和影子各有自己的 |
+
+- 影子的寿命实测 6.96 秒（配置写的 7.0）。
+- 反馈的能量（50）、射程（10），光束的射程（4），在配置里标了“待核实”。
+
+**1. 守护盾（`auto_shield`，原来就有，补了一条）**
+- 原来：部队被远程兵打了才开。
+- 补了：还没挨打，但已经有 `in_range`（3）个远程敌人把我们的单位放进了自己的射程（不加余量），也开（Steven：“或者敌方远程部队进了射程”）。
+- 原来的规则不变：能量够、盾没开、一个位置只开一个哨兵。
+
+**2. 反馈（`auto_feedback`，`!feedback`）**
+- 我选的规则：
+  - 目标：敌方施法单位，能量至少 `min_target_energy`（50，够放一个技能）。名单 `targets`：幽灵、渡鸦、医疗运输机、女妖、感染虫、蝰蛇、高阶圣堂、哨兵、先知、母舰。
+  - 只打射程里的（射程加两边半径），不让圣堂走过去。
+  - 先挑能量最多的；能量一样，挑更值钱的（游戏数据的矿加气），再按 tag。
+  - 每个目标给最近的空闲圣堂。刚反馈过的目标 `pending_s`（1 秒）内不再派人，所以几个圣堂不会打同一个。
+  - 反馈只打目标本身，不会伤到自己人。
+- 反馈会顶掉圣堂原来的命令，所以 restore 用 prior：放完（命令没了，或者能量掉了）就把原来的命令放回去。
+- 优先级 47：高于守护盾（45）和 auto_join（40），低于 low_hp_retreat（50）。
+- remind：“可以反馈”。
+
+**3. 先知光束（`auto_beam`，`!beam`、`!oracle`）**
+- 我选的规则：光束开着（ORACLEWEAPON buff），`reach`（9 格：光束射程 4，加上往目标飞的余地）里 `idle_s`（4 秒）没有地面上的敌人（单位或建筑；光束打不了空中），就关。
+- 刚开的光束也先等 `idle_s`：玩家可能正飞过去。开光束还是玩家的事。
+- remind：“先知光束可以关了”。
+
+**4. 安全影子（`auto_shade`，`!shade`、`!adept`）**
+- 怎么做：
+  - 新出现的影子配给 `pair_radius`（1.5）以内最近、还没配的使徒。
+  - 影子活着时，用 auto_join 自己的算法（它的 `strength` 和 `counts`），算影子周围 `danger_radius`（10，就是 auto_join 的 weigh_radius）里的双方：
+    - 敌方：算数的敌人和防御建筑；
+    - 我方：影子在那边的使徒，加上已经在那边的自己人。
+  - 流水线给 `auto_shade` 一个 auto_join 的引用（`pipeline.py` 加了几行）。
+- 我选的线（保守，明显打不过才取消）：
+  - 敌方至少 `cancel_ratio`（2）倍于我方，并且至少 `min_enemy_value`（200）；
+  - 影子还剩 `last_s`（0.4 秒）以上，来得及取消；
+  - 影子已经离开使徒 `min_away`（3 格）；
+  - 使徒现在站的地方没有同样明显打不过。
+- 后两条是第一次跑场景发现的：蟑螂离使徒和影子的起点都近，影子出来 0.09 秒就被取消了，使徒还是在原地被打死。只有影子那边比这边更危险时，取消才有用。
+- 取消：使徒的 CANCEL_ADEPTPHASESHIFT。影子消失，使徒留在原地；每个影子只取消一次。
+- remind：“影子那边危险”。
+
+**共用文件的改动（都很小）**
+- `copilot/snapshot.py`：敌方单位的能量也记下来，反馈要用（原来是 0；只有自己的单位读能量）。
+- `copilot/pipeline.py`：种族的行为如果有 `value_of`，给它游戏数据的单位价值；有 `join`，给它 auto_join 本身。auto_join 自己除外：它的 `join` 是它的配置。
+- `README.md`：种族自己的词里加了 `!shield`、`!feedback`、`!beam`、`!shade`。
+
+**场景**（`scenarios/protoss_casts.py` 是共用的对比框架）
+- 每次试验都是：
+  - 用 debug 摆出单位、给能量；
+  - 合成玩家先下玩家的命令（按住不动）；
+  - 然后才把行为切到这次试验的模式，所以开和关的摆法完全一样；
+  - 再做玩家会做的事（开光束、放影子），跑一段时间，量。
+- 其他微操（auto_join、kite、low_hp_retreat、blink_back、unseen_fire）和其他三个技能整局关掉：一次只量一个行为。
+- `--compare`，每边 5 次：
+
+| 场景 | 量什么 | 开 | 关 | 墙钟 |
+| --- | --- | --- | --- | --- |
+| `protoss_shield --compare` | 我方受的伤害；死的 | 149；0.2 | 200；0.6 | 29 秒 |
+| `protoss_feedback` | 敌方剩下的能量；剩下的血 | 6；14 | 460；95 | 25 秒 |
+| `protoss_beam` | 先知剩下的能量；光束开着的秒数 | 171；4.1 | 155；9.9 | 31 秒 |
+| `protoss_shade`（危险那几次） | 使徒死几个（共 3 个）；移过去多远 | 0；0.6 | 1.6；14.3 | 38 秒 |
+
+- `protoss_shade` 先跑一次安全的（那边没有敌人），影子照常传过去、不取消。开着时影子平均 1.48 秒就被取消（看到蟑螂的时候），关着时活满 6.96 秒。
+- 场景里踩过的坑：
+  - 一开始用的幽灵会开枪，打死了一个圣堂；
+  - 5.0.17 的高阶圣堂自己也有一点攻击；
+  - 渡鸦会飘出视野，所以能量按最后看到的值算；
+  - 对手的 AI 会把没人看着的蟑螂挪走，所以危险试验放了一个自己的观察者，每秒让蟑螂按住不动。
+- 套件：
+  - lean 加了 `protoss_feedback`、`protoss_beam`、`protoss_shade`（各跑一次开着的，`covers` 是各自的 id）；
+  - value 加了 `m-protoss_shield`、`m-protoss_feedback`、`m-protoss_beam`、`m-protoss_shade`；
+  - `scenarios/value.py` 的 `CASTS` 读它们的开关数。
+
+**真对局**（模拟玩家的 simtest）
+- lean 的 `sim-p-sentryblink`（对 Air）、nightly 的 `r3-protoss-chargearchon`（对虫族）、`chargearchon` 对人族 Macro 10 分钟：四个技能都是 0 次。
+- 原因：
+  - 这几局里没有遇到有能量的敌方施法单位在射程里；
+  - 模拟玩家不开先知光束、不放影子；
+  - 哨兵那局没有满足条件的远程交火。
+- 场景说明它们能用、有用；真对局里放几次，要等有人类玩家或者对手出施法单位的局。
+- 另外看到的（没改）：`chargearchon` 对人族那局，模拟玩家从 8:00 起存钱从 1860 涨到 5700，人口卡在 94 不动，9:13 被标 `player_stalled`，strict 判 FAIL。它下了 45 次高阶圣堂的命令，只合出 6 个执政官，像是高阶圣堂折跃不出来。这是模拟玩家的问题，不是副驾的。nightly 对虫族那局是过的。
+
+**检查**
+- 单测：`tests/test_race_protoss_assists.py` 新加 8 个：
+  - 守护盾：进了射程就开；
+  - 反馈：挑目标、一个目标一个圣堂、没能量不放、放完结束；
+  - 光束：没目标 4 秒就关，有地面目标不关，空中的不算；
+  - 影子：打不过就取消、打得过不取消、来不及不取消、自己人在那边也算、影子还在使徒身边或者两边都打不过时不取消。
+- `tests/test_race_protoss.py`：神族的行为、模式、标签、词。`tests/test_suite.py`：value 的 `m-*`。`tests/test_value.py`：技能对比那几行。
+- ruff、mypy 通过；pytest 1546 个，70 秒。
+- lean 的 `protoss_shield`、`protoss_macro`、`sim-p-sentryblink`，加上新的 `protoss_feedback`、`protoss_beam`、`protoss_shade`：6 项全过。
+- 每个测试都在 3 分钟以内。
+
+## 共用微操：A 过去时保持阵型（march）、辅助单位躲火力（support_safety）（2026-11-26，Phase 1 会话）
+
+Steven 的话：
+- “当我把一大堆部队 A 过去的时候，能不能让他们保持阵型？不要有些跑得快的，比如辅助的飞机就直接飞过去在那瞎被别人打。能不能做到这种前进？”
+- “我发现有时候没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？”
+- 授权：“no need ask for my confirm for those you can decide”。下面的规则和默认值是这个会话定的。
+
+两个都是三个种族共用的微操行为（`copilot/micro/behaviors/march.py`、`support_safety.py`），和别的微操一样只有开和关：`!march on|off`、`!safety on|off`，默认开。remind 模式对它们没意义，所以没做。
+
+**march**
+- 什么时候管：
+  - 你对至少 `min_units`（6）个自己的作战单位下攻击移动（ATTACK 到一个点），点离它们中心至少 `min_distance`（20）；
+  - 这群是混合的：里面有辅助单位，或者有比核心快 `fast_ratio`（1.15 倍）以上的单位。
+  - 右键移动不管：可能是你要跑。
+- 核心：这群里最慢那一类的地面作战单位（速度用 game data 的 movement_speed，守则 3）；没有地面的，就是最慢的那一类。前沿：核心在行进方向上最靠前的那个。
+- 节奏：
+  - 快的作战单位最多领先前沿 `lead`（3）；
+  - 辅助单位（`support_types`：医疗运输机、折跃棱镜和相位模式、观察者和监察王虫和它们的固定模式、渡鸦、运输状态的领主）跟在前沿后面 `support_behind`（2）；
+  - 超过自己那条线 `slack`（1）就租过来，移到线上自己那一格；线往前走了 `repath`（2.5）再移一次；一直租到行进结束。
+- 什么时候放开：
+  - 能打的敌人（或者防御建筑）进了核心 `engage_radius`（12）以内：全部放开，微操接手。只看核心，不看被拦着的快单位：第一次跑场景时看所有单位，快单位提前 12 格被放开，又冲到前面去了。
+  - 前沿到了你的点 `arrive_radius`（6）以内；
+  - 你对这个单位下了新命令；
+  - 或者到了 max_duration_s（60）。
+- 放开时 restore prior：还原成你原来的 A，去你原来的点。
+- 租约不算进守则 5 的部队份额（和 kite 一样）：拦一个快单位不能挡住别的微操。优先级 20，最低：别的行为都可以先拿这个单位。
+- **偏差（守则 9）**：这个行为是因为你刚下的命令才动手（`min_human_quiet_ms` 是 0），和平时“你刚命令过的单位不碰”（min_human_quiet_ms、keep_through_group_order）相反。理由是 Steven 上面那句话：A 过去时让快的、辅助的别冲到前面。守住的一条：只调节奏，不改目的地，每个单位最后都还原成你自己的 A。
+
+**support_safety**
+- 管谁：自己的 `support_types`（同上）。
+- 什么时候躲：
+  - 它在挨打（`hit_window_s` 1 秒内血或盾掉了），或者进了一个能打它的敌人（飞的看对空射程，地面的看对地射程，同样从 game data 读；防御建筑也算）的射程 + `reach_margin`（1）。射程按边到边算，同 low_hp_retreat。
+  - 而且它在那边没有正事。正事：
+    - 医疗运输机：正在治疗（命令是 MEDIVACHEAL_HEAL）；
+    - 棱镜：相位模式，`phase_radius`（6）以内有自己的单位正在折跃进来；
+    - 观察者、监察王虫：旁边自己的单位在交战（`fight_radius` 10），`detect_radius`（11）以内有隐形或钻地的敌人（`hidden_types`）。
+  - 有正事也躲：血低于 `job_hp`（0.5），或者能打它的敌人有 `many`（4）个以上。
+  - 运输机里装着兵的，不管：那是你在空投。我选的：不卸兵、不拉回来。为此快照里加了自己单位的 `cargo`。
+- 躲到哪：从我方部队中心，往远离威胁中心的方向退 `behind`（4），不够远就再往后推，直到离每个威胁的射程 + `margin`（2）以外；没有部队就直接远离威胁。
+- 躲完：离开所有射程 + `margin`、1 秒没挨打以后，移到离它最近的自己作战单位那里（跟着部队，不飞回原处），然后放开，restore keep。
+  - 一开始想用“对那个单位移动”（跟随），游戏每次都拒（NotSupported），而且被拒的单位 10 秒内不能再租。右键会让医疗运输机去装那个兵，也不行。所以改成移到那个单位现在的位置。
+- 和别的行为：同一个单位只给一个租约，按优先级。support_safety 是 55，高于 low_hp_retreat（50，地面远程）和 march（20）。
+- 发现：SC2 自己会让没有武器、闲着的单位挨打时往后退一点：第一次跑场景时，“关”的那边的医疗运输机也退回到了陆战队身边。Steven 说的情况是带着命令的辅助单位（跟着 A 过去、往前飞），它们不会自己退。场景按这个摆。
+
+**共用文件的改动**
+- `copilot/snapshot.py`：UnitView 加了 `air_range`（对空射程，game data 的）和 `cargo`（自己运输机装了多少）。都加在最后，旧的字段不动。
+- `copilot/config.py`：MarchConfig、SupportSafetyConfig 和 SUPPORT_TYPES；BehaviorsConfig 末尾加两项。
+- 其他共用文件：
+  - `config/default.yaml` 加两段；
+  - `copilot/control/switches.py` 的 BEHAVIOR_IDS、`chat.py` 的词（`march`、`safety`）、`overlay/draw.py` 的短名；
+  - `config/messages.zh.yaml` 的中文名（保持阵型、辅助单位躲火力）；
+  - `copilot/micro/registry.py` 加在列表末尾。
+- `scenarios/protoss_casts.py` 的对比框架现在可以选种族（`race`），也可以多关几个行为（`also_off`）；微操用开关切，运营用模式切。
+
+**场景**（`--compare`，人族）
+- `march`：
+  - 摆法：3 个雷神（慢的核心）、4 个恶火、2 个医疗运输机在西边，6 个敌方追猎在东边按住不动（上面放一个自己的观察者看着，不然对手的 AI 会把没人看着的单位挪走）。合成玩家对我方所有单位下一个 A。
+  - 关掉 support_safety。
+  - 第一次用陆战队做核心，量不出差别：恶火自己就打得过陆战队，医疗运输机也只比陆战队快一点点。
+- `support_safety`：
+  - 摆法：6 个陆战队按住不动，2 个医疗运输机在它们旁边，5 个敌方陆战队在东边 9 格按住不动。合成玩家把医疗运输机派到东边 12 格，要飞过敌人头上，就像跟着 A 往前飞。
+  - 关掉 march。
+- 每边 5 次：
+
+| 场景 | 量什么 | 开 | 关 | 墙钟 |
+| --- | --- | --- | --- | --- |
+| `march` | 恶火或医疗运输机领先雷神 5 格以上的秒数 | 5.6 | 13.1 | 54 秒 |
+| | 死的恶火（共 4 个） | 2.0 | 3.2 | |
+| | 医疗运输机受的伤害 | 13.6 | 51 | |
+| `support_safety` | 医疗运输机受的伤害 | 0 | 139 | 31 秒 |
+| | 在射程里的秒数 | 0 | 4.8 | |
+| | 结束时离陆战队多远 | 0.2 | 16.3 | |
+
+- 开着时 march 的 5.6 秒，是核心接近敌人、全部放开以后恶火冲上去的那一段。
+- 套件：
+  - lean 加了 `march`、`support_safety`（各跑一次开着的）；
+  - value 加了 `m-march`、`m-support_safety`；
+  - `scenarios/value.py` 的 CASTS 读它们的开关数。
+
+**真对局**（lean 的 `sim-t-tvz211`，strict，过了）
+- march 管了 6 次 A，拦了 13 个单位，一共 17 次租约：13 次是正常结束，2 次是模拟玩家下了新命令（human override）。
+- 没有和别的行为抢单位（没有 march 或 support_safety 相关的抢占），游戏没拒任何命令。
+- support_safety 在这局里没有触发。
+
+**检查**
+- 单测：`tests/test_march_safety.py` 新加 7 个：
+  - 默认值、词、短名、中文名；
+  - 远处的 A：快的和辅助的被拉回线上，有敌人就放开；
+  - 单位少、太近、右键、全是一种兵：不管；
+  - 你的新命令放开那个单位；
+  - 医疗运输机在射程里又没事做，就退到部队后面；
+  - 在治疗的不退，除非血低或者打它的人多；
+  - 安全以后跟着部队，然后放开。
+- `tests/test_snapshot.py`：快照的类型信息多了对空射程。`tests/test_suite.py`：value 里的 `m-*`。
+- ruff、mypy 通过；pytest 1553 个，78 秒。
+- lean 的 `cocontrol`、`join`、`group`、`lowhp`、`kite_amove`、`march`、`support_safety`、`sim-t-tvz211` 全过。`cocontrol` 第一次一直等不到游戏位，单独重跑过了。
+- 每个测试都在 3 分钟以内。
+
+## 开局第一个补给建筑先拿钱（P10）三个种族共用；Shift+1 把 group 2 合进 group 1，group 2 马上去掉合进去的兵（2026-11-26，Phase 1 会话）
+
+Steven 的话：
+- “我觉得你要确保，如果适用的话，我们很多逻辑不是只在同一个种族上起作用”
+- “现在会把新造出来的兵编为 group 2。但是我在想，如果我把 group 2 的兵合到 group 1 里面，能不能自动从 group 2 里面把所有在 group 1 里面的兵都去掉？”
+
+### P10 三个种族共用
+
+**原来**：只有神族有这条规则（`copilot/races/protoss_supply.py` 的 `saving`，2026-11-23）。开局补给剩 2 以下，要造水晶塔但钱不够时，把钱全留给水晶塔，探机先不造。
+
+**现在**
+- 规则搬到共用的 `copilot/macro/auto_supply.py`（`AutoSupply.saving`）。下面几条都成立时，把手上的钱都留给补给建筑，这一步不造农民：
+  - 在开局（补给上限低于 `late_from_cap`）；
+  - 补给剩 `macro.auto_supply.save_supply_left`（新配置，默认 2）以下；
+  - 要补给建筑，但还没付钱；
+  - 钱在 `max_hold_s`（4 秒）以内能攒够。
+- 设成 0 就关掉。
+- 已经卡人口（urgent）时本来就会留钱，这部分没变。
+- 种族的差别留在种族配置里：
+  - 神族还是用自己的 `races.protoss.pylon_save_supply_left`（2）。`ProtossSupply` 自己那份 `saving` 删了，改调共用的。
+  - 虫族不走这条规则。领主有自己的留钱和等幼虫（`zerg_macro.LarvaOverlords`：Z3、Z21、Z38），`zerg_macro.py` 没动，所以和 Z38 不冲突。
+
+**单测**（每个种族一个）
+- 人族：`tests/test_money_hold.py` 新加 `test_the_opening_supply_building_gets_its_minerals_first_for_every_race`，覆盖四种情况：
+  - 钱 2.8 秒能攒够：全留，SCV 一分钱也拿不到；
+  - 要 5.6 秒：不留；
+  - 补给还剩 4：不留；
+  - `save_supply_left 0`：关掉。
+- 原来的人族测试写的是“人族从不留钱”，按新设计改了。
+- 神族：原有的 `test_protoss_saves_for_the_pylon_only_when_it_is_near`，现在走的是共用代码。
+- 虫族：原有的 `tests/test_race_zerg_larva.py` 的 `test_the_13_overlord_is_saved_for_from_9_s_away`，用的是虫族自己的规则。
+
+**场景** `copilot scenario opening_supply [--race R] [--compare]`（新加）
+- 每个种族从开局打一局，打 45 秒游戏时间，不用 realtime，副驾自己做运营。
+- `--compare` 再打一局，把规则关掉：`save_supply_left 0`，神族是 `pylon_save_supply_left 0`。
+- 量三样：
+  - 第一个补给建筑开工的时间：人族是补给站出现，神族是水晶塔出现，虫族是领主蛋或者第二个领主；
+  - 卡人口的秒数（取自 summary）；
+  - 结束时的农民数。
+- 判定：每局都开工了补给建筑；开着不比关着晚，卡人口不比关着长（允许差 0.5 秒）。
+- 三个种族都加 `--compare`，一共 6 局：PASS，墙钟 144 秒（每局约 24 秒）。
+
+| 种族 | 第一个补给建筑（开 / 关） | 卡人口（开 / 关） |
+| --- | --- | --- |
+| 人族 | 15.1 / 15.1 秒 | 6.9 / 6.9 秒 |
+| 神族 | 15.1 / 19.1 秒 | 5.4 / 15.5 秒 |
+| 虫族 | 12.9 / 12.9 秒 | 13.8 / 13.8 秒 |
+
+- **人族**：开和关结果一样。15.1 秒时第一个补给站的钱已经够了，这条规则没东西可做。那 6.9 秒的卡人口不是钱的问题，是补给站开工时离 15/15 太近、造的时间来不及，属于 `early_supply_left` 的事。这里没改，留给人族会话。
+- **神族**：和 11-23 只有神族有这条规则时一样，第一个水晶塔早了 4 秒，卡人口少了 10 秒。
+- **虫族**：两局一样，因为走的是虫族自己的领主规则。13.8 秒的卡人口是那条规则（Z3、Z21）的结果，这里没动。
+
+### Shift+1 合编队
+
+**原来已经对的部分**：Ctrl+1 新编一个 group 1 时，group 1 的兵会离开 group 2（`steal`）。
+
+**原来不对的部分**：Shift+1 把 group 2 的兵加进 group 1 以后，
+- 全部合进去（按 2 再 Shift+1）：被当成“他按了 2”，碰巧也会更新；
+- 只合一部分：选中的兵一半在 group 1、一半不在，被当成“可能混着 group 1 的兵”，一直等到你选别的东西才更新（`skipped`）。
+
+**改了什么**（`copilot/control/auto_group.py`）
+- 新规则：group 1 从上次更新以来正好多了“选中的兵数”，而且 group 1 比选中的多，就认为你刚做了 Shift+1。马上更新：
+  - 选中全军，设成 group 2；
+  - 选 group 1，SetAndSteal 1：合进去的兵离开 group 2，也离开 group 9 和别的编队。
+- **之后选中的是什么**：选中 group 1（`restore` "excluded"），里面是原来的兵加上刚合进来的。选这个是因为原来的选择回不来了：steal 把这些兵从保存选择的 group 9 里也拿走了。而你刚把兵加进 group 1，下一步多半就是指挥 group 1。这是这个会话定的。
+- 顺带改的一条：选中的正好是 group 1，即使 group 1 已经是全军，也按“他按了 1”处理，选择原样不动，新兵只进 group 2。原来这种情况会按 F2 处理，把新兵也选上。场景里全部合进去以后来了一个新陆战队，第一次跑就被选上了（selected 13，应该是 12）。
+- 计数加了 `merges`。
+
+**合成玩家和场景**
+- `scenarios/synthetic_human.py` 加了 `append_group`（Shift+数字，`ActionControlGroup.Append`）。
+- `scenario group` 加了三个阶段，每个动作等上一个动作的选择出现了再做：
+  - `merge`：按 2（8 个），Shift+1，然后来 1 个陆战队。结果 group 2 = 1（只有新兵），group 1 = 12，选中 group 1（12 个）。
+  - `refill`：选 SCV，来 3 个陆战队。结果 group 2 = 4。
+  - `partial`：按 2（4 个），Shift 点掉 2 个，Shift+1。结果 group 2 = 2，group 1 = 14，选中 group 1。
+- 场景本身的两个毛病，跑出来才发现，改的是测试不是副驾：
+  - 两个 Shift 点选放在同一步只生效一个，所以一步点一个。
+  - “选空闲农民”会选上所有空闲农民，包括造完补给站后闲着的那个（场景关了 idle_worker）。所以 SCV 阶段的要求改成“它选上的那些空闲农民，其中有那个 SCV”。
+- 结果：11 个阶段全过，58 秒。auto_group 更新 11 次、steal 10 次、合编队 2 次；选择 11 次原样还回，0 次变了。40 次 skipped 是 `mixed` 阶段按设计在等。
+- 单测 `tests/test_auto_group.py` 新加 3 个：
+  - 全部合进去和只合一部分，都马上去掉；
+  - Ctrl+1 新编不算合编队；
+  - 全军合进 group 1 以后来了新兵，group 1 保持选中，新兵不加进选择。
+
+### 检查
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1557 个，78 秒。
+- lean 的 `group`、`zerg_cocontrol` 都过了：`group` 的游戏本身约 58 秒，174 秒里大部分是等游戏位（试了 8 次）；`zerg_cocontrol` 31 秒。`scenario zerg_group` 也过了，23 秒。
+- 每个测试都在 3 分钟以内。
+
+## march 让给部署：架起、埋地的不算进行进的队伍，auto_deploy 拿着的单位不碰（2026-11-26，Phase 1 会话）
+
+协调规则（主会话转述 Steven 的“确保它们的工作之间可以配合好”）：部署比 march 优先；support_safety 比部署优先；解放者是作战单位。人族会话的 `auto_deploy` 在 `claude/terran-dc4c65` 上，还没进 try-all。它的交接说明在共享笔记的 `terran-deploy-handover.md`。
+
+**march 这边改了什么**（`copilot/micro/behaviors/march.py`）
+- 新配置 `behaviors.march.deployed_types`，默认是这些形态：架起的坦克、埋地的寡妇雷、AG 模式的解放者、埋地的潜伏者、相位模式的折跃棱镜、固定模式的观察者和监察王虫。另外，任何 `is_burrowed` 的单位也算。这些名字都在 burnysc2 和 `data/stableid-98745.json` 里查过。
+- 这些单位在这个形态时不算进行进的队伍：
+  - 不算 `min_units`；
+  - 不算队伍的中心；
+  - 不算核心，也不算前沿；
+  - 不会被拉回线上。
+- 你 A 的时候它们还是记在这次行进里。收起来以后就重新算进队伍，坦克算核心。
+- 原来的问题：
+  - 架起的坦克速度是 0，会被算进核心。
+  - 坦克架在前面时，前沿就变成那辆坦克的位置，快的单位就不被拦了。
+  - 坦克架在离你的点 6 格以内时，行进会提前结束。
+- `deploy_holds`：接 `AutoDeploy.holding(tag, loop)`。只要它说这个单位归它，march 就当这个单位是部署的：
+  - 正在为你的命令收起；
+  - 正在走到自己的位置；
+  - 刚发过自己的命令。
+- 部署接手时 march 怎么收尾：
+  - march 正拉着的单位被部署接手（部署那一步的命令是借着 march 的租约发的），march 的 `done()` 结束租约。
+  - 租约的 restore 改成 keep，不再把你的 A 发回去盖掉部署的命令。参照的是 auto_supply 在租约上设 `restore_queued` 的做法。
+- 接线在 `copilot/pipeline.py`：behaviors 里同时有 `march` 和带 `holding` 的 `auto_deploy` 时，`march.deploy_holds = auto_deploy.holding`。现在这个分支上没有 auto_deploy，所以什么都不接。合进来以后自动接上，march 这边不用再改。
+- 优先级不变：march 20，低于 auto_deploy 的 38；support_safety 55，高于 38。和交接说明的要求一致。
+
+**单测**（`tests/test_march_safety.py`，新加 3 个）
+- 前面有架起的坦克和埋地的蟑螂：拦下的单位和没有它们时一样。坦克收起以后算前沿，人数不够 `min_units` 不开始行进。
+- `deploy_holds` 说归部署的单位：
+  - 不会被拉回线上；
+  - 正拉着的单位被部署接手时，租约结束，restore 变成 keep。
+- Pipeline 的接线：没有 auto_deploy 时不接，有一个带 `holding` 的就接上。
+
+**没做的**
+- 没有在游戏里和 auto_deploy 一起跑，它不在这个分支上。合进 try-all 以后，可以跑人族会话的 `scenario terran_deploy` 和 lean 的 `march`。
+- 观察者固定模式加进部署表、棱镜相位场要不要做，等 auto_deploy 进了 try-all 再做。
+
+**检查**
+- ruff、mypy（copilot spikes scenarios）通过；pytest 1560 个，78 秒。
+- lean 的 `march` 过了，24 秒。
+- `sim-t-tvz211` 过了，131 秒。模拟玩家会 A，所以拿它看 march 有没有和别的行为抢单位：
+  - march 管了 7 次 A，拦了 12 个单位；
+  - 发了 896 条命令，游戏一条也没拒。
+- 每个测试都在 3 分钟以内。

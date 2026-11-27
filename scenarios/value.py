@@ -10,9 +10,11 @@ folder:
 
 Macro, per game (`v-<race>-<mode>-<on|off>-s<seed>`), from what the game already records
 (summary.json, and simtest.json's tally: scenarios/simtest.py): supply blocked, worker
-production idle (auto_worker's job) and army production idle (the player's: building-seconds
-that could have made an army unit, money and supply for its cheapest; and the seconds of it
-with 500 minerals banked, which runs from before 2026-11-26 have too), idle workers,
+production idle (auto_worker's job; the time Zerg's auto_worker keeps the build's next step
+its minerals, Z39, is a row of its own, not judged) and army production idle (the player's:
+building-seconds that could have made an army unit, money and supply for its cheapest; and
+the seconds of it with 500 minerals banked, which runs from before 2026-11-26 have too),
+idle workers,
 bases out of balance, minerals banked, workers at 3:00 / 5:00 / 8:00, waiting on gas, commands
 refused, the copilot's commands and the player's (what it saved him). Seconds and counts are
 per 10 game minutes: a game won early is not better for being short. A run from before the
@@ -21,7 +23,8 @@ tally gets the workers, idle workers and bases out of balance from its events.js
 off; per metric: copilot better / worse / same, with the numbers.
 
 Micro (`m-<scenario>`): each scenario's own on/off numbers (scenario.json): kite (units lost,
-damage taken per matchup), banelings and storm (marines alive), lowhp and blink (the hurt unit
+damage taken per matchup), banelings and storm (marines alive), the Protoss casts (CASTS:
+Guardian Shield, Feedback, the oracle's beam, the adepts' shade), lowhp and blink (the hurt unit
 lived, its damage, the group's losses; blink's off side is low_hp_retreat walking it back),
 kite_amove (cliff vs cliff_off: unseen_fire's marines lost and damage taken).
 
@@ -48,6 +51,33 @@ RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
 PER_S = 600.0  # seconds and counts: per 10 game minutes
 IMBALANCE = 4  # a base this many over its ideal while another is this many under (simtest's)
 SAME_SHARE = 0.05  # a difference within 5% of the larger mean: the same
+# The Protoss casts' comparisons (scenarios/protoss_casts.py; 2026-11-26): scenario -> (trial
+# kind, measure, the report's words, better)
+CASTS: dict[str, list[tuple[str, str, str, str]]] = {
+    "protoss_shield": [
+        ("all", "damage_taken", "damage taken", "lower"),
+        ("all", "own_lost", "units lost (of 6)", "lower"),
+    ],
+    "protoss_feedback": [
+        ("all", "enemy_energy", "enemy energy left", "lower"),
+        ("all", "enemy_life", "enemy life left", "lower"),
+    ],
+    "protoss_beam": [("all", "energy_left", "oracle energy left", "higher")],
+    # the shared micro behaviors on the same rig (2026-11-26)
+    "march": [
+        ("all", "ahead_s", "s fast/support units ahead", "lower"),
+        ("all", "hellions_lost", "hellions lost (of 4)", "lower"),
+        ("all", "medivac_damage", "medivac damage", "lower"),
+    ],
+    "support_safety": [
+        ("all", "medivac_damage", "medivac damage", "lower"),
+        ("all", "in_reach_s", "s medivacs in reach", "lower"),
+    ],
+    "protoss_shade": [
+        ("danger", "adepts_lost", "adepts lost (of 3)", "lower"),
+        ("danger", "moved", "adepts moved in (cells)", "lower"),
+    ],
+}
 
 
 @dataclass(frozen=True)
@@ -62,6 +92,7 @@ class Metric:
 MACRO = (
     Metric("supply_blocked_s", "supply blocked (s)", "lower", 2.0),
     Metric("worker_idle_production_s", "worker production idle (s, auto_worker)", "lower", 2.0),
+    Metric("worker_held_s", "... held for the build's step (s, Z39)", "", 0.0),
     Metric("army_idle_production_s", "army production idle (s, the player's)", "lower", 2.0),
     Metric("player_idle_banked_s", "... of it with 500 banked (s)", "lower", 2.0),
     Metric("idle_worker_s", "idle workers (worker-s)", "lower", 2.0),
@@ -175,6 +206,7 @@ def macro_numbers(
     raw: dict[str, Any] = {
         "supply_blocked_s": summary.get("supply_blocked_s"),
         "worker_idle_production_s": sim.get("worker_idle_production_s"),
+        "worker_held_s": sim.get("worker_held_s"),
         "army_idle_production_s": sim.get("army_idle_production_s"),
         "player_idle_banked_s": sim.get("player_idle_banked_s"),
         "idle_worker_s": sim.get("idle_worker_s"),
@@ -264,6 +296,10 @@ def micro_rows(data: dict[str, Any], run: str = "") -> list[MicroRow]:
         damage = data.get("victim_damage") or {}
         if damage:
             row(name, "hurt unit's damage taken", damage.get("on"), damage.get("off"), "lower")
+    elif name in CASTS:
+        for kind, key, what, better in CASTS[name]:
+            pair = (data.get("compare") or {}).get(kind, {}).get(key) or {}
+            row(name.replace("protoss_", ""), what, pair.get("on"), pair.get("off"), better)
     elif name == "kite_amove":
         variants = data.get("variants") or {}
         on, off = variants.get("cliff") or {}, variants.get("cliff_off") or {}

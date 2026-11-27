@@ -15,7 +15,9 @@ the GUARDIANSHIELD buff. A sentry casts when all of these hold:
   - one of those units lost life or shields within `hit_window_s` (1.5): the army is being shot
     (protoss_combat.DamageWatch). `hit_reach` is wider than the shield: the army moves with
     the sentry, and stalkers ahead of it are shot first (protoss_shield, the first game: with
-    4.5 the shield came 4 s after the marines opened fire).
+    4.5 the shield came 4 s after the marines opened fire). Or, before the first hit, at least
+    `in_range` (3; 0: off) of them are within their own weapon range of those units, no
+    margin: they shoot next (Steven, 2026-11-26: "或者敌方远程部队进了射程").
 Of several sentries the one covering the most units casts first; another casts this step only
 if it is farther than `radius` from every one chosen (another fight).
 
@@ -65,6 +67,7 @@ class AutoShieldConfig(MacroBehaviorConfig):
     hit_window_s: float = Field(default=1.5, gt=0.0)
     pending_s: float = Field(default=1.0, ge=0.0)  # just cast, before the buff shows
     hit_reach: float = Field(default=6.5, gt=0.0)  # own army shot this close: the army is shot
+    in_range: int = Field(default=3, ge=0)  # this many in their own range: cast before a hit
 
 
 class AutoShield(MacroBase):
@@ -87,6 +90,17 @@ class AutoShield(MacroBase):
             if e.ground_range < self.shield.ranged_from:
                 continue
             reach = e.ground_range + self.shield.reach_margin + e.radius
+            if any(distance(e.position, c.position) <= reach + c.radius for c in covered):
+                count += 1
+        return count
+
+    def in_their_range(self, enemies: list[UnitView], covered: list[UnitView]) -> int:
+        """Ranged enemies with a covered unit inside their own weapon range (no margin)."""
+        count = 0
+        for e in enemies:
+            if e.ground_range < self.shield.ranged_from:
+                continue
+            reach = e.ground_range + e.radius
             if any(distance(e.position, c.position) <= reach + c.radius for c in covered):
                 count += 1
         return count
@@ -114,7 +128,9 @@ class AutoShield(MacroBase):
             around = near(army, u.position, s.hit_reach)
             if self.ranged_threat(enemies, around) < s.min_ranged:
                 continue
-            if not self.watch.any_hit((c.tag for c in around), since):
+            shot = self.watch.any_hit((c.tag for c in around), since)
+            coming = s.in_range > 0 and self.in_their_range(enemies, around) >= s.in_range
+            if not (shot or coming):
                 continue
             ranked.append((len(covered), u))
         ranked.sort(key=lambda pair: (-pair[0], pair[1].tag))

@@ -1043,3 +1043,44 @@ def test_no_repair_that_costs_gas_while_there_is_none() -> None:
     assert {u.tag for u in repair.damaged(broke)} == {301, 302}
     rich = snapshot([tank, hellion, mystery], vespene=50)
     assert {u.tag for u in repair.damaged(rich)} == {300, 301, 302}
+
+
+# ---------------------------------------------------------------- depot spots (2026-11-26)
+# v-t-1v1-on-s1: seven depots flush on a 2-cell grid walled an SCV in at (94, 32); it stood
+# idle 11 times and idle_worker sent it to mine 12 times.
+
+
+def test_depots_stand_in_rows_with_a_lane_between_them() -> None:
+    from copilot.macro.auto_supply import spaced_spots
+
+    near = (95.1, 31.0)
+    placed: list[tuple[float, float]] = []
+    for _ in range(12):
+        taken = [(x, y, 1.0) for x, y in placed]
+        spots = spaced_spots(near, 2, 12, taken)
+        assert spots
+        placed.append(spots[0])
+    for i, a in enumerate(placed):
+        assert a == (round(a[0]), round(a[1]))  # a 2x2 building's center is on whole cells
+        for b in placed[i + 1 :]:
+            gap = max(abs(a[0] - b[0]), abs(a[1] - b[1])) - 2.0
+            assert gap >= 1.0, (a, b)  # a lane: a unit always gets out
+
+
+def test_depot_spots_keep_off_structures_mining_paths_and_add_on_spots() -> None:
+    from copilot.macro.auto_supply import MINING_LANE, spaced_spots
+
+    hall, mineral = (30.0, 30.0), (23.0, 30.0)
+    barracks = (40.5, 30.5, 1.5)
+    addon = (43.0, 30.0, 1.0)  # its add-on spot, not built yet
+    taken = [(*hall, 2.5), barracks, addon]
+    spots = spaced_spots((33.0, 30.0), 2, 12, taken, [(hall, mineral)])
+    assert spots
+    for x, y in spots:
+        for cx, cy, h in taken:
+            assert max(abs(x - cx), abs(y - cy)) - 1.0 - h >= 1.0
+        if 23.0 <= x <= 30.0:  # beside the mining path: far enough from it
+            assert abs(y - 30.0) >= 1.0 + MINING_LANE
+    assert len(spaced_spots((33.0, 30.0), 2, 12, [])) <= 64
+    odd = spaced_spots((10.2, 10.7), 3, 6, [])
+    assert all(x % 1 == 0.5 and y % 1 == 0.5 for x, y in odd)  # 3x3: half cells

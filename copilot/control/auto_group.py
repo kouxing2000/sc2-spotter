@@ -24,11 +24,19 @@ The catch of step 3: the steal also takes group 1's units out of group 9, the sa
 and out of his other groups (0, 3-8). So the selection is given back exactly only when it holds
 none of group 1's units, or all of them, or the whole army:
   - nothing of the army selected (a building, a worker): Recall 9;
+  - as many units as group 1, of its leader's kind (he pressed 1, or a merge left it so), even
+    when group 1 is the whole army: Recall 9. Group 9 is empty after the steal and the Recall
+    leaves group 1 selected (measured in `scenario group`); the new units are not added;
   - the whole army selected (F2: every army unit there was at the last update, so the units
     that came since need not be): select_army again (it selects the new units too);
-  - as many units as group 1 (he pressed 1) or as group 2 (he pressed 2): Recall 9. If it was
-    group 1, group 9 is empty after the steal and the Recall leaves group 1 selected (measured
-    in `scenario group`);
+  - as many units as group 2 (he pressed 2): Recall 9;
+  - he appended his selection to group 1 (Shift+1: group 1 grew by exactly the selection's
+    size since the last update, and is more than it): the selection is in group 1 now, the
+    steal takes it out of group 9 too, so it cannot come back as it was. The update ends with
+    group 1 selected (`restore` "excluded": the group he just added to, which is what he
+    commands next; Steven, 2026-11-26: "如果我把 group 2 的兵合到 group 1 里面，能不能自动从
+    group 2 里面把所有在 group 1 里面的兵都去掉？"). Before, a part of group 2 merged waited
+    for him to select something else, and a whole one was taken for "he pressed 2";
   - anything else may mix units of group 1 with others, and would come back without the ones
     of group 1: not done, it waits until he selects something else (`skipped`).
 Each update's outcome is checked on the next step (`selection_kept`, `selection_changed`).
@@ -81,6 +89,8 @@ class AutoGroup:
         self.pending = False
         self._last = float("-inf")
         self._excluded: tuple[int, str] = (0, "")  # the excluded group's count and leader
+        self._count_at_update = 0  # the excluded group's count when the last update was sent
+        self.merges = 0  # updates after he appended to the excluded group (Shift+1)
         self.expect: Expect | None = None
         self.done = 0
         self.steals = 0
@@ -126,6 +136,8 @@ class AutoGroup:
         self._last = snap.time
         self.done += 1
         self.steals += plan.steal
+        self.merges += plan.restore == "excluded"
+        self._count_at_update = excluded[0]
         self.expect = Expect(snap.selected, plan.restore)
         self.grouped = army
         record: dict[str, object] = {
@@ -151,8 +163,9 @@ class AutoGroup:
             ]
         if plan.restore == "saved":
             out.append(GroupAction("recall", self.cfg.temp_group))
-        else:
+        elif plan.restore == "army":
             out.append(GroupAction("select_army"))
+        # "excluded": the steal's Recall left that group selected, and so it stays
         return out
 
     def plan(self, snap: Snapshot, army: set[int]) -> Plan | None:
@@ -162,9 +175,16 @@ class AutoGroup:
         if count == 0:
             return Plan(steal=False, restore="saved")
         selected = snap.selected
+        grown = count - self._count_at_update
+        if selected and grown == len(selected) and count > len(selected):
+            return Plan(steal=True, restore="excluded")  # Shift+1: the selection is in it now
         kinds = {snap.own[t].type_name for t in selected if t in snap.own}
         if not selected & army and leader not in kinds:
             return Plan(steal=True, restore="saved")  # nothing that can be in it
+        if len(selected) == count and leader in kinds:
+            # group 1 selected (he pressed 1, or a merge left it so), even when it is the whole
+            # army: it stays as it is, the new units go to group 2 only (Recall 9 leaves it)
+            return Plan(steal=True, restore="saved")
         old = self.grouped & army
         if army <= selected or (old and old <= selected):
             return Plan(steal=True, restore="army")
@@ -180,7 +200,8 @@ class AutoGroup:
             return None
         alive = {t for t in expect.selected if snap.alive(t)}
         lost = alive - snap.selected
-        added = set() if expect.restore == "army" else snap.selected - expect.selected
+        grows = expect.restore in ("army", "excluded")  # more may come in: F2, group 1
+        added = set() if grows else snap.selected - expect.selected
         if not lost and not added:
             self.selection_kept += 1
             return None

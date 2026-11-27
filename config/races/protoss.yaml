@@ -157,6 +157,52 @@ auto_shield:
   hit_window_s: 1.5          # one of those units was hit this recently
   pending_s: 1.0             # a sentry that just cast, before the buff shows
   hit_reach: 6.5             # own army shot this close to the sentry: the army is being shot
+  in_range: 3                # or this many ranged enemies have our units in their own range: cast before the first hit (0: off)
+
+# The first batch of casts (Steven, 2026-11-26: "交给会话做第一批吧"): copilot/races/protoss_feedback.py,
+# protoss_beam.py, protoss_shade.py. Ids checked in burnysc2 and data/stableid-98745.json; the
+# numbers marked unverified are the config's until a game says otherwise.
+auto_feedback:
+  mode: auto
+  priority: 47               # above auto_shield (45) and auto_join (40), below low_hp_retreat (50)
+  max_duration_s: 1.0        # the cast, then the templar's own order back
+  min_human_quiet_ms: 1000   # a templar you just ordered (maybe to Feedback) is left alone
+  restore: prior             # Feedback is a targeted order: the templar's own goes back after
+  color: [120, 200, 255]
+  label: AI-feedback
+  remind_cooldown_s: 10.0
+  energy: 50.0               # one Feedback (unverified)
+  cast_range: 10.0           # (unverified)
+  min_target_energy: 50.0    # the target has at least this: one spell or more
+  targets: [GHOST, GHOSTNOVA, RAVEN, MEDIVAC, BANSHEE, INFESTOR, INFESTORBURROWED, VIPER, HIGHTEMPLAR, SENTRY, ORACLE, MOTHERSHIP]
+  pending_s: 1.0             # a target just Feedbacked is not taken again this long
+auto_beam:
+  mode: auto
+  priority: 35
+  max_duration_s: 0.3
+  min_human_quiet_ms: 2000   # an oracle you just ordered (maybe the beam on) is left alone
+  restore: keep              # the toggle keeps the oracle's order
+  color: [200, 160, 255]
+  label: AI-beam
+  remind_cooldown_s: 15.0
+  reach: 9.0                 # an enemy on the ground this close: the beam is working (range 4, unverified, and some flying)
+  idle_s: 4.0                # nothing that close this long: the beam goes off
+auto_shade:
+  mode: auto
+  priority: 60               # above low_hp_retreat (50) and blink_back: one step
+  max_duration_s: 0.3
+  min_human_quiet_ms: 0      # your shade order is what it looks after
+  restore: keep              # the cancel keeps the adept's order
+  color: [255, 140, 200]
+  label: AI-shade
+  remind_cooldown_s: 5.0
+  shade_s: 7.0               # the shade's life (unverified: the scenario measures it)
+  pair_radius: 1.5           # a new shade this close to an adept is that adept's
+  danger_radius: 10.0        # auto_join's weigh_radius: what counts at the shade
+  cancel_ratio: 2.0          # theirs at least this many times ours there: clearly lost, cancel
+  min_enemy_value: 200.0     # ...and at least this much (minerals + gas, what is left of it)
+  last_s: 0.4                # less of the shade left than this: too late to cancel
+  min_away: 3.0              # the shade this far from its adept at least; and where the adept stands is not lost as well
 
 # Warp gate cooldown after a warp-in, seconds, by unit (LotV). The coach (warp gate idle) and
 # auto_chrono count warp-ins with them: the game does not show a warp gate's cooldown

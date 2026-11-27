@@ -216,6 +216,20 @@ class Copilot:
         # the coach's plan weighs the armies as auto_join weighs a fight (deviation 178)
         self.coach.strength = Strength.of_config(cfg.behaviors.auto_join)
         self.coach.strength.value_of = lambda name: self.coach.facts.values.get(name)
+        # a race's caster that ranks by value or weighs a fight as auto_join does (Protoss
+        # auto_feedback, auto_shade; 2026-11-26). Not auto_join itself: its `join` is its config
+        for other in self.behaviors.values():
+            if other is join:
+                continue
+            if hasattr(other, "value_of"):
+                other.value_of = lambda name: self.coach.facts.values.get(name)  # type: ignore[attr-defined]
+            if hasattr(other, "join") and isinstance(join, AutoJoin):
+                other.join = join  # type: ignore[attr-defined]
+        # march leaves auto_deploy's units to it (deploy beats march, 2026-11-26; auto_deploy
+        # is the Terran session's: wired once it is here)
+        march, deploy = self.behaviors.get("march"), self.behaviors.get("auto_deploy")
+        if hasattr(march, "deploy_holds") and hasattr(deploy, "holding"):
+            march.deploy_holds = deploy.holding  # type: ignore[union-attr]
         # auto_supply looks ahead at what the production buildings take (deviation 169)
         supply = self.behaviors.get("auto_supply")
         if isinstance(supply, AutoSupply):

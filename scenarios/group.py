@@ -19,8 +19,21 @@ of its selection (the selected tags, raw `is_selected`):
                                                      -> the copilot waits: group 2 still 7,
                                                         the same 10 selected
   after    the SCV again                             -> group 2 = 8, the SCV
+  merge    it selects group 2 (8) and appends it to group 1 (2, then Shift+1); 1 marine (G)
+                                                     -> group 2 = 1 (G), group 1 = 12, group 1
+                                                        selected, without G, though group 1 is
+                                                        now the whole army (Steven 2026-11-26)
+  refill   the SCV; 3 marines (H)                    -> group 2 = 4, the SCV
+  partial  it selects group 2 (4), Shift-clicks 2 out (one a step), appends the other 2 to
+           group 1
+                                                     -> group 2 = 2, group 1 = 14, group 1
+                                                        selected
 
-Group 1 must hold A (4) from `group1` on: the copilot never changes it. Group 3 is measured, not
+Group 1 must hold what the human put in it: A (4) from `group1` on, and what it appends
+(merge, partial); the copilot never changes it. After a merge the selection is group 1: the
+units he appended are in it, and the steal takes them out of group 9 too, so the copilot
+leaves the group he just added to selected (copilot/control/auto_group.py, `restore`
+"excluded"). Group 3 is measured, not
 judged: the steal takes group 1's units out of every other group, so it is expected to empty.
 """
 
@@ -65,6 +78,7 @@ class Stage:
     want_group: int
     want_selected: str
     act: str  # what the human does first
+    more: tuple[str, ...] = ()  # and then, each once the last one's selection shows
 
 
 STAGES = [
@@ -76,6 +90,9 @@ STAGES = [
     Stage("f2", [(UnitTypeId.MARINE, 1)], 7, "army", "select_army"),
     Stage("mixed", [(UnitTypeId.MARINE, 1)], 7, "same", "mixed"),
     Stage("after", [], 8, "scv", "select_scv"),
+    Stage("merge", [(UnitTypeId.MARINE, 1)], 1, "group1", "recall2", ("append1",)),
+    Stage("refill", [(UnitTypeId.MARINE, 3)], 4, "scv", "select_scv"),
+    Stage("partial", [], 2, "group1", "recall2", ("deselect", "deselect", "append1")),
 ]
 
 
@@ -114,6 +131,7 @@ class GroupScenario:
         self.scv: int | None = None
         self.group1: frozenset[int] = frozenset()
         self.before: frozenset[int] = frozenset()  # the selection when the stage acted
+        self.more = 0  # the stage's follow-up acts done
         self.known: set[int] = set()
         self.stats: dict[str, Any] = {}  # the copilot's auto_group counters at the end
 
@@ -148,6 +166,7 @@ class GroupScenario:
                 "skipped": dict(g.skipped),
                 "selection_kept": g.selection_kept,
                 "selection_changed": g.selection_changed,
+                "merges": g.merges,
             }
             self.finished = True
             await bot.client.leave()
@@ -156,7 +175,11 @@ class GroupScenario:
         if self.phase == "act" and t - self.since >= 0.5:
             await self._act(bot, stage.act)
             self.phase, self.since = "spawn", t
-        elif self.phase == "spawn" and t - self.since >= SPAWN_AFTER_S:
+        elif self.phase == "spawn" and self.more < len(stage.more):
+            if t - self.since >= SPAWN_AFTER_S * (self.more + 1):
+                await self._act(bot, stage.more[self.more])  # one at a time: the panel
+                self.more += 1
+        elif self.phase == "spawn" and t - self.since >= SPAWN_AFTER_S * (len(stage.more) + 1):
             self.before = selected_tags(bot)  # what the act selected (seen a step later)
             if stage.spawn:
                 spot = bot.start_location.towards(bot.game_info.map_center, 10)
@@ -166,7 +189,7 @@ class GroupScenario:
         elif self.phase == "wait" and t - self.since >= STAGE_S:
             self._check(bot, stage)
             self.index += 1
-            self.phase, self.since = "act", t
+            self.phase, self.since, self.more = "act", t, 0
 
     async def _act(self, bot: CopilotBot, act: str) -> None:
         human = self.human
@@ -186,6 +209,11 @@ class GroupScenario:
         elif act == "mixed":
             await human.select_army()
             await human.deselect(0)
+        elif act == "deselect":  # Shift-click one out (two in one step: only one goes)
+            await human.deselect(0)
+        elif act == "append1":  # Shift+1: what it selected (seen now) joins group 1
+            await human.append_group(self.exclude)
+            self.group1 = self.group1 | selected_tags(bot)
         elif act in steps:
             await steps[act]()
 
@@ -199,7 +227,9 @@ class GroupScenario:
         check.selected = len(now)
         alive = {t for t in self.before if t in {u.tag for u in bot.all_own_units}}
         wants: dict[str, set[int]] = {
-            "scv": {self.scv} if self.scv is not None else set(),
+            # the idle workers it selected (select_idle_worker All): the SCV, and any other
+            # idle one (the one that built a depot stays idle: idle_worker is off)
+            "scv": alive if self.scv in alive else {self.scv} if self.scv is not None else set(),
             "group1": set(self.group1),
             "before": alive,
             "same": alive,
@@ -245,7 +275,7 @@ def run(cfg: Config, **_: object) -> int:
     exclude = cfg.auto_group.exclude_group
     scenario = GroupScenario(cfg.auto_group.group, 1 if exclude is None else exclude)
     outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-group", scenario=scenario, game_time_limit=60
+        cfg, realtime=False, run_prefix="scenario-group", scenario=scenario, game_time_limit=75
     )
     results = scenario.results()
     results["game_error"] = outcome.error
