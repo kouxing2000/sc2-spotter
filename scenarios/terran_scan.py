@@ -315,7 +315,7 @@ class ScanSpec(TerranSpec):
     async def finish(self, rig: TrialRig, bot: CopilotBot) -> None:
         r = self.r
         behavior = bot.copilot.behaviors[SKILL]
-        r.why = dict(getattr(behavior, "why", {}))
+        r.why = dict(getattr(behavior, "found", {}))  # auto_scan's scans asked for, by why
         r.refusals = refusals(bot, SKILL)
         on, off = self.trials(rig, True), self.trials(rig, False)
         hit = [x for x in on if x.first_hit_s is not None]

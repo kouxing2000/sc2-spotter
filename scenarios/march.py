@@ -1,6 +1,8 @@
 """march: an attack-move across the map, the fast and the support units kept with the core
-(Steven, 2026-11-26; copilot/micro/behaviors/march.py). The rig: scenarios/protoss_casts.py,
-played as Terran.
+(Steven, 2026-11-26; copilot/micro/behaviors/march.py). The rig: scenarios/trials.py (refactor
+batch 2, 2026-11-27; it was protoss_casts' CastRig, its loop kept: gap_style "next", the order
+in the run's first step), played as Terran in the arena (`--race`: another race, the same
+units), the copilot's micro only.
 
 Each trial: THORS thors (the slow core), HELLIONS hellions and MEDIVACS medivacs stand WEST of
 the map center; ENEMY enemy stalkers (they beat hellions alone and shoot medivacs) hold position
@@ -11,20 +13,22 @@ medivacs), the enemy killed, the medivacs' damage, and the seconds a hellion or 
 more than AHEAD in front of the thors' front (the march's own lead is 3). (Marines first: the
 hellions beat the enemy marines alone, and a medivac is barely faster than a marine.)
 --compare: march on and off alternating; support_safety is off for the game (one behavior
-measured). Checks: with it
-on, the fast and support units spend clearly less time ahead, and we lose no more.
+measured), and the micro behaviors that would move the units (common.OTHER_MICRO); auto_group
+stays as configured, as on the old rig. Checks: with it on, the fast and support units spend
+clearly less time ahead, and we lose no more. value_rows: the time ahead, the hellions lost
+and the medivacs' damage (lower), the rows scenarios/value.py read from `compare` before.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
-from scenarios.common import find_pathable, spawn
-from scenarios.protoss_casts import CastRig, Trial, alternating, life, offset, run_spec
+from scenarios.common import OTHER_MICRO, find_pathable, life, offset, spawn
+from scenarios.trials import Plan, Spec, Trial, TrialRig, alternating, run_trials
 
 if TYPE_CHECKING:
     from sc2.position import Point2
@@ -46,27 +50,30 @@ FOE = UnitTypeId.STALKER
 KINDS = (CORE, UnitTypeId.HELLION, UnitTypeId.MEDIVAC)
 
 
-class MarchSpec:
+class MarchSpec(Spec):
     name = "march"
     behavior = "march"
     race = "terran"
-    micro_only = True  # the arena: the copilot runs only its micro (scenarios/protoss_casts.py)
-    also_off = ("support_safety",)
+    micro_only = True  # the arena: the copilot runs only its micro
+    micro_off = (*OTHER_MICRO, "support_safety")
+    group_off = False  # auto_group as configured (the old rig left it)
+    gap_style = "next"  # the old rig's loop
     duration_s = DURATION_S
 
-    def __init__(self, plan: list[tuple[bool, str]]) -> None:
+    def __init__(self, plan: Plan, race: str = "terran") -> None:
         self.plan = plan
+        self.race = race  # the race played; the same units (a shared micro behavior)
         self.ordered: set[int] = set()
         self.ahead: dict[int, float] = {}  # trial -> seconds a fast or support unit led
         self.last_t: dict[int, float] = {}
         self.held_at = -10.0
         self.med_life: dict[int, float] = {}
 
-    def spot(self, bot: CopilotBot, rig: CastRig, dx: float) -> Point2:
+    def spot(self, bot: CopilotBot, rig: TrialRig, dx: float) -> Point2:
         assert rig.center is not None
         return find_pathable(bot, offset(rig.center, dx))
 
-    async def setup(self, rig: CastRig, bot: CopilotBot, trial: Trial) -> None:
+    async def setup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         west = self.spot(bot, rig, WEST)
         await spawn(bot, CORE, west, THORS)
         await spawn(bot, UnitTypeId.HELLION, west, HELLIONS)
@@ -79,7 +86,10 @@ class MarchSpec:
     def mine(self, bot: CopilotBot, trial: Trial, kind: UnitTypeId) -> list:  # type: ignore[type-arg]
         return [u for u in bot.units(kind) if u.tag in set(trial.own)]
 
-    async def act(self, rig: CastRig, bot: CopilotBot, trial: Trial, t: float) -> None:
+    async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
+        await self.act(rig, bot, trial, 0.0)  # the order in the run's first step (the old rig's)
+
+    async def act(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> None:
         assert rig.human is not None
         if not trial.own:
             ours = [u for kind in KINDS for u in rig.own_new(bot, kind)]
@@ -111,7 +121,7 @@ class MarchSpec:
             if any(u.position.x - front > AHEAD for u in quick):
                 self.ahead[trial.index] = self.ahead.get(trial.index, 0.0) + dt
 
-    def measure(self, rig: CastRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
+    def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
         alive = {kind: len(self.mine(bot, trial, kind)) for kind in KINDS}
         enemies = [u for u in bot.enemy_units(FOE) if u.tag in set(trial.enemies)]
         start = self.med_life.get(trial.index, 0.0)
@@ -124,7 +134,7 @@ class MarchSpec:
             "ahead_s": round(self.ahead.get(trial.index, 0.0), 1),
         }
 
-    def verdict(self, rig: CastRig) -> list[str]:
+    def verdict(self, rig: TrialRig) -> list[str]:
         problems = []
         on, off = rig.side("ahead_s", True), rig.side("ahead_s", False)
         if off is not None and (on is None or on >= off * 0.7):
@@ -138,6 +148,20 @@ class MarchSpec:
             problems.append("march never held a unit")
         return problems
 
+    def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
+        return [
+            rig.row("s fast/support units ahead", "ahead_s", "lower"),
+            rig.row(f"hellions lost (of {HELLIONS})", "hellions_lost", "lower"),
+            rig.row("medivac damage", "medivac_damage", "lower"),
+        ]
 
-def run(cfg: Config, *, trials: int = 1, compare: bool = False, **_: object) -> int:
-    return run_spec(cfg, MarchSpec(alternating(trials, compare)), 2.0)
+
+def run(
+    cfg: Config,
+    *,
+    trials: int = 1,
+    compare: bool = False,
+    race: str | None = None,
+    **_: object,
+) -> int:
+    return run_trials(cfg, MarchSpec(alternating(trials, compare), race or "terran"))

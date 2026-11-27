@@ -202,7 +202,7 @@ def test_scan_on_a_cloaked_enemy_hitting_us() -> None:
     dt = unit(800, "DARKTEMPLAR", pos=(52.0, 60.0), cloaked=True, ground_range=0.1)
     scv = unit(1, "SCV", pos=(52.0, 59.0), health_max=45.0)
     assert scans_at(scan, *scan_pair(scv, life_after=0.6, enemies=(dt,))) == [(52.0, 60.0)]
-    assert scan.why["cloaked"] == 1 and scan.scans == 1
+    assert scan.found["cloaked"] == 1 and scan.scans == 1
 
 
 def test_scan_on_unseen_fire_but_not_on_fire_we_can_see() -> None:
@@ -489,3 +489,78 @@ def test_a_burrowed_enemy_counts_as_hidden() -> None:
     roach = unit(801, "ROACHBURROWED", pos=(90.0, 90.0), is_burrowed=True)
     keeps = AutoMule(SETTINGS.auto_mule, TERRAN)
     assert keeps.find_triggers(mule_snap(orbital(energy=50.0), enemies=(roach,))) == []
+
+
+# ---------------------------------------------------------------- on the shared cast base
+
+
+def test_the_skills_are_instant_casts_with_the_lease_flags_they_had() -> None:
+    """Refactor batch 2 (2026-11-27): the three are CastBehaviors (copilot/micro/cast.py,
+    InstantCast) with the lease flags they had as MacroBase behaviors, each done the step after
+    its command."""
+    from copilot.macro.base import MacroBase
+    from copilot.micro.cast import CastBehavior
+
+    built = Game().copilot.behaviors
+    flags = {}
+    for skill in SKILLS:
+        b = built[skill]
+        assert isinstance(b, CastBehavior) and not isinstance(b, MacroBase)
+        flags[skill] = (b.macro, b.structures, b.cast_lease, b.in_army_share)
+    assert flags == {
+        "auto_mule": (True, True, False, True),
+        "auto_scan": (True, True, False, True),
+        "auto_stim": (True, False, True, True),
+    }
+    stim = AutoStim(SETTINGS.auto_stim, TERRAN)
+    s = stim_snap(*bio(3))
+    assert not stim.done(s.own[1], done_lease("auto_stim", 1, step=10), s)  # sent this step
+    assert stim.done(s.own[1], done_lease("auto_stim", 1, step=9), s)
+
+
+def test_auto_scan_counts_no_hidden_enemy_as_a_seen_shooter() -> None:
+    """auto_scan's FireExplainer (SeenOnly) keeps what its own copy did before the move: an enemy
+    we see but cannot hit without detection explains no hit. unseen_fire's counts it."""
+    from copilot.micro.fire import FireExplainer
+    from copilot.races.terran_scan import SeenOnly
+
+    c = SETTINGS.auto_scan
+    knobs = (c.memory_s, c.explain_extra, c.explain_gone_radius, c.effect_radius)
+    hurt = marine(1, (70.0, 70.0), hp=0.4)
+    # a burrowed lurker in its range (9), beyond cloak_reach (7): not "cloaked", and unexplained
+    lurker = unit(800, "LURKERMPBURROWED", pos=(79.0, 70.0), is_burrowed=True, ground_range=9.0)
+    s = snapshot([hurt], [lurker], loop=202)
+    shared, own = FireExplainer(*knobs), SeenOnly(*knobs)
+    shared.remember(s)
+    own.remember(s)
+    assert shared.explained(hurt, s) and not own.explained(hurt, s)
+    pair = scan_pair(marine(1, (70.0, 70.0)), life_after=0.4, enemies=(lurker,))
+    assert scans_at(AutoScan(c, TERRAN), *pair) == [(70.0, 70.0)]
+    # seen before it was hidden (a dark templar detected, then not): remembered as it was then,
+    # for memory_s
+    dt = unit(801, "DARKTEMPLAR", pos=(70.5, 70.0), ground_range=0.1)
+    own = SeenOnly(*knobs)
+    own.remember(snapshot([hurt], [dt], loop=200))
+    cloaked = replace(dt, cloaked=True)
+    s = snapshot([hurt], [cloaked], loop=202)
+    own.remember(s)
+    assert own.seen[801][4] == 200 and own.explained(hurt, s)
+    own.remember(snapshot([hurt], [cloaked], loop=203 + seconds_to_loops(c.memory_s)))
+    assert 801 not in own.seen
+
+
+def test_a_stim_of_ours_is_not_a_hit_for_auto_stim() -> None:
+    """Refactor batch 2 (2026-11-27): auto_stim's DamageWatch skips a unit's own stim
+    (skip_self, deviation 184). One marine of three stimmed (by you), no enemy near: before, its
+    10 life read as a hit and the other two stimmed."""
+    group = bio(3)
+    stim = AutoStim(SETTINGS.auto_stim, TERRAN)
+    assert stim.find_triggers(stim_snap(*group, loop=100)) == []
+    stimmed = replace(group[0], health_percentage=35 / 45, buffs=frozenset({"STIMPACK"}))
+    assert stim.find_triggers(stim_snap(stimmed, *group[1:], loop=102)) == []
+    # a hit with no stim still engages the group
+    hit = replace(group[0], health_percentage=35 / 45)
+    other = AutoStim(SETTINGS.auto_stim, TERRAN)
+    other.find_triggers(stim_snap(*group, loop=100))
+    asks = other.find_triggers(stim_snap(hit, *group[1:], loop=102))
+    assert sorted(a.tag for a in asks) == [1, 2, 3]

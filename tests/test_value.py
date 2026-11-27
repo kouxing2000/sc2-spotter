@@ -233,8 +233,14 @@ def terran(name: str) -> dict[str, Any]:
 def shared(name: str) -> dict[str, Any]:
     """The shared micro scenarios (specs of scenarios/trials.py since the code audit's second
     batch) and what each measures."""
-    from scenarios import kite, lowhp, storm
+    from scenarios import kite, lowhp, march, storm, support_safety
 
+    if name == "march":
+        spec = march.MarchSpec(march.alternating(1, True))
+        return trials_run(spec, ("ahead_s", "hellions_lost", "medivac_damage"))
+    if name == "support_safety":
+        spec = support_safety.SafetySpec(support_safety.alternating(1, True))
+        return trials_run(spec, ("medivac_damage", "in_reach_s", "from_marines"))
     if name == "kite_amove":  # cliff (unseen_fire on) against cliff_off
         from scenarios.kite_amove import KiteAmoveSpec, KiteAmoveTrial, amove_plan
         from scenarios.trials import TrialRig
@@ -278,9 +284,13 @@ PRODUCERS: dict[str, Any] = {
     "banelings": banelings,
     **{
         name: (lambda name=name: shared(name))
-        for name in ("kite", "storm", "lowhp", "blink", "kite_amove")
+        for name in ("kite", "storm", "lowhp", "blink", "kite_amove", "march", "support_safety")
     },
-    **{name: (lambda name=name: casts(name)) for name in value.CASTS},
+    **{
+        name: (lambda name=name: casts(name))
+        for name in value.CASTS
+        if name not in ("march", "support_safety")
+    },
     **{
         name: (lambda name=name: terran(name))
         for name in ("terran_mule", "terran_scan", "terran_stim", "terran_siege", "terran_deploy")
@@ -324,6 +334,8 @@ OLD_RUNS: dict[str, Any] = {
         }
         for name in ("lowhp", "blink")
     },
+    # march and support_safety: the Protoss casts' shape (value.CASTS), until refactor batch 2
+    **{name: casts(name) for name in ("march", "support_safety")},
 }
 
 

@@ -4,7 +4,8 @@ docs/code-audit.md, the first batch, 2026-11-26: Steven, "做一次源代码的 
 race had its own loop and its own wrapper (protoss_casts' CastRig and run_spec, zerg_fight's
 FightScenario and run_fight, the Terran rig's plan and run_scenario, and the loops of storm,
 lowhp, kite, banelings and join). The Terran scenarios ran on it first (batch 1); the shared
-micro scenarios storm, lowhp, blink, kite and join moved in batch 2.
+micro scenarios storm, lowhp, blink, kite, join and kite_amove moved in batch 2, then march and
+support_safety (the last on CastRig, which went with them).
 
 It is CastRig's shape: a spec says what a trial does (setup, act, measure, verdict) and the plan
 (`alternating`: on, off, on, off...); the rig runs the trials one after another at the same spot,
@@ -68,7 +69,9 @@ from scenarios.suite import EXIT_NOT_JUDGED
 from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
+    from sc2.ids.unit_typeid import UnitTypeId
     from sc2.position import Point2
+    from sc2.unit import Unit
 
     from copilot.bot import CopilotBot, ScenarioHooks
     from copilot.runner import GameOutcome
@@ -362,6 +365,14 @@ class TrialRig:
             bot.copilot.switches.set_mode(behavior, "auto" if on else "off")
         else:
             bot.copilot.queue_switch(behavior, on)
+
+    def own_new(self, bot: CopilotBot, kind: UnitTypeId) -> list[Unit]:
+        """Our units of a type made since the trial's setup."""
+        return [u for u in bot.units(kind) if u.tag not in self.known]
+
+    def enemy_new(self, bot: CopilotBot, kind: UnitTypeId) -> list[Unit]:
+        """The enemy's units of a type made since the trial's setup."""
+        return [u for u in bot.enemy_units(kind) if u.tag not in self.enemy_known]
 
     async def kill_new(self, bot: CopilotBot) -> None:
         """Every unit made since the trial's setup, ours and theirs, dies (buildings stay)."""
