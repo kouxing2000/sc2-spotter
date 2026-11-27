@@ -46,8 +46,8 @@ from pydantic import BaseModel, Field
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.models import LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
+from copilot.micro.damage import enemy_army, near
 from copilot.races.base import RaceProfile
-from copilot.races.protoss_combat import enemy_army, near
 from copilot.races.protoss_placement import (
     Cell,
     PylonPlacementConfig,

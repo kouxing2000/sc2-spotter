@@ -25,6 +25,8 @@ six pylons 6 apart (572 cells); the rest step the spacing down (tier "closer"). 
   no_error, ledger_refused_0
 --compare adds a second game with `pylon_placement.enabled: false` (the shared placement: each
 pylon next to the last) for the before/after numbers; its checks are reported, not required.
+Each game is scenarios/trials.run_scenario's (refactor batch 2, 2026-11-27): seed 1,
+scenario.json's fixed fields, the exit code of the first game's verdict.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.config import Config, with_overrides
+from copilot.config import LOOPS_PER_SECOND, Config, with_overrides
 from copilot.races.protoss_placement import (
     MINING_REACH,
     SLOT_MARGIN,
@@ -45,10 +47,10 @@ from copilot.races.protoss_placement import (
     segment_distance,
 )
 from copilot.races.protoss_supply import ProtossSupply
-from copilot.runner import run_copilot_game, write_json
 from copilot.telemetry.refusals import unexpected
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -244,7 +246,7 @@ class ProtossPylonsScenario:
             times = [float(i["ms"]) for i in s.spots if "ms" in i]
             r.spot_ms_max = max(times) if times else None
         stats = bot.copilot.stats
-        r.supply_blocked_s = round(stats.supply_blocked_loops / 22.4, 1)
+        r.supply_blocked_s = round(stats.supply_blocked_loops / LOOPS_PER_SECOND, 1)
         r.ledger = bot.copilot.ledger.stats.as_dict()
         eps = 1e-6
         r.checks = {
@@ -297,7 +299,9 @@ def _ramp_way(
     return (bottom.x, bottom.y), end
 
 
-def _game(cfg: Config, spread: bool) -> dict[str, Any]:
+def _game(cfg: Config, spread: bool) -> int:
+    """One game with the spread placement or the shared one: trials.run_scenario (seed 1,
+    scenario.json with the fixed fields, the report printed, the exit code)."""
     played = with_overrides(
         cfg,
         {
@@ -308,49 +312,12 @@ def _game(cfg: Config, spread: bool) -> dict[str, Any]:
     settings = played.races.get("protoss")
     placement = settings.pylon_placement  # type: ignore[union-attr]
     scenario = ProtossPylonsScenario(placement, spread)
-    outcome = run_copilot_game(
-        played,
-        realtime=False,
-        run_prefix=f"scenario-protoss_pylons-{'spread' if spread else 'shared'}",
-        scenario=scenario,
-        game_time_limit=GAME_LIMIT_S,
-    )
-    results = scenario.report(outcome.error)
-    results["details"] = str(outcome.run_dir / "scenario.json")
-    write_json(outcome.run_dir / "scenario.json", results)
-    return results
+    prefix = f"scenario-protoss_pylons-{'spread' if spread else 'shared'}"
+    return run_scenario(played, "protoss_pylons", scenario, GAME_LIMIT_S, run_prefix=prefix)
 
 
 def run(cfg: Config, *, compare: bool = False, **_: object) -> int:
-    games = [_game(cfg, spread=True)]
+    code = _game(cfg, spread=True)
     if compare:
-        games.append(_game(cfg, spread=False))
-    for results in games:
-        print(f"\n[protoss_pylons] {results['placement']} placement")
-        for key in (
-            "verdict",
-            "copilot_pylons",
-            "human_pylon",
-            "min_gap",
-            "min_gap_copilot",
-            "min_gap_full",
-            "full_spacing",
-            "gateway_spots",
-            "no_gateway",
-            "mining_min",
-            "ramp_min",
-            "tiers",
-            "spot_ms_max",
-            "power_radius",
-            "supply_blocked_s",
-            "zealots_spawned",
-            "end_time",
-            "checks",
-            "ledger",
-            "notes",
-            "game_error",
-            "details",
-        ):
-            print(f"  {key}: {results.get(key)}")
-    print(flush=True)
-    return 0 if games[0]["verdict"] == "PASS" else 1
+        _game(cfg, spread=False)  # its checks are reported, not required
+    return code

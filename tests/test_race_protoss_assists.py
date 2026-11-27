@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from pathlib import Path
 from typing import Any
 
 import fakes
@@ -14,11 +15,13 @@ from fakes_bot import FakePlacementBot
 
 from copilot.coach.messages import load_messages
 from copilot.lease.models import Command, Lease
+from copilot.macro.base import MacroBase
+from copilot.micro.cast import CastBehavior
+from copilot.micro.damage import DamageWatch
 from copilot.races import get_race
 from copilot.races.protoss import ProtossConfig
 from copilot.races.protoss_beam import BEAM_OFF, AutoBeam
 from copilot.races.protoss_coach import ProtossCoach
-from copilot.races.protoss_combat import DamageWatch
 from copilot.races.protoss_feedback import FEEDBACK, AutoFeedback
 from copilot.races.protoss_placement import repower_spot
 from copilot.races.protoss_shade import CANCEL_SHIFT, AutoShade
@@ -311,14 +314,14 @@ def test_a_stalker_shot_ahead_of_the_sentry_counts() -> None:
 
 def test_the_casts_go_into_the_summary() -> None:
     s = shield()
-    assert s.report() == {"casts": 0, "line": "guardian shield: 0 cast"}
+    assert s.report() == {"line": "auto_shield: 0 casts; 0 remind lines", "cast": 0, "lines": 0}
     first, now = shot(
         [sentry(10, (50.0, 50.0))], [marine(500, (55.0, 51.0)), marine(501, (55.5, 50.0))]
     )
     s.find_triggers(first)
     s.find_triggers(now)
     s.step(now.own[10], lease(10, s.id), now)
-    assert s.report()["line"] == "guardian shield: 1 cast"
+    assert s.report()["line"] == "auto_shield: 1 casts; 0 remind lines"
 
 
 def test_the_spot_reads_dark_buildings_from_the_bot_itself() -> None:
@@ -377,11 +380,11 @@ def test_feedback_the_caster_with_the_most_energy_one_templar_each() -> None:
     requests = f.find_triggers(snap)
     assert sorted(r.tag for r in requests) == [10, 11]
     # the same energy: the raven (worth more) first, to the nearest templar; one each
-    assert f._planned == {10: 500, 11: 501}
+    assert {t: c.target_tag for t, c in f._commands.items()} == {10: 500, 11: 501}
     assert f.step(snap.own[10], lease(10, f.id), snap) == Command(FEEDBACK, target_tag=500)
     # the raven was just sent at: another templar takes the medivac, not the raven again
     again = snapshot([templar(11, (50.0, 52.0))], enemies, loop=104)
-    assert {t: e.tag for t, e in f.choose(again).items()} == {11: 501}
+    assert {t: c.target_tag for t, c in f.choose(again).items()} == {11: 501}
 
 
 def test_no_feedback_without_energy_or_a_caster() -> None:
@@ -515,3 +518,43 @@ def test_no_cancel_while_the_shade_is_at_its_adept_or_both_spots_are_lost() -> N
     assert s.find_triggers(start) == []
     both = snapshot(at(adepts, [(38.0, 30.0)]), roaches, loop=120)  # lost here as well
     assert s.find_triggers(both) == []
+
+
+# ---------------------------------------------------------------- the shared cast base
+# Refactor batch 2 (2026-11-27): the four casts on copilot/micro/cast.py's CastBehavior.
+
+
+def test_the_four_casts_are_cast_behaviors_with_macro_leases() -> None:
+    casts = [
+        AutoShield(SETTINGS.auto_shield, PROTOSS),
+        AutoFeedback(SETTINGS.auto_feedback, PROTOSS),
+        AutoBeam(SETTINGS.auto_beam, PROTOSS),
+        AutoShade(SETTINGS.auto_shade, PROTOSS),
+    ]
+    for c in casts:
+        request = c.request(1)
+        assert isinstance(c, CastBehavior) and not isinstance(c, MacroBase), c.id
+        assert request.macro and request.share and not request.cast, c.id  # as before
+
+
+def test_the_shade_report_has_the_shared_line_and_the_shades_seen() -> None:
+    s = shades()
+    adepts = [adept(10, (30.0, 30.0)), adept(11, (30.5, 30.0))]
+    s.find_triggers(snapshot(at(adepts, [(30.0, 30.0), (30.5, 30.0)]), loop=100))
+    roaches = [unit(500 + i, "ROACH", (50.0 + i * 0.5, 30.0)) for i in range(6)]
+    there = snapshot(at(adepts, [(48.0, 30.0), (48.5, 30.0)]), roaches, loop=120)
+    s.find_triggers(there)
+    s.step(there.own[10], lease(10, s.id), there)
+    line = "auto_shade: 1 casts; 0 remind lines; 2 shades"
+    assert s.report() == {"line": line, "cast": 1, "lines": 0, "shades": 2}
+
+
+def test_the_protoss_files_take_the_damage_watch_from_the_shared_module() -> None:
+    """copilot/micro/damage.py, not protoss_combat.py's pass-on (left for terran_stim.py)."""
+    races = Path(__file__).resolve().parents[1] / "copilot" / "races"
+    users = [
+        p.name
+        for p in sorted(races.glob("protoss_*.py"))
+        if p.name != "protoss_combat.py" and "protoss_combat" in p.read_text(encoding="utf-8")
+    ]
+    assert users == []

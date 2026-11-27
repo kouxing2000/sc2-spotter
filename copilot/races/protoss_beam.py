@@ -10,11 +10,13 @@ unverified) plus room for the oracle to fly at a target the player is going for 
 A beam that was just turned on gets `idle_s` too (you may be flying it in).
 The lease is one step, restore keep: the toggle keeps the oracle's order. priority 35.
 remind: "先知光束可以关了". !beam (or !oracle) off|remind|auto.
+
+On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
+says who casts what, and the base sends each cast once, counts it and gives the summary its
+line. A macro lease as before (`macro`, a class attribute).
 """
 
 from __future__ import annotations
-
-from typing import Any
 
 from pydantic import Field
 from sc2.ids.ability_id import AbilityId
@@ -22,8 +24,8 @@ from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import MacroBehaviorConfig, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command
+from copilot.micro.cast import CastBehavior
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
 
@@ -45,8 +47,10 @@ class AutoBeamConfig(MacroBehaviorConfig):
     idle_s: float = Field(default=4.0, ge=0.0)  # nothing in reach this long: off
 
 
-class AutoBeam(MacroBase):
+class AutoBeam(CastBehavior):
     id = "auto_beam"
+    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    cast_id = BEAM_OFF
 
     def __init__(self, cfg: AutoBeamConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)
@@ -54,9 +58,8 @@ class AutoBeam(MacroBase):
         self.unit_types = frozenset({ORACLE})
         self.idle_loops = seconds_to_loops(cfg.idle_s)
         self._quiet_since: dict[int, int] = {}  # oracle with the beam on -> loop nothing near
-        self.offs = 0  # beams turned off this game (the summary's report)
 
-    def choose(self, snap: Snapshot) -> list[UnitView]:
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
         """The oracles to turn the beam off now."""
         ground = [e.position for e in snap.enemies if not e.is_flying]
         on = [
@@ -73,28 +76,17 @@ class AutoBeam(MacroBase):
             if snap.loop - since[u.tag] >= self.idle_loops:
                 out.append(u)
         self._quiet_since = since
-        return out
+        return {u.tag: Command(BEAM_OFF) for u in out}
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        return [
-            self.request(u.tag, reason=f"beam on, nothing within {self.beam.reach:.0f}")
-            for u in self.choose(snap)
-        ]
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        return f"beam on, nothing within {self.beam.reach:.0f}"
 
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None:
-            return None
+    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
         self._quiet_since.pop(unit.tag, None)
-        self.offs += 1
-        return Command(BEAM_OFF)
 
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        issued = lease.last_issued
-        return issued is not None and snap.step > issued.step
-
-    def report(self) -> dict[str, Any]:
-        """The summary's line (Copilot.reports)."""
-        return {"offs": self.offs, "line": f"pulsar beam: {self.offs} turned off"}
+    def landed(self, unit: UnitView, snap: Snapshot) -> bool:
+        """A toggle that keeps the oracle's order: done the step after."""
+        return True
 
     def remind(self, snap: Snapshot) -> str | None:
         if not self.choose(snap):

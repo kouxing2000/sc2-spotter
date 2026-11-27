@@ -18,6 +18,11 @@ it replaces the templar's own, so the lease restores it ("prior") once the cast 
 templar's orders or its energy dropped (at most max_duration_s).
 priority 47: above auto_shield (45) and auto_join (40), below low_hp_retreat (50).
 remind: "可以反馈". !feedback off|remind|auto. Snapshot: enemy energy is read (copilot/snapshot.py).
+
+On the shared CastBehavior (copilot/micro/cast.py; refactor batch 2, 2026-11-27): `choose`
+says who casts what, and the base sends each cast once, counts it and gives the summary its
+line. A macro lease as before (`macro`, a class attribute).
+`landed` is the old end: the energy dropped, the order is gone or the time is up.
 """  # noqa: RUF002 (his words, with their full-width punctuation)
 
 from __future__ import annotations
@@ -29,11 +34,12 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import MacroBehaviorConfig, RestoreMode, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.lease.models import Command
 from copilot.micro.base import Services
+from copilot.micro.cast import CastBehavior
+from copilot.micro.damage import enemy_army, own_army
+from copilot.micro.geometry import edge
 from copilot.races.base import RaceProfile
-from copilot.races.protoss_combat import enemy_army, own_army
 from copilot.snapshot import Snapshot, UnitView, distance
 
 FEEDBACK = AbilityId.FEEDBACK_FEEDBACK.value
@@ -71,8 +77,10 @@ class AutoFeedbackConfig(MacroBehaviorConfig):
     pending_s: float = Field(default=1.0, ge=0.0)  # just cast, before the energy shows gone
 
 
-class AutoFeedback(MacroBase):
+class AutoFeedback(CastBehavior):
     id = "auto_feedback"
+    macro = True  # a macro lease, as before (copilot/micro/cast.py)
+    cast_id = FEEDBACK
 
     def __init__(self, cfg: AutoFeedbackConfig, race: RaceProfile) -> None:
         super().__init__(cfg, race)
@@ -82,25 +90,22 @@ class AutoFeedback(MacroBase):
         self.pending_loops = seconds_to_loops(cfg.pending_s)
         self.cast_loops = seconds_to_loops(cfg.max_duration_s)
         self.value_of: Any = None  # name -> minerals + gas (wire(): the game data's)
-        self._planned: dict[int, int] = {}  # templar -> its target (this step's choice)
+        self._chosen: dict[int, UnitView] = {}  # templar -> its target (the last choose)
         self._sent: dict[int, int] = {}  # target -> loop a templar was sent at it
-        self._cast_from: dict[int, float] = {}  # templar -> its energy when sent
-        self.casts = 0  # Feedbacks sent this game (the summary's report)
 
     def wire(self, services: Services) -> None:
         """Targets ranked by the game data's unit values (2026-11-26)."""
         self.value_of = services.value_of
 
     def in_range(self, templar: UnitView, enemy: UnitView) -> bool:
-        reach = self.feedback.cast_range + templar.radius + enemy.radius
-        return distance(templar.position, enemy.position) <= reach
+        return edge(templar, enemy) <= self.feedback.cast_range
 
     def worth(self, enemy: UnitView) -> float:
         value = self.value_of(enemy.type_name) if self.value_of is not None else None
         return float(value or 0.0)
 
-    def choose(self, snap: Snapshot) -> dict[int, UnitView]:
-        """Templar tag -> the enemy it Feedbacks now (the module docstring)."""
+    def choose(self, snap: Snapshot) -> dict[int, Command]:
+        """Templar tag -> its Feedback now (the module docstring)."""
         c = self.feedback
         self._sent = {t: at for t, at in self._sent.items() if snap.loop - at < self.pending_loops}
         enemies = [
@@ -112,6 +117,7 @@ class AutoFeedback(MacroBase):
             and e.tag not in snap.enemy_unseen
         ]
         if not enemies:
+            self._chosen = {}
             return {}
         templars = [u for u in own_army(snap) if u.type_name == TEMPLAR and u.energy >= c.energy]
         enemies.sort(key=lambda e: (-e.energy, -self.worth(e), e.tag))
@@ -121,45 +127,25 @@ class AutoFeedback(MacroBase):
             if free:
                 best = min(free, key=lambda t: (distance(t.position, e.position), t.tag))
                 chosen[best.tag] = e
-        return chosen
+        self._chosen = chosen
+        return {t: Command(FEEDBACK, target_tag=e.tag) for t, e in chosen.items()}
 
-    def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
-        chosen = self.choose(snap)
-        self._planned = {t: e.tag for t, e in chosen.items()}
-        return [
-            self.request(t, reason=f"feedback {e.type_name} {e.tag} ({e.energy:.0f} energy)")
-            for t, e in chosen.items()
-        ]
+    def why(self, tag: int, command: Command, snap: Snapshot) -> str:
+        e = self._chosen[tag]
+        return f"feedback {e.type_name} {e.tag} ({e.energy:.0f} energy)"
 
-    def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        if lease.last_issued is not None:
-            return None
-        target = self._planned.get(unit.tag)
-        if target is None:
-            return None
-        self._sent[target] = snap.loop
-        self._cast_from[unit.tag] = unit.energy
-        self.casts += 1
-        return Command(FEEDBACK, target_tag=target)
+    def sent(self, unit: UnitView, command: Command, snap: Snapshot) -> None:
+        if command.target_tag is not None:  # no other templar at it within pending_s
+            self._sent[command.target_tag] = snap.loop
 
-    def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        """Cast: the order is gone from the templar or its energy dropped (then "prior" puts
-        its own order back); or never sent."""
-        issued = lease.last_issued
-        if issued is None:
-            return unit.tag not in self._planned
-        if snap.step <= issued.step:
-            return False
+    def landed(self, unit: UnitView, snap: Snapshot) -> bool:
+        """Cast, from the step after the command: the order is gone from the templar, its
+        energy dropped or max_duration_s is up (then "prior" puts its own order back)."""
+        sent = self.waiting.get(unit.tag)
         casting = any(o.ability_id == FEEDBACK for o in unit.orders)
-        spent = unit.energy < self._cast_from.get(unit.tag, unit.energy) - 1.0
-        if spent or not casting or snap.loop - issued.loop >= self.cast_loops:
-            self._cast_from.pop(unit.tag, None)
+        if sent is None or not casting:
             return True
-        return False
-
-    def report(self) -> dict[str, Any]:
-        """The summary's line (Copilot.reports)."""
-        return {"casts": self.casts, "line": f"feedback: {self.casts} cast"}
+        return unit.energy < sent.energy - 1.0 or snap.loop - sent.loop >= self.cast_loops
 
     def remind(self, snap: Snapshot) -> str | None:
         if not self.choose(snap):

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fakes import Game, config, snapshot, unit
 
-from copilot.lease.models import IssuedCommand, Lease, OrderSnapshot
+from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
 from copilot.races import get_race
 from copilot.races.protoss import ProtossConfig
 from copilot.races.protoss_shield import GUARDIAN, AutoShield
@@ -55,6 +55,7 @@ def test_auto_shield_is_done_the_step_after_its_cast() -> None:
     sentry = unit(10, "SENTRY", energy=75.0)
     lease = Lease(10, shield.id, 45, 100, 7, OrderSnapshot(None), "keep")
     now = snapshot([sentry], loop=100, step=10)
+    shield._commands = {10: Command(GUARDIAN)}  # find_triggers chose it this step
     assert not shield.done(sentry, lease, now)  # nothing cast yet
     command = shield.step(sentry, lease, now)
     assert command is not None and command.ability_id == GUARDIAN
