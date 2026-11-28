@@ -9395,6 +9395,20 @@ Steven："验证过一次就够了"，"不需要有单元测试去保证它们�
 **没做的**
 - Z39 本身还是只看当前一步：当前一步是副驾的女王时，工蜂不会提前给后面的三矿留钱。现在女王很快造出来（存钱），三矿接着成为当前一步，留矿的 20 秒从那时开始算，所以够用。要让工蜂越过副驾的步看后面一步，得改共用的 `copilot/pipeline.py`（`_build_step` 只给当前一步），没动。
 - 没有用别的 seed 或别的地图重跑。
+
+**合并检查：lean 的 `zerg_build` 挂在 `drones`（`drone_late_s` 超过 5.0）。原因和改了什么**（主会话转来；主会话的数字：933fb39 时 0.8，合起来 5.7 和 9.3，只有这个分支 8.8，只有人族分支 4.8）
+- 原来 933fb39 能过，是因为三矿被放弃了：模拟玩家 3:45 放弃了三矿（`runs/scenario-zerg_build-20261127-211641`，notes 里写着 “step 9 HATCHERY skipped: not possible in time”，和 hgp 那局是同一个毛病），一局只有两个孵化场，女王目标 4。
+- 现在三矿开了（人族分支的模拟玩家改动和 Z45 都会让它开），女王目标变成 5，新孵化场的女王先存钱：注卵女王先存钱（Z3、Z31），钱不够时还有“先告诉你”（Z22，钱到了以后留 5 秒给玩家），这两段 auto_queens 在 Budget 里扣着 175，工蜂只能等。合起来那局（9.3，`sc2_merge6/runs/scenario-zerg_build-20261127-221101`）的 4:35–4:42（+6.0s）、5:30–5:34（+3.8s）就是这个；只有人族分支那局（4.8）4:30–4:35.7 也是，hold 5.09 秒，正好是 `tell_first_s`。Z45 自己加的只有 3:07、3:28 两处（存钱造 build 的第三、第四个女王），超出 slack 的部分一共约 0.3 秒。
+- 检查错在哪：`could_drone` 只扣领主的 100 和 Z39 留的钱，没扣 auto_queens 在 Budget 里扣着的钱，可 auto_worker 只用 Budget 剩下的钱，所以那几秒算“晚了”不对。主会话同意按这个改（"可以，按 (a) 做"），副驾的行为、Z22、`DRONE_LATE_OK_S` 都没动。
+- 改了：`scenarios/zerg_build.py` 的 `drone_state` 把工蜂分成三种：能造（照旧算进 `drone_late_s`）、只差 auto_queens 扣着的钱（另记 `drone_queen_wait_s`，只报告、不算过不过，和 `overlord_no_money_s` 一样打在结果里）、造不了。女王扣的钱读 Budget 上一步结束时的 `last`（和 `step_hold` 读上一步的快照一样）。单测 `tests/test_zerg_build.py` 的 `test_a_drone_waiting_for_the_queens_hold_is_not_late`：女王扣钱的那段不算晚，并记进 `drone_queen_wait_s`；没扣钱时照旧算，超出 slack 的部分照旧记成 gap。
+- 合进来了人族分支 06f8488 和神族分支 8ea49d3（两个一次合并没成，分开合，没有冲突）。
+
+**合起来以后的结果**
+- `copilot scenario zerg_build` 连跑两遍都 PASS：`drone_late_s` 0.0、0.0，`drone_queen_wait_s` 9.6、7.7，`drones_not_over` 都过（`runs/scenario-zerg_build-20261127-222458`、`-222624`，墙钟 75、76 秒，没有放弃的步）。
+- 主会话那次的 `drones_not_over` False 不是同一件事：4:58.6 auto_worker 按“差 1 只到 51”变了一只工蜂，同一步里 auto_gas 因为气多（442）把一个气矿的计划从 3 降到 2（“gas … plenty: 3/2”）。auto_worker 先跑，用的是旧计划；检查下一步读到的目标是 50，于是多了 1 只。这是共用的 auto_worker 和 auto_gas 同一步的先后，没改，回报主会话。
+- zvpmacro 用默认设置再打一局（打神族 Easy Macro，Simple128，seed 1）：做了 20 / 放弃 0，教练 26/26，三矿 3:25，副驾造了 6 个女王、其中 5 个是 build 的，为 build 的这一步等了 5.0 秒，0 个 mark，游戏 0 次拒绝（`runs/simtest-zerg-20261127-222753`，墙钟 143 秒）。合进人族分支以后每一步都晚了一点（分矿 0:59，之前 0:47），模拟玩家现在等建筑出现才算这一步做完。
+- lean 里虫族的另外五项（banelings-zerg、join-zerg、gas_plan-zerg、zerg_deploy、banelings-workers）5/5 PASS（`runs/suite-lean-20261127-221812`）。
+- ruff 通过；mypy 225 个文件没有问题；pytest 2309 个全过，50 秒。
 ## 跟踪把没造的步骤算成做完、模拟玩家的建造被拒不重试（2026-11-27，人族会话；偏差 196）
 
 主会话交代（引用 Steven）：开局"验证过一次就够了"，"把顺序能跑一遍就够了"，电脑"调得相对弱一点"。改的是 `copilot/coach/build_tracker.py`（三族共用）和模拟玩家的共用部分（`scenarios/sim_races.py`、`scenarios/simtest.py`）；没改 `builds/`、`config/suites.yaml`、`copilot/races/zerg_queens.py`。

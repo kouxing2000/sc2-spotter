@@ -67,3 +67,27 @@ def test_short_of_energy_or_at_the_very_end_is_not_judged() -> None:
     s.watch_injects(zb.GAME_S - zb.INJECT_LAST_S + 0.1, [third], [Fake(12, (57.0, 0.0), 50.0)])
     assert s._with_queen == set() and s._queen_near == {2}
     assert s._queens == {11, 12}
+
+
+def test_a_drone_waiting_for_the_queens_hold_is_not_late() -> None:
+    """2026-11-27: with the third hatchery built (the human used to give it up), auto_queens
+    saved 175 for its inject queen and the drones waited (Z3, Z22's turn); auto_worker only
+    spends what the Budget leaves, so those seconds are drone_queen_wait_s, not late."""
+    money = zb.ZergBuildScenario.drone_money
+    assert money(200, None, 0) == "could"
+    assert money(200, None, 175) == "queens"  # 25 left
+    assert money(400, None, 175) == "could"  # 225 left: a drone and an overlord
+    assert money(140, None, 175) == "no"  # short anyway
+    assert money(200, (0, 100), 175) == "no"  # the build's step keeps it (Z39) first
+    s = scenario()
+    for t in (1.0, 2.0, 3.0):  # 3 s the queens hold it: not late
+        s.count_drones("queens", 1.0, t)
+    s.count_drones("no", 1.0, 4.0)
+    assert s.results.drone_late_s == 0.0 and s.results.drone_queen_wait_s == 3.0
+    for t in (5.0, 6.0, 7.0):  # 3 s it could: late beyond LATE_SLACK_S, as before
+        s.count_drones("could", 1.0, t)
+    s.count_drones("queens", 1.0, 8.0)  # the queens' hold ends that stretch
+    assert s.results.drone_late_s == 3.0 - zb.LATE_SLACK_S
+    assert s.results.drone_late_gaps == ["0:08 +3.0s"]
+    r = report(s)
+    assert r["drone_queen_wait_s"] == 4.0 and r["checks"]["drones"]

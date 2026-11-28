@@ -33,7 +33,11 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
             after your morph): beyond LATE_SLACK_S of each such stretch, in all <=
             DRONE_LATE_OK_S. Drones counted with the ones inside an extractor (SC2's worker
             supply: they are not in the observation; Z28). Until 2026-11-25 SC2's ideal and the
-            drones seen (protoss_build's probes check had the same two faults, ec2ffe8)
+            drones seen (protoss_build's probes check had the same two faults, ec2ffe8). Not
+            while auto_queens holds the money in the Budget (auto_worker only spends what is
+            left: Z3's inject queen, Z22's turn, Z45's build queen): those seconds are
+            `drone_queen_wait_s`, reported. Until 2026-11-27 they counted as late; the game
+            had no third hatchery until then (the human gave it up), so the queens hardly held
   drones_not_over  no drone egg started while the drones (inside extractors too) plus the
             eggs already met that target (<= OVER_TARGET_OK; Z28: the copilot counted only the
             drones seen and morphed one more for each drone inside an extractor)
@@ -124,6 +128,8 @@ class Results:
     drone_short_s: float = 0.0  # below the target while auto_worker could act, all of it
     drone_late_s: float = 0.0  # beyond LATE_SLACK_S of each stretch
     drone_late_gaps: list[str] = field(default_factory=list)  # "m:ss +s"
+    # a drone it could morph but for the minerals auto_queens holds in the Budget (reported)
+    drone_queen_wait_s: float = 0.0
     # drones started while the drones (inside extractors too) plus eggs met the target (Z28)
     drones_over_target: int = 0
     drones_over_at: list[str] = field(default_factory=list)  # "m:ss total/target"
@@ -198,30 +204,49 @@ class ZergBuildScenario:
     # ------------------------------------------------------------ measuring
 
     def could_drone(self, bot: CopilotBot) -> bool:
-        """auto_worker's own rule would morph a drone now: short of the target, a drone's
-        cost, supply, a free larva, within its share, not paused after the human's morph."""
+        return self.drone_state(bot) == "could"
+
+    def drone_state(self, bot: CopilotBot) -> str:
+        """auto_worker's own rule would morph a drone now ("could"): short of the target, a
+        drone's cost, supply, a free larva, within its share, not paused after the human's
+        morph; "queens": all that but for the minerals auto_queens holds; else "no"."""
         target = self.drone_target(bot)
         eggs = list(bot.units(UnitTypeId.EGG))
         drone_eggs = sum(order_ids(e).count(MORPH_DRONE) for e in eggs)
-        if self.drones_there(bot) + drone_eggs >= target:
-            return False
-        # a drone plus an overlord: auto_supply may be saving its 100 first (Z3; run 1 counted
-        # the 13 overlord's wait as late drones)
-        if bot.minerals < 150 or bot.supply_left < 1:
-            return False
+        if self.drones_there(bot) + drone_eggs >= target or bot.supply_left < 1:
+            return "no"
         larva = list(bot.larva)
         free = [u for u in larva if not u._proto.orders]
         if not free or drone_eggs + 1 > self.share * (len(larva) + len(eggs)):
-            return False
+            return "no"
+        if bot.state.game_loop < getattr(
+            bot.copilot.behaviors.get("auto_worker"), "paused_until", -1
+        ):
+            return "no"
         worker = bot.copilot.behaviors.get("auto_worker")
         # Z39: the build's due step keeps its minerals (the behavior's own rule, last snapshot)
         hold = getattr(worker, "step_hold", None)
         snap = bot.copilot.last_snapshot
         held = hold(snap) if callable(hold) and snap is not None else None
-        if held is not None and held[0] <= 0 and bot.minerals - held[1] < 150:
-            return False
-        paused_until = getattr(worker, "paused_until", -1)
-        return bool(bot.state.game_loop >= paused_until)
+        return self.drone_money(bot.minerals, held, self.queens_hold(bot))
+
+    @staticmethod
+    def drone_money(minerals: int, step: tuple[int, int] | None, queens: int) -> str:
+        """The money part of drone_state: a drone plus an overlord (auto_supply may be saving
+        its 100 first: Z3; run 1 counted the 13 overlord's wait as late drones), after what
+        the build's due step keeps (Z39), then after what auto_queens holds ("queens")."""
+        if minerals < 150:
+            return "no"
+        if step is not None and step[0] <= 0 and minerals - step[1] < 150:
+            return "no"
+        return "queens" if queens > 0 and minerals - queens < 150 else "could"
+
+    @staticmethod
+    def queens_hold(bot: CopilotBot) -> int:
+        """The minerals auto_queens held in the Budget when the pipeline's last step ended."""
+        budget = getattr(bot.copilot.behaviors.get("auto_queens"), "budget", None)
+        last = getattr(budget, "last", None)
+        return int(last.get("auto_queens", 0)) if isinstance(last, dict) else 0
 
     @staticmethod
     def drone_target(bot: CopilotBot) -> int:
@@ -280,11 +305,7 @@ class ZergBuildScenario:
             self._close_overlord_run()
         r.worker_idle_s += dt * sum(1 for w in bot.workers if not w._proto.orders)
         self._drones_over(bot)
-        if self.could_drone(bot):
-            r.drone_short_s += dt
-            self._late_run += dt
-        else:
-            self._close_run(t)
+        self.count_drones(self.drone_state(bot), dt, t)
         halls = bot.structures.filter(lambda s: s.type_id in HATCHERIES and s.is_ready)
         self.watch_injects(t, list(halls), list(bot.units(UnitTypeId.QUEEN)))
         for minute in (2, 3, 4, 5, 6):
@@ -307,6 +328,17 @@ class ZergBuildScenario:
                 self._queen_near.add(h.tag)
             if judged and any(not q._proto.orders and q.energy >= self.energy for q in near):
                 self._with_queen.add(h.tag)
+
+    def count_drones(self, state: str, dt: float, t: float) -> None:
+        """One step of the drones check (drone_state's answer for `dt` seconds up to `t`)."""
+        r = self.results
+        if state == "could":
+            r.drone_short_s += dt
+            self._late_run += dt
+            return
+        if state == "queens":
+            r.drone_queen_wait_s += dt
+        self._close_run(t)
 
     def _close_overlord_run(self) -> None:
         run, self._overlord_run = self._overlord_run, 0.0
@@ -632,6 +664,7 @@ class ZergBuildScenario:
         r.overlord_no_larva_s = round(r.overlord_no_larva_s, 1)
         r.drone_short_s = round(r.drone_short_s, 1)
         r.drone_late_s = round(r.drone_late_s, 1)
+        r.drone_queen_wait_s = round(r.drone_queen_wait_s, 1)
         r.worker_idle_s = round(r.worker_idle_s, 1)
         verdict = "PASS" if all(r.checks.values()) else "FAIL"
         return {"scenario": "zerg_build", "verdict": verdict, **asdict(r)}
