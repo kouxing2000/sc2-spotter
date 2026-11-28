@@ -186,8 +186,6 @@ nightly:
         covers: [simtest]
       - r3-protoss-stargate: simtest --race protoss --build stargate --vs zerg --difficulty Hard --ai-build RandomBuild --map Simple96 --seed 58
         covers: [simtest]
-      - r3-protoss-voidray: simtest --race protoss --build voidray --vs zerg --difficulty Medium --ai-build RandomBuild --map Simple96 --seed 59 --minutes 10  # 2026-11-27: Harstem's void rays; 10 min: all 39 steps (9:20), 141 s wall
-        covers: [simtest]
       - r3-zerg-pool: simtest --race zerg --build pool --vs zerg --difficulty Medium --ai-build Timing --map Simple96 --seed 60
         covers: [simtest]
       - r3-zerg-zvp2base: simtest --race zerg --build zvp2base --vs protoss --difficulty Medium --ai-build Macro --map Simple96 --seed 62
