@@ -37,6 +37,7 @@ from sc2.ids.ability_id import AbilityId
 from sc2.position import Point2
 
 from copilot.config import seconds_to_loops
+from copilot.macro.base import NextStep
 from copilot.races.zerg_creep import (
     BURROWED,
     TUMOR_BY_QUEEN,
@@ -1020,3 +1021,103 @@ def test_a_spot_the_game_refused_is_not_chosen_again() -> None:
             break
     [(_, other)] = again
     assert distance(other, spot) >= 1.5
+
+
+# ------------------------------------------------------------ the build (Z45)
+
+HATCH = NextStep("HATCHERY", None, 1.0, 300, 0, 0.0)  # "the third at 0:01", due now
+
+
+def follow(game: Game, step: NextStep | None) -> Game:
+    """The build's current step, as the pipeline gives auto_worker and auto_queens."""
+    behavior(game, "auto_worker").build_step = lambda: step
+    behavior(game, "auto_queens").build_step = lambda: step
+    return game
+
+
+def covered(minerals: int, step: NextStep | None, changes: dict[str, Any] | None = None) -> Game:
+    """Two hatcheries, each with its inject queen: the two creep queens are missing."""
+    game = zerg(changes)
+    game.add(hatchery(1), hatchery(5, NATURAL), pool(), queen(30), queen(31, (72.0, 50.0)))
+    game.minerals = minerals
+    return follow(game, step)
+
+
+def test_queens_leave_the_builds_step_its_minerals() -> None:
+    """hgp, zvtbane 2026-11-27: the third hatchery due, auto_queens trained the build's later
+    queens with its 300. While the step keeps its minerals from the drones (Z39), a queen only
+    from the minerals above them; no "补女王" for it (the money is the build's)."""
+    assert trained(covered(400, None).tick()[1]) == [1, 5]  # no build: as before
+    game = covered(400, HATCH)
+    for _ in range(5):
+        assert trained(game.tick()[1]) == []  # 400 - 300 < 175
+    queens = behavior(game, "auto_queens")
+    assert not queens.tell.open and queens.tell.told == 0
+    assert queens.yielded_s > 0.0 and queens.report()["yielded_s"] == round(queens.yielded_s, 1)
+    assert len(trained(covered(500, HATCH).tick()[1])) == 1  # 500 - 300: one
+    off = covered(400, HATCH, {"races": {"zerg": {"auto_queens": {"follow_build": False}}}})
+    assert trained(off.tick()[1]) == [1, 5]
+
+
+def test_queens_wait_for_the_step_as_the_drones_do() -> None:
+    """The same rule as Z39's: not once the step is due build_yield_s (you are not following
+    the build), not for a step waiting for its gas, not before its time; a step by supply once
+    a queen would take the supply past it."""
+    late = replace(HATCH, due_for_s=21.0)
+    assert trained(covered(400, late).tick()[1]) == [1, 5]
+    lair = NextStep("LAIR", None, 1.0, 150, 100, 0.0)  # no gas: you cannot start it
+    assert trained(covered(400, lair).tick()[1]) == [1, 5]
+    later = replace(HATCH, time_s=60.0)
+    assert trained(covered(400, later).tick()[1]) == [1, 5]
+    by_supply = NextStep("HATCHERY", 25, None, 300, 0, 0.0)  # 20 used: room for a queen
+    assert trained(covered(400, by_supply).tick()[1]) == [1, 5]
+    game = covered(400, replace(by_supply, supply=21))  # a queen takes it past 21
+    assert trained(game.tick()[1]) == []
+
+
+def test_queens_go_on_once_you_had_build_react_s_with_the_money() -> None:
+    """Z39's build_react_s (6 s): the money is there and you did not start the step."""
+    game = covered(400, HATCH)
+    assert trained(game.tick()[1]) == []  # 400 there, the step's: 6 s from now
+    for _ in range(ticks_for(game, 6.5)):
+        if trained(game.tick()[1]):
+            break
+    else:
+        raise AssertionError("no queen after build_react_s")
+
+
+def test_the_builds_queen_is_saved_for() -> None:
+    """zvpmacro 2026-11-27: the build's third queen (a creep queen) waited 32 s for 175
+    minerals the drones kept taking, and the third hatchery behind it was late. The build's
+    queen step is the copilot's (Z39 leaves it to auto_queens): saved for, the drones wait."""
+    larva = [unit(t, "LARVA", (50.0 + 0.1 * i, 48.0)) for i, t in enumerate((10, 11, 12))]
+    mining = (order(GATHER, target=MINERAL),)
+    drones = [unit(100 + i, "DRONE", (46.0, 50.0), orders=mining) for i in range(12)]
+    step = NextStep("QUEEN", 20, None, 175, 0, 0.0)  # 20 used: due
+    game = covered(100, step)
+    game.add(*larva, *drones)
+    _, sent = game.tick()
+    assert sent_with(sent, DRONE) == [] and trained(sent) == []
+    game = covered(100, replace(step, supply=26))  # not due yet: the drones go first
+    game.add(*larva, *drones)
+    assert sent_with(game.tick()[1], DRONE)
+
+
+def test_the_builds_queen_is_made_with_the_target_met() -> None:
+    """The build asks for a queen beyond the target (2 + 2 here): one, and not a second while
+    it trains (the step the copilot sees is a step old)."""
+    game = covered(1000, NextStep("QUEEN", 20, None, 175, 0, 0.0))
+    game.add(queen(32, (53.0, 51.0)), queen(33, (53.0, 52.0)))
+    _, sent = game.tick()
+    assert len(trained(sent)) == 1
+    queens = behavior(game, "auto_queens")
+    assert queens.for_build == 1 and queens.report()["for_build"] == 1
+    for _ in range(5):
+        assert trained(game.tick()[1]) == []
+
+
+def test_the_pipeline_wires_auto_queens_to_the_build() -> None:
+    game = zerg()
+    queens = behavior(game, "auto_queens")
+    assert queens.build_step is not None and queens.drones is behavior(game, "auto_worker")
+    assert queens.next_step() is None  # no build in the tests' config

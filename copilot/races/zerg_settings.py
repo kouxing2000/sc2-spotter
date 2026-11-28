@@ -102,6 +102,9 @@ class AutoQueensConfig(MacroBehaviorConfig):
     # a missing inject queen is saved for, as an overlord is (Z3): drones wait for its minerals;
     # a creep queen only comes from minerals nobody else holds this step
     save_for_inject: bool = True
+    # the build (Z45): while its current step keeps its minerals from the drones (Z39), a queen
+    # only from the minerals above them; a queen that is the build's step is saved for
+    follow_build: bool = True
     # a hatchery you gave a command (cancel, rally, a lair) trains no queen for this long
     human_hold_s: float = Field(default=20.0, ge=0.0)
 

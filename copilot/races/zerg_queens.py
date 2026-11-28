@@ -19,6 +19,17 @@ from minerals nobody else holds this step. The screen shows the hold ("Save N: Q
 a queen's 2, claimed for the step (zerg_macro.Larva), so auto_worker's drones only count the
 supply left after it.
 
+The build (`follow_build`, Z45; the hgp, zvpmacro and zvtbane games of 2026-11-27 gave up
+their third hatchery: queens the build lists after it took its 300):
+  yield   while the build's current step keeps its minerals from the drones (auto_worker's
+          `step_hold`, Z39: from its time, or its supply, for build_yield_s; its gas there;
+          build_react_s once its money is there), a queen only from the minerals above them,
+          the inject queen's saving too; a step by supply from the supply a queen would take
+          it past. No tell-first then: the money is the build's, not short
+  queen   the build's current step is a queen and its supply or time has come: the copilot
+          makes it (Z39 leaves it to auto_queens), so it is saved for as an inject queen is,
+          and wanted even with the target met (none in training: the step is a step old)
+
 Tell you first (Steven, 2026-11-24; copilot/coach/tell.py's TellFirst, Z22): when it wants a
 queen and cannot pay, or the game refused its order for money, the coach says "补女王"
 (reminders.queens_short) once, at most every remind_cooldown_s. Your turn then lasts until
@@ -31,7 +42,8 @@ You: a hatchery you commanded (a cancel, a rally, a lair) trains no queen for `h
 remind mode: "补女王" (reminders.queens_short) when below the target, a hatchery is idle and a
 queen is affordable, at most every remind_cooldown_s (30 s).
 Summary (`report`): queens at the end by role, the most at once, the target, how many the
-copilot trained and the game refused, the cost and where it came from, the tell-first turns.
+copilot trained and the game refused, the cost and where it came from, the tell-first turns,
+the seconds a queen it could pay for waited for the build's step, the build's queens it made.
 
 Names (rule 3, burnysc2 7.3.0): TRAINQUEEN_QUEEN (HATCHERY, LAIR and HIVE in TRAIN_INFO), QUEEN,
 QUEENBURROWED, SPAWNINGPOOL; ActionResult NotEnoughMinerals, NotEnoughVespene.
@@ -39,15 +51,18 @@ QUEENBURROWED, SPAWNINGPOOL; ActionResult NotEnoughMinerals, NotEnoughVespene.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.coach.tell import TellFirst
-from copilot.config import seconds_to_loops
+from copilot.config import LOOPS_PER_SECOND, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase
+from copilot.macro.auto_worker import AutoWorker
+from copilot.macro.base import MacroBase, NextStep
+from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import (
     ORDER_SETTLE_S,
@@ -97,6 +112,51 @@ class AutoQueens(MacroBase):
         self.sent = 0  # queen orders the copilot sent (the summary)
         self.refused: dict[str, int] = {}  # of them the game refused, by its reason
         self.last_target = 0
+        # wire(): the build's current step; auto_worker, whose Z39 says what it keeps
+        self.build_step: Callable[[], NextStep | None] | None = None
+        self.drones: AutoWorker | None = None
+        self.yielded_s = 0.0  # a queen it could pay for waited for the build's step (summary)
+        self._yield_at: int | None = None
+        self.for_build = 0  # queens it ordered while the build's step was a queen (summary)
+
+    def wire(self, services: Services) -> None:
+        """follow_build (Z45): the build's current step, and auto_worker's rule for how long
+        it keeps its minerals (Z39)."""
+        self.build_step = services.build_step
+        drones = services.behavior("auto_worker")
+        self.drones = drones if isinstance(drones, AutoWorker) else None
+
+    # ------------------------------------------------------------ the build (Z45)
+
+    def next_step(self) -> NextStep | None:
+        return self.build_step() if self.build_step is not None else None
+
+    def build_queen(self, snap: Snapshot) -> bool:
+        """The build's current step is a queen and its supply or time has come (follow_build):
+        the copilot's to make."""
+        step = self.next_step() if self.queens_cfg.follow_build else None
+        if step is None or step.item not in QUEENS:
+            return False
+        if step.supply is not None:
+            return snap.supply_used >= step.supply
+        return snap.time >= (step.time_s or 0.0)
+
+    def step_keeps(self, snap: Snapshot) -> int:
+        """The minerals the build's current step keeps from the queens (follow_build): those
+        auto_worker keeps from the drones (Z39), for a step by supply once a queen would take
+        the supply past it (the drones before it are the build's); 0: none."""
+        if not self.queens_cfg.follow_build or self.drones is None:
+            return 0
+        held = self.drones.step_hold(snap)
+        if held is None:
+            return 0
+        before, keep = held
+        return keep if before < max(1.0, self.supply_cost) else 0
+
+    def _note_yield(self, snap: Snapshot, waited: bool) -> None:
+        if waited and self._yield_at is not None:
+            self.yielded_s += (snap.loop - self._yield_at) / LOOPS_PER_SECOND
+        self._yield_at = snap.loop if waited else None
 
     # ------------------------------------------------------------ counts
 
@@ -186,19 +246,30 @@ class AutoQueens(MacroBase):
         if target <= 0:
             uncovered = 0  # no spawning pool yet (or max_queens 0): no queen at all
         missing = max(target - count, min(uncovered, c.max_queens - count))
+        # the build's step is a queen (Z45): wanted beyond the target, unless one is on the
+        # way (the step is a step old: the one just ordered is not counted in it yet)
+        build_queen = target > 0 and self.build_queen(snap)
+        if build_queen and self.training(snap) == 0:
+            missing = max(missing, min(1, c.max_queens - count))
         supply = self.larva.supply_left(snap)
         # an occasion lasts while one is missing, through a moment with no hatchery or supply
         self.tell.update(snap, count, missing > 0)
         trainers = self.trainers(snap) if missing > 0 and supply >= self.supply_cost else []
         if not trainers:
+            self._note_yield(snap, False)
             return []
-        have = self.budget.left(snap, self.id)[0]
+        # the build's current step keeps its minerals (Z45, as from the drones: Z39)
+        free = self.budget.left(snap, self.id)[0]
+        keep = 0 if build_queen else self.step_keeps(snap)
+        have = max(0, free - keep)
+        self._note_yield(snap, keep > 0 and have < cost <= free)
         halls = len(finished(snap, self.race.townhalls))
-        # a missing inject queen is saved for (Z3), what there is of its cost
+        # a missing inject queen is saved for (Z3), and the build's queen (Z45), what there
+        # is of its cost
         short = count < c.per_hatchery * halls or uncovered > 0
-        hold = min(cost, have) if c.save_for_inject and short else 0
-        if refused or have < cost:
-            self.tell.short(snap, count)  # tell you first (Z22)
+        hold = min(cost, have) if (c.save_for_inject and short) or build_queen else 0
+        if keep == 0 and (refused or have < cost):
+            self.tell.short(snap, count)  # tell you first (Z22); not the build's money (Z45)
         if self.tell.turn(snap, have >= cost):
             # your turn: the money it covers is yours to train it with, not the drones'
             self.budget.take(snap, self.id, max(0, min(cost, have) if have >= cost else hold))
@@ -210,7 +281,13 @@ class AutoQueens(MacroBase):
             return []
         self.budget.take(snap, self.id, n * cost)
         self.larva.claim_supply(snap, n * self.supply_cost)  # drones get what is left (Larva)
+        if build_queen:
+            self.for_build += 1
         reason = f"{count} queens of {target}; {have} of {snap.minerals} minerals free"
+        if keep:
+            reason += f", {keep} kept for the build's step"
+        elif build_queen:
+            reason += "; the build's step"
         return [self.request(h.tag, reason=reason) for h in trainers[:n]]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
@@ -227,8 +304,8 @@ class AutoQueens(MacroBase):
 
     def remind(self, snap: Snapshot) -> str | None:
         target = self.last_target = self.target(snap)
-        if self.count(snap) >= target or snap.minerals < self.cost:
-            return None
+        if self.count(snap) >= target or snap.minerals - self.step_keeps(snap) < self.cost:
+            return None  # the build's step keeps its money from the line too (Z45)
         if not self.trainers(snap):
             return None
         return self.reminder("queens_short", snap)
@@ -263,7 +340,8 @@ class AutoQueens(MacroBase):
                 f"refused by the game; cost {self.cost} ({self.cost_from}); told you first "
                 f"{t.told} times: you made it {t.player}, the copilot after your turn {t.copilot}"
                 f"; {r.fetched} fetched to a base without one, {len(r.uncovered)} bases without"
-                " one at the end"
+                f" one at the end; waited {self.yielded_s:.1f} s for the build's step, made"
+                f" {self.for_build} of its queens"
             ),
             "queens": r.total,
             "inject_queens": inject,
@@ -277,4 +355,6 @@ class AutoQueens(MacroBase):
             "cost": self.cost,
             "cost_from": self.cost_from,
             "tell_first": t.report(),
+            "yielded_s": round(self.yielded_s, 1),
+            "for_build": self.for_build,
         }

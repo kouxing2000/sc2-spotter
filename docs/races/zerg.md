@@ -42,7 +42,7 @@
 | auto_transfuse | 女王给交战中残血、值钱的单位或建筑输血；女王要站在菌毯上，留够注卵或肿瘤的能量（Z40）。 | `AI-transfuse`，[255, 120, 170] |
 | auto_bile | 破坏者只往不会动的目标丢腐蚀胆汁，算够发数（Z41）。 | `AI-bile`，[190, 255, 60] |
 | auto_inject | 有能量、闲着的注卵女王给自己的孵化场注卵；附近没有自己女王的孵化场她也注（Z8、Z12）。 | `AI-inject`，[200, 255, 80] |
-| auto_queens | 血池好了以后，女王少于“每个孵化场 1 只 + 2 只铺军毯的”时，闲着的孵化场造一只（Z13）。 | `AI-queen`，[255, 140, 210] |
+| auto_queens | 血池好了以后，女王少于“每个孵化场 1 只 + 2 只铺军毯的”时，闲着的孵化场造一只（Z13）。build 的下一步要的矿先留着，build 这一步是女王时先存钱造它（Z45）。 | `AI-queen`，[255, 140, 210] |
 | auto_creep | 铺军毯的女王有 25 能量就往下一个分矿和前方放肿瘤；埋好的肿瘤能扩的时候扩一次（Z14）。 | `AI-creep`，[190, 90, 255] |
 
 - 没有 auto_repair：`!repair auto` 会说“这个种族没有自动修理”。
@@ -530,6 +530,16 @@ Z44. **作战计划和侦查**（主会话转来，Steven 2026-11-26：“现在
 - 两个场景游戏都没拒过命令（0 个 command_error）。
 
 **真对局**：`simtest --race zerg --build zvtroach --vs terran --difficulty Medium --map Simple96 --seed 1 --strict`，默认电脑和 `--ai-build Timing` 各一局：模拟玩家造了 14 个破坏者，可 8 分钟里两边一次都没交战（看到的敌方部队价值 0，平局），输血和胆汁都放了 0 次（那时潜伏者也还在：0 次；模拟玩家的默认兵种里没有潜伏者）。按主会话后来的话，不再为每个技能跑完整的 simtest；合并时主会话用 lean 里的模拟对局查有没有抢单位。
+
+Z45. **自动补女王跟着 build 走 `follow_build`**（主会话转来：2026-11-27 虫族四个开局各打一局，hgp、zvpmacro、zvtbane 在 auto_queens 自动时都放弃了三矿，关掉 auto_queens 就走完了）：
+- 让：build 的当前一步不是女王、Z39 正在给它留矿（同一个 `step_hold`：按时间的步到了时间，按人口的步到了女王会让人口越过它的时候；`build_yield_s` 20 秒以内；气够了；钱够了以后 `build_react_s` 6 秒以内），女王只用多出来的钱，给注卵女王攒的钱也一样。这时候不说“补女王”：钱是 build 的，不是不够。
+  - 以前：hgp 2:45–3:05、zvtbane 同样时候，女王先花掉三矿的 300（造的是 build 里三矿后面那两个女王），20 秒一过工蜂接着花，模拟玩家 60 秒后放弃；zvpmacro 3:34 第四个女王用了攒到 280 的钱。
+- 存：build 的当前一步是女王、人口或时间到了，这一步是副驾的（Z39 不给它留，`copilot_makes`），所以像注卵女王一样先存钱，工蜂等着；女王已经够目标也造一只（没有在造的女王时：副驾看到的这一步晚一步，刚下的那只还没算进去）。
+  - 以前：zvpmacro 的第三个女王（铺军毯的）2:44 成了当前一步，工蜂一直抢钱，3:17 才造出来，后面的三矿跟着晚了。
+- 只给虫族：只有虫族的女王是副驾自己造、又写在 build 里的东西。别的种族副驾造的（人口建筑）教练已经当作做完了（`rules_build.skipper`），不会挡 build。
+- 配置：`auto_queens.follow_build`（默认 true；false 就和以前一样）。摘要的 auto_queens 一行多了“为 build 的这一步等了几秒、造了 build 的几个女王”（`yielded_s`、`for_build`）。
+- 单测：`tests/test_race_zerg_queens.py` 的六个（让着、和 Z39 一样的时间、6 秒以后接着造、存钱造 build 的女王、够目标也造一只、接线）。
+- 场景：没有新写。覆盖它的是 `copilot simtest` 跑 hgp、zvpmacro、zvtbane（默认设置，Simple128，Easy）：三局都一步没放弃，结果在 `docs/progress.md` 的“auto_queens 让着 build 的下一步”。
 
 ## 测试结果（2026-11-23）
 

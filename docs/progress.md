@@ -9367,3 +9367,31 @@ Steven："验证过一次就够了"，"不需要有单元测试去保证它们�
 - 主会话改的一处：删了 nightly 里神族会话加的 `r3-protoss-voidray`。Steven 说开局"验证过一次就够了"，"不需要有单元测试去保证它们每次都能过"；voidray 已经打通过一次（10 分钟 39/39）。
 - 检查：ruff 通过；mypy 225 个文件没有问题；pytest 2285 个全过，49 秒；lean 56/56（`runs/suite-lean-20261127-*`，42 条命令分 5 组，1882.7 墙钟秒）。
 - 开局各打一局到这里：人族 minedrop、2v2rax 过，tvtstd 差第三个指挥中心（跟踪算错）；虫族 onebase 过，hgp、zvpmacro、zvtbane 在 auto_queens 自动时放弃三矿（关掉以后都走完）。接下来：虫族会话修 auto_queens 让着 build 的下一步；人族会话修跟踪把没造的步骤算成做完、模拟玩家的建造被拒不重试；神族会话打 3gatestalker、blink、blinkcolossus、onebase。
+
+## auto_queens 让着 build 的下一步（2026-11-27，虫族会话）
+
+主会话的交代：修 auto_queens 抢了三矿的钱，再用默认设置把 hgp、zvpmacro、zvtbane 各打一局，一步不放弃。Steven："验证过一次就够了"，"把顺序能跑一遍就够了"，电脑"调得相对弱一点"。
+
+**改了什么**（`docs/races/zerg.md` Z45；只动了虫族的文件：`copilot/races/zerg_queens.py`、`zerg_settings.py`、`config/races/zerg.yaml`，共用代码没改）
+- 让：build 的当前一步不是女王、Z39 正在给它留矿时，女王只用多出来的钱（给注卵女王攒的钱也一样）。什么时候算“在留”直接问 auto_worker 的 `step_hold`，和工蜂完全一样：按时间的步到了时间，按人口的步到了女王会让人口越过它的时候，`build_yield_s` 20 秒以内，气够了，钱够了以后 `build_react_s` 6 秒以内。这时候不说“补女王”。remind 模式的“补女王”也扣掉这份钱。
+- 存（zvpmacro 那种“下一步是副驾自己造的女王”）：build 的当前一步是女王、人口或时间到了，auto_queens 就像对注卵女王一样先存钱，工蜂等着；女王数已经够目标也造这一只（这时候没有在造的女王才造，免得同一步造两只）。以前没人给它存钱：Z39 不给（`copilot_makes`），auto_queens 只当它是铺军毯的女王、等闲钱，zvpmacro 里等了 32 秒，后面的三矿跟着晚了。
+- 配置 `auto_queens.follow_build`（默认 true）。摘要多了 `yielded_s`（能付钱的女王为 build 的这一步等了几秒）和 `for_build`（造了 build 的几个女王）。
+- 别的种族不需要：副驾自己造、又写在 build 里的，别的种族只有人口建筑，教练已经把它们算成做完了（`rules_build.skipper`），不会挡 build 的下一步。
+
+**结果**（seed 1，careful，8 分钟，Simple128，Easy，各项默认；“做了”只数模拟玩家自己做的步，副驾造的女王、领主不在里面）
+
+| 开局 | 对手 | 做了 / 放弃 | 教练的进度 | 三矿 | 女王（副驾造的 / 其中 build 的 / 为 build 等的秒数） | 墙钟 | 运行文件夹 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| hgp | 人族 Easy | 13 / 0 | 18/18 | 2:59（上次 3:38 放弃） | 6 / 4 / 5.9 | 164.5 s | `runs/simtest-zerg-20261127-213227` |
+| zvpmacro | 神族 Easy Macro | 20 / 0 | 26/26 | 3:18（上次 3:42 放弃） | 5 / 4 / 5.7 | 163.3 s | `runs/simtest-zerg-20261127-213532` |
+| zvtbane | 人族 Easy | 20 / 0 | 29/29 | 2:45（上次 3:33 放弃） | 6 / 6 / 6.6 | 159.0 s | `runs/simtest-zerg-20261127-213832` |
+
+- 三局都走到最后一步，0 个 mark。账本：游戏 0 次拒绝副驾的命令；丢掉的 1、3、2 个（hgp 一个目标没了，另外两局是 auto_worker 的工蜂钱被花掉了），和以前一样。zvtbane 这次毒爆巢 5:24 造好了（上次被 `CantBuildLocationInvalid` 拒了），出了 63 只毒爆虫，毒爆速度 6:26。拒了不重试的问题还在模拟玩家里（人族会话在改），这次只是没碰上。
+- 三局的模拟玩家各有一条 note：“ZERGLING: 6 orders, none came; left 60 s”（hgp 5:09、zvpmacro 7:13、zvtbane 7:37）。上次的八局里（`auto_queens=off` 的三局也在内）也都有，和这次的改动无关，没查。
+- 检查：ruff 通过；mypy 225 个文件没有问题；pytest 2291 个全过，62 秒（新的 6 个在 `tests/test_race_zerg_queens.py`；把 `follow_build` 改成 false，其中 5 个会失败，剩下一个只查接线）。
+
+**场景**：没有新写。三局 `copilot simtest`（上面的命令，`--race zerg --build hgp|zvpmacro --vs terran:Easy|protoss:Easy:Macro --map Simple128 --seed 1`）覆盖了这个行为。按交代没有加进 `config/suites.yaml`。
+
+**没做的**
+- Z39 本身还是只看当前一步：当前一步是副驾的女王时，工蜂不会提前给后面的三矿留钱。现在女王很快造出来（存钱），三矿接着成为当前一步，留矿的 20 秒从那时开始算，所以够用。要让工蜂越过副驾的步看后面一步，得改共用的 `copilot/pipeline.py`（`_build_step` 只给当前一步），没动。
+- 没有用别的 seed 或别的地图重跑。

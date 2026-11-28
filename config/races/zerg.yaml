@@ -160,6 +160,7 @@ auto_queens:
   supply: 2
   tell_first_s: 5.0          # auto, cannot pay: "补女王" first, you have 5 s with the money (Z22)
   save_for_inject: true      # a missing inject queen is saved for (Z3); creep queens are not
+  follow_build: true         # queens leave the build's step its money; its queen is saved for (Z45)
   human_hold_s: 20.0         # a hatchery you commanded (cancel, rally, lair) trains none this long
 
 # auto_creep (Steven, 2026-11-23): !creep off|remind|auto. Creep queens put tumors toward the
