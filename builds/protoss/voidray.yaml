@@ -1,0 +1,129 @@
+# PvZ: Harstem's two-stargate void rays (Steven, 2026-11-27: "不能加一个神族的开局，就比如说是辉光舰的").
+# Source: https://lotv.spawningtool.com/build/140492/ ("Harstem PvZ 2 Stargate Practice Build
+# Order", exported from Harstem's tutorial https://www.youtube.com/watch?v=Rfgf-V8DvVo; patch 4.11.0,
+# Feb 2021; 54 votes, 100%). Cross-checked against https://lotv.spawningtool.com/build/182635/
+# (HuShang, "Voidray into Adept-Glaives", patch 5.0.11, Jan 2024, 110 votes: the same gate, nexus,
+# core, adept, stargate at ~2:20 and a chrono'd void ray at ~3:00). Written for 12 starting workers
+# (4.11.0 and 5.0.17 both start with 12).
+# Idea: gate, nexus, core, two adepts; a stargate at ~2:20 and a void ray at ~2:55 (it keeps
+# overlords and the first lings off), an oracle at ~3:35; the third at ~4:05 with a second void
+# ray; a second stargate at ~4:45 and void rays from both; forge, twilight, +1 and charge at
+# ~5:30; templar archives and storm by ~6:20, the fourth nexus at ~6:30; a fleet beacon and a
+# third stargate at ~7:35 (more void rays, flux vanes). Left out (the source has them): probes
+# (auto_worker), the 4th and 5th adepts at 63, a pylon at 53, the photon cannons and shield
+# batteries from ~5:00 (against counterattacks; build them where you are attacked), zealots, high
+# templar and archons as steps (the army: section asks for them at idle gates).
+# `copilot play --build voidray`. Format: see stargate.yaml.
+name:
+  zh: "神族打虫族：双星门虚空辉光舰（Harstem）"
+  en: "PvZ: two-stargate void rays (Harstem)"
+key: voidray
+race: protoss
+vs: [zerg]
+description:
+  zh: "神族打虫族：2:20 星门，虚空辉光舰和先知，4:05 开三矿，第二个星门出虚空辉光舰，攻击一级冲锋，灵能风暴，舰队航标和第三个星门（Harstem，Spawning Tool）"
+  en: "PvZ 2-stargate void rays: stargate 2:20, void rays and an oracle, third 4:05, 2nd stargate, +1 charge, storm, fleet beacon, 3rd stargate (Harstem)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 30, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 33, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 40, item: ADEPT, say: 第三个使徒, label: Adept }
+  - { supply: 40, item: PYLON, say: 第三个水晶塔, label: Pylon }
+  - { supply: 44, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 46, item: ORACLE, say: 先知, label: Oracle }
+  - { supply: 51, item: PYLON, say: 第四个水晶塔, label: Pylon }
+  - { supply: 53, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
+  - { supply: 53, item: VOIDRAY, say: 第二个虚空辉光舰, label: Void Ray }
+  - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 55, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 63, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 71, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 71, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 71, item: VOIDRAY, say: 第三个虚空辉光舰, label: Void Ray }
+  - { supply: 81, item: VOIDRAY, say: 第四个虚空辉光舰, label: Void Ray }
+  - { supply: 83, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 90, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 90, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 90, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 90, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
+  - { supply: 90, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
+  - { supply: 95, item: TEMPLARARCHIVE, say: 圣堂文献馆, label: Templar Archives }
+  - { supply: 99, item: PSISTORMTECH, say: 灵能风暴, label: Psionic Storm }
+  - { supply: 99, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
+  - { supply: 122, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 122, item: STARGATE, say: 第三个星门, label: Stargate }
+  - { supply: 125, item: VOIDRAY, say: 第五个虚空辉光舰, label: Void Ray }
+  - { supply: 125, item: VOIDRAY, say: 第六个虚空辉光舰, label: Void Ray }
+# Void rays first, chargelots and storm with them (the source's army at ~8:00: void rays,
+# zealots, three high templar, two archons, an oracle). HIGHTEMPLAR's share is the ones kept for
+# storm; ARCHON is merged from them (idle warp gates are asked for High Templar).
+army:
+  VOIDRAY: 8
+  ZEALOT: 6
+  HIGHTEMPLAR: 2
+  ARCHON: 2
+  ORACLE: 1
+# !army skytoss: more air once the fleet beacon is up (ours: the source stops at ~9:00).
+armies:
+  voidray: { VOIDRAY: 8, ZEALOT: 6, HIGHTEMPLAR: 2, ARCHON: 2, ORACLE: 1 }
+  skytoss: { VOIDRAY: 10, ZEALOT: 4, HIGHTEMPLAR: 2, ORACLE: 1 }
+
+# The plan (format: builds/protoss/README.md). The source's: the first void ray keeps overlords
+# and scouts out of the natural, the oracle goes for drones, the third at ~4:05. The source names
+# no attack; ours: out with the void rays and storm once there are five void rays and storm is
+# done (~7:00), to their third. Where each squad stands is ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { VOIDRAY: 1 }
+    label: Void Ray on the overlords
+    say: 虚空辉光舰好了，守分矿，赶走领主
+    say_en: "The Void Ray is out: hold the natural, chase Overlords away"
+    squads:
+      - { name: voidray, units: { VOIDRAY: 1 }, group: 2, target: our_natural, say: 2队虚空辉光舰守分矿，赶走领主, say_en: "group 2, the Void Ray holds the natural and chases Overlords away" }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: harass
+    when: { ORACLE: 1 }
+    label: Oracle on the drones
+    say: 先知好了，去杀工蜂
+    say_en: "The Oracle is out: kill drones"
+    squads:
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, group: 1, target: our_natural }
+  - posture: defend
+    when: { time: "4:00" }
+    label: Hold the third
+    say: 开三矿了，守住三矿
+    say_en: "The third is up: hold it"
+    squads:
+      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+  - posture: attack
+    when: { VOIDRAY: 5, PSISTORMTECH: done }
+    label: Void Ray storm push
+    say: 五个虚空辉光舰和灵能风暴好了，进攻
+    say_en: "Five Void Rays and Psionic Storm are ready: attack"
+    squads:
+      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source
+# names no scouting but the void ray and the oracle on the map.
+scout:
+  - { who: worker, when: { supply: 14 }, look: [gas, natural], source: "ours: a probe after the pylon, the usual PvZ look at hatchery first or pool first" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army], source: "ours: the first adept's shade looks at their natural and the lings" }
+  - { who: oracle, when: { ORACLE: 1 }, look: [tech, army, third], source: "ours: the oracle looks at their tech on the way in" }

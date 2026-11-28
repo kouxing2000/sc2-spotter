@@ -67,3 +67,12 @@ upgrade_names:
   PROTOSSAIRARMORSLEVEL1: "Air Armor 1"
   PROTOSSAIRARMORSLEVEL2: "Air Armor 2"
   PROTOSSAIRARMORSLEVEL3: "Air Armor 3"
+  # key research (upgrade_next, 2026-11-27)
+  BLINKTECH: "Blink"
+  CHARGE: "Charge"
+  ADEPTPIERCINGATTACK: "Resonating Glaives"
+  PSISTORMTECH: "Psionic Storm"
+  EXTENDEDTHERMALLANCE: "Extended Thermal Lance"
+  DARKTEMPLARBLINKUPGRADE: "Shadow Stride"
+  VOIDRAYSPEEDUPGRADE: "Flux Vanes"
+  PHOENIXRANGEUPGRADE: "Anion Pulse-Crystals"

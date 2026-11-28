@@ -98,6 +98,17 @@ upgrades:
     units: [HELLION, SIEGETANK, CYCLONE, THOR, WIDOWMINE, VIKINGFIGHTER, MEDIVAC, LIBERATOR, BANSHEE, RAVEN, BATTLECRUISER]
   - levels: [TERRANSHIPWEAPONSLEVEL1, TERRANSHIPWEAPONSLEVEL2, TERRANSHIPWEAPONSLEVEL3]
     units: [VIKINGFIGHTER, LIBERATOR, BANSHEE, BATTLECRUISER]
+# Key research by unit (the coach's upgrade_next, said before the chains above; Steven,
+# 2026-11-27: "他也没有提醒我去升闪烁的技能"): said when we have upgrade_next.research_units of
+# its units. Where it is researched and what it needs is burnysc2's RESEARCH_INFO.
+research:
+  - { item: STIMPACK, units: [MARINE, MARAUDER] }
+  - { item: SHIELDWALL, units: [MARINE] }                # combat shield
+  - { item: PUNISHERGRENADES, units: [MARAUDER] }        # concussive shells
+  - { item: HIGHCAPACITYBARRELS, units: [HELLION, HELLIONTANK] }  # infernal pre-igniter
+  - { item: DRILLCLAWS, units: [WIDOWMINE] }
+  - { item: BANSHEECLOAK, units: [BANSHEE] }
+  - { item: BANSHEESPEED, units: [BANSHEE] }             # hyperflight rotors
 # production_more's number (coach.idle_production.more.spend_share; Steven 2026-11-27: "他没有说
 # 让我补到6个兵营啊"): minerals one production building spends a minute making units nonstop.
 # Unverified (from the units' costs and build times):

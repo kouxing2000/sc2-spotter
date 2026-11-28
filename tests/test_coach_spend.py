@@ -287,9 +287,23 @@ def test_an_idle_lab_is_told_the_next_level(race: str, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("race", RACES)
 def test_a_level_needing_a_missing_building_names_it(race: str, tmp_path: Path) -> None:
+    """Named when it can be started now: an armory needs a factory, a twilight council a
+    cybernetics core, a lair a pool; without those, nothing is said yet."""
     r = R[race]
+    ready = {"terran": "FACTORY", "protoss": "CYBERNETICSCORE", "zerg": "SPAWNINGPOOL"}[race]
+    early = run(
+        upgrade_coach(race, tmp_path),
+        base(r, building(12, r.lab)),
+        0.0,
+        5.0,
+        ("upgrade_next",),
+        minerals=500,
+        vespene=500,
+        upgrades=(r.l1,),
+    )
+    assert early == []
     coach = upgrade_coach(race, tmp_path)
-    own = base(r, building(12, r.lab))
+    own = base(r, building(12, r.lab), building(14, ready))
     said = run(coach, own, 0.0, 2.0, ("upgrade_next",), minerals=500, vespene=500, upgrades=(r.l1,))
     words = load_messages(race=race)
     assert [x.text for _, x in said] == [
@@ -535,3 +549,131 @@ def test_the_pvz_game_skips_the_stargate_with_the_void_ray_and_the_oracle() -> N
     skipped = {build.steps[i].item for i in coach.tracker.skipped}
     assert skipped == {"STARGATE", "VOIDRAY", "ORACLE"}
     assert coach.next_line is not None and coach.next_line.startswith("Next: 3rd Nexus")
+
+
+# ---------------------------------------------------------------- key research by unit
+
+# the unit we have 4 of, where its research is made, the research, what the prerequisite test
+# has, and what it then names first
+RESEARCH = {
+    "protoss": ("STALKER", "TWILIGHTCOUNCIL", "BLINKTECH", ["CYBERNETICSCORE"], "TWILIGHTCOUNCIL"),
+    "terran": ("MARINE", "BARRACKSTECHLAB", "STIMPACK", ["BARRACKS"], "BARRACKSTECHLAB"),
+    "zerg": (
+        "ROACH",
+        "ROACHWARREN",
+        "GLIALRECONSTITUTION",
+        ["ROACHWARREN", "SPAWNINGPOOL"],
+        "LAIR",
+    ),
+}
+
+
+def research_coach(
+    race: str, tmp_path: Path, steps: list[tuple[int, str, str]] | None = None
+) -> Coach:
+    r = R[race]
+    item = RESEARCH[race][2]
+    build = build_file(tmp_path, race, steps or [(200, r.other, "别的")], {})
+    facts = GameFacts(costs={item: (100, 100), r.l1: (100, 100)})
+    return coach_for(race, build, facts=facts)
+
+
+def army(race: str, n: int = 4) -> list[Any]:
+    return [unit(200 + i, RESEARCH[race][0]) for i in range(n)]
+
+
+@pytest.mark.parametrize("race", RACES)
+def test_the_key_research_of_the_units_we_have(race: str, tmp_path: Path) -> None:
+    """4 stalkers and an idle twilight council: "暮光议会空着: 升闪烁" (stim at a barracks tech
+    lab, roach speed at the roach warren with a lair)."""
+    r = R[race]
+    _, maker, item, _, _ = RESEARCH[race]
+    lair = [building(14, "LAIR")] if race == "zerg" else []
+    own = base(r, building(13, maker), *lair, *army(race))
+    coach = research_coach(race, tmp_path)
+    said = run(coach, own, 0.0, 2.0, ("upgrade_next",), minerals=500, vespene=500)
+    words = load_messages(race=race)
+    assert [x.text for _, x in said] == [
+        words.reminder("upgrade_next").format(
+            maker=words.unit_name(maker), item=words.upgrade_names[item]
+        )
+    ]
+    assert said[0][1].keys == coach.hotkeys.get(item)
+
+
+@pytest.mark.parametrize("race", RACES)
+def test_a_research_whose_building_is_missing_names_it(race: str, tmp_path: Path) -> None:
+    """No twilight council: "闪烁要先有暮光议会" (a tech lab for stim, a lair for roach speed)."""
+    r = R[race]
+    _, _, item, extra, missing = RESEARCH[race]
+    own = base(r, *(building(13 + i, b) for i, b in enumerate(extra)), *army(race))
+    coach = research_coach(race, tmp_path)
+    said = run(coach, own, 0.0, 2.0, ("upgrade_next",), minerals=500, vespene=500)
+    words = load_messages(race=race)
+    assert [x.text for _, x in said] == [
+        words.reminder("upgrade_prereq").format(
+            item=words.upgrade_names[item], building=words.unit_name(missing)
+        )
+    ]
+
+
+@pytest.mark.parametrize("race", RACES)
+def test_no_research_line_when_few_units_done_or_the_build_s(race: str, tmp_path: Path) -> None:
+    r = R[race]
+    _, maker, item, _, _ = RESEARCH[race]
+    lair = [building(14, "LAIR")] if race == "zerg" else []
+    rules = ("upgrade_next",)
+    money = {"minerals": 500, "vespene": 500}
+    few = base(r, building(13, maker), *lair, *army(race, 3))
+    assert run(research_coach(race, tmp_path), few, 0.0, 5.0, rules, **money) == []
+    many = base(r, building(13, maker), *lair, *army(race))
+    words = load_messages(race=race).upgrade_names[item]
+    done = run(research_coach(race, tmp_path), many, 0.0, 5.0, rules, upgrades=(item,), **money)
+    assert not any(words in x.text for _, x in done)
+    has_it = research_coach(race, tmp_path, [(200, item, "研究")])
+    assert not any(words in x.text for _, x in run(has_it, many, 0.0, 5.0, rules, **money))
+
+
+def test_research_and_the_levels_share_one_cooldown(tmp_path: Path) -> None:
+    """4 zealots, an idle twilight council and an idle forge: charge first (research comes
+    first), +1 only after upgrade_next's cooldown; never both at once."""
+    r = R["protoss"]
+    build = build_file(tmp_path, "protoss", [(200, r.other, "别的")], {"ZEALOT": 1})
+    facts = GameFacts(costs={"CHARGE": (100, 100), r.l1: (100, 100)})
+    coach = coach_for("protoss", build, facts=facts)
+    zealots = [unit(200 + i, "ZEALOT") for i in range(4)]
+    own = base(r, building(12, "FORGE"), building(13, "TWILIGHTCOUNCIL"), *zealots)
+    said = run(coach, own, 0.0, 30.0, ("upgrade_next",), minerals=500, vespene=500)
+    words = load_messages(race="protoss").upgrade_names
+    assert [words["CHARGE"] in x.text for _, x in said] == [True, False]
+    assert words[r.l1] in said[1][1].text
+    assert said[1][0] - said[0][0] >= coach.cfg.upgrade_next.cooldown_s
+
+
+def test_a_prerequisite_you_cannot_start_yet_is_not_named(tmp_path: Path) -> None:
+    """Zerglings and an idle pool after metabolic boost: adrenal glands needs a hive, and a hive
+    a lair and an infestation pit: nothing said. With them, "跳虫攻速要先有主巢"."""
+    r = R["zerg"]
+    build = build_file(tmp_path, "zerg", [(200, r.other, "别的")], {})
+    coach = coach_for("zerg", build)
+    lings = [unit(200 + i, "ZERGLING") for i in range(4)]
+    own = base(r, building(13, "SPAWNINGPOOL"), *lings)
+    early = run(coach, own, 0.0, 5.0, ("upgrade_next",), upgrades=("ZERGLINGMOVEMENTSPEED",))
+    assert early == []
+    later = base(
+        r, building(13, "SPAWNINGPOOL"), building(14, "LAIR"), building(15, "INFESTATIONPIT")
+    )
+    said = run(
+        coach_for("zerg", build),
+        [*later, *lings],
+        0.0,
+        5.0,
+        ("upgrade_next",),
+        upgrades=("ZERGLINGMOVEMENTSPEED",),
+    )
+    words = load_messages(race="zerg")
+    assert [x.text for _, x in said] == [
+        words.reminder("upgrade_prereq").format(
+            item=words.upgrade_names["ZERGLINGATTACKSPEED"], building=words.unit_name("HIVE")
+        )
+    ]

@@ -30,8 +30,8 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from copilot.coach.requirements import first_missing, needs
-from copilot.coach.upgrades import chains, makers_of
+from copilot.coach.requirements import first_missing
+from copilot.coach.upgrades import MORPHED, chains, is_building, makers_of, present
 from copilot.snapshot import Snapshot
 from copilot.teams import free_bases_in
 
@@ -40,8 +40,7 @@ if TYPE_CHECKING:
 
 
 Line = tuple[str, str | None]  # words, hotkeys
-# buildings that are a morph of another (not made by a worker): advised as buildings too
-MORPHED = frozenset({"LAIR", "HIVE", "GREATERSPIRE", "ORBITALCOMMAND", "PLANETARYFORTRESS"})
+__all__ = ["MORPHED", "Advice", "advice", "is_building", "present"]
 
 
 @dataclass(frozen=True)
@@ -70,30 +69,12 @@ def said(coach: Coach, key: str, now: float) -> None:
     log.said("spend", key, now)
 
 
-def present(coach: Coach, name: str, snap: Snapshot) -> bool:
-    """We have one (finished or not), or a worker is on the way to build it. While auto_supply
-    is on auto, the supply building counts as there (it makes one: missing_prereq's rule)."""
-    if coach._auto_supply and name in coach._providers:
-        return True
-    if coach.has_building(name, snap):
-        return True
-    return coach.tracker is not None and coach.tracker.have(name, snap) > 0
-
-
 def in_build(coach: Coach, item: str) -> bool:
     """The build has a step of this item not done: still to come, or skipped."""
     tracker = coach.tracker
     return tracker is not None and any(
         s.item == item and s.index not in tracker.done for s in tracker.order.steps
     )
-
-
-def is_building(coach: Coach, name: str) -> bool:
-    """A building to advise: one a worker builds, a morph of one (a lair), an add-on."""
-    race = coach.race
-    if name in MORPHED or name.endswith(("TECHLAB", "REACTOR")):
-        return True
-    return race is not None and race.worker in needs(name, coach.facts).by
 
 
 def tech(coach: Coach, snap: Snapshot) -> list[Advice]:

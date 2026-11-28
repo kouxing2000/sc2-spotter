@@ -77,3 +77,13 @@ upgrade_names:
   ZERGFLYERARMORSLEVEL1: "Flyer Carapace 1"
   ZERGFLYERARMORSLEVEL2: "Flyer Carapace 2"
   ZERGFLYERARMORSLEVEL3: "Flyer Carapace 3"
+  # key research (upgrade_next, 2026-11-27)
+  ZERGLINGMOVEMENTSPEED: "Metabolic Boost"
+  GLIALRECONSTITUTION: "Glial Reconstitution"
+  CENTRIFICALHOOKS: "Centrifugal Hooks"
+  EVOLVEGROOVEDSPINES: "Grooved Spines"
+  EVOLVEMUSCULARAUGMENTS: "Muscular Augments"
+  LURKERRANGE: "Seismic Spines"
+  ZERGLINGATTACKSPEED: "Adrenal Glands"
+  ANABOLICSYNTHESIS: "Anabolic Synthesis"
+  CHITINOUSPLATING: "Chitinous Plating"

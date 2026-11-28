@@ -1211,13 +1211,21 @@ class UpgradeNextConfig(CoachRuleConfig):
     空着: 升地面攻击二级" once you can pay for it; when its building is missing (level 2 needs a
     twilight council, a lair, an armory): "地面攻击二级要先有暮光议会". Not for a level the build
     still has as a step (build_next says it). Each level at most 1 + max_repeats times,
-    repeat_after_s apart."""
+    repeat_after_s apart.
+
+    Key research by unit (Steven, 2026-11-27: "他也没有提醒我去升闪烁的技能"): the race's
+    `research` (blink for stalkers, charge for zealots, stim and combat shield for marines, roach
+    speed, hydralisk range...), said first, when we have research_units of its units (the units
+    we have, not the build's mix): "暮光议会空着: 升闪烁"; the building it is researched at
+    missing: "闪烁要先有暮光议会". Not one researched, being researched, or still a build step.
+    The same rule, so the same cooldown, cap and repeats as the attack and armor levels."""
 
     cooldown_s: float = Field(default=20.0, ge=0.0)
     priority: int = Field(default=58, ge=0, le=99)
     max_repeats: int = Field(default=1, ge=0)
     repeat_after_s: float = Field(default=60.0, ge=0.0)
     min_share: float = Field(default=0.2, ge=0.0, le=1.0)
+    research_units: int = Field(default=4, ge=1)
 
 
 class BuildPrereqConfig(CoachRuleConfig):
@@ -1488,6 +1496,13 @@ class UpgradeChainConfig(_Strict):
     units: list[UnitName] = Field(min_length=1)
 
 
+class ResearchConfig(_Strict):
+    """One key research (config/races/<race>.yaml `research`): the units it is for."""
+
+    item: UpgradeName
+    units: list[UnitName] = Field(min_length=1)
+
+
 class RaceConfig(_Strict):
     """`config/races/<race>.yaml`: what differs by race and may be tuned. The game facts (the
     worker, the townhalls, the supply building and how it is made...) are the race's
@@ -1512,6 +1527,8 @@ class RaceConfig(_Strict):
     # The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels
     # in order and the units it makes stronger; the first chains are said first
     upgrades: list[UpgradeChainConfig] = []
+    # and the key research of each unit (Steven, 2026-11-27: "没有提醒我去升闪烁"), said first
+    research: list[ResearchConfig] = []
     # production_more's number (ProductionMoreConfig.spend_share): minerals one production
     # building spends a minute making units nonstop (a reactor doubles it); unverified
     production_spend: dict[UnitName, float] = {}

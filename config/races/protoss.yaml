@@ -103,6 +103,18 @@ upgrades:
     units: [VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER, MOTHERSHIP]
   - levels: [PROTOSSAIRARMORSLEVEL1, PROTOSSAIRARMORSLEVEL2, PROTOSSAIRARMORSLEVEL3]
     units: [VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER, MOTHERSHIP, WARPPRISM, OBSERVER]
+# Key research by unit (the coach's upgrade_next, said before the chains above; Steven,
+# 2026-11-27: "他也没有提醒我去升闪烁的技能"): said when we have upgrade_next.research_units of
+# its units. Where it is researched and what it needs is burnysc2's RESEARCH_INFO.
+research:
+  - { item: BLINKTECH, units: [STALKER] }
+  - { item: CHARGE, units: [ZEALOT] }
+  - { item: ADEPTPIERCINGATTACK, units: [ADEPT] }        # resonating glaives
+  - { item: PSISTORMTECH, units: [HIGHTEMPLAR] }
+  - { item: EXTENDEDTHERMALLANCE, units: [COLOSSUS] }
+  - { item: DARKTEMPLARBLINKUPGRADE, units: [DARKTEMPLAR] }  # shadow stride
+  - { item: VOIDRAYSPEEDUPGRADE, units: [VOIDRAY] }      # flux vanes
+  - { item: PHOENIXRANGEUPGRADE, units: [PHOENIX] }      # anion pulse-crystals
 # production_more's number (coach.idle_production.more.spend_share; Steven 2026-11-27: "他没有说
 # 让我补到6个兵营啊"): minerals one production building spends a minute making units nonstop.
 # Unverified (from the units' costs and build times):

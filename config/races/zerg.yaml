@@ -84,6 +84,19 @@ upgrades:
     units: [MUTALISK, CORRUPTOR, BROODLORD]
   - levels: [ZERGFLYERARMORSLEVEL1, ZERGFLYERARMORSLEVEL2, ZERGFLYERARMORSLEVEL3]
     units: [MUTALISK, CORRUPTOR, BROODLORD, OVERSEER, VIPER]
+# Key research by unit (the coach's upgrade_next, said before the chains above; Steven,
+# 2026-11-27: "他也没有提醒我去升闪烁的技能"): said when we have upgrade_next.research_units of
+# its units. Where it is researched and what it needs is burnysc2's RESEARCH_INFO.
+research:
+  - { item: ZERGLINGMOVEMENTSPEED, units: [ZERGLING] }  # metabolic boost
+  - { item: GLIALRECONSTITUTION, units: [ROACH, RAVAGER] }
+  - { item: CENTRIFICALHOOKS, units: [BANELING] }
+  - { item: EVOLVEGROOVEDSPINES, units: [HYDRALISK] }     # hydralisk range
+  - { item: EVOLVEMUSCULARAUGMENTS, units: [HYDRALISK] }  # hydralisk speed
+  - { item: LURKERRANGE, units: [LURKERMP] }              # seismic spines
+  - { item: ZERGLINGATTACKSPEED, units: [ZERGLING] }      # adrenal glands
+  - { item: ANABOLICSYNTHESIS, units: [ULTRALISK] }
+  - { item: CHITINOUSPLATING, units: [ULTRALISK] }
 # production_spend: none. More larva is the hatchery's: larva_short (copilot/races/zerg_coach.py)
 macro:
   auto_supply:

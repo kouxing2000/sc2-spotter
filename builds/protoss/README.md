@@ -14,6 +14,7 @@ cross-checked against a second source; the local game is 5.0.17, which brought 1
 | `3gateblink` | PvT | Harstem: 3-gate blink with a warp prism, blink into the main ~5:15 |
 | `sentryblink` | PvP (default vs protoss) | SpeCial: 2-gate expand, stalker + sentry, battery, blink, robo, third ~4:35 |
 | `3gatestalker` | PvP | 3-gate stalker pressure, natural ~3:25, blink, third ~6:40 |
+| `voidray` | PvZ | Harstem (2026-11-27, Steven: "辉光舰的"): two stargates of void rays, oracle, third ~4:05, +1 charge, storm, fleet beacon and a third stargate ~7:35 |
 
 Examples (the first set, kept):
 

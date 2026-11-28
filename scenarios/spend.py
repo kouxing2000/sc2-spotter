@@ -22,7 +22,10 @@ long).
 Checks, by END_S:
   1. skip: "先跳过星门" once, about build_skip.behind_s after the step could be done; after it no
      build or money line names it; the Next line ends "Build done, <n> skipped" (the unit with it)
-  2. upgrade: "锻炉空着: 升地面攻击一级" once; the research started; no upgrade line after it
+  2. upgrade: "锻炉空着: 升地面攻击一级" once; the research started. The key research (Protoss: 4
+     stalkers by debug and a twilight council, "暮光议会空着: 升闪烁"; Zerg: the zerglings, at the
+     pool, "血池空着: 升跳虫速度"; Terran none: stim needs a tech lab on a barracks, unit tests)
+     once, and started (the human researches what it hears)
   3. money: after the skip, "晶矿多了: 造传送门, 狂热者要用" ("造兵营, 陆战队要用", "造毒爆巢,
      毒爆虫要用") once; no money line is said more than 1 + bank_minerals.spend.max_repeats times
 Pass: all of them.
@@ -56,6 +59,18 @@ MONEY_RULES = ("bank_minerals",)
 
 
 @dataclass(frozen=True)
+class Key:
+    """A key research the coach should name: 4 of its units (by debug; None: the human's
+    zerglings), where it is researched (by debug when `made`)."""
+
+    units: UnitTypeId | None
+    where: UnitTypeId
+    made: bool
+    item: str
+    ability: AbilityId
+
+
+@dataclass(frozen=True)
 class Case:
     needs: tuple[UnitTypeId, ...]  # what the skipped step needs, made by debug
     lab: UnitTypeId  # the idle upgrade building
@@ -68,6 +83,7 @@ class Case:
     tech: tuple[str, str]  # what the money line asks for, and for which unit
     supply: tuple[UnitTypeId, int]  # supply made by debug
     worker: UnitTypeId  # one more made by debug: the build's later step done
+    key: Key | None = None  # Terran: none (stim needs a tech lab on a barracks: unit tests)
 
 
 RACES = {
@@ -83,6 +99,7 @@ RACES = {
         ("GATEWAY", "ZEALOT"),
         (U.PYLON, 0),  # one by each building (power)
         U.PROBE,
+        Key(U.STALKER, U.TWILIGHTCOUNCIL, True, "BLINKTECH", AbilityId.RESEARCH_BLINK),
     ),
     "terran": Case(
         (U.SUPPLYDEPOT,),  # what a barracks needs (the money line: "造兵营")
@@ -109,6 +126,13 @@ RACES = {
         ("BANELINGNEST", "BANELING"),
         (U.OVERLORD, 3),
         U.DRONE,
+        Key(
+            None,
+            U.SPAWNINGPOOL,
+            False,
+            "ZERGLINGMOVEMENTSPEED",
+            AbilityId.RESEARCH_ZERGLINGMETABOLICBOOST,
+        ),
     ),
 }
 
@@ -139,6 +163,16 @@ class SpendScenario:
         self.upgrade_text = words.reminder("upgrade_next").format(
             maker=words.unit_name(c.lab.name), item=words.unit_name(c.level)
         )
+        key = c.key
+        self.key_text = (
+            words.reminder("upgrade_next").format(
+                maker=words.unit_name(key.where.name), item=words.unit_name(key.item)
+            )
+            if key is not None
+            else None
+        )
+        self.ordered: dict[str, float] = {}  # what the human researched on hearing it, when
+        self.key_seen = False
         self.tech_text = words.reminder("spend_tech").format(
             building=words.unit_name(c.tech[0]), unit=words.unit_name(c.tech[1])
         )
@@ -168,9 +202,14 @@ class SpendScenario:
         c, me = self.case, player(bot.player_id)
         await bot.client.debug_all_resources()  # debug_gas alone gives none (burnysc2)
         start, middle = bot.start_location, bot.game_info.map_center
-        spots = [find_pathable(bot, start.towards(middle, 5).offset((3 * i, 3))) for i in range(2)]
+        n = 3 if c.key is not None and c.key.made else 2
+        spots = [find_pathable(bot, start.towards(middle, 5).offset((3 * i, 3))) for i in range(n)]
         units: list[tuple[UnitTypeId, int, Any, Any]] = [(c.lab, 1, spots[0], me)]
         units += [(kind, 1, spots[1], me) for kind in c.needs]
+        if c.key is not None and c.key.made:
+            units.append((c.key.where, 1, spots[2], me))
+        if c.key is not None and c.key.units is not None:  # 4: upgrade_next.research_units
+            units.append((c.key.units, 4, start.towards(middle, 8), me))
         kind, count = c.supply
         if count:  # Zerg: overlords, for the zerglings
             units.append((kind, count, start, me))
@@ -185,10 +224,19 @@ class SpendScenario:
         labs = bot.structures(c.lab).ready
         if self.lab_tag is None and labs:
             self.lab_tag = labs.first.tag
-        heard = any(h["rule"] == "upgrade_next" for h in self.heard)
-        if heard and self.researched_at is None and self.lab_tag is not None:
+        said = {h["text"] for h in self.heard if h["rule"] == "upgrade_next"}
+        if self.upgrade_text in said and self.researched_at is None and self.lab_tag is not None:
             await self.human.order([self.lab_tag], c.research)
             self.researched_at = round(t, 1)
+        key = c.key
+        if key is not None and self.key_text in said and key.item not in self.ordered:
+            where = bot.structures(key.where).ready
+            if where:
+                await self.human.order([where.first.tag], key.ability)
+                self.ordered[key.item] = round(t, 1)
+        if key is not None and key.item in self.ordered:
+            pending = bot.already_pending_upgrade(UpgradeId[key.item]) > 0
+            self.key_seen = self.key_seen or pending
         lab = bot.structures.find_by_tag(self.lab_tag) if self.lab_tag is not None else None
         if lab is not None and (lab.orders or bot.already_pending_upgrade(UpgradeId[c.level]) > 0):
             self.research_seen = self.research_seen or self.researched_at is not None
@@ -214,7 +262,10 @@ class SpendScenario:
             for h in heard
             if skip_t is not None and h["t"] >= skip_t and h["rule"] != "build_skip"
         ]
-        upgrades = [h for h in heard if h["rule"] == "upgrade_next"]
+        levels = [
+            h for h in heard if h["rule"] == "upgrade_next" and h["text"] == self.upgrade_text
+        ]
+        keys = [h for h in heard if h["rule"] == "upgrade_next" and h["text"] == self.key_text]
         money = [h["text"] for h in heard if h["rule"] in MONEY_RULES]
         tech = [h for h in after if h["rule"] in MONEY_RULES and h["text"] == self.tech_text]
         n_skipped = 2 if self.case.with_it is not None else 1
@@ -224,11 +275,14 @@ class SpendScenario:
             "skip_when": skip_t is not None and behind_s <= skip_t <= behind_s + 15.0,
             "skip_quiet": not any(self.skip_words in h["text"] for h in after),
             "build_done": self.next_line == f"Build done, {n_skipped} skipped",
-            "upgrade_once": len(upgrades) == 1 and upgrades[0]["text"] == self.upgrade_text,
+            "upgrade_once": len(levels) == 1,
             "research": self.research_seen,
             "money_tech": len(tech) == 1,
             "money_no_repeat": all(n <= 1 + max_repeats for n in Counter(money).values()),
         }
+        if self.case.key is not None:  # the key research: once, then started
+            checks["key_once"] = len(keys) == 1
+            checks["key_research"] = self.key_seen
         return {
             "scenario": "spend",
             "race": self.race,
@@ -236,6 +290,7 @@ class SpendScenario:
             "checks": checks,
             "heard": heard,
             "researched_at": self.researched_at,
+            "key_ordered": self.ordered,
             "next_line": self.next_line,
         }
 

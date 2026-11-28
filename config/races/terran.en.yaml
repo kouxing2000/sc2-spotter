@@ -55,3 +55,11 @@ upgrade_names:
   TERRANSHIPWEAPONSLEVEL1: "Ship Weapons 1"
   TERRANSHIPWEAPONSLEVEL2: "Ship Weapons 2"
   TERRANSHIPWEAPONSLEVEL3: "Ship Weapons 3"
+  # key research (upgrade_next, 2026-11-27)
+  STIMPACK: "Stimpack"
+  SHIELDWALL: "Combat Shield"
+  PUNISHERGRENADES: "Concussive Shells"
+  HIGHCAPACITYBARRELS: "Infernal Pre-Igniter"
+  DRILLCLAWS: "Drilling Claws"
+  BANSHEECLOAK: "Cloaking Field"
+  BANSHEESPEED: "Hyperflight Rotors"

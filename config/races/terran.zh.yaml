@@ -55,3 +55,11 @@ upgrade_names:
   TERRANSHIPWEAPONSLEVEL1: 飞船攻击一级
   TERRANSHIPWEAPONSLEVEL2: 飞船攻击二级
   TERRANSHIPWEAPONSLEVEL3: 飞船攻击三级
+  # key research (upgrade_next, 2026-11-27): the builds' words
+  STIMPACK: 兴奋剂
+  SHIELDWALL: 战斗盾
+  PUNISHERGRENADES: 震撼弹
+  HIGHCAPACITYBARRELS: 蓝火
+  DRILLCLAWS: 寡妇雷钻地
+  BANSHEECLOAK: 女妖隐形
+  BANSHEESPEED: 女妖加速
