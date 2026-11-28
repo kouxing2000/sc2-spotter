@@ -43,6 +43,10 @@ steps:
   - { supply: 70, item: STIMPACK, say: 兴奋剂, label: Stimpack }
   - { supply: 70, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
   - { supply: 81, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
+  # Combat shield (6:03) starts while stim (5:19, 100 s) still runs: a second tech lab (Clem's
+  # second barracks probably lands on the factory's, which makes a reactor at 5:40). Without
+  # this step the player waited for stim's tech lab and gave the shield up (simtest 2026-11-27).
+  - { supply: 81, item: BARRACKSTECHLAB, say: 第二个兵营科技挂件, label: Barracks Tech Lab }
   - { supply: 81, item: SHIELDWALL, say: 战斗盾, label: Combat Shield }
 # Around 7:00: Clem's push. One tank and one raven from the tech labs; mines and medivacs keep coming.
 army:

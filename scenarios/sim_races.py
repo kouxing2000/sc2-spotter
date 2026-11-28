@@ -22,8 +22,10 @@ Modeled on protoss_build.py and zerg_build.py, which stay as they are.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from sc2.constants import EQUIVALENTS_FOR_TECH_PROGRESS
 from sc2.data import Race
 from sc2.dicts.unit_research_abilities import RESEARCH_INFO
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
@@ -81,6 +83,21 @@ SUPPLY = {
     "protoss": UnitTypeId.PYLON,
     "zerg": UnitTypeId.OVERLORD,
 }
+TECHLABS = frozenset(
+    {UnitTypeId.BARRACKSTECHLAB, UnitTypeId.FACTORYTECHLAB, UnitTypeId.STARPORTTECHLAB}
+)
+LIFT = {
+    UnitTypeId.BARRACKS: AbilityId.LIFT_BARRACKS,
+    UnitTypeId.FACTORY: AbilityId.LIFT_FACTORY,
+    UnitTypeId.STARPORT: AbilityId.LIFT_STARPORT,
+}
+LAND = {
+    UnitTypeId.BARRACKS: AbilityId.LAND_BARRACKS,
+    UnitTypeId.FACTORY: AbilityId.LAND_FACTORY,
+    UnitTypeId.STARPORT: AbilityId.LAND_STARPORT,
+}
+SWAP_DONORS = (UnitTypeId.STARPORT, UnitTypeId.BARRACKS, UnitTypeId.FACTORY)  # whose tech lab first
+SWAP_HOLD_S = 5.0  # the swap's two buildings get no other orders until this after its last look
 REORDER_S = 5.0  # a unit or building given an order is not given another this soon
 WARP_REORDER_S = 2.0  # a warp gate just ordered: its cooldown shows in a later observation
 # what a race adds when its money floats (army.float_minerals for army.float_s)
@@ -94,6 +111,15 @@ NEED_NO_POWER = frozenset(
     {UnitTypeId.NEXUS, UnitTypeId.PYLON, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH}
 )
 WORKER = {"terran": UnitTypeId.SCV, "protoss": UnitTypeId.PROBE, "zerg": UnitTypeId.DRONE}
+
+
+def has_ready(bot: CopilotBot, kind: UnitTypeId) -> bool:
+    """A finished `kind`, or what it turns into (burnysc2's EQUIVALENTS_FOR_TECH_PROGRESS: an
+    orbital or a planetary is a command center, a lowered depot a depot, a lair a hatchery).
+    2026-11-27: minedrop's Engineering Bay (it needs a command center) was given up with both
+    command centers turned orbital, "no maker free"."""
+    kinds = {kind, *EQUIVALENTS_FOR_TECH_PROGRESS.get(kind, set())}
+    return bool(bot.structures(kinds).ready)
 
 
 def raw_orders(unit: Unit) -> list[int]:
@@ -137,6 +163,21 @@ def pending(bot: CopilotBot, item: UnitTypeId) -> int:
     return n
 
 
+@dataclass
+class Swap:
+    """An add-on swap under way (`Hands.swap`): the step's building on a reactor (the taker)
+    and another kind on a tech lab (the donor) trade places."""
+
+    taker: int
+    donor: int
+    kind: UnitTypeId  # the taker's (landed) kind
+    donor_kind: UnitTypeId
+    taker_at: Point2
+    donor_at: Point2
+    seen: float  # the step's last look (the hold lapses SWAP_HOLD_S after)
+    lifted: bool = False  # the lift orders are sent
+
+
 def makers_of(item: UnitTypeId) -> list[UnitTypeId]:
     return sorted((m for m, made in TRAIN_INFO.items() if item in made), key=lambda m: m.value)
 
@@ -154,6 +195,9 @@ class Hands:
         self.actions = 0  # commands sent (the APM the profile allows is counted outside)
         self.why = ""  # why the last make / research could not be done (the report)
         self._ordered: dict[int, float] = {}  # maker -> when it was last given an order
+        self._swap: Swap | None = None  # an add-on swap under way (swap)
+        self._addon_sent: dict[int, tuple[UnitTypeId, float]] = {}  # building -> add-on, when
+        self.addons_not_taken = 0  # add-on orders that never showed (ordered again)
 
     async def order(
         self, tags: list[int], ability: AbilityId, target: Any = None, queue: bool = False
@@ -188,7 +232,7 @@ class Hands:
             if info is None:
                 continue
             required = info.get("required_building")
-            if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+            if isinstance(required, UnitTypeId) and not has_ready(bot, required):
                 return False
             for b in bot.structures(kind).ready:
                 if not raw_orders(b) and not self.unpowered(b):
@@ -242,7 +286,7 @@ class Hands:
         if info is None or not bot.can_afford(item):
             return False
         required = info.get("required_building")
-        if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+        if isinstance(required, UnitTypeId) and not has_ready(bot, required):
             return False
         ability = info["ability"]
         assert isinstance(ability, AbilityId)
@@ -295,16 +339,119 @@ class Hands:
         return await bot.find_placement(item, near=toward, max_distance=20, addon_place=addon)
 
     async def addon(self, item: UnitTypeId) -> bool:
-        """A tech lab or reactor on an idle finished building without one."""
+        """A tech lab or reactor on an idle finished building without one; done once it shows
+        (`_addon_shown`). A tech lab step with every such building on a reactor: the build's
+        add-on swap (`swap`)."""
         bot = self.bot
         kind, ability = ADDONS[item]
+        shown = self._addon_shown(item, ability)
+        if shown is not None:
+            return shown
+        ready = bot.structures(kind).ready
+        bare = [b for b in ready if not b.has_add_on and not b.is_flying]
+        reactors = self._swap is not None or any(b.has_reactor for b in ready)
+        if item in TECHLABS and not bare and reactors:
+            return await self.swap(kind)
         if not bot.can_afford(item):
             return False
-        for b in bot.structures(kind).ready:
-            if not raw_orders(b) and not b.is_flying and not b.has_add_on:
+        for b in bare:
+            if not raw_orders(b) and bot.time - self._ordered.get(b.tag, -99.0) >= REORDER_S:
                 await self.order([b.tag], ability)
-                return True
+                self._ordered[b.tag] = bot.time  # production leaves it alone meanwhile
+                self._addon_sent[b.tag] = (item, bot.time)
+                self.why = "add-on ordered"
+                return False
         return False
+
+    def _addon_shown(self, item: UnitTypeId, ability: AbilityId) -> bool | None:
+        """An add-on ordered at an earlier look: True once it shows (the add-on, or the order
+        on its building), False while it may still show, None when it never came (ordered
+        again). 2026-11-27: minedrop's Factory Tech Lab counted as done at the order, and the
+        factory trained a widow mine instead (production's order a second later, before the
+        add-on's order showed): no tech lab, so no tanks all game."""
+        bot = self.bot
+        for tag, (what, at) in list(self._addon_sent.items()):
+            if what != item:
+                continue
+            b = bot.structures.find_by_tag(tag)
+            if b is not None and (b.has_add_on or ability.value in raw_orders(b)):
+                del self._addon_sent[tag]
+                return True
+            if b is not None and bot.time - at < REORDER_S:
+                self.why = "add-on ordered"
+                return False
+            del self._addon_sent[tag]
+            self.addons_not_taken += 1
+            self.why = f"add-on order not taken ({self.addons_not_taken}x)"
+        return None
+
+    # ------------------------------------------------------------ the add-on swap
+
+    def held(self, tag: int) -> bool:
+        """One of the swap's two buildings: production leaves it alone, so it can lift once
+        its current order is done."""
+        s = self._swap
+        return s is not None and tag in (s.taker, s.donor) and self.bot.time - s.seen < SWAP_HOLD_S
+
+    def _addon_busy(self, building: Unit) -> bool:
+        addon = self.bot.structures.find_by_tag(building.add_on_tag)
+        return addon is not None and bool(raw_orders(addon))
+
+    def _pick_swap(self, kind: UnitTypeId) -> Swap | None:
+        bot = self.bot
+        takers = [b for b in bot.structures(kind).ready if b.has_reactor and not b.is_flying]
+        donors = [
+            b
+            for k in SWAP_DONORS
+            if k != kind
+            for b in bot.structures(k).ready
+            if b.has_techlab and not b.is_flying
+        ]
+        if not takers or not donors:
+            return None
+        taker = min(takers, key=lambda b: len(raw_orders(b)))
+        donor = min(donors, key=lambda b: (SWAP_DONORS.index(b.type_id), len(raw_orders(b))))
+        return Swap(
+            taker.tag, donor.tag, kind, donor.type_id, taker.position, donor.position, bot.time
+        )
+
+    async def swap(self, kind: UnitTypeId) -> bool:
+        """The tech lab step of a build that swaps add-ons (tvtstd: the source's stim at 5:27
+        with no barracks tech lab of its own): a `kind` on a reactor and a building of another
+        kind on a tech lab lift off and each lands where the other stood. Driven by the step's
+        looks: wait for both to be idle (`held` keeps production off them), lift, and once
+        both fly, land; done when the land orders are sent, as a building step is when its
+        worker is sent (the tracker counts the add-on as the `kind`'s tech lab once it lands).
+        2026-11-27: the player gave tvtstd's swap step up ("no maker free")."""
+        bot = self.bot
+        self.why = "swapping add-ons"
+        s = self._swap
+        if s is not None and (bot.time - s.seen > SWAP_HOLD_S or s.kind != kind):
+            s = None  # an old pick the step stopped looking at: pick again
+        if s is None:
+            s = self._swap = self._pick_swap(kind)
+            if s is None:
+                self.why = "no add-on to swap"
+                return False
+        s.seen = bot.time
+        taker = bot.structures.find_by_tag(s.taker)
+        donor = bot.structures.find_by_tag(s.donor)
+        if taker is None or donor is None:
+            self._swap = None  # one was destroyed
+            return False
+        if not s.lifted:
+            if raw_orders(taker) or raw_orders(donor) or self._addon_busy(donor):
+                return False
+            await self.order([taker.tag], LIFT[s.kind])
+            await self.order([donor.tag], LIFT[s.donor_kind])
+            s.lifted = True
+            return False
+        if not (taker.is_flying and donor.is_flying) or raw_orders(taker) or raw_orders(donor):
+            return False  # still lifting off
+        await self.order([taker.tag], LAND[s.kind], s.donor_at)
+        await self.order([donor.tag], LAND[s.donor_kind], s.taker_at)
+        self._swap = None
+        return True
 
     def ability(self, item: UnitTypeId, info: dict[str, Any]) -> AbilityId:
         """`creation_id` (the game data's creation ability, rule 3; the baneling morph by its
@@ -324,7 +471,7 @@ class Hands:
         if info is None or not bot.larva or not bot.can_afford(item):
             return False
         required = info.get("required_building")
-        if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+        if isinstance(required, UnitTypeId) and not has_ready(bot, required):
             return False
         larva = max(bot.larva, key=lambda u: u.tag)
         await self.order([larva.tag], self.ability(item, info))
@@ -351,12 +498,12 @@ class Hands:
                 continue  # warped in below
             info = TRAIN_INFO[kind][item]
             required = info.get("required_building")
-            if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+            if isinstance(required, UnitTypeId) and not has_ready(bot, required):
                 continue
             pool = bot.structures(kind).ready | bot.units(kind)
             for maker in pool:
                 slots = 2 if maker.is_structure and maker.has_reactor else 1
-                if len(raw_orders(maker)) >= slots or maker.is_flying:
+                if len(raw_orders(maker)) >= slots or maker.is_flying or self.held(maker.tag):
                     continue
                 if bot.time - self._ordered.get(maker.tag, -99.0) < REORDER_S:
                     continue  # just ordered (a morph shows a while later)
@@ -399,7 +546,7 @@ class Hands:
         if info is None or not bot.can_afford(item):
             return False
         required = info.get("required_building")
-        if isinstance(required, UnitTypeId) and not bot.structures(required).ready:
+        if isinstance(required, UnitTypeId) and not has_ready(bot, required):
             return False
         ability = info["ability"]
         assert isinstance(ability, AbilityId)
