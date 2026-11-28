@@ -9367,3 +9367,32 @@ Steven："验证过一次就够了"，"不需要有单元测试去保证它们�
 - 主会话改的一处：删了 nightly 里神族会话加的 `r3-protoss-voidray`。Steven 说开局"验证过一次就够了"，"不需要有单元测试去保证它们每次都能过"；voidray 已经打通过一次（10 分钟 39/39）。
 - 检查：ruff 通过；mypy 225 个文件没有问题；pytest 2285 个全过，49 秒；lean 56/56（`runs/suite-lean-20261127-*`，42 条命令分 5 组，1882.7 墙钟秒）。
 - 开局各打一局到这里：人族 minedrop、2v2rax 过，tvtstd 差第三个指挥中心（跟踪算错）；虫族 onebase 过，hgp、zvpmacro、zvtbane 在 auto_queens 自动时放弃三矿（关掉以后都走完）。接下来：虫族会话修 auto_queens 让着 build 的下一步；人族会话修跟踪把没造的步骤算成做完、模拟玩家的建造被拒不重试；神族会话打 3gatestalker、blink、blinkcolossus、onebase。
+
+## 神族四个开局各打一局：blink、3gatestalker、blinkcolossus、onebase（2026-11-27，神族会话）
+
+Steven："验证过一次就够了"，"不需要有单元测试去保证它们每次都能过"，"我觉得起码要打一遍"；"不一定非得要赢……把顺序能跑一遍就够了"；"可以把敌人调得相对弱一点"。按主会话的交代：每个开局一条 `copilot simtest`，电脑 Easy，`--vs` 用开局写的对手种族，seed 1、careful，不加 `--strict`。判过的标准：模拟玩家每一步都按顺序做了，一步不放弃、不跳过，跟踪也全部做完；输赢不算。没有加进 `config/suites.yaml`。voidray 上一批已经打通过（10 分钟 39/39），这次没打。
+
+**结果：四个都过了**
+
+| 开局 | 命令（都是 `copilot simtest --race protoss --build KEY`） | 跟踪 | 模拟玩家：做了 / 放弃 | 对局 | 墙钟 | 运行文件夹 |
+| --- | --- | --- | --- | --- | --- | --- |
+| blink | `--vs protoss:Easy --map Simple64 --minutes 8` | 17/17 | 15 / 0 | 8 分钟到，平 | 112.6 秒 | `runs/simtest-protoss-20261127-212321` |
+| 3gatestalker | `--vs protoss:Easy --map Simple96 --minutes 9` | 24/24 | 19 / 0 | 9 分钟到，平 | 137.8 秒 | `runs/simtest-protoss-20261127-212554` |
+| blinkcolossus | `--vs terran:Easy --map Simple96 --minutes 9` | 27/27 | 24 / 0 | 8:44 赢（最后一步 6:30） | 145.3 秒 | `runs/simtest-protoss-20261127-212851` |
+| onebase | `--mode 2v2 --vs zerg:Easy --ally protoss:Easy --map Flat64_2v2 --minutes 8` | 22/22 | 20 / 0 | 7:35 赢（最后一步 5:18） | 155.8 秒 | `runs/simtest-protoss-20261127-213134` |
+
+- “做了”只算模拟玩家自己下的步骤。水晶塔归 auto_supply，跟踪开局就把它们算成做完；跟踪已经算做完的兵（军队生产先造出来的）模拟玩家跳过：3gatestalker 第 9、10、12 步的追猎者，blinkcolossus 第 17 步的观察者。所以“做了”比步骤总数少。
+- 跟踪有没有把没造的算成做完：我把 `events.jsonl` 的 `build_step` 和模拟玩家的步骤逐条对过，每一步跟踪算完成的时间都在模拟玩家下命令之后 0–3 秒。上面跳过的那几步，兵是真造出来了（造兵总数里有：追猎者 82 个、观察者 7 个）。结束时 3gatestalker、blinkcolossus 有 3 个基地，blink 2 个，onebase 1 个，和开局一致。四局都没有被游戏拒绝的建造或研究命令（只有一次闪烁冷却，是微操的）。
+- 时间和来源对得上。3gatestalker：第三个传送门 2:57（来源约 2:50）、分矿 3:42（约 3:25）、暮光 4:50（约 5:05）、闪烁 5:29（约 5:40）、三矿 6:11 和护盾充能器 6:15（约 6:40）、冲锋 7:17（约 7:00）。blinkcolossus：三矿 4:46（约 4:30）、地面攻击一级 6:18（约 6:05）、机械研究所 6:20（约 6:15）、第四个气矿 6:30（约 6:35）。blink 是示例，onebase 是我们自己的变体，都没有来源时间。
+- onebase 按它写的用途打 2v2（小地图组队），没打 1v1。
+
+**11-25 nightly 里那三个为什么没过**
+- 不是顺序的问题，是 `--strict` 的自动标记：3gatestalker、blink（careful，seed 51、52）是 5:00 只有 22 个农民、要 28 个（below_benchmark）；blinkcolossus（sloppy，seed 53）是 0:29 卡人口 8 秒（supply_blocked）。那三局的顺序也都走完了：做了 22、15、23 步，放弃 0；blinkcolossus 有 1 步是 sloppy 故意跳过、后来又补上的。
+- 这次 seed 1 的三局都没有标记。
+
+**顺带看到的（没改）**
+- onebase 那局有一个自动标记：5:00 只有 22 个农民、要 28 个（below_benchmark）。和人族 2v2rax 一样：一矿的开局，`config/simtest.yaml` 里没有给它单独的农民曲线。加 `--strict` 的话这局算失败。这是模拟玩家的通用配置，这次不归神族会话。
+
+**改了什么**：开局、模拟玩家和副驾都没有改，只加了这一段。
+
+**检查**：ruff 通过；mypy 225 个文件没有问题；pytest 全量 2285 个全过（60 秒）。四局每局墙钟 113–156 秒。
