@@ -53,6 +53,7 @@ MACRO: tuple[Named, ...] = (
     Named("auto_gas", ("gas",)),
     Named("auto_cancel", ("cancel",)),
     Named("auto_deploy", ("deploy",)),  # shared micro with a mode (deviation 185)
+    Named("auto_step", ("step",)),  # the build's step made for you, off by default (2026-11-27)
 )
 # The coach's rules switched on their own (2026-11-26, for Steven's test: the plan, the scout,
 # "钱够了" and the two hints of deviation 187; deviation 190). In the start window, the menu and

@@ -58,6 +58,7 @@ OLD_SHORT_NAMES = {
     "auto_scan": "scan",
     "auto_stim": "stim",
     "auto_deploy": "deploy",
+    "auto_step": "step",
     "auto_cancel": "cancel",
     "auto_shade": "shade",
     "auto_feedback": "feedback",
@@ -94,6 +95,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("gas", "auto_gas"),
         ("cancel", "auto_cancel"),
         ("deploy", "auto_deploy"),
+        ("step", "auto_step"),
     ]
     assert list(COACH_WORDS.items()) == [
         ("plan", "plan"),
@@ -106,7 +108,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
     old_micro += ("kite", "unseen_fire", "march", "support_safety")
     assert old_micro == BEHAVIOR_IDS
     old_macro = ("idle_worker", "auto_repair", "auto_supply", "auto_worker", "auto_gas")
-    old_macro += ("auto_cancel", "auto_deploy")
+    old_macro += ("auto_cancel", "auto_deploy", "auto_step")
     assert old_macro == MACRO_IDS
     assert list(COACH_SWITCHES.items()) == [
         ("plan", ("plan",)),

@@ -23,6 +23,7 @@ SWITCH_VALUES = (ON, OFF)
 MODE_VALUES = ("off", "remind", "auto")
 STATES_PER_LINE = 5  # a line of !status: the group, then five switches with their states
 COMMANDS_PER_LINE = 4  # a line of !help: the group and its values, then four commands
+MAX_LINE = 80  # and a line is broken earlier when it would be longer (2026-11-27: !step)
 # The commands that switch no assist: (as typed, its words in reminders)
 OTHER_COMMANDS = (
     ("!on / !off", "help_master"),
@@ -85,13 +86,29 @@ def _chunks(items: Sequence[str], size: int) -> list[Sequence[str]]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 
+def _lines(messages: Messages, label: str, items: Sequence[str], size: int) -> list[str]:
+    """The items `size` a line at most, and a line no longer than MAX_LINE while it has more
+    than one item."""
+    out: list[str] = []
+    chunk: list[str] = []
+    for item in items:
+        longer = len(_line(messages, label, [*chunk, item])) > MAX_LINE
+        if chunk and (len(chunk) == size or longer):
+            out.append(_line(messages, label, chunk))
+            chunk = []
+        chunk.append(item)
+    if chunk:
+        out.append(_line(messages, label, chunk))
+    return out
+
+
 def status_chat(messages: Messages, master: bool, switches: Sequence[Switch]) -> list[str]:
     """The voice's line, then every switch with its state, by group."""
     lines = [status_voice(messages, master, switches)]
     for group, members in _groups(switches):
         label = messages.reminder(f"group_{group}")
         states = [switch_state(messages, s) for s in members]
-        lines += [_line(messages, label, chunk) for chunk in _chunks(states, STATES_PER_LINE)]
+        lines += _lines(messages, label, states, STATES_PER_LINE)
     return lines
 
 
@@ -103,8 +120,8 @@ def help_chat(messages: Messages, switches: Sequence[Switch]) -> list[str]:
         values = "|".join(MODE_VALUES if group == MACRO else SWITCH_VALUES)
         label = f"{messages.reminder(f'group_{group}')} {values}"
         named = [f"!{s.word} {messages.name(s.id)}" for s in members if s.word]
-        lines += [_line(messages, label, chunk) for chunk in _chunks(named, COMMANDS_PER_LINE)]
+        lines += _lines(messages, label, named, COMMANDS_PER_LINE)
     other = [f"{typed} {messages.reminder(key)}" for typed, key in OTHER_COMMANDS]
     label = messages.reminder("group_other")
-    lines += [_line(messages, label, chunk) for chunk in _chunks(other, COMMANDS_PER_LINE)]
+    lines += _lines(messages, label, other, COMMANDS_PER_LINE)
     return lines

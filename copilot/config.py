@@ -649,6 +649,19 @@ class AutoDeployConfig(MacroBehaviorConfig):
         return v
 
 
+class AutoStepConfig(MacroBehaviorConfig):
+    """auto_step (Steven, 2026-11-27: "如果我听不到, 可不可以让他自己给我造一个?", "加, 可开关";
+    copilot/macro/auto_step.py): on auto, the build's current step is made for you once it has
+    been due wait_s, until late_s (past that its moment is gone), with its money, supply and
+    buildings there; at most max_tries orders a step. Default off (config/default.yaml).
+    placement_distance: how far from the search point a building's spot may be (cells)."""
+
+    wait_s: float = Field(default=30.0, ge=0.0)
+    late_s: float = Field(default=90.0, ge=0.0)
+    max_tries: int = Field(default=2, ge=1)
+    placement_distance: float = Field(default=14.0, gt=0.0)
+
+
 class MacroConfig(_Strict):
     """Every section is config/default.yaml's (none has a Python default: one source)."""
 
@@ -661,6 +674,8 @@ class MacroConfig(_Strict):
     # every race (copilot/micro/behaviors/auto_deploy.py, deviation 185); its table of units
     # is config/default.yaml's
     auto_deploy: AutoDeployConfig
+    # every race, off by default (Steven, 2026-11-27): copilot/macro/auto_step.py
+    auto_step: AutoStepConfig
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}

@@ -55,6 +55,8 @@ lean:
         covers: [coach, coach.production_more, coach.gas_more]
       - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
         covers: [coach]
+      - auto_step: scenario auto_step  # the build's step made for you, on and off (2026-11-27)
+        covers: [auto_step]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - zerg_cocontrol: scenario zerg_cocontrol
@@ -150,6 +152,10 @@ nightly:
         covers: [coach]
       - spend-zerg: scenario spend --race zerg
         covers: [coach]
+      - auto_step-terran: scenario auto_step --race terran  # the lean item plays Protoss
+        covers: [auto_step]
+      - auto_step-zerg: scenario auto_step --race zerg
+        covers: [auto_step]
       - gas_plan-terran: scenario gas_plan --race terran
         covers: [auto_gas, auto_gas.plan]
       - money: scenario money

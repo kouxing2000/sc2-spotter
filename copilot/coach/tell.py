@@ -132,3 +132,11 @@ class TellsFirst(Protocol):
     """A behavior with a tell-first (auto_queens): the coach says its lines."""
 
     tell: TellFirst
+
+
+@runtime_checkable
+class HelpsBuild(Protocol):
+    """A behavior that makes the build's step for you (auto_step): (step index, item, game
+    seconds) it ordered; the coach says "帮你造了..." once that step is done (Coach._helped)."""
+
+    helped: list[tuple[int, str, float]]

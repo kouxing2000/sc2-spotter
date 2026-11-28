@@ -61,6 +61,7 @@ def test_terran_macro_behaviors() -> None:
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
         ("auto_deploy", "auto"),  # shared (copilot/micro/behaviors/auto_deploy.py)
+        ("auto_step", "off"),  # shared, off by default (copilot/macro/auto_step.py)
         # Terran's skills (copilot/races/terran_*.py), highest priority first
         ("auto_stim", "auto"),
         ("auto_scan", "auto"),

@@ -36,6 +36,8 @@ class NextStep:
     minerals: int  # its cost (the game data's)
     vespene: int
     due_for_s: float  # how long it has been due (0 while not)
+    index: int = -1  # its index in the build (auto_step tells the coach which one it made)
+    supply_cost: float = 0.0  # a unit's supply (the game data's)
 
 
 @dataclass(frozen=True)

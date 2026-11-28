@@ -398,6 +398,24 @@ macro:
 
   # Steven, 2026-11-23: "auto build/assign seems not works for gas". Each finished gas building
   # at a finished base gets workers_per_gas workers from that base's minerals. !gas off|remind|auto
+  # Steven, 2026-11-27 ("先知 is critical? ... 如果我听不到，可不可以让他自己给我造一个？", chose "加，
+  # 可开关"): on auto, the build's current step is made for you once it has been due wait_s, and
+  # until late_s (later, its moment is gone: the coach skips it); its money, supply and buildings
+  # there; only that step (a building at a placement.py spot, a unit at an idle building or a
+  # larva, a warp-in, a research). "帮你造了先知". Off by default; in game !step auto | off.
+  auto_step:
+    mode: "off"
+    priority: 28               # before auto_worker (25): its money is held first (Budget)
+    max_duration_s: 15.0       # a worker walks to the spot and starts; one order for a building
+    min_human_quiet_ms: 3000   # a unit you ordered within 3 s is left alone
+    restore: keep
+    color: [120, 255, 200]
+    label: AI-step
+    wait_s: 30.0
+    late_s: 90.0
+    max_tries: 2
+    placement_distance: 14.0
+
   auto_gas:
     mode: auto
     priority: 15

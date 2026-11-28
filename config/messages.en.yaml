@@ -112,6 +112,7 @@ reminders:
   # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
   production_more_to: "Every {name} is busy and money is banking: get to {target}"   # with the number to have
   build_skip: "Skip {name} for now"                       # a step left behind; build_next names the next one
+  build_helped: "Made {name} for you"                   # auto_step made the build's step
   upgrade_next: "The {maker} is idle: research {item}"            # an idle upgrade building
   upgrade_prereq: "{item} needs a {building} first"         # its building missing
   spend_tech: "Too many minerals: build a {building}, {unit} needs it"   # a building the build's army needs
@@ -171,6 +172,7 @@ names:
   auto_repair: "Auto repair"
   auto_supply: "Auto supply depots"
   auto_worker: "Auto workers"
+  auto_step: "Auto build step"
   auto_gas: "Auto gas"
   auto_cancel: "Auto cancel"
   auto_deploy: "Auto deploy"

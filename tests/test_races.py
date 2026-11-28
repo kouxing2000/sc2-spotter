@@ -226,12 +226,14 @@ def test_a_race_without_a_behavior_says_so(monkeypatch: pytest.MonkeyPatch) -> N
     )
     monkeypatch.setattr(pipeline, "get_race", lambda name: no_repair)
     game = Game()
-    # and the shared auto_gas (every race with gas buildings), auto_cancel and auto_deploy
+    # and the shared auto_gas (every race with gas buildings), auto_cancel, auto_deploy and
+    # auto_step (off by default, 2026-11-27)
     assert dict(game.copilot.switches.modes()) == {
         "idle_worker": "auto",
         "auto_gas": "auto",
         "auto_cancel": "auto",
         "auto_deploy": "auto",
+        "auto_step": "off",
     }
     game.chat = ["!repair auto"]
     game.tick()

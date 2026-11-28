@@ -79,7 +79,7 @@ from copilot.coach.plan import GamePlan, need_met, plan_items
 from copilot.coach.requirements import Needs, all_names
 from copilot.coach.said import SaidLog
 from copilot.coach.scout import Scout
-from copilot.coach.tell import TELL_PRIORITY, TellFirst, TellsFirst
+from copilot.coach.tell import TELL_PRIORITY, HelpsBuild, TellFirst, TellsFirst
 from copilot.coach.voice import full_text
 from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.control.switches import with_coach_rule
@@ -89,6 +89,7 @@ from copilot.snapshot import Point, Snapshot, UnitView
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
+HELP_SETTLE_S = 5.0  # auto_step's order: said once its step is done, forgotten after this long
 
 
 def expansion_type(race: RaceProfile) -> str | None:
@@ -176,6 +177,8 @@ class Coach:
         # what was said, how often, when last: behind, prereq, money, afford, ready, low
         self.said_log = SaidLog()
         self.tellers: list[TellFirst] = []  # the behaviors' tell-first (collect_tellers)
+        self.helpers: list[HelpsBuild] = []  # auto_step: "帮你造了..." (collect_tellers)
+        self.helped_lines = 0  # those said (the summary, the scenario)
         self.tell_lines = 0  # their lines said (the summary / scenarios)
         # a step made at a building (research at a twilight council, a stalker at a gateway;
         # Steven, 2026-11-24): the building it waited for after it was announced, when it
@@ -362,6 +365,7 @@ class Coach:
         """The behaviors' tell-first, whose lines this coach says (copilot/coach/tell.py): the
         pipeline's, once, when the copilot is built."""
         self.tellers = [b.tell for b in behaviors.values() if isinstance(b, TellsFirst)]
+        self.helpers = [b for b in behaviors.values() if isinstance(b, HelpsBuild)]
 
     def step(
         self, snap: Snapshot, auto_supply_mode: str = "auto", auto_worker_mode: str = "off"
@@ -373,8 +377,36 @@ class Coach:
         told = self._told(snap) if self.enabled else []
         return sorted([*out, *told], key=lambda r: -r.priority) if told else out
 
+    def _helped(self, snap: Snapshot) -> list[Reminder]:
+        """auto_step made a build step (Steven, 2026-11-27): "帮你造了先知" once the step is done
+        (the order was taken), with "Copilot made: Oracle" on screen; an order whose step is
+        not done within HELP_SETTLE_S (refused) is forgotten."""
+        out: list[Reminder] = []
+        tracker = self.tracker
+        for helper in self.helpers:
+            keep = []
+            for index, item, at in helper.helped:
+                if self.said_log.has("helped", index):
+                    continue  # said once a step
+                if (
+                    tracker is not None
+                    and index in tracker.done
+                    and 0 <= index < len(tracker.order.steps)
+                ):
+                    self.said_log.said("helped", index, snap.time)
+                    step = tracker.order.steps[index]
+                    text = self.messages.reminder("build_helped").format(name=step.say)
+                    # no steps=: the voice drops a build line whose steps are done (still_true)
+                    out.append(Reminder("auto_step", text, TELL_PRIORITY))
+                    self.show(f"Copilot made: {step.label}", snap.time)
+                    self.helped_lines += 1
+                elif snap.time - at < HELP_SETTLE_S:
+                    keep.append((index, item, at))
+            helper.helped[:] = keep
+        return out
+
     def _told(self, snap: Snapshot) -> list[Reminder]:
-        out = []
+        out = self._helped(snap)
         for tell in self.tellers:
             key = tell.take(snap)
             if key is not None:

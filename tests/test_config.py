@@ -93,8 +93,10 @@ def test_default_rules() -> None:
     """What holds for every behavior, whatever its numbers."""
     cfg = load_config()
     assert list(cfg.behaviors.by_id()) == list(BEHAVIOR_IDS)
-    for macro in cfg.macro.by_id().values():  # every shared macro behavior starts on auto
-        assert macro.mode == "auto" and macro.restore == "keep" and macro.label.isascii()
+    for name, macro in cfg.macro.by_id().items():  # every shared macro behavior starts on auto
+        # but auto_step, which Steven asked to be off until he turns it on (2026-11-27)
+        assert macro.mode == ("off" if name == "auto_step" else "auto"), name
+        assert macro.restore == "keep" and macro.label.isascii()
     assert cfg.hotkeys.bindings() == {"mouse5": "master", "mouse4": "mute"}  # only those two
 
 

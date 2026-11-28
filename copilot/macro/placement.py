@@ -17,6 +17,13 @@ the nearest one is taken. Spots of depots ordered but not yet started are auto_s
 Race hook: an auto_supply with an async `find_spot(bot, near)` (`FindsSpot`) picks its own spot
 (Protoss spreads its pylons: copilot/races/protoss_supply.py, protoss_placement.py) and may
 fall back to the shared one, `CopilotBot.default_supply_spot`.
+
+auto_step (copilot/macro/auto_step.py, 2026-11-27) asks the same way (`wanted`), answered after
+auto_supply's (`answer_step`): a building on the same grid with lanes around the depot search
+point, its own size (the game data's footprint), the add-on spot of a barracks, factory or
+starport free too, a Protoss one within a finished pylon's power field; a townhall at the next
+expansion (burnysc2's get_next_expansion); a warp-in at a spot by a pylon with a warp gate whose
+warp-in the game offers now.
 """
 
 from __future__ import annotations
@@ -45,6 +52,8 @@ __all__ = [
     "FindsSpot",
     "Footprint",
     "answer_placement",
+    "answer_step",
+    "building_spot",
     "default_supply_spot",
     "footprints",
     "mining_lines",
@@ -60,6 +69,8 @@ MINING_REACH = 12.0  # a mineral field this near a townhall is its (the path to 
 # addon_place); kept free next to a production building without one
 ADDON_OFFSET = (2.5, -0.5)
 ADDON_MAKERS = frozenset({"BARRACKS", "FACTORY", "STARPORT"})
+POWER_RADIUS = 6.5  # a pylon's power field (unverified: burnysc2's PSIONIC_MATRIX_RANGE is 6.5)
+NO_POWER = frozenset({"NEXUS", "PYLON", "ASSIMILATOR", "ASSIMILATORRICH"})
 
 Footprint = tuple[float, float, float]  # center x, y and half the side (a square)
 
@@ -181,6 +192,12 @@ async def default_supply_spot(bot: BotAI, supply: AutoSupply, near: Point) -> Po
 
 
 async def answer_placement(bot: CopilotBot) -> None:
+    """auto_supply's `placement_wanted`, then auto_step's `wanted` (answer_step)."""
+    await answer_supply(bot)
+    await answer_step(bot)
+
+
+async def answer_supply(bot: CopilotBot) -> None:
     """auto_supply's `placement_wanted`, answered after the pipeline: the race's `find_spot`
     when it has one, otherwise the shared `bot.default_supply_spot`, near
     `bot.depot_search_point`; a `placement` event with the time it took. Read-only queries."""
@@ -203,3 +220,101 @@ async def answer_placement(bot: CopilotBot) -> None:
         spot=supply.placement,
         ms=round((time.perf_counter() - started) * 1000, 2),
     )
+
+
+async def answer_step(bot: CopilotBot) -> None:
+    """auto_step's `wanted` (module docstring): its `spot` (and for a warp-in `spot_unit`), or
+    None, after which it waits a moment before it asks again; a `placement` event. Read-only
+    queries."""
+    from copilot.macro.auto_step import AutoStep
+
+    step = bot.copilot.behaviors.get("auto_step")
+    if not isinstance(step, AutoStep) or step.wanted is None or step.spot is not None:
+        return
+    want = step.wanted
+    started = time.perf_counter()
+    unit: int | None = None
+    if want.how == "expand":
+        found = await bot.get_next_expansion()
+        spot = (found.x, found.y) if found is not None else None
+    elif want.how == "warp":
+        spot, unit = await warp_spot(bot, want.ability)
+    else:
+        spot = await building_spot(bot, want.item, step.step_cfg.placement_distance)
+    step.spot, step.spot_unit = spot, unit
+    if spot is None:
+        step.no_spot(bot.state.game_loop)
+    bot.telemetry.emit(
+        "placement",
+        loop=bot.state.game_loop,
+        item=want.item,
+        spot=spot,
+        ms=round((time.perf_counter() - started) * 1000, 2),
+    )
+
+
+def pylons(bot: BotAI) -> list[Point]:
+    """Finished pylons, the one nearest the start location first."""
+    start = bot.start_location
+    ready = [s for s in bot.structures if s.type_id.name == "PYLON" and s.is_ready]
+    ready.sort(key=lambda s: s.distance_to(start))
+    return [(s.position.x, s.position.y) for s in ready]
+
+
+async def building_spot(bot: BotAI, item: str, reach: float) -> Point | None:
+    """A spot for `item` on the grid with lanes (spaced_spots), its own size, near the depot
+    search point (Protoss: its pylons, each spot in one's power field); a production building
+    that takes an add-on keeps the add-on spot placeable too."""
+    from sc2.ids.unit_typeid import UnitTypeId
+    from sc2.position import Point2
+
+    type_id = UnitTypeId[item]
+    data = bot.game_data.units.get(type_id.value)
+    radius = getattr(data, "footprint_radius", None) if data is not None else None
+    size = 2 * radius if radius else 3.0
+    taken = footprints(bot)
+    lines = mining_lines(bot)
+    powered = bot.race.name.lower() == "protoss" and item not in NO_POWER
+    if powered:
+        fields = pylons(bot)
+        spots = [
+            p
+            for near in fields[:3]
+            for p in spaced_spots(near, size, POWER_RADIUS, taken, lines)
+            if any(math.dist(p, f) + size / 2 <= POWER_RADIUS for f in fields)
+        ]
+    else:
+        supply = bot.copilot.behaviors.get("auto_supply")  # type: ignore[attr-defined]
+        if isinstance(supply, AutoSupply):
+            near = bot.depot_search_point(supply)  # type: ignore[attr-defined]
+        else:
+            near = (bot.start_location.x, bot.start_location.y)
+        spots = spaced_spots(near, size, reach, taken, lines)
+    if not spots:
+        return None
+    placeable = await bot.can_place(type_id, [Point2(p) for p in spots])
+    spots = [p for p, ok in zip(spots, placeable, strict=False) if ok]
+    if item in ADDON_MAKERS and spots:
+        addons = [Point2((p[0] + ADDON_OFFSET[0], p[1] + ADDON_OFFSET[1])) for p in spots]
+        free = await bot.can_place(UnitTypeId.SUPPLYDEPOT, addons)  # a 2x2, as burnysc2 does
+        spots = [p for p, ok in zip(spots, free, strict=False) if ok]
+    return spots[0] if spots else None
+
+
+async def warp_spot(bot: BotAI, ability: int) -> tuple[Point | None, int | None]:
+    """A warp gate whose warp-in (`ability`) the game offers now, and a spot by a pylon for it
+    (burnysc2's find_placement with the warp-in ability)."""
+    from sc2.ids.ability_id import AbilityId
+    from sc2.position import Point2
+
+    gates = [s for s in bot.structures if s.type_id.name == "WARPGATE" and s.is_ready]
+    fields = pylons(bot)
+    if not gates or not fields:
+        return None, None
+    offered = await bot.get_available_abilities(gates)
+    warp = AbilityId(ability)
+    gate = next((g for g, can in zip(gates, offered, strict=False) if warp in can), None)
+    if gate is None:
+        return None, None
+    found = await bot.find_placement(AbilityId(ability), Point2(fields[0]), placement_step=1)
+    return ((found.x, found.y) if found is not None else None), gate.tag

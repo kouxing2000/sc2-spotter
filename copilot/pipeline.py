@@ -313,7 +313,14 @@ class Copilot:
         step = status.current
         minerals, vespene = self.facts.costs.get(step.item, (0, 0))
         return NextStep(
-            step.item, step.supply, step.time_s, int(minerals), int(vespene), status.due_for_s
+            step.item,
+            step.supply,
+            step.time_s,
+            int(minerals),
+            int(vespene),
+            status.due_for_s,
+            index=step.index,
+            supply_cost=self.facts.supply.get(step.item, 0.0) if step.kind == "unit" else 0.0,
         )
 
     def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:

@@ -152,6 +152,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_gas",
         "auto_cancel",
         "auto_deploy",  # shared: no Protoss unit in its table yet
+        "auto_step",  # shared, off by default
     }
     # the casts: copilot/micro/cast.py's CastBehavior (refactor batch 2, 2026-11-27)
     casts = {k for k, b in built.items() if isinstance(b, CastBehavior)}
@@ -165,6 +166,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         ("auto_gas", "auto"),  # shared (copilot/macro/auto_gas.py)
         ("auto_cancel", "auto"),  # shared (copilot/macro/auto_cancel.py)
         ("auto_deploy", "auto"),  # shared (copilot/micro/behaviors/auto_deploy.py)
+        ("auto_step", "off"),  # shared, off by default (copilot/macro/auto_step.py)
         ("auto_shade", "auto"),  # the race's own, highest priority first
         ("auto_feedback", "auto"),
         ("auto_shield", "auto"),
@@ -188,6 +190,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_beam": "AI-beam",
         "auto_shade": "AI-shade",
         "auto_deploy": "AI-deploy",
+        "auto_step": "AI-step",
     }
     assert all(label.isascii() for label in labels.values())
     assert built["auto_chrono"].color == (160, 120, 255)

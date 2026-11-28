@@ -111,6 +111,7 @@ reminders:
   # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
   production_more_to: "{name}都在忙，钱也攒着：补到{target}"   # with the number to have: 补到六个传送门
   build_skip: "先跳过{name}"                       # a step left behind; build_next names the next one
+  build_helped: "帮你造了{name}"                   # auto_step made the build's step (Steven 2026-11-27)
   upgrade_next: "{maker}空着：升{item}"            # an idle upgrade building: 锻炉空着：升地面攻击二级
   upgrade_prereq: "{item}要先有{building}"         # its building missing: 地面攻击二级要先有暮光议会
   spend_tech: "晶矿多了：造{building}，{unit}要用"   # a building the build's army needs
@@ -170,6 +171,7 @@ names:
   auto_repair: 自动修理
   auto_supply: 自动补给站
   auto_worker: 自动造农民
+  auto_step: 自动补步骤
   auto_gas: 自动采气
   auto_cancel: 自动取消
   auto_deploy: 自动收放

@@ -8,6 +8,7 @@ from copilot.config import Config
 from copilot.control.switches import BEHAVIOR_IDS, MACRO_IDS
 from copilot.macro.auto_cancel import AutoCancel
 from copilot.macro.auto_gas import AutoGas
+from copilot.macro.auto_step import AutoStep
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.base import Budget, MacroBase
 from copilot.macro.bases import BaseMinerals
@@ -53,6 +54,8 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         # auto_deploy is shared: every race (deviation 185)
         if not any(b.id == AutoDeploy.id for b in macro):
             macro.append(AutoDeploy(cfg.macro.auto_deploy, race))
+        if not any(b.id == AutoStep.id for b in macro):  # every race, off by default
+            macro.append(AutoStep(cfg.macro.auto_step, race))
         not_moded = [b.id for b in macro if not isinstance(b, ModedBehavior)]
         if not_moded:
             raise TypeError(

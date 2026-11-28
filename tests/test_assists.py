@@ -181,7 +181,9 @@ def test_random_takes_every_races_own() -> None:
         behaviors = build_behaviors(game, get_race(race))
         macro = {i: b.macro_cfg.mode for i, b in behaviors.items() if isinstance(b, ModedBehavior)}
         assert {i: macro[i] for i in modes} == modes, race
-        assert all(mode == "auto" for i, mode in macro.items() if i not in modes), race
+        assert macro["auto_step"] == "off", race  # off by default (2026-11-27)
+        others = {i: mode for i, mode in macro.items() if i not in modes and i != "auto_step"}
+        assert all(mode == "auto" for mode in others.values()), race
     assert set(MACRO_IDS) <= set(CATALOG.by_id())
 
 
