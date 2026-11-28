@@ -9367,3 +9367,42 @@ Steven："验证过一次就够了"，"不需要有单元测试去保证它们�
 - 主会话改的一处：删了 nightly 里神族会话加的 `r3-protoss-voidray`。Steven 说开局"验证过一次就够了"，"不需要有单元测试去保证它们每次都能过"；voidray 已经打通过一次（10 分钟 39/39）。
 - 检查：ruff 通过；mypy 225 个文件没有问题；pytest 2285 个全过，49 秒；lean 56/56（`runs/suite-lean-20261127-*`，42 条命令分 5 组，1882.7 墙钟秒）。
 - 开局各打一局到这里：人族 minedrop、2v2rax 过，tvtstd 差第三个指挥中心（跟踪算错）；虫族 onebase 过，hgp、zvpmacro、zvtbane 在 auto_queens 自动时放弃三矿（关掉以后都走完）。接下来：虫族会话修 auto_queens 让着 build 的下一步；人族会话修跟踪把没造的步骤算成做完、模拟玩家的建造被拒不重试；神族会话打 3gatestalker、blink、blinkcolossus、onebase。
+
+## 跟踪把没造的步骤算成做完、模拟玩家的建造被拒不重试（2026-11-27，人族会话；偏差 196）
+
+主会话交代（引用 Steven）：开局"验证过一次就够了"，"把顺序能跑一遍就够了"，电脑"调得相对弱一点"。改的是 `copilot/coach/build_tracker.py`（三族共用）和模拟玩家的共用部分（`scenarios/sim_races.py`、`scenarios/simtest.py`）；没改 `builds/`、`config/suites.yaml`、`copilot/races/zerg_queens.py`。
+
+**1. tvtstd 的第三个指挥中心：查清了，是造分矿的 SCV 身上还挂着建造命令**
+- `runs/simtest-terran-20261127-203608`：分矿第 5172 帧造好（idle_worker 的 "base finished"），第三个指挥中心（第 19 步）就在第 5172 帧算成做完，升轨道的命令是第 5174 帧才下的。`-205136` 是 5466 造好、5472 算做完。整局只下过一次 318（造分矿那次），基地也只有两个，所以多出来的那一个只能是这个 SCV 的 318：指挥中心造好以后，它的建造命令还要过几帧才消失。`have` = 造好的 2 + max(在造的 0, 命令 1) = 3。
+- 和升轨道无关。minedrop 也中过一次（`-203356`：4130 造好，4140 把第三矿算做完）；`-204515`、`-204848` 没中，是因为教练每 0.5 秒才算一次，那两局算的时候命令已经没了。所以中不中看运气，tvtstd 三局都中了。
+- 改法：`have` 不再把“已经造好的那个”的命令算成又一个在路上的。命令的目标（单位编号或者落点）就是一个造好的；目标是气矿，而精炼厂就站在上面；没有目标的建筑命令，挂件位置上已经有造好的挂件；下命令的单位自己就是一个造好的（变形刚结束、命令还没消失，例如轨道）。在造的、在路上的照旧算。
+- 设计第 8 节写的是“建筑数 + `already_pending`”。burnysc2 的 `already_pending` 也是只看命令，同样会多算这几帧，所以这里按 API 的实际情况改了（规则 9，偏差 196）。
+
+**2. zvtbane 的毒爆巢：不是同一个原因，是“只靠命令算做完的也不会取消”**
+- `runs/simtest-zerg-20261127-203420`（虫族会话那局）：第 7080 帧工蜂接到毒爆巢的命令，7092 跟踪算做完（命令在路上），7160 游戏拒绝（`CantBuildLocationInvalid`），命令没了，可做完是不会取消的，到最后都是 28/29。
+- 改法：只靠命令算做完的步骤记在 `tracker.on_order` 里。单位一出现（在造的也算）或者研究完了，就和原来一样一直算做完（被打掉也不取消）。要是 `order_grace_s`（2 秒，`ORDER_GRACE_S`）内单位和命令都凑不够这一步，就重新算没做（记进 `tracker.reopened`），教练会重新把它当成下一步提醒。研究被取消也一样。
+
+**3. 模拟玩家：建造等它出现，没出现就换个位置重下（三族通用）**
+- `Hands.build` 下完命令记一条 `Sent`（建造的东西、哪个农民、落点、什么时候、落点上原来有什么）。`Hands.check`：落点上出现了新的建筑就算做完；农民身上还有这条命令（或者刚下不到 2 秒）就接着等；都不是（游戏拒绝了、农民死了、被别人用了）就算没接，这个落点 60 秒内不再用（`BAD_SPOT_S`）。
+- 重下时换地方：`place` 在原来那一点的四周再找四次；`free_geyser` 跳过这个气矿；分矿换成离主矿最近的另一个没人占的矿点（`other_expansion`）。还在路上的命令的落点也不用，所以同时下两个补给站不会撞在同一格。
+- `simtest.py` 的 `_build_step`：建造命令发出去以后先不算做完，等 `check` 说出现了才记进“做了”；在等的时候也会到时间就放弃（`step_give_up_s`）。没接就当场重下。跟踪这时候可能还因为刚才那条被拒的命令算着做完，`_copilots` 对这一步不认它（`tracker.on_order` 里的），不然模拟玩家会跳过去。在等农民走过去的时候继续给这一步留钱（`saving` 认 "build ordered"）。
+- `make` 还是“命令发出去就返回 True”（每次思考只做一件事；补给站、多造兵营的计数都不变），只是步骤要等 `check`。挂件还是上次的做法（`_addon_shown`），没动。
+
+**结果**
+
+| 项 | 结果 | 墙钟 | 运行文件夹 |
+| --- | --- | --- | --- |
+| tvtstd（`simtest --race terran --build tvtstd --vs terran:Easy --map Simple96 --minutes 9`，seed 1，careful） | 跟踪 26/26；模拟玩家做了 23 步、放弃 0 步；标记 0 | 158.7 秒 | `runs/simtest-terran-20261127-214633` |
+| lean：coach、plan、spend、coach_steps | 4/4 PASS（32、27、40、140 秒） | — | `runs/suite-lean-20261127-214353` |
+
+- tvtstd 这局：分矿第 5462 帧造好，第三个指挥中心那步是 5:05.9（第 6852 帧）模拟玩家真的下了命令才算做完；三矿 8584 造好，6:36 三矿升轨道。最后三个基地，游戏一次拒绝都没有。上次是 19 步、放弃 1 步（三矿升轨道），现在是 23 步、0 步。
+
+**检查**
+- ruff check 通过；mypy（`copilot spikes scenarios`）225 个文件没有问题；pytest 全量 2302 个全过（62.5 秒）。
+- 新测试：`tests/test_build_tracker_orders.py` 11 个（分矿造好、SCV 还挂着命令，算一个基地，用的是 tvtstd 那一帧的样子，原来的代码得 3；续建、气矿、挂件、变形这几种“已经造好的那个”；去别处的命令照样算；三个种族各一个“命令被拒，步骤重新打开”；命令变成单位以后一直算做完；研究被取消）。`tests/test_sim_builds.py` 6 个（三个种族各一个：被拒以后换个位置重下，出现了才算做完；落点 60 秒以后才再用；落点上原来就有的建筑不算；步骤要等建筑出现，被拒时跟踪还算着做完也照样重下）。
+- `ruff format --check` 说有 3 个文件没格式化（`copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py`、`tests/test_switches_in_game.py`），都不是这次改的，没动。
+
+**没做的**
+- zvtbane 没打（归虫族会话）。这局 tvtstd 游戏没有拒绝过建造，所以“被拒、重新打开、换个位置重下”只在单测里验证过，游戏里还没跑到。
+- `order_grace_s` 是 `BuildTracker` 的参数（默认 2 秒），没放进 `config/default.yaml`：要改 `copilot/config.py` 和 `copilot/coach/rules.py`，这次只让改跟踪本身。“重新打开”也没写进事件日志（同样要改 `rules.py`），现在只在 `tracker.reopened` 里。要做的话由主会话安排。
+- `_come_back`（故意跳过、后来回头补的步骤）还是命令一发出去就算做完，没改。`scenarios/protoss_build.py`、`scenarios/zerg_build.py` 里各自的建造没改。

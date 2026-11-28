@@ -27,8 +27,16 @@ what the game started with: finished ones, plus those on the way (section 8: cou
 already_pending). "On the way" follows burnysc2's `already_pending`: orders with the item's
 creation ability (an SCV walking to build it or building it, a barracks training it, a CC
 morphing into it), and unfinished structures; the larger of the two, so an SCV building a depot
-is one depot, not two. An upgrade is done when researched or being researched. Done is sticky:
-a destroyed building does not reopen its step. Steps are done in any order; the current step is
+is one depot, not two. An order that one of the finished ones answers already is not on the way
+(its tag or spot, the refinery's geyser, the add-on spot, the unit itself after a morph).
+2026-11-27, tvtstd: the SCV that built the natural kept its build order for a few game loops
+after the command center finished, so the natural counted twice and the third base's step was
+done with two bases all game. An upgrade is done when researched or being researched. Done is
+sticky once there is a unit (or the upgrade): a destroyed building does not reopen its step.
+Done on orders alone is not: when, for `order_grace_s`, neither the units nor the orders add up
+to it again (the game refused the order, or it was cancelled), the step is open again.
+2026-11-27, zvtbane: the game refused the drone's Baneling Nest (CantBuildLocationInvalid) and
+the step stayed done, 28/29 with no nest all game. Steps are done in any order; the current step is
 the first one neither done nor skipped. The coach skips a step left behind (`skip`; Steven,
 2026-11-27, copilot/coach/rules_skip.py): it is never the current step again, and counts as done
 if it is done later.
@@ -49,9 +57,12 @@ from copilot.coach.facts import GameFacts
 from copilot.coach.plan import Phase, parse_plan
 from copilot.coach.scout import ScoutStep, parse_scouts
 from copilot.config import LANGUAGES, REPO_ROOT, safe_load
-from copilot.snapshot import Snapshot
+from copilot.snapshot import OrderView, Point, Snapshot, UnitView
 
 RACES = ("terran", "protoss", "zerg")
+ORDER_GRACE_S = 2.0  # a step done on orders alone, with neither the order nor the unit: open again
+SAME_SPOT = 0.5  # an order's target and a structure this close: the order is for that structure
+ADD_ON_OFFSET = (2.5, -0.5)  # burnysc2's Unit.add_on_position: from a barracks to its add-on
 OPPONENTS = (*RACES, "random")
 TOP_KEYS = {
     "name",
@@ -318,9 +329,11 @@ class BuildTracker:
         supply_ahead: int = 2,
         time_ahead_s: float = 10.0,
         start: Snapshot | None = None,
+        order_grace_s: float = ORDER_GRACE_S,
     ) -> None:
         """`start`: the game's first snapshot, for a build switched to mid-game (what the
-        game started with is counted from it, not from now)."""
+        game started with is counted from it, not from now). `order_grace_s`: how long a step
+        done on orders alone may go without them before it is open again."""
         self.order = order
         self.facts = facts if facts is not None else GameFacts()
         self.aliases = aliases or {}
@@ -330,25 +343,37 @@ class BuildTracker:
         self.done_at: dict[int, float] = {}  # step index -> game seconds
         self.auto: set[int] = set()  # of done: left to auto_supply (`skip` in update)
         self.skipped: dict[int, float] = {}  # step index -> when it was skipped (not done)
+        self.order_grace_s = order_grace_s
+        # of done: done on orders alone so far -> when the orders last added up to it
+        self.on_order: dict[int, float] = {}
+        self.reopened: list[tuple[int, float]] = []  # (step index, when): done, then open again
         self._start: dict[str, int] | None = None
         self._start_snap = start
         self._current: int | None = None
         self._due_since: float | None = None
 
-    def have(self, item: str, snap: Snapshot) -> int:
-        """Finished, plus on the way (see the module docstring)."""
+    def have(self, item: str, snap: Snapshot, orders: bool = True) -> int:
+        """Finished, plus on the way (see the module docstring). `orders` False: the units
+        only, finished or not."""
         names = {item, *self.aliases.get(item, [])}
-        creation = self.facts.creation.get(item)
-        finished = unfinished = ordered = 0
+        finished: list[UnitView] = []
+        unfinished = 0
         for u in snap.own.values():
             if u.type_name in names:
                 if u.build_progress >= 1.0:
-                    finished += 1
+                    finished.append(u)
                 else:
                     unfinished += 1
-            if creation is not None:
-                ordered += sum(1 for o in u.orders if o.ability_id == creation)
-        return finished + max(unfinished, ordered)
+        creation = self.facts.creation.get(item)
+        if not orders or creation is None:
+            return len(finished) + unfinished
+        ordered = sum(
+            1
+            for u in snap.own.values()
+            for o in u.orders
+            if o.ability_id == creation and not answered(u, o, finished, snap.geysers)
+        )
+        return len(finished) + max(unfinished, ordered)
 
     def researched(self, item: str, snap: Snapshot) -> bool:
         if item in snap.upgrades:
@@ -364,6 +389,30 @@ class BuildTracker:
         start = (self._start or {}).get(step.item, 0)
         return self.have(step.item, snap) >= start + step.count
 
+    def built(self, step: BuildStep, snap: Snapshot) -> bool:
+        """Done without counting orders: the units are there (finished or not), or the upgrade
+        is researched."""
+        if step.kind == "upgrade":
+            return step.item in snap.upgrades
+        start = (self._start or {}).get(step.item, 0)
+        return self.have(step.item, snap, orders=False) >= start + step.count
+
+    def _recheck(self, snap: Snapshot) -> None:
+        """The steps done on orders alone: sticky once built; open again after order_grace_s
+        with neither the units nor the orders for them."""
+        by_index = {s.index: s for s in self.order.steps}
+        for i, seen in list(self.on_order.items()):
+            step = by_index[i]
+            if self.built(step, snap):
+                del self.on_order[i]
+            elif self.complete(step, snap):
+                self.on_order[i] = snap.time
+            elif snap.time - seen >= self.order_grace_s:
+                del self.on_order[i]
+                self.done.discard(i)
+                self.done_at.pop(i, None)
+                self.reopened.append((i, snap.time))
+
     def reached(self, step: BuildStep, snap: Snapshot, ahead: bool) -> bool:
         if step.supply is not None:
             return snap.supply_used >= step.supply - (self.supply_ahead if ahead else 0)
@@ -376,6 +425,7 @@ class BuildTracker:
         if self._start is None:  # what the game started with (a CC, 12 SCVs)
             first = self._start_snap if self._start_snap is not None else snap
             self._start = {item: self.have(item, first) for item in self.order.unit_items()}
+        self._recheck(snap)
         completed = []
         for step in self.order.steps:
             if step.index in self.done:
@@ -387,6 +437,8 @@ class BuildTracker:
                 self.skipped.pop(step.index, None)
                 if auto:
                     self.auto.add(step.index)
+                elif not self.built(step, snap):
+                    self.on_order[step.index] = snap.time
                 completed.append(step)
         current = next(
             (s for s in self.order.steps if s.index not in self.done | set(self.skipped)), None
@@ -412,3 +464,27 @@ class BuildTracker:
     def passed(self, step: BuildStep) -> int:
         """How many steps after this one are done, but those left to auto_supply."""
         return sum(1 for i in self.done - self.auto if i > step.index)
+
+
+def answered(
+    unit: UnitView, order: OrderView, finished: list[UnitView], geysers: Mapping[int, Point]
+) -> bool:
+    """An order for one of the finished ones (it is counted already, not on the way): the unit
+    itself is one (a morph done, its order not gone yet), the order's target is one, or one
+    stands where the order points (its spot; a refinery's geyser; a building's add-on spot)."""
+    if not finished:
+        return False
+    if any(f.tag in (unit.tag, order.target_tag) for f in finished):
+        return True
+    spot = order.target_point
+    if spot is None and order.target_tag is not None:
+        spot = geysers.get(order.target_tag)
+    if spot is None and unit.is_structure:
+        spot = (unit.position[0] + ADD_ON_OFFSET[0], unit.position[1] + ADD_ON_OFFSET[1])
+    if spot is None:
+        return False
+    x, y = spot
+    return any(
+        f.is_structure and abs(f.position[0] - x) < SAME_SPOT and abs(f.position[1] - y) < SAME_SPOT
+        for f in finished
+    )
