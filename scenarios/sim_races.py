@@ -6,7 +6,12 @@ the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say
                 the next expansion (`at_home`: in the main, a macro hatchery), else near the
                 main (Terran: with room for an add-on; Protoss: by a pylon, for the power;
                 Zerg: on creep). A mining worker, nearest
-                the spot; an SCV or a probe goes back to mining after (shift-queued)
+                the spot; an SCV or a probe goes back to mining after (shift-queued). The order
+                is kept (`sent`, `check`): shown once a new structure stands at its spot; not
+                taken once its worker no longer has it, and then that spot is left for
+                BAD_SPOT_S (another spot, geyser or expansion). 2026-11-27, zvtbane: the game
+                refused the drone's Baneling Nest (CantBuildLocationInvalid) and the player
+                took the step as done, no nest all game
   larva         a Zerg unit or an overlord, from the larva of the highest tag
   a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
                 a tech lab where one is needed); a gateway unit also warps in at a warp gate
@@ -100,6 +105,10 @@ SWAP_DONORS = (UnitTypeId.STARPORT, UnitTypeId.BARRACKS, UnitTypeId.FACTORY)  # 
 SWAP_HOLD_S = 5.0  # the swap's two buildings get no other orders until this after its last look
 REORDER_S = 5.0  # a unit or building given an order is not given another this soon
 WARP_REORDER_S = 2.0  # a warp gate just ordered: its cooldown shows in a later observation
+BUILD_SHOW_S = 2.0  # a build order not among its worker's orders this long after: not taken
+BAD_SPOT_S = 60.0  # where a build order was not taken: no build ordered there this long
+SPOT = 1.0  # a structure this close to where a build was ordered: that build
+AROUND = ((6.0, 0.0), (0.0, 6.0), (-6.0, 0.0), (0.0, -6.0))  # where else to look for a spot
 # what a race adds when its money floats (army.float_minerals for army.float_s)
 PRODUCTION = {
     "terran": UnitTypeId.BARRACKS,
@@ -178,6 +187,18 @@ class Swap:
     lifted: bool = False  # the lift orders are sent
 
 
+@dataclass
+class Sent:
+    """A worker's build order (`Hands.build`), until it shows or is not taken (`Hands.check`)."""
+
+    item: UnitTypeId
+    worker: int
+    ability: int  # raw id: the worker has it while on its way (and an SCV while building)
+    spot: Point2
+    at: float  # when it was sent
+    before: frozenset[int]  # the structures at the spot already
+
+
 def makers_of(item: UnitTypeId) -> list[UnitTypeId]:
     return sorted((m for m, made in TRAIN_INFO.items() if item in made), key=lambda m: m.value)
 
@@ -198,6 +219,10 @@ class Hands:
         self._swap: Swap | None = None  # an add-on swap under way (swap)
         self._addon_sent: dict[int, tuple[UnitTypeId, float]] = {}  # building -> add-on, when
         self.addons_not_taken = 0  # add-on orders that never showed (ordered again)
+        self.sent: Sent | None = None  # the worker build order the last make sent
+        self._builds: list[Sent] = []  # worker build orders not shown yet
+        self._bad: list[tuple[Point2, float]] = []  # spots of build orders not taken, when
+        self.builds_not_taken = 0
 
     async def order(
         self, tags: list[int], ability: AbilityId, target: Any = None, queue: bool = False
@@ -208,7 +233,9 @@ class Hands:
     # ------------------------------------------------------------ what a step names
 
     async def make(self, item: UnitTypeId, at_home: bool = False) -> bool:
-        """`at_home`: a townhall in the main, not at the next expansion (a macro hatchery)."""
+        """`at_home`: a townhall in the main, not at the next expansion (a macro hatchery).
+        True: an order went out (a worker's build: `sent`, done once `check` says so)."""
+        self.sent = None
         self.why = "not affordable" if not self.bot.can_afford(item) else "no maker free"
         if item in ADDONS:
             return await self.addon(item)
@@ -224,6 +251,7 @@ class Hands:
 
     async def research(self, upgrade: UpgradeId) -> bool:
         bot = self.bot
+        self.sent = None
         self.why = "not affordable" if not bot.can_afford(upgrade) else "no researcher free"
         if not bot.can_afford(upgrade):
             return False
@@ -290,6 +318,7 @@ class Hands:
             return False
         ability = info["ability"]
         assert isinstance(ability, AbilityId)
+        self._sweep()
         target: Point2 | int
         if item in GAS_BUILDINGS:
             geyser = self.free_geyser()
@@ -298,6 +327,8 @@ class Hands:
             target, spot = geyser.tag, geyser.position
         elif item in TOWNHALLS and not at_home:
             found = await bot.get_next_expansion()
+            if found is not None and self.avoided(found):
+                found = self.other_expansion()
             if found is None:
                 return False
             target = spot = found
@@ -313,14 +344,76 @@ class Hands:
         mineral = self.home_mineral()
         if self.race != "zerg" and mineral is not None:  # a drone becomes the building
             await self.order([worker.tag], GATHER[self.worker], mineral, queue=True)
+        before = frozenset(s.tag for s in bot.structures.closer_than(SPOT, spot))
+        self.sent = Sent(item, worker.tag, ability.value, Point2(spot), bot.time, before)
+        self._builds.append(self.sent)
         return True
+
+    def check(self, sent: Sent) -> bool | None:
+        """A build order sent at an earlier look: True once a new structure stands at its spot,
+        False while its worker still has it (or it was just sent), None when it never came (the
+        game refused it, the worker died or was given another order): order it again, its spot
+        is avoided for BAD_SPOT_S."""
+        shown = self._state(sent)
+        if shown is False:
+            self.why = "build ordered"
+        elif shown is None:
+            self.why = f"build order not taken ({self.builds_not_taken}x)"
+        return shown
+
+    def _state(self, sent: Sent) -> bool | None:
+        bot = self.bot
+        if any(s.tag not in sent.before for s in bot.structures.closer_than(SPOT, sent.spot)):
+            self._forget(sent)
+            return True
+        worker = bot.workers.find_by_tag(sent.worker)
+        if bot.time - sent.at < BUILD_SHOW_S or (
+            worker is not None and sent.ability in raw_orders(worker)
+        ):
+            return False
+        if sent in self._builds:
+            self._forget(sent)
+            self._bad.append((sent.spot, bot.time))
+            self.builds_not_taken += 1
+        return None
+
+    def _forget(self, sent: Sent) -> None:
+        if sent in self._builds:
+            self._builds.remove(sent)
+
+    def _sweep(self) -> None:
+        """The build orders sent: shown or not taken ones are forgotten (not taken: avoided)."""
+        for sent in list(self._builds):
+            self._state(sent)
+        self._bad = [(p, at) for p, at in self._bad if self.bot.time - at < BAD_SPOT_S]
+
+    def avoided(self, spot: Point2) -> bool:
+        """A spot a build order was not taken at lately, or one a build order is on its way to."""
+        spots = [p for p, _ in self._bad] + [s.spot for s in self._builds]
+        return any(spot.distance_to(p) < SPOT for p in spots)
+
+    def other_expansion(self) -> Point2 | None:
+        """The nearest expansion to the main with no townhall and no enemy building by it, not
+        avoided (the next one refused its townhall)."""
+        bot = self.bot
+        gap = bot.EXPANSION_GAP_THRESHOLD
+        taken = [*bot.townhalls, *bot.enemy_structures]
+        locations: list[Point2] = list(bot.expansion_locations_list)
+        free = [
+            p
+            for p in locations
+            if not self.avoided(p) and all(u.distance_to(p) >= gap for u in taken)
+        ]
+        return min(free, key=bot.start_location.distance_to) if free else None
 
     def free_geyser(self) -> Unit | None:
         bot = self.bot
         taken = [g.position for g in bot.gas_buildings]
         for hall in bot.townhalls.ready:
             for g in bot.vespene_geyser.closer_than(10, hall):
-                if all(g.position.distance_to(p) > 1 for p in taken):
+                if all(g.position.distance_to(p) > 1 for p in taken) and not self.avoided(
+                    g.position
+                ):
                     return g
         return None
 
@@ -336,7 +429,11 @@ class Hands:
                 bot.game_info.map_center, 3
             )
         addon = self.race == "terran" and item in ADDON_MAKERS
-        return await bot.find_placement(item, near=toward, max_distance=20, addon_place=addon)
+        for near in (toward, *(toward.offset(d) for d in AROUND)):
+            spot = await bot.find_placement(item, near=near, max_distance=20, addon_place=addon)
+            if spot is None or not self.avoided(spot):
+                return spot
+        return None
 
     async def addon(self, item: UnitTypeId) -> bool:
         """A tech lab or reactor on an idle finished building without one; done once it shows

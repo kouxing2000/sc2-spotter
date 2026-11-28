@@ -65,7 +65,7 @@ from scenarios.recording import silent_voice
 from scenarios.sim_army import ArmyBrain, Seen
 from scenarios.sim_detectors import Detectors, Observation
 from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
-from scenarios.sim_races import PRODUCTION, TOWNHALLS, Hands, pending, raw_orders
+from scenarios.sim_races import PRODUCTION, TOWNHALLS, Hands, Sent, pending, raw_orders
 from scenarios.sim_tally import (
     Needs,
     Results,
@@ -129,6 +129,8 @@ class SimPlayer:
         self._index = 0
         self._step_ready: float | None = None  # when the current step's reaction is over
         self._step_due: float | None = None
+        self._sent: Sent | None = None  # the current step's build order, until it shows
+        self._retry: int | None = None  # a step whose build order was not taken: ordered again
         self._skip_decided: dict[int, bool] = {}
         self._skipped: dict[int, float] = {}  # skipped step -> when the player comes back to it
         self._said: list[tuple[str, str]] = []  # (rule, text) spoken since the last step
@@ -294,8 +296,9 @@ class SimPlayer:
         if race is None:
             return False
         tracker = bot.copilot.coach.tracker
-        if tracker is not None and step.index in tracker.done:
-            return True
+        refused = step.index == self._retry and step.index in getattr(tracker, "on_order", {})
+        if tracker is not None and step.index in tracker.done and not refused:
+            return True  # (not the order the game refused: the tracker counts it a while)
         if step.item in race.same_as(race.supply_item):
             return self.mode(bot, "auto_supply") == "auto"
         if step.item == QUEEN and self.mode(bot, "auto_queens") == "auto":
@@ -312,6 +315,22 @@ class SimPlayer:
         r, t = self.results, bot.time
         if await self._come_back(bot):
             return True
+        if self._sent is not None:  # the step's build order, sent at an earlier look
+            step = self._steps[self._index]
+            shown = self.hands.check(self._sent)
+            stamp = f"{int(t // 60)}:{int(t % 60):02d} {step.item}"
+            if shown is False and t - (self._step_due or t) <= self.sim.step_give_up_s:
+                return False  # on its way (the coach's tracker may count the order already)
+            if shown is False:
+                r.steps_given_up.append(f"{stamp} ({self.hands.why})")
+                self._next_step()
+                return False
+            self._sent = None
+            if shown:
+                r.steps_done.append(stamp)
+                self._next_step()
+                return False
+            self._retry = self._index  # not taken: ordered again, another spot
         while self._index < len(self._steps) and self._copilots(bot, self._steps[self._index]):
             self._next_step()
         if self._index >= len(self._steps):
@@ -331,6 +350,9 @@ class SimPlayer:
             self._next_step()
             return False
         done = await self._do_step(bot, step)
+        if done and self.hands.sent is not None:  # a worker's build: done once it shows
+            self._sent = self.hands.sent
+            return True
         if done:
             r.steps_done.append(stamp)
             self._next_step()
@@ -374,6 +396,7 @@ class SimPlayer:
     def _next_step(self) -> None:
         self._index += 1
         self._step_due = self._step_ready = None
+        self._sent = self._retry = None
 
     @staticmethod
     def held(bot: CopilotBot) -> int:
@@ -390,7 +413,9 @@ class SimPlayer:
         """Waiting for money for the build's current step (the army only with money beyond
         it, _produce); not when it waits for something else (a building free)."""
         due = self._step_due is not None and self._index < len(self._steps)
-        return due and (self.hands is None or self.hands.why in ("", "not affordable"))
+        # "build ordered": its worker is on its way, the money not spent yet
+        whys = ("", "not affordable", "build ordered")
+        return due and (self.hands is None or self.hands.why in whys)
 
     # ------------------------------------------------------------ the copilot's jobs
 
