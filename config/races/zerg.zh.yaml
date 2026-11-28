@@ -24,6 +24,18 @@ unit_names:
   HATCHERY: 孵化场
   SPAWNINGPOOL: 血池
   CREEPTUMOR: 军毯肿瘤
+  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  LURKERDENMP: 潜伏者巢穴
+  GREATERSPIRE: 巨型飞龙塔
+  NYDUSNETWORK: 坑道网络
+  NYDUSCANAL: 坑道蠕虫
+  CHANGELING: 变形虫
+  OVERLORDTRANSPORT: 运输领主
+  OVERSEERSIEGEMODE: 监察王
+  SWARMHOSTBURROWEDMP: 虫群宿主
+  LOCUSTMPFLYING: 蝗虫
+  CREEPTUMORBURROWED: 军毯肿瘤
+  CREEPTUMORQUEEN: 军毯肿瘤
 names:
   auto_supply: 自动补领主
   auto_worker: 自动造农民
@@ -48,3 +60,20 @@ reminders:
   deploy_now: 潜伏者钻地，爬虫扎下           # on remind: one of them stopped
   undeploy_now: 先出土、拔起爬虫再走         # on remind: your order sends a burrowed or rooted one far
   no_creep: 这里没菌毯，爬虫扎不下            # a notice: a crawler stopped off creep (it roots once creep comes)
+# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+upgrade_names:
+  ZERGMELEEWEAPONSLEVEL1: 近战攻击一级
+  ZERGMELEEWEAPONSLEVEL2: 近战攻击二级
+  ZERGMELEEWEAPONSLEVEL3: 近战攻击三级
+  ZERGMISSILEWEAPONSLEVEL1: 远程攻击一级
+  ZERGMISSILEWEAPONSLEVEL2: 远程攻击二级
+  ZERGMISSILEWEAPONSLEVEL3: 远程攻击三级
+  ZERGGROUNDARMORSLEVEL1: 地面甲壳一级
+  ZERGGROUNDARMORSLEVEL2: 地面甲壳二级
+  ZERGGROUNDARMORSLEVEL3: 地面甲壳三级
+  ZERGFLYERWEAPONSLEVEL1: 飞行攻击一级
+  ZERGFLYERWEAPONSLEVEL2: 飞行攻击二级
+  ZERGFLYERWEAPONSLEVEL3: 飞行攻击三级
+  ZERGFLYERARMORSLEVEL1: 飞行甲壳一级
+  ZERGFLYERARMORSLEVEL2: 飞行甲壳二级
+  ZERGFLYERARMORSLEVEL3: 飞行甲壳三级

@@ -9161,3 +9161,62 @@ Steven："关于测试兵种战斗相关的，我们是不是尽量可以把它�
   - ruff 通过，mypy 219 个文件没有问题；
   - pytest 2202 个全过，47 秒；
   - lean 54/54（`runs/suite-lean-20261127-142920`），各项用时加起来 1677 秒。
+
+## 教练的后期：跳过的步骤、钱多了花在哪、攻防升级（2026-11-27，神族会话；偏差 194）
+
+Steven（打完一局神族打虫族，`runs/20261127-180521`，`chargearchon`）："我怎么感觉他的后期提示就不明显啊？我为什么感觉他总是不让我去多补点兵营？他没有说让我补到6个兵营啊 我的钱花不光，他也不知道怎么让我去花掉它，他对我的兵种攻防也不管 文献馆也没让我造啊"。那一局“下一步：星门”从 2:39 卡到 8:28，“先造先知”从 9:22 说到结束，第六个传送门排在先知后面一次也没提。三个种族都做。
+
+**做了什么**
+1. **跳过卡住的步骤**（`copilot/coach/rules_skip.py`，`coach.build_skip`）。玩家已经往后走了，当前步骤又满足下面任一条，就跳过，说一次“先跳过星门”，屏幕上 “Skipped: Stargate”：
+   - 落后了 `behind_s`（60 秒），而且后面至少做了 `behind_passed`（1）步：落后用 build_behind 的钟，要能造、钱也够才算；
+   - 后面已经做了 `passed_steps`（2）步，而且它到点了 `passed_s`（60 秒）。等一个正在造的建筑时不计时（比如暮光议会在造，闪烁不会被跳过）。
+   - “后面做了几步”不算 auto_supply 代做的补给。
+   - 同一 supply 的同一物品一起跳过；后面要靠它造、而我们一个都没有的步骤也悄悄跳过（星门跳过，虚空辉光舰和先知一起跳过）。
+   - 后面超过 `max_dependents`（3）步都要靠它的步骤（第一个传送门、控制核心、兵营）永远不跳：那是起步慢，不是换了打法。第一版没有这两条限制，三个种族的 autotest（没人玩）里，第一个兵营、传送门落后一分钟就被跳过，后面十几步跟着一起跳了，所以加上。
+   - 跳过的步骤以后做了照样算完成，但不会再变成“下一步”。build 做完时屏幕上是 “Build done, 2 skipped”，赛后摘要的 build 里多了 `skipped`。
+   - 跳过以后 bank_minerals 的退避从头算（它之前那几句说的都是被跳过的那一步）。
+2. **钱多了说花在哪**（`copilot/coach/spend.py`，`coach.bank_minerals.spend`），按这个顺序：
+   - build 落后、能造的那一步（原来就有，现在跳过以后指向真正的下一步）；
+   - 有生产建筑空着时不说，交给 idle_production（“传送门空闲：造狂热者”）；都在忙但没够数时不说，交给 production_more；
+   - 部队缺的建筑：build 的 `army:` 里造不出来的兵，按它们缺的第一个建筑合计，占部队 `tech_share`（10%）以上的才说，build 里还要造的、已经跳过的不说：“晶矿多了：造圣堂文献馆，高阶圣堂武士要用”；
+   - 过了 `upgrades_from_s`（5:00）还没有升级建筑：“晶矿多了：造锻炉，升攻防”；
+   - 每个基地农民都满了（worker_idle 的目标），没有在造的基地，组队时还有空矿：“晶矿多了，农民也满了：开分矿”；
+   - upgrade_next 有升级可说时不说；最后才是“晶矿多了，花钱”。
+   - 同一句话最多说 1 + `max_repeats`（2）次，间隔 `repeat_after_s`（45 秒），之后 `forget_s`（240 秒）内不再说；不能说的就让给下一句。
+3. **生产建筑补到多少**（production_more，`coach.idle_production.more.spend_share`，种族 yaml 的 `production_spend`）：
+   - 话里说目标数：“传送门都在忙，钱也攒着：补到六个传送门”。目标取 build 里这种建筑的最大数，和“收入 × 0.75 ÷ 一个建筑一分钟花的钱”两者中大的；双倍挂件（reactor）算两份。目标只比现有多一个时还是原来的“再造一个”。
+   - 知道收入时，够数了就不说，钱交给 bank_minerals 说别的；不知道收入时和原来一样每次加一个。
+   - 空闲不到 `idle_production.idle_s`（3 秒）的建筑算在忙：折跃门每次冷却好了会空一下，原来那一局从来没有连续 20 秒“全都在忙”，所以从来没说过“补传送门”。
+   - 一个建筑一分钟花的钱是按兵的价格和造的时间算的，待核实：神族传送门 300、机械台 350、星门 350；人族兵营 170、重工厂 280、星港 250；虫族不用（幼虫不够时是 larva_short 说补孵化场）。
+4. **攻防升级**（`copilot/coach/upgrades.py`，`coach.upgrade_next`；升级链写在三个种族的 yaml 里 `upgrades:`）：
+   - 升级建筑（锻炉、工程站、军械库、进化腔、飞龙塔；神族要有电）造好了、空着，部队用得上的那条链（链上的兵占 build 部队的 `min_share`，即 20% 以上；没有 build 部队时按现有的兵算）的下一级，钱够时说：“锻炉空着：升地面攻击二级”；
+   - 那一级要的建筑没有、也不在造：“地面攻击二级要先有暮光议会”（前置条件来自 burnysc2 的 RESEARCH_INFO：二三级要暮光议会、军械库、巢穴/主巢、舰队航标）；
+   - build 里还没做的升级步骤不说（build_next 会说）；每一级最多说两次，间隔 60 秒；屏幕上 “Upgrade: Ground Weapons 2 at Forge”；
+   - 链的顺序：神族地面攻击、地面护甲、护盾、空中攻击、空中护甲；人族步兵攻击、步兵护甲、机械攻击、机械护甲、飞船攻击；虫族远程、近战、地面甲壳、飞行攻击、飞行甲壳。
+5. **名字**：侦查会说到的建筑和兵，用 burnysc2 的 TRAIN_INFO 全部查了一遍，中英文各缺 18 个，补上了：`LURKERDENMP`（潜伏者巢穴）、`GREATERSPIRE`、`NYDUSNETWORK`、`NYDUSCANAL`、`PHOTONCANNON`、`MISSILETURRET`、`SENSORTOWER`、`PLANETARYFORTRESS`、`SCV` 等。现在两种语言都一个不缺。升级的名字放在新的 `upgrade_names`（`unit_names` 只能放单位，`tests/test_rules_static.py` 查这个）。
+
+**怎么判定的（拿不准的，选了保守的默认值）**
+- 跳过要一分钟：build_behind 15 秒时说一次，bank_minerals 在这之间最多再说两次“先造星门”，然后才跳过。只是“后面做了两步”还不够，还要到点 60 秒，免得换了顺序造就被跳过。只是落后、后面一步都没做（起步慢、没人玩）不跳。
+- 跳过的步骤不再回来：Steven 那一局说明玩家是有意不造；以后做了照样算完成。
+- bank_minerals 不和 idle_production、production_more、upgrade_next 抢：它们有话说时它不说，免得同一个意思两条规则各说一遍。
+- 新的规则没有加进游戏里的 `!` 开关和开局窗口（那要改 `copilot/control/`，不在这次能改的范围），在配置里能关：`coach.build_skip.enabled`、`coach.upgrade_next.enabled`。upgrade_next 进了 `capped`（每分钟最多 6 句那一组）。
+- 改了两个旧测试的预期：`tests/test_coach_steps.py` 里“落后的步骤一直显示 BEHIND”那个测试关掉了 build_skip 再测；`tests/test_coach.py` 里空闲兵营和钱多同时出现时，现在只说 idle_production。
+
+**新场景 `copilot scenario spend [--race terran|zerg]`**（约 30 秒一局）
+- 用 debug 摆好：5000 晶矿 5000 气（`debug_gas` 单独用不给气，用 `debug_all_resources`）、一个空着的升级建筑、跳过的那一步要的建筑，没有生产建筑。build 是一个没人造的步骤（星门、感应塔、蟑螂巢）、靠它造的兵，最后是一个农民（10 秒时 debug 造一个：后面一步做了）。
+- 查：跳过只说一次，时间在 60–75 秒；跳过以后没有一句再提它；最后是 “Build done, n skipped”；升级说一次，模拟玩家听到就升，升了以后不再说；跳过以后钱的那句是部队缺的建筑（造传送门 / 造兵营 / 造毒爆巢）；钱的每一句都不超过两次。
+- 进了 lean（神族），nightly 里有人族、虫族。
+
+**检查**
+- ruff 通过；mypy（copilot、spikes、scenarios）223 个文件没有问题；pytest 2247 个全过，56 秒（新的 `tests/test_coach_spend.py` 45 个，大多三个种族各一份）。
+- lean 里教练的 8 项全过（`runs/suite-lean-20261127-192131`）：coach 33 秒、afford 31、afford-protoss 31、plan 24、scout 31、hints 29、spend 34、coach_steps 133。nightly 的 hints-protoss、hints-zerg、spend-terran、spend-zerg 也都过了（28–36 秒）。
+- 第一轮 lean 有两项没过，改了以后才过：
+  - hints：一是“空闲不到 3 秒算在忙”把刚造好、还没造过兵的兵营也算进去了，“全都在忙”比排队早 0.2 秒开始；现在只算造过东西的建筑。二是开局几秒时比分里的收入还在从 0 往上涨，教练以为两个兵营够了，就让 bank_minerals 说了话；现在 1:00（`income_from_s`）以前不用收入，和原来一样每次加一个。
+  - coach：场景要求 bank_minerals 说过话，但兵营一直空着，现在这时它不说（交给 idle_production）。场景改成造补给站时（28 秒）就给钱，兵营刚造好、还没空满 3 秒的那一下 bank_minerals 会说。
+- `copilot autotest --fast`：人族、神族、虫族各一局都过（300、180、300 秒）。人族和神族没跳过任何步骤（第一个兵营、传送门留着）；虫族跳过了开分矿和气矿（autotest 替它放了血池和女王，算后面做了）。三局都有一条 `calculate_cost ... BYPASSARMORDRONE` 的报错，11-26 的 hints-zerg 里就有，不是这次带来的。
+
+**没做或没验证的**
+- 没有真人打一局验证（要 Steven 来，见 `docs/manual-test.md`“教练的后期”）。
+- 一个生产建筑一分钟花多少钱（`production_spend`）是估的，没有在游戏里量过。升级的快捷键只有人族一级的两个是原来就有的，其他升级没有写快捷键（没核实，不说）。
+- 跳过和升级的新规则没有游戏里的 `!` 开关，也不在开局窗口里（见上面“怎么判定的”）。
+- `spend` 场景只用中文跑过；英文的话术有单测（`tests/test_languages.py`）。

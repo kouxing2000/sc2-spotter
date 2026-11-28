@@ -109,6 +109,14 @@ reminders:
   production_more: "Every {name} is busy and money is banking: build another {name}"   # every production building busy (2026-11-26)
   gas_more: "Gas short and every gas is taken: build another gas"   # gas short, every gas building full (2026-11-26)
   bank_minerals_step: "Too many minerals: {verb} {name} first"   # the build is behind on it (deviation 171)
+  # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
+  production_more_to: "Every {name} is busy and money is banking: get to {target}"   # with the number to have
+  build_skip: "Skip {name} for now"                       # a step left behind; build_next names the next one
+  upgrade_next: "The {maker} is idle: research {item}"            # an idle upgrade building
+  upgrade_prereq: "{item} needs a {building} first"         # its building missing
+  spend_tech: "Too many minerals: build a {building}, {unit} needs it"   # a building the build's army needs
+  spend_upgrades: "Too many minerals: build a {building} for upgrades"   # no upgrade building yet
+  spend_expand: "Too many minerals and every base is full: expand"          # every base full of workers
   group_unavailable: "Auto grouping is off this game: turn it on in the config for the next one"
   behavior_error: "{name} failed: off for this game"
   marked: "Marked"   # !bug <note>: the moment is marked (the log and the post-game summary)

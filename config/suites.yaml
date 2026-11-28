@@ -53,6 +53,8 @@ lean:
         covers: [coach, coach.scout]
       - hints: scenario hints  # production all busy, another gas (2026-11-26; deviation 187)
         covers: [coach, coach.production_more, coach.gas_more]
+      - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
+        covers: [coach]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
       - zerg_cocontrol: scenario zerg_cocontrol
@@ -144,6 +146,10 @@ nightly:
         covers: [coach.production_more, coach.gas_more]
       - hints-zerg: scenario hints --race zerg
         covers: [coach.gas_more]
+      - spend-terran: scenario spend --race terran  # the spend lean item plays Protoss
+        covers: [coach]
+      - spend-zerg: scenario spend --race zerg
+        covers: [coach]
       - gas_plan-terran: scenario gas_plan --race terran
         covers: [auto_gas, auto_gas.plan]
       - money: scenario money

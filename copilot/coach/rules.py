@@ -12,13 +12,20 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    On screen (the Make: line): "Expand: main 3900 minerals left [B C]"
   build_behind     the build's current step due for > behind_s; at most max_repeats (1) per
                    step: with build_next that is two lines (Steven: "两次就够了")
+  build_skip       the current step left behind once you moved on (behind 60 s and a later
+                   step done, or 2 later steps done and due 60 s): skipped, "先跳过星门" once,
+                   with the steps that need it (not one that more than 3 need); the next
+                   step is the build's real next one (Steven, 2026-11-27; rules_skip.py)
+  upgrade_next     an idle upgrade building and the next level of a chain the army uses:
+                   "锻炉空着: 升地面攻击二级", or "地面攻击二级要先有暮光议会" (upgrades.py)
   build_prereq     the current step (near or due) needs a building that is neither built nor
                    on the way: "先造暮光议会, 闪烁要用" (copilot/coach/requirements.py), at most
                    1 + max_repeats per step
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
   idle_production  a production building idle > idle_s and the cheapest unit affordable
   worker_idle      a townhall idle > idle_s and fewer workers than the target
-  bank_minerals    minerals > 600 for 5 s
+  bank_minerals    minerals > 600 for 5 s: what to spend on (the behind step, tech, an upgrade
+                   building, expand; spend.py), each line twice at most, then "花钱"
   energy_ready     a caster (orbital command) with >= 50 energy (messages `energy`)
   build_next       the build's current step within 2 supply or 10 s (once per step); the steps
                    right after it for the same item at the same supply or time are said with it,
@@ -55,7 +62,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 
-from copilot.coach import economy, rules_build, rules_production, rules_supply
+from copilot.coach import (
+    economy,
+    rules_build,
+    rules_production,
+    rules_skip,
+    rules_supply,
+    spend,
+    upgrades,
+)
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.economy import GasSoon
 from copilot.coach.facts import GameFacts, train_table
@@ -178,7 +193,17 @@ class Coach:
         # kind to add (this evaluation), when a "build more" line was said (bank_minerals is
         # quiet after it), gas waiting over the last gas_more.window_s
         self._busy_since: float | None = None
+        self._ever_busy: set[int] = set()  # production buildings seen making something
         self._more: str | None = None
+        self._more_to: int | None = None  # how many of _more to have (said), None: one more
+        # (kind, how many to have, how many there are) while all busy and fewer (track_busy)
+        self._more_kind: tuple[str, int, int] | None = None
+        # 2026-11-27: a step left behind is skipped (rules_skip.py): each step's passed clock,
+        # the line of this evaluation; what upgrade_next and bank_minerals would say
+        self._skip_clock: dict[int, float] = {}
+        self._skip_line: Line | None = None
+        self._upgrade_tip: upgrades.UpgradeTip | None = None
+        self._spend: spend.Advice | None = None
         self._more_at = float("-inf")
         self._gas_window: deque[tuple[float, bool]] = deque()
         self._shown: dict[str, str | None] = {}  # rule -> its shown keys, for step()
@@ -282,6 +307,8 @@ class Coach:
         self._short, self._paid_at = set(), {}
         self._last_fired.pop("build_behind", None)
         self._streak.pop("build_behind", None)
+        self._skip_clock, self._skip_line = {}, None
+        self.said_log.forget("skip")
         self.army = dict(build.army) if build is not None and build.army else dict(self.cfg.army)
         self.army_name = ""
         self.plan = self._make_plan(build)
@@ -371,6 +398,10 @@ class Coach:
         if self.tracker is not None:
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._completed.extend(self.status.completed)
+            self._skip_line = self._check_skip(snap) if self.enabled else None
+            if self._skip_line is not None:  # the next step is current from now
+                self.status = self.tracker.update(snap, self._skipper(auto_supply))
+                self._completed.extend(self.status.completed)
             self.next_line = self._next_line(self.status, snap)
         self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
         self._track_gas(snap)
@@ -395,6 +426,7 @@ class Coach:
             ),
             "money_taken": self._money_taken,
             "build_behind": self._build_behind,
+            "build_skip": self._take_skip_line,
             "expand_soon": self._expand_soon,
             "build_prereq": self._build_prereq,
             "supply_soon": lambda s: (
@@ -404,6 +436,7 @@ class Coach:
             "worker_idle": lambda s: None if auto_worker_mode == "auto" else self._worker_idle(s),
             "bank_minerals": self._bank_minerals,
             "gas_more": self._gas_more,
+            "upgrade_next": self._upgrade_next,
             "energy_ready": self._energy_ready,
             "build_next": self._build_next,
             "build_afford": self._build_afford,
@@ -449,6 +482,17 @@ class Coach:
         """The plan's line of this evaluation, once (it keeps its own cooldowns)."""
         line, self._plan_line = self._plan_line, None
         return line
+
+    def _take_skip_line(self, snap: Snapshot) -> Line | None:
+        """The skip of this evaluation (rules_skip.check_skip), once."""
+        line, self._skip_line = self._skip_line, None
+        return line
+
+    def _check_skip(self, snap: Snapshot) -> Line | None:
+        return rules_skip.check_skip(self, snap)
+
+    def _upgrade_next(self, snap: Snapshot) -> Line | None:
+        return upgrades.upgrade_next(self, snap)
 
     def _take_scout_line(self, snap: Snapshot) -> Line | None:
         """The scout's line of this evaluation, once (it keeps its own cooldowns)."""
@@ -664,6 +708,14 @@ class Coach:
             self._more_at = snap.time
             if self._more is not None:
                 self._busy_since = snap.time  # again only after another short_s all busy
+        if rule == "upgrade_next":
+            upgrades.fired(self, snap)
+            return
+        if rule == "bank_minerals" and self._spend is not None:
+            spend.said(self, self._spend.key, snap.time)
+            if self._spend.shown is not None:
+                self.show(self._spend.shown, snap.time)
+            return
         if rule == "expand_soon" and self._low_now is not None:
             tag, left = self._low_now
             self.said_log.said("low", tag, snap.time)
@@ -719,6 +771,8 @@ class Coach:
             "done": len(self.tracker.done),
             "current": current.label if current is not None else None,
             "key": self.tracker.order.key,
+            # 2026-11-27: the steps left behind and skipped (rules_skip.py)
+            "skipped": [self.tracker.order.steps[i].label for i in sorted(self.tracker.skipped)],
         }
 
     def wanted_units(self) -> set[str]:
@@ -731,18 +785,21 @@ class Coach:
         for table in self.trains.values():
             names |= set(table)
         names |= set(self.army) | self._also_units
+        names |= upgrades.wanted(self)[0]  # upgrade_next: where the levels are researched
         if self.tracker is not None:
             names |= self.tracker.order.unit_items()
         if self.build is not None:
             names |= plan_items(self.build.plan)[0]
         # what the build steps need first (build_prereq): their creation ability, to see one
         # on the way, and the game's own tech requirement
-        upgrades = self._also_upgrades | (
-            self.tracker.order.upgrade_items() if self.tracker is not None else set()
+        wanted = (
+            self._also_upgrades
+            | upgrades.wanted(self)[1]
+            | (self.tracker.order.upgrade_items() if self.tracker is not None else set())
         )
-        return names | all_names(names | upgrades)
+        return names | all_names(names | wanted)
 
     def wanted_upgrades(self) -> set[str]:
         mine = self.tracker.order.upgrade_items() if self.tracker is not None else set()
         planned = plan_items(self.build.plan)[1] if self.build is not None else set()
-        return mine | planned | self._also_upgrades
+        return mine | planned | self._also_upgrades | upgrades.wanted(self)[1]

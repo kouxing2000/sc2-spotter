@@ -33,6 +33,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.hints",
         "two coach hints (any race, --race): production all busy, gas short with every gas full",
     ),
+    "spend": (
+        "scenarios.spend",
+        "the coach after the opening (any race, --race): a step left behind skipped, the next "
+        "upgrade, what banked money is for",
+    ),
     "scout": (
         "scenarios.scout",
         "the coach's scouting (any race, --race): a timing, not seen for a while, a proxy read",

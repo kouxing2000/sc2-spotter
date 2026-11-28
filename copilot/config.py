@@ -1036,6 +1036,17 @@ class ProductionMoreConfig(_Strict):
     enabled: bool = True
     short_s: float = Field(default=20.0, gt=0.0)
     min_minerals: int = Field(default=400, ge=0)
+    # Steven, 2026-11-27 ("他没有说让我补到6个兵营啊", "我的钱花不光"): the line says how many
+    # to have: the most of the kind the build asks for, or what the mineral income can keep
+    # busy: spend_share of the income (a minute, the score's) over what one building spends a
+    # minute (the race's production_spend, unverified). With an income known, it is quiet once
+    # there are that many: bank_minerals then says what else to spend on (tech, expand). A
+    # building idle for less than idle_production.idle_s counts as busy (a warp gate that was
+    # just ready: the Protoss game had all gates busy but never 20 s on end).
+    spend_share: float = Field(default=0.75, ge=0.0, le=1.0)
+    # the score's collection rate starts at 0 and climbs: before this game time the income is
+    # taken as not known (the hints scenario at 6 s: "two barracks are enough" for 12 SCVs)
+    income_from_s: float = Field(default=60.0, ge=0.0)
 
 
 class IdleProductionConfig(CoachRuleConfig):
@@ -1076,11 +1087,32 @@ class WorkerIdleConfig(CoachRuleConfig):
     max_workers: int = Field(default=70, ge=0)
 
 
+class SpendConfig(_Strict):
+    """What bank_minerals says to spend on (Steven, 2026-11-27: "我的钱花不光, 他也不知道怎么让我
+    去花掉它"), in this order: the build's step that is behind; nothing while a production building
+    is idle (idle_production says what to make) or all are busy below their number
+    (production_more); a building the army needs (its units at least tech_share of the build's
+    army, not a step still to come or one skipped): "晶矿多了: 造圣堂文献馆, 高阶圣堂武士要用";
+    from upgrades_from_s, no building for the army's upgrades: "造锻炉, 升攻防"; every base full of
+    workers (worker_idle's target) and a base free: "开分矿"; nothing while upgrade_next has a
+    level to say; else "晶矿多了, 花钱". Each line at most 1 + max_repeats times, repeat_after_s
+    apart, then not for forget_s ("同一个意思不要一直重复"); one that may not be said gives way
+    to the next."""
+
+    max_repeats: int = Field(default=1, ge=0)
+    repeat_after_s: float = Field(default=45.0, ge=0.0)
+    forget_s: float = Field(default=240.0, ge=0.0)
+    tech_share: float = Field(default=0.1, ge=0.0, le=1.0)
+    upgrades_from_s: float = Field(default=300.0, ge=0.0)
+    expand: bool = True
+
+
 class BankMineralsConfig(CoachRuleConfig):
     cooldown_s: float = Field(default=15.0, ge=0.0)
     backoff: float = Field(default=2.0, ge=1.0)
     minerals: int = Field(default=600, ge=0)
     for_s: float = Field(default=5.0, ge=0.0)
+    spend: SpendConfig = SpendConfig()
 
 
 class EnergyReadyConfig(CoachRuleConfig):
@@ -1143,6 +1175,49 @@ class MoneyTakenConfig(CoachRuleConfig):
     priority: int = Field(default=85, ge=0, le=99)
     max_repeats: int = Field(default=1, ge=0)
     repeat_after_s: float = Field(default=8.0, ge=0.0)
+
+
+class BuildSkipConfig(CoachRuleConfig):
+    """Steven, 2026-11-27, after a PvZ game ("下一步: 星门" from 2:39 to 8:28 while he built
+    gateways, a forge and +1; then "先造先知" from 9:22 to the end, and the sixth gateway after it
+    never said): a step left behind no longer holds the build up, once you have moved on past
+    it. The current step is skipped, said once ("先跳过星门") and "Skipped: Stargate" on screen,
+    when it has been behind for behind_s (build_behind's clock: due, doable and paid for; 0: never
+    this way) with behind_passed later steps done (not the supply steps left to auto_supply), or
+    when passed_steps later steps are done and it has been due for passed_s, not counting while
+    it waits for a building on the way. The steps of the same item and supply go with it, and
+    (dependents) the later steps that need its item while there is none (a void ray and an oracle
+    after a skipped stargate), silently. A step more than max_dependents later steps need (the
+    first gateway, a cybernetics core, a barracks) is never skipped: a slow start is not a
+    different build (autotest, nobody playing: the first gateway skipped took 10 steps with it).
+    A skipped step done later counts as done; it is never the next step again. build_next and
+    bank_minerals then name the real next step."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # once per skip
+    priority: int = Field(default=79, ge=0, le=99)
+    behind_s: float = Field(default=60.0, ge=0.0)
+    behind_passed: int = Field(default=1, ge=0)
+    passed_steps: int = Field(default=2, ge=1)
+    passed_s: float = Field(default=60.0, ge=0.0)
+    dependents: bool = True
+    max_dependents: int = Field(default=3, ge=0)
+
+
+class UpgradeNextConfig(CoachRuleConfig):
+    """Steven, 2026-11-27 ("他对我的兵种攻防也不管"): a finished upgrade building that is idle (a
+    forge, an engineering bay, an armory, an evolution chamber, a spire; a Protoss one powered)
+    and the next level of an upgrade chain the army uses (the race's `upgrades`; a chain counts
+    when its units are min_share of the build's army, or of the army you have without one): "锻炉
+    空着: 升地面攻击二级" once you can pay for it; when its building is missing (level 2 needs a
+    twilight council, a lair, an armory): "地面攻击二级要先有暮光议会". Not for a level the build
+    still has as a step (build_next says it). Each level at most 1 + max_repeats times,
+    repeat_after_s apart."""
+
+    cooldown_s: float = Field(default=20.0, ge=0.0)
+    priority: int = Field(default=58, ge=0, le=99)
+    max_repeats: int = Field(default=1, ge=0)
+    repeat_after_s: float = Field(default=60.0, ge=0.0)
+    min_share: float = Field(default=0.2, ge=0.0, le=1.0)
 
 
 class BuildPrereqConfig(CoachRuleConfig):
@@ -1250,7 +1325,13 @@ class CoachConfig(_Strict):
     # Quieter (Steven chose it after game 3: up to 16 lines in a minute): these rules together
     # say at most max_per_min lines in any 60 s; build steps and supply are never held back.
     max_per_min: int = Field(default=6, ge=1)
-    capped: list[str] = ["idle_production", "worker_idle", "bank_minerals", "energy_ready"]
+    capped: list[str] = [
+        "idle_production",
+        "worker_idle",
+        "bank_minerals",
+        "energy_ready",
+        "upgrade_next",
+    ]
     color: tuple[int, int, int] = (255, 255, 255)  # the "Next:" line under the status line
     make_color: tuple[int, int, int] = (255, 220, 120)  # the "Make:" line under it
     make_line_s: float = Field(default=10.0, gt=0.0)  # how long "Make:" stays up
@@ -1269,7 +1350,9 @@ class CoachConfig(_Strict):
     build_next: BuildNextConfig = BuildNextConfig()
     build_afford: BuildAffordConfig = BuildAffordConfig()
     build_behind: BuildBehindConfig = BuildBehindConfig()
+    build_skip: BuildSkipConfig = BuildSkipConfig()
     build_prereq: BuildPrereqConfig = BuildPrereqConfig()
+    upgrade_next: UpgradeNextConfig = UpgradeNextConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
     plan: PlanConfig = PlanConfig()
@@ -1295,6 +1378,7 @@ class CoachConfig(_Strict):
             "supply_blocked": self.supply_blocked,
             "money_taken": self.money_taken,
             "build_behind": self.build_behind,
+            "build_skip": self.build_skip,
             "expand_soon": self.expand_soon,
             "build_prereq": self.build_prereq,
             "supply_soon": self.supply_soon,
@@ -1302,6 +1386,7 @@ class CoachConfig(_Strict):
             "worker_idle": self.worker_idle,
             "bank_minerals": self.bank_minerals,
             "gas_more": self.gas_more,
+            "upgrade_next": self.upgrade_next,
             "energy_ready": self.energy_ready,
             "build_next": self.build_next,
             "build_afford": self.build_afford,
@@ -1396,6 +1481,13 @@ class AutotestConfig(_Strict):
 # ---------------------------------------------------------------- by race (config/races/)
 
 
+class UpgradeChainConfig(_Strict):
+    """One upgrade chain (config/races/<race>.yaml `upgrades`): its levels, the units it helps."""
+
+    levels: list[UpgradeName] = Field(min_length=1)
+    units: list[UnitName] = Field(min_length=1)
+
+
 class RaceConfig(_Strict):
     """`config/races/<race>.yaml`: what differs by race and may be tuned. The game facts (the
     worker, the townhalls, the supply building and how it is made...) are the race's
@@ -1417,6 +1509,12 @@ class RaceConfig(_Strict):
     hotkeys: dict[ItemName, AsciiText] = {}
     # ASCII names on screen; other units: the UnitTypeId name in title case
     labels: dict[UnitName, AsciiText] = {}
+    # The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels
+    # in order and the units it makes stronger; the first chains are said first
+    upgrades: list[UpgradeChainConfig] = []
+    # production_more's number (ProductionMoreConfig.spend_share): minerals one production
+    # building spends a minute making units nonstop (a reactor doubles it); unverified
+    production_spend: dict[UnitName, float] = {}
     # When this race is played, these replace the shared defaults: behaviors.<id>.<key>,
     # macro.<id>.<key> (e.g. a pylon's build time in macro.auto_supply.lead_s), autotest.<key>
     # and lease.<key> (e.g. macro_max_concurrent: more macro leases at once).

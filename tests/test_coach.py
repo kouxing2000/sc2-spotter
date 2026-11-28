@@ -151,8 +151,10 @@ def test_priorities_come_out_highest_first() -> None:
     rax = structure(300, "BARRACKS")
     coach.step(snap([busy_cc(), rax], t=1.0, minerals=700, supply=(10, 15)), "remind")
     out = coach.step(snap([busy_cc(), rax], t=10.0, minerals=700, supply=(14, 15)), "remind")
-    assert [r.rule for r in out] == ["supply_soon", "idle_production", "bank_minerals"]
-    assert [r.priority for r in out] == [70, 50, 50]
+    # bank_minerals is quiet while a production building is idle: idle_production says what to
+    # spend on (2026-11-27, copilot/coach/spend.py)
+    assert [r.rule for r in out] == ["supply_soon", "idle_production"]
+    assert [r.priority for r in out] == [70, 50]
 
 
 # ---------------------------------------------------------------- idle production / workers

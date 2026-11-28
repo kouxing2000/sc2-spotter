@@ -8,9 +8,11 @@ nothing else acts):
                                              worker_idle (idle CC, 12 of 16 SCVs)
    5 s   2 marines: 14/15                   the depot step is due -> build_behind after 15 s
   24 s   1 marine: 15/15                    supply_blocked (supply_soon was 24 s earlier: G3)
-  28 s   a finished depot                   the depot step is done; build_next (barracks, B B)
-  32 s   a finished barracks + 5000 each    the barracks step is done; idle_production,
-                                             bank_minerals
+  28 s   a finished depot + 5000 each       the depot step is done; build_next (barracks, B B)
+  32 s   a finished barracks                the barracks step is done; bank_minerals (at 33 s,
+                                             while the barracks is new), idle_production (it is
+                                             idle 3 s; bank_minerals is quiet from then: the idle
+                                             line says what to spend on, 2026-11-27)
   42 s   an orbital command (50 energy)     energy_ready; the orbital step is done
          (Terran gives the orbital's energy to auto_mule, casters {}: deviation 180. Here
          auto_mule is off and the orbital is a caster again, so energy_ready is still heard;
@@ -155,10 +157,10 @@ class CoachScenario:
         if "depot" not in self.done and t >= 28.0:
             self.done.add("depot")
             await self._create(bot, UnitTypeId.SUPPLYDEPOT, start.towards(center, 8))
+            await bot.client.debug_all_resources()
         if "barracks" not in self.done and t >= 32.0:
             self.done.add("barracks")
             await self._create(bot, UnitTypeId.BARRACKS, start.towards(center, 10))
-            await bot.client.debug_all_resources()
         if "orbital" not in self.done and t >= 42.0:
             self.done.add("orbital")
             await self._create(

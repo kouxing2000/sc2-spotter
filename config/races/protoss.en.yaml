@@ -47,3 +47,23 @@ unit_names:
   CYBERNETICSCORE: "Cybernetics Core"
   FORGE: "Forge"
   TWILIGHTCOUNCIL: "Twilight Council"
+  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  PHOTONCANNON: "Photon Cannon"
+  ORACLESTASISTRAP: "Stasis Ward"
+# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+upgrade_names:
+  PROTOSSGROUNDWEAPONSLEVEL1: "Ground Weapons 1"
+  PROTOSSGROUNDWEAPONSLEVEL2: "Ground Weapons 2"
+  PROTOSSGROUNDWEAPONSLEVEL3: "Ground Weapons 3"
+  PROTOSSGROUNDARMORSLEVEL1: "Ground Armor 1"
+  PROTOSSGROUNDARMORSLEVEL2: "Ground Armor 2"
+  PROTOSSGROUNDARMORSLEVEL3: "Ground Armor 3"
+  PROTOSSSHIELDSLEVEL1: "Shields 1"
+  PROTOSSSHIELDSLEVEL2: "Shields 2"
+  PROTOSSSHIELDSLEVEL3: "Shields 3"
+  PROTOSSAIRWEAPONSLEVEL1: "Air Weapons 1"
+  PROTOSSAIRWEAPONSLEVEL2: "Air Weapons 2"
+  PROTOSSAIRWEAPONSLEVEL3: "Air Weapons 3"
+  PROTOSSAIRARMORSLEVEL1: "Air Armor 1"
+  PROTOSSAIRARMORSLEVEL2: "Air Armor 2"
+  PROTOSSAIRARMORSLEVEL3: "Air Armor 3"

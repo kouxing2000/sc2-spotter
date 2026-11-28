@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from copilot.coach import spend, upgrades
 from copilot.macro.bases import base_fields, minerals_left
 from copilot.snapshot import Snapshot, UnitView, distance
 from copilot.teams import free_bases_in
@@ -104,26 +105,53 @@ def busy(coach: Coach, u: UnitView, now: float) -> bool:
 
 
 def track_busy(coach: Coach, snap: Snapshot) -> None:
-    """Since when every production building is busy with min_minerals free."""
+    """Since when every production building is busy with min_minerals free, and the kind to add
+    with how many to have (spend.production_target) while there are fewer. A building idle for
+    less than idle_production.idle_s between units counts as busy (2026-11-27: a warp gate is
+    ready a moment between warp-ins, so the Protoss game never had them all busy 20 s on end); a
+    new one that never made anything does not."""
     c = coach.cfg.idle_production.more
     made = coach._production(snap)
     minerals = coach.money_free[0] if coach.money_free is not None else snap.minerals
-    busy = bool(made) and all(coach._busy(u, snap.time) for u in made)
+    grace = coach.cfg.idle_production.idle_s
+    coach._ever_busy |= {u.tag for u in made if coach._busy(u, snap.time)}
+
+    def busy_now(u: UnitView) -> bool:
+        if coach._busy(u, snap.time):
+            return True  # a new one that never made anything is not "between units"
+        return (
+            u.tag in coach._ever_busy
+            and coach._is_idle(u)
+            and coach._idle_for(u, snap.time) < grace
+        )
+
+    busy = bool(made) and all(busy_now(u) for u in made)
+    coach._more_kind = None
     if busy and minerals >= c.min_minerals:
         if coach._busy_since is None:
             coach._busy_since = snap.time
+        counts: dict[str, int] = {}
+        for u in made:
+            name = coach.canonical(u.type_name)
+            counts[name] = counts.get(name, 0) + 1
+        kind, target = spend.production_target(coach, snap, counts)
+        if counts[kind] < target:
+            coach._more_kind = (kind, target, counts[kind])
     else:
         coach._busy_since = None
 
 
 def production_more(coach: Coach, snap: Snapshot) -> Line | None:
-    """Every production building busy for short_s with money banked: one more of the kind
-    there is most of ("兵营都在忙, 钱也攒着: 再造一个兵营"). Not supply blocked, under 200, not
-    while one is being built or the build's step is one."""
+    """Every production building busy for short_s with money banked, fewer than their number
+    (spend.production_target): "兵营都在忙, 钱也攒着: 补到六个兵营", or one more without a number
+    ("再造一个兵营"). Not supply blocked, under 200, not while one is being built or the build's
+    step is one."""
     c = coach.cfg.idle_production.more
     since = coach._busy_since
     if not c.enabled or since is None or snap.time - since < c.short_s:
         return None
+    if coach._more_kind is None:
+        return None  # as many as the income keeps busy: bank_minerals says what else
     if snap.supply_left < 2 or snap.supply_used >= 200:
         return None
     kinds = {k for k in coach.settings.suggest if k != "LARVA"}
@@ -134,15 +162,14 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
     step = status.current if status is not None else None
     if step is not None and step.item in kinds:
         return None  # the build's own line
-    count: dict[str, int] = {}
-    for u in coach._production(snap):
-        name = coach.canonical(u.type_name)
-        count[name] = count.get(name, 0) + 1
-    building = max(sorted(count), key=lambda k: count[k])
+    building, target, have = coach._more_kind
     coach._more = building
-    text = coach.messages.reminder("production_more").format(
-        name=coach.messages.unit_name(building)
-    )
+    coach._more_to = target if target > have + 1 else None
+    m = coach.messages
+    name = m.unit_name(building)
+    if coach._more_to is None:
+        return m.reminder("production_more").format(name=name), coach.hotkeys.get(building)
+    text = m.reminder("production_more_to").format(name=name, target=m.many(target, name))
     return text, coach.hotkeys.get(building)
 
 
@@ -198,8 +225,11 @@ def gas_more(coach: Coach, snap: Snapshot) -> Line | None:
 def show_make(coach: Coach, snap: Snapshot) -> None:
     if coach._more is not None:
         keys = coach.hotkeys.get(coach._more)
+        to = f", to {coach._more_to}" if coach._more_to is not None else ""
         coach.make_line = (
-            f"Make: {coach.label(coach._more)}" + (f" [{keys}]" if keys else "") + " (all busy)"
+            f"Make: {coach.label(coach._more)}"
+            + (f" [{keys}]" if keys else "")
+            + f" (all busy{to})"
         )
         coach._make_until = snap.time + coach.cfg.make_line_s
         return
@@ -243,15 +273,20 @@ def worker_idle(coach: Coach, snap: Snapshot) -> Line | None:
 
 
 def bank_minerals(coach: Coach, snap: Snapshot) -> Line | None:
-    """Minerals piling up: "晶矿多了, 花钱"; while the build is behind on a step that can
-    be done now, what to spend on: "晶矿多了, 先造血池" with its keys (the coordinator's
-    call, deviation 171: build_behind stays at Steven's "两次就够了"; a Zerg game sat 6
-    minutes on a skipped pool with only "晶矿多了, 花钱" said)."""
+    """Minerals piling up: what to spend them on (copilot/coach/spend.py; Steven, 2026-11-27:
+    "我的钱花不光, 他也不知道怎么让我去花掉它"). First, while the build is behind on a step that
+    can be done now: "晶矿多了, 先造血池" with its keys (the coordinator's call, deviation 171:
+    build_behind stays at Steven's "两次就够了"; a Zerg game sat 6 minutes on a skipped pool
+    with only "晶矿多了, 花钱" said); a step left behind long enough is skipped (rules_skip.py),
+    so this names the real next one. Then nothing while idle_production has a line; then tech,
+    an upgrade building, expand; nothing while upgrade_next has a level; else "晶矿多了, 花钱".
+    Each at most 1 + spend.max_repeats times (SpendConfig)."""
+    coach._spend = None
     since = coach._bank_since
     if since is None or snap.time - since < coach.cfg.bank_minerals.for_s:
         return None
-    if coach._busy_since is not None:
-        return None  # every production building busy: idle_production's "再造一个" comes
+    if coach._busy_since is not None and coach._more_kind is not None:
+        return None  # every production building busy, fewer than their number: "补到六个"
     if snap.time - coach._more_at < coach.cfg.idle_production.max_cooldown_s:
         return None  # "build more" was said (Zerg: its hatchery line): not "花钱" on top
     status = coach.status
@@ -269,8 +304,19 @@ def bank_minerals(coach: Coach, snap: Snapshot) -> Line | None:
         )
         coach._shown["bank_minerals"] = coach._other_keys(step, snap)
         coach._about["bank_minerals"] = tuple(st.index for st in run)
+        coach._spend = spend.Advice(f"step:{step.index}", text)  # not limited: the build's
         return text, coach.hotkeys.get(step.item)
-    return coach.messages.reminder("bank_minerals"), None
+    if coach.cfg.idle_production.enabled and coach._idle_production(snap) is not None:
+        return None  # a production building idle (or all busy): idle_production says it
+    found = spend.advice(coach, snap)
+    if found is None:
+        if coach.cfg.upgrade_next.enabled and upgrades.tip(coach, snap, sayable=False):
+            return None  # an upgrade to research: upgrade_next says it
+        if not spend.may_say(coach, "generic", snap.time):
+            return None
+        found = spend.Advice("generic", coach.messages.reminder("bank_minerals"))
+    coach._spend = found
+    return found.text, found.keys
 
 
 def energy_ready(coach: Coach, snap: Snapshot) -> Line | None:

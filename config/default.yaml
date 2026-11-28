@@ -636,7 +636,7 @@ coach:
   # Quieter (Steven, after game 3): these reminders together at most max_per_min a minute;
   # build steps and supply warnings are never held back.
   max_per_min: 6
-  capped: [idle_production, worker_idle, bank_minerals, energy_ready]
+  capped: [idle_production, worker_idle, bank_minerals, energy_ready, upgrade_next]
   color: [255, 255, 255]    # the "Next: ..." line under the status line
   make_color: [255, 220, 120]  # the "Make: ..." line (which unit to make) under it
   make_line_s: 10.0         # how long "Make:" stays on screen
@@ -724,14 +724,41 @@ coach:
     # the buildings it watches and what it suggests without army shares: the race's `suggest`
     # none idle the other way round (2026-11-26): every one busy short_s with min_minerals free
     # all along: "兵营都在忙，钱也攒着：再造一个兵营" (Zerg: its larva_short); bank_minerals quiet then
-    more: { enabled: true, short_s: 20.0, min_minerals: 400 }
+    # Steven, 2026-11-27 ("他没有说让我补到6个兵营啊"): it says how many to have ("传送门补到六个"):
+    # the build's number of that kind, or spend_share of the mineral income over the race's
+    # production_spend (config/races/<race>.yaml); quiet at that number (bank_minerals then says
+    # what else). A building idle under idle_s counts as busy (a warp gate just ready).
+    # The income counts from income_from_s (the score's rate starts at 0 and climbs).
+    more: { enabled: true, short_s: 20.0, min_minerals: 400, spend_share: 0.75, income_from_s: 60.0 }
   worker_idle: { enabled: true, cooldown_s: 10.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, idle_s: 3.0, per_base: 16, per_gas: 3, max_workers: 70 }
-  bank_minerals: { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0 }
+  # Steven, 2026-11-27 ("我的钱花不光，他也不知道怎么让我去花掉它"): what to spend on, in order: the
+  # build's step that is behind; nothing while production is idle (idle_production) or all busy
+  # below its number (production_more); a building the army needs (tech_share of the build's
+  # army: "造圣堂文献馆，高阶圣堂武士要用"); from upgrades_from_s, no upgrade building ("造锻炉，升攻防");
+  # every base full: "开分矿"; else "晶矿多了，花钱". Each at most 1 + max_repeats times,
+  # repeat_after_s apart, then not for forget_s.
+  bank_minerals:
+    { enabled: true, cooldown_s: 15.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0, minerals: 600, for_s: 5.0,
+      spend: { max_repeats: 1, repeat_after_s: 45.0, forget_s: 240.0, tech_share: 0.1, upgrades_from_s: 300.0, expand: true } }
+  # Steven, 2026-11-27 ("他对我的兵种攻防也不管"): an idle upgrade building and the next level of a
+  # chain the army uses (config/races/<race>.yaml upgrades; min_share of the build's army):
+  # "锻炉空着：升地面攻击二级" when you can pay; "地面攻击二级要先有暮光议会" when its building is
+  # missing. Not a level the build still has. Each level 1 + max_repeats times at most.
+  upgrade_next: { enabled: true, cooldown_s: 20.0, priority: 58, max_repeats: 1, repeat_after_s: 60.0, min_share: 0.2 }
   # 2026-11-26: gas short (gas_wait: something waited on gas waiting_share of window_s), every gas
   # building full, minerals there, a free geyser at a base: "气不够，气矿都满了：再造一个气矿"
   gas_more: { enabled: true, cooldown_s: 30.0, priority: 55, backoff: 2.0, max_cooldown_s: 120.0, window_s: 30.0, waiting_share: 0.5, min_minerals: 300, base_radius: 10.0 }
   energy_ready: { enabled: true, cooldown_s: 12.0, priority: 50, backoff: 2.0, max_cooldown_s: 60.0 }  # casters: the race's
   build_next: { enabled: true, priority: 50, supply_ahead: 2, time_ahead_s: 10.0 }
+  # Steven, 2026-11-27 (a PvZ game: "下一步：星门" 2:39-8:28 while he built other steps, "先造先知"
+  # from 9:22 to the end): a step behind for behind_s (due, doable, paid for) with behind_passed
+  # later steps done, or due passed_s with passed_steps later steps done, is skipped: "先跳过星门"
+  # once, "Skipped: Stargate" on screen; its run goes with it, and (dependents) later steps that
+  # need it while there is none. Never one that more than max_dependents later steps need (the
+  # first gateway, a core, a barracks: a slow start). Done later, it counts; never next again.
+  build_skip:
+    { enabled: true, priority: 79, behind_s: 60.0, behind_passed: 1, passed_steps: 2, passed_s: 60.0,
+      dependents: true, max_dependents: 3 }
   # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
   # 我们能不能再次提醒用户？"): a step said while you could not pay for it is said once more when
   # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after

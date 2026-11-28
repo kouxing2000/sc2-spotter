@@ -24,6 +24,18 @@ unit_names:
   HATCHERY: "Hatchery"
   SPAWNINGPOOL: "Spawning Pool"
   CREEPTUMOR: "Creep Tumor"
+  # the scout names these too (2026-11-27: LURKERDENMP had no words)
+  LURKERDENMP: "Lurker Den"
+  GREATERSPIRE: "Greater Spire"
+  NYDUSNETWORK: "Nydus Network"
+  NYDUSCANAL: "Nydus Worm"
+  CHANGELING: "Changeling"
+  OVERLORDTRANSPORT: "Transport Overlord"
+  OVERSEERSIEGEMODE: "Overseer"
+  SWARMHOSTBURROWEDMP: "Swarm Host"
+  LOCUSTMPFLYING: "Locust"
+  CREEPTUMORBURROWED: "Creep Tumor"
+  CREEPTUMORQUEEN: "Creep Tumor"
 names:
   auto_supply: "Auto overlords"
   auto_worker: "Auto drones"
@@ -48,3 +60,20 @@ reminders:
   deploy_now: "Burrow the Lurkers, root the crawlers"           # on remind: one of them stopped
   undeploy_now: "Unburrow and uproot before moving"         # on remind: your order sends a burrowed or rooted one far
   no_creep: "No creep here: the crawler can't root"            # a notice: a crawler stopped off creep (it roots once creep comes)
+# upgrade levels: what upgrade_next says (the coach, 2026-11-27)
+upgrade_names:
+  ZERGMELEEWEAPONSLEVEL1: "Melee Attacks 1"
+  ZERGMELEEWEAPONSLEVEL2: "Melee Attacks 2"
+  ZERGMELEEWEAPONSLEVEL3: "Melee Attacks 3"
+  ZERGMISSILEWEAPONSLEVEL1: "Missile Attacks 1"
+  ZERGMISSILEWEAPONSLEVEL2: "Missile Attacks 2"
+  ZERGMISSILEWEAPONSLEVEL3: "Missile Attacks 3"
+  ZERGGROUNDARMORSLEVEL1: "Ground Carapace 1"
+  ZERGGROUNDARMORSLEVEL2: "Ground Carapace 2"
+  ZERGGROUNDARMORSLEVEL3: "Ground Carapace 3"
+  ZERGFLYERWEAPONSLEVEL1: "Flyer Attacks 1"
+  ZERGFLYERWEAPONSLEVEL2: "Flyer Attacks 2"
+  ZERGFLYERWEAPONSLEVEL3: "Flyer Attacks 3"
+  ZERGFLYERARMORSLEVEL1: "Flyer Carapace 1"
+  ZERGFLYERARMORSLEVEL2: "Flyer Carapace 2"
+  ZERGFLYERARMORSLEVEL3: "Flyer Carapace 3"

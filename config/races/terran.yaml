@@ -83,6 +83,27 @@ labels:
 # two SCVs repairing medivacs took both slots and a depot builder stood idle 7 s, waiting
 # for idle_worker (value run 2026-11-25, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes
 # with the copilot on, 0 off). As Protoss's.
+# The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
+# order and the units it makes stronger; the first chains first. A chain is said when its units
+# are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
+# a lair, an armory) is burnysc2's RESEARCH_INFO.
+upgrades:
+  - levels: [TERRANINFANTRYWEAPONSLEVEL1, TERRANINFANTRYWEAPONSLEVEL2, TERRANINFANTRYWEAPONSLEVEL3]
+    units: [MARINE, MARAUDER, REAPER, GHOST]
+  - levels: [TERRANINFANTRYARMORSLEVEL1, TERRANINFANTRYARMORSLEVEL2, TERRANINFANTRYARMORSLEVEL3]
+    units: [MARINE, MARAUDER, REAPER, GHOST, HELLIONTANK]
+  - levels: [TERRANVEHICLEWEAPONSLEVEL1, TERRANVEHICLEWEAPONSLEVEL2, TERRANVEHICLEWEAPONSLEVEL3]
+    units: [HELLION, HELLIONTANK, SIEGETANK, CYCLONE, THOR, WIDOWMINE]
+  - levels: [TERRANVEHICLEANDSHIPARMORSLEVEL1, TERRANVEHICLEANDSHIPARMORSLEVEL2, TERRANVEHICLEANDSHIPARMORSLEVEL3]
+    units: [HELLION, SIEGETANK, CYCLONE, THOR, WIDOWMINE, VIKINGFIGHTER, MEDIVAC, LIBERATOR, BANSHEE, RAVEN, BATTLECRUISER]
+  - levels: [TERRANSHIPWEAPONSLEVEL1, TERRANSHIPWEAPONSLEVEL2, TERRANSHIPWEAPONSLEVEL3]
+    units: [VIKINGFIGHTER, LIBERATOR, BANSHEE, BATTLECRUISER]
+# production_more's number (coach.idle_production.more.spend_share; Steven 2026-11-27: "他没有说
+# 让我补到6个兵营啊"): minerals one production building spends a minute making units nonstop.
+# Unverified (from the units' costs and build times):
+# a barracks making marines (50 every 18 s; a reactor doubles it), a factory hellions or tanks
+# (about 100 every 21 s, 150 every 32 s), a starport medivacs or vikings (100-150 every 30 s).
+production_spend: { BARRACKS: 170, FACTORY: 280, STARPORT: 250 }
 lease: { macro_max_concurrent: 4 }
 
 # The skills the copilot casts (Steven, 2026-11-26: "交给会话做第一批吧"). Each: mode off |

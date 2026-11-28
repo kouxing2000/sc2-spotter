@@ -34,6 +34,10 @@ class SaidLog:
     def has(self, kind: str, key: Hashable) -> bool:
         return (kind, key) in self._said
 
+    def forget_key(self, kind: str, key: Hashable) -> None:
+        """One key (a line that may be said again from the start)."""
+        self._said.pop((kind, key), None)
+
     def forget(self, *kinds: str) -> None:
         """Every key of these kinds (a new build: its steps)."""
         drop = set(kinds)

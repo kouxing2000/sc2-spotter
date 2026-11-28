@@ -51,6 +51,8 @@ class Messages:
     reminders: dict[str, str] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
     unit_names: dict[str, str] = field(default_factory=dict)  # UnitTypeId name -> words
+    # UpgradeId name -> words: the levels upgrade_next says (2026-11-27), in the race files
+    upgrade_names: dict[str, str] = field(default_factory=dict)
     energy: dict[str, str] = field(default_factory=dict)  # caster -> energy_ready line
     numbers: dict[int, str] = field(default_factory=dict)  # 2 -> 两: "两个传送门"
     # en: 2 -> second, for a build step whose Chinese words count ("第二个补给站": "second
@@ -72,7 +74,8 @@ class Messages:
         return self.reminders.get(key, key)
 
     def unit_name(self, type_name: str) -> str:
-        return self.unit_names.get(type_name, type_name)
+        """A unit's or a building's words; an upgrade's (upgrade_names) for an UpgradeId."""
+        return self.unit_names.get(type_name) or self.upgrade_names.get(type_name, type_name)
 
     def energy_line(self, caster: str) -> str:
         return self.energy.get(caster, self.reminder("energy_ready"))
@@ -103,7 +106,16 @@ def plural(name: str) -> str:
     return f"{head} {last}" if head else last
 
 
-MAPPINGS = ("modes", "reminders", "names", "unit_names", "energy", "numbers", "ordinals")
+MAPPINGS = (
+    "modes",
+    "reminders",
+    "names",
+    "unit_names",
+    "upgrade_names",
+    "energy",
+    "numbers",
+    "ordinals",
+)
 
 
 def _read(path: Path) -> dict[str, object]:

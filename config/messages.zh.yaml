@@ -108,6 +108,14 @@ reminders:
   production_more: "{name}都在忙，钱也攒着：再造一个{name}"   # every production building busy (2026-11-26)
   gas_more: 气不够，气矿都满了：再造一个气矿   # gas short, every gas building full (2026-11-26)
   bank_minerals_step: "晶矿多了，先{verb}{name}"   # the build is behind on it (deviation 171)
+  # Steven, 2026-11-27 ("我的钱花不光, 他也不知道怎么让我去花掉它", "他对我的兵种攻防也不管")
+  production_more_to: "{name}都在忙，钱也攒着：补到{target}"   # with the number to have: 补到六个传送门
+  build_skip: "先跳过{name}"                       # a step left behind; build_next names the next one
+  upgrade_next: "{maker}空着：升{item}"            # an idle upgrade building: 锻炉空着：升地面攻击二级
+  upgrade_prereq: "{item}要先有{building}"         # its building missing: 地面攻击二级要先有暮光议会
+  spend_tech: "晶矿多了：造{building}，{unit}要用"   # a building the build's army needs
+  spend_upgrades: "晶矿多了：造{building}，升攻防"   # no upgrade building yet
+  spend_expand: 晶矿多了，农民也满了：开分矿          # every base full of workers
   group_unavailable: 这局没开自动编队，下一局在配置里打开
   behavior_error: "{name}出错了，这局先关掉"
   marked: 记下了   # !bug <note>: the moment is marked (the log and the post-game summary)

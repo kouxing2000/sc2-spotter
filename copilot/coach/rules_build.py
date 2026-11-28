@@ -304,7 +304,10 @@ def skipper(coach: Coach, auto_supply: bool) -> Callable[[BuildStep], bool]:
 def next_line(coach: Coach, status: BuildStatus, snap: Snapshot) -> str | None:
     step = status.current
     if step is None:
-        return "Build done" if coach.tracker is not None else None
+        if coach.tracker is None:
+            return None
+        skipped = len(coach.tracker.skipped)
+        return f"Build done, {skipped} skipped" if skipped else "Build done"
     keys = coach.shown_keys(step, snap)
     run = coach.same_run(step)
     many = f" x{len(run)}" if len(run) > 1 else ""

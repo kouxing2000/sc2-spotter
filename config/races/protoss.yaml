@@ -88,6 +88,27 @@ labels:
 
 # The shared macro behaviors with Protoss numbers (they replace config/default.yaml's
 # macro.<id>.<key> when Protoss plays).
+# The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
+# order and the units it makes stronger; the first chains first. A chain is said when its units
+# are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
+# a lair, an armory) is burnysc2's RESEARCH_INFO.
+upgrades:
+  - levels: [PROTOSSGROUNDWEAPONSLEVEL1, PROTOSSGROUNDWEAPONSLEVEL2, PROTOSSGROUNDWEAPONSLEVEL3]
+    units: [ZEALOT, STALKER, ADEPT, SENTRY, ARCHON, IMMORTAL, COLOSSUS, DARKTEMPLAR]
+  - levels: [PROTOSSGROUNDARMORSLEVEL1, PROTOSSGROUNDARMORSLEVEL2, PROTOSSGROUNDARMORSLEVEL3]
+    units: [ZEALOT, STALKER, ADEPT, SENTRY, ARCHON, IMMORTAL, COLOSSUS, DARKTEMPLAR, HIGHTEMPLAR, DISRUPTOR]
+  - levels: [PROTOSSSHIELDSLEVEL1, PROTOSSSHIELDSLEVEL2, PROTOSSSHIELDSLEVEL3]
+    units: [ZEALOT, STALKER, ADEPT, SENTRY, ARCHON, IMMORTAL, COLOSSUS, DARKTEMPLAR, HIGHTEMPLAR, DISRUPTOR, VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER]
+  - levels: [PROTOSSAIRWEAPONSLEVEL1, PROTOSSAIRWEAPONSLEVEL2, PROTOSSAIRWEAPONSLEVEL3]
+    units: [VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER, MOTHERSHIP]
+  - levels: [PROTOSSAIRARMORSLEVEL1, PROTOSSAIRARMORSLEVEL2, PROTOSSAIRARMORSLEVEL3]
+    units: [VOIDRAY, ORACLE, PHOENIX, TEMPEST, CARRIER, MOTHERSHIP, WARPPRISM, OBSERVER]
+# production_more's number (coach.idle_production.more.spend_share; Steven 2026-11-27: "他没有说
+# 让我补到6个兵营啊"): minerals one production building spends a minute making units nonstop.
+# Unverified (from the units' costs and build times):
+# a warp gate warping zealots (100 every 20 s) or stalkers (125 every 23 s); immortals (275, 39 s);
+# void rays (250, 37 s). WARPGATE counts as GATEWAY.
+production_spend: { GATEWAY: 300, ROBOTICSFACILITY: 350, STARGATE: 350 }
 macro:
   idle_worker: { label: AI-work }
   auto_supply:

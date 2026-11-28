@@ -29,13 +29,15 @@ creation ability (an SCV walking to build it or building it, a barracks training
 morphing into it), and unfinished structures; the larger of the two, so an SCV building a depot
 is one depot, not two. An upgrade is done when researched or being researched. Done is sticky:
 a destroyed building does not reopen its step. Steps are done in any order; the current step is
-the first one not done.
+the first one neither done nor skipped. The coach skips a step left behind (`skip`; Steven,
+2026-11-27, copilot/coach/rules_skip.py): it is never the current step again, and counts as done
+if it is done later.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -326,6 +328,8 @@ class BuildTracker:
         self.time_ahead_s = time_ahead_s
         self.done: set[int] = set()
         self.done_at: dict[int, float] = {}  # step index -> game seconds
+        self.auto: set[int] = set()  # of done: left to auto_supply (`skip` in update)
+        self.skipped: dict[int, float] = {}  # step index -> when it was skipped (not done)
         self._start: dict[str, int] | None = None
         self._start_snap = start
         self._current: int | None = None
@@ -376,11 +380,17 @@ class BuildTracker:
         for step in self.order.steps:
             if step.index in self.done:
                 continue
-            if (skip is not None and skip(step)) or self.complete(step, snap):
+            auto = skip is not None and skip(step)
+            if auto or self.complete(step, snap):
                 self.done.add(step.index)
                 self.done_at[step.index] = snap.time
+                self.skipped.pop(step.index, None)
+                if auto:
+                    self.auto.add(step.index)
                 completed.append(step)
-        current = next((s for s in self.order.steps if s.index not in self.done), None)
+        current = next(
+            (s for s in self.order.steps if s.index not in self.done | set(self.skipped)), None
+        )
         if current is None:
             self._current, self._due_since = None, None
             return BuildStatus(None, False, False, 0.0, tuple(completed))
@@ -392,3 +402,13 @@ class BuildTracker:
         due_for = snap.time - self._due_since if self._due_since is not None else 0.0
         near = self.reached(current, snap, ahead=True)
         return BuildStatus(current, near, due, due_for, tuple(completed))
+
+    def skip(self, indexes: Iterable[int], now: float) -> None:
+        """Leave these steps (not done): never the current step again (done if done later)."""
+        for i in indexes:
+            if i not in self.done:
+                self.skipped.setdefault(i, now)
+
+    def passed(self, step: BuildStep) -> int:
+        """How many steps after this one are done, but those left to auto_supply."""
+        return sum(1 for i in self.done - self.auto if i > step.index)

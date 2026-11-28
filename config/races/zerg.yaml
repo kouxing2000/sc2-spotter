@@ -69,6 +69,22 @@ labels:
 # The shared macro behaviors, for Zerg (they replace config/default.yaml's values when Zerg
 # plays; keys of copilot.config.MacroConfig). A larva morph is one command: the lease ends on
 # the next step and the egg does the rest.
+# The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
+# order and the units it makes stronger; the first chains first. A chain is said when its units
+# are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
+# a lair, an armory) is burnysc2's RESEARCH_INFO.
+upgrades:
+  - levels: [ZERGMISSILEWEAPONSLEVEL1, ZERGMISSILEWEAPONSLEVEL2, ZERGMISSILEWEAPONSLEVEL3]
+    units: [ROACH, RAVAGER, HYDRALISK, LURKERMP, QUEEN]
+  - levels: [ZERGMELEEWEAPONSLEVEL1, ZERGMELEEWEAPONSLEVEL2, ZERGMELEEWEAPONSLEVEL3]
+    units: [ZERGLING, BANELING, ULTRALISK]
+  - levels: [ZERGGROUNDARMORSLEVEL1, ZERGGROUNDARMORSLEVEL2, ZERGGROUNDARMORSLEVEL3]
+    units: [ZERGLING, BANELING, ROACH, RAVAGER, HYDRALISK, LURKERMP, ULTRALISK, QUEEN, INFESTOR, SWARMHOSTMP]
+  - levels: [ZERGFLYERWEAPONSLEVEL1, ZERGFLYERWEAPONSLEVEL2, ZERGFLYERWEAPONSLEVEL3]
+    units: [MUTALISK, CORRUPTOR, BROODLORD]
+  - levels: [ZERGFLYERARMORSLEVEL1, ZERGFLYERARMORSLEVEL2, ZERGFLYERARMORSLEVEL3]
+    units: [MUTALISK, CORRUPTOR, BROODLORD, OVERSEER, VIPER]
+# production_spend: none. More larva is the hatchery's: larva_short (copilot/races/zerg_coach.py)
 macro:
   auto_supply:
     label: AI-overlord

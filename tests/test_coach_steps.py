@@ -87,15 +87,19 @@ def test_the_deepest_missing_building_comes_first() -> None:
 
 
 def test_a_missed_step_is_said_twice_and_then_only_shown(tmp_path: Path) -> None:
+    """build_skip off: a step left behind stays the next one (with it on, it is skipped after
+    build_skip.behind_s: tests/test_coach_spend.py)."""
     build = write_build(tmp_path, "terran", "  - { supply: 12, item: BARRACKS, say: 兵营 }\n")
-    coach = coach_for("terran", build)
+    coach = coach_for("terran", build, {"build_skip": {"enabled": False}})
     said = run_for(coach, [building(100, "COMMANDCENTER"), building(101, "SUPPLYDEPOT")], 180)
     assert [r.rule for r in said] == ["build_next", "build_behind"]
     terran = load_messages(race="terran")
     expected = [terran.build_line("build_next", "兵营"), terran.build_line("build_behind", "兵营")]
     assert [r.text for r in said] == expected
     assert coach.next_line is not None and coach.next_line.endswith("BEHIND")
-    more = coach_for("terran", build, {"build_behind": {"max_repeats": 2}})
+    more = coach_for(
+        "terran", build, {"build_behind": {"max_repeats": 2}, "build_skip": {"enabled": False}}
+    )
     said = run_for(more, [building(100, "COMMANDCENTER"), building(101, "SUPPLYDEPOT")], 180)
     assert [r.rule for r in said] == ["build_next", "build_behind", "build_behind"]
 
