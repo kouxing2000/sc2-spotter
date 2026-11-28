@@ -539,18 +539,21 @@ class SimPlayer:
 
     # ------------------------------------------------------------ the army
 
-    def _step_minerals(self, bot: CopilotBot) -> int:
-        """What the build's current step costs (the money it waits for)."""
+    def _step_cost(self, bot: CopilotBot) -> tuple[int, int]:
+        """What the build's current step costs, minerals and gas (the money it waits for)."""
         if self._index >= len(self._steps):
-            return 0
+            return 0, 0
         step = self._steps[self._index]
         item = UpgradeId[step.item] if step.kind == "upgrade" else UnitTypeId[step.item]
-        return int(bot.calculate_cost(item).minerals)
+        cost = bot.calculate_cost(item)
+        return int(cost.minerals), int(cost.vespene)
 
     async def _produce(self, bot: CopilotBot, dt: float) -> bool:
         """One unit of the army mix, the one furthest below its share. It keeps spending down
         to a small reserve, and while it saves for the build's step, down to that step's cost
-        (step 3, 2026-11-25: before, no army at all while saving; 6-12 army supply by 5:00)."""
+        (step 3, 2026-11-25: before, no army at all while saving; 6-12 army supply by 5:00),
+        its gas too (2026-11-27: minedrop's combat shield, 100/100, was given up "not
+        affordable" after 60 s of marauders, medivacs and mines taking the gas)."""
         assert self.hands is not None
         t = bot.time
         army = bot.copilot.coach.army
@@ -558,7 +561,8 @@ class SimPlayer:
             return False
         reserve = 100 if self.mode(bot, "auto_supply") == "auto" else 0  # leave the supply some
         reserve = max(reserve, self.held(bot), self.sim.army.produce_reserve)  # the Save line
-        floor = reserve + (self._step_minerals(bot) if self.saving(bot) else 0)
+        step_minerals, step_gas = self._step_cost(bot) if self.saving(bot) else (0, 0)
+        floor = reserve + step_minerals
         if bot.minerals < floor + 50:
             return False
         have: defaultdict[str, float] = defaultdict(float)
@@ -575,7 +579,7 @@ class SimPlayer:
         # (2026-11-25: one unit a look and 5 s after a miss: 13.5 commands a minute of 90)
         while made < self.sim.army.per_cycle and (made == 0 or self.apm.take(t)):
             total = sum(have[u] for u in army) + 1
-            name = await self._produce_one(bot, army, have, weight, total, floor)
+            name = await self._produce_one(bot, army, have, weight, total, floor, step_gas)
             if name is None:
                 if made:
                     self.apm.tokens += 1  # the extra action was not spent
@@ -595,17 +599,21 @@ class SimPlayer:
         weight: float,
         total: float,
         floor: int,
+        gas_floor: int = 0,
     ) -> str | None:
-        """Order one unit of the mix, the one furthest below its share that can be made now;
-        its name, or None."""
+        """Order one unit of the mix, the one furthest below its share that can be made now
+        and leaves `floor` minerals (and `gas_floor` gas, if it costs gas); its name, or None."""
         assert self.hands is not None
         t = bot.time
         for name in sorted(army, key=lambda u: have[u] - army[u] / weight * total):
             if self._never_came.paused(name, t):
                 continue
             unit = MADE_FROM.get(name, UnitTypeId[name])  # an archon: two high templar
-            if bot.minerals - bot.calculate_cost(unit).minerals < floor:
+            cost = bot.calculate_cost(unit)
+            if bot.minerals - cost.minerals < floor:
                 continue  # it would eat into the step's money
+            if cost.vespene and bot.vespene - cost.vespene < gas_floor:
+                continue  # ...or its gas
             if await self.hands.make(unit):
                 self.results.units[unit.name] = self.results.units.get(unit.name, 0) + 1
                 if unit.name != name:
