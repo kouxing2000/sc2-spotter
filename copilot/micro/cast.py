@@ -28,6 +28,7 @@ from typing import Any
 
 from sc2.ids.unit_typeid import UnitTypeId
 
+from copilot.coach.facts import unit_cost
 from copilot.config import MacroBehaviorConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import ModedBehavior
@@ -124,8 +125,7 @@ def costs_of(bot: Any, names: set[str], into: dict[str, int]) -> None:
     """Minerals + gas of each type (the game data's), once (an unknown type: 0)."""
     for name in names - set(into):
         try:
-            cost = bot.calculate_cost(UnitTypeId[name])
-            into[name] = int(cost.minerals + cost.vespene)
+            into[name] = sum(unit_cost(bot, UnitTypeId[name]))  # no ability makes it: 0, quietly
         except Exception:  # a type burnysc2 cannot price
             into[name] = 0
 

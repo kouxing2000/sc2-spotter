@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -54,8 +54,9 @@ RACES = {
 
 
 class AffordScenario:
-    def __init__(self, case: Case) -> None:
+    def __init__(self, case: Case, behind_s: float) -> None:
         self.case = case
+        self.behind_s = behind_s  # coach.build_behind.behind_s: results()'s
         self.heard: list[dict[str, Any]] = []
         self.screens: list[str] = []
         self.paid_at: float | None = None  # the free money first reached the cost
@@ -98,6 +99,10 @@ class AffordScenario:
             self.finished = True
             await bot.client.leave()
 
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results(self.behind_s)
+
     def results(self, behind_s: float) -> dict[str, Any]:
         c = self.case
         rules = [h["rule"] for h in self.heard]
@@ -135,24 +140,18 @@ def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
         "macro": {"auto_worker": {"mode": "off"}},
     }
     cfg = with_overrides(cfg, changes)
-    scenario = AffordScenario(case)
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix=f"scenario-afford-{race}",
-        scenario=scenario,
-        game_time_limit=int(case.end_s + 15),
-    )
-    results = scenario.results(cfg.coach.build_behind.behind_s)
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    for h in results["heard"]:
-        money = f"minerals {h['minerals']}, free {h['free']}"
-        print(f"[afford] {h['t']:5.1f}s {h['rule']}: {h['text']} ({money})")
-    print(f"[afford] money there at {results['paid_at']} s, pylon at {results['pylon_at']} s")
-    print(f"[afford] screen: {results['screens'][:1]}")
-    print(f"\n[afford] result ({race}): {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    scenario = AffordScenario(case, cfg.coach.build_behind.behind_s)
+    limit = int(case.end_s + 15)
+    prefix = f"scenario-afford-{race}"
+    return run_scenario(cfg, "afford", scenario, limit, run_prefix=prefix, show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: what was said with the money then, the screen."""
+    rows = [
+        f"{h['t']:5.1f}s {h['rule']}: {h['text']} (minerals {h['minerals']}, free {h['free']})"
+        for h in results.get("heard", [])
+    ]
+    rows.append(f"money there at {results.get('paid_at')} s, pylon at {results.get('pylon_at')} s")
+    rows.append(f"screen: {results.get('screens', [])[:1]}")
+    return rows

@@ -29,6 +29,26 @@ from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
+    from sc2.ids.unit_typeid import UnitTypeId
+
+# burnysc2's calculate_cost prices these itself, before it looks at the creation ability
+PRICED_BY_BURNYSC2 = frozenset({"REACTOR", "TECHLAB", "ARCHON", "BANELING"})
+
+
+def unit_cost(bot: Any, type_id: UnitTypeId) -> tuple[int, int]:
+    """(minerals, gas): burnysc2's calculate_cost, without the error line it logs for a type no
+    ability makes. That is 0, 0 there too: the MULE, the interceptor, the Raven's drones and the
+    campaign's machines (every Mechanical type is in GameFacts for auto_repair; 20 lines at the
+    start of every game in SC2 5.0.17, read as a bug by anyone who sees the log, 2026-11-30).
+    A type the game data does not have: 0, 0."""
+    data = bot.game_data.units.get(type_id.value)
+    if data is None:
+        return (0, 0)
+    if type_id.name not in PRICED_BY_BURNYSC2 and data.creation_ability is None:
+        return (0, 0)
+    cost = bot.calculate_cost(type_id)
+    return (int(cost.minerals), int(cost.vespene))
+
 
 # An ability that morphs one unit into another, by its name in SC2's data: "MorphTo" + the unit's
 # game-data name (MorphToBaneling, MorphToRavager, MorphToLurker, MorphToOverseer...)
@@ -150,8 +170,7 @@ def read_game_facts(bot: BotAI, units: Iterable[str], upgrades: Iterable[str]) -
         ability = made_by(bot.game_data, type_id.value)
         if ability is not None:
             creation[name] = ability
-        cost = bot.calculate_cost(type_id)
-        costs[name] = (cost.minerals, cost.vespene)
+        costs[name] = unit_cost(bot, type_id)
         if data.cost.time:  # game loops (22.4 a game second at faster)
             times[name] = data.cost.time / 22.4
     research: dict[str, int] = {}

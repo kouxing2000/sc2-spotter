@@ -54,10 +54,9 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
-from scenarios.arena import arena
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import ArenaSetup, run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -263,6 +262,10 @@ class GroupScenario:
             flush=True,
         )
 
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results()
+
     def results(self) -> dict[str, Any]:
         ok = len(self.checks) == len(STAGES) and all(c.ok for c in self.checks)
         group3 = next((c.group3 for c in self.checks if c.stage == "group1"), None)
@@ -291,20 +294,12 @@ def run(cfg: Config, **_: object) -> int:
     other = next(g for g in OTHER_GROUPS if g not in used)
     print(f"[group] groups: copilot {groups.group}, yours {exclude}, other {other}", flush=True)
     scenario = GroupScenario(groups.group, exclude, other)
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix="scenario-group",
-        scenario=arena(scenario),
-        game_time_limit=75,  # the merge stages (2026-11-26) in the arena
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[group] auto_group: {scenario.stats}")
-    print(f"[group] group {other} after the steal: {results['group3_after_the_steal']} (was 4)")
-    print(f"[group] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 1 if results["verdict"] != "PASS" else 0
+    # 75 s: the merge stages (2026-11-26) in the arena
+    return run_scenario(cfg, "group", scenario, 75, arena=ArenaSetup(), show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: auto_group's counts, the other group after the steal."""
+    other = results.get("groups", {}).get("other")
+    after = results.get("group3_after_the_steal")
+    return [f"auto_group: {results.get('auto_group')}", f"group {other} after the steal: {after}"]

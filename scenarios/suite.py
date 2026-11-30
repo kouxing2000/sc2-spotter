@@ -328,10 +328,12 @@ def run_group(
     return [game, *rows]
 
 
-def table(outcomes: list[Outcome]) -> str:
+def table(outcomes: list[Outcome], elapsed_s: float | None = None) -> str:
     """Every item's row; a group's row (the game) with its parts' rows under it. The count is of
     the items (parts included), as before groups; the wall time of the commands (each game once)
-    under it."""
+    under it. elapsed_s: the suite from start to end. The streams run at the same time, so the
+    commands' wall s added up is about twice that (lean's 2034.5 s added up was read as 31-34
+    minutes; the suite took about 17, 2026-11-30)."""
     rows = [f"{'item':26} {'verdict':10} {'exit':>4} {'wall s':>7} {'tries':>5}  refused"]
     for o in outcomes:
         refused = ", ".join(f"{k} {n}" for k, n in o.refused.items())
@@ -351,6 +353,8 @@ def table(outcomes: list[Outcome]) -> str:
             + (f", not passed: {', '.join(bad)}" if bad else "")
             + f"), {sum(o.wall_s for o in games):.1f} wall s in all"
         )
+    if elapsed_s is not None:
+        rows.append(f"{elapsed_s:.1f} s from start to end (the streams run at the same time)")
     return "\n".join(rows)
 
 
@@ -365,6 +369,7 @@ def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = No
     lock = threading.Lock()
     limits = load_config().limits
     total = sum(len(s) for s in streams)
+    started = time.monotonic()
     print(f"[suite] {suite.name}: {total} items in {len(streams)} stream(s); logs in {folder}")
 
     def stream(items: list[Item], delay: float) -> None:
@@ -398,12 +403,14 @@ def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = No
         if i.group:
             order.setdefault(i.group, n - 0.5)  # a group's row just before its parts
     outcomes.sort(key=lambda o: order.get(o.name, 0))
-    text = table(outcomes)
+    elapsed = round(time.monotonic() - started, 1)
+    text = table(outcomes, elapsed_s=elapsed)
     print("\n" + text)
     report: dict[str, Any] = {
         "suite": suite.name,
         "items": [asdict(o) for o in outcomes],
         "passed": all(o.verdict == "PASS" for o in outcomes),
+        "elapsed_s": elapsed,
     }
     (folder / "summary.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"

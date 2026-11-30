@@ -37,10 +37,10 @@ from sc2.position import Point2
 from copilot.coach.build_tracker import load_build
 from copilot.coach.messages import Messages, load_messages
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
 from scenarios.recording import silent_voice
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -105,10 +105,15 @@ class CoachStepsScenario:
     notes: list[str] = field(default_factory=list)
     ready_at: float | None = None  # the twilight council done
     language: str = "zh"  # game.language: the words want() expects
+    # ready_words(language), worked out once: it reads the build and the messages from their
+    # YAML files, and once per spoken line per step that was most of the scenario's wall time
+    # (35-90 ms a step against the copilot's 1.4; 168-179 s in lean, 2026-11-30)
+    ready: str = ""
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.bot = bot
         self.human = SyntheticHuman(bot)
+        self.ready = ready_words(self.language)
 
         bot.copilot.speaker = silent_voice(bot, lambda t, text: self.spoken.append((t, text)))
         await bot.client.move_camera(bot.start_location)
@@ -164,7 +169,7 @@ class CoachStepsScenario:
         twilight = next(iter(bot.structures(UnitTypeId.TWILIGHTCOUNCIL).ready), None)
         if twilight is not None and self.ready_at is None:
             self.ready_at = t
-        heard = any(text.startswith(ready_words(self.language)) for _, text in self.spoken)
+        heard = bool(self.ready) and any(text.startswith(self.ready) for _, text in self.spoken)
         late = self.ready_at is not None and t >= self.ready_at + READY_TIMEOUT_S
         ready = self.ready_at is not None and (heard or late)
         if "blink" not in self.done and ready and twilight is not None and self.human:
@@ -173,6 +178,10 @@ class CoachStepsScenario:
         if t >= END_S:
             self.finished = True
             await bot.client.leave()
+
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results()
 
     def results(self) -> dict[str, Any]:
         bot = self.bot
@@ -237,27 +246,12 @@ def run(cfg: Config, **_: object) -> int:
         },
     )
     scenario = CoachStepsScenario(language=cfg.game.language)
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix="scenario-coach_steps",
-        scenario=scenario,
-        game_time_limit=int(END_S + 30),
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print("\n[coach_steps] lines said:")
-    for key, n in results.get("counts", {}).items():
-        print(f"  {n}x {key}")
-    print("[coach_steps] spoken:")
-    for t, text in results.get("spoken", []):
-        print(f"  {t:6.1f}  {text}")
-    print("[coach_steps] Next line:")
-    for t, line in results.get("next_lines", []):
-        print(f"  {t:6.1f}  {line}")
-    print(f"[coach_steps] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_scenario(cfg, "coach_steps", scenario, int(END_S + 30), show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: each line's count, what was said when, the Next line."""
+    rows = ["lines said:", *(f"  {n}x {key}" for key, n in results.get("counts", {}).items())]
+    rows += ["spoken:", *(f"  {t:6.1f}  {text}" for t, text in results.get("spoken", []))]
+    rows += ["Next line:", *(f"  {t:6.1f}  {line}" for t, line in results.get("next_lines", []))]
+    return rows

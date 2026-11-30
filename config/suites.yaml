@@ -9,7 +9,7 @@
 # takeback...). tests/test_suite_covers.py fails when an id in the code is in no lean item's
 # list, or a name here is none of those (docs/agent-harness.md #4).
 lean:
-  about: before a merge, about 17 minutes, every behavior at least once
+  about: before a merge, about 17 minutes start to end (two games at a time; about 34 of games), every behavior at least once
   streams:
     - - logcheck: scenario logcheck
         covers: [logging, idle_worker]
