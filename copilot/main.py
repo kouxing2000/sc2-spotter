@@ -353,6 +353,7 @@ def _run_scenario(args: argparse.Namespace) -> int:
                 waves=args.waves,
                 race=args.race,
                 matchup=args.matchup,
+                realtime=args.realtime,
             )
         )
 
@@ -624,6 +625,9 @@ def build_parser() -> argparse.ArgumentParser:
         "(default terran)",
     )
     scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
+    scenario.add_argument(
+        "--realtime", action="store_true", help="building_group: in real time (default: not)"
+    )
     scenario.set_defaults(func=_cmd_scenario)
 
     suite = sub.add_parser(

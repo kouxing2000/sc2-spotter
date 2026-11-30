@@ -802,6 +802,16 @@ auto_group:
   exclude_group: 1        # yours: its units are taken out of `group` (null: none)
   temp_group: 9
   min_interval_s: 2.0     # at most this often (all army goes in: select_army cannot leave any out)
+  # Steven 2026-11-29: finished production buildings (the three races') into buildings_group.
+  # Start only (the start window's switch, --assist auto_group_buildings=on): it needs
+  # raw_affects_selection, set before the game, and then every copilot command is wrapped to
+  # give your selection back (spike S9). !group turns the grouping off/on, not this. Off until
+  # Steven has played a game with it (docs/manual-test.md).
+  buildings: false
+  buildings_group: 4      # null: none
+  buildings_label: G4     # on each one for buildings_label_s once it is in (ASCII)
+  buildings_label_s: 3.0
+  buildings_color: [150, 220, 255]
 overlay:
   enabled: true
   status_size: 16

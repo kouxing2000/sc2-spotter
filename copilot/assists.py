@@ -52,6 +52,9 @@ GENERAL_SWITCHES = (
         for rule, path in COACH_SWITCHES.items()
     ),
     ("auto_group", ("auto_group", "enabled"), "group"),
+    # production buildings into group 4 (2026-11-29): no chat word, it is set at the start only
+    # (raw_affects_selection; copilot/control/auto_group.py)
+    ("auto_group_buildings", ("auto_group", "buildings"), None),
 )
 
 

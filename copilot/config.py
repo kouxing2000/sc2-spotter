@@ -1436,6 +1436,31 @@ class AutoGroupConfig(_Strict):
     # Holds the human's selection for a moment (saved, then recalled): its old content is lost.
     temp_group: int = Field(default=9, ge=0, le=9)
     min_interval_s: float = Field(default=2.0, ge=0.0)
+    # Steven, 2026-11-29: every finished production building into `buildings_group` too ("能帮我
+    # 把所有造出来的造兵建筑自动编队到 4 吗?"). Spike S9: the game selects a building only for a
+    # raw command, with raw_affects_selection on, which is set before the game starts and then
+    # holds for every command the copilot sends (each step's commands are wrapped so the
+    # selection comes back: copilot/lease/ledger.py SelectionWrap). So this is read at the
+    # start only: `!group` turns the grouping off and on, never this. Off until Steven has
+    # played with it (docs/manual-test.md).
+    buildings: bool = False
+    buildings_group: int | None = Field(default=4, ge=0, le=9)  # null: none (off too)
+    # the three races' (Zerg: the hatcheries make the army); flying Terran ones keep their tag
+    building_types: tuple[UnitName, ...] = (
+        "BARRACKS",
+        "FACTORY",
+        "STARPORT",
+        "GATEWAY",
+        "WARPGATE",
+        "ROBOTICSFACILITY",
+        "STARGATE",
+        "HATCHERY",
+        "LAIR",
+        "HIVE",
+    )
+    buildings_label: AsciiText = "G4"  # on each one for buildings_label_s once it is in
+    buildings_label_s: float = Field(default=3.0, ge=0.0)
+    buildings_color: tuple[int, int, int] = (150, 220, 255)
 
     @model_validator(mode="after")
     def _groups(self) -> AutoGroupConfig:
@@ -1443,7 +1468,21 @@ class AutoGroupConfig(_Strict):
             raise ValueError("auto_group: group and temp_group must differ")
         if self.exclude_group is not None and self.exclude_group in (self.group, self.temp_group):
             raise ValueError("auto_group: exclude_group must differ from group and temp_group")
+        taken = (self.group, self.temp_group, self.exclude_group)
+        if self.buildings_group is not None and self.buildings_group in taken:
+            raise ValueError(
+                "auto_group: buildings_group must differ from group, temp_group, exclude_group"
+            )
+        if not all(0 <= c <= 255 for c in self.buildings_color):
+            raise ValueError(
+                f"auto_group: color channels must be 0-255, got {self.buildings_color}"
+            )
         return self
+
+    @property
+    def wraps_selection(self) -> bool:
+        """The game starts with raw_affects_selection on (copilot/bot.py): buildings on."""
+        return self.enabled and self.buildings and self.buildings_group is not None
 
 
 class LimitsConfig(_Strict):

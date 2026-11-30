@@ -105,6 +105,15 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         client.debug_text_world(
             behavior.label, Point3((x, y, unit.height + LABEL_LIFT)), behavior.color, cfg.label_size
         )
+    group = copilot.auto_group
+    for tag in group.marked:  # a production building auto_group just put in its group
+        unit = snap.own.get(tag)
+        if unit is not None:
+            x, y = unit.position
+            lift = Point3((x, y, unit.height + LABEL_LIFT))
+            client.debug_text_world(
+                group.cfg.buildings_label, lift, group.cfg.buildings_color, cfg.label_size
+            )
     line = status_line(
         copilot.switches.master,
         dict(copilot.switches.items()),

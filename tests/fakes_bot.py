@@ -10,10 +10,16 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
-from s2clientprotocol import raw_pb2, ui_pb2
+from s2clientprotocol import error_pb2, raw_pb2, ui_pb2
+from s2clientprotocol import sc2api_pb2 as sc_pb
 from sc2.game_state import ActionRawUnitCommand
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.unit import Unit
+from sc2.unit_command import UnitCommand
 
 from copilot.snapshot import Point, distance
+from copilot.telemetry.log import MemoryTelemetry
 
 # ---------------------------------------------------------------- a BotAI for SnapshotBuilder
 # (test_snapshot.py, test_team_bases.py, test_unknown_ids.py)
@@ -222,3 +228,57 @@ class FakeCreep:
 
     def placeable(self, p: Point) -> bool:
         return not self.blocked(p)
+
+
+# ---------------------------------------------------------------- a BotAI for BurnySink
+# (test_burny_sink.py, test_auto_group_buildings.py)
+
+Results = tuple[error_pb2.ActionResult.ValueType, ...]
+
+
+class SinkClient:
+    """What the sink awaits: toggle_autocast and _execute (one RequestAction)."""
+
+    def __init__(self, results: Results | None = None) -> None:
+        self.results = results  # None: every action succeeds
+        self.toggles: list[tuple[list[int], AbilityId]] = []
+        self.requests: list[sc_pb.RequestAction] = []
+
+    async def toggle_autocast(self, units: list[Unit], ability: AbilityId) -> None:
+        self.toggles.append(([u.tag for u in units], ability))
+
+    async def _execute(self, **request: Any) -> sc_pb.Response:
+        action = request["action"]
+        self.requests.append(action)
+        results = self.results or (error_pb2.Success,) * len(action.actions)
+        return sc_pb.Response(action=sc_pb.ResponseAction(result=results))
+
+
+class SinkBot:
+    """The part of BotAI the sink touches."""
+
+    def __init__(self, accept: bool = True, results: Results | None = None) -> None:
+        self.state = SimpleNamespace(game_loop=100)  # burnysc2's Unit reads it
+        self.all_units: list[Unit] = []
+        self.game_data = SimpleNamespace(abilities={})
+        self.client = SinkClient(results)
+        self.telemetry = MemoryTelemetry()
+        self.accept = accept  # what BotAI.do answers
+        self.done: list[UnitCommand] = []
+
+    def do(self, action: UnitCommand) -> bool:
+        self.done.append(action)
+        return self.accept
+
+    def add(
+        self,
+        tag: int,
+        unit_type: int = UnitTypeId.MARINE.value,
+        mine: bool = True,
+        orders: tuple[Any, ...] = (),
+    ) -> Unit:
+        alliance = raw_pb2.Self if mine else raw_pb2.Enemy  # what burnysc2's is_mine reads
+        proto = raw_pb2.Unit(tag=tag, unit_type=unit_type, alliance=alliance, orders=orders)
+        unit = Unit(proto, self)  # type: ignore[arg-type]
+        self.all_units.append(unit)
+        return unit

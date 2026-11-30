@@ -138,6 +138,18 @@ class SyntheticHuman:
             ui_pb2.ActionUI(multi_panel=panel(type=panel.DeselectUnit, unit_index=panel_index))
         )
 
+    async def select_units(self, tags: Iterable[int]) -> None:
+        """A click on these units (one type; any owner's): a raw autocast toggle of SMART,
+        which selects them only when the game started with raw_affects_selection on (auto_group
+        buildings; spike S9) and changes nothing else."""
+        from s2clientprotocol import raw_pb2 as raw_pb
+        from s2clientprotocol import sc2api_pb2 as sc_pb
+
+        toggle = raw_pb.ActionRawToggleAutocast(ability_id=AbilityId.SMART.value, unit_tags=tags)
+        action = sc_pb.Action(action_raw=raw_pb.ActionRaw(toggle_autocast=toggle))
+        await self.bot.client._execute(action=sc_pb.RequestAction(actions=[action]))
+        self.sent.append({"loop": self.bot.state.game_loop, "ui": "select_units"})
+
     async def select_idle_worker(self) -> None:
         from s2clientprotocol import ui_pb2
 

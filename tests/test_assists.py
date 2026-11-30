@@ -42,7 +42,8 @@ def test_every_built_behavior_has_its_switch() -> None:
         mine = {a.id for a in CATALOG.for_race(race) if a.kind != GENERAL}
         assert mine == set(built(CFG, race)), race
     general = {a.id for a in CATALOG.assists if a.kind == GENERAL}
-    assert general == {"coach", "auto_group", *COACH_SWITCHES}  # with the coach's rules (190)
+    # with the coach's rules (190), and the buildings into group 4 (2026-11-29)
+    assert general == {"coach", "auto_group", "auto_group_buildings", *COACH_SWITCHES}
     assert {a.id for a in CATALOG.for_race(RANDOM)} == {a.id for a in CATALOG.assists}
 
 
@@ -55,7 +56,9 @@ def test_kinds_values_order_and_words() -> None:
         assert by_id[behavior_id].values == ("off", "remind", "auto")
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
-    assert ids[-7:] == ["coach", *COACH_SWITCHES, "auto_group"]
+    assert ids[-8:] == ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
+    # no chat word: set at the start only (raw_affects_selection)
+    assert by_id["auto_group_buildings"].word is None and by_id["auto_group_buildings"].chat() == ""
     words = {
         **BEHAVIOR_WORDS,
         **MACRO_WORDS,

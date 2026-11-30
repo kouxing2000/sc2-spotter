@@ -56,9 +56,19 @@ class GroupAction:
     """One UI action on the human's control groups (auto_group); sent by the ledger's sink."""
 
     # "set" (group := selection) | "recall" (selection := group) | "select_army" |
-    # "steal" (SetAndSteal: group := selection, and those units leave every other group)
+    # "steal" (SetAndSteal: group := selection, and those units leave every other group) |
+    # "append" (group += selection) | "select" (selection := `tags`, one unit type: a raw
+    # autocast toggle of SMART, which selects only with raw_affects_selection on; spike S9)
     kind: str
     group: int = 0
+    tags: tuple[int, ...] = ()
+
+    @property
+    def inside_wrap(self) -> bool:
+        """Sent inside the step's selection wrap (ledger SelectionWrap) with the raw commands;
+        the others (auto_group's army update) go first, each sequence giving the selection
+        back itself."""
+        return self.kind in ("select", "append")
 
 
 @dataclass(frozen=True, slots=True)

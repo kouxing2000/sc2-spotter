@@ -48,10 +48,23 @@ ui_data is empty). The runner turns the feature layer on when auto_group is enab
 Not done when the selection cannot be saved and given back: nothing selected (step 4 would select
 whatever `temp_group` held before) or a unit that is not ours (an enemy cannot go into a group).
 At most once per `min_interval_s`. Only with the master switch on, like everything that acts.
+
+Buildings (`buildings`, off by default; Steven, 2026-11-29: "能帮我把所有造出来的造兵建筑自动编队
+到 4 吗？", "你可以再切换回我的选中啊"): each finished production building (the three races',
+`building_types`) goes into `buildings_group` (4) once. The UI selects no building (army, idle
+workers, larva, warp gates only); spike S9 (runs/spikes/s9-*, docs/spike-results.md) found the
+way: with raw_affects_selection on, a raw autocast toggle of SMART selects the units it names
+and changes nothing else (Success), one unit type a command. So `buildings` gives, for each
+type, "select" these and "append" to the group, and the ledger's sink sends them inside the
+step's SelectionWrap: Set 9 (his selection), ..., Recall 9 (back), in one request, as it does
+every raw command once raw_affects_selection is on (copilot/lease/ledger.py). That switch is
+set before the game starts, so `buildings` is read then only (`buildings_on`); `!group off`
+stops the grouping, not the wrap.
 """  # noqa: RUF002 (his words, with their full-width commas)
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 
 from copilot.config import AutoGroupConfig
@@ -98,6 +111,12 @@ class AutoGroup:
         self.selection_kept = 0
         self.selection_changed = 0
         self.outcome: dict[str, object] | None = None  # this step's check of the last update
+        # buildings: only when the game started with them (raw_affects_selection)
+        self.buildings_on = cfg.wraps_selection
+        self.buildings_known: set[int] = set()  # put in the group once (tags; never again)
+        self.buildings_added = 0
+        self.marked: dict[int, float] = {}  # tag -> game time its overlay label goes
+        self.wrapped: Counter[str] = Counter()  # the sink's wrapped requests (bot.py _use)
 
     def army(self, snap: Snapshot) -> set[int]:
         return {
@@ -150,6 +169,52 @@ class AutoGroup:
             "selected": len(snap.selection),
         }
         return self.sequence(plan), record
+
+    def production(self, snap: Snapshot) -> dict[int, str]:
+        """Own finished production buildings: tag -> type name."""
+        types = set(self.cfg.building_types)
+        return {
+            u.tag: u.type_name
+            for u in snap.own.values()
+            if u.is_structure
+            and u.type_name in types
+            and u.build_progress >= 1.0
+            and snap.alive(u.tag)
+        }
+
+    def buildings(self, snap: Snapshot) -> tuple[list[GroupAction], dict[str, object] | None]:
+        """The finished production buildings not in `buildings_group` yet: for each type, a
+        "select" of them and an "append" (one raw selection keeps one type: S9 round 3), sent
+        inside the step's selection wrap. Waits while someone else's unit is selected and its
+        tag is not seen (the wrap could not select it again)."""
+        group = self.cfg.buildings_group
+        if not self.buildings_on or group is None:
+            return [], None
+        now = self.production(snap)
+        self.marked = {t: end for t, end in self.marked.items() if end > snap.time and t in now}
+        new = {t: kind for t, kind in now.items() if t not in self.buildings_known}
+        if not new:
+            return [], None
+        if any(owner != PLAYER_SELF for owner in snap.selection) and not snap.selected_other:
+            reason = "selection not seen"
+            self.skipped[reason] = self.skipped.get(reason, 0) + 1
+            return [], None
+        self.buildings_known |= set(new)
+        self.buildings_added += len(new)
+        by_type: dict[str, list[int]] = {}
+        for tag, kind in sorted(new.items()):
+            by_type.setdefault(kind, []).append(tag)
+            self.marked[tag] = snap.time + self.cfg.buildings_label_s
+        out: list[GroupAction] = []
+        for tags in by_type.values():
+            out += [GroupAction("select", tags=tuple(tags)), GroupAction("append", group)]
+        record: dict[str, object] = {
+            "buildings": len(new),
+            "types": {kind: len(tags) for kind, tags in by_type.items()},
+            "group_before": snap.ui_groups.get(group, 0),
+            "selected": len(snap.selection),
+        }
+        return out, record
 
     def sequence(self, plan: Plan) -> list[GroupAction]:
         out = []

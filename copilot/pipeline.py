@@ -43,7 +43,7 @@ from copilot.control.listing import Switch
 from copilot.control.names import shared_first
 from copilot.control.switches import MACRO_IDS, SwitchBoard
 from copilot.intent.detector import Detection, IntentDetector
-from copilot.lease.ledger import CommandLedger, CommandSink
+from copilot.lease.ledger import SELECT_TOGGLE, CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
@@ -372,6 +372,8 @@ class Copilot:
         )
         self.ledger.block(detection.tags)
         for toggle in snap.toggles:
+            if toggle.ability_id == SELECT_TOGGLE:  # the sink selecting (auto_group buildings)
+                continue
             human, _ = self.ledger.split_toggle(toggle)
             mine = sorted(t for t in human if t in snap.own)
             if mine:
@@ -438,6 +440,9 @@ class Copilot:
             self.event("auto_group_selection", loop=snap.loop, **self.auto_group.outcome)
         if actions and self.ledger.send_ui(actions) and record is not None:
             self.event("auto_group", loop=snap.loop, **record)
+        built, record = self.auto_group.buildings(snap)
+        if built and self.ledger.send_ui(built) and record is not None:
+            self.event("auto_group_buildings", loop=snap.loop, **record)
 
     def _coach(self, snap: Snapshot) -> None:
         """Stage 7: the coach's rules (on or off with the master switch), their lines to the

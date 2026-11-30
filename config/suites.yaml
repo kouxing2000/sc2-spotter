@@ -59,6 +59,8 @@ lean:
         covers: [auto_step]
       - group: scenario group
         covers: [auto_group, auto_group.group2]
+      - building_group: scenario building_group  # production buildings into group 4 (2026-11-29)
+        covers: [auto_group_buildings]
       - zerg_cocontrol: scenario zerg_cocontrol
         covers: [auto_inject, takeback]
       - protoss_shield: scenario protoss_shield

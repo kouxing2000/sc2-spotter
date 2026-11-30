@@ -235,6 +235,9 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
                 "skipped_steps": dict(auto_group.skipped),
                 "selection_kept": auto_group.selection_kept,
                 "selection_changed": auto_group.selection_changed,
+                "buildings_added": auto_group.buildings_added,
+                # SelectionWrap's requests by how the selection came back (buildings on)
+                "wrapped": dict(auto_group.wrapped),
             },
             "reports": behavior_reports(copilot.hooks),
         }

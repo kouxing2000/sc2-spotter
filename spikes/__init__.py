@@ -19,4 +19,8 @@ SPIKES: dict[str, tuple[str, str]] = {
         "spikes.s8_teams",
         "teams: our bot, a Computer ally, two Computer enemies on Flat64, fast: who is allied",
     ),
+    "s9": (
+        "spikes.s9_select",
+        "select: put a barracks in group 4 with raw_affects_selection, give the selection back",
+    ),
 }

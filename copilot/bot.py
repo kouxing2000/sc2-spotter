@@ -25,7 +25,7 @@ from copilot.coach.plan import read_map_points
 from copilot.coach.voice import Voice, for_language
 from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
-from copilot.lease.ledger import BurnySink
+from copilot.lease.ledger import BurnySink, restore_for
 from copilot.macro import placement
 from copilot.macro.auto_supply import AutoSupply
 from copilot.overlay.draw import draw
@@ -49,8 +49,10 @@ class ScenarioHooks(Protocol):
 
 
 class CopilotBot(BotAI):
-    # burnysc2 7.3 copies this onto the client once, before join_game (deviation 2), so it must
-    # be set on the class; the bot's raw commands then leave the human's selection alone.
+    # burnysc2 7.3 copies this onto the client once, before join_game (deviation 2; it reads
+    # the instance, which __init__ sets): off, the bot's raw commands leave the human's
+    # selection alone. On only for auto_group's buildings (spike S9; the sink then wraps every
+    # step's commands to give the selection back: ledger SelectionWrap).
     raw_affects_selection = False
 
     def __init__(
@@ -68,7 +70,10 @@ class CopilotBot(BotAI):
         self.cfg = cfg
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
         self.scenario = scenario
-        self.sink = BurnySink(self)
+        group = cfg.auto_group
+        wrap = group.temp_group if group.wraps_selection else None
+        self.raw_affects_selection = wrap is not None
+        self.sink = BurnySink(self, wrap_group=wrap)
         self._micro_only = bool(getattr(scenario, "micro_only", False))
         errors = cfg.game.behavior_errors  # play: isolate a behavior's error when a person plays
         self._isolate = errors == "isolate" or (errors == "play" and interactive)
@@ -101,6 +106,7 @@ class CopilotBot(BotAI):
 
     def _use(self, copilot: Copilot) -> None:
         self.copilot = copilot
+        copilot.auto_group.wrapped = self.sink.wrapped  # for the game's summary
         self._builder.non_army = copilot.non_army  # the race's (RaceProfile.non_army)
         self._builder.enemy_non_army = copilot.enemy_non_army
 
@@ -212,7 +218,7 @@ class CopilotBot(BotAI):
                 data = self.game_data.units
                 extra["names"] = {str(i): data[i].name for i in ids if i in data}
             self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids, **extra)
-        self.sink.begin_frame()
+        self.sink.begin_frame(restore_for(snap.selection, snap.selected_other))
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)
         if self.cfg.overlay.enabled:
@@ -258,9 +264,14 @@ class CopilotBot(BotAI):
             return None
         if prevent_double:
             actions = list(filter(self.prevent_double_actions, actions))
-        results = await self.client.actions(actions, return_successes=True)
+        if self.sink.wraps:  # with the step's toggles and UI actions, selection given back
+            raws, codes = await self.sink.send_wrapped(actions)
+            results = [ActionResult(c) for c in codes]
+        else:
+            raws = list(combine_actions(actions))
+            results = await self.client.actions(actions, return_successes=True)
         refused = []
-        for raw, result in zip(combine_actions(actions), results, strict=False):
+        for raw, result in zip(raws, results, strict=False):
             if result == ActionResult.Success:
                 continue
             refused.append(result)
