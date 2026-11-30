@@ -1,0 +1,53 @@
+# The checks CLAUDE.md asks for before each commit (rule 8), on every push and pull request:
+# ruff, mypy and pytest. Windows only: the project runs on Windows (SAPI voices, start.cmd,
+# the Windows layout in copilot/preflight.py). No ubuntu job yet: nobody has run the tests on
+# Linux (no display for the Tk window tests, no SAPI), so it would start red.
+#
+# There is no StarCraft II on the runner. SC2PATH points at an empty folder, so a test that
+# needs the game, its maps or its data finds nothing; no test may start SC2 (tests/conftest.py
+# fails any that tries; real games are `copilot scenario` / `copilot autotest` on a machine with
+# SC2). The tests that need an installed map pack skip themselves and say why.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SC2PATH: ${{ github.workspace }}\no-sc2
+    steps:
+      - uses: actions/checkout@v4
+
+      # uv itself, the same version as on Steven's machine (uv.lock revision 5); it installs the
+      # Python of .python-version (3.12) on `uv sync`.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Empty SC2PATH (no game on the runner)
+        run: New-Item -ItemType Directory -Force -Path $env:SC2PATH | Out-Null
+
+      - name: Install (exactly uv.lock)
+        run: uv sync --locked
+
+      - name: ruff
+        run: uv run ruff check .
+
+      - name: mypy
+        run: uv run mypy copilot spikes scenarios
+
+      - name: pytest
+        run: uv run pytest
