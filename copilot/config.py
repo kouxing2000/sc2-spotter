@@ -984,6 +984,10 @@ class VoiceConfig(_Strict):
     queue_max: int = Field(default=3, ge=1)  # section 8: at most 3 waiting lines
     # A waiting line this old is dropped: it may no longer be true (not in section 8).
     max_queue_age_s: float = Field(default=5.0, gt=0.0)
+    # Each line the voice says also goes to the team chat as it starts, in its language (Steven,
+    # 2026-11-29: "有些时候我听不清楚"); a line the queue dropped does not. Build steps are
+    # coach.chat_next's (sent once, not again).
+    chat: bool = True
     # game.language en: these instead of voice and windows_culture (copilot/coach/voice.py
     # for_language); no English voice installed: the coach speaks Chinese (main.py says so)
     voice_en: str = "Samantha"

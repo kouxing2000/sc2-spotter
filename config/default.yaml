@@ -642,6 +642,7 @@ voice:
   min_gap_s: 2.5           # between line starts; on/off announcements interrupt instead
   queue_max: 3             # waiting lines; past this the oldest lowest-priority one goes
   max_queue_age_s: 5.0     # a line waiting longer than this is dropped (stale)
+  chat: true               # each line said also in the team chat as it starts (dropped ones: not)
   voice_en: Samantha       # macOS, game.language en
   windows_culture_en: en-US
 coach:

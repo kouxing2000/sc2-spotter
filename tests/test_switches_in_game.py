@@ -203,7 +203,7 @@ def test_status_says_what_is_not_on_and_lists_all_in_the_chat(race: str) -> None
     game.tick()
     assert said(game)[-1] == "副驾开：自动补步骤关；其余都开着"  # auto_step is off by default
     chat = game.copilot.drain_chat()
-    assert chat[0] == said(game)[-1]
+    assert chat[0] == said(game)[-1] and chat.count(chat[0]) == 1  # said, not chatted twice
     switches, msg = game.copilot.switch_list(), game.copilot.messages  # the race's names
     for s in switches:  # every switch of the game, with its state, in the chat
         assert any(
