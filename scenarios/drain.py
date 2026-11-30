@@ -32,11 +32,12 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.runner import GameOutcome
 from copilot.telemetry.bases import format_bases
 from copilot.telemetry.refusals import unexpected
 from scenarios.recording import silent_voice
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -99,6 +100,7 @@ class DrainScenario:
         self.results = Results(race=race, pre_transfer_s=pre_transfer_s)
         self.human: SyntheticHuman | None = None
         self.finished = False
+        self.summary: dict[str, Any] = {}  # the game's summary, from run_scenario's `after`
         self.phase = "start"
         self.natural: Point2 | None = None
         self._next_sample = 0.0
@@ -239,7 +241,8 @@ class DrainScenario:
         bot.telemetry.emit("drain_results", **asdict(self.results))
         await bot.client.leave()
 
-    def report(self, error: str | None, summary: dict[str, Any]) -> dict[str, Any]:
+    def report(self, error: str | None) -> dict[str, Any]:
+        summary = self.summary
         r = self.results
         r.ledger = summary.get("ledger") or {}
         r.summary_bases = (summary.get("bases") or {}).get("bases", [])
@@ -319,48 +322,56 @@ def _one(cfg: Config, race: str, pre_transfer_s: float | None) -> str:
     )
     scenario = DrainScenario(race, cfg.macro.idle_worker.pre_transfer_s)
     label = "" if pre_transfer_s is None else "-nopre"
-    outcome = run_copilot_game(
+
+    def summary(outcome: GameOutcome) -> None:
+        scenario.summary = outcome.summary
+
+    code = run_scenario(
         cfg,
-        realtime=False,
+        "drain",
+        scenario,
+        TIME_LIMIT_S,
+        after=summary,
         run_prefix=f"scenario-drain-{race}{label}",
-        scenario=scenario,
-        game_time_limit=TIME_LIMIT_S,
+        show=show,
     )
-    results = scenario.report(outcome.error, outcome.summary)
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print(f"\n[drain] {race} result (pre_transfer_s {results['pre_transfer_s']})")
-    for key in (
-        "main_fields_before",
-        "main_minerals_before",
-        "main_minerals_after",
-        "main_ideal_after",
-        "workers_start",
-        "workers_most_before_placed",
-        "workers_most_before_done",
-        "natural_fields",
-        "expand_lines",
-        "expand_screen",
-        "ordered_at",
-        "placed_at",
-        "first_sent_at",
-        "done_at",
-        "sent",
-        "main_extra_at_send",
-        "arrived_after_s",
-        "natural_present",
-        "moved",
-        "summary_lines",
-        "notes",
-        "checks",
-        "verdict",
-    ):
-        print(f"  {key}: {results[key]}")
-    led = results["ledger"]
-    print(
-        f"  ledger: {led.get('issued')} sent, {led.get('echoes')} echoes, "
+    return "PASS" if code == 0 else f"FAIL (exit {code})"
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: the measurements, the checks, the ledger."""
+    rows = [f"{results.get('race')} (pre_transfer_s {results.get('pre_transfer_s')})"]
+    rows += [f"{key}: {results.get(key)}" for key in SHOWN]
+    led = results.get("ledger") or {}
+    rows.append(
+        f"ledger: {led.get('issued')} sent, {led.get('echoes')} echoes, "
         f"{led.get('echoes_missing')} missing, {led.get('refused')} refused, "
         f"game errors {led.get('game_errors')}"
     )
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    return "ERROR" if outcome.error else str(results["verdict"])
+    return rows
+
+
+SHOWN = (
+    "main_fields_before",
+    "main_minerals_before",
+    "main_minerals_after",
+    "main_ideal_after",
+    "workers_start",
+    "workers_most_before_placed",
+    "workers_most_before_done",
+    "natural_fields",
+    "expand_lines",
+    "expand_screen",
+    "ordered_at",
+    "placed_at",
+    "first_sent_at",
+    "done_at",
+    "sent",
+    "main_extra_at_send",
+    "arrived_after_s",
+    "natural_present",
+    "moved",
+    "summary_lines",
+    "notes",
+    "checks",
+)

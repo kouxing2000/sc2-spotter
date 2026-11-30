@@ -362,7 +362,7 @@ def _run_scenario(args: argparse.Namespace) -> int:
 
 def scenario_groups() -> str:
     """The scenarios by what they are for (scenarios/__init__.py; the suites' lists)."""
-    from scenarios import INVESTIGATE, YOU
+    from scenarios import GROUPS, INVESTIGATE, YOU
     from scenarios.suite import load_suites
 
     suites = load_suites()
@@ -371,10 +371,18 @@ def scenario_groups() -> str:
         for item in (i for s in suite.streams for i in s):
             if item.args and item.args[0] == "scenario" and len(item.args) > 1:
                 named.setdefault(item.args[1], set()).add(suite.name)
-    groups: dict[str, list[str]] = {"regression": [], "investigate": [], "you": [], "none": []}
+    groups: dict[str, list[str]] = {
+        "regression": [],
+        "investigate": [],
+        "you": [],
+        "groups": [],
+        "none": [],
+    }
     for name in sorted(SCENARIOS):
         if name in YOU:
             groups["you"].append(name)
+        elif name in GROUPS:
+            groups["groups"].append(name)
         elif name in INVESTIGATE:
             groups["investigate"].append(name)
         elif name in named and named[name] - {"investigate"}:
@@ -389,6 +397,8 @@ def scenario_groups() -> str:
         " but the value suite's, and banelings --drill):",
         *(f"  {n}" for n in groups["investigate"]),
         "you play (realtime): " + ", ".join(groups["you"]),
+        "plays other scenarios (a suite's group of them in one game): "
+        + ", ".join(groups["groups"]),
     ]
     if groups["none"]:
         lines.append("in no suite yet: " + ", ".join(groups["none"]))

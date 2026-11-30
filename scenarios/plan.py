@@ -25,8 +25,8 @@ from sc2.ids.unit_typeid import UnitTypeId
 from copilot.coach.build_tracker import BuildOrder, BuildStep
 from copilot.coach.plan import parse_plan
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
 from scenarios.common import find_pathable, player
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -142,6 +142,10 @@ class PlanScenario:
                 self.finished = True
                 await bot.client.leave()
 
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results()
+
     def results(self) -> dict[str, Any]:
         r = self.result
         lines = r.get("lines") or []
@@ -162,17 +166,9 @@ def run(cfg: Config, **_: object) -> int:
     game = {"race": "protoss", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}}
     quiet = {"kite": {"enabled": False}, "auto_join": {"enabled": False}}
     cfg = with_overrides(cfg, {"game": game, "behaviors": quiet})
-    scenario = PlanScenario()
-    outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-plan", scenario=scenario, game_time_limit=60
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    for at, kind, words in results.get("lines") or []:
-        print(f"[plan] said {at:6.1f}s {kind}: {words}", flush=True)
-    print(f"\n[plan] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_scenario(cfg, "plan", PlanScenario(), 60, show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: the plan's lines, when."""
+    return [f"said {at:6.1f}s {kind}: {words}" for at, kind, words in results.get("lines") or []]

@@ -209,11 +209,11 @@ uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist au
 
 **模拟玩家 `copilot simtest`**（Steven："模拟一个玩家只做 Copilot 以外的事情"）：一个按种子来的玩家照着 build 打（造建筑、开矿、采气、升级、在建筑里造兵，然后按兵种配比一直出兵，部队在分矿集合、打到家门口的敌人），只做不是副驾的事：辅助技能在 auto 的留给副驾，remind 的等教练说了、过一会儿再做，off 的自己做。像人一样：看到东西以后有反应时间、每分钟的操作有上限、一次只做一件事；`--profile sloppy` 还会故意犯错（跳过 build 的一步、花掉副驾存着的钱、把采气的农民拉走、抢副驾正在用的单位、不理提醒）。快速模式，默认 8 分钟一局（墙钟约 1.5 分钟）。它自己会打 `!bug` 一样的标记（`auto`，带检测器的名字：卡人口太久、钱多生产却闲着、指令被拒或没回声、副驾和玩家抢一个单位、过时的教练提示、基地超了别的有空位、等气但气矿空着、该来的提醒没来），赛后摘要列出标记的游戏时间，`runs\index.jsonl` 里有 `auto_marks`。跑完没出错就算过；标记是发现的问题，不算失败。加 `--strict` 时有标记就算失败（suite 里的 simtest 都带）。设置在 `config/simtest.yaml`。
 
-**测试集 `copilot suite`**（2026-11-25 的测试审查）：`config/suites.yaml` 里有名字的一组测试，无人值守地跑完，每项是一条 `copilot` 命令（各自不超过 3 分钟）。两路并行（两个游戏位），两个位都被占（退出码 4）就等一会儿再试；每试一次最多 `limits.max_wall_s` 加 60 秒（起停的余量），超了就连它起的 SC2 一起结束，这一项算 TIMEOUT；每项的输出在 `runs\suite-<名字>-<时间>\<项>.log`，最后打印一张表并写 `summary.json`。退出码：每项都过是 `0`，否则 `1`。每项还会读它的对局摘要：游戏拒绝了副驾的指令、又不在 `config/refusals.yaml`（预料之中的拒绝，每条写了原因）上的，这一项算 REFUSED。
+**测试集 `copilot suite`**（2026-11-25 的测试审查）：`config/suites.yaml` 里有名字的一组测试，无人值守地跑完，每项是一条 `copilot` 命令（各自不超过 4 分钟）。两路并行（两个游戏位），两个位都被占（退出码 4）就等一会儿再试；每试一次最多 `limits.max_wall_s` 加 60 秒（起停的余量），超了就连它起的 SC2 一起结束，这一项算 TIMEOUT；每项的输出在 `runs\suite-<名字>-<时间>\<项>.log`，最后打印一张表并写 `summary.json`（表的最后一行是从头到尾用了多少秒；它上面的“wall s in all”是各局时间加起来，两路同时跑，约是前者的两倍）。退出码：每项都过是 `0`，否则 `1`。每项还会读它的对局摘要：游戏拒绝了副驾的指令、又不在 `config/refusals.yaml`（预料之中的拒绝，每条写了原因）上的，这一项算 REFUSED。
 
 ```powershell
 uv run copilot suite                 # 列出测试集
-uv run copilot suite lean            # 合并前：约 17 分钟，每个行为至少一次
+uv run copilot suite lean            # 合并前：从头到尾约 17 分钟（两局同时跑，对局时间加起来约 34 分钟），每个行为至少一次
 uv run copilot suite nightly         # lean 加其余场景和 27 个 build 的 simtest，约 41 分钟
 uv run copilot suite investigate     # 测量，不是回归：有问题要它回答或 SC2 打补丁以后
 uv run copilot suite realtime        # realtime 的 autotest（占整台机器）：每周或打补丁以后

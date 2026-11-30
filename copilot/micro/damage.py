@@ -1,5 +1,6 @@
 """Who was hit lately, and which units fight, from the Snapshot alone (code audit, 2026-11-26:
-from Protoss's copilot/races/protoss_combat.py, for every behavior that watches damage).
+moved from Protoss's protoss_combat.py, for every behavior that watches damage; the module that
+passed the names on is gone, 2026-11-30).
 
 `DamageWatch` keeps each watched unit's hit points (life plus shields) from one step to the
 next: a drop of more than `min_drop` is a hit at that loop (the Snapshot has no damage events).

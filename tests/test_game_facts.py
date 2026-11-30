@@ -12,7 +12,7 @@ from typing import Any
 from fakes import coach_for, snapshot, unit, write_build
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.coach.facts import GameFacts, made_by, read_game_facts
+from copilot.coach.facts import GameFacts, made_by, read_game_facts, unit_cost
 from copilot.snapshot import OrderView
 
 MORPH_TO_BANELING = 4124  # SC2 5.0.17 (scenario baneling_morph, Z26)
@@ -117,3 +117,26 @@ def test_a_baneling_cocoon_is_a_baneling_on_the_way_for_the_build_and_the_army(
     old = coach_for("zerg", build, facts=GameFacts(creation={"BANELING": OLD_BANELING}))
     assert old.tracker is not None and old.tracker.have("BANELING", snap) == 1
     assert old.army_count("BANELING", snap) == 1
+
+
+def test_a_type_no_ability_makes_is_free_without_asking_burnysc2() -> None:
+    """burnysc2's calculate_cost logs an error for each (every Mechanical type is in the facts:
+    20 lines at every game's start, the MULE, BYPASSARMORDRONE...) and gives 0, 0; unit_cost
+    gives 0, 0 without asking. The four it prices itself, and every other type, it is asked."""
+    asked: list[UnitTypeId] = []
+
+    def calculate_cost(type_id: UnitTypeId) -> Any:
+        asked.append(type_id)
+        return SimpleNamespace(minerals=25, vespene=25)
+
+    units = {
+        UnitTypeId.MULE.value: unit_data("MULE", None),
+        UnitTypeId.BANELING.value: unit_data("Baneling", None),  # priced by burnysc2 itself
+        UnitTypeId.RAVAGER.value: unit_data("Ravager", object()),
+    }
+    bot = SimpleNamespace(game_data=SimpleNamespace(units=units), calculate_cost=calculate_cost)
+    assert unit_cost(bot, UnitTypeId.MULE) == (0, 0)
+    assert unit_cost(bot, UnitTypeId.MARINE) == (0, 0)  # not in the game data
+    assert unit_cost(bot, UnitTypeId.BANELING) == (25, 25)
+    assert unit_cost(bot, UnitTypeId.RAVAGER) == (25, 25)
+    assert asked == [UnitTypeId.BANELING, UnitTypeId.RAVAGER]

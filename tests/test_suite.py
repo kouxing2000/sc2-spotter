@@ -224,6 +224,7 @@ def test_run_suite_writes_a_summary_and_fails_on_any_failure(
     assert summaries
     report = json.loads(summaries[-1].read_text(encoding="utf-8"))
     assert report["suite"] == "t" and isinstance(report["passed"], bool)
+    assert report["elapsed_s"] >= 0
 
 
 def test_table_counts_the_passes() -> None:
@@ -234,6 +235,9 @@ def test_table_counts_the_passes() -> None:
     text = su.table(rows)
     assert text.splitlines()[-1] == "1 of 2 passed"
     assert "kite/Error 2" in text
+    # from start to end, apart from the wall s added up (two streams at once: about twice)
+    timed = su.table(rows, elapsed_s=1020.5)
+    assert timed.splitlines()[-1].startswith("1020.5 s from start to end")
 
 
 def test_only_with_no_known_item_is_a_config_error(capsys: pytest.CaptureFixture[str]) -> None:
@@ -427,3 +431,14 @@ def test_the_repo_groups_resolve_and_can_share_a_game() -> None:
     assert races == {"terran", "protoss", "zerg"}
     for suite in ("lean", "value"):
         assert any(i.group for s in suites[suite].streams for i in s), suite
+
+
+def test_scenario_listing_puts_every_scenario_in_a_group() -> None:
+    """`copilot scenario` with no name listed together (GROUPS) as "in no suite yet": the
+    listing knew INVESTIGATE and YOU but not GROUPS. With every scenario in a suite or set
+    aside (the test above), nothing is left for that line."""
+    from copilot.main import scenario_groups
+
+    listing = scenario_groups()
+    assert "in no suite yet" not in listing, listing
+    assert all(name in listing for name in GROUPS)

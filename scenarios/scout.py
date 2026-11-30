@@ -23,8 +23,9 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
-from copilot.runner import RUNS_DIR, run_copilot_game, write_json
+from copilot.runner import RUNS_DIR
 from scenarios.common import find_pathable, player
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -135,6 +136,10 @@ class ScoutScenario:
             self.finished = True
             await bot.client.leave()
 
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results()
+
     def results(self) -> dict[str, Any]:
         texts = [h["text"] for h in self.heard]
         want = lines(self.race, self.language)
@@ -187,18 +192,12 @@ def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
     }
     cfg = with_overrides(cfg, changes)
     scenario = ScoutScenario(race, cfg.game.language)
-    outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-scout", scenario=scenario, game_time_limit=90
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    for h in results["heard"]:
-        print(f"[scout] {h['t']:5.1f}s {h['text']}")
-    print(f"[scout] checks: {results['checks']}")
-    print(f"[scout] screen: {results['screens'][-1:]}")
-    print(f"\n[scout] result ({race}): {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    return run_scenario(cfg, "scout", scenario, 90, show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: what was said when, the checks, the last screen."""
+    rows = [f"{h['t']:5.1f}s {h['text']}" for h in results.get("heard", [])]
+    rows.append(f"checks: {results.get('checks')}")
+    rows.append(f"screen: {results.get('screens', [])[-1:]}")
+    return rows

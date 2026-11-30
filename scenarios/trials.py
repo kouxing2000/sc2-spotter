@@ -515,12 +515,15 @@ def run_scenario(
     after: Callable[[GameOutcome], None] | None = None,
     run_prefix: str | None = None,
     seed: int | None = 1,
+    show: Callable[[dict[str, Any]], Iterable[str]] | None = None,
+    print_summary: bool = True,
 ) -> int:
     """One game without realtime (`seed`), `rig` its scenario; scenario.json with the fixed
     fields (verdict, game_error, wall_s, details, value_rows), the report printed, the exit
     code. `arena`: played in the arena (scenarios/arena.py), the macro assists off but `keep`;
     None: the usual start. `after`: called with the game's outcome before the report (a count
-    from the run's events)."""
+    from the run's events). `show`: the report's lines to print (what was said, when), in place
+    of every field; the fixed fields follow them. A game error is never a PASS."""
     played = with_overrides(cfg, overrides or {})
     hooks: ScenarioHooks = rig
     if arena is not None:
@@ -532,10 +535,13 @@ def run_scenario(
         scenario=hooks,
         game_time_limit=game_limit_s,
         random_seed=seed,
+        print_summary=print_summary,
     )
     if after is not None:
         after(outcome)
     results = rig.report(outcome.error)
+    if outcome.error and results.get("verdict") == "PASS":
+        results["verdict"] = "FAIL: the game ended with an error"
     results.setdefault("scenario", name)
     results.setdefault("value_rows", [])
     results["game_error"] = outcome.error
@@ -543,9 +549,15 @@ def run_scenario(
     results["details"] = str(outcome.run_dir / "scenario.json")
     write_json(outcome.run_dir / "scenario.json", results)
     print(f"\n[{name}] result")
-    for key, value in results.items():
-        if key not in ("scenario", "trials"):
-            print(f"  {key}: {value}")
+    if show is not None:
+        for line in show(results):
+            print(f"  {line}")
+        for key in ("verdict", "game_error", "wall_s", "details"):
+            print(f"  {key}: {results[key]}")
+    else:
+        for key, value in results.items():
+            if key not in ("scenario", "trials"):
+                print(f"  {key}: {value}")
     for trial in results.get("trials", []):
         print(f"  trial: {trial}")
     print(flush=True)

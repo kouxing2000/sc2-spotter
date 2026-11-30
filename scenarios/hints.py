@@ -28,9 +28,10 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
-from copilot.runner import RUNS_DIR, run_copilot_game, write_json
+from copilot.runner import RUNS_DIR
 from scenarios.common import find_pathable, player
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -112,9 +113,11 @@ def build_file(race: str, case: Case) -> str:
 
 
 class HintsScenario:
-    def __init__(self, race: str, language: str = "zh") -> None:
+    def __init__(self, race: str, language: str, short_s: float, window_s: float) -> None:
         self.race = race
         self.case = RACES[race]
+        # coach.idle_production.more.short_s and coach.gas_more.window_s: results()'s
+        self.windows = (short_s, window_s)
         self.busy_words, self.gas_words = lines(race, language)
         # how a production_more line reads between the names: "都在忙, 钱也攒着: 再造一个"
         self.busy_mark = load_production_mark(language, race)
@@ -186,6 +189,10 @@ class HintsScenario:
             self.finished = True
             await bot.client.leave()
 
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results(*self.windows)
+
     def results(self, short_s: float, window_s: float) -> dict[str, Any]:
         c = self.case
         rules = [h["rule"] for h in self.heard]
@@ -233,23 +240,17 @@ def run(cfg: Config, *, race: str | None = None, **_: object) -> int:
         "macro": {k: off for k in ("auto_worker", "auto_supply", "auto_gas")},
     }
     cfg = with_overrides(cfg, changes)
-    scenario = HintsScenario(race, cfg.game.language)
-    outcome = run_copilot_game(
-        cfg,
-        realtime=False,
-        run_prefix=f"scenario-hints-{race}",
-        scenario=scenario,
-        game_time_limit=int(END_S + 15),
+    short_s, window_s = cfg.coach.idle_production.more.short_s, cfg.coach.gas_more.window_s
+    scenario = HintsScenario(race, cfg.game.language, short_s, window_s)
+    prefix = f"scenario-hints-{race}"
+    return run_scenario(cfg, "hints", scenario, int(END_S + 15), run_prefix=prefix, show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: what was said when, the setup's times, the checks."""
+    rows = [f"{h['t']:5.1f}s {h['rule']}: {h['text']}" for h in results.get("heard", [])]
+    rows.append(
+        f"busy at {results.get('busy_at')} s, gas workers sent at {results.get('gas_at')} s"
     )
-    results = scenario.results(cfg.coach.idle_production.more.short_s, cfg.coach.gas_more.window_s)
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    for h in results["heard"]:
-        print(f"[hints] {h['t']:5.1f}s {h['rule']}: {h['text']}")
-    print(f"[hints] busy at {results['busy_at']} s, gas workers sent at {results['gas_at']} s")
-    print(f"[hints] checks: {results['checks']}")
-    print(f"\n[hints] result ({race}): {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 0 if results["verdict"] == "PASS" else 1
+    rows.append(f"checks: {results.get('checks')}")
+    return rows

@@ -38,11 +38,12 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.coach.build_tracker import BuildOrder, BuildStep
 from copilot.config import AutoGasConfig, Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
+from copilot.runner import GameOutcome
 from copilot.telemetry.refusals import unexpected
 from scenarios.common import player
 from scenarios.recording import silent_voice
 from scenarios.synthetic_human import SyntheticHuman
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -108,8 +109,10 @@ class Results:
 
 
 class GasPlanScenario:
-    def __init__(self, race: str) -> None:
+    def __init__(self, race: str, gas: AutoGasConfig) -> None:
         self.race = race
+        self.gas = gas  # macro.auto_gas as played: the checks' thresholds
+        self.summary: dict[str, Any] = {}  # the game's summary, from run_scenario's `after`
         self.results = Results(race=race)
         self.human: SyntheticHuman | None = None
         self.finished = False
@@ -328,11 +331,11 @@ class GasPlanScenario:
             return None
         return round((b["bank"] - a["bank"]) / (b["t"] - a["t"]) / 3, 3)
 
-    def report(self, error: str | None, summary: dict[str, Any], cfg: Config) -> dict[str, Any]:
+    def report(self, error: str | None) -> dict[str, Any]:
         r = self.results
-        r.ledger = summary.get("ledger") or {}
+        r.ledger = self.summary.get("ledger") or {}
         r.rate_per_worker_s = self.rate()
-        g = cfg.macro.auto_gas
+        g = self.gas
         r.checks = zerg_checks(r, g) if self.race == "zerg" else terran_checks(r, g)
         r.checks["no_error"] = error is None and not r.notes
         r.checks["ledger_refused_0"] = r.ledger.get("refused", 0) == 0
@@ -447,46 +450,50 @@ def _one(cfg: Config, race: str) -> str:
             "macro": {"auto_supply": on, "auto_worker": on, "auto_gas": gas},
         },
     )
-    scenario = GasPlanScenario(race)
-    outcome = run_copilot_game(
+    scenario = GasPlanScenario(race, cfg.macro.auto_gas)
+
+    def summary(outcome: GameOutcome) -> None:
+        scenario.summary = outcome.summary
+
+    code = run_scenario(
         cfg,
-        realtime=False,
+        "gas_plan",
+        scenario,
+        int(END_S[race]) + 20,
+        after=summary,
         run_prefix=f"scenario-gas_plan-{race}",
-        scenario=scenario,
-        game_time_limit=int(END_S[race]) + 20,
+        show=show,
         print_summary=False,
     )
-    results = scenario.report(outcome.error, outcome.summary, cfg)
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    r = scenario.results
-    print(f"\n[gas_plan] {race} result")
-    for s in r.samples[::10]:
-        print(f"  {s}")
-    for key in (
-        "gas_done_at",
-        "early_pull_at",
-        "early_refilled",
-        "piled_at",
-        "down_at",
-        "down_to",
-        "ended_at",
-        "zero_at",
-        "roach_at",
-        "up_at",
-        "up_to",
-        "roaches",
-        "lings",
-        "queens",
-        "pulled_at",
-        "refilled_at",
-        "marines",
-        "counts",
-        "rate_per_worker_s",
-        "notes",
-        "checks",
-    ):
-        print(f"  {key}: {getattr(r, key)}")
-    print(f"  verdict: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    return "ERROR" if outcome.error else str(results["verdict"])
+    return "PASS" if code == 0 else f"FAIL (exit {code})"
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: every tenth sample, the measurements, the checks."""
+    rows = [str(results.get("race")), *(str(s) for s in results.get("samples", [])[::10])]
+    return rows + [f"{key}: {results.get(key)}" for key in SHOWN]
+
+
+SHOWN = (
+    "gas_done_at",
+    "early_pull_at",
+    "early_refilled",
+    "piled_at",
+    "down_at",
+    "down_to",
+    "ended_at",
+    "zero_at",
+    "roach_at",
+    "up_at",
+    "up_to",
+    "roaches",
+    "lings",
+    "queens",
+    "pulled_at",
+    "refilled_at",
+    "marines",
+    "counts",
+    "rate_per_worker_s",
+    "notes",
+    "checks",
+)

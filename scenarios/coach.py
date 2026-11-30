@@ -37,9 +37,9 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
-from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
 from scenarios.recording import said_form, silent_voice
+from scenarios.trials import run_scenario
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -174,6 +174,10 @@ class CoachScenario:
             self.finished = True
             await bot.client.leave()
 
+    def report(self, error: str | None) -> dict[str, Any]:
+        """run_scenario's: the results (a game error fails them there)."""
+        return self.results()
+
     def results(self) -> dict[str, Any]:
         bot = self.bot
         if bot is None:
@@ -270,18 +274,12 @@ def run(cfg: Config, **_: object) -> int:
         },
     )
     scenario = CoachScenario(language=cfg.game.language)
-    outcome = run_copilot_game(
-        cfg, realtime=False, run_prefix="scenario-coach", scenario=scenario, game_time_limit=90
-    )
-    results = scenario.results()
-    results["game_error"] = outcome.error
-    write_json(outcome.run_dir / "scenario.json", results)
-    print("\n[coach] lines per rule:")
-    for rule in RULES:
-        print(f"  {rule:16} {results.get('lines', {}).get(rule, {})}")
-    print(f"[coach] supply warnings: {results.get('supply_warnings')}")
-    print(f"[coach] result: {results['verdict']}")
-    print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
-    if outcome.error:
-        return 1
-    return 1 if results["verdict"].startswith("FAIL") else 0
+    return run_scenario(cfg, "coach", scenario, 90, show=show)
+
+
+def show(results: dict[str, Any]) -> list[str]:
+    """Printed before the fixed fields: the lines per rule, the supply warnings."""
+    rows = ["lines per rule:"]
+    rows += [f"  {rule:16} {results.get('lines', {}).get(rule, {})}" for rule in RULES]
+    rows.append(f"supply warnings: {results.get('supply_warnings')}")
+    return rows

@@ -14,7 +14,7 @@ from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
 from copilot.macro.base import MacroBase
 from copilot.micro.base import ModedBehavior
 from copilot.micro.cast import CastBehavior
-from copilot.micro.damage import DamageWatch, enemy_army, near, own_army
+from copilot.micro.damage import DamageWatch
 from copilot.micro.fire import FireExplainer
 from copilot.micro.geometry import centroid, edge, gap
 from copilot.races import get_race
@@ -160,13 +160,6 @@ def test_the_damage_watch_sees_hits_drops_and_skips_a_stim() -> None:
     only.observe(snapshot([marine], loop=100), [])  # not watched: no hit when it comes back
     only.observe(snapshot([hit], loop=102))
     assert not only.hit_since(1, 0)
-
-
-def test_protoss_combat_passes_the_shared_ones_on() -> None:
-    from copilot.races import protoss_combat
-
-    assert protoss_combat.DamageWatch is DamageWatch and protoss_combat.near is near
-    assert protoss_combat.own_army is own_army and protoss_combat.enemy_army is enemy_army
 
 
 # ------------------------------------------------------------------ FireExplainer
