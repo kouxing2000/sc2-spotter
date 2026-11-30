@@ -8,9 +8,6 @@ rem uv's Python lives outside AppData (CLAUDE.md, the Windows machine).
 set "UV_PYTHON_INSTALL_DIR=%USERPROFILE%\.local\share\uv\python"
 set "UV=%USERPROFILE%\.local\bin\uv.exe"
 if not exist "%UV%" set "UV=uv"
-rem This window is the menu's own: it may switch the font to NSimSun so Chinese shows
-rem (Consolas has no Chinese; copilot/ui_text.py use_chinese_console_font). Only this window.
-set "SC2_COPILOT_OWN_CONSOLE=1"
 "%UV%" run copilot start %*
 echo.
 echo Press any key to close this window.
