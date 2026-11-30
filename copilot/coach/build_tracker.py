@@ -15,7 +15,7 @@ races it is for (terran, protoss, zerg, random; all when left out), `description
 line for `copilot builds`. copilot/coach/library.py finds builds by key.
 
 Two languages (game.language; Steven, 2026-11-27): `name` and `description` are a mapping
-`{zh: ..., en: ...}` (a plain string: the same in both; the window and the menu show the one of
+`{zh: ..., en: ...}` (a plain string: the same in both; the start window shows the one of
 their language; `description.en` is ASCII, the one on screen). The words to say: `say` in
 Chinese, `say_en` in English. A step without say_en says its label ("Barracks"), with the
 English ordinal when the Chinese counts ("第二个补给站": "second Supply Depot"); a plan phase

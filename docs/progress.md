@@ -9752,3 +9752,17 @@ Steven 想开源，先考虑过改写整个历史，后来说"如果这个要花
 **没做的**
 - 第 5 件剩下的 8 个场景（上面列了）。
 - nightly 的时间（55 还是 41 分钟）要跑一次完整的 nightly 才知道。
+
+## 合并：CI、删掉控制台菜单、两个教练开关、测试和日志的遗留问题（2026-11-30，主会话）
+
+- 合进来的：
+  - 启动器会话 7eda5b4 … 2195e1e：CI（`.github/workflows/ci.yml`，windows-latest，SC2PATH 指向空目录，跑 ruff、mypy、pytest）；游戏里的 `!skip`、`!upgrade`（build_skip、upgrade_next）；删掉控制台菜单（`start.cmd`、`copilot start`、只给菜单用的代码；Steven："we don't need command start option"），start.cmd 显示中文的修改先 revert 了。
+  - 人族会话 de05371、27e4e0e：`together` 不再列成“不在任何套件里”；lean 的时间改成实际的“首尾约 15–17 分钟，游戏合计约 34 分钟”（以前那个 31–34 分钟是两个游戏位的时间加起来）；coach_steps 从 145–179 秒降到 41 秒；删掉 `protoss_combat.py`；lean 用到的 9 个共用场景改用 `run_scenario`（剩 8 个只在 nightly、investigate 里的没改）；每局开头 20 行 `calculate_cost` 报错没了（`unit_cost()`，不改 burnysc2）。
+- 两个分支一个一个合（一起合会走 octopus，失败），没有冲突。合完主会话把还写着“窗口和菜单”的 7 处说明改成只说开局窗口（三个种族的 builds README、default.yaml、build_tracker、main.py）。
+- 检查：`uv sync --locked` 通过（CI 用的就是它）；ruff 通过；mypy 228 个文件没有问题；pytest 2378 个全过，SC2PATH 指向空目录（和 CI 一样）也全过；lean 58/58（`runs/suite-lean-20261130-135325`，43 条命令分 5 组，首尾 873 秒，游戏合计 1664.9 秒）。
+- 没验证的：CI 在 GitHub 上还没跑过，要等 push。
+- 还在的小问题：
+  - `ruff format --check` 有 3 个文件不合格式（c17e7c9 起就这样）；
+  - nightly 的时间 `suites.yaml` 写 55 分钟、README 写 41 分钟，没跑过全量对不上；
+  - 窗口没有“地图放得太深”的提醒（以前只有菜单有）；
+  - `CLAUDE.md` 第 46 行还写着 `copilot start`，CLAUDE.md 归 Steven。

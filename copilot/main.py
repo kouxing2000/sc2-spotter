@@ -84,7 +84,7 @@ AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (d
 MAP_HELP = "map name (default: game.map, Simple64; copilot gui shows the installed ones)"
 CONFIG_HELP = "YAML file merged over config/default.yaml"
 LANG_HELP = (
-    "zh or en: the coach's voice and chat, the build words, the window and menu (game.language)"
+    "zh or en: the coach's voice and chat, the build words, the start window (game.language)"
 )
 ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
@@ -492,7 +492,7 @@ def _lineup_options() -> argparse.ArgumentParser:
 
 
 def _language_options() -> argparse.ArgumentParser:
-    """--lang: what the coach says and the window and menu show (game.language; Steven,
+    """--lang: what the coach says and the start window shows (game.language; Steven,
     2026-11-27). The game screen is English in both."""
     from copilot.config import LANGUAGES
 

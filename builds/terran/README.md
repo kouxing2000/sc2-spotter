@@ -76,7 +76,7 @@ A scan step before 5:30 spends energy that auto_mule would make a MULE with; fro
 The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).
 A build gives both:
 
-- `name` and `description`: `{ zh: ..., en: ... }`; the window and the menu list the one of their
+- `name` and `description`: `{ zh: ..., en: ... }`; the start window lists the one of their
   language. `description.en` is ASCII: it is the one shown on the game screen (`!build KEY`).
   A build of your own may give one string: it is used for both.
 - `say` is Chinese; `say_en` the English (ASCII). A step without `say_en` says its `label`, with

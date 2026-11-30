@@ -799,7 +799,7 @@ coach:
 # lost. Needs a small feature-layer interface (on when enabled). In game: !group on|off.
 auto_group:
   enabled: true
-  # group, exclude_group and buildings_group are chosen in the start window and menu too
+  # group, exclude_group and buildings_group are chosen in the start window too
   # (2026-11-29; --assist army_group=3, exclude_group=1|none, buildings_group=4): 0-8, all
   # different; 9 is temp_group, the copilot's
   group: 2                # new army goes here (Steven 2026-11-25; was 1)
