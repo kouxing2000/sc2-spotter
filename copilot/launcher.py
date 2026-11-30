@@ -26,7 +26,8 @@ with the rest; `copilot start --lang en`), which is also the coach's (`--lang` o
 command). The words are config/ui.<language>.yaml (copilot/ui_text.py). Chinese is printed only
 to a console that can show it (`console_shows_chinese`: not piped, cp1252 here, and a font with
 Chinese, which Consolas is not): else the menu is in English with a note, and the game is still
-in Chinese. The assists' names are the language's too.
+in Chinese. start.cmd's own window first gets a font that has it (2026-11-30: NSimSun,
+`use_chinese_console_font`; that window only). The assists' names are the language's too.
 
 The window (`copilot gui`, copilot/gui.py) offers the same options with the same defaults
 (initial_choices, build_options) and shares runs/start-last.json.
@@ -44,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.data import AIBuild, Difficulty
 
 from copilot.config import LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
-from copilot.ui_text import Words, console_shows_chinese, ui_words
+from copilot.ui_text import Words, console_shows_chinese, ui_words, use_chinese_console_font
 
 if TYPE_CHECKING:
     from copilot.assists import Assist, Catalog
@@ -806,6 +807,7 @@ def run_launcher(
     from copilot.runner import console_safe
 
     console_safe()
+    use_chinese_console_font()  # start.cmd's own window: NSimSun, so the menu can be Chinese
     folder = maps_dir if maps_dir is not None else maps_folder()
     maps = installed_maps(folder)
     shows_chinese = shows_chinese or console_shows_chinese

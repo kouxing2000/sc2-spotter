@@ -26,6 +26,13 @@ CHINESE_FONTS = (
     *("simsun", "nsimsun", "新宋体", "宋体", "simhei", "黑体", "yahei", "雅黑", "dengxian", "等线"),
     *("kaiti", "fangsong", "mingliu", "sarasa", "cjk"),
 )
+# start.cmd sets it: the console window is the menu's own, so the menu may set its font
+# (use_chinese_console_font). A console the user opened is never touched.
+OWN_CONSOLE_ENV = "SC2_COPILOT_OWN_CONSOLE"
+# 新宋体: on every Windows 10, the console's own font for Chinese (HKLM ...\Console\TrueTypeFont,
+# code page 936); monospaced, and it has Latin letters too
+CHINESE_CONSOLE_FONT = "NSimSun"
+TRUETYPE_MODERN = 0x36  # FontFamily: TMPF_TRUETYPE | FF_MODERN, as the console's TrueType fonts
 
 
 def ui_file(language: str) -> Path:
@@ -81,8 +88,22 @@ def console_shows_chinese(out: Any = None) -> bool:
     return face is not None and any(f in face.lower() for f in CHINESE_FONTS)
 
 
-def console_font() -> str | None:
-    """The Windows console's font name (GetCurrentConsoleFontEx); None when there is none."""
+def use_chinese_console_font(out: Any = None) -> bool:
+    """start.cmd's window (OWN_CONSOLE_ENV; 2026-11-30, getting ready to open-source: its menu
+    came up in English, as Consolas draws no Chinese): switch the window's font to NSimSun at the
+    same height, so the menu can be in Chinese. That window only, while it is open: the
+    console's saved settings are not touched. Nothing when not asked to, not on Windows, in
+    Windows Terminal, when piped, or when the font already draws Chinese. True when switched."""
+    out = out if out is not None else sys.stdout
+    if sys.platform != "win32" or not os.environ.get(OWN_CONSOLE_ENV):
+        return False
+    if os.environ.get("WT_SESSION") or not out.isatty() or console_shows_chinese(out):
+        return False
+    return set_console_font(CHINESE_CONSOLE_FONT)
+
+
+def _console_font_info() -> tuple[Any, Any, Any] | None:
+    """(kernel32, the console's output handle, its CONSOLE_FONT_INFOEX); None without one."""
     import ctypes
     from ctypes import wintypes
 
@@ -105,4 +126,31 @@ def console_font() -> str | None:
             return None
     except (AttributeError, OSError):
         return None
-    return str(info.FaceName)
+    return kernel, handle, info
+
+
+def console_font() -> str | None:
+    """The Windows console's font name (GetCurrentConsoleFontEx); None when there is none."""
+    found = _console_font_info()
+    return None if found is None else str(found[2].FaceName)
+
+
+def set_console_font(face: str) -> bool:
+    """This console window's font (SetCurrentConsoleFontEx), its height kept; True when the
+    console has it afterwards."""
+    import ctypes
+
+    found = _console_font_info()
+    if found is None:
+        return False
+    kernel, handle, info = found
+    info.FaceName = face
+    info.dwFontSize.X = 0  # the font's own width at that height
+    info.FontFamily = TRUETYPE_MODERN
+    info.FontWeight = 400
+    try:
+        if not kernel.SetCurrentConsoleFontEx(handle, False, ctypes.byref(info)):
+            return False
+    except (AttributeError, OSError):
+        return False
+    return (console_font() or "").lower() == face.lower()
