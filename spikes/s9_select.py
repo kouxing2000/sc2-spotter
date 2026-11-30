@@ -607,10 +607,12 @@ class S9Select(SpikeBot):
 
 
 def main(argv: list[str] | None = None) -> int:
-    del argv
+    """`--realtime`: the same probes in real time (`uv run python -m spikes.s9_select
+    --realtime`): Recall 9 on steps a game loop or two apart, as a double tap would be."""
+    realtime = "--realtime" in (argv or [])
     bot = S9Select()
     with feature_layer_interface(True):  # UI actions need it (spike 2026-11-22)
-        return run_spike(bot, realtime=False, game_slot=True, game_time_limit=120)
+        return run_spike(bot, realtime=realtime, game_slot=True, game_time_limit=120)
 
 
 if __name__ == "__main__":
