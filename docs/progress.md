@@ -9634,3 +9634,33 @@ Steven：“给我们的启动配置菜单可以优化一下。比如说，自�
 - 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，50.5 秒；lean 只跑了跟编队有关的两项（`--only group,building_group`），都过（`runs/suite-lean-20261129-191229`，各 28 秒）。只跑这两项的理由：这次改的是开局菜单、`--assist`、`!status` 的文字和建筑上的标签，pytest 覆盖了菜单和参数；78085ff 刚跑过 lean 58/58。启动器会话另外用 `--assist army_group=3` 跑过一次 `scenario group`，11 个阶段都对（`runs/scenario-group-20261129-190617`，在它的工作区里）。
 - 没看过的：开局窗口里新加的那一节没人在屏幕上看过，要 Steven 打开看一眼。
 - 等 Steven 定的：build 的作战计划自己有队号（3gateblink 的棱镜 4 队、blinkcolossus 的 2 队），会和自动编队的队撞；开局菜单里还要不要加别的设置（启动器会话列了 5 条候选）。
+
+## 开源准备的三件小事：CI、start.cmd 显示中文、!skip 和 !upgrade（2026-11-30，开局窗口会话）
+
+主会话的任务：Steven 打算把项目开源，清单里不用他定的几项“先分下去”。许可证、改名、个人信息、git 历史等他定，这里都没碰。
+
+**做了什么**
+- **CI**：`.github/workflows/ci.yml`，push 和 PR 时在 windows-latest 上跑 `uv sync --locked`、`ruff check .`、`mypy copilot spikes scenarios`、`pytest`。uv 固定 0.13.9（和这台机器一样，`uv.lock` 是 revision 5），Python 由 `uv sync` 按 `.python-version`（3.12）装。`SC2PATH` 指向一个空目录：runner 上没有 SC2。没加 ubuntu：这里没有 Linux（没装 WSL 发行版），测试没在 Linux 上跑过（Tk 窗口的测试要显示器，语音是 SAPI），加了第一次 push 多半就是红的。
+- **start.cmd 显示中文**：控制台默认字体 Consolas 没有中文，菜单以前退回英文加一句说明。现在 start.cmd 设 `SC2_COPILOT_OWN_CONSOLE=1`，菜单开始时（`copilot/ui_text.py` 的 `use_chinese_console_font`）用 `SetCurrentConsoleFontEx` 把这个窗口的字体换成新宋体（NSimSun，Windows 10 都有，是控制台登记的中文字体），字高不变。只改 start.cmd 自己开的窗口、只在窗口开着时有效，不改控制台保存的设置；用户自己开的 PowerShell、Windows Terminal、管道都不动。换不了时照旧退回英文。
+- **!skip、!upgrade**：教练的 `build_skip`（落后的一步跳过，“先跳过星门”）和 `upgrade_next`（升级建筑空着，“锻炉空着：升地面攻击二级”）按 `!plan`、`!gasmore` 的做法加进 `copilot/control/names.py` 的 `COACH_RULES`，聊天词 `skip`、`upgrade`。`!help`、`!status`、状态行（`| skip:off upgrade:off`）、开局菜单、开局窗口辅助页“教练和编队”一节、`--assist skip=off` 都跟着出来。名字：跳过落后的步骤 / Skip steps left behind，升级提醒 / Upgrade reminders（`config/messages.*.yaml` 只加了两行）。README 和 `docs/manual-test.md` 的开关表各加两行。`!skip off` 时 build 一直等那一步（屏幕 `BEHIND`），不再跳过。
+
+**检查**
+- 本地模拟 CI：把分支 clone 到一个干净目录（没有 `runs/`、`.venv`、没进 git 的图片），`SC2PATH` 指向空目录，`uv sync --locked`、ruff、mypy、pytest：ruff 通过；mypy 229 个文件没有问题；pytest 2385 个全过（58 秒）。第一次模拟（41ff13f）有 3 个没过，都修了：`tests/test_no_sc2.py` 的守卫测试走到 burnysc2 的 `maps.get`，没装 SC2 就退出，现在在 `no_preflight` 里把地图查找换成假的（测试照样查守卫，不用跳过）；我的新测试从另一个测试文件导入了东西（`tests/test_fakes.py` 不许），改成自带；两个新开关不在 lean 的 covers 里（见下）。
+- 这个工作区：ruff 通过；mypy 229 个文件没有问题；pytest 2385 个全过（64 秒）。
+- 新单测：`tests/test_switches_in_game.py`（解析、三族各一局 `!skip off`/`!upgrade off` 的语音、`!status`、状态行；三族各一个“关掉时不跳过/不提醒，开回来就有”）、`tests/test_launcher.py`（换字体只在 start.cmd 的窗口、管道/Windows Terminal/已经是中文字体不动；start.cmd 先设变量再启动，CRLF）。`tests/test_wiring.py`、`tests/test_assists.py` 手写的列表补上两项。
+- `tests/test_suite_covers.py`：`coach.build_skip`、`coach.upgrade_next` 现在是有开关的功能，lean 里还没有哪一项写它们的 covers；任务说不改 `config/suites.yaml`，就放进 `NOT_IN_LEAN`，理由写在那里，由主会话定挂到哪一项。
+- `copilot suite lean --only coach`：PASS（`runs/suite-lean-20261130-133105`，`runs/scenario-coach-20261130-133554`）：这局墙钟 23 秒、游戏 55 秒；套件记的 313 秒、14 次是在等游戏位（当时另有一局在跑）。日志里 burnysc2 的 “Unknown creation_ability in calculate_cost”（ARBITERMP 等）是它自己的，不影响判定。
+- 截图（`runs/screenshots/`，不进 git）：`start-cmd-zh-20261130.jpg`，双击 start.cmd 的菜单是中文；`start-window-assists-20261130.jpg`，辅助页里有“跳过落后的步骤 !skip”和“升级提醒 !upgrade”。
+
+**CI 里跳过的测试**：本地模拟一个都没跳过，因为这台机器装了地图包。真 runner 上会跳过 3 个，原因测试里都写了：`tests/test_map_preview.py` 两个、`tests/test_team_maps.py` 一个，它们读写死的 `C:\Program Files (x86)\StarCraft II\Maps\Melee`（“the Melee map pack is not installed”）。另有 4 个只在非 Windows 跳过（`sys.platform != "win32"`），windows-latest 上照跑。没有哪个测试需要真的开游戏：`tests/conftest.py` 让任何启动 SC2 的调用直接失败。
+
+**要等第一次 push 才知道的**
+- `astral-sh/setup-uv@v6` 能不能装 uv 0.13.9；`uv sync --locked` 在 runner 上认不认 `uv.lock`（`exclude-newer-span = "P7D"`）。
+- windows-latest 的控制台和编码：这里是 cp1252；runner 的区域设置、`sys.stdout` 是不是控制台，会影响 `console_shows_chinese` 那几项（单测都是假的控制台，应该不受影响）。
+- Tk 窗口的测试在 runner 上能不能开窗口（服务器版 Windows，有桌面会话，一般可以）。
+- runner 上没有中文 SAPI 语音，可能连英文语音也没有；本地没法模拟“没有语音”。
+- 测试时间：本地全量约 60 秒（4 个进程）；runner 只有 4 核，`tests/conftest.py` 的 60 秒卡死上限是单个测试的，应该够。
+
+**已知问题、没做的**
+- 开局窗口比这台笔记本的工作区高（窗口 915，工作区 860，按 1440×900 算），底部一截在任务栏后面。改之前（c17e7c9）量也是 915，不是这次加的两行造成的。
+- action 用的是大版本标签（`actions/checkout@v4`、`astral-sh/setup-uv@v6`），没按提交号固定；开源后要不要固定由 Steven 定。
