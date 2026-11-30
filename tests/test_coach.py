@@ -652,11 +652,14 @@ def test_a_command_center_being_built_does_not_silence_supply_soon() -> None:
 
 
 def chat_game(chat_next: bool = True) -> Game:
+    """Only the build steps in the chat: what the voice says goes there too (voice.chat,
+    tests/test_voice_chat.py)."""
     game = Game(
         config(
             {
                 "coach": {"build": str(EXAMPLE), "chat_next": chat_next},
                 "macro": {"auto_supply": {"mode": "remind"}},
+                "voice": {"chat": False},
             }
         )
     )

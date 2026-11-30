@@ -19,7 +19,8 @@ Hotkeys (`keys`, e.g. "B B"; Steven, G3 game: "I cannot tell which build shortcu
 fast"): said after the words, each key on its own with a short pause, at `keys_rate`.
 
 What happened to each line (started or why not) is kept for `drain_outcomes()`; the pipeline
-writes the coach's lines to telemetry from it (section 10: {loop, rule, text, spoken}).
+writes the coach's lines to telemetry from it (section 10: {loop, rule, text, spoken}), and
+sends each line that started to the game chat too (voice.chat; Steven, 2026-11-29).
 
 Windows (S6, deviations 14-15): Windows PowerShell 5.1 runs one fixed System.Speech script given
 with -EncodedCommand; the text travels in an environment variable, so the command line never
@@ -44,7 +45,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from copilot.config import VoiceConfig
@@ -64,6 +65,10 @@ class Outcome:
     spoken: bool
     # started | interrupting | queue_full | replaced | expired | stale | muted | error | silent
     why: str
+    # the words and the hotkeys apart (None: `text` is all of it): the game chat shows the
+    # keys in brackets (pipeline.chat_line; voice.chat). `text` already has both: not compared
+    words: str | None = field(default=None, compare=False)
+    keys: str | None = field(default=None, compare=False)
 
 
 class Speaker(Protocol):
@@ -106,7 +111,7 @@ class NullSpeaker:
         still: Callable[[], bool] | None = None,
     ) -> bool:
         why = "muted" if self.muted else "silent"
-        self._outcomes.append(Outcome(rule, full_text(text, keys), False, why))
+        self._outcomes.append(Outcome(rule, full_text(text, keys), False, why, text, keys))
         return False
 
     def pump(self) -> None:
@@ -138,13 +143,13 @@ class RecordingSpeaker(NullSpeaker):
         keys: str | None = None,
         still: Callable[[], bool] | None = None,
     ) -> bool:
-        text = full_text(text, keys)
+        said = full_text(text, keys)
         if self.muted:
-            self._outcomes.append(Outcome(rule, text, False, "muted"))
+            self._outcomes.append(Outcome(rule, said, False, "muted", text, keys))
             return False
-        self.lines.append((text, urgent))
+        self.lines.append((said, urgent))
         self.priorities.append(URGENT if urgent else priority)
-        self._outcomes.append(Outcome(rule, text, True, "started"))
+        self._outcomes.append(Outcome(rule, said, True, "started", text, keys))
         return True
 
 
@@ -264,6 +269,9 @@ class _Line:
     @property
     def said(self) -> str:
         return full_text(self.text, self.keys)
+
+    def outcome(self, spoken: bool, why: str) -> Outcome:
+        return Outcome(self.rule, self.said, spoken, why, self.text, self.keys)
 
 
 class Voice:
@@ -392,14 +400,14 @@ class Voice:
             self._proc = None
             self._playing = None
             self.errors += 1
-            self._outcomes.append(Outcome(line.rule, line.said, False, "error"))
+            self._outcomes.append(line.outcome(False, "error"))
             return False
         self._playing = line
         self._last = now
         self.started += 1
-        self._outcomes.append(Outcome(line.rule, line.said, True, why))
+        self._outcomes.append(line.outcome(True, why))
         return True
 
     def _drop(self, line: _Line, why: str) -> None:
         self.dropped += 1
-        self._outcomes.append(Outcome(line.rule, line.said, False, why))
+        self._outcomes.append(line.outcome(False, why))

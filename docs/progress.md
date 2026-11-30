@@ -9482,3 +9482,42 @@ Steven："验证过一次就够了"，"不需要有单元测试去保证它们�
 - 第一次合三个分支：ruff、mypy 通过，pytest 2308 个全过，lean 55/56（`runs/suite-lean-20261127-215354`）。没过的是 `zerg_build` 的 `drones`：`drone_late_s` 5.7，单独重跑 9.3。主会话分开跑：只有虫族分支 8.8，只有人族分支 4.8。虫族会话查出来：三矿这一局第一次真开了（933fb39 时模拟玩家放弃了三矿），新孵化场的女王先存钱、Z22 先告诉玩家 5 秒，工蜂只能等。主会话同意改检查，不改阈值、不改副驾的行为。
 - 第二次（虫族分支的头，已经含另外两个分支）：ruff、mypy 通过，pytest 2309 个全过，49 秒；lean 里虫族 6 项全过（`runs/suite-lean-20261127-223552`）。lean 其余 50 项在第一次合并时已经过了，这次的改动只在虫族的场景和测试里，没有重跑。
 - 开局各打一局（Steven："把顺序能跑一遍就够了"）到这里全部走通，每个一步不放弃：人族 minedrop、2v2rax、tvtstd；神族 3gatestalker、blink、blinkcolossus、onebase、voidray；虫族 hgp、zvpmacro、zvtbane、onebase。
+
+## 每一句念出来的话都进聊天（2026-11-29，人族会话；三族共用；偏差 197）
+
+Steven："我觉得现在不是所有的语音播报都会有一句聊天消息显示出来，有些时候我听不清楚"。
+
+**以前**：进聊天的只有 build 的步骤（`coach.chat_next`）、`!status`、`!help`。Steven 最近一局 `runs/20261129-153551`（神族）念出来 109 句，其中 build 步骤 22 句（聊天发了 23 次：有一句还没念就被新的一步换掉了）。其余 87 句只有语音：生产建筑空闲 30、升级 16、钱够了 11、落后了 8、侦察 7、跳过 6、计划 5、别添油 2、钱多了 1、开分矿 1。
+
+**现在**（`voice.chat`，默认开）
+- 语音队列每开始念一句（`Outcome.spoken`），这一步结束时就把同一句发进聊天（队伍频道）。语言和语音一样（en 局发英文）；快捷键照 build 步骤的样子放进方括号：“钱够了：传送门 [B G]”。
+- 没有规则的也发：开关的播报、`!bug` 的“记下了”、行为出错。
+- 没念出来的不发：排满被挤掉（queue_full）、等太久过期（expired）、被同一规则的新一句换掉（replaced）、过时（stale）、静音（muted）、进程没起来（error）。这样聊天和他听到的一致。`!voice off` 静音时，聊天里也没有这些话。
+- build 步骤只发一次：`chat_next` 开着时，build_next 照旧在教练说它的时候发（念没念都发，和原来一样），念的时候不再发。`chat_next` 关掉时，念出来的那一次照常进聊天。
+- 同一步里已经要发进聊天的行不再发第二次：`!status` 念的第一行本来就在它发的那几行里。
+- 实现：`copilot/pipeline.py` 的 `_chat_spoken`，在第 9 步排完语音队列以后跑。它只往列表里加，不阻塞（规则 5），每句记一条 `voice_chat` 事件。`Outcome` 多了 `words`、`keys` 两项（不参与比较）。bot 照旧在 on_step 计时之外一句一句 `chat_send`。
+
+**会不会刷屏**
+- 一局 110 行，比原来多 87 行。按 Steven 那局的时间算：一分钟 5–12 行；任意 10 秒最多 5 行，15–20 秒最多 7 行，30 秒最多 8 行。语音一次只念一句，两句的开头至少隔 2.5 秒，所以聊天不会比语音快。
+- 一个 build 步骤发出去以后，10 秒内后面平均再来 1 行（最多 2 行），20 秒内平均 2.5 行（最多 5 行）。
+- SC2 聊天框一次显示几行、一行留几秒，没量到：API 读不到界面，要看屏幕。`docs/manual-test.md` 原来就写着“只显示最近几行，过一会儿就淡掉”（游戏菜单的消息记录里能看全）。build 步骤就算被挤出聊天框，屏幕左上的 `Next:` 一行（ASCII）也一直显示当前步骤，所以没有另想办法：不合并，也不限速（限速就会有念了却没进聊天的话）。等 Steven 打一局再说，检查项写进了 `docs/manual-test.md` 末尾。嫌多可以在 `config/default.yaml` 把 `voice.chat` 改成 `false`，开局窗口里没有这个开关。
+- 场景 coach（真游戏）：念了 15 句，聊天发了 15 行（3 行 build 步骤、12 行念出来的话），15 行都从 SC2 的聊天里回来了，任意 10 秒最多 4 行。这个速度 SC2 没有丢聊天。
+
+**测试**
+- 新的 `tests/test_voice_chat.py`，三族各一份，共 15 个：
+  - 每一句念出来的都在聊天里，正好一次（中文、英文各测）；
+  - 关掉以后只剩 build 步骤；`chat_next` 关掉时，念出来的步骤发一次；
+  - 真队列里 queue_full、expired、error、muted 的都不进聊天；
+  - 语音晚几步才念 build 步骤时，不再发一次。
+- `tests/test_switches_in_game.py` 的 `!status`：加了“第一行只发一次”。
+- 三个判断各故意去掉一个试过，每次都有三个测试失败（一族一个）。
+- `tests/test_coach.py` 里测 chat_next 的几个测试关掉了 voice.chat（它们只看 build 步骤）。
+- 场景 coach 加了一项：除 build 步骤以外，聊天行和念出来的话一句一句对上；build 步骤发的次数等于教练说 build_next 的次数。最后一秒不算，因为离开游戏时发的回不来。
+
+**检查**：ruff 通过；mypy 225 个文件没有问题；pytest 全量 2324 个全过（65 秒）；lean 的 coach、hints、spend、coach_steps 4 项全过（33、33、42、147 秒，`runs/suite-lean-20261129-160451`）。
+
+**没做、没验证**
+- SC2 聊天框实际显示几行、几秒（见上）。
+- 没在 Steven 的真实对局里跑过，只在场景里跑过。
+- 语音关掉（`voice.enabled: false`）或静音时，聊天里也没有这些话。Steven 要是想“不出声、只看字”，得另加。
+- `ruff format --check` 报的 `copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py`、`tests/test_switches_in_game.py` 第 209 行，这次之前就有，不是这次改的，没动。

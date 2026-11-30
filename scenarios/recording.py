@@ -46,6 +46,15 @@ def spoken_text(argv: Sequence[str], env: Mapping[str, str] | None) -> str:
     return argv[-1]
 
 
+def said_form(chat: str) -> str:
+    """A game chat line as the voice said it (voice.chat): the words, then the keys after the
+    language's comma instead of in brackets (pipeline.chat_line the other way)."""
+    if chat.endswith("]") and " [" in chat:
+        words, keys = chat[:-1].rsplit(" [", 1)
+        return full_text(words, keys)
+    return chat
+
+
 def silent_voice(bot: CopilotBot, heard: Heard | None = None) -> Voice:
     """For `bot.copilot.speaker`: nothing is spoken; each line goes to `heard`."""
 

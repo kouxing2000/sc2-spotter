@@ -35,7 +35,7 @@ from copilot.coach.facts import GameFacts
 from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.rules import Coach
-from copilot.coach.voice import NullSpeaker, Speaker
+from copilot.coach.voice import NullSpeaker, Outcome, Speaker
 from copilot.config import Config, RaceConfig
 from copilot.control.auto_group import AutoGroup
 from copilot.control.commands import ControlHandler
@@ -511,11 +511,33 @@ class Copilot:
         return issued_now
 
     def _after(self, snap: Snapshot) -> None:
-        """Stage 9: the telemetry's samples; the voice queue pumped (last, every step) and the
-        lines it said recorded."""
+        """Stage 9: the telemetry's samples; the voice queue pumped (last, every step), the
+        lines it said recorded and sent to the game chat."""
         self.recorder.sample(snap, self.manager.leases.values(), self.holds)
         self.speaker.pump()
-        self.recorder.voice(self.speaker.drain_outcomes(), snap)
+        outcomes = self.speaker.drain_outcomes()
+        self.recorder.voice(outcomes, snap)
+        self._chat_spoken(outcomes, snap)
+
+    def _chat_spoken(self, outcomes: Sequence[Outcome], snap: Snapshot) -> None:
+        """voice.chat (Steven, 2026-11-29: "有些时候我听不清楚"): each line the voice started
+        goes to the game chat as it starts, in the voice's language, the keys in brackets as
+        a build step's. Not: a line the queue dropped (the chat says what he heard); a build
+        step chat_next sent when the coach said it; a line already going to the chat this
+        step (!status's first line)."""
+        if not self.cfg.voice.chat:
+            return
+        for outcome in outcomes:
+            if not outcome.spoken:
+                continue
+            if outcome.rule == "build_next" and self.cfg.coach.chat_next:
+                continue
+            words = outcome.words if outcome.words is not None else outcome.text
+            line = chat_line(words, outcome.keys)
+            if line in self._chat_out:
+                continue
+            self._chat_out.append(line)
+            self.event("voice_chat", loop=snap.loop, rule=outcome.rule, text=line)
 
     def _end_holds(self, snap: Snapshot) -> None:
         """What the Budget holds after the behaviors looked (for the screen), and each hold
