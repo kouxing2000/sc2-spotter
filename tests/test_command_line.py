@@ -42,7 +42,6 @@ OPTIONS = {
     "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
     "--mode --profile --race --seed --strict --vs",
     "spike": "id",
-    "start": "--config --lang",
     "suite": "--only name",
 }
 
@@ -104,7 +103,7 @@ def played(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> Any:
 def test_the_window_and_menu_commands_play_what_was_chosen(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """copilot/gui.py and copilot/launcher.py both build `copilot play ...` with
+    """The start window (copilot/gui.py) builds `copilot play ...` with
     Choices.play_argv: each kind of choice reaches the game's config."""
     one = played(monkeypatch, Choices("terran", "zerg", "Hard", "Rush", "Simple64").play_argv())
     assert (one.game.race, one.game.mode, one.game.map) == ("terran", "1v1", "Simple64")

@@ -18,8 +18,8 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
   Start                         runs `copilot play ...` (the line shown under the tabs; a changed
                                 assist is an `--assist id=value` there)
 
-The choices are the console menu's (copilot/launcher.py: same options, same defaults, the same
-runs/start-last.json), so `copilot start` and the window remember each other's last game.
+The choices and their defaults are copilot/launcher.py's; the last game's are kept in
+runs/start-last.json (the console menu, `copilot start`, is gone: Steven, 2026-11-30).
 
 The game runs in its own process (`python -m copilot.main play ...`, CREATE_NO_WINDOW): the
 copilot's voice and hotkeys run there as in `copilot play`, and closing the window does not stop

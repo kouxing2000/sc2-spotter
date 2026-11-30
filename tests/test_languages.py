@@ -30,7 +30,7 @@ def word_files() -> list[tuple[Path, Path]]:
     """(zh, en) of every file of words: the shared lines and each race's."""
     pairs = [(messages_file("zh"), messages_file("en"))]
     pairs += [(race_file(r, "zh"), race_file(r, "en")) for r in RACE_NAMES]
-    pairs.append((ui_file("zh"), ui_file("en")))  # the window and the menu
+    pairs.append((ui_file("zh"), ui_file("en")))  # the window
     return pairs
 
 
@@ -187,10 +187,10 @@ def test_lang_on_the_command_line() -> None:
     from copilot.main import _load_unchecked, build_parser
 
     parser = build_parser()
-    for command in (["play"], ["autotest", "--fast"], ["start"], ["gui"], ["scenario", "coach"]):
+    for command in (["play"], ["autotest", "--fast"], ["gui"], ["scenario", "coach"]):
         args = parser.parse_args([*command, "--lang", "en"])
         assert args.lang == "en"
-    args = parser.parse_args(["start", "--lang", "en"])
+    args = parser.parse_args(["gui", "--lang", "en"])
     assert _load_unchecked(args).game.language == "en"
     with pytest.raises(SystemExit):
         parser.parse_args(["play", "--lang", "fr"])
@@ -313,18 +313,18 @@ def test_the_game_speaks_its_build_in_its_language() -> None:
     )
 
 
-# ---------------------------------------------------------------- the window and the menu
+# ---------------------------------------------------------------- the window
 
 UI_CODE = ("launcher.py", "gui.py", "map_preview.py")
-# t("key"), words(...), self.words(...), ENGLISH(...), ui_words(lang)(...): not ui_words("en"),
-# which names a language
+# t("key"), words(...), self.words(...), ui_words(lang)(...): not ui_words("en"), which names a
+# language
 UI_CALL = re.compile(
-    r"""(?:(?<![\w.])(?:t|words|ENGLISH)|self\.words|ui_words\([^()]*\))\(\s*["']([a-z][a-z0-9_]*)["']"""
+    r"""(?:(?<![\w.])(?:t|words)|self\.words|ui_words\([^()]*\))\(\s*["']([a-z][a-z0-9_]*)["']"""
 )
 DYNAMIC = ("race_", "note_", "result_")  # keys made in code: f"race_{race}"
 
 
-def test_every_word_the_window_and_menu_use_is_in_the_files() -> None:
+def test_every_word_the_window_uses_is_in_the_files() -> None:
     """A word used in code is in config/ui.en.yaml (and so, by the parity test, in zh); a word
     in the files is used (out_* by a table in gui.py, the DYNAMIC ones by their prefix)."""
     from copilot.config import REPO_ROOT
@@ -337,16 +337,9 @@ def test_every_word_the_window_and_menu_use_is_in_the_files() -> None:
     assert sorted(unused) == []
 
 
-def test_the_menu_words_in_chinese() -> None:
+def test_the_window_words_in_chinese() -> None:
     zh = ui_words("zh")
-    assert zh("menu_build", race="terran", vs="zerg") == "教练的开局（terran 打 zerg）："
-    assert (
-        zh("menu_choose", count=4, number=1, default="terran")
-        == "选 1-4 或输入名字 [回车 = 1 terran]："
-    )
     assert (
         zh.race("zerg") == "虫族" and zh.note("Rush") == "早期全力进攻" and zh.note("Medium") == ""
     )
-    assert ui_words("en")("menu_choose", count=4, number=1, default="terran") == (
-        "Choose 1-4 or a name [Enter = 1 terran]: "
-    )
+    assert ui_words("en").race("zerg") == "Zerg"

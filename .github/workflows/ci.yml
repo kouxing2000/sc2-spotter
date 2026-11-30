@@ -1,5 +1,5 @@
 # The checks CLAUDE.md asks for before each commit (rule 8), on every push and pull request:
-# ruff, mypy and pytest. Windows only: the project runs on Windows (SAPI voices, start.cmd,
+# ruff, mypy and pytest. Windows only: the project runs on Windows (SAPI voices, the start window,
 # the Windows layout in copilot/preflight.py). No ubuntu job yet: nobody has run the tests on
 # Linux (no display for the Tk window tests, no SAPI), so it would start red.
 #

@@ -47,7 +47,7 @@ uv run copilot gui --shortcut
 4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着 `(test)`；右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点，下面写 `test map: no terrain in its minimap`；Empty128 一个出生点都没有，框里写 `no start locations`
 5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
 6. **辅助技能的开关**：在第二个标签页 **Assists** 里。左边是微操（躲技能、拉散、后撤、闪烁、参战，各自 on / off）和教练、自动编队（on / off），再下面是自动编队用的三个队号（新兵进的队，默认 2；你手编、副驾不动的队，默认 1，也可以选 none 不要；造兵建筑进的队，默认 4，“造兵建筑编队”开着才用）：0–8 里选，三个队互不相同，下拉里只列空着的，9 归副驾（它临时存你的选中），不能选；右边是运营（空闲农民、补人口、补农民、采气，各自 off / remind / auto：关 / 只提醒 / 自动做），下面是你选的种族自己的（人族自动修理；神族星空加速；虫族注卵、补女王、铺军毯）。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（`Assists (2 changed)`）；**Reset to defaults** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
-7. **模式**（右上角 MODE）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着 `no team map yet`。选 2v2 时：电脑那一栏变成 OPPONENT 1（教练的 build 按它的种族选），下面多两行：你的盟友（Your ally）和 Opponent 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。命令行菜单（`copilot start`）一样：有队伍图时第一个问题是模式。都记在 `runs\start-last.json`；以前存的文件没有模式，就是 1v1。
+7. **模式**（右上角 MODE）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着 `no team map yet`。选 2v2 时：电脑那一栏变成 OPPONENT 1（教练的 build 按它的种族选），下面多两行：你的盟友（Your ally）和 Opponent 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。都记在 `runs\start-last.json`；以前存的文件没有模式，就是 1v1。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言，默认中文。点一下窗口马上换，并记在 `runs\start-last.json`；命令行是 `--lang zh|en`（`play`、`start`、`gui`、`autotest` 都认）。英文用 Windows 自带的英文语音（Microsoft David）；没装英文语音时这局照样说中文，并提示一句。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 
 下面的 “Same as” 是等价的 `copilot play` 命令（改过的辅助技能是 `--assist auto_gas=off` 这样的参数），“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
@@ -58,17 +58,17 @@ uv run copilot gui --shortcut
 - 游戏进行中关掉这个窗口，游戏照样打下去。
 - 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。“造兵建筑编队”（auto_group_buildings，默认关：造好的兵营、传送门、孵化场这些自动进 4 队，9 队归副驾用）也只能开局前设，没有聊天命令。三个队号也只能开局前选；游戏里 `!status` 会说现在用的是哪几队（例如“自动编队开（3队，不动1队）”）。
 
-选择记在 `runs\start-last.json`（辅助技能的开关也在里面，各个种族的都记着），和下面的命令行菜单共用。
+选择记在 `runs\start-last.json`（辅助技能的开关也在里面，各个种族的都记着），下次打开窗口就是上一局的选择。
 
 **换成官方图片**：把 PNG 放进仓库里的 [`images\`](images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。窗口和任务栏的图标、标题栏左边的图标是星际争霸 II 自己的，直接从装好的 `StarCraft II.exe` 里读。
 
-**喜欢命令行的**：双击仓库根目录的 [`start.cmd`](start.cmd)，或在 PowerShell 里运行 `uv run copilot start`，是同样的六个问题，一项一项问，回车就是默认，编号或名字都行，`q` 退出；最后问辅助技能：回车照旧，`c` 一项一项改（输入编号或名字和值，例如 `9 off`、`gas off`），`d` 全部回到默认；有上一局时**回车一下就按上一局再开一局**，`c` 重新选。对局结束后窗口不会自动关，方便看赛后摘要。
+**喜欢命令行的**：窗口里“等于命令”那一行（Copy 复制）就是同一局的 `uv run copilot play ...`，可以在 PowerShell 里直接运行；参数见下一节。
 
 同一台机器同一时间只能开一局：另一局还在跑时，窗口显示 “Another game is running”，命令行以退出码 4 结束，都不会启动游戏（锁文件 `C:\Users\<你>\.sc2-copilot-game.lock`）。
 
 ## 3. `copilot play`：用命令行开局
 
-菜单最后执行的就是它。不写的参数取 [`config/default.yaml`](config/default.yaml) 里的值。
+开局窗口最后执行的就是它（窗口里的“等于命令”）。不写的参数取 [`config/default.yaml`](config/default.yaml) 里的值。
 
 | 参数 | 可选值 | 默认 |
 | --- | --- | --- |
@@ -176,20 +176,20 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 
 **所有局的汇总**：每局结束时在 `runs\index.jsonl` 加一行（日期、命令、种族和对手、地图、build、改过的辅助技能、结果、时长、出错、被拒的指令、卡人口的时间、标记）。`uv run copilot runs` 列出最近 20 局，下面是合计：每个行为被你抢回的比例（超过 30% 标出来）、反复出现的错误、游戏拒绝的指令、卡人口的总时间、最近的标记。`--last 50` 看更多（0 是全部），`--kind play` 只看你自己打的局（不算 autotest 和场景）。
 
-开局前就出错（例如命令行菜单里）没有这局的文件夹时，写在 `runs\crash-<时间>.log`。开局窗口自己的错误追加在 `runs\start-gui-error.log`。
+开局前就出错（例如 preflight 时）没有这局的文件夹时，写在 `runs\crash-<时间>.log`。开局窗口自己的错误追加在 `runs\start-gui-error.log`。
 
-`runs\start-last.json` 是菜单记住的上一局设置，删掉就回到默认。
+`runs\start-last.json` 是开局窗口记住的上一局设置，删掉就回到默认。
 
 ## 6. 加地图
 
-burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>\<名字>.SC2Map`。放得更深的找不到，菜单会提示哪些文件太深。现在装的是 Melee 测试图：Simple64/96/128、Flat32/48/64/96/128、Empty128。
+burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>\<名字>.SC2Map`。放得更深的找不到，开局窗口的地图列表里也没有。现在装的是 Melee 测试图：Simple64/96/128、Flat32/48/64/96/128、Empty128。
 
 1. 把 `.SC2Map` 文件放进 `C:\Program Files (x86)\StarCraft II\Maps\` 下的一个文件夹（这个目录对 `Users` 组可写，不用管理员）。
-2. 重新打开 `start.cmd`，新地图就在列表里；命令行用 `--map 文件名`（不带 `.SC2Map`）。
+2. 重新打开开局窗口，新地图就在列表里；命令行用 `--map 文件名`（不带 `.SC2Map`）。
 
 Blizzard 的天梯地图包（Ladder 2017–2019，每个 8–34 MB）的下载和解压步骤见 [`docs/manual-test.md`](docs/manual-test.md) 的“天梯地图包”。副驾是按 1v1 写的，地图选两人图。
 
-**2v2 的队伍图（程序生成）**：`uv run copilot maps make-team Flat64 2v2` 复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。副驾可以在上面打 2v2（`--mode 2v2`，见第 3 节）；开局菜单的团队局还在做。spike S8 也用它（`uv run python -m spikes.s8_teams --map Flat64_2v2`）。3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
+**2v2 的队伍图（程序生成）**：`uv run copilot maps make-team Flat64 2v2` 复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。副驾可以在上面打 2v2（`--mode 2v2`，见第 3 节）；开局窗口里选 2v2 就是它。spike S8 也用它（`uv run python -m spikes.s8_teams --map Flat64_2v2`）。3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
 
 ## 7. 测试和开发
 

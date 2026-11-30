@@ -1,5 +1,5 @@
 """The new behaviors switchable everywhere (2026-11-26, the main session for Steven's test;
-deviation 190): each in the assists (the start window, the menu, --assist) with its races, its
+deviation 190): each in the assists (the start window, --assist) with its races, its
 Chinese name and its values; the coach's rules (the plan, the scout, "钱够了", the two hints)
 switched on their own, before the game and in it (!plan off...); !status says what is not on and
 puts every switch in the game chat; !help puts every command there. No SC2."""
@@ -75,7 +75,7 @@ NEW = {
 
 @pytest.mark.parametrize("assist_id", sorted(NEW))
 def test_each_new_behavior_is_an_assist(assist_id: str) -> None:
-    """In the window and the menu for its races only, with a Chinese name and its chat word."""
+    """In the window for its races only, with a Chinese name and its chat word."""
     kind, races = NEW[assist_id]
     a = CATALOG.by_id()[assist_id]
     assert (a.kind, a.races) == (kind, races)

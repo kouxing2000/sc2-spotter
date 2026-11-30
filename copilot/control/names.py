@@ -56,7 +56,7 @@ MACRO: tuple[Named, ...] = (
     Named("auto_step", ("step",)),  # the build's step made for you, off by default (2026-11-27)
 )
 # The coach's rules switched on their own (2026-11-26, for Steven's test: the plan, the scout,
-# "钱够了" and the two hints of deviation 187; deviation 190). In the start window, the menu and
+# "钱够了" and the two hints of deviation 187; deviation 190). In the start window and
 # --assist (copilot/assists.py); in game !plan|!scout|!afford|!more|!gasmore on|off. 2026-11-30
 # (getting ready to open-source): the skip of a step left behind ("先跳过星门"; off: the build
 # waits for it) and the upgrade hints ("锻炉空着: 升地面攻击二级") too: !skip|!upgrade on|off.

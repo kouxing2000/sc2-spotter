@@ -6,7 +6,7 @@
 game:
   race: terran              # the human's side: terran, protoss, zerg or random (SC2 picks)
   # ai_build: the computer's style (burnysc2 AIBuild): RandomBuild, Rush, Timing, Power,
-  # Macro, Air. `copilot start` asks for all of these; `copilot play --ai-build Rush`.
+  # Macro, Air. The start window (`copilot gui`) offers all of these; `copilot play --ai-build Rush`.
   opponent: { race: zerg, difficulty: Medium, ai_build: RandomBuild }
   map: Simple64
   save_replays: true
@@ -17,9 +17,9 @@ game:
   # (logged with its traceback, said once) instead of ending the game; tests and scenarios
   # still stop on it. isolate | raise: always that.
   behavior_errors: play
-  # zh | en: the coach's voice and chat, the builds' words, the window and the menu (Steven,
-  # 2026-11-27). The game screen is English in both. `copilot play --lang en`; the window and
-  # `copilot start` remember the last choice.
+  # zh | en: the coach's voice and chat, the builds' words, the start window (Steven,
+  # 2026-11-27). The game screen is English in both. `copilot play --lang en`; the window
+  # remembers the last choice.
   language: zh
 
 lease:

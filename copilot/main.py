@@ -2,10 +2,9 @@
 
 copilot preflight                      check SC2, the map folder and Simple64
 copilot keytest [--seconds 30]         show how each mouse button / key press is named
-copilot start [--lang zh|en] [--config F]   menu: race, opponent, difficulty, AI style, map,
-                                       build, language;
-                                       remembers the last choices, then plays (copilot/launcher.py)
-copilot gui [--lang zh|en] [--config F] [--shortcut]  the same choices in a window (copilot/gui.py);
+copilot gui [--lang zh|en] [--config F] [--shortcut]  the start window (copilot/gui.py): race,
+                                       opponent, difficulty, AI style, map, build, assists,
+                                       language; remembers the last choices, then plays;
                                        a 中文 / English switch; --shortcut:
                                        put an "SC2 Copilot" shortcut on the desktop (no console)
 copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Medium]
@@ -14,7 +13,7 @@ copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Mediu
              [--assist auto_gas=off]   start an assist off/remind/auto, on/off (repeatable;
                                        copilot/assists.py; in game: the chat words)
              [--lang zh|en]            what the coach says (game.language; play, autotest,
-                                       simtest, scenario, start, gui); the screen stays English
+                                       simtest, scenario, gui); the screen stays English
 copilot builds                         list the build orders (keys for --build and !build)
 copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
                  [--fast]              unattended games, each summary checked (copilot/autotest.py)
@@ -82,7 +81,7 @@ DIFFICULTY_HELP = (
     "CheatVision, CheatMoney, CheatInsane (default: Medium)"
 )
 AI_BUILD_HELP = "computer style: RandomBuild, Rush, Timing, Power, Macro, Air (default RandomBuild)"
-MAP_HELP = "map name (default: game.map, Simple64; copilot start shows the installed ones)"
+MAP_HELP = "map name (default: game.map, Simple64; copilot gui shows the installed ones)"
 CONFIG_HELP = "YAML file merged over config/default.yaml"
 LANG_HELP = (
     "zh or en: the coach's voice and chat, the build words, the window and menu (game.language)"
@@ -165,7 +164,7 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         from copilot.races import random_build
 
         random_build(cfg.coach.build)
-    elif cfg.coach.build:  # keytest, builds, scenario, start, gui: the config's own, checked
+    elif cfg.coach.build:  # keytest, builds, scenario, gui: the config's own, checked
         resolve_build(cfg, cfg.coach.build, matchup_default=False)
     return cfg
 
@@ -255,16 +254,6 @@ def _cmd_builds(args: argparse.Namespace) -> int:
         print(f"not loaded: {problem}")
     print("use: copilot play --build KEY (or none); in game: !build list, !build KEY, !army list")
     return 1 if library.problems else 0
-
-
-def _cmd_start(args: argparse.Namespace) -> int:
-    """The menu (copilot/launcher.py), then `copilot play` with what was chosen."""
-    from copilot.launcher import run_launcher
-
-    argv = run_launcher(_load(args), config=args.config, language=args.lang)
-    if argv is None:
-        return 0
-    return main(argv)
 
 
 def _cmd_gui(args: argparse.Namespace) -> int:
@@ -529,14 +518,10 @@ def build_parser() -> argparse.ArgumentParser:
     keytest.add_argument("--seconds", type=float, default=30.0, help="how long to listen")
     keytest.set_defaults(func=_cmd_keytest)
 
-    start = sub.add_parser(
-        "start",
-        parents=[lang, config],
-        help="choose race, opponent, map and build from a menu, then play (remembered)",
-    )
-    start.set_defaults(func=_cmd_start)
     window = sub.add_parser(
-        "gui", parents=[lang, config], help="the same choices as start, in a window"
+        "gui",
+        parents=[lang, config],
+        help="the start window: choose race, opponent, map and build, then play (remembered)",
     )
     window.add_argument(
         "--shortcut", action="store_true", help="make an 'SC2 Copilot' shortcut on the desktop"
