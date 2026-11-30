@@ -9653,3 +9653,7 @@ Steven：“seems not making sense”，然后“我同意尽量避免说定死�
 **grep 过、没改的**
 - 教练、提醒、语音里没有别的写死队号。剩下的都是自动编队自己的文字，跟着设置走（`!status` 的“（2队，不动1队）”、`group_detail`、开局窗口的说明）。代码注释和文档字符串里写着默认值 2/1/4/9 的地方（`copilot/control/auto_group.py`、`config/default.yaml`），说的是默认值，没改。
 - `README.md` 第 59 行写“造兵建筑编队……自动进 4 队”，说的是默认值，没改。
+## 合并：教练不再说定死的队号（2026-11-30，主会话）
+
+- 合进来的：共用逻辑会话 c192e74（作战计划去掉 `group:`，32 个文件里 163 处；24 句 `say`、24 句 `say_en` 里的队号去掉；教练只说兵和去哪里）。Steven："seems not making sense"，"我同意尽量避免说定死的编号"。在 try-all c17e7c9 上直接快进。
+- 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，49.2 秒；lean `plan` PASS（`runs/suite-lean-20261130-132451`，24 秒）。开局不重打：只改了说的话和格式，步骤没动。
