@@ -261,6 +261,15 @@ def shared(name: str) -> dict[str, Any]:
     return trials_run(kite.KiteSpec(plan), ("own_lost", "damage_taken"))
 
 
+def prismatic() -> dict[str, Any]:
+    """protoss_prismatic (a spec of scenarios/trials.py, 2026-11-29): roaches killed sooner."""
+    from scenarios.protoss_prismatic import ARMORED, LIGHT, PrismaticSpec
+    from scenarios.trials import alternating
+
+    spec = PrismaticSpec([*alternating(1, True, ARMORED), (True, LIGHT)], 14.3)
+    return trials_run(spec, ("kill_s", "damage_5s", "aligned", "order_kept", "buff_s"))
+
+
 def pair(on: float = 1.0, off: float = 2.0) -> dict[str, float]:
     return {"on": on, "off": off}
 
@@ -282,6 +291,7 @@ PRODUCERS: dict[str, Any] = {
     "zerg_lurker": lambda: fight("zerg_lurker"),
     "zerg_deploy": zerg_deploy,
     "banelings": banelings,
+    "protoss_prismatic": prismatic,
     **{
         name: (lambda name=name: shared(name))
         for name in ("kite", "storm", "lowhp", "blink", "kite_amove", "march", "support_safety")

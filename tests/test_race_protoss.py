@@ -125,6 +125,9 @@ def test_the_protoss_facts() -> None:
         "oracle": "auto_beam",
         "shade": "auto_shade",
         "adept": "auto_shade",
+        "prismatic": "auto_prismatic",
+        "align": "auto_prismatic",
+        "voidray": "auto_prismatic",
     }
 
 
@@ -156,7 +159,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
     }
     # the casts: copilot/micro/cast.py's CastBehavior (refactor batch 2, 2026-11-27)
     casts = {k for k, b in built.items() if isinstance(b, CastBehavior)}
-    assert casts == {"auto_shield", "auto_feedback", "auto_beam", "auto_shade"}
+    assert casts == {"auto_shield", "auto_feedback", "auto_beam", "auto_shade", "auto_prismatic"}
     assert "auto_repair" not in built  # probes cannot repair
     # !status order: the shared ones as for Terran, then the race's own
     assert game.copilot.switches.modes() == [
@@ -169,6 +172,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         ("auto_step", "off"),  # shared, off by default (copilot/macro/auto_step.py)
         ("auto_shade", "auto"),  # the race's own, highest priority first
         ("auto_feedback", "auto"),
+        ("auto_prismatic", "auto"),  # 47, as feedback: after it (the order they are built)
         ("auto_shield", "auto"),
         ("auto_beam", "auto"),
         ("auto_chrono", "auto"),
@@ -189,6 +193,7 @@ def test_protoss_macro_behaviors_and_modes() -> None:
         "auto_feedback": "AI-feedback",
         "auto_beam": "AI-beam",
         "auto_shade": "AI-shade",
+        "auto_prismatic": "AI-prism",
         "auto_deploy": "AI-deploy",
         "auto_step": "AI-step",
     }

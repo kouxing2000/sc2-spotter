@@ -21,6 +21,8 @@ Macro (`macro_behaviors`):
   auto_beam     Protoss only (protoss_beam.py): an oracle's Pulsar Beam off when nothing is near
   auto_shade    Protoss only (protoss_shade.py): your adepts' shade cancelled before it brings
                 them into a fight they clearly lose
+  auto_prismatic Protoss only (protoss_prismatic.py): void rays turn on Prismatic Alignment
+                against armored targets (Steven, 2026-11-29)
 auto_supply also repowers: a pylon for buildings that lost theirs (protoss_supply.py), and the
 coach says so (protoss_coach.py).
 No auto_repair: probes cannot repair (`!repair` says the race has none).
@@ -44,6 +46,7 @@ from copilot.races.protoss_chrono import AutoChrono, AutoChronoConfig
 from copilot.races.protoss_coach import ProtossCoach, UnpoweredAlertConfig
 from copilot.races.protoss_feedback import AutoFeedback, AutoFeedbackConfig
 from copilot.races.protoss_placement import PylonPlacementConfig
+from copilot.races.protoss_prismatic import AutoPrismatic, AutoPrismaticConfig
 from copilot.races.protoss_shade import AutoShade, AutoShadeConfig
 from copilot.races.protoss_shield import AutoShield, AutoShieldConfig
 from copilot.races.protoss_supply import ProtossSupply, RepowerConfig
@@ -67,6 +70,8 @@ class ProtossConfig(RaceConfig):
     auto_feedback: AutoFeedbackConfig = AutoFeedbackConfig()
     auto_beam: AutoBeamConfig = AutoBeamConfig()
     auto_shade: AutoShadeConfig = AutoShadeConfig()
+    # void rays' Prismatic Alignment against armored targets (Steven, 2026-11-29)
+    auto_prismatic: AutoPrismaticConfig = AutoPrismaticConfig()
     # unit -> warp gate cooldown after its warp-in, seconds (the zealot's 20 measured)
     warpgate_cooldowns: dict[str, float] = DEFAULT_COOLDOWNS
     # The opening pylon gets its minerals first once supply left is this low (0: off);
@@ -89,8 +94,8 @@ class ProtossConfig(RaceConfig):
 
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     """auto_supply (pylons, and a pylon for buildings that lost power), idle_worker,
-    auto_worker (probes), auto_chrono, auto_shield, auto_feedback, auto_beam, auto_shade; no
-    auto_repair."""
+    auto_worker (probes), auto_chrono, auto_shield, auto_feedback, auto_beam, auto_shade,
+    auto_prismatic; no auto_repair."""
     from copilot.macro.auto_worker import AutoWorker
     from copilot.macro.idle_worker import IdleWorker
 
@@ -113,6 +118,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         AutoFeedback(protoss.auto_feedback, race),
         AutoBeam(protoss.auto_beam, race),
         AutoShade(protoss.auto_shade, race),
+        AutoPrismatic(protoss.auto_prismatic, race),
     ]
 
 
@@ -168,6 +174,9 @@ PROFILE = RaceProfile(
         "oracle": "auto_beam",
         "shade": "auto_shade",
         "adept": "auto_shade",
+        "prismatic": "auto_prismatic",
+        "align": "auto_prismatic",
+        "voidray": "auto_prismatic",
     },
     coach=ProtossCoach,
 )

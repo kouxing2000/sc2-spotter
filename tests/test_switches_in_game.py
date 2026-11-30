@@ -54,6 +54,7 @@ NEW = {
     "auto_feedback": (MACRO, ("protoss",)),
     "auto_beam": (MACRO, ("protoss",)),
     "auto_shade": (MACRO, ("protoss",)),
+    "auto_prismatic": (MACRO, ("protoss",)),
     "baneling_split": (MICRO, EVERY),
     "plan": (GENERAL, EVERY),
     "scout": (GENERAL, EVERY),

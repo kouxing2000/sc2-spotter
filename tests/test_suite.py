@@ -264,6 +264,7 @@ def test_a_measurement_suite_is_not_strict(tmp_path: Path) -> None:
     shared = {f"m-{n}" for n in ("kite", "banelings", "storm", "lowhp", "blink", "kite_amove")}
     shared |= {"m-march", "m-support_safety"}  # the shared micro of 2026-11-26
     casts = {f"m-protoss_{n}" for n in ("shield", "feedback", "beam", "shade")}  # 2026-11-26
+    casts |= {"m-protoss_prismatic"}  # the void rays' alignment (2026-11-29)
     casts |= {f"m-{n}" for n in ("mule", "scan", "stim", "siege", "deploy")}  # Terran's skills
     casts |= {"m-transfuse", "m-bile"}  # the Zerg casts (2026-11-26; zerg_fight.py)
     casts |= {"m-lurker"}  # auto_deploy's lurker row (zerg_fight.py)

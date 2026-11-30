@@ -61,6 +61,7 @@ OLD_SHORT_NAMES = {
     "auto_step": "step",
     "auto_cancel": "cancel",
     "auto_shade": "shade",
+    "auto_prismatic": "prismatic",
     "auto_feedback": "feedback",
     "auto_shield": "shield",
     "auto_beam": "beam",

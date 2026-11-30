@@ -41,6 +41,8 @@ lean:
             covers: [auto_beam]
           - protoss_shade: scenario protoss_shade  # a safe shade goes on, a lost one is cancelled
             covers: [auto_shade]
+          - protoss_prismatic: scenario protoss_prismatic  # void rays align on roaches, not zerglings (2026-11-29)
+            covers: [auto_prismatic]
           - blink: scenario blink
             covers: [blink_back]
       - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
@@ -334,6 +336,8 @@ value:
             covers: [auto_beam]
           - m-protoss_shade: scenario protoss_shade --compare
             covers: [auto_shade]
+          - m-protoss_prismatic: scenario protoss_prismatic --compare
+            covers: [auto_prismatic]
       # its own game (2026-11-27): last in mp-arena its trial 3's blink was refused
       # (CantFindPlacementLocation) 4 runs of 4, alone 0 of 4 (about 37 s); after shade alone,
       # or after shield, feedback and beam, it passed. tests/test_value.py

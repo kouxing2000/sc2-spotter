@@ -186,6 +186,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.protoss_shade",
         "Protoss: a shade into a lost fight is cancelled, a safe one not (auto_shade); --compare",
     ),
+    "protoss_prismatic": (
+        "scenarios.protoss_prismatic",
+        "Protoss: void rays align on roaches, not zerglings (auto_prismatic); --compare",
+    ),
     "protoss_repower": (
         "scenarios.protoss_repower",
         "Protoss: a pylon dies under 2 gateways; the coach says so, one pylon repowers them",

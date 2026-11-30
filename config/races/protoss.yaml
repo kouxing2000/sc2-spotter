@@ -237,6 +237,29 @@ auto_shade:
   last_s: 0.4                # less of the shade left than this: too late to cancel
   min_away: 3.0              # the shade this far from its adept at least; and where the adept stands is not lost as well
 
+# Prismatic Alignment (Steven, 2026-11-29: "可以加自动开启"; deviation 197). !prismatic (or !align,
+# !voidray) off|remind|auto. Void rays fighting armored targets turn it on, every ready one of
+# the group at once; the game says when it is ready (copilot/races/protoss_prismatic.py).
+auto_prismatic:
+  mode: auto
+  priority: 47               # rides on kite (45) and auto_join (40); below low_hp_retreat (50)
+  max_duration_s: 0.5        # one cast, done the next step (a cast lease: in no lease cap)
+  min_human_quiet_ms: 500    # a void ray you just ordered (maybe your own alignment) is left alone
+  restore: keep              # the cast keeps the void ray's attack (scenario protoss_prismatic)
+  color: [150, 110, 255]
+  label: AI-prism
+  remind_cooldown_s: 15.0
+  duration_s: 14.3           # the buff's length (unverified: the game data has none; the scenario measures it)
+  cooldown_s: 43.0           # cast to cast (unverified)
+  range: 6.0                 # the void ray's beam (unverified: the game data gives it no weapon, the snapshot's ranges are 0)
+  engage_margin: 1.0         # an armored enemy within the void ray's range + this: engaged
+  group_radius: 8.0          # void rays linked within this are one group
+  min_armored_hp: 250.0      # the armored enemies a group faces have this much life + shields (two roaches; not a lone stalker)
+  pending_s: 1.0             # cast: no second one before the buff shows
+  ask_every_s: 0.5           # the game is asked whether the cast is ready at most this often (only void rays that would cast)
+  answer_s: 1.0              # its answer counts this long
+  notice_cooldown_s: 20.0    # on auto, "棱光校准" at most this often
+
 # Warp gate cooldown after a warp-in, seconds, by unit (LotV). The coach (warp gate idle) and
 # auto_chrono count warp-ins with them: the game does not show a warp gate's cooldown
 # (docs/races/protoss.md P2). The zealot's 20 s measured 2026-11-23; the rest unverified.
