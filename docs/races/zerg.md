@@ -615,7 +615,7 @@ Z45. **自动补女王跟着 build 走 `follow_build`**（主会话转来：2026
 命令（默认跟 `hgp` 开局；对神族 `roach`，对虫族 `pool`）：
 
 ```powershell
-C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
 ```
 
 你自己造建筑（分矿、气矿、血池）和兵，副驾管工蜂、领主、女王、注卵、铺军毯、闲着的工蜂。

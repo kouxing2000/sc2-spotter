@@ -47,7 +47,7 @@
 
 ## S3 人类动作可见性
 
-- 命令：`uv run copilot spike s3`（Windows 上用 `C:\Users\flash\.local\bin\uv.exe run copilot spike s3`）
+- 命令：`uv run copilot spike s3`（Windows 上用 `C:\Users\<you>\.local\bin\uv.exe run copilot spike s3`）
 - 时长：177 秒（约 3 分钟）
 - 目的：确定人类命令能不能从观测里看到（结论 a / b / c），以及 bot 自己的 raw 指令会不会混进来。
 
@@ -278,13 +278,13 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 **准备**
 
-1. 打开 PowerShell，进入 worktree：`cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\heuristic-bell-b1821e`
-2. 运行 `C:\Users\flash\.local\bin\uv.exe run copilot preflight`，最后一行应该是 `result: READY`。
+1. 打开 PowerShell，进入 worktree：`cd C:\Users\<you>\workspaces\git\sc2_assist\.claude\worktrees\heuristic-bell-b1821e`
+2. 运行 `C:\Users\<you>\.local\bin\uv.exe run copilot preflight`，最后一行应该是 `result: READY`。
 3. 游戏窗口出现后先点一下窗口内部，让它获得焦点。
 
 **A. 练习（6 波，两波一组）**
 
-- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot scenario banelings --drill --gap 4`
+- 命令：`C:\Users\<you>\.local\bin\uv.exe run copilot scenario banelings --drill --gap 4`
 - 每波：
   - 你主基地外大约 12 格（朝地图中央方向）出现 10 个陆战队，镜头会自动跳过去。
   - 左上角黄字写着这一波做什么（`DRILL wave n/6`），有 8 秒准备时间。
@@ -324,7 +324,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 **B. 正常打一局**
 
-- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
+- 命令：`C:\Users\<you>\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
 - 像平常一样用人族打，多出一些陆战队。
   - Medium 的电脑不一定会出毒爆（它的 build 是随机的）。没有毒爆时副驾不会接管任何兵，状态行一直是 `leased 0`。这一局照样有用：看 `on_step` 和副驾有没有干扰你。
   - 出了毒爆的话，像 A 一样观察圆圈。单独点一两个带圈的兵下命令能马上抢回；对整组下命令，副驾会先躲完再交给你的命令。
@@ -391,7 +391,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 **B. 沙盒：开局就有部队，敌人一波一波来（代替后两局，每次 5–8 分钟）**
 
-- 命令：`C:\Users\flash\.local\bin\uv.exe run copilot scenario sandbox`
+- 命令：`C:\Users\<you>\.local\bin\uv.exe run copilot scenario sandbox`
 - SC2 的 API 不能读存档，所以用调试命令直接摆出一个中期的局面：
   - 主基地前面：16 个陆战队、4 个掠夺者、2 辆坦克、1 架医疗运输机，外加 3 个空闲的 SCV（给你带着坦克走）。
   - 5000 矿和 5000 气；开局送 5 个补给站，人口够用。
@@ -442,7 +442,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 **命令**
 
-- `C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium --build 211`
+- `C:\Users\<you>\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium --build 211`
 - `--build` 是教练跟的 build order，用的是示例 `builds/terran/211.yaml`（key `211`，人族 2-1-1）。不加 `--build` 的话，只有通用的提醒，没有“下一步”。
 
 **开局先在聊天里打 `!supply remind`**
@@ -578,7 +578,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 **1. 每个种族打一局**
 
-- 人族：`C:\Users\flash\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
+- 人族：`C:\Users\<you>\.local\bin\uv.exe run copilot play --vs zerg --difficulty Medium`
   - 不加 `--build`：人族打虫族跟 `3rax`。
 - 神族、虫族：等那两个会话做完，`play --race protoss` / `--race zerg`。
   - 现在会直接报“not supported yet”，退出码 2。
@@ -610,14 +610,14 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 
 **第一次：做桌面快捷方式**
 
-1. 确认仓库目录（`C:\Users\flash\workspaces\git\sc2_assist`）里已经有这个窗口的代码（`copilot\gui.py`）。
+1. 确认仓库目录（`C:\Users\<you>\workspaces\git\sc2_assist`）里已经有这个窗口的代码（`copilot\gui.py`）。
 2. 在仓库目录的 PowerShell 里运行一次：
 
    ```powershell
    uv run copilot gui --shortcut
    ```
 
-   打印 `made C:\Users\flash\Desktop\SC2 Copilot.lnk ...`，桌面上多一个星际争霸 II 图标的 “SC2 Copilot”。
+   打印 `made C:\Users\<you>\Desktop\SC2 Copilot.lnk ...`，桌面上多一个星际争霸 II 图标的 “SC2 Copilot”。
 3. 想放到任务栏：把它拖到任务栏上，或右键 → 固定到“开始”屏幕。
 
 **每次**
@@ -775,7 +775,7 @@ Steven：“also make sure we have a mechanism which have good logging for futur
 默认 auto，`!deploy off|remind|auto`（`!siege`、`!tank` 是同一个开关，坦克、雷、解放者一起）。规则见 `docs/progress.md` 的“自动收放”一节（偏差 185）。场景 `terran_deploy` 过了；下面几件要你在键盘前看。
 
 ```powershell
-C:\Users\flash\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Medium
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Medium
 ```
 
 1. **停下来就架**：坦克或寡妇雷停下来、没有命令 2 秒，就架起或埋下（圈上 `AI-deploy`）。刚出工厂的坦克在集结点也会架起。不想要：`!deploy off`。
@@ -794,7 +794,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race terran --vs zerg --diff
 和人族的坦克是同一个开关（`!deploy`；虫族也可以打 `!lurker`、`!crawler`、`!spine`、`!spore`）。规则见 `docs/races/zerg.md` 的 Z42。场景 `zerg_deploy` 过了；下面几件要你在键盘前看。
 
 ```powershell
-C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
 ```
 
 1. **潜伏者停下就钻**：没有命令 2 秒就钻地。和跳虫、蟑螂一起 A 过去，到了应该钻在部队前沿（场景里有一个常被跳虫挡住，停在前沿后 1–2 格），路上敌方地面部队进了 10 格就地钻。
@@ -823,7 +823,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 ### 1. 人族一局（教练的几样三个种族一样，在这局看）
 
 ```powershell
-C:\Users\flash\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Medium
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Medium
 ```
 
 不加 `--build`：人族打虫族跟 `hellbanshee`（恶火、死神、女妖，有医疗运输机和坦克）。
@@ -862,7 +862,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race terran --vs zerg --diff
 ### 2. 神族一局
 
 ```powershell
-C:\Users\flash\.local\bin\uv.exe run copilot play --race protoss --vs terran --difficulty Medium
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race protoss --vs terran --difficulty Medium
 ```
 
 不加 `--build`：神族打人族跟 `blinkcolossus`（使徒、观察者、巨像）。它没有哨兵、高阶圣堂、先知：想看第 1–3 条，自己造一两个。
@@ -893,7 +893,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race protoss --vs terran --d
 ### 3. 虫族一局
 
 ```powershell
-C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race zerg --vs terran --difficulty Medium
 ```
 
 不加 `--build`：虫族打人族跟 `zvtroach`（蟑螂、破坏者、女王）。

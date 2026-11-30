@@ -2,7 +2,7 @@
 night: several sessions run games unattended; 2026-11-24, Steven: "同时跑两局").
 
 Two slots (`limits.game_slots`, 2; 1 is the old one-game-at-a-time):
-  - slot 1 is the file C:\\Users\\flash\\.sc2-copilot-game.lock (`LOCK_PATH`, the user's home),
+  - slot 1 is the file C:\\Users\\<you>\\.sc2-copilot-game.lock (`LOCK_PATH`, the user's home),
     the only one older code knows; slot 2 is the same name + ".2". A slot is held by creating its
     file exclusively; the file says who took it (worktree folder, pid, command), when, and
     whether the run is exclusive.

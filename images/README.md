@@ -1,8 +1,8 @@
 # 开局窗口用的图片
 
-这个文件夹里的图片会显示在开局窗口（“SC2 Copilot”，`uv run copilot gui`）里，跟仓库一起提交（Steven，2026-11-25："why gitignore images, add them to git, we are not profit from it"；仓库在 GitHub 上是私有的）。
+这个文件夹里的图片会显示在开局窗口（“SC2 Copilot”，`uv run copilot gui`）里。
 
-现在有的：`terran.png`、`protoss.png`、`zerg.png`，是暴雪《星际争霸 II》官网（starcraft2.blizzard.com 首页的 Races 一栏）上的三个种族徽章（`*_icon_active`），2026-11-25 下载。`random.png` 没有官方的，窗口照样画问号。
+仓库里不带图片：开源时（2026-11-30）删掉了原来从暴雪官网下载的三个种族徽章，因为那是暴雪的美术和商标。没有图片时，窗口自己画种族图案和问号。想要图片，自己放进来；`.gitignore` 不让这里的 PNG 进仓库。
 
 | 文件 | 显示在哪里 |
 | --- | --- |

@@ -1,5 +1,9 @@
 # SC2 Copilot
 
+> **声明**：本项目和暴雪娱乐（Blizzard Entertainment）没有关系，没有得到暴雪的认可或支持。StarCraft 是暴雪娱乐的商标。副驾只在本地、对电脑的离线局里运行，所有状态和指令都走暴雪官方的 bot API：不读游戏内存，不模拟键盘鼠标，连不上 Battle.net，不能用在天梯或任何联网对局里。
+>
+> **Disclaimer**: this project is not affiliated with or endorsed by Blizzard Entertainment. StarCraft is a trademark of Blizzard Entertainment, Inc. The copilot runs only in local, offline games against the built-in AI, through Blizzard's official bot API: it does not read game memory, does not simulate keyboard or mouse input, cannot connect to Battle.net, and cannot be used on the ladder or in any online game.
+
 本地运行的星际争霸 II 副驾驶。你和 bot 同时控制同一方：
 
 - **微操**：bot 只在需要时短暂接管单个兵（躲技能、躲毒爆、闪烁、残血后撤），你一下命令就交还。
@@ -251,3 +255,7 @@ uv run pytest
 pytest 分四个进程跑（pytest-xdist，每个测试文件归一个进程），全量约 50 秒；只跑一两个测试时加 `-n 0`，省掉起进程的几秒。
 
 退出码：`0` 正常；`1` 对局出错或检查没过；`2` 配置或参数有错（没有启动游戏）；`3` 环境缺东西（preflight NOT READY，没有启动游戏）；`4` 另一局正在跑；`5` 场景跑完了但没有判定（`banelings` 不加 `--compare`：没有对照组）。
+
+## 许可证
+
+MIT，见 [`LICENSE`](LICENSE)。

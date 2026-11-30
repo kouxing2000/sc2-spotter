@@ -112,7 +112,7 @@ def test_a_heartbeat_survives_a_bad_read(
 
 def test_the_real_lock_lives_in_the_users_home(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()  # conftest's private path off, only to read the real one (not taken)
-    assert Path.home() / ".sc2-copilot-game.lock" == gl.LOCK_PATH  # C:\Users\flash\...
+    assert Path.home() / ".sc2-copilot-game.lock" == gl.LOCK_PATH  # C:\Users\<you>\...
 
 
 def test_play_and_scenario_are_refused_while_another_game_runs(

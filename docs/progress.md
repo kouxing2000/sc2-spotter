@@ -134,16 +134,16 @@ Windows 版的现役 build 里有 bot API 的代码（2026-11-21 查证，没用
 - 第 1 步：Battle.net 正在把 StarCraft II 装进 `C:\Program Files (x86)\StarCraft II`，写这段时盘上约 5.6 GB。`Versions\` 下只有 `Base98745`。
   - `Versions\Base98745\SC2_x64.exe` 已经下载完整：64,977,104 字节，MD5 `30a283a93b79ba7ae5f5162aa547648e`，和恢复计划里从 CDN 取的那份相同。字符串计数也相同：`SC2APIProtocol` 305 次，`sc2api` 4 次，`RequestPing`、`RequestCreateGame`、`RequestJoinGame`、`ResponseObservation` 各 2 次。
   - Battle.net 的游戏语言是简体中文（`.product.db` 里是 `zhCN`）。
-- 第 2 步：Git for Windows 2.56.1 已装，`core.autocrlf = true`。仓库在 `C:\Users\flash\workspaces\git\sc2_assist`，和 `origin/master` 一致。
-- 第 3 步：uv 0.13.9 装在 `C:\Users\flash\.local\bin`。`uv sync` 装了 CPython 3.12.16 和 35 个包（burnysc2 7.3.0、pynput 1.8.2 等，和 `uv.lock` 一致）。Python 的位置见下面的“AppData 重定向”。
-- 第 7 步：`Melee.zip` 的 SHA-256 和 Mac 那份相同（`aaf7f8a2…4a93`）。用 Python 的 `zipfile` 解压到 `C:\Users\flash\Downloads\sc2-map-packs\Melee\`，和 Mac 的 `MAP_STAGING_DIR` 布局一样，没有多套一层。9 张图复制到了 `Maps\Melee\`，包括 `Simple64.SC2Map`。SC2 目录的权限是 `BUILTIN\Users` 完全控制，不需要管理员。
+- 第 2 步：Git for Windows 2.56.1 已装，`core.autocrlf = true`。仓库在 `C:\Users\<you>\workspaces\git\sc2_assist`，和 `origin/master` 一致。
+- 第 3 步：uv 0.13.9 装在 `C:\Users\<you>\.local\bin`。`uv sync` 装了 CPython 3.12.16 和 35 个包（burnysc2 7.3.0、pynput 1.8.2 等，和 `uv.lock` 一致）。Python 的位置见下面的“AppData 重定向”。
+- 第 7 步：`Melee.zip` 的 SHA-256 和 Mac 那份相同（`aaf7f8a2…4a93`）。用 Python 的 `zipfile` 解压到 `C:\Users\<you>\Downloads\sc2-map-packs\Melee\`，和 Mac 的 `MAP_STAGING_DIR` 布局一样，没有多套一层。9 张图复制到了 `Maps\Melee\`，包括 `Simple64.SC2Map`。SC2 目录的权限是 `BUILTIN\Users` 完全控制，不需要管理员。
 - 检查：`ruff check .` 和 `mypy copilot spikes` 都通过；pytest 23 个通过，2 个失败（见下）。
 
 **AppData 重定向（Claude 桌面版）**
 
 - Claude 桌面版是打包应用（MSIX，包名 `Claude_pzs8sxrjxfjjc`）。它启动的命令往 `%APPDATA%`、`%LOCALAPPDATA%` 写的文件会被重定向到 `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\`。`%TEMP%`、`%USERPROFILE%\.local` 和仓库目录不受影响。
 - uv 默认把 Python 装进 `%APPDATA%\uv\python`，再建一个 `cpython-3.12-…` 目录联接（junction）指向它。联接指向的是真实路径，那里没有文件，所以第一次 `uv sync` 报 `Missing expected target directory for Python minor version link`。就算装上了，`.venv\pyvenv.cfg` 指向的 Python 在 app 外面也找不到。
-- 做法：Python 改装到 `C:\Users\flash\.local\share\uv\python`，并设了用户环境变量 `UV_PYTHON_INSTALL_DIR` 指向它；装在 `AppData` 里的那份已经用 `uv python uninstall` 删掉。`.venv` 的 `home` 现在是 `C:\Users\flash\.local\share\uv\python\cpython-3.12-windows-x86_64-none`，app 里外都能用。
+- 做法：Python 改装到 `C:\Users\<you>\.local\share\uv\python`，并设了用户环境变量 `UV_PYTHON_INSTALL_DIR` 指向它；装在 `AppData` 里的那份已经用 `uv python uninstall` 删掉。`.venv` 的 `home` 现在是 `C:\Users\<you>\.local\share\uv\python\cpython-3.12-windows-x86_64-none`，app 里外都能用。
 - uv 的下载缓存还在被重定向的 `%LOCALAPPDATA%\uv\cache`。影响只是在 app 外第一次 `uv sync` 时要重新下载。
 - 没有验证：用户环境变量（uv 安装器往 `Path` 里加的 `.local\bin`，以及 `UV_PYTHON_INSTALL_DIR`）在 app 外面是否生效。从 app 外运行脚本检查的做法被权限拦下了。
 
@@ -1853,7 +1853,7 @@ Steven 对主会话说过：
 **机器锁 `copilot/game_lock.py`**
 
 - 整台机器同时只跑一局 SC2，不管哪个 worktree、哪个会话。
-- 启动 SC2 之前独占创建 `C:\Users\flash\.sc2-copilot-game.lock`，写进：谁（worktree 文件夹和命令）、pid、时间。游戏结束后删掉。
+- 启动 SC2 之前独占创建 `C:\Users\<you>\.sc2-copilot-game.lock`，写进：谁（worktree 文件夹和命令）、pid、时间。游戏结束后删掉。
 - 被别人拿着：立刻报错，不等。`copilot play` / `scenario` / `autotest` 以退出码 4 结束，SC2 不启动。
 - 30 分钟没更新的锁算过期，可以拿走。拿着锁的进程每 60 秒在后台线程里碰一下文件，所以 40 分钟的长局不会被当成过期。这些都不在 on_step 里（守则 5）。
 - 一个命令跑好几局（`banelings --compare`、`autotest --games 3`）：整个命令拿一次锁，局与局之间别人插不进来。
@@ -2471,7 +2471,7 @@ Steven 对主会话说过：
 ## 开局窗口（2026-11-23）
 
 - Steven 试了 `start.cmd` 以后说："I don't like this cmd, can you make it a real ui for me"。主会话转来要求：一个窗口（种族、电脑的种族、难度、打法、地图、教练的 build 和每个 build 的一句说明、Start 按钮），记住上一次，显示等价的 `copilot play` 命令，打完显示结果和摘要；不加依赖，优先用 Tkinter；双击不出现命令行窗口；游戏照样能用语音和热键；窗口在游戏中不能卡住。
-- 先确认了：uv 管理的 CPython（`C:\Users\flash\.local\share\uv\python`，3.12.16）带 tkinter，Tk 8.6.15，能开窗口。所以没加任何依赖。
+- 先确认了：uv 管理的 CPython（`C:\Users\<you>\.local\share\uv\python`，3.12.16）带 tkinter，Tk 8.6.15，能开窗口。所以没加任何依赖。
 - 这台机器上 `.pyw` 没有关联任何程序，双击 `start.pyw` 打不开，所以没用这个办法。用户环境变量里有 `UV_PYTHON_INSTALL_DIR`，PATH 里有 `.local\bin`；uv 0.13.9 带 `uvw.exe`（不开命令行窗口的 uv）。
 - 在 `try-all`（`34586cf`：master + 18 个研究过的 build + 开局菜单）上 fast-forward 以后做的。
 - 做了：
@@ -2485,7 +2485,7 @@ Steven 对主会话说过：
      - 游戏中关窗口先问；关掉后游戏照样打（输出写的是文件，不是管道）。
      - 窗口自己的错误：`pythonw` 下没有控制台，所以配置错误和回调里的异常都弹消息框，并写进 `runs/start-gui-error.log`。
      - 高 DPI：和 IDLE 一样调 `SetProcessDpiAwareness(1)`，Retina 屏上字是清楚的；换了一个画出来的小图标（Tk 默认是羽毛）。
-  2. 桌面快捷方式：`uv run copilot gui --shortcut` 在桌面做 “SC2 Copilot.lnk”：目标 `C:\Users\flash\.local\bin\uvw.exe`，参数 `run --directory "<仓库>" pythonw -m copilot.main gui`，图标用 `StarCraft II.exe` 的。快捷方式指向运行这条命令的那个仓库目录，所以要在 Steven 平时用的仓库目录里运行，**这次没有替他做**（这个 worktree 会被清掉）。
+  2. 桌面快捷方式：`uv run copilot gui --shortcut` 在桌面做 “SC2 Copilot.lnk”：目标 `C:\Users\<you>\.local\bin\uvw.exe`，参数 `run --directory "<仓库>" pythonw -m copilot.main gui`，图标用 `StarCraft II.exe` 的。快捷方式指向运行这条命令的那个仓库目录，所以要在 Steven 平时用的仓库目录里运行，**这次没有替他做**（这个 worktree 会被清掉）。
   3. `start.cmd` / `copilot start` 不变。
 - 测试：`tests/test_gui.py` 20 个，不画东西的部分（下拉框的内容、build 跟着种族换、游戏进程的命令和参数、读输出、找 run folder、结果的说法、快捷方式的设置）用假的；一个真的子进程（`copilot builds`）；一个真的快捷方式（建在临时目录，用 PowerShell 读回目标和参数）；窗口本身在 withdrawn 的 Tk 里建起来，点 Start、跑一局假游戏、看结果、关窗口时先问（Tk 起不来的机器上跳过）。pytest 不启动 SC2。
   - pytest 一共 724 个，全部通过；ruff、mypy 都通过。
@@ -2855,7 +2855,7 @@ Steven（原话）：
 Steven 对主会话的方案说："好，同时跑两局"。原因：三个会话排队用一个 SC2，神族会话一天都没轮到。这台机器 16 GB 内存、12 个逻辑 CPU，一局 `--fast` 大约 0.5–1 GB。
 
 **规则**（`copilot/game_lock.py`，`limits.game_slots`，默认 2；1 就是以前的一次一局）
-- 位置 1 就是原来的 `C:\Users\flash\.sc2-copilot-game.lock`（旧代码只认识它），位置 2 是同名加 `.2`。拿一个位置 = 独占地创建它的文件；文件里写谁拿的、什么时候、是不是独占。
+- 位置 1 就是原来的 `C:\Users\<you>\.sc2-copilot-game.lock`（旧代码只认识它），位置 2 是同名加 `.2`。拿一个位置 = 独占地创建它的文件；文件里写谁拿的、什么时候、是不是独占。
 - 无人值守的测试（`--fast` autotest、场景）拿一个空位置，先试位置 1：这样别的 worktree 里还没合并的旧代码，在位置 1 被占时照样等，而位置 2 里的新代码测试不会挡住它。
 - 独占（要所有位置）：人在玩的局（`play`、`start`、开局窗口、sandbox、drill）和 realtime 的 autotest（它要量每步耗时）。测试也不会开在一个独占的局旁边：新记录看 `exclusive` 字段，旧记录（没有这个字段）看命令里有没有 play、start、gui、sandbox、--drill。
 - 没有空位置：照旧马上 GameLockHeld，`copilot` 退出码 4，信息照旧以 “another SC2 game is running:” 开头，列出每个占着的人。
@@ -3492,7 +3492,7 @@ kite 的“没回声”变多了：人族 careful 3 → 27 条，sloppy 7 → 17
 
 ## burnysc2 的 id 和游戏自己的列表比（2026-11-24）
 
-主会话转来，Steven："Yes, add it"。游戏每次启动都把这个版本（5.0.17）的 id 写进 `C:\Users\flash\Documents\StarCraft II\stableid.json`（burnysc2 的 `generate_ids.py` 读的就是它），burnysc2 7.3.0 的枚举是 4.11.4.78285 生成的。
+主会话转来，Steven："Yes, add it"。游戏每次启动都把这个版本（5.0.17）的 id 写进 `C:\Users\<you>\Documents\StarCraft II\stableid.json`（burnysc2 的 `generate_ids.py` 读的就是它），burnysc2 7.3.0 的枚举是 4.11.4.78285 生成的。
 
 **做了什么**
 - `copilot/ids.py`（新）：
@@ -9657,3 +9657,18 @@ Steven：“seems not making sense”，然后“我同意尽量避免说定死�
 
 - 合进来的：共用逻辑会话 c192e74（作战计划去掉 `group:`，32 个文件里 163 处；24 句 `say`、24 句 `say_en` 里的队号去掉；教练只说兵和去哪里）。Steven："seems not making sense"，"我同意尽量避免说定死的编号"。在 try-all c17e7c9 上直接快进。
 - 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，49.2 秒；lean `plan` PASS（`runs/suite-lean-20261130-132451`，24 秒）。开局不重打：只改了说的话和格式，步骤没动。
+
+## 开源前的清理提交（2026-11-30，主会话）
+
+Steven 想开源，先考虑过改写整个历史，后来说"如果这个要花费很多 token 的话……就把我们原始的 repo publish 出去，用一个新的 command 把那些数据清理掉"，"只要没有特别严重的 security 问题，浪费 token 应该没有必要"，主会话的方案他回"就这样做"。改写历史的那次尝试停掉了，临时克隆和脚本都删了。
+
+- 安全检查：把 try-all 的全部历史（`git log --all -p`，约 12 MB，400 个提交）扫了一遍，没有密钥、token、私钥、IP，也没有别人的邮箱；只有提交作者信息里是他的 gmail。
+- 这个提交做的：
+  - 加 `LICENSE`（MIT，版权人 kouxing2000），`pyproject.toml` 写上 license、authors、仓库链接（wheel 照样能打）。
+  - README 开头加中英文声明：和暴雪没有关系；只在本地对电脑的离线局里运行，走官方 bot API，不读内存、不模拟键鼠、连不上 Battle.net、不能上天梯。末尾加“许可证”一节。
+  - 删掉 `images/` 里从暴雪官网下载的三个种族徽章（暴雪的美术和商标）；窗口没有图时自己画。`.gitignore` 加了 `images/*.png`、`images/maps/`，自己放的图不进仓库。`images/README.md` 改了说法。
+  - 现有文件里的本机路径 `C:\Users\<用户名>` 换成 `C:\Users\<you>`（CLAUDE.md、manual-test、progress、races/zerg.md、game_lock 的注释和测试）。
+  - 以后的提交用 GitHub 的 noreply 邮箱（只改这个仓库的 `user.email`）。
+- 留在历史里、判断为没关系的：旧提交的作者邮箱、三个徽章、本机路径、Steven 的名字和原话；`data/stableid-98745.json` 留着（burnysc2 本身带着同样的编号）。
+- 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，50.6 秒；`uv build --wheel` 成功。
+- 没做的：英文 README、改名（“Copilot”是微软的商标）、代码注释里的中文原话。仓库设成公开由 Steven 在 GitHub 上自己做。

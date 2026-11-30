@@ -10,3 +10,7 @@ __pycache__/
 TODO.md
 dist/
 .claude/settings.local.json
+
+# Your own pictures for the start window (images/README.md); not shipped with the repo.
+images/*.png
+images/maps/

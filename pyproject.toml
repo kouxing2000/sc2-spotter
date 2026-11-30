@@ -3,6 +3,9 @@ name = "sc2-copilot"
 version = "0.0.1"
 description = "Local StarCraft II co-pilot: short per-unit micro leases plus voice coaching, via the Blizzard bot API."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "kouxing2000" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # Capped: copilot/preflight.py mirrors sc2/paths.py and sc2/maps.py of 7.3.
@@ -14,6 +17,9 @@ dependencies = [
     "pynput>=1.8,<1.9",
     "pyyaml>=6.0,<7",
 ]
+
+[project.urls]
+Repository = "https://github.com/kouxing2000/sc2_assist"
 
 [project.scripts]
 copilot = "copilot.main:main"
