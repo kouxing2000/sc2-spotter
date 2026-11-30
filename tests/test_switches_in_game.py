@@ -1,19 +1,23 @@
 """The new behaviors switchable everywhere (2026-11-26, the main session for Steven's test;
-deviation 190): each in the assists (the start window, the menu, --assist) with its races, its
+deviation 190): each in the assists (the start window, --assist) with its races, its
 Chinese name and its values; the coach's rules (the plan, the scout, "钱够了", the two hints)
 switched on their own, before the game and in it (!plan off...); !status says what is not on and
 puts every switch in the game chat; !help puts every command there. No SC2."""
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 from fakes import PLAN_POINTS as POINTS
-from fakes import Game, config, nexus, unit
+from fakes import Game, building, coach_for, coach_snap, config, nexus, unit, worker
 from fakes_bot import FakeClient
 
 from copilot.assists import GENERAL, MACRO, MICRO, catalog
+from copilot.coach.build_tracker import BuildOrder, load_build
+from copilot.coach.facts import GameFacts
 from copilot.coach.messages import load_messages
 from copilot.config import RACE_NAMES, load_config
 from copilot.control.chat import (
@@ -61,6 +65,8 @@ NEW = {
     "build_afford": (GENERAL, EVERY),
     "production_more": (GENERAL, ("terran", "protoss")),  # Zerg's form: larva_short
     "gas_more": (GENERAL, EVERY),
+    "build_skip": (GENERAL, EVERY),  # !skip, !upgrade: 2026-11-30
+    "upgrade_next": (GENERAL, EVERY),
 }
 
 
@@ -69,7 +75,7 @@ NEW = {
 
 @pytest.mark.parametrize("assist_id", sorted(NEW))
 def test_each_new_behavior_is_an_assist(assist_id: str) -> None:
-    """In the window and the menu for its races only, with a Chinese name and its chat word."""
+    """In the window for its races only, with a Chinese name and its chat word."""
     kind, races = NEW[assist_id]
     a = CATALOG.by_id()[assist_id]
     assert (a.kind, a.races) == (kind, races)
@@ -126,6 +132,8 @@ def test_a_rule_switched_copies_the_coach_config() -> None:
         ("!afford off", ControlAction("coach_rule", target="build_afford", on=False)),
         ("!more off", ControlAction("coach_rule", target="production_more", on=False)),
         ("!gasmore on", ControlAction("coach_rule", target="gas_more", on=True)),
+        ("!skip off", ControlAction("coach_rule", target="build_skip", on=False)),
+        ("!upgrade on", ControlAction("coach_rule", target="upgrade_next", on=True)),
         ("!help", ControlAction("help")),
         ("!plan remind", ControlAction("unknown", text="!plan remind")),
     ],
@@ -348,3 +356,133 @@ def test_the_plan_is_off_the_screen_when_switched_off() -> None:
     client = FakeClient()
     draw_overlay(client, snap, game.copilot, load_config().overlay)
     assert any(args[0].startswith("PLAN:") for args, _ in client.of("debug_text_screen"))
+
+
+# ---------------------------------------------------------------- !skip and !upgrade (2026-11-30)
+
+
+@pytest.mark.parametrize("race", EVERY)
+def test_skip_and_upgrade_are_switched_in_game(race: str) -> None:
+    """The two rules added on 2026-11-30 (getting ready to open-source), every race: the chat
+    word switches the config, the voice says it, !status and the status line show it off."""
+    game = Game(config({"game": {"race": race}}))
+    coach = game.copilot.coach
+    game.chat = ["!skip off", "!upgrade off"]
+    game.tick()
+    assert not coach.cfg.build_skip.enabled and not coach.cfg.upgrade_next.enabled
+    assert said(game)[-2:] == ["跳过落后的步骤关", "升级提醒关"]
+    assert said(game)[-2:] == [MSG.switched(r, False) for r in ("build_skip", "upgrade_next")]
+    values = {s.id: s.value for s in game.copilot.switch_list()}
+    assert (values["build_skip"], values["upgrade_next"]) == ("off", "off")
+    game.chat = ["!status"]
+    snap, _ = game.tick()
+    assert "跳过落后的步骤关" in said(game)[-1] and "升级提醒关" in said(game)[-1]
+    client: Any = FakeClient()
+    draw_overlay(client, snap, game.copilot, load_config().overlay)
+    texts = [args[0] for args, _ in client.of("debug_text_screen")]
+    assert any(t.endswith("| skip:off upgrade:off") and t.isascii() for t in texts), texts
+    game.chat = ["!skip on", "!upgrade on"]
+    game.tick()
+    assert coach.cfg.build_skip.enabled and coach.cfg.upgrade_next.enabled
+    assert said(game)[-2:] == ["跳过落后的步骤开", "升级提醒开"]
+
+
+def test_skip_and_upgrade_have_english_names() -> None:
+    en = load_messages(language="en")
+    assert [en.name(r) for r in ("build_skip", "upgrade_next")] == [
+        "Skip steps left behind",
+        "Upgrade reminders",
+    ]
+
+
+class Kit(NamedTuple):
+    """A race's units for the two rules (as tests/test_coach_spend.py has them)."""
+
+    hall: str
+    worker: str
+    supply: str
+    prod: str  # a production building (Zerg: the pool)
+    other: str  # another building with no prerequisite but the hall
+    lab: str  # where the first upgrade chain is researched
+    l1: str
+    l2: str
+    l2_needs: str  # what level 2 needs first
+    army: str  # a unit the chain helps
+
+
+KITS = {
+    "terran": Kit(
+        *("COMMANDCENTER", "SCV", "SUPPLYDEPOT", "BARRACKS", "ENGINEERINGBAY", "ENGINEERINGBAY"),
+        *("TERRANINFANTRYWEAPONSLEVEL1", "TERRANINFANTRYWEAPONSLEVEL2", "ARMORY", "MARINE"),
+    ),
+    "protoss": Kit(
+        *("NEXUS", "PROBE", "PYLON", "GATEWAY", "FORGE", "FORGE"),
+        *("PROTOSSGROUNDWEAPONSLEVEL1", "PROTOSSGROUNDWEAPONSLEVEL2", "TWILIGHTCOUNCIL", "ZEALOT"),
+    ),
+    "zerg": Kit(
+        *("HATCHERY", "DRONE", "OVERLORD", "SPAWNINGPOOL", "EVOLUTIONCHAMBER", "EVOLUTIONCHAMBER"),
+        *("ZERGMISSILEWEAPONSLEVEL1", "ZERGMISSILEWEAPONSLEVEL2", "LAIR", "ROACH"),
+    ),
+}
+
+
+def kit_build(
+    tmp_path: Path, race: str, steps: list[str], army: str | None = None, supply: int = 12
+) -> BuildOrder:
+    lines = [f"name: test\nrace: {race}\nsteps:"]
+    lines += [f"  - {{ supply: {supply}, item: {it}, say: s{i} }}" for i, it in enumerate(steps)]
+    if army:
+        lines += ["army:", f"  {army}: 1"]
+    path = tmp_path / "switch_build.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return load_build(path)
+
+
+def kit_said(
+    coach: Any, own: Any, start: float, end: float, rule: str, **money: Any
+) -> list[float]:
+    """When `rule` spoke, every 0.5 s from `start` to `end`; `own`: a function of the time."""
+    upgrades = money.pop("upgrades", ())
+    out, t = [], start
+    while t < end:
+        snap = replace(coach_snap(own(t), t, upgrades=upgrades), **money)
+        out += [t for r in coach.step(snap, "auto", "auto") if r.rule == rule]
+        t += 0.5
+    return out
+
+
+@pytest.mark.parametrize("race", EVERY)
+def test_skip_off_in_game_keeps_the_step_until_on_again(race: str, tmp_path: Path) -> None:
+    """!skip off: a step left behind stays the next one (the build waits for it, "BEHIND"),
+    though you expanded past it; on again, it is skipped as before ("先跳过...")."""
+    k = KITS[race]
+    build = kit_build(tmp_path, race, [k.prod, k.hall, k.other])
+    facts = GameFacts(costs={k.prod: (150, 0), k.other: (125, 0)})
+    coach = coach_for(race, build, facts=facts)
+
+    def own(t: float) -> list[Any]:  # the expansion done at 5 s: you moved on
+        mine = [building(1, k.hall), worker(2, k.worker), building(3, k.supply)]
+        return mine + ([building(9, k.hall)] if t >= 5.0 else [])
+
+    coach.set_rule("build_skip", False)
+    assert kit_said(coach, own, 0.0, 120.0, "build_skip", minerals=400) == []
+    assert coach.tracker is not None and not coach.tracker.skipped
+    assert coach.next_line is not None and coach.next_line.endswith("BEHIND")
+    coach.set_rule("build_skip", True)
+    assert len(kit_said(coach, own, 120.0, 122.0, "build_skip", minerals=400)) == 1
+    assert 0 in coach.tracker.skipped
+
+
+@pytest.mark.parametrize("race", EVERY)
+def test_upgrade_off_in_game_says_no_level_until_on_again(race: str, tmp_path: Path) -> None:
+    """!upgrade off: an idle upgrade building is not told its next level; on again, it is."""
+    k = KITS[race]
+    build = kit_build(tmp_path, race, [k.other], army=k.army, supply=200)  # never due
+    coach = coach_for(race, build, facts=GameFacts(costs={k.l1: (100, 100), k.l2: (150, 150)}))
+    mine = [building(1, k.hall), worker(2, k.worker), building(3, k.supply)]
+    mine += [building(12, k.lab), building(13, k.l2_needs)]
+    money: dict[str, Any] = {"minerals": 500, "vespene": 500, "upgrades": (k.l1,)}
+    coach.set_rule("upgrade_next", False)
+    assert kit_said(coach, lambda t: mine, 0.0, 30.0, "upgrade_next", **money) == []
+    coach.set_rule("upgrade_next", True)
+    assert len(kit_said(coach, lambda t: mine, 30.0, 32.0, "upgrade_next", **money)) == 1

@@ -12,8 +12,9 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !army list|NAME                    the build's army mix (its armies: section)
   !work|!supply|... off|remind|auto  a moded behavior's mode (deviation 36; names.py); a race
                                      adds words (RaceProfile.chat_words: !chrono, !drone...)
-  !plan|!scout|!afford|!more|!gasmore on|off   one of the coach's rules (deviation 190):
-                                     the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿"
+  !plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off   a coach rule (deviation 190):
+                                     the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿",
+                                     "先跳过星门" (off: the build waits), "锻炉空着: 升攻击二级"
   !status                            say the switches that are off or on remind ("其余都开着");
                                      every switch goes to the game chat (deviation 190)
   !help                              every command and what it switches, to the game chat

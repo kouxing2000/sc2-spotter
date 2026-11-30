@@ -257,7 +257,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
    下载地址都是 `https://blzdistsc2-a.akamaihd.net/MapPacks/<文件>`，例如 https://blzdistsc2-a.akamaihd.net/MapPacks/Ladder2019Season3.zip 。全部下载约 216 MB。
 2. 在文件资源管理器里右键 zip → 全部解压缩，目标填 `C:\Program Files (x86)\StarCraft II\Maps\`。提示密码时输入 `iagreetotheeula`，和 Melee 包一样（输入即表示同意上面的协议）。Blizzard 的说明是直接解压进 `Maps` 文件夹。
 3. 检查层级：地图文件要正好在 `Maps` 下面一层文件夹里，例如 `Maps\Ladder2019Season3\AcropolisLE.SC2Map`（文件名以实际为准）。像 Melee 包那样多套了一层（`Maps\Ladder2019Season3\Ladder2019Season3\...`）时，把里面那个文件夹移到 `Maps\` 下，再删掉空的外层。burnysc2 只找两层，更深的找不到。
-4. 双击 `start.cmd`：地图列表里应该多了这些图，后面写着 `Maps/Ladder2019Season3`。顶上出现 `note: ... is too deep to load` 时，按第 3 步挪一下。
+4. 打开开局窗口：右边 MAP 的列表里应该多了这些图，选中一张，下面写着它的文件夹 `Maps/Ladder2019Season3`。列表里没有时，看是不是放得太深，按第 3 步挪一下。
 5. 选一张新图，难度 VeryEasy，打一局。看：
    - 游戏能不能载入这张图（2019 年的图在 5.0.17 上能不能用，还没在这台机器上试过）；
    - 自动补给站的位置、分矿分农民是否正常（这些只在 Melee 图上测过）。
@@ -606,7 +606,7 @@ macOS 上不用另外装软件：Boot Camp 助理是系统自带的（应用程�
 
 ## 开局窗口 “SC2 Copilot”（2026-11-23）
 
-Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a real ui for me"），所以加了一个窗口。命令行菜单 `start.cmd` 还在，见下一节。
+Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a real ui for me"），所以加了一个窗口。命令行菜单（`start.cmd`、`copilot start`）2026-11-30 删掉了（Steven："we don't need command start option"），窗口是唯一的菜单。
 
 **第一次：做桌面快捷方式**
 
@@ -623,10 +623,10 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 **每次**
 
 1. 双击 “SC2 Copilot”。应该只出现一个窗口（标题 SC2 Copilot），**没有**黑色的命令行窗口。第一次打开要几秒。
-2. 看窗口里的默认值：上一局的选择（和 `start.cmd` 共用 `runs\start-last.json`）。
+2. 看窗口里的默认值：上一局的选择（记在 `runs\start-last.json`）。
 3. 点一下 “YOUR RACE” 或 “COMPUTER” 下面的种族卡片：选中的卡片换成那个种族的颜色和边框；Coach build 的列表跟着变，第一项是这个对阵的默认 build，下面一行灰字是它的说明；选 Random 时只剩 default 和 none。
    - 右边 “MAP”：换一张图，上面的小地图跟着换（Simple64 是蓝色的两块高地，Flat 系列是一块平地），下面写着文件夹和出生点个数（Empty128 写着没有出生点）。
-   - 1v1 时 Coach build 只列针对所选电脑种族的（2026-11-27，看 build 文件的 `vs:`）。人族对虫族时列表里有 hellbanshee；先选上它，再把 COMPUTER 换成神族：列表里没有 hellbanshee 了，选中的换回第一项（这个对阵的默认 build），状态行写着 `Build hellbanshee is not one for terran vs protoss: the matchup's build instead.`。电脑选 Random 时只列标了 random 的（人族是 211、2v2rax）。2v2 不过滤，和原来一样。`start.cmd` 菜单的 Coach build 也一样。
+   - 1v1 时 Coach build 只列针对所选电脑种族的（2026-11-27，看 build 文件的 `vs:`）。人族对虫族时列表里有 hellbanshee；先选上它，再把 COMPUTER 换成神族：列表里没有 hellbanshee 了，选中的换回第一项（这个对阵的默认 build），状态行写着 `Build hellbanshee is not one for terran vs protoss: the matchup's build instead.`。电脑选 Random 时只列标了 random 的（人族是 211、2v2rax）。2v2 不过滤，和原来一样。
    - Difficulty 旁边的色块：选 Hard 亮到橙色，选 CheatInsane 全亮。
    - 看起来怎么样（颜色、字的大小、窗口在屏幕上放不放得下），告诉 Claude。
    - 标题栏、任务栏和顶上横幅左边应该是星际争霸 II 的图标。
@@ -645,19 +645,13 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
 7. 游戏进行中点窗口的关闭按钮：应该先问一句；选“确定”后窗口关掉，游戏照样打下去。
 8. 有什么不顺手的（字太小、太宽、顺序、说明文字），告诉 Claude。
 
-## 开局菜单 `start.cmd`（2026-11-23）
+## 随机种族、电脑的打法（2026-11-23；原来在开局菜单 `start.cmd` 一节，菜单 2026-11-30 删掉了，改用开局窗口）
 
-在仓库根目录双击 `start.cmd`（或在 PowerShell 里 `uv run copilot start`）。
-
-1. 第一次打开：六个问题，每个都直接回车，应该开一局人族对虫族、Medium、RandomBuild、Simple64、这个对阵的默认 build（`uv run copilot builds` 最后几行列着每个对阵的默认）。看终端最后两行：`Starting: ...` 和 `Same as: uv run copilot play ...`。
-2. 打完（或在游戏里退出）后，窗口停在“Press any key to close this window.”，上面是赛后摘要。
-3. 再打开一次：应该先显示 `Last game: ...`，回车一下就开同样的一局；输入 `c` 重新选，默认值是上一局的。
-4. 选 `random` 当你的种族：开局后终端打印 `[copilot] random race: SC2 gave you <种族>; build: <key>`。看：
+1. 你的种族选 Random：开局后窗口下面的输出里有 `[copilot] random race: SC2 gave you <种族>; build: <key>`。看：
    - 游戏里你拿到的种族和这行一样；
    - 语音、自动运营是那个种族的（例如虫族会注卵，神族会星空加速）；
    - 赛后摘要最后一行是 `result: ... as <种族> (random)`。
-5. 电脑的打法选 `Rush`：电脑应该很早就来打（几分钟内）。这只能靠你看：bot API 不告诉副驾电脑选了哪种打法。
-6. 有什么不顺手的（问题的顺序、说明文字、默认值），告诉 Claude。
+2. 电脑的打法选 `Rush`：电脑应该很早就来打（几分钟内）。这只能靠你看：bot API 不告诉副驾电脑选了哪种打法。
 
 ## 采气、新基地、回声、每步耗时：下一局看什么（2026-11-23）
 
@@ -910,7 +904,7 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 
 ### 开关
 
-- 开局就关：开局窗口的 Assists 页（教练的五条在左边 COACH AND CONTROL GROUP，种族技能在右边 MACRO AND SKILLS），或者 `--assist plan=off`（聊天词也行：`--assist afford=off`）。
+- 开局就关：开局窗口的 Assists 页（教练的七条在左边 COACH AND CONTROL GROUP，种族技能在右边 MACRO AND SKILLS），或者 `--assist plan=off`（聊天词也行：`--assist afford=off`）。
 - 游戏里：微操和教练的规则是 `on|off`；自动收放和种族技能是 `off|remind|auto`，`remind` 只提醒。
 - `!status`：语音只说关着的和只提醒的，最后说“其余都开着”；队伍聊天里按组发每个开关。`!help`：聊天里发每个命令和它管什么。
 - 教练的规则关着时，状态行末尾多一段，例如 `| plan:off more:off`。
@@ -920,6 +914,8 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 | `!afford` | 钱够了提醒 | on |
 | `!more` | 再造生产建筑（人族、神族） | on |
 | `!gasmore` | 再造气矿 | on |
+| `!skip` | 跳过落后的步骤（off：build 一直等这一步） | on |
+| `!upgrade` | 升级提醒（攻防等级和闪烁、兴奋剂这类研究） | on |
 | `!scout` | 侦查（off：不看、不报、不推迟计划） | on |
 | `!plan` | 作战计划（off：不说、不画） | on |
 | `!march` | 保持阵型 | on |
@@ -956,7 +952,6 @@ Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 
 ## 中文 / English（2026-11-27）
 
 - 开局窗口右上角的“语言 中文 | English”：点一下，窗口马上换语言并记住（`runs/start-last.json`），已经选好的种族、地图不变。用英文打一局，听教练是不是英文（Windows 自带的 Microsoft David 语音），build 的提醒是不是 “Next: Barracks, B B”；游戏画面上的字两种语言都是英文。
-- `start.cmd` 的菜单跟着窗口选的语言（或 `copilot start --lang en`）。如果选了中文，菜单却是英文并多一句 “(The menu is in English: this console cannot show Chinese...)”，是控制台字体（Consolas）没有中文：教练照样说中文；想看中文菜单，把控制台字体改成新宋体，或者用 Windows Terminal 打开。
 
 ## 教练的后期：跳过的步骤、钱多了花在哪、攻防（2026-11-27）
 

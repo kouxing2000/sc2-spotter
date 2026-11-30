@@ -23,7 +23,7 @@ Windows defaults to cp1252).
 burnysc2 sends its loguru lines to the console at INFO (sc2/main.py); `open_run` keeps that and
 adds the log file at `telemetry.log_level` (DEBUG: every step's requests, a lot).
 
-A process that crashes before any game (an uncaught exception in the console menu, say) writes
+A process that crashes before any game (an uncaught exception in preflight, say) writes
 what it kept to runs/crash-<time>.log. The window (copilot/gui.py) appends its own errors to
 runs/start-gui-error.log.
 """
@@ -46,7 +46,7 @@ from types import TracebackType
 from typing import Any, TextIO
 
 LOG_NAME = "copilot.log"
-KEEP_LINES = 5000  # kept before the run folder exists (the menu, preflight, the lock)
+KEEP_LINES = 5000  # kept before the run folder exists (preflight, the lock)
 CONSOLE_LEVEL = "INFO"  # burnysc2's own (sc2/main.py adds sys.stdout at INFO)
 # the log file's loguru lines: the time is the log line's own
 FILE_FORMAT = "{level: <7} {name}:{function}:{line} - {message}"

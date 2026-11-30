@@ -192,10 +192,10 @@ class ControlHandler:
         )
 
     def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
-        """!plan|!scout|!afford|!more|!gasmore on|off (deviation 190): Coach.set_rule switches
-        it (its config, and the scout with it); here only whether it applies to the race and
-        what is said. The plan keeps running while off (advice only): its screen line and
-        markers go with the switch (overlay)."""
+        """!plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off (deviation 190):
+        Coach.set_rule switches it (its config, and the scout with it); here only whether it
+        applies to the race and what is said. The plan keeps running while off (advice only):
+        its screen line and markers go with the switch (overlay)."""
         say, coach = self.speaker().say, self.coach
         if self.race is None or not coach_rule_applies(rule, coach.settings.suggest):
             name = self.messages.name(rule)  # !more as Zerg: its form is larva_short

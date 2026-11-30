@@ -30,6 +30,8 @@ FEATURES = {
     "coach.scout": "coach.scout: scouting timings, not seen for a while, reads (deviation 186)",
     "coach.production_more": "idle_production.more: all production busy, money banked (187)",
     "coach.gas_more": "coach.gas_more: gas short, every gas building full (deviation 187)",
+    "coach.build_skip": "coach.build_skip: a step left behind is skipped (!skip, 2026-11-30)",
+    "coach.upgrade_next": "coach.upgrade_next: an idle upgrade building (!upgrade, 2026-11-30)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.
@@ -58,6 +60,12 @@ NOT_IN_LEAN = {
     "army_group": "unit tests; lean group runs the default",
     "exclude_group": "unit tests; lean group runs the default",
     "buildings_group": "unit tests; lean building_group runs the default",
+    # !skip and !upgrade (2026-11-30, getting ready to open-source): the two rules got a switch
+    # of their own, so they are features now. The brief kept config/suites.yaml out (the main
+    # session decides which lean item names them); unit tests: tests/test_coach_spend.py (the
+    # rules) and tests/test_switches_in_game.py (the switches, every race)
+    "coach.build_skip": "unit tests; suites.yaml left to the main session",
+    "coach.upgrade_next": "unit tests; suites.yaml left to the main session",
 }
 
 

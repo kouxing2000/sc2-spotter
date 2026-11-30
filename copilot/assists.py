@@ -3,8 +3,8 @@ of the assists in the start menu: "把各种辅助技能的开关放在开始菜
 on/off, each auto-macro behavior off/remind/auto, and the coach and auto_group on/off.
 
 `copilot play --assist auto_gas=off` sets one (repeatable, or a comma list: `--assist
-gas=off,join=off`; the chat word works as the name). The window (copilot/gui.py) and the console
-menu (copilot/launcher.py) show them and print that flag. In game the chat words still switch
+gas=off,join=off`; the chat word works as the name). The start window (copilot/gui.py) shows
+them and the flag. In game the chat words still switch
 them (!gas auto, !join on...); auto_group is the exception: started off, `!group on` cannot
 turn it on (the game starts without the feature layer it needs).
 
@@ -18,7 +18,8 @@ A new behavior shows up here (and in the window) once it is built and has its co
   general  coach.enabled, auto_group.enabled         (not behaviors: !coach, !group)
            coach.<rule>.enabled                      the coach's rules switched on their own
                                                      (copilot/control/switches.py COACH_SWITCHES:
-                                                     !plan, !scout, !afford, !more, !gasmore)
+                                                     !plan, !scout, !afford, !more, !gasmore,
+                                                     !skip, !upgrade)
   number   auto_group.group, .exclude_group,         the control groups auto_group uses
            .buildings_group                          (GROUP_NUMBERS: army_group=3, exclude_group=
                                                      none...): 0-9 but temp_group (9, the
@@ -182,7 +183,7 @@ class Catalog:
     def clashes(self, values: Mapping[str, str], race: str) -> list[tuple[str, str, str]]:
         """The control groups two numbers share with these values (ids) over the race's start:
         [(first id, second id, number)]. The config refuses them (AutoGroupConfig); the window
-        offers none of them, the menu and --assist say so."""
+        offers none of them, --assist says so."""
         seen: dict[str, str] = {}  # number -> the id that has it
         out: list[tuple[str, str, str]] = []
         for a in self.for_race(race):

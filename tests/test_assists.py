@@ -68,7 +68,8 @@ def test_kinds_values_order_and_words() -> None:
         assert by_id[behavior_id].values == ("off", "remind", "auto")
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
-    assert ids[-11:-3] == ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
+    general = ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
+    assert ids[-len(general) - 3 : -3] == general
     assert ids[-3:] == ["army_group", "exclude_group", "buildings_group"]  # the numbers last
     # no chat word: set at the start only (raw_affects_selection)
     assert by_id["auto_group_buildings"].word is None and by_id["auto_group_buildings"].chat() == ""

@@ -9672,3 +9672,40 @@ Steven 想开源，先考虑过改写整个历史，后来说"如果这个要花
 - 留在历史里、判断为没关系的：旧提交的作者邮箱、三个徽章、本机路径、Steven 的名字和原话；`data/stableid-98745.json` 留着（burnysc2 本身带着同样的编号）。
 - 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，50.6 秒；`uv build --wheel` 成功。
 - 没做的：英文 README、改名（“Copilot”是微软的商标）、代码注释里的中文原话。仓库设成公开由 Steven 在 GitHub 上自己做。
+## 开源准备的三件小事：CI、删掉控制台菜单、!skip 和 !upgrade（2026-11-30，开局窗口会话）
+
+主会话的任务：Steven 打算把项目开源，清单里不用他定的几项“先分下去”。许可证、改名、个人信息、git 历史等他定，这里都没碰。第 2 件原来是“start.cmd 显示中文”，做完以后 Steven 说 “we don't need command start option”，主会话改成删掉控制台菜单；换字体的提交（17a6967）用 cdf97ca 撤掉了。
+
+**做了什么**
+- **CI**：`.github/workflows/ci.yml`，push 和 PR 时在 windows-latest 上跑 `uv sync --locked`、`ruff check .`、`mypy copilot spikes scenarios`、`pytest`。uv 固定 0.13.9（和这台机器一样，`uv.lock` 是 revision 5），Python 由 `uv sync` 按 `.python-version`（3.12）装。`SC2PATH` 指向一个空目录：runner 上没有 SC2。没加 ubuntu：这里没有 Linux（没装 WSL 发行版），测试没在 Linux 上跑过（Tk 窗口的测试要显示器，语音是 SAPI），加了第一次 push 多半就是红的。
+- **删掉控制台菜单**（Steven："we don't need command start option"）：开局窗口（`copilot gui`）是唯一的菜单。
+  - 删掉的文件：`start.cmd`。
+  - 删掉的命令：`copilot start`（`copilot/main.py` 的 `_cmd_start` 和它的子命令，`--help` 和文件头的说明）。
+  - `copilot/launcher.py` 里只给菜单用的（用 AST 从窗口、`main.py`、其他测试用到的名字往里追，追不到的才删）：`run_launcher`、`ask_choices`、`ask_slot`、`ask_assists`、`_change_assists`、`assist_row`、`names_shown`、`menu_words`、`game_en`、`choose`、`_options`、`_valid`、`_default`、`too_deep`、`map_where`、`Quit`、`QUIT_WORDS`、`Ask`、`Say`、`ENGLISH`、`NOTES`、`NO_TEAM_MAP`、`RANDOM_STARTS`、`SLOT_FIELDS`（846 行剩 466 行）。`copilot/ui_text.py` 里只有菜单用的 `console_shows_chinese`、`console_font`、`CHINESE_FONTS`。`config/ui.*.yaml` 里 36 个 `menu_*`。
+  - 留下的共用部分（窗口和 `copilot play` 用）：`Choices`（`play_argv`、`describe`、`for_game`）、`Slot`、`MapEntry`、`Option`、`installed_maps`、`maps_for_mode`、`available_modes`、`start_count`、`is_test_map`、`build_options`、`swapped_build`、`initial_choices`、`remembered_slots`、`remembered_assists`、`load_last`、`save_last`、`saved_form`、`remember_language`、`command_line`（“等于命令”那一行），常量 `LAST_PATH`（`runs/start-last.json`）、`RACES`、`DIFFICULTIES`、`AI_BUILDS`、`MODES`、`TEAM_SIZES`、`MAX_SLOTS`、`DEFAULT_*`。`copilot play` 的参数、`--assist` 一个没动。模块名 `launcher.py` 没改（窗口、测试和别的会话的文档都这么叫它），文件头改写了。
+  - 测试：`tests/test_launcher.py` 从 49 个减到 33 个：去掉往菜单里打答案的（回车默认、编号和名字、答错再问、q 退出、回车重开上一局、`copilot start` 开局、菜单里改开关和队号、2v2 问答、中文菜单、控制台字体……），留下共用部分的；菜单测过、窗口也要的几件改成直接测 `initial_choices`（配置的默认和存下来的 json、上一局的图没了或 build 不是这个种族的、没装地图、记住的 2v2、没有队伍图时 2v2 退回 1v1）。`tests/test_languages.py` 去掉 `menu_*` 的测试，`--lang` 那项改用 `gui`；`tests/test_command_line.py` 的参数表去掉 `start`。
+  - 文字：README（“喜欢命令行的”改成用窗口里的“等于命令”，另外五处）、`docs/manual-test.md`（开局菜单一节里还有用的两项“随机种族”“电脑的打法”改成用窗口，其他四处）、`config/default.yaml`、`copilot/gui.py`、`copilot/assists.py`、`copilot/telemetry/runlog.py`、`.github/workflows/ci.yml` 里提到菜单的地方。
+- **!skip、!upgrade**：教练的 `build_skip`（落后的一步跳过，“先跳过星门”）和 `upgrade_next`（升级建筑空着，“锻炉空着：升地面攻击二级”）按 `!plan`、`!gasmore` 的做法加进 `copilot/control/names.py` 的 `COACH_RULES`，聊天词 `skip`、`upgrade`。`!help`、`!status`、状态行（`| skip:off upgrade:off`）、开局窗口辅助页“教练和编队”一节、`--assist skip=off` 都跟着出来。名字：跳过落后的步骤 / Skip steps left behind，升级提醒 / Upgrade reminders（`config/messages.*.yaml` 只加了两行）。README 和 `docs/manual-test.md` 的开关表各加两行。`!skip off` 时 build 一直等那一步（屏幕 `BEHIND`），不再跳过。
+
+**检查**
+- 删掉菜单以后（这个工作区）：ruff 通过；mypy 229 个文件没有问题；pytest 2367 个全过（51 秒）；`SC2PATH` 指向空目录再跑一次，2367 个全过（49 秒）。少的 18 个是删掉的菜单测试和撤掉的两个换字体测试。
+- 本地模拟 CI（删菜单之前，5a6a49d）：把分支 clone 到一个干净目录（没有 `runs/`、`.venv`、没进 git 的图片），`SC2PATH` 指向空目录，`uv sync --locked`、ruff、mypy、pytest：ruff 通过；mypy 229 个文件没有问题；pytest 2385 个全过（58 秒）。第一次模拟（41ff13f）有 3 个没过，都修了：`tests/test_no_sc2.py` 的守卫测试走到 burnysc2 的 `maps.get`，没装 SC2 就退出，现在在 `no_preflight` 里把地图查找换成假的（测试照样查守卫，不用跳过）；我的新测试从另一个测试文件导入了东西（`tests/test_fakes.py` 不许），改成自带；两个新开关不在 lean 的 covers 里（见下）。
+- 新单测：`tests/test_switches_in_game.py`（解析、三族各一局 `!skip off`/`!upgrade off` 的语音、`!status`、状态行；三族各一个“关掉时不跳过/不提醒，开回来就有”）。`tests/test_wiring.py`、`tests/test_assists.py` 手写的列表补上两项。
+- `tests/test_suite_covers.py`：`coach.build_skip`、`coach.upgrade_next` 现在是有开关的功能，lean 里还没有哪一项写它们的 covers；任务说不改 `config/suites.yaml`，就放进 `NOT_IN_LEAN`，理由写在那里，由主会话定挂到哪一项。
+- `copilot suite lean --only coach`：PASS（`runs/suite-lean-20261130-133105`，`runs/scenario-coach-20261130-133554`）：这局墙钟 23 秒、游戏 55 秒；套件记的 313 秒、14 次是在等游戏位（当时另有一局在跑）。日志里 burnysc2 的 “Unknown creation_ability in calculate_cost”（ARBITERMP 等）是它自己的，不影响判定。
+- 截图（`runs/screenshots/`，不进 git）：`start-window-assists-20261130.jpg`，辅助页里有“跳过落后的步骤 !skip”和“升级提醒 !upgrade”。
+
+**CI 里跳过的测试**：本地模拟一个都没跳过，因为这台机器装了地图包。真 runner 上会跳过 3 个，原因测试里都写了：`tests/test_map_preview.py` 两个、`tests/test_team_maps.py` 一个，它们读写死的 `C:\Program Files (x86)\StarCraft II\Maps\Melee`（“the Melee map pack is not installed”）。另有 4 个只在非 Windows 跳过（`sys.platform != "win32"`），windows-latest 上照跑。没有哪个测试需要真的开游戏：`tests/conftest.py` 让任何启动 SC2 的调用直接失败。
+
+**要等第一次 push 才知道的**
+- `astral-sh/setup-uv@v6` 能不能装 uv 0.13.9；`uv sync --locked` 在 runner 上认不认 `uv.lock`（`exclude-newer-span = "P7D"`）。
+- Tk 窗口的测试在 runner 上能不能开窗口（服务器版 Windows，有桌面会话，一般可以）。
+- runner 上没有中文 SAPI 语音，可能连英文语音也没有；本地没法模拟“没有语音”。
+- 测试时间：本地全量约 60 秒（4 个进程）；runner 只有 4 核，`tests/conftest.py` 的 60 秒卡死上限是单个测试的，应该够。
+
+**已知问题、没做的**
+- 开局窗口比这台笔记本的工作区高（窗口 915，工作区 860，按 1440×900 算），底部一截在任务栏后面。改之前（c17e7c9）量也是 915，不是这次加的两行造成的。
+- action 用的是大版本标签（`actions/checkout@v4`、`astral-sh/setup-uv@v6`），没按提交号固定；开源后要不要固定由 Steven 定。
+- `CLAUDE.md` 常用命令里还有 `uv run copilot start` 一行（CLAUDE.md 归 Steven，没改），等主会话问他。
+- 还写着“the window and the menu”的旧说明没改，因为在别的会话的范围：`builds/*/README.md`（三处）、`copilot/coach/build_tracker.py`（两处 docstring）。
+- 菜单会提示放得太深、读不到的地图（`too_deep`），窗口没有这个提示；README 和手动测试改成“列表里没有就看是不是太深”。要的话可以在窗口里加。
