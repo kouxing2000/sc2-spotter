@@ -6,16 +6,17 @@ puts every switch in the game chat; !help puts every command there. No SC2."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
-import test_coach_spend as spend  # its builds and units: a step left behind, an idle forge
 from fakes import PLAN_POINTS as POINTS
-from fakes import Game, building, coach_for, config, nexus, unit
+from fakes import Game, building, coach_for, coach_snap, config, nexus, unit, worker
 from fakes_bot import FakeClient
 
 from copilot.assists import GENERAL, MACRO, MICRO, catalog
+from copilot.coach.build_tracker import BuildOrder, load_build
 from copilot.coach.facts import GameFacts
 from copilot.coach.messages import load_messages
 from copilot.config import RACE_NAMES, load_config
@@ -394,33 +395,94 @@ def test_skip_and_upgrade_have_english_names() -> None:
     ]
 
 
+class Kit(NamedTuple):
+    """A race's units for the two rules (as tests/test_coach_spend.py has them)."""
+
+    hall: str
+    worker: str
+    supply: str
+    prod: str  # a production building (Zerg: the pool)
+    other: str  # another building with no prerequisite but the hall
+    lab: str  # where the first upgrade chain is researched
+    l1: str
+    l2: str
+    l2_needs: str  # what level 2 needs first
+    army: str  # a unit the chain helps
+
+
+KITS = {
+    "terran": Kit(
+        *("COMMANDCENTER", "SCV", "SUPPLYDEPOT", "BARRACKS", "ENGINEERINGBAY", "ENGINEERINGBAY"),
+        *("TERRANINFANTRYWEAPONSLEVEL1", "TERRANINFANTRYWEAPONSLEVEL2", "ARMORY", "MARINE"),
+    ),
+    "protoss": Kit(
+        *("NEXUS", "PROBE", "PYLON", "GATEWAY", "FORGE", "FORGE"),
+        *("PROTOSSGROUNDWEAPONSLEVEL1", "PROTOSSGROUNDWEAPONSLEVEL2", "TWILIGHTCOUNCIL", "ZEALOT"),
+    ),
+    "zerg": Kit(
+        *("HATCHERY", "DRONE", "OVERLORD", "SPAWNINGPOOL", "EVOLUTIONCHAMBER", "EVOLUTIONCHAMBER"),
+        *("ZERGMISSILEWEAPONSLEVEL1", "ZERGMISSILEWEAPONSLEVEL2", "LAIR", "ROACH"),
+    ),
+}
+
+
+def kit_build(
+    tmp_path: Path, race: str, steps: list[str], army: str | None = None, supply: int = 12
+) -> BuildOrder:
+    lines = [f"name: test\nrace: {race}\nsteps:"]
+    lines += [f"  - {{ supply: {supply}, item: {it}, say: s{i} }}" for i, it in enumerate(steps)]
+    if army:
+        lines += ["army:", f"  {army}: 1"]
+    path = tmp_path / "switch_build.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return load_build(path)
+
+
+def kit_said(
+    coach: Any, own: Any, start: float, end: float, rule: str, **money: Any
+) -> list[float]:
+    """When `rule` spoke, every 0.5 s from `start` to `end`; `own`: a function of the time."""
+    upgrades = money.pop("upgrades", ())
+    out, t = [], start
+    while t < end:
+        snap = replace(coach_snap(own(t), t, upgrades=upgrades), **money)
+        out += [t for r in coach.step(snap, "auto", "auto") if r.rule == rule]
+        t += 0.5
+    return out
+
+
 @pytest.mark.parametrize("race", EVERY)
 def test_skip_off_in_game_keeps_the_step_until_on_again(race: str, tmp_path: Path) -> None:
-    """!skip off: a step left behind stays the next one (the build waits for it, "BEHIND");
-    on again, it is skipped as before ("先跳过..."). Builds on tests/test_coach_spend.py."""
-    r = spend.R[race]
-    facts = GameFacts(costs={r.prod: (150, 0), r.other: (125, 0)})
-    coach = coach_for(race, spend.moved_on_build(tmp_path, race), facts=facts)
+    """!skip off: a step left behind stays the next one (the build waits for it, "BEHIND"),
+    though you expanded past it; on again, it is skipped as before ("先跳过...")."""
+    k = KITS[race]
+    build = kit_build(tmp_path, race, [k.prod, k.hall, k.other])
+    facts = GameFacts(costs={k.prod: (150, 0), k.other: (125, 0)})
+    coach = coach_for(race, build, facts=facts)
+
+    def own(t: float) -> list[Any]:  # the expansion done at 5 s: you moved on
+        mine = [building(1, k.hall), worker(2, k.worker), building(3, k.supply)]
+        return mine + ([building(9, k.hall)] if t >= 5.0 else [])
+
     coach.set_rule("build_skip", False)
-    own = spend.expanded(r)
-    assert spend.run(coach, own, 0.0, 120.0, ("build_skip",), minerals=400) == []
+    assert kit_said(coach, own, 0.0, 120.0, "build_skip", minerals=400) == []
     assert coach.tracker is not None and not coach.tracker.skipped
     assert coach.next_line is not None and coach.next_line.endswith("BEHIND")
     coach.set_rule("build_skip", True)
-    said_on = spend.run(coach, own, 120.0, 122.0, ("build_skip",), minerals=400)
-    assert [x.rule for _, x in said_on] == ["build_skip"]
-    assert set(coach.tracker.skipped) == {0, 1}
+    assert len(kit_said(coach, own, 120.0, 122.0, "build_skip", minerals=400)) == 1
+    assert 0 in coach.tracker.skipped
 
 
 @pytest.mark.parametrize("race", EVERY)
 def test_upgrade_off_in_game_says_no_level_until_on_again(race: str, tmp_path: Path) -> None:
     """!upgrade off: an idle upgrade building is not told its next level; on again, it is."""
-    r = spend.R[race]
-    coach = spend.upgrade_coach(race, tmp_path)
-    own = spend.base(r, building(12, r.lab), building(13, r.l2_needs))
-    money: dict[str, Any] = {"minerals": 500, "vespene": 500, "upgrades": (r.l1,)}
+    k = KITS[race]
+    build = kit_build(tmp_path, race, [k.other], army=k.army, supply=200)  # never due
+    coach = coach_for(race, build, facts=GameFacts(costs={k.l1: (100, 100), k.l2: (150, 150)}))
+    mine = [building(1, k.hall), worker(2, k.worker), building(3, k.supply)]
+    mine += [building(12, k.lab), building(13, k.l2_needs)]
+    money: dict[str, Any] = {"minerals": 500, "vespene": 500, "upgrades": (k.l1,)}
     coach.set_rule("upgrade_next", False)
-    assert spend.run(coach, own, 0.0, 30.0, ("upgrade_next",), **money) == []
+    assert kit_said(coach, lambda t: mine, 0.0, 30.0, "upgrade_next", **money) == []
     coach.set_rule("upgrade_next", True)
-    said_on = spend.run(coach, own, 30.0, 32.0, ("upgrade_next",), **money)
-    assert [x.rule for _, x in said_on] == ["upgrade_next"]
+    assert len(kit_said(coach, lambda t: mine, 30.0, 32.0, "upgrade_next", **money)) == 1
