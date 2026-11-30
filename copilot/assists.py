@@ -19,11 +19,18 @@ A new behavior shows up here (and in the window) once it is built and has its co
            coach.<rule>.enabled                      the coach's rules switched on their own
                                                      (copilot/control/switches.py COACH_SWITCHES:
                                                      !plan, !scout, !afford, !more, !gasmore)
+  number   auto_group.group, .exclude_group,         the control groups auto_group uses
+           .buildings_group                          (GROUP_NUMBERS: army_group=3, exclude_group=
+                                                     none...): 0-9 but temp_group (9, the
+                                                     copilot's), all different (`clashes`)
+
+The numbers (Steven, 2026-11-29: "自动编队是编到哪一队，是用我的默认的 2，还是用用户可以指定的
+别的数字") are no switch: no chat word changes them in game, `all=off` leaves them.
 
 An assist built for every race is shared; one built for some races only is those races' own
 (Terran auto_repair, Protoss auto_chrono, Zerg auto_inject / auto_queens / auto_creep; of the
 coach's rules production_more, which Zerg's coach does not have: coach_rule_applies).
-"""
+"""  # noqa: RUF002 (his words, with their full-width commas)
 
 from __future__ import annotations
 
@@ -42,7 +49,8 @@ if TYPE_CHECKING:
 ON, OFF = "on", "off"
 ALL = "all"  # --assist all=off: every assist off (the copilot does nothing)
 SWITCH = (OFF, ON)
-MICRO, MACRO, GENERAL = "micro", "macro", "general"
+MICRO, MACRO, GENERAL, NUMBER = "micro", "macro", "general", "number"
+NONE = "none"  # a group number not wanted: the config's null (exclude_group)
 # (id, its key in the config, chat word): the switches that are not behaviors: the coach, its
 # rules switched on their own (deviation 190), auto_group
 GENERAL_SWITCHES = (
@@ -56,6 +64,14 @@ GENERAL_SWITCHES = (
     # (raw_affects_selection; copilot/control/auto_group.py)
     ("auto_group_buildings", ("auto_group", "buildings"), None),
 )
+# (id, its key in the config): the control groups auto_group uses (2026-11-29). The id is not
+# `group`: that is auto_group's chat word (--assist group=off)
+GROUP_NUMBERS = (
+    ("army_group", ("auto_group", "group")),  # new army goes here
+    ("exclude_group", ("auto_group", "exclude_group")),  # yours: kept out of army_group
+    ("buildings_group", ("auto_group", "buildings_group")),  # with auto_group_buildings on
+)
+MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its switch turns it off)
 
 
 @dataclass(frozen=True)
@@ -68,10 +84,27 @@ class Assist:
     base: str  # the value at `path` before any race's overrides (random's default)
     word: str | None  # the chat word: "gas" for !gas off|remind|auto
     names: Mapping[str, str]  # race -> the voice's name for it (config/messages.zh.yaml)
+    choices: tuple[str, ...] = ()  # NUMBER: the groups it takes ("0".."8", maybe "none")
 
     @property
     def values(self) -> tuple[str, ...]:
+        if self.kind == NUMBER:
+            return self.choices
         return MODES if self.kind == MACRO else SWITCH
+
+    def takes(self) -> str:
+        """Its values in short: "off|remind|auto", "0-8", "0-8|none"."""
+        if self.kind != NUMBER:
+            return "|".join(self.values)
+        digits = sorted(int(v) for v in self.values if v.isdigit())
+        runs: list[list[int]] = []
+        for d in digits:
+            if runs and d == runs[-1][-1] + 1:
+                runs[-1].append(d)
+            else:
+                runs.append([d])
+        text = ",".join(f"{r[0]}-{r[-1]}" if len(r) > 1 else str(r[0]) for r in runs)
+        return f"{text}|{NONE}" if NONE in self.values else text
 
     @property
     def shared(self) -> bool:
@@ -132,14 +165,40 @@ class Catalog:
             if name.strip().lower() == ALL:
                 if value.strip().lower() != OFF:
                     raise ValueError(f"--assist all={value}: all takes only off")
-                out.update({a.id: OFF for a in self.assists})
+                out.update({a.id: OFF for a in self.assists if a.kind != NUMBER})
                 continue
             a = self.find(name)
             v = value.strip().lower()
             if v not in a.values:
+                if a.kind == NUMBER:
+                    raise ValueError(
+                        f"--assist {name}={value}: {a.id} takes {a.takes()} (a control group; "
+                        f"the one left out is the copilot's, auto_group.temp_group)"
+                    )
                 raise ValueError(f"--assist {name}={value}: {a.id} takes {' | '.join(a.values)}")
             out[a.id] = v
         return out
+
+    def clashes(self, values: Mapping[str, str], race: str) -> list[tuple[str, str, str]]:
+        """The control groups two numbers share with these values (ids) over the race's start:
+        [(first id, second id, number)]. The config refuses them (AutoGroupConfig); the window
+        offers none of them, the menu and --assist say so."""
+        seen: dict[str, str] = {}  # number -> the id that has it
+        out: list[tuple[str, str, str]] = []
+        for a in self.for_race(race):
+            if a.kind != NUMBER:
+                continue
+            value = values.get(a.id, a.default(race))
+            if value == NONE:
+                continue
+            if value in seen:
+                out.append((seen[value], a.id, value))
+            else:
+                seen[value] = a.id
+        return out
+
+    def numbers(self) -> list[Assist]:
+        return [a for a in self.assists if a.kind == NUMBER]
 
     def changed(self, values: Mapping[str, str], race: str) -> dict[str, str]:
         """The values (ids) that differ from a game as `race`'s start, in catalog order; ids
@@ -156,9 +215,20 @@ class Catalog:
         shared default a race's file replaces (config/races/<race>.yaml `macro:` or
         `behaviors:`) is set there too, so the value holds for every race."""
         changes: dict[str, Any] = {}
-        for assist_id, value in self.resolve(values).items():
+        resolved = self.resolve(values)
+        for first, second, number in self.clashes(resolved, cfg.game.race):
+            given = [i for i in (first, second) if i in resolved] or [second]
+            raise ValueError(
+                f"--assist {given[-1]}={number}: {first} and {second} would both be group "
+                f"{number}; army_group, exclude_group and buildings_group need different groups"
+            )
+        for assist_id, value in resolved.items():
             a = self.by_id()[assist_id]
-            setting: str | bool = value if a.kind == MACRO else value == ON
+            setting: str | bool | int | None
+            if a.kind == NUMBER:
+                setting = None if value == NONE else int(value)
+            else:
+                setting = value if a.kind == MACRO else value == ON
             _put(changes, a.path, setting)
             section, key = a.path[0], a.path[-1]
             if section in ("behaviors", "macro"):
@@ -188,7 +258,14 @@ def _get(cfg: Config, path: Sequence[str]) -> object:
 def _text(value: object) -> str:
     if isinstance(value, bool):
         return ON if value else OFF
-    return str(value)
+    return NONE if value is None else str(value)
+
+
+def group_choices(cfg: Config, assist_id: str, base: str) -> tuple[str, ...]:
+    """The groups a number takes: 0-9 but temp_group (the copilot's: it holds your selection
+    for a moment), and none where the config takes null for it (or has it so)."""
+    digits = tuple(str(n) for n in range(10) if n != cfg.auto_group.temp_group)
+    return (*digits, NONE) if assist_id in MAY_BE_NONE or base == NONE else digits
 
 
 def macro_path(cfg: Config, race: str, assist_id: str) -> tuple[str, ...] | None:
@@ -214,6 +291,7 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
     words = language or cfg.game.language  # the names' language (the window's choice)
     shared_names = load_messages(language=words).names
     general: dict[str, dict[str, str]] = {i: {} for i, _, _ in GENERAL_SWITCHES}  # race -> value
+    numbers: dict[str, dict[str, str]] = {i: {} for i, _ in GROUP_NUMBERS}  # race -> value
     for race in RACE_NAMES:
         race_cfg = with_overrides(cfg, {"game": {"race": race}}).for_race()
         settings = race_cfg.races.get(race)
@@ -221,6 +299,8 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
         for assist_id, key, _ in GENERAL_SWITCHES:
             if assist_id not in COACH_SWITCHES or coach_rule_applies(assist_id, suggest):
                 general[assist_id][race] = _text(_get(race_cfg, key))
+        for assist_id, key in GROUP_NUMBERS:
+            numbers[assist_id][race] = _text(_get(race_cfg, key))
         profile = get_race(race)
         names = load_messages(race=race, language=words).names
         macro_word = first_words({**MACRO_WORDS, **profile.chat_words})
@@ -281,6 +361,21 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
                 base=_text(_get(cfg, key)),
                 word=word,
                 names={RANDOM: shared_names.get(assist_id, "")},
+            )
+        )
+    for assist_id, key in GROUP_NUMBERS:
+        base = _text(_get(cfg, key))
+        assists.append(
+            Assist(
+                id=assist_id,
+                kind=NUMBER,
+                path=key,
+                races=tuple(RACE_NAMES),
+                defaults=numbers[assist_id],
+                base=base,
+                word=None,  # no chat word: !group turns the grouping off and on, not these
+                names={RANDOM: shared_names.get(assist_id, "")},
+                choices=group_choices(cfg, assist_id, base),
             )
         )
     return Catalog(tuple(assists), language=words)

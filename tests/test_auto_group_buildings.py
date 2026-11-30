@@ -56,6 +56,16 @@ def test_buildings_group_must_differ_from_the_others(taken: int) -> None:
         config({"auto_group": {"buildings_group": taken}})
 
 
+def test_another_group_and_its_label() -> None:
+    """The start window's buildings_group (2026-11-29): they go there, labelled with it."""
+    cfg = config({"auto_group": {"buildings": True, "buildings_group": 6}}).auto_group
+    assert config().auto_group.building_label == "G4" and cfg.building_label == "G6"
+    actions, _ = AutoGroup(cfg).buildings(snapshot([building(1, "BARRACKS")], time=5.0))
+    assert actions == [select(1), GroupAction("append", 6)]
+    fixed = config({"auto_group": {"buildings_label": "PROD"}}).auto_group
+    assert fixed.building_label == "PROD"  # no {group}: as it is
+
+
 def test_the_bot_starts_the_game_with_raw_affects_selection_only_for_buildings() -> None:
     off = CopilotBot(config())
     assert off.raw_affects_selection is False and not off.sink.wraps

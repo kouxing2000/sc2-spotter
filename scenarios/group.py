@@ -36,6 +36,11 @@ leaves the group he just added to selected (copilot/control/auto_group.py, `rest
 "excluded"). Group 3 is measured, not
 judged: the steal takes group 1's units out of every other group, so it is expected to empty.
 
+The numbers are the config's (2026-11-29: chosen in the start window, or `copilot scenario
+group --assist army_group=3`): "group 2" above is auto_group.group, "group 1" its
+exclude_group, and "group 3" the first of OTHER_GROUPS none of auto_group's has (5 when the
+copilot's is 3). scenario.json keeps the three (`groups`).
+
 In the arena (scenarios/arena.py): no bases, no macro; the stand-in SCV and the army come where
 our base was (the start location), and the camera follows them.
 """
@@ -57,6 +62,8 @@ from scenarios.synthetic_human import SyntheticHuman
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
 
+# the human's other group (Ctrl+3 above): the first of these auto_group does not use
+OTHER_GROUPS = (3, 5, 6, 7, 8, 0, 4, 2, 1)
 STAGE_S = 3.5  # each stage: the human acts, units appear 0.5 s later, the check at the end
 SPAWN_AFTER_S = 0.5
 
@@ -123,9 +130,10 @@ def selected_tags(bot: CopilotBot) -> frozenset[int]:
 
 
 class GroupScenario:
-    def __init__(self, group: int, exclude: int) -> None:
+    def __init__(self, group: int, exclude: int, other: int = 3) -> None:
         self.group = group
         self.exclude = exclude
+        self.other = other  # the human's other group, to see what the steal leaves of it
         self.checks: list[Check] = []
         self.index = 0
         self.phase = "act"
@@ -207,7 +215,7 @@ class GroupScenario:
         if act == "make_group1":
             await human.select_army()
             await human.set_group(self.exclude)
-            await human.set_group(3)
+            await human.set_group(self.other)
             await human.select_idle_worker()
             self.group1 = self.army(bot)
         elif act == "mixed":
@@ -227,7 +235,7 @@ class GroupScenario:
         check = Check(stage.name, stage.want_group, stage.want_selected)
         check.group = counts.get(self.group, 0)
         check.group1 = counts.get(self.exclude, 0)
-        check.group3 = counts.get(3, 0)
+        check.group3 = counts.get(self.other, 0)
         check.selected = len(now)
         alive = {t for t in self.before if t in {u.tag for u in bot.all_own_units}}
         wants: dict[str, set[int]] = {
@@ -249,7 +257,7 @@ class GroupScenario:
         self.checks.append(check)
         print(
             f"[group] {stage.name}: group {self.group} {check.group} (want {stage.want_group}), "
-            f"group {self.exclude} {check.group1}, group 3 {check.group3}, selected "
+            f"group {self.exclude} {check.group1}, group {self.other} {check.group3}, selected "
             f"{check.selected} ({'ok' if check.selection_ok else 'WRONG'}): "
             f"{'PASS' if check.ok else 'FAIL'}",
             flush=True,
@@ -263,6 +271,7 @@ class GroupScenario:
             "verdict": "PASS" if ok else "FAIL",
             "checks": [asdict(c) for c in self.checks],
             "group3_after_the_steal": group3,  # 4 at Ctrl+3: what the steal left of it
+            "groups": {"group": self.group, "exclude": self.exclude, "other": self.other},
             "auto_group": self.stats,
         }
 
@@ -276,8 +285,12 @@ def run(cfg: Config, **_: object) -> int:
             "macro": {"idle_worker": {"mode": "off"}},  # the stand-in SCV stays idle
         },
     )
-    exclude = cfg.auto_group.exclude_group
-    scenario = GroupScenario(cfg.auto_group.group, 1 if exclude is None else exclude)
+    groups = cfg.auto_group
+    exclude = 1 if groups.exclude_group is None else groups.exclude_group
+    used = {groups.group, exclude, groups.temp_group, groups.buildings_group}
+    other = next(g for g in OTHER_GROUPS if g not in used)
+    print(f"[group] groups: copilot {groups.group}, yours {exclude}, other {other}", flush=True)
+    scenario = GroupScenario(groups.group, exclude, other)
     outcome = run_copilot_game(
         cfg,
         realtime=False,
@@ -289,7 +302,7 @@ def run(cfg: Config, **_: object) -> int:
     results["game_error"] = outcome.error
     write_json(outcome.run_dir / "scenario.json", results)
     print(f"\n[group] auto_group: {scenario.stats}")
-    print(f"[group] group 3 after the steal: {results['group3_after_the_steal']} (was 4)")
+    print(f"[group] group {other} after the steal: {results['group3_after_the_steal']} (was 4)")
     print(f"[group] result: {results['verdict']}")
     print(f"  details: {outcome.run_dir / 'scenario.json'}", flush=True)
     if outcome.error:

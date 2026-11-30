@@ -1462,7 +1462,9 @@ class AutoGroupConfig(_Strict):
         "LAIR",
         "HIVE",
     )
-    buildings_label: AsciiText = "G4"  # on each one for buildings_label_s once it is in
+    # on each one for buildings_label_s once it is in; {group}: buildings_group (G4), so the
+    # label follows a group chosen in the start window (2026-11-29)
+    buildings_label: AsciiText = "G{group}"
     buildings_label_s: float = Field(default=3.0, ge=0.0)
     buildings_color: tuple[int, int, int] = (150, 220, 255)
 
@@ -1487,6 +1489,11 @@ class AutoGroupConfig(_Strict):
     def wraps_selection(self) -> bool:
         """The game starts with raw_affects_selection on (copilot/bot.py): buildings on."""
         return self.enabled and self.buildings and self.buildings_group is not None
+
+    @property
+    def building_label(self) -> str:
+        """The overlay's label on a building just put in the group: "G4"."""
+        return self.buildings_label.replace("{group}", str(self.buildings_group))
 
 
 class LimitsConfig(_Strict):

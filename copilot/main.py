@@ -89,7 +89,9 @@ LANG_HELP = (
 )
 ASSIST_HELP = (
     "start an assist with this value, e.g. auto_gas=off, auto_join=off, coach=off (repeatable or "
-    "a comma list; macro: off|remind|auto, others: on|off; the chat word works as the name)"
+    "a comma list; macro: off|remind|auto, others: on|off; the chat word works as the name); "
+    "auto_group's groups: army_group=3, exclude_group=1|none, buildings_group=4 (0-8, all "
+    "different: 9 is the copilot's)"
 )
 DRILL_WAVES = 6
 

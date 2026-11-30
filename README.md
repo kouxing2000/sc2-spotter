@@ -46,7 +46,7 @@ uv run copilot gui --shortcut
 3. **电脑的打法**（Computer's style）：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）
 4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着 `(test)`；右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点，下面写 `test map: no terrain in its minimap`；Empty128 一个出生点都没有，框里写 `no start locations`
 5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
-6. **辅助技能的开关**：在第二个标签页 **Assists** 里。左边是微操（躲技能、拉散、后撤、闪烁、参战，各自 on / off）和教练、自动编队（on / off）；右边是运营（空闲农民、补人口、补农民、采气，各自 off / remind / auto：关 / 只提醒 / 自动做），下面是你选的种族自己的（人族自动修理；神族星空加速；虫族注卵、补女王、铺军毯）。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（`Assists (2 changed)`）；**Reset to defaults** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
+6. **辅助技能的开关**：在第二个标签页 **Assists** 里。左边是微操（躲技能、拉散、后撤、闪烁、参战，各自 on / off）和教练、自动编队（on / off），再下面是自动编队用的三个队号（新兵进的队，默认 2；你手编、副驾不动的队，默认 1，也可以选 none 不要；造兵建筑进的队，默认 4，“造兵建筑编队”开着才用）：0–8 里选，三个队互不相同，下拉里只列空着的，9 归副驾（它临时存你的选中），不能选；右边是运营（空闲农民、补人口、补农民、采气，各自 off / remind / auto：关 / 只提醒 / 自动做），下面是你选的种族自己的（人族自动修理；神族星空加速；虫族注卵、补女王、铺军毯）。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（`Assists (2 changed)`）；**Reset to defaults** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
 7. **模式**（右上角 MODE）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着 `no team map yet`。选 2v2 时：电脑那一栏变成 OPPONENT 1（教练的 build 按它的种族选），下面多两行：你的盟友（Your ally）和 Opponent 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。命令行菜单（`copilot start`）一样：有队伍图时第一个问题是模式。都记在 `runs\start-last.json`；以前存的文件没有模式，就是 1v1。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言，默认中文。点一下窗口马上换，并记在 `runs\start-last.json`；命令行是 `--lang zh|en`（`play`、`start`、`gui`、`autotest` 都认）。英文用 Windows 自带的英文语音（Microsoft David）；没装英文语音时这局照样说中文，并提示一句。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 
@@ -56,7 +56,7 @@ uv run copilot gui --shortcut
 - 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
 - 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，例如 `Victory as zerg (random), game time 12:34`，下面是赛后摘要；“Open summary” 用记事本打开 `summary.json`，“Open run folder” 打开这局的文件夹（录像也在里面），“Open log” 打开这局的全部输出（`runs\start-gui.log`）。
 - 游戏进行中关掉这个窗口，游戏照样打下去。
-- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。“造兵建筑编队”（auto_group_buildings，默认关：造好的兵营、传送门、孵化场这些自动进 4 队，9 队归副驾用）也只能开局前设，没有聊天命令。
+- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。“造兵建筑编队”（auto_group_buildings，默认关：造好的兵营、传送门、孵化场这些自动进 4 队，9 队归副驾用）也只能开局前设，没有聊天命令。三个队号也只能开局前选；游戏里 `!status` 会说现在用的是哪几队（例如“自动编队开（3队，不动1队）”）。
 
 选择记在 `runs\start-last.json`（辅助技能的开关也在里面，各个种族的都记着），和下面的命令行菜单共用。
 
@@ -80,7 +80,7 @@ uv run copilot gui --shortcut
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
 | `--build` | `uv run copilot builds` 列出的 key、一个 build 文件，或 `none` | 这个对阵的默认 build |
-| `--assist` | `名字=值`，可以写多次，也可以用逗号连起来：运营的 `off` `remind` `auto`，其他的 `on` `off`；名字用 id（`auto_gas`）或聊天命令的词（`gas`） | 配置里的值 |
+| `--assist` | `名字=值`，可以写多次，也可以用逗号连起来：运营的 `off` `remind` `auto`，其他的 `on` `off`；名字用 id（`auto_gas`）或聊天命令的词（`gas`）；自动编队的队号：`army_group=3`、`exclude_group=1`（或 `none`）、`buildings_group=4`，0–8，三个互不相同（9 归副驾） | 配置里的值 |
 | `--config` | 一个 YAML 文件，只写要改的键，合并到 `config/default.yaml` 上 | 无 |
 
 ```powershell
@@ -91,6 +91,7 @@ uv run copilot play --race zerg --vs protoss --build roach           # 指定 bu
 uv run copilot play --build none                                     # 不跟 build
 uv run copilot play --assist auto_gas=off --assist join=off           # 开局就关掉自动采气和参战
 uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军毯只提醒，教练不说话
+uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
 uv run copilot runs                                                  # 最近 20 局和它们的合计（第 5 节）
 ```
@@ -133,7 +134,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
   | `!safety on\|off` | 辅助单位躲火力：医疗运输机、棱镜、观察者等没事做时挨打或进了射程，就退到部队后面，再跟着部队；在治疗、折跃、反隐的不躲，除非血低或打它的人多；装着兵的（空投）不管（support_safety，标签 `AI-safe`） |
   | `!voice on\|off` | 语音（静音） |
   | `!coach on\|off` | 教练的提醒；语音本身不关 |
-  | `!group on\|off` | 新造的部队自动编进 2 队；1 队是你自己编的，里面的兵会从 2 队拿掉（auto_group） |
+  | `!group on\|off` | 新造的部队自动编进 2 队；1 队是你自己编的，里面的兵会从 2 队拿掉（auto_group；队号在开局窗口的 Assists 里改，`--assist army_group=3`） |
   | `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
   | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
   | `!work off\|remind\|auto` | 空闲农民去采矿（idle_worker）：关 / 只提醒 / 自动做 |

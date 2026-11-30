@@ -247,6 +247,42 @@ def test_help_puts_every_command_in_the_chat(race: str) -> None:
     assert all(parse_chat(line) is None for line in chat)
 
 
+@pytest.mark.parametrize("language", ["zh", "en"])
+def test_status_and_group_on_say_the_groups(language: str) -> None:
+    """auto_group's groups as chosen before the game (2026-11-29: the start window's numbers):
+    after its state in the !status chat and after `!group on`; not when it is off."""
+    groups = {"group": 3, "exclude_group": 0}
+    game = Game(config({"game": {"language": language}, "auto_group": groups}))
+    game.tick()
+    game.copilot.drain_chat()
+    game.chat = ["!status"]
+    game.tick()
+    on = {"zh": "自动编队开（3队，不动0队）", "en": "Auto grouping on (group 3, not 0)"}[language]
+    assert any(on in line for line in game.copilot.drain_chat())
+    game.chat = ["!group off"]
+    game.tick()
+    off = {"zh": "自动编队关", "en": "Auto grouping off"}[language]
+    assert said(game)[-1] == off
+    game.chat = ["!status"]
+    game.tick()
+    chat = game.copilot.drain_chat()
+    assert any(line.endswith(off) or f"{off}," in line or f"{off}，" in line for line in chat)
+    assert not any("3" in line and off in line for line in chat)
+    game.chat = ["!group on"]
+    game.tick()
+    assert said(game)[-1] == on
+
+
+def test_the_groups_in_words() -> None:
+    from copilot.control.listing import group_detail
+
+    en = load_messages(language="en")
+    assert group_detail(MSG, 2, 1) == "（2队，不动1队）"
+    assert group_detail(MSG, 2, None) == "（2队）"  # exclude_group none
+    assert group_detail(MSG, 2, 1, 4) == "（2队，不动1队，造兵建筑4队）"  # buildings on
+    assert group_detail(en, 5, None, 0) == " (group 5, buildings 0)"
+
+
 def test_the_listing_functions() -> None:
     switches = [
         Switch("baneling_split", "micro", "off", "split"),

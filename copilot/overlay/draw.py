@@ -112,7 +112,7 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
             x, y = unit.position
             lift = Point3((x, y, unit.height + LABEL_LIFT))
             client.debug_text_world(
-                group.cfg.buildings_label, lift, group.cfg.buildings_color, cfg.label_size
+                group.cfg.building_label, lift, group.cfg.buildings_color, cfg.label_size
             )
     line = status_line(
         copilot.switches.master,

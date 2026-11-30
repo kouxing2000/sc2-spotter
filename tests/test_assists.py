@@ -12,7 +12,19 @@ from fakes import FakeSink, config
 
 from copilot import main as cli
 from copilot import runner
-from copilot.assists import GENERAL, MACRO, MICRO, OFF, ON, argv, catalog, describe, parse
+from copilot.assists import (
+    GENERAL,
+    MACRO,
+    MICRO,
+    NONE,
+    NUMBER,
+    OFF,
+    ON,
+    argv,
+    catalog,
+    describe,
+    parse,
+)
 from copilot.config import RACE_NAMES, RANDOM, with_overrides
 from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS
 from copilot.control.switches import BEHAVIOR_IDS, COACH_SWITCHES, MACRO_IDS
@@ -39,7 +51,7 @@ def test_every_built_behavior_has_its_switch() -> None:
     behavior (Phase 1's kite, Zerg's next one) appears once it has its config. When this fails,
     the new behavior's on/off or mode is not where copilot/assists.py looks (its docstring)."""
     for race in RACE_NAMES:
-        mine = {a.id for a in CATALOG.for_race(race) if a.kind != GENERAL}
+        mine = {a.id for a in CATALOG.for_race(race) if a.kind not in (GENERAL, NUMBER)}
         assert mine == set(built(CFG, race)), race
     general = {a.id for a in CATALOG.assists if a.kind == GENERAL}
     # with the coach's rules (190), and the buildings into group 4 (2026-11-29)
@@ -56,7 +68,8 @@ def test_kinds_values_order_and_words() -> None:
         assert by_id[behavior_id].values == ("off", "remind", "auto")
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
-    assert ids[-8:] == ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
+    assert ids[-11:-3] == ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
+    assert ids[-3:] == ["army_group", "exclude_group", "buildings_group"]  # the numbers last
     # no chat word: set at the start only (raw_affects_selection)
     assert by_id["auto_group_buildings"].word is None and by_id["auto_group_buildings"].chat() == ""
     words = {
@@ -157,6 +170,85 @@ def test_what_assist_refuses(texts: list[str], words: str) -> None:
         CATALOG.resolve(parse(texts))
 
 
+# ---------------------------------------------------------------- auto_group's numbers
+
+
+def test_the_group_numbers_come_from_the_config() -> None:
+    """Steven, 2026-11-29: which group the new army goes to, chosen before a game. 0-9 but
+    temp_group (9, the copilot's); none only for exclude_group (or where the config has it)."""
+    by_id = CATALOG.by_id()
+    numbers = {a.id: a for a in CATALOG.numbers()}
+    assert list(numbers) == ["army_group", "exclude_group", "buildings_group"]
+    digits = tuple(str(n) for n in range(9))
+    for assist_id, default, path in (
+        ("army_group", "2", ("auto_group", "group")),
+        ("exclude_group", "1", ("auto_group", "exclude_group")),
+        ("buildings_group", "4", ("auto_group", "buildings_group")),
+    ):
+        a = by_id[assist_id]
+        assert a.kind == NUMBER and a.path == path and a.word is None and a.chat() == ""
+        assert a.shared and all(a.default(race) == default for race in (*RACE_NAMES, RANDOM))
+    assert numbers["army_group"].values == digits and numbers["army_group"].takes() == "0-8"
+    assert numbers["exclude_group"].values == (*digits, NONE)
+    assert numbers["exclude_group"].takes() == "0-8|none"
+    assert numbers["buildings_group"].values == digits
+    names = ["新兵进的队", "你手编的队", "造兵建筑进的队"]
+    assert [a.name("zerg") for a in numbers.values()] == names
+    assert catalog(CFG, "en").by_id()["army_group"].name("terran") == "New army's group"
+    # another temp_group: that one is left out; a config's null: none offered and the start
+    other = catalog(config({"auto_group": {"temp_group": 0, "buildings_group": None}})).by_id()
+    assert other["army_group"].values == tuple(str(n) for n in range(1, 10))
+    assert other["army_group"].takes() == "1-9" and other["buildings_group"].default("zerg") == NONE
+    assert other["buildings_group"].takes() == "1-9|none"
+    assert catalog(config({"auto_group": {"temp_group": 5}})).by_id()["army_group"].takes() == (
+        "0-4,6-9"
+    )
+
+
+def test_the_group_numbers_reach_the_config() -> None:
+    values = CATALOG.resolve(parse(["army_group=3,exclude_group=none", "buildings_group=5"]))
+    assert values == {"army_group": "3", "exclude_group": NONE, "buildings_group": "5"}
+    cfg = CATALOG.apply(CFG, values)
+    groups = cfg.auto_group
+    assert (groups.group, groups.exclude_group, groups.buildings_group) == (3, None, 5)
+    assert groups.building_label == "G5"  # the overlay's label follows the group
+    assert CATALOG.changed(values, "terran") == values  # all three differ from the start
+    assert argv({"army_group": "3"}) == ["--assist", "army_group=3"]
+    # all=off: every switch off, the numbers as they are
+    every = CATALOG.resolve({"all": "off"})
+    assert not {"army_group", "exclude_group", "buildings_group"} & set(every)
+    assert CATALOG.apply(CFG, every).auto_group.group == 2
+
+
+@pytest.mark.parametrize(
+    ("texts", "words"),
+    [
+        (["army_group=9"], r"army_group takes 0-8 \(a control group; the one left out is"),
+        (["army_group=none"], "army_group takes 0-8"),
+        (["buildings_group=none"], "buildings_group takes 0-8"),
+        (["exclude_group=10"], r"exclude_group takes 0-8\|none"),
+        (["army_group=two"], "army_group takes 0-8"),
+    ],
+)
+def test_what_a_group_number_refuses(texts: list[str], words: str) -> None:
+    with pytest.raises(ValueError, match=words):
+        CATALOG.resolve(parse(texts))
+
+
+def test_no_two_numbers_share_a_group() -> None:
+    """The config refuses it (AutoGroupConfig); the catalog says which two, given the
+    race's start for the ones not given."""
+    assert CATALOG.clashes({}, "terran") == []
+    assert CATALOG.clashes({"army_group": "1"}, "terran") == [("army_group", "exclude_group", "1")]
+    assert CATALOG.clashes({"army_group": "4"}, RANDOM) == [("army_group", "buildings_group", "4")]
+    assert CATALOG.clashes({"army_group": "1", "exclude_group": NONE}, "zerg") == []
+    assert CATALOG.clashes({"army_group": "4", "buildings_group": "2"}, "terran") == []  # swapped
+    with pytest.raises(ValueError, match="army_group=4: army_group and buildings_group would"):
+        CATALOG.apply(CFG, {"army_group": "4"})
+    with pytest.raises(ValueError, match="exclude_group=3: army_group and exclude_group would"):
+        CATALOG.apply(CFG, {"army_group": "3", "exclude_group": "3"})
+
+
 def test_the_changes_reach_the_copilot() -> None:
     """auto_gas off, auto_join off, the coach and auto_group off, Zerg's creep on remind: the
     game's switch board, coach and auto_group start that way."""
@@ -204,6 +296,10 @@ def test_copilot_play_takes_assist(monkeypatch: pytest.MonkeyPatch, capsys: Any)
     assert cfg.macro.auto_gas.mode == "off" and cfg.races["protoss"].auto_chrono.mode == "remind"
     assert "[copilot] assists: auto_gas off, auto_chrono remind" in capsys.readouterr().out
     # a bad value stops before SC2: tests/test_cli.py
+    seen.clear()  # the group numbers (2026-11-29): the game's auto_group fills group 3
+    assert cli.main(["play", "--assist", "army_group=3", "--assist", "exclude_group=none"]) == 0
+    (cfg,) = seen
+    assert (cfg.auto_group.group, cfg.auto_group.exclude_group) == (3, None)
 
 
 def test_autotest_takes_assist_too(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

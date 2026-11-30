@@ -51,6 +51,13 @@ NOT_IN_LEAN = {
     # unit tests in tests/test_urgent_hold.py, and Phase 1's simtests when it came (f9aa72a:
     # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)
     "auto_supply.urgent_hold": "unit tests only",
+    # auto_group's numbers from the start window (2026-11-29): config values, not behaviors.
+    # Unit tests (tests/test_assists.py, test_gui.py, test_launcher.py); the lean `group` item
+    # plays the config's (2, 1); `scenario group --assist army_group=3` was run by hand. The
+    # brief kept them out of config/suites.yaml ("scenario group 已经在 lean 里就行")
+    "army_group": "unit tests; lean group runs the default",
+    "exclude_group": "unit tests; lean group runs the default",
+    "buildings_group": "unit tests; lean building_group runs the default",
 }
 
 

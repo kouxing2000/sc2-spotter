@@ -6,7 +6,8 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !dodge|!split|... on|off           one micro behavior (its words: copilot/control/names.py)
   !voice on|off                      voice (mute)
   !coach on|off                      the coach's reminders (section 8); voice stays on
-  !group on|off                      auto_group: new army in control group 2, minus group 1
+  !group on|off                      auto_group: new army in control group 2, minus group 1 (the
+                                     numbers: auto_group.group, exclude_group; the start window)
   !build list|KEY|off                the coach's build order: list, switch, none
   !army list|NAME                    the build's army mix (its armies: section)
   !work|!supply|... off|remind|auto  a moded behavior's mode (deviation 36; names.py); a race

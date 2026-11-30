@@ -438,6 +438,56 @@ def test_the_assists_are_changed_kept_and_reset(maps_dir: Path, tmp_path: Path) 
     assert json.loads(last.read_text(encoding="utf-8"))["assists"] == {}
 
 
+def test_the_group_numbers_in_the_menu(maps_dir: Path, tmp_path: Path) -> None:
+    """auto_group's numbers (Steven, 2026-11-29): rows like the switches, "0-8" their values,
+    a note that 9 is the copilot's; a group another number has is refused (and says which);
+    kept in runs/start-last.json and played as --assist army_group=3."""
+    last = tmp_path / "last.json"
+    answers = (
+        *("", "", "", "", "", "", "c"),
+        "army_group 9",  # the copilot's
+        "army_group 1",  # exclude_group's
+        "exclude_group none",
+        "army_group 1",  # free now
+        "buildings_group 1",  # army_group's now
+        "",
+        "",
+    )
+    argv, _, said = launch(maps_dir, last, *answers)
+    assert argv is not None and argv[-4:] == [
+        "--assist",
+        "army_group=1",
+        "--assist",
+        "exclude_group=none",
+    ]
+    row = next(line for line in said if "army_group" in line and "0-8" in line)
+    assert row.split()[1:4] == ["army_group", "2", "0-8"]  # before the change
+    assert any("exclude_group" in line and "0-8|none" in line for line in said)
+    assert any("9 is the copilot's" in line for line in said)
+    assert any("army_group takes 0-8" in line for line in said)
+    assert any("exclude_group is group 1 already" in line for line in said)
+    assert any("army_group is group 1 already" in line for line in said)
+    saved = json.loads(last.read_text(encoding="utf-8"))["assists"]
+    assert saved == {"army_group": "1", "exclude_group": "none"}
+    again, ask, _ = launch(maps_dir, last, "")  # one Enter: the same game, the same groups
+    assert again == argv and len(ask.prompts) == 1
+
+
+def test_remembered_group_numbers_that_clash_are_dropped(tmp_path: Path) -> None:
+    """A last game's numbers that share a group with the config's (the config changed
+    since): all three back to the config's; its switches are kept."""
+    from copilot.assists import catalog
+
+    assists = catalog(CFG)
+    last = {"assists": {"army_group": "4", "auto_gas": "off"}}  # buildings_group is 4
+    assert launcher.remembered_assists(last, assists) == (("auto_gas", "off"),)
+    last = {"assists": {"army_group": "4", "buildings_group": "5", "exclude_group": "none"}}
+    assert dict(launcher.remembered_assists(last, assists)) == last["assists"]
+    path = tmp_path / "last.json"  # and as start-last.json keeps them
+    path.write_text(json.dumps(last), encoding="utf-8")
+    assert launcher.load_last(path)["assists"] == last["assists"]
+
+
 def test_the_menu_shows_each_assists_chat_word_and_name(
     maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

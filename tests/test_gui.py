@@ -750,6 +750,8 @@ def test_the_assists_tab_lists_the_catalog(root: Any, maps_dir: Path, tmp_path: 
     assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists"  # nothing changed
     for assist in window.catalog.assists:  # each starts on the config's value, one button each
         assert window.assist_vars[assist.id].get() == assist.default("terran")
+        if assist.kind == "number":  # a dropdown (test_the_group_numbers_...)
+            continue
         assert [segment(window, assist.id, v).cget("text") for v in assist.values] == list(
             assist.values
         )
@@ -865,6 +867,45 @@ def test_the_assists_start_on_the_configs_values(root: Any, maps_dir: Path, tmp_
     assert "--assist" not in window.argv()  # the config's own values: nothing to pass
     segment(window, "auto_gas", "auto").invoke()
     assert window.argv()[-2:] == ["--assist", "auto_gas=auto"]
+
+
+def test_the_group_numbers_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """auto_group's numbers (Steven, 2026-11-29): a dropdown each, on the config's group,
+    offering the groups the other two do not have (never 9, the copilot's); a change is an
+    --assist on the command line, remembered, and reset."""
+    started: list[list[str]] = []
+
+    def start_game(argv: list[str], log_path: Path) -> FakeRun:
+        started.append(list(argv))
+        return FakeRun(log_path, codes=[None], lines=[])
+
+    window = make_window(root, maps_dir, tmp_path, start_game=start_game)
+    boxes = window.group_boxes
+    assert list(boxes) == ["army_group", "exclude_group", "buildings_group"]
+    assert [boxes[i].get() for i in boxes] == ["2", "1", "4"]
+    offered = {i: list(box.cget("values")) for i, box in boxes.items()}
+    assert offered["army_group"] == ["0", "2", "3", "5", "6", "7", "8"]
+    assert offered["exclude_group"] == ["0", "1", "3", "5", "6", "7", "8", "none"]
+    assert offered["buildings_group"] == ["0", "3", "4", "5", "6", "7", "8"]
+    assert window.assist_labels["army_group"].cget("text") == "New army's group"
+    window.assist_vars["army_group"].set("3")  # what picking 3 in its dropdown does
+    window.assist_vars["exclude_group"].set("none")
+    assert boxes["army_group"].get() == "3"
+    assert window.argv()[-4:] == ["--assist", "army_group=3", "--assist", "exclude_group=none"]
+    assert window.assist_labels["army_group"].cget("style") == "Changed.TLabel"
+    assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists (2 changed)"
+    assert "1" in boxes["buildings_group"].cget("values")  # none frees 1
+    assert "3" not in boxes["buildings_group"].cget("values")
+    window.start()
+    assert started[0][-4:] == ["--assist", "army_group=3", "--assist", "exclude_group=none"]
+    assert boxes["army_group"].instate(["disabled"])  # not while a game runs
+    saved = load_last(tmp_path / "last.json")["assists"]
+    assert saved == {"army_group": "3", "exclude_group": "none"}
+    again = make_window(root, maps_dir, tmp_path)  # the last game's groups
+    assert again.group_boxes["army_group"].get() == "3"
+    again.reset_assists()
+    assert [again.group_boxes[i].get() for i in boxes] == ["2", "1", "4"]
+    assert "--assist" not in again.argv()
 
 
 # ---------------------------------------------------------------- team games (2026-11-25)

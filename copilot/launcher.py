@@ -13,8 +13,9 @@ computer, so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23).
                    burnysc2's maps.get searches (copilot.preflight.map_files)
   coach build      the matchup's default, a build of your race (`copilot builds`), or none
   assists          Enter keeps them; c changes them (each micro behavior on/off, each macro
-                   behavior off/remind/auto, the coach, its rules, auto_group:
-                   copilot/assists.py), each with its chat word (!gas) and Chinese name
+                   behavior off/remind/auto, the coach, its rules, auto_group, and auto_group's
+                   group numbers 0-8, all different: copilot/assists.py), each with its chat
+                   word (!gas) and Chinese name
 
 Each question has a default: the last game's choice (runs/start-last.json, UTF-8; runs/ is not
 in git and not under AppData), else the config's. With a valid last game, one Enter plays it
@@ -488,12 +489,19 @@ def remembered_slots(saved: Any, defaults: Sequence[Slot]) -> tuple[Slot, ...]:
 def remembered_assists(
     last: Mapping[str, Any], catalog: Catalog | None
 ) -> tuple[tuple[str, str], ...]:
-    """The last game's assists that are still assists, each with a value it takes."""
+    """The last game's assists that are still assists, each with a value it takes. Its group
+    numbers only when no two share a group with the config's others (a config changed since:
+    all three back to the config's)."""
+    from copilot.assists import NUMBER
+
     saved = last.get("assists")
     if catalog is None or not isinstance(saved, Mapping):
         return ()
     known = catalog.by_id()
-    return tuple((i, v) for i, v in saved.items() if i in known and v in known[i].values)
+    kept = {i: v for i, v in saved.items() if i in known and v in known[i].values}
+    if catalog.clashes(kept, RANDOM):
+        kept = {i: v for i, v in kept.items() if known[i].kind != NUMBER}
+    return tuple(kept.items())
 
 
 def initial_choices(
@@ -724,7 +732,7 @@ def assist_row(
     word = f"!{a.word}" if a.word else ""
     name = f"  {a.name(race)}" if names else ""
     only = "" if a.shared else "  " + words("menu_assist_only", races=", ".join(a.races))
-    values = "|".join(a.values)
+    values = a.takes()  # a group number's: "0-8"
     return f" {mark}{number:2}  {a.id:<{width}}  {value:<6}  {values:<15}  {word:<10}{name}{only}"
 
 
@@ -746,6 +754,8 @@ def _change_assists(
         for i, a in enumerate(mine, 1):
             value = current.get(a.id, a.default(race))
             say(assist_row(a, race, value, i, width, names, t).rstrip())
+        if catalog.numbers():
+            say(t("menu_groups_note"))
         answer = ask(t("menu_assist_ask")).strip().lower()
         if not answer:
             return current
@@ -763,7 +773,11 @@ def _change_assists(
         if found is None:
             say(t("menu_assist_unknown", key=key))
         elif value not in found.values:
-            say(t("menu_assist_values", id=found.id, values=" | ".join(found.values)))
+            say(t("menu_assist_values", id=found.id, values=found.takes().replace("|", " | ")))
+        elif clash := catalog.clashes({**current, found.id: value}, race):
+            first, second, group = clash[0]
+            other = second if first == found.id else first
+            say(t("menu_assist_clash", id=found.id, other=other, group=group))
         else:
             current[found.id] = value
 

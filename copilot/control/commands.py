@@ -25,7 +25,15 @@ from copilot.control.chat import (
     hotkey_action,
     parse_chat,
 )
-from copilot.control.listing import COACH, MACRO, MICRO, Switch, help_chat, status_chat
+from copilot.control.listing import (
+    COACH,
+    MACRO,
+    MICRO,
+    Switch,
+    group_detail,
+    help_chat,
+    status_chat,
+)
 from copilot.control.names import first_words
 from copilot.control.switches import (
     COACH_SWITCHES,
@@ -144,7 +152,8 @@ class ControlHandler:
                 on = False  # no feature layer this game: the UI actions would all fail
                 say(self.messages.reminder("group_unavailable"), urgent=True)
             else:
-                say(self.messages.switched("auto_group", on), urgent=True)
+                detail = self.group_detail() if on else ""
+                say(self.messages.switched("auto_group", on) + detail, urgent=True)
             self.auto_group.enabled = on
         elif action.kind == "build":
             on = self._switch_build(action.target or "", snap)
@@ -216,8 +225,16 @@ class ControlHandler:
                 for r in COACH_SWITCHES
                 if coach_rule_applies(r, self.coach.settings.suggest)
             ]
-        out.append(Switch("auto_group", COACH, "on" if self.auto_group.enabled else "off", "group"))
+        on = self.auto_group.enabled
+        detail = self.group_detail() if on else ""
+        out.append(Switch("auto_group", COACH, "on" if on else "off", "group", detail))
         return out
+
+    def group_detail(self) -> str:
+        """The groups auto_group fills, as chosen before the game: " (group 2, not 1)"."""
+        cfg = self.auto_group.cfg
+        buildings = cfg.buildings_group if self.auto_group.buildings_on else None
+        return group_detail(self.messages, cfg.group, cfg.exclude_group, buildings)
 
     def _switch_build(self, key: str, snap: Snapshot) -> bool | None:
         """!build list | KEY | off (Steven: "how to select different 战术")."""

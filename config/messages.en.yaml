@@ -119,6 +119,12 @@ reminders:
   spend_upgrades: "Too many minerals: build a {building} for upgrades"   # no upgrade building yet
   spend_expand: "Too many minerals and every base is full: expand"          # every base full of workers
   group_unavailable: "Auto grouping is off this game: turn it on in the config for the next one"
+  # auto_group's groups (chosen before the game, 2026-11-29): after its state in !status and
+  # after `!group on` (copilot/control/listing.py group_detail)
+  group_detail: "group {group}, not {exclude}"
+  group_detail_all: "group {group}"                # exclude_group none
+  group_detail_buildings: ", buildings {buildings}"
+  group_detail_wrap: " ({groups})"
   behavior_error: "{name} failed: off for this game"
   marked: "Marked"   # !bug <note>: the moment is marked (the log and the post-game summary)
   build_list: "Builds: {keys}"
@@ -185,6 +191,9 @@ names:
   gas_more: "More gas"
   auto_group: "Auto grouping"
   auto_group_buildings: "Group production buildings"
+  army_group: "New army's group"          # auto_group's numbers (the start window, 2026-11-29)
+  exclude_group: "Your own group"
+  buildings_group: "Production buildings' group"
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

@@ -9604,3 +9604,26 @@ Steven："能帮我把所有造出来的造兵建筑自动编队到 4 吗？"，
 - 三个会话的 progress 都写了“偏差 197”，合并时主会话按合并顺序改成 197、198、199（代码注释里的 197 只指棱光校准，没有改）。`docs/manual-test.md` 两节冲突，两节都留下了。
 - 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2351 个全过，57 秒；lean 58/58（`runs/suite-lean-20261129-170235`，43 条命令分 5 组，2034.5 墙钟秒）。
 - 要 Steven 在游戏里看的：聊天框一次显示几行、会不会刷屏；4 队打开以后，A 键或技能键等着点、建筑虚影跟着鼠标时会不会被取消，Tab 子组、手感（`docs/manual-test.md` 末尾两节）；棱光校准真人局没试过。
+
+## 开局窗口和菜单里选编队的队号（2026-11-29，开局窗口会话）
+
+Steven：“给我们的启动配置菜单可以优化一下。比如说，自动编队是编到哪一队，是用我的默认的 2，还是用用户可以指定的别的数字之类的。”
+
+**做了什么**
+- 三个队号放进了 `copilot/assists.py` 的辅助列表，是新的一种（`NUMBER`），跟开关一样走 `--assist`、`runs/start-last.json`、“等于命令”和 `runs/index.jsonl` 的改动记录：`army_group`（`auto_group.group`，新兵进的队，默认 2）、`exclude_group`（`auto_group.exclude_group`，你手编的队，默认 1，可以选 `none` = 不要，`auto_group.py` 本来就支持 null）、`buildings_group`（`auto_group.buildings_group`，默认 4，“造兵建筑编队”开着才用；它的 null 和开关重复，所以不给 none）。id 不叫 `group`：那是 `!group` 的聊天词，`--assist group=off` 已经有用。
+- 可选的是 0–9 去掉 `temp_group`（9，副驾临时存选中的队）；三个队互不相同。`Catalog.clashes` 查重：`--assist` 直接报错（例如 `army_group=4: army_group and buildings_group would both be group 4`），菜单拒绝并说是哪一个占了，窗口的下拉里只列另外两个没占的。`all=off` 不动队号（它们不是开关）。上一局记下的队号要是跟现在配置里的冲突（配置改过），三个一起回到配置的值，开关照留。
+- 开局窗口：Assists 标签页左边“教练和编队”下面新加一节“编队用的队号 0-8（9 归副驾）”，一个队号一个下拉，下面一段说明；改过的名字变蓝、计入“改了几项”，Reset 一起恢复。控制台菜单：同一张列表里多三行，值写成 `0-8`、`0-8|none`，列表下面一行说明 9 归副驾。
+- 跟着队号走的：造兵建筑上的标签从写死的 `G4` 改成 `G{group}`（`AutoGroupConfig.building_label`）；`!status` 的聊天里 auto_group 后面写上队号（“自动编队开（3队，不动0队）”，建筑开着再加“造兵建筑4队”），`!group on` 也这样说；关着时不说。README、`copilot play --help`、配置注释都写了。查过写死的 2、4：`auto_group.py` 只在文档字符串里写了 2/1/9，代码全读配置；build 里 squad 的 `group:` 是教练计划自己的队号（见下面“已知问题”）。
+- `scenario group`：它自己另外编的那一队原来写死 3，现在取 `OTHER_GROUPS` 里 auto_group 没用的第一个（副驾用 3 时是 5）；`scenario.json` 记下三个队号（`groups`）。
+- 中英文：`config/messages.*.yaml`（三个名字、`group_detail*`）、`config/ui.*.yaml`（窗口和菜单的说明、冲突提示）。
+- `tests/test_suite_covers.py` 的 `NOT_IN_LEAN` 加了三个队号（任务说不改 `config/suites.yaml`），理由写在那里；`tests/test_value.py` 的 all=off 测试改成只数开关。
+
+**检查**
+- ruff 通过；mypy（copilot spikes scenarios）229 个文件没有问题；pytest 全量 2369 个全过（52 秒）。
+- 新单测：`tests/test_assists.py`（队号从配置来、temp_group 换了以后可选的跟着变、`--assist` 到配置、拒绝 9/none/越界、查重）、`test_cli.py`（三条坏命令在 SC2 之前停下）、`test_launcher.py`（菜单改队号、冲突被拒、记进 start-last.json、一回车复现；冲突的旧记录被丢掉）、`test_gui.py`（三个下拉、只列空着的、改了进 argv、记住、Reset）、`test_switches_in_game.py`（中英文 `!status` 和 `!group on` 说队号）、`test_auto_group_buildings.py`（别的队号和它的标签）。
+- `copilot scenario group --assist army_group=3`：PASS，11 个阶段都对，23 秒墙钟（`runs/scenario-group-20261129-190617`）。`config.snapshot.yaml` 里 `group: 3`；每个阶段 3 队的数目都等于要的（4、0、3、5、6、7、7、8、1、4、2），1 队一直是他自己的（0、4……12、14），选中 11 次都还回去了（`selection_changed` 0）。
+
+**已知问题、没做的**
+- build 的作战计划自己有队号（例如 3gateblink 的 `prism ... group: 4`、blinkcolossus 的 `home ... group: 2`）。副驾新兵编进 2 队、造兵建筑编进 4 队时，计划让你把兵放进 2 队或 4 队就会撞上；以前默认值就有这个问题，队号能选以后更容易撞。没改（教练和 build 不归我），交给主会话决定要不要让计划避开 auto_group 的队。
+- 游戏里没有聊天命令改队号（只能开局前选）；`!group` 照旧只管开关。
+- 窗口里两个队号要对调，得先把其中一个挪到空着的队（下拉只列空着的）。

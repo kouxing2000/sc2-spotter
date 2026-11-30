@@ -42,6 +42,7 @@ class Switch:
     group: str  # MICRO (on/off) | MACRO (off/remind/auto) | COACH (on/off)
     value: str  # on | off | remind | auto
     word: str | None  # the chat word, without its "!"
+    detail: str = ""  # after its state in !status: auto_group's groups (" (group 2, not 1)")
 
     @property
     def quiet(self) -> bool:
@@ -71,7 +72,22 @@ def status_voice(messages: Messages, master: bool, switches: Iterable[Switch]) -
 def switch_state(messages: Messages, s: Switch) -> str:
     """ "拉散关" / "Split off": the switch's name and its state (English puts a space)."""
     gap = " " if messages.language == "en" else ""
-    return f"{messages.name(s.id)}{gap}{state(messages, s)}"
+    return f"{messages.name(s.id)}{gap}{state(messages, s)}{s.detail}"
+
+
+def group_detail(
+    messages: Messages, group: int, exclude: int | None, buildings: int | None = None
+) -> str:
+    """auto_group's groups as !status and `!group on` say them, the numbers chosen before the
+    game (2026-11-29): " (group 2, not 1)" (Chinese: in full-width brackets); `buildings`: the
+    production buildings' group when they are grouped too."""
+    line = messages.reminder
+    text = line("group_detail" if exclude is not None else "group_detail_all").format(
+        group=group, exclude=exclude
+    )
+    if buildings is not None:
+        text += line("group_detail_buildings").format(buildings=buildings)
+    return line("group_detail_wrap").format(groups=text)
 
 
 def _line(messages: Messages, label: str, chunk: Sequence[str]) -> str:

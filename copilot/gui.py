@@ -12,7 +12,9 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
   Assists (the second tab)      each micro behavior on/off, each macro behavior off/remind/auto,
                                 the coach and auto_group on/off, read from the code and config
                                 (copilot/assists.py): the shared ones, and the chosen race's own
-                                (random: every race's); Reset puts them back to the config's
+                                (random: every race's); auto_group's three group numbers, a
+                                dropdown each with the free groups (not 9: the copilot's);
+                                Reset puts them back to the config's
   Start                         runs `copilot play ...` (the line shown under the tabs; a changed
                                 assist is an `--assist id=value` there)
 
@@ -50,7 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from copilot.assists import GENERAL, MACRO, MICRO, Assist, Catalog, catalog
+from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
 from copilot.gui_theme import (
     BORDER,
@@ -761,6 +763,30 @@ class LauncherWindow:
             if not assist.shared:  # in the coach's section, shown for its races (and random)
                 self.race_rows.append((assist.races, widgets))
             row += 1
+        # auto_group's numbers (2026-11-29): a dropdown each, offering the free groups only
+        self.group_boxes: dict[str, Any] = {}
+        row, _ = section(left, row, t("gui_groups"))
+        for assist in self.catalog.numbers():
+            value = saved.get(assist.id, assist.default(race))
+            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
+            name = ttk.Label(left, text=assist.name(race), style="Panel.TLabel")
+            name.grid(row=row, column=0, sticky="w", pady=1)
+            self.assist_labels[assist.id] = name
+            ident = ttk.Label(left, text=assist.id, style="Small.TLabel")
+            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
+            box = ttk.Combobox(
+                left, state="readonly", width=6, textvariable=var, values=list(assist.values)
+            )
+            box.grid(row=row, column=2, sticky="w", pady=1)
+            self.group_boxes[assist.id] = box
+            inputs.append(box)
+            row += 1
+        groups_note = ttk.Label(
+            left, text=t("gui_groups_note"), style="Small.TLabel", justify="left"
+        )
+        groups_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
+        wrap_to(left, groups_note, less=2 * pad)
+        row += 1
         note = ttk.Label(left, text=t("gui_assists_note"), style="Small.TLabel", justify="left")
         note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(pad, 0))
         wrap_to(left, note, less=2 * pad)
@@ -960,10 +986,20 @@ class LauncherWindow:
                     widget.grid()
                 else:
                     widget.grid_remove()
+        self.refresh_groups()
         changed = len(self.game_choices().assists)
         t = self.words
         title = t("gui_tab_assists_changed", count=changed) if changed else t("gui_tab_assists")
         self.notebook.tab(ASSISTS_TAB, text=title)
+
+    def refresh_groups(self) -> None:
+        """Each group number's dropdown offers the groups the other two do not have (the three
+        differ: AutoGroupConfig); none stays offered where it is one."""
+        chosen = {i: self.assist_vars[i].get() for i in self.group_boxes}
+        for assist_id, box in self.group_boxes.items():
+            taken = {v for i, v in chosen.items() if i != assist_id and v != NONE}
+            values = self.catalog.by_id()[assist_id].values
+            box.configure(values=[v for v in values if v not in taken])
 
     def reset_assists(self) -> None:
         """Every assist back to its start for the chosen race (every race's own too)."""
