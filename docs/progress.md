@@ -9597,3 +9597,10 @@ Steven："能帮我把所有造出来的造兵建筑自动编队到 4 吗？"，
 - lean 全量（功能默认关）57/57（`runs/suite-lean-20261129-163324`，2022 秒墙钟，含新的 building_group）。
 - 功能打开（`--assist auto_group_buildings=on`），lean 里会下命令的 14 项各跑一遍，都过了。其中 13 项开局时 `raw_affects_selection` 是 true（看 `events.jsonl` 的 start），括号里是包起来的请求数：macro（19）、cocontrol（11）、group（0：竞技场里没有 raw 命令）、lowhp（13）、kite_amove（492）、storm（10）、protoss_macro（11）、protoss_shield（114）、zerg_macro（57）、zerg_queens（54）、zerg_cocontrol（37）、banelings --compare（141）、simtest tvz211 --strict（257）。terran_mule 也过了，但试验架子把它的 auto_group 关了（spec 的 `feature_layer=False`），开关没开，不算数。
 - S9 非 realtime、realtime 都 PASS；building_group 人族、神族、虫族、人族 realtime 都 PASS（每个 6 个阶段 240 帧，选中被改 0 帧）。
+
+## 合并：棱光校准、每句语音进聊天、造兵建筑进 4 队（2026-11-29，主会话）
+
+- 合进来的：神族会话 0d6865e（auto_prismatic，默认开，`!prismatic`；偏差 197）；人族会话 da269fc（`voice.chat`：念出来的每一句进队伍聊天，默认开；偏差 198）；共用逻辑会话 489aff5、a8d5142（spike S9，`auto_group.buildings`，默认关；偏差 199）。
+- 三个会话的 progress 都写了“偏差 197”，合并时主会话按合并顺序改成 197、198、199（代码注释里的 197 只指棱光校准，没有改）。`docs/manual-test.md` 两节冲突，两节都留下了。
+- 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2351 个全过，57 秒；lean 58/58（`runs/suite-lean-20261129-170235`，43 条命令分 5 组，2034.5 墙钟秒）。
+- 要 Steven 在游戏里看的：聊天框一次显示几行、会不会刷屏；4 队打开以后，A 键或技能键等着点、建筑虚影跟着鼠标时会不会被取消，Tab 子组、手感（`docs/manual-test.md` 末尾两节）；棱光校准真人局没试过。
