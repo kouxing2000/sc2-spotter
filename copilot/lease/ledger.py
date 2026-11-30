@@ -54,6 +54,7 @@ from copilot.snapshot import ObservedCommand, ObservedError, ObservedToggle, Poi
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
     from sc2.unit import Unit
+    from sc2.unit_command import UnitCommand
 
 # Echo target points come back as float32; anything closer than this is the same point.
 ECHO_POINT_TOLERANCE = 0.05
@@ -446,18 +447,60 @@ def _same_point(a: tuple[float, float] | None, b: tuple[float, float] | None) ->
     return distance(a, b) <= ECHO_POINT_TOLERANCE
 
 
-class BurnySink:
-    """Turns a `Command` into a burnysc2 `UnitCommand` for the bot's own unit."""
+@dataclass(frozen=True)
+class Restore:
+    """How a wrapped request gives the human's selection back (SelectionWrap), from what the
+    step's snapshot showed selected:
+      saved  his own units: Set the temp group first, Recall it last (exact, whatever he
+             selected since the snapshot; a mixed selection too, which one raw command
+             cannot select: S9 round 3)
+      clear  nothing: a select toggle on NO_UNIT (Set would keep the group's old units)
+      units  someone else's unit (an enemy, a mineral, an ally's): a select toggle on it
+    """
 
-    def __init__(self, bot: BotAI) -> None:
+    kind: Literal["saved", "clear", "units"] = "saved"
+    tags: tuple[int, ...] = ()
+
+
+def restore_for(owners: tuple[int, ...], others: tuple[int, ...]) -> Restore:
+    """The Restore for a snapshot's selection: `owners` the player_relative of each selected
+    unit (the UI panel), `others` the tags of the selected units that are not ours (raw
+    `is_selected`). A selection of someone else's unit whose tag is not seen: clear."""
+    if not owners:
+        return Restore("clear")
+    if all(owner == PLAYER_SELF for owner in owners):
+        return Restore("saved")
+    return Restore("units", others) if others else Restore("clear")
+
+
+class BurnySink:
+    """Turns a `Command` into a burnysc2 `UnitCommand` for the bot's own unit.
+
+    SelectionWrap (`wrap_group` set: the game started with raw_affects_selection on, for
+    auto_group's buildings; spike S9): every raw command then selects the units it commands,
+    so each step's raw commands, autocast toggles and selecting UI actions go out in ONE
+    request (one game loop, in order: S9), between a save and a give-back of the human's
+    selection (`Restore`, set each step by begin_frame). auto_group's army update goes first,
+    as it gives the selection back itself. Without it nothing changes."""
+
+    def __init__(self, bot: BotAI, wrap_group: int | None = None) -> None:
         self._bot = bot
         self._units: dict[int, Unit] | None = None
         self._toggles: list[tuple[int, Unit]] = []  # (ability, unit), sent by flush()
         self._ui: list[GroupAction] = []  # sent by flush(), as one request
         self.ui_errors = 0  # UI requests the game refused (e.g. no feature layer)
+        self.wrap_group = wrap_group  # the temp group of SelectionWrap; None: no wrap
+        self.restore = Restore()
+        self.wrapped: Counter[str] = Counter()  # wrapped requests, by Restore kind
 
-    def begin_frame(self) -> None:
+    @property
+    def wraps(self) -> bool:
+        return self.wrap_group is not None
+
+    def begin_frame(self, restore: Restore | None = None) -> None:
         self._units = None  # built on the first send of a frame
+        if restore is not None:
+            self.restore = restore
 
     def send(self, tag: int, command: Command) -> SendResult:
         from sc2.ids.ability_id import AbilityId
@@ -513,7 +556,13 @@ class BurnySink:
 
     async def flush(self) -> None:
         """Send the autocast toggles and UI actions queued this step (awaited requests; only
-        when there are any). burnysc2 sends toggles with their own RequestAction, not `do`."""
+        when there are any). burnysc2 sends toggles with their own RequestAction, not `do`.
+        SelectionWrap: when raw commands are queued, the bot's _do_actions sends everything
+        in one request after on_step (send_wrapped); else they go now, wrapped."""
+        if self.wraps:
+            if not self._bot.actions and (self._ui or self._toggles):
+                await self.send_wrapped([])
+            return
         if self._ui:
             actions, self._ui = self._ui, []
             await self._send_ui(actions)
@@ -530,22 +579,102 @@ class BurnySink:
 
     async def _send_ui(self, actions: list[GroupAction]) -> None:
         from s2clientprotocol import sc2api_pb2 as sc_pb
-        from s2clientprotocol import ui_pb2
 
-        group = ui_pb2.ActionControlGroup
-        out = []
-        for a in actions:
-            if a.kind == "select_army":
-                ui = ui_pb2.ActionUI(select_army=ui_pb2.ActionSelectArmy(selection_add=False))
-            else:
-                kinds = {"set": group.Set, "recall": group.Recall, "steal": group.SetAndSteal}
-                kind = kinds[a.kind]
-                ui = ui_pb2.ActionUI(control_group=group(action=kind, control_group_index=a.group))
-            out.append(sc_pb.Action(action_ui=ui))
+        out = [ui_action(a) for a in actions]
         response = await raw_request(self._bot.client, action=sc_pb.RequestAction(actions=out))
-        results = list(response.action.result)
-        if any(r != 1 for r in results):  # 1 = Success (error_pb2.ActionResult)
+        self._ui_results(list(response.action.result), [a.kind for a in actions])
+
+    def _ui_results(self, results: list[int], kinds: list[str]) -> None:
+        if any(r != SUCCESS for r in results):
             self.ui_errors += 1
             emit = getattr(self._bot, "telemetry", None)
             if emit is not None:
-                emit.emit("ui_error", results=results, actions=[a.kind for a in actions])
+                emit.emit("ui_error", results=results, actions=kinds)
+
+    async def send_wrapped(self, commands: list[UnitCommand]) -> tuple[list[Any], list[int]]:
+        """SelectionWrap: this step's raw commands (burnysc2's, combined as it does), the
+        queued autocast toggles and UI actions, in one request; returns the combined raw
+        actions and SC2's result for each (empty: not sent, e.g. the game is over).
+
+          [auto_group's army update]  [save]  raw commands, toggles, select+append  [restore]
+
+        save/restore only when something in the middle changes the selection."""
+        from s2clientprotocol import sc2api_pb2 as sc_pb
+        from sc2.action import combine_actions
+        from sc2.protocol import ProtocolError
+
+        raws = list(combine_actions(commands)) if commands else []
+        toggles, self._toggles = self._toggles, []
+        ui, self._ui = self._ui, []
+        by_ability: dict[int, list[int]] = {}
+        for ability, unit in toggles:
+            by_ability.setdefault(ability, []).append(unit.tag)
+        inside = [a for a in ui if a.inside_wrap]
+        # (action, its GroupAction kind or "" for a raw one: the UI ones count for ui_error)
+        out: list[tuple[Any, str]] = [(ui_action(a), a.kind) for a in ui if not a.inside_wrap]
+        raw_at = len(out)
+        if raws or by_ability or inside:
+            restore = self.restore
+            temp = self.wrap_group or 0
+            if restore.kind == "saved":
+                out.append((ui_action(GroupAction("set", temp)), "save"))
+            raw_at = len(out)
+            out += [(sc_pb.Action(action_raw=r), "") for r in raws]
+            out += [(toggle_action(a, tags), "") for a, tags in by_ability.items()]
+            out += [(ui_action(a), "" if a.kind == "select" else a.kind) for a in inside]
+            if restore.kind == "saved":
+                out.append((ui_action(GroupAction("recall", temp)), "restore"))
+            else:
+                tags = restore.tags if restore.kind == "units" else (NO_UNIT,)
+                out.append((toggle_action(SELECT_TOGGLE, list(tags)), ""))
+            self.wrapped[restore.kind] += 1
+        if not out:
+            return raws, []
+        request = sc_pb.RequestAction(actions=[action for action, _ in out])
+        try:
+            response = await raw_request(self._bot.client, action=request)
+        except ProtocolError:  # as burnysc2's actions(): "Not in a game" at the end
+            return raws, []
+        results = list(response.action.result)
+        ui_kinds = [(r, kind) for r, (_, kind) in zip(results, out, strict=False) if kind]
+        if ui_kinds:
+            self._ui_results([r for r, _ in ui_kinds], [kind for _, kind in ui_kinds])
+        return raws, results[raw_at : raw_at + len(raws)]
+
+
+SUCCESS = 1  # error_pb2.ActionResult.Success
+# No unit autocasts SMART: a raw autocast toggle of it changes nothing but, with
+# raw_affects_selection on, selects its units (Success; S9: STOP, HOLD on a building are
+# refused, RALLY to its own point sets a rally on one that had none)
+SELECT_TOGGLE = AbilityId.SMART.value
+NO_UNIT = 0  # never a unit's tag: a select toggle on it leaves nothing selected (S9)
+PLAYER_SELF = 1  # UnitInfo.player_relative
+
+
+def ui_action(a: GroupAction) -> Any:
+    """One GroupAction as an Action proto ("select": a raw toggle, see SELECT_TOGGLE)."""
+    from s2clientprotocol import sc2api_pb2 as sc_pb
+    from s2clientprotocol import ui_pb2
+
+    if a.kind == "select":
+        return toggle_action(SELECT_TOGGLE, list(a.tags))
+    if a.kind == "select_army":
+        ui = ui_pb2.ActionUI(select_army=ui_pb2.ActionSelectArmy(selection_add=False))
+    else:
+        group = ui_pb2.ActionControlGroup
+        kinds = {
+            "set": group.Set,
+            "recall": group.Recall,
+            "steal": group.SetAndSteal,
+            "append": group.Append,
+        }
+        ui = ui_pb2.ActionUI(control_group=group(action=kinds[a.kind], control_group_index=a.group))
+    return sc_pb.Action(action_ui=ui)
+
+
+def toggle_action(ability: int, tags: list[int]) -> Any:
+    from s2clientprotocol import raw_pb2 as raw_pb
+    from s2clientprotocol import sc2api_pb2 as sc_pb
+
+    toggle = raw_pb.ActionRawToggleAutocast(ability_id=ability, unit_tags=tags)
+    return sc_pb.Action(action_raw=raw_pb.ActionRaw(toggle_autocast=toggle))

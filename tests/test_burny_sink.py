@@ -5,20 +5,15 @@ the step (autocast toggles, auto_group's UI actions)."""
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
-from typing import Any
 
+from fakes_bot import SinkBot as FakeBot
 from s2clientprotocol import common_pb2, error_pb2, raw_pb2, ui_pb2
-from s2clientprotocol import sc2api_pb2 as sc_pb
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
-from sc2.unit import Unit
-from sc2.unit_command import UnitCommand
 
 from copilot.lease.ledger import SAME_ORDER, BurnySink
 from copilot.lease.models import Command, GroupAction
-from copilot.telemetry.log import MemoryTelemetry
 
 MOVE = AbilityId.MOVE_MOVE.value
 ATTACK = AbilityId.ATTACK_ATTACK.value
@@ -27,53 +22,6 @@ REPAIR_SCV = AbilityId.EFFECT_REPAIR_SCV.value
 REPAIR_MULE = AbilityId.EFFECT_REPAIR_MULE.value
 MARINE, ZERGLING = UnitTypeId.MARINE.value, UnitTypeId.ZERGLING.value
 SCV, MULE = UnitTypeId.SCV.value, UnitTypeId.MULE.value
-
-
-Results = tuple[error_pb2.ActionResult.ValueType, ...]
-
-
-class FakeClient:
-    """What the sink awaits: toggle_autocast and _execute (one RequestAction)."""
-
-    def __init__(self, results: Results | None = None) -> None:
-        self.results = results  # None: every action succeeds
-        self.toggles: list[tuple[list[int], AbilityId]] = []
-        self.requests: list[sc_pb.RequestAction] = []
-
-    async def toggle_autocast(self, units: list[Unit], ability: AbilityId) -> None:
-        self.toggles.append(([u.tag for u in units], ability))
-
-    async def _execute(self, **request: Any) -> sc_pb.Response:
-        action = request["action"]
-        self.requests.append(action)
-        results = self.results or (error_pb2.Success,) * len(action.actions)
-        return sc_pb.Response(action=sc_pb.ResponseAction(result=results))
-
-
-class FakeBot:
-    """The part of BotAI the sink touches."""
-
-    def __init__(self, accept: bool = True, results: Results | None = None) -> None:
-        self.state = SimpleNamespace(game_loop=100)  # burnysc2's Unit reads it
-        self.all_units: list[Unit] = []
-        self.game_data = SimpleNamespace(abilities={})
-        self.client = FakeClient(results)
-        self.telemetry = MemoryTelemetry()
-        self.accept = accept  # what BotAI.do answers
-        self.done: list[UnitCommand] = []
-
-    def do(self, action: UnitCommand) -> bool:
-        self.done.append(action)
-        return self.accept
-
-    def add(
-        self, tag: int, unit_type: int = MARINE, mine: bool = True, orders: tuple[Any, ...] = ()
-    ) -> Unit:
-        alliance = raw_pb2.Self if mine else raw_pb2.Enemy  # what burnysc2's is_mine reads
-        proto = raw_pb2.Unit(tag=tag, unit_type=unit_type, alliance=alliance, orders=orders)
-        unit = Unit(proto, self)  # type: ignore[arg-type]
-        self.all_units.append(unit)
-        return unit
 
 
 def sink_for(bot: FakeBot) -> BurnySink:

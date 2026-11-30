@@ -333,6 +333,8 @@ class Snapshot:
     # own units the human has selected (raw `is_selected`; S3: the observation shows no
     # selection actions, only this)
     selected: frozenset[int] = frozenset()
+    # the selected units that are not ours (an enemy's, an ally's, a mineral): their tags
+    selected_other: tuple[int, ...] = ()
     # Never army: own (the race played) and the opponent's; see NON_ARMY_TYPES
     non_army: frozenset[str] = NON_ARMY_TYPES
     enemy_non_army: frozenset[str] = NON_ARMY_TYPES
@@ -783,6 +785,16 @@ class SnapshotBuilder:
         lap("positions")
         terrain = terrain if terrain is not None else GridTerrain(bot)
         selected = frozenset(u.tag for u in bot.all_own_units if getattr(u, "is_selected", False))
+        selection = _selection(state.observation.ui_data)
+        # an enemy's, an ally's or a mineral selected: its tag (raw is_selected shows them too,
+        # S9), for SelectionWrap to select it again (ledger Restore "units")
+        others = (
+            tuple(
+                u.tag for u in bot.all_units if getattr(u, "is_selected", False) and not u.is_mine
+            )
+            if any(owner != 1 for owner in selection)
+            else ()
+        )
         lap("selected")
         score = getattr(state, "score", None)
         snap = Snapshot(
@@ -822,7 +834,8 @@ class SnapshotBuilder:
             mineral_left=left,
             base=self.base,
             ui_groups={g.control_group_index: g.count for g in state.observation.ui_data.groups},
-            selection=_selection(state.observation.ui_data),
+            selection=selection,
+            selected_other=others,
             ui_group_leaders={
                 g.control_group_index: _type_name(g.leader_unit_type)
                 for g in state.observation.ui_data.groups

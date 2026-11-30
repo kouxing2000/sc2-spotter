@@ -56,7 +56,7 @@ uv run copilot gui --shortcut
 - 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
 - 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，例如 `Victory as zerg (random), game time 12:34`，下面是赛后摘要；“Open summary” 用记事本打开 `summary.json`，“Open run folder” 打开这局的文件夹（录像也在里面），“Open log” 打开这局的全部输出（`runs\start-gui.log`）。
 - 游戏进行中关掉这个窗口，游戏照样打下去。
-- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。
+- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。“造兵建筑编队”（auto_group_buildings，默认关：造好的兵营、传送门、孵化场这些自动进 4 队，9 队归副驾用）也只能开局前设，没有聊天命令。
 
 选择记在 `runs\start-last.json`（辅助技能的开关也在里面，各个种族的都记着），和下面的命令行菜单共用。
 

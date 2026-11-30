@@ -38,7 +38,7 @@ OPTIONS = {
     "preflight": "",
     "runs": "--kind --last",
     "scenario": "--assist --compare --config --drill --effect --gap --lang --matchup --race "
-    "--trials --waves name",
+    "--realtime --trials --waves name",
     "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
     "--mode --profile --race --seed --strict --vs",
     "spike": "id",

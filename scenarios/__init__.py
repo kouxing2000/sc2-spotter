@@ -84,6 +84,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.group",
         "auto_group: new army in group 2, group 1's units kept out, the selection comes back",
     ),
+    "building_group": (
+        "scenarios.building_group",
+        "auto_group buildings: new production buildings in group 4, the selection never changes",
+    ),
     "sandbox": (
         "scenarios.sandbox",
         "realtime, you play: an army from the start and enemy waves every 40 s (G2 check)",

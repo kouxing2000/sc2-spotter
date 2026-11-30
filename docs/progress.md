@@ -9527,7 +9527,7 @@ Steven 问："请问虚空舰技能是自动释放吗？"。主会话答：游�
 - 43 秒的冷却没量（场景里量要 40 多秒，超出“测试要小”）。
 - 没在真人对局里看过；`docs/manual-test.md` 神族一局里加了一条怎么试。
 - 辉光舰在打重甲、但同时被对面打得很惨的时候也会开（没有“打不过就不开”）：开了伤害翻倍，撤退的时候你会下移动命令，那时不开。
-## 每一句念出来的话都进聊天（2026-11-29，人族会话；三族共用；偏差 197）
+## 每一句念出来的话都进聊天（2026-11-29，人族会话；三族共用；偏差 198）
 
 Steven："我觉得现在不是所有的语音播报都会有一句聊天消息显示出来，有些时候我听不清楚"。
 
@@ -9565,3 +9565,35 @@ Steven："我觉得现在不是所有的语音播报都会有一句聊天消息�
 - 没在 Steven 的真实对局里跑过，只在场景里跑过。
 - 语音关掉（`voice.enabled: false`）或静音时，聊天里也没有这些话。Steven 要是想“不出声、只看字”，得另加。
 - `ruff format --check` 报的 `copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py`、`tests/test_switches_in_game.py` 第 209 行，这次之前就有，不是这次改的，没动。
+## 造兵建筑自动进 4 队：S9 实验和功能（2026-11-29，common logic；偏差 199）
+
+Steven："能帮我把所有造出来的造兵建筑自动编队到 4 吗？"，"所有造兵建筑你都能选中对不对？选中之后你不能帮我编队吗？"，"如果你选中执行的速度很快，对我几乎是没有影响的呀。你可以再切换回我的选中啊"。
+
+**实验（spike S9，`docs/spike-results.md`）：方案 A 能用，B 不用看**
+- 开局打开 `raw_affects_selection` 以后，raw 命令会选中它命令的单位，被拒的命令也一样。“切换 SMART 的自动施放”是 Success，选中它点名的单位，别的什么都不改（造兵队列、集结点、走路的命令都还在）。STOP、HOLD 对建筑是 Error；RALLY 到原来的集结点会给没有集结点的建筑设上一个。
+- 同一个请求里的 raw 和 UI 动作按顺序、在同一帧生效：“Set 9、选中、Append 4、Recall 9”以后，选中和原来一样（3 个兵、一个建筑、全部兵、副驾的移动和造兵命令都试过）。realtime 的场景也一样。
+- 一条 raw 命令只选中一种单位（部队优先），所以每种建筑各选中一次、各 Append 一次；他原来混着部队和建筑的选中，只有 Set 9 / Recall 9 能原样还。
+- 什么都没选中时 Set 9 不改 9 队，Recall 9 会把旧的选回来：改成对编号 0 切换一次，什么都不选。选中的是敌人或矿时，对它切换一次就能选回来（`is_selected` 在别人的单位上也看得到）。
+- 没有第 10 组（Error），9 队只能借。连着三帧 Recall 9，镜头没动。
+
+**做了什么**
+- `auto_group.buildings`（默认 false）、`buildings_group`（4，`null` 关掉）、`building_types`（三个种族的造兵建筑；虫族是孵化场、巢穴、母巢，开局那个也算）、`buildings_label`（G4，在建筑上显示 3 秒）、`buildings_color`。造好的建筑每个只进一次，按种类发 `select` + `append`（`copilot/control/auto_group.py` 的 `buildings`）。
+- `raw_affects_selection` 只在 `auto_group.enabled` 和 `buildings` 都开、`buildings_group` 不是 null 时打开（`AutoGroupConfig.wraps_selection`，`copilot/bot.py`）；关着时和以前完全一样（lean 全过，见下）。它开局前设，所以开局窗口“教练和编队”里有“造兵建筑编队”（`--assist auto_group_buildings=on`），没有聊天命令；`!group off` 只停掉编队。README、开局窗口的说明里写了。
+- `BurnySink` 的 SelectionWrap（`copilot/lease/ledger.py`）：开着时每一帧副驾的 raw 命令、自动施放切换、建筑的选中和 Append 放进**一个**请求：先是 auto_group 的 2 队更新（它自己会还选中），然后“Set 9 … Recall 9”（他选的是自己的单位）、或者最后对编号 0 切换（什么都没选）、或者对那个单位切换（敌人、矿、盟友的）。怎么还，看这一帧快照里的选中（`restore_for`，快照加了 `selected_other`）。有 raw 命令时请求在 `_do_actions` 里发（`copilot/bot.py`），没有时在 `flush` 里发。
+- 选中用的自动施放切换会回显，流水线不把它当成玩家的切换（`SELECT_TOGGLE`）。
+- 赛后摘要：`auto_group.buildings_added`、`wrapped`（按怎么还的分）。
+- 场景 `copilot scenario building_group [--race R] [--realtime]`（进 lean）；`copilot scenario` 加了 `--realtime`。模拟玩家加了 `select_units`（同样的切换，只在这个开关开着时能选中）。单测 `tests/test_auto_group_buildings.py`（15 个）；`tests/test_burny_sink.py` 的假 bot 挪进 `tests/fakes_bot.py`（`SinkBot`）。
+
+**偏差 199**：设计里选中只靠界面动作（偏差 66：选不中建筑）。这里按 Steven 的话改成：这个功能开着时，副驾的每条命令都会改选中，再在同一帧改回来。理由和证据见上面的实验。
+
+**已知问题、没验证的**
+- 9 队归副驾：开着时副驾每次下命令都会把他的选中存进 9 队（以前只在 2 队更新时）。
+- 一帧里的竞争：快照和请求之间（几毫秒）他的选中如果从自己的单位变成“什么都没有”或者敌人，Recall 9 会选回上一次存的；反过来，从“什么都没有”变成选中了单位，最后的切换会把它清掉。没有测到过，很少见。
+- 他选中的是别人的单位、但快照里找不到它的编号时，还回去的是“什么都没选”；这时建筑先不编，等下一帧（`skipped` 里的 “selection not seen”）。
+- API 看不到的：按 A 或技能键等着点、或者建筑虚影跟着鼠标时，选中变一下又变回来，会不会把光标或虚影取消；Tab 切到的子组、面板上正看着的单位；画面闪不闪、手感。都写进了 `docs/manual-test.md`，要 Steven 打一局。所以默认关。
+
+**检查**
+- ruff 通过；mypy（copilot spikes scenarios）227 个文件没有问题；pytest 全量 2325 个全过（57 秒）。
+- lean 全量（功能默认关）57/57（`runs/suite-lean-20261129-163324`，2022 秒墙钟，含新的 building_group）。
+- 功能打开（`--assist auto_group_buildings=on`），lean 里会下命令的 14 项各跑一遍，都过了。其中 13 项开局时 `raw_affects_selection` 是 true（看 `events.jsonl` 的 start），括号里是包起来的请求数：macro（19）、cocontrol（11）、group（0：竞技场里没有 raw 命令）、lowhp（13）、kite_amove（492）、storm（10）、protoss_macro（11）、protoss_shield（114）、zerg_macro（57）、zerg_queens（54）、zerg_cocontrol（37）、banelings --compare（141）、simtest tvz211 --strict（257）。terran_mule 也过了，但试验架子把它的 auto_group 关了（spec 的 `feature_layer=False`），开关没开，不算数。
+- S9 非 realtime、realtime 都 PASS；building_group 人族、神族、虫族、人族 realtime 都 PASS（每个 6 个阶段 240 帧，选中被改 0 帧）。

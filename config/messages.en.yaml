@@ -184,6 +184,7 @@ names:
   production_more: "More production"
   gas_more: "More gas"
   auto_group: "Auto grouping"
+  auto_group_buildings: "Group production buildings"
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

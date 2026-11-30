@@ -380,3 +380,66 @@ Steven："can we support 2 V2 OR 3 V3 , OR 4V 4"，然后 "start 2 v2 is fine"�
 - `run_game` 的参数：都和队伍无关（realtime、portconfig、save_replay_as、game_time_limit、rgb_render_config、random_seed、sc2_version、disable_fog）。
 - debug 命令里也没有改 alliance 或改单位主人的命令。
 - 地图存成没打包的文件夹（`Maps\SpikeS8\Flat64Folder.SC2Map\`，从 Flat64 解出来的 29 个文件）：SC2 不认，`CreateGameError.InvalidMapPath: ... file doesn't exist`。所以要自己做队伍地图，就得写出打包好的 `.SC2Map`（MPQ）。mpyq 只能读。这个文件夹已经删了。探针是一次性脚本，不进仓库。
+
+## S9 选中建筑（raw_affects_selection，2026-11-29）
+
+Steven："能帮我把所有造出来的造兵建筑自动编队到 4 吗？"，"你可以再切换回我的选中啊"。界面动作只能选中部队、空闲农民、幼虫、折跃门，选不中兵营（偏差 66）。这次试的是：开局打开 `raw_affects_selection`，让 raw 命令选中它命令的单位，在同一个请求里“存 9 队、选中建筑、Append 4、Recall 9”。
+
+- 命令：`uv run copilot spike s9`（`spikes/s9_select.py`）。无人值守，不是 realtime，人族，Simple64，占一个游戏位，约 23 秒墙钟。debug 摆出两个兵营（B1 在造 3 个陆战队、有集结点）、重工厂、星港、传送门、孵化场、7 个陆战队。每个探针是一个请求，下一帧记：选中了谁（raw `is_selected`，所有单位）、控制组、B1 的命令和集结点、请求的结果、`action_errors`。
+- 运行：`runs/spikes/s9-20261129-160236`（第 1 轮）、`s9-20261129-160652`（加第 2 轮）、`s9-20261129-161004`（第 3 轮）、`s9-20261129-161122`（最后的版本，PASS，78 个探针）、`s9-20261129-164655`（同一版本，realtime，PASS）。
+
+### 结果：PASS，方案 A 能用
+
+**哪条 raw 命令能选中建筑、又什么都不改**（B1 在造兵、有集结点；之前选中的是 6 个陆战队）
+
+| 命令 | 结果 | 选中 | B1 的命令、集结点 |
+| --- | --- | --- | --- |
+| STOP | Error | B1 | 没变 |
+| STOP（排队） | Error | B1 | 没变 |
+| HOLD | Error | B1 | 没变 |
+| MOVE 到自己的位置 | NotSupported | B1 | 没变 |
+| SMART 点自己 | Success | B1 | 没变 |
+| RALLY 到它现在的集结点 | Success | B1 | 没变；但没有集结点的建筑会被设上一个（重工厂、孵化场就被设上了） |
+| 切换自动施放（医疗运输机的治疗，它没有这个技能） | Success | B1 | 没变 |
+| **切换 SMART 的自动施放** | **Success** | **B1** | **没变**；对正在走的陆战队，走的命令也还在 |
+| 空的单位列表 | Error | 没变（还是陆战队） | — |
+| 不存在的单位编号 | Error | **什么都没选中** | — |
+| Recall 一个空的组（7、8） | Success | 没变 | — |
+
+- 被拒的命令（Error）也会改选中：游戏先选中，再执行。
+- 用的是“切换 SMART 的自动施放”：没有单位能自动施放 SMART，所以它只改选中；结果是 Success，不会有被拒的提示。
+- `action_errors` 一直是空的，被拒只出现在请求的结果里。
+
+**同一个请求里按顺序生效**
+
+| 他的选中 | 请求 | 之后的选中 | 4 队 |
+| --- | --- | --- | --- |
+| 3 个陆战队 | Set 9，选中重工厂，Append 4，Recall 9 | 3 个陆战队 | 1（重工厂） |
+| 传送门（一个建筑） | Set 9，选中星港，Append 4，Recall 9 | 传送门 | 2 |
+| 全部陆战队 | Set 9，五种建筑各选中一次、各 Append 4，Recall 9 | 全部陆战队 | 6 |
+| 2 个陆战队 | Set 9，两条移动、一条造兵，Recall 9（副驾的命令） | 2 个陆战队 | — |
+
+- 如果 raw 和 UI 动作不是按顺序生效，4 队里就会是他的陆战队，选中会是建筑。都没有发生。
+- 一条 raw 命令只选中一种单位：B1+B2 两个都选中；B1+传送门只选中 B1；重工厂+星港只选中重工厂；六个建筑只选中孵化场；陆战队+兵营只选中陆战队（部队优先，和游戏里框选一样）。所以每种建筑各发一次选中、各 Append 一次。他原来选中的东西混着部队和建筑时（例如他用编队选的），只有 Set 9 / Recall 9 能原样还回去。
+
+**几种特殊的选中**
+
+- 什么都没选中（他选中的陆战队被杀了）：Set 9 不改 9 队，Recall 9 会把 9 队原来的单位选中（试过：还回来的是 9 队里的 2 个陆战队，不对）。改成最后发一次“切换 SMART，单位编号 0”：Success，什么都没选中。
+- 选中敌人（异虫的王虫）或者矿：切换 SMART 也能选中它们，`is_selected` 在敌人和中立单位上也看得到，所以能还。选中敌人时 Set 9 是 Success，但 9 队不变。
+- 没有隐藏的组：Set 10 是 Error。所以 9 队只能借用，里面原来的单位会丢（和 auto_group 一样）。
+- 连着 3 帧 Set 9 / Recall 9：镜头没动（镜头在地图中间，9 队的单位在基地），没有“双击编队跳镜头”。realtime 也跑了一遍（`uv run python -m spikes.s9_select --realtime`，`runs/spikes/s9-20261129-164655`，PASS，34.5 秒墙钟）：三次 Recall 9 隔 4 个游戏帧（0.18 秒），镜头也没动；其余结果和非 realtime 一样。
+
+**API 看不到的，要 Steven 看**：选中的子组（Tab 切到第几组）、面板上正在看的那个单位、屏幕闪不闪、手感。
+
+### 做成功能以后的场景
+
+`uv run copilot scenario building_group [--race R] [--realtime]`：正常开局（运营在下命令），模拟玩家摆好选中，然后造兵建筑出现，每帧比较选中的东西（所有单位的 `is_selected`）。
+
+| 运行 | 种族 | 选中被改的帧 / 检查的帧 | 4 队都对 | 检查期间副驾的命令 | 包起来的请求（saved / clear / units） |
+| --- | --- | --- | --- | --- | --- |
+| `runs/scenario-building-group-terran-20261129-162654` | 人族 | 0 / 240 | 6/6 | 25 | 11 / 5 / 2 |
+| `runs/scenario-building-group-protoss-20261129-162734` | 神族 | 0 / 240 | 6/6 | 26 | 19 / 5 / 5 |
+| `runs/scenario-building-group-zerg-20261129-162804` | 虫族 | 0 / 240 | 6/6 | 12 | 5 / 3 / 1 |
+| `runs/scenario-building-group-terran-realtime-20261129-162833` | 人族，realtime | 0 / 239 | 6/6 | 26 | 10 / 5 / 2 |
+
+六个阶段：3 个兵、他的主基地、什么都没选中、一块矿、他的 1 队（同时来一个新兵，auto_group 的 2 队更新和偷在同一段时间里）、一个兵加一个建筑（他的 6 队）。虫族开局的孵化场也进了 4 队（8 个）。9 队开局放了他的 3 个兵，结束时是副驾最后一次存的选中（2 个）。
