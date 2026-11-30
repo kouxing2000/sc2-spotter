@@ -57,13 +57,17 @@ MACRO: tuple[Named, ...] = (
 )
 # The coach's rules switched on their own (2026-11-26, for Steven's test: the plan, the scout,
 # "钱够了" and the two hints of deviation 187; deviation 190). In the start window, the menu and
-# --assist (copilot/assists.py); in game !plan|!scout|!afford|!more|!gasmore on|off.
+# --assist (copilot/assists.py); in game !plan|!scout|!afford|!more|!gasmore on|off. 2026-11-30
+# (getting ready to open-source): the skip of a step left behind ("先跳过星门"; off: the build
+# waits for it) and the upgrade hints ("锻炉空着: 升地面攻击二级") too: !skip|!upgrade on|off.
 COACH_RULES: tuple[CoachRule, ...] = (
     CoachRule("plan", ("plan",), ("plan",)),
     CoachRule("scout", ("scout",), ("scout",)),
     CoachRule("build_afford", ("afford",), ("build_afford",)),
     CoachRule("production_more", ("more",), ("idle_production", "more")),
     CoachRule("gas_more", ("gasmore",), ("gas_more",)),
+    CoachRule("build_skip", ("skip",), ("build_skip",)),
+    CoachRule("upgrade_next", ("upgrade",), ("upgrade_next",)),
 )
 
 

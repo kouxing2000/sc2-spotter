@@ -72,6 +72,8 @@ OLD_SHORT_NAMES = {
     "build_afford": "afford",
     "production_more": "more",
     "gas_more": "gasmore",
+    "build_skip": "skip",  # 2026-11-30
+    "upgrade_next": "upgrade",
 }
 
 
@@ -104,6 +106,8 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("afford", "build_afford"),
         ("more", "production_more"),
         ("gasmore", "gas_more"),
+        ("skip", "build_skip"),
+        ("upgrade", "upgrade_next"),
     ]
     old_micro = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
     old_micro += ("kite", "unseen_fire", "march", "support_safety")
@@ -117,6 +121,8 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("build_afford", ("build_afford",)),
         ("production_more", ("idle_production", "more")),
         ("gas_more", ("gas_more",)),
+        ("build_skip", ("build_skip",)),
+        ("upgrade_next", ("upgrade_next",)),
     ]
 
 

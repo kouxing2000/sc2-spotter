@@ -910,7 +910,7 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 
 ### 开关
 
-- 开局就关：开局窗口的 Assists 页（教练的五条在左边 COACH AND CONTROL GROUP，种族技能在右边 MACRO AND SKILLS），或者 `--assist plan=off`（聊天词也行：`--assist afford=off`）。
+- 开局就关：开局窗口的 Assists 页（教练的七条在左边 COACH AND CONTROL GROUP，种族技能在右边 MACRO AND SKILLS），或者 `--assist plan=off`（聊天词也行：`--assist afford=off`）。
 - 游戏里：微操和教练的规则是 `on|off`；自动收放和种族技能是 `off|remind|auto`，`remind` 只提醒。
 - `!status`：语音只说关着的和只提醒的，最后说“其余都开着”；队伍聊天里按组发每个开关。`!help`：聊天里发每个命令和它管什么。
 - 教练的规则关着时，状态行末尾多一段，例如 `| plan:off more:off`。
@@ -920,6 +920,8 @@ C:\Users\flash\.local\bin\uv.exe run copilot play --race zerg --vs terran --diff
 | `!afford` | 钱够了提醒 | on |
 | `!more` | 再造生产建筑（人族、神族） | on |
 | `!gasmore` | 再造气矿 | on |
+| `!skip` | 跳过落后的步骤（off：build 一直等这一步） | on |
+| `!upgrade` | 升级提醒（攻防等级和闪烁、兴奋剂这类研究） | on |
 | `!scout` | 侦查（off：不看、不报、不推迟计划） | on |
 | `!plan` | 作战计划（off：不说、不画） | on |
 | `!march` | 保持阵型 | on |

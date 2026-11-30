@@ -18,7 +18,8 @@ A new behavior shows up here (and in the window) once it is built and has its co
   general  coach.enabled, auto_group.enabled         (not behaviors: !coach, !group)
            coach.<rule>.enabled                      the coach's rules switched on their own
                                                      (copilot/control/switches.py COACH_SWITCHES:
-                                                     !plan, !scout, !afford, !more, !gasmore)
+                                                     !plan, !scout, !afford, !more, !gasmore,
+                                                     !skip, !upgrade)
   number   auto_group.group, .exclude_group,         the control groups auto_group uses
            .buildings_group                          (GROUP_NUMBERS: army_group=3, exclude_group=
                                                      none...): 0-9 but temp_group (9, the

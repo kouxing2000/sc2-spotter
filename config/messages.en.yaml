@@ -189,6 +189,8 @@ names:
   build_afford: "Money ready reminder"
   production_more: "More production"
   gas_more: "More gas"
+  build_skip: "Skip steps left behind"   # !skip, !upgrade (2026-11-30): two more of the coach's rules switched on their own
+  upgrade_next: "Upgrade reminders"
   auto_group: "Auto grouping"
   auto_group_buildings: "Group production buildings"
   army_group: "New army's group"          # auto_group's numbers (the start window, 2026-11-29)

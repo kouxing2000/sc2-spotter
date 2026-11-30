@@ -188,6 +188,8 @@ names:
   build_afford: 钱够了提醒
   production_more: 再造生产建筑
   gas_more: 再造气矿
+  build_skip: 跳过落后的步骤       # !skip, !upgrade (2026-11-30): two more of the coach's rules switched on their own
+  upgrade_next: 升级提醒
   auto_group: 自动编队
   auto_group_buildings: 造兵建筑编队
   army_group: 新兵进的队          # auto_group's numbers (the start window, 2026-11-29)
