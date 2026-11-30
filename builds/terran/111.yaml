@@ -45,15 +45,15 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { STIMPACK: done, PUNISHERGRENADES: done, army_supply: 40 }
     label: Stim concussive push
     say: 兴奋剂和震撼弹好了，推对面分矿
     say_en: "Stim and Concussive Shells are done: push their natural"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { VIKINGFIGHTER: 1 }, group: 2, target: our_natural, say: 2队一个维京留家，打观察者和棱镜, say_en: "group 2, one Viking stays home for Observers and Prisms" }
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: home, units: { VIKINGFIGHTER: 1 }, target: our_natural, say: 一个维京留家，打观察者和棱镜, say_en: "one Viking stays home for Observers and Prisms" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

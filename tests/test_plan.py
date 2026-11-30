@@ -29,7 +29,7 @@ RAW = [
         "posture": "defend",
         "label": "Hold the natural",
         "say": "先守分矿",
-        "squads": [{"name": "main", "units": "rest", "group": 1, "target": "our_natural"}],
+        "squads": [{"name": "main", "units": "rest", "target": "our_natural"}],
     },
     {
         "posture": "harass",
@@ -37,8 +37,8 @@ RAW = [
         "label": "Oracle on the drones",
         "say": "先知好了，去杀工蜂",
         "squads": [
-            {"name": "oracle", "units": {"ORACLE": 1}, "group": 3, "target": "enemy_mineral_line"},
-            {"name": "main", "units": "rest", "group": 1, "target": "our_natural"},
+            {"name": "oracle", "units": {"ORACLE": 1}, "target": "enemy_mineral_line"},
+            {"name": "main", "units": "rest", "target": "our_natural"},
         ],
     },
     {
@@ -46,7 +46,7 @@ RAW = [
         "when": {"CHARGE": "done", "time": "6:00"},
         "label": "Charge push",
         "say": "冲锋好了，进攻",
-        "squads": [{"name": "main", "units": "rest", "group": 1, "target": "enemy_natural"}],
+        "squads": [{"name": "main", "units": "rest", "target": "enemy_natural"}],
     },
 ]
 
@@ -100,7 +100,10 @@ def test_every_protoss_build_has_a_plan_that_says_defend_harass_or_attack() -> N
         ({"when": {"STALKER": "done"}}, "needs how many"),
         ({"squads": [{"name": "a", "units": "rest", "target": "their_base"}]}, "target must be"),
         ({"squads": [{"name": "a b", "units": "rest", "target": "our_main"}]}, "one ASCII word"),
-        ({"squads": [{"name": "a", "units": "rest", "target": "our_main", "group": 12}]}, "0-9"),
+        (  # no control group in a plan (2026-11-30): an old file's group is refused
+            {"squads": [{"name": "a", "units": "rest", "target": "our_main", "group": 2}]},
+            "unknown keys",
+        ),
         (
             {
                 "squads": [
@@ -136,11 +139,11 @@ def test_phases_follow_in_order_when_their_conditions_hold() -> None:
     oracle = unit(11, "ORACLE", pos=(30.0, 30.0), is_flying=True)
     said = plan.step(snap_at(120.0, [*home, oracle]), s, {})
     assert said is not None and said[0] == "phase" and plan.phase.posture == "harass"
-    assert said[1] == "先知好了，去杀工蜂：3队一个先知骚扰对面矿区，1队主力守分矿"
+    assert said[1] == "先知好了，去杀工蜂：一个先知骚扰对面矿区，主力守分矿"
     charged = replace(snap_at(300.0, [*home, oracle]), upgrades=frozenset({"CHARGE"}))
     assert plan.step(charged, s, {}) is None  # 6:00 not yet: every condition must hold
     said = plan.step(replace(charged, time=361.0, loop=361 * 22), s, {})
-    assert said is not None and said[1] == "冲锋好了，进攻：1队主力打对面分矿"
+    assert said is not None and said[1] == "冲锋好了，进攻：主力打对面分矿"
     assert plan.phase.posture == "attack" and plan.said[-1][1] == "phase"
 
 
@@ -163,7 +166,7 @@ def test_a_countdown_before_a_phase_it_can_time() -> None:
 def test_markers_name_each_squads_target() -> None:
     plan = game_plan()
     plan.step(snap_at(10.0, [nexus()]), strength(), {})
-    assert [(m.point, m.text) for m in plan.markers] == [((30.0, 30.0), "1: main -> our_natural")]
+    assert [(m.point, m.text) for m in plan.markers] == [((30.0, 30.0), "main -> our_natural")]
 
 
 # ---------------------------------------------------------------- the armies
@@ -259,7 +262,7 @@ def test_the_coach_says_the_plan_and_shows_it() -> None:
     for _ in range(3):
         game.tick()
     said = [text for text, _ in game.speaker.lines]
-    assert any(t.startswith("先知好了，去杀工蜂：3队一个先知骚扰对面矿区") for t in said), said
+    assert any(t.startswith("先知好了，去杀工蜂：一个先知骚扰对面矿区") for t in said), said
     assert coach.plan.screen is not None and coach.plan.screen.startswith("PLAN: HARASS")
-    assert coach.plan.markers and coach.plan.markers[0].text == "3: oracle -> enemy_mineral_line"
+    assert coach.plan.markers and coach.plan.markers[0].text == "oracle -> enemy_mineral_line"
     assert "ORACLE" in coach.wanted_units() and "CHARGE" in coach.wanted_upgrades()

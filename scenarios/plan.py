@@ -8,7 +8,7 @@ out (on the enemy's natural).
   2. a zealot: the attack phase is due, but the army is short (800 against 1200): the coach
      must say "兵力不够, 先守" (the hold line) and stay in defend
   3. the roaches are killed and an observer looks where they stood: the coach must say the
-     attack ("援军到了, 进攻: 1队主力打对面分矿"), and the PLAN line must show ATTACK
+     attack ("援军到了, 进攻: 主力打对面分矿"), and the PLAN line must show ATTACK
 (Roaches never seen hold nothing: the first try spawned them out of sight, and the attack went.)
 The plan only advises: it is not a behavior and has no way to the ledger. kite and auto_join are
 off here, so the stalkers do not start the fight on their own. The targets read from the map
@@ -42,14 +42,14 @@ PLAN = [
         "posture": "defend",
         "label": "Hold the natural",
         "say": "先守分矿",
-        "squads": [{"name": "main", "units": "rest", "group": 1, "target": "our_natural"}],
+        "squads": [{"name": "main", "units": "rest", "target": "our_natural"}],
     },
     {
         "posture": "attack",
         "when": {"ZEALOT": 1},
         "label": "Stalker push",
         "say": "援军到了，进攻",
-        "squads": [{"name": "main", "units": "rest", "group": 1, "target": "enemy_natural"}],
+        "squads": [{"name": "main", "units": "rest", "target": "enemy_natural"}],
     },
 ]
 

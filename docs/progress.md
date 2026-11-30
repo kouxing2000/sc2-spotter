@@ -9634,3 +9634,22 @@ Steven：“给我们的启动配置菜单可以优化一下。比如说，自�
 - 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，50.5 秒；lean 只跑了跟编队有关的两项（`--only group,building_group`），都过（`runs/suite-lean-20261129-191229`，各 28 秒）。只跑这两项的理由：这次改的是开局菜单、`--assist`、`!status` 的文字和建筑上的标签，pytest 覆盖了菜单和参数；78085ff 刚跑过 lean 58/58。启动器会话另外用 `--assist army_group=3` 跑过一次 `scenario group`，11 个阶段都对（`runs/scenario-group-20261129-190617`，在它的工作区里）。
 - 没看过的：开局窗口里新加的那一节没人在屏幕上看过，要 Steven 打开看一眼。
 - 等 Steven 定的：build 的作战计划自己有队号（3gateblink 的棱镜 4 队、blinkcolossus 的 2 队），会和自动编队的队撞；开局菜单里还要不要加别的设置（启动器会话列了 5 条候选）。
+
+## 教练的作战计划不再说定死的队号（2026-11-30，common logic）
+
+Steven：“seems not making sense”，然后“我同意尽量避免说定死的编号”。三个种族的 build 里，作战计划的每个小分队都写了 `group:`，教练会说“2队三个追猎者留在家”“4队棱镜跟着主力”。现在 2 队由自动编队维护（1 队以外的全部部队），4 队可能是造兵建筑，队号还能在开局菜单里改，计划再叫他把兵编进 2 队、4 队就自相矛盾（上一段“已知问题”）。
+
+**做了什么**
+- `copilot/coach/plan.py`：`Squad` 去掉 `group`，`SQUAD_KEYS` 去掉 `group`，解析里的 0–9 检查删掉；`squad_words` 只说“几个什么 + 去哪”（“两个先知骚扰对面矿区”），地图上的标记从 `3: oracle -> enemy_mineral_line` 变成 `oracle -> enemy_mineral_line`。旧文件里还写 `group:` 的，加载时按未知键报错（不静默忽略）。
+- `config/messages.{zh,en}.yaml` 删掉 `plan_group`。
+- builds：31 个 build 文件删掉 158 个 `group:`，`builds/protoss/README.md` 的例子里再删 5 个（共 163）。写死在 squad 的 `say` 里的队号去掉，意思不变：24 句 `say`（“2队虚空辉光舰守家，赶走领主”→“虚空辉光舰守家，赶走领主”，“4队三个使徒去对面分矿骚扰”→“三个使徒去对面分矿骚扰”，“4队棱镜跟着主力…”→“棱镜跟着主力…”）和 24 句 `say_en`（“group 4, the Prism follows…”→“the Prism follows…”；squad 的话跟在冒号后面，所以照旧小写开头）。
+- 格式说明：`builds/protoss/README.md` 删掉 `group` 一条，加一句为什么没有队号；例子改成“主力打对面分矿，两个先知骚扰对面矿区”。`builds/zerg/README.md` 的“Groups: 1 主力、2 留家、3 骚扰”改成不带编号的“Squads”。`builds/terran/README.md` 没有提到队号。
+- 测试和场景：`tests/test_plan.py`（说的话和标记不带队号；`group: 2` 现在按未知键被拒）、`tests/test_languages.py`（hgp 的英文 squad 话）、`scenarios/plan.py`（计划里的 `group` 和文档字符串里的“1队主力”）。
+
+**检查**
+- ruff 通过；mypy（copilot spikes scenarios）229 个文件没有问题；pytest 全量 2369 个全过（52.7 秒）。
+- `copilot suite lean --only plan`：PASS，25 秒（`runs/suite-lean-20261130-131226`）；游戏里说的是“援军到了，进攻：主力打对面分矿”。没有重打 build。
+
+**grep 过、没改的**
+- 教练、提醒、语音里没有别的写死队号。剩下的都是自动编队自己的文字，跟着设置走（`!status` 的“（2队，不动1队）”、`group_detail`、开局窗口的说明）。代码注释和文档字符串里写着默认值 2/1/4/9 的地方（`copilot/control/auto_group.py`、`config/default.yaml`），说的是默认值，没改。
+- `README.md` 第 59 行写“造兵建筑编队……自动进 4 队”，说的是默认值，没改。

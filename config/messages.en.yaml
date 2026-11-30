@@ -91,7 +91,6 @@ reminders:
   plan_posture_harass: "Harass"
   plan_posture_attack: "Attack"
   plan_rest: "main army"
-  plan_group: "group {n}, "
   plan_to_our_main: ", hold the main"
   plan_to_our_ramp: ", hold the main ramp"
   plan_to_our_natural: ", hold the natural"

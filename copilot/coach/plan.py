@@ -10,8 +10,9 @@ A build file's `plan:` is a list of phases, in order (builds/protoss/README.md h
   when     what starts it (all of them): time ("6:10"), supply, army_supply, a unit and how
            many finished (COLOSSUS: 2), an upgrade researched (BLINKTECH: done). The first
            phase needs none (it is the plan from the start).
-  squads   the army split: name (ASCII), units ("rest", or {STALKER: 4}), group (the control
-           group to put them on, 0-9), target (TARGETS below), optional say
+  squads   the army split: name (ASCII), units ("rest", or {STALKER: 4}), target (TARGETS
+           below), optional say. No control group: the copilot's auto_group keeps the army's
+           groups, whose numbers the player picks (Steven 2026-11-30: "我同意尽量避免说定死的编号")
   say      the words when it begins (Mandarin); say_en: in English (game.language en, else
            the label); label: ASCII for the screen (S4)
 
@@ -21,7 +22,7 @@ start, copilot/teams.py), natural, third and main mineral line, the map's middle
 main.
 
 GamePlan.step (the coach, every interval_s) moves to the next phase once its `when` holds, and
-says it with the squads ("1队主力打对面分矿, 3队两个先知骚扰对面矿区"); `countdown_s` before a
+says it with the squads ("主力打对面分矿, 两个先知骚扰对面矿区"); `countdown_s` before a
 next phase whose start it can time (a time, an upgrade being researched) it says "再30秒进攻,
 等闪烁" once. The armies (ours: our army units; theirs: enemy army units seen in the last
 `memory_s`) are weighed as auto_join weighs a fight (copilot/micro/strength.py):
@@ -73,7 +74,7 @@ TARGETS = (
 ENEMY_BASES = ("enemy_main", "enemy_natural", "enemy_third")
 REST = "rest"
 PHASE_KEYS = {"posture", "when", "squads", "say", "say_en", "label"}
-SQUAD_KEYS = {"name", "units", "group", "target", "say", "say_en"}
+SQUAD_KEYS = {"name", "units", "target", "say", "say_en"}
 WHEN_NUMBERS = ("time", "supply", "army_supply")
 TOWNHALLS = frozenset(
     {"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS", "NEXUS", "HATCHERY", "LAIR", "HIVE"}
@@ -99,7 +100,6 @@ class Squad:
     units: tuple[tuple[str, int], ...]  # UnitTypeId name -> how many; () with rest
     rest: bool  # the army not in another squad
     target: str  # one of TARGETS
-    group: int | None = None  # the control group to put them on
     say: str = ""  # its own words (else composed)
     say_en: str = ""  # its own words in English (else composed: game.language en)
 
@@ -201,11 +201,6 @@ def _squad(raw: Any, at: str) -> Squad:
     target = str(raw.get("target", ""))
     if target not in TARGETS:
         raise ValueError(f"{at}: target must be one of {TARGETS}, got {target!r}")
-    group = raw.get("group")
-    if group is not None and (
-        isinstance(group, bool) or not isinstance(group, int) or not 0 <= group <= 9
-    ):
-        raise ValueError(f"{at}: group must be a control group 0-9, got {group!r}")
     units_raw = raw.get("units", REST)
     rest = units_raw == REST
     units: list[tuple[str, int]] = []
@@ -220,7 +215,7 @@ def _squad(raw: Any, at: str) -> Squad:
             units.append((str(unit), count))
     say = str(raw.get("say", "")).strip()
     say_en = _english(raw.get("say_en", ""), f"{at}: say_en")
-    return Squad(name, tuple(units), rest, target, group, say, say_en)
+    return Squad(name, tuple(units), rest, target, say, say_en)
 
 
 def _english(raw: Any, where: str) -> str:
@@ -600,12 +595,7 @@ class GamePlan:
                 [self.messages.many(n, self.name_of(u)) for u, n in squad.units], pause=True
             )
         )
-        group = (
-            self.messages.reminder("plan_group").format(n=squad.group)
-            if squad.group is not None
-            else ""
-        )
-        return f"{group}{who}{self.messages.reminder(f'plan_to_{squad.target}')}"
+        return f"{who}{self.messages.reminder(f'plan_to_{squad.target}')}"
 
     def phase_words(self, phase: Phase) -> str:
         squads = self.messages.joined([self.squad_words(s) for s in phase.squads])
@@ -651,6 +641,5 @@ class GamePlan:
             p = self.points.get(s.target)
             if p is None:
                 continue
-            group = f"{s.group}: " if s.group is not None else ""
-            out.append(Marker(p, f"{group}{s.name} -> {s.target}"))
+            out.append(Marker(p, f"{s.name} -> {s.target}"))
         return tuple(out)

@@ -62,30 +62,30 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { HELLION: 2 }
     label: Hellions on the drones
     say: 两个恶火好了，去对面三矿烧工蜂
     say_en: "Two Hellions are out: burn drones at their third"
     squads:
-      - { name: hellions, units: { HELLION: 2 }, group: 3, target: enemy_third }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: hellions, units: { HELLION: 2 }, target: enemy_third }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { STIMPACK: done, MEDIVAC: 2 }
     label: 16 marine drop
     say: 兴奋剂和两架医疗运输机好了，十六个陆战队空投对面主矿
     say_en: "Stim and two Medivacs are ready: drop sixteen Marines in their main"
     squads:
-      - { name: drop, units: { MARINE: 16, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: drop, units: { MARINE: 16, MEDIVAC: 2 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done, army_supply: 50 }
     label: +1 bio-tank push
     say: 攻击一级和战斗盾好了，生化带坦克推对面三矿
     say_en: "+1 and Combat Shield are done: bio and tanks push their third"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: main, units: rest, target: enemy_third }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

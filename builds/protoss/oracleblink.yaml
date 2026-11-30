@@ -64,32 +64,32 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ORACLE: 1 }
     label: Oracle and adepts harass
     say: 先知好了，和使徒一起骚扰
     say_en: "The Oracle is out: harass with the Adepts"
     squads:
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: adepts, units: { ADEPT: 3 }, group: 4, target: enemy_natural, say: 4队三个使徒去对面分矿骚扰, say_en: "group 4, three Adepts harass their natural" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
+      - { name: adepts, units: { ADEPT: 3 }, target: enemy_natural, say: 三个使徒去对面分矿骚扰, say_en: "three Adepts harass their natural" }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { time: "3:50" }
     label: Hold the third
     say: 开三矿了，守住三矿
     say_en: "The third is up: hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_third }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
   - posture: attack
     when: { BLINKTECH: done, time: "6:10" }
     label: Blink stalker push
     say: 闪烁好了，追猎者和先知出门进攻
     say_en: "Blink is done: Stalkers and Oracles, attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: oracles, units: { ORACLE: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: oracles, units: { ORACLE: 2 }, target: enemy_mineral_line }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). MaxPax's (the source above): adepts and two oracles scout and harass.
 scout:

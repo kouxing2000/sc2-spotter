@@ -60,29 +60,29 @@ plan:
     say: 先守，狂补工蜂，四个女王守家
     say_en: "Defend, drone hard, four Queens hold home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
     say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑, say_en: "group 3, two Zerglings bite probes at their third, run from the army" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: lings, units: { ZERGLING: 2 }, target: enemy_third, say: 两只跳虫去对面三矿咬探机，看到兵就跑, say_en: "two Zerglings bite probes at their third, run from the army" }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { ROACHWARREN: 1 }
     label: Saturate, mass roaches
     say: 蟑螂巢好了，跳虫回家，补满工蜂，开始出蟑螂
     say_en: "The Roach Warren is done: Zerglings come home, saturate, start Roaches"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, ZERGGROUNDARMORSLEVEL1: done, GLIALRECONSTITUTION: done, ROACH: 16 }
     label: +1/+1 roach push
     say: 攻防一级和蟑螂速度好了，蟑螂全军进攻
     say_en: "+1/+1 and Roach speed are done: all Roaches attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: main, units: rest, target: enemy_third }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). The source names
 # no scouting: all ours.

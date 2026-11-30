@@ -72,30 +72,30 @@ plan:
     say: 先守，狂补工蜂，女王和孢子防先知
     say_en: "Defend, drone hard, Queens and Spores against Oracles"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
     say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬探机，看到兵就跑, say_en: "group 3, two Zerglings bite probes at their third, run from the army" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: lings, units: { ZERGLING: 2 }, target: enemy_third, say: 两只跳虫去对面三矿咬探机，看到兵就跑, say_en: "two Zerglings bite probes at their third, run from the army" }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { time: "5:00" }
     label: 66 drones, army up at the third
     say: 五分钟了，开四矿，开始出兵，跳虫回家
     say_en: "Five minutes: take the fourth, start the army, Zerglings come home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { EVOLVEMUSCULARAUGMENTS: done, ZERGMISSILEWEAPONSLEVEL1: done, time: "8:00", army_supply: 70 }
     label: Roach hydra push at 8:00
     say: 八分钟，刺蛇速度和远程攻击一级好了，蟑螂刺蛇进攻
     say_en: "Eight minutes, Hydralisk speed and missile +1: roach hydra attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬探机, say_en: "group 3, eight Zerglings run into their main and bite probes" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: runby, units: { ZERGLING: 8 }, target: enemy_mineral_line, say: 八只跳虫绕进对面主矿咬探机, say_en: "eight Zerglings run into their main and bite probes" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:

@@ -71,30 +71,30 @@ plan:
     say: 先守分矿，在电池旁边打
     say_en: "Hold the natural, fight by the battery"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { BLINKTECH: done }
     label: Blink into their main
     say: 闪烁好了，去对面主矿骚扰
     say_en: "Blink is done: harass their main"
     squads:
-      - { name: blink, units: { STALKER: 4 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: blink, units: { STALKER: 4 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { NEXUS: 3 }
     label: Hold the third
     say: 三矿好了，守住三矿
     say_en: "The third is up: hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { CHARGE: done, PROTOSSGROUNDWEAPONSLEVEL1: done }
     label: Charge +1 push
     say: 冲锋和攻击一级好了，进攻
     say_en: "Charge and +1 are done: attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { STALKER: 3 }, group: 2, target: our_natural }
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: home, units: { STALKER: 3 }, target: our_natural }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). SpeCial's (the source above): a hallucinated phoenix scouts once the sentry is out.
 scout:

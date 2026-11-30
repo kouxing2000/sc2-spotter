@@ -61,15 +61,15 @@ plan:
     say: 一矿，先守斜坡，女王和蟑螂守家
     say_en: "One base: hold the ramp, Queens and Roaches at home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_ramp }
+      - { name: main, units: rest, target: our_ramp }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, GLIALRECONSTITUTION: done, ROACH: 8 }
     label: Roach push with the ally
     say: 攻击一级和蟑螂速度好了，蟑螂进攻，有盟友就一起打
     say_en: "+1 and Roach speed are done: Roaches attack, with your ally if you have one"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { ROACH: 2 }, group: 2, target: our_ramp, say: 2队两只蟑螂留在斜坡守家, say_en: "group 2, two Roaches stay on the ramp" }
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: home, units: { ROACH: 2 }, target: our_ramp, say: 两只蟑螂留在斜坡守家, say_en: "two Roaches stay on the ramp" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
 scout:

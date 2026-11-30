@@ -71,30 +71,30 @@ plan:
     say: 先守，狂补工蜂，小心对面早期跳虫
     say_en: "Defend, drone hard, watch for early Zerglings"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
     say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬工蜂，看到毒爆就跑, say_en: "group 3, four Zerglings bite drones at their third, run from Banelings" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: lings, units: { ZERGLING: 4 }, target: enemy_third, say: 四只跳虫去对面三矿咬工蜂，看到毒爆就跑, say_en: "four Zerglings bite drones at their third, run from Banelings" }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { ROACHWARREN: 1 }
     label: Hold the third, drone to 5:00
     say: 蟑螂巢好了，跳虫回家，继续补工蜂，五分钟出蟑螂
     say_en: "The Roach Warren is done: Zerglings come home, keep droning, Roaches at five minutes"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { GLIALRECONSTITUTION: done, ROACH: 6 }
     label: Roach ravager push
     say: 蟑螂速度好了，蟑螂破坏者进攻
     say_en: "Roach speed is done: Roaches and Ravagers attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: home, units: { ZERGLING: 4 }, group: 2, target: our_third, say: 2队四只跳虫留在家防偷袭, say_en: "group 2, four Zerglings stay home against runbys" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: home, units: { ZERGLING: 4 }, target: our_third, say: 四只跳虫留在家防偷袭, say_en: "four Zerglings stay home against runbys" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:

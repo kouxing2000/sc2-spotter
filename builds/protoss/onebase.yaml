@@ -58,15 +58,15 @@ plan:
     say: 一矿，守住斜坡和电池
     say_en: "One base: hold the ramp by the battery"
     squads:
-      - { name: main, units: rest, group: 1, target: our_ramp }
+      - { name: main, units: rest, target: our_ramp }
   - posture: attack
     when: { BLINKTECH: done, STALKER: 10 }
     label: Blink push with the ally
     say: 闪烁好了，十个追猎者，跟盟友一起进攻
     say_en: "Blink and ten Stalkers: attack with your ally"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { STALKER: 2 }, group: 2, target: our_ramp }
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: home, units: { STALKER: 2 }, target: our_ramp }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). ours, as the build.
 scout:

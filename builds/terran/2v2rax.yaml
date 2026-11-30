@@ -54,15 +54,15 @@ plan:
     say: 守住斜坡，在地堡后面
     say_en: "Hold the ramp behind the Bunker"
     squads:
-      - { name: main, units: rest, group: 1, target: our_ramp }
+      - { name: main, units: rest, target: our_ramp }
   - posture: attack
     when: { STIMPACK: done, SHIELDWALL: done, army_supply: 30 }
     label: Stim shield push with the ally
     say: 兴奋剂和战斗盾好了，和盟友一起推对面分矿
     say_en: "Stim and Combat Shield are done: push their natural with your ally"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: home, units: { MARINE: 4 }, group: 2, target: our_ramp, say: 2队四个陆战队守地堡, say_en: "group 2, four Marines hold the Bunker" }
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: home, units: { MARINE: 4 }, target: our_ramp, say: 四个陆战队守地堡, say_en: "four Marines hold the Bunker" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

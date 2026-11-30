@@ -67,31 +67,31 @@ plan:
     say: 先守分矿，在地堡后面
     say_en: "Hold the natural behind the Bunker"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { RAVEN: 1 }
     label: Raven on the probes
     say: 渡鸦好了，觉得安全就去骚扰探机
     say_en: "The Raven is out: harass probes when it is safe"
     squads:
-      - { name: raven, units: { RAVEN: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: raven, units: { RAVEN: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { STIMPACK: done }
     label: Take and hold the third
     say: 兴奋剂好了，开三矿，守住三矿
     say_en: "Stim is done: take the third and hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
-      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_natural, say: 2队两辆坦克守分矿，防闪烁追猎, say_en: "group 2, two Siege Tanks hold the natural against blink Stalkers" }
+      - { name: main, units: rest, target: our_third }
+      - { name: tanks, units: { SIEGETANK: 2 }, target: our_natural, say: 两辆坦克守分矿，防闪烁追猎, say_en: "two Siege Tanks hold the natural against blink Stalkers" }
   - posture: attack
     when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done, army_supply: 50 }
     label: +1 shield bio push
     say: 攻击一级和战斗盾好了，生化推对面三矿
     say_en: "+1 and Combat Shield are done: bio pushes their third"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: tanks, units: { SIEGETANK: 2 }, group: 2, target: our_third, say: 2队两辆坦克留在家, say_en: "group 2, two Siege Tanks stay home" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: tanks, units: { SIEGETANK: 2 }, target: our_third, say: 两辆坦克留在家, say_en: "two Siege Tanks stay home" }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

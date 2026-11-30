@@ -59,30 +59,30 @@ plan:
     say: 先守，狂补工蜂，女王守家
     say_en: "Defend, drone hard, Queens hold home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
     say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 4 }, group: 3, target: enemy_third, say: 3队四只跳虫去对面三矿咬农民，看到兵就跑, say_en: "group 3, four Zerglings bite workers at their third, run from the army" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: lings, units: { ZERGLING: 4 }, target: enemy_third, say: 四只跳虫去对面三矿咬农民，看到兵就跑, say_en: "four Zerglings bite workers at their third, run from the army" }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { BANELINGNEST: 1, time: "4:30" }
     label: Ling bane at the third
     say: 跳虫回家，等毒爆速度
     say_en: "Zerglings come home: wait for Baneling speed"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { CENTRIFICALHOOKS: done, ZERGMELEEWEAPONSLEVEL1: done, army_supply: 30 }
     label: Ling bane push
     say: 毒爆速度和近战攻击一级好了，跳虫毒爆进攻
     say_en: "Baneling speed and melee +1 are done: ling bane attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民, say_en: "group 3, eight Zerglings run into their main and bite workers" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: runby, units: { ZERGLING: 8 }, target: enemy_mineral_line, say: 八只跳虫绕进对面主矿咬农民, say_en: "eight Zerglings run into their main and bite workers" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
 scout:

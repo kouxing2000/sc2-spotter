@@ -73,23 +73,23 @@ plan:
     say: 先守，狂补工蜂，对面跳虫来了就补跳虫
     say_en: "Defend, drone hard, make Zerglings when theirs come"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { MUTALISK: 5 }
     label: Five mutas on the drones
     say: 五只飞龙好了，去骚扰，蟑螂护送三矿
     say_en: "Five Mutalisks are out: go harass, Roaches guard the third"
     squads:
-      - { name: mutas, units: { MUTALISK: 5 }, group: 3, target: enemy_mineral_line, say: 3队五只飞龙去对面矿区咬工蜂, say_en: "group 3, five Mutalisks bite drones in their mineral line" }
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: mutas, units: { MUTALISK: 5 }, target: enemy_mineral_line, say: 五只飞龙去对面矿区咬工蜂, say_en: "five Mutalisks bite drones in their mineral line" }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, GLIALRECONSTITUTION: done, time: "7:10" }
     label: Maxed roach ravager push
     say: 七分钟满人口，蟑螂速度好了，蟑螂破坏者进攻
     say_en: "Maxed at seven minutes with Roach speed: Roaches and Ravagers attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: mutas, units: { MUTALISK: 5 }, group: 3, target: enemy_mineral_line, say: 3队飞龙继续咬工蜂, say_en: "group 3, the Mutalisks keep biting drones" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: mutas, units: { MUTALISK: 5 }, target: enemy_mineral_line, say: 飞龙继续咬工蜂, say_en: "the Mutalisks keep biting drones" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:

@@ -265,7 +265,7 @@ def test_the_english_words_of_a_step() -> None:
     assert zerg is not None
     plan = zerg.localized("en").plan
     assert plan[0].say == "Defend, drone hard, Queens hold home"
-    assert plan[1].squads[0].say.startswith("group 3, four Zerglings")
+    assert plan[1].squads[0].say.startswith("four Zerglings")
 
 
 def test_a_build_of_your_own(tmp_path: Path) -> None:

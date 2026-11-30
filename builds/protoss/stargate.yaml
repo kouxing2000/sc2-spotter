@@ -58,23 +58,23 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ORACLE: 1 }
     label: Oracle on the drones
     say: 先知好了，去杀工蜂
     say_en: "The Oracle is out: kill drones"
     squads:
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { CHARGE: done }
     label: Charge push
     say: 冲锋好了，进攻
     say_en: "Charge is done: attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). ours: an example build has no source.
 scout:

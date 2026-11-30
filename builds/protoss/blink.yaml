@@ -44,21 +44,21 @@ plan:
     say: 先守斜坡
     say_en: "Hold the ramp"
     squads:
-      - { name: main, units: rest, group: 1, target: our_ramp }
+      - { name: main, units: rest, target: our_ramp }
   - posture: attack
     when: { BLINKTECH: done }
     label: Blink pressure
     say: 闪烁好了，去压制
     say_en: "Blink is done: go pressure"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: main, units: rest, target: enemy_natural }
   - posture: defend
     when: { NEXUS: 2 }
     label: Hold the natural
     say: 分矿好了，回来守分矿
     say_en: "The natural is up: come back and hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). ours: an example build has no source.
 scout:

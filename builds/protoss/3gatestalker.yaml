@@ -63,29 +63,29 @@ plan:
     say: 先守斜坡
     say_en: "Hold the ramp"
     squads:
-      - { name: main, units: rest, group: 1, target: our_ramp }
+      - { name: main, units: rest, target: our_ramp }
   - posture: attack
     when: { STALKER: 6 }
     label: Stalker pressure
     say: 六个追猎者了，去压制
     say_en: "Six Stalkers: go pressure"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
+      - { name: main, units: rest, target: enemy_natural }
   - posture: defend
     when: { NEXUS: 2 }
     label: Hold the natural
     say: 分矿好了，回来守分矿
     say_en: "The natural is up: come back and hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { BLINKTECH: done }
     label: Blink into their main
     say: 闪烁好了，去对面主矿骚扰
     say_en: "Blink is done: harass their main"
     squads:
-      - { name: blink, units: { STALKER: 4 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: blink, units: { STALKER: 4 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source names no scouting.
 scout:

@@ -67,29 +67,29 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { REAPER: 2 }
     label: Reapers poke the mineral line
     say: 两个死神去对面矿区骚扰，别硬拼
     say_en: "Two Reapers harass their mineral line: no bad fights"
     squads:
-      - { name: reapers, units: { REAPER: 2 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: reapers, units: { REAPER: 2 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { time: "4:30" }
     label: Hold the third
     say: 开三矿了，坦克守在三矿
     say_en: "The third is up: tanks hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { STIMPACK: done, VIKINGFIGHTER: 2, army_supply: 60 }
     label: Tank viking push
     say: 兴奋剂和维京好了，坦克维京推对面三矿
     say_en: "Stim and Vikings are ready: tanks and Vikings push their third"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: main, units: rest, target: enemy_third }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

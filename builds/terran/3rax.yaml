@@ -44,14 +44,14 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { STIMPACK: done, SHIELDWALL: done, MEDIVAC: 2 }
     label: Stim shield medivac push
     say: 兴奋剂、战斗盾和医疗运输机好了，推对面三矿
     say_en: "Stim, Combat Shield and Medivacs are ready: push their third"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: main, units: rest, target: enemy_third }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

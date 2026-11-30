@@ -71,22 +71,22 @@ plan:
     say: 先守分矿，在地堡后面
     say_en: "Hold the natural behind the Bunker"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { time: "4:00", MEDIVAC: 1 }
     label: Mine drop in the probe line
     say: 医疗运输机带两个寡妇雷，空投到对面探机里
     say_en: "A Medivac with two Widow Mines: drop them in their probe line"
     squads:
-      - { name: drop, units: { WIDOWMINE: 2, MEDIVAC: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: drop, units: { WIDOWMINE: 2, MEDIVAC: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { time: "7:00", STIMPACK: done }
     label: Bio mine push
     say: 七分钟了，生化带雷推出去
     say_en: "Seven minutes: push out with bio and mines"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: main, units: rest, target: enemy_third }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

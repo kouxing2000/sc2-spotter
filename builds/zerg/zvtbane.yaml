@@ -74,22 +74,22 @@ plan:
     say: 先守，狂补工蜂，女王铺毯守家
     say_en: "Defend, drone hard, Queens spread creep and hold home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { BANELINGNEST: 1 }
     label: Banes for their first push
     say: 毒爆巢好了，人族第一波快来了，出毒爆
     say_en: "The Baneling Nest is done: their first push is coming, make Banelings"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { CENTRIFICALHOOKS: done, ZERGMELEEWEAPONSLEVEL1: done, army_supply: 45 }
     label: Ling bane push
     say: 毒爆速度和近战攻击一级好了，跳虫毒爆进攻
     say_en: "Baneling speed and melee +1 are done: ling bane attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: runby, units: { ZERGLING: 8 }, group: 3, target: enemy_mineral_line, say: 3队八只跳虫绕进对面主矿咬农民, say_en: "group 3, eight Zerglings run into their main and bite workers" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: runby, units: { ZERGLING: 8 }, target: enemy_mineral_line, say: 八只跳虫绕进对面主矿咬农民, say_en: "eight Zerglings run into their main and bite workers" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md).
 scout:

@@ -90,7 +90,6 @@ reminders:
   plan_posture_harass: 骚扰
   plan_posture_attack: 进攻
   plan_rest: 主力
-  plan_group: "{n}队"
   plan_to_our_main: 守主矿
   plan_to_our_ramp: 守主矿斜坡
   plan_to_our_natural: 守分矿

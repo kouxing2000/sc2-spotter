@@ -48,22 +48,22 @@ plan:
     say: 先守，狂补工蜂，女王守家
     say_en: "Defend, drone hard, Queens hold home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ZERGLINGMOVEMENTSPEED: done }
     label: Speedlings at their third
     say: 跳虫速度好了，去骚扰
     say_en: "Zergling speed is done: go harass"
     squads:
-      - { name: lings, units: { ZERGLING: 2 }, group: 3, target: enemy_third, say: 3队两只跳虫去对面三矿咬农民，看到兵就跑, say_en: "group 3, two Zerglings bite workers at their third, run from the army" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: lings, units: { ZERGLING: 2 }, target: enemy_third, say: 两只跳虫去对面三矿咬农民，看到兵就跑, say_en: "two Zerglings bite workers at their third, run from the army" }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { GLIALRECONSTITUTION: done, ZERGMISSILEWEAPONSLEVEL1: done, ROACH: 10 }
     label: Roach push
     say: 蟑螂速度和远程攻击一级好了，蟑螂进攻
     say_en: "Roach speed and missile +1 are done: Roaches attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
+      - { name: main, units: rest, target: enemy_third }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Ours, as the build.
 scout:

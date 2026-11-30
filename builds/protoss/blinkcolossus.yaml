@@ -73,30 +73,30 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ADEPT: 1 }
     label: Adept to their mineral line
     say: 使徒好了，去对面矿区骚扰
     say_en: "The Adept is out: harass their mineral line"
     squads:
-      - { name: adept, units: { ADEPT: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: adept, units: { ADEPT: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { time: "4:30" }
     label: Hold the third
     say: 开三矿了，守住三矿
     say_en: "The third is up: hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { COLOSSUS: 2, CHARGE: done }
     label: Colossus push on their third
     say: 两个巨像和冲锋好了，进攻
     say_en: "Two Colossi and Charge are ready: attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: home, units: { STALKER: 4 }, group: 2, target: our_natural }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: home, units: { STALKER: 4 }, target: our_natural }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). MaxPax's (the source above): the adept scouts; the robo is for observers.
 scout:

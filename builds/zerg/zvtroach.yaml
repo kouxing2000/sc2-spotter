@@ -73,22 +73,22 @@ plan:
     say: 先守，狂补工蜂，女王守家
     say_en: "Defend, drone hard, Queens hold home"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { ROACH: 4 }
     label: Safety roaches at the third
     say: 四只蟑螂好了，还是守，补工蜂到六十六个
     say_en: "Four Roaches are out: still defend, drone to sixty-six"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
   - posture: attack
     when: { ZERGMISSILEWEAPONSLEVEL1: done, ZERGGROUNDARMORSLEVEL1: done, GLIALRECONSTITUTION: done }
     label: +1/+1 roach ravager push
     say: 攻防一级和蟑螂速度好了，蟑螂破坏者全军进攻
     say_en: "+1/+1 and Roach speed are done: all Roaches and Ravagers attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: home, units: { ROACH: 2 }, group: 2, target: our_main, say: 2队两只蟑螂留在主矿防空投, say_en: "group 2, two Roaches stay in the main against drops" }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: home, units: { ROACH: 2 }, target: our_main, say: 两只蟑螂留在主矿防空投, say_en: "two Roaches stay in the main against drops" }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). The source names
 # no scouting: all ours.

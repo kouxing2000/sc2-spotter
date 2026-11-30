@@ -58,23 +58,23 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { STIMPACK: done, MEDIVAC: 2 }
     label: Marine drop in the main
     say: 兴奋剂和两架医疗运输机好了，八个陆战队空投对面主矿
     say_en: "Stim and two Medivacs are ready: drop eight Marines in their main"
     squads:
-      - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { TERRANINFANTRYWEAPONSLEVEL1: done, SHIELDWALL: done }
     label: +1 shield push
     say: 攻击一级和战斗盾好了，推对面分矿
     say_en: "+1 and Combat Shield are done: push their natural"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_natural }
-      - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: drop, units: { MARINE: 8, MEDIVAC: 2 }, target: enemy_mineral_line }
 
 # Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
 scout:

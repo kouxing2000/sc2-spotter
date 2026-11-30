@@ -64,30 +64,30 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ADEPT: 2 }
     label: Adepts scout their main
     say: 两个使徒去对面看看有没有三兵营，顺便骚扰
     say_en: "Two Adepts: check their main for three Barracks, and harass"
     squads:
-      - { name: adepts, units: { ADEPT: 2 }, group: 3, target: enemy_main }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: adepts, units: { ADEPT: 2 }, target: enemy_main }
+      - { name: main, units: rest, target: our_natural }
   - posture: attack
     when: { BLINKTECH: done, WARPPRISM: 1 }
     label: Blink into their main
     say: 闪烁和棱镜好了，闪烁进对面主矿
     say_en: "Blink and the Prism are ready: blink into their main"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_main }
-      - { name: prism, units: { WARPPRISM: 1 }, group: 4, target: enemy_main, say: 4队棱镜跟着主力，在对面主矿折跃, say_en: "group 4, the Prism follows the army and warps in at their main" }
+      - { name: main, units: rest, target: enemy_main }
+      - { name: prism, units: { WARPPRISM: 1 }, target: enemy_main, say: 棱镜跟着主力，在对面主矿折跃, say_en: "the Prism follows the army and warps in at their main" }
   - posture: defend
     when: { time: "6:30" }
     label: Back home, hold the third
     say: 打完了，回来守三矿，开始运营
     say_en: "Done: come home, hold the third and macro"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
+      - { name: main, units: rest, target: our_third }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). Harstem's (the source above): two adepts scout the map for 3-rax.
 scout:

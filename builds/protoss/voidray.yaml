@@ -87,39 +87,39 @@ plan:
     say: 先守分矿
     say_en: "Hold the natural"
     squads:
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { VOIDRAY: 1 }
     label: Void Ray on the overlords
     say: 虚空辉光舰好了，守分矿，赶走领主
     say_en: "The Void Ray is out: hold the natural, chase Overlords away"
     squads:
-      - { name: voidray, units: { VOIDRAY: 1 }, group: 2, target: our_natural, say: 2队虚空辉光舰守分矿，赶走领主, say_en: "group 2, the Void Ray holds the natural and chases Overlords away" }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: voidray, units: { VOIDRAY: 1 }, target: our_natural, say: 虚空辉光舰守分矿，赶走领主, say_en: "the Void Ray holds the natural and chases Overlords away" }
+      - { name: main, units: rest, target: our_natural }
   - posture: harass
     when: { ORACLE: 1 }
     label: Oracle on the drones
     say: 先知好了，去杀工蜂
     say_en: "The Oracle is out: kill drones"
     squads:
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
-      - { name: main, units: rest, group: 1, target: our_natural }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
   - posture: defend
     when: { time: "4:00" }
     label: Hold the third
     say: 开三矿了，守住三矿
     say_en: "The third is up: hold it"
     squads:
-      - { name: main, units: rest, group: 1, target: our_third }
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_third }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
   - posture: attack
     when: { VOIDRAY: 5, PSISTORMTECH: done }
     label: Void Ray storm push
     say: 五个虚空辉光舰和灵能风暴好了，进攻
     say_en: "Five Void Rays and Psionic Storm are ready: attack"
     squads:
-      - { name: main, units: rest, group: 1, target: enemy_third }
-      - { name: oracle, units: { ORACLE: 1 }, group: 3, target: enemy_mineral_line }
+      - { name: main, units: rest, target: enemy_third }
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
 
 # When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source
 # names no scouting but the void ray and the oracle on the map.
