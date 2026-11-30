@@ -9634,3 +9634,47 @@ Steven：“给我们的启动配置菜单可以优化一下。比如说，自�
 - 检查：ruff 通过；mypy 229 个文件没有问题；pytest 2369 个全过，50.5 秒；lean 只跑了跟编队有关的两项（`--only group,building_group`），都过（`runs/suite-lean-20261129-191229`，各 28 秒）。只跑这两项的理由：这次改的是开局菜单、`--assist`、`!status` 的文字和建筑上的标签，pytest 覆盖了菜单和参数；78085ff 刚跑过 lean 58/58。启动器会话另外用 `--assist army_group=3` 跑过一次 `scenario group`，11 个阶段都对（`runs/scenario-group-20261129-190617`，在它的工作区里）。
 - 没看过的：开局窗口里新加的那一节没人在屏幕上看过，要 Steven 打开看一眼。
 - 等 Steven 定的：build 的作战计划自己有队号（3gateblink 的棱镜 4 队、blinkcolossus 的 2 队），会和自动编队的队撞；开局菜单里还要不要加别的设置（启动器会话列了 5 条候选）。
+
+## 开源前的清理：场景列表、lean 的时间、coach_steps 提速、共用场景用 run_scenario、日志里的 calculate_cost（2026-11-30，人族会话）
+
+主会话交代的六件（Steven 打算开源，不用他定的“先分下去”）。从 try-all c17e7c9 快进。许可证、改名、个人信息、git 历史没碰。
+
+**1. `copilot scenario` 不带名字的列表**
+- `scenario_groups()` 只认 `INVESTIGATE`、`YOU`，不认 `scenarios.GROUPS`，所以 `together` 落进了 “in no suite yet”。现在单列一行 “plays other scenarios (a suite's group of them in one game): together”，“in no suite yet” 不再出现。
+- 测试：`tests/test_suite.py` 查列表里没有 “in no suite yet”，`GROUPS` 里的都在。
+
+**2. lean 要多久：约 17 分钟是对的，31–34 分钟是两路加起来**
+- 套件表里的 “2034.5 wall s in all” 是 43 条命令各自的墙钟加起来；两路同时跑，真实时间约是它的一半。证据：本文件 11-27 那段（`suite-lean-20261127-123803`）记过加起来 1797.6 秒、从头到尾 986 秒；`runs/suite-lean-20261129-170235` 的文件夹是 17:02:35 建的，`summary.json` 17:20:04 写完（复制过来时的时间），不到 17.5 分钟。
+- 所以没有改成 31–34 分钟，改的是让表自己说清楚：最后加一行 “N s from start to end (the streams run at the same time)”，`summary.json` 多一个 `elapsed_s`。
+- 写时间的地方：`config/suites.yaml` 的说明、README 都写成“从头到尾约 17 分钟（两局同时跑，对局时间加起来约 34 分钟）”；`docs/agents.md` 还写着约 9 分钟，一起改了。`--help` 里没有写时间。README 顺手把每项的上限从 3 分钟改成 4 分钟（`limits.max_wall_s` 早就是 240 秒）。
+- 没改：nightly 的说明是 “about 55 minutes”，README 写约 41 分钟，两边对不上，可没有一次完整的 nightly 记录，不知道哪个对。
+
+**3. coach_steps：168–179 秒 → 35–41 秒，查的东西不变**
+- 时间不在游戏里：130 秒游戏、1457 步，副驾每步约 1.4 毫秒；场景自己每步约 35–90 毫秒（遥测 `perf` 的 `scenario` 一项，越往后越多），占了游戏墙钟的七成。
+- 原因：`on_step` 里判断“暮光议会好了”这句话听没听到，对已经说过的每一句都调一次 `ready_words()`，它每次重新读 build 和 messages 两个 YAML（每次约 5.7 毫秒）。现在开局算一次存下来。
+- 结果：单独跑 37 秒（游戏墙钟 30.9 秒，`runs/scenario-coach_steps-20261130-131514`），改用 run_scenario 以后 34.7 秒；lean 里 40.8 秒（包括启动和退出）。之前 lean 里是 144.8 秒（`suite-lean-20261129-170235`），别的几次 168–179 秒。检查一条没少。
+- 其他慢的几项（zerg_build、protoss_build、gas_plan、zerg_macro、zerg_queens）看了遥测，时间花在游戏本身（4000 步左右），场景自己只占几秒，没有同样的问题。
+
+**4. 删了 `copilot/races/protoss_combat.py`**
+- 已经没有文件 import 它（terran_stim 早改成直接用 `copilot/micro/damage.py`）。连同 `tests/test_shared_base.py` 里查转接的测试、`tests/test_race_protoss_assists.py` 里“神族文件不 import 它”的测试一起删了（模块没了，再 import 会直接报错）。
+
+**5. 共用场景改用 `trials.run_scenario`：做了 lean 里的 9 个，剩 8 个**
+- 名单在 `docs/code-audit.md` 第 77 行（17 个）。改了 lean 里有的 9 个：afford、coach、coach_steps、drain、gas_plan、group、hints、plan、scout。lean 全量跑过，都过。
+- 每个场景加 `report(error)`（原来的 `results()` 留着）；drain、gas_plan 要用对局摘要里的账本，经 `run_scenario` 的 `after` 拿；gas_plan 照旧不打印摘要（新参数 `print_summary`）。
+- `run_scenario` 新加 `show`：场景自己的打印（说了什么、什么时候、检查）放在固定字段前面，不然像 coach_steps 的几十句话会挤成一行。还有一处：游戏出错时 `scenario.json` 的判定不会是 PASS（以前这几个场景退出码是 1，但判定可能写着 PASS）。
+- 变了的：这 9 个现在用种子 1（`run_scenario` 的），和以前搬过去的种族场景一样；打印的格式变成 `[名字] result` 加固定字段；drain、gas_plan 最后一行的 “terran: …” 写的是 PASS 或 “FAIL (exit N)”，判定原文在上面。
+- 测试：新加 `tests/test_shared_scenarios_run.py`（用假的游戏：时间上限、运行文件夹名、种子、固定字段、退出码、group 在竞技场里、drain 和 gas_plan 拿到摘要、出错时不是 PASS）。
+- **剩下 8 个**，都只在 nightly 或 investigate 里，lean 测不到，每个要单独前后各跑一局：cancel_refunds、expand、gas、mineout、mineout_moves、money、opening_supply、xelnaga。
+
+**6. 日志里的 `calculate_cost ... BYPASSARMORDRONE`**
+- 不止一条：每局开头 20 条（ARBITERMP、BYPASSARMORDRONE、CLEANINGBOT、COMMENTATORBOT1–4、CORSAIRMP、INTERCEPTOR、MULE、RAVENREPAIRDRONE、REFINERYRICH、WARHOUND 等）。来源是 `copilot/bot.py` 为 auto_repair 把所有 Mechanical 单位放进 GameFacts，`read_game_facts` 对每个都调 burnysc2 的 `calculate_cost`；没有制造技能的单位，burnysc2 记一条 error，再给 0, 0。
+- 现在 `copilot/coach/facts.py` 的 `unit_cost()`：没有制造技能的（burnysc2 自己定价的 REACTOR、TECHLAB、ARCHON、BANELING 除外）直接给 0, 0，不去问 burnysc2，结果和原来一样，只是不记日志。`copilot/micro/cast.py` 的 `costs_of`（虫族施法按敌方单位定价）也改用它。没改 burnysc2。
+- 结果：lean 的 43 个日志里一条 `calculate_cost` 都没有了；剩下唯一的 ERROR 是 logcheck 故意注入的那条。测试：`tests/test_game_facts.py` 查没有制造技能的不问 burnysc2、那四个和普通单位照样问。
+
+**检查**
+- ruff check 通过；mypy（copilot spikes scenarios）228 个文件没有问题；pytest 2380 个全过，54.5 秒。`ruff format --check` 有 3 个文件（`copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py`、`tests/test_switches_in_game.py`）在 c17e7c9 就是这样，不是这次的，没动。
+- lean 全量 58/58（`runs/suite-lean-20261130-132915`）：43 条命令分 5 组，对局时间加起来 1802.2 秒，从头到尾 920.8 秒（约 15 分钟）。zerg_larva 试了 3 次，是两个游戏位都被别的会话占着（退出码 4）。
+
+**没做的**
+- 第 5 件剩下的 8 个场景（上面列了）。
+- nightly 的时间（55 还是 41 分钟）要跑一次完整的 nightly 才知道。
