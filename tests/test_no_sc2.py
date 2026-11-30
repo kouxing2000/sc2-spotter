@@ -28,11 +28,16 @@ FAILED = pytest.fail.Exception  # not an Exception: `except Exception` cannot sw
 
 
 def no_preflight(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Get as far as starting SC2: the map check passes, run folders go to tmp."""
+    """Get as far as starting SC2: the map check passes, run folders go to tmp. burnysc2's map
+    lookup is faked too: it reads the SC2 install (SC2PATH) and exits without one, as on CI
+    (2026-11-30, .github/workflows/ci.yml), before the guard this file tests is reached."""
+    import sc2.maps
+
     from copilot import runner
 
     monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(sc2.maps, "get", lambda name: name)
 
 
 def test_the_session_sets_it() -> None:
