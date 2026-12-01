@@ -9941,3 +9941,13 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
   - 别的虫族 remind 短局：suites 里没有（remind 的另外三条是人族、神族），只跑了 zvtbane。
 - **`player_stalled` 的原因（这次没标，没改）**：两局都是模拟玩家的 `NeverCame` 把跳虫停了 60 秒。它在“下了 6 次单、数量（活着的 + 蛋）一直没涨”时停；大部队在打的时候跳虫死得和新蛋一样快，数量不涨，就当成“下单没出来”。之前那局 5:01 和 6:07 各停一次，正好盖住 5:20–6:50 的攒钱；这局 5:21 停一次（4:57–5:28 进攻，部队补给 40 → 22），6:15 攒到 1360，不到 90 秒没标。可以小改：蛋（`pending`）在涨也算“出来了”，这样毒爆变不出来（这个保护本来的用途）还拦得住。但会影响三族所有 simtest，要多跑几条确认，留给主会话定。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios 全过；pytest 2411 个全过。没有 push，没有合 try-all。
+
+## 合并：虫族模拟玩家听到“补农民”一次补够（2026-12-01，主会话）
+
+虫族会话的 3907487 快进合进 try-all（Steven：“改吧”）。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios 全过；pytest 2411 个全过（SC2PATH 指向空目录）。
+- lean：58 项全过，`runs/suite-lean-20261201-152310`，首尾 869.1 秒。
+- nightly 的两项（`r3-terran-3rax`、`r3-zerg-zvtbane`）现在都过了。
+- 已知、先不动：模拟玩家的 `NeverCame` 在被打的时候会误把跳虫暂停 60 秒（死得和孵得一样快，兵数不涨）。这局没因此失败；要改会影响三族所有 simtest，等以后。
+- 没有 push。
