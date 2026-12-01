@@ -2,7 +2,7 @@
 
 Thanks for your interest. Bug reports, fixes, new builds and new assists are all welcome.
 
-A note on language: the code, its comments, the configuration and the [README](README.md) are in English, but the specification ([`docs/design.md`](docs/design.md)) and the development notes in [`docs/`](docs/) are written in Chinese. Issues and pull requests in English or Chinese are both fine.
+A note on language: the code, the configuration and the [README](README.md) are in English, and so are the comments, though many of them quote the author's requests in the original Chinese (the English around a quote says what it asks for); but the specification ([`docs/design.md`](docs/design.md)) and the development notes in [`docs/`](docs/) are written in Chinese. Issues and pull requests in English or Chinese are both fine.
 
 ## Setup
 

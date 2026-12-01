@@ -365,6 +365,25 @@ def test_a_supply_block_is_marked_only_when_supply_is_the_copilots_job() -> None
     assert run(detectors(supply_blocked_s=8.0), unknown) != []  # as before
 
 
+def test_a_block_soon_after_the_player_took_the_held_money_is_the_players() -> None:
+    """The nightly of 2026-12-01 (r3-protoss-blinkcolossus, sloppy): the pylon's money went on
+    a probe at 0:09 (spend_held), the copilot saved again, the 8 s block at 15 cap was marked."""
+    took = [
+        Observation(t=t, supply_left=0, supply_cap=15, supply_auto=True, took_held_at=9.0)
+        for t in range(21, 36)
+    ]
+    d = detectors(supply_blocked_s=8.0, took_held_s=30.0)
+    assert run(d, took) == [] and d.player_blocked_s == 14.0
+    # long after it: the copilot's block again, marked
+    later = [
+        Observation(t=t, supply_left=0, supply_cap=15, supply_auto=True, took_held_at=9.0)
+        for t in range(50, 62)
+    ]
+    assert run(detectors(supply_blocked_s=8.0, took_held_s=30.0), later) == [
+        ("supply_blocked", "supply blocked 8 s (15 cap)")
+    ]
+
+
 def test_the_benchmark_scales_with_the_profile_but_a_stall_still_fails() -> None:
     from scenarios.sim_profile import Benchmark
 

@@ -330,8 +330,10 @@ def observe(
     said: list[tuple[str, str]],
     mode: Mode,
     expected: dict[str, tuple[float, float]],
+    took_held_at: float | None = None,
 ) -> Observation:
-    """The detectors' look at this step (`expected`: the player's, from expected())."""
+    """The detectors' look at this step (`expected`: the player's, from expected();
+    `took_held_at`: when the player last spent the money held for the supply building)."""
     copilot, coach = bot.copilot, bot.copilot.coach
     t = bot.time
     stats = copilot.ledger.stats.as_dict()
@@ -350,6 +352,7 @@ def observe(
         minerals=bot.minerals,
         supply_used=bot.supply_used,
         supply_auto=mode("auto_supply") == "auto",
+        took_held_at=took_held_at,
         workers=int(bot.supply_workers),
         army_supply=float(bot.supply_army),
         idle=idle,

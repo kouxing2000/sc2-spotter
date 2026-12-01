@@ -32,7 +32,10 @@ resources; no queen. Then nobody plays but the copilot and, once, the synthetic 
           creep there would leave auto_creep no goal on Simple64: run 1), and a
           fifth queen at the main (debug: one beyond creep_queens to fetch). The new hatchery
           has an inject queen within ASSIGN_S, she is within auto_inject's max_distance of it
-          within THIRD_BY_S, no queen is trained there (one was fetched), no hatchery's inject
+          within THIRD_BY_S, no queen is trained there while she lives (one was fetched; the
+          spot can be 12 from the enemy's natural on Simple64, and in the nightly of
+          2026-12-01 the enemy killed her: one for the base then is right, third_replaced,
+          not checked), no hatchery's inject
           queen changes during the phase (the first two), and at the end every finished
           hatchery has one. `inject` is checked on the first two hatcheries
   lanes   (Steven, 2026-11-25: "did we try to balance them between bases?"; Z32) at the end,
@@ -129,7 +132,9 @@ class Results:
     third_queen: int | None = None
     third_arrived_s: float | None = None
     third_injects: int = 0
-    third_trained: int = 0  # queen orders at the new hatchery
+    third_trained: int = 0  # queen orders at the new hatchery while the fetched queen lives
+    third_died_s: float | None = None  # the fetched queen died (after the base appeared)
+    third_replaced: int = 0  # queen orders there after she died (right, not checked)
     inject_changes: list[str] = field(default_factory=list)  # "hall: old -> new"
     uncovered_end: list[int] = field(default_factory=list)
     fetched: int = 0
@@ -255,10 +260,18 @@ class ZergQueensScenario:
         near = queen is not None and queen.distance_to(hall) <= self.inject_distance
         if near and r.third_arrived_s is None:
             r.third_arrived_s = round(since, 1)
+        fetched = r.third_queen
+        gone = fetched is not None and bot.units.find_by_tag(fetched) is None
+        if gone and r.third_died_s is None:
+            r.third_died_s = round(since, 1)
+            r.notes.append(f"the fetched queen died {since:.1f} s after the third base appeared")
         training = any(o.ability_id == TRAIN_QUEEN for o in hall._proto.orders)
         if training and hall.tag not in self._third_ordered:
             self._third_ordered.add(hall.tag)
-            r.third_trained += 1
+            if r.third_died_s is None:
+                r.third_trained += 1
+            else:  # the base lost its queen: training one for it is right (nightly 12-01)
+                r.third_replaced += 1
         if not training:
             self._third_ordered.discard(hall.tag)
 

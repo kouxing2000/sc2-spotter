@@ -140,6 +140,7 @@ class SimPlayer:
         self._idle_since: dict[int, float] = {}  # worker / townhall tag -> idle since
         self._last_think = 0.0
         self._holds_seen = False
+        self._took_held_at: float | None = None  # spend_held took the supply building's money
         self._heard_now: list[tuple[str, str]] = []  # lines said, for the next think
         self._rally_spot: Point2 | None = None
         self._rallied: set[int] = set()  # townhalls whose worker rally was set (or forgotten)
@@ -223,6 +224,8 @@ class SimPlayer:
             self._holds_seen = True
             if s.chance(p.spend_held) and await self.hands.train_worker():
                 r.mistakes["spend_held"] = r.mistakes.get("spend_held", 0) + 1
+                if any(h.who == "auto_supply" for h in holds):  # supply_blocked's took_held_s
+                    self._took_held_at = bot.time
                 return True
         elif not holds:
             self._holds_seen = False
@@ -845,7 +848,7 @@ class SimPlayer:
             return
         said, self._said = self._said, []
         self._heard_now += said
-        obs = observe(bot, snap, said, self._mode_of(bot), self._expected(bot))
+        obs = observe(bot, snap, said, self._mode_of(bot), self._expected(bot), self._took_held_at)
         self._tally(bot, obs)
         obs.said = [rule for rule, _ in said]
         overrides, self._overrides = self._overrides, []

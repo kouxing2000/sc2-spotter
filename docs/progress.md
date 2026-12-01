@@ -9848,3 +9848,24 @@ Steven："来帮我生成一些截图啊，最好有个 video 什么的最"。�
 - 窗口的问题是截图时发现的：窗口按最高的那一页定高度，辅助页一路变长（11-24 824 px → 今天 1310 px，100% 缩放下），在 768 高的屏幕上从来没放下过；这台机器（200%）上从 11-26 起“开始游戏”就被截掉了。
 - 检查（和 CI 一样）：`uv sync --locked` 通过；ruff、`ruff format --check`（375 个文件）、mypy（228 个文件）都过；SC2PATH 指向空目录，pytest 2388 个全过，51.6 秒。主会话看了 `coach-en.png` 和新的 `start-window-en.png`：画面完整，没有桌面、任务栏、用户名。
 - 没处理的：多显示器时窗口按主显示器的可用区域定高度，开在更矮的副显示器上还是可能超出。
+
+## push 前的最后三件：nightly 全量、CI 的 action 版本、两处文档（2026-12-01，人族会话）
+
+主会话转来的任务（Steven：“修完再 push”）。从 try-all 的 6a3ef52 开始。没有 push，`CLAUDE.md` 和 `config/suites.yaml` 的项目都没动。
+
+- **nightly 全量**（`runs/suite-nightly-20261201-105718`，6a3ef52）：122 项，116 过、6 没过；首尾 4018 秒（约 67 分钟），游戏合计 7714 秒（约 129 分钟；107 个命令，5 组合在一次游戏里）。每项都在 4 分钟以内，最长的是 `v-t-2v2-on-s1`（153 秒）。没过的：
+  1. `zerg_queens`（third）：场景的问题。第三个孵化场由 debug 放在离出生点最近的空地，开局在 (28, 60) 时那里离敌人的分矿 (26, 24) 只有 12：敌人（VeryEasy）把调过去的女王打死了，副驾给这个没有女王的基地补了一只（这是对的），场景把它算成“没调女王、自己造了”。现在调过去的女王死了以后，那里再造的女王记在 `third_replaced`，不检查；`third_trained` 只算她活着时造的。试过让场景把孵化场放在离敌人基地远一点的地方：Simple64 上两个方向都找不到这样的空地，又退回原来的点，所以没留。
+  2. `kite`：场景的问题。电脑的工蜂在 stalkers_stalkers 试验开始 2 步后走进来，kite 风筝了它（这是对的：工蜂是近战）。它只在走进追猎的视野（10）时才看得到，和 kite 同一步；而场景在试验自己的敌人出现前不清场。现在试验一开始就清场，清掉的单位类型记在每个试验的 `strays`；stalkers_stalkers 里有闯入者的试验，kite 的租用不算（显示在 `kite_leases_strays`）。要 kite 的那几组照旧全算（重跑时 40 个试验里 10 个有闯入者，9 个是工蜂，大多在后半段）。新单测 1 个（`tests/test_scenario_verdicts.py`）。
+  3. `money`（人族那一半）：场景的问题。P10 从 11-26 起三族通用，人族开局第一个补给站也会留钱（最多 `max_hold_s` 4 秒），这局留了 3.9 秒；场景还按“人族不留钱”只许 1 秒。现在人族的上限读配置的 `max_hold_s` 再加 0.25 秒，说明改了。
+  4. `r3-protoss-blinkcolossus`：检查的问题。sloppy 玩家 0:09 故意把副驾给水晶塔留的钱花在探机上（`spend_held`），副驾说了“钱被用了”、重新攒钱、0:17.8 下单，0:21–0:29 卡人口 8 秒，正好到 `supply_blocked_s`，被记成副驾的错。现在玩家拿走补给建筑的钱以后 `took_held_s`（30 秒，`config/simtest.yaml`）以内的卡人口算玩家的：计入 `player_blocked_s`，不标记；只在被拿走的是 auto_supply 的钱时算。新单测 1 个（`tests/test_simtest.py`）。
+  5. `r3-terran-3rax`、6. `r3-zerg-zvtbane`：都是 remind 模式下 5:00 的农民比基准少一个（27/28、31/32），重跑一模一样，回报给主会话，没改（见下）。
+- **重跑**（`--only` 这 6 项，`runs/suite-nightly-20261201-120518`，首尾 398 秒）：4 项过（money 45 秒、zerg_queens 53 秒、kite 82 秒、blinkcolossus 124 秒；blinkcolossus 这次又有一次 `spend_held`，卡人口 15.6 秒记进 `player_blocked_s`，0 个标记），3rax 和 zvtbane 还是没过。zerg_queens 重跑用的是改之前的一版（还带着找远点的那段，找不到、退回原来的点），判定的部分和现在一样；kite 的判定用现在的代码对重跑的 `scenario.json` 重算了一遍：没有问题。
+- **回报、没改的**：
+  - 人族 remind 模式（`r3-terran-3rax`）：build 的升轨道 2:07 下单（约 2:32 好）；重跑时 1:53 到 3:44 一句“补农民”都没有，SCV 停在 20，矿从 115 攒到 515，人口 23–30/31 不卡。第一次 nightly 是 2:32 到 3:40 没有这句话、攒到 890。像是副驾 remind 模式的工人提醒在轨道指挥中心之后不说了，要查 `auto_worker` 的 remind 条件。
+  - 虫族 remind 模式（`r3-zerg-zvtbane`）：钱一直花着（35–135），4:40 卡在 60/60（`supply_blocked` 说了 7 次），工蜂 31。不像人族那样有空档，更像毒爆打法加 remind 模式的领主慢了，这个 build 的基准要不要单独定，由虫族或主会话决定。
+  - 神族开局：被拿走水晶塔的钱以后要卡 8–16 秒。副驾在 `max_hold_s` 以内重新攒好了，规则上没错；要不要拿走以后马上算“急”（不受 `max_hold_s` 限制），是设计问题。
+  - `kite` 场景旧问题：试验自己的敌人如果第一步没全看见，后看见的会被当作闯入者清掉（重跑的第 39 个试验清掉了一个追猎）。没改。
+- **时长统一**：`config/suites.yaml` 的 nightly（原来写 55 分钟）、`README.md` 和 `README.zh.md`（原来写 41 分钟）都改成这次的数：首尾约 67 分钟，游戏合计约 129 分钟，并写上 12 局 2v2 价值对局。`docs/test-audit.md` 里的 41 分钟是 11-25 的计划，没改。
+- **CI**（`.github/workflows/ci.yml`）：`actions/checkout@v4` → `@v7`（v7.0.1，2026-07-20），`astral-sh/setup-uv@v6` → `@v10.3.3`（2026-10-28），两个都是 Node.js 24。setup-uv 从 v8 起不再有大版本标签，只有不可变的完整版本号；v10.4.0（11-20）不到两周没用。v6 以后的不兼容改动（v8 去掉旧的 manifest 格式、v9 默认不清缓存、v10 在 pull_request_target/workflow_run/release 关缓存）都不影响这个 job。说明写在 ci.yml 开头。CI 本身没跑（没 push）。
+- **文档**：`docs/races/zerg.md` 两处各加一句现在的位置（`TellFirst` 在 `copilot/coach/tell.py`、盟友和敌人出生点在 `copilot/teams.py`，原来的两个文件已删）；`README.md` 和 `CONTRIBUTING.md` 改成如实的说法：注释是英文，很多注释引了作者的中文原话。`README.zh.md` 没有这句话。
+- **检查**：`uv sync --locked` 通过；ruff check 通过；`ruff format --check` 375 个文件都合格式；mypy（copilot spikes scenarios）228 个文件没有问题；pytest 2390 个全过（51.8 秒）；SC2PATH 指向空目录再跑一次 pytest，2390 个全过（51.5 秒）。

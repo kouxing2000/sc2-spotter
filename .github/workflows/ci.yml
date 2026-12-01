@@ -8,6 +8,17 @@
 # needs the game, its maps or its data finds nothing; no test may start SC2 (tests/conftest.py
 # fails any that tries; real games are `copilot scenario` / `copilot autotest` on a machine with
 # SC2). The tests that need an installed map pack skip themselves and say why.
+#
+# Action versions (checked 2026-12-01 with `gh api repos/OWNER/REPO/releases`): both run on
+# Node.js 24; checkout@v4 and setup-uv@v6 ran on Node.js 20, which GitHub is retiring. Only
+# releases at least two weeks old.
+# - actions/checkout@v7: the major tag, now v7.0.1 (2026-07-20). v7.0.0 (2026-06-18) changed
+#   nothing this job uses (it blocks checking out fork PRs on pull_request_target and
+#   workflow_run).
+# - astral-sh/setup-uv@v10.3.3 (2026-10-28): from v8 on there are no major or minor tags, only
+#   immutable full versions; v10.4.0 (2026-11-20) was too new. The breaking changes since v6 do
+#   not touch this job: v8 dropped the old manifest-file format, v9 stopped pruning the cache by
+#   default, v10 turns the cache off for pull_request_target, workflow_run and release.
 name: CI
 
 on:
@@ -28,11 +39,11 @@ jobs:
     env:
       SC2PATH: ${{ github.workspace }}\no-sc2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # uv itself, the same version as on Steven's machine (uv.lock revision 5); it installs the
       # Python of .python-version (3.12) on `uv sync`.
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: "0.13.9"
           enable-cache: true

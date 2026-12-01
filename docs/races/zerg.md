@@ -194,7 +194,8 @@ Z22. **女王的价钱、被丢掉的命令、先告诉你再自己做**（Steve
   - 为什么从“钱够了”起算 5 秒：说这句话的时候钱通常还不够，你也造不了。要是从说话起算，钱在 5 秒以后才够时副驾一够就造，你根本没有机会。
   - 一次一句：从缺一只女王到有人造了是一次。这一次已经说过“补女王”，中间副驾的命令又被拒，不再说第二遍。缺女王但暂时没有空的孵化场或人口时，这一次不结束。
   - 屏幕上：副驾给女王存的钱也显示 `Save 175: Queen`（共用的显示，`Budget.describe`）。总结里 `money held for QUEEN` 也是它：注卵女王的存钱（Z3）以前就有，只是没显示。
-- 写成可以复用的：`copilot/races/zerg_tell.py` 的 `TellFirst`，里面没有虫族的东西。行为有一个 `tell`，虫族教练在 `bot_query` 里找一次（教练和行为是分开建的），每一步把行为要说的话说出来（`take`），优先级和 remind 模式的话一样（50）。共用代码没改。共用的工蜂、补给要不要也这样做，见 `docs/progress.md` 偏差 130 下面。
+- 写成可以复用的：`TellFirst`，里面没有虫族的东西。行为有一个 `tell`，虫族教练在 `bot_query` 里找一次（教练和行为是分开建的），每一步把行为要说的话说出来（`take`），优先级和 remind 模式的话一样（50）。共用代码没改。共用的工蜂、补给要不要也这样做，见 `docs/progress.md` 偏差 130 下面。
+  - 现在（2026-11-27 代码审查第二批起）：`TellFirst` 在共用的 `copilot/coach/tell.py`，原来的 `copilot/races/zerg_tell.py` 已经删了。任何种族的教练都说它的话：管线在建副驾时把每个行为的 `tell` 交给教练一次（`Coach.collect_tellers`），`Coach.step` 每一步取它们的话；虫族教练不再在 `bot_query` 里找。单测还是 `tests/test_race_zerg_tell.py`。
 - 总结一行：`auto_queens: queens ... ; 2 trained by the copilot, 0 refused by the game; cost 175 (game data); told you first N times: you made it A, the copilot after your turn B`。
 - `tell_first_s: 0` 关掉（钱够就造，和以前一样）。
 - 检查（合并 try-all `90b6508` 以后）：
@@ -311,6 +312,7 @@ Z32. **铺毯女王分到不同的基地和方向**（Steven 2026-11-25："did w
 Z33. **2v2：两个敌人、一个盟友**（Steven 2026-11-25："can we support 2 V2 OR 3 V3 , OR 4V 4"，"start 2 v2 is fine"；Phase 1 在 runner 里加 2v2、在副驾里加盟友，启动器会话加菜单）：
 - burnysc2 里：盟友的单位在 `bot.all_units`（alliance 2），不在副驾的己方单位里，也不在敌人里（快照拿的是 all_own_units 和 enemy_units），所以本来就不算威胁，`safe_distance` 只看敌人。`enemy_start_locations` 是除了自己以外的所有出生点：2v2 里也包括盟友的。
 - 新文件 `copilot/races/zerg_team.py`：盟友的单位、主基地、建筑；敌人的出生点 = 其他出生点去掉附近（15 以内）有盟友主基地的那个（组队对战开局就能看见盟友的基地；看见之前所有其他出生点都可能是敌人）。Phase 1 的共用 helper（`enemy_starts()` 之类）进来以后换成它们。
+  - 现在：2026-11-26 起换成了共用的 `copilot/teams.py`（三个种族都用：`enemy_starts`、`nearest_enemy_start`、`ally_halls`、`ally_buildings`），`copilot/races/zerg_team.py` 已经删了。auto_creep 和虫族教练在 `bot_query` 里用它们。单测还是 `tests/test_race_zerg_team.py`。
 - auto_creep（`zerg_creep.py`）：`Geography` 多了 `enemies`（所有敌人出生点）和 `allies`（盟友的主基地），每 `TEAM_S`（5 秒）在 bot_query 里重读一次。front 我选的是**每个敌人出生点一个**（各 45%），这样两条铺毯 lane 自然各走一个方向；“不超过 front”按离那个点最近的敌人出生点算。next_bases：要比**任何一个**敌人出生点都离你近，盟友占了的基地不算目标。盟友的建筑和你的一样留出 `keep_off_structure`（贴着放游戏会拒），离盟友基地近的肿瘤没问题。
 - 教练（`zerg_coach.py`）：“去分矿补个孵化场”的空基地不能是盟友的，也不能离任何一个敌人出生点比离你近；这些原来每 5 秒重读，2026-11-26 起从快照读（每一步）。
 - 对手种族：虫族代码里没有按对手种族的逻辑，build 是共用代码按 `config/races/zerg.yaml` 的 `default_builds` 和对手种族挑的；2v2 用第一个对手（Phase 1 那边定），这边没改。

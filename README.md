@@ -14,7 +14,7 @@ A StarCraft II copilot that runs on your own computer. You and the bot control t
 
 It runs only in local games against the computer started by python-sc2 (burnysc2), and all state and commands go through Blizzard's official bot API: no memory reading, no simulated keyboard or mouse, no Battle.net. Terran, Protoss and Zerg are all playable. The full design is in [`docs/design.md`](docs/design.md); progress and deviations from the design are in [`docs/progress.md`](docs/progress.md).
 
-**The design and development documents in [`docs/`](docs/) are written in Chinese**, and so are the notes some build files quote. The code, its comments, the configuration and this README are in English; the start window, the coach and the in-game chat commands work in both languages (section 2, item 8).
+**The design and development documents in [`docs/`](docs/) are written in Chinese**, and so are the notes some build files quote. The code, the configuration and this README are in English, and so are the comments, but many comments (in the code and in the configuration files) quote the author's requests in the original Chinese, to show where a behavior came from; the English around a quote says what it asks for. The start window, the coach and the in-game chat commands work in both languages (section 2, item 8).
 
 The project runs on Windows (developed and tested on Windows 10). The macOS build of StarCraft II 5.0.17 does not open the bot API, so the copilot does not run on a Mac; see gate G0 in [`docs/progress.md`](docs/progress.md).
 
@@ -250,7 +250,7 @@ uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist au
 ```powershell
 uv run copilot suite                 # list the suites
 uv run copilot suite lean            # before a merge: about 17 minutes start to end (two games at once, about 34 minutes of games), every behavior at least once
-uv run copilot suite nightly         # lean plus the other scenarios and a simtest of each of the 27 builds, about 41 minutes
+uv run copilot suite nightly         # lean plus the other scenarios, a simtest of each of the 27 builds and 12 2v2 value games: about 67 minutes start to end (two games at once, about 129 minutes of games)
 uv run copilot suite investigate     # measurement, not regression: when a question needs it answered, or after an SC2 patch
 uv run copilot suite realtime        # the realtime autotests (they take the whole machine): weekly or after a patch
 uv run copilot suite lean --only storm,coach   # only some of the items

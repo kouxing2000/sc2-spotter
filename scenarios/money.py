@@ -13,9 +13,11 @@ Zerg. auto_supply and auto_worker are on auto; the coach speaks into a fake voic
            accident) trains a probe with it. Supply will block soon, so the coach says
            "钱被用了, 先补水晶塔", at most twice (on auto). The copilot saves again and builds
            the pylon; then no Save line.
-  terran   the copilot does not save for the depot; the human trains an SCV while the depot
-           is wanted but not paid for: that money was not held, nothing is said. The depot is
-           paid and ordered the step it can be ("Save 100: Supply Depot" for that step).
+  terran   the human trains an SCV while the depot is wanted but not paid for and nothing is
+           held: that money was not held, nothing is said. The copilot then saves for the
+           depot ("Save 100: Supply Depot"), at most max_hold_s: the opening's supply building
+           gets its minerals first for every race since 2026-11-26 (P10; before, Terran held
+           nothing, and this check allowed 1 s: the nightly of 2026-12-01 held 3.9 s).
 Checks: those lines, the human's spending took money, the building placed afterwards, the
 summary's hold lengths (short), no error and ledger refused 0.
 """
@@ -45,7 +47,10 @@ TRAIN = {"terran": AbilityId.COMMANDCENTERTRAIN_SCV, "protoss": AbilityId.NEXUST
 WORDS = {"terran": "钱被用了，先补补给站", "protoss": "钱被用了，先补水晶塔"}
 SAVE = {"terran": "Save 100: Supply Depot", "protoss": "Save 100: Pylon"}
 SAID = {"terran": (0, 0), "protoss": (1, 2)}  # how many times the line may be said
-MAX_HOLD_S = {"terran": 1.0, "protoss": 10.0}  # the longest hold allowed
+# the longest hold allowed. Terran: P10 holds for the opening's depot too (every race since
+# 2026-11-26), at most max_hold_s once it can be paid (None: the config's, and HOLD_SLACK_S)
+MAX_HOLD_S: dict[str, float | None] = {"terran": None, "protoss": 10.0}
+HOLD_SLACK_S = 0.25  # a few steps
 WORKER_COST = 50
 END_GRACE_S = 3.0  # after the building is placed: the line is not said again
 TIME_LIMIT_S = 90
@@ -70,8 +75,10 @@ class Results:
 
 
 class MoneyScenario:
-    def __init__(self, race: str) -> None:
+    def __init__(self, race: str, max_hold_s: float = 4.0) -> None:
         self.race = race
+        limit = MAX_HOLD_S[race]
+        self.max_hold_s = limit if limit is not None else max_hold_s + HOLD_SLACK_S
         self.results = Results(race=race)
         self.human: SyntheticHuman | None = None
         self.finished = False
@@ -160,7 +167,7 @@ class MoneyScenario:
             "said_as_expected": low <= r.said <= high,
             "placed_afterwards": r.placed_at is not None,
             "no_save_line_at_end": r.save_at_end is None,
-            "holds_short": bool(lengths) and lengths.get("max_s", 99) <= MAX_HOLD_S[self.race],
+            "holds_short": bool(lengths) and lengths.get("max_s", 99) <= self.max_hold_s,
             "ledger_refused_0": r.ledger.get("refused", 0) == 0,
             "game_refused_allowed": not unexpected(r.ledger, "scenario-money"),
         }
@@ -188,7 +195,7 @@ def _one(cfg: Config, race: str) -> str:
             "macro": {"auto_supply": on, "auto_worker": on, "auto_repair": {"mode": "off"}},
         },
     )
-    scenario = MoneyScenario(race)
+    scenario = MoneyScenario(race, cfg.macro.auto_supply.max_hold_s)
     outcome = run_copilot_game(
         cfg,
         realtime=False,

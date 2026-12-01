@@ -137,7 +137,7 @@ lean:
         covers: [auto_deploy]
 
 nightly:
-  about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 55 minutes
+  about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 67 minutes start to end (two games at a time; about 129 of games)
   include: lean
   streams:
     - - gas: scenario gas

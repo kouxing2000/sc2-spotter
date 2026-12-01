@@ -48,10 +48,14 @@ def test_storm_still_fails_a_late_dodge() -> None:
     assert storm([late]).startswith("FAIL: no dodge within")
 
 
-def kite(plan: list[tuple[str, bool]], leases: list[int]) -> str:
+def kite(
+    plan: list[tuple[str, bool]], leases: list[int], strays: list[list[str]] | None = None
+) -> str:
     trials: list[Trial] = [
-        KiteTrial(index=i, on=on, kind=name, own_lost=1, enemy_lost=3, leases=n)
-        for i, ((name, on), n) in enumerate(zip(plan, leases, strict=True))
+        KiteTrial(index=i, on=on, kind=name, own_lost=1, enemy_lost=3, leases=n, strays=s)
+        for i, ((name, on), n, s) in enumerate(
+            zip(plan, leases, strays or [[] for _ in plan], strict=True)
+        )
     ]
     return verdict_of(KiteSpec([(on, name) for name, on in plan]), trials)
 
@@ -63,6 +67,18 @@ def test_kite_compare_needs_kite_leases_where_it_kites() -> None:
     # out-ranged: kite must stay out, and no leases is right
     same = [("stalkers_stalkers", True), ("stalkers_stalkers", False)]
     assert kite(same, [0, 0]) == "PASS"
+    assert "kite leased 1 units" in kite(same, [1, 0])
+
+
+def test_kite_leases_in_a_trial_a_stray_came_into_do_not_count() -> None:
+    """The nightly of 2026-12-01: the computer's drone came into a stalkers_stalkers trial and
+    kite rightly kited it; that trial's leases are not kite leasing in stalkers_stalkers."""
+    same = [("stalkers_stalkers", True), ("stalkers_stalkers", True)]
+    assert kite(same, [1, 0], [["DRONE"], []]) == "PASS"
+    assert "kite leased 2 units" in kite(same, [1, 2], [["DRONE"], []])
+    # where kite must kite, every lease counts as before (strays are common late in the game)
+    plan = [("stalkers_lings", True), ("stalkers_lings", False)]
+    assert kite(plan, [3, 0], [["DRONE"], []]) == "PASS"
 
 
 def test_kite_amove_without_a_cliff_fails() -> None:

@@ -96,6 +96,10 @@ class DetectorConfig(_Strict):
     # 2026-11-24: 6 of 7 Zerg games): the first block at this cap is allowed this long
     opening_cap: int = Field(default=14, ge=0)
     opening_block_s: float = Field(default=15.0, gt=0.0)  # round 2: 13.6-14.0 s in all 6
+    # a block this soon after the player spent the money held for the supply building (the
+    # sloppy profile's spend_held) is the player's: counted, not marked. A supply building
+    # takes 18-21 s, the copilot saves again within max_hold_s
+    took_held_s: float = Field(default=30.0, ge=0.0)
     idle_banked_minerals: int = Field(default=500, ge=0)
     idle_banked_s: float = Field(default=20.0, gt=0.0)
     tug_of_war_n: int = Field(default=3, ge=2)

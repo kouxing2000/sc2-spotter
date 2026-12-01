@@ -8,7 +8,10 @@ tested without SC2 (tests/test_simtest.py).
                      14/14 opening, for opening_block_s), while supply is the copilot's job
                      (auto_supply on auto). When the player builds the supply (remind, off) a
                      block is counted (`player_blocked_s`), not marked: the copilot's part is
-                     the line, and reminder_missing marks a late one (2026-11-25, the lean gate)
+                     the line, and reminder_missing marks a late one (2026-11-25, the lean gate).
+                     Nor within took_held_s after the player spent the money the copilot held
+                     for it (the sloppy profile's spend_held: the nightly of 2026-12-01, an
+                     8 s Protoss block at 0:29 after the pylon's money went on a probe at 0:09)
   idle_banked        a building the copilot should be using (a townhall while auto_worker is on
                      auto and short of its target) idle while idle_banked_minerals are banked,
                      for idle_banked_s; it names the building and the assist. The player's own
@@ -84,6 +87,7 @@ class Observation:
     workers: int | None = None
     army_supply: float | None = None
     supply_auto: bool | None = None  # auto_supply on auto (None: not known, marked as before)
+    took_held_at: float | None = None  # the player's last spend_held mistake (game seconds)
 
 
 def curve(cfg: DetectorConfig, race: str, build: str | None = None) -> Benchmark | None:
@@ -164,7 +168,8 @@ class Detectors:
 
     def _supply(self, o: Observation) -> list[tuple[str, str]]:
         blocked = 0 < o.supply_cap < 200 and o.supply_left <= 0
-        players = blocked and o.supply_auto is False
+        took = o.took_held_at is not None and o.t - o.took_held_at <= self.cfg.took_held_s
+        players = blocked and (o.supply_auto is False or took)
         if players and self._player_blocked_at is not None:
             self.player_blocked_s += o.t - self._player_blocked_at
         self._player_blocked_at = o.t if players else None

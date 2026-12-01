@@ -248,7 +248,7 @@ uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist au
 ```powershell
 uv run copilot suite                 # 列出测试集
 uv run copilot suite lean            # 合并前：从头到尾约 17 分钟（两局同时跑，对局时间加起来约 34 分钟），每个行为至少一次
-uv run copilot suite nightly         # lean 加其余场景和 27 个 build 的 simtest，约 41 分钟
+uv run copilot suite nightly         # lean 加其余场景、27 个 build 的 simtest 和 12 局 2v2 价值对局：从头到尾约 67 分钟（两局同时跑，对局时间加起来约 129 分钟）
 uv run copilot suite investigate     # 测量，不是回归：有问题要它回答或 SC2 打补丁以后
 uv run copilot suite realtime        # realtime 的 autotest（占整台机器）：每周或打补丁以后
 uv run copilot suite lean --only storm,coach   # 只跑其中几项
