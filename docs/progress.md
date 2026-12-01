@@ -9919,3 +9919,12 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
   - `sim-p-sentryblink`：PASS 26 → PASS 25，0 个标记。
   - `r3-zerg-zvtbane`：FAIL 31/32 → **FAIL 30/32**，还多了一个 `player_stalled`（6:50，人口 66 停了 90 秒、攒了 1842）。
 - **zvtbane 不是同一个原因**：2:45–4:56 副驾说了 7 次“补农民”，模拟玩家每次都补了一只工蜂；钱一直只有 5–165（跳虫、女王、build），一句话补一只，4:37–4:50 还卡了一次人口（60/60，领主慢，remind 模式）。`player_stalled` 是这局走的路不同：第三个孵化场 5:40 开始造，6:14 被对面打掉（auto_cancel 想取消，没来得及），之后对面在打，模拟玩家 5:20–6:50 只下了 8 次跳虫、6 只工蜂，钱攒着没花（`player's production idle while banked` 112 秒）。改模拟玩家之前（只有 8f95ddf）这条没单独跑过。要不要让虫族的模拟玩家听到一句话补几只（幼虫和钱够的话），或者给这个 build 单独定基准，由主会话定。
+
+## 合并：remind 模式的“补农民”（2026-12-01，主会话）
+
+人族会话的 8f95ddf（教练用 auto_worker 的目标，偏差 200）和 ea763a9（模拟玩家听到“补农民”就补，测试台按副驾的目标等这句话）快进合进 try-all。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios 全过；pytest 2404 个全过（SC2PATH 指向空目录，和 CI 一样）。
+- lean：58 项全过，`runs/suite-lean-20261201-145109`，首尾 872.5 秒。
+- nightly 还剩 `r3-zerg-zvtbane`（FAIL 30/32，多一个 `player_stalled`），和这次的修复无关：副驾说了 7 次“补农民”，模拟玩家每次都补了。是虫族模拟玩家钱紧、领主慢，加上第三个孵化场被打掉后攒钱。要不要让虫族模拟玩家一句话补几只，或者给这个 build 单独定基准，等 Steven 定。
+- 没有 push。
