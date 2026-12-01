@@ -9766,3 +9766,23 @@ Steven 想开源，先考虑过改写整个历史，后来说"如果这个要花
   - nightly 的时间 `suites.yaml` 写 55 分钟、README 写 41 分钟，没跑过全量对不上；
   - 窗口没有“地图放得太深”的提醒（以前只有菜单有）；
   - `CLAUDE.md` 第 46 行还写着 `copilot start`，CLAUDE.md 归 Steven。
+
+## 公开前的整理：英文 README、贡献说明、问题模板、版本号、格式、链接（2026-11-30，开局窗口会话）
+
+Steven："can you do everything necessary to make sure we are ready for the push and public"。名字照旧叫 SC2 Copilot。
+
+- **README**：`README.md` 换成英文，原来的中文版改名 `README.zh.md`，两份开头互相链接（`**English** | [中文]`）。小节编号 1–7 和“许可证”一样，中英文声明两份都留。英文版是照中文版译的，几处改成一般的说明：Claude 桌面版重定向 `AppData` 那句写成“在打包的 Windows 应用（MSIX，例如 Claude 桌面版）里运行时”；机器写成“在 Windows 10 上开发和测试”；`docs/manual-test.md` 的装机步骤注明是中文、按 Boot Camp 写的；Steven 的原话（2v2、simtest、测试时长）英文版没放。英文版开头说明 `docs/` 是中文写的；第 7 节开头链到 `CONTRIBUTING.md`。
+- **README 的引用**：中文界面 `config/ui.zh.yaml` 的 3 处“见 README 第 6 节”改成 `README.zh.md`；英文界面 `config/ui.en.yaml` 的 3 处（README section 6）、`copilot/gui.py` 的 docstring（README section 7）、`tests/test_suite.py` 的注释不用改（`README.md` 现在就是英文版，节号没变）。`CLAUDE.md` 第 46 行的“见 README”没碰。
+- **中文 README 顺手改的**：`--lang` 的说明还写着 `start`（菜单已删），改成 `play`、`gui`、`autotest`、`simtest`、`scenario`（`copilot/main.py` 里带 `--lang` 的就这五个）；“报问题时……给 Claude”改成“一起附上”，链到问题模板；第 7 节加 `CONTRIBUTING.md` 的链接；提交前的检查加 `ruff format --check`。
+- **`CONTRIBUTING.md`**（英文）：安装（`uv sync --locked`）、四项检查、和 CI 一样用空的 SC2PATH 跑 pytest、哪些测试要开游戏（scenario、autotest --fast、simtest --strict、suite lean、spike）、单个测试不超过 4 分钟（`limits.max_wall_s`）、第 13 节的规则（只经过 `CommandLedger`、`on_step` 不阻塞、枚举名先查证、只在本地离线局、新行为要带的东西、设计和 API 冲突以 API 为准）、UTF-8、游戏里的字只能 ASCII、三族通用的放共用代码、PR 要写什么。没写 Steven 机器上的事实。
+- **`.github/ISSUE_TEMPLATE/bug_report.md`**：经过、`!bug` 的输出（摘要的 `marks (!bug)` 那几行和 `copilot.log` 里 `[mark #N]` 下面的一段）、`runs\<时间>\` 打包附上（开局前出错附 `crash-<时间>.log`）、怎么复现、系统、SC2 版本（preflight 的 `game binary` 行）、游戏语言、提交号、preflight 的输出。
+- **版本号**：`pyproject.toml` 0.0.1 → 0.1.0，`uv.lock` 里本项目那一条一起改（不改 `uv sync --locked` 会失败；`uv lock --check` 通过）。别处没有写版本号。
+- **格式**：`ruff format` 格式化了 4 个文件（`copilot/macro/base.py`、`copilot/micro/behaviors/low_hp_retreat.py`、`copilot/ui_text.py`、`tests/test_switches_in_game.py`，只是空行和括号里的空格），CI 加了一步 `ruff format --check`，README 和 CONTRIBUTING 的检查列表也加了。
+- **链接检查**：临时脚本（不进仓库）查了所有 Markdown 文件的相对链接（文件和 `#锚点`，锚点按 GitHub 的规则算，跳过代码块）：20 个文件、45 个相对链接，坏的 0 个，所以没有要修的（`start.cmd`、`images/*.png` 在文档里只出现在反引号里，不是链接，而且说明里已经写了它们删掉了）。脚本先用一个故意写坏的文件试过，能查出缺文件和缺锚点。顺带查了反引号里的路径：`docs/races/zerg.md` 提到的 `copilot/races/zerg_tell.py`、`zerg_team.py` 已经不在了（`TellFirst` 搬到了 `copilot/coach/tell.py`），那是虫族会话的文件、又不是链接，没改。
+- **检查**：`uv sync --locked` 通过；ruff check 通过；`ruff format --check` 375 个文件都合格式；mypy（copilot spikes scenarios）228 个文件没有问题；pytest 2378 个全过（46.1 秒），SC2PATH 指向空目录再跑一次也是 2378 个全过（51.4 秒）。没开游戏。
+- **公开前还缺的（要 Steven 定）**：
+  - git 历史里还有删掉的三张暴雪种族徽章（`images/protoss.png`、`terran.png`、`zerg.png`）：公开以后从历史里照样拿得到。要彻底去掉，得改写历史（例如 `git filter-repo`）或者用一个压成一个提交的新历史推上去。
+  - 412 个提交的作者邮箱是个人的 Gmail（另外 6 个是 GitHub 的 noreply）：公开以后谁都看得到。不想公开的话，也要在改写历史时换掉，并在 GitHub 设置里打开“Keep my email addresses private”。
+  - `docs/progress.md` 约 1 MB，历史里有几百个版本，仓库会比较大；不影响使用。
+  - CI 还没在 GitHub 上跑过；nightly 的时间 `config/suites.yaml` 写 55 分钟、两份 README 写 41 分钟，还没对上（英文版照抄了 41）。
+  - GitHub 那边的设置：仓库简介和 topics、打开 Issues（模板才有用）、默认分支是哪个。

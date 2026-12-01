@@ -54,5 +54,3 @@ def ui_words(language: str = "en") -> Words:
     if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
         raise ValueError(f"{ui_file(language)}: a mapping of key to text")
     return Words(language, {str(k): v for k, v in data.items()})
-
-

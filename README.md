@@ -1,27 +1,31 @@
 # SC2 Copilot
 
+**English** | [中文](README.zh.md)
+
 > **声明**：本项目和暴雪娱乐（Blizzard Entertainment）没有关系，没有得到暴雪的认可或支持。StarCraft 是暴雪娱乐的商标。副驾只在本地、对电脑的离线局里运行，所有状态和指令都走暴雪官方的 bot API：不读游戏内存，不模拟键盘鼠标，连不上 Battle.net，不能用在天梯或任何联网对局里。
 >
 > **Disclaimer**: this project is not affiliated with or endorsed by Blizzard Entertainment. StarCraft is a trademark of Blizzard Entertainment, Inc. The copilot runs only in local, offline games against the built-in AI, through Blizzard's official bot API: it does not read game memory, does not simulate keyboard or mouse input, cannot connect to Battle.net, and cannot be used on the ladder or in any online game.
 
-本地运行的星际争霸 II 副驾驶。你和 bot 同时控制同一方：
+A StarCraft II copilot that runs on your own computer. You and the bot control the same side at the same time:
 
-- **微操**：bot 只在需要时短暂接管单个兵（躲技能、躲毒爆、闪烁、残血后撤），你一下命令就交还。
-- **运营**：自动补农民、补人口、修理、星空加速、注卵，在基地之间分农民。
-- **教练**：用普通话（或英文）语音提醒运营，跟着一套 build order 报下一步。
+- **Micro**: the bot takes over a single unit for a moment, only when it has to (dodging spells, splitting against banelings, blinking back, retreating at low HP), and hands it back the moment you give that unit an order.
+- **Macro**: it trains workers, builds supply, repairs, uses Chrono Boost, injects larvae, and moves workers between bases.
+- **Coach**: voice reminders about macro in Mandarin (or English), and the next step of a build order as you play it.
 
-只在 python-sc2（burnysc2）启动的本地对电脑局里运行，所有状态和指令都走 Blizzard 官方 bot API；不读内存、不模拟键鼠、不连 Battle.net。人族、神族、虫族都能玩。完整设计见 [`docs/design.md`](docs/design.md)，进度和与设计的偏差见 [`docs/progress.md`](docs/progress.md)。
+It runs only in local games against the computer started by python-sc2 (burnysc2), and all state and commands go through Blizzard's official bot API: no memory reading, no simulated keyboard or mouse, no Battle.net. Terran, Protoss and Zerg are all playable. The full design is in [`docs/design.md`](docs/design.md); progress and deviations from the design are in [`docs/progress.md`](docs/progress.md).
 
-项目在 Windows 10 上运行（2018 款 Intel MacBook Pro，Boot Camp）。Mac 版的 StarCraft II 5.0.17 开不了 bot API，在 Apple Silicon Mac 上跑不起来，见 [`docs/progress.md`](docs/progress.md) 的闸门 G0。
+**The design and development documents in [`docs/`](docs/) are written in Chinese**, and so are the notes some build files quote. The code, its comments, the configuration and this README are in English; the start window, the coach and the in-game chat commands work in both languages (section 2, item 8).
 
-## 1. 准备（只做一次）
+The project runs on Windows (developed and tested on Windows 10). The macOS build of StarCraft II 5.0.17 does not open the bot API, so the copilot does not run on a Mac; see gate G0 in [`docs/progress.md`](docs/progress.md).
 
-完整的装机步骤（Boot Camp、Battle.net、uv、Claude Code）在 [`docs/manual-test.md`](docs/manual-test.md) 的“Windows 环境准备”。简要：
+## 1. Setup (once)
 
-1. 用 Battle.net 安装 StarCraft II（免费版就行），装在默认位置 `C:\Program Files (x86)\StarCraft II`。从 Battle.net 启动一次，进到主菜单再退出。装在别处时，设环境变量 `SC2PATH` 指向那个目录。
-2. 放地图：下载 Blizzard 的 [Melee 地图包](https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip)，解压密码 `iagreetotheeula`（输入这个密码即表示同意 Blizzard 的 [AI and Machine Learning License](https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html)）。放好后要能看到 `C:\Program Files (x86)\StarCraft II\Maps\Melee\Simple64.SC2Map`。更多地图见第 6 节。
-3. 安装 [uv](https://docs.astral.sh/uv/)：`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`。Python 3.12 由 uv 自动准备。在 Claude 桌面版里运行时，先设用户环境变量 `UV_PYTHON_INSTALL_DIR=C:\Users\<你>\.local\share\uv\python`（桌面版会重定向写进 `AppData` 的文件，原因见 [`CLAUDE.md`](CLAUDE.md)）。
-4. 取代码、装依赖：
+The step-by-step setup used for this project (in Chinese, written for Windows 10 under Boot Camp: Battle.net, uv, the bot API port check, voices) is "Windows 环境准备" (Windows setup) in [`docs/manual-test.md`](docs/manual-test.md). In short:
+
+1. Install StarCraft II with Battle.net (the free version is enough), in the default folder `C:\Program Files (x86)\StarCraft II`. Start it once from Battle.net, wait for the main menu, then quit. If you install it somewhere else, set the environment variable `SC2PATH` to that folder.
+2. Maps: download Blizzard's [Melee map pack](https://blzdistsc2-a.akamaihd.net/MapPacks/Melee.zip); the zip password is `iagreetotheeula` (by entering it you accept Blizzard's [AI and Machine Learning License](https://blzdistsc2-a.akamaihd.net/AI_AND_MACHINE_LEARNING_LICENSE.html)). Afterwards `C:\Program Files (x86)\StarCraft II\Maps\Melee\Simple64.SC2Map` must exist. More maps: section 6.
+3. Install [uv](https://docs.astral.sh/uv/): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`. uv sets up Python 3.12 by itself. If your shell runs inside a packaged Windows app (an MSIX app, such as the Claude desktop app), files it writes under `AppData` are redirected into the app's own folder, where nothing outside the app sees them; set the user environment variable `UV_PYTHON_INSTALL_DIR` to a folder outside `AppData` first (for example `C:\Users\<you>\.local\share\uv\python`).
+4. Get the code and install the dependencies:
 
    ```powershell
    git clone https://github.com/kouxing2000/sc2_assist.git
@@ -29,235 +33,238 @@
    uv sync
    ```
 
-   `pyproject.toml` 里设置了 `exclude-newer = "7 days"`：uv 只选用发布超过 7 天的版本。
-5. 检查环境：`uv run copilot preflight`，最后一行应是 `result: READY`。不是的话，按它打印的 `fix:` 处理。倒数第二行 `ids:` 是 burnysc2 的 id 和游戏自己的 `stableid.json` 比的结果：`[warn]` 是有 id 变了但副驾没用到，`[FAIL]` 是副驾用到的变了（这时不开局），`[skip]` 是还没有这个文件（游戏启动一次就有）。
-6. 中文语音：设置 → 时间和语言 → 语言 → 添加“中文（简体）”，勾选“文本到语音转换”（见 [`docs/manual-test.md`](docs/manual-test.md) 的 Windows 准备第 9 步）。教练用找到的第一个中文语音说话（例如 Microsoft Huihui）。
+   `pyproject.toml` sets `exclude-newer = "7 days"`: uv only uses releases published more than 7 days ago.
+5. Check the setup: `uv run copilot preflight`; the last line should be `result: READY`. If it is not, do what its `fix:` line says. The line before it, `ids:`, compares burnysc2's ids with the game's own `stableid.json`: `[warn]` means an id changed that the copilot does not use, `[FAIL]` one it does use changed (no game starts then), `[skip]` the file is not there yet (it appears once the game has run).
+6. Chinese voice: Settings → Time & Language → Language → add "Chinese (Simplified)" and tick "Text-to-speech" (step 9 of the Windows setup in [`docs/manual-test.md`](docs/manual-test.md)). The coach speaks with the first Chinese voice it finds (for example Microsoft Huihui). English coaching uses the English voice Windows comes with (section 2, item 8).
 
-## 2. 开一局：桌面上的 “SC2 Copilot”
+## 2. Starting a game: "SC2 Copilot" on the desktop
 
-**第一次**：在仓库目录的 PowerShell 里运行一次下面这条，桌面上会多一个 “SC2 Copilot” 快捷方式（图标是星际争霸 II 的）：
+**The first time**: run this once in PowerShell in the repository folder, and an "SC2 Copilot" shortcut (with the StarCraft II icon) appears on the desktop:
 
 ```powershell
 uv run copilot gui --shortcut
 ```
 
-以后**双击它**就打开一个窗口，不会出现黑色的命令行窗口。快捷方式可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。
+From then on, **double-click it** to open a window, with no black console window. You can pin the shortcut to the taskbar or the Start menu. It runs `uvw.exe run --directory <repository> pythonw -m copilot.main gui` (uv's windowless variant); if you move the repository, run the command above again.
 
-窗口里每一项都有默认值（上一局的选择，第一次是配置里的）：
+Every item in the window has a default (your choices from the last game; the first time, the configuration's):
 
-1. **你的种族**、**电脑**：点一张种族卡片，terran / protoss / zerg / random（random：游戏开始时由 SC2 随机给）
-2. **难度**（旁边一排色块，越往右越难，紫色是作弊的三档）：VeryEasy、Easy、Medium、MediumHard、Hard、Harder、VeryHard，以及作弊的 CheatVision（全图视野）、CheatMoney（额外收入）、CheatInsane（两样都有，还更快）
-3. **电脑的打法**（Computer's style）：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）
-4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着 `(test)`；右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点，下面写 `test map: no terrain in its minimap`；Empty128 一个出生点都没有，框里写 `no start locations`
-5. **教练的 build**（Coach build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
-6. **辅助技能的开关**：在第二个标签页 **Assists** 里。左边是微操（躲技能、拉散、后撤、闪烁、参战，各自 on / off）和教练、自动编队（on / off），再下面是自动编队用的三个队号（新兵进的队，默认 2；你手编、副驾不动的队，默认 1，也可以选 none 不要；造兵建筑进的队，默认 4，“造兵建筑编队”开着才用）：0–8 里选，三个队互不相同，下拉里只列空着的，9 归副驾（它临时存你的选中），不能选；右边是运营（空闲农民、补人口、补农民、采气，各自 off / remind / auto：关 / 只提醒 / 自动做），下面是你选的种族自己的（人族自动修理；神族星空加速；虫族注卵、补女王、铺军毯）。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（`Assists (2 changed)`）；**Reset to defaults** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
-7. **模式**（右上角 MODE）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着 `no team map yet`。选 2v2 时：电脑那一栏变成 OPPONENT 1（教练的 build 按它的种族选），下面多两行：你的盟友（Your ally）和 Opponent 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。都记在 `runs\start-last.json`；以前存的文件没有模式，就是 1v1。
-8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言，默认中文。点一下窗口马上换，并记在 `runs\start-last.json`；命令行是 `--lang zh|en`（`play`、`start`、`gui`、`autotest` 都认）。英文用 Windows 自带的英文语音（Microsoft David）；没装英文语音时这局照样说中文，并提示一句。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
+1. **Your race**, **Computer**: click a race card, terran / protoss / zerg / random (random: SC2 picks one when the game starts)
+2. **Difficulty** (the row of colored blocks beside it, harder to the right; purple are the three cheating levels): VeryEasy, Easy, Medium, MediumHard, Hard, Harder, VeryHard, and the cheating CheatVision (sees the whole map), CheatMoney (extra income), CheatInsane (both, and faster)
+3. **Computer's style**: RandomBuild (the computer picks), Rush (early pressure), Timing (a timing attack), Power (a big army push), Macro (economy first), Air (air units)
+4. **Map**: the maps actually installed in `Maps`, Simple64, Simple96 and Simple128 first, the Flat and Empty test maps last, marked `(test)`. On the right: the map's own minimap (read from the `.SC2Map` file), the folder it is in, and how many start locations it has. A test map's minimap is one plain color (the editor saved it without terrain), so the window marks its start locations with green dots and says `test map: no terrain in its minimap` below; Empty128 has no start locations at all, and the box says `no start locations`
+5. **Coach build**: first the default build for this matchup, then your race's other builds (each with a one-line description, as `uv run copilot builds` lists them), last none (no build; the coach still reminds you about supply, idle workers and so on). The list changes with your race; with a random race you can only pick the default or none, because the race is not known before the game.
+6. **Assist switches**: on the second tab, **Assists**. On the left are the micro assists (dodge, split, retreat, blink, join the fight, each on / off), the coach and auto grouping (on / off), and below them the three control groups auto grouping uses: the group new units join (default 2); the group you make yourself, which the copilot leaves alone (default 1, or none); the group production buildings join (default 4, only used when "Group production buildings" is on). Choose from 0–8, all three different; the drop-downs list only free ones, and 9 belongs to the copilot (it keeps your selection there for a moment), so it cannot be chosen. On the right are the macro assists (idle workers, supply, workers, gas, each off / remind / auto: off / remind only / do it), and below them your race's own (Terran auto repair; Protoss Chrono Boost; Zerg inject, queens, creep). With a random race all three races' are shown, and the copilot uses those of the race SC2 gives you. Each row ends with the chat command that switches it in the game (for example `!gas`). A changed item's name turns blue, and the tab's title says how many are changed (`Assists (2 changed)`); **Reset to defaults** sets them all back to the configuration's defaults. The list is read from the code and the configuration, so assists added later show up here by themselves.
+7. **Mode** (MODE, top right): 1v1, 2v2, 3v3, 4v4. A mode can only be chosen when `Maps\Teams\` has a team map for it with enough start locations (for example `Flat64_2v2`, made by `uv run copilot maps make-team Flat64 2v2`); the others are greyed out and say `no team map yet`. In 2v2, the computer column becomes OPPONENT 1 (the coach's build is chosen by its race), and two rows appear below it: Your ally and Opponent 2, each with its own race, difficulty and style, any of them random; the map list keeps only the 2v2 team maps, with a note that the start locations are random and your ally may be across the map. 1v1 works as before, and team maps never show in the 1v1 list (on a team map, player 2 is your ally). All of it is saved in `runs\start-last.json`; a file saved before modes existed means 1v1.
+8. **Language** (right of the tabs, 语言 中文 | English): the window's text, the build names and descriptions, the coach's voice and chat, `!help` and `!status` all switch to this language; the default is Chinese. One click switches the window at once and saves the choice in `runs\start-last.json`; on the command line it is `--lang zh|en` (`play`, `gui`, `autotest`, `simtest` and `scenario` take it). English uses the English voice Windows comes with (Microsoft David); if there is no English voice, the game speaks Chinese and says so once. The text drawn on the game screen is English in both languages (Chinese cannot be drawn there, spike S4).
 
-下面的 “Same as” 是等价的 `copilot play` 命令（改过的辅助技能是 `--assist auto_gas=off` 这样的参数），“Copy” 复制下来可以在 PowerShell 里用。按 **Start game**：
+Below them, "Same as" is the equivalent `copilot play` command (changed assists become arguments such as `--assist auto_gas=off`), and "Copy" copies it for PowerShell. Press **Start game**:
 
-- StarCraft II 自己开一个窗口；副驾的语音、鼠标侧键都照常工作。
-- 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
-- 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，例如 `Victory as zerg (random), game time 12:34`，下面是赛后摘要；“Open summary” 用记事本打开 `summary.json`，“Open run folder” 打开这局的文件夹（录像也在里面），“Open log” 打开这局的全部输出（`runs\start-gui.log`）。
-- 游戏进行中关掉这个窗口，游戏照样打下去。
-- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。只有一个例外：自动编队（auto_group）开局关掉的话，这局里 `!group on` 打不开它（它要的界面开局时没有建）。“造兵建筑编队”（auto_group_buildings，默认关：造好的兵营、传送门、孵化场这些自动进 4 队，9 队归副驾用）也只能开局前设，没有聊天命令。三个队号也只能开局前选；游戏里 `!status` 会说现在用的是哪几队（例如“自动编队开（3队，不动1队）”）。
+- StarCraft II opens its own window; the copilot's voice and the mouse side buttons work as usual.
+- The window does not freeze; a pane at the bottom shows the game's output (for example `[copilot] random race: SC2 gave you zerg`).
+- When the game ends (or you leave it with F10 in SC2), the window shows the result, for example `Victory as zerg (random), game time 12:34`, with the post-game summary below it; "Open summary" opens `summary.json` in Notepad, "Open run folder" opens the game's folder (the replay is there too), and "Open log" opens all of the game's output (`runs\start-gui.log`).
+- Closing the window during a game does not stop the game.
+- The switches are what you chose from the first second; in the game you can still change them with chat commands (for example `!gas auto`). One exception: if auto grouping (auto_group) is off at the start, `!group on` cannot turn it on in that game (what it needs is not set up at the start). "Group production buildings" (auto_group_buildings, off by default: finished Barracks, Gateways, Hatcheries and so on join group 4; group 9 is the copilot's) can also only be set before the game, and has no chat command. The three group numbers can only be chosen before the game too; in the game, `!status` says which groups are in use (for example "Auto grouping on (group 3, not 1)").
 
-选择记在 `runs\start-last.json`（辅助技能的开关也在里面，各个种族的都记着），下次打开窗口就是上一局的选择。
+Your choices are saved in `runs\start-last.json` (the assist switches too, for every race), so the window opens with the last game's choices.
 
-**换成官方图片**：把 PNG 放进仓库里的 [`images\`](images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。窗口和任务栏的图标、标题栏左边的图标是星际争霸 II 自己的，直接从装好的 `StarCraft II.exe` 里读。
+**Using official pictures**: put PNG files in the repository's [`images\`](images/README.md) folder and reopen the window. `terran.png`, `protoss.png`, `zerg.png` and `random.png` replace the emblems drawn on the race cards; `maps\<map name>.png` (for example `maps\Simple64.png`) replaces that map's minimap preview. Any size works, and transparency is kept; only PNG is read. Git ignores the pictures in this folder, so official pictures stay on your computer. The icon of the window, the taskbar and the left of the title bar is StarCraft II's own, read straight from the installed `StarCraft II.exe`.
 
-**喜欢命令行的**：窗口里“等于命令”那一行（Copy 复制）就是同一局的 `uv run copilot play ...`，可以在 PowerShell 里直接运行；参数见下一节。
+**If you prefer the command line**: the window's "Same as" line (Copy copies it) is the same game as a `uv run copilot play ...` command you can run in PowerShell; the arguments are in the next section.
 
-同一台机器同一时间只能开一局：另一局还在跑时，窗口显示 “Another game is running”，命令行以退出码 4 结束，都不会启动游戏（锁文件 `C:\Users\<你>\.sc2-copilot-game.lock`）。
+Only one game can run on a machine at a time: while another game is running, the window says "Another game is running" and the command line exits with code 4, and neither starts a game (the lock file is `C:\Users\<you>\.sc2-copilot-game.lock`).
 
-## 3. `copilot play`：用命令行开局
+## 3. `copilot play`: starting a game from the command line
 
-开局窗口最后执行的就是它（窗口里的“等于命令”）。不写的参数取 [`config/default.yaml`](config/default.yaml) 里的值。
+This is what the start window runs in the end (the window's "Same as"). Arguments you leave out take their values from [`config/default.yaml`](config/default.yaml).
 
-| 参数 | 可选值 | 默认 |
+| Argument | Values | Default |
 | --- | --- | --- |
 | `--race` | `terran` `protoss` `zerg` `random` | `terran` |
-| `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
-| `--mode` | `1v1` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
-| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法` | 随机种族，难度同第一个对手 |
+| `--vs` | `terran` `protoss` `zerg` `random`, or `race:difficulty:style` (for example `zerg:Hard:Rush`); in 2v2 one per opponent, separated by commas | `zerg` |
+| `--mode` | `1v1` `2v2` (`3v3` and `4v4` have no maps yet and are refused) | `1v1` |
+| `--ally` | your computer ally in 2v2, `race:difficulty:style` | a random race, the first opponent's difficulty |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
-| `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
-| `--build` | `uv run copilot builds` 列出的 key、一个 build 文件，或 `none` | 这个对阵的默认 build |
-| `--assist` | `名字=值`，可以写多次，也可以用逗号连起来：运营的 `off` `remind` `auto`，其他的 `on` `off`；名字用 id（`auto_gas`）或聊天命令的词（`gas`）；自动编队的队号：`army_group=3`、`exclude_group=1`（或 `none`）、`buildings_group=4`，0–8，三个互不相同（9 归副驾） | 配置里的值 |
-| `--config` | 一个 YAML 文件，只写要改的键，合并到 `config/default.yaml` 上 | 无 |
+| `--map` | the file name of any map in `Maps` (without `.SC2Map`) | `Simple64` |
+| `--build` | a key listed by `uv run copilot builds`, a build file, or `none` | the matchup's default build |
+| `--assist` | `name=value`, more than once or joined with commas: `off` `remind` `auto` for the macro assists, `on` `off` for the others; the name is the id (`auto_gas`) or the chat command's word (`gas`); auto grouping's groups: `army_group=3`, `exclude_group=1` (or `none`), `buildings_group=4`, 0–8, all three different (9 is the copilot's) | the configuration's values |
+| `--config` | a YAML file with only the keys to change, merged over `config/default.yaml` | none |
 
 ```powershell
-uv run copilot play --vs zerg --difficulty Medium                    # 人族打虫族（默认 build 3rax）
+uv run copilot play --vs zerg --difficulty Medium                    # Terran vs Zerg (default build 3rax)
 uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
-uv run copilot play --race random --vs random --map Flat64           # 双方都随机；赛后摘要里写着你拿到的种族
-uv run copilot play --race zerg --vs protoss --build roach           # 指定 build
-uv run copilot play --build none                                     # 不跟 build
-uv run copilot play --assist auto_gas=off --assist join=off           # 开局就关掉自动采气和参战
-uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军毯只提醒，教练不说话
-uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
-uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
-uv run copilot runs                                                  # 最近 20 局和它们的合计（第 5 节）
+uv run copilot play --race random --vs random --map Flat64           # both random; the summary says which race you got
+uv run copilot play --race zerg --vs protoss --build roach           # choose a build
+uv run copilot play --build none                                     # no build
+uv run copilot play --assist auto_gas=off --assist join=off           # auto gas and join off from the start
+uv run copilot play --race zerg --assist creep=remind,coach=off       # creep only reminds, the coach is quiet
+uv run copilot play --assist army_group=3                            # new units go to group 3 (default 2)
+uv run copilot builds                                                # every build, and each matchup's default
+uv run copilot runs                                                  # the last 20 games and their totals (section 5)
 ```
 
-`--race random` 时 SC2 在开局那一刻给出种族，副驾这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。
+With `--race random`, SC2 gives you a race the moment the game starts; only then does the copilot load that race's settings and build, and the terminal prints `[copilot] random race: SC2 gave you zerg; build: pool`.
 
-**2v2**（Steven 2026-11-25："start 2 v2 is fine"）：你和一个电脑盟友，对两个电脑。
+**2v2**: you and a computer ally against two computers.
 
 ```powershell
-uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran   # 地图默认 Flat64_2v2
+uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran   # the map defaults to Flat64_2v2
 uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran --strict
 uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
 ```
 
-- **地图**：要用队伍地图，`Maps\Teams\*_2v2`，由 `uv run copilot maps make-team Flat64 2v2` 生成。它的脚本把 1、2 号设成盟友（共享视野），3、4 号设成盟友。
-  - 2v2 用普通地图（例如 Simple64）会被拒绝：SC2 会把它当混战打。
-  - 1v1 用队伍地图也会被拒绝：它会把对手设成你的盟友。
-  - 不写 `--map` 时用 `game.team_maps` 里的图。
-- **起点**：随机，你和盟友可能离得很远。
-- **结果**：按队伍算，你们两个一起赢或一起输。赛后摘要和 `runs\index.jsonl` 里有 `mode`、`allies`、`opponents`，还有每个玩家的结果。
-- **副驾怎么对待盟友**：不碰盟友的单位，不把它们当威胁，也不把它们当目标。盟友的视野你也有。
-- **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
+- **Map**: it needs a team map, `Maps\Teams\*_2v2`, made by `uv run copilot maps make-team Flat64 2v2`. Its map script makes players 1 and 2 allies (with shared vision), and players 3 and 4 allies.
+  - 2v2 on a normal map (for example Simple64) is refused: SC2 would play it as a free-for-all.
+  - 1v1 on a team map is refused too: it would make your opponent your ally.
+  - Without `--map`, the map in `game.team_maps` is used.
+- **Start locations**: random; your ally may be far away.
+- **Result**: per team; you and your ally win or lose together. The post-game summary and `runs\index.jsonl` have `mode`, `allies`, `opponents`, and each player's result.
+- **How the copilot treats your ally**: it does not touch your ally's units, and treats them neither as threats nor as targets. You see what your ally sees.
+- **Coach**: when the two opponents are different races, the build and the matchup follow the first opponent, and the terminal says `vs 2 races, the matchup of the first`.
 
-## 4. 游戏里
+## 4. In the game
 
-- **鼠标侧键**：前侧键（mouse5）开关整个副驾，后侧键（mouse4）静音。热键在 [`config/default.yaml`](config/default.yaml) 的 `hotkeys:` 里改，可以换成键盘键（f1–f24、a–z、0–9）。`uv run copilot keytest` 显示每个键被认成什么名字。
-- **聊天命令**：在游戏聊天框里输入（只认以 `!` 开头的消息，见 [`copilot/control/chat.py`](copilot/control/chat.py)）：
+- **Mouse side buttons**: the front side button (mouse5) turns the whole copilot on and off, the back one (mouse4) mutes it. Change the hotkeys under `hotkeys:` in [`config/default.yaml`](config/default.yaml); keyboard keys work too (f1–f24, a–z, 0–9). `uv run copilot keytest` shows the name each key is read as.
+- **Chat commands**: type them in the game's chat box (only messages that start with `!` count; see [`copilot/control/chat.py`](copilot/control/chat.py)):
 
-  | 命令 | 作用 |
+  | Command | What it does |
   | --- | --- |
-  | `!on` / `!off` | 打开 / 关掉整个副驾（总开关） |
-  | `!dodge on\|off` | 躲技能（effect_dodge） |
-  | `!split on\|off` | 躲毒爆时拉散（baneling_split） |
-  | `!retreat on\|off` | 残血后撤（low_hp_retreat） |
-  | `!blink on\|off` | 追猎闪回（blink_back，神族） |
-  | `!join on\|off` | 附近闲着的部队加入战斗（auto_join） |
-  | `!kite on\|off` | 放风筝：射程更远、不比对方慢的远程兵打一下退一下，对方退了就追（kite，标签 `AI-kite`）；没有视野的敌人（例如在高地上往下打的）不打 |
-  | `!unseen on\|off` | 躲看不见的火力：兵被看不见的敌人打（多半是没有视野的高地上），拉出它的射程，旁边会挨打的一起；你在它挨打以后下过命令的不管（unseen_fire，标签 `AI-unseen`），教练说一句“高地上有看不见的敌人，拉开或拿视野” |
-  | `!march on\|off` | 保持阵型：A 过去（远、6 个以上、混合部队）时，快的兵最多领先慢的核心 3 格，辅助单位跟在后面 2 格；碰到敌人就全部放开，最后还原成你自己的 A（march，标签 `AI-march`） |
-  | `!safety on\|off` | 辅助单位躲火力：医疗运输机、棱镜、观察者等没事做时挨打或进了射程，就退到部队后面，再跟着部队；在治疗、折跃、反隐的不躲，除非血低或打它的人多；装着兵的（空投）不管（support_safety，标签 `AI-safe`） |
-  | `!voice on\|off` | 语音（静音） |
-  | `!coach on\|off` | 教练的提醒；语音本身不关 |
-  | `!group on\|off` | 新造的部队自动编进 2 队；1 队是你自己编的，里面的兵会从 2 队拿掉（auto_group；队号在开局窗口的 Assists 里改，`--assist army_group=3`） |
-  | `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
-  | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
-  | `!work off\|remind\|auto` | 空闲农民去采矿（idle_worker）：关 / 只提醒 / 自动做 |
-  | `!repair off\|remind\|auto` | 自动修理（auto_repair，人族） |
-  | `!supply off\|remind\|auto` | 补人口（auto_supply） |
-  | `!scv off\|remind\|auto` | 补农民（auto_worker） |
-  | `!gas off\|remind\|auto` | 气矿造好就派 3 个农民去采（auto_gas，三个种族都有） |
-  | `!cancel off\|remind\|auto` | 快被打爆、又来不及造好的：在造的建筑和虫族的茧，取消掉（auto_cancel，三个种族都有）。建筑返还 75%、虫族工蜂回来；茧里的单位回来。研究、在造的兵、巢穴/轨道这类升级，建筑被打掉游戏自己会退钱，所以不取消。remind：说“快取消！” |
-  | `!deploy off\|remind\|auto` | 自动收放：坦克、寡妇雷、解放者这类停下来就架起来，要走时先收（auto_deploy，三个种族都有；人族也可以打 `!siege`、`!tank`） |
-  | `!plan on\|off` | 作战计划：build 里写的防守 / 骚扰 / 进攻什么时候开始、部队怎么分（教练的 plan，屏幕 `PLAN:` 一行和地图上的目标一起关） |
-  | `!scout on\|off` | 侦查提醒：什么时候派谁去看、很久没看对面了、看到了什么（教练的 scout，屏幕 `SCOUT:` 一行） |
-  | `!afford on\|off` | 钱够了提醒：一步说的时候钱不够，钱够了再说一次“钱够了：兵营”（教练的 build_afford） |
-  | `!more on\|off` | 再造生产建筑：兵营都在忙、钱也攒着，说“再造一个兵营”（人族、神族；虫族是幼虫不够的提醒） |
-  | `!gasmore on\|off` | 再造气矿：气不够、气矿都满了，说“再造一个气矿” |
-  | `!skip on\|off` | 跳过落后的步骤：build 的一步落后很久、你已经往后做了，说一次“先跳过星门”，接着提醒下一步；关掉后 build 一直等这一步（屏幕 `BEHIND`） |
-  | `!upgrade on\|off` | 升级提醒：升级建筑空着，说“锻炉空着：升地面攻击二级”、“暮光议会空着：升闪烁”，缺建筑时说先造什么 |
-  | `!status` | 语音说出关着的和只提醒的开关，最后说“其余都开着”；每个开关的状态发到队伍聊天里 |
-  | `!help` | 所有命令和它们管什么，发到队伍聊天里（语音说“命令列表发在聊天里了”） |
-  | `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（第 5 节） |
+  | `!on` / `!off` | turn the whole copilot on / off (the master switch) |
+  | `!dodge on\|off` | dodge spells (effect_dodge) |
+  | `!split on\|off` | split against banelings (baneling_split) |
+  | `!retreat on\|off` | retreat at low HP (low_hp_retreat) |
+  | `!blink on\|off` | Stalkers blink back (blink_back, Protoss) |
+  | `!join on\|off` | idle army nearby joins the fight (auto_join) |
+  | `!kite on\|off` | kiting: ranged units with the longer range, no slower than the enemy, shoot and step back, and chase when it retreats (kite, label `AI-kite`); enemies they have no vision of (for example ones shooting down from high ground) are left alone |
+  | `!unseen on\|off` | step out of fire you cannot see: a unit hit by an enemy it cannot see (usually on high ground without vision) is pulled out of its range, together with the units next to it that would be hit; units you have ordered since it was hit are left alone (unseen_fire, label `AI-unseen`), and the coach says "Unseen enemies on the high ground: pull back or get vision" |
+  | `!march on\|off` | keep formation: when you attack-move far (6 units or more, a mixed army), the fast units stay at most 3 cells ahead of the slow core, and support units follow 2 cells behind; on contact everything is let go, and in the end it gives back your own attack-move (march, label `AI-march`) |
+  | `!safety on\|off` | support units out of fire: a Medivac, Warp Prism, Observer and the like with nothing to do that is hit or in range falls back behind the army and then follows it; units healing, warping in or detecting do not move unless low on HP or targeted by many; loaded ones (drops) are left alone (support_safety, label `AI-safe`) |
+  | `!voice on\|off` | voice (mute) |
+  | `!coach on\|off` | the coach's reminders; the voice itself stays on |
+  | `!group on\|off` | newly made army units go to control group 2; group 1 is the one you make yourself, and its units are taken out of group 2 (auto_group; change the groups on the start window's Assists tab, or `--assist army_group=3`) |
+  | `!build list` / `!build KEY` / `!build off` | list the builds, change the build, no build |
+  | `!army list` / `!army NAME` | list / change the current build's army composition |
+  | `!work off\|remind\|auto` | idle workers go mining (idle_worker): off / remind only / do it |
+  | `!repair off\|remind\|auto` | auto repair (auto_repair, Terran) |
+  | `!supply off\|remind\|auto` | build supply (auto_supply) |
+  | `!scv off\|remind\|auto` | train workers (auto_worker) |
+  | `!gas off\|remind\|auto` | send 3 workers to a gas building as soon as it is done (auto_gas, all three races) |
+  | `!cancel off\|remind\|auto` | cancel what is about to die before it is done: buildings in progress and Zerg cocoons (auto_cancel, all three races). A building gives back 75% and a Zerg drone comes back; a cocoon gives back its unit. Research, units in training and upgrades such as Lair or Orbital Command are refunded by the game when the building dies, so they are not cancelled. remind: says "Cancel it now!" |
+  | `!deploy off\|remind\|auto` | siege and unsiege: Siege Tanks, Widow Mines, Liberators and the like set up when they stop and pack up before they move (auto_deploy, all three races; Terran also takes `!siege` and `!tank`) |
+  | `!plan on\|off` | the battle plan: when the build's defend / harass / attack phases begin and how the army splits (the coach's plan; also turns off the `PLAN:` line on the screen and the targets on the map) |
+  | `!scout on\|off` | scouting reminders: when to send what to look, that you have not looked at the enemy for a long time, what was seen (the coach's scout; the `SCOUT:` line on the screen) |
+  | `!afford on\|off` | money-ready reminder: when a step is said before you can pay for it, it is said again once the money is there, "Money's ready: Barracks" (the coach's build_afford) |
+  | `!more on\|off` | more production: every Barracks busy and money banking, it says "build another Barracks" (Terran, Protoss; Zerg gets a not-enough-larvae reminder) |
+  | `!gasmore on\|off` | more gas: gas short and every gas building full, it says "build another gas" |
+  | `!skip on\|off` | skip steps left behind: when a build step is far behind and you have moved past it, it says once "Skip Stargate for now" and goes on to the next step; when off, the build waits on that step (`BEHIND` on the screen) |
+  | `!upgrade on\|off` | upgrade reminders: an upgrade building is idle, so it says "The Forge is idle: research Ground Weapons Level 2" or "The Twilight Council is idle: research Blink", and names the building to make first when there is none |
+  | `!status` | says which switches are off and which only remind, then "everything else is on"; sends every switch's state to the team chat |
+  | `!help` | every command and what it controls, sent to the team chat (the voice says "The command list is in the chat") |
+  | `!bug note` / `!mark note` | mark this moment: type it when you see the copilot do something wrong, with any note (Chinese works too, or none). The top left of the screen shows `Marked 3:12 (#1)` and the voice says "Marked"; the state at that moment goes into the log, and the post-game summary lists each mark's game time, to look up in the replay (section 5) |
 
-  种族自己的词：人族 `!mule`（矿骡）、`!scan`（扫描隐形的和高地上看不见的）、`!stim`（兴奋剂）；神族 `!chrono`（星空加速）、`!probe`、`!pylon`、`!shield`（守护者护盾）、`!feedback`（反馈）、`!beam`（先知光束没目标就关）、`!shade`（使徒影子那边打不过就取消）、`!prismatic`（虚空辉光舰打重甲目标时开棱光校准，也可以打 `!align`、`!voidray`）；虫族 `!inject`（注卵）、`!drone`、`!overlord`、`!queens`（补女王：每个孵化场一只注卵的，加两只铺军毯的）、`!creep`（铺军毯的女王放肿瘤，肿瘤再扩）、`!transfuse`（输血）、`!bile`（腐蚀胆汁），用法同 `!work`，例如 `!chrono off`。
-- **画面**：被副驾接管的单位有彩色圆圈和标签（例如 `AI-dodge`、`AI-split`）；屏幕左上角一行显示副驾状态，下面是 build 的下一步。build 的下一步也会用中文发到队伍聊天里。
-- **build 的提醒**：每一步快到时说一次“下一步：……”；错过了，15 秒后再说一次“落后了：……”，之后只在屏幕上显示 `BEHIND`。同一时间要造几个同样的东西，说“下一步：两个传送门”（屏幕 `Gateway x2`）。这一步要的建筑还没有（例如闪烁要暮光议会），说“先造暮光议会，闪烁要用”（屏幕 `NEED Twilight Council`），同一步最多两次。在建筑里升级或造的（闪烁在暮光议会、兴奋剂在科技挂件、追猎者在传送门），那个建筑还在造时说“暮光议会造好后升闪烁”（屏幕 `AFTER Twilight Council`），不算落后；造好时说一次“暮光议会好了，升闪烁”。屏幕和聊天里的快捷键带上建筑：`[Twilight Council: B]`；农民造的建筑还是 `[V C]`。
-- **采气的农民**：副驾看最近 30 秒气用得怎么样：总有东西在等气（build 到了的那一步，或兵种配比里要气的兵，矿够、气不够），就多派一个去采气（每个气矿最多 3 个；你拉走的在 5 秒后补回去）；气一直堆在 200 以上没花、矿又不够，就拉一个去采矿（build 马上要很多气时不拉）。每 15 秒最多调一次。气够的时候你拉走的就让它空着。没有 build 也没有要气的兵种配比时，还是每个 3 个。`!gas remind` 时说“气不够了，派农民去采气” / “气太多了，可以拉几个去采矿”，屏幕上有数字。
-- **农民调度**：一个基地的矿只剩开始时的 40% 时，说一次“主矿快挖完了，该开分矿了”（之后的基地说“分矿”），屏幕 Make 行 `Expand: main 4300 minerals left [B C]`；你已经在造新基地时不说。新基地快造好时（最多提前 `macro.idle_worker.pre_transfer_s` 30 秒），别的基地多出来的农民（比它用得上的多的）提前走过去，造好就采。矿快挖完的基地每 250 矿只算一个农民（`minerals_per_worker`），所以副驾不再为它补农民，多的派到有空位的基地。赛后摘要有每个基地剩多少矿、副驾挪了几个农民。
-- **存着的钱**：副驾为补给建筑存钱或付钱时，屏幕上是黄色的 `Save 100: Pylon`（只在拿着钱的时候；最多提前 `macro.auto_supply.max_hold_s` 4 秒开始存）。你花掉了它存着的钱、又快卡人口了，说“钱被用了，先补水晶塔”（人族“补给站”；虫族的领主还没接上），每次最多两次，auto 时也说。赛后摘要有 `money held for PYLON: ...`。
+  Each race's own words: Terran `!mule` (MULEs), `!scan` (scanning for cloaked units and unseen enemies on high ground), `!stim` (Stimpack); Protoss `!chrono` (Chrono Boost), `!probe`, `!pylon`, `!shield` (Sentry Guardian Shield), `!feedback` (Feedback), `!beam` (the Oracle's beam turned off with no target), `!shade` (an Adept's shade cancelled when it would lose the fight), `!prismatic` (Void Rays turn on Prismatic Alignment against armored targets; also `!align`, `!voidray`); Zerg `!inject` (inject larvae), `!drone`, `!overlord`, `!queens` (more Queens: one injecting per Hatchery plus two for creep), `!creep` (creep Queens place tumors, and tumors spread), `!transfuse` (Transfusion), `!bile` (Corrosive Bile). They work like `!work`, for example `!chrono off`.
+- **On the screen**: units the copilot has taken over get a colored circle and a label (for example `AI-dodge`, `AI-split`); a line at the top left shows the copilot's state, with the build's next step below it. The build's next step is also sent to the team chat, in the coach's language.
+- **Build reminders**: each step is said once when it is nearly due, "Next: ..."; if it is missed, 15 seconds later "Behind: ..." once, and after that only `BEHIND` on the screen. Several of the same thing at once are said as one, "Next: 2 Gateways" (on the screen `Gateway x2`). When the step needs a building you do not have yet (Blink needs a Twilight Council), it says "Build a Twilight Council first, Blink needs it" (on the screen `NEED Twilight Council`), at most twice for the same step. For things researched or made in a building (Blink in the Twilight Council, Stimpack in the Tech Lab, Stalkers in a Gateway), while that building is still being made it says "Research Blink when the Twilight Council is done" (on the screen `AFTER Twilight Council`), which does not count as behind, and once it is done, "Twilight Council is done: research Blink". The hotkeys on the screen and in the chat include the building: `[Twilight Council: B]`; buildings made by workers stay `[V C]`.
+- **Workers on gas**: the copilot looks at how gas was used over the last 30 seconds. When something keeps waiting for gas (the build's current step, or gas units in the army composition, with enough minerals but not enough gas), it sends one more worker to gas (at most 3 per gas building; ones you pull off come back after 5 seconds). When gas keeps piling up over 200 unspent and minerals are short, it moves one worker to minerals (not when the build is about to need a lot of gas). At most one change every 15 seconds. When there is enough gas, workers you pull off are not replaced. With no build and no gas units in the army composition, it keeps 3 per gas building. With `!gas remind` it says "Not enough gas: send workers to gas" / "Too much gas: move a few workers to minerals", with numbers on the screen.
+- **Moving workers between bases**: when a base's minerals are down to 40% of what it started with, it says once "The main is mining out: time to expand" (later bases are named as such), and the Make line on the screen says `Expand: main 4300 minerals left [B C]`; not when you are already making a new base. When a new base is nearly done (at most `macro.idle_worker.pre_transfer_s`, 30 seconds, early), the workers other bases have to spare (more than they can use) walk over ahead of time and start mining when it is done. A base that is nearly mined out counts one worker per 250 minerals left (`minerals_per_worker`), so the copilot stops training workers for it and sends the extra ones to bases with room. The post-game summary has the minerals left at each base and how many workers the copilot moved.
+- **Money held**: when the copilot saves or pays for a supply building, the screen shows a yellow `Save 100: Pylon` (only while it holds the money; it starts saving at most `macro.auto_supply.max_hold_s`, 4 seconds, early). If you spend the money it was holding and supply is about to block, it says "The money was spent: Pylon first" (Terran: Supply Depot; the Zerg Overlord is not hooked up yet), at most twice each time, in auto mode too. The post-game summary has `money held for PYLON: ...`.
 
-## 5. 每局的记录
+## 5. What each game records
 
-每局的证据写在 `runs\<时间>\`（`runs\` 不进 git）：
+Each game's evidence is written to `runs\<time>\` (`runs\` is not in git):
 
-- `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。
-- `replay.SC2Replay`：录像，可以用 StarCraft II 打开（游戏版本要和录的时候相同）。出错或按 Ctrl+C 中断时没有。
-- `events.jsonl`：逐条事件（接管、交还、语音、指令回声，每 5 秒一次的经济和接管情况 `state`，`!bug` 的标记 `mark`）。
-- `copilot.log`：这局终端里显示过的每一行（副驾的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起给 Claude。赛后摘要最后一行是它的路径。
-- `config.snapshot.yaml`：这局用的配置。
+- `summary.json`: the post-game summary (how often each behavior took over, how often you took the unit back, the time supply blocked, how far the build got, the race you played), also printed in the terminal at the end.
+- `replay.SC2Replay`: the replay; StarCraft II can open it (the game version has to be the one it was recorded with). Missing after an error or Ctrl+C.
+- `events.jsonl`: one line per event (takeovers, handbacks, voice lines, command echoes, a `state` line every 5 seconds with the economy and the takeovers, and the `mark` of each `!bug`).
+- `copilot.log`: every line the game printed in the terminal (the copilot's and burnysc2's), plus every error's traceback, each line starting with the clock time and the game time (`20:28:31.002  3:14 out | ...`), in UTF-8. When you report a problem, attach this file together with `summary.json` (see the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md)). The last line of the post-game summary is its path.
+- `config.snapshot.yaml`: the configuration the game used.
 
-**`!bug` 标记以后怎么找**：赛后摘要（窗口里和终端里）最后是 `marks (!bug): 2, at these game times in the replay:`，下面每行是编号、游戏时间和你写的备注。打开这局的 `replay.SC2Replay`，拖到那个时间看。`copilot.log` 里搜 `[mark #1]`，下面几行是那一刻的钱、人口、每个基地的农民、副驾接管着哪些单位和原因、为什么存钱、build 走到哪一步、教练刚说过什么、副驾最近发的 20 条指令。
+**Finding a `!bug` mark afterwards**: the post-game summary (in the window and in the terminal) ends with `marks (!bug): 2, at these game times in the replay:`, and each line below it is a number, a game time and your note. Open the game's `replay.SC2Replay` and go to that time. In `copilot.log`, search for `[mark #1]`: the lines below it are the minerals, gas and supply at that moment, the workers at each base, which units the copilot had taken over and why, why it was saving money, how far the build had got, what the coach had just said, and the copilot's last 20 commands.
 
-**所有局的汇总**：每局结束时在 `runs\index.jsonl` 加一行（日期、命令、种族和对手、地图、build、改过的辅助技能、结果、时长、出错、被拒的指令、卡人口的时间、标记）。`uv run copilot runs` 列出最近 20 局，下面是合计：每个行为被你抢回的比例（超过 30% 标出来）、反复出现的错误、游戏拒绝的指令、卡人口的总时间、最近的标记。`--last 50` 看更多（0 是全部），`--kind play` 只看你自己打的局（不算 autotest 和场景）。
+**All games together**: at the end of each game a line is added to `runs\index.jsonl` (date, command, race and opponents, map, build, changed assists, result, length, errors, refused commands, supply-blocked time, marks). `uv run copilot runs` lists the last 20 games with totals below: how often you took units back from each behavior (over 30% is flagged), errors that keep coming back, commands the game refused, the total supply-blocked time, and the latest marks. `--last 50` shows more (0 is all), `--kind play` only the games you played yourself (no autotests or scenarios).
 
-开局前就出错（例如 preflight 时）没有这局的文件夹时，写在 `runs\crash-<时间>.log`。开局窗口自己的错误追加在 `runs\start-gui-error.log`。
+An error before the game has a folder (for example during preflight) is written to `runs\crash-<time>.log`. The start window's own errors are appended to `runs\start-gui-error.log`.
 
-`runs\start-last.json` 是开局窗口记住的上一局设置，删掉就回到默认。
+`runs\start-last.json` holds the start window's settings from the last game; delete it to go back to the defaults.
 
-## 6. 加地图
+## 6. Adding maps
 
-burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>\<名字>.SC2Map`。放得更深的找不到，开局窗口的地图列表里也没有。现在装的是 Melee 测试图：Simple64/96/128、Flat32/48/64/96/128、Empty128。
+burnysc2 looks for maps only two levels deep: `Maps\<name>.SC2Map` and `Maps\<folder>\<name>.SC2Map`. Maps placed deeper are not found, and the start window does not list them. The Melee test maps are installed now: Simple64/96/128, Flat32/48/64/96/128, Empty128.
 
-1. 把 `.SC2Map` 文件放进 `C:\Program Files (x86)\StarCraft II\Maps\` 下的一个文件夹（这个目录对 `Users` 组可写，不用管理员）。
-2. 重新打开开局窗口，新地图就在列表里；命令行用 `--map 文件名`（不带 `.SC2Map`）。
+1. Put the `.SC2Map` file in a folder under `C:\Program Files (x86)\StarCraft II\Maps\` (the `Users` group can write there, no administrator needed).
+2. Reopen the start window and the new map is in the list; on the command line it is `--map <file name>` (without `.SC2Map`).
 
-Blizzard 的天梯地图包（Ladder 2017–2019，每个 8–34 MB）的下载和解压步骤见 [`docs/manual-test.md`](docs/manual-test.md) 的“天梯地图包”。副驾是按 1v1 写的，地图选两人图。
+How to download and unzip Blizzard's ladder map packs (Ladder 2017–2019, 8–34 MB each) is in "天梯地图包" (ladder map packs) in [`docs/manual-test.md`](docs/manual-test.md). The copilot is written for 1v1, so pick two-player maps.
 
-**2v2 的队伍图（程序生成）**：`uv run copilot maps make-team Flat64 2v2` 复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。副驾可以在上面打 2v2（`--mode 2v2`，见第 3 节）；开局窗口里选 2v2 就是它。spike S8 也用它（`uv run python -m spikes.s8_teams --map Flat64_2v2`）。3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
+**2v2 team maps (made in code)**: `uv run copilot maps make-team Flat64 2v2` copies Flat64 and, in its map script, makes players 1 and 2 allies, players 3 and 4 allies, and the two teams enemies, written to `Maps\Teams\Flat64_2v2.SC2Map` (the original map is not touched). Start locations are random. The copilot can play 2v2 on it (`--mode 2v2`, see section 3); choosing 2v2 in the start window uses it. Spike S8 uses it too (`uv run python -m spikes.s8_teams --map Flat64_2v2`). 3v3 and 4v4 need maps with 6 and 8 start locations, which the Melee pack does not have.
 
-## 7. 测试和开发
+## 7. Testing and development
 
-无人值守的整局测试和场景测试（结果在 `runs\autotest\...`、`runs\scenario-...`）。单个测试最多 4 分钟（Steven 的规定，11-23 是 3 分钟，11-27 放宽到 4 分钟；`limits.max_wall_s`，240 秒）：一局 autotest 或一条 `copilot scenario` 命令超过了就离开游戏、算失败；realtime 的 autotest 每局自动缩到 3.3 分钟。有人玩的局不限。
+How to set up, check and contribute: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+Unattended full-game tests and scenario tests (results in `runs\autotest\...` and `runs\scenario-...`). A single test may take at most 4 minutes of wall-clock time (a project rule; `limits.max_wall_s`, 240 seconds): an autotest game or a `copilot scenario` command that runs longer leaves the game and counts as failed; realtime autotest games are shortened to 3.3 minutes by themselves. Games a person plays have no limit.
 
 ```powershell
-uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # 副驾自己打，检查每局摘要
-uv run copilot autotest --race random --vs zerg --ai-build Rush --fast   # 随机种族、电脑 Rush
-uv run copilot scenario banelings --compare     # 10 个陆战队对 4 个毒爆，拉散开 / 关各 5 次（闸门 G1）
-uv run copilot scenario banelings --drill       # realtime 练习：在你的基地外练抢回（需人工）
-uv run copilot scenario storm --trials 5        # 敌方闪电风暴，effect_dodge 躲开（陆战队按住不动，看活下来几个）
-uv run copilot scenario                         # 列出场景：回归（在哪个 suite）、测量用的、你自己玩的
-uv run copilot scenario macro                   # 空闲农民、自动补给站、自动修理
-uv run copilot scenario sandbox                 # realtime，一开局就有一支部队给你打
-uv run copilot spike                            # spike S1–S8（需人工的步骤见 docs/manual-test.md；S8：团队对局，见 docs/spike-results.md）
-uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy   # 模拟玩家（下面）
+uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # the copilot plays by itself; each summary is checked
+uv run copilot autotest --race random --vs zerg --ai-build Rush --fast   # random race, the computer rushes
+uv run copilot scenario banelings --compare     # 10 Marines vs 4 Banelings, split on / off 5 times each (gate G1)
+uv run copilot scenario banelings --drill       # realtime practice: take units back outside your base (needs a person)
+uv run copilot scenario storm --trials 5        # an enemy Psionic Storm that effect_dodge avoids (Marines held in place; how many live)
+uv run copilot scenario                         # list the scenarios: regression (in which suite), measurement, played by you
+uv run copilot scenario macro                   # idle workers, auto Supply Depots, auto repair
+uv run copilot scenario sandbox                 # realtime, you get an army to fight with from the start
+uv run copilot spike                            # spikes S1–S8 (steps for a person: docs/manual-test.md; S8, team games: docs/spike-results.md)
+uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy   # the simulated player (below)
 uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist auto_supply=remind
 ```
 
-**模拟玩家 `copilot simtest`**（Steven："模拟一个玩家只做 Copilot 以外的事情"）：一个按种子来的玩家照着 build 打（造建筑、开矿、采气、升级、在建筑里造兵，然后按兵种配比一直出兵，部队在分矿集合、打到家门口的敌人），只做不是副驾的事：辅助技能在 auto 的留给副驾，remind 的等教练说了、过一会儿再做，off 的自己做。像人一样：看到东西以后有反应时间、每分钟的操作有上限、一次只做一件事；`--profile sloppy` 还会故意犯错（跳过 build 的一步、花掉副驾存着的钱、把采气的农民拉走、抢副驾正在用的单位、不理提醒）。快速模式，默认 8 分钟一局（墙钟约 1.5 分钟）。它自己会打 `!bug` 一样的标记（`auto`，带检测器的名字：卡人口太久、钱多生产却闲着、指令被拒或没回声、副驾和玩家抢一个单位、过时的教练提示、基地超了别的有空位、等气但气矿空着、该来的提醒没来），赛后摘要列出标记的游戏时间，`runs\index.jsonl` 里有 `auto_marks`。跑完没出错就算过；标记是发现的问题，不算失败。加 `--strict` 时有标记就算失败（suite 里的 simtest 都带）。设置在 `config/simtest.yaml`。
+**The simulated player, `copilot simtest`**, does only what is not the copilot's job: a player driven by a seed follows the build (makes buildings, expands, takes gas, researches, trains units in buildings, then keeps making the army composition, gathers the army at the natural and fights enemies at its door). Assists set to auto are left to the copilot; remind ones it does a little after the coach says so; off ones it does itself. It plays like a person: a reaction time after it sees something, a cap on actions per minute, one thing at a time; `--profile sloppy` also makes mistakes on purpose (skips a build step, spends the money the copilot holds, pulls workers off gas, grabs units the copilot is using, ignores reminders). It runs in fast mode, 8 game minutes by default (about 1.5 minutes of wall-clock time). It sets marks like `!bug` by itself (`auto`, with the detector's name: supply blocked too long, money banked while production idles, commands refused or not echoed, the copilot and the player fighting over a unit, stale coach hints, one base over-saturated while another has room, waiting on gas with gas buildings empty, a reminder that should have come and did not); the post-game summary lists their game times, and `runs\index.jsonl` has `auto_marks`. A run with no errors passes; marks are problems found, not failures. With `--strict`, any mark is a failure (every simtest in the suites uses it). The settings are in `config/simtest.yaml`.
 
-**测试集 `copilot suite`**（2026-11-25 的测试审查）：`config/suites.yaml` 里有名字的一组测试，无人值守地跑完，每项是一条 `copilot` 命令（各自不超过 4 分钟）。两路并行（两个游戏位），两个位都被占（退出码 4）就等一会儿再试；每试一次最多 `limits.max_wall_s` 加 60 秒（起停的余量），超了就连它起的 SC2 一起结束，这一项算 TIMEOUT；每项的输出在 `runs\suite-<名字>-<时间>\<项>.log`，最后打印一张表并写 `summary.json`（表的最后一行是从头到尾用了多少秒；它上面的“wall s in all”是各局时间加起来，两路同时跑，约是前者的两倍）。退出码：每项都过是 `0`，否则 `1`。每项还会读它的对局摘要：游戏拒绝了副驾的指令、又不在 `config/refusals.yaml`（预料之中的拒绝，每条写了原因）上的，这一项算 REFUSED。
-
-```powershell
-uv run copilot suite                 # 列出测试集
-uv run copilot suite lean            # 合并前：从头到尾约 17 分钟（两局同时跑，对局时间加起来约 34 分钟），每个行为至少一次
-uv run copilot suite nightly         # lean 加其余场景和 27 个 build 的 simtest，约 41 分钟
-uv run copilot suite investigate     # 测量，不是回归：有问题要它回答或 SC2 打补丁以后
-uv run copilot suite realtime        # realtime 的 autotest（占整台机器）：每周或打补丁以后
-uv run copilot suite lean --only storm,coach   # 只跑其中几项
-```
-
-每一项下面有 `covers:`：它测的行为或辅助技能的 id（和开局窗口里的一样）、有自己开关的子功能（`auto_gas.plan` 这样）、或者测试的种类（`simtest`、`takeback`……）。`tests/test_suite_covers.py` 检查代码里的每个 id 都在 lean 的某一项里；新加的行为没有对应的项，这个测试就失败并说出名字。故意不放进 lean 的写在那个测试的 `NOT_IN_LEAN` 里，带原因。`tests/test_suite.py` 还检查 `scenarios/__init__.py` 的每个场景都在 lean 或 nightly 里，或者是测量（`INVESTIGATE`，并且在 investigate 里），或者是人玩的（`YOU`）。
-
-**合并 `copilot integrate`**（2026-11-25，`docs/agent-harness.md` 第 2 条）：主会话一周来手工做的合并流程，一条命令：
+**Test suites, `copilot suite`**: named lists of tests in `config/suites.yaml`, run unattended; each item is one `copilot` command (each at most 4 minutes). Two run side by side (two game slots); when both slots are taken (exit code 4), it waits and tries again; each try gets at most `limits.max_wall_s` plus 60 seconds (for starting and stopping), after which it is stopped together with the SC2 it started and the item counts as TIMEOUT. Each item's output is in `runs\suite-<name>-<time>\<item>.log`; at the end it prints a table and writes `summary.json` (the table's last line is the seconds from start to end; "wall s in all" above it adds up each game's time, and with two at once it is about twice as much). Exit code: `0` when every item passed, `1` otherwise. Each item's game summary is read too: a copilot command the game refused that is not in `config/refusals.yaml` (the refusals to expect, each with its reason) makes the item REFUSED.
 
 ```powershell
-uv run copilot integrate claude/branch-a claude/branch-b               # 合进 try-all 试一下，不改这里
-uv run copilot integrate claude/branch-a --suite none                  # 只跑 ruff、mypy、pytest
-uv run copilot integrate claude/branch-a --only macro,kite_amove       # 只跑这几项游戏测试
-uv run copilot integrate claude/branch-a claude/branch-b --apply       # 都过了才真的合进这里的 try-all
+uv run copilot suite                 # list the suites
+uv run copilot suite lean            # before a merge: about 17 minutes start to end (two games at once, about 34 minutes of games), every behavior at least once
+uv run copilot suite nightly         # lean plus the other scenarios and a simtest of each of the 27 builds, about 41 minutes
+uv run copilot suite investigate     # measurement, not regression: when a question needs it answered, or after an SC2 patch
+uv run copilot suite realtime        # the realtime autotests (they take the whole machine): weekly or after a patch
+uv run copilot suite lean --only storm,coach   # only some of the items
 ```
 
-- 在仓库外面建一个临时副本（`%TEMP%\sc2-integrate-<时间>`，从 `--base` 开始，默认 `try-all`），按给的顺序合并（`--no-ff`，提交信息 “Merge <分支> into <base>”）。有冲突就停下，列出文件，副本留着给你看。
-- 在副本里跑 ruff、mypy、pytest，每个的完整输出各存一个日志（不过滤），再跑 `copilot suite lean`（`--suite nightly`，或 `--only` 只跑几项；`--suite none` 不跑游戏）。
-- 打印一张表（步骤、结果、时间、日志）和测过的树的哈希；日志和 `summary.txt` / `summary.json` 在 `runs\integrate-<时间>\`。
-- `--apply`：都过了，而且这里正在 `--base` 上、没有改动，才在这里做同样的合并；合完的树要和测过的一样，不一样（或者合并有冲突）就只撤回这条命令自己做的提交，说清楚。
-- 最后删掉临时副本（Windows 有时占着文件删不掉，就说一声，不算失败；`--keep` 留着）。它从不 push，也从不动 master。
-- 检查用的是这个项目的 Python：分支要是加了新的依赖，要先 `uv sync`。
+Each item has `covers:`: the ids of the behaviors or assists it tests (the same as in the start window), sub-features with their own switch (like `auto_gas.plan`), or the kind of test (`simtest`, `takeback`, ...). `tests/test_suite_covers.py` checks that every id in the code is in some item of lean; a new behavior with no item makes that test fail and name it. Ones deliberately left out of lean are in that test's `NOT_IN_LEAN`, each with a reason. `tests/test_suite.py` also checks that every scenario in `scenarios/__init__.py` is in lean or nightly, or is a measurement (`INVESTIGATE`, and in investigate), or is played by a person (`YOU`).
 
-spike 不在任何测试集里（要单独跑；S1–S7 不占游戏锁，S8 占一个游戏位）：SC2 打补丁或换机器以后跑 S1 和 S7；S3 需要人在键盘前；改了语音或热键以后跑 S6；有了队伍地图以后跑 S8。
+**Merging, `copilot integrate`** (item 2 of `docs/agent-harness.md`): the merge workflow of the development sessions ([`docs/agents.md`](docs/agents.md)) in one command:
 
-提交前的检查（测试不启动 StarCraft II：`tests/conftest.py` 会让任何启动游戏的测试直接失败）：
+```powershell
+uv run copilot integrate claude/branch-a claude/branch-b               # try merging them into try-all, nothing changes here
+uv run copilot integrate claude/branch-a --suite none                  # only ruff, mypy, pytest
+uv run copilot integrate claude/branch-a --only macro,kite_amove       # only these game tests
+uv run copilot integrate claude/branch-a claude/branch-b --apply       # merge into try-all here only if everything passed
+```
+
+- It makes a temporary worktree outside the repository (`%TEMP%\sc2-integrate-<time>`, starting from `--base`, default `try-all`) and merges the branches in the given order (`--no-ff`, commit message "Merge <branch> into <base>"). On a conflict it stops, lists the files, and keeps the worktree for you to look at.
+- In the worktree it runs ruff, mypy and pytest, saving each one's full output to its own log (unfiltered), then `copilot suite lean` (`--suite nightly`, or `--only` for a few items; `--suite none` runs no games).
+- It prints a table (step, result, time, log) and the hash of the tree it tested; the logs and `summary.txt` / `summary.json` are in `runs\integrate-<time>\`.
+- `--apply`: only when everything passed, and this checkout is on `--base` with no changes, does it make the same merges here; the merged tree must be the same as the one tested, and if it is not (or a merge conflicts), it undoes only the commits this command made, and says so.
+- In the end it deletes the temporary worktree (Windows sometimes keeps files open so it cannot; it says so, and that is not a failure; `--keep` keeps it). It never pushes, and never touches master.
+- The checks use this project's Python: if a branch adds a dependency, run `uv sync` first.
+
+Spikes are in no suite (run them on their own; S1–S7 take no game lock, S8 takes one game slot): after an SC2 patch or on a new machine, run S1 and S7; S3 needs a person at the keyboard; after changing the voice or hotkeys, run S6; once you have team maps, run S8.
+
+The checks before a commit (the tests never start StarCraft II: `tests/conftest.py` fails any test that tries):
 
 ```powershell
 uv run ruff check .
+uv run ruff format --check .
 uv run mypy copilot spikes scenarios
 uv run pytest
 ```
 
-pytest 分四个进程跑（pytest-xdist，每个测试文件归一个进程），全量约 50 秒；只跑一两个测试时加 `-n 0`，省掉起进程的几秒。
+pytest runs in four processes (pytest-xdist, one test file per process), about 50 seconds for all of it; for one or two tests add `-n 0` to save the seconds of starting the processes.
 
-退出码：`0` 正常；`1` 对局出错或检查没过；`2` 配置或参数有错（没有启动游戏）；`3` 环境缺东西（preflight NOT READY，没有启动游戏）；`4` 另一局正在跑；`5` 场景跑完了但没有判定（`banelings` 不加 `--compare`：没有对照组）。
+Exit codes: `0` fine; `1` the game failed or a check did not pass; `2` a configuration or argument error (no game started); `3` something missing in the setup (preflight NOT READY, no game started); `4` another game is running; `5` the scenario ran but has no verdict (`banelings` without `--compare`: no control group).
 
-## 许可证
+## License
 
-MIT，见 [`LICENSE`](LICENSE)。
+MIT, see [`LICENSE`](LICENSE).

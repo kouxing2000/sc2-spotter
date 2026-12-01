@@ -1,7 +1,8 @@
 # The checks CLAUDE.md asks for before each commit (rule 8), on every push and pull request:
-# ruff, mypy and pytest. Windows only: the project runs on Windows (SAPI voices, the start window,
-# the Windows layout in copilot/preflight.py). No ubuntu job yet: nobody has run the tests on
-# Linux (no display for the Tk window tests, no SAPI), so it would start red.
+# ruff (lint and format), mypy and pytest. Windows only: the project runs on Windows (SAPI
+# voices, the start window, the Windows layout in copilot/preflight.py). No ubuntu job yet:
+# nobody has run the tests on Linux (no display for the Tk window tests, no SAPI), so it would
+# start red.
 #
 # There is no StarCraft II on the runner. SC2PATH points at an empty folder, so a test that
 # needs the game, its maps or its data finds nothing; no test may start SC2 (tests/conftest.py
@@ -45,6 +46,9 @@ jobs:
 
       - name: ruff
         run: uv run ruff check .
+
+      - name: ruff format
+        run: uv run ruff format --check .
 
       - name: mypy
         run: uv run mypy copilot spikes scenarios

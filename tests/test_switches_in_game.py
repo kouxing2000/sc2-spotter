@@ -215,7 +215,7 @@ def test_status_says_what_is_not_on_and_lists_all_in_the_chat(race: str) -> None
     switches, msg = game.copilot.switch_list(), game.copilot.messages  # the race's names
     for s in switches:  # every switch of the game, with its state, in the chat
         assert any(
-            f"{msg.name(s.id)}{ {'on': '开', 'off': '关'}.get(s.value, '自动')}" in line
+            f"{msg.name(s.id)}{ {'on': '开', 'off': '关'}.get(s.value, '自动') }" in line
             for line in chat
         )
     ids = {s.id for s in switches}

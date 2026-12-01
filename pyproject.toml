@@ -1,6 +1,6 @@
 [project]
 name = "sc2-copilot"
-version = "0.0.1"
+version = "0.1.0"
 description = "Local StarCraft II co-pilot: short per-unit micro leases plus voice coaching, via the Blizzard bot API."
 readme = "README.md"
 license = "MIT"

@@ -197,7 +197,6 @@ class MacroBase(ModedBehavior):
         return [u for u in snap.own.values() if u.type_name in halls and u.build_progress >= 1.0]
 
 
-
 def mech_army(snap: Snapshot) -> list[UnitView]:
     """Own mechanical army units: tanks, hellions, thors... (not structures, not workers)."""
     return [

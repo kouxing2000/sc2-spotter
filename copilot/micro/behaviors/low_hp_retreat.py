@@ -63,8 +63,7 @@ class LowHpRetreat(BehaviorBase):
 
     def safe(self, unit: UnitView, snap: Snapshot) -> bool:
         return all(
-            edge(unit, e) > e.ground_range + self.retreat.clear_extra
-            for e in self.threats(snap)
+            edge(unit, e) > e.ground_range + self.retreat.clear_extra for e in self.threats(snap)
         )
 
     def _army(self, snap: Snapshot) -> tuple[list[UnitView], list[UnitView]]:
