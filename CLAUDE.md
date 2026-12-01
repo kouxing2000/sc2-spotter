@@ -43,7 +43,6 @@ uv sync                          # 安装依赖（uv 只解析发布超过 7 天
 uv run copilot preflight         # 检查 SC2、硬盘挂载和 Simple64
 uv run copilot spike             # 列出 S1–S7
 uv run copilot spike s3          # 运行某个 spike，证据写入 runs/spikes/
-uv run copilot start            # 菜单：种族（可 random）、电脑种族/难度/打法、地图、build，记在 runs/start-last.json（start.cmd 同）
 uv run copilot play             # 对电脑打一局（realtime），赛后打印摘要，证据写入 runs/<时间>/（--race random、--ai-build Rush 等见 README）
 uv run copilot builds           # 列出 build（--build KEY；游戏里 !build list / !build KEY / !army NAME）
 uv run copilot scenario banelings --compare [--gap 4]   # 闸门 G1 的自动部分（无人值守）
