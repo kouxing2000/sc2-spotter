@@ -75,6 +75,7 @@ class Results:
     steps_given_up: list[str] = field(default_factory=list)  # could not in time
     units: dict[str, int] = field(default_factory=dict)  # army ordered
     duties: dict[str, int] = field(default_factory=dict)  # the copilot's jobs it did
+    drones_as_said: int = 0  # Zerg: drones morphed on a heard worker line (_drones_as_said)
     lines_heard: dict[str, int] = field(default_factory=dict)
     reactions: list[float] = field(default_factory=list)  # seconds, to a remind line
     ignored: int = 0
@@ -318,13 +319,19 @@ def workers_enough(bot: CopilotBot, count: Callable[[], int], target: Callable[[
     target (`count`, `target`: 16 a base, 3 a gas) measured the copilot against a target it
     stops below by design, and the off arm, which trains to it, at about 0 (the first value
     run, 2026-11-25). The player's count where the race's auto_worker has none (Zerg)."""
+    return workers_short(bot, count, target) <= 0
+
+
+def workers_short(bot: CopilotBot, count: Callable[[], int], target: Callable[[], int]) -> int:
+    """Workers short of workers_enough's yardstick (0 or less: enough): what the coach's
+    "补农民" is about, so the simulated Zerg player fills it at once (simtest `_drones_as_said`)."""
     worker = bot.copilot.behaviors.get("auto_worker")
     snap = bot.copilot.last_snapshot
     own_target, own_count = getattr(worker, "target", None), getattr(worker, "worker_count", None)
     if snap is None or not callable(own_target):
-        return count() >= target()
+        return target() - count()
     have = own_count(snap) if callable(own_count) else count()
-    return bool(have >= own_target(snap))
+    return int(own_target(snap)) - int(have)
 
 
 def observe(

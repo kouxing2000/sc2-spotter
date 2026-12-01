@@ -86,6 +86,7 @@ from scenarios.sim_tally import (
     worker_makers_idle,
     workers_enough,
     workers_seen,
+    workers_short,
 )
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -467,11 +468,14 @@ class SimPlayer:
         like a person told "补农民" (2026-12-01, deviation 200: the player checked its own
         target again, 16 a finished base + 3 a gas building, and ignored three of the coach's
         lines while the natural was being built; r3-terran-3rax 20 SCVs from 2:30 to 3:44).
+        Zerg makes the coach's whole gap at once from the larva there (`_drones_as_said`).
         Off mode, and remind with no line (remind_fallback_s): its own target."""
         assert self.hands is not None
         hands, r = self.hands, self.results
         if duty == "auto_supply":
             done = await hands.supply_building()
+        elif duty == "auto_worker" and heard and hands.race == "zerg":
+            done = await self._drones_as_said(bot) > 0
         elif duty == "auto_worker":
             wanted = heard or self._worker_count(bot) < self._worker_target(bot)
             done = wanted and await hands.train_worker()
@@ -485,6 +489,29 @@ class SimPlayer:
         if done:
             r.duties[duty] = r.duties.get(duty, 0) + 1
         return done
+
+    async def _drones_as_said(self, bot: CopilotBot) -> int:
+        """A Zerg player told "补农民" morphs the drones the coach is short of (auto_worker's
+        target and count: workers_short, the tally's yardstick) from the larva there, as many
+        as the money, the supply and the larva allow, each order an action (the first is the
+        duty's own). 2026-12-01, r3-zerg-zvtbane: one drone a line, 7 lines from 2:45 to 4:56
+        and 30 drones at 5:00 of 32, while the build's zerglings and queens took the rest. A
+        hatchery makes one worker at a time, so Terran and Protoss stay at one a line."""
+        assert self.hands is not None
+        t = bot.time
+        short = workers_short(
+            bot, lambda: self._worker_count(bot), lambda: self._worker_target(bot)
+        )
+        n = min(short, self.hands.drones_room())
+        if n <= 0:
+            return 0
+        extra = 0
+        while extra < n - 1 and self.apm.take(t):
+            extra += 1
+        made = await self.hands.drones(1 + extra)
+        self.apm.tokens += max(0, extra - max(0, made - 1))  # actions not spent
+        self.results.drones_as_said += made
+        return made
 
     def _transfer_plan(self, bot: CopilotBot) -> tuple[str, Any, Any] | None:
         """The player's next transfer: ("rally", hall, None) a finished townhall without its
@@ -1026,8 +1053,9 @@ def print_report(r: dict[str, Any]) -> None:
         f"given up {len(r['steps_given_up'])} {r['steps_given_up']}"
     )
     print(
-        f"  army ordered {r['units']}, army orders {r['army_orders']}; duties {r['duties']}; "
-        f"support ahead of the army at most {r.get('support_lead_max', 0)}"
+        f"  army ordered {r['units']}, army orders {r['army_orders']}; duties {r['duties']}"
+        + (f" ({r['drones_as_said']} drones on a line)" if r.get("drones_as_said") else "")
+        + f"; support ahead of the army at most {r.get('support_lead_max', 0)}"
     )
     print(
         f"  lines heard {r['lines_heard']}; reactions {len(reactions)} (mean {mean:.1f} s), "

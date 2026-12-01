@@ -9928,3 +9928,16 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
 - lean：58 项全过，`runs/suite-lean-20261201-145109`，首尾 872.5 秒。
 - nightly 还剩 `r3-zerg-zvtbane`（FAIL 30/32，多一个 `player_stalled`），和这次的修复无关：副驾说了 7 次“补农民”，模拟玩家每次都补了。是虫族模拟玩家钱紧、领主慢，加上第三个孵化场被打掉后攒钱。要不要让虫族模拟玩家一句话补几只，或者给这个 build 单独定基准，等 Steven 定。
 - 没有 push。
+
+## 虫族模拟玩家听到“补农民”一次补够缺口（2026-12-01，jolly-lumiere 会话）
+
+主会话转来的任务（Steven：“改吧”）。上一节的 `r3-zerg-zvtbane`（补给、农民、气矿都是 remind）FAIL 30/32：2:45–4:56 副驾说了 7 次“补农民”，模拟玩家每次只补一只。
+
+- **改法**（`scenarios/simtest.py` `_drones_as_said`）：虫族在 `_do_duty` 的 `heard` 路径上按副驾的缺口补：`workers_short`（新加在 `scenarios/sim_tally.py`，就是 `workers_enough` 的那套：auto_worker 的 `target` 减 `worker_count`，现在 `workers_enough` 也调它），受钱、人口和没下单的幼虫数限制（`Hands.drones_room`），一只幼虫一条命令（`Hands.drones`，和造兵一样，第一条算这次反应的动作，多出来的每条从 APM 里扣）。不缺就不补。人族、神族照旧一句话一个（一个主基地一次只能造一个）；off 模式和等不到提醒时照旧用自己的 16 + 3。报告里 `duties` 后面多了“(N drones on a line)”，`simtest.json` 多了 `drones_as_said`。
+- **单测**（`tests/test_simtest.py`，新加 7 个）：缺 3、3 个幼虫、钱够，补 3 只（3 条命令，tag 从大到小）；钱只够 2 只、只有 1 个幼虫、人口只够 1 只、没有幼虫、钱不够 1 只，各补 2、1、1、0、0；不缺（0 或 -2）不补。原来“听到就补”的人族单测照旧过。
+- **复跑**（`uv run copilot suite nightly --only r3-zerg-zvtbane`，`runs/suite-nightly-20261201-151557`，对局 `runs/simtest-zerg-20261201-151602`，124 秒）：
+  - 之前（`.claude/worktrees/terran-dc4c65/runs/suite-nightly-20261201-144204`）：FAIL，工蜂 3:00 21、5:00 30/32、8:00 30；标记 `below_benchmark`、`player_stalled`（6:50）；攒钱没花 112.5 秒。
+  - 之后：**PASS**，工蜂 3:00 23、5:00 **34**、8:00 39；0 个标记；听到提醒补了 27 只工蜂；攒钱没花 48 秒。卡人口两次，3:28（3 秒）和 4:00（8 秒）；以前 4:37–4:50。
+  - 别的虫族 remind 短局：suites 里没有（remind 的另外三条是人族、神族），只跑了 zvtbane。
+- **`player_stalled` 的原因（这次没标，没改）**：两局都是模拟玩家的 `NeverCame` 把跳虫停了 60 秒。它在“下了 6 次单、数量（活着的 + 蛋）一直没涨”时停；大部队在打的时候跳虫死得和新蛋一样快，数量不涨，就当成“下单没出来”。之前那局 5:01 和 6:07 各停一次，正好盖住 5:20–6:50 的攒钱；这局 5:21 停一次（4:57–5:28 进攻，部队补给 40 → 22），6:15 攒到 1360，不到 90 秒没标。可以小改：蛋（`pending`）在涨也算“出来了”，这样毒爆变不出来（这个保护本来的用途）还拦得住。但会影响三族所有 simtest，要多跑几条确认，留给主会话定。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios 全过；pytest 2411 个全过。没有 push，没有合 try-all。

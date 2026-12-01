@@ -334,7 +334,8 @@ def test_a_heard_worker_line_is_done_as_said() -> None:
         return True
 
     player = SimPlayer(load_simtest(), "careful", 1, 480.0)
-    player.hands = SimpleNamespace(train_worker=train_worker)  # type: ignore[assignment]
+    hands = SimpleNamespace(train_worker=train_worker, race="terran")
+    player.hands = hands  # type: ignore[assignment]
     player._worker_count = lambda b: 20  # type: ignore[method-assign]
     player._worker_target = lambda b: 19  # type: ignore[method-assign]  # 16 + 3: enough
     bot: Any = SimpleNamespace(time=150.0)
@@ -343,6 +344,80 @@ def test_a_heard_worker_line_is_done_as_said() -> None:
     assert player.results.duties == {"auto_worker": 1}
     assert not asyncio.run(player._do_duty(bot, "auto_worker"))  # no line: its own target
     assert trained == [150.0]
+
+
+def zerg_told(
+    short: int, larva: int, minerals: int, supply_left: int = 10
+) -> tuple[bool, list[list[int]], Any]:
+    """A Zerg sim player hearing "补农民" while the coach (auto_worker's target and count) is
+    `short` drones short: (the duty done, the larva orders sent, the player)."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from scenarios.sim_races import Hands
+    from scenarios.simtest import SimPlayer
+
+    orders: list[list[int]] = []
+
+    class Human:
+        async def order(self, tags: list[int], ability: Any, target: Any, queue: bool) -> None:
+            orders.append(list(tags))
+
+    worker = SimpleNamespace(target=lambda snap: 30 + short, worker_count=lambda snap: 30)
+    bot: Any = SimpleNamespace(
+        time=170.0,
+        minerals=minerals,
+        supply_left=supply_left,
+        larva=[
+            SimpleNamespace(tag=100 + i, _proto=SimpleNamespace(orders=[])) for i in range(larva)
+        ],
+        calculate_cost=lambda item: SimpleNamespace(minerals=50),
+        game_data=SimpleNamespace(units={}),
+        copilot=SimpleNamespace(behaviors={"auto_worker": worker}, last_snapshot=object()),
+    )
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+    player.hands = Hands(bot, Human(), "zerg")  # type: ignore[arg-type]
+    player._worker_count = lambda b: 99  # type: ignore[method-assign]  # its own: not asked
+    player._worker_target = lambda b: 0  # type: ignore[method-assign]
+    done = asyncio.run(player._do_duty(bot, "auto_worker", heard=True))
+    return done, orders, player
+
+
+def test_a_zerg_player_told_to_drone_fills_the_gap_at_once() -> None:
+    """2026-12-01, r3-zerg-zvtbane: one drone a "补农民", 30 drones at 5:00 of 32. Short 3,
+    3 larva, the money: 3 drones, one larva and one order each, highest tag first."""
+    done, orders, player = zerg_told(short=3, larva=3, minerals=200)
+    assert done and orders == [[102], [101], [100]]
+    assert player.results.duties == {"auto_worker": 1}
+    assert player.results.drones_as_said == 3
+    assert player.hands.actions == 3
+
+
+@pytest.mark.parametrize(
+    ("larva", "minerals", "supply_left", "made"),
+    [
+        (3, 120, 10, 2),  # money for two
+        (1, 500, 10, 1),  # one larva
+        (5, 500, 1, 1),  # supply for one
+        (0, 500, 10, 0),  # no larva: not done
+        (3, 40, 10, 0),  # not even one drone's money
+    ],
+)
+def test_a_zerg_player_told_to_drone_is_held_by_money_supply_and_larva(
+    larva: int, minerals: int, supply_left: int, made: int
+) -> None:
+    done, orders, player = zerg_told(
+        short=4, larva=larva, minerals=minerals, supply_left=supply_left
+    )
+    assert len(orders) == made and done == (made > 0)
+    assert player.results.drones_as_said == made
+
+
+def test_a_zerg_player_told_to_drone_with_none_short_makes_none() -> None:
+    """The coach's gap is closed by the time the player acts (its own count says more)."""
+    for short in (0, -2):
+        done, orders, player = zerg_told(short=short, larva=3, minerals=500)
+        assert not done and orders == [] and player.results.duties == {}
 
 
 def test_a_nexus_needs_no_power_to_train() -> None:

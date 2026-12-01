@@ -574,6 +574,24 @@ class Hands:
         await self.order([larva.tag], self.ability(item, info))
         return True
 
+    def drones_room(self) -> int:
+        """Drones the money, the supply and the larva with no order allow at once (the money
+        and the supply as this step's observation shows them: orders sent in it take none)."""
+        bot = self.bot
+        cost = max(1, bot.calculate_cost(UnitTypeId.DRONE).minerals)
+        larva = sum(1 for u in bot.larva if not raw_orders(u))
+        return max(0, min(int(bot.minerals) // cost, int(bot.supply_left), larva))
+
+    async def drones(self, n: int) -> int:
+        """Up to n drones, one larva and one order each (a person with the larva selected
+        pressing D n times), the highest tags first as from_larva. Call with n from
+        drones_room: the money is not checked again. The number ordered."""
+        info = TRAIN_INFO[UnitTypeId.LARVA][UnitTypeId.DRONE]
+        free = sorted((u for u in self.bot.larva if not raw_orders(u)), key=lambda u: -u.tag)
+        for larva in free[: max(0, n)]:
+            await self.order([larva.tag], self.ability(UnitTypeId.DRONE, info))
+        return min(len(free), max(0, n))
+
     def unpowered(self, building: Any) -> bool:
         """A Protoss structure that needs power and has none. SC2 reports a nexus (and a
         pylon, a gas building) as not powered: they need none (2026-11-25: the simulated
