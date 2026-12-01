@@ -9786,3 +9786,11 @@ Steven："can you do everything necessary to make sure we are ready for the push
   - `docs/progress.md` 约 1 MB，历史里有几百个版本，仓库会比较大；不影响使用。
   - CI 还没在 GitHub 上跑过；nightly 的时间 `config/suites.yaml` 写 55 分钟、两份 README 写 41 分钟，还没对上（英文版照抄了 41）。
   - GitHub 那边的设置：仓库简介和 topics、打开 Issues（模板才有用）、默认分支是哪个。
+
+## 合并：公开前的最后整理（2026-11-30，主会话）
+
+- 合进来的：启动器会话 35bde2c（`README.md` 改成英文、中文版改名 `README.zh.md`、两份互相链接；`CONTRIBUTING.md`；`.github/ISSUE_TEMPLATE/bug_report.md`；版本 0.1.0；4 个文件 `ruff format`，CI 加了格式检查；20 个 Markdown 文件的 45 个相对链接都好）。Steven："can you do everything necessary to make sure we are ready for the push and public"。在 try-all dd462ca 上直接快进。
+- 检查（和 CI 一样）：`uv sync --locked` 通过；ruff check 通过；`ruff format --check` 375 个文件都合格；mypy 228 个文件没有问题；SC2PATH 指向空目录，pytest 2378 个全过，49.8 秒。只改了文档、格式和版本号，没跑 lean。
+- 本地 master 快进到 try-all，等 Steven 同意再 push。
+- 照 Steven 的决定留在历史里的：旧提交的作者邮箱、三个暴雪徽章。
+- 还在的小问题：nightly 的时间 `suites.yaml` 写 55 分钟、README 写 41 分钟；`docs/races/zerg.md` 提到已经删掉的 `zerg_tell.py`、`zerg_team.py`（不是链接）。
