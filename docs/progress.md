@@ -9884,3 +9884,11 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
 - **单测**（`tests/test_sim_army.py`，4 个新的）：进攻时运输机 move 到陆军中心、后面一轮只派闲着的、没有战斗单位不派、撤退大家一起走；按别名数；后勤单位不超过比例；`support_lead`。
 - **检查**：`uv sync --locked` 通过；ruff check 通过；`ruff format --check` 375 个文件；mypy（copilot spikes scenarios）228 个文件没有问题；pytest 2394 个全过（49.9 秒）；SC2PATH 指向空目录 2394 个全过（50.6 秒）。
 - **没做的**：观察者是非军队单位（神族的 `non_army`），模拟玩家的军队命令本来就不派它们，它们留在家里；要不要让观察者也跟着大部队（反隐），这次没做。
+
+## 合并：nightly 全量和它的修复、CI 换新版本、模拟玩家的运输机和观察者（2026-12-01，主会话）
+
+- 合进来的：人族会话 d0d10c9（nightly 全量 122 项、116 项一次过，4 项场景或检查的问题修了、重跑过；CI 换成 `checkout@v7`、`setup-uv@v10.3.3`，都是 Node.js 24；nightly 时长统一成首尾约 67 分钟；`docs/races/zerg.md`、README 的注释说法）和 dcfeb0f（模拟玩家的后勤单位跟着大部队走；按别名数兵；后勤单位不超过比例）。Steven："修完再 push"，"make sure there is no obvious major error, no need make it perfect"。在 try-all 6a3ef52 上直接快进。
+- 检查（和 CI 一样）：`uv sync --locked` 通过；ruff、`ruff format --check`（375 个文件）、mypy（228 个文件）都过；SC2PATH 指向空目录，pytest 2394 个全过，52.6 秒；lean 58/58（`runs/suite-lean-20261201-123842`，首尾 869.7 秒，游戏合计 1659.3 秒）。
+- 还没过的 nightly 两项，等以后：
+  - `r3-terran-3rax`：remind 模式下升轨道以后约 1:53–3:44 一句“补农民”都没有，像是副驾 `auto_worker` 的 remind 条件的真 bug（默认的 auto 不受影响）。
+  - `r3-zerg-zvtbane`：remind 模式下领主慢，农民 31/32，要不要给这个 build 单独定基准。
