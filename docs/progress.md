@@ -9869,3 +9869,18 @@ Steven："来帮我生成一些截图啊，最好有个 video 什么的最"。�
 - **CI**（`.github/workflows/ci.yml`）：`actions/checkout@v4` → `@v7`（v7.0.1，2026-07-20），`astral-sh/setup-uv@v6` → `@v10.3.3`（2026-10-28），两个都是 Node.js 24。setup-uv 从 v8 起不再有大版本标签，只有不可变的完整版本号；v10.4.0（11-20）不到两周没用。v6 以后的不兼容改动（v8 去掉旧的 manifest 格式、v9 默认不清缓存、v10 在 pull_request_target/workflow_run/release 关缓存）都不影响这个 job。说明写在 ci.yml 开头。CI 本身没跑（没 push）。
 - **文档**：`docs/races/zerg.md` 两处各加一句现在的位置（`TellFirst` 在 `copilot/coach/tell.py`、盟友和敌人出生点在 `copilot/teams.py`，原来的两个文件已删）；`README.md` 和 `CONTRIBUTING.md` 改成如实的说法：注释是英文，很多注释引了作者的中文原话。`README.zh.md` 没有这句话。
 - **检查**：`uv sync --locked` 通过；ruff check 通过；`ruff format --check` 375 个文件都合格式；mypy（copilot spikes scenarios）228 个文件没有问题；pytest 2390 个全过（51.8 秒）；SC2PATH 指向空目录再跑一次 pytest，2390 个全过（51.5 秒）。
+
+## 模拟玩家：运输机跟着大部队走；观察者按别名数、后勤单位不超过比例（2026-12-01，人族会话）
+
+Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有跟着自己的兵种一起走”，“有一局神族怎么造了6个侦察器，需要那么多吗？”。主会话查到两个都在模拟玩家（`scenarios/simtest.py`），不在副驾，这次不改副驾。Steven：“make sure there is no obvious major error, no need make it perfect”。
+
+- **运输机**：模拟玩家下进攻命令（全军，或之后每 5 秒“只派闲着的”）时，后勤单位（直接用副驾的 `copilot.config.SUPPORT_TYPES`：医疗运输机、棱镜、观察者、渡鸦……）不再 A 向目标，而是 move 到战斗单位的中心；下一轮再把闲着的派过去，所以跟在大部队后面一点。撤退、集结（move）照旧大家一起走。没有战斗单位时不派它们。纯函数 `sim_army.army_orders`。
+  - 新的度量 `support_lead_max`（simtest.json，摘要里打印）：每次看军队时，后勤单位比战斗单位中心离目标近多少，取最大。
+- **观察者**：`_produce` 原来按 `type_id.name` 数兵，监视模式的观察者不算 OBSERVER，副驾每切一个，模拟玩家就补一个。现在按种族的 `same_as` 数（`sim_army.count_mix`：架起来的坦克、埋下的寡妇雷、相位模式的棱镜、AG 模式的解放者也都算对）。改完打了一局还是造了 3 个：模拟玩家每次造“离比例最远、现在能造的”，就算它已经够比例；折跃门的兵一直没出来、巨像等机械研究所时，空着的机械台就一个接一个造观察者（每次都在上一个架起来的同一秒下单）。所以又加一条：后勤单位只在低于自己的比例时才造，至少一个（`sim_army.produce_order`）。
+- **对比**（同一个命令、同一个种子，nightly 的 `r3-terran-111` 和 `r3-protoss-blinkcolossus`，`runs/suite-nightly-20261201-122642`，各 123 秒）：
+  - 111：march 接管运输机 4 次 → 0 次（以前有 32.2、29.5 的 “past its line”），support_safety 把挨打的运输机拉出来 9 次 → 0 次；运输机最多比大部队靠前 7.8（`support_lead_max`）；运输机造了 4 个（以前 3 个）。0 个标记，平局，和以前一样。
+  - blinkcolossus：模拟玩家造的观察者 5 个 → 0 个（只有 build 那一步的 1 个，切成监视模式 1 次），只改了数法的那一局是 3 个。0 个标记。棱镜这局没造（以前 1 个：它现在只在低于比例时排进去，比例小、排在后面）。
+  - lean 里的两项 simtest：`sim-t-tvz211` PASS（113 秒，0 个标记，运输机 6 个、最多靠前 2.7），`sim-p-sentryblink` PASS（103 秒，0 个标记，观察者 1 个）。
+- **单测**（`tests/test_sim_army.py`，4 个新的）：进攻时运输机 move 到陆军中心、后面一轮只派闲着的、没有战斗单位不派、撤退大家一起走；按别名数；后勤单位不超过比例；`support_lead`。
+- **检查**：`uv sync --locked` 通过；ruff check 通过；`ruff format --check` 375 个文件；mypy（copilot spikes scenarios）228 个文件没有问题；pytest 2394 个全过（49.9 秒）；SC2PATH 指向空目录 2394 个全过（50.6 秒）。
+- **没做的**：观察者是非军队单位（神族的 `non_army`），模拟玩家的军队命令本来就不派它们，它们留在家里；要不要让观察者也跟着大部队（反隐），这次没做。

@@ -56,13 +56,20 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.position import Point2
 
-from copilot.config import Config, with_overrides
+from copilot.config import SUPPORT_TYPES, Config, with_overrides
 from copilot.runner import run_copilot_game, write_json
 from copilot.teams import TOWNHALLS as TOWNHALL_NAMES
 from copilot.teams import describe, enemy_starts
 from copilot.wall_limit import wall_limit
 from scenarios.recording import silent_voice
-from scenarios.sim_army import ArmyBrain, Seen
+from scenarios.sim_army import (
+    ArmyBrain,
+    Seen,
+    army_orders,
+    count_mix,
+    produce_order,
+    support_lead,
+)
 from scenarios.sim_detectors import Detectors, Observation
 from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
 from scenarios.sim_races import PRODUCTION, TOWNHALLS, Hands, Sent, pending, raw_orders
@@ -102,6 +109,7 @@ GAS_PER_BUILDING = 3
 QUEEN = "QUEEN"  # a build step auto_queens makes while it is on auto (_copilots)
 WORKERS_PER_BASE = 16
 MAX_WORKERS = 66
+SUPPORT = frozenset(SUPPORT_TYPES)  # follow the fighters in an attack (sim_army.army_orders)
 
 
 class SimPlayer:
@@ -593,9 +601,12 @@ class SimPlayer:
         floor = reserve + step_minerals
         if bot.minerals < floor + 50:
             return False
-        have: defaultdict[str, float] = defaultdict(float)
-        for u in bot.units:
-            have[u.type_id.name] += 1
+        race = bot.copilot.race
+        have = count_mix(  # a sieged tank, an observer in surveillance mode: by the race's aliases
+            [u.type_id.name for u in bot.units],
+            list(army),
+            race.same_as if race is not None else (lambda name: frozenset({name})),
+        )
         for name in army:  # eggs, cocoons, units in production count
             have[name] += int(pending(bot, UnitTypeId[name]))
             self._never_came.seen(name, int(have[name]))
@@ -633,7 +644,7 @@ class SimPlayer:
         and leaves `floor` minerals (and `gas_floor` gas, if it costs gas); its name, or None."""
         assert self.hands is not None
         t = bot.time
-        for name in sorted(army, key=lambda u: have[u] - army[u] / weight * total):
+        for name in produce_order(army, have, total, SUPPORT):
             if self._never_came.paused(name, t):
                 continue
             unit = MADE_FROM.get(name, UnitTypeId[name])  # an archon: two high templar
@@ -785,20 +796,17 @@ class SimPlayer:
         )
         if not plan.kind or plan.target is None:
             return False
-        spot = Point2(plan.target)
-        if plan.everyone:
-            tags = [u.tag for u in army]
-        else:  # only the idle ones, and in the gather phase only those away from the rally
-            far = 8.0 if plan.phase == "gather" else 0.0
-            tags = [
-                u.tag
-                for u, s in zip(army, ours, strict=True)
-                if s.idle and u.distance_to(spot) > far
-            ]
-        if not tags:
+        # support units follow the fighters in an attack (sim_army.army_orders)
+        support = [u.type_id.name in SUPPORT for u in army]
+        lead = support_lead(plan, ours, support)
+        r.support_lead_max = max(r.support_lead_max, round(lead, 1))
+        orders = army_orders(plan, ours, support)
+        if not orders:
             return False
-        ability = AbilityId.ATTACK_ATTACK if plan.kind == "attack" else AbilityId.MOVE_MOVE
-        await self.hands.order(tags, ability, spot)
+        for order in orders:
+            ability = AbilityId.ATTACK_ATTACK if order.kind == "attack" else AbilityId.MOVE_MOVE
+            tags = [army[i].tag for i in order.units]
+            await self.hands.order(tags, ability, Point2(order.target))
         r.army_orders += 1
         if plan.everyone:
             bot.telemetry.emit(
@@ -807,7 +815,8 @@ class SimPlayer:
                 phase=plan.phase,
                 reason=plan.reason,
                 target=plan.target,
-                units=len(tags),
+                units=sum(len(o.units) for o in orders),
+                support=sum(len(o.units) for o in orders if o.target != plan.target),
             )
         return True
 
@@ -1009,7 +1018,10 @@ def print_report(r: dict[str, Any]) -> None:
         f"(came back to {len(r.get('steps_came_back') or [])}), "
         f"given up {len(r['steps_given_up'])} {r['steps_given_up']}"
     )
-    print(f"  army ordered {r['units']}, army orders {r['army_orders']}; duties {r['duties']}")
+    print(
+        f"  army ordered {r['units']}, army orders {r['army_orders']}; duties {r['duties']}; "
+        f"support ahead of the army at most {r.get('support_lead_max', 0)}"
+    )
     print(
         f"  lines heard {r['lines_heard']}; reactions {len(reactions)} (mean {mean:.1f} s), "
         f"ignored {r['ignored']}; mistakes {r['mistakes']}"

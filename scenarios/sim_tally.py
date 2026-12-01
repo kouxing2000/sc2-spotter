@@ -82,6 +82,9 @@ class Results:
     actions: int = 0
     apm: float = 0.0
     army_orders: int = 0
+    # how much nearer the attack's target a support unit was than the fighters' center, at most
+    # (each army look; sim_army.support_lead): a medivac alone ahead of the army is large
+    support_lead_max: float = 0.0
     production_added: int = 0  # production buildings added while money floated
     attacks: int = 0  # the army's decisions (scenarios/sim_army.py)
     retreats: int = 0

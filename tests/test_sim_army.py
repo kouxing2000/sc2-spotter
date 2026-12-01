@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from scenarios.sim_army import ArmyBrain, Seen, center
+from scenarios.sim_army import (
+    ArmyBrain,
+    Order,
+    Plan,
+    Seen,
+    army_orders,
+    center,
+    count_mix,
+    produce_order,
+    support_lead,
+)
 from scenarios.sim_profile import ArmyConfig
 
 CFG = ArmyConfig(attack_supply=20, attack_time_s=None, regroup_s=10.0)
@@ -121,3 +131,69 @@ def test_an_attack_on_a_base_ends_the_regroup() -> None:
     assert brain.decide(15.0, army(10, out), big, [HOME], RALLY, [ENEMY_MAIN]).phase == "retreat"
     raid = [Seen((22.0, 22.0), 50.0)]
     assert brain.decide(17.0, army(10), raid, [HOME], RALLY, [ENEMY_MAIN]).phase == "defend"
+
+
+def test_in_an_attack_support_units_move_to_the_fighters_instead_of_the_target() -> None:
+    """Steven, 2026-12-01: the medivac flew alone into the enemy base (111: an attack, then the
+    idle ones attack-moved again, medivacs first each time)."""
+    marines = army(4, at=(50.0, 50.0))
+    medivac = Seen((40.0, 40.0), 200.0, 2.0, idle=True)
+    ours = [*marines, medivac]
+    support = [False] * 4 + [True]
+    new = Plan("attack", ENEMY_MAIN, "attack", "supply", everyone=True)
+    orders = army_orders(new, ours, support)
+    assert orders[0] == Order("attack", ENEMY_MAIN, [0, 1, 2, 3])
+    assert orders[1].kind == "move" and orders[1].units == [4]
+    assert orders[1].target == center(marines)  # with the marines, not at the enemy base
+    # a later look: only the idle ones; the medivac follows again, the busy marines are left
+    busy = [Seen(s.position, s.value, s.supply, idle=False) for s in marines]
+    later = Plan("attack", ENEMY_MAIN, "attack", "supply", everyone=False)
+    assert army_orders(later, [*busy, medivac], support) == [Order("move", center(busy), [4])]
+    # no fighters: no order for it
+    assert army_orders(new, [medivac], [True]) == []
+    # a move (retreat, gather) takes everyone there, support units too
+    back = Plan("move", RALLY, "retreat", "losing", everyone=True)
+    assert army_orders(back, ours, support) == [Order("move", RALLY, [0, 1, 2, 3, 4])]
+
+
+def test_the_mix_counts_a_units_other_modes() -> None:
+    """2026-12-01: an observer in surveillance mode (auto_deploy) was not an OBSERVER, so the
+    simulated player made another each time (6 in blinkcolossus; the mix has 1)."""
+    aliases = {"OBSERVER": ("OBSERVERSIEGEMODE",), "SIEGETANK": ("SIEGETANKSIEGED",)}
+
+    def same_as(name: str) -> frozenset[str]:
+        return frozenset({name, *aliases.get(name, ())})
+
+    types = ["OBSERVERSIEGEMODE", "STALKER", "STALKER", "SIEGETANKSIEGED", "SIEGETANK"]
+    have = count_mix(types, ["OBSERVER", "STALKER", "SIEGETANK", "IMMORTAL"], same_as)
+    assert (have["OBSERVER"], have["STALKER"], have["SIEGETANK"], have["IMMORTAL"]) == (
+        1.0,
+        2.0,
+        2.0,
+        0.0,
+    )
+    assert have["OBSERVERSIEGEMODE"] == 1.0  # every type is still there
+
+
+def test_support_lead_measures_a_support_unit_ahead_of_the_fighters() -> None:
+    marines = [Seen((50.0, 50.0), 50.0), Seen((50.0, 52.0), 50.0)]
+    ahead = Seen((90.0, 90.0), 200.0)  # nearer ENEMY_MAIN than the marines by about 57
+    attack = Plan("attack", ENEMY_MAIN, "attack", "supply", everyone=False)
+    assert 55.0 < support_lead(attack, [*marines, ahead], [False, False, True]) < 58.0
+    behind = Seen((40.0, 40.0), 200.0)
+    assert support_lead(attack, [*marines, behind], [False, False, True]) == 0.0
+    back = Plan("move", RALLY, "retreat", "losing", everyone=True)
+    assert support_lead(back, [*marines, ahead], [False, False, True]) == 0.0
+
+
+def test_a_support_unit_is_made_only_up_to_its_share() -> None:
+    """blinkcolossus, 2026-12-01: with nothing else makeable, observer after observer."""
+    mix = {"STALKER": 8.0, "ZEALOT": 6.0, "OBSERVER": 1.0, "COLOSSUS": 5.0}  # 20
+    support = frozenset({"OBSERVER"})
+    # 16 units: the observer's share is 0.85; it has one: not tried, the others are
+    have = {"STALKER": 9.0, "ZEALOT": 6.0, "OBSERVER": 1.0, "COLOSSUS": 0.0}
+    assert produce_order(mix, have, 17.0, support) == ["COLOSSUS", "ZEALOT", "STALKER"]
+    # none yet: tried, even below a share of one
+    assert "OBSERVER" in produce_order(mix, {**have, "OBSERVER": 0.0}, 17.0, support)
+    # 59 units: a share of 3, it has 2: a third
+    assert "OBSERVER" in produce_order(mix, {**have, "OBSERVER": 2.0}, 60.0, support)
