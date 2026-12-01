@@ -9905,3 +9905,17 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
 - **复跑**（`uv run copilot suite nightly --only r3-terran-3rax`，`runs/suite-nightly-20261201-143022`，对局 `runs/simtest-terran-20261201-143037`，124 秒）：还是 FAIL（5:00 农民 26/28）。
   - 副驾这边修好了：1:53–3:44 说了 4 次“补农民”（2:35、2:53、3:03、3:23；以前两次是 0 次和 1 次），1:30–5:00 最长的空档 65 秒（1:30–2:35：1 矿 1 气 19 个够了，分矿 2:25 才开始造，auto 这段也不补；以前 107、112 秒）。
   - SCV 没涨上去（3:44 还是 20，5:00 26，以前 27）：模拟玩家只在 2:35 那句以后补了一个（2:37）。`scenarios/simtest.py` 的 `_do_duty` 听到提醒以后还要自己再判断一次 `_worker_count < _worker_target`，它的目标也是“造好的主基地 16 + 造好的气矿 3”，不算正在造的分矿，所以后面三句都没补。按主会话的要求（修在副驾这边，不改模拟玩家），这次没动它，回报给主会话定。
+
+## 模拟玩家听到“补农民”就补；测试台按副驾的目标等这句话（2026-12-01，人族会话）
+
+主会话看过 8f95ddf，副驾的修法保留；接着改模拟玩家（“模拟玩家本来就该照提醒做，就像真人听到提醒会去补农民一样”）。
+
+- **模拟玩家**（`scenarios/simtest.py` `_do_duty`）：听到“补农民”（`_react_to_lines`，`heard=True`）就造一个，在空闲的主基地（虫族：幼虫），钱和人口够的话（`can_afford`），不再用自己的 16 + 3 再判断一次。off 模式、remind 模式等不到提醒（`remind_fallback_s`）时照旧用自己的目标。
+- **测试台**（`scenarios/sim_tally.py` `expected`）：`reminder_missing` 等“补农民”的条件改成副驾的目标和数法（已有的 `workers_enough`：auto_worker 的 `target` 和 `worker_count`，tally 早就用它）。第一次复跑时 `sim-p-sentryblink` 3:14 记了“no worker_idle line 16 s after it was due”：23 个探机（3 个在气矿里）对目标 22，副驾不说是对的；测试台只数看得见的 21–22 个，按 16 + 3 + 3 = 22 等这句话。zvtbane 6:43 的同一个标记也是这样。
+- **单测**：`tests/test_simtest.py` 新加 1 个（听到这句话就补，哪怕自己的 16 + 3 说够了；没有这句话用自己的目标）；虫族那个 `expected` 的测试加了两种情况（副驾的数到了目标就不等，差一个就等）。
+- **复跑**（`--only r3-terran-3rax,r3-protoss-3gateblink,r3-zerg-zvtbane,sim-p-sentryblink`，`runs/suite-nightly-20261201-144204`，首尾 247 秒，每条 103–132 秒）。5:00 的农民数（之前：nightly `runs/suite-nightly-20261201-105718`，sentryblink 用 lean `runs/suite-lean-20261201-123121`）：
+  - `r3-terran-3rax`：FAIL 27/28 → **PASS 31**；3:44 的 SCV 20 → 23，0 个标记。
+  - `r3-protoss-3gateblink`：PASS 35 → PASS 35。
+  - `sim-p-sentryblink`：PASS 26 → PASS 25，0 个标记。
+  - `r3-zerg-zvtbane`：FAIL 31/32 → **FAIL 30/32**，还多了一个 `player_stalled`（6:50，人口 66 停了 90 秒、攒了 1842）。
+- **zvtbane 不是同一个原因**：2:45–4:56 副驾说了 7 次“补农民”，模拟玩家每次都补了一只工蜂；钱一直只有 5–165（跳虫、女王、build），一句话补一只，4:37–4:50 还卡了一次人口（60/60，领主慢，remind 模式）。`player_stalled` 是这局走的路不同：第三个孵化场 5:40 开始造，6:14 被对面打掉（auto_cancel 想取消，没来得及），之后对面在打，模拟玩家 5:20–6:50 只下了 8 次跳虫、6 只工蜂，钱攒着没花（`player's production idle while banked` 112 秒）。改模拟玩家之前（只有 8f95ddf）这条没单独跑过。要不要让虫族的模拟玩家听到一句话补几只（幼虫和钱够的话），或者给这个 build 单独定基准，由主会话定。

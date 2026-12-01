@@ -283,7 +283,7 @@ class SimPlayer:
             if t < at:
                 continue
             del self._pending[duty]
-            if await self._do_duty(bot, duty):
+            if await self._do_duty(bot, duty, heard=True):
                 return True
         return False
 
@@ -461,13 +461,20 @@ class SimPlayer:
             return self._transfer_plan(bot) is not None
         return bool(self._gas_short(bot))
 
-    async def _do_duty(self, bot: CopilotBot, duty: str) -> bool:
+    async def _do_duty(self, bot: CopilotBot, duty: str, heard: bool = False) -> bool:
+        """`heard`: the coach's remind line said it. A worker line is then done as said, one
+        worker at an idle townhall (or a larva) when it is affordable with the supply for it,
+        like a person told "补农民" (2026-12-01, deviation 200: the player checked its own
+        target again, 16 a finished base + 3 a gas building, and ignored three of the coach's
+        lines while the natural was being built; r3-terran-3rax 20 SCVs from 2:30 to 3:44).
+        Off mode, and remind with no line (remind_fallback_s): its own target."""
         assert self.hands is not None
         hands, r = self.hands, self.results
         if duty == "auto_supply":
             done = await hands.supply_building()
         elif duty == "auto_worker":
-            done = self._worker_count(bot) < self._worker_target(bot) and await hands.train_worker()
+            wanted = heard or self._worker_count(bot) < self._worker_target(bot)
+            done = wanted and await hands.train_worker()
         elif duty == "idle_worker":
             done = await hands.to_minerals([w.tag for w in self._idle_workers(bot)[:4]])
         elif duty == TRANSFER:

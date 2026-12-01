@@ -493,14 +493,17 @@ def expected(
     if mode("auto_worker") == "remind":
         # as the coach sees it: something that makes workers idle (Zerg: a larva, the Zerg
         # coach's rule; a hatchery makes no drones), and one affordable (2026-11-25:
-        # zvtbane's 3:35 "no worker_idle line" while every larva went to zerglings)
+        # zvtbane's 3:35 "no worker_idle line" while every larva went to zerglings); short by
+        # auto_worker's own target and count, the coach's since deviation 200 (2026-12-01:
+        # sim-p-sentryblink's probes inside assimilators made the player's 16 + 3 short)
         if hands is not None and hands.race == "zerg":
             idle = list(bot.larva)
         else:
             idle = [h for h in bot.townhalls.ready if not raw_orders(h)]
         worker = hands.worker if hands else UnitTypeId.SCV
         affordable = bot.minerals >= bot.calculate_cost(worker).minerals
-        wanted = bool(idle) and affordable and worker_count() < worker_target()
+        short = not workers_enough(bot, worker_count, worker_target)
+        wanted = bool(idle) and affordable and short
         since = needs.need("expect:workers", t, wanted)
         if since is not None and wanted and t - since >= TOWNHALL_IDLE_S:
             base = since + TOWNHALL_IDLE_S

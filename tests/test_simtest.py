@@ -317,6 +317,34 @@ def test_remind_mode_does_the_job_when_no_line_comes() -> None:
     assert done == [f"{10.0 + sim.remind_fallback_s + 0.1:g} auto_worker"]
 
 
+def test_a_heard_worker_line_is_done_as_said() -> None:
+    """Deviation 200 (r3-terran-3rax, 2026-12-01): the coach says "补农民" with auto_worker's
+    target (the natural being built counts); the player trains one though its own 16 + 3 says
+    it has enough. Without the line (off, or remind's fallback) its own target decides."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from scenarios.simtest import SimPlayer
+
+    trained: list[float] = []
+    clock = SimpleNamespace(time=150.0)
+
+    async def train_worker() -> bool:
+        trained.append(clock.time)
+        return True
+
+    player = SimPlayer(load_simtest(), "careful", 1, 480.0)
+    player.hands = SimpleNamespace(train_worker=train_worker)  # type: ignore[assignment]
+    player._worker_count = lambda b: 20  # type: ignore[method-assign]
+    player._worker_target = lambda b: 19  # type: ignore[method-assign]  # 16 + 3: enough
+    bot: Any = SimpleNamespace(time=150.0)
+    player._pending["auto_worker"] = 149.0  # the line, heard and reacted to
+    assert asyncio.run(player._react_to_lines(bot, 1.0)) and trained == [150.0]
+    assert player.results.duties == {"auto_worker": 1}
+    assert not asyncio.run(player._do_duty(bot, "auto_worker"))  # no line: its own target
+    assert trained == [150.0]
+
+
 def test_a_nexus_needs_no_power_to_train() -> None:
     """SC2 says is_powered False for a nexus; the player waited on it forever (2026-11-25)."""
     from types import SimpleNamespace
@@ -449,14 +477,23 @@ def test_the_zerg_worker_line_is_expected_only_with_an_idle_larva_and_money(
         monkeypatch.setattr(module, "raw_orders", lambda unit: [])
     modes = {"auto_supply": "auto", "auto_worker": "remind", "idle_worker": "auto"}
 
-    def expects(larva: int, minerals: int) -> bool:
+    def expects(larva: int, minerals: int, copilot_has: int | None = None) -> bool:
+        """`copilot_has`: auto_worker's own count against its target 12 (None: no
+        auto_worker, the player's 10 of 16)."""
         player = SimPlayer(load_simtest(), "careful", 1, 480.0)
         player.hands = SimpleNamespace(race="zerg", worker=UnitTypeId.DRONE)  # type: ignore[assignment]
         hatch = SimpleNamespace(tag=1)
+        behaviors = {}
+        if copilot_has is not None:
+            behaviors["auto_worker"] = SimpleNamespace(
+                target=lambda snap: 12, worker_count=lambda snap: copilot_has
+            )
         bot: Any = SimpleNamespace(
             copilot=SimpleNamespace(
                 switches=SimpleNamespace(mode=lambda name: modes[name]),
                 coach=SimpleNamespace(next_allowed=lambda rule, t: 0.0),
+                behaviors=behaviors,
+                last_snapshot=object(),
             ),
             townhalls=SimpleNamespace(),
             larva=[SimpleNamespace(tag=100 + i) for i in range(larva)],
@@ -475,6 +512,10 @@ def test_the_zerg_worker_line_is_expected_only_with_an_idle_larva_and_money(
     assert expects(larva=1, minerals=200)
     assert not expects(larva=0, minerals=200)  # the hatchery alone makes no drones
     assert not expects(larva=2, minerals=20)  # no money for a drone: the coach is quiet too
+    # deviation 200: short by auto_worker's own target and count, as the coach says it (the
+    # workers inside gas buildings count; the player's 10 of 16 does not decide)
+    assert not expects(larva=1, minerals=200, copilot_has=12)
+    assert expects(larva=1, minerals=200, copilot_has=11)
 
 
 class FakeHands:
