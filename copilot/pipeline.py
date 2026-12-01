@@ -47,6 +47,7 @@ from copilot.lease.ledger import SELECT_TOGGLE, CommandLedger, CommandSink
 from copilot.lease.manager import Ended, LeaseManager
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import Hold, MacroBase, NextStep
 from copilot.micro.base import Behavior, BehaviorBase, ModedBehavior, Services
 from copilot.micro.hooks import Hooks
@@ -237,6 +238,12 @@ class Copilot:
         if isinstance(supply, AutoSupply):
             self.coach.supply_ahead = supply.ahead
             self.coach.supply_opening = supply.opening
+        # remind mode's worker_idle: auto_worker's target and count, so it says what auto would
+        # train (a townhall being built counts; deviation 200)
+        worker = self.behaviors.get("auto_worker")
+        if isinstance(worker, AutoWorker):
+            self.coach.worker_target = worker.target
+            self.coach.worker_count = worker.worker_count
         # the behaviors' optional hooks, once (copilot/micro/hooks.py), in the behaviors' order
         self.hooks = Hooks.collect(self.behaviors)
         # the behaviors' tell-first lines are the coach's to say (copilot/coach/tell.py)

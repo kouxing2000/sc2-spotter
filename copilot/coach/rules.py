@@ -23,7 +23,9 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    1 + max_repeats per step
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
   idle_production  a production building idle > idle_s and the cheapest unit affordable
-  worker_idle      a townhall idle > idle_s and fewer workers than the target
+  worker_idle      a townhall idle > idle_s and fewer workers than the target: auto_worker's
+                   own target and count, so remind says what auto would train (a townhall
+                   being built counts; deviation 200)
   bank_minerals    minerals > 600 for 5 s: what to spend on (the behind step, tech, an upgrade
                    building, expand; spend.py), each line twice at most, then "花钱"
   energy_ready     a caster (orbital command) with >= 50 energy (messages `energy`)
@@ -217,6 +219,9 @@ class Coach:
         # the pipeline: auto_supply's look ahead and its opening (supply_soon, deviation 171)
         self.supply_ahead: Callable[[Snapshot], int] | None = None
         self.supply_opening: Callable[[Snapshot], bool] | None = None
+        # the pipeline: auto_worker's target and worker count (worker_idle, deviation 200)
+        self.worker_target: Callable[[Snapshot], int] | None = None
+        self.worker_count: Callable[[Snapshot], int] | None = None
         self._auto_supply = True  # auto_supply on auto this step: it makes the supply building
         self.money_short: tuple[int, str] | None = None  # set by the pipeline each step
         # expand_soon: each base's most minerals seen, its number (the main 1), the bases told
@@ -582,6 +587,21 @@ class Coach:
     def _affordable(self, unit_type: str, snap: Snapshot) -> bool:
         cost = self.facts.costs.get(unit_type)
         return cost is not None and snap.minerals >= cost[0] and snap.vespene >= cost[1]
+
+    def workers_short(self, snap: Snapshot, bases: int, have: int) -> bool:
+        """worker_idle: fewer workers than the target. auto_worker's own target and count when
+        the pipeline gives them (deviation 200: r3-terran-3rax in remind mode, 2026-12-01: no
+        "补农民" from 2:05 to 3:44 while the natural was being built, 20 SCVs and 515 banked;
+        auto mode counts a townhall being built, the drying bases, the SCVs inside a refinery
+        and the ones in production). Without them (a coach alone, a test): per_base a finished
+        townhall (`bases`) + per_gas a finished gas building, at most max_workers, against
+        `have`."""
+        if self.worker_target is not None and self.worker_count is not None:
+            return self.worker_count(snap) < self.worker_target(snap)
+        c, race = self.cfg.worker_idle, self.race
+        gas = race.gas_buildings if race is not None else frozenset()
+        gases = sum(1 for u in snap.own.values() if u.type_name in gas and u.build_progress >= 1.0)
+        return have < min(c.max_workers, c.per_base * bases + c.per_gas * gases)
 
     # ------------------------------------------------------------ rules
 

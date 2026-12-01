@@ -14,7 +14,8 @@ one train command (the ability from burnysc2's TRAIN_INFO), done on the next ste
 human can still queue an orbital or planetary upgrade behind it. A townhall the human ordered
 within `min_human_quiet_ms` is left alone (rule 4), e.g. one he just cancelled.
 remind mode: auto_worker says nothing itself; the coach's worker_idle speaks whenever
-auto_worker is not on auto (as with auto_supply and supply_soon).
+auto_worker is not on auto (as with auto_supply and supply_soon), with this behavior's
+`target` and `worker_count` (the pipeline gives them to the coach; deviation 200).
 The townhalls that train the worker and the gas buildings are the race's
 (`worker_trainers`, `gas_buildings`); a race without such townhalls (Zerg: larva) subclasses
 this one (copilot/races/zerg_macro.LarvaDrones) and keeps the rules below.

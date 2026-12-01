@@ -9892,3 +9892,16 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
 - 还没过的 nightly 两项，等以后：
   - `r3-terran-3rax`：remind 模式下升轨道以后约 1:53–3:44 一句“补农民”都没有，像是副驾 `auto_worker` 的 remind 条件的真 bug（默认的 auto 不受影响）。
   - `r3-zerg-zvtbane`：remind 模式下领主慢，农民 31/32，要不要给这个 build 单独定基准。
+
+## remind 模式的“补农民”：教练用 auto_worker 的目标（2026-12-01，人族会话；偏差 200）
+
+主会话转来的任务（Steven：“现在修”）。nightly 的 `r3-terran-3rax`（补给、农民、气矿都设成 remind）两次都在 1:53 以后约 110 秒一句“补农民”都没有，SCV 停在 20，矿攒到 515–890。默认的 auto 不受影响。
+
+- **根因**：不是轨道。教练的 `worker_idle` 一直用自己的老目标：每个造好的主基地 16 + 每个造好的气矿 3，只数看得见的 SCV。主基地升轨道（2:07 下单，约 2:32 好）以后照样算主基地、照样空闲；只是 1 矿 1 气的目标是 19，看得见的 SCV 19–20 个，所以不说。分矿 2:30 开始造、3:40 造好，教练直到造好才把它算进去（3:44 又开始说）。auto_worker 从偏差 188 起把 120 秒内造好的主基地算进目标（这里是 35），还数气矿里看不见的 SCV 和正在造的，所以 auto 模式一直在补。
+- **改法**：流水线把 auto_worker 自己的 `target` 和 `worker_count` 交给教练（`Coach.worker_target` / `worker_count`，和偏差 171 的 `supply_ahead` 一样）；`worker_idle` 用它们判断“农民不够”，remind 说的就是 auto 会补的。三族都走这条：人族、神族用共用的 `rules_production.worker_idle`，虫族的 `ZergCoach._worker_idle` 用 LarvaDrones 的目标和数法（蛋里的、气矿里的都算）。没有 auto_worker 的教练（micro_only、单测）照旧用 `coach.worker_idle` 的 per_base / per_gas / max_workers。auto_worker 的 Z39（build 下一步留钱）不搬进教练：那是 auto 自己下单时的事，build 的提醒照旧由 build_next 等说。
+- **偏差 200**：设计第 8 节的 worker_idle 是“主基地空闲、农民少于目标”。目标现在是 auto_worker 的，不是教练配置里的 16/3：remind 和 auto 对“够不够”的判断一样。顺带的变化：气矿里看不见的农民也算（以前 remind 会在 1 矿 1 气、18 个看得见 + 1 个在气矿里时说“补农民”）。
+- **神族、虫族**：同样的问题（教练的老目标不算正在造的基地），一起修了，见上。神族的星空加速不涉及。
+- **单测**（`tests/test_worker_remind.py`，9 个，假游戏走整条流水线）：3rax 的局面（轨道 + 气矿 + 造着的分矿，20 个 SCV）remind 说、auto 补一个；没有分矿或 `count_building` 关掉时两种模式都不说也不补；气矿里的 SCV 算数；升轨道、升行星要塞时两种模式都不动，升好以后 remind 说、auto 补（4 个参数组合）；神族、虫族造着分矿时 remind 说，没有分矿不说。把流水线那几行去掉，其中 4 个会失败。
+- **复跑**（`uv run copilot suite nightly --only r3-terran-3rax`，`runs/suite-nightly-20261201-143022`，对局 `runs/simtest-terran-20261201-143037`，124 秒）：还是 FAIL（5:00 农民 26/28）。
+  - 副驾这边修好了：1:53–3:44 说了 4 次“补农民”（2:35、2:53、3:03、3:23；以前两次是 0 次和 1 次），1:30–5:00 最长的空档 65 秒（1:30–2:35：1 矿 1 气 19 个够了，分矿 2:25 才开始造，auto 这段也不补；以前 107、112 秒）。
+  - SCV 没涨上去（3:44 还是 20，5:00 26，以前 27）：模拟玩家只在 2:35 那句以后补了一个（2:37）。`scenarios/simtest.py` 的 `_do_duty` 听到提醒以后还要自己再判断一次 `_worker_count < _worker_target`，它的目标也是“造好的主基地 16 + 造好的气矿 3”，不算正在造的分矿，所以后面三句都没补。按主会话的要求（修在副驾这边，不改模拟玩家），这次没动它，回报给主会话定。

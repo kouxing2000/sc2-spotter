@@ -17,7 +17,8 @@ the Zerg way. The others (build steps, supply, banked minerals) are the shared o
                    a new base / at home" on screen. Same rule: its cooldown, backoff, cap.
   worker_idle      no townhall trains drones: a larva has waited idle_s while drones (alive, and
                    in eggs) are below the target and a drone is affordable. As for Terran, only
-                   while auto_worker is not on auto.
+                   while auto_worker is not on auto, and the target and count are auto_worker's
+                   (LarvaDrones': a hatchery being built counts; deviation 200).
   energy_ready     a queen's energy is for injects: "注卵" when a finished hatchery near a queen
                    with `casters.QUEEN` energy (within auto_inject's max_distance) has had no
                    inject (QUEENSPAWNLARVATIMER), and none on the way, for auto_inject's late_s.
@@ -215,11 +216,9 @@ class ZergCoach(Coach):
         waited = [since for since in self._larva_since.values() if snap.time - since >= c.idle_s]
         if not halls or not waited:
             return None
-        gases = finished(snap, race.gas_buildings)
-        target = min(c.max_workers, c.per_base * len(halls) + c.per_gas * len(gases))
         drones = drones_alive(snap)  # one inside an extractor is not seen (Z28)
         eggs = sum(1 for u in snap.own.values() for o in u.orders if o.ability_id == MORPH_DRONE)
-        if drones + eggs >= target:
+        if not self.workers_short(snap, len(halls), drones + eggs):  # LarvaDrones' (dev. 200)
             return None
         if race.worker in self.facts.costs and not self._affordable(race.worker, snap):
             return None

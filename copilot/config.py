@@ -1097,7 +1097,9 @@ class GasMoreConfig(CoachRuleConfig):
 
 
 class WorkerIdleConfig(CoachRuleConfig):
-    """The worker, the townhalls that train it and the gas buildings are the race's."""
+    """The worker, the townhalls that train it and the gas buildings are the race's. The target
+    and the count are auto_worker's in a game (deviation 200); per_base, per_gas and
+    max_workers only for a coach without auto_worker (micro_only, tests)."""
 
     backoff: float = Field(default=2.0, ge=1.0)
     idle_s: float = Field(default=3.0, ge=0.0)  # a townhall idle this long

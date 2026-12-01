@@ -257,15 +257,9 @@ def worker_idle(coach: Coach, snap: Snapshot) -> Line | None:
     idle = [u for u in bases if coach._is_idle(u) and coach._idle_for(u, snap.time) >= c.idle_s]
     if not idle:
         return None
-    gases = sum(
-        1
-        for u in snap.own.values()
-        if u.type_name in race.gas_buildings and u.build_progress >= 1.0
-    )
-    target = min(c.max_workers, c.per_base * len(bases) + c.per_gas * gases)
     worker = race.worker
     workers = sum(1 for u in snap.own.values() if u.type_name == worker and snap.alive(u.tag))
-    if workers >= target:
+    if not coach.workers_short(snap, len(bases), workers):  # auto_worker's target (dev. 200)
         return None
     if worker in coach.facts.costs and not coach._affordable(worker, snap):
         return None
