@@ -16,6 +16,28 @@
 
 项目在 Windows 10 上运行（2018 款 Intel MacBook Pro，Boot Camp）。Mac 版的 StarCraft II 5.0.17 开不了 bot API，在 Apple Silicon Mac 上跑不起来，见 [`docs/progress.md`](docs/progress.md) 的闸门 G0。
 
+## 截图和动图
+
+![微操：副驾把机枪兵拉出灵能风暴，再对着毒爆虫散开](docs/media/micro.gif)
+
+微操（实时）：高阶圣堂武士对原地不动的机枪兵放灵能风暴，副驾把每个兵拉出来（`AI-dodge`），随后毒爆虫冲过来，副驾把机枪兵散开（`AI-split`）；这是测试摆出来的场景（`copilot scenario storm`、`copilot scenario banelings`），敌方单位由测试生成。
+
+![人族开局时的教练：下一步显示在屏幕上，也发到聊天框](docs/media/coach.gif)
+
+人族开局时的教练（两倍速，这段的语言是英文）：左上角是 build 的下一步和快捷键、该造什么、作战计划和侦查，说出来的每句话也发到聊天框（“Money's ready: Factory”“Barracks idle: make Marine”），模拟玩家照 build 造建筑，副驾补农民和人口。
+
+![中文的开局窗口](docs/media/start-window-zh.png)
+
+开局窗口（第 2 节）：选你的种族、电脑的种族、难度和打法、教练的 build 和地图，每项辅助在“辅助”页开关。
+
+![副驾接管的机枪兵，每个带圆圈和 AI-dodge 标签](docs/media/dodge-storm.png)
+
+副驾接管的兵都带一个圆圈和标签，这里是灵能风暴下的 `AI-dodge`。
+
+![中文教练：屏幕左上角和聊天框](docs/media/coach-zh.png)
+
+中文教练：左上角是下一步、作战计划和侦查（游戏画面上只能画英文），说的话以中文发到聊天框；这张取自不按实时跑的测试局，所以聊天框里积了好几行。
+
 ## 1. 准备（只做一次）
 
 完整的装机步骤（Boot Camp、Battle.net、uv、Claude Code）在 [`docs/manual-test.md`](docs/manual-test.md) 的“Windows 环境准备”。简要：

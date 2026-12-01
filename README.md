@@ -18,6 +18,28 @@ It runs only in local games against the computer started by python-sc2 (burnysc2
 
 The project runs on Windows (developed and tested on Windows 10). The macOS build of StarCraft II 5.0.17 does not open the bot API, so the copilot does not run on a Mac; see gate G0 in [`docs/progress.md`](docs/progress.md).
 
+## What it looks like
+
+![Micro: the copilot moves marines out of a Psionic Storm, then splits them against banelings](docs/media/micro.gif)
+
+Micro in real time: a High Templar storms marines held in place and the copilot pulls each one out (`AI-dodge`), then banelings run in and it spreads the marines (`AI-split`); these are staged test scenes (`copilot scenario storm`, `copilot scenario banelings`) whose enemy units the test spawns.
+
+![The coach during a Terran opening: the next build step on the screen and in the chat](docs/media/coach.gif)
+
+The coach during a Terran opening, at twice real time: the top left shows the build's next step with its hotkeys, what to make, the battle plan and scouting, and each line it speaks also goes to the chat ("Money's ready: Factory", "Barracks idle: make Marine"), while a simulated player builds and the copilot trains SCVs and supply.
+
+![The start window in English](docs/media/start-window-en.png)
+
+The start window (section 2): your race, the computer's race, difficulty and style, the coach's build and the map, with every assist on the Assists tab.
+
+![Marines taken over by the copilot, each with a circle and an AI-dodge label](docs/media/dodge-storm.png)
+
+Every unit the copilot has taken over gets a circle and a label, here `AI-dodge` under a Psionic Storm.
+
+![The coach's lines on the screen and in the chat](docs/media/coach-en.png)
+
+The coach on the screen (`Next:`, `Make:`, `PLAN:`, `SCOUT:`) and in the chat; the StarCraft II client on this machine runs in Chinese, which is why the game's own labels, such as the chat's sender, are Chinese.
+
 ## 1. Setup (once)
 
 The step-by-step setup used for this project (in Chinese, written for Windows 10 under Boot Camp: Battle.net, uv, the bot API port check, voices) is "Windows 环境准备" (Windows setup) in [`docs/manual-test.md`](docs/manual-test.md). In short:

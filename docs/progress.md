@@ -9794,3 +9794,21 @@ Steven："can you do everything necessary to make sure we are ready for the push
 - 本地 master 快进到 try-all，等 Steven 同意再 push。
 - 照 Steven 的决定留在历史里的：旧提交的作者邮箱、三个暴雪徽章。
 - 还在的小问题：nightly 的时间 `suites.yaml` 写 55 分钟、README 写 41 分钟；`docs/races/zerg.md` 提到已经删掉的 `zerg_tell.py`、`zerg_team.py`（不是链接）。
+
+## README 的截图和动图（2026-11-30，启动器会话）
+
+Steven："来帮我生成一些截图啊，最好有个 video 什么的最"。主会话交代：3–5 张 PNG、1–2 个 GIF（GitHub 的 README 只直接显示 GIF），放 `docs/media/`，加起来不超过 15 MB；两份 README 开头的介绍后面各加一节。
+
+- **放进来的**（`docs/media/`，共 12.9 MB）：
+  - `micro.gif`（5.2 MB，720×340，16 秒，实时）：灵能风暴下副驾把 8 个原地不动的机枪兵拉出来（`AI-dodge`，8 个都活了），接着两轮毒爆虫冲过来时散开（`AI-split`）。
+  - `coach.gif`（4.2 MB，760×430，16 秒，两倍速）：人族打虫族开局的 2:00–2:30，左上角的 `Next:`、`Make:`、`PLAN:`、`SCOUT:` 随 build 变，聊天框里逐条出现教练的话（“Money's ready: Factory”“Scout: send the Reaper…”“Barracks idle: make Marine”）。
+  - `start-window-en.png`、`start-window-zh.png`（各 0.25 MB）：开局窗口的“对局”页，英文和中文。
+  - `dodge-storm.png`（0.8 MB）：风暴里四个带圆圈和 `AI-dodge` 标签的机枪兵、放风暴的高阶圣堂武士。
+  - `coach-en.png`、`coach-zh.png`（各 1.1 MB）：教练在屏幕左上角和聊天框里，英文和中文。
+- **怎么拍的**：临时脚本（不进仓库，Pillow 和 numpy 用 `uv run --no-project --with`）按进程找 `SC2_x64.exe` 或标题“SC2 Copilot”的窗口，用 Win32 API 拿位置、放到最前面，只截那个窗口；每帧先在窗口里取 49 个点检查是不是都属于这个窗口，有别的东西挡着就丢掉这一帧（这次一帧都没丢）。GIF 用一个 255 色的调色板，第二帧起只画变了的像素。没装 ffmpeg，没改 `pyproject.toml`。
+- **摆场景**：`storm`、`banelings`、`simtest` 本来不按实时跑；拍片时用一个临时的包装脚本把 `run_copilot_game` 的 `realtime` 改成 True，再调 `copilot.main.main`，代码没动。风暴那局另外把镜头往南挪 3.5 格：SC2 对 debug 造兵的回显（“Created 1 高阶圣堂武士 … for Player 2”“CHEAT … KillUnitByTag”）固定显示在屏幕中下方，挪了镜头，战斗才在回显上面，裁得干净。实时跑时场景的判定没有意义（风暴第一轮研究还没生效，没放出来），只用来拍。
+- **开了 6 局，每局都在 4 分钟内**：sandbox `--waves 2`（105 秒，没用上：坦克在毒爆虫进入范围前就把它们打掉了，副驾一次也没散开、没躲）；storm 实时 2 轮（35 秒，没用上：debug 回显压在兵上）；banelings 实时 3 轮（34 秒，用了：散开）；simtest 人族 3 分钟实时英文（201 秒，用了：`coach.gif`、`coach-en.png`）；storm 实时 3 轮、镜头挪过（50 秒，用了：`micro.gif`、`dodge-storm.png`）；simtest 人族 3 分钟不实时中文（46 秒，用了：`coach-zh.png`，所以聊天框里积了好几行）。开局窗口不开游戏，开了 3 次窗口。
+- **README**：`README.md` 加“What it looks like”，`README.zh.md` 加“截图和动图”，都在介绍后面、第 1 节前面，每张一句说明。英文版用英文窗口和英文教练，中文版用中文的；两个 GIF 两边共用（中文版写明 `coach.gif` 是英文）。链接检查（临时脚本，先用一个故意写坏的文件试过，能查出缺文件和缺锚点）：20 个 Markdown 文件、55 个相对链接，坏的 0 个。
+- **看到的问题，没改**（不在这次的范围）：
+  - **开局窗口在这台机器上比屏幕高**：屏幕 2880×1800，工作区 1720 像素高，窗口要 1830 像素，被 Windows 截掉了底下一截：“同样的命令”、“开始游戏”按钮和输出框都看不到（把窗口往上挪一千像素看过，底下也只有“对局”页的空白）。大概是“辅助”页的开关越来越多，把整个标签页撑高了。截图只截了上半截（标题到地图那一块）。
+  - 这台机器的 SC2 客户端是中文的，所以游戏自己的字（聊天的“[盟友] 本地玩家”、“工作单位”、“菜单”）在英文截图里也是中文；英文 README 里说明了。
