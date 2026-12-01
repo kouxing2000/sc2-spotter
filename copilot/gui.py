@@ -63,6 +63,7 @@ from copilot.gui_theme import (
     Header,
     LevelMeter,
     RaceCard,
+    Scrolled,
     apply_theme,
     points,
 )
@@ -139,6 +140,15 @@ TITLE = "SC2 Copilot"
 WRAP_START = 400  # pixels
 PREVIEW_POINTS = 150  # the map preview's side
 ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
+# fitting the screen (2026-11-30), in points: a tab and the log never shrink below these, a
+# wheel notch scrolls a tab this far, and the room Windows adds around the window (a 100%
+# title bar is about 31 pixels, 23 points; its borders under 8 pixels each)
+TAB_MIN_POINTS = 90
+LOG_MIN_POINTS = 30
+LOG_LINES, LOG_MIN_LINES = 5, 2  # the log's lines; a short screen takes them down to 2 first
+WHEEL_POINTS = 24
+FRAME_DOWN_POINTS = 30
+FRAME_ACROSS_POINTS = 12
 ASSISTS_NOTE = ui_words("en")("gui_assists_note")  # config/ui.<language>.yaml
 # the switch: each language in its own words, whichever is shown
 LANGUAGE_BUTTONS = (("zh", "中文"), ("en", "English"))
@@ -392,12 +402,14 @@ class LauncherWindow:
         assists: Catalog | None = None,
         language: str | None = None,
         last: dict[str, Any] | None = None,
+        screen: Callable[[Any], tuple[int, int, int, int]] | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); `game_icon`: the StarCraft II
         icon (default: from StarCraft II.exe in the install); `assists`: the assists of `cfg`
         (default: read from it, copilot/assists.py). `language`: --lang (else the last one,
         else the config's); `last`: start from these choices, not runs/start-last.json (the
-        window built again in another language)."""
+        window built again in another language). `screen`: the desktop's free area the window
+        must fit (default: work_area, the screen less the taskbar)."""
         import tkinter as tk
         from tkinter import ttk
 
@@ -412,8 +424,12 @@ class LauncherWindow:
             "images_dir": images_dir,
             "cache_dir": cache_dir,
             "game_icon": game_icon,
+            "screen": screen,
         }
         self.replaced_by: LauncherWindow | None = None
+        self.screen = screen or work_area
+        self.fitted = False  # fit_to_screen has placed it (the last step of building it)
+        self.log_cut = 0  # the log's lines given up for a short screen (trim_log)
 
         self.root, self.cfg, self.library = root, cfg, library
         self.images_dir, self.cache_dir = images_dir, cache_dir
@@ -462,18 +478,26 @@ class LauncherWindow:
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
-        outer.rowconfigure(5, weight=1)
+        # a window shorter than it asks for (a small screen) takes the room from the tabs, which
+        # scroll, and a little from the log; Same as, Start and the buttons keep theirs
+        outer.rowconfigure(1, weight=3, minsize=int(TAB_MIN_POINTS * u))
+        outer.rowconfigure(5, weight=1, minsize=int(LOG_MIN_POINTS * u))
         pad = int(10 * u)
 
         header = Header(outer, u, t("gui_header"), self.logo)
         header.canvas.grid(row=0, column=0, sticky="ew")
 
-        # two tabs: the game (races, difficulty, build, map) and the assists
+        # two tabs: the game (races, difficulty, build, map) and the assists, each a page that
+        # scrolls when the screen is too short for it
         self.notebook = ttk.Notebook(outer)
-        self.notebook.grid(row=1, column=0, sticky="ew", padx=pad, pady=(pad, 0))
-        body = ttk.Frame(self.notebook, padding=(0, pad, 0, 0))
+        self.notebook.grid(row=1, column=0, sticky="nsew", padx=pad, pady=(pad, 0))
+        game_page = Scrolled(
+            self.notebook, follow=True, step=int(WHEEL_POINTS * u), padding=(0, pad, 0, 0)
+        )
+        self.pages = [game_page]
+        body = game_page.inner
         body.columnconfigure(0, weight=1)
-        self.notebook.add(body, text=t("gui_tab_game"))
+        self.notebook.add(game_page.frame, text=t("gui_tab_game"))
         left = ttk.Frame(body, style="Panel.TFrame", padding=pad)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
         left.columnconfigure(1, weight=1)
@@ -616,9 +640,8 @@ class LauncherWindow:
             row=0, column=0, padx=(0, int(8 * u))
         )
         self.command = tk.StringVar()
-        ttk.Entry(command_row, textvariable=self.command, state="readonly").grid(
-            row=0, column=1, sticky="ew"
-        )
+        self.command_entry = ttk.Entry(command_row, textvariable=self.command, state="readonly")
+        self.command_entry.grid(row=0, column=1, sticky="ew")
         ttk.Button(command_row, text=t("gui_copy"), command=self.copy_command).grid(
             row=0, column=2, padx=(6, 0)
         )
@@ -645,7 +668,7 @@ class LauncherWindow:
         log_frame.rowconfigure(0, weight=1)
         self.log = tk.Text(
             log_frame,
-            height=5,
+            height=LOG_LINES,
             wrap="word",
             font=("Consolas", 9),
             bg=LOG_BG,
@@ -689,6 +712,7 @@ class LauncherWindow:
         if not self.maps:
             self.status.set(t("gui_no_maps"))
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.fit_to_screen()
 
     def _assists_tab(self, first: Choices) -> list[Any]:
         """The Assists tab: micro and general on the left, macro (the shared ones, then each
@@ -697,11 +721,16 @@ class LauncherWindow:
         from tkinter import ttk
 
         u, pad = self.unit, int(10 * self.unit)
-        tab = ttk.Frame(self.notebook, padding=(0, pad, 0, 0))
+        # it asks for no height of its own: as tall as the Game tab, the rest scrolls
+        page = Scrolled(
+            self.notebook, follow=False, step=int(WHEEL_POINTS * u), padding=(0, pad, 0, 0)
+        )
+        self.pages.append(page)
+        tab = page.inner
         tab.columnconfigure(0, weight=1)
         tab.columnconfigure(1, weight=1)
         tab.rowconfigure(0, weight=1)  # both panels as tall as the tab
-        self.notebook.add(tab, text=self.words("gui_tab_assists"))
+        self.notebook.add(page.frame, text=self.words("gui_tab_assists"))
         left = ttk.Frame(tab, style="Panel.TFrame", padding=pad)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
         right = ttk.Frame(tab, style="Panel.TFrame", padding=pad)
@@ -924,13 +953,80 @@ class LauncherWindow:
         for i, team_row in enumerate(self.opponent_rows):
             team_row.show(i < others)
         team = others > 0
-        self.log.configure(height=4 if team else 5)  # the team rows' room: the window must fit
+        self.size_log()
         self.titles["vs"].configure(text=t("gui_opponent_1") if team else t("gui_computer"))
         difficulty = t("gui_its_difficulty") if team else t("gui_difficulty")
         self.labels["Difficulty"].configure(text=difficulty)
         self.labels["Computer's style"].configure(
             text=t("gui_its_style") if team else t("gui_style")
         )
+        if self.fitted:  # the team rows made the window taller: its bottom stays on the screen
+            self.keep_on_screen()
+
+    def frame_room(self) -> tuple[int, int]:
+        """Pixels the title bar and borders add around the window (across, down)."""
+        return int(FRAME_ACROSS_POINTS * self.unit), int(FRAME_DOWN_POINTS * self.unit)
+
+    def size_log(self) -> None:
+        """The log's lines: one fewer in a team game (its rows' room), less `log_cut` (a
+        short screen), never under LOG_MIN_LINES."""
+        team = TEAM_SIZES[self.mode.get()] > 1
+        lines = LOG_LINES - (1 if team else 0) - self.log_cut
+        self.log.configure(height=max(LOG_MIN_LINES, lines))
+
+    def fit_to_screen(self) -> None:
+        """Never taller or wider than the desktop's free area (the screen less the taskbar):
+        Tk keeps the window within wm maxsize, the log gives up lines first (trim_log, once
+        the window is shown and its text wrapped as it will be), and the tabs scroll in what
+        is left. Placed inside that area, centred across (2026-11-30: at 200% on a 1800-pixel
+        screen the window asked for 2713 pixels and Windows cut off Same as, Start and the
+        log)."""
+        root = self.root
+        root.update_idletasks()
+        size = (root.winfo_reqwidth(), root.winfo_reqheight())
+        most_w, most_h, x, y = placement(size, self.screen(root), self.frame_room())
+        root.maxsize(most_w, most_h)
+        root.geometry(f"+{x}+{y}")
+        self.fitted = True
+        if root.winfo_ismapped():  # built again in another language: shown already
+            root.after_idle(self.trim_log)
+        else:
+            root.bind("<Map>", self.on_map, add="+")
+
+    def on_map(self, event: Any) -> None:
+        """Shown: trim the log once the window's text has wrapped (its events go first)."""
+        if event.widget is self.root and self.log_cut == 0 and self.replaced_by is None:
+            self.root.after_idle(self.trim_log)
+
+    def trim_log(self) -> None:
+        """Lines off the log while the window would be taller than it may be (wm maxsize),
+        so the tabs keep that room; down to LOG_MIN_LINES."""
+        import tkinter.font as tkfont
+
+        root = self.root
+        if self.replaced_by is not None or not self.log.winfo_exists():
+            return
+        root.update_idletasks()
+        over = int(root.winfo_reqheight()) - int(root.wm_maxsize()[1])
+        if over <= 0:
+            return
+        line = max(1, int(tkfont.Font(font=self.log.cget("font")).metrics("linespace")))
+        self.log_cut = min(LOG_LINES - LOG_MIN_LINES, -(-over // line))
+        self.size_log()
+
+    def keep_on_screen(self) -> None:
+        """Moved up when it grew past the bottom of the free area."""
+        root = self.root
+        root.update_idletasks()
+        _, top, _, height = self.screen(root)
+        tall = min(root.winfo_reqheight(), int(root.wm_maxsize()[1]))
+        where = re.match(r"\d+x\d+\+(-?\d+)\+(-?\d+)", root.wm_geometry())
+        if where is None:
+            return
+        x, y = int(where.group(1)), int(where.group(2))
+        bottom = top + height - self.frame_room()[1]
+        if y + tall > bottom:
+            root.geometry(f"+{x}+{max(top, bottom - tall)}")
 
     def set_mode_buttons(self, enabled: bool) -> None:
         """A mode with no map stays greyed out."""
@@ -1216,6 +1312,33 @@ class LauncherWindow:
         )
         self.replaced_by = window
         return window
+
+
+def placement(
+    size: tuple[int, int], area: tuple[int, int, int, int], frame: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """(most width, most height, x, y) of a window asking for `size` (inside its frame) on a
+    desktop whose free area is `area` (left, top, width, height); `frame`: what the title bar
+    and borders add (across, down). Never wider or taller than the area with its frame on;
+    centred across, a third of the spare height above it (room to grow for a team game)."""
+    left, top, width, height = area
+    most_w, most_h = max(1, width - frame[0]), max(1, height - frame[1])
+    w, h = min(size[0], most_w), min(size[1], most_h)
+    return most_w, most_h, left + (most_w - w) // 2, top + (most_h - h) // 3
+
+
+def work_area(root: Any) -> tuple[int, int, int, int]:
+    """The desktop's free area (left, top, width, height) in pixels: Windows' work area (the
+    primary screen less the taskbar), else the whole screen. Pixels as Tk counts them: the
+    window is DPI aware (dpi_aware), so both are the screen's own pixels."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+            return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+    return 0, 0, int(root.winfo_screenwidth()), int(root.winfo_screenheight())
 
 
 def wrap_to(source: Any, label: Any, less: int = 0) -> None:

@@ -352,3 +352,77 @@ class LevelMeter:
             fill = color if i <= level else mix(FIELD, color, 0.12)
             x = i * 9 * u
             c.create_rectangle(x, 2 * u, x + 7 * u, 10 * u, fill=fill, width=0)
+
+
+class Scrolled:
+    """A page whose content scrolls up and down when the room it gets is shorter than the
+    content: each tab of the start window (2026-11-30: the Assists tab had grown taller than
+    the screen, and the window with it, so Start was cut off). Put the content in `inner`; the
+    scrollbar shows only while the content does not fit, and the mouse wheel scrolls it while
+    the pointer is over it (a dropdown keeps its own wheel).
+
+    `follow`: the page asks for its content's whole height (the Game tab, shown whole when the
+    screen has room); else it asks for none and takes the room the other tabs ask for (the
+    Assists tab, which would otherwise make the window as tall as itself). `step`: pixels a
+    wheel notch scrolls."""
+
+    def __init__(self, parent: Any, *, follow: bool, step: int, padding: Any = 0) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        self.follow = follow
+        self.frame = ttk.Frame(parent)
+        self.frame.columnconfigure(0, weight=1)
+        self.frame.rowconfigure(0, weight=1)
+        self.canvas = tk.Canvas(
+            self.frame,
+            height=1,
+            highlightthickness=0,
+            borderwidth=0,
+            background=BG,
+            yscrollincrement=max(1, step),
+        )
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.bar = ttk.Scrollbar(self.frame, orient="vertical", command=self.canvas.yview)
+        self.bar.grid(row=0, column=1, sticky="ns")
+        self.bar.grid_remove()
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.inner = ttk.Frame(self.canvas, padding=padding)
+        self.item = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", self.layout, add="+")
+        self.canvas.bind("<Configure>", self.layout, add="+")
+        self.frame.winfo_toplevel().bind("<MouseWheel>", self.wheel, add="+")
+
+    def fits(self) -> bool:
+        """The whole content is in view (nothing to scroll)."""
+        return int(self.inner.winfo_reqheight()) <= int(self.canvas.winfo_height()) + 1
+
+    def layout(self, _event: Any = None) -> None:
+        """The view as wide as the content asks (wider: the content stretches), the scrolled
+        area as tall as the content, the scrollbar while it does not fit."""
+        width, height = self.inner.winfo_reqwidth(), self.inner.winfo_reqheight()
+        across = max(width, self.canvas.winfo_width())
+        self.canvas.itemconfigure(self.item, width=across)
+        self.canvas.configure(width=width, scrollregion=(0, 0, across, height))
+        if self.follow:
+            self.canvas.configure(height=height)
+        if self.fits():
+            self.bar.grid_remove()
+            self.canvas.yview_moveto(0)
+        else:
+            self.bar.grid()
+
+    def wheel(self, event: Any) -> None:
+        """A wheel notch over this page (not over a dropdown) scrolls it."""
+        import tkinter as tk
+
+        try:
+            over = self.frame.winfo_containing(event.x_root, event.y_root)
+            page = str(self.frame)
+            if over is None or not (str(over) == page or str(over).startswith(page + ".")):
+                return
+            if over.winfo_class() == "TCombobox" or self.fits():
+                return
+        except (tk.TclError, KeyError):  # a page of a window built again (another language)
+            return
+        self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")

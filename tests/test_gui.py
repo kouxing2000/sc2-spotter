@@ -1075,3 +1075,138 @@ def test_a_result_in_each_language(tmp_path: Path) -> None:
     assert outcome_of(0, tmp_path).headline == "Victory as zerg, game time 1:15"
     assert outcome_of(0, tmp_path, "zh").headline == "胜利，你用的是zerg，游戏时间 1:15"
     assert outcome_of(4, None, "zh").headline.startswith("这台机器上有别的游戏在打")
+
+
+# ---------------------------------------------------------------- fitting the screen (2026-11-30)
+
+# Tk's pixels per point (a scaled display) and the free area (the screen less a taskbar 40
+# pixels tall at 100%, as Windows 10 has it): 1366x768 and 1920x1080 at 100%, 125% and 150%
+SCREENS = {
+    "1366x768 100%": (4 / 3, (1366, 728)),
+    "1366x768 125%": (5 / 3, (1366, 718)),
+    "1366x768 150%": (2.0, (1366, 708)),
+    "1920x1080 100%": (4 / 3, (1920, 1040)),
+    "1920x1080 125%": (5 / 3, (1920, 1030)),
+    "1920x1080 150%": (2.0, (1920, 1020)),
+}
+
+
+@pytest.fixture
+def scaling(tk_app: Any) -> Iterator[Any]:
+    """Sets Tk's pixels per point for the test (fonts and sizes in points follow it); set
+    back after it."""
+    before = float(tk_app.tk.call("tk", "scaling"))
+    yield lambda value: tk_app.tk.call("tk", "scaling", value)
+    tk_app.tk.call("tk", "scaling", before)
+
+
+def on_screen(root: Any) -> None:
+    """Lay the window out as when it is shown (a withdrawn one's widgets are not placed):
+    shown far off the screen and without a frame, so no window or taskbar button appears;
+    the `root` fixture destroys it."""
+    root.overrideredirect(True)
+    root.geometry("+-12000+-12000")
+    root.deiconify()
+    root.update()
+
+
+def bottom(widget: Any, root: Any) -> int:
+    """How far down the window `widget`'s bottom edge is, in pixels."""
+    return int(widget.winfo_rooty()) - int(root.winfo_rooty()) + int(widget.winfo_height())
+
+
+def test_placement_keeps_the_window_inside_the_free_area() -> None:
+    # too tall (200% on a 2880x1800 screen, what it asked for before): the area's height less
+    # the title bar, at the top; centred across
+    assert gui.placement((1700, 2713), (0, 0, 2880, 1720), (32, 80)) == (2848, 1640, 574, 0)
+    # room to spare: a third of the spare height above it, the area's own corner counted
+    most_w, most_h, x, y = gui.placement((900, 600), (100, 50, 1920, 1040), (16, 40))
+    assert (most_w, most_h) == (1904, 1000)
+    assert (x, y) == (100 + (1904 - 900) // 2, 50 + (1000 - 600) // 3)
+
+
+@pytest.mark.parametrize("screen", list(SCREENS))
+def test_the_window_fits_the_screen_and_start_stays_in_view(
+    root: Any, maps_dir: Path, tmp_path: Path, scaling: Any, screen: str
+) -> None:
+    """Never taller (or wider) than the free area with its title bar on; Same as, Start and
+    the buttons below the log always in view; what does not fit scrolls in its tab (at 200%
+    on an 1800-pixel screen the window asked for 2713 pixels and Start was cut off)."""
+    scale, (width, height) = SCREENS[screen]
+    scaling(scale)
+    window = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, width, height))
+    most_w, most_h = (int(n) for n in root.wm_maxsize())
+    assert most_w <= width and most_h + window.frame_room()[1] <= height
+    on_screen(root)
+    assert root.winfo_width() <= most_w and root.winfo_height() <= most_h
+    for widget in (window.command_entry, window.start_button, window.summary_button):
+        assert widget.winfo_viewable()
+        assert 0 < bottom(widget, root) <= root.winfo_height(), widget
+    game = window.pages[0]
+    assert game.bar.winfo_ismapped() == (not game.fits())  # a scrollbar when it scrolls
+    assert int(window.log.cget("height")) >= gui.LOG_MIN_LINES
+    if screen == "1920x1080 100%":  # room enough: the Game tab whole, the log not cut
+        assert game.fits() and window.log_cut == 0
+
+
+def test_a_short_screen_takes_the_logs_lines_before_the_tabs(
+    root: Any, maps_dir: Path, tmp_path: Path, scaling: Any
+) -> None:
+    """1920x1080 at 125%: about a line too tall, so the log gives one up and the Game tab
+    stays whole."""
+    scaling(5 / 3)
+    window = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, 1920, 1030))
+    on_screen(root)
+    assert 0 < window.log_cut <= gui.LOG_LINES - gui.LOG_MIN_LINES
+    assert int(window.log.cget("height")) == gui.LOG_LINES - window.log_cut
+    assert window.pages[0].fits()
+
+
+def test_the_assists_tab_scrolls_instead_of_making_the_window_taller(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The notebook asks for the Game tab's height; the longer Assists tab scrolls in it, by
+    the mouse wheel over it, but not over a dropdown (it steps its value) or the other tab."""
+    from types import SimpleNamespace
+
+    window = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, 4000, 4000))
+    game, assists = window.pages
+    root.update_idletasks()
+    assert assists.inner.winfo_reqheight() > game.inner.winfo_reqheight()
+    assert window.notebook.winfo_reqheight() < assists.inner.winfo_reqheight()
+    on_screen(root)
+    assert game.fits() and not game.bar.winfo_ismapped()
+    window.notebook.select(gui.ASSISTS_TAB)
+    root.update()
+    assert not assists.fits() and assists.bar.winfo_ismapped()
+
+    def wheel(page: Any, over: Any, delta: int) -> float:
+        monkeypatch.setattr(page.frame, "winfo_containing", lambda _x, _y: over)
+        page.wheel(SimpleNamespace(x_root=0, y_root=0, delta=delta))
+        return float(page.canvas.yview()[0])
+
+    assert wheel(assists, assists.inner, -120) > 0  # a notch down
+    assert wheel(assists, assists.inner, 120) == 0  # and back up
+    box = next(iter(window.group_boxes.values()))
+    assert wheel(assists, box, -120) == 0  # a dropdown's own
+    assert wheel(assists, window.start_button, -120) == 0  # not over this tab
+
+
+def test_a_team_game_keeps_the_window_on_the_screen(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The team rows make the window taller: if its bottom would go past the free area, it
+    moves up."""
+    from copilot import launcher
+
+    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
+    area = (0, 0, 1920, 1040)
+    window = make_window(root, maps_dir, tmp_path, screen=lambda _root: area)
+    root.geometry("+300+900")  # moved low by hand
+    window.mode.set("2v2")
+    window.refresh_mode()
+    root.update_idletasks()
+    y = int(root.wm_geometry().rsplit("+", 1)[1])
+    tall = min(int(root.winfo_reqheight()), int(root.wm_maxsize()[1]))
+    assert y + tall + window.frame_room()[1] <= area[3]
