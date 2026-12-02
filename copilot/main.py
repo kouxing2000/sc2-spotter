@@ -15,6 +15,8 @@ copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Mediu
              [--lang zh|en]            what the coach says (game.language; play, autotest,
                                        simtest, scenario, gui); the screen stays English
 copilot builds                         list the build orders (keys for --build and !build)
+copilot docs [--check]                 the feature tables of README.md and README.zh.md from the
+                                       assists and docs/assists.yaml (copilot/feature_tables.py)
 copilot autotest [--race R] [--vs Z] [--difficulty D] [--ai-build A] [--build KEY] [--games N]
                  [--fast]              unattended games, each summary checked (copilot/autotest.py)
 copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
@@ -35,11 +37,11 @@ copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and th
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
                                        players 1 and 2 against 3 and 4 (copilot/team_maps.py)
 copilot spike [sN]                     Phase 0 spikes
-copilot integrate BRANCH [BRANCH ...] [--base try-all] [--suite lean|nightly|none] [--only ITEMS]
+copilot integrate BRANCH [BRANCH ...] [--base master] [--suite lean|nightly|none] [--only ITEMS]
                   [--apply] [--keep]   merge the branches in a temporary worktree, run ruff,
                                        mypy, pytest and the suite there; --apply: the same merges
                                        here if all passed and the tree matches (scenarios/
-                                       integrate.py; never pushes, never touches master)
+                                       integrate.py; never pushes; --apply never onto master)
 
 The parser (build_parser): each command's `func` runs it; options several commands share come
 from one parent parser each (--config; the lineup's --mode --ally --difficulty --ai-build --map;
@@ -254,6 +256,13 @@ def _cmd_builds(args: argparse.Namespace) -> int:
         print(f"not loaded: {problem}")
     print("use: copilot play --build KEY (or none); in game: !build list, !build KEY, !army list")
     return 1 if library.problems else 0
+
+
+def _cmd_docs(args: argparse.Namespace) -> int:
+    """The README feature tables (copilot/feature_tables.py): rewritten, or --check."""
+    from copilot.feature_tables import main as feature_tables
+
+    return feature_tables(check=args.check)
 
 
 def _cmd_gui(args: argparse.Namespace) -> int:
@@ -588,6 +597,13 @@ def build_parser() -> argparse.ArgumentParser:
         "builds", parents=[config], help="list the build orders and the matchup defaults"
     )
     builds.set_defaults(func=_cmd_builds)
+    docs = sub.add_parser(
+        "docs", help="the feature tables of README.md and README.zh.md, from the assists"
+    )
+    docs.add_argument(
+        "--check", action="store_true", help="only say if they are out of date (exit 1)"
+    )
+    docs.set_defaults(func=_cmd_docs)
 
     scenario = sub.add_parser(
         "scenario", parents=[assist, lang, config], help="run an unattended scenario test"
@@ -638,7 +654,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="merge branches in a temporary worktree, check them there; --apply merges here",
     )
     integrate.add_argument("branches", nargs="+", help="the branches, merged in this order")
-    integrate.add_argument("--base", default="try-all", help="merged into (default try-all)")
+    integrate.add_argument(
+        "--base", default="master", help="merged into (default master; --apply: not master)"
+    )
     integrate.add_argument(
         "--suite", default="lean", choices=["lean", "nightly", "none"], help="games after pytest"
     )

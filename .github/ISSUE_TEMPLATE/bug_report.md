@@ -15,7 +15,7 @@ assignees: ""
 ## The `!bug` marks
 
 <!--
-Type `!bug <note>` in the game chat at the moment it happens (README section 5).
+Type `!bug <note>` in the game chat at the moment it happens (docs/usage.md, "What each game records").
 Paste the end of the post-game summary, from the line `marks (!bug): N, at these game times in the replay:`,
 and from the game's `copilot.log` the block under each `[mark #N]` line.
 -->

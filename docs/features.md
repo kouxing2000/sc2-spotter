@@ -1,0 +1,94 @@
+# How the features behave
+
+**English** | [中文](features.zh.md)
+
+The details behind the feature tables in the [README](../README.md#features): what each assist does and when. The switches and their chat commands are in those tables; how to set them: [usage.md](usage.md).
+
+## You and the copilot
+
+You and the copilot control the same side at the same time. The copilot takes over a single unit for a moment, only when it has to, and hands it back the moment you give that unit an order. After you take a unit back, the copilot leaves it alone for 3 seconds; take it back again soon and the pause doubles (3, 6, 12 seconds). When two micro assists want the same unit, the order is: dodge spells, split against banelings, blink back, retreat.
+
+**On the screen**: units the copilot has taken over get a colored circle and a label (for example `AI-dodge`, `AI-split`); a line at the top left shows the copilot's state, with the build's next step below it. The build's next step is also sent to the team chat, in the coach's language. The text drawn on the game screen is always English (StarCraft II does not draw Chinese there).
+
+![Marines taken over by the copilot, each with a circle and an AI-dodge label](media/dodge-storm.png)
+
+Every unit the copilot has taken over gets a circle and a label, here `AI-dodge` under a Psionic Storm.
+
+## Micro
+
+The README's animation shows micro in real time: a High Templar storms marines held in place and the copilot pulls each one out (`AI-dodge`), then banelings run in and it spreads the marines (`AI-split`). These are staged test scenes (`copilot scenario storm`, `copilot scenario banelings`) whose enemy units the test spawns.
+
+- **Kite** (`!kite`, label `AI-kite`): ranged units with the longer range, no slower than the enemy, shoot and step back, and chase when it retreats. Enemies they have no vision of (for example ones shooting down from high ground) are left alone.
+- **Dodge unseen fire** (`!unseen`, label `AI-unseen`): a unit hit by an enemy it cannot see (usually on high ground without vision) is pulled out of its range, together with the units next to it that would be hit. Units you have ordered since it was hit are left alone. The coach says "Unseen enemies on the high ground: pull back or get vision".
+- **Keep formation** (`!march`, label `AI-march`): when you attack-move far (6 units or more, a mixed army), the fast units stay at most 3 cells ahead of the slow core, and support units follow 2 cells behind. On contact everything is let go, and in the end it gives back your own attack-move.
+- **Support safety** (`!safety`, label `AI-safe`): a Medivac, Warp Prism, Observer and the like with nothing to do that is hit or in range falls back behind the army and then follows it. Units healing, warping in or detecting do not move unless low on health or targeted by many; loaded ones (drops) are left alone.
+
+## Macro
+
+`off` does nothing, `remind` has the coach say it (you do it), `auto` has the copilot do it.
+
+- **Auto gas** (`!gas`): sends 3 workers to a gas building as soon as it is done, for all three races. Then it watches how gas was used over the last 30 seconds:
+  - When something keeps waiting for gas (the build's current step, or gas units in the army composition, with enough minerals but not enough gas), it sends one more worker to gas (at most 3 per gas building; ones you pull off come back after 5 seconds).
+  - When gas keeps piling up over 200 unspent and minerals are short, it moves one worker to minerals (not when the build is about to need a lot of gas).
+  - At most one change every 15 seconds. When there is enough gas, workers you pull off are not replaced. With no build and no gas units in the army composition, it keeps 3 per gas building.
+  - With `!gas remind` it says "Not enough gas: send workers to gas" / "Too much gas: move a few workers to minerals", with numbers on the screen.
+- **Idle workers and moving workers between bases** (`!work`):
+  - When a base's minerals are down to 40% of what it started with, it says once "The main is mining out: time to expand" (later bases are named as such), and the Make line on the screen says `Expand: main 4300 minerals left [B C]`; not when you are already making a new base.
+  - When a new base is nearly done (at most `macro.idle_worker.pre_transfer_s`, 30 seconds, early), the workers other bases have to spare (more than they can use) walk over ahead of time and start mining when it is done.
+  - A base that is nearly mined out counts one worker per 250 minerals left (`minerals_per_worker`), so the copilot stops training workers for it and sends the extra ones to bases with room.
+  - The post-game summary has the minerals left at each base and how many workers the copilot moved.
+- **Money held for supply** (`!supply`): when the copilot saves or pays for a supply building, the screen shows a yellow `Save 100: Pylon` (only while it holds the money; it starts saving at most `macro.auto_supply.max_hold_s`, 4 seconds, early). If you spend the money it was holding and supply is about to block, it says "The money was spent: Pylon first" (Terran: Supply Depot; the Zerg Overlord is not hooked up yet), at most twice each time, in auto mode too. The post-game summary has `money held for PYLON: ...`.
+- **Auto cancel** (`!cancel`, all three races): cancels what is about to die before it is done: buildings in progress and Zerg cocoons. A building gives back 75% and a Zerg drone comes back; a cocoon gives back its unit. Research, units in training and upgrades such as Lair or Orbital Command are refunded by the game when the building dies, so they are not cancelled. On remind it says "Cancel it now!".
+- **Auto deploy** (`!deploy`, all three races): Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move, each kind at its own place.
+- **Auto queens** (`!queens`): one Queen injecting per Hatchery, plus two for creep. **Auto creep** (`!creep`): the creep Queens place tumors, and the tumors spread.
+- **Auto scan** (`!scan`): scans for cloaked units and for unseen enemies on high ground.
+- **Auto oracle beam off** (`!beam`): turns the Oracle's beam off when it has no target; turning it on stays yours.
+- **Safe shades** (`!shade`): cancels an Adept's shade when it would lose the fight.
+
+## Coach
+
+The coach speaks Mandarin or English and sends each line to the chat as well.
+
+![The coach's lines on the screen and in the chat](media/coach-en.png)
+
+The coach on the screen (`Next:`, `Make:`, `PLAN:`, `SCOUT:`) and in the chat; the StarCraft II client on this machine runs in Chinese, which is why the game's own labels, such as the chat's sender, are Chinese. The README's animation shows the coach during a Terran opening at twice real time: the build's next step with its hotkeys, what to make, the battle plan and scouting, while a simulated player builds and the copilot trains SCVs and supply.
+
+**Build reminders**:
+
+- Each step is said once when it is nearly due, "Next: ...". If it is missed, 15 seconds later "Behind: ..." once, and after that only `BEHIND` on the screen.
+- Several of the same thing at once are said as one, "Next: 2 Gateways" (on the screen `Gateway x2`).
+- When the step needs a building you do not have yet (Blink needs a Twilight Council), it says "Build a Twilight Council first, Blink needs it" (on the screen `NEED Twilight Council`), at most twice for the same step.
+- For things researched or made in a building (Blink in the Twilight Council, Stimpack in the Tech Lab, Stalkers in a Gateway), while that building is still being made it says "Research Blink when the Twilight Council is done" (on the screen `AFTER Twilight Council`), which does not count as behind; once it is done, "Twilight Council is done: research Blink".
+- The hotkeys on the screen and in the chat include the building: `[Twilight Council: B]`; buildings made by workers stay `[V C]`.
+
+**The coach's switches**:
+
+- **Battle plan** (`!plan`): when the build's defend / harass / attack phases begin and how the army splits. Off also turns off the `PLAN:` line on the screen and the targets on the map.
+- **Scouting** (`!scout`): when to send what to look, that you have not looked at the enemy for a long time, what was seen (the `SCOUT:` line on the screen).
+- **Money ready reminder** (`!afford`): when a step is said before you can pay for it, it is said again once the money is there, "Money's ready: Barracks".
+- **More production** (`!more`, Terran and Protoss): every Barracks busy and money banking, it says "build another Barracks". Zerg gets a not-enough-larvae reminder instead.
+- **More gas** (`!gasmore`): gas short and every gas building full, it says "build another gas".
+- **Skip steps left behind** (`!skip`): when a build step is far behind and you have moved past it, it says once "Skip Stargate for now" and goes on to the next step. When off, the build waits on that step (`BEHIND` on the screen).
+- **Upgrade reminders** (`!upgrade`): an upgrade building is idle, so it says "The Forge is idle: research Ground Weapons Level 2" or "The Twilight Council is idle: research Blink", and names the building to make first when there is none.
+- `!coach off` silences the coach's reminders; the voice itself stays on (`!voice off` mutes it).
+
+## Control groups
+
+Auto grouping (`!group`) puts newly made army units into a control group, 2 by default. The group you make yourself, 1 by default, is left alone, and its units are taken out of the army's group. With "Group production buildings" (`auto_group_buildings`, off by default), finished Barracks, Gateways, Hatcheries and so on join group 4.
+
+- The three numbers are chosen from 0–8, all three different; the start window's drop-downs list only the free ones. 9 belongs to the copilot (it keeps your selection there for a moment), so it cannot be chosen. On the command line: `--assist army_group=3`, `exclude_group=1` (or `none`), `buildings_group=4`.
+- The numbers can only be chosen before the game. In the game, `!status` says which groups are in use (for example "Auto grouping on (group 3, not 1)").
+- If auto grouping is off at the start, `!group on` cannot turn it on in that game (what it needs is not set up at the start).
+- "Group production buildings" can only be set before the game too, and has no chat command.
+
+## Other chat words
+
+Some switches take more than one word, for example `!chrono off` or `!probe remind`. Each race's own:
+
+- Terran: `!mule`, `!scan`, `!stim`; `!siege` and `!tank` for `!deploy`.
+- Protoss: `!chrono`, `!shield` (also `!guardian`), `!feedback`, `!beam` (also `!oracle`), `!shade` (also `!adept`), `!prismatic` (also `!align`, `!voidray`); `!probe` for `!scv`, `!pylon` for `!supply`.
+- Zerg: `!inject`, `!queens` (also `!queen`), `!creep`, `!transfuse` (also `!transfusion`), `!bile`; `!drone` for `!scv`, `!overlord` for `!supply`; `!lurker`, `!burrow`, `!crawler`, `!spine` and `!spore` for `!deploy`.
+
+## 2v2: your ally
+
+In 2v2 ([usage.md](usage.md#2v2)) the copilot does not touch your ally's units, and treats them neither as threats nor as targets. You see what your ally sees.

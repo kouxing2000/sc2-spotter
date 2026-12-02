@@ -1,0 +1,139 @@
+# Using the copilot
+
+**English** | [中文](usage.zh.md)
+
+The start window item by item, every `copilot play` argument, every chat command, what each game records, and the exit codes. What each assist does: the feature tables in the [README](../README.md#features); in detail: [features.md](features.md).
+
+## The start window
+
+Open it with the desktop shortcut ([setup.md](setup.md#7-the-desktop-shortcut)) or `uv run copilot gui`. Every item has a default: your choices from the last game; the first time, the configuration's.
+
+1. **Your race**, **Computer**: click a race card, terran / protoss / zerg / random (random: SC2 picks one when the game starts).
+2. **Difficulty** (the row of colored blocks beside it, harder to the right; purple are the three cheating levels): VeryEasy, Easy, Medium, MediumHard, Hard, Harder, VeryHard, and the cheating CheatVision (sees the whole map), CheatMoney (extra income), CheatInsane (both, and faster).
+3. **Computer's style**: RandomBuild (the computer picks), Rush (early pressure), Timing (a timing attack), Power (a big army push), Macro (economy first), Air (air units).
+4. **Map**: the maps actually installed in `Maps`; Simple64, Simple96 and Simple128 first, the Flat and Empty test maps last, marked `(test)`. On the right: the map's own minimap (read from the `.SC2Map` file), the folder it is in, and how many start locations it has. A test map's minimap is one plain color (the editor saved it without terrain), so the window marks its start locations with green dots and says `test map: no terrain in its minimap` below; Empty128 has no start locations at all, and the box says `no start locations`.
+5. **Coach build**: first the default build for this matchup, then your race's other builds (each with a one-line description, as `uv run copilot builds` lists them), last none (no build; the coach still reminds you about supply, idle workers and so on). The list changes with your race; with a random race you can only pick the default or none, because the race is not known before the game.
+6. **Assist switches**, on the second tab, **Assists**. On the left are the micro assists (each on / off), the coach and its reminders, auto grouping (on / off), and below them the three control group numbers ([features.md](features.md#control-groups)). On the right are the macro assists (each off / remind / auto), and below them your race's own. With a random race all three races' are shown, and the copilot uses those of the race SC2 gives you. Each row ends with the chat command that switches it in the game (for example `!gas`). A changed item's name turns blue, and the tab's title says how many are changed (`Assists (2 changed)`); **Reset to defaults** sets them all back to the configuration's defaults. The list is read from the code and the configuration, so assists added later show up here by themselves.
+7. **Mode** (MODE, top right): 1v1, 2v2, 3v3, 4v4. A mode can only be chosen when `Maps\Teams\` has a team map for it with enough start locations (for example `Flat64_2v2`, made by `uv run copilot maps make-team Flat64 2v2`); the others are greyed out and say `no team map yet`. In 2v2, the computer column becomes OPPONENT 1 (the coach's build is chosen by its race), and two rows appear below it: Your ally and Opponent 2, each with its own race, difficulty and style, any of them random. The map list keeps only the 2v2 team maps, with a note that the start locations are random and your ally may be across the map. 1v1 works as before, and team maps never show in the 1v1 list (on a team map, player 2 is your ally). A settings file saved before modes existed means 1v1.
+8. **Language** (right of the tabs, 语言 中文 | English): the window's text, the build names and descriptions, the coach's voice and chat, `!help` and `!status` all switch to this language; the default is Chinese. One click switches the window at once. On the command line it is `--lang zh|en` (`play`, `gui`, `autotest`, `simtest` and `scenario` take it). The text drawn on the game screen is English in both languages (Chinese cannot be drawn there, spike S4).
+
+The window never gets taller than the screen (less the taskbar): a tab that does not fit scrolls (with the mouse wheel too), and "Same as" and **START GAME** stay in view.
+
+"Same as" is the equivalent `copilot play` command (changed assists become arguments such as `--assist auto_gas=off`), and "Copy" copies it for PowerShell. Press **START GAME**:
+
+- StarCraft II opens its own window; the copilot's voice and the mouse side buttons work as usual.
+- The window does not freeze; a pane at the bottom shows the game's output (for example `[copilot] random race: SC2 gave you zerg`).
+- When the game ends (or you leave it with F10 in SC2), the window shows the result, for example `Victory as zerg (random), game time 12:34`, with the post-game summary below it. "Open summary" opens `summary.json` in Notepad, "Open run folder" opens the game's folder (the replay is there too), and "Open log" opens all of the game's output (`runs\start-gui.log`).
+- Closing the window during a game does not stop the game.
+- The switches are what you chose from the first second; in the game you can still change them with chat commands (for example `!gas auto`). The exceptions are the control groups: see [features.md](features.md#control-groups).
+
+Your choices, the assist switches for every race included, are saved in `runs\start-last.json`, so the window opens with the last game's choices; delete the file to go back to the defaults.
+
+**Using official pictures**: put PNG files in the repository's [`images\`](../images/README.md) folder and reopen the window. `terran.png`, `protoss.png`, `zerg.png` and `random.png` replace the emblems drawn on the race cards; `maps\<map name>.png` (for example `maps\Simple64.png`) replaces that map's minimap preview. Any size works, and transparency is kept; only PNG is read. Git ignores the pictures in this folder, so official pictures stay on your computer. The icon of the window, the taskbar and the left of the title bar is StarCraft II's own, read straight from the installed `StarCraft II.exe`.
+
+## `copilot play`
+
+This is what the start window runs in the end (its "Same as" line). Arguments you leave out take their values from [`config/default.yaml`](../config/default.yaml).
+
+| Argument | Values | Default |
+| --- | --- | --- |
+| `--race` | `terran` `protoss` `zerg` `random` | `terran` |
+| `--vs` | `terran` `protoss` `zerg` `random`, or `race:difficulty:style` (for example `zerg:Hard:Rush`); in 2v2 one per opponent, separated by commas | `zerg` |
+| `--mode` | `1v1` `2v2` (`3v3` and `4v4` have no maps yet and are refused) | `1v1` |
+| `--ally` | your computer ally in 2v2, `race:difficulty:style` | a random race, the first opponent's difficulty |
+| `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
+| `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
+| `--map` | the file name of any map in `Maps` (without `.SC2Map`) | `Simple64` |
+| `--build` | a key listed by `uv run copilot builds`, a build file, or `none` | the matchup's default build |
+| `--assist` | `name=value`, more than once or joined with commas: `off` `remind` `auto` for the macro assists, `on` `off` for the others; the name is the id (`auto_gas`) or the chat command's word (`gas`); `all=off` turns every assist off; auto grouping's groups: `army_group=3`, `exclude_group=1` (or `none`), `buildings_group=4`, 0–8, all three different (9 is the copilot's) | the configuration's values |
+| `--lang` | `zh` `en` | `zh` |
+| `--config` | a YAML file with only the keys to change, merged over `config/default.yaml` | none |
+
+```powershell
+uv run copilot play --vs zerg --difficulty Medium                    # Terran vs Zerg (default build 3rax)
+uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
+uv run copilot play --race random --vs random --map Flat64           # both random; the summary says which race you got
+uv run copilot play --race zerg --vs protoss --build roach           # choose a build
+uv run copilot play --build none                                     # no build
+uv run copilot play --assist auto_gas=off --assist join=off           # auto gas and join off from the start
+uv run copilot play --race zerg --assist creep=remind,coach=off       # creep only reminds, the coach is quiet
+uv run copilot play --assist army_group=3                            # new units go to group 3 (default 2)
+uv run copilot builds                                                # every build, and each matchup's default
+uv run copilot runs                                                  # the last 20 games and their totals
+```
+
+With `--race random`, SC2 gives you a race the moment the game starts; only then does the copilot load that race's settings and build, and the terminal prints `[copilot] random race: SC2 gave you zerg; build: pool`.
+
+## 2v2
+
+You and a computer ally against two computers.
+
+```powershell
+uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran   # the map defaults to Flat64_2v2
+uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran --strict
+uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
+```
+
+- **Map**: it needs a team map, `Maps\Teams\*_2v2`, made by `uv run copilot maps make-team Flat64 2v2` ([setup.md](setup.md#2v2-team-maps)). Its map script makes players 1 and 2 allies (with shared vision), and players 3 and 4 allies.
+  - 2v2 on a normal map (for example Simple64) is refused: SC2 would play it as a free-for-all.
+  - 1v1 on a team map is refused too: it would make your opponent your ally.
+  - Without `--map`, the map in `game.team_maps` is used.
+- **Start locations**: random; your ally may be far away.
+- **Result**: per team; you and your ally win or lose together. The post-game summary and `runs\index.jsonl` have `mode`, `allies`, `opponents`, and each player's result.
+- **Coach**: when the two opponents are different races, the build and the matchup follow the first opponent, and the terminal says `vs 2 races, the matchup of the first`.
+- How the copilot treats your ally: [features.md](features.md#2v2-your-ally).
+
+## Chat commands
+
+Type them in the game's chat box. Only messages that start with `!` count; see [`copilot/control/chat.py`](../copilot/control/chat.py).
+
+Each switch has its own command, listed in the README's [feature tables](../README.md#features): `on` / `off` for micro, the coach and auto grouping, `off` / `remind` / `auto` for macro (for example `!kite off`, `!gas remind`, `!chrono auto`). The other commands:
+
+| Command | What it does |
+| --- | --- |
+| `!on` / `!off` | turn the whole copilot on / off (the master switch) |
+| `!voice on\|off` | voice (mute) |
+| `!build list` / `!build KEY` / `!build off` | list the builds, change the build, no build |
+| `!army list` / `!army NAME` | list / change the current build's army composition |
+| `!status` | says which switches are off and which only remind, then "everything else is on"; sends every switch's state to the team chat |
+| `!help` | every command and what it controls, sent to the team chat (the voice says "The command list is in the chat") |
+| `!bug note` / `!mark note` | mark this moment: type it when you see the copilot do something wrong, with any note (Chinese works too, or none). The top left of the screen shows `Marked 3:12 (#1)` and the voice says "Marked"; the state at that moment goes into the log, and the post-game summary lists each mark's game time, to look up in the replay ([below](#finding-a-bug-mark-afterwards)) |
+
+Other words for the same switches: [features.md](features.md#other-chat-words).
+
+**Mouse side buttons**: the front side button (mouse5) turns the whole copilot on and off, the back one (mouse4) mutes it. Change the hotkeys under `hotkeys:` in [`config/default.yaml`](../config/default.yaml); keyboard keys work too (f1–f24, a–z, 0–9). `uv run copilot keytest` shows the name each key is read as.
+
+## What each game records
+
+Each game's evidence is written to `runs\<time>\` (`runs\` is not in git):
+
+- `summary.json`: the post-game summary (how often each behavior took over, how often you took the unit back, the time supply blocked, how far the build got, the race you played), also printed in the terminal at the end.
+- `replay.SC2Replay`: the replay; StarCraft II can open it (the game version has to be the one it was recorded with). Missing after an error or Ctrl+C.
+- `events.jsonl`: one line per event (takeovers, handbacks, voice lines, command echoes, a `state` line every 5 seconds with the economy and the takeovers, and the `mark` of each `!bug`).
+- `copilot.log`: every line the game printed in the terminal (the copilot's and burnysc2's), plus every error's traceback, each line starting with the clock time and the game time (`20:28:31.002  3:14 out | ...`), in UTF-8. When you report a problem, attach this file together with `summary.json` (see the [bug report template](../.github/ISSUE_TEMPLATE/bug_report.md)). The last line of the post-game summary is its path.
+- `config.snapshot.yaml`: the configuration the game used.
+
+### Finding a `!bug` mark afterwards
+
+The post-game summary (in the window and in the terminal) ends with `marks (!bug): 2, at these game times in the replay:`, and each line below it is a number, a game time and your note. Open the game's `replay.SC2Replay` and go to that time. In `copilot.log`, search for `[mark #1]`: the lines below it are the minerals, gas and supply at that moment, the workers at each base, which units the copilot had taken over and why, why it was saving money, how far the build had got, what the coach had just said, and the copilot's last 20 commands.
+
+### All games together
+
+At the end of each game a line is added to `runs\index.jsonl` (date, command, race and opponents, map, build, changed assists, result, length, errors, refused commands, supply-blocked time, marks). `uv run copilot runs` lists the last 20 games with totals below: how often you took units back from each behavior (over 30% is flagged), errors that keep coming back, commands the game refused, the total supply-blocked time, and the latest marks. `--last 50` shows more (0 is all), `--kind play` only the games you played yourself (no autotests or scenarios).
+
+An error before the game has a folder (for example during preflight) is written to `runs\crash-<time>.log`. The start window's own errors are appended to `runs\start-gui-error.log`.
+
+## One game at a time
+
+Only one game you play can run on a machine at a time: while another game is running, the start window says "Another game is running" and the command line exits with code 4, and neither starts a game. The lock file is `C:\Users\<you>\.sc2-copilot-game.lock`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | fine |
+| `1` | the game failed or a check did not pass |
+| `2` | a configuration or argument error (no game started) |
+| `3` | something missing in the setup (preflight NOT READY, no game started) |
+| `4` | another game is running |
+| `5` | the scenario ran but has no verdict (`banelings` without `--compare`: no control group) |

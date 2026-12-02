@@ -1,0 +1,139 @@
+# 使用
+
+[English](usage.md) | **中文**
+
+开局窗口的每一项、`copilot play` 的全部参数、全部聊天命令、每局记录了什么、退出码。每个辅助技能做什么，见 [README](../README.zh.md#功能) 里的功能表；细节见 [features.zh.md](features.zh.md)。
+
+## 开局窗口
+
+用桌面快捷方式（[setup.zh.md](setup.zh.md#7-桌面快捷方式)）或 `uv run copilot gui` 打开。每一项都有默认值：上一局的选择，第一次是配置里的。
+
+1. **你的种族**、**电脑**：点一张种族卡片，terran / protoss / zerg / random（random：游戏开始时由 SC2 随机给）。
+2. **难度**（旁边一排色块，越往右越难，紫色是作弊的三档）：VeryEasy、Easy、Medium、MediumHard、Hard、Harder、VeryHard，以及作弊的 CheatVision（全图视野）、CheatMoney（额外收入）、CheatInsane（两样都有，还更快）。
+3. **电脑的打法**：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）。
+4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着“（测试）”。右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点；Empty128 一个出生点都没有，框里写“没有出生点”。
+5. **教练的开局**（build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
+6. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
+7. **模式**（右上角）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
+8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言，默认中文。点一下窗口马上换。命令行是 `--lang zh|en`（`play`、`gui`、`autotest`、`simtest`、`scenario` 都认）。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
+
+窗口不会比屏幕（去掉任务栏）高：放不下的页在页里滚动（鼠标滚轮也行），“等于命令”和 **开始游戏** 一直看得到。
+
+“等于命令”是等价的 `copilot play` 命令（改过的辅助技能是 `--assist auto_gas=off` 这样的参数），“复制”复制下来可以在 PowerShell 里用。按 **开始游戏**：
+
+- StarCraft II 自己开一个窗口；副驾的语音、鼠标侧键都照常工作。
+- 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
+- 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，下面是赛后摘要；“打开总结”用记事本打开 `summary.json`，“打开对局文件夹”打开这局的文件夹（录像也在里面），“打开日志”打开这局的全部输出（`runs\start-gui.log`）。
+- 游戏进行中关掉这个窗口，游戏照样打下去。
+- 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。例外是编队的几项，见 [features.zh.md](features.zh.md#编队)。
+
+选择（包括各个种族的辅助技能开关）记在 `runs\start-last.json`，下次打开窗口就是上一局的选择；删掉这个文件就回到默认。
+
+**换成官方图片**：把 PNG 放进仓库里的 [`images\`](../images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。窗口和任务栏的图标、标题栏左边的图标是星际争霸 II 自己的，直接从装好的 `StarCraft II.exe` 里读。
+
+## `copilot play`
+
+开局窗口最后执行的就是它（窗口里的“等于命令”）。不写的参数取 [`config/default.yaml`](../config/default.yaml) 里的值。
+
+| 参数 | 可选值 | 默认 |
+| --- | --- | --- |
+| `--race` | `terran` `protoss` `zerg` `random` | `terran` |
+| `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
+| `--mode` | `1v1` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
+| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法` | 随机种族，难度同第一个对手 |
+| `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
+| `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
+| `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
+| `--build` | `uv run copilot builds` 列出的 key、一个 build 文件，或 `none` | 这个对阵的默认 build |
+| `--assist` | `名字=值`，可以写多次，也可以用逗号连起来：运营的 `off` `remind` `auto`，其他的 `on` `off`；名字用 id（`auto_gas`）或聊天命令的词（`gas`）；`all=off` 关掉全部；自动编队的队号：`army_group=3`、`exclude_group=1`（或 `none`）、`buildings_group=4`，0–8，三个互不相同（9 归副驾） | 配置里的值 |
+| `--lang` | `zh` `en` | `zh` |
+| `--config` | 一个 YAML 文件，只写要改的键，合并到 `config/default.yaml` 上 | 无 |
+
+```powershell
+uv run copilot play --vs zerg --difficulty Medium                    # 人族打虫族（默认 build 3rax）
+uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
+uv run copilot play --race random --vs random --map Flat64           # 双方都随机；赛后摘要里写着你拿到的种族
+uv run copilot play --race zerg --vs protoss --build roach           # 指定 build
+uv run copilot play --build none                                     # 不跟 build
+uv run copilot play --assist auto_gas=off --assist join=off           # 开局就关掉自动采气和参战
+uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军毯只提醒，教练不说话
+uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
+uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
+uv run copilot runs                                                  # 最近 20 局和它们的合计
+```
+
+`--race random` 时 SC2 在开局那一刻给出种族，副驾这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。
+
+## 2v2
+
+你和一个电脑盟友，对两个电脑。
+
+```powershell
+uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran   # 地图默认 Flat64_2v2
+uv run copilot simtest --race zerg --mode 2v2 --ally terran --vs protoss,terran --strict
+uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran --difficulty Easy
+```
+
+- **地图**：要用队伍地图，`Maps\Teams\*_2v2`，由 `uv run copilot maps make-team Flat64 2v2` 生成（[setup.zh.md](setup.zh.md#2v2-的队伍图)）。它的脚本把 1、2 号设成盟友（共享视野），3、4 号设成盟友。
+  - 2v2 用普通地图（例如 Simple64）会被拒绝：SC2 会把它当混战打。
+  - 1v1 用队伍地图也会被拒绝：它会把对手设成你的盟友。
+  - 不写 `--map` 时用 `game.team_maps` 里的图。
+- **起点**：随机，你和盟友可能离得很远。
+- **结果**：按队伍算，你们两个一起赢或一起输。赛后摘要和 `runs\index.jsonl` 里有 `mode`、`allies`、`opponents`，还有每个玩家的结果。
+- **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
+- 副驾怎么对待盟友：见 [features.zh.md](features.zh.md#2v2-的盟友)。
+
+## 聊天命令
+
+在游戏聊天框里输入。只认以 `!` 开头的消息，见 [`copilot/control/chat.py`](../copilot/control/chat.py)。
+
+每个开关有自己的命令，列在 README 的[功能表](../README.zh.md#功能)里：微操、教练、自动编队是 `on` / `off`，运营是 `off` / `remind` / `auto`（例如 `!kite off`、`!gas remind`、`!chrono auto`）。其余的命令：
+
+| 命令 | 作用 |
+| --- | --- |
+| `!on` / `!off` | 打开 / 关掉整个副驾（总开关） |
+| `!voice on\|off` | 语音（静音） |
+| `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
+| `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
+| `!status` | 语音说出关着的和只提醒的开关，最后说“其余都开着”；每个开关的状态发到队伍聊天里 |
+| `!help` | 所有命令和它们管什么，发到队伍聊天里（语音说“命令列表发在聊天里了”） |
+| `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（[见下](#bug-标记以后怎么找)） |
+
+同一个开关的其他叫法：见 [features.zh.md](features.zh.md#其他叫法)。
+
+**鼠标侧键**：前侧键（mouse5）开关整个副驾，后侧键（mouse4）静音。热键在 [`config/default.yaml`](../config/default.yaml) 的 `hotkeys:` 里改，可以换成键盘键（f1–f24、a–z、0–9）。`uv run copilot keytest` 显示每个键被认成什么名字。
+
+## 每局的记录
+
+每局的证据写在 `runs\<时间>\`（`runs\` 不进 git）：
+
+- `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。
+- `replay.SC2Replay`：录像，可以用 StarCraft II 打开（游戏版本要和录的时候相同）。出错或按 Ctrl+C 中断时没有。
+- `events.jsonl`：逐条事件（接管、交还、语音、指令回声，每 5 秒一次的经济和接管情况 `state`，`!bug` 的标记 `mark`）。
+- `copilot.log`：这局终端里显示过的每一行（副驾的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起附上（见[问题报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)）。赛后摘要最后一行是它的路径。
+- `config.snapshot.yaml`：这局用的配置。
+
+### `!bug` 标记以后怎么找
+
+赛后摘要（窗口里和终端里）最后是 `marks (!bug): 2, at these game times in the replay:`，下面每行是编号、游戏时间和你写的备注。打开这局的 `replay.SC2Replay`，拖到那个时间看。`copilot.log` 里搜 `[mark #1]`，下面几行是那一刻的钱、人口、每个基地的农民、副驾接管着哪些单位和原因、为什么存钱、build 走到哪一步、教练刚说过什么、副驾最近发的 20 条指令。
+
+### 所有局的汇总
+
+每局结束时在 `runs\index.jsonl` 加一行（日期、命令、种族和对手、地图、build、改过的辅助技能、结果、时长、出错、被拒的指令、卡人口的时间、标记）。`uv run copilot runs` 列出最近 20 局，下面是合计：每个行为被你抢回的比例（超过 30% 标出来）、反复出现的错误、游戏拒绝的指令、卡人口的总时间、最近的标记。`--last 50` 看更多（0 是全部），`--kind play` 只看你自己打的局（不算 autotest 和场景）。
+
+开局前就出错（例如 preflight 时）没有这局的文件夹时，写在 `runs\crash-<时间>.log`。开局窗口自己的错误追加在 `runs\start-gui-error.log`。
+
+## 同一时间只开一局
+
+同一台机器同一时间只能开一局有人玩的游戏：另一局还在跑时，开局窗口显示另一局正在跑，命令行以退出码 4 结束，都不会启动游戏。锁文件是 `C:\Users\<你>\.sc2-copilot-game.lock`。
+
+## 退出码
+
+| 退出码 | 意思 |
+| --- | --- |
+| `0` | 正常 |
+| `1` | 对局出错或检查没过 |
+| `2` | 配置或参数有错（没有启动游戏） |
+| `3` | 环境缺东西（preflight NOT READY，没有启动游戏） |
+| `4` | 另一局正在跑 |
+| `5` | 场景跑完了但没有判定（`banelings` 不加 `--compare`：没有对照组） |

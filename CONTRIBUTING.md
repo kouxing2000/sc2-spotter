@@ -2,11 +2,11 @@
 
 Thanks for your interest. Bug reports, fixes, new builds and new assists are all welcome.
 
-A note on language: the code, the configuration and the [README](README.md) are in English, and so are the comments, though many of them quote the author's requests in the original Chinese (the English around a quote says what it asks for); but the specification ([`docs/design.md`](docs/design.md)) and the development notes in [`docs/`](docs/) are written in Chinese. Issues and pull requests in English or Chinese are both fine.
+A note on language: the code, the configuration, the [README](README.md) and the user guides ([setup](docs/setup.md), [usage](docs/usage.md), [features](docs/features.md)) are in English, and so are the comments, though many of them quote the author's requests in the original Chinese (the English around a quote says what it asks for); but the specification ([`docs/design.md`](docs/design.md)) and the development notes in [`docs/`](docs/) are written in Chinese. Issues and pull requests in English or Chinese are both fine.
 
 ## Setup
 
-The copilot runs on Windows (see [README section 1](README.md#1-setup-once)).
+The copilot runs on Windows (see [docs/setup.md](docs/setup.md)).
 
 1. Install [uv](https://docs.astral.sh/uv/). It installs Python 3.12 itself.
 2. Clone the repository and install the dependencies, exactly as locked:
@@ -18,7 +18,7 @@ The copilot runs on Windows (see [README section 1](README.md#1-setup-once)).
    ```
 
    `pyproject.toml` sets `exclude-newer = "7 days"`, so uv never resolves a release younger than a week. Commit `uv.lock` with any dependency change; CI installs with `uv sync --locked` and fails if the lock is out of date.
-3. For the game tests only: install StarCraft II and the Melee map pack (README section 1), then check with `uv run copilot preflight` (the last line should be `result: READY`). The unit tests do not need the game.
+3. For the game tests only: install StarCraft II and the Melee map pack ([docs/setup.md](docs/setup.md)), then check with `uv run copilot preflight` (the last line should be `result: READY`). The unit tests do not need the game.
 
 ## The checks
 
@@ -31,7 +31,7 @@ uv run mypy copilot spikes scenarios
 uv run pytest
 ```
 
-- pytest runs in four processes (pytest-xdist), about 50 seconds in all. While you work, run only the test files you touch (`uv run pytest tests/test_x.py -n 0`), and the whole suite once before you commit.
+- pytest runs in four processes (pytest-xdist, one test file per process), about 50 seconds in all. While you work, run only the test files you touch (`uv run pytest tests/test_x.py -n 0`; `-n 0` saves the seconds of starting the processes), and the whole suite once before you commit.
 - **No test may start StarCraft II**, not even from a child process: [`tests/conftest.py`](tests/conftest.py) fails any test that tries. Tests that need a game use fakes.
 - CI has no StarCraft II: `SC2PATH` points at an empty folder. To run the tests the way CI does:
 
@@ -43,22 +43,81 @@ uv run pytest
   Tests that need the Melee map pack skip themselves when it is not installed, and say why.
 - [`tests/test_rules_static.py`](tests/test_rules_static.py) reads the source and enforces the rules below that can be checked that way.
 
+## The README's feature tables
+
+The tables of switches in [README.md](README.md#features) and [README.zh.md](README.zh.md#功能) are generated from the code ([`copilot/feature_tables.py`](copilot/feature_tables.py)): the names, chat commands, defaults and races come from `copilot.assists.catalog`, and the one-line descriptions from [`docs/assists.yaml`](docs/assists.yaml), in English and Chinese. Only the text between the `<!-- assists:...:start -->` and `<!-- assists:...:end -->` markers is generated; the rest of each README is written by hand.
+
+After adding or changing an assist (or its line in `docs/assists.yaml`), regenerate them:
+
+```powershell
+uv run copilot docs           # rewrites the tables in both READMEs
+uv run copilot docs --check   # only says whether they are out of date
+```
+
+[`tests/test_feature_tables.py`](tests/test_feature_tables.py) fails when a README's tables differ from what the generator makes, or when an assist has no description in `docs/assists.yaml`, and names it.
+
 ## Tests that start the game
 
-These need StarCraft II, run unattended (except where noted), and write their evidence to `runs\` (not in git):
+These need StarCraft II, run unattended (except where noted), and write their evidence to `runs\` (not in git): `runs\autotest\...`, `runs\scenario-...` and so on.
 
-- `uv run copilot scenario <name>`: a small scene set up with debug commands, measured over a few trials (`uv run copilot scenario` lists them). Some compare a behavior on and off (`--compare`).
-- `uv run copilot autotest --fast`: a whole game where the copilot plays by itself, about 36 seconds.
-- `uv run copilot simtest ... --strict`: a simulated player follows a build with the copilot beside it; any automatic mark is a failure.
-- `uv run copilot suite lean`: before a merge, a named list of the above that covers every behavior at least once (about 17 minutes, two games side by side). `--only a,b` runs a few items.
-- Spikes (`uv run copilot spike`): run on their own after an SC2 patch or a change to voices or hotkeys (README section 7).
+```powershell
+uv run copilot autotest --race terran --vs zerg,terran,protoss --fast   # the copilot plays by itself; each summary is checked
+uv run copilot autotest --race random --vs zerg --ai-build Rush --fast   # random race, the computer rushes
+uv run copilot scenario                         # list the scenarios: regression (in which suite), measurement, played by you
+uv run copilot scenario banelings --compare     # 10 Marines vs 4 Banelings, split on / off 5 times each (gate G1)
+uv run copilot scenario banelings --drill       # realtime practice: take units back outside your base (needs a person)
+uv run copilot scenario storm --trials 5        # an enemy Psionic Storm that effect_dodge avoids (Marines held in place; how many live)
+uv run copilot scenario macro                   # idle workers, auto Supply Depots, auto repair
+uv run copilot scenario sandbox                 # realtime, you get an army to fight with from the start
+uv run copilot simtest --race protoss --build blink --vs zerg --difficulty Easy   # the simulated player (below)
+uv run copilot simtest --race terran --build tvtstd --profile sloppy --assist auto_supply=remind
+uv run copilot spike                            # spikes S1-S8 (below)
+```
 
-A machine has two game slots for unattended tests, and a game a person plays takes the whole machine; exit code 4 means no slot is free: wait and try again. Games a person plays (`play`, sandbox, drill) have no time limit and are not tests.
+- `copilot scenario <name>`: a small scene set up with debug commands, measured over a few trials. Some compare a behavior on and off (`--compare`).
+- `copilot autotest --fast`: a whole game where the copilot plays by itself, about 36 seconds.
+- A machine has two game slots for unattended tests, and a game a person plays takes the whole machine; exit code 4 means no slot is free: wait and try again. Games a person plays (`play`, sandbox, drill) have no time limit and are not tests. The other exit codes: [docs/usage.md](docs/usage.md#exit-codes).
 
 ### Every test takes at most 4 minutes
 
-- One test (an autotest game, one `copilot scenario` command, one `pytest` run) must finish within **4 minutes of wall-clock time**. The code enforces it: `limits.max_wall_s` in [`config/default.yaml`](config/default.yaml) (240 seconds); past it, the test leaves the game and fails.
+- One test (an autotest game, one `copilot scenario` command, one `pytest` run) must finish within **4 minutes of wall-clock time**. The code enforces it: `limits.max_wall_s` in [`config/default.yaml`](config/default.yaml) (240 seconds); past it, the test leaves the game and fails. Realtime autotest games are shortened to 3.3 minutes by themselves.
 - Keep tests efficient, not just under the limit: prefer `autotest --fast` and small scenes set up with debug commands, and run related trials in one game launch (`trials.run_together` in [`scenarios/trials.py`](scenarios/trials.py)). A new or changed scenario that does not fit is split or given fewer trials.
+
+### The simulated player, `copilot simtest`
+
+It does only what is not the copilot's job. A player driven by a seed follows the build: makes buildings, expands, takes gas, researches, trains units in buildings, then keeps making the army composition, gathers the army at the natural and fights enemies at its door.
+
+- Assists set to auto are left to the copilot; remind ones it does a little after the coach says so; off ones it does itself.
+- It plays like a person: a reaction time after it sees something, a cap on actions per minute, one thing at a time. `--profile sloppy` also makes mistakes on purpose (skips a build step, spends the money the copilot holds, pulls workers off gas, grabs units the copilot is using, ignores reminders).
+- It runs in fast mode, 8 game minutes by default (about 1.5 minutes of wall-clock time). The settings are in [`config/simtest.yaml`](config/simtest.yaml).
+- It sets marks like `!bug` by itself (`auto`, with the detector's name): supply blocked too long, money banked while production idles, commands refused or not echoed, the copilot and the player fighting over a unit, stale coach hints, one base over-saturated while another has room, waiting on gas with gas buildings empty, a reminder that should have come and did not. The post-game summary lists their game times, and `runs\index.jsonl` has `auto_marks`.
+- A run with no errors passes; marks are problems found, not failures. With `--strict`, any mark is a failure (every simtest in the suites uses it).
+
+### Test suites, `copilot suite`
+
+Named lists of tests in [`config/suites.yaml`](config/suites.yaml), run unattended; each item is one `copilot` command (each at most 4 minutes).
+
+```powershell
+uv run copilot suite                 # list the suites
+uv run copilot suite lean            # before a merge: about 15 minutes start to end (two games at once, about 28 minutes of games), every behavior at least once
+uv run copilot suite nightly         # lean plus the other scenarios, a simtest of each of the 27 builds and 12 2v2 value games: about 67 minutes start to end (two games at once, about 129 minutes of games)
+uv run copilot suite investigate     # measurement, not regression: when a question needs it answered, or after an SC2 patch
+uv run copilot suite realtime        # the realtime autotests (they take the whole machine): weekly or after a patch
+uv run copilot suite lean --only storm,coach   # only some of the items
+```
+
+- Two items run side by side (two game slots); when both slots are taken (exit code 4), it waits and tries again. Each try gets at most `limits.max_wall_s` plus 60 seconds (for starting and stopping), after which it is stopped together with the SC2 it started and the item counts as TIMEOUT.
+- Each item's output is in `runs\suite-<name>-<time>\<item>.log`. At the end it prints a table and writes `summary.json`; the table's last line is the seconds from start to end, and "wall s in all" above it adds up each game's time (with two at once, about twice as much).
+- Exit code `0` when every item passed, `1` otherwise. Each item's game summary is read too: a copilot command the game refused that is not in [`config/refusals.yaml`](config/refusals.yaml) (the refusals to expect, each with its reason) makes the item REFUSED.
+- Each item has `covers:`: the ids of the behaviors or assists it tests (the same as in the start window), sub-features with their own switch (like `auto_gas.plan`), or the kind of test (`simtest`, `takeback`, ...). [`tests/test_suite_covers.py`](tests/test_suite_covers.py) checks that every id in the code is in some item of lean; a new behavior with no item makes that test fail and name it. Ones deliberately left out of lean are in that test's `NOT_IN_LEAN`, each with a reason. [`tests/test_suite.py`](tests/test_suite.py) also checks that every scenario in `scenarios/__init__.py` is in lean or nightly, or is a measurement (`INVESTIGATE`, and in investigate), or is played by a person (`YOU`).
+
+### Spikes
+
+Spikes are in no suite; run them on their own (S1–S7 take no game lock, S8 takes one game slot). After an SC2 patch or on a new machine, run S1 and S7; S3 needs a person at the keyboard; after changing the voice or hotkeys, run S6; once you have team maps, run S8. The steps for a person are in [`docs/manual-test.md`](docs/manual-test.md); S8 (team games) is in [`docs/spike-results.md`](docs/spike-results.md).
+
+### Merging branches: `copilot integrate`
+
+`uv run copilot integrate BRANCH [BRANCH ...]` merges the branches in a temporary worktree outside the repository (starting from `--base`, default `master`), runs ruff, mypy, pytest and `copilot suite lean` there (`--suite nightly|none`, `--only a,b`), and prints a table with the tested tree's hash; logs go to `runs\integrate-<time>\`. It never pushes, and never changes master: `--apply` (the same merges in this checkout, only if everything passed and the tree matches) is refused onto master, so the merge into master stays a person's. If a branch adds a dependency, run `uv sync` first.
 
 ## Rules for the code
 
@@ -68,7 +127,7 @@ These come from section 13 of [`docs/design.md`](docs/design.md), the specificat
 2. **Nothing blocks in `on_step`**: no `time.sleep`, no synchronous network calls, no synchronous writes of large files, no `subprocess.run`.
 3. **Check every SC2 enum name** (`UnitTypeId`, `AbilityId`, `EffectId`, `UpgradeId`, `BuffId`) against the installed burnysc2, with `grep` or Python, before you use it. Read game values (radius, cooldown, range) from the API's game data first (`self.game_data`, `unit.ground_range`); if the API does not have one, put it in the configuration and mark it as not yet verified.
 4. **Only local, offline games** started by python-sc2. No reading game memory, no simulated keyboard or mouse input, no Battle.net. Nothing in the StarCraft II folder is changed, except maps placed in `Maps\`.
-5. **A new behavior comes with**: a configuration entry with its default, a unit test, a scenario (in a suite item whose `covers:` names it), and its own overlay color and label. The labels drawn on the game screen must be ASCII: SC2 does not draw a string with any non-ASCII character in it.
+5. **A new behavior comes with**: a configuration entry with its default, a unit test, a scenario (in a suite item whose `covers:` names it), its own overlay color and label, and its line in [`docs/assists.yaml`](docs/assists.yaml) (then `uv run copilot docs`). The labels drawn on the game screen must be ASCII: SC2 does not draw a string with any non-ASCII character in it.
 6. **When the design and the real API disagree, the API wins.** Record the deviation and the reason in [`docs/progress.md`](docs/progress.md) instead of changing behavior silently.
 7. **Write files with an explicit `encoding="utf-8"`**: the default encoding on Windows may be a legacy code page, and Chinese text then raises `UnicodeEncodeError`.
 8. **Shared where it applies**: if a feature makes sense for all three races, put it in the shared code (`copilot/coach/`, `copilot/macro/`, `copilot/micro/`) with the race differences in the race's configuration or hooks, and test it for each race.
@@ -82,4 +141,4 @@ These come from section 13 of [`docs/design.md`](docs/design.md), the specificat
 
 ## Reporting a bug
 
-Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md). Type `!bug <note>` in the game chat at the moment something goes wrong; the post-game summary lists the mark, and the game's folder in `runs\` has the log and the replay (README section 5).
+Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md). Type `!bug <note>` in the game chat at the moment something goes wrong; the post-game summary lists the mark, and the game's folder in `runs\` has the log and the replay ([docs/usage.md](docs/usage.md#what-each-game-records)).

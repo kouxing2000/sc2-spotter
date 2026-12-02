@@ -342,7 +342,7 @@ def game_clock(seconds: float) -> str:
 
 
 def outcome_of(code: int, run_dir: Path | None, language: str = "en") -> Outcome:
-    """What the window says when the game process has ended (exit codes: README section 7), in
+    """What the window says when the game process has ended (exit codes: docs/usage.md), in
     `language` (the summary under it is `copilot play`'s, in English)."""
     import json
 

@@ -28,6 +28,7 @@ OPTIONS = {
     "autotest": "--ai-build --ally --assist --build --config --difficulty --fast --games --lang "
     "--map --minutes --mode --race --seed --vs",
     "builds": "--config",
+    "docs": "--check",  # the README's feature tables (2026-12-01)
     "gui": "--config --lang --shortcut",
     "integrate": "--apply --base --keep --only --suite branches",
     "keytest": "--config --seconds",

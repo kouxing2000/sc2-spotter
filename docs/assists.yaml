@@ -1,0 +1,153 @@
+# One line per assist (the switches of copilot/assists.py), in English and Chinese: the "What it
+# does" column of the feature tables in README.md and README.zh.md. The names, chat commands and
+# defaults in those tables come from the code; only these lines are written by hand.
+#
+# A new assist needs an entry here in both languages (tests/test_feature_tables.py names one that
+# has none). After a change here or in the assists, regenerate the tables: uv run copilot docs
+# How each one behaves in detail: docs/features.md, docs/features.zh.md.
+
+# Micro (on / off)
+effect_dodge:
+  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes."
+  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围。"
+baneling_split:
+  en: "Spreads your units when Banelings run in."
+  zh: "毒爆虫冲过来时把兵散开。"
+low_hp_retreat:
+  en: "Pulls a badly hurt ranged unit back behind the army."
+  zh: "残血的远程兵退到部队后面。"
+blink_back:
+  en: "A Stalker low on health and out of shields blinks away (once Blink is researched)."
+  zh: "没盾、血又少的追猎者闪烁走开（升了闪烁以后）。"
+auto_join:
+  en: "Idle army nearby joins a fight it can win, and stays out of a hopeless one."
+  zh: "附近闲着的部队加入打得过的战斗，打不过的不去。"
+kite:
+  en: "Ranged units with the longer range shoot and step back, and chase when the enemy retreats."
+  zh: "射程更远的远程兵打一下退一下，对方退了就追。"
+unseen_fire:
+  en: "Pulls units out of range of an enemy they cannot see, usually one on high ground."
+  zh: "被看不见的敌人（多半在高地上）打时，把兵拉出它的射程。"
+march:
+  en: "On a long attack-move, fast units stay with the slow core and support units follow behind."
+  zh: "A 很远时，快的兵不跑到慢的前面太远，辅助单位跟在后面。"
+support_safety:
+  en: "Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at."
+  zh: "医疗运输机、棱镜、观察者这类辅助单位挨打时退到部队后面。"
+
+# Macro (off / remind / auto), every race
+idle_worker:
+  en: "Sends idle workers back to mining, and moves workers to a new base as it finishes."
+  zh: "闲着的农民派回去采矿，新基地快造好时把多的农民挪过去。"
+auto_supply:
+  en: "Builds supply before you are blocked: Supply Depots, Pylons, Overlords."
+  zh: "卡人口之前补人口：补给站、水晶塔、领主。"
+auto_worker:
+  en: "Keeps training workers, up to what your bases can use."
+  zh: "一直补农民，补到基地用得上的数量。"
+auto_gas:
+  en: "Puts workers on gas when a gas building is done, and adds or removes them as the build needs gas."
+  zh: "气矿造好就派农民去采，按 build 要的气加人或减人。"
+auto_cancel:
+  en: "Cancels a building or cocoon that is about to die before it is done, for the refund."
+  zh: "快被打爆、又来不及造好的建筑或茧，取消掉把钱拿回来。"
+auto_deploy:
+  en: "Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move."
+  zh: "坦克、寡妇雷、解放者、潜伏者这类停下来就架起来，要走时先收起来。"
+auto_step:
+  en: "Makes the build's current step for you when it is left behind."
+  zh: "build 的这一步落下了，副驾替你做。"
+
+# Macro, Terran
+auto_repair:
+  en: "SCVs repair damaged buildings and mechanical units."
+  zh: "SCV 修理受伤的建筑和机械单位。"
+auto_stim:
+  en: "Marines and Marauders use Stimpack together as a fight starts."
+  zh: "开打时陆战队员和掠夺者一起打兴奋剂。"
+auto_scan:
+  en: "Scans for cloaked or burrowed enemies, and for unseen enemies hurting you from high ground."
+  zh: "扫描隐形、埋地的敌人，和在高地上打你又看不见的敌人。"
+auto_mule:
+  en: "Orbital Commands call down MULEs, keeping energy for a scan when it is needed."
+  zh: "轨道指挥部放矿骡，需要时留着扫描的能量。"
+
+# Macro, Protoss
+auto_shade:
+  en: "Cancels an Adept's shade before it lands in a fight it would clearly lose."
+  zh: "使徒的影子要落进明显打不过的战斗时，取消掉。"
+auto_feedback:
+  en: "High Templar use Feedback on enemy casters with energy."
+  zh: "高阶圣堂武士对有能量的敌方施法单位放反馈。"
+auto_prismatic:
+  en: "Void Rays turn on Prismatic Alignment against armored targets."
+  zh: "虚空辉光舰打重甲目标时开棱光校准。"
+auto_shield:
+  en: "Sentries cast Guardian Shield when the army around them is shot by ranged units."
+  zh: "周围的部队被远程兵打时，哨兵开守护者护盾。"
+auto_beam:
+  en: "Turns an Oracle's beam off when it has had nothing to shoot for a while, to save energy."
+  zh: "先知的光束一阵子没目标就关掉，省能量。"
+auto_chrono:
+  en: "Nexuses use Chrono Boost on busy buildings, research first."
+  zh: "星灵枢纽对忙着的建筑放星空加速，研究优先。"
+
+# Macro, Zerg
+auto_transfuse:
+  en: "Queens Transfuse units and buildings hurt in a fight."
+  zh: "女王给战斗中受伤的单位和建筑输血。"
+auto_bile:
+  en: "Ravagers fire Corrosive Bile."
+  zh: "破坏者放腐蚀胆汁。"
+auto_inject:
+  en: "Queens inject larvae."
+  zh: "女王注卵。"
+auto_queens:
+  en: "Trains enough Queens: one per Hatchery to inject, plus two for creep."
+  zh: "补够女王：每个孵化场一只注卵，另外两只铺军毯。"
+auto_creep:
+  en: "Creep Queens place creep tumors, and each tumor spreads once."
+  zh: "铺军毯的女王放肿瘤，每个肿瘤再扩一次。"
+
+# The coach (on / off)
+coach:
+  en: "Voice and chat reminders about macro, and the build order's next step with its hotkeys."
+  zh: "用语音和聊天提醒运营，报 build 的下一步和快捷键。"
+plan:
+  en: "The build's battle plan: when to defend, harass or attack, and how to split the army."
+  zh: "build 的作战计划：什么时候防守、骚扰、进攻，部队怎么分。"
+scout:
+  en: "When to scout and with what, a reminder when you have not looked for a while, and what was seen."
+  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么。"
+build_afford:
+  en: "Says a step again once you can pay for it: \"Money's ready: Barracks\"."
+  zh: "一步说的时候钱不够，钱够了再说一次：“钱够了：兵营”。"
+production_more:
+  en: "Every production building busy and money banking: \"build another Barracks\"."
+  zh: "生产建筑都在忙、钱也攒着：“再造一个兵营”。"
+gas_more:
+  en: "Gas short and every gas building full: \"build another gas\"."
+  zh: "气不够、气矿都满了：“再造一个气矿”。"
+build_skip:
+  en: "Skips a step far behind that you have moved past (off: the build waits for it)."
+  zh: "落后很久、你已经往后做了的步骤，说一次就跳过（关掉：build 一直等这一步）。"
+upgrade_next:
+  en: "An upgrade building is idle: says what to research next, or what to build first."
+  zh: "升级建筑空着时说该升什么，缺建筑时说先造什么。"
+
+# Control groups
+auto_group:
+  en: "New army units join a control group, and units of your own group are kept out of it."
+  zh: "新造的部队自动编进一个队，你手编的队里的兵不放进去。"
+auto_group_buildings:
+  en: "Finished production buildings (Barracks, Gateways, Hatcheries...) join a control group."
+  zh: "造好的生产建筑（兵营、传送门、孵化场……）自动编进一个队。"
+army_group:
+  en: "The group new army units join."
+  zh: "新兵进的队。"
+exclude_group:
+  en: "Your own group: the copilot never changes it and keeps its units out of the army's group."
+  zh: "你手编的队：副驾不动它，它里面的兵不放进新兵的队。"
+buildings_group:
+  en: "The group production buildings join, with production buildings grouping on."
+  zh: "造兵建筑进的队，“造兵建筑编队”开着时用。"

@@ -9951,3 +9951,20 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
 - nightly 的两项（`r3-terran-3rax`、`r3-zerg-zvtbane`）现在都过了。
 - 已知、先不动：模拟玩家的 `NeverCame` 在被打的时候会误把跳虫暂停 60 秒（死得和孵得一样快，兵数不涨）。这局没因此失败；要改会影响三族所有 simtest，等以后。
 - 没有 push。
+
+## README 重排：功能表放前面，细节挪进 docs（2026-12-01，README 会话）
+
+主会话转来的任务。Steven："Readme 里面怎么没有一个我们支持的所有开关列表和功能列表？相当于这些才是最吸引人的。…现在看起来很杂乱。那些东西都是最重要的吗？如果那些东西不重要，我们可以放在其他链接的文档里。" 主会话给的方案他回“按这个改”。
+
+- **README.md / README.zh.md**：294 / 292 行改成 199 / 199 行，其中约 80 行是功能表（44 个开关）。顺序：标题、一句话、`micro.gif`、一两句声明（各用自己的语言）；功能（几条对所有功能都成立的规矩，然后微操、运营（三族共用、人族、神族、虫族）、教练、编队几张表）；快速开始；游戏里；命令行；报告问题；开发；许可证。方案估的“约 120 行”没算进表，正文差不多是这个数。
+- **功能表从代码生成**（`copilot/feature_tables.py`，`uv run copilot docs`；`--check` 只检查，过期退出码 1）：名字、聊天命令、默认值、哪些种族来自 `copilot.assists.catalog`，一句话说明在新文件 `docs/assists.yaml`（每项中英各一句；开始窗口和消息文件里都没有现成的说明）。表放在 README 的 `<!-- assists:<组>:start -->` 和 `<!-- assists:<组>:end -->` 之间（组：micro、macro、coach、groups），标记外面的字是手写的，`coach.gif` 等图片放在相应的表旁边。`tests/test_feature_tables.py`（9 个）在 README 的表和生成的不一样、有开关没有说明时失败，并说出名字和重新生成的命令。以前两份 README 都没写 `auto_step`（`!step`），现在在表里。
+- **挪到哪里**（中英各一份）：
+  - 原第 1 节（准备，包括 MSIX 重定向、`exclude-newer`、preflight 的 `ids:` 一行、语音）、第 6 节（加地图、天梯地图包、2v2 队伍图 `copilot maps make-team`）、Mac 的说明、桌面快捷方式 → `docs/setup.md`、`docs/setup.zh.md`。
+  - 原第 2 节开局窗口逐项、官方图片（`images/`）、第 3 节 `copilot play` 参数表和例子、2v2、不是开关的聊天命令（`!on`/`!off`、`!voice`、`!build`、`!army`、`!status`、`!help`、`!bug`）、鼠标侧键和 `keytest`、第 5 节每局的记录、同时只开一局、退出码 → `docs/usage.md`、`docs/usage.zh.md`。参数表补了 `--lang` 一行和 `--assist all=off`。
+  - 原第 4 节的长段落（build 的提醒、采气的农民、农民调度、存着的钱）、聊天表里 kite / unseen / march / safety / cancel / deploy 和教练各项的解释、开局窗口里队号的规矩、2v2 怎么对待盟友、各族的别名（按 `chat_words` 补全了 `!guardian`、`!oracle`、`!adept`、`!queen`、`!transfusion`、`!lurker` 等）、截图的说明 → `docs/features.md`、`docs/features.zh.md`。
+  - 原第 7 节（autotest、scenario、模拟玩家、测试集、`covers:`、spike、提交前检查）→ `CONTRIBUTING.md`（英文），加了“README 的功能表”一节；`copilot integrate` 只留一段。
+- **小改正**：lean 首尾约 15 分钟（最近三次 869.1–872.5 秒），对局合计约 28 分钟（1659 秒）；原来写的是 17 / 34 分钟。
+- **`copilot integrate`**：`--base` 默认从 `try-all` 改成 `master`（try-all 分支已经没了，改动直接合进 master；`copilot/main.py` 的参数和帮助、`scenarios/integrate.py` 两处默认值）。原来的保护是 `--base master`（或 main）一律拒绝，默认值改成 master 后每次都会被拒，所以只改成：拿 master 当底在临时副本里测可以（`git worktree add --detach`，只读 master），`--apply` 合进 master 或 main 仍然拒绝，而且在跑任何检查之前就拒绝。它照样不 push、不动 master，合进 master 还是人来做。`tests/test_integrate.py`：命令行的默认值改成 master；“never master”那个测试改成“master 可以当底来测、不能 --apply”，并检查 master 没动；临时仓库的分支名从 try-all 改成 next。`docs/agents.md`、`docs/agent-harness.md` 里讲 try-all 的流程没动（按交代不改其他文档）。
+- **别的指向**：开局窗口里“没装地图：见 README 第 6 节”的三句（`config/ui.en.yaml`、`config/ui.zh.yaml`）改指 `docs/setup.md` 的 “Adding maps”、`docs/setup.zh.md` 的“加地图”；问题报告模板（`!bug` 见 `docs/usage.md`）和 `copilot/gui.py` 一处注释（退出码见 `docs/usage.md`）也改了。新命令 `docs` 加进了 `tests/test_command_line.py` 的命令表。
+- **删掉的**（过时或内部的）：`copilot integrate` 的四行例子和逐条说明（临时副本路径、提交信息、日志文件名、`--keep`；都还在 `scenarios/integrate.py` 的文档字符串里）；中文版里的 Steven 原话和日期（“start 2 v2 is fine”、“模拟一个玩家只做 Copilot 以外的事情”、“2026-11-25 的测试审查”、3 分钟放宽到 4 分钟的经过，后者在 `CLAUDE.md` 里）；指向 `docs/agent-harness.md`、`docs/agents.md` 的合并流程说明（开发会话内部的）；开局窗口截图下那句逐项复述窗口内容的说明（快速开始和 `usage` 里有）。
+- 检查（和 CI 一样）：ruff check、ruff format --check、mypy copilot spikes scenarios 全过；SC2PATH 指向空目录，pytest 2420 个全过；`uv run copilot docs --check` 说两份 README 都是最新的；改过和新加的 Markdown 文件（加上 `images/README.md`，共 11 个）里 125 个相对链接（连同 `#` 锚点）都指向存在的文件和标题。没有启动游戏，没有 push，没有合进 master。

@@ -2,6 +2,7 @@
 as one command (docs/agent-harness.md #2; Steven, 2026-11-25: "Do 1, 2, 4, 6").
 
   1. a temporary worktree outside the repo (%TEMP%\\sc2-integrate-<time>), detached at --base
+     (default master: the try-all branch is gone, work merges straight into master, 2026-12-01)
   2. the branches merged there in the order given (--no-ff, "Merge <branch> into <base>"); on a
      conflict it stops, prints the files and leaves the worktree for a look
   3. ruff, mypy and pytest there, each one's full output in its own log (never filtered), then
@@ -13,11 +14,13 @@ as one command (docs/agent-harness.md #2; Steven, 2026-11-25: "Do 1, 2, 4, 6").
   4. a table (step, result, time, log) and the tested tree's hash
   5. with --apply, only when everything passed: in this checkout (refused unless it is on --base
      and clean) the same merges, then the tree must be the tested one; if it is not, or a merge
-     conflicts, the commits this command made are undone (HEAD as recorded before; nothing else)
+     conflicts, the commits this command made are undone (HEAD as recorded before; nothing else).
+     Never onto master (PROTECTED): refused before anything runs. The trial in the detached
+     worktree only reads master; the merge into it stays a person's
   6. the temporary worktree removed (Windows may hold files: then it says so and goes on);
      the logs stay in runs/integrate-<time>/
 
-It never pushes and never touches master. It lives in scenarios/ (the test rig): rule 5's
+It never pushes and never changes master. It lives in scenarios/ (the test rig): rule 5's
 static check keeps subprocess out of copilot/. The checks run with this Python (the project's
 venv) in the worktree: `python -m` puts the worktree first on sys.path, before the editable
 install of this checkout, so its code is the one tested; a branch that adds a dependency fails
@@ -42,7 +45,9 @@ from typing import Any
 from copilot.config import REPO_ROOT
 from scenarios.processes import run_until
 
-PROTECTED = frozenset({"master", "main"})  # never a --base: integrate never touches them
+# Never changed by integrate: a --base to test on (the detached worktree only reads it), never
+# one to --apply to (2026-12-01: master became the default --base when try-all went away)
+PROTECTED = frozenset({"master", "main"})
 # The deadline of each check (Steven: one test at most 3 minutes). Cold in a new worktree (the
 # runs of 2026-11-26): ruff 1 s, mypy 70-80 s, pytest 70-80 s.
 CHECK_TIMEOUT_S = 180.0
@@ -200,7 +205,7 @@ def remove_worktree(repo: Path, path: Path) -> str:
 
 def integrate(
     branches: Sequence[str],
-    base: str = "try-all",
+    base: str = "master",
     *,
     suite: str = "lean",
     only: str | None = None,
@@ -218,8 +223,9 @@ def integrate(
     logs.mkdir(parents=True, exist_ok=True)
     report.logs = str(logs)
     merge_log = logs / "merge.log"
-    if base in PROTECTED:
-        report.steps.append(Step("setup", "refused", 0.0, "", f"--base {base}: never master"))
+    if apply and base in PROTECTED:
+        detail = f"--apply onto {base}: integrate never changes it; merge by hand once it passes"
+        report.steps.append(Step("setup", "refused", 0.0, "", detail))
         return report
     for rev in (base, *branches):
         if git(
@@ -288,7 +294,7 @@ def table(report: Report) -> str:
 
 def run(
     branches: Sequence[str],
-    base: str = "try-all",
+    base: str = "master",
     suite: str = "lean",
     only: str | None = None,
     apply: bool = False,
