@@ -2,11 +2,13 @@
 
 这是 `docs/agent-harness.md` 第 6 项，记的是 11-23 到 11-25 实际在用、证明有效的做法。规格仍以 `docs/design.md` 为准，规则以 `CLAUDE.md` 为准；这里只讲分工和流程。
 
+> 2026-12-03 起没有 `try-all` 了：开源前删掉了这个集成分支，合并直接进本地 `master`，push 要 Steven 同意。下面的流程已经按 `master` 改过。
+
 ## 会话和分工
 
 | 会话 | 分支 | 负责的文件 |
 | --- | --- | --- |
-| 主会话（协调） | 直接在 `try-all` 上 | 不写功能代码。只做：交代任务、看结果、在临时副本里合并测试、合进 `try-all`、写文档（`docs/test-audit.md`、`docs/agent-harness.md`、本文件） |
+| 主会话（协调） | 直接在 `master` 上 | 不写功能代码。只做：交代任务、看结果、在临时副本里合并测试、合进本地 `master`、写文档（`docs/test-audit.md`、`docs/agent-harness.md`、本文件） |
 | common logic（原 Phase 1，Steven 11-26 改名） | `claude/heuristic-bell-b1821e` | 共用代码：租约、账本、`pipeline`、运营（`copilot/macro/`）、教练（`copilot/coach/`）、微操、`snapshot`、`runner`、`game_lock`、`main.py` 的命令行、模拟玩家和测试工具（`scenarios/sim*`、`scenarios/suite.py`、`config/suites.yaml`）、`tests/conftest.py` |
 | 神族 | `claude/stoic-chebyshev-eaf614` | `copilot/races/protoss*`、`config/races/protoss*`、`builds/protoss/`、`docs/races/protoss.md`、神族场景；临时也接共用的小活（例如风筝、不认识的单位编号、`copilot integrate`） |
 | 虫族 | `claude/jolly-lumiere-ec8068` | `copilot/races/zerg*`、`config/races/zerg*`、`builds/zerg/`、`docs/races/zerg.md`、虫族场景、`scenarios/zerg_common.py` |
@@ -20,11 +22,11 @@
 主会话发给会话的每份任务都包括：
 
 1. **Steven 的原话**（中文原样引用），以及他同意了什么。
-2. **现在的状态**：`try-all` 在哪个提交，先快进（fast-forward）到它；相关的发现，带文件和行号、对局文件夹。
+2. **现在的状态**：`master` 在哪个提交，先快进（fast-forward）到它；相关的发现，带文件和行号、对局文件夹。
 3. **要做什么、做完是什么样**：分条写；拿不准的地方写明“你来定，说清楚选了什么”。
 4. **不许碰的文件**：别的会话正在改的。
 5. **要跑的检查**：三族通用的，每个种族都要测；ruff、mypy、pytest（完整输出，不过滤）；相关场景或 `copilot suite lean --only ...`；每个测试不超过 3 分钟；游戏位忙（退出码 4）就等着重试。
-6. **提交规矩**：只在自己的分支上本地提交，不推送，不合进 `try-all` 或 master；`docs/progress.md` 末尾追加；做完回报。
+6. **提交规矩**：只在自己的分支上本地提交，不推送，不合进 master；`docs/progress.md` 末尾追加；做完回报。
 
 会话回报时说：提交号、改了什么、检查结果（带数字）、没做或没验证的、需要 Steven 定的。
 
@@ -33,8 +35,8 @@
 1. **不信回报，信证据**：看提交（`git log`、`git show --stat`）、对局日志或 `copilot runs`，必要时自己看代码。
 2. **在临时副本里合并**（`git worktree add --detach`），按顺序合各分支。
 3. **跑检查**：ruff、mypy、pytest、`copilot suite lean`，以及这次改动相关的模拟对局（`copilot simtest ... --strict`）。
-4. **都过了才合进 `try-all`**：同样顺序合并，再确认 `git diff <测过的提交> HEAD` 为空（树完全一样）。
-5. **清理**：删掉临时副本；把各会话的分支快进到新的 `try-all`（让它们自己做）。
+4. **都过了才合进本地 `master`**（快进；push 等 Steven 同意）：同样顺序合并，再确认 `git diff <测过的提交> HEAD` 为空（树完全一样）。
+5. **清理**：删掉临时副本；把各会话的分支快进到新的 `master`（让它们自己做）。
 
 `copilot integrate`（`docs/agent-harness.md` 第 2 项，在做）会把第 2–4 步变成一条命令。
 

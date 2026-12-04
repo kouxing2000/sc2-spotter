@@ -60,7 +60,7 @@ uv run copilot preflight
 - **中文**：设置 → 时间和语言 → 语言 → 添加“中文（简体）”，勾选“文本到语音转换”（见 [`manual-test.md`](manual-test.md) 的 Windows 准备第 9 步）。教练用找到的第一个中文语音说话（例如 Microsoft Huihui）。
 - **英文**：用 Windows 自带的英文语音（Microsoft David）。没装英文语音时，英文的局照样说中文，并提示一句。
 
-语言在开局窗口里选（标签页右边的 语言 中文 | English），命令行是 `--lang zh|en`；默认中文。
+语言在开局窗口里选（标签页右边的 语言 中文 | English），命令行是 `--lang zh|en`。窗口第一次打开时用 Windows 的显示语言；`copilot play` 不带 `--lang` 时用配置里的语言（`game.language`，中文）。
 
 ## 7. 桌面快捷方式
 

@@ -103,6 +103,16 @@ def private_game_lock(game_lock_dir: Path, monkeypatch: pytest.MonkeyPatch) -> P
 
 
 @pytest.fixture(autouse=True)
+def unknown_windows_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A first start's language (copilot.ui_text.system_language) is pinned to "cannot tell", so
+    it is the test config's, and a test does not change with the machine's display language
+    (CI's runner is English). tests/test_launcher.py tests the real one."""
+    import copilot.launcher as launcher
+
+    monkeypatch.setattr(launcher, "system_language", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def no_sc2(monkeypatch: pytest.MonkeyPatch) -> None:
     import sc2.main
     import sc2.sc2process

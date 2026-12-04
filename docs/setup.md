@@ -60,7 +60,7 @@ The line before it, `ids:`, compares burnysc2's ids with the game's own `stablei
 - **Chinese**: Settings → Time & Language → Language → add "Chinese (Simplified)" and tick "Text-to-speech" (step 9 of the Windows setup in [`manual-test.md`](manual-test.md)). The coach speaks with the first Chinese voice it finds (for example Microsoft Huihui).
 - **English**: the English voice Windows comes with (Microsoft David). Without an English voice, an English game speaks Chinese and says so once.
 
-The language is chosen in the start window (语言 中文 | English, right of the tabs) or with `--lang zh|en`; the default is Chinese.
+The language is chosen in the start window (语言 中文 | English, right of the tabs) or with `--lang zh|en`. The window first opens in Windows' display language; `copilot play` without `--lang` uses the configuration's (`game.language`, Chinese).
 
 ## 7. The desktop shortcut
 

@@ -9980,3 +9980,13 @@ Steven 看到的：“运输机自己一个人冲到了敌方阵营里，没有�
 - **手工验证**（临时目录，不碰桌面、不碰仓库的 `images\`）：生成一张 600 × 300 的 PNG（左红右蓝），`make_shortcut` 建到临时文件夹。读回 ico：5 个条目、偏移首尾相接、每个都是 PNG、上下透明、左红右蓝；Windows 自己（`PrivateExtractIconsW`，即 `exe_icon`）按 256、48、32、16 读这个 ico 都对；`[System.Drawing.Icon]::ExtractAssociatedIcon` 读这个 `.lnk` 得到 32 × 32 的左红右蓝、角上透明，`IconLocation` 是 `...\runs\copilot-icon.ico,0`。没有 `icon.png` 时 `shortcut_settings` 给的是 `C:\Program Files (x86)\StarCraft II\StarCraft II.exe,0`。没有打开窗口，没有启动游戏。
 - **顺带发现，没改**：往一个不存在的文件夹里建快捷方式时，PowerShell 的 `Save()` 失败但退出码是 0，`make_shortcut` 照样返回路径（`--shortcut` 会说 made）。桌面文件夹总在，平时碰不到。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios 全过；SC2PATH 指向空目录，pytest 2426 个全过；`uv run copilot docs --check` 说两份 README 都是最新的。没有 push，没有合进 master。
+
+## 开源前的几项：第一次打开的语言、CI 徽章、SECURITY.md、合并流程文档（2026-12-03，主会话）
+
+Steven 问“what else we may missed for release it public”，看了清单以后说“都做”。
+
+- **第一次打开窗口的语言**：以前没选过语言时一律用配置里的中文，英文 README 还得教人点 English。现在没有 `--lang`、`runs\start-last.json` 里也没有语言时，用 Windows 的显示语言（任何中文是 zh，其他是 en；读不到就照旧用配置的）。`copilot/ui_text.py` 的 `system_language`，`copilot/launcher.py` 的 `initial_choices`。`copilot play` 不带 `--lang` 仍用配置的 `game.language`。已经保存过语言的人（Steven 存的是 zh）不受影响。测试：`tests/conftest.py` 把它固定成“读不到”，现有测试不随机器变；`tests/test_launcher.py` 新加 7 个。
+- **README** 中英两份顶上加了 CI 徽章；README、`docs/usage`、`docs/setup` 里“默认中文”的说法改了。
+- **SECURITY.md**：安全问题走 GitHub 的私密漏洞报告。这个功能只能在公开仓库上打开，设成公开时再开。
+- **`docs/agents.md`**：合并流程从 `try-all` 改成本地 `master`；`docs/agent-harness.md` 是当时的记录，只在开头加一句说明，`copilot integrate` 那行注明现在的行为。
+- 还剩的公开步骤：安装脚本（卡片）、v0.1.0 的 tag 和 Release、社交预览图、设成公开（后两项在 GitHub 网页上）。

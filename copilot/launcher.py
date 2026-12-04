@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.data import AIBuild, Difficulty
 
 from copilot.config import LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
-from copilot.ui_text import ui_words
+from copilot.ui_text import system_language, ui_words
 
 if TYPE_CHECKING:
     from copilot.assists import Catalog
@@ -433,7 +433,9 @@ def initial_choices(
     matchup's; the assists: the last game's that are still assists, given `catalog`; the team
     players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT). For the window
     (copilot/gui.py). `modes`: available_modes(maps), when already known. The language:
-    `language` (--lang), else the last one, else the config's."""
+    `language` (--lang), else the last one, else Windows' display language (system_language:
+    a first start opens in the player's language, not always the config's Chinese), else the
+    config's."""
     game, them = cfg.game, cfg.game.opponent
     playable = modes if modes is not None else available_modes(maps)
     mode = last.get("mode")
@@ -450,7 +452,8 @@ def initial_choices(
         mode=mode,
         allies=remembered_slots(last.get("allies"), DEFAULT_ALLIES),
         more_opponents=remembered_slots(last.get("more_opponents"), DEFAULT_OPPONENTS),
-        language=language or _pick(last.get("language"), LANGUAGES, cfg.game.language),
+        language=language
+        or _pick(last.get("language"), LANGUAGES, system_language() or cfg.game.language),
     )
     builds = build_options(
         first.race, first.vs, library, cfg.default_builds(), cfg.coach.build, first.mode

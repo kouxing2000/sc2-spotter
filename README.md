@@ -2,6 +2,8 @@
 
 **English** | [中文](README.zh.md)
 
+[![CI](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml)
+
 A StarCraft II copilot for games against the computer: it plays your side with you, steps in for a moment when a unit needs it, takes care of routine macro, and coaches you through a build order by voice.
 
 ![Micro: the copilot moves marines out of a Psionic Storm, then splits them against banelings](docs/media/micro.gif)
@@ -151,7 +153,7 @@ You need Windows (developed and tested on Windows 10), StarCraft II (the free ve
    uv run copilot gui --shortcut   # puts "SC2 Copilot" on the desktop
    ```
 
-5. Double-click **SC2 Copilot** on the desktop. The window opens in Chinese the first time: click **English** next to 语言, right of the tabs. Pick your race, the computer and a map, and press **START GAME**.
+5. Double-click **SC2 Copilot** on the desktop. The window opens in your Windows display language (Chinese on a Chinese Windows, English otherwise); switch with 中文 | English, right of the tabs. Pick your race, the computer and a map, and press **START GAME**.
 
 ![The start window in English](docs/media/start-window-en.png)
 

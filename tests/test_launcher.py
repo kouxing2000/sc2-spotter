@@ -36,6 +36,7 @@ from copilot.launcher import (
     swapped_build,
 )
 from copilot.preflight import find_map
+from copilot.ui_text import system_language
 
 CFG = config({"game": {"language": "en"}})  # these tests read the English words
 LIBRARY = load_library()
@@ -211,6 +212,48 @@ def test_a_team_mode_names_its_own_default_build() -> None:
     plain = {"terran": {"zerg": "3rax"}}
     fallback = build_options("terran", "zerg", LIBRARY, plain, mode="2v2")[0]
     assert fallback.note.startswith("the matchup's: 3rax, ")
+
+
+# ---------------------------------------------------------------- the first start's language
+
+
+@pytest.mark.parametrize(
+    ("langid", "language"),
+    [
+        (0x0804, "zh"),  # zh-CN
+        (0x0404, "zh"),  # zh-TW
+        (0x0C04, "zh"),  # zh-HK
+        (0x0409, "en"),  # en-US
+        (0x0411, "en"),  # ja-JP: not Chinese, English
+    ],
+)
+def test_the_system_language_is_windows_display_language(langid: int, language: str) -> None:
+    assert system_language(lambda: langid) == language
+
+
+def test_the_system_language_is_unknown_when_windows_cannot_say() -> None:
+    def broken() -> int:
+        raise OSError("no kernel32")
+
+    assert system_language(broken) is None
+
+
+def test_a_first_start_opens_in_windows_language(
+    maps_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing remembered and no --lang: Windows' display language (2026-12-03, before the
+    open-source release: a first start opened in Chinese for everyone). A remembered language
+    and --lang still win."""
+    maps = installed_maps(maps_dir)
+    monkeypatch.setattr(launcher, "system_language", lambda: "en")
+    assert initial_choices(CFG, maps, LIBRARY, {}).language == "en"
+    assert initial_choices(CFG, maps, LIBRARY, {"language": "zh"}).language == "zh"
+    assert initial_choices(CFG, maps, LIBRARY, {}, language="zh").language == "zh"
+    monkeypatch.setattr(launcher, "system_language", lambda: "zh")
+    assert initial_choices(CFG, maps, LIBRARY, {}).language == "zh"
+    assert initial_choices(CFG, maps, LIBRARY, {"language": "en"}).language == "en"
+    monkeypatch.setattr(launcher, "system_language", lambda: None)  # cannot tell: the config's
+    assert initial_choices(CFG, maps, LIBRARY, {}).language == CFG.game.language
 
 
 # ---------------------------------------------------------------- remembered choices

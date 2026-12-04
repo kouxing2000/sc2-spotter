@@ -2,6 +2,8 @@
 
 [English](README.md) | **中文**
 
+[![CI](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml/badge.svg)](https://github.com/kouxing2000/sc2_assist/actions/workflows/ci.yml)
+
 对电脑打星际争霸 II 时的副驾驶：和你一起操作你这一方，兵需要时短暂接管一下，替你做日常的运营，并用语音带你走一套 build order。
 
 ![微操：副驾把机枪兵拉出灵能风暴，再对着毒爆虫散开](docs/media/micro.gif)
@@ -151,7 +153,7 @@
    uv run copilot gui --shortcut   # 桌面上多一个 “SC2 Copilot”
    ```
 
-5. 双击桌面上的 **SC2 Copilot**，选你的种族、电脑和地图，按 **开始游戏**。
+5. 双击桌面上的 **SC2 Copilot**。第一次打开时，窗口用 Windows 的显示语言（中文 Windows 显示中文，其他显示英文），标签页右边的 中文 | English 可以切换。选你的种族、电脑和地图，按 **开始游戏**。
 
 ![中文的开局窗口](docs/media/start-window-zh.png)
 
