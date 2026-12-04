@@ -9990,3 +9990,15 @@ Steven 问“what else we may missed for release it public”，看了清单以�
 - **SECURITY.md**：安全问题走 GitHub 的私密漏洞报告。这个功能只能在公开仓库上打开，设成公开时再开。
 - **`docs/agents.md`**：合并流程从 `try-all` 改成本地 `master`；`docs/agent-harness.md` 是当时的记录，只在开头加一句说明，`copilot integrate` 那行注明现在的行为。
 - 还剩的公开步骤：安装脚本（卡片）、v0.1.0 的 tag 和 Release、社交预览图、设成公开（后两项在 GitHub 网页上）。
+## 种族卡片上的图案一键切换（2026-12-03，图案会话）
+
+Steven："I just want user easy to exchange the race icon, maybe one click for them to switch?"；给了三种理解后，他选的是“种族卡片上的图案一键切换”：种族卡片上，一下子在画出来的图案和用户自己放进 `images\` 的官方图片之间切换。分支先快进到 master 的 7964f71（`images\icon.png`），图标那部分没动。
+
+- **开关**：“你的种族”那一行的右边，“图案 画的 | 图片”（英文 “EMBLEMS drawn | pictures”），和右上角的语言开关一个样子（`Mode.Seg.Toolbutton`）。点一下，你的和电脑的 8 张卡片马上一起换，不用重开窗口；没有图片的种族两种状态下都画图案。游戏进行时也能切（只换样子，不算输入，不跟着 `set_inputs` 变灰）。
+- **记住**：`runs\start-last.json` 里的 `"emblems": "drawn"` 或 `"pictures"`，点的时候就写（新加的 `launcher.remember`，`remember_language` 改成用它）。这是窗口自己的设置，不是一局的选择：`save_last`（按开始游戏时）保留文件里原有的 `emblems`（`WINDOW_SETTINGS`），换语言重建窗口时也带过去。没有这个键（旧文件）或值不认识：有图片就用图片，所以老用户在点之前什么都不变。
+- **一张种族图片都没有**（只有 `icon.png` 或地图的图不算）：开关是灰的，停在“画的”，点了没反应，也不写文件；卡片下面（原来那条空白的位置）多一行小字，中文“自己的图片：把 terran.png、protoss.png、zerg.png、random.png 放进 images\ 再重开窗口（点此打开）”，英文 “Your own pictures: put terran.png, protoss.png, zerg.png, random.png in images\ and reopen (click to open the folder)”。鼠标移上去变成蓝色带下划线，点一下用资源管理器打开 `images\`（不存在先建；`open_in_windows`，即 `os.startfile`）。跟着面板宽度折行，中英文都是一行：100% 缩放下窗口高 819 像素（原来 809）；有图片时不变（809）。
+- **代码**：`copilot/gui.py`（`_emblems_switch`、`switch_emblems`、`open_images`；`refresh_cards` 把开关传给卡片），`copilot/gui_theme.py`（`RaceCard.set(..., picture)`、`show_picture`；新样式 `Link.TLabel`），`copilot/launcher.py`（`EMBLEMS`、`DRAWN`、`PICTURES`、`WINDOW_SETTINGS`、`remember`），`config/ui.en.yaml`、`ui.zh.yaml` 各 4 个新词。
+- **文档**：`images/README.md`、`docs/usage.md`、`docs/usage.zh.md` 各加一两句。
+- **单测**（新加 5 个）：`tests/test_gui.py` 4 个：点“画的”8 张卡都画图案，点“图片”换回来，没图片的种族一直是画的，鼠标移上去重画、换种族都不变，游戏进行时也能切、图片照样变淡，每次点都写进 start-last.json；记住的“画的”重开窗口、开始游戏、换语言后都还在，旧文件和不认识的值用图片；没有种族图片时开关灰、点了没用、提示列出四个文件，在提示上点一下（`event_generate`）调到打桩的 `os.startfile`、文件夹建出来，只有 `icon.png` 也算没有，放进一张 `random.png` 重开就没有提示、只有随机那张是图片；两种语言的开关文字和提示。`tests/test_launcher.py` 1 个：`remember` 之后再 `save_last`，`emblems` 还在，读不了的文件重写。`tests/test_languages.py` 原来就查两种语言的键一样、代码用到的词都在文件里（开关的两个词因此写成字面的键，不用 f-string 拼）。
+- **截图**（不进仓库，`docs/media/` 没动）：原来的截图也是临时脚本拍的，这次照样在暂存目录写了一个：生成四张不同颜色的圆盘图放进 worktree 的 `images\`（拍完删掉），窗口无边框、完全透明地放在屏幕左上角，用 `PrintWindow`（`PW_RENDERFULLCONTENT`）截，`Picture.png()` 写 PNG，没装新包。先试过放在屏幕外，截出来全黑（Tk 不画屏幕外的部分），所以改成透明。没开游戏。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（229 个文件）全过；SC2PATH 指向空目录，pytest 2431 个全过；`uv run copilot docs --check` 两份 README 都是最新的。没有 push，没有合进 master。

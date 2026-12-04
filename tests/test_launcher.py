@@ -319,6 +319,26 @@ def test_an_unreadable_last_file_is_ignored(tmp_path: Path) -> None:
     assert load_last(path) == {}
 
 
+def test_the_windows_own_settings_outlive_a_game(tmp_path: Path) -> None:
+    """The race cards' EMBLEMS (and the language) are kept at once; a game saved afterwards
+    keeps the emblems as they were, its own choices replaced; an old file has none."""
+    from copilot.launcher import DRAWN, EMBLEMS, remember, remember_language
+
+    path = tmp_path / "runs" / "start-last.json"
+    save_last(Choices("protoss", "terran", "Hard", "Air", "Simple64", language="en"), path)
+    assert EMBLEMS not in load_last(path)  # from before the switch: the window's default
+    remember(EMBLEMS, DRAWN, path)
+    remember_language("zh", path)
+    saved = load_last(path)
+    assert (saved[EMBLEMS], saved["language"], saved["race"]) == (DRAWN, "zh", "protoss")
+    save_last(Choices("zerg", "zerg", "Easy", "Rush", "Simple64", language="en"), path)
+    saved = load_last(path)
+    assert (saved[EMBLEMS], saved["language"], saved["race"]) == (DRAWN, "en", "zerg")
+    path.write_text("{not json", encoding="utf-8")  # unreadable: written anew
+    remember(EMBLEMS, DRAWN, path)
+    assert json.loads(path.read_text(encoding="utf-8")) == {EMBLEMS: DRAWN}
+
+
 def test_no_maps_installed_keeps_the_configs_map() -> None:
     assert initial_choices(CFG, [], LIBRARY, {}).map == "Simple64"
 

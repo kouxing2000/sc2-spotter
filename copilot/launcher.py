@@ -20,7 +20,8 @@ Each choice starts on the last game's (runs/start-last.json, UTF-8; runs/ is not
 under AppData), else the config's (initial_choices). The game is a `copilot play` command
 (Choices.play_argv, command_line: the window shows it), which takes the machine's game lock. The
 language (zh | en, Steven 2026-11-27) is remembered with the rest and is the coach's too
-(`--lang` on the play command).
+(`--lang` on the play command). So is what the race cards show (EMBLEMS: drawn | pictures),
+a setting of the window's that no game changes.
 
 There was also a console menu, `copilot start` and start.cmd; Steven, 2026-11-30: "we don't
 need command start option". The window is the only menu.
@@ -46,6 +47,12 @@ if TYPE_CHECKING:
     from copilot.config import Config
 
 LAST_PATH = REPO_ROOT / "runs" / "start-last.json"
+# The window's own settings in it, not a game's choices: a game saved (save_last) keeps them.
+# EMBLEMS: what the race cards show, the drawn emblems or the pictures in images/ (copilot/gui.py;
+# none saved: the pictures, when there are any)
+EMBLEMS = "emblems"
+DRAWN, PICTURES = "drawn", "pictures"
+WINDOW_SETTINGS = (EMBLEMS,)
 DEFAULT_BUILD = "default"  # "the matchup's build": no --build
 NO_BUILD = "none"  # copilot.coach.library.NO_BUILD
 
@@ -359,22 +366,36 @@ def saved_form(choices: Choices) -> dict[str, Any]:
     return {k: v for k, v in data.items() if v is not None}
 
 
-def save_last(choices: Choices, path: Path = LAST_PATH) -> None:
+def _saved(path: Path) -> dict[str, Any]:
+    """runs/start-last.json as it is; {} when there is none or it is not readable."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(data: Mapping[str, Any], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = saved_form(choices)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def save_last(choices: Choices, path: Path = LAST_PATH) -> None:
+    """The game's choices; the window's own settings (WINDOW_SETTINGS) stay as they were."""
+    before = _saved(path)
+    kept = {k: before[k] for k in WINDOW_SETTINGS if isinstance(before.get(k), str)}
+    _write({**saved_form(choices), **kept}, path)
+
+
+def remember(key: str, value: str, path: Path = LAST_PATH) -> None:
+    """A setting changed in the window (the language, the race cards' EMBLEMS): kept at once,
+    the last game's choices as they are."""
+    _write({**_saved(path), key: value}, path)
 
 
 def remember_language(language: str, path: Path = LAST_PATH) -> None:
     """The language switched in the window: kept at once, the last game's choices as they are."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data = data if isinstance(data, dict) else {}
-    data["language"] = language
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    remember("language", language, path)
 
 
 # ---------------------------------------------------------------- what the window starts on

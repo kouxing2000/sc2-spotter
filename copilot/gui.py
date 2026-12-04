@@ -2,7 +2,10 @@
 this cmd, can you make it a real ui for me"). Tkinter from the standard library: no new
 dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
 
-  your race / computer's race   race cards: terran, protoss, zerg, random (copilot/gui_theme.py)
+  your race / computer's race   race cards: terran, protoss, zerg, random (copilot/gui_theme.py);
+                                EMBLEMS drawn | pictures above them switches every card between
+                                its drawn emblem and its picture in images/ (one click,
+                                remembered; greyed with a hint to the folder when it has none)
   difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild); a meter for the level
   map                           dropdown of the installed maps (copilot.launcher.installed_maps),
                                 with the map's own minimap and its start locations
@@ -86,10 +89,13 @@ from copilot.images import (
 from copilot.launcher import (
     AI_BUILDS,
     DIFFICULTIES,
+    DRAWN,
+    EMBLEMS,
     LAST_PATH,
     MAX_SLOTS,
     MODES,
     ONE_V_ONE,
+    PICTURES,
     RACES,
     TEAM_SIZES,
     Choices,
@@ -104,6 +110,7 @@ from copilot.launcher import (
     is_test_map,
     load_last,
     maps_for_mode,
+    remember,
     remember_language,
     save_last,
     saved_form,
@@ -519,6 +526,11 @@ class LauncherWindow:
             picture = fitted(race_file(race, images_dir), *box, cache=cache_dir)
             if picture is not None:
                 self.race_pictures[race] = (photo(tk, picture), photo(tk, picture.faded(0.6)))
+        # the cards' pictures or their drawn emblems (the EMBLEMS switch; start-last.json): the
+        # pictures unless "drawn" is saved; no picture at all, drawn (the switch greyed)
+        saved = last.get(EMBLEMS)
+        self.emblems_wanted: str = saved if saved in (DRAWN, PICTURES) else PICTURES
+        self.emblems = tk.StringVar(value=self.emblems_wanted if self.race_pictures else DRAWN)
         self.race = tk.StringVar(value=first.race)
         self.vs = tk.StringVar(value=first.vs)
         self.mode = tk.StringVar(value=first.mode)
@@ -548,6 +560,7 @@ class LauncherWindow:
                 )
                 card.canvas.grid(row=0, column=i, padx=(0, int(6 * u)))
                 self.cards[key].append(card)
+        self._emblems_switch(left)
 
         self.difficulties = named(DIFFICULTIES, t)
         self.styles = named(AI_BUILDS, t)
@@ -927,9 +940,30 @@ class LauncherWindow:
             var.set(race)  # its trace refreshes the builds and the cards
 
     def refresh_cards(self) -> None:
+        picture = self.emblems.get() == PICTURES  # a race without one stays drawn either way
         for key, var in (("race", self.race), ("vs", self.vs)):
             for card in self.cards[key]:
-                card.set(card.race == var.get(), self.cards_enabled)
+                card.set(card.race == var.get(), self.cards_enabled, picture)
+
+    def switch_emblems(self) -> None:
+        """The EMBLEMS switch was clicked: every race card at once, its picture from images/ or
+        its drawn emblem, remembered for next time (start-last.json). Nothing without a
+        picture (the switch is greyed then)."""
+        if not self.race_pictures:
+            self.emblems.set(DRAWN)
+            return
+        chosen = self.emblems.get()
+        if chosen != self.emblems_wanted:
+            self.emblems_wanted = chosen
+            remember(EMBLEMS, chosen, self.last_path)
+        self.refresh_cards()
+
+    def open_images(self) -> None:
+        """images/ in Explorer (made when it is not there), to put the race pictures in."""
+        with contextlib.suppress(OSError):
+            self.images_dir.mkdir(parents=True, exist_ok=True)
+        if self.images_dir.is_dir():
+            self.open_path(self.images_dir)
 
     def refresh_mode(self) -> None:
         """Another mode: its maps (the one chosen for it before, else its first), its players'
@@ -1274,6 +1308,49 @@ class LauncherWindow:
                 return
         self.root.destroy()
 
+    # ------------------------------------------------------------ the race cards' emblems
+
+    def _emblems_switch(self, left: Any) -> None:
+        """EMBLEMS  drawn | pictures, at the right of YOUR RACE above the cards (Steven,
+        2026-12-03: "种族卡片上的图案一键切换"). Greyed when images/ has no race picture, and a
+        small line under the cards says which files to put there; a click on it opens the
+        folder. Not one of the inputs: it may switch while a game runs."""
+        from tkinter import ttk
+
+        u, t = self.unit, self.words
+        frame = ttk.Frame(left, style="Panel.TFrame")
+        frame.grid(row=0, column=0, columnspan=3, sticky="e", pady=(0, 2))
+        ttk.Label(frame, text=t("gui_emblems"), style="Small.TLabel").grid(
+            row=0, column=0, padx=(0, int(6 * u))
+        )
+        self.emblems_buttons: dict[str, Any] = {}
+        for i, (value, word) in enumerate(
+            ((DRAWN, "gui_emblems_drawn"), (PICTURES, "gui_emblems_pictures"))
+        ):
+            button = ttk.Radiobutton(
+                frame,
+                text=t(word),
+                value=value,
+                variable=self.emblems,
+                style="Mode.Seg.Toolbutton",
+                takefocus=False,
+                command=self.switch_emblems,
+            )
+            button.grid(row=0, column=i + 1, sticky="ew")
+            if not self.race_pictures:
+                button.state(["disabled"])
+            self.emblems_buttons[value] = button
+        self.emblems_hint: Any = None
+        if self.race_pictures:
+            return
+        hint = ttk.Label(left, text=t("gui_emblems_hint"), style="Small.TLabel", cursor="hand2")
+        hint.grid(row=4, column=0, columnspan=3, sticky="w", pady=(int(4 * u), int(2 * u)))
+        hint.bind("<Button-1>", lambda _e: self.open_images())
+        hint.bind("<Enter>", lambda _e: hint.configure(style="Link.TLabel"))
+        hint.bind("<Leave>", lambda _e: hint.configure(style="Small.TLabel"))
+        wrap_to(left, hint, less=int(20 * u))  # the panel's width less its padding
+        self.emblems_hint = hint
+
     # ------------------------------------------------------------ the language
 
     def _language_switch(self, outer: Any) -> None:
@@ -1312,7 +1389,7 @@ class LauncherWindow:
             self.language_var.set(self.language)
             return self
         remember_language(language, self.last_path)
-        now = saved_form(self.choices())
+        now = {**saved_form(self.choices()), EMBLEMS: self.emblems_wanted}
         for child in self.root.winfo_children():
             child.destroy()
         window = LauncherWindow(

@@ -4,7 +4,8 @@ icon read from his own install. No image library: PNG is read and written with z
 with numpy (both already here through burnysc2).
 
   images/terran.png  protoss.png  zerg.png  random.png    the race cards (instead of the drawn
-                                                           emblems)
+                                                           emblems; the window's EMBLEMS switch
+                                                           flips between the two)
   images/maps/<map name>.png                               a map's picture (instead of its minimap)
   images/icon.png                                          the window, taskbar and header icon,
                                                            and the desktop shortcut's (as an ICO)

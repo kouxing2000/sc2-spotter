@@ -3,9 +3,9 @@ and the difficulty meter, all drawn with Tk itself (no image files, no new depen
 
 The race emblems are simple shapes drawn here (a shield, a crystal, claw marks, a question
 mark) in each race's color, not Blizzard's artwork; a picture Steven puts in images/ (official
-art he chose, copilot/images.py) takes an emblem's place, and the header shows StarCraft II's
-own icon from his install. Sizes are in points (`unit` = pixels per point), so the window keeps
-its proportions on a scaled (Retina) display.
+art he chose, copilot/images.py) takes an emblem's place while the window's emblems switch says
+pictures, and the header shows StarCraft II's own icon from his install. Sizes are in points
+(`unit` = pixels per point), so the window keeps its proportions on a scaled (Retina) display.
 """
 
 from __future__ import annotations
@@ -186,6 +186,8 @@ def apply_theme(root: Any) -> Any:
         )
     style.configure("Changed.TLabel", background=PANEL, foreground=ACCENT)  # an assist changed
     style.configure("Small.TLabel", background=PANEL, foreground=MUTED, font=(FONT, 8))
+    # a Small line that opens something: under the mouse it looks like a link
+    style.configure("Link.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 8, "underline"))
     return style
 
 
@@ -229,7 +231,8 @@ class Header:
 
 class RaceCard:
     """One clickable race tile: its emblem (or `pictures`: Steven's image as PhotoImages, as
-    it is and faded for a disabled card) and its name; the chosen one has a bright border."""
+    it is and faded for a disabled card, while `show_picture`: the window's emblems switch)
+    and its name; the chosen one has a bright border."""
 
     WIDTH, HEIGHT = 62, 56  # points
     PICTURE = (44, 32)  # points: the box a picture is fitted to
@@ -249,6 +252,7 @@ class RaceCard:
         self.race, self.unit, self.pictures = race, unit, pictures
         self.name = name or race.capitalize()
         self.selected, self.enabled, self.hover = False, True, False
+        self.show_picture = True  # its picture, when it has one; False: the drawn emblem
         self.canvas = tk.Canvas(
             parent,
             width=int(self.WIDTH * unit),
@@ -270,8 +274,9 @@ class RaceCard:
         self.hover = on
         self.draw()
 
-    def set(self, selected: bool, enabled: bool) -> None:
-        self.selected, self.enabled = selected, enabled
+    def set(self, selected: bool, enabled: bool, picture: bool = True) -> None:
+        """Chosen or not, clickable or not (a game runs), its picture or the drawn emblem."""
+        self.selected, self.enabled, self.show_picture = selected, enabled, picture
         self.canvas.configure(cursor="hand2" if enabled else "arrow")
         self.draw()
 
@@ -290,7 +295,7 @@ class RaceCard:
         c.create_rectangle(
             thick, thick, w - thick, h - thick, fill=fill, outline=outline, width=thick
         )
-        if self.pictures is not None:
+        if self.pictures is not None and self.show_picture:
             image = self.pictures[0] if self.enabled else self.pictures[1]
             c.create_image(w / 2, h * 0.40, image=image)
         else:

@@ -757,6 +757,134 @@ def test_a_race_picture_replaces_the_drawn_emblem(
     assert window.cards["race"][2].pictures is None  # zerg: drawn
 
 
+# the race cards' EMBLEMS switch (Steven, 2026-12-03: "种族卡片上的图案一键切换")
+
+
+def race_pictures(tmp_path: Path, *races: str) -> Path:
+    folder = tmp_path / "images"
+    folder.mkdir(exist_ok=True)
+    for race in races:
+        (folder / f"{race}.png").write_bytes(a_picture().png())
+    return folder
+
+
+def card_shows(card: Any) -> str:
+    """What a race card shows: "picture" (an image on its canvas) or "drawn" (the emblem's
+    shapes, no image)."""
+    kinds = [card.canvas.type(i) for i in card.canvas.find_all()]
+    if "image" in kinds:
+        return "picture"
+    assert {"polygon", "line", "oval"} & set(kinds), kinds  # the emblem is there
+    return "drawn"
+
+
+def every_card(window: LauncherWindow) -> dict[str, list[str]]:
+    return {key: [card_shows(c) for c in cards] for key, cards in window.cards.items()}
+
+
+def test_one_click_switches_every_race_card(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Pictures by default when there are any; a click on drawn puts the emblems on every card
+    (yours and the computer's) at once, a click on pictures brings them back; a race with no
+    picture stays drawn either way. Each click is kept in start-last.json at once."""
+    race_pictures(tmp_path, "terran", "protoss")
+    window = make_window(root, maps_dir, tmp_path)
+    buttons = window.emblems_buttons
+    assert window.emblems.get() == "pictures" and window.emblems_hint is None
+    assert not any(b.instate(["disabled"]) for b in buttons.values())
+    with_pictures = ["picture", "picture", "drawn", "drawn"]  # terran protoss zerg random
+    assert every_card(window) == {"race": with_pictures, "vs": with_pictures}
+    buttons["drawn"].invoke()  # what a click on it runs
+    assert every_card(window) == {"race": ["drawn"] * 4, "vs": ["drawn"] * 4}
+    assert load_last(tmp_path / "last.json")["emblems"] == "drawn"
+    terran = window.cards["race"][0]
+    terran._hover(True)  # redrawn under the mouse: still drawn
+    assert card_shows(terran) == "drawn"
+    window.pick_race(window.race, "protoss")  # another race: the cards stay drawn
+    assert every_card(window)["race"] == ["drawn"] * 4
+    buttons["pictures"].invoke()
+    assert every_card(window) == {"race": with_pictures, "vs": with_pictures}
+    assert load_last(tmp_path / "last.json")["emblems"] == "pictures"
+    window.start()  # a game runs: the switch still works, the pictures fade with the cards
+    assert not buttons["drawn"].instate(["disabled"])
+    buttons["drawn"].invoke()
+    assert every_card(window)["race"] == ["drawn"] * 4
+    buttons["pictures"].invoke()
+    assert terran.pictures is not None
+    image = next(i for i in terran.canvas.find_all() if terran.canvas.type(i) == "image")
+    assert terran.canvas.itemcget(image, "image") == str(terran.pictures[1])  # faded
+
+
+def test_the_emblems_choice_is_remembered(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Saved: opens drawn; a game started keeps it; the language switch carries it. An old
+    start-last.json without it, or a value it does not know: the pictures."""
+    from copilot.launcher import save_last
+
+    race_pictures(tmp_path, "zerg")
+    last = tmp_path / "last.json"
+    save_last(Choices("terran", "zerg", "Hard", "Air", "Simple64", language="en"), last)
+    assert make_window(root, maps_dir, tmp_path).emblems.get() == "pictures"  # an old file
+    first = make_window(root, maps_dir, tmp_path)
+    first.emblems_buttons["drawn"].invoke()
+    window = make_window(root, maps_dir, tmp_path)  # opened again
+    assert window.emblems.get() == "drawn"
+    assert every_card(window)["vs"] == ["drawn"] * 4
+    window.start()  # the game's choices saved: the emblems stay
+    assert load_last(last)["emblems"] == "drawn"
+    window.finish(0)
+    window.language_var.set("zh")
+    chinese = window.switch_language()
+    BUILT.append(chinese)
+    assert chinese.emblems.get() == "drawn" and every_card(chinese)["vs"] == ["drawn"] * 4
+    last.write_text(json.dumps({"emblems": "sparkly"}), encoding="utf-8")
+    assert make_window(root, maps_dir, tmp_path).emblems.get() == "pictures"
+
+
+def test_no_race_picture_greys_the_switch_and_points_to_the_folder(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """images/ without a race picture (icon.png and a map's do not count): the switch greyed
+    on drawn, a click on it does nothing; a small line names the four files, and a click on
+    it opens the folder in Explorer (made first when it is not there)."""
+    opened: list[Path] = []
+    monkeypatch.setattr(gui.os, "startfile", opened.append, raising=False)
+    monkeypatch.setattr(gui.subprocess, "Popen", lambda *a, **k: pytest.fail("not Notepad"))
+    images_dir = tmp_path / "images"
+    assert not images_dir.exists()
+    window = make_window(root, maps_dir, tmp_path)
+    buttons = window.emblems_buttons
+    assert window.emblems.get() == "drawn"
+    assert all(b.instate(["disabled"]) for b in buttons.values())
+    buttons["pictures"].invoke()  # greyed: nothing
+    assert window.emblems.get() == "drawn" and not (tmp_path / "last.json").exists()
+    assert every_card(window) == {"race": ["drawn"] * 4, "vs": ["drawn"] * 4}
+    hint = window.emblems_hint
+    assert hint is not None and str(hint.cget("cursor")) == "hand2"
+    text = str(hint.cget("text"))
+    assert all(f"{race}.png" in text for race in ("terran", "protoss", "zerg", "random"))
+    assert "images\\" in text
+    hint.event_generate("<Button-1>")  # a click on it
+    assert opened == [images_dir] and images_dir.is_dir()
+    window.set_inputs(False)  # a game ran: still greyed after it
+    window.set_inputs(True)
+    assert all(b.instate(["disabled"]) for b in buttons.values())
+    (images_dir / "icon.png").write_bytes(a_picture().png())  # not a race's
+    assert make_window(root, maps_dir, tmp_path).emblems_hint is not None
+    race_pictures(tmp_path, "random")
+    window = make_window(root, maps_dir, tmp_path)  # reopened with one: no hint, switch on
+    assert window.emblems_hint is None and window.emblems.get() == "pictures"
+    assert every_card(window)["race"] == ["drawn", "drawn", "drawn", "picture"]
+
+
+def test_the_emblems_switch_in_both_languages(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    english, chinese = ["EMBLEMS", "drawn", "pictures"], ["图案", "画的", "图片"]
+    for cfg, words in ((CFG, english), (config(), chinese)):
+        window = make_window(root, maps_dir, tmp_path, cfg=cfg)
+        assert label_texts(window.emblems_buttons["drawn"].master) == words
+        hint = str(window.emblems_hint.cget("text"))
+        assert "terran.png" in hint and "images\\" in hint
+        assert hint.isascii() == (cfg is CFG)  # the English has no Chinese in it
+
+
 def test_a_map_picture_replaces_the_minimap(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     (tmp_path / "images" / "maps").mkdir(parents=True)
     (tmp_path / "images" / "maps" / "Simple64.png").write_bytes(a_picture(300, 200).png())
