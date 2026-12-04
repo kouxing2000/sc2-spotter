@@ -35,11 +35,14 @@ last game's choices untouched) and builds the window again with what was chosen 
 
 No console: the "SC2 Copilot" shortcut (`copilot gui --shortcut` makes it on the desktop) runs
 `uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
-window; the game process gets a hidden one, which the voice's PowerShell inherits.
+window; the game process gets a hidden one, which the voice's PowerShell inherits. The window's
+icon and the shortcut's: images/icon.png when there is one (the shortcut's made into
+runs/copilot-icon.ico; Steven, 2026-12-03: "加上"), else StarCraft II's.
 """
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 import re
@@ -75,8 +78,10 @@ from copilot.images import (
     fitted,
     game_exe,
     map_file,
+    own_icon,
     photo,
     race_file,
+    write_ico,
 )
 from copilot.launcher import (
     AI_BUILDS,
@@ -119,6 +124,7 @@ POLL_MS = 300
 LOG_LINES = 2000  # the window keeps this many lines of the game's output
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SHORTCUT_NAME = "SC2 Copilot.lnk"
+SHORTCUT_ICO = REPO_ROOT / "runs" / "copilot-icon.ico"  # the shortcut's, from images/icon.png
 ANSI = re.compile(r"\x1b\[[0-9;]*m")  # loguru's colors
 # burnysc2's loguru prefix ("2026-11-23 20:28:29.677 -08:00 | INFO     | sc2.main:_play:225 - "),
 # shown as "20:28:29 sc2: "
@@ -404,8 +410,9 @@ class LauncherWindow:
         last: dict[str, Any] | None = None,
         screen: Callable[[Any], tuple[int, int, int, int]] | None = None,
     ) -> None:
-        """`images_dir`: Steven's pictures (copilot/images.py); `game_icon`: the StarCraft II
-        icon (default: from StarCraft II.exe in the install); `assists`: the assists of `cfg`
+        """`images_dir`: Steven's pictures (copilot/images.py); its icon.png is the window's
+        icon, else `game_icon`: the StarCraft II icon (default: from StarCraft II.exe in the
+        install), else a drawn one; `assists`: the assists of `cfg`
         (default: read from it, copilot/assists.py). `language`: --lang (else the last one,
         else the config's); `last`: start from these choices, not runs/start-last.json (the
         window built again in another language). `screen`: the desktop's free area the window
@@ -465,10 +472,11 @@ class LauncherWindow:
         apply_theme(root)
         u = self.unit = points(root)
         # Tk drops an image nobody refers to: every PhotoImage shown is kept on self
-        sc2 = (game_icon or (lambda: exe_icon(game_exe())))()
-        if sc2 is not None:  # StarCraft II's own icon: the window, the taskbar, the header
-            self.icons = [photo(tk, sc2.fit(n)) for n in (256, 64, 32)]
-            self.logo: Any = photo(tk, sc2.fit(int(Header.LOGO_POINTS * u)))
+        # the window, the taskbar, the header: images/icon.png, else StarCraft II's own icon
+        icon = own_icon(images_dir, cache_dir) or (game_icon or (lambda: exe_icon(game_exe())))()
+        if icon is not None:
+            self.icons = [photo(tk, icon.square(n)) for n in (256, 64, 32)]
+            self.logo: Any = photo(tk, icon.fit(int(Header.LOGO_POINTS * u)))
         else:
             self.icons, self.logo = [window_icon(tk)], None
         root.iconphoto(True, *self.icons)
@@ -1446,31 +1454,59 @@ def uvw_path() -> Path | None:
     return Path(found) if found else None
 
 
-def shortcut_settings(uvw: Path, repo: Path = REPO_ROOT) -> dict[str, str]:
-    """What the shortcut runs: uv's windowless uvw, this repo's project, pythonw (no console)."""
+def shortcut_icon(
+    uvw: Path, images_dir: Path = IMAGES_DIR, cache_dir: Path = CACHE_DIR, ico: Path = SHORTCUT_ICO
+) -> str:
+    """The shortcut's IconLocation: images/icon.png made into `ico` (a .lnk cannot show a PNG),
+    else StarCraft II.exe's icon, else uvw's."""
     from copilot.preflight import current_layout, resolve_root
 
+    own = own_icon(images_dir, cache_dir)
+    if own is not None:
+        with contextlib.suppress(OSError):  # not written: the game's icon, as without one
+            return f"{write_ico(own, ico)},0"
     layout = current_layout()
-    icon = str(uvw)
     if layout is not None:
         game = resolve_root(os.environ, layout)[0] / "StarCraft II.exe"
         if game.is_file():
-            icon = f"{game},0"
+            return f"{game},0"
+    return str(uvw)
+
+
+def shortcut_settings(
+    uvw: Path,
+    repo: Path = REPO_ROOT,
+    *,
+    images_dir: Path = IMAGES_DIR,
+    cache_dir: Path = CACHE_DIR,
+    ico: Path = SHORTCUT_ICO,
+) -> dict[str, str]:
+    """What the shortcut runs: uv's windowless uvw, this repo's project, pythonw (no console);
+    its icon: shortcut_icon."""
     return {
         "LNK_NAME": SHORTCUT_NAME,
         "LNK_TARGET": str(uvw),
         "LNK_ARGS": f'run --directory "{repo}" pythonw -m copilot.main gui',
         "LNK_WORKDIR": str(repo),
-        "LNK_ICON": icon,
+        "LNK_ICON": shortcut_icon(uvw, images_dir, cache_dir, ico),
     }
 
 
-def make_shortcut(folder: Path | None = None, run: Callable[..., Any] = subprocess.run) -> Path:
-    """`SC2 Copilot.lnk` on the desktop (or in `folder`); returns its path."""
+def make_shortcut(
+    folder: Path | None = None,
+    run: Callable[..., Any] = subprocess.run,
+    *,
+    images_dir: Path = IMAGES_DIR,
+    cache_dir: Path = CACHE_DIR,
+    ico: Path = SHORTCUT_ICO,
+) -> Path:
+    """`SC2 Copilot.lnk` on the desktop (or in `folder`); returns its path. Its icon is
+    images/icon.png when there is one (written to `ico`), else StarCraft II's."""
     uvw = uvw_path()
     if uvw is None:
         raise FileNotFoundError("uvw.exe not found in ~/.local/bin or on PATH (it comes with uv)")
-    env = {**os.environ, **shortcut_settings(uvw)}
+    settings = shortcut_settings(uvw, images_dir=images_dir, cache_dir=cache_dir, ico=ico)
+    env = {**os.environ, **settings}
     if folder is not None:
         env["LNK_DIR"] = str(folder)
     done = run(

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import struct
 import subprocess
 import sys
 from collections.abc import Iterator, Sequence
@@ -207,14 +208,58 @@ def test_the_shortcut_runs_the_window_without_a_console(
         seen.append({"command": command, **kw})
         return subprocess.CompletedProcess(command, 0, stdout=f"{tmp_path / 'x.lnk'}\n")
 
-    assert gui.make_shortcut(tmp_path, run=run) == tmp_path / "x.lnk"
+    own = own_pictures(tmp_path)  # never Steven's images/ or runs/
+    assert gui.make_shortcut(tmp_path, run=run, **own) == tmp_path / "x.lnk"
     env = seen[0]["env"]
     assert env["LNK_TARGET"] == str(uvw) and env["LNK_DIR"] == str(tmp_path)
     assert env["LNK_ARGS"] == f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui'
     assert env["LNK_WORKDIR"] == str(REPO_ROOT) and env["LNK_NAME"] == "SC2 Copilot.lnk"
     monkeypatch.setattr(gui, "uvw_path", lambda: None)
     with pytest.raises(FileNotFoundError, match=r"uvw\.exe"):
-        gui.make_shortcut(tmp_path, run=run)
+        gui.make_shortcut(tmp_path, run=run, **own)
+
+
+def own_pictures(tmp_path: Path) -> dict[str, Path]:
+    """The shortcut's images/, cache and .ico in the test's folder."""
+    return {
+        "images_dir": tmp_path / "images",
+        "cache_dir": tmp_path / "image-cache",
+        "ico": tmp_path / "runs" / "copilot-icon.ico",
+    }
+
+
+def test_the_shortcut_icon_is_icon_png_else_the_game(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The .ico itself is checked entry by entry in tests/test_images.py."""
+    from copilot import preflight
+    from copilot.images import ICO_SIZES, read_png
+
+    uvw = touch(tmp_path / "bin" / "uvw.exe")
+    game = touch(tmp_path / "sc2" / "StarCraft II.exe")
+    monkeypatch.setattr(preflight, "current_layout", lambda: preflight.WINDOWS)
+    monkeypatch.setenv("SC2PATH", str(game.parent))
+    own = own_pictures(tmp_path)
+    ico, png = own["ico"], own["images_dir"] / "icon.png"
+
+    def icon() -> str:
+        return gui.shortcut_settings(uvw, **own)["LNK_ICON"]
+
+    assert icon() == f"{game},0" and not ico.exists()  # no icon.png: as before
+    png.parent.mkdir()
+    png.write_bytes(a_picture(300, 120).png())
+    assert icon() == f"{ico},0"
+    data = ico.read_bytes()
+    assert struct.unpack("<HHH", data[:6]) == (0, 1, len(ICO_SIZES))
+    (offset,) = struct.unpack("<I", data[18:22])  # the first entry: 256 x 256 (size bytes 0)
+    assert data[6:8] == b"\x00\x00" and read_png(data[offset:]).width == 256
+    png.write_bytes(b"not a png")  # unreadable: the game's icon again
+    assert icon() == f"{game},0"
+    png.write_bytes(a_picture().png())
+    own["ico"] = touch(tmp_path / "a-file") / "copilot-icon.ico"  # its folder is a file
+    assert icon() == f"{game},0"  # the .ico cannot be written: the game's icon
+    game.unlink()
+    assert icon() == str(uvw)  # no game either: uv's
 
 
 @pytest.mark.slow
@@ -222,7 +267,10 @@ def test_the_shortcut_runs_the_window_without_a_console(
 def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     uvw = touch(tmp_path / "bin" / "uvw.exe")
     monkeypatch.setattr(gui, "uvw_path", lambda: uvw)
-    link = gui.make_shortcut(tmp_path)
+    own = own_pictures(tmp_path)
+    own["images_dir"].mkdir()
+    (own["images_dir"] / "icon.png").write_bytes(a_picture(90, 60).png())
+    link = gui.make_shortcut(tmp_path, **own)
     assert link == tmp_path / "SC2 Copilot.lnk" and link.is_file()
     read = subprocess.run(
         [
@@ -230,13 +278,18 @@ def test_a_real_shortcut_in_a_folder(tmp_path: Path, monkeypatch: pytest.MonkeyP
             "-NoProfile",
             "-Command",
             f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{link}'); "
-            "$s.TargetPath; $s.Arguments",
+            "$s.TargetPath; $s.Arguments; $s.IconLocation",
         ],
         capture_output=True,
         text=True,
         check=True,
     ).stdout.splitlines()
-    assert read == [str(uvw), f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui']
+    assert read == [
+        str(uvw),
+        f'run --directory "{REPO_ROOT}" pythonw -m copilot.main gui',
+        f"{own['ico']},0",
+    ]
+    assert own["ico"].is_file()
 
 
 # ---------------------------------------------------------------- the CLI
@@ -723,6 +776,35 @@ def test_the_game_icon_is_the_windows_icon_and_logo(
     assert [i.width() for i in window.icons] == [256, 64, 32]
     plain = make_window(root, maps_dir, tmp_path)  # no game icon: the drawn one
     assert plain.logo is None and len(plain.icons) == 1
+
+
+def test_icon_png_comes_before_the_game_icon(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    from copilot.images import Picture
+
+    def green() -> Picture:
+        return Picture(256, 256, bytes([20, 200, 20, 255]) * 65536)
+
+    def middle(image: Any) -> tuple[int, ...]:
+        return tuple(image.get(image.width() // 2, image.height() // 2))
+
+    png = tmp_path / "images" / "icon.png"
+    png.parent.mkdir()
+    png.write_bytes(a_picture(300, 150).png())  # red, 2:1
+    window = make_window(root, maps_dir, tmp_path, game_icon=green)
+    assert [(i.width(), i.height()) for i in window.icons] == [(256, 256), (64, 64), (32, 32)]
+    big = window.icons[0]
+    assert middle(big) == (200, 30, 30) and big.transparency_get(0, 0)  # padded, 2:1 kept
+    assert not big.transparency_get(0, 128) and big.transparency_get(128, 255)
+    logo = int(gui.Header.LOGO_POINTS * window.unit)
+    assert (window.logo.width(), window.logo.height()) == (logo, round(logo / 2))
+    for broken in (b"not a png", None):  # unreadable, then gone: StarCraft II's icon
+        if broken is None:
+            png.unlink()
+        else:
+            png.write_bytes(broken)
+        fallback = make_window(root, maps_dir, tmp_path, game_icon=green)
+        assert middle(fallback.icons[0]) == (20, 200, 20)
+        assert middle(fallback.logo) == (20, 200, 20)
 
 
 # ---------------------------------------------------------------- the Assists tab

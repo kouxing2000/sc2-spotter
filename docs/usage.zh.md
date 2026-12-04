@@ -29,7 +29,7 @@
 
 选择（包括各个种族的辅助技能开关）记在 `runs\start-last.json`，下次打开窗口就是上一局的选择；删掉这个文件就回到默认。
 
-**换成官方图片**：把 PNG 放进仓库里的 [`images\`](../images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。窗口和任务栏的图标、标题栏左边的图标是星际争霸 II 自己的，直接从装好的 `StarCraft II.exe` 里读。
+**换成官方图片**：把 PNG 放进仓库里的 [`images\`](../images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。`icon.png` 是窗口（标题栏和顶上的横幅）和任务栏的图标，再运行一次 `uv run copilot gui --shortcut` 也是桌面快捷方式的图标（[setup.zh.md](setup.zh.md#7-桌面快捷方式)）；没有它就用星际争霸 II 自己的图标，直接从装好的 `StarCraft II.exe` 里读。
 
 ## `copilot play`
 

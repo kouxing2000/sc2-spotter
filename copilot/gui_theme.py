@@ -190,8 +190,9 @@ def apply_theme(root: Any) -> Any:
 
 
 class Header:
-    """The banner across the top: a dark-blue gradient, the StarCraft II icon when there is
-    one (`logo`, a PhotoImage LOGO_POINTS high), the title, a line under it."""
+    """The banner across the top: a dark-blue gradient, the icon when there is one (`logo`, a
+    PhotoImage at most LOGO_POINTS high: images/icon.png or StarCraft II's), the title, a line
+    under it."""
 
     LOGO_POINTS = 40
 

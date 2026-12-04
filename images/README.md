@@ -8,6 +8,7 @@
 | --- | --- |
 | `terran.png`、`protoss.png`、`zerg.png`、`random.png` | 种族卡片上，换掉画出来的图案 |
 | `maps\<地图名>.png`，例如 `maps\Simple64.png` | 右边的地图预览，换掉地图自己的小地图 |
+| `icon.png` | 窗口标题栏、顶上横幅和任务栏的图标，还有桌面快捷方式的图标，换掉星际争霸 II 的图标 |
 
 - 只认 PNG。网上下载的是 JPG 或 WebP 的话，用“画图”打开，另存为 PNG。
 - 多大都行，窗口会按比例缩小；带透明背景的 PNG 会保留透明。
@@ -15,4 +16,6 @@
 - 放好后重新打开窗口。读不了的文件会被跳过，照样显示原来的图案或小地图。
 - 缩小后的图存在 `runs\image-cache\`，删掉也没关系，下次会重新生成。
 
-窗口左上角和任务栏用的是星际争霸 II 自己的图标，是从你装的 `StarCraft II.exe` 里读出来的，不需要放在这里。
+没有 `icon.png`（或者读不了）时，窗口、任务栏和快捷方式用星际争霸 II 自己的图标，是从你装的 `StarCraft II.exe` 里读出来的。不是正方形的 `icon.png` 按比例缩小，空出来的地方透明。
+
+快捷方式不能直接用 PNG：`uv run copilot gui --shortcut` 会把 `icon.png` 转成 `runs\copilot-icon.ico` 再用。换了 `icon.png`，窗口重新打开就用上了，快捷方式要再运行一次这条命令。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。

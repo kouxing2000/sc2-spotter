@@ -6,16 +6,21 @@ with numpy (both already here through burnysc2).
   images/terran.png  protoss.png  zerg.png  random.png    the race cards (instead of the drawn
                                                            emblems)
   images/maps/<map name>.png                               a map's picture (instead of its minimap)
+  images/icon.png                                          the window, taskbar and header icon,
+                                                           and the desktop shortcut's (as an ICO)
 
 Any size; transparent PNGs keep their transparency. A file that cannot be read is skipped (the
 drawn emblem or the minimap stays). A scaled picture is kept in runs/image-cache/, so a big PNG
-is decoded once. The icon: `StarCraft II.exe` in the install preflight finds, through Windows
-(PrivateExtractIconsW), as the window and taskbar icon and in the header.
+is decoded once. Without icon.png the icon is `StarCraft II.exe`'s in the install preflight
+finds, through Windows (PrivateExtractIconsW). The shortcut cannot show a PNG: `write_ico` makes
+a Windows .ico of PNG entries (Vista and later read those).
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import os
 import struct
 import sys
 import zlib
@@ -32,6 +37,9 @@ CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}  # PNG color type -> samples a pixel
 # An icon whose alpha never reaches this has none (seen 2026-11-23: StarCraft II.exe at 64 px
 # gives alpha 0 and 1 only); its 1-bit mask says what shows.
 ALPHA_IN_USE = 16
+ICON_SIZE = 256  # the biggest a Windows icon is drawn: images/icon.png is fitted to this first
+# the shortcut's .ico: what Explorer asks for at 100-200 % (large icons, the desktop, the lists)
+ICO_SIZES = (256, 64, 48, 32, 16)
 
 
 @dataclass(frozen=True)
@@ -53,6 +61,19 @@ class Picture:
         if (w, h) == (self.width, self.height):
             return self
         return Picture(w, h, resize(self.array(), w, h).tobytes())
+
+    def square(self, size: int) -> Picture:
+        """Fitted to size x size and centred on a transparent square: an icon (Windows
+        stretches one that is not square)."""
+        import numpy as np
+
+        fit = self.fit(size)
+        if fit.width == fit.height == size:
+            return fit
+        out = np.zeros((size, size, 4), np.uint8)
+        top, left = (size - fit.height) // 2, (size - fit.width) // 2
+        out[top : top + fit.height, left : left + fit.width] = fit.array()
+        return Picture(size, size, out.tobytes())
 
     def faded(self, share: float) -> Picture:
         """`share` (0..1) more see-through: a disabled race card."""
@@ -259,6 +280,49 @@ def fitted(
     except OSError:
         pass  # no cache this time
     return picture
+
+
+# ---------------------------------------------------------------- your own icon
+
+
+def icon_file(folder: Path = IMAGES_DIR) -> Path:
+    return folder / "icon.png"
+
+
+def own_icon(folder: Path = IMAGES_DIR, cache: Path = CACHE_DIR) -> Picture | None:
+    """images/icon.png fitted to ICON_SIZE (the shape kept); None when there is none or it
+    cannot be read (then StarCraft II's icon, as before)."""
+    return fitted(icon_file(folder), ICON_SIZE, cache=cache)
+
+
+def ico(picture: Picture, sizes: tuple[int, ...] = ICO_SIZES) -> bytes:
+    """A Windows .ico of the picture, each size a square PNG entry (transparent padding for a
+    picture that is not square). A size byte of 0 means 256."""
+    entries = [picture.square(size).png() for size in sizes]
+    head = struct.pack("<HHH", 0, 1, len(entries))  # reserved, 1 = icon, how many
+    offset = len(head) + 16 * len(entries)
+    directory = b""
+    for size, data in zip(sizes, entries, strict=True):
+        side = size % 256
+        # width, height, palette colors, reserved, color planes, bits a pixel, bytes, where
+        directory += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    return head + directory + b"".join(entries)
+
+
+def write_ico(picture: Picture, path: Path) -> Path:
+    """`ico(picture)` in `path`, written beside it first and then moved over it, so a
+    half-written icon is never left there."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"{path.name}.part")
+    try:
+        part.write_bytes(ico(picture))
+        os.replace(part, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            part.unlink()
+        raise
+    return path
 
 
 # ---------------------------------------------------------------- the StarCraft II icon

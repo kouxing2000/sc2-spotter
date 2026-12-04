@@ -1,5 +1,6 @@
 """copilot/images.py: PNG read and written without an image library, scaled with transparency,
-the images/ folder with its cache, and the StarCraft II icon read through Windows."""
+the images/ folder with its cache, your own icon (images/icon.png, and the .ico made from it for
+the shortcut), and the StarCraft II icon read through Windows."""
 
 from __future__ import annotations
 
@@ -10,7 +11,22 @@ from pathlib import Path
 
 import pytest
 
-from copilot.images import Picture, exe_icon, fitted, map_file, race_file, read_png
+from copilot import images
+from copilot.images import (
+    ICO_SIZES,
+    ICON_SIZE,
+    PNG_SIGNATURE,
+    Picture,
+    exe_icon,
+    fitted,
+    ico,
+    icon_file,
+    map_file,
+    own_icon,
+    race_file,
+    read_png,
+    write_ico,
+)
 
 
 def chunk(kind: bytes, data: bytes) -> bytes:
@@ -149,6 +165,90 @@ def test_fitted_reads_once_then_from_the_cache(tmp_path: Path) -> None:
     assert fitted(path, 10, cache=cache) == first
     path.write_bytes(b"broken")  # a file that cannot be read: skipped
     assert fitted(path, 10, cache=cache) is None
+
+
+# ---------------------------------------------------------------- your own icon
+
+OPAQUE, CLEAR = bytes([30, 90, 200, 255]), bytes(4)
+
+
+def read_ico(data: bytes) -> list[Picture]:
+    """The entries of an .ico, each checked against its directory line (as Windows reads it)."""
+    reserved, kind, count = struct.unpack("<HHH", data[:6])
+    assert (reserved, kind) == (0, 1) and count > 0
+    pictures, end = [], 6 + 16 * count
+    for i in range(count):
+        line = data[6 + 16 * i : 22 + 16 * i]
+        width, height, colors, zero, planes, bits, size, offset = struct.unpack("<BBBBHHII", line)
+        assert (colors, zero, planes, bits) == (0, 0, 1, 32)
+        assert offset == end and offset + size <= len(data)  # one after the other, no gaps
+        payload = data[offset : offset + size]
+        assert payload.startswith(PNG_SIGNATURE)
+        picture = read_png(payload)
+        assert (picture.width, picture.height) == (width or 256, height or 256)
+        pictures.append(picture)
+        end = offset + size
+    assert end == len(data)
+    return pictures
+
+
+def test_a_square_icon_pads_a_picture_that_is_not() -> None:
+    wide = Picture(4, 2, OPAQUE * 8)
+    icon = wide.square(4)
+    assert (icon.width, icon.height) == (4, 4)
+    rows = [icon.rgba[y * 16 : (y + 1) * 16] for y in range(4)]
+    assert rows == [CLEAR * 4, OPAQUE * 4, OPAQUE * 4, CLEAR * 4]  # centred, the shape kept
+    square = Picture(2, 2, OPAQUE * 4)
+    assert square.square(2) is square and square.square(4) == square.fit(4)
+
+
+def test_the_ico_has_png_entries_of_each_size() -> None:
+    entries = read_ico(ico(Picture(8, 8, OPAQUE * 64)))
+    assert [(p.width, p.height) for p in entries] == [(n, n) for n in ICO_SIZES]
+    assert ICO_SIZES[0] == 256 and min(ICO_SIZES) <= 32
+    assert all(p.rgba == OPAQUE * (p.width * p.height) for p in entries)
+
+
+def test_a_big_picture_that_is_not_square(tmp_path: Path) -> None:
+    """A 1000 x 400 icon.png: fitted to 256 x 102 once (cached), then each entry of the ico
+    square, the shape kept, transparent above and below."""
+    folder, cache = tmp_path / "images", tmp_path / "cache"
+    assert icon_file(folder) == folder / "icon.png" and own_icon(folder, cache) is None
+    folder.mkdir()
+    icon_file(folder).write_bytes(Picture(1000, 400, OPAQUE * 400_000).png())
+    own = own_icon(folder, cache)
+    assert own is not None and (own.width, own.height) == (ICON_SIZE, 102)
+    path = write_ico(own, tmp_path / "runs" / "copilot-icon.ico")
+    assert path.is_file() and [p.name for p in path.parent.iterdir()] == [path.name]
+    for picture in read_ico(path.read_bytes()):
+        n = picture.width
+        alpha = picture.array()[..., 3]
+        opaque_rows = int((alpha[:, n // 2] > 200).sum())
+        assert alpha[0, 0] == 0 and alpha[n - 1, n // 2] == 0  # padding above and below
+        assert alpha[n // 2, 0] > 200 and alpha[n // 2, n - 1] > 200  # full width in the middle
+        assert abs(opaque_rows - n * 0.4) <= 2  # 1000 x 400 stays 5:2
+    icon_file(folder).write_bytes(b"\x89PNG broken")
+    assert own_icon(folder, cache) is None  # unreadable: the game's icon, as without one
+
+
+def test_writing_the_ico_leaves_no_half_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "copilot-icon.ico"
+    path.write_bytes(b"the old icon")
+    write_ico(Picture(2, 2, OPAQUE * 4), path)
+    new = path.read_bytes()
+    assert len(read_ico(new)) == len(ICO_SIZES)
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+    def cannot_replace(*args: object) -> None:
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(images.os, "replace", cannot_replace)
+    with pytest.raises(OSError):
+        write_ico(Picture(4, 4, CLEAR * 16), path)
+    assert path.read_bytes() == new  # the last whole icon stays, and no part of the new one
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows icons")

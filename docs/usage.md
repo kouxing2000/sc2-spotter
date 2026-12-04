@@ -29,7 +29,7 @@ The window never gets taller than the screen (less the taskbar): a tab that does
 
 Your choices, the assist switches for every race included, are saved in `runs\start-last.json`, so the window opens with the last game's choices; delete the file to go back to the defaults.
 
-**Using official pictures**: put PNG files in the repository's [`images\`](../images/README.md) folder and reopen the window. `terran.png`, `protoss.png`, `zerg.png` and `random.png` replace the emblems drawn on the race cards; `maps\<map name>.png` (for example `maps\Simple64.png`) replaces that map's minimap preview. Any size works, and transparency is kept; only PNG is read. Git ignores the pictures in this folder, so official pictures stay on your computer. The icon of the window, the taskbar and the left of the title bar is StarCraft II's own, read straight from the installed `StarCraft II.exe`.
+**Using official pictures**: put PNG files in the repository's [`images\`](../images/README.md) folder and reopen the window. `terran.png`, `protoss.png`, `zerg.png` and `random.png` replace the emblems drawn on the race cards; `maps\<map name>.png` (for example `maps\Simple64.png`) replaces that map's minimap preview. Any size works, and transparency is kept; only PNG is read. Git ignores the pictures in this folder, so official pictures stay on your computer. `icon.png` is the icon of the window (its title bar and the banner at the top) and the taskbar, and of the desktop shortcut once you run `uv run copilot gui --shortcut` again ([setup.md](setup.md#7-the-desktop-shortcut)); without it they show StarCraft II's own icon, read straight from the installed `StarCraft II.exe`.
 
 ## `copilot play`
 

@@ -70,7 +70,9 @@ Run this once in the repository folder:
 uv run copilot gui --shortcut
 ```
 
-An "SC2 Copilot" shortcut with the StarCraft II icon appears on the desktop. Double-click it to open the start window, with no console window; you can pin it to the taskbar or the Start menu. It runs `uvw.exe run --directory <repository> pythonw -m copilot.main gui` (uv's windowless variant). If you move the repository, run the command again.
+An "SC2 Copilot" shortcut with the StarCraft II icon, or your own, [`images\icon.png`](../images/README.md), appears on the desktop. Double-click it to open the start window, with no console window; you can pin it to the taskbar or the Start menu. It runs `uvw.exe run --directory <repository> pythonw -m copilot.main gui` (uv's windowless variant). If you move the repository, run the command again.
+
+A shortcut cannot show a PNG, so the command turns `icon.png` into `runs\copilot-icon.ico`. After changing `icon.png`, run the command again. Windows Explorer caches shortcut icons: if the desktop still shows the old picture, run `ie4uinit.exe -show`, or sign out and back in.
 
 How to use the window: [usage.md](usage.md#the-start-window).
 
