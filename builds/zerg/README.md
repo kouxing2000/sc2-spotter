@@ -29,6 +29,33 @@ Examples (the first set, kept):
 | `roach` | protoss, random | 16 hatch 18 gas 17 pool, third base, roach ravager |
 | `pool` | zerg, random | 17 pool 17 hatch 17 gas, ling bane into roach |
 
+More strategies and unit practice (2026-12-04; Steven: "我发现我们的战术种类还是有点过于少啊。你能在网上
+再查查，能不能多加几种战术在里面？或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得
+更好一点"). Spawning Tool; the sources' 5.0.16 is its 8-worker bucket (times behind a 12-worker
+game), so those steps go by supply:
+
+| key | vs | what |
+| --- | --- | --- |
+| `pool12` | zerg, protoss, random | 12 pool: six lings at ~1:05 snipe their natural, 17 hatch, ling speed, then drones behind a roach warren (Fishycrackers, Typhon, Lambo; patch 4.11, 12 workers) |
+| `zvtmuta` | terran | Serral's two-base muta: Lair at 44, bane nest, spire and third at 58, six mutas harass while ling bane holds, four more, +1 flyer armor (harthy, Redwood; Railgan for 12-worker times) |
+| `ravager` | any | 专练：破坏者 / Practice: Ravagers: two bases, warren at 32, six roaches, four ravagers, roach speed, a third (jeepers, Lambo) |
+| `lurker` | any | 专练：潜伏者 / Practice: Lurkers: Lair at 31, hydra den at 45, lurker den at 55, six hydras into four lurkers ~6:00, Grooved Spines, a third (IMBALISK, jeepers, TableSalt) |
+
+A practice build ("兵种专练") gets to one unit fast and keeps it: its army mix is built around
+the unit and its plan uses it (the ravagers poke their natural with biles; the lurkers burrow out
+of range, leapfrog, two go into their mineral line). The file says what the copilot does for the
+unit: auto_bile throws only at what cannot move (`!bile off` to throw every bile yourself),
+auto_deploy burrows a lurker that stops near enemies (`!lurker off`). A unit a step made still
+counts for that step once it has morphed on (`MORPHED_INTO` in copilot/coach/build_tracker.py: a
+roach into a ravager, a hydralisk into a lurker, a zergling into a baneling, a corruptor into a
+brood lord). The ravager simtest found it: two roaches became ravagers while the last roach eggs
+hatched, and "six roaches" opened again ("落后了：两个蟑螂", then skipped). A plan's `when` still
+counts a ravager as no roach (below).
+
+`armies:` for `!army NAME`, added the same day where a combination fits: `hgp` lingbanehydra,
+`zvtbane` lingbanemuta, `zvzstd` lurker, `roach` lurker, `zvzmuta` corruptor (each with its
+source in a comment); the new builds have their own.
+
 `copilot play --race zerg` picks one by the opponent's race (`default_builds` in
 `config/races/zerg.yaml`); `--build KEY` or `!build KEY` in game picks another.
 While auto_supply is on auto the copilot makes the overlords, so the overlord steps are skipped.
@@ -49,6 +76,10 @@ Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什�
 | `zvzmuta` | defend natural (no bane nest); harass: 5 mutas on the drones, the army escorts the third; attack: +1 missile, roach speed, 7:10, mutas keep harassing | 5 mutas only, the third escorted at 5:03, maxed ~7:09: verthimax; the push ours |
 | `zvp2base` | defend natural; harass: ling speed, 2 lings on their third; defend: roach warren; attack: +1/+1, roach speed, 16 roaches, the enemy third | warren 3:46, +1/+1 4:16, roach speed 4:27 "saturate and make roaches": MrGrim; the harass and the push size ours |
 | `roach`, `pool` | defend natural; harass: ling speed, lings on their third / natural; (pool: defend at the roach warren); attack: roach speed, +1, 10 roaches / 8 roaches and 5:30 | ours (examples) |
+| `pool12` | defend the main (drones to 14); attack: 6 lings, their natural; harass: ling speed, 8 lings in their mineral line; attack: +1 missile, army 30, their natural, 8 lings into their main | six lings to their natural: Fishycrackers, Lambo; no trading lings, then a +1 roach push: Fishycrackers; the speedling harass and the run-by ours |
+| `zvtmuta` | defend natural; defend: bane nest; harass: 6 mutas in their main, the army at the third; attack: bane speed, 10 mutas, army 60, the enemy third, mutas on the mineral line | banes for the first push: Serral; mutas harass all along while ling bane defends: Railgan; the attack ours |
+| `ravager` | defend natural; harass: 2 ravagers and 4 roaches at their natural; attack: 4 ravagers and roach speed, their natural | ravagers for bile once roaches hold: jeepers; the ravager push ~5:30: Lambo; the poke ours |
+| `lurker` | defend natural; defend: hydra den, hydras at the natural; attack: 4 lurkers, their natural (burrow out of range, leapfrog), 2 lurkers into their mineral line | lurkers ~6:00 and the push: IMBALISK; how to push ours |
 
 A `when` counts one unit type, finished: a Lair is no HATCHERY there and a ravager no ROACH, so the plans count roaches low (`ROACH: 6` where the source has 10 and some become ravagers), use `army_supply` for ling-bane (banelings are morphed by hand), and never count a hatchery.
 
@@ -56,7 +87,7 @@ A `when` counts one unit type, finished: a Lair is no HATCHERY there and a ravag
 
 Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". Every Zerg build has `scout:` (format: `builds/protoss/README.md`); the coach says each when it is due, once. The Zerg pattern:
 - `overlord` at 0:01: the first overlord to their natural (zvpmacro: first over our own natural against a probe's hatch block, the source's; zvzmuta: their natural entrance, for a third). Where the source names a second overlord (zvpmacro: our natural entrance for a cannon rush; zvzstd: their third; zvzmuta: their other way out) it is a step at `OVERLORD: 2`.
-- `worker`: a drone after the gas or the pool (supply 17-18) for their gas and a proxy. Not in `pool` (pool first: the lings look) or `zvzmuta` (the source sends none).
+- `worker`: a drone after the gas or the pool (supply 17-18) for their gas and a proxy. Not in `pool` and `pool12` (pool first: the lings look) or `zvzmuta` (the source sends none).
 - `zergling`: the first two lings (`ZERGLING: 2`) or speedlings (ling speed done, a time): their natural, third, tech, army. Sources: zvzstd (2:03, their third, natural and main), zvtbane (3:40, two depots at their natural: 2 CCs), zvpmacro (3:30, a stargate decides the roach warren timing), zvzmuta (their third, drone counts).
 - `changeling` at `LAIR: 1` (zvzmuta: 5:20, the source's overseer): "变一只眼虫，用变形虫去看对面的科技和兵力" before the attack.
 

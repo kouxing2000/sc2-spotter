@@ -60,6 +60,9 @@ army:
 armies:
   roachmuta: { ROACH: 10, RAVAGER: 3, MUTALISK: 5 }
   roach: { ROACH: 10, RAVAGER: 4 }
+  # 2026-12-04: corruptors against their mutas, yorstown's "2-Base Ling/Bane-Muta-Corruptor" ZvZ
+  # (Spawning Tool 203056)
+  corruptor: { MUTALISK: 5, CORRUPTOR: 3, ROACH: 8 }
 
 # The plan (format: builds/protoss/README.md). From the source (verthimax, Spawning Tool 199493):
 # no baneling nest, so ling pressure may come at about 28 supply (more lings or a wall); five

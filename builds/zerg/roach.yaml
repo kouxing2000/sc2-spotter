@@ -38,6 +38,9 @@ army:
 armies:
   roach: { ROACH: 8, RAVAGER: 3, ZERGLING: 4, HYDRALISK: 4 }
   hydra: { HYDRALISK: 8, ROACH: 4, ZERGLING: 4 }
+  # 2026-12-04: roach hydra lurker, jeepers' "Standard Roach/Hydra/Lurker" ZvP (Spawning Tool
+  # 204804)
+  lurker: { ROACH: 6, HYDRALISK: 5, LURKERMP: 3 }
 
 # The plan (format: builds/protoss/README.md). Ours, as the build (an example, no source): drone
 # behind queens; a speedling poke on their third once ling speed is done; a roach push on their

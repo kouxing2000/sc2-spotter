@@ -10107,3 +10107,40 @@ Steven："我发现我们的战术种类还是有点过于少啊。你能在网�
 - 四局都有模拟玩家的 `NeverCame` 记录（"ADEPT: 6 orders (TRAINWARP_ADEPT), none came; left 60 s"），都在交战以后，和 12-01 记下的虫族那条一样（兵死得和折跃得一样快，数量不涨）。adept 两局的 `army ordered` 里哨兵比使徒多（40 对 21，`army:` 是 12 个使徒 2 个哨兵）：使徒被暂停的时候模拟玩家就去造下一个。只影响模拟玩家，不影响开局判定。
 
 **检查**：ruff check、ruff format --check、mypy copilot spikes scenarios（229 个文件）全过；SC2PATH 指向空目录，pytest 2462 个全过（69.7 秒）；`uv run copilot docs --check` 两份 README 都是最新的。每局墙钟 97–143 秒。没有 push，没有合进 master。
+## 虫族多了四个 build：12 血池、对人族两矿飞龙、专练破坏者、专练潜伏者（2026-12-04，虫族 build 会话）
+
+Steven："我发现我们的战术种类还是有点过于少啊。你能在网上再查查，能不能多加几种战术在里面？或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得更好一点"。按主会话的交代：两个新战术、两个“兵种专练”，已有的虫族 build 能加的地方加 `armies:`；每个新 build 打一局 simtest 看步骤走没走完；不改已有的步骤，不改任何对手的默认 build，不加进 `config/suites.yaml`。
+
+**新 build**（来源都是 Spawning Tool，写在各文件开头的注释里。Liquipedia 返回 429，没用上。来源里的 5.0.16 是网站的 8 农民分组，时间比 12 农民的局慢，所以这些步骤按人口写）
+
+| key | 名字 | vs | 思路 | 来源 |
+| --- | --- | --- | --- | --- |
+| `pool12` | 虫族 12 血池 跳虫快攻 / Zerg 12 pool ling rush | zerg, protoss, random | 12 血池，六只跳虫约 1:05 去对面分矿，17 开矿，跳虫速度，再在蟑螂巢后面补工蜂，+1 远程攻击后蟑螂跳虫推 | Fishycrackers "ZvZ 12 pool 2 hatch"（4.11，65 票 100%，/build/153110/）、Typhon "12 pool"（4.11，46 票，/build/119713/）、Swisha "Lambo 12 Pool ZvP"（4.11，54 票，/build/166685/） |
+| `zvtmuta` | 虫族 对人族 两矿飞龙 跳虫毒爆 / ZvT: two-base muta ling bane | terran | Serral 的两矿飞龙：44 人口巢穴，毒爆巢，58 人口飞龙塔和三矿，六只飞龙骚扰、跳虫毒爆守家，再四只，飞行护甲 +1 | harthy "ZvT Serral's 2 base muta"（5.0.16，2026-07，/build/203690/）、Redwood "2-base Muta"（5.0.16，2026-08，/build/204065/）、enlistedreb "Railgan 3 Roach into Muta"（4.11，2025-03 改，94%，/build/164437/，12 农民的时间） |
+| `ravager` | 专练：破坏者 / Practice: Ravagers | terran, protoss, zerg, random | 两矿，32 人口蟑螂巢，六只蟑螂，四只破坏者（两只先去对面分矿练胆汁），蟑螂速度，三矿 | jeepers "Standard Roach/Ravager" ZvZ（5.0.16，2026-10，/build/204805/）、maticz "Lambo Hatch first - ravager push" ZvT（5.0.11，2025-09，EWC 2025，/build/197347/） |
+| `lurker` | 专练：潜伏者 / Practice: Lurkers | terran, protoss, zerg, random | 31 人口巢穴，45 刺蛇巢，55 潜伏者巢，六只刺蛇变四只潜伏者（约 6:00），埋在射程外、交替前压、两只进矿区，Grooved Spines，三矿 | IMBALISK "2 base lurker all in" ZvP（2016，/build/36407/）、jeepers "Standard Roach/Hydra/Lurker" ZvP（5.0.16，2026-10，/build/204804/）、carth3405 "TableSalt (8 min hydra ling lurker"（5.0.11，2024-08，/build/187495/） |
+
+- 每个都有 `army`、`armies`、`plan`、`scout`，中英文两份。专练的文件写了副驾替这个兵种做什么、怎么关：auto_bile 只丢不会动的目标（`!bile off` 全部自己丢），auto_deploy 让停下的潜伏者埋地（`!lurker off`）。
+- pool12 的计划原来最后一段是“蟑螂巢好了就守”，可蟑螂巢比跳虫速度先好，骚扰那段只有 5 秒；改成“+1 远程攻击好了、部队 30 人口”再进攻。步骤没变，这一改没有重跑。
+
+**加的 `armies:`**（每个都注明来源）：`hgp` lingbanehydra（jeepers Ling/Bane/Hydra ZvT，/build/204800/）、`zvtbane` lingbanemuta（Serral，同 zvtmuta）、`zvzstd` lurker（jeepers 204805）、`roach` lurker（jeepers 204804）、`zvzmuta` corruptor（yorstown 2-Base Ling/Bane-Muta-Corruptor ZvZ，/build/203056/）。已有的步骤、默认 build 都没动。`builds/zerg/README.md` 加了一节和计划表的四行。
+
+**simtest**（`uv run --no-sync copilot simtest --race zerg --build KEY --vs VS --difficulty D --map M`，seed 1，8 分钟上限）
+
+| build | 设置 | 教练的进度 | 放弃 | 结果，墙钟 | 运行文件夹 |
+| --- | --- | --- | --- | --- | --- |
+| pool12 | 打虫族 Easy，Simple64 | 22/22 | 0 | 7:34 赢，约 110 秒 | `runs/simtest-zerg-20261204-191029` |
+| zvtmuta | 打人族 Easy，Simple96 | 36/36 | 0 | 8:00 平，144 秒 | `runs/simtest-zerg-20261204-191225` |
+| ravager | 打虫族 Easy，Simple96 | 28/28，但蟑螂步骤又打开过 | 0 | 7:03 赢 | `runs/simtest-zerg-20261204-192110` |
+| ravager | 同上，修了跟踪之后 | 28/28，没有再打开 | 0 | 8:00 平，135 秒 | `runs/simtest-zerg-20261204-193049` |
+| lurker | 打神族 Easy，Simple96 | 29/32：6:34 就赢了，第四只潜伏者、Grooved Spines、三矿没走到 | 0 | 6:34 赢 | `runs/simtest-zerg-20261204-192307` |
+| lurker | 打神族 Medium，Simple96 | 32/32 | 0 | 8:00 平，154 秒 | `runs/simtest-zerg-20261204-192810` |
+
+- zvtmuta：飞龙 5:50–6:43，骚扰 6:42，进攻 7:46，没有标记。lurker（Medium）：潜伏者 5:45–6:20 变好，auto_deploy 埋了 5 次；刺蛇巢还在造时教练说“落后了：潜伏者巢穴”，正常。
+
+**找到的问题**
+- **跟踪（改了，小改）**：ravager 第一局，“六只蟑螂”在蛋上就算完成；最后两个蛋孵出来时已经有两只蟑螂变成了破坏者，这一步只数到四只蟑螂，又打开了，教练说“落后了：两个蟑螂”，接着“先跳过两个蟑螂/三个蟑螂”。`copilot/coach/build_tracker.py` 加了 `MORPHED_INTO`：蟑螂变的破坏者（茧也算）、刺蛇变的潜伏者、跳虫变的毒爆虫、腐化者变的巢虫领主，都还算这一步做出来的兵，跟巢穴还算孵化场一样。只影响 `BuildTracker.have`，计划的 `when` 照旧按兵种数（破坏者不算蟑螂）。`tests/test_build_tracker_orders.py` 加 2 个单测：上面那一局的经过（没改代码时不过），和 `MORPHED_INTO` 的名字都在 burnysc2 的 `UnitTypeId` 里（守则 3）。没有编偏差号，留给主会话。
+- **12 血池的血池 0:42 才下（副驾，没改）**：auto_worker 在第 0 帧就造了一只工蜂（步骤的留钱还没起作用）；auto_supply 0:13 照样变 13 人口的领主（Z38 留着这个领主），不管下一步是血池；Z39 的 `build_yield_s`（20 秒）在 0:20 到期时钱还不到 200，工蜂接着造。真人用这个 build 可以先 `!overlord remind`、`!drone remind`。要改得动 Z38/Z39，不归这次。
+- **pool12 的两个 `below_benchmark` 标记**：3:00 工蜂 16、5:00 工蜂 26，12 血池本来就这样。要消掉得在 `config/simtest.yaml` 给它单独的基准，不在这次能改的文件里，没改。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（229 个文件）全过；SC2PATH 指向空目录，pytest 2464 个全过；`uv run --no-sync copilot docs --check` 通过。没有 push，没有合进 master。

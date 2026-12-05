@@ -47,6 +47,8 @@ army:
 armies:
   lingbane: { ZERGLING: 10, BANELING: 4, MUTALISK: 2 }
   roach: { ROACH: 8, RAVAGER: 2, ZERGLING: 4, HYDRALISK: 4 }
+  # 2026-12-04: ling bane hydra, jeepers' "Ling/Bane/Hydra" ZvT (Spawning Tool 204800)
+  lingbanehydra: { ZERGLING: 8, BANELING: 4, HYDRALISK: 6 }
 
 # The plan (format: builds/protoss/README.md). Ours, as the build (an example, no source): drone
 # behind queens; once ling speed is done a few speedlings poke at their third; the lings come

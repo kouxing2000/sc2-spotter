@@ -209,3 +209,40 @@ def test_a_research_cancelled_is_open_again() -> None:
     t.update(at(200.0, lab, upgrades=["STIMPACK"]))
     t.update(at(201.0, lab))  # researched: never open again
     assert done(t) == ["STIMPACK"] and t.on_order == {}
+
+
+# ---------------------------------------------------------------- a unit morphed on
+
+ROACH_EGG = AbilityId.LARVATRAIN_ROACH.value
+TO_RAVAGER = AbilityId.MORPHTORAVAGER_RAVAGER.value  # 2330 in this SC2 (Z27)
+
+
+def test_a_roach_morphed_into_a_ravager_still_counts_for_the_roach_step() -> None:
+    """The ravager practice build (runs/simtest-zerg-20261204-192110): "six roaches", done on
+    the eggs; two roaches became ravagers while the last eggs hatched, the step counted four
+    roaches, opened again and the coach said they were behind (build_behind). A ravager (its
+    cocoon too) is still a roach the step made, as a lair is still a hatchery."""
+    facts = replace(FACTS, creation={**FACTS.creation, "ROACH": ROACH_EGG})
+    steps = tuple(BuildStep(i, "ROACH", "unit", "蟑螂", "Roach", 10, count=i + 1) for i in range(4))
+    aliases = {k: list(v) for k, v in get_race("zerg").aliases.items()}
+    t = BuildTracker(BuildOrder("t", "zerg", steps), facts, aliases)
+    t.update(at(1.0))
+    roaches = [unit(60 + i, "ROACH") for i in range(2)]
+    eggs = [unit(70 + i, "EGG", orders=(OrderView(ROACH_EGG),)) for i in range(2)]
+    t.update(at(2.0, *roaches, *eggs))
+    assert done(t) == ["ROACH"] * 4 and len(t.on_order) == 2  # the last two on their eggs
+    cocoons = [unit(60 + i, "RAVAGERCOCOON", orders=(OrderView(TO_RAVAGER),)) for i in range(2)]
+    hatched = [unit(70 + i, "ROACH") for i in range(2)]
+    for time in (3.0, 5.0, 10.0):
+        t.update(at(time, *cocoons, *hatched))
+    t.update(at(20.0, *(unit(60 + i, "RAVAGER") for i in range(2)), *hatched))
+    assert done(t) == ["ROACH"] * 4 and t.reopened == [] and t.on_order == {}
+
+
+def test_the_morphs_are_burnysc2_names() -> None:
+    from sc2.ids.unit_typeid import UnitTypeId
+
+    from copilot.coach.build_tracker import MORPHED_INTO
+
+    names = {name for base, into in MORPHED_INTO.items() for name in (base, *into)}
+    assert names <= set(UnitTypeId.__members__)

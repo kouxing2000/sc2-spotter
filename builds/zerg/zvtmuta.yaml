@@ -1,0 +1,122 @@
+# Steven, 2026-12-04: "我发现我们的战术种类还是有点过于少啊。你能在网上再查查，能不能多加几种战术在
+# 里面？" Against Terran there were roaches (zvtroach) and ling bane (zvtbane), no mutas: this is
+# Serral's two-base muta.
+# Sources: "ZvT Serral's 2 base muta" by harthy (Serral, Homestory Cup final, game 2 on
+# Rorschach), Spawning Tool, patch 5.0.16, Jul 2026, 100% of 11 votes:
+# https://lotv.spawningtool.com/build/203690/ (the opener, Lair, gases, baneling nest, spire and
+# third base; its 2:49 "Adrenal Glands" is ling speed, as a comment there says: adrenal needs a
+# hive); "2-base Muta" (ZvT) by Redwood, patch 5.0.16, Aug 2026, 100% of 4 votes:
+# https://lotv.spawningtool.com/build/204065/ (six mutas at 69 supply, the evo and +1 armor,
+# +1 flyer armor, four more mutas at 97). Cross-checked on a 12-worker start: "Railgan 3 Roach
+# into Muta Build" (ZvT) by enlistedreb, patch 4.11.0, modified Mar 2025, 94% of 19 votes:
+# https://lotv.spawningtool.com/build/164437/ (Lair 3:10, three gases at 3:45, spire 4:10, the
+# third 5:00, six mutas 5:15; scout their tech at 4:30: ling bane against mass marines, more
+# queens against battlecruisers).
+# 5.0.16 is the site's 8-worker bucket: its times run behind a 12-worker game (Serral's hatch at
+# 1:16), so the steps here go by its supplies, which read as usual (16 hatch 17 pool 18 gas).
+# Idea: hatch first, two queens, six lings and ling speed, Lair at 44, three more gases, a
+# baneling nest for the first bio push, the spire as the Lair finishes and the third base with
+# it, baneling speed, then six mutas that pick off SCVs, depots and lone medivacs while ling-bane
+# holds; four more mutas and +1 flyer armor.
+# Left out: Serral's 8 lings at 53 (the army mix makes lings), the second evo and the 4th base
+# (6:17-6:37; the army takes the map by then). `copilot play --race zerg --build zvtmuta`.
+# The step format: builds/zerg/hgp.yaml.
+name:
+  zh: "虫族 对人族 两矿飞龙 跳虫毒爆"
+  en: "ZvT: two-base muta ling bane"
+race: zerg
+key: zvtmuta
+vs: [terran]
+description:
+  zh: "16 孵化场 17 血池 18 气矿，44 人口巢穴，毒爆巢，飞龙塔和三矿，六只飞龙骚扰，跳虫毒爆守家（Spawning Tool，Serral、Redwood）"
+  en: "16 hatch 17 pool 18 gas, Lair at 44, bane nest, spire and 3rd, 6 mutas harass, ling bane holds (Spawning Tool: Serral, Redwood)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 16, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
+  - { supply: 19, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 19, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 23, item: ZERGLING, say: 六只跳虫, say_en: "six Zerglings", label: Zergling }
+  - { supply: 23, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 23, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 23, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 23, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 23, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 28, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 30, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 44, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 46, item: EXTRACTOR, say: 两个气矿, say_en: "two Extractors", label: Extractor }
+  - { supply: 46, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 47, item: EXTRACTOR, say: 第四个气矿, label: Extractor }
+  - { supply: 52, item: BANELINGNEST, say: 毒爆巢, label: Baneling Nest }
+  - { supply: 58, item: SPIRE, say: 飞龙塔, label: Spire }
+  - { supply: 58, item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
+  - { supply: 60, item: CENTRIFICALHOOKS, say: 毒爆速度, label: Centrifugal Hooks }
+  - { supply: 65, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { supply: 69, item: MUTALISK, say: 六只飞龙, say_en: "six Mutalisks", label: Mutalisk }
+  - { supply: 69, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 69, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 69, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 69, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 69, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 81, item: ZERGGROUNDARMORSLEVEL1, say: 地面护甲一级, label: Ground Carapace 1 }
+  - { supply: 87, item: ZERGFLYERARMORSLEVEL1, say: 飞行甲壳一级, label: Flyer Carapace 1 }
+  - { supply: 97, item: MUTALISK, say: 再四只飞龙, say_en: "four more Mutalisks", label: Mutalisk }
+  - { supply: 97, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 97, item: MUTALISK, say: 飞龙, label: Mutalisk }
+  - { supply: 97, item: MUTALISK, say: 飞龙, label: Mutalisk }
+# Ling-bane holds the ground, the mutas harass (Railgan: ling bane against mass marines).
+army:
+  ZERGLING: 12
+  BANELING: 4
+  MUTALISK: 6
+armies:
+  lingbanemuta: { ZERGLING: 12, BANELING: 4, MUTALISK: 6 }
+  mutaling: { MUTALISK: 8, ZERGLING: 14 }
+  lingbane: { ZERGLING: 12, BANELING: 6 }
+
+# The plan (format: builds/protoss/README.md). From the sources: banelings for the first bio push
+# (the nest at 52, Serral); six mutas out at about 5:15 (Railgan, 12 workers) that "harass
+# constantly to scout and do damage" while ling-bane defends (Railgan). Ours: the mutas' target
+# (their main mineral line: SCVs, depots, medivacs; away from turrets and thors), the ling-bane
+# attack once baneling speed and ten mutas are out (army_supply 60 with the queens; the sources
+# name no attack), the mutas staying on the mineral line meanwhile.
+plan:
+  - posture: defend
+    label: Drone up, queens hold the natural
+    say: 先守，狂补工蜂，女王和跳虫守家
+    say_en: "Defend, drone hard, Queens and Zerglings hold home"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { BANELINGNEST: 1 }
+    label: Banes for their first push
+    say: 毒爆巢好了，人族第一波快来了，出几只毒爆守家
+    say_en: "The Baneling Nest is done: their first push is coming, make a few Banelings"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { MUTALISK: 6 }
+    label: Mutas in their main
+    say: 六只飞龙好了，去对面主矿骚扰，跳虫毒爆守三矿
+    say_en: "Six Mutalisks are out: harass their main, ling bane holds the third"
+    squads:
+      - { name: mutas, units: { MUTALISK: 6 }, target: enemy_mineral_line, say: 六只飞龙去对面主矿打农民、补给站和落单的运输机，看到导弹塔和雷神就走, say_en: "six Mutalisks hit SCVs, depots and lone Medivacs in their main, leave when turrets or Thors show up" }
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { CENTRIFICALHOOKS: done, MUTALISK: 10, army_supply: 60 }
+    label: Ling bane muta push
+    say: 毒爆速度好了，十只飞龙，跳虫毒爆进攻，飞龙继续咬农民
+    say_en: "Baneling speed and ten Mutalisks: ling bane attack, the Mutalisks keep biting SCVs"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+      - { name: mutas, units: { MUTALISK: 10 }, target: enemy_mineral_line, say: 十只飞龙去对面矿区，主力一打就从后面进, say_en: "ten Mutalisks go to their mineral line and come in from behind once the army hits" }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look (a CC there, a reaper)" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy barracks and their gas count" }
+  - { who: zergling, when: { ZERGLINGMOVEMENTSPEED: done }, look: [natural, third, army], say: "侦查：跳虫速度好了，两只跳虫去对面分矿和三矿门口，看几个基地、兵出来没有", say_en: "Scout: Zergling speed is done: two Zerglings watch their natural and third, count bases and watch for an army", source: "Railgan (the cross-check): with no scout, lings run the reaper path and try to deny their command center" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，看对面导弹塔多不多、有没有雷神和寡妇雷，飞龙怕这些", say_en: "Scout: the Lair is done: make an Overseer and look for turrets, Thors and Widow Mines, what Mutalisks fear", source: "Railgan (the cross-check): scout their tech at 4:30, before the mutas: ling bane against mass marines, more queens against battlecruisers" }

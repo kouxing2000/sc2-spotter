@@ -1,0 +1,106 @@
+# 兵种专练 (unit practice; Steven, 2026-12-04: "或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把
+# 某个兵种练得更好一点"): lurkers at about 6:00 off two bases, then used all game, to practise where
+# to burrow them.
+# Sources: "2 base lurker all in" (ZvP) by IMBALISK, Spawning Tool, LotV before patch 3.8 (12
+# workers, as 5.0.17), Aug 2016, 100% of 18 votes: https://lotv.spawningtool.com/build/36407/
+# (the fast path: 17 hatch 18 gas 18 pool, ling speed, Lair at 31 (2:49), gases at 36 and 42,
+# hydralisk den at 45 (4:00), lurker den at 55 (4:29), eight hydras at 59 (5:05), five lurkers at
+# 89 (5:57), queens on the front); "Standard Roach/Hydra/Lurker" (ZvP) by jeepers, patch 5.0.16,
+# Oct 2026, 100% of 9 votes: https://lotv.spawningtool.com/build/204804/ (today's order: the
+# lurker den after the hydra den, Grooved Spines; "lurker siege range is strong against ground
+# Protoss armies"); "TableSalt (8 min hydra ling lurker" by carth3405, patch 5.0.11, Aug 2024, 100%
+# of 23 votes: https://lotv.spawningtool.com/build/187495/ (hydra ling lurker, the lurker den
+# right after the hydras, five lurkers).
+# What to practise (ours): burrow before their army is in range, never in range of their
+# detection (an observer, a scan, an oracle's revelation, a cannon, a turret, a spore); two burrow
+# while two walk on (leapfrog); a lurker or two burrowed behind their mineral line. The copilot's
+# auto_deploy burrows a lurker that stops near enemies (Z42); `!lurker off` to burrow them yourself.
+# Left out: IMBALISK's spores and the 13 queens (auto_queens keeps a queen per hatchery and the
+# creep queens), the overseer (the changeling scout below); six hydras, not eight, and four
+# lurkers, not five (four of the six hydras morph); the third base is ours, after the lurkers.
+# `copilot play --race zerg --build lurker`. The step format: builds/zerg/hgp.yaml.
+name:
+  zh: "专练：潜伏者"
+  en: "Practice: Lurkers"
+race: zerg
+key: lurker
+vs: [terran, protoss, zerg, random]
+description:
+  zh: "兵种专练：两矿，31 人口巢穴，刺蛇巢，潜伏者巢穴，六只刺蛇变四只潜伏者，再开三矿；练潜伏者钻地的位置（Spawning Tool，IMBALISK、jeepers）"
+  en: "Unit practice: 2 bases, Lair at 31, hydra den, lurker den, 6 hydras into 4 lurkers, then a 3rd; practise where to burrow (Spawning Tool: IMBALISK, jeepers)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 17, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
+  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 18, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
+  - { supply: 19, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 19, item: ZERGLING, say: 两只跳虫, say_en: "two Zerglings", label: Zergling }
+  - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 23, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 23, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 27, item: ZERGLING, say: 四只跳虫, say_en: "four Zerglings", label: Zergling }
+  - { supply: 27, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 27, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 27, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 31, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 31, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 36, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 42, item: EXTRACTOR, say: 第三个气矿, label: Extractor }
+  - { supply: 45, item: HYDRALISKDEN, say: 刺蛇巢, label: Hydralisk Den }
+  - { supply: 55, item: LURKERDENMP, say: 潜伏者巢穴, label: Lurker Den }
+  - { supply: 59, item: HYDRALISK, say: 六只刺蛇, say_en: "six Hydralisks", label: Hydralisk }
+  - { supply: 59, item: HYDRALISK, say: 刺蛇, label: Hydralisk }
+  - { supply: 59, item: HYDRALISK, say: 刺蛇, label: Hydralisk }
+  - { supply: 59, item: HYDRALISK, say: 刺蛇, label: Hydralisk }
+  - { supply: 59, item: HYDRALISK, say: 刺蛇, label: Hydralisk }
+  - { supply: 59, item: HYDRALISK, say: 刺蛇, label: Hydralisk }
+  - { supply: 75, item: LURKERMP, say: 四只潜伏者, say_en: "four Lurkers: morph four Hydralisks", label: Lurker }
+  - { supply: 75, item: LURKERMP, say: 潜伏者, label: Lurker }
+  - { supply: 75, item: LURKERMP, say: 潜伏者, label: Lurker }
+  - { supply: 75, item: LURKERMP, say: 潜伏者, label: Lurker }
+  - { supply: 80, item: EVOLVEGROOVEDSPINES, say: 刺蛇射程, label: Grooved Spines }
+  - { supply: 84, item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
+# Lurkers burrowed in front, hydras behind them against air, lings to run around.
+army:
+  LURKERMP: 4
+  HYDRALISK: 6
+  ZERGLING: 6
+armies:
+  lurkerhydra: { LURKERMP: 4, HYDRALISK: 6, ZERGLING: 6 }
+  lurkerling: { LURKERMP: 4, ZERGLING: 14, HYDRALISK: 2 }
+
+# The plan (format: builds/protoss/README.md). From the sources: hold two bases with queens and
+# speedlings while the Lair, hydralisk den and lurker den go up (IMBALISK), the lurkers out at
+# about 6:00 and the push with them (IMBALISK's all-in). Ours: the hydras gather at the natural
+# until the lurkers are out, how to push (burrow out of their range, leapfrog), and two lurkers
+# into their mineral line.
+plan:
+  - posture: defend
+    label: Drone up, hold two bases
+    say: 先守，补工蜂，女王和跳虫守家
+    say_en: "Defend, drone up, Queens and Zerglings hold home"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { HYDRALISKDEN: 1 }
+    label: Hydras wait for the lurkers
+    say: 刺蛇巢好了：刺蛇在分矿门口集合，等潜伏者
+    say_en: "The Hydralisk Den is done: Hydralisks gather at the natural, wait for the Lurkers"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { LURKERMP: 4 }
+    label: Lurker push, burrow and leapfrog
+    say: 四只潜伏者好了，进攻：在对面射程外先钻地，两只钻着两只往前，交替推进，看到反隐就退
+    say_en: "Four Lurkers are out: attack: burrow outside their range, two burrowed while two move up, back off from detection"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: lurkers, units: { LURKERMP: 2 }, target: enemy_mineral_line, say: 两只潜伏者绕到对面矿区后面钻地打农民, say_en: "two Lurkers sneak behind their mineral line and burrow to hit workers" }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
+  - { who: worker, when: { supply: 18 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy and their gas count (also tells the race against random)" }
+  - { who: zergling, when: { ZERGLINGMOVEMENTSPEED: done }, look: [natural, third, army], say: "侦查：跳虫速度好了，两只跳虫去对面分矿和三矿门口，看几个基地、兵出来没有", say_en: "Scout: Zergling speed is done: two Zerglings watch their natural and third, count bases and watch for an army", source: "ours: speedlings watch their bases while the tech goes up" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫看对面的反隐：观察者、扫描、渡鸦、先知、炮台、导弹塔", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look for their detection: observers, scans, ravens, oracles, cannons, turrets", source: "ours: lurkers live or die by detection; IMBALISK (the source) makes an overseer at 5:08" }

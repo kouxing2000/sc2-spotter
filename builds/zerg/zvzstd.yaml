@@ -57,6 +57,9 @@ army:
 armies:
   roach: { ROACH: 10, RAVAGER: 3, ZERGLING: 4 }
   lingbane: { ZERGLING: 10, BANELING: 6 }
+  # 2026-12-04: roach ravager into lurkers, jeepers' "Standard Roach/Ravager" ZvZ (Spawning
+  # Tool 204805: roach ravager rules the mid game "until Lurkers or Mutalisks")
+  lurker: { ROACH: 6, RAVAGER: 2, HYDRALISK: 4, LURKERMP: 3 }
 
 # The plan (format: builds/protoss/README.md). From the source (SortOf, Spawning Tool 201916), "a
 # slightly safer ZvZ opener": safety banes (3:39, 4:56), the roach warren at 3:31, 10 roaches by

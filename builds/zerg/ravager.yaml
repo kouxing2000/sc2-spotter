@@ -1,0 +1,103 @@
+# 兵种专练 (unit practice; Steven, 2026-12-04: "或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把
+# 某个兵种练得更好一点"): ravagers out early and used all game, to practise Corrosive Bile.
+# Sources: "Standard Roach/Ravager" (ZvZ) by jeepers, Spawning Tool, patch 5.0.16, Oct 2026, 100%
+# of 8 votes: https://lotv.spawningtool.com/build/204805/ (the order: 16 hatch, gas, pool, two
+# queens, four lings and ling speed, second gas, roach warren at 32, third queen, roaches from 40,
+# Lair at 50, two ravagers at 52, two more at 64, roach speed at 70, then the third base);
+# "Lambo Hatch first - ravager push" (ZvT, Lambo vs HeroMarine, EWC 2025 play-in) by maticz,
+# patch 5.0.11, Sep 2025, 100% of 18 votes: https://lotv.spawningtool.com/build/197347/ (the same
+# idea on a 12-worker start: roach warren 3:18, roaches from 4:01, six ravagers 5:04-5:30 with a
+# dozen lings for the push).
+# 5.0.16 is the site's 8-worker bucket: its times run behind a 12-worker game, so the steps go by
+# its supplies.
+# What to practise (ours): bile what cannot move first (a bunker, a cannon, a spine, a sieged
+# tank, a building going up), then units standing still; step back after each bile; dodge theirs.
+# The copilot's auto_bile throws biles only at what cannot move (copilot/races/zerg_casts.py,
+# Z41): units that move are yours. `!bile off` to throw every bile yourself.
+# Left out: jeepers' roaches between the ravagers (all six roaches come first, the army mix makes
+# the rest); Lambo's evos and spores. A roach that became a ravager still counts for the roach
+# step (copilot/coach/build_tracker.py MORPHED_INTO: the simtest found the step opened again
+# without it). `copilot play --race zerg --build ravager`.
+# The step format: builds/zerg/hgp.yaml.
+name:
+  zh: "专练：破坏者"
+  en: "Practice: Ravagers"
+race: zerg
+key: ravager
+vs: [terran, protoss, zerg, random]
+description:
+  zh: "兵种专练：两矿，32 人口蟑螂巢，六只蟑螂，四只破坏者，蟑螂速度；练腐蚀胆汁（Spawning Tool，jeepers、Lambo）"
+  en: "Unit practice: 2 bases, roach warren at 32, 6 roaches, 4 ravagers, roach speed; practise Corrosive Bile (Spawning Tool: jeepers, Lambo)"
+steps:
+  - { supply: 13, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 16, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
+  - { supply: 17, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 17, item: SPAWNINGPOOL, say: 血池, label: Spawning Pool }
+  - { supply: 19, item: OVERLORD, say: 第二个领主, label: Overlord }
+  - { supply: 20, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 20, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 24, item: ZERGLING, say: 四只跳虫, say_en: "four Zerglings", label: Zergling }
+  - { supply: 24, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 24, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 24, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 24, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 30, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 32, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
+  - { supply: 34, item: QUEEN, say: 第三个女王, label: Queen }
+  - { supply: 40, item: ROACH, say: 六只蟑螂, say_en: "six Roaches", label: Roach }
+  - { supply: 40, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 40, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 40, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 40, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 40, item: ROACH, say: 蟑螂, label: Roach }
+  - { supply: 50, item: LAIR, say: 升级巢穴, label: Lair }
+  - { supply: 52, item: RAVAGER, say: 两只破坏者, say_en: "two Ravagers: morph two Roaches", label: Ravager }
+  - { supply: 52, item: RAVAGER, say: 破坏者, label: Ravager }
+  - { supply: 64, item: RAVAGER, say: 再两只破坏者, say_en: "two more Ravagers", label: Ravager }
+  - { supply: 64, item: RAVAGER, say: 破坏者, label: Ravager }
+  - { supply: 70, item: GLIALRECONSTITUTION, say: 蟑螂速度, label: Glial Reconstitution }
+  - { supply: 70, item: HATCHERY, say: 开三矿, say_en: "take the third", label: Hatchery }
+# Roaches in front, ravagers behind them throwing biles (Lambo's push adds a dozen lings).
+army:
+  ROACH: 8
+  RAVAGER: 4
+  ZERGLING: 4
+armies:
+  roachravager: { ROACH: 8, RAVAGER: 4, ZERGLING: 4 }
+  ravagerling: { RAVAGER: 4, ROACH: 4, ZERGLING: 12 }
+
+# The plan (format: builds/protoss/README.md). From the sources: roaches stabilise the early game,
+# then ravagers for Corrosive Bile (jeepers); the push with six ravagers and lings at about 5:30
+# (Lambo). Ours: the two-ravager poke at their natural as soon as the first two are out (to
+# practise biles on a bunker, a cannon or a spine before the real fight), and the push once roach
+# speed is done with four ravagers.
+plan:
+  - posture: defend
+    label: Drone up, hold the natural
+    say: 先守，补工蜂，跳虫和女王守家
+    say_en: "Defend, drone up, Zerglings and Queens hold home"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { RAVAGER: 2 }
+    label: Two ravagers poke their natural
+    say: 两只破坏者好了，带蟑螂去对面分矿练胆汁：先丢不会动的，再丢站着不动的兵，丢完就退
+    say_en: "Two Ravagers are out: take Roaches to their natural and practise biles: first what cannot move, then units standing still, step back after each"
+    squads:
+      - { name: ravagers, units: { RAVAGER: 2 }, target: enemy_natural, say: 两只破坏者去对面分矿丢胆汁：地堡、炮台、地刺、正在造的建筑, say_en: "two Ravagers bile their natural: a bunker, a cannon, a spine, a building going up" }
+      - { name: roaches, units: { ROACH: 4 }, target: enemy_natural, say: 四只蟑螂挡在破坏者前面, say_en: "four Roaches stand in front of the Ravagers" }
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { RAVAGER: 4, GLIALRECONSTITUTION: done }
+    label: Roach ravager push
+    say: 蟑螂速度好了，蟑螂破坏者进攻：胆汁丢在对面兵堆里逼他走位，躲开对面的胆汁，打不过就退
+    say_en: "Roach speed is done: Roaches and Ravagers attack: bile their clumps to make them move, dodge their biles, back off if losing"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, the usual hatch-first look" }
+  - { who: worker, when: { supply: 17 }, look: [gas, proxy], source: "ours: a drone after the gas, for a proxy and their gas count (also tells the race against random)" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, army], say: "侦查：头两只跳虫去对面分矿门口，看有没有地堡、炮台、地刺，那是破坏者的靶子", say_en: "Scout: the first two Zerglings look at their natural for a bunker, cannon or spine, the Ravagers' targets", source: "ours: what the first ravagers will bile" }
+  - { who: changeling, when: { LAIR: 1 }, look: [tech, army], say: "侦查：巢穴好了，变一只眼虫，用变形虫去看对面有没有坦克、巨像这些站着不动的", say_en: "Scout: the Lair is done: make an Overseer and send a Changeling to look for tanks, colossi, what stands still", source: "ours: before the push, the bile targets in their army" }

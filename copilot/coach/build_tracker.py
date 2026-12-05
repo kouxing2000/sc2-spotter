@@ -40,6 +40,11 @@ the step stayed done, 28/29 with no nest all game. Steps are done in any order; 
 the first one neither done nor skipped. The coach skips a step left behind (`skip`; Steven,
 2026-11-27, copilot/coach/rules_skip.py): it is never the current step again, and counts as done
 if it is done later.
+A unit a step made still counts for it once it has morphed on (MORPHED_INTO: a roach into a
+ravager, a hydralisk into a lurker, as a lair is still a hatchery). 2026-12-04, the ravager
+practice build: two roaches became ravagers while the last two roach eggs hatched, so "six
+roaches", done on orders, counted four roaches, opened again, and the coach said the roaches
+were behind and skipped them. Only here: the army shares still count a ravager as no roach.
 """
 
 from __future__ import annotations
@@ -61,6 +66,15 @@ from copilot.snapshot import OrderView, Point, Snapshot, UnitView
 
 RACES = ("terran", "protoss", "zerg")
 ORDER_GRACE_S = 2.0  # a step done on orders alone, with neither the order nor the unit: open again
+# A unit and what it morphs into, one for one (the cocoon or egg keeps its tag; docs/races/zerg.md
+# Z27): the step that made the unit counts these too. The names are burnysc2's (rule 3,
+# tests/test_build_tracker_orders.py).
+MORPHED_INTO: dict[str, tuple[str, ...]] = {
+    "ZERGLING": ("BANELINGCOCOON", "BANELING", "BANELINGBURROWED"),
+    "ROACH": ("RAVAGERCOCOON", "RAVAGER", "RAVAGERBURROWED"),
+    "HYDRALISK": ("LURKERMPEGG", "LURKERMP", "LURKERMPBURROWED"),
+    "CORRUPTOR": ("BROODLORDCOCOON", "BROODLORD"),
+}
 SAME_SPOT = 0.5  # an order's target and a structure this close: the order is for that structure
 ADD_ON_OFFSET = (2.5, -0.5)  # burnysc2's Unit.add_on_position: from a barracks to its add-on
 OPPONENTS = (*RACES, "random")
@@ -355,7 +369,7 @@ class BuildTracker:
     def have(self, item: str, snap: Snapshot, orders: bool = True) -> int:
         """Finished, plus on the way (see the module docstring). `orders` False: the units
         only, finished or not."""
-        names = {item, *self.aliases.get(item, [])}
+        names = {item, *self.aliases.get(item, []), *MORPHED_INTO.get(item, ())}
         finished: list[UnitView] = []
         unfinished = 0
         for u in snap.own.values():

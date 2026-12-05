@@ -1,0 +1,103 @@
+# Steven, 2026-12-04: "我发现我们的战术种类还是有点过于少啊。你能在网上再查查，能不能多加几种战术在
+# 里面？" Zerg had no early aggression at all: this is the 12 pool.
+# Sources: "ZvZ 12 pool 2 hatch" by Fishycrackers, Spawning Tool, patch 4.11.0, Aug 2021, 100% of
+# 65 votes: https://lotv.spawningtool.com/build/153110/ (12 pool, three drones, 14 overlord, three
+# pairs of lings rallied across the map to snipe the natural, 17 hatch, four pairs in all, gas);
+# "12 pool" (ZvZ, with an expansion) by Typhon, patch 4.11.0, Mar 2020, 100% of 46 votes:
+# https://lotv.spawningtool.com/build/119713/ ; cross-checked for the times and ZvP: "Lambo 12
+# Pool ZvP" by Swisha (Lambo vs Astrea), patch 4.11.0, 100% of 54 votes:
+# https://lotv.spawningtool.com/build/166685/ (pool 0:17, overlord 0:40, six lings 1:04, the
+# natural at 1:06, four more lings 1:40; kill a pylon block, hit the weakest building of the
+# wall, fight zealots only in a surround).
+# Why 4.11: no 12 pool among Spawning Tool's top builds of 2024-2026; 4.11 started with 12 workers,
+# as the local 5.0.17 does, so its supplies and times hold.
+# Idea: the pool with the first 200 minerals, drones to 14, six lings at about 1:05 run across
+# the map to kill a hatchery or pylon at their natural (or bite workers), the natural at 17,
+# queens, four more lings, ling speed; if the lings did no damage, pull them back and drone two
+# bases behind a roach warren (Fishycrackers' plan when the snipe fails: hold, then a +1 roach
+# push and a third base).
+# Left out: Typhon's spine crawler at 22 (ZvZ only). The roach warren, second gas and evo after
+# ling speed are Fishycrackers' fallback, with our supplies. `copilot play --race zerg --build
+# pool12`. The step format: builds/zerg/hgp.yaml.
+name:
+  zh: "虫族 12 血池 跳虫快攻"
+  en: "Zerg 12 pool ling rush"
+race: zerg
+key: pool12
+vs: [zerg, protoss, random]
+description:
+  zh: "12 血池，六只跳虫 1:05 冲对面分矿，17 孵化场，跳虫速度，没打出效果就回家补工蜂转蟑螂（Spawning Tool，Fishycrackers、Lambo）"
+  en: "12 pool, six lings at 1:05 to their natural, 17 hatch, ling speed, then drones and roaches (Spawning Tool: Fishycrackers, Lambo)"
+steps:
+  - { supply: 12, item: SPAWNINGPOOL, say: 血池，十二人口就下, say_en: "Spawning Pool now, at twelve", label: Spawning Pool }
+  - { supply: 14, item: OVERLORD, say: 领主, label: Overlord }
+  - { supply: 14, item: ZERGLING, say: 六只跳虫, say_en: "six Zerglings", label: Zergling }
+  - { supply: 14, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 14, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 14, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 14, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 14, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 17, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
+  - { supply: 17, item: QUEEN, say: 女王, label: Queen }
+  - { supply: 18, item: OVERLORD, say: 第二个领主, label: Overlord }
+  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
+  - { supply: 19, item: ZERGLING, say: 再四只跳虫, say_en: "four more Zerglings", label: Zergling }
+  - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
+  - { supply: 22, item: QUEEN, say: 第二个女王, label: Queen }
+  - { supply: 23, item: ZERGLINGMOVEMENTSPEED, say: 跳虫速度, label: Metabolic Boost }
+  - { supply: 30, item: ROACHWARREN, say: 蟑螂巢, label: Roach Warren }
+  - { supply: 32, item: EXTRACTOR, say: 第二个气矿, label: Extractor }
+  - { supply: 36, item: EVOLUTIONCHAMBER, say: 进化腔, label: Evolution Chamber }
+  - { supply: 38, item: ZERGMISSILEWEAPONSLEVEL1, say: 远程攻击一级, label: Missile Attacks 1 }
+# Lings first (the rush and the reinforcements), roaches once the warren is up.
+army:
+  ZERGLING: 12
+  ROACH: 6
+armies:
+  lings: { ZERGLING: 12 }
+  roach: { ROACH: 8, ZERGLING: 6 }
+  lingbane: { ZERGLING: 10, BANELING: 4 }
+
+# The plan (format: builds/protoss/README.md). From the sources: six lings straight across the map
+# to snipe their natural (Fishycrackers) or hit the weakest building of a Protoss wall (Lambo); if
+# the snipe fails, the lings do not trade, the drones catch up and a +1 roach push follows
+# (Fishycrackers). Ours: the speedling harass in their mineral line once speed is done (every
+# bitten worker counts), the push once +1 missile is done with army_supply 30 (roaches and lings;
+# not the warren: in the simtest it finished before ling speed and the harass lasted 5 s).
+plan:
+  - posture: defend
+    label: Pool first, drones to 14
+    say: 十二血池：先补到十四个工蜂，等六只跳虫
+    say_en: "Twelve pool: drones to fourteen, wait for six Zerglings"
+    squads:
+      - { name: main, units: rest, target: our_main }
+  - posture: attack
+    when: { ZERGLING: 6 }
+    label: Six lings to their natural
+    say: 六只跳虫好了，冲对面分矿：先打正在造的基地或者堵口的建筑，没开分矿就进主矿咬农民
+    say_en: "Six Zerglings are out: run to their natural, kill a base or a wall building going up, else bite workers in their main"
+    squads:
+      - { name: lings, units: rest, target: enemy_natural }
+  - posture: harass
+    when: { ZERGLINGMOVEMENTSPEED: done }
+    label: Speedlings bite workers
+    say: 跳虫速度好了：跳虫绕着咬农民，不跟兵硬拼，家里补工蜂和蟑螂
+    say_en: "Zergling speed is done: lings run around biting workers, no straight fights, drones and Roaches at home"
+    squads:
+      - { name: lings, units: { ZERGLING: 8 }, target: enemy_mineral_line, say: 八只跳虫去对面矿区咬农民，看到兵就跑, say_en: "eight Zerglings bite workers in their mineral line, run from the army" }
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { ZERGMISSILEWEAPONSLEVEL1: done, army_supply: 30 }
+    label: +1 roach ling push
+    say: 远程攻击一级好了，蟑螂跳虫进攻对面分矿
+    say_en: "Missile attacks +1 is done: Roaches and Zerglings attack their natural"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: runby, units: { ZERGLING: 8 }, target: enemy_mineral_line, say: 八只跳虫绕进对面主矿咬农民, say_en: "eight Zerglings run into their main and bite workers" }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md).
+scout:
+  - { who: overlord, when: { time: "0:01" }, look: [natural], source: "ours: the first overlord to their natural, to see the hatchery, nexus or wall the lings will hit" }
+  - { who: zergling, when: { ZERGLING: 2 }, look: [natural, army], say: "侦查：头两只跳虫先到对面分矿，看开没开矿、有没有堵口、有没有兵", say_en: "Scout: the first two Zerglings reach their natural first: a base, a wall, any army", source: "Fishycrackers and Lambo (the sources): the first lings go straight across the map to their natural; the pool comes first, so no drone scouts" }
