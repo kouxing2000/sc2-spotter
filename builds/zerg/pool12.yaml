@@ -11,6 +11,14 @@
 # wall, fight zealots only in a surround).
 # Why 4.11: no 12 pool among Spawning Tool's top builds of 2024-2026; 4.11 started with 12 workers,
 # as the local 5.0.17 does, so its supplies and times hold.
+# The gas (2026-12-04): right after the pool, as "Zergling Extreme Harass (12 pool)" by InnI,
+# Spawning Tool, patch 4.7.1 (12 workers), Apr 2019, 100% of 63 votes:
+# https://lotv.spawningtool.com/build/97545/ (12 pool 0:18, 11 extractor 0:21 "send 3 drones
+# mining", drones, overlord 0:43, lings 1:05, Metabolic Boost 1:24); "12 Pool with very Fast
+# Metabolic Boost" by MaXGrig, patch 4.7.1, Nov 2019, 100% of 56 votes, takes it at 12 before the
+# pool: https://lotv.spawningtool.com/build/111909/ . Fishycrackers' gas at 18 came too late
+# here: in our simtest the extractor went down at 2:00, the 100 gas at 3:04, and the simulated
+# player gave ling speed up (60 s after it was due at 23 supply). Ling speed stays at 23.
 # Idea: the pool with the first 200 minerals, drones to 14, six lings at about 1:05 run across
 # the map to kill a hatchery or pylon at their natural (or bite workers), the natural at 17,
 # queens, four more lings, ling speed; if the lings did no damage, pull them back and drone two
@@ -30,6 +38,7 @@ description:
   en: "12 pool, six lings at 1:05 to their natural, 17 hatch, ling speed, then drones and roaches (Spawning Tool: Fishycrackers, Lambo)"
 steps:
   - { supply: 12, item: SPAWNINGPOOL, say: 血池，十二人口就下, say_en: "Spawning Pool now, at twelve", label: Spawning Pool }
+  - { supply: 11, item: EXTRACTOR, say: 气矿，血池下了马上下, say_en: "Extractor, right after the pool", label: Extractor }
   - { supply: 14, item: OVERLORD, say: 领主, label: Overlord }
   - { supply: 14, item: ZERGLING, say: 六只跳虫, say_en: "six Zerglings", label: Zergling }
   - { supply: 14, item: ZERGLING, say: 跳虫, label: Zergling }
@@ -40,7 +49,6 @@ steps:
   - { supply: 17, item: HATCHERY, say: 开分矿, say_en: "expand", label: Hatchery }
   - { supply: 17, item: QUEEN, say: 女王, label: Queen }
   - { supply: 18, item: OVERLORD, say: 第二个领主, label: Overlord }
-  - { supply: 18, item: EXTRACTOR, say: 气矿, label: Extractor }
   - { supply: 19, item: ZERGLING, say: 再四只跳虫, say_en: "four more Zerglings", label: Zergling }
   - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }
   - { supply: 19, item: ZERGLING, say: 跳虫, label: Zergling }

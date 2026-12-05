@@ -36,7 +36,7 @@ game), so those steps go by supply:
 
 | key | vs | what |
 | --- | --- | --- |
-| `pool12` | zerg, protoss, random | 12 pool: six lings at ~1:05 snipe their natural, 17 hatch, ling speed, then drones behind a roach warren (Fishycrackers, Typhon, Lambo; patch 4.11, 12 workers) |
+| `pool12` | zerg, protoss, random | 12 pool, gas right after it: six lings at ~1:05 snipe their natural, 17 hatch, ling speed, then drones behind a roach warren (Fishycrackers, Typhon, Lambo; patch 4.11, 12 workers; the gas: InnI, MaXGrig, patch 4.7.1) |
 | `zvtmuta` | terran | Serral's two-base muta: Lair at 44, bane nest, spire and third at 58, six mutas harass while ling bane holds, four more, +1 flyer armor (harthy, Redwood; Railgan for 12-worker times) |
 | `ravager` | any | 专练：破坏者 / Practice: Ravagers: two bases, warren at 32, six roaches, four ravagers, roach speed, a third (jeepers, Lambo) |
 | `lurker` | any | 专练：潜伏者 / Practice: Lurkers: Lair at 31, hydra den at 45, lurker den at 55, six hydras into four lurkers ~6:00, Grooved Spines, a third (IMBALISK, jeepers, TableSalt) |

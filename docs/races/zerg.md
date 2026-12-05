@@ -555,7 +555,7 @@ Z46. **开局人口就该下的建筑（12 血池），从第一帧起留着它�
 - 标准开局不变：13 领主、17 孵化场、18 气、17 血池这些步都不是“第一帧就该下的”，Z38、Z39 照旧，第一只工蜂也照旧在 0:00（第一帧看到的是 16 或 17 人口的孵化场，前面的工蜂照旧造）。
 - 配置：`macro.auto_worker.opening_hold_s`（40；0 就和以前一样）。
 - 单测：`tests/test_race_zerg_macro.py` 三个（12 血池过了 20 秒还留、钱够了 6 秒、40 秒以后和关掉时照 Z39；13/14 时领主等血池、不存钱、标准的 13 领主照旧；第一帧看得到 build 的这一步，hgp 的第一只工蜂照旧），`tests/test_worker_steps.py` 两个（人族、神族的 12 兵营 / 12 传送门一样留；补给站、水晶塔不用它的钱），`tests/test_build_tracker_orders.py` 一个（`peek`）。
-- 结果（`copilot simtest --race zerg --build pool12 --vs zerg --difficulty Easy --map Simple64`，种子 1）：血池从 0:42 到 0:17（模拟玩家的命令；以前 0:41.6）。数字和 zvtbane 的对照在 `docs/progress.md` 的“12 血池的钱从第一帧留着”。
+- 结果（`copilot simtest --race zerg --build pool12 --vs zerg --difficulty Easy --map Simple64`，种子 1）：血池从 0:42 到 0:17（模拟玩家的命令；以前 0:41.6）。数字和 zvtbane 的对照在 `docs/progress.md` 的“12 血池的钱从第一帧留着”。pool12 的气矿随后挪到血池后面（来源 InnI、MaXGrig），跳虫速度不再被模拟玩家放弃：22/22，0 个标记（`runs/simtest-zerg-20261204-221456`）。
 
 ## 测试结果（2026-11-23）
 
