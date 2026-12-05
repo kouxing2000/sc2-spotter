@@ -14,21 +14,30 @@ the copilot takes it for the human). burnysc2's TRAIN_INFO and RESEARCH_INFO say
                 took the step as done, no nest all game
   larva         a Zerg unit or an overlord, from the larva of the highest tag
   a building    a unit, an add-on or a morph (orbital, lair) at an idle finished one (powered;
-                a tech lab where one is needed); a gateway unit also warps in at a warp gate
+                a tech lab where one is needed); a gateway unit also warps in at a warp gate.
+                A build step's add-on that is a swap ("Swap Factory to Reactor": `is_swap`)
+                lifts the step's building and another's and lands each on the other's spot
+                (`swap`); a step's unit or research that needs a tech lab none of its buildings
+                has gets one first (`fit_techlab`: hellbanshee's stim, tvpstd's tank)
   research      at an idle finished building that researches it
   mining        idle workers to the minerals of the finished townhall nearest them; a
                 townhall's worker rally onto its minerals; n workers mining at one base to
                 another's minerals (one box-selected order each: the transfers, simtest)
 Every one checks the money (with supply) and the required building first; False: not now.
 The race parts are the placement and the warp-in; the rest is one path for every race.
+Terran placement keeps free the add-on spot of every barracks, factory and starport without one
+and the spots of build orders on their way (`kept_free`): find_placement's spot when it keeps
+them, else the copilot's grid (copilot/macro/placement.py), noted. 2026-12-04, libpractice: the
+add-on orders after the 3rd barracks and the engineering bay never came.
 Modeled on protoss_build.py and zerg_build.py, which stay as they are.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from sc2.constants import EQUIVALENTS_FOR_TECH_PROGRESS
 from sc2.data import Race
@@ -39,12 +48,14 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.position import Point2
 
+from copilot.macro.placement import ADDON_OFFSET, footprints, mining_lines, spaced_spots
 from scenarios.zerg_common import baneling_morph
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
 
     from copilot.bot import CopilotBot
+    from copilot.coach.build_tracker import BuildStep
     from scenarios.synthetic_human import SyntheticHuman
 
 GATHER = {
@@ -101,10 +112,23 @@ LAND = {
     UnitTypeId.FACTORY: AbilityId.LAND_FACTORY,
     UnitTypeId.STARPORT: AbilityId.LAND_STARPORT,
 }
+FLYING = {
+    UnitTypeId.BARRACKS: UnitTypeId.BARRACKSFLYING,
+    UnitTypeId.FACTORY: UnitTypeId.FACTORYFLYING,
+    UnitTypeId.STARPORT: UnitTypeId.STARPORTFLYING,
+}
+TECHLAB_OF = {kind: lab for lab, (kind, _) in ADDONS.items() if lab in TECHLABS}
+ADDON_NAMES = frozenset(a.name for a in ADDONS)
+# a swap step's words (builds/terran/README.md: a swap is a step on the new owner's add-on type,
+# "Swap Factory to Reactor", "重工厂换到反应堆上"); an add-on step's words for whom it is
+ZH_NAME = {UnitTypeId.BARRACKS: "兵营", UnitTypeId.FACTORY: "重工厂", UnitTypeId.STARPORT: "星港"}
+SWAP_WORDS = ("换到", "交换")
 SWAP_DONORS = (UnitTypeId.STARPORT, UnitTypeId.BARRACKS, UnitTypeId.FACTORY)  # whose tech lab first
 SWAP_HOLD_S = 5.0  # the swap's two buildings get no other orders until this after its last look
+PLACE_REACH = 20  # find_placement's max_distance; the grid's reach when its spot is in the way
 REORDER_S = 5.0  # a unit or building given an order is not given another this soon
 WARP_REORDER_S = 2.0  # a warp gate just ordered: its cooldown shows in a later observation
+WARP_GAP = 1.5  # a warp-in spot this close to one a warp-in went to lately: taken (warp_points)
 BUILD_SHOW_S = 2.0  # a build order not among its worker's orders this long after: not taken
 BAD_SPOT_S = 60.0  # where a build order was not taken: no build ordered there this long
 SPOT = 1.0  # a structure this close to where a build was ordered: that build
@@ -203,14 +227,101 @@ def makers_of(item: UnitTypeId) -> list[UnitTypeId]:
     return sorted((m for m, made in TRAIN_INFO.items() if item in made), key=lambda m: m.value)
 
 
+# ------------------------------------------------------------ a build's add-on swaps (pure)
+
+
+def is_swap(step: BuildStep) -> bool:
+    """An add-on step that moves its building onto another one's add-on: its label says "Swap"
+    or its words 换到 / 交换 (hellbanshee's "Swap Factory to Reactor", tvtstd's 兵营和星港交换挂件).
+    Before (2026-12-04): the player built the factory a reactor of its own, the barracks kept
+    its reactor, and the barracks tech lab step had nothing to swap with ("no add-on to swap"):
+    no stim all game (hellbanshee, libpractice)."""
+    if step.item not in ADDON_NAMES:
+        return False
+    return step.label.lower().startswith("swap") or any(w in step.say for w in SWAP_WORDS)
+
+
+def swap_donor(steps: Sequence[BuildStep], step: BuildStep) -> UnitTypeId | None:
+    """Whose add-on a swap step takes, from the build: an earlier step of the same add-on
+    (reactor, tech lab) on another building whose words say it is for this one (tvtmech's
+    兵营科技挂件 "给星港用", a factory tech lab ordered after it), else the latest such step
+    (tvt211's starport takes the factory reactor of 30 supply, not the barracks' of 21); None:
+    the build has none."""
+    item = UnitTypeId[step.item]
+    taker = ADDONS[item][0]
+    techlab = item in TECHLABS
+    earlier: list[tuple[BuildStep, UnitTypeId]] = []
+    for s in steps:
+        if s.index >= step.index or s.item not in ADDON_NAMES:
+            continue
+        other = UnitTypeId[s.item]
+        kind = ADDONS[other][0]
+        if kind != taker and (other in TECHLABS) == techlab:
+            earlier.append((s, kind))
+    zh, en = f"给{ZH_NAME[taker]}用", f"for the {taker.name.lower()}"
+    meant = [k for s, k in earlier if zh in s.say or en in s.say_en.lower()]
+    if meant:
+        return meant[-1]
+    return earlier[-1][1] if earlier else None
+
+
+# ------------------------------------------------------------ Terran placement (pure)
+
+
+class Keep(NamedTuple):
+    """A square a new building must not stand on: its center, half its side, what it is."""
+
+    x: float
+    y: float
+    half: float
+    what: str
+
+
+def addon_spot(at: Point2) -> Point2:
+    """Where a barracks, factory or starport at `at` has its add-on (burnysc2's
+    Unit.add_on_position; copilot/macro/placement.py ADDON_OFFSET)."""
+    return Point2((at.x + ADDON_OFFSET[0], at.y + ADDON_OFFSET[1]))
+
+
+def overlaps(at: Point2, half: float, keep: Keep) -> bool:
+    """A square of `half` at `at` and `keep` share ground (touching is not)."""
+    reach = half + keep.half - 1e-6
+    return abs(at.x - keep.x) < reach and abs(at.y - keep.y) < reach
+
+
+def warp_points(points: Sequence[Point2], warped: Sequence[Point2]) -> list[Point2]:
+    """The points no warp-in went to lately (WARP_GAP from each). The game answers can_place
+    from this observation, before the warp-ins sent in it: each later one of a production look
+    went to the first one's spot and was refused (2026-12-04, adept: 23 of 74 warp-in orders
+    came; the refused ones counted as adepts that never came, and adepts were left 60 s)."""
+    return [p for p in points if all(p.distance_to(q) >= WARP_GAP for q in warped)]
+
+
+def in_the_way(item: UnitTypeId, at: Point2, half: float, keep: Sequence[Keep]) -> str | None:
+    """What a building of `item` at `at` (and its add-on, for a barracks, factory or starport)
+    would stand on among `keep`; None: nothing."""
+    squares = [(at, half)]
+    if item in ADDON_MAKERS:
+        squares.append((addon_spot(at), 1.0))
+    for k in keep:
+        if any(overlaps(p, h, k) for p, h in squares):
+            return k.what
+    return None
+
+
 class Hands:
-    def __init__(self, bot: CopilotBot, human: SyntheticHuman, race: str) -> None:
+    def __init__(
+        self, bot: CopilotBot, human: SyntheticHuman, race: str, notes: list[str] | None = None
+    ) -> None:
         self.bot = bot
+        self.notes = notes if notes is not None else []  # for the report (simtest's notes)
+        self._refused: dict[int, str] = {}  # building -> what stood on its add-on's spot
         self.human = human
         self.race = race
         self.worker = WORKER[race]
         self.supply = SUPPLY[race]
         self._warp_tried: dict[int, float] = {}
+        self._warped: list[tuple[Point2, float]] = []  # where warp-ins went lately, when
         self._ready_loop = -1  # the game loop the warp gates' abilities were asked at
         self._ready: dict[int, set[AbilityId]] = {}
         self.actions = 0  # commands sent (the APM the profile allows is counted outside)
@@ -232,13 +343,23 @@ class Hands:
 
     # ------------------------------------------------------------ what a step names
 
-    async def make(self, item: UnitTypeId, at_home: bool = False) -> bool:
+    async def make(
+        self,
+        item: UnitTypeId,
+        at_home: bool = False,
+        *,
+        swap: bool = False,
+        donor: UnitTypeId | None = None,
+        fit: bool = False,
+    ) -> bool:
         """`at_home`: a townhall in the main, not at the next expansion (a macro hatchery).
+        A build step's: `swap`, an add-on step that is a swap (`is_swap`; `donor`: whose
+        add-on, `swap_donor`); `fit`, a unit that needs a tech lab gets one first.
         True: an order went out (a worker's build: `sent`, done once `check` says so)."""
         self.sent = None
         self.why = "not affordable" if not self.bot.can_afford(item) else "no maker free"
         if item in ADDONS:
-            return await self.addon(item)
+            return await self.addon(item, swap, donor)
         makers = makers_of(item)
         if not makers:
             self.why = "nothing makes it"
@@ -247,20 +368,24 @@ class Hands:
             return await self.build(item, at_home)
         if UnitTypeId.LARVA in makers:
             return await self.from_larva(item)
-        return await self.at_maker(item, makers)
+        return await self.at_maker(item, makers, fit)
 
     async def research(self, upgrade: UpgradeId) -> bool:
+        """At an idle finished researcher; one researched at a tech lab none of its buildings
+        has gets one first (`fit_techlab`; a research is always a build step's)."""
         bot = self.bot
         self.sent = None
         self.why = "not affordable" if not bot.can_afford(upgrade) else "no researcher free"
-        if not bot.can_afford(upgrade):
-            return False
         for kind, table in RESEARCH_INFO.items():
             info = table.get(upgrade)
             if info is None:
                 continue
             required = info.get("required_building")
             if isinstance(required, UnitTypeId) and not has_ready(bot, required):
+                return False
+            if kind in TECHLABS and await self.fit_techlab(kind):
+                return False
+            if not bot.can_afford(upgrade):
                 return False
             for b in bot.structures(kind).ready:
                 if not raw_orders(b) and not self.unpowered(b):
@@ -418,7 +543,9 @@ class Hands:
         return None
 
     async def place(self, item: UnitTypeId) -> Point2 | None:
-        """Near the main: Terran with room for an add-on, Protoss by a pylon, Zerg on creep."""
+        """Near the main: Terran with room for an add-on, Protoss by a pylon, Zerg on creep.
+        Terran: not on a spot `kept_free` (find_placement keeps only this building's own add-on
+        spot): then the grid's spot (`grid_spot`), noted."""
         bot = self.bot
         toward = bot.start_location.towards(bot.game_info.map_center, 7)
         if self.race == "protoss" and item != UnitTypeId.PYLON:
@@ -429,26 +556,119 @@ class Hands:
                 bot.game_info.map_center, 3
             )
         addon = self.race == "terran" and item in ADDON_MAKERS
+        keep = self.kept_free() if self.race == "terran" else []
+        half = self.half_size(item) if keep else 0.0
         for near in (toward, *(toward.offset(d) for d in AROUND)):
-            spot = await bot.find_placement(item, near=near, max_distance=20, addon_place=addon)
-            if spot is None or not self.avoided(spot):
+            spot = await bot.find_placement(
+                item, near=near, max_distance=PLACE_REACH, addon_place=addon
+            )
+            if spot is None:
+                return None
+            if self.avoided(spot):
+                continue
+            what = in_the_way(item, spot, half, keep)
+            if what is None:
                 return spot
+            found = await self.grid_spot(item, near, half, keep)
+            instead = f"({found.x:.1f}, {found.y:.1f})" if found is not None else "no spot"
+            self.note(f"{item.name} at ({spot.x:.1f}, {spot.y:.1f}) on {what}: {instead}")
+            return found
         return None
 
-    async def addon(self, item: UnitTypeId) -> bool:
+    def half_size(self, item: UnitTypeId) -> float:
+        """Half the side of `item`'s footprint: the game data's (rule 3), else a 3x3's."""
+        units = getattr(getattr(self.bot, "game_data", None), "units", None) or {}
+        data = units.get(item.value)
+        radius = getattr(data, "footprint_radius", None) if data is not None else None
+        return float(radius) if radius else 1.5
+
+    def kept_free(self) -> list[Keep]:
+        """What a new Terran building must not stand on: the add-on spot of every barracks,
+        factory and starport on the ground without an add-on (finished or not), and the build
+        orders on their way (their spots; a production building's add-on spot too)."""
+        keep: list[Keep] = []
+        for s in self.bot.structures:
+            if s.type_id in ADDON_MAKERS and not getattr(s, "has_add_on", False):
+                p = addon_spot(s.position)
+                keep.append(Keep(p.x, p.y, 1.0, f"the add-on spot of a {s.type_id.name}"))
+        for sent in self._builds:
+            at = sent.spot
+            keep.append(
+                Keep(at.x, at.y, self.half_size(sent.item), f"the {sent.item.name} ordered")
+            )
+            if sent.item in ADDON_MAKERS:
+                p = addon_spot(at)
+                keep.append(Keep(p.x, p.y, 1.0, f"the add-on spot of the {sent.item.name} ordered"))
+        return keep
+
+    async def grid_spot(
+        self, item: UnitTypeId, near: Point2, half: float, keep: list[Keep]
+    ) -> Point2 | None:
+        """The copilot's grid around `near` (copilot/macro/placement.py: a lane around every
+        structure, mineral field and geyser, production buildings' add-on spots kept, out of
+        the mining paths), nothing on `keep`: the nearest spot the game says can be placed
+        (with its add-on spot, for a barracks, factory or starport)."""
+        bot = self.bot
+        taken = footprints(bot) + [(k.x, k.y, k.half) for k in keep]
+        grid = spaced_spots((near.x, near.y), 2 * half, PLACE_REACH, taken, mining_lines(bot))
+        spots = [Point2(p) for p in grid]
+        spots = [p for p in spots if not (in_the_way(item, p, half, keep) or self.avoided(p))]
+        if not spots:
+            return None
+        fits = await bot.can_place(item, spots)
+        spots = [p for p, ok in zip(spots, fits, strict=True) if ok]
+        if item in ADDON_MAKERS and spots:
+            free = await bot.can_place(UnitTypeId.SUPPLYDEPOT, [addon_spot(p) for p in spots])
+            spots = [p for p, ok in zip(spots, free, strict=True) if ok]  # a 2x2, as burnysc2
+        return spots[0] if spots else None
+
+    def note(self, text: str) -> None:
+        t = self.bot.time
+        self.notes.append(f"{int(t // 60)}:{int(t % 60):02d} {text}")
+
+    async def addon(
+        self, item: UnitTypeId, swap: bool = False, donor: UnitTypeId | None = None
+    ) -> bool:
         """A tech lab or reactor on an idle finished building without one; done once it shows
-        (`_addon_shown`). A tech lab step with every such building on a reactor: the build's
-        add-on swap (`swap`)."""
+        (`_addon_shown`). The build's add-on swap (`swap`): a swap step (`is_swap`) with
+        another building on that add-on (`donor`'s kind if the build says; one still building
+        it is waited for), or a tech lab step with every such building on a reactor and none
+        coming (tvtstd's before its words were read)."""
         bot = self.bot
         kind, ability = ADDONS[item]
         shown = self._addon_shown(item, ability)
         if shown is not None:
             return shown
+        techlab = item in TECHLABS
         ready = bot.structures(kind).ready
         bare = [b for b in ready if not b.has_add_on and not b.is_flying]
-        reactors = self._swap is not None or any(b.has_reactor for b in ready)
-        if item in TECHLABS and not bare and reactors:
-            return await self.swap(kind)
+        under_way = self._swap is not None and self._swap.kind == kind
+        coming = len(bot.structures(kind)) > len(ready)  # one under construction: bare
+        on_reactors = techlab and not bare and not coming and any(b.has_reactor for b in ready)
+        if under_way or on_reactors or (swap and self._pick_swap(kind, techlab, donor)):
+            return await self.swap(kind, techlab, donor)
+        donors = [donor] if donor is not None else [k for k in SWAP_DONORS if k != kind]
+        if swap and self._building_addon(donors, techlab):
+            self.why = "waiting for the add-on to swap"  # tvpstd: the factory's still building
+            return False
+        await self._order_addon(item, bare)
+        return False  # done once it shows
+
+    def _building_addon(self, kinds: list[UnitTypeId], techlab: bool) -> bool:
+        """A building of these kinds has that add-on (a tech lab, a reactor) ordered or under
+        construction. 2026-12-04, tvpstd: the starport's swap step came while the factory's
+        tech lab "给星港用" was 14 s into its construction, and the starport built its own."""
+        return any(
+            build.value in raw_orders(b)
+            for addon, (k, build) in ADDONS.items()
+            if k in kinds and (addon in TECHLABS) == techlab
+            for b in self.bot.structures(k)
+        )
+
+    async def _order_addon(self, item: UnitTypeId, bare: list[Unit]) -> bool:
+        """The add-on at the first idle one of `bare`, not ordered lately. True: ordered."""
+        bot = self.bot
+        _, ability = ADDONS[item]
         if not bot.can_afford(item):
             return False
         for b in bare:
@@ -457,8 +677,32 @@ class Hands:
                 self._ordered[b.tag] = bot.time  # production leaves it alone meanwhile
                 self._addon_sent[b.tag] = (item, bot.time)
                 self.why = "add-on ordered"
-                return False
+                if b.tag in self._refused:  # the step's reason, if it gives up
+                    self.why = f"add-on ordered again ({self._refused[b.tag]} on its spot)"
+                return True
         return False
+
+    async def fit_techlab(self, lab: UnitTypeId) -> bool:
+        """A step's unit or research needs this tech lab and none of its buildings has one
+        (hellbanshee's stim, "兵营挂科技" then "研究兴奋剂", after the starport took the
+        barracks' tech lab; tvpstd's tank, "重工厂再挂科技" then "出坦克"): one on an idle bare
+        building of its kind, as an add-on step (never a swap). True: ordered, or an order not
+        shown yet; False: one is there or coming (the caller waits for it as for a busy one), a
+        swap is landing, or no bare one is idle."""
+        bot = self.bot
+        kind, ability = ADDONS[lab]
+        shown = self._addon_shown(lab, ability)
+        if shown is False:
+            return True
+        if bot.structures(lab) or bot.structures(FLYING[kind]):
+            return False
+        if any(ability.value in raw_orders(b) for b in bot.structures(kind)):
+            return False
+        bare = [b for b in bot.structures(kind).ready if not b.has_add_on and not b.is_flying]
+        if not await self._order_addon(lab, bare):
+            return False
+        self.why = f"{lab.name} ordered for it"
+        return True
 
     def _addon_shown(self, item: UnitTypeId, ability: AbilityId) -> bool | None:
         """An add-on ordered at an earlier look: True once it shows (the add-on, or the order
@@ -480,7 +724,23 @@ class Hands:
             del self._addon_sent[tag]
             self.addons_not_taken += 1
             self.why = f"add-on order not taken ({self.addons_not_taken}x)"
+            if b is not None and tag not in self._refused:  # noted once a building
+                on_it = self._refused[tag] = self._on_addon_spot(b) or "no structure"
+                self.note(f"{item.name} order not taken; on its spot: {on_it}")
         return None
+
+    def _on_addon_spot(self, building: Unit) -> str:
+        """The structures standing on this building's add-on spot (what refused its add-on)."""
+        spot = addon_spot(building.position)
+        square = Keep(spot.x, spot.y, 1.0, "")
+        names = {
+            s.type_id.name
+            for s in self.bot.structures
+            if s.tag != building.tag
+            and (radius := getattr(s, "footprint_radius", None))
+            and overlaps(s.position, float(radius), square)
+        }
+        return ", ".join(sorted(names))
 
     # ------------------------------------------------------------ the add-on swap
 
@@ -491,42 +751,52 @@ class Hands:
         return s is not None and tag in (s.taker, s.donor) and self.bot.time - s.seen < SWAP_HOLD_S
 
     def _addon_busy(self, building: Unit) -> bool:
+        if not building.has_add_on:
+            return False
         addon = self.bot.structures.find_by_tag(building.add_on_tag)
         return addon is not None and bool(raw_orders(addon))
 
-    def _pick_swap(self, kind: UnitTypeId) -> Swap | None:
+    def _pick_swap(
+        self, kind: UnitTypeId, techlab: bool = True, donor_kind: UnitTypeId | None = None
+    ) -> Swap | None:
+        """A `kind` without that add-on (bare, or on the other one) and a building of another
+        kind on it (`donor_kind`'s only, when the build says whose; else the starport's tech
+        lab first)."""
         bot = self.bot
-        takers = [b for b in bot.structures(kind).ready if b.has_reactor and not b.is_flying]
-        donors = [
-            b
-            for k in SWAP_DONORS
-            if k != kind
-            for b in bot.structures(k).ready
-            if b.has_techlab and not b.is_flying
-        ]
+
+        def has(b: Unit) -> bool:
+            return bool(b.has_techlab if techlab else b.has_reactor)
+
+        takers = [b for b in bot.structures(kind).ready if not has(b) and not b.is_flying]
+        kinds = [donor_kind] if donor_kind is not None else [k for k in SWAP_DONORS if k != kind]
+        donors = [b for k in kinds for b in bot.structures(k).ready if has(b) and not b.is_flying]
         if not takers or not donors:
             return None
-        taker = min(takers, key=lambda b: len(raw_orders(b)))
-        donor = min(donors, key=lambda b: (SWAP_DONORS.index(b.type_id), len(raw_orders(b))))
+        taker = min(takers, key=lambda b: (len(raw_orders(b)), b.has_add_on))
+        donor = min(donors, key=lambda b: (kinds.index(b.type_id), len(raw_orders(b))))
         return Swap(
             taker.tag, donor.tag, kind, donor.type_id, taker.position, donor.position, bot.time
         )
 
-    async def swap(self, kind: UnitTypeId) -> bool:
-        """The tech lab step of a build that swaps add-ons (tvtstd: the source's stim at 5:27
-        with no barracks tech lab of its own): a `kind` on a reactor and a building of another
-        kind on a tech lab lift off and each lands where the other stood. Driven by the step's
-        looks: wait for both to be idle (`held` keeps production off them), lift, and once
-        both fly, land; done when the land orders are sent, as a building step is when its
-        worker is sent (the tracker counts the add-on as the `kind`'s tech lab once it lands).
-        2026-11-27: the player gave tvtstd's swap step up ("no maker free")."""
+    async def swap(
+        self, kind: UnitTypeId, techlab: bool = True, donor_kind: UnitTypeId | None = None
+    ) -> bool:
+        """The build's add-on swap: a `kind` without the add-on (bare, or on the other one)
+        and a building of another kind on it lift off and each lands where the other stood
+        (hellbanshee: the factory onto the barracks reactor, the barracks to the factory's
+        spot; tvtstd: the barracks and the starport trade a reactor and a tech lab, the source's
+        stim at 5:27 with no barracks tech lab of its own). Driven by the step's looks: wait
+        for both to be idle (`held` keeps production off them), lift, and once both fly, land;
+        done when the land orders are sent, as a building step is when its worker is sent (the
+        tracker counts the add-on as the `kind`'s once it lands). 2026-11-27: the player gave
+        tvtstd's swap step up ("no maker free")."""
         bot = self.bot
         self.why = "swapping add-ons"
         s = self._swap
         if s is not None and (bot.time - s.seen > SWAP_HOLD_S or s.kind != kind):
             s = None  # an old pick the step stopped looking at: pick again
         if s is None:
-            s = self._swap = self._pick_swap(kind)
+            s = self._swap = self._pick_swap(kind, techlab, donor_kind)
             if s is None:
                 self.why = "no add-on to swap"
                 return False
@@ -537,7 +807,8 @@ class Hands:
             self._swap = None  # one was destroyed
             return False
         if not s.lifted:
-            if raw_orders(taker) or raw_orders(donor) or self._addon_busy(donor):
+            busy = self._addon_busy(donor) or self._addon_busy(taker)
+            if raw_orders(taker) or raw_orders(donor) or busy:
                 return False
             await self.order([taker.tag], LIFT[s.kind])
             await self.order([donor.tag], LIFT[s.donor_kind])
@@ -603,9 +874,18 @@ class Hands:
             and not building.is_powered
         )
 
-    async def at_maker(self, item: UnitTypeId, makers: list[UnitTypeId]) -> bool:
+    async def at_maker(self, item: UnitTypeId, makers: list[UnitTypeId], fit: bool = False) -> bool:
+        """`fit`: a unit that needs a tech lab none of its makers has gets one first
+        (`fit_techlab`)."""
         bot = self.bot
         self.why = "not affordable" if not bot.can_afford(item) else "no maker free"
+        for kind in makers if fit else ():
+            lab = TECHLAB_OF.get(kind)
+            needs = TRAIN_INFO[kind][item].get("requires_techlab")
+            if lab is None or not needs or any(b.has_techlab for b in bot.structures(kind)):
+                continue
+            if await self.fit_techlab(lab):
+                return False
         if not bot.can_afford(item):
             return False
         for kind in makers:
@@ -633,6 +913,26 @@ class Hands:
             return await self.warp_in(item)
         return False
 
+    def could_make(self, item: UnitTypeId) -> bool:
+        """Money aside: its required building finished and a maker of it there (with a tech
+        lab, if it needs one; larva for a Zerg unit), busy or not. Production waits for the
+        minerals of such a unit only (simtest._produce_one)."""
+        bot = self.bot
+        for kind in makers_of(item):
+            info = TRAIN_INFO[kind][item]
+            required = info.get("required_building")
+            if isinstance(required, UnitTypeId) and not has_ready(bot, required):
+                continue
+            if kind == UnitTypeId.LARVA:
+                if bot.larva:
+                    return True
+                continue
+            pool = list(bot.structures(kind).ready) + list(bot.units(kind))
+            needs = bool(info.get("requires_techlab"))
+            if any(not needs or m.has_techlab for m in pool):
+                return True
+        return False
+
     async def ready_gates(self, ability: AbilityId) -> list[Any]:
         """The warp gates that can warp this in now: the game's own answer (the button a
         person sees lit), asked once a game loop for all of them; one just ordered is left a
@@ -655,7 +955,7 @@ class Hands:
 
     async def warp_in(self, item: UnitTypeId) -> bool:
         """At a ready warp gate, to an open powered spot by a pylon (the one nearest home
-        first, then the next two)."""
+        first, then the next two), not one a warp-in went to lately (`warp_points`)."""
         bot = self.bot
         info = TRAIN_INFO[UnitTypeId.WARPGATE].get(item)
         if info is None or not bot.can_afford(item):
@@ -669,6 +969,8 @@ class Hands:
         pylons = bot.structures(UnitTypeId.PYLON).ready
         if not gates or not pylons:
             return False
+        t = bot.time
+        self._warped = [(p, at) for p, at in self._warped if t - at < WARP_REORDER_S]
         for pylon in sorted(pylons, key=lambda p: p.distance_to(bot.start_location))[:3]:
             near = pylon.position
             points = [
@@ -679,6 +981,7 @@ class Hands:
             points = [
                 p for p in points if bot.in_pathing_grid(p) and bot.state.psionic_matrix.covers(p)
             ]
+            points = warp_points(points, [p for p, _ in self._warped])
             if not points:
                 continue
             fits = await bot.can_place(ability, points)
@@ -686,7 +989,8 @@ class Hands:
             if not open_points:
                 continue
             gate = gates[0]
-            self._warp_tried[gate.tag] = bot.time
+            self._warp_tried[gate.tag] = t
+            self._warped.append((open_points[0], t))
             await self.order([gate.tag], ability, open_points[0])
             return True
         return False

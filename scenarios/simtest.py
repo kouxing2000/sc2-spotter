@@ -72,7 +72,16 @@ from scenarios.sim_army import (
 )
 from scenarios.sim_detectors import Detectors, Observation
 from scenarios.sim_profile import Apm, NeverCame, Scheduler, SimtestConfig, load_simtest
-from scenarios.sim_races import PRODUCTION, TOWNHALLS, Hands, Sent, pending, raw_orders
+from scenarios.sim_races import (
+    PRODUCTION,
+    TOWNHALLS,
+    Hands,
+    Sent,
+    is_swap,
+    pending,
+    raw_orders,
+    swap_donor,
+)
 from scenarios.sim_tally import (
     Needs,
     Results,
@@ -163,7 +172,7 @@ class SimPlayer:
         assert race is not None
         r = self.results
         r.race = race.name
-        self.hands = Hands(bot, SyntheticHuman(bot), race.name)
+        self.hands = Hands(bot, SyntheticHuman(bot), race.name, notes=r.notes)
         coach = bot.copilot.coach
         tracker = coach.tracker
         self._steps = tracker.order.steps if tracker is not None else ()
@@ -382,7 +391,9 @@ class SimPlayer:
             return False
         if step.kind == "upgrade":
             return await self.hands.research(UpgradeId[step.item])
-        return await self.hands.make(UnitTypeId[step.item])
+        swap = is_swap(step)  # an add-on swap: whose add-on, from the build
+        donor = swap_donor(self._steps, step) if swap else None
+        return await self.hands.make(UnitTypeId[step.item], swap=swap, donor=donor, fit=True)
 
     async def _come_back(self, bot: CopilotBot) -> bool:
         """A skipped step the player comes back to: after the coach's line about it (and the
@@ -675,18 +686,27 @@ class SimPlayer:
         gas_floor: int = 0,
     ) -> str | None:
         """Order one unit of the mix, the one furthest below its share that can be made now
-        and leaves `floor` minerals (and `gas_floor` gas, if it costs gas); its name, or None."""
+        and leaves `floor` minerals (and `gas_floor` gas, if it costs gas); its name, or None.
+        One below its share that only waits for minerals (and has a maker: `could_make`) is
+        waited for: no type at or over its share meanwhile (2026-12-04, adept: 40 sentries to
+        21 adepts for a 12:2 mix, the 50-mineral sentry bought each time the money passed 50
+        on its way to an adept's 100). Waiting for gas, the others go on (gas can take long)."""
         assert self.hands is not None
         t = bot.time
+        waiting = False  # a type below its share waits for its minerals
         for name in produce_order(army, have, total, SUPPORT):
             if self._never_came.paused(name, t):
                 continue
+            below = have[name] < army[name] / weight * total
+            if waiting and not below:
+                break  # sorted by share: the rest are at or over theirs too
             unit = MADE_FROM.get(name, UnitTypeId[name])  # an archon: two high templar
             cost = bot.calculate_cost(unit)
-            if bot.minerals - cost.minerals < floor:
-                continue  # it would eat into the step's money
             if cost.vespene and bot.vespene - cost.vespene < gas_floor:
-                continue  # ...or its gas
+                continue  # it would eat into the step's gas (or there is not enough)
+            if bot.minerals - cost.minerals < floor:
+                waiting = waiting or (below and self.hands.could_make(unit))
+                continue  # ...or its money
             if await self.hands.make(unit):
                 self.results.units[unit.name] = self.results.units.get(unit.name, 0) + 1
                 if unit.name != name:
