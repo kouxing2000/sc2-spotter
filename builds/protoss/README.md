@@ -96,6 +96,7 @@ plan:
   - `units`: `rest` (the army not in another squad; at most one a phase), or a unit name and how many.
   - `target`: one of `our_main`, `our_ramp`, `our_natural`, `our_third`, `enemy_main`, `enemy_natural`, `enemy_third`, `enemy_mineral_line`, `map_center`, `ally_main`. They are worked out from the map and the start locations; in 2v2 the enemy is the nearest enemy start.
   - `say`: optional; without it the words are composed: units, target ("两个先知骚扰对面矿区").
+- Unit and upgrade names in the composed words (a squad's "两个先知", the countdown's "等闪烁") come from `unit_names` and `upgrade_names` in `config/races/<race>.zh.yaml` / `<race>.en.yaml` (buildings every race names: `config/messages.zh.yaml` / `messages.en.yaml`), not from the steps. So a step's `say` may say more than the unit ("凤凰，之后星门一直出凤凰"; until 2026-12-04 the plan took the item's first step's `say` and said "一个凤凰，之后星门一直出凤凰骚扰对面矿区"). Only an item those files lack is called by its first step's `say`. A plan or an `army:` / `armies:` that names a unit or an upgrade new to the files: add its words there in both languages; `tests/test_plan_names.py` checks it.
   - No control group: auto_group keeps the army's groups and the player picks their numbers (`army_group`, `exclude_group`, `buildings_group`), so a plan that named one would contradict it. Steven, 2026-11-30: "我同意尽量避免说定死的编号". An old file's `group:` is refused as an unknown key.
 - Timings come from the build's source (Spawning Tool, a pro's guide), named in the file's header. What the source does not say (where a squad stands, a harass it leaves out) is marked "ours" in the plan's comment.
 - The coach also weighs the armies, as auto_join weighs a fight. Our army is counted against the enemy units seen in the last 45 s:
@@ -142,5 +143,6 @@ A build gives both:
 - `say` is Chinese; `say_en` the English (ASCII). A step without `say_en` says its `label`, with
   "second", "third"... where its `say` counts (第二个补给站: "second Supply Depot"); give
   `say_en` when the Chinese says more than the label (四只蟑螂: "four Roaches"). A plan phase
-  without one says its `label`; a squad or scout step without one, the composed English words.
+  without one says its `label`; a squad or scout step without one, the composed English words
+  (the units named from `config/races/<race>.en.yaml`, as above).
 - tests/test_languages.py checks that every build here has both.

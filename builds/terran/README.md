@@ -59,7 +59,7 @@ type (`FACTORYREACTOR`); how the tracker counts a swapped add-on is still to be 
 
 ## The plan: what the army is for (2026-11-26)
 
-Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment.
+Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Terran build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them. The rest is ours and says so in the plan's comment. The units and upgrades in its composed words ("两个寡妇雷、一个医疗运输机骚扰对面矿区", "等兴奋剂") are named from `config/races/terran.zh.yaml` / `terran.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
 
 | key | phases (posture: when) | from the source / ours |
 | --- | --- | --- |

@@ -87,3 +87,5 @@ upgrade_names:
   ZERGLINGATTACKSPEED: 跳虫攻速
   ANABOLICSYNTHESIS: 雷兽速度
   CHITINOUSPLATING: 雷兽护甲
+  # other research the builds name (2026-12-04: a plan says these names, not the step's say)
+  OVERLORDSPEED: 领主速度

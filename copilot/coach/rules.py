@@ -115,6 +115,16 @@ def all_unit_names(language: str = "zh") -> dict[str, str]:
     return names
 
 
+def plan_names(messages: Messages, build: BuildOrder) -> Callable[[str], str]:
+    """The words the plan says for a unit or an upgrade ("一个凤凰骚扰对面矿区", "等闪烁"): the
+    name in the language's files (unit_names, upgrade_names), else the say of the item's first
+    build step, else the item. Not the step's say first (2026-12-04): phoenix's first phoenix
+    step said "凤凰, 之后星门一直出凤凰", and the plan said "一个凤凰, 之后星门一直出凤凰骚扰对面
+    矿区"; tests/test_plan_names.py checks every build's plan and army units have names."""
+    said = {s.item: s.say for s in reversed(build.steps)}  # an item's first step's words
+    return lambda item: messages.known_name(item) or said.get(item) or item
+
+
 @dataclass(frozen=True)
 class Reminder:
     rule: str
@@ -268,12 +278,11 @@ class Coach:
     def _make_plan(self, build: BuildOrder | None) -> GamePlan | None:
         if build is None or not build.plan or self.race is None:
             return None
-        said = {s.item: s.say for s in reversed(build.steps)}  # an item's words: its first step's
         plan = GamePlan(
             build.plan,
             self.cfg.plan,
             self.messages,
-            lambda item: said.get(item) or self.messages.unit_name(item),
+            plan_names(self.messages, build),
             self.label,
             frozenset(self.race.townhalls),
         )

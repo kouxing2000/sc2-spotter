@@ -63,3 +63,6 @@ upgrade_names:
   DRILLCLAWS: "Drilling Claws"
   BANSHEECLOAK: "Cloaking Field"
   BANSHEESPEED: "Hyperflight Rotors"
+  # other research the builds name (a plan's "waiting for Yamato Cannon"; 2026-12-04)
+  BATTLECRUISERENABLESPECIALIZATIONS: "Yamato Cannon"
+  INTERFERENCEMATRIX: "Interference Matrix"

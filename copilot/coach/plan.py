@@ -328,7 +328,9 @@ class GamePlan:
         label_of: Callable[[str], str],
         townhalls: frozenset[str] = TOWNHALLS,
     ) -> None:
-        """`name_of`: an item's words (Mandarin, the build's own first); `label_of`: ASCII."""
+        """`name_of`: an item's words in the coach's language (the coach: the language's
+        unit_names first, a build step's say only for an item they lack; rules.plan_names);
+        `label_of`: ASCII."""
         self.phases = phases
         self.cfg = cfg
         self.messages = messages

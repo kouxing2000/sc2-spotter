@@ -87,3 +87,5 @@ upgrade_names:
   ZERGLINGATTACKSPEED: "Adrenal Glands"
   ANABOLICSYNTHESIS: "Anabolic Synthesis"
   CHITINOUSPLATING: "Chitinous Plating"
+  # other research the builds name (2026-12-04)
+  OVERLORDSPEED: "Pneumatized Carapace"

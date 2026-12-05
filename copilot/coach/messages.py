@@ -75,7 +75,11 @@ class Messages:
 
     def unit_name(self, type_name: str) -> str:
         """A unit's or a building's words; an upgrade's (upgrade_names) for an UpgradeId."""
-        return self.unit_names.get(type_name) or self.upgrade_names.get(type_name, type_name)
+        return self.known_name(type_name) or type_name
+
+    def known_name(self, type_name: str) -> str | None:
+        """unit_name from the files only: None when they have no words for it."""
+        return self.unit_names.get(type_name) or self.upgrade_names.get(type_name) or None
 
     def energy_line(self, caster: str) -> str:
         return self.energy.get(caster, self.reminder("energy_ready"))

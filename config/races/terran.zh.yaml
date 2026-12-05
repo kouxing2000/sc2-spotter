@@ -63,3 +63,7 @@ upgrade_names:
   DRILLCLAWS: 寡妇雷钻地
   BANSHEECLOAK: 女妖隐形
   BANSHEESPEED: 女妖加速
+  # other research the builds name (a plan's "等大和炮"; 2026-12-04: the plan says these
+  # names, not the step's say)
+  BATTLECRUISERENABLESPECIALIZATIONS: 大和炮
+  INTERFERENCEMATRIX: 干扰矩阵

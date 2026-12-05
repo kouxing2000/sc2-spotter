@@ -63,7 +63,7 @@ A step for several units ("Roach x4") is one step: the tracker marks it done at 
 
 ## The plan: what the army is for (2026-11-26)
 
-Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Squads: the main army, a few units left home, the harass (speedlings, mutas, a run-by); no control group numbers (auto_group keeps the groups, Steven 2026-11-30). Queens and spores are no squad: they stay home.
+Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什么时候该去进攻，以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰？". Every Zerg build has a `plan:` (format: `builds/protoss/README.md`; the coach says each phase, counts down to the next, and weighs the armies). The timings come from the build's source where it gives them; the rest is ours and says so in the plan's comment. Squads: the main army, a few units left home, the harass (speedlings, mutas, a run-by); no control group numbers (auto_group keeps the groups, Steven 2026-11-30). Queens and spores are no squad: they stay home. The units and upgrades in the plan's composed words ("等远程攻击一级、蟑螂速度") are named from `config/races/zerg.zh.yaml` / `zerg.en.yaml` (`unit_names`, `upgrade_names`), not from the steps' `say` (2026-12-04; `builds/protoss/README.md`).
 
 | key | phases (posture: when) | from the source / ours |
 | --- | --- | --- |
