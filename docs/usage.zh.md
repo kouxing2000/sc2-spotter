@@ -31,6 +31,12 @@
 
 **换成官方图片**：把 PNG 放进仓库里的 [`images\`](../images/README.md) 文件夹，重新打开窗口就用上了。`terran.png`、`protoss.png`、`zerg.png`、`random.png` 换掉种族卡片上画的图案；`maps\<地图名>.png`（例如 `maps\Simple64.png`）换掉那张图的小地图预览。“你的种族”右边、种族卡片上方的 **图案** 开关（画的 | 图片）点一下，所有卡片就在画的图案和你的图片之间切换（没有图片的种族照样用画的图案），选择记在 `runs\start-last.json`。`images\` 里一张种族图片都没有时，这个开关是灰的，卡片下面有一行小字写着要放哪四个文件，点它就打开这个文件夹。多大都行，透明背景会保留；只认 PNG。git 不管这个文件夹里的图片，官方图片只留在你的电脑上。`icon.png` 是窗口（标题栏和顶上的横幅）和任务栏的图标，再运行一次 `uv run copilot gui --shortcut` 也是桌面快捷方式的图标（[setup.zh.md](setup.zh.md#7-桌面快捷方式)）；没有它就用星际争霸 II 自己的图标，直接从装好的 `StarCraft II.exe` 里读。
 
+**官方种族图标**：`images\` 里缺 `terran.png`、`protoss.png`、`zerg.png` 中的任何一个时，种族卡片下面有一行蓝字 **从暴雪官网下载官方种族图标**。点它，看完说明（这些图标是暴雪娱乐的美术作品和商标，不属于 SC2 Copilot；从暴雪的星际争霸 II 官网 [starcraft2.blizzard.com](https://starcraft2.blizzard.com/en-us/) 下载到 `images\`，只供你自己在这台电脑上用），按 **下载**。下载时窗口照常能用；下完卡片马上换成官方图标，“图案”开关切到“图片”，这个选择也记下来。`images\` 里已有的图片不会被换掉；随机没有官方图标，照样是画的问号。仓库里没有图片，也没有图片的地址：点的时候副驾才从暴雪的页面上找这三个图标，只向暴雪官网要它们。下载失败（没联网，或者官网改版了）时，窗口会说原因，并可以在浏览器里打开暴雪官网。命令行也一样，要先输入 `yes`：
+
+```powershell
+uv run copilot images download               # --yes：不问；--overwrite：换掉 images\ 里已有的
+```
+
 ## `copilot play`
 
 开局窗口最后执行的就是它（窗口里的“等于命令”）。不写的参数取 [`config/default.yaml`](../config/default.yaml) 里的值。
@@ -132,7 +138,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 | 退出码 | 意思 |
 | --- | --- |
 | `0` | 正常 |
-| `1` | 对局出错或检查没过 |
+| `1` | 对局出错或检查没过；`images download`：没有同意，或者下载失败 |
 | `2` | 配置或参数有错（没有启动游戏） |
 | `3` | 环境缺东西（preflight NOT READY，没有启动游戏） |
 | `4` | 另一局正在跑 |

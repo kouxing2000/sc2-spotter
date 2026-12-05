@@ -188,6 +188,8 @@ def apply_theme(root: Any) -> Any:
     style.configure("Small.TLabel", background=PANEL, foreground=MUTED, font=(FONT, 8))
     # a Small line that opens something: under the mouse it looks like a link
     style.configure("Link.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 8, "underline"))
+    # a Small line that is an offer (download the official emblems): in the accent color at once
+    style.configure("Offer.TLabel", background=PANEL, foreground=ACCENT, font=(FONT, 8))
     return style
 
 

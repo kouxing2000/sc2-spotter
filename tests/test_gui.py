@@ -429,15 +429,23 @@ def no_game(argv: Sequence[str], log_path: Path) -> FakeRun:
     return FakeRun(log_path, [None] * 1000, [])
 
 
+def no_download(folder: Path) -> Any:
+    """The window's official emblems in every test that does not bring its own: never the
+    network (Blizzard's site)."""
+    pytest.fail(f"a test must not download the official emblems into {folder}")
+
+
 def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
     """Never Steven's images/ or the installed game's icon: the test's own (none by default);
-    never a real game: `no_game` unless the test passes its own start_game."""
+    never a real game: `no_game` unless the test passes its own start_game; never the network:
+    `no_download` unless the test passes its own fetch_emblems."""
     cfg = kw.pop("cfg", CFG)
     options: dict[str, Any] = {
         "images_dir": tmp_path / "images",
         "cache_dir": tmp_path / "image-cache",
         "game_icon": lambda: None,
         "start_game": no_game,
+        "fetch_emblems": no_download,
         "assists": ASSISTS if cfg is CFG else None,  # read once (the window reads its own)
         **kw,
     }
@@ -883,6 +891,231 @@ def test_the_emblems_switch_in_both_languages(root: Any, maps_dir: Path, tmp_pat
         hint = str(window.emblems_hint.cget("text"))
         assert "terran.png" in hint and "images\\" in hint
         assert hint.isascii() == (cfg is CFG)  # the English has no Chinese in it
+
+
+# the official emblems (Steven, 2026-12-04: "one button to let user agree to download and use
+# it, we don't hardcode"): copilot/official_emblems.py, never the network here
+
+
+OFFER = "Download the official emblems from Blizzard's site"
+
+
+class StubDownload:
+    """The window's fetch_emblems: writes the official races' pictures (made up) into the
+    folder, or raises `error`; notes the folder and the thread it ran on."""
+
+    def __init__(self, error: BaseException | None = None) -> None:
+        self.error = error
+        self.calls: list[tuple[Path, str]] = []
+
+    def __call__(self, folder: Path) -> Any:
+        import threading
+
+        from copilot.official_emblems import Downloaded
+
+        self.calls.append((folder, threading.current_thread().name))
+        if self.error is not None:
+            raise self.error
+        done = Downloaded()
+        for race in ("terran", "protoss", "zerg"):
+            path = folder / f"{race}.png"
+            if path.exists():
+                done.kept.append(path)
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(a_picture(64, 64).png())
+            done.written.append(path)
+        return done
+
+
+def answer_dialog(monkeypatch: pytest.MonkeyPatch, answer: bool) -> list[Path]:
+    """ask_to_download answered without a person: the folders it was shown."""
+    asked: list[Path] = []
+
+    def ask(root: Any, words: Any, folder: Path) -> bool:
+        asked.append(folder)
+        return answer
+
+    monkeypatch.setattr(gui, "ask_to_download", ask)
+    return asked
+
+
+def finish_download(window: LauncherWindow) -> None:
+    """The worker thread done, then what the Tk loop's next look (download_tick) does."""
+    assert window.download_thread is not None
+    window.download_thread.join(timeout=10)
+    assert not window.download_thread.is_alive()
+    window.download_tick()
+
+
+def test_the_offer_shows_while_an_official_picture_is_missing(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """No race picture: the offer, and under it the line that opens the folder. Some of
+    terran, protoss, zerg: the offer alone. All three (random has no official one): neither."""
+    from copilot.ui_text import ui_words
+
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.offer_link is not None and str(window.offer_link.cget("text")) == OFFER
+    assert str(window.offer_link.cget("cursor")) == "hand2"
+    assert window.emblems_hint is not None
+    assert window.offer_link.master is window.emblems_hint.master  # one place under the cards
+    assert int(window.offer_link.grid_info()["row"]) < int(window.emblems_hint.grid_info()["row"])
+    race_pictures(tmp_path, "terran", "random")
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.offer_link is not None and window.emblems_hint is None
+    race_pictures(tmp_path, "protoss", "zerg")
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.offer_link is None and window.emblems_hint is None
+    assert ui_words("zh")("gui_official_offer") == "从暴雪官网下载官方种族图标"
+
+
+def test_cancel_downloads_nothing(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = answer_dialog(monkeypatch, False)
+    stub = StubDownload()
+    window = make_window(root, maps_dir, tmp_path, fetch_emblems=stub)
+    window.offer_link.event_generate("<Button-1>")  # a click on it
+    assert asked == [tmp_path / "images"]
+    assert stub.calls == [] and window.download_thread is None and not window.downloading
+    assert str(window.offer_link.cget("text")) == OFFER
+    assert not (tmp_path / "images").exists() and not (tmp_path / "last.json").exists()
+    assert all(b.instate(["disabled"]) for b in window.emblems_buttons.values())
+
+
+def test_a_download_puts_the_emblems_on_the_cards(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Download: the line says it is downloading while a worker thread does it (the window
+    keeps answering; no language switch meanwhile); then every card shows its picture at
+    once, random stays drawn, the switch is on pictures and that is saved; the folder's line
+    goes, the offer says what was saved and is not offered again."""
+    asked = answer_dialog(monkeypatch, True)
+    errors: list[Any] = []  # what a Tk callback raised (Tk only prints it)
+    monkeypatch.setattr(root._root(), "report_callback_exception", lambda *e: errors.append(e))
+    stub = StubDownload()
+    window = make_window(root, maps_dir, tmp_path, fetch_emblems=stub)
+    hint = window.emblems_hint
+    window.offer_link.event_generate("<Button-1>")
+    assert window.downloading
+    assert str(window.offer_link.cget("text")) == "Downloading the emblems from Blizzard's site..."
+    window.language_var.set("zh")
+    assert window.switch_language() is window and window.language_var.get() == "en"
+    finish_download(window)
+    assert stub.calls == [(tmp_path / "images", "official-emblems")]  # not the Tk thread
+    assert not window.downloading
+    pictures = ["picture", "picture", "picture", "drawn"]  # terran protoss zerg random
+    assert every_card(window) == {"race": pictures, "vs": pictures}
+    assert window.emblems.get() == "pictures"
+    assert not any(b.instate(["disabled"]) for b in window.emblems_buttons.values())
+    assert load_last(tmp_path / "last.json")["emblems"] == "pictures"
+    assert window.emblems_hint is None and hint.grid_info() == {}  # hidden
+    # the panel resized: the lines' wrapping still finds them (2026-12-04: a destroyed hint
+    # raised TclError here)
+    window.offer_link.master.master.event_generate("<Configure>", width=600, height=400)
+    assert errors == []
+    text = str(window.offer_link.cget("text"))
+    assert (
+        text == "Saved in images\\: terran.png, protoss.png, zerg.png (Blizzard's official emblems)"
+    )
+    window.offer_link.event_generate("<Button-1>")  # done: not offered again
+    assert len(asked) == 1
+    window.emblems_buttons["drawn"].invoke()  # the switch works as with pictures put there
+    assert every_card(window)["race"] == ["drawn"] * 4
+    reopened = make_window(root, maps_dir, tmp_path)
+    assert reopened.offer_link is None and every_card(reopened)["vs"] == ["drawn"] * 4
+
+
+def test_a_download_after_drawn_was_chosen_switches_to_pictures(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Your own terran.png kept, drawn saved: the download fills protoss and zerg and the cards
+    show the pictures (the click asked for them)."""
+    from copilot.launcher import remember
+
+    answer_dialog(monkeypatch, True)
+    folder = race_pictures(tmp_path, "terran")
+    own = (folder / "terran.png").read_bytes()
+    remember("emblems", "drawn", tmp_path / "last.json")
+    stub = StubDownload()
+    window = make_window(root, maps_dir, tmp_path, fetch_emblems=stub)
+    assert window.emblems.get() == "drawn" and window.emblems_hint is None
+    window.offer_emblems()
+    finish_download(window)
+    assert (folder / "terran.png").read_bytes() == own
+    assert str(window.offer_link.cget("text")).startswith(
+        "Saved in images\\: protoss.png, zerg.png"
+    )
+    assert window.emblems.get() == "pictures"
+    assert load_last(tmp_path / "last.json")["emblems"] == "pictures"
+    assert every_card(window)["race"] == ["picture", "picture", "picture", "drawn"]
+
+
+def test_a_failed_download_says_why_and_offers_the_site(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The message says why and asks whether to open Blizzard's page in the browser; the
+    offer is back, to try again; nothing changed on the cards or in start-last.json."""
+    from tkinter import messagebox
+
+    from copilot.official_emblems import OFFICIAL_PAGE, EmblemError
+
+    answer_dialog(monkeypatch, True)
+    said: list[str] = []
+    answers = [True, False, False]
+
+    def askyesno(title: str, text: str, **kw: Any) -> bool:
+        said.append(text)
+        return answers.pop(0)
+
+    monkeypatch.setattr(messagebox, "askyesno", askyesno)
+    opened: list[str] = []
+    monkeypatch.setattr(gui.webbrowser, "open_new_tab", opened.append)
+    stub = StubDownload(EmblemError("unreachable", "could not read it", "timed out"))
+    window = make_window(root, maps_dir, tmp_path, fetch_emblems=stub)
+    window.offer_emblems()
+    finish_download(window)
+    assert "Blizzard's site could not be reached: timed out" in said[0]
+    assert "Open Blizzard's site in your browser?" in said[0]
+    assert opened == [OFFICIAL_PAGE]
+    assert str(window.offer_link.cget("text")) == OFFER and not window.offer_done
+    assert every_card(window)["race"] == ["drawn"] * 4 and window.emblems_hint is not None
+    assert not (tmp_path / "last.json").exists()
+    stub.error = EmblemError("site_changed", "no zerg emblem", "zerg")
+    window.offer_emblems()  # tried again
+    finish_download(window)
+    assert "Blizzard's site has changed" in said[1] and opened == [OFFICIAL_PAGE]
+    stub.error = RuntimeError("boom")  # anything else is said too, not lost in the thread
+    window.offer_emblems()
+    finish_download(window)
+    assert "Something went wrong: RuntimeError: boom" in said[2]
+    assert len(stub.calls) == 3
+
+
+def test_the_confirmation_says_whose_pictures_they_are(root: Any, tmp_path: Path) -> None:
+    """The notice (Blizzard's art and trademarks, their site, this computer's folder) and
+    Download / Cancel, in each language; Cancel answers no, Download yes, and both close it."""
+    from copilot.official_emblems import OFFICIAL_PAGE
+    from copilot.ui_text import ui_words
+
+    folder = tmp_path / "images"
+    dialog = gui.DownloadDialog(root, ui_words("en"), folder)
+    notice = str(dialog.notice.cget("text"))
+    assert "Blizzard Entertainment's art and trademarks" in notice
+    assert OFFICIAL_PAGE in notice and str(folder) in notice and "your own use" in notice
+    assert label_texts(dialog.top)[0] == "Official race emblems"
+    assert [str(b.cget("text")) for b in (dialog.download_button, dialog.cancel_button)] == [
+        "Download",
+        "Cancel",
+    ]
+    dialog.cancel_button.invoke()
+    assert dialog.answer is False and not dialog.top.winfo_exists()
+    dialog = gui.DownloadDialog(root, ui_words("zh"), folder)
+    assert "暴雪娱乐" in str(dialog.notice.cget("text"))
+    assert str(dialog.download_button.cget("text")) == "下载"
+    dialog.download_button.invoke()
+    assert dialog.answer is True and not dialog.top.winfo_exists()
 
 
 def test_a_map_picture_replaces_the_minimap(root: Any, maps_dir: Path, tmp_path: Path) -> None:

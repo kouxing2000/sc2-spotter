@@ -159,6 +159,8 @@
 
 中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图、2v2 地图：[docs/setup.zh.md](docs/setup.zh.md)。
 
+副驾不带暴雪的官方种族图标。想在种族卡片上用它们，点卡片下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
+
 ## 游戏里
 
 - **鼠标侧键**：前侧键（mouse5）开关整个副驾，后侧键（mouse4）静音。在 [`config/default.yaml`](config/default.yaml) 的 `hotkeys:` 里改。

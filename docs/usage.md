@@ -31,6 +31,12 @@ Your choices, the assist switches for every race included, are saved in `runs\st
 
 **Using official pictures**: put PNG files in the repository's [`images\`](../images/README.md) folder and reopen the window. `terran.png`, `protoss.png`, `zerg.png` and `random.png` replace the emblems drawn on the race cards; `maps\<map name>.png` (for example `maps\Simple64.png`) replaces that map's minimap preview. The **EMBLEMS** drawn | pictures switch at the right of YOUR RACE, above the race cards, flips every card between the drawn emblems and your pictures in one click (a race without a picture keeps its emblem); the choice is saved in `runs\start-last.json`. With no race picture in `images\` the switch is greyed and a line under the cards names the four files; click it to open the folder. Any size works, and transparency is kept; only PNG is read. Git ignores the pictures in this folder, so official pictures stay on your computer. `icon.png` is the icon of the window (its title bar and the banner at the top) and the taskbar, and of the desktop shortcut once you run `uv run copilot gui --shortcut` again ([setup.md](setup.md#7-the-desktop-shortcut)); without it they show StarCraft II's own icon, read straight from the installed `StarCraft II.exe`.
 
+**The official race emblems**: while `images\` has no `terran.png`, `protoss.png` or `zerg.png`, a blue line under the race cards says **Download the official emblems from Blizzard's site**. Click it, read the notice (the emblems are Blizzard Entertainment's art and trademarks, not part of SC2 Copilot; they are downloaded from Blizzard's official StarCraft II site, [starcraft2.blizzard.com](https://starcraft2.blizzard.com/en-us/), into `images\` for your own use on this computer) and press **Download**. The window keeps working while it downloads; then the cards show the emblems at once, EMBLEMS switches to pictures, and that choice is saved. Pictures already in `images\` are kept, and random has no official emblem (it keeps the drawn "?"). The repository holds no picture and no picture address: the copilot finds the three emblems on Blizzard's page when you click, and asks only Blizzard's site for them. If it fails (no connection, or the site has changed), the window says why and offers to open Blizzard's page in your browser. The same on the command line, which asks you to type `yes` first:
+
+```powershell
+uv run copilot images download               # --yes: without asking; --overwrite: replace the ones in images\
+```
+
 ## `copilot play`
 
 This is what the start window runs in the end (its "Same as" line). Arguments you leave out take their values from [`config/default.yaml`](../config/default.yaml).
@@ -132,7 +138,7 @@ Only one game you play can run on a machine at a time: while another game is run
 | Code | Meaning |
 | --- | --- |
 | `0` | fine |
-| `1` | the game failed or a check did not pass |
+| `1` | the game failed or a check did not pass; `images download`: not agreed, or the download failed |
 | `2` | a configuration or argument error (no game started) |
 | `3` | something missing in the setup (preflight NOT READY, no game started) |
 | `4` | another game is running |

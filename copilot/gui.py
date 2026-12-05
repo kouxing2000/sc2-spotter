@@ -5,7 +5,12 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
   your race / computer's race   race cards: terran, protoss, zerg, random (copilot/gui_theme.py);
                                 EMBLEMS drawn | pictures above them switches every card between
                                 its drawn emblem and its picture in images/ (one click,
-                                remembered; greyed with a hint to the folder when it has none)
+                                remembered; greyed with a hint to the folder when it has none);
+                                under them, while a Terran, Protoss or Zerg picture is missing,
+                                "Download the official emblems from Blizzard's site": a
+                                confirmation (Blizzard's art, for your own use), the download
+                                on a worker thread, then the cards show them
+                                (copilot/official_emblems.py; Steven, 2026-12-04)
   difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild); a meter for the level
   map                           dropdown of the installed maps (copilot.launcher.installed_maps),
                                 with the map's own minimap and its start locations
@@ -47,12 +52,16 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import gc
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import traceback
+import webbrowser
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,6 +70,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
 from copilot.gui_theme import (
+    BG,
     BORDER,
     FIELD,
     LOG_BG,
@@ -117,6 +127,13 @@ from copilot.launcher import (
     swapped_build,
 )
 from copilot.map_preview import Preview, blank_text, players_text, read_preview
+from copilot.official_emblems import (
+    OFFICIAL_PAGE,
+    OFFICIAL_RACES,
+    Downloaded,
+    EmblemError,
+)
+from copilot.official_emblems import download as download_emblems
 from copilot.ui_text import Words, ui_words
 
 if TYPE_CHECKING:
@@ -138,6 +155,14 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")  # loguru's colors
 LOGURU = re.compile(r"^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)\.\d+ \S+ \| (\w+)\s*\| ([\w.]+):\S+ - ")
 # what a game's error says when the connection to SC2 went away (its window was closed)
 CLOSED = re.compile(r"Connection|closing transport|ProtocolError", re.IGNORECASE)
+# why the official emblems were not downloaded (EmblemError.kind) in the window's words
+FAILURE_WORDS = {
+    "unreachable": "gui_official_unreachable",
+    "site_changed": "gui_official_site_changed",
+    "bad_image": "gui_official_bad_image",
+    "write": "gui_official_write",
+    "other": "gui_official_other",
+}
 
 
 def tidy(line: str) -> str:
@@ -416,10 +441,13 @@ class LauncherWindow:
         language: str | None = None,
         last: dict[str, Any] | None = None,
         screen: Callable[[Any], tuple[int, int, int, int]] | None = None,
+        fetch_emblems: Callable[[Path], Downloaded] | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); its icon.png is the window's
         icon, else `game_icon`: the StarCraft II icon (default: from StarCraft II.exe in the
-        install), else a drawn one; `assists`: the assists of `cfg`
+        install), else a drawn one; `fetch_emblems`: what the offer under the race cards runs
+        on its worker thread (default: copilot.official_emblems.download, into `images_dir`;
+        tests pass their own, never the network); `assists`: the assists of `cfg`
         (default: read from it, copilot/assists.py). `language`: --lang (else the last one,
         else the config's); `last`: start from these choices, not runs/start-last.json (the
         window built again in another language). `screen`: the desktop's free area the window
@@ -439,7 +467,12 @@ class LauncherWindow:
             "cache_dir": cache_dir,
             "game_icon": game_icon,
             "screen": screen,
+            "fetch_emblems": fetch_emblems,
         }
+        self.fetch_emblems: Callable[[Path], Downloaded] = fetch_emblems or download_emblems
+        self.downloading = False  # the official emblems are being downloaded (worker thread)
+        self.download_thread: threading.Thread | None = None
+        self._downloads: queue.SimpleQueue[Downloaded | EmblemError] = queue.SimpleQueue()
         self.replaced_by: LauncherWindow | None = None
         self.screen = screen or work_area
         self.fitted = False  # fit_to_screen has placed it (the last step of building it)
@@ -521,11 +554,7 @@ class LauncherWindow:
 
         # your race / the computer's: a card each (Steven's picture of the race when he has one)
         self.race_pictures: dict[str, tuple[Any, Any]] = {}
-        box = (int(RaceCard.PICTURE[0] * u), int(RaceCard.PICTURE[1] * u))
-        for race in RACES:
-            picture = fitted(race_file(race, images_dir), *box, cache=cache_dir)
-            if picture is not None:
-                self.race_pictures[race] = (photo(tk, picture), photo(tk, picture.faded(0.6)))
+        self.load_race_pictures()
         # the cards' pictures or their drawn emblems (the EMBLEMS switch; start-last.json): the
         # pictures unless "drawn" is saved; no picture at all, drawn (the switch greyed)
         saved = last.get(EMBLEMS)
@@ -958,6 +987,19 @@ class LauncherWindow:
             remember(EMBLEMS, chosen, self.last_path)
         self.refresh_cards()
 
+    def load_race_pictures(self) -> None:
+        """Each race's picture in images/ fitted to a card, as it is and faded (a disabled
+        card); a race without one (or with one that cannot be read) is not in race_pictures."""
+        import tkinter as tk
+
+        u = self.unit
+        box = (int(RaceCard.PICTURE[0] * u), int(RaceCard.PICTURE[1] * u))
+        self.race_pictures = {}
+        for race in RACES:
+            picture = fitted(race_file(race, self.images_dir), *box, cache=self.cache_dir)
+            if picture is not None:
+                self.race_pictures[race] = (photo(tk, picture), photo(tk, picture.faded(0.6)))
+
     def open_images(self) -> None:
         """images/ in Explorer (made when it is not there), to put the race pictures in."""
         with contextlib.suppress(OSError):
@@ -1314,7 +1356,8 @@ class LauncherWindow:
         """EMBLEMS  drawn | pictures, at the right of YOUR RACE above the cards (Steven,
         2026-12-03: "种族卡片上的图案一键切换"). Greyed when images/ has no race picture, and a
         small line under the cards says which files to put there; a click on it opens the
-        folder. Not one of the inputs: it may switch while a game runs."""
+        folder. Above that line, the offer to download the official emblems (_emblems_offer).
+        Not one of the inputs: it may switch while a game runs."""
         from tkinter import ttk
 
         u, t = self.unit, self.words
@@ -1340,16 +1383,133 @@ class LauncherWindow:
             if not self.race_pictures:
                 button.state(["disabled"])
             self.emblems_buttons[value] = button
+        self._emblems_offer(left)
+
+    def _emblems_offer(self, left: Any) -> None:
+        """Under the cards, while images/ lacks a Terran, Protoss or Zerg picture: "Download the
+        official emblems from Blizzard's site" (Steven, 2026-12-04), in the accent color; and
+        with no race picture at all, the line naming the four files, which opens the folder.
+        Nothing when all three are there (random has no official emblem)."""
+        from tkinter import ttk
+
+        u, t = self.unit, self.words
         self.emblems_hint: Any = None
+        self.offer_link: Any = None
+        self.offer_done = False  # downloaded: the line says what was saved
+        offer = any(race not in self.race_pictures for race in OFFICIAL_RACES)
+        if not offer:
+            return
+        less = int(20 * u)  # the panel's width less its padding
+        box = ttk.Frame(left, style="Panel.TFrame")
+        box.grid(row=4, column=0, columnspan=3, sticky="w", pady=(int(4 * u), int(2 * u)))
+        link = ttk.Label(box, text=t("gui_official_offer"), style="Offer.TLabel", cursor="hand2")
+        link.grid(row=0, column=0, sticky="w")
+        link.bind("<Button-1>", lambda _e: self.offer_emblems())
+        link.bind("<Enter>", lambda _e: self._hover_offer(True))
+        link.bind("<Leave>", lambda _e: self._hover_offer(False))
+        wrap_to(left, link, less=less)
+        self.offer_link = link
         if self.race_pictures:
             return
-        hint = ttk.Label(left, text=t("gui_emblems_hint"), style="Small.TLabel", cursor="hand2")
-        hint.grid(row=4, column=0, columnspan=3, sticky="w", pady=(int(4 * u), int(2 * u)))
+        hint = ttk.Label(box, text=t("gui_emblems_hint"), style="Small.TLabel", cursor="hand2")
+        hint.grid(row=1, column=0, sticky="w", pady=(int(2 * u), 0))
         hint.bind("<Button-1>", lambda _e: self.open_images())
         hint.bind("<Enter>", lambda _e: hint.configure(style="Link.TLabel"))
         hint.bind("<Leave>", lambda _e: hint.configure(style="Small.TLabel"))
-        wrap_to(left, hint, less=int(20 * u))  # the panel's width less its padding
+        wrap_to(left, hint, less=less)
         self.emblems_hint = hint
+
+    def _hover_offer(self, on: bool) -> None:
+        if self.offer_link is not None and not (self.downloading or self.offer_done):
+            self.offer_link.configure(style="Link.TLabel" if on else "Offer.TLabel")
+
+    def offer_emblems(self) -> None:
+        """The offer was clicked: the notice with Download / Cancel (ask_to_download); on
+        Download, the download on a worker thread (the window keeps answering), its result
+        picked up in the Tk loop every POLL_MS (download_tick), as a game's output is."""
+        if self.downloading or self.offer_done or self.offer_link is None:
+            return
+        if not ask_to_download(self.root, self.words, self.images_dir):
+            return
+        self.downloading = True
+        self.offer_link.configure(
+            text=self.words("gui_official_downloading"), style="Small.TLabel", cursor="arrow"
+        )
+        fetch, folder, results = self.fetch_emblems, self.images_dir, self._downloads
+
+        def work() -> None:  # the worker thread: nothing of Tk here
+            try:
+                results.put(fetch(folder))
+            except EmblemError as e:
+                results.put(e)
+            except Exception as e:  # said in the window, not lost with the thread
+                what = f"{type(e).__name__}: {e}"
+                results.put(EmblemError("other", what, what))
+
+        # Garbage collected on the worker thread would call Tk from it: a PhotoImage or Variable
+        # of a closed window frees itself through Tk, which then waits for this thread (seen in
+        # the tests: 1 s each, the worker stuck). Collected here, in Tk's own thread, first.
+        gc.collect()
+        self.download_thread = threading.Thread(target=work, name="official-emblems", daemon=True)
+        self.download_thread.start()
+        self.root.after(POLL_MS, self.download_tick)
+
+    def download_tick(self) -> None:
+        """Every POLL_MS while the emblems download: done, failed, or look again."""
+        if not self.downloading:
+            return
+        try:
+            result = self._downloads.get_nowait()
+        except queue.Empty:
+            self.root.after(POLL_MS, self.download_tick)
+            return
+        self.downloading = False
+        if isinstance(result, EmblemError):
+            self.emblems_failed(result)
+        else:
+            self.emblems_downloaded(result)
+
+    def emblems_downloaded(self, done: Downloaded) -> None:
+        """The pictures are in images/: every card shows its own at once (no reopening), the
+        switch is on pictures and that is remembered; the line says what was saved."""
+        self.load_race_pictures()
+        for cards in self.cards.values():
+            for card in cards:
+                card.pictures = self.race_pictures.get(card.race)
+        if self.race_pictures:
+            for button in self.emblems_buttons.values():
+                button.state(["!disabled"])
+            self.emblems.set(PICTURES)
+            self.emblems_wanted = PICTURES
+            remember(EMBLEMS, PICTURES, self.last_path)
+            if self.emblems_hint is not None:  # the folder's line: there are pictures now
+                self.emblems_hint.grid_remove()  # hidden, not destroyed: wrap_to still sizes it
+                self.emblems_hint = None
+        self.offer_done = True
+        names = ", ".join(path.name for path in done.written)
+        text = (
+            self.words("gui_official_done", files=names)
+            if names
+            else self.words("gui_official_kept")
+        )
+        if self.offer_link is not None:
+            self.offer_link.configure(text=text, style="Small.TLabel", cursor="arrow")
+        self.refresh_cards()
+
+    def emblems_failed(self, error: EmblemError) -> None:
+        """Not downloaded: the offer as it was (to try again), and a message saying why that
+        offers Blizzard's page in the browser."""
+        from tkinter import messagebox
+
+        t = self.words
+        if self.offer_link is not None:
+            self.offer_link.configure(
+                text=t("gui_official_offer"), style="Offer.TLabel", cursor="hand2"
+            )
+        reason = t(FAILURE_WORDS.get(error.kind, "gui_official_other"), error=error.detail)
+        text = t("gui_official_failed", reason=reason)
+        if messagebox.askyesno(TITLE, text, parent=self.root, icon="warning"):
+            webbrowser.open_new_tab(OFFICIAL_PAGE)  # the user's own browser
 
     # ------------------------------------------------------------ the language
 
@@ -1383,9 +1543,9 @@ class LauncherWindow:
     def switch_language(self) -> LauncherWindow:
         """The window in the language chosen: remembered at once, built again with what is
         chosen now (not yet played: the last game stays the last game). This window, when
-        the language did not change or a game runs."""
+        the language did not change, a game runs or the emblems are downloading."""
         language = self.language_var.get()
-        if language == self.language or self.running is not None:
+        if language == self.language or self.running is not None or self.downloading:
             self.language_var.set(self.language)
             return self
         remember_language(language, self.last_path)
@@ -1442,6 +1602,84 @@ def open_in_windows(path: Path) -> None:
         os.startfile(path)  # type: ignore[attr-defined]  # Windows only
     else:
         subprocess.Popen(["notepad.exe", str(path)], creationflags=NO_WINDOW)
+
+
+# ---------------------------------------------------------------- the official emblems
+
+
+class DownloadDialog:
+    """Asked before the official emblems are downloaded: the notice (Blizzard's art and
+    trademarks, from their site, kept in `folder` for your own use; config/ui.*.yaml
+    official_notice, the command line's too) and Download / Cancel. Enter downloads, Escape
+    and the close box cancel. `answer`: True once Download was pressed."""
+
+    def __init__(self, root: Any, words: Words, folder: Path) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        self.answer = False
+        top = self.top = tk.Toplevel(root)
+        top.withdraw()  # shown by show(), in its place
+        top.title(words("gui_official_title"))
+        top.configure(background=BG)
+        top.resizable(False, False)
+        u = points(top)
+        frame = ttk.Frame(top, style="Panel.TFrame", padding=int(14 * u))
+        frame.grid(sticky="nsew")
+        ttk.Label(frame, text=words("gui_official_title"), style="Title.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        self.notice = ttk.Label(
+            frame,
+            text=words("official_notice", site=OFFICIAL_PAGE, folder=folder),
+            style="Panel.TLabel",
+            wraplength=int(340 * u),
+            justify="left",
+        )
+        self.notice.grid(row=1, column=0, sticky="w", pady=(int(8 * u), int(14 * u)))
+        buttons = ttk.Frame(frame, style="Panel.TFrame")
+        buttons.grid(row=2, column=0, sticky="e")
+        self.download_button = ttk.Button(
+            buttons, text=words("gui_official_download"), command=self.download
+        )
+        self.download_button.grid(row=0, column=0, padx=(0, int(6 * u)))
+        self.cancel_button = ttk.Button(
+            buttons, text=words("gui_official_cancel"), command=self.cancel
+        )
+        self.cancel_button.grid(row=0, column=1)
+        top.bind("<Return>", lambda _e: self.download())
+        top.bind("<Escape>", lambda _e: self.cancel())
+        top.protocol("WM_DELETE_WINDOW", self.cancel)
+
+    def download(self) -> None:
+        self.answer = True
+        self.top.destroy()
+
+    def cancel(self) -> None:
+        self.answer = False
+        self.top.destroy()
+
+    def show(self, root: Any) -> None:
+        """In front of the window, centred on it, the only one that takes clicks (grab)."""
+        top = self.top
+        top.transient(root)
+        top.update_idletasks()
+        width, height = top.winfo_reqwidth(), top.winfo_reqheight()
+        x = root.winfo_rootx() + (root.winfo_width() - width) // 2
+        y = root.winfo_rooty() + (root.winfo_height() - height) // 3
+        top.geometry(f"+{max(0, x)}+{max(0, y)}")
+        top.deiconify()
+        top.grab_set()
+        self.download_button.focus_set()
+
+
+def ask_to_download(root: Any, words: Words, folder: Path) -> bool:
+    """DownloadDialog over the window until it is answered: True for Download. Tests replace
+    this function (it waits for a person)."""
+    dialog = DownloadDialog(root, words, folder)
+    dialog.show(root)
+    root.wait_window(dialog.top)
+    return dialog.answer
 
 
 # ---------------------------------------------------------------- starting the window

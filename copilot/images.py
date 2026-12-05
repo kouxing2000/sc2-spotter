@@ -1,7 +1,8 @@
-"""Pictures for the window (copilot/gui.py): official artwork Steven chooses and keeps in
-`images/` (committed with the repo, which is private: Steven, 2026-11-25), and the StarCraft II app
-icon read from his own install. No image library: PNG is read and written with zlib, scaled
-with numpy (both already here through burnysc2).
+"""Pictures for the window (copilot/gui.py): the user's own in `images/` (not in the repo since
+the open-source release; Blizzard's race emblems are downloaded there when the user asks,
+copilot/official_emblems.py), and the StarCraft II app icon read from the install. No image
+library: PNG is read and written with zlib, scaled with numpy (both already here through
+burnysc2).
 
   images/terran.png  protoss.png  zerg.png  random.png    the race cards (instead of the drawn
                                                            emblems; the window's EMBLEMS switch

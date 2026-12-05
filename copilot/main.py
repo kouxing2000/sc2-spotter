@@ -14,6 +14,9 @@ copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Mediu
                                        copilot/assists.py; in game: the chat words)
              [--lang zh|en]            what the coach says (game.language; play, autotest,
                                        simtest, scenario, gui); the screen stays English
+copilot images download [--overwrite] [--yes]  Blizzard's official race emblems from their
+                                       site into images/, once you type yes (the start
+                                       window's offer does the same; copilot/official_emblems.py)
 copilot builds                         list the build orders (keys for --build and !build)
 copilot docs [--check]                 the feature tables of README.md and README.zh.md from the
                                        assists and docs/assists.yaml (copilot/feature_tables.py)
@@ -288,6 +291,14 @@ def _cmd_gui(args: argparse.Namespace) -> int:
     return gui.run_gui(cfg, config=args.config, language=args.lang)
 
 
+def _cmd_images(args: argparse.Namespace) -> int:
+    """download: the official race emblems from Blizzard's site into images/, after the notice
+    and a typed yes (copilot/official_emblems.py)."""
+    from copilot import official_emblems
+
+    return official_emblems.command(overwrite=args.overwrite, yes=args.yes)
+
+
 def _cmd_play(args: argparse.Namespace) -> int:
     from copilot.runner import run_copilot_game
 
@@ -546,6 +557,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--shortcut", action="store_true", help="make an 'SC2 Copilot' shortcut on the desktop"
     )
     window.set_defaults(func=_cmd_gui)
+    images = sub.add_parser("images", help="pictures for the start window (images/README.md)")
+    images_sub = images.add_subparsers(dest="images_command", required=True)
+    official = images_sub.add_parser(
+        "download",
+        help="download Blizzard's official Terran, Protoss and Zerg emblems into images/ "
+        "(asks first: they are Blizzard's art, for your own use)",
+    )
+    official.add_argument(
+        "--overwrite", action="store_true", help="replace the pictures already in images/"
+    )
+    official.add_argument("--yes", action="store_true", help="agree without being asked")
+    official.set_defaults(func=_cmd_images)
 
     game = [lineup, assist, lang, config]
     play = sub.add_parser(

@@ -30,6 +30,8 @@ OPTIONS = {
     "builds": "--config",
     "docs": "--check",  # the README's feature tables (2026-12-01)
     "gui": "--config --lang --shortcut",
+    "images": "",
+    "images download": "--overwrite --yes",  # the official race emblems (2026-12-04)
     "integrate": "--apply --base --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
