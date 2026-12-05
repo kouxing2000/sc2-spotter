@@ -6,6 +6,7 @@ same code: LarvaDrones subclasses it)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -13,6 +14,7 @@ from fakes import Game, config, order, unit
 from sc2.ids.ability_id import AbilityId
 
 from copilot.config import deep_merge
+from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import NextStep
 from copilot.snapshot import Point, UnitView
@@ -140,6 +142,52 @@ def test_you_have_build_react_s_once_the_money_is_there(race: str) -> None:
     assert trained(race, sent) == 1  # you did not start it: one worker
     worker = behavior(game)
     assert worker.yielded_s > 5.0 and worker.report()["yielded_s"] == round(worker.yielded_s, 1)
+
+
+@pytest.mark.parametrize("race", sorted(RACES))
+def test_a_structure_at_the_start_supply_keeps_its_minerals_past_build_yield_s(race: str) -> None:
+    """Z46 for every race (deviation 203): a 12 barracks / 12 gateway (due from the game's
+    first step: `at_start`) keeps its 150 with no build_yield_s while the game time is within
+    opening_hold_s (40 s); later, or a step due later on, Z39 as before."""
+    opening = NextStep(RACES[race][3], 12, None, 150, 0, 25.0, at_start=True)
+
+    def at_time(step: NextStep, seconds: float, changes: dict[str, Any] | None = None) -> int:
+        game = game_of(race, changes)
+        game.add(hall(race, assigned_harvesters=12), *workers(race, 12))
+        game.minerals, game.supply = 140, (12, 30)
+        game.loop = round(seconds * 22.4)
+        behavior(game).build_step = lambda: step
+        return trained(race, ticks(game, 8))
+
+    assert at_time(opening, 25.0) == 0  # due 25 s, 140 of its 150: still kept
+    assert at_time(replace(opening, at_start=False), 25.0) == 1  # Z39: past build_yield_s
+    assert at_time(replace(opening, due_for_s=41.0), 41.0) == 1  # past opening_hold_s
+    off = {"macro": {"auto_worker": {"opening_hold_s": 0.0}}}
+    assert at_time(opening, 25.0, off) == 1  # 0: off
+
+
+@pytest.mark.parametrize("race", sorted(RACES))
+def test_the_supply_building_waits_for_the_opening_structure(race: str) -> None:
+    """Z46: the shared auto_supply leaves the opening structure's minerals alone: at 13/15
+    (2 left: the opening's depot or pylon is wanted, P10 saves every mineral for it) with 140
+    it holds nothing, so the player can place the 12 barracks / gateway at 150; with 250 the
+    100 above it are the supply building's. Without an opening step it holds as before."""
+    opening = NextStep(RACES[race][3], 12, None, 150, 0, 3.0, at_start=True)
+
+    def held(step: NextStep | None, minerals: int) -> list[str]:
+        game = game_of(race)
+        game.add(hall(race, assigned_harvesters=12), *workers(race, 13))
+        game.minerals, game.supply = minerals, (13, 15)
+        game.loop = round(3.0 * 22.4)
+        behavior(game).build_step = lambda: step
+        game.tick()
+        return [h.who for h in game.copilot.holds]
+
+    assert held(None, 90) == ["auto_supply"]  # P10: saving for it, as before
+    assert held(opening, 140) == []  # the 150 are the barracks' / gateway's
+    assert "auto_supply" in held(opening, 250)  # 250 - 150: the supply building's 100
+    supply = game_of(race).copilot.behaviors["auto_supply"]
+    assert isinstance(supply, AutoSupply) and supply.build_keep is not None  # wired
 
 
 def test_the_pipeline_wires_every_races_auto_worker() -> None:

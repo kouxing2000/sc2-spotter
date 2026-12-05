@@ -246,3 +246,26 @@ def test_the_morphs_are_burnysc2_names() -> None:
 
     names = {name for base, into in MORPHED_INTO.items() for name in (base, *into)}
     assert names <= set(UnitTypeId.__members__)
+
+
+# ---------------------------------------------------------------- peek (Z46)
+
+
+def test_peek_gives_the_current_step_and_changes_nothing() -> None:
+    """Z46: the behaviors look before the coach's first update (copilot.pipeline
+    `_build_step`): `peek` gives the step `update` would, what the game started with counted
+    from the first snapshot, the steps a `skip` leaves out passed over, and the tracker as
+    it was (nothing done, the start not taken)."""
+    t = tracker("terran", ("BARRACKS", 1), ("REFINERY", 1))
+    main = building(300, "BARRACKS", (40.5, 40.5))  # there from the start: not the step's
+    status = t.peek(at(0.0, main))
+    assert status.current is not None and status.current.item == "BARRACKS"
+    assert status.due and status.due_for_s == 0.0 and status.completed == ()
+    skipped = t.peek(at(0.0, main), lambda s: s.item == "BARRACKS").current
+    assert skipped is not None and skipped.item == "REFINERY"
+    assert t.done == set() and t.on_order == {}
+    assert t.update(at(0.0, main)).current == status.current  # update agrees
+    assert t.peek(at(5.0, main)).due_for_s == 5.0  # due since the update at 0:00
+    ordered = t.peek(at(6.0, main, worker(50, "SCV", BUILD_BARRACKS, (44.5, 40.5))))
+    assert ordered.current is not None and ordered.current.item == "REFINERY"
+    assert t.done == set() and t.on_order == {}  # still not done: peek marks nothing

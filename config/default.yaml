@@ -404,6 +404,10 @@ macro:
     count_building: true       # a townhall done within idle_worker.lookahead_s counts in the target
     build_yield_s: 20.0        # the build's due step keeps its minerals from the workers this long (0: never)
     build_react_s: 6.0         # ...and this long once they are there (you start it)
+    # Z46 (deviation 203): a structure the build wants at the supply the game starts with (a 12
+    # pool) keeps its minerals from the first frame, from the workers and the supply building,
+    # without build_yield_s, for this much game time (0: off; build_react_s still applies)
+    opening_hold_s: 40.0
 
   # Steven, 2026-11-23: "auto build/assign seems not works for gas". Each finished gas building
   # at a finished base gets workers_per_gas workers from that base's minerals. !gas off|remind|auto

@@ -76,6 +76,7 @@ from collections.abc import Callable
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.ledger import SPENDING
 from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import MacroBase
 from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
@@ -124,16 +125,31 @@ class AutoSupply(MacroBase):
         self._taken = False  # in this occasion the human spent money held for it
         self._last_loop = -1  # the loop of the last find_triggers
         self.money_short: tuple[int, str] | None = None  # (occasion, item) for the coach
+        # wire(): auto_worker's opening_keep, the minerals the build's opening structure keeps
+        # (Z46: the 12 pool before the 13 overlord)
+        self.build_keep: Callable[[Snapshot], int] | None = None
 
     def wire(self, services: Services) -> None:
         """It looks ahead at what the production buildings take (deviation 169) and could
-        start now (172), with its supply building's build time (170)."""
+        start now (172), with its supply building's build time (170); the build's opening
+        structure goes first (Z46, auto_worker's opening_keep)."""
         self.production = services.production_rate
         self.burst = services.idle_burst
         build_time = services.build_time
         if build_time is not None:
             item = self.race.supply_item
             self.build_time = lambda: build_time(item)
+        worker = services.behavior("auto_worker")
+        if isinstance(worker, AutoWorker):
+            self.build_keep = worker.opening_keep
+
+    def opening_first(self, snap: Snapshot, have: int) -> bool:
+        """Z46: the build's opening structure (the 12 pool) keeps its minerals: the supply
+        building waits for money above them, and saves up none of them meanwhile (what it
+        held, the simulated player keeps whole: 300 for the pool and an overlord). Not while
+        a block is urgent (never in the opening)."""
+        keep = self.build_keep(snap) if self.build_keep is not None else 0
+        return keep > 0 and not self.urgent_now and have - keep < self.supply.min_minerals
 
     walks = True  # the supply building is placed by a worker that walks there first
 
@@ -311,6 +327,9 @@ class AutoSupply(MacroBase):
         left = self.budget.left(snap, self.id)[0]
         if self.urgent_now:
             self.budget.mark_urgent(snap, self.id)
+        if self.opening_first(snap, left):  # Z46: the build's 12 pool (or 12 rax) first
+            self.placement_wanted = self.placement is None
+            return []
         if left < cost and self.urgent_now:
             # urgent: save up whatever it takes, until the supply building is ordered
             self.budget.allow_saving(snap, self.id, True)

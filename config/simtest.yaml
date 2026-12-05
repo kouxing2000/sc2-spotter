@@ -88,3 +88,7 @@ detectors:
     # a build's own points over its race's: 1-base pressure, the natural late by plan
     protoss/3gatestalker: { workers: { 300: 20 } }   # natural at 3:25
     protoss/blink:        { workers: { 300: 20 } }   # 2-gate blink, then expand
+    # 12 pool: drones to 14, then six lings and their supply, the natural at 17 (about 1:50);
+    # 2026-12-04, seed 1 vs Zerg Easy: 19 workers at 3:00, 36 at 5:00 with Z46 (16 and 26
+    # before it, the pool at 0:42)
+    zerg/pool12:          { workers: { 180: 16, 300: 26 } }

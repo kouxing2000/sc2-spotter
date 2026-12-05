@@ -495,6 +495,11 @@ class AutoWorkerConfig(MacroBehaviorConfig):
     # reacts in 0.8-4 s); then the workers go on (Zerg, value 2026-11-26: without it the drones
     # waited 75 s a game, mostly for steps the player was not at yet)
     build_react_s: float = Field(default=6.0, ge=0.0)
+    # Z46 (Zerg's 12 pool, 2026-12-04; every race, deviation 203): a structure the build wants
+    # at the supply the game starts with keeps its minerals from the first frame, from the
+    # workers and from the supply building, with no build_yield_s (at 12 workers its money
+    # takes longer than that), during this much game time; build_react_s still applies. 0: off
+    opening_hold_s: float = Field(default=40.0, ge=0.0)
 
 
 class AutoGasConfig(MacroBehaviorConfig):

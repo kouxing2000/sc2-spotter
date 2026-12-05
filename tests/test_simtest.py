@@ -452,6 +452,9 @@ def test_a_builds_points_go_over_its_races_curve() -> None:
     assert race.workers[300] == 28 and pressure.workers[300] == 20
     assert pressure.workers[180] == race.workers[180] and pressure.army_supply == race.army_supply
     assert curve(shipped, "protoss", "robo") == race
+    zerg, pool12 = curve(shipped, "zerg"), curve(shipped, "zerg", "pool12")  # lings before drones
+    assert zerg is not None and pool12 is not None
+    assert pool12.workers == {180: 16, 300: 26} and pool12.army_supply == zerg.army_supply
 
 
 def test_a_supply_block_is_marked_only_when_supply_is_the_copilots_job() -> None:

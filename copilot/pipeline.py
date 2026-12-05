@@ -30,7 +30,8 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, TypeVar
 
-from copilot.coach.build_tracker import BuildOrder
+from copilot.coach import rules_build
+from copilot.coach.build_tracker import BuildOrder, BuildStatus
 from copilot.coach.facts import GameFacts
 from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
@@ -285,6 +286,7 @@ class Copilot:
         self.holds: list[Hold] = []
         # the snapshot of the last step (scenarios read the copilot's own numbers from it)
         self.last_snapshot: Snapshot | None = None
+        self.start_supply: float | None = None  # supply used at the first step (Z46)
 
     def event(self, kind: str, /, **fields: Any) -> None:
         self.telemetry.emit(kind, **fields)
@@ -313,12 +315,19 @@ class Copilot:
 
     def _build_step(self) -> NextStep | None:
         """The build's current step for a behavior (the coach's last update, a step old), its
-        cost from the game data. None without a build or once every step is done."""
+        cost from the game data. None without a build or once every step is done. Before the
+        coach's first update of the game or of a new build (the coach runs after the
+        behaviors): the tracker's current step in this snapshot, worked out without changing
+        it, so a 12 pool keeps its minerals from the first frame (Z46; before, auto_worker
+        made a drone on it)."""
         status = self.coach.status
+        if status is None:
+            status = self._peek_status()
         if status is None or status.current is None:
             return None
         step = status.current
         minerals, vespene = self.facts.costs.get(step.item, (0, 0))
+        start = self.start_supply
         return NextStep(
             step.item,
             step.supply,
@@ -328,12 +337,24 @@ class Copilot:
             status.due_for_s,
             index=step.index,
             supply_cost=self.facts.supply.get(step.item, 0.0) if step.kind == "unit" else 0.0,
+            at_start=step.supply is not None and start is not None and step.supply <= start,
         )
+
+    def _peek_status(self) -> BuildStatus | None:
+        """The build's status in the last snapshot without the coach's update (BuildTracker
+        .peek), with the steps the coach leaves to auto_supply skipped as it does."""
+        tracker, snap = self.coach.tracker, self.last_snapshot
+        if tracker is None or snap is None:
+            return None
+        auto_supply = self.switches.mode("auto_supply") == "auto"
+        return tracker.peek(snap, rules_build.skipper(self.coach, auto_supply))
 
     def step(self, snap: Snapshot, hotkeys: Sequence[str] = ()) -> StepReport:
         """One pipeline step, its stages in the module docstring's order. `hotkeys`: action
         names pressed since the last step."""
         self.last_snapshot = snap
+        if self.start_supply is None:
+            self.start_supply = snap.supply_used
         self.recorder.supply(snap)
         self._answers(snap)
         report = self._intent(snap)

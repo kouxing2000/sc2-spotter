@@ -10172,3 +10172,44 @@ Steven：“我发现我们的战术种类还是有点过于少啊。你能在�
 - 前后对比（一次性脚本，不进 git）：43 个 build × 中英文，每段 plan 的话、倒计时的"等……"和侦查的话一共 788 句，真正会说出来的变了 10 句，在 5 个 build 里，都是去掉漏进来的话：fastbc"一个第一个大和骚扰对面矿区"→"一个大和……"、"等聚变核心研究大和炮"→"等大和炮"（英文 "waiting for research the Yamato Cannon at the Fusion Core" → "waiting for Yamato Cannon"）；minedrop"两个寡妇雷，做两个、一个医疗运输机，带寡妇雷空投骚扰对面矿区"→"两个寡妇雷、一个医疗运输机骚扰对面矿区"（英文的 "two Widow Mine, make twos, one Medivac for the mine drop" 也一样）；hellbanshee"等兵营挂科技，研究兴奋剂"→"等兴奋剂"，英文 "Cloak" → "Cloaking Field"；zvp2base、zvtroach 的"地面护甲一级"→"地面甲壳一级"（和 upgrade_next 说的一致）。侦查的话一句没变，没有变差的。
 - 新测试 `tests/test_plan_names.py`：步骤 `say` 多说的话不进 plan（中英文），表里没有的名字退回步骤的 `say` 再退回类型名，所有 build 的 plan、`army`、`armies` 里出现的单位和升级两种语言都有名字（以后写 build 用到新单位，在 `config/races/<种族>.<语言>.yaml` 加名字就行，第一个步骤的 `say` 不用再只写单位名）。`builds/protoss/README.md` 写了名字从哪来，人族、虫族的 README 各加了一句。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2554 个全过。没有开游戏，没有 push，没有合进 master。
+## 12 血池的钱从第一帧留着（2026-12-04，12 血池会话；偏差 203，虫族 Z46）
+
+主会话转来：pool12（`builds/zerg/pool12.yaml`，“虫族 12 血池 跳虫快攻”）的血池 0:42 才下，应该 0:18 左右（`runs/simtest-zerg-20261204-191029`，上面“虫族多了四个 build”一节记的“副驾，没改”）。
+
+**原因**
+- 教练在一步里排在行为后面（流水线第 7 段在第 5 段之后），第 0 帧 `coach.status` 还是 None，`_build_step` 给 None，Z39 没有步可留：auto_worker 第 0 帧就用那 50 造了工蜂。
+- 有了这只工蜂就是 13/14，auto_supply 照 Z3 从开局起为 13 人口的领主存钱，0:13 变领主（Z38 留着这个领主）。存着的时候模拟玩家照“Save”一行留着领主的 100，200 也下不了血池。
+- Z39 的 `build_yield_s`（20 秒）从血池该下的 0:00 算起，0:20 到期时钱还不到 200，工蜂接着造（0:20、0:31 两只），血池 0:41.6 才下。
+
+**改了什么**
+- `copilot/coach/build_tracker.py`：`BuildTracker.peek`，算出 `update` 这一刻会给的状态，不改跟踪器（不记完成、不记开局有什么、`completed` 为空）。`complete` 多了一个可选的 `start`。
+- `copilot/pipeline.py`：教练还没看过 build 时（一局的第一帧，`!build` 换 build 后的那一下），`_build_step` 用 `peek`，像教练一样跳过 auto_supply 管的人口建筑步（`rules_build.skipper`）。流水线记下第一帧的人口（`start_supply`），`NextStep.at_start`：按人口、人口不超过它的步（12 血池）。
+- `copilot/macro/auto_worker.py`（三族共用）：`opening_step`：build 的当前一步是本族工人造的建筑（burnysc2 的 `TRAIN_INFO[工人]`）、`at_start`、游戏时间不超过 `opening_hold_s`，这时 `step_hold` 不看 `build_yield_s`；`build_react_s`（钱够了 6 秒）照旧。`opening_keep`：这一步留着的钱，给 auto_supply 看。
+- `copilot/macro/auto_supply.py`（三族共用，虫族的 `LarvaOverlords` 也调）：`opening_first`：有开局建筑留着钱时，人口建筑只用它以外的钱，不够就不造、也不存钱（存了模拟玩家会把人口建筑的 100 也留着）。紧急的人口（偏差 170）照旧优先，开局里不会有。
+- 配置：`macro.auto_worker.opening_hold_s`（40；0 就和以前一样）。
+- **偏差 203**（守则 9）：Z39（偏差 188）给 build 的下一步留钱，只从它该做起留 20 秒，人口建筑不让它。这次“开局人口就该下的建筑”从第一帧留到下了为止（最多 40 秒游戏时间，钱够了以后 6 秒），人口建筑也让它。别的步不变。
+- 标准开局不受影响：第一帧看到的是 15–17 人口的孵化场（人族、神族是兵营、传送门），它们不是“第一帧就该下的”，Z38、Z39 照旧，第一只工蜂照旧在 0:00。现在只有 pool12 有这样的步。
+
+**单测**（`SC2PATH` 指向空目录，pytest 2557 个全过）
+- `tests/test_race_zerg_macro.py` 三个：12 血池过了 20 秒还留（150 时不造工蜂，250 时只用多出来的 50），不是开局步、过了 40 秒、`opening_hold_s: 0` 都照 Z39；钱够了 6 秒你不下，工蜂接着造。13/14 时领主等血池、不存钱，300 时造；标准的 13 领主（下一步是 17 孵化场）、关掉以后的 Z3 存钱、血池下了以后都照旧。第一帧（流水线、真的 build）pool12 不造工蜂、看得到 `SPAWNINGPOOL` 和 `at_start`；hgp 第一帧照旧一只工蜂。
+- `tests/test_worker_steps.py` 两个（人族、神族）：12 兵营 / 12 传送门一样留；13/15 时补给站、水晶塔（P10 本来要把钱全存给它）不用它的 150，有多的 100 才用，没有开局步时照旧存。
+- `tests/test_build_tracker_orders.py` 一个：`peek` 和 `update` 给的一样，开局就有的兵营不算，跳过的步跳过，什么也不改。
+- `tests/test_simtest.py`：pool12 的基准。
+
+**simtest 的基准**：`config/simtest.yaml` 加 `zerg/pool12: { workers: { 180: 16, 300: 26 } }`（12 血池先出六只跳虫，17 人口才开分矿，约 1:50），兵力的基准用虫族的。
+
+**对局**（都是 careful、种子 1、fast；文件夹在这个 worktree 的 `runs/` 下，改之前的 pool12 在主仓库的 `runs/`）
+
+| 对局 | 改之前 | 改之后 |
+| --- | --- | --- |
+| `simtest --race zerg --build pool12 --vs zerg --difficulty Easy --map Simple64` | 血池命令 0:41.6（模拟玩家看到 0:44）；工蜂 0:00、0:20、0:31（两只），领主 0:13；教练 22/22；标记 2 个（3:00 工蜂 16、5:00 工蜂 26）；`runs/simtest-zerg-20261204-191029` | 血池命令 0:17.0（看到 0:19）；0:00 没造工蜂，血池以后工蜂 0:22、0:27、0:41，领主 0:36（13/14），14/14 卡 13 秒（开局允许 15 秒）；第一批跳虫 1:15（以前 1:30）；工蜂 3:00 19 只、5:00 36 只；教练 21/22；`runs/simtest-zerg-20261204-215559`（还是旧基准：1 个标记，3:00 工蜂 19 < 20，墙钟 74 秒）、`runs/simtest-zerg-20261204-220245`（新基准：0 个标记，墙钟 98 秒） |
+| `simtest --race zerg --build zvtbane --vs terran --difficulty Easy --map Simple64` | 工蜂 0:00，领主 0:12.9（13/14），孵化场 0:43.2，血池 1:10.5，气矿 1:16.2；24/29；0 标记；`runs/simtest-zerg-20261204-214848`（87 秒） | 完全一样（同样的时间、步数、工蜂 23/43/51）；`runs/simtest-zerg-20261204-220132`（114 秒，和别的会话的对局同时跑） |
+| `scenario zerg_macro` | （2026-11-23 记的：第一只工蜂 0.09 秒，领主 12.95 秒、13 人口） | PASS：第一只工蜂 0.09 秒，领主 12.95 秒、13 人口，开局卡 13.7 秒；`runs/scenario-zerg_macro-20261204-220427`（57 秒） |
+| `scenario zerg_money` | | PASS：`runs/scenario-zerg_money-20261204-220530`（22 秒） |
+| `scenario zerg_build`（hgp） | | PASS：16 步，0 跳过；`runs/scenario-zerg_build-20261204-220611`（92 秒） |
+
+**已知的**
+- pool12 改之后教练是 21/22：跳虫速度被跳过。整局提前了（血池早 25 秒），模拟玩家 2:09 就走到 23 人口的跳虫速度，可气矿 2:00 才下（它按顺序先做跳虫和分矿），100 气 3:04 左右才有，那时矿又刚被花完；它从走到这一步起等 60 秒（`step_give_up_s`），3:09 放弃，教练 4:12 说跳过。改之前它走到这一步更晚，3:19 做了。这是模拟玩家“60 秒就放弃”碰上气晚到，不是副驾占了它的钱（气不够时 Z39 本来就不留矿）。第二局模拟玩家还把蟑螂巢记成放弃（4:08 下了命令，60 秒的线刚好到，教练记的是做了）。
+- 没改 `scenarios/sim*.py`、`copilot/coach/rules.py`。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；pytest 2557 个全过。没有 push，没有合进 master。

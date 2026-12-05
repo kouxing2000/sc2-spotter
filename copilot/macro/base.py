@@ -38,6 +38,9 @@ class NextStep:
     due_for_s: float  # how long it has been due (0 while not)
     index: int = -1  # its index in the build (auto_step tells the coach which one it made)
     supply_cost: float = 0.0  # a unit's supply (the game data's)
+    # by supply, at most the supply of the game's first step: due from the first frame (the
+    # 12 pool; auto_worker keeps its minerals from then, Z46)
+    at_start: bool = False
 
 
 @dataclass(frozen=True)

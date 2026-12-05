@@ -14,7 +14,9 @@ no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the
                with at most `early_overlords.scarce_larva` (1) idle larva (your units take the
                rest), it also wants an overlord the rule would want within `extra_lead_s`
                (12 s) more, so it saves for it and takes the next larva before your next unit
-               does (Steven, 2026-11-24; Z19). The same cap of overlords on the way.
+               does (Steven, 2026-11-24; Z19). The same cap of overlords on the way. The
+               build's opening structure (a 12 pool, the shared Z46) goes first: no overlord
+               from its minerals, and none saved for meanwhile.
   auto_worker  (LarvaDrones) a larva morphs a drone while drones (alive, plus eggs, plus just
                sent) are below the target (like the shared one: each hatchery at its need
                120 s ahead, each extractor at auto_gas's plan; Z23-Z25), there is a drone's
@@ -364,6 +366,8 @@ class LarvaOverlords(AutoSupply):
         if self.urgent_now:
             self.budget.mark_urgent(snap, self.id)
         have = self.budget.left(snap, self.id)[0]
+        if self.opening_first(snap, have):  # Z46: the build's 12 pool before this overlord
+            return []
         if have < cost:
             # Save for it (Z3) only when the money is there within max_hold_s (the shared rule,
             # Steven 2026-11-24: hold money as short as possible; Zerg's 10 s keeps the 13

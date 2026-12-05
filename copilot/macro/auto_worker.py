@@ -34,6 +34,14 @@ made shared; deviation 188):
              `build_yield_s` (20 s) after it is due (you are not following the build); not a
              step waiting for its gas; not one another assist makes itself (`copilot_makes`:
              Zerg's queen while auto_queens is on auto). `build_yield_s` 0: never
+  opening    (Z46, deviation 203) a structure the race's worker builds (burnysc2's
+             TRAIN_INFO), due by a supply no more than the game's first step's (the 12 pool:
+             NextStep.at_start), keeps its minerals from the first frame with no
+             build_yield_s, while the game time is within `opening_hold_s` (40 s): at 12
+             workers the 200 take about 17 s, and Z39 counted its 20 s from 0:00, so drones
+             came at 0:00 and 0:20 and the pool at 0:42. build_react_s still applies. The
+             supply building waits for the minerals above them too (`opening_keep`, read by
+             auto_supply, which looks first); it does not save up meanwhile
 """
 
 from __future__ import annotations
@@ -74,6 +82,8 @@ class AutoWorker(MacroBase):
             if (a := train_ability(t, race.worker)) is not None
         }
         self._train_ids = set(self.trains.values())
+        # the structures the race's worker builds (Z46: an opening step is one of them)
+        self.worker_builds = frozenset(t.name for t in TRAIN_INFO.get(UnitTypeId[race.worker], {}))
         # wire(): the build's current step, the assists' modes, build times
         self.build_step: Callable[[], NextStep | None] | None = None
         self.assist_mode: Callable[[str], str] | None = None
@@ -169,11 +179,14 @@ class AutoWorker(MacroBase):
         may not follow the build), and only once its gas is there (before that you cannot
         start it: the workers would only wait); once its minerals are there, for
         build_react_s more (you start it, or the workers go on). None without a build step,
-        with a free step, or build_yield_s 0."""
-        yield_s = self.worker_cfg.build_yield_s
-        step = self.next_step() if yield_s > 0 else None
-        if step is None or step.minerals <= 0 or step.due_for_s > yield_s:
+        with a free step, or build_yield_s 0. An opening step (Z46) has no build_yield_s."""
+        step = self.next_step()
+        if step is None or step.minerals <= 0:
             return None
+        if not self.opening_step(step, snap):
+            yield_s = self.worker_cfg.build_yield_s
+            if yield_s <= 0 or step.due_for_s > yield_s:
+                return None
         if step.vespene > snap.vespene or self.copilot_makes(step.item):
             return None
         if snap.minerals >= step.minerals:  # its money is there: build_react_s to start it
@@ -185,6 +198,25 @@ class AutoWorker(MacroBase):
         if snap.time < (step.time_s or 0.0):
             return None
         return 0, step.minerals
+
+    def opening_step(self, step: NextStep, snap: Snapshot) -> bool:
+        """Z46: a structure the race's worker builds, due from the game's first step (its
+        supply at most the start's: the 12 pool), while the game time is within
+        opening_hold_s (0: never)."""
+        hold_s = self.worker_cfg.opening_hold_s
+        return (
+            hold_s > 0 and step.at_start and step.item in self.worker_builds and snap.time <= hold_s
+        )
+
+    def opening_keep(self, snap: Snapshot) -> int:
+        """Z46: the minerals the build's opening structure keeps from the supply building this
+        step (auto_supply asks: it looks before auto_worker); 0: none, or not an opening
+        step (the 13 overlord before a 17 hatch is as before)."""
+        step = self.next_step()
+        if step is None or not self.opening_step(step, snap):
+            return 0
+        held = self.step_hold(snap)
+        return held[1] if held is not None else 0
 
     def hold_limit(self, snap: Snapshot, limit: int, left: int, cost: int) -> int:
         """How many of `limit` workers may be ordered now, with the build's step keeping its

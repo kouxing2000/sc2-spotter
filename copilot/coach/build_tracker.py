@@ -397,11 +397,14 @@ class BuildTracker:
             o.ability_id == research for u in snap.own.values() for o in u.orders
         )
 
-    def complete(self, step: BuildStep, snap: Snapshot) -> bool:
+    def complete(
+        self, step: BuildStep, snap: Snapshot, start: Mapping[str, int] | None = None
+    ) -> bool:
+        """`start`: what the game started with, when it is not known yet (`peek`)."""
         if step.kind == "upgrade":
             return self.researched(step.item, snap)
-        start = (self._start or {}).get(step.item, 0)
-        return self.have(step.item, snap) >= start + step.count
+        begun = (self._start if start is None else start) or {}
+        return self.have(step.item, snap) >= begun.get(step.item, 0) + step.count
 
     def built(self, step: BuildStep, snap: Snapshot) -> bool:
         """Done without counting orders: the units are there (finished or not), or the upgrade
@@ -468,6 +471,35 @@ class BuildTracker:
         due_for = snap.time - self._due_since if self._due_since is not None else 0.0
         near = self.reached(current, snap, ahead=True)
         return BuildStatus(current, near, due, due_for, tuple(completed))
+
+    def peek(self, snap: Snapshot, skip: Callable[[BuildStep], bool] | None = None) -> BuildStatus:
+        """The status `update` would give in this snapshot, changing nothing (`completed`
+        empty, nothing marked done). For the behaviors before the coach's first update of a
+        game or of a new build: the coach looks after them in a step (copilot.pipeline
+        `_build_step`; a 12 pool keeps its minerals from the first frame, docs/races/zerg.md
+        Z46)."""
+        start = self._start
+        if start is None:
+            first = self._start_snap if self._start_snap is not None else snap
+            start = {item: self.have(item, first) for item in self.order.unit_items()}
+        current = next(
+            (
+                s
+                for s in self.order.steps
+                if s.index not in self.done
+                and s.index not in self.skipped
+                and not (skip is not None and skip(s))
+                and not self.complete(s, snap, start)
+            ),
+            None,
+        )
+        if current is None:
+            return BuildStatus(None, False, False, 0.0, ())
+        due = self.reached(current, snap, ahead=False)
+        since = self._due_since if current.index == self._current else None
+        due_for = snap.time - since if since is not None else 0.0
+        near = self.reached(current, snap, ahead=True)
+        return BuildStatus(current, near, due, due_for, ())
 
     def skip(self, indexes: Iterable[int], now: float) -> None:
         """Leave these steps (not done): never the current step again (done if done later)."""

@@ -9,6 +9,7 @@ with it; both count as "on the way").
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -17,6 +18,7 @@ from fakes import Game, config, hatchery, order, queen, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
+from copilot.coach.facts import GameFacts
 from copilot.config import deep_merge
 from copilot.macro.base import NextStep
 from copilot.races.zerg_macro import INJECT_BUFF, Larva, _Morphs
@@ -348,6 +350,102 @@ def test_the_pipeline_gives_auto_worker_the_builds_step() -> None:
     game = zerg()
     worker = game.copilot.behaviors["auto_worker"]
     assert worker.build_step is not None and worker.build_step() is None
+
+
+# ---------------------------------------------------------------- Z46: the 12 pool
+
+POOL12 = NextStep("SPAWNINGPOOL", 12, None, 200, 0, 0.0, at_start=True)
+NO_OPENING_HOLD = {"macro": {"auto_worker": {"opening_hold_s": 0.0}}}
+
+
+def opening(
+    step: NextStep | None,
+    minerals: int,
+    supply: tuple[int, int] = (12, 14),
+    seconds: float = 1.0,
+    changes: dict[str, Any] | None = None,
+) -> tuple[Game, list[tuple[int, Any]]]:
+    """The game's start: 12 drones of 16, 3 larva, no pool, at `seconds`; the build's current
+    step as the pipeline gives it. The game and what one step sent."""
+    game = zerg(changes)
+    game.add(hatchery(), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply = minerals, supply
+    game.loop = round(seconds * 22.4)
+    game.copilot.behaviors["auto_worker"].build_step = lambda: step
+    return game, game.tick()[1]
+
+
+def test_a_12_pool_keeps_its_minerals_from_the_first_frame() -> None:
+    """Z46 (simtest pool12, 2026-12-04: a drone at 0:00, Z39's 20 s from 0:00 over at 0:20
+    with 150 minerals, more drones, the pool at 0:42): a structure due at the supply the
+    game starts with keeps its minerals with no build_yield_s, within opening_hold_s (40 s)
+    of game time; build_react_s still applies; other steps and later, Z39 as before."""
+    assert morphs(opening(POOL12, 50)[1], DRONE) == []
+    late = replace(POOL12, due_for_s=25.0)  # past build_yield_s (20 s), 150 of its 200
+    assert morphs(opening(late, 150, seconds=25.0)[1], DRONE) == []
+    assert morphs(opening(late, 250, seconds=25.0)[1], DRONE) == [10]  # the 50 above it
+    hatch17 = replace(late, at_start=False)  # Z39 alone: due 25 s, you are not doing it
+    assert morphs(opening(hatch17, 150, seconds=25.0)[1], DRONE) == [10, 11]  # 2 supply left
+    gone = replace(POOL12, due_for_s=41.0)  # past opening_hold_s: Z39 (due > 20 s)
+    assert morphs(opening(gone, 150, seconds=41.0)[1], DRONE) == [10, 11]
+    off = opening(late, 150, seconds=25.0, changes=NO_OPENING_HOLD)[1]
+    assert morphs(off, DRONE) == [10, 11]  # 0: Z39 as before
+    game, _ = opening(POOL12, 250, seconds=5.0)  # once the 200 are there: build_react_s
+    worker = game.copilot.behaviors["auto_worker"]
+    rich = list(game.own.values())
+    there = snapshot(rich, loop=200, time=5.0, minerals=250, supply=(12, 14))
+    assert worker.step_hold(there) == (0, 200)
+    react = round(6.0 * 22.4)
+    later = snapshot(rich, loop=202 + react, time=12.0, minerals=250, supply=(12, 14))
+    assert worker.step_hold(later) is None  # you did not place it: the drones go on
+    assert not worker.opening_step(replace(POOL12, item="QUEEN"), there)  # not a structure
+
+
+def test_no_overlord_from_the_12_pools_minerals() -> None:
+    """Z46: at 13/14 before the 12 pool (you made a drone first), the 13 overlord waits for
+    the money above the pool's 200 and holds nothing meanwhile (the player would keep a held
+    overlord's 100 too: 300 for the pool). The standard 13 overlord before a 17 hatch, and
+    the overlord once the pool is placed, as before (Z3)."""
+    game, sent = opening(POOL12, 150, (13, 14))
+    assert morphs(sent, OVERLORD) == [] and morphs(sent, DRONE) == []
+    assert game.copilot.holds == []  # nothing saved for the overlord
+    _, sent = opening(POOL12, 300, (13, 14))
+    assert morphs(sent, OVERLORD) == [10] and morphs(sent, DRONE) == []  # 300 - 100: the pool's
+    hatch = NextStep("HATCHERY", 17, None, 300, 0, 0.0)
+    _, sent = opening(hatch, 100, (13, 14))
+    assert morphs(sent, OVERLORD) == [10]  # the standard 13 overlord
+    game, sent = opening(POOL12, 60, (13, 14), changes=NO_OPENING_HOLD)
+    assert [h.who for h in game.copilot.holds] == ["auto_supply"]  # Z3 saves for it, as before
+    _, sent = opening(None, 100, (12, 14))  # the pool placed (12 -> 11 -> 12 drones)
+    assert morphs(sent, OVERLORD) == [] and morphs(sent, DRONE) == [10, 11]
+
+
+def first_frame(build: str) -> tuple[Game, list[tuple[int, Any]]]:
+    """A Zerg game with a build at its first step (12/14, 50 minerals), the game data's costs."""
+    game = zerg({"coach": {"build": build}})
+    costs = {"SPAWNINGPOOL": (200, 0), "HATCHERY": (300, 0), "OVERLORD": (100, 0)}
+    game.copilot.set_facts(GameFacts(costs=costs))
+    game.add(hatchery(), *drones(12), *larva(10, 11, 12))
+    game.minerals, game.supply, game.loop = 50, (12, 14), 0
+    return game, game.tick()[1]
+
+
+def test_the_first_frame_sees_the_builds_step() -> None:
+    """Z46: the coach updates after the behaviors in a step, so on the first frame auto_worker
+    saw no build step and made a drone on the 12 pool's money. The pipeline now works out the
+    tracker's current step for it (BuildTracker.peek); a standard build's first drone stays."""
+    game, sent = first_frame("pool12")
+    assert morphs(sent, DRONE) == []
+    step = game.copilot.behaviors["auto_worker"].next_step()
+    assert step is not None and (step.item, step.minerals, step.at_start) == (
+        "SPAWNINGPOOL",
+        200,
+        True,
+    )
+    game, sent = first_frame("hgp")  # 13 overlord (auto_supply's), 16 hatch
+    assert morphs(sent, DRONE) == [10]
+    step = game.copilot.behaviors["auto_worker"].next_step()
+    assert step is not None and (step.item, step.at_start) == ("HATCHERY", False)
 
 
 def test_a_human_larva_morph_pauses_auto_worker() -> None:
