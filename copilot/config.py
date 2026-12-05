@@ -845,6 +845,29 @@ class MarchConfig(BehaviorConfig):
         "OBSERVERSIEGEMODE",
         "OVERSEERSIEGEMODE",
     ]
+    # Steven, 2026-12-04 ("让 Copilot 每次自动把那些重甲的放在前面"): the front line walks in
+    # front; the other ground fighters keep front_gap behind its farthest unit
+    front_first: bool = True
+    front_gap: float = Field(default=2.0, ge=0.0)
+    front_types: list[UnitName] = [
+        "MARAUDER",
+        "HELLIONTANK",
+        "THOR",
+        "THORAP",
+        "ZEALOT",
+        "IMMORTAL",
+        "ARCHON",
+        "ROACH",
+        "ULTRALISK",
+    ]
+
+    @model_validator(mode="after")
+    def _front_can_get_ahead(self) -> MarchConfig:
+        # the others wait until the front line is front_gap past them; it may lead them by
+        # `lead` at most: a bigger gap would hold both for the whole march
+        if self.front_gap > self.lead:
+            raise ValueError(f"front_gap ({self.front_gap}) must not be more than lead")
+        return self
 
 
 class SupportSafetyConfig(BehaviorConfig):

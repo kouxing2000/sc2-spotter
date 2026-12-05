@@ -37,7 +37,7 @@ Each is `on` or `off`.
 | Join fights (`auto_join`) | Idle army nearby joins a fight it can win, and stays out of a hopeless one. | `!join` | `on` |
 | Kite (`kite`) | Ranged units with the longer range shoot and step back, and chase when the enemy retreats. | `!kite` | `on` |
 | Dodge unseen fire (`unseen_fire`) | Pulls units out of range of an enemy they cannot see, usually one on high ground. | `!unseen` | `on` |
-| Keep formation (`march`) | On a long attack-move, fast units stay with the slow core and support units follow behind. | `!march` | `on` |
+| Keep formation (`march`) | On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, and support units follow behind. | `!march` | `on` |
 | Support safety (`support_safety`) | Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at. | `!safety` | `on` |
 
 <!-- assists:micro:end -->

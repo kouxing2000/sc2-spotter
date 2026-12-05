@@ -3,8 +3,9 @@
 
 When  your attack-move (ATTACK on a point; not a right-click move: you may be running) to at
       least `min_units` (6) own army units, `min_distance` (20) or more from their center, and
-      the group mixed: support units in it, or some at least `fast_ratio` (1.15) faster than its
-      core. Each such order starts a march with those units and its point.
+      the group mixed: support units in it, some at least `fast_ratio` (1.15) faster than its
+      core, or front-liners with other ground fighters (Front, below). Each such order starts a
+      march with those units and its point.
 Core  the group's ground fighters of the slowest kind (speed within `fast_ratio` of the slowest:
       the game data's movement_speed, rule 3); with none on the ground, its slowest kind. The
       front: the farthest of the core along the march (start to point).
@@ -16,9 +17,23 @@ Pace  a fighter may lead the front by `lead` (3); a support unit (`support_types
 Ends  an enemy that fights (or a defense) within `engage_radius` (12) of the core (the front's
       units: not of the fast ones held ahead of it, which would free them 12 early to run on
       ahead; the march scenario's first run): every lease ends and the micro behaviors take
-      over; the front within `arrive_radius` (6)
+      over (a cast, deploy's siege or the stim, at once: it waits out no cooldown, deviation
+      202); the front within `arrive_radius` (6)
       of the point; your next command to a unit (the lease is yours again, rule 4); or
       max_duration_s. A lease ends with restore "prior": your attack-move to your point.
+
+Front (`front_first`; Steven, 2026-12-04: "让 Copilot 每次自动把那些重甲的放在前面") with
+      front-liners (`front_types`, on the ground: marauder, hellbat, thor, zealot, immortal,
+      archon, roach, ultralisk) and other ground fighters in it, a group is mixed (marines and
+      marauders are as fast) and the others' line is `front_gap` (2) behind the farthest
+      front-liner (never past the front + lead). One `slack` past it is leased and waits where
+      it stands (stop, not hold position: the front line, walking, pushes it aside) until the
+      line has come up to it, then follows on the line as the paced do. Not a walk back to the
+      line: the line moves on at the front line's pace, so a unit walking back meets it half
+      way and then follows it, at the same place at the same time as one that stood still, but
+      through the front line coming the other way (the jam). Front-liners keep `lead` (charging
+      zealots too); support units, flying fighters and deployed units as before. With no
+      front-liner or no other ground fighter in the march, it is as before.
 
 Deployed  a unit of `deployed_types` (sieged tank, burrowed mine, liberator in defender mode,
       burrowed lurker, phasing prism, observer or overseer in its fixed mode) or burrowed is
@@ -67,6 +82,17 @@ class March:
     loop: int
     over: bool = False
     sent: dict[int, Point] = field(default_factory=dict)  # leased unit -> its last line point
+    waiting: set[int] = field(default_factory=set)  # stopped for the front line to pass
+
+
+@dataclass(frozen=True)
+class Pace:
+    """A march this step: its units alive, the core's front, and the front-liners' front when
+    the others keep behind it (front_first; None: not this march, or not now)."""
+
+    units: list[UnitView]
+    front: float
+    first: float | None = None
 
 
 def _unit(v: Point) -> Point | None:
@@ -87,6 +113,8 @@ class Marcher(BehaviorBase):
         self.in_army_share = False
         self.support = frozenset(cfg.support_types)
         self.deployed_types = frozenset(cfg.deployed_types)
+        self.front_types = frozenset(cfg.front_types)
+        self.front_first = cfg.front_first  # the scenario march_front turns it off a trial
         # (tag, loop) -> auto_deploy has it (AutoDeploy.holding; wire())
         self.deploy_holds: Callable[[int, int], bool] | None = None
         self.marches: list[March] = []
@@ -94,6 +122,7 @@ class Marcher(BehaviorBase):
         self._seen: set[tuple[int, int]] = set()
         self.started = 0  # marches this game (the summary's report)
         self.paced: set[int] = set()  # units paced this game
+        self.let_pass: set[int] = set()  # units that waited for the front line this game
 
     def wire(self, services: Services) -> None:
         """auto_deploy's units are left to it (deploy beats march, 2026-11-26)."""
@@ -168,25 +197,48 @@ class Marcher(BehaviorBase):
             return pool
         return [u for u in pool if u.speed <= slowest * self.march.fast_ratio]
 
+    def front_liner(self, u: UnitView) -> bool:
+        return u.type_name in self.front_types and not u.is_flying
+
+    def behind_front(self, u: UnitView) -> bool:
+        """A ground fighter not of the front line: it walks behind it (front_first)."""
+        name = u.type_name
+        return not u.is_flying and name not in self.support and name not in self.front_types
+
+    def front_and_rest(self, units: list[UnitView]) -> bool:
+        """front_first's group: front-liners and other ground fighters."""
+        return (
+            self.front_first
+            and any(self.front_liner(u) for u in units)
+            and any(self.behind_front(u) for u in units)
+        )
+
     def mixed(self, units: list[UnitView]) -> bool:
-        if any(u.type_name in self.support for u in units):
+        if any(u.type_name in self.support for u in units) or self.front_and_rest(units):
             return True
         core = {u.tag for u in self.core(units)}
         return any(u.tag not in core for u in units)
 
-    def line(self, u: UnitView, front: float) -> float:
+    def line(self, u: UnitView, pace: Pace) -> float:
         """How far along the march this unit may be."""
         if u.type_name in self.support:
-            return front - self.march.support_behind
-        return front + self.march.lead
+            return pace.front - self.march.support_behind
+        most = pace.front + self.march.lead
+        if pace.first is not None and self.behind_front(u):
+            return min(most, pace.first - self.march.front_gap)
+        return most
+
+    def waits(self, u: UnitView, pace: Pace) -> bool:
+        """Past its line, it waits for the front line to pass (front_first's others)."""
+        return pace.first is not None and self.behind_front(u)
 
     def place(self, u: UnitView, m: March, allowed: float) -> Point:
         """Its place on the line: back along the march from where it is."""
         back = along(u.position, m) - allowed
         return (u.position[0] - m.direction[0] * back, u.position[1] - m.direction[1] * back)
 
-    def state(self, m: March, snap: Snapshot) -> tuple[list[UnitView], float] | None:
-        """(the march's units alive, the front), or None when it is over."""
+    def state(self, m: March, snap: Snapshot) -> Pace | None:
+        """The march's units alive and its fronts, or None when it is over."""
         c = self.march
         units = [
             snap.own[t]
@@ -204,7 +256,10 @@ class Marcher(BehaviorBase):
         front = max(along(u.position, m) for u in core)
         if along(m.target, m) - front <= c.arrive_radius:
             return None
-        return units, front
+        first = None
+        if self.front_and_rest(units):
+            first = max(along(u.position, m) for u in units if self.front_liner(u))
+        return Pace(units, front, first)
 
     # ------------------------------------------------------------ Behavior
 
@@ -212,15 +267,14 @@ class Marcher(BehaviorBase):
         self._start(snap)
         out = []
         for m in self.marches:
-            got = None if m.over else self.state(m, snap)
-            if got is None:
+            pace = None if m.over else self.state(m, snap)
+            if pace is None:
                 m.over = True
                 continue
-            units, front = got
-            for u in units:
+            for u in pace.units:
                 if u.tag in m.sent:
                     continue
-                ahead = along(u.position, m) - self.line(u, front)
+                ahead = along(u.position, m) - self.line(u, pace)
                 if ahead > self.march.slack:
                     out.append(self.request(u.tag, reason=f"{ahead:.1f} past its line"))
         self.marches = [m for m in self.marches if not m.over or m.sent]
@@ -233,14 +287,25 @@ class Marcher(BehaviorBase):
         m = self._march_of(unit.tag)
         if m is None or m.over:
             return None
-        got = self.state(m, snap)
-        if got is None:
+        pace = self.state(m, snap)
+        if pace is None:
             m.over = True
             return None
-        _, front = got
-        spot = self.place(unit, m, self.line(unit, front))  # ahead: back to it; behind: up
+        ahead = along(unit.position, m) - self.line(unit, pace)
+        if self.waits(unit, pace):  # the front line walks past it (the docstring's Front)
+            if unit.tag in m.waiting and ahead > 0:
+                return None  # not passed yet
+            if unit.tag not in m.waiting and ahead > self.march.slack:
+                m.waiting.add(unit.tag)
+                m.sent[unit.tag] = unit.position
+                self.paced.add(unit.tag)
+                self.let_pass.add(unit.tag)
+                return Command.halt()
+        passed = unit.tag in m.waiting  # the line came by: on with it at once
+        m.waiting.discard(unit.tag)
+        spot = self.place(unit, m, self.line(unit, pace))  # ahead: back to it; behind: up
         last = m.sent.get(unit.tag)
-        if last is not None and distance(last, spot) < self.march.repath:
+        if not passed and last is not None and distance(last, spot) < self.march.repath:
             return None
         m.sent[unit.tag] = spot
         self.paced.add(unit.tag)
@@ -252,14 +317,23 @@ class Marcher(BehaviorBase):
             lease.restore = "keep"  # deploy has it now: your attack-move is not sent over it
             if m is not None:
                 m.sent.pop(unit.tag, None)
+                m.waiting.discard(unit.tag)
             return True
         finished = m is None or m.over or self.state(m, snap) is None
         if finished and m is not None:
             m.over = True
             m.sent.pop(unit.tag, None)
+            m.waiting.discard(unit.tag)
         return finished
 
     def report(self) -> dict[str, int | str]:
         """The summary's line (Copilot.reports)."""
         line = f"march: {self.started} attack-moves paced, {len(self.paced)} units held back"
-        return {"marches": self.started, "paced": len(self.paced), "line": line}
+        if self.let_pass:
+            line += f" ({len(self.let_pass)} let the front line pass)"
+        return {
+            "marches": self.started,
+            "paced": len(self.paced),
+            "let_pass": len(self.let_pass),
+            "line": line,
+        }

@@ -112,6 +112,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.march",
         "an attack-move across the map: hellions and medivacs kept with the thors; --compare",
     ),
+    "march_front": (
+        "scenarios.march_front",
+        "march's front line, front_first on then off: marines ahead of marauders let them pass "
+        "(--race protoss: stalkers, zealots); who is ahead at contact, the walk's time",
+    ),
     "support_safety": (
         "scenarios.support_safety",
         "medivacs in the enemy's reach with nothing to do get out of fire; --compare",

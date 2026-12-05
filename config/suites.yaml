@@ -67,9 +67,11 @@ lean:
         covers: [auto_inject, takeback]
       - protoss_shield: scenario protoss_shield
         covers: [auto_shield]
-      - t-micro:  # Terran, micro only (march, support_safety, auto_deploy)
+      - t-micro:  # Terran, micro only (march and its front line, support_safety, auto_deploy)
           - march: scenario march  # one trial on: the hellions and medivacs held to the thors (2026-11-26)
             covers: [march]
+          - march_front: scenario march_front  # front_first on, off: the marauders walk in front of the marines (2026-12-04)
+            covers: [march, march.front_first]
           - support_safety: scenario support_safety  # one trial on: the medivacs out of fire
             covers: [support_safety]
           - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
@@ -224,6 +226,8 @@ nightly:
         covers: [unknown_ids]
       - zerg_lurker: scenario zerg_lurker  # one trial on: the lurkers burrow (m-lurker measures it)
         covers: [auto_deploy]
+      - march_front-protoss: scenario march_front --race protoss  # zealots in front of the faster stalkers (2026-12-04)
+        covers: [march, march.front_first]
       - mineout_moves: scenario mineout_moves
         covers: [idle_worker, idle_worker.balance, auto_worker]
       - drain-protoss: scenario drain --race protoss

@@ -32,6 +32,7 @@ FEATURES = {
     "coach.gas_more": "coach.gas_more: gas short, every gas building full (deviation 187)",
     "coach.build_skip": "coach.build_skip: a step left behind is skipped (!skip, 2026-11-30)",
     "coach.upgrade_next": "coach.upgrade_next: an idle upgrade building (!upgrade, 2026-11-30)",
+    "march.front_first": "behaviors.march.front_first: front-liners walk in front (2026-12-04)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

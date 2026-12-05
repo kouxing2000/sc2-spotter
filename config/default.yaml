@@ -210,6 +210,15 @@ behaviors:
     # of the march while so: neither paced nor its core nor its front. Unsieged, a unit is of
     # the march again (a tank: of its core). Deploy beats march (2026-11-26).
     deployed_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG, LURKERMPBURROWED, WARPPRISMPHASING, OBSERVERSIEGEMODE, OVERSEERSIEGEMODE]
+    # Steven, 2026-12-04: "让 Copilot 每次自动把那些重甲的放在前面" (he chose a list). With
+    # front-liners and other ground fighters in it, a march is mixed (marines and marauders are
+    # as fast) and the others keep front_gap behind the farthest front-liner; one past that
+    # waits where it stands (stop: the front line pushes past it) and follows once passed.
+    # Tanks, stalkers, colossi are armored but go behind: not in the list. lead still caps all.
+    front_first: true
+    front_gap: 2.0            # 2 = slack 1 + about the radii of a front-liner and another
+                              # (marauder + marine 0.94, zealot + stalker 1.13): held before level
+    front_types: [MARAUDER, HELLIONTANK, THOR, THORAP, ZEALOT, IMMORTAL, ARCHON, ROACH, ULTRALISK]
   # Steven, 2026-11-26: "没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？" A support unit
   # under fire with no job there goes behind the army (support_safety.py). !safety on|off.
   support_safety:
