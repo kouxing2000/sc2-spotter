@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -126,6 +127,16 @@ def test_rule3_cooldown_blocks_unless_emergency() -> None:
     assert m.try_acquire(
         req(1, emergency=True, priority=100), snapshot(army(), loop=111), ON
     ).accepted
+    # a cast waits for no cooldown (deviation 202: march let a tank go as the fight started,
+    # and auto_deploy's siege waited it out); the human's cooldown still holds it (rule 2)
+    m3, ledger3, _ = make()
+    assert m3.try_acquire(req(1), snapshot(army(), loop=100), ON).accepted
+    m3.release(1, EndReason.DONE, snapshot(army(), loop=110), ledger3)
+    siege = replace(req(1), behavior="auto_deploy", cast=True)
+    assert m3.try_acquire(siege, snapshot(army(), loop=111), ON).accepted
+    m3.human_override({1}, snapshot(army(), loop=112))
+    d = m3.try_acquire(siege, snapshot(army(), loop=113), ON)
+    assert not d.accepted and d.rule == 2
     m2, ledger2, _ = make()
     assert m2.try_acquire(req(1), snapshot(army(), loop=100), ON).accepted
     m2.release(1, EndReason.TIMEOUT, snapshot(army(), loop=110), ledger2)

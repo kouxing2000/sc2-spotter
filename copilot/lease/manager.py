@@ -7,7 +7,9 @@ try_acquire checks, in order (the first that fails rejects; numbers match the sp
      ignored bot move commands)
   1. the master switch and the behavior's switch are on
   2. not in HUMAN_COOLDOWN
-  3. not in COOLDOWN, unless the request is an emergency
+  3. not in COOLDOWN, unless the request is an emergency or a cast (a one-step order that keeps
+     the unit's order leaves no cooldown, and waits for none: march's leases end as the fight
+     starts, and auto_deploy's siege then waited out their cooldown; deviation 202)
   4. the human's last command to the unit is older than the behavior's min_human_quiet_ms
   5. active leases < max_concurrent and < army units x max_fraction (new leases only: a
      preemption does not change the count)
@@ -462,7 +464,7 @@ class LeaseManager:
             return Decision(False, 1, "switched off")
         if self._human_cooldown_until.get(tag, -1) > loop:
             return Decision(False, 2, "human cooldown")
-        if self._cooldown_until.get(tag, -1) > loop and not req.emergency:
+        if self._cooldown_until.get(tag, -1) > loop and not (req.emergency or req.cast):
             return Decision(False, 3, "cooldown")
         last_human = self.last_human_loop.get(tag)
         if last_human is not None and loop - last_human <= req.min_human_quiet_loops:

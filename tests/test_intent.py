@@ -156,6 +156,24 @@ def test_signal_b_auto_acquire_after_a_move_is_stalled_not_a_take_back() -> None
     assert result.tags == {1} and result.details[1].startswith("ability 18")
 
 
+def test_signal_b_a_stopped_unit_pushed_aside_is_not_a_take_back() -> None:
+    """t-micro game 2026-12-04 (deviation 201): march stops marines for the marauders to walk
+    past; SC2 gives a stopped unit it pushes aside a short move (16 after the bot's 4). Not the
+    human's, and nothing to re-send (it goes idle again). A move after a bot move is still read
+    (test_signal_b_different_ability_or_target), and the human's move arrives in signal A."""
+    detector, _ = make()
+    stop = Command.halt()
+    pushed = unit(1, pos=(40.0, 30.0), orders=[order(MOVE_MOVE, (40.8, 31.1))])
+    result = detector.detect(snapshot([pushed], step=20), {1: lease(1, stop)})
+    assert result.tags == set() and result.stalled == set()
+    hold = unit(1, orders=[order(HOLDPOSITION_HOLD)])  # not a push: signal B as before
+    assert detector.detect(snapshot([hold], step=20), {1: lease(1, stop)}).tags == {1}
+    human = observed(150, MOVE_MOVE, [1], (60.0, 60.0))
+    moved = unit(1, orders=[order(MOVE_MOVE, (60.0, 60.0))])
+    result = detector.detect(snapshot([moved], step=20, commands=[human]), {1: lease(1, stop)})
+    assert result.tags == {1} and result.sources == {1: SIGNAL_A}
+
+
 def test_signal_b_needs_a_bot_command_first() -> None:
     detector, _ = make()
     marine = unit(1, orders=[order(ATTACK_ATTACK, (9.0, 9.0))])

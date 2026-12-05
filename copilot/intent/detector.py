@@ -17,7 +17,10 @@ out of sight (a drone into its extractor): the game picked the next target (simt
 166). Not a take-back, nothing to re-send (the behavior's next command follows). And a
 bot command that never echoed (dropped: SC2 answered Success and did not carry it out; kite's
 attacks, the same simtest) is not compared at all: the unit still has the order it had, which
-is not the human's (`CommandLedger.unanswered`). A human stop,
+is not the human's (`CommandLedger.unanswered`). And a move after the bot's stop: SC2 gives an
+idle unit a short move when own units walking past push it aside (march's front line walks
+through the units it stopped for it: two marines taken back in the t-micro game, 2026-12-04;
+deviation 201). A human stop,
 attack or attack-move shows up in signal A (S3). The first
 `order_grace_steps` steps after a command are skipped while it takes effect. On units without
 a lease, signal B is off by default (`intent.signal_b_unleased`): signal A already sees
@@ -41,7 +44,7 @@ from dataclasses import dataclass, field
 
 from copilot.config import IntentConfig
 from copilot.lease.ledger import CommandLedger
-from copilot.lease.models import ATTACK_ATTACK, Lease
+from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, STOP_STOP, Lease
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
 SIGNAL_A = "A"
@@ -159,6 +162,8 @@ class IntentDetector:
             order.ability_id == ATTACK_ATTACK and sent.ability_id != ATTACK_ATTACK
         ):
             return None  # idle or the game's own attack: see _stalled
+        if sent.ability_id == STOP_STOP and order.ability_id == MOVE_MOVE:
+            return None  # stopped, then pushed aside by own units: the game's move
         if order.ability_id != sent.ability_id:
             kind = "point" if order.target_point else "unit" if order.target_tag else "none"
             return f"ability {order.ability_id} target {kind} (sent {sent.ability_id})"
