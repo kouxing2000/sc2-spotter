@@ -1,0 +1,97 @@
+# Sources: https://lotv.spawningtool.com/build/185807/ ("Berry's Battlecruiser Bonanza", TvX,
+# "economic cheese", May 2024; 100% of 31 votes) and, for the same shape in TvZ,
+# https://lotv.spawningtool.com/build/199469/ ("TVZ Hellion and Battlecruiser open", Dec 2025:
+# expand, reactor hellions, starport tech lab and fusion core ~4:20, the first BC ~5:20).
+# Patch 5.0.11-5.0.13 (the sources); the local game is 5.0.17. 5.0.14 and 5.0.15 left the
+# battlecruiser and the fusion core alone.
+# Idea: command center first, one barracks and two gases, two orbitals, the factory takes the
+# barracks reactor for hellions, starport with its own tech lab and a fusion core, the first
+# battlecruiser at ~4:17, Yamato, a third CC and a second starport; then orbitals and BCs.
+# From the source but for the order of the second BC: the source lists it at 4:39 (59), with
+# one starport still busy with the first; here it follows the third CC and the second starport,
+# and the second starport's tech lab and the third BC are ours ("continue spamming Orbital
+# Commands and Battlecruisers", the source's last line).
+# Swaps: an add-on takes the type of the building on it, so the swap step is done when it lands.
+name:
+  zh: "快速大和：先开分矿，四分多钟出第一个大和（Berry）"
+  en: "Fast Battlecruisers: CC first, the first BC at ~4:20 (Berry)"
+key: fastbc
+race: terran
+vs: [terran, protoss, zerg, random]
+description:
+  zh: "快速大和：先开分矿，单兵营双气，反应堆恶火，星港科技挂件和聚变核心，4:17 第一个大和，大和炮，三矿，第二个星港，一直出大和（Spawning Tool：Berry）"
+  en: "Fast BC: CC first, 1 rax 2 gas, reactor hellions, starport and fusion core, first BC 4:17, Yamato, 3rd CC, 2nd starport (Spawning Tool: Berry)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 17, item: COMMANDCENTER, say: 先开分矿, say_en: "Command Center first, at the natural", label: Command Center }
+  - { supply: 18, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 19, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 22, item: MARINE, say: 一个陆战队, say_en: "a Marine", label: Marine }
+  - { supply: 22, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 22, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
+  - { supply: 22, item: BARRACKSREACTOR, say: 兵营反应堆，给重工厂用, say_en: "Barracks Reactor, for the Factory", label: Barracks Reactor }
+  - { supply: 26, item: FACTORYREACTOR, say: 重工厂换到反应堆上，出两个恶火, say_en: "swap the Factory onto the Reactor, make two Hellions", label: Swap Factory to Reactor }
+  - { supply: 26, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 37, item: FUSIONCORE, say: 聚变核心, label: Fusion Core }
+  - { supply: 37, item: STARPORTTECHLAB, say: 星港科技挂件, label: Starport Tech Lab }
+  - { supply: 39, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 39, item: BATTLECRUISER, say: 第一个大和, say_en: "the first Battlecruiser", label: Battlecruiser }
+  - { supply: 65, item: BATTLECRUISERENABLESPECIALIZATIONS, say: 聚变核心研究大和炮, say_en: "research the Yamato Cannon at the Fusion Core", label: Weapon Refit (Yamato) }
+  - { supply: 66, item: COMMANDCENTER, say: 开三矿, say_en: "take the third", label: Command Center }
+  - { supply: 66, item: STARPORT, say: 第二个星港, label: Starport }
+  - { supply: 66, item: BATTLECRUISER, say: 第二个大和, say_en: "the second Battlecruiser", label: Battlecruiser }
+  - { supply: 70, item: STARPORTTECHLAB, say: 第二个星港也挂科技挂件, say_en: "a Tech Lab on the second Starport too", label: Starport Tech Lab }
+  - { supply: 72, item: ORBITALCOMMAND, say: 三矿升轨道, say_en: "Orbital Command at the third", label: Orbital Command }
+  - { supply: 72, item: BATTLECRUISER, say: 第三个大和, say_en: "the third Battlecruiser", label: Battlecruiser }
+# Battlecruisers from every starport; the factory's reactor keeps making hellions, the barracks a
+# few marines. The source stops making SCVs at "a couple dozen" with orbitals' MULEs.
+army:
+  BATTLECRUISER: 8
+  HELLION: 4
+  MARINE: 4
+# !army mech (ours): tanks and thors under the BCs once their anti-air is up; !army bc goes back
+# to the one above.
+armies:
+  bc: { BATTLECRUISER: 8, HELLION: 4, MARINE: 4 }
+  mech: { BATTLECRUISER: 4, SIEGETANK: 4, THOR: 2, HELLION: 4 }
+
+# The plan (format: builds/protoss/README.md). The source gives the timings (first BC 4:17,
+# Yamato 4:55) but no moves: holding the greedy opening with the hellions, the battlecruiser's
+# jump into the mineral line and the push with three are ours.
+plan:
+  - posture: defend
+    label: Hold with hellions
+    say: 先开了分矿，家里要守住：陆战队和恶火守分矿
+    say_en: "CC first: hold the natural with the Marine and the Hellions"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { HELLION: 2 }
+    label: Hellions look and burn
+    say: 两个恶火好了，去对面分矿看一眼，烧几个农民就回来
+    say_en: "Two Hellions: look at their natural, burn a few workers and come back"
+    squads:
+      - { name: hellions, units: { HELLION: 2 }, target: enemy_natural }
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { BATTLECRUISER: 1 }
+    label: BC jump on the workers
+    say: 第一个大和好了：跃迁到对面主矿矿区打农民，血少了再跃迁回家
+    say_en: "The first Battlecruiser: Tactical Jump into their main mineral line, jump home when it is hurt"
+    squads:
+      - { name: bc, units: { BATTLECRUISER: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { BATTLECRUISER: 3, BATTLECRUISERENABLESPECIALIZATIONS: done }
+    label: Three BC push
+    say: 三个大和，大和炮好了：一起推对面分矿，大和炮先打防空
+    say_en: "Three Battlecruisers and Yamato: push their natural together, Yamato their anti-air first"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, proxy, natural], source: "ours: with the CC first, an SCV checks for an early rush (gas, proxy, their natural)" }
+  - { who: scan, when: { time: "4:00" }, look: [tech, army], source: "ours: a scan before the first BC: their anti-air (stargate, spire, vikings) and army" }

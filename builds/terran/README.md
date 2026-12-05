@@ -30,6 +30,27 @@ For team games (2026-11-25):
 | --- | --- | --- |
 | `2v2rax` | any (2v2) | one base, no expansion (Steven: no second base in 2v2 on a small map): 3 barracks bio behind a bunker, stim, combat shield, +1, medivacs |
 
+More strategies and unit practice (2026-12-04, Steven: "我发现我们的战术种类还是有点过于少啊……
+或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得更好一点"). None is a
+matchup's default:
+
+| key | vs | what |
+| --- | --- | --- |
+| `tvtmech` | terran | uThermal's mech: 2 gas 2 reapers, a tank sieged at the natural, ravens, 3rd CC in the main, turrets, vikings, 3 factories 2 armories by ~6:45 |
+| `fastbc` | any | Berry's fast battlecruisers: CC first, reactor hellions, starport and fusion core, first BC ~4:17, Yamato, 3rd CC, a second starport |
+| `reaperpractice` | terran, zerg | practice (专练): uThermal's 2-rax reapers (proxied in the source), 4 reapers harass, then the natural, tanks and vikings; reapers stay in the army mix |
+| `libpractice` | zerg | practice (专练): Wasa's hellion-liberator opener, the liberator sieged over the drones ~4:25, +1 stim bio, 2 more liberators ~7:00 |
+
+A practice build names the unit in its name ("专练：死神骚扰" / "Practice: Reaper harass"), gives
+it a big share of `army` (an idle barracks or starport is asked for it first) and has plan
+phases that use it, with the micro to practice in the words. Each has `armies:` to leave the
+practice (`!army macro`, `!army bio`).
+
+`armies:` added to the older builds the same day (`!army NAME`; steps and defaults unchanged):
+`ghosts` (bio with ghosts) in `tvpstd`, `minedrop`, `111`; `libs` (marines, tanks, liberators) in
+`hellbanshee`, `tvz211`, `tvt211`; `mech` in `tvtstd`; `marine_tank` in `3rax` (`211` keeps
+its two: tests/test_build_selection.py uses it as the example of `armies`).
+
 The defaults are in `config/races/terran.yaml` (`default_builds`). In game: `!build list`,
 `!build KEY`, `!army list`.
 
@@ -51,6 +72,10 @@ Steven: "我发现我们的 Copilot 不会根据我们的战术告诉我们什�
 | `tvz211` | defend natural; harass: 2 hellions; harass: stim and 2 medivacs, a 16-marine drop; attack: +1, combat shield, army 50 | the drop ~5:00: Clem (the header); hellion targets and the attack ours |
 | `tvt211` | defend natural; harass: stim and 2 medivacs, the stim drop; defend: 5:00 the third; attack: 7:00 and army 60 | the 4:30 drop and the 5:00 third: the header; the attack ours |
 | `3rax`, `111` | defend natural; attack: stim + combat shield + 2 medivacs / stim + concussive + army 40 | ours (examples) |
+| `tvtmech` | defend natural; harass: 2 reapers; defend: the first raven, tanks sieged at the natural; attack: 2 armories and army 90, leapfrog to the enemy third | reapers for proxies, mech defends until big, a sieged tank at each base: uThermal's notes; the harass and the push ours |
+| `fastbc` | defend natural; harass: 2 hellions; harass: the first BC jumps into the mineral line; attack: 3 BCs and Yamato, the enemy natural | ours (the source gives timings only) |
+| `reaperpractice` | defend ramp; harass: 2 reapers; harass: 4 reapers with KD8; attack: 6:00 and army 30, the reapers around into the mineral line | ours (the source: "spam reapers") |
+| `libpractice` | defend natural; harass: 2 hellions; harass: 4:25 and supply 40, the liberator over the drones; attack: stim, +1, army 50, libs on another mineral line | the liberator ~4:25 from the source's 3:42; the rest ours |
 
 A tank, a widow mine or a liberator is never counted in `when`: the plan counts one unit type, and auto_deploy keeps them sieged / burrowed / in ground mode (another type). `tests/test_race_terran.py` checks it. Scouting steps come once that part of the plan is in try-all.
 
@@ -66,6 +91,10 @@ Steven: "我觉得我们的Copilot也可以提醒一下去做侦查之类的". E
 | `minedrop` | the reaper (proxies, natural); the drop's medivac at 4:20 (tech, army); a scan at 6:30 | ours (the drop at 4:00 is Clem's) |
 | `tvz211`, `3rax` | SCV (gas, natural); the reaper (natural, third); `tvz211`: a scan at 5:45 (tech, army) before the drop | ours |
 | `211`, `111`, `2v2rax` | SCV (gas, proxy); a scan at 4:30 / 4:00, or in 2v2 a marine at 3:30 (army, natural) | ours |
+| `tvtmech` | SCV (proxy, gas); the reaper (proxy, natural); a scan at 5:30 (tech, army) | the SCV and the reaper look for proxies: uThermal's notes; the scan ours |
+| `fastbc` | SCV (gas, proxy, natural); a scan at 4:00 (tech, army) | ours |
+| `reaperpractice` | the (proxy) barracks' SCV (gas, natural); a scan at 4:30 | ours (no reaper step: two barracks make the first two at once, and the plan's line at 2 reapers would bury it) |
+| `libpractice` | SCV (gas, natural); the reaper (natural, third); a scan at 5:30 | ours |
 
 No step comes due with a plan phase (the same unit count, or the same time): the plan's line is long ("两个恶火好了，去对面三矿烧工蜂：..." about 6 s), a step said with it waits behind it past the voice's `max_queue_age_s` (5 s) and is lost, since each step is said once (tvz211's hellion step, simtest 2026-11-26).
 

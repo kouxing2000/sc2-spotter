@@ -55,6 +55,9 @@ army:
 armies:
   tank_viking: { MARINE: 16, SIEGETANK: 4, VIKINGFIGHTER: 4, RAVEN: 2, MEDIVAC: 2, CYCLONE: 1 }
   bio: { MARINE: 20, MARAUDER: 4, MEDIVAC: 4, SIEGETANK: 3, VIKINGFIGHTER: 2 }
+  # mech (armories for thors and hellbats), like tvtmech's (uThermal, Spawning Tool 183779;
+  # 2026-12-04)
+  mech: { SIEGETANK: 8, VIKINGFIGHTER: 4, HELLIONTANK: 4, THOR: 2, RAVEN: 1 }
 
 # The plan is ours (format: builds/protoss/README.md): the source (HeroMarine, Spawning Tool
 # 202942) has no notes, only its VOD. From its timings: the two reapers (2:34) poke the mineral

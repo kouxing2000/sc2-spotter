@@ -59,6 +59,10 @@ army:
 armies:
   drop: { WIDOWMINE: 2, MEDIVAC: 1, MARINE: 6, HELLION: 1 }
   bio: { MARINE: 20, MARAUDER: 8, MEDIVAC: 4 }
+  # bio with ghosts, the late TvP mix (a ghost academy first): the TvP games on Spawning
+  # Tool 193576 (MaxPax vs Clem) and 189896 (Geralt v Spirit) add ghosts at ~9:40-11:30
+  # (2026-12-04)
+  ghosts: { MARINE: 16, MARAUDER: 8, MEDIVAC: 4, WIDOWMINE: 2, GHOST: 4 }
 
 # The plan (format: builds/protoss/README.md). From the source as this file's header has it
 # (Clem, Spawning Tool 189922): two widow mines dropped in the probe line around 4:00, then the

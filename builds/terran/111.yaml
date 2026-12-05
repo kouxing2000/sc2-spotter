@@ -35,6 +35,10 @@ army:
 armies:
   bio: { MARINE: 8, MARAUDER: 4, SIEGETANK: 2, MEDIVAC: 2, VIKINGFIGHTER: 2 }
   air: { MARINE: 6, MARAUDER: 2, VIKINGFIGHTER: 4, LIBERATOR: 2, MEDIVAC: 2 }
+  # bio with ghosts, the late TvP mix (a ghost academy first): the TvP games on Spawning
+  # Tool 193576 (MaxPax vs Clem) and 189896 (Geralt v Spirit) add ghosts at ~9:40-11:30
+  # (2026-12-04)
+  ghosts: { MARINE: 8, MARAUDER: 6, MEDIVAC: 2, GHOST: 3 }
 
 # The plan is ours (the example has no source; format: builds/protoss/README.md): hold the
 # natural; with stim and concussive shells push the enemy's natural, a viking or two watching

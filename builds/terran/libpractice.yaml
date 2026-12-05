@@ -1,0 +1,113 @@
+# A unit-practice build (Steven, 2026-12-04: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点").
+# Source: https://lotv.spawningtool.com/build/188544/ ("Wasa - hellion + lib opener w/ reaper to
+# bio", TvZ, Nov 2024; 100% of 11 votes); shared opening also on
+# https://liquipedia.net/starcraft2/Reaper_FE_(Legacy_of_the_Void). Patch 5.0.11 per the page;
+# the local game is 5.0.17 (5.0.15: the liberator sees 9, not 10).
+# Idea: reaper expand, factory and barracks reactor, third CC in the main, starport, the factory
+# takes the reactor for hellions, a liberator at ~3:42 sieged over the drones, 3 barracks, +1 and
+# stim, a starport reactor and two more liberators at ~7:00 with the bio.
+# Left out of the source: its tank (4:40). The source's barracks tech lab at 4:11 is for it (the
+# factory, on the barracks' reactor since the hellions, moves onto it); the simulated player
+# builds the factory a reactor of its own instead of swapping, so its only barracks kept a
+# reactor and that step had nothing to go on (simtest 2026-12-04, as in hellbanshee's simtest
+# of 2026-12-01). The stim tech lab is the source's 5:30 one, when its two 4:42 barracks are
+# up: here on the second barracks before the third is placed. The starport reactor comes right
+# after the liberator, not at the source's 59 supply (~5:50). Both because the simulated player
+# places its buildings without keeping another building's add-on spot free: a tech lab and a
+# reactor ordered after the 3rd barracks and the engineering bay were down never came, in two
+# of three simtests (2026-12-04; seen from the missing orders, the spots not checked).
+# Also left out: the source's 4th and 5th barracks (5:28) and later ones.
+# Swaps: an add-on takes the type of the building on it, so "swap" steps are done when it lands.
+name:
+  zh: "专练：解放者骚扰（人族打虫族，恶火解放者开局）"
+  en: "Practice: Liberator harass (TvZ hellion-liberator opener)"
+key: libpractice
+race: terran
+vs: [zerg]
+description:
+  zh: "专练解放者：死神开矿，主矿里造三矿基地，两个恶火，3:42 解放者架在工蜂上，三兵营，+1 兴奋剂，星港反应堆再出两个解放者（Spawning Tool：Wasa）"
+  en: "Liberator practice TvZ: reaper expand, 3rd CC in main, hellions, liberator at 3:42 on the drones, 3 rax, +1 stim, 2 more libs (Spawning Tool: Wasa)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 15, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 22, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 22, item: BARRACKSREACTOR, say: 兵营反应堆, label: Barracks Reactor }
+  - { supply: 26, item: COMMANDCENTER, say: 主矿里造三矿基地, say_en: "third Command Center, in the main", label: 3rd CC (in main) }
+  - { supply: 26, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 26, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
+  - { supply: 27, item: FACTORYREACTOR, say: 重工厂换到反应堆上，出恶火, say_en: "swap the Factory onto the Reactor, make Hellions", label: Swap Factory to Reactor }
+  - { supply: 33, item: LIBERATOR, say: 解放者, label: Liberator }
+  - { supply: 33, item: STARPORTREACTOR, say: 解放者出来以后星港挂反应堆，后面成对出解放者, say_en: "once the Liberator is out, a Starport Reactor, for Liberators in pairs", label: Starport Reactor }
+  - { supply: 43, item: ORBITALCOMMAND, say: 三矿升轨道, say_en: "Orbital Command at the third", label: Orbital Command }
+  - { supply: 47, item: BARRACKS, say: 第二个兵营, label: Barracks }
+  - { supply: 47, item: BARRACKSTECHLAB, say: 第二个兵营一好就挂科技挂件，研究兴奋剂用, say_en: "a Tech Lab on the second Barracks once it is up, for Stimpack", label: Barracks Tech Lab }
+  - { supply: 47, item: BARRACKS, say: 第三个兵营, label: Barracks }
+  - { supply: 55, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 57, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 57, item: REFINERY, say: 第四个气矿, label: Refinery }
+  - { supply: 64, item: TERRANINFANTRYWEAPONSLEVEL1, say: 步兵攻击一级, label: Infantry Weapons 1 }
+  - { supply: 67, item: STIMPACK, say: 兴奋剂, label: Stimpack }
+  - { supply: 85, item: LIBERATOR, say: 第二个解放者, label: Liberator }
+  - { supply: 85, item: LIBERATOR, say: 第三个解放者, label: Liberator }
+# Liberators first at the starport (the coach asks an idle one for a liberator until there are
+# four), marines from the barracks, hellions from the factory's reactor.
+army:
+  MARINE: 20
+  LIBERATOR: 4
+  HELLION: 4
+  MEDIVAC: 2
+# !army bio once the practice is over (the source's bio with a tank and a few liberators; a
+# factory tech lab first); !army libs goes back to the one above.
+armies:
+  libs: { MARINE: 20, LIBERATOR: 4, HELLION: 4, MEDIVAC: 2 }
+  bio: { MARINE: 24, MEDIVAC: 4, SIEGETANK: 2, LIBERATOR: 2 }
+
+# The plan (format: builds/protoss/README.md). The source gives the timings (hellions 3:23,
+# the liberator 3:42, out ~4:25 with its 43 s, two more at 7:01) but no moves: the hellions'
+# run, where the liberator sieges and the push are ours, written for practice. A liberator is
+# never counted in `when` (auto_deploy keeps it in its sieged form, another unit type): the
+# liberator phase waits for the time it is out in the source and a supply.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { HELLION: 2 }
+    label: Hellions on the drones
+    say: 两个恶火好了，去对面三矿烧工蜂
+    say_en: "Two Hellions are out: burn drones at their third"
+    squads:
+      - { name: hellions, units: { HELLION: 2 }, target: enemy_third }
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { time: "4:25", supply: 40 }
+    label: Liberator over the drones
+    say: 解放者好了：飞到对面主矿矿区边上，把圈罩在工蜂上架起来；皇后或孢子来了就收起来换个位置
+    say_en: "The Liberator: fly to the edge of their main mineral line, siege its circle over the drones; unsiege and move when a Queen or a spore comes"
+    squads:
+      - { name: lib, units: { LIBERATOR: 1 }, target: enemy_mineral_line }
+      - { name: hellions, units: { HELLION: 4 }, target: our_third, say: 恶火守三矿，防跳虫偷袭, say_en: "the Hellions hold the third against zergling runbys" }
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { STIMPACK: done, TERRANINFANTRYWEAPONSLEVEL1: done, army_supply: 50 }
+    label: Bio push, libs harass
+    say: 兴奋剂和攻击一级好了：生化推对面三矿，解放者去另一个矿区架起来
+    say_en: "Stim and +1 are done: bio pushes their third, the Liberators siege another mineral line"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+      - { name: libs, units: { LIBERATOR: 2 }, target: enemy_mineral_line }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, natural], source: "ours: an SCV once the barracks is done, hatch first or pool first" }
+  - { who: reaper, when: { REAPER: 1 }, look: [natural, third], source: "ours (the source opens reaper expand): the reaper looks at their natural and third" }
+  - { who: scan, when: { time: "5:30" }, look: [tech, army], source: "ours: a scan before the liberators go again (spores, mutas, hydras)" }

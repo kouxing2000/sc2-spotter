@@ -10144,3 +10144,23 @@ Steven："我发现我们的战术种类还是有点过于少啊。你能在网�
 - **pool12 的两个 `below_benchmark` 标记**：3:00 工蜂 16、5:00 工蜂 26，12 血池本来就这样。要消掉得在 `config/simtest.yaml` 给它单独的基准，不在这次能改的文件里，没改。
 
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（229 个文件）全过；SC2PATH 指向空目录，pytest 2464 个全过；`uv run --no-sync copilot docs --check` 通过。没有 push，没有合进 master。
+## 更多战术和兵种专练：人族 4 个新 build，8 个老 build 加 `armies`（2026-12-04，战术会话）
+
+Steven：“我发现我们的战术种类还是有点过于少啊。你能在网上再查查，能不能多加几种战术在里面？或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得更好一点”。
+
+- **新 build**（`builds/terran/`，来源和偏离来源的地方写在各文件开头；都不是哪个对阵的默认，没进 `config/suites.yaml`）：
+  - `tvtmech`（打人族）“人族打人族：机械化，坦克、渡鸦、维京（uThermal）”：双气两个死神，分矿架坦克，渡鸦，主矿里造三矿基地，导弹塔、维京，6:45 左右三个重工厂、两个军械库，部队大了再一步步推。来源：Spawning Tool 183779（uThermal）；5.0.14 补丁说明（旋风又要科技挂件），所以原作 5.0.12 不挂件的旋风换成了恶火。
+  - `fastbc`（任何种族）“快速大和：先开分矿，四分多钟出第一个大和（Berry）”：先开分矿，反应堆恶火，星港和聚变芯体，第一个大和约 4:17，研究大和炮，三矿，第二个星港。来源：Spawning Tool 185807、199469（Berry）。
+  - `reaperpractice`（打人族、虫族）“专练：死神骚扰（uThermal 双兵营死神）”：两个兵营（原作在外面代理，这里只说一句，模拟玩家在家造）一直出死神，四个死神骚扰，然后重工厂、34 人口开分矿、星港、坦克维京。来源：Spawning Tool 201622 和它引的 uThermal 视频。
+  - `libpractice`（打虫族）“专练：解放者骚扰（人族打虫族，恶火解放者开局）”：死神开矿，主矿里造三矿基地，两个恶火，解放者架在对面主矿工蜂上，三兵营、+1、兴奋剂，再成对出解放者。来源：Spawning Tool 188544（Wasa），Liquipedia 的 Reaper FE。
+  - 专练的 build：名字里写兵种，`army` 里它占大头（空闲的兵营、星港先被要求出它），计划里有用它的阶段、说怎么操作；`armies` 里留一个离开专练的配比（`!army macro`、`!army bio`）。
+- **老 build 加的 `armies`**（只加，步骤和默认都没动）：`tvpstd`、`minedrop`、`111` 加 `ghosts`（生化带幽灵；Spawning Tool 193576、189896 的 TvP 对局 9:40–11:30 加幽灵）；`hellbanshee`、`tvz211`、`tvt211` 加 `libs`（枪兵坦克带解放者，Wasa 的 188544）；`tvtstd` 加 `mech`（照 `tvtmech`）；`3rax` 加 `marine_tank`。`211` 没加：`tests/test_build_selection.py` 拿它当 `armies` 的例子，钉死了 `bio`、`mech` 两个。`builds/terran/README.md` 加了一节，计划、侦查两张表各加了四行。
+- **simtest**（每个新 build 一次，`uv run --no-sync copilot simtest --race terran --build KEY --vs RACE --difficulty Easy`，fast、careful、seed 1）：
+  - `tvtmech`：`--vs terran --map Simple96 --minutes 9`，`runs/simtest-terran-20261204-190837`，进度 37/37，模拟玩家 32 步做完、0 放弃、0 跳过，墙钟 159 秒。
+  - `fastbc`：`--vs protoss --map Simple96 --minutes 9`，`runs/simtest-terran-20261204-191210`，23/23，22 步、0 放弃，163 秒。
+  - `reaperpractice`：`--vs terran --map Simple64 --minutes 8`，`runs/simtest-terran-20261204-191510`，21/21，16 步、0 放弃，110 秒。
+  - `libpractice`：`--vs zerg --map Simple96 --minutes 9`，第四次过。第 1 次 `runs/simtest-terran-20261204-191742` 24/28，放弃兵营科技挂件、重工厂科技挂件（no add-on to swap）、星港反应堆（add-on ordered）、兴奋剂：去掉了原作的坦克那段（要反应堆交换）。第 2 次 `…-192708` 25/27，放弃兵营科技挂件（add-on ordered）、兴奋剂：兴奋剂的科技挂件改成第二个兵营一好就挂、在第三个兵营之前。第 3 次 `…-193442` 26/27，放弃星港反应堆（add-on ordered）：星港反应堆挪到解放者后面（原作在 59 人口）。第 4 次 `runs/simtest-terran-20261204-194345` 27/27，23 步、0 放弃，胜，180 秒。
+- **模拟玩家的两个问题（只记下，没改代码）**：
+  1. 不会“重工厂换到兵营的反应堆上”这种反应堆交换：`FACTORYREACTOR` 那步它给重工厂另造一个反应堆，兵营还带着反应堆，后面兵营科技挂件那步没东西可换（“no add-on to swap”），兴奋剂也就没地方研究。`hellbanshee` 一样（`runs/simtest-terran-20261201-112432`：“5:02 BARRACKSTECHLAB (no add-on to swap)”、“6:45 STIMPACK (no researcher free)”）。它现在只会科技挂件那一种交换（tvtstd 那次加的）。
+  2. 摆建筑不给别的建筑留挂件位置：`Hands.place`（`scenarios/sim_races.py`）用 burnysc2 的 `find_placement(..., addon_place=True)`，只给这栋自己留；后放的建筑可能压住前面一栋还没挂件的兵营或星港的挂件位置，挂件命令被游戏拒掉，60 秒后以 “add-on ordered” 放弃。根据：`libpractice` 第 1、3 次 `BUILD_REACTOR_STARPORT`（488）在事件里一次都没有，第 2 次有；第 2 次 `BUILD_TECHLAB_BARRACKS`（421）没有，第 3 次有；没出来的都是第三个兵营、工程站放下以后才下的挂件命令。没有回放解析器，没核对具体位置。副驾自己给补给站选位置时留着挂件位置（`copilot/macro/placement.py`），模拟玩家没有；要改会动所有人族 simtest 的摆放，留给以后。`libpractice` 因此把两个挂件放在后面的建筑之前。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2462 个全过。没有 push，没有合进 master。

@@ -1,0 +1,114 @@
+# Sources: https://lotv.spawningtool.com/build/183779/ ("uThermal's Mech (patch 5.0.12)", TvT,
+# Feb 2024, from uThermal's VOD and replay; 96% of 78 votes, the most voted mech build there) and
+# the 5.0.14 patch notes, https://news.blizzard.com/en-us/article/24162754/starcraft-ii-5-0-14-patch-notes
+# ("Cyclone: Reverted to patch 5.0.11 Cyclone": a factory tech lab again, as the page's Feb 2025
+# comment says). Patch 5.0.12 (the source); the local game is 5.0.17.
+# Idea: two gases, two reapers to look for proxies, factory and starport, a tank sieged at the
+# natural, ravens (interference matrix), the third CC built in the main, turrets, vikings, three
+# factories and two armories by ~6:45. Mech holds until it is big (the source's notes: a sieged
+# tank at every base, about 10 tanks); thors and liberators come after the build.
+# From the source but for one step: its first factory unit was a cyclone without a tech lab
+# (5.0.12); with the cyclone back to needing one, it is a hellion here, the unit the source's
+# notes say the cyclone replaced. The barracks reactor swaps after the third raven are left out.
+name:
+  zh: "人族打人族：机械化，坦克、渡鸦、维京（uThermal）"
+  en: "TvT: mech with tanks, ravens and vikings (uThermal)"
+key: tvtmech
+race: terran
+vs: [terran]
+description:
+  zh: "人族打人族 机械化：双气两个死神，重工厂星港，分矿架坦克，渡鸦干扰矩阵，主矿里造三矿基地，导弹塔，维京，三个重工厂两个军械库（Spawning Tool：uThermal）"
+  en: "TvT mech: 2 gas 2 reapers, tank at the natural, ravens, 3rd CC in main, turrets, vikings, 3 factories 2 armories (Spawning Tool: uThermal)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 15, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 16, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 19, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 20, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 21, item: REAPER, say: 第二个死神, label: Reaper }
+  - { supply: 24, item: HELLION, say: 一个恶火，守家, say_en: "a Hellion, to defend", label: Hellion }
+  - { supply: 24, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
+  - { supply: 26, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 27, item: BARRACKSTECHLAB, say: 兵营科技挂件，给星港用, label: Barracks Tech Lab }
+  - { supply: 28, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 28, item: STARPORTTECHLAB, say: 星港换到科技挂件上, label: Swap Starport to Tech Lab }
+  - { supply: 30, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 31, item: SIEGETANK, say: 坦克，架在分矿基地旁边, say_en: "Siege Tank, siege it by the natural", label: Siege Tank }
+  - { supply: 35, item: RAVEN, say: 渡鸦, label: Raven }
+  - { supply: 37, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
+  - { supply: 39, item: COMMANDCENTER, say: 主矿里造三矿基地, say_en: "third Command Center, in the main", label: 3rd CC (in main) }
+  - { supply: 39, item: SIEGETANK, say: 第二个坦克, label: Siege Tank }
+  - { supply: 42, item: REFINERY, say: 第四个气矿, label: Refinery }
+  - { supply: 43, item: RAVEN, say: 第二个渡鸦, label: Raven }
+  - { supply: 43, item: INTERFERENCEMATRIX, say: 研究干扰矩阵, say_en: "research Interference Matrix", label: Interference Matrix }
+  - { supply: 48, item: SIEGETANK, say: 第三个坦克, label: Siege Tank }
+  - { supply: 52, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 58, item: SIEGETANK, say: 第四个坦克, label: Siege Tank }
+  - { supply: 61, item: ORBITALCOMMAND, say: 三矿升轨道, say_en: "Orbital Command at the third", label: Orbital Command }
+  - { supply: 61, item: MISSILETURRET, say: 导弹塔，造在主矿边上, say_en: "Missile Turret at the edge of the main", label: Missile Turret }
+  - { supply: 65, item: MISSILETURRET, say: 第二个导弹塔，造在分矿边上, say_en: "second Missile Turret, at the edge of the natural", label: Missile Turret }
+  - { supply: 65, item: VIKINGFIGHTER, say: 维京, label: Viking }
+  - { supply: 78, item: REFINERY, say: 第五个气矿, label: Refinery }
+  - { supply: 78, item: REFINERY, say: 第六个气矿, label: Refinery }
+  - { supply: 81, item: FACTORY, say: 第二个重工厂, label: Factory }
+  - { supply: 81, item: FACTORY, say: 第三个重工厂, label: Factory }
+  - { supply: 93, item: ARMORY, say: 军械库, label: Armory }
+  - { supply: 93, item: ARMORY, say: 第二个军械库, label: Armory }
+# Around 8:00 the source has 8 tanks, 7 vikings, 3 ravens and 4 hellions; after the build "thors
+# and liberators, keep about 10 tanks" (its notes).
+army:
+  SIEGETANK: 10
+  VIKINGFIGHTER: 6
+  RAVEN: 2
+  HELLION: 4
+  THOR: 2
+  LIBERATOR: 2
+# !army thors: the ground mix once the armories are up; !army air: vikings and liberators when
+# the other Terran goes air. !army mech goes back to the one above.
+armies:
+  mech: { SIEGETANK: 10, VIKINGFIGHTER: 6, RAVEN: 2, HELLION: 4, THOR: 2, LIBERATOR: 2 }
+  thors: { SIEGETANK: 8, THOR: 4, HELLIONTANK: 6, VIKINGFIGHTER: 4 }
+  air: { SIEGETANK: 6, VIKINGFIGHTER: 8, LIBERATOR: 4, RAVEN: 2 }
+
+# The plan (format: builds/protoss/README.md). From the source's notes (uThermal, Spawning Tool
+# 183779): the two reapers scout for proxies; mech is defensive until it is big, keep a sieged
+# tank at each base, ravens' auto-turrets hold early pushes. The reapers' harass, the move out
+# and its timing are ours. Tanks are not counted in `when`: a sieged tank is another unit type.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，机械化前期不出门
+    say_en: "Hold the natural: mech does not move out early"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { REAPER: 2 }
+    label: Two reapers out
+    say: 两个死神好了，去对面看看有没有代理兵营，顺便打工程车
+    say_en: "Two Reapers: look for proxies, then pick off SCVs"
+    squads:
+      - { name: reapers, units: { REAPER: 2 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { RAVEN: 1 }
+    label: Tanks and raven hold
+    say: 渡鸦好了：坦克架在分矿，渡鸦跟着坦克，对面推过来就放自动机枪塔
+    say_en: "The Raven is out: tanks sieged at the natural, the Raven with them, auto-turrets if they push"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { ARMORY: 2, army_supply: 90 }
+    label: Mech leapfrog push
+    say: 两个军械库，部队够大了：坦克一步步往前架，推对面三矿
+    say_en: "Two Armories and a big army: leapfrog the tanks forward to their third"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [proxy, gas], source: "uThermal (the source): once the barracks' SCV is done, it scouts one side for a proxy" }
+  - { who: reaper, when: { REAPER: 1 }, look: [proxy, natural], source: "uThermal (the source): the reaper scouts the other side for a proxy" }
+  - { who: scan, when: { time: "5:30" }, look: [tech, army], source: "ours: a scan before the turrets (banshees, ravens, a drop) and to count their tanks" }
