@@ -32,8 +32,8 @@ hotkeys:
   ARMORY: V A
   GHOSTACADEMY: V G
   FUSIONCORE: V C
-  ORBITALCOMMAND: O
-  PLANETARYFORTRESS: P
+  ORBITALCOMMAND: B         # at the command center (was O: wrong, Steven 2026-12-04)
+  PLANETARYFORTRESS: P      # at the command center
   BARRACKSREACTOR: C
   BARRACKSTECHLAB: X
   FACTORYREACTOR: C
