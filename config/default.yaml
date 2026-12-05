@@ -21,6 +21,12 @@ game:
   # 2026-11-27). The game screen is English in both. `copilot play --lang en`; the window
   # remembers the last choice.
   language: zh
+  # How StarCraft II opens for a game you play (play, the sandbox, the drill; Steven,
+  # 2026-12-04): sc2 = as SC2's own setting (displaymode in Documents\StarCraft II\Variables.txt,
+  # read only; not found: windowed), windowed, fullscreen, borderless (windowed fullscreen).
+  # `copilot play --display fullscreen`; the start window remembers the last choice.
+  # Unattended games (autotest, scenario, simtest, suite, spike) are always windowed.
+  display_mode: sc2
 
 lease:
   max_concurrent: 12

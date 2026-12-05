@@ -15,6 +15,8 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
   assists          each micro behavior on/off, each macro behavior off/remind/auto, the coach,
                    its rules, auto_group, and auto_group's group numbers 0-8, all different
                    (copilot/assists.py)
+  display          how SC2 opens: sc2 (its own setting) | windowed | fullscreen | borderless
+                   (game.display_mode, `--display` on the play command; copilot/display.py)
 
 Each choice starts on the last game's (runs/start-last.json, UTF-8; runs/ is not in git and not
 under AppData), else the config's (initial_choices). The game is a `copilot play` command
@@ -38,7 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 from sc2.data import AIBuild, Difficulty
 
-from copilot.config import LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.config import DISPLAY_MODES, LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
 from copilot.ui_text import system_language, ui_words
 
 if TYPE_CHECKING:
@@ -125,6 +127,8 @@ class Choices:
     more_opponents: tuple[Slot, ...] = DEFAULT_OPPONENTS
     # zh | en: the coach's and the window's (`--lang`); None: not chosen, the config's
     language: str | None = None
+    # how SC2 opens, DISPLAY_MODES (`--display`; copilot/display.py); None: the config's
+    display: str | None = None
 
     @property
     def team_size(self) -> int:
@@ -154,6 +158,8 @@ class Choices:
             argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
             argv += ["--vs", ",".join(o.spec() for o in self.team_opponents())]
             argv += ["--map", self.map]
+        if self.display is not None:
+            argv += ["--display", self.display]
         if self.language is not None:
             argv += ["--lang", self.language]
         if self.build != DEFAULT_BUILD:
@@ -456,7 +462,7 @@ def initial_choices(
     (copilot/gui.py). `modes`: available_modes(maps), when already known. The language:
     `language` (--lang), else the last one, else Windows' display language (system_language:
     a first start opens in the player's language, not always the config's Chinese), else the
-    config's."""
+    config's. The display: the last one, else the config's (game.display_mode)."""
     game, them = cfg.game, cfg.game.opponent
     playable = modes if modes is not None else available_modes(maps)
     mode = last.get("mode")
@@ -475,6 +481,7 @@ def initial_choices(
         more_opponents=remembered_slots(last.get("more_opponents"), DEFAULT_OPPONENTS),
         language=language
         or _pick(last.get("language"), LANGUAGES, system_language() or cfg.game.language),
+        display=_pick(last.get("display"), DISPLAY_MODES, game.display_mode),
     )
     builds = build_options(
         first.race, first.vs, library, cfg.default_builds(), cfg.coach.build, first.mode

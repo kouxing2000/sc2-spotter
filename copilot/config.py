@@ -49,6 +49,10 @@ LOOPS_PER_SECOND = 22.4
 # both (S4: only ASCII is drawn).
 LANGUAGES = ("zh", "en")
 Language = Literal["zh", "en"]
+# game.display_mode (Steven, 2026-12-04: "每次都是窗口模式。能不能记住我以前的模式"): how StarCraft
+# II opens for a game a person plays; sc2: as SC2's own setting says (copilot/display.py)
+DISPLAY_MODES = ("sc2", "windowed", "fullscreen", "borderless")
+DisplayMode = Literal["sc2", "windowed", "fullscreen", "borderless"]
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
 RestoreMode = Literal["prior", "idle", "hold", "keep"]
@@ -168,6 +172,9 @@ class GameConfig(_Strict):
     # raises in tests and scenarios; "isolate" / "raise" always do that.
     behavior_errors: Literal["play", "isolate", "raise"] = "play"
     language: Language = "zh"  # LANGUAGES; `copilot play --lang en`
+    # DISPLAY_MODES: how SC2 opens for a person's game (play, the sandbox, the drill);
+    # unattended games are always windowed. `copilot play --display fullscreen`
+    display_mode: DisplayMode = "sc2"
 
     @model_validator(mode="before")
     @classmethod

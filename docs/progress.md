@@ -10238,3 +10238,18 @@ Steven：“我发现我们的战术种类还是有点过于少啊。你能在�
 - **留下的**：libpractice 当初为了绕开交换和挂件位置，把挂件挪到了后面的建筑之前（见上面人族那节），现在可以照来源的顺序放回去，留给 build 会话。`builds/terran/README.md` 说交换“还要在游戏里看”，现在看到了，那个文件不在这次能改的范围里，没改。模拟玩家的研究步骤等了 60 秒就放弃，研究所在的挂件正忙着另一项 build 里的研究时也一样（上面 tvpstd 的战斗盾），没改。没有编偏差号。
 - 新测试：`tests/test_sim_hands_terran.py`（各 build 的交换步骤和换谁的、落到对方位置、等挂件造好、有兵营在造时不交换、先挂科技再研究或出兵、摆放不压挂件位置、挂件被拒时记下位置上是什么），`tests/test_sim_produce_mix.py`（按配比等钱、同一轮两次折跃选两个点）。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（231 个文件）、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2572 个全过。没有 push，没有合进 master。
+
+## 画面：记住星际2自己的设置，或在开局窗口里选窗口、全屏、无边框（2026-12-04，画面会话）
+
+Steven：“我们现在启动游戏的时候，每次都是窗口模式。能不能记住我以前的模式，或者是在启动菜单里让用户重新选一下？”原因：burnysc2 每次都给星际2传 `-displayMode 0`（窗口），只有第一个玩家 `fullscreen` 时传 1；副驾从来没设，所以不管他在星际2里怎么设，都是窗口。
+
+- **配置** `game.display_mode`：`sc2`（默认）| `windowed` | `fullscreen` | `borderless`（`copilot/config.py` 的 `DISPLAY_MODES`，别的值配置检查时拒掉）。
+- **`sc2`**（`copilot/display.py`）：用 Windows 的“文档”已知文件夹（`SHGetKnownFolderPath`，文档挪过或在 OneDrive 上也对；取不到退回 `~\Documents`），读 `StarCraft II\Variables.txt` 最后一行 `displaymode=`，0–2 就原样传给星际2；没有文件、读不了、没有这行、不是 0–2、不是 Windows，都用窗口。只读，不写（守则 6）。这台机器上是 `C:\Users\flash\Documents\StarCraft II\Variables.txt`，`displaymode=1`。
+- **怎么传给星际2**：`copilot/compat.py` 的 `display_mode(number)`，开局时临时包一下 burnysc2 的 `SC2Process.__init__`，构造完把 `_arguments["-displayMode"]` 改成 0/1/2（burnysc2 的 `fullscreen` 是 bool，说不出 2）；0 不包，和以前一样。没有 `_arguments`（burnysc2 改了）就打印一行说没设成，照样开局；`tests/test_display.py` 查 burnysc2 源码里还有这几处。
+- **数字待核实**：0 = 窗口没有疑问；1、2 没找到暴雪的文档，论坛说 1 = “窗口化（全屏）”即无边框、2 = 全屏，代码先这么写（`NUMBERS`）。`sc2` 模式原样传他自己的数，不受这个影响。`docs/manual-test.md` 新加【需人工】一节请 Steven 每项开一局看；反了只改 `NUMBERS` 一行。
+- **只管有人玩的局**：runner 的 `interactive` 局（`play`、sandbox、毒爆 drill）按设置开，输出里一行 `[copilot] display: borderless (-displayMode 1; SC2's own setting, displaymode=1 in ...)`；无人值守的（autotest、scenario、simtest、suite、spike）一律窗口，不管配置，也不打印。`scenario sandbox --waves`（试跑）没给 `--display` 也用窗口。
+- **命令行**：`copilot play --display MODE`，`copilot scenario ... --display MODE`（sandbox、drill 用）；`autotest`、`simtest` 不收 `--display`。
+- **开局窗口**：**开始游戏** 右边“画面 / DISPLAY”下拉：第一项“跟随星际2设置：无边框窗口”（后面是 Variables.txt 现在的值，没找到就写“没找到，用窗口”），再是窗口、全屏、无边框窗口。选的存进 `runs/start-last.json` 的 `display`，下次打开还是它；第一次用配置的默认。和“等于命令”一致（`--display`）。没放进“对局”页：左右两栏都会把窗口撑高，`tests/test_gui.py` 的矮屏幕测试不过；开始按钮那行比下拉高，放那里窗口高度不变（1.33、5/3、2.0 三种缩放都量过）。`gui_intro` 改成“星际2按‘画面’选的方式打开……”。
+- **测试**：新 `tests/test_display.py` 25 个（Variables.txt 各种写法和坏文件、只读不写、文档文件夹、每个模式的数字、无人值守一律窗口、配置拒掉错值、`--display` 进配置、autotest/simtest 拒收、sandbox/drill/`--waves`、包装器装上和还原、burnysc2 源码检查、假 burnysc2 走一遍 runner 看到传给 `SC2Process` 的参数）；`tests/test_gui.py`、`tests/test_launcher.py` 各加 1 个（下拉的选项、换语言、存和恢复、开局时锁住），改了几个原有的 `Choices`/argv 期望。测试里星际2和 `start-last.json` 都是假的、临时的。
+- **跑了一局窗口的**：`uv run --no-sync copilot autotest --fast`，`runs/autotest/20261204-224150`，PASS（Medium 虫族 RandomBuild，5 分钟到点 Defeat 是 autotest 的正常结果），约 1 分钟。没开全屏、无边框的局。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2581 个全过。没有 push，没有合进 master。

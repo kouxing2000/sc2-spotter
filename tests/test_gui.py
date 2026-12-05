@@ -438,7 +438,8 @@ def no_download(folder: Path) -> Any:
 def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> LauncherWindow:
     """Never Steven's images/ or the installed game's icon: the test's own (none by default);
     never a real game: `no_game` unless the test passes its own start_game; never the network:
-    `no_download` unless the test passes its own fetch_emblems."""
+    `no_download` unless the test passes its own fetch_emblems; never Steven's Variables.txt:
+    SC2's own display setting not found unless the test passes its own sc2_display."""
     cfg = kw.pop("cfg", CFG)
     options: dict[str, Any] = {
         "images_dir": tmp_path / "images",
@@ -446,6 +447,7 @@ def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> Launche
         "game_icon": lambda: None,
         "start_game": no_game,
         "fetch_emblems": no_download,
+        "sc2_display": lambda: None,
         "assists": ASSISTS if cfg is CFG else None,  # read once (the window reads its own)
         **kw,
     }
@@ -469,7 +471,9 @@ def pick(box: Any, entries: list[Item], value: str) -> None:
 def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     window = make_window(root, maps_dir, tmp_path)
     root.update_idletasks()
-    default = Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64", language="en")
+    default = Choices(
+        "terran", "zerg", "Medium", "RandomBuild", "Simple64", language="en", display="sc2"
+    )
     assert window.choices() == default
     assert window.command.get() == command_line(window.argv())
     assert window.command.get().startswith("uv run copilot play --race terran --vs zerg")
@@ -481,7 +485,9 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
 def test_the_window_remembers_the_last_game(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     from copilot.launcher import save_last
 
-    last = Choices("protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD, language="en")
+    last = Choices(
+        "protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD, language="en", display="fullscreen"
+    )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last  # a plain map name, saved before the "(test)" labels
@@ -1279,7 +1285,15 @@ def test_the_assists_are_remembered_and_reset(root: Any, maps_dir: Path, tmp_pat
     from copilot.launcher import save_last
 
     last = Choices(
-        "zerg", "terran", "Hard", "Air", "Flat32", NO_BUILD, (("auto_creep", "off"),), language="en"
+        "zerg",
+        "terran",
+        "Hard",
+        "Air",
+        "Flat32",
+        NO_BUILD,
+        (("auto_creep", "off"),),
+        language="en",
+        display="sc2",
     )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
@@ -1412,12 +1426,55 @@ def test_a_remembered_2v2_opens_as_it_was(
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     allies = (Slot("zerg", "Hard", "Power"),) * 3
     last = Choices(
-        "protoss", "terran", "Easy", "Macro", "Flat64_2v2", mode="2v2", allies=allies, language="en"
+        "protoss",
+        "terran",
+        "Easy",
+        "Macro",
+        "Flat64_2v2",
+        mode="2v2",
+        allies=allies,
+        language="en",
+        display="borderless",
     )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
     assert window.choices() == last
     assert window.map_entries[window.map.current()].value == "Flat64_2v2"
+
+
+# ---------------------------------------------------------------- how SC2 opens (2026-12-04)
+
+
+def test_the_display_choice_beside_start(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Steven: "能不能记住我以前的模式，或者是在启动菜单里让用户重新选一下". SC2's own setting
+    first, saying what that is now (never the real Variables.txt here); a choice goes on the
+    play command, survives the language switch, is saved when the game starts and comes back;
+    no change while a game runs."""  # noqa: RUF002 (his words)
+    window = make_window(root, maps_dir, tmp_path, sc2_display=lambda: "borderless")
+    values = [e.value for e in window.display_entries]
+    assert values == ["sc2", "windowed", "fullscreen", "borderless"]
+    assert window.display_box.get() == "SC2's setting: Borderless window"
+    assert "DISPLAY" in label_texts(root)
+    argv = window.argv()
+    assert argv[argv.index("--display") + 1] == "sc2"
+    pick(window.display_box, window.display_entries, "fullscreen")
+    window.refresh_command()  # what choosing it runs
+    assert "--display fullscreen" in window.command.get()
+    window.language_var.set("zh")
+    chinese = window.switch_language()
+    BUILT.append(chinese)
+    assert chinese.choices().display == "fullscreen" and chinese.display_box.get() == "全屏"
+    assert chinese.display_entries[0].text == "跟随星际2设置：无边框窗口" and "画面" in label_texts(
+        root
+    )
+    chinese.start()
+    assert load_last(tmp_path / "last.json")["display"] == "fullscreen"
+    assert chinese.display_box.instate(["disabled"])
+    again = make_window(root, maps_dir, tmp_path)  # SC2's own setting not found this time
+    assert again.choices().display == "fullscreen"
+    assert again.display_entries[0].text == "跟随星际2设置：没找到，用窗口"
+    english = gui.display_items(None, None)
+    assert english[0].text == "SC2's setting: none, windowed"
 
 
 def test_no_test_can_start_a_game(tmp_path: Path) -> None:

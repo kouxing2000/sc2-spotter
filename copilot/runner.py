@@ -4,6 +4,9 @@ Run folder (section 10): `runs/<YYYYMMDD-HHMMSS>/` for `play`, `runs/scenario-<n
 for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml, summary.json
 and copilot.log (the console's lines and every traceback: copilot/telemetry/runlog.py). Each
 game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py).
+
+How SC2 opens (copilot/display.py): a person's game (`interactive`: play, the sandbox, the drill)
+as game.display_mode says, and the console says which; every other game windowed.
 """
 
 from __future__ import annotations
@@ -20,8 +23,9 @@ from typing import Any
 
 from copilot import wall_limit
 from copilot.bot import CopilotBot, ScenarioHooks
-from copilot.compat import feature_layer_interface, game_results
+from copilot.compat import display_mode, feature_layer_interface, game_results
 from copilot.config import REPO_ROOT, Config, dump_yaml
+from copilot.display import for_game
 from copilot.exit_codes import EXIT_CONFIG_ERROR
 from copilot.game_lock import game_lock
 from copilot.no_sc2 import refuse_if_set
@@ -151,11 +155,14 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
     bot = CopilotBot(cfg, telemetry, request.scenario, interactive=request.interactive)
     print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
+    display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
+    if request.interactive:
+        print(f"[copilot] display: {display.describe()}", flush=True)
 
     started = time.perf_counter()
     error: str | None = None
     try:
-        with feature_layer_interface(cfg.auto_group.enabled):
+        with feature_layer_interface(cfg.auto_group.enabled), display_mode(display.number):
             run_game(
                 maps.get(cfg.game.map),
                 # game.race random -> Race.Random: SC2 picks; the bot takes it at on_start.

@@ -17,7 +17,10 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 (copilot/map_preview.py)
   coach build                   dropdown: the matchup's first, then the race's builds with their
                                 one-line descriptions, then none
-  Assists (the second tab)      each micro behavior on/off, each macro behavior off/remind/auto,
+  display                       dropdown: how SC2 opens, as its own setting (saying what that is
+                                now: Variables.txt), windowed, fullscreen or borderless
+                                (copilot/display.py; Steven, 2026-12-04)
+  Assists (the second tab)     each micro behavior on/off, each macro behavior off/remind/auto,
                                 the coach and auto_group on/off, read from the code and config
                                 (copilot/assists.py): the shared ones, and the chosen race's own
                                 (random: every race's); auto_group's three group numbers, a
@@ -69,6 +72,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.display import SC2, sc2_setting
 from copilot.gui_theme import (
     BG,
     BORDER,
@@ -250,6 +254,27 @@ def build_items(
 ) -> list[Item]:
     defaults, configured = cfg.default_builds(), cfg.coach.build
     return items(build_options(race, vs, library, defaults, configured, mode, language))
+
+
+# the display dropdown's own modes and their words (literal keys: tests/test_languages.py looks
+# for every word of config/ui.<language>.yaml in the code); its width in characters
+DISPLAY_CHARS = 30
+DISPLAY_WORDS = {
+    "windowed": "display_windowed",
+    "fullscreen": "display_fullscreen",
+    "borderless": "display_borderless",
+}
+
+
+def display_items(words: Words | None = None, now: str | None = None) -> list[Item]:
+    """How SC2 opens (copilot/display.py): as its own setting, saying what that is `now`
+    (windowed | fullscreen | borderless; None: not found, so windowed), then the three."""
+    t = words or ui_words("en")
+    if now in DISPLAY_WORDS:
+        follow = t("display_sc2", now=t(DISPLAY_WORDS[now]))
+    else:
+        follow = t("display_sc2_unknown")
+    return [Item(SC2, follow), *(Item(mode, t(key)) for mode, key in DISPLAY_WORDS.items())]
 
 
 def index_of(entries: Sequence[Item], value: str) -> int:
@@ -442,6 +467,7 @@ class LauncherWindow:
         last: dict[str, Any] | None = None,
         screen: Callable[[Any], tuple[int, int, int, int]] | None = None,
         fetch_emblems: Callable[[Path], Downloaded] | None = None,
+        sc2_display: Callable[[], str | None] | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); its icon.png is the window's
         icon, else `game_icon`: the StarCraft II icon (default: from StarCraft II.exe in the
@@ -451,7 +477,8 @@ class LauncherWindow:
         (default: read from it, copilot/assists.py). `language`: --lang (else the last one,
         else the config's); `last`: start from these choices, not runs/start-last.json (the
         window built again in another language). `screen`: the desktop's free area the window
-        must fit (default: work_area, the screen less the taskbar)."""
+        must fit (default: work_area, the screen less the taskbar). `sc2_display`: what SC2's
+        own display setting is now (default: copilot.display.sc2_setting, Variables.txt)."""
         import tkinter as tk
         from tkinter import ttk
 
@@ -468,6 +495,7 @@ class LauncherWindow:
             "game_icon": game_icon,
             "screen": screen,
             "fetch_emblems": fetch_emblems,
+            "sc2_display": sc2_display,
         }
         self.fetch_emblems: Callable[[Path], Downloaded] = fetch_emblems or download_emblems
         self.downloading = False  # the official emblems are being downloaded (worker thread)
@@ -698,15 +726,40 @@ class LauncherWindow:
 
         start_row = ttk.Frame(outer, padding=(pad, int(10 * u), pad, 0))
         start_row.grid(row=3, column=0, sticky="ew")
-        start_row.columnconfigure(1, weight=1)
+        start_row.columnconfigure(2, weight=1)
         self.start_button: Any = ttk.Button(
             start_row, text=t("gui_start"), style="Start.TButton", command=self.start
         )
         self.start_button.grid(row=0, column=0, sticky="w", padx=(0, int(12 * u)))
+        # how SC2 opens (Steven, 2026-12-04), beside Start: SC2's own setting (saying what that
+        # is now, from its Variables.txt) or one of three. Lower than the button, so the window
+        # is no taller (tests/test_gui.py's screens)
+        display = ttk.Frame(start_row)
+        display.grid(row=0, column=1, sticky="w", padx=(0, int(12 * u)))
+        ttk.Label(display, text=t("gui_display"), style="Small.TLabel").grid(
+            row=0, column=0, padx=(0, int(6 * u))
+        )
+        self.display_entries = display_items(t, (sc2_display or sc2_setting)())
+        self.display_box = ttk.Combobox(
+            display,
+            state="readonly",
+            width=DISPLAY_CHARS,
+            values=[e.text for e in self.display_entries],
+        )
+        self.display_box.current(index_of(self.display_entries, first.display or SC2))
+        self.display_box.grid(row=0, column=1)
+        self.display_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
+        self.inputs.append(self.display_box)
         self.status = tk.StringVar()
         status = ttk.Label(start_row, textvariable=self.status, style="Status.TLabel")
-        status.grid(row=0, column=1, sticky="ew")
-        wrap_to(start_row, status, less=int(150 * u))
+        status.grid(row=0, column=2, sticky="ew")
+        status.configure(wraplength=WRAP_START)
+
+        def wrap_status(event: Any) -> None:  # the row less Start and the display choice
+            used = self.start_button.winfo_width() + display.winfo_width() + int(24 * u) + 2 * pad
+            status.configure(wraplength=max(event.width - used, 100))
+
+        start_row.bind("<Configure>", wrap_status, add="+")
 
         self.headline = tk.StringVar(value=t("gui_intro"))
         headline = ttk.Label(outer, textvariable=self.headline, style="Headline.TLabel")
@@ -954,6 +1007,7 @@ class LauncherWindow:
             allies=tuple(r.slot() for r in self.ally_rows),
             more_opponents=tuple(r.slot() for r in self.opponent_rows),
             language=self.language,
+            display=self.display_entries[max(self.display_box.current(), 0)].value,
         )
 
     def game_choices(self) -> Choices:

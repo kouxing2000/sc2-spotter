@@ -6,7 +6,7 @@ don't need command start option"); the window's own tests: tests/test_gui.py. No
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -276,6 +276,8 @@ def test_the_configs_choices_and_what_is_remembered(maps_dir: Path, tmp_path: Pa
         "RandomBuild",
         "--map",
         "Simple64",
+        "--display",
+        "sc2",  # SC2's own setting (game.display_mode), always on as the language is
         "--lang",
         "en",
     ]
@@ -294,6 +296,7 @@ def test_the_configs_choices_and_what_is_remembered(maps_dir: Path, tmp_path: Pa
         "allies": [asdict(DEFAULT_ALLY)] * 3,
         "more_opponents": [asdict(DEFAULT_OPPONENT)] * 3,
         "language": "en",  # the coach's and the window's (the config's here)
+        "display": "sc2",  # how SC2 opens (the config's here)
     }
     assert initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last)) == first
 
@@ -474,3 +477,31 @@ def test_without_a_team_map_a_remembered_2v2_is_a_1v1(maps_dir: Path, tmp_path: 
     save_last(Choices("terran", "zerg", "Hard", "Rush", "Flat64_2v2", mode="2v2"), last)
     first = initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last))
     assert first.mode == "1v1" and first.map == "Simple64"
+
+
+# ---------------------------------------------------------------- how SC2 opens (2026-12-04)
+
+
+def test_the_display_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path: Path) -> None:
+    """A first start: the config's (game.display_mode); then the last game's, on the play
+    command as --display (before --lang); a saved value that is not a mode: the config's."""
+    maps = installed_maps(maps_dir)
+    assert initial_choices(CFG, maps, LIBRARY, {}).display == "sc2"  # default.yaml's
+    windowed = config({"game": {"language": "en", "display_mode": "windowed"}})
+    first = initial_choices(windowed, maps, LIBRARY, {})
+    assert first.display == "windowed"
+    last = tmp_path / "runs" / "start-last.json"
+    save_last(replace(first, display="fullscreen"), last)
+    assert json.loads(last.read_text(encoding="utf-8"))["display"] == "fullscreen"
+    again = initial_choices(windowed, maps, LIBRARY, load_last(last))
+    assert again.display == "fullscreen"
+    argv = again.play_argv()
+    assert argv[argv.index("--display") : argv.index("--lang")] == ["--display", "fullscreen"]
+    for odd in ("Fullscreen", "2", "", "borderless window"):
+        assert initial_choices(windowed, maps, LIBRARY, {"display": odd}).display == "windowed"
+    old = json.loads(last.read_text(encoding="utf-8"))
+    del old["display"]  # a file from before the choice
+    last.write_text(json.dumps(old), encoding="utf-8")
+    assert initial_choices(windowed, maps, LIBRARY, load_last(last)).display == "windowed"
+    plain = Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64")  # none chosen
+    assert "--display" not in plain.play_argv()  # the game takes the config's

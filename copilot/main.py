@@ -14,6 +14,9 @@ copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Mediu
                                        copilot/assists.py; in game: the chat words)
              [--lang zh|en]            what the coach says (game.language; play, autotest,
                                        simtest, scenario, gui); the screen stays English
+             [--display sc2|windowed|fullscreen|borderless]  how SC2 opens (game.display_mode;
+                                       sc2: its own setting; copilot/display.py); play, and
+                                       scenario sandbox / --drill: unattended games are windowed
 copilot images download [--overwrite] [--yes]  Blizzard's official race emblems from their
                                        site into images/, once you type yes (the start
                                        window's offer does the same; copilot/official_emblems.py)
@@ -26,6 +29,7 @@ copilot scenario banelings [--compare] [--trials N] [--gap D] [--drill]
 copilot scenario storm [--effect storm|bile] [--trials N] [--compare]
 copilot scenario lowhp|blink [--compare]  --compare: the behavior on/off (value suite)
 copilot scenario sandbox [--waves N]     realtime, you play with an army from the start
+                                         (--waves: a trial run, windowed unless --display)
 copilot scenario gas [--race R]          auto_gas, one game per race (default all three)
 copilot scenario drain [--race R] [--compare]   a drained main: expand line, pre-transfer
 copilot scenario join [--race R]         auto_join: an even fight joined, a hopeless one not
@@ -48,7 +52,8 @@ copilot integrate BRANCH [BRANCH ...] [--base master] [--suite lean|nightly|none
 
 The parser (build_parser): each command's `func` runs it; options several commands share come
 from one parent parser each (--config; the lineup's --mode --ally --difficulty --ai-build --map;
---assist); play, autotest, simtest and a named scenario run under a game slot (_with_game_lock).
+--assist; --display, only where a person plays); play, autotest, simtest and a named scenario run
+under a game slot (_with_game_lock).
 
 Run as a command, everything the console shows also goes into the game's run folder as
 copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
@@ -97,6 +102,11 @@ ASSIST_HELP = (
     "auto_group's groups: army_group=3, exclude_group=1|none, buildings_group=4 (0-8, all "
     "different: 9 is the copilot's)"
 )
+DISPLAY_HELP = (
+    "how StarCraft II opens: sc2 (as its own setting, displaymode in Documents\\StarCraft II\\"
+    "Variables.txt; not found: windowed), windowed, fullscreen, borderless (default: "
+    "game.display_mode, sc2); only a game you play: unattended ones are always windowed"
+)
 DRILL_WAVES = 6
 
 
@@ -132,6 +142,8 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         game["map"] = args.map
     if getattr(args, "lang", None):
         game["language"] = args.lang
+    if getattr(args, "display", None):
+        game["display_mode"] = args.display
     game.update(_lineup_changes(args, cfg))
     if game:
         changes["game"] = game
@@ -345,6 +357,12 @@ def _run_scenario(args: argparse.Namespace) -> int:
         print("--compare and --drill do not mix: a drill has no control group", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     cfg = _load(args)
+    if args.name == "sandbox" and args.waves is not None and not args.display:
+        # --waves: a trial run, maybe with nobody at the keyboard (the unattended smoke test):
+        # windowed unless --display says otherwise (copilot/display.py)
+        from copilot.config import with_overrides
+
+        cfg = with_overrides(cfg, {"game": {"display_mode": "windowed"}})
     module = importlib.import_module(SCENARIOS[args.name][0])
     default = COMPARE_TRIALS if args.compare else DRILL_WAVES if args.drill else 1
     trials = args.trials if args.trials is not None else default
@@ -528,12 +546,23 @@ def _assist_options() -> argparse.ArgumentParser:
     return options
 
 
+def _display_options() -> argparse.ArgumentParser:
+    """--display: how SC2 opens (game.display_mode, copilot/display.py; Steven, 2026-12-04).
+    Only the commands a person plays take it: play, and scenario (its sandbox and --drill);
+    autotest and simtest have no screen of anyone's to take (they are always windowed)."""
+    from copilot.config import DISPLAY_MODES
+
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--display", choices=DISPLAY_MODES, help=DISPLAY_HELP)
+    return options
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The command line. Each command's `func` runs it; the game commands take a game slot
     (play, autotest, simtest, a named scenario). The options several commands share come from
     one parent parser each (code audit, 2026-11-26: --config was defined 8 times)."""
     config, lineup, assist = _config_options(), _lineup_options(), _assist_options()
-    lang = _language_options()
+    lang, display = _language_options(), _display_options()
     parser = argparse.ArgumentParser(prog="copilot", description="SC2 Copilot")
     sub = parser.add_subparsers(dest="command", required=True)
     preflight_cmd = sub.add_parser(
@@ -572,7 +601,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     game = [lineup, assist, lang, config]
     play = sub.add_parser(
-        "play", parents=game, help="play a realtime game vs the computer with the copilot"
+        "play",
+        parents=[*game, display],
+        help="play a realtime game vs the computer with the copilot",
     )
     play.add_argument(
         "--race", help="your race: terran, protoss, zerg, random (default: game.race, terran)"
@@ -629,7 +660,9 @@ def build_parser() -> argparse.ArgumentParser:
     docs.set_defaults(func=_cmd_docs)
 
     scenario = sub.add_parser(
-        "scenario", parents=[assist, lang, config], help="run an unattended scenario test"
+        "scenario",
+        parents=[assist, lang, display, config],
+        help="run an unattended scenario test (sandbox, --drill: you play)",
     )
     scenario.add_argument(
         "name",

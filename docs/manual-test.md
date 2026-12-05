@@ -994,3 +994,26 @@ Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 
 7. 9 队：双击 9 跳不跳镜头（不该跳）；你自己按 9，会选中副驾最后一次存的东西，这是预期的。
 
 哪里不对，马上在聊天里打 `!bug 选中跳了`（写清楚是哪一条），赛后告诉我是第几条。
+
+## 【需人工】画面：窗口、全屏、无边框窗口、跟随星际2设置（2026-12-04）
+
+你问的“每次都是窗口模式”：以前副驾每局都让星际2用窗口打开（burnysc2 默认传 `-displayMode 0`），不管你自己在星际2里怎么设。现在开局窗口里 **开始游戏** 右边多了“画面”，四项：跟随星际2设置（默认）、窗口、全屏、无边框窗口；会记住上次选的。Claude 没有开全屏的局（会占你的屏幕），下面要你亲眼看。
+
+**待核实的一件事**：星际2 的 `displaymode` 数字（`文档\StarCraft II\Variables.txt` 里那行，也是 `-displayMode` 参数）0 是窗口没有疑问；1 和 2 哪个是全屏、哪个是无边框窗口（星际2选项里叫“窗口化（全屏）”），找不到暴雪的文档，论坛的说法是 1 = 无边框、2 = 全屏，代码先按这个写。你的 Variables.txt 现在是 `displaymode=1`，所以窗口里“跟随星际2设置”后面写的是“无边框窗口”。
+
+**先看一眼**：从 Battle.net 正常打开星际2 → 选项 → 图形，看“显示模式”现在是哪一项，记下来（这就是 1 的意思）。关掉星际2。
+
+**每一项开一局**（VeryEasy、Simple64 就行，进了游戏看完就 F10 退出，每局一分钟左右）：
+
+1. 双击 “SC2 Copilot”。**开始游戏** 右边应该是“画面 [跟随星际2设置：无边框窗口 ▾]”。
+2. 选“跟随星际2设置”，开始游戏。窗口下面的输出里有一行 `[copilot] display: borderless (-displayMode 1; SC2's own setting, displaymode=1 in C:\Users\...\Variables.txt)`。看：星际2 打开的样子应该和你从 Battle.net 打开时一样（就是上面记下的那一项）。F10 退出。
+3. 选“窗口”，开始：是一个带标题栏的窗口（和以前一样），输出里是 `display: windowed (-displayMode 0; chosen)`。
+4. 选“全屏”，开始：输出里 `display: fullscreen (-displayMode 2; chosen)`。看是不是占满整个屏幕、没有标题栏。按 Alt+Tab 切到别的程序：真全屏通常会黑一下、游戏被缩小；再切回来。
+5. 选“无边框窗口”，开始：输出里 `display: borderless (-displayMode 1; chosen)`。也占满屏幕，但 Alt+Tab 切出去不黑屏，游戏还留在那块屏幕上。
+6. 第 4 和第 5 步如果正好反过来（选“全屏”出来的是无边框，选“无边框窗口”出来的是真全屏），告诉 Claude：只要改 `copilot/display.py` 的 `NUMBERS` 一行。如果 1 和 2 看起来一样，也告诉 Claude。
+7. 你有第二块屏幕（Variables.txt 里 `windowx=-2560`）：全屏和无边框窗口出现在哪块屏幕上？是不是你想要的那块？
+8. 全屏和无边框窗口这两局里，顺便看副驾的语音和鼠标侧键（抢回）是不是照常工作。
+9. 关掉开局窗口再打开：画面还是上次选的那项。换到 English：选的那项不变，写成 `SC2's setting: Borderless window` 等。
+10. 都试完后，用记事本打开 `文档\StarCraft II\Variables.txt`：`displaymode=` 还是原来的数（副驾只读不写；你在星际2自己的选项里改过的话，是星际2改的）。
+
+**不会变的**：`autotest`、`scenario`、`simtest`、`suite`、`spike` 这些无人值守的测试一律用窗口打开，不管配置里写什么，所以 Claude 跑测试时不会突然全屏占你的屏幕。命令行也能选：`uv run copilot play --display fullscreen`（`sc2`、`windowed`、`fullscreen`、`borderless`）。

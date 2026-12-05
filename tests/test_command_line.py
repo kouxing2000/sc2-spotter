@@ -36,12 +36,13 @@ OPTIONS = {
     "keytest": "--config --seconds",
     "maps": "",
     "maps make-team": "map teams",
-    "play": "--ai-build --ally --assist --build --config --difficulty --lang --map --mode --race "
-    "--vs",
+    # --display: how SC2 opens, only where a person plays (2026-12-04)
+    "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "
+    "--mode --race --vs",
     "preflight": "",
     "runs": "--kind --last",
-    "scenario": "--assist --compare --config --drill --effect --gap --lang --matchup --race "
-    "--realtime --trials --waves name",
+    "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
+    "--race --realtime --trials --waves name",
     "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
     "--mode --profile --race --seed --strict --vs",
     "spike": "id",
@@ -81,7 +82,8 @@ def test_every_command_keeps_its_options() -> None:
 def test_the_shared_options_are_written_once() -> None:
     """--config was defined 8 times, the lineup's options 3 times, --assist 4 times."""
     source = (REPO / "copilot" / "main.py").read_text(encoding="utf-8")
-    for flag in ("--config", "--mode", "--ally", "--difficulty", "--ai-build", "--map", "--assist"):
+    flags = ("--config", "--mode", "--ally", "--difficulty", "--ai-build", "--map", "--assist")
+    for flag in (*flags, "--display"):
         assert len(re.findall(rf'add_argument\(\s*"{flag}"', source)) == 1, flag
 
 
