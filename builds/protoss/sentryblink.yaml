@@ -57,9 +57,13 @@ army:
   IMMORTAL: 2
   OBSERVER: 1
 # !army blink: stalkers only until the robo is up.
+# !army disruptor: PvP blink stalker-disruptor, Harstem's (https://lotv.spawningtool.com/build/138639/,
+# 97 votes; https://lotv.spawningtool.com/build/166844/): a robotics bay after the robo (the coach
+# names it when money piles up).
 armies:
   robo: { STALKER: 10, SENTRY: 1, ZEALOT: 3, IMMORTAL: 2, OBSERVER: 1 }
   blink: { STALKER: 12, SENTRY: 1, OBSERVER: 1 }
+  disruptor: { STALKER: 10, SENTRY: 1, DISRUPTOR: 2, OBSERVER: 1 }
 
 # The plan (format: builds/protoss/README.md). SpeCial's (the source above): hold the natural
 # behind the shield battery, blink (~3:45) and an observer before the third (~4:35), then charge

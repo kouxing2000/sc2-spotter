@@ -10061,3 +10061,49 @@ Steven：“我发现用人族的时候，有时候机枪兵和光头在一起�
   - lean 的 t-skills 组（MULE、扫描、架坦克、兴奋剂）PASS，28.2 秒（`runs/scenario-together-t-skills-20261204-192452`）；`protoss_prismatic` PASS，26.2 秒（`runs/scenario-protoss_prismatic-20261204-192618`）。
   - 真对局：nightly 的 `r3-terran-tvpstd`（陆战队员、掠夺者、医疗运输机打神族，`--strict`），0 个标记，平局，122.6 秒（`runs/simtest-terran-20261204-191640`，跑的时候还没有偏差 202）。march 管了 1 次 A，12 个陆战队员给前排让路，没有游戏拒的命令。12 个租约里 7 个是模拟玩家每 5 秒“派闲着的兵”的群体命令把等着的陆战队员又派出去了（停着的兵看上去是闲着的；按 march 的规则，你的下一个命令就把单位还给你），1 个是它对单个陆战队员的命令（signal A，算你接管）。真人看到停着的兵也可能再 A 一次，效果一样：那几个兵照你的命令走。
 - **已知的**：前排远远落在后面时（比如大部队全是陆战队员，几个掠夺者刚从兵营出来、一起被 F2 A 过去），陆战队员会原地等它们走过来，和以前快单位等慢核心一样，最多 `max_duration_s`（60 秒）或者碰到敌人为止。没有加“离大部队太远的前排不算”，等 Steven 打过再说。
+## 神族多加几种战术：两种新战术、两个兵种专练、几种 `!army` 搭配（2026-12-04，神族会话）
+
+Steven："我发现我们的战术种类还是有点过于少啊。你能在网上再查查，能不能多加几种战术在里面？或者突出某一些兵种，或者某些兵种的搭配，有些玩家也许想把某个兵种练得更好一点"。按主会话的交代：神族加两种填空缺的战术、两个兵种专练，合适的老开局加 `armies:`；不改老开局的步骤，不改任何对局的默认开局，不加进 `config/suites.yaml`。
+
+**新开局**（都在 `builds/protoss/`，来源写在各自文件头）
+
+| key | 名字（中 / 英） | vs | 一句话 | 来源 |
+| --- | --- | --- | --- | --- |
+| `carrier` | 神族打虫族/神族：两矿星门虚空辉光舰转航母（空军） / PvZ/PvP: two-base stargates, void rays into carriers (skytoss) | zerg, protoss | 一个使徒一个追猎者加护盾充能器守家，3:10 虚空辉光舰，3:40 第二个星门，4:00 舰队航标，约 4:45 两个航母，5:10 在光子炮后面开三矿 | Spawning Tool 199825（Ayzen，"PvZ skytoss smasher carriers"，页面写 PvX，2026-01，31 票 90%）；对照 166228（Hawk 快航母：舰队航标 3:47、两个航母 4:41）、200559（Gemini CIA 转航母，2026-03） |
+| `dtprism` | 神族打人族/神族：六门黑暗圣堂武士棱镜突袭（4:30） / PvT/PvP: 6-gate dark templar prism hit (4:30) | terran, protoss | 不出兵，2:15 暮光议会，机械台，3:00 黑暗圣坛，3:15 折跃棱镜飞去对面主矿，六门，约 4:30 在棱镜下折跃黑暗圣堂武士，冲锋留后手 | Spawning Tool 180478（daveod06，"6 Gate DT 4:30"，PvX，2024-05，31 票 93%）；对照 177427（MostSinister 5 分钟 DT，PvP，34 票 94%，有 VOD） |
+| `adept` | 专练：使徒骚扰（神族打虫族，HuShang） / Practice: Adept harass (PvZ, HuShang) | zerg | 两个使徒用影子切矿区，星门一个虚空辉光舰守家，3:50 光刃，4:05 开三矿，之后传送门一直出使徒，约 5:05 进攻（四个使徒影子切主矿，其他打分矿） | Spawning Tool 182635（HuShang "Voidray into Adept-Glaives"，有 VOD，2024-01，110 票 99%）；对照 190069（Hupsaiya 一矿使徒，PvX，2025-02，27 票 100%） |
+| `phoenix` | 专练：凤凰（神族打人族，Harstem） / Practice: Phoenix (PvT, Harstem) | terran | 2:30 星门，3:15 起星门不停出凤凰，三个凤凰后 4:00 开三矿，凤凰去抬农民、回来抓空投，冲锋和护甲一级，八门，机械台，7:00 机械研究所 | Spawning Tool 183991（"Harstem's Phoenix PvT"，有 Harstem 的 VOD，2024-03，40 票 97%）；对照 188329（PvT Phoenix Colossus，2024-10，25 票 100%） |
+
+- 选这几个的理由：神族原来 11 个开局里没有航母、没有黑暗圣堂武士开局，以凤凰或使徒为主的也没有。干扰者看过（Spawning Tool 上 2023 年以后名字里有干扰者的开局只有 Joaco 那一个，就是 `chargearchon` 的来源；5.0.14 把它的伤害从 145 降到 100，对护盾还是 200），没选。代理（proxy）开局没选：auto_supply 会把水晶塔放在家里，代理开局玩不出来。
+- 规则 3：用到的名字都在已装的 burnysc2 里查过（`FLEETBEACON`、`CARRIER`、`TEMPEST`、`DARKSHRINE`、`DARKTEMPLAR`、`WARPPRISM`、`PHOENIX`、`ADEPTPIERCINGATTACK`、`PROTOSSGROUNDARMORSLEVEL1`、`ROBOTICSBAY`、`DISRUPTOR` 等），加载时也会再查一遍。Blizzard 的 5.0.14、5.0.15、5.0.16 补丁说明里没有拿掉光刃、凤凰射程、暗影跨步、航母或舰队航标。
+- 来源没写、我们补的，文件里标了 "ours"：`carrier` 的两个航母步骤（来源的人口 4:10 是 52、4:45 是 66，正好是两个航母的 12 人口，Hawk 的也是 4:41 两个航母）；`dtprism` 的三个黑暗圣堂武士步骤（来源说 4:30 用棱镜打，但没列 DT；MostSinister 的是三个）；`phoenix` 的第二、三个凤凰（来源只说"一直出凤凰"，"三个凤凰后开三矿"），"Armor/Weapons" 先升护甲；各个 plan 的骚扰目标、进攻时机和分兵。
+- 来源的一个笔误：daveod06 的 2:30 写的是 "Robotics Bay"，应该是机械台：3:15 的折跃棱镜就是它造的，机械研究所也要先有机械台。
+
+**老开局加的 `!army` 搭配**（只加 `armies:`，步骤和默认 `army:` 都没动）
+- `chargearchon`：`cia`（狂热者、不朽者、执政官，Gemini 的 CIA 200559 和 Spawning Tool 元数据里的 "Archon Immortal"）、`carrier`（Gemini 后期：两个星门和 9:05 的舰队航标，航母配狂热者和执政官）。
+- `voidray`：`carrier`（这个开局 7:35 本来就有舰队航标，虚空辉光舰转航母）。
+- `blinkcolossus`：`disruptor`（同一个机械研究所出干扰者，代替巨像；TaeTae 的 PvT 125161、Harstem 的 PvP 138639）。
+- `sentryblink`：`disruptor`（PvP 闪烁追猎带干扰者，Harstem 138639、166844）。
+- 缺的科技建筑（舰队航标、机械研究所、圣堂文献馆）不用写成步骤：钱多的时候教练的 `bank_minerals` 会说"造 XX，YY 要用"（`copilot/coach/spend.py` 的 tech）。
+
+**每个开局打一局**（Steven："验证过一次就够了"；都是 `uv run copilot simtest --race protoss --build KEY --difficulty Easy`，seed 1、careful，不加 `--strict`）
+
+| 开局 | 命令的其余部分 | 跟踪 | 模拟玩家：做了 / 放弃 | 对局 | 墙钟 | 运行文件夹 |
+| --- | --- | --- | --- | --- | --- | --- |
+| carrier | `--vs zerg --map Simple96 --minutes 8` | 23/23 | 19 / 0 | 8 分钟到，平 | 140.9 秒 | `runs/simtest-protoss-20261204-190755` |
+| dtprism | `--vs terran --map Simple64 --minutes 7` | 23/23 | 21 / 0 | 7 分钟到，平 | 96.5 秒 | `runs/simtest-protoss-20261204-191455` |
+| adept（第一次） | `--vs zerg --map Simple96 --minutes 8` | **29/31** | 29 / 0 | 8 分钟到，平 | 122.5 秒 | `runs/simtest-protoss-20261204-191849` |
+| adept（改后） | 同上 | 25/25 | 23 / 0 | 8 分钟到，平 | 140.0 秒 | `runs/simtest-protoss-20261204-192439` |
+| phoenix | `--vs terran --map Simple96 --minutes 9` | 32/32 | 29 / 0 | 9 分钟到，平 | 143.1 秒 | `runs/simtest-protoss-20261204-192206` |
+
+- "做了"比步骤少，和以前一样：水晶塔归 auto_supply，跟踪已经算做完的兵（军队生产先造出来的，比如 carrier 的虚空辉光舰）模拟玩家跳过。没有一步被放弃或故意跳过，没有自动标记。
+- adept 第一次没过，是开局文件的问题：第 5 到第 10 个使徒是步骤，而步骤数的是活着的使徒；模拟玩家的使徒在骚扰和交战里死得快，跟踪 5:24 起一直落后（"落后了：三个使徒"），活着的使徒 7:22 才凑够 8 个，教练把第九、第十个跳过了（"先跳过两个使徒"）。改法：只留前四个使徒做步骤，后面的交给 `army:`（每个空闲的传送门都会被要求出使徒），第三个使徒那一步说"之后每个传送门一直出使徒"；plan 的进攻从"光刃 + 八个使徒"改成"光刃 + 5:05"（来源的时间，兵力不够时教练本来就会说先守）。phoenix 按同样的道理只留前三个凤凰做步骤（4 到 6 个交给 `army:`），然后才打的那一局。
+- 时间和来源对得上，模拟玩家普遍慢 15–40 秒：carrier 第二个星门 4:08（来源 3:39）、舰队航标 4:23（4:00）、两个航母 5:08 和 5:29（约 4:45）、三矿 5:53（5:10）；dtprism 暮光 2:27（2:15）、黑暗圣坛 3:21（2:57）、棱镜 3:44（3:15）、冲锋 4:43（4:20）、三个 DT 4:48–5:01（约 4:30）；adept 光刃 4:14（3:50）、三矿 4:38（4:03）、机械台 5:52（5:24）；phoenix 第一个凤凰 3:44（3:15）、三矿 4:42（4:00）、机械台 6:39（6:00）、机械研究所 8:44（7:00，人口 112 来得晚）。
+- plan 说到哪一段：dtprism、phoenix 每一段都说到了；carrier 说到"守分矿赶领主"和"守三矿"，"四个航母进攻"8 分钟里没到（模拟玩家只下了 3 个航母）；adept 那局用的还是"八个使徒"的旧条件，没到，改成按时间以后没再打（只改了 plan，步骤没变）。
+- 打完以后只改了说的话，步骤没变，所以没重打：phoenix 第一个凤凰那步原来说"凤凰，之后星门一直出凤凰"，dtprism 第一个棱镜那步原来说"折跃棱镜，飞去对面主矿"。原因见下面第一条。
+
+**顺带发现（没改代码）**
+- plan 和侦查拼句子时，一个单位的叫法取它**第一个步骤的 `say`**（`copilot/coach/rules.py` 的 `_make_plan`："an item's words: its first step's"）。所以第一个步骤的 `say` 只能是单位名：phoenix 那局 plan 说成了"一个凤凰，之后星门一直出凤凰骚扰对面矿区"。已经把那两句话挪到第二个步骤或 plan 自己的 `say` 里。写开局的人容易踩到，要不要在 `builds/protoss/README.md` 写一句或者改成取不带逗号的叫法，留给主会话。
+- 四局都有模拟玩家的 `NeverCame` 记录（"ADEPT: 6 orders (TRAINWARP_ADEPT), none came; left 60 s"），都在交战以后，和 12-01 记下的虫族那条一样（兵死得和折跃得一样快，数量不涨）。adept 两局的 `army ordered` 里哨兵比使徒多（40 对 21，`army:` 是 12 个使徒 2 个哨兵）：使徒被暂停的时候模拟玩家就去造下一个。只影响模拟玩家，不影响开局判定。
+
+**检查**：ruff check、ruff format --check、mypy copilot spikes scenarios（229 个文件）全过；SC2PATH 指向空目录，pytest 2462 个全过（69.7 秒）；`uv run copilot docs --check` 两份 README 都是最新的。每局墙钟 97–143 秒。没有 push，没有合进 master。

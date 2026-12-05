@@ -73,9 +73,12 @@ army:
   ARCHON: 2
   ORACLE: 1
 # !army skytoss: more air once the fleet beacon is up (ours: the source stops at ~9:00).
+# !army carrier: carriers from the stargates once the fleet beacon (~7:35) is up, void rays and
+# storm with them (ours: void rays into carriers, as in carrier.yaml's sources).
 armies:
   voidray: { VOIDRAY: 8, ZEALOT: 6, HIGHTEMPLAR: 2, ARCHON: 2, ORACLE: 1 }
   skytoss: { VOIDRAY: 10, ZEALOT: 4, HIGHTEMPLAR: 2, ORACLE: 1 }
+  carrier: { VOIDRAY: 4, CARRIER: 4, ZEALOT: 4, HIGHTEMPLAR: 2, ORACLE: 1 }
 
 # The plan (format: builds/protoss/README.md). The source's: the first void ray keeps overlords
 # and scouts out of the natural, the oracle goes for drones, the third at ~4:05. The source names

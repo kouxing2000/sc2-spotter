@@ -1,0 +1,103 @@
+# PvT / PvP: a blind dark templar hit from a warp prism at ~4:30, six gates behind it (Steven,
+# 2026-12-04: "我发现我们的战术种类还是有点过于少啊"; the list had no DT opener).
+# Source: https://lotv.spawningtool.com/build/180478/ ("6 Gate DT 4:30", by daveod06; PvX cheese;
+# patch 5.0.11 on the page, updated May 2024; 31 votes, 93%: "Build 6 gates and hit via prism
+# around 4:30-4:45", probes nonstop at both nexuses). Its "Robotics Bay" at 2:30 is the Robotics
+# Facility: the warp prism at 3:15 comes from it, and a bay needs a facility first. Cross-checked
+# against https://lotv.spawningtool.com/build/177427/ (MostSinister's 5 Min DT Timing, PvP, 34
+# votes, 94%, with a VOD: the same 2-base twilight and robo at ~3:00, the dark shrine at ~3:40, a
+# warp prism, three DTs at ~5:05; if they have detection: charge, more gates, zealots and
+# immortals). Written for 12 starting workers (5.0.11 and 5.0.17 both start with 12).
+# Idea: gate, nexus, core; no units at all; twilight at ~2:15, a robotics facility at ~2:30, the
+# dark shrine at ~3:00 and a chrono'd warp prism at ~3:15 that flies to their main; gates 2-4 at
+# ~3:35, gases 3-4, gates 5-6 at ~4:10; charge at ~4:20 as insurance against detection. The DT
+# steps are ours: the source warps them in at the prism at ~4:30 but lists none (MostSinister's
+# makes three). Left out: probes (auto_worker), chrono boosts, the pylons at 4:00-4:15.
+# `copilot play --build dtprism`. Format: see stargate.yaml.
+name:
+  zh: "神族打人族/神族：六门黑暗圣堂武士棱镜突袭（4:30）"
+  en: "PvT/PvP: 6-gate dark templar prism hit (4:30)"
+key: dtprism
+race: protoss
+vs: [terran, protoss]
+description:
+  zh: "神族暗黑开局：2:15 暮光议会，机械台，3:00 黑暗圣坛，3:15 折跃棱镜飞去对面主矿，六门，约 4:30 在棱镜下折跃黑暗圣堂武士，冲锋留后手（Spawning Tool）"
+  en: "DT opener: twilight 2:15, robo, dark shrine 3:00, warp prism 3:15, 6 gates, DTs warped at the prism ~4:30, charge as insurance (Spawning Tool)"
+steps:
+  - { supply: 13, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 19, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 19, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 19, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 22, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 28, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
+  - { supply: 34, item: DARKSHRINE, say: 黑暗圣坛, label: Dark Shrine }
+  - { supply: 38, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism }
+  - { supply: 40, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 42, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 42, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 43, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 43, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 46, item: GATEWAY, say: 第五个传送门, label: Gateway }
+  - { supply: 46, item: GATEWAY, say: 第六个传送门, label: Gateway }
+  - { supply: 47, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 48, item: DARKTEMPLAR, say: 黑暗圣堂武士, label: Dark Templar }
+  - { supply: 48, item: DARKTEMPLAR, say: 第二个黑暗圣堂武士, label: Dark Templar }
+  - { supply: 50, item: DARKTEMPLAR, say: 第三个黑暗圣堂武士, label: Dark Templar }
+# The hit: dark templar from the prism, zealots from the other gates (charge is the source's
+# insurance against detection).
+army:
+  DARKTEMPLAR: 4
+  ZEALOT: 6
+  STALKER: 2
+  WARPPRISM: 1
+# !army chargelot: they have detection (MostSinister's follow-up: charge, more gates, zealots and
+# immortals; his archons are left out, they need high templar or two DTs to merge by hand).
+armies:
+  dt: { DARKTEMPLAR: 4, ZEALOT: 6, STALKER: 2, WARPPRISM: 1 }
+  chargelot: { ZEALOT: 10, STALKER: 4, IMMORTAL: 2, OBSERVER: 1, WARPPRISM: 1 }
+
+# The plan (format: builds/protoss/README.md). The source's: the prism goes to their main and the
+# DTs warp in there at ~4:30. Ours: two DTs in their main mineral line and one at their natural,
+# the rest holds home; chargelots move out once charge is done (~5:30).
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，别让对面看到黑暗圣坛
+    say_en: "Hold the natural; keep the Dark Shrine hidden"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { DARKSHRINE: 1, WARPPRISM: 1 }
+    label: Prism to their main
+    say: 黑暗圣坛和棱镜好了，棱镜飞到对面主矿边上，在那里折跃黑暗圣堂武士
+    say_en: "The Dark Shrine and the Prism are ready: fly the Prism to their main and warp the Dark Templar in there"
+    squads:
+      - { name: prism, units: { WARPPRISM: 1 }, target: enemy_main, say: 棱镜去对面主矿, say_en: "the Prism goes to their main" }
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { DARKTEMPLAR: 3 }
+    label: DTs on the workers
+    say: 三个黑暗圣堂武士，两个杀主矿农民，一个去分矿
+    say_en: "Three Dark Templar: two on their main's workers, one at their natural"
+    squads:
+      - { name: dts, units: { DARKTEMPLAR: 2 }, target: enemy_mineral_line }
+      - { name: dt, units: { DARKTEMPLAR: 1 }, target: enemy_natural }
+      - { name: main, units: rest, target: our_natural }
+  - posture: attack
+    when: { CHARGE: done, ZEALOT: 6 }
+    label: Chargelots follow up
+    say: 冲锋好了，狂热者跟上，打对面分矿
+    say_en: "Charge is done: the Zealots follow up on their natural"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+      - { name: dts, units: { DARKTEMPLAR: 2 }, target: enemy_mineral_line }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source
+# names no scouting.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, proxy, natural], source: "ours: a probe after the gas: a build with no units must know about a rush early" }
+  - { who: unit, when: { DARKTEMPLAR: 1 }, look: [tech, army], source: "ours: the first DT looks for detection (turrets, an observer, a raven) before the others commit" }

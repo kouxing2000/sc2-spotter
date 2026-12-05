@@ -1,0 +1,101 @@
+# PvZ / PvP: two-base skytoss, void rays until the fleet beacon, then carriers (Steven,
+# 2026-12-04: "我发现我们的战术种类还是有点过于少啊"; a late-game air style the list had not).
+# Source: https://lotv.spawningtool.com/build/199825/ ("PvZ skytoss smasher carriers", by Ayzen;
+# listed as PvX; patch 5.0.11 on the page, Jan 2026; 31 votes, 90%: the top-rated carrier build
+# there since 2024. "Opens with an adept and a stalker, makes void rays until carriers unlock, then
+# mass carriers"). Cross-checked against https://lotv.spawningtool.com/build/166228/ (Hawk's fast
+# carriers, PvZ, 24 votes: a stargate, a void ray at ~3:15, the fleet beacon at ~3:47, a second
+# stargate and two carriers at ~4:41) and https://lotv.spawningtool.com/build/200559/ (Gemini's
+# CIA into Carriers, PvZ, Mar 2026: the same adept / stargate / stalker opening). Written for 12
+# starting workers (5.0.11 and 5.0.17 both start with 12).
+# Idea: gate, nexus, core; an adept and a stalker at home and a shield battery (~2:45) are all the
+# ground army; a stargate at ~2:25 and a void ray at ~3:10 (it keeps overlords and scouts out);
+# two more gases, a second stargate at ~3:40 and the fleet beacon at ~4:00; a forge at ~4:10 for
+# cannons; the third nexus at ~5:10 behind photon cannons; carriers from both stargates.
+# The two carrier steps are ours: the source lists none, but its supply goes from 52 (4:10) to 66
+# (4:45), two carriers' 12 supply on top of probes, as in Hawk's build (two carriers at 4:41).
+# Left out: probes (auto_worker), chrono boosts, a pylon at 5:11. The source has no warp gate
+# research (its gateway makes one adept and one stalker). `copilot play --build carrier`.
+# Format: see stargate.yaml.
+name:
+  zh: "神族打虫族/神族：两矿星门虚空辉光舰转航母（空军）"
+  en: "PvZ/PvP: two-base stargates, void rays into carriers (skytoss)"
+key: carrier
+race: protoss
+vs: [zerg, protoss]
+description:
+  zh: "神族空军：一个使徒一个追猎者守家，3:10 虚空辉光舰，3:40 第二个星门，4:00 舰队航标，约 4:45 两个航母，5:10 开三矿，光子炮守家（Spawning Tool）"
+  en: "Skytoss: adept and stalker at home, void ray 3:10, 2nd stargate 3:40, fleet beacon 4:00, two carriers ~4:45, third 5:10, cannons (Spawning Tool)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 17, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 26, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 27, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 30, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 33, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 41, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 43, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 43, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 47, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 50, item: PYLON, say: 第三个水晶塔, label: Pylon }
+  - { supply: 50, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 52, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 58, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 58, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 66, item: PHOTONCANNON, say: 光子炮, label: Photon Cannon }
+  - { supply: 68, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
+  - { supply: 80, item: PHOTONCANNON, say: 第二个光子炮, label: Photon Cannon }
+# Carriers, with the void rays that came first (the source: "void rays until carriers unlock").
+army:
+  CARRIER: 6
+  VOIDRAY: 3
+# !army tempest: tempests with the carriers against brood lords or the other skytoss (ours: the
+# source stops at ~5:40).
+armies:
+  carrier: { CARRIER: 6, VOIDRAY: 3 }
+  tempest: { CARRIER: 4, TEMPEST: 2, VOIDRAY: 2 }
+
+# The plan (format: builds/protoss/README.md). The source's: the adept, the stalker and the
+# battery hold the natural, void rays come first, carriers from ~4:45, the third behind cannons at
+# ~5:10. Ours (the source names no attack): the void ray keeps overlords off the natural (as in
+# HuShang's and Harstem's stargate builds), and the carriers move out with four.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { VOIDRAY: 1 }
+    label: Void Ray on the overlords
+    say: 虚空辉光舰好了，守分矿，赶走领主
+    say_en: "The Void Ray is out: hold the natural, chase Overlords away"
+    squads:
+      - { name: voidray, units: { VOIDRAY: 1 }, target: our_natural, say: 虚空辉光舰守分矿，赶走领主和侦查, say_en: "the Void Ray holds the natural and chases Overlords and scouts away" }
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { time: "5:10" }
+    label: Hold the third
+    say: 开三矿了，光子炮和航母守住三矿
+    say_en: "The third is up: hold it with cannons and Carriers"
+    squads:
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { CARRIER: 4 }
+    label: Carrier push
+    say: 四个航母好了，进攻
+    say_en: "Four Carriers are ready: attack"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source
+# names no scouting.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural, proxy], source: "ours: a probe after the gateway, the usual look at their opening" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army, tech], source: "ours: as in Gemini's CIA build (Spawning Tool 200559), the adept goes across the map for early aggression" }

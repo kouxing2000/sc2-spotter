@@ -60,9 +60,16 @@ army:
   OBSERVER: 1
   ORACLE: 1
 # !army disruptor: the source's later army (robotics bay at ~7:30, disruptors from ~8:15).
+# !army cia: chargelot, immortal, archon (CIA), more immortals from the robo at ~6:00: Gemini's
+# CIA build (https://lotv.spawningtool.com/build/200559/, PvZ, Mar 2026: the same stargate
+# opening, +1 charge, templar archives at ~5:15) and the metagame report's "Archon Immortal".
+# !army carrier: Gemini's late game there: two more stargates and a fleet beacon at ~9:05,
+# carriers with the chargelots and archons (the coach names the fleet beacon when money piles up).
 armies:
   archon: { ZEALOT: 10, ARCHON: 3, HIGHTEMPLAR: 1, IMMORTAL: 1, OBSERVER: 1, ORACLE: 1 }
   disruptor: { ZEALOT: 8, ARCHON: 4, HIGHTEMPLAR: 1, DISRUPTOR: 2, IMMORTAL: 1, OBSERVER: 1 }
+  cia: { ZEALOT: 8, IMMORTAL: 3, ARCHON: 3, HIGHTEMPLAR: 1, OBSERVER: 1 }
+  carrier: { ZEALOT: 8, ARCHON: 3, HIGHTEMPLAR: 1, IMMORTAL: 2, CARRIER: 3 }
 
 # The plan (format: builds/protoss/README.md). Joaco's (the source above): the void ray keeps
 # overlords and scouts out, the oracle hunts drones, the third goes down at ~4:00, and +1

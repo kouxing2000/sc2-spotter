@@ -60,9 +60,13 @@ army:
   OBSERVER: 1
   WARPPRISM: 1
 # !army blink: before the robotics bay is up.
+# !army disruptor: blink stalkers with disruptors from the same robotics bay instead of colossi
+# (TaeTae's PvT 4-gate blink into disruptor, https://lotv.spawningtool.com/build/125161/, 37
+# votes; Harstem's PvP BlinkStalker-Disruptor, https://lotv.spawningtool.com/build/138639/).
 armies:
   colossus: { STALKER: 8, ZEALOT: 6, COLOSSUS: 3, IMMORTAL: 1, OBSERVER: 1, WARPPRISM: 1 }
   blink: { STALKER: 12, OBSERVER: 1, WARPPRISM: 1 }
+  disruptor: { STALKER: 10, ZEALOT: 4, DISRUPTOR: 2, IMMORTAL: 1, OBSERVER: 1, WARPPRISM: 1 }
 
 # The plan (format: builds/protoss/README.md). MaxPax's (the source above) is a macro game: an
 # adept scouts, blink stalkers hold the third (~4:30), and the army moves out with two colossi

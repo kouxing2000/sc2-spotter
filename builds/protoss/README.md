@@ -16,6 +16,24 @@ cross-checked against a second source; the local game is 5.0.17, which brought 1
 | `3gatestalker` | PvP | 3-gate stalker pressure, natural ~3:25, blink, third ~6:40 |
 | `voidray` | PvZ | Harstem (2026-11-27, Steven: "辉光舰的"): two stargates of void rays, oracle, third ~4:05, +1 charge, storm, fleet beacon and a third stargate ~7:35 |
 
+More styles (2026-12-04, Steven: "我发现我们的战术种类还是有点过于少啊"):
+
+| key | matchup | what |
+| --- | --- | --- |
+| `carrier` | PvZ, PvP | skytoss (Spawning Tool, Ayzen): adept and stalker at home, void ray ~3:10, 2nd stargate ~3:40, fleet beacon ~4:00, two carriers ~4:45, third ~5:10 behind cannons |
+| `dtprism` | PvT, PvP | 6-gate DTs (Spawning Tool, daveod06): twilight ~2:15, robo, dark shrine ~3:00, warp prism to their main ~3:15, six gates, DTs warped at the prism ~4:30, charge |
+
+Practice builds (兵种专练, same day: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点"): one unit early and all game, its `army` built around it, a `plan` that uses it:
+
+| key | matchup | what |
+| --- | --- | --- |
+| `adept` | PvZ | 专练：使徒骚扰 / Practice: Adept harass (HuShang): two adepts shade into the drones, void ray at home, glaives ~3:50, third ~4:05, ten adepts attack ~5:05 |
+| `phoenix` | PvT | 专练：凤凰 / Practice: Phoenix (Harstem): stargate ~2:30, phoenixes nonstop from ~3:15 (six by ~6:05) to lift SCVs and catch medivacs, third ~4:00, charge, 8 gates, robo and bay |
+
+Army mixes to switch to in game (`!army NAME`), besides each build's own: `chargearchon` `cia`
+(chargelot immortal archon) and `carrier`; `voidray` `carrier`; `blinkcolossus` and
+`sentryblink` `disruptor` (blink stalker disruptor).
+
 Examples (the first set, kept):
 
 | key | matchup | what |

@@ -1,0 +1,108 @@
+# Practice build (兵种专练): adepts. Steven, 2026-12-04: "或者突出某一些兵种，或者某些兵种的搭配，
+# 有些玩家也许想把某个兵种练得更好一点". Adepts from the first one to an adept attack, with
+# shades into the mineral line all along: the unit is the plan.
+# Source: https://lotv.spawningtool.com/build/182635/ ("Voidray into Adept-Glaives", HuShang, with
+# his VOD; PvZ timing attack; patch 5.0.11, Jan 2024; 110 votes, 99%: the top-rated adept build
+# there since 2023. "A void ray to deny scouting, followed by a mass Adept and Glaives attack").
+# Cross-checked against https://lotv.spawningtool.com/build/190069/ (Hupsaiya's One Base Adept
+# all-in, PvX, Feb 2025, 27 votes, 100%: twilight and glaives right after the first adepts, 14
+# adepts hit at ~4:37). Written for 12 starting workers (5.0.11 and 5.0.17 both start with 12).
+# Idea: gate, nexus, core; two adepts (~2:10, ~2:35) and a stargate at ~2:20 for one void ray at
+# ~3:05; the twilight at ~3:25, gates 2-4 and resonating glaives at ~3:50; the third nexus at
+# ~4:05; adepts from every gate: 4 at ~4:20, 8 at ~4:45, 10 at ~5:05; then a robotics facility,
+# a forge and a shield battery by ~6:00. Left out: probes (auto_worker), chrono boosts, the
+# pylons after the third, four sentries at ~5:35 (the army: section asks for two), and adepts
+# 5-10 as steps: a step counts the adepts alive, and harassing adepts die (simtest 2026-12-04:
+# with steps for 8, 9 and 10 adepts the tracker sat behind from 5:24 and the coach skipped two;
+# the army: section asks every idle gate for adepts instead).
+# The harass and where each squad goes are ours (the source names only the attack): the first
+# two adepts shade into their mineral line, and in the attack four of them shade in while the
+# rest hit the natural. `copilot play --build adept`. Format: see stargate.yaml.
+name:
+  zh: "专练：使徒骚扰（神族打虫族，HuShang）"
+  en: "Practice: Adept harass (PvZ, HuShang)"
+key: adept
+race: protoss
+vs: [zerg]
+description:
+  zh: "兵种专练，使徒：两个使徒用影子切矿区，虚空辉光舰守家，3:50 光刃，4:05 开三矿，约 5:05 十个使徒进攻（HuShang，Spawning Tool）"
+  en: "Practice: adepts. Two adepts shade into the mineral line, void ray at home, glaives 3:50, third 4:05, 10 adepts attack ~5:05 (HuShang)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 21, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 21, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 26, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 33, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 41, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 42, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 45, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 45, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 45, item: ADEPTPIERCINGATTACK, say: 光刃, label: Resonating Glaives }
+  - { supply: 46, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
+  - { supply: 48, item: ADEPT, say: 第三个使徒，之后每个传送门一直出使徒, say_en: "third Adept; keep every gate making Adepts", label: Adept }
+  - { supply: 48, item: ADEPT, say: 第四个使徒, label: Adept }
+  - { supply: 56, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 56, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 79, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
+  - { supply: 79, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 82, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+# Adepts above all; the source's sentries and its one void ray with them.
+army:
+  ADEPT: 12
+  SENTRY: 2
+  VOIDRAY: 1
+# !army immortal: the robo at ~5:25 makes immortals: adept-immortal, as in DnS's adept/immortal
+# all-in (https://lotv.spawningtool.com/build/200997/, PvP, Nov 2026); ours for this build.
+armies:
+  adept: { ADEPT: 12, SENTRY: 2, VOIDRAY: 1 }
+  immortal: { ADEPT: 10, IMMORTAL: 2, SENTRY: 2, OBSERVER: 1, WARPPRISM: 1 }
+
+# The plan (format: builds/protoss/README.md). The source's: the void ray keeps scouts out, the
+# adepts with glaives attack at ~5:05 (by time, not by a count of adepts alive: harassing adepts
+# die, and the coach holds an attack while the army is short anyway). Ours: the first two adepts
+# shade into the mineral line (the practice: shade in, cancel or switch when lings come), and
+# the attack splits the adepts.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { ADEPT: 2 }
+    label: Adepts shade into the drones
+    say: 两个使徒去对面矿区，影子切进去杀工蜂，小狗来了就把影子拉走
+    say_en: "Two Adepts: shade into their mineral line and kill drones; shade away when Zerglings come"
+    squads:
+      - { name: adepts, units: { ADEPT: 2 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { time: "4:00" }
+    label: Hold the third
+    say: 开三矿了，守住三矿，两个使徒继续骚扰
+    say_en: "The third is up: hold it; the two Adepts keep harassing"
+    squads:
+      - { name: main, units: rest, target: our_third }
+      - { name: adepts, units: { ADEPT: 2 }, target: enemy_mineral_line }
+  - posture: attack
+    when: { ADEPTPIERCINGATTACK: done, time: "5:05" }
+    label: Glaive adept attack
+    say: 光刃好了，使徒进攻：四个使徒影子切主矿，其他打分矿
+    say_en: "Glaives are done, Adepts attack: four shade into their main, the rest hit the natural"
+    squads:
+      - { name: shades, units: { ADEPT: 4 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: enemy_natural }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source
+# names no scouting but the void ray keeping theirs out.
+scout:
+  - { who: worker, when: { supply: 14 }, look: [gas, natural], source: "ours: a probe after the pylon, the usual PvZ look at hatchery first or pool first" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army, third], source: "ours: the first adept's shade looks at their natural, the lings and a third" }
