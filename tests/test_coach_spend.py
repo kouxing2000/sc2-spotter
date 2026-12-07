@@ -183,13 +183,67 @@ def test_a_step_behind_a_minute_is_skipped_with_what_needs_it(race: str, tmp_pat
     assert said[3][0] == skip_t and said[3][1].text == words.build_line("build_next", "别的")
     assert coach.tracker is not None and set(coach.tracker.skipped) == {0, 1}
     assert coach.next_line is not None and coach.next_line.startswith("Next: ")
-    # done later, it counts as done; never the next step again
+    # done later, it counts as done; never the next step again. The unit that went with it is
+    # in the build again (deviation 207): its building is there now
     lines(coach, base(r, building(9, r.hall), building(10, r.prod)), 81.0, minerals=400)
     assert 0 in coach.tracker.done and 0 not in coach.tracker.skipped
     assert coach.status is not None and coach.status.current is not None
-    assert coach.status.current.index == 3
+    assert coach.status.current.index == 1 and not coach.tracker.skipped
     summary = coach.build_summary()
-    assert summary is not None and len(summary["skipped"]) == 1  # type: ignore[arg-type]
+    assert summary is not None and summary["skipped"] == []
+
+
+@pytest.mark.parametrize("race", RACES)
+def test_without_dependents_back_what_went_with_it_stays_skipped(race: str, tmp_path: Path) -> None:
+    """build_skip.dependents_back false: as before deviation 207, the unit stays skipped once
+    its building is done; the step after it is next."""
+    r = R[race]
+    facts = GameFacts(costs={r.prod: (150, 0), r.other: (125, 0)})
+    changes = {"build_skip": {"dependents_back": False}}
+    coach = coach_for(race, moved_on_build(tmp_path, race), changes, facts=facts)
+    run(coach, expanded(r), 0.0, 74.0, STEP_RULES, minerals=400)
+    lines(coach, base(r, building(9, r.hall), building(10, r.prod)), 81.0, minerals=400)
+    assert coach.tracker is not None and set(coach.tracker.skipped) == {1}
+    assert coach.status is not None and coach.status.current is not None
+    assert coach.status.current.index == 3
+
+
+def test_the_3rax_game_brings_stim_and_combat_shield_back_with_the_tech_lab() -> None:
+    """runs/20261206-210858 (3rax, TvZ): the tech lab, due from 2:54, skipped at 4:06 with stim
+    and Combat Shield (made at it, none there); the player started it at 4:11. From the order
+    on, stim is the build's next step again ("下一步: 兴奋剂" once the lab is done), and Combat
+    Shield is in the build (it was never researched that game)."""
+    build = load_build("builds/terran/3rax.yaml")
+    labs = {"BARRACKSTECHLAB": (50, 25), "STIMPACK": (100, 100), "SHIELDWALL": (100, 100)}
+    coach = coach_for("terran", build, facts=GameFacts(costs=labs))
+    hall = [building(1, "COMMANDCENTER"), worker(2, "SCV")]
+    lines(coach, hall, 0.0)  # what the game started with
+    index = {s.item: s.index for s in reversed(build.steps)}  # an item's first step
+    names = ["SUPPLYDEPOT", "BARRACKS", "REFINERY", "REAPER", "ORBITALCOMMAND", "COMMANDCENTER"]
+    names += ["SUPPLYDEPOT", "BARRACKSREACTOR", "BARRACKS", "BARRACKS", "ENGINEERINGBAY"]
+    own = [*hall, *(building(10 + i, name) for i, name in enumerate(names))]
+
+    def at(t: float, units: list[Any]) -> list[Reminder]:
+        s = replace(coach_snap(units, t, supply=37), minerals=400, vespene=200)
+        return coach.step(s, "auto", "auto")
+
+    t, said = 170.0, []
+    while t < 250.0 and not said:
+        said = [r for r in at(t, own) if r.rule == "build_skip"]
+        t += 0.5
+    assert said and coach.tracker is not None
+    lab, stim, shield = index["BARRACKSTECHLAB"], index["STIMPACK"], index["SHIELDWALL"]
+    assert {lab, stim, shield} <= set(coach.tracker.skipped)
+    # the player puts the tech lab on a barracks, 5 s later
+    heard = [r for r in at(t + 5.0, [*own, building(40, "BARRACKSTECHLAB", progress=0.3)])]
+    assert not {stim, shield} & set(coach.tracker.skipped)
+    assert coach.status is not None and coach.status.current is not None
+    assert coach.status.current.item == "STIMPACK"
+    heard += at(t + 30.0, [*own, building(40, "BARRACKSTECHLAB")])
+    said = [r.text for r in heard if r.rule == "build_next"]
+    assert said and all("兴奋剂" in text for text in said)
+    summary = coach.build_summary()
+    assert summary is not None and summary["skipped"] == []
 
 
 @pytest.mark.parametrize("race", RACES)
@@ -408,6 +462,53 @@ def test_tech_the_build_still_has_is_left_to_the_build(race: str, tmp_path: Path
     assert said and not any(x.text.startswith(tech) for _, x in said)
 
 
+@pytest.mark.parametrize("unit_name, maker", [("MARAUDER", "BARRACKS"), ("RAVEN", "STARPORT")])
+def test_the_game_s_generic_tech_lab_is_the_one_on_its_maker(
+    unit_name: str, maker: str, tmp_path: Path
+) -> None:
+    """SC2's tech_requirement for a marauder or a raven is the generic TECHLAB, a type no unit
+    has: "晶矿多了: 造TECHLAB, 掠夺者要用" with a barracks tech lab there (Steven's game
+    runs/20261204-172623, 4 times; the 3rax simtest once bank_minerals spoke, deviation 205),
+    "先造TECHLAB, 渡鸦要用" in a simtest. It is the tech lab on its maker."""
+    from copilot.coach.requirements import needs
+
+    facts = GameFacts(requires={unit_name: "TECHLAB"}, attached={unit_name: True})
+    assert needs(unit_name, facts).addon == f"{maker}TECHLAB"
+    assert needs(unit_name, facts).building is None
+    r = R["terran"]
+    build = build_file(tmp_path, "terran", [(200, r.other, "别的")], {"MARINE": 10, unit_name: 4})
+    words = load_messages(race="terran")
+    tech = words.reminder("spend_tech").split("{")[0]
+    lab = f"{maker}TECHLAB"
+    have = [busy(20, "BARRACKS"), busy(21, maker), busy(22, lab)]
+    if maker == "STARPORT":
+        have.append(busy(23, "FACTORY"))
+    said = run(
+        coach_for("terran", build, facts=facts),
+        base(r, *have),
+        0.0,
+        200.0,
+        ("bank_minerals",),
+        minerals=800,
+        income=100,
+    )
+    assert said and not any(x.text.startswith(tech) for _, x in said)
+    assert not any("TECHLAB" in x.text for _, x in said)
+    said = run(
+        coach_for("terran", build, facts=facts),
+        base(r, *(u for u in have if u.type_name != lab)),
+        0.0,
+        200.0,
+        ("bank_minerals",),
+        minerals=800,
+        income=100,
+    )
+    text = words.reminder("spend_tech").format(
+        building=words.unit_name(lab), unit=words.unit_name(unit_name)
+    )
+    assert text in [x.text for _, x in said]
+
+
 @pytest.mark.parametrize("race", RACES)
 def test_no_upgrade_building_by_five_minutes(race: str, tmp_path: Path) -> None:
     r = R[race]
@@ -517,6 +618,111 @@ def test_a_moment_idle_between_units_still_counts_as_busy(tmp_path: Path) -> Non
     assert more_lines(coach, own, 25.0, minerals=1000) == [
         words.reminder("production_more").format(name=name)
     ]
+
+
+# a production building the army mix uses, one it does not (tech), what the tech one would be
+# told to make, and the mix (deviation 205)
+TECH_IDLE = {
+    "terran": ("BARRACKS", "FACTORY", "HELLION", {"MARINE": 12, "MARAUDER": 3}),
+    "protoss": ("GATEWAY", "ROBOTICSFACILITY", "IMMORTAL", {"ZEALOT": 10}),
+}
+TECH_COSTS = GameFacts(
+    costs={
+        "MARINE": (50, 0),
+        "HELLION": (100, 0),
+        "WIDOWMINE": (75, 25),
+        "ZEALOT": (100, 0),
+        "IMMORTAL": (275, 100),
+    }
+)
+
+
+def tech_idle_lines(
+    race: str, tmp_path: Path, army: dict[str, int], changes: dict[str, Any] | None = None
+) -> list[tuple[float, Reminder]]:
+    """Three busy production buildings of the mix, the tech one idle all along, 1500 banked
+    (the 3rax game from 7:30: barracks busy, the factory idle)."""
+    made, tech, _, _ = TECH_IDLE[race]
+    build = build_file(tmp_path, race, [(200, R[race].other, "别的")], army)
+    coach = coach_for(race, build, changes, facts=TECH_COSTS)
+    own = base(R[race], *(busy(20 + i, made) for i in range(3)), building(30, tech))
+    rules = ("idle_production", "bank_minerals")
+    return run(coach, own, 60.0, 130.0, rules, minerals=1500, vespene=500, income=1500)
+
+
+def tech_idle_text(race: str) -> str:
+    _, tech, tech_unit, _ = TECH_IDLE[race]
+    words = load_messages(race=race)
+    return words.reminder("idle_production").format(
+        name=words.unit_name(tech), unit=words.unit_name(tech_unit)
+    )
+
+
+@pytest.mark.parametrize("race", ["terran", "protoss"])
+def test_a_tech_building_the_army_mix_does_not_use_is_not_watched(
+    race: str, tmp_path: Path
+) -> None:
+    """runs/20261206-210858 (3rax): the factory, there for the starport, idle from 7:30 to the
+    end: "工厂空闲: 造恶火" eight times, and nothing about the 800-2700 banked. With the mix's
+    production all busy, it now says how many barracks to have; the factory is not named."""
+    made = TECH_IDLE[race][0]
+    said = tech_idle_lines(race, tmp_path, TECH_IDLE[race][3])
+    words = load_messages(race=race)
+    texts = [x.text for _, x in said]
+    assert tech_idle_text(race) not in texts
+    # "兵营都在忙, 钱也攒着: 再造一个" or "...: 补到" (the number)
+    name = words.unit_name(made)
+    keys = ("production_more", "production_more_to")
+    marks = [words.reminder(k).split("{name}")[1].split("{")[0] for k in keys]
+    assert any(text.startswith(name + mark) for text in texts for mark in marks)
+
+
+@pytest.mark.parametrize("race", ["terran", "protoss"])
+def test_mix_only_off_or_no_army_shares_watch_every_production_building(
+    race: str, tmp_path: Path
+) -> None:
+    """idle_production.mix_only false, or a build without army shares: the idle tech building
+    is named as before ("工厂空闲: 造恶火"), and production is not all busy."""
+    idle = tech_idle_text(race)
+    off = tech_idle_lines(
+        race, tmp_path, TECH_IDLE[race][3], {"idle_production": {"mix_only": False}}
+    )
+    assert [x.text for _, x in off][:1] == [idle]
+    no_army = tech_idle_lines(race, tmp_path, {})
+    assert [x.text for _, x in no_army][:1] == [idle]
+
+
+def test_a_bio_build_switched_to_mines_watches_the_factory() -> None:
+    """`!army mines` puts a widow mine in the mix: the factory makes part of it, so it is
+    watched again ("工厂空闲: 造寡妇雷")."""
+    coach = coach_for("terran", load_build("builds/terran/3rax.yaml"), facts=TECH_COSTS)
+    own = base(R["terran"], *(busy(20 + i, "BARRACKS") for i in range(3)), building(30, "FACTORY"))
+    assert run(coach, own, 60.0, 70.0, ("idle_production",), minerals=1500, vespene=500) == []
+    assert coach.set_army("mines")
+    said = run(coach, own, 70.0, 80.0, ("idle_production",), minerals=1500, vespene=500)
+    words = load_messages(race="terran")
+    text = words.reminder("idle_production").format(
+        name=words.unit_name("FACTORY"), unit=words.unit_name("WIDOWMINE")
+    )
+    assert [x.text for _, x in said][:1] == [text]
+
+
+def test_every_base_full_by_the_copilot_s_target(tmp_path: Path) -> None:
+    """runs/20261206-210858: 36 SCVs on two bases from 6:10 to 11:18, auto_worker's target (the
+    main drying, gas workers taken off while gas piled up), so it trained none; the coach's
+    "every base full" was 16 a base + 3 a refinery (38-44), so "开分矿" never came with
+    1000-2000 banked. It reads auto_worker's target and count now (deviation 206), as
+    worker_idle does (deviation 200)."""
+    r = R["terran"]
+    build = build_file(tmp_path, "terran", [(200, r.supply, "补给")], {})
+    expand = load_messages(race="terran").reminder("spend_expand")
+    workers = [worker(100 + i, r.worker) for i in range(11)]  # 12 with the base's: < 16
+    for target, said_it in ((12, True), (13, False)):
+        coach = coach_for("terran", build, facts=GameFacts(costs={"COMMANDCENTER": (400, 0)}))
+        coach.worker_target = lambda s, n=target: n
+        coach.worker_count = lambda s: 12
+        said = run(coach, base(r, *workers), 0.0, 10.0, ("bank_minerals",), minerals=800)
+        assert ([x.text for _, x in said][:1] == [expand]) is said_it
 
 
 def test_the_pvz_game_skips_the_stargate_with_the_void_ray_and_the_oracle() -> None:

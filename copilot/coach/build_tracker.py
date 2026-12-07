@@ -39,7 +39,8 @@ to it again (the game refused the order, or it was cancelled), the step is open 
 the step stayed done, 28/29 with no nest all game. Steps are done in any order; the current step is
 the first one neither done nor skipped. The coach skips a step left behind (`skip`; Steven,
 2026-11-27, copilot/coach/rules_skip.py): it is never the current step again, and counts as done
-if it is done later.
+if it is done later. The later steps skipped with it for want of its building (`skipped_for`)
+are in the build again once that building is there (`unskip`; deviation 207).
 A unit a step made still counts for it once it has morphed on (MORPHED_INTO: a roach into a
 ravager, a hydralisk into a lurker, as a lair is still a hatchery). 2026-12-04, the ravager
 practice build: two roaches became ravagers while the last two roach eggs hatched, so "six
@@ -357,6 +358,9 @@ class BuildTracker:
         self.done_at: dict[int, float] = {}  # step index -> game seconds
         self.auto: set[int] = set()  # of done: left to auto_supply (`skip` in update)
         self.skipped: dict[int, float] = {}  # step index -> when it was skipped (not done)
+        # of skipped: a later step that went with a skipped one for want of these items (the
+        # coach's dependents; they come back once one is there, rules_skip.bring_back)
+        self.skipped_for: dict[int, frozenset[str]] = {}
         self.order_grace_s = order_grace_s
         # of done: done on orders alone so far -> when the orders last added up to it
         self.on_order: dict[int, float] = {}
@@ -452,6 +456,7 @@ class BuildTracker:
                 self.done.add(step.index)
                 self.done_at[step.index] = snap.time
                 self.skipped.pop(step.index, None)
+                self.skipped_for.pop(step.index, None)
                 if auto:
                     self.auto.add(step.index)
                 elif not self.built(step, snap):
@@ -501,11 +506,27 @@ class BuildTracker:
         near = self.reached(current, snap, ahead=True)
         return BuildStatus(current, near, due, due_for, ())
 
-    def skip(self, indexes: Iterable[int], now: float) -> None:
-        """Leave these steps (not done): never the current step again (done if done later)."""
+    def skip(
+        self,
+        indexes: Iterable[int],
+        now: float,
+        waiting_for: Mapping[int, frozenset[str]] | None = None,
+    ) -> None:
+        """Leave these steps (not done): never the current step again (done if done later).
+        `waiting_for`: of them, the ones skipped for want of these items (`skipped_for`)."""
         for i in indexes:
             if i not in self.done:
                 self.skipped.setdefault(i, now)
+                if waiting_for is not None and i in waiting_for:
+                    self.skipped_for[i] = waiting_for[i]
+                else:
+                    self.skipped_for.pop(i, None)  # skipped for itself
+
+    def unskip(self, indexes: Iterable[int]) -> None:
+        """These skipped steps are in the build again (the first one not done is current)."""
+        for i in indexes:
+            self.skipped.pop(i, None)
+            self.skipped_for.pop(i, None)
 
     def passed(self, step: BuildStep) -> int:
         """How many steps after this one are done, but those left to auto_supply."""

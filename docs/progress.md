@@ -10319,3 +10319,60 @@ Steven（2026-12-06，打完一局）：“我现在老是发现，我选了scv�
 - 改了选中马上又改回原样（同一帧看不到变化）不算他的操作。
 
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（232 个文件）、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2625 个全过。没有 push，没有合进 master。
+## 复盘 3 兵营那局：科技建筑闲着不再挡住花钱的话、开分矿按副驾的农民目标、跳过的研究跟着挂件回来（2026-12-06，复盘会话；偏差 205、206、207）
+
+Steven：“刚打完一盘，你帮我再看一看有哪些我们做得不好的 COPILOT 方面”。那一局是 `runs/20261206-210858`：人族 3rax（死神开矿三兵营）打虫族，14:53 胜。存钱平均 862/375，最多 2718/1810；build 做了 17/18，战斗盾跳过；人口卡 2 次共 6.1 秒；结束时农民 27 + 18。
+
+**发现**（按对玩家的打扰排）
+1. **改了（偏差 205）**：7:36–14:36 每 60 秒说一次“工厂空闲：造恶火”，共 8 次。这段时间存着 800–2700 晶矿，7 分多钟没有一句“晶矿多了”或“再造兵营”。build 的兵种配比只有陆战队、掠夺者、医疗运输机，工厂是为星港开科技的。idle_production 有话说时 bank_minerals 不说；production_more 要所有生产建筑都忙，工厂一直闲着。所以两条都没出声。
+2. **改了（偏差 206）**：农民 6:10–11:18 停在 36 个，第三矿 11:19 才下。36 是 auto_worker 的目标：主矿快挖完，气多了把气矿上的农民撤下。spend 的“开分矿”要“每个基地都满了”，用的却是 16/矿 + 3/气（38–44 个），按这个永远不满，所以“开分矿”说不出来。
+3. **改了（偏差 207）**：4:06 说“先跳过兵营科技挂件”，兴奋剂和战斗盾跟着跳过（`rules_skip` 的 dependents：后面要它、现在没有）。4:11 你就下了科技挂件，可跳过的步不回来，build_next 再也不指兴奋剂和战斗盾。只有 upgrade_next 提过：兴奋剂 4:51、5:56，战斗盾 5:11、6:20。兴奋剂 7:02 才升，战斗盾到最后也没升（17/18）。build 的 plan 要兴奋剂、战斗盾和医疗运输机都好了才说“推对面三矿”，所以这句一直没说。
+4. **没改（设计，见下面“留给 Steven”）**：0:55–1:10 有 15 秒没造 SCV。在造的气矿不算进 auto_worker 的目标，造好以后才加 3 个。
+5. **没改（统计）**：人口卡的 6.1 秒是统计的假象。两次是 0:30–0:36（15/15）和 2:07–2:08（23/23）。统计把“已用人口（含在造的）等于上限”都算作卡人口；那两次 SCV 还在造，补给站在它出来前就好了，没有生产建筑真的在等。auto_supply 的 13 次 HOLD 一共 5.5 秒，最长 3.4 秒。
+6. **低，没改**：1895 个命令里游戏拒了 10 个。NotSupported 7 个：baneling_split 4、low_hp_retreat 2、support_safety 1，是对陆战队、掠夺者、医疗运输机的 move；kite 的 Error 3 个。退避都管住了，`behavior_errors` 为空，telemetry 没丢。
+7. **小，没改**：聊天上有三处。14:02 侦察那句太长。“兵营空闲：造陆战队”在科技挂件那步落后时照样说。4:09 的“兴奋剂要先有兵营科技挂件”紧跟在 4:06 的跳过之后，两句意思相近。
+8. **改了（不是偏差，是 bug）**：改完 1 以后跑 3rax 的 simtest，bank_minerals 能说话了，可 6:36、7:22 说的是“晶矿多了：造TECHLAB，掠夺者要用”，兵营科技挂件 3:12 就有了。你 12-04 那局（`runs/20261204-172623`）也说过 4 次，一个 simtest 里还有“先造TECHLAB，渡鸦要用”。原因：开局读的游戏数据里，掠夺者、渡鸦的 `tech_requirement` 是通用的 `TECHLAB`，没有哪个单位是这个类型，所以永远“缺”，名字也没有翻译。现在 `copilot/coach/requirements.py` 的 `needs` 把它当成造它的建筑上的挂件（`BARRACKSTECHLAB`、`STARPORTTECHLAB`），和 `require_attached` 一致。
+
+**改了什么**
+- **偏差 205**（守则 9，`copilot/coach/rules_production.py` 的 `watched`，Coach 上有同名转发）：有兵种配比时（build 的 `army:`、`!army`），idle_production 和 production_more 只看能造配比里兵种的生产建筑（burnysc2 的 `TRAIN_INFO`；执政官按圣堂武士算）。别的算科技建筑，闲着不说，也不挡“都忙了再造一个”。没有配比、或者配置关掉时，和以前一样。改 build（比如 `!army` 换成寡妇雷）以后工厂又算。配置是 `coach.idle_production.mix_only`，默认 true。
+- **偏差 206**（守则 9，`copilot/coach/spend.py` 的 expand）：“每个基地都满了”改用 auto_worker 的目标和计数（`Coach.workers_short`），和 worker_idle 一样（偏差 200）。没有 auto_worker 的目标时，照旧用 16/3。这是让两条规则对“够不够”的判断一致，没加配置项，跟着 auto_worker 自己的配置走。
+- **偏差 207**（守则 9，`copilot/coach/build_tracker.py`、`copilot/coach/rules_skip.py`）：跟着一项一起跳过的步，会记下它等的是什么（`BuildTracker.skipped_for`）。那个建筑有了（在造也算），这些步就回到 build 里（`rules_skip.bring_back`、`BuildTracker.unskip`），build_next 重新指它们。被跳过的那一项本身不回来。配置是 `coach.build_skip.dependents_back`，默认 true；设成 false 就和以前一样。
+- **通用的 TECHLAB**（发现 8，bug，没编偏差号，没加配置）：`requirements.needs` 里，游戏的科技前置是 `TECHLAB` 或 `REACTOR` 时，换成造它的建筑上的挂件。
+
+**单测**（都在 `tests/test_coach_spend.py`；`SC2PATH` 指向空目录，pytest 2619 个全过）
+- 3rax 原样重放：约 230 秒跳过兵营科技挂件，挂件开工（进度 0.3）后兴奋剂和战斗盾回来，build_next 说兴奋剂。关掉 `dependents_back` 时，这个测试会失败（试过）。
+- 三族各一个：关掉 `dependents_back` 时，跟着跳过的照旧跳过。
+- 人族、神族：配比用不到的科技建筑（重工厂、机械台）闲着不说，兵营、传送门都忙时 production_more 照说。
+- `mix_only` 关掉或没有配比时，每个生产建筑都看。bio build 换成寡妇雷后，重工厂又看。
+- “每个基地都满了”按副驾的目标：目标低于 16/矿时说开分矿。
+- 原有的跳过测试改了期望：兵营造好后，跳过的那步回来。
+- 掠夺者、渡鸦各一个：游戏说要 `TECHLAB` 时，有兵营（星港）科技挂件就不说“造……”，也不出现 `TECHLAB` 这个词；没有时说“晶矿多了：造兵营科技挂件，掠夺者要用”。不改 `needs` 时，这个测试会失败（试过）。
+
+**场景**
+- 新的 `scenarios/spend_expand.py`（nightly）：5000 晶矿，主矿只留 4 片矿（目标 8，现有 12 个 SCV），要在 15 秒内说“晶矿多了，农民也满了：开分矿”，之前没有普通的“花钱”。
+- `scenarios/hints.py` 多了第 3 条检查（`tech_quiet`）：配比只有陆战队（神族只有狂热者），旁边摆一个闲着的重工厂（机械台），它不该被说，兵营都忙时要说“再造一个”。
+- `scenarios/spend.py` 多了 `back` 和 `back_made` 两条检查（神族、虫族）：跳过后 5 秒 debug 摆出那个建筑，跟着跳过的那步要回到当前，并且被造出来。人族那一轮没有跟着跳过的步，期望改成 “Build done, 1 skipped”。
+
+**对局**（都在这个 worktree 的 `runs/` 下，每局都不到 4 分钟）
+
+| 命令 | 结果 |
+| --- | --- |
+| `copilot scenario spend_expand` | PASS，`runs/scenario-spend_expand-terran-20261206-215115`：目标 8、SCV 12，5.9 秒说“开分矿”，墙钟 21 秒 |
+| `copilot scenario hints` | PASS，`runs/scenario-hints-terran-20261206-215150`：重工厂没被说，22.0 秒说“兵营都在忙……再造一个兵营”，墙钟 23.5 秒 |
+| `copilot scenario hints --config <mix_only: false>` | 预期的 FAIL（旧行为），`runs/scenario-hints-terran-20261206-215224`：3.8、13.9、34.3 秒说“工厂空闲：造恶火”，`busy_line`、`tech_quiet` 不过 |
+| `copilot scenario hints --race protoss` | PASS，`runs/scenario-hints-protoss-20261206-215306`，墙钟 36.7 秒 |
+| `copilot scenario spend --race protoss` | PASS，`runs/scenario-spend-protoss-20261206-215352`：60.5 秒跳过，65.5 秒摆星门，66.0 秒虚空辉光舰回到下一步并造出，“Build done”，墙钟 40.1 秒 |
+| `copilot scenario spend --race zerg` | 第一次 `money_tech` FAIL（`runs/scenario-spend-zerg-20261206-215442`）：钱那条检查的窗口被我截到了摆建筑之前，是场景的错。分开两个窗口以后 PASS，`runs/scenario-spend-zerg-20261206-215534`，墙钟 33.7 秒 |
+| `copilot scenario spend --race terran` | PASS，`runs/scenario-spend-terran-20261206-215625`，“Build done, 1 skipped”，墙钟 70.8 秒 |
+| `copilot simtest --race terran --build 3rax --vs zerg --difficulty Easy --minutes 9`（改 TECHLAB 之前） | 胜，0 个标记，`runs/simtest-terran-20261206-220222`，游戏 454 秒、墙钟 120 秒。重工厂 4:41 造好，没有一句“工厂空闲”；bank_minerals 说了 3 次：6:53 开分矿，6:36、7:22 两次“造TECHLAB”（发现 8） |
+| 同一条命令（改了 TECHLAB 以后） | 胜，0 个标记，`runs/simtest-terran-20261206-221020`，游戏 440 秒、墙钟 106 秒。没有“工厂空闲”，也没有 `TECHLAB`；5:29 说“兵营都在忙，钱也攒着：补到八个兵营”，6:35 说“晶矿多了，农民也满了：开分矿” |
+
+两局 simtest 里模拟玩家都在 4:38 左右放弃了战斗盾（“no researcher free”：唯一的科技挂件在升兴奋剂），教练说“先跳过战斗盾”。这是上面“模拟玩家”一节记过的老问题；被跳过的是这一项本身，不是跟着跳过的，所以按偏差 207 不回来。
+
+**留给 Steven 的决定**
+1. **跳过的步回来，要不要有时间限制？** 现在没有：很久以后为了别的用途下了这个建筑，跟着跳过的研究也会回来，可能再被跳过一次，多一句“先跳过”。建议先这样，等真对局里看到再说。
+2. **在造的气矿算不算进农民目标？**（发现 4）建议算，像 Z37 算在造的基地那样，0:55–1:10 的 15 秒空当就没了。这会改 auto_worker 的开局，三族都受影响，所以没直接改。
+3. **人口卡的统计**（发现 5）：建议只在有生产建筑因为人口满了而在等的时候才算。现在的数会让 auto_supply 看起来比实际差。只改 telemetry，不改行为。
+4. **配比外的生产建筑完全不提吗？**（偏差 205）现在一句不说。如果你希望偶尔提醒（比如“工厂空着”，冷却 3 分钟），可以再加。建议保持不说：build 里那个工厂是科技用的。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2619 个全过。没有 push，没有合进 master。

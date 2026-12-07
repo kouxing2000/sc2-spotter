@@ -42,6 +42,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "the coach after the opening (any race, --race): a step left behind skipped, the next "
         "upgrade, what banked money is for",
     ),
+    "spend_expand": (
+        "scenarios.spend_expand",
+        "banked minerals, every base full by auto_worker's count (any race, --race): expand",
+    ),
     "scout": (
         "scenarios.scout",
         "the coach's scouting (any race, --race): a timing, not seen for a while, a proxy read",

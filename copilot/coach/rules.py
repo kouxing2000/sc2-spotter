@@ -15,14 +15,17 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
   build_skip       the current step left behind once you moved on (behind 60 s and a later
                    step done, or 2 later steps done and due 60 s): skipped, "先跳过星门" once,
                    with the steps that need it (not one that more than 3 need); the next
-                   step is the build's real next one (Steven, 2026-11-27; rules_skip.py)
+                   step is the build's real next one (Steven, 2026-11-27; rules_skip.py). The
+                   steps that need it come back once it is there (deviation 207)
   upgrade_next     an idle upgrade building and the next level of a chain the army uses:
                    "锻炉空着: 升地面攻击二级", or "地面攻击二级要先有暮光议会" (upgrades.py)
   build_prereq     the current step (near or due) needs a building that is neither built nor
                    on the way: "先造暮光议会, 闪烁要用" (copilot/coach/requirements.py), at most
                    1 + max_repeats per step
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
-  idle_production  a production building idle > idle_s and the cheapest unit affordable
+  idle_production  a production building idle > idle_s and the cheapest unit affordable; with
+                   army shares only one that makes a unit of the mix (deviation 205: a bio
+                   build's factory is tech, rules_production.watched)
   worker_idle      a townhall idle > idle_s and fewer workers than the target: auto_worker's
                    own target and count, so remind says what auto would train (a townhall
                    being built counts; deviation 200)
@@ -442,6 +445,7 @@ class Coach:
         self._track_idle(snap)
         self._track_bank(snap)
         if self.tracker is not None:
+            rules_skip.bring_back(self, snap)  # skipped for want of a building that is there now
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
             self._completed.extend(self.status.completed)
             self._skip_line = self._check_skip(snap) if self.enabled else None
@@ -643,6 +647,9 @@ class Coach:
 
     def army_count(self, unit: str, snap: Snapshot) -> int:
         return rules_production.army_count(self, unit, snap)
+
+    def watched(self, type_name: str) -> bool:
+        return rules_production.watched(self, type_name)
 
     # ------------------------------------------------------------ build more (deviation 187)
 

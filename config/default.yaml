@@ -767,6 +767,9 @@ coach:
     backoff: 2.0
     max_cooldown_s: 60.0
     # the buildings it watches and what it suggests without army shares: the race's `suggest`
+    # 2026-12-06 (deviation 205): with army shares, only those that make a unit of the mix; the
+    # others are tech (a bio build's factory: no "工厂空闲：造恶火", and "all busy" can be said)
+    mix_only: true
     # none idle the other way round (2026-11-26): every one busy short_s with min_minerals free
     # all along: "兵营都在忙，钱也攒着：再造一个兵营" (Zerg: its larva_short); bank_minerals quiet then
     # Steven, 2026-11-27 ("他没有说让我补到6个兵营啊"): it says how many to have ("传送门补到六个"):
@@ -804,9 +807,11 @@ coach:
   # once, "Skipped: Stargate" on screen; its run goes with it, and (dependents) later steps that
   # need it while there is none. Never one that more than max_dependents later steps need (the
   # first gateway, a core, a barracks: a slow start). Done later, it counts; never next again.
+  # 2026-12-06 (deviation 207, dependents_back): the steps that went with it are in the build
+  # again once what they waited for is there (a tech lab 5 s late: stim, Combat Shield back).
   build_skip:
     { enabled: true, priority: 79, behind_s: 60.0, behind_passed: 1, passed_steps: 2, passed_s: 60.0,
-      dependents: true, max_dependents: 3 }
+      dependents: true, max_dependents: 3, dependents_back: true }
   # Steven, 2026-11-26 ("比如系统提醒你该造兵营了，但当时还没有足够的钱。等有了足够的钱的时候，
   # 我们能不能再次提醒用户？"): a step said while you could not pay for it is said once more when
   # you can ("钱够了：兵营", its keys; on screen "Can afford now: Barracks"): the money left after

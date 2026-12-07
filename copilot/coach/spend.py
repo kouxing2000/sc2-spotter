@@ -13,8 +13,13 @@ may be said:
             "晶矿多了: 造圣堂文献馆, 高阶圣堂武士要用"
   upgrades  from upgrades_from_s, no building for the first upgrade chain the army uses
             (copilot/coach/upgrades.py): "晶矿多了: 造锻炉, 升攻防"
-  expand    every base full (worker_idle's target), no townhall on the way, a base free (team
-            games), the townhall paid for: "晶矿多了, 农民也满了: 开分矿"
+  expand    every base full, no townhall on the way, a base free (team games), the townhall
+            paid for: "晶矿多了, 农民也满了: 开分矿". Full: Coach.workers_short, auto_worker's
+            target and count when the pipeline gives them (a drying base at its need, the gas
+            at auto_gas's plan), as worker_idle's (deviation 200). 2026-12-06 (deviation 206):
+            it was 16 a base + 3 a gas building, so with auto_worker done at 36 SCVs on two
+            bases (the main drying, gas workers taken off) it was never full, and from 7:10 to
+            11:19 nothing said to expand with 1000-2000 minerals banked
 and nothing while upgrade_next has a level to say; else "晶矿多了, 花钱". Each line at most
 1 + max_repeats times, repeat_after_s apart, then not for forget_s (said_log kind "spend").
 
@@ -134,16 +139,9 @@ def expand(coach: Coach, snap: Snapshot) -> list[Advice]:
         return []  # none, or one on the way: you are expanding
     if coach.tracker is not None and coach.tracker.have(item, snap) > len(halls):
         return []  # a worker is on the way to build it
-    c = coach.cfg.worker_idle
-    gases = sum(
-        1
-        for u in snap.own.values()
-        if u.type_name in race.gas_buildings and u.build_progress >= 1.0
-    )
-    target = min(c.max_workers, c.per_base * len(halls) + c.per_gas * gases)
     workers = sum(1 for u in snap.own.values() if u.type_name == race.worker)
-    if workers < target:
-        return []
+    if coach.workers_short(snap, len(halls), workers):
+        return []  # auto_worker's target and count (deviation 206), as worker_idle's
     if snap.allies and free_bases_in(snap) == []:
         return []  # a team game with every base taken
     cost = coach.facts.costs.get(item)

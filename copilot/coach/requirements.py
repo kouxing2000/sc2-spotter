@@ -27,6 +27,7 @@ from copilot.coach.facts import GameFacts
 # They make buildings or units but are always there (a worker, larva): never "missing"
 ALWAYS_THERE = frozenset({"SCV", "PROBE", "DRONE", "LARVA", "MULE"})
 ADDON_MAKERS = ("BARRACKS", "FACTORY", "STARPORT")
+GENERIC_ADDONS = frozenset({"TECHLAB", "REACTOR"})  # the game's names for any maker's add-on
 MAX_DEPTH = 6
 
 
@@ -101,8 +102,16 @@ def needs(item: str, facts: GameFacts | None = None) -> Needs:
     addon = base.addon
     if item in facts.requires:
         building = facts.requires[item]
-    if item in facts.attached and base.makers and base.makers[0] in ADDON_MAKERS:
-        addon = f"{base.makers[0]}TECHLAB" if facts.attached[item] else None
+    maker = base.makers[0] if base.makers and base.makers[0] in ADDON_MAKERS else None
+    if building in GENERIC_ADDONS:
+        # SC2's tech_requirement for a marauder, a tank, a raven: the generic TECHLAB, a type no
+        # unit has, so it was missing forever ("晶矿多了: 造TECHLAB, 掠夺者要用" with a barracks
+        # tech lab there, runs/20261204-172623). It is the add-on on its maker.
+        if maker is not None:
+            addon = f"{maker}{building}"
+        building = base.building
+    if item in facts.attached and maker is not None:
+        addon = f"{maker}TECHLAB" if facts.attached[item] else None
     return Needs(makers=base.makers, building=building, addon=addon, by=base.by)
 
 

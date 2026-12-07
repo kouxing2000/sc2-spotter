@@ -15,6 +15,10 @@ stays free. Checks, from the coach's lines, by END_S:
      though 5000 are banked all along. Zerg: not asked (its form is larva_short, zerg_larva's)
   2. every race: "气不够, 气矿都满了: 再造一个气矿" (gas_more) once, at least gas_more.window_s in,
      with the gas building's three workers on it
+  3. Terran, Protoss (2026-12-06, deviation 205): the build's army mix is what the two make
+     (marines, zealots), and a third production building it does not use stands idle all along
+     (a factory, a robotics facility: tech, as a bio build's factory is). It is never named
+     ("工厂空闲: 造恶火"), and 1 still comes: before, that line kept "all busy" from being said
 Pass: all of them.
 """
 
@@ -50,6 +54,9 @@ class Case:
     lab: UnitTypeId  # where the build's upgrade is researched
     upgrade: str
     gas: UnitTypeId
+    # a production building the build's army mix does not use, idle (None: Zerg), and the mix
+    tech: UnitTypeId | None = None
+    army: str | None = None
 
 
 RACES = {
@@ -60,6 +67,8 @@ RACES = {
         U.ENGINEERINGBAY,
         "TERRANINFANTRYWEAPONSLEVEL1",
         U.REFINERY,
+        U.FACTORY,
+        "MARINE",
     ),
     "protoss": Case(
         U.GATEWAY,
@@ -68,6 +77,8 @@ RACES = {
         U.FORGE,
         "PROTOSSGROUNDWEAPONSLEVEL1",
         U.ASSIMILATOR,
+        U.ROBOTICSFACILITY,
+        "ZEALOT",
     ),
     "zerg": Case(None, None, U.OVERLORD, U.EVOLUTIONCHAMBER, "ZERGMELEEWEAPONSLEVEL1", U.EXTRACTOR),
 }
@@ -93,6 +104,15 @@ def load_production_mark(language: str, race: str) -> str:
     )
 
 
+def tech_name(language: str, race: str) -> str:
+    """The idle tech building's name in game.language ("" for Zerg): an idle_production line
+    about it starts with it ("工厂空闲: 造恶火")."""
+    from copilot.coach.messages import load_messages
+
+    tech = RACES[race].tech
+    return load_messages(race=race, language=language).unit_name(tech.name) if tech else ""
+
+
 def build_file(race: str, case: Case) -> str:
     path = RUNS_DIR / f"hints-build-{race}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -104,6 +124,7 @@ def build_file(race: str, case: Case) -> str:
                 f"race: {race}",
                 "steps:",
                 f"  - {{ supply: 12, item: {case.upgrade}, say: 升级, label: Upgrade }}",
+                *(["army:", f"  {case.army}: 1"] if case.army is not None else []),
                 "",
             ]
         ),
@@ -121,6 +142,8 @@ class HintsScenario:
         self.busy_words, self.gas_words = lines(race, language)
         # how a production_more line reads between the names: "都在忙, 钱也攒着: 再造一个"
         self.busy_mark = load_production_mark(language, race)
+        # the idle tech building's name, as an idle_production line would say it (check 3)
+        self.tech_name = tech_name(language, race)
         self.heard: list[dict[str, Any]] = []
         self.human: SyntheticHuman | None = None
         self.phase = "setup"
@@ -154,6 +177,10 @@ class HintsScenario:
                 spot = find_pathable(bot, start.towards(middle, d).offset((0, 3 * i - 1.5)))
                 units.append((c.production, 1, spot, me))
                 spots.append(spot)
+        if c.tech is not None:  # idle all along: nothing orders it
+            spot = find_pathable(bot, start.towards(middle, 13).offset((0, -1.5)))
+            units.append((c.tech, 1, spot, me))
+            spots.append(spot)
         # the supply buildings next to the others: a Protoss one powers what is 3.5 from it
         for spot in spots:
             units.append((c.supply, 1, find_pathable(bot, spot.offset((0, 3.5))), me))
@@ -216,6 +243,11 @@ class HintsScenario:
                 and all(b["t"] - a["t"] >= short_s for a, b in pairwise(more))
             )
             checks["no_bank_line"] = "bank_minerals" not in rules
+        if c.tech is not None:
+            checks["tech_quiet"] = not any(
+                h["rule"] == "idle_production" and h["text"].startswith(self.tech_name)
+                for h in self.heard
+            )
         return {
             "scenario": "hints",
             "race": self.race,

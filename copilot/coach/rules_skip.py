@@ -12,6 +12,11 @@ core) is never skipped: a slow start is not a different build. "先跳过星门"
 "Skipped: Stargate" on screen; the tracker never makes it the current step again, and counts it
 done if it is done later.
 
+The steps that went with it come back once what they waited for is there (`bring_back`,
+build_skip.dependents_back; deviation 207): 2026-12-06 (runs/20261206-210858, 3rax) the tech lab
+was skipped at 4:06 with stim and Combat Shield, the tech lab was started at 4:11, and Combat
+Shield was never in the build again (nor researched; the plan's push waited for it all game).
+
 Each function is the body of a Coach method of the same name (Coach keeps a one-line forward, so
 a race coach can override it).
 """
@@ -59,11 +64,14 @@ def check_skip(coach: Coach, snap: Snapshot) -> Line | None:
     if not stalled and not (later >= c.passed_steps and passed >= c.passed_s):
         return None
     run = coach.same_run(step)
-    needing = dependents(coach, {s.item for s in run}, run[-1], snap)
+    items = {s.item for s in run}
+    needing = dependents(coach, items, run[-1], snap)
     if len(needing) > c.max_dependents:
         return None  # much of the build needs it (the first gateway): a slow start, keep it
     gone = [s.index for s in run] + ([s.index for s in needing] if c.dependents else [])
-    tracker.skip(gone, snap.time)
+    missing = missing_items(coach, items, snap)
+    waiting = {s.index: frozenset(missing & all_names({s.item})) for s in needing}
+    tracker.skip(gone, snap.time, waiting)
     coach.said_log.said("skip", step.index, snap.time)
     # bank_minerals' lines were about this step ("晶矿多了, 先造星门"): its backoff starts over
     coach._streak.pop("bank_minerals", None)
@@ -79,7 +87,7 @@ def dependents(coach: Coach, items: set[str], after: BuildStep, snap: Snapshot) 
     tracker = coach.tracker
     if tracker is None:
         return []
-    missing = {i for i in items if tracker.have(i, snap) == 0 and not coach.has_building(i, snap)}
+    missing = missing_items(coach, items, snap)
     if not missing:
         return []
     return [
@@ -89,3 +97,29 @@ def dependents(coach: Coach, items: set[str], after: BuildStep, snap: Snapshot) 
         and s.index not in tracker.skipped
         and missing & all_names({s.item})
     ]
+
+
+def there(coach: Coach, item: str, snap: Snapshot) -> bool:
+    """One of ours, finished or not, or a worker's order to build it (the tracker's `have`)."""
+    tracker = coach.tracker
+    return (tracker is not None and tracker.have(item, snap) > 0) or coach.has_building(item, snap)
+
+
+def missing_items(coach: Coach, items: set[str], snap: Snapshot) -> set[str]:
+    return {i for i in items if not there(coach, i, snap)}
+
+
+def bring_back(coach: Coach, snap: Snapshot) -> list[int]:
+    """The steps skipped with another for want of its building come back once one is there
+    (build_skip.dependents_back; module docstring): the first of them not done is the current
+    step again, and build_next says it ("下一步: 兴奋剂"). The ones brought back."""
+    tracker = coach.tracker
+    if tracker is None or not tracker.skipped_for or not coach.cfg.build_skip.dependents_back:
+        return []
+    back = sorted(
+        i
+        for i, wanted in tracker.skipped_for.items()
+        if any(there(coach, item, snap) for item in wanted)
+    )
+    tracker.unskip(back)
+    return back

@@ -21,6 +21,22 @@ if TYPE_CHECKING:
 Line = tuple[str, str | None]  # words, hotkeys
 
 
+def watched(coach: Coach, type_name: str) -> bool:
+    """A production building idle_production watches: one of the race's `suggest`; with army
+    shares (the build's `army:`, `!army`, coach.army) and `mix_only`, only a kind that trains a
+    unit of the mix (burnysc2's TRAIN_INFO: an archon counts by its templar, which the builds
+    list with it). The others are tech: a bio build's factory, there for the starport.
+    2026-12-06 (runs/20261206-210858, 3rax; deviation 205): that factory sat idle from 7:30 to
+    the end, "工厂空闲: 造恶火" eight times, and the line kept bank_minerals and production_more
+    ("补到五个兵营") quiet while 800-2700 minerals were banked."""
+    if type_name not in coach.settings.suggest:
+        return False
+    if not coach.cfg.idle_production.mix_only or not coach.army:
+        return True
+    table = coach.trains.get(type_name, {})
+    return any(unit in table for unit in coach.army)
+
+
 def idle_production(coach: Coach, snap: Snapshot) -> Line | None:
     c = coach.cfg.idle_production
     coach._more = None
@@ -28,7 +44,7 @@ def idle_production(coach: Coach, snap: Snapshot) -> Line | None:
         return None  # blocked: supply_blocked says it
     choices = []
     for u in snap.own.values():
-        if u.type_name not in coach.settings.suggest or not coach._is_idle(u):
+        if not coach.watched(u.type_name) or not coach._is_idle(u):
             continue
         if coach._idle_for(u, snap.time) < c.idle_s:
             continue
@@ -89,9 +105,9 @@ def army_count(coach: Coach, unit: str, snap: Snapshot) -> int:
 
 
 def production(coach: Coach, snap: Snapshot) -> list[UnitView]:
-    """Our finished production buildings: the race's `suggest`, but larva (Zerg's is its
-    own: larva_short)."""
-    kinds = {k for k in coach.settings.suggest if k != "LARVA"}
+    """Our finished production buildings idle_production watches (`watched`: not a tech one),
+    but larva (Zerg's is its own: larva_short)."""
+    kinds = {k for k in coach.settings.suggest if k != "LARVA" and coach.watched(k)}
     return [
         u
         for u in snap.own.values()
@@ -154,7 +170,7 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
         return None  # as many as the income keeps busy: bank_minerals says what else
     if snap.supply_left < 2 or snap.supply_used >= 200:
         return None
-    kinds = {k for k in coach.settings.suggest if k != "LARVA"}
+    kinds = {k for k in coach.settings.suggest if k != "LARVA"}  # a tech one too (`watched`)
     kinds |= {coach.canonical(k) for k in kinds}  # a warp gate's: a gateway
     if any(u.type_name in kinds and u.build_progress < 1.0 for u in snap.own.values()):
         return None

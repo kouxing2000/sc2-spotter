@@ -158,6 +158,8 @@ nightly:
         covers: [coach]
       - spend-zerg: scenario spend --race zerg
         covers: [coach]
+      - spend_expand: scenario spend_expand  # "开分矿" by auto_worker's count (2026-12-06; deviation 206)
+        covers: [coach, auto_worker]
       - auto_step-terran: scenario auto_step --race terran  # the lean item plays Protoss
         covers: [auto_step]
       - auto_step-zerg: scenario auto_step --race zerg

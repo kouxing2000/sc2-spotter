@@ -1117,6 +1117,11 @@ class IdleProductionConfig(CoachRuleConfig):
 
     backoff: float = Field(default=2.0, ge=1.0)
     idle_s: float = Field(default=3.0, ge=0.0)
+    # 2026-12-06 (deviation 205): with army shares, only the buildings that make a unit of the
+    # mix are watched (here and in `more`); a bio build's factory, there for the starport, is
+    # tech: no "工厂空闲: 造恶火", and it does not keep "all busy" from being said. False: all
+    # of `suggest`, as before
+    mix_only: bool = True
     more: ProductionMoreConfig = ProductionMoreConfig()
 
 
@@ -1255,7 +1260,9 @@ class BuildSkipConfig(CoachRuleConfig):
     first gateway, a cybernetics core, a barracks) is never skipped: a slow start is not a
     different build (autotest, nobody playing: the first gateway skipped took 10 steps with it).
     A skipped step done later counts as done; it is never the next step again. build_next and
-    bank_minerals then name the real next step."""
+    bank_minerals then name the real next step. dependents_back (2026-12-06, deviation 207): the
+    dependents are in the build again once what they waited for is there (the 3rax game: the
+    tech lab started 5 s after its skip, and Combat Shield never came back)."""
 
     cooldown_s: float = Field(default=0.0, ge=0.0)  # once per skip
     priority: int = Field(default=79, ge=0, le=99)
@@ -1265,6 +1272,7 @@ class BuildSkipConfig(CoachRuleConfig):
     passed_s: float = Field(default=60.0, ge=0.0)
     dependents: bool = True
     max_dependents: int = Field(default=3, ge=0)
+    dependents_back: bool = True
 
 
 class UpgradeNextConfig(CoachRuleConfig):
