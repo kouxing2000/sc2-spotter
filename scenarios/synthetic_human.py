@@ -15,6 +15,8 @@ would take Steven's. That is what the scenarios test (scenarios/cocontrol.py).
   move / right_click                   MOVE_MOVE to a point / SMART on a unit or a point
   select_army / recall_group / select_idle_worker / deselect   selection only (UI actions, no
                                        command)
+  click                                a left click on a unit of a type on the screen (a
+                                       building too; the feature layer), selection only
   set_group                            Ctrl+number (Ctrl+Alt+number with `steal`)
 
 Guards: it refuses to exist outside a scenario run (`bot.scenario` set, not `interactive`), it
@@ -28,6 +30,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 if TYPE_CHECKING:
@@ -155,6 +158,42 @@ class SyntheticHuman:
 
         idle = ui_pb2.ActionSelectIdleWorker
         await self._ui(ui_pb2.ActionUI(select_idle_worker=idle(type=idle.All)))
+
+    def on_screen(self, unit_type: UnitTypeId) -> tuple[int, int] | None:
+        """A screen pixel of the units of this type in sight, the one nearest their middle (the
+        feature layer's unit_type picture; the runner asks for the feature layer with
+        auto_group on), or None: none on the screen."""
+        import numpy as np
+
+        image = self.bot.state.observation.feature_layer_data.renders.unit_type
+        if not image.data or image.bits_per_pixel != 32:
+            return None
+        grid = np.frombuffer(image.data, dtype="<i4").reshape(image.size.y, image.size.x)
+        ys, xs = np.nonzero(grid == unit_type.value)
+        if len(xs) == 0:
+            return None
+        nearest = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
+        return int(xs[nearest]), int(ys[nearest])
+
+    async def click(self, unit_type: UnitTypeId) -> bool:
+        """A left click on the unit of this type on the screen (one there): it alone is selected,
+        a building too, with no raw_affects_selection (a feature-layer click, as his mouse).
+        False: none on the screen (move the camera to it, and click a step later)."""
+        from s2clientprotocol import common_pb2, spatial_pb2
+        from s2clientprotocol import sc2api_pb2 as sc_pb
+
+        pixel = self.on_screen(unit_type)
+        if pixel is None:
+            return False
+        point = spatial_pb2.ActionSpatialUnitSelectionPoint
+        click = point(selection_screen_coord=common_pb2.PointI(x=pixel[0], y=pixel[1]))
+        click.type = point.Select
+        action = sc_pb.Action(
+            action_feature_layer=spatial_pb2.ActionSpatial(unit_selection_point=click)
+        )
+        await self.bot.client._execute(action=sc_pb.RequestAction(actions=[action]))
+        self.sent.append({"loop": self.bot.state.game_loop, "ui": "click", "pixel": pixel})
+        return True
 
     async def _ui(self, action: Any) -> None:
         from s2clientprotocol import sc2api_pb2 as sc_pb

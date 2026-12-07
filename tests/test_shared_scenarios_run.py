@@ -39,7 +39,7 @@ CASES = [
     (afford, "afford", "scenario-afford-terran", int(afford.RACES["terran"].end_s + 15)),
     (coach, "coach", "scenario-coach", 90),
     (coach_steps, "coach_steps", "scenario-coach_steps", int(coach_steps.END_S + 30)),
-    (group, "group", "scenario-group", 75),
+    (group, "group", "scenario-group", 120),
     (hints, "hints", "scenario-hints-terran", int(hints.END_S + 15)),
     (plan, "plan", "scenario-plan", 60),
     (scout, "scout", "scenario-scout", 90),

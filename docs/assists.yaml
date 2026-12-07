@@ -137,8 +137,8 @@ upgrade_next:
 
 # Control groups
 auto_group:
-  en: "New army units join a control group, and units of your own group are kept out of it."
-  zh: "新造的部队自动编进一个队，你手编的队里的兵不放进去。"
+  en: "New army units join a control group, and units of your own group are kept out of it. It waits while you have a worker selected (your build menu stays open) and for a pause in your clicks."
+  zh: "新造的部队自动编进一个队，你手编的队里的兵不放进去。你选着农民时不动（建造菜单不会被关掉），其余时候等你操作的空当再编。"
 auto_group_buildings:
   en: "Finished production buildings (Barracks, Gateways, Hatcheries...) join a control group."
   zh: "造好的生产建筑（兵营、传送门、孵化场……）自动编进一个队。"

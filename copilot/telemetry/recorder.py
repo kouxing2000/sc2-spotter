@@ -233,6 +233,8 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
                 "done": auto_group.done,
                 "steals": auto_group.steals,
                 "skipped_steps": dict(auto_group.skipped),
+                # the updates that went after waiting, by why (each counted once a reason)
+                "waited_updates": dict(auto_group.waited),
                 "selection_kept": auto_group.selection_kept,
                 "selection_changed": auto_group.selection_changed,
                 "buildings_added": auto_group.buildings_added,

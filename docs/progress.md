@@ -10269,3 +10269,53 @@ Steven：“要支持选择哪个屏幕吗？”，然后“现在就加”。�
 - **测试**：新 `tests/test_screens.py` 41 个（假 user32 回答的显示器、DPI 上下文设了再设回、v1/没有这个函数的老 Windows、调用失败就是空列表、本机真列表只看不假设、值的写法和错值、找回规则、在主屏哪边、每种模式的参数、Variables.txt 的窗口位置和只读、一局拿到的屏幕和退回、无人值守不列显示器、配置键、`--screen` 进配置/拒错值/autotest 和 simtest 拒收、sandbox/drill/`--waves`、`copilot screens` 的输出）；`tests/test_display.py` 加 2 个（包装器加窗口参数、假 burnysc2 走 runner 看每种模式传给 `SC2Process` 的参数、无人值守只有 `-displayMode 0`）；`tests/test_gui.py` 加 3 个（下拉的各项和重名、选了存了换语言锁住恢复、重新编号找回/拔掉退回/没有列表），`tests/test_launcher.py` 加 1 个；窗口测试默认用假的两块屏（他的），从不碰本机显示器、Variables.txt 和真的 `start-last.json`。
 - **跑了一局**：`uv run --no-sync copilot autotest --fast`，`runs/autotest/20261206-214852`，PASS（Medium 虫族，5 分钟到点 Defeat 是 autotest 的正常结果），约 1 分钟；无人值守，没传屏幕参数，输出里也没有 display 那一行。没开全屏、无边框，也没在选定的屏幕上开局：`docs/manual-test.md`【需人工】“画面”一节后面加了“屏幕”，请 Steven 每种模式每块屏看一遍（还有全屏用 Variables.txt 的 1680×1050 放在 2560×1440 上会糊、无边框用原生分辨率的说明）。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2654 个全过。没有 push，没有合进 master。
+## 自动编队不再关掉建造菜单：选着农民时不编，其余等操作的空当（2026-12-06，编队时机会话；偏差 204）
+
+Steven（2026-12-06，打完一局）：“我现在老是发现，我选了scv，还在看要选哪个建筑造的时候，那个菜单就已经没了，我还要重新点 V 或者重新点 B”
+
+**原因**
+- auto_group 把新兵放进 2 队要改选中：一个请求里 Set 9（存他的选中）、select_army、Set 2、（Recall 1、SetAndSteal 1）、Recall 9（还回去）。还回去以后星际2的命令卡回到根上，他开着的 B/V 建造菜单就关了；手上的建筑虚影、A 键或矿骡、扫描的瞄准光标多半也一样没了。
+- API 看不到菜单和光标，只看得到他的选中（`snap.selected`）和他落地的命令（意图检测的 human_command）。
+- 那局是主仓库的 `runs/20261206-210858`（人族 3 兵营对虫族，15 分钟，realtime，`raw_affects_selection: false`）：auto_group 更新了 149 次，他 17 个建造命令里有 7 个前 4 秒内有一次更新。
+
+**改了什么**
+- `copilot/control/auto_group.py`，更新前多查两样（`_busy`）：
+  - 他的选中里有 `wait_while_selected` 的种类（默认 SCV、PROBE、DRONE；MULE 不算，它不造建筑）就不更新，等选中变了再说（跳过的原因 “worker selected”）。
+  - 停顿（`quiet_s`，默认 3 秒，0 关掉）：他的命令刚落地（`after_command_s` 0.5 秒以内；Shift 排队的不算，他可能还在接着点）就更新；不然要等他 `quiet_s` 秒里既没下命令、也没改选中（“waiting for a pause”）。只改了选中、还没下命令，算他正做着一件事（后面可能按热键开光标）。选中因为单位死了、因为副驾自己的更新而变，不算他的操作；同一帧里又改选中又下命令，算命令。
+  - 这期间出来的新兵下一次一起进 2 队。`min_interval_s`（2 秒）照旧。
+  - 每次更新的 `auto_group` 事件多了 `selected_types`（他当时选中的种类和数目）、`moment`（after_command / quiet / first / any）、`waited_s`、`waited_for`；`new` 改成上次更新以来的新兵数（以前是这一帧刚出来的，等过以后常是 0）。
+- `copilot/pipeline.py`：意图阶段把他的每条命令和自动施放切换告诉 auto_group（`note_human`）。
+- 摘要：`auto_group.waited_updates`（等过的更新，按原因，每个原因算一次），那行多了 “updates that waited (...)”，在原来的 “steps waited” 前面。
+- 配置 `auto_group.wait_while_selected`（[SCV, PROBE, DRONE]；名字按 burnysc2 查，写两次报错，[] 关掉）、`quiet_s`（3.0）、`after_command_s`（0.5，要比 quiet_s 短；quiet_s 为 0 时不查）。
+- **偏差 204**（守则 9）：以前有新兵（或 1 队变了）、过了 `min_interval_s` 就在下一帧更新；现在还要过这两关。编队会晚一点（下面），换来不关他的菜单和光标。
+- 文档：模块文档；`docs/assists.yaml` 两种语言各加一句，README 的表重新生成；`docs/features.md`、`docs/features.zh.md` 编队一节加一条；`docs/manual-test.md` 加了一节【需人工】。
+
+**会晚多少、哪里会疼**
+- 选着 SCV 时一直不编。他放完建筑还选着那个 SCV、去看别处，新兵就不进 2 队；这时他直接按 2，新兵不在里面，要等他下一条命令落地后才编（他手上的选中不会多出它们，下次按 2 才有）。
+- 停顿：他刚改了选中、还没下命令时等。按那局的命令算（只看得到命令，看不到选中变化，所以是下限）：149 次更新里 65 次会晚，中位数 0 秒，90% 不超过 1.8 秒，最多 2.5 秒。`quiet_s` 取 2 秒是 47 次晚、最多 1.5 秒；取 4 秒是 80 次晚、最多 3.5 秒。
+- 最疼的是：新兵刚出来，他马上按 2 再下命令。以前他按 2 之前通常已经编好；现在如果他按 2 之前 3 秒内改过选中、又没下过命令，新兵这一下不在 2 队里。
+- 默认取安全的一边（两条都开，3 秒）：时机不对一定让他重开一次菜单或光标，编晚只在他正好那一两秒按 2 时才有影响，而且 `min_interval_s` 本来就会让新兵最多等 2 秒。矿骡、扫描的光标他可能拿着 2–3 秒才点，所以取 3 不取 2。嫌晚就把 `quiet_s` 调小或设 0（只留农民那条）。
+
+**回看那局的 149 次更新**
+- 事件里没有选中了什么（只记了数目 `selected`），只能从他的命令推：每次更新前他最后一条命令给了谁（单位种类从 lease 事件和只有 SCV 才有的技能认）。
+- 20 次更新前的最后一条命令只给了 SCV，其中 13 次更新时选中的数目正好是那条命令的单位数。按新规则，大约 13 到 20 次会因为选着农民而等；这中间他有没有换过选中看不出来。
+- 建造命令前 4 秒内的 8 次更新（7 个建造命令）：前面最后一条命令都只给了 SCV（7 次就是后来造房子的那个），选中的数目 7 次是 1。他下建造命令时一定选着那个 SCV，所以这 8 次几乎可以肯定是选着 SCV 时编的，新规则下都会等。
+- 看不出的：他只改选中、不下命令的时候（比如点了 SCV 直接按 B）；更新以后菜单到底关没关（API 看不到）。
+- 以后每次更新的事件里有 `selected_types`、`moment`、`waited_for`，下一局可以直接查：选着 SCV 时有没有更新（应该是 0）、建造命令前的更新是什么时候发的。推算的脚本在会话的临时目录里（主会话的 `group_vs_build.py`，这次的 `group_wait_check.py`），没进仓库。
+
+**场景**（`config/suites.yaml` 的 lean 里 group 那项，`covers` 加了 `auto_group.when`，`tests/test_suite_covers.py` 的 FEATURES 也加了）
+- `scenarios/group.py`：原来“没选部队”用的是一个 SCV，现在选着 SCV 不会编，换成一个兵营。`SyntheticHuman.click` 从特征层的 unit_type 画面找兵营的像素，发一次 `unit_selection_point`（左键点它；不用 raw_affects_selection 也能选中建筑，第一次用，能用）；兵营不在屏幕上就先挪镜头。每个阶段排成时间线，检查在新兵出来后 3.5 秒（停顿的 3 秒加一点）。游戏时间上限 75 秒改成 120 秒。
+- 新加三个阶段：`worker`（选着 SCV，来 2 个陆战队，4.5 秒后查：2 队没变、还选着 SCV、有 “worker selected” 的跳过）；`release`（点兵营：那 2 个也进了 2 队，选着兵营）；`command`（F2，来 1 个陆战队，0.5 秒后命令部队移动，再 1 秒查：2 队已经编好，比停顿的 3 秒早，就是命令落地后编的）。
+- `uv run --no-sync copilot scenario group`：`runs/scenario-group-20261206-214749`（这个 worktree 里），**PASS**，14 个阶段都对，游戏 66.5 秒、墙钟 30.8 秒。2 队依次 4、0、3、5、6、7、7、8、8、10、11、1、4、2；1 队 0、4……15、17；更新 12 次，偷 11 次，合编 2 次，选中 12 次都还回去了（`selection_changed` 0）。等过的更新：停顿 10、农民 1、混选 1；`command` 那次 `moment` 是 after_command、等了 0.54 秒；`worker` 那次等了 8.1 秒（农民，后来停顿）。最后的代码（事件里的 `new` 改成上次更新以来的）又跑了一次：`runs/scenario-group-20261206-215621`，PASS，数字完全一样，`new` 依次 4、0、3、2、1、1、1、2、1、1、3、0；墙钟 72.3 秒（同时在跑 pytest）。
+- `scenarios/zerg_group.py`：原来选一只空闲工蜂，现在点我方的孵化场；第一次检查从 4 秒挪到 5 秒（点完 3 秒才编），后两批兵晚 1–2 秒出。`uv run --no-sync copilot scenario zerg_group`：`runs/scenario-zerg_group-20261206-214857`，**PASS**，2 队 4、5、7（和 12-01 那次一样：F2 不带后虫、带监察王虫），一直选着孵化场，墙钟 20.3 秒。
+
+**单测**（`tests/test_auto_group.py`，原来 22 个，现在 40 个）
+- 原来的测的是发什么、怎么还选中，现在用 `quiet_s: 0` 跑（它们一步一换选中，对停顿规则来说一直在“做事”），“没选部队”从 SCV 换成兵营。
+- 新的：选着 SCV 一直不编、换成兵营就编（`waited_for`、`waited_s`、`selected_types`）；开着停顿时换了选中还要再等 3 秒；SCV、探机、工蜂都等，MULE 不等，陆战队加 SCV 也等；`wait_while_selected: []` 和以前一样；命令落地后马上编；0.5 秒以后的不算“刚落地”，要等满 3 秒；3 秒没动静就编；Shift 排队的命令不算；同一帧选中加命令算命令；单位死了、副驾自己的更新改了选中都不算他的操作；流水线把他的命令交给 auto_group；`quiet_s: 0` 随时编；默认值和 yaml 一样；配置检查（名字不对、写两次、after_command_s 不比 quiet_s 短、负数）；摘要那行。
+
+**已知的**
+- 造兵建筑编队（`auto_group_buildings`，默认关）没加这两关：它开着时副驾的每条命令都要存、还选中（`docs/manual-test.md` 那节“最要紧的一条”），只给它加也没用。
+- 还选中会让多兵种选中的 Tab 子组回到第一组（S9 记过，API 看不到），这次没管。
+- 改了选中马上又改回原样（同一帧看不到变化）不算他的操作。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（232 个文件）、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2625 个全过。没有 push，没有合进 master。

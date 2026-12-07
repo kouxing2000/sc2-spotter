@@ -1485,6 +1485,16 @@ class AutoGroupConfig(_Strict):
     # Holds the human's selection for a moment (saved, then recalled): its old content is lost.
     temp_group: int = Field(default=9, ge=0, le=9)
     min_interval_s: float = Field(default=2.0, ge=0.0)
+    # Steven, 2026-12-06: "我选了scv，还在看要选哪个建筑造的时候，那个菜单就已经没了"  # noqa: RUF003
+    # Giving his selection back resets the command card, so an open build menu (B, V) or a
+    # building's placement goes. No update while his selection holds one of these (the workers
+    # that build; not the MULE): it waits until the selection changes. []: off (deviation 204)
+    wait_while_selected: tuple[UnitName, ...] = ("SCV", "PROBE", "DRONE")
+    # The other updates wait for a moment between his actions (a targeting cursor, A or a
+    # MULE's, goes the same way): right after a command of his lands (within after_command_s),
+    # or once he has given no command and changed no selection for quiet_s. 0: off (any step)
+    quiet_s: float = Field(default=3.0, ge=0.0)
+    after_command_s: float = Field(default=0.5, ge=0.0)
     # Steven, 2026-11-29: every finished production building into `buildings_group` too ("能帮我
     # 把所有造出来的造兵建筑自动编队到 4 吗?"). Spike S9: the game selects a building only for a
     # raw command, with raw_affects_selection on, which is set before the game starts and then
@@ -1527,6 +1537,14 @@ class AutoGroupConfig(_Strict):
         if not all(0 <= c <= 255 for c in self.buildings_color):
             raise ValueError(
                 f"auto_group: color channels must be 0-255, got {self.buildings_color}"
+            )
+        if len(set(self.wait_while_selected)) != len(self.wait_while_selected):
+            raise ValueError(
+                f"auto_group: wait_while_selected names a type twice: {self.wait_while_selected}"
+            )
+        if self.quiet_s and self.after_command_s >= self.quiet_s:
+            raise ValueError(
+                "auto_group: after_command_s must be shorter than quiet_s (0: no pause rule)"
             )
         return self
 

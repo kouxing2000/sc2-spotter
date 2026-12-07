@@ -374,9 +374,12 @@ def _coach_lines(summary: dict[str, Any]) -> list[str]:
     group = summary.get("auto_group")
     if group and (group.get("done") or group.get("skipped_steps")):
         skipped = ", ".join(f"{k} {v}" for k, v in sorted(group["skipped_steps"].items()))
+        waited = group.get("waited_updates") or {}
+        updates = ", ".join(f"{k} {v}" for k, v in sorted(waited.items()))
         lines.append(
             f"  auto group: army put in the group {group['done']} times"
             + (f" ({summary['ui_errors']} refused by the game)" if summary.get("ui_errors") else "")
+            + (f"; updates that waited ({updates})" if updates else "")
             + (f"; steps waited ({skipped})" if skipped else "")
             + (
                 f"; your selection changed {group['selection_changed']} times"

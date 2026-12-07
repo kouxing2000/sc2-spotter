@@ -121,7 +121,7 @@ Groups 0–8; 9 is the copilot's (it keeps your selection there for a moment).
 
 | Name | What it does | Chat | Default |
 | --- | --- | --- | --- |
-| Auto grouping (`auto_group`) | New army units join a control group, and units of your own group are kept out of it. | `!group` | `on` |
+| Auto grouping (`auto_group`) | New army units join a control group, and units of your own group are kept out of it. It waits while you have a worker selected (your build menu stays open) and for a pause in your clicks. | `!group` | `on` |
 | Group production buildings (`auto_group_buildings`) | Finished production buildings (Barracks, Gateways, Hatcheries...) join a control group. | before the game | `off` |
 | New army's group (`army_group`) | The group new army units join. One of `0-8`. | before the game | `2` |
 | Your own group (`exclude_group`) | Your own group: the copilot never changes it and keeps its units out of the army's group. One of `0-8`, `none`. | before the game | `1` |

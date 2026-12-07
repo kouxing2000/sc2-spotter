@@ -405,11 +405,14 @@ class Copilot:
             human, _ = self.ledger.split_toggle(toggle)
             mine = sorted(t for t in human if t in snap.own)
             if mine:
+                self.auto_group.note_human(toggle.game_loop)  # an action of his that landed
                 self.event("human_toggle", loop=snap.loop, ability=toggle.ability_id, tags=mine)
                 for listener_id, toggles in self.hooks.human_toggles:
                     on_toggle = toggles.note_human_toggles
                     self._guarded(listener_id, snap, None, on_toggle, toggle.ability_id, mine)
         for observed in detection.human_commands:
+            # auto_group updates right after his command lands (copilot/control/auto_group.py)
+            self.auto_group.note_human(observed.game_loop, observed.queue)
             for tag in observed.unit_tags:
                 if tag not in snap.own:
                     continue

@@ -81,6 +81,7 @@ Auto grouping (`!group`) puts newly made army units into a control group, 2 by d
 - The numbers can only be chosen before the game. In the game, `!status` says which groups are in use (for example "Auto grouping on (group 3, not 1)").
 - If auto grouping is off at the start, `!group on` cannot turn it on in that game (what it needs is not set up at the start).
 - "Group production buildings" can only be set before the game too, and has no chat command.
+- To group, the copilot selects the army for a moment and gives your selection back, and that closes an open build menu or targeting cursor. So it does not group while you have a worker (SCV, Probe, Drone) selected: it waits until you select something else. Otherwise it waits for a pause: right after one of your commands lands, or once you have given no command and changed no selection for 3 seconds. New units join at the next grouping. Settings: `auto_group.wait_while_selected`, `quiet_s` (0: group at any moment, as before), `after_command_s`.
 
 ## Other chat words
 

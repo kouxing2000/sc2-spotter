@@ -49,6 +49,25 @@ Not done when the selection cannot be saved and given back: nothing selected (st
 whatever `temp_group` held before) or a unit that is not ours (an enemy cannot go into a group).
 At most once per `min_interval_s`. Only with the master switch on, like everything that acts.
 
+When (Steven, 2026-12-06: "我选了scv，还在看要选哪个建筑造的时候，那个菜单就已经没了，我还要
+重新点 V 或者重新点 B"; deviation 204): giving the selection back (step 4) puts SC2's command
+card back to its root, so a build menu (B, V) he has open closes, and a building's placement or a
+targeting cursor (A, a MULE, a scan) goes too. The API sees none of them: only his selection
+(`selected`) and his commands once they land (the intent stage calls `note_human`). So an update
+also waits
+  - while his selection holds a worker that builds (`wait_while_selected`: SCV, PROBE, DRONE;
+    not the MULE), until the selection changes ("worker selected"). In his game of 2026-12-06
+    (runs/20261206-210858) each of the 8 updates in the 4 s before a build order of his came
+    after a command of his to SCVs only: an SCV selected, most likely (docs/progress.md);
+  - for a pause between his actions (`quiet_s`; 0: off): right after a command of his lands
+    (within `after_command_s`: that action is done, its cursor gone; one queued with Shift is
+    not, he may go on), or once he has given no command and changed no selection for `quiet_s`
+    ("waiting for a pause"). A selection changed with no command yet is the middle of
+    something: a hotkey may follow.
+New units that come meanwhile join at the next update. Each update's record says what he had
+selected (`selected_types`), the moment (`moment`), and how long it waited and why (`waited_s`,
+`waited_for`); the game's summary counts the updates that waited, by reason (`waited`).
+
 Buildings (`buildings`, off by default; Steven, 2026-11-29: "能帮我把所有造出来的造兵建筑自动编队
 到 4 吗？", "你可以再切换回我的选中啊"): each finished production building (the three races',
 `building_types`) goes into `buildings_group` (4) once. The UI selects no building (army, idle
@@ -67,12 +86,17 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
-from copilot.config import AutoGroupConfig
+from copilot.config import LOOPS_PER_SECOND, AutoGroupConfig
 from copilot.lease.models import GroupAction
 from copilot.snapshot import Snapshot
 
 PLAYER_SELF = 1  # UnitInfo.player_relative
 MIXED = "the selection may hold units of the excluded group"
+WORKER = "worker selected"  # wait_while_selected
+PAUSE = "waiting for a pause"  # quiet_s, after_command_s
+# his last action the API sees (`AutoGroup.activity`): a command (or an autocast toggle) that
+# landed, a queued one (Shift: he may go on), or a selection changed
+COMMAND, QUEUED, SELECTION = "command", "queued", "selection"
 
 
 @dataclass(frozen=True)
@@ -111,6 +135,14 @@ class AutoGroup:
         self.selection_kept = 0
         self.selection_changed = 0
         self.outcome: dict[str, object] | None = None  # this step's check of the last update
+        # when to update (2026-12-06): no worker selected, and a pause in his actions
+        self.wait_types = frozenset(cfg.wait_while_selected)
+        self.activity: tuple[int, str] | None = None  # his last action: (game loop, kind)
+        self._seen: frozenset[int] | None = None  # his selection last step (None: not known)
+        self._step_loop = -1  # the last step's game loop
+        self._due_since: float | None = None  # when the update due now could first have gone
+        self._waited_for: set[str] = set()  # and why it has not
+        self.waited: dict[str, int] = {}  # updates sent after waiting, by reason (once each)
         # buildings: only when the game started with them (raw_affects_selection)
         self.buildings_on = cfg.wraps_selection
         self.buildings_known: set[int] = set()  # put in the group once (tags; never again)
@@ -131,9 +163,16 @@ class AutoGroup:
             return (0, "")
         return (snap.ui_groups.get(g, 0), snap.ui_group_leaders.get(g, ""))
 
+    def note_human(self, loop: int, queued: bool = False) -> None:
+        """A command (or an autocast toggle) of his landed at game loop `loop` (the pipeline's
+        intent stage, before `step`): queued (Shift) he may go on, else that action is done."""
+        if self.activity is None or loop >= self.activity[0]:
+            self.activity = (loop, QUEUED if queued else COMMAND)
+
     def step(self, snap: Snapshot) -> tuple[list[GroupAction], dict[str, object] | None]:
         """The UI actions to send this step (empty: none), and a telemetry record when sent."""
         self.outcome = self._check(snap)
+        self._watch_selection(snap)
         army = self.army(snap)
         new = army - self.known
         self.known = army
@@ -145,11 +184,14 @@ class AutoGroup:
             return [], None
         if snap.time - self._last < self.cfg.min_interval_s:
             return [], None
-        reason = self._unsafe(snap)
+        if self._due_since is None:
+            self._due_since = snap.time
+        reason = self._unsafe(snap) or self._busy(snap)
         plan = self.plan(snap, army) if reason is None else None
         if plan is None:
             reason = reason or MIXED
             self.skipped[reason] = self.skipped.get(reason, 0) + 1
+            self._waited_for.add(reason)
             return [], None
         self.pending = False
         self._last = snap.time
@@ -158,17 +200,71 @@ class AutoGroup:
         self.merges += plan.restore == "excluded"
         self._count_at_update = excluded[0]
         self.expect = Expect(snap.selected, plan.restore)
+        came = army - self.grouped  # since the last update (it may have waited: not this step's)
         self.grouped = army
+        self._seen = None  # the update changes the selection (its outcome is _check's)
+        waited_for, self._waited_for = sorted(self._waited_for), set()
+        for why in waited_for:
+            self.waited[why] = self.waited.get(why, 0) + 1
+        waited_s, self._due_since = snap.time - self._due_since, None
         record: dict[str, object] = {
             "army": len(army),
-            "new": len(new),
+            "new": len(came),
             "group_before": snap.ui_groups.get(self.cfg.group, 0),
             "excluded": excluded[0],
             "steal": plan.steal,
             "restore": plan.restore,
             "selected": len(snap.selection),
+            # what he had selected, by type (the next game can be checked against his builds)
+            "selected_types": dict(Counter(self._types(snap))),
+            "moment": self.moment(snap),
+            "waited_s": round(waited_s, 2),
+            "waited_for": waited_for,
         }
         return self.sequence(plan), record
+
+    def moment(self, snap: Snapshot) -> str:
+        """Why now is a moment to update (the pause rule; `_busy`): "after_command" (his command
+        just landed), "quiet" (no action of his for quiet_s), "first" (none seen yet), "any"
+        (the rule off)."""
+        if self.cfg.quiet_s <= 0:
+            return "any"
+        if self.activity is None:
+            return "first"
+        loop, kind = self.activity
+        since = (snap.loop - loop) / LOOPS_PER_SECOND
+        if kind == COMMAND and since <= self.cfg.after_command_s:
+            return "after_command"
+        if since >= self.cfg.quiet_s:
+            return "quiet"
+        return ""
+
+    def _busy(self, snap: Snapshot) -> str | None:
+        """He may have a menu or a cursor open: a worker selected (wait_while_selected), or he
+        is in the middle of something (no pause: `moment`). None: now is fine."""
+        if self.wait_types & set(self._types(snap)):
+            return WORKER
+        if not self.moment(snap):
+            return PAUSE
+        return None
+
+    def _types(self, snap: Snapshot) -> list[str]:
+        return [snap.own[t].type_name for t in sorted(snap.selected) if t in snap.own]
+
+    def _watch_selection(self, snap: Snapshot) -> None:
+        """His selection changed since the last step (not by deaths, not by the last update):
+        an action of his, unless a command of his landed this step too (it came after)."""
+        now = snap.selected | frozenset(snap.selected_other)
+        before, self._seen = self._seen, now
+        last_step, self._step_loop = self._step_loop, snap.loop
+        if before is None:
+            return
+        deselected = {t for t in before - now if snap.alive(t)}
+        if not (now - before or deselected):
+            return
+        if self.activity is not None and self.activity[0] > last_step:
+            return  # a command this step: the selection was for it
+        self.activity = (snap.loop, SELECTION)
 
     def production(self, snap: Snapshot) -> dict[int, str]:
         """Own finished production buildings: tag -> type name."""
