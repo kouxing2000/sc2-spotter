@@ -6,7 +6,8 @@ and copilot.log (the console's lines and every traceback: copilot/telemetry/runl
 game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py).
 
 How SC2 opens (copilot/display.py): a person's game (`interactive`: play, the sandbox, the drill)
-as game.display_mode says, and the console says which; every other game windowed.
+as game.display_mode says, on the monitor game.screen names (copilot/screens.py), and the
+console says which, with the arguments sent; every other game windowed where SC2 keeps it.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from copilot import wall_limit
 from copilot.bot import CopilotBot, ScenarioHooks
 from copilot.compat import display_mode, feature_layer_interface, game_results
 from copilot.config import REPO_ROOT, Config, dump_yaml
-from copilot.display import for_game
+from copilot.display import for_game, screen_for_game
 from copilot.exit_codes import EXIT_CONFIG_ERROR
 from copilot.game_lock import game_lock
 from copilot.no_sc2 import refuse_if_set
@@ -156,13 +157,18 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     bot = CopilotBot(cfg, telemetry, request.scenario, interactive=request.interactive)
     print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
     display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
+    screen = screen_for_game(cfg, request.interactive, display.mode)  # unattended: nothing sent
     if request.interactive:
-        print(f"[copilot] display: {display.describe()}", flush=True)
+        said = f"{display.describe()}; screen: {screen.describe()}"
+        print(f"[copilot] display: {said}", flush=True)
 
     started = time.perf_counter()
     error: str | None = None
     try:
-        with feature_layer_interface(cfg.auto_group.enabled), display_mode(display.number):
+        with (
+            feature_layer_interface(cfg.auto_group.enabled),
+            display_mode(display.number, screen.arguments),
+        ):
             run_game(
                 maps.get(cfg.game.map),
                 # game.race random -> Race.Random: SC2 picks; the bot takes it at on_start.

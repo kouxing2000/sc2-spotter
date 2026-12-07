@@ -17,6 +17,10 @@ copilot play [--race terran|protoss|zerg|random] [--vs zerg] [--difficulty Mediu
              [--display sc2|windowed|fullscreen|borderless]  how SC2 opens (game.display_mode;
                                        sc2: its own setting; copilot/display.py); play, and
                                        scenario sandbox / --drill: unattended games are windowed
+             [--screen sc2|primary|DISPLAYn[@LEFT,TOP,WxH]]  which monitor (game.screen; sc2:
+                                       where SC2 keeps its window; copilot/screens.py); where
+                                       --display is taken; unattended games: sc2
+copilot screens                        list the monitors and their --screen values
 copilot images download [--overwrite] [--yes]  Blizzard's official race emblems from their
                                        site into images/, once you type yes (the start
                                        window's offer does the same; copilot/official_emblems.py)
@@ -52,8 +56,8 @@ copilot integrate BRANCH [BRANCH ...] [--base master] [--suite lean|nightly|none
 
 The parser (build_parser): each command's `func` runs it; options several commands share come
 from one parent parser each (--config; the lineup's --mode --ally --difficulty --ai-build --map;
---assist; --display, only where a person plays); play, autotest, simtest and a named scenario run
-under a game slot (_with_game_lock).
+--assist; --display and --screen, only where a person plays); play, autotest, simtest and a named
+scenario run under a game slot (_with_game_lock).
 
 Run as a command, everything the console shows also goes into the game's run folder as
 copilot.log, with every traceback (copilot/telemetry/runlog.py); a crash before any game
@@ -107,6 +111,11 @@ DISPLAY_HELP = (
     "Variables.txt; not found: windowed), windowed, fullscreen, borderless (default: "
     "game.display_mode, sc2); only a game you play: unattended ones are always windowed"
 )
+SCREEN_HELP = (
+    "which monitor StarCraft II opens on: sc2 (where SC2 keeps its own window; nothing sent), "
+    "primary, DISPLAYn, DISPLAYn@LEFT,TOP,WIDTHxHEIGHT (copilot screens lists them; default: "
+    "game.screen, sc2); a monitor that is gone: sc2; only a game you play"
+)
 DRILL_WAVES = 6
 
 
@@ -144,6 +153,8 @@ def _load_unchecked(args: argparse.Namespace) -> Any:
         game["language"] = args.lang
     if getattr(args, "display", None):
         game["display_mode"] = args.display
+    if getattr(args, "screen", None):
+        game["screen"] = args.screen
     game.update(_lineup_changes(args, cfg))
     if game:
         changes["game"] = game
@@ -357,12 +368,16 @@ def _run_scenario(args: argparse.Namespace) -> int:
         print("--compare and --drill do not mix: a drill has no control group", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     cfg = _load(args)
-    if args.name == "sandbox" and args.waves is not None and not args.display:
+    if args.name == "sandbox" and args.waves is not None:
         # --waves: a trial run, maybe with nobody at the keyboard (the unattended smoke test):
-        # windowed unless --display says otherwise (copilot/display.py)
+        # windowed where SC2 keeps it unless --display / --screen say otherwise
+        # (copilot/display.py)
         from copilot.config import with_overrides
 
-        cfg = with_overrides(cfg, {"game": {"display_mode": "windowed"}})
+        trial = {"display_mode": "windowed", "screen": "sc2"}
+        given = {"display_mode": args.display, "screen": args.screen}
+        changes = {key: value for key, value in trial.items() if not given[key]}
+        cfg = with_overrides(cfg, {"game": changes}) if changes else cfg
     module = importlib.import_module(SCENARIOS[args.name][0])
     default = COMPARE_TRIALS if args.compare else DRILL_WAVES if args.drill else 1
     trials = args.trials if args.trials is not None else default
@@ -490,6 +505,16 @@ def _cmd_preflight(args: argparse.Namespace) -> int:
     return preflight.main()
 
 
+def _cmd_screens(args: argparse.Namespace) -> int:
+    """The monitors and their --screen values (copilot/screens.py), and the one SC2's own window
+    position is on."""
+    from copilot.display import screen_lines
+
+    for line in screen_lines():
+        print(line)
+    return 0
+
+
 def _cmd_keytest(args: argparse.Namespace) -> int:
     from copilot.control.hotkeys import run_keytest
 
@@ -547,14 +572,26 @@ def _assist_options() -> argparse.ArgumentParser:
 
 
 def _display_options() -> argparse.ArgumentParser:
-    """--display: how SC2 opens (game.display_mode, copilot/display.py; Steven, 2026-12-04).
-    Only the commands a person plays take it: play, and scenario (its sandbox and --drill);
-    autotest and simtest have no screen of anyone's to take (they are always windowed)."""
+    """--display: how SC2 opens (game.display_mode, copilot/display.py; Steven, 2026-12-04), and
+    --screen: on which monitor (game.screen, copilot/screens.py; 2026-12-06). Only the commands
+    a person plays take them: play, and scenario (its sandbox and --drill); autotest and simtest
+    have no screen of anyone's to take (they are always windowed where SC2 keeps them)."""
     from copilot.config import DISPLAY_MODES
 
     options = argparse.ArgumentParser(add_help=False)
     options.add_argument("--display", choices=DISPLAY_MODES, help=DISPLAY_HELP)
+    options.add_argument("--screen", type=_screen_value, metavar="VALUE", help=SCREEN_HELP)
     return options
+
+
+def _screen_value(text: str) -> str:
+    """--screen's value as game.screen keeps it; a wrong one is the parser's error (exit 2)."""
+    from copilot.screens import normalize
+
+    try:
+        return normalize(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from e
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -569,6 +606,10 @@ def build_parser() -> argparse.ArgumentParser:
         "preflight", help="check that StarCraft II and the Simple64 map are in place"
     )
     preflight_cmd.set_defaults(func=_cmd_preflight)
+    screens_cmd = sub.add_parser(
+        "screens", help="list the monitors and their --screen values (and where SC2's window is)"
+    )
+    screens_cmd.set_defaults(func=_cmd_screens)
     keytest = sub.add_parser(
         "keytest",
         parents=[config],

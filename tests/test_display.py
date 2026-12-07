@@ -1,7 +1,9 @@
 """How StarCraft II opens (copilot/display.py; Steven, 2026-12-04: every game opened windowed,
 whatever his own setting). game.display_mode and --display, SC2's own Variables.txt read (never
 written), the -displayMode argument reaching burnysc2's SC2Process (faked: no SC2 starts here),
-and unattended games always windowed. The start window's choice: tests/test_gui.py and
+and unattended games always windowed. Which screen (2026-12-06): the window arguments for a
+chosen monitor in each mode reaching SC2Process, and none in unattended games (the monitors and
+the values: tests/test_screens.py). The start window's choice: tests/test_gui.py and
 tests/test_launcher.py."""
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import pytest
 from fakes import config
 from pydantic import ValidationError
 
-from copilot import compat, display, runner
+from copilot import compat, display, runner, screens
 from copilot import main as cli
 from copilot.config import DISPLAY_MODES, load_config
 from copilot.display import (
@@ -265,6 +267,7 @@ def fake_burnysc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict[
 
     monkeypatch.setattr(SC2Process, "__init__", burnysc2_init)
     monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    monkeypatch.setattr(screens, "monitors", lambda: MONITORS)  # never this computer's
     monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr("sc2.maps.get", lambda name: name)
@@ -293,3 +296,103 @@ def test_the_runner_hands_sc2_the_display_mode(
     runner.run_copilot_game(cfg, realtime=False, interactive=True, print_summary=False)
     said = capsys.readouterr().out
     assert "[copilot] display: borderless (-displayMode 1; SC2's own setting, displaymode=1" in said
+
+
+# ---------------------------------------------------------------- which screen (2026-12-06)
+
+# Steven's two (the screen's own pixels): the laptop's, primary, and one to its left
+LAPTOP = screens.Monitor(
+    "DISPLAY1", screens.Rect(0, 0, 2880, 1800), screens.Rect(0, 0, 2880, 1720), primary=True
+)
+LEFT = screens.Monitor(
+    "DISPLAY2", screens.Rect(-2560, 0, 2560, 1440), screens.Rect(-2560, 0, 2560, 1400), False
+)
+MONITORS = [LAPTOP, LEFT]
+LEFT_WORK = {"-windowx": "-2560", "-windowy": "0", "-windowwidth": "2560", "-windowheight": "1400"}
+LEFT_WHOLE = {**LEFT_WORK, "-windowheight": "1440"}
+LAPTOP_WHOLE = {"-windowx": "0", "-windowy": "0", "-windowwidth": "2880", "-windowheight": "1800"}
+
+
+def test_the_wrapper_adds_a_monitors_window_arguments(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The one wrapper of SC2Process.__init__ sets the window arguments beside -displayMode;
+    windowed on a chosen monitor is wrapped too; windowed where SC2 keeps it is not."""
+    from sc2.sc2process import SC2Process
+
+    monkeypatch.setattr(SC2Process, "__init__", burnysc2_init)
+    with compat.display_mode(0, LEFT_WORK):
+        assert SC2Process.__init__ is not burnysc2_init
+        assert SC2Process()._arguments == {"-displayMode": "0", **LEFT_WORK}
+    assert SC2Process.__init__ is burnysc2_init
+    with compat.display_mode(0, {}):
+        assert SC2Process.__init__ is burnysc2_init
+    with compat.display_mode(2, LAPTOP_WHOLE):  # burnysc2 adds none when fullscreen: we do
+        assert SC2Process(fullscreen=True)._arguments == {"-displayMode": "2", **LAPTOP_WHOLE}
+    assert SC2Process.__init__ is burnysc2_init
+
+    def no_arguments(self: Any, *_: Any, **__: Any) -> None:
+        pass
+
+    monkeypatch.setattr(SC2Process, "__init__", no_arguments)
+    with compat.display_mode(0, LEFT_WORK):
+        SC2Process()
+    assert "-displayMode 0 -windowx -2560 -windowy 0" in capsys.readouterr().out
+
+
+def test_the_runner_hands_sc2_the_screen(
+    fake_burnysc2: list[dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A person's game: the chosen monitor's work area when windowed, its whole screen in
+    fullscreen and borderless (SC2's own display setting: as it resolves), nothing for sc2 or a
+    monitor that is gone; the console line says the screen and the arguments. The same config
+    in an unattended game: -displayMode 0 alone, nothing said, the monitors not looked at."""
+    own = "displaymode=1\nwindowx=0\nwindowy=0\nwindowwidth=2514\nwindowheight=1413\n"
+    monkeypatch.setattr(display, "variables_path", lambda: variables(tmp_path, own))
+    looked: list[int] = []
+
+    def listed() -> list[screens.Monitor]:
+        looked.append(1)
+        return MONITORS
+
+    monkeypatch.setattr(screens, "monitors", listed)
+    cases = [
+        (WINDOWED, LEFT.value, {"-displayMode": "0", **LEFT_WORK}),
+        (FULLSCREEN, LEFT.value, {"-displayMode": "2", **LEFT_WHOLE}),
+        (BORDERLESS, "primary", {"-displayMode": "1", **LAPTOP_WHOLE}),
+        (SC2, LEFT.value, {"-displayMode": "1", **LEFT_WHOLE}),  # SC2's own: displaymode=1
+        (SC2, "DISPLAY2", {"-displayMode": "1", **LEFT_WHOLE}),
+        (WINDOWED, "sc2", {"-displayMode": "0"}),
+        (FULLSCREEN, "sc2", {"-displayMode": "2"}),
+        (WINDOWED, "DISPLAY7", {"-displayMode": "0"}),  # gone: where SC2 keeps its window
+    ]
+    for mode, screen, expected in cases:
+        cfg = config({"game": {"display_mode": mode, "screen": screen}})
+        runner.run_copilot_game(cfg, realtime=False, interactive=True, print_summary=False)
+        assert fake_burnysc2[-1] == expected, (mode, screen)
+        out = capsys.readouterr().out
+        line = next(s for s in out.splitlines() if s.startswith("[copilot] display: "))
+        assert "; screen: " in line
+        assert all(f"{k} {v}" in line for k, v in expected.items() if k != "-displayMode")
+        del looked[:]
+        runner.run_copilot_game(cfg, realtime=False, print_summary=False)  # unattended
+        assert fake_burnysc2[-1] == {"-displayMode": "0"}, (mode, screen)
+        assert "[copilot] display:" not in capsys.readouterr().out and looked == []
+    cfg = config({"game": {"display_mode": WINDOWED, "screen": LEFT.value}})
+    runner.run_copilot_game(cfg, realtime=False, interactive=True, print_summary=False)
+    assert (
+        "[copilot] display: windowed (-displayMode 0; chosen); screen: DISPLAY2 2560x1440 at "
+        "-2560,0 (chosen, its work area): -windowx -2560 -windowy 0 -windowwidth 2560 "
+        "-windowheight 1400\n"
+    ) in capsys.readouterr().out
+    gone = config({"game": {"display_mode": WINDOWED, "screen": "DISPLAY7"}})
+    runner.run_copilot_game(gone, realtime=False, interactive=True, print_summary=False)
+    said = capsys.readouterr().out
+    assert "screen: sc2, SC2's own window position, nothing sent (DISPLAY7 is not connected" in said
+    plain = config({"game": {"display_mode": WINDOWED}})
+    runner.run_copilot_game(plain, realtime=False, interactive=True, print_summary=False)
+    said = capsys.readouterr().out
+    assert "nothing sent (Variables.txt's windowx/windowy: DISPLAY1)" in said

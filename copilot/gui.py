@@ -20,6 +20,9 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
   display                       dropdown: how SC2 opens, as its own setting (saying what that is
                                 now: Variables.txt), windowed, fullscreen or borderless
                                 (copilot/display.py; Steven, 2026-12-04)
+  screen                        dropdown beside it: which monitor, where SC2 keeps its window
+                                (saying which screen that is), or each monitor: the main one,
+                                the others with their side (copilot/screens.py; 2026-12-06)
   Assists (the second tab)     each micro behavior on/off, each macro behavior off/remind/auto,
                                 the coach and auto_group on/off, read from the code and config
                                 (copilot/assists.py): the shared ones, and the chosen race's own
@@ -72,11 +75,12 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
-from copilot.display import SC2, sc2_setting
+from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
     BG,
     BORDER,
     FIELD,
+    FONT,
     LOG_BG,
     LOG_FG,
     MUTED,
@@ -138,6 +142,9 @@ from copilot.official_emblems import (
     EmblemError,
 )
 from copilot.official_emblems import download as download_emblems
+from copilot.screens import Monitor
+from copilot.screens import find as find_screen
+from copilot.screens import monitors as list_monitors
 from copilot.ui_text import Words, ui_words
 
 if TYPE_CHECKING:
@@ -275,6 +282,64 @@ def display_items(words: Words | None = None, now: str | None = None) -> list[It
     else:
         follow = t("display_sc2_unknown")
     return [Item(SC2, follow), *(Item(mode, t(key)) for mode, key in DISPLAY_WORDS.items())]
+
+
+# the screen dropdown (copilot/screens.py): where SC2 keeps its window, then each monitor; at
+# least this wide in characters (else as its longest entry: fitting_chars), and the words for a
+# screen's side of the main one (literal keys, as above)
+SCREEN_CHARS = 14
+SIDE_WORDS = {
+    "left": "screen_left",
+    "right": "screen_right",
+    "above": "screen_above",
+    "below": "screen_below",
+}
+
+
+def _side(t: Words, monitor: Monitor, primary: Monitor | None) -> str:
+    side = monitor.side(primary)
+    return t(SIDE_WORDS[side]) if side else ""
+
+
+def screen_items(
+    words: Words | None = None, found: Sequence[Monitor] = (), sc2_on: Monitor | None = None
+) -> list[Item]:
+    """Which monitor SC2 opens on (copilot/screens.py): where SC2 keeps its window, saying which
+    screen that is when its saved place is on one of `found` (`sc2_on`), then each monitor of
+    `found`: the main one with its size (主屏 2880×1800), the others with their side too
+    (副屏 2560×1440（左）). No monitors (not Windows): only the first."""  # noqa: RUF002
+    t = words or ui_words("en")
+    primary = next((m for m in found if m.primary), None)
+    if sc2_on is None:
+        follow = t("screen_sc2")
+    elif sc2_on.primary:
+        follow = t("screen_sc2_main")
+    else:
+        follow = t("screen_sc2_second", side=_side(t, sc2_on, primary))
+    entries = [Item(SC2, follow)]
+    for monitor in found:
+        size = monitor.bounds.size("×")
+        if monitor.primary:
+            name = t("screen_main", size=size)
+        else:
+            name = t("screen_second", size=size, side=_side(t, monitor, primary))
+        if any(e.text == name for e in entries):  # two alike: Windows' names tell them apart
+            name = f"{name} {monitor.device}"
+        entries.append(Item(monitor.value, name))
+    return entries
+
+
+def fitting_chars(root: Any, texts: Sequence[str], least: int) -> int:
+    """A dropdown's width in characters (the field font's "0"s) that shows the longest of
+    `texts` whole, in its field (TkTextFont) and in its list (the theme's FONT): no wider than
+    it needs, so the status line beside it keeps its room."""
+    import tkinter.font as tkfont
+
+    field = tkfont.nametofont("TkTextFont", root=root)
+    listed = tkfont.Font(root=root, family=FONT, size=10)
+    zero = max(1, int(field.measure("0")))
+    widest = max((max(field.measure(t), listed.measure(t)) for t in texts), default=0)
+    return max(least, -(-int(widest) // zero) + 1)
 
 
 def index_of(entries: Sequence[Item], value: str) -> int:
@@ -468,6 +533,8 @@ class LauncherWindow:
         screen: Callable[[Any], tuple[int, int, int, int]] | None = None,
         fetch_emblems: Callable[[Path], Downloaded] | None = None,
         sc2_display: Callable[[], str | None] | None = None,
+        monitors: Callable[[], Sequence[Monitor]] | None = None,
+        sc2_screen: Callable[[Sequence[Monitor]], Monitor | None] | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); its icon.png is the window's
         icon, else `game_icon`: the StarCraft II icon (default: from StarCraft II.exe in the
@@ -478,7 +545,10 @@ class LauncherWindow:
         else the config's); `last`: start from these choices, not runs/start-last.json (the
         window built again in another language). `screen`: the desktop's free area the window
         must fit (default: work_area, the screen less the taskbar). `sc2_display`: what SC2's
-        own display setting is now (default: copilot.display.sc2_setting, Variables.txt)."""
+        own display setting is now (default: copilot.display.sc2_setting, Variables.txt);
+        `monitors`: the monitors (default: copilot.screens.monitors, Windows' list);
+        `sc2_screen`: which of them SC2's own window is on (default:
+        copilot.display.sc2_monitor, Variables.txt)."""
         import tkinter as tk
         from tkinter import ttk
 
@@ -496,6 +566,8 @@ class LauncherWindow:
             "screen": screen,
             "fetch_emblems": fetch_emblems,
             "sc2_display": sc2_display,
+            "monitors": monitors,
+            "sc2_screen": sc2_screen,
         }
         self.fetch_emblems: Callable[[Path], Downloaded] = fetch_emblems or download_emblems
         self.downloading = False  # the official emblems are being downloaded (worker thread)
@@ -732,8 +804,9 @@ class LauncherWindow:
         )
         self.start_button.grid(row=0, column=0, sticky="w", padx=(0, int(12 * u)))
         # how SC2 opens (Steven, 2026-12-04), beside Start: SC2's own setting (saying what that
-        # is now, from its Variables.txt) or one of three. Lower than the button, so the window
-        # is no taller (tests/test_gui.py's screens)
+        # is now, from its Variables.txt) or one of three; and on which screen (2026-12-06):
+        # where SC2 keeps its window or a monitor. Lower than the button, so the window is no
+        # taller (tests/test_gui.py's screens)
         display = ttk.Frame(start_row)
         display.grid(row=0, column=1, sticky="w", padx=(0, int(12 * u)))
         ttk.Label(display, text=t("gui_display"), style="Small.TLabel").grid(
@@ -750,12 +823,31 @@ class LauncherWindow:
         self.display_box.grid(row=0, column=1)
         self.display_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
         self.inputs.append(self.display_box)
+        ttk.Label(display, text=t("gui_screen"), style="Small.TLabel").grid(
+            row=0, column=2, padx=(int(12 * u), int(6 * u))
+        )
+        self.monitors = list((monitors or list_monitors)())
+        here = (sc2_screen or sc2_monitor)(self.monitors)
+        self.screen_entries = screen_items(t, self.monitors, here)
+        self.screen_box = ttk.Combobox(
+            display,
+            state="readonly",
+            width=fitting_chars(root, [e.text for e in self.screen_entries], SCREEN_CHARS),
+            values=[e.text for e in self.screen_entries],
+        )
+        # the remembered monitor as it is now (found again if Windows numbered it again); gone:
+        # where SC2 keeps its window
+        chosen = find_screen(first.screen, self.monitors) if first.screen else None
+        self.screen_box.current(index_of(self.screen_entries, chosen.value if chosen else SC2))
+        self.screen_box.grid(row=0, column=3)
+        self.screen_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
+        self.inputs.append(self.screen_box)
         self.status = tk.StringVar()
         status = ttk.Label(start_row, textvariable=self.status, style="Status.TLabel")
         status.grid(row=0, column=2, sticky="ew")
         status.configure(wraplength=WRAP_START)
 
-        def wrap_status(event: Any) -> None:  # the row less Start and the display choice
+        def wrap_status(event: Any) -> None:  # the row less Start and the display, screen
             used = self.start_button.winfo_width() + display.winfo_width() + int(24 * u) + 2 * pad
             status.configure(wraplength=max(event.width - used, 100))
 
@@ -1008,6 +1100,7 @@ class LauncherWindow:
             more_opponents=tuple(r.slot() for r in self.opponent_rows),
             language=self.language,
             display=self.display_entries[max(self.display_box.current(), 0)].value,
+            screen=self.screen_entries[max(self.screen_box.current(), 0)].value,
         )
 
     def game_choices(self) -> Choices:

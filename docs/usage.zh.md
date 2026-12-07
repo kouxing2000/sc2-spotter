@@ -17,12 +17,13 @@
 7. **模式**（右上角）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言。第一次打开时用 Windows 的显示语言（中文 Windows 是中文，其他是英文），以后用你上次选的。点一下窗口马上换。命令行是 `--lang zh|en`（`play`、`gui`、`autotest`、`simtest`、`scenario` 都认）。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 9. **画面**（**开始游戏** 右边）：星际2 用什么方式打开。“跟随星际2设置”（默认）按你上次在星际2自己的选项里设的打开，这一项写着现在是什么，例如“跟随星际2设置：全屏”。副驾从 `文档\StarCraft II\Variables.txt` 的 `displaymode` 读（只读，不改它）；没有这个文件或这一行时写着“跟随星际2设置：没找到，用窗口”，游戏用窗口打开。也可以选“窗口”“全屏”“无边框窗口”（也叫窗口化全屏）。和别的选择一样会记住；第一次是配置里的 `game.display_mode`（`sc2`）。命令行是 `--display sc2|windowed|fullscreen|borderless`（`play`，还有 `scenario sandbox`、`scenario banelings --drill`）。只有你自己玩的局这样打开：无人值守的（`autotest`、`scenario`、`simtest`、`suite`、`spike`）一律用窗口，`scenario sandbox --waves N` 不带 `--display` 时也用窗口。2026-12-04 以前每局都是窗口。
+10. **屏幕**（**画面** 右边）：星际2 在哪块显示器上打开。“跟随星际2设置”（默认）什么都不传给星际2，它在自己记住的位置打开（`Variables.txt` 里的 `windowx`、`windowy`，只读）；这个位置在你某块显示器上时，这一项写着是哪块，例如“跟随星际2设置：副屏（左）”。下面每块显示器一项：主显示器是“主屏 2880×1800”，别的写尺寸和在主屏哪一边，例如“副屏 2560×1440（左）”。尺寸是显示器自己的像素（笔记本屏 2880×1800、缩放 200%，不是 1440×900）。选了某块显示器，就给星际2传 `-windowx -windowy -windowwidth -windowheight`：窗口模式用它的工作区（屏幕去掉任务栏），全屏和无边框窗口用整块屏幕。和别的选择一样会记住；下次那块显示器没接上，这一项回到“跟随星际2设置”。命令行是 `--screen 值`，凡是收 `--display` 的命令都收；`uv run copilot screens` 列出这些值，例如 `primary`、`DISPLAY2@-2560,0,2560x1440`（Windows 给显示器的名字，加上选它时的位置：Windows 给它换了编号，按位置找回；它挪了位置，按名字找回）。显示器不在了就退回 `sc2`，这局的输出里那一行会说。无人值守的局，还有不带 `--screen` 的 `scenario sandbox --waves N`，一律用 `sc2`。
 
 窗口不会比屏幕（去掉任务栏）高：放不下的页在页里滚动（鼠标滚轮也行），“等于命令”和 **开始游戏** 一直看得到。
 
 “等于命令”是等价的 `copilot play` 命令（改过的辅助技能是 `--assist auto_gas=off` 这样的参数），“复制”复制下来可以在 PowerShell 里用。按 **开始游戏**：
 
-- StarCraft II 按 **画面** 选的方式打开；副驾的语音、鼠标侧键都照常工作。下面的输出里有一行说用的是什么，例如 `[copilot] display: fullscreen (-displayMode 2; chosen)`。
+- StarCraft II 按 **画面**、**屏幕** 选的方式打开；副驾的语音、鼠标侧键都照常工作。下面的输出里有一行说用的是什么、传给星际2的参数，例如 `[copilot] display: windowed (-displayMode 0; chosen); screen: DISPLAY2 2560x1440 at -2560,0 (chosen, its work area): -windowx -2560 -windowy 0 -windowwidth 2560 -windowheight 1400`。
 - 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
 - 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，下面是赛后摘要；“打开总结”用记事本打开 `summary.json`，“打开对局文件夹”打开这局的文件夹（录像也在里面），“打开日志”打开这局的全部输出（`runs\start-gui.log`）。
 - 游戏进行中关掉这个窗口，游戏照样打下去。
@@ -55,6 +56,7 @@ uv run copilot images download               # --yes：不问；--overwrite：�
 | `--assist` | `名字=值`，可以写多次，也可以用逗号连起来：运营的 `off` `remind` `auto`，其他的 `on` `off`；名字用 id（`auto_gas`）或聊天命令的词（`gas`）；`all=off` 关掉全部；自动编队的队号：`army_group=3`、`exclude_group=1`（或 `none`）、`buildings_group=4`，0–8，三个互不相同（9 归副驾） | 配置里的值 |
 | `--lang` | `zh` `en` | `zh` |
 | `--display` | `sc2`（跟随星际2自己的设置，`文档\StarCraft II\Variables.txt`；没找到就用窗口）`windowed` `fullscreen` `borderless` | `sc2` |
+| `--screen` | `sc2`（星际2自己记住的窗口位置，什么都不传）`primary` `DISPLAYn` `DISPLAYn@左,上,宽x高`；`uv run copilot screens` 列出来；显示器没接上：`sc2` | `sc2` |
 | `--config` | 一个 YAML 文件，只写要改的键，合并到 `config/default.yaml` 上 | 无 |
 
 ```powershell
@@ -68,6 +70,8 @@ uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军�
 uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
 uv run copilot runs                                                  # 最近 20 局和它们的合计
+uv run copilot screens                                               # 你的显示器和 --screen 的值
+uv run copilot play --display borderless --screen primary            # 在主显示器上用无边框窗口
 ```
 
 `--race random` 时 SC2 在开局那一刻给出种族，副驾这时才装上那个种族的设置和 build，终端会打印 `[copilot] random race: SC2 gave you zerg; build: pool`。

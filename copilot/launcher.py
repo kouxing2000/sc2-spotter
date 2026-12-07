@@ -17,6 +17,9 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
                    (copilot/assists.py)
   display          how SC2 opens: sc2 (its own setting) | windowed | fullscreen | borderless
                    (game.display_mode, `--display` on the play command; copilot/display.py)
+  screen           which monitor: sc2 (where SC2 keeps its window) | primary | DISPLAYn@LEFT,
+                   TOP,WxH (game.screen, `--screen`; copilot/screens.py: a remembered monitor
+                   that is gone is sc2 again in the window)
 
 Each choice starts on the last game's (runs/start-last.json, UTF-8; runs/ is not in git and not
 under AppData), else the config's (initial_choices). The game is a `copilot play` command
@@ -41,6 +44,8 @@ from typing import TYPE_CHECKING, Any
 from sc2.data import AIBuild, Difficulty
 
 from copilot.config import DISPLAY_MODES, LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.screens import is_value as is_screen
+from copilot.screens import normalize as normalize_screen
 from copilot.ui_text import system_language, ui_words
 
 if TYPE_CHECKING:
@@ -129,6 +134,8 @@ class Choices:
     language: str | None = None
     # how SC2 opens, DISPLAY_MODES (`--display`; copilot/display.py); None: the config's
     display: str | None = None
+    # which monitor, a game.screen value (`--screen`; copilot/screens.py); None: the config's
+    screen: str | None = None
 
     @property
     def team_size(self) -> int:
@@ -160,6 +167,8 @@ class Choices:
             argv += ["--map", self.map]
         if self.display is not None:
             argv += ["--display", self.display]
+        if self.screen is not None:
+            argv += ["--screen", self.screen]
         if self.language is not None:
             argv += ["--lang", self.language]
         if self.build != DEFAULT_BUILD:
@@ -411,6 +420,12 @@ def _pick(value: str | None, allowed: Sequence[str], fallback: str) -> str:
     return value if value is not None and value in allowed else fallback
 
 
+def _screen(value: Any, fallback: str) -> str:
+    """A remembered screen written as game.screen takes it (copilot/screens.py), else
+    `fallback`."""
+    return normalize_screen(value) if is_screen(value) else fallback
+
+
 def remembered_slots(saved: Any, defaults: Sequence[Slot]) -> tuple[Slot, ...]:
     """MAX_SLOTS team players: each saved field that is still an option, else the default."""
     out = []
@@ -462,7 +477,9 @@ def initial_choices(
     (copilot/gui.py). `modes`: available_modes(maps), when already known. The language:
     `language` (--lang), else the last one, else Windows' display language (system_language:
     a first start opens in the player's language, not always the config's Chinese), else the
-    config's. The display: the last one, else the config's (game.display_mode)."""
+    config's. The display and the screen: the last ones, else the config's
+    (game.display_mode, game.screen); which monitor a screen is, the window works out
+    (copilot/gui.py)."""
     game, them = cfg.game, cfg.game.opponent
     playable = modes if modes is not None else available_modes(maps)
     mode = last.get("mode")
@@ -482,6 +499,7 @@ def initial_choices(
         language=language
         or _pick(last.get("language"), LANGUAGES, system_language() or cfg.game.language),
         display=_pick(last.get("display"), DISPLAY_MODES, game.display_mode),
+        screen=_screen(last.get("screen"), game.screen),
     )
     builds = build_options(
         first.race, first.vs, library, cfg.default_builds(), cfg.coach.build, first.mode

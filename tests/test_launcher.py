@@ -278,6 +278,8 @@ def test_the_configs_choices_and_what_is_remembered(maps_dir: Path, tmp_path: Pa
         "Simple64",
         "--display",
         "sc2",  # SC2's own setting (game.display_mode), always on as the language is
+        "--screen",
+        "sc2",  # where SC2 keeps its window (game.screen), the same
         "--lang",
         "en",
     ]
@@ -297,6 +299,7 @@ def test_the_configs_choices_and_what_is_remembered(maps_dir: Path, tmp_path: Pa
         "more_opponents": [asdict(DEFAULT_OPPONENT)] * 3,
         "language": "en",  # the coach's and the window's (the config's here)
         "display": "sc2",  # how SC2 opens (the config's here)
+        "screen": "sc2",  # on which monitor (the config's here)
     }
     assert initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last)) == first
 
@@ -496,7 +499,7 @@ def test_the_display_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path:
     again = initial_choices(windowed, maps, LIBRARY, load_last(last))
     assert again.display == "fullscreen"
     argv = again.play_argv()
-    assert argv[argv.index("--display") : argv.index("--lang")] == ["--display", "fullscreen"]
+    assert argv[argv.index("--display") : argv.index("--screen")] == ["--display", "fullscreen"]
     for odd in ("Fullscreen", "2", "", "borderless window"):
         assert initial_choices(windowed, maps, LIBRARY, {"display": odd}).display == "windowed"
     old = json.loads(last.read_text(encoding="utf-8"))
@@ -505,3 +508,37 @@ def test_the_display_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path:
     assert initial_choices(windowed, maps, LIBRARY, load_last(last)).display == "windowed"
     plain = Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64")  # none chosen
     assert "--display" not in plain.play_argv()  # the game takes the config's
+
+
+# ---------------------------------------------------------------- which screen (2026-12-06)
+
+
+def test_the_screen_is_the_last_ones_else_the_configs(maps_dir: Path, tmp_path: Path) -> None:
+    """A first start: game.screen; then the last game's, written as game.screen keeps it, on
+    the play command as --screen (after --display, before --lang); a saved value that is no
+    screen value: the config's. Which monitor it is now, the window works out (test_gui.py)."""
+    maps = installed_maps(maps_dir)
+    assert initial_choices(CFG, maps, LIBRARY, {}).screen == "sc2"  # default.yaml's
+    primary = config({"game": {"language": "en", "screen": "primary"}})
+    first = initial_choices(primary, maps, LIBRARY, {})
+    assert first.screen == "primary"
+    last = tmp_path / "runs" / "start-last.json"
+    left = "DISPLAY2@-2560,0,2560x1440"
+    save_last(replace(first, display="borderless", screen=left), last)
+    assert json.loads(last.read_text(encoding="utf-8"))["screen"] == left
+    again = initial_choices(primary, maps, LIBRARY, load_last(last))
+    assert again.screen == left
+    argv = again.play_argv()
+    at = argv.index("--screen")
+    assert argv[at - 2 : at + 3] == ["--display", "borderless", "--screen", left, "--lang"]
+    assert initial_choices(primary, maps, LIBRARY, {"screen": "\\\\.\\display2"}).screen == (
+        "DISPLAY2"  # as game.screen keeps it
+    )
+    for odd in ("left", "", "DISPLAY2@0,0", "2"):
+        assert initial_choices(primary, maps, LIBRARY, {"screen": odd}).screen == "primary"
+    old = json.loads(last.read_text(encoding="utf-8"))
+    del old["screen"]  # a file from before the choice
+    last.write_text(json.dumps(old), encoding="utf-8")
+    assert initial_choices(primary, maps, LIBRARY, load_last(last)).screen == "primary"
+    plain = Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64")  # none chosen
+    assert "--screen" not in plain.play_argv()  # the game takes the config's

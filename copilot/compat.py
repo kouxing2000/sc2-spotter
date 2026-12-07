@@ -7,7 +7,9 @@ same attributes):
   feature_layer_interface  wraps sc2.client's InterfaceOptions while the game starts
                            (auto_group needs the feature layer; deviation 66)
   display_mode             wraps SC2Process.__init__ while the game starts and sets its
-                           `_arguments["-displayMode"]` (copilot/display.py: 2 is not a bool)
+                           `_arguments["-displayMode"]` (copilot/display.py: 2 is not a bool),
+                           and a chosen monitor's -windowx -windowy -windowwidth -windowheight
+                           (copilot/screens.py: burnysc2 sends them only when windowed)
   clear_debug_draws        Client._debug_* : the queued draws and the last-frame flag
   game_results             Client._game_result : SC2's result for every player
   raw_request              Client._execute : a RequestAction with UI actions (control groups)
@@ -44,7 +46,7 @@ no behavior counts, leases or targets them. The ids seen are reported once each
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from enum import Enum
 from typing import Any
@@ -183,15 +185,19 @@ DISPLAY_ARGUMENT = "-displayMode"  # SC2's command line: 0 windowed (copilot/dis
 
 
 @contextmanager
-def display_mode(number: int) -> Iterator[None]:
-    """SC2 started inside opens with `-displayMode number` (copilot/display.py). burnysc2 7.3
-    builds SC2's arguments in SC2Process.__init__ from the first player's `fullscreen` bool,
-    `str(int(fullscreen))`: 0 or 1, never 2. Its constructor is wrapped while the game starts
-    and the argument set after it ran; SC2Process._launch puts every `_arguments` item on the
-    command line. 0: nothing wrapped (burnysc2's own windowed start). A burnysc2 without
+def display_mode(number: int, window: Mapping[str, str] | None = None) -> Iterator[None]:
+    """SC2 started inside opens with `-displayMode number` (copilot/display.py), and on the
+    monitor `window` names: SC2's -windowx -windowy -windowwidth -windowheight (copilot/screens.py
+    window_arguments; none: SC2's own position). burnysc2 7.3 builds SC2's arguments in
+    SC2Process.__init__ from the first player's `fullscreen` bool, `str(int(fullscreen))`: 0 or
+    1, never 2; the window ones only when not fullscreen and given a resolution and a placement,
+    which the copilot never gives. Its constructor is wrapped while the game starts and the
+    arguments set after it ran; SC2Process._launch puts every `_arguments` item on the command
+    line. 0 and no window: nothing wrapped (burnysc2's own windowed start). A burnysc2 without
     `_arguments`: the console says so and SC2 opens as burnysc2 starts it (tests/test_display.py
     checks burnysc2's source)."""
-    if number == 0:
+    extra = dict(window or {})
+    if number == 0 and not extra:
         yield
         return
     from sc2.sc2process import SC2Process
@@ -203,8 +209,12 @@ def display_mode(number: int) -> Iterator[None]:
         arguments = getattr(self, "_arguments", None)
         if isinstance(arguments, dict):
             arguments[DISPLAY_ARGUMENT] = str(number)
+            arguments.update(extra)
         else:
-            missing = f"burnysc2 has no SC2Process._arguments: {DISPLAY_ARGUMENT} {number} not set"
+            wanted = " ".join(
+                [DISPLAY_ARGUMENT, str(number), *(f"{k} {v}" for k, v in extra.items())]
+            )
+            missing = f"burnysc2 has no SC2Process._arguments: {wanted} not set"
             print(f"[copilot] display: {missing}", flush=True)
 
     setattr(SC2Process, "__init__", with_display_mode)  # noqa: B010 (mypy: assigning a method)

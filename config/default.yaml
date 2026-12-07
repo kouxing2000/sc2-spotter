@@ -27,6 +27,13 @@ game:
   # `copilot play --display fullscreen`; the start window remembers the last choice.
   # Unattended games (autotest, scenario, simtest, suite, spike) are always windowed.
   display_mode: sc2
+  # Which monitor StarCraft II opens on for a game you play (Steven, 2026-12-06): sc2 = where
+  # SC2 keeps its own window (windowx/windowy in Variables.txt; nothing is sent), primary = the
+  # primary monitor, DISPLAYn = that Windows display, DISPLAYn@LEFT,TOP,WxH = that display as it
+  # was when chosen (what the start window stores; found again by its place if Windows numbers
+  # it again). A monitor that is gone: sc2, and the console says so. `copilot screens` lists
+  # them; `copilot play --screen primary`. Unattended games always use sc2.
+  screen: sc2
 
 lease:
   max_concurrent: 12

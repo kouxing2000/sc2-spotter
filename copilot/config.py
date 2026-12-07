@@ -31,6 +31,8 @@ from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
+from copilot.screens import normalize as normalize_screen
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO_ROOT / "config" / "default.yaml"
 RACES_DIR = REPO_ROOT / "config" / "races"  # <race>.yaml: RaceConfig, below
@@ -125,6 +127,8 @@ UpgradeName = Annotated[str, AfterValidator(_upgrade_name)]
 EffectName = Annotated[str, AfterValidator(_effect_name)]
 RaceName = Annotated[str, AfterValidator(_race_name)]  # terran, protoss, zerg, random; lower case
 AsciiText = Annotated[str, AfterValidator(_check_ascii)]  # on screen (S4)
+# game.screen: sc2, primary, DISPLAYn or DISPLAYn@LEFT,TOP,WxH, kept as screens.normalize writes it
+ScreenValue = Annotated[str, AfterValidator(normalize_screen)]
 
 
 class _Strict(BaseModel):
@@ -175,6 +179,10 @@ class GameConfig(_Strict):
     # DISPLAY_MODES: how SC2 opens for a person's game (play, the sandbox, the drill);
     # unattended games are always windowed. `copilot play --display fullscreen`
     display_mode: DisplayMode = "sc2"
+    # which monitor SC2 opens on for a person's game (copilot/screens.py; Steven, 2026-12-06):
+    # sc2 = SC2's own saved position, nothing sent; unattended games always that.
+    # `copilot play --screen primary`; `copilot screens` lists the values
+    screen: ScreenValue = "sc2"
 
     @model_validator(mode="before")
     @classmethod

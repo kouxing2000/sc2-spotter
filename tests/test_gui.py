@@ -25,6 +25,7 @@ from copilot.config import REPO_ROOT
 from copilot.gui import GameRun, Item, LauncherWindow, outcome_of
 from copilot.launcher import DEFAULT_BUILD, NO_BUILD, Choices, MapEntry, command_line, load_last
 from copilot.runner import RUN_FOLDER_LINE
+from copilot.screens import Monitor, Rect
 
 CFG = config({"game": {"language": "en"}})  # these tests read the English words
 LIBRARY = load_library()
@@ -357,6 +358,11 @@ def tk_app() -> Iterator[Any]:
 
 
 BUILT: list[LauncherWindow] = []  # the windows the running test built (make_window)
+# Steven's monitors (2026-12-06, in the screen's own pixels): the laptop's 2880x1800 at 200%,
+# primary, and a 2560x1440 one to its left; each with a taskbar 80 or 40 pixels tall
+LAPTOP = Monitor("DISPLAY1", Rect(0, 0, 2880, 1800), Rect(0, 0, 2880, 1720), primary=True)
+LEFT = Monitor("DISPLAY2", Rect(-2560, 0, 2560, 1440), Rect(-2560, 0, 2560, 1400), primary=False)
+MONITORS = [LAPTOP, LEFT]
 
 
 @pytest.fixture
@@ -439,7 +445,9 @@ def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> Launche
     """Never Steven's images/ or the installed game's icon: the test's own (none by default);
     never a real game: `no_game` unless the test passes its own start_game; never the network:
     `no_download` unless the test passes its own fetch_emblems; never Steven's Variables.txt:
-    SC2's own display setting not found unless the test passes its own sc2_display."""
+    SC2's own display setting not found unless the test passes its own sc2_display, nor where
+    SC2 keeps its window (sc2_screen); never this computer's monitors: MONITORS, his two
+    (the widest SCREEN dropdown), unless the test passes its own."""
     cfg = kw.pop("cfg", CFG)
     options: dict[str, Any] = {
         "images_dir": tmp_path / "images",
@@ -448,6 +456,8 @@ def make_window(root: Any, maps_dir: Path, tmp_path: Path, **kw: Any) -> Launche
         "start_game": no_game,
         "fetch_emblems": no_download,
         "sc2_display": lambda: None,
+        "monitors": lambda: MONITORS,
+        "sc2_screen": lambda _found: None,
         "assists": ASSISTS if cfg is CFG else None,  # read once (the window reads its own)
         **kw,
     }
@@ -472,7 +482,14 @@ def test_the_window_starts_on_the_defaults(root: Any, maps_dir: Path, tmp_path: 
     window = make_window(root, maps_dir, tmp_path)
     root.update_idletasks()
     default = Choices(
-        "terran", "zerg", "Medium", "RandomBuild", "Simple64", language="en", display="sc2"
+        "terran",
+        "zerg",
+        "Medium",
+        "RandomBuild",
+        "Simple64",
+        language="en",
+        display="sc2",
+        screen="sc2",
     )
     assert window.choices() == default
     assert window.command.get() == command_line(window.argv())
@@ -486,7 +503,15 @@ def test_the_window_remembers_the_last_game(root: Any, maps_dir: Path, tmp_path:
     from copilot.launcher import save_last
 
     last = Choices(
-        "protoss", "terran", "Hard", "Air", "Flat32", NO_BUILD, language="en", display="fullscreen"
+        "protoss",
+        "terran",
+        "Hard",
+        "Air",
+        "Flat32",
+        NO_BUILD,
+        language="en",
+        display="fullscreen",
+        screen=LEFT.value,  # his screen on the left (MONITORS)
     )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
@@ -1294,6 +1319,7 @@ def test_the_assists_are_remembered_and_reset(root: Any, maps_dir: Path, tmp_pat
         (("auto_creep", "off"),),
         language="en",
         display="sc2",
+        screen="primary",
     )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
@@ -1435,6 +1461,7 @@ def test_a_remembered_2v2_opens_as_it_was(
         allies=allies,
         language="en",
         display="borderless",
+        screen="sc2",
     )
     save_last(last, tmp_path / "last.json")
     window = make_window(root, maps_dir, tmp_path)
@@ -1475,6 +1502,91 @@ def test_the_display_choice_beside_start(root: Any, maps_dir: Path, tmp_path: Pa
     assert again.display_entries[0].text == "跟随星际2设置：没找到，用窗口"
     english = gui.display_items(None, None)
     assert english[0].text == "SC2's setting: none, windowed"
+
+
+# ---------------------------------------------------------------- which screen (2026-12-06)
+
+
+def test_the_screen_entries() -> None:
+    """Where SC2 keeps its window (saying which screen that is), then each monitor: the main
+    one with its size, the others with their side; no monitors (not Windows): only the first;
+    two alike told apart by Windows' names."""
+    from copilot.ui_text import ui_words
+
+    zh, en = ui_words("zh"), ui_words("en")
+    entries = gui.screen_items(zh, MONITORS, LEFT)
+    assert [e.value for e in entries] == ["sc2", "primary", "DISPLAY2@-2560,0,2560x1440"]
+    assert [e.text for e in entries] == [
+        "跟随星际2设置：副屏（左）",
+        "主屏 2880×1800",
+        "副屏 2560×1440（左）",
+    ]
+    assert [e.text for e in gui.screen_items(en, MONITORS, LAPTOP)] == [
+        "SC2's setting: main",
+        "Main 2880×1800",
+        "Second 2560×1440 (left)",
+    ]
+    assert gui.screen_items(en, MONITORS, None)[0].text == "SC2's setting"
+    assert gui.screen_items(zh, [], None) == [Item("sc2", "跟随星际2设置")]
+    right = Monitor("DISPLAY3", Rect(2880, 0, 2560, 1440), Rect(2880, 0, 2560, 1400), False)
+    above = Monitor("DISPLAY4", Rect(0, -1440, 2560, 1440), Rect(0, -1440, 2560, 1400), False)
+    twin = Monitor("DISPLAY5", Rect(-5120, 0, 2560, 1440), Rect(-5120, 0, 2560, 1400), False)
+    texts = [e.text for e in gui.screen_items(en, [*MONITORS, right, above, twin], above)]
+    assert texts == [
+        "SC2's setting: second (above)",
+        "Main 2880×1800",
+        "Second 2560×1440 (left)",
+        "Second 2560×1440 (right)",
+        "Second 2560×1440 (above)",
+        "Second 2560×1440 (left) DISPLAY5",  # beside DISPLAY2, as wide, also on the left
+    ]
+
+
+def test_the_screen_choice_beside_display(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Steven: "要支持选择哪个屏幕吗？" — SCREEN beside DISPLAY: where SC2 keeps its window first
+    (saying which screen; never the real Variables.txt or monitors here), then his two; a choice
+    goes on the play command, survives the language switch, is saved when the game starts and
+    comes back; no change while a game runs."""  # noqa: RUF002 (his words)
+    window = make_window(root, maps_dir, tmp_path, sc2_screen=lambda found: found[1])
+    assert [e.value for e in window.screen_entries] == ["sc2", "primary", LEFT.value]
+    assert window.screen_box.get() == "SC2's setting: second (left)"
+    assert "SCREEN" in label_texts(root)
+    argv = window.argv()
+    assert argv[argv.index("--screen") + 1] == "sc2"
+    pick(window.screen_box, window.screen_entries, LEFT.value)
+    window.refresh_command()  # what choosing it runs
+    assert f"--screen {LEFT.value}" in window.command.get()
+    window.language_var.set("zh")
+    chinese = window.switch_language()
+    BUILT.append(chinese)
+    assert chinese.choices().screen == LEFT.value
+    assert chinese.screen_box.get() == "副屏 2560×1440（左）" and "屏幕" in label_texts(root)
+    chinese.start()
+    assert load_last(tmp_path / "last.json")["screen"] == LEFT.value
+    assert chinese.screen_box.instate(["disabled"])
+    again = make_window(root, maps_dir, tmp_path)  # SC2's window not found this time
+    assert again.choices().screen == LEFT.value
+    assert again.screen_entries[0].text == "跟随星际2设置"
+
+
+def test_a_remembered_screen_as_it_is_now(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Windows numbered the remembered monitor again: found by its place, its entry chosen (the
+    value as it is now); unplugged: where SC2 keeps its window; no monitor list (not Windows):
+    only that."""
+    from copilot.launcher import save_last
+
+    save_last(
+        Choices("terran", "zerg", "Medium", "RandomBuild", "Simple64", screen=LEFT.value),
+        tmp_path / "last.json",
+    )
+    renumbered = Monitor("DISPLAY3", LEFT.bounds, LEFT.work, primary=False)
+    window = make_window(root, maps_dir, tmp_path, monitors=lambda: [LAPTOP, renumbered])
+    assert window.choices().screen == "DISPLAY3@-2560,0,2560x1440"
+    unplugged = make_window(root, maps_dir, tmp_path, monitors=lambda: [LAPTOP])
+    assert unplugged.choices().screen == "sc2"
+    assert unplugged.screen_box.get() == "SC2's setting"
+    alone = make_window(root, maps_dir, tmp_path, monitors=lambda: [])
+    assert [e.value for e in alone.screen_entries] == ["sc2"] and alone.choices().screen == "sc2"
 
 
 def test_no_test_can_start_a_game(tmp_path: Path) -> None:
