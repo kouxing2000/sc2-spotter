@@ -9,9 +9,10 @@
                  them only for a windowed first player given a resolution and a placement, which
                  the copilot never gives): -windowx -windowy -windowwidth -windowheight, the
                  chosen monitor's work area (less the taskbar) for a windowed game, its whole
-                 bounds for fullscreen and borderless (window_arguments). That SC2 picks the
-                 screen of a fullscreen or borderless game by them is 待核实: Steven checks it by
-                 hand (docs/manual-test.md).
+                 bounds for fullscreen and borderless (window_arguments). Steven's test
+                 (2026-12-07): borderless on DISPLAY2 opened on the primary screen anyway, so
+                 once SC2's window shows the copilot moves it there (copilot/sc2_window.py,
+                 deviation 215); the arguments are still sent (harmless).
 
 The values (VALUE; any case, and Windows' own `\\\\.\\` before DISPLAY may be written):
 
@@ -176,11 +177,18 @@ def find(value: str, monitors: Sequence[Monitor]) -> Monitor | None:
     return named[0] if named else None
 
 
+def window_area(monitor: Monitor, mode: str) -> Rect:
+    """Where SC2's window goes on `monitor`: its work area (less the taskbar) in a windowed
+    game, its whole bounds in fullscreen and borderless (`mode`: the resolved display mode)."""
+    return monitor.work if mode == WINDOWED else monitor.bounds
+
+
 def window_arguments(monitor: Monitor, mode: str) -> dict[str, str]:
     """SC2's -windowx -windowy -windowwidth -windowheight for `monitor`: its work area in a
     windowed game (`mode`, the resolved display mode), its whole bounds in fullscreen and
-    borderless (待核实: SC2 is said to pick the screen by the window's place)."""
-    area = monitor.work if mode == WINDOWED else monitor.bounds
+    borderless (window_area). Borderless ignores them (Steven's test, 2026-12-07): the window
+    is moved there after it shows (copilot/sc2_window.py)."""
+    area = window_area(monitor, mode)
     values = (area.left, area.top, area.width, area.height)
     return {name: str(n) for name, n in zip(WINDOW_ARGUMENTS, values, strict=True)}
 
@@ -227,7 +235,7 @@ def monitor_from(info: MONITORINFOEXW) -> Monitor:
     )
 
 
-def _user32() -> Any:
+def user32_dll() -> Any:
     """user32 with the argument types the enumeration needs (its own WinDLL: ctypes.windll's
     shared one is left as it is)."""
     user32 = ctypes.WinDLL("user32")
@@ -256,7 +264,7 @@ def monitors(user32: Any = None) -> list[Monitor]:
         if sys.platform != "win32":
             return []
         try:
-            user32 = _user32()
+            user32 = user32_dll()
         except (AttributeError, OSError):
             return []
     try:
@@ -280,7 +288,7 @@ def _enumerate(user32: Any) -> list[Monitor]:
         return 1  # go on
 
     callback = _callback_type()(each)
-    before = _per_monitor(user32)
+    before = per_monitor_thread(user32)
     try:
         if not user32.EnumDisplayMonitors(None, None, callback, 0) or failed:
             return []
@@ -290,9 +298,10 @@ def _enumerate(user32: Any) -> list[Monitor]:
     return found
 
 
-def _per_monitor(user32: Any) -> Any:
-    """The thread made per-monitor DPI aware for the enumeration; the context it had (to set
-    back), None when it could not be set (older Windows: the process's own pixels)."""
+def per_monitor_thread(user32: Any) -> Any:
+    """The calling thread made per-monitor DPI aware (the enumeration here; the thread that
+    moves SC2's window, copilot/sc2_window.py); the context it had (to set back), None when it
+    could not be set (older Windows: the process's own pixels)."""
     set_context = getattr(user32, "SetThreadDpiAwarenessContext", None)
     if set_context is None:
         return None

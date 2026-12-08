@@ -34,6 +34,12 @@ game:
   # it again). A monitor that is gone: sc2, and the console says so. `copilot screens` lists
   # them; `copilot play --screen primary`. Unattended games always use sc2.
   screen: sc2
+  # SC2 ignores -windowx in borderless (Steven's test, 2026-12-07): once its window shows, the
+  # copilot moves it onto the chosen monitor (its work area when windowed, the whole screen
+  # otherwise; copilot/sc2_window.py), waiting for the window at most screen_wait_s seconds.
+  # One console line says what was done. false: only the -window* arguments, as before.
+  screen_move: true
+  screen_wait_s: 20.0
 
 lease:
   max_concurrent: 12

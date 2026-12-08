@@ -1048,6 +1048,29 @@ Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 
 
 **哪里不对告诉 Claude**，说清楚是第几步、哪种组合、出现在哪块屏、是不是满屏。如果全屏或无边框窗口不认 `-windowx`（不管选哪块屏都出现在同一块上），这两种模式就改成不传位置，开局窗口里说明屏幕只管窗口模式。如果窗口模式压到了任务栏，就是 `-windowwidth/-windowheight` 不算标题栏，Claude 把窗口改小一点。
 
+### 屏幕：星际2的窗口出来以后，副驾把它挪到选的屏（2026-12-07，偏差 215）
+
+你 2026-12-07 试的那局（无边框窗口 + 副屏，`runs/20261207-214448`）：输出里写着传了 `-windowx -2560 -windowy 0 -windowwidth 2560 -windowheight 1440`，星际2还是在主屏上打开。所以无边框窗口时星际2不认这几个参数（全屏多半也不认，窗口模式没试过）。按你选的办法：星际2的窗口一出来，副驾用 Windows 的窗口函数把它挪到选的那块屏上（只是挪窗口，不是模拟键鼠，也不读游戏内存）：窗口模式挪到那块屏的工作区，无边框和全屏挪到整块屏；原来是最大化的，先还原、挪过去、再在新屏上最大化。已经在选的屏上就什么也不做。这件事在一个后台线程里做，最多等窗口 20 秒（`game.screen_wait_s`）。挪完以后一直看到游戏开始后 3 秒（至少 8 秒，最多 2 分钟），因为星际2进游戏时可能再摆一次窗口；它自己又把窗口挪回去就再挪，一共最多 3 次。参数照传（不碍事）。
+
+Claude 只能开窗口模式的局（全屏、无边框会占你的屏幕），而且今晚你的副屏没接着（`uv run copilot screens` 只列出 DISPLAY1），所以真的挪到副屏要你来看。
+
+**每局都看输出里新的这一行**（在 `[copilot] display: ...` 那行后面几秒；也在这局的 `copilot.log` 里）：
+- 挪了：`[copilot] screen: moved SC2 from DISPLAY1 to DISPLAY2 (borderless: the screen -2560,0,2560x1440); now window -2560,0,2560x1440`。窗口模式是 `(windowed: its work area -2560,0,2560x1400)`，最大化的话后面是 `now window ..., maximized`。星际2挪回去过就多一句 `, 2 moves (SC2 put it back)`。一开始就在选的屏上、进游戏时被星际2挪走、又被挪回来的，多一句 `(it was there at first; SC2 moved it as the game started)`。
+- 本来就在：`[copilot] screen: SC2 already on DISPLAY1 (windowed; window -13,-13,2906x1746, maximized), not moved`。
+- 没挪成：`SC2 did not stay on DISPLAY2: on DISPLAY1 after 3 moves (...)`，或 `SC2's window not found in 20 s ...`，或 `SC2's window not moved to ...: SetWindowPos failed (error N)`。
+- “屏幕”选“跟随星际2设置”时没有这一行（什么都不挪）。
+
+**四局**（VeryEasy、Simple64，进了游戏看一眼就 F10 退出；副屏先接好，`uv run copilot screens` 要列出 DISPLAY2）：
+
+1. 画面“无边框窗口” + 屏幕“副屏”（就是你那局）：星际2先在主屏闪一下也没关系，几秒内应该到副屏上、占满整块副屏、清楚（原生分辨率）。输出那行应该是 `moved SC2 from DISPLAY1 to DISPLAY2 (borderless: ...)`。看：鼠标能不能正常移到副屏的四个边（星际2的边缘卷屏）；点击的位置对不对（点到哪就选到哪，不偏）；画面有没有拉伸或只占一部分。
+2. 画面“无边框窗口” + 屏幕“主屏”：应该在主屏打开、占满。输出那行多半是 `SC2 already on DISPLAY1 ..., not moved`；如果星际2记住的位置在副屏上，就是 `moved SC2 from DISPLAY2 to DISPLAY1`。
+3. 画面“窗口” + 屏幕“副屏”：带标题栏的窗口应该到副屏上，占满它的工作区（或者在副屏上最大化）。输出那行是 `moved ... to DISPLAY2 (windowed: its work area -2560,0,2560x1400)`，或者 `SC2 already on DISPLAY2`（星际2在窗口模式下认了参数）。看标题栏在不在、底边有没有压到任务栏下面。
+4. 画面“全屏” + 屏幕“副屏”：**这一项要你确认**。真全屏是独占的，可能挪不动：输出那行如果是 `SC2 did not stay on DISPLAY2 ...`，或者写着挪了但游戏还在主屏上、黑屏、闪、被最小化，告诉 Claude，Claude 就让全屏不挪，开局窗口里说明“屏幕只管窗口和无边框窗口”。如果真到了副屏，看清不清楚、比例对不对（全屏用 Variables.txt 的分辨率，见上面第 4 步）。
+
+**每局还要看**：副驾照常工作（开局的语音、鼠标侧键）；游戏里拖动星际2的窗口（窗口模式）或者 Win+Shift+←/→ 换屏，副驾不会再把它挪回来（它只看到游戏开始后 3 秒，之后就不管了）。
+
+**告诉 Claude**：每局的组合、输出里 `[copilot] screen:` 那一行（原样贴过来）、星际2最后在哪块屏、是不是满屏、鼠标点得准不准；挪的那一下难不难看（闪几下、先小后大）也说一句。
+
 ## 【需人工】自动编队不再关掉建造菜单（2026-12-06）
 
 你说的“选了 SCV 还在看造哪个，菜单就没了”：副驾把新兵放进 2 队时要临时改选中、再还给你，还回来时星际2把命令卡重置了。现在：你选着农民（SCV）时它不编；其余时候等你操作的空当（你的命令刚下完，或者 3 秒里没下命令、没改选中）。详情见 `docs/progress.md` 偏差 204。

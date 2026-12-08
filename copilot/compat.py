@@ -10,7 +10,10 @@ same attributes):
                            `_arguments["-displayMode"]` (copilot/display.py: 2 is not a bool),
                            and a chosen monitor's -windowx -windowy -windowwidth -windowheight
                            (copilot/screens.py: burnysc2 sends them only when windowed)
-  clear_debug_draws        Client._debug_* : the queued draws and the last-frame flag
+  on_launch                wraps SC2Process._launch while the game starts and hands the
+                           process it started (a Popen: its PID) to copilot/sc2_window.py, which
+                           moves SC2's window onto the chosen monitor (deviation 215)
+  clear_debug_draws       Client._debug_* : the queued draws and the last-frame flag
   game_results             Client._game_result : SC2's result for every player
   raw_request              Client._execute : a RequestAction with UI actions (control groups)
 
@@ -46,7 +49,7 @@ no behavior counts, leases or targets them. The ids seen are reported once each
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from enum import Enum
 from typing import Any
@@ -222,6 +225,35 @@ def display_mode(number: int, window: Mapping[str, str] | None = None) -> Iterat
         yield
     finally:
         setattr(SC2Process, "__init__", real)  # noqa: B010
+
+
+@contextmanager
+def on_launch(callback: Callable[[Any], object] | None) -> Iterator[None]:
+    """`callback(process)` right after SC2Process._launch started SC2 (burnysc2 7.3: it returns
+    the subprocess.Popen, `self._process = self._launch()` in __aenter__), while the game
+    starts; copilot/sc2_window.py moves SC2's window from it. None: nothing wrapped. The
+    callback's error is said on the console, never the game's (tests/test_sc2_window.py checks
+    burnysc2's source)."""
+    if callback is None:
+        yield
+        return
+    from sc2.sc2process import SC2Process
+
+    real = SC2Process._launch
+
+    def launched(self: Any) -> Any:
+        process = real(self)
+        try:
+            callback(process)
+        except Exception as e:
+            print(f"[copilot] screen: {type(e).__name__}: {e}", flush=True)
+        return process
+
+    setattr(SC2Process, "_launch", launched)  # noqa: B010 (mypy: assigning a method)
+    try:
+        yield
+    finally:
+        setattr(SC2Process, "_launch", real)  # noqa: B010
 
 
 def clear_debug_draws(client: Any) -> None:

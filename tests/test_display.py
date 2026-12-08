@@ -396,3 +396,53 @@ def test_the_runner_hands_sc2_the_screen(
     runner.run_copilot_game(plain, realtime=False, interactive=True, print_summary=False)
     said = capsys.readouterr().out
     assert "nothing sent (Variables.txt's windowx/windowy: DISPLAY1)" in said
+
+
+def test_the_runner_moves_sc2s_window_only_for_a_chosen_monitor(
+    fake_burnysc2: list[dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Deviation 215: a person's game on a chosen monitor hands the process SC2Process._launch
+    started to the window mover (copilot/sc2_window.py; its thread faked here), with the
+    monitor and the display mode; sc2, game.screen_move false and unattended games: none."""
+    import sys
+
+    import sc2.main
+    from sc2.sc2process import SC2Process
+
+    from copilot import sc2_window
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(display, "variables_path", lambda: variables(tmp_path, "displaymode=1\n"))
+    process = SimpleNamespace(pid=4242)
+    monkeypatch.setattr(SC2Process, "_launch", lambda self: process)
+
+    def fake_run_game(map_settings: Any, players: list[Any], **_: Any) -> None:
+        started = SC2Process(fullscreen=players[0].fullscreen)
+        assert started._launch() is process  # as burnysc2's __aenter__ does
+
+    monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    handed: list[tuple[Any, str, str]] = []
+
+    def start(self: sc2_window.WindowMover, launched: Any) -> None:
+        handed.append((launched, self.monitor.device, self.mode))
+
+    monkeypatch.setattr(sc2_window.WindowMover, "start", start)
+    left = LEFT.value
+    cases: list[tuple[dict[str, Any], bool, list[tuple[Any, str, str]]]] = [
+        ({"display_mode": BORDERLESS, "screen": left}, True, [(process, "DISPLAY2", BORDERLESS)]),
+        ({"display_mode": WINDOWED, "screen": "primary"}, True, [(process, "DISPLAY1", WINDOWED)]),
+        ({"display_mode": SC2, "screen": "DISPLAY2"}, True, [(process, "DISPLAY2", BORDERLESS)]),
+        ({"display_mode": FULLSCREEN, "screen": left}, True, [(process, "DISPLAY2", FULLSCREEN)]),
+        ({"display_mode": BORDERLESS, "screen": "sc2"}, True, []),
+        ({"display_mode": BORDERLESS, "screen": "DISPLAY7"}, True, []),  # gone
+        ({"display_mode": BORDERLESS, "screen": left, "screen_move": False}, True, []),
+        ({"display_mode": BORDERLESS, "screen": left}, False, []),  # unattended
+    ]
+    for game, interactive, expected in cases:
+        del handed[:]
+        cfg = config({"game": game})
+        runner.run_copilot_game(cfg, realtime=False, interactive=interactive, print_summary=False)
+        assert handed == expected, game
+    assert SC2Process._launch(None) is process  # type: ignore[arg-type]  (put back after)

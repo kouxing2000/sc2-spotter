@@ -183,6 +183,11 @@ class GameConfig(_Strict):
     # sc2 = SC2's own saved position, nothing sent; unattended games always that.
     # `copilot play --screen primary`; `copilot screens` lists the values
     screen: ScreenValue = "sc2"
+    # 2026-12-07 (deviation 215): SC2 opened on the primary screen in borderless whatever the
+    # -windowx: once SC2's window shows, the copilot moves it onto the chosen monitor
+    # (copilot/sc2_window.py); false: the arguments only. It waits at most screen_wait_s
+    screen_move: bool = True
+    screen_wait_s: float = Field(default=20.0, gt=0.0, le=120.0)
 
     @model_validator(mode="before")
     @classmethod

@@ -7,7 +7,9 @@ game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/run
 
 How SC2 opens (copilot/display.py): a person's game (`interactive`: play, the sandbox, the drill)
 as game.display_mode says, on the monitor game.screen names (copilot/screens.py), and the
-console says which, with the arguments sent; every other game windowed where SC2 keeps it.
+console says which, with the arguments sent; once SC2's window shows it is moved onto that
+monitor (copilot/sc2_window.py: SC2 ignores the arguments in borderless). Every other game
+windowed where SC2 keeps it.
 """
 
 from __future__ import annotations
@@ -22,9 +24,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from copilot import wall_limit
+from copilot import sc2_window, wall_limit
 from copilot.bot import CopilotBot, ScenarioHooks
-from copilot.compat import display_mode, feature_layer_interface, game_results
+from copilot.compat import display_mode, feature_layer_interface, game_results, on_launch
 from copilot.config import REPO_ROOT, Config, dump_yaml
 from copilot.display import for_game, screen_for_game
 from copilot.exit_codes import EXIT_CONFIG_ERROR
@@ -158,6 +160,11 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
     display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
     screen = screen_for_game(cfg, request.interactive, display.mode)  # unattended: nothing sent
+    # its window moved onto the chosen monitor once it shows, watched until the game has
+    # started (the bot stepped; deviation 215); unattended: none
+    mover = None
+    if request.interactive:
+        mover = sc2_window.for_game(cfg, screen, display.mode, started=lambda: bot.steps > 0)
     if request.interactive:
         said = f"{display.describe()}; screen: {screen.describe()}"
         print(f"[copilot] display: {said}", flush=True)
@@ -168,6 +175,7 @@ def _run_locked(request: GameRequest) -> GameOutcome:
         with (
             feature_layer_interface(cfg.auto_group.enabled),
             display_mode(display.number, screen.arguments),
+            on_launch(mover.start if mover is not None else None),
         ):
             run_game(
                 maps.get(cfg.game.map),

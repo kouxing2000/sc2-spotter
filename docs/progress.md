@@ -10504,3 +10504,53 @@ Steven 试了一键探路：F9 星际2自己也用（打开成就面板），按
 - **跑了**：`uv run --no-sync copilot scenario scout_run`：`runs/scenario-scout_run-20261207-220559`，**PASS**，数字和合进来时一样（游戏 58.5 秒，墙钟 26.7 秒，0.4 秒派出，32.4 秒探路完，57.2 秒报出兵）。
 - **待 Steven 确认**：Ctrl+F9 在星际2里本身什么都不做（`docs/manual-test.md` 第 8 步）。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2735 个全过。
+
+### 星际2的窗口出来以后挪到选的屏（偏差 215）
+
+Steven 2026-12-07 试了无边框窗口 + 副屏（`runs/20261207-214448`）：输出里写着传了 `-windowx -2560 -windowy 0 -windowwidth 2560 -windowheight 1440`，星际2还是在主屏上打开。无边框时星际2不认这几个参数。他选了“窗口出来以后由副驾挪过去”。
+
+- **怎么挪**（新文件 `copilot/sc2_window.py`）：用 Windows 的窗口函数（ctypes 调 user32）。按 burnysc2 启动的那个星际2进程的 PID 找它的窗口：可见、没有所有者的顶层窗口，有几个就取最大的，最小化的不算。`MonitorFromWindow` 看它在哪块屏上，不在选的屏上就 `SetWindowPos` 挪过去。窗口模式挪到那块屏的工作区（去掉任务栏），无边框和全屏挪到整块屏（`screens.window_area`）。原来是最大化的，先还原、挪过去、再最大化（Windows 在它现在所在的屏上最大化）。已经在选的屏上就什么都不做。只是挪自己启动的子进程的窗口，不模拟键鼠，不读游戏内存。
+- **什么时候**：在一个后台线程里做（守则 5，`on_step` 里什么都不等）。每 0.25 秒看一次，最多等窗口 `game.screen_wait_s`（20 秒），找不到就放弃、说一句。先等星际2自己把窗口摆好：位置 1 秒不变（最多等 5 秒）。然后挪，或者不挪。之后一直看到游戏开始后 3 秒（机器人走了第一步，`bot.steps > 0`），至少 8 秒，从启动算最多 2 分钟。这期间星际2又把窗口挪到别的屏，就再挪，一共最多 3 次。看这么久是因为星际2进游戏时可能再摆一次窗口；窗口模式实测没有，无边框没法测。线程按每块屏自己的 DPI 工作（`screens.per_monitor_thread`），窗口的坐标和屏幕列表都是屏幕自己的像素，和 `copilot screens` 一样。
+- **进程从哪来**：`copilot/compat.py` 加了 `on_launch`，在对局期间包一层 burnysc2 的 `SC2Process._launch`，把它返回的 `Popen` 交给挪窗口的线程。有个测试查 burnysc2 的源码里还是 `self._process = self._launch()`、`return subprocess.Popen(`，升级改了会报出来。
+- **只在有人玩的局**：`copilot/runner.py` 只在 interactive 的局（play、沙盒、抢回练习）选了某块屏、`game.screen_move` 为 true、在 Windows 上时才开这个线程。autotest、scenario、simtest、suite、spike 不选屏，也就不挪（`display.screen_for_game`）。`-window*` 参数照传。
+- **输出一行**：`[copilot] screen: ...`，经 RUN_LOG 也进这局的 `copilot.log`。例子：
+  - `moved SC2 from DISPLAY1 to DISPLAY2 (borderless: the screen -2560,0,2560x1440); now window -2560,0,2560x1440`
+  - `SC2 already on DISPLAY1 (windowed; window -13,-13,2906x1746, maximized), not moved`
+  - 没挪成：`SC2's window not found in 20 s ...`、`SC2 did not stay on DISPLAY2 ...`、`SC2's window not moved to ...: SetWindowPos failed (error N)`
+  - 挪的线程出错也只说一句，不影响对局。
+- **配置**：`game.screen_move`（默认 true；false 就只传参数，和以前一样）、`game.screen_wait_s`（默认 20，最多 120）。`copilot/config.py` 和 `config/default.yaml` 都加了。
+- **其他改动**：`copilot/screens.py` 的 `_user32`、`_per_monitor` 改成公开的 `user32_dll`、`per_monitor_thread`（挪窗口的线程也用），加了 `window_area`；`window_arguments` 也用它。`docs/usage.md`、`docs/usage.zh.md` 的“屏幕”一项说了挪窗口、输出那行、全屏没验证、怎么关。`docs/manual-test.md` 新加一节“屏幕：星际2的窗口出来以后，副驾把它挪到选的屏”，写了四局怎么试、看什么、回报什么。
+- **测试**：`tests/test_sc2_window.py` 19 个，用假的 Windows 和假时钟：
+  - 按 PID 找窗口、取哪个窗口；
+  - 三种画面各挪到哪；
+  - 最大化的还原再最大化；
+  - 已经在就不挪；
+  - 20 秒找不到就放弃；
+  - 等星际2先摆好；
+  - 被挪回去就再挪、最多 3 次；
+  - 看到游戏开始后 3 秒；
+  - 一开始在、进游戏时被挪走又挪回来；
+  - 游戏一直没开始最多看 2 分钟；
+  - 进程结束、挪失败、线程出错各说什么；
+  - 只有选了屏才有线程；
+  - `on_launch` 包上和拿掉；
+  - burnysc2 源码检查；
+  - 用假的 user32 查调用顺序；
+  - 读本机 Windows 的真实回答（只读）。
+
+  `tests/test_display.py` 加 1 个：runner 只在 interactive 且选了屏时开线程（8 种情况）。
+- **窗口模式实测**（Claude 只能开窗口模式的局；`runs/20261207-222244`，Simple64，VeryEasy，墙钟 51.5 秒，屏幕选主屏，语音和热键关）：
+  - 真正挪窗口的线程说 `SC2 already on DISPLAY1 (windowed; window -13,-13,2906x1746, maximized), not moved`，用了 5.9 秒：窗口启动后 4.9 秒出来，再等 1 秒摆好。星际2窗口的类名是 `StarCraft II`，`MonitorFromWindow` 说 DISPLAY1。
+  - 在同一个窗口上：最大化的窗口还原、挪、再最大化，结果还是 `-13,-13,2906x1746`，最大化。还原后是 `0,0,2880x1720`。
+  - 只接了一块屏，所以把主屏假装成左右两半（`VLEFT`、`VRIGHT`），走 `place_window`：
+    - 窗口模式挪到 `VLEFT` 的工作区 `0,0,1440x1720`，说 `moved SC2 from VRIGHT to VLEFT`，实际是 `0,0,1440x1202`。
+    - 按无边框挪到 `VRIGHT` 的 `1440,0,1440x1800`，实际是 `1440,0,2087x1720`。
+    - 可见窗口模式下星际2自己定窗口大小，保证的只是位置。最大化的窗口在新屏上会重新最大化，那里大小是对的。
+  - 游戏在启动后约 17 秒开始。到启动后 46.3 秒最后一次看，窗口没再动过：窗口模式下星际2进游戏时不重新摆窗口。
+- **没验证的**：
+  - 今晚副屏没接（`copilot screens` 只有 DISPLAY1），真挪到另一块屏要 Steven 看。
+  - Claude 不能开无边框和全屏的局，这两种也要 Steven 看。
+  - 真全屏是独占的，可能挪不动。Steven 回报挪不动的话，就让全屏不挪，开局窗口里写“屏幕只管窗口和无边框窗口”。现在先不写，等结果。
+  - 见 `docs/manual-test.md` 的四局：无边框 + 副屏（就是他那局）、无边框 + 主屏、窗口 + 副屏、全屏 + 副屏。
+- **跑了**：`uv run --no-sync copilot autotest --fast`：`runs/autotest/20261207-223014`，1 局 PASS。无人值守，没有 `screen:` 那行，也没开挪窗口的线程。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 全过。SC2PATH 指向空目录，pytest 2755 个全过。

@@ -32,8 +32,10 @@ Which screen (2026-12-06; the monitors and the values: copilot/screens.py): game
 resolved here for the display mode the game got (resolve_screen; `copilot play --screen VALUE`,
 the start window's SCREEN dropdown). sc2 (the default) sends nothing: SC2 opens where it keeps
 its window (Variables.txt's windowx, windowy, read only; sc2_monitor says which monitor that
-is). A monitor sends -windowx -windowy -windowwidth -windowheight (copilot/compat.py). A monitor
-that is gone: sc2, and the console line says so. Unattended games: sc2, whatever the config says
+is). A monitor sends -windowx -windowy -windowwidth -windowheight (copilot/compat.py), and once
+SC2's window shows it is moved onto that monitor (copilot/sc2_window.py; SC2 ignores the
+arguments in borderless, deviation 215). A monitor that is gone: sc2, and the console line says
+so. Unattended games: sc2, whatever the config says
 (screen_for_game), as the display; a sandbox with --waves too unless --screen is given.
 """  # noqa: RUF002 (his words, with their full-width punctuation)
 
