@@ -29,7 +29,7 @@ from fakes import gas_coach as coach
 
 from copilot.coach.build_tracker import BuildOrder, BuildStatus
 from copilot.coach.facts import GameFacts
-from copilot.config import seconds_to_loops
+from copilot.config import deep_merge, seconds_to_loops
 from copilot.macro.auto_gas import AutoGas
 from copilot.snapshot import OrderView
 
@@ -304,6 +304,24 @@ def test_auto_worker_counts_the_gas_places_the_plan_wants() -> None:
     assert worker.gas_count(refinery, snap) == 1
     later = replace(snap, loop=snap.loop + seconds_to_loops(5.0))
     assert worker.gas_count(refinery, later) == 3  # auto_gas not acting lately: SC2's ideal
+
+
+def test_a_gas_building_being_built_counts_at_what_the_plan_will_give_it() -> None:
+    """Deviation 212: SC2 says 0 for a gas building being built; auto_worker counts it at what
+    the plan gives a new one once done (workers_per_gas, here 2) while auto_gas acts, else the
+    game's ideal then (3)."""
+    two = config(deep_merge(ONLY_GAS, {"macro": {"auto_gas": {"workers_per_gas": 2}}}))
+    game = base_game(two, progress=0.5, ideal=0)
+    game.tick()
+    auto, worker = auto_gas(game), game.copilot.behaviors["auto_worker"]
+    snap = game.copilot.last_snapshot
+    building = snap.own[REFINERY]
+    assert auto.slots(building, snap) == 2
+    assert worker.gas_count(building, snap) == 2
+    later = replace(snap, loop=snap.loop + seconds_to_loops(5.0))
+    assert worker.gas_count(building, later) == 3  # auto_gas not acting lately
+    worker.gas_slots = None  # no auto_gas at all
+    assert worker.gas_count(building, snap) == 3
 
 
 def test_remind_says_it_both_ways_with_the_numbers_on_screen() -> None:

@@ -82,7 +82,7 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.config import AutoGasConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
-from copilot.macro.base import MacroBase, nearest
+from copilot.macro.base import GAS_IDEAL, MacroBase, nearest
 from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
@@ -272,8 +272,13 @@ class AutoGas(MacroBase):
     def slots(self, gas: UnitView, snap: Snapshot) -> int:
         """auto_worker's count for this gas building: the plan's target while auto_gas acts on
         it (on auto, within ACTING_S), else the game's ideal (deviation 163: no worker trained
-        for a gas place left empty on purpose)."""
-        if self._acting >= 0 and snap.loop - self._acting <= seconds_to_loops(ACTING_S):
+        for a gas place left empty on purpose). One being built (SC2's ideal 0 until it is
+        done; deviation 212): what it will have once done, the plan's start for a new one
+        (`plan`: the cap, workers_per_gas) while acting, else the game's ideal then (3)."""
+        acting = self._acting >= 0 and snap.loop - self._acting <= seconds_to_loops(ACTING_S)
+        if gas.build_progress < 1.0:
+            return min(GAS_IDEAL, self.gas_cfg.workers_per_gas) if acting else GAS_IDEAL
+        if acting:
             return min(gas.ideal_harvesters, self.wanted(gas))
         return gas.ideal_harvesters
 

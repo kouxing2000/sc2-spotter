@@ -23,6 +23,10 @@ from copilot.micro.base import ModedBehavior
 from copilot.races.base import RaceProfile
 from copilot.snapshot import WORKERS, Point, Snapshot, UnitView, distance
 
+# SC2's ideal_harvesters of a finished gas building with gas left (a rich one too); it says 0
+# for one being built (deviation 212 counts that one at this)
+GAS_IDEAL = 3
+
 
 @dataclass(frozen=True)
 class NextStep:
@@ -191,8 +195,11 @@ class MacroBase(ModedBehavior):
         return minerals or units
 
     def gas_count(self, gas: UnitView, snap: Snapshot) -> int:
-        """Workers this gas building is counted for (auto_worker's target, deviation 163)."""
-        return self.gas_slots(gas, snap) if self.gas_slots is not None else gas.ideal_harvesters
+        """Workers this gas building is counted for (auto_worker's target, deviation 163); one
+        being built at what it will have once done (deviation 212: SC2 says 0 until then)."""
+        if self.gas_slots is not None:
+            return self.gas_slots(gas, snap)
+        return gas.ideal_harvesters if gas.build_progress >= 1.0 else GAS_IDEAL
 
     def townhalls(self, snap: Snapshot) -> list[UnitView]:
         """Finished bases of the race (workers mine at them)."""

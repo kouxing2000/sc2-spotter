@@ -20,8 +20,15 @@
           LOAD_BLOCK_OK_S (Steven's game 3: one depot at a time, blocked 5 times). A jump
           straight to 0.5/s with 5 left cannot be covered by any depot timing (21 s to build):
           the first try did that and was blocked 13 s before the depots landed.
+  gas     (deviation 212) after the load, the marines are removed and the main is at
+          auto_worker's target (the command center idle); the synthetic human (as Steven
+          would) has a mining SCV build a refinery on the nearest geyser. The command center
+          must start an SCV within its idle_s + JOB_SLACK_S of the refinery being placed,
+          before the refinery is done: a gas building being built counts in the target
+          (Steven's 3rax game: no SCV from 0:55 to 1:10, the 3 for the refinery came only once
+          it was done). With macro.auto_worker.count_gas_building false this part fails.
 
-Each part reports PASS / FAIL with its numbers; the scenario passes when all three do.
+Each part reports PASS / FAIL with its numbers; the scenario passes when all of them do.
 """
 
 from __future__ import annotations
@@ -33,8 +40,10 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
+from copilot.macro.auto_worker import AutoWorker
 from copilot.runner import run_copilot_game, write_json
 from scenarios.common import player
+from scenarios.synthetic_human import SyntheticHuman
 
 if TYPE_CHECKING:
     from sc2.unit import Unit
@@ -53,6 +62,9 @@ LOAD_EVERY_S = 2.0
 LOAD_RAMP_S = 40.0
 LOAD_S = 100.0
 LOAD_BLOCK_OK_S = 1.0
+GAS_SETTLE_S = 3.0  # after the load's marines are removed, before the refinery is ordered
+GAS_IDLE_WAIT_S = 30.0  # ...waiting at most this long for the command center idle at its target
+GAS_WAIT_S = 45.0  # from the order: the walk, 21 s of building, and the SCV
 TRAIN_SCV = AbilityId.COMMANDCENTERTRAIN_SCV
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 DEPOTS = {UnitTypeId.SUPPLYDEPOT, UnitTypeId.SUPPLYDEPOTLOWERED}
@@ -85,6 +97,14 @@ class Results:
     load_depots_at_once_max: int = 0
     load_supply_blocked_s: float | None = None
     load_ok: bool = False
+    gas_workers_before: int | None = None  # SCVs (alive + training) when the refinery is ordered
+    gas_target_before: int | None = None  # auto_worker's target then (the main full)
+    gas_target_building: int | None = None  # ...while the refinery is being built
+    gas_ordered_time: float | None = None
+    gas_placed_time: float | None = None
+    gas_done_time: float | None = None
+    gas_scv_time: float | None = None  # the command center's first SCV after it was placed
+    gas_ok: bool = False
     notes: list[str] = field(default_factory=list)
 
 
@@ -102,8 +122,10 @@ class MacroScenario:
         self.idle_tags: list[int] = []
         self.finished = False
         self._builder_idle_since: float | None = None
+        self.human: SyntheticHuman | None = None
 
     async def on_start(self, bot: CopilotBot) -> None:
+        self.human = SyntheticHuman(bot)
         self.known = {u.tag for u in bot.workers}
         th = bot.townhalls.first
         await bot.client.debug_create_unit(
@@ -232,9 +254,80 @@ class MacroScenario:
             blocked = bot.copilot.stats.supply_blocked_loops - self._load_blocked_start
             r.load_supply_blocked_s = round(blocked / 22.4, 1)
             r.load_ok = r.load_supply_blocked_s <= LOAD_BLOCK_OK_S
-            self.finished = True
-            bot.telemetry.emit("macro_results", **asdict(r))
-            await bot.client.leave()
+            marines = [u.tag for u in bot.units(UnitTypeId.MARINE)]
+            if marines:  # their supply back: the SCV for the refinery must not wait for it
+                await bot.client.debug_kill_unit(marines)
+            self.phase, self.since = "gas", t
+            return
+
+        if self.phase == "gas":
+            await self._gas(bot, t)
+
+    async def _gas(self, bot: CopilotBot, t: float) -> None:
+        """The gas part (module docstring): the main at auto_worker's target, a refinery
+        ordered; an SCV must start while it is being built."""
+        r = self.results
+        worker = bot.copilot.behaviors.get("auto_worker")
+        snap = bot.copilot.last_snapshot
+        cc = bot.townhalls.first if bot.townhalls else None
+        if not isinstance(worker, AutoWorker) or snap is None or cc is None:
+            r.notes.append("gas: no auto_worker, snapshot or command center")
+            await self._finish(bot)
+            return
+        if r.gas_ordered_time is None:
+            if t - self.since < GAS_SETTLE_S:
+                return
+            count, target = worker.worker_count(snap), worker.target(snap)
+            if cc.orders or count < target or bot.supply_left < 1 or bot.minerals < 125:
+                if t - self.since > GAS_SETTLE_S + GAS_IDLE_WAIT_S:
+                    r.notes.append(f"gas: the command center never idle at its target ({count})")
+                    await self._finish(bot)
+                return
+            await self._order_refinery(bot, cc)
+            r.gas_workers_before, r.gas_target_before = count, target
+            r.gas_ordered_time, self.since = round(t, 2), t
+            return
+        refinery = next(iter(bot.structures(UnitTypeId.REFINERY)), None)
+        if refinery is not None and r.gas_placed_time is None:
+            r.gas_placed_time = round(t, 2)
+        if refinery is not None and refinery.build_progress < 1.0:
+            r.gas_target_building = worker.target(snap)
+        if refinery is not None and refinery.build_progress >= 1.0 and r.gas_done_time is None:
+            r.gas_done_time = round(t, 2)
+        training = any(o.ability.exact_id == TRAIN_SCV for o in cc.orders)
+        if r.gas_placed_time is not None and r.gas_scv_time is None and training:
+            r.gas_scv_time = round(t, 2)
+        if (r.gas_scv_time is None or r.gas_done_time is None) and t - self.since <= GAS_WAIT_S:
+            return
+        placed, scv, done = r.gas_placed_time, r.gas_scv_time, r.gas_done_time
+        r.gas_ok = (
+            placed is not None
+            and scv is not None
+            and (done is None or scv < done)
+            and scv - placed <= self.scv_idle_s + JOB_SLACK_S
+        )
+        await self._finish(bot)
+
+    async def _order_refinery(self, bot: CopilotBot, cc: Unit) -> None:
+        """The human's part: the mining SCV nearest the main's nearest geyser builds a
+        refinery on it, then goes back to the minerals (queued)."""
+        assert self.human is not None
+        geyser = bot.vespene_geyser.closest_to(cc)
+        miners = [u for u in bot.workers if gathering(u) and not u.is_carrying_resource]
+        if not miners:
+            miners = [u for u in bot.workers if gathering(u)]
+        if not miners:
+            self.results.notes.append("gas: no mining SCV")
+            return
+        scv = min(miners, key=lambda u: u.distance_to(geyser))
+        await self.human.order([scv.tag], AbilityId.TERRANBUILD_REFINERY, geyser.tag)
+        field_ = bot.mineral_field.closest_to(cc)
+        await self.human.order([scv.tag], AbilityId.HARVEST_GATHER_SCV, field_.tag, queue=True)
+
+    async def _finish(self, bot: CopilotBot) -> None:
+        self.finished = True
+        bot.telemetry.emit("macro_results", **asdict(self.results))
+        await bot.client.leave()
 
     async def _start_repair(self, bot: CopilotBot) -> None:
         cc = bot.townhalls.first
@@ -246,7 +339,7 @@ class MacroScenario:
 
     def report(self) -> dict[str, Any]:
         r = self.results
-        parts = (r.idle_ok, r.supply_ok, r.repair_ok, r.scv_ok, r.load_ok)
+        parts = (r.idle_ok, r.supply_ok, r.repair_ok, r.scv_ok, r.load_ok, r.gas_ok)
         verdict = "PASS" if all(parts) else "FAIL"
         return {"scenario": "macro", "verdict": verdict, **asdict(r)}
 
@@ -280,6 +373,14 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         "load_depots_at_once_max",
         "load_supply_blocked_s",
         "load_ok",
+        "gas_workers_before",
+        "gas_target_before",
+        "gas_target_building",
+        "gas_ordered_time",
+        "gas_placed_time",
+        "gas_scv_time",
+        "gas_done_time",
+        "gas_ok",
         "notes",
         "verdict",
     ):

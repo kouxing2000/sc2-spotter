@@ -10371,7 +10371,7 @@ Steven：“刚打完一盘，你帮我再看一看有哪些我们做得不好�
 
 **留给 Steven 的决定**
 1. **跳过的步回来，要不要有时间限制？** 现在没有：很久以后为了别的用途下了这个建筑，跟着跳过的研究也会回来，可能再被跳过一次，多一句“先跳过”。建议先这样，等真对局里看到再说。
-2. **在造的气矿算不算进农民目标？**（发现 4）建议算，像 Z37 算在造的基地那样，0:55–1:10 的 15 秒空当就没了。这会改 auto_worker 的开局，三族都受影响，所以没直接改。
+2. **在造的气矿算不算进农民目标？**（发现 4）建议算，像 Z37 算在造的基地那样，0:55–1:10 的 15 秒空当就没了。这会改 auto_worker 的开局，三族都受影响，所以没直接改。**改了**（Steven 2026-12-07：“照建议办”）：偏差 212，见下面“复盘后的两项”一节。
 3. **人口卡的统计**（发现 5）：建议只在有生产建筑因为人口满了而在等的时候才算。现在的数会让 auto_supply 看起来比实际差。只改 telemetry，不改行为。
 4. **配比外的生产建筑完全不提吗？**（偏差 205）现在一句不说。如果你希望偶尔提醒（比如“工厂空着”，冷却 3 分钟），可以再加。建议保持不说：build 里那个工厂是科技用的。
 
@@ -10411,3 +10411,36 @@ Steven（2026-12-06/07）：“派兵去探路能不能有一个更快捷、更�
 **留给 Steven**：`docs/manual-test.md` 的“一键探路”一节（真按 F9：路线、语音、收回、三种“探路之后”、F9 在星际2里本身有没有作用）。
 
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（236 个文件）、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2709 个全过。`uv run --no-sync copilot suite lean`：60 项全 PASS（`runs/suite-lean-20261207-204601`，20:46–21:01，约 15 分钟；scout_run 那项 28.6 秒，最长的一项 111 秒）。没有 push，没有合进 master。
+
+## 复盘后的两项：在造的气矿算进农民目标、人口卡只算真在等的（2026-12-07；偏差 212–213）
+
+Steven（2026-12-07）对上面“复盘 3 兵营那局”里“留给 Steven 的决定”：“照建议办”。第 2、3 项做了；第 1、4 项按建议不改。
+
+### 在造的气矿算进农民目标（偏差 212）
+
+那局 0:55–1:10 有 15 秒没造 SCV：auto_worker 的目标只算造好的气矿，气矿造好才多 3 个。
+
+**改了什么**（守则 9，`copilot/macro/auto_worker.py` 的 `target`、`gas_building`，`copilot/macro/base.py` 的 `gas_count`，`copilot/macro/auto_gas.py` 的 `slots`）
+- 在造的气矿（三族都算，`gas_buildings` 里的 RICH 也算）跟在造的基地（Z37）一样：在 `idle_worker.lookahead_s`（120 秒）内能造好的，按它造好后会有的农民数算进目标。造好要多久用游戏数据的建造时间，不知道就当已经好了。气矿 21 秒，实际上一放下就算。
+- 算多少：auto_gas 在 auto 时，是它给新气矿的数（计划从上限开始，`workers_per_gas`，默认 3）；auto_gas 不在 auto、或者没有 auto_gas 时，是造好后 SC2 的 ideal（3）。SC2 对在造的气矿说 0，所以 `base.py` 加了 `GAS_IDEAL = 3`。
+- 虫族：变成气矿的工蜂已经没了（看得到的和 SC2 的农民人口都少一个），在造的是气矿本身，不会算两次。所以气矿一放下，幼虫就补那个工蜂和气矿要的 3 个，不用等它造好。
+- 配置：`macro.auto_worker.count_gas_building`，默认 true，yaml 和 `copilot/config.py` 一样；false 就和以前一样只算造好的。
+- 别处算同一个目标的：教练的 worker_idle（remind 时的“补农民”，偏差 200）、spend 的“每个基地都满了”（偏差 206）、模拟玩家的统计（`scenarios/sim_tally.py` 的 `workers_enough`）、`scenarios/protoss_build.py` 的目标，都直接用 auto_worker 的 `target`，跟着变。没有 auto_worker 时教练的后备算法（micro_only、测试：16/矿 + 3/造好的气矿）没改，它本来也不算在造的基地。模拟玩家自己的目标（`scenarios/simtest.py` 的 `_worker_target`，是模拟的人）没改。
+
+**单测**
+- `tests/test_worker_steps.py`（人族、神族）：主矿满了（16 个），气矿在造：目标 19，基地接着造农民；`count_gas_building` 关掉：16，不造；RICH 一样；`workers_per_gas` 2：18；auto_gas 关着：19；建造时间 300 秒时，造了一半（还要 150 秒）不算、七成（90 秒）算。
+- `tests/test_race_zerg_macro.py`：第 16 个工蜂变成了气矿（15 个工蜂，SC2 也说 15），目标 19，三只幼虫都变工蜂；关掉时目标 16，只补一个。
+- `tests/test_gas_plan.py`：在造的气矿，auto_gas 在 auto 时按 `workers_per_gas`（2），不在 auto 时 3，没有 auto_gas 时 3。
+
+**场景**：`scenarios/macro.py`（lean 第 1 条流里的 macro）多了 `gas` 一段：load 之后删掉那些陆战队，等基地闲着、农民到了 auto_worker 的目标，合成玩家让一个采矿的 SCV 去最近的气泉造气矿。要在气矿放下后 idle_s + 2 秒内、气矿造好之前开始造 SCV。
+- `uv run --no-sync copilot scenario macro`：PASS，`runs/scenario-macro-20261207-214618`。16 个 SCV、目标 16；气矿 157.05 秒放下，在造时目标 19，157.14 秒开始造 SCV，气矿 178.48 秒好。游戏 178.5 秒，墙钟 41 秒（以前 152 秒、37 秒）。
+- 同一条加 `--config`（`count_gas_building: false`）：预期的 FAIL，`runs/scenario-macro-20261207-214715`。在造时目标 16，SCV 178.04 秒才开始，气矿 177.95 秒好。
+
+**模拟对局**（都是 3 分钟，这个 worktree 的 `runs/` 下）
+- 人族 3rax（Steven 那局的 build，Simple96，对 Harder Timing 虫族，seed 7）：改之前（还是 master 的代码，`runs/simtest-terran-20261207-213619`）和改之后（`runs/simtest-terran-20261207-214809`）。改之前 0:59.0–1:05.4 有 6.4 秒没造 SCV（16 个到了目标，气矿 0:43 下的，1:05 好），改之后没有这个空当，主矿的 19 个（16 + 3）在 1:37 就齐了，以前是 1:43。之后主矿满了，要等 2:00 下分矿、1:45 升轨道，所以到 3:00 两局都是 11 个 SCV；结束时收入 1091 对 1063。没有标记，build 一样走到第 10 步。
+- 神族 blink（Simple96，对 Hard 神族，seed 52），`count_gas_building` 开（`runs/simtest-protoss-20261207-214949`）和关（`runs/simtest-protoss-20261207-215038`）：关的那局 0:56.4–1:02.7 有 6.3 秒没造探机，开的没有；超过 2 秒的空当一共 12.8 秒对 19.6 秒。两局都没有标记，build 一样。
+- 虫族 hgp（16 分矿 18 气 17 池，Simple128，对 Medium Rush 人族，seed 59），开（`runs/simtest-zerg-20261207-215129`）和关（`runs/simtest-zerg-20261207-215220`）：两局一模一样。气矿 1:02 下的时候分矿已经在造（目标 32），工蜂受 build 下一步留钱（Z39）和幼虫限制，目标不是瓶颈。没有标记。
+
+**已知问题**
+- 气矿下了又取消（虫族的“气矿卡人口”），取消前那几秒目标多 3 个，可能多补一两个农民。
+- 在造的气矿按它造好时的 3 个算，不看这个气泉还剩多少气；采空的气泉上很少会再造。

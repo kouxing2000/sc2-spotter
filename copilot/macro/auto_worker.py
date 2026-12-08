@@ -27,6 +27,14 @@ made shared; deviation 188):
              (`BaseMinerals.future_ideal`, as idle_worker sends workers to it). Its build time
              is the game data's (`build_time`, the coach's GameFacts); unknown: done.
              `count_building` false: finished townhalls only
+  gas        (deviation 212) a gas building being built (the race's `gas_buildings`, the rich
+             ones too) counts the same way, once it is done within the look-ahead: what
+             `gas_count` gives it once done (auto_gas's plan for a new one, workers_per_gas;
+             without auto_gas SC2's ideal, 3). Steven's 3rax game (runs/20261206-210858):
+             no SCV from 0:55 to 1:10, the 3 for the refinery came only once it was done.
+             A Zerg drone that morphs into an extractor is gone (worker_count drops by one)
+             and the extractor is the unit being built: nothing counted twice.
+             `count_gas_building` false: finished gas buildings only
   next step  the build's current step (copilot.pipeline `_build_step`, NextStep): workers up
              to its supply as before; from there (a step by time: at its time) its minerals are
              yours, a worker only from the minerals above them; while they come in, and
@@ -117,8 +125,9 @@ class AutoWorker(MacroBase):
         drying base counted at its need idle_worker.lookahead_s from now (one worker per
         idle_worker.minerals_per_worker minerals left then, copilot/macro/bases.py; Steven,
         2026-11-24: "不用补过多的农民"; deviations 98, 162), a gas building at auto_gas's plan
-        (`gas_count`, deviation 163), and a townhall being built that is done within the
-        look-ahead (module docstring, Z37). per_base / per_gas only when the game gives none
+        (`gas_count`, deviation 163), and a townhall or a gas building being built that is
+        done within the look-ahead (module docstring, Z37, deviation 212). per_base / per_gas
+        only when the game gives none
         of that: SC2's ideal is 0 everywhere and no mineral field is known (tests). A
         mined-out base counts 0, its need 0 too (deviation 160). At most max_workers."""
         c, gas, halls = self.worker_cfg, self.gas_buildings, self.race.townhalls
@@ -134,6 +143,7 @@ class AutoWorker(MacroBase):
                 reported += u.ideal_harvesters
         if reported > 0 or snap.mineral_fields:
             need += sum(self.bases.future_ideal(snap, h) for h in self.building(snap))
+            need += sum(self.gas_count(g, snap) for g in self.gas_building(snap))
             return min(c.max_workers, need)
         done = [u for u in snap.own.values() if u.build_progress >= 1.0 and not u.is_flying]
         bases = sum(1 for u in done if u.type_name in halls)
@@ -143,25 +153,38 @@ class AutoWorker(MacroBase):
     # ------------------------------------------------------------ every race (Z37, Z39)
 
     def remaining_s(self, hall: UnitView) -> float:
-        """Seconds until a townhall being built is done (0 once finished, or without its
-        build time)."""
+        """Seconds until a structure being built (a townhall, a gas building) is done (0 once
+        finished, or without its build time)."""
         seconds = self.build_time(hall.type_name) if self.build_time is not None else None
         return max(0.0, (seconds or 0.0) * (1.0 - hall.build_progress))
 
-    def building(self, snap: Snapshot) -> list[UnitView]:
-        """Townhalls being built that are done within idle_worker.lookahead_s (Z37)."""
+    def _done_ahead(self, snap: Snapshot, kinds: frozenset[str]) -> list[UnitView]:
+        """Structures of these kinds being built that are done within idle_worker.lookahead_s."""
         ahead = self.bases.lookahead_s
-        if not self.worker_cfg.count_building or ahead <= 0:
+        if ahead <= 0:
             return []
         return [
             u
             for u in snap.own.values()
-            if u.type_name in self.race.townhalls
+            if u.type_name in kinds
             and u.is_structure
             and u.build_progress < 1.0
             and snap.alive(u.tag)
             and self.remaining_s(u) <= ahead
         ]
+
+    def building(self, snap: Snapshot) -> list[UnitView]:
+        """Townhalls being built that are done within idle_worker.lookahead_s (Z37)."""
+        if not self.worker_cfg.count_building:
+            return []
+        return self._done_ahead(snap, self.race.townhalls)
+
+    def gas_building(self, snap: Snapshot) -> list[UnitView]:
+        """Gas buildings being built that are done within idle_worker.lookahead_s
+        (deviation 212)."""
+        if not self.worker_cfg.count_gas_building:
+            return []
+        return self._done_ahead(snap, self.gas_buildings)
 
     def next_step(self) -> NextStep | None:
         return self.build_step() if self.build_step is not None else None

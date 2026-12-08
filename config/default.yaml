@@ -442,6 +442,9 @@ macro:
     # Every race (deviation 188; Zerg's Z37, Z39 first). Steven, 2026-11-26: "我们很多逻辑不是
     # 只在同一个种族上起作用".
     count_building: true       # a townhall done within idle_worker.lookahead_s counts in the target
+    # Deviation 212 (Steven's 3rax game, 2026-12-06: no SCV from 0:55 to 1:10 while the
+    # refinery was built): a gas building being built counts too, at what auto_gas will put on it
+    count_gas_building: true
     build_yield_s: 20.0        # the build's due step keeps its minerals from the workers this long (0: never)
     build_react_s: 6.0         # ...and this long once they are there (you start it)
     # Z46 (deviation 203): a structure the build wants at the supply the game starts with (a 12

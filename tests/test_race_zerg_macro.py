@@ -671,6 +671,39 @@ def test_a_hatchery_done_after_the_look_ahead_does_not_count_yet() -> None:
         assert worker.target(snap) == target, progress
 
 
+def extractor_building(changes: dict[str, Any] | None = None) -> Game:
+    """A main whose 16th drone became an extractor (15 drones; SC2's worker supply counts 15
+    too: the drone is gone from both), the extractor being built (SC2 says 0 for it); 3 larva,
+    no pool."""
+    game = zerg(changes)
+    game.mineral_fields = dict(MAIN_FIELDS)
+    game.mineral_left = {t: 1500 for t in MAIN_FIELDS}
+    extractor = unit(
+        7, "EXTRACTOR", (44.0, 50.0), is_structure=True, build_progress=0.2, ideal_harvesters=0
+    )
+    game.add(hatchery(), extractor, *drones(15), *larva(10, 11, 12))
+    game.minerals, game.supply = 500, (15, 30)
+    game.supply_workers = 15
+    return game
+
+
+def test_an_extractor_being_built_counts_in_the_drone_target() -> None:
+    """Deviation 212 for Zerg: the drone that became the extractor is not counted (it is gone)
+    and the extractor is the unit being built, at what auto_gas will put on it: 16 + 3, so the
+    larva make the drone it took and the three for its gas while it is built. Before (and with
+    count_gas_building off): only the drone it took, the three once it was done."""
+    game = extractor_building()
+    snap, sent = game.tick()
+    worker = game.copilot.behaviors["auto_worker"]
+    assert worker.target(snap) == 16 + 3
+    assert morphs(sent, DRONE) == [10, 11, 12]
+    assert worker.worker_count(snap) == 15 + 3  # the 15 there and the 3 just sent
+    off = extractor_building({"macro": {"auto_worker": {"count_gas_building": False}}})
+    snap, sent = off.tick()
+    assert off.copilot.behaviors["auto_worker"].target(snap) == 16
+    assert len(morphs(sent, DRONE)) == 1
+
+
 def test_the_hatchery_build_time_comes_from_the_game_data() -> None:
     """Rule 3: a hatchery's build time (game loops) from the game data, once; none: 0, so a
     hatchery being built counts as done."""

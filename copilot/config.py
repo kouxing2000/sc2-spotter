@@ -503,6 +503,10 @@ class AutoWorkerConfig(MacroBehaviorConfig):
     # built counts in the target, 2 a mineral field it will have, once it is done within
     # idle_worker.lookahead_s (the build time from the game data). false: finished ones only
     count_building: bool = True
+    # Deviation 212 (Steven's 3rax game, 2026-12-06: no SCV from 0:55 to 1:10 while the
+    # refinery was built): a gas building being built counts the same way, what auto_gas will
+    # put on it once done. false: finished ones only
+    count_gas_building: bool = True
     # The build's next step: workers freely up to its supply, then its minerals are yours for
     # this long after it is due (a worker only from the minerals above them). 0: never
     build_yield_s: float = Field(default=20.0, ge=0.0)

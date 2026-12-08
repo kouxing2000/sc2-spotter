@@ -98,6 +98,56 @@ def test_a_townhall_being_built_counts_in_the_worker_target(race: str) -> None:
         assert behavior(slow).target(snap) == target, progress
 
 
+GAS = {"terran": "REFINERY", "protoss": "ASSIMILATOR"}
+
+
+def gas_game(race: str, progress: float, kind: str = "", **changes: Any) -> Game:
+    """A full main (16 workers there) and a gas building being built (`progress`; SC2 says 0
+    for it until it is done), 500 minerals."""
+    game = game_of(race, {"macro": changes} if changes else None)
+    building = unit(
+        300,
+        kind or GAS[race],
+        pos=(44.0, 50.0),
+        is_structure=True,
+        build_progress=progress,
+        ideal_harvesters=0,
+    )
+    game.add(hall(race, assigned_harvesters=16), building, *workers(race, 16))
+    game.minerals, game.supply = 500, (16, 30)
+    return game
+
+
+@pytest.mark.parametrize("race", sorted(RACES))
+def test_a_gas_building_being_built_counts_in_the_worker_target(race: str) -> None:
+    """Deviation 212 (Steven's 3rax game, runs/20261206-210858: no SCV from 0:55 to 1:10, the
+    refinery's 3 came only once it was done): a gas building being built counts at what
+    auto_gas will put on it once done (its plan starts a new one at workers_per_gas), done
+    within idle_worker.lookahead_s as a townhall being built; the rich one too."""
+    game = gas_game(race, 0.4)
+    snap, _ = game.tick()
+    assert behavior(game).target(snap) == 16 + 3
+    assert trained(race, ticks(game, 8)) == 1  # the main trains for it while it is built
+    off = gas_game(race, 0.4, auto_worker={"count_gas_building": False})
+    snap, _ = off.tick()
+    assert behavior(off).target(snap) == 16  # finished ones only
+    assert trained(race, ticks(off, 8)) == 0
+    rich = gas_game(race, 0.4, GAS[race] + "RICH")
+    snap, _ = rich.tick()
+    assert behavior(rich).target(snap) == 16 + 3
+    two = gas_game(race, 0.4, auto_gas={"workers_per_gas": 2})  # auto_gas will put 2 on it
+    snap, _ = two.tick()
+    assert behavior(two).target(snap) == 16 + 2
+    alone = gas_game(race, 0.4, auto_gas={"mode": "off", "workers_per_gas": 2})
+    snap, _ = alone.tick()
+    assert behavior(alone).target(snap) == 16 + 3  # auto_gas not acting: SC2's ideal then
+    for progress, target in ((0.5, 16), (0.7, 19)):  # a 300 s build: 150 s left, then 90 s
+        slow = gas_game(race, progress)
+        behavior(slow).build_time = lambda name: 300.0
+        snap, _ = slow.tick()
+        assert behavior(slow).target(snap) == target, progress
+
+
 def step_game(race: str, step: NextStep | None, minerals: int, supply: int = 16) -> Game:
     """A main with 12 of its 16 workers, the build's current step as the pipeline gives it."""
     game = game_of(race)
