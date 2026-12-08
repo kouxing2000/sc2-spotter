@@ -13,6 +13,10 @@ guard. The hook is called on the behavior as it is then, so a test that replaces
   note_rejected(request, rule, loop)        the lease manager refused one of its requests
   remind(snap)                              a macro behavior on remind: a voice line's key
   notice(snap)                              a switched-on behavior's own line (unseen_fire)
+  say_lines(snap)                           a switched-on behavior's own words, made up by it:
+                                            [(rule, text)] (scout_run's report, 2026-12-07)
+  reporting()                               scout_run: a scout of its is out and says what it
+                                            sees (the coach's scout is quiet meanwhile)
   screen                                    the ASCII line shown with its remind or notice
   money_short                               auto_supply: (occasion, item) for the coach
   placement_summary()                       auto_supply: its spots, for the summary
@@ -41,7 +45,10 @@ __all__ = [
     "Notices",
     "Reminds",
     "Reports",
+    "SaysLines",
     "SaysMoneyShort",
+    "ScoutsOut",
+    "SendsScout",
     "ShowsScreen",
     "SumsPlacement",
 ]
@@ -80,6 +87,24 @@ class Notices(Protocol):
 
 
 @runtime_checkable
+class SendsScout(Protocol):
+    """scout_run: the scout key (or !scout) pressed now: the units selected go, or the ones
+    scouting among them come back; the lines to say (the Controls stage says them)."""
+
+    def press(self, snap: Snapshot) -> list[str]: ...
+
+
+@runtime_checkable
+class SaysLines(Protocol):
+    def say_lines(self, snap: Snapshot) -> list[tuple[str, str]]: ...
+
+
+@runtime_checkable
+class ScoutsOut(Protocol):
+    def reporting(self) -> bool: ...
+
+
+@runtime_checkable
 class ShowsScreen(Protocol):
     screen: str | None  # read when its remind or notice speaks
 
@@ -114,6 +139,8 @@ class Hooks:
     rejected: Mapping[str, NotesRejected] = field(default_factory=dict)
     remind: Mapping[str, Reminds] = field(default_factory=dict)
     notice: tuple[tuple[str, Notices], ...] = ()
+    lines: tuple[tuple[str, SaysLines], ...] = ()
+    scouting: tuple[tuple[str, ScoutsOut], ...] = ()
     screen: Mapping[str, ShowsScreen] = field(default_factory=dict)
     report: tuple[tuple[str, Reports], ...] = ()
     money_short: SaysMoneyShort | None = None
@@ -129,6 +156,8 @@ class Hooks:
             rejected=dict(_having(behaviors, NotesRejected)),
             remind=dict(_having(behaviors, Reminds)),
             notice=_having(behaviors, Notices),
+            lines=_having(behaviors, SaysLines),
+            scouting=_having(behaviors, ScoutsOut),
             screen=dict(_having(behaviors, ShowsScreen)),
             report=_having(behaviors, Reports),
             money_short=supply if isinstance(supply, SaysMoneyShort) else None,

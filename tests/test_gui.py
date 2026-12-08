@@ -1224,7 +1224,7 @@ def test_the_assists_tab_lists_the_catalog(root: Any, maps_dir: Path, tmp_path: 
     assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists"  # nothing changed
     for assist in window.catalog.assists:  # each starts on the config's value, one button each
         assert window.assist_vars[assist.id].get() == assist.default("terran")
-        if assist.kind == "number":  # a dropdown (test_the_group_numbers_...)
+        if assist.kind in ("number", "choice"):  # a dropdown (test_the_group_numbers_..., scout)
             continue
         assert [segment(window, assist.id, v).cget("text") for v in assist.values] == list(
             assist.values
@@ -1389,6 +1389,53 @@ def test_the_group_numbers_in_the_window(root: Any, maps_dir: Path, tmp_path: Pa
     again.reset_assists()
     assert [again.group_boxes[i].get() for i in boxes] == ["2", "1", "4"]
     assert "--assist" not in again.argv()
+
+
+def test_the_scout_choices_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """One-key scouting (Steven, 2026-12-07: "make this configurable in option page"): what a
+    scout does after its route and the scout key, a dropdown each in the window's words; a
+    choice is an --assist on the command line, remembered, restored, reset, and in Chinese."""
+    started: list[list[str]] = []
+
+    def start_game(argv: list[str], log_path: Path) -> FakeRun:
+        started.append(list(argv))
+        return FakeRun(log_path, codes=[None], lines=[])
+
+    window = make_window(root, maps_dir, tmp_path, start_game=start_game)
+    boxes = window.choice_boxes
+    assert list(boxes) == ["scout_after", "scout_key"]
+    assert [boxes[i].get() for i in boxes] == ["Go home", "F9"]
+    after = ["Go home", "Watch their natural", "Keep circling"]
+    assert list(boxes["scout_after"].cget("values")) == after
+    keys = ["F9", "F13", "F14", "F15", "F16", "No scout key"]
+    assert list(boxes["scout_key"].cget("values")) == keys
+    assert window.assist_labels["scout_after"].cget("text") == "After scouting"
+    assert window.assist_labels["scout_key"].cget("text") == "Scout key"
+    boxes["scout_after"].set("Watch their natural")  # what picking it in the dropdown does
+    boxes["scout_after"].event_generate("<<ComboboxSelected>>")
+    assert window.assist_vars["scout_after"].get() == "watch"
+    window.assist_vars["scout_key"].set("off")  # set from outside: the dropdown shows it
+    assert boxes["scout_key"].get() == "No scout key"
+    pair = ["--assist", "scout_after=watch", "--assist", "scout_key=off"]
+    assert window.argv()[-4:] == pair
+    assert window.assist_labels["scout_after"].cget("style") == "Changed.TLabel"
+    window.start()
+    assert started[0][-4:] == pair
+    assert boxes["scout_key"].instate(["disabled"])  # not while a game runs
+    saved = load_last(tmp_path / "last.json")["assists"]
+    assert saved == {"scout_after": "watch", "scout_key": "off"}
+    again = make_window(root, maps_dir, tmp_path)  # the last game's choices
+    assert again.choice_boxes["scout_after"].get() == "Watch their natural"
+    assert again.choice_boxes["scout_key"].get() == "No scout key"
+    again.language_var.set("zh")
+    chinese = again.switch_language()
+    BUILT.append(chinese)
+    assert chinese.choice_boxes["scout_after"].get() == "在对面二矿外放哨"
+    assert chinese.choice_boxes["scout_key"].get() == "不用探路键"
+    assert chinese.assist_labels["scout_after"].cget("text") == "探路之后"
+    chinese.reset_assists()
+    assert [chinese.choice_boxes[i].get() for i in boxes] == ["回家", "F9"]
+    assert "--assist" not in chinese.argv()
 
 
 # ---------------------------------------------------------------- team games (2026-11-25)

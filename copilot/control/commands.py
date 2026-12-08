@@ -21,6 +21,7 @@ from copilot.control.chat import (
     BEHAVIOR_WORDS,
     COACH_WORDS,
     MACRO_WORDS,
+    SCOUT,
     ControlAction,
     hotkey_action,
     parse_chat,
@@ -41,6 +42,9 @@ from copilot.control.switches import (
     coach_rule_applies,
     coach_rule_on,
 )
+from copilot.micro.hooks import SendsScout
+
+SCOUT_RUN = "scout_run"  # the behavior the scout key and !scout go to
 
 if TYPE_CHECKING:
     from copilot.coach.library import Library
@@ -168,6 +172,9 @@ class ControlHandler:
         elif action.kind == "mark":
             on = None
             self.mark(action.text, snap, source)
+        elif action.kind == SCOUT:
+            on = None
+            self._send_scout(snap)
         elif action.kind == "status":  # deviation 190: what is not on, and all in the chat
             on = self.switches.master
             lines = status_chat(self.messages, on, self.switch_list())
@@ -190,6 +197,20 @@ class ControlHandler:
             on=on,
             text=action.text,
         )
+
+    def _send_scout(self, snap: Snapshot) -> None:
+        """The scout key or !scout (2026-12-07): scout_run sends the units selected, or calls
+        back the ones scouting among them, and says so; nothing while it is switched off."""
+        say = self.speaker().say
+        scout = self.behaviors.get(SCOUT_RUN)
+        if not isinstance(scout, SendsScout):
+            say(self.messages.unknown_command, urgent=True)
+            return
+        if not (self.switches.master and self.switches.enabled(SCOUT_RUN)):
+            say(self.messages.reminder("scout_run_off"), urgent=True)
+            return
+        for line in scout.press(snap):
+            say(line, urgent=True)
 
     def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
         """!plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off (deviation 190):

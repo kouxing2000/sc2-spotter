@@ -24,9 +24,15 @@ A new behavior shows up here (and in the window) once it is built and has its co
            .buildings_group                          (GROUP_NUMBERS: army_group=3, exclude_group=
                                                      none...): 0-9 but temp_group (9, the
                                                      copilot's), all different (`clashes`)
+  choice   behaviors.scout_run.after, hotkeys.scout  one of a list (CHOICES; 2026-12-07, "make
+                                                     this configurable in option page"): what a
+                                                     scout does after its route (scout_after=
+                                                     home|watch|loop) and the scout key
+                                                     (scout_key=f9|f13|...|off; off: no key)
 
 The numbers (Steven, 2026-11-29: "自动编队是编到哪一队，是用我的默认的 2，还是用用户可以指定的
-别的数字") are no switch: no chat word changes them in game, `all=off` leaves them.
+别的数字") and the choices are no switch: no chat word changes them in game, `all=off` leaves
+them.
 
 An assist built for every race is shared; one built for some races only is those races' own
 (Terran auto_repair, Protoss auto_chrono, Zerg auto_inject / auto_queens / auto_creep; of the
@@ -39,7 +45,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from copilot.config import RACE_NAMES, RANDOM, MacroBehaviorConfig, with_overrides
+from copilot.config import RACE_NAMES, RANDOM, SCOUT_AFTER, MacroBehaviorConfig, with_overrides
 from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS, MODES
 from copilot.control.names import first_words, shared_first
 from copilot.control.switches import COACH_SWITCHES, coach_rule_applies
@@ -50,7 +56,7 @@ if TYPE_CHECKING:
 ON, OFF = "on", "off"
 ALL = "all"  # --assist all=off: every assist off (the copilot does nothing)
 SWITCH = (OFF, ON)
-MICRO, MACRO, GENERAL, NUMBER = "micro", "macro", "general", "number"
+MICRO, MACRO, GENERAL, NUMBER, CHOICE = "micro", "macro", "general", "number", "choice"
 NONE = "none"  # a group number not wanted: the config's null (exclude_group)
 # (id, its key in the config, chat word): the switches that are not behaviors: the coach, its
 # rules switched on their own (deviation 190), auto_group
@@ -73,6 +79,16 @@ GROUP_NUMBERS = (
     ("buildings_group", ("auto_group", "buildings_group")),  # with auto_group_buildings on
 )
 MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its switch turns it off)
+# The scout key's choices in the start window (2026-12-07; Steven: "F9 is okay, make the key
+# configurable"). F9 has no binding in SC2's standard melee hotkeys as far as we know (F10 the
+# menu, F11 the chat log, F12 help; docs/manual-test.md asks him to check); F13-F16 SC2 never
+# binds. Any key of config.HOTKEY_NAMES works from a --config file.
+SCOUT_KEYS = ("f9", "f13", "f14", "f15", "f16")
+# (id, its key in the config, its choices): one of a list (CHOICE); `off` is the config's null
+CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("scout_after", ("behaviors", "scout_run", "after"), SCOUT_AFTER),
+    ("scout_key", ("hotkeys", "scout"), (*SCOUT_KEYS, OFF)),
+)
 
 
 @dataclass(frozen=True)
@@ -85,16 +101,17 @@ class Assist:
     base: str  # the value at `path` before any race's overrides (random's default)
     word: str | None  # the chat word: "gas" for !gas off|remind|auto
     names: Mapping[str, str]  # race -> the voice's name for it (config/messages.zh.yaml)
-    choices: tuple[str, ...] = ()  # NUMBER: the groups it takes ("0".."8", maybe "none")
+    # NUMBER: the groups it takes ("0".."8", maybe "none"); CHOICE: its list (home|watch|loop)
+    choices: tuple[str, ...] = ()
 
     @property
     def values(self) -> tuple[str, ...]:
-        if self.kind == NUMBER:
+        if self.kind in (NUMBER, CHOICE):
             return self.choices
         return MODES if self.kind == MACRO else SWITCH
 
     def takes(self) -> str:
-        """Its values in short: "off|remind|auto", "0-8", "0-8|none"."""
+        """Its values in short: "off|remind|auto", "0-8", "0-8|none", "home|watch|loop"."""
         if self.kind != NUMBER:
             return "|".join(self.values)
         digits = sorted(int(v) for v in self.values if v.isdigit())
@@ -166,7 +183,7 @@ class Catalog:
             if name.strip().lower() == ALL:
                 if value.strip().lower() != OFF:
                     raise ValueError(f"--assist all={value}: all takes only off")
-                out.update({a.id: OFF for a in self.assists if a.kind != NUMBER})
+                out.update({a.id: OFF for a in self.assists if a.kind not in (NUMBER, CHOICE)})
                 continue
             a = self.find(name)
             v = value.strip().lower()
@@ -201,6 +218,9 @@ class Catalog:
     def numbers(self) -> list[Assist]:
         return [a for a in self.assists if a.kind == NUMBER]
 
+    def choices(self) -> list[Assist]:
+        return [a for a in self.assists if a.kind == CHOICE]
+
     def changed(self, values: Mapping[str, str], race: str) -> dict[str, str]:
         """The values (ids) that differ from a game as `race`'s start, in catalog order; ids
         the race does not have are left out (random has them all)."""
@@ -228,14 +248,17 @@ class Catalog:
             setting: str | bool | int | None
             if a.kind == NUMBER:
                 setting = None if value == NONE else int(value)
+            elif a.kind == CHOICE:
+                setting = None if value == OFF else value
             else:
                 setting = value if a.kind == MACRO else value == ON
             _put(changes, a.path, setting)
             section, key = a.path[0], a.path[-1]
             if section in ("behaviors", "macro"):
+                owner = a.path[1]  # the behavior's id (scout_after: scout_run's `after`)
                 for race_name, race in cfg.races.items():
-                    if key in getattr(race, section).get(a.id, {}):
-                        _put(changes, ("races", race_name, section, a.id, key), setting)
+                    if key in getattr(race, section).get(owner, {}):
+                        _put(changes, ("races", race_name, section, owner, key), setting)
         return changes
 
     def apply(self, cfg: Config, values: Mapping[str, str]) -> Config:
@@ -260,6 +283,11 @@ def _text(value: object) -> str:
     if isinstance(value, bool):
         return ON if value else OFF
     return NONE if value is None else str(value)
+
+
+def _choice_text(value: object) -> str:
+    """A CHOICE's value: the config's null is `off` (no scout key)."""
+    return OFF if value is None else str(value)
 
 
 def group_choices(cfg: Config, assist_id: str, base: str) -> tuple[str, ...]:
@@ -293,6 +321,7 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
     shared_names = load_messages(language=words).names
     general: dict[str, dict[str, str]] = {i: {} for i, _, _ in GENERAL_SWITCHES}  # race -> value
     numbers: dict[str, dict[str, str]] = {i: {} for i, _ in GROUP_NUMBERS}  # race -> value
+    chosen: dict[str, dict[str, str]] = {i: {} for i, _, _ in CHOICES}  # race -> value
     for race in RACE_NAMES:
         race_cfg = with_overrides(cfg, {"game": {"race": race}}).for_race()
         settings = race_cfg.races.get(race)
@@ -302,6 +331,8 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
                 general[assist_id][race] = _text(_get(race_cfg, key))
         for assist_id, key in GROUP_NUMBERS:
             numbers[assist_id][race] = _text(_get(race_cfg, key))
+        for assist_id, key, _ in CHOICES:
+            chosen[assist_id][race] = _choice_text(_get(race_cfg, key))
         profile = get_race(race)
         names = load_messages(race=race, language=words).names
         macro_word = first_words({**MACRO_WORDS, **profile.chat_words})
@@ -377,6 +408,22 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
                 word=None,  # no chat word: !group turns the grouping off and on, not these
                 names={RANDOM: shared_names.get(assist_id, "")},
                 choices=group_choices(cfg, assist_id, base),
+            )
+        )
+    for assist_id, key, values in CHOICES:
+        base = _choice_text(_get(cfg, key))
+        assists.append(
+            Assist(
+                id=assist_id,
+                kind=CHOICE,
+                path=key,
+                races=tuple(RACE_NAMES),
+                defaults=chosen[assist_id],
+                base=base,
+                word=None,  # set before the game: no chat word
+                names={RANDOM: shared_names.get(assist_id, "")},
+                # with the config's own value when a --config file gave another (key "g")
+                choices=values if base in values else (*values, base),
             )
         )
     return Catalog(tuple(assists), language=words)

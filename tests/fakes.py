@@ -374,7 +374,10 @@ class Game:
         self._toggle_echoes: list[ObservedToggle] = []
         self.hotkeys: list[str] = []
         self.selection: tuple[int, ...] = (1,)  # the human has one of his units selected
+        self.selected: set[int] = set()  # the raw is_selected units (the scout key's)
         self.upgrades: set[str] = set()  # UpgradeId names researched
+        # other Snapshot fields as they are (expansions, enemy_starts, base, sight...)
+        self.extra: dict[str, Any] = {}
 
     def add(self, *units: UnitView) -> None:
         for u in units:
@@ -427,7 +430,10 @@ class Game:
             terrain=self.terrain,
             upgrades=self.upgrades,
             enemy_defense=self.enemy_defense,
+            selected=self.selected,
         )
+        if self.extra:
+            snap = replace(snap, **self.extra)
         before = len(self.sink.sent)
         self.copilot.step(snap, self.hotkeys)
         self.chat, self.hotkeys, self.toggles, self.errors = [], [], [], []

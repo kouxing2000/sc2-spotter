@@ -15,6 +15,8 @@ try_acquire checks, in order (the first that fails rejects; numbers match the sp
      preemption does not change the count)
   6. a unit leased by another behavior is taken over only by a higher priority; the old lease
      ends PREEMPTED, sends nothing, and hands its `prior` to the new one
+A request the human asked for just now (LeaseRequest.asked: the scout key, 2026-12-07) skips 2,
+3 and 4: the key is his newest order to the unit.
 
 Releasing: DONE / TIMEOUT / DISABLED send the restore command through the ledger while the lease
 is still active (it is the lease's last command), then the unit cools down. HUMAN_OVERRIDE sends
@@ -462,12 +464,14 @@ class LeaseManager:
             return Decision(False, 0, "the game refused its last order: backing off")
         if not (switches.master and switches.enabled(req.behavior)):
             return Decision(False, 1, "switched off")
-        if self._human_cooldown_until.get(tag, -1) > loop:
+        if self._human_cooldown_until.get(tag, -1) > loop and not req.asked:
             return Decision(False, 2, "human cooldown")
-        if self._cooldown_until.get(tag, -1) > loop and not (req.emergency or req.cast):
+        skips_cooldown = req.emergency or req.cast or req.asked
+        if self._cooldown_until.get(tag, -1) > loop and not skips_cooldown:
             return Decision(False, 3, "cooldown")
         last_human = self.last_human_loop.get(tag)
-        if last_human is not None and loop - last_human <= req.min_human_quiet_loops:
+        quiet = last_human is not None and loop - last_human <= req.min_human_quiet_loops
+        if quiet and not req.asked:
             return Decision(False, 4, "human commanded it too recently")
         old = self.leases.get(tag)
         if old is None and req.cast:

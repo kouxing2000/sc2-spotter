@@ -13,7 +13,7 @@
 3. **电脑的打法**：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）。
 4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着“（测试）”。右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点；Empty128 一个出生点都没有，框里写“没有出生点”。
 5. **教练的开局**（build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
-6. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
+6. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）和 **一键探路**：探完以后做什么（回家、在对面二矿外放哨、一直绕圈）和探路键（F9、F13–F16，或者不用；见 [features.zh.md](features.zh.md#微操)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
 7. **模式**（右上角）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言。第一次打开时用 Windows 的显示语言（中文 Windows 是中文，其他是英文），以后用你上次选的。点一下窗口马上换。命令行是 `--lang zh|en`（`play`、`gui`、`autotest`、`simtest`、`scenario` 都认）。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 9. **画面**（**开始游戏** 右边）：星际2 用什么方式打开。“跟随星际2设置”（默认）按你上次在星际2自己的选项里设的打开，这一项写着现在是什么，例如“跟随星际2设置：全屏”。副驾从 `文档\StarCraft II\Variables.txt` 的 `displaymode` 读（只读，不改它）；没有这个文件或这一行时写着“跟随星际2设置：没找到，用窗口”，游戏用窗口打开。也可以选“窗口”“全屏”“无边框窗口”（也叫窗口化全屏）。和别的选择一样会记住；第一次是配置里的 `game.display_mode`（`sc2`）。命令行是 `--display sc2|windowed|fullscreen|borderless`（`play`，还有 `scenario sandbox`、`scenario banelings --drill`）。只有你自己玩的局这样打开：无人值守的（`autotest`、`scenario`、`simtest`、`suite`、`spike`）一律用窗口，`scenario sandbox --waves N` 不带 `--display` 时也用窗口。2026-12-04 以前每局都是窗口。
@@ -107,6 +107,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 | `!voice on\|off` | 语音（静音） |
 | `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
 | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
+| `!scout` | 选中的单位去探路，和探路键一样；选着正在探路的单位时是收回（见 [features.zh.md](features.zh.md#微操)）。`!scout on\|off` 还是教练的侦查提醒 |
 | `!status` | 语音说出关着的和只提醒的开关，最后说“其余都开着”；每个开关的状态发到队伍聊天里 |
 | `!help` | 所有命令和它们管什么，发到队伍聊天里（语音说“命令列表发在聊天里了”） |
 | `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（[见下](#bug-标记以后怎么找)） |
@@ -114,6 +115,8 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 同一个开关的其他叫法：见 [features.zh.md](features.zh.md#其他叫法)。
 
 **鼠标侧键**：前侧键（mouse5）开关整个副驾，后侧键（mouse4）静音。热键在 [`config/default.yaml`](../config/default.yaml) 的 `hotkeys:` 里改，可以换成键盘键（f1–f24、a–z、0–9）。`uv run copilot keytest` 显示每个键被认成什么名字。
+
+**探路键**：默认 `F9`（`hotkeys.scout`）。游戏里选中一个或几个单位（比如一个工程车或一个死神）按一下，它们就去探路，你接着打，副驾边走边报看到了什么。给它们下任何命令就收回，选着它们再按一次也收回。换别的键（F13–F16）或者不用键，在开始窗口的 **辅助** 页里选，或者改 `hotkeys:`；要选 SC2 自己不用的键，因为游戏也会收到这个键。探完以后做什么也在同一页选（见 [features.zh.md](features.zh.md#微操)）。
 
 ## 每局的记录
 

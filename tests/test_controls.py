@@ -204,7 +204,8 @@ def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(hotkeys, "run_keytest", fake)
     assert cli.main(["keytest", "--seconds", "5"]) == 0
-    assert seen == {"bindings": {"mouse5": "master", "mouse4": "mute"}, "seconds": 5.0}
+    bindings = {"mouse5": "master", "mouse4": "mute", "f9": "scout"}
+    assert seen == {"bindings": bindings, "seconds": 5.0}
 
 
 def test_kill_switch_is_measured_for_the_summary() -> None:

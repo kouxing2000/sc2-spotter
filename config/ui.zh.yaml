@@ -111,6 +111,13 @@ gui_assists_note: "改动从这局开始就生效。游戏里照样可以用聊�
 gui_groups: "编队用的队号   0-8（9 归副驾）"
 gui_groups_note: "新兵进的队：副驾把新造的兵编进去。你手编的队：你自己编，副驾不改它，还把它的兵从新兵的队里拿掉（none = 不要）。造兵建筑进的队：“造兵建筑编队”开着才用。三个队互不相同，下拉里只列空着的；9 归副驾（它临时存你的选中），不能选。"
 gui_reset: "全部恢复默认"
+# one-key scouting (scout_run, 2026-12-07): the key and what the scout does after its route
+gui_scout: "一键探路"
+gui_scout_home: "回家"
+gui_scout_watch: "在对面二矿外放哨"
+gui_scout_loop: "一直绕圈"
+gui_scout_key_off: "不用探路键"
+gui_scout_note: "选中单位按探路键，它们就去探路，你接着打；给它们下任何命令就收回，再按一次也收回。探完以后：回家 = 农民回去采矿，别的回大部队；放哨 = 停在对面二矿外面，看到对面出兵就报；一直绕圈 = 直到被打死或你收回。只用 SC2 自己不用的键：F9，或者键盘上有的 F13–F16。"
 gui_macro: "运营和技能   off / remind / auto"
 gui_race_only: "仅{race}"
 gui_map_missing: "{name}（没装：见 docs/setup.zh.md 的“加地图”）"

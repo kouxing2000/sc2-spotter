@@ -201,6 +201,13 @@ FRAME_ACROSS_POINTS = 12
 ASSISTS_NOTE = ui_words("en")("gui_assists_note")  # config/ui.<language>.yaml
 # the switch: each language in its own words, whichever is shown
 LANGUAGE_BUTTONS = (("zh", "中文"), ("en", "English"))
+# one-key scouting's choices in words (config/ui.<language>.yaml); a key shows as itself (F9)
+CHOICE_WORDS = {
+    "home": "gui_scout_home",
+    "watch": "gui_scout_watch",
+    "loop": "gui_scout_loop",
+    "off": "gui_scout_key_off",
+}
 
 
 def window_icon(tk_module: Any) -> Any:
@@ -1011,6 +1018,31 @@ class LauncherWindow:
         groups_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
         wrap_to(left, groups_note, less=2 * pad)
         row += 1
+        # one-key scouting (2026-12-07, "make this configurable in option page"): what a scout
+        # does after its route and the key, a dropdown each in the window's language
+        self.choice_boxes: dict[str, Any] = {}
+        row, _ = section(left, row, t("gui_scout"))
+        for assist in self.catalog.choices():
+            value = saved.get(assist.id, assist.default(race))
+            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
+            name = ttk.Label(left, text=assist.name(race), style="Panel.TLabel")
+            name.grid(row=row, column=0, sticky="w", pady=1)
+            self.assist_labels[assist.id] = name
+            ident = ttk.Label(left, text=assist.id, style="Small.TLabel")
+            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
+            texts = {v: self.choice_text(v) for v in assist.values}
+            box = ttk.Combobox(left, state="readonly", width=20, values=list(texts.values()))
+            box.set(texts.get(var.get(), var.get()))
+            box.bind("<<ComboboxSelected>>", functools.partial(self.choice_picked, box, var, texts))
+            var.trace_add("write", functools.partial(self.choice_shown, box, var, texts))
+            box.grid(row=row, column=2, columnspan=2, sticky="w", pady=1)
+            self.choice_boxes[assist.id] = box
+            inputs.append(box)
+            row += 1
+        scout_note = ttk.Label(left, text=t("gui_scout_note"), style="Small.TLabel", justify="left")
+        scout_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
+        wrap_to(left, scout_note, less=2 * pad)
+        row += 1
         note = ttk.Label(left, text=t("gui_assists_note"), style="Small.TLabel", justify="left")
         note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(pad, 0))
         wrap_to(left, note, less=2 * pad)
@@ -1327,6 +1359,20 @@ class LauncherWindow:
             taken = {v for i, v in chosen.items() if i != assist_id and v != NONE}
             values = self.catalog.by_id()[assist_id].values
             box.configure(values=[v for v in values if v not in taken])
+
+    def choice_text(self, value: str) -> str:
+        """A choice in the window's words: 回家 / Go home; a key as itself (F9)."""
+        key = CHOICE_WORDS.get(value)
+        return self.words(key) if key else value.upper()
+
+    def choice_picked(self, box: Any, var: Any, texts: dict[str, str], *_: object) -> None:
+        """A choice's dropdown picked: its value into the assist's variable."""
+        back = {text: value for value, text in texts.items()}
+        var.set(back.get(box.get(), var.get()))
+
+    def choice_shown(self, box: Any, var: Any, texts: dict[str, str], *_: object) -> None:
+        """The assist's variable set (reset, restored): its dropdown shows it."""
+        box.set(texts.get(var.get(), var.get()))
 
     def reset_assists(self) -> None:
         """Every assist back to its start for the chosen race (every race's own too)."""

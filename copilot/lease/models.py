@@ -171,6 +171,10 @@ class LeaseRequest:
     # lease cap, no cooldown after it, and a lease it takes over is put aside and given back
     # when it ends (kite's lease runs on after the stim)
     cast: bool = False
+    # The human asked for it just now (the scout key with the unit selected; 2026-12-07): his
+    # own take-back cooldown, the cooldown and his last command do not hold it back (rules 2,
+    # 3 and 4). Every other rule holds.
+    asked: bool = False
 
 
 @dataclass

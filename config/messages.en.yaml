@@ -85,6 +85,19 @@ reminders:
   scout_gas: "gas"
   scout_natural_taken: "natural taken"
   scout_natural_empty: "no natural yet"
+  # the scout key (scout_run; Steven, 2026-12-06/07)
+  scout_run_sent: "Scouting: {what}"
+  scout_run_back: "Scout called back: {what}"
+  scout_run_none: "Select a unit to scout with first"
+  scout_run_off: "The scout key is off"
+  scout_run_seen: "Scout: {what}"
+  scout_run_done: "Scouting done: {what}"
+  scout_run_nothing: "nothing seen"
+  scout_run_base: "base"
+  scout_run_army: "army: {what}"
+  scout_run_leaving: "Their army is moving out: {what}"
+  scout_run_hurt: "The scouting {unit} is hurt, heading home"
+  scout_run_lost: "The scouting {unit} is lost"
   plan_soon: "{posture} in {seconds} seconds"
   plan_soon_wait: ", waiting for {what}"
   plan_posture_defend: "Defend"
@@ -150,6 +163,7 @@ reminders:
   help_build: "change build"
   help_army: "change army"
   help_bug: "mark this moment"
+  help_scout_send: "the units selected go scouting (as the scout key)"
   energy_ready: "Energy is full"
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "Next: {name}"
@@ -195,6 +209,9 @@ names:
   army_group: "New army's group"          # auto_group's numbers (the start window, 2026-11-29)
   exclude_group: "Your own group"
   buildings_group: "Production buildings' group"
+  scout_run: "One-key scout"       # the scout key (2026-12-07); its two choices in the start window:
+  scout_after: "After scouting"    # home | watch | loop
+  scout_key: "Scout key"
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

@@ -17,10 +17,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from copilot.config import BehaviorConfig, MacroBehaviorConfig, RestoreMode, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.lease.models import Command, Lease, LeaseRequest, TagState
 from copilot.snapshot import Snapshot, UnitView
 
 if TYPE_CHECKING:
+    from copilot.coach.messages import Messages
     from copilot.coach.rules import GasSoon
     from copilot.macro.base import NextStep
 
@@ -66,6 +67,11 @@ class Services:
     production_rate: Callable[[Snapshot], float] | None = None
     idle_burst: Callable[[Snapshot], float] | None = None
     behaviors: Mapping[str, Behavior] = field(default_factory=dict)  # every one built, by id
+    # the lease manager as it is now (scout_run, 2026-12-07: is its unit still its own, or
+    # another behavior's for a moment, or did the human take it back?)
+    lease_of: Callable[[int], Lease | None] | None = None
+    tag_state: Callable[[int, int], TagState] | None = None  # (tag, loop) -> its state
+    messages: Messages | None = None  # the coach's words, in the game's language
 
     def behavior(self, behavior_id: str) -> Behavior | None:
         """Another behavior of this game by its id; None when it was not built."""
@@ -105,9 +111,11 @@ class BehaviorBase:
         reason: str = "",
         restore: RestoreMode | None = None,
         max_loops: int | None = None,
+        asked: bool = False,
     ) -> LeaseRequest:
         """A lease request with this behavior's settings; `restore` and `max_loops` override
-        them for one request (auto_repair: toggles keep, repairs go back to mining)."""
+        them for one request (auto_repair: toggles keep, repairs go back to mining); `asked`:
+        the human asked for it just now (LeaseRequest.asked: the scout key)."""
         return LeaseRequest(
             tag=tag,
             behavior=self.id,
@@ -121,6 +129,7 @@ class BehaviorBase:
             structure=self.structures,
             share=self.in_army_share,
             cast=self.cast_lease,
+            asked=asked,
         )
 
 

@@ -66,6 +66,22 @@ def test_summary_rates_durations_and_budget() -> None:
     assert "1 never echoed" in text
 
 
+def test_a_scout_he_takes_back_is_not_flagged() -> None:
+    """scout_run is ended by his own command (Steven 2026-12-07: "cancel is just give it a new
+    command"): a high take-back rate there is the way to use it, not a sign it gets in his way."""
+    stats = RunStats()
+    for behavior in ("scout_run", "effect_dodge"):
+        for _ in range(2):
+            stats.emit("lease", behavior=behavior, event="acquire")
+        stats.emit("lease", **release(behavior, "human_override", 10, signal="move"))
+        stats.emit("lease", **release(behavior, "done", 20))
+    text = format_summary(stats.summary())
+    scout = next(line for line in text.splitlines() if "scout_run" in line)
+    dodge = next(line for line in text.splitlines() if "effect_dodge" in line)
+    assert "human override 50%" in scout and "<-- over 30%" not in scout
+    assert "<-- over 30%" in dodge
+
+
 def test_over_max_and_empty_summary() -> None:
     stats = RunStats()
     stats.emit("lease", **release("baneling_split", "timeout", 30))

@@ -45,6 +45,7 @@ OLD_SHORT_NAMES = {
     "unseen_fire": "unseen",
     "march": "march",
     "support_safety": "safety",
+    "scout_run": "scoutrun",
     "idle_worker": "work",
     "auto_repair": "repair",
     "auto_supply": "supply",
@@ -89,6 +90,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("unseen", "unseen_fire"),
         ("march", "march"),
         ("safety", "support_safety"),
+        ("scoutrun", "scout_run"),
     ]
     assert list(MACRO_WORDS.items()) == [
         ("work", "idle_worker"),
@@ -110,7 +112,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("upgrade", "upgrade_next"),
     ]
     old_micro = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
-    old_micro += ("kite", "unseen_fire", "march", "support_safety")
+    old_micro += ("kite", "unseen_fire", "march", "support_safety", "scout_run")
     assert old_micro == BEHAVIOR_IDS
     old_macro = ("idle_worker", "auto_repair", "auto_supply", "auto_worker", "auto_gas")
     old_macro += ("auto_cancel", "auto_deploy", "auto_step")

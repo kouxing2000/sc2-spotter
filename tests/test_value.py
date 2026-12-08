@@ -508,13 +508,13 @@ def test_each_micro_scenario_gives_its_on_and_off() -> None:
 
 
 def test_assist_all_off_turns_every_assist_off() -> None:
-    from copilot.assists import NUMBER, catalog, parse
+    from copilot.assists import CHOICE, NUMBER, catalog, parse
 
     assists = catalog(config())
     values = assists.resolve(parse(["all=off"]))
     assert values and set(values.values()) == {"off"}
     # every switch; auto_group's group numbers (2026-11-29) are no switch: as they are
-    assert {a.id for a in assists.assists if a.kind != NUMBER} == set(values)
+    assert {a.id for a in assists.assists if a.kind not in (NUMBER, CHOICE)} == set(values)
     back = assists.resolve(parse(["all=off,coach=on"]))  # a later one still changes one
     assert back["coach"] == "on" and back["auto_supply"] == "off"
     with pytest.raises(ValueError, match="all takes only off"):

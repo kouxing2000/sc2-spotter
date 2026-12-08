@@ -34,6 +34,8 @@ FEATURES = {
     "coach.build_skip": "coach.build_skip: a step left behind is skipped (!skip, 2026-11-30)",
     "coach.upgrade_next": "coach.upgrade_next: an idle upgrade building (!upgrade, 2026-11-30)",
     "march.front_first": "behaviors.march.front_first: front-liners walk in front (2026-12-04)",
+    "scout_run.watch": "behaviors.scout_run.after watch: stands outside their natural, says "
+    "their army coming out (2026-12-07; home is the default the same item plays first)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

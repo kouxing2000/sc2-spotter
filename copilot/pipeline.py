@@ -226,6 +226,9 @@ class Copilot:
             production_rate=self.coach.production_rate,
             idle_burst=self.coach.idle_burst,
             behaviors=self.behaviors,
+            lease_of=self.manager.leases.get,
+            tag_state=self.manager.state,
+            messages=self.messages,
         )
         # each behavior takes what it needs (BehaviorBase.wire; a test's stand-in has none)
         for behavior in self.behaviors.values():
@@ -247,6 +250,10 @@ class Copilot:
             self.coach.worker_count = worker.worker_count
         # the behaviors' optional hooks, once (copilot/micro/hooks.py), in the behaviors' order
         self.hooks = Hooks.collect(self.behaviors)
+        # while a scout of scout_run reports what it sees, the coach's scout does not say it
+        # too (2026-12-07); what it saw then is not said again later
+        if self.hooks.scouting:
+            self.coach.scout_quiet = self.scouting
         # the behaviors' tell-first lines are the coach's to say (copilot/coach/tell.py)
         self.coach.collect_tellers(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
@@ -636,10 +643,15 @@ class Copilot:
                 if screen is not None:
                     self.coach.show(screen, snap.time)
 
+    def scouting(self) -> bool:
+        """A behavior's scout is out and says what it sees (scout_run; Coach.scout_quiet)."""
+        return any(scout.reporting() for _, scout in self.hooks.scouting)
+
     def _notices(self, snap: Snapshot) -> None:
         """A switched-on behavior with `notice(snap)` (unseen_fire: "高地上有看不见的敌人") says
         its line through the coach's queue when it gives a reminder key (it keeps its own
-        cooldown), with its ASCII `screen` text; not while the coach is off (deviation 106)."""
+        cooldown), with its ASCII `screen` text; not while the coach is off (deviation 106).
+        Then the lines a behavior makes up (`say_lines`: scout_run's report)."""
         for behavior_id, notices in self.hooks.notice:
             if not self.switches.enabled(behavior_id):
                 continue
@@ -650,6 +662,14 @@ class Copilot:
             screen = self.hooks.screen_of(behavior_id)
             if screen is not None:
                 self.coach.show(screen, snap.time)
+        # words a behavior makes up itself (scout_run's report): said with the coach off too,
+        # as they answer the player's own key; muting the voice silences them
+        for behavior_id, says in self.hooks.lines:
+            if not self.switches.enabled(behavior_id):
+                continue
+            none: list[tuple[str, str]] = []
+            for rule, text in self._guarded(behavior_id, snap, none, says.say_lines, snap):
+                self.speaker.say(text, priority=60, rule=rule)
 
     # ------------------------------------------------------------ one behavior's error
 

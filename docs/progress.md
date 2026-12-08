@@ -10376,3 +10376,38 @@ Steven：“刚打完一盘，你帮我再看一看有哪些我们做得不好�
 4. **配比外的生产建筑完全不提吗？**（偏差 205）现在一句不说。如果你希望偶尔提醒（比如“工厂空着”，冷却 3 分钟），可以再加。建议保持不说：build 里那个工厂是科技用的。
 
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2619 个全过。没有 push，没有合进 master。
+
+## 一键探路：选中单位按 F9（2026-12-07，探路会话；偏差 208–211）
+
+Steven（2026-12-06/07）：“派兵去探路能不能有一个更快捷、更省事的方式？我又不想盯着那一个兵，又不想直接 A 过去，也不想右键过去。能不能我们自创一个什么方式，设置某一个键，就能让这个兵去探路？”；“F9 is okay, make the key configurable, and cancel is just give it a new command?”；探完以后：“make this configurable in option page”。
+
+**做了什么**（新行为 `scout_run`，`copilot/micro/behaviors/scout_run.py`，模块文档是规格）
+- 键：`hotkeys.scout`（默认 `f9`），或聊天里单打 `!scout`。选中的己方单位里能动的去（农民、小狗、死神、领主、观察者……；不派建筑、幼虫、蛋、架着的、钻地的），最多 `max_units`（4）个，挑最快的。选中里有正在探路的单位时，这一下是收回（停在原地），不派新的。
+- 租约照常走 lease manager：总开关、自己的开关（`!scoutrun on|off`）、优先级 58（高于 support_safety、low_hp_retreat 和所有宏观行为，低于躲技能、闪烁、auto_shade）。他给它的任何命令（编队命令也算）都收回，副驾不再管它。
+- 路线：对面二矿 → 绕对面主基地（先矿区，再离基地 `tour_radius` 的三面，背对矿的那面多半是科技）→ 对面最可能的下 `bases`（2）片矿。不知道对面在哪：按远近看每个可能的出生点，直到看到基地。地面单位去每个点附近同一层的可走点，飞的直线。几个单位时路线按段分开。
+- 安全：只发移动。挨打先直着跑开 `flee_s`（1.5 秒），再跳过离打它的人 `avoid_radius`（10）以内的点；生命加护盾低于 `hp_share`（0.5）直接回家；放哨时挨打也回家。站着不动 `stuck_s`（6 秒）就放弃这个点，换下一个。
+- 报告（语音和聊天，中英文）：看到的基地、气矿、建筑、兵力，静下来 `settle_s` 才说，最多每 `report_gap_s` 一句，只说新的（“探路：一个基地，一个气矿，一个兵营”）；一批都走完（或受伤回家、死了）说“探路完：……”，也是赛后摘要里 `scout_run:` 那行。全被他收回就不说。放哨看到对面出兵：“对面出兵了：两个陆战队”，每个兵只报一次。英文：“Scouting: one SCV”、“Scout: one base, one gas, one Barracks”、“Scouting done: nothing seen”。
+- 探完以后（`behaviors.scout_run.after`）：`home`（默认：农民回最近基地采矿，别的回大部队，没有就回坡口）、`watch`（停在对面二矿外 `watch_distance` 12 格，朝我们这边，报出兵）、`loop`（再绕，被打过的地方跳过）。
+- 开局窗口 **辅助** 页最下面“一键探路”：“探路之后”（回家 / 在对面二矿外放哨 / 一直绕圈）和“探路键”（F9、F13–F16、不用探路键）两个下拉框，中英文，记在 start-last.json（`--assist scout_after=watch --assist scout_key=off`）。`copilot/assists.py` 为此多了一种 `CHOICE`（像 NUMBER，“全部关掉”不动它；“off”写成 null）。README 的表重新生成（微操表多了三行）。
+- 配置：`hotkeys.scout`、`behaviors.scout_run`（enabled、priority、label `AI-scout`、color、after、max_units、seen_radius、look_radius、hp_share、avoid_radius、flee_s、tour_radius、bases、watch_distance、stuck_s、settle_s、report_gap_s、home_radius），yaml 和 `copilot/config.py` 的默认值一样（测试查）。
+- 文档：`docs/assists.yaml`、README 两份、`docs/features.md`/`.zh.md` 微操一节、`docs/usage.md`/`.zh.md`（辅助页、`!scout`、探路键一段）、`docs/manual-test.md` 加了一节【需人工】。
+
+**偏差**（守则 9）
+- **偏差 208**（`copilot/lease/models.py`、`copilot/lease/manager.py`，设计第 4 节的规则 2、3、4）：`LeaseRequest.asked`。按探路键时他刚选中这个单位，键就是他最新的命令：他抢回后的冷却、普通冷却、`min_human_quiet` 都不挡这一次请求。其余规则照旧（总开关、优先级、上限）。只有 scout_run 的第一次请求用它。
+- **偏差 209**（`copilot/telemetry/summary.py`、`runs.py`）：“被你抢回超过 30%”的标记不标 scout_run（`ENDED_BY_HIM`）。给它下命令就是收回的用法，场景里一半的租约是这样结束的，标出来会误导。
+- **偏差 210**（`copilot/coach/scout.py`、`rules.py`、`copilot/pipeline.py`）：scout_run 的单位在外面报告时，教练自己的侦查报告（“看到了: …”）不说，这期间看到的算已经说过（`Coach.scout_quiet`）。不然同一件事说两遍。
+- **偏差 211**（`copilot/control/chat.py`、`copilot/micro/hooks.py`）：`!scout` 单打一个词现在是“派选中的去探路”；`!scout on|off` 还是教练的侦查提醒。行为的 id 因此叫 `scout_run`（`scout` 是教练规则的名字），开关是 `!scoutrun on|off`。行为自己编的话走新的 `say_lines` 钩子，教练关着也说（是回答他按的键），静音照样静音。
+- 别的接口：`Services` 多了 `lease_of`、`tag_state`、`messages`；钩子多了 `SendsScout`、`SaysLines`、`ScoutsOut`；测试用的假游戏 `Game` 多了 `selected`、`extra`。
+
+**场景** `uv run --no-sync copilot scenario scout_run`（`scenarios/scout_run.py`；lean 第 2 条流的最后一项，`covers: [scout_run, scout_after, scout_key, scout_run.watch, takeback]`；FEATURES 加了 `scout_run.watch`）
+- Simple64 竞技场，人族对 VeryEasy 人族，非 realtime，只开微操。用 debug 摆对面：二矿一个指挥中心、主矿一个气矿、主基地背后一个兵营一个工厂。按键是直接放进 `HotkeyListener` 的队列（`handle("f9")`），不模拟键鼠；选中用合成玩家的 F1、F2（UI 动作）。
+- home 一段：F1 选空闲 SCV、按键；对面一个陆战队 hold 在它绕主基地离二矿最远的那个点。查：到了二矿、绕了主基地（看到兵营或工厂）、报了、挨打 2.5 秒内跑出射程、没死、说了“探路完”、回家采矿。watch 一段：放一个死神，F2、按键；走完停在对面二矿外，两个对面陆战队从旁边 8 格走出去，报“对面出兵了：两个陆战队”；然后合成玩家让死神回家：租约结束，一秒后它还在执行他的移动。
+- 前几次 FAIL 修的：（1）SCV 在二矿附近挨打 —— 是电脑自己用我们给的兵营造的陆战队走过来打的，且地图回到迷雾后我们摆的陆战队看不见、hold 不住：改成 `keep_map`，电脑自己出的新单位一出现就删掉（`removed`），我们摆的出现就 hold。行为只报 `look_radius` 以内的，地图全开不影响它看到什么。（2）SCV 6.5 秒就放弃了二矿（`stuck`）：去对面二矿要先往反方向出我们主基地的坡，原来的“离目标没变近 `stuck_s` 秒就放弃”在这里误判。改成“站着不动 `stuck_s` 秒才放弃”（加了单测）。（3）burnysc2 把采矿、移动命令读成通用的 HARVEST_GATHER、MOVE：用 `is_gathering`/`is_returning`、`is_moving` 查。
+- 最后两次：`runs/scenario-scout_run-20261207-204119` 和 `runs/scenario-scout_run-20261207-204234`（这个 worktree 里），**PASS**，数字一样：游戏 58.5 秒、墙钟 18.6/18.7 秒。SCV 0.4 秒出发，16.6 秒“探路：一个基地”，24.1 秒“探路：一个工厂”，29.3 秒“探路：两个基地，一个气矿，一个兵营，兵力：一个陆战队”，30.5 秒挨打（离陆战队 5.0），30.8 秒出了射程，32.4 秒“探路完：两个基地，一个气矿，一个兵营、一个工厂，兵力：一个陆战队”，32.5 秒在采矿。死神 32.9 秒出发，50.9 秒走完放哨，57.2 秒“对面出兵了：两个陆战队”，58.4 秒确认已还给他。
+- 待查：地图全开时，行为也会“看到”高地上的建筑（只按距离）；真对局里看不见的不在 `enemy_structures` 里（或是旧的快照），不会多报，但在低地经过对面主基地边上时可能提前报出主基地的建筑。
+
+**单测**：`tests/test_scout_run.py` 22 个（路线的各部分、可走点、按键派农民走路线、不知道出生点、几个单位分路线、不派建筑、挨打跑开再跳过、受伤回家、三种“探路之后”、他的命令收回、再按一次收回、`asked` 不被他的冷却挡、只报新的、英文、死了交给别人、热键和 `!scout`、开关关着、教练的侦查报告让路、配置检查、绕路不算卡住）；`tests/test_telemetry.py` 加 1 个（scout_run 不标 30%）；`tests/test_assists.py`、`test_gui.py` 加了下拉框（选、存、恢复、中英文、重置）；`test_wiring`、`test_config`、`test_controls`、`test_value`、`test_suite_covers` 跟着改。
+
+**留给 Steven**：`docs/manual-test.md` 的“一键探路”一节（真按 F9：路线、语音、收回、三种“探路之后”、F9 在星际2里本身有没有作用）。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios（236 个文件）、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2709 个全过。`uv run --no-sync copilot suite lean`：60 项全 PASS（`runs/suite-lean-20261207-204601`，20:46–21:01，约 15 分钟；scout_run 那项 28.6 秒，最长的一项 111 秒）。没有 push，没有合进 master。

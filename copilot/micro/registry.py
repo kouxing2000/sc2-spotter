@@ -21,6 +21,7 @@ from copilot.micro.behaviors.effect_dodge import EffectDodge
 from copilot.micro.behaviors.kite import Kite
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
 from copilot.micro.behaviors.march import Marcher
+from copilot.micro.behaviors.scout_run import ScoutRun
 from copilot.micro.behaviors.support_safety import SupportSafety
 from copilot.micro.behaviors.unseen_fire import UnseenFire
 from copilot.races.base import RaceProfile
@@ -42,6 +43,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         UnseenFire(cfg.behaviors.unseen_fire),
         Marcher(cfg.behaviors.march),
         SupportSafety(cfg.behaviors.support_safety),
+        ScoutRun(cfg.behaviors.scout_run),
     ]
     if race is not None:
         macro = race.macro(cfg, race)

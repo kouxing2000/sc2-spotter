@@ -33,6 +33,7 @@ OTHER_COMMANDS = (
     ("!build list|KEY|off", "help_build"),
     ("!army list|NAME", "help_army"),
     ("!bug ...", "help_bug"),
+    ("!scout", "help_scout_send"),
 )
 
 

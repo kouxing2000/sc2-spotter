@@ -115,6 +115,13 @@ gui_assists_note: "A change holds from the start of the game. In game the chat w
 gui_groups: "CONTROL GROUP NUMBERS   0-8 (9 is the copilot's)"
 gui_groups_note: "New army's group: the copilot puts new army there. Your own group: yours, set by hand; the copilot never changes it and keeps its units out of the new army's (none: no such group). Production buildings' group: used with production buildings grouping on. The three differ, so each list offers the free ones only; 9 is the copilot's (it holds your selection for a moment), not offered."
 gui_reset: "Reset to defaults"
+# one-key scouting (scout_run, 2026-12-07): the key and what the scout does after its route
+gui_scout: "ONE-KEY SCOUT"
+gui_scout_home: "Go home"
+gui_scout_watch: "Watch their natural"
+gui_scout_loop: "Keep circling"
+gui_scout_key_off: "No scout key"
+gui_scout_note: "Select units and press the scout key: they go scouting while you play on; any command of yours takes them back, and so does the key again. After the route: go home = workers back to mining, others to your army; watch = stand outside their natural and report their army moving out; keep circling = until it dies or you take it back. Only keys SC2 does not use: F9, or F13-F16 if your keyboard has them."
 gui_macro: "MACRO AND SKILLS   off / remind / auto"
 gui_race_only: "{race} ONLY"
 gui_map_missing: "{name}  (not installed: see docs/setup.md, Adding maps)"

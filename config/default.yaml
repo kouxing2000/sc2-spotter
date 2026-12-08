@@ -282,6 +282,33 @@ behaviors:
     uncounted_types: [INTERCEPTOR]  # its carrier's cost has it
     notice_cooldown_s: 20.0    # the coach's "too many enemies" at most this often
     skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG]  # and hold position
+  # Steven, 2026-12-06/07: "派兵去探路能不能有一个更快捷、更省事的方式？...设置某一个键，就能让这个兵
+  # 去探路". Select units, press the scout key (hotkeys.scout, F9; or !scout in the chat): they
+  # look at the enemy's natural, round its main (mineral line, tech), then its likely next
+  # bases, with move commands only, and the copilot says what they see. Any order of yours to
+  # one takes it back; the key again with it selected calls it back (it stops). !scoutrun on|off.
+  scout_run:
+    enabled: true
+    priority: 58              # above support_safety (55), low_hp_retreat (50) and every macro one; below the dodges, blink and auto_shade (60)
+    max_duration_s: 600.0     # a lease at most this long (then it takes the unit again: watch and loop go on)
+    min_human_quiet_ms: 0     # you just selected it: your key is the order
+    restore: keep             # it ends where its own last order took it (home: mining, or by the army)
+    color: [0, 180, 120]
+    label: AI-scout
+    after: home               # once the route is done: home | watch | loop (the start window's Assists tab)
+    max_units: 4              # at most this many of the selection go: the fastest
+    seen_radius: 5.0          # a target this close: seen, on to the next
+    look_radius: 11.0         # enemies this close to a scout: what it saw (about a scout's sight)
+    hp_share: 0.5             # life + shields below this share of the most: home
+    avoid_radius: 10.0        # shot: its targets this close to the shooter are skipped
+    flee_s: 1.5               # shot: first this long straight away from the shooter
+    tour_radius: 9.0          # round their main this far from its town hall (their tech is there)
+    bases: 2                  # after their main: this many of their likely next bases (third, fourth)
+    watch_distance: 12.0      # watch: this far out of their natural, toward us
+    stuck_s: 6.0              # standing still this long short of a target (a wall): the next one
+    settle_s: 1.0             # a sighting is said once nothing new came this long
+    report_gap_s: 4.0         # report lines at most this often
+    home_radius: 6.0          # home, not a worker: this close to the army (or our ramp)
 
 # Auto macro (Steven, 2026-11-22; docs/progress.md deviation 36). mode: off | remind (voice only)
 # | auto (acts through leases). Switch in game with !work / !repair / !supply off|remind|auto.
@@ -652,6 +679,9 @@ hotkeys:
   retreat: null
   blink: null
   join: null
+  # Steven, 2026-12-07 ("F9 is okay, make the key configurable"): the units selected go
+  # scouting (scout_run); null: no key. The start window's Assists tab offers a few keys.
+  scout: f9
 # Voice (section 8): one line at a time, a queue of queue_max lines by priority, min_gap_s
 # between line starts; a higher-priority line interrupts the current one.
 # macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of

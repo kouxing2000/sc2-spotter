@@ -43,6 +43,9 @@ MICRO: tuple[Named, ...] = (
     Named("unseen_fire", ("unseen",)),
     Named("march", ("march",)),
     Named("support_safety", ("safety",)),
+    # the scout key's behavior (2026-12-07); `!scout` alone sends the selection, `!scout on|off`
+    # stays the coach's scouting reminders
+    Named("scout_run", ("scoutrun",)),
 )
 # The shared auto-macro behaviors (off/remind/auto), in display order
 MACRO: tuple[Named, ...] = (

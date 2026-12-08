@@ -919,6 +919,40 @@ class SupportSafetyConfig(BehaviorConfig):
     ]
 
 
+# What a scout does once its route is done (scout_run.after; Steven, 2026-12-07: "make this
+# configurable in option page"): home (workers back to mining, others back to the army), watch
+# (stand outside their natural and say what leaves), loop (go round again)
+ScoutAfter = Literal["home", "watch", "loop"]
+SCOUT_AFTER: tuple[str, ...] = ("home", "watch", "loop")
+
+
+class ScoutRunConfig(BehaviorConfig):
+    """Steven, 2026-12-06/07 ("设置某一个键，就能让这个兵去探路"): the scout key (hotkeys.scout)
+    sends the units selected to look at the enemy (copilot/micro/behaviors/scout_run.py).
+    Distances center to center."""  # noqa: RUF002 (his words, full-width)
+
+    after: ScoutAfter = "home"  # once the route is done: home | watch | loop
+    max_units: int = Field(default=4, ge=1)  # at most this many of the selection go (the fastest)
+    seen_radius: float = Field(default=5.0, gt=0.0)  # a target this close: seen, the next one
+    look_radius: float = Field(default=11.0, gt=0.0)  # enemies this close to a scout: its sighting
+    hp_share: float = Field(default=0.5, ge=0.0, le=1.0)  # life + shields below this share: home
+    avoid_radius: float = Field(
+        default=10.0, gt=0.0
+    )  # shot: its targets this close to the shooter go
+    flee_s: float = Field(
+        default=1.5, ge=0.0
+    )  # shot: first this long straight away from the shooter
+    tour_radius: float = Field(default=9.0, gt=0.0)  # round their main this far from its town hall
+    bases: int = Field(default=2, ge=0)  # after their main: this many of their likely next bases
+    watch_distance: float = Field(default=12.0, gt=0.0)  # watch: this far out of their natural
+    stuck_s: float = Field(default=6.0, gt=0.0)  # standing still this long short of a target: next
+    settle_s: float = Field(
+        default=1.0, ge=0.0
+    )  # a sighting is said once nothing new came this long
+    report_gap_s: float = Field(default=4.0, ge=0.0)  # report lines at most this often
+    home_radius: float = Field(default=6.0, gt=0.0)  # home (not a worker): this close to the army
+
+
 class BehaviorsConfig(_Strict):
     """Every section is config/default.yaml's (none has a Python default: one source)."""
 
@@ -931,6 +965,7 @@ class BehaviorsConfig(_Strict):
     unseen_fire: UnseenFireConfig
     march: MarchConfig
     support_safety: SupportSafetyConfig
+    scout_run: ScoutRunConfig
 
     def by_id(self) -> dict[str, BehaviorConfig]:
         return {name: getattr(self, name) for name in type(self).model_fields}
@@ -986,6 +1021,9 @@ class HotkeysConfig(_Strict):
     retreat: str | None = None
     blink: str | None = None
     join: str | None = None
+    # Steven, 2026-12-07: "F9 is okay, make the key configurable": the units selected go
+    # scouting (scout_run); the start window offers SCOUT_KEYS
+    scout: str | None = "f9"
 
     @model_validator(mode="after")
     def _names(self) -> HotkeysConfig:
@@ -1008,6 +1046,7 @@ class HotkeysConfig(_Strict):
             "retreat": self.retreat,
             "blink": self.blink,
             "join": self.join,
+            "scout": self.scout,
         }
 
     def bindings(self) -> dict[str, str]:

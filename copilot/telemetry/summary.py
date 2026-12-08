@@ -14,6 +14,9 @@ from copilot.config import LOOPS_PER_SECOND
 from copilot.telemetry.bases import bases_summary, format_bases
 
 OVERRIDE_RATE_LIMIT = 0.30
+# taken back is how he ends these, not a sign they get in the way (scout_run, 2026-12-07: "cancel
+# is just give it a new command?"): no flag over the limit
+ENDED_BY_HIM = frozenset({"scout_run"})
 ON_STEP_P95_BUDGET_MS = 20.0
 SUPPLY_WARN_LEAD_S = 5.0  # gate G3: the supply warning at least this long before the block
 SUPPLY_WARN_WINDOW_S = 60.0  # a warning older than this does not count for a block
@@ -246,7 +249,7 @@ def format_summary(summary: dict[str, Any]) -> str:
         rate_text = "n/a" if rate is None else f"{rate:.0%}"
         flag = (
             "  <-- over 30%: it gets in the way, tune or turn off"
-            if (rate is not None and rate > OVERRIDE_RATE_LIMIT)
+            if (rate is not None and rate > OVERRIDE_RATE_LIMIT and behavior not in ENDED_BY_HIM)
             else ""
         )
         mean = b["mean_duration_s"]

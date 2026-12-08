@@ -19,7 +19,8 @@ deviation 186). Advice only: the copilot sends no scout. Every race (docs/agents
        (`rush_weights`: a barracks or gateway 1, a spawning pool 3): "对面没开分矿, 3个兵营: 可能
        早期进攻, 先守"
      Otherwise, a look that found something new is reported once its sightings settle
-     (`report_settle_s`): "看到了: 2个气矿, 已开分矿, 1个兵营".
+     (`report_settle_s`): "看到了: 2个气矿, 已开分矿, 1个兵营". Not while a scout of
+     scout_run says what it sees (`quiet`, 2026-12-07): that counts as said.
 The plan hears a rush or a proxy (GamePlan.rush_until): it does not move on to a harass or an
 attack for `rush_hold_s` unless our army is ahead (plan.early_above).
 """
@@ -165,6 +166,9 @@ class Scout:
         self._reported_at: float | None = None
         self.screen: str | None = None
         self.said: list[tuple[float, str, str]] = []  # (game time, kind, words)
+        # True while a scout of scout_run reports what it sees itself (2026-12-07): the report
+        # is not said, and what was seen then counts as said
+        self.quiet: Callable[[], bool] | None = None
 
     # ------------------------------------------------------------ the step
 
@@ -354,6 +358,9 @@ class Scout:
             return None
         summary = self._summary()
         self._new_at = None
+        if self.quiet is not None and self.quiet():
+            self._reported, self._reported_at = summary, now
+            return None
         if summary == self._reported:
             return None
         self._reported, self._reported_at = summary, now

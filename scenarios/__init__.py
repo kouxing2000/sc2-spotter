@@ -125,6 +125,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.support_safety",
         "medivacs in the enemy's reach with nothing to do get out of fire; --compare",
     ),
+    "scout_run": (
+        "scenarios.scout_run",
+        "the scout key: an SCV scouts, reports, turns away when shot and mines after; a reaper "
+        "watches their natural, says their army coming out, and is taken back",
+    ),
     "kite_amove": (
         "scenarios.kite_amove",
         "kite under your attack-move: each kite command's echo, the raw order (idle|amove)",

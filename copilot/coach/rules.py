@@ -258,7 +258,10 @@ class Coach:
         self.map_points: dict[str, Point] = {}
         self.plan = self._make_plan(build)
         self._plan_line: Line | None = None
-        # scouting (deviation 186): the build's timings, "很久没看对面了", what a look saw
+        # scouting (deviation 186): the build's timings, "很久没看对面了", what a look saw.
+        # scout_quiet: while it says True, a scout of scout_run reports what it sees and the
+        # coach's scout does not (the pipeline sets it; 2026-12-07)
+        self.scout_quiet: Callable[[], bool] | None = None
         self.scout = self._make_scout(build)
         self._scout_line: Line | None = None
 
@@ -276,6 +279,7 @@ class Coach:
             lambda item: names.get(item, item),
         )
         scout.points = self.map_points
+        scout.quiet = lambda: self.scout_quiet is not None and self.scout_quiet()
         return scout
 
     def _make_plan(self, build: BuildOrder | None) -> GamePlan | None:

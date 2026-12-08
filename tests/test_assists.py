@@ -13,6 +13,7 @@ from fakes import FakeSink, config
 from copilot import main as cli
 from copilot import runner
 from copilot.assists import (
+    CHOICE,
     GENERAL,
     MACRO,
     MICRO,
@@ -51,7 +52,7 @@ def test_every_built_behavior_has_its_switch() -> None:
     behavior (Phase 1's kite, Zerg's next one) appears once it has its config. When this fails,
     the new behavior's on/off or mode is not where copilot/assists.py looks (its docstring)."""
     for race in RACE_NAMES:
-        mine = {a.id for a in CATALOG.for_race(race) if a.kind not in (GENERAL, NUMBER)}
+        mine = {a.id for a in CATALOG.for_race(race) if a.kind not in (GENERAL, NUMBER, CHOICE)}
         assert mine == set(built(CFG, race)), race
     general = {a.id for a in CATALOG.assists if a.kind == GENERAL}
     # with the coach's rules (190), and the buildings into group 4 (2026-11-29)
@@ -69,8 +70,9 @@ def test_kinds_values_order_and_words() -> None:
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
     general = ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
-    assert ids[-len(general) - 3 : -3] == general
-    assert ids[-3:] == ["army_group", "exclude_group", "buildings_group"]  # the numbers last
+    assert ids[-len(general) - 5 : -5] == general
+    assert ids[-5:-2] == ["army_group", "exclude_group", "buildings_group"]  # then the numbers
+    assert ids[-2:] == ["scout_after", "scout_key"]  # the choices last (2026-12-07)
     # no chat word: set at the start only (raw_affects_selection)
     assert by_id["auto_group_buildings"].word is None and by_id["auto_group_buildings"].chat() == ""
     words = {
@@ -248,6 +250,30 @@ def test_no_two_numbers_share_a_group() -> None:
         CATALOG.apply(CFG, {"army_group": "4"})
     with pytest.raises(ValueError, match="exclude_group=3: army_group and exclude_group would"):
         CATALOG.apply(CFG, {"army_group": "3", "exclude_group": "3"})
+
+
+def test_the_scout_choices() -> None:
+    """One-key scouting's choices (Steven, 2026-12-07: "make this configurable in option
+    page"): what a scout does after its route and its key, set before the game (no chat word);
+    the key's off is the config's null; all=off leaves them."""
+    by_id = CATALOG.by_id()
+    after, key = by_id["scout_after"], by_id["scout_key"]
+    assert after.kind == key.kind == CHOICE and after.word is None and key.chat() == ""
+    assert after.values == ("home", "watch", "loop") and after.takes() == "home|watch|loop"
+    assert key.values == ("f9", "f13", "f14", "f15", "f16", "off")
+    assert after.default("zerg") == "home" and key.default("terran") == "f9" and key.shared
+    assert [a.id for a in CATALOG.choices()] == ["scout_after", "scout_key"]
+    assert after.name("terran") == "探路之后" and key.name("terran") == "探路键"
+    changes = CATALOG.overrides(CFG, {"scout_after": "watch", "scout_key": "off"})
+    assert changes == {"behaviors": {"scout_run": {"after": "watch"}}, "hotkeys": {"scout": None}}
+    cfg = CATALOG.apply(CFG, parse(["scout_key=f13,scout_after=loop"]))
+    assert cfg.hotkeys.bindings()["f13"] == "scout" and "f9" not in cfg.hotkeys.bindings()
+    assert cfg.behaviors.scout_run.after == "loop"
+    assert "scout_after" not in CATALOG.resolve({"all": "off"})
+    with pytest.raises(ValueError, match="scout_after takes"):
+        CATALOG.resolve({"scout_after": "stay"})
+    other = catalog(config({"hotkeys": {"scout": "g"}})).by_id()["scout_key"]  # a --config's
+    assert other.base == "g" and other.values[-1] == "g" and other.default("zerg") == "g"
 
 
 def test_the_changes_reach_the_copilot() -> None:

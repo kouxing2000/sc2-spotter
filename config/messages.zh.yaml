@@ -84,6 +84,19 @@ reminders:
   scout_gas: 气矿
   scout_natural_taken: 已开分矿
   scout_natural_empty: 还没开分矿
+  # the scout key (scout_run; Steven, 2026-12-06/07: "设置某一个键，就能让这个兵去探路")
+  scout_run_sent: "去探路：{what}"
+  scout_run_back: "探路取消：{what}"
+  scout_run_none: 先选中要去探路的单位
+  scout_run_off: 一键探路关着
+  scout_run_seen: "探路：{what}"
+  scout_run_done: "探路完：{what}"
+  scout_run_nothing: 什么也没看到
+  scout_run_base: 基地
+  scout_run_army: "兵力：{what}"
+  scout_run_leaving: "对面出兵了：{what}"
+  scout_run_hurt: "探路的{unit}受伤了，回家"
+  scout_run_lost: "探路的{unit}没了"
   plan_soon: "再{seconds}秒{posture}"
   plan_soon_wait: "，等{what}"
   plan_posture_defend: 防守
@@ -149,6 +162,7 @@ reminders:
   help_build: 换开局
   help_army: 换部队
   help_bug: 记下这一刻
+  help_scout_send: 选中的单位去探路（和探路键一样）
   energy_ready: 能量满了
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
@@ -194,6 +208,9 @@ names:
   army_group: 新兵进的队          # auto_group's numbers (the start window, 2026-11-29)
   exclude_group: 你手编的队
   buildings_group: 造兵建筑进的队
+  scout_run: 一键探路             # the scout key (2026-12-07); its two choices in the start window:
+  scout_after: 探路之后           # home | watch | loop
+  scout_key: 探路键
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
 numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")
 # Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for

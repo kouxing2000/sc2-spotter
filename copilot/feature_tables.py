@@ -3,7 +3,7 @@
 
 Every assist of copilot.assists.catalog, in the four blocks the READMEs show:
 
-  micro    the micro behaviors (on / off)
+  micro    the micro behaviors (on / off), and the scout key's choices (scout_after, scout_key)
   macro    the auto-macro behaviors (off / remind / auto): the shared ones, then each race's own
   coach    the coach and its rules switched on their own (on / off)
   groups   auto grouping, production buildings grouping and the three group numbers
@@ -27,7 +27,7 @@ from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
-from copilot.assists import GENERAL, MACRO, MICRO, NUMBER, Assist, Catalog, catalog
+from copilot.assists import CHOICE, GENERAL, MACRO, MICRO, NUMBER, Assist, Catalog, catalog
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, load_config, safe_load
 from copilot.control.switches import COACH_SWITCHES
 
@@ -102,7 +102,7 @@ def missing_descriptions(cat: Catalog, descriptions: Mapping[str, Mapping[str, s
 
 
 def block_of(assist: Assist) -> str:
-    if assist.kind == MICRO:
+    if assist.kind in (MICRO, CHOICE):  # the CHOICEs: one-key scouting's
         return "micro"
     if assist.kind == MACRO:
         return "macro"
@@ -142,7 +142,7 @@ def _row(
     if block != "macro" and not assist.shared:  # the macro block has a table per race
         races = words["races_sep"].join(words[r] for r in RACE_NAMES if r in assist.races)
         does += words["only"].format(races=races)
-    if assist.kind == NUMBER:
+    if assist.kind in (NUMBER, CHOICE):
         values = words["values_sep"].join(f"`{v}`" for v in assist.takes().split("|"))
         does += words["values"].format(values=values)
     chat = f"`!{assist.word}`" if assist.word else words["no_word"]

@@ -12,6 +12,8 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !army list|NAME                    the build's army mix (its armies: section)
   !work|!supply|... off|remind|auto  a moded behavior's mode (deviation 36; names.py); a race
                                      adds words (RaceProfile.chat_words: !chrono, !drone...)
+  !scout                             the units selected go scouting (scout_run, as the scout
+                                     key: hotkeys.scout, F9; 2026-12-07)
   !plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off   a coach rule (deviation 190):
                                      the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿",
                                      "先跳过星门" (off: the build waits), "锻炉空着: 升攻击二级"
@@ -42,12 +44,13 @@ MODES = ("off", "remind", "auto")
 # chat word -> one of the coach's rules (copilot/control/switches.py COACH_SWITCHES)
 COACH_WORDS = names.words(names.COACH_RULES)
 MARK_WORDS = ("bug", "mark")
+SCOUT = "scout"  # the scout key's action, and `!scout` alone: the selection goes scouting
 
 
 @dataclass(frozen=True)
 class ControlAction:
     # master | behavior | mode | voice | coach | coach_rule | group | build | army | status |
-    # help | mark | unknown
+    # help | mark | scout (send the selection scouting) | unknown
     kind: str
     target: str | None = None  # behavior id for "behavior"; the rule for "coach_rule"
     on: bool | None = None  # None: toggle (hotkeys)
@@ -72,6 +75,8 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
         return ControlAction("master", on=head == "on")
     if head in ("status", "help") and not args:
         return ControlAction(head)
+    if head == SCOUT and not args:  # !scout on|off is the coach's rule (below)
+        return ControlAction(SCOUT)
     if len(args) == 1 and head in ("build", "army"):
         return ControlAction(head, target=args[0], text=text)
     if len(args) == 1 and head in macro_words and args[0] in MODES:
@@ -92,7 +97,9 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
 
 
 def hotkey_action(action: str) -> ControlAction:
-    """A pressed hotkey (config action name) as a toggle."""
+    """A pressed hotkey (config action name) as a toggle; `scout` sends the selection."""
+    if action == SCOUT:
+        return ControlAction(SCOUT)
     if action == "master":
         return ControlAction("master")
     if action == "mute":
