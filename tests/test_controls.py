@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import sys
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,9 +12,15 @@ from fakes import config, fight, releases
 from pydantic import ValidationError
 
 from copilot.coach.messages import load_messages
-from copilot.config import HotkeysConfig
+from copilot.config import HotkeysConfig, hotkey_label, hotkey_name
 from copilot.control.chat import ControlAction, hotkey_action, parse_chat
-from copilot.control.hotkeys import HotkeyListener, keyboard_key_name, mouse_button_name
+from copilot.control.hotkeys import (
+    HotkeyListener,
+    KeyChords,
+    keyboard_key_name,
+    keytest_line,
+    mouse_button_name,
+)
 from copilot.telemetry.summary import format_summary
 
 MESSAGES = load_messages()
@@ -79,6 +87,161 @@ def test_listener_queues_bound_actions_only() -> None:
     off = HotkeyListener(HotkeysConfig(enabled=False))
     off.handle("mouse5")
     assert off.drain() == []
+
+
+# ---------------------------------------------------------------- combos (deviation 214)
+
+
+@pytest.mark.parametrize(
+    ("written", "kept"),
+    [
+        ("ctrl+f9", "ctrl+f9"),
+        ("Ctrl+F9", "ctrl+f9"),
+        (" ctrl + f9 ", "ctrl+f9"),
+        ("alt+ctrl+a", "ctrl+alt+a"),
+        ("shift+alt+ctrl+5", "ctrl+shift+alt+5"),
+        ("F13", "f13"),
+        ("MIDDLE", "middle"),
+    ],
+)
+def test_hotkey_names_are_kept_in_one_form(written: str, kept: str) -> None:
+    """Steven, 2026-12-07 ("加组合键 Ctrl+F9"): a combo in any case and modifier order."""
+    assert hotkey_name(written) == kept
+    assert HotkeysConfig(scout=written).scout == kept
+
+
+@pytest.mark.parametrize(
+    ("written", "says"),
+    [
+        ("ctrl", "a modifier alone is no hotkey"),
+        ("ctrl+", "an empty part"),
+        ("ctrl++f9", "an empty part"),
+        ("", "an empty part"),
+        ("win+f9", "'win' is not a modifier; before the key only ctrl, shift, alt"),
+        ("f9+ctrl", "'f9' is not a modifier"),
+        ("ctrl+ctrl+f9", "a modifier written twice"),
+        ("ctrl+f99", "unknown key 'f99'"),
+        ("ctrl+mouse4", "ctrl, shift, alt go with a keyboard key, not mouse4"),
+        ("space", "unknown key 'space'; use mouse4, mouse5, middle, f1-f24"),
+    ],
+)
+def test_wrong_hotkeys_say_what_is_wrong(written: str, says: str) -> None:
+    with pytest.raises(ValueError, match=r"^hotkey ") as e:
+        hotkey_name(written)
+    assert says in str(e.value)
+    with pytest.raises(ValidationError, match=re.escape(says)):
+        HotkeysConfig(scout=written)
+
+
+def test_a_combo_and_its_key_alone_are_two_hotkeys() -> None:
+    both = HotkeysConfig(split="f9", scout="ctrl+f9")
+    assert both.bindings() == {
+        "mouse5": "master",
+        "mouse4": "mute",
+        "f9": "split",
+        "ctrl+f9": "scout",
+    }
+    with pytest.raises(ValidationError, match="two actions share one hotkey"):
+        HotkeysConfig(split="alt+ctrl+f9", scout="ctrl+alt+f9")
+    assert [hotkey_label(k) for k in ("ctrl+f9", "f13", "ctrl+shift+a")] == [
+        "Ctrl+F9",
+        "F13",
+        "Ctrl+Shift+A",
+    ]
+
+
+def keys(listener: HotkeyListener, *events: str) -> list[str]:
+    """`+name` presses a key, `-name` lets it go (pynput's names: ctrl_l, f9); the actions."""
+    for event in events:
+        if event[0] == "+":
+            listener.key_pressed(event[1:])
+        else:
+            listener.key_released(event[1:])
+    return listener.drain()
+
+
+def test_a_combo_fires_only_with_exactly_its_modifiers() -> None:
+    listener = HotkeyListener(HotkeysConfig(split="f9", scout="ctrl+f9", join="ctrl+shift+f9"))
+    assert keys(listener, "+f9", "-f9") == ["split"]
+    assert keys(listener, "+ctrl_l", "+f9", "-f9", "-ctrl_l") == ["scout"]
+    assert keys(listener, "+ctrl_r", "+f9", "-f9", "-ctrl_r") == ["scout"]  # right one alike
+    assert keys(listener, "+ctrl_l", "+shift", "+f9", "-f9", "-shift", "-ctrl_l") == ["join"]
+    assert keys(listener, "+alt_l", "+f9", "-f9", "-alt_l") == []  # alt+f9: not bound
+    assert keys(listener, "+ctrl_l", "+alt_l", "+f9", "-f9", "-alt_l", "-ctrl_l") == []
+    # ctrl let go before f9 is pressed again: the key alone
+    assert keys(listener, "+ctrl_l", "+f9", "-f9", "-ctrl_l", "+f9", "-f9") == ["scout", "split"]
+    # one ctrl let go while the other is still held: still ctrl
+    assert keys(listener, "+ctrl_l", "+ctrl_r", "-ctrl_l", "+f9", "-f9", "-ctrl_r") == ["scout"]
+    assert keys(listener, "+ctrl_l") == [] and listener.drain() == []  # a modifier fires nothing
+    assert keys(listener, "+ctrl_l", "-ctrl_l") == []
+
+
+def test_a_held_key_fires_once() -> None:
+    """Windows repeats a held key's press (and a held modifier's): one action per press."""
+    listener = HotkeyListener(HotkeysConfig(split="f9", scout="ctrl+f9"))
+    held = ["+ctrl_l", "+ctrl_l", "+f9", "+ctrl_l", "+f9", "+f9", "+f9"]
+    assert keys(listener, *held, "-f9", "-ctrl_l") == ["scout"]
+    assert keys(listener, "+f9", "+f9", "+f9", "-f9", "+f9", "-f9") == ["split", "split"]
+    # f9 held, then ctrl: f9's repeats are not a new ctrl+f9 press
+    assert keys(listener, "+f9", "+ctrl_l", "+f9", "+f9", "-f9", "-ctrl_l") == ["split"]
+    # another key pressed while f9 is held: f9 repeats no more, and when it is pressed again
+    # after a release the listener did not see, it still fires
+    assert keys(listener, "+f9", "+a", "-a", "+f9") == ["split", "split"]
+
+
+def test_mouse_buttons_fire_whatever_is_held() -> None:
+    """The kill switch must always work: mouse5 with ctrl held is still mouse5."""
+    listener = HotkeyListener(config().hotkeys)
+    listener.key_pressed("ctrl_l")
+    listener.handle("mouse5")
+    assert listener.drain() == ["master"]
+    listener.press_combo("ctrl+f9")
+    assert listener.drain() == ["scout"]
+
+
+def test_ctrl_with_a_letter_is_named_by_its_virtual_key() -> None:
+    """On Windows ctrl+a's char is chr(1): the letter comes from its virtual key."""
+    ctrl_a = SimpleNamespace(name=None, vk=0x41, char="\x01")
+    assert keyboard_key_name(ctrl_a, windows=True) == "a"
+    assert keyboard_key_name(SimpleNamespace(name=None, vk=0x35, char="%"), windows=True) == "5"
+    assert keyboard_key_name(SimpleNamespace(name=None, vk=0xBA, char=";"), windows=True) == ";"
+    assert keyboard_key_name(SimpleNamespace(name=None, vk=0x41, char="A"), windows=False) == "a"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="pynput's Windows key objects (vk names)")
+def test_the_listener_hears_pynputs_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The keyboard listener as started: pynput's own Key and KeyCode objects in its press and
+    release callbacks (a fake Listener class: no hook, no OS input)."""
+    from pynput import keyboard
+
+    made: list[dict[str, Any]] = []
+
+    class FakeListener:
+        def __init__(self, **callbacks: Any) -> None:
+            made.append(callbacks)
+
+        def start(self) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(keyboard, "Listener", FakeListener)
+    listener = HotkeyListener(HotkeysConfig(master=None, mute=None, split="a", scout="ctrl+f9"))
+    assert listener.start() == []
+    (callbacks,) = made
+    press, release = callbacks["on_press"], callbacks["on_release"]
+    ctrl_a = keyboard.KeyCode(vk=0x41, char="\x01")  # as pynput reports it on Windows
+    for key in (keyboard.Key.ctrl_l, keyboard.Key.f9, keyboard.Key.f9):
+        press(key, False)
+    release(keyboard.Key.f9, False)
+    press(ctrl_a, False)  # ctrl+a: not bound
+    release(ctrl_a, False)
+    release(keyboard.Key.ctrl_l, False)
+    press(keyboard.Key.f9, False)  # f9 alone: not bound
+    press(keyboard.KeyCode(vk=0x41, char="a"), False)
+    assert listener.drain() == ["scout", "split"]
+    listener.shutdown()
 
 
 # ---------------------------------------------------------------- the kill switch (gate G2)
@@ -192,6 +355,23 @@ def test_keytest_lines_say_what_a_press_is_bound_to() -> None:
     )
 
 
+def test_keytest_names_combos_once_per_press() -> None:
+    chords, bindings = KeyChords(), {"ctrl+f9": "scout"}
+    line = keytest_line(chords, "ctrl_l", "key Key.ctrl_l", bindings)
+    assert line == "ctrl_l: ctrl, a modifier: hold it and press a key (ctrl+f9)"
+    assert keytest_line(chords, "ctrl_l", "key Key.ctrl_l", bindings) is None  # held: repeats
+    line = keytest_line(chords, "f9", "key Key.f9", bindings)
+    assert line is not None and line.startswith("ctrl+f9: bound to scout")
+    assert keytest_line(chords, "f9", "key Key.f9", bindings) is None
+    chords.release("f9")
+    chords.release("ctrl_l")
+    line = keytest_line(chords, "f9", "key Key.f9", bindings)
+    assert line is not None and line.startswith("f9: not bound")
+    assert keytest_line(chords, None, "key Key.media_play", bindings) == (
+        "key Key.media_play: not usable as a hotkey"
+    )
+
+
 def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     import copilot.control.hotkeys as hotkeys
     from copilot import main as cli
@@ -204,7 +384,7 @@ def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(hotkeys, "run_keytest", fake)
     assert cli.main(["keytest", "--seconds", "5"]) == 0
-    bindings = {"mouse5": "master", "mouse4": "mute", "f9": "scout"}
+    bindings = {"mouse5": "master", "mouse4": "mute", "ctrl+f9": "scout"}
     assert seen == {"bindings": bindings, "seconds": 5.0}
 
 

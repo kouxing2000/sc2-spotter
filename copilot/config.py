@@ -1009,11 +1009,49 @@ class TelemetryConfig(_Strict):
     run_index: bool = True
 
 
-HOTKEY_NAMES = frozenset(
-    {"mouse4", "mouse5", "middle"}
-    | {f"f{i}" for i in range(1, 25)}
-    | set("abcdefghijklmnopqrstuvwxyz0123456789")
+MOUSE_HOTKEYS = frozenset({"mouse4", "mouse5", "middle"})
+HOTKEY_NAMES = (
+    MOUSE_HOTKEYS | {f"f{i}" for i in range(1, 25)} | set("abcdefghijklmnopqrstuvwxyz0123456789")
 )
+# Steven, 2026-12-07 ("加组合键 Ctrl+F9"; deviation 214): a keyboard key may have modifiers
+# before it, `ctrl+f9`. Kept in this order (`alt+ctrl+a` is `ctrl+alt+a`); left and right count
+# alike, and a combo fires only with exactly its modifiers held (copilot/control/hotkeys.py)
+HOTKEY_MODIFIERS = ("ctrl", "shift", "alt")
+HOTKEY_HELP = (
+    "use mouse4, mouse5, middle, f1-f24, a-z, 0-9; a keyboard key may have ctrl, shift, alt "
+    "before it (ctrl+f9)"
+)
+
+
+def hotkey_name(text: str) -> str:
+    """A hotkey as the copilot keeps it: lower case, its modifiers in HOTKEY_MODIFIERS order
+    ("Ctrl+F9" -> "ctrl+f9", "alt+ctrl+a" -> "ctrl+alt+a"). ValueError saying what is wrong."""
+    parts = [part.strip().lower() for part in text.split("+")]
+    *modifiers, key = parts
+    if not all(parts):
+        raise ValueError(f"hotkey {text!r}: an empty part; write a key (f9) or a combo (ctrl+f9)")
+    wrong = [m for m in modifiers if m not in HOTKEY_MODIFIERS]
+    if wrong:
+        raise ValueError(
+            f"hotkey {text!r}: {wrong[0]!r} is not a modifier; before the key only ctrl, shift, "
+            f"alt (ctrl+f9)"
+        )
+    if len(set(modifiers)) != len(modifiers):
+        raise ValueError(f"hotkey {text!r}: a modifier written twice")
+    if key in HOTKEY_MODIFIERS:
+        raise ValueError(
+            f"hotkey {text!r}: a modifier alone is no hotkey; end with a key (ctrl+f9)"
+        )
+    if key not in HOTKEY_NAMES:
+        raise ValueError(f"hotkey {text!r}: unknown key {key!r}; {HOTKEY_HELP}")
+    if modifiers and key in MOUSE_HOTKEYS:
+        raise ValueError(f"hotkey {text!r}: ctrl, shift, alt go with a keyboard key, not {key}")
+    return "+".join([*(m for m in HOTKEY_MODIFIERS if m in modifiers), key])
+
+
+def hotkey_label(name: str) -> str:
+    """A hotkey as people write it: "ctrl+f9" -> "Ctrl+F9", "f13" -> "F13" (the start window)."""
+    return "+".join(p.capitalize() if p in HOTKEY_MODIFIERS else p.upper() for p in name.split("+"))
 
 
 class HotkeysConfig(_Strict):
@@ -1026,18 +1064,18 @@ class HotkeysConfig(_Strict):
     blink: str | None = None
     join: str | None = None
     # Steven, 2026-12-07: "F9 is okay, make the key configurable": the units selected go
-    # scouting (scout_run); the start window offers SCOUT_KEYS
-    scout: str | None = "f9"
+    # scouting (scout_run); the start window offers SCOUT_KEYS. Then ("加组合键 Ctrl+F9";
+    # deviation 214): F9 alone opens SC2's own achievements panel, so Ctrl+F9
+    scout: str | None = "ctrl+f9"
+
+    @field_validator("master", "mute", "dodge", "split", "retreat", "blink", "join", "scout")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        return None if value is None else hotkey_name(value)
 
     @model_validator(mode="after")
     def _names(self) -> HotkeysConfig:
-        bound = self.bindings()
-        unknown = sorted(k for k in bound if k not in HOTKEY_NAMES)
-        if unknown:
-            raise ValueError(
-                f"unknown hotkey names {unknown}; use mouse4, mouse5, f1-f24, a-z, 0-9"
-            )
-        if len(bound) != len([v for v in self.action_keys().values() if v]):
+        if len(self.bindings()) != len([v for v in self.action_keys().values() if v]):
             raise ValueError("two actions share one hotkey")
         return self
 

@@ -371,6 +371,19 @@ def test_remembered_group_numbers_that_clash_are_dropped(tmp_path: Path) -> None
     assert launcher.load_last(path)["assists"] == last["assists"]
 
 
+def test_a_remembered_f9_scout_key_is_dropped() -> None:
+    """F9 alone is no scout key any more (deviation 214): a remembered scout_key=f9 is left
+    out, so the game starts on the default, ctrl+f9; f13 and off are still kept."""
+    from copilot.assists import catalog
+
+    assists = catalog(CFG)
+    last = {"assists": {"scout_key": "f9", "auto_gas": "off"}}
+    assert launcher.remembered_assists(last, assists) == (("auto_gas", "off"),)
+    for kept in ("f13", "off", "ctrl+f9"):
+        last = {"assists": {"scout_key": kept}}
+        assert launcher.remembered_assists(last, assists) == (("scout_key", kept),)
+
+
 # ---------------------------------------------------------------- team games (2026-11-25)
 
 

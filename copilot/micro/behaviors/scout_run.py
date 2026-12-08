@@ -2,9 +2,10 @@
 更省事的方式？我又不想盯着那一个兵，又不想直接 A 过去，也不想右键过去。能不能我们自创一个什么方式，
 设置某一个键，就能让这个兵去探路？"; "F9 is okay, make the key configurable, and cancel is just give
 it a new command?"; after the route: "make this configurable in option page", home by default).
+F9 alone also opens SC2's achievements panel, so the key became Ctrl+F9 ("加组合键 Ctrl+F9").
 
-  the key      hotkeys.scout (F9), or `!scout` alone in the chat: the own units selected go (raw
-               `is_selected`: Snapshot.selected, there with auto_group's feature layer or
+  the key      hotkeys.scout (Ctrl+F9), or `!scout` alone in the chat: the own units selected go
+               (raw `is_selected`: Snapshot.selected, there with auto_group's feature layer or
                without it). Any that can move: workers, zerglings, reapers, hellions, overlords,
                observers, oracles...; never a building, larva, an egg, something sieged or
                burrowed. At most max_units go, the fastest first. With units of a run among

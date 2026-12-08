@@ -452,13 +452,15 @@ def test_a_scout_lost_is_said_and_its_route_goes_to_another() -> None:
 
 def test_the_hotkey_and_the_chat_word_reach_it() -> None:
     listener = HotkeyListener(config().hotkeys)
-    listener.handle("f9")
+    listener.press_combo("f9")  # F9 alone: SC2's achievements panel, not ours (deviation 214)
+    assert listener.drain() == []
+    listener.press_combo("ctrl+f9")
     assert listener.drain() == ["scout"]
     other = HotkeyListener(config({"hotkeys": {"scout": "f13"}}).hotkeys)
-    other.handle("f9")
-    other.handle("f13")
+    other.press_combo("ctrl+f9")
+    other.press_combo("f13")
     assert other.drain() == ["scout"]
-    assert "f9" not in config({"hotkeys": {"scout": None}}).hotkeys.bindings()
+    assert "ctrl+f9" not in config({"hotkeys": {"scout": None}}).hotkeys.bindings()
     assert parse_chat("!scout") == ControlAction(SCOUT)
     assert parse_chat("!scout off") != ControlAction(SCOUT)  # the coach's scout rule
     g = game(worker())
@@ -504,7 +506,7 @@ def test_the_config_checks_its_values() -> None:
         HotkeysConfig(scout="f99")
     with pytest.raises(ValidationError):
         HotkeysConfig(scout="mouse5")  # the kill switch's
-    assert HotkeysConfig(scout=None).bindings().get("f9") is None
+    assert HotkeysConfig(scout=None).bindings().get("ctrl+f9") is None
     cfg = config()
-    assert cfg.hotkeys.scout == "f9" and cfg.behaviors.scout_run.after == "home"
+    assert cfg.hotkeys.scout == "ctrl+f9" and cfg.behaviors.scout_run.after == "home"
     assert cfg.behaviors.scout_run.label == "AI-scout" and cfg.behaviors.scout_run.label.isascii()

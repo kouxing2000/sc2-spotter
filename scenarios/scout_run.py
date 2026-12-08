@@ -7,7 +7,8 @@ from the step they show; the scout still reports only what is within its look_ra
 computer's own new units are removed as they show (it trains: the barracks we give it made a
 marine that walked up to the SCV). No OS input: the synthetic human selects (F1, F2: UI
 actions) and the scout key goes on the hotkey queue as the listener puts it there
-(bot.hotkeys, a HotkeyListener never started: `handle(<hotkeys.scout>)`).
+(bot.hotkeys, a HotkeyListener never started: `press_combo(<hotkeys.scout>)`, its modifiers and
+key down and up as the keyboard listener hears them).
 
   setup    an SCV by our command center; their base by debug: a command center at their
            natural, a refinery on a geyser of their main, a barracks and a factory behind their
@@ -123,11 +124,12 @@ class ScoutRunScenario:
         return bot.units.find_by_tag(tag) if tag is not None else None
 
     def press(self, bot: CopilotBot) -> None:
-        """The scout key, as the listener queues it (no OS input)."""
+        """The scout key (ctrl+f9: ctrl down, f9 down and up, ctrl up), as the keyboard listener
+        hears it (no OS input)."""
         assert bot.hotkeys is not None
         key = bot.cfg.hotkeys.scout
         assert key is not None, "hotkeys.scout is off"
-        bot.hotkeys.handle(key)
+        bot.hotkeys.press_combo(key)
 
     # ------------------------------------------------------------ the game
 

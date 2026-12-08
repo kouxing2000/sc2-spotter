@@ -13,7 +13,7 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !work|!supply|... off|remind|auto  a moded behavior's mode (deviation 36; names.py); a race
                                      adds words (RaceProfile.chat_words: !chrono, !drone...)
   !scout                             the units selected go scouting (scout_run, as the scout
-                                     key: hotkeys.scout, F9; 2026-12-07)
+                                     key: hotkeys.scout, Ctrl+F9; 2026-12-07)
   !plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off   a coach rule (deviation 190):
                                      the plan, the scout, "钱够了", "再造一个兵营", "再造一个气矿",
                                      "先跳过星门" (off: the build waits), "锻炉空着: 升攻击二级"

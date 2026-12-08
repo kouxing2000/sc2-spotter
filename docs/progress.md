@@ -10484,3 +10484,23 @@ Steven（2026-12-07）对上面“复盘 3 兵营那局”里“留给 Steven �
 - 模拟对局的 supply_blocked 标记还按到顶算，和摘要的数不一样；要改得另起一项。
 
 - 检查（两项都改完之后）：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2721 个全过（第一项提交时 2713 个）。`uv run --no-sync copilot suite lean`：60 个全过，`runs/suite-lean-20261207-220722`，从头到尾 917 秒，最长的一项是 sim-t-tvz211，119 秒；macro（带新的 gas 一段）47 秒，coach 31 秒。没有真人对局。没有 push，没有合进 master。
+## Ctrl+F9 探路、把星际2挪到选的屏幕（2026-12-07；偏差 214–215）
+
+### 探路键改成 Ctrl+F9：热键可以写组合键（偏差 214）
+
+Steven 试了一键探路：F9 星际2自己也用（打开成就面板），按一下两边都动。他选了“加组合键 Ctrl+F9”。
+
+- **组合键**（`copilot/control/hotkeys.py`、`copilot/config.py`）：热键可以写成 `ctrl+f9`，修饰键只有 `ctrl`、`shift`、`alt`，写在键前面，只能配键盘键（鼠标侧键不行）。配置检查时规整成小写、修饰键按 ctrl、shift、alt 的顺序（`Ctrl+F9` → `ctrl+f9`，`alt+ctrl+a` → `ctrl+alt+a`，`hotkey_name`），写错就拒掉并说哪里错：不是修饰键（`win+f9`）、修饰键单独一个、修饰键写两遍、空的一段（`ctrl++f9`）、不认识的键、修饰键配鼠标键。两个动作规整后是同一个键也拒掉。
+- **监听**：键盘监听现在也听松开（以前只听按下）。`KeyChords` 记着按住了哪些修饰键（左右都算同一个），每次按键用按住的修饰键给它起名（`ctrl+f9`）。绑定只认名字完全一样的：绑 `f9` 时按着 Ctrl 按 F9 不算，绑 `ctrl+f9` 时不按 Ctrl 不算，按着 Ctrl+Shift 也不算。鼠标侧键不管修饰键（总开关要一直能用）。
+- **按住不放**：以前单键没处理，Windows 按住一个键会一直重复发“按下”，按住 F9 会派了又收回（再按一次是收回）。现在单键和组合键一样：最后按下的那个键没松开之前再来的“按下”算重复，不算。Windows 只重复最后按下的那个键，所以只记这一个；中间按了别的键，或者漏了一次松开，下一次按下照样算。
+- **Ctrl 加字母**：Windows 上按着 Ctrl 时 pynput 给的字符是控制字符（Ctrl+A 是 `\x01`），所以 Windows 上字母和数字按虚拟键码起名。
+- **没处理的**：监听漏掉的松开（Ctrl+Alt+Del 切到安全桌面时 Ctrl、Alt 的松开看不到），这个修饰键在副驾这边一直算按着，直到再按一次松开。对局里很少见，没加别的办法（比如问系统 `GetAsyncKeyState`），因为没法真按键验证，弄错了会让 Ctrl+F9 失灵。
+- **默认值**：`hotkeys.scout` 在 `config/default.yaml` 和 `copilot/config.py` 里都改成 `ctrl+f9`。开局窗口 **辅助** 页“探路键”下拉：Ctrl+F9、F13、F14、F15、F16、不用探路键（`copilot/assists.py` 的 `SCOUT_KEYS`；键的显示用 `hotkey_label`，`ctrl+f9` 显示成 `Ctrl+F9`）。
+- **以前存的 f9**：`runs/start-last.json` 只存和默认不一样的值，F9 以前是默认，所以正常不会存着 `scout_key=f9`。真有的话（比如用过别的 `--config`），f9 已经不是选项，`remembered_assists` 照原来的规则丢掉它，窗口显示默认的 Ctrl+F9，也不传 `--assist`。没有特地保留 f9：留着它 F9 就又会和成就面板一起动。命令行 `--assist scout_key=f9` 会报错，说可选的是 `ctrl+f9 | f13 | ... | off`；`--config` 里写 `hotkeys.scout: f9` 照样能用（下拉里多一项 F9）。
+- `copilot keytest` 也认组合键：修饰键按下时说一次，按键时说 `ctrl+f9: bound to scout`，按住不放不重复。
+- **场景**：`scenarios/scout_run.py` 的“按键”改成 `HotkeyListener.press_combo`：按配置的键，Ctrl 按下、F9 按下松开、Ctrl 松开，走的是键盘监听同一条路（还是不碰真键盘）。
+- **文档**：`docs/assists.yaml`（README 两份的表重新生成）、`docs/features*.md`、`docs/usage*.md`（探路键一段，热键一段加了组合键）、开局窗口的说明（`config/ui.*.yaml` 的 `gui_scout_note`）、`config/default.yaml` 注释、`docs/manual-test.md`“一键探路”一节（全改成 Ctrl+F9，加了：先用 keytest 试键、单按 F9 只有成就面板、按住只派一次、别的组合不算、请 Steven 确认 Ctrl+F9 在星际2里什么都不做）。语音和聊天的话里没有写键名，不用改。
+- **测试**：`tests/test_controls.py` 加 24 个（键名规整 7 种写法、10 种错写法和报错、组合键和单键是两个键、只认正好的修饰键（左右 Ctrl、Ctrl+Shift、Alt、先松 Ctrl）、按住只算一次（修饰键和键都重复、先按 F9 再按 Ctrl、中间按了别的键）、鼠标键不管修饰键、Ctrl+字母按虚拟键码、用 pynput 真的 Key/KeyCode 对象走一遍监听的回调（假 Listener 类，不装钩子）、keytest 的行）；`tests/test_gui.py` 加 1 个（start-last.json 里的 f9 打开是 Ctrl+F9、不传 `--assist`，f13 照样恢复），`tests/test_launcher.py` 加 1 个；`test_scout_run`、`test_assists`、`test_config`、`test_gui` 的默认键跟着改。
+- **跑了**：`uv run --no-sync copilot scenario scout_run`：`runs/scenario-scout_run-20261207-220559`，**PASS**，数字和合进来时一样（游戏 58.5 秒，墙钟 26.7 秒，0.4 秒派出，32.4 秒探路完，57.2 秒报出兵）。
+- **待 Steven 确认**：Ctrl+F9 在星际2里本身什么都不做（`docs/manual-test.md` 第 8 步）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2735 个全过。

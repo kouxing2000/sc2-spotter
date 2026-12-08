@@ -39,9 +39,9 @@ Each is `on` or `off`.
 | Dodge unseen fire (`unseen_fire`) | Pulls units out of range of an enemy they cannot see, usually one on high ground. | `!unseen` | `on` |
 | Keep formation (`march`) | On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, and support units follow behind. | `!march` | `on` |
 | Support safety (`support_safety`) | Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at. | `!safety` | `on` |
-| One-key scout (`scout_run`) | Select units and press the scout key (F9): they scout the enemy natural, main and next bases with move commands only, turn away when shot, say what they see, and come back. Any command of yours takes them back. | `!scoutrun` | `on` |
+| One-key scout (`scout_run`) | Select units and press the scout key (Ctrl+F9): they scout the enemy natural, main and next bases with move commands only, turn away when shot, say what they see, and come back. Any command of yours takes them back. | `!scoutrun` | `on` |
 | After scouting (`scout_after`) | What a scout does after its route: go home (workers back to mining, others to your army), watch outside their natural and report their army moving out, or keep circling. One of `home`, `watch`, `loop`. | before the game | `home` |
-| Scout key (`scout_key`) | The key that sends the selected units scouting: F9, or F13-F16 (keys SC2 does not use), or none. One of `f9`, `f13`, `f14`, `f15`, `f16`, `off`. | before the game | `f9` |
+| Scout key (`scout_key`) | The key that sends the selected units scouting: Ctrl+F9 (F9 alone opens SC2's achievements), or F13-F16 (keys SC2 does not use), or none. One of `ctrl+f9`, `f13`, `f14`, `f15`, `f16`, `off`. | before the game | `ctrl+f9` |
 
 <!-- assists:micro:end -->
 

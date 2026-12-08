@@ -1404,10 +1404,10 @@ def test_the_scout_choices_in_the_window(root: Any, maps_dir: Path, tmp_path: Pa
     window = make_window(root, maps_dir, tmp_path, start_game=start_game)
     boxes = window.choice_boxes
     assert list(boxes) == ["scout_after", "scout_key"]
-    assert [boxes[i].get() for i in boxes] == ["Go home", "F9"]
+    assert [boxes[i].get() for i in boxes] == ["Go home", "Ctrl+F9"]
     after = ["Go home", "Watch their natural", "Keep circling"]
     assert list(boxes["scout_after"].cget("values")) == after
-    keys = ["F9", "F13", "F14", "F15", "F16", "No scout key"]
+    keys = ["Ctrl+F9", "F13", "F14", "F15", "F16", "No scout key"]
     assert list(boxes["scout_key"].cget("values")) == keys
     assert window.assist_labels["scout_after"].cget("text") == "After scouting"
     assert window.assist_labels["scout_key"].cget("text") == "Scout key"
@@ -1434,8 +1434,27 @@ def test_the_scout_choices_in_the_window(root: Any, maps_dir: Path, tmp_path: Pa
     assert chinese.choice_boxes["scout_key"].get() == "不用探路键"
     assert chinese.assist_labels["scout_after"].cget("text") == "探路之后"
     chinese.reset_assists()
-    assert [chinese.choice_boxes[i].get() for i in boxes] == ["回家", "F9"]
+    assert [chinese.choice_boxes[i].get() for i in boxes] == ["回家", "Ctrl+F9"]
     assert "--assist" not in chinese.argv()
+
+
+def test_a_remembered_f9_scout_key_starts_on_ctrl_f9(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """F9 is no choice any more (deviation 214: alone it opens SC2's achievements panel): a
+    start-last.json that kept scout_key=f9 opens on the default, Ctrl+F9, and the game gets no
+    --assist for it; the other keys kept there still come back."""
+    last = tmp_path / "last.json"
+    last.write_text(json.dumps({"assists": {"scout_key": "f9"}}), encoding="utf-8")
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.choice_boxes["scout_key"].get() == "Ctrl+F9"
+    assert window.assist_vars["scout_key"].get() == "ctrl+f9"
+    assert "scout_key=f9" not in " ".join(window.argv())
+    assert "--assist" not in window.argv()
+    last.write_text(json.dumps({"assists": {"scout_key": "f13"}}), encoding="utf-8")
+    kept = make_window(root, maps_dir, tmp_path)
+    assert kept.choice_boxes["scout_key"].get() == "F13"
+    assert kept.argv()[-2:] == ["--assist", "scout_key=f13"]
 
 
 # ---------------------------------------------------------------- team games (2026-11-25)

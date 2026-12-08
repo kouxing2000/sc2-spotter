@@ -283,7 +283,7 @@ behaviors:
     notice_cooldown_s: 20.0    # the coach's "too many enemies" at most this often
     skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG]  # and hold position
   # Steven, 2026-12-06/07: "派兵去探路能不能有一个更快捷、更省事的方式？...设置某一个键，就能让这个兵
-  # 去探路". Select units, press the scout key (hotkeys.scout, F9; or !scout in the chat): they
+  # 去探路". Select units, press the scout key (hotkeys.scout, Ctrl+F9; or !scout in the chat): they
   # look at the enemy's natural, round its main (mineral line, tech), then its likely next
   # bases, with move commands only, and the copilot says what they see. Any order of yours to
   # one takes it back; the key again with it selected calls it back (it stops). !scoutrun on|off.
@@ -672,7 +672,9 @@ threats:
 
 # Steven, 2026-11-22: side buttons + chat. mouse5 turns the copilot on/off (kill switch),
 # mouse4 mutes the voice; behaviors are switched with chat commands (!split off, ...). Any
-# entry can name a keyboard key instead (f1-f24, a-z, 0-9), or null for none.
+# entry can name a keyboard key instead (f1-f24, a-z, 0-9), or null for none. A keyboard key
+# may have ctrl, shift, alt before it (2026-12-07, ctrl+f9): it fires only with exactly those
+# held (left or right alike), once per press however long it is held.
 hotkeys:
   enabled: true
   master: mouse5
@@ -684,7 +686,8 @@ hotkeys:
   join: null
   # Steven, 2026-12-07 ("F9 is okay, make the key configurable"): the units selected go
   # scouting (scout_run); null: no key. The start window's Assists tab offers a few keys.
-  scout: f9
+  # Ctrl+F9, not F9 ("加组合键 Ctrl+F9"): F9 alone opens SC2's own achievements panel.
+  scout: ctrl+f9
 # Voice (section 8): one line at a time, a queue of queue_max lines by priority, min_gap_s
 # between line starts; a higher-priority line interrupts the current one.
 # macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of

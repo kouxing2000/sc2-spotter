@@ -98,7 +98,7 @@ def test_default_rules() -> None:
         assert macro.mode == ("off" if name == "auto_step" else "auto"), name
         assert macro.restore == "keep" and macro.label.isascii()
     # those two, and the scout key (2026-12-07: "F9 is okay")
-    assert cfg.hotkeys.bindings() == {"mouse5": "master", "mouse4": "mute", "f9": "scout"}
+    assert cfg.hotkeys.bindings() == {"mouse5": "master", "mouse4": "mute", "ctrl+f9": "scout"}
 
 
 def test_every_behavior_has_an_ascii_label_and_a_distinct_color() -> None:

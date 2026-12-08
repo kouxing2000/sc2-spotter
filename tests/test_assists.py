@@ -260,14 +260,14 @@ def test_the_scout_choices() -> None:
     after, key = by_id["scout_after"], by_id["scout_key"]
     assert after.kind == key.kind == CHOICE and after.word is None and key.chat() == ""
     assert after.values == ("home", "watch", "loop") and after.takes() == "home|watch|loop"
-    assert key.values == ("f9", "f13", "f14", "f15", "f16", "off")
-    assert after.default("zerg") == "home" and key.default("terran") == "f9" and key.shared
+    assert key.values == ("ctrl+f9", "f13", "f14", "f15", "f16", "off")
+    assert after.default("zerg") == "home" and key.default("terran") == "ctrl+f9" and key.shared
     assert [a.id for a in CATALOG.choices()] == ["scout_after", "scout_key"]
     assert after.name("terran") == "探路之后" and key.name("terran") == "探路键"
     changes = CATALOG.overrides(CFG, {"scout_after": "watch", "scout_key": "off"})
     assert changes == {"behaviors": {"scout_run": {"after": "watch"}}, "hotkeys": {"scout": None}}
     cfg = CATALOG.apply(CFG, parse(["scout_key=f13,scout_after=loop"]))
-    assert cfg.hotkeys.bindings()["f13"] == "scout" and "f9" not in cfg.hotkeys.bindings()
+    assert cfg.hotkeys.bindings()["f13"] == "scout" and "ctrl+f9" not in cfg.hotkeys.bindings()
     assert cfg.behaviors.scout_run.after == "loop"
     assert "scout_after" not in CATALOG.resolve({"all": "off"})
     with pytest.raises(ValueError, match="scout_after takes"):

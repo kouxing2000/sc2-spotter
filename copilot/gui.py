@@ -74,7 +74,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
-from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, hotkey_label
 from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
     BG,
@@ -201,7 +201,7 @@ FRAME_ACROSS_POINTS = 12
 ASSISTS_NOTE = ui_words("en")("gui_assists_note")  # config/ui.<language>.yaml
 # the switch: each language in its own words, whichever is shown
 LANGUAGE_BUTTONS = (("zh", "中文"), ("en", "English"))
-# one-key scouting's choices in words (config/ui.<language>.yaml); a key shows as itself (F9)
+# one-key scouting's choices in words (config/ui.<language>.yaml); a key as written (Ctrl+F9)
 CHOICE_WORDS = {
     "home": "gui_scout_home",
     "watch": "gui_scout_watch",
@@ -1361,9 +1361,9 @@ class LauncherWindow:
             box.configure(values=[v for v in values if v not in taken])
 
     def choice_text(self, value: str) -> str:
-        """A choice in the window's words: 回家 / Go home; a key as itself (F9)."""
+        """A choice in the window's words: 回家 / Go home; a key as people write it (Ctrl+F9)."""
         key = CHOICE_WORDS.get(value)
-        return self.words(key) if key else value.upper()
+        return self.words(key) if key else hotkey_label(value)
 
     def choice_picked(self, box: Any, var: Any, texts: dict[str, str], *_: object) -> None:
         """A choice's dropdown picked: its value into the assist's variable."""
