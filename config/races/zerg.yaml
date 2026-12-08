@@ -38,7 +38,7 @@ hotkeys:
   HYDRALISK: S H
   MUTALISK: S T
   CORRUPTOR: S C
-  INFESTOR: S I
+  INFESTOR: S F                 # was S I: wrong (Steven, 2026-12-07)
   ULTRALISK: S U
   QUEEN: Q
   LAIR: L
