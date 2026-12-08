@@ -1,6 +1,7 @@
 """The coach's economy forecasts: gas soon, the production rate, what waits on gas, the supply an
 idle burst would take, the army's gas a second (auto_gas and auto_supply read them through
-Coach; the code audit's first batch).
+Coach; the code audit's first batch); what waits for supply (the summary's supply blocks,
+deviation 213: the telemetry reads it through Coach).
 
 Each function is the body of a Coach method of the same rule (Coach keeps a one-line forward, so
 a race coach can override it).
@@ -11,13 +12,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from copilot.snapshot import Snapshot
+from copilot.snapshot import Snapshot, UnitView
 
 if TYPE_CHECKING:
     from copilot.coach.rules import Coach
 
 
 Line = tuple[str, str | None]  # words, hotkeys
+
+# supply_waiting: no unit needs more supply than this (a mothership): with as much left,
+# nothing waits
+MOST_SUPPLY = 8.0
+# made two at a time from one larva: the egg needs both (the game data's supply is one's)
+PAIRS = {"ZERGLING": 2}
 
 
 @dataclass(frozen=True)
@@ -170,6 +177,76 @@ def idle_burst(coach: Coach, snap: Snapshot) -> float:
             continue
         minerals, gas, total = minerals - m, gas - g, total + food
     return total
+
+
+def supply_waiting(coach: Coach, snap: Snapshot) -> str | None:
+    """What waits for supply now (its UnitTypeId name; None: nothing): the summary's supply
+    blocks (deviation 213, telemetry only). Steven's 3rax game (runs/20261206-210858) counted
+    6.1 s at 15/15 and 23/23 while an SCV was in production and the depot was done before it
+    came out: supply used counts what is in production, so nothing waited. Below the 200 cap
+    only, something that could start a unit now but for the supply left:
+      larva       (Zerg) one, while its least unit does not fit (a drone; two zerglings are
+                  one egg). A hatchery is no wait for a queen
+      townhall    one that trains the race's worker, idle, while the workers are short of the
+                  target (Coach.workers_short: auto_worker's) and a worker does not fit
+      production  a building idle_production watches (`watched`: with an army mix, one that
+                  makes some of it; the 3rax factory there for the starport does not wait),
+                  with a free slot (idle, `_is_idle`: a warp gate off its cooldown, powered;
+                  a reactor's second), while its least unit does not fit (its tech lab, its
+                  required building; the game data's supply)
+    Money is not asked: waiting for both counts, as before."""
+    left = snap.supply_left
+    if not 0 < snap.supply_cap < 200 or left >= MOST_SUPPLY:
+        return None
+    race = coach.race
+    worker = race.worker if race is not None else None
+    trainers = race.worker_trainers if race is not None else frozenset()
+    finished = [u for u in snap.own.values() if u.build_progress >= 1.0 and not u.is_flying]
+
+    def food(unit: str) -> float:
+        """The game data's supply; unknown: 1 for the race's worker, else 0 (left out)."""
+        return coach.facts.supply.get(unit, 1.0 if unit == worker else 0.0)
+
+    def least(building: UnitView, have: set[str]) -> float | None:
+        """The least supply of a unit it (or a larva) can start now; None: none."""
+        needs = [
+            food(unit) * PAIRS.get(unit, 1)
+            for unit, row in coach.trains.get(building.type_name, {}).items()
+            if food(unit) > 0
+            and (not row.techlab or building.addon == "TECHLAB")
+            and (row.requires is None or row.requires in have)
+        ]
+        return min(needs, default=None)
+
+    def workers_short(halls: frozenset[str]) -> bool:
+        """Coach.workers_short (in a game auto_worker's target and count; its own fallback
+        with the finished townhalls and the workers seen)."""
+        bases = sum(1 for u in finished if u.type_name in halls)
+        have = sum(1 for u in snap.own.values() if u.type_name == worker)
+        return coach.workers_short(snap, bases, have)
+
+    have: set[str] | None = None  # the finished kinds (required buildings), once
+    short: bool | None = None  # workers short of the target, once
+    for u in finished:
+        kind = u.type_name
+        if kind in trainers and race is not None:
+            if u.orders or left >= food(race.worker):
+                continue
+            if short is None:
+                short = workers_short(race.townhalls)
+            if short:
+                return kind
+            continue
+        if kind not in coach.trains or not (kind == "LARVA" or coach.watched(kind)):
+            continue
+        if not (coach._is_idle(u) or (u.addon == "REACTOR" and len(u.orders) < 2)):
+            continue  # no free slot
+        if have is None:
+            have = {o.type_name for o in finished}
+        need = least(u, have)
+        if need is not None and left < need:
+            return kind
+    return None
 
 
 def army_gas_per_s(coach: Coach, snap: Snapshot) -> float:

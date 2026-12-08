@@ -246,7 +246,8 @@ class ProtossPylonsScenario:
             times = [float(i["ms"]) for i in s.spots if "ms" in i]
             r.spot_ms_max = max(times) if times else None
         stats = bot.copilot.stats
-        r.supply_blocked_s = round(stats.supply_blocked_loops / LOOPS_PER_SECOND, 1)
+        # at the cap, as before deviation 213
+        r.supply_blocked_s = round(stats.supply_capped_loops / LOOPS_PER_SECOND, 1)
         r.ledger = bot.copilot.ledger.stats.as_dict()
         eps = 1e-6
         r.checks = {

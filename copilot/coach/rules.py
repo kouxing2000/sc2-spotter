@@ -768,6 +768,9 @@ class Coach:
     def idle_burst(self, snap: Snapshot) -> float:
         return economy.idle_burst(self, snap)
 
+    def supply_waiting(self, snap: Snapshot) -> str | None:
+        return economy.supply_waiting(self, snap)
+
     def army_gas_per_s(self, snap: Snapshot) -> float:
         return economy.army_gas_per_s(self, snap)
 

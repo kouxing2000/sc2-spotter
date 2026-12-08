@@ -260,12 +260,15 @@ class Copilot:
         self._chat_out: list[str] = []  # lines for the game chat (the bot sends them)
         # the telemetry's records (copilot/telemetry/recorder.py); `event` is read when it
         # records, as everywhere (a test may replace it)
+        # a supply block is something waiting for supply (deviation 213); micro only without a
+        # race: 0 supply left, as before
         self.recorder = StepRecorder(
             cfg.telemetry,
             self.race,
             self.telemetry,
             self.stats,
             lambda kind, /, **fields: self.event(kind, **fields),
+            waiting=self.coach.supply_waiting if self.race is not None else None,
         )
         # stage 3: the chat commands, hotkeys and queued switches (copilot/control/commands.py);
         # the speaker is read when it speaks (the bot gives the copilot its voice in on_start)

@@ -122,7 +122,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 
 每局的证据写在 `runs\<时间>\`（`runs\` 不进 git）：
 
-- `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。
+- `summary.json`：赛后摘要（每个行为接管了几次、被你抢回的比例、卡人口的时间、build 走到哪一步、你玩的种族），结束时也打印在终端里。卡人口只算真有东西在等人口的时候：闲着的生产建筑或幼虫，或者农民不够时闲着的基地；人口到顶但兵还在造，不算。不管等不等、到顶的时间是 `supply_capped_s`（2026-12-07 以前的对局把它算作卡人口）。
 - `replay.SC2Replay`：录像，可以用 StarCraft II 打开（游戏版本要和录的时候相同）。出错或按 Ctrl+C 中断时没有。
 - `events.jsonl`：逐条事件（接管、交还、语音、指令回声，每 5 秒一次的经济和接管情况 `state`，`!bug` 的标记 `mark`）。
 - `copilot.log`：这局终端里显示过的每一行（副驾的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起附上（见[问题报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)）。赛后摘要最后一行是它的路径。

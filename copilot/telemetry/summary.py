@@ -47,10 +47,17 @@ class RunStats:
         self.group_orders_kept = 0
         self.group_order_reasserts = 0
         self.step_ms: list[float] = []
-        # Supply blocks (0 supply left below 200): does auto_supply keep up? (Steven, G2)
+        # Supply blocks: does auto_supply keep up? (Steven, G2). Below 200, while something
+        # waits for supply (deviation 213: an idle production building, larva or a townhall
+        # short of workers that could start its unit but for the supply; the coach's
+        # supply_waiting); without that (micro only) 0 supply left. The old number, supply
+        # used (with what is in production) at the cap, waiting or not: supply_capped_loops
+        # (the scenarios that spawn their load by debug measure auto_supply with it)
         self.supply_blocked_loops = 0
         self.supply_blocks = 0
-        self._supply_last: tuple[int, bool] | None = None  # (loop, blocked) at the last step
+        self.supply_capped_loops = 0
+        # (loop, blocked, capped) at the last step
+        self._supply_last: tuple[int, bool, bool] | None = None
         self.block_start_loops: list[int] = []
         self.block_end_loops: list[int] = []
         self.supply_warn_loops: list[int] = []  # supply_soon lines that were spoken
@@ -110,15 +117,22 @@ class RunStats:
         if reason == "human_override":
             self.override_signals[str(fields.get("signal") or "?")] += 1
 
-    def record_supply(self, loop: int, supply_left: float, supply_cap: float) -> bool | None:
-        """Track time at 0 supply left (cap below 200). Returns True when a block starts,
-        False when one ends, None otherwise."""
-        blocked = 0 < supply_cap < 200 and supply_left <= 0
+    def record_supply(
+        self, loop: int, supply_left: float, supply_cap: float, waiting: bool | None = None
+    ) -> bool | None:
+        """Track the time blocked (cap below 200): while something waits for supply
+        (`waiting`, deviation 213), or at 0 supply left without it (None); and the time at the
+        cap either way (supply_capped_loops). Returns True when a block starts, False when one
+        ends, None otherwise."""
+        capped = 0 < supply_cap < 200 and supply_left <= 0
+        blocked = capped if waiting is None else 0 < supply_cap < 200 and waiting
         change: bool | None = None
         if self._supply_last is not None:
-            last_loop, was = self._supply_last
+            last_loop, was, was_capped = self._supply_last
             if was:
                 self.supply_blocked_loops += loop - last_loop
+            if was_capped:
+                self.supply_capped_loops += loop - last_loop
             if blocked != was:
                 change = blocked
         elif blocked:
@@ -128,7 +142,7 @@ class RunStats:
             self.block_start_loops.append(loop)
         elif change is False:
             self.block_end_loops.append(loop)
-        self._supply_last = (loop, blocked)
+        self._supply_last = (loop, blocked, capped)
         return change
 
     def supply_warnings(self) -> dict[str, Any]:
@@ -179,6 +193,8 @@ class RunStats:
             "on_step_ms": percentiles(self.step_ms),
             "supply_blocked_s": round(self.supply_blocked_loops / LOOPS_PER_SECOND, 1),
             "supply_blocks": self.supply_blocks,
+            # at the cap, waiting or not (the old supply_blocked_s; deviation 213)
+            "supply_capped_s": round(self.supply_capped_loops / LOOPS_PER_SECOND, 1),
             "coach": {rule: dict(c) for rule, c in sorted(self.coach_lines.items())},
             "supply_warnings": self.supply_warnings(),
             "ui_errors": self.ui_errors,
@@ -267,13 +283,16 @@ def format_summary(summary: dict[str, Any]) -> str:
             f"leases left in that frame: {left}" + ("  <-- G2 FAIL" if left else "")
         )
     if "supply_blocks" in summary:
+        # something waited for supply (deviation 213); a summary from before has no capped
+        capped = summary.get("supply_capped_s")
+        at_cap = f" (at the cap {capped} s)" if capped else ""
         if summary["supply_blocks"]:
             lines.append(
                 f"  supply blocked: {summary['supply_blocked_s']} s in total, "
-                f"{summary['supply_blocks']} times"
+                f"{summary['supply_blocks']} times{at_cap}"
             )
         else:
-            lines.append("  supply blocked: never")
+            lines.append(f"  supply blocked: never{at_cap}")
     placement = summary.get("placement")
     if placement and placement.get("spots"):  # Protoss: where the copilot's pylons went
         gap = placement.get("min_gap")

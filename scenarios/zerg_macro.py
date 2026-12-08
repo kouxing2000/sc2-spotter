@@ -158,7 +158,8 @@ class ZergMacroScenario:
                 r.overlord_done_s = round(t, 2)
             else:
                 r.notes.append("the first overlord did not land in time")
-            r.opening_blocked_s = round(bot.copilot.stats.supply_blocked_loops / 22.4, 1)
+            # at the cap, as before deviation 213 (the load's zerglings come by debug)
+            r.opening_blocked_s = round(bot.copilot.stats.supply_capped_loops / 22.4, 1)
             r.opening_ok = (
                 done
                 and r.overlord_ordered_supply is not None
@@ -261,14 +262,14 @@ class ZergMacroScenario:
     async def _start_load(self, bot: CopilotBot) -> None:
         r = self.results
         opening = round((r.opening_blocked_s or 0.0) * 22.4)
-        mid = bot.copilot.stats.supply_blocked_loops - opening
+        mid = bot.copilot.stats.supply_capped_loops - opening
         r.mid_supply_blocked_s = round(mid / 22.4, 1)
         r.mid_ok = r.mid_supply_blocked_s <= MID_BLOCK_OK_S
         await bot.client.debug_all_resources()
         await bot.client.debug_create_unit(
             [(UnitTypeId.OVERLORD, LOAD_OVERLORDS, bot.start_location, player(bot.player_id))]
         )
-        self._load_blocked_start = bot.copilot.stats.supply_blocked_loops
+        self._load_blocked_start = bot.copilot.stats.supply_capped_loops
         self.phase, self.since, self._load_next = "load", bot.time, bot.time
 
     async def _load(self, bot: CopilotBot, eggs: list[Unit]) -> None:
@@ -285,7 +286,7 @@ class ZergMacroScenario:
                 every = LOAD_START_EVERY_S + (LOAD_EVERY_S - LOAD_START_EVERY_S) * ramp
                 self._load_next += every
             return
-        blocked = bot.copilot.stats.supply_blocked_loops - self._load_blocked_start
+        blocked = bot.copilot.stats.supply_capped_loops - self._load_blocked_start
         r.load_supply_blocked_s = round(blocked / 22.4, 1)
         r.load_ok = r.load_supply_blocked_s <= LOAD_BLOCK_OK_S
         self.finished = True

@@ -3,7 +3,8 @@ of copilot/pipeline.py (code audit, refactor batch 2). The pipeline decides; thi
 down what it was told.
 
 `StepRecorder` keeps the per-step records:
-  - the supply blocks (`supply_block` events, and RunStats' blocked time);
+  - the supply blocks (`supply_block` events, and RunStats' blocked time): while something
+    waits for supply (the pipeline gives the coach's supply_waiting; deviation 213);
   - the human's orders the detector saw this step (`human_command`, and the bot's orders that
     replaced one of yours: `superseded_human_command`);
   - where on_step's time goes (`part_ms`, the summary's step_parts_ms; rule 5) and the `perf`
@@ -51,14 +52,18 @@ class StepRecorder:
         telemetry: Telemetry,
         stats: RunStats,
         event: Callable[..., None],
+        waiting: Callable[[Snapshot], str | None] | None = None,
     ) -> None:
         """`event` is the copilot's (to the telemetry and RunStats); `telemetry` alone takes
-        what RunStats already counted (supply blocks). `race` None: micro only, no samples."""
+        what RunStats already counted (supply blocks). `race` None: micro only, no samples.
+        `waiting`: what waits for supply (the coach's supply_waiting, deviation 213); None:
+        a block is 0 supply left, as before."""
         self.cfg = cfg
         self.race = race
         self.telemetry = telemetry
         self.stats = stats
         self.event = event
+        self.waiting = waiting
         # where on_step's time goes (rule 5): total ms per part this game, the summary's
         # step_parts_ms (each behavior's calls through Copilot._guarded; snapshot and overlay:
         # the bot)
@@ -72,15 +77,22 @@ class StepRecorder:
     # ------------------------------------------------------------ during the step
 
     def supply(self, snap: Snapshot) -> None:
-        """A supply block starts or ends (RunStats counts it; the telemetry gets the event)."""
-        change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap)
+        """A supply block starts or ends (RunStats counts it; the telemetry gets the event,
+        a start with what waits): while something waits for supply (deviation 213; Steven's
+        3rax game counted 15/15 with the SCV still in production), without `waiting` at 0
+        supply left."""
+        what = self.waiting(snap) if self.waiting is not None else None
+        waits = None if self.waiting is None else what is not None
+        change = self.stats.record_supply(snap.loop, snap.supply_left, snap.supply_cap, waits)
         if change is not None:
+            fields: dict[str, Any] = {"waiting": what} if change and what else {}
             self.telemetry.emit(
                 "supply_block",
                 loop=snap.loop,
                 event="start" if change else "end",
                 supply_used=snap.supply_used,
                 supply_cap=snap.supply_cap,
+                **fields,
             )
 
     def detection(

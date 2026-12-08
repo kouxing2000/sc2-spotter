@@ -234,7 +234,8 @@ class MacroScenario:
                         await bot.client.debug_create_unit(
                             [(UnitTypeId.SUPPLYDEPOT, 1, spot, player(bot.player_id))]
                         )
-                self._load_blocked_start = bot.copilot.stats.supply_blocked_loops
+                # at the cap (deviation 213: the marines come by debug, nothing waits)
+                self._load_blocked_start = bot.copilot.stats.supply_capped_loops
                 self.phase, self.since, self._load_next = "load", t, t
             return
 
@@ -251,7 +252,7 @@ class MacroScenario:
                     every = LOAD_START_EVERY_S + (LOAD_EVERY_S - LOAD_START_EVERY_S) * ramp
                     self._load_next += every
                 return
-            blocked = bot.copilot.stats.supply_blocked_loops - self._load_blocked_start
+            blocked = bot.copilot.stats.supply_capped_loops - self._load_blocked_start
             r.load_supply_blocked_s = round(blocked / 22.4, 1)
             r.load_ok = r.load_supply_blocked_s <= LOAD_BLOCK_OK_S
             marines = [u.tag for u in bot.units(UnitTypeId.MARINE)]

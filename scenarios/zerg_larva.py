@@ -103,7 +103,7 @@ class ZergLarvaScenario:
             ]
         )
         await bot.client.debug_all_resources()
-        self._blocked_start = bot.copilot.stats.supply_blocked_loops
+        self._blocked_start = bot.copilot.stats.supply_capped_loops  # at the cap (deviation 213)
         self.phase, self.since, self._next_human = "play", bot.time, bot.time + HUMAN_EVERY_S
 
     async def _play(self, bot: CopilotBot) -> None:
@@ -123,7 +123,7 @@ class ZergLarvaScenario:
 
     def _finish(self, bot: CopilotBot) -> None:
         r = self.results
-        blocked = bot.copilot.stats.supply_blocked_loops - self._blocked_start
+        blocked = bot.copilot.stats.supply_capped_loops - self._blocked_start
         r.supply_blocked_s = round(blocked / LOOPS_PER_SECOND, 1)
         supply = bot.copilot.behaviors["auto_supply"]
         r.overlords = int(getattr(supply, "made", 0))

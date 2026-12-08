@@ -10372,7 +10372,7 @@ Steven：“刚打完一盘，你帮我再看一看有哪些我们做得不好�
 **留给 Steven 的决定**
 1. **跳过的步回来，要不要有时间限制？** 现在没有：很久以后为了别的用途下了这个建筑，跟着跳过的研究也会回来，可能再被跳过一次，多一句“先跳过”。建议先这样，等真对局里看到再说。
 2. **在造的气矿算不算进农民目标？**（发现 4）建议算，像 Z37 算在造的基地那样，0:55–1:10 的 15 秒空当就没了。这会改 auto_worker 的开局，三族都受影响，所以没直接改。**改了**（Steven 2026-12-07：“照建议办”）：偏差 212，见下面“复盘后的两项”一节。
-3. **人口卡的统计**（发现 5）：建议只在有生产建筑因为人口满了而在等的时候才算。现在的数会让 auto_supply 看起来比实际差。只改 telemetry，不改行为。
+3. **人口卡的统计**（发现 5）：建议只在有生产建筑因为人口满了而在等的时候才算。现在的数会让 auto_supply 看起来比实际差。只改 telemetry，不改行为。**改了**（Steven 2026-12-07：“照建议办”）：偏差 213，见下面“复盘后的两项”一节。
 4. **配比外的生产建筑完全不提吗？**（偏差 205）现在一句不说。如果你希望偶尔提醒（比如“工厂空着”，冷却 3 分钟），可以再加。建议保持不说：build 里那个工厂是科技用的。
 
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2619 个全过。没有 push，没有合进 master。
@@ -10444,3 +10444,43 @@ Steven（2026-12-07）对上面“复盘 3 兵营那局”里“留给 Steven �
 **已知问题**
 - 气矿下了又取消（虫族的“气矿卡人口”），取消前那几秒目标多 3 个，可能多补一两个农民。
 - 在造的气矿按它造好时的 3 个算，不看这个气泉还剩多少气；采空的气泉上很少会再造。
+
+### 人口卡只算真在等的（偏差 213）
+
+那局的摘要说卡了 6.1 秒（15/15 和 23/23 两次），其实两次都有 SCV 在造，补给站在它出来之前就好了，没有东西在等。SC2 的“已用人口”包括正在造的单位，所以人口到顶不等于卡住。只改统计，auto_supply、教练的人口规则、说的话都没动。
+
+**改了什么**（守则 9）
+- 算卡人口的条件改成：上限不到 200，而且有东西因为人口在等（`copilot/coach/economy.py` 的 `supply_waiting`，经 Coach 转一下，`copilot/coach/rules.py`）。“在等”是下面三种之一，它现在就能开始造一个单位，只差人口：
+  - 幼虫（虫族）：剩的人口放不下它能变的最小的单位（工蜂 1；跳虫一个蛋两只，算 1）。孵化场等着造女王不算。
+  - 基地：能造本族农民、闲着（不在造、不在升级、没飞着），农民还没到目标（`Coach.workers_short`，对局里就是 auto_worker 的目标），剩的人口放不下一个农民。
+  - 生产建筑：教练 idle_production 管的那些（`watched`：有兵种配比时只算能造配比里兵种的，3rax 里为了星港造的工厂不算），有空的槽（闲着；神族的折跃门冷却好了、有能量场；反应堆的第二个槽），剩的人口放不下它能造的最小的单位（要科技挂件的、要前置建筑的先排除；人口用游戏数据）。
+  - 剩的人口有 8 或更多（最大的单位母舰也只要 8）时一律不算，省得每步都扫一遍。
+- `copilot/telemetry/summary.py` 的 `RunStats.record_supply` 多了 `waiting` 参数；`copilot/telemetry/recorder.py` 的 `StepRecorder` 每步问一次 `supply_waiting`，卡人口开始的事件里写 `waiting=<在等的单位类型>`；`copilot/pipeline.py` 接上（没有种族的 micro_only 还是按剩 0 人口算，和以前一样）。
+- 以前的数（不管等不等，人口到顶的时间）留着，叫 `supply_capped_s`（`RunStats.supply_capped_loops`）。没加配置开关：这只是统计，两个数都在 `summary.json` 里。
+- `supply_blocked_s`、`supply_blocks`、摘要里那行 “supply blocked:” 现在都是真在等的。那行后面加了 “(at the cap X s)”，例如 “supply blocked: never (at the cap 5.3 s)”。G3 的 `supply_warnings`（补给提醒提前了多少）按真卡住的开始时间算。
+- 用 `summary.json` 里 `supply_blocked_s` 的地方跟着变成真在等的：autotest 的上限（`limits.max_supply_blocked_s`，8 秒）、`copilot runs`、`scenarios/value.py`、`scenarios/opening_supply.py`（开 auto_supply 不比关着多卡，两边用同一个定义）。旧的 `summary.json` 没有 `supply_capped_s`，`copilot runs` 照旧读（那时的 `supply_blocked_s` 就是到顶的时间），摘要那行也不加括号。
+- 用 debug 一下子刷出一堆单位来考 auto_supply 的场景，那些单位没人在等，所以改读到顶的时间（`supply_capped_loops`），结果和以前一样：`scenarios/macro.py`、`zerg_macro.py`、`zerg_larva.py`、`protoss_pylons.py`。
+- 模拟对局的标记（`scenarios/sim_detectors.py` 的 supply_blocked）没改，还是按到顶算。
+
+**单测**（`tests/test_supply_waiting.py`）
+- Steven 那两次：15/15 基地在造 SCV，23/23 基地在造 SCV、兵营在造陆战队：都不算。
+- 15/15，基地闲着，14 个 SCV（目标 16）：算，在等的是 COMMANDCENTER；16/16 到了目标不算；auto_worker 的目标 19（在造气矿）、已有 16 时算；基地飞着、在升轨道都不算。
+- 30/30 兵营闲着：算，29/30 放得下陆战队不算；29/30 工厂闲着（恶火要 2）：算；反应堆只用了一个槽：算，两个都在用不算；在造挂件、没造好的建筑、上限 200：不算。
+- 有兵种配比时配比外的建筑：工厂不算，星港算。
+- 虫族幼虫：14/14 算；13.5/14 也算（两只跳虫是一个蛋，要 1）；13/14 放得下工蜂不算；没有幼虫（孵化场等着造女王）不算。
+- 神族：22/23，折跃门闲着（狂热者要 2）：算；21/23 不算。
+- `RunStats`：卡 2 次、真等 3.5 秒、到顶 7.0 秒，摘要那两种写法都对；旧的摘要（没有 `supply_capped_s`）照旧打印。
+- pipeline：到顶但没人等不算，基地闲着开始算，事件里 `waiting` 是 COMMANDCENTER。
+
+**对局**
+- `uv run --no-sync copilot autotest --fast`：PASS，`runs/autotest/20261207-220255`。摘要照常打印，“blocked 0.0 s”；`supply_capped_s` 6.9 秒（以前就会算成卡了 6.9 秒）。
+- 人族 3rax 模拟对局（和上面一样，seed 7，`runs/simtest-terran-20261207-220356`）：“supply blocked: never (at the cap 5.3 s)”。以前（`runs/simtest-terran-20261207-213619`）是 “5.3 s in total, 1 times”，那 5.3 秒是 0:30.9–0:36.2 的 15/15，SCV 一直在造。没有标记，结束时收入 1091。
+
+**已知问题**
+- 队列里排着、因为人口还没开始的单位看不到：建筑有指令就不算闲着，`OrderView` 没有进度，分不出是在造还是卡着。Steven 自己排一串时会少算。
+- 剩的人口没到 0 也可能算（比如 22/23 折跃门闲着），所以真在等的时间有时会比到顶的时间长。
+- 不看钱：没钱也没人口时算卡人口，和以前一样。
+- 配比外的生产建筑（3rax 的工厂）闲着不算等人口，和教练的 idle_production 一样（偏差 205）。
+- 模拟对局的 supply_blocked 标记还按到顶算，和摘要的数不一样；要改得另起一项。
+
+- 检查（两项都改完之后）：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2721 个全过（第一项提交时 2713 个）。`uv run --no-sync copilot suite lean`：60 个全过，`runs/suite-lean-20261207-220722`，从头到尾 917 秒，最长的一项是 sim-t-tvz211，119 秒；macro（带新的 gas 一段）47 秒，coach 31 秒。没有真人对局。没有 push，没有合进 master。
