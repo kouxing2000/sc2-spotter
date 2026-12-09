@@ -16,6 +16,8 @@ same attributes):
   clear_debug_draws       Client._debug_* : the queued draws and the last-frame flag
   game_results             Client._game_result : SC2's result for every player
   raw_request              Client._execute : a RequestAction with UI actions (control groups)
+  observation_in_range     wraps Client.observation (install): a game loop past a uint32 is
+                           not asked for (an ended game's 2**32 - 1, below; deviation 216)
 
 The unit protos (`unit._proto`) are read in several modules; they are not wrapped here.
 
@@ -45,10 +47,20 @@ unit type the game data lacks gets an inert stand-in (no attributes, weapons or 
 structure, cannot attack, does not move). The snapshot leaves such units out (`unknown_unit`), so
 no behavior counts, leases or targets them. The ids seen are reported once each
 (`drain_unknown`, telemetry `unknown_ids`), id only.
+
+The end of a realtime game (Steven's game 20261208-204719, deviation 216). burnysc2 7.3's
+realtime loop (sc2/main.py _play_game_ai) asks for the observation at the next step; when the
+answer's game_loop is past it, it asks again for that game_loop + 1. Once the game has ended,
+SC2 answered with game_loop 4294967295 (2**32 - 1), so the loop asked for 2**32, which the
+proto's uint32 field refuses: "ValueError: Value out of range: 4294967296", the game over
+with no result. `install()` also wraps Client.observation: a game loop past 2**32 - 1 is not
+asked for, the observation is taken as it is now; burnysc2 then reads SC2's player_result as
+usual (Client.observation sets `_game_result`) and the game ends with SC2's result.
 """
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from enum import Enum
@@ -113,6 +125,22 @@ def _fallback(kind: str) -> Any:
     return classmethod(missing)
 
 
+GAME_LOOP_MAX = 0xFFFFFFFF  # RequestObservation.game_loop is a uint32
+
+
+def observation_in_range(real: Callable[..., Any]) -> Callable[..., Any]:
+    """burnysc2's Client.observation (`real`) that never asks for a game loop past
+    GAME_LOOP_MAX: such a request is the observation as it is now (module docstring)."""
+
+    @functools.wraps(real)
+    async def observation(self: Any, game_loop: int | None = None) -> Any:
+        if game_loop is not None and game_loop > GAME_LOOP_MAX:
+            game_loop = None
+        return await real(self, game_loop)
+
+    return observation
+
+
 def install() -> None:
     """Idempotent; called by CopilotBot before the game starts."""
     global _installed
@@ -120,6 +148,7 @@ def install() -> None:
         return
     from functools import cached_property
 
+    from sc2.client import Client
     from sc2.ids.effect_id import EffectId
     from sc2.ids.unit_typeid import UnitTypeId
     from sc2.ids.upgrade_id import UpgradeId
@@ -131,6 +160,7 @@ def install() -> None:
     safe = cached_property(_safe_type_data)
     safe.__set_name__(Unit, "_type_data")
     Unit._type_data = safe  # type: ignore[method-assign,assignment]
+    Client.observation = observation_in_range(Client.observation)  # type: ignore[method-assign]
     _installed = True
 
 

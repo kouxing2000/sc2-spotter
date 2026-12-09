@@ -10572,3 +10572,14 @@ Steven：“在我们的启动窗口，当我选了特定的一个组合时，�
 - **挪窗口**：副驾自己只在三个时候挪启动窗口：刚建好时（放在主屏空出来的地方中间）、换语言重建时（同样）、组队游戏的行让它变高时（只往上挪）。抖动时大小一直变，窗口才可能被 Windows 挪走；不抖了就没有东西挪它。主会话看到的漂到左边的屏，这里没再现。
 - **测试**：`tests/test_gui.py` 加 `test_the_window_settles_whatever_its_size`：200% 中文、三张种族图、Simple96、pool12 再换人族（状态是那句长的），窗口放在屏幕外面不带边框（`on_screen`），依次是自己的大小、1620x1600、2100x1400、再回自己的大小。每次等 0.4 秒，然后 0.3 秒里窗口不能有 `<Configure>`、不能挪，强制的大小保持不变；四次窗口要的宽度必须一样。事件一个一个处理（`dooneevent`），转不停也不会卡住测试。改之前这个测试不过：要的宽度是 1640、1639、1836、1836（拖宽以后再回自己的大小就停在 1836）。
 - **没验证的**：Steven 那台机器上的同样操作（抖不抖取决于像素级的折行位置：他的图、200%、中文）。需要他按 `docs/manual-test.md` 的新一节试一下。
+
+### 对局结束时 burnysc2 要第 2^32 帧：ValueError，没有结果（偏差 216）
+
+Steven 的 `runs/20261208-204719`（虫族，realtime，无边框）4:44 结束，`summary.json` 里 `result: None`，`error: ValueError: Value out of range: 4294967296`，开局窗口说“没有结果……出错：ValueError”。
+
+- **4:44 发生了什么**：最后一个 bot 步是 20:52:28.8（第 6351 帧），游戏时间停在 284.2 秒（约第 6366 帧），之后没有新的步，20:52:33.37 星际2说 `Client status changed to Status.ended`。游戏先停了 4 秒多再结束，这和按 F10 打开菜单（打电脑时菜单会暂停）再点退出 / 投降一致；那时双方都还在（他两个基地、三十多个农民，电脑 Harder），不像输赢。是退出还是投降看不出来：结果没记下来。
+- **原因**：burnysc2 7.3 的 realtime 循环（`sc2/main.py` 的 `_play_game_ai`）每步要“下一步那一帧”的观察，回来的帧号比要的大，就再要“回来的帧号 + 1”。游戏结束以后星际2回的观察帧号是 4294967295（2^32 - 1），于是它要第 4294967296 帧，`RequestObservation.game_loop` 是 uint32，protobuf 直接抛 ValueError，对局按出错结束。其实第一次观察时 burnysc2 已经读到了星际2的 player_result（`Client.observation` 看到不在游戏里就读结果），只是没走到检查结果那一步。
+- **改法**（`copilot/compat.py`，`install()` 里）：包一层 burnysc2 的 `Client.observation`（`observation_in_range`）：要的帧号超过 2^32 - 1 时不带帧号，就要现在的观察。burnysc2 照常读 player_result、设 `_game_result`，循环下一行看到结果，就按星际2的结果结束（on_end、摘要里有 Victory / Defeat）。帧号在范围里的照原样要，行为不变。`install()` 在 CopilotBot 建的时候调用，所以 play、autotest、scenario、simtest 都有。
+- **偏差**：这是改 burnysc2 的行为（包它的方法），所以记为偏差 216。burnysc2 升级改了那几行，`tests/test_game_end.py` 的源码检查会报出来。
+- **测试**：`tests/test_game_end.py` 5 个：假的 client（`_execute` 回 Steven 那局的样子：帧号 2^32 - 1，玩家 1 Defeat、玩家 2 Victory）走一遍 burnysc2 那两步，不抛错、第二次请求不带帧号、`_game_result` 是 {1: Defeat, 2: Victory}；范围里的帧号（含 2^32 - 1 本身）照原样要；`install()` 只包一层；burnysc2 源码里还有 `with suppress(ProtocolError):`、`state = await client.observation(state.observation.observation.game_loop + 1)`、`if not self.in_game or result.observation.player_result:` 这些行，`game_loop` 还是 uint32；不包时确实抛同样的 ValueError。
+- **没验证的**：真的对局里退出 / 投降后结果写成 Defeat。Claude 只能开窗口模式的局；`autotest --fast` 是正常打完的，不走这条路。Steven 下次 F10 退出或投降时看开局窗口的结果和 `summary.json` 的 `result`。
