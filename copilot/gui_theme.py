@@ -394,6 +394,9 @@ class Scrolled:
         self.bar = ttk.Scrollbar(self.frame, orient="vertical", command=self.canvas.yview)
         self.bar.grid(row=0, column=1, sticky="ns")
         self.bar.grid_remove()
+        # the scrollbar's room is kept while it is hidden: the page is as wide either way, so
+        # the bar coming and going never rewraps the content (2026-12-08, the window jittered)
+        self.frame.columnconfigure(1, minsize=int(self.bar.winfo_reqwidth()))
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.inner = ttk.Frame(self.canvas, padding=padding)
         self.item = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")

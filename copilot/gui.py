@@ -186,7 +186,10 @@ def tidy(line: str) -> str:
 
 
 TITLE = "SC2 Copilot"
-WRAP_START = 400  # pixels
+WRAP_START = 400  # pixels: a wrapped label's wraplength until it is laid out (wrap_to)
+# a wrapped label's text is this much narrower than the label (ttk's label margins: 4 pixels
+# at 100% and 200%), and never narrower than WRAP_LEAST
+WRAP_MARGIN, WRAP_LEAST = 8, 100
 PREVIEW_POINTS = 150  # the map preview's side
 ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
 # fitting the screen (2026-11-30), in points: a tab and the log never shrink below these, a
@@ -727,7 +730,7 @@ class LauncherWindow:
         )
         self.build_note = ttk.Label(left, style="Muted.TLabel")
         self.build_note.grid(row=14, column=1, columnspan=2, sticky="ew", pady=(2, 0))
-        wrap_to(self.build, self.build_note)  # wraplength is pixels: follow the dropdown's width
+        wrap_to(self.build_note)  # under the dropdown and the meter, as wide as both
 
         # the mode first: 1v1, or a team game when there is a team map for it
         mode_row = ttk.Frame(right, style="Panel.TFrame")  # MODE and its buttons on one line
@@ -784,8 +787,8 @@ class LauncherWindow:
         self.map_title = ttk.Label(right, style="Title.TLabel")
         self.map_title.grid(row=right_row + 3, column=0, sticky="w", pady=(int(6 * u), 0))
         self.map_note = ttk.Label(right, style="Muted.TLabel")
-        self.map_note.grid(row=right_row + 4, column=0, sticky="w")
-        wrap_to(self.map, self.map_note)
+        self.map_note.grid(row=right_row + 4, column=0, sticky="ew")
+        wrap_to(self.map_note)  # as wide as the preview and the dropdown
 
         self.inputs.extend(self._assists_tab(first))
 
@@ -850,20 +853,16 @@ class LauncherWindow:
         self.screen_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
         self.inputs.append(self.screen_box)
         self.status = tk.StringVar()
-        status = ttk.Label(start_row, textvariable=self.status, style="Status.TLabel")
-        status.grid(row=0, column=2, sticky="ew")
-        status.configure(wraplength=WRAP_START)
-
-        def wrap_status(event: Any) -> None:  # the row less Start and the display, screen
-            used = self.start_button.winfo_width() + display.winfo_width() + int(24 * u) + 2 * pad
-            status.configure(wraplength=max(event.width - used, 100))
-
-        start_row.bind("<Configure>", wrap_status, add="+")
+        self.status_label = ttk.Label(start_row, textvariable=self.status, style="Status.TLabel")
+        self.status_label.grid(row=0, column=2, sticky="ew")
+        wrap_to(self.status_label)  # the row's width less Start and the display, screen
 
         self.headline = tk.StringVar(value=t("gui_intro"))
-        headline = ttk.Label(outer, textvariable=self.headline, style="Headline.TLabel")
-        headline.grid(row=4, column=0, sticky="ew", padx=pad, pady=(int(8 * u), int(4 * u)))
-        wrap_to(outer, headline, less=2 * pad)
+        self.headline_label = ttk.Label(outer, textvariable=self.headline, style="Headline.TLabel")
+        self.headline_label.grid(
+            row=4, column=0, sticky="ew", padx=pad, pady=(int(8 * u), int(4 * u))
+        )
+        wrap_to(self.headline_label)
         log_frame = ttk.Frame(outer, padding=(pad, 0))
         log_frame.grid(row=5, column=0, sticky="nsew")
         log_frame.columnconfigure(0, weight=1)
@@ -1016,7 +1015,7 @@ class LauncherWindow:
             left, text=t("gui_groups_note"), style="Small.TLabel", justify="left"
         )
         groups_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
-        wrap_to(left, groups_note, less=2 * pad)
+        wrap_to(groups_note)
         row += 1
         # one-key scouting (2026-12-07, "make this configurable in option page"): what a scout
         # does after its route and the key, a dropdown each in the window's language
@@ -1041,11 +1040,11 @@ class LauncherWindow:
             row += 1
         scout_note = ttk.Label(left, text=t("gui_scout_note"), style="Small.TLabel", justify="left")
         scout_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
-        wrap_to(left, scout_note, less=2 * pad)
+        wrap_to(scout_note)
         row += 1
         note = ttk.Label(left, text=t("gui_assists_note"), style="Small.TLabel", justify="left")
         note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(pad, 0))
-        wrap_to(left, note, less=2 * pad)
+        wrap_to(note)
         self.reset_button = ttk.Button(left, text=t("gui_reset"), command=self.reset_assists)
         self.reset_button.grid(
             row=row + 1, column=0, columnspan=4, sticky="w", pady=(int(6 * u), 0)
@@ -1592,24 +1591,24 @@ class LauncherWindow:
         offer = any(race not in self.race_pictures for race in OFFICIAL_RACES)
         if not offer:
             return
-        less = int(20 * u)  # the panel's width less its padding
-        box = ttk.Frame(left, style="Panel.TFrame")
-        box.grid(row=4, column=0, columnspan=3, sticky="w", pady=(int(4 * u), int(2 * u)))
+        box = ttk.Frame(left, style="Panel.TFrame")  # the panel's width (the cards' strip)
+        box.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(int(4 * u), int(2 * u)))
+        box.columnconfigure(0, weight=1)
         link = ttk.Label(box, text=t("gui_official_offer"), style="Offer.TLabel", cursor="hand2")
-        link.grid(row=0, column=0, sticky="w")
+        link.grid(row=0, column=0, sticky="ew")
         link.bind("<Button-1>", lambda _e: self.offer_emblems())
         link.bind("<Enter>", lambda _e: self._hover_offer(True))
         link.bind("<Leave>", lambda _e: self._hover_offer(False))
-        wrap_to(left, link, less=less)
+        wrap_to(link)
         self.offer_link = link
         if self.race_pictures:
             return
         hint = ttk.Label(box, text=t("gui_emblems_hint"), style="Small.TLabel", cursor="hand2")
-        hint.grid(row=1, column=0, sticky="w", pady=(int(2 * u), 0))
+        hint.grid(row=1, column=0, sticky="ew", pady=(int(2 * u), 0))
         hint.bind("<Button-1>", lambda _e: self.open_images())
         hint.bind("<Enter>", lambda _e: hint.configure(style="Link.TLabel"))
         hint.bind("<Leave>", lambda _e: hint.configure(style="Small.TLabel"))
-        wrap_to(left, hint, less=less)
+        wrap_to(hint)
         self.emblems_hint = hint
 
     def _hover_offer(self, on: bool) -> None:
@@ -1676,7 +1675,7 @@ class LauncherWindow:
             self.emblems_wanted = PICTURES
             remember(EMBLEMS, PICTURES, self.last_path)
             if self.emblems_hint is not None:  # the folder's line: there are pictures now
-                self.emblems_hint.grid_remove()  # hidden, not destroyed: wrap_to still sizes it
+                self.emblems_hint.grid_remove()  # hidden, not destroyed
                 self.emblems_hint = None
         self.offer_done = True
         names = ", ".join(path.name for path in done.written)
@@ -1779,13 +1778,23 @@ def work_area(root: Any) -> tuple[int, int, int, int]:
     return 0, 0, int(root.winfo_screenwidth()), int(root.winfo_screenheight())
 
 
-def wrap_to(source: Any, label: Any, less: int = 0) -> None:
-    """Wrap `label`'s text at `source`'s width (minus `less` pixels) as the window resizes. It
-    starts narrow: unwrapped, a long text would make the window as wide as itself."""
-    label.configure(wraplength=WRAP_START)
-    source.bind(
-        "<Configure>", lambda e: label.configure(wraplength=max(e.width - less, 100)), add="+"
-    )
+def wrap_to(label: Any) -> None:
+    """Wrap `label`'s text at its own width, as wide as its grid cell makes it (gridded
+    sticky "ew" in a cell that other widgets or the window make wide). The label asks for one
+    character's width, never its text's, so no width in the window depends on its text and
+    its wrapping changes only its height (2026-12-08: the window jittered, at last not
+    responding: the status line, the headline and the notes asked for the width they wrapped
+    at plus the label's margins, which widened what they wrapped to, so that wrapped them
+    wider, and with Steven's long build_swapped status the window's width went round in
+    circles). It starts at WRAP_START, until it is laid out."""
+    label.configure(width=1, wraplength=WRAP_START)
+
+    def follow(event: Any) -> None:
+        width = max(int(event.width) - WRAP_MARGIN, WRAP_LEAST)
+        if str(width) != str(label.cget("wraplength")):
+            label.configure(wraplength=width)
+
+    label.bind("<Configure>", follow, add="+")
 
 
 def open_in_windows(path: Path) -> None:

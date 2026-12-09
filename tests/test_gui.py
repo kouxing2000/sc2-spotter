@@ -1888,3 +1888,84 @@ def test_a_team_game_keeps_the_window_on_the_screen(
     y = int(root.wm_geometry().rsplit("+", 1)[1])
     tall = min(int(root.winfo_reqheight()), int(root.wm_maxsize()[1]))
     assert y + tall + window.frame_room()[1] <= area[3]
+
+
+# ---------------------------------------------------------------- a settled window (2026-12-08)
+
+# Steven's last game's headline as the window said it (runs/20261208-204719)
+LONG_HEADLINE = (
+    "没有结果，你用的是zerg，游戏时间 4:44；出错：ValueError: Value out of range: 4294967296"
+)
+
+
+def handle_events(root: Any, seconds: float) -> list[tuple[int, int, int, int]]:
+    """The window's events handled one at a time for `seconds` (a layout going round in
+    circles would keep root.update() from ever returning), and the <Configure> events the
+    window itself had meanwhile: (width, height, x, y)."""
+    import _tkinter
+    import time
+
+    seen: list[tuple[int, int, int, int]] = []
+
+    def configured(event: Any) -> None:
+        if event.widget is root:
+            seen.append((event.width, event.height, root.winfo_x(), root.winfo_y()))
+
+    bound = root.bind("<Configure>", configured, add="+")
+    end = time.monotonic() + seconds
+    try:
+        while time.monotonic() < end:
+            if not root.tk.dooneevent(_tkinter.DONT_WAIT):
+                time.sleep(0.002)
+    finally:
+        root.unbind("<Configure>", bound)
+    return seen
+
+
+def test_the_window_settles_whatever_its_size(
+    root: Any, maps_dir: Path, tmp_path: Path, scaling: Any
+) -> None:
+    """Steven, 2026-12-08: "当我选了特定的一个组合时，这个窗口不停在抖动"; "抖到后面，整个程序
+    就出错了，没有响应了". Chinese at 200%, race pictures, Zerg's pool12 picked after a game
+    (the long result line), then Terran: the build gives way and the start row says so over
+    several lines. The window at its own size went round between widths 27 pixels apart for
+    ever, and root.update() never returned: the wrapped labels (that status line, the
+    headline, the notes) asked for the width they wrapped at plus their margins, so the
+    window's width depended on itself. Now what the window asks for is the same whatever
+    size it has (it asked for 1640 pixels at its own size, 1836 at its own size again after
+    being dragged wider), and at its own size, dragged narrower than its content or wider,
+    it settles where it is."""  # noqa: RUF002 (his words, with their full-width commas)
+    from copilot.launcher import save_last
+
+    scaling(8 / 3)  # his laptop's 200%
+    folder = tmp_path / "images"
+    folder.mkdir()
+    for race in ("terran", "protoss", "zerg"):
+        (folder / f"{race}.png").write_bytes(a_picture(240, 240).png())
+    touch(maps_dir / "Melee" / "Simple96.SC2Map")
+    played = Choices("zerg", "zerg", "Harder", "Timing", "Simple96", language="zh")
+    save_last(played, tmp_path / "last.json")
+    window = make_window(
+        root,
+        maps_dir,
+        tmp_path,
+        cfg=config({"game": {"language": "zh"}}),
+        screen=lambda _root: (0, 0, 2880, 1720),  # his laptop's free area
+    )
+    on_screen(root)
+    window.headline.set(LONG_HEADLINE)
+    pick(window.build, window.builds, "pool12")
+    window.refresh_command()
+    handle_events(root, 0.3)
+    window.race.set("terran")
+    assert "pool12" in window.status.get()  # the long line: the build gave way
+    asked: list[tuple[str, int]] = []  # (size, the width the window asks for)
+    for size in ("", "1620x1600", "2100x1400", ""):  # "": its own size
+        root.geometry(f"{size}+-12000+-12000")
+        handle_events(root, 0.4)  # laid out again
+        assert handle_events(root, 0.3) == [], size  # then nothing: no size changes, no moves
+        assert (root.winfo_x(), root.winfo_y()) == (-12000, -12000)
+        if size:
+            assert root.winfo_geometry().startswith(f"{size}+"), size
+        asked.append((size or "own", int(root.winfo_reqwidth())))
+    assert len({width for _, width in asked}) == 1, asked  # never following its own width
