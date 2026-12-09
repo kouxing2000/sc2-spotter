@@ -10609,3 +10609,104 @@ Steven：“CTRL+F9一样没有用，还像F9一样会触发任务窗口”，�
 - **跑了**：`uv run --no-sync copilot scenario scout_run`（配置快照里 `scout: ctrl+e`，“按键”是 Ctrl 按下、E 按下松开、Ctrl 松开）：`runs/scenario-scout_run-20261208-221108`，**PASS**，11 项检查全过，数字和 Ctrl+F9 那次一样（游戏 58.5 秒，墙钟 23.8 秒，0.4 秒派出，32.4 秒探路完，57.2 秒报出兵）。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2775 个全过。
 - **没验证的**：星际2对 Ctrl+E 有没有自己的反应（`docs/manual-test.md` 一键探路第 8 步）。Claude 不能在游戏里真按键，场景里的“按键”是程序直接交给副驾的监听，游戏收不到。
+## 女王加进自动参战、家门口照样守、铺军毯让路（2026-12-08；偏差 220–223）
+
+Steven 那局虫族（`runs/20261208-204719`，ZvZ，build zvzstd，对 Harder Timing，Simple96）4:14–4:44 对面打进了主矿。他说：“我的虫族女王离得很近都不主动参加战斗”，“附近兵自动加入附近战斗……女王应该也属于其中一种兵种啊”。从那局的 events.jsonl 看到：
+- auto_join 从来不拉女王：`eligible` 不要 `snap.non_army`，虫族的 non_army 里有 QUEEN（Z5）。称兵力时也不算女王（`counts` 同样不要 non_army）。
+- 4:14（loop 5693）教练说了“敌人太多，别添油”：auto_join 判成打不过，把兵都按住了，而且是在自己家里。女王不算，我们这边显得更弱。
+- 4:25（loop 5951）auto_creep 派一只铺军毯的女王去放肿瘤，放完 MOVE 走回家，路上不打（5951–6113）。它只看 `safe_distance` 里有没有敌人。
+
+Steven 同意了下面四条（2026-12-08，“按这个改”）。
+
+### 共用的判断：家门口在打仗（`copilot/micro/home.py`，新）
+
+- 在打仗：看得见的敌方作战单位（不是建筑、不是对面的非作战单位、能打地面；不是毒爆，不是我们没视野的）在我们任一单位或建筑 `fight_range`（8）以内。和 auto_join 原来的判断一样，搬到这里。
+- 在家门口：其中有一个在我们某个造好的、落在地上的主基地 `home_radius`（16）以内。三族的主基地都算，分矿也算，在造的不算。
+- auto_join 和 auto_creep 用同一个类、同一组数（`behaviors.auto_join`）。auto_join 关着时 auto_creep 照样这么判断。
+
+### 女王在家门口也参战（偏差 220）
+
+**改了什么**（`copilot/micro/behaviors/auto_join.py`；配置 `behaviors.auto_join`，yaml 和 `copilot/config.py` 一样）
+- `home_types: [QUEEN]`：不是部队，但家门口打仗时也上。没有从 non_army 里去掉 QUEEN，自动编队的 2 队、low_hp_retreat 这些照旧不管女王。烧地的女王（QUEENBURROWED）不在名单里，不拉。
+- 条件：她在某个造好的主基地 `home_types_radius`（12）以内，她要 A 过去的那个敌人也在同一个主基地 12 以内。所以不会被派去追出菌毯。其余规则照旧：闲着、你 5 秒内没下过命令（打得过时 2 秒）、你拉走的不拉回来（moved_hold_s）、血量低于 min_health 不拉、hold position 的不动。
+- 租约：女王本来就不在规则 5 的部队数里，所以她的租约也不占部队的 40% 名额（`share=False`）。不这样的话，没有部队时一只女王都拉不动。
+- 打完走回原位（`home_types_return`，默认开）：auto_join 拉过的女王闲下来、又没有可以加入的仗时，MOVE 回她第一次被拉走时站的地方（2 格以内算到了）。你给她下过命令就不管了。
+- 摘要那行多了 “at home N sent into losing fights, queens sent N times (N walked back)”。
+
+**和 auto_inject、auto_queens、auto_creep 的关系**（auto_inject 没改）
+- auto_inject（优先级 35）只拿闲着的女王。auto_join 拉走的女王在 A，不算闲，所以不会马上被拉去注卵。同一步里两个都想要一只闲女王时，微操先问，auto_join（40）先拿到。打完她闲下来，走回原位的租约也是 auto_join 的（40）。走回去以后她在孵化场 10 格（auto_inject 的 `max_distance`）以内，照常注卵。
+- 也就是说，仗打多久，注卵就等多久。这是 Steven 说的“注卵女王闲着被拉去打也行”。
+- auto_queens 只补女王，不碰现有的。auto_creep 见偏差 223。
+
+**和 Steven 说法的出入**：他说的是“她和敌人都在菌毯上，或者离自己基地近”。auto_join 里没有菌毯图，只用了离主基地的距离（12，大约是孵化场自己那片菌毯，没量过）。菌毯铺远以后，站在远处菌毯上的女王不会上。
+
+### 家门口打不过也守（偏差 221）
+
+- 一场仗（一组敌人）里有一个敌人在家门口（上面的判断），判成打不过（`hold_below` 0.7 以下）时也不按兵：闲着的兵按“中间”那一档加入（`join_radius` 12，你下过命令的等 5 秒），教练也不说“敌人太多，别添油”。
+- 在外面打不过照旧：按住，说那句话。称兵力、hysteresis、打得过时从更远处来（`even_join_radius` 16）都没变。
+
+### 称兵力算上女王和防御建筑（偏差 222）
+
+- 原来对面算部队加防御建筑（`enemy_defense`），我们只算部队。
+- 现在我们这边多算：
+  - 女王（`home_types`）：在这组敌人 `weigh_radius`（10）以内的都算，忙不忙都算；闲着、在 `join_radius` 以内、会被拉过来的也算（部队原来就这样）。
+  - 防御建筑（`count_defenses`，默认开）：我们造好的、能打到这组敌人的、在 `weigh_radius` 以内的。打地面敌人看 `ground_range`，打空中敌人看 `air_range`：地刺只算对地，孢子只算对空，光子炮两样都算，行星要塞对地。地堡装了兵才算，按里面的人数 × 一个陆战队（观测里看不到装的是什么）。
+  - 值和兵一样：游戏数据的造价（晶体矿 + 瓦斯）× 血量比例。女王在游戏数据里是 175（场景里两只女王加两只蟑螂是 550）。
+- 教练的计划（coach plan）用的兵力（`copilot/micro/strength.py` 的 Strength）没改，还是不算女王和防御建筑。
+
+### 铺军毯给家门口的仗让路（偏差 223）
+
+**改了什么**（`copilot/races/zerg_creep.py`；配置 `races.zerg.auto_creep.give_way`，默认开，`config/races/zerg.yaml` 和 `copilot/races/zerg_settings.py` 一样）
+- 家门口在打仗时，不派女王去放肿瘤：铺军毯女王的不派，注卵女王用多余能量放的那个（spare）也不派。
+- 走回家的女王（home）改成 ATTACK_ATTACK（和 auto_join 一样），边走边打。仗开始前已经 MOVE 在路上的，发一次 A 换掉。
+- 已经在去放肿瘤路上的不叫回来，让她放完。肿瘤自己扩不受影响（不用女王）。
+- remind 模式下打仗时不说“可以铺军毯”。
+- 摘要那行多了 “a fight at home held N queens' tumors, N walks home as an attack-move”。
+
+**单测**
+- `tests/test_auto_join.py`：
+  - 孵化场边上的女王加入（一个 A，`share=False`）。
+  - 女王不去的：附近没有主基地、主基地没造好、敌人离她的主基地 14（12 以外；同一场仗里的蟑螂照样去）、烧地的、`home_types` 为空。
+  - 家门口 6 只蟑螂对一只蟑螂加一只女王：判成打不过，两个都去，不说那句话；同样的仗放在外面：蟑螂按住，教练说。
+  - `home_radius` 的边界：敌人在 16 以内和以外。
+  - 共用判断：飞起来的指挥中心不算家，毒爆不算打仗，离主基地远的仗不算家门口。
+  - 称兵力：忙着的女王 + 地刺 + 装了 4 个兵的地堡（空地堡、没造好的地刺不算），对小狗；对飞龙时地刺不算、孢子算；`count_defenses` 关掉时只剩女王。
+  - 打完走回原位（MOVE）；你下过命令就不回；`home_types_return` 关掉不回。
+  - 整条流水线（没有部队）：有注卵要做的女王被派去打孵化场边上的小狗，auto_inject 拿不到她。
+- `tests/test_race_zerg_queens.py`：
+  - 家门口打仗时铺军毯女王不去放肿瘤（`gave_way` 1），敌人走了就去；在外面打仗不拦。
+  - 注卵女王的 spare 也不去。
+  - 走回家是 A；已经 MOVE 在路上的换成 A（`fight_walks` 1）；摘要那行。
+  - `give_way` 关掉照旧；remind 模式打仗时不提醒。
+
+**场景** `uv run copilot scenario zerg_home`（新，`scenarios/zerg_home.py`；lean 的 z-arena 组第一项，因为要我们出生点的孵化场，`needs_start`）。竞技场（Clearing，留下我们的孵化场和它的菌毯），只开 auto_join 和 auto_creep。每次在孵化场前面放两只女王、两只蟑螂，后面 8 格左右放一只女王（铺军毯的），女王能量先清到 0.5（游戏不认刚好 0），敌人在孵化场朝地图中间 11 格出来、一直 A 孵化场，看见敌人那一步把女王能量加到 50（够放肿瘤）。
+- even：6 只小狗（150 对 550）。至少 2 只女王加入，没有派去放肿瘤。
+- losing：12 只蟑螂（1200 对 550，打不过）。至少 2 个我们的加入，auto_join 的 “at home sent into losing fights” 有数，没人被按住，没说那句话，没派去放肿瘤，后面那只女王（离仗 12 以外，不加入）被 auto_creep 拦下（`gave_way` ≥ 1）。
+- quiet：不来敌人，auto_creep 派女王去放肿瘤（对照：她们是能去的）。
+- 第一次跑卡在等能量清零：游戏不认 0（`scenarios/lowhp.py` 早就写过），改成 0.5。
+- 结果：PASS，`runs/scenario-zerg_home-20261208-215347`（提交后的代码，墙钟 21.6 秒；之前一次 `runs/scenario-zerg_home-20261208-214248` 数完全一样）。
+  - even：5 个都加入（3 只女王、2 只蟑螂，后面那只女王也来了，打得过时 16 格以内都来），没派去放肿瘤；小狗死了以后 3 只女王都走回原位（`back` 3）。称兵力 550 对 150。
+  - losing：3 个加入（前面 2 只女王、1 只蟑螂；另一只蟑螂没被拉，多半是自己先开火、不算闲着，没查），后面那只女王没加入，“sent into losing fights at home” 3，没人被按住，没说那句话，没派去放肿瘤，`gave_way` 1。称兵力 “losing 550 vs 1200 at home” 一路降到 270 对 1085。
+  - quiet：auto_creep 派了 1 只女王去放肿瘤。
+  - 两场仗里 `fight_walks` 都是 1：后面那只女王离孵化场 8.5，比 home_distance + home_slack（8）远，auto_creep 让她走回 4 格，打仗时这一步是 A。
+
+**模拟对局**：虫族 zvzstd 对 Harder Timing 虫族（Steven 那局的设置），Simple96，seed 68，7 分钟，这个 worktree 的 `runs/` 下。两局都输（模拟玩家打不过 Harder Timing），都没有标记。只是一局，看有没有出怪事，不说明好坏。
+- 改了以后（`runs/simtest-zerg-20261208-214835`，墙钟 109 秒）：auto_join 拉了 5 次女王，原因都带 “at home”。3:35（loop 4812）分矿一只小狗（250 对 25），分矿的注卵女王去了，2.4 秒后走回原位（67.0, 91.2，离分矿孵化场 3.3），3:56 照常注卵（她大约 32 秒一次：3858、4570、5282、5992）。主矿的注卵女王整局 32 秒一次没断（3526 到 7794）。4:57 分矿来了 1112 的兵，“losing 0 vs 1112 at home”，分矿的两只女王上了（分矿 5:55 前没了）；6:18、6:54 主矿各一只。auto_join：22 次送进家门口打不过的仗，5 个被按住，“敌人太多，别添油”说了 2 次（5:28、5:55；按规则那时的仗不在任何还在的主基地 16 格以内，位置没查）。没看单位坐标，女王没追出菌毯是按规则（目标在她的主基地 12 格以内）推的。auto_creep 拦下 1 次肿瘤，1 次走回家用 A。7:00 主矿还在，7 个工蜂；杀了对面 550，自己损失部队 3550（拉去的女王也算在里面）。
+- 同一个 seed，用 `--config` 把四条都关掉（`home_radius` 0.01、`home_types: []`、`count_defenses: false`、`give_way: false`；`runs/simtest-zerg-20261208-215320`，墙钟 111 秒）：女王 0 次，15 个被按住，“敌人太多，别添油”也是 2 次；4:32 一只铺军毯女王去分矿前面放肿瘤。7:00 一个基地都没有了，3 个工蜂；杀了 450，损失部队 2725。
+
+**lean 里 zerg_build 失败一次，改了它的注卵检查**（`scenarios/zerg_build.py`）
+- 第一次 lean（下面）zerg_build 的 `inject` 不过：Simple64 上第三个孵化场在人族的分矿，那里刚出来的女王闲着、有能量（检查算“有女王能注卵”），同一步 auto_join 先问，把她派去打那里的陆战队（“losing 175 vs 225 at home”，只有她一个），她没注卵就死了（`queens_lost` 1）。`runs/scenario-zerg_build-20261208-220730`。
+- 这是偏差 220 的预期：auto_join 比 auto_inject 先拿闲着的女王。检查改成：女王能注卵的那一刻之后 `JOIN_GRACE_S`（2 秒）内被 auto_join 拿去打的，这一刻不算；能注卵超过 2 秒才被拿走的照旧算（没注卵就不过）。被这样拿走的孵化场写进 `queen_joined_hatcheries` 和 notes，不判。单测 `tests/test_zerg_build.py` 加了一条。
+- 单独再跑：改之前 PASS（`runs/scenario-zerg_build-20261208-221215`，那局没打仗），改之后 PASS（`runs/scenario-zerg_build-20261208-221534`，也没打仗，所以新的那段在游戏里没走到，只有单测）。
+- 值得 Steven 看一眼：一只刚出来的女王一个人（175）去打 225 的兵，按“家门口打不过也守”是对的，但她死了，注卵也没了。要是不想这样，可以让女王只在“不是只有她一个”或“打得过”时才上，等 Steven 定。
+
+**没核实的**
+- `home_types_radius` 12 大约是一个孵化场自己的菌毯，没量过；菌毯铺开以后，在远处菌毯上的女王不会上。Steven 说的是“在菌毯上”。
+- `home_radius` 16：分矿和主矿一样算家。16 是拍的，看 Steven 的局（敌人打进主矿）够用。
+- 地堡按陆战队算（看不到里面是什么）。
+- 已经在路上的肿瘤不叫回；女王打完才注卵，仗长的话注卵会晚。
+- 没有真人对局，手动步骤见 `docs/manual-test.md`。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 全过（第一个提交 2779 个，加上 zerg_build 那条 2780 个）。
+- `uv run --no-sync copilot suite lean`（第一个提交的代码）：61 个里 60 个过，`runs/suite-lean-20261208-215444`，从头到尾 969 秒。z-arena 组（zerg_home 在第一个）一局 40 秒，zerg_home 那段 3.1 秒。不过的是 zerg_build（上面），auto_cancel 和 zerg_queens 都过了。改了 zerg_build 的检查以后只单独重跑了 zerg_build，没有再跑整个 lean。
+- 没有真人对局。没有 push，没有合进 master。

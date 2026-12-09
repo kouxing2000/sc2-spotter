@@ -47,7 +47,12 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
             shows a step or two later). Until 2026-11-27 any queen within reach counted: on
             Simple64 the third hatchery is at the Terran's natural, and the queen fetched to it
             sometimes met its marines there, fought back (never idle) and died before injecting
-            (3 of the last 25 runs; `queen_near_hatcheries` and `queens_lost` report it)
+            (3 of the last 25 runs; `queen_near_hatcheries` and `queens_lost` report it). Since
+            2026-12-08 auto_join takes an idle queen into a fight at home, before auto_inject
+            in the same step (deviation 220): a ready moment followed within JOIN_GRACE_S by
+            auto_join's lease on that queen is not judged (lean 2026-12-08: the queen made at
+            the third went for the marines there, 175 against 225, and died before her first
+            inject; `queen_joined_hatcheries` reports it)
   idle      idle drone-seconds <= WORKER_IDLE_OK_S
   build     >= STEPS_OK of the build's non-overlord steps done
   ledger    refused 0; every command the game did not echo explained (`missing_echoes`): the
@@ -60,6 +65,7 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -105,6 +111,9 @@ RESERVE_FOR_COPILOT = 150
 INJECT_REACH = 10.0  # auto_inject.max_distance (run() reads the real one)
 INJECT_ENERGY = 25.0  # auto_inject.min_energy (run() reads the real one)
 INJECT_LAST_S = 2.0  # a queen ready this close to GAME_S: her inject may not show yet
+# a queen auto_join took into a fight at home this soon after she was ready: not judged there
+# (auto_join asks before auto_inject in a step; docs/progress.md deviation 220)
+JOIN_GRACE_S = 2.0
 GATHER = AbilityId.HARVEST_GATHER_DRONE.value
 MINING = {GATHER, AbilityId.HARVEST_RETURN_DRONE.value}
 MORPH_DRONE = AbilityId.LARVATRAIN_DRONE.value
@@ -151,6 +160,8 @@ class Results:
     queen_hatcheries: list[int] = field(default_factory=list)
     # with any queen in reach at some point: walking there, fighting, passing (reported)
     queen_near_hatcheries: list[int] = field(default_factory=list)
+    # whose ready queens auto_join each took into a fight at home at once (reported, not judged)
+    queen_joined_hatcheries: list[int] = field(default_factory=list)
     queens_lost: int = 0  # queens seen that died (reported)
     army_supply: float = 0.0
     acquires: dict[str, int] = field(default_factory=dict)
@@ -191,7 +202,9 @@ class ZergBuildScenario:
         self._human_spent: set[int] = set()  # loops the human spent minerals at
         self._human_tags: dict[int, list[int]] = {}  # unit tag -> loops the human ordered it
         self._injected: set[int] = set()
-        self._with_queen: set[int] = set()  # a queen auto_inject could use was there
+        # (hatchery, queen) -> the times a queen auto_inject could use was there (judged)
+        self._ready: dict[tuple[int, int], list[float]] = {}
+        self._joined: dict[int, list[float]] = {}  # queen -> times auto_join had her leased
         self._queen_near: set[int] = set()  # any queen was in reach
         self._queens: set[int] = set()  # every queen seen
         self._banes: set[int] = set()  # tags seen as a BANELINGCOCOON or a BANELING
@@ -307,18 +320,30 @@ class ZergBuildScenario:
         self._drones_over(bot)
         self.count_drones(self.drone_state(bot), dt, t)
         halls = bot.structures.filter(lambda s: s.type_id in HATCHERIES and s.is_ready)
-        self.watch_injects(t, list(halls), list(bot.units(UnitTypeId.QUEEN)))
+        queens = list(bot.units(UnitTypeId.QUEEN))
+        tags = {q.tag for q in queens}
+        joined = {  # leased last step (auto_join's leases end the step after)
+            tag
+            for tag, lease in bot.copilot.manager.leases.items()
+            if lease.behavior == "auto_join" and tag in tags
+        }
+        self.watch_injects(t, list(halls), queens, joined)
         for minute in (2, 3, 4, 5, 6):
             key = f"{minute}m"
             if key not in r.workers_at and t >= minute * 60:
                 r.workers_at[key] = bot.workers.amount
                 r.larva_at[key] = bot.larva.amount
 
-    def watch_injects(self, t: float, halls: list[Unit], queens: list[Unit]) -> None:
+    def watch_injects(
+        self, t: float, halls: list[Unit], queens: list[Unit], joined: Iterable[int] = ()
+    ) -> None:
         """The finished hatcheries injected, with any queen in reach, and with a queen
         auto_inject could use (its ready(): idle, the energy; a fighting queen is not idle),
-        that last one not in the final INJECT_LAST_S."""
+        that last one not in the final INJECT_LAST_S. `joined`: the queens auto_join has
+        leased (a fight at home)."""
         self._queens |= {q.tag for q in queens}
+        for tag in joined:
+            self._joined.setdefault(tag, []).append(t)
         judged = t <= GAME_S - INJECT_LAST_S
         for h in halls:
             if INJECTED in h._proto.buff_ids:
@@ -326,8 +351,30 @@ class ZergBuildScenario:
             near = [q for q in queens if q.distance_to(h) <= self.reach]
             if near:
                 self._queen_near.add(h.tag)
-            if judged and any(not q._proto.orders and q.energy >= self.energy for q in near):
-                self._with_queen.add(h.tag)
+            if not judged:
+                continue
+            for q in near:
+                if not q._proto.orders and q.energy >= self.energy:
+                    self._ready.setdefault((h.tag, q.tag), []).append(t)
+
+    def _taken(self, queen: int, t: float) -> bool:
+        """auto_join leased the queen within JOIN_GRACE_S after t (she went to a fight)."""
+        return any(t <= j <= t + JOIN_GRACE_S for j in self._joined.get(queen, ()))
+
+    @property
+    def _with_queen(self) -> set[int]:
+        """The hatcheries judged: a queen auto_inject could use was there, and auto_join did
+        not take her into a fight at home at once."""
+        return {
+            hall
+            for (hall, queen), times in self._ready.items()
+            if any(not self._taken(queen, t) for t in times)
+        }
+
+    @property
+    def _joined_only(self) -> set[int]:
+        """The hatcheries whose ready queens auto_join all took at once (reported)."""
+        return {hall for hall, _ in self._ready} - self._with_queen
 
     def count_drones(self, state: str, dt: float, t: float) -> None:
         """One step of the drones check (drone_state's answer for `dt` seconds up to `t`)."""
@@ -626,9 +673,13 @@ class ZergBuildScenario:
         r.injected_hatcheries = sorted(self._injected)
         r.queen_hatcheries = sorted(self._with_queen)
         r.queen_near_hatcheries = sorted(self._queen_near)
+        r.queen_joined_hatcheries = sorted(self._joined_only)
         r.queens_lost = len(self._queens - {q.tag for q in bot.units(UnitTypeId.QUEEN)})
-        for tag in sorted(self._queen_near - self._with_queen - self._injected):
+        joined_only = self._joined_only - self._injected
+        for tag in sorted(self._queen_near - self._with_queen - self._injected - joined_only):
             r.notes.append(f"hatchery {tag}: a queen in reach, never idle with the energy")
+        for tag in sorted(joined_only):
+            r.notes.append(f"hatchery {tag}: its ready queen went to a fight at home (auto_join)")
         r.army_supply = bot.supply_army
         r.steps_skipped += [f"- {s.item}" for s in self.steps[self.index :]]
         self.finished = True

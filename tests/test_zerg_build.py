@@ -60,6 +60,26 @@ def test_an_idle_queen_with_the_energy_in_reach_is_judged() -> None:
     assert not report(s)["checks"]["inject"]  # never injected: the check fails
 
 
+def test_a_queen_auto_join_took_into_a_fight_at_home_at_once_is_not_judged() -> None:
+    """Lean 2026-12-08 (deviation 220): the queen made at the third was ready one step, then
+    auto_join (asked before auto_inject) sent her at the marines there and she died. Ready for
+    longer than JOIN_GRACE_S before auto_join took her: judged, as before."""
+    s = scenario()
+    main, third = Fake(1, (0.0, 0.0), buffs=(zb.INJECTED,)), Fake(2, (60.0, 0.0))
+    home = Fake(10, (3.0, 0.0), energy=30.0)
+    queen = Fake(11, (56.0, 0.0), energy=25.0)
+    s.watch_injects(300.0, [main, third], [home, queen])
+    s.watch_injects(300.1, [main, third], [home], joined={11})  # her lease, the step after
+    assert s._with_queen == {1} and s._joined_only == {2}
+    assert report(s)["checks"]["inject"]
+    later = scenario()
+    for t in (300.0, 301.0, 302.0, 303.0):
+        later.watch_injects(t, [third], [queen])
+    later.watch_injects(303.1, [third], [], joined={11})
+    assert later._with_queen == {2} and later._joined_only == set()
+    assert not report(later)["checks"]["inject"]  # ready 3 s, never injected: fails
+
+
 def test_short_of_energy_or_at_the_very_end_is_not_judged() -> None:
     s = scenario()
     third = Fake(2, (60.0, 0.0))
