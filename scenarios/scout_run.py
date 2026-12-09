@@ -124,7 +124,7 @@ class ScoutRunScenario:
         return bot.units.find_by_tag(tag) if tag is not None else None
 
     def press(self, bot: CopilotBot) -> None:
-        """The scout key (ctrl+f9: ctrl down, f9 down and up, ctrl up), as the keyboard listener
+        """The scout key (ctrl+e: ctrl down, e down and up, ctrl up), as the keyboard listener
         hears it (no OS input)."""
         assert bot.hotkeys is not None
         key = bot.cfg.hotkeys.scout

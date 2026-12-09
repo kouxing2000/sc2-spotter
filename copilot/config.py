@@ -1019,34 +1019,32 @@ HOTKEY_NAMES = (
     MOUSE_HOTKEYS | {f"f{i}" for i in range(1, 25)} | set("abcdefghijklmnopqrstuvwxyz0123456789")
 )
 # Steven, 2026-12-07 ("加组合键 Ctrl+F9"; deviation 214): a keyboard key may have modifiers
-# before it, `ctrl+f9`. Kept in this order (`alt+ctrl+a` is `ctrl+alt+a`); left and right count
+# before it, `ctrl+e`. Kept in this order (`alt+ctrl+a` is `ctrl+alt+a`); left and right count
 # alike, and a combo fires only with exactly its modifiers held (copilot/control/hotkeys.py)
 HOTKEY_MODIFIERS = ("ctrl", "shift", "alt")
 HOTKEY_HELP = (
     "use mouse4, mouse5, middle, f1-f24, a-z, 0-9; a keyboard key may have ctrl, shift, alt "
-    "before it (ctrl+f9)"
+    "before it (ctrl+e)"
 )
 
 
 def hotkey_name(text: str) -> str:
     """A hotkey as the copilot keeps it: lower case, its modifiers in HOTKEY_MODIFIERS order
-    ("Ctrl+F9" -> "ctrl+f9", "alt+ctrl+a" -> "ctrl+alt+a"). ValueError saying what is wrong."""
+    ("Ctrl+E" -> "ctrl+e", "alt+ctrl+a" -> "ctrl+alt+a"). ValueError saying what is wrong."""
     parts = [part.strip().lower() for part in text.split("+")]
     *modifiers, key = parts
     if not all(parts):
-        raise ValueError(f"hotkey {text!r}: an empty part; write a key (f9) or a combo (ctrl+f9)")
+        raise ValueError(f"hotkey {text!r}: an empty part; write a key (f13) or a combo (ctrl+e)")
     wrong = [m for m in modifiers if m not in HOTKEY_MODIFIERS]
     if wrong:
         raise ValueError(
             f"hotkey {text!r}: {wrong[0]!r} is not a modifier; before the key only ctrl, shift, "
-            f"alt (ctrl+f9)"
+            f"alt (ctrl+e)"
         )
     if len(set(modifiers)) != len(modifiers):
         raise ValueError(f"hotkey {text!r}: a modifier written twice")
     if key in HOTKEY_MODIFIERS:
-        raise ValueError(
-            f"hotkey {text!r}: a modifier alone is no hotkey; end with a key (ctrl+f9)"
-        )
+        raise ValueError(f"hotkey {text!r}: a modifier alone is no hotkey; end with a key (ctrl+e)")
     if key not in HOTKEY_NAMES:
         raise ValueError(f"hotkey {text!r}: unknown key {key!r}; {HOTKEY_HELP}")
     if modifiers and key in MOUSE_HOTKEYS:
@@ -1055,7 +1053,7 @@ def hotkey_name(text: str) -> str:
 
 
 def hotkey_label(name: str) -> str:
-    """A hotkey as people write it: "ctrl+f9" -> "Ctrl+F9", "f13" -> "F13" (the start window)."""
+    """A hotkey as people write it: "ctrl+e" -> "Ctrl+E", "f13" -> "F13" (the start window)."""
     return "+".join(p.capitalize() if p in HOTKEY_MODIFIERS else p.upper() for p in name.split("+"))
 
 
@@ -1070,8 +1068,9 @@ class HotkeysConfig(_Strict):
     join: str | None = None
     # Steven, 2026-12-07: "F9 is okay, make the key configurable": the units selected go
     # scouting (scout_run); the start window offers SCOUT_KEYS. Then ("加组合键 Ctrl+F9";
-    # deviation 214): F9 alone opens SC2's own achievements panel, so Ctrl+F9
-    scout: str | None = "ctrl+f9"
+    # deviation 214): F9 alone opens SC2's own achievements panel, so Ctrl+F9; and SC2 opened
+    # it for Ctrl+F9 too (2026-12-08, "other combined key, like ctrl+e?"; deviation 217)
+    scout: str | None = "ctrl+e"
 
     @field_validator("master", "mute", "dodge", "split", "retreat", "blink", "join", "scout")
     @classmethod

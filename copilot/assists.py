@@ -28,7 +28,7 @@ A new behavior shows up here (and in the window) once it is built and has its co
                                                      this configurable in option page"): what a
                                                      scout does after its route (scout_after=
                                                      home|watch|loop) and the scout key
-                                                     (scout_key=ctrl+f9|f13|...|off; off: no
+                                                     (scout_key=ctrl+e|f13|...|off; off: no
                                                      key)
 
 The numbers (Steven, 2026-11-29: "自动编队是编到哪一队，是用我的默认的 2，还是用用户可以指定的
@@ -82,10 +82,12 @@ GROUP_NUMBERS = (
 MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its switch turns it off)
 # The scout key's choices in the start window (2026-12-07; Steven: "F9 is okay, make the key
 # configurable"). F9 alone opens SC2's achievements panel (his test), so Ctrl+F9 ("加组合键
-# Ctrl+F9"; deviation 214: docs/manual-test.md asks him to check SC2 does nothing with it);
-# F13-F16 SC2 never binds. Any hotkey config.hotkey_name takes works from a --config file. A
-# remembered f9 (start-last.json) is not a choice any more: the window starts on the default.
-SCOUT_KEYS = ("ctrl+f9", "f13", "f14", "f15", "f16")
+# Ctrl+F9"; deviation 214); SC2 opened it for Ctrl+F9 too, so Ctrl+E (2026-12-08, "other
+# combined key, like ctrl+e?"; deviation 217: docs/manual-test.md asks him to check SC2 does
+# nothing with it); F13-F16 SC2 never binds. Any hotkey config.hotkey_name takes works from a
+# --config file. A remembered f9 or ctrl+f9 (start-last.json) is not a choice any more: the
+# window starts on the default.
+SCOUT_KEYS = ("ctrl+e", "f13", "f14", "f15", "f16")
 # (id, its key in the config, its choices): one of a list (CHOICE); `off` is the config's null
 CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("scout_after", ("behaviors", "scout_run", "after"), SCOUT_AFTER),

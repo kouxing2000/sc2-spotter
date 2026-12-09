@@ -195,7 +195,7 @@ def test_mouse_buttons_fire_whatever_is_held() -> None:
     listener.key_pressed("ctrl_l")
     listener.handle("mouse5")
     assert listener.drain() == ["master"]
-    listener.press_combo("ctrl+f9")
+    listener.press_combo("ctrl+e")
     assert listener.drain() == ["scout"]
 
 
@@ -241,6 +241,53 @@ def test_the_listener_hears_pynputs_keys(monkeypatch: pytest.MonkeyPatch) -> Non
     press(keyboard.Key.f9, False)  # f9 alone: not bound
     press(keyboard.KeyCode(vk=0x41, char="a"), False)
     assert listener.drain() == ["scout", "split"]
+    listener.shutdown()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="pynput's Windows key objects (vk names)")
+def test_the_default_scout_key_ctrl_e_fires_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The default scout key, Ctrl+E (2026-12-08, deviation 217), as pynput reports it on
+    Windows: E's virtual key 0x45 with the control character chr(5). Held, Windows repeats
+    both ctrl's and E's presses: one scout. E alone, or E still held after ctrl is let go,
+    sends none (E is SC2's: the MULE, a build key)."""
+    from pynput import keyboard
+
+    made: list[dict[str, Any]] = []
+
+    class FakeListener:
+        def __init__(self, **callbacks: Any) -> None:
+            made.append(callbacks)
+
+        def start(self) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(keyboard, "Listener", FakeListener)
+    listener = HotkeyListener(config().hotkeys)
+    assert listener.bindings["ctrl+e"] == "scout"
+    assert listener.start() == []
+    (callbacks,) = made
+    press, release = callbacks["on_press"], callbacks["on_release"]
+    ctrl_e = keyboard.KeyCode(vk=0x45, char="\x05")
+    assert keyboard_key_name(ctrl_e, windows=True) == "e"
+    press(keyboard.Key.ctrl_l, False)
+    for _ in range(5):  # held: the first press and four repeats
+        press(ctrl_e, False)
+    press(keyboard.Key.ctrl_l, False)  # ctrl's own repeat
+    release(ctrl_e, False)
+    release(keyboard.Key.ctrl_l, False)
+    assert listener.drain() == ["scout"]
+    plain_e = keyboard.KeyCode(vk=0x45, char="e")
+    press(plain_e, False)  # E alone
+    release(plain_e, False)
+    press(keyboard.Key.ctrl_l, False)
+    press(ctrl_e, False)
+    release(keyboard.Key.ctrl_l, False)
+    press(plain_e, False)  # E still held after ctrl came up: a repeat, and E alone anyway
+    release(plain_e, False)
+    assert listener.drain() == ["scout"]
     listener.shutdown()
 
 
@@ -358,7 +405,7 @@ def test_keytest_lines_say_what_a_press_is_bound_to() -> None:
 def test_keytest_names_combos_once_per_press() -> None:
     chords, bindings = KeyChords(), {"ctrl+f9": "scout"}
     line = keytest_line(chords, "ctrl_l", "key Key.ctrl_l", bindings)
-    assert line == "ctrl_l: ctrl, a modifier: hold it and press a key (ctrl+f9)"
+    assert line == "ctrl_l: ctrl, a modifier: hold it and press a key (ctrl+e)"
     assert keytest_line(chords, "ctrl_l", "key Key.ctrl_l", bindings) is None  # held: repeats
     line = keytest_line(chords, "f9", "key Key.f9", bindings)
     assert line is not None and line.startswith("ctrl+f9: bound to scout")
@@ -384,7 +431,7 @@ def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(hotkeys, "run_keytest", fake)
     assert cli.main(["keytest", "--seconds", "5"]) == 0
-    bindings = {"mouse5": "master", "mouse4": "mute", "ctrl+f9": "scout"}
+    bindings = {"mouse5": "master", "mouse4": "mute", "ctrl+e": "scout"}
     assert seen == {"bindings": bindings, "seconds": 5.0}
 
 

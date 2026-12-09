@@ -10,11 +10,12 @@ event-tap listener that tells them apart lives only in spikes/s6_input_voice.py 
 macOS side-button bindings are not started (a message says so) and chat commands remain.
 
 Combos (Steven, 2026-12-07: F9 alone opens SC2's achievements panel, "加组合键 Ctrl+F9";
-deviation 214): a keyboard key may be bound with modifiers, `ctrl+f9` (copilot/config.py
+deviation 214; SC2 opens it for Ctrl+F9 too, so the scout key is Ctrl+E since 2026-12-08,
+deviation 217): a keyboard key may be bound with modifiers, `ctrl+e` (copilot/config.py
 hotkey_name). The keyboard listener follows which of ctrl, shift, alt are held from their
 presses and releases (left and right alike: KeyChords) and names each press with them; a
-binding fires only for exactly its name, so `f9` does not fire while ctrl is held and
-`ctrl+f9` not without it. A held key fires once: Windows repeats a held key's press, and a
+binding fires only for exactly its name, so `e` does not fire while ctrl is held and
+`ctrl+e` not without it. A held key fires once: Windows repeats a held key's press, and a
 press of the key pressed last that has not been let go since is a repeat (only the key pressed
 last repeats). Mouse buttons fire whatever is held (the kill switch must always work). Ctrl
 with a letter or digit: pynput's char is then a control character (ctrl+a is chr(1)), so on
@@ -63,7 +64,7 @@ def keyboard_key_name(key: Any, windows: bool = sys.platform == "win32") -> str 
 
 
 def combo_name(modifiers: Iterable[str], key: str) -> str:
-    """A key pressed with these modifiers held, as bindings name it: 'ctrl+f9'; 'f9' alone."""
+    """A key pressed with these modifiers held, as bindings name it: 'ctrl+e'; 'e' alone."""
     held = set(modifiers)
     return "+".join([*(m for m in HOTKEY_MODIFIERS if m in held), key])
 
@@ -71,7 +72,7 @@ def combo_name(modifiers: Iterable[str], key: str) -> str:
 class KeyChords:
     """The keyboard as the listener thread sees it: the modifier keys held and the key pressed
     last, while it is down (module docstring). `press` names a press with the modifiers held
-    ('ctrl+f9'); None for a modifier itself, a key we have no name for, and a repeat."""
+    ('ctrl+e'); None for a modifier itself, a key we have no name for, and a repeat."""
 
     def __init__(self) -> None:
         self.held: set[str] = set()  # the modifier keys down: ctrl_l, shift_r...
@@ -108,7 +109,7 @@ class HotkeyListener:
 
     def handle(self, name: str | None) -> None:
         """Queue the action bound to `name`, if any: a mouse button, or a key with the
-        modifiers held ('ctrl+f9'). Called from a listener thread (a scenario: from its own)."""
+        modifiers held ('ctrl+e'). Called from a listener thread (a scenario: from its own)."""
         if name is not None and name in self.bindings:
             self.events.put(self.bindings[name])
 
@@ -121,7 +122,7 @@ class HotkeyListener:
         self.chords.release(name)
 
     def press_combo(self, combo: str) -> None:
-        """What the keyboard listener hears when `combo` ('ctrl+f9') is pressed and let go:
+        """What the keyboard listener hears when `combo` ('ctrl+e') is pressed and let go:
         its modifiers down, the key down and up, the modifiers up. A scenario's key press (no
         OS input)."""
         *modifiers, key = combo.split("+")
@@ -195,12 +196,12 @@ def keytest_line(
     chords: KeyChords, name: str | None, raw: str, bindings: dict[str, str]
 ) -> str | None:
     """The keytest's line for a keyboard press: a modifier once when it goes down, a key with
-    the modifiers held (ctrl+f9: bound to scout); None for a repeat (a key or modifier held)."""
+    the modifiers held (ctrl+e: bound to scout); None for a repeat (a key or modifier held)."""
     if name in MODIFIER_KEYS:
         if name in chords.held:
             return None
         chords.press(name)
-        return f"{name}: {MODIFIER_KEYS[name]}, a modifier: hold it and press a key (ctrl+f9)"
+        return f"{name}: {MODIFIER_KEYS[name]}, a modifier: hold it and press a key (ctrl+e)"
     if name is not None and name == chords.last:
         return None
     return describe_press(chords.press(name), raw, bindings)
@@ -238,7 +239,7 @@ def run_keytest(cfg: HotkeysConfig, seconds: float, out: Any = print) -> int:
     ]
     for listener in listeners:
         listener.start()
-    out(f"Press each side button (G4-G9...) and key or combo (ctrl+f9) to check; {seconds:.0f} s.")
+    out(f"Press each side button (G4-G9...) and key or combo (ctrl+e) to check; {seconds:.0f} s.")
     out(f"Bound now: {bindings or 'nothing'}")
     deadline = time.monotonic() + seconds
     try:

@@ -35,14 +35,14 @@ support_safety:
   en: "Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at."
   zh: "医疗运输机、棱镜、观察者这类辅助单位挨打时退到部队后面。"
 scout_run:
-  en: "Select units and press the scout key (Ctrl+F9): they scout the enemy natural, main and next bases with move commands only, turn away when shot, say what they see, and come back. Any command of yours takes them back."
-  zh: "选中单位按探路键（Ctrl+F9）：它们只走不打，去探对面二矿、主基地和下一片矿，挨打就躲开，边走边报看到了什么，探完回来。你给它们下任何命令就收回。"
+  en: "Select units and press the scout key (Ctrl+E): they scout the enemy natural, main and next bases with move commands only, turn away when shot, say what they see, and come back. Any command of yours takes them back."
+  zh: "选中单位按探路键（Ctrl+E）：它们只走不打，去探对面二矿、主基地和下一片矿，挨打就躲开，边走边报看到了什么，探完回来。你给它们下任何命令就收回。"
 scout_after:
   en: "What a scout does after its route: go home (workers back to mining, others to your army), watch outside their natural and report their army moving out, or keep circling."
   zh: "探完以后做什么：回家（农民回去采矿，别的回大部队）、在对面二矿外面放哨报出兵，或者一直绕圈探。"
 scout_key:
-  en: "The key that sends the selected units scouting: Ctrl+F9 (F9 alone opens SC2's achievements), or F13-F16 (keys SC2 does not use), or none."
-  zh: "派选中的单位去探路的键：Ctrl+F9（单按 F9 会打开星际2的成就面板），或者 F13–F16（SC2 自己不用的键），或者不用。"
+  en: "The key that sends the selected units scouting: Ctrl+E (F9 and Ctrl+F9 open SC2's achievements), or F13-F16 (keys SC2 does not use), or none."
+  zh: "派选中的单位去探路的键：Ctrl+E（F9 和 Ctrl+F9 都会打开星际2的成就面板），或者 F13–F16（SC2 自己不用的键），或者不用。"
 
 # Macro (off / remind / auto), every race
 idle_worker:

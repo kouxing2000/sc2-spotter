@@ -10503,6 +10503,7 @@ Steven 试了一键探路：F9 星际2自己也用（打开成就面板），按
 - **测试**：`tests/test_controls.py` 加 24 个（键名规整 7 种写法、10 种错写法和报错、组合键和单键是两个键、只认正好的修饰键（左右 Ctrl、Ctrl+Shift、Alt、先松 Ctrl）、按住只算一次（修饰键和键都重复、先按 F9 再按 Ctrl、中间按了别的键）、鼠标键不管修饰键、Ctrl+字母按虚拟键码、用 pynput 真的 Key/KeyCode 对象走一遍监听的回调（假 Listener 类，不装钩子）、keytest 的行）；`tests/test_gui.py` 加 1 个（start-last.json 里的 f9 打开是 Ctrl+F9、不传 `--assist`，f13 照样恢复），`tests/test_launcher.py` 加 1 个；`test_scout_run`、`test_assists`、`test_config`、`test_gui` 的默认键跟着改。
 - **跑了**：`uv run --no-sync copilot scenario scout_run`：`runs/scenario-scout_run-20261207-220559`，**PASS**，数字和合进来时一样（游戏 58.5 秒，墙钟 26.7 秒，0.4 秒派出，32.4 秒探路完，57.2 秒报出兵）。
 - **待 Steven 确认**：Ctrl+F9 在星际2里本身什么都不做（`docs/manual-test.md` 第 8 步）。
+  - 2026-12-08 补：Steven 试了，Ctrl+F9 也会打开成就面板，默认键改成 Ctrl+E，见下面的偏差 217。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2735 个全过。
 
 ### 星际2的窗口出来以后挪到选的屏（偏差 215）
@@ -10583,3 +10584,28 @@ Steven 的 `runs/20261208-204719`（虫族，realtime，无边框）4:44 结束�
 - **偏差**：这是改 burnysc2 的行为（包它的方法），所以记为偏差 216。burnysc2 升级改了那几行，`tests/test_game_end.py` 的源码检查会报出来。
 - **测试**：`tests/test_game_end.py` 5 个：假的 client（`_execute` 回 Steven 那局的样子：帧号 2^32 - 1，玩家 1 Defeat、玩家 2 Victory）走一遍 burnysc2 那两步，不抛错、第二次请求不带帧号、`_game_result` 是 {1: Defeat, 2: Victory}；范围里的帧号（含 2^32 - 1 本身）照原样要；`install()` 只包一层；burnysc2 源码里还有 `with suppress(ProtocolError):`、`state = await client.observation(state.observation.observation.game_loop + 1)`、`if not self.in_game or result.observation.player_result:` 这些行，`game_loop` 还是 uint32；不包时确实抛同样的 ValueError。
 - **没验证的**：真的对局里退出 / 投降后结果写成 Defeat。Claude 只能开窗口模式的局；`autotest --fast` 是正常打完的，不走这条路。Steven 下次 F10 退出或投降时看开局窗口的结果和 `summary.json` 的 `result`。
+
+### 探路键改成 Ctrl+E（偏差 217）
+
+Steven：“CTRL+F9一样没有用，还像F9一样会触发任务窗口”，问能不能换 “other combined key, like ctrl+e?”。偏差 214 的 Ctrl+F9 和单按 F9 一样，星际2会打开成就面板。
+
+- **原因**：看来星际2的 F9 不管按没按着 Ctrl 都会打开成就面板。副驾这边的组合键没问题（只在按着 Ctrl 时才算），问题在游戏也收到了这个键，副驾管不了游戏怎么处理。
+- **改法**：
+  - `hotkeys.scout` 的默认值在 `config/default.yaml` 和 `copilot/config.py` 里都改成 `ctrl+e`。
+  - 开局窗口 **辅助** 页的“探路键”下拉改成：Ctrl+E（默认）、F13、F14、F15、F16、不用探路键（`copilot/assists.py` 的 `SCOUT_KEYS`）。Ctrl+F9 从选项里去掉。
+  - `runs/start-last.json` 里存着的 `scout_key=f9` 或 `ctrl+f9` 不再是选项，`remembered_assists` 照原来的规则丢掉它，窗口显示默认的 Ctrl+E，也不传 `--assist`。`--config` 里写 `hotkeys.scout: ctrl+f9` 还能用。
+  - 配置报错和 keytest 里举的例子从 `ctrl+f9` 改成 `ctrl+e`。
+- **按键监听**：不用改。Windows 上按着 Ctrl 按 E，pynput 给的是虚拟键码 0x45 和控制字符 `\x05`，`keyboard_key_name` 按虚拟键码叫它 `e`（偏差 214 已经这么做），所以名字是 `ctrl+e`。按住不放时 Windows 会重复发 Ctrl 和 E 的“按下”，只算一次。单按 E 不算（E 是星际2自己的键）。
+- **文档**：
+  - `docs/assists.yaml`，README 两份的表用 `copilot docs` 重新生成。
+  - `docs/features*.md`、`docs/usage*.md`、开局窗口的说明（`config/ui.*.yaml` 的 `gui_scout_note`，改成“选 SC2 自己没反应的键”）。
+  - `config/default.yaml`、代码里的注释。
+  - `docs/manual-test.md` 的“一键探路”一节：全改成 Ctrl+E。第 8 步请 Steven 分别选着 SCV、轨道控制基地（E 是矿骡）、恶火、死神按 Ctrl+E，看游戏自己有没有反应；星际2把 Ctrl+E 当成 E 的话告诉 Claude。
+- **测试**：
+  - `tests/test_controls.py` 加 1 个：用 pynput 真的 `KeyCode(vk=0x45, char="\x05")` 走一遍默认配置的监听。按住时发 5 次 E 和 Ctrl 的重复，只派一次；单按 E 不派；Ctrl 先松开、E 还按着也不派。
+  - `tests/test_gui.py`：f9 和 ctrl+f9 两种存法打开都是 Ctrl+E（参数化）。
+  - `tests/test_launcher.py`：ctrl+f9 也被丢掉。
+  - `test_scout_run`、`test_assists`、`test_config`、`test_controls` 的默认键跟着改。`test_scout_run` 还加了：Ctrl+F9 和单按 E 都不派。
+- **跑了**：`uv run --no-sync copilot scenario scout_run`（配置快照里 `scout: ctrl+e`，“按键”是 Ctrl 按下、E 按下松开、Ctrl 松开）：`runs/scenario-scout_run-20261208-221108`，**PASS**，11 项检查全过，数字和 Ctrl+F9 那次一样（游戏 58.5 秒，墙钟 23.8 秒，0.4 秒派出，32.4 秒探路完，57.2 秒报出兵）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2775 个全过。
+- **没验证的**：星际2对 Ctrl+E 有没有自己的反应（`docs/manual-test.md` 一键探路第 8 步）。Claude 不能在游戏里真按键，场景里的“按键”是程序直接交给副驾的监听，游戏收不到。
