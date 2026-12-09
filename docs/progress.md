@@ -10710,3 +10710,12 @@ Steven 同意了下面四条（2026-12-08，“按这个改”）。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 全过（第一个提交 2779 个，加上 zerg_build 那条 2780 个）。
 - `uv run --no-sync copilot suite lean`（第一个提交的代码）：61 个里 60 个过，`runs/suite-lean-20261208-215444`，从头到尾 969 秒。z-arena 组（zerg_home 在第一个）一局 40 秒，zerg_home 那段 3.1 秒。不过的是 zerg_build（上面），auto_cancel 和 zerg_queens 都过了。改了 zerg_build 的检查以后只单独重跑了 zerg_build，没有再跑整个 lean。
 - 没有真人对局。没有 push，没有合进 master。
+
+### 落单的女王不去打不过的家门口的仗（偏差 224）
+
+Steven（2026-12-08）看了上面 zerg_build 那次（Simple64 的三矿，一只刚出来的女王独自去打 175 对 225，死了，一次卵都没注）以后说：“落单就别去”。
+
+- 改了什么：家门口的仗估出来打不过（hold_below 以下）时，女王只在有别的自己人一起时才去：这场仗附近已经有我们或盟友的单位、有别的闲着的单位（另一只女王也算）会一起去，或者有我们能打到这群敌人的防御（脊针、孢子、炮台、有兵的地堡）。都没有就不去，摘要里 auto_join 那行多一项“kept out alone”。打得过或者不好说（between）时照旧去。配置 `behaviors.auto_join.home_types_alone`，默认 false；改成 true 就是原来的样子。代码在 `copilot/micro/behaviors/auto_join.py` 的 `_alone`，`Odds` 多记了 `near`（这场仗里算进我们这边的单位）和 `defended`。
+- 单测：`test_a_queen_does_not_go_alone_into_a_losing_fight_at_home`：一只女王对五只蟑螂不去；旁边有一只蟑螂、有第二只女王、或者有脊针时去；`home_types_alone: true` 时一个人也去。
+- 没验证：没有真人对局。zerg_build 里那种三矿的情况现在会让女王留在家，但没有重跑那一局的打架（那两次 zerg_build 都没有打起来）。
+- 偏差 224 的说法：设计里没有女王参战，这是 220 的补充。

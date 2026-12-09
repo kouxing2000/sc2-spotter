@@ -60,7 +60,10 @@ At home (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加�
     town hall, so a queen is never sent off her base's creep. Their leases are outside rule 5's
     army share (the army count leaves them out too). With `home_types_return`, once nothing is
     left for one to join, it walks back to where it stood (a MOVE): an inject queen is back in
-    reach of her hatchery (deviation 220)
+    reach of her hatchery (deviation 220). Not alone into a losing fight at home (Steven,
+    2026-12-08: "落单就别去"; deviation 224): with `home_types_alone` off, one goes only when
+    another of ours is in that fight or would join it (a unit, an ally's, another queen
+    going) or a defense of ours there can shoot it
   - the weighing counts home_types units on our side wherever they are, and, with
     `count_defenses`, our finished defenses that can shoot the group's enemies: ground_range
     for a ground enemy, air_range for a flying one (a spine, a spore against air, a cannon, a
@@ -123,6 +126,8 @@ class Odds:
     state: str
     loop: int
     home: bool = False  # one of its enemies within home_radius of a finished town hall of ours
+    near: frozenset[int] = frozenset()  # ours and allies' in it, and the idle ones that would join
+    defended: bool = False  # a defense of ours counts in it (can shoot its enemies)
 
     @property
     def ratio(self) -> float:
@@ -164,6 +169,7 @@ class AutoJoin(BehaviorBase):
             "home": 0,  # units sent into a losing fight at home (deviation 221)
             "queens": 0,  # home_types units sent into a fight at home (deviation 220)
             "back": 0,  # ...and walked back to where they stood afterwards
+            "alone": 0,  # home_types units kept out of a losing fight at home: alone (224)
         }
         self.held_tags: set[int] = set()  # units a losing fight kept out (stats: how many)
         self._weighed: tuple[Snapshot, dict[int, Odds]] | None = None  # this step's
@@ -335,11 +341,12 @@ class AutoJoin(BehaviorBase):
                 ):
                     near.setdefault(u.tag, u)
             ours = sum(self.strength(u) for u in near.values())
-            ours += sum(
+            guard = [
                 self.defense_strength(d, group)
                 for d in defenses
                 if distance(d.position, center) <= r
-            )
+            ]
+            ours += sum(guard)
             last = min(before, key=lambda o: distance(o.center, center), default=None)
             if last is not None and distance(last.center, center) > r:
                 last = None
@@ -347,6 +354,7 @@ class AutoJoin(BehaviorBase):
                 before.remove(last)
             at_home = any(self.home.at_home(e.position, snap) for e in group)
             odds = Odds(center, ours, theirs, BETWEEN, snap.loop, at_home)
+            odds.near, odds.defended = frozenset(near), any(g > 0 for g in guard)
             odds.state = self._state(odds.ratio, last.state if last is not None else BETWEEN)
             if odds.state != (last.state if last is not None else None):
                 if odds.state == EVEN:
@@ -393,6 +401,8 @@ class AutoJoin(BehaviorBase):
             odds = weighed[e.tag]
             if odds.state == LOSING and not odds.home:
                 continue
+            if hall is not None and self._alone(unit, odds):
+                continue  # a queen alone into a losing fight at home: not (deviation 224)
             if hall is not None and distance(e.position, hall.position) > (
                 self.join.home_types_radius
             ):
@@ -402,6 +412,18 @@ class AutoJoin(BehaviorBase):
             if d <= reach and (best is None or d < best[0]):
                 best = (d, e.position, odds)
         return (best[1], best[2]) if best is not None else None
+
+    def _alone(self, unit: UnitView, odds: Odds) -> bool:
+        """A losing fight at home where nobody else of ours is or would be (no unit, no ally's,
+        no other queen going, no defense that can shoot it): a home_types unit stays out
+        unless `home_types_alone` (Steven, 2026-12-08: "落单就别去")."""
+        return (
+            odds.state == LOSING
+            and odds.home
+            and not self.join.home_types_alone
+            and not odds.defended
+            and odds.near <= {unit.tag}
+        )
 
     def _held_back(self, unit: UnitView, snap: Snapshot) -> bool:
         """An idle unit within join_radius of a fight we are losing away from home."""
@@ -427,6 +449,10 @@ class AutoJoin(BehaviorBase):
         for unit in idle if fights else ():
             aim = self.target(unit, snap)
             if aim is None:
+                alone = unit.type_name in self.home_types and any(
+                    self._alone(unit, o) for o in self.odds
+                )
+                self.stats["alone"] += alone
                 if self._held_back(unit, snap):
                     held = True
                     self.held_tags.add(unit.tag)
@@ -515,5 +541,6 @@ class AutoJoin(BehaviorBase):
             "line": f"auto_join: {s['even']} even fights, {s['losing']} losing ones, "
             f"{s['held']} held back, {s['far']} joined from farther, "
             f"{s['retreats']} of your retreats left alone; at home {s['home']} sent into "
-            f"losing fights, queens sent {s['queens']} times ({s['back']} walked back)",
+            f"losing fights, queens sent {s['queens']} times ({s['back']} walked back, "
+            f"{s['alone']} kept out alone)",
         }

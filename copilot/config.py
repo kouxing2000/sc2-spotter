@@ -765,6 +765,9 @@ class AutoJoinConfig(BehaviorConfig):
     # once there is nothing left for them to join, they walk back to where they stood (an
     # inject queen back in reach of her hatchery)
     home_types_return: bool = True
+    # Steven, 2026-12-08 ("落单就别去"; deviation 224): false: one does not go alone into a
+    # fight at home that weighs losing (nobody else of ours in it or joining, no defense)
+    home_types_alone: bool = False
     # our finished defenses count on our side when they can shoot the fight's enemies (a spine
     # crawler the ground ones, a spore the air ones; a bunker when loaded)
     count_defenses: bool = True

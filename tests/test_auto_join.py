@@ -396,6 +396,30 @@ def test_a_losing_fight_at_home_is_defended_and_not_announced() -> None:
     assert not away.odds[0].home
 
 
+def test_a_queen_does_not_go_alone_into_a_losing_fight_at_home() -> None:
+    """Steven 2026-12-08 ("落单就别去"; deviation 224): a queen alone against five roaches at
+    her hatchery stays out (and is counted); with a roach of ours there, a second queen
+    going, or a spine that can shoot them, she goes; home_types_alone on: alone too."""
+    roaches = [roach(900 + i, (58.0, 46.0 + 2 * i)) for i in range(5)]
+    alone = at_home()
+    snap = zsnap([hatch(), zqueen(30, (53.0, 50.0))], roaches)
+    assert alone.find_triggers(snap) == []
+    assert alone.odds[0].state == "losing" and alone.odds[0].home
+    assert alone.stats["alone"] == 1 and alone.notice(snap) is None
+    assert "1 kept out alone" in alone.report()["line"]
+    with_roach = zsnap([hatch(), zqueen(30, (53.0, 50.0)), roach(5, (54.0, 52.0))], roaches)
+    assert {r.tag for r in at_home().find_triggers(with_roach)} == {5, 30}
+    two = zsnap([hatch(), zqueen(30, (53.0, 50.0)), zqueen(31, (52.0, 48.0))], roaches)
+    assert {r.tag for r in at_home().find_triggers(two)} == {30, 31}
+    spine = unit(40, "SPINECRAWLER", pos=(55.0, 50.0), is_structure=True, ground_range=7.0)
+    guarded = at_home()
+    assert [
+        r.tag
+        for r in guarded.find_triggers(zsnap([hatch(), spine, zqueen(30, (53.0, 50.0))], roaches))
+    ] == [30]
+    assert [r.tag for r in at_home(home_types_alone=True).find_triggers(snap)] == [30]
+
+
 def test_home_is_an_enemy_of_the_group_within_home_radius() -> None:
     r = CFG.behaviors.auto_join.home_radius
     front = marine(90, (50.0 + r + 2.0, 50.0))
