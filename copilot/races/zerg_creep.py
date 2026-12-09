@@ -29,7 +29,15 @@ Steven, 2026-11-24 ("Yes, those three"), two more jobs:
   home   a creep queen waiting for energy (or with no spot) walks back to `home_distance` (4)
          from the nearest finished hatchery, on her side of it, when she is further than
          home_distance + `home_slack` (8) and within HOME_MAX of one; an inject queen after her
-         spare tumor, to her own. A MOVE, never an attack: no fighting.
+         spare tumor, to her own. A MOVE, never an attack: no fighting (but see give_way).
+
+Give way (Steven, 2026-12-08, `give_way`; deviation 223): while a fight is at our base
+(copilot/micro/home.py, auto_join's test: a fighting enemy within behaviors.auto_join.home_radius
+of a finished hatchery), no queen is sent to place a tumor, neither a creep queen's nor an inject
+queen's spare one (the walk home still goes), and a queen walking home attack-moves
+(ATTACK_ATTACK, as auto_join's joins) instead of moving: one that set off with a MOVE before the
+fight is sent the attack-move once. A tumor's spread goes on (no queen in it). remind mode says
+nothing then. A trip already under way when the fight starts is left to finish.
 
 Lanes (Steven, 2026-11-25: "did we try to balance them between bases?"; Z32): each of the
 first `creep_queens` (auto_queens') creep queens has her own goal and her own home base, so they
@@ -70,8 +78,9 @@ from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import LOOPS_PER_SECOND, seconds_to_loops
-from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.lease.models import ATTACK_ATTACK, Command, Lease, LeaseRequest
 from copilot.macro.base import MacroBase
+from copilot.micro.home import HomeFights
 from copilot.races.base import RaceProfile
 from copilot.races.zerg_macro import INJECT, INJECT_BUFF, ORDER_SETTLE_S, QUEEN, QueenRoles
 from copilot.races.zerg_settings import AutoCreepConfig
@@ -248,6 +257,7 @@ class Spots:
 
 
 MOVE = AbilityId.MOVE_MOVE.value
+WALKS = frozenset({MOVE, ATTACK_ATTACK})  # the walk home: a move, or an attack-move (give_way)
 INJECT_RINGS = (0.0, 1.0, 2.0)  # inject_reach minus these: her own hatchery's creep
 HOME_NEAR = 2.0  # a queen this close to her home spot is there
 TEAM_S = 5.0  # the allies' bases and the enemy starts are read again this often (Z33)
@@ -280,10 +290,18 @@ class AutoCreep(MacroBase):
     id = "auto_creep"
     structures = True  # it leases tumors (buildings) as well as queens
 
-    def __init__(self, cfg: AutoCreepConfig, race: RaceProfile, roles: QueenRoles) -> None:
+    def __init__(
+        self, cfg: AutoCreepConfig, race: RaceProfile, roles: QueenRoles, home: HomeFights
+    ) -> None:
+        """`home`: auto_join's fights at our base (copilot/micro/home.py; give_way)."""
         super().__init__(cfg, race)
         self.creep_cfg = cfg
         self.roles = roles
+        self.home_fights = home
+        self._fight_at: tuple[int, bool] = (-1, False)  # (loop, a fight at home then)
+        self._gave_way_to: set[int] = set()  # queens held from a tumor in this fight
+        self.gave_way = 0  # queens held from a tumor by a fight at home (once a fight each)
+        self.fight_walks = 0  # walks home sent as an attack-move (a fight at home)
         self.unit_types = frozenset({QUEEN, BURROWED})
         # from the bot (bot_query); tests set them
         self.grid: CreepMap | None = None
@@ -490,14 +508,20 @@ class AutoCreep(MacroBase):
             out.append(self.request(unit.tag, reason=f"{job.kind} at {job.spot}"))
 
         self.assign_lanes(snap, roles, spots.goals)
+        fight = self.fight_at_home(snap)
+        if not fight:
+            self._gave_way_to = set()
         for q in self.free_queens(snap, roles.creep):  # a tumor, else home
             lane = self.lanes.get(q.tag)  # her own goal and base (Z32); none: as before
             goals = None if lane is None else ([lane.goal] if lane.goal is not None else [])
-            if (
+            wants = (
                 q.energy >= c.min_energy
                 and not spots.enemy_near(q.position)
                 and looks < MAX_SOURCES
-            ):
+            )
+            if wants and fight:  # a fight at home: no tumor trip, the walk home still
+                self._give_way(q.tag)
+            elif wants:
                 looks += 1
                 spot = spots.best(q.position, c.queen_reach, QUEEN_RINGS, False, goals)
                 if spot is not None:
@@ -525,6 +549,9 @@ class AutoCreep(MacroBase):
                     and not spots.enemy_near(q.position)
                     and looks < MAX_SOURCES
                 ):
+                    if fight:  # her spare tumor waits too (give_way)
+                        self._give_way(q.tag)
+                        continue
                     looks += 1
                     spot = spots.best(hall.position, c.inject_reach, INJECT_RINGS, False)
                     if spot is not None:
@@ -543,6 +570,19 @@ class AutoCreep(MacroBase):
                 else:
                     ask(t, Job("spread", spot))
         return out
+
+    def fight_at_home(self, snap: Snapshot) -> bool:
+        """give_way on and a fight at our base now (copilot/micro/home.py), once a loop."""
+        if not self.creep_cfg.give_way:
+            return False
+        if self._fight_at[0] != snap.loop:
+            self._fight_at = (snap.loop, self.home_fights.any(snap))
+        return self._fight_at[1]
+
+    def _give_way(self, tag: int) -> None:
+        if tag not in self._gave_way_to:
+            self._gave_way_to.add(tag)
+            self.gave_way += 1
 
     def _failed(self, tag: int, loop: int) -> None:
         self._fails[tag] = self._fails.get(tag, 0) + 1
@@ -563,13 +603,26 @@ class AutoCreep(MacroBase):
             self.spreads += 1
             return Command(TUMOR_SPREAD, target_point=job.spot)
         if issued is not None:
-            return self.reassert(unit, lease) if lease.following_group_order() else None
+            if lease.following_group_order():
+                return self.reassert(unit, lease)
+            walk = issued.command
+            if (
+                walk.ability_id == MOVE
+                and walk.target_point is not None
+                and self.fight_at_home(snap)
+            ):  # walking home as a fight starts at our base: fight on the way (give_way)
+                self.fight_walks += 1
+                return Command.attack_move_to(walk.target_point)
+            return None
         if job is None:
             return None
         self._order_seen.discard(unit.tag)
         self._sent_kind[unit.tag] = job.kind
         if job.kind == "home":
             self.home_trips += 1
+            if self.fight_at_home(snap):
+                self.fight_walks += 1
+                return Command.attack_move_to(job.spot)
             return Command(MOVE, target_point=job.spot)
         if job.kind == "spare":
             self.spare_sent += 1
@@ -609,7 +662,7 @@ class AutoCreep(MacroBase):
                 self.refused_spots.append(spot)  # not there again
             self._order_seen.discard(unit.tag)
             return True
-        if command.ability_id == MOVE:  # home
+        if command.ability_id in WALKS:  # home (an attack-move in a fight at home)
             if spot is not None and distance(unit.position, spot) <= HOME_NEAR:
                 return True
         elif spot is not None and any(
@@ -644,6 +697,8 @@ class AutoCreep(MacroBase):
 
     def remind(self, snap: Snapshot) -> str | None:
         self._wanted_loop = snap.loop
+        if self.fight_at_home(snap):  # no "可以铺军毯" during a fight at our base (give_way)
+            return None
         return self.reminder("creep_ready", snap) if self.creep_queens(snap) else None
 
     # ------------------------------------------------------------ the bot (read-only)
@@ -734,8 +789,11 @@ class AutoCreep(MacroBase):
                 f"creep {share} of the placeable ground; lanes {len(self.lanes)} (goals "
                 f"{self.lane_goals()}, homes {self.lane_homes()}), {self.lane_changes} changed, "
                 f"{self.extras} creep queens beyond creep_queens (no lane: any goal, the "
-                f"nearest hatchery)"
+                f"nearest hatchery); a fight at home held {self.gave_way} queens' tumors, "
+                f"{self.fight_walks} walks home as an attack-move"
             ),
+            "gave_way": self.gave_way,
+            "fight_walks": self.fight_walks,
             "queen_sent": self.queen_sent,
             "queen_placed": self.queen_placed,
             "spare_sent": self.spare_sent,

@@ -195,6 +195,10 @@ auto_creep:
   home: true                 # a creep queen waiting for energy walks back near a hatchery
   home_distance: 4.0         # to 4 from the nearest hatchery, on her side
   home_slack: 4.0            # when she is further than 4 + 4 = 8 from it
+  # Steven 2026-12-08 (docs/progress.md deviation 223): while a fight is at our base
+  # (behaviors.auto_join.home_radius), no queen goes to place a tumor (spare ones too), and a
+  # queen walking home attack-moves (fights on the way)
+  give_way: true
 
 # Z18 (Steven, 2026-11-24): the coach says 补领主 while auto_supply is on auto when the copilot
 # could not make the overlord (your money or larva went to your own units): blocked, or 2 supply

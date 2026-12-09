@@ -753,6 +753,21 @@ class AutoJoinConfig(BehaviorConfig):
         "BANELINGBURROWED",
     ]
     uncounted_types: list[UnitName] = ["INTERCEPTOR"]
+    # Steven 2026-12-08 ("我的虫族女王离得很近都不主动参加战斗"; deviations 220-223): a fight at
+    # home (a fighting enemy within home_radius of a finished town hall of ours) is defended
+    # even when it weighs losing (no "too many enemies"); Zerg's auto_creep gives way to it
+    home_radius: float = Field(default=16.0, gt=0.0)
+    # units outside the army that join a fight at home only: they and the enemy they go for
+    # within home_types_radius of the same finished town hall (about a hatchery's own creep,
+    # unverified); they count in the weighing wherever they are
+    home_types: list[UnitName] = ["QUEEN"]
+    home_types_radius: float = Field(default=12.0, gt=0.0)
+    # once there is nothing left for them to join, they walk back to where they stood (an
+    # inject queen back in reach of her hatchery)
+    home_types_return: bool = True
+    # our finished defenses count on our side when they can shoot the fight's enemies (a spine
+    # crawler the ground ones, a spore the air ones; a bunker when loaded)
+    count_defenses: bool = True
 
     @model_validator(mode="after")
     def _odds(self) -> AutoJoinConfig:

@@ -12,6 +12,7 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import seconds_to_loops
 from copilot.lease.models import ATTACK_ATTACK, Command
 from copilot.micro.behaviors.auto_join import HOLDPOSITION_HOLD, AutoJoin
+from copilot.races import non_army_types
 from copilot.snapshot import UnitView
 
 CFG = config()
@@ -301,3 +302,192 @@ def _lease(tag: int):  # type: ignore[no-untyped-def]
     from copilot.lease.models import Lease, OrderSnapshot
 
     return Lease(tag, "auto_join", 40, 100, 11, OrderSnapshot(None), "keep")
+
+
+# ---------------------------------------------------------------- at home (deviations 220-223)
+# Steven 2026-12-08: "我的虫族女王离得很近都不主动参加战斗", "附近兵自动加入附近战斗……女王应该
+# 也属于其中一种兵种啊". Zerg: a hatchery at (50, 50); queens are not army (Z5) but join there.
+
+ZERG_NON_ARMY = non_army_types("zerg")
+HOME_VALUES = {
+    **RACE_VALUES,
+    "QUEEN": 150.0,
+    "SPINECRAWLER": 100.0,
+    "SPORECRAWLER": 75.0,
+    "BUNKER": 100.0,
+    "MUTALISK": 200.0,
+    "HATCHERY": 300.0,
+}
+
+
+def at_home(**changes: Any) -> AutoJoin:
+    cfg = CFG.behaviors.auto_join.model_copy(update=changes)
+    join = AutoJoin(cfg, CFG.threats)
+    join.value_of = HOME_VALUES.get
+    return join
+
+
+def hatch(tag: int = 1, pos: tuple[float, float] = (50.0, 50.0), **kw: Any) -> UnitView:
+    return fakes.hatchery(tag, pos, **kw)
+
+
+def zqueen(tag: int, pos: tuple[float, float], **kw: Any) -> UnitView:
+    """A queen as the game data has her: 5 range against ground, 7 against air."""
+    values: dict[str, Any] = {"ground_range": 5.0, "air_range": 7.0, "health_max": 175.0, **kw}
+    return fakes.queen(tag, pos, **values)
+
+
+def zsnap(own: list[UnitView], enemies: list[UnitView], **kw: Any):  # type: ignore[no-untyped-def]
+    return snapshot(own, enemies, non_army=ZERG_NON_ARMY, **kw)
+
+
+def test_a_queen_at_home_joins_a_fight_there_outside_the_army_share() -> None:
+    """Her hatchery 3 away, a zergling 5 from her and 8 from the hatchery: one attack-move,
+    not counted in rule 5's army share (queens are not in the army count either)."""
+    join = at_home()
+    snap = zsnap([hatch(), zqueen(30, (53.0, 50.0))], [ling(900, (58.0, 50.0))])
+    [request] = join.find_triggers(snap)
+    assert request.tag == 30 and not request.share and "at home" in request.reason
+    assert join.step(snap.own[30], _lease(30), snap) == Command.attack_move_to((58.0, 50.0))
+    assert join.stats["queens"] == 1 and join.posts == {30: (53.0, 50.0)}
+    army = zsnap([hatch(), roach(5, (52.0, 50.0))], [ling(900, (58.0, 50.0))])
+    assert at_home().find_triggers(army)[0].share  # army: in the share as before
+
+
+def test_a_queen_stays_away_from_home_and_off_her_base() -> None:
+    """Never chased off her base's creep: no finished hatchery within home_types_radius (12)
+    of her, or the enemy beyond it from her hatchery (a roach of ours is in that fight and
+    joins; she does not), or burrowed, or home_types empty."""
+    lings = [ling(900, (58.0, 50.0))]
+    no_base = zsnap([zqueen(30, (53.0, 50.0)), roach(5, (57.0, 52.0))], lings)
+    assert [r.tag for r in at_home().find_triggers(no_base)] == [5]
+    building = zsnap([hatch(build_progress=0.5), zqueen(30, (53.0, 50.0))], lings)
+    assert at_home().find_triggers(building) == []
+    far = zsnap(
+        [hatch(), zqueen(30, (56.0, 50.0)), roach(5, (61.0, 50.0))],
+        [ling(900, (64.0, 50.0))],  # 14 from the hatchery, 8 from her
+    )
+    assert [r.tag for r in at_home().find_triggers(far)] == [5]
+    burrowed = unit(31, "QUEENBURROWED", pos=(53.0, 50.0), is_burrowed=True)
+    assert at_home().find_triggers(zsnap([hatch(), burrowed], lings)) == []
+    off = at_home(home_types=[])
+    assert off.find_triggers(zsnap([hatch(), zqueen(30, (53.0, 50.0))], lings)) == []
+
+
+def test_a_losing_fight_at_home_is_defended_and_not_announced() -> None:
+    """Six roaches at the hatchery against a roach and a queen: losing, but at home: both
+    join (as in between: join_radius, min_human_quiet_ms), no "too many enemies". The same
+    fight away from home holds the roach back and the coach says so."""
+    roaches = [roach(900 + i, (60.0, 48.0 + i)) for i in range(6)]  # 10 from the hatchery
+    own = [hatch(), roach(5, (54.0, 50.0)), zqueen(30, (52.0, 52.0))]
+    join = at_home()
+    snap = zsnap(own, roaches)
+    requests = {r.tag: r for r in join.find_triggers(snap)}
+    odds = join.odds[0]
+    assert odds.state == "losing" and odds.home
+    assert set(requests) == {5, 30}
+    assert requests[5].min_human_quiet_loops == CFG.behaviors.auto_join.min_human_quiet_loops
+    assert join.notice(snap) is None and join.held_tags == set()
+    join.step(snap.own[5], _lease(5), snap)
+    assert join.stats["home"] == 1
+    away = at_home()
+    abroad = zsnap([roach(5, (54.0, 50.0))], roaches)
+    assert away.find_triggers(abroad) == [] and away.notice(abroad) == "join_outnumbered"
+    assert not away.odds[0].home
+
+
+def test_home_is_an_enemy_of_the_group_within_home_radius() -> None:
+    r = CFG.behaviors.auto_join.home_radius
+    front = marine(90, (50.0 + r + 2.0, 50.0))
+    near = at_home()
+    near.weigh(zsnap([hatch(), front], [ling(900, (50.0 + r - 0.5, 50.0))]))
+    assert near.odds[0].home
+    far = at_home()
+    far.weigh(zsnap([hatch(), front], [ling(900, (50.0 + r + 4.0, 50.0))]))
+    assert not far.odds[0].home
+
+
+def test_a_fight_at_home_for_auto_creep_too() -> None:
+    """copilot/micro/home.py (shared with Zerg's auto_creep): a fighting enemy near a finished
+    town hall on the ground; a flying command center, banelings and an enemy far from the
+    hall are none."""
+    from copilot.micro.home import HomeFights
+
+    home = HomeFights.of_config(CFG.behaviors.auto_join, CFG.threats)
+    lings = [ling(900, (58.0, 50.0))]
+    assert home.any(zsnap([hatch()], lings))
+    flying = unit(1, "COMMANDCENTERFLYING", pos=(50.0, 50.0), is_structure=True)
+    assert not home.any(zsnap([flying], lings))
+    bane = unit(901, "BANELING", pos=(58.0, 50.0), ground_range=0.25)
+    assert not home.any(zsnap([hatch()], [bane]))
+    out = [marine(90, (80.0, 50.0))]
+    assert not home.any(zsnap([hatch(), *out], [ling(900, (84.0, 50.0))]))
+
+
+def test_the_weighing_counts_queens_and_the_defenses_that_can_shoot() -> None:
+    """Ours: the queen (wherever she is: busy here), the spine against ground; the spore only
+    against the mutalisk; an unfinished spine never; a loaded bunker with its cargo as
+    marines, an empty one not."""
+    from copilot.snapshot import OrderView
+
+    busy = zqueen(30, (55.0, 50.0), orders=(OrderView(AbilityId.MOVE_MOVE.value),))
+    spine = unit(40, "SPINECRAWLER", pos=(56.0, 52.0), is_structure=True, ground_range=7.0)
+    spore = unit(41, "SPORECRAWLER", pos=(56.0, 48.0), is_structure=True, air_range=7.0)
+    building = replace(spine, tag=42, build_progress=0.5)
+    bunker = unit(43, "BUNKER", pos=(57.0, 46.0), is_structure=True, cargo=4)
+    empty = replace(bunker, tag=44, cargo=0)
+    own = [hatch(), busy, spine, spore, building, bunker, empty]
+    join = at_home()
+    join.weigh(zsnap(own, [ling(900, (60.0, 50.0))]))
+    assert join.odds[0].ours == 150.0 + 100.0 + (100.0 + 4 * 50.0)
+    muta = unit(901, "MUTALISK", pos=(60.0, 50.0), is_flying=True, ground_range=3.0)
+    join = at_home()
+    join.weigh(zsnap(own, [muta]))
+    assert join.odds[0].ours == 150.0 + 75.0 + (100.0 + 4 * 50.0)  # the spine cannot shoot up
+    plain = at_home(count_defenses=False)
+    plain.weigh(zsnap(own, [ling(900, (60.0, 50.0))]))
+    assert plain.odds[0].ours == 150.0
+
+
+def test_a_queen_walks_back_to_where_she_stood_once_the_fight_is_over() -> None:
+    """Her inject spot stays in reach of her hatchery (auto_inject's 10): back with a MOVE,
+    once she is idle with nothing to join; your order to her ends that."""
+    first = zsnap([hatch(), zqueen(30, (53.0, 50.0))], [ling(900, (58.0, 50.0))])
+    join = at_home()
+    join.find_triggers(first)
+    join.step(first.own[30], _lease(30), first)
+    fighting = zsnap([hatch(), zqueen(30, (57.0, 50.0), orders=(replace_order(),))], [], loop=120)
+    assert join.find_triggers(fighting) == []  # still on her attack-move
+    over = zsnap([hatch(), zqueen(30, (58.0, 50.0))], [], loop=140)
+    [back] = join.find_triggers(over)
+    assert back.tag == 30 and not back.share
+    assert join.step(over.own[30], _lease(30), over) == Command(
+        AbilityId.MOVE_MOVE.value, target_point=(53.0, 50.0)
+    )
+    assert join.stats["back"] == 1 and join.posts == {}
+    yours = at_home()
+    yours.find_triggers(first)
+    yours.step(first.own[30], _lease(30), first)
+    yours.note_human_command(30, observed(130, SMART, [30], (70.0, 50.0)), 130)
+    assert yours.find_triggers(over) == [] and yours.posts == {}
+    stay = at_home(home_types_return=False)
+    stay.find_triggers(first)
+    stay.step(first.own[30], _lease(30), first)
+    assert stay.posts == {} and stay.find_triggers(over) == []
+
+
+def test_pipeline_a_queen_goes_to_the_fight_at_home_not_to_inject() -> None:
+    """Zerg, no army at all (rule 5's army share would allow none): the idle inject queen with
+    an inject due is sent to the zergling at her hatchery; auto_inject (35) asks after auto_join
+    (40) and gets nothing; while she is on her attack-move it leaves her alone."""
+    game = fakes.zerg_game()
+    game.add(hatch(), fakes.pool(), zqueen(30, (53.0, 50.0), energy=50.0))
+    game.add_enemy(ling(900, (58.0, 50.0)))
+    _, sent = game.tick()
+    assert [(t, c.ability_id) for t, c in sent if t == 30] == [(30, ATTACK_ATTACK)]
+    inject = AbilityId.EFFECT_INJECTLARVA.value
+    for _ in range(4):
+        _, sent = game.tick()
+        assert not [t for t, c in sent if c.ability_id == inject]
+    report = game.copilot.behaviors["auto_join"].report()
+    assert report["queens"] == 1 and "queens sent 1 times" in report["line"]

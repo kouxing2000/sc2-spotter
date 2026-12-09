@@ -158,6 +158,10 @@ class AutoCreepConfig(MacroBehaviorConfig):
     home: bool = True
     home_distance: float = Field(default=4.0, ge=0.0)
     home_slack: float = Field(default=4.0, ge=0.0)
+    # Steven 2026-12-08 (deviation 223): while a fight is at our base (auto_join's test:
+    # behaviors.auto_join.home_radius), no queen is sent to place a tumor (her own or a spare
+    # one), and a queen walking home attack-moves instead of moving
+    give_way: bool = True
 
 
 class SupplyWarnConfig(_Strict):

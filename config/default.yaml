@@ -288,6 +288,13 @@ behaviors:
     uncounted_types: [INTERCEPTOR]  # its carrier's cost has it
     notice_cooldown_s: 20.0    # the coach's "too many enemies" at most this often
     skip_types: [SIEGETANKSIEGED, WIDOWMINEBURROWED, LIBERATORAG]  # and hold position
+    # Steven 2026-12-08 ("我的虫族女王离得很近都不主动参加战斗"): defend at home, queens too
+    # (docs/progress.md deviations 220-223)
+    home_radius: 16.0          # a fighting enemy this close to a finished town hall of ours: a fight at home, defended even when losing; Zerg's auto_creep gives way
+    home_types: [QUEEN]        # not army, but they join a fight at home (and count in the weighing)
+    home_types_radius: 12.0    # ...they and the enemy they go for this close to the same town hall (about its creep, unverified)
+    home_types_return: true    # ...and walk back to where they stood once nothing is left to join
+    count_defenses: true       # our defenses that can shoot the fight's enemies count on our side (spine, spore vs air, cannon, loaded bunker)
   # Steven, 2026-12-06/07: "派兵去探路能不能有一个更快捷、更省事的方式？...设置某一个键，就能让这个兵
   # 去探路". Select units, press the scout key (hotkeys.scout, Ctrl+E; or !scout in the chat): they
   # look at the enemy's natural, round its main (mineral line, tech), then its likely next

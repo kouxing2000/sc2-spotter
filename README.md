@@ -34,7 +34,7 @@ Each is `on` or `off`.
 | Split (`baneling_split`) | Spreads your units when Banelings run in. | `!split` | `on` |
 | Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army. | `!retreat` | `on` |
 | Blink back (`blink_back`) | A Stalker low on health and out of shields blinks away (once Blink is researched). | `!blink` | `on` |
-| Join fights (`auto_join`) | Idle army nearby joins a fight it can win, and stays out of a hopeless one. | `!join` | `on` |
+| Join fights (`auto_join`) | Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too. | `!join` | `on` |
 | Kite (`kite`) | Ranged units with the longer range shoot and step back, and chase when the enemy retreats. | `!kite` | `on` |
 | Dodge unseen fire (`unseen_fire`) | Pulls units out of range of an enemy they cannot see, usually one on high ground. | `!unseen` | `on` |
 | Keep formation (`march`) | On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, and support units follow behind. | `!march` | `on` |
@@ -91,7 +91,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 | Auto bile (`auto_bile`) | Ravagers fire Corrosive Bile. | `!bile` | `auto` |
 | Auto inject (`auto_inject`) | Queens inject larvae. | `!inject` | `auto` |
 | Auto queens (`auto_queens`) | Trains enough Queens: one per Hatchery to inject, plus two for creep. | `!queens` | `auto` |
-| Auto creep (`auto_creep`) | Creep Queens place creep tumors, and each tumor spreads once. | `!creep` | `auto` |
+| Auto creep (`auto_creep`) | Creep Queens place creep tumors, and each tumor spreads once; no Queen goes off to place one while your base is under attack. | `!creep` | `auto` |
 
 <!-- assists:macro:end -->
 

@@ -51,6 +51,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     (zerg_macro.Larva), auto_queens and auto_worker the step's supply (the same object); the
     three queen behaviors share the queens' roles (QueenRoles)."""
     from copilot.macro.idle_worker import IdleWorker
+    from copilot.micro.home import HomeFights
     from copilot.races.zerg_casts import AutoBile, AutoTransfuse
     from copilot.races.zerg_creep import AutoCreep
     from copilot.races.zerg_macro import AutoInject, Larva, LarvaDrones, LarvaOverlords, QueenRoles
@@ -72,7 +73,10 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         LarvaDrones(m.auto_worker, race, zerg.larva, larva),
         AutoInject(zerg.auto_inject, race, roles),
         AutoQueens(zerg.auto_queens, race, roles, larva),
-        AutoCreep(zerg.auto_creep, race, roles),
+        # it gives way to a fight at our base: auto_join's test and numbers (deviation 223)
+        AutoCreep(
+            zerg.auto_creep, race, roles, HomeFights.of_config(cfg.behaviors.auto_join, cfg.threats)
+        ),
         AutoTransfuse(zerg.auto_transfuse, race, roles),  # Z40
         AutoBile(zerg.auto_bile, race),  # Z41
     ]
@@ -127,7 +131,7 @@ PROFILE = RaceProfile(
     non_army=frozenset(
         {
             "DRONEBURROWED",
-            "QUEEN",  # injects and creep at home (Z5)
+            "QUEEN",  # injects and creep at home (Z5); auto_join's home_types: fights at home
             "QUEENBURROWED",
             "OVERLORD",
             "OVERLORDTRANSPORT",

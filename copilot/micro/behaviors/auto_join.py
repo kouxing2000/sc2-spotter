@@ -18,7 +18,7 @@ via `support_types`; workers only when sent to attack), `strength` how much.
   - even or winning (ours / theirs at least `join_at`): idle units join from
     `even_join_radius`, and rule 4 holds a unit you ordered only `even_quiet_ms`
   - losing (below `hold_below`): nobody joins, and the coach says "too many enemies" once
-    (at most every `notice_cooldown_s`) when that holds idle units back
+    (at most every `notice_cooldown_s`) when that holds idle units back; not at home (below)
   - in between: as before (join_radius, min_human_quiet_ms)
 A group keeps its odds until the ratio is `hysteresis` past the line (matched to the last
 step's group within weigh_radius; one not seen for `forget_s` is forgotten).
@@ -34,8 +34,12 @@ Never moved:
     off). A move toward the fight is a plain order (rule 4).
   - `skip_types` (sieged tanks, burrowed widow mines, sieged liberators)
   - units below `min_health` (low_hp_retreat just pulled them out; do not send them back)
-  - workers, structures, flying units, and units that cannot shoot ground
-Priority 40: every other micro behavior (retreat 50 and up) wins over it.
+  - workers, structures, flying units, and units that cannot shoot ground; the race's other
+    non-army units (overlords, changelings...), queens away from home (below)
+Priority 40: every other micro behavior (retreat 50 and up) wins over it. Zerg's auto_inject
+(35) takes only idle queens: one auto_join sent is on an attack-move, so an inject waits until
+her fight is over (or she is walked back, below); when both want an idle queen in the same
+step, auto_join asks first.
 
 Banelings (`threats.banelings`) are never a reason to join or a place to run to: attack-moving
 at them undid baneling_split (banelings scenario 2026-11-22: gain 3.8 -> 2.2 with auto_join);
@@ -45,6 +49,23 @@ Nor is an enemy whose spot we have no vision of (Snapshot.enemy_unseen: a roach 
 from high ground): our units cannot shoot it, and attack-moving at it walked the marines that
 unseen_fire had just pulled out of its reach straight back in (kite_amove cliff, 2026-11-25:
 lost 3.5 with unseen_fire, 3.0 without; deviation 106). It counts in the weighing.
+
+At home (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加战斗", "附近兵自动加入附近战斗……
+女王应该也属于其中一种兵种啊"; copilot/micro/home.py, shared with Zerg's auto_creep):
+  - a fight is at home when one of its enemies is within `home_radius` of a finished town hall
+    of ours. Losing there holds nobody back: idle units join as in between, and the coach says
+    nothing (deviation 221)
+  - `home_types` (queens) are not army (RaceProfile.non_army) but join a fight at home: the
+    unit and the enemy it would attack-move to within `home_types_radius` of the same finished
+    town hall, so a queen is never sent off her base's creep. Their leases are outside rule 5's
+    army share (the army count leaves them out too). With `home_types_return`, once nothing is
+    left for one to join, it walks back to where it stood (a MOVE): an inject queen is back in
+    reach of her hatchery (deviation 220)
+  - the weighing counts home_types units on our side wherever they are, and, with
+    `count_defenses`, our finished defenses that can shoot the group's enemies: ground_range
+    for a ground enemy, air_range for a flying one (a spine, a spore against air, a cannon, a
+    planetary fortress), a bunker when loaded (its cargo counted as marines: the units inside
+    are not in the observation) (deviation 222)
 """
 
 from __future__ import annotations
@@ -58,8 +79,10 @@ from sc2.ids.ability_id import AbilityId
 from copilot.config import AutoJoinConfig, ThreatsConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.base import BehaviorBase, Services
+from copilot.micro.home import HomeFights, enemy_army
 from copilot.micro.strength import Strength
 from copilot.snapshot import (
+    DEFENSE_WITHOUT_WEAPON,
     NON_ARMY_TYPES,
     ObservedCommand,
     Point,
@@ -75,6 +98,8 @@ SMART = AbilityId.SMART.value  # a right-click: on the ground, a move
 EVEN, BETWEEN, LOSING = "even", "between", "losing"
 NOTICE = "join_outnumbered"  # config/messages.zh.yaml reminders
 SCREEN = "Too many enemies: not joining"  # ASCII (S4)
+AT_POST = 2.0  # a home_types unit this close to where it stood is back
+CARGO_SLOT = "MARINE"  # a loaded bunker's cargo: each slot counts as one of these
 
 
 @dataclass
@@ -97,6 +122,7 @@ class Odds:
     theirs: float
     state: str
     loop: int
+    home: bool = False  # one of its enemies within home_radius of a finished town hall of ours
 
     @property
     def ratio(self) -> float:
@@ -111,6 +137,11 @@ class AutoJoin(BehaviorBase):
         self.join = cfg
         self.avoid = frozenset(threats.banelings if threats is not None else ())
         self.skip = frozenset(cfg.skip_types)
+        self.home = HomeFights.of_config(cfg, threats)  # the fights, and which are at home
+        self.home_types = frozenset(cfg.home_types)
+        # a home_types unit sent to a fight -> where it stood (it walks back: home_types_return)
+        self.posts: dict[int, Point] = {}
+        self._back: dict[int, Point] = {}  # this step's: units sent back to their post
         self._weights = Strength.of_config(cfg)  # how much a unit adds to a fight (shared)
         self.holding: set[int] = set()  # the human's last order to these was hold position
         self.moves: dict[int, Move] = {}  # unit -> your last order to it, when a move
@@ -124,9 +155,17 @@ class AutoJoin(BehaviorBase):
         self.screen: str | None = None
         self._notice: str | None = None
         self._noticed_at: int | None = None
-        self.stats = {"even": 0, "losing": 0, "held": 0, "far": 0, "retreats": 0}
+        self.stats = {
+            "even": 0,
+            "losing": 0,
+            "held": 0,
+            "far": 0,
+            "retreats": 0,
+            "home": 0,  # units sent into a losing fight at home (deviation 221)
+            "queens": 0,  # home_types units sent into a fight at home (deviation 220)
+            "back": 0,  # ...and walked back to where they stood afterwards
+        }
         self.held_tags: set[int] = set()  # units a losing fight kept out (stats: how many)
-        self._fights: tuple[Snapshot, list[UnitView]] | None = None  # this step's
         self._weighed: tuple[Snapshot, dict[int, Odds]] | None = None  # this step's
 
     def wire(self, services: Services) -> None:
@@ -140,6 +179,7 @@ class AutoJoin(BehaviorBase):
             self.holding.add(tag)
         else:
             self.holding.discard(tag)
+        self.posts.pop(tag, None)  # yours now: it stays where you put it
         to = observed.target_point if observed.ability_id in (MOVE_MOVE, SMART) else None
         if to is not None:  # a group order too: rule 4's quiet time leaves those out
             self.moves[tag] = Move(loop, to)
@@ -182,39 +222,35 @@ class AutoJoin(BehaviorBase):
     # ------------------------------------------------------------ who and where
 
     def eligible(self, unit: UnitView, snap: Snapshot) -> bool:
+        if unit.type_name in self.home_types:  # a queen: at home only (deviation 220)
+            if self.post_hall(unit, snap) is None:
+                return False
+        elif unit.type_name in snap.non_army:
+            return False
         return (
             not self.moved_recently(unit.tag, snap.loop)
             and unit.is_idle
             and not unit.is_structure
             and not unit.is_flying
             and unit.ground_range > 0
-            and unit.type_name not in snap.non_army
             and unit.type_name not in self.skip
             and unit.health_percentage >= self.join.min_health
             and unit.tag not in self.holding
             and snap.alive(unit.tag)
         )
 
+    def post_hall(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
+        """The finished town hall of ours a home_types unit is at (within home_types_radius):
+        it joins fights at that base only."""
+        return self.home.hall_near(unit.position, snap, self.join.home_types_radius)
+
     def _enemy_army(self, e: UnitView, snap: Snapshot) -> bool:
-        return not e.is_structure and e.type_name not in snap.enemy_non_army and e.ground_range > 0
+        return enemy_army(e, snap)
 
     def fighting_enemies(self, snap: Snapshot) -> list[UnitView]:
-        """Visible enemy army units within fight_range of any of our units. Once per step:
-        step() asks again for every leased unit (enemies x own units each time)."""
-        if self._fights is not None and self._fights[0] is snap:
-            return self._fights[1]
-        candidates = [
-            e
-            for e in snap.enemies
-            if self._enemy_army(e, snap)
-            and e.type_name not in self.avoid
-            and e.tag not in snap.enemy_unseen
-        ]
-        ours = [u.position for u in snap.own.values()] if candidates else []
-        reach = self.join.fight_range
-        fights = [e for e in candidates if any(distance(e.position, p) <= reach for p in ours)]
-        self._fights = (snap, fights)
-        return fights
+        """Visible enemy army units within fight_range of any of our units (copilot/micro/
+        home.py). Once per step: step() asks again for every leased unit."""
+        return self.home.fighting(snap)
 
     # ------------------------------------------------------------ the weighing
 
@@ -227,6 +263,43 @@ class AutoJoin(BehaviorBase):
     def counts(self, unit: UnitView, non_army: frozenset[str]) -> bool:
         """A unit that adds to its side in a fight, for every race (Strength.counts)."""
         return self._weights.counts(unit, non_army)
+
+    def ours_counts(self, unit: UnitView, snap: Snapshot) -> bool:
+        """One of ours that adds to our side: as counts(), and home_types units (queens) that
+        can shoot ground, wherever they are (deviation 222)."""
+        if not snap.alive(unit.tag):
+            return False
+        if unit.type_name in self.home_types and not unit.is_structure and unit.ground_range > 0:
+            return True
+        return self.counts(unit, snap.non_army)
+
+    def defenses(self, snap: Snapshot) -> list[UnitView]:
+        """Our finished structures that shoot (or a loaded bunker): count_defenses."""
+        if not self.join.count_defenses:
+            return []
+        return [
+            u
+            for u in snap.own.values()
+            if u.is_structure
+            and u.build_progress >= 1.0
+            and snap.alive(u.tag)
+            and (u.ground_range > 0 or u.air_range > 0 or self._loaded_bunker(u))
+        ]
+
+    @staticmethod
+    def _loaded_bunker(u: UnitView) -> bool:
+        return u.type_name in DEFENSE_WITHOUT_WEAPON and u.cargo > 0
+
+    def defense_strength(self, unit: UnitView, group: list[UnitView]) -> float:
+        """What one of our defenses adds against this group: nothing when it can shoot none of
+        its enemies (a spore against roaches); a loaded bunker its cargo too (CARGO_SLOT)."""
+        if self._loaded_bunker(unit):
+            slot = self.value_of(CARGO_SLOT) if self.value_of is not None else None
+            per = slot if slot is not None and slot > 0 else self.join.unknown_value
+            return self.strength(unit) + unit.cargo * per
+        ground = unit.ground_range > 0 and any(not e.is_flying for e in group)
+        air = unit.air_range > 0 and any(e.is_flying for e in group)
+        return self.strength(unit) if ground or air else 0.0
 
     def weigh(self, snap: Snapshot) -> dict[int, Odds]:
         """Fighting enemy tag -> its fight's odds, once per step."""
@@ -243,9 +316,8 @@ class AutoJoin(BehaviorBase):
                 home.append(e)
         theirs_all = [e for e in snap.enemies if self.counts(e, snap.enemy_non_army)]
         theirs_all += list(snap.enemy_defense)
-        ours_all = [
-            u for u in snap.own.values() if self.counts(u, snap.non_army) and snap.alive(u.tag)
-        ]
+        ours_all = [u for u in snap.own.values() if self.ours_counts(u, snap)]
+        defenses = self.defenses(snap) if groups else []
         allies = [a for a in snap.allies if self.counts(a, NON_ARMY_TYPES)]
         idle = [u for u in ours_all if self.eligible(u, snap)]
         before = [o for o in self.odds if snap.loop - o.loop <= self.forget_loops]
@@ -258,15 +330,23 @@ class AutoJoin(BehaviorBase):
             theirs = sum(self.strength(e) for e in theirs_all if distance(e.position, center) <= r)
             near = {u.tag: u for u in [*ours_all, *allies] if distance(u.position, center) <= r}
             for u in idle:  # the ones that would join
-                if distance(u.position, center) <= self.join.join_radius:
+                if distance(u.position, center) <= self.join.join_radius and self._may_go(
+                    u, group, snap
+                ):
                     near.setdefault(u.tag, u)
             ours = sum(self.strength(u) for u in near.values())
+            ours += sum(
+                self.defense_strength(d, group)
+                for d in defenses
+                if distance(d.position, center) <= r
+            )
             last = min(before, key=lambda o: distance(o.center, center), default=None)
             if last is not None and distance(last.center, center) > r:
                 last = None
             if last is not None:
                 before.remove(last)
-            odds = Odds(center, ours, theirs, BETWEEN, snap.loop)
+            at_home = any(self.home.at_home(e.position, snap) for e in group)
+            odds = Odds(center, ours, theirs, BETWEEN, snap.loop, at_home)
             odds.state = self._state(odds.ratio, last.state if last is not None else BETWEEN)
             if odds.state != (last.state if last is not None else None):
                 if odds.state == EVEN:
@@ -290,15 +370,33 @@ class AutoJoin(BehaviorBase):
             return LOSING
         return BETWEEN
 
+    def _may_go(self, unit: UnitView, group: list[UnitView], snap: Snapshot) -> bool:
+        """A home_types unit goes only for an enemy at its own base (post_hall); others: any."""
+        if unit.type_name not in self.home_types:
+            return True
+        hall = self.post_hall(unit, snap)
+        reach = self.join.home_types_radius
+        return hall is not None and any(distance(e.position, hall.position) <= reach for e in group)
+
     def target(self, unit: UnitView, snap: Snapshot) -> tuple[Point, Odds] | None:
         """The closest fighting enemy this unit should join, and its fight's odds; not in a
-        fight we are losing; from even_join_radius in one even or winning."""
+        fight we are losing away from home; from even_join_radius in one even or winning. A
+        home_types unit (a queen) only an enemy within home_types_radius of its own base."""
         weighed = self.weigh(snap)
+        hall: UnitView | None = None
+        if unit.type_name in self.home_types:
+            hall = self.post_hall(unit, snap)
+            if hall is None:
+                return None
         best: tuple[float, Point, Odds] | None = None
         for e in self.fighting_enemies(snap):
             odds = weighed[e.tag]
-            if odds.state == LOSING:
+            if odds.state == LOSING and not odds.home:
                 continue
+            if hall is not None and distance(e.position, hall.position) > (
+                self.join.home_types_radius
+            ):
+                continue  # off her base (its creep): never chased there
             reach = self.join.even_join_radius if odds.state == EVEN else self.join.join_radius
             d = distance(e.position, unit.position)
             if d <= reach and (best is None or d < best[0]):
@@ -306,10 +404,11 @@ class AutoJoin(BehaviorBase):
         return (best[1], best[2]) if best is not None else None
 
     def _held_back(self, unit: UnitView, snap: Snapshot) -> bool:
-        """An idle unit within join_radius of a fight we are losing."""
+        """An idle unit within join_radius of a fight we are losing away from home."""
         weighed = self.weigh(snap)
         return any(
             weighed[e.tag].state == LOSING
+            and not weighed[e.tag].home
             and distance(e.position, unit.position) <= self.join.join_radius
             for e in self.fighting_enemies(snap)
         )
@@ -320,13 +419,12 @@ class AutoJoin(BehaviorBase):
         if self.moves:
             self._note_moves(snap)
         self.odds = [o for o in self.odds if snap.loop - o.loop <= self.forget_loops]
+        self._back = {}
         idle = [u for u in snap.own.values() if self.eligible(u, snap)]
         fights = self.fighting_enemies(snap) if idle else []
-        if not fights:
-            return []
         found: list[tuple[float, LeaseRequest]] = []
         held = False
-        for unit in idle:
+        for unit in idle if fights else ():
             aim = self.target(unit, snap)
             if aim is None:
                 if self._held_back(unit, snap):
@@ -336,22 +434,60 @@ class AutoJoin(BehaviorBase):
             spot, odds = aim
             d = distance(spot, unit.position)
             why = f"fight {d:.1f} away, {odds.state} {odds.ours:.0f} vs {odds.theirs:.0f}"
+            if odds.home:
+                why += " at home"
             request = self.request(unit.tag, reason=why)
             if odds.state == EVEN:
                 request = replace(request, min_human_quiet_loops=self.even_quiet_loops)
                 self.stats["far"] += d > self.join.join_radius
+            if unit.type_name in self.home_types:  # not army: outside rule 5's army share
+                request = replace(request, share=False)
             found.append((d, request))
         if held:
             self.stats["held"] = len(self.held_tags)
             self._want_notice(snap)
         found.sort(key=lambda item: item[0])  # closest to the fight first
-        return [request for _, request in found]
+        joining = {request.tag for _, request in found}
+        return [request for _, request in found] + self._returns(snap, joining)
+
+    def _returns(self, snap: Snapshot, joining: set[int]) -> list[LeaseRequest]:
+        """home_types units auto_join sent that are idle with nothing left to join: back to
+        where they stood (home_types_return). One already there, gone, or yours: forgotten."""
+        out: list[LeaseRequest] = []
+        for tag, post in list(self.posts.items()):
+            unit = snap.own.get(tag)
+            if unit is None or not snap.alive(tag) or not self.join.home_types_return:
+                del self.posts[tag]
+                continue
+            if not unit.is_idle or tag in joining or tag in self.holding:
+                continue
+            if distance(unit.position, post) <= AT_POST:
+                del self.posts[tag]
+                continue
+            self._back[tag] = post
+            request = self.request(tag, reason=f"back to {post[0]:.1f}, {post[1]:.1f}")
+            out.append(replace(request, share=False))
+        return out
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:
             return None
+        post = self._back.get(unit.tag)
+        if post is not None:
+            self.posts.pop(unit.tag, None)
+            self.stats["back"] += 1
+            return Command(MOVE_MOVE, target_point=post)
         aim = self.target(unit, snap)
-        return Command.attack_move_to(aim[0]) if aim is not None else None
+        if aim is None:
+            return None
+        spot, odds = aim
+        if unit.type_name in self.home_types:
+            self.stats["queens"] += 1
+            if self.join.home_types_return:
+                self.posts.setdefault(unit.tag, unit.position)  # where it stood first
+        if odds.state == LOSING and odds.home:
+            self.stats["home"] += 1
+        return Command.attack_move_to(spot)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
         issued = lease.last_issued
@@ -378,5 +514,6 @@ class AutoJoin(BehaviorBase):
             **s,
             "line": f"auto_join: {s['even']} even fights, {s['losing']} losing ones, "
             f"{s['held']} held back, {s['far']} joined from farther, "
-            f"{s['retreats']} of your retreats left alone",
+            f"{s['retreats']} of your retreats left alone; at home {s['home']} sent into "
+            f"losing fights, queens sent {s['queens']} times ({s['back']} walked back)",
         }

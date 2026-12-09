@@ -265,6 +265,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.auto_cancel",
         "plays Zerg, fast: enemies at a building, a cocoon and research; auto_cancel on vs off",
     ),
+    "zerg_home": (
+        "scenarios.zerg_home",
+        "plays Zerg, fast: enemies at our hatchery; idle queens join (also a losing fight, no "
+        "notice), auto_creep sends no tumor trip meanwhile; a quiet control",
+    ),
     "zerg_transfuse": (
         "scenarios.zerg_transfuse",
         "plays Zerg, fast: 4 roaches and 2 queens vs 4 zealots; auto_transfuse; --compare",

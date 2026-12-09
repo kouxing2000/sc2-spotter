@@ -108,6 +108,8 @@ lean:
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
       - z-arena:  # Zerg; the fights clear their own field; transfuse's creep last
+          - zerg_home: scenario zerg_home  # first: our hatchery stays (needs_start); 2026-12-08
+            covers: [auto_join, auto_creep]
           - join-zerg: scenario join --race zerg
             covers: [auto_join]
           - zerg_bile: scenario zerg_bile

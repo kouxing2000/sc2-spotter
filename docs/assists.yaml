@@ -20,8 +20,8 @@ blink_back:
   en: "A Stalker low on health and out of shields blinks away (once Blink is researched)."
   zh: "没盾、血又少的追猎者闪烁走开（升了闪烁以后）。"
 auto_join:
-  en: "Idle army nearby joins a fight it can win, and stays out of a hopeless one."
-  zh: "附近闲着的部队加入打得过的战斗，打不过的不去。"
+  en: "Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too."
+  zh: "附近闲着的部队加入打得过的战斗，打不过的不去；在自己基地门口照样守，闲着的女王也上。"
 kite:
   en: "Ranged units with the longer range shoot and step back, and chase when the enemy retreats."
   zh: "射程更远的远程兵打一下退一下，对方退了就追。"
@@ -115,8 +115,8 @@ auto_queens:
   en: "Trains enough Queens: one per Hatchery to inject, plus two for creep."
   zh: "补够女王：每个孵化场一只注卵，另外两只铺军毯。"
 auto_creep:
-  en: "Creep Queens place creep tumors, and each tumor spreads once."
-  zh: "铺军毯的女王放肿瘤，每个肿瘤再扩一次。"
+  en: "Creep Queens place creep tumors, and each tumor spreads once; no Queen goes off to place one while your base is under attack."
+  zh: "铺军毯的女王放肿瘤，每个肿瘤再扩一次；基地门口在打仗时，不派女王去放肿瘤。"
 
 # The coach (on / off)
 coach:

@@ -1023,6 +1023,92 @@ def test_a_spot_the_game_refused_is_not_chosen_again() -> None:
     assert distance(other, spot) >= 1.5
 
 
+# ---------------------------------------------------------------- give way to a fight at home
+# Steven 2026-12-08 (deviation 223): his game runs/20261208-204719 sent a creep queen to a tumor
+# at 4:25, during the defense of his main, and walked her home with a MOVE.
+
+ATTACK = AbilityId.ATTACK_ATTACK.value
+RAIDER: Point = (57.0, 44.0)  # 7.2 from the inject queen 30 (a fight), 9.2 from the main
+BY_THE_POOL: Point = (40.0, 62.0)  # 7.2 from the pool (a fight), 15.6 from the main
+OUTSIDE: Point = (70.0, 30.0)  # 28 from the main, 8 from the zergling standing out there
+
+
+def raid(game: Game, at: Point = RAIDER, tag: int = 90) -> None:
+    game.add_enemy(unit(tag, "ZERGLING", at, ground_range=0.1))
+
+
+def test_a_fight_at_home_holds_the_creep_queens_tumor() -> None:
+    """The creep queen 15 from the zergling (beyond safe_distance) would go; while it fights
+    at the main she does not, and goes once it is gone. A fight away from home holds nothing."""
+    game = creep_game(queen(31, (48.0, 56.0)))
+    raid(game)
+    for _ in range(ticks_for(game, 1.5)):
+        assert tumors_sent(game.tick()[1]) == []
+    creep: AutoCreep = behavior(game, "auto_creep")
+    assert creep.gave_way == 1  # once a fight for each queen
+    del game.enemies[90]
+    sent = []
+    for _ in range(ticks_for(game, 1.0)):
+        sent += tumors_sent(game.tick()[1])
+    assert [tag for tag, _ in sent] == [31]
+    away = creep_game(queen(31, (48.0, 56.0)), unit(40, "ZERGLING", (66.0, 34.0)))
+    raid(away, OUTSIDE)
+    assert [tag for tag, _ in tumors_sent(away.tick()[1])] == [31]
+
+
+def test_a_fight_at_home_holds_the_spare_tumor_too() -> None:
+    """The zergling at the pool, 15.6 from the main and 17.7 from the inject queen."""
+    game = spare_game()
+    raid(game, BY_THE_POOL)
+    for _ in range(ticks_for(game, 1.5)):
+        assert tumors_sent(game.tick()[1]) == []
+    assert behavior(game, "auto_creep").gave_way == 1
+
+
+def test_in_a_fight_at_home_the_walk_home_is_an_attack_move() -> None:
+    """She fights on the way: an attack-move to the same spot, sent once; done there as a
+    walk. One walking with a MOVE when the fight starts is sent the attack-move once."""
+    game = creep_game(queen(31, (61.0, 50.0), energy=3.0))  # 11 from the main
+    raid(game)
+    _, sent = game.tick()
+    assert [(t, c.target_point) for t, c in sent_with(sent, ATTACK)] == [(31, (54.0, 50.0))]
+    assert sent_with(sent, MOVE) == [] and sent_with(game.tick()[1], ATTACK) == []
+    game.own[31] = queen(31, (54.5, 50.0), energy=3.0, orders=(order(ATTACK, (54.0, 50.0)),))
+    game.tick()
+    assert 31 not in game.copilot.manager.leases
+    walking = creep_game(queen(31, (61.0, 50.0), energy=3.0))
+    assert [t for t, _ in sent_with(walking.tick()[1], MOVE)] == [31]
+    raid(walking)
+    _, sent = walking.tick()
+    assert [(t, c.target_point) for t, c in sent_with(sent, ATTACK)] == [(31, (54.0, 50.0))]
+    assert sent_with(walking.tick()[1], ATTACK) == []
+    creep: AutoCreep = behavior(walking, "auto_creep")
+    assert creep.fight_walks == 1 and creep.home_trips == 1
+    assert (
+        "a fight at home held 0 queens' tumors, 1 walks home as an attack-move"
+        in (creep.report()["line"])
+    )
+
+
+def test_give_way_off_and_remind() -> None:
+    """give_way false: the tumor goes as before. remind: no "可以铺军毯" during the fight."""
+    off = Game(
+        config({"game": {"race": "zerg"}, "races": {"zerg": {"auto_creep": {"give_way": False}}}})
+    )
+    off.mineral_fields = {MINERAL: (44.0, 50.0)}
+    off.add(hatchery(), pool(), queen(30, (53.0, 50.0)), queen(31, (48.0, 56.0)))
+    creep = behavior(off, "auto_creep")
+    creep.grid, creep.geo = FakeCreep([(HALL, 11.0)]), GEO
+    raid(off)
+    assert [tag for tag, _ in tumors_sent(off.tick()[1])] == [31]
+    remind = creep_game(queen(31, (48.0, 56.0)))
+    remind.chat = ["!creep remind"]
+    raid(remind)
+    for _ in range(3):
+        remind.tick()
+    assert ("可以铺军毯", False) not in remind.speaker.lines
+
+
 # ------------------------------------------------------------ the build (Z45)
 
 HATCH = NextStep("HATCHERY", None, 1.0, 300, 0, 0.0)  # "the third at 0:01", due now
