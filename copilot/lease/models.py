@@ -16,6 +16,30 @@ MOVE_MOVE = AbilityId.MOVE_MOVE.value
 STOP_STOP = AbilityId.STOP_STOP.value
 HOLDPOSITION_HOLD = AbilityId.HOLDPOSITION_HOLD.value
 ATTACK_ATTACK = AbilityId.ATTACK_ATTACK.value
+# A Battlecruiser's orders carry its own abilities (scenario terran_yamato, 2026-12-10: your
+# move, hold and stop show on it as MOVE_BATTLECRUISER 3776, HOLDPOSITION_BATTLECRUISER 3778 and
+# STOP_BATTLECRUISER 3783; the attack the game gives it after a Yamato is ATTACK_BATTLECRUISER
+# 3771). The intent detector compares orders by the general ability (`general`), so these are
+# not read as your take-back (deviation 248).
+SAME_ORDER: Mapping[int, int] = {
+    AbilityId.ATTACK_BATTLECRUISER.value: ATTACK_ATTACK,
+    AbilityId.MOVE_BATTLECRUISER.value: MOVE_MOVE,
+    AbilityId.HOLDPOSITION_BATTLECRUISER.value: HOLDPOSITION_HOLD,
+    AbilityId.STOP_BATTLECRUISER.value: STOP_STOP,
+}
+
+
+def general(ability_id: int) -> int:
+    """The general ability of a unit's own one (SAME_ORDER), else itself."""
+    return SAME_ORDER.get(ability_id, ability_id)
+
+
+# Channelled casts: another order before the cast is out stops it (a Yamato is not spent, but
+# its time is lost and the target may get away). While a unit carries one (its first order), no
+# other behavior leases it (lease.keep_channels; Steven 2026-12-10, deviation 247). Yamato: the
+# hit 1.3 s after the order, the order on 2.3 s (scenario terran_yamato). Tactical Jump: not
+# measured, left alone the same way.
+CHANNELS = frozenset({AbilityId.YAMATO_YAMATOGUN.value, AbilityId.EFFECT_TACTICALJUMP.value})
 
 
 @dataclass(frozen=True, slots=True)

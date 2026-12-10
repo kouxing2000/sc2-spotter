@@ -44,6 +44,7 @@ def test_the_facts_moved_from_the_config() -> None:
         "mule": "auto_mule",
         "scan": "auto_scan",
         "stim": "auto_stim",
+        "yamato": "auto_yamato",  # 2026-12-10
         "siege": "auto_deploy",  # the shared auto_deploy took over auto_siege (183)
         "tank": "auto_deploy",
     }
@@ -64,6 +65,7 @@ def test_terran_macro_behaviors() -> None:
         ("auto_step", "off"),  # shared, off by default (copilot/macro/auto_step.py)
         # Terran's skills (copilot/races/terran_*.py), highest priority first
         ("auto_stim", "auto"),
+        ("auto_yamato", "auto"),  # 47 as stim, after it
         ("auto_scan", "auto"),
         ("auto_mule", "auto"),
     ]

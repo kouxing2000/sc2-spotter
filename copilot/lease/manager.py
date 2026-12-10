@@ -4,7 +4,9 @@ Pure Python. Each tag is in exactly one state: FREE, LEASED, COOLDOWN or HUMAN_C
 
 try_acquire checks, in order (the first that fails rejects; numbers match the spec):
   0. (added) the unit is ours, alive, and not an SCV that is constructing (S2: such an SCV
-     ignored bot move commands)
+     ignored bot move commands); not carrying a channelled cast (a Yamato: CHANNELS), unless
+     the request is an emergency or the cast is the requester's own lease (lease.keep_channels,
+     deviation 247)
   1. the master switch and the behavior's switch are on
   2. not in HUMAN_COOLDOWN
   3. not in COOLDOWN, unless the request is an emergency or a cast (a one-step order that keeps
@@ -41,6 +43,7 @@ from typing import Any, Protocol
 from copilot.config import LeaseConfig, seconds_to_loops
 from copilot.lease.models import (
     ATTACK_ATTACK,
+    CHANNELS,
     MOVE_MOVE,
     RESTORING_REASONS,
     ROOTED,
@@ -81,6 +84,12 @@ IMMOBILE = frozenset(
 )
 # Burrowed units do not move either, but a roach can (with Tunneling Claws)
 BURROWED_MOVERS = frozenset({"ROACHBURROWED"})
+
+
+def channelling(unit: UnitView) -> bool:
+    """Its current order is a channelled cast (CHANNELS: a Yamato, a Tactical Jump)."""
+    order = unit.order
+    return order is not None and order.ability_id in CHANNELS
 
 
 class Ledger(Protocol):
@@ -460,6 +469,10 @@ class LeaseManager:
             return Decision(False, 0, "cannot take orders")
         if not req.macro and unit.buffs & ROOTED:  # fungal growth: it would not move
             return Decision(False, 0, "rooted")
+        if self.cfg.keep_channels and not req.emergency and channelling(unit):
+            held = self.leases.get(tag)  # yours, or another behavior's cast (deviation 247)
+            if held is None or held.behavior != req.behavior:
+                return Decision(False, 0, "channelling a cast")
         if self._refused_until.get(tag, -1) > loop:
             return Decision(False, 0, "the game refused its last order: backing off")
         if not (switches.master and switches.enabled(req.behavior)):

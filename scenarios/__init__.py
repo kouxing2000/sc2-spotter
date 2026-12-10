@@ -323,6 +323,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.terran_stim",
         "auto_stim: marines stim together against roaches, not in a losing fight; --compare",
     ),
+    "terran_yamato": (
+        "scenarios.terran_yamato",
+        "auto_yamato: Yamato's facts in this SC2; one Yamato a target that it does not kill "
+        "alone, none on small ones; remind mode only speaks",
+    ),
     "terran_siege": (
         "scenarios.terran_siege",
         "auto_deploy: idle tanks are sieged before roaches reach them; --compare",

@@ -98,6 +98,27 @@ def test_signal_b_different_ability_or_target() -> None:
         assert all(s == SIGNAL_B for s in result.sources.values())
 
 
+def test_signal_b_reads_a_battlecruisers_own_orders_as_the_general_ones() -> None:
+    """A BC's orders carry its own abilities (scenario terran_yamato, 2026-12-10; deviation 248):
+    the bot's move shows as MOVE_BATTLECRUISER (3776), and once its Yamato is fired the game
+    gives it ATTACK_BATTLECRUISER (3771) at the target. Neither is a take-back; a hold (3778)
+    after the bot's move still is."""
+    detector, _ = make()
+    cases = {
+        "own move": (3776, (40.5, 30.2), None, set()),
+        "own hold": (3778, None, None, {1}),
+    }
+    for name, (ability, point, target, expected) in cases.items():
+        bc = unit(1, "BATTLECRUISER", orders=[order(ability, point, target)])
+        result = detector.detect(snapshot([bc], step=20), {1: lease(1)})
+        assert result.tags == expected, name
+    yamato = Command(401, target_tag=700)
+    fired = unit(1, "BATTLECRUISER", orders=[order(3771, target=700)])
+    snap = snapshot([fired], enemies=[unit(700, "THOR", pos=(48.0, 30.0))], step=20)
+    result = detector.detect(snap, {1: lease(1, yamato)})
+    assert result.tags == set() and result.stalled == {1}  # the game's attack
+
+
 def test_signal_b_target_unit_changed() -> None:
     detector, _ = make()
     attack = Command(ATTACK_ATTACK, target_tag=700)

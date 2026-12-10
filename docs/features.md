@@ -102,7 +102,7 @@ Auto grouping (`!group`) puts newly made army units into a control group, 2 by d
 
 Some switches take more than one word, for example `!chrono off` or `!probe remind`. Each race's own:
 
-- Terran: `!mule`, `!scan`, `!stim`; `!siege` and `!tank` for `!deploy`.
+- Terran: `!mule`, `!scan`, `!stim`, `!yamato`; `!siege` and `!tank` for `!deploy`.
 - Protoss: `!chrono`, `!shield` (also `!guardian`), `!feedback`, `!beam` (also `!oracle`), `!shade` (also `!adept`), `!prismatic` (also `!align`, `!voidray`); `!probe` for `!scv`, `!pylon` for `!supply`.
 - Zerg: `!inject`, `!queens` (also `!queen`), `!creep`, `!transfuse` (also `!transfusion`), `!bile`; `!drone` for `!scv`, `!overlord` for `!supply`; `!lurker`, `!burrow`, `!crawler`, `!spine` and `!spore` for `!deploy`.
 

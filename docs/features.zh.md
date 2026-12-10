@@ -102,7 +102,7 @@ README 开头的动图是实时的微操：高阶圣堂武士对原地不动的�
 
 有些开关不止一个词，例如 `!chrono off`、`!probe remind`。各个种族自己的：
 
-- 人族：`!mule`、`!scan`、`!stim`；`!siege`、`!tank` 等于 `!deploy`。
+- 人族：`!mule`、`!scan`、`!stim`、`!yamato`；`!siege`、`!tank` 等于 `!deploy`。
 - 神族：`!chrono`、`!shield`（也可以 `!guardian`）、`!feedback`、`!beam`（也可以 `!oracle`）、`!shade`（也可以 `!adept`）、`!prismatic`（也可以 `!align`、`!voidray`）；`!probe` 等于 `!scv`，`!pylon` 等于 `!supply`。
 - 虫族：`!inject`、`!queens`（也可以 `!queen`）、`!creep`、`!transfuse`（也可以 `!transfusion`）、`!bile`；`!drone` 等于 `!scv`，`!overlord` 等于 `!supply`；`!lurker`、`!burrow`、`!crawler`、`!spine`、`!spore` 等于 `!deploy`。
 

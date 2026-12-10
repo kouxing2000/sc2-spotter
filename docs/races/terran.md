@@ -6,10 +6,11 @@
 
 - `copilot/races/terran.py`：人族的 `PROFILE`、`SETTINGS`（`TerranConfig`）、`macro`（人族的运营行为和技能）。
 - `copilot/races/terran_mule.py`、`terran_scan.py`、`terran_stim.py`：矿骡、扫描、兴奋剂（偏差 182–182）。
+- `copilot/races/terran_yamato.py`：大和炮（2026-12-10，偏差 245–248）。
 - `config/races/terran.yaml`、`terran.zh.yaml`：可调的设置、语音用词。
 - `builds/terran/`：人族的开局。
-- 人族场景：`terran_mule.py`、`terran_scan.py`、`terran_stim.py`、`terran_siege.py`、`terran_deploy.py`，都是 `scenarios/trials.py` 的 spec（开关交替的试验框架，2026-11-26 代码审查第一批）；`scenarios/terran_rig.py` 只剩人族自己的设置（`TerranSpec`）和 `natural()`，共用的小工具在 `scenarios/common.py`。
-- 测试：`tests/test_race_terran.py`、`test_race_terran_skills.py`、`test_auto_deploy.py`。
+- 人族场景：`terran_mule.py`、`terran_scan.py`、`terran_stim.py`、`terran_yamato.py`、`terran_siege.py`、`terran_deploy.py`，都是 `scenarios/trials.py` 的 spec（开关交替的试验框架，2026-11-26 代码审查第一批）；`scenarios/terran_rig.py` 只剩人族自己的设置（`TerranSpec`）和 `natural()`，共用的小工具在 `scenarios/common.py`。
+- 测试：`tests/test_race_terran.py`、`test_race_terran_skills.py`、`test_race_terran_yamato.py`、`test_auto_deploy.py`。
 - 共用的 `copilot/micro/behaviors/auto_deploy.py`（三个种族都用）也是人族会话写的；它的单位表在 `config/default.yaml` 的 `macro.auto_deploy.units`，虫族、神族往里加自己的行。
 
 ## 作战计划（2026-11-26）
@@ -23,9 +24,16 @@
 | auto_mule | `terran_mule.py` | 轨道 50 能量扔矿骡，挑缺农民、剩矿多的基地的富矿；露过隐形或 5:30 以后留一次扫描（偏差 180） | `!mule` | `AI-mule`，[255, 190, 90] |
 | auto_scan | `terran_scan.py` | 被看不见的隐形、钻地敌人打，或看得见的东西解释不了的伤害，就扫（偏差 181） | `!scan` | `AI-scan`，[120, 200, 255] |
 | auto_stim | `terran_stim.py` | 3 个以上陆战队、掠夺者交战时同一步打针，打不过不打（偏差 182） | `!stim` | `AI-stim`，[255, 80, 80] |
+| auto_yamato | `terran_yamato.py` | 升了武器改装（核聚变芯体）、游戏说大和炮好了的大和舰，对射程内值得打的敌人放大和炮：先打对面的大和、航母、风暴舰、母舰、雷神、雷兽、巢虫领主、架起的坦克、对地的解放者、行星要塞、施法单位，别的要值 200 以上；一个目标一艘，除非一炮打完还剩一整炮（240）的血（偏差 245–248，下一节） | `!yamato` | `AI-yamato`，[255, 60, 160] |
 | auto_deploy（共用） | `copilot/micro/behaviors/auto_deploy.py` | 坦克、寡妇雷、解放者停下就架起、埋下、放圈；你 A 远了先收起再走，到了按兵种的位置再放；路上敌人进射程就地放（偏差 185，下一节） | `!deploy`（`!siege`、`!tank` 同） | `AI-deploy`，[200, 160, 255] |
 
 第一批的 auto_siege（偏差 183）合进了 auto_deploy，不再有两份。
+
+## 大和炮 auto_yamato（2026-12-10，偏差 245–248）
+
+Steven 2026-12-10 要的（“三项都做”）。在这台 SC2（5.0.17）里量的（场景 `terran_yamato`）：要先在核聚变芯体升武器改装（BATTLECRUISERENABLESPECIALIZATIONS）；射程 10，边到边；240 伤害，护甲不减；下令后引导 2.3 秒（这期间游戏照样列出大和炮），然后发射，炮弹飞 0.4–0.5 秒，下令到打中约 2.7 秒；冷却 71.8 秒，从发射算。引导时你下的移动、停止都排在大和炮后面，炮照样打出去。发射以后游戏给这艘大和一个攻击目标的命令（ATTACK_BATTLECRUISER）。
+
+规则、数字和证据在 `docs/progress.md` 的“大和炮自动放”一节，配置在 `config/races/terran.yaml` 的 `auto_yamato:`。要人在键盘前看的在 `docs/manual-test.md` 的“大和炮”一节。
 
 ## 自动收放 auto_deploy（偏差 185）
 

@@ -68,6 +68,10 @@ lease:
   # Macro leases (idle_worker, auto_repair, auto_supply) have their own cap; max_concurrent and
   # max_fraction count micro leases only (SCVs are not army, so the share would block them).
   macro_max_concurrent: 2
+  # A unit carrying a channelled cast (a Battlecruiser's Yamato, Tactical Jump), yours or a
+  # behavior's, is taken by no other behavior until the cast is out; a dodge still may. Steven
+  # 2026-12-10: a Yamato being cast is not interrupted (deviation 247)
+  keep_channels: true
 
 intent:
   # Signal B (order diffing) skips the first steps after a bot command (section 5: 2 frames).

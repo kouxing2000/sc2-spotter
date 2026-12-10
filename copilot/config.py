@@ -256,6 +256,10 @@ class LeaseConfig(_Strict):
     # Macro leases (SCVs: idle_worker, auto_repair, auto_supply) have their own cap; rule 5's
     # army share counts only micro leases (workers are not army, so it would block them all).
     macro_max_concurrent: int = Field(default=2, ge=0)
+    # A unit carrying a channelled cast (a Battlecruiser's Yamato or Tactical Jump: CHANNELS in
+    # copilot/lease/models.py), yours or a behavior's, is taken by no other behavior until it is
+    # out; an emergency (a dodge) still may (deviation 247)
+    keep_channels: bool = True
 
 
 class IntentConfig(_Strict):

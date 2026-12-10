@@ -58,6 +58,7 @@ OLD_SHORT_NAMES = {
     "auto_mule": "mule",
     "auto_scan": "scan",
     "auto_stim": "stim",
+    "auto_yamato": "yamato",
     "auto_deploy": "deploy",
     "auto_step": "step",
     "auto_cancel": "cancel",

@@ -74,6 +74,9 @@ auto_repair:
 auto_stim:
   en: "Marines and Marauders use Stimpack together as a fight starts."
   zh: "开打时陆战队员和掠夺者一起打兴奋剂。"
+auto_yamato:
+  en: "Battlecruisers fire the Yamato Cannon at an enemy worth it in range (capital ships, Thors, sieged tanks, casters first), one Battlecruiser a target unless one shot leaves a whole one's worth."
+  zh: "大和舰对射程内值得打的敌人放大和炮（先打航母、风暴舰、雷神、架起的坦克、施法单位这类），一个目标只派一艘，除非一炮打完还剩一整炮的血。"
 auto_scan:
   en: "Scans for cloaked or burrowed enemies, and for unseen enemies hurting you from high ground."
   zh: "扫描隐形、埋地的敌人，和在高地上打你又看不见的敌人。"

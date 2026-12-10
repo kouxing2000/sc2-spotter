@@ -14,7 +14,10 @@ Those units are reported in `stalled` (unless idle at the bot's target), so the 
 command again. A third: an attack on another unit after the bot's attack target died or went
 out of sight (a drone into its extractor): the game picked the next target (simtest tug of war,
 2026-11-24: a reaper's kite lease taken back 8 times in 85 s, no human command; deviation
-166). Not a take-back, nothing to re-send (the behavior's next command follows). And a
+166). Not a take-back, nothing to re-send (the behavior's next command follows). Orders are
+compared by their general ability (`general`): a Battlecruiser's carry its own (a move shows as
+MOVE_BATTLECRUISER, the game's attack after its Yamato as ATTACK_BATTLECRUISER), which read as
+your take-back (scenario terran_yamato, 2026-12-10; deviation 248). And a
 bot command that never echoed (dropped: SC2 answered Success and did not carry it out; kite's
 attacks, the same simtest) is not compared at all: the unit still has the order it had, which
 is not the human's (`CommandLedger.unanswered`). And a move after the bot's stop: SC2 gives an
@@ -44,7 +47,7 @@ from dataclasses import dataclass, field
 
 from copilot.config import IntentConfig
 from copilot.lease.ledger import CommandLedger
-from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, STOP_STOP, Lease
+from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, STOP_STOP, Lease, general
 from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
 SIGNAL_A = "A"
@@ -147,7 +150,9 @@ class IntentDetector:
                 sent.target_point is not None
                 and distance(unit.position, sent.target_point) <= self.cfg.arrive_tolerance
             )
-        return order.ability_id == ATTACK_ATTACK and sent.ability_id != ATTACK_ATTACK
+        return (
+            general(order.ability_id) == ATTACK_ATTACK and general(sent.ability_id) != ATTACK_ATTACK
+        )
 
     def _override_reason(self, unit: UnitView, lease: Lease, snap: Snapshot) -> str | None:
         """Which signal-B rule says the human took this leased unit over, or None."""
@@ -158,18 +163,19 @@ class IntentDetector:
             return None  # the game did not carry out the bot's command: its order is older
         sent = issued.command
         order = unit.order
-        if order is None or (
-            order.ability_id == ATTACK_ATTACK and sent.ability_id != ATTACK_ATTACK
-        ):
-            return None  # idle or the game's own attack: see _stalled
-        if sent.ability_id == STOP_STOP and order.ability_id == MOVE_MOVE:
+        if order is None:
+            return None  # idle: see _stalled
+        ability, sent_ability = general(order.ability_id), general(sent.ability_id)
+        if ability == ATTACK_ATTACK and sent_ability != ATTACK_ATTACK:
+            return None  # the game's own attack: see _stalled
+        if sent_ability == STOP_STOP and ability == MOVE_MOVE:
             return None  # stopped, then pushed aside by own units: the game's move
-        if order.ability_id != sent.ability_id:
+        if ability != sent_ability:
             kind = "point" if order.target_point else "unit" if order.target_tag else "none"
             return f"ability {order.ability_id} target {kind} (sent {sent.ability_id})"
         if sent.target_tag is not None and order.target_tag != sent.target_tag:
             gone = sent.target_tag in snap.dead or sent.target_tag not in snap.positions
-            if gone and order.ability_id == ATTACK_ATTACK:
+            if gone and ability == ATTACK_ATTACK:
                 return None  # its target died or went out of sight: the game picked the next
             return "target_unit"
         if (

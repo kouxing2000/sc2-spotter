@@ -5,11 +5,13 @@ names:
   auto_mule: "Auto MULE"
   auto_scan: "Auto scan"
   auto_stim: "Auto stim"
+  auto_yamato: "Auto Yamato"
 reminders:
   worker: "an SCV"
   mule_ready: "Drop a MULE"                 # auto_mule on remind
   scan_needed: "Unseen enemies are shooting: scan"  # auto_scan on remind
   stim_now: "Stim"                     # auto_stim on remind
+  yamato_ready: "Yamato ready"         # auto_yamato on remind (the target's name on the screen)
   deploy_now: "Siege the tanks, burrow the mines"         # auto_deploy on remind (the shared line: messages.zh.yaml)
   undeploy_now: "Unsiege the tanks and unburrow the mines before moving"     # auto_deploy on remind: your order sends them far
 unit_names:

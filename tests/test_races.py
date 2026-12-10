@@ -29,9 +29,22 @@ from copilot.races import RaceNotSupported, get_race, non_army_types, settings_m
 from copilot.snapshot import OrderView
 
 CFG = config()
-TERRAN_SKILLS = ("auto_mule", "auto_scan", "auto_stim")  # config/races/terran.zh.yaml
+TERRAN_SKILLS = (
+    "auto_mule",
+    "auto_scan",
+    "auto_stim",
+    "auto_yamato",
+)  # config/races/terran.zh.yaml
 # its lines: the skills' and its own words for the shared auto_deploy's
-TERRAN_LINES = ("mule_ready", "scan_needed", "stim_now", "deploy_now", "undeploy_now", "worker")
+TERRAN_LINES = (
+    "mule_ready",
+    "scan_needed",
+    "stim_now",
+    "yamato_ready",
+    "deploy_now",
+    "undeploy_now",
+    "worker",
+)
 SUPPORTED = supported()  # the real races with a PROFILE: the contract checks run on them
 REPO = Path(__file__).resolve().parents[1]
 

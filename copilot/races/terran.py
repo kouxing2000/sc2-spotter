@@ -11,6 +11,8 @@ auto, default auto:
                cloak may come (!mule)
   auto_scan    terran_scan.py: a scan where cloaked or unseen enemies hurt us (!scan)
   auto_stim    terran_stim.py: marines and marauders stim together as a fight starts (!stim)
+  auto_yamato  terran_yamato.py: a Battlecruiser's Yamato Cannon at an enemy worth it, one BC a
+               target unless one Yamato leaves a whole one's worth (Steven, 2026-12-10; !yamato)
 Siege tanks and widow mines: the shared auto_deploy (copilot/micro/behaviors/auto_deploy.py,
 config/default.yaml `macro.auto_deploy`; !deploy, or !siege / !tank here). It took over the
 first batch's auto_siege (deviation 185).
@@ -25,6 +27,7 @@ from copilot.races.base import RaceProfile
 from copilot.races.terran_mule import AutoMule, AutoMuleConfig
 from copilot.races.terran_scan import AutoScan, AutoScanConfig
 from copilot.races.terran_stim import AutoStim, AutoStimConfig
+from copilot.races.terran_yamato import AutoYamato, AutoYamatoConfig
 
 if TYPE_CHECKING:
     from copilot.config import Config
@@ -39,11 +42,13 @@ class TerranConfig(RaceConfig):
     auto_mule: AutoMuleConfig = AutoMuleConfig()
     auto_scan: AutoScanConfig = AutoScanConfig()
     auto_stim: AutoStimConfig = AutoStimConfig()
+    auto_yamato: AutoYamatoConfig = AutoYamatoConfig()
 
 
 def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
     """idle_worker, auto_supply (depots), auto_repair (Terran only), auto_worker (SCVs), and
-    the skills: auto_mule, auto_scan, auto_stim (tanks and mines: the shared auto_deploy)."""
+    the skills: auto_mule, auto_scan, auto_stim, auto_yamato (tanks and mines: the shared
+    auto_deploy)."""
     from copilot.macro.auto_repair import AutoRepair
     from copilot.macro.auto_supply import AutoSupply
     from copilot.macro.auto_worker import AutoWorker
@@ -60,6 +65,7 @@ def macro_behaviors(cfg: Config, race: RaceProfile) -> list[Behavior]:
         AutoMule(terran.auto_mule, race),
         AutoScan(terran.auto_scan, race),
         AutoStim(terran.auto_stim, race),
+        AutoYamato(terran.auto_yamato, race),
     ]
 
 
@@ -107,6 +113,7 @@ PROFILE = RaceProfile(
         "mule": "auto_mule",
         "scan": "auto_scan",
         "stim": "auto_stim",
+        "yamato": "auto_yamato",
         # the shared auto_deploy (!deploy) by its old words: tanks and mines alike (183)
         "siege": "auto_deploy",
         "tank": "auto_deploy",

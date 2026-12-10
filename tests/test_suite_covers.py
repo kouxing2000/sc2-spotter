@@ -40,6 +40,8 @@ FEATURES = {
     "kite.air": "behaviors.kite.air: flyers kite too, on the move if they fire on it (240)",
     "low_hp_retreat.air": "behaviors.low_hp_retreat.air: hurt flyers pull back off anti-air (241)",
     "auto_join.air": "behaviors.auto_join.air: idle flyers join a fight they can shoot (242)",
+    "lease.keep_channels": "lease.keep_channels: a unit casting a Yamato is taken by no other "
+    "behavior (deviation 247; terran_yamato: each Yamato hits within 1.5 s of its order going)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

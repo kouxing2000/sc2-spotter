@@ -49,6 +49,7 @@ NEW = {
     "auto_mule": (MACRO, ("terran",)),
     "auto_scan": (MACRO, ("terran",)),
     "auto_stim": (MACRO, ("terran",)),
+    "auto_yamato": (MACRO, ("terran",)),
     "auto_deploy": (MACRO, EVERY),
     "march": (MICRO, EVERY),
     "support_safety": (MICRO, EVERY),

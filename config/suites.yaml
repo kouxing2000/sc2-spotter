@@ -118,13 +118,15 @@ lean:
             covers: [auto_bile]
           - zerg_transfuse: scenario zerg_transfuse
             covers: [auto_transfuse]
-      - t-skills:  # Terran's skills; the MULE first (the usual start), stim last (upgrades)
+      - t-skills:  # Terran's skills; the MULE first (the usual start), Yamato and stim last (upgrades)
           - terran_mule: scenario terran_mule
             covers: [auto_mule]
           - terran_scan: scenario terran_scan
             covers: [auto_scan]
           - terran_siege: scenario terran_siege
             covers: [auto_deploy]
+          - terran_yamato: scenario terran_yamato  # before stim: it measures Yamato before the research (2026-12-10)
+            covers: [auto_yamato, lease.keep_channels, rule3, remind]
           - terran_stim: scenario terran_stim
             covers: [auto_stim]
       - march_deploy: scenario march_deploy  # march and deploy in one A-move: no unit fought over (2026-11-26)
