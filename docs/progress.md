@@ -10817,3 +10817,57 @@ Steven 2026-12-09：“修 A 到 F”。这里是 E（自动编队还会打断�
 **没核实的**
 - 真人局里：建筑编队等了以后，选着 SCV 时 B/V 菜单还在不在（API 看不到），Tab 切到第二组以后有没有再被打回（API 看不到）。步骤见 `docs/manual-test.md`。
 - 这条会让编队在打仗时晚多少，只有上面的粗算。
+
+### 3 兵营那局被游戏拒绝的 10 条命令：单位或目标在命令落地前那一帧死了（偏差 237）
+
+`runs/20261206-210858`（人族 3 兵营对虫族，realtime）的账本：1895 条命令里 10 条被游戏拒绝：NotSupported 7 条（baneling_split 4、low_hp_retreat 2、support_safety 1，都是 MOVE），kite 的 Error 3 条（ATTACK 一个单位）。
+
+**怎么查的**
+- events.jsonl：`command_error` 只记了目标单位的 tag（移动到点的是 null），所以对着 `lease` 事件找单位种类：陆战队、掠夺者、医疗运输机、死神。7 条 MOVE 的单位在拒绝之后再没出现在任何事件里（他之后的编队命令里也没有）；kite 的 3 个单位之后还在。
+- 回放：用 burnysc2 起星际2（窗口、只开 raw）放这局的 replay，在每条被拒命令发出前 6 帧到回复后 6 帧逐帧看那个单位和命令的目标（活着没有、血量、命令、buff、在不在运输机里），脚本在会话的临时目录里（`replay_peek.py`），没进仓库。结果 10 条一样：命令按第 L 帧的观察发出，单位（或目标）在 L+1 帧死了，拒绝在 L+2 帧的观察里回来。
+
+| 行为 | 单位 | 发出时 | 死的是 | 游戏的回复 |
+| --- | --- | --- | --- | --- |
+| low_hp_retreat | 掠夺者 | 9905，9 血 | 它自己，9906 | NotSupported |
+| baneling_split | 陆战队 | 13545，22.6 血 | 它自己，13546 | NotSupported |
+| baneling_split | 陆战队 | 13545，1 血 | 它自己，13546 | NotSupported |
+| baneling_split | 陆战队 | 13665，10 血 | 它自己，13666 | NotSupported |
+| baneling_split | 陆战队 | 13813，6.1 血（毒爆 1 格） | 它自己，13814 | NotSupported |
+| support_safety | 医疗运输机 | 13941，1 血 | 它自己，13942 | NotSupported |
+| low_hp_retreat | 陆战队 | 14337，1.3 血 | 它自己，14338 | NotSupported |
+| kite | 死神 | 16857，打工蜂（2.6 血） | 工蜂，16858 | Error |
+| kite | 死神 | 17337，打巢虫 | 巢虫，17338 | Error |
+| kite | 陆战队 | 18483，打蟑螂（0.3 血） | 蟑螂，18484 | Error |
+
+- 不是单位在运输机或地堡里、正在被装载、被定身（stasis 之类）造成的：回放里 7 个单位到死前一帧都在地图上，没有被装进去，身上只有 3 个陆战队带着兴奋剂（不影响移动）。被拒的命令也不在回放的动作里。kite 的死神和陆战队之后还活着。
+- 对照：另开一局（Simple64，debug 造 3 个陆战队、2 只小狗，用 debug 杀掉一个陆战队和一只小狗，下一步发 raw 命令）：给死了的陆战队 MOVE 回 NotSupported，让活着的陆战队 ATTACK 死了的小狗回 Error，ATTACK 活着的小狗 Success，给一个不存在的 tag MOVE 也是 NotSupported。和那局对得上。脚本也在临时目录（`dead_order_check.py`）。
+
+**原因**：realtime 下命令比它依据的观察晚一帧落地。低血的单位、要炸的毒爆旁边的陆战队、要死的目标，正好在这一帧里死了，游戏就拒绝。副驾发的时候单位还活着、命令本身没错，没法预先知道，这类拒绝去不掉，也没有害处。不按实时跑的场景是一步一步走的（命令在下一帧前就落地），所以场景里不会出现，以前的 lean 都没见过。
+
+**改了什么**（`copilot/lease/ledger.py`）
+- 去不掉，但以前把它们算成“游戏拒绝”有两个问题：摘要里看着像副驾的毛病；`config/refusals.yaml` 不允许这几种，simtest 的 refused 检查、场景检查、`copilot suite` 碰上会判失败（realtime 的局才会有）。另外 NotSupported 会让租约管理按“这个单位不能接命令”退避 10 秒（单位都死了，没实际影响）。
+- 现在 `note_errors` 先看：命令的单位已经死了或不在地图上（进了运输机），或者命令的目标单位已经死了（`begin_frame` 记下的），就算“被游戏丢掉”（`dropped`：`unit_gone` / `target_gone`，`command_dropped` 事件里带着游戏的回复 `result`），不算进 `game_errors`、`refused_by_game`，也不交给租约管理退避；租约照常按单位死了（`unit_died`）结束。目标只认“死了”，看不见的目标不算（那是 `target_unseen` 另一回事）。
+- 摘要：ledger 那行下面 “dropped: unit_gone 7, target_gone 3 (...)”，“refused by the game” 里不再有它们。
+- **偏差 237**（守则 9）：游戏的拒绝里，单位或目标那一帧死了的，记成丢掉，不记成拒绝；行为不变。
+
+**单测**（`tests/test_died_as_the_order_landed.py`，6 个）
+- 四种照那局来：baneling_split 陆战队、low_hp_retreat 掠夺者、support_safety 医疗运输机的 MOVE 遇上单位死了（NotSupported），kite 死神的 ATTACK 遇上目标死了（Error）：都记成丢掉，`refused_by_game` 是空的，`unexpected` 也是空的，不退避，事件里有原因和游戏的回复。
+- 对照：单位活着时同样的 NotSupported 照旧算拒绝、照旧退避；目标活着时 kite 的 Error 照旧算拒绝。
+- 流水线：baneling_split 正拿着的一个陆战队在命令落地时死了，没有 `refused_backoff`，租约结束的原因是 `unit_died`。
+- 去掉这次的判断，这 6 个里 5 个不过（对照那个本来就过）。
+
+**场景**（拒绝那几个行为各自的，不按实时跑，都过，账本里 0 条拒绝）
+- `scenario banelings --compare`：`runs/scenario-banelings-20261209-170154`，PASS，墙钟 32 秒。
+- `scenario lowhp`：`runs/scenario-lowhp-20261209-170226`，PASS，墙钟 27 秒。
+- `scenario support_safety`：`runs/scenario-support_safety-20261209-170252`，PASS，墙钟 28 秒。
+- `scenario kite_amove`：`runs/scenario-kite_amove-20261209-170335`，PASS，墙钟 66 秒。
+- 这几局里没有这种情况（不是实时），新的那段只在单测里走到；下一局 realtime（Steven 的局或 realtime autotest）的摘要里应该看到 dropped 的 unit_gone / target_gone，而不是 refused。
+
+**没核实的**
+- 单位进运输机的那一帧收到的命令，游戏回什么没试过（按“不在地图上”也算丢掉）。
+- 只看了这一局的 10 条；别的 realtime 局里的拒绝没逐条对回放。
+
+### 检查
+
+- 两个提交前各跑一次：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2803 个全过（两次跑的时候 E 和 F 的改动都在工作区里）。
+- 没有跑 lean（合并后由协调的会话跑）。没有 push，没有合进 master。

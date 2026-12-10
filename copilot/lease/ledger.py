@@ -18,7 +18,15 @@ Commands that never echo, and are not counted as missing (Steven's game 2026-11-
   `prevent_double_actions`: the unit already has that order on that target). Recorded for the
   lease (`last_issued`), never waited for.
 - refused by the game: `note_errors` takes the observation's action errors (not enough
-  energy, cooldown, cannot place...) and drops the matching record (`game_errors`).
+  energy, cooldown, cannot place...) and drops the matching record (`game_errors`). But not
+  when the unit or the order's target died (or left the map) by then: in real time a command
+  lands a game loop after the observation it was made from, and a unit or a target that died
+  in that loop makes the game refuse it (Steven's 3rax game, 2026-12-06, runs/20261206-210858,
+  read again in its replay: all 10 refusals; deviation 237): a MOVE for a unit that died is
+  NotSupported (baneling_split 4, low_hp_retreat 2, support_safety 1), an ATTACK on a dead
+  target Error (kite 3). Nothing could have known, nothing is wrong with the order: counted
+  as dropped (`unit_gone`, `target_gone`), not as the game's refusal, and the unit is not
+  backed off. Unattended scenarios step the game, so there it does not happen.
 - dropped by the game (simtest 2026-11-24, deviation 166): SC2 took the order (Success, no
   error) but did not carry it out, so no echo comes. Known when the window ends:
     spent        a spending order (train, build, research, morph) and one of the human's in
@@ -92,6 +100,7 @@ DROP_SPENT = "spent"
 DROP_TARGET_GONE = "target_gone"
 DROP_YOUR_ORDER = "your_order"
 DROP_TARGET_UNSEEN = "target_unseen"
+DROP_UNIT_GONE = "unit_gone"  # refused: the unit died (or left the map) as the order landed
 
 
 class CommandSink(Protocol):
@@ -163,6 +172,7 @@ class CommandLedger:
         self._gone: dict[int, int] = {}  # unit tag -> loop it was seen dead
         self._human_on: dict[int, list[int]] = {}  # unit tag -> game loops of the human's orders
         self._unseen: frozenset[int] = frozenset()  # enemy units out of our vision this frame
+        self._positions: Mapping[int, Point] | None = None  # every unit seen this frame
         self._lost: deque[IssuedCommand] = deque(maxlen=LOST_KEPT)  # never carried out
         self.stats = LedgerStats()
         self.recent: deque[IssuedCommand] = deque(maxlen=keep_recent)  # sent, newest last
@@ -182,6 +192,7 @@ class CommandLedger:
         """
         self._blocked.clear()
         self._unseen = frozenset(unseen)
+        self._positions = positions
         window = self.match_loops + PRUNE_SLACK_LOOPS
         self._gone.update((tag, loop) for tag in dead)
         self._gone = {t: at for t, at in self._gone.items() if loop - at <= 2 * window}
@@ -257,11 +268,23 @@ class CommandLedger:
             return DROP_YOUR_ORDER
         return None
 
+    def _gone_by_now(self, record: IssuedCommand) -> str | None:
+        """The order's unit died or left the map (into a transport), or its target died, by
+        this frame (begin_frame's): why the game refused it, when it did (note_errors)."""
+        positions = self._positions
+        if record.tag in self._gone or (positions is not None and record.tag not in positions):
+            return DROP_UNIT_GONE
+        if record.command.target_tag in self._gone:
+            return DROP_TARGET_GONE
+        return None
+
     def note_errors(self, errors: Iterable[ObservedError], loop: int) -> list[tuple[int, str, str]]:
         """The game refused these commands: drop the matching records (oldest first), so they
         are not waited for or counted missing. An error matching no record (the human's, or
         burnysc2 repeating a skipped observation's) is ignored. Returns (tag, behavior, result)
-        of each matched one (the lease manager backs off a unit that cannot take orders)."""
+        of each matched one (the lease manager backs off a unit that cannot take orders). One
+        whose unit or target is gone by now (`_gone_by_now`; begin_frame first) is a drop, not
+        a refusal: it is not returned (deviation 237)."""
         matched: list[tuple[int, str, str]] = []
         self.refused_targets = []
         for error in errors:
@@ -284,6 +307,23 @@ class CommandLedger:
                 )
                 continue
             self._pending.remove(record)
+            gone = self._gone_by_now(record)
+            if gone is not None:  # died as the order landed (real time): nothing to fix
+                self.stats.dropped[gone] += 1
+                self.stats.dropped_by_behavior[record.behavior or "?"] += 1
+                self._on_event(
+                    "command_dropped",
+                    loop=loop,
+                    sent_loop=record.loop,
+                    tag=record.tag,
+                    behavior=record.behavior,
+                    ability=error.ability_id,
+                    target_tag=record.command.target_tag,
+                    target=record.target_info or None,
+                    reason=gone,
+                    result=error.result,  # the game's answer, kept
+                )
+                continue
             self.stats.game_errors[error.result] += 1
             self.stats.errors_by_behavior[record.behavior or "?"] += 1
             self.stats.refused_by_game[f"{record.behavior or '?'}/{error.result}"] += 1
