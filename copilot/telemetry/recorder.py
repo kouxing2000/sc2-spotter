@@ -250,6 +250,9 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
                 "selection_kept": auto_group.selection_kept,
                 "selection_changed": auto_group.selection_changed,
                 "buildings_added": auto_group.buildings_added,
+                # the buildings' updates: held like the army's (deviation 235)
+                "buildings_skipped_steps": dict(auto_group.buildings_due.skipped),
+                "buildings_waited_updates": dict(auto_group.buildings_due.waited),
                 # SelectionWrap's requests by how the selection came back (buildings on)
                 "wrapped": dict(auto_group.wrapped),
             },

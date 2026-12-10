@@ -17,7 +17,8 @@ from s2clientprotocol import error_pb2
 from sc2.ids.ability_id import AbilityId
 
 from copilot.bot import CopilotBot
-from copilot.control.auto_group import AutoGroup
+from copilot.config import LOOPS_PER_SECOND
+from copilot.control.auto_group import NOT_SEEN, PAUSE, TAB, WORKER, AutoGroup
 from copilot.lease.ledger import NO_UNIT, SELECT_TOGGLE, BurnySink, Restore, restore_for
 from copilot.lease.models import Command, GroupAction
 from copilot.snapshot import ObservedToggle, UnitView
@@ -104,6 +105,10 @@ def test_each_type_of_the_three_races_selected_and_appended_once() -> None:
         "types": {"BARRACKS": 2, "GATEWAY": 1, "HATCHERY": 1, "ROBOTICSFACILITY": 1, "LAIR": 1},
         "group_before": 0,
         "selected": 1,
+        "selected_types": {"MARINE": 1},
+        "moment": "first",  # no action of his seen yet
+        "waited_s": 0.0,
+        "waited_for": [],
     }
     assert set(group.marked) == {1, 2, 3, 4, 8, 9}
     assert group.buildings(snapshot(own, time=11.0)) == ([], None)  # once each
@@ -118,9 +123,10 @@ def test_waits_while_someone_elses_unit_is_selected_and_its_tag_is_not_seen() ->
     group = AutoGroup(ON.auto_group)
     snap = snapshot([building(1, "BARRACKS")], time=10.0, selection=(ENEMY,))
     assert group.buildings(snap) == ([], None)
-    assert group.skipped == {"selection not seen": 1}
-    actions, _ = group.buildings(replace(snap, selected_other=(77,)))
+    assert group.buildings_due.skipped == {NOT_SEEN: 1} and group.skipped == {}
+    actions, record = group.buildings(replace(snap, selected_other=(77,)))
     assert actions == [select(1), APPEND4]
+    assert record is not None and record["waited_for"] == [NOT_SEEN]
 
 
 def test_the_pipeline_sends_them_and_skips_the_select_toggles_echo() -> None:
@@ -139,6 +145,92 @@ def test_the_pipeline_sends_them_and_skips_the_select_toggles_echo() -> None:
     copilot = game.copilot
     copilot.step(snapshot([building(1, "FACTORY")], loop=game.loop, toggles=[toggle]), [])
     assert game.telemetry.of("human_toggle") == []
+
+
+# ------------------------------------------------- when (2026-12-09, deviation 235)
+# The wrap's Recall 9 puts the command card back to its root, as the army update's give-back
+# does (deviation 204): the buildings' update waits by the same rules (AutoGroup._busy).
+
+SCV, CC, MARAUDER = 60, 70, 80
+
+
+def frame(group: AutoGroup, time: float, selected: tuple[int, ...]) -> tuple[list[Any], Any]:
+    """One step as the pipeline runs it (the army update first, then the buildings'): an SCV,
+    a command center, a marine (7), a marauder and finished barracks 1; `selected`: his."""
+    own = [
+        building(1, "BARRACKS"),
+        building(CC, "COMMANDCENTER"),
+        unit(SCV, "SCV"),
+        unit(7, "MARINE"),
+        unit(MARAUDER, "MARAUDER"),
+    ]
+    s = snapshot(
+        own,
+        time=time,
+        loop=round(time * LOOPS_PER_SECOND),
+        selection=(1,) * len(selected),
+        selected=selected,
+    )
+    group.step(s)
+    return group.buildings(s)
+
+
+def test_the_buildings_wait_while_a_worker_is_selected_then_for_a_pause() -> None:
+    group = AutoGroup(ON.auto_group)
+    for t in (10.0, 15.0, 20.0):  # he keeps an SCV selected (its build menu may be open)
+        assert frame(group, t, (SCV,)) == ([], None)
+    assert frame(group, 21.0, (CC,)) == ([], None)  # he just selected the CC: a hotkey may come
+    assert frame(group, 23.9, (CC,)) == ([], None)
+    actions, record = frame(group, 24.1, (CC,))  # 3 s with nothing more of his
+    assert actions == [select(1), APPEND4]
+    assert record["waited_for"] == [PAUSE, WORKER] and record["waited_s"] == 14.1
+    assert record["moment"] == "quiet" and record["selected_types"] == {"COMMANDCENTER": 1}
+    assert group.buildings_due.skipped == {WORKER: 3, PAUSE: 2}
+    assert group.buildings_due.waited == {WORKER: 1, PAUSE: 1}
+
+
+def test_the_buildings_wait_while_more_than_one_unit_type_is_selected() -> None:
+    """His Tab subgroup (deviation 236): marines and a marauder selected, nothing; the marine
+    alone (one subgroup), it goes."""
+    on = config({"auto_group": {"buildings": True, "quiet_s": 0}}).auto_group
+    group = AutoGroup(on)
+    assert frame(group, 10.0, (7, MARAUDER)) == ([], None)
+    assert group.buildings_due.skipped == {TAB: 1}
+    actions, record = frame(group, 11.0, (7,))
+    assert actions == [select(1), APPEND4] and record["waited_for"] == [TAB]
+    off = config({"auto_group": {"buildings": True, "quiet_s": 0, "wait_while_mixed": False}})
+    assert frame(AutoGroup(off.auto_group), 10.0, (7, MARAUDER))[0] == [select(1), APPEND4]
+
+
+def test_the_buildings_go_right_after_his_command() -> None:
+    group = AutoGroup(ON.auto_group)
+    assert frame(group, 10.0, (7,))[0]  # barracks 1, at the first step (nothing of his yet)
+    assert frame(group, 11.0, (CC,)) == ([], None)  # he selects the CC
+    group.note_human(round(11.4 * LOOPS_PER_SECOND))  # and his command (a lift, a rally) lands
+    own = [building(1, "BARRACKS"), building(2, "FACTORY"), building(CC, "COMMANDCENTER")]
+    s = snapshot(
+        own, time=11.5, loop=round(11.5 * LOOPS_PER_SECOND), selection=(1,), selected=(CC,)
+    )
+    group.step(s)
+    actions, record = group.buildings(s)
+    assert actions == [select(2), APPEND4] and record["moment"] == "after_command"
+
+
+def test_the_summary_line_says_which_building_updates_waited() -> None:
+    from copilot.telemetry.summary import RunStats, format_summary
+
+    extra = {
+        "auto_group": {
+            "buildings_added": 5,
+            "buildings_waited_updates": {WORKER: 2, TAB: 1},
+            "wrapped": {"saved": 40},
+        }
+    }
+    text = format_summary(RunStats().summary(extra))
+    assert (
+        "auto group: 5 production buildings put in their group (updates that waited: mixed "
+        "selection 1, worker selected 2); 40 requests gave your selection back (saved 40)"
+    ) in text
 
 
 # ---------------------------------------------------------------- restore_for

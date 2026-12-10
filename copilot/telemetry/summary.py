@@ -422,9 +422,13 @@ def _coach_lines(summary: dict[str, Any]) -> list[str]:
     if group and (group.get("buildings_added") or group.get("wrapped")):
         wrapped = group.get("wrapped") or {}
         kinds = ", ".join(f"{k} {v}" for k, v in sorted(wrapped.items()))
+        held = group.get("buildings_waited_updates") or {}
+        waits = ", ".join(f"{k} {v}" for k, v in sorted(held.items()))
         lines.append(
             f"  auto group: {group.get('buildings_added', 0)} production buildings put in their"
-            f" group; {sum(wrapped.values())} requests gave your selection back ({kinds})"
+            " group"
+            + (f" (updates that waited: {waits})" if waits else "")
+            + f"; {sum(wrapped.values())} requests gave your selection back ({kinds})"
         )
     warnings = summary.get("supply_warnings") or {}
     blocks = warnings.get("blocks", 0)

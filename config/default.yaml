@@ -892,6 +892,10 @@ auto_group:
   # (B, V) or a targeting cursor. So it waits while one of these is selected, until your
   # selection changes ([]: off; the MULE builds nothing)
   wait_while_selected: [SCV, PROBE, DRONE]
+  # 2026-12-09: giving your selection back also puts the Tab subgroup back to the first one
+  # (the API can neither see nor set it), so it waits while you have more than one unit type
+  # selected (false: the old way). The production buildings' update waits the same way
+  wait_while_mixed: true
   # and otherwise for a pause: right after a command of yours lands (within after_command_s),
   # or once you have given no command and changed no selection for quiet_s (0: any time)
   quiet_s: 3.0

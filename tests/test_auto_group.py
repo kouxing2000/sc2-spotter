@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from copilot.compat import FEATURE_LAYER, feature_layer_interface
 from copilot.config import LOOPS_PER_SECOND, AutoGroupConfig, load_config
-from copilot.control.auto_group import MIXED, PAUSE, WORKER, AutoGroup
+from copilot.control.auto_group import MIXED, PAUSE, TAB, WORKER, AutoGroup
 from copilot.lease.models import MOVE_MOVE, GroupAction
 from copilot.snapshot import Snapshot
 
@@ -470,6 +470,64 @@ def test_the_when_settings_are_checked(change: dict[str, object], message: str) 
     with pytest.raises(ValidationError, match=message):
         config({"auto_group": change})
     config({"auto_group": {"quiet_s": 0, "after_command_s": 2.0}})  # no pause rule: any
+
+
+# ------------------------------------------------- his Tab subgroup (2026-12-09, deviation 236)
+# Giving his selection back puts the Tab subgroup back to the first; the API neither shows nor
+# sets it, so no update while his selection holds more than one unit type.
+
+MARAUDER = 80
+
+
+def mixed_snap(time: float, selected: tuple[int, ...], g1: int = 0) -> Snapshot:
+    """Marines 1-3, a marauder, the barracks; `selected`: his."""
+    return snapshot(
+        [*marines(1, 2, 3), unit(MARAUDER, "MARAUDER"), unit(RAX, "BARRACKS", is_structure=True)],
+        time=time,
+        loop=loop_at(time),
+        selection=(1,) * len(selected),
+        selected=selected,
+        ui_groups={1: g1} if g1 else {},
+        ui_group_leaders={1: "MARINE"} if g1 else {},
+    )
+
+
+def test_no_update_while_more_than_one_unit_type_is_selected() -> None:
+    group = AutoGroup(NO_PAUSE)
+    for t in (10.0, 13.0, 30.0):  # marines and the marauder (he may have pressed Tab)
+        assert group.step(mixed_snap(t, (1, 2, MARAUDER))) == ([], None)
+    # F2 the same: every unit of the army, of two types
+    assert group.step(mixed_snap(31.0, (1, 2, 3, MARAUDER))) == ([], None)
+    assert group.skipped == {TAB: 4}
+    actions, record = group.step(mixed_snap(32.0, (1, 2)))  # marines only: one subgroup
+    assert actions == PLAIN and record is not None
+    assert record["waited_for"] == [TAB] and record["selected_types"] == {"MARINE": 2}
+    assert group.waited == {TAB: 1}
+
+
+def test_one_type_or_a_building_is_no_mixed_selection_and_the_worker_comes_first() -> None:
+    group = AutoGroup(NO_PAUSE)
+    assert group.step(mixed_snap(10.0, (MARAUDER,)))[0] == PLAIN  # one marauder
+    group = AutoGroup(NO_PAUSE)
+    assert group.step(mixed_snap(10.0, (RAX,)))[0] == PLAIN
+    group = AutoGroup(NO_PAUSE)  # an SCV with a marine: the worker's reason, not the Tab's
+    assert group.step(snap(1, 2, time=10.0, selected=(1, SCV))) == ([], None)
+    assert group.skipped == {WORKER: 1}
+
+
+def test_wait_while_mixed_off_is_the_old_way() -> None:
+    off = config({"auto_group": {"quiet_s": 0, "wait_while_mixed": False}}).auto_group
+    group = AutoGroup(off)
+    assert group.step(mixed_snap(10.0, (1, 2, 3, MARAUDER)))[0] == PLAIN
+    # the switch a scenario turns (scenarios/group.py): read each step
+    group = AutoGroup(NO_PAUSE)
+    group.wait_mixed = False
+    assert group.step(mixed_snap(10.0, (1, 2, 3, MARAUDER)))[0] == PLAIN
+
+
+def test_the_mixed_default_is_on_in_the_yaml_too() -> None:
+    assert load_config().auto_group.wait_while_mixed is True
+    assert AutoGroupConfig().wait_while_mixed is True
 
 
 def test_summary_line_says_which_updates_waited() -> None:

@@ -64,6 +64,13 @@ also waits
     not, he may go on), or once he has given no command and changed no selection for `quiet_s`
     ("waiting for a pause"). A selection changed with no command yet is the middle of
     something: a hotkey may follow.
+  - while his selection holds more than one unit type (`wait_while_mixed`, on; 2026-12-09,
+    deviation 236): giving it back also puts SC2's Tab subgroup back to the first one, so after
+    he pressed Tab (to the marauders' Concussive Shells, the medivacs) the panel jumps back. The
+    API neither shows nor sets the subgroup: ObservationUI's multi panel lists the selected
+    units only, and no ActionUI is Tab (ActionMultiPanel selects or deselects units:
+    SingleSelect, DeselectUnit, SelectAllOfType, DeselectAllOfType; s2clientprotocol, checked
+    2026-12-09). With one type there is one subgroup, so then it goes ("mixed selection").
 New units that come meanwhile join at the next update. Each update's record says what he had
 selected (`selected_types`), the moment (`moment`), and how long it waited and why (`waited_s`,
 `waited_for`); the game's summary counts the updates that waited, by reason (`waited`).
@@ -78,13 +85,17 @@ type, "select" these and "append" to the group, and the ledger's sink sends them
 step's SelectionWrap: Set 9 (his selection), ..., Recall 9 (back), in one request, as it does
 every raw command once raw_affects_selection is on (copilot/lease/ledger.py). That switch is
 set before the game starts, so `buildings` is read then only (`buildings_on`); `!group off`
-stops the grouping, not the wrap.
+stops the grouping, not the wrap. Recall 9 puts the command card back to its root as the army
+update's give-back does, so the buildings' update waits the same way (`_busy`: a worker, a
+mixed selection, no pause; 2026-12-09, deviation 235), with its own record of how long and why
+(`buildings_due`). The wrap of the copilot's other commands cannot wait (a split, a retreat):
+with `buildings` on, they still give the selection back at any moment (docs/manual-test.md).
 """  # noqa: RUF002 (his words, with their full-width commas)
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from copilot.config import LOOPS_PER_SECOND, AutoGroupConfig
 from copilot.lease.models import GroupAction
@@ -93,7 +104,9 @@ from copilot.snapshot import Snapshot
 PLAYER_SELF = 1  # UnitInfo.player_relative
 MIXED = "the selection may hold units of the excluded group"
 WORKER = "worker selected"  # wait_while_selected
+TAB = "mixed selection"  # wait_while_mixed: his Tab subgroup would go back to the first
 PAUSE = "waiting for a pause"  # quiet_s, after_command_s
+NOT_SEEN = "selection not seen"  # buildings: someone else's unit selected, its tag unknown
 # his last action the API sees (`AutoGroup.activity`): a command (or an autocast toggle) that
 # landed, a queued one (Shift: he may go on), or a selection changed
 COMMAND, QUEUED, SELECTION = "command", "queued", "selection"
@@ -111,6 +124,33 @@ class Expect:
 
     selected: frozenset[int]
     restore: str
+
+
+@dataclass
+class Due:
+    """One kind of update (the army's, the buildings'): since when it is due, why it has not
+    gone, and the counts for the game's summary."""
+
+    since: float | None = None  # when it could first have gone (None: not due)
+    why: set[str] = field(default_factory=set)  # the reasons it waited, since then
+    skipped: dict[str, int] = field(default_factory=dict)  # steps it waited, by reason
+    waited: dict[str, int] = field(default_factory=dict)  # updates sent after waiting (once each)
+
+    def due(self, now: float) -> None:
+        if self.since is None:
+            self.since = now
+
+    def hold(self, reason: str) -> None:
+        self.skipped[reason] = self.skipped.get(reason, 0) + 1
+        self.why.add(reason)
+
+    def sent(self, now: float) -> tuple[float, list[str]]:
+        """It goes now: how long it waited and why (each reason counted in `waited`)."""
+        why, self.why = sorted(self.why), set()
+        for reason in why:
+            self.waited[reason] = self.waited.get(reason, 0) + 1
+        since, self.since = self.since, None
+        return round(now - (now if since is None else since), 2), why
 
 
 class AutoGroup:
@@ -131,24 +171,35 @@ class AutoGroup:
         self.expect: Expect | None = None
         self.done = 0
         self.steals = 0
-        self.skipped: dict[str, int] = {}
         self.selection_kept = 0
         self.selection_changed = 0
         self.outcome: dict[str, object] | None = None  # this step's check of the last update
         # when to update (2026-12-06): no worker selected, and a pause in his actions
         self.wait_types = frozenset(cfg.wait_while_selected)
+        # 2026-12-09: nor while more than one unit type is selected (his Tab subgroup); a
+        # scenario turns it off and on (scenarios/group.py)
+        self.wait_mixed = cfg.wait_while_mixed
         self.activity: tuple[int, str] | None = None  # his last action: (game loop, kind)
         self._seen: frozenset[int] | None = None  # his selection last step (None: not known)
         self._step_loop = -1  # the last step's game loop
-        self._due_since: float | None = None  # when the update due now could first have gone
-        self._waited_for: set[str] = set()  # and why it has not
-        self.waited: dict[str, int] = {}  # updates sent after waiting, by reason (once each)
+        self.army_due = Due()  # the army update: since when, why it waited, the counts
         # buildings: only when the game started with them (raw_affects_selection)
         self.buildings_on = cfg.wraps_selection
+        self.buildings_due = Due()  # held by the same rules (`_busy`; deviation 235)
         self.buildings_known: set[int] = set()  # put in the group once (tags; never again)
         self.buildings_added = 0
         self.marked: dict[int, float] = {}  # tag -> game time its overlay label goes
         self.wrapped: Counter[str] = Counter()  # the sink's wrapped requests (bot.py _use)
+
+    @property
+    def skipped(self) -> dict[str, int]:
+        """The army update's steps that waited, by reason."""
+        return self.army_due.skipped
+
+    @property
+    def waited(self) -> dict[str, int]:
+        """The army updates sent after waiting, by reason (each reason once an update)."""
+        return self.army_due.waited
 
     def army(self, snap: Snapshot) -> set[int]:
         return {
@@ -184,14 +235,11 @@ class AutoGroup:
             return [], None
         if snap.time - self._last < self.cfg.min_interval_s:
             return [], None
-        if self._due_since is None:
-            self._due_since = snap.time
+        self.army_due.due(snap.time)
         reason = self._unsafe(snap) or self._busy(snap)
         plan = self.plan(snap, army) if reason is None else None
         if plan is None:
-            reason = reason or MIXED
-            self.skipped[reason] = self.skipped.get(reason, 0) + 1
-            self._waited_for.add(reason)
+            self.army_due.hold(reason or MIXED)
             return [], None
         self.pending = False
         self._last = snap.time
@@ -203,10 +251,7 @@ class AutoGroup:
         came = army - self.grouped  # since the last update (it may have waited: not this step's)
         self.grouped = army
         self._seen = None  # the update changes the selection (its outcome is _check's)
-        waited_for, self._waited_for = sorted(self._waited_for), set()
-        for why in waited_for:
-            self.waited[why] = self.waited.get(why, 0) + 1
-        waited_s, self._due_since = snap.time - self._due_since, None
+        waited_s, waited_for = self.army_due.sent(snap.time)
         record: dict[str, object] = {
             "army": len(army),
             "new": len(came),
@@ -218,7 +263,7 @@ class AutoGroup:
             # what he had selected, by type (the next game can be checked against his builds)
             "selected_types": dict(Counter(self._types(snap))),
             "moment": self.moment(snap),
-            "waited_s": round(waited_s, 2),
+            "waited_s": waited_s,
             "waited_for": waited_for,
         }
         return self.sequence(plan), record
@@ -240,10 +285,15 @@ class AutoGroup:
         return ""
 
     def _busy(self, snap: Snapshot) -> str | None:
-        """He may have a menu or a cursor open: a worker selected (wait_while_selected), or he
-        is in the middle of something (no pause: `moment`). None: now is fine."""
-        if self.wait_types & set(self._types(snap)):
+        """Giving his selection back would undo something of his: a worker selected (its build
+        menu; wait_while_selected), more than one unit type (his Tab subgroup;
+        wait_while_mixed), or he is in the middle of something (no pause: `moment`). The army
+        update and the buildings' alike. None: now is fine."""
+        types = set(self._types(snap))
+        if self.wait_types & types:
             return WORKER
+        if self.wait_mixed and len(types) > 1:
+            return TAB
         if not self.moment(snap):
             return PAUSE
         return None
@@ -282,7 +332,8 @@ class AutoGroup:
         """The finished production buildings not in `buildings_group` yet: for each type, a
         "select" of them and an "append" (one raw selection keeps one type: S9 round 3), sent
         inside the step's selection wrap. Waits while someone else's unit is selected and its
-        tag is not seen (the wrap could not select it again)."""
+        tag is not seen (the wrap could not select it again), and when the army update would
+        (`_busy`: the wrap's give-back resets his command card and Tab subgroup too)."""
         group = self.cfg.buildings_group
         if not self.buildings_on or group is None:
             return [], None
@@ -291,12 +342,17 @@ class AutoGroup:
         new = {t: kind for t, kind in now.items() if t not in self.buildings_known}
         if not new:
             return [], None
-        if any(owner != PLAYER_SELF for owner in snap.selection) and not snap.selected_other:
-            reason = "selection not seen"
-            self.skipped[reason] = self.skipped.get(reason, 0) + 1
+        due = self.buildings_due
+        due.due(snap.time)
+        unseen = any(owner != PLAYER_SELF for owner in snap.selection) and not snap.selected_other
+        reason = NOT_SEEN if unseen else self._busy(snap)
+        if reason is not None:
+            due.hold(reason)
             return [], None
         self.buildings_known |= set(new)
         self.buildings_added += len(new)
+        self._seen = None  # the wrap changes the selection and gives it back: not his action
+        waited_s, waited_for = due.sent(snap.time)
         by_type: dict[str, list[int]] = {}
         for tag, kind in sorted(new.items()):
             by_type.setdefault(kind, []).append(tag)
@@ -309,6 +365,10 @@ class AutoGroup:
             "types": {kind: len(tags) for kind, tags in by_type.items()},
             "group_before": snap.ui_groups.get(group, 0),
             "selected": len(snap.selection),
+            "selected_types": dict(Counter(self._types(snap))),
+            "moment": self.moment(snap),
+            "waited_s": waited_s,
+            "waited_for": waited_for,
         }
         return out, record
 

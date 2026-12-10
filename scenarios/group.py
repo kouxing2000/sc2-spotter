@@ -39,10 +39,19 @@ selected holds every update, `worker` below):
            group 1
                                                      -> group 2 = 2, group 1 = 17, group 1
                                                         selected
+  tab      the Tab rule on (below); F2: marines, marauders and the tank (he may have pressed
+           Tab); 1 marine (T), checked 4.5 s later (past the pause rule's 3)
+                                                     -> the copilot waits: group 2 still 2, the
+                                                        same 19 selected
+  untab    the barracks again                        -> group 2 = 3 (T), the barracks
 
 When: a selection of his with no command yet is the middle of something, so after one the
 update comes `quiet_s` (3) later; the checks are 3.5 s after the units appear (WAIT_S), the
 human's last act 0.5 s before them. `command` checks the other way: right after his command.
+Tab (2026-12-09, deviation 236): giving the selection back puts his Tab subgroup back to the
+first, so no update while more than one unit type is selected (`wait_while_mixed`). The stages
+before `tab` measure how each selection comes back, most of them of several types, so they run
+with that rule off (as before); `tab` turns it on.
 
 Group 1 must hold what the human put in it: A (4) from `group1` on, and what it appends
 (merge, partial); the copilot never changes it. After a merge the selection is group 1: the
@@ -70,7 +79,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config, with_overrides
-from copilot.control.auto_group import WORKER
+from copilot.control.auto_group import TAB, WORKER
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
 from scenarios.trials import ArenaSetup, run_scenario
@@ -128,6 +137,9 @@ STAGES = [
     Stage("merge", [(UnitTypeId.MARINE, 1)], 1, "group1", "recall2", ("append1",)),
     Stage("refill", [(UnitTypeId.MARINE, 3)], 4, "rax", "click_rax"),
     Stage("partial", [], 2, "group1", "recall2", ("deselect", "deselect", "append1")),
+    # Tab (2026-12-09): several types selected, nothing until one type (or a building) is
+    Stage("tab", [(UnitTypeId.MARINE, 1)], 2, "before", "tab_on", wait_s=4.5),
+    Stage("untab", [], 3, "rax", "click_rax"),
 ]
 
 
@@ -259,6 +271,9 @@ class GroupScenario:
         if act == "mixed":
             await human.select_army()
             await human.deselect(0)
+        elif act == "tab_on":  # the Tab rule on (the default; off for the stages before), F2
+            bot.copilot.auto_group.wait_mixed = True
+            await human.select_army()
         elif act == "deselect":  # Shift-click one out (two in one step: only one goes)
             await human.deselect(0)
         elif act == "append1":  # Shift+1: what it selected (seen now) joins group 1
@@ -321,6 +336,8 @@ class GroupScenario:
             check.note = f"selected {sorted(now)}, want {sorted(want)}"
         if stage.name == "worker" and not bot.copilot.auto_group.skipped.get(WORKER):
             check.ok, check.note = False, "no step waited for the worker"
+        if stage.name == "tab" and not bot.copilot.auto_group.skipped.get(TAB):
+            check.ok, check.note = False, "no step waited for the mixed selection"
         self.checks.append(check)
         print(
             f"[group] {stage.name} ({bot.time:.1f}s): group {self.group} {check.group} (want "
@@ -353,7 +370,8 @@ def run(cfg: Config, **_: object) -> int:
         cfg,
         {
             "game": {"opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
-            "auto_group": {"enabled": True},
+            # the Tab rule off until the `tab` stage (the docstring), as before 2026-12-09
+            "auto_group": {"enabled": True, "wait_while_mixed": False},
             "macro": {"idle_worker": {"mode": "off"}},  # the stand-in SCV stays idle
         },
     )
@@ -363,7 +381,7 @@ def run(cfg: Config, **_: object) -> int:
     other = next(g for g in OTHER_GROUPS if g not in used)
     print(f"[group] groups: copilot {groups.group}, yours {exclude}, other {other}", flush=True)
     scenario = GroupScenario(groups.group, exclude, other)
-    # 120 s: 14 stages of 4.5-6 s each (the pause rule's waits, 2026-12-06) in the arena
+    # 120 s: 16 stages of 4.5-6 s each (the pause rule's waits, 2026-12-06) in the arena
     return run_scenario(cfg, "group", scenario, 120, arena=ArenaSetup(), show=show)
 
 

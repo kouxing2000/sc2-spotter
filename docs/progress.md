@@ -10768,3 +10768,52 @@ Steven 那局（`runs/20261208-204719`：虫族 zvzstd 对 Harder Timing 虫族�
 - 门槛 8 秒、15 秒是按到顶的规则定的，换了规则没有重新看合不合适；三局里都没碰到。
 
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2790 个全过。没跑 lean（合并后协调的会话跑）。没有真人对局。没有 push，没有合进 master。
+## 自动编队的另外两处打断、被游戏拒绝的命令（2026-12-09；偏差 235–）
+
+Steven 2026-12-09：“修 A 到 F”。这里是 E（自动编队还会打断他的两处）和 F（3 兵营那局里被游戏拒绝的 10 条命令）。
+
+### 造兵建筑编队也挑时候（偏差 235）
+
+**原因**
+- 偏差 204 让部队编队在他选着农民时不编、其余时候等空当，因为把选中还回去会让命令卡回到根上，B/V 建造菜单、建筑虚影、瞄准光标都没了。
+- 造兵建筑编队（`auto_group_buildings`，默认关）也要改选中：副驾在一个请求里 Set 9（存他的选中）、按类型选中建筑（raw 的选中切换）、Append 4、Recall 9（还回去）。Recall 9 一样会把命令卡重置，但它没受偏差 204 那两关管，新建筑一造好就编，可能正好关掉他的建造菜单。
+
+**改了什么**
+- `copilot/control/auto_group.py`：建筑编队用同一个 `_busy`（不是复制一份）：选着农民（`wait_while_selected`）、选着不止一种兵（下一节）、没有空当（`quiet_s`、`after_command_s`）都不编，等着的建筑下一次一起编。原来的“选中了别人的单位又看不到它的 tag”（selection not seen）照旧。
+- 等了多久、为什么，部队和建筑各记各的：新的 `Due`（从什么时候该编、为什么没编、跳过的步数、等过的次数），`AutoGroup.army_due`、`buildings_due`。`skipped`、`waited` 还是部队的（现在是 `army_due` 的两个属性），以前建筑的 “selection not seen” 也记在 `skipped` 里，现在记在 `buildings_due.skipped`。
+- 建筑编队那一步之后，下一步看到的选中变化不算他的操作（和部队编队一样）。
+- `auto_group_buildings` 事件多了 `selected_types`、`moment`、`waited_s`、`waited_for`（和 `auto_group` 事件一样）；摘要的 `auto_group` 多了 `buildings_skipped_steps`、`buildings_waited_updates`，建筑那行多一段 “(updates that waited: ...)”。
+- **偏差 235**（守则 9）：以前新的造兵建筑一造好就在下一帧编进 4 队；现在和部队一样等时候，会晚几秒。
+- 没改的：`auto_group_buildings` 开着时，副驾的每条命令（采矿、造房子、微操）都要存、还他的选中（SelectionWrap），这些不能等（分毒爆、后撤要马上走），所以照样随时可能关掉他的菜单。这一条以前就在 `docs/manual-test.md` 那节的“最要紧的一条”里，也是这个功能默认关的原因，这次没变。
+
+### 选着不止一种兵时不编：Tab 切到的组（偏差 236）
+
+**能不能把 Tab 的组还回去：不能**（2026-12-09 在装着的 s2clientprotocol 里逐个字段查的）
+- 看：`ObservationUI` 的 `multi`（`MultiPanel`）只有 `units`（每个选中单位的 `UnitInfo`：种类、归属、血量、护盾、能量、运载、建造进度、挂件），没有“当前是哪一组”。raw 的 `Unit` 只有 `is_selected`。特征层的 `active` 是“这个单位是不是 active”，raw 里同名的 `is_active` 是“建筑在训练或研究”，和 Tab 无关。所有消息的字段名里没有 subgroup、tab 之类。
+- 设：`ActionUI` 只有 control_group、select_army、select_warp_gates、select_larva、select_idle_worker、multi_panel、cargo_panel、production_panel、toggle_autocast。`ActionMultiPanel` 的四种是 SingleSelect、DeselectUnit、SelectAllOfType、DeselectAllOfType，都会改选中本身，不是切组。特征层和 raw 的动作里也没有。
+- 所以既看不到他在哪一组，也没法切回去。按 Steven 定的备选：他的选中里不止一种单位时不编（只有一种时只有一组，Tab 没用）。
+
+**改了什么**
+- 配置 `auto_group.wait_while_mixed`，默认 true；false 就是以前的样子。`_busy` 里排在农民那条后面、空当那条前面，原因叫 “mixed selection”；部队编队和建筑编队都按它等。按单位种类名算（`snap.selected` 里自己的单位），坦克架起来和没架算两种（星际2里是不是一组没查，按两种算只会多等）。
+- 摘要那行：`auto group: army put in the group N times; updates that waited (mixed selection 3, ...); steps waited (mixed selection 57, ...)`。原来的 “the selection may hold units of the excluded group”（选中里可能混着 1 队的兵）是另一回事，名字没改。
+- `AutoGroup.wait_mixed` 从配置来，每步读；场景 group 用它中途打开。
+- **偏差 236**（守则 9）：以前选着几种兵也编；现在等到他只选一种兵、选建筑或别的。
+
+**会晚多少**
+- 他打仗时常选着陆战队加掠夺者（加医疗运输机），这时新兵不进 2 队，要等他去点兵营、选一种兵或者农民以外的东西。
+- 用 3 兵营那局（`runs/20261206-210858`，那时事件里没记选中的种类）粗算：149 次更新里，67 次更新时选中的数目正好等于他上一条命令的单位数（多半就是那些单位），其中 26 次是陆战队加掠夺者，20 次是一种，21 次种类不明（那些单位没进过租约）。另外 82 次他命令之后又换过选中，看不出。所以至少 26 次（约 17%）会因为这条等，等多久看不出来。下一局事件里有 `waited_for`、`waited_s`，可以直接查。
+- 嫌晚可以设 `wait_while_mixed: false`，Tab 切到的组就会像以前一样被打回第一组。
+
+**单测**（`tests/test_auto_group.py` 4 个新的，`tests/test_auto_group_buildings.py` 4 个新的、2 个改了）
+- 部队：陆战队加掠夺者一直不编、F2 也不编，只选陆战队就编（`waited_for`、`selected_types`）；一个掠夺者、一个兵营都不算混；SCV 加陆战队算农民那条；`wait_while_mixed: false` 和 `wait_mixed = False` 都是以前的样子；默认值和 yaml 一样。
+- 建筑：选着 SCV 一直不编，换成指挥中心后还要等 3 秒空当（`waited_for` 是 [PAUSE, WORKER]，`waited_s` 14.1）；陆战队加掠夺者不编、只剩陆战队就编，开关关了就编；他的命令刚落地马上编；摘要那行。原来的 “selection not seen” 那条改查 `buildings_due.skipped`，事件记录多了四个字段。
+
+**场景**（`config/suites.yaml` lean 的 group 和 building_group 两项都加了 `auto_group.tab`，building_group 也加了 `auto_group.when`；`tests/test_suite_covers.py` 的 FEATURES 加了 `auto_group.tab`）
+- `scenarios/group.py`：前 14 个阶段测的是各种选中怎么还回去，大多选着几种兵，所以这局用 `wait_while_mixed: false` 跑（和以前一样），最后加两个阶段：`tab`（打开这条，F2：陆战队、掠夺者、坦克；来 1 个陆战队，4.5 秒后查：2 队还是 2，还选着那 19 个，有 “mixed selection” 的跳过），`untab`（点兵营：2 队 3 个，选着兵营）。
+- `uv run --no-sync copilot scenario group`：`runs/scenario-group-20261209-165626`（这个 worktree），**PASS**，16 个阶段都对，游戏 76.8 秒、墙钟 36.2 秒。更新 13 次，选中 13 次都还回去了；等过的更新：空当 11、农民 1、混选 1、1 队可能混进 1。
+- `scenarios/building_group.py`：阶段 `mixed`（他的 6 队：一个陆战队加一个兵营）现在要求建筑等（4 队还是之前的数，等的原因 “mixed selection” 有步数）；新加 `worker`（选一个在采矿的 SCV，再造一个建筑：还是等，原因 “worker selected”）和 `release`（选回指挥中心：等着的两个都进 4 队）。每个阶段照旧查选中一步都没变。前面几个阶段的建筑现在要等 3 秒空当才编，阶段 4 秒，够。
+- `uv run --no-sync copilot scenario building_group`：`runs/scenario-building-group-terran-20261209-165715`，**PASS**，8 个阶段都对（mixed 等了 39 步、worker 等了 40 步，release 以后 4 队 8 个），游戏 40.6 秒、墙钟 32.2 秒，ui_errors 0。
+
+**没核实的**
+- 真人局里：建筑编队等了以后，选着 SCV 时 B/V 菜单还在不在（API 看不到），Tab 切到第二组以后有没有再被打回（API 看不到）。步骤见 `docs/manual-test.md`。
+- 这条会让编队在打仗时晚多少，只有上面的粗算。

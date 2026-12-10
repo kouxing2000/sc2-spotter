@@ -21,6 +21,7 @@ FEATURES = {
     "auto_gas.plan": "macro.auto_gas.plan: workers on gas by how the gas is used (deviation 163)",
     "auto_group.group2": "auto_group.group 2: new army there, group 1 kept out (2026-11-25)",
     "auto_group.when": "auto_group.wait_while_selected, quiet_s: when to update (deviation 204)",
+    "auto_group.tab": "auto_group.wait_while_mixed: not while his Tab subgroup counts (236)",
     "auto_supply.money_hold": "macro.auto_supply.max_hold_s: money held for the supply building",
     "auto_supply.urgent_hold": "macro.auto_supply.urgent_hold: hold longer near a block (170)",
     "auto_supply.pylon_placement": "races.protoss.pylon_placement: spread pylons (deviation 100)",

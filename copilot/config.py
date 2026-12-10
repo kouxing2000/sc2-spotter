@@ -1601,6 +1601,10 @@ class AutoGroupConfig(_Strict):
     # building's placement goes. No update while his selection holds one of these (the workers
     # that build; not the MULE): it waits until the selection changes. []: off (deviation 204)
     wait_while_selected: tuple[UnitName, ...] = ("SCV", "PROBE", "DRONE")
+    # 2026-12-09 (deviation 236): giving his selection back also puts the Tab subgroup back to
+    # the first one; the API neither shows nor sets it. No update while his selection holds
+    # more than one unit type (with one there is one subgroup). false: the old way
+    wait_while_mixed: bool = True
     # The other updates wait for a moment between his actions (a targeting cursor, A or a
     # MULE's, goes the same way): right after a command of his lands (within after_command_s),
     # or once he has given no command and changed no selection for quiet_s. 0: off (any step)
