@@ -1161,3 +1161,17 @@ Claude 只能开窗口模式的局（全屏、无边框会占你的屏幕），�
 5. 打完看赛后摘要：`auto_join:` 那行最后是 “at home N sent into losing fights, queens sent N times (N walked back)”；`auto_creep:` 那行最后是 “a fight at home held N queens' tumors, N walks home as an attack-move”。
 
 **哪里不对告诉 Claude**：女王追出去太远、该上的没上、不该上的（比如在注卵、你刚指挥过的）被拉走、打完注卵断了很久。当时在聊天里打 `!bug 女王`，事后能按时间找到。
+
+## 【需人工】空中单位放风筝、残血撤退、自动参战（2026-12-10）
+
+你问的“我们的大和炮这样的兵种是放风筝的吗？有些空中的单位，因为它们可以边跑边打”：原来三项都只管地面兵。现在空中单位也管（`behaviors.kite.air`、`behaviors.low_hp_retreat.air`、`behaviors.auto_join.air`，默认开）。量下来能边飞边打的只有大和战舰和凤凰（`uv run copilot scenario air_moving`）：它们放风筝时一直往后退，开火不停；维京、女妖这些要停下来打，和地面兵一样一打一退。往后退和残血撤退都走直线，不飞进敌方对空（单位、导弹塔、孢子、光子炮）的射程，也不飞出地图。详情见 `docs/progress.md` 偏差 240–243。Claude 跑的是 `uv run copilot scenario air_micro`（无人值守，debug 刷出来的兵），真对局要你来。
+
+打一局人族对出空军的神族（`uv run copilot play --race terran --vs protoss --difficulty Harder --ai-build Air`），出几个维京、两三艘大和战舰；再打一局神族对出空军的虫族（`--race protoss --vs zerg --ai-build Air`），出凤凰：
+1. 维京对射程比它短、又不比它快的空军（大和战舰、虚空辉光舰；飞龙、腐化者、凤凰比维京快，不放）：维京应该打一下退一下（带 `AI-kite` 标签），对方追不上就一直这样；对方退了会追一段。对面有导弹塔、光子炮或孢子时，维京退的方向不应该是往它们底下。
+2. 凤凰对飞龙：凤凰应该边打边退，不停下来。
+3. 大和战舰残血（35% 以下）、被对空打着时：应该往部队后面飞（没有部队就往家飞，带 `AI-retreat` 标签），路上一直在开火。它不应该从敌人的导弹塔、孢子上面飞过去。
+4. 一群空军闲着、附近在打仗：能打到对面的（维京对空军、女妖对地面）应该自己 A 上去（`AI-join`）；医疗运输机、观察者这类不动。对面有比它射程远的对空（比如导弹塔对女妖）、仗又打不过时，不应该去。
+5. 你自己指挥的空军（刚下过命令的）副驾不动，和地面兵一样。
+6. 打完看赛后摘要：`auto_join:` 那行最后是 “flyers sent N times (N kept off anti-air that out-ranges them)”。
+
+**哪里不对告诉 Claude**：哪种空军、对什么敌人、它做了什么（该退没退、退进对空射程、飞到地图边上卡住、残血的大和没退或者退的时候不打了、不该去的去打了）。当时在聊天里打 `!bug 空军`，事后能按时间找到。

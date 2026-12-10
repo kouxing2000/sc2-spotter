@@ -60,7 +60,9 @@ def test_retreat_triggers_on_low_hp_with_an_enemy_in_range_plus_one() -> None:
     assert RETREAT.find_triggers(far) == []
 
 
-def test_retreat_needs_low_hp_ranged_ground_units() -> None:
+def test_retreat_needs_low_hp_ranged_units() -> None:
+    """A flyer (deviation 241) only when anti-air presses it: zerglings shoot no air
+    (tests/test_air_micro.py has the rest)."""
     enemies = [ling(900, (53.0, 50.0))]
     healthy = snapshot([marine(hp=0.5)], enemies)
     melee = snapshot([unit(1, "ZEALOT", health_percentage=0.2, ground_range=0.1)], enemies)

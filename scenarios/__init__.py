@@ -16,7 +16,9 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 #   you          a person plays (realtime): no suite
 # The rest are regressions, in config/suites.yaml's lean or nightly suite
 # (tests/test_suite.py: every scenario is in one of the three).
-INVESTIGATE = frozenset({"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts"})
+INVESTIGATE = frozenset(
+    {"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts", "air_moving"}
+)
 YOU = frozenset({"sandbox"})
 #   groups       plays other scenarios: a suite's group of them in one game (scenarios/together.py;
 #                the suites run it for their groups, whose parts are their items)
@@ -107,6 +109,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "kite": (
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
+    ),
+    "air_micro": (
+        "scenarios.air_micro",
+        "flyers: phoenixes/vikings kite on and off, a hurt BC retreats firing, a hurt viking "
+        "pulls back, idle vikings join (deviations 240-242); --matchup phoenix_muta,...",
     ),
     "opening_supply": (
         "scenarios.opening_supply",
@@ -291,6 +298,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "zerg_casts": (
         "scenarios.zerg_casts",
         "plays Zerg, fast: transfusion, corrosive bile, the lurker's burrow in this SC2 (rule 3)",
+    ),
+    "air_moving": (
+        "scenarios.air_moving",
+        "fast: which flying units fire on a MOVE (round a target, and backing off), with the "
+        "game data's weapons (rule 3; deviation 240)",
     ),
     "cancel_refunds": (
         "scenarios.cancel_refunds",

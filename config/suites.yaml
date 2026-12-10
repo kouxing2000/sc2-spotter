@@ -76,6 +76,8 @@ lean:
             covers: [support_safety]
           - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
             covers: [auto_deploy]
+      - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join (2026-12-10; deviations 240-242)
+        covers: [kite, kite.air, low_hp_retreat, low_hp_retreat.air, auto_join, auto_join.air]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
@@ -314,6 +316,8 @@ investigate:
         covers: [idle_worker, idle_worker.balance]
       - zerg_casts: scenario zerg_casts  # transfusion, bile, the lurker's burrow in this SC2
         covers: [rule3]
+      - air_moving: scenario air_moving  # which flyers fire on a MOVE (deviation 240)
+        covers: [rule3, kite]
 
 realtime:
   about: realtime autotests (they take the whole machine); weekly or after an SC2 patch

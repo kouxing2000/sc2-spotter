@@ -36,10 +36,10 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
     behaviors: list[Behavior] = [
         EffectDodge(cfg.behaviors.effect_dodge, cfg.threats),
         BanelingSplit(cfg.behaviors.baneling_split, cfg.threats, cfg.game.race),
-        LowHpRetreat(cfg.behaviors.low_hp_retreat),
+        LowHpRetreat(cfg.behaviors.low_hp_retreat, cfg.threats),
         BlinkBack(cfg.behaviors.blink_back),
         AutoJoin(cfg.behaviors.auto_join, cfg.threats),
-        Kite(cfg.behaviors.kite),
+        Kite(cfg.behaviors.kite, cfg.threats),
         UnseenFire(cfg.behaviors.unseen_fire),
         Marcher(cfg.behaviors.march),
         SupportSafety(cfg.behaviors.support_safety),

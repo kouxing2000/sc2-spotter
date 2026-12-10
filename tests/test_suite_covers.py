@@ -37,6 +37,9 @@ FEATURES = {
     "march.front_first": "behaviors.march.front_first: front-liners walk in front (2026-12-04)",
     "scout_run.watch": "behaviors.scout_run.after watch: stands outside their natural, says "
     "their army coming out (2026-12-07; home is the default the same item plays first)",
+    "kite.air": "behaviors.kite.air: flyers kite too, on the move if they fire on it (240)",
+    "low_hp_retreat.air": "behaviors.low_hp_retreat.air: hurt flyers pull back off anti-air (241)",
+    "auto_join.air": "behaviors.auto_join.air: idle flyers join a fight they can shoot (242)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

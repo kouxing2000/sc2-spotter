@@ -11,13 +11,28 @@ Spec section 6:
   done     every enemy that can hit ground is beyond its range + 2
   default  priority 50, at most 2.0 s, restore "idle" (do not send it back to die)
 
+Flying units (Steven, 2026-12-10; deviation 241), with `air`: own flying army units with a
+weapon (copilot/micro/air.py: the game data's ranges, `threats.weapon_ranges` for a void ray or
+a carrier; not `air_skip`, a sieged liberator), the same life rule. What threatens one is the
+enemy's anti-air: units with an air range, and turrets, spores, cannons, bunkers.
+  trigger  low life and an anti-air within its air range, or our range against it, + 1
+  step     a straight flight (no pathing) behind the own army's centroid (the army: ground and
+           air), else to the nearest finished town hall of ours, if that line stays inside the
+           playable area and enters no anti-air's range + `air_margin` it is not in now, nor
+           gets closer to one it is in; else `air_step` straight away from the nearest anti-air
+           (the fan of safe_point's angles, the same test). No medivac: it heals no flyer
+  done     every anti-air beyond its air range + 2
+A flyer that fires on a MOVE (a battlecruiser, a phoenix: scenario air_moving) keeps shooting
+on the way back by itself.
+
 Ranges are edge to edge (center distance minus both radii), as SC2 measures weapon range.
 """
 
 from __future__ import annotations
 
-from copilot.config import LowHpRetreatConfig
+from copilot.config import LowHpRetreatConfig, ThreatsConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.micro.air import Air
 from copilot.micro.base import BehaviorBase
 from copilot.micro.geometry import (
     add,
@@ -29,6 +44,7 @@ from copilot.micro.geometry import (
     scale,
     sub,
 )
+from copilot.micro.home import HALLS
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 MEDIVAC = "MEDIVAC"
@@ -38,46 +54,67 @@ FALLBACK_STEP = 3.0  # no army and no medivac: step straight away from the enemy
 class LowHpRetreat(BehaviorBase):
     id = "low_hp_retreat"
 
-    def __init__(self, cfg: LowHpRetreatConfig) -> None:
+    def __init__(self, cfg: LowHpRetreatConfig, threats: ThreatsConfig | None = None) -> None:
         super().__init__(cfg)
         self.retreat = cfg
-        self._own: tuple[Snapshot, list[UnitView], list[UnitView]] | None = None
+        # this step's (medivacs, ground army, the whole army: flyers back behind it)
+        self._own: tuple[Snapshot, list[UnitView], list[UnitView], list[UnitView]] | None = None
+        self.air = Air.of_config(threats)
+        self.air_skip = frozenset(cfg.air_skip)
 
     def eligible(self, unit: UnitView, snap: Snapshot) -> bool:
-        return (
-            not unit.is_structure
-            and not unit.is_flying
-            and unit.type_name not in snap.non_army
-            and unit.ground_range >= self.retreat.min_range
-        )
+        if unit.is_structure or unit.type_name in snap.non_army:
+            return False
+        if unit.is_flying:
+            return self.retreat.air and unit.type_name not in self.air_skip and self.air.armed(unit)
+        return unit.ground_range >= self.retreat.min_range
+
+    def threats_to(self, unit: UnitView, snap: Snapshot) -> list[UnitView]:
+        """What can shoot this unit: enemies with a ground range (a ground unit, as before),
+        the enemy's anti-air (a flyer)."""
+        return self.air.anti_air(snap) if unit.is_flying else self.threats(snap)
 
     @staticmethod
     def threats(snap: Snapshot) -> list[UnitView]:
         return [e for e in snap.enemies if e.ground_range > 0]
 
     def pressed(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
-        """The nearest enemy within own range + trigger_extra, or None."""
-        reach = unit.ground_range + self.retreat.trigger_extra
-        close = [e for e in self.threats(snap) if edge(unit, e) <= reach]
+        """The nearest enemy within own range + trigger_extra (a flyer: the nearest anti-air
+        within its air range or ours against it + trigger_extra), or None."""
+        extra = self.retreat.trigger_extra
+        if unit.is_flying:
+            close = [
+                a
+                for a in self.air.anti_air(snap)
+                if edge(unit, a) <= max(self.air.air(a), self.air.against(unit, a)) + extra
+            ]
+        else:
+            reach = unit.ground_range + extra
+            close = [e for e in self.threats(snap) if edge(unit, e) <= reach]
         return min(close, key=lambda e: edge(unit, e)) if close else None
 
     def safe(self, unit: UnitView, snap: Snapshot) -> bool:
-        return all(
-            edge(unit, e) > e.ground_range + self.retreat.clear_extra for e in self.threats(snap)
-        )
+        clear = self.retreat.clear_extra
+        if unit.is_flying:
+            return all(edge(unit, a) > self.air.air(a) + clear for a in self.air.anti_air(snap))
+        return all(edge(unit, e) > e.ground_range + clear for e in self.threats(snap))
 
-    def _army(self, snap: Snapshot) -> tuple[list[UnitView], list[UnitView]]:
-        """(medivacs, ground army units) of this step, once per step (was once per hurt unit)."""
+    def _army(self, snap: Snapshot) -> tuple[list[UnitView], list[UnitView], list[UnitView]]:
+        """(medivacs, ground army units, every army unit) of this step, once per step (was once
+        per hurt unit)."""
         if self._own is not None and self._own[0] is snap:
-            return self._own[1], self._own[2]
+            return self._own[1], self._own[2], self._own[3]
         mobile = [u for u in snap.own.values() if not u.is_structure]
         medivacs = [u for u in mobile if u.type_name == MEDIVAC]
-        army = [u for u in mobile if not u.is_flying and u.type_name not in snap.non_army]
-        self._own = (snap, medivacs, army)
-        return medivacs, army
+        every = [u for u in mobile if u.type_name not in snap.non_army]
+        army = [u for u in every if not u.is_flying]
+        self._own = (snap, medivacs, army, every)
+        return medivacs, army, every
 
     def move_target(self, unit: UnitView, snap: Snapshot, enemy: UnitView) -> Point | None:
-        medivacs, ground = self._army(snap)
+        if unit.is_flying:
+            return self.flight_target(unit, snap, enemy)
+        medivacs, ground, _ = self._army(snap)
         if self.retreat.prefer_medivac:
             medivacs = [u for u in medivacs if u.tag != unit.tag]
             if medivacs:
@@ -97,6 +134,34 @@ class LowHpRetreat(BehaviorBase):
             FALLBACK_STEP,
             snap.terrain,
         )
+
+    def flight_target(self, unit: UnitView, snap: Snapshot, enemy: UnitView) -> Point | None:
+        """Where a hurt flyer goes: behind the army, else home, on a clear line; else a step
+        straight away from the anti-air (the module docstring)."""
+        c = self.retreat
+        _, _, every = self._army(snap)
+        spots: list[Point] = []
+        army = [u.position for u in every if u.tag != unit.tag and snap.alive(u.tag)]
+        if army:
+            center = centroid(army)
+            back = normalize(sub(center, enemy.position)) or away_from(
+                unit.position, enemy.position, unit.facing
+            )
+            spots.append(add(center, scale(back, c.behind_distance)))
+        halls = [
+            u.position
+            for u in snap.own.values()
+            if u.type_name in HALLS and u.build_progress >= 1.0 and snap.alive(u.tag)
+        ]
+        if halls:
+            spots.append(min(halls, key=lambda p: distance(p, unit.position)))
+        for spot in spots:
+            if distance(spot, unit.position) > 1.0 and self.air.clear(
+                unit, spot, snap, c.air_margin
+            ):
+                return spot
+        away = away_from(unit.position, enemy.position, unit.facing)
+        return self.air.fly_point(unit, away, c.air_step, snap, c.air_margin)
 
     @staticmethod
     def life(unit: UnitView) -> float:
@@ -126,7 +191,7 @@ class LowHpRetreat(BehaviorBase):
         return [request for _, request in found]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        threats = self.threats(snap)
+        threats = self.threats_to(unit, snap)
         if not threats:
             return None
         enemy = min(threats, key=lambda e: edge(unit, e))

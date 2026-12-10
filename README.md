@@ -32,10 +32,10 @@ Each is `on` or `off`.
 | --- | --- | --- | --- |
 | Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes. | `!dodge` | `on` |
 | Split (`baneling_split`) | Spreads your units when Banelings run in. | `!split` | `on` |
-| Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army. | `!retreat` | `on` |
+| Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way). | `!retreat` | `on` |
 | Blink back (`blink_back`) | A Stalker low on health and out of shields blinks away (once Blink is researched). | `!blink` | `on` |
-| Join fights (`auto_join`) | Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too. | `!join` | `on` |
-| Kite (`kite`) | Ranged units with the longer range shoot and step back, and chase when the enemy retreats. | `!kite` | `on` |
+| Join fights (`auto_join`) | Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too. Armed flyers join a fight they can shoot into. | `!join` | `on` |
+| Kite (`kite`) | Ranged units with the longer range shoot and step back, and chase when the enemy retreats. Flyers too; Battlecruisers and Phoenixes shoot as they back off. | `!kite` | `on` |
 | Dodge unseen fire (`unseen_fire`) | Pulls units out of range of an enemy they cannot see, usually one on high ground. | `!unseen` | `on` |
 | Keep formation (`march`) | On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, and support units follow behind. | `!march` | `on` |
 | Support safety (`support_safety`) | Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at. | `!safety` | `on` |

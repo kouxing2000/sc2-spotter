@@ -76,9 +76,24 @@ def distance(a: Point, b: Point) -> float:
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+# A battlecruiser has its own move, attack, patrol, hold and stop (it fires on the move): a MOVE
+# sent as MOVE_MOVE reads MOVE_BATTLECRUISER in its orders, and signal B took that for the
+# human's (scenario air_micro, 2026-12-10: its low_hp_retreat leases ended after 6 loops, "ability
+# 3776 target point (sent 16)"; deviation 243). The same generic ability in the game data
+# (burnysc2's GENERIC_REDIRECT_ABILITIES): its orders read as the usual ids (tests/test_air_micro.py
+# checks them against burnysc2, rule 3).
+ORDER_ALIASES: dict[int, int] = {
+    3771: 23,  # ATTACK_BATTLECRUISER: ATTACK_ATTACK
+    3776: 16,  # MOVE_BATTLECRUISER: MOVE_MOVE
+    3777: 17,  # PATROL_BATTLECRUISER: PATROL_PATROL
+    3778: 18,  # HOLDPOSITION_BATTLECRUISER: HOLDPOSITION_HOLD
+    3783: 4,  # STOP_BATTLECRUISER: STOP_STOP
+}
+
+
 @dataclass(frozen=True, slots=True)
 class OrderView:
-    ability_id: int  # exact ability id (e.g. MOVE_MOVE, not the generic MOVE)
+    ability_id: int  # exact ability id (e.g. MOVE_MOVE, not the generic MOVE; ORDER_ALIASES)
     target_tag: int | None = None
     target_point: Point | None = None
 
@@ -235,6 +250,10 @@ class OpenTerrain:
     def height(self, p: Point) -> float:
         """Terrain height (all flat). Not in the Terrain protocol: callers use getattr."""
         return 0.0
+
+    def in_playable(self, p: Point, margin: float = 0.0) -> bool:
+        """No border (tests). Not in the Terrain protocol: callers use getattr."""
+        return True
 
 
 class Ground(Protocol):
@@ -402,6 +421,16 @@ class GridTerrain:
             return float("-inf")
         return float(self._bot.get_terrain_z_height(Point2(p)))
 
+    def in_playable(self, p: Point, margin: float = 0.0) -> bool:
+        """Inside the game's playable area, `margin` from its border: where a flyer can go
+        (copilot/micro/air.py; deviation 240). Not in the Terrain protocol: callers use
+        getattr, as height."""
+        area = self._bot.game_info.playable_area
+        return (
+            area.x + margin <= p[0] <= area.x + area.width - margin
+            and area.y + margin <= p[1] <= area.y + area.height - margin
+        )
+
 
 class _Ids:
     """burnysc2's enum sets as raw ints, looked up once (not per unit and step: rebuilding one
@@ -449,6 +478,7 @@ def _raw_orders(orders: Any) -> tuple[OrderView, ...]:
         ability = order.ability_id
         if ability not in ids.abilities:
             ids.note("ability", ability)
+        ability = ORDER_ALIASES.get(ability, ability)
         point = (
             (order.target_world_space_pos.x, order.target_world_space_pos.y)
             if order.HasField("target_world_space_pos")

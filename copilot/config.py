@@ -357,6 +357,14 @@ class LowHpRetreatConfig(BehaviorConfig):
     clear_extra: float = Field(default=2.0, ge=0.0)  # done: every enemy beyond its range + this
     behind_distance: float = Field(default=2.0, gt=0.0)  # how far behind the army centroid
     prefer_medivac: bool = True  # head for the nearest own MEDIVAC when there is one
+    # Steven 2026-12-10 (deviation 241): hurt flying army units with a weapon pull back too,
+    # pressed by anti-air (its range or ours against it + trigger_extra), in a straight line
+    # behind the army (else to the nearest town hall of ours) that crosses no anti-air's
+    # range + air_margin; no line: straight away from the anti-air, air_step at a time
+    air: bool = True
+    air_margin: float = Field(default=1.0, ge=0.0)
+    air_step: float = Field(default=4.0, gt=0.0)
+    air_skip: list[UnitName] = ["LIBERATORAG"]  # sieged: it cannot move
 
 
 class BlinkBackConfig(BehaviorConfig):
@@ -736,7 +744,15 @@ class AutoJoinConfig(BehaviorConfig):
     # a unit that costs nothing (broodling, locust, auto-turret, MULE) counts this much
     free_value: float = Field(default=10.0, ge=0.0)
     notice_cooldown_s: float = Field(default=20.0, ge=0.0)  # "too many enemies" at most this often
-    skip_types: list[UnitName] = ["SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATORAG"]
+    # an oracle's beam needs switching on: an idle one sent in would not shoot (deviation 242)
+    skip_types: list[UnitName] = ["SIEGETANKSIEGED", "WIDOWMINEBURROWED", "LIBERATORAG", "ORACLE"]
+    # Steven 2026-12-10 (deviation 242): idle flying army units with a weapon join too, a fight
+    # they can shoot into (air to ground or to air; the enemies that shoot only air count as a
+    # fight near our flyers), never one with anti-air that out-ranges them (units, turrets,
+    # spores, cannons) unless it weighs even or winning; in the weighing a unit that shoots
+    # only air (a viking, a corruptor) or one with no weapon in the data (a void ray, a
+    # carrier: threats.weapon_ranges) counts when it can shoot one of the other side there
+    air: bool = True
     # Every race (Steven 2026-11-25: "this can be a common practice for all races"): units with
     # no ground weapon in the game data that still count in a fight (healers, casters, mines);
     # units that never count (an interceptor: its carrier's cost has it)
@@ -818,6 +834,20 @@ class KiteConfig(BehaviorConfig):
     # again this long (Zerg 2v2 value run 2026-11-25; UnitView.invulnerable catches the
     # known buffs first)
     refused_target_s: float = Field(default=10.0, ge=0.0)
+    # Steven 2026-12-10 (deviation 240): flying units kite too, by the same rule with their
+    # numbers (our range against the enemy, its range against air)
+    air: bool = True
+    # flyers that fire on a MOVE (scenario air_moving 2026-12-10: a battlecruiser and a phoenix
+    # hit their target on the move; a viking, mutalisk, banshee, void ray, corruptor,
+    # liberator, tempest, carrier, oracle and brood lord did not): pressed, they keep backing
+    # off and their weapon fires on its own; the others stop to fire, as ground units do
+    air_fire_moving: list[UnitName] = ["BATTLECRUISER", "PHOENIX"]
+    # flyers kite leaves alone: a sieged liberator cannot move, an oracle's beam needs
+    # switching on, a brood lord's weapon cooldown is not in the observation (air_moving: 0
+    # while it fires). A void ray and a carrier have no weapon in the data (no cooldown): out
+    air_skip: list[UnitName] = ["LIBERATORAG", "ORACLE", "BROODLORD"]
+    # a flyer's step back enters no enemy anti-air's range + this it is not in now (edge)
+    air_margin: float = Field(default=1.0, ge=0.0)
 
 
 class UnseenFireConfig(BehaviorConfig):
@@ -1008,6 +1038,16 @@ class ThreatsConfig(_Strict):
     # wins otherwise: game data first (rule 3).
     effects: dict[EffectName, float] = {}
     banelings: list[UnitName] = ["BANELING"]
+    # Units the game data gives no weapon (burnysc2: range 0, weapon_cooldown -1), their range
+    # (ground, air) for the flyers' rules: what an air unit of ours can shoot, the enemy's
+    # anti-air (copilot/micro/air.py; deviation 240). 待核实: the air_moving scenario found no
+    # weapon in the data for them (2026-12-10); a carrier's is its interceptors' launch range,
+    # a bunker's the marines inside (kite's bunker_range)
+    weapon_ranges: dict[UnitName, tuple[float, float]] = {
+        "VOIDRAY": (6.0, 6.0),
+        "CARRIER": (8.0, 8.0),
+        "BUNKER": (6.0, 6.0),
+    }
 
 
 class OverlayConfig(_Strict):

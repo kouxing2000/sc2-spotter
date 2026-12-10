@@ -57,7 +57,14 @@ from sc2.ids.ability_id import AbilityId
 
 from copilot.compat import raw_request
 from copilot.lease.models import Command, GroupAction, IssuedCommand
-from copilot.snapshot import ObservedCommand, ObservedError, ObservedToggle, Point, distance
+from copilot.snapshot import (
+    ORDER_ALIASES,
+    ObservedCommand,
+    ObservedError,
+    ObservedToggle,
+    Point,
+    distance,
+)
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -575,7 +582,7 @@ class BurnySink:
         if command.queue or not unit._proto.orders:
             return False
         current = unit._proto.orders[0]
-        if command.ability_id != current.ability_id:
+        if command.ability_id != ORDER_ALIASES.get(current.ability_id, current.ability_id):
             data = self._bot.game_data.abilities.get(current.ability_id)
             generic = data._proto.remaps_to_ability_id if data is not None else 0
             if command.ability_id != generic:

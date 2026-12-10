@@ -14,17 +14,17 @@ baneling_split:
   en: "Spreads your units when Banelings run in."
   zh: "毒爆虫冲过来时把兵散开。"
 low_hp_retreat:
-  en: "Pulls a badly hurt ranged unit back behind the army."
-  zh: "残血的远程兵退到部队后面。"
+  en: "Pulls a badly hurt ranged unit back behind the army; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way)."
+  zh: "残血的远程兵退到部队后面；残血的空中单位绕开敌方对空飞回来（大和战舰边退边打）。"
 blink_back:
   en: "A Stalker low on health and out of shields blinks away (once Blink is researched)."
   zh: "没盾、血又少的追猎者闪烁走开（升了闪烁以后）。"
 auto_join:
-  en: "Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too."
-  zh: "附近闲着的部队加入打得过的战斗，打不过的不去；在自己基地门口照样守，闲着的女王也上。"
+  en: "Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too. Armed flyers join a fight they can shoot into."
+  zh: "附近闲着的部队加入打得过的战斗，打不过的不去；在自己基地门口照样守，闲着的女王也上。有武器的空中单位加入它打得到的战斗。"
 kite:
-  en: "Ranged units with the longer range shoot and step back, and chase when the enemy retreats."
-  zh: "射程更远的远程兵打一下退一下，对方退了就追。"
+  en: "Ranged units with the longer range shoot and step back, and chase when the enemy retreats. Flyers too; Battlecruisers and Phoenixes shoot as they back off."
+  zh: "射程更远的远程兵打一下退一下，对方退了就追。空中单位也一样；大和战舰和凤凰边退边打。"
 unseen_fire:
   en: "Pulls units out of range of an enemy they cannot see, usually one on high ground."
   zh: "被看不见的敌人（多半在高地上）打时，把兵拉出它的射程。"
