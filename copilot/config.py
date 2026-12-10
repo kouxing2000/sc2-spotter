@@ -1421,7 +1421,8 @@ class PlanConfig(CoachRuleConfig):
     begins and `countdown_s` before the next, on screen all the time, the squads' targets
     marked on the map (copilot/coach/plan.py). Advice only: no command is sent for it.
     The armies are compared as auto_join weighs a fight (copilot/micro/strength.py), the
-    enemy's from the units seen in the last `memory_s`."""
+    enemy's from the units seen in the last `memory_s`; ours going out without queens or
+    buildings, ours at home with them (deviation 230)."""
 
     cooldown_s: float = Field(default=0.0, ge=0.0)  # each kind of line keeps its own below
     priority: int = Field(default=68, ge=0, le=99)
@@ -1445,6 +1446,10 @@ class PlanConfig(CoachRuleConfig):
     home_radius: float = Field(default=15.0, gt=0.0)
     away_radius: float = Field(default=30.0, gt=0.0)
     min_threat: float = Field(default=200.0, ge=0.0)
+    # deviation 230: our army away and home attacked, "主力回防" only while what is at home (the
+    # army there, our queens, our defenses that can shoot the enemy: copilot/micro/strength.py,
+    # as auto_join weighs a fight at home) is below this x the enemy there
+    home_holds_at: float = Field(default=1.5, gt=0.0)
     ally_radius: float = Field(default=20.0, gt=0.0)  # an ally's army this close to an enemy base
     color: tuple[int, int, int] = (255, 200, 80)  # the PLAN: line and the targets on the map
     marker_radius: float = Field(default=2.5, gt=0.0)

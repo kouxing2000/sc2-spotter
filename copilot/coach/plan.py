@@ -24,15 +24,18 @@ main.
 GamePlan.step (the coach, every interval_s) moves to the next phase once its `when` holds, and
 says it with the squads ("主力打对面分矿, 两个先知骚扰对面矿区"); `countdown_s` before a
 next phase whose start it can time (a time, an upgrade being researched) it says "再30秒进攻,
-等闪烁" once. The armies (ours: our army units; theirs: enemy army units seen in the last
-`memory_s`) are weighed as auto_join weighs a fight (copilot/micro/strength.py):
+等闪烁" once. The armies (ours: our army units going out, no queen and no building: Strength.army;
+theirs: enemy army units seen in the last `memory_s`) are weighed as auto_join weighs a fight
+(copilot/micro/strength.py):
   - an attack phase while ours are below hold_below x theirs: held, "兵力不够, 先守" (it goes
     once they are at hold_below + hysteresis)
   - before an attack, ours early_above x theirs with early_min_army_supply: "可以提前打"
   - in an attack, ours below retreat_below x theirs or down to lost_share of the most since it
     began: "撤回来, 补兵再打"
   - an enemy army (min_threat) near a townhall of ours: our army away from home, "家里被打,
-    主力回防"; at home and not attacking, "对面打过来了, 先守住"
+    主力回防", unless what is at home holds it (home_holds_at: the fight there weighed as
+    auto_join weighs one at home, our queens and the defenses that can shoot it counted;
+    deviation 230); at home and not attacking, "对面打过来了, 先守住"
   - 2v2: an enemy army near an ally's townhall, "盟友家被打, 去帮盟友"; the ally's army at
     an enemy base while we are not attacking, "盟友在进攻, 跟盟友一起打"
 Each warning at most every warn_cooldown_s; one line an evaluation (a phase first).
@@ -349,7 +352,8 @@ class GamePlan:
         # the coach: research ability id -> upgrade name (GameFacts.research)
         self.research_abilities: dict[int, str] = {}
         self.peak = 0.0  # our strength's most since the current attack began
-        self.ours = self.theirs = 0.0
+        self.ours = self.theirs = 0.0  # our army going out, the enemy army remembered
+        self.home_ours = self.home_theirs = 0.0  # the fight at our base (_weigh_home)
         self.points: Mapping[str, Point] = {}
         self.screen: str | None = None
         self.markers: tuple[Marker, ...] = ()
@@ -411,19 +415,62 @@ class GamePlan:
             if t not in snap.dead and now - at <= keep and not gone(t, u)
         }
         self.theirs = sum(strength.of(u) for u, _ in self._enemies.values())
-        self.ours = strength.total(snap.own.values(), snap.non_army)
+        # going out: no queen (even one auto_join sent to a fight at home), no building
+        self.ours = strength.army_total(snap.own.values(), snap.non_army)
+        self._weigh_home(snap, strength)
+
+    def _weigh_home(self, snap: Snapshot, strength: Strength) -> None:
+        """A fight at our base (defending; deviation 230). Theirs: the enemy army within
+        home_radius of a townhall of ours (home is attacked from min_threat). Ours: what is
+        there to meet it, as auto_join weighs a fight at home (copilot/micro/strength.py): our
+        units that add to it (the army and queens: Strength.defends) within home_radius of a
+        townhall the enemy is at, and our finished defenses there that can shoot those enemies
+        (Strength.defense: a spine the ground ones, a spore the air ones, a loaded bunker)."""
+        r = self.cfg.home_radius
+        halls = self._halls(snap.own.values())
+        threat = self._near(halls, snap.enemies, strength, snap.enemy_non_army)
+        self.home_theirs = sum(strength.of(e) for e in threat)
+        if not threat:
+            self.home_ours = 0.0
+            return
+        hit = [h for h in halls if any(distance(e.position, h) <= r for e in threat)]
+
+        def there(p: Point) -> bool:
+            return any(distance(p, h) <= r for h in hit)
+
+        ours = sum(
+            strength.of(u)
+            for u in snap.own.values()
+            if snap.alive(u.tag) and strength.defends(u, snap.non_army) and there(u.position)
+        )
+        ours += sum(
+            strength.defense(d, threat) for d in strength.defenses(snap) if there(d.position)
+        )
+        self.home_ours = ours
+
+    @property
+    def home_holds(self) -> bool:
+        """What is at our base (queens, defenses, the army there) is home_holds_at x the
+        enemy there: the army need not come back."""
+        return self.home_ours >= self.cfg.home_holds_at * self.home_theirs
 
     def _halls(self, units: Any) -> list[Point]:
         return [u.position for u in units if u.is_structure and u.type_name in self.townhalls]
 
-    def _threat_near(self, halls: list[Point], snap: Snapshot, strength: Strength) -> float:
+    def _near(
+        self, halls: list[Point], enemies: Any, strength: Strength, non_army: frozenset[str]
+    ) -> list[UnitView]:
+        """The enemy army within home_radius of these townhalls."""
         r = self.cfg.home_radius
-        return sum(
-            strength.of(e)
-            for e in snap.enemies
-            if strength.counts(e, snap.enemy_non_army)
-            and any(distance(e.position, h) <= r for h in halls)
-        )
+        return [
+            e
+            for e in enemies
+            if strength.counts(e, non_army) and any(distance(e.position, h) <= r for h in halls)
+        ]
+
+    def _threat_near(self, halls: list[Point], snap: Snapshot, strength: Strength) -> float:
+        near = self._near(halls, snap.enemies, strength, snap.enemy_non_army)
+        return sum(strength.of(e) for e in near)
 
     @staticmethod
     def _middle(units: list[UnitView]) -> Point | None:
@@ -516,13 +563,15 @@ class GamePlan:
                 if line is not None:
                     return line
         halls = self._halls(snap.own.values())
-        if halls and self._threat_near(halls, snap, strength) >= c.min_threat:
-            army = [u for u in snap.own.values() if strength.counts(u, snap.non_army)]
+        if halls and self.home_theirs >= c.min_threat:
+            army = [u for u in snap.own.values() if strength.army(u, snap.non_army)]
             middle = self._middle(army)
             away = middle is not None and all(distance(middle, h) > c.away_radius for h in halls)
             if away:
-                return self._warn("home_away", now)
-            if posture != "attack":
+                if not self.home_holds:
+                    return self._warn("home_away", now)
+                # the queens and defenses there hold it: the army need not come back (230)
+            elif posture != "attack":
                 return self._warn("home_hold", now)
         ally_halls = self._halls(snap.allies)
         if ally_halls and self._threat_near(ally_halls, snap, strength) >= c.min_threat:
@@ -635,6 +684,8 @@ class GamePlan:
                 text += f"  HOLD: army {self.ratio:.1f}x theirs"
         if self.theirs > 0:
             text += f"  [{self.ours:.0f} vs {self.theirs:.0f}]"
+        if self.home_theirs >= self.cfg.min_threat:  # home is attacked: the fight there
+            text += f"  HOME {self.home_ours:.0f} vs {self.home_theirs:.0f}"
         return text
 
     def _markers(self) -> tuple[Marker, ...]:

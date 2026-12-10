@@ -12,12 +12,14 @@ import fakes
 import pytest
 from fakes import PLAN_POINTS as POINTS
 from fakes import config, nexus, snapshot, unit, write_yaml
+from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.build_tracker import load_build
 from copilot.coach.library import load_library
 from copilot.coach.messages import load_messages
 from copilot.coach.plan import GamePlan, parse_plan
 from copilot.micro.strength import Strength
+from copilot.races import non_army_types
 from copilot.snapshot import OrderView, Snapshot, UnitView
 
 CFG = config()
@@ -224,6 +226,92 @@ def test_home_attacked_while_the_army_is_out() -> None:
         "home_hold",
         MESSAGES.reminder("plan_home_hold"),
     )
+
+
+# Deviation 230: the plan weighs our army going out without queens or buildings, and a fight
+# at our base with them, as auto_join does (copilot/micro/strength.py).
+ZERG = non_army_types("zerg")
+HOME_VALUES = {**VALUES, "QUEEN": 175.0, "SPINECRAWLER": 100.0, "HATCHERY": 300.0}
+
+
+def zerg_home() -> tuple[GamePlan, Strength]:
+    s = Strength()
+    s.value_of = HOME_VALUES.get
+    return game_plan(), s
+
+
+def zqueen(tag: int, pos: tuple[float, float], **kw: Any) -> UnitView:
+    return fakes.queen(tag, pos, ground_range=5.0, air_range=7.0, health_max=175.0, **kw)
+
+
+def test_queens_and_buildings_do_not_go_out_with_the_army() -> None:
+    """The attack waits for the army: four queens on an attack-move (auto_join sent them into
+    a fight at home) and a spine crawler do not make up for it. They counted before (a
+    non-army unit on an attack order)."""
+    raw = [RAW[0], {**RAW[2], "when": {"time": "1:00"}}]
+    plan, s = game_plan(raw), Strength()
+    s.value_of = HOME_VALUES.get
+    attack = OrderView(AbilityId.ATTACK_ATTACK.value)
+    queens = [zqueen(30 + i, (24.0, 22.0), orders=(attack,)) for i in range(4)]
+    spine = unit(40, "SPINECRAWLER", pos=(22.0, 24.0), is_structure=True, ground_range=7.0)
+    ours = [fakes.hatchery(1, (20.0, 20.0)), stalker(10, (30.0, 30.0)), *queens, spine]
+    theirs = [stalker(900 + i, (60.0, 60.0)) for i in range(4)]
+    said = plan.step(snap_at(61.0, ours, theirs, non_army=ZERG), s, {})
+    assert said == ("hold", MESSAGES.reminder("plan_hold"))
+    assert plan.ours == 175.0 and plan.phase.posture == "defend"
+
+
+def test_home_attacked_with_the_army_out_queens_and_defenses_hold_it() -> None:
+    """Six marines (300) at the hatchery, our army far away: two queens and a spine crawler
+    there (350 + 100 = 450, home_holds_at 1.5 x 300) hold it: no
+    "主力回防", the screen shows the fight there. A spore crawler cannot shoot them and adds
+    nothing. One queen alone (175) does not hold it: "主力回防" as before."""
+    raid = [
+        unit(900 + i, "MARINE", pos=(22.0, 20.0), ground_range=5.0, health_max=45.0)
+        for i in range(6)
+    ]
+    away = [stalker(10 + i, (90.0, 90.0)) for i in range(4)]
+    hatch = fakes.hatchery(1, (20.0, 20.0))
+    spine = unit(40, "SPINECRAWLER", pos=(23.0, 22.0), is_structure=True, ground_range=7.0)
+    spore = unit(41, "SPORECRAWLER", pos=(17.0, 22.0), is_structure=True, air_range=7.0)
+    queens = [zqueen(30, (21.0, 24.0)), zqueen(31, (18.0, 23.0))]
+    plan, s = zerg_home()
+    held = snap_at(100.0, [hatch, *away, *queens, spine, spore], raid, non_army=ZERG)
+    assert plan.step(held, s, {}) is None
+    assert (plan.home_ours, plan.home_theirs) == (175.0 * 2 + 100.0, 300.0)
+    assert plan.home_holds and "HOME 450 vs 300" in (plan.screen or "")
+    plan2, s2 = zerg_home()
+    alone = snap_at(100.0, [hatch, *away, queens[0], spore], raid, non_army=ZERG)
+    assert plan2.step(alone, s2, {}) == ("home_away", MESSAGES.reminder("plan_home_away"))
+    assert plan2.home_ours == 175.0 and not plan2.home_holds
+    # the defenses switched off (behaviors.auto_join.count_defenses): the spine is out too
+    plan3 = game_plan()
+    s3 = Strength(count_defenses=False)
+    s3.value_of = HOME_VALUES.get
+    assert plan3.step(held, s3, {}) == ("home_away", MESSAGES.reminder("plan_home_away"))
+    assert plan3.home_ours == 175.0 * 2
+
+
+def test_the_plan_and_auto_join_weigh_a_fight_at_home_alike() -> None:
+    """One implementation (Strength, from behaviors.auto_join): a queen, a spine and a roach
+    at the hatchery against zerglings count the same on our side for both."""
+    from copilot.micro.behaviors.auto_join import AutoJoin
+
+    join_cfg = CFG.behaviors.auto_join
+    join = AutoJoin(join_cfg, CFG.threats)
+    join.value_of = {**HOME_VALUES, "ROACH": 100.0, "ZERGLING": 25.0}.get
+    s = Strength.of_config(join_cfg)
+    s.value_of = join.value_of
+    lings = [fakes.ling(900 + i, (25.0, 20.0)) for i in range(8)]
+    roach = unit(10, "ROACH", pos=(22.0, 18.0), ground_range=4.0, health_max=145.0)
+    spine = unit(40, "SPINECRAWLER", pos=(23.0, 22.0), is_structure=True, ground_range=7.0)
+    own = [fakes.hatchery(1, (20.0, 20.0)), zqueen(30, (21.0, 23.0)), spine, roach]
+    snap = snap_at(100.0, own, lings, non_army=ZERG)
+    join.weigh(snap)
+    plan = game_plan()
+    plan.step(snap, s, {})
+    assert join.odds[0].ours == plan.home_ours == 175.0 + 100.0 + 100.0
+    assert plan.ours == 100.0  # going out: the roach only
 
 
 def test_2v2_the_allys_home_and_the_allys_attack() -> None:

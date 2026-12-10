@@ -68,7 +68,8 @@ At home (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加�
     `count_defenses`, our finished defenses that can shoot the group's enemies: ground_range
     for a ground enemy, air_range for a flying one (a spine, a spore against air, a cannon, a
     planetary fortress), a bunker when loaded (its cargo counted as marines: the units inside
-    are not in the observation) (deviation 222)
+    are not in the observation) (deviation 222). The counting is copilot/micro/strength.py's
+    (`defends`, `defenses`, `defense`), shared with the coach's plan (deviation 230)
 """
 
 from __future__ import annotations
@@ -85,7 +86,6 @@ from copilot.micro.base import BehaviorBase, Services
 from copilot.micro.home import HomeFights, enemy_army
 from copilot.micro.strength import Strength
 from copilot.snapshot import (
-    DEFENSE_WITHOUT_WEAPON,
     NON_ARMY_TYPES,
     ObservedCommand,
     Point,
@@ -102,7 +102,6 @@ EVEN, BETWEEN, LOSING = "even", "between", "losing"
 NOTICE = "join_outnumbered"  # config/messages.zh.yaml reminders
 SCREEN = "Too many enemies: not joining"  # ASCII (S4)
 AT_POST = 2.0  # a home_types unit this close to where it stood is back
-CARGO_SLOT = "MARINE"  # a loaded bunker's cargo: each slot counts as one of these
 
 
 @dataclass
@@ -154,8 +153,6 @@ class AutoJoin(BehaviorBase):
         self.even_quiet_loops = seconds_to_loops(cfg.even_quiet_ms / 1000.0)
         self.forget_loops = seconds_to_loops(cfg.forget_s)
         self.notice_loops = seconds_to_loops(cfg.notice_cooldown_s)
-        # wire(): a unit type's minerals + gas (GameFacts.values); None in tests
-        self.value_of: Callable[[str], float | None] | None = None
         self.odds: list[Odds] = []  # the last step's fights, weighed
         self.screen: str | None = None
         self._notice: str | None = None
@@ -260,10 +257,19 @@ class AutoJoin(BehaviorBase):
 
     # ------------------------------------------------------------ the weighing
 
+    @property
+    def value_of(self) -> Callable[[str], float | None] | None:
+        """wire(): a unit type's minerals + gas (GameFacts.values); None in tests. The shared
+        weighing's (copilot/micro/strength.py)."""
+        return self._weights.value_of
+
+    @value_of.setter
+    def value_of(self, value_of: Callable[[str], float | None] | None) -> None:
+        self._weights.value_of = value_of
+
     def strength(self, unit: UnitView) -> float:
         """Minerals + gas times what is left of its health and shields (copilot/micro/
         strength.py, shared with the coach's plan)."""
-        self._weights.value_of = self.value_of
         return self._weights.of(unit)
 
     def counts(self, unit: UnitView, non_army: frozenset[str]) -> bool:
@@ -272,40 +278,8 @@ class AutoJoin(BehaviorBase):
 
     def ours_counts(self, unit: UnitView, snap: Snapshot) -> bool:
         """One of ours that adds to our side: as counts(), and home_types units (queens) that
-        can shoot ground, wherever they are (deviation 222)."""
-        if not snap.alive(unit.tag):
-            return False
-        if unit.type_name in self.home_types and not unit.is_structure and unit.ground_range > 0:
-            return True
-        return self.counts(unit, snap.non_army)
-
-    def defenses(self, snap: Snapshot) -> list[UnitView]:
-        """Our finished structures that shoot (or a loaded bunker): count_defenses."""
-        if not self.join.count_defenses:
-            return []
-        return [
-            u
-            for u in snap.own.values()
-            if u.is_structure
-            and u.build_progress >= 1.0
-            and snap.alive(u.tag)
-            and (u.ground_range > 0 or u.air_range > 0 or self._loaded_bunker(u))
-        ]
-
-    @staticmethod
-    def _loaded_bunker(u: UnitView) -> bool:
-        return u.type_name in DEFENSE_WITHOUT_WEAPON and u.cargo > 0
-
-    def defense_strength(self, unit: UnitView, group: list[UnitView]) -> float:
-        """What one of our defenses adds against this group: nothing when it can shoot none of
-        its enemies (a spore against roaches); a loaded bunker its cargo too (CARGO_SLOT)."""
-        if self._loaded_bunker(unit):
-            slot = self.value_of(CARGO_SLOT) if self.value_of is not None else None
-            per = slot if slot is not None and slot > 0 else self.join.unknown_value
-            return self.strength(unit) + unit.cargo * per
-        ground = unit.ground_range > 0 and any(not e.is_flying for e in group)
-        air = unit.air_range > 0 and any(e.is_flying for e in group)
-        return self.strength(unit) if ground or air else 0.0
+        can shoot ground, wherever they are (Strength.defends; deviation 222)."""
+        return snap.alive(unit.tag) and self._weights.defends(unit, snap.non_army)
 
     def weigh(self, snap: Snapshot) -> dict[int, Odds]:
         """Fighting enemy tag -> its fight's odds, once per step."""
@@ -323,7 +297,7 @@ class AutoJoin(BehaviorBase):
         theirs_all = [e for e in snap.enemies if self.counts(e, snap.enemy_non_army)]
         theirs_all += list(snap.enemy_defense)
         ours_all = [u for u in snap.own.values() if self.ours_counts(u, snap)]
-        defenses = self.defenses(snap) if groups else []
+        defenses = self._weights.defenses(snap) if groups else []
         allies = [a for a in snap.allies if self.counts(a, NON_ARMY_TYPES)]
         idle = [u for u in ours_all if self.eligible(u, snap)]
         before = [o for o in self.odds if snap.loop - o.loop <= self.forget_loops]
@@ -342,7 +316,7 @@ class AutoJoin(BehaviorBase):
                     near.setdefault(u.tag, u)
             ours = sum(self.strength(u) for u in near.values())
             guard = [
-                self.defense_strength(d, group)
+                self._weights.defense(d, group)
                 for d in defenses
                 if distance(d.position, center) <= r
             ]

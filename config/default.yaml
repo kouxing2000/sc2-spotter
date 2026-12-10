@@ -777,6 +777,7 @@ coach:
     home_radius: 15.0        # an enemy army this close to a townhall of ours (or an ally's) ...
     min_threat: 200.0        # ... worth this much (minerals + gas): home is attacked
     away_radius: 30.0        # our army's middle this far from every townhall: away from home
+    home_holds_at: 1.5       # army away: no "主力回防" while what is at home (army there, queens, defenses that can shoot) is this x the enemy there
     ally_radius: 20.0        # an ally's army this close to an enemy base: the ally attacks
     color: [255, 200, 80]    # the PLAN: line and the targets on the map
     marker_radius: 2.5

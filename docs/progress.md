@@ -10871,3 +10871,41 @@ Steven 2026-12-09：“修 A 到 F”。这里是 E（自动编队还会打断�
 
 - 两个提交前各跑一次：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2803 个全过（两次跑的时候 E 和 F 的改动都在工作区里）。
 - 没有跑 lean（合并后由协调的会话跑）。没有 push，没有合进 master。
+## 教练的兵力算上女王和防御、女王看真军毯（2026-12-09；偏差 230–）
+
+Steven 2026-12-09 同意修 A 到 F（“修 A 到 F”）。这一节是其中两条：B，教练的作战计划称兵力时不算女王和防御建筑，虫族在家门口显得弱；C，女王参战按游戏的菌毯，不按“离主基地 12 格”。
+
+### 作战计划：出门的部队和家门口分开称（偏差 230）
+
+**原来**：教练的作战计划（`copilot/coach/plan.py`）用 `copilot/micro/strength.py` 的 Strength 称兵力。它不算女王（虫族的 non_army），也不算防御建筑；auto_join（偏差 222）自己另写了一份算女王和防御建筑的。被 auto_join 拉去 A 的女王，在计划里反而算成了部队（A 着的 non_army 单位算部队），要不要出门打时我们显得更强。家里有来敌、主力在外面时，计划一律说“家里被打了，主力回防”，不管家里有多少女王和地刺。
+
+**改了什么**
+- 一份实现，在 `copilot/micro/strength.py`：
+  - `army` / `army_total`：出门的部队。不算 `home_types`（女王，A 着也不算），不算建筑。
+  - `defends`：家门口算我们这边的：部队，加上能打地面的女王。
+  - `defenses(snap)` / `defense(d, enemies)`：造好的、能打到这群敌人的防御建筑（地刺对地、孢子对空、光子炮两样都算、行星要塞对地），装了兵的地堡按人数 × 一个陆战队。`count_defenses` 关掉时一个都不算。
+  - auto_join 的称兵力（偏差 222）改用这几个，自己那份删了（`defenses`、`_loaded_bunker`、`defense_strength`、`CARGO_SLOT` 搬了过去）。数没变：原来的单测都过。
+- 作战计划（`copilot/coach/plan.py`）：
+  - 要不要打（hold、early、fall_back、提前进攻）只称出门的部队（`army_total`）。
+  - 家门口另称一次（`_weigh_home`）：对面是在我们某个主基地 `home_radius` 以内的敌人（加起来到 `min_threat` 才算家被打），我们这边是这些主基地附近的部队、女王、能打到这些敌人的防御建筑。
+  - 主力在外面时，家里的到了来敌的 `home_holds_at`（1.5）倍，就不说“家里被打了，主力回防”；不到才说。主力在家时的“守家”（home_hold）没变。
+  - 家里有来敌时，屏幕 `PLAN:` 一行后面加 `HOME 我们 vs 对面`。
+  - 配置 `coach.plan.home_holds_at: 1.5`（yaml 和 `copilot/config.py` 一样）。1.5 是拍的：家里的要明显多过来敌，才不叫主力回来。
+- 例子（单测）：主力在外，家里两只女王加一个地刺（175 + 175 + 100 = 450）对 6 个陆战队（300）：原来说“主力回防”，现在不说，屏幕上是 `HOME 450 vs 300`。只有一只女王和一个孢子（孢子打不到地面，算 0）：175，不到 450，照样说。`count_defenses` 关掉：两只女王 350，照样说。另一个：4 只 A 着的女王、一个地刺、1 个追猎对 4 个追猎，原来女王算进出门的部队（875），现在只算追猎（175），计划说 hold。
+
+**证据**
+- 单测 `tests/test_plan.py` 新加 3 条：`test_queens_and_buildings_do_not_go_out_with_the_army`、`test_home_attacked_with_the_army_out_queens_and_defenses_hold_it`、`test_the_plan_and_auto_join_weigh_a_fight_at_home_alike`（同一场家门口的仗，auto_join 的 `odds.ours` 和计划的 `home_ours` 都是 375，出门的 `ours` 是 100）。
+- 场景 `scenarios/plan.py` 在原来三段后面加了两段：把我们的部队换成 6 个追猎放到离主矿最近、离两边主矿都超过 `away_radius` + 3 的矿点（Simple64 上是我们的分矿，离主矿 34），主矿放一个水晶塔和 4 个光子炮，3 只敌方蟑螂在主矿朝地图中间 9 格（hold position）。
+  - raid（有炮台）：`HOME 600 vs 300`，不说“主力回防”。
+  - unguarded（炮台杀掉以后）：`HOME 0 vs 300`，说“主力回防”。
+  - PASS，`runs/scenario-plan-20261209-171658`（这个 worktree 的 `runs/`，墙钟 20.5 秒）。前面三段的结果和原来一样（short 说了 hold，cleared 说了 attack）。
+- `copilot scenario coach` 也跑了一次，PASS（`runs/scenario-coach-20261209-171834`，墙钟 26 秒）。
+
+**建议哪里变了**
+- 只有“家里被打了，主力回防”：家里的女王和防御建筑够了就不说。别的建议（hold、early、fall_back、进攻）原来也不算建筑；女王原来只在被 A 时算，现在不算，所以 auto_join 把女王拉去打时，计划不会因此觉得该出门了。plan 场景原来那三段的结果没变。
+
+**没验证的**
+- 1.5 是拍的。主力离家多远算“不在家”（`away_radius` 30）没动。
+- 家门口的“我们”算的是被打的那几个主基地 `home_radius`（16）以内的，auto_join 算的是围着那群敌人 `weigh_radius`（10）以内的：一个看整个家，一个看一场仗，大小不一样。单测里两边数一样，是因为都挤在一起。
+- 没有真人对局，没有跑 simtest。
+- 检查（这一条的提交）：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2792 个全过。
