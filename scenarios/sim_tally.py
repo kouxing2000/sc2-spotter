@@ -355,10 +355,15 @@ def observe(
         1 for g in bot.gas_buildings.ready if g.vespene_contents > 0 and g.assigned_harvesters == 0
     )
     waiting = coach.gas_wait(snap)[1]
+    # the supply block as the summary counts it (deviation 213; the mark's since 225): the
+    # copilot's snapshot and the coach's supply_waiting, which the pipeline gives RunStats
+    supply_waiting = coach.supply_waiting(snap) if copilot.race is not None else None
     return Observation(
         t=t,
-        supply_left=bot.supply_left,
-        supply_cap=bot.supply_cap,
+        supply_left=snap.supply_left,
+        supply_cap=snap.supply_cap,
+        supply_waiting=supply_waiting,
+        supply_waits=None if copilot.race is None else supply_waiting is not None,
         minerals=bot.minerals,
         supply_used=bot.supply_used,
         supply_auto=mode("auto_supply") == "auto",

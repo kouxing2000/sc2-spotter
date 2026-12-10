@@ -6,7 +6,12 @@ tested without SC2 (tests/test_simtest.py).
 
   supply_blocked     supply blocked for supply_blocked_s (the first block at opening_cap, Zerg's
                      14/14 opening, for opening_block_s), while supply is the copilot's job
-                     (auto_supply on auto). When the player builds the supply (remind, off) a
+                     (auto_supply on auto). A block is the summary's (copilot/telemetry/
+                     summary.py `supply_blocked`, deviation 213): something waits for supply
+                     (the coach's supply_waiting, named in the note), not only 0 supply left,
+                     so the marks and the summary's blocks agree (deviation 225; before, 15/15
+                     with the SCV still in production was a block here and none there). When
+                     the player builds the supply (remind, off) a
                      block is counted (`player_blocked_s`), not marked: the copilot's part is
                      the line, and reminder_missing marks a late one (2026-11-25, the lean gate).
                      Nor within took_held_s after the player spent the money the copilot held
@@ -46,6 +51,7 @@ import math
 from collections import deque
 from dataclasses import dataclass, field
 
+from copilot.telemetry.summary import supply_blocked
 from scenarios.sim_profile import Benchmark, DetectorConfig
 
 # a line that answers what the player waits for (reminder_missing)
@@ -87,6 +93,11 @@ class Observation:
     workers: int | None = None
     army_supply: float | None = None
     supply_auto: bool | None = None  # auto_supply on auto (None: not known, marked as before)
+    # what waits for supply (the coach's supply_waiting, what the summary's blocks count by:
+    # deviation 213); supply_waits is the summary's `waiting`: None (not asked) is the old
+    # rule, 0 supply left
+    supply_waiting: str | None = None
+    supply_waits: bool | None = None
     took_held_at: float | None = None  # the player's last spend_held mistake (game seconds)
 
 
@@ -167,7 +178,7 @@ class Detectors:
     # ------------------------------------------------------------ each detector
 
     def _supply(self, o: Observation) -> list[tuple[str, str]]:
-        blocked = 0 < o.supply_cap < 200 and o.supply_left <= 0
+        blocked = supply_blocked(o.supply_left, o.supply_cap, o.supply_waits)  # the summary's
         took = o.took_held_at is not None and o.t - o.took_held_at <= self.cfg.took_held_s
         players = blocked and (o.supply_auto is False or took)
         if players and self._player_blocked_at is not None:
@@ -188,7 +199,9 @@ class Detectors:
         limit = self.cfg.opening_block_s if opening else self.cfg.supply_blocked_s
         if long >= limit and not self._blocked_marked:
             self._blocked_marked = True
-            return [("supply_blocked", f"supply blocked {long:.0f} s ({o.supply_cap:.0f} cap)")]
+            what = f", {o.supply_waiting} waits" if o.supply_waiting else ""
+            note = f"supply blocked {long:.0f} s ({o.supply_cap:.0f} cap{what})"
+            return [("supply_blocked", note)]
         return []
 
     def _stalled(self, o: Observation) -> list[tuple[str, str]]:

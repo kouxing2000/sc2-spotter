@@ -68,12 +68,58 @@ def run(d: Detectors, observations: list[Observation]) -> list[tuple[str, str]]:
     return out
 
 
+def at(t: float, left: float, cap: float, waiting: str | None, **more: Any) -> Observation:
+    """An observation with what waits for supply (the coach's supply_waiting), as observe()
+    makes it in a game."""
+    return Observation(
+        t=t,
+        supply_left=left,
+        supply_cap=cap,
+        supply_waiting=waiting,
+        supply_waits=waiting is not None,
+        **more,
+    )
+
+
 def test_supply_blocked_long_is_marked_once_a_block() -> None:
     d = detectors(supply_blocked_s=8.0)
-    obs = [Observation(t=t, supply_left=0, supply_cap=23) for t in range(12)]
+    obs = [at(t, 0, 23, "BARRACKS") for t in range(12)]
     marks = run(d, obs)
-    assert [m[0] for m in marks] == ["supply_blocked"]
-    assert run(d, [Observation(t=13, supply_left=0, supply_cap=200)]) == []  # 200: not blocked
+    assert marks == [("supply_blocked", "supply blocked 8 s (23 cap, BARRACKS waits)")]
+    assert run(d, [at(13, 0, 200, None)]) == []  # 200: not blocked
+
+
+def test_the_mark_counts_a_block_as_the_summary_does() -> None:
+    """Deviation 225: the mark had kept the old rule (0 supply left) after the summary's blocks
+    became "something waits for supply" (deviation 213): 15/15 with the SCV still in
+    production was marked and not in the summary. Now both ask copilot/telemetry/summary.py's
+    supply_blocked, with the coach's supply_waiting."""
+    from copilot.telemetry.summary import RunStats
+
+    def blocked_s(obs: list[Observation]) -> tuple[list[str], float]:
+        d, stats = detectors(supply_blocked_s=8.0), RunStats()
+        names = [m[0] for m in run(d, obs)]
+        for o in obs:
+            stats.record_supply(round(o.t * 22.4), o.supply_left, o.supply_cap, o.supply_waits)
+        return names, round(stats.supply_blocked_loops / 22.4, 1)
+
+    # at the cap, nothing waits (the SCV in production, the depot done before it): neither
+    producing = [at(t, 0, 15, None, supply_auto=True) for t in range(20)]
+    assert blocked_s(producing) == ([], 0.0)
+    # something waits: both, from the same start
+    waiting = [at(t, 0, 31, "BARRACKS", supply_auto=True) for t in range(20)]
+    assert blocked_s(waiting) == (["supply_blocked"], 19.0)
+    # 1 left and a hellion (2) waits: a block in both, not at the cap
+    hellion = [at(t, 1, 31, "FACTORY", supply_auto=True) for t in range(10)]
+    assert blocked_s(hellion) == (["supply_blocked"], 9.0)
+    # the player's block (remind) follows the same rule: counted only while something waits
+    d = detectors(supply_blocked_s=8.0)
+    remind = [at(t, 0, 31, None, supply_auto=False) for t in range(10)]
+    remind += [at(t, 0, 31, "LARVA", supply_auto=False) for t in range(10, 16)]
+    assert run(d, remind) == [] and d.player_blocked_s == 5.0
+    # not asked (a micro run, no race): 0 supply left, the old rule, in both
+    unknown = [Observation(t=t, supply_left=0, supply_cap=23) for t in range(12)]
+    assert blocked_s(unknown) == (["supply_blocked"], 11.0)
 
 
 def test_the_copilots_idle_production_while_banked_is_marked_the_players_counted() -> None:
@@ -95,17 +141,23 @@ def test_the_zerg_opening_block_at_14_is_allowed_once() -> None:
     """14/14 before the 13 overlord: round 1 had it in 6 of 7 Zerg games. The first block at
     the opening cap is allowed opening_block_s; a later one, at 14 or any cap, counts."""
     d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
-    opening = [Observation(t=t, supply_left=0, supply_cap=14) for t in range(20, 31)]  # 10 s
+    opening = [at(t, 0, 14, "LARVA") for t in range(20, 31)]  # 10 s
     assert run(d, opening) == []
-    assert run(d, [Observation(t=32, supply_left=2, supply_cap=22)]) == []
-    later = [Observation(t=t, supply_left=0, supply_cap=22) for t in range(60, 70)]
+    assert run(d, [at(32, 2, 22, None)]) == []
+    later = [at(t, 0, 22, "LARVA") for t in range(60, 70)]
     assert [m[0] for m in run(d, later)] == ["supply_blocked"]
     d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
-    long = [Observation(t=t, supply_left=0, supply_cap=14) for t in range(20, 34)]  # 13 s
+    long = [at(t, 0, 14, "LARVA") for t in range(20, 34)]  # 13 s
     assert [m[0] for m in run(d, long)] == ["supply_blocked"]
     d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
-    terran = [Observation(t=t, supply_left=0, supply_cap=15) for t in range(20, 30)]
+    terran = [at(t, 0, 15, "COMMANDCENTER") for t in range(20, 30)]
     assert [m[0] for m in run(d, terran)] == ["supply_blocked"]  # 15: not the opening cap
+    # 14/14 with no larva yet (the 14th drone took the last one): no block until one comes,
+    # and then it is still the opening's (deviation 225: nothing waits is no block)
+    d = detectors(supply_blocked_s=8.0, opening_cap=14, opening_block_s=12.0)
+    no_larva = [at(t, 0, 14, None) for t in range(18, 22)]
+    no_larva += [at(t, 0, 14, "LARVA") for t in range(22, 32)]  # 9 s
+    assert run(d, no_larva) == []
 
 
 def test_refused_and_missing_commands_name_the_behavior() -> None:

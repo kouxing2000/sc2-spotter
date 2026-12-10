@@ -63,7 +63,8 @@ army:                       # scenarios/sim_army.py (step 3: the player fights, 
 detectors:
   min_gap_s: 30.0           # a detector marks at most this often
   max_marks: 30             # in all, per game
-  supply_blocked_s: 8.0     # supply blocked this long
+  supply_blocked_s: 8.0     # supply blocked this long, as the summary counts a block: something
+                            # waits for supply (the coach's supply_waiting; deviation 213, 225)
   opening_cap: 14           # Zerg's opening 14/14 (before the 13 overlord): the first block
   opening_block_s: 15.0     # ...at this cap is allowed this long (round 2: 13.6-14.0 s)
   took_held_s: 30.0         # a block this soon after the player spent the held supply money: the player's

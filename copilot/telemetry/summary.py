@@ -22,6 +22,16 @@ SUPPLY_WARN_LEAD_S = 5.0  # gate G3: the supply warning at least this long befor
 SUPPLY_WARN_WINDOW_S = 60.0  # a warning older than this does not count for a block
 
 
+def supply_blocked(supply_left: float, supply_cap: float, waiting: bool | None) -> bool:
+    """A supply block, the summary's rule (deviation 213): below the 200 cap, while something
+    waits for supply (`waiting`: the coach's supply_waiting found one); None (not known: no
+    race, micro only) at 0 supply left, the old rule. RunStats counts with it, and the
+    simtest's supply_blocked mark marks with it (scenarios/sim_detectors.py, deviation 225)."""
+    if not 0 < supply_cap < 200:
+        return False
+    return supply_left <= 0 if waiting is None else waiting
+
+
 def percentiles(values: list[float]) -> dict[str, float | int]:
     if not values:
         return {"n": 0}
@@ -124,8 +134,8 @@ class RunStats:
         (`waiting`, deviation 213), or at 0 supply left without it (None); and the time at the
         cap either way (supply_capped_loops). Returns True when a block starts, False when one
         ends, None otherwise."""
-        capped = 0 < supply_cap < 200 and supply_left <= 0
-        blocked = capped if waiting is None else 0 < supply_cap < 200 and waiting
+        capped = supply_blocked(supply_left, supply_cap, None)
+        blocked = supply_blocked(supply_left, supply_cap, waiting)
         change: bool | None = None
         if self._supply_last is not None:
             last_loop, was, was_capped = self._supply_last

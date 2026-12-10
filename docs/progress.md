@@ -10460,7 +10460,7 @@ Steven（2026-12-07）对上面“复盘 3 兵营那局”里“留给 Steven �
 - `supply_blocked_s`、`supply_blocks`、摘要里那行 “supply blocked:” 现在都是真在等的。那行后面加了 “(at the cap X s)”，例如 “supply blocked: never (at the cap 5.3 s)”。G3 的 `supply_warnings`（补给提醒提前了多少）按真卡住的开始时间算。
 - 用 `summary.json` 里 `supply_blocked_s` 的地方跟着变成真在等的：autotest 的上限（`limits.max_supply_blocked_s`，8 秒）、`copilot runs`、`scenarios/value.py`、`scenarios/opening_supply.py`（开 auto_supply 不比关着多卡，两边用同一个定义）。旧的 `summary.json` 没有 `supply_capped_s`，`copilot runs` 照旧读（那时的 `supply_blocked_s` 就是到顶的时间），摘要那行也不加括号。
 - 用 debug 一下子刷出一堆单位来考 auto_supply 的场景，那些单位没人在等，所以改读到顶的时间（`supply_capped_loops`），结果和以前一样：`scenarios/macro.py`、`zerg_macro.py`、`zerg_larva.py`、`protoss_pylons.py`。
-- 模拟对局的标记（`scenarios/sim_detectors.py` 的 supply_blocked）没改，还是按到顶算。
+- 模拟对局的标记（`scenarios/sim_detectors.py` 的 supply_blocked）没改，还是按到顶算。（2026-12-09 偏差 225 改成和摘要一样）
 
 **单测**（`tests/test_supply_waiting.py`）
 - Steven 那两次：15/15 基地在造 SCV，23/23 基地在造 SCV、兵营在造陆战队：都不算。
@@ -10481,7 +10481,7 @@ Steven（2026-12-07）对上面“复盘 3 兵营那局”里“留给 Steven �
 - 剩的人口没到 0 也可能算（比如 22/23 折跃门闲着），所以真在等的时间有时会比到顶的时间长。
 - 不看钱：没钱也没人口时算卡人口，和以前一样。
 - 配比外的生产建筑（3rax 的工厂）闲着不算等人口，和教练的 idle_production 一样（偏差 205）。
-- 模拟对局的 supply_blocked 标记还按到顶算，和摘要的数不一样；要改得另起一项。
+- 模拟对局的 supply_blocked 标记还按到顶算，和摘要的数不一样；要改得另起一项。（2026-12-09 偏差 225 改了）
 
 - 检查（两项都改完之后）：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2721 个全过（第一项提交时 2713 个）。`uv run --no-sync copilot suite lean`：60 个全过，`runs/suite-lean-20261207-220722`，从头到尾 917 秒，最长的一项是 sim-t-tvz211，119 秒；macro（带新的 gas 一段）47 秒，coach 31 秒。没有真人对局。没有 push，没有合进 master。
 ## Ctrl+F9 探路、把星际2挪到选的屏幕（2026-12-07；偏差 214–215）
@@ -10738,3 +10738,33 @@ Steven 那局（`runs/20261208-204719`：虫族 zvzstd 对 Harder Timing 虫族�
 
 **模拟对局**（Steven 那局的设置：`copilot simtest --race zerg --build zvzstd --vs zerg --difficulty Harder --ai-build Timing --map Simple96`，seed 1，careful，8 分钟）
 - master（3a4ec16）的代码：`runs/simtest-zerg-20261209-164622`（这个 worktree 的 `runs/`），墙钟 170.5 秒。工蜂 0:00，领主 0:13.4，第 14 只工蜂 0:17.7，14/14 从 0:17.8 到 0:31.3（13.5 秒，整局唯一一次卡人口，`waiting: LARVA`），0:31.3 第 15 只工蜂，0:43.8 模拟玩家下孵化场。和 Steven 那局一样（0:13.0、0:17.8、0:31）。0 个标记（开局允许 15 秒）。
+
+### 模拟对局的 supply_blocked 标记按摘要的规则算（偏差 225）
+
+偏差 213 把摘要的卡人口改成 “有东西因为人口在等”，模拟对局的 supply_blocked 标记还是 “人口到顶”（213 的已知问题里写了）。两边会对不上：15/15 基地在造 SCV 时标记算、摘要不算；22/23 折跃门闲着（狂热者要 2）时摘要算、标记不算。
+
+**改了什么**（守则 9：只改测试架子的标记，副驾的行为、摘要的数都没动）
+- 卡没卡挪成一个函数：`copilot/telemetry/summary.py` 的 `supply_blocked(supply_left, supply_cap, waiting)`。`RunStats.record_supply` 和 `scenarios/sim_detectors.py` 的 supply_blocked 都用它。
+- 模拟对局每步的观察（`scenarios/sim_tally.py` 的 `observe`）问教练的 `supply_waiting`，就是流水线给摘要的那一个；人口也改用副驾那一步的快照（摘要用的那个），不再用 bot 当时的值。
+- `Observation` 多了两项：`supply_waiting`（在等的单位类型，写进标记，例如 “supply blocked 8 s (23 cap, BARRACKS waits)”）和 `supply_waits`（就是摘要的 `waiting`；None 是没问，按剩 0 人口算，和摘要没有种族时一样）。
+- 门槛都没动：`supply_blocked_s` 8 秒；虫族开局第一次在 14 卡允许 `opening_block_s` 15 秒；模拟玩家自己造补给（remind、off、刚花掉存着的钱）时只算 `player_blocked_s` 不标记，它也按新规则算。
+- 说明跟着改：`scenarios/sim_detectors.py` 开头、`config/simtest.yaml` 的注释。
+
+**单测**（`tests/test_simtest.py`）
+- 原来三条（卡 8 秒标一次、虫族开局 14/14、只在补给归副驾时标）改成带上在等的东西。
+- 新的一条：到顶但没人等（SCV 在造）标记和 `RunStats` 都不算；兵营在等两边都算，时间一样；剩 1 人口、工厂在等（恶火要 2）两边都算；模拟玩家自己的卡人口也只在有东西等时才计时；没问的时候两边都按剩 0 算。
+- 虫族开局 14/14 先没有幼虫（第 14 只工蜂用了最后一只）、后来有：没人等时不算卡，等起来以后还是开局那一次，不标。
+
+**模拟对局**（改了以后）
+- 虫族 zvzstd（上面那组设置，seed 1）：`runs/simtest-zerg-20261209-165023`，墙钟 154.1 秒。开局每一步和 master 那局一样，卡人口 13.5 秒、1 次（就是开局），0 个标记。
+- lean 里的两个 strict 模拟对局，单独跑：
+  - `sim-t-tvz211`（人族，sloppy，seed 49，7 分钟）：PASS，`runs/simtest-terran-20261209-165320`，墙钟 139.1 秒。“supply blocked: never (at the cap 5.5 s)”，0 个标记。
+  - `sim-p-sentryblink`（神族，sloppy，补给、农民、气 remind，seed 57，7 分钟）：PASS，`runs/simtest-protoss-20261209-165549`，墙钟 152.6 秒。摘要卡人口 5.6 秒、1 次：2:00.5 到 2:06.2 的 22/23，在等的是 GATEWAY，没到顶（`supply_capped_s` 0.0）。这是模拟玩家自己造水晶塔的卡人口，按新规则算进 `player_blocked_s` 5.5 秒（以前的规则是 0，剩 1 不算），不标记。差的 0.1 秒是观察的间隔。0 个标记。
+- 三局都在这个 worktree 的 `runs/` 下。
+
+**没核实的**
+- 模拟对局的观察用的是上一步的快照（模拟玩家那一步在副驾之前跑），和摘要同一个快照、同一个函数，但再问一次教练；教练在那一步后面改的状态（比如 `!army` 换了配比）会让两边差一步。
+- 虫族开局如果 14/14 中间断开（没有幼虫在等），每一段都按开局算。实际上 14/14 时幼虫只会多不会少，没见过。
+- 门槛 8 秒、15 秒是按到顶的规则定的，换了规则没有重新看合不合适；三局里都没碰到。
+
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`uv run --no-sync copilot docs --check` 全过；SC2PATH 指向空目录，pytest 2790 个全过。没跑 lean（合并后协调的会话跑）。没有真人对局。没有 push，没有合进 master。
