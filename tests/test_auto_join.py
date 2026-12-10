@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any
 
 import fakes
+import numpy as np
 from fakes import SMART, Game, config, ling, marine, observed, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
@@ -13,7 +14,7 @@ from copilot.config import seconds_to_loops
 from copilot.lease.models import ATTACK_ATTACK, Command
 from copilot.micro.behaviors.auto_join import HOLDPOSITION_HOLD, AutoJoin
 from copilot.races import non_army_types
-from copilot.snapshot import UnitView
+from copilot.snapshot import GridCreep, Point, UnitView
 
 CFG = config()
 JOIN = AutoJoin(CFG.behaviors.auto_join, CFG.threats)
@@ -337,8 +338,24 @@ def zqueen(tag: int, pos: tuple[float, float], **kw: Any) -> UnitView:
     return fakes.queen(tag, pos, **values)
 
 
-def zsnap(own: list[UnitView], enemies: list[UnitView], **kw: Any):  # type: ignore[no-untyped-def]
-    return snapshot(own, enemies, non_army=ZERG_NON_ARMY, **kw)
+def creep(*discs: tuple[Point, float], size: int = 100) -> GridCreep:
+    """The game's creep grid ([y, x], a cell's middle) with creep in these discs (center,
+    radius)."""
+    grid = np.zeros((size, size), dtype=np.uint8)
+    ys, xs = np.mgrid[0:size, 0:size]
+    for (cx, cy), r in discs:
+        grid[(xs + 0.5 - cx) ** 2 + (ys + 0.5 - cy) ** 2 <= r * r] = 1
+    return GridCreep(grid)
+
+
+HOME_CREEP = creep(((50.0, 50.0), 11.0))  # the hatchery's own
+TUMOR_CREEP = creep(((50.0, 50.0), 11.0), ((61.0, 50.0), 10.0))  # and a tumor's, east of it
+
+
+def zsnap(  # type: ignore[no-untyped-def]
+    own: list[UnitView], enemies: list[UnitView], ground: GridCreep = HOME_CREEP, **kw: Any
+):
+    return replace(snapshot(own, enemies, non_army=ZERG_NON_ARMY, **kw), ground=ground)
 
 
 def test_a_queen_at_home_joins_a_fight_there_outside_the_army_share() -> None:
@@ -355,23 +372,50 @@ def test_a_queen_at_home_joins_a_fight_there_outside_the_army_share() -> None:
 
 
 def test_a_queen_stays_away_from_home_and_off_her_base() -> None:
-    """Never chased off her base's creep: no finished hatchery within home_types_radius (12)
-    of her, or the enemy beyond it from her hatchery (a roach of ours is in that fight and
-    joins; she does not), or burrowed, or home_types empty."""
+    """No finished hatchery within home_types_radius (20) of her, or burrowed, or home_types
+    empty: she does not go (a roach of ours in that fight does)."""
     lings = [ling(900, (58.0, 50.0))]
     no_base = zsnap([zqueen(30, (53.0, 50.0)), roach(5, (57.0, 52.0))], lings)
     assert [r.tag for r in at_home().find_triggers(no_base)] == [5]
     building = zsnap([hatch(build_progress=0.5), zqueen(30, (53.0, 50.0))], lings)
     assert at_home().find_triggers(building) == []
-    far = zsnap(
-        [hatch(), zqueen(30, (56.0, 50.0)), roach(5, (61.0, 50.0))],
-        [ling(900, (64.0, 50.0))],  # 14 from the hatchery, 8 from her
-    )
-    assert [r.tag for r in at_home().find_triggers(far)] == [5]
     burrowed = unit(31, "QUEENBURROWED", pos=(53.0, 50.0), is_burrowed=True)
     assert at_home().find_triggers(zsnap([hatch(), burrowed], lings)) == []
     off = at_home(home_types=[])
     assert off.find_triggers(zsnap([hatch(), zqueen(30, (53.0, 50.0))], lings)) == []
+
+
+def test_a_queen_joins_on_creep_and_never_chases_off_it() -> None:
+    """Steven 2026-12-08/09 ("她和敌人都在菌毯上"; deviation 231): the game's creep, not a
+    distance. The hatchery's creep reaches 11 here, a tumor's east of it to 21.
+      - a zergling 14 from the hatchery, off creep: she (8 from it) does not go; the roach
+        of ours in that fight does; counted (off_creep)
+      - the same zergling on the tumor's creep: she goes
+      - on spread creep 15 from the hatchery (beyond the 12 that was the rule), she joins
+        the fight there
+      - she stands off creep: she does not go
+      - a creep highway: she and the zergling on creep 22 and more from the hatchery
+        (beyond home_types_radius 20): not
+      - home_types_creep off: the radius alone (the zergling off creep, 14: she goes)"""
+    own = [hatch(), zqueen(30, (56.0, 50.0)), roach(5, (61.0, 50.0))]
+    edge = [ling(900, (64.0, 50.0))]  # 14 from the hatchery, 8 from her
+    join = at_home()
+    assert [r.tag for r in join.find_triggers(zsnap(own, edge))] == [5]
+    assert join.stats["off_creep"] == 1 and "1 not drawn off creep" in join.report()["line"]
+    assert {r.tag for r in at_home().find_triggers(zsnap(own, edge, TUMOR_CREEP))} == {5, 30}
+    spread = zsnap([hatch(), zqueen(30, (65.0, 51.0))], [ling(900, (68.0, 50.0))], TUMOR_CREEP)
+    sent = at_home()
+    [request] = sent.find_triggers(spread)
+    assert request.tag == 30
+    assert sent.step(spread.own[30], _lease(30), spread) == Command.attack_move_to((68.0, 50.0))
+    off = zsnap([hatch(), zqueen(30, (63.0, 50.0))], [ling(900, (58.0, 50.0))])
+    assert at_home().find_triggers(off) == []  # 13 from the hatchery, past its creep
+    highway = creep(((50.0, 50.0), 11.0), ((75.0, 50.0), 6.0))
+    far = zsnap([hatch(), zqueen(30, (73.0, 50.0))], [ling(900, (78.0, 50.0))], highway)
+    assert at_home().find_triggers(far) == []
+    assert at_home(home_types_radius=30.0).find_triggers(far)  # the cap is the reason
+    plain = at_home(home_types_creep=False)
+    assert {r.tag for r in plain.find_triggers(zsnap(own, edge, HOME_CREEP))} == {5, 30}
 
 
 def test_a_losing_fight_at_home_is_defended_and_not_announced() -> None:
@@ -500,11 +544,30 @@ def test_a_queen_walks_back_to_where_she_stood_once_the_fight_is_over() -> None:
     assert stay.posts == {} and stay.find_triggers(over) == []
 
 
+def test_a_queen_walks_back_on_creep() -> None:
+    """She stood on a tumor's creep (15 east of the hatchery) and fought further out; the
+    tumor is gone with its creep: she walks to beside the hatchery (its edge + 1.5, on her
+    side), not to the spot now off creep (deviation 231)."""
+    start = zsnap([hatch(), zqueen(30, (65.0, 50.0))], [ling(900, (69.0, 50.0))], TUMOR_CREEP)
+    join = at_home()
+    join.find_triggers(start)
+    join.step(start.own[30], _lease(30), start)
+    assert join.posts == {30: (65.0, 50.0)}
+    over = zsnap([hatch(), zqueen(30, (70.0, 50.0))], [], HOME_CREEP, loop=140)
+    [back] = join.find_triggers(over)
+    spot = (50.0 + 2.75 + 1.5, 50.0)
+    assert back.tag == 30 and join.step(over.own[30], _lease(30), over) == Command(
+        AbilityId.MOVE_MOVE.value, target_point=spot
+    )
+    assert join.stats["back"] == 1 and join.posts == {}
+
+
 def test_pipeline_a_queen_goes_to_the_fight_at_home_not_to_inject() -> None:
     """Zerg, no army at all (rule 5's army share would allow none): the idle inject queen with
     an inject due is sent to the zergling at her hatchery; auto_inject (35) asks after auto_join
     (40) and gets nothing; while she is on her attack-move it leaves her alone."""
     game = fakes.zerg_game()
+    game.extra["ground"] = HOME_CREEP  # the hatchery's creep (the Snapshot's ground)
     game.add(hatch(), fakes.pool(), zqueen(30, (53.0, 50.0), energy=50.0))
     game.add_enemy(ling(900, (58.0, 50.0)))
     _, sent = game.tick()

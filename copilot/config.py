@@ -758,12 +758,17 @@ class AutoJoinConfig(BehaviorConfig):
     # even when it weighs losing (no "too many enemies"); Zerg's auto_creep gives way to it
     home_radius: float = Field(default=16.0, gt=0.0)
     # units outside the army that join a fight at home only: they and the enemy they go for
-    # within home_types_radius of the same finished town hall (about a hatchery's own creep,
-    # unverified); they count in the weighing wherever they are
+    # within home_types_radius of the same finished town hall; they count in the weighing
+    # wherever they are. Steven 2026-12-08/09 ("她和敌人都在菌毯上"; deviation 231): with
+    # home_types_creep both stand on creep (the game's grid), so the radius only keeps them
+    # near our bases: a hatchery's creep and a ring of tumors around it (a creep highway to
+    # the front is no home); without it the radius alone (12 was: about a hatchery's creep)
     home_types: list[UnitName] = ["QUEEN"]
-    home_types_radius: float = Field(default=12.0, gt=0.0)
+    home_types_radius: float = Field(default=20.0, gt=0.0)
+    home_types_creep: bool = True
     # once there is nothing left for them to join, they walk back to where they stood (an
-    # inject queen back in reach of her hatchery)
+    # inject queen back in reach of her hatchery; on creep: the creep there gone, to beside
+    # the town hall nearest it)
     home_types_return: bool = True
     # Steven, 2026-12-08 ("落单就别去"; deviation 224): false: one does not go alone into a
     # fight at home that weighs losing (nobody else of ours in it or joining, no defense)

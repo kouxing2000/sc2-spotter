@@ -268,7 +268,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "zerg_home": (
         "scenarios.zerg_home",
         "plays Zerg, fast: enemies at our hatchery; idle queens join (also a losing fight, no "
-        "notice), auto_creep sends no tumor trip meanwhile; a quiet control",
+        "notice), auto_creep sends no tumor trip meanwhile; a quiet control; queens by creep: "
+        "an enemy just off it not chased, one on a tumor's creep 19 out joined from 13",
     ),
     "zerg_transfuse": (
         "scenarios.zerg_transfuse",

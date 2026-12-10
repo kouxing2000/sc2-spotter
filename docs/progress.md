@@ -10909,3 +10909,39 @@ Steven 2026-12-09 同意修 A 到 F（“修 A 到 F”）。这一节是其中�
 - 家门口的“我们”算的是被打的那几个主基地 `home_radius`（16）以内的，auto_join 算的是围着那群敌人 `weigh_radius`（10）以内的：一个看整个家，一个看一场仗，大小不一样。单测里两边数一样，是因为都挤在一起。
 - 没有真人对局，没有跑 simtest。
 - 检查（这一条的提交）：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2792 个全过。
+
+### 女王看真的菌毯（偏差 231）
+
+**原来**（偏差 220）：女王（`home_types`）只在她离某个造好的主基地 12 格以内、要打的敌人也在那个主基地 12 格以内时才上。12 是“大约一个孵化场的菌毯”，没量过。Steven 说的是“她和敌人都在菌毯上”。
+
+**改了什么**（`copilot/micro/behaviors/auto_join.py`、`copilot/snapshot.py`；配置 `behaviors.auto_join`，yaml 和 `copilot/config.py` 一样）
+- `home_types_creep: true`（新）：女王自己站在菌毯上、她要 A 过去的敌人也站在菌毯上，才上。敌人在菌毯外（只差一格也一样）就不追，这样没去的女王记进 `off_creep`（摘要 auto_join 那行多一项 “N not drawn off creep”）。
+- `home_types_radius` 12 改成 20：她和敌人都还要在同一个造好的主基地 20 格以内。这只是个上限，免得女王顺着铺到前线的菌毯被一路带出家门。为什么是 20：下面量到孵化场自己的菌毯离中心最远 13.2 格；在它边上放一圈肿瘤，每个再铺 10 格，到 23 左右。20 把孵化场的菌毯和大半圈肿瘤算家，再往外的菌毯不算。分矿有它自己的 20。
+- `home_types_creep: false` 时只看 20 格，不看菌毯。
+- 走回原位（`home_types_return`）也在菌毯上：原位还在菌毯上就回原位；原位的菌毯没了（比如肿瘤被打掉），走到离原位最近的主基地边上（主基地边缘外 1.5 格，朝原位那一侧）；20 格内没有主基地就不走。只看终点，路上会不会走出菌毯由游戏寻路决定。
+- 菌毯怎么读：Snapshot 多了 `ground`（`GridCreep`，只带菌毯）。SnapshotBuilder 每步取一次 `bot.state.creep.data_numpy`：burnysc2 每次观测本来就把它解好了，这里只是拿引用。之后每只女王查一次脚下，每个在打的敌人一步最多查一次（同一步里缓存，几只女王都问也只查一次），每次都是一次数组下标，不扫图。zerg_home 那局 on_step p50 0.99 ms、p95 1.67 ms、最长 2.80 ms（680 步）。
+
+**和 auto_creep 的关系**（auto_creep 没改）：auto_creep 开着时，等能量的铺军毯女王离孵化场超过 home_distance + home_slack（4 + 4 = 8），会被它叫回 4 格；家门口在打仗时这一步是 A（偏差 223）。所以 auto_creep 开着时，闲着站在离主基地 12–20 格的女王不多（auto_creep 关着或者在提醒模式、或者你自己放过去的）。20 格主要管的是敌人：家门口的女王会去打站在肿瘤菌毯上、离主基地 20 以内的敌人（当然还要在她的 join_radius 12 以内，打得过时 even_join_radius 16）。场景第一次跑 spread 就是这样：auto_creep 先把 13 格外那只女王叫回家（`fight_walks` 1），auto_join 一直没看到她闲着（`runs/scenario-zerg_home-20261209-171445`）。所以 spread 那段 auto_creep 关着。
+
+还有：`home_radius`（16）和 20 不一样大。离主基地 16–20 的仗不算“家门口”，打不过时不守（和别的兵一样按住）；打得过或者不好说时女王照样去。spread 那段的称兵力是 “even 175 vs 50”，后面没有 “at home”。
+
+**证据**
+- 单测 `tests/test_auto_join.py`：
+  - `test_a_queen_joins_on_creep_and_never_chases_off_it`：敌人站在孵化场菌毯边外，只有蟑螂去，女王不去（`off_creep` 1，摘要 “1 not drawn off creep”）；肿瘤的菌毯铺过去以后两个都去；站在铺开的菌毯上、离孵化场 15 格的女王去打 18 格外的敌人；不在菌毯上的女王不去；菌毯一路铺到离主基地 20 以外，不去（`home_types_radius` 改成 30 就去）；`home_types_creep: false` 时两个都去。
+  - `test_a_queen_walks_back_on_creep`：原位的菌毯没了，走到孵化场边上（MOVE 到 (54.25, 50)）。
+  - 原来的女王单测（家门口参战、打完走回原位、落单不去）都给了一张菌毯图，照样过。
+- 场景 `copilot scenario zerg_home` 多了两段（`scenarios/zerg_home.py`），PASS，`runs/scenario-zerg_home-20261209-171617`（这个 worktree 的 `runs/`，墙钟 26.2 秒，游戏 60.7 秒）：
+  - 开始前量了孵化场的菌毯（Simple64，我们的主矿 (28.5, 60.5)）：最远的菌毯格离中心 13.2；朝 24 个方向走出去，菌毯在台地边之前就停下的那些方向，停在 12.5–14.0；矿那边和另外几个方向，菌毯一直铺到台地边（悬崖或矿）。
+  - edge（只有孵化场的菌毯，在 spread 之前）：一只敌方蟑螂放在菌毯边外 1.5 格（离孵化场 14.0，在 20 以内，只有菌毯拦着），hold position；我们一个领主在它头上（这样算有仗）；一只女王站在菌毯上、离它 9.0（离孵化场 5.0）。称兵力 “even 175 vs 100 at home”；女王没被派（`off_creep` 1），一直站在原地，脚下是菌毯。
+  - spread：先让一只女王（合成玩家下的命令，和人下的一样）在离孵化场 12.0 的地方放一个肿瘤（孵化场菌毯往里 2 格，朝台地伸得最远的方向），29.6 游戏秒后它的菌毯盖住了离孵化场 13 和 19 的两个点。然后在离孵化场 13.0 放一只女王（原来 12 的规则不让她上），两只小狗在 19（孵化场菌毯外、肿瘤菌毯上），A 孵化场：auto_join 派了她（`queens` 1）。
+  - 原来的三段（even、losing、quiet）数字和 2026-12-08 那次完全一样（even 5 个加入、3 只女王走回；losing 3 个加入、`gave_way` 1；quiet 派了 1 只去放肿瘤）。
+  - 前两次没跑起来：肿瘤原来放在开始前、朝 u 转 60–120 度的方向，Simple64 的主矿那些方向不到 19 格就是台地边（`runs/scenario-zerg_home-20261209-170653`、`-170755`，第二次的报错里有 24 个方向的量）；改成找台地伸得最远的方向，并且放肿瘤挪进 spread 自己的准备阶段，edge 先跑，看的只是孵化场的菌毯。
+- `copilot scenario join`、`join --race zerg` PASS（`runs/scenario-join-20261209-171737`、`-171804`）。
+
+**没验证的**
+- 20 是按一个孵化场的菌毯（Simple64 上量的 13.2）加一圈肿瘤（肿瘤铺 10 格是游戏的常识，没量；这次的肿瘤 30 秒铺到 7 格外）估的。别的地图、两个基地挨在一起的情况没看。
+- 走回原位只看终点在不在菌毯上，不看路上。
+- 菌毯用的是这一步的观测。敌人站在菌毯边上进进出出时，女王会不会一会儿去一会儿不去，没专门测。
+- 没有真人对局，没有跑 simtest。
+- 偏差 231 的说法：设计里没有女王参战（220 的补充）；“在菌毯上”是 Steven 说的，20 格的上限是我定的。
+- 检查（这一条的提交）：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2794 个全过。没有跑 lean（合进 master 以后统一跑），没有 push，没有合进 master。

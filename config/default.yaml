@@ -292,8 +292,9 @@ behaviors:
     # (docs/progress.md deviations 220-223)
     home_radius: 16.0          # a fighting enemy this close to a finished town hall of ours: a fight at home, defended even when losing; Zerg's auto_creep gives way
     home_types: [QUEEN]        # not army, but they join a fight at home (and count in the weighing)
-    home_types_radius: 12.0    # ...they and the enemy they go for this close to the same town hall (about its creep, unverified)
-    home_types_return: true    # ...and walk back to where they stood once nothing is left to join
+    home_types_radius: 20.0    # ...they and the enemy they go for this close to the same town hall (a hatchery's creep and a ring of tumors; deviation 231)
+    home_types_creep: true     # ...and both on creep (Steven 2026-12-08/09: "她和敌人都在菌毯上"); false: the radius alone
+    home_types_return: true    # ...and walk back to where they stood once nothing is left to join (on creep)
     home_types_alone: false    # ...but not alone into a losing fight at home (Steven 2026-12-08: "落单就别去")
     count_defenses: true       # our defenses that can shoot the fight's enemies count on our side (spine, spore vs air, cannon, loaded bunker)
   # Steven, 2026-12-06/07: "派兵去探路能不能有一个更快捷、更省事的方式？...设置某一个键，就能让这个兵

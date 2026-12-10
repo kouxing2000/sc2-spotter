@@ -237,13 +237,28 @@ class OpenTerrain:
         return 0.0
 
 
+class Ground(Protocol):
+    """Creep on the ground (Snapshot.ground)."""
+
+    def creep(self, p: Point) -> bool: ...
+
+
+class NoGround:
+    """No creep grid (tests, and a bot without one): no creep anywhere."""
+
+    def creep(self, p: Point) -> bool:
+        return False
+
+
 class GridCreep:
     """The game's creep and placement grids as the bot saw them at its last step (burnysc2's
     PixelMap `data_numpy`: arrays indexed [y, x], nonzero = set). Cell (x, y) is [x, x+1).
     `visibility`: the game's (2 = in vision now); None: everything counts as seen. Read by
-    bot_query: Zerg's auto_creep, and auto_deploy for a crawler's root (every race)."""
+    bot_query: Zerg's auto_creep, and auto_deploy for a crawler's root (every race); every
+    Snapshot's `ground` is one with the creep only (no placement: nowhere placeable), the
+    step's own (auto_join's queens, deviation 231)."""
 
-    def __init__(self, creep: Any, placement: Any, visibility: Any = None) -> None:
+    def __init__(self, creep: Any, placement: Any = None, visibility: Any = None) -> None:
         self._creep = creep
         self._placement = placement
         self._visibility = visibility
@@ -258,7 +273,7 @@ class GridCreep:
         return self._at(self._creep, p)
 
     def placeable(self, p: Point) -> bool:
-        return self._at(self._placement, p)
+        return self._placement is not None and self._at(self._placement, p)
 
     def visible(self, p: Point) -> bool:
         """In vision now (a tumor's spread must be: CantSeeBuildLocation otherwise, Z34)."""
@@ -273,7 +288,7 @@ class GridCreep:
         return int(self._creep.sum())
 
     def placeable_cells(self) -> int:
-        return int(self._placement.sum())
+        return int(self._placement.sum()) if self._placement is not None else 0
 
 
 @dataclass(frozen=True)
@@ -289,6 +304,9 @@ class Snapshot:
     # the coach's scout (copilot/coach/scout.py; deviation 186)
     enemy_structures: tuple[UnitView, ...] = ()
     sight: Sight = field(default_factory=NoSight)
+    # the creep this step (SC2's creep grid; anyone's creep: ours and the enemy's): auto_join's
+    # queens join a fight at home only on creep (deviation 231). A lookup per point
+    ground: Ground = field(default_factory=NoGround)
     # every vespene geyser known (tag -> position; snapshots too): the coach's gas_more looks
     # for a free one at a base of ours (deviation 187)
     geysers: Mapping[int, Point] = field(default_factory=dict)
@@ -745,6 +763,8 @@ class SnapshotBuilder:
         )
         lap("halls_visible")
         grid = getattr(getattr(bot.state, "visibility", None), "data_numpy", None)
+        # burnysc2 unpacks the creep grid for every observation (GameState): a reference here
+        creep = getattr(getattr(bot.state, "creep", None), "data_numpy", None)
         lap("grid")
         prev = self._enemy_last
         self._enemy_last = {e.tag: e.position for e in enemies}
@@ -808,6 +828,7 @@ class SnapshotBuilder:
             enemy_structures=visible_structures,
             geysers=geysers,
             sight=GridSight(grid) if grid is not None else NoSight(),
+            ground=GridCreep(creep) if creep is not None else NoGround(),
             enemy_unseen=unseen,
             enemy_prev=prev,
             positions=positions,

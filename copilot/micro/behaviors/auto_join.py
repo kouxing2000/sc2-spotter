@@ -57,9 +57,13 @@ At home (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加�
     nothing (deviation 221)
   - `home_types` (queens) are not army (RaceProfile.non_army) but join a fight at home: the
     unit and the enemy it would attack-move to within `home_types_radius` of the same finished
-    town hall, so a queen is never sent off her base's creep. Their leases are outside rule 5's
+    town hall, and, with `home_types_creep`, both standing on creep (Snapshot.ground, the
+    game's creep grid this step: one lookup per queen and per fighting enemy), so a queen is
+    never sent off creep, nor across the map along a creep highway (Steven, 2026-12-08: "她和
+    敌人都在菌毯上"; deviation 231). Their leases are outside rule 5's
     army share (the army count leaves them out too). With `home_types_return`, once nothing is
-    left for one to join, it walks back to where it stood (a MOVE): an inject queen is back in
+    left for one to join, it walks back to where it stood (a MOVE; on creep: when the creep
+    there is gone, to beside the town hall nearest it): an inject queen is back in
     reach of her hatchery (deviation 220). Not alone into a losing fight at home (Steven,
     2026-12-08: "落单就别去"; deviation 224): with `home_types_alone` off, one goes only when
     another of ours is in that fight or would join it (a unit, an ally's, another queen
@@ -74,6 +78,7 @@ At home (Steven, 2026-12-08: "我的虫族女王离得很近都不主动参加�
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -102,6 +107,7 @@ EVEN, BETWEEN, LOSING = "even", "between", "losing"
 NOTICE = "join_outnumbered"  # config/messages.zh.yaml reminders
 SCREEN = "Too many enemies: not joining"  # ASCII (S4)
 AT_POST = 2.0  # a home_types unit this close to where it stood is back
+BESIDE_HALL = 1.5  # ...its post's creep gone: back to this far beyond the town hall's edge
 
 
 @dataclass
@@ -167,9 +173,13 @@ class AutoJoin(BehaviorBase):
             "queens": 0,  # home_types units sent into a fight at home (deviation 220)
             "back": 0,  # ...and walked back to where they stood afterwards
             "alone": 0,  # home_types units kept out of a losing fight at home: alone (224)
+            "off_creep": 0,  # home_types units an enemy off creep did not draw out (231)
         }
         self.held_tags: set[int] = set()  # units a losing fight kept out (stats: how many)
+        self.off_creep_tags: set[int] = set()  # ...and home_types units an enemy off creep
+        self._off_creep_now: set[int] = set()  # this step's: an enemy in reach was off creep
         self._weighed: tuple[Snapshot, dict[int, Odds]] | None = None  # this step's
+        self._creep: tuple[Snapshot, dict[int, bool]] | None = None  # this step's: enemy on creep
 
     def wire(self, services: Services) -> None:
         """A fight is weighed by the game data's unit values (deviation 109)."""
@@ -225,8 +235,8 @@ class AutoJoin(BehaviorBase):
     # ------------------------------------------------------------ who and where
 
     def eligible(self, unit: UnitView, snap: Snapshot) -> bool:
-        if unit.type_name in self.home_types:  # a queen: at home only (deviation 220)
-            if self.post_hall(unit, snap) is None:
+        if unit.type_name in self.home_types:  # a queen: at home (220), on creep (231)
+            if self.post_hall(unit, snap) is None or not self.on_creep(unit.position, snap):
                 return False
         elif unit.type_name in snap.non_army:
             return False
@@ -246,6 +256,29 @@ class AutoJoin(BehaviorBase):
         """The finished town hall of ours a home_types unit is at (within home_types_radius):
         it joins fights at that base only."""
         return self.home.hall_near(unit.position, snap, self.join.home_types_radius)
+
+    def on_creep(self, p: Point, snap: Snapshot) -> bool:
+        """Creep there this step (Snapshot.ground: one lookup); always, without
+        home_types_creep."""
+        return not self.join.home_types_creep or snap.ground.creep(p)
+
+    def enemy_on_creep(self, e: UnitView, snap: Snapshot) -> bool:
+        """on_creep for a fighting enemy, looked up once a step (every queen asks)."""
+        if not self.join.home_types_creep:
+            return True
+        if self._creep is None or self._creep[0] is not snap:
+            self._creep = (snap, {})
+        seen = self._creep[1]
+        on = seen.get(e.tag)
+        if on is None:
+            on = seen[e.tag] = snap.ground.creep(e.position)
+        return on
+
+    def _goes_for(self, e: UnitView, hall: UnitView, snap: Snapshot) -> bool:
+        """A home_types unit at this town hall may attack-move to this enemy: within
+        home_types_radius of the hall, on creep."""
+        near = distance(e.position, hall.position) <= self.join.home_types_radius
+        return near and self.enemy_on_creep(e, snap)
 
     def _enemy_army(self, e: UnitView, snap: Snapshot) -> bool:
         return enemy_army(e, snap)
@@ -353,17 +386,18 @@ class AutoJoin(BehaviorBase):
         return BETWEEN
 
     def _may_go(self, unit: UnitView, group: list[UnitView], snap: Snapshot) -> bool:
-        """A home_types unit goes only for an enemy at its own base (post_hall); others: any."""
+        """A home_types unit goes only for an enemy at its own base (post_hall), on creep;
+        others: any."""
         if unit.type_name not in self.home_types:
             return True
         hall = self.post_hall(unit, snap)
-        reach = self.join.home_types_radius
-        return hall is not None and any(distance(e.position, hall.position) <= reach for e in group)
+        return hall is not None and any(self._goes_for(e, hall, snap) for e in group)
 
     def target(self, unit: UnitView, snap: Snapshot) -> tuple[Point, Odds] | None:
         """The closest fighting enemy this unit should join, and its fight's odds; not in a
         fight we are losing away from home; from even_join_radius in one even or winning. A
-        home_types unit (a queen) only an enemy within home_types_radius of its own base."""
+        home_types unit (a queen) only an enemy within home_types_radius of its own base, on
+        creep (home_types_creep)."""
         weighed = self.weigh(snap)
         hall: UnitView | None = None
         if unit.type_name in self.home_types:
@@ -380,10 +414,15 @@ class AutoJoin(BehaviorBase):
             if hall is not None and distance(e.position, hall.position) > (
                 self.join.home_types_radius
             ):
-                continue  # off her base (its creep): never chased there
+                continue  # off her base: never chased there
             reach = self.join.even_join_radius if odds.state == EVEN else self.join.join_radius
             d = distance(e.position, unit.position)
-            if d <= reach and (best is None or d < best[0]):
+            if d > reach:
+                continue
+            if hall is not None and not self.enemy_on_creep(e, snap):
+                self._off_creep_now.add(unit.tag)  # off creep: never chased there (231)
+                continue
+            if best is None or d < best[0]:
                 best = (d, e.position, odds)
         return (best[1], best[2]) if best is not None else None
 
@@ -416,6 +455,7 @@ class AutoJoin(BehaviorBase):
             self._note_moves(snap)
         self.odds = [o for o in self.odds if snap.loop - o.loop <= self.forget_loops]
         self._back = {}
+        self._off_creep_now = set()
         idle = [u for u in snap.own.values() if self.eligible(u, snap)]
         fights = self.fighting_enemies(snap) if idle else []
         found: list[tuple[float, LeaseRequest]] = []
@@ -427,6 +467,9 @@ class AutoJoin(BehaviorBase):
                     self._alone(unit, o) for o in self.odds
                 )
                 self.stats["alone"] += alone
+                if unit.tag in self._off_creep_now:  # an enemy in reach, off creep (231)
+                    self.off_creep_tags.add(unit.tag)
+                    self.stats["off_creep"] = len(self.off_creep_tags)
                 if self._held_back(unit, snap):
                     held = True
                     self.held_tags.add(unit.tag)
@@ -461,13 +504,30 @@ class AutoJoin(BehaviorBase):
                 continue
             if not unit.is_idle or tag in joining or tag in self.holding:
                 continue
-            if distance(unit.position, post) <= AT_POST:
+            spot = self._on_creep_post(post, snap)
+            if spot is None or distance(unit.position, spot) <= AT_POST:
                 del self.posts[tag]
                 continue
+            self.posts[tag] = post = spot
             self._back[tag] = post
             request = self.request(tag, reason=f"back to {post[0]:.1f}, {post[1]:.1f}")
             out.append(replace(request, share=False))
         return out
+
+    def _on_creep_post(self, post: Point, snap: Snapshot) -> Point | None:
+        """Where a home_types unit walks back to: where it stood, on creep (it stood on creep
+        when sent). The creep there gone (its tumor killed): beside the finished town hall
+        nearest it (BESIDE_HALL beyond its edge; a hatchery's own creep); none left: None."""
+        if self.on_creep(post, snap):
+            return post
+        hall = self.home.hall_near(post, snap, self.join.home_types_radius)
+        if hall is None:
+            return None
+        hx, hy = hall.position
+        dx, dy = post[0] - hx, post[1] - hy
+        gap = math.hypot(dx, dy) or 1.0
+        out = hall.radius + BESIDE_HALL
+        return (hx + dx / gap * out, hy + dy / gap * out)
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         if lease.last_issued is not None:
@@ -516,5 +576,5 @@ class AutoJoin(BehaviorBase):
             f"{s['held']} held back, {s['far']} joined from farther, "
             f"{s['retreats']} of your retreats left alone; at home {s['home']} sent into "
             f"losing fights, queens sent {s['queens']} times ({s['back']} walked back, "
-            f"{s['alone']} kept out alone)",
+            f"{s['alone']} kept out alone, {s['off_creep']} not drawn off creep)",
         }
