@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from scenarios import banelings, logcheck, simtest
 from scenarios.kite import KiteSpec, KiteTrial
-from scenarios.kite_amove import KiteAmoveSpec
+from scenarios.kite_amove import FIGHT_S, KiteAmoveSpec, KiteAmoveTrial, amove_plan
 from scenarios.lowhp import LowHpSpec, LowHpTrial
 from scenarios.storm import MARINES, MIN_SURVIVORS, StormSpec, StormTrial
 from scenarios.suite import EXIT_NOT_JUDGED
@@ -86,6 +86,32 @@ def test_kite_amove_without_a_cliff_fails() -> None:
     assert verdict_of(s, []) == "PASS"
     s.no_cliff = True
     assert "no cliff" in verdict_of(s, [])
+
+
+def test_kite_amove_judges_kite_not_how_long_the_fight_took() -> None:
+    """t-arena --only join,kite_amove, 2026-12-14 (deviation 286): trial 6's fight had one
+    marine and one roach left at 20 s (the last death 20.2 s in) and failed as "timed out",
+    decided by the random state the part before left. A fight watched to FIGHT_S is a whole
+    trial; one where nobody died in it is no fight (or kite stepping back forever)."""
+    plan = amove_plan(["idle", "amove"], 1)
+
+    def fight(i: int, kind: str, lost: int, killed: int, still: bool) -> KiteAmoveTrial:
+        return KiteAmoveTrial(
+            index=i,
+            on=True,
+            kind=kind,
+            own_lost=lost,
+            enemy_lost=killed,
+            leases=5,
+            still_fighting=still,
+        )
+
+    trials = [fight(0, "idle", 6, 2, False), fight(1, "amove", 5, 2, True)]
+    trials += [fight(2, "idle", 6, 1, False), fight(3, "amove", 6, 2, False)]
+    assert verdict_of(KiteAmoveSpec(plan), list(trials)) == "PASS"
+    trials[3] = fight(3, "amove", 0, 0, True)
+    verdict = verdict_of(KiteAmoveSpec(plan), list(trials))
+    assert verdict == f"FAIL: trial 4 (amove): nobody died in {FIGHT_S:g} s"
 
 
 def test_logcheck_judges_false_not_none() -> None:
