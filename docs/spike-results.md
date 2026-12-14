@@ -464,3 +464,12 @@ Steven 要一个“像朋友一样”的 2v2 队友。设计提案是 `docs/2v2-
   - **`pre2`：单向的同盟 + `AIStart(2, true, 0); MeleeInitAI();`**：3、4 号照常发展（农民 24→29），2 号不自己生产（只有我们训练的 SCV 和造的补给站），训练和造建筑 Success、2 号付钱，我们的钱和基准一样。2 号闲下来的农民还会被叫回去采矿。
 - 盟友单位看得到：位置、血量、建造进度、buff（带矿）、建筑是否在生产（`is_active`）。看不到：`orders`（一直是空的）、主基地的 `assigned_harvesters` / `ideal_harvesters`、2 号的钱和人口。
 - 协议里没有小地图 ping 的动作（`Action` 只有 raw、feature_layer、render、ui、chat）；观测里有自己的镜头中心 `PlayerRaw.camera`。
+
+### S10c–S10g（2026-12-13，Steven 选了方案 B 以后）
+
+脚本 `docs/2v2-spikes/s10c_selection.py`、`s10d_ally_state.py`（S10d、S10e、S10g 合在一局里）、`s10f_voice.ps1`。详表在 `docs/2v2-proposal.md` 第 10 节。
+- S10c 框选、F2、编队会不会带上队友的兵【需人工】：等 Steven。`--smoke` 跑通（`runs/spikes/s10c-selection-smoke-20261213-215346`）。
+- S10d：PASS。2 号的钱 = 50 + 它矿区矿点 `mineral_contents` 的减少 − 5 × 带矿的农民 − 我们用它花掉的；在 75、100、400 三个价位上，估算差 5 时游戏回 `NotEnoughMinerals`、到价时 Success，花钱以后再对也一样（`runs/spikes/s10d-ally-state-pre2-20261213-215136`、`-noai-20261213-215201`）。气没测。
+- S10e：2 号的战役 AI 会守家（农民还手、14 格外闲着的狂热者被派过去），对照局里都不动；它不生产、不放星空加速。
+- S10f：PASS。PowerShell 5.1 经 WinRT `Windows.Media.SpeechSynthesis` 用康康合成中文（0.37 秒合成 5.56 秒的句子）；文字要经环境变量传。
+- S10g：PASS。2 号基地的能量看得到，我们对它放星空加速 Success，buff 看得到。
