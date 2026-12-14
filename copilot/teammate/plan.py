@@ -87,6 +87,12 @@ def supply_needed(e: Economy, cfg: TeammateConfig) -> bool:
     return free < cfg.supply_ahead + 2 * e.producers
 
 
+def supply_blocked(e: Economy) -> bool:
+    """At its supply cap with no pylon coming: a pylon now, opening or not (S10r: its first
+    pylon given up, the opening past it waited at 15/15 all game)."""
+    return e.supply_used >= e.supply_cap and e.pylons_coming == 0 and e.supply_cap < SUPPLY_CAP
+
+
 def opening_step(steps: Sequence[TeammateStep], index: int, e: Economy) -> tuple[int, str | None]:
     """(the index to keep, the item to make now or None). Steps that cannot happen are
     skipped (the index moves past them)."""

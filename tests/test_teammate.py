@@ -571,3 +571,27 @@ def test_a_base_whose_spot_keeps_failing_is_left_out() -> None:
     assert mate._expansions(bot, [])[0] == Point2((20.0, 20.0))
     mate.base_fails[(20.0, 20.0)] += 1
     assert mate._expansions(bot, []) == [Point2((30.0, 20.0))]
+
+
+def test_a_building_given_up_does_its_opening_step_again() -> None:
+    """S10r: its first pylon's order failed with no refusal seen; given up after
+    build_timeout_s, the opening (past that step) waited at 15/15 supply all game."""
+    from copilot.teammate.teammate import Pending
+
+    mate = Teammate(config(), BurnySink(FakeBot(), ally=True))  # type: ignore[arg-type]
+    mate.opening = 1
+    mate.pending.append(Pending("PYLON", (28.0, 55.0), 7, 25.9, 100, 0, 0))
+    mate.pending.append(Pending("GATEWAY", (30.0, 55.0), 8, 40.0, 150, 0, None))
+    mate._give_up_late(25.9 + mate.cfg.build_timeout_s)  # not yet
+    assert mate.opening == 1 and len(mate.pending) == 2
+    mate._give_up_late(26.0 + mate.cfg.build_timeout_s)
+    assert mate.opening == 0  # the pylon again
+    assert [p.item for p in mate.pending] == ["GATEWAY"]
+    assert mate.stats["build_given_up"] == 1
+
+
+def test_at_its_supply_cap_with_no_pylon_coming_it_is_blocked() -> None:
+    assert P.supply_blocked(economy(supply_used=15, supply_cap=15, pylons_coming=0))
+    assert not P.supply_blocked(economy(supply_used=15, supply_cap=15, pylons_coming=1))
+    assert not P.supply_blocked(economy(supply_used=14, supply_cap=15, pylons_coming=0))
+    assert not P.supply_blocked(economy(supply_used=200, supply_cap=200, pylons_coming=0))

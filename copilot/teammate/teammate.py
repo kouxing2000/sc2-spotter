@@ -118,6 +118,7 @@ class Pending:
     t: float
     minerals: int
     gas: int
+    opening: int | None = None  # the opening step it was: done again when given up
 
 
 @dataclass
@@ -353,13 +354,7 @@ class Teammate:
             self.later = [x for x in self.later if x[0] > self._loop]
             for _, m, g in due:
                 self.bank.release(m, g)
-        t = float(bot.time)
-        for p in list(self.pending):
-            if t - p.t > self.cfg.build_timeout_s:
-                self.pending.remove(p)
-                self.bank.release(p.minerals, p.gas)
-                self.stats["build_given_up"] += 1
-                self._emit("teammate_build_given_up", item=p.item, spot=p.spot)
+        self._give_up_late(float(bot.time))
         # loops: trains that never showed (killed in production...) stop counting
         self.trains = [tr for tr in self.trains if self._loop - tr.loop < 22.4 * 120]
         halls = [_p(u) for u in mine if u.type_id == UnitTypeId.NEXUS]
@@ -572,7 +567,8 @@ class Teammate:
         if self.opening < len(self.cfg.opening):
             self.opening, item = P.opening_step(self.cfg.opening, self.opening, e)
             wanted = [item] if item else []
-            if P.supply_needed(e, self.cfg) and "PYLON" not in wanted and e.supply_used >= 20:
+            early = e.supply_used < 20 and not P.supply_blocked(e)
+            if P.supply_needed(e, self.cfg) and "PYLON" not in wanted and not early:
                 wanted.insert(0, "PYLON")  # before the opening's own pylon: no supply block
         else:
             wanted = P.after_opening(e, self.cfg)
@@ -634,6 +630,20 @@ class Teammate:
         self._workers(bot, t, mine, probes, nexuses, e)
         if self.cfg.chrono:
             self._chrono(mine, nexuses, e)
+
+    def _give_up_late(self, t: float) -> None:
+        """A building not seen build_timeout_s after its order is given up: its money back,
+        and an opening step done again. (The order can fail with no refusal seen: S10r, its
+        first pylon's money taken by an order of Steven's in the gate's window, and the
+        opening, past that step, waited at 15/15 supply all game.)"""
+        for p in list(self.pending):
+            if t - p.t > self.cfg.build_timeout_s:
+                self.pending.remove(p)
+                self.bank.release(p.minerals, p.gas)
+                if p.opening is not None:
+                    self.opening = min(self.opening, p.opening)
+                self.stats["build_given_up"] += 1
+                self._emit("teammate_build_given_up", item=p.item, spot=p.spot)
 
     def _waiting(self, item: str, t: float) -> bool:
         """Refused not long ago (teammate.refused_wait_s)."""
@@ -719,7 +729,13 @@ class Teammate:
                 builder.tag, Command(AbilityId.SMART.value, target_tag=field, queue=True), "back"
             )
         pending = Pending(
-            item, (float(spot.x), float(spot.y)), builder.tag, float(bot.time), minerals, gas
+            item,
+            (float(spot.x), float(spot.y)),
+            builder.tag,
+            float(bot.time),
+            minerals,
+            gas,
+            opening,
         )
         self._pay(item, minerals, gas)
         self.pending.append(pending)
