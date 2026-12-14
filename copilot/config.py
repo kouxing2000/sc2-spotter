@@ -452,7 +452,19 @@ class AutoRepairConfig(MacroBehaviorConfig):
     # 2026-11-25)
     repair_stop_minerals: int = Field(default=25, ge=0)
     repair_max_s: float = Field(default=30.0, gt=0.0)  # one repair lease; re-checks after
-    repairers_per_target: int = Field(default=1, ge=1)
+    # How many SCVs on one target (Steven 2026-12-13, deviation 250; was repairers_per_target,
+    # 1): enough to finish in about repair_target_s. One SCV repairs a whole unit in its build
+    # time (scenario terran_repair: a BC in 64.4 s, built in 64.3), so ceil(missing share x
+    # build time / repair_target_s), at least 1, at most repairers_max (1: one SCV as before)
+    repair_target_s: float = Field(default=15.0, gt=0.0)
+    repairers_max: int = Field(default=4, ge=1)
+    # repair leases at once, every target together: the rest of the macro lease cap stays for
+    # a depot, an SCV, gas (Terran's cap: races/terran.yaml)
+    repairers_total: int = Field(default=4, ge=1)
+    # a whole repair costs this share of the unit's minerals and gas (scenario terran_repair:
+    # 0.24 and 0.24 measured; SC2's 25%): more than one SCV only while the bank above
+    # repair_stop_minerals pays for the rest, so several never stop there together
+    repair_cost_share: float = Field(default=0.25, ge=0.0)
     # Repairers: an escort SCV (not mining) within escort_radius of the target first, and it
     # stays with the army afterwards; else a miner, only for targets within home_radius of a
     # finished townhall (never pull a miner across the map), and it goes back to mining.

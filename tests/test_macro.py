@@ -136,7 +136,7 @@ def test_quick_return_after_is_the_races_and_checked() -> None:
 def test_macro_cap_and_no_army_needed_keep_restores_nothing() -> None:
     game = Game(NO_REPAIR)
     cap = game.copilot.cfg.lease.macro_max_concurrent  # Terran's (config/races/terran.yaml)
-    assert cap == 4
+    assert cap == 6  # 4 before deviation 250: four repairers on one target
     game.add(cc(), *[scv(t, (32.0, 30.0 + t)) for t in range(1, cap + 2)])
     game.mineral_fields = MINERALS
     first: list[int] = []

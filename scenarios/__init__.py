@@ -328,6 +328,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "auto_yamato: Yamato's facts in this SC2; one Yamato a target that it does not kill "
         "alone, none on small ones; remind mode only speaks",
     ),
+    "terran_repair": (
+        "scenarios.terran_repair",
+        "auto_repair on a Battlecruiser: one SCV's rate, SCVs by the health missing, none while "
+        "it jumps and soon after it lands (deviations 250-252)",
+    ),
     "terran_siege": (
         "scenarios.terran_siege",
         "auto_deploy: idle tanks are sieged before roaches reach them; --compare",

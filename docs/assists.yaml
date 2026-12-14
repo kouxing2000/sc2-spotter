@@ -69,8 +69,8 @@ auto_step:
 
 # Macro, Terran
 auto_repair:
-  en: "SCVs repair damaged buildings and mechanical units."
-  zh: "SCV 修理受伤的建筑和机械单位。"
+  en: "SCVs repair damaged buildings and mechanical units, more SCVs the more is missing (about 15 s a repair)."
+  zh: "SCV 修理受伤的建筑和机械单位，缺血越多派得越多（一次修理大约 15 秒）。"
 auto_stim:
   en: "Marines and Marauders use Stimpack together as a fight starts."
   zh: "开打时陆战队员和掠夺者一起打兴奋剂。"

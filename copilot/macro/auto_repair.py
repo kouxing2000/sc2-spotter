@@ -18,19 +18,32 @@ Two parts:
    what `repair_structures` names: `townhalls` (the default: command center, orbital, planetary
    fortress), `townhalls+defense` (also bunkers and missile turrets), `all`, or `none`. Worst
    first within each group, the groups in this order: a machine in or near a fight (an enemy
-   within `fight_radius`), a townhall under attack, the rest.
-   For each such target, finished and below `damaged_below`, that has fewer
-   than `repairers_per_target` SCVs repairing it, while minerals >= `repair_min_minerals` (it
-   stops below `repair_stop_minerals`):
-     - an escort SCV first: one that is not mining, within `escort_radius` of the target (pulled
-       out with the tanks, Steven); restore "keep", so it stays with the army
-     - else, only if the target is within `home_radius` of a finished townhall, the nearest mining
-       SCV (not carrying, if possible); restore "prior": back to mining. Never pull a miner
+   within `fight_radius`), a townhall under attack, the rest. Not a Battlecruiser in the middle
+   of its Tactical Jump (its first order is the jump): the game refuses a repair on it from
+   about 1.2 s after the order until the order goes (5.5 s), and takes one in the step it goes
+   (scenario terran_repair; Steven's game 2026-12-10: 12 refusals; deviation 251).
+   How many SCVs (Steven, 2026-12-13: a BC at 27% took 31 s to reach 74% with one SCV;
+   deviation 250): enough to finish in about `repair_target_s`. One SCV repairs a whole unit
+   in its build time (the game data's; scenario terran_repair: a BC's 550 life in 64.4 s, its
+   build time 64.3 s), so n = ceil(missing share x build time / repair_target_s), at least 1,
+   at most `repairers_max`; a form by its unit's time (a sieged tank's own is the siege, 3 s).
+   One, as before, when the type has no build time, or while the bank does not pay for the
+   rest of the repair above `repair_stop_minerals` (a whole repair costs `repair_cost_share` of
+   the unit: several SCVs spend it faster, would all stop at the floor at once, then start
+   again). The SCVs already on it count: those whose order is to repair it (autocast too) and
+   ours. All targets together get at most `repairers_total` repair leases (the macro lease cap
+   keeps room for a depot, an SCV, gas). While minerals >= `repair_min_minerals` (it stops
+   below `repair_stop_minerals`), for each target short of its n:
+     - escort SCVs first: those not mining and not on their way to build, within
+       `escort_radius` of the target (pulled out with the tanks, Steven), nearest first;
+       restore "keep", so they stay with the army
+     - then, only if the target is within `home_radius` of a finished townhall, the nearest
+       mining SCVs (not carrying first); restore "prior": back to mining. Never pull a miner
        across the map.
    The lease sends EFFECT_REPAIR_SCV on the target and ends when the target is at
-   `repaired_above`, gone, or minerals drop below the floor; a pulled miner's also when the
-   target is no longer within `home_radius` (the army moved out: the miner went after a
-   hellion across the map until repair_max_s, four of them at once, and took every macro
+   `repaired_above`, gone, jumping, or minerals drop below the floor; a pulled miner's also
+   when the target is no longer within `home_radius` (the army moved out: the miner went after
+   a hellion across the map until repair_max_s, four of them at once, and took every macro
    lease slot; value run 2026-11-25, v-t-1v1-on-s1 8:40); at most `repair_max_s`, after which
    it re-checks and continues.
 
@@ -40,6 +53,7 @@ remind mode: the "repair" line when such a target (the same ones) has nobody rep
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable
 
 from sc2.ids.ability_id import AbilityId
@@ -50,12 +64,25 @@ from copilot.macro.base import WORKERS, MacroBase
 from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Snapshot, UnitView, distance
+from copilot.unit_forms import base_form
 
 EFFECT_REPAIR_SCV = AbilityId.EFFECT_REPAIR_SCV.value  # Terran only (copilot/races/terran.py)
+# A unit whose first order is one of these is not repaired while it lasts: the game refuses
+# (NotSupported). Tactical Jump (2358): from ~1.2 s after the order until the order goes, 5.5 s
+# (scenario terran_repair, deviation 251)
+NO_REPAIR_ORDERS = frozenset({AbilityId.EFFECT_TACTICALJUMP.value})
+# An SCV on its way to build is no escort, however near (up to four are taken now: 250)
+BUILDS = frozenset(a.value for a in AbilityId if a.name.startswith("TERRANBUILD_"))
 # repair_structures: townhalls+defense adds these (UnitTypeId names, checked in tests)
 DEFENSE_STRUCTURES = frozenset({"BUNKER", "MISSILETURRET"})
 IN_FIGHT, TOWNHALL_ATTACKED, THE_REST = 0, 1, 2  # the order targets are repaired in
 STEP_SEEN_LOOPS = 6  # a repair assignment not stepped for this long has lost its lease
+
+
+def out_of_reach(unit: UnitView) -> bool:
+    """Its first order makes the game refuse a repair on it (NO_REPAIR_ORDERS)."""
+    order = unit.order
+    return order is not None and order.ability_id in NO_REPAIR_ORDERS
 
 
 class AutoRepair(MacroBase):
@@ -71,12 +98,16 @@ class AutoRepair(MacroBase):
         self._planned: dict[int, int] = {}  # this step's requests: SCV tag -> target tag
         self._stepped: dict[int, int] = {}  # SCV tag -> last loop its repair lease stepped
         self.repair_loops = seconds_to_loops(cfg.repair_max_s)
-        # wire(): a unit type's (minerals, gas) from the game data (GameFacts.costs)
+        # wire(): a unit type's (minerals, gas) and build time (game seconds) from the game
+        # data (GameFacts.costs, .times)
         self.costs: Callable[[str], tuple[int, int] | None] | None = None
+        self.build_time: Callable[[str], float | None] | None = None
 
     def wire(self, services: Services) -> None:
-        """No repair that costs gas while there is none (test audit, 2026-11-25)."""
+        """No repair that costs gas while there is none (test audit, 2026-11-25); how many SCVs
+        by the build time (deviation 250)."""
         self.costs = services.cost_of
+        self.build_time = services.build_time
 
     def note_human_toggles(self, ability_id: int, tags: Iterable[int]) -> None:
         if ability_id == EFFECT_REPAIR_SCV:
@@ -111,8 +142,9 @@ class AutoRepair(MacroBase):
         return THE_REST
 
     def damaged(self, snap: Snapshot) -> list[UnitView]:
-        """The finished repair targets (`wanted`) below damaged_below: machines in a fight
-        first, then a townhall under attack, then the rest; worst first within each."""
+        """The finished repair targets (`wanted`) below damaged_below that the game would let
+        an SCV repair now (not jumping): machines in a fight first, then a townhall under
+        attack, then the rest; worst first within each."""
         hurt = [
             u
             for u in snap.own.values()
@@ -120,6 +152,7 @@ class AutoRepair(MacroBase):
             and u.build_progress >= 1.0
             and u.health_percentage < self.repair.damaged_below
             and snap.alive(u.tag)
+            and not out_of_reach(u)
             and self.payable(u, snap)
         ]
         return sorted(hurt, key=lambda u: (self.urgency(u, snap), u.health_percentage))
@@ -134,16 +167,55 @@ class AutoRepair(MacroBase):
         cost = self.costs(target.type_name)
         return cost is None or cost[1] == 0
 
-    def repairers_of(self, target: int, snap: Snapshot) -> int:
-        ordered = sum(
-            1
-            for u in snap.own.values()
-            if u.order is not None
-            and u.order.ability_id == EFFECT_REPAIR_SCV
-            and u.order.target_tag == target
+    def _data(self, name: str, read: Callable[[str], object] | None) -> object:
+        """The game data for a type, by its unit first (a sieged tank's build time is the
+        siege's, 3 s; unit_forms.base_form), else its own."""
+        if read is None:
+            return None
+        base = base_form(name)
+        found = read(base) if base != name else None
+        return found if found else read(name)
+
+    def crew_size(self, target: UnitView, snap: Snapshot) -> int:
+        """SCVs for `target` (the module docstring, deviation 250): enough to finish in about
+        repair_target_s, at least 1, at most repairers_max; 1 without a build time, or while
+        the bank does not pay for the rest of the repair above repair_stop_minerals."""
+        cfg = self.repair
+        seconds = self._data(target.type_name, self.build_time)
+        if not isinstance(seconds, (int, float)) or seconds <= 0:
+            return 1
+        missing = max(0.0, 1.0 - target.health_percentage)
+        n = math.ceil(missing * seconds / cfg.repair_target_s - 1e-6)
+        n = max(1, min(cfg.repairers_max, n))
+        return n if n == 1 or self.bank_pays(target, missing, snap) else 1
+
+    def bank_pays(self, target: UnitView, missing: float, snap: Snapshot) -> bool:
+        """The minerals above repair_stop_minerals, and the gas, pay for the rest of the
+        repair: `missing` x repair_cost_share of the unit's cost (a type without one: yes)."""
+        cost = self._data(target.type_name, self.costs)
+        if not isinstance(cost, tuple):
+            return True
+        share = missing * self.repair.repair_cost_share
+        minerals, gas = share * cost[0], share * cost[1]
+        return snap.minerals - self.repair.repair_stop_minerals >= minerals and (
+            snap.vespene >= gas
         )
-        assigned = sum(1 for t in self.repairing.values() if t == target)
-        return max(ordered, assigned)
+
+    def crews(self, snap: Snapshot) -> dict[int, set[int]]:
+        """Target tag -> the SCVs on it: those whose order is to repair it (autocast, the
+        human's) and ours (repair leases, and this step's requests)."""
+        out: dict[int, set[int]] = {}
+        for u in snap.own.values():
+            order = u.order
+            if order is not None and order.ability_id == EFFECT_REPAIR_SCV and order.target_tag:
+                out.setdefault(order.target_tag, set()).add(u.tag)
+        for given in (self.repairing, self._planned):
+            for scv, target in given.items():
+                out.setdefault(target, set()).add(scv)
+        return out
+
+    def repairers_of(self, target: int, snap: Snapshot) -> int:
+        return len(self.crews(snap).get(target, ()))
 
     def near_home(self, target: UnitView, snap: Snapshot) -> bool:
         return any(
@@ -160,38 +232,47 @@ class AutoRepair(MacroBase):
 
     def repair_requests(self, snap: Snapshot) -> list[LeaseRequest]:
         self._planned = {}
-        if not self.repair.pull_miner or snap.minerals < self.repair.repair_min_minerals:
+        cfg = self.repair
+        if not cfg.pull_miner or snap.minerals < cfg.repair_min_minerals:
             return []
-        busy = set(self.repairing)
+        crews = self.crews(snap)
+        busy = set(self.repairing).union(*crews.values())  # ours, and those repairing already
         scvs = [u for u in self.workers(snap) if u.tag not in busy]
         found = []
         for target in self.damaged(snap):
-            if self.repairers_of(target.tag, snap) >= self.repair.repairers_per_target:
+            room = cfg.repairers_total - len(self.repairing) - len(self._planned)
+            need = min(room, self.crew_size(target, snap) - len(crews.get(target.tag, ())))
+            if room <= 0:
+                break
+            if need <= 0:
                 continue
             free = [u for u in scvs if u.tag not in self._planned]
             mining = [u for u in free if u.order is not None and u.order.ability_id in self.mining]
-            escorts = [
-                u
-                for u in free
-                if u not in mining
-                and distance(u.position, target.position) <= self.repair.escort_radius
-            ]
-            restore: RestoreMode
-            if escorts:
-                scv = min(escorts, key=lambda u: distance(u.position, target.position))
-                restore = "keep"
-            elif mining and self.near_home(target, snap):
-                miners = self.off_gas(mining, snap)
-                pool = [u for u in miners if not u.is_carrying] or miners
-                scv = min(pool, key=lambda u: distance(u.position, target.position))
-                restore = "prior"
-            else:
-                continue
-            self._planned[scv.tag] = target.tag
-            reason = f"repair {target.type_name} {target.tag} at {target.health_percentage:.2f}"
-            found.append(
-                self.request(scv.tag, reason=reason, restore=restore, max_loops=self.repair_loops)
+            escorts = sorted(
+                (
+                    u
+                    for u in free
+                    if u not in mining
+                    and (u.order is None or u.order.ability_id not in BUILDS)
+                    and distance(u.position, target.position) <= cfg.escort_radius
+                ),
+                key=lambda u: distance(u.position, target.position),
             )
+            picked: list[tuple[UnitView, RestoreMode]] = [(u, "keep") for u in escorts[:need]]
+            if len(picked) < need and mining and self.near_home(target, snap):
+                miners = sorted(
+                    self.off_gas(mining, snap),
+                    key=lambda u: (u.is_carrying, distance(u.position, target.position)),
+                )
+                picked += [(u, "prior") for u in miners[: need - len(picked)]]
+            reason = f"repair {target.type_name} {target.tag} at {target.health_percentage:.2f}"
+            for scv, restore in picked:
+                self._planned[scv.tag] = target.tag
+                found.append(
+                    self.request(
+                        scv.tag, reason=reason, restore=restore, max_loops=self.repair_loops
+                    )
+                )
         return found
 
     # ------------------------------------------------------------ Behavior
@@ -227,6 +308,8 @@ class AutoRepair(MacroBase):
                 target is None
                 or target.health_percentage >= self.repair.repaired_above
                 or snap.minerals < self.repair.repair_stop_minerals
+                # the player jumped it away: the game refuses the repair (deviation 251)
+                or out_of_reach(target)
                 # a pulled miner (back to mining after) stays at home: never across the map
                 or (lease.restore == "prior" and not self.near_home(target, snap))
             )
@@ -238,7 +321,8 @@ class AutoRepair(MacroBase):
         return unit.tag in self.toggled and (issued is None or snap.step > issued.step)
 
     def unrepaired(self, snap: Snapshot) -> list[UnitView]:
-        return [u for u in self.damaged(snap) if self.repairers_of(u.tag, snap) == 0]
+        crews = self.crews(snap)
+        return [u for u in self.damaged(snap) if not crews.get(u.tag)]
 
     def remind(self, snap: Snapshot) -> str | None:
         return self.reminder("repair", snap) if self.unrepaired(snap) else None

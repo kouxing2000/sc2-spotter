@@ -1191,3 +1191,15 @@ Claude 只能开窗口模式的局（全屏、无边框会占你的屏幕），�
 6. 打完看赛后摘要：`auto_join:` 那行最后是 “flyers sent N times (N kept off anti-air that out-ranges them)”。
 
 **哪里不对告诉 Claude**：哪种空军、对什么敌人、它做了什么（该退没退、退进对空射程、飞到地图边上卡住、残血的大和没退或者退的时候不打了、不该去的去打了）。当时在聊天里打 `!bug 空军`，事后能按时间找到。
+
+## 【需人工】修理按缺血派人、大和跃迁时不修（2026-12-13）
+
+你问的“怎么大和炮被修理的速度很慢啊？”：现在一个受伤的机械（或基地）派几个 SCV 看缺多少血，想的是 15 秒左右修完，一个目标最多 4 个（`macro.auto_repair.repair_target_s`、`repairers_max`）；钱少（付不起剩下的修理）时还是一个。大和在战术跳跃的时候不派人，落地以后马上修。详情见 `docs/progress.md` 偏差 250–252。Claude 跑的是 `uv run copilot scenario terran_repair`（无人值守，debug 造的大和），真对局要你来。
+
+打一局人族出大和（例如 `uv run copilot play --race terran --build fastbc --vs zerg --difficulty Harder`）：
+1. 大和在外面打残了，跳回家：跳的那几秒不应该有 SCV 往落点跑；落地以后应该很快有 SCV 过来修（带 `AI-repair` 标签），三成血以下的来 4 个，大约 15 秒修满（加上走过去的几秒）。
+2. 修完 SCV 回去采矿，不应该站着不动。
+3. 两艘一起残血回家：一共最多 4 个 SCV，先修血少的那艘。修的时候补给站、补农民照常（不应该因为修理卡人口）。
+4. 打完看赛后摘要的 ledger 那行：“refused by the game” 里不应该有 auto_repair 的 NotSupported。
+
+**哪里不对告诉 Claude**：派的人太多（矿上空了）、太少、跳的时候还有人跑过去、落地很久没人修、修的时候卡了人口。当时在聊天里打 `!bug 修理`，事后能按时间找到。

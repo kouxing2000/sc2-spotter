@@ -107,6 +107,8 @@ lean:
         covers: [auto_supply, coach]
       - auto_cancel: scenario auto_cancel
         covers: [auto_cancel]
+      - terran_repair: scenario terran_repair  # BCs: SCVs by the health missing, none mid-jump (2026-12-13; deviations 250-252)
+        covers: [auto_repair, auto_repair.crew, rule3]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211
         covers: [simtest, remind, auto_supply, auto_worker, auto_gas, idle_worker, coach]
       - z-arena:  # Zerg; the fights clear their own field; transfuse's creep last

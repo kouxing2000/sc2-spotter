@@ -37,8 +37,9 @@ def general(ability_id: int) -> int:
 # Channelled casts: another order before the cast is out stops it (a Yamato is not spent, but
 # its time is lost and the target may get away). While a unit carries one (its first order), no
 # other behavior leases it (lease.keep_channels; Steven 2026-12-10, deviation 247). Yamato: the
-# hit 1.3 s after the order, the order on 2.3 s (scenario terran_yamato). Tactical Jump: not
-# measured, left alone the same way.
+# hit 1.3 s after the order, the order on 2.3 s (scenario terran_yamato). Tactical Jump, left
+# alone the same way: the BC at its landing spot 1.5 s after the order, the order on 5.5 s; the
+# game refuses a repair on it from 1.2 s until the order goes (scenario terran_repair, 251).
 CHANNELS = frozenset({AbilityId.YAMATO_YAMATOGUN.value, AbilityId.EFFECT_TACTICALJUMP.value})
 
 

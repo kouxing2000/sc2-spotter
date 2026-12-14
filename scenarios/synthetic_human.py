@@ -29,6 +29,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
+from sc2.data import ActionResult
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
@@ -49,6 +50,9 @@ class SyntheticHuman:
             )
         self.bot = bot
         self.sent: list[dict[str, Any]] = []  # what it did, for the scenario's report
+        # the game's answer to the last order (ActionResult names: "Success", "NotSupported"):
+        # terran_repair asks it whether a jumping Battlecruiser can be repaired (deviation 251)
+        self.last_result: list[str] = []
 
     # ------------------------------------------------------------ unit commands
 
@@ -82,7 +86,9 @@ class SyntheticHuman:
             cmd.target_world_space_pos.x, cmd.target_world_space_pos.y = target.x, target.y
         # Deliberately not the ledger (module docstring): this is the human's hand.
         action = sc_pb.Action(action_raw=raw_pb.ActionRaw(unit_command=cmd))  # rule 4 exception
-        await bot.client._execute(action=sc_pb.RequestAction(actions=[action]))
+        response = await bot.client._execute(action=sc_pb.RequestAction(actions=[action]))
+        answer = getattr(response, "action", None)  # a test's stand-in answers nothing
+        self.last_result = [ActionResult(r).name for r in getattr(answer, "result", ())]
         self.sent.append(
             {
                 "loop": bot.state.game_loop,

@@ -407,8 +407,17 @@ macro:
     repair_min_minerals: 50    # repair costs minerals: start at this much
     repair_stop_minerals: 25   # ... and stop below this (no start-stop every step near 50)
     repair_max_s: 30.0         # one repair lease; it re-checks and continues after
-    repairers_per_target: 1
-    escort_radius: 6.0         # escort SCVs (near the target, not mining) repair first, then stay
+    # Steven, 2026-12-13: "怎么大和炮被修理的速度很慢啊？" (a BC at 27% took 31 s to reach 74% with
+    # one SCV). SCVs on one target: enough to finish in about repair_target_s; one SCV repairs a
+    # whole unit in its build time (scenario terran_repair: a BC in 64.4 s, built in 64.3), so
+    # ceil(missing share x build time / repair_target_s), 1 to repairers_max (1: as before)
+    repair_target_s: 15.0
+    repairers_max: 4
+    repairers_total: 4         # repair leases at once, all targets (Terran's macro cap is 6)
+    # a whole repair costs this share of the unit (measured 0.24): more than one SCV only while
+    # the bank above repair_stop_minerals pays for the rest (none stop there all together)
+    repair_cost_share: 0.25
+    escort_radius: 6.0        # escort SCVs (near the target, not mining) repair first, then stay
     # Steven, 2026-11-25: "我发现人族农民自动修理很多时候去修建筑，除非是基地，我觉得建筑就没有那么着急去修。
     # 我想的那种自动修理，往往是去修我们的机械单位". Machines (the Mechanical attribute) always; of
     # the buildings only: townhalls | townhalls+defense (bunkers, turrets too) | all | none

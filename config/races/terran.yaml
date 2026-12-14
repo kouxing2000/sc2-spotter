@@ -82,7 +82,9 @@ labels:
 # timeout, 30 s), next to auto_supply, auto_worker, auto_gas and idle_worker's balancing. With 2,
 # two SCVs repairing medivacs took both slots and a depot builder stood idle 7 s, waiting
 # for idle_worker (value run 2026-11-25, v-t-1v1-on-s2 8:21; 20 idle worker-s a 10 minutes
-# with the copilot on, 0 off). As Protoss's.
+# with the copilot on, 0 off). 4 then, as Protoss's; 6 since 2026-12-13 (deviation 250): one
+# target may get up to four repairers (macro.auto_repair.repairers_max; repairers_total 4 for
+# all targets), and two slots stay for a depot, an SCV, gas.
 # The coach's upgrade_next (Steven, 2026-11-27: "他对我的兵种攻防也不管"): each chain's levels in
 # order and the units it makes stronger; the first chains first. A chain is said when its units
 # are coach.upgrade_next.min_share of the build's army; what each level needs (a twilight council,
@@ -115,7 +117,7 @@ research:
 # a barracks making marines (50 every 18 s; a reactor doubles it), a factory hellions or tanks
 # (about 100 every 21 s, 150 every 32 s), a starport medivacs or vikings (100-150 every 30 s).
 production_spend: { BARRACKS: 170, FACTORY: 280, STARPORT: 250 }
-lease: { macro_max_concurrent: 4 }
+lease: { macro_max_concurrent: 6 }
 
 # The skills the copilot casts (Steven, 2026-11-26: "交给会话做第一批吧"). Each: mode off |
 # remind | auto, `!mule` / `!scan` / `!stim` / `!siege` in game. Numbers the game data does not

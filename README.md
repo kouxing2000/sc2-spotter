@@ -67,7 +67,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 
 | Name | What it does | Chat | Default |
 | --- | --- | --- | --- |
-| Auto repair (`auto_repair`) | SCVs repair damaged buildings and mechanical units. | `!repair` | `auto` |
+| Auto repair (`auto_repair`) | SCVs repair damaged buildings and mechanical units, more SCVs the more is missing (about 15 s a repair). | `!repair` | `auto` |
 | Auto stim (`auto_stim`) | Marines and Marauders use Stimpack together as a fight starts. | `!stim` | `auto` |
 | Auto Yamato (`auto_yamato`) | Battlecruisers fire the Yamato Cannon at an enemy worth it in range (capital ships, Thors, sieged tanks, casters first), one Battlecruiser a target unless one shot leaves a whole one's worth. | `!yamato` | `auto` |
 | Auto scan (`auto_scan`) | Scans for cloaked or burrowed enemies, and for unseen enemies hurting you from high ground. | `!scan` | `auto` |
