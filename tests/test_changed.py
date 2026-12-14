@@ -196,6 +196,8 @@ def test_config_py_maps_a_models_field_by_its_section(ctx: ch.Context) -> None:
     }
     # a base class: every model built on it
     assert len(ch.model_keys("copilot.config", "MacroBehaviorConfig") or ()) > 5
+    # a field of Config itself: its top-level key, no leading dot
+    assert ch.model_keys("copilot.config", "Config.game") == {"game"}
 
 
 def test_scenarios_init_maps_by_entry(ctx: ch.Context) -> None:

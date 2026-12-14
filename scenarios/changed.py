@@ -348,7 +348,8 @@ def model_keys(module: str, symbol: str) -> set[str] | None:
             continue
         fields = getattr(cls, "model_fields", {})
         for path in paths:
-            key = f"{path}.{member}" if member in fields else path
+            field = f"{path}.{member}" if path else member  # a field of Config itself: its key
+            key = field if member in fields else path
             out.add(key or "<root>")
     return out or None
 
