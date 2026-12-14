@@ -238,6 +238,11 @@ class AutoRepair(MacroBase):
         crews = self.crews(snap)
         busy = set(self.repairing).union(*crews.values())  # ours, and those repairing already
         scvs = [u for u in self.workers(snap) if u.tag not in busy]
+        # the miners by tag, once a step (deviation 280: `u not in mining`, a list of frozen
+        # dataclasses compared field by field, was 5 ms a target in Steven's late game)
+        mining_tags = {
+            u.tag for u in scvs if u.order is not None and u.order.ability_id in self.mining
+        }
         found = []
         for target in self.damaged(snap):
             room = cfg.repairers_total - len(self.repairing) - len(self._planned)
@@ -247,12 +252,12 @@ class AutoRepair(MacroBase):
             if need <= 0:
                 continue
             free = [u for u in scvs if u.tag not in self._planned]
-            mining = [u for u in free if u.order is not None and u.order.ability_id in self.mining]
+            mining = [u for u in free if u.tag in mining_tags]
             escorts = sorted(
                 (
                     u
                     for u in free
-                    if u not in mining
+                    if u.tag not in mining_tags
                     and (u.order is None or u.order.ability_id not in BUILDS)
                     and distance(u.position, target.position) <= cfg.escort_radius
                 ),
