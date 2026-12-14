@@ -5,7 +5,10 @@ per behavior, recurring errors, what the game refused, supply blocks and the `!b
 Each line (`index_record`): when, the command and its kind (play, autotest, scenario...), race
 and opponent, map, build, the assists that differ from the shipped config, result, game and
 wall time, errors, the ledger's refused and never-echoed commands, supply blocked, the marks,
-and the run folder. The runner appends it at the end of every game (`telemetry.run_index`).
+the Computer's reinforcements (`reinforced`: how many, their value; deviation 264) and the run
+folder. The runner appends it at the end of every game (`telemetry.run_index`). A reinforced
+game is kept apart: its result shows "Victory+R" in the table and counts under "Victory
+(reinforced)" in the totals, so it does not count as a plain win against that Computer.
 Two processes may append at once (two game slots): one short write each, and a line that does
 not parse is skipped when reading.
 """
@@ -58,6 +61,7 @@ def index_record(
         }
     them = cfg.game.opponent
     build = summary.get("build") or {}
+    reinforce = (summary.get("reports") or {}).get("reinforce") or {}
     return {
         "date": datetime.now().isoformat(timespec="seconds"),
         "kind": command[0] if command else "?",
@@ -93,6 +97,8 @@ def index_record(
         "supply_blocked_s": summary.get("supply_blocked_s", 0.0),
         "supply_blocks": summary.get("supply_blocks", 0),
         "behaviors": behaviors,
+        "reinforced": int(reinforce.get("count") or 0),
+        "reinforce_value": int(reinforce.get("value") or 0),
         "marks": [
             {"clock": m.get("clock"), "note": m.get("note")}
             | ({"detector": m.get("detector")} if m.get("auto") else {})
@@ -163,10 +169,16 @@ COLUMNS = (
 )
 
 
+def result_text(r: Mapping[str, Any]) -> str:
+    """The game's result; "+R" after it when the Computer got reinforcements (deviation 264)."""
+    result = str(r.get("result") or ("error" if r.get("error") else "-"))
+    return result + "+R" if r.get("reinforced") else result
+
+
 def table_row(r: Mapping[str, Any]) -> str:
     vs = r.get("vs") or {}
     race = str(r.get("race") or "?") + ("*" if r.get("race_requested") else "")
-    result = r.get("result") or ("error" if r.get("error") else "-")
+    result = result_text(r)
     cells = [
         str(r.get("date") or "")[5:16].replace("T", " "),
         str(r.get("kind") or "?"),
@@ -190,7 +202,10 @@ def table_row(r: Mapping[str, Any]) -> str:
 
 def totals(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Summed over the runs: results, override rate per behavior, errors, refusals, blocks."""
-    results: Counter[str] = Counter(str(r.get("result") or "no result") for r in records)
+    results: Counter[str] = Counter(
+        str(r.get("result") or "no result") + (" (reinforced)" if r.get("reinforced") else "")
+        for r in records
+    )
     taken: Counter[str] = Counter()
     overrides: Counter[str] = Counter()
     ended: Counter[str] = Counter()

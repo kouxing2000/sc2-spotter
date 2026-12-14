@@ -11231,6 +11231,102 @@ burnysc2 7.3（`sc2/main.py` 的 `_host_game`）拿到结果、调完 `on_end`�
 - 只截了胜利画面；失败、F10 退出、投降时是什么画面没看（同样等 5 秒）。团队局（2v2）没跑。
 - 等的时候游戏还在走（实时），这 5 秒里你还能操作，副驾已经停了（`on_end` 关了热键和语音）。
 
+## 给电脑补兵（2026-12-14；偏差 264–268）
+
+Steven：“目前每次玩家好不容易攒了一大堆兵，A 过打过去赢了，电脑很快就投降了，感觉很不过瘾。我们能不能针对现在的实力，给对手加一点兵，让他们能跟我们再来作战一次？”又说：“给他把兵补多一点，但是还得控制一下，别多到现在玩家自己的兵打不过了，要确保还是能打得过，但是还能再玩会儿。”先跑了 spike S11（`docs/spike-results.md`）：电脑一声不响地退出，在兵早就没了、家快被拆光的时候；debug 刷给它的兵归它的 AI，守家、还手，不反推；补了兵它就不退。他选的（2026-12-14，四项都是推荐的）：默认 **提醒**；补你兵力的 **70%**；一局最多 **3 次**，隔 90 秒；**只补兵**，不补农民和建筑。后来又说：“可以让用户选是 70%、100% 还是 120%，就是让他输一个数字”，“我觉得不要用中文，在游戏里敲中文很别扭的，还是都统一支持英文好了”。
+
+### 补兵（偏差 264）
+
+- 新模块 `copilot/reinforce.py`（`Reinforce`），配置 `reinforce:`（`config/default.yaml`、`ReinforceConfig`）。
+- 每步记下分数里的击杀和损失（60 秒的窗口），以及看到的电脑的兵：20 秒没看到、死了、或者我们的兵就在旁边却没看到，就忘掉。
+- **打赢一波**的条件：我们的兵至少 `min_army_value` 2000；窗口里杀掉的至少 `won_kill_min` 1500，而且至少是我们兵力的 `won_kill_share` 30%；亏的不超过杀掉的 `won_trade` 60%；它看得到的兵不超过我们的 `enemy_left_max` 30%。
+- 打赢以后的三种模式：
+  - **remind**（提醒，默认）：教练问“打赢了！要给电脑补兵再打一波吗？敲 !reinforce”，最多 `ask_every_s` 90 秒一次。
+  - **auto**（自动）：直接补。
+  - **off**（关）：不问不补，但 `!reinforce` 照样能用。
+- **补多少**：`percent`（默认 70）% × 我们的兵 − 它看得到的兵。兵力按 `Strength` 算（和 auto_join 一样：晶矿加瓦斯，按剩的血；农民、女王这类守家的不算）。
+  - 不到 `min_value` 400 就不补，说“电脑的兵已经够多了”。
+  - 开局窗口选 50 / 70 / 100 / 120 / 150（`reinforce_percent`，偏差 268）。
+  - `!reinforce N` 是这一次 N%，夹在 `percent_min` 20 到 `percent_max` 150 之间。
+- **兵种**：它同一时间出过的每种兵的最多数量 × 价值；这个总数不到 `mix_seen_min` 600 时，用种族的默认配比（`mixes`）。
+  - 女王、领主、蛋、MULE 这类不补（`skip_types`，名字都在 burnysc2 里查过）。
+  - 先按份额取整，再按最大余数补到接近目标，最多 `max_units` 60 个。
+- **补在哪**：它的基地（看到的加上它的出生点）里离我们的兵最远的那个，往离开我们的方向退 5 格。
+  - 离我们的兵不到 `min_distance` 25 格就再往外推，推到悬崖或地图边、或者离基地超过 30 格为止。
+  - 最后找一个能站的点。在出生点叫“主矿”，别的叫“基地”。
+- **触发方式**：
+  - 聊天 `!reinforce`；`!reinforce 100`；`!reinforce off|remind|auto`。只认英文，和别的命令一样（Steven：中文在游戏里敲着别扭）。第一版的 `!补兵` 和 `关` / `提醒` / `自动` 去掉了，敲了说不认识这个命令。
+  - 热键 `hotkeys.reinforce`，默认没有。
+  - 开局窗口的 **辅助** 页，教练那一组：“补兵”三档，下面一行“补兵多少”。
+- **限制**：一局最多 `max_per_game` 3 次，两次之间 `cooldown_s` 90 秒，到了说为什么。
+  - 只在 1v1 里补，团队局不补。
+  - 只在你自己玩的局里能用（`interactive`：`play`、开局窗口、sandbox），或者场景自己说要（`ScenarioHooks.reinforce = True`）。autotest、scenario、simtest、suite 都不补，`!reinforce` 说“只有你自己玩的一对一才能补兵”。
+- **说什么、显示什么**：
+  - 语音说补了多少、你兵力的百分之几、在哪（`reinforce_sent`）。
+  - 队伍聊天列出每种兵和数量（`reinforce_chat`，单位名按游戏语言）。
+  - 屏幕左边 8 秒 `AI-reinforce: 1425 (70%) at main`（ASCII，S4；颜色 255,120,60）。
+- 管线：`Copilot._reinforce` 在教练之后、`_issue` 之前；问的那句经教练的语音队列，优先级 70。真正刷兵在 `CopilotBot._send_reinforcements`（`await:reinforce`，和发指令、聊天一样在 step 之后 await），不在 on_step 的计时里阻塞（规则 5）。
+- 自己定的小事：没有默认热键（侧键和 F13–F16 都有用处）；兵种跟着它出过的走，不是固定的；问的那句不说数字，补的时候再说。
+
+### 刷兵不经过 CommandLedger（偏差 265）
+
+规则 4 说发指令只能经过 `CommandLedger`。补兵用的是 `debug_create_unit`，没有经过它。理由：
+- ledger 管的是我们自己单位的指令：租约、回声、被你抢回、被游戏拒绝。刷兵不指挥任何单位，造的是对面的单位，游戏也不回声。放进 ledger 只会多出一条永远“没回声”的记录。
+- 所以单独记账：每次补兵一个 `reinforce` 事件（时间、来源、兵种和数量、价值、目标、两边兵力、比例、位置、离我们多远），一行进 `copilot.log`；赛后摘要和索引见偏差 267。
+
+整个 `copilot/` 里只有 `bot.py` 的 `_send_reinforcements` 一处调它，owner 写死成对面（`2 if self.player_id == 1 else 1`），并且只在 `allowed` 的局里。`tests/test_autotest.py::test_only_autotest_spawns_units` 原来要求只有 `autotest.py` 调 `debug_create_unit`，现在允许 `bot.py` 这一处，并检查它在那个方法里、owner 是对面。
+
+### 快照里加分数的击杀和损失（偏差 266）
+
+- `Snapshot.killed_army`、`lost_army`：分数的 `killed_minerals_army + killed_vespene_army`、`lost_minerals_army + lost_vespene_army`，没有分数时是 0。只有补兵用。
+- 它看得到的兵另记一份，没有用教练 `plan.py` 的 `_weigh`：教练那份是给计划用的，忘的规则不一样。补兵这份 20 秒没看到就忘，我们的兵在旁边却没看到也忘。
+
+### 补过兵的局单算（偏差 267）
+
+- 赛后摘要 `reports.reinforce`：模式、几次、总价值、问了几次、每次的记录，一行 `reinforce: 1 sent to the Computer (auto), 1425 minerals + gas in all: 0:17 1425 (70% of yours, chat: 9 ROACH, 21 ZERGLING); asked 1 times`。不能补的局（`allowed` 是 false）而且没补过时没有这一项。
+- `runs/index.jsonl` 每行多 `reinforced`（次数）和 `reinforce_value`。
+- `copilot runs` 的表里结果写成 `Victory+R`，合计里单算成 `Victory (reinforced)`，不和没补兵的胜局混在一起，教练以后按胜率比较时不会被带偏。
+
+### 辅助技能目录里不是行为的“三档”开关（偏差 268）
+
+补兵是 off / remind / auto 三档，和运营的那些一样，但它不是一个行为：不接管单位，没有 `ModedBehavior`。
+- 目录（`copilot/assists.py`）加了 `MODED_GENERAL`。它是 MACRO 那一类（三档、`!reinforce` 聊天词），但放在教练那一块：开局窗口左边、README 的教练表里。
+- `tests/test_assists.py` 的“每个造出来的行为都有开关”不把它算成行为。
+- 状态栏短名（`SHORT_NAMES`、`tests/test_wiring.py` 的手写表）加了 `reinforce`。
+- `!help` 里写成 `!reinforce [N]|off|remind|auto`；`!status` 里它的词也是 `reinforce`（英文局不能有中文）。
+- 补多少（`reinforce_percent`，配置 `reinforce.percent`，原来是 `ratio` 0.7）是一个 CHOICE，选项 50 / 70 / 100 / 120 / 150（`REINFORCE_PERCENTS`；`--config` 给了别的数时也在里面）。它不是探路那两项，放在教练那一块、补兵那一行下面（`COACH_CHOICES`）：开局窗口里是下拉框，显示成 “70%”；README 的教练表里；命令行 `--assist reinforce_percent=100`。没有聊天词：游戏里 `!reinforce N` 只管这一次。Steven 说“让他输一个数字”，窗口里给的是下拉框不是输入框：选不错，别的数用 `!reinforce N` 或配置。
+
+### 证据
+
+- spike S11a、S11b：`docs/spike-results.md` 的 S11，证据在这个 worktree 的 `runs/spikes/s11a-surrender-*`、`runs/spikes/s11b-spawned-*`。
+- 场景 `copilot scenario reinforce`（lean，`covers: [reinforce, reinforce_percent]`）：Simple64，人族对 VeryEasy 虫族，不是实时。
+  - 摆的仗：我们 20 枪兵、6 掠夺者、2 医疗运输机，对面 5 蟑螂、12 跳虫，刷在我们兵前面 6 格。小仗，所以门槛降了：`won_kill_min` 600、`min_army_value` 1500。
+  - 结果：16.5 秒问了一次（杀 700、亏 50，我们 2038）。17.6 秒敲 `!reinforce`，补了 9 蟑螂、21 跳虫，1425，目标 1436（70% × 2051 − 0）。地点是它的主矿，离我们的兵 26.4 格，兵种照它出过的。打开全图数，30 个都在。
+  - 19.8 秒再敲一次：“刚补过，88秒后再补”。`!reinforce auto` 改成 auto。
+  - 运行记录：事件一条 `reinforce`、一条 `reinforce_ask`；摘要的 `reports.reinforce` 次数 1、价值 1425；索引最后一行 `reinforced: 1`。
+  - PASS，墙钟 21.1 秒：`runs/scenario-reinforce-20261214-090845`（第一版，敲的 `!补兵`）；改成英文和 `percent` 以后同样的数，21.5 秒：`runs/scenario-reinforce-20261214-095344`。语音那句没说出来（`why: silent`），因为场景的语音本来就是静音。
+- 单测 `tests/test_reinforce.py`（28 条）：
+  - 命令的词（只认英文，`!补兵` 不认）；开局选的补多少（目录、`--assist`、120% 的目标）；配置默认值和 `off` 是 False；打赢的四种不算的情况、窗口过期；关、不允许、团队局。
+  - auto 自己补；兵种照见过的（女王不补）或种族的；数量接近目标、上限；目标 = 比例 × 我们 − 它的；百分比夹住；它的兵够多。
+  - 记忆的忘法；位置（主矿后面、另一个基地、门口往外推、不推下悬崖）；次数和冷却；补完不马上再问。
+  - 那几句话和摘要；经过管线（事件、聊天、语音）；热键；聊天改模式；不允许的局什么都不补；`!status` 里有它；索引的 `+R` 和合计。
+- 改了的单测：`test_assists.py`（目录顺序：教练、补兵、补兵多少、队号、选项）、`test_gui.py`（开局窗口的下拉框多了补兵多少）、`test_autotest.py`（偏差 265）、`test_wiring.py`（短名）。
+- `copilot suite lean`（第一版，`runs/suite-lean-20261214-091945`，65 项，1949 秒）：64 项过，`zerg_queens` 没过（spare_ok：备用的那个肿瘤没放）。不是这次改的：
+  - 这个场景没有固定随机种子，每局都不一样。没过的那局电脑打到了第三个基地，把那里的女王打死了，“家里有仗”让女王先不放肿瘤（give_way），备用肿瘤就没放。2026-12-01 的 nightly 也碰到过电脑打第三个基地。
+  - 这个分支单独再跑：第一次一样没过（又是家里有仗），后两次都过（备用肿瘤 3、2 个）。master 的代码（82b9487，临时检出）跑一次也过。
+  - 补兵在这个场景里不允许，`Reinforce.step` 第一行就返回。
+- `config/changed.yaml`（合进 master 的 `suite lean --changed` 以后）：`copilot/reinforce.py` 和配置的 `reinforce:` 都对到 `reinforce`（它的场景加 smoke 那几项）。这个分支改了 `bot.py`、`pipeline.py`、`snapshot.py`、`control/` 这些共用的核心，`--changed --dry-run` 照样挑整个 lean。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录跑 pytest。没有 push，没有合进 master。
+
+### 没验证的
+
+- 没有真人对局：问的时机、补的量（70%）打起来是不是“打得过，但能再玩会儿”，要 Steven 来（`docs/manual-test.md`“给电脑补兵”）。
+- “打赢一波”的门槛只在 Steven 赢的 7 局（虫族、人族电脑）的回放上扫过。输的局、打得难分难解的局没扫，可能问得太早或者不该问时问。
+- 它看得到的兵只算我们最近 20 秒看到的；它藏在雾里的兵不算，可能补多。
+- 神族、人族电脑拿到补的兵会怎么用没试，只试了虫族（S11b 和场景）；种族默认配比里的人族、神族那几种没在游戏里刷过。
+- Simple64 以外的地图：主矿在高地、岛矿时那个点能不能站、兵能不能走出来，没试（只检查能不能站）。
+- 热键没在游戏里按过；开局窗口的“补兵多少”只在单测里点过（Tk，假的开局），没在真窗口里看。
+- 补的兵不反推：要你打过去才有第二仗。反推（补完下令它进攻）没做，要的话另说。
 ## lean 按改动挑测试（2026-12-14）
 
 Steven 问每次合并后能不能只跑改动影响得到的测试，不跑整个 lean（64 项，从头到尾约 15–16 分钟），说“做吧”。这是工具，不改游戏里的行为，没有偏差号。

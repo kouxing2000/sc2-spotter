@@ -256,9 +256,18 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
                 # SelectionWrap's requests by how the selection came back (buildings on)
                 "wrapped": dict(auto_group.wrapped),
             },
-            "reports": behavior_reports(copilot.hooks),
+            "reports": {**behavior_reports(copilot.hooks), **reinforce_report(copilot)},
         }
     )
+
+
+def reinforce_report(copilot: Copilot) -> dict[str, dict[str, Any]]:
+    """The Computer's reinforcements (copilot/reinforce.py, deviation 264), in a game that
+    may have them (a person's, or the scenario's): what was sent, when, how much."""
+    reinforce = copilot.reinforce
+    if not reinforce.allowed and not reinforce.sent:
+        return {}
+    return {"reinforce": reinforce.report()}
 
 
 def behavior_reports(hooks: Hooks) -> dict[str, dict[str, Any]]:

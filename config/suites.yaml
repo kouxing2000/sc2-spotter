@@ -45,6 +45,8 @@ lean:
             covers: [auto_prismatic]
           - blink: scenario blink
             covers: [blink_back]
+      - reinforce: scenario reinforce  # 给电脑补兵 after a won fight (Steven 2026-12-14; deviation 264)
+        covers: [reinforce, reinforce_percent]
       - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
         covers: [coach, coach.build_afford]
       - afford-protoss: scenario afford --race protoss  # waits for a finished pylon (power)

@@ -147,6 +147,13 @@ upgrade_next:
   en: "An upgrade building is idle: says what to research next, or what to build first."
   zh: "升级建筑空着时说该升什么，缺建筑时说先造什么。"
 
+reinforce:
+  en: "Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; at most 3 a game, 90 s apart. Only in a 1v1 you play; the summary and copilot runs mark the game."
+  zh: "给电脑补兵，大仗打赢了还能再打一波：打赢一大仗后，“提醒”会问你（敲 !reinforce），“自动”直接补。默认补到你兵力的 70%（算上看到的电脑兵；下面的 reinforce_percent 改默认，!reinforce 90 是这一次补 90%），兵种照它这局出过的，出在它离你部队最远的基地后面；每局最多 3 次，至少隔 90 秒。只在你自己玩的一对一里有；赛后摘要和 copilot runs 会标出这局。"
+reinforce_percent:
+  en: "How much the Computer gets each time, as a percent of your army: 50, 70 (the default), 100, 120 or 150. Under 100 you should still win the next fight; over 100 it is a real fight. !reinforce N asks another N for once."
+  zh: "每次给电脑补多少，按你兵力的百分之几：50、70（默认）、100、120 或 150。不到 100 下一仗你应该还是打得过；超过 100 就是硬仗了。游戏里 !reinforce N 是这一次补 N%。"
+
 # Control groups
 auto_group:
   en: "New army units join a control group, and units of your own group are kept out of it. It waits while you have a worker selected (your build menu stays open) or more than one unit type (your Tab subgroup stays), and for a pause in your clicks."

@@ -12,7 +12,8 @@ handled before any new takeover:
   5 `_acquire`: find_triggers / try_acquire
     then the Budget's holds (`_end_holds`), remind mode and notices, auto_group
   7 `_coach`: the coach's rules -> the voice queue (section 8). It runs here, before 6, as it
-    always has: section 3 lists it after
+    always has: section 3 lists it after; then `_reinforce` (copilot/reinforce.py, deviation
+    264): remind's question or auto's reinforcements for the Computer after a won fight
   6 `_issue`: Behavior.step -> CommandLedger.issue
   9 `_after`: the bases / state samples, the voice queue pumped, its lines recorded
 Overlay (8) is the bot's; the telemetry's records and the summary are copilot/telemetry/
@@ -55,6 +56,7 @@ from copilot.micro.hooks import Hooks
 from copilot.micro.registry import build_behaviors
 from copilot.micro.strength import Strength
 from copilot.races import RaceProfile, get_race, non_army_types
+from copilot.reinforce import Reinforce, all_unit_names
 from copilot.snapshot import Snapshot, UnitView, distance
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.recorder import (
@@ -257,6 +259,19 @@ class Copilot:
         # the behaviors' tell-first lines are the coach's to say (copilot/coach/tell.py)
         self.coach.collect_tellers(self.behaviors)
         self.auto_group = AutoGroup(cfg.auto_group)
+        # reinforcements for the Computer (copilot/reinforce.py, deviation 264), weighed as
+        # auto_join and the plan weigh; the bot allows them in a person's game and sends them
+        reinforce_strength = Strength.of_config(cfg.behaviors.auto_join)
+        reinforce_strength.value_of = self.services.value_of
+        self.reinforce = Reinforce(
+            cfg.reinforce,
+            reinforce_strength,
+            self.messages,
+            enemy_names=all_unit_names(cfg.game.language),
+            one_vs_one=cfg.game.mode == "1v1",
+            enemy_race=cfg.game.opponent.race,
+        )
+        self._reinforce_logged = 0  # Reinforce.sent recorded so far (events, chat lines)
         self._chat_out: list[str] = []  # lines for the game chat (the bot sends them)
         # the telemetry's records (copilot/telemetry/recorder.py); `event` is read when it
         # records, as everywhere (a test may replace it)
@@ -285,6 +300,7 @@ class Copilot:
             event=lambda kind, /, **fields: self.event(kind, **fields),
             mark=self.mark,
             chat=self._chat_out_add,
+            reinforce=self.reinforce,
         )
         self.marks: list[dict[str, Any]] = []  # !bug / !mark this game (Copilot.mark)
         # an ASCII line on the screen until a game time (the overlay draws it): "Marked 3:12"
@@ -378,6 +394,7 @@ class Copilot:
             self._notices(snap)
         self._auto_group(snap)
         self._coach(snap)
+        self._reinforce(snap)
         report.issued = self._issue(snap)
         self._after(snap)
         return report
@@ -518,6 +535,34 @@ class Copilot:
                 time=round(snap.time, 1),
                 supply=snap.supply_used,
             )
+
+    def _reinforce(self, snap: Snapshot) -> None:
+        """After the coach (deviation 264): remind's question or auto's reinforcements after a
+        won fight, said; each reinforcement queued this step (by !reinforce too) a `reinforce` event
+        and its line in the game chat. The bot sends them after the step (Reinforce.drain)."""
+        started = time.perf_counter()
+        reinforce = self.reinforce
+        line = reinforce.step(snap)
+        if line is not None:
+            self.speaker.say(line, priority=70, rule="reinforce")
+        fresh = reinforce.sent[self._reinforce_logged :]
+        if line is not None and not fresh:  # the question (remind)
+            f = reinforce.fight
+            self.event(
+                "reinforce_ask",
+                loop=snap.loop,
+                killed=round(f.killed),
+                lost=round(f.lost),
+                ours=round(f.ours),
+                theirs=round(f.theirs),
+            )
+        for spawn in fresh:
+            self.event("reinforce", **spawn.record())
+            text = reinforce.chat_line(spawn)
+            self._chat_out.append(text)
+            RUN_LOG.note(f"reinforce {spawn.record()}")
+        self._reinforce_logged = len(reinforce.sent)
+        self.add_part_ms("reinforce", started)
 
     def _issue(self, snap: Snapshot) -> list[tuple[int, Command]]:
         """Stage 6: one command per active lease from its behavior, through the ledger (not

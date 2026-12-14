@@ -381,6 +381,10 @@ class Snapshot:
     supply_workers: float = 0
     income_minerals: float = 0
     income_vespene: float = 0
+    # the score's army value (minerals + gas) we have killed of theirs and lost of ours, this
+    # game: reinforce's won fight (copilot/reinforce.py, deviation 264)
+    killed_army: float = 0
+    lost_army: float = 0
     # The bases, for every race (2026-11-26; Zerg's coach read them itself first, Z33): the
     # map's bases (burnysc2's expansion_locations_list, read once), the enemy townhalls in the
     # observation (seen ones stay as snapshots), and the start locations an enemy may hold (not
@@ -398,6 +402,15 @@ class Snapshot:
 
 
 # ---------------------------------------------------------------- burnysc2 adapter
+
+
+def _army_value(score: Any, which: str) -> float:
+    """The score's killed_ or lost_ minerals + vespene of army units (0 without a score)."""
+    if score is None:
+        return 0.0
+    return float(
+        getattr(score, f"{which}_minerals_army", 0) + getattr(score, f"{which}_vespene_army", 0)
+    )
 
 
 class GridTerrain:
@@ -899,6 +912,8 @@ class SnapshotBuilder:
             supply_workers=getattr(bot, "supply_workers", 0),
             income_minerals=getattr(score, "collection_rate_minerals", 0),
             income_vespene=getattr(score, "collection_rate_vespene", 0),
+            killed_army=_army_value(score, "killed"),
+            lost_army=_army_value(score, "lost"),
             expansions=self._expansions,
             enemy_halls=enemy_halls,
             enemy_starts=tuple(enemy_start_points(starts, ally_halls)),

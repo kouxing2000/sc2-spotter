@@ -73,7 +73,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
+from copilot.assists import (
+    COACH_CHOICE_IDS,
+    GENERAL,
+    MACRO,
+    MICRO,
+    MODED_GENERAL_IDS,
+    NONE,
+    Assist,
+    Catalog,
+    catalog,
+)
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, hotkey_label
 from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
@@ -987,8 +997,40 @@ class LauncherWindow:
         for assist in [a for a in self.catalog.shared() if a.kind == MICRO]:
             add(left, row, assist)
             row += 1
+        # a dropdown in the window's words: one-key scouting's (2026-12-07, "make this
+        # configurable in option page") and how much the Computer gets (2026-12-14)
+        self.choice_boxes: dict[str, Any] = {}
+
+        def choice_row(parent: Any, row: int, assist: Assist) -> None:
+            value = saved.get(assist.id, assist.default(race))
+            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
+            name = ttk.Label(parent, text=assist.name(race), style="Panel.TLabel")
+            name.grid(row=row, column=0, sticky="w", pady=1)
+            self.assist_labels[assist.id] = name
+            ident = ttk.Label(parent, text=assist.id, style="Small.TLabel")
+            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
+            texts = {v: self.choice_text(v) for v in assist.values}
+            box = ttk.Combobox(parent, state="readonly", width=20, values=list(texts.values()))
+            box.set(texts.get(var.get(), var.get()))
+            box.bind("<<ComboboxSelected>>", functools.partial(self.choice_picked, box, var, texts))
+            var.trace_add("write", functools.partial(self.choice_shown, box, var, texts))
+            box.grid(row=row, column=2, columnspan=2, sticky="w", pady=1)
+            self.choice_boxes[assist.id] = box
+            inputs.append(box)
+
         row, _ = section(left, row, t("gui_coach_group"))
-        for assist in [a for a in self.catalog.assists if a.kind == GENERAL]:
+        # with the coach's: the Computer's reinforcements off / remind / auto (deviation 264),
+        # and how much (reinforce_percent) right below
+        coach_rows = [
+            a
+            for a in self.catalog.assists
+            if a.kind == GENERAL or a.id in MODED_GENERAL_IDS or a.id in COACH_CHOICE_IDS
+        ]
+        for assist in coach_rows:
+            if assist.id in COACH_CHOICE_IDS:
+                choice_row(left, row, assist)
+                row += 1
+                continue
             widgets = add(left, row, assist)
             if not assist.shared:  # in the coach's section, shown for its races (and random)
                 self.race_rows.append((assist.races, widgets))
@@ -1019,24 +1061,11 @@ class LauncherWindow:
         row += 1
         # one-key scouting (2026-12-07, "make this configurable in option page"): what a scout
         # does after its route and the key, a dropdown each in the window's language
-        self.choice_boxes: dict[str, Any] = {}
         row, _ = section(left, row, t("gui_scout"))
         for assist in self.catalog.choices():
-            value = saved.get(assist.id, assist.default(race))
-            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
-            name = ttk.Label(left, text=assist.name(race), style="Panel.TLabel")
-            name.grid(row=row, column=0, sticky="w", pady=1)
-            self.assist_labels[assist.id] = name
-            ident = ttk.Label(left, text=assist.id, style="Small.TLabel")
-            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
-            texts = {v: self.choice_text(v) for v in assist.values}
-            box = ttk.Combobox(left, state="readonly", width=20, values=list(texts.values()))
-            box.set(texts.get(var.get(), var.get()))
-            box.bind("<<ComboboxSelected>>", functools.partial(self.choice_picked, box, var, texts))
-            var.trace_add("write", functools.partial(self.choice_shown, box, var, texts))
-            box.grid(row=row, column=2, columnspan=2, sticky="w", pady=1)
-            self.choice_boxes[assist.id] = box
-            inputs.append(box)
+            if assist.id in COACH_CHOICE_IDS:  # in the coach's block, above
+                continue
+            choice_row(left, row, assist)
             row += 1
         scout_note = ttk.Label(left, text=t("gui_scout_note"), style="Small.TLabel", justify="left")
         scout_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
@@ -1052,7 +1081,9 @@ class LauncherWindow:
         inputs.append(self.reset_button)
 
         row, _ = section(right, 0, t("gui_macro"))
-        for assist in [a for a in self.catalog.shared() if a.kind == MACRO]:
+        for assist in [
+            a for a in self.catalog.shared() if a.kind == MACRO and a.id not in MODED_GENERAL_IDS
+        ]:
             add(right, row, assist)
             row += 1
         for own_race in RACE_NAMES:
@@ -1360,7 +1391,10 @@ class LauncherWindow:
             box.configure(values=[v for v in values if v not in taken])
 
     def choice_text(self, value: str) -> str:
-        """A choice in the window's words: 回家 / Go home; a key as people write it (Ctrl+E)."""
+        """A choice in the window's words: 回家 / Go home; a key as people write it (Ctrl+E); a
+        percent (reinforce_percent) as one: 70%."""
+        if value.isdigit():
+            return f"{value}%"
         key = CHOICE_WORDS.get(value)
         return self.words(key) if key else hotkey_label(value)
 

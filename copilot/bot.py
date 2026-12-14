@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from sc2.bot_ai import BotAI
 from sc2.data import Attribute, Result
 from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
 
 from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts, unit_values
@@ -42,7 +43,9 @@ if TYPE_CHECKING:
 
 class ScenarioHooks(Protocol):
     """A scenario may also set `micro_only = True`: the copilot runs only its micro behaviors
-    (no macro, a silent coach), e.g. to test blink_back as Protoss before Protoss is supported."""
+    (no macro, a silent coach), e.g. to test blink_back as Protoss before Protoss is supported;
+    `reinforce = True`: the Computer's reinforcements work (copilot/reinforce.py), as in a
+    game a person plays (scenario reinforce)."""
 
     async def on_start(self, bot: CopilotBot) -> None: ...
 
@@ -176,6 +179,11 @@ class CopilotBot(BotAI):
                     print(f"[copilot] {problem}", flush=True)
                     self.telemetry.emit("hotkeys_problem", problem=problem)
                 self.telemetry.emit("hotkeys", bindings=self.hotkeys.bindings)
+        # reinforcements for the Computer: a person's game only, or a scenario that tests them
+        # (deviation 264); never autotest, simtest or the suite
+        self.copilot.reinforce.allowed = self.interactive or bool(
+            getattr(self.scenario, "reinforce", False)
+        )
         if self.scenario is not None:
             await self.scenario.on_start(self)
         # Everything loaded so far (game data, config, builds) lives for the whole game: out of
@@ -220,6 +228,8 @@ class CopilotBot(BotAI):
                 extra["names"] = {str(i): data[i].name for i in ids if i in data}
             self.telemetry.emit("unknown_ids", loop=snap.loop, kind=kind, ids=ids, **extra)
         self.sink.begin_frame(restore_for(snap.selection, snap.selected_other))
+        if self.enemy_race is not None:  # random: burnysc2 has it once an enemy is seen
+            self.copilot.reinforce.enemy_race = self.enemy_race.name.lower()
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)
         if self.cfg.overlay.enabled:
@@ -235,6 +245,7 @@ class CopilotBot(BotAI):
             ("await:placement", self._answer_placement),
             ("await:queries", self._answer_queries),
             ("await:chat", self._send_chat),
+            ("await:reinforce", self._send_reinforcements),
         ):
             awaited = time.perf_counter()
             await request()
@@ -324,6 +335,24 @@ class CopilotBot(BotAI):
         S4). Team channel: only our side sees it."""
         for line in self.copilot.drain_chat():
             await self.chat_send(line, team_only=True)
+
+    async def _send_reinforcements(self) -> None:
+        """The Computer's reinforcements the pipeline queued (copilot/reinforce.py, deviation
+        264): debug_create_unit for the other player of a 1v1, at the spot it chose. Not the
+        CommandLedger's: it orders nobody (the Computer's AI takes them, spike S11b)."""
+        spawns = self.copilot.reinforce.drain()
+        if not spawns:
+            return
+        owner = 2 if self.player_id == 1 else 1
+        for spawn in spawns:
+            at = Point2(spawn.at)
+            orders = [
+                (UnitTypeId[name], count, at, owner)
+                for name, count in spawn.units
+                if name in UnitTypeId.__members__ and count > 0
+            ]
+            if orders:
+                await self.client.debug_create_unit(orders)  # type: ignore[arg-type]
 
     async def _answer_queries(self) -> None:
         """Race hook (docs/progress.md, "Per-race files"): a behavior, or the coach, with an
