@@ -210,10 +210,11 @@ auto_yamato:
   damage: 240.0              # measured: an ultralisk (armor 2) lost 240, a Carrier and a Tempest 240 of life + shields
   cast_range: 10.0           # the game data's when it is read (edge to edge: measured)
   walk: 1.0                  # a target this far beyond the range: the BC flies in
-  min_value: 200             # minerals + gas, for a type not in prefer
+  min_value: 250             # minerals + gas, for a type not in prefer (a corruptor 250 yes, a ravager 200 no: deviation 253)
   # what hurts us most, in this order; then any other worth min_value, the most valuable first
   prefer: [BATTLECRUISER, CARRIER, TEMPEST, MOTHERSHIP, THOR, THORAP, ULTRALISK, BROODLORD, SIEGETANKSIEGED, LIBERATORAG, PLANETARYFORTRESS, INFESTOR, HIGHTEMPLAR, VIPER, RAVEN, DISRUPTOR]
-  min_left: 0.3              # the first Yamato: life + shields at least this x damage (72: not one the guns finish)
+  min_left: 0.3              # the first Yamato at a type of prefer: life + shields at least this x damage (72: not one the guns finish)
+  min_left_other: 0.5        # ... at any other type (120: a corruptor at 200 yes, at 110 no; deviation 253)
   again_left: 1.0            # another one: what the Yamatos on the way leave, at least this x damage (no second at a Thor)
   again_s: 10.0              # a target a Yamato hit this recently: again_left for the next one (a Thor at 160: none)
   land_s: 1.0                # a shot counts this long after its BC dropped the order (the flight: 0.36-0.53 s)
@@ -221,8 +222,8 @@ auto_yamato:
   cooldown_s: 71.0           # after a hit the BC is not asked about this long (measured: 71.8 from the fire)
   ask_every_s: 0.5           # the game asked whether Yamato is ready at most this often
   answer_s: 1.0              # its answer counts this long
-  hit_share: 0.5             # the hit: the target lost this share of damage in one step
-  hit_after_s: 2.0           # ... and not sooner than this after the order (measured: 2.7 s in range)
+  hit_share: 0.5             # the hit: the target lost this share of damage in one step, or died after its BC fired (killed: deviation 254)
+  hit_after_s: 2.0           # ... and not sooner than this after the order (measured: 2.7 s in range; the guns' kill before is no hit)
   refused_s: 1.0             # a BC the lease manager refused (yours just now): another BC takes the target
   refused_target_s: 10.0     # a target the game refused: not aimed at again this long
   cancelled_s: 5.0           # your command to a BC in our cast: it is yours this long (beyond lease.human_cooldown_s)

@@ -24,6 +24,10 @@ from enemies that hold still (the opponent's, under debug_control_enemy):
   human     the synthetic human fires BC1 at the Thor; auto_yamato on once his order is on:
             BC2 fires nothing (his shot is on the way, then the Thor is at 160)
   remind    on remind, a Thor: the line said, no cast, no lease
+  cheap     on auto, a Ravager (200: below min_value 250) and a Corruptor (250, 200 life: half a
+            Yamato or more left; 2026-12-13, deviation 253): one Yamato, at the Corruptor, none
+            at the Ravager; the Corruptor dies of it and auto_yamato counts that as a hit,
+            killed (deviation 254: its summary said "0 hits seen" for Steven's 12 casts)
 Every fight trial: each Yamato order hits its target within LAND_S of going (the order goes as
 the shot is fired: nothing cut it), auto_yamato's leases end as done, not as your take-back
 (the game's attack after the shot is ATTACK_BATTLECRUISER: deviation 248), and the game refuses
@@ -74,6 +78,7 @@ ULTRAS = ("ultra1", "ultra2", "ultra3", "ultra4", "ultra5")
 # the cancel tests: name -> (BC, its ultralisk, your order during the channel)
 CANCELS = {"move": ("bc3", "ultra4", MOVE), "stop": ("bc6", "ultra5", STOP)}
 FACTS, THOR, CAPITALS, HUMAN, REMIND = "facts", "thor", "capitals", "human", "remind"
+CHEAP = "cheap"
 BC_GAP = 9.0  # a fight trial's BCs to the enemy, centre to centre (in range, out of the guns)
 MARINES = 4
 FIGHT_MAX_S = 12.0
@@ -112,6 +117,8 @@ class YamatoTrial(Trial):
     fired: list[str] = field(default_factory=list)  # "t bc": its Yamato order went
     cut: list[str] = field(default_factory=list)  # a Yamato order gone, no hit within LAND_S
     takebacks: int = 0  # auto_yamato's leases ended as your take-back (none of yours here)
+    hits_seen: int = 0  # auto_yamato's own count in the trial (its summary's "hits seen")
+    killed: int = 0  # ... of them, the target died (deviation 254)
     orders_after: dict[str, list[int]] = field(default_factory=dict)  # raw, AFTER_ORDERS_S on
     # the game's attack at the target after the shot (ATTACK_BATTLECRUISER): how long it is the
     # BC's first order (our restore waits behind it)
@@ -135,7 +142,14 @@ class YamatoSpec(TerranSpec):
     micro_off = ("auto_join", "march", "kite", "low_hp_retreat", "support_safety")
 
     def __init__(self) -> None:
-        self.plan = [(False, FACTS), (True, THOR), (True, CAPITALS), (True, HUMAN), (True, REMIND)]
+        self.plan = [
+            (False, FACTS),
+            (True, THOR),
+            (True, CAPITALS),
+            (True, HUMAN),
+            (True, REMIND),
+            (True, CHEAP),
+        ]
         self.facts = Facts()
         self.tags: dict[str, int] = {}
         self.spots: dict[str, Point2] = {}
@@ -150,11 +164,13 @@ class YamatoSpec(TerranSpec):
         self.takebacks_before = 0
         self.cast_before = 0
         self.lines_before = 0
+        self.hits_before = 0
+        self.killed_before = 0
         self.end_at: float | None = None
         self.refused: dict[str, int] = {}
 
     def game_limit_s(self) -> int:
-        return int(40 + FACTS_MAX_S + 4 * (FIGHT_MAX_S + 3.0))
+        return int(40 + FACTS_MAX_S + 5 * (FIGHT_MAX_S + 3.0))
 
     # ------------------------------------------------------------ setup
 
@@ -467,6 +483,14 @@ class YamatoSpec(TerranSpec):
                 "carrier": (UnitTypeId.CARRIER, offset(c, 5.0, -2.5)),
                 "tempest": (UnitTypeId.TEMPEST, offset(c, 5.0, 2.5)),
             }
+        if trial.kind == CHEAP:  # the ravager nearer to bc1, the corruptor to bc2
+            ravager = find_pathable(bot, offset(c, 5.0, 0.0))
+            return {
+                "bc1": (BC, offset(ravager, -BC_GAP, 0.0)),
+                "bc2": (BC, offset(ravager, -BC_GAP, 4.0)),
+                "ravager": (UnitTypeId.RAVAGER, ravager),
+                "corruptor": (UnitTypeId.CORRUPTOR, offset(ravager, 0.0, 4.0)),
+            }
         thor = find_pathable(bot, offset(c, 5.0, 0.0))
         spots: dict[str, tuple[UnitTypeId, Point2]] = {
             "bc1": (BC, offset(thor, -BC_GAP, 0.0)),
@@ -489,6 +513,7 @@ class YamatoSpec(TerranSpec):
             await spawn(bot, kind, spot, own=name.startswith("bc"))
         behavior = self._behavior(bot)
         self.cast_before, self.lines_before = behavior.cast, behavior.lines
+        self.hits_before, self.killed_before = behavior.landed_shots, behavior.killed
         self.end_at = None
 
     def _find_fight(self, rig: TrialRig, bot: CopilotBot) -> bool:
@@ -550,6 +575,8 @@ class YamatoSpec(TerranSpec):
         behavior = self._behavior(bot)
         trial.casts = behavior.cast - self.cast_before
         trial.lines = behavior.lines - self.lines_before
+        trial.hits_seen = behavior.landed_shots - self.hits_before
+        trial.killed = behavior.killed - self.killed_before
         trial.takebacks = self._takebacks(bot) - self.takebacks_before
         for name in ("bc1", "bc2"):
             gone = next((float(f.split()[0]) for f in trial.fired if f.endswith(name)), None)
@@ -629,6 +656,16 @@ class YamatoSpec(TerranSpec):
                 "capitals_channel_kept": not trial.cut,
                 "capitals_no_takeback": trial.takebacks == 0,
             }
+        if trial.kind == CHEAP:
+            return {
+                "cheap_one_yamato": trial.casts == 1
+                and auto in (["bc1>corruptor"], ["bc2>corruptor"]),
+                "cheap_none_at_ravager": not [a for a in trial.aims if ">ravager" in a],
+                "cheap_corruptor_hit": "corruptor" in trial.hit_at,
+                "cheap_kill_is_a_hit": trial.hits_seen == 1 and trial.killed == 1,
+                "cheap_channel_kept": not trial.cut,
+                "cheap_no_takeback": trial.takebacks == 0,
+            }
         if trial.kind == HUMAN:
             return {
                 "human_order_seen": bool(trial.auto_from),
@@ -661,7 +698,9 @@ class YamatoSpec(TerranSpec):
         fights = self._fights(rig)
         kinds = {t.kind for t in fights}
         problems += [
-            f"{kind}: did not run" for kind in (THOR, CAPITALS, HUMAN, REMIND) if kind not in kinds
+            f"{kind}: did not run"
+            for kind in (THOR, CAPITALS, HUMAN, REMIND, CHEAP)
+            if kind not in kinds
         ]
         for trial in fights:
             trial.checks = self.fight_checks(trial)

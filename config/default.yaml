@@ -40,6 +40,11 @@ game:
   # One console line says what was done. false: only the -window* arguments, as before.
   screen_move: true
   screen_wait_s: 20.0
+  # A game you play (play, the sandbox, the drill; Steven 2026-12-13): SC2 stays open this many
+  # seconds after the game's result before the copilot leaves it (burnysc2 saves the replay,
+  # leaves and quits SC2 at once), so the game's own end screen stays up. 0: leave at once.
+  # Unattended games (autotest, scenario, simtest, suite, spike) never wait. Deviation 255.
+  end_linger_s: 5.0
 
 lease:
   max_concurrent: 12

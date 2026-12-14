@@ -11177,3 +11177,56 @@ Steven 看了自己那局（`runs/20261210-134803`，人族 fastbc 对虫族）�
 - 跃迁开头 1.1 秒游戏其实还接受修理，我们也不修。
 - 别的会让游戏拒绝修理的命令没找到，`NO_REPAIR_ORDERS` 里只有跃迁。
 - 检查（这一条的提交）：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2851 条全过（87 秒）。没有跑整个 lean，没有 push，没有合进 master。
+## 大和炮目标门槛、命中统计、赢后多停几秒（2026-12-13；偏差 253–）
+
+Steven 看了他 2026-12-10 那局（`runs/20261210-134803`，人族 fastbc 对虫族，赢了）以后说“照建议改”。三件事：大和炮打了不值的目标；摘要说 12 炮“0 hits seen”；赢了看不到胜利画面。
+
+### 大和炮不打便宜的残血目标（偏差 253）
+
+那局 12 炮的目标（事件里租约的 reason）：破坏者五次（剩 116、120、120、120、120），感染虫四次（90、82、90、90），腐化者两次（200、200），眼虫两次（96、200）。破坏者在游戏数据里值 200（晶矿加瓦斯），正好是原来的 `min_value`；眼虫也是 200。它们的血都不到半炮（120），机枪就能打完。
+
+改成（`config/races/terran.yaml` 的 `auto_yamato:`，和 `AutoYamatoConfig` 一样）：
+- 不在 `prefer` 里的类型：要值 `min_value` 250 以上（原来 200），而且第一炮时生命加护盾至少 `min_left_other` × 240 = 120（新加，0.5）。破坏者、眼虫不打了；腐化者（250，200 血）照打，残到 110 的不打；不朽者（375）照打。
+- `prefer` 里的类型（对面的主力舰、雷神、雷兽……感染虫、高阶圣堂这些施法单位）还是 `min_left` 0.3（72）：剩 90 的感染虫照打，剩 60 的不打。
+- 第二炮（`again_left` 1.0）和顺序都没变。
+
+### 打死的也算打中（偏差 254）
+
+原来一炮“打中”只认“目标一步掉了 `hit_share` × 240（120）以上、还看得见”。大和炮把目标打死时，目标从观察里没了（`snap.dead`），那一炮在 `watch()` 里直接删掉，不算打中。那局 12 炮的目标血都不到 240，全打死了，所以摘要是 0。
+
+改成：目标死了，而且
+- 这一炮下令已经 `hit_after_s`（2 秒）以上（射程里下令到打中 2.7 秒），
+- 这艘大和已经发射：目标死之前的某一步里，它身上的大和炮命令没了、目标还活着（新的 `Shot.carried`、`Shot.fired`；偏差 245 量过，命令没了以后 0.36–0.53 秒才打中，每步 2 帧时中间有好几步），
+
+就算打中，记成“打死”（killed），和打中一样：这艘开始本地冷却（`cooldown_s`，期间不问游戏）、目标记进 `recent`。几炮同时在路上、目标死了，按它上一步的生命加护盾除以 240 往上取整算几炮，最早的先算。摘要那行变成 “N hits seen (K killed)”（K 包含在 N 里），`report()` 多一个 `killed`。
+- 别的兵先打死的不算：下令不到 2 秒就死的不算；过了 2 秒、但大和还在引导（2.3 秒）时死的也不算：目标死之前那步大和身上还带着命令，命令是在目标死的那一步（或者之后）才没的，这时目标已经死了，所以 `fired` 没有。游戏在目标死时是不是同一步去掉命令没量过，前后都不影响。
+- 分不清的：炮已经发出去、在飞的时候目标被别的兵先打死，也算成打死。
+
+### 赢了多停 5 秒（偏差 255）
+
+burnysc2 7.3（`sc2/main.py` 的 `_host_game`）拿到结果、调完 `on_end`，就存录像、离开、关掉 SC2，前后不到 0.1 秒，所以看不到游戏自己的结束画面。
+
+先验证 API 开的局里有没有胜利画面：照 `copilot play` 那样开一局实时、窗口模式的（interactive；语音、热键关掉），1.5 秒时 debug 杀光对面的单位和建筑，游戏判胜利；结果出来后停 10 秒，期间截 SC2 的窗口（PrintWindow）。`runs/endlinger-check-20261213-191412`（这个 worktree 的 `runs/`）：结果后 1、3、6、9 秒的四张截图（`1-end+1s-window.png` 等）都是 SC2 自己的胜利画面，大字“胜利”、人族徽章、“本地玩家”，下面三个按钮“得分画面(S)”“倒回(W)”“返回游戏(R)”；后面的游戏还在走（左下的时钟 0:05 到 0:09）。所以 API 局里有这个画面，只是 burnysc2 走得太快。截图用的一次性脚本也放在那个文件夹（`end_linger_check.py`，不进 git）。失败画面没截。
+
+改了什么：
+- 配置 `game.end_linger_s`（`config/default.yaml`、`copilot/config.py`）：默认 5 秒，0 是不等，最多 60。
+- `copilot/bot.py` 的 `on_end`：你玩的局（`interactive`：`play`、sandbox、抢回练习），而且 SC2 给了结果（`compat.game_results`，burnysc2 的 `_game_result`）时，`await asyncio.sleep(end_linger_s)` 以后再返回，burnysc2 这才存录像、离开、关游戏。这在 burnysc2 的结束路径上，不在 on_step 里（规则 5）。控制台说一行 `[copilot] Victory: SC2 stays open 5 s (game.end_linger_s)`，事件 `end` 多一个 `linger_s`。
+- 不等的：无人值守的局（autotest、scenario、simtest、suite、spike 都不是 interactive）；burnysc2 因为某一步出错自己结束的（它调 `on_end(Defeat)`，SC2 没给结果，游戏其实还在）；撞了时长上限的。
+- 没改 burnysc2，也没在 compat 里包它：`on_end` 本来就是 async、就在结束路径上，在这里等最简单。也可以包 `Client.leave`，但那样 bot 自己离开的路径（时长上限、场景结束）也要分开处理。
+- 这 5 秒里点“得分画面”“返回游戏”都可以；时间到了副驾照样离开、关游戏。
+
+### 证据
+
+- 单测 `tests/test_race_terran_yamato.py`（17 条，加了 3 条）：便宜目标（满血破坏者、眼虫不打；腐化者 200 打、110 不打；感染虫 90 打、60 不打；破坏者离得近、腐化者远，只打腐化者）；打死算打中（引导 2.2 秒、发射、0.4 秒后目标死：“1 hits seen (1 killed)”，这艘冷却，租约结束，之后不再放）；别的兵先打死不算（下令 1 秒时死，或 2.2 秒还在引导时死：都不算，不冷却）。原来“不值得打”那条的说明从 200 改成 250。
+- 单测 `tests/test_end_linger.py`（3 条）：你玩的局等 5 秒；无人值守、出错结束、设成 0、撞了时长上限都不等；经过 runner，像 `play` 那样开的等，像场景那样开的不等。
+- 场景 `copilot scenario terran_yamato` 加了第六段 cheap（auto）：两艘大和 hold，对面一只破坏者（离 bc1 近）、一只腐化者（离 bc2 近），都每秒 hold。一炮，bc2 打腐化者，打死了（掉 200），auto_yamato 自己记的是 1 hits seen、1 killed；破坏者没挨炮；没被打断，没算你接管。PASS，`runs/scenario-terran_yamato-20261213-191555`，墙钟 22.3 秒（游戏 107.6 秒），摘要 “4 cast (1:18 THOR, 1:25 TEMPEST, 1:25 CARRIER, 1:41 CORRUPTOR), 5 hits seen (1 killed)”（human 那段你的那一炮也算一次打中）。前五段和原来一样过。
+- lean 的 t-skills 一组（`copilot suite lean --only terran_mule,terran_scan,terran_siege,terran_yamato,terran_stim`，一局里跑）PASS，34 秒，大和炮那段 8.0 秒；`runs/scenario-together-t-skills-20261213-191649`、`runs/suite-lean-20261213-191635`。
+- 胜利画面：上面的 `runs/endlinger-check-20261213-191412`，墙钟 28.2 秒（停了 10 秒）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2849 条全过（80 秒）。没有跑整个 lean，没有 push，没有合进 master。
+
+### 没验证的
+
+- 没有真人对局。新门槛只在场景和单测里看过；神族、人族的目标（追猎 175 不打，不朽者 375、攻城坦克没架起来 275 打）按同样规则，没在游戏里看。
+- “打死”靠“命令没了的那一步目标还活着”。`game_step` 2 时空当有好几步；设到 8 时可能只有一步或没有（那一炮就不算），没试。
+- 只截了胜利画面；失败、F10 退出、投降时是什么画面没看（同样等 5 秒）。团队局（2v2）没跑。
+- 等的时候游戏还在走（实时），这 5 秒里你还能操作，副驾已经停了（`on_end` 关了热键和语音）。

@@ -1,5 +1,5 @@
 """auto_yamato: a Battlecruiser fires its Yamato Cannon at an enemy worth it (Steven, 2026-12-10,
-"三项都做"; deviations 245-249).
+"三项都做"; deviations 245-249; the bar for a cheap target and the kills, 2026-12-13: 253, 254).
 
 Mode off / remind / auto, default auto; `!yamato off|remind|auto`. Measured in this SC2
 (5.0.17, scenario terran_yamato, rule 3; runs/scenario-terran_yamato-20261210-120322):
@@ -30,12 +30,16 @@ Every step, the pairs (BC, target):
   targets   visible enemies (units and the defense structures: a planetary fortress), in
             vision (not Snapshot.enemy_unseen), not cloaked or burrowed (snapshot.hidden), not
             invulnerable; a type of `prefer`, or worth `min_value` (minerals + gas, the game
-            data's) or more. In `prefer`'s order (the enemy's capital ships, Thors, ultralisks,
-            brood lords, sieged tanks, planetary fortresses, casters), then the most valuable,
-            then the least life left (a kill), then the tag
+            data's: 250, so a corruptor or an immortal, not a ravager's 200; deviation 253) or
+            more. In `prefer`'s order (the enemy's capital ships, Thors, ultralisks, brood lords,
+            sieged tanks, planetary fortresses, casters), then the most valuable, then the least
+            life left (a kill), then the tag
   worth it  its life + shields, less `damage` for each Yamato on the way at it (ours and
             yours), must be at least `min_left` x `damage` (72: not one the guns finish anyway)
-            for the first Yamato, and `again_left` x `damage` (240: another one is used whole)
+            for the first Yamato at a type of `prefer` (an infestor at 90 is one), and
+            `min_left_other` x `damage` (120) at any other type (a hurt corruptor at 110 is not;
+            Steven's game 20261210-134803: 12 casts, at ravagers with 116-120 left, overseers,
+            infestors; deviation 253); `again_left` x `damage` (240: another one is used whole)
             with one on the way or one landed within `again_s`. So two BCs never fire at a Thor
             (400: 160 left after one), a Carrier (450: 210) or a Tempest (350), but may at an
             enemy BC (550: 310) or an ultralisk (500: 260)
@@ -44,8 +48,13 @@ Every step, the pairs (BC, target):
 A shot is on the way from the order (ours: `sent`; yours: the BC's order, or your command seen
 in `note_human_command`) until its target is hit (it lost `hit_share` of a Yamato in one step,
 `hit_after_s` or more after the order: two shots at one target, one drop, one hit, the oldest
-first) or died, or its BC no longer carries the order for `land_s` (the shot's flight). A shot
-that hit starts the BC's local cooldown (it is not asked about meanwhile).
+first) or died, or its BC no longer carries the order for `land_s` (the shot's flight). A target
+that died is a hit too, "killed" (deviation 254: a Yamato that kills leaves no drop to see, and
+Steven's game said "0 hits seen" for 12 casts), when the shot is `hit_after_s` old and its BC
+had fired: seen without the order, in a step before, while the target lived (the order goes as
+it fires, 0.36 s or more before the hit). So guns that kill the target during the channel are
+not a hit; guns that kill it while the shot flies are (no way to tell). A shot that hit starts
+the BC's local cooldown (it is not asked about meanwhile).
 
 The lease (deviation 246): not macro, not in rule 5's army share (Zerg's casts' flags),
 priority 47 (above kite 45 and auto_join 40, which it takes the BC from; below unseen_fire 48,
@@ -63,6 +72,7 @@ remind: "可以放大和炮" (reminders.yamato_ready) with the targets' names on
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -122,9 +132,10 @@ class AutoYamatoConfig(MacroBehaviorConfig):
     damage: float = Field(default=240.0, gt=0.0)  # measured: 240, armor does not lower it
     cast_range: float = Field(default=10.0, gt=0.0)  # the game data's when it is read
     walk: float = Field(default=1.0, ge=0.0)  # a target this far beyond the range: it flies in
-    min_value: int = Field(default=200, ge=0)  # minerals + gas, for a type not in `prefer`
+    min_value: int = Field(default=250, ge=0)  # minerals + gas, for a type not in `prefer`
     prefer: tuple[str, ...] = PREFER
     min_left: float = Field(default=0.3, ge=0.0)  # the first Yamato: life + shields x damage
+    min_left_other: float = Field(default=0.5, ge=0.0)  # ... at a type not in `prefer`
     again_left: float = Field(default=1.0, ge=0.0)  # each further one: what the others leave
     again_s: float = Field(default=10.0, ge=0.0)  # a target hit this recently: again_left
     land_s: float = Field(default=1.0, ge=0.0)  # a shot counts this long after the order went
@@ -150,6 +161,8 @@ class Shot:
     target: int
     loop: int  # sent or first seen
     seen: int  # the last loop the BC carried the order (or the send)
+    carried: bool = False  # the BC was seen carrying it
+    fired: int | None = None  # the first loop it no longer did, its target alive: it fired
 
 
 class AutoYamato(CastBehavior):
@@ -194,6 +207,7 @@ class AutoYamato(CastBehavior):
         self._aims: dict[int, UnitView] = {}  # this step's choice: BC tag -> target
         self.aimed: list[str] = []  # "m:ss TYPE" for each cast (the summary)
         self.landed_shots = 0
+        self.killed = 0  # of landed_shots: the target died (deviation 254)
         self.recent: dict[int, int] = {}  # target tag -> loop a Yamato hit it
         self.screen: str | None = None  # ASCII line with the remind (the hooks' `screen`)
 
@@ -263,10 +277,18 @@ class AutoYamato(CastBehavior):
                         self._note_shot(u.tag, o.target_tag, snap.loop)
                     if u.tag in self.shots:
                         self.shots[u.tag].seen = snap.loop
-        for bc in self.hits_now(enemies, snap.loop):
+                        self.shots[u.tag].carried = True
+        for shot in self.shots.values():  # its BC dropped the order, the target alive: fired
+            fired = shot.carried and shot.seen < snap.loop and shot.target not in snap.dead
+            if fired and shot.fired is None:
+                shot.fired = snap.loop
+        hits = self.hits_now(enemies, snap.loop, snap.dead)
+        kills = self.kills_now(snap.dead, snap.loop)
+        for bc in (*hits, *kills):
             del self.shots[bc]
             self.cooling[bc] = snap.loop
             self.landed_shots += 1
+        self.killed += len(kills)
         for bc, shot in list(self.shots.items()):
             dead = shot.target in snap.dead
             gone = snap.loop - shot.seen > self.land_loops
@@ -281,17 +303,23 @@ class AutoYamato(CastBehavior):
         self.recent = {t: at for t, at in self.recent.items() if snap.loop - at < self.again_loops}
         self.waiting = {t: s for t, s in self.waiting.items() if self.casting(t, snap.loop)}
 
-    def hits_now(self, enemies: dict[int, UnitView], loop: int) -> list[int]:
+    def by_target(self) -> dict[int, list[Shot]]:
+        out: dict[int, list[Shot]] = {}
+        for shot in self.shots.values():
+            out.setdefault(shot.target, []).append(shot)
+        return out
+
+    def hits_now(
+        self, enemies: dict[int, UnitView], loop: int, dead: frozenset[int] = frozenset()
+    ) -> list[int]:
         """The BCs whose shot hit this step: a target that lost hit_share x damage or more
         since the last step took round(lost / damage) Yamatos (at least one), the oldest shots
-        at it that are at least `hit_after_s` old (two BCs at one BC: one drop, one hit)."""
+        at it that are at least `hit_after_s` old (two BCs at one BC: one drop, one hit). A
+        target that died: kills_now."""
         out: list[int] = []
-        by_target: dict[int, list[Shot]] = {}
-        for shot in self.shots.values():
-            by_target.setdefault(shot.target, []).append(shot)
-        for target, shots in by_target.items():
+        for target, shots in self.by_target().items():
             seen, before = enemies.get(target), self._life.get(target)
-            if seen is None or before is None:
+            if seen is None or before is None or target in dead:
                 continue
             lost = before - seen.hit_points
             if lost < self.y.hit_share * self.y.damage:
@@ -302,6 +330,33 @@ class AutoYamato(CastBehavior):
                 key=lambda s: (s.loop, s.bc),
             )
             out += [s.bc for s in old[:count]]
+            self.recent[target] = loop
+        return out
+
+    def kills_now(self, dead: frozenset[int], loop: int) -> list[int]:
+        """The BCs whose shot killed its target this step (deviation 254): the target died,
+        the shot is `hit_after_s` old or more and its BC had fired (Shot.fired, an earlier
+        step). Its life + shields last step over damage, rounded up (at least one), of those
+        shots, the oldest first."""
+        out: list[int] = []
+        for target, shots in self.by_target().items():
+            if target not in dead:
+                continue
+            fired = sorted(
+                (
+                    s
+                    for s in shots
+                    if s.fired is not None
+                    and s.fired < loop
+                    and loop - s.loop >= self.hit_after_loops
+                ),
+                key=lambda s: (s.loop, s.bc),
+            )
+            if not fired:
+                continue
+            before = self._life.get(target)
+            count = 1 if before is None else max(1, math.ceil(before / self.y.damage - 1e-6))
+            out += [s.bc for s in fired[:count]]
             self.recent[target] = loop
         return out
 
@@ -396,12 +451,14 @@ class AutoYamato(CastBehavior):
 
     def left_enough(self, target: UnitView, shots: int, loop: int) -> bool:
         """Its life + shields, less `shots` Yamatos, still worth one more: min_left x
-        damage for the first, again_left x damage with one on the way or one landed within
-        again_s (a Thor at 160 after a hit: the guns finish it)."""
+        damage for the first at a type of `prefer`, min_left_other x damage at another type,
+        again_left x damage with one on the way or one landed within again_s (a Thor at 160
+        after a hit: the guns finish it)."""
         c = self.y
         hit_at = self.recent.get(target.tag)
         again = shots > 0 or (hit_at is not None and loop - hit_at < self.again_loops)
-        share = c.again_left if again else c.min_left
+        first = c.min_left if target.type_name in self.prefer else c.min_left_other
+        share = c.again_left if again else first
         return target.hit_points - shots * c.damage >= share * c.damage - 1e-6
 
     def pairs(self, snap: Snapshot) -> list[tuple[UnitView, UnitView]]:
@@ -475,9 +532,10 @@ class AutoYamato(CastBehavior):
     def report(self) -> dict[str, Any]:
         return {
             "line": f"yamato: {self.cast} cast ({', '.join(self.aimed[:8])}), "
-            f"{self.landed_shots} hits seen; {self.lines} remind lines",
+            f"{self.landed_shots} hits seen ({self.killed} killed); {self.lines} remind lines",
             "cast": self.cast,
             "items": list(self.aimed),
             "hits_seen": self.landed_shots,
+            "killed": self.killed,
             "lines": self.lines,
         }

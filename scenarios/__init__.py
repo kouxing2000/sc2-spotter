@@ -326,7 +326,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "terran_yamato": (
         "scenarios.terran_yamato",
         "auto_yamato: Yamato's facts in this SC2; one Yamato a target that it does not kill "
-        "alone, none on small ones; remind mode only speaks",
+        "alone, none on small ones (a ravager), a corruptor's kill counted as a hit; remind "
+        "mode only speaks",
     ),
     "terran_repair": (
         "scenarios.terran_repair",

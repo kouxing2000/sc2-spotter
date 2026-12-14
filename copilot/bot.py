@@ -10,6 +10,7 @@ never stepped); on_start replaces it, first thing, with the copilot of the race 
 
 from __future__ import annotations
 
+import asyncio
 import gc
 import time
 from dataclasses import replace
@@ -342,10 +343,31 @@ class CopilotBot(BotAI):
             self.hotkeys = None
         self.copilot.speaker.close()
 
+    def end_linger_s(self) -> float:
+        """How long SC2 stays open after the game's result before burnysc2 leaves it and quits
+        SC2 (game.end_linger_s; Steven 2026-12-13, deviation 255): the game's own end screen
+        stays up. A person's game only (play, the sandbox, the drill), and only when SC2 gave
+        the result: not a game left on an error (burnysc2 then calls on_end with Defeat, the
+        game still on) or the wall limit."""
+        if not self.interactive or self.wall_capped:
+            return 0.0
+        if not compat.game_results(getattr(self, "client", None)):
+            return 0.0
+        return self.cfg.game.end_linger_s
+
     async def on_end(self, game_result: Result) -> None:
         self.result = game_result
         gc.unfreeze()  # the next game in this process (scenario --compare) frees this one's
         self.close()
+        linger = self.end_linger_s()
         self.telemetry.emit(
-            "end", result=game_result.name, game_time=round(self.time, 2), steps=self.steps
+            "end",
+            result=game_result.name,
+            game_time=round(self.time, 2),
+            steps=self.steps,
+            linger_s=linger,
         )
+        if linger > 0:  # burnysc2's end path, after the last step: no step waits on it
+            text = f"{game_result.name}: SC2 stays open {linger:g} s (game.end_linger_s)"
+            print(f"[copilot] {text}", flush=True)
+            await asyncio.sleep(linger)

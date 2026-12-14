@@ -45,6 +45,10 @@ VALUES = {
     "BATTLECRUISER": 700,
     "IMMORTAL": 375,
     "STALKER": 175,
+    "RAVAGER": 200,
+    "OVERSEER": 200,
+    "CORRUPTOR": 250,
+    "INFESTOR": 250,
 }
 AT: Point = (50.0, 50.0)  # the enemy's spot; our BCs 9 to the left (edge to edge 6.5)
 
@@ -169,8 +173,58 @@ def test_after_a_hit_only_a_whole_yamato_more() -> None:
     assert step(game) == [(1, 51)]
 
 
+def fire(game: Game, bc_tag: int, target: int) -> None:
+    """The BC fires (scenario terran_yamato): its Yamato order goes, the game's attack at the
+    target is its order."""
+    game.own[bc_tag] = replace(game.own[bc_tag], orders=(order(BC_ATTACK, target=target),))
+
+
+def die(game: Game, tag: int) -> None:
+    """The enemy dies: gone from the observation, in the next step's dead units."""
+    game.enemies.pop(tag)
+    game.dead.add(tag)
+
+
+def test_a_yamato_that_kills_is_a_hit() -> None:
+    """Steven's game 20261210-134803: 12 casts, "0 hits seen" (deviation 254). A corruptor
+    (200) the Yamato kills leaves no drop to see: it died 2.7 s after the order, its BC had
+    fired 0.4 s before (the order gone, the target alive). A hit, killed: the BC cools down
+    (not asked about), the lease is over, the report says so."""
+    game = yamato_game(bc(1), enemies=(foe(50, "CORRUPTOR", life=200.0),))
+    assert step(game) == [(1, 50)]
+    steps(game, 2.2)  # the channel
+    fire(game, 1, 50)
+    steps(game, 0.4)  # the flight
+    die(game, 50)
+    step(game)
+    b = behavior(game)
+    assert b.landed_shots == 1 and b.killed == 1 and 1 in b.cooling and 1 not in b.shots
+    assert 1 not in game.copilot.manager.leases
+    report = b.report()
+    assert "1 hits seen (1 killed)" in report["line"] and report["killed"] == 1
+    assert steps(game, 2.0) == []  # cooling down: nothing more, nothing asked
+
+
+def test_guns_that_kill_the_target_first_are_not_a_hit() -> None:
+    """The target dies before the Yamato could land (deviation 254): 1 s after the order (the
+    age: under hit_after_s), or 2.2 s after it with the BC still channelling (its order went
+    in the step the target died, as the game drops an order at a dead unit: it never fired).
+    No hit, no cooldown: the game's list decides the BC's next Yamato."""
+    for seconds in (1.0, 2.2):
+        game = yamato_game(bc(1), enemies=(foe(50, "CORRUPTOR", life=200.0),))
+        assert step(game) == [(1, 50)]
+        steps(game, seconds)
+        die(game, 50)
+        game.own[1] = replace(game.own[1], orders=())
+        step(game)
+        b = behavior(game)
+        assert b.landed_shots == 0 and b.killed == 0 and 1 not in b.cooling, seconds
+        assert 1 not in b.shots, seconds
+        assert "0 hits seen (0 killed)" in b.report()["line"]
+
+
 def test_what_is_not_worth_a_yamato() -> None:
-    """Marines and a stalker (below min_value 200); a Thor with 60 left (below min_left x 240);
+    """Marines and a stalker (below min_value 250); a Thor with 60 left (below min_left x 240);
     a Thor cloaked or invulnerable, or on a spot out of our vision; one beyond the reach (the
     range 10 + walk 1, edge to edge). An immortal (375, not in `prefer`) is."""
     cases = {
@@ -190,6 +244,32 @@ def test_what_is_not_worth_a_yamato() -> None:
     assert step(worth) == [(1, 50)]
     near_edge = yamato_game(bc(1), enemies=(foe(50, "THOR", (41.0 + 1.25 + 10.9 + 1.0, 50.0)),))
     assert step(near_edge) == [(1, 50)]  # 10.9 beyond the edges: it flies in 0.9
+
+
+def test_a_cheap_type_needs_its_value_and_half_a_yamato_left() -> None:
+    """Steven's game 20261210-134803 (deviation 253): Yamatos at ravagers (200) with 116-120
+    left, overseers (200), infestors with 82-90 left. A type not in `prefer` needs min_value
+    250 and min_left_other x 240 = 120 left: a ravager at full life (120) and an overseer are
+    not shot, a corruptor (250) at 200 is, at 110 it is not. An infestor (in `prefer`) keeps
+    min_left: at 90 it is shot (72 or more), at 60 not."""
+    cases = {
+        "ravager": (foe(50, "RAVAGER", life=120.0), False),
+        "overseer": (foe(50, "OVERSEER", life=200.0), False),
+        "corruptor": (foe(50, "CORRUPTOR", life=200.0), True),
+        "hurt corruptor": (foe(50, "CORRUPTOR", life=200.0, health_percentage=0.55), False),
+        "infestor at 90": (foe(50, "INFESTOR", life=90.0), True),
+        "infestor at 60": (foe(50, "INFESTOR", life=90.0, health_percentage=60.0 / 90.0), False),
+    }
+    for name, (enemy, shot) in cases.items():
+        game = yamato_game(bc(1), enemies=(enemy,))
+        assert steps(game, 1.0) == ([(1, 50)] if shot else []), name
+    # the corruptor before the ravager, whatever is nearer: the ravager is not a target at all
+    game = yamato_game(
+        bc(1),
+        bc(2, (41.0, 54.0)),
+        enemies=(foe(50, "RAVAGER", life=120.0), foe(51, "CORRUPTOR", (50.0, 54.0), 200.0)),
+    )
+    assert steps(game, 1.0) == [(2, 51)]
 
 
 def test_the_research_and_the_game_s_list_decide() -> None:

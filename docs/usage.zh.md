@@ -25,7 +25,7 @@
 
 - StarCraft II 按 **画面**、**屏幕** 选的方式打开；副驾的语音、鼠标侧键都照常工作。下面的输出里有一行说用的是什么、传给星际2的参数，例如 `[copilot] display: windowed (-displayMode 0; chosen); screen: DISPLAY2 2560x1440 at -2560,0 (chosen, its work area): -windowx -2560 -windowy 0 -windowwidth 2560 -windowheight 1400`。
 - 窗口不会卡住，下面一块显示这局的输出（例如 `[copilot] random race: SC2 gave you zerg`）。
-- 打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，下面是赛后摘要；“打开总结”用记事本打开 `summary.json`，“打开对局文件夹”打开这局的文件夹（录像也在里面），“打开日志”打开这局的全部输出（`runs\start-gui.log`）。
+- 打完时星际2在它自己的“胜利”或“失败”画面上多停 5 秒，然后副驾存录像、关掉游戏（`game.end_linger_s`，0 是不等；只有你玩的局这样，测试不等）。打完（或在 SC2 里按 F10 退出这局）后，窗口显示结果，下面是赛后摘要；“打开总结”用记事本打开 `summary.json`，“打开对局文件夹”打开这局的文件夹（录像也在里面），“打开日志”打开这局的全部输出（`runs\start-gui.log`）。
 - 游戏进行中关掉这个窗口，游戏照样打下去。
 - 开关从开局就按你选的来；游戏里照样可以用聊天命令改（例如 `!gas auto`）。例外是编队的几项，见 [features.zh.md](features.zh.md#编队)。
 

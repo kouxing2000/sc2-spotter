@@ -188,6 +188,10 @@ class GameConfig(_Strict):
     # (copilot/sc2_window.py); false: the arguments only. It waits at most screen_wait_s
     screen_move: bool = True
     screen_wait_s: float = Field(default=20.0, gt=0.0, le=120.0)
+    # a person's game: SC2 stays open this long after the result, the game's end screen up
+    # (Steven 2026-12-13; deviation 255; copilot/bot.py on_end). 0: leave at once; unattended
+    # games never wait
+    end_linger_s: float = Field(default=5.0, ge=0.0, le=60.0)
 
     @model_validator(mode="before")
     @classmethod
