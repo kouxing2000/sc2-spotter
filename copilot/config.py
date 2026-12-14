@@ -498,6 +498,9 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     depot_supply: int = Field(default=8, ge=1)  # supply one supply building gives, unverified
     base_offset: float = Field(default=7.0, gt=0.0)  # search near here, away from ramp+minerals
     placement_distance: int = Field(default=12, ge=1)
+    # none placeable within placement_distance: a wider ring in the main out to this (deviation
+    # 285; r3-terran-111 2026-12-14: 12 depots filled the 12, supply blocked); <= it: none
+    placement_distance_max: int = Field(default=24, ge=1)
     # Steven, 2026-11-24: hold money as short as possible (deviation 97). Save up for a supply
     # building only when it can be paid within max_hold_s (0: always), at income_per_worker_s
     # minerals a second per mining worker (scenario mineout: 0.90-0.93 with 1-2 on a field,

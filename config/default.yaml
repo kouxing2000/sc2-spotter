@@ -451,6 +451,9 @@ macro:
     depot_supply: 8            # unverified
     base_offset: 7.0           # depot spot: this far from the start, away from ramp and minerals
     placement_distance: 12
+    # None placeable within placement_distance (12 depots filled it in r3-terran-111, 2026-12-14):
+    # a wider ring out to this, at the main's level and clear of its ramp (deviation 285)
+    placement_distance_max: 24
     # Steven ("预留的钱"): hold money as short as possible. Save up only when the supply building
     # can be paid within max_hold_s (0: always); SC2 takes the money when the worker gets the
     # build order, so nothing is held after that. On screen while held: "Save 100: Pylon"

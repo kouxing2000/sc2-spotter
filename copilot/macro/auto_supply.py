@@ -43,8 +43,9 @@ Placement (copilot/macro/placement.py): the bot answers `placement_wanted` after
 pipeline, near the main base, `base_offset` from the start location away from both the ramp
 and the mineral line: a grid of spots with a lane of free ground around each supply building,
 out of the mining paths and the add-on spots; spots of depots ordered but not yet started are
-`reserved` and count as taken. Depots are never lowered: with the lanes nothing is walled in,
-and a lowered depot is no wall (Steven may build one on purpose).
+`reserved` and count as taken. None within `placement_distance`: a wider ring in the main out
+to `placement_distance_max` (deviation 285). Depots are never lowered: with the lanes nothing
+is walled in, and a lowered depot is no wall (Steven may build one on purpose).
 
 The lease takes a mining SCV (not carrying, if possible) nearest the spot and sends one
 TERRANBUILD_SUPPLYDEPOT. It ends as soon as the SCV is constructing (a Terran SCV builds for the
@@ -104,6 +105,7 @@ class AutoSupply(MacroBase):
         self._order_seen: set[int] = set()  # builders whose build order the game has shown
         self.placement: Point | None = None  # filled in by the bot
         self.placement_wanted = False
+        self.ask_after = 0  # the bot found no spot: not asked again before this loop
         self._sent: dict[int, tuple[int, Point]] = {}  # builder tag -> (loop, spot) just ordered
         self._history: deque[tuple[float, float]] = deque()  # (time, supply_used)
         self._past_opening = False  # the cap once reached late_from_cap

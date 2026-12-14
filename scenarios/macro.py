@@ -27,21 +27,31 @@
           before the refinery is done: a gas building being built counts in the target
           (Steven's 3rax game: no SCV from 0:55 to 1:10, the 3 for the refinery came only once
           it was done). With macro.auto_worker.count_gas_building false this part fails.
+  ring    (deviation 285) every free spot of auto_supply's first ring (placement_distance
+          around the depot search point, placement.py's grid) gets a missile turret (2x2 like a
+          depot, no supply), then marines fill the supply to RING_LEFT left: the copilot's next
+          depot must stand beyond placement_distance, at the main's level, within RING_WAIT_S
+          (r3-terran-111, 2026-12-14: 12 depots filled the ring, no depot came after 7:12)
 
 Each part reports PASS / FAIL with its numbers; the scenario passes when all of them do.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
 
 from copilot.config import Config, with_overrides
+from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.auto_worker import AutoWorker
+from copilot.macro.placement import LEVEL_GAP, footprints, mining_lines, spaced_spots
 from copilot.runner import run_copilot_game, write_json
+from copilot.snapshot import Point
 from scenarios.common import player
 from scenarios.synthetic_human import SyntheticHuman
 
@@ -68,6 +78,10 @@ GAS_WAIT_S = 45.0  # from the order: the walk, 21 s of building, and the SCV
 TRAIN_SCV = AbilityId.COMMANDCENTERTRAIN_SCV
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 DEPOTS = {UnitTypeId.SUPPLYDEPOT, UnitTypeId.SUPPLYDEPOTLOWERED}
+RING_FILLER = UnitTypeId.MISSILETURRET  # 2x2 like a depot, no supply
+RING_SHOW_S = 2.0  # at most, for the fillers to show
+RING_LEFT = 2  # the ring part's supply left after its marines
+RING_WAIT_S = 25.0  # from the marines: the walk, the depot placed
 
 
 def gathering(unit: Unit) -> bool:
@@ -105,6 +119,13 @@ class Results:
     gas_done_time: float | None = None
     gas_scv_time: float | None = None  # the command center's first SCV after it was placed
     gas_ok: bool = False
+    ring_filled: int = 0  # first-ring spots given a filler
+    ring_marines: int = 0
+    ring_spot: tuple[float, float] | None = None  # the first depot after them
+    ring_reach: float | None = None  # its distance from the depot search point
+    ring_level_gap: float | None = None  # its terrain z minus the start location's
+    ring_after_s: float | None = None  # from the marines to the depot standing
+    ring_ok: bool = False
     notes: list[str] = field(default_factory=list)
 
 
@@ -123,6 +144,8 @@ class MacroScenario:
         self.finished = False
         self._builder_idle_since: float | None = None
         self.human: SyntheticHuman | None = None
+        self._ring_near: Point = (0.0, 0.0)
+        self._ring_depots: set[int] = set()  # depots standing before the ring part's marines
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.human = SyntheticHuman(bot)
@@ -263,6 +286,10 @@ class MacroScenario:
 
         if self.phase == "gas":
             await self._gas(bot, t)
+            return
+
+        if self.phase in ("ring_fill", "ring"):
+            await self._ring(bot, t)
 
     async def _gas(self, bot: CopilotBot, t: float) -> None:
         """The gas part (module docstring): the main at auto_worker's target, a refinery
@@ -273,7 +300,7 @@ class MacroScenario:
         cc = bot.townhalls.first if bot.townhalls else None
         if not isinstance(worker, AutoWorker) or snap is None or cc is None:
             r.notes.append("gas: no auto_worker, snapshot or command center")
-            await self._finish(bot)
+            await self._start_ring(bot)
             return
         if r.gas_ordered_time is None:
             if t - self.since < GAS_SETTLE_S:
@@ -282,7 +309,7 @@ class MacroScenario:
             if cc.orders or count < target or bot.supply_left < 1 or bot.minerals < 125:
                 if t - self.since > GAS_SETTLE_S + GAS_IDLE_WAIT_S:
                     r.notes.append(f"gas: the command center never idle at its target ({count})")
-                    await self._finish(bot)
+                    await self._start_ring(bot)
                 return
             await self._order_refinery(bot, cc)
             r.gas_workers_before, r.gas_target_before = count, target
@@ -307,7 +334,7 @@ class MacroScenario:
             and (done is None or scv < done)
             and scv - placed <= self.scv_idle_s + JOB_SLACK_S
         )
-        await self._finish(bot)
+        await self._start_ring(bot)
 
     async def _order_refinery(self, bot: CopilotBot, cc: Unit) -> None:
         """The human's part: the mining SCV nearest the main's nearest geyser builds a
@@ -325,6 +352,63 @@ class MacroScenario:
         field_ = bot.mineral_field.closest_to(cc)
         await self.human.order([scv.tag], AbilityId.HARVEST_GATHER_SCV, field_.tag, queue=True)
 
+    async def _start_ring(self, bot: CopilotBot) -> None:
+        """The ring part (module docstring): a filler on every placeable spot of auto_supply's
+        first ring, as placement.default_supply_spot would ask for them."""
+        r = self.results
+        supply = bot.copilot.behaviors.get("auto_supply")
+        if not isinstance(supply, AutoSupply):
+            r.notes.append("ring: no auto_supply")
+            await self._finish(bot)
+            return
+        near = bot.depot_search_point(supply)
+        size = supply.race.supply_footprint
+        taken = footprints(bot) + [(x, y, size / 2) for x, y in supply.reserved()]
+        reach = supply.supply.placement_distance
+        spots = spaced_spots(near, size, reach, taken, mining_lines(bot))
+        fits = await bot.can_place(UnitTypeId.SUPPLYDEPOT, [Point2(p) for p in spots])
+        free = [Point2(p) for p, ok in zip(spots, fits, strict=True) if ok]
+        owner = player(bot.player_id)
+        if free:
+            await bot.client.debug_create_unit([(RING_FILLER, 1, p, owner) for p in free])
+        r.ring_filled, self._ring_near = len(free), near
+        self.phase, self.since = "ring_fill", bot.time
+
+    async def _ring(self, bot: CopilotBot, t: float) -> None:
+        """The fillers shown, marines to RING_LEFT supply left; then the first new depot."""
+        r = self.results
+        depots = [u for u in bot.structures if u.type_id in DEPOTS]
+        if self.phase == "ring_fill":
+            shown = len(bot.structures(RING_FILLER)) >= r.ring_filled
+            if not shown and t - self.since < RING_SHOW_S:
+                return
+            self._ring_depots = {d.tag for d in depots}
+            r.ring_marines = max(0, int(bot.supply_left) - RING_LEFT)
+            if r.ring_marines:
+                spot = bot.townhalls.first.position.towards(bot.game_info.map_center, 6)
+                owner = player(bot.player_id)
+                await bot.client.debug_create_unit(
+                    [(UnitTypeId.MARINE, r.ring_marines, spot, owner)]
+                )
+            self.phase, self.since = "ring", t
+            return
+        new = [d for d in depots if d.tag not in self._ring_depots]
+        if not new:
+            if t - self.since > RING_WAIT_S:
+                r.notes.append(f"ring: no depot within {RING_WAIT_S:g} s")
+                await self._finish(bot)
+            return
+        depot = new[0]
+        r.ring_spot = (depot.position.x, depot.position.y)
+        r.ring_reach = round(math.dist(r.ring_spot, self._ring_near), 1)
+        level = bot.get_terrain_z_height(bot.start_location)
+        r.ring_level_gap = round(bot.get_terrain_z_height(depot.position) - level, 2)
+        r.ring_after_s = round(t - self.since, 2)
+        supply = bot.copilot.behaviors.get("auto_supply")
+        reach = supply.supply.placement_distance if isinstance(supply, AutoSupply) else 0
+        r.ring_ok = r.ring_reach > reach and abs(r.ring_level_gap) <= LEVEL_GAP
+        await self._finish(bot)
+
     async def _finish(self, bot: CopilotBot) -> None:
         self.finished = True
         bot.telemetry.emit("macro_results", **asdict(self.results))
@@ -340,7 +424,7 @@ class MacroScenario:
 
     def report(self) -> dict[str, Any]:
         r = self.results
-        parts = (r.idle_ok, r.supply_ok, r.repair_ok, r.scv_ok, r.load_ok, r.gas_ok)
+        parts = (r.idle_ok, r.supply_ok, r.repair_ok, r.scv_ok, r.load_ok, r.gas_ok, r.ring_ok)
         verdict = "PASS" if all(parts) else "FAIL"
         return {"scenario": "macro", "verdict": verdict, **asdict(r)}
 
@@ -382,6 +466,13 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         "gas_scv_time",
         "gas_done_time",
         "gas_ok",
+        "ring_filled",
+        "ring_marines",
+        "ring_spot",
+        "ring_reach",
+        "ring_level_gap",
+        "ring_after_s",
+        "ring_ok",
         "notes",
         "verdict",
     ):
