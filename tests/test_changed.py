@@ -248,10 +248,11 @@ def test_a_group_plays_whole_when_one_part_is_picked(ctx: ch.Context) -> None:
     # t-arena with join and kite_amove alone failed kite_amove (a trial timed out), the whole
     # group passed: a part's game depends on the parts before it (scenarios/changed.py)
     picked = pick(ctx, change("scenarios/kite_amove.py", "x = 1\n", "x = 2\n"))
-    assert {"lowhp", "join", "kite_amove", "storm"} <= set(picked.why)
+    assert {"lowhp", "join", "kite_amove", "fire_back", "storm"} <= set(picked.why)
     assert picked.why["storm"] == ["in t-arena's game (a group plays whole)"]
     runs = ch.commands(load_suites()[ch.POOL], set(picked.why))
-    assert ["lowhp", "join", "kite_amove", "storm"] in [[i.name for i in r] for r in runs]
+    t_arena = ["lowhp", "join", "kite_amove", "fire_back", "storm"]
+    assert t_arena in [[i.name for i in r] for r in runs]
 
 
 def test_the_commands_spread_longest_first() -> None:

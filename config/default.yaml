@@ -142,6 +142,11 @@ behaviors:
     air_margin: 1.0           # the flight back stays this far outside enemy anti-air it is not in
     air_step: 4.0             # no clear line back: straight away from the anti-air this far at a time
     air_skip: [LIBERATORAG]   # sieged: it cannot move
+    # Steven 2026-12-14 (deviation 290, "让残血撤退的机枪兵边退边打"): a hurt ground unit fires
+    # on the way back when its weapon is ready and an enemy is already in its range (one shot at
+    # the weakest, never a step toward it, then on back). false: it only runs, as before
+    fire_back: true
+    run_below: 0.15           # below this life it only runs, as fast as it can (no shot)
   blink_back:
     enabled: true
     priority: 80

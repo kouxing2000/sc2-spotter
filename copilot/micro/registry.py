@@ -33,13 +33,14 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
     """Implemented behaviors by id, highest priority first. A behavior whose config says
     `enabled: false` is still built: the switch decides, so it can be turned on mid-game.
     `race` None (micro_only): no macro behaviors but auto_deploy (_deploy_alone)."""
+    kite = Kite(cfg.behaviors.kite, cfg.threats)  # low_hp_retreat fires back with its helpers
     behaviors: list[Behavior] = [
         EffectDodge(cfg.behaviors.effect_dodge, cfg.threats),
         BanelingSplit(cfg.behaviors.baneling_split, cfg.threats, cfg.game.race),
-        LowHpRetreat(cfg.behaviors.low_hp_retreat, cfg.threats),
+        LowHpRetreat(cfg.behaviors.low_hp_retreat, cfg.threats, kite),
         BlinkBack(cfg.behaviors.blink_back),
         AutoJoin(cfg.behaviors.auto_join, cfg.threats),
-        Kite(cfg.behaviors.kite, cfg.threats),
+        kite,
         UnseenFire(cfg.behaviors.unseen_fire),
         Marcher(cfg.behaviors.march),
         SupportSafety(cfg.behaviors.support_safety),

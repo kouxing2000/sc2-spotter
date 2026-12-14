@@ -77,6 +77,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.lowhp",
         "a hurt marine under attack: low_hp_retreat backs it off; --compare: on/off, lived?",
     ),
+    "fire_back": (
+        "scenarios.fire_back",
+        "hurt marines vs roaches: low_hp_retreat fires on the way back (a shot when ready and in "
+        "range), only runs below run_below; on/off, a close fight, a win, a drop into the run",
+    ),
     "blink": (
         "scenarios.blink",
         "a hurt, shieldless stalker under attack (plays Protoss): blink_back blinks it away",

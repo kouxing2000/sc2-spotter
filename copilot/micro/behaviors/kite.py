@@ -245,13 +245,17 @@ class Kite(BehaviorBase):
         weapon hits (a viking air units, a banshee ground units)."""
         return self.air.against(unit, e) > 0 if unit.is_flying else not e.is_flying
 
-    def target_in_range(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
+    def target_in_range(
+        self, unit: UnitView, snap: Snapshot, slack: float = IN_RANGE_SLACK
+    ) -> UnitView | None:
+        """The enemy within our range + `slack` with the least health left (low_hp_retreat's
+        shot on the way back: a negative slack, well inside, so it takes no step toward it)."""
         close = [
             e
             for e in snap.enemies
             if self.shoots(unit, e)
             and self.targetable(e, snap)
-            and edge(unit, e) <= self.range_against(unit, e) + IN_RANGE_SLACK
+            and edge(unit, e) <= self.range_against(unit, e) + slack
         ]
         if not close:
             return None

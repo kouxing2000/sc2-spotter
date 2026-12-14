@@ -373,6 +373,17 @@ class LowHpRetreatConfig(BehaviorConfig):
     air_margin: float = Field(default=1.0, ge=0.0)
     air_step: float = Field(default=4.0, gt=0.0)
     air_skip: list[UnitName] = ["LIBERATORAG"]  # sieged: it cannot move
+    # Steven 2026-12-14 (deviation 290): a hurt ground unit fires on the way back, its weapon
+    # ready and an enemy already in its range (one shot, never a step toward it), while its
+    # life is at least run_below; below that it only runs. false: the run alone, as before
+    fire_back: bool = True
+    run_below: float = Field(default=0.15, ge=0.0, lt=1.0)
+
+    @model_validator(mode="after")
+    def _run_below(self) -> LowHpRetreatConfig:
+        if self.run_below > self.hp_threshold:
+            raise ValueError("run_below above hp_threshold: no hurt unit would fire back")
+        return self
 
 
 class BlinkBackConfig(BehaviorConfig):

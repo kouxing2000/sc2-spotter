@@ -30,6 +30,8 @@ lean:
             covers: [auto_join]
           - kite_amove: scenario kite_amove
             covers: [kite, unseen_fire, auto_join]
+          - fire_back: scenario fire_back  # hurt marines fire on the way back, on and off; a close fight, a win; a drop below run_below (deviation 290)
+            covers: [low_hp_retreat, low_hp_retreat.fire_back]
           - storm: scenario storm
             covers: [effect_dodge]
       - p-arena:  # Protoss in the arena; blink last (debug upgrades)
