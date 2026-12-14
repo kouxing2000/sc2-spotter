@@ -31,7 +31,7 @@ from copilot.team_maps import (
     BANK_LIFE,
     DESELECT_INIT,
     GAS_OFF,
-    SPEND,
+    LEND_ABOVE,
     TEAMMATE_MARKER,
     bank_marker,
     make_team_map,
@@ -265,13 +265,12 @@ def test_the_teammate_script() -> None:
     after = ["    " + line for line in (*GAS_OFF, DESELECT_INIT, BANK_INIT)]
     assert lines[ai + 1 : ai + 1 + len(after)] == after
     assert "AISetGasPeonCountOverride(2, -1, 0);" in GAS_OFF
-    # Steven's money for the teammate: after the second alliance block, which would clear it
-    # (libNtve_gf_SetAllianceOneWay clears the alliance first; S10k), in the melee init
-    spend = lines.index("    " + SPEND)
-    second = max(i for i, line in enumerate(lines) if "SetAllianceOneWay(1, 2," in line)
-    assert spend > second and lines[spend + 1] == "    return true;"
-    assert spend < lines.index("bool gt_Other_Func (bool testConds, bool runActions) {")
-    assert script.count(SPEND) == 1
+    # Steven's money for the teammate: only while he has over 400 minerals, set by the bank
+    # trigger each loop it changes (S10n); never at init (the second alliance block clears it)
+    assert LEND_ABOVE == 400
+    assert "    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > 400;" in lines
+    assert "        PlayerSetAlliance(1, c_allianceIdSpend, 2, lend);" in lines
+    assert script.count("PlayerSetAlliance(") == 1
     assert 'UnitCreate(1, "InvisibleTargetDummy"' in script  # not a larva: S10m
     assert "PlayerGetPropertyInt(2, c_playerPropMinerals) + 1" in script
     assert lines.index("void gt_CopilotBank_Init () {") < lines.index(
@@ -284,7 +283,7 @@ def test_the_teammate_script() -> None:
     assert "UnitSelect(EventUnit(), 1, false);" in script
     plain = team_script(MELEE_SCRIPT, TEAMS, "2v2")
     assert TEAMMATE_MARKER not in plain and "AIStart" not in plain
-    assert SPEND not in plain and "AISetGasPeonCountOverride" not in plain
+    assert "PlayerSetAlliance" not in plain and "AISetGasPeonCountOverride" not in plain
     assert BANK_INIT not in plain
     with pytest.raises(ValueError, match="MeleeInitAI"):
         team_script(MELEE_SCRIPT.replace("MeleeInitAI();", ""), TEAMS, "2v2", teammate=True)
@@ -467,3 +466,11 @@ def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
     assert mate.lent(bot) == (0, 0)
     mate.bank.see_bank(10, 0)
     assert mate.lent(bot) == (250, 0)
+    bot.minerals, bot.vespene = 400, 900  # type: ignore[attr-defined]
+    assert mate.lent(bot) == (0, 0)  # the map lets it only over 400 minerals, gas too
+    bot.minerals = 450  # type: ignore[attr-defined]
+    assert mate.lent(bot) == (50, 500)
+    mate.cfg = mate.cfg.model_copy(update={"borrow_above": 100})
+    assert mate.lent(bot) == (50, 500)  # under 400 counts as 400
+    mate.cfg = mate.cfg.model_copy(update={"borrow_above": 0})
+    assert mate.lent(bot) == (0, 0)

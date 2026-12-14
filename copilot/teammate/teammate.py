@@ -49,7 +49,7 @@ from copilot.config import Config
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
-from copilot.team_maps import bank_marker
+from copilot.team_maps import LEND_ABOVE, bank_marker
 from copilot.teammate import plan as P
 from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center
 from copilot.teammate.bank import Bank, allowance
@@ -418,8 +418,13 @@ class Teammate:
         return minerals, gas
 
     def lent(self, bot: Any) -> tuple[int, int]:
-        """(minerals, gas) of Steven's it may spend now (teammate.borrow_above)."""
+        """(minerals, gas) of Steven's it may spend now (teammate.borrow_above). The map lets it
+        only while he has over LEND_ABOVE minerals (its gas too), so a lower borrow_above
+        counts as that."""
         above, exact = self.cfg.borrow_above, self.bank.exact
+        if above <= 0 or int(bot.minerals) <= LEND_ABOVE:
+            return 0, 0
+        above = max(above, LEND_ABOVE)
         return (
             allowance(int(bot.minerals), above, exact),
             allowance(int(bot.vespene), above, exact),

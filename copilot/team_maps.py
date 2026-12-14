@@ -36,15 +36,25 @@ is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and
     reach them. Making them unselectable (c_unitStateSelectable) refused raw commands too.
   - `AISetGasPeonCountOverride(2, town, 0)` after MeleeInitAI (S10k): the campaign AI put 3 of
     its own probes on each assimilator besides the teammate's 3 (Steven saw 6/3, 2026-12-14)
-  - after the last alliance line, `PlayerSetAlliance(1, c_allianceIdSpend, 2, true)` (S10k):
-    the teammate may spend Steven's money (teammate.borrow_above decides when). The game pays
-    an order from its owner's bank first and the rest from the ally that lets it spend; the
-    second alliance block clears 1 -> 2 first, so the line must come after it
+  - the teammate may spend Steven's money only while he has more than LEND_ABOVE minerals:
+    the bank trigger below sets `PlayerSetAlliance(1, c_allianceIdSpend, 2, ...)` each game
+    loop that this changes (S10n). The game pays an order from its owner's bank first and the
+    rest from the ally that lets it spend (S10k), so with the alliance off below 400 the game
+    refuses the teammate's order instead of taking his money (Steven 2026-12-14: "你也别借我的
+    低于400"). teammate.borrow_above decides how much of the rest it plans
+    with; the game cannot cap it. At map init the second alliance block clears 1 -> 2 (S10k),
+    so it starts off
+  - Steven can still spend the teammate's money when his own runs short (S10j; his third
+    game: its bank fell from about 400 to 50). The control alliance 2 -> 1 (S10b) includes
+    spending, and the one permission is both his and the copilot's: without it every order we
+    give the teammate's units is refused (CantSpend, even with its own money; S10n). A trigger
+    on each order cannot switch it by the unit's owner: the game takes the money before the
+    trigger runs (S10o). Steven 2026-12-14 asked for it ("我不能借你"); open
   - two bank markers (S10m): InvisibleTargetDummy units of player 2 at its start, every state
     off (not selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2; a
     trigger every game loop sets their life to player 2's minerals + 1 and gas + 1. The API
     shows them (larvae left the observation at loop 1), so the teammate reads its bank
-    exactly (`bank_marker`) instead of estimating it, and sees what Steven spends from it
+    exactly (`bank_marker`) instead of estimating it
 A teammate map is marked (TEAMMATE_MARKER) so copilot/teams.py's map_problem tells it apart: it
 is no map for a Computer ally (that ally would sit idle).
 """
@@ -94,7 +104,8 @@ DESELECT_FUNCS = (
 GAS_OFF = tuple(
     f"AISetGasPeonCountOverride({TEAMMATE_PLAYER}, {town}, 0);" for town in (-1, 0, 1, 2, 3)
 )
-SPEND = f"PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, true);"
+# Steven's minerals over this: the teammate may spend his money (the map's own guard)
+LEND_ABOVE = 400
 BANK_LIFE = 100000  # a bank marker's life max: this + 1 (minerals) or + 2 (gas)
 BANK_KINDS = {1: "minerals", 2: "gas"}
 BANK_INIT = "gt_CopilotBank_Init();"
@@ -108,9 +119,11 @@ _STATES_OFF = (
     "Radarable",
 )
 BANK_FUNCS = (
-    "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m)",
+    "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m);",
+    f"// player 2 may spend player 1's money only while player 1 has over {LEND_ABOVE} (S10n)",
     "unit gv_copilotBankMinerals;",
     "unit gv_copilotBankGas;",
+    "bool gv_copilotLend;",
     "",
     "unit gf_CopilotBankMarker (int k) {",
     "    unit u;",
@@ -125,10 +138,16 @@ BANK_FUNCS = (
     "}",
     "",
     "bool gt_CopilotBank_Func (bool testConds, bool runActions) {",
+    "    bool lend;",
     "    UnitSetPropertyFixed(gv_copilotBankMinerals, c_unitPropLife, "
     f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropMinerals) + 1));",
     "    UnitSetPropertyFixed(gv_copilotBankGas, c_unitPropLife, "
     f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropVespene) + 1));",
+    f"    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > {LEND_ABOVE};",
+    "    if (lend != gv_copilotLend) {",
+    "        gv_copilotLend = lend;",
+    f"        PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, lend);",
+    "    }",
     "    return true;",
     "}",
     "",
@@ -193,7 +212,7 @@ def team_script(
         if line.strip() == BEFORE:
             out += [*block, line]
         elif line.strip() == AFTER:
-            out += [line, *block, *([indent + SPEND] if teammate else [])]
+            out += [line, *block]
         elif teammate and line.strip() == AI_ANCHOR:
             out += [
                 f"{indent}AIStart({TEAMMATE_PLAYER}, true, 0);",
