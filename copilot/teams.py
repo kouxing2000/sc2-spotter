@@ -134,19 +134,33 @@ def read_kind(path: Path) -> str | None:
 
 def read_team_map(path: Path) -> tuple[str | None, bytes]:
     """The map file's team mode (else None) and its MapInfo (the player slots)."""
+    kind, info, _ = read_team_map_full(path)
+    return kind, info
+
+
+def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool]:
+    """The map file's team mode (else None), its MapInfo, and whether it is a teammate map
+    (copilot/team_maps.py: player 2 commanded by the copilot)."""
     from copilot import mpq
+    from copilot.team_maps import TEAMMATE_MARKER
 
     files = mpq.read_all(path)
     script = files.get("MapScript.galaxy", b"").decode("utf-8", "replace")
-    return team_map_kind(script), files.get("MapInfo", b"")
+    return team_map_kind(script), files.get("MapInfo", b""), TEAMMATE_MARKER in script
 
 
-def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
+def map_problem(
+    mode: str, map_name: str, map_path: Path | None, teammate: bool = False
+) -> str | None:
     """Why this mode cannot be played on this map (None: it can). Only maps in Maps/Teams/
-    are read: a melee map is never a team map."""
+    are read: a melee map is never a team map. `teammate`: the ally is the copilot's
+    teammate (game.allies[0].controller), which needs a teammate map; a Computer ally
+    needs one that is not (its AI is off there)."""
     size = TEAM_SIZES[mode]
     in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
-    kind, map_info = read_team_map(map_path) if in_teams and map_path is not None else (None, b"")
+    kind, map_info, is_teammate = (
+        read_team_map_full(map_path) if in_teams and map_path is not None else (None, b"", False)
+    )
     if size == 1:
         if kind is not None:
             return (
@@ -171,7 +185,25 @@ def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
     problem = slots_problem(map_name, map_info, mode)  # a team map made before make-team checked
     if problem:
         return f"{problem}: make it from a map made for {players} players"
+    if teammate and not is_teammate:
+        return (
+            f"the teammate needs a teammate map (Maps/{TEAM_FOLDER}/*_{mode}_teammate, made by "
+            f"`copilot maps make-team Flat64 {mode} --teammate`); {map_name} is not one"
+        )
+    if is_teammate and not teammate:
+        return (
+            f"{map_name} is a teammate map: its script turns player 2's AI off, so a Computer "
+            f"ally would not play; use {map_name.removesuffix('_teammate')} or --teammate"
+        )
     return None
+
+
+def teammate_map(map_name: str) -> str:
+    """The teammate version of a 2v2 team map's name (Flat64_2v2 -> Flat64_2v2_teammate); a
+    name that already is one, or no 2v2 map, stays."""
+    if map_name.endswith("_2v2"):
+        return f"{map_name}_teammate"
+    return map_name
 
 
 # ---------------------------------------------------------------- where the enemies start

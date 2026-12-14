@@ -520,6 +520,9 @@ def restore_for(owners: tuple[int, ...], others: tuple[int, ...]) -> Restore:
     return Restore("units", others) if others else Restore("clear")
 
 
+ALLY = 2  # Unit.alliance of an ally (s2clientprotocol Alliance.Ally; copilot.teams.ALLY)
+
+
 class BurnySink:
     """Turns a `Command` into a burnysc2 `UnitCommand` for the bot's own unit.
 
@@ -530,8 +533,11 @@ class BurnySink:
     selection (`Restore`, set each step by begin_frame). auto_group's army update goes first,
     as it gives the selection back itself. Without it nothing changes."""
 
-    def __init__(self, bot: BotAI, wrap_group: int | None = None) -> None:
+    def __init__(self, bot: BotAI, wrap_group: int | None = None, ally: bool = False) -> None:
+        """`ally`: the 2v2 teammate's sink (copilot/teammate/): it sends to player 2's units,
+        which the teammate map lets player 1 command (spike S10b), and to no unit of ours."""
         self._bot = bot
+        self.ally = ally
         self._units: dict[int, Unit] | None = None
         self._toggles: list[tuple[int, Unit]] = []  # (ability, unit), sent by flush()
         self._ui: list[GroupAction] = []  # sent by flush(), as one request
@@ -557,7 +563,7 @@ class BurnySink:
         if self._units is None:
             self._units = {u.tag: u for u in self._bot.all_units}
         unit = self._units.get(tag)
-        if unit is None or not unit.is_mine:
+        if unit is None or (unit.alliance != ALLY if self.ally else not unit.is_mine):
             return False
         if command.toggle:
             self._toggles.append((command.ability_id, unit))

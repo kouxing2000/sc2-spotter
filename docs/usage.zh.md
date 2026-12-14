@@ -49,6 +49,7 @@ uv run copilot images download               # --yes：不问；--overwrite：�
 | `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
 | `--mode` | `1v1` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
 | `--ally` | 2v2 时你这边的电脑，`种族:难度:打法` | 随机种族，难度同第一个对手 |
+| `--teammate` | （play、simtest、autotest）盟友是副驾的队友，不是电脑：等于 `--mode 2v2`、神族盟友、地图的队友版（[2v2](#2v2)）；还很早（T1） | 关 |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
@@ -94,6 +95,12 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 - **结果**：按队伍算，你们两个一起赢或一起输。赛后摘要和 `runs\index.jsonl` 里有 `mode`、`allies`、`opponents`，还有每个玩家的结果。
 - **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
 - 副驾怎么对待盟友：见 [features.zh.md](features.zh.md#2v2-的盟友)。
+- **队友**（`--teammate`；还很早，是 [2v2 提案](2v2-proposal.md) 的 T1）：副驾自己替你打盟友，一个在自己基地的神族，不用 SC2 的电脑 AI。要用地图的队友版 `Maps\Teams\<图>_2v2_teammate`，由 `uv run copilot maps make-team Flat64 2v2 --teammate` 生成；`--map Flat64_2v2` 会选上它。那张图上你选不上、也指挥不了队友的兵。它在屏幕左边显示 `MATE: ...`。它还不会配合你、引导你，也不说话。
+
+  ```powershell
+  uv run copilot play --teammate --vs zerg --difficulty Easy
+  uv run copilot simtest --teammate --vs zerg --difficulty Easy --minutes 7
+  ```
 
 ## 聊天命令
 

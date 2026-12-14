@@ -1,0 +1,339 @@
+"""The 2v2 teammate (copilot/teammate/, T1): its books, its decisions, its map, its lineup and
+its commands, without SC2."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fakes import config
+from fakes_bot import SinkBot as FakeBot
+from fakes_bot import fake_bot
+from pydantic import ValidationError
+from s2clientprotocol import raw_pb2
+from sc2.game_state import ActionError, ActionRawUnitCommand
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
+from sc2.unit import Unit
+
+from copilot import main as cli
+from copilot import mpq, teams
+from copilot.config import TeammateConfig, TeammateStep
+from copilot.lease.ledger import BurnySink, CommandLedger
+from copilot.lease.models import Command
+from copilot.snapshot import OpenTerrain, SnapshotBuilder
+from copilot.team_maps import (
+    DESELECT_INIT,
+    TEAMMATE_MARKER,
+    make_team_map,
+    team_map_name,
+    team_script,
+)
+from copilot.teammate import plan as P
+from copilot.teammate.bank import Bank
+from copilot.teammate.teammate import Teammate
+
+MELEE_SCRIPT = "\r\n".join(
+    [
+        'include "TriggerLibs/NativeLib"',
+        "void InitLibs () {",
+        "    libNtve_InitLib();",
+        "}",
+        "bool gt_MeleeInitialization_Func (bool testConds, bool runActions) {",
+        "    MeleeInitResources();",
+        "    MeleeInitUnits();",
+        "    MeleeInitAI();",
+        "    MeleeInitOptions();",
+        "    return true;",
+        "}",
+    ]
+)
+TEAMS = ((1, 2), (3, 4))
+MOVE = AbilityId.MOVE_MOVE.value
+
+
+# ---------------------------------------------------------------- the bank (spike S10d)
+
+
+def test_the_bank_counts_what_the_fields_lost() -> None:
+    bank = Bank()
+    assert bank.minerals() == 50  # the start
+    bank.see_fields({1: 1800, 2: 900})  # first sight: counts from now on
+    bank.see_fields({1: 1790, 2: 895, 3: 1800})
+    assert bank.minerals() == 65
+    # two probes holding a trip each: taken from the fields, not in the bank yet
+    assert bank.minerals(carrying=2) == 55
+    assert bank.minerals(carrying_rich=1) == 58
+    bank.spend(50, 0)
+    assert bank.minerals() == 15
+    bank.refund(50, 0)  # the game refused the order
+    assert bank.minerals() == 65
+
+
+def test_the_bank_counts_gas_and_reservations() -> None:
+    bank = Bank()
+    bank.see_geysers({7: 2250})
+    bank.see_geysers({7: 2242})
+    assert bank.gas() == 8 and bank.gas(carrying=1) == 4
+    bank.reserve(100, 0)
+    assert bank.reserved_minerals == 100 and bank.minerals() == 50  # still in the game's bank
+    bank.release(150, 0)
+    assert bank.reserved_minerals == 0
+
+
+def test_a_refusal_pulls_the_estimate_under_the_price() -> None:
+    bank = Bank()
+    bank.see_fields({1: 1800})
+    bank.see_fields({1: 1440})  # 50 + 360 = 410
+    bank.too_high("minerals", 400, bank.minerals())
+    assert bank.minerals() == 395  # a trip under the price
+    bank.too_high("minerals", 400, 300)  # an estimate already under it: nothing to pull
+    assert bank.minerals() == 395
+
+
+# ---------------------------------------------------------------- what it builds
+
+
+def economy(**kw: Any) -> P.Economy:
+    base: dict[str, Any] = dict(
+        t=60.0,
+        supply_used=16,
+        supply_cap=23,
+        minerals=0,
+        gas=0,
+        workers=16,
+        bases_ready=1,
+        bases=1,
+        pylons_coming=0,
+        gateways=1,
+        cores=0,
+        cores_ready=0,
+        assimilators=0,
+        assimilators_ready=0,
+        free_geysers=2,
+        producers=2,
+        mineral_workers=16,
+        mineral_room=16,
+    )
+    return P.Economy(**{**base, **kw})
+
+
+def test_the_worker_target_counts_a_whole_base() -> None:
+    """A target of 16 + the assimilators it had stopped the opening at 16 supply (first game,
+    2026-12-13): the 17 assimilator waited for probes that waited for it."""
+    cfg = TeammateConfig()
+    e = economy()
+    assert P.worker_target(e, cfg) == 22  # 16 on minerals, 2 x 3 on gas
+    assert P.wants_probe(e, cfg)
+    assert P.worker_target(replace(e, bases=3), cfg) == cfg.max_workers
+    assert not P.wants_probe(replace(e, supply_used=23), cfg)  # supply blocked
+
+
+def test_the_opening_waits_for_its_supply_and_skips_what_cannot_be() -> None:
+    steps = [
+        TeammateStep(supply=14, item="PYLON"),
+        TeammateStep(supply=17, item="ASSIMILATOR"),
+        TeammateStep(supply=18, item="GATEWAY"),
+    ]
+    assert P.opening_step(steps, 0, economy(supply_used=13)) == (0, None)
+    assert P.opening_step(steps, 0, economy(supply_used=14)) == (0, "PYLON")
+    assert P.opening_step(steps, 1, economy(supply_used=17)) == (1, "ASSIMILATOR")
+    # no free geyser: that step is passed over
+    assert P.opening_step(steps, 1, economy(supply_used=18, free_geysers=0)) == (2, "GATEWAY")
+    assert P.opening_step(steps, 3, economy()) == (3, None)
+
+
+def test_after_the_opening() -> None:
+    cfg = TeammateConfig()
+    calm = economy(supply_used=30, supply_cap=47, producers=3, workers=24, mineral_workers=10)
+    assert P.after_opening(calm, cfg) == ["CYBERNETICSCORE", "ASSIMILATOR"]
+    # free supply under supply_ahead + 2 a producer: a pylon first
+    tight = replace(calm, supply_used=40)
+    assert P.after_opening(tight, cfg)[0] == "PYLON"
+    assert not P.supply_needed(replace(tight, pylons_coming=2), cfg)
+    assert not P.supply_needed(replace(tight, supply_cap=200, supply_used=199), cfg)
+    # its base full: a nexus, when none is on the way
+    full = replace(calm, cores=1, mineral_workers=16, assimilators=2)
+    assert P.after_opening(full, cfg) == ["NEXUS"]
+    assert "NEXUS" not in P.after_opening(replace(full, bases=2), cfg)
+    # money left over: another gateway, up to gateways_per_base a finished base
+    rich = replace(full, mineral_workers=10, minerals=300)
+    assert P.after_opening(rich, cfg) == ["GATEWAY"]
+    assert P.after_opening(replace(rich, gateways=3), cfg) == []
+    # gas banked: no more assimilators, and one probe each
+    assert "ASSIMILATOR" not in P.after_opening(replace(calm, gas=P.GAS_ENOUGH), cfg)
+    assert P.gas_workers(P.GAS_PLENTY, 3) == 1 and P.gas_workers(0, 3) == 3
+
+
+def test_it_waits_for_the_unit_the_mix_wants() -> None:
+    """Taking a cheaper one instead made zealot after zealot while the gas piled up (first
+    games: 11 zealots, 1 stalker, 1000 gas)."""
+    mix = {"ZEALOT": 1.0, "STALKER": 2.0}
+    have = {"ZEALOT": 1.0, "STALKER": 0.0}
+    yes = {"ZEALOT": True, "STALKER": True}
+    assert P.unit_choice(mix, have, yes, yes) == "STALKER"
+    assert P.unit_choice(mix, have, yes, {"ZEALOT": True, "STALKER": False}) is None
+    # no core yet: the stalker is not allowed, so the zealot
+    assert P.unit_choice(mix, have, {"ZEALOT": True}, yes) == "ZEALOT"
+
+
+# ---------------------------------------------------------------- its map
+
+
+def test_the_teammate_script() -> None:
+    script = team_script(MELEE_SCRIPT, TEAMS, "2v2", teammate=True)
+    lines = script.split("\r\n")
+    assert (
+        "    libNtve_gf_SetAllianceOneWay(2, 1, "
+        "libNtve_ge_AllianceSetting_AllyWithSharedVisionControlAndSpending);" in lines
+    )
+    assert (
+        "    libNtve_gf_SetAllianceOneWay(1, 2, libNtve_ge_AllianceSetting_AllyWithSharedVision);"
+        in lines
+    )
+    assert not any("libNtve_gf_SetAlliance(1, 2," in line for line in lines)
+    assert (
+        "libNtve_gf_SetAlliance(3, 4, libNtve_ge_AllianceSetting_AllyWithSharedVision);" in script
+    )
+    ai = lines.index("    MeleeInitAI();")
+    assert lines[ai - 1] == "    AIStart(2, true, 0);"  # before the melee AI: S10b's pre2
+    assert lines[ai + 1] == "    " + DESELECT_INIT
+    assert lines.index(TEAMMATE_MARKER) < lines.index(
+        "bool gt_MeleeInitialization_Func (bool testConds, bool runActions) {"
+    )
+    assert "TriggerAddEventUnitSelected(t, null, 1, true);" in script  # S10h's desel_event
+    assert "UnitSelect(EventUnit(), 1, false);" in script
+    plain = team_script(MELEE_SCRIPT, TEAMS, "2v2")
+    assert TEAMMATE_MARKER not in plain and "AIStart" not in plain
+    with pytest.raises(ValueError, match="MeleeInitAI"):
+        team_script(MELEE_SCRIPT.replace("MeleeInitAI();", ""), TEAMS, "2v2", teammate=True)
+
+
+def test_make_a_teammate_map(tmp_path: Path) -> None:
+    source = tmp_path / "Melee" / "Four.SC2Map"
+    objects = "".join(
+        f'<ObjectPoint Id="{i}" Position="{10 + i},{20 + i},0" Type="StartLoc"/>' for i in range(4)
+    )
+    mpq.write(
+        source,
+        {
+            "MapScript.galaxy": MELEE_SCRIPT.encode(),
+            "Objects": f"<PlacedObjects>{objects}</PlacedObjects>".encode(),
+        },
+    )
+    made = make_team_map(source, "2v2", tmp_path, teammate=True)
+    assert made == tmp_path / "Teams" / "Four_2v2_teammate.SC2Map"
+    assert team_map_name("Four", "2v2") == "Four_2v2"
+    kind, _, mate = teams.read_team_map_full(made)
+    assert kind == "2v2" and mate
+    assert teams.map_problem("2v2", made.stem, made, teammate=True) is None
+    # a Computer ally on it would not play (its AI is off there)
+    assert "turns player 2's AI off" in str(teams.map_problem("2v2", made.stem, made))
+    plain = make_team_map(source, "2v2", tmp_path)
+    assert "needs a teammate map" in str(teams.map_problem("2v2", plain.stem, plain, teammate=True))
+    with pytest.raises(ValueError, match="a 2v2 map"):
+        make_team_map(source, "3v3", tmp_path, teammate=True)
+    assert teams.teammate_map("Flat64_2v2") == "Flat64_2v2_teammate"
+    assert teams.teammate_map("Flat64_2v2_teammate") == "Flat64_2v2_teammate"
+
+
+# ---------------------------------------------------------------- its lineup
+
+
+def test_the_teammate_in_the_config() -> None:
+    cfg = config(
+        {"game": {"mode": "2v2", "allies": [{"race": "protoss", "controller": "teammate"}]}}
+    )
+    assert cfg.game.has_teammate and cfg.teammate.mode == "coach"  # 陪练: Steven's default
+    assert not config({"game": {"mode": "2v2"}}).game.has_teammate
+    with pytest.raises(ValidationError, match="protoss for now"):
+        config({"game": {"mode": "2v2", "allies": [{"race": "zerg", "controller": "teammate"}]}})
+    with pytest.raises(ValidationError, match="Computers only"):
+        config({"game": {"opponent": {"race": "zerg", "controller": "teammate"}}})
+
+
+def namespace(**kw: Any) -> argparse.Namespace:
+    base = dict(
+        command="simtest",
+        race="terran",
+        vs=None,
+        mode=None,
+        ally=None,
+        teammate=False,
+        difficulty=None,
+        ai_build=None,
+        map=None,
+        config=None,
+        build=None,
+        assist=None,
+    )
+    return argparse.Namespace(**{**base, **kw})
+
+
+def test_the_command_line_teammate() -> None:
+    game = cli._load_unchecked(namespace(teammate=True, vs="zerg", difficulty="Easy")).game
+    assert game.mode == "2v2" and game.has_teammate
+    assert game.allies[0].race == "protoss" and game.map == "Flat64_2v2_teammate"
+    assert [o.difficulty for o in game.opponents] == ["Easy", "Easy"]
+    chosen = cli._load_unchecked(namespace(teammate=True, map="Yellowjacket_2v2")).game
+    assert chosen.map == "Yellowjacket_2v2_teammate"
+    computer = cli._load_unchecked(namespace(mode="2v2", ally="terran")).game
+    assert not computer.has_teammate and computer.map == "Flat64_2v2"
+    with pytest.raises(teams.TeamError, match="only in 2v2"):
+        cli._lineup_changes(namespace(teammate=True, mode="1v1"), config())
+
+
+# ---------------------------------------------------------------- its commands
+
+
+def add(bot: FakeBot, tag: int, alliance: int) -> None:
+    proto = raw_pb2.Unit(tag=tag, unit_type=UnitTypeId.ZEALOT.value, alliance=alliance)
+    bot.all_units.append(Unit(proto, bot))  # type: ignore[arg-type]
+
+
+def test_the_teammate_sink_sends_to_player_2_only() -> None:
+    bot = FakeBot()
+    add(bot, 1, raw_pb2.Self)
+    add(bot, 2, raw_pb2.Ally)
+    add(bot, 3, raw_pb2.Enemy)
+    mate = BurnySink(bot, ally=True)  # type: ignore[arg-type]
+    move = Command(MOVE, (10.0, 10.0))
+    assert mate.send(2, move) and not mate.send(1, move) and not mate.send(3, move)
+    copilot = BurnySink(bot)  # type: ignore[arg-type]  # the copilot's own: still only ours
+    assert copilot.send(1, move) and not copilot.send(2, move)
+    assert [c.unit.tag for c in bot.done] == [2, 1]
+
+
+def test_the_teammate_ledger_commands_only_its_units() -> None:
+    """Its lease domain: player 2's units this step (rule 4: no lease, no command)."""
+    bot = FakeBot()
+    add(bot, 1, raw_pb2.Self)
+    add(bot, 2, raw_pb2.Ally)
+    mate = Teammate(config(), BurnySink(bot, ally=True))  # type: ignore[arg-type]
+    mate.tags = frozenset({2})
+    assert mate.owns(2) and not mate.owns(1)
+    assert isinstance(mate.ledger, CommandLedger)
+    assert mate._issue(2, Command(MOVE, (5.0, 5.0)), "test")
+    assert not mate._issue(1, Command(MOVE, (5.0, 5.0)), "test")  # Steven's: refused
+    assert mate.ledger.stats.refused == 1 and mate.stats["orders"] == 1
+    assert mate.status_text().startswith("MATE: ")  # ASCII (S4)
+
+
+def test_the_copilot_does_not_see_the_teammates_commands() -> None:
+    """Player 2's commands show up in player 1's observation (shared control): the copilot's
+    intent detection and ledger would take them for Steven's."""
+    steven = ActionRawUnitCommand(1, 877, [10], False, Point2((59.5, 33.4)))
+    mate = ActionRawUnitCommand(1, 877, [20, 21], False, Point2((40.0, 40.0)))
+    bot = fake_bot([steven, mate])
+    bot.state.action_errors = [ActionError(1, 10, 9), ActionError(1, 20, 9)]
+    builder = SnapshotBuilder()
+    both = builder.take(bot, 3, OpenTerrain())
+    assert len(both.commands) == 2 and len(both.errors) == 2
+    builder.foreign_tags = frozenset({20, 21})
+    snap = builder.take(bot, 4, OpenTerrain())
+    assert [c.unit_tags for c in snap.commands] == [(10,)]
+    assert [e.unit_tag for e in snap.errors] == [10]

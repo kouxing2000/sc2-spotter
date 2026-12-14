@@ -95,4 +95,5 @@ This copies Flat64 and, in its map script, makes players 1 and 2 allies (with sh
 
 - The copilot plays 2v2 on it (`--mode 2v2`, see [usage.md](usage.md#2v2)); choosing 2v2 in the start window uses it.
 - Spike S8 uses it too: `uv run python -m spikes.s8_teams --map Flat64_2v2`.
+- `--teammate` makes the teammate version, `Maps\Teams\Flat64_2v2_teammate.SC2Map`, for the copilot's 2v2 teammate (`--teammate` on play, simtest and autotest; [usage.md](usage.md#2v2)). Its script also gives player 2's control and spending to player 1 (one way), keeps player 2's own computer AI from playing, and keeps you from selecting player 2's units. A computer ally does not play on it, and the teammate plays only on it.
 - 3v3 and 4v4 need maps with 6 and 8 start locations, which the Melee pack does not have.

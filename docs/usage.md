@@ -49,6 +49,7 @@ This is what the start window runs in the end (its "Same as" line). Arguments yo
 | `--vs` | `terran` `protoss` `zerg` `random`, or `race:difficulty:style` (for example `zerg:Hard:Rush`); in 2v2 one per opponent, separated by commas | `zerg` |
 | `--mode` | `1v1` `2v2` (`3v3` and `4v4` have no maps yet and are refused) | `1v1` |
 | `--ally` | your computer ally in 2v2, `race:difficulty:style` | a random race, the first opponent's difficulty |
+| `--teammate` | (play, simtest, autotest) the ally is the copilot's teammate, not the computer: means `--mode 2v2`, a Protoss ally and the map's teammate version ([2v2](#2v2)); early (T1) | off |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | the file name of any map in `Maps` (without `.SC2Map`) | `Simple64` |
@@ -94,6 +95,12 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 - **Result**: per team; you and your ally win or lose together. The post-game summary and `runs\index.jsonl` have `mode`, `allies`, `opponents`, and each player's result.
 - **Coach**: when the two opponents are different races, the build and the matchup follow the first opponent, and the terminal says `vs 2 races, the matchup of the first`.
 - How the copilot treats your ally: [features.md](features.md#2v2-your-ally).
+- **Teammate** (`--teammate`; early, T1 of [the 2v2 proposal](2v2-proposal.md), in Chinese): the copilot plays your ally itself, a Protoss on its own base, instead of SC2's computer AI. It needs the map's teammate version, `Maps\Teams\<map>_2v2_teammate`, made by `uv run copilot maps make-team Flat64 2v2 --teammate`; `--map Flat64_2v2` picks it. On that map you cannot select or command the teammate's units. It says `MATE: ...` at the left of the screen. It does not work with you, guide you or talk yet.
+
+  ```powershell
+  uv run copilot play --teammate --vs zerg --difficulty Easy
+  uv run copilot simtest --teammate --vs zerg --difficulty Easy --minutes 7
+  ```
 
 ## Chat commands
 

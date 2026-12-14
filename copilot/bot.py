@@ -36,8 +36,13 @@ from copilot.snapshot import BaseInfo, GridTerrain, ObservedError, Point, Snapsh
 from copilot.telemetry.log import NullTelemetry, Telemetry
 from copilot.telemetry.runlog import RUN_LOG
 
+ALLY = 2  # Unit.alliance of an ally (copilot.teams.ALLY)
+MATE_LINE_AT = (0.005, 0.60)  # the teammate's status line on the screen (fractions)
+
 if TYPE_CHECKING:
     from sc2.unit_command import UnitCommand
+
+    from copilot.teammate.teammate import Teammate
 
 
 class ScenarioHooks(Protocol):
@@ -75,6 +80,15 @@ class CopilotBot(BotAI):
         wrap = group.temp_group if group.wraps_selection else None
         self.raw_affects_selection = wrap is not None
         self.sink = BurnySink(self, wrap_group=wrap)
+        # the 2v2 teammate (player 2, game.allies[0].controller teammate; copilot/teammate/):
+        # its own ledger and sink, run after the pipeline each step
+        self.teammate: Teammate | None = None
+        self._mate_sink: BurnySink | None = None
+        if cfg.game.has_teammate:
+            from copilot.teammate.teammate import Teammate
+
+            self._mate_sink = BurnySink(self, ally=True)
+            self.teammate = Teammate(cfg, self._mate_sink, emit=self.telemetry.emit)
         self._micro_only = bool(getattr(scenario, "micro_only", False))
         errors = cfg.game.behavior_errors  # play: isolate a behavior's error when a person plays
         self._isolate = errors == "isolate" or (errors == "play" and interactive)
@@ -209,6 +223,10 @@ class CopilotBot(BotAI):
                 return
         started = time.perf_counter()
         refused, self._refused = self._refused, []
+        if self.teammate is not None:  # its units' commands are its own (copilot/teammate/)
+            self._builder.foreign_tags = frozenset(
+                u.tag for u in self.all_units if u.alliance == ALLY
+            )
         snap = self._builder.take(self, iteration, self._terrain, refused)
         self.copilot.add_part_ms("snapshot", started)
         for lap, ms in self._builder.laps.items():  # its sections, totals so far
@@ -222,23 +240,43 @@ class CopilotBot(BotAI):
         self.sink.begin_frame(restore_for(snap.selection, snap.selected_other))
         pressed = self.hotkeys.drain() if self.hotkeys is not None else []
         self.copilot.step(snap, pressed)
+        if self.teammate is not None and self._mate_sink is not None:
+            mate = time.perf_counter()
+            self._mate_sink.begin_frame()
+            self.teammate.step(self)
+            self.copilot.add_part_ms("teammate", mate)
         if self.cfg.overlay.enabled:
             drawn = time.perf_counter()
             draw(self.client, snap, self.copilot, self.cfg.overlay)
+            if self.teammate is not None:  # its line, ASCII (S4)
+                mate_cfg = self.cfg.teammate
+                self.client.debug_text_screen(
+                    self.teammate.status_text(),
+                    MATE_LINE_AT,
+                    color=mate_cfg.color,
+                    size=self.cfg.overlay.label_size,
+                )
             self.copilot.add_part_ms("overlay", drawn)
         self.copilot.record_step_ms((time.perf_counter() - started) * 1000, snap.loop)
         # Awaited requests, outside the timed pipeline and only when something is queued.
         # Their wall time goes to step_parts_ms too ("await:..."): a round trip to the game
         # each, not in on_step_ms
-        for part, request in (
+        awaits = [
             ("await:send", self.sink.flush),
             ("await:placement", self._answer_placement),
             ("await:queries", self._answer_queries),
             ("await:chat", self._send_chat),
-        ):
+        ]
+        if self.teammate is not None:
+            awaits.append(("await:teammate", self._answer_teammate))
+        for part, request in awaits:
             awaited = time.perf_counter()
             await request()
             self.copilot.add_part_ms(part, awaited)
+
+    async def _answer_teammate(self) -> None:
+        if self.teammate is not None:
+            await self.teammate.answer(self)
 
     def _left_game(self) -> None:
         """After leaving the game in on_step: burnysc2's _after_step still runs, and when the
@@ -278,7 +316,11 @@ class CopilotBot(BotAI):
             refused.append(result)
             command = raw.unit_command
             for tag in command.unit_tags:
-                self._refused.append(ObservedError(tag, command.ability_id, result.name))
+                error = ObservedError(tag, command.ability_id, result.name)
+                if self.teammate is not None and self.teammate.owns(tag):
+                    self.teammate.inbox.append(error)  # its own ledger's (copilot/teammate/)
+                else:
+                    self._refused.append(error)
         return refused
 
     def _base_info(self) -> BaseInfo:
@@ -360,6 +402,8 @@ class CopilotBot(BotAI):
         gc.unfreeze()  # the next game in this process (scenario --compare) frees this one's
         self.close()
         linger = self.end_linger_s()
+        if self.teammate is not None:
+            self.telemetry.emit("teammate_end", **self.teammate.summary())
         self.telemetry.emit(
             "end",
             result=game_result.name,

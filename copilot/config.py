@@ -141,6 +141,10 @@ class OpponentConfig(_Strict):
     # The computer's style: burnysc2's AIBuild (Computer(..., ai_build=...)); RandomBuild lets
     # the AI pick one of the others each game.
     ai_build: str = "RandomBuild"
+    # who plays it: the Computer's own AI, or (an ally in 2v2 only) the copilot's teammate
+    # (copilot/teammate/, docs/2v2-proposal.md; Steven 2026-12-13: "做 B", "队友先用神族"):
+    # SC2 still gets a Computer slot, whose AI the teammate map turns off (team_maps.py)
+    controller: Literal["computer", "teammate"] = "computer"
 
     @field_validator("difficulty")
     @classmethod
@@ -229,6 +233,29 @@ class GameConfig(_Strict):
             raise ValueError(f"game.allies: {size - 1} in {data['mode']}, not {len(allies)}")
         data.update(opponents=opponents, allies=allies, opponent=opponents[0])
         return data
+
+    @model_validator(mode="after")
+    def _teammate(self) -> GameConfig:
+        """The teammate plays on our side, in 2v2, Protoss (T1)."""
+        if any(o.controller != "computer" for o in (self.opponent, *self.opponents)):
+            raise ValueError(
+                "game.opponents: Computers only; the teammate is an ally (game.allies)"
+            )
+        if self.has_teammate:
+            if self.mode != "2v2":
+                raise ValueError(f"game.allies: a teammate only in 2v2, not {self.mode}")
+            race = self.allies[0].race
+            if race != "protoss":
+                raise ValueError(
+                    f"game.allies: the teammate plays protoss for now (Steven 2026-12-13: "
+                    f"队友先用神族), not {race}"
+                )
+        return self
+
+    @property
+    def has_teammate(self) -> bool:
+        """The ally is the copilot's teammate (2v2), not a Computer."""
+        return any(a.controller == "teammate" for a in self.allies)
 
     def lineup(self) -> tuple[list[OpponentConfig], list[OpponentConfig]]:
         """The Computers on our side and on theirs."""
@@ -1862,8 +1889,79 @@ class RaceConfig(_Strict):
         return v
 
 
+class TeammateArmyConfig(_Strict):
+    """The teammate's army (copilot/teammate/army.py: the simulated player's ArmyBrain)."""
+
+    every_s: float = Field(default=2.0, gt=0.0)  # one decision this often
+    defend_radius: float = Field(default=30.0, gt=0.0)  # enemies this near a base (ours or his)
+    rally_out: float = Field(default=6.0, ge=0.0)  # the rally: this far from the natural out
+    attack_supply: float = Field(default=30.0, ge=0.0)  # attack with this much army
+    attack_time_s: float | None = Field(default=360.0, ge=0.0)  # ... or from then on with
+    attack_min_supply: float = Field(default=16.0, ge=0.0)  # ... at least this much
+    engage_radius: float = Field(default=14.0, gt=0.0)  # a fight: enemy army this near ours
+    retreat_below: float = Field(default=0.6, ge=0.0)  # ours worth less than this of theirs
+    regroup_s: float = Field(default=25.0, ge=0.0)  # out of the fight this long after
+    arrive_radius: float = Field(default=8.0, gt=0.0)  # a target this near: reached
+
+
+class TeammateStep(_Strict):
+    """One step of the teammate's opening: make `item` once its supply is `supply` or more."""
+
+    supply: int = Field(ge=0, le=200)
+    item: UnitName
+
+
+def _teammate_opening() -> list[TeammateStep]:
+    """Three gateways on one base before the natural: two AIs attack early in 2v2 (the first
+    games with a 19 nexus lost the natural and most probes to two Easy Zergs at 3:00,
+    2026-12-13), as the Terran 2v2 default build is one base and three barracks."""
+    steps = [
+        (14, "PYLON"),
+        (16, "GATEWAY"),
+        (17, "ASSIMILATOR"),
+        (19, "GATEWAY"),
+        (20, "CYBERNETICSCORE"),
+        (21, "PYLON"),
+        (22, "ASSIMILATOR"),
+        (24, "GATEWAY"),
+        (28, "PYLON"),
+        (32, "NEXUS"),
+    ]
+    return [TeammateStep(supply=n, item=i) for n, i in steps]
+
+
+class TeammateConfig(_Strict):
+    """The copilot's 2v2 teammate (copilot/teammate/; docs/2v2-proposal.md). On when
+    game.allies[0].controller is teammate. T1: it plays its own Protoss game; it does not
+    coordinate, guide or talk yet (T2-T4)."""
+
+    # coach: 陪练, Steven's default (2026-12-13); carry and hands_off come later
+    mode: Literal["coach"] = "coach"
+    every_s: float = Field(default=0.5, gt=0.0)  # one macro look this often (game seconds)
+    opening: list[TeammateStep] = Field(default_factory=_teammate_opening)
+    workers_per_base: int = Field(default=16, ge=1)  # on minerals, each nexus
+    workers_per_gas: int = Field(default=3, ge=0, le=3)
+    max_workers: int = Field(default=44, ge=1)
+    max_bases: int = Field(default=3, ge=1)
+    # another nexus once the ones it has are this full (workers on minerals / their room) and
+    # the opening is done
+    expand_at: float = Field(default=0.85, gt=0.0, le=1.0)
+    gateways_per_base: float = Field(default=3.0, ge=0.0)
+    # gateway units, by share (made at gateways; no warp gate in T1)
+    army_mix: dict[UnitName, float] = Field(default_factory=lambda: {"ZEALOT": 1.0, "STALKER": 2.0})
+    supply_ahead: int = Field(default=3, ge=0)  # a pylon when free supply < this + 2 a producer
+    chrono: bool = True  # chrono boost a busy nexus (probes), later the gateways
+    # a building that has not shown this long after its probe was sent: given up (money back)
+    build_timeout_s: float = Field(default=25.0, gt=0.0)
+    army: TeammateArmyConfig = TeammateArmyConfig()
+    # the overlay's label at its army (ASCII only: S4) and its color
+    label: AsciiText = "MATE"
+    color: tuple[int, int, int] = (120, 255, 160)
+
+
 class Config(_Strict):
     game: GameConfig = GameConfig()
+    teammate: TeammateConfig = TeammateConfig()
     lease: LeaseConfig = LeaseConfig()
     intent: IntentConfig = IntentConfig()
     behaviors: BehaviorsConfig

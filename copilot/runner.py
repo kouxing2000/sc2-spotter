@@ -116,7 +116,12 @@ def run_copilot_game(
         problem = map_problem(cfg.game.mode, cfg.game.map, None)
     else:
         report = require(cfg.game.map)
-        problem = map_problem(cfg.game.mode, cfg.game.map, getattr(report, "map_path", None))
+        problem = map_problem(
+            cfg.game.mode,
+            cfg.game.map,
+            getattr(report, "map_path", None),
+            teammate=cfg.game.has_teammate,
+        )
     if problem is not None:
         print(f"[copilot] {problem}; not started", flush=True)
         raise SystemExit(EXIT_CONFIG_ERROR)

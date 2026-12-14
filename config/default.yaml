@@ -46,6 +46,54 @@ game:
   # Unattended games (autotest, scenario, simtest, suite, spike) never wait. Deviation 255.
   end_linger_s: 5.0
 
+# The 2v2 teammate (docs/2v2-proposal.md; Steven 2026-12-13): the copilot plays the ally itself,
+# a Protoss on its own base, when game.allies[0].controller is teammate (`copilot play
+# --teammate`, `simtest --teammate`, `autotest --teammate`; they mean 2v2 and a teammate map,
+# Maps/Teams/<map>_2v2_teammate: `copilot maps make-team <map> 2v2 --teammate`). On that map
+# player 2's own AI is off, Steven cannot select its units, and it commands them through its
+# own CommandLedger (rule 4). T1: it plays its own game; it does not coordinate, guide or talk
+# yet (T2-T4). Its line on the screen: MATE: <army phase> | probes N | supply U/C | bank M/G
+teammate:
+  mode: coach               # 陪练 (Steven's default); carry and hands_off come later
+  every_s: 0.5              # one macro look this often (game seconds)
+  # its opening: make item once its supply is at least supply. Three gateways on one base
+  # before the natural: two AIs attack early in 2v2 (a 19 nexus lost the natural and most
+  # probes to two Easy Zergs at 3:00, 2026-12-13)
+  opening:
+    - { supply: 14, item: PYLON }
+    - { supply: 16, item: GATEWAY }
+    - { supply: 17, item: ASSIMILATOR }
+    - { supply: 19, item: GATEWAY }
+    - { supply: 20, item: CYBERNETICSCORE }
+    - { supply: 21, item: PYLON }
+    - { supply: 22, item: ASSIMILATOR }
+    - { supply: 24, item: GATEWAY }
+    - { supply: 28, item: PYLON }
+    - { supply: 32, item: NEXUS }
+  workers_per_base: 16      # probes on minerals a nexus
+  workers_per_gas: 3        # an assimilator (one while 400+ gas is banked)
+  max_workers: 44
+  max_bases: 3
+  expand_at: 0.85           # another nexus once its bases are this full (after the opening)
+  gateways_per_base: 3.0
+  army_mix: { ZEALOT: 1.0, STALKER: 2.0 }   # gateway units by share (no warp gate in T1)
+  supply_ahead: 3           # a pylon when free supply < this + 2 a producer
+  chrono: true              # chrono boost a busy nexus (probes), later the gateways
+  build_timeout_s: 25.0     # a building not seen this long after its probe left: given up
+  army:                     # copilot/teammate/army.py, the simulated player's army brain
+    every_s: 2.0
+    defend_radius: 30.0     # enemies this near a base, its or Steven's: defend it
+    rally_out: 6.0          # the rally: this far out from its natural
+    attack_supply: 30.0     # attack with this much army
+    attack_time_s: 360.0    # ... or from then on with
+    attack_min_supply: 16.0 # ... at least this much
+    engage_radius: 14.0
+    retreat_below: 0.6      # its army worth less than this of theirs: back
+    regroup_s: 25.0
+    arrive_radius: 8.0
+  label: MATE               # its line on the screen (ASCII only: S4)
+  color: [120, 255, 160]
+
 lease:
   max_concurrent: 12
   max_fraction: 0.4

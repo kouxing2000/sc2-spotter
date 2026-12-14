@@ -474,3 +474,10 @@ Steven 要一个“像朋友一样”的 2v2 队友。设计提案是 `docs/2v2-
 - S10e：2 号的战役 AI 会守家（农民还手、14 格外闲着的狂热者被派过去），对照局里都不动；它不生产、不放星空加速。
 - S10f：PASS。PowerShell 5.1 经 WinRT `Windows.Media.SpeechSynthesis` 用康康合成中文（0.37 秒合成 5.56 秒的句子）；文字要经环境变量传。
 - S10g：PASS。2 号基地的能量看得到，我们对它放星空加速 Success，buff 看得到。
+
+### S10i 用 2 号的农民放建筑（2026-12-13，T1）
+
+- `docs/2v2-spikes/s10i_ally_build.py`，队友图（pre2 + desel_event），一局快速局（`runs/spikes/s10i-ally-build-20261213-224825`）。
+- 放置查询 `RequestQueryBuildingPlacement` 查 2 号水晶塔旁边的传送门：不给 `placing_unit_tag` 时回 `CantBuildTooFarFromBuildPowerSource`（按 1 号的电力算）；`placing_unit_tag` 填 2 号的农民就 Success；没电的地方还是 `CantBuildTooFarFromBuildPowerSource`。所以查询按放置单位的主人算电力。
+- 用 2 号的农民造传送门 Success，传送门出现；`RALLY_WORKERS` Success；`NEXUSTRAIN_PROBE` Success，训练时星灵枢纽的 `is_active` 是 true。
+- 钱不能这样查（T1 里试过，没留）：`ignore_resource_requirements=False` 的放置查询，就算放置单位是 2 号的农民，比的也是 1 号的钱。队友的估算是 45 时，150 的查询照样 Success；按它去“校准”，估算被抬高 77 次，游戏拒了 197 个命令（`runs/autotest/20261213-230755`）。队友的钱只能靠 S10d 的推算，加上被拒时往下压。

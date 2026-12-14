@@ -1247,3 +1247,21 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --buil
 ```powershell
 .venv\Scripts\python.exe docs\2v2-spikes\s10c_selection.py --deselect
 ```
+
+## 【需人工】2v2 队友 T1：和队友一起打一局（2026-12-13）
+
+T1 做完了：副驾替你打 2 号盟友（神族），自己运营、出兵、守家（也守你的家）、兵够了去打；还不配合你、不说话。详情见 `docs/progress.md` 的“2v2 队友 T1”一节（偏差 256–263），提案第 11 节。代码在分支 `claude/2v2-teammate`，还没合进 master，所以要在它的工作目录里跑：
+
+```powershell
+cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
+.venv\Scripts\copilot.exe play --teammate --vs zerg --difficulty Easy
+```
+
+（地图默认 `Flat64_2v2_teammate`；`--map Yellowjacket_2v2` 等天梯图也可以，会自动用它的队友版。）
+
+1. **屏幕左边**有一行 `MATE: gather | probes 22 | supply 36/47 | bank 150/400` 这样的：部队在干什么（gather / defend / attack / retreat）、探机数、人口、它估的矿和气。
+2. **选不上队友的兵**：框选、F2、单击它的狂热者，都不应该选上（一下就没了）。有没有闪一下、或者别扭的地方告诉我。
+3. **它自己打**：4:00 左右应该有 22 个以上探机、三个传送门、一些狂热者和追猎者；5:00 前后开分矿。你家门口被打时它的兵应该过来。
+4. 它的账不进赛后摘要：在 `runs\<时间>\events.jsonl` 里，`teammate_tick` 每 30 秒一条，`teammate_end` 是整局的。
+
+**告诉 Claude**：GT1 的数（4:00 时 22–24 个探机、36–37 人口，比真人的神族少，因为单矿三门）你觉得行不行；队友有没有添乱（挡路、乱跑、该守的没守）；要不要现在就合进 master、开局窗口里要不要加“盟友：电脑 / 队友”。当时在聊天里打 `!bug 队友`，事后能按时间找到。

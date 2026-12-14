@@ -11230,3 +11230,77 @@ burnysc2 7.3（`sc2/main.py` 的 `_host_game`）拿到结果、调完 `on_end`�
 - “打死”靠“命令没了的那一步目标还活着”。`game_step` 2 时空当有好几步；设到 8 时可能只有一步或没有（那一炮就不算），没试。
 - 只截了胜利画面；失败、F10 退出、投降时是什么画面没看（同样等 5 秒）。团队局（2v2）没跑。
 - 等的时候游戏还在走（实时），这 5 秒里你还能操作，副驾已经停了（`on_end` 关了热键和语音）。
+
+## 2v2 队友 T1：队友自己打一局（2026-12-13；偏差 256–）
+
+Steven 2026-12-13 定了方案 B（队友先用神族、默认陪练、先避免共同控制），说“进 T1”“go head implement it I will check back tomorrow”。T1 只让队友自己打（还不配合、不引导、不说话），提案是 `docs/2v2-proposal.md`（第 6、11 节）。分支 `claude/2v2-teammate`，没合进 master。
+
+### 做了什么
+
+- 地图：`copilot maps make-team <图> 2v2 --teammate` 写 `Maps\Teams\<图>_2v2_teammate.SC2Map`（`copilot/team_maps.py`）。脚本在普通队伍图上多三样（都是 spike 里验证过的）：1、2 号之间改成单向同盟（2 → 1 共享视野、控制和花钱，1 → 2 只共享视野，S10b）；`MeleeInitAI();` 前面加 `AIStart(2, true, 0);`，2 号的电脑 AI 不生产（S10b 的 pre2）；一个选中触发器，Steven 选中 2 号的单位就马上取消（S10h 的 desel_event）。脚本开头有一行标记，`copilot/teams.py` 读它：有队友时用普通队伍图、电脑盟友时用队友图，都拒绝。Flat64 和 8 张天梯 2v2 图都生成了；OldSunTempleLE 只有 2 个玩家位，和普通队伍图一样做不了。
+- 配置：`game.allies[0].controller: teammate`（默认 computer），只能在 2v2、只能是神族（`GameConfig` 检查）；新的一节 `teammate:`（`config/default.yaml`、`TeammateConfig`）。play、simtest、autotest 加 `--teammate`：等于 `--mode 2v2`、神族盟友、地图换成队友版（`--map Flat64_2v2` 会变成 `Flat64_2v2_teammate`）。
+- 队友 `copilot/teammate/`：
+  - `bank.py`：2 号的钱。按 S10d 推算（50 + 它矿区矿点少了多少 − 带在手上的 − 花掉的），气同理（气矿的 `vespene_contents`）。游戏回 `NotEnoughMinerals` / `NotEnoughVespene` 时把估算压到价格下面一趟。
+  - `plan.py`：纯函数。开局（`teammate.opening`，到人口就造），开局以后的规则（补水晶、开矿、控制核心、气矿、传送门），农民目标，出哪种兵。
+  - `army.py`：模拟玩家的 `ArmyBrain`（从 `scenarios/sim_army.py` 整个挪过来，没改；`sim_army.py` 留了转发）。Steven 的基地和他出门的部队也算进去：Steven 家门口有敌人就去守。
+  - `teammate.py`：每步看一遍（自己的单位、矿点、被拒的命令、死掉的单位、新出现的建筑），每 0.5 秒运营一次，每 2 秒部队一次。农民、气、分矿之间调农民、星空加速、造建筑、训练、集结。
+- 接进副驾（`copilot/bot.py`）：副驾这一步做完以后队友走一步（`step_parts_ms` 里是 `teammate`），放置查询和别的 await 请求一起发（`await:teammate`）；游戏拒绝的命令里 2 号单位的交给队友。屏幕左边一行 `MATE: gather | probes 22 | supply 36/47 | bank 150/400`（ASCII，颜色 `teammate.color`）。事件 `teammate_tick`（每 30 秒它的账）、`teammate_check`（4:00）、`teammate_refused`、`teammate_end`（摘要）。
+- 副驾的快照不看队友的命令：`SnapshotBuilder.foreign_tags` 是 2 号的单位，提到它们的命令和拒绝都不进 `Snapshot`，副驾的意图识别和账本不会把队友的命令当成 Steven 的。
+
+### 偏差
+
+- **256 没有“2 号视角的快照”**：提案写的是给队友造一个 2 号视角的 `Snapshot`。实际队友直接读 `BotAI`（1 号的观测，共享视野，2 号的单位都在 `all_units` 里，`alliance` 是 Ally），再加自己记的账。理由：`Snapshot` 的使用者都是给 Steven 的行为，队友 T1 只要单位列表和几个账；造一份没人用。T2 复用微操时再看要不要。
+- **257 队友的租约域是 2 号的全部单位，没有“人抢回”**：desel_event 让 Steven 选不上 2 号的单位（S10h），所以 2 号单位不会有人的命令。队友有自己的 `CommandLedger`（规则 4），`is_leased` 就是“这一步是 2 号的单位”；`BurnySink(ally=True)` 只发给 2 号的单位，副驾自己的 sink 照旧只发给 1 号的。
+- **258 名字**：提案里的 `--buddy`、“buddy 图”实际叫 `--teammate`、`<图>_2v2_teammate`，和配置 `controller: teammate` 一致。
+- **259 T1 不用折跃门，也不复用微操**：传送门直接训练；提案说躲技能、拉散这些“直接复用”，T1 没接（它们读的是 `Snapshot` 和副驾的租约），放到 T2。
+- **260 放建筑用放置查询，放置单位填 2 号的农民**：查询按放置单位的主人算电力（S10i）。一步里要问的点合成一个请求，`ignore_resource_requirements=True`。钱不能这样查：要求资源的查询比的是 1 号的钱（S10i），试过一次，估算被抬高，游戏拒了 197 个命令，已删掉。
+- **261 开局是单矿三门再开矿**（`teammate.opening`）：第一版 19 人口开矿，两个 Easy 虫族 3:00 一起来，分矿和大部分探机都没了。人族 2v2 的默认 build 也是单矿三兵营。
+- **262 兵种按比例等，不拿便宜的顶**：`unit_choice` 分开“可以造”（科技、人口）和“钱够”，想要的追猎者钱不够就等。原来钱不够就造狂热者，一局出了 11 个狂热者、1 个追猎者，气攒到 1000。
+- **263 气多了少采**：存气 ≥ 150 不再造气矿，≥ 400 时每个气矿只留 1 个探机（`plan.GAS_ENOUGH`、`GAS_PLENTY`）。传送门兵大多花矿，模拟对局里四个气矿采满，气攒到 1200。
+
+### 账算不准的几处（已修）
+
+- 开局卡在 16 人口：农民目标只算已有的气矿，17 人口的气矿等探机，探机等气矿。改成按满一个基地算（16 + 2 × 3）。
+- 探机进了气矿，观测里就没有这个单位，队友以为它丢了，一直派新的去（一局 130 个命令）。只有 `dead_units` 里的才从气矿名单里去掉。
+- 死掉的探机手上的矿还算在估算里。派去采气的探机手上的矿会扔掉（交在气矿），也还算着：估算多了几十，开局的分矿被拒，开局的下标又已经往后走了，分矿一直到开矿规则才补。现在：派采气挑空手的，扔掉的从估算里减；开局的一步被拒就回到那一步。
+
+### 闸门 GT1
+
+都是窗口模式、无人值守。simtest 里模拟玩家扮 Steven（人族，build `2v2rax`，profile careful，seed 1），队友是神族，对两个 Easy 电脑。
+
+| 局 | 4:00 队友农民 / 人口 / 兵 | 游戏拒绝队友的命令 | on_step p95 | 结果 | 墙钟 |
+|---|---|---|---|---|---|
+| simtest Flat64 对两个 Easy 虫族，7 分钟 | 22 / 36 / 14 | 0 | 7.5 ms（快速） | 平（420 秒到时） | 87 s |
+| simtest Flat64 对两个 Easy 虫族，12 分钟 | 24 / 36 / 6 | 1（NotEnoughMinerals） | 7.5 ms（快速） | **胜**，402.6 秒 | 84 s |
+| simtest Yellowjacket 对两个 Easy 人族，9 分钟 | 23 / 37 / 10 | 0 | 8.6 ms（快速） | **胜**，443.1 秒 | 130 s |
+| autotest 实时，对两个 Easy 虫族（3.3 分钟） | 3:00 时 22 / 30 / 6 | 0 | **7.6 ms**（实时，max 15.6） | PASS | 216 s |
+
+- 农民和人口：这个 build 的目标是 4:00 前满一个基地（16 + 2 × 3 = 22 个探机），开局最后一步是 32 人口开分矿。三局 4:00 都是 22–24 个探机、36–37 人口，到了它自己的目标。比真人的神族少（真人 4:00 一般 30 个以上、两个基地），因为单矿三门（偏差 261）；分矿 5:00–5:30 才好，7:00 时 41 个探机。具体的数要 Steven 定。
+- 拒绝：三局 simtest 一共 1 个（12 分钟那局，一个 NotEnoughMinerals）；修账以前的 autotest 一局 2–7 个。
+- p95：实时那局整个 on_step 7.6 ms，队友那一份平均 0.6 ms（`step_parts_ms.teammate` 1318 ms / 2214 步），放置查询 0.01 ms 一步。
+- 两个 Easy：两局打满的都赢了；7 分钟那局时间到了还没打完。
+
+我认为 GT1 过了，等 Steven 确认（尤其是 4:00 的数）。
+
+### 已知问题
+
+- autotest（副驾一个人、1 号不出兵）里两个 Easy 虫族 3:00 左右就来，队友的兵不够，探机死很多（6 分钟的一局里 4:00 只剩 7 个）。simtest 里有模拟玩家出兵，就没这事。
+- 气还是攒（4:00 400 多，7:00 500 多），少采以后不再涨到 1000 以上。还没有科技（折跃门、闪烁、升级），T1 用不完。
+- 战役 AI（S10e）还会守家：被打时 2 号的探机自己还手，闲着的兵被派过去。队友把它们拉回来时可能有一两步互相抢；没看到坏事，也没专门测。
+- `RALLY_WORKERS` 有时被丢掉（`command_dropped`，原因 `your_order`，一局 1–3 个），没影响。
+- 一局里有 1 个建筑派了探机却没造出来（25 秒后放弃，钱退回）；没查是哪个点。
+- 模拟玩家（人族）每局都有一个 `below_benchmark`：5:00 22 个农民（要 28）。是它的 build `2v2rax` 的，和队友无关，没动。
+
+### 没验证的
+
+- 没有真人对局。Steven 自己打一局（`uv run copilot play --teammate --vs zerg --difficulty Easy`）才知道：屏幕上有没有奇怪的地方、选不上队友的兵会不会别扭、队友会不会挡路。
+- 只对过 Easy 的虫族和人族，没对神族、没对 Medium 以上；只跑了 seed 1；天梯图只跑了 Yellowjacket，另外 7 张只生成了，没开局。
+- 胜利里队友出了多少力没量（没有拿“电脑盟友”的同样一局对比）。
+- `play` 加 `--teammate`（有人玩、开局窗口）没跑；开局窗口里还没有“盟友：电脑 / 队友”（Steven 说菜单复用，T1 先只有命令行）。
+
+### 证据
+
+- 单测 `tests/test_teammate.py`（14 条）：钱的账（矿、气、带在手上的、保留、被拒时往下压）；农民目标、开局、开局以后的规则、气多了少采、兵种按比例等；队友图的脚本（单向同盟、`AIStart`、取消选中的触发器、标记）和 `map_problem`；配置检查和 `--teammate`；`BurnySink(ally=True)` 只发 2 号的单位、副驾的只发 1 号的；队友的账本不给 1 号的单位下命令；快照不看队友的命令和拒绝。
+- `tests/test_sim_army.py`（14 条）照旧过（`ArmyBrain` 挪到 `copilot/teammate/army.py`）。
+- 对局：`runs/simtest-terran-20261213-231136`（7 分钟）、`runs/simtest-terran-20261213-231406`（12 分钟，胜）、`runs/simtest-terran-20261213-232729`（Yellowjacket，胜）、`runs/autotest/20261213-232318`（实时）。修账以前的几局：`runs/autotest/20261213-230205`、`-230448`、`-230755`（钱的查询，拒了 197 个）、`-230932`。
+- spike S10i：`docs/2v2-spikes/s10i_ally_build.py`，`runs/spikes/s10i-ally-build-20261213-224825`（`docs/spike-results.md`）。

@@ -89,6 +89,10 @@ VS_HELP = (
     "2v2: one per opponent, comma-separated (one: both)"
 )
 ALLY_HELP = "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race)"
+TEAMMATE_HELP = (
+    "2v2 (implied): the ally is the copilot's teammate, Protoss, on the teammate map "
+    "(Maps/Teams/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate)"
+)
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
 DIFFICULTY_HELP = (
     "computer difficulty: VeryEasy, Easy, Medium, MediumHard, Hard, Harder, VeryHard, "
@@ -206,14 +210,17 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     from copilot.config import TEAM_SIZES
     from copilot.teams import TeamError, parse_specs
 
-    mode = getattr(args, "mode", None) or cfg.game.mode
+    teammate = bool(getattr(args, "teammate", False))
+    mode = getattr(args, "mode", None) or ("2v2" if teammate else cfg.game.mode)
     difficulty = getattr(args, "difficulty", None)
     ai_build = getattr(args, "ai_build", None)
     vs_text = getattr(args, "vs", None)
     ally_text = getattr(args, "ally", None)
     out: dict[str, Any] = {}
-    if getattr(args, "mode", None):
+    if getattr(args, "mode", None) or teammate:
         out["mode"] = mode
+    if teammate and mode != "2v2":
+        raise TeamError(f"--teammate: only in 2v2, not {mode}")
     if mode == "1v1":
         if ally_text:
             raise TeamError("--ally: only in a team game (--mode 2v2)")
@@ -253,13 +260,21 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         allies = [a.model_dump() for a in cfg.game.allies]
     if allies and len(allies) != size - 1:
         raise TeamError(f"--ally: {size - 1} in {mode}, not {len(allies)}")
+    if teammate:  # Protoss unless --ally names the race (the config refuses another: T1)
+        base = allies[0] if allies and ally_text else {"race": "protoss"}
+        allies = [{**base, "controller": "teammate"}]
     out.update(mode=mode, opponents=opponents)
     if allies:
         out["allies"] = allies
-    if not getattr(args, "map", None) and not cfg.game.map.endswith(f"_{mode}"):
-        team_map = cfg.game.team_maps.get(mode)
-        if team_map:
-            out["map"] = team_map
+    chosen = getattr(args, "map", None)
+    if not chosen and not cfg.game.map.removesuffix("_teammate").endswith(f"_{mode}"):
+        chosen = cfg.game.team_maps.get(mode)
+    if chosen:
+        out["map"] = chosen
+    if teammate:
+        from copilot.teams import teammate_map
+
+        out["map"] = teammate_map(out.get("map", cfg.game.map))
     return out
 
 
@@ -492,12 +507,15 @@ def _cmd_maps(args: argparse.Namespace) -> int:
         print(f"no map {args.map!r} in {folder or 'the Maps folder'}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     try:
-        made = make_team_map(source, args.teams, folder)
+        made = make_team_map(source, args.teams, folder, teammate=args.teammate)
     except ValueError as e:
         print(f"could not make it: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     print(f"made {made}")
-    print(f"  players 1 and 2 against 3 and 4; play it with --map {made.stem}")
+    if args.teammate:
+        print(f"  player 2 is the copilot's teammate; play it with --teammate --map {made.stem}")
+    else:
+        print(f"  players 1 and 2 against 3 and 4; play it with --map {made.stem}")
     return 0
 
 
@@ -548,6 +566,7 @@ def _lineup_options() -> argparse.ArgumentParser:
     options = argparse.ArgumentParser(add_help=False)
     options.add_argument("--mode", choices=MODES, help=MODE_HELP)
     options.add_argument("--ally", help=ALLY_HELP)
+    options.add_argument("--teammate", action="store_true", help=TEAMMATE_HELP)
     options.add_argument("--difficulty", help=DIFFICULTY_HELP)
     options.add_argument("--ai-build", help=AI_BUILD_HELP)
     options.add_argument("--map", help=MAP_HELP)
@@ -776,6 +795,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
     make_team.add_argument("teams", choices=["2v2", "3v3", "4v4"], help="the teams")
+    make_team.add_argument(
+        "--teammate",
+        action="store_true",
+        help="2v2: player 2 is the copilot's teammate (Maps/Teams/MAP_2v2_teammate)",
+    )
     make_team.set_defaults(func=_cmd_maps)
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
     spike.add_argument(
