@@ -11315,6 +11315,7 @@ Steven：“目前每次玩家好不容易攒了一大堆兵，A 过打过去赢
   - 这个场景没有固定随机种子，每局都不一样。没过的那局电脑打到了第三个基地，把那里的女王打死了，“家里有仗”让女王先不放肿瘤（give_way），备用肿瘤就没放。2026-12-01 的 nightly 也碰到过电脑打第三个基地。
   - 这个分支单独再跑：第一次一样没过（又是家里有仗），后两次都过（备用肿瘤 3、2 个）。master 的代码（82b9487，临时检出）跑一次也过。
   - 补兵在这个场景里不允许，`Reinforce.step` 第一行就返回。
+- `config/changed.yaml`（合进 master 的 `suite lean --changed` 以后）：`copilot/reinforce.py` 和配置的 `reinforce:` 都对到 `reinforce`（它的场景加 smoke 那几项）。这个分支改了 `bot.py`、`pipeline.py`、`snapshot.py`、`control/` 这些共用的核心，`--changed --dry-run` 照样挑整个 lean。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录跑 pytest。没有 push，没有合进 master。
 
 ### 没验证的

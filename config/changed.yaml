@@ -117,6 +117,9 @@ paths:
   copilot/mpq.py: unit
   copilot/team_maps.py: unit
   copilot/feature_tables.py: unit
+  # the Computer's reinforcements (deviation 264): built in every game's pipeline but idle
+  # unless a person plays (or its scenario asks), so its scenario and the smoke set
+  copilot/reinforce.py: reinforce
   # micro: one module per behavior; helpers by who imports them
   "copilot/micro/behaviors/{id}.py": "{id}"
   copilot/micro/home.py: [auto_join, low_hp_retreat, auto_creep]  # a fight at home (zerg.py makes it for Zerg)
@@ -207,6 +210,7 @@ sections:
   "auto_group.buildings_{key}": auto_group_buildings
   auto_group.buildings: auto_group_buildings
   auto_group: auto_group
+  reinforce: reinforce          # the Computer's reinforcements (deviation 264)
   overlay: smoke
   strategist: unit              # not built (enabled: false)
   telemetry: logging
