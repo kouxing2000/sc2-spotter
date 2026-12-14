@@ -22,6 +22,7 @@ from collections.abc import Iterable
 
 from copilot.config import AutoJoinConfig, ThreatsConfig
 from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.spatial import Near
 from copilot.teams import TOWNHALLS
 
 __all__ = ["HALLS", "HomeFights", "enemy_army"]
@@ -59,9 +60,12 @@ class HomeFights:
             and e.type_name not in self.avoid
             and e.tag not in snap.enemy_unseen
         ]
-        ours = [u.position for u in snap.own.values()] if candidates else []
-        reach = self.fight_range
-        fights = [e for e in candidates if any(distance(e.position, p) <= reach for p in ours)]
+        if not candidates:
+            self._fights = (snap, [])
+            return []
+        # ours by grid cell: only those near an enemy are measured (deviation 283)
+        ours = Near((u.position for u in snap.own.values()), self.fight_range)
+        fights = [e for e in candidates if ours.any_within(e.position)]
         self._fights = (snap, fights)
         return fights
 

@@ -5,7 +5,8 @@ the radius of a query can only be in the query's cell or the eight round it, and
 measured, with copilot.snapshot.distance itself, so the answers are exactly those of a scan of
 every point (`any(distance(q, p) <= radius for p in points)`), at a fraction of the cost when
 there are many points (the coach's plan: 130 of ours against 35 remembered enemies, 3000
-distances every half second in a late game; scenario perf_late).
+distances every half second in a late game; scenario perf_late). Also the fights at home
+(copilot/micro/home.py: the enemy army near any of ours, every step; deviation 283).
 """
 
 from __future__ import annotations

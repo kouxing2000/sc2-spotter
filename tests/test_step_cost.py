@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from dataclasses import fields as dataclass_fields
+from typing import Any
 
 import pytest
 from fakes import GATHER_SCV, TERRAN, config, snapshot, unit
@@ -25,6 +26,7 @@ from copilot.coach.rules import Coach
 from copilot.config import RestoreMode, load_config
 from copilot.lease.models import LeaseRequest
 from copilot.macro.auto_repair import BUILDS, EFFECT_REPAIR_SCV, AutoRepair
+from copilot.micro.home import HomeFights, enemy_army
 from copilot.micro.strength import Strength
 from copilot.snapshot import OrderView, Snapshot, UnitView, distance, make_view
 from copilot.spatial import Near
@@ -72,14 +74,14 @@ def late_game(rng: random.Random, loop: int = 2000) -> Snapshot:
         )
         name = rng.choice(MACHINES)
         jumping = name == "BATTLECRUISER" and rng.random() < 0.15
-        orders = (OrderView(JUMP, target_point=HALLS[0]),) if jumping else ()
+        jump = (OrderView(JUMP, target_point=HALLS[0]),) if jumping else ()
         hp = rng.choice((1.0, 0.95, 0.85, 0.6, 0.4, 0.27, 0.1))
         machines.append(
             unit(
                 tag,
                 name,
                 pos=(x, y),
-                orders=orders,
+                orders=jump,
                 is_mechanical=True,
                 is_flying=name in ("BATTLECRUISER", "MEDIVAC"),
                 health_percentage=hp,
@@ -117,7 +119,7 @@ def late_game(rng: random.Random, loop: int = 2000) -> Snapshot:
                 pos=pos,
                 orders=orders,
                 is_carrying=carrying,
-                is_constructing=bool(orders) and orders[0].ability_id in BUILDS,
+                is_constructing=any(o.ability_id in BUILDS for o in orders[:1]),
                 is_mechanical=True,
             )
         )
@@ -471,7 +473,7 @@ def test_make_view_makes_the_dataclass_view() -> None:
     rng = random.Random(5)
     names = [f.name for f in dataclass_fields(UnitView)]
     for _ in range(200):
-        values = {
+        values: dict[str, Any] = {
             "tag": rng.randint(1, 1 << 40),
             "type_name": rng.choice(("SCV", "MARINE", "BATTLECRUISER")),
             "position": (rng.uniform(0, 200), rng.uniform(0, 200)),
@@ -561,3 +563,49 @@ def test_the_snapshot_reads_positions_minerals_and_structures_as_before() -> Non
         s.tag for s in structures if not s.is_snapshot
     ]
     assert 0 < len(snap.enemy_structures) < len(structures)
+
+
+# ------------------------------------------------------------ the fights at home (283)
+
+
+class HomeFightsBefore(HomeFights):
+    """fighting as it was: each enemy army unit measured to every unit of ours."""
+
+    def fighting(self, snap: Snapshot) -> list[UnitView]:
+        candidates = [
+            e
+            for e in snap.enemies
+            if enemy_army(e, snap)
+            and e.type_name not in self.avoid
+            and e.tag not in snap.enemy_unseen
+        ]
+        ours = [u.position for u in snap.own.values()] if candidates else []
+        reach = self.fight_range
+        return [e for e in candidates if any(distance(e.position, p) <= reach for p in ours)]
+
+
+def test_the_fights_at_home_are_the_same_as_before() -> None:
+    """The enemies fighting (in fight_range of any of ours) and a fight at home: the old scan's
+    answers, on the late-game snapshots with enemies about, banelings and unseen ones too."""
+    fights = 0
+    for seed in range(300):
+        rng = random.Random(seed)
+        snap = late_game(rng, 1000 + seed)
+        extra = [
+            unit(
+                3000 + i,
+                rng.choice(("ROACH", "BANELING", "HYDRALISK", "OVERLORD")),
+                pos=(rng.uniform(0, 120), rng.uniform(0, 120)),
+                ground_range=rng.choice((0.0, 4.0, 5.0)),
+            )
+            for i in range(rng.randint(0, 25))
+        ]
+        unseen = frozenset(e.tag for e in extra if rng.random() < 0.1)
+        snap = replace(snap, enemies=(*snap.enemies, *extra), enemy_unseen=unseen)
+        reach = rng.choice((6.0, 8.0, 12.0))
+        now = HomeFights(reach, 18.0, avoid=("BANELING",))
+        before = HomeFightsBefore(reach, 18.0, avoid=("BANELING",))
+        assert [e.tag for e in now.fighting(snap)] == [e.tag for e in before.fighting(snap)]
+        assert now.any(snap) == before.any(snap)
+        fights += len(before.fighting(snap))
+    assert fights > 300
