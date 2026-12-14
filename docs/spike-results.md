@@ -443,3 +443,24 @@ Steven："能帮我把所有造出来的造兵建筑自动编队到 4 吗？"，
 | `runs/scenario-building-group-terran-realtime-20261129-162833` | 人族，realtime | 0 / 239 | 6/6 | 26 | 10 / 5 / 2 |
 
 六个阶段：3 个兵、他的主基地、什么都没选中、一块矿、他的 1 队（同时来一个新兵，auto_group 的 2 队更新和偷在同一段时间里）、一个兵加一个建筑（他的 6 队）。虫族开局的孵化场也进了 4 队（8 个）。9 队开局放了他的 3 个兵，结束时是副驾最后一次存的选中（2 个）。
+
+## S10 AI 队友：两个客户端 / 共享控制（2026-12-13，2v2 设计）
+
+Steven 要一个“像朋友一样”的 2v2 队友。设计提案是 `docs/2v2-proposal.md`；这里只记 spike 的结论。脚本在 `docs/2v2-spikes/`（没注册成 `copilot spike`，ruff、mypy 不查），都是窗口模式、无人值守的快速局，占游戏锁，一局 15–20 秒墙钟。
+
+### S10a 两个 API 客户端加两个电脑：FAIL，SC2 不支持
+
+- `docs/2v2-spikes/s10a_two_clients.py`：burnysc2 的 `run_game` 有两个 bot 时会把电脑从玩家列表里丢掉，所以直接调 `_host_game([Bot, Bot, Computer, Computer])` 和 `_join_game`，两个 SC2 进程，`Portconfig(guests=1)`，地图 Flat64_2v2。
+- 建局就被拒：`CreateGameError.InvalidPlayerSetup: Only 1v1 is supported when using multiple agents`（`runs/spikes/s10a-two-clients-20261213-191802`）。多个 API 客户端只能打 1v1，所以“队友是第二个 bot”做不了，两个 SC2 进程的负载也没量。
+
+### S10b 一个客户端，地图脚本给共享控制：PASS（`pre2`）
+
+- `docs/2v2-spikes/s10b_shared_control.py`：我们（1 号人族）加三个电脑，Flat64_2v2 的脚本按变体改过（写到 `Maps\Spikes\`，跑完删掉）。3 秒移动 2 号的一个 SCV，6 秒用 2 号的主基地训练 SCV，20 秒用 2 号的 SCV 造补给站；全图打开，记我们的钱、2 号和敌人的单位。
+- 结果（`runs/spikes/s10b-control-20261213-192257` 到 `-192924`，表在提案 2.2）：
+  - 1、2 互相共享控制（`AllyWithSharedVisionAndControl`，3）：移动 Success，训练和造建筑 `CantSpend`；2 号的对战 AI 闲 1.5 秒就把 SCV 叫回去。
+  - 互相共享控制和花钱（4）：都 Success，但 2 号的 AI 花了我们的钱（16 秒时 130，基准 175）。
+  - 单向 `libNtve_gf_SetAllianceOneWay(2, 1, …ControlAndSpending)` + `(1, 2, …AllyWithSharedVision)`：电脑不再花我们的钱；2 号的单位照样能指挥，花的是 2 号的钱。
+  - 去掉 `MeleeInitAI()` 改成 `AIStart(3/4, false, 0 或 1500)`：2 号不动了，但 3、4 号的 AI 也没起来。`MeleeInitAIForPlayer` 不存在（脚本没编译，地图是空的）。`MeleeInitAI()` 之后再 `AIStart(2, true, 0)`：2 号照样生产。
+  - **`pre2`：单向的同盟 + `AIStart(2, true, 0); MeleeInitAI();`**：3、4 号照常发展（农民 24→29），2 号不自己生产（只有我们训练的 SCV 和造的补给站），训练和造建筑 Success、2 号付钱，我们的钱和基准一样。2 号闲下来的农民还会被叫回去采矿。
+- 盟友单位看得到：位置、血量、建造进度、buff（带矿）、建筑是否在生产（`is_active`）。看不到：`orders`（一直是空的）、主基地的 `assigned_harvesters` / `ideal_harvesters`、2 号的钱和人口。
+- 协议里没有小地图 ping 的动作（`Action` 只有 raw、feature_layer、render、ui、chat）；观测里有自己的镜头中心 `PlayerRaw.camera`。
