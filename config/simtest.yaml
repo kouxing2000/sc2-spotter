@@ -30,6 +30,7 @@ profiles:
     apm: 50
     skip_step: 0.15
     skip_return_s: 45.0     # a skipped step: back to it after the coach's line (+ reaction), or this long
+    skip_never: [NEXUS, COMMANDCENTER, HATCHERY]  # a skipped expansion: always under the 5:00 workers benchmark
     spend_held: 0.3
     pull_gas_per_min: 0.5
     grab_leased_per_min: 1.0

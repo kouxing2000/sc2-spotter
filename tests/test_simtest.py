@@ -40,6 +40,23 @@ def test_the_same_seed_gives_the_same_choices() -> None:
     assert Scheduler(Profile(), 1).pick([]) is None
 
 
+def test_the_steps_skipped_do_not_depend_on_the_questions_before() -> None:
+    """Which steps a seed skips: the seed and the step's index alone. A shared draw moved the
+    skip to another step whenever the game's timing asked a question more or less before
+    (sentryblink seed 57 skipped its NEXUS in some lean runs only, 2026-12-14)."""
+    sloppy = load_simtest().profiles["sloppy"]
+    quiet, busy = Scheduler(sloppy, 57), Scheduler(sloppy, 57)
+    for _ in range(37):
+        busy.reaction()
+        busy.per_minute(30.0, 1.0)
+    assert [quiet.skips(i) for i in range(40)] == [busy.skips(i) for i in range(40)]
+    assert any(quiet.skips(i) for i in range(40))  # sloppy does skip (0.15)
+    other = Scheduler(sloppy, 58)
+    assert [quiet.skips(i) for i in range(40)] != [other.skips(i) for i in range(40)]
+    assert not any(Scheduler(Profile(), 57).skips(i) for i in range(40))  # careful: never
+    assert {"NEXUS", "COMMANDCENTER", "HATCHERY"} <= set(sloppy.skip_never)
+
+
 def test_the_config_has_a_careful_and_a_sloppy_player() -> None:
     sim = load_simtest()
     assert {"careful", "sloppy"} <= set(sim.profiles)

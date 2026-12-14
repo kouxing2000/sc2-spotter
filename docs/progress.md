@@ -11272,3 +11272,17 @@ Steven 问每次合并后能不能只跑改动影响得到的测试，不跑整�
 - 只从 lean 里挑（加上冒烟里的 auto-terran）：只在 nightly 里的场景（`kite --compare` 等）改了，`--changed` 不跑它，打印“unit”。
 - `builds/` 一律整个 lean，比较保守。
 - 估计时间不算等游戏位（别的会话占着时会更长）。
+
+## 模拟玩家故意跳步不再随时序变化（2026-12-14）
+
+Steven 问 lean 里时过时不过的 `sim-p-sentryblink`（“查一下”）。它在 12-10 和 12-14 的完整 lean 里各没过一次，都是 `below_benchmark`：5:00 时 23 个农民（要 24）。
+
+- **原因**：没过的两局里，sloppy 模拟玩家在 3:10 故意跳过了第 10 步 NEXUS，过的局没跳。跳过后它先花钱出兵，分矿 5:04 才下，一矿满了就不再造农民（3:40 到 5:00 一直 23 个）。
+- **为什么时跳时不跳**：`Scheduler` 的所有选择（反应时间、每分钟的小错、跳不跳这一步）都从一个 `random.Random(seed)` 里依次抽。前面抽了几次取决于游戏的时序，所以同一个种子 57 抽到“跳”的步骤每局不一样。
+- **改法**：
+  - `Scheduler.skips(index)`：跳不跳只看种子和步骤号（`random.Random(f"{seed}/skip/{index}")`），不再从那串里抽。别的选择照旧。
+  - sloppy 的 `skip_never: [NEXUS, COMMANDCENTER, HATCHERY]`：开分矿不故意跳。按新算法种子 57 会跳两个 NEXUS、tvz211 会跳 COMMANDCENTER，跳过开分矿在 5:00 的农民基准下一定不过，这样的测试只能失败。其余步骤照旧按 15% 跳。
+  - 单测 `test_the_steps_skipped_do_not_depend_on_the_questions_before`。
+- **7 个 sloppy 模拟局都重跑了**：
+  - lean 里的 `sim-t-tvz211`、`sim-p-sentryblink` 都过（`runs/suite-lean-changed-20261214-114230`）；
+  - nightly 里的 `r3-*` 5 项过了 4 项（`runs/suite-nightly-20261214-114517`）。`r3-terran-111` 7:57 卡人口 8 秒（126 上限，STARPORT 等着）。新旧代码各单独重跑一次都过、都没卡人口，而且新代码两次跳的是同一步，所以这是另一个随时序变化的地方，跟这次改动无关，没有查。

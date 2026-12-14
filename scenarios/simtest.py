@@ -365,7 +365,8 @@ class SimPlayer:
         if self._step_ready is not None and t < self._step_ready:
             return False
         stamp = f"{int(t // 60)}:{int(t % 60):02d} {step.item}"
-        if self._skip_decided.setdefault(step.index, self.sched.chance(self.profile.skip_step)):
+        skips = step.item not in self.profile.skip_never and self.sched.skips(step.index)
+        if self._skip_decided.setdefault(step.index, skips):
             r.steps_skipped.append(stamp)
             self._skipped[step.index] = t + self.profile.skip_return_s
             self._next_step()

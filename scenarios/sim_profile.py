@@ -2,7 +2,9 @@
 
 `Scheduler` makes every choice the player makes from one random.Random(seed): how long it
 takes to react, whether it makes a mistake now. The same seed and the same questions in the
-same order give the same answers (tests/test_simtest.py). `Apm` caps its commands a minute.
+same order give the same answers (tests/test_simtest.py). Which build steps it skips comes
+from the seed and the step's index alone (`Scheduler.skips`), not from that stream. `Apm`
+caps its commands a minute.
 """
 
 from __future__ import annotations
@@ -29,6 +31,9 @@ class Profile(_Strict):
     # a skipped step is come back to after the coach's line about it (plus the reaction), or
     # this long at most (round 2, 2026-11-25: a skipped pool was skipped for good)
     skip_return_s: float = Field(default=45.0, gt=0.0)
+    # never skipped on purpose: a skipped expansion always left the 5:00 workers under the
+    # benchmark (sentryblink seed 57, 23 of 24: the strict lean item failed; 2026-12-14)
+    skip_never: tuple[str, ...] = ()
     spend_held: float = Field(default=0.0, ge=0.0, le=1.0)
     pull_gas_per_min: float = Field(default=0.0, ge=0.0)
     grab_leased_per_min: float = Field(default=0.0, ge=0.0)
@@ -150,7 +155,16 @@ class Scheduler:
 
     def __init__(self, profile: Profile, seed: int) -> None:
         self.profile = profile
+        self.seed = seed
         self.rng = random.Random(seed)
+
+    def skips(self, index: int) -> bool:
+        """Whether the player skips build step `index`: from the seed and the index alone, not
+        from `rng`. How many questions came before depends on the game's timing, so a shared
+        draw put the skip on another step from one run to the next: seed 57's sentryblink
+        skipped its NEXUS in some lean runs only (2026-12-14)."""
+        p = self.profile.skip_step
+        return p > 0 and random.Random(f"{self.seed}/skip/{index}").random() < p
 
     def reaction(self) -> float:
         lo, hi = self.profile.reaction_s
