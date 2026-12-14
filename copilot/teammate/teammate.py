@@ -49,7 +49,7 @@ from copilot.config import Config
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
-from copilot.team_maps import LEND_ABOVE, bank_marker
+from copilot.team_maps import GATE_OPEN, LEND_ABOVE, bank_marker
 from copilot.teammate import plan as P
 from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center
 from copilot.teammate.bank import Bank, allowance
@@ -69,6 +69,14 @@ MAX_BUILDS_A_LOOK = 2
 # with the bank markers, a placed building's reservation is let go this many loops after it
 # shows, so the marker has surely taken its price (it is set once a loop)
 RELEASE_AFTER_LOOPS = 2
+# the gate (copilot/team_maps.py, S10p): its spending orders go only while the map shows at
+# least this many loops left open; a signal not seen open is sent again after this many loops
+GATE_MIN_LOOPS = 2
+GATE_RESIGNAL_LOOPS = 6
+# a base whose nexus spot the game failed this often (placement queries) is left out: the money
+# saved for it held every building after it (autotest 2026-12-14: a base on Flat64 failed
+# CantBuildTooCloseToResources all game, after Zerg took its natural)
+BASE_FAILS = 3
 QUERY_EVERY_S = 6.0  # placement spots asked again this often (things get built on them)
 ALLY_OUT = 25.0  # Steven's army this far from his town halls is out (ArmyBrain.ally_army)
 GAS_TYPES = frozenset({UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH})
@@ -184,6 +192,11 @@ class Teammate:
         self.own: tuple[int, int] = (0, 0)  # its own money left this look (Steven's not in)
         self.own_look: tuple[int, int] = (0, 0)  # ... at the start of the look
         self.mine: list[Any] = []  # its units this step, the bank markers left out
+        self.gate: int | None = None  # loops the map lets it spend its money; None: no gate
+        self.gate_tag: int | None = None
+        self.want_open = False  # it has spending orders waiting for the gate
+        self.signaled = -GATE_RESIGNAL_LOOPS  # the loop of its last signal
+        self.base_fails: Counter[Point] = Counter()  # nexus spot -> placement queries failed
         self.next_transfer = 0.0
         self.next_tick = TICK_S
         self._loop = 0
@@ -218,8 +231,14 @@ class Teammate:
         self._bot = bot
         self._loop = int(bot.state.game_loop)
         self._step += 1
-        mine, bank = split_bank(bot.all_units)
+        mine, bank, marker_tags = split_bank(bot.all_units)
         self.bank.see_bank(bank.get("minerals"), bank.get("gas"))
+        gate = bank.get("gate")
+        self.gate = None if gate is None else round(gate / 10)
+        self.gate_tag = marker_tags.get("gate")
+        if self.want_open and self.gate is not None and self.can_spend:
+            self.want_open = False
+            self.next_macro = 0.0  # its look now, while the gate is open
         self.mine = mine
         self.tags = frozenset(u.tag for u in mine)
         self._observe(bot, mine)
@@ -355,6 +374,30 @@ class Teammate:
             {u.tag: int(u.vespene_contents) for u in mine if u.type_id in GAS_TYPES and u.is_ready}
         )
 
+    @property
+    def can_spend(self) -> bool:
+        """Its spending orders may go now: the map lets the copilot spend its money for at
+        least GATE_MIN_LOOPS more loops, or the map has no gate (S10p)."""
+        return self.gate is None or self.gate >= GATE_MIN_LOOPS
+
+    def _gate_open(self) -> bool:
+        """can_spend; if not, it asks for the gate (gate_signal) and the order waits."""
+        if self.can_spend:
+            return True
+        self.want_open = True
+        return False
+
+    def gate_signal(self) -> int | None:
+        """The gate marker's tag when the copilot should signal now (answer sets its life to
+        GATE_OPEN): spending orders wait and no signal went out in the last few loops."""
+        if not self.want_open or self.gate_tag is None:
+            return None
+        if self._loop - self.signaled < GATE_RESIGNAL_LOOPS:
+            return None
+        self.signaled = self._loop
+        self.stats["gate_signals"] += 1
+        return self.gate_tag
+
     def _refused(self, error: ObservedError) -> None:
         self.stats[f"refused:{error.result}"] += 1
         charge = self.charges.pop((error.unit_tag, error.ability_id), None)
@@ -372,9 +415,12 @@ class Teammate:
                 self.trains.remove(done)
         if charge.opening is not None:
             self.opening = min(self.opening, charge.opening)  # that step again
-        # not again at once: the next look would ask the same (a pylon refused 5 times in a
-        # second while Steven had spent its money, 2026-12-14)
-        self.wait[charge.item] = self._loop / 22.4 + self.cfg.refused_wait_s
+        if error.result == "CantSpend":  # the gate closed before it arrived: open it again
+            self.want_open = True
+        else:
+            # not again at once: the next look would ask the same (a pylon refused 5 times in
+            # a second while Steven had spent its money, 2026-12-14)
+            self.wait[charge.item] = self._loop / 22.4 + self.cfg.refused_wait_s
         if error.result == "NotEnoughMinerals":
             self.bank.too_high("minerals", charge.minerals, charge.bank_minerals)
         elif error.result == "NotEnoughVespene":
@@ -620,6 +666,8 @@ class Teammate:
         food: int,
         e: P.Economy,
     ) -> bool:
+        if not self._gate_open():
+            return False
         if not self._issue(maker.tag, Command(ability.value), f"train:{item}"):
             return False
         self._pay(item, minerals, gas)
@@ -655,7 +703,7 @@ class Teammate:
         if spot is None:
             return False
         builder = self._builder(probes, spot)
-        if builder is None:
+        if builder is None or not self._gate_open():
             return False
         ability = BUILD[item].value
         command = (
@@ -798,6 +846,7 @@ class Teammate:
         # not Steven's bases either: nearer its own main than his start and the enemies'
         enemies = [(p.x, p.y) for p in enemy_starts(bot)]
         steven = (bot.start_location.x, bot.start_location.y)
+        expansions = [e for e in expansions if self.base_fails[e] < BASE_FAILS]
         free = free_bases(expansions, taken, self.main, [*enemies, steven])
         if not free:
             # then one nearer Steven's start than its own, if nobody holds it: on Flat64 the
@@ -810,8 +859,11 @@ class Teammate:
         """The placement queries `step` queued: one request, every spot asked. (Not a money
         check: the query weighs player 1's bank, not player 2's: a try on 2026-12-13 raised the
         estimate 77 times to what player 1 had, and the game refused 197 orders.)"""
+        gate = self.gate_signal()
+        if gate is not None:  # the map opens the gate a loop later (S10p)
+            await bot.client.debug_set_unit_value([gate], 2, float(GATE_OPEN))
         t = float(bot.time)
-        if not self.ask:
+        if not self.ask:  # (placement queries work with the gate closed: autotest 2026-12-14)
             return
         asks, self.ask = self.ask, {}
         placements = []
@@ -829,8 +881,15 @@ class Teammate:
         )
         passed: dict[str, list[Point2]] = {item: [] for item in asks}
         for (item, s), r in zip(order, result.query.placements, strict=False):
+            self.stats[f"placement:{r.result}"] += 1
             if r.result == 1:  # ActionResult.Success
                 passed[item].append(s)
+            elif item == "NEXUS":
+                spot = (float(s.x), float(s.y))
+                self.base_fails[spot] += 1
+                if self.base_fails[spot] == BASE_FAILS:
+                    self.stats["bases_left_out"] += 1
+                    self._emit("teammate_base_left_out", spot=spot, result=int(r.result))
         for item, ok in passed.items():
             self.spots[item] = ok
             self.asked_at[item] = t
@@ -1083,11 +1142,13 @@ class Teammate:
         )
 
 
-def split_bank(units: Any) -> tuple[list[Any], dict[str, int]]:
-    """Player 2's units, and what its bank markers show (copilot/team_maps.py, S10m: "minerals"
-    and "gas", life - 1), left out of the units."""
+def split_bank(units: Any) -> tuple[list[Any], dict[str, int], dict[str, int]]:
+    """Player 2's units; what its markers show (copilot/team_maps.py: "minerals" and "gas",
+    S10m, and "gate", S10p: life - 1); and the markers' tags. The markers are left out of the
+    units."""
     mine: list[Any] = []
     bank: dict[str, int] = {}
+    tags: dict[str, int] = {}
     for u in units:
         if u.alliance != ALLY:
             continue
@@ -1096,7 +1157,8 @@ def split_bank(units: Any) -> tuple[list[Any], dict[str, int]]:
             mine.append(u)
         else:
             bank[kind] = round(u.health) - 1
-    return mine, bank
+            tags[kind] = u.tag
+    return mine, bank, tags
 
 
 def _count_selected(units: Any) -> dict[Any, int]:

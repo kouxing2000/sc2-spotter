@@ -44,14 +44,22 @@ is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and
     低于400"). teammate.borrow_above decides how much of the rest it plans
     with; the game cannot cap it. At map init the second alliance block clears 1 -> 2 (S10k),
     so it starts off
-  - Steven can still spend the teammate's money when his own runs short (S10j; his third
-    game: its bank fell from about 400 to 50). The control alliance 2 -> 1 (S10b) includes
-    spending, and the one permission is both his and the copilot's: without it every order we
-    give the teammate's units is refused (CantSpend, even with its own money; S10n). A trigger
-    on each order cannot switch it by the unit's owner: the game takes the money before the
-    trigger runs (S10o). Steven 2026-12-14 asked for it ("我不能借你"); open
+  - Steven may not spend the teammate's money (Steven 2026-12-14: "我不能借你"; S10p): after
+    the last alliance line `PlayerSetAlliance(2, c_allianceIdSpend, 1, false)` closes it, and
+    the copilot opens it for GATE_LOOPS game loops just before the teammate's own spending
+    orders. The control alliance 2 -> 1 (S10b) includes spending, and the one permission is
+    both his and the copilot's: an order of his that his bank could not pay took the rest from
+    the teammate's (S10j), and with it closed every order we give the teammate's units is
+    refused (CantSpend, even with its own money; S10n). A trigger cannot switch it per order:
+    it runs after the game has charged the order (S10o). So a third marker is the gate: the
+    copilot sets its life to GATE_OPEN with the debug API, the bank trigger sees that a loop
+    later (the game applies the debug request with the next step), opens the permission for
+    GATE_LOOPS loops and writes 1 + 10 x the loops left into the marker's life, which the
+    teammate reads before it sends the orders (`Teammate.can_spend`). Steven's own orders can
+    still use the teammate's money inside those few loops
   - two bank markers (S10m): InvisibleTargetDummy units of player 2 at its start, every state
-    off (not selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2; a
+    off (not selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2 (the
+    gate above is + 3); a
     trigger every game loop sets their life to player 2's minerals + 1 and gas + 1. The API
     shows them (larvae left the observation at loop 1), so the teammate reads its bank
     exactly (`bank_marker`) instead of estimating it
@@ -106,8 +114,15 @@ GAS_OFF = tuple(
 )
 # Steven's minerals over this: the teammate may spend his money (the map's own guard)
 LEND_ABOVE = 400
-BANK_LIFE = 100000  # a bank marker's life max: this + 1 (minerals) or + 2 (gas)
-BANK_KINDS = {1: "minerals", 2: "gas"}
+BANK_LIFE = 100000  # a bank marker's life max: this + 1 (minerals), + 2 (gas) or + 3 (gate)
+BANK_KINDS = {1: "minerals", 2: "gas", 3: "gate"}
+# the gate (S10p): the copilot sets its life to GATE_OPEN; the map then lets it spend the
+# teammate's money for GATE_LOOPS game loops. The dummy regenerates (more than 0.5 a loop), so
+# the trigger reads anything over GATE_SEEN as the signal and writes its life back every loop
+GATE_OPEN = 1000
+GATE_SEEN = 500
+GATE_LOOPS = 4
+NO_SPEND = f"PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);"
 BANK_INIT = "gt_CopilotBank_Init();"
 _STATES_OFF = (
     "Selectable",
@@ -120,10 +135,13 @@ _STATES_OFF = (
 )
 BANK_FUNCS = (
     "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m);",
-    f"// player 2 may spend player 1's money only while player 1 has over {LEND_ABOVE} (S10n)",
+    f"// player 2 may spend player 1's money only while player 1 has over {LEND_ABOVE} (S10n);",
+    "// player 1 may spend player 2's money only for GATE_LOOPS loops after a signal (S10p)",
     "unit gv_copilotBankMinerals;",
     "unit gv_copilotBankGas;",
+    "unit gv_copilotGate;",
     "bool gv_copilotLend;",
+    "int gv_copilotOpen;",
     "",
     "unit gf_CopilotBankMarker (int k) {",
     "    unit u;",
@@ -139,6 +157,7 @@ BANK_FUNCS = (
     "",
     "bool gt_CopilotBank_Func (bool testConds, bool runActions) {",
     "    bool lend;",
+    "    fixed gate;",
     "    UnitSetPropertyFixed(gv_copilotBankMinerals, c_unitPropLife, "
     f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropMinerals) + 1));",
     "    UnitSetPropertyFixed(gv_copilotBankGas, c_unitPropLife, "
@@ -148,6 +167,19 @@ BANK_FUNCS = (
     "        gv_copilotLend = lend;",
     f"        PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, lend);",
     "    }",
+    "    gate = UnitGetPropertyFixed(gv_copilotGate, c_unitPropLife, c_unitPropCurrent);",
+    f"    if (gate > {GATE_SEEN}.0) {{",
+    f"        gv_copilotOpen = {GATE_LOOPS};",
+    f"        PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, true);",
+    "    }",
+    "    else if (gv_copilotOpen > 0) {",
+    "        gv_copilotOpen = gv_copilotOpen - 1;",
+    "        if (gv_copilotOpen == 0) {",
+    f"            PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);",
+    "        }",
+    "    }",
+    "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, "
+    "IntToFixed(1 + 10 * gv_copilotOpen));",
     "    return true;",
     "}",
     "",
@@ -155,6 +187,8 @@ BANK_FUNCS = (
     '    trigger t = TriggerCreate("gt_CopilotBank_Func");',
     "    gv_copilotBankMinerals = gf_CopilotBankMarker(1);",
     "    gv_copilotBankGas = gf_CopilotBankMarker(2);",
+    "    gv_copilotGate = gf_CopilotBankMarker(3);",
+    "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, 1.0);",
     "    TriggerAddEventTimePeriodic(t, 0.0625, c_timeGame);  // every game loop",
     "}",
     "",
@@ -212,7 +246,7 @@ def team_script(
         if line.strip() == BEFORE:
             out += [*block, line]
         elif line.strip() == AFTER:
-            out += [line, *block]
+            out += [line, *block, *([indent + NO_SPEND] if teammate else [])]
         elif teammate and line.strip() == AI_ANCHOR:
             out += [
                 f"{indent}AIStart({TEAMMATE_PLAYER}, true, 0);",

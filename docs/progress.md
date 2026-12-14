@@ -11362,9 +11362,32 @@ Steven 看完第三局说：“我觉得我们最好当电脑队友。在他钱�
   - 副驾提前一步开：先给标记单位下个命令，地图开 2 → 1，副驾下一步再发队友花钱的命令，队友的命令一到就关。Steven 只在那一步（约 0.1 秒）里还能用队友的钱。要一个 spike，队友花钱的命令也要晚一步发。
   - 队友用自己的客户端，当真正的 2 号玩家（S10a 试过两个客户端）：钱完全分开，但改动很大。
   - 先不拦，只记下来：副驾看得出 Steven 用了队友多少（队友的钱少了、它自己没花），赛后摘要里写出来，或者说一声。
-等 Steven 选。
+等 Steven 选。他选了第一个（“Try the switch”），见下一节（偏差 274）。
 
 证据：
 - spike S10n、S10o（`docs/2v2-spikes/s10n_lend_guard.py`、`s10o_payer_switch.py`，`runs/spikes/s10n-lend-guard-20261214-093248`、`-093500`，`runs/spikes/s10o-payer-switch-20261214-093921`）。9 张队友图都按新脚本重新生成了。
 - autotest `--fast --teammate`，Flat64 对两个 Medium 虫族，5 分钟（`runs/autotest/20261214-094225`，PASS，p95 8.8 ms）：副驾一个人的 1 号钱一直在 880 以上，队友借了 3060 矿（34 次，每次 1 号都过 400），因为钱被拒 0 次（只有一次放置位置不对、放弃了一个建筑），两个分矿（2:32、4:02），结束 33 个探机。这局没走到 400 以下被拒那条路，那条是 S10n 看的。
 - 单测 `tests/test_teammate.py`：地图脚本里守 400 的那几行、只有一个 `PlayerSetAlliance`；`lent` 在 Steven 400 矿（900 气）时是 (0, 0)、450 时 (50, 500)，`borrow_above` 100 按 400 算，0 是 (0, 0)。
+
+### Steven 花不了队友的钱（2026-12-14；偏差 274–275）
+
+Steven 在上一节的三个办法里选了第一个：“Try the switch”。spike S10p、S10q 的结论在 `docs/spike-results.md`。
+
+改了什么：
+- **274 地图平时不让 1 号花 2 号的钱，副驾要花时先开一下**（`team_maps.NO_SPEND`、`GATE_OPEN`、`GATE_SEEN`、`GATE_LOOPS`，标记 `BANK_LIFE + 3`；队友 `Teammate.can_spend`、`gate_signal`、`GATE_MIN_LOOPS`、`GATE_RESIGNAL_LOOPS`）：
+  - 地图：第二段同盟后面 `PlayerSetAlliance(2, c_allianceIdSpend, 1, false);`。标记触发器每个循环读第三个标记单位（闸门）的血，超过 500 就开 4 个循环，并把剩下的循环数写回它的血（1 + 10 × 剩下的）。Steven 的钱不够时游戏直接拒他的命令（NotEnoughMinerals），不再用队友的钱。
+  - 队友：要训练、要造建筑时先看闸门。没开（剩下不到 2 个循环），这个命令先不发、钱照样留着，记下要开；副驾在等待的请求里（`Teammate.answer`）用调试接口把闸门的血设成 1000（`debug_set_unit_value`，同一个信号 6 个循环内不再发）。地图下一个循环看到；队友看到开了，马上再看一遍运营，把命令发出去。命令到的时候闸门已经关了（CantSpend）：不等 `refused_wait_s`，再开一次。
+  - 没有闸门的旧图照旧（`gate` 是 None，`can_spend` 一直是真）。
+  - 理由：花钱的权限只有一个，副驾替队友花它的钱要它，Steven 的命令在钱不够时也用它（S10n）；触发器按命令开关来不及（S10o）。先开再花，Steven 只在开着的那 4 个循环（约 0.2 秒）里还能用到队友的钱。
+  - 和守则的出入：信号不是单位命令，不经过 CommandLedger（守则 4 管的是单位命令）。用的是 API 的调试接口，只改地图自己的标记单位的血；副驾平时也用调试接口画字。没有新的配置项：开不开由地图决定。
+  - 限制：队友花钱的命令要晚 2 个循环左右发。Steven 在那 0.2 秒里钱不够又下了命令，还是会用到队友的钱。开着的时候副驾替 Steven 下的命令（自动补农民、补给站）也一样。放置查询不用开闸门（第一局 autotest 关着时也查得到位置）。
+- **275 分矿的位置查了 3 次都不行，就不要这个基地了**（`teammate.BASE_FAILS`，`Teammate.base_fails`，事件 `teammate_base_left_out`）：加了闸门以后第一局 autotest 5 分钟没开矿，探机一直 22 个、只有 3 个传送门。开局走到分矿时，虫族已经占了它的二矿（上一局 2:32 它自己先下了），剩下的基地 (54.5, 10.5) 每次查位置都是 CantBuildTooCloseToResources；留给分矿的 400 一直留着，后面的建筑都在等。现在同一个分矿位置查 3 次都不过，就从候选里拿掉；一个都不剩，开局跳过分矿（偏差 271 的 `free_bases`）。这个问题加闸门以前就有（Steven 第二局也是没开矿），闸门让它到分矿那一步晚了十几秒，就碰上了。
+
+证据：
+- spike S10p、S10q（`docs/2v2-spikes/s10p_open_ahead.py`、`s10q_gate.py`，`runs/spikes/s10p-open-ahead-20261214-*`、`runs/spikes/s10q-gate-20261214-101138`、`-101222`）。9 张队友图都按新脚本重新生成了。
+- 单测 `tests/test_teammate.py`：地图脚本里关掉的那行在第二段同盟后面、闸门的几行、标记 `BANK_LIFE + 3` 是 "gate"、`split_bank` 带回标记的 tag；闸门没开时 `_train` 不发命令、要开，信号一次以后 6 个循环内不再发，剩 1 个循环也不发，开了就发；CantSpend 以后不等、再开。
+- autotest `--fast --teammate`，Flat64 对两个 Medium 虫族，5 分钟，每局都 PASS：
+  - `runs/autotest/20261214-101256`（闸门，没有 275）：发了 45 次信号，没有一个命令因为闸门被拒（CantSpend 0），但没开矿（见 275）：22 个探机、3 个传送门、借了 265 矿。
+  - `-101559`（放置查询也等闸门，后来去掉了）：一样没开矿；查询结果里分矿的位置都是 CantBuildLocationInvalid / CantBuildTooCloseToResources，所以不是闸门的事。
+  - `-102051`（加了 275）：3:00 拿掉 (54.5, 10.5)，3:08 在 (65.5, 42.5) 开矿，结束时 35 个探机、两个基地、6 个传送门，借了 2055 矿，CantSpend 0，68 次信号。
+  - `-102253`（提交的代码）：3:02 拿掉 (54.5, 10.5)，3:09 在 (65.5, 42.5) 开矿，结束时 34 个探机、两个基地、6 个传送门，借了 1735 矿，没有一个命令被拒，63 次信号，p95 7.3 ms。

@@ -31,7 +31,11 @@ from copilot.team_maps import (
     BANK_LIFE,
     DESELECT_INIT,
     GAS_OFF,
+    GATE_LOOPS,
+    GATE_OPEN,
+    GATE_SEEN,
     LEND_ABOVE,
+    NO_SPEND,
     TEAMMATE_MARKER,
     bank_marker,
     make_team_map,
@@ -117,7 +121,8 @@ def test_the_bank_markers_show_the_bank() -> None:
     bank.see_bank(None, None)  # a map without them: the estimate again
     assert bank.minerals() == 410
     assert bank_marker(BANK_LIFE + 1.0) == "minerals" and bank_marker(BANK_LIFE + 2) == "gas"
-    assert bank_marker(1500.0) is None and bank_marker(BANK_LIFE + 3) is None
+    assert bank_marker(1500.0) is None and bank_marker(BANK_LIFE + 4) is None
+    assert bank_marker(BANK_LIFE + 3) == "gate"  # S10p
 
 
 def test_it_may_spend_stevens_money_over_borrow_above() -> None:
@@ -270,7 +275,23 @@ def test_the_teammate_script() -> None:
     assert LEND_ABOVE == 400
     assert "    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > 400;" in lines
     assert "        PlayerSetAlliance(1, c_allianceIdSpend, 2, lend);" in lines
-    assert script.count("PlayerSetAlliance(") == 1
+    # and Steven's orders may not use the teammate's money (S10p): closed after the second
+    # alliance block (which gives it, S10j), opened by the gate marker for GATE_LOOPS loops
+    no_spend = lines.index("    " + NO_SPEND)
+    second = max(i for i, line in enumerate(lines) if "SetAllianceOneWay(2, 1," in line)
+    assert no_spend > second and lines[no_spend + 1] == "    return true;"
+    gate = lines.index(
+        "    gate = UnitGetPropertyFixed(gv_copilotGate, c_unitPropLife, c_unitPropCurrent);"
+    )
+    assert lines[gate + 1 : gate + 4] == [
+        "    if (gate > 500.0) {",
+        "        gv_copilotOpen = 4;",
+        "        PlayerSetAlliance(2, c_allianceIdSpend, 1, true);",
+    ]
+    assert "            PlayerSetAlliance(2, c_allianceIdSpend, 1, false);" in lines
+    assert "    gv_copilotGate = gf_CopilotBankMarker(3);" in lines
+    assert script.count("PlayerSetAlliance(") == 4
+    assert GATE_SEEN < GATE_OPEN and GATE_LOOPS >= 3
     assert 'UnitCreate(1, "InvisibleTargetDummy"' in script  # not a larva: S10m
     assert "PlayerGetPropertyInt(2, c_playerPropMinerals) + 1" in script
     assert lines.index("void gt_CopilotBank_Init () {") < lines.index(
@@ -433,10 +454,42 @@ def test_the_bank_markers_are_no_unit_of_its_own() -> None:
     add(bot, 2, raw_pb2.Ally)
     marker(bot, 3, BANK_LIFE + 1, 56)
     marker(bot, 4, BANK_LIFE + 2, 13)
-    mine, bank = split_bank(bot.all_units)
-    assert [u.tag for u in mine] == [2] and bank == {"minerals": 55, "gas": 12}
+    marker(bot, 5, BANK_LIFE + 3, 31)  # the gate: 3 loops open (S10p)
+    mine, bank, tags = split_bank(bot.all_units)
+    assert [u.tag for u in mine] == [2] and bank == {"minerals": 55, "gas": 12, "gate": 30}
+    assert tags == {"minerals": 3, "gas": 4, "gate": 5}
     assert [u.tag for u in teams.ally_units(bot)] == [2]
-    assert split_bank(bot.all_units[:2]) == ([bot.all_units[1]], {})
+    assert split_bank(bot.all_units[:2]) == ([bot.all_units[1]], {}, {})
+
+
+def test_its_spending_orders_wait_for_the_gate() -> None:
+    """S10p: the map lets the copilot spend the teammate's money only a few loops after a
+    signal (Steven's orders may not use it); the orders go only while it is open."""
+    bot = FakeBot()
+    mate = Teammate(config(), BurnySink(bot, ally=True))  # type: ignore[arg-type]
+    tag = 7
+    mate.tags = frozenset({tag})
+    add(bot, tag, raw_pb2.Ally)
+    maker = bot.all_units[-1]
+    e = economy()
+    assert mate.can_spend  # no gate on the map (older maps): spend as before
+    mate._loop, mate.gate, mate.gate_tag = 100, 0, 99
+    assert not mate.can_spend
+    assert not mate._train(maker, "PROBE", AbilityId.NEXUSTRAIN_PROBE, 50, 0, 1, e)
+    assert mate.want_open and mate.stats["orders"] == 0 and not mate.charges
+    assert mate.gate_signal() == 99 and mate.stats["gate_signals"] == 1
+    assert mate.gate_signal() is None  # one signal, then wait for it
+    mate._loop = 106
+    assert mate.gate_signal() == 99  # not seen open: again
+    mate.gate = 1
+    assert not mate.can_spend  # too little left: its order would arrive closed
+    mate.gate = GATE_LOOPS
+    assert mate._train(maker, "PROBE", AbilityId.NEXUSTRAIN_PROBE, 50, 0, 1, e)
+    assert mate.stats["orders"] == 1
+    # refused because the gate closed first: open it again, no refused_wait_s
+    mate.want_open = False
+    mate._refused(ObservedError(tag, AbilityId.NEXUSTRAIN_PROBE.value, "CantSpend"))
+    assert mate.want_open and not mate._waiting("PROBE", 100 / 22.4)
 
 
 def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
@@ -474,3 +527,47 @@ def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
     assert mate.lent(bot) == (50, 500)  # under 400 counts as 400
     mate.cfg = mate.cfg.model_copy(update={"borrow_above": 0})
     assert mate.lent(bot) == (0, 0)
+
+
+def test_it_signals_the_gate_in_its_answer() -> None:
+    """answer sets the gate marker's life to GATE_OPEN when spending orders wait (S10p)."""
+    import asyncio
+
+    sent: list[tuple[list[int], int, float]] = []
+
+    class Client:
+        async def debug_set_unit_value(self, tags: list[int], kind: int, value: float) -> None:
+            sent.append((tags, kind, value))
+
+    bot = FakeBot()
+    bot.client = Client()  # type: ignore[attr-defined]
+    bot.time = 60.0  # type: ignore[attr-defined]
+    mate = Teammate(config(), BurnySink(bot, ally=True))  # type: ignore[arg-type]
+    mate._loop, mate.gate, mate.gate_tag = 100, 0, 99
+    asyncio.run(mate.answer(bot))
+    assert sent == []  # nothing waits
+    mate.want_open = True
+    asyncio.run(mate.answer(bot))
+    assert sent == [([99], 2, float(GATE_OPEN))]  # life: the gate's signal
+
+
+def test_a_base_whose_spot_keeps_failing_is_left_out() -> None:
+    """Its nexus spot failed CantBuildTooCloseToResources all game and the money saved for it
+    held every building after it (autotest 2026-12-14): after BASE_FAILS it is left out."""
+    from types import SimpleNamespace
+
+    from copilot.teammate.teammate import BASE_FAILS
+
+    bot = SimpleNamespace(
+        expansion_locations_list=[Point2((20.0, 20.0)), Point2((30.0, 20.0))],
+        all_units=[],
+        start_location=Point2((90.0, 90.0)),
+        enemy_start_locations=[Point2((90.0, 10.0))],
+    )
+    mate = Teammate(config(), BurnySink(FakeBot(), ally=True))  # type: ignore[arg-type]
+    mate.main = (10.0, 20.0)
+    assert mate._expansions(bot, []) == [Point2((20.0, 20.0)), Point2((30.0, 20.0))]
+    mate.base_fails[(20.0, 20.0)] = BASE_FAILS - 1
+    assert mate._expansions(bot, [])[0] == Point2((20.0, 20.0))
+    mate.base_fails[(20.0, 20.0)] += 1
+    assert mate._expansions(bot, []) == [Point2((30.0, 20.0))]
