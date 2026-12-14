@@ -1239,3 +1239,11 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --buil
 做完打 `!done`（或者等 6 分钟游戏时间）。左上角第二行会实时显示“selected: ours N, ally M”。
 
 告诉我：每一步左上角 ally 的数是不是 0；第 4 步狂热者有没有跟着走；有没有什么奇怪的地方。结果也会写进 `runs/spikes/s10c-selection-<时间>/result.json`，跑完把那个文件夹的名字告诉我就行。
+
+**结果（2026-12-13 第一次）**：框选能带上队友的狂热者，也能命令它们。你定了“better avoid co-control for now”。那次 `!done` 以后脚本报错，日志没写出来，已修。
+
+**可选：亲手看一下“选不上”的办法（`--deselect`）**。地图会把队友的单位一被你选中就从选择里拿掉（S10h 的 `desel_event`，用 API 的点击已经验证过）。步骤和上面一样，这次每一步左上角 ally 都应该是 0，第 4 步狂热者不该动：
+
+```powershell
+.venv\Scripts\python.exe docs\2v2-spikes\s10c_selection.py --deselect
+```

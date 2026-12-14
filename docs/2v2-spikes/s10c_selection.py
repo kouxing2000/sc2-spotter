@@ -21,8 +21,14 @@ Each step logs, every observation: which of our and the ally's units are selecte
 command of his (state.actions_unit_commands) that names an ally unit; and whether the zealots
 moved after step 4.
 
-Run from the repo: .venv\\Scripts\\python.exe docs\\2v2-spikes\\s10c_selection.py
+Run from the repo: .venv\\Scripts\\python.exe docs\\2v2-spikes\\s10c_selection.py [--deselect]
 (--smoke: 20 game seconds, fast, nobody playing: checks the script only.)
+
+First run with Steven (2026-12-13): he box-selected the zealots and commanded them ("seems I can
+select all", "and control them"; the log was lost to an error after !done, fixed since), and
+decided "better avoid co-control for now". --deselect: the map also takes each of player 2's
+units out of player 1's selection as soon as it is selected (S10h's `desel_event` trigger), to
+check by hand what S10h checked with API clicks: his boxes and clicks no longer keep them.
 Evidence: runs/spikes/s10c-selection-<time>/result.json. Not a registered spike; ruff and mypy
 do not check docs/.
 """
@@ -51,6 +57,9 @@ ONEWAY = (
 )
 PRE2 = [(OLD_ALLY, ONEWAY), ("MeleeInitAI();", "AIStart(2, true, 0); MeleeInitAI();")]
 MAP_NAME = "S10c_pre2"
+DESELECT = "--deselect" in sys.argv
+if DESELECT:
+    MAP_NAME = "S10c_desel"
 STEPS = [
     "1: drag a box over all 12 (marines + zealots), then type !n",
     "2: press F2 (select army), then type !n",
@@ -66,7 +75,18 @@ def make_map(maps_dir: Path) -> Path:
 
     files = mpq.read_all(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
     script = files["MapScript.galaxy"].decode("utf-8")
-    for old, new in PRE2:
+    edits = PRE2
+    if DESELECT:
+        sys.path.insert(0, str(Path(__file__).parent))
+        from s10h_unselectable import DESEL_EVENT_FUNCS, MELEE_FUNC
+
+        newline = "\r\n" if "\r\n" in script else "\n"
+        edits = [
+            (OLD_ALLY, ONEWAY),
+            ("MeleeInitAI();", "AIStart(2, true, 0); MeleeInitAI(); gt_CopilotDeselectEv_Init();"),
+            (MELEE_FUNC, DESEL_EVENT_FUNCS.replace("\n", newline) + MELEE_FUNC),
+        ]
+    for old, new in edits:
         assert old in script, old
         script = script.replace(old, new)
     files["MapScript.galaxy"] = script.encode("utf-8")
@@ -77,8 +97,9 @@ def make_map(maps_dir: Path) -> Path:
 
 
 class Probe(BotAI):
-    def __init__(self) -> None:
+    def __init__(self, smoke: bool = False) -> None:
         super().__init__()
+        self.smoke = smoke  # --smoke: "!done" is typed for nobody at 10 s (checks the way out)
         self.step_index = 0
         self.spot: Point2 | None = None
         self.made = False
@@ -105,17 +126,26 @@ class Probe(BotAI):
             ])
             await self.client.move_camera(self.spot.towards(self.game_info.map_center, 1.5))
             return
-        for c in self.state.chat:
-            if c.player_id != self.player_id:
+        chat = [(c.player_id, c.message) for c in self.state.chat]
+        if self.smoke and self.time > 10:
+            chat.append((self.player_id, "!done"))
+        for player_id, message in chat:
+            if player_id != self.player_id:
                 continue
-            text = c.message.strip().lower()
-            self.log["chat"].append({"t": round(self.time, 1), "message": c.message})
+            text = message.strip().lower()
+            self.log["chat"].append({"t": round(self.time, 1), "message": message})
             if text == "!n" and self.step_index < len(STEPS) - 1:
                 self.step_index += 1
                 if self.step_index == 4:  # step 4 begins: remember where the zealots stand
                     self.zealots_at = {u.tag: u.position for u in self.ally_units()
                                        if u.type_id == UnitTypeId.ZEALOT}
             elif text == "!done":
+                # what was drawn last step is not cleared after leaving (burnysc2 would ask the
+                # game, which is gone: "Not in a game"; the first run with Steven lost its log so)
+                from copilot.compat import clear_debug_draws
+
+                clear_debug_draws(self.client)
+                self.log["ended_by"] = "!done"
                 await self.client.leave()
                 return
         allies = self.ally_units()
@@ -163,14 +193,16 @@ def main() -> int:
     maps_dir = Path(report.map_path).parents[1]
     smoke = "--smoke" in sys.argv  # a fast, unattended check of the script itself (nobody plays)
     prefix = "s10c-selection-smoke" if smoke else "s10c-selection"
+    if DESELECT:
+        prefix += "-deselect"
     run_dir = Path.cwd() / "runs" / "spikes" / time.strftime(f"{prefix}-%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     print("[s10c] steps (also shown in the game, top left; type !n in the chat after each):")
     for s in STEPS:
         print("   ", s)
     made = make_map(maps_dir)
-    bot = Probe()
-    try:
+    bot = Probe(smoke)
+    try:  # the log is written whatever happens (the first run lost it to an error at the end)
         with game_lock(exclusive=not smoke, label="s10c selection spike (2v2 teammate, Steven)"):
             players = [
                 Bot(Race.Terran, bot, name="Steven"),
@@ -181,11 +213,13 @@ def main() -> int:
             outcome = asyncio.run(_host_game(maps.get(MAP_NAME), players, realtime=not smoke,
                                              game_time_limit=20 if smoke else 360))
             bot.log["outcome"] = repr(outcome)
+    except Exception as e:
+        bot.log["error"] = f"{type(e).__name__}: {e}"
     finally:
+        (run_dir / "result.json").write_text(json.dumps(bot.log, indent=1), encoding="utf-8")
         made.unlink(missing_ok=True)
         if not any(made.parent.iterdir()):
             made.parent.rmdir()
-    (run_dir / "result.json").write_text(json.dumps(bot.log, indent=1), encoding="utf-8")
     print(json.dumps(bot.log, indent=1))
     print(f"[s10c] {run_dir}")
     return 0

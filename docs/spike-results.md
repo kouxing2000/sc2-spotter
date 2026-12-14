@@ -467,8 +467,9 @@ Steven 要一个“像朋友一样”的 2v2 队友。设计提案是 `docs/2v2-
 
 ### S10c–S10g（2026-12-13，Steven 选了方案 B 以后）
 
-脚本 `docs/2v2-spikes/s10c_selection.py`、`s10d_ally_state.py`（S10d、S10e、S10g 合在一局里）、`s10f_voice.ps1`。详表在 `docs/2v2-proposal.md` 第 10 节。
-- S10c 框选、F2、编队会不会带上队友的兵【需人工】：等 Steven。`--smoke` 跑通（`runs/spikes/s10c-selection-smoke-20261213-215346`）。
+脚本 `docs/2v2-spikes/s10c_selection.py`、`s10d_ally_state.py`（S10d、S10e、S10g 合在一局里）、`s10f_voice.ps1`、`s10h_unselectable.py`。详表在 `docs/2v2-proposal.md` 第 10 节。
+- S10c 框选、F2、编队会不会带上队友的兵【需人工】：会。Steven 实时框选带上了队友的狂热者，也能命令它们；他定了先避免共同控制。日志因 `!done` 后的 “Not in a game” 丢了，脚本已修。
+- S10h（`s10h_unselectable.py`）：地图脚本里 `TriggerAddEventUnitSelected(t, null, 1, true)`，触发时 `UnitSelect(EventUnit(), 1, false)`（只对 2 号的单位）：API 发的框选、单击、右键都选不上、动不了 2 号的单位，副驾按 tag 的 move 照样 Success。`UnitSetState(u, c_unitStateSelectable, false)` 不行：选不上，但 raw 命令也被拒（NotSupported）。F2 本来就不带盟友的单位（`runs/spikes/s10h-unselectable-20261213-220326`、`-220458`）。
 - S10d：PASS。2 号的钱 = 50 + 它矿区矿点 `mineral_contents` 的减少 − 5 × 带矿的农民 − 我们用它花掉的；在 75、100、400 三个价位上，估算差 5 时游戏回 `NotEnoughMinerals`、到价时 Success，花钱以后再对也一样（`runs/spikes/s10d-ally-state-pre2-20261213-215136`、`-noai-20261213-215201`）。气没测。
 - S10e：2 号的战役 AI 会守家（农民还手、14 格外闲着的狂热者被派过去），对照局里都不动；它不生产、不放星空加速。
 - S10f：PASS。PowerShell 5.1 经 WinRT `Windows.Media.SpeechSynthesis` 用康康合成中文（0.37 秒合成 5.56 秒的句子）；文字要经环境变量传。

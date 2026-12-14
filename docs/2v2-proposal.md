@@ -225,6 +225,7 @@ i9-8950HK（6 核 12 线程）、Radeon Pro 560X 4 GB、16 GB 内存（测时空
 | 7. 队友和教练 | **声音分开** | 队友有自己的声音（S10f 验证康康；不行就慧慧换语速），和教练共用一个队列、不同时说 |
 | 8. 对手和地图 | **电脑难度可选，地图让用户可选，菜单复用** | 开局菜单（start window）和命令行照现在的 2v2 选对手的种族、难度和地图；多一个“盟友：电脑 / 队友”的选项，队友时地图列表只列 buddy 版的队伍图 |
 | 9. Claude 说话 | 没单独答；按“先不做声音风格”，先不做 | |
+| 10. Steven 碰到队友的兵（S10c 以后补的） | **先避免共同控制** | 原话：“seems I can select all”、“and control them”、“I feel if in this case, it will be like a mess if both I and team mate want control”、“better avoid co-control for now”。地图脚本把 2 号的单位一被 1 号选中就从选择里拿掉（S10h 的 `desel_event`）：Steven 框不住、点不住、命令不了队友的兵，副驾的指令照样到。第 4 行里“他真的动了队友的兵，队友当作抢回让开”就不需要了：2 号的租约域没有“人抢回”这回事 |
 
 下面的章节保留原来的写法作记录；和这张表冲突的地方以这张表为准。
 
@@ -232,7 +233,8 @@ i9-8950HK（6 核 12 线程）、Radeon Pro 560X 4 GB、16 GB 内存（测时空
 
 | 项 | 结论 | 证据 |
 | --- | --- | --- |
-| S10c 框选、F2、编队会不会带上队友的兵【需人工】 | **等 Steven 跑**：`.venv\Scripts\python.exe docs\2v2-spikes\s10c_selection.py`，步骤在 `docs/manual-test.md` 最后一节。脚本自己用 `--smoke` 跑通了（`runs/spikes/s10c-selection-smoke-20261213-215346`） | |
+| S10c 框选、F2、编队会不会带上队友的兵【需人工】 | **会**。Steven 实时跑了一次：框选能把队友的狂热者一起选上，也能命令它们（“seems I can select all”、“and control them”）。他的结论是先避免共同控制（第 9 节第 10 行）。这次的日志丢了：打 `!done` 离开以后 burnysc2 还想把调试文字发给游戏，报 “Not in a game”，`result.json` 没写出来；已修（离开前清掉调试文字，日志无论如何都写），`--smoke` 会自己打一次 `!done` 检查这条路 | Steven 的原话；`runs/spikes/s10c-selection-20261213-215810`（空的） |
+| S10h 能不能让 Steven 碰不到、副驾照样指挥 | **能：`desel_event`**。四个图各一局（快速、无人，用 API 发和鼠标键盘一样的界面动作：F2、全屏框选、单击狂热者、框选后右键，再由副驾按 tag 发 move）。`pre2`（Steven 看到的那样）：框选带上 6 个狂热者、单击选中 1 个、右键后它们走了 8.9；F2 从来不带。`unsel`（单位设成不能选）：选不上，但副驾的 move 也被拒（NotSupported），不能用。`desel`（每 1/16 秒把它们从 1 号的选择里拿掉）和 `desel_event`（一被 1 号选中就拿掉）：都选不上、右键不动，副驾的 move Success、走了 6 多。用 `desel_event`（事件触发，不轮询）。实时由人来点还没看：`s10c_selection.py --deselect` 可以让 Steven 用同样的五步再看一次 | `runs/spikes/s10h-unselectable-20261213-220326`、`-220458`；`docs/2v2-spikes/s10h_unselectable.py` |
 | S10d 队友的钱算不算得准 | **PASS，算得准**。估算 = 50 + 2 号矿区矿点 `mineral_contents` 的减少 − 5 × 带着矿的农民 − 我们用它的单位花掉的。拿游戏核对：估算 70 时 75 的气矿“钱不够”、75 时成功；95 / 100 的水晶塔、395 / 400 的基地也一样；花掉 150（训练 3 个农民）以后 395 / 400 再对一次也一样。两局（2 号有战役 AI、谁都没有 AI）都对。气还没算（这局没造气矿） | `runs/spikes/s10d-ally-state-pre2-20261213-215136`、`-noai-20261213-215201` |
 | S10e 2 号的战役 AI 还会做什么 | **会守家**。85 秒在 2 号矿区放 4 只敌方跳虫、14 格外放 1 个闲着的 2 号狂热者：`pre2` 里农民还手（跳虫掉血）、狂热者被派过去；对照局（谁都没有 AI）里跳虫满血、狂热者不动。它不生产、不放星空加速（2 号基地的能量从 50 一直涨，我们放之前没掉过）。闲着的农民会被叫回去采矿（S10b） | 同上 |
 | S10f 队友的声音分开 | **PASS**。Windows PowerShell 5.1 经 WinRT（`Windows.Media.SpeechSynthesis`）能用 OneCore 的康康：两小句的中文（“我先开矿，你帮我看着点前面。两分半一起推。”）0.37 秒合成出 5.56 秒的 WAV，两句之间有停顿。文字要像教练一样经环境变量传（脚本文件没有 BOM 时中文会被当成 cp1252 读坏，第一次就是这样）。只写了 WAV，没放出声音；播放可以在同一个 PowerShell 进程里用 `System.Media.SoundPlayer` | `docs/2v2-spikes/s10f_voice.ps1`；做 T3 时放进 `copilot/coach/voice.py` |
@@ -248,4 +250,6 @@ i9-8950HK（6 核 12 线程）、Radeon Pro 560X 4 GB、16 GB 内存（测时空
 
 **据此对 T1 的建议**（不改 Steven 定的东西，只是做法）：队友的运营（农民、补给、气、建筑、生产、星空加速）在 `copilot/teammate/` 里为神族单独写，用 2 号视角的快照和自己记的账（命令、钱、矿上的农民数），参考 simtest 神族的那一份；不把副驾现有的运营行为都改成“哪个玩家都能用”。微操里“基本不用改”的那几个直接复用。这样 T1 不动给 Steven 用的那些行为，1v1 不受影响。
 
-**闸门 GT0 还没过**：差 S10c（Steven 跑一次，约 5 分钟）。S10e 的“战役 AI 会守家”先接受：队友自己守家时它会帮倒忙还是帮忙，T1 的测试里看；有没有办法关掉，T1 里再找。
+**闸门 GT0 的三条**：S10c 有结论了（会带上，Steven 定了避免共同控制，S10h 找到了办法）；钱算得准（S10d，误差 0）；第 9 节的问题都有答案。我认为 GT0 过了，等 Steven 确认；他要是想先亲手试一下 `desel_event`，跑 `s10c_selection.py --deselect`（约 5 分钟）。S10e 的“战役 AI 会守家”先接受：队友自己守家时它会帮倒忙还是帮忙，T1 的测试里看；有没有办法关掉，T1 里再找。
+
+**对 T1 的影响**：buddy 图的脚本多一段 `desel_event` 触发器（`copilot/team_maps.py` 生成，和 `pre2` 的两处改动放一起）；2 号的租约域不用 IntentDetector 去认“人的命令”，`state.actions` 里提到 2 号单位的命令只会是副驾自己的。
