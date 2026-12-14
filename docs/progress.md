@@ -11254,7 +11254,7 @@ Steven 问每次合并后能不能只跑改动影响得到的测试，不跑整�
 
 ### 证据
 
-- 单测 `tests/test_changed.py`（26 条）：每个进了 git 的文件都有规则对上；`config/default.yaml`、三个种族 YAML 的每一个键、配置模型的每一节都有 `sections` 规则；规则里写的名字都是真的 id、功能、标签或场景；冒烟 2–4 项、都开游戏；只有文档、只有单测不跑；一个功能（`copilot/macro/auto_repair.py`）只跑写着 auto_repair 的 lean 项加冒烟；核心（`bot.py`）整个 lean；没有规则的文件整个 lean 并点名；只改注释和 docstring 不跑；YAML 按节、种族 YAML 按 `races.` 节、`config.py` 按模型字段、`scenarios/__init__.py` 按条目、`suites.yaml` 按改了的项；场景的公共模块看谁 import；一组挑中一项就整组；两路分配和估计时间；REF 的几种写法；命令行不接受的组合；`integrate` 把 base 传给 `--changed`。
+- 单测 `tests/test_changed.py`（25 条）：每个进了 git 的文件都有规则对上；`config/default.yaml`、三个种族 YAML 的每一个键、配置模型的每一节都有 `sections` 规则；规则里写的名字都是真的 id、功能、标签或场景；冒烟 2–4 项、都开游戏；只有文档、只有单测不跑；一个功能（`copilot/macro/auto_repair.py`）只跑写着 auto_repair 的 lean 项加冒烟；核心（`bot.py`）整个 lean；没有规则的文件整个 lean 并点名；只改注释和 docstring 不跑；YAML 按节、种族 YAML 按 `races.` 节、`config.py` 按模型字段、`scenarios/__init__.py` 按条目、`suites.yaml` 按改了的项；场景的公共模块看谁 import；一组挑中一项就整组；两路分配和估计时间；REF 的几种写法；命令行不接受的组合；`integrate` 把 base 传给 `--changed`。
 - 五个提交的 `--dry-run`：
   - `a03e504^!`（大和炮）：整个 lean，64 项、46 条命令、约 942 秒；因为 `copilot/intent/detector.py`、`copilot/lease/manager.py`、`copilot/lease/models.py`（`CHANNELS`）、`copilot/races/terran.py`（import、`PROFILE`、`macro_behaviors`）。不算这四个也要 24 项、约 479 秒：`terran.zh.yaml` / `terran.en.yaml` 的语音对到 coach 和 remind。
   - `1000a08~..1000a08`（自动修理；master 上是 90d74e7，结果一样）：整个 lean；因为 `scenarios/synthetic_human.py`（每个试验场景都用的“人手”）和 `config/races/terran.yaml` 的 `lease.macro_max_concurrent`（每局人族的宏观租约）。`copilot/lease/models.py` 只改了注释，不算；`config.py` 的改动都在 `AutoRepairConfig` 里，对到 auto_repair。不算那两个就是 6 项、约 169 秒（terran_repair、cocontrol、macro 加冒烟）。
