@@ -324,6 +324,8 @@ investigate:
         covers: [rule3]
       - air_moving: scenario air_moving  # which flyers fire on a MOVE (deviation 240)
         covers: [rule3, kite]
+      - perf_late: scenario perf_late  # where on_step's time goes in a late game (deviation 280)
+        covers: [load, auto_repair]
 
 realtime:
   about: realtime autotests (they take the whole machine); weekly or after an SC2 patch

@@ -17,7 +17,15 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 # The rest are regressions, in config/suites.yaml's lean or nightly suite
 # (tests/test_suite.py: every scenario is in one of the three).
 INVESTIGATE = frozenset(
-    {"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts", "air_moving"}
+    {
+        "mineout",
+        "drone_count",
+        "zerg_morphs",
+        "cancel_refunds",
+        "zerg_casts",
+        "air_moving",
+        "perf_late",
+    }
 )
 YOU = frozenset({"sandbox"})
 #   groups       plays other scenarios: a suite's group of them in one game (scenarios/together.py;
@@ -164,6 +172,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "gas_plan": (
         "scenarios.gas_plan",
         "auto_gas by the build's gas: zerg ling speed then off, back, your take-off; terran bank",
+    ),
+    "perf_late": (
+        "scenarios.perf_late",
+        "where on_step's time goes in a late game (Terran, debug): per part mean/p95 a step, "
+        "the commands' digest; --matchup profile: cProfile (deviation 280)",
     ),
     "mineout": (
         "scenarios.mineout",
