@@ -96,6 +96,8 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 - **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
 - 副驾怎么对待盟友：见 [features.zh.md](features.zh.md#2v2-的盟友)。
 - **队友**（`--teammate`；还很早，是 [2v2 提案](2v2-proposal.md) 的 T1）：副驾自己替你打盟友，一个在自己基地的神族，不用 SC2 的电脑 AI。要用地图的队友版 `Maps\Teams\<图>_2v2_teammate`，由 `uv run copilot maps make-team Flat64 2v2 --teammate` 生成；`--map Flat64_2v2` 会选上它。那张图上你选不上、也指挥不了队友的兵。它在屏幕左边显示 `MATE: ...`。它还不会配合你、引导你，也不说话。
+  - 钱：你自己的矿或气不够时，游戏会用队友的钱付你的命令（地图把它的花钱权交给你，副驾才能花它的钱；这关不掉）。队友看得到自己准确的钱，马上就知道。反过来，它可以花你超过 `teammate.borrow_above` 的钱（默认 400，矿和气分开算；`0` 是从来不花）：你有 650 矿时它最多用 250。事件 `teammate_borrowed` 和 `teammate_end` 里的 `borrowed_minerals` 记着它用了多少。
+  - 2026-12-14 以前生成的队友图没有这些（2 号自己的 AI 还会往每个气矿多放 3 个探机）：用 `copilot maps make-team` 重新生成。
 
   ```powershell
   uv run copilot play --teammate --vs zerg --difficulty Easy

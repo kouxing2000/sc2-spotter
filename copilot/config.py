@@ -1953,6 +1953,12 @@ class TeammateConfig(_Strict):
     chrono: bool = True  # chrono boost a busy nexus (probes), later the gateways
     # a building that has not shown this long after its probe was sent: given up (money back)
     build_timeout_s: float = Field(default=25.0, gt=0.0)
+    # an item the game refused (not enough money...) is not ordered again for this long; its
+    # money stays saved (a pylon refused 5 times in a second, 2026-12-14)
+    refused_wait_s: float = Field(default=4.0, ge=0.0)
+    # it may spend Steven's money over this much, minerals and gas each (Steven 2026-12-14:
+    # "超过 400 就允许他花"); 0: never. Only on a map with the bank markers (S10m)
+    borrow_above: int = Field(default=400, ge=0)
     army: TeammateArmyConfig = TeammateArmyConfig()
     # the overlay's label at its army (ASCII only: S4) and its color
     label: AsciiText = "MATE"

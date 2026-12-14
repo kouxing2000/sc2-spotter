@@ -34,6 +34,17 @@ is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and
     (`UnitSelect(u, 1, false)`): Steven cannot select or command the teammate's units (his
     words: "better avoid co-control for now"), while the copilot's raw commands by tag still
     reach them. Making them unselectable (c_unitStateSelectable) refused raw commands too.
+  - `AISetGasPeonCountOverride(2, town, 0)` after MeleeInitAI (S10k): the campaign AI put 3 of
+    its own probes on each assimilator besides the teammate's 3 (Steven saw 6/3, 2026-12-14)
+  - after the last alliance line, `PlayerSetAlliance(1, c_allianceIdSpend, 2, true)` (S10k):
+    the teammate may spend Steven's money (teammate.borrow_above decides when). The game pays
+    an order from its owner's bank first and the rest from the ally that lets it spend; the
+    second alliance block clears 1 -> 2 first, so the line must come after it
+  - two bank markers (S10m): InvisibleTargetDummy units of player 2 at its start, every state
+    off (not selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2; a
+    trigger every game loop sets their life to player 2's minerals + 1 and gas + 1. The API
+    shows them (larvae left the observation at loop 1), so the teammate reads its bank
+    exactly (`bank_marker`) instead of estimating it, and sees what Steven spends from it
 A teammate map is marked (TEAMMATE_MARKER) so copilot/teams.py's map_problem tells it apart: it
 is no map for a Computer ally (that ally would sit idle).
 """
@@ -78,6 +89,64 @@ DESELECT_FUNCS = (
     "}",
     "",
 )
+# the campaign AI's towns (TriggerLibs/AI.galaxy: c_townMain -1, c_townOne 0 ... c_townFour 3):
+# no gas workers in any (S10k tried -1 to 2; 3 for a fourth town)
+GAS_OFF = tuple(
+    f"AISetGasPeonCountOverride({TEAMMATE_PLAYER}, {town}, 0);" for town in (-1, 0, 1, 2, 3)
+)
+SPEND = f"PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, true);"
+BANK_LIFE = 100000  # a bank marker's life max: this + 1 (minerals) or + 2 (gas)
+BANK_KINDS = {1: "minerals", 2: "gas"}
+BANK_INIT = "gt_CopilotBank_Init();"
+_STATES_OFF = (
+    "Selectable",
+    "Targetable",
+    "Cursorable",
+    "Highlightable",
+    "Tooltipable",
+    "StatusBar",
+    "Radarable",
+)
+BANK_FUNCS = (
+    "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m)",
+    "unit gv_copilotBankMinerals;",
+    "unit gv_copilotBankGas;",
+    "",
+    "unit gf_CopilotBankMarker (int k) {",
+    "    unit u;",
+    f'    UnitCreate(1, "InvisibleTargetDummy", c_unitCreateIgnorePlacement, {TEAMMATE_PLAYER}, '
+    f"PlayerStartLocation({TEAMMATE_PLAYER}), 270.0);",
+    "    u = UnitLastCreated();",
+    f"    UnitSetPropertyFixed(u, c_unitPropLifeMax, IntToFixed({BANK_LIFE} + k));",
+    "    UnitSetState(u, c_unitStateInvulnerable, true);",
+    *(f"    UnitSetState(u, c_unitState{s}, false);" for s in _STATES_OFF),
+    "    UnitSetState(u, c_unitStateMoveSuppressed, true);",
+    "    return u;",
+    "}",
+    "",
+    "bool gt_CopilotBank_Func (bool testConds, bool runActions) {",
+    "    UnitSetPropertyFixed(gv_copilotBankMinerals, c_unitPropLife, "
+    f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropMinerals) + 1));",
+    "    UnitSetPropertyFixed(gv_copilotBankGas, c_unitPropLife, "
+    f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropVespene) + 1));",
+    "    return true;",
+    "}",
+    "",
+    "void gt_CopilotBank_Init () {",
+    '    trigger t = TriggerCreate("gt_CopilotBank_Func");',
+    "    gv_copilotBankMinerals = gf_CopilotBankMarker(1);",
+    "    gv_copilotBankGas = gf_CopilotBankMarker(2);",
+    "    TriggerAddEventTimePeriodic(t, 0.0625, c_timeGame);  // every game loop",
+    "}",
+    "",
+)
+
+
+def bank_marker(health_max: float) -> str | None:
+    """ "minerals" or "gas" for a bank marker of a teammate map (its life max), else None."""
+    return BANK_KINDS.get(round(health_max) - BANK_LIFE)
+
+
 BEFORE = "MeleeInitResources();"  # the teams go in before this line
 AFTER = "MeleeInitOptions();"  # and again after this one
 TEAMS_FOLDER = "Teams"  # under Maps/: burnysc2 finds Maps/<folder>/<name>.SC2Map
@@ -124,11 +193,17 @@ def team_script(
         if line.strip() == BEFORE:
             out += [*block, line]
         elif line.strip() == AFTER:
-            out += [line, *block]
+            out += [line, *block, *([indent + SPEND] if teammate else [])]
         elif teammate and line.strip() == AI_ANCHOR:
-            out += [f"{indent}AIStart({TEAMMATE_PLAYER}, true, 0);", line, indent + DESELECT_INIT]
+            out += [
+                f"{indent}AIStart({TEAMMATE_PLAYER}, true, 0);",
+                line,
+                *(indent + call for call in GAS_OFF),
+                indent + DESELECT_INIT,
+                indent + BANK_INIT,
+            ]
         elif teammate and line.startswith(FUNC_ANCHOR):
-            out += [*DESELECT_FUNCS, line]
+            out += [*DESELECT_FUNCS, *BANK_FUNCS, line]
         else:
             out.append(line)
     return newline.join(out)

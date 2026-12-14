@@ -481,3 +481,16 @@ Steven 要一个“像朋友一样”的 2v2 队友。设计提案是 `docs/2v2-
 - 放置查询 `RequestQueryBuildingPlacement` 查 2 号水晶塔旁边的传送门：不给 `placing_unit_tag` 时回 `CantBuildTooFarFromBuildPowerSource`（按 1 号的电力算）；`placing_unit_tag` 填 2 号的农民就 Success；没电的地方还是 `CantBuildTooFarFromBuildPowerSource`。所以查询按放置单位的主人算电力。
 - 用 2 号的农民造传送门 Success，传送门出现；`RALLY_WORKERS` Success；`NEXUSTRAIN_PROBE` Success，训练时星灵枢纽的 `is_active` 是 true。
 - 钱不能这样查（T1 里试过，没留）：`ignore_resource_requirements=False` 的放置查询，就算放置单位是 2 号的农民，比的也是 1 号的钱。队友的估算是 45 时，150 的查询照样 Success；按它去“校准”，估算被抬高 77 次，游戏拒了 197 个命令（`runs/autotest/20261213-230755`）。队友的钱只能靠 S10d 的推算，加上被拒时往下压。
+
+### S10j–S10m Steven 打了两局以后：钱和气（2026-12-14，T1）
+
+Steven 在队友图上打了两局，问：队友的探机怎么总是多、每个气矿上写的都是 6/3、自己钱不够怎么也花得出去、资源是不是共享的。脚本 `docs/2v2-spikes/s10j_shared_money.py`、`s10k_ai_gas_and_spending.py`、`s10l_score_flow.py`、`s10m_bank_beacon.py`，都是窗口模式的快速局，一局 20–25 秒墙钟。
+
+- **S10j 钱是单向共享的**（`runs/spikes/s10j-shared-money-20261214-081131`、`-081247`）：我们的钱是 0 时训练 SCV 照样 Success，SCV 真的出来了（40 秒时 14 个），2 号付的钱，2 号自己接着下的探机被拒（NotEnoughMinerals）。我们的分数 `spent_minerals` 不含 2 号替我们付的，我们的钱正好是 50 + 采到的 − 花掉的。反过来 2 号花不了我们的钱。原因在地图：2 号给 1 号的“控制和花钱”同盟（S10b）也让 1 号的命令在自己钱不够时用 2 号的钱。另外，2 号排队的 5 个探机都回 Success，只出了 1 个：排队的命令钱不够也说 Success。
+- **S10k 2 号的 AI 管气，地图一行能停**（`runs/spikes/s10k-ai-gas-spending-20261214-083024`、`-083151`）：给 2 号用 debug 造两个气矿、我们不派探机，原图里 2 号的战役 AI 每 10 秒有 3–5 个不同的探机在采气（Steven 看到的 6/3 = 它的 3 个加队友的 3 个）。`MeleeInitAI();` 后面加 `AISetGasPeonCountOverride(2, 城镇, 0);`（城镇 −1 到 2）以后是 0 个。
+  - 反向花钱：`PlayerSetAlliance(1, c_allianceIdSpend, 2, true);` 要放在第二段同盟之后（`libNtve_gf_SetAllianceOneWay` 先 `ClearAlliance`，放在 `MeleeInitAI` 后面会被第二段清掉，第一次就是这样没起作用）。放对以后：2 号的钱是 0 时它的第二个探机 Success，扣的是我们的 50；我们的钱是 30 时训练 SCV Success，先扣光我们的 30，其余 20 从 2 号那里扣。所以游戏先用下命令的人自己的钱，不够的从同盟那边补。
+- **S10l 从分数推不出 Steven 花了多少**（`runs/spikes/s10l-score-flow-20261214-083502`）：想用“花掉的 − 已有的东西的价值 − 排队的”算钱的流向。我们一个人花钱（排 5 个机枪兵、轨道、补给站、取消一个机枪兵、取消补给站、杀一个机枪兵）时这个数也不是 0：补给站的 SCV 还在走时就算花了（+100，SCV 开工后回 0），取消补给站后 +100，死一个机枪兵后 +150。不可靠，没用。
+- **S10m 地图把 2 号的钱写进单位的血里：PASS**（`runs/spikes/s10m-bank-beacon-20261214-084310`、`-084529`、`-084728`）：地图脚本 `PlayerGetPropertyInt(2, c_playerPropMinerals)` 读得到 2 号的钱。每个游戏循环（`TriggerAddEventTimePeriodic(t, 0.0625, c_timeGame)`）把两个 2 号单位的血设成 矿 + 1、气 + 1（血上限 100001、100002，用来认）。
+  - 小虫（Larva）不行：第 1 个循环就从观测里没了，状态设不设都一样（`-084002`、`-084142`）。`InvisibleTargetDummy`、`Beacon_Protoss`、`ShapeCube` 都留着，血从第 1 个循环起就是钱 + 1。用 `InvisibleTargetDummy`，无敌，选不上、点不着、没有提示和血条、不动。
+  - 读数：开局 50，它的探机下了以后 0，然后每趟 +5；我们 105、它 55 时我们训练 3 个 SCV（150），它的读数 55 → 10（替我们付了 45）；三个 2 号的探机去采气以后气每趟 +4。都和游戏一致。
+  - 没看：Steven 的屏幕上这两个单位看不看得见（应该看不见，名字是“看不见的目标假人”），要他下一局看一眼。

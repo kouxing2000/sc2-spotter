@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.compat import unknown_unit
+from copilot.team_maps import bank_marker
 from copilot.teams import TOWNHALLS, enemy_start_points
 
 if TYPE_CHECKING:
@@ -769,6 +770,7 @@ class SnapshotBuilder:
             v
             for u in bot.all_units
             if getattr(u, "alliance", None) == ALLIANCE_ALLY
+            and bank_marker(getattr(u, "health_max", 0.0)) is None  # the teammate's (S10m)
             and not unknown_unit((v := view(u, False)).type_name)
         )
         lap("allies")

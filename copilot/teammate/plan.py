@@ -2,14 +2,16 @@
 without SC2 (tests/test_teammate.py). copilot/teammate/teammate.py counts and carries them out.
 
   opening   config teammate.opening: each step once its supply is reached, in order (a step
-            that cannot happen, an assimilator with no free geyser, is skipped)
+            that cannot happen, an assimilator with no free geyser or a nexus with no free
+            base, is skipped)
   then      a pylon when the free supply (pylons on the way counted) is under supply_ahead + 2
             a producer (nexus, gateway); a nexus when the bases it has are expand_at full and
             none is on the way (max_bases); the cybernetics core if it has none; two
             assimilators a finished base once it has 20 probes, while it has little gas
             banked (GAS_ENOUGH); a gateway while it has fewer than gateways_per_base a
             finished base and money left over
-  gas       workers_per_gas probes an assimilator, one while gas piles up (GAS_PLENTY)
+  gas       workers_per_gas probes an assimilator; one from GAS_SAVE_FROM banked until it is
+            back under GAS_RESUME_BELOW (a gap, so it does not switch every few seconds)
   probes    while fewer than max_workers and the room its bases give (on the way too; a
             base: workers_per_base on minerals and two assimilators)
   units     gateway units by teammate.army_mix (army.produce_order: the type furthest below
@@ -31,15 +33,24 @@ NEXUS_SUPPLY = 15
 PYLON_SUPPLY = 8
 GAS_FROM_WORKERS = 20  # the after-opening assimilators wait for this many probes
 GATEWAY_SPARE = 250  # minerals left over before another gateway (after the opening)
-# gas banked: no more assimilators, and one probe each (gateway units are mostly minerals:
-# a simulated game banked 1200 gas with four assimilators full, 2026-12-13)
+# gas banked: no more assimilators (gateway units are mostly minerals: a simulated game
+# banked 1200 gas with four assimilators full, 2026-12-13)
 GAS_ENOUGH = 150
-GAS_PLENTY = 400
+# one probe an assimilator from GAS_SAVE_FROM banked, workers_per_gas again under
+# GAS_RESUME_BELOW: one rule at 400 switched back and forth as the bank went 360-430
+# (Steven's first game, 2026-12-14)
+GAS_SAVE_FROM = 200
+GAS_RESUME_BELOW = 100
 
 
-def gas_workers(gas: int, per_gas: int) -> int:
-    """Probes it keeps on each assimilator with this much gas banked."""
-    return min(per_gas, 1) if gas >= GAS_PLENTY else per_gas
+def gas_saving(gas: int, saving: bool) -> bool:
+    """Whether it keeps one probe an assimilator now (`saving`: it did until now)."""
+    return gas >= GAS_RESUME_BELOW if saving else gas >= GAS_SAVE_FROM
+
+
+def gas_workers(per_gas: int, saving: bool) -> int:
+    """Probes it keeps on each assimilator."""
+    return min(per_gas, 1) if saving else per_gas
 
 
 @dataclass(frozen=True)
@@ -62,6 +73,11 @@ class Economy:
     producers: int  # finished nexuses and gateways
     mineral_workers: int
     mineral_room: int  # workers_per_base a finished nexus
+    # finished and building nexuses, not one a probe only walks to: the probe target counts
+    # these (an expansion refused four times made probes for a base it never had, 2026-12-14)
+    bases_started: int = 0
+    # bases it could take (copilot.teams.free_bases); 0: no nexus is wanted
+    free_bases: int = 1
 
 
 def supply_needed(e: Economy, cfg: TeammateConfig) -> bool:
@@ -76,7 +92,9 @@ def opening_step(steps: Sequence[TeammateStep], index: int, e: Economy) -> tuple
     skipped (the index moves past them)."""
     while index < len(steps):
         step = steps[index]
-        if step.item == "ASSIMILATOR" and e.free_geysers == 0:
+        if (step.item == "ASSIMILATOR" and e.free_geysers == 0) or (
+            step.item == "NEXUS" and e.free_bases == 0
+        ):
             index += 1
             continue
         if e.supply_used < step.supply:
@@ -91,7 +109,7 @@ def after_opening(e: Economy, cfg: TeammateConfig) -> list[str]:
     if supply_needed(e, cfg):
         out.append("PYLON")
     full = e.mineral_room > 0 and e.mineral_workers >= cfg.expand_at * e.mineral_room
-    if e.bases < cfg.max_bases and e.bases == e.bases_ready and full:
+    if e.bases < cfg.max_bases and e.bases == e.bases_ready and full and e.free_bases > 0:
         out.append("NEXUS")
     if e.cores == 0:
         out.append("CYBERNETICSCORE")
@@ -109,9 +127,11 @@ def after_opening(e: Economy, cfg: TeammateConfig) -> list[str]:
 
 def worker_target(e: Economy, cfg: TeammateConfig) -> int:
     """How many probes it wants now: a full base (minerals and two assimilators) for each
-    nexus it has or ordered. Counting only the assimilators it had stopped the opening at 16
-    supply: the 17 assimilator waited for probes that waited for it (first game, 2026-12-13)."""
-    room = (cfg.workers_per_base + 2 * cfg.workers_per_gas) * e.bases
+    nexus it has, finished or building. Counting only the assimilators it had stopped the
+    opening at 16 supply: the 17 assimilator waited for probes that waited for it (first game,
+    2026-12-13)."""
+    bases = max(e.bases_started, e.bases_ready, 1)
+    room = (cfg.workers_per_base + 2 * cfg.workers_per_gas) * bases
     return min(cfg.max_workers, room)
 
 

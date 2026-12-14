@@ -238,8 +238,15 @@ def point(p: Any) -> Point:
 
 
 def ally_units(bot: Any) -> list[Any]:
-    """The allies' units and buildings (none in a 1v1, nor from a bot stub without units)."""
-    return [u for u in getattr(bot, "all_units", ()) if u.alliance == ALLY]
+    """The allies' units and buildings (none in a 1v1, nor from a bot stub without units),
+    without a teammate map's bank markers (copilot/team_maps.py, S10m)."""
+    from copilot.team_maps import bank_marker
+
+    return [
+        u
+        for u in getattr(bot, "all_units", ())
+        if u.alliance == ALLY and bank_marker(getattr(u, "health_max", 0.0)) is None
+    ]
 
 
 def ally_halls(bot: Any) -> list[Point]:

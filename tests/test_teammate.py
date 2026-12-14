@@ -25,17 +25,22 @@ from copilot import mpq, teams
 from copilot.config import TeammateConfig, TeammateStep
 from copilot.lease.ledger import BurnySink, CommandLedger
 from copilot.lease.models import Command
-from copilot.snapshot import OpenTerrain, SnapshotBuilder
+from copilot.snapshot import ObservedError, OpenTerrain, SnapshotBuilder
 from copilot.team_maps import (
+    BANK_INIT,
+    BANK_LIFE,
     DESELECT_INIT,
+    GAS_OFF,
+    SPEND,
     TEAMMATE_MARKER,
+    bank_marker,
     make_team_map,
     team_map_name,
     team_script,
 )
 from copilot.teammate import plan as P
-from copilot.teammate.bank import Bank
-from copilot.teammate.teammate import Teammate
+from copilot.teammate.bank import Bank, allowance
+from copilot.teammate.teammate import Charge, Teammate, split_bank
 
 MELEE_SCRIPT = "\r\n".join(
     [
@@ -48,6 +53,9 @@ MELEE_SCRIPT = "\r\n".join(
         "    MeleeInitUnits();",
         "    MeleeInitAI();",
         "    MeleeInitOptions();",
+        "    return true;",
+        "}",
+        "bool gt_Other_Func (bool testConds, bool runActions) {",
         "    return true;",
         "}",
     ]
@@ -95,6 +103,33 @@ def test_a_refusal_pulls_the_estimate_under_the_price() -> None:
     assert bank.minerals() == 395
 
 
+def test_the_bank_markers_show_the_bank() -> None:
+    """S10m: the map sets two markers' life to player 2's minerals + 1 and gas + 1; then the
+    bank is what they show, and a refusal means someone else (Steven) spent it."""
+    bank = Bank()
+    bank.see_fields({1: 1800})
+    bank.see_fields({1: 1440})
+    assert not bank.exact and bank.minerals() == 410  # the estimate
+    bank.see_bank(55, 12)
+    assert bank.exact and bank.minerals(carrying=3) == 55 and bank.gas(carrying=1) == 12
+    bank.too_high("minerals", 400, 410)
+    assert bank.fix_minerals == 0
+    bank.see_bank(None, None)  # a map without them: the estimate again
+    assert bank.minerals() == 410
+    assert bank_marker(BANK_LIFE + 1.0) == "minerals" and bank_marker(BANK_LIFE + 2) == "gas"
+    assert bank_marker(1500.0) is None and bank_marker(BANK_LIFE + 3) is None
+
+
+def test_it_may_spend_stevens_money_over_borrow_above() -> None:
+    """Steven 2026-12-14: "超过 400 就允许他花"; only with the markers (an estimate too high
+    would take his money unseen)."""
+    assert allowance(650, 400, exact=True) == 250
+    assert allowance(300, 400, exact=True) == 0
+    assert allowance(650, 0, exact=True) == 0  # 0: never
+    assert allowance(650, 400, exact=False) == 0
+    assert TeammateConfig().borrow_above == 400
+
+
 # ---------------------------------------------------------------- what it builds
 
 
@@ -129,8 +164,17 @@ def test_the_worker_target_counts_a_whole_base() -> None:
     e = economy()
     assert P.worker_target(e, cfg) == 22  # 16 on minerals, 2 x 3 on gas
     assert P.wants_probe(e, cfg)
-    assert P.worker_target(replace(e, bases=3), cfg) == cfg.max_workers
+    assert P.worker_target(replace(e, bases_started=3), cfg) == cfg.max_workers
     assert not P.wants_probe(replace(e, supply_used=23), cfg)  # supply blocked
+
+
+def test_a_nexus_only_ordered_makes_no_probes_for_it() -> None:
+    """Steven's first game (2026-12-14): its nexus was refused four times, and each time the
+    target counted a second base and it trained probes for it."""
+    cfg = TeammateConfig()
+    ordered = economy(bases=2, bases_started=1)
+    assert P.worker_target(ordered, cfg) == 22
+    assert P.worker_target(replace(ordered, bases_started=2), cfg) == 44
 
 
 def test_the_opening_waits_for_its_supply_and_skips_what_cannot_be() -> None:
@@ -145,6 +189,10 @@ def test_the_opening_waits_for_its_supply_and_skips_what_cannot_be() -> None:
     # no free geyser: that step is passed over
     assert P.opening_step(steps, 1, economy(supply_used=18, free_geysers=0)) == (2, "GATEWAY")
     assert P.opening_step(steps, 3, economy()) == (3, None)
+    # no base it could take: the nexus too
+    nexus = [TeammateStep(supply=30, item="NEXUS"), TeammateStep(supply=30, item="PYLON")]
+    assert P.opening_step(nexus, 0, economy(supply_used=30)) == (0, "NEXUS")
+    assert P.opening_step(nexus, 0, economy(supply_used=30, free_bases=0)) == (1, "PYLON")
 
 
 def test_after_the_opening() -> None:
@@ -160,13 +208,24 @@ def test_after_the_opening() -> None:
     full = replace(calm, cores=1, mineral_workers=16, assimilators=2)
     assert P.after_opening(full, cfg) == ["NEXUS"]
     assert "NEXUS" not in P.after_opening(replace(full, bases=2), cfg)
+    assert "NEXUS" not in P.after_opening(replace(full, free_bases=0), cfg)
     # money left over: another gateway, up to gateways_per_base a finished base
     rich = replace(full, mineral_workers=10, minerals=300)
     assert P.after_opening(rich, cfg) == ["GATEWAY"]
     assert P.after_opening(replace(rich, gateways=3), cfg) == []
-    # gas banked: no more assimilators, and one probe each
+    # gas banked: no more assimilators
     assert "ASSIMILATOR" not in P.after_opening(replace(calm, gas=P.GAS_ENOUGH), cfg)
-    assert P.gas_workers(P.GAS_PLENTY, 3) == 1 and P.gas_workers(0, 3) == 3
+
+
+def test_one_probe_a_gas_from_200_until_under_100() -> None:
+    """One rule at 400 switched back and forth as the bank went 360-430 (Steven's first game,
+    2026-12-14)."""
+    saving = False
+    seen = []
+    for gas in (150, 199, 200, 150, 101, 100, 99, 150):
+        saving = P.gas_saving(gas, saving)
+        seen.append(P.gas_workers(3, saving))
+    assert seen == [3, 3, 1, 1, 1, 1, 3, 3]
 
 
 def test_it_waits_for_the_unit_the_mix_wants() -> None:
@@ -201,7 +260,23 @@ def test_the_teammate_script() -> None:
     )
     ai = lines.index("    MeleeInitAI();")
     assert lines[ai - 1] == "    AIStart(2, true, 0);"  # before the melee AI: S10b's pre2
-    assert lines[ai + 1] == "    " + DESELECT_INIT
+    # after it: its leftover AI sends no probe to gas (S10k), the deselect trigger, the bank
+    # markers (S10m)
+    after = ["    " + line for line in (*GAS_OFF, DESELECT_INIT, BANK_INIT)]
+    assert lines[ai + 1 : ai + 1 + len(after)] == after
+    assert "AISetGasPeonCountOverride(2, -1, 0);" in GAS_OFF
+    # Steven's money for the teammate: after the second alliance block, which would clear it
+    # (libNtve_gf_SetAllianceOneWay clears the alliance first; S10k), in the melee init
+    spend = lines.index("    " + SPEND)
+    second = max(i for i, line in enumerate(lines) if "SetAllianceOneWay(1, 2," in line)
+    assert spend > second and lines[spend + 1] == "    return true;"
+    assert spend < lines.index("bool gt_Other_Func (bool testConds, bool runActions) {")
+    assert script.count(SPEND) == 1
+    assert 'UnitCreate(1, "InvisibleTargetDummy"' in script  # not a larva: S10m
+    assert "PlayerGetPropertyInt(2, c_playerPropMinerals) + 1" in script
+    assert lines.index("void gt_CopilotBank_Init () {") < lines.index(
+        "bool gt_MeleeInitialization_Func (bool testConds, bool runActions) {"
+    )
     assert lines.index(TEAMMATE_MARKER) < lines.index(
         "bool gt_MeleeInitialization_Func (bool testConds, bool runActions) {"
     )
@@ -209,6 +284,8 @@ def test_the_teammate_script() -> None:
     assert "UnitSelect(EventUnit(), 1, false);" in script
     plain = team_script(MELEE_SCRIPT, TEAMS, "2v2")
     assert TEAMMATE_MARKER not in plain and "AIStart" not in plain
+    assert SPEND not in plain and "AISetGasPeonCountOverride" not in plain
+    assert BANK_INIT not in plain
     with pytest.raises(ValueError, match="MeleeInitAI"):
         team_script(MELEE_SCRIPT.replace("MeleeInitAI();", ""), TEAMS, "2v2", teammate=True)
 
@@ -337,3 +414,56 @@ def test_the_copilot_does_not_see_the_teammates_commands() -> None:
     snap = builder.take(bot, 4, OpenTerrain())
     assert [c.unit_tags for c in snap.commands] == [(10,)]
     assert [e.unit_tag for e in snap.errors] == [10]
+
+
+def marker(bot: FakeBot, tag: int, life_max: float, life: float) -> None:
+    proto = raw_pb2.Unit(
+        tag=tag,
+        unit_type=UnitTypeId.INVISIBLETARGETDUMMY.value,
+        alliance=raw_pb2.Ally,
+        health_max=life_max,
+        health=life,
+    )
+    bot.all_units.append(Unit(proto, bot))  # type: ignore[arg-type]
+
+
+def test_the_bank_markers_are_no_unit_of_its_own() -> None:
+    """S10m: read off, then left out of its units, the copilot's allies and their towns."""
+    bot = FakeBot()
+    add(bot, 1, raw_pb2.Self)
+    add(bot, 2, raw_pb2.Ally)
+    marker(bot, 3, BANK_LIFE + 1, 56)
+    marker(bot, 4, BANK_LIFE + 2, 13)
+    mine, bank = split_bank(bot.all_units)
+    assert [u.tag for u in mine] == [2] and bank == {"minerals": 55, "gas": 12}
+    assert [u.tag for u in teams.ally_units(bot)] == [2]
+    assert split_bank(bot.all_units[:2]) == ([bot.all_units[1]], {})
+
+
+def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
+    bot = FakeBot()
+    events: list[tuple[str, dict[str, Any]]] = []
+    mate = Teammate(
+        config(),
+        BurnySink(bot, ally=True),  # type: ignore[arg-type]
+        emit=lambda kind, **f: events.append((kind, f)),
+    )
+    # refused: not ordered again for refused_wait_s (a pylon refused 5 times in a second)
+    ability = AbilityId.NEXUSTRAIN_PROBE.value
+    mate._loop = 224  # 10 s
+    mate.charges[(7, ability)] = Charge("PROBE", 50, 0, 224, 60, 0)
+    mate._refused(ObservedError(7, ability, "NotEnoughMinerals"))
+    assert mate._waiting("PROBE", 13.9) and not mate._waiting("PROBE", 14.1)
+    assert not mate._waiting("PYLON", 10.0)
+    # its own money covers 30 of a 50 order: 20 come from Steven's bank (S10k)
+    mate.own = (30, 0)
+    mate._pay("PROBE", 50, 0)
+    assert mate.stats["borrowed_minerals"] == 20 and mate.own == (-20, 0)
+    mate._pay("ZEALOT", 100, 0)
+    assert mate.stats["borrowed_minerals"] == 120
+    assert [f["minerals"] for k, f in events if k == "teammate_borrowed"] == [20, 100]
+    # what it may take of Steven's: over borrow_above, with the markers only
+    bot.minerals, bot.vespene = 650, 100  # type: ignore[attr-defined]
+    assert mate.lent(bot) == (0, 0)
+    mate.bank.see_bank(10, 0)
+    assert mate.lent(bot) == (250, 0)

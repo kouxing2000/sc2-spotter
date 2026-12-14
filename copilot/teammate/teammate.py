@@ -8,7 +8,10 @@ pipeline, and `answer(bot)` (placement queries) with the other awaited requests.
 What it sees is less than for our own units (spike S10b): positions, health, buffs, build
 progress, energy and `is_active` (a building producing), but no orders, no harvester counts,
 no money and no supply. So it keeps its own books:
-  - money: copilot/teammate/bank.py (S10d: exact)
+  - money: the teammate map's bank markers (S10m: two units of player 2 whose life is its
+    minerals + 1 and gas + 1; left out of everything else); on a map without them the
+    estimate of copilot/teammate/bank.py (S10d). Steven's money over teammate.borrow_above
+    counts as its own (the map lets it spend his, S10k)
   - supply: the food of its units plus the units it ordered that are not out yet; the cap from
     its finished nexuses and pylons
   - who mines gas: the probes it sent there
@@ -46,9 +49,10 @@ from copilot.config import Config
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
+from copilot.team_maps import bank_marker
 from copilot.teammate import plan as P
 from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center
-from copilot.teammate.bank import Bank
+from copilot.teammate.bank import Bank, allowance
 from copilot.teams import ALLY, TOWNHALLS, enemy_starts, free_bases
 
 Point = tuple[float, float]
@@ -62,9 +66,13 @@ CHECK_AT_S = 240.0  # gate GT1's look: probes and supply at 4:00
 TICK_S = 30.0  # a teammate_tick event this often (its books, for the evidence)
 TRANSFER_PAUSE_S = 15.0  # between two moves of probes from base to base
 MAX_BUILDS_A_LOOK = 2
+# with the bank markers, a placed building's reservation is let go this many loops after it
+# shows, so the marker has surely taken its price (it is set once a loop)
+RELEASE_AFTER_LOOPS = 2
 QUERY_EVERY_S = 6.0  # placement spots asked again this often (things get built on them)
 ALLY_OUT = 25.0  # Steven's army this far from his town halls is out (ArmyBrain.ally_army)
 GAS_TYPES = frozenset({UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH})
+GAS_CARRY = BuffId.CARRYHARVESTABLEVESPENEGEYSERGASPROTOSS
 
 BUILD = {
     "PYLON": AbilityId.PROTOSSBUILD_PYLON,
@@ -169,6 +177,13 @@ class Teammate:
         self.economy: P.Economy | None = None
         self.values: dict[UnitTypeId, float] = {}
         self.carried: dict[int, int] = {}  # probe tag -> minerals in its hands last step
+        self.gas_carriers: set[int] = set()
+        self.gas_saving = False  # one probe an assimilator (plan.gas_saving)
+        self.wait: dict[str, float] = {}  # item -> refused: not ordered again before then
+        self.later: list[tuple[int, int, int]] = []  # (loop, minerals, gas) to release then
+        self.own: tuple[int, int] = (0, 0)  # its own money left this look (Steven's not in)
+        self.own_look: tuple[int, int] = (0, 0)  # ... at the start of the look
+        self.mine: list[Any] = []  # its units this step, the bank markers left out
         self.next_transfer = 0.0
         self.next_tick = TICK_S
         self._loop = 0
@@ -203,9 +218,16 @@ class Teammate:
         self._bot = bot
         self._loop = int(bot.state.game_loop)
         self._step += 1
-        mine = [u for u in bot.all_units if u.alliance == ALLY]
+        mine, bank = split_bank(bot.all_units)
+        self.bank.see_bank(bank.get("minerals"), bank.get("gas"))
+        self.mine = mine
         self.tags = frozenset(u.tag for u in mine)
         self._observe(bot, mine)
+        # probes seen carrying gas since the last tick: those not on its gas lists were sent
+        # by someone else (Steven saw 6/3 on each assimilator, 2026-12-14)
+        self.gas_carriers.update(
+            u.tag for u in mine if u.type_id == UnitTypeId.PROBE and GAS_CARRY in u.buffs
+        )
         if not any(u.is_structure for u in mine):
             return
         t = float(bot.time)
@@ -220,7 +242,21 @@ class Teammate:
             self._emit("teammate_check", **self.summary())
         if t >= self.next_tick:
             self.next_tick = t + TICK_S
-            self._emit("teammate_tick", **self.summary(brief=True))
+            ours = {tag for ts in self.gas.values() for tag in ts}
+            self._emit(
+                "teammate_tick",
+                **self.summary(brief=True),
+                gas_listed=len(ours),
+                gas_carriers=len(self.gas_carriers),
+                gas_not_listed=len(self.gas_carriers - ours),
+                # what player 1's UI has selected now (raw is_selected; S9)
+                selected={
+                    f"{'ours' if u.is_mine else 'ally' if u.alliance == ALLY else 'other'}:"
+                    f"{u.type_id.name}": n
+                    for u, n in _count_selected(bot.all_units).items()
+                },
+            )
+            self.gas_carriers = set()
 
     def _observe(self, bot: Any, mine: list[Any]) -> None:
         self.ledger.begin_frame(self._loop)
@@ -293,6 +329,11 @@ class Teammate:
                 done = next((tr for tr in self.trains if tr.item == name), None)
                 if done is not None:
                     self.trains.remove(done)
+        due = [x for x in self.later if x[0] <= self._loop]
+        if due:
+            self.later = [x for x in self.later if x[0] > self._loop]
+            for _, m, g in due:
+                self.bank.release(m, g)
         t = float(bot.time)
         for p in list(self.pending):
             if t - p.t > self.cfg.build_timeout_s:
@@ -331,6 +372,9 @@ class Teammate:
                 self.trains.remove(done)
         if charge.opening is not None:
             self.opening = min(self.opening, charge.opening)  # that step again
+        # not again at once: the next look would ask the same (a pylon refused 5 times in a
+        # second while Steven had spent its money, 2026-12-14)
+        self.wait[charge.item] = self._loop / 22.4 + self.cfg.refused_wait_s
         if error.result == "NotEnoughMinerals":
             self.bank.too_high("minerals", charge.minerals, charge.bank_minerals)
         elif error.result == "NotEnoughVespene":
@@ -349,7 +393,10 @@ class Teammate:
             match = next((p for p in self.pending if p.item == name), None)
         if match is not None:
             self.pending.remove(match)
-            self.bank.release(match.minerals, match.gas)
+            if self.bank.exact:
+                self.later.append((self._loop + RELEASE_AFTER_LOOPS, match.minerals, match.gas))
+            else:
+                self.bank.release(match.minerals, match.gas)
         self.bank.spend(int(cost.minerals), int(cost.vespene))
         self.stats[f"built:{name}"] += 1
         self._emit("teammate_built", item=name, t=round(float(bot.time), 1))
@@ -363,11 +410,20 @@ class Teammate:
         return minerals, rich, gas
 
     def money(self, probes: list[Any]) -> tuple[int, int]:
-        """(minerals, gas) it can spend now: the bank less the buildings on the way."""
+        """(minerals, gas) of its own it can spend now: the bank less the buildings on the
+        way."""
         m, rich, g = self._carrying(probes)
         minerals = self.bank.minerals(m, rich) - self.bank.reserved_minerals
         gas = self.bank.gas(g) - self.bank.reserved_gas
         return minerals, gas
+
+    def lent(self, bot: Any) -> tuple[int, int]:
+        """(minerals, gas) of Steven's it may spend now (teammate.borrow_above)."""
+        above, exact = self.cfg.borrow_above, self.bank.exact
+        return (
+            allowance(int(bot.minerals), above, exact),
+            allowance(int(bot.vespene), above, exact),
+        )
 
     def _economy(self, bot: Any, t: float, mine: list[Any]) -> P.Economy:
         def count(kind: UnitTypeId, ready: bool | None = None) -> int:
@@ -380,6 +436,10 @@ class Teammate:
 
         probes = [u for u in mine if u.type_id == UnitTypeId.PROBE]
         minerals, gas = self.money(probes)
+        self.own = self.own_look = (minerals, gas)
+        lent_minerals, lent_gas = self.lent(bot)
+        minerals += lent_minerals
+        gas += lent_gas
         food = sum(
             int(bot.calculate_supply_cost(u.type_id)) for u in mine if not u.is_structure
         ) + sum(tr.food for tr in self.trains)
@@ -391,13 +451,16 @@ class Teammate:
         gas_ready = sum(1 for u in mine if u.type_id in GAS_TYPES and u.is_ready)
         gassers = {tag for ts in self.gas.values() for tag in ts}
         builders = {p.builder for p in self.pending}
+        # probes inside an assimilator are out of the observation: the ones on its gas lists
+        # not in sight count too (it trained 1-2 too many for each base, 2026-12-14)
+        inside = len(gassers - {p.tag for p in probes})
         return P.Economy(
             t=t,
             supply_used=food,
             supply_cap=cap,
             minerals=minerals,
             gas=gas,
-            workers=len(probes) + sum(1 for tr in self.trains if tr.item == "PROBE"),
+            workers=len(probes) + inside + sum(1 for tr in self.trains if tr.item == "PROBE"),
             bases_ready=nexus_ready,
             bases=count(UnitTypeId.NEXUS) + coming("NEXUS"),
             pylons_coming=count(UnitTypeId.PYLON, False) + coming("PYLON"),
@@ -412,6 +475,8 @@ class Teammate:
                 1 for p in probes if p.tag not in gassers and p.tag not in builders
             ),
             mineral_room=self.cfg.workers_per_base * nexus_ready,
+            bases_started=count(UnitTypeId.NEXUS),
+            free_bases=len(self._expansions(bot, mine)),
         )
 
     def _free_geysers(self, bot: Any, mine: list[Any]) -> list[Any]:
@@ -443,7 +508,7 @@ class Teammate:
         nexuses = [u for u in mine if u.type_id == UnitTypeId.NEXUS and u.is_ready]
         self._rally(bot, nexuses)
         # probes first
-        if P.wants_probe(e, self.cfg):
+        if P.wants_probe(e, self.cfg) and not self._waiting("PROBE", t):
             for nexus in nexuses:
                 if minerals < 50 or e.supply_used >= e.supply_cap:
                     break
@@ -467,16 +532,23 @@ class Teammate:
             if item == "PYLON" and e.pylons_coming > (1 if e.supply_cap >= 60 else 0):
                 continue
             cost = bot.calculate_cost(UnitTypeId[item])
-            if minerals < cost.minerals or gas < cost.vespene:
+            if minerals < cost.minerals or gas < cost.vespene or self._waiting(item, t):
                 minerals -= cost.minerals  # saved for it: nothing cheaper jumps the queue
                 break
             step = self.opening if item == self._opening_item() else None
-            if self._build(bot, item, mine, probes, int(cost.minerals), int(cost.vespene), step):
+            if not self._build(
+                bot, item, mine, probes, int(cost.minerals), int(cost.vespene), step
+            ):
+                # no spot or probe for it yet: its money stays saved too (the gateways spent
+                # the nexus' 400 while its spot was asked for, 2026-12-14)
                 minerals -= int(cost.minerals)
                 gas -= int(cost.vespene)
-                built += 1
-                if step is not None:
-                    self.opening += 1
+                break
+            minerals -= int(cost.minerals)
+            gas -= int(cost.vespene)
+            built += 1
+            if step is not None:
+                self.opening += 1
         # gateway units with what is left
         gates = [u for u in mine if u.type_id == UnitTypeId.GATEWAY and u.is_ready]
         core = e.cores_ready > 0
@@ -494,7 +566,9 @@ class Teammate:
                 allowed[name] = free >= bot.calculate_supply_cost(UnitTypeId[name]) and (
                     core or name not in NEEDS_CORE
                 )
-                affordable[name] = minerals >= c.minerals and gas >= c.vespene
+                affordable[name] = (
+                    minerals >= c.minerals and gas >= c.vespene and not self._waiting(name, t)
+                )
             counts = {k: float(v) for k, v in have.items()}
             choice = P.unit_choice(self.cfg.army_mix, counts, allowed, affordable)
             if choice is None:
@@ -509,6 +583,22 @@ class Teammate:
         self._workers(bot, t, mine, probes, nexuses, e)
         if self.cfg.chrono:
             self._chrono(mine, nexuses, e)
+
+    def _waiting(self, item: str, t: float) -> bool:
+        """Refused not long ago (teammate.refused_wait_s)."""
+        return t < self.wait.get(item, 0.0)
+
+    def _pay(self, item: str, minerals: int, gas: int) -> None:
+        """Its own money this look less this order's price; what that does not cover the game
+        takes from Steven's bank (teammate.borrow_above, S10k)."""
+        own_m, own_g = self.own
+        borrowed_m = max(0, minerals - max(0, own_m))
+        borrowed_g = max(0, gas - max(0, own_g))
+        self.own = (own_m - minerals, own_g - gas)
+        if borrowed_m or borrowed_g:
+            self.stats["borrowed_minerals"] += borrowed_m
+            self.stats["borrowed_gas"] += borrowed_g
+            self._emit("teammate_borrowed", item=item, minerals=borrowed_m, gas=borrowed_g)
 
     def _opening_item(self) -> str | None:
         if self.opening < len(self.cfg.opening):
@@ -527,6 +617,7 @@ class Teammate:
     ) -> bool:
         if not self._issue(maker.tag, Command(ability.value), f"train:{item}"):
             return False
+        self._pay(item, minerals, gas)
         self.bank.spend(minerals, gas)
         self.charges[(maker.tag, ability.value)] = Charge(
             item, minerals, gas, self._loop, e.minerals, e.gas
@@ -577,6 +668,7 @@ class Teammate:
         pending = Pending(
             item, (float(spot.x), float(spot.y)), builder.tag, float(bot.time), minerals, gas
         )
+        self._pay(item, minerals, gas)
         self.pending.append(pending)
         self.bank.reserve(minerals, gas)
         bank = self.economy
@@ -699,9 +791,14 @@ class Teammate:
         taken = [_p(u) for u in bot.all_units if u.is_structure and u.type_id.name in TOWNHALLS]
         taken += [p.spot for p in self.pending if p.item == "NEXUS"]
         # not Steven's bases either: nearer its own main than his start and the enemies'
-        others = [(p.x, p.y) for p in enemy_starts(bot)]
-        others.append((bot.start_location.x, bot.start_location.y))
-        free = free_bases(expansions, taken, self.main, others)
+        enemies = [(p.x, p.y) for p in enemy_starts(bot)]
+        steven = (bot.start_location.x, bot.start_location.y)
+        free = free_bases(expansions, taken, self.main, [*enemies, steven])
+        if not free:
+            # then one nearer Steven's start than its own, if nobody holds it: on Flat64 the
+            # bases between two corners can all be nearer someone else (Steven's second
+            # game, 2026-12-14: it never expanded)
+            free = free_bases(expansions, taken, self.main, enemies)
         return [Point2(p) for p in free]
 
     async def answer(self, bot: Any) -> None:
@@ -765,8 +862,10 @@ class Teammate:
         busy = {p.builder for p in self.pending}
         gassers = {tag for ts in self.gas.values() for tag in ts}
         miners = [p for p in probes if p.tag not in gassers and p.tag not in busy]
-        # gas: workers_per_gas each finished assimilator (one while gas piles up)
-        per_gas = P.gas_workers(e.gas, self.cfg.workers_per_gas)
+        # gas: workers_per_gas each finished assimilator (one while gas piles up); its own
+        # gas, not Steven's it may spend
+        self.gas_saving = P.gas_saving(self.own_look[1], self.gas_saving)
+        per_gas = P.gas_workers(self.cfg.workers_per_gas, self.gas_saving)
         field_tag = self._field_near(bot, nexuses[0]) if nexuses else None
         for tag in assimilators:
             have = self.gas.setdefault(tag, set())
@@ -945,8 +1044,8 @@ class Teammate:
         if self._bot is not None:
             army_supply = sum(
                 self._bot.calculate_supply_cost(u.type_id)
-                for u in self._bot.all_units
-                if u.alliance == ALLY and not u.is_structure and u.type_id != UnitTypeId.PROBE
+                for u in self.mine
+                if not u.is_structure and u.type_id != UnitTypeId.PROBE
             )
         return {
             "t": round(e.t, 1) if e else None,
@@ -957,6 +1056,8 @@ class Teammate:
             "bases": e.bases_ready if e else 0,
             "minerals": e.minerals if e else 0,
             "gas": e.gas if e else 0,
+            "own": list(self.own_look),
+            "bank": "markers" if self.bank.exact else "estimate",
             "opening": self.opening,
             "phase": self.plan.phase if self.plan else "",
             "attacks": self.brain.attacks,
@@ -975,6 +1076,35 @@ class Teammate:
             f"{self.cfg.label}: {phase} | probes {e.workers} | supply {e.supply_used}/"
             f"{e.supply_cap} | bank {e.minerals}/{e.gas}"
         )
+
+
+def split_bank(units: Any) -> tuple[list[Any], dict[str, int]]:
+    """Player 2's units, and what its bank markers show (copilot/team_maps.py, S10m: "minerals"
+    and "gas", life - 1), left out of the units."""
+    mine: list[Any] = []
+    bank: dict[str, int] = {}
+    for u in units:
+        if u.alliance != ALLY:
+            continue
+        kind = bank_marker(u.health_max)
+        if kind is None:
+            mine.append(u)
+        else:
+            bank[kind] = round(u.health) - 1
+    return mine, bank
+
+
+def _count_selected(units: Any) -> dict[Any, int]:
+    """One unit of each selected type and how many of that type (keyed by the first seen)."""
+    first: dict[tuple[bool, int, Any], Any] = {}
+    out: dict[Any, int] = {}
+    for u in units:
+        if not u.is_selected:
+            continue
+        key = (u.is_mine, u.alliance, u.type_id)
+        head = first.setdefault(key, u)
+        out[head] = out.get(head, 0) + 1
+    return out
 
 
 def _error(e: Any) -> ObservedError:

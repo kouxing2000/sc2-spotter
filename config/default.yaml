@@ -80,6 +80,8 @@ teammate:
   supply_ahead: 3           # a pylon when free supply < this + 2 a producer
   chrono: true              # chrono boost a busy nexus (probes), later the gateways
   build_timeout_s: 25.0     # a building not seen this long after its probe left: given up
+  refused_wait_s: 4.0       # an item the game refused: not ordered again for this long
+  borrow_above: 400         # it may spend your minerals / gas over this much; 0: never
   army:                     # copilot/teammate/army.py, the simulated player's army brain
     every_s: 2.0
     defend_radius: 30.0     # enemies this near a base, its or Steven's: defend it
