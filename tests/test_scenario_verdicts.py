@@ -90,8 +90,8 @@ def test_kite_amove_without_a_cliff_fails() -> None:
 
 def test_kite_amove_judges_kite_not_how_long_the_fight_took() -> None:
     """t-arena --only join,kite_amove, 2026-12-14 (deviation 286): trial 6's fight had one
-    marine and one roach left at 20 s (the last death 20.2 s in) and failed as "timed out",
-    decided by the random state the part before left. A fight watched to FIGHT_S is a whole
+    marine and one roach left at 20 s and failed as "timed out", decided by the random state
+    the part before left. A fight watched to FIGHT_S is a whole
     trial; one where nobody died in it is no fight (or kite stepping back forever)."""
     plan = amove_plan(["idle", "amove"], 1)
 

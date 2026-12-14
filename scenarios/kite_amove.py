@@ -27,10 +27,11 @@ not sent). An idle or amove fight is watched for FIGHT_S, or until one side is g
 RESOLVE_S); one still going at FIGHT_S ends there, a whole trial like the others (deviation 286).
 How long the fight takes is the game's random draw: with the same units and orders the last
 death came 11.2-19.7 s in (24 trials, seeds 2-4, 2026-12-14), at 20.0 s in every run of the
-first idle trial with seed 1 since 11-27, and at 20.2 s in trial 6 when join had played first
-in the game (t-arena --only join,kite_amove). An earlier part leaves nothing behind (its units
-die, the switches are restored), but SC2's random state and clock go on from where it left
-them. The old rule, a fight past 20 s fails, failed on that draw and said nothing about kite.
+first idle trial with seed 1 since 11-27; with join played first in the game (t-arena --only
+join,kite_amove) trial 6 still had a marine and a roach at 20 s. An earlier part leaves nothing
+behind (its units die, the switches are restored), but SC2's random state and clock go on from
+where it left them. The old rule, a fight past 20 s fails, failed on that draw and said nothing
+about kite.
 
 Verdict: FAIL when a trial did not finish, when an idle or amove fight went nowhere (nobody on
 either side died in FIGHT_S: no fight, or kite stepping back forever), when kite leased nothing
