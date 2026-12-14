@@ -34,6 +34,7 @@ OTHER_COMMANDS = (
     ("!army list|NAME", "help_army"),
     ("!bug ...", "help_bug"),
     ("!scout", "help_scout_send"),
+    ("!reinforce [N]|off|remind|auto", "help_reinforce"),
 )
 
 

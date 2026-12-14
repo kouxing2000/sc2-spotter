@@ -164,6 +164,17 @@ reminders:
   help_army: "change army"
   help_bug: "mark this moment"
   help_scout_send: "the units selected go scouting (as the scout key)"
+  help_reinforce: "reinforcements for the Computer (N: percent of your army), or their mode"
+  # the Computer's reinforcements (copilot/reinforce.py, deviation 264)
+  reinforce_ask: "Fight won! Give the Computer reinforcements for one more round? Type !reinforce"
+  reinforce_sent: "The Computer got {value} worth of army, {percent} percent of yours, at {where}"
+  reinforce_where_main: "its main"
+  reinforce_where_base: "its base"
+  reinforce_chat: "Reinforcements {value} ({percent}% of yours): {units}"
+  reinforce_not_here: "Reinforcements only in a 1v1 you play yourself"
+  reinforce_limit: "Already {count} reinforcements this game"
+  reinforce_wait: "Reinforced just now; again in {seconds} seconds"
+  reinforce_enough: "The Computer's army is big enough already"
   energy_ready: "Energy is full"
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "Next: {name}"
@@ -212,6 +223,8 @@ names:
   scout_run: "One-key scout"       # the scout key (2026-12-07); its two choices in the start window:
   scout_after: "After scouting"    # home | watch | loop
   scout_key: "Scout key"
+  reinforce: "Reinforcements"   # the Computer's reinforcements (deviation 264)
+  reinforce_percent: "Reinforcements, % of your army"  # 50 | 70 | 100 | 120 | 150
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

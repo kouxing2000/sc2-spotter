@@ -1154,8 +1154,13 @@ class HotkeysConfig(_Strict):
     # deviation 214): F9 alone opens SC2's own achievements panel, so Ctrl+F9; and SC2 opened
     # it for Ctrl+F9 too (2026-12-08, "other combined key, like ctrl+e?"; deviation 217)
     scout: str | None = "ctrl+e"
+    # reinforcements for the Computer now, as `!reinforce` (copilot/reinforce.py, deviation 264);
+    # no key by default
+    reinforce: str | None = None
 
-    @field_validator("master", "mute", "dodge", "split", "retreat", "blink", "join", "scout")
+    @field_validator(
+        "master", "mute", "dodge", "split", "retreat", "blink", "join", "scout", "reinforce"
+    )
     @classmethod
     def _name(cls, value: str | None) -> str | None:
         return None if value is None else hotkey_name(value)
@@ -1176,6 +1181,7 @@ class HotkeysConfig(_Strict):
             "blink": self.blink,
             "join": self.join,
             "scout": self.scout,
+            "reinforce": self.reinforce,
         }
 
     def bindings(self) -> dict[str, str]:
@@ -1759,6 +1765,95 @@ class LimitsConfig(_Strict):
     game_slots: int = Field(default=2, ge=1, le=4)
 
 
+ReinforceMode = Literal["off", "remind", "auto"]
+
+
+class ReinforceConfig(_Strict):
+    """Reinforcements for the Computer (Steven, 2026-12-14, "give the opponent a few more units,
+    for one more fight"; copilot/reinforce.py, deviation 264). A game a person plays only (play,
+    the start window); 1v1 only. `!reinforce [percent]` sends them now; on remind the
+    coach asks after a won fight, on auto it sends them then."""
+
+    mode: ReinforceMode = "remind"
+    # the Computer's army after it: this percent of yours (minerals + gas, as auto_join weighs;
+    # its army seen in the last enemy_memory_s counted); `!reinforce 90` asks 90% for once. The
+    # start window offers 50 / 70 / 100 / 120 / 150 (assists.REINFORCE_PERCENTS)
+    percent: int = Field(default=70, gt=0, le=300)
+    percent_min: int = Field(default=20, gt=0)  # what `!reinforce N` may ask
+    percent_max: int = Field(default=150, gt=0)
+    max_per_game: int = Field(default=3, ge=0)  # 0: no limit
+    cooldown_s: float = Field(default=90.0, ge=0.0)  # between two, game seconds
+    min_army_value: float = Field(default=2000.0, ge=0.0)  # yours, before it asks or sends
+    min_value: float = Field(default=400.0, ge=0.0)  # less than this to send: nothing sent
+    # a won fight (remind / auto): in the last window_s you killed at least won_kill_min of its
+    # army (the score's killed value) and won_kill_share of your army's value, and lost at
+    # most won_trade of what you killed; the Computer's army seen in the last enemy_memory_s
+    # is at most enemy_left_max of yours (S11a: its army is gone well before the end)
+    window_s: float = Field(default=60.0, gt=0.0)
+    won_kill_min: float = Field(default=1500.0, ge=0.0)
+    won_kill_share: float = Field(default=0.3, ge=0.0)
+    won_trade: float = Field(default=0.6, ge=0.0)
+    enemy_left_max: float = Field(default=0.3, ge=0.0)
+    enemy_memory_s: float = Field(default=20.0, ge=0.0)
+    ask_every_s: float = Field(default=90.0, ge=0.0)  # remind: ask again at most this often
+    # where: an enemy town hall seen (or its start) farthest from your army, at least this far
+    # from every unit of it (pushed further away when none is)
+    min_distance: float = Field(default=25.0, ge=0.0)
+    max_units: int = Field(default=60, ge=1)
+    # what: the types the Computer showed this game (army only, by the value seen of each);
+    # when it showed less than mix_seen_min, its race's mix (type -> weight)
+    mix_seen_min: float = Field(default=600.0, ge=0.0)
+    mixes: dict[RaceName, dict[UnitName, float]] = {
+        "zerg": {"ROACH": 4.0, "HYDRALISK": 3.0, "ZERGLING": 2.0, "RAVAGER": 1.0},
+        "terran": {"MARINE": 4.0, "MARAUDER": 3.0, "SIEGETANK": 2.0, "MEDIVAC": 1.0},
+        "protoss": {"STALKER": 4.0, "ZEALOT": 3.0, "IMMORTAL": 2.0, "SENTRY": 1.0},
+    }
+    # never sent, even when seen (they come with another unit, or are not army)
+    skip_types: list[UnitName] = [
+        "QUEEN",
+        "OVERLORD",
+        "OVERSEER",
+        "OVERLORDTRANSPORT",
+        "BROODLING",
+        "LOCUSTMP",
+        "LOCUSTMPFLYING",
+        "INTERCEPTOR",
+        "CHANGELING",
+        "CHANGELINGZEALOT",
+        "CHANGELINGMARINE",
+        "CHANGELINGMARINESHIELD",
+        "CHANGELINGZERGLING",
+        "CHANGELINGZERGLINGWINGS",
+        "MULE",
+        "AUTOTURRET",
+        "ADEPTPHASESHIFT",
+        "BANELINGCOCOON",
+        "RAVAGERCOCOON",
+        "BROODLORDCOCOON",
+        "LURKERMPEGG",
+        "TRANSPORTOVERLORDCOCOON",
+        "OVERLORDCOCOON",
+        "DISRUPTORPHASED",
+        "EGG",
+        "LARVA",
+    ]
+    # the overlay: "Reinforced 4200 (70%)" after one, in this color (S4: ASCII)
+    label: AsciiText = "AI-reinforce"
+    color: tuple[int, int, int] = (255, 120, 60)
+    notice_s: float = Field(default=8.0, ge=0.0)
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def _off(cls, v: Any) -> Any:
+        return "off" if v is None or v is False else v  # the start window's `off` is null
+
+    @model_validator(mode="after")
+    def _percents(self) -> ReinforceConfig:
+        if not self.percent_min <= self.percent <= self.percent_max:
+            raise ValueError("reinforce: percent_min <= percent <= percent_max")
+        return self
+
+
 class AutotestConfig(_Strict):
     """`copilot autotest` (2026-11-22, Steven away for the night): unattended games with the
     copilot's auto behaviors on and nobody playing; each game's summary is checked against
@@ -1878,6 +1973,7 @@ class Config(_Strict):
     telemetry: TelemetryConfig = TelemetryConfig()
     autotest: AutotestConfig = AutotestConfig()
     limits: LimitsConfig = LimitsConfig()
+    reinforce: ReinforceConfig = ReinforceConfig()
     # race -> its settings, from config/races/<race>.yaml (load_config reads them); each one is
     # validated by the race's own model (`SETTINGS` in copilot/races/<race>.py)
     races: dict[str, SerializeAsAny[RaceConfig]] = {}

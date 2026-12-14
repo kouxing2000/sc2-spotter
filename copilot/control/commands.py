@@ -21,6 +21,7 @@ from copilot.control.chat import (
     BEHAVIOR_WORDS,
     COACH_WORDS,
     MACRO_WORDS,
+    REINFORCE,
     SCOUT,
     ControlAction,
     hotkey_action,
@@ -51,9 +52,10 @@ if TYPE_CHECKING:
     from copilot.coach.messages import Messages
     from copilot.coach.rules import Coach
     from copilot.coach.voice import Speaker
-    from copilot.config import MacroMode
+    from copilot.config import MacroMode, ReinforceMode
     from copilot.control.auto_group import AutoGroup
     from copilot.races import RaceProfile
+    from copilot.reinforce import Reinforce
     from copilot.snapshot import Snapshot
 
 __all__ = ["ControlHandler"]
@@ -75,10 +77,12 @@ class ControlHandler:
         event: Callable[..., None],
         mark: Callable[[str, Snapshot, str], object],
         chat: Callable[[list[str]], None],
+        reinforce: Reinforce | None = None,
     ) -> None:
         """`race_name`: the race played (cfg.game.race), whose builds `!build` lists; `race`
         its profile (None: micro only, no coach rules). `event` leaves a telemetry event,
-        `mark` is `!bug`'s, `chat` takes lines for the game chat."""
+        `mark` is `!bug`'s, `chat` takes lines for the game chat; `reinforce` is `!reinforce`'s
+        (copilot/reinforce.py; None in tests that do not need it)."""
         self.race_name = race_name
         self.race = race
         self.switches = switches
@@ -91,6 +95,7 @@ class ControlHandler:
         self.event = event
         self.mark = mark
         self.chat = chat
+        self.reinforce = reinforce
         words = race.chat_words if race is not None else {}
         self.macro_words = {**MACRO_WORDS, **words}  # a race adds its own (!chrono, !drone...)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
@@ -175,6 +180,8 @@ class ControlHandler:
         elif action.kind == SCOUT:
             on = None
             self._send_scout(snap)
+        elif action.kind == REINFORCE:
+            on = self._reinforce(action, source, snap)
         elif action.kind == "status":  # deviation 190: what is not on, and all in the chat
             on = self.switches.master
             lines = status_chat(self.messages, on, self.switch_list())
@@ -211,6 +218,22 @@ class ControlHandler:
             return
         for line in scout.press(snap):
             say(line, urgent=True)
+
+    def _reinforce(self, action: ControlAction, source: str, snap: Snapshot) -> bool | None:
+        """!reinforce [N] / the hotkey: reinforcements for the Computer now (what was sent or
+        why not, said); !reinforce off|remind|auto: its mode (deviation 264)."""
+        say = self.speaker().say
+        reinforce = self.reinforce
+        if reinforce is None:
+            say(self.messages.unknown_command, urgent=True)
+            return None
+        if action.mode is not None:
+            mode = cast("ReinforceMode", action.mode)
+            reinforce.set_mode(mode)
+            say(self.messages.mode_changed(REINFORCE, mode), urgent=True)
+            return mode != "off"
+        say(reinforce.request(snap, source, action.amount), urgent=True)
+        return None
 
     def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
         """!plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off (deviation 190):
@@ -249,6 +272,8 @@ class ControlHandler:
         on = self.auto_group.enabled
         detail = self.group_detail() if on else ""
         out.append(Switch("auto_group", COACH, "on" if on else "off", "group", detail))
+        if self.reinforce is not None and self.reinforce.allowed:  # a game a person plays
+            out.append(Switch(REINFORCE, MACRO, self.reinforce.mode, REINFORCE))  # ASCII: en too
         return out
 
     def group_detail(self) -> str:

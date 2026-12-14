@@ -1247,3 +1247,22 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --buil
 ```powershell
 .venv\Scripts\python.exe docs\2v2-spikes\s10c_selection.py --deselect
 ```
+
+## 【需人工】给电脑补兵（2026-12-14）
+
+你说的“A 过去打赢了，电脑很快就投降了，不过瘾”。打赢一波以后教练问要不要给电脑补兵，你敲 `!reinforce`（只有英文的，你说中文在游戏里敲着别扭），电脑在它最远的基地后面多出一波兵（默认你兵力的 70%，减去它还剩的；只补兵，不补农民和建筑），你再打一仗。补多少在开局窗口选（50% / 70% / 100% / 120% / 150%）。一局最多 3 次，隔 90 秒。用法见 `docs/usage.zh.md` 的“给电脑补兵”，详情和证据见 `docs/progress.md` 偏差 264–268、`docs/spike-results.md` 的 S11。Claude 跑的是场景 `uv run copilot scenario reinforce`（无人值守：debug 摆一场小仗，问、补、拒绝、改模式都对，PASS），真对局要你来。
+
+打一局你平时打赢的那种（例如虫族 Harder）。从开局窗口开也行：**辅助** 页、教练那一组里有“补兵”（off / remind / auto）和下面的“补兵多少”。
+
+```powershell
+C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Harder
+```
+
+1. **问**：你的大部队 A 过去打赢一波（对面的兵基本死光、你亏得不多）以后，几秒内语音应该说“打赢了！要给电脑补兵再打一波吗？敲 !reinforce”。问得太早（还没打完）、太晚（它已经退了）、该问没问（打赢了一大波却没说），都打 `!bug 补兵` 记下来。
+2. **补**：在聊天里打 `!reinforce` 回车。语音说“给电脑补了……的兵，你兵力的百分之70，在它的主矿”；队伍聊天里列出补了哪些兵；屏幕左边几秒 `AI-reinforce: ... at main`。
+3. **看那波兵**：它们应该在电脑基地后面出现，不在你的兵旁边；先守家，你打过去会还手。告诉我：这一波打起来是不是“还能打得过，但能再玩会儿”。太弱就试 `!reinforce 100`（或 120），太强就 `!reinforce 50`；下一局也可以在开局窗口直接选。觉得哪个数合适当默认告诉我。
+4. **电脑还投不投降**：补完以后电脑应该不会马上退出；再打赢一次，它又快不行时会再问（隔 90 秒以上）。第 4 次敲 `!reinforce` 应该说“这局已经补了3次了”。
+5. **模式**：`!reinforce auto` 以后打赢就自己补，不问；`!reinforce off` 以后不问（`!reinforce` 照样能用）。开局窗口的 **辅助** 页、教练那一组也有这一项。
+6. **赛后**：摘要里有一行 `reinforce: N sent to the Computer ...`（几点补的、补了什么、值多少）；`uv run copilot runs` 里这局的结果是 `Victory+R`。
+
+**哪里不对告诉 Claude**：问的时机不对、兵刷在你脸上或者刷进了石头里、补的兵太多打不过或者太少没意思、补完电脑还是很快退了、补的兵站着不动（被你打也不还手）。

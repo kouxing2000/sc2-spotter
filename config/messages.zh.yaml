@@ -163,6 +163,18 @@ reminders:
   help_army: 换部队
   help_bug: 记下这一刻
   help_scout_send: 选中的单位去探路（和探路键一样）
+  help_reinforce: 给电脑补兵（N 是你兵力的百分之几），或者改补兵的模式
+  # the Computer's reinforcements (copilot/reinforce.py; Steven 2026-12-14: "给对手加一点兵，
+  # 让他们能跟我们再来作战一次"; deviation 264)
+  reinforce_ask: 打赢了！要给电脑补兵再打一波吗？敲 !reinforce
+  reinforce_sent: "给电脑补了{value}的兵，你兵力的百分之{percent}，在{where}"
+  reinforce_where_main: 它的主矿
+  reinforce_where_base: 它的基地
+  reinforce_chat: "补兵 {value}（你的{percent}%）：{units}"
+  reinforce_not_here: 只有你自己玩的一对一才能补兵
+  reinforce_limit: "这局已经补了{count}次了"
+  reinforce_wait: "刚补过，{seconds}秒后再补"
+  reinforce_enough: 电脑的兵已经够多了，不用补
   energy_ready: 能量满了
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
@@ -211,6 +223,8 @@ names:
   scout_run: 一键探路             # the scout key (2026-12-07); its two choices in the start window:
   scout_after: 探路之后           # home | watch | loop
   scout_key: 探路键
+  reinforce: 补兵                 # the Computer's reinforcements (deviation 264)
+  reinforce_percent: 补兵多少       # 50 | 70 | 100 | 120 | 150 (percent of your army)
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
 numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")
 # Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for

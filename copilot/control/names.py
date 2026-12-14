@@ -115,4 +115,5 @@ def short_names() -> dict[str, str]:
             out.setdefault(behavior_id, word)
     for behavior_id, word in first_words(words(COACH_RULES)).items():
         out.setdefault(behavior_id, word)
+    out.setdefault("reinforce", "reinforce")  # the Computer's reinforcements (deviation 264)
     return out

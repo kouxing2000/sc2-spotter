@@ -17,6 +17,7 @@ from copilot.assists import (
     GENERAL,
     MACRO,
     MICRO,
+    MODED_GENERAL_IDS,
     NONE,
     NUMBER,
     OFF,
@@ -52,8 +53,15 @@ def test_every_built_behavior_has_its_switch() -> None:
     behavior (Phase 1's kite, Zerg's next one) appears once it has its config. When this fails,
     the new behavior's on/off or mode is not where copilot/assists.py looks (its docstring)."""
     for race in RACE_NAMES:
-        mine = {a.id for a in CATALOG.for_race(race) if a.kind not in (GENERAL, NUMBER, CHOICE)}
+        mine = {
+            a.id
+            for a in CATALOG.for_race(race)
+            if a.kind not in (GENERAL, NUMBER, CHOICE) and a.id not in MODED_GENERAL_IDS
+        }
         assert mine == set(built(CFG, race)), race
+    # off / remind / auto, but no behavior: the Computer's reinforcements (deviation 264)
+    assert set(MODED_GENERAL_IDS) == {"reinforce"}
+    assert all(CATALOG.by_id()[i].kind == MACRO for i in MODED_GENERAL_IDS)
     general = {a.id for a in CATALOG.assists if a.kind == GENERAL}
     # with the coach's rules (190), and the buildings into group 4 (2026-11-29)
     assert general == {"coach", "auto_group", "auto_group_buildings", *COACH_SWITCHES}
@@ -70,7 +78,10 @@ def test_kinds_values_order_and_words() -> None:
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
     general = ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
-    assert ids[-len(general) - 5 : -5] == general
+    assert ids[-len(general) - 7 : -7] == general
+    # the Computer's reinforcements and how much, in the coach's block (2026-12-14)
+    assert ids[-7:-5] == ["reinforce", "reinforce_percent"]
+    assert by_id["reinforce"].values == ("off", "remind", "auto")
     assert ids[-5:-2] == ["army_group", "exclude_group", "buildings_group"]  # then the numbers
     assert ids[-2:] == ["scout_after", "scout_key"]  # the choices last (2026-12-07)
     # no chat word: set at the start only (raw_affects_selection)
@@ -81,6 +92,7 @@ def test_kinds_values_order_and_words() -> None:
         **COACH_WORDS,
         "coach": "coach",
         "group": "auto_group",
+        "reinforce": "reinforce",
     }
     for word, assist_id in words.items():  # the chat word shown beside each one
         assert by_id[assist_id].word == word and by_id[assist_id].chat().startswith(f"!{word} ")
@@ -262,7 +274,8 @@ def test_the_scout_choices() -> None:
     assert after.values == ("home", "watch", "loop") and after.takes() == "home|watch|loop"
     assert key.values == ("ctrl+e", "f13", "f14", "f15", "f16", "off")
     assert after.default("zerg") == "home" and key.default("terran") == "ctrl+e" and key.shared
-    assert [a.id for a in CATALOG.choices()] == ["scout_after", "scout_key"]
+    # reinforce_percent's is the coach's (2026-12-14), shown beside reinforce
+    assert [a.id for a in CATALOG.choices()] == ["reinforce_percent", "scout_after", "scout_key"]
     assert after.name("terran") == "探路之后" and key.name("terran") == "探路键"
     changes = CATALOG.overrides(CFG, {"scout_after": "watch", "scout_key": "off"})
     assert changes == {"behaviors": {"scout_run": {"after": "watch"}}, "hotkeys": {"scout": None}}

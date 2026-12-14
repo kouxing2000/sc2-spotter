@@ -177,6 +177,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.logcheck",
         "the logs, end to end: a !bug typed in chat, an injected error; copilot.log, the index",
     ),
+    "reinforce": (
+        "scenarios.reinforce",
+        "the Computer's reinforcements: a won fight, the ask, !reinforce at its main, the summary",
+    ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
     "protoss_macro": (

@@ -114,6 +114,8 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 | More gas (`gas_more`) | Gas short and every gas building full: "build another gas". | `!gasmore` | `on` |
 | Skip steps left behind (`build_skip`) | Skips a step far behind that you have moved past (off: the build waits for it). | `!skip` | `on` |
 | Upgrade reminders (`upgrade_next`) | An upgrade building is idle: says what to research next, or what to build first. | `!upgrade` | `on` |
+| Reinforcements (`reinforce`) | Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; at most 3 a game, 90 s apart. Only in a 1v1 you play; the summary and copilot runs mark the game. | `!reinforce` | `remind` |
+| Reinforcements, % of your army (`reinforce_percent`) | How much the Computer gets each time, as a percent of your army: 50, 70 (the default), 100, 120 or 150. Under 100 you should still win the next fight; over 100 it is a real fight. !reinforce N asks another N for once. One of `50`, `70`, `100`, `120`, `150`. | before the game | `70` |
 
 <!-- assists:coach:end -->
 

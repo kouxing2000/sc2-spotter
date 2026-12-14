@@ -76,6 +76,7 @@ OLD_SHORT_NAMES = {
     "gas_more": "gasmore",
     "build_skip": "skip",  # 2026-11-30
     "upgrade_next": "upgrade",
+    "reinforce": "reinforce",  # the Computer's reinforcements, 2026-12-14 (deviation 264)
 }
 
 
