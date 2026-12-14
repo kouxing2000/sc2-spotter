@@ -11438,6 +11438,7 @@ Steven 那局的 auto_repair 后期一步最多 13.7 ms，按场景里的比例�
   - 家里的仗：300 个后期 snapshot 加随机敌军（毒爆、看不见的也有），比较 fighting 和 any。
   - 每条都做过变异检查：把新代码改坏一点（排序反过来、半径小 0.5、计数加 1），测试会失败。
 - 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2919 条全过（89 秒）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（snapshot 和 `coach/rules.py` 是核心），没有跑整个 lean，只跑了改到的行为的 lean 项：logcheck、sim-t-tvz211、terran_repair、cocontrol、macro、coach、plan、hints、afford、spend、air_micro、t-arena 和 z-arena 两组，19 项全过，从头到尾 416 秒（`runs/suite-lean-20261214-141449`）。
 
 ### 已知问题、没做的
 
