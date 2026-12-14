@@ -228,6 +228,8 @@ def test_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[object, ...]] = []
     monkeypatch.setattr(integrate_module, "run", lambda *a: seen.append(a) or 0)
     assert main(["integrate", "x", "y", "--suite", "none", "--apply"]) == 0
-    assert seen == [(["x", "y"], "master", "none", None, True, False)]  # the default --base
+    assert seen == [(["x", "y"], "master", "none", None, True, False, False)]  # default --base
     assert main(["integrate", "z", "--base", "next", "--only", "macro,kite_amove", "--keep"]) == 0
-    assert seen[-1] == (["z"], "next", "lean", "macro,kite_amove", False, True)
+    assert seen[-1] == (["z"], "next", "lean", "macro,kite_amove", False, True, False)
+    assert main(["integrate", "z", "--changed"]) == 0
+    assert seen[-1] == (["z"], "master", "lean", None, False, False, True)

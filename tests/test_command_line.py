@@ -32,7 +32,7 @@ OPTIONS = {
     "gui": "--config --lang --shortcut",
     "images": "",
     "images download": "--overwrite --yes",  # the official race emblems (2026-12-04)
-    "integrate": "--apply --base --keep --only --suite branches",
+    "integrate": "--apply --base --changed --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
     "maps make-team": "map teams",
@@ -48,7 +48,7 @@ OPTIONS = {
     "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
     "--mode --profile --race --seed --strict --vs",
     "spike": "id",
-    "suite": "--only name",
+    "suite": "--changed --dry-run --only name",
 }
 
 

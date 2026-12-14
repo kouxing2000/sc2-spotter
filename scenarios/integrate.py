@@ -6,7 +6,8 @@ as one command (docs/agent-harness.md #2; Steven, 2026-11-25: "Do 1, 2, 4, 6").
   2. the branches merged there in the order given (--no-ff, "Merge <branch> into <base>"); on a
      conflict it stops, prints the files and leaves the worktree for a look
   3. ruff, mypy and pytest there, each one's full output in its own log (never filtered), then
-     `copilot suite lean` (or --suite nightly, or only --only items; --suite none: no games).
+     `copilot suite lean` (or --suite nightly, or only --only items; --suite none: no games;
+     --changed: only the lean items the merged branches can affect, scenarios/changed.py).
      Each has a deadline (Check.timeout_s; code audit, 2026-11-26): past it the command and
      every process it started are killed and the step is TIMEOUT. pytest gets 180 s (one
      test: at most 3 minutes) and prints its 15 slowest tests; the suite has no deadline of
@@ -71,12 +72,19 @@ def default_checks(python: str = sys.executable) -> list[Check]:
     ]
 
 
-def suite_check(suite: str, only: str | None, python: str = sys.executable) -> Check:
-    """No deadline of its own: each item has one (scenarios/suite.py item_timeout_s)."""
+def suite_check(
+    suite: str, only: str | None, python: str = sys.executable, changed: str | None = None
+) -> Check:
+    """No deadline of its own: each item has one (scenarios/suite.py item_timeout_s).
+    `changed`: the base commit, for `--changed` (only the lean items the merges can affect;
+    scenarios/changed.py)."""
     argv = [python, "-m", "copilot.main", "suite", suite]
     if only:
         argv += ["--only", only]
+    if changed:
+        argv += ["--changed", changed]
     name = f"suite {suite}" + (f" --only {only}" if only else "")
+    name += f" --changed {changed[:7]}" if changed else ""
     return Check(name, tuple(argv), timeout_s=None)
 
 
@@ -211,6 +219,7 @@ def integrate(
     only: str | None = None,
     apply: bool = False,
     keep: bool = False,
+    changed: bool = False,
     repo: Path = REPO_ROOT,
     checks: Sequence[Check] | None = None,
     temp_root: Path | None = None,
@@ -233,6 +242,7 @@ def integrate(
         ).returncode:
             report.steps.append(Step("setup", "refused", 0.0, "", f"no branch or commit {rev!r}"))
             return report
+    base_commit = git(repo, "rev-parse", f"{base}^{{commit}}").stdout.strip()
     path = (temp_root or Path(tempfile.gettempdir())) / f"sc2-integrate-{stamp}"
     start = time.monotonic()
     git(repo, "worktree", "add", "--detach", str(path), base)
@@ -253,7 +263,7 @@ def integrate(
     report.tree = tree_of(path)
     todo = list(checks) if checks is not None else default_checks()
     if checks is None and suite != "none":
-        todo.append(suite_check(suite, only))
+        todo.append(suite_check(suite, only, changed=base_commit if changed else None))
     for check in todo:
         log = logs / f"{check.name.split()[0]}.log"
         code, seconds = run_logged(check, path, log)
@@ -299,9 +309,15 @@ def run(
     only: str | None = None,
     apply: bool = False,
     keep: bool = False,
+    changed: bool = False,
 ) -> int:
     """The CLI's: print the table, write summary.txt/json next to the logs; exit 0 if all ok."""
-    report = integrate(branches, base, suite=suite, only=only, apply=apply, keep=keep)
+    if changed and (only or suite != "lean"):
+        print("[integrate] --changed picks from the lean suite, not with --only", flush=True)
+        return 2
+    report = integrate(
+        branches, base, suite=suite, only=only, apply=apply, keep=keep, changed=changed
+    )
     text = table(report)
     print(text, flush=True)
     logs = Path(report.logs)
