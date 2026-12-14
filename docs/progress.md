@@ -11382,3 +11382,66 @@ Steven 问 lean 里时过时不过的 `sim-p-sentryblink`（“查一下”）�
 - **7 个 sloppy 模拟局都重跑了**：
   - lean 里的 `sim-t-tvz211`、`sim-p-sentryblink` 都过（`runs/suite-lean-changed-20261214-114230`）；
   - nightly 里的 `r3-*` 5 项过了 4 项（`runs/suite-nightly-20261214-114517`）。`r3-terran-111` 7:57 卡人口 8 秒（126 上限，STARPORT 等着）。新旧代码各单独重跑一次都过、都没卡人口，而且新代码两次跳的是同一步，所以这是另一个随时序变化的地方，跟这次改动无关，没有查。
+
+## 每帧耗时（2026-12-14；偏差 280–）
+
+Steven 的一局（`runs/20261210-134803`：人族 fastbc 对虫族 Harder，13:37，realtime，9151 步）摘要报 on_step p50 5.76 ms、p95 21.14 ms（超过 20 ms 的预算）、最大 27.94 ms。各部分的总耗时：auto_repair 25255 ms、snapshot 24125 ms、idle_worker 4152 ms、coach 2888 ms；到后期 auto_repair 一步最多 13.7 ms。Steven 说“先做每帧耗时”：找出时间花在哪，在不改变行为的前提下减少，每一处都要有单测证明同样的输入得到同样的输出，并量出省了多少。
+
+### 怎么量
+
+- 新场景 `copilot scenario perf_late`（`scenarios/perf_late.py`，investigate 套件，非 realtime，约 70 秒）：Simple96，人族对 VeryEasy 虫族，种子 7，build fastbc。第一步用 debug 摆出后期：两片矿 40 个农民、40 座建筑、5 BC 2 雷神 4 坦克等 40 个兵在地图中间，`debug_all_resources`；从第 6 秒起每 30 秒在兵前面刷一波虫子（24 狗、8 蟑螂、6 刺蛇……），每 6 秒把 BC、一个雷神、一辆坦克打到 40% 血（触发修理），每 30 秒打一次分矿基地。量游戏时间 8–150 秒的 1590 步。最多时我们 131 个单位（40 座建筑、55 个农民），敌人 47 个，比 Steven 那局后期还多。
+- 每步记 on_step 和各部分（行为、snapshot 各段、coach、overlay……）的毫秒数，报告每部分的平均、p95、最大，以及在最慢的 5% 步里的平均（是谁撑起了 p95）。
+- 同时记下每条指令（游戏帧、单位、行为、指令），算出摘要 `digest`。非 realtime、同一种子时整局是确定的（改之前跑两次，digest 一样），所以 digest 不变就说明决定完全没变。四次改动后的 digest 都是 `29efc0ac0c0934cd`，587 条指令。
+- `--matchup profile`：同样的局，用 cProfile 包住 `copilot.step` 和 `snapshot.take`，写 `profile.txt`（按自身时间和累计时间的前 60 个）和 `profile.prof`。
+
+### 时间花在哪、改了什么
+
+- **偏差 280，auto_repair**：`repair_requests` 里挑护送农民时，对每个空闲农民做 `u not in mining`（`mining` 是采矿农民的 UnitView 列表）。UnitView 是 31 个字段的冻结 dataclass，`in` 逐个字段比较，55 个农民对 45 个就要约 5 ms，每步一次，兵越多越慢。改成每步算一次采矿农民的 tag 集合，按 tag 判断。
+- **偏差 281，教练**：coach 每 0.5 秒评估一次，那一步要 6–10 ms（p95 是它）。
+  - 计划（`copilot/coach/plan.py` 的 `_weigh`）记着最近看到的敌军，看不见的敌人如果附近 8 格内有我们的单位就当已经不在了。原来每个看不见的敌人都量到我们每个单位（131 × 35，一次评估约 3000 次 `distance`）。新模块 `copilot/spatial.py` 的 `Near` 把我们的单位按格子分好（格子比半径大 1e-6），只量敌人所在格和周围 8 格里的，用的还是同一个 `distance()`，结果和全量扫描完全一样。
+  - `idle_production` 的 `suggest` 对每座空闲建筑都重新数一遍每种兵（`army_count` 扫所有单位）和“建好的建筑类型”。改成每个 snapshot 算一次（`Coach.snap_memo`：换了 snapshot 或 `set_facts` 就清掉）。
+- **偏差 282，snapshot**：每步把 burnysc2 的单位转成 UnitView，131 个单位约 2.4 ms。
+  - UnitView 的冻结 dataclass `__init__` 每个约 8 µs；`make_view` 直接用 slots 的描述符赋值（`object.__new__` 加每个字段的 `__set__`），得到的对象类型、相等、哈希都和 `UnitView(...)` 一样，仍然是冻结的，少一个字段就报错。
+  - 敌方建筑原来转了两次（全部一次、看得见的一次），现在一次。
+  - positions 和矿区（位置、余量、是否是快照）直接读 protobuf，不经过 burnysc2 的 `cached_property`。
+- **偏差 283，家里的仗**：`HomeFights.fighting`（auto_join 和虫族的 auto_creep 用）每步把每个敌军单位量到我们每个单位，同样换成 `Near`。
+
+### 前后对比（perf_late，种子 7，ms 一步）
+
+| 部分 | 改之前 平均 / p95 | 改之后 平均 / p95 |
+|---|---|---|
+| on_step（p50 / p95 / 最大） | 13.82 / 24.32 / 34.42 | 6.80 / 11.61 / 16.35 |
+| auto_repair | 6.70 / 13.16 | 0.52 / 0.84 |
+| snapshot（合计） | 3.45 / 4.68 | 2.85 / 3.85 |
+| 其中 snapshot:own | 2.43 / 3.37 | 2.02 / 2.83 |
+| 其中 snapshot:minerals | 0.31 / 0.53 | 0.23 / 0.40 |
+| 其中 snapshot:positions | 0.28 / 0.43 | 0.20 / 0.29 |
+| coach | 0.93 / 6.66 | 0.46 / 3.32 |
+| auto_join | 0.46 / 1.71 | 0.33 / 0.95 |
+| idle_worker（没改） | 0.50 / 0.69 | 0.50 / 0.68 |
+| low_hp_retreat（没改） | 0.28 / 0.94 | 0.27 / 0.94 |
+| auto_supply（没改） | 0.33 / 0.44 | 0.33 / 0.43 |
+
+每一步之后的 on_step p95：改之前 24.32（`runs/scenario-perf_late-20261214-134128`，FAIL）→ 280 之后 15.36（`-134644`）→ 281、282 之后 13.56（`-135434`）→ 283 之后 11.61（`-140953`）。四次的 digest 都是 `29efc0ac0c0934cd`。cProfile 的两次：`-134322`（改之前）、`-140356`（281、282 之后）。
+
+Steven 那局的 auto_repair 后期一步最多 13.7 ms，按场景里的比例（约 13 倍）会降到 1 ms 左右；再加上 snapshot、coach 省下的，估计那局的 p95 会在 12–14 ms。这是推算，没有重放那局。
+
+### 证据
+
+- 单测 `tests/test_step_cost.py`（8 条）：每一处都把改之前的代码原样留在测试里当参照，和新代码在同样的输入上比较。
+  - auto_repair：300 个按种子随机生成的后期 snapshot（两片矿、0–14 台机械、15% 的 BC 在跃迁、20–60 个农民各种指令、虫子、死掉的单位、各种钱），加上几种配置和已有的修理租约，比较挑中的农民、计划、没人修的。另一条检查这些 snapshot 确实够多样。
+  - `Near` 和全量扫描比：随机点、刚好在半径上的点、格子边界、负坐标。
+  - 计划：40 个种子，每个 30 步，两边兵都在动、敌人一半看得见、有死的，比较记着的敌人和双方兵力；它确实记住了很多也忘了很多。
+  - 教练：60 个种子 × 12 次评估，比较说的话、Make 那一行、每种兵的数目；`idle_production` 说了 50 次以上。
+  - `make_view` 和 `UnitView(...)`：每个字段都给值，相等、哈希、类型一样，冻结，少字段报错。
+  - snapshot：用真的 burnysc2 `Unit`（protobuf 造的，build 98745），比较 positions、矿区、快照矿、敌方建筑和 burnysc2 属性给的一样。
+  - 家里的仗：300 个后期 snapshot 加随机敌军（毒爆、看不见的也有），比较 fighting 和 any。
+  - 每条都做过变异检查：把新代码改坏一点（排序反过来、半径小 0.5、计数加 1），测试会失败。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2919 条全过（89 秒）。
+
+### 已知问题、没做的
+
+- 数字和机器有关：同一台机器上没改的部分（auto_supply 等）两次之间也会差 10–15%，`-135434` 那次整体就慢一些。
+- 场景不是 Steven 那局：是 debug 摆出来的，比那局兵多、仗密；非 realtime，SC2 等我们算完，realtime 时 SC2 同时在跑，可能更慢一点。
+- 剩下最大的是 snapshot:own（约 2 ms，每个单位约 15 µs，大多是读 protobuf 和造 UnitView）。再省要跨步缓存没变的单位，比较复杂，没做。
+- idle_worker 每步三次按基地分矿区（`_mineral_bases`）、5 个行为各自的 `DamageWatch` 每步各扫一遍我们的单位，每处约 0.1–0.3 ms，没改。
