@@ -460,6 +460,14 @@ def _cmd_suite(args: argparse.Namespace) -> int:
         print(f"[suite] no suite {args.name!r}; there are: {', '.join(suites)}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     chosen = suites[args.name]
+    if args.changed is not None or args.dry_run:
+        if args.changed is None or args.only or args.name != "lean":
+            print("[suite] --changed [REF] picks from lean alone, not with --only; --dry-run "
+                  "goes with --changed", file=sys.stderr)  # fmt: skip
+            return EXIT_CONFIG_ERROR
+        from scenarios.changed import run_changed  # git runs there (rule 5: not in copilot/)
+
+        return run_changed(args.changed, dry_run=args.dry_run)
     only = {n.strip() for n in args.only.split(",") if n.strip()} if args.only else None
     unknown = sorted((only or set()) - {i.name for s in chosen.streams for i in s})
     if unknown or only == set():  # nothing to run would pass as "0 of 0 passed"
@@ -524,7 +532,9 @@ def _cmd_keytest(args: argparse.Namespace) -> int:
 def _cmd_integrate(args: argparse.Namespace) -> int:
     from scenarios.integrate import run as run_integrate  # the rig: subprocess, git
 
-    return run_integrate(args.branches, args.base, args.suite, args.only, args.apply, args.keep)
+    return run_integrate(
+        args.branches, args.base, args.suite, args.only, args.apply, args.keep, args.changed
+    )
 
 
 def _in_a_game_slot(command: Command) -> Command:
@@ -745,6 +755,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     suite.add_argument("name", nargs="?", help="lean, nightly, investigate, realtime (none: list)")
     suite.add_argument("--only", help="just these items (comma list of item names)")
+    suite.add_argument(
+        "--changed",
+        nargs="?",
+        const="",
+        metavar="REF",
+        help="lean: only the items the changes can affect (config/changed.yaml): since the merge "
+        "base with REF (default master) to the working tree; or A..B, A...B, C^! (one commit)",
+    )
+    suite.add_argument(
+        "--dry-run", action="store_true", help="with --changed: print the pick and why, run nothing"
+    )
     suite.set_defaults(func=_cmd_suite)
     integrate = sub.add_parser(
         "integrate",
@@ -758,6 +779,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--suite", default="lean", choices=["lean", "nightly", "none"], help="games after pytest"
     )
     integrate.add_argument("--only", help="just these suite items (comma list)")
+    integrate.add_argument(
+        "--changed",
+        action="store_true",
+        help="lean: only the items the merged branches can affect (suite lean --changed BASE)",
+    )
     integrate.add_argument(
         "--apply", action="store_true", help="if all passed: the same merges in this checkout"
     )

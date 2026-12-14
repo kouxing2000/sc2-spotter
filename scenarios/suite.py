@@ -154,7 +154,11 @@ def groups(suites: dict[str, Suite]) -> dict[str, list[Item]]:
 
 
 def load_suites(path: Path = SUITES) -> dict[str, Suite]:
-    data = safe_load(path.read_text(encoding="utf-8")) or {}
+    return parse_suites(safe_load(path.read_text(encoding="utf-8")) or {})
+
+
+def parse_suites(data: dict[str, Any]) -> dict[str, Suite]:
+    """The suites of config/suites.yaml's data (scenarios/changed.py reads an earlier one)."""
     out: dict[str, Suite] = {}
     for name in data:  # in order: an include names an earlier suite
         spec = data[name]
@@ -358,10 +362,22 @@ def table(outcomes: list[Outcome], elapsed_s: float | None = None) -> str:
     return "\n".join(rows)
 
 
-def run_suite(suite: Suite, only: set[str] | None = None, root: Path | None = None) -> int:
+def run_suite(
+    suite: Suite,
+    only: set[str] | None = None,
+    root: Path | None = None,
+    streams: list[list[Item]] | None = None,
+    preface: str = "",
+) -> int:
+    """`streams`: these items in these streams instead of the suite's (`--changed` spreads its
+    pick over them; a group's parts next to each other, in order); its groups' parts are counted
+    in the suite's own streams. `preface`: written to changed.txt in the run folder."""
     folder = (root or REPO_ROOT / "runs") / f"suite-{suite.name}-{datetime.now():%Y%m%d-%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
-    streams = [[i for i in s if only is None or i.name in only] for s in suite.streams]
+    if preface:
+        (folder / "changed.txt").write_text(preface + "\n", encoding="utf-8")
+    if streams is None:
+        streams = [[i for i in s if only is None or i.name in only] for s in suite.streams]
     every: dict[str, int] = {}  # each group's parts in the suite (all of them: GROUP alone)
     for item in (i for s in suite.streams for i in s if i.group):
         every[item.group] = every.get(item.group, 0) + 1

@@ -11326,3 +11326,44 @@ Steven：“目前每次玩家好不容易攒了一大堆兵，A 过打过去赢
 - Simple64 以外的地图：主矿在高地、岛矿时那个点能不能站、兵能不能走出来，没试（只检查能不能站）。
 - 热键没在游戏里按过；开局窗口的“补兵多少”只在单测里点过（Tk，假的开局），没在真窗口里看。
 - 补的兵不反推：要你打过去才有第二仗。反推（补完下令它进攻）没做，要的话另说。
+## lean 按改动挑测试（2026-12-14）
+
+Steven 问每次合并后能不能只跑改动影响得到的测试，不跑整个 lean（64 项，从头到尾约 15–16 分钟），说“做吧”。这是工具，不改游戏里的行为，没有偏差号。
+
+### 做了什么
+
+- `copilot suite lean --changed [REF]`（`scenarios/changed.py`）：看哪些文件改了，按 `config/changed.yaml` 把每个文件对到功能，挑出 `covers:` 里有这些功能的 lean 项，像 `--only` 那样跑。跑之前打印：改了的文件、每个文件对到什么、挑中的项和为什么、两路各跑什么、估计从头到尾多少秒。`--dry-run` 只打印不跑。
+- 跟什么比：默认是 REF（不写就是本地 `master`）和 HEAD 的合并基点，比到工作区（HEAD 加上没提交的改动，新文件也算）。不用 `origin/master`：合并都先进本地 master，push 要等 Steven，`origin/master` 常常落后好几次合并，跟它比几乎每次都是整个 lean。在会话自己的分支上就是这个分支的改动；在 `copilot integrate` 的临时副本里（从 master 分出来，再合进分支）就是合进来的那些。在 master 上本身只算没提交的，已经在 master 里的提交要写出来：`HEAD~1`、`A..B`、`A...B`、`C^!`（一个提交）。
+- 规则（`config/changed.yaml`，第一条对上的算）：
+  - 只有文档（`docs/`、`*.md`、图片）、只有单测（`tests/`）、开局窗口的文件、spike：不跑游戏，打印“nothing to run”，退出码 0。
+  - 一个功能的文件（一个行为、一个技能、一个运营模块，它的场景，它在 `config/default.yaml` 或 `config/races/*.yaml` 里的那一节，`copilot/config.py` 里它那个模型的字段）：`covers:` 里有这个功能的 lean 项，加上冒烟三项。YAML 按改了的键对（`behaviors.kite.margin` 对到 kite），`copilot/config.py` 和三个种族模块按改了的类和字段对到它在配置里的位置（`AutoRepairConfig.repairers_max` 是 `macro.auto_repair.repairers_max`，对到 auto_repair）。一个功能没有 lean 项写它时，用上一级的（`coach.build_skip` 用 coach 的）。
+  - 冒烟三项（每次挑到游戏都跑）：`logcheck`（约 22 秒，日志、标记、行为出错不连累别的）、nightly 里的 `auto-terran`（`autotest --fast`，约 60 秒，照常开一局打电脑，检查摘要）、`sim-t-tvz211`（约 113 秒，模拟玩家照 build 打一局，严格模式）。
+  - 共用核心，跑整个 lean：账本和租约、意图检测、snapshot、`bot.py`、`pipeline.py`、runner、`compat.py`、`main.py`、`config.py` 里模型以外的东西（加载、校验函数、常量、import）、`strength.py`、教练的核心（`rules.py`、build 的跟踪和库、facts、messages、voice）、遥测、场景的公共部分（`suite.py`、`together.py`、`trials.py`、`common.py`、`arena.py`、`synthetic_human.py`）、`pyproject.toml`、`uv.lock`、`data/`、`builds/`（谁按哪个 build 打是开局时才定的）、`config/refusals.yaml`，以及 YAML 里对不到功能的键（`lease`、`game`、`limits`、种族的 `lease`……）。
+  - 没有规则对得上的文件：整个 lean，并说出是哪个文件。
+  - 只改了注释或 docstring 的 `.py`、只改了注释的 `.yaml`：不跑。
+  - 场景文件和几个辅助模块看谁 import 它：`scenarios/terran_rig.py` 对到 import 它的那些人族场景；import 它的模块里有核心的，它也算核心。`scenarios/__init__.py` 按 `SCENARIOS` 里改了的那一条；`config/suites.yaml` 按加了或改了的项。
+- 一组（几项在一局里跑）只要挑中其中一项就整组跑。一组的几项在同一局里一个接一个，后面的结果会受前面的影响：t-arena 只跑 join 和 kite_amove（`--only join,kite_amove` 也是这样跑）时，kite_amove 两次都一样失败，第 6 个试验超时，游戏时间 116.88 秒；整组跑通过，游戏时间 108.04 秒，和以往每次 lean 一样（`runs/suite-lean-changed-20261214-100233`、`runs/scenario-together-t-arena-20261214-100623`、`-100633`）。整组多出来的几项只要几秒，一组的时间主要是开局。
+- 挑出来的命令按上次的墙钟时间分到两路，长的先放。估计时间来自最近的套件运行的 `summary.json`（这个 checkout 的 `runs/` 和主 checkout 的），每项取最近一次通过的时间，一组取整局减去各项。
+- `copilot integrate ... --changed`：临时副本里的套件那一步变成 `suite lean --changed <base 的提交>`。
+- `scenarios/suite.py`：`parse_suites`（从数据读套件，读改之前的 `suites.yaml` 用），`run_suite` 可以直接给两路的项，并把打印的内容写进运行文件夹的 `changed.txt`。
+
+### 证据
+
+- 单测 `tests/test_changed.py`（25 条）：每个进了 git 的文件都有规则对上；`config/default.yaml`、三个种族 YAML 的每一个键、配置模型的每一节都有 `sections` 规则；规则里写的名字都是真的 id、功能、标签或场景；冒烟 2–4 项、都开游戏；只有文档、只有单测不跑；一个功能（`copilot/macro/auto_repair.py`）只跑写着 auto_repair 的 lean 项加冒烟；核心（`bot.py`）整个 lean；没有规则的文件整个 lean 并点名；只改注释和 docstring 不跑；YAML 按节、种族 YAML 按 `races.` 节、`config.py` 按模型字段、`scenarios/__init__.py` 按条目、`suites.yaml` 按改了的项；场景的公共模块看谁 import；一组挑中一项就整组；两路分配和估计时间；REF 的几种写法；命令行不接受的组合；`integrate` 把 base 传给 `--changed`。
+- 五个提交的 `--dry-run`：
+  - `a03e504^!`（大和炮）：整个 lean，64 项、46 条命令、约 942 秒；因为 `copilot/intent/detector.py`、`copilot/lease/manager.py`、`copilot/lease/models.py`（`CHANNELS`）、`copilot/races/terran.py`（import、`PROFILE`、`macro_behaviors`）。不算这四个也要 24 项、约 479 秒：`terran.zh.yaml` / `terran.en.yaml` 的语音对到 coach 和 remind。
+  - `1000a08~..1000a08`（自动修理；master 上是 90d74e7，结果一样）：整个 lean；因为 `scenarios/synthetic_human.py`（每个试验场景都用的“人手”）和 `config/races/terran.yaml` 的 `lease.macro_max_concurrent`（每局人族的宏观租约）。`copilot/lease/models.py` 只改了注释，不算；`config.py` 的改动都在 `AutoRepairConfig` 里，对到 auto_repair。不算那两个就是 6 项、约 169 秒（terran_repair、cocontrol、macro 加冒烟）。
+  - `1143eee^!`（大和炮门槛、赢后多停）：整个 lean，因为 `copilot/bot.py`。`game.end_linger_s` 自己只算冒烟。不算 `bot.py` 就是 t-skills 整组加冒烟，约 139 秒。
+  - `671d0db^!`（2v2 提案和 spike 脚本，都在 `docs/` 下）：不跑。
+  - `df72d7c^!`（只有文档）：不跑。
+- 最近 70 个提交（不含合并提交）：22 个不跑，10 个挑一部分（约 2.5–7.5 分钟），38 个整个 lean（大多碰了 snapshot、账本、租约、遥测、`bot.py`、`main.py`、`assists.py`、教练核心或 `builds/`）。
+- 真跑一次（不是 `--dry-run`）：`copilot suite lean --changed 3a4ec16^!`（女王不单独去打必输的仗，只改了 auto_join 和它的一个配置）挑了 18 项、7 条命令：t-arena、p-arena、z-arena 三组整组，air_micro，加冒烟三项。18 项全过，从头到尾 190.1 秒（估计 191 秒），`runs/suite-lean-changed-20261214-100824`（打印的内容在 `changed.txt`）。整组跑之前那次只跑组里挑中的几项，8/9，kite_amove 失败（上面说的那次，`runs/suite-lean-changed-20261214-100233`）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2882 条全过（91 秒；`tests/test_command_line.py`、`tests/test_integrate.py` 记着各命令的选项，加了 `--changed`、`--dry-run`）。没有跑整个 lean，没有 push，没有合进 master。
+
+### 已知问题、没做的
+
+- `--only` 挑一组里的几项时还是只跑那几项，会碰到上面 kite_amove 那样的情况；`--only` 本来就是只跑点名的，没改，只记在这里。kite_amove 在另一种开局状态下有一个试验 20 秒打不完，没查原因。
+- 规则是人写的：`copilot/` 的功能模块按文件名对，几个辅助模块看谁 import 它。一个功能如果不经 import 影响另一个（比如通过 Snapshot 上的字段），规则看不出来；这种文件现在大多本来就算核心。
+- 只从 lean 里挑（加上冒烟里的 auto-terran）：只在 nightly 里的场景（`kite --compare` 等）改了，`--changed` 不跑它，打印“unit”。
+- `builds/` 一律整个 lean，比较保守。
+- 估计时间不算等游戏位（别的会话占着时会更长）。
