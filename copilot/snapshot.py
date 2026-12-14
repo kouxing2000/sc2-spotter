@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from dataclasses import fields as dataclass_fields
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.compat import unknown_unit
@@ -164,6 +165,26 @@ class UnitView:
     @property
     def order(self) -> OrderView | None:
         return self.orders[0] if self.orders else None
+
+
+def _view_maker() -> Callable[..., UnitView]:
+    """UnitView(...) with every field given by keyword, in half the time (deviation 282): the
+    frozen dataclass's __init__ sets each of its 31 fields with object.__setattr__ by name, 8 us
+    a view, 1.5 ms a step for the 180 views of a late game; this one sets them through the
+    slots' own descriptors. The same object either way (tests/test_snapshot.py)."""
+    names = [f.name for f in dataclass_fields(UnitView)]
+    scope: dict[str, Any] = {"_new": object.__new__, "_cls": UnitView}
+    lines = [f"def make_view(*, {', '.join(names)}):", "    view = _new(_cls)"]
+    for i, name in enumerate(names):
+        scope[f"_set{i}"] = getattr(UnitView, name).__set__
+        lines.append(f"    _set{i}(view, {name})")
+    lines.append("    return view")
+    exec("\n".join(lines), scope)  # as dataclasses makes __init__
+    maker: Callable[..., UnitView] = scope["make_view"]
+    return maker
+
+
+make_view = _view_maker()
 
 
 @dataclass(frozen=True, slots=True)
@@ -638,7 +659,7 @@ def _fast_view(unit: Unit, own: bool, facts: TypeFacts) -> UnitView:
     orders = _raw_orders(p.orders) if own else ()
     pos = p.pos
     health_max = p.health_max
-    return UnitView(
+    return make_view(
         tag=p.tag,
         type_name=name,
         position=(pos.x, pos.y),
@@ -781,9 +802,14 @@ class SnapshotBuilder:
             and not unknown_unit((v := view(u, False)).type_name)
         )
         lap("allies")
-        structures = [
-            v for u in bot.enemy_structures if not unknown_unit((v := view(u, False)).type_name)
+        # each once, the snapshots (memories) marked: the views in sight are the same ones
+        # (deviation 282: they were made twice)
+        seen = [
+            (v, getattr(u, "is_snapshot", False))
+            for u in bot.enemy_structures
+            if not unknown_unit((v := view(u, False)).type_name)
         ]
+        structures = [v for v, _ in seen]
         lap("structures")
         defense = tuple(
             v for v in structures if v.ground_range > 0 or v.type_name in DEFENSE_WITHOUT_WEAPON
@@ -798,12 +824,7 @@ class SnapshotBuilder:
             except Exception:  # burnysc2 finds no bases on some maps; tests' stand-in bots
                 self._expansions = ()
         # in sight now (the Protoss session's scouting): remembered buildings left out
-        visible_structures = tuple(
-            v
-            for u in bot.enemy_structures
-            if not getattr(u, "is_snapshot", False)
-            and not unknown_unit((v := view(u, False)).type_name)
-        )
+        visible_structures = tuple(v for v, memory in seen if not memory)
         lap("halls_visible")
         grid = getattr(getattr(bot.state, "visibility", None), "data_numpy", None)
         # burnysc2 unpacks the creep grid for every observation (GameState): a reference here
@@ -832,7 +853,17 @@ class SnapshotBuilder:
         fields: dict[int, Point] = {}
         snapshots: set[int] = set()
         left: dict[int, int] = {}
+        unit_class = self._unit_class
         for m in bot.mineral_field:
+            if isinstance(m, unit_class):  # its raw proto (burnysc2's properties: 282)
+                raw = m._proto
+                pos, tag = raw.pos, raw.tag
+                fields[tag] = (pos.x, pos.y)
+                if m.is_snapshot:
+                    snapshots.add(tag)
+                else:
+                    left[tag] = raw.mineral_contents
+                continue
             p = m.position
             fields[m.tag] = (p.x, p.y)
             if m.is_snapshot:
@@ -844,7 +875,14 @@ class SnapshotBuilder:
         lap("geysers")
         unseen = _unseen(state, enemies)
         lap("unseen")
-        positions = {u.tag: (u.position.x, u.position.y) for u in bot.all_units}
+        positions = {}
+        for u in bot.all_units:
+            if isinstance(u, unit_class):  # its raw proto: burnysc2 makes a Point2 (282)
+                raw = u._proto
+                pos = raw.pos
+                positions[raw.tag] = (pos.x, pos.y)
+            else:
+                positions[u.tag] = (u.position.x, u.position.y)
         lap("positions")
         terrain = terrain if terrain is not None else GridTerrain(bot)
         selected = frozenset(u.tag for u in bot.all_own_units if getattr(u, "is_selected", False))

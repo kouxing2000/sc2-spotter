@@ -66,6 +66,7 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
+from typing import Any
 
 from copilot.coach import (
     economy,
@@ -264,6 +265,17 @@ class Coach:
         self.scout_quiet: Callable[[], bool] | None = None
         self.scout = self._make_scout(build)
         self._scout_line: Line | None = None
+        # what the rules work out from the step's snapshot alone (snap_memo, deviation 281)
+        self._memo_snap: Snapshot | None = None
+        self._memo: dict[Any, Any] = {}
+
+    def snap_memo(self, snap: Snapshot) -> dict[Any, Any]:
+        """Values worked out from `snap` alone (and the game data), kept while it is the
+        snapshot asked about: idle_production asks army_count the same for each idle building
+        (deviation 281: 1 ms an evaluation in a late game). A new snapshot starts it empty."""
+        if self._memo_snap is not snap:
+            self._memo_snap, self._memo = snap, {}
+        return self._memo
 
     def _make_scout(self, build: BuildOrder | None) -> Scout | None:
         if self.race is None or not self.cfg.scout.enabled:
@@ -375,6 +387,7 @@ class Coach:
     def set_facts(self, facts: GameFacts) -> None:
         """The game data, once the game has started (the bot reads it in on_start)."""
         self.facts = facts
+        self._memo_snap = None  # worked out with the facts before
         if self.tracker is not None:
             self.tracker.facts = facts
         if self.plan is not None:

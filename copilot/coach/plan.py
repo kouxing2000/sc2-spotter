@@ -52,6 +52,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.snapshot import NON_ARMY_TYPES, Point, Snapshot, UnitView, distance
+from copilot.spatial import Near
 from copilot.unit_forms import base_form
 
 if TYPE_CHECKING:
@@ -402,12 +403,13 @@ class GamePlan:
                 self._enemies[e.tag] = (e, now)
         keep = self.cfg.memory_s
         here = {e.tag for e in snap.enemies}
-        eyes = [u.position for u in snap.own.values()]
+        # ours by grid cell: only those near a spot are measured (deviation 281)
+        eyes = Near((u.position for u in snap.own.values()), LOOK_S)
 
         def gone(tag: int, u: UnitView) -> bool:
             if tag in here:
                 return False
-            return any(distance(u.position, p) <= LOOK_S for p in eyes)
+            return eyes.any_within(u.position)
 
         self._enemies = {
             t: (u, at)

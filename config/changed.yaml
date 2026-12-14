@@ -93,6 +93,7 @@ paths:
   copilot/no_sc2.py: core
   copilot/exit_codes.py: core
   copilot/preflight.py: core
+  copilot/spatial.py: by-import # which points are near (deviation 281): by who uses it
   copilot/config.py: by-model   # a section's model maps as the section; the loader is core
   "copilot/lease/**": core
   "copilot/intent/**": core

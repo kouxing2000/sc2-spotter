@@ -311,9 +311,12 @@ class PerfLate:
 
     def parts(self) -> list[dict[str, Any]]:
         """Each part's mean, p95 and max ms a step over the measured steps, the costliest
-        first; a step the part took no time in counts as 0."""
+        first; a step the part took no time in counts as 0. `slow`: its mean over the slowest
+        steps (on_step at its p95 or more): what makes the p95."""
         n = len(self.part_steps)
         names = {k for step in self.part_steps for k in step}
+        line = percentiles(self.step_ms).get("p95", 0.0)
+        slow = [p for p, ms in zip(self.part_steps, self.step_ms, strict=True) if ms >= line]
         rows = []
         for name in names:
             values = [step.get(name, 0.0) for step in self.part_steps]
@@ -324,6 +327,7 @@ class PerfLate:
                     "mean": round(sum(values) / n, 3),
                     "p95": p["p95"],
                     "max": p["max"],
+                    "slow": round(sum(s.get(name, 0.0) for s in slow) / max(1, len(slow)), 3),
                 }
             )
         return sorted(rows, key=lambda r: -r["mean"])
@@ -369,9 +373,10 @@ class PerfLate:
 
 def show(results: dict[str, Any]) -> list[str]:
     rows = [f"on_step_ms: {results.get('on_step_ms')}"]
-    rows.append("parts (ms a step: mean, p95, max):")
+    rows.append("parts (ms a step: mean, p95, max; mean in the slowest 5% of steps):")
     for r in results.get("parts", [])[:20]:
-        rows.append(f"  {r['part']:<24} {r['mean']:>7.3f} {r['p95']:>7.3f} {r['max']:>7.3f}")
+        numbers = "".join(f" {r[k]:>7.3f}" for k in ("mean", "p95", "max", "slow"))
+        rows.append(f"  {r['part']:<24}{numbers}")
     rows.append(f"commands: {results.get('commands')}")
     rows.append(f"digest: {results.get('digest')}")
     for key in ("waves", "damaged", "most", "notes"):
