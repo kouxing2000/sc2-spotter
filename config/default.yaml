@@ -841,13 +841,19 @@ coach:
   # Steven, 2026-11-26 ("我觉得我们的Copilot也可以提醒一下去做侦查之类的"): the build's scout:
   # timings (who, when, what to look at; builds/protoss/README.md); "很久没看对面了，用观察者去看
   # 一眼" when no enemy building was in sight for stale_s; what a look saw, judged only where it
-  # is reliable, else reported. "SCOUT: ..." on screen. A rush or proxy read holds the plan.
+  # is reliable, else what is new reported. "SCOUT: ..." on screen. A rush or proxy read holds
+  # the plan.
   scout:
     enabled: true
     priority: 64
     stale_s: 150.0           # Steven: 2-3 minutes without seeing them
-    report_settle_s: 3.0     # a look's sightings pooled this long before "看到了：..."
+    report_settle_s: 3.0     # a look's sightings pooled this long before the report
     report_cooldown_s: 60.0
+    # Steven, 2026-12-14 ("前面那个发现敌方建筑的播报太烦人了"; deviation 294): the report says only
+    # what is new since the last one: "又开了一个分矿" (more town halls off their start locations
+    # than said), "新发现：感染深渊" (a building type first seen; never gas, supply, static
+    # defense or a count); nothing new: nothing. false: the whole list, "看到了：两个气矿，..."
+    report_new_only: true
     natural_by_s: 150.0      # their natural seen taken by 2:30: "不像要早攻，可以按计划压制"
     proxy_until_s: 300.0     # an enemy building nearer our main than theirs this early: a proxy
     rush_production: 3       # no natural after natural_by_s, production worth this: a rush

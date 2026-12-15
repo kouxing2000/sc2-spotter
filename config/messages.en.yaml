@@ -85,6 +85,10 @@ reminders:
   scout_gas: "gas"
   scout_natural_taken: "natural taken"
   scout_natural_empty: "no natural yet"
+  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  scout_new: "Newly seen: {what}"
+  scout_new_bases: "They expanded again: {what}"   # {what}: one base, two bases
+  scout_base: base
   # the scout key (scout_run; Steven, 2026-12-06/07)
   scout_run_sent: "Scouting: {what}"
   scout_run_back: "Scout called back: {what}"

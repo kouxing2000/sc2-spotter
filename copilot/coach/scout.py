@@ -19,8 +19,14 @@ deviation 186). Advice only: the copilot sends no scout. Every race (docs/agents
        (`rush_weights`: a barracks or gateway 1, a spawning pool 3): "对面没开分矿, 3个兵营: 可能
        早期进攻, 先守"
      Otherwise, a look that found something new is reported once its sightings settle
-     (`report_settle_s`): "看到了: 2个气矿, 已开分矿, 1个兵营". Not while a scout of
-     scout_run says what it sees (`quiet`, 2026-12-07): that counts as said.
+     (`report_settle_s`), at most every `report_cooldown_s`. Only what is new since the last
+     report (`report_new_only`; Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了";
+     deviation 294): more of their town halls off their start locations than said, "又开了一个
+     分矿", and building types never said, by base form ("新发现: 感染深渊"); never gas, supply,
+     static defense (DEFENSE) or a count; nothing new: nothing. The reads count as said (the
+     proxy's building, the rush's production, the early natural). Off: the whole list each
+     time, "看到了: 2个气矿, 已开分矿, 1个兵营". Not while a scout of scout_run says what it
+     sees (`quiet`, 2026-12-07): that counts as said.
 The plan hears a rush or a proxy (GamePlan.rush_until): it does not move on to a harass or an
 attack for `rush_hold_s` unless our army is ahead (plan.early_above).
 """
@@ -61,6 +67,20 @@ GAS = frozenset(
 SUPPLY = frozenset({"SUPPLYDEPOT", "SUPPLYDEPOTLOWERED", "PYLON"})
 # spread toward us as the game goes: never a proxy, never news
 CREEP = frozenset({"CREEPTUMOR", "CREEPTUMORBURROWED", "CREEPTUMORQUEEN"})
+# static defense, by base form (an uprooted crawler is its crawler; a raven's auto-turret and an
+# oracle's stasis ward are structures too): never news in the new-only report (deviation 294)
+DEFENSE = frozenset(
+    {
+        "SPINECRAWLER",
+        "SPORECRAWLER",
+        "PHOTONCANNON",
+        "SHIELDBATTERY",
+        "MISSILETURRET",
+        "BUNKER",
+        "AUTOTURRET",
+        "ORACLESTASISTRAP",
+    }
+)
 ON_BASE = 6.0  # a town hall this close to a base's spot stands on it
 # a timing that is a cast waits for its caster's energy (the race's lookers say how much): a
 # sentry comes out with 50, a hallucination costs 75 (sentryblink's line came ~30 s early)
@@ -132,6 +152,12 @@ def clock(seconds: float) -> str:
     return f"{s // 60}:{s % 60:02d}"
 
 
+def kind_of(type_name: str) -> str:
+    """The building type an enemy structure counts as: its base form, then every race's
+    canonical one (a lifted barracks a barracks, a warp gate a gateway, a lair a hatchery)."""
+    return canonical(base_form(type_name))
+
+
 class Scout:
     def __init__(
         self,
@@ -164,6 +190,12 @@ class Scout:
         self._new_at: float | None = None  # something new seen, not reported yet
         self._reported: tuple[Any, ...] | None = None
         self._reported_at: float | None = None
+        # report_new_only: their landed town halls by tag (where last seen landed), the bases
+        # off their starts said, the building types said, the last news said (on screen)
+        self.halls: dict[int, Point] = {}
+        self._bases_said = 0
+        self._types_said: set[str] = set()
+        self.news: tuple[float, int, tuple[str, ...]] | None = None  # (when, bases, types)
         self.screen: str | None = None
         self.said: list[tuple[float, str, str]] = []  # (game time, kind, words)
         # True while a scout of scout_run reports what it sees itself (2026-12-07): the report
@@ -185,9 +217,15 @@ class Scout:
         now = snap.time
         for tag in snap.dead:
             self.seen.pop(tag, None)
+            self.halls.pop(tag, None)
         for s in snap.enemy_structures:
             if s.type_name in CREEP:
                 continue
+            if s.type_name in TOWNHALLS:  # landed: a command center floated to a base counts there
+                was = self.halls.get(s.tag)
+                if was is not None and distance(was, s.position) > ON_BASE:
+                    self._new_at = now
+                self.halls[s.tag] = s.position
             old = self.seen.get(s.tag)
             if old is None:
                 self.seen[s.tag] = Seen(s.type_name, s.position, now, now)
@@ -253,11 +291,14 @@ class Scout:
             proxy = self._proxy()
             if proxy is not None:
                 self.reads["proxy"] = self.rush_at = now
+                self._types_said.add(kind_of(proxy.type_name))  # named here: no news after
+                self._bases_said += proxy.type_name in TOWNHALLS  # a proxy hatchery: no base
                 name = self.name_of(proxy.type_name)
                 return ("proxy", self.messages.reminder("scout_proxy").format(name=name))
         natural = self.natural_at
         if "natural" not in self.reads and natural is not None and natural <= c.natural_by_s:
             self.reads["natural"] = now
+            self._bases_said = max(self._bases_said, 1)  # said here: no "又开了一个分矿" after
             text = self.messages.reminder("scout_natural").format(at=clock(natural))
             return ("natural", text)
         if "rush" not in self.reads and "proxy" not in self.reads and self.natural_at is None:
@@ -266,6 +307,7 @@ class Scout:
             weight = sum(c.rush_weights.get(t, 0) * n for t, n in made)
             if empty is not None and empty >= c.natural_by_s and weight >= c.rush_production:
                 self.reads["rush"] = self.rush_at = now
+                self._types_said.update(t for t, _ in made)
                 text = self.messages.reminder("scout_rush").format(what=self._many(made))
                 return ("rush", text)
         return None
@@ -349,6 +391,48 @@ class Scout:
                 other[name] = other.get(name, 0) + 1
         return (gas, natural, tuple(sorted(other.items(), key=lambda kv: (-kv[1], kv[0]))))
 
+    def bases(self) -> int:
+        """Their town halls seen landed off their start locations (alive as far as we know):
+        the bases they took (no start known: all but one)."""
+        starts = self._enemy_starts()
+        if not starts:
+            return max(0, len(self.halls) - 1)
+        return sum(1 for p in self.halls.values() if all(distance(p, s) > ON_BASE for s in starts))
+
+    def _news(self) -> tuple[int, tuple[str, ...]]:
+        """What is new since the last report: bases more than said, and the building types
+        never said, first seen first (no gas, supply, town hall or static defense)."""
+        skip = GAS | SUPPLY | TOWNHALLS | DEFENSE
+        types: list[str] = []
+        for s in sorted(self.seen.values(), key=lambda s: s.first):
+            kind = kind_of(s.type_name)
+            if kind not in skip and kind not in self._types_said and kind not in types:
+                types.append(kind)
+        return max(0, self.bases() - self._bases_said), tuple(types)
+
+    def _report_new(self, now: float) -> tuple[str, str] | None:
+        """report_new_only (deviation 294): "又开了一个分矿, 新发现: 感染深渊", or nothing."""
+        bases, types = self._news()
+        self._new_at = None
+        if not bases and not types:
+            return None
+        self._bases_said += bases
+        self._types_said.update(types)
+        self._reported_at = now
+        if self.quiet is not None and self.quiet():
+            return None  # the scout of scout_run said it
+        self.news = (now, bases, types)
+        say = self.messages.reminder
+        parts = []
+        if bases:
+            parts.append(
+                say("scout_new_bases").format(what=self.messages.many(bases, say("scout_base")))
+            )
+        if types:
+            names = self.messages.joined([self.name_of(t) for t in types], pause=True)
+            parts.append(say("scout_new").format(what=names))
+        return ("report", self.messages.joined(parts))
+
     def _report(self, snap: Snapshot) -> tuple[str, str] | None:
         c = self.cfg
         now = snap.time
@@ -356,6 +440,8 @@ class Scout:
             return None
         if self._reported_at is not None and now - self._reported_at < c.report_cooldown_s:
             return None
+        if c.report_new_only:
+            return self._report_new(now)
         summary = self._summary()
         self._new_at = None
         if self.quiet is not None and self.quiet():
@@ -391,10 +477,18 @@ class Scout:
             text += f" | nat {clock(self.natural_at)}"
         elif natural == "empty":
             text += " | no nat"
-        if gas:
-            text += f" | gas {gas}"
-        for name, n in other[:3]:
-            text += f" | {n} {self.label_of(name)}"
+        if self.cfg.report_new_only:  # what the last report said: "| new 9:39: Infestation Pit"
+            if self.news is not None:
+                at, bases, types = self.news
+                items = [f"+{bases} base{'s' if bases > 1 else ''}"] if bases else []
+                items += [self.label_of(t) for t in types[:3]]
+                items += ["..."] if len(types) > 3 else []
+                text += f" | new {clock(at)}: {', '.join(items)}"
+        else:
+            if gas:
+                text += f" | gas {gas}"
+            for name, n in other[:3]:
+                text += f" | {n} {self.label_of(name)}"
         if self.rush_at is not None:
             text += " | RUSH?"
         return text

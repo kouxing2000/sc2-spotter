@@ -84,6 +84,10 @@ reminders:
   scout_gas: 气矿
   scout_natural_taken: 已开分矿
   scout_natural_empty: 还没开分矿
+  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  scout_new: "新发现：{what}"
+  scout_new_bases: "又开了{what}"   # {what}: 一个分矿, 两个分矿
+  scout_base: 分矿
   # the scout key (scout_run; Steven, 2026-12-06/07: "设置某一个键，就能让这个兵去探路")
   scout_run_sent: "去探路：{what}"
   scout_run_back: "探路取消：{what}"

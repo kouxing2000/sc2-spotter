@@ -1571,13 +1571,20 @@ class ScoutConfig(CoachRuleConfig):
     `stale_s`, with what to look with (`lookers`, by race); what was seen, judged only where it
     is reliable (a proxy, their natural by `natural_by_s`, no natural with production worth
     `rush_production`), else reported (copilot/coach/scout.py). Advice only. A rush or a proxy
-    holds the plan's harass and attack for `rush_hold_s`."""
+    holds the plan's harass and attack for `rush_hold_s`.
+
+    `report_new_only` (Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"; deviation 294):
+    the report says only what is new since the last one, "又开了一个分矿" (more town halls off
+    their start locations than said) and "新发现: 感染深渊" (a building type first seen; no gas,
+    supply or static defense, never a count), nothing when nothing is new. False: the whole
+    list each time, "看到了: 两个气矿, 已开分矿, 一个兵营"."""
 
     cooldown_s: float = Field(default=0.0, ge=0.0)  # each kind of line keeps its own below
     priority: int = Field(default=64, ge=0, le=99)
     stale_s: float = Field(default=150.0, gt=0.0)  # Steven: "2-3 分钟" not seen
     report_settle_s: float = Field(default=3.0, ge=0.0)  # a look's sightings pooled this long
     report_cooldown_s: float = Field(default=60.0, ge=0.0)
+    report_new_only: bool = True  # Steven: "太烦人了": only what is new, once
     natural_by_s: float = Field(default=150.0, gt=0.0)  # their natural by 2:30: no early attack
     proxy_until_s: float = Field(default=300.0, ge=0.0)  # a building on our side this early
     rush_production: int = Field(default=3, ge=1)

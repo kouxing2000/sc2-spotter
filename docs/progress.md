@@ -11610,3 +11610,37 @@ Steven 玩完 `runs/20261214-204641`（人族 fastbc 对虫族 Harder Power）�
 
 改动：`macro.auto_deploy.units` 每一行多一个 `auto`（默认 true，`copilot/config.py` 的 `DeployUnitConfig`），解放者那一行 `auto: false`（`config/default.yaml`）。`auto: false` 的那种兵自动收放完全不碰：不架、不收、不调位置、不算进 `deployed_types`。行本身留着（射程、形态这些数据别的地方还要用），改回 true 就是原来的行为。场景 `terran_deploy` 照旧测解放者那一行，自己把 `auto` 打开；`tests/test_auto_deploy.py` 里解放者的几条测试用打开了的配置，另加 `test_the_liberator_is_yours_by_default`（默认停下来不架）。
 
+## 侦查汇报只说新的（2026-12-14；偏差 294）
+
+起因：Steven 那局（`runs/20261214-204641`，人族打虫族）教练的 `scout` 规则说了 14 次“看到了：……”（5:07 到 20:52），每 60 秒把见过的敌方建筑整串再念一遍，越念越长，最后是“看到了：五个气矿，已开分矿，六个孢子爬虫、五个脊针爬虫、三个进化腔……”。Steven：“前面那个发现敌方建筑的播报太烦人了”，三个改法都同意（“三个都改”）。
+
+### 偏差 294：`coach.scout.report_new_only`（默认开）
+
+- 只说上次汇报以后**新**看到的：
+  - 对面出生点以外落地的主基地比说过的多：“又开了一个分矿”（多两个：“又开了两个分矿”）。按主基地的 tag 记最后一次落地的位置，人族在家里造好再飞到分矿的指挥中心落地后也算。死了的不算；被打掉再在原处重建，总数没超过说过的，不说。
+  - 第一次看到的建筑种类：“新发现：感染深渊”。按形态归一（`base_form` 再加各族的 `canonical`：升起的兵营是兵营，折跃门是传送门，虫穴、主巢是孵化场，大飞龙塔是飞龙塔）。
+  - 两样都有就合成一句：“又开了一个分矿，新发现：血池”。
+- 气矿、补给站/水晶塔、主基地本身、防御建筑（脊针、孢子爬虫，光子炮台，护盾充能器，导弹塔，地堡，渡鸦的自动机枪塔，先知的静滞结界；`scout.py` 的 `DEFENSE`，名字在 burnysc2 里查过）都不算新东西；任何东西的数量都不说。没有新东西就什么也不说，也不占 60 秒冷却。
+- 判断照旧（野建筑、2:30 前开分矿、没开分矿又有很多兵营），话一个字没改；它们说过的算已经说过：野建筑那句点了名的种类，早攻那句的兵营，“对面1:40就开了分矿”算一个分矿，野孵化场不算分矿。一键探路正在报的时候照旧不说，看到的也算说过。探路的“探路：……”“探路完：……”和 build 的侦查提醒没动。
+- 冷却和沉淀照旧：新东西看到后停 3 秒（`report_settle_s`），两次汇报至少隔 60 秒（`report_cooldown_s`）；冷却中看到的新东西留到下一次。
+- 屏幕上 `SCOUT:` 那一行（只能 ASCII）跟着说的走：不再列气矿数和最多的三种建筑（那会儿多半是爬虫），改成最近一次说的，`SCOUT: seen 0:00 ago | new 1:10: +1 base, Factory`。`nat 1:40`、`no nat`、`RUSH?` 照旧。
+- 英文同样：“They expanded again: one base, Newly seen: Gateway, Cybernetics Core”。
+- `report_new_only: false` 回到原来每次报全部（“看到了：两个气矿，已开分矿，一个兵营”），屏幕也照旧。
+
+那局按同样的建筑出现顺序重放（`tests/test_scout.py` 的 `test_stevens_game_says_each_new_building_type_once_and_nothing_else`；每样建筑当作在它第一次出现在汇报里的那一刻才看到，真实的第一次可能更早，被冷却压着），14 句长的变成 7 句短的，13:03 以后不再说：
+
+| 时间 | 说的 |
+| --- | --- |
+| 5:10 | 又开了一个分矿，新发现：血池 |
+| 6:42 | 新发现：蟑螂巢 |
+| 8:42 | 新发现：进化腔、刺蛇巢 |
+| 9:42 | 新发现：感染深渊 |
+| 11:00 | 新发现：毒爆巢、飞龙塔 |
+| 12:03 | 新发现：潜伏者巢穴 |
+| 13:03 | 新发现：雷兽窟 |
+
+之后的第二、三个蟑螂巢、第二个感染深渊、第二个血池、更多的气矿和爬虫都是数量，不说。
+
+- 规则 7：配置 `coach.scout.report_new_only`（`config/default.yaml`、`copilot/config.py`，引 Steven 原话），话在 `config/messages.zh.yaml` / `messages.en.yaml` 的 `scout_new`、`scout_new_bases`、`scout_base`；新单测 7 个（那局重放、气矿/补给/防御/数量不算、分矿按数量、飞过去的指挥中心、判断算说过、一键探路算说过、英文），原来那个改成开关关着时的整串；场景 `scout`（lean 里）66 秒在我们主矿边上给对面放一个指挥中心、一个工厂、一个光子炮台，查“又开了一个分矿，新发现：工厂”恰好一次、在 6 秒内，兵营（野建筑那句已经说了）和炮台不说，屏幕上有 `| new `。`config/changed.yaml` 不用改（`coach.{rule}` 已经把新键映射到 `coach.scout`）。
+- 文档：`builds/protoss/README.md`、`docs/manual-test.md`、`docs/features.md`、`docs/features.zh.md`、`docs/assists.yaml`（`copilot docs` 重写了 README 的功能表）。
+- 跑了：`copilot scenario scout`（神族）PASS，墙钟 27 秒（`runs/scenario-scout-20261214-212705`）：10.2 秒侦查提醒，35.4、60.5 秒两次“很久没看对面了”，62.1 秒“发现对面的野兵营：可能要早攻，先守”，69.6 秒“又开了一个分矿，新发现：工厂”，屏幕 `SCOUT: seen 0:00 ago | new 1:10: +1 base, Factory | RUSH?`。`copilot suite lean --changed`：25 项全过（`runs/suite-lean-changed-20261214-212800`，scout 32 秒；几项的 tries 大于 1 是两个游戏位都被别的会话占着在等）。ruff check、ruff format --check、mypy、`copilot docs --check` 全过，SC2PATH 指向空目录 pytest 2948 个全过（有一次 `test_gui.py::test_the_window_settles_whatever_its_size` 没过，单跑和再跑整套都过，跟这次改动无关）。人族、虫族的 `scout --race` 不在 lean 里，没跑。

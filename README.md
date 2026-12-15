@@ -108,7 +108,7 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 | --- | --- | --- | --- |
 | Coach (`coach`) | Voice and chat reminders about macro, and the build order's next step with its hotkeys. | `!coach` | `on` |
 | Battle plan (`plan`) | The build's battle plan: when to defend, harass or attack, and how to split the army. | `!plan` | `on` |
-| Scouting (`scout`) | When to scout and with what, a reminder when you have not looked for a while, and what was seen. | `!scout` | `on` |
+| Scouting (`scout`) | When to scout and with what, a reminder when you have not looked for a while, and what new was seen. | `!scout` | `on` |
 | Money ready reminder (`build_afford`) | Says a step again once you can pay for it: "Money's ready: Barracks". | `!afford` | `on` |
 | More production (`production_more`) | Every production building busy and money banking: "build another Barracks". (Terran, Protoss only.) | `!more` | `on` |
 | More gas (`gas_more`) | Gas short and every gas building full: "build another gas". | `!gasmore` | `on` |

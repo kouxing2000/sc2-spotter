@@ -129,8 +129,8 @@ plan:
   en: "The build's battle plan: when to defend, harass or attack, and how to split the army."
   zh: "build 的作战计划：什么时候防守、骚扰、进攻，部队怎么分。"
 scout:
-  en: "When to scout and with what, a reminder when you have not looked for a while, and what was seen."
-  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么。"
+  en: "When to scout and with what, a reminder when you have not looked for a while, and what new was seen."
+  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么新东西。"
 build_afford:
   en: "Says a step again once you can pay for it: \"Money's ready: Barracks\"."
   zh: "一步说的时候钱不够，钱够了再说一次：“钱够了：兵营”。"
