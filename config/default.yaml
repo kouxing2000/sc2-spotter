@@ -727,6 +727,22 @@ macro:
         engage: false
         reach: 7.0             # air (game data 7.0, scenario zerg_deploy)
         air: true
+  # Steven, 2026-12-14 ("如果我们的建筑能被敌人轻易打到，我们的农民却一直孜孜不倦地在同一个位置修
+  # 房子", then "三个都改"; deviation 295). His game: from 8:32 to 12:00 depots went to the same
+  # few spots again and again, each one shot while being built and cancelled by auto_cancel.
+  # Every spot the copilot picks for a building (auto_supply, auto_step, Protoss's pylons) keeps
+  # out of danger; no safe spot: auto_supply's wider ring, else it waits and asks again a moment
+  # later (never an unsafe spot). No behavior of its own: no mode.
+  placement:
+    safe: true                 # false: placed as before
+    avoid_lost_s: 60.0         # a building of ours lost (destroyed, or cancelled while dying) this recently...
+    # ...no new one within this of where it stood (0: off). The grid's pitch is 3 for a depot:
+    # 6 is that spot and the two rows of spots around it, and most ground weapons reach 4-7
+    # (roach 4, queen 5, ravager 6, spine crawler 7) from where they stood
+    avoid_radius: 6.0
+    # nor within reach of a visible enemy that hits ground: its range (the game data's; a
+    # ravager's bile too), its radius and the building's half (as SC2 measures range), and this
+    threat_margin: 2.0
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the

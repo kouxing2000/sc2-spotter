@@ -11713,3 +11713,38 @@ Steven 看自己那局（`runs/20261214-204641`）问“我们的大和怎么不
 - 别的空中施法被打断再恢复，没量。
 - 躲开对空的路线只在单测里看过：场景里没有对空单位（破坏者、高阶圣堂、雷兽都打不到空中）。
 - 规则 5 的份额：少数几艘大和同时挨胆汁时只有一艘躲（上面），没改。
+## 建筑不再修在挨打的地方（2026-12-14；偏差 295）
+
+Steven 看了自己那局（`runs/20261214-204641`，人族对虫族 Harder，Simple64）：“如果我们的建筑能被敌人轻易打到，我们的农民却一直孜孜不倦地在同一个位置修房子”，然后“三个都改”。那局 8:32–12:00 auto_supply 一直把补给站放在同几个位置（[27,54] 10 次、[27,51] 9 次、[24,54] 6 次……），每个都在造的时候挨打，auto_cancel 取消（“SUPPLYDEPOT dies in 0.9 s; cancel keeps 75”），下一个又放回原地，超过 15 轮；SCV 躲技能 52 次（多半是破坏者的胆汁）。
+
+**做了**（`copilot/macro/danger.py`，新文件；`copilot/macro/placement.py`、`copilot/races/protoss_placement.py`、`copilot/races/protoss_supply.py`、`copilot/pipeline.py`）：副驾自己放的每个建筑都先过一遍安全检查。
+
+1. **丢过建筑的地方**：最近 `macro.placement.avoid_lost_s`（60）秒里，我们有建筑在那里被打掉、或者快被打掉被 auto_cancel 取消，`avoid_radius`（6）格以内不放新的。“丢了”的认法：一个我们的建筑不见了（不在自己的单位里，或者在 `dead_units` 里），而且它不见以前 5 秒内掉过血（`HURT_S`）。被打掉的和 auto_cancel 取消的都算；没挨打时取消的、升空的人族建筑（同一个 tag 变成飞行的）、肿瘤不算。记忆归 pipeline（`Copilot.danger`），每一步都更新，不管哪个行为开着；每丢一个写一条 `building_lost` 事件。
+2. **敌人够得着的地方**：看得见的、能打地面的敌人（单位和防御建筑，农民不算），射程用游戏数据的地面射程（`threats.weapon_ranges` 有更大的就用那个），破坏者再算上腐蚀胆汁的施法距离（游戏数据，9），加上它的半径、`threat_margin`（2）和建筑的一半大小（SC2 量射程就是边到边）。
+3. **哪里用**：auto_supply 的补给站（第一圈和偏差 285 的外圈都查）、神族的水晶塔（`find_pylon_spot` 每一档，筛在截成 `verify` 个以前；给断电建筑补的 `repower_spot` 也查）、auto_step 替你造的建筑（`building_spot`）和新基地（下一个分矿不安全就是没位置，等）。气矿、折跃不查；你自己造的不管。
+4. **没有安全的位置**：补给站先去外圈（主矿高地上、离搜索点 24 以内）；外圈也没有就像没位置一样等，每 2 秒（`ASK_AGAIN_S`）再找，绝不退回不安全的位置。auto_step 没有外圈，3 秒后再问。`placement` 事件多了 `unsafe`：这次因为丢过建筑（`lost`）、因为敌人（`enemy`）筛掉了几个位置。
+5. **等的时候教练和钱**：auto_supply 想要补给站就一直用 Budget 拿着 100 矿（快卡人口时最多攒 `urgent_hold_max_s` 20 秒），屏幕上照旧是 `Save 100: Supply Depot`。auto 模式下教练的 `supply_soon` / `supply_blocked` 本来就不说（人族、神族；虫族的领主不用放位置），所以等的时候卡了人口也不出声，只有屏幕那一行。要不要让教练在“找不到安全位置”时说一句，等 Steven 定。
+6. 配置 `macro.placement`：`safe`（true；false 就是以前的放法，场景的“关”）、`avoid_lost_s`、`avoid_radius`、`threat_margin`（`config/default.yaml`、`copilot/config.py` 的 `PlacementConfig`，注释里有 Steven 的原话）。`config/changed.yaml`：`danger.py`、`macro.placement` 指到 `auto_supply.safe_placement` 和 `auto_step`；`placement.py` 也加了 `auto_step`（它本来就给 auto_step 找位置）。
+
+**场景** `uv run copilot scenario safe_placement`（无人值守，非 realtime，约 30 秒墙钟；lean 里的新项目，`covers: [auto_supply, auto_supply.safe_placement, auto_cancel]`）：人族对虫族 VeryEasy，debug 在出生点到补给站搜索点那条线上、搜索点再往外 3 格（主矿高地上）放一只敌方蟑螂，`debug_control_enemy` 让它原地 hold（它一动就再 hold，偏出 0.75 格就走回来）；离指挥中心够远（4 + 两个半径 = 7.4），够得着搜索点旁边那几个补给站位置，又不站在它们上面。只开 auto_supply 和 auto_cancel。先“开”40 秒再“关”75 秒（关的时候不看记忆，所以开在前面，顺序帮不了它），每段开头用医疗运输机（没有武器）和一个 SCV 把人口填到只剩 2：
+
+- 两个出生点都跑过，都 PASS，每局墙钟约 30 秒：
+  - 左上（搜索点 (26.7,53.8)）`runs/scenario-safe_placement-20261214-215942`（suite 里跑的）：开：放了 1 个，(33,54)，离蟑螂 7.79（够得着的距离是 5.5），造完，没有取消、没有丢 SCV。关：2.3 秒和 12.0 秒两次都放在 (27,54)，离蟑螂 3.34，两次都挨打被 auto_cancel 取消，丢了 2 个 SCV。
+  - 右下（搜索点 (61.2,34.3)）`-215807`、`-215843`（两次数字一样）：开：(55,34)，离蟑螂 7.66，造完。关：2.4 秒和 12.4 秒两次都在 (61,34)，离蟑螂 3.33，两次都被取消，丢 2 个 SCV。
+  - 开的那一段第一次找位置时因为敌人筛掉 15 个位置（`placement` 事件的 `unsafe`）。关的那一段之后没有第三轮：死的 SCV 空出 2 人口，剩 4，开局不到 3 不造。
+  - 蟑螂原来放在出生点外 8.5 格（离搜索点 1.5）：左上 `-215030` PASS，右下 `-215502`（lean `--only` 里那次）FAIL：关的时候第一个补给站被取消以后，蟑螂站在 (61,34) 上，游戏拒绝在那里造（`CantBuildLocationInvalid`），副驾每 2–3 秒派一次 SCV 都被拒，没有第二个补给站。所以挪到搜索点外 3 格。
+- 先试过光子炮（射程 7）：要离指挥中心够远（不然一直打指挥中心），在 Simple64 的主矿里放不下，不是掉到高地下面看不见（`-213804`），就是放到矿区边上打农民（`-214218`）；有一局（`-213535`）炮离指挥中心约 11，补给站在它射程里也造完了，多半是它一直在打指挥中心。所以换成射程 4 的蟑螂。蟑螂只 hold 一次不够：电脑也给它下命令，敌方单位的命令在观察里看不到，它追着 SCV 走了 12 格（`-214736`）；用机枪兵填人口的那局蟑螂被打死了（`-214846`，多半是机枪兵站在它射程外打的），所以换成医疗运输机。
+
+**单测** `tests/test_danger.py`（11 条）：两个施法名和配置项是真的；挨打被取消的补给站记 60 秒；没挨打取消的、挨打很久以后才没的、升空的、肿瘤不算，`dead_units` 里的算；射程 = 射程 + 半径 + 2（机枪兵、破坏者算胆汁 9、地堡 6），农民和领主不算；`SpotCheck` 的判断和计数；下一个补给站避开丢过的位置和够得着的破坏者；坦克盖住第一圈就用外圈，哪里都够得着就是 None、根本不问游戏，`safe: false` 照旧；外圈也避开丢过的位置；有脊针在下一个分矿旁边时 auto_step 等，走了就给位置；神族水晶塔每一档都查（包括截断以前筛）；走一遍 pipeline：记下丢的建筑、写 `building_lost`。`tests/test_pipeline_parts.py` 加了 `_danger` 这一段。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/pipeline.py`、`copilot/config.py` 的 `macro` 是核心），没跑整个 lean，只用 `--only` 跑了碰到放位置、补人口的项目和冒烟的几项：`copilot suite lean --only safe_placement,auto_cancel,macro,auto_step,protoss_repower,protoss_pylons,zerg_larva,sim-t-tvz211,logcheck`（`runs/suite-lean-20261214-215343`）8 项 PASS，safe_placement FAIL（上面说的蟑螂挡位置，改了场景）；改完 `copilot suite nightly --only safe_placement,auto-terran,opening_supply`（`runs/suite-nightly-20261214-215927`）3 项全 PASS。
+
+**偏差 295**：设计里没有这条，放位置只看能不能放。60 秒、6 格、多 2 格、“不见以前 5 秒内掉过血才算丢”都是我定的：网格间距 3，6 格是那个位置和周围两圈；大多数地面武器 4–7（蟑螂 4、女王 5、破坏者 6、脊针 7）。
+
+### 已知问题、没做的
+
+- 只看得见的敌人：在视野外打过来的（例如高地下面的破坏者扔胆汁）靠“丢过建筑”那条挡；胆汁落点（效果）本身不当威胁。
+- 丢过建筑的记忆不分是谁打的、敌人走没走，60 秒内那一块都不放；整个主矿都不安全时补给站就一直等（钱拿着），教练不说话（见上面第 5 条）。
+- 光子炮、地堡这种没电/空的也当威胁（保守）。
+- 顺便看到的（没改）：有一局（`-214603`）造补给站的 SCV 被打死，补给站停在半截，一直算“在造”，auto_supply 不再放新的，也不派人接着造。打得多的局可能因此卡人口。
+- 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md`）。

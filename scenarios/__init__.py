@@ -299,6 +299,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.auto_cancel",
         "plays Zerg, fast: enemies at a building, a cocoon and research; auto_cancel on vs off",
     ),
+    "safe_placement": (
+        "scenarios.safe_placement",
+        "plays Terran, fast: a held enemy roach covers the usual depot spots; macro.placement.safe "
+        "on builds out of its range, off rebuilds in range and auto_cancel cancels (deviation 295)",
+    ),
     "zerg_home": (
         "scenarios.zerg_home",
         "plays Zerg, fast: enemies at our hatchery; idle queens join (also a losing fight, no "

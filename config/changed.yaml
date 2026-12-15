@@ -131,7 +131,8 @@ paths:
   copilot/micro/geometry.py: by-import
   "copilot/micro/**": core      # base, registry, hooks, strength: every behavior
   # macro
-  copilot/macro/placement.py: auto_supply  # the supply building's spot (bot.py answers for it)
+  copilot/macro/placement.py: [auto_supply, auto_step]  # the supply building's spot (bot.py answers for it), auto_step's spots
+  copilot/macro/danger.py: [auto_supply.safe_placement, auto_step]  # safe spots (deviation 295); the pipeline keeps its memory
   "copilot/macro/{id}.py": "{id}"
   "copilot/macro/**": core      # base.py, bases.py: every macro behavior
   # races: a cast or macro behavior per module
@@ -195,6 +196,7 @@ sections:
   lease: core
   intent: core
   "behaviors.{id}": "{id}"
+  macro.placement: [auto_supply.safe_placement, auto_step]  # safe spots (deviation 295)
   "macro.{id}": "{id}"
   behaviors: core               # a key that is no behavior's
   macro: core

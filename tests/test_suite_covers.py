@@ -26,6 +26,8 @@ FEATURES = {
     "auto_supply.urgent_hold": "macro.auto_supply.urgent_hold: hold longer near a block (170)",
     "auto_supply.pylon_placement": "races.protoss.pylon_placement: spread pylons (deviation 100)",
     "auto_supply.repower": "races.protoss.repower: a pylon for unpowered buildings (deviation 103)",
+    "auto_supply.safe_placement": "macro.placement.safe: no building near one lost lately or in "
+    "a visible enemy's reach, for auto_supply and auto_step (deviation 295)",
     "idle_worker.balance": "a drying base's workers to another base (deviations 98, 99)",
     "coach.plan": "coach.plan: the build's game plan, when to defend or attack (deviation 178)",
     "coach.build_afford": "coach.build_afford: a step said again once affordable (deviation 179)",

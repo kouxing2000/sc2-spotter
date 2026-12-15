@@ -745,6 +745,23 @@ class AutoStepConfig(MacroBehaviorConfig):
     placement_distance: float = Field(default=14.0, gt=0.0)
 
 
+class PlacementConfig(_Strict):
+    """Where the copilot puts a building (Steven, 2026-12-14: "如果我们的建筑能被敌人轻易打到,
+    我们的农民却一直孜孜不倦地在同一个位置修房子", then "三个都改"; deviation 295): every
+    automated spot (auto_supply, auto_step's buildings and townhall, Protoss's pylons:
+    copilot/macro/placement.py, copilot/macro/danger.py) keeps out of danger. Not within
+    `avoid_radius` of where a building of ours was lost (destroyed, or cancelled while dying)
+    in the last `avoid_lost_s` (0: that rule off); not within reach of a visible enemy that hits
+    ground (its range from the game data, a ravager's bile, plus both radii and
+    `threat_margin`). No safe spot: the wider ring (auto_supply), else wait and ask again; never
+    an unsafe one. `safe: false`: the placement as before (the scenario's off)."""
+
+    safe: bool = True
+    avoid_lost_s: float = Field(default=60.0, ge=0.0)
+    avoid_radius: float = Field(default=6.0, ge=0.0)
+    threat_margin: float = Field(default=2.0, ge=0.0)
+
+
 class MacroConfig(_Strict):
     """Every section is config/default.yaml's (none has a Python default: one source)."""
 
@@ -759,9 +776,14 @@ class MacroConfig(_Strict):
     auto_deploy: AutoDeployConfig
     # every race, off by default (Steven, 2026-11-27): copilot/macro/auto_step.py
     auto_step: AutoStepConfig
+    # no behavior: where the macro behaviors' buildings go (deviation 295)
+    placement: PlacementConfig
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:
-        return {name: getattr(self, name) for name in type(self).model_fields}
+        """The macro behaviors' sections (not `placement`, which is none)."""
+        fields = type(self).model_fields
+        sections = {name: getattr(self, name) for name in fields}
+        return {k: v for k, v in sections.items() if isinstance(v, MacroBehaviorConfig)}
 
 
 class AutoJoinConfig(BehaviorConfig):

@@ -43,6 +43,7 @@ TERRAN = get_race("terran")
 
 STAGES = [
     "supply",  # the recorder's supply count
+    "_danger",  # buildings lost (copilot/macro/danger.py)
     "_answers",
     "_intent",
     "controls",

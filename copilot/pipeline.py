@@ -3,8 +3,9 @@ ledger's sink. `CopilotBot` (copilot/bot.py) builds the Snapshot and draws the o
 
 `Copilot.step` runs the stages, one method each, in this order, so that a human override is
 handled before any new takeover:
-  1 Snapshot (given): the supply count (telemetry), then SC2's answers to the last step's
-    commands (`_answers`: orders refused)
+  1 Snapshot (given): the supply count (telemetry), the buildings of ours lost (`_danger`:
+    where the copilot's buildings must not go, copilot/macro/danger.py, deviation 295), then
+    SC2's answers to the last step's commands (`_answers`: orders refused)
   2 `_intent`: IntentDetector -> LeaseManager.human_override (take-backs) and
     keep_through_group_order (group orders keep the lease); the behaviors' human-order hooks
   3 Controls: queued switches, chat commands, hotkeys (copilot/control/commands.py)
@@ -51,6 +52,7 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import Hold, MacroBase, NextStep
+from copilot.macro.danger import Danger
 from copilot.micro.base import Behavior, BehaviorBase, ModedBehavior, Services
 from copilot.micro.hooks import Hooks
 from copilot.micro.registry import build_behaviors
@@ -312,6 +314,9 @@ class Copilot:
         self.holds: list[Hold] = []
         # the snapshot of the last step (scenarios read the copilot's own numbers from it)
         self.last_snapshot: Snapshot | None = None
+        # buildings of ours lost lately and the enemies in reach: where placement.py puts no
+        # building (deviation 295)
+        self.danger = Danger(cfg.macro.placement, cfg.threats.weapon_ranges)
         self.start_supply: float | None = None  # supply used at the first step (Z46)
 
     def event(self, kind: str, /, **fields: Any) -> None:
@@ -382,6 +387,7 @@ class Copilot:
         if self.start_supply is None:
             self.start_supply = snap.supply_used
         self.recorder.supply(snap)
+        self._danger(snap)
         self._answers(snap)
         report = self._intent(snap)
         master_was_on = self.switches.master
@@ -398,6 +404,13 @@ class Copilot:
         report.issued = self._issue(snap)
         self._after(snap)
         return report
+
+    def _danger(self, snap: Snapshot) -> None:
+        """The buildings of ours lost since the last step (Danger.watch): a `building_lost`
+        event each; placement.py keeps new buildings away from them for a while."""
+        for lost in self.danger.watch(snap):
+            spot = (round(lost.spot[0], 1), round(lost.spot[1], 1))
+            self.event("building_lost", loop=snap.loop, unit_type=lost.type_name, spot=spot)
 
     def _answers(self, snap: Snapshot) -> None:
         """The ledger's new frame, with SC2's answers to the last step's commands: a unit that
