@@ -11806,3 +11806,8 @@ Steven 看了自己那局（`runs/20261214-204641`，人族对虫族 Harder，Si
 
 - 风暴打得比“半径 + 单位半径”远：离风暴中心 2.35–2.38 站着的陆战队还在掉血（风暴半径 1.5 + 陆战队 0.375 = 1.875），2.49 的不掉。躲技能的触发是 1.5 + 0.375 + `margin` 0.5 = 2.375，几乎没有余量：站在 2.38–2.45 的陆战队会挨打而不躲。没改 `margin`，要改得先量清楚风暴的实际伤害范围。
 - 到点（1.5 秒）还没出来的兵，同一步先恢复 hold、又被接管（偏差 296 也看到过；现在每次风暴约 2–3 次）。没有空位检查时，被挡住的兵偶尔因此触发一次信号 B（“target_point moved”，算成你抢回，3 秒不碰，5 次运行共 6 次）；有了空位检查的 4 次运行里一次也没有，没深究。
+
+### 检查
+
+- ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（2981 个）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（`copilot/lease/manager.py`、`models.py`、`copilot/micro/base.py` 是核心），没跑整个 lean，只用 `--only` 跑了躲技能的两项、同一组的 t-arena、毒爆、冒烟的两项：`copilot suite lean --only lowhp,join,kite_amove,fire_back,storm,air_dodge,banelings,logcheck,sim-t-tvz211`（`runs/suite-lean-20261215-084344`）9 项全 PASS，约 220 秒。t-arena 一局里 air_dodge 4.2 秒（胆汁开 0 发、关 2 发，风暴开 68.5、关 219.2），storm 1.2 秒（8 个全活，掉 266.3）。

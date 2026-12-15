@@ -134,8 +134,9 @@ class EffectDodge(BehaviorBase):
         zones: list[Zone],
         standing: list[UnitView] | None = None,
     ) -> Point | None:
-        """Its way out (the module docstring); `standing`: self.standing(snap), when the caller
-        has it already."""
+        """Its way out (the module docstring). `standing`: the units whose spots are taken; None:
+        self.standing(snap); [] (find_triggers): any spot, as whether there is a way out at all
+        is the same answer either way."""
         zone = self.in_danger(unit, zones)
         if zone is None:
             return None
