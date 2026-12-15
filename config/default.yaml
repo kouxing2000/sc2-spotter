@@ -72,6 +72,7 @@ lease:
   group_order_min_units: 3
   # Macro leases (idle_worker, auto_repair, auto_supply) have their own cap; max_concurrent and
   # max_fraction count micro leases only (SCVs are not army, so the share would block them).
+  # A dodge is in neither and counted in neither (behaviors.effect_dodge.capped; deviation 298).
   macro_max_concurrent: 2
   # A unit carrying a channelled cast (a Battlecruiser's Yamato, Tactical Jump), yours or a
   # behavior's, is taken by no other behavior until the cast is out; a dodge still may. Steven
@@ -107,6 +108,14 @@ behaviors:
     air: true
     air_margin: 1.0           # its way out enters no enemy anti-air's range + this it is not in, if it can
     air_skip: [LIBERATORAG, INTERCEPTOR]  # sieged: it cannot move; the carrier's
+    # Steven 2026-12-15 (deviation 298): "两个都修". false: every unit in an effect dodges at
+    # once, in neither of rule 5's caps (lease.max_concurrent, max_fraction) and counted in
+    # neither. true: in both, as before (a battlecruiser and a viking under two biles: one dodged)
+    capped: false
+    # A ground unit's way out ends on no own ground unit standing there (idle, held, firing), if
+    # it can: with everyone out at once, the first held on the last ones' spots and those stopped
+    # short in the storm (deviation 298). false: any spot, as before
+    free_spot: true
   baneling_split:
     enabled: true
     priority: 90

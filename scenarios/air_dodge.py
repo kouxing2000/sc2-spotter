@@ -18,9 +18,11 @@ moves them; after SETTLE_S the casters cast at them:
           its guns'): the synthetic human orders the Yamato at the ultralisk and, in the same
           step, a ravager casts its bile at the battlecruiser
 
-Every trial also has BYSTANDERS idle marines BYSTANDER_GAP away, held: rule 5 lets micro leases
-take at most lease.max_fraction of the army at once, and with a BC and a viking alone only one
-dodged at a time (the first run: the BC waited for the viking and was hit).
+The battlecruiser and the viking are the whole army. Rule 5's army share (lease.max_fraction,
+0.4 of 2: one lease) let only one dodge at a time: the first run, the BC waited for the viking
+and was hit, and three idle marines stood by to make room. A dodge is in no lease cap since
+Steven's "两个都修" (2026-12-15; deviation 298), so the two dodge at once without them; with
+`behaviors.effect_dodge.capped: true` a bile on trial is hit (the old rule fails here).
 
 A trial ends EFFECT_END_WAIT_S after the effect is gone and, for jump and yamato, as long again
 after the battlecruiser carries the cast no more (the Yamato's shot flies; at most RUN_MAX_S).
@@ -97,11 +99,6 @@ RUN_MAX_S = 12.0  # a jump's order is on 5.5 s (scenario terran_repair)
 LANDED = 2.5  # the jump: the BC this close to its target once the order went
 YAMATO_HIT = 200.0  # the ultralisk's loss: Yamato's 240, armor does not lower it
 HIT = 1.0  # life lost that counts as a hit
-# Idle marines away from it all: rule 5 lets micro leases take at most lease.max_fraction (0.4)
-# of the army at once, so with a BC and a viking alone only one dodged at a time (the first run:
-# the BC waited for the viking's lease and was hit). A real army is bigger
-BYSTANDERS = 3
-BYSTANDER_GAP = 10.0
 STORM_ENERGY = 75  # one storm (200: the computer cast a second one on its own)
 
 
@@ -127,7 +124,6 @@ class AirTrial(Trial):
     radius: float | None = None  # the effect's radius in the observation
     lost: dict[str, float] = field(default_factory=dict)  # life lost by our flyer's type
     spots: list[tuple[float, float]] = field(default_factory=list)  # each effect seen (casts)
-    bystanders: list[int] = field(default_factory=list)
     target_lost: float | None = None  # yamato: the ultralisk's life lost
 
 
@@ -192,7 +188,6 @@ class AirDodgeSpec(Spec):
         side = Point2((-d.y, d.x))
         kind = trial.kind
         spots = {"bc": c, "caster1": at}
-        aside = find_pathable(bot, c - side * BYSTANDER_GAP)
         if kind == BILE_KIND:
             spots["viking"] = c + side * AIR_GAP
             spots["caster2"] = find_pathable(bot, at + side * CASTER_SPREAD)
@@ -207,7 +202,7 @@ class AirDodgeSpec(Spec):
         own = player(bot.player_id)
         theirs = player(3 - bot.player_id)
         caster = TEMPLAR if kind == STORM_KIND else RAVAGER
-        made = [(BC, 1, spots["bc"], own), (UnitTypeId.MARINE, BYSTANDERS, aside, own)]
+        made = [(BC, 1, spots["bc"], own)]
         if "viking" in spots:
             made.append((VIKING, 1, spots["viking"], own))
         made += [(caster, 1, spots[n], theirs) for n in ("caster1", "caster2") if n in spots]
@@ -229,11 +224,7 @@ class AirDodgeSpec(Spec):
             free = [u for u in new if u.tag not in trial.tags.values()]
             if free:
                 trial.tags[name] = min(free, key=lambda u: u.distance_to(spot)).tag
-        if not trial.bystanders:
-            marines = rig.own_new(bot, UnitTypeId.MARINE)
-            if len(marines) >= BYSTANDERS:
-                trial.bystanders = [u.tag for u in marines]
-        return len(trial.tags) == len(self.spots) and bool(trial.bystanders)
+        return len(trial.tags) == len(self.spots)
 
     def unit(self, bot: CopilotBot, trial: AirTrial, name: str) -> Unit | None:
         tag = trial.tags.get(name)
@@ -286,7 +277,7 @@ class AirDodgeSpec(Spec):
         if trial.held or not self._find(rig, bot, trial):
             return
         assert rig.human is not None
-        await rig.human.order([*self.ours(trial), *trial.bystanders], HOLD)
+        await rig.human.order(self.ours(trial), HOLD)
         for name in ("caster1", "caster2", "ultra"):
             enemy = self.unit(bot, trial, name)
             if enemy is not None:

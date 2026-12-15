@@ -87,6 +87,9 @@ class BehaviorBase:
     macro: bool = False
     structures: bool = False  # leases buildings (auto_worker), not units
     in_army_share: bool = True  # its leases count in rule 5's army share (kite: army_share)
+    # its leases are in rule 5's caps, max_concurrent and the army share (LeaseRequest.capped;
+    # effect_dodge: its `capped`, false by default, deviation 298)
+    in_lease_caps: bool = True
     # one-step casts that keep the unit's order (LeaseRequest.cast; Terran's stim, auto_deploy).
     # Not `cast`: a CastBehavior counts its casts in `self.cast` (copilot/micro/cast.py)
     cast_lease: bool = False
@@ -128,6 +131,7 @@ class BehaviorBase:
             macro=self.macro,
             structure=self.structures,
             share=self.in_army_share,
+            capped=self.in_lease_caps,
             cast=self.cast_lease,
             asked=asked,
         )

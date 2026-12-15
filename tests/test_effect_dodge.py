@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -10,9 +11,10 @@ import pytest
 from fakes import Blocked, Game, config, effect, enemy, order, snapshot, unit
 from sc2.ids.ability_id import AbilityId
 
-from copilot.lease.models import MOVE_MOVE, Lease, OrderSnapshot
+from copilot.config import Config
+from copilot.lease.models import HOLDPOSITION_HOLD, MOVE_MOVE, Lease, OrderSnapshot
 from copilot.micro.behaviors.effect_dodge import EffectDodge
-from copilot.snapshot import Point, UnitView, distance
+from copilot.snapshot import EffectView, Point, UnitView, distance
 
 CFG = config()
 DODGE = EffectDodge(CFG.behaviors.effect_dodge, CFG.threats)
@@ -240,3 +242,84 @@ def test_a_flyer_in_range_already_or_boxed_in_still_flies_out() -> None:
     boxed = snapshot([ship], ring, effects=bile)
     target = DODGE.move_target(ship, boxed, DODGE.zones(boxed, flying=True))
     assert target is not None and target[1] == pytest.approx(50.0) and target[0] > 50.0
+
+
+# ---------------------------------------------------------------- no lease cap (deviation 298)
+
+CAPPED = config({"behaviors": {"effect_dodge": {"capped": True}}})
+
+
+def test_its_request_is_in_no_lease_cap_unless_capped() -> None:
+    """Steven 2026-12-15, "两个都修": a dodge is in neither of rule 5's caps by default."""
+    assert not DODGE.request(1).capped
+    assert EffectDodge(CAPPED.behaviors.effect_dodge, CAPPED.threats).request(1).capped
+
+
+def dodging(cfg: Config, own: list[UnitView], effects: list[EffectView]) -> list[int]:
+    """The units effect_dodge leased and sent a command to in one step of the pipeline."""
+    game = Game(cfg)
+    game.add(*own)
+    game.effects = effects
+    _, sent = game.tick()
+    leases = game.copilot.manager.leases
+    out = sorted(t for t, lease in leases.items() if lease.behavior == "effect_dodge")
+    assert set(out) <= {tag for tag, _ in sent}
+    return out
+
+
+def test_a_battlecruiser_and_a_viking_under_two_biles_both_dodge_at_once() -> None:
+    """The army share let one of the two out (2 x 0.4 = 0.8): the BC waited for the viking's
+    lease and was hit (runs/scenario-air_dodge-20261214-213455). Now both in the same step;
+    capped: true, one, as before."""
+    viking = unit(2, "VIKINGFIGHTER", pos=(53.8, 50.0), is_flying=True, radius=0.75)
+    biles = [effect(BILE, (50.0, 50.0), radius=0.5), effect(BILE, (53.5, 50.0), radius=0.5)]
+    assert dodging(config(), [bc(1, pos=(50.3, 50.0)), viking], biles) == [1, 2]
+    assert len(dodging(CAPPED, [bc(1, pos=(50.3, 50.0)), viking], biles)) == 1
+
+
+def test_a_storm_on_eight_marines_takes_all_eight() -> None:
+    """Eight marines in a storm, the whole army: 8 x 0.4 = 3.2, four at once when capped."""
+    ring = [(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)) for i in range(8)]
+    marines = [unit(i + 1, pos=(50.0 + 1.2 * c, 50.0 + 1.2 * s)) for i, (c, s) in enumerate(ring)]
+    storm = [effect(STORM, (50.0, 50.0))]
+    assert dodging(config(), marines, storm) == list(range(1, 9))
+    assert len(dodging(CAPPED, marines, storm)) == 4
+
+
+# ---------------------------------------------------------------- a free spot (deviation 298)
+
+NO_FREE_SPOT = config({"behaviors": {"effect_dodge": {"free_spot": False}}})
+HOLD = HOLDPOSITION_HOLD
+
+
+def test_its_way_out_ends_on_no_unit_that_stands_there() -> None:
+    """Scenario storm, every marine dodging at once: the outer ones were out first and held on
+    the circle every way out ends on; the last one's spot was on one of them (0.15 apart), it
+    stopped short in the storm and died. Now another spot, out of the storm; free_spot: false,
+    the old one. A unit moving on (an order to a point) takes no spot."""
+    late = unit(1, pos=(52.3, 50.0))  # 2.3 from the storm, its way out straight east
+    held = unit(2, pos=(53.3, 50.0), orders=[order(HOLD)])
+    storm = [effect(STORM, (50.0, 50.0))]
+    snap = snapshot([late, held], effects=storm)
+    target = DODGE.move_target(late, snap, DODGE.zones(snap))
+    assert target is not None and distance(target, held.position) >= 0.75
+    assert DODGE.clear_of(late, target, DODGE.zones(snap))
+    old = EffectDodge(NO_FREE_SPOT.behaviors.effect_dodge, NO_FREE_SPOT.threats)
+    assert old.move_target(late, snap, old.zones(snap)) == pytest.approx((53.3, 50.0))
+    moving = replace(held, orders=(order(MOVE_MOVE, (60.0, 50.0)),))
+    passing = snapshot([late, moving], effects=storm)
+    assert DODGE.move_target(late, passing, DODGE.zones(passing)) == pytest.approx((53.3, 50.0))
+
+
+def test_every_spot_taken_it_still_goes() -> None:
+    """A held marine on every spot of the fan (each angle, each length): any spot, as before
+    (never boxed in by its own army)."""
+    late = unit(1, pos=(52.3, 50.0))
+    spots = [(d, math.radians(a)) for d in (1.0, 1.5, 2.0) for a in range(-90, 91, 30)]
+    ring = [
+        unit(10 + i, pos=(52.3 + d * math.cos(a), 50.0 + d * math.sin(a)), orders=[order(HOLD)])
+        for i, (d, a) in enumerate(spots)
+    ]
+    snap = snapshot([late, *ring], effects=[effect(STORM, (50.0, 50.0))])
+    assert DODGE.move_target(late, snap, DODGE.zones(snap)) == pytest.approx((53.3, 50.0))
+    assert [r.tag for r in DODGE.find_triggers(snap)] == [1]

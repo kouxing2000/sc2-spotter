@@ -29,6 +29,18 @@ Tactical Jump), though the lease manager lets an emergency through those (deviat
 order during a Yamato is only queued behind it (scenario terran_yamato), and a jump is the
 player's own way out. Other casts in progress (a raven's, a phoenix's beam, a viper's consume)
 are interrupted like any order and given back by the restore ("prior").
+
+In no lease cap (Steven 2026-12-15, "两个都修"; deviation 298): with `capped: false`, the
+default, its leases are in neither of rule 5's caps (lease.max_concurrent, max_fraction) and
+counted in neither (LeaseRequest.capped), so every unit in an effect steps out at once (with a
+battlecruiser and a viking under two biles the army share let one out, and the other was hit)
+and no other behavior's lease waits on a dodge. true: in both, as before.
+
+A free spot (`free_spot`, deviation 298): a ground unit's way out ends on no other own ground unit
+that stands (idle, held, firing at a unit: no point it moves to) within the two radii; when every
+such point is taken, any point as before. With every unit of a held clump dodging at once, the
+outer ones were out first and held on the circle every target lies on, and a target on one of
+them stopped the last one short, inside the storm, where it died (scenario storm, 2026-12-15).
 """
 
 from __future__ import annotations
@@ -52,6 +64,7 @@ class EffectDodge(BehaviorBase):
     def __init__(self, cfg: EffectDodgeConfig, threats: ThreatsConfig) -> None:
         super().__init__(cfg)
         self.dodge = cfg
+        self.in_lease_caps = cfg.capped  # false: in no lease cap (the module docstring)
         self.radii: Mapping[str, float] = dict(threats.effects)
         self.air_effects = frozenset(threats.air_effects)
         self.air_skip = frozenset(cfg.air_skip)
@@ -101,7 +114,28 @@ class EffectDodge(BehaviorBase):
             for center, radius in zones
         )
 
-    def move_target(self, unit: UnitView, snap: Snapshot, zones: list[Zone]) -> Point | None:
+    def standing(self, snap: Snapshot) -> list[UnitView]:
+        """Own ground units that stand where they are: idle, held, or firing at a unit (an order
+        with no point to go to). A dodge's spot on one of them stops it short (`free_spot`)."""
+        if not self.dodge.free_spot:
+            return []
+        return [
+            u
+            for u in snap.own.values()
+            if not u.is_flying
+            and not u.is_structure
+            and (u.order is None or u.order.target_point is None)
+        ]
+
+    def move_target(
+        self,
+        unit: UnitView,
+        snap: Snapshot,
+        zones: list[Zone],
+        standing: list[UnitView] | None = None,
+    ) -> Point | None:
+        """Its way out (the module docstring); `standing`: self.standing(snap), when the caller
+        has it already."""
         zone = self.in_danger(unit, zones)
         if zone is None:
             return None
@@ -115,12 +149,26 @@ class EffectDodge(BehaviorBase):
 
         if unit.is_flying:
             return self.flight(unit, away, dist, snap, accept)
+        around = dist * DISTANCE_SCALES[-1] + 2 * unit.radius + 1.0  # the farthest spot + a body
+        nearby = [
+            u
+            for u in (self.standing(snap) if standing is None else standing)
+            if u.tag != unit.tag and distance(u.position, unit.position) <= around
+        ]
+
+        def free(p: Point) -> bool:
+            return accept(p) and all(
+                distance(p, u.position) >= u.radius + unit.radius for u in nearby
+            )
+
         # Sideways (the +-90 end of the fan) needs a longer step to clear the same circle, and a
-        # second zone can block the short one: try a few lengths before giving up.
-        for factor in DISTANCE_SCALES:
-            target = safe_point(unit.position, away, dist * factor, snap.terrain, accept=accept)
-            if target is not None:
-                return target
+        # second zone can block the short one: try a few lengths before giving up. A free spot
+        # first, then any (the module docstring).
+        for check in (free, accept) if nearby else (accept,):
+            for factor in DISTANCE_SCALES:
+                target = safe_point(unit.position, away, dist * factor, snap.terrain, accept=check)
+                if target is not None:
+                    return target
         return None
 
     def flight(
@@ -161,12 +209,14 @@ class EffectDodge(BehaviorBase):
                 continue
             zones = air if unit.is_flying else ground
             zone = self.in_danger(unit, zones)
-            if zone is None or self.move_target(unit, snap, zones) is None:
+            # whether it has a way out at all: a free spot or not, the same answer (no `standing`)
+            if zone is None or self.move_target(unit, snap, zones, standing=[]) is None:
                 continue
             depth = self.reach(unit, zone[1]) - distance(unit.position, zone[0])
             reason = f"effect at ({zone[0][0]:.1f}, {zone[0][1]:.1f}) depth {depth:.1f}"
             found.append((-depth, self.request(unit.tag, reason=reason)))
-        found.sort(key=lambda item: item[0])  # deepest first: the lease cap goes to the most urgent
+        # deepest first: with `capped`, the lease caps' room goes to the most urgent
+        found.sort(key=lambda item: item[0])
         return [request for _, request in found]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:

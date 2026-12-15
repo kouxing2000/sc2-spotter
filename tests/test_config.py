@@ -43,6 +43,8 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("behaviors.effect_dodge.min_human_quiet_ms", 0),
     ("behaviors.effect_dodge.label", "AI-dodge"),
     ("behaviors.effect_dodge.air", True),  # Steven, 2026-12-14: flyers dodge too (296)
+    ("behaviors.effect_dodge.capped", False),  # Steven, 2026-12-15: in no lease cap (298)
+    ("behaviors.effect_dodge.free_spot", True),  # its way out on no unit standing there (298)
     ("behaviors.baneling_split.priority", 90),
     ("behaviors.baneling_split.max_duration_s", 1.2),
     ("behaviors.baneling_split.restore", "prior"),

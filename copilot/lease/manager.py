@@ -14,7 +14,9 @@ try_acquire checks, in order (the first that fails rejects; numbers match the sp
      starts, and auto_deploy's siege then waited out their cooldown; deviation 202)
   4. the human's last command to the unit is older than the behavior's min_human_quiet_ms
   5. active leases < max_concurrent and < army units x max_fraction (new leases only: a
-     preemption does not change the count)
+     preemption does not change the count). A cast and an uncapped request (LeaseRequest.capped:
+     effect_dodge's, `behaviors.effect_dodge.capped`; deviation 298) are in neither cap and
+     counted in neither: every unit in a storm dodges at once, and no other behavior waits on it
   6. a unit leased by another behavior is taken over only by a higher priority; the old lease
      ends PREEMPTED, sends nothing, and hands its `prior` to the new one
 A request the human asked for just now (LeaseRequest.asked: the scout key, 2026-12-07) skips 2,
@@ -434,6 +436,7 @@ class LeaseManager:
             unit_type=unit.type_name,
             macro=req.macro,
             share=req.share,
+            capped=req.capped,
             reason=req.reason,
             cast=req.cast,
         )
@@ -489,6 +492,8 @@ class LeaseManager:
         old = self.leases.get(tag)
         if old is None and req.cast:
             pass  # a one-step cast is in no cap: a whole group stims in one step (180)
+        elif old is None and not req.capped:
+            pass  # a dodge neither: every unit in the storm steps out at once (298)
         elif old is None and req.macro:
             if (
                 sum(1 for lease in self.leases.values() if lease.macro and not lease.cast)
@@ -496,7 +501,11 @@ class LeaseManager:
             ):
                 return Decision(False, 5, "macro_max_concurrent reached")
         elif old is None:
-            micro = [lease for lease in self.leases.values() if not lease.macro and not lease.cast]
+            micro = [  # an uncapped lease (a dodge) counts in neither cap (298)
+                lease
+                for lease in self.leases.values()
+                if not lease.macro and not lease.cast and lease.capped
+            ]
             if len(micro) >= self.cfg.max_concurrent:
                 return Decision(False, 5, "max_concurrent reached")
             shared = sum(1 for lease in micro if lease.share)

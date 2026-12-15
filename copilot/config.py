@@ -364,6 +364,15 @@ class EffectDodgeConfig(BehaviorConfig):
     air: bool = True
     air_margin: float = Field(default=1.0, ge=0.0)
     air_skip: list[UnitName] = ["LIBERATORAG", "INTERCEPTOR"]  # sieged; the carrier's
+    # Rule 5's caps (lease.max_concurrent, max_fraction) hold a dodge back: with a battlecruiser
+    # and a viking under two biles only one stepped out (deviation 296). Steven 2026-12-15,
+    # "两个都修" (deviation 298): false, the default, every unit in an effect dodges at once and
+    # its leases count in neither cap; true: in both, as before
+    capped: bool = False
+    # A ground unit's way out ends on no own ground unit that stands there (idle, held, firing)
+    # while a free spot exists: everyone dodging at once, the first out held on the spots of the
+    # last, who stopped short in the storm (scenario storm, deviation 298). false: as before
+    free_spot: bool = True
 
 
 class LowHpRetreatConfig(BehaviorConfig):
