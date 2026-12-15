@@ -17,8 +17,15 @@ low_hp_retreat, unseen_fire) gets real fights:
            onto it
   attack   army supply at attack_supply, or attack_time_s passed with attack_min_supply: attack-
            move to the enemy base nearest the ally's army when it is out (together, 2v2), else
-           nearest our army; a known enemy town hall first, else an enemy start; a target
-           reached with nothing left there: the next one
+           nearest our army; a known enemy town hall first, else an enemy start. A building
+           target is attacked until it is gone; a place is done once our nearest unit is within
+           arrive_radius and no enemy army is left there. Then the next: the nearest known
+           enemy building, else an enemy start not looked at yet, else a base of the map not
+           looked at yet (`hunt`). Steven, 2026-12-14: "why did we stop attacking? the medivacs
+           and the marines are stuck together": the army stood at the enemy main 7 minutes while the
+           Computer kept a hatchery and 6 buildings (replay): the army's center, pulled back by
+           tanks the copilot sieged at home, never came within arrive_radius, and nothing told
+           it where the rest was
   gather   else: idle army to the rally (the natural, toward the map center)
 
 Orders go to every army unit when the plan changes (a new phase or target); otherwise only to
@@ -28,7 +35,7 @@ idle units, so a unit the copilot is micro-managing in a fight is not taken back
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from scenarios.sim_profile import ArmyConfig
@@ -69,6 +76,8 @@ def center(units: list[Seen]) -> Point | None:
 
 
 GATHER_NEAR = 8.0  # gather: idle units this close to the rally are left where they are
+# an attack target this close to a known enemy building is that building: attacked until gone
+BUILDING_HERE = 1.5
 
 
 @dataclass(frozen=True)
@@ -101,18 +110,28 @@ def army_orders(plan: Plan, ours: list[Seen], support: list[bool]) -> list[Order
     if fighters:
         out.append(Order("attack", plan.target, fighters))
     helpers = [i for i in chosen if support[i]]
-    body = center([s for s, sup in zip(ours, support, strict=True) if not sup])
+    body = front(ours, support, plan.target)
     if helpers and body is not None:
         out.append(Order("move", body, helpers))
     return out
 
 
+def front(ours: list[Seen], support: list[bool], target: Point) -> Point | None:
+    """Where the support units go in an attack: the center of the half of the fighters nearest
+    the target (None: no fighters). Not all of them: tanks the copilot sieged at home and units
+    just made at home pulled the center back, and the medivacs stayed at home the whole attack
+    (Steven, 2026-12-14: "运输机从来都不动", "就躲在家里 躲在后方")."""
+    fighters = [s for s, sup in zip(ours, support, strict=True) if not sup]
+    fighters.sort(key=lambda s: distance(s.position, target))
+    return center(fighters[: (len(fighters) + 1) // 2])
+
+
 def support_lead(plan: Plan, ours: list[Seen], support: list[bool]) -> float:
     """In an attack: how much nearer the target the support unit nearest it is than the
-    fighters' center (0: none ahead, or not an attack). A measure, not a decision."""
+    fighters' front (`front`; 0: none ahead, or not an attack). A measure, not a decision."""
     if plan.kind != "attack" or plan.target is None:
         return 0.0
-    body = center([s for s, sup in zip(ours, support, strict=True) if not sup])
+    body = front(ours, support, plan.target)
     helpers = [s for s, sup in zip(ours, support, strict=True) if sup]
     if body is None or not helpers:
         return 0.0
@@ -157,6 +176,7 @@ class ArmyBrain:
         self.since = 0.0
         self.target: Point | None = None
         self._last: tuple[str, Point | None] = ("", None)
+        self.visited: list[Point] = []  # places this attack has looked at (starts, hunt)
         self.attacks = 0
         self.retreats = 0
         self.defends = 0
@@ -171,9 +191,13 @@ class ArmyBrain:
         targets: list[Point],
         ally_homes: list[Point] = (),  # type: ignore[assignment]
         ally_army: Point | None = None,
+        buildings: Sequence[Point] = (),
+        hunt: Sequence[Point] = (),
     ) -> Plan:
         """What the army does now. `targets`: where the enemy may be (known town halls first,
-        then the enemy starts); `ally_army`: the ally's army's center when it is out."""
+        then the enemy starts); `ally_army`: the ally's army's center when it is out;
+        `buildings`: every known enemy building (town halls too); `hunt`: the map's other
+        bases (not ours, not the ally's), looked at once nothing known is left."""
         c = self.cfg
         here = center(ours)
         if here is None:
@@ -225,19 +249,44 @@ class ArmyBrain:
         if self.phase == "gather" and ready and targets:
             self.phase, self.since = "attack", t
             self.target = self._pick(targets, ally_army or here)
+            self.visited = []
             self.attacks += 1
         if self.phase == "attack":
             if self.target is None or not targets:
                 self.phase = "gather"
             else:
-                if distance(here, self.target) <= c.arrive_radius and not near_them:
-                    rest = [p for p in targets if distance(p, self.target) > c.arrive_radius]
+                if self._done(ours, enemies, buildings):
+                    self.visited.append(self.target)
+                    rest = list(buildings) or self._unvisited(targets) or self._unvisited(hunt)
                     if not rest:
                         self.phase, self.target = "gather", None
                         return self._plan("attack", rally, "gather", "nothing left to attack")
                     self.target = self._pick(rest, here)
-                return self._plan("attack", self.target, "attack", f"army supply {supply:.0f}")
+                why = f"army supply {supply:.0f}"
+                if not buildings and not self._unvisited(targets):
+                    why = "looking for their other bases"
+                return self._plan("attack", self.target, "attack", why)
         return self._plan("attack", rally, "gather", "gather at the natural")
+
+    def _done(self, ours: list[Seen], enemies: list[Seen], buildings: Sequence[Point]) -> bool:
+        """The attack's target is done: a building there is gone, our nearest unit is within
+        arrive_radius, and no enemy army (worth anything: not broodlings or larvae) is left
+        within engage_radius of it. The nearest unit, not the army's center: tanks sieged at
+        home kept the center out of reach (2026-12-14)."""
+        c, target = self.cfg, self.target
+        if target is None:
+            return True
+        if any(distance(b, target) <= BUILDING_HERE for b in buildings):
+            return False
+        if min(distance(u.position, target) for u in ours) > c.arrive_radius:
+            return False
+        return not any(
+            e.value > 0 and distance(e.position, target) <= c.engage_radius for e in enemies
+        )
+
+    def _unvisited(self, places: Sequence[Point]) -> list[Point]:
+        r = self.cfg.arrive_radius
+        return [p for p in places if all(distance(p, v) > r for v in self.visited)]
 
     def _pick(self, targets: list[Point], near: Point) -> Point:
         return min(targets, key=lambda p: distance(p, near))

@@ -832,6 +832,17 @@ class SimPlayer:
             if s.type_id.name in TOWNHALL_NAMES
         ]
         targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
+        # every known enemy building (creep tumors are not: hidden, and a human does not chase
+        # them with the army), and the map's bases that are not ours or the ally's: where the
+        # army looks once nothing known is left (Steven, 2026-12-14: the army stood still)
+        buildings = [
+            (s.position.x, s.position.y)
+            for s in bot.enemy_structures
+            if not s.type_id.name.startswith("CREEPTUMOR")
+        ]
+        homes = [h.position for h in bot.townhalls] + [Point2(h) for h in ally_homes]
+        bases: list[Point2] = list(bot.expansion_locations_list)
+        hunt = [(p.x, p.y) for p in bases if all(p.distance_to(h) > HOME_BASE for h in homes)]
         rally = self._rally(bot)
         plan = self.brain.decide(
             t,
@@ -842,6 +853,8 @@ class SimPlayer:
             targets,
             ally_homes,
             ally_army,
+            buildings,
+            hunt,
         )
         r = self.results
         r.attacks, r.retreats, r.defends = (
@@ -995,6 +1008,7 @@ def production_room(bot: CopilotBot, race: str, c: Any) -> bool:
 
 ALLY = 2  # Unit.alliance
 ALLY_OUT = 25.0  # the ally's army this far from its bases: out (we attack with it)
+HOME_BASE = 6.0  # a base of the map this close to a town hall of ours or the ally's: not hunted
 
 
 def center_of(units: list[Seen]) -> tuple[float, float] | None:
