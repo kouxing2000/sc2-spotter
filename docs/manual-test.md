@@ -784,7 +784,7 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs protoss --d
 
 ## 自动收放：坦克、寡妇雷、解放者（2026-11-26）
 
-默认 auto，`!deploy off|remind|auto`（`!siege`、`!tank` 是同一个开关，坦克、雷、解放者一起）。规则见 `docs/progress.md` 的“自动收放”一节（偏差 185）。场景 `terran_deploy` 过了；下面几件要你在键盘前看。
+默认 auto，`!deploy off|remind|auto`（`!siege`、`!tank` 是同一个开关，坦克、雷一起；解放者 2026-12-14 起不自动，见第 6 条）。规则见 `docs/progress.md` 的“自动收放”一节（偏差 185）。场景 `terran_deploy` 过了；下面几件要你在键盘前看。
 
 ```powershell
 C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --difficulty Medium
@@ -798,7 +798,7 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --diff
 3. **路上碰到敌人**：A 过去的路上，敌方地面部队进了坦克 15 格（射程 13 + 2）就地架起，敌人进了雷 8 格（空中的也算）就地埋下。敌人走了 5 秒，它们收起接着往你点的地方走，到了再放下。敌人贴脸（4 格以内）时坦克不架，用收起的样子打。
 4. **点射不算移动**：架着的坦克，你右键或 A 射程内的一个敌人，坦克不收起，照打。
 5. **你自己按 E**：你自己收起或架起的，副驾 10 秒内不改回去；你接着给它命令的话，按新命令来。
-6. **解放者**：停下来 2 秒就切对地，圈放在它前面（朝敌人，没有就背向你的主基地）；跟着一群 A 过去的，圈盖住生化部队前沿往前那一块（中心在前沿前 4 格）。路上碰到敌方地面部队，圈放在它们上面；附近（9 格）有敌方空军就不切对地。你自己切的 10 秒内不改。看圈的位置对不对、该切的时候切没切。
+6. **解放者**（2026-12-14 起，偏差 297）：副驾不再自动切对地或收起，什么时候架、圈放在哪全由你。看一下：解放者停下来不会自己架，你按 E 架下去的，你 A 走别的兵时它也不会被收起。想要回原来的自动：`config/default.yaml` 里 `macro.auto_deploy.units.LIBERATOR.auto: true`。
 7. **觉得位置不对**：雷太靠前、坦克太靠后、拉得太开，告诉 Claude，改 `config/default.yaml` 的 `macro.auto_deploy.units` 里的 `offset`、`spacing`。等的时间是 `settle_s`（2 秒）和 `arrive_s`（1 秒）。
 
 ## 自动收放：潜伏者、脊针爬虫、孢子爬虫（2026-11-26，虫族）

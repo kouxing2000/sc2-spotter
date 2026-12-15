@@ -672,6 +672,9 @@ class DeployUnitConfig(_Strict):
     cast_range: float = Field(default=0.0, ge=0.0)
     # enemy air within this: it stays mobile (a liberator's ground mode cannot shoot air); 0 off
     keep_for_air: float = Field(default=0.0, ge=0.0)
+    # False: the copilot never deploys or undeploys this kind; it is all yours (Steven,
+    # 2026-12-14, the liberator: "很多时候架的都不是个位置"; deviation 297)
+    auto: bool = True
     # other AbilityId names that are your deploy or undeploy of it too (the liberator's morphs)
     also: list[AbilityName] = []
     # it gets away first (the observer, the overseer): no deploy while an enemy has it in range

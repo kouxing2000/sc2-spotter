@@ -60,7 +60,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 | Auto workers / Auto drones (`auto_worker`) | Keeps training workers, up to what your bases can use. | `!scv` | `auto` |
 | Auto gas (`auto_gas`) | Puts workers on gas when a gas building is done, and adds or removes them as the build needs gas. | `!gas` | `auto` |
 | Auto cancel (`auto_cancel`) | Cancels a building or cocoon that is about to die before it is done, for the refund. | `!cancel` | `auto` |
-| Auto deploy (`auto_deploy`) | Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move. | `!deploy` | `auto` |
+| Auto deploy (`auto_deploy`) | Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move (Liberators stay yours). | `!deploy` | `auto` |
 | Auto build step (`auto_step`) | Makes the build's current step for you when it is left behind. | `!step` | `off` |
 
 **Terran**

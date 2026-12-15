@@ -61,8 +61,8 @@ auto_cancel:
   en: "Cancels a building or cocoon that is about to die before it is done, for the refund."
   zh: "快被打爆、又来不及造好的建筑或茧，取消掉把钱拿回来。"
 auto_deploy:
-  en: "Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move."
-  zh: "坦克、寡妇雷、解放者、潜伏者这类停下来就架起来，要走时先收起来。"
+  en: "Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move (Liberators stay yours)."
+  zh: "坦克、寡妇雷、潜伏者这类停下来就架起来，要走时先收起来（解放者归你自己）。"
 auto_step:
   en: "Makes the build's current step for you when it is left behind."
   zh: "build 的这一步落下了，副驾替你做。"
