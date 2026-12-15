@@ -377,7 +377,8 @@ class LowHpRetreatConfig(BehaviorConfig):
     # ready and an enemy already in its range (one shot, never a step toward it), while its
     # life is at least run_below; below that it only runs. false: the run alone, as before
     fire_back: bool = True
-    run_below: float = Field(default=0.15, ge=0.0, lt=1.0)
+    # below this life only the run (no shot); 0 since 2026-12-14 (deviation 293): at any life
+    run_below: float = Field(default=0.0, ge=0.0, lt=1.0)
 
     @model_validator(mode="after")
     def _run_below(self) -> LowHpRetreatConfig:

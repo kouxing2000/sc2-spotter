@@ -14,8 +14,8 @@ baneling_split:
   en: "Spreads your units when Banelings run in."
   zh: "毒爆虫冲过来时把兵散开。"
 low_hp_retreat:
-  en: "Pulls a badly hurt ranged unit back behind the army, firing on the way when an enemy is already in range (below 15% life it only runs); a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way)."
-  zh: "残血的远程兵退到部队后面，敌人已在射程内就边退边打（血量低于 15% 只跑不打）；残血的空中单位绕开敌方对空飞回来（大和战舰边退边打）。"
+  en: "Pulls a badly hurt ranged unit back behind the army, firing on the way when an enemy is already in range, at any life; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way)."
+  zh: "残血的远程兵退到部队后面，敌人已在射程内就边退边打（血再少也打）；残血的空中单位绕开敌方对空飞回来（大和战舰边退边打）。"
 blink_back:
   en: "A Stalker low on health and out of shields blinks away (once Blink is researched)."
   zh: "没盾、血又少的追猎者闪烁走开（升了闪烁以后）。"

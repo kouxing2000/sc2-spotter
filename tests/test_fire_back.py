@@ -56,7 +56,7 @@ def step(r: LowHpRetreat, me: UnitView, *enemies: UnitView) -> Command | None:
 
 def test_the_defaults_and_the_switch_in_the_config() -> None:
     c = CFG.behaviors.low_hp_retreat
-    assert c.fire_back and c.run_below == 0.15 and c.hp_threshold == 0.35
+    assert c.fire_back and c.run_below == 0.0 and c.hp_threshold == 0.35  # deviation 293
     assert c.run_below < c.hp_threshold
     with pytest.raises(ValidationError):
         with_overrides(CFG, {"behaviors": {"low_hp_retreat": {"run_below": 0.4}}})
@@ -102,8 +102,8 @@ def test_it_never_walks_toward_an_enemy_to_shoot() -> None:
 
 
 def test_below_run_below_it_only_runs() -> None:
-    r = retreat()
-    run_below = CFG.behaviors.low_hp_retreat.run_below
+    run_below = 0.15  # the tier as it was (deviation 291); the default is 0 (293)
+    r = retreat(run_below=run_below)
     assert step(r, hurt(hp=run_below), roach(900, 4.0)) == Command(ATTACK_ATTACK, target_tag=900)
     command = step(r, hurt(hp=run_below - 0.01), roach(900, 4.0))
     assert command is not None and command.ability_id == MOVE_MOVE
@@ -177,3 +177,9 @@ def test_in_the_pipeline_one_shot_then_the_move_back_then_no_rejoin() -> None:
         if e.get("behavior") == "auto_join" and e.get("event") == "acquire"
     }
     assert joined >= {2, 3, 4} and 1 not in joined  # the healthy idle ones join, not it
+
+
+def test_by_default_it_fires_at_any_life() -> None:
+    """Steven, 2026-12-14 ("drop it, try the small change"; deviation 293): nearly dead: fires."""
+    command = step(retreat(), hurt(hp=0.05), roach(900, 4.0))
+    assert command == Command(ATTACK_ATTACK, target_tag=900)

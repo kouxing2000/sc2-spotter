@@ -23,6 +23,9 @@ trial's kind), fire_back on and off (off: the run alone, as before) unless said:
   hurt18    6 marines at 0.18 vs 2 roaches, and lings18 vs 4 zerglings: the run_below
             measurement, not in the default plan (with run_below 0.15, on they fire at 0.18:
             does a shot at that life cost marines? 2026-12-14: no, docs/progress.md)
+  hurt10    the same at 0.10, and lings10: with run_below 0 (a config file), on fire at that
+            life and off only run (as below 0.15 by default); Steven 2026-12-14 ("drop it, try the
+            small change"): should a unit below run_below fire on the way back too? Not in the plan
 
 The plan: `--trials` rounds (default 1) of hurt, hurt_mm, close and win on and off, then drop
 and run once; `--matchup a,b` plays only those. The rig sets on and off by swapping
@@ -73,10 +76,15 @@ MATCHUPS: dict[str, tuple[UnitTypeId, int, float, UnitTypeId, int]] = {
     "run": (UnitTypeId.MARINE, 6, 0.10, UnitTypeId.ROACH, 2),
     "hurt18": (UnitTypeId.MARINE, 6, 0.18, UnitTypeId.ROACH, 2),
     "lings18": (UnitTypeId.MARINE, 6, 0.18, UnitTypeId.ZERGLING, 4),
+    "hurt10": (UnitTypeId.MARINE, 6, 0.10, UnitTypeId.ROACH, 2),
+    "lings10": (UnitTypeId.MARINE, 6, 0.10, UnitTypeId.ZERGLING, 4),
 }
 PAIRED = ("hurt", "hurt_mm", "close", "win")  # on and off, each round
 ONCE = ("drop", "run")  # on only, once
 DROP_LIFE = 0.1  # drop: the marine's life after its first shot (below run_below)
+# drop and run test the run-only tier, off by default since 2026-12-14 (run_below 0, deviation
+# 293): their trials set run_below to this when the config has none
+TIER_RUN_BELOW = 0.15
 GAP = 9.0
 SETTLE_S = 1.0
 FIGHT_S = 15.0
@@ -231,7 +239,17 @@ class FireBackSpec(Spec):
     def _state(self, bot: CopilotBot, trial: FireBackTrial) -> None:
         """low_hp_retreat's config for the trial's state."""
         assert self.base is not None
-        self._retreat(bot).retreat = self.base.model_copy(update={"fire_back": trial.on})
+        self._retreat(bot).retreat = self.base.model_copy(
+            update={"fire_back": trial.on, "run_below": self._run_below(trial)}
+        )
+
+    def _run_below(self, trial: FireBackTrial) -> float:
+        """The trial's run_below: the config's; drop and run (the run-only tier) TIER_RUN_BELOW
+        when the config has none."""
+        assert self.base is not None
+        if trial.kind in ONCE and self.base.run_below <= 0.0:
+            return TIER_RUN_BELOW
+        return self.base.run_below
 
     def _mine(self, bot: CopilotBot, trial: FireBackTrial) -> list[Unit]:
         tags = set(trial.ours)
@@ -359,7 +377,7 @@ class FireBackSpec(Spec):
                 trial.dropped = None  # killed first: the next one to fire
             return
         assert self.base is not None
-        low = unit.health < self.base.run_below * unit.health_max
+        low = unit.health < self._run_below(trial) * unit.health_max
         if trial.drop_seen_loop is None and low:
             trial.drop_seen_loop = bot.state.game_loop
         if trial.drop_seen_loop is not None:
@@ -392,7 +410,7 @@ class FireBackSpec(Spec):
         sent = [s for s in self.sent if s.loop >= self._fight_loop and s.tag in ours]
         attacks = [s for s in sent if s.kind == "attack"]
         trial.shots = len(attacks)
-        run_below = self.base.run_below
+        run_below = self._run_below(trial)
         trial.shots_low = sum(1 for s in attacks if s.life is not None and s.life < run_below)
         trial.moves = sum(1 for s in sent if s.kind == "move")
         if trial.drop_seen_loop is not None:

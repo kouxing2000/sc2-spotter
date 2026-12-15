@@ -146,7 +146,10 @@ behaviors:
     # on the way back when its weapon is ready and an enemy is already in its range (one shot at
     # the weakest, never a step toward it, then on back). false: it only runs, as before
     fire_back: true
-    run_below: 0.15           # below this life it only runs, as fast as it can (no shot)
+    # below this life it only runs (no shot). 0 (Steven 2026-12-14, "丢掉，试小改法"; deviation
+    # 293): it fires at any life; marines at 0.10 vs zerglings: 27 of 36 lost instead of 36,
+    # vs roaches 44% more damage, the same losses (was 0.15, deviation 291)
+    run_below: 0.0
   blink_back:
     enabled: true
     priority: 80

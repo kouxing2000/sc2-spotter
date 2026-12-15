@@ -35,7 +35,8 @@ unit runs "越快越好"; deviation 290), with `fire_back`, ground units only:
            enemy: one out of range is not attacked (FIRE_INSIDE: the unit goes on moving away
            for the step the order takes to land). Nothing else is weighed: no kite safety rule
   run      life below run_below: the move back alone, every step, as before (a unit that drops
-           under it mid-lease stops shooting at once)
+           under it mid-lease stops shooting at once). run_below is 0 by default since
+           2026-12-14 (deviation 293: firing at 0.10 lost fewer marines or did more damage)
 The trigger, the move back and done are as above. Without `fire_back` (or without kite's
 helpers: a test's bare LowHpRetreat) the run alone, as before 2026-12-14. Flyers: the run alone
 (their line back avoids anti-air; a battlecruiser or a phoenix fires on the move anyway).
