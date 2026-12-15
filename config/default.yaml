@@ -989,6 +989,9 @@ telemetry:
 # starting SC2 and leaving). Not for play (a person plays).
 limits:
   max_wall_s: 240.0         # 0: no limit (180 until 2026-11-27)
+  # Steven, 2026-12-14 ("Allow 8 minutes"): a one-off full simulated game (`copilot simtest
+  # --long`), run once to see how a whole game goes, may take this long; never a suite item
+  long_wall_s: 480.0
   startup_s: 40.0           # realtime autotest: 3.3 min games (a 2.5 min one took 173 s in all)
   # Steven ("同时跑两局"): unattended tests run up to this many SC2 games at once on this
   # machine; your own game (play, the window, sandbox, drill) and a realtime autotest take all

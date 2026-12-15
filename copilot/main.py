@@ -697,6 +697,11 @@ def build_parser() -> argparse.ArgumentParser:
     sim.add_argument(
         "--strict", action="store_true", help="any mark fails the run (exit 1; the suites use it)"
     )
+    sim.add_argument(
+        "--long",
+        action="store_true",
+        help="a one-off full game: limits.long_wall_s of wall time (8 min), not max_wall_s",
+    )
     sim.set_defaults(func=_in_a_game_slot(_cmd_simtest))
     builds = sub.add_parser(
         "builds", parents=[config], help="list the build orders and the matchup defaults"
@@ -868,7 +873,12 @@ def _cmd_simtest(args: argparse.Namespace) -> int:
     module = importlib.import_module("scenarios.simtest")
     return int(
         module.run_simtest(
-            cfg, profile=args.profile, seed=args.seed, minutes=args.minutes, strict=args.strict
+            cfg,
+            profile=args.profile,
+            seed=args.seed,
+            minutes=args.minutes,
+            strict=args.strict,
+            long=args.long,
         )
     )
 

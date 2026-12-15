@@ -442,3 +442,12 @@ def test_scenario_listing_puts_every_scenario_in_a_group() -> None:
     listing = scenario_groups()
     assert "in no suite yet" not in listing, listing
     assert all(name in listing for name in GROUPS)
+
+
+def test_no_suite_item_is_a_long_game() -> None:
+    """`simtest --long` (8 minutes, limits.long_wall_s) is for a one-off full game only: the
+    suites' items stay within limits.max_wall_s (Steven, 2026-12-14)."""
+    from copilot.config import REPO_ROOT
+
+    text = (REPO_ROOT / "config" / "suites.yaml").read_text(encoding="utf-8")
+    assert "--long" not in text

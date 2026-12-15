@@ -1770,6 +1770,9 @@ class LimitsConfig(_Strict):
     command with all its games."""
 
     max_wall_s: float = Field(default=240.0, ge=0.0)  # 0: no limit (180 until 2026-11-27)
+    # Steven, 2026-12-14 ("Allow 8 minutes"): a one-off full simulated game, run once to see how
+    # a whole game goes (`copilot simtest --long`), may take this long; never a suite item
+    long_wall_s: float = Field(default=480.0, ge=0.0)
     # A realtime autotest game also spends this long starting SC2 and leaving: its minutes
     # are cut to fit max_wall_s (5.0 min realtime would take about 5.5 min)
     startup_s: float = Field(default=40.0, ge=0.0)

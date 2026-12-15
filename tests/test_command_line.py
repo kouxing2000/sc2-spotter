@@ -45,8 +45,8 @@ OPTIONS = {
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
     "screens": "",  # the monitors and their --screen values (2026-12-06)
-    "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
-    "--mode --profile --race --seed --strict --vs",
+    "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --long --map "
+    "--minutes --mode --profile --race --seed --strict --vs",
     "spike": "id",
     "suite": "--changed --dry-run --only name",
 }

@@ -1013,9 +1013,12 @@ def run_simtest(
     seed: int | None = None,
     minutes: float | None = None,
     strict: bool = False,
+    long: bool = False,
 ) -> int:
     """0: ran to the end; 1: an error, or with `strict` any mark (the suites: a fixed seed's
-    game with a finding fails; test audit, 2026-11-25)."""
+    game with a finding fails; test audit, 2026-11-25). `long`: a one-off full game, at most
+    limits.long_wall_s of wall time instead of max_wall_s (Steven, 2026-12-14: 8 minutes; it
+    still ends as soon as the game does)."""
     sim = load_simtest()
     profile = profile or sim.profile
     if profile not in sim.profiles:
@@ -1034,7 +1037,8 @@ def run_simtest(
         + f"{minutes:g} min, fast",
         flush=True,
     )
-    with wall_limit(cfg.limits.max_wall_s, "simtest"):
+    cap = cfg.limits.long_wall_s if long else cfg.limits.max_wall_s
+    with wall_limit(cap, "simtest (--long)" if long else "simtest"):
         outcome = run_copilot_game(
             cfg,
             realtime=False,
