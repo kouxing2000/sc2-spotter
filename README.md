@@ -20,7 +20,7 @@ What holds for every feature:
 - **`!bug`** in the chat marks a moment the copilot got wrong, to find later in the replay and the log.
 - **After each game**, a summary: how often each behavior stepped in and how often you took units back, supply-blocked time, how far the build got.
 - **Chinese or English**: the start window, the coach's voice and its chat lines.
-- Terran, Protoss and Zerg; 1v1, and 2v2 with a computer ally.
+- Terran, Protoss and Zerg; 1v1, 2v2 with a computer ally, and you alone against two or three computers (1v2, 1v3).
 
 ### Micro
 
@@ -190,6 +190,7 @@ uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
 uv run copilot play --race zerg --vs protoss --build roach
 uv run copilot play --assist auto_gas=off,join=off          # switches at the start
 uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # you alone against three
 uv run copilot runs                                         # your last 20 games
 ```
 

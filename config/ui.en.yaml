@@ -35,6 +35,7 @@ build_swapped: "Build {build} is not one for {race} vs {vs}: the matchup's build
 describe_build_default: "the matchup's"
 describe_1v1: "{race} vs {vs} {difficulty} ({ai_build})"
 describe_team: "{mode}: {race} with {allies} vs {opponents}"
+describe_alone: "{mode}: {race} alone vs {opponents}"
 describe_game: "{players} on {map}, build: {build}"
 describe_assists: "; assists: {assists}"
 your_ally: "Your ally"

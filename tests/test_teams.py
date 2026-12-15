@@ -61,6 +61,10 @@ def test_the_config_lineup() -> None:
     assert given.game.opponent.race == "terran"  # the first: the coach's matchup
     assert config({"game": {"opponents": [{"race": "protoss"}]}}).game.opponent.race == "protoss"
     assert config({"game": {"mode": "3v3"}}).game.lineup()[1][2].race == "zerg"  # accepted
+    alone = config({"game": {"mode": "1v3", "opponent": {"difficulty": "Harder"}}}).game
+    assert alone.lineup()[0] == []  # deviation 302: you alone, no ally
+    assert [(o.race, o.difficulty) for o in alone.lineup()[1]] == [("zerg", "Harder")] * 3
+    assert len(config({"game": {"mode": "1v2"}}).game.lineup()[1]) == 2
 
 
 @pytest.mark.parametrize(
@@ -70,6 +74,8 @@ def test_the_config_lineup() -> None:
         ({"opponents": [{"race": "zerg"}, {"race": "zerg"}]}, "one in 1v1"),
         ({"mode": "2v2", "opponents": [{"race": "zerg"}]}, "2 in 2v2, not 1"),
         ({"mode": "2v2", "allies": [{"race": "zerg"}] * 2}, "1 in 2v2, not 2"),
+        ({"mode": "1v3", "allies": [{"race": "zerg"}]}, "0 in 1v3, not 1"),
+        ({"mode": "1v2", "opponents": [{"race": "zerg"}] * 3}, "2 in 1v2, not 3"),
         ({"mode": "5v5"}, "mode"),
     ],
 )
@@ -112,6 +118,19 @@ def test_the_command_line_lineup() -> None:
     assert one.mode == "1v1" and (one.opponent.race, one.opponent.difficulty) == ("protoss", "Hard")
     spec = cli._load_unchecked(namespace(vs="terran:Hard:Air")).game
     assert (spec.opponent.difficulty, spec.opponent.ai_build) == ("Hard", "Air")
+    three = cli._load_unchecked(namespace(mode="1v3", vs="zerg:Harder:Power,terran,protoss")).game
+    assert three.mode == "1v3" and three.map == "Flat64_1v3" and three.allies == []
+    assert [(o.race, o.difficulty) for o in three.opponents] == [
+        ("zerg", "Harder"),
+        ("terran", "Medium"),
+        ("protoss", "Medium"),
+    ]
+    assert [
+        o.race for o in cli._load_unchecked(namespace(mode="1v2", vs="zerg")).game.opponents
+    ] == [
+        "zerg",
+        "zerg",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -122,6 +141,8 @@ def test_the_command_line_lineup() -> None:
         (["simtest", "--mode", "2v2", "--vs", "zerg,terran,protoss"], "2 opponents in 2v2"),
         (["simtest", "--mode", "2v2", "--ally", "zerg,zerg"], "1 in 2v2, not 2"),
         (["play", "--mode", "2v2", "--vs", "zerg:Impossible"], "Impossible"),
+        (["play", "--mode", "1v3", "--ally", "zerg"], "--ally: none in 1v3"),
+        (["simtest", "--mode", "1v2", "--vs", "zerg,terran,protoss"], "2 opponents in 1v2"),
     ],
 )
 def test_a_bad_team_command_stops_before_sc2(
@@ -150,6 +171,9 @@ def test_the_player_list_is_us_the_ally_then_the_opponents() -> None:
     assert [p.race for p in players] == [Race.Terran, Race.Protoss, Race.Zerg, Race.Terran]
     assert players[2].difficulty == Difficulty.Hard
     assert len(teams.player_list(config().game, None)) == 2  # 1v1
+    alone = config({"game": {"mode": "1v3", "opponents": [{"race": "terran"}] * 3}}).game
+    three = teams.player_list(alone, None)  # deviation 302: us, then the three
+    assert isinstance(three[0], Bot) and [p.race for p in three[1:]] == [Race.Terran] * 3
 
 
 def test_the_lineup_record_and_line() -> None:
@@ -158,6 +182,9 @@ def test_the_lineup_record_and_line() -> None:
     assert record["mode"] == "2v2" and [a["race"] for a in record["allies"]] == ["protoss"]
     assert len(record["opponents"]) == 2
     assert teams.describe(cfg.game) == "2v2 with protoss Medium vs zerg Medium, zerg Medium"
+    alone = config({"game": {"mode": "1v2"}}).game
+    assert teams.describe(alone) == "1v2 vs zerg Medium, zerg Medium"
+    assert teams.lineup_record(alone)["allies"] == []
 
 
 def test_the_run_index_records_the_lineup(tmp_path: Path) -> None:

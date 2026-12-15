@@ -42,8 +42,35 @@ OPPONENT_NAMES = (*RACE_NAMES, RANDOM)
 # game.mode -> players per side (Steven 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4",
 # "start 2 v2 is fine"; copilot/teams.py). 3v3 and 4v4 are accepted and refused when a game
 # starts: no map has 6 or 8 start locations yet.
-TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
-TEAM_MODES = tuple(m for m in TEAM_SIZES if m != "1v1")  # default_builds keys beside the races
+# Players on each side: ours (us and the Computers with us), theirs (Steven, 2026-11-25: "can we
+# support 2 V2 OR 3 V3 , OR 4V 4"; 2026-12-14, of a carrier style that takes on a bigger army:
+# "1v3 比如", then "都做": one of us against two or three Computers; deviation 302)
+TEAM_SIDES: dict[str, tuple[int, int]] = {
+    "1v1": (1, 1),
+    "1v2": (1, 2),
+    "1v3": (1, 3),
+    "2v2": (2, 2),
+    "3v3": (3, 3),
+    "4v4": (4, 4),
+}
+TEAM_MODES = tuple(m for m in TEAM_SIDES if m != "1v1")  # default_builds keys beside the races
+
+
+def allies_in(mode: str) -> int:
+    """The Computers on our side in this mode."""
+    return TEAM_SIDES[mode][0] - 1
+
+
+def opponents_in(mode: str) -> int:
+    """The Computers on theirs."""
+    return TEAM_SIDES[mode][1]
+
+
+def players_in(mode: str) -> int:
+    """Every player of the game, us included: the start locations its map needs."""
+    return sum(TEAM_SIDES[mode])
+
+
 LOOPS_PER_SECOND = 22.4
 # game.language (Steven, 2026-11-27: "将来可以支持中英文"): what the coach says and writes
 # (config/messages.<language>.yaml, config/races/<race>.<language>.yaml, the builds' words), the
@@ -160,13 +187,16 @@ class OpponentConfig(_Strict):
 class GameConfig(_Strict):
     race: RaceName = "terran"
     # 1v1: `opponent` (the Computer). 2v2: `allies` (1 Computer on our side) and `opponents`
-    # (2); `opponent` is then the first opponent (the coach's matchup and build). A team mode
-    # needs a team map (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
-    mode: Literal["1v1", "2v2", "3v3", "4v4"] = "1v1"
+    # (2); 1v2, 1v3: no allies, 2 or 3 opponents (TEAM_SIDES); `opponent` is then the first
+    # opponent (the coach's matchup and build). A team mode needs a team map
+    # (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
+    mode: Literal["1v1", "1v2", "1v3", "2v2", "3v3", "4v4"] = "1v1"
     opponent: OpponentConfig = OpponentConfig()
     allies: list[OpponentConfig] = Field(default_factory=list)
     opponents: list[OpponentConfig] = Field(default_factory=list)
-    team_maps: dict[str, str] = Field(default_factory=lambda: {"2v2": "Flat64_2v2"})
+    team_maps: dict[str, str] = Field(
+        default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat64_1v2", "1v3": "Flat64_1v3"}
+    )
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)
@@ -197,18 +227,19 @@ class GameConfig(_Strict):
     @classmethod
     def _lineup(cls, data: Any) -> Any:
         """1v1: `opponents` may name the one opponent (it becomes `opponent`); no allies.
-        A team mode: as many opponents as its size (none given: `opponent` for each) and one
-        fewer allies (none given: a random-race ally of the first opponent's difficulty);
-        `opponent` becomes the first opponent."""
+        A team mode: as many opponents as its side has (TEAM_SIDES; none given: `opponent` for
+        each) and allies for the rest of ours (none given: random-race allies of the first
+        opponent's difficulty; 1v2, 1v3: none); `opponent` becomes the first opponent."""
         if not isinstance(data, dict):
             return data
-        size = TEAM_SIZES.get(str(data.get("mode", "1v1")))
-        if size is None:
+        mode = str(data.get("mode", "1v1"))
+        if mode not in TEAM_SIDES:
             return data  # the field's own check names the mode
+        size, n_allies = opponents_in(mode), allies_in(mode)
         data = dict(data)
         opponents = list(data.get("opponents") or [])
         allies = list(data.get("allies") or [])
-        if size == 1:
+        if mode == "1v1":
             if allies:
                 raise ValueError("game.allies: a 1v1 game has none (game.mode: 2v2)")
             if len(opponents) > 1:
@@ -224,9 +255,9 @@ class GameConfig(_Strict):
             raise ValueError(f"game.opponents: {size} in {data['mode']}, not {len(opponents)}")
         if not allies:
             lead = _as_dict(opponents[0])
-            allies = [{"race": RANDOM, "difficulty": lead.get("difficulty", "Medium")}] * (size - 1)
-        if len(allies) != size - 1:
-            raise ValueError(f"game.allies: {size - 1} in {data['mode']}, not {len(allies)}")
+            allies = [{"race": RANDOM, "difficulty": lead.get("difficulty", "Medium")}] * n_allies
+        if len(allies) != n_allies:
+            raise ValueError(f"game.allies: {n_allies} in {data['mode']}, not {len(allies)}")
         data.update(opponents=opponents, allies=allies, opponent=opponents[0])
         return data
 

@@ -84,7 +84,7 @@ from copilot.assists import (
     Catalog,
     catalog,
 )
-from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, hotkey_label
+from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, allies_in, hotkey_label, opponents_in
 from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
     BG,
@@ -125,7 +125,6 @@ from copilot.launcher import (
     ONE_V_ONE,
     PICTURES,
     RACES,
-    TEAM_SIZES,
     Choices,
     MapEntry,
     Option,
@@ -1239,13 +1238,15 @@ class LauncherWindow:
     def show_team(self) -> None:
         """The rows of this mode's players (none in a 1v1) and the titles that name them."""
         t = self.words
-        others = TEAM_SIZES[self.mode.get()] - 1
+        mode = self.mode.get()
+        allies = allies_in(mode)  # 1v2, 1v3: none (deviation 302)
+        more = opponents_in(mode) - 1  # the opponents after the first
         for i, team_row in enumerate(self.ally_rows):
-            team_row.show(i < others)
-            team_row.label.configure(text=t("your_ally") if others == 1 else t("ally", n=i + 1))
+            team_row.show(i < allies)
+            team_row.label.configure(text=t("your_ally") if allies == 1 else t("ally", n=i + 1))
         for i, team_row in enumerate(self.opponent_rows):
-            team_row.show(i < others)
-        team = others > 0
+            team_row.show(i < more)
+        team = mode != ONE_V_ONE
         self.size_log()
         self.titles["vs"].configure(text=t("gui_opponent_1") if team else t("gui_computer"))
         difficulty = t("gui_its_difficulty") if team else t("gui_difficulty")
@@ -1263,7 +1264,7 @@ class LauncherWindow:
     def size_log(self) -> None:
         """The log's lines: one fewer in a team game (its rows' room), less `log_cut` (a
         short screen), never under LOG_MIN_LINES."""
-        team = TEAM_SIZES[self.mode.get()] > 1
+        team = self.mode.get() != ONE_V_ONE
         lines = LOG_LINES - (1 if team else 0) - self.log_cut
         self.log.configure(height=max(LOG_MIN_LINES, lines))
 

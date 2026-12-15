@@ -14,7 +14,7 @@
 4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着“（测试）”。右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点；Empty128 一个出生点都没有，框里写“没有出生点”。
 5. **教练的开局**（build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
 6. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、给电脑补兵（off / remind / auto，下面一行是补多少：50% / 70% / 100% / 120% / 150%，[见下](#给电脑补兵)）、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）和 **一键探路**：探完以后做什么（回家、在对面二矿外放哨、一直绕圈）和探路键（Ctrl+E、F13–F16，或者不用；见 [features.zh.md](features.zh.md#微操)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
-7. **模式**（右上角）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
+7. **模式**（右上角）：1v1、1v2、1v3、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v2、1v3 是你一个人打：没有盟友那几行，对手多一行或两行（[1v2、1v3](#1v21v3)）。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言。第一次打开时用 Windows 的显示语言（中文 Windows 是中文，其他是英文），以后用你上次选的。点一下窗口马上换。命令行是 `--lang zh|en`（`play`、`gui`、`autotest`、`simtest`、`scenario` 都认）。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 9. **画面**（**开始游戏** 右边）：星际2 用什么方式打开。“跟随星际2设置”（默认）按你上次在星际2自己的选项里设的打开，这一项写着现在是什么，例如“跟随星际2设置：全屏”。副驾从 `文档\StarCraft II\Variables.txt` 的 `displaymode` 读（只读，不改它）；没有这个文件或这一行时写着“跟随星际2设置：没找到，用窗口”，游戏用窗口打开。也可以选“窗口”“全屏”“无边框窗口”（也叫窗口化全屏）。和别的选择一样会记住；第一次是配置里的 `game.display_mode`（`sc2`）。命令行是 `--display sc2|windowed|fullscreen|borderless`（`play`，还有 `scenario sandbox`、`scenario banelings --drill`）。只有你自己玩的局这样打开：无人值守的（`autotest`、`scenario`、`simtest`、`suite`、`spike`）一律用窗口，`scenario sandbox --waves N` 不带 `--display` 时也用窗口。2026-12-04 以前每局都是窗口。
 10. **屏幕**（**画面** 右边）：星际2 在哪块显示器上打开。“跟随星际2设置”（默认）什么都不传给星际2，它在自己记住的位置打开（`Variables.txt` 里的 `windowx`、`windowy`，只读）；这个位置在你某块显示器上时，这一项写着是哪块，例如“跟随星际2设置：副屏（左）”。下面每块显示器一项：主显示器是“主屏 2880×1800”，别的写尺寸和在主屏哪一边，例如“副屏 2560×1440（左）”。尺寸是显示器自己的像素（笔记本屏 2880×1800、缩放 200%，不是 1440×900）。选了某块显示器，就给星际2传 `-windowx -windowy -windowwidth -windowheight`：窗口模式用它的工作区（屏幕去掉任务栏），全屏和无边框窗口用整块屏幕。无边框窗口时星际2不认这几个参数（还是在主屏上打开），所以它的窗口一出来，副驾就把它挪到选的那块屏上（原来是最大化的，挪过去再最大化）；输出里有一行说做了什么，例如 `[copilot] screen: moved SC2 from DISPLAY1 to DISPLAY2 (borderless: the screen -2560,0,2560x1440); now window -2560,0,2560x1440`，或者 `SC2 already on DISPLAY2 ..., not moved`。真全屏能不能这样挪还没验证。`game.screen_move: false` 关掉挪窗口。和别的选择一样会记住；下次那块显示器没接上，这一项回到“跟随星际2设置”。命令行是 `--screen 值`，凡是收 `--display` 的命令都收；`uv run copilot screens` 列出这些值，例如 `primary`、`DISPLAY2@-2560,0,2560x1440`（Windows 给显示器的名字，加上选它时的位置：Windows 给它换了编号，按位置找回；它挪了位置，按名字找回）。显示器不在了就退回 `sc2`，这局的输出里那一行会说。无人值守的局，还有不带 `--screen` 的 `scenario sandbox --waves N`，一律用 `sc2`。
@@ -47,8 +47,8 @@ uv run copilot images download               # --yes：不问；--overwrite：�
 | --- | --- | --- |
 | `--race` | `terran` `protoss` `zerg` `random` | `terran` |
 | `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
-| `--mode` | `1v1` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
-| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法` | 随机种族，难度同第一个对手 |
+| `--mode` | `1v1` `1v2` `1v3` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
+| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法`（1v2、1v3 没有） | 随机种族，难度同第一个对手 |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | `Maps` 里任意一张地图的文件名（不带 `.SC2Map`） | `Simple64` |
@@ -94,6 +94,20 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 - **结果**：按队伍算，你们两个一起赢或一起输。赛后摘要和 `runs\index.jsonl` 里有 `mode`、`allies`、`opponents`，还有每个玩家的结果。
 - **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
 - 副驾怎么对待盟友：见 [features.zh.md](features.zh.md#2v2-的盟友)。
+
+## 1v2、1v3
+
+你一个人，对两个或三个电脑。
+
+```powershell
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地图默认 Flat64_1v3
+uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
+```
+
+- **地图**：`Maps\Teams\*_1v2` 或 `*_1v3`，由 `uv run copilot maps make-team 地图 1v3` 生成。它的脚本把电脑（2、3、4 号）设成彼此的盟友，都是你（1 号）的敌人。四个出生点的图打 1v2 会空一个。
+- **对手**：`--vs` 每个对手一个，或者一个代表全部。`--ally` 会被拒绝。
+- **build**：神族在这里默认用 `masscarrier`，后期航母打法（`config/races/protoss.yaml` 的 `default_builds`）；别的种族用第一个对手的默认。
+- 结果、教练、起点和 2v2 一样。
 
 ## 聊天命令
 

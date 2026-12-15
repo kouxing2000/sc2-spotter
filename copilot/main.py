@@ -46,7 +46,8 @@ copilot suite [NAME] [--only ITEMS]    a named list of game tests (config/suites
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
                                        override rate per behavior, errors, refusals, marks
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
-                                       players 1 and 2 against 3 and 4 (copilot/team_maps.py)
+                                       players 1 and 2 against 3 and 4 (copilot/team_maps.py;
+                                       1v2, 1v3: player 1 alone against the rest)
 copilot spike [sN]                     Phase 0 spikes
 copilot integrate BRANCH [BRANCH ...] [--base master] [--suite lean|nightly|none] [--only ITEMS]
                   [--apply] [--keep]   merge the branches in a temporary worktree, run ruff,
@@ -82,11 +83,14 @@ from spikes import SPIKES
 
 Command = Callable[[argparse.Namespace], int]
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
-MODES = ("1v1", "2v2", "3v3", "4v4")
-MODE_HELP = "1v1 (default), 2v2 (a team map: Maps/Teams/*_2v2); 3v3 and 4v4: no maps yet"
+MODES = ("1v1", "1v2", "1v3", "2v2", "3v3", "4v4")
+MODE_HELP = (
+    "1v1 (default); 2v2, 1v2, 1v3: a team map (Maps/Teams/*_2v2, *_1v3...; 1v2 and 1v3: you "
+    "alone against two or three Computers); 3v3 and 4v4: no maps yet"
+)
 VS_HELP = (
     "computer race (zerg, terran, protoss, random), or RACE[:DIFFICULTY[:AIBUILD]]; "
-    "2v2: one per opponent, comma-separated (one: both)"
+    "a team mode: one per opponent, comma-separated (one: all of them)"
 )
 ALLY_HELP = "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race)"
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
@@ -203,7 +207,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     spec), as before. A team mode: --vs a spec per opponent (one: all of them), --ally per
     ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's;
     no --map: game.team_maps' map for the mode."""
-    from copilot.config import TEAM_SIZES
+    from copilot.config import allies_in, opponents_in
     from copilot.teams import TeamError, parse_specs
 
     mode = getattr(args, "mode", None) or cfg.game.mode
@@ -230,7 +234,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         if opponent:
             out["opponent"] = opponent
         return out
-    size = TEAM_SIZES[mode]
+    size, n_allies = opponents_in(mode), allies_in(mode)
     lead = cfg.game.opponent
     difficulty = difficulty or lead.difficulty
     ai_build = ai_build or lead.ai_build
@@ -247,12 +251,14 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     if len(opponents) != size:
         raise TeamError(f"--vs: {size} opponents in {mode}, not {len(opponents)}")
     allies = parse_specs(ally_text, difficulty, ai_build)
+    if allies and not n_allies:
+        raise TeamError(f"--ally: none in {mode} (you alone against {size})")
     if len(allies) == 1:
-        allies *= size - 1
+        allies *= n_allies
     if not allies and same_mode and cfg.game.allies:
         allies = [a.model_dump() for a in cfg.game.allies]
-    if allies and len(allies) != size - 1:
-        raise TeamError(f"--ally: {size - 1} in {mode}, not {len(allies)}")
+    if allies and len(allies) != n_allies:
+        raise TeamError(f"--ally: {n_allies} in {mode}, not {len(allies)}")
     out.update(mode=mode, opponents=opponents)
     if allies:
         out["allies"] = allies
@@ -492,7 +498,7 @@ def _cmd_runs(args: argparse.Namespace) -> int:
 
 def _cmd_maps(args: argparse.Namespace) -> int:
     """make-team: a melee map copied with the teams' alliances in its script."""
-    from copilot.team_maps import make_team_map
+    from copilot.team_maps import TEAMS, make_team_map, sides
 
     folder = preflight.maps_folder()
     source = preflight.find_map(folder, args.map) if folder is not None else None
@@ -505,7 +511,7 @@ def _cmd_maps(args: argparse.Namespace) -> int:
         print(f"could not make it: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     print(f"made {made}")
-    print(f"  players 1 and 2 against 3 and 4; play it with --map {made.stem}")
+    print(f"  {sides(TEAMS[args.teams])}; play it with --map {made.stem}")
     return 0
 
 
@@ -806,7 +812,7 @@ def build_parser() -> argparse.ArgumentParser:
         "make-team", help="copy a melee map into Maps/Teams with team alliances in its script"
     )
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
-    make_team.add_argument("teams", choices=["2v2", "3v3", "4v4"], help="the teams")
+    make_team.add_argument("teams", choices=["2v2", "1v2", "1v3", "3v3", "4v4"], help="the teams")
     make_team.set_defaults(func=_cmd_maps)
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
     spike.add_argument(

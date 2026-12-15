@@ -11657,3 +11657,23 @@ Steven：“风筝不碰航母 为啥呀？我觉得航母才是最适合做放�
 Steven 说“敌人默认应该打它的小飞机”：航母本体不在射程里时是这样；本体进了射程，敌人就打本体。导弹塔风筝关的那局，拦截机就在导弹塔旁边，导弹塔还是一直打航母，打到航母死。风筝要做的就是把本体挪出防空的射程。
 
 单测 `tests/test_air_micro.py`：慢的防空（不在菌毯上的女王）退、不出牵引距离、先放完飞机（中间断开超过 8 帧重新计时）、快的防空（刺蛇）不退、没有拦截机在外面或关掉时不管、导弹塔也算。新配置项在 `config/default.yaml` 的 `kite` 下：`carrier`、`carrier_types`、`carrier_leash`、`carrier_margin`、`carrier_leash_margin`、`carrier_release`、`carrier_launch_s`。
+
+## 1v2、1v3：一个人打两个、三个电脑（2026-12-15；偏差 302）
+
+Steven：“我想玩一个航母的战术，可能一个可以 1V 好几个的”，“1v3 比如”，问要不要加 1v3 模式时选“都做，先做航母战术”。
+
+- 模式：`--mode 1v2`、`--mode 1v3`，开局窗口的 MODE 也多了这两个。设计里只有 1v1 和 2v2（后来 3v3、4v4 只是接受、没有地图）。`config.TEAM_SIDES` 换掉了 `TEAM_SIZES`：每个模式两边各几个人（1v3 是 (1, 3)），`allies_in`、`opponents_in`、`players_in` 从它算。1v2、1v3 没有盟友：`--ally` 会被拒绝（“--ally: none in 1v3 (you alone against 3)”），开局窗口不显示盟友那几行，只多一到两行对手。
+- 地图：`copilot maps make-team MAP 1v3`（或 `1v2`）在 `Maps\Teams\MAP_1v3.SC2Map` 的脚本里把 2、3、4 号设成盟友（共享视野），都是 1 号（我们）的敌人。打印的那一行原来写死了“players 1 and 2 against 3 and 4”，现在按模式写（`team_maps.sides`：“player 1 alone against 2, 3 and 4”）。这台电脑上给 Flat64 和已有 2v2 版本的 8 张四人图（FearandFaithLE、FieldsofDeathCE、NewBedofChaosLE、ReclamationLE、RhoskallianLE、RustBucketLE、UndercurrentLE、Yellowjacket）各做了 `_1v2`、`_1v3`，读回 Flat64_1v3 的脚本核对过盟友和敌人。不写 `--map` 时用 `game.team_maps` 的 `Flat64_1v2`、`Flat64_1v3`。
+- build：神族在 1v2、1v3 默认 `masscarrier`（`config/races/protoss.yaml` 的 `default_builds`）；人族、虫族没有专门的，用第一个对手的默认。
+- 结果、教练、起点和 2v2 一样：一边没人了游戏就结束；对手种族不同时 build 和对阵按第一个对手。
+- 测试：`tests/test_teams.py`（配置和命令行的阵容、错误、玩家列表、描述）、`tests/test_team_maps.py`（1v3 的盟友和敌人、做图、`sides`）、`tests/test_launcher.py`（每个模式的地图、1v3 的命令和描述“1v3: protoss alone vs ...”）、`tests/test_gui.py`（1v3 时没有盟友行、两行对手）、`tests/test_race_protoss.py`。
+- 文档：README（两种语言）、`docs/usage(.zh).md` 新的“1v2、1v3”一节、`docs/setup(.zh).md`。
+- 两局模拟局（`copilot simtest --race protoss --build masscarrier --mode 1v3 --vs ... --map RhoskallianLE_1v3 --minutes 14 --long`）：模式本身通了（三个电脑、盟友和敌人对、结果和阵容写进摘要），masscarrier 在 1v3 里撑不住：
+
+| 对手 | 结果 | 墙钟 | 第一次被打 | build | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 虫、人、神 Medium（`runs/simtest-protoss-20261215-083128`） | 8:35 输 | 199 秒 | 3:01 | 13/49 步 | 4:02 时只有 1 使徒、1 追猎、1 虚空；农民 5:15 从 31 掉到 9；一个航母也没出 |
+| 虫、人、神 Easy（`runs/simtest-protoss-20261215-083527`） | 9:51 输 | 204 秒 | 2:56 | 13/49 步 | 主基地（星门在那里）5:00 前没了；之后模拟玩家攒到 2533 晶矿什么也不造：下一步等人口 43，又没有星门 |
+
+  这个 build 是 1v1 的贪开局（1:35 开分矿，3:33 才有第一个虚空），1v3 时三个电脑 3 分钟就来。模拟玩家只按 build 走、不会补防守，所以这两局只说明开局不够稳，不说明 Steven 自己打会怎样。1v3 要不要一个更稳的开局，由 Steven 定。
+- 和 `claude/2v2-teammate` 分支可能冲突：它也改了 `copilot/teams.py`、`copilot/team_maps.py`、`copilot/gui.py`、`copilot/config.py`。

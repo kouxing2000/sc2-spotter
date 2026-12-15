@@ -96,3 +96,4 @@ uv run copilot maps make-team Flat64 2v2
 - 副驾可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里选 2v2 就是它。
 - spike S8 也用它：`uv run python -m spikes.s8_teams --map Flat64_2v2`。
 - 3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
+- `uv run copilot maps make-team Flat64 1v3`（或 `1v2`）：你是 1 号，一个人对其他人，他们互为盟友。2026-12-15 在这台电脑上给 Flat64 和有 2v2 版本的 8 张四人图都做了。

@@ -35,6 +35,7 @@ build_swapped: "开局 {build} 不是 {race} 打 {vs} 用的：换成这个对�
 describe_build_default: "这个对局默认的"
 describe_1v1: "{race} 打 {vs} {difficulty}（{ai_build}）"
 describe_team: "{mode}：{race} 和 {allies} 一起打 {opponents}"
+describe_alone: "{mode}：{race} 一个人打 {opponents}"
 describe_game: "{players}，地图 {map}，开局：{build}"
 describe_assists: "；辅助：{assists}"
 your_ally: "盟友"

@@ -20,7 +20,7 @@
 - **`!bug`**：副驾做错时在聊天框里打一下，标记这一刻，事后在录像和日志里找。
 - **每局结束后**有摘要：每个行为接管了几次、被你抢回了几次、卡人口的时间、build 走到了哪一步。
 - **中文或英文**：开局窗口、教练的语音和聊天。
-- 人族、神族、虫族都能玩；1v1，也可以带一个电脑盟友打 2v2。
+- 人族、神族、虫族都能玩；1v1，带一个电脑盟友打 2v2，或者一个人打两个、三个电脑（1v2、1v3）。
 
 ### 微操
 
@@ -190,6 +190,7 @@ uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
 uv run copilot play --race zerg --vs protoss --build roach
 uv run copilot play --assist auto_gas=off,join=off          # 开局时的开关
 uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 一个人打三个
 uv run copilot runs                                         # 最近 20 局
 ```
 

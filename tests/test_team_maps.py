@@ -19,7 +19,15 @@ from fakes import player_table
 
 from copilot import main as cli
 from copilot import mpq, preflight
-from copilot.team_maps import ALLY, ENEMY, alliance_lines, make_team_map, team_script
+from copilot.team_maps import (
+    ALLY,
+    ENEMY,
+    TEAMS,
+    alliance_lines,
+    make_team_map,
+    sides,
+    team_script,
+)
 
 MELEE_SCRIPT = "\r\n".join(
     [
@@ -174,6 +182,13 @@ def test_a_file_this_cannot_read_is_named(
 # ---------------------------------------------------------------- the teams
 
 
+def test_the_sides_in_words() -> None:
+    assert sides(TEAMS["2v2"]) == "players 1 and 2 against 3 and 4"
+    assert sides(TEAMS["3v3"]) == "players 1, 2 and 3 against 4, 5 and 6"
+    assert sides(TEAMS["1v3"]) == "player 1 alone against 2, 3 and 4"  # deviation 302
+    assert sides(TEAMS["1v2"]) == "player 1 alone against 2 and 3"
+
+
 def test_the_alliances_of_each_kind() -> None:
     lines = alliance_lines(((1, 2), (3, 4)))
     assert lines[:2] == [
@@ -185,6 +200,13 @@ def test_the_alliances_of_each_kind() -> None:
     )
     three = alliance_lines(((1, 2, 3), (4, 5, 6)))
     assert sum(ALLY in line for line in three) == 6 and sum(ENEMY in line for line in three) == 9
+    alone = alliance_lines(((1,), (2, 3, 4)))  # 1v3 (deviation 302): the three allies
+    assert sorted(line for line in alone if ALLY in line) == sorted(
+        f"libNtve_gf_SetAlliance({a}, {b}, {ALLY});" for a, b in ((2, 3), (2, 4), (3, 4))
+    )
+    assert sorted(line for line in alone if ENEMY in line) == sorted(
+        f"libNtve_gf_SetAlliance(1, {b}, {ENEMY});" for b in (2, 3, 4)
+    )
 
 
 def test_the_script_sets_them_at_map_init() -> None:
@@ -214,6 +236,11 @@ def test_make_team_map(tmp_path: Path) -> None:
         make_team_map(source, "3v3", tmp_path)
     with pytest.raises(ValueError, match="one of 2v2"):
         make_team_map(source, "5v5", tmp_path)
+    for kind in ("1v2", "1v3"):  # deviation 302; a 1v2 leaves one of the four starts empty
+        alone = mpq.read_all(make_team_map(source, kind, tmp_path))["MapScript.galaxy"]
+        assert b"libNtve_gf_SetAlliance(2, 3, " in alone
+        assert b"libNtve_gf_SetAlliance(1, 2, " in alone
+    assert (tmp_path / "Teams" / "Four_1v3.SC2Map").is_file()
 
 
 def test_the_map_needs_a_player_slot_for_everyone(tmp_path: Path) -> None:

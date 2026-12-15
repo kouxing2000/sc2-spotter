@@ -1,8 +1,9 @@
 """What a game against the computer is made of, for the start window (`copilot gui`,
 copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23):
 
-  mode             1v1 | 2v2 | 3v3 | 4v4: a team mode only when a team map is installed
-                   (Maps/Teams, copilot maps make-team); without one, "no team map yet"
+  mode             1v1 | 1v2 | 1v3 | 2v2 | 3v3 | 4v4: a team mode only when a team map is
+                   installed (Maps/Teams, copilot maps make-team); without one, "no team map
+                   yet". 1v2, 1v3: you alone against two or three computers (deviation 302)
   your race        terran | protoss | zerg | random (SC2 picks when the game starts)
   computer race    terran | protoss | zerg | random
   difficulty       burnysc2's Difficulty: VeryEasy ... VeryHard, CheatVision ... CheatInsane
@@ -43,7 +44,17 @@ from typing import TYPE_CHECKING, Any
 
 from sc2.data import AIBuild, Difficulty
 
-from copilot.config import DISPLAY_MODES, LANGUAGES, RACE_NAMES, RANDOM, REPO_ROOT
+from copilot.config import (
+    DISPLAY_MODES,
+    LANGUAGES,
+    RACE_NAMES,
+    RANDOM,
+    REPO_ROOT,
+    TEAM_SIDES,
+    allies_in,
+    opponents_in,
+    players_in,
+)
 from copilot.screens import is_value as is_screen
 from copilot.screens import normalize as normalize_screen
 from copilot.ui_text import system_language, ui_words
@@ -71,8 +82,7 @@ AI_BUILDS = tuple(AIBuild.__members__)  # RandomBuild, Rush, Timing, Power, Macr
 # 这些地图"). A team mode needs a team map: Maps/Teams/<name>_<mode>.SC2Map (copilot/team_maps.py)
 # with a start location for every player. On one, player 2 is our ally: a 1v1 never uses it.
 ONE_V_ONE = "1v1"
-MODES = (ONE_V_ONE, "2v2", "3v3", "4v4")
-TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
+MODES = tuple(TEAM_SIDES)  # 1v1, 1v2, 1v3 (deviation 302), 2v2, 3v3, 4v4
 TEAMS_FOLDER = "Teams"  # copilot.team_maps.TEAMS_FOLDER
 TEAM_MAP_NAME = re.compile(r".+_(\dv\d)")
 MAX_SLOTS = 3  # 4v4: three allies, and three opponents after the first
@@ -127,7 +137,7 @@ class Choices:
     assists: tuple[tuple[str, str], ...] = ()
     mode: str = ONE_V_ONE
     # the team players, kept in every mode (remembered while a 1v1 is chosen); a mode uses the
-    # first team size - 1 of each: allies, and the opponents after the first (vs ...)
+    # first of each it has (config.TEAM_SIDES): allies, and the opponents after the first (vs)
     allies: tuple[Slot, ...] = DEFAULT_ALLIES
     more_opponents: tuple[Slot, ...] = DEFAULT_OPPONENTS
     # zh | en: the coach's and the window's (`--lang`); None: not chosen, the config's
@@ -137,17 +147,14 @@ class Choices:
     # which monitor, a game.screen value (`--screen`; copilot/screens.py); None: the config's
     screen: str | None = None
 
-    @property
-    def team_size(self) -> int:
-        return TEAM_SIZES.get(self.mode, 1)
-
     def team_allies(self) -> tuple[Slot, ...]:
-        return self.allies[: self.team_size - 1]
+        return self.allies[: allies_in(self.mode)] if self.mode in TEAM_SIDES else ()
 
     def team_opponents(self) -> tuple[Slot, ...]:
         """Every opponent of this mode, the first (vs, difficulty, ai_build) first."""
         first = Slot(self.vs, self.difficulty, self.ai_build)
-        return (first, *self.more_opponents[: self.team_size - 1])
+        more = opponents_in(self.mode) - 1 if self.mode in TEAM_SIDES else 0
+        return (first, *self.more_opponents[:more])
 
     def for_game(self, catalog: Catalog) -> Choices:
         """These choices with only the assists this race's game has that differ from its start."""
@@ -162,7 +169,8 @@ class Choices:
             argv += ["--ai-build", self.ai_build, "--map", self.map]
         else:  # each player in full: RACE:DIFFICULTY:AIBUILD (main.py: --mode, --ally, --vs)
             argv = ["play", "--mode", self.mode, "--race", self.race]
-            argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
+            if self.team_allies():  # 1v2, 1v3: none
+                argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
             argv += ["--vs", ",".join(o.spec() for o in self.team_opponents())]
             argv += ["--map", self.map]
         if self.display is not None:
@@ -192,6 +200,9 @@ class Choices:
                 difficulty=self.difficulty,
                 ai_build=self.ai_build,
             )
+        elif not self.team_allies():  # 1v2, 1v3: you alone (deviation 302)
+            opponents = ", ".join(o.describe() for o in self.team_opponents())
+            players = t("describe_alone", mode=self.mode, race=self.race, opponents=opponents)
         else:
             allies = ", ".join(a.describe() for a in self.team_allies())
             opponents = ", ".join(o.describe() for o in self.team_opponents())
@@ -249,7 +260,7 @@ def installed_maps(maps_dir: Path | None) -> list[MapEntry]:
 def team_mode(entry: MapEntry) -> str | None:
     """The mode of a team map (Maps/Teams/<name>_2v2.SC2Map), else None."""
     found = TEAM_MAP_NAME.fullmatch(entry.name)
-    if entry.folder != TEAMS_FOLDER or found is None or found.group(1) not in TEAM_SIZES:
+    if entry.folder != TEAMS_FOLDER or found is None or found.group(1) not in TEAM_SIDES:
         return None
     return found.group(1)
 
@@ -270,7 +281,7 @@ def maps_for_mode(
     if mode == ONE_V_ONE:
         return [m for m in maps if team_mode(m) is None]
     count = starts or start_count
-    players = 2 * TEAM_SIZES[mode]
+    players = players_in(mode)
     return [m for m in maps if team_mode(m) == mode and count(m) >= players]
 
 

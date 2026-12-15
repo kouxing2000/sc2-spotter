@@ -1,9 +1,11 @@
 """Team games (Steven, 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4", "start 2 v2 is
 fine"): the lineup, the map it needs, and where the enemies start.
 
-  game.mode            1v1 (default), 2v2; 3v3 and 4v4 are accepted and refused when a game
-                       starts (no map has 6 or 8 start locations yet)
-  game.allies          the Computers on our side (2v2: one); game.opponents: on theirs (two)
+  game.mode            1v1 (default), 2v2, 1v2, 1v3 (Steven, 2026-12-14: one of us against
+                       two or three Computers; deviation 302); 3v3 and 4v4 are accepted and
+                       refused when a game starts (no map has 6 or 8 start locations yet)
+  game.allies          the Computers on our side (2v2: one; 1v2, 1v3: none); game.opponents:
+                       on theirs (two, two, three: config.TEAM_SIDES)
   CLI                  --mode 2v2 --ally RACE[:DIFFICULTY[:AIBUILD]]
                        --vs RACE[:DIFFICULTY[:AIBUILD]],RACE[...]  (`parse_specs`; a missing
                        part: --difficulty / --ai-build, else the config's)
@@ -12,9 +14,12 @@ The API has no team setting (spike S8): the teams come from the map's script, a 
 by `copilot maps make-team MAP 2v2` (copilot/team_maps.py) in Maps/Teams/. It makes players 1
 and 2 allies with shared vision, 3 and 4 allies, the two pairs enemies; burnysc2 numbers the
 players in list order and we come first, so the list is [us, ally, enemy, enemy]
-(`player_list`). `map_problem` refuses a team mode on a melee map, and a team map in 1v1 (its
-script would make the opponent, player 2, our ally). Our result is the team's: SC2 ends the
-game when a side is gone, and Victory or Defeat is the same for both of a pair (S8).
+(`player_list`). 1v2 and 1v3 (`make-team MAP 1v3`): players 2 and 3 (and 4) allies, all
+enemies of player 1; the list is [us, enemy, enemy(, enemy)]; on a map with four start
+locations a 1v2 leaves one empty. `map_problem` refuses a team mode on a melee map, and a
+team map in 1v1 (its script would make the opponent, player 2, our ally). Our result is the
+team's: SC2 ends the game when a side is gone, and Victory or Defeat is the same for both of a
+pair (S8).
 
 Start locations are random. `enemy_starts` is the other start locations without the allies'
 (their town halls are seen from the start: shared vision); `nearest_enemy_start` the closest
@@ -35,7 +40,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from copilot.config import TEAM_SIZES, GameConfig
+from copilot.config import GameConfig, players_in
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -144,18 +149,17 @@ def read_team_map(path: Path) -> tuple[str | None, bytes]:
 def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
     """Why this mode cannot be played on this map (None: it can). Only maps in Maps/Teams/
     are read: a melee map is never a team map."""
-    size = TEAM_SIZES[mode]
+    players = players_in(mode)
     in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
     kind, map_info = read_team_map(map_path) if in_teams and map_path is not None else (None, b"")
-    if size == 1:
+    if mode == "1v1":
         if kind is not None:
             return (
                 f"{map_name} is a {kind} team map: its script makes player 2, the opponent, "
                 "our ally; play 1v1 on a melee map (Simple64...)"
             )
         return None
-    players = 2 * size
-    if size > 2:
+    if players > 4:
         return (
             f"{mode} needs a map with {players} start locations whose script sets the teams "
             f"(Maps/{TEAM_FOLDER}/*_{mode}); there is none yet (the installed maps have at most 4)"

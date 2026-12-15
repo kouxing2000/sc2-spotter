@@ -1515,6 +1515,30 @@ def test_the_window_offers_a_2v2_on_a_team_map(
     assert window.argv() == one_v_one
 
 
+def test_the_window_offers_a_1v3_alone(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deviation 302: in a 1v3 you play alone: no ally rows, the second and third opponents'
+    rows; 1v2 greyed out (no map of its own)."""
+    from copilot import launcher
+
+    touch(maps_dir / "Teams" / "Flat64_1v3.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.mode_buttons["1v2"].instate(["disabled"])
+    assert not window.mode_buttons["1v3"].instate(["disabled"])
+    window.mode.set("1v3")
+    window.refresh_mode()
+    assert [e.value for e in window.map_entries] == ["Flat64_1v3"]
+    assert not any(row.label.winfo_manager() for row in window.ally_rows)
+    assert [bool(row.label.winfo_manager()) for row in window.opponent_rows] == [True, True, False]
+    window.refresh_command()
+    argv = window.argv()
+    assert argv[:3] == ["play", "--mode", "1v3"] and "--ally" not in argv
+    assert argv[argv.index("--vs") + 1].count(",") == 2  # three opponents
+    assert window.command.get() == command_line(argv)
+
+
 def test_a_remembered_2v2_opens_as_it_was(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

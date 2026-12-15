@@ -96,3 +96,4 @@ This copies Flat64 and, in its map script, makes players 1 and 2 allies (with sh
 - The copilot plays 2v2 on it (`--mode 2v2`, see [usage.md](usage.md#2v2)); choosing 2v2 in the start window uses it.
 - Spike S8 uses it too: `uv run python -m spikes.s8_teams --map Flat64_2v2`.
 - 3v3 and 4v4 need maps with 6 and 8 start locations, which the Melee pack does not have.
+- `uv run copilot maps make-team Flat64 1v3` (or `1v2`): you, player 1, alone against the others, who are allies of each other. Made on this computer on 2026-12-15 for Flat64 and the eight 4-player maps that have a 2v2 version.
