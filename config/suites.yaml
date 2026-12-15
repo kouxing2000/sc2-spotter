@@ -115,6 +115,8 @@ lean:
         covers: [auto_cancel]
       - safe_placement: scenario safe_placement  # no depot where the last ones were shot, on and off (2026-12-14; deviation 295)
         covers: [auto_supply, auto_supply.safe_placement, auto_cancel]
+      - abandoned_depot: scenario abandoned_depot  # a depot's SCV killed mid-build: off it sits, on an SCV finishes it; near an enemy it is left and a new one placed (2026-12-15; deviation 299)
+        covers: [auto_supply, auto_supply.finish_abandoned]
       - terran_repair: scenario terran_repair  # BCs: SCVs by the health missing, none mid-jump (2026-12-13; deviations 250-252)
         covers: [auto_repair, auto_repair.crew, rule3]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211

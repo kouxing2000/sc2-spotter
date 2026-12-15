@@ -304,6 +304,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "plays Terran, fast: a held enemy roach covers the usual depot spots; macro.placement.safe "
         "on builds out of its range, off rebuilds in range and auto_cancel cancels (deviation 295)",
     ),
+    "abandoned_depot": (
+        "scenarios.abandoned_depot",
+        "plays Terran, fast: a depot's SCV killed mid-build; finish_abandoned off it sits, on an "
+        "SCV finishes it; near an enemy it is left and a new depot goes elsewhere (deviation 299)",
+    ),
     "zerg_home": (
         "scenarios.zerg_home",
         "plays Zerg, fast: enemies at our hatchery; idle queens join (also a losing fight, no "

@@ -233,6 +233,7 @@ class Copilot:
             lease_of=self.manager.leases.get,
             tag_state=self.manager.state,
             messages=self.messages,
+            danger=lambda: self.danger,  # made below; read when a behavior asks
         )
         # each behavior takes what it needs (BehaviorBase.wire; a test's stand-in has none)
         for behavior in self.behaviors.values():

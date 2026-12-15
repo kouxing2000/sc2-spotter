@@ -25,7 +25,10 @@ auto_supply wants a depot:
        radii, as SC2 measures), none cancelled or destroyed, one standing at the end
   off  the same, and it must show the loop of his game: at least LOOP_MIN placed in the
        roach's range, at least LOOP_MIN of them cancelled by auto_cancel, a spot used twice
-       (each SCV the roach kills frees a supply: after two, 4 left, and no depot is wanted)
+       (each SCV the roach kills frees a supply: after two, 4 left, and no depot is wanted).
+       macro.auto_supply.finish_abandoned is off too: his game was before it (deviation 299),
+       and a depot whose SCV the roach killed is otherwise left half-built and not counted
+       (its own rules, scenario abandoned_depot)
 """
 
 from __future__ import annotations
@@ -238,6 +241,9 @@ class SafePlacementScenario:
     async def _begin(self, bot: CopilotBot, mode: str) -> None:
         danger = self.danger(bot)
         danger.cfg = danger.cfg.model_copy(update={"safe": mode == "on"})
+        supply = bot.copilot.behaviors["auto_supply"]
+        assert isinstance(supply, AutoSupply)  # off: as in his game, before deviation 299
+        supply.supply = supply.supply.model_copy(update={"finish_abandoned": mode == "on"})
         trial = Trial(mode)
         self.results.trials.append(trial)
         self.trial, self._depots = trial, {}

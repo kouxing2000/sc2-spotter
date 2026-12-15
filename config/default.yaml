@@ -495,6 +495,14 @@ macro:
     idle_burst: true           # look ahead: + what idle production could start with the bank (deviation 172)
     urgent_hold_max_s: 20.0
     urgent_walk_s: 3.0         # a builder's walk to the spot (an overlord: none)
+    # Steven, 2026-12-15: "两个都修" (deviation 299). Terran: a depot being built that no SCV
+    # builds (its SCV died or was pulled away) and that has not risen for abandoned_after_s is
+    # abandoned. Safe (macro.placement's checks: no building lost near it lately, no visible
+    # enemy in reach, not hit lately): the nearest mining SCV finishes it. Not safe: it does not
+    # count as on the way, so a new depot goes to a safe spot. false: as before (it counts, and
+    # sits half-built)
+    finish_abandoned: true
+    abandoned_after_s: 3.0
     # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
 
   # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target

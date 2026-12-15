@@ -176,6 +176,8 @@ def test_every_race_is_wired_as_before(race: str) -> None:
     assert isinstance(gas, AutoGas)
     coach = game.copilot.coach
     assert supply.production == coach.production_rate and supply.burst == coach.idle_burst
+    # an abandoned depot is finished where the copilot's Danger finds it safe (deviation 299)
+    assert supply.danger is not None and supply.danger() is game.copilot.danger
     assert coach.supply_ahead == supply.ahead and coach.supply_opening == supply.opening
     assert gas.demand == coach.gas_soon and gas.watch == coach.gas_wait
     assert worker.build_step == game.copilot._build_step

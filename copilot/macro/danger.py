@@ -146,6 +146,12 @@ class Danger:
         self.lost_total += len(new)
         return new
 
+    def hurt_lately(self, tag: int, now: float) -> bool:
+        """An own structure lost hit points within HURT_S (auto_supply's half-built depot with
+        no SCV: not finished while something hits it, seen or not; deviation 299)."""
+        seen = self._seen.get(tag)
+        return seen is not None and now - seen[3] <= HURT_S
+
     def reach(self, type_name: str, ground_range: float) -> float:
         """How far an enemy of this type hits ground (0: it does not)."""
         listed = self.weapon_ranges.get(type_name, (0.0, 0.0))[0]

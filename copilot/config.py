@@ -553,6 +553,13 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     idle_burst: bool = True
     urgent_hold_max_s: float = Field(default=20.0, gt=0.0)
     urgent_walk_s: float = Field(default=3.0, ge=0.0)
+    # Steven, 2026-12-15 ("两个都修"; deviation 299), Terran only: a depot being built that no SCV
+    # builds (its SCV died or was pulled away) for abandoned_after_s is abandoned. Safe
+    # (macro.placement's checks): the nearest mining SCV is sent to finish it. Not safe: it is
+    # not counted as on the way, so a new depot goes to a safe spot. false: as before (a
+    # half-built depot counts as on the way, and nobody finishes it)
+    finish_abandoned: bool = True
+    abandoned_after_s: float = Field(default=3.0, gt=0.0)
 
 
 class AutoWorkerConfig(MacroBehaviorConfig):

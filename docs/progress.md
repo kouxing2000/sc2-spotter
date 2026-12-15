@@ -11746,7 +11746,7 @@ Steven 看了自己那局（`runs/20261214-204641`，人族对虫族 Harder，Si
 - 只看得见的敌人：在视野外打过来的（例如高地下面的破坏者扔胆汁）靠“丢过建筑”那条挡；胆汁落点（效果）本身不当威胁。
 - 丢过建筑的记忆不分是谁打的、敌人走没走，60 秒内那一块都不放；整个主矿都不安全时补给站就一直等（钱拿着），教练不说话（见上面第 5 条）。
 - 光子炮、地堡这种没电/空的也当威胁（保守）。
-- 顺便看到的（没改）：有一局（`-214603`）造补给站的 SCV 被打死，补给站停在半截，一直算“在造”，auto_supply 不再放新的，也不派人接着造。打得多的局可能因此卡人口。
+- 顺便看到的（没改）：有一局（`-214603`）造补给站的 SCV 被打死，补给站停在半截，一直算“在造”，auto_supply 不再放新的，也不派人接着造。打得多的局可能因此卡人口。（2026-12-15 改了：见下面偏差 299 那节。）
 - 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md`）。
 
 ## 躲技能不受规则 5 的份额限制（2026-12-15；偏差 298）
@@ -11811,3 +11811,44 @@ Steven 看了自己那局（`runs/20261214-204641`，人族对虫族 Harder，Si
 
 - ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（2981 个）。
 - `copilot suite lean --changed --dry-run` 是整个 lean（`copilot/lease/manager.py`、`models.py`、`copilot/micro/base.py` 是核心），没跑整个 lean，只用 `--only` 跑了躲技能的两项、同一组的 t-arena、毒爆、冒烟的两项：`copilot suite lean --only lowhp,join,kite_amove,fire_back,storm,air_dodge,banelings,logcheck,sim-t-tvz211`（`runs/suite-lean-20261215-084344`）9 项全 PASS，约 220 秒。t-arena 一局里 air_dodge 4.2 秒（胆汁开 0 发、关 2 发，风暴开 68.5、关 219.2），storm 1.2 秒（8 个全活，掉 266.3）。
+## 没人造的补给站：安全就派人接着造，不安全就不算（2026-12-15；偏差 299）
+
+上一节最后记的：造补给站的 SCV 被打死（或者被拉走），补给站停在半截，auto_supply 一直把它算“在造”，既不放新的，也不派人接着造，打架时卡人口。Steven 2026-12-15：“两个都修”。
+
+**做了**（`copilot/macro/auto_supply.py`；`copilot/macro/danger.py` 加了 `hurt_lately`；`copilot/micro/base.py` 的 `Services.danger`，`copilot/pipeline.py` 接上 `Copilot.danger`）。只管人族：神族的建筑放下就自己造完，虫族的工蜂变成建筑。
+
+1. **怎么算没人造**（abandoned）：auto_supply 算的补给站（谁放的都算）在造，没有一个 SCV 的命令在它身上（新造的 SCV，命令是 `TERRANBUILD_SUPPLYDEPOT` 指着它的位置；接着造的，命令指着它的 tag；右键它正走过去的也算），而且它的进度 `abandoned_after_s`（3）秒没涨。burnysc2 的 `structures_without_construction_SCVs` 问的也是这两件事。
+2. **安全不安全**：用偏差 295 的检查（`Copilot.danger`）：它的位置 6 格内 60 秒里没丢过建筑，看得见的、能打地面的敌人够不着；另外它自己 5 秒（`danger.HURT_S`）内没掉过血（挡一下看不见的东西在打它，例如高地下面扔的胆汁）。`macro.placement.safe: false` 时也照样查：那个开关只管放在哪里（第一版跟着它关，safe_placement 关的那段一连派了 5 个 SCV 去蟑螂射程里的半截补给站，全被打死，见下面“检查”）。
+3. **安全**：还算“在造”；派离它最近的采矿 SCV（有不拿着矿的就用不拿的，和放新补给站挑人一样）右键它（`SMART`）。游戏当场把这个命令变成 `TERRANBUILD_SUPPLYDEPOT`、目标是这个补给站的 tag（场景里看到的），SCV 走过去接着造。SCV 一开始造租约就结束（restore keep，和新补给站一样，造完 idle_worker 送它回去采矿）；2 秒（`ORDER_SETTLE_S`）里命令一直没出现（被拒、被拿走）也结束，5 秒（`RESUME_RETRY_S`）后再派。
+4. **不安全**：不算“在造”，该补人口就照常放新的（偏差 295 放到安全的地方）；壳子不动（快被打爆时 auto_cancel 取消），等安全了再派人接着造。
+5. **你刚下过命令的 SCV 不拿**：租约管理器的规则 4（auto_supply 的 `min_human_quiet_ms`，3000）；被拒的那个 5 秒内不再挑，下一步换一个（`note_rejected`）。同一步里同一个 SCV 不会既去接着造又去放新的。
+6. 配置 `macro.auto_supply.finish_abandoned`（true；false 就是以前：半截的算在造，一直停着）、`abandoned_after_s`（3.0）（`config/default.yaml`、`copilot/config.py` 的 `AutoSupplyConfig`，注释里有 Steven 的原话）。`config/changed.yaml`：这两个键指到 `auto_supply.finish_abandoned`；`danger.py` 和 `macro.placement` 也加了它。
+
+**场景** `uv run copilot scenario abandoned_depot`（新的，`scenarios/abandoned_depot.py`；无人值守，非 realtime，墙钟 20–23 秒；lean 里的新项目，`covers: [auto_supply, auto_supply.finish_abandoned]`；`tests/test_suite_covers.py` 加了这个子功能）：人族对虫族 VeryEasy，只开 auto_supply。开局 12/15，它马上放一个补给站；造到 25% 时 debug 杀掉造它的 SCV。三段接着跑：
+
+- **关**（`finish_abandoned: false`）10 秒：进度 0.25 → 0.252（杀的那一步还涨了一点），没有 SCV 的命令在它身上，没造完：就是以前的样子。
+- **开**，同一个补给站：3.1 秒后有一个 SCV 的命令在它身上（`TERRANBUILD_SUPPLYDEPOT`），副驾一共派了 1 个，20.9–21.3 秒后造完。
+- **不安全**：5 个医疗运输机（没武器）把人口填到剩 2，auto_supply 放第二个补给站；造到 25% 时杀掉它的 SCV，在离它 6.5 的地方放一只原地 hold 的敌方蟑螂（打不到它：4 + 0.625 + 1 = 5.6；在副驾的“够得着”里：再加 `threat_margin` 2，7.6）。25 秒里没有 SCV 去它那里；6.0–6.6 秒后新补给站放在离蟑螂 9.6–10.1 的地方（剩 3 人口，壳子不算在造）。
+- 两个出生点都 PASS：左上 `runs/scenario-abandoned_depot-20261215-082851`、`-083044`、suite 里的 `-084627`（补给站 (27,54)，第二个 (24,54)，新的 (27,51)）；右下 `-083113`、suite 里的 `-083758`（(61,34)、(61,37)，新的 (58,34)）。右下第一次 `-082939` FAIL：蟑螂只在补给站往外 ±90° 里找位置，(61,37) 往外是主矿边，没找到，没放蟑螂（那一段反而又看到一次接着造：3.2 秒派人，21.9 秒造完）；改成绕一圈找、离出生点至少 9 以后 PASS。这几个 run 在 worktree 的 `runs/` 里。
+- 每局 ledger 4 条命令全有回声（`SMART` 的回声对得上，没被当成你的命令），没有被拒的。
+
+**单测** `tests/test_finish_abandoned.py`（12 条）：`SMART`、建造命令和配置是真的；没 SCV 的补给站 3 秒没涨才算，派离得近、没拿矿的那个；SCV 的命令指着它的位置或 tag、右键它走过去、进度在涨都不算；接着造是右键、只发一次，SCV 开始造租约就结束；命令一直没出现就结束，5 秒后再派；被拒的换一个；同一个 SCV 不会一步里两件事都做；敌人够得着时不派、不算在造、要放新的，敌人远一点就派、算在造；附近丢过建筑、自己刚挨打都不派，5 秒后派；`macro.placement.safe: false` 也照样查、不派；`finish_abandoned: false` 算在造、不放新的（原来的问题）；神族、虫族不管。`tests/test_wiring.py` 查 `Services.danger` 接上了。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/pipeline.py`、`copilot/micro/base.py` 是核心），没跑整个 lean，用 `--only` 跑了补人口、放位置的项目：
+- `copilot suite lean --only abandoned_depot,safe_placement,auto_cancel,macro,auto_step,sim-t-tvz211,logcheck,protoss_macro`（`runs/suite-lean-20261215-083547`）：6 项 PASS，两项 FAIL：
+  - safe_placement：关的那段（`macro.placement.safe: false`）第二个补给站放在 (27,54)，蟑螂打死 SCV 后，第一版的接着造跟着 `safe: false` 不查，一连派了 SCV 过去，丢了 5 个 SCV，补给站最后造完，只取消了 1 次（要 2 次）。改了两处：接着造不管 `macro.placement.safe` 都查；safe_placement 关的那段把 `finish_abandoned` 也关了（它演的是偏差 295、299 以前的 Steven 那局）。
+  - auto_cancel（虫族，没走改过的代码）：场景自己让工蜂造进化腔，游戏拒了（`CantBuildLocationInvalid`），开的那段没有建筑可取消。12-04 的 `scenario-auto_cancel-20261204-223820` 也这样 FAIL 过，是场景偶尔放不下。
+- 改完 `copilot suite lean --only safe_placement,auto_cancel,abandoned_depot`（`runs/suite-lean-20261215-084507`）3 项全 PASS（safe_placement 关的那段回到原来的数字：两次都在 (27,54)，两次都被取消，丢 2 个 SCV）；`copilot suite nightly --only auto-terran`（`runs/suite-nightly-20261215-084703`）PASS。第一轮 PASS 的那几项没在改完以后重跑（改的只是派人前多查一次，只会少派）。
+
+**偏差 299**：设计里没有这条。3 秒、5 秒再派、“自己 5 秒内掉过血也算不安全”是我定的：一个补给站造 21 秒，等 3 秒不多；躲技能把 SCV 拉开一般不到 3 秒。
+
+### auto_step 的建筑：同样的问题，没一起做
+
+auto_step 替你造的建筑（你自己造的兵营、工厂也一样）SCV 死了也停在半截：教练的 build 进度把在造的算“有了”（`BuildTracker.have`），auto_step 不会再造，也没人接着造。这次没一起做：判断没人造和安全的代码能直接用，但 auto_step 的租约是按 build 步骤记的（试了几次、“帮你造了”那句话），要接上得另开一条路；而且“谁的半截建筑该接着造”（只管 auto_step 下的，还是你造的也管）要 Steven 定。
+
+### 已知问题、没做的
+
+- 你自己把 SCV 从补给站上拉走（不想造了），3 秒后副驾会派一个 SCV 接着造；你拉走的那个去采矿了，3 秒后也可能被挑回去。人族很少故意停补给站；嫌烦就 `finish_abandoned: false`。
+- 躲技能（effect_dodge）把正在造的 SCV 拉开超过 3 秒，也会派别人；它回来时原来那条造命令会怎样（游戏拒，还是也去接着造）没验证。
+- 看不见的敌人打死了 SCV、没打补给站：算安全，会再派一个过去，可能又被打死。“丢过建筑”那条只记建筑，不记 SCV。
+- 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md` 安全放置那节的第 4 条）。

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from copilot.coach.messages import Messages
     from copilot.coach.rules import GasSoon
     from copilot.macro.base import NextStep
+    from copilot.macro.danger import Danger
 
 __all__ = ["Behavior", "BehaviorBase", "Command", "LeaseRequest", "ModedBehavior", "Services"]
 
@@ -72,6 +73,10 @@ class Services:
     lease_of: Callable[[int], Lease | None] | None = None
     tag_state: Callable[[int, int], TagState] | None = None  # (tag, loop) -> its state
     messages: Messages | None = None  # the coach's words, in the game's language
+    # the copilot's buildings lost lately and the enemies in reach (Copilot.danger,
+    # copilot/macro/danger.py): auto_supply finishes an abandoned depot only where it is safe
+    # (deviation 299)
+    danger: Callable[[], Danger] | None = None
 
     def behavior(self, behavior_id: str) -> Behavior | None:
         """Another behavior of this game by its id; None when it was not built."""

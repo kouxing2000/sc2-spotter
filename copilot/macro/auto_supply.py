@@ -66,6 +66,25 @@ session's protoss_cocontrol): the lease is kept, the build order is sent again, 
 not done until the building is placed. Then the group order is restored: a probe follows it at
 once; an SCV, which must stay for the whole build, gets it queued behind the build and goes
 when the depot is done (not back to mining).
+
+Abandoned depots (Steven, 2026-12-15: "两个都修"; deviation 299; `finish_abandoned`), Terran
+only: a Protoss building finishes alone, a Zerg drone becomes the building. A depot being built
+whose SCV died or was pulled away stood half-built, counted as on the way, so no new depot came
+and nobody finished it: a supply block in a fight (seen in safe_placement's run -214603). Now a
+depot being built is abandoned when no SCV has an order on it (a build order at its spot, as a
+new one has, or on its tag, as a resumed one has; a right-click on it) and its build progress
+has not risen for `abandoned_after_s` (3 s; burnysc2's structures_without_construction_SCVs
+asks the same two things). Then, by macro.placement's checks on its spot (copilot/macro/
+danger.py: no building of ours lost near it lately, no visible enemy in reach; with
+macro.placement.safe off too), and not hit within danger.HURT_S:
+  safe     still on the way; the nearest mining SCV (not carrying, if one is) is sent to finish
+           it: a right-click (SMART) on it, as a player resumes one. The lease ends once the
+           SCV builds (restore keep, as a new depot's); one that never got there is asked
+           again RESUME_RETRY_S later
+  unsafe   not on the way, so a new depot is wanted as if it were not there (and goes to a
+           safe spot); the shell is left (auto_cancel cancels it if it is dying), and finished
+           once it is safe again
+An SCV the human ordered within min_human_quiet_ms is not taken (the lease manager's rule 4).
 """
 
 from __future__ import annotations
@@ -74,11 +93,15 @@ import math
 from collections import deque
 from collections.abc import Callable
 
+from sc2.constants import IS_CONSTRUCTING_SCV
+from sc2.ids.ability_id import AbilityId
+
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.ledger import SPENDING
 from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.macro.auto_worker import AutoWorker
 from copilot.macro.base import MacroBase
+from copilot.macro.danger import Danger
 from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distance
@@ -86,6 +109,14 @@ from copilot.snapshot import ObservedCommand, Point, Snapshot, UnitView, distanc
 ORDER_SETTLE_S = 2.0  # a just-sent build order counts as "on the way" this long, seen or not
 RESERVE_S = 15.0  # a depot spot is held this long for an SCV walking to it
 MIN_RATE_SPAN_S = 5.0  # less history than this: no rate yet
+# Abandoned depots (deviation 299): an SCV's right-click on a building being made builds it on;
+# the orders that build (burnysc2's is_constructing_scv): a new one's target is the spot, a
+# resumed one's the structure's tag
+SMART = AbilityId.SMART.value
+TERRAN_BUILDS = frozenset(a.value for a in IS_CONSTRUCTING_SCV)
+RESUME_RETRY_S = 5.0  # a depot an SCV was sent to finish: not asked again for this long
+SAME_SPOT = 1.0  # a build order's point this near a structure's center is for it
+TERRAN_WORKER = "SCV"  # the one worker that builds a structure all along and can resume one
 # SPENDING (now in copilot/lease/ledger.py, which also uses it): orders that cost money (rule 3:
 # burnysc2's names): build, train (warp-ins and larva too), research, upgrade-to and morph
 SPEND_SLACK_LOOPS = 4  # the human's order may show up a step before the money is seen gone
@@ -130,11 +161,24 @@ class AutoSupply(MacroBase):
         # wire(): auto_worker's opening_keep, the minerals the build's opening structure keeps
         # (Z46: the 12 pool before the 13 overlord)
         self.build_keep: Callable[[Snapshot], int] | None = None
+        # abandoned depots (deviation 299): depot tag -> (its build progress, game seconds it
+        # last rose); this step's abandoned ones and, of them, the unsafe ones' tags
+        self._progress: dict[int, tuple[float, float]] = {}
+        self._abandoned_loop = -1
+        self._abandoned: list[UnitView] = []
+        self._unsafe: frozenset[int] = frozenset()
+        self._resume_for: dict[int, int] = {}  # SCV tag -> the depot it is sent to finish
+        self._resume_asked: dict[int, int] = {}  # depot tag -> loop an SCV was last asked for it
+        self._refused: dict[int, int] = {}  # SCV tag -> loop the lease manager refused it
+        self.resumes = 0  # SCVs sent to finish a depot this game
+        self.danger: Callable[[], Danger] | None = None  # wire(): Copilot.danger
 
     def wire(self, services: Services) -> None:
         """It looks ahead at what the production buildings take (deviation 169) and could
         start now (172), with its supply building's build time (170); the build's opening
-        structure goes first (Z46, auto_worker's opening_keep)."""
+        structure goes first (Z46, auto_worker's opening_keep); an abandoned depot is finished
+        only where it is safe (299)."""
+        self.danger = services.danger
         self.production = services.production_rate
         self.burst = services.idle_burst
         build_time = services.build_time
@@ -246,13 +290,14 @@ class AutoSupply(MacroBase):
         """Depots on the way: unfinished ones or SCVs carrying the order, the larger of the two
         (an SCV keeps the order while it builds, and `is_constructing` is set from the order, so
         walking and building look alike), plus orders just sent that the observation does not
-        show yet. Also drops the reservation of a spot once a depot stands there."""
+        show yet. Also drops the reservation of a spot once a depot stands there. An abandoned
+        depot where it is not safe is not on the way (deviation 299)."""
         settle, keep = seconds_to_loops(ORDER_SETTLE_S), seconds_to_loops(RESERVE_S)
-        unfinished = [
-            u.position
-            for u in snap.own.values()
-            if u.type_name in self.depots and u.build_progress < 1.0
+        standing = [
+            u for u in snap.own.values() if u.type_name in self.depots and u.build_progress < 1.0
         ]
+        unsafe = self.unsafe_abandoned(snap)
+        unfinished = [u.position for u in standing]
         build = self.build_ability
         ordered = sum(1 for u in snap.own.values() if any(o.ability_id == build for o in u.orders))
         unseen = 0
@@ -267,7 +312,134 @@ class AutoSupply(MacroBase):
                 del self._sent[tag]  # standing, gone, or given up: no longer reserved
             elif not has_order:
                 unseen += 1
-        return max(len(unfinished), ordered) + unseen
+        counted = sum(1 for u in standing if u.tag not in unsafe)
+        return max(counted, ordered) + unseen
+
+    # ------------------------------------------------------------ abandoned depots (299)
+
+    def finishes(self) -> bool:
+        """finish_abandoned is on and the race's worker builds all along (Terran's SCV)."""
+        return self.supply.finish_abandoned and self.race.worker == TERRAN_WORKER
+
+    def abandoned(self, snap: Snapshot) -> list[UnitView]:
+        """This step's abandoned depots (the module docstring): being built, no SCV with an
+        order on it, its progress not risen for abandoned_after_s. Also works out which of
+        them are not safe (`unsafe_abandoned`). None while finishes() is off."""
+        if snap.loop == self._abandoned_loop:
+            return self._abandoned
+        self._abandoned_loop = snap.loop
+        if not self.finishes():
+            self._progress, self._abandoned, self._unsafe = {}, [], frozenset()
+            return self._abandoned
+        building = [
+            u
+            for u in snap.own.values()
+            if u.type_name in self.depots and u.build_progress < 1.0 and snap.alive(u.tag)
+        ]
+        progress: dict[int, tuple[float, float]] = {}
+        for u in building:
+            before = self._progress.get(u.tag)
+            if before is None or u.build_progress > before[0] + 1e-6:
+                progress[u.tag] = (u.build_progress, snap.time)  # new, or it rose
+            else:
+                progress[u.tag] = (u.build_progress, before[1])
+        self._progress = progress
+        wait = self.supply.abandoned_after_s
+        stalled = [u for u in building if snap.time - progress[u.tag][1] >= wait]
+        if stalled:
+            tags, points = self._worked_on(snap)
+            stalled = [
+                u
+                for u in stalled
+                if u.tag not in tags and all(distance(p, u.position) >= SAME_SPOT for p in points)
+            ]
+        self._abandoned = stalled
+        self._unsafe = frozenset(u.tag for u in stalled if not self.safe(u, snap))
+        return stalled
+
+    def unsafe_abandoned(self, snap: Snapshot) -> frozenset[int]:
+        """Tags of this step's abandoned depots that are not safe to finish now."""
+        self.abandoned(snap)
+        return self._unsafe
+
+    def _worked_on(self, snap: Snapshot) -> tuple[set[int], list[Point]]:
+        """What the race's workers have orders on: units (a resumed build, a right-click) and
+        the spots of their build orders (a new building's)."""
+        tags: set[int] = set()
+        points: list[Point] = []
+        for w in snap.own.values():
+            if w.type_name != self.race.worker:
+                continue
+            for o in w.orders:
+                if o.target_tag is not None:
+                    tags.add(o.target_tag)
+                elif o.ability_id in TERRAN_BUILDS and o.target_point is not None:
+                    points.append(o.target_point)
+        return tags, points
+
+    def safe(self, depot: UnitView, snap: Snapshot) -> bool:
+        """macro.placement's checks on its spot (no building of ours lost near it lately, no
+        visible enemy in reach), and not hit within danger.HURT_S. Checked with
+        macro.placement.safe off too (it is about where to place; safe_placement's off trial
+        sent five SCVs one after another to a depot in a roach's range); safe when not wired
+        (a test)."""
+        danger = self.danger() if self.danger is not None else None
+        if danger is None:
+            return True
+        if danger.hurt_lately(depot.tag, snap.time):
+            return False
+        half = self.race.supply_footprint / 2
+        return danger.check(snap, half).why(depot.position) is None
+
+    def resume_requests(self, snap: Snapshot) -> list[LeaseRequest]:
+        """A lease for the nearest mining SCV to each safe abandoned depot no SCV was sent to
+        within RESUME_RETRY_S."""
+        abandoned = self.abandoned(snap)
+        retry = seconds_to_loops(RESUME_RETRY_S)
+        self._resume_asked = {
+            t: at for t, at in self._resume_asked.items() if snap.loop - at < retry
+        }
+        self._refused = {t: at for t, at in self._refused.items() if snap.loop - at < retry}
+        found: list[LeaseRequest] = []
+        taken = set(self._refused)
+        for depot in abandoned:
+            if depot.tag in self._unsafe or depot.tag in self._resume_asked:
+                continue
+            unit = self.builder(snap, depot.position, taken)
+            if unit is None:
+                continue
+            taken.add(unit.tag)
+            self._resume_for[unit.tag] = depot.tag
+            self._resume_asked[depot.tag] = snap.loop
+            reason = (
+                f"finish {depot.type_name} {depot.tag} at {depot.build_progress:.2f}: "
+                f"no SCV builds it"
+            )
+            found.append(self.request(unit.tag, reason=reason))
+        return found
+
+    def note_rejected(self, request: LeaseRequest, rule: int, loop: int) -> None:
+        """The lease manager refused an SCV sent to finish a depot (the human ordered it just
+        now, another behavior has it): another one is picked next step, not this one for
+        RESUME_RETRY_S."""
+        depot = self._resume_for.pop(request.tag, None)
+        if depot is not None:
+            self._resume_asked.pop(depot, None)
+            self._refused[request.tag] = loop
+
+    def resume_done(self, unit: UnitView, depot_tag: int, lease: Lease, snap: Snapshot) -> bool:
+        """The SCV builds it (restore keep), or it is done or gone; or the SCV's order on it is
+        not there ORDER_SETTLE_S after it was sent (refused, or taken away): asked again after
+        RESUME_RETRY_S."""
+        issued = lease.last_issued
+        if issued is None or snap.step <= issued.step:
+            return False
+        depot = snap.own.get(depot_tag)
+        if depot is None or depot.build_progress >= 1.0 or unit.is_constructing:
+            return True
+        if any(o.target_tag == depot_tag for o in unit.orders):
+            return False  # on its way
+        return snap.loop - issued.loop >= seconds_to_loops(ORDER_SETTLE_S)
 
     def in_progress(self, snap: Snapshot) -> bool:
         return self.on_the_way(snap) > 0
@@ -305,14 +477,31 @@ class AutoSupply(MacroBase):
         """Spots of depots ordered but not started: the bot does not place another there."""
         return [spot for _, spot in self._sent.values()]
 
-    def builder(self, snap: Snapshot, spot: Point) -> UnitView | None:
-        mining = [u for u in self.workers(snap) if u.order and u.order.ability_id in self.mining]
+    def builder(
+        self, snap: Snapshot, spot: Point, taken: set[int] | frozenset[int] = frozenset()
+    ) -> UnitView | None:
+        """The mining worker nearest the spot, not carrying if one is (not one in `taken`)."""
+        mining = [
+            u
+            for u in self.workers(snap)
+            if u.order and u.order.ability_id in self.mining and u.tag not in taken
+        ]
         mining = self.off_gas(mining, snap)
         empty = [u for u in mining if not u.is_carrying]
         pool = empty or mining
         return min(pool, key=lambda u: distance(u.position, spot)) if pool else None
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
+        """SCVs to finish the abandoned depots (deviation 299), then a new supply building."""
+        resume = self.resume_requests(snap) if self.finishes() else []
+        found = self.new_supply(snap)
+        if any(r.tag == f.tag for r in resume for f in found):
+            return resume  # the same SCV: the new depot's builder is picked next step
+        for request in found:
+            self._resume_for.pop(request.tag, None)  # an old resume's SCV builds a new depot
+        return resume + found
+
+    def new_supply(self, snap: Snapshot) -> list[LeaseRequest]:
         # The depot's minerals are held from the other macro behaviors (Budget) as soon as one
         # is wanted, also while the bot still looks for a spot: auto_worker runs after it. SC2
         # takes the money when the worker gets the build order (scenario money, 2026-11-24),
@@ -398,6 +587,12 @@ class AutoSupply(MacroBase):
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
         issued = lease.last_issued
+        depot = self._resume_for.get(unit.tag)
+        if depot is not None:  # sent to finish an abandoned depot: right-click it, once
+            if issued is not None:
+                return None
+            self.resumes += 1
+            return Command(SMART, target_tag=depot)
         if issued is not None:
             if lease.following_group_order() and not self.placed(issued.command, snap):
                 return self.reassert(unit, lease)
@@ -431,6 +626,12 @@ class AutoSupply(MacroBase):
         )
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        depot = self._resume_for.get(unit.tag)
+        if depot is not None:
+            finished = self.resume_done(unit, depot, lease, snap)
+            if finished:
+                del self._resume_for[unit.tag]
+            return finished
         issued = lease.last_issued
         if issued is None or snap.step <= issued.step:
             return False
