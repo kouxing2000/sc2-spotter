@@ -219,7 +219,7 @@ def test_a_scenario_rig_runs_the_items_whose_scenarios_import_it(ctx: ch.Context
 
 def test_a_core_importer_makes_a_helper_core(ctx: ch.Context) -> None:
     targets = ch.by_import("copilot/micro/air.py", ctx, set())
-    assert {t for t, _ in targets} == {"auto_join", "kite", "low_hp_retreat"}
+    assert {t for t, _ in targets} == {"auto_join", "kite", "low_hp_retreat", "effect_dodge"}
     graph_paths, importers = ch.import_graph()
     assert "copilot.bot" in importers["copilot.macro.placement"]  # why placement is mapped
     assert graph_paths["copilot.micro.air"] == "copilot/micro/air.py"
@@ -248,10 +248,10 @@ def test_a_group_plays_whole_when_one_part_is_picked(ctx: ch.Context) -> None:
     # t-arena with join and kite_amove alone failed kite_amove (a trial timed out), the whole
     # group passed: a part's game depends on the parts before it (scenarios/changed.py)
     picked = pick(ctx, change("scenarios/kite_amove.py", "x = 1\n", "x = 2\n"))
-    assert {"lowhp", "join", "kite_amove", "fire_back", "storm"} <= set(picked.why)
+    assert {"lowhp", "join", "kite_amove", "fire_back", "storm", "air_dodge"} <= set(picked.why)
     assert picked.why["storm"] == ["in t-arena's game (a group plays whole)"]
     runs = ch.commands(load_suites()[ch.POOL], set(picked.why))
-    t_arena = ["lowhp", "join", "kite_amove", "fire_back", "storm"]
+    t_arena = ["lowhp", "join", "kite_amove", "fire_back", "storm", "air_dodge"]
     assert t_arena in [[i.name for i in r] for r in runs]
 
 

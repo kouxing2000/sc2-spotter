@@ -23,7 +23,7 @@ lean:
         covers: [idle_worker, idle_worker.balance, auto_worker, coach]
       - banelings: scenario banelings --compare  # 5 trials a side: with 3 the gain swung 1.67-3.33 around the 2.0 line (2026-11-25)
         covers: [baneling_split]
-      - t-arena:  # Terran in the arena; storm last (it turns debug upgrades on)
+      - t-arena:  # Terran in the arena; storm and air_dodge last (they turn debug upgrades on)
           - lowhp: scenario lowhp
             covers: [low_hp_retreat]
           - join: scenario join
@@ -34,6 +34,8 @@ lean:
             covers: [low_hp_retreat, low_hp_retreat.fire_back]
           - storm: scenario storm
             covers: [effect_dodge]
+          - air_dodge: scenario air_dodge  # flyers dodge bile and storm, on and off; not a BC mid-jump or mid-Yamato (2026-12-14; deviation 296)
+            covers: [effect_dodge, effect_dodge.air, rule3]
       - p-arena:  # Protoss in the arena; blink last (debug upgrades)
           - join-protoss: scenario join --race protoss  # the fight check for every race (Steven 2026-11-25)
             covers: [auto_join]

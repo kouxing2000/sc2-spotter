@@ -73,6 +73,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.storm",
         "enemy storm (or --effect bile) on idle marines; effect_dodge within 4 frames; --compare",
     ),
+    "air_dodge": (
+        "scenarios.air_dodge",
+        "a battlecruiser and a viking under biles and a storm, effect_dodge on and off; a BC "
+        "mid-jump and mid-Yamato under a bile is left alone (deviation 296)",
+    ),
     "lowhp": (
         "scenarios.lowhp",
         "a hurt marine under attack: low_hp_retreat backs it off; --compare: on/off, lived?",

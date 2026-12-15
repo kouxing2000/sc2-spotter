@@ -43,6 +43,8 @@ FEATURES = {
     "one shot on the way back when ready and an enemy is in range, only runs below run_below "
     "(deviation 290)",
     "auto_join.air": "behaviors.auto_join.air: idle flyers join a fight they can shoot (242)",
+    "effect_dodge.air": "behaviors.effect_dodge.air: flyers dodge the effects that hit air "
+    "(threats.air_effects), not mid-Yamato or mid-jump (deviation 296; air_dodge)",
     "auto_repair.crew": "macro.auto_repair.repairers_max, repair_target_s: SCVs by the health "
     "missing (deviation 250; terran_repair: a BC from 25% gets 4, repaired in about 15 s)",
     "lease.keep_channels": "lease.keep_channels: a unit casting a Yamato is taken by no other "

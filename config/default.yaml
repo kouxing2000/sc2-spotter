@@ -101,6 +101,12 @@ behaviors:
     margin: 0.5               # trigger: effect radius + unit radius + margin (section 6)
     done_extra: 0.5           # done when this much further out than the trigger edge
     min_flee: 1.0             # shortest move target
+    # Steven 2026-12-14 (deviation 296): "我们的大和怎么不会躲火蟑螂的攻击呢？", "三个都改".
+    # Flying units dodge too, the effects that hit air (threats.air_effects); not one carrying
+    # a Yamato or a Tactical Jump. false: ground units only, as before
+    air: true
+    air_margin: 1.0           # its way out enters no enemy anti-air's range + this it is not in, if it can
+    air_skip: [LIBERATORAG, INTERCEPTOR]  # sieged: it cannot move; the carrier's
   baneling_split:
     enabled: true
     priority: 90
@@ -730,6 +736,11 @@ threats:
     RAVAGERCORROSIVEBILECP: 0.5 # ravager corrosive bile, before it lands
     NUKEPERSISTENT: 8.0         # tactical nuke target
     LURKERMP: 0.5               # lurker spines (one position per spine segment)
+  # Of those, the ones that hit flying units too: flyers dodge only these (deviation 296). No
+  # game data says what an effect hits. Measured (scenario air_dodge): a bile and a storm hit a
+  # battlecruiser and a viking; lurker spines are ground only (the game data's LURKERMPBURROWED
+  # weapon: Ground), so not here. The nuke: the known game rules, 待核实
+  air_effects: [PSISTORMPERSISTENT, RAVAGERCORROSIVEBILECP, NUKEPERSISTENT]
   banelings: [BANELING]     # enemy unit types baneling_split runs from
   # (ground, air) ranges of units the game data gives no weapon, for the flyers' rules (kite,
   # low_hp_retreat, auto_join; deviation 240). Unverified (scenario air_moving: no weapon in the data)

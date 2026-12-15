@@ -30,7 +30,7 @@ Each is `on` or `off`.
 
 | Name | What it does | Chat | Default |
 | --- | --- | --- | --- |
-| Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes. | `!dodge` | `on` |
+| Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes; flyers (a Battlecruiser, a Viking) out of storms, biles and nukes, never in the middle of a Tactical Jump or a Yamato. | `!dodge` | `on` |
 | Split (`baneling_split`) | Spreads your units when Banelings run in. | `!split` | `on` |
 | Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army, firing on the way when an enemy is already in range, at any life; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way). | `!retreat` | `on` |
 | Blink back (`blink_back`) | A Stalker low on health and out of shields blinks away (once Blink is researched). | `!blink` | `on` |

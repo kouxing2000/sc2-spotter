@@ -8,8 +8,8 @@
 
 # Micro (on / off)
 effect_dodge:
-  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes."
-  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围。"
+  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes; flyers (a Battlecruiser, a Viking) out of storms, biles and nukes, never in the middle of a Tactical Jump or a Yamato."
+  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围；空中单位（大和战舰、维京）也躲风暴、胆汁和核弹，战术跳跃和放大和炮的时候不动。"
 baneling_split:
   en: "Spreads your units when Banelings run in."
   zh: "毒爆虫冲过来时把兵散开。"

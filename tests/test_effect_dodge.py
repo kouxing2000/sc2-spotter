@@ -1,13 +1,18 @@
-"""effect_dodge: trigger, step and done (spec section 6), and preempting baneling_split."""
+"""effect_dodge: trigger, step and done (spec section 6), preempting baneling_split, and flyers
+(deviation 296: the effects that hit air, a straight flight out, not mid-Yamato or mid-jump)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 import pytest
-from fakes import Blocked, Game, config, effect, enemy, snapshot, unit
+from fakes import Blocked, Game, config, effect, enemy, order, snapshot, unit
+from sc2.ids.ability_id import AbilityId
 
 from copilot.lease.models import MOVE_MOVE, Lease, OrderSnapshot
 from copilot.micro.behaviors.effect_dodge import EffectDodge
-from copilot.snapshot import distance
+from copilot.snapshot import Point, UnitView, distance
 
 CFG = config()
 DODGE = EffectDodge(CFG.behaviors.effect_dodge, CFG.threats)
@@ -29,17 +34,14 @@ def test_triggers_inside_radius_plus_unit_radius_plus_margin() -> None:
     assert DODGE.find_triggers(outside) == []
 
 
-def test_ignores_own_unknown_flying_and_structures() -> None:
+def test_ignores_own_unknown_and_structures() -> None:
     at = (50.5, 50.0)
     own_storm = snapshot([unit(1, pos=at)], effects=[effect(STORM, (50.0, 50.0), enemy=False)])
     scan = snapshot([unit(1, pos=at)], effects=[effect("SCANNERSWEEP", (50.0, 50.0), radius=13)])
-    flyer = snapshot(
-        [unit(1, "MEDIVAC", pos=at, is_flying=True)], effects=[effect(STORM, (50.0, 50.0))]
-    )
     depot = snapshot(
         [unit(1, "SUPPLYDEPOT", pos=at, is_structure=True)], effects=[effect(STORM, (50.0, 50.0))]
     )
-    for snap in (own_storm, scan, flyer, depot):
+    for snap in (own_storm, scan, depot):
         assert DODGE.find_triggers(snap) == []
 
 
@@ -114,3 +116,127 @@ def test_storm_on_a_split_marine_is_taken_over_by_the_dodge() -> None:
     assert {"tag": victim, "reason": "preempted"}.items() <= next(
         e for e in releases if e["tag"] == victim
     ).items()
+
+
+# ---------------------------------------------------------------- flyers (deviation 296)
+
+BILE = "RAVAGERCORROSIVEBILECP"
+NUKE = "NUKEPERSISTENT"
+YAMATO = AbilityId.YAMATO_YAMATOGUN.value  # 401
+JUMP = AbilityId.EFFECT_TACTICALJUMP.value  # 2358
+
+
+def bc(tag: int = 1, pos: Point = (50.0, 50.0), **kw: Any) -> UnitView:
+    """A battlecruiser: the game's radius and speed, burnysc2's ranges."""
+    values = {"radius": 1.25, "speed": 2.62, "health_max": 550.0, "air_range": 6.0, **kw}
+    return unit(tag, "BATTLECRUISER", pos=pos, is_flying=True, ground_range=6.0, **values)
+
+
+def hydra(tag: int, pos: Point) -> UnitView:
+    """Anti-air: air range 5, radius 0.625."""
+    return unit(tag, "HYDRALISK", pos=pos, ground_range=5.0, air_range=5.0, radius=0.625)
+
+
+def test_flyers_dodge_bile_storm_and_nuke_not_lurker_spines() -> None:
+    """Steven's battlecruiser under a ravager's bile (his game 20261214-204641: SCVs dodged 52
+    times, marines 7, a battlecruiser never). Reach: radius + 1.25 + margin 0.5."""
+    for name, radius in ((BILE, 0.5), (STORM, 1.5), (NUKE, 8.0)):
+        inside = bc(pos=(50.0 + radius + 1.7, 50.0))
+        snap = snapshot([inside], effects=[effect(name, (50.0, 50.0), radius=radius)])
+        assert [r.tag for r in DODGE.find_triggers(snap)] == [1], name
+    medivac = unit(2, "MEDIVAC", pos=(50.5, 50.0), is_flying=True, radius=0.75)
+    assert len(DODGE.find_triggers(snapshot([medivac], effects=[effect(STORM, (50.0, 50.0))]))) == 1
+    # lurker spines hit ground only: the marine on the line steps off, the BC above it stays
+    spines = effect("LURKERMP", (50.0, 50.0), (51.0, 50.0), radius=0.5)
+    snap = snapshot([bc(1, pos=(50.5, 50.0)), unit(2, pos=(51.0, 50.3))], effects=[spines])
+    assert [r.tag for r in DODGE.find_triggers(snap)] == [2]
+
+
+def test_a_flyer_flies_out_over_ground_nobody_walks() -> None:
+    """No pathing for a flyer: where nothing is pathable the marine has no way out, the BC has
+    one, clear of the bile, and is done there."""
+    nowhere = Blocked(lambda p: True)
+    ship, marine = bc(1, pos=(50.3, 50.0)), unit(2, pos=(49.8, 50.0))
+    snap = snapshot(
+        [ship, marine], effects=[effect(BILE, (50.0, 50.0), radius=0.5)], terrain=nowhere
+    )
+    assert [r.tag for r in DODGE.find_triggers(snap)] == [1]
+    command = DODGE.step(ship, LEASE, snap)
+    assert command is not None and command.ability_id == MOVE_MOVE and command.target_point
+    assert DODGE.clear_of(ship, command.target_point, DODGE.zones(snap, flying=True))
+    assert DODGE.done(replace(ship, position=command.target_point), LEASE, snap)
+
+
+def test_flyers_off_or_skipped_stay() -> None:
+    storm = [effect(STORM, (50.0, 50.0))]
+    off_cfg = config({"behaviors": {"effect_dodge": {"air": False}}})
+    off = EffectDodge(off_cfg.behaviors.effect_dodge, off_cfg.threats)
+    snap = snapshot([bc(1, pos=(50.5, 50.0)), unit(2, pos=(50.5, 51.0))], effects=storm)
+    assert [r.tag for r in off.find_triggers(snap)] == [2]  # as before 2026-12-14
+    sieged = unit(3, "LIBERATORAG", pos=(50.5, 50.0), is_flying=True, radius=0.75)
+    interceptor = unit(4, "INTERCEPTOR", pos=(49.5, 50.0), is_flying=True, radius=0.25)
+    assert DODGE.find_triggers(snapshot([sieged, interceptor], effects=storm)) == []
+
+
+@pytest.mark.parametrize("ability", [YAMATO, JUMP], ids=["yamato", "tactical_jump"])
+def test_a_battlecruiser_casting_a_yamato_or_jumping_is_left_alone(ability: int) -> None:
+    bile = [effect(BILE, (50.0, 50.0), radius=0.5)]
+    casting = bc(1, pos=(50.3, 50.0), orders=[order(ability, (70.0, 50.0))])
+    assert DODGE.find_triggers(snapshot([casting], effects=bile)) == []
+    moving = bc(1, pos=(50.3, 50.0), orders=[order(MOVE_MOVE, (70.0, 50.0))])
+    assert len(DODGE.find_triggers(snapshot([moving], effects=bile))) == 1
+
+
+def test_the_pipeline_leaves_a_jumping_battlecruiser_and_takes_a_moving_one() -> None:
+    """The lease manager lets an emergency through a channelled cast (deviation 247), so the
+    dodge itself must not ask for one: a jump is the player's own way out."""
+    game = Game()
+    game.add(
+        bc(1, pos=(50.3, 50.0), orders=[order(JUMP, (20.0, 20.0))]),
+        bc(2, pos=(60.3, 50.0), orders=[order(MOVE_MOVE, (70.0, 50.0))]),
+    )
+    game.effects = [effect(BILE, (50.0, 50.0), radius=0.5), effect(BILE, (60.0, 50.0), radius=0.5)]
+    _, sent = game.tick()
+    leases = game.copilot.manager.leases
+    assert 1 not in leases and 1 not in {tag for tag, _ in sent}
+    assert leases[2].behavior == "effect_dodge" and 2 in {tag for tag, _ in sent}
+
+
+def test_a_flyer_keeps_out_of_anti_air_it_is_not_in() -> None:
+    """Straight away (east, its facing: the bile is under it) ends in a hydralisk's reach
+    (5 + 0.625 + 1.25 + air_margin 1 = 7.875); another angle of the fan does not."""
+    ship = bc(1, pos=(50.0, 50.0), facing=0.0)
+    far = hydra(900, (60.0, 50.0))
+    snap = snapshot([ship], [far], effects=[effect(BILE, (50.0, 50.0), radius=0.5)])
+    target = DODGE.move_target(ship, snap, DODGE.zones(snap, flying=True))
+    assert target is not None and distance(target, far.position) > 7.875
+    assert abs(target[1] - 50.0) > 0.5  # not straight east
+
+
+def test_a_flyer_in_range_already_or_boxed_in_still_flies_out() -> None:
+    """A hydralisk already shooting it does not block the way (straight away, toward it); a
+    ring of them it is not in blocks every angle, and the bile's damage is certain: any flight
+    out (straight away)."""
+    ship = bc(1, pos=(50.0, 50.0), facing=0.0)
+    bile = [effect(BILE, (50.0, 50.0), radius=0.5)]
+    near = snapshot([ship], [hydra(900, (55.0, 50.0))], effects=bile)
+    target = DODGE.move_target(ship, near, DODGE.zones(near, flying=True))
+    assert target is not None and target[1] == pytest.approx(50.0) and target[0] > 50.0
+    ring = [
+        hydra(900 + i, (50.0 + 8.5 * c, 50.0 + 8.5 * s))
+        for i, (c, s) in enumerate(
+            [
+                (1, 0),
+                (0.7071, 0.7071),
+                (0, 1),
+                (-0.7071, 0.7071),
+                (-1, 0),
+                (-0.7071, -0.7071),
+                (0, -1),
+                (0.7071, -0.7071),
+            ]
+        )
+    ]
+    boxed = snapshot([ship], ring, effects=bile)
+    target = DODGE.move_target(ship, boxed, DODGE.zones(boxed, flying=True))
+    assert target is not None and target[1] == pytest.approx(50.0) and target[0] > 50.0

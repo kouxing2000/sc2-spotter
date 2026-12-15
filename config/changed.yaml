@@ -199,6 +199,7 @@ sections:
   behaviors: core               # a key that is no behavior's
   macro: core
   threats.effects: effect_dodge
+  threats.air_effects: effect_dodge
   threats.banelings: [baneling_split, auto_join]
   threats.weapon_ranges: [kite, low_hp_retreat, auto_join]
   threats: core

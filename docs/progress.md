@@ -11644,3 +11644,72 @@ Steven 玩完 `runs/20261214-204641`（人族 fastbc 对虫族 Harder Power）�
 - 规则 7：配置 `coach.scout.report_new_only`（`config/default.yaml`、`copilot/config.py`，引 Steven 原话），话在 `config/messages.zh.yaml` / `messages.en.yaml` 的 `scout_new`、`scout_new_bases`、`scout_base`；新单测 7 个（那局重放、气矿/补给/防御/数量不算、分矿按数量、飞过去的指挥中心、判断算说过、一键探路算说过、英文），原来那个改成开关关着时的整串；场景 `scout`（lean 里）66 秒在我们主矿边上给对面放一个指挥中心、一个工厂、一个光子炮台，查“又开了一个分矿，新发现：工厂”恰好一次、在 6 秒内，兵营（野建筑那句已经说了）和炮台不说，屏幕上有 `| new `。`config/changed.yaml` 不用改（`coach.{rule}` 已经把新键映射到 `coach.scout`）。
 - 文档：`builds/protoss/README.md`、`docs/manual-test.md`、`docs/features.md`、`docs/features.zh.md`、`docs/assists.yaml`（`copilot docs` 重写了 README 的功能表）。
 - 跑了：`copilot scenario scout`（神族）PASS，墙钟 27 秒（`runs/scenario-scout-20261214-212705`）：10.2 秒侦查提醒，35.4、60.5 秒两次“很久没看对面了”，62.1 秒“发现对面的野兵营：可能要早攻，先守”，69.6 秒“又开了一个分矿，新发现：工厂”，屏幕 `SCOUT: seen 0:00 ago | new 1:10: +1 base, Factory | RUSH?`。`copilot suite lean --changed`：25 项全过（`runs/suite-lean-changed-20261214-212800`，scout 32 秒；几项的 tries 大于 1 是两个游戏位都被别的会话占着在等）。ruff check、ruff format --check、mypy、`copilot docs --check` 全过，SC2PATH 指向空目录 pytest 2948 个全过（有一次 `test_gui.py::test_the_window_settles_whatever_its_size` 没过，单跑和再跑整套都过，跟这次改动无关）。人族、虫族的 `scout --race` 不在 lean 里，没跑。
+## 空中单位躲技能（2026-12-14；偏差 296）
+
+Steven 看自己那局（`runs/20261214-204641`）问“我们的大和怎么不会躲火蟑螂的攻击呢？”，同意三项都改（“三个都改”：空中单位躲打得到空中的效果、跃迁和大和炮中不打断、飞的路线按空中单位走）。那局 effect_dodge 接管了 SCV 52 次、陆战队 7 次，大和一次也没有：`eligible()` 把所有空中单位都排除了，可是破坏者的腐蚀胆汁、灵能风暴、核弹都打得到空中。
+
+### 改了什么（偏差 296）
+
+`copilot/micro/behaviors/effect_dodge.py`：
+- **空中单位也躲**（`behaviors.effect_dodge.air: true`），只躲打得到空中的效果：`threats.air_effects`（风暴、胆汁、核弹），不躲潜伏者的地刺（只打地面）。`air: false` 和以前一样只管地面兵。`air_skip`：架起来的解放者（动不了，租约管理器也会拒绝）和航母的拦截机（归航母管）。
+- **往哪飞**：同样的角度（正背着效果中心，±30、±60、±90 度）和长度（1、1.5、2 倍），但飞直线、不看地面能不能走，只要在可玩区域里（`copilot/micro/air.py` 的 `Air.clear`，和放风筝、残血撤退的空中单位同一套）。先找不飞进本来不在的敌方对空射程 + `air_margin`（1 格）的点；每个点都会飞进去时，照样飞出去（胆汁、风暴是一定挨的，对空只是可能挨）。已经在打它的对空不挡路：躲一下只有 2–3 格，离它近一点没关系（残血撤退的“不靠近”规则在这里会让被包围的大和哪儿也去不了）。
+- **不打断引导中的施法**：第一个命令是大和炮（YAMATO_YAMATOGUN 401）或战术跳跃（EFFECT_TACTICALJUMP 2358，两个号在 burnysc2 里查过，就是 `copilot/lease/models.py` 的 `CHANNELS`）的单位不躲。租约管理器的 `keep_channels`（偏差 247）对紧急请求放行，而躲技能是唯一的紧急行为，所以在行为里自己挡（`manager.py` 和 `config.py` 那两处注释写上了）。理由：大和炮引导时下的命令只会排在炮后面（偏差 245 量过），躲不了，副驾却以为在躲；跳跃本身就是玩家在躲。
+- **别的空中施法**（渡鸦的技能、凤凰的引力束、蝰蛇的吞噬、腐化者的腐蚀喷射）和别的命令一样会被打断，躲完按 `restore: prior` 恢复原来的命令。没量过。
+- 配置（`config/default.yaml` 和 `copilot/config.py`，引了 Steven 的话）：`behaviors.effect_dodge.air`、`air_margin`、`air_skip`，`threats.air_effects`。`config/changed.yaml` 加 `threats.air_effects: effect_dodge`（不然改它会跑整个 lean）。
+
+**偏差**：规格第 6 节写的是“every own ground unit”。现在空中单位也躲，路线不按地面寻路。
+
+### 量到的（场景 air_dodge，规则 3）
+
+- 游戏数据：钻地潜伏者（LURKERMPBURROWED）的武器目标是 Ground，所以地刺不打空中，`air_effects` 不放 LURKERMP。观察里效果的半径：胆汁 0.5、风暴 1.5，和配置的备用值一样。
+- 胆汁打得到空中：躲技能关着时，大和和维京各挨一发，各掉 60。胆汁从出现到落地 1.43 秒（loop ÷ 22.4）。
+- 风暴打得到空中：一个风暴（只看到一个效果）在地图上 5.62 秒，站着不动的大和和维京各掉 109.6（比通常说的 80 多，没深究；HT 的能量设成正好 75，不会有第二个）。
+- 核弹没量（要幽灵、幽灵学院和核弹，摆起来麻烦），按已知规则写进 `air_effects`，配置里标了待核实。
+
+### 场景 `copilot scenario air_dodge`（新的，`scenarios/air_dodge.py`）
+
+人族、竞技场、不按真实速度，别的微操都关着；我方单位由合成玩家 hold position（只有副驾会动它们），敌方的施法单位也 hold：
+- **bile**（开、关，`--trials` 每边几次，最多 3）：大和和维京隔 3.5 格，两个破坏者在 8.5 格外，各朝一个的中心放胆汁。
+- **storm**（开、关）：大和和维京隔 1.5 格，高阶圣堂往两者中间放风暴（两个都在里面）。
+- **jump**（开）：合成玩家让大和战术跳跃到 12 格外，同一步破坏者朝大和放胆汁。
+- **yamato**（开）：合成玩家让大和对 9 格外的雷兽放大和炮（射程里、机枪打不到），同一步破坏者朝大和放胆汁。
+- 另外每次在 10 格外放 3 个站着的陆战队（见下面“规则 5 的份额”）。
+
+结果（`runs/scenario-air_dodge-20261214-213839`，墙钟 22.5 秒，游戏 43 秒；lean 里那次 `runs/scenario-together-t-arena-20261214-214637` 的 parts/air_dodge 数字一样，4.1 秒）：
+
+| 试验 | 躲技能 | 挨打的（共 2 个） | 掉血 大和 / 维京 |
+| --- | --- | --- | --- |
+| bile | 开 | 0 | 0 / 0 |
+| bile | 关 | 2 | 60 / 60 |
+| storm | 开 | 2 | 41.1 / 27.4 |
+| storm | 关 | 2 | 109.6 / 109.6 |
+
+- 风暴开着也掉了一些：风暴一出现就开始掉血，大和要飞约 3 格（离开要 1.9 秒左右）。
+- jump：大和带着跃迁命令的 60 多步里，有 16 步胆汁就在它身上（在躲技能的触发范围里），躲技能一步也没拿它；跳到离目标 0.0 格，没挨打。
+- yamato：带着大和炮命令的 25 步里有 16 步胆汁在它身上，躲技能一步也没拿它；炮打出去了（雷兽掉 239.7）。大和挨了这发胆汁（60）：胆汁 1.43 秒落地，引导要 2.3 秒，躲也躲不了（命令只会排在炮后面）。
+- 整局躲技能的命令没被游戏拒绝过。
+- **对照**：把引导的检查临时去掉跑一次（`runs/scenario-air_dodge-20261214-214001`，没提交）：躲技能在跃迁中、大和炮中各拿了大和 3 步，跳的落点偏了 1.37 格，场景 FAIL。所以这个场景测得出这条规则。
+- lean 加了一项：t-arena 组里 storm 后面（两个都开 debug 升级），covers `effect_dodge`、`effect_dodge.air`、`rule3`；`tests/test_suite_covers.py` 的 FEATURES 加 `effect_dodge.air`。
+
+### 发现：规则 5 的份额（没改）
+
+第一次跑场景时只有大和和维京两个兵（`runs/scenario-air_dodge-20261214-213455`）：规则 5 一次最多给军队的 40% 租约（2 × 0.4 = 0.8，只能 1 个），维京先躲，大和等维京的租约结束（24 loop 后）才开始躲，被胆汁打中；风暴那次维京等大和。真对局里军队大，一般不卡；但只有一两艘大和（快攻大和，SCV 不算军队）时，两发胆汁同时来，只有一艘会躲。要改就得动租约管理器（紧急的不算份额），或者让躲技能的请求不算份额（`share=False`）：前者是核心改动，后者也会让一群陆战队挨风暴时一次躲更多，都是行为上的变化，这次没做，请 Steven 决定。场景里加了 3 个站着的陆战队，份额够两个兵同时躲。
+
+### 另外看到
+
+- 大和飞出风暴要 1.9 秒左右，躲技能的租约最多 1.5 秒（`max_duration_s`）：到点先恢复原命令（hold），同一步又被接管、接着飞（事件里 timeout 后同一个 loop 就 acquire）。没改。
+
+### 证据
+
+- 单测 `tests/test_effect_dodge.py`（加了 7 条，8 个用例）：大和在胆汁、风暴、核弹里都触发，医疗运输机在风暴里触发，地刺上的大和不触发（同一处的陆战队触发）；地面全都走不了时陆战队没路、大和照样飞出去，落点离开胆汁范围、到了就算完；`air: false` 时只有地面兵躲；架起来的解放者、拦截机不躲；带着大和炮或战术跳跃命令的大和不触发，带着移动命令的触发；整条流水线（`Game`）里跃迁中的大和没有租约、没有命令，移动中的大和被躲技能接管；正背着的方向飞进刺蛇射程时换一个角度；已经在刺蛇射程里的不挡路，被一圈刺蛇围住时照样飞出去。原来的“空中单位不躲”那条改成只测自己的效果、扫描、建筑。`tests/test_config.py`：`air` 默认 true、`threats.air_effects` 三个名字、拼错的效果名加载失败。`tests/test_changed.py`：`copilot/micro/air.py` 现在也映射到 effect_dodge，t-arena 组多了 air_dodge。
+- `copilot suite lean --changed`：9 项全过（`runs/suite-lean-changed-20261214-214412`：auto-terran、logcheck、sim-t-tvz211、t-arena 一局 6 项）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过。`tests/test_gui.py::test_the_window_settles_whatever_its_size` 在别的 agent 开着几个 SC2 时失败过两次，机器空下来单独跑通过（和这次改动无关：GUI 没动）。
+- 文档：`docs/assists.yaml` 的 effect_dodge 一行加了空中单位（`copilot docs` 重写了 README 的表），`docs/features.md`、`docs/features.zh.md` 加了“躲技能”一条和它的空中单位小节，`docs/manual-test.md` 加了【需人工】一节。
+
+### 没验证的
+
+- 没有真人对局。
+- 核弹打不打空中没量（待核实）。
+- 别的空中施法被打断再恢复，没量。
+- 躲开对空的路线只在单测里看过：场景里没有对空单位（破坏者、高阶圣堂、雷兽都打不到空中）。
+- 规则 5 的份额：少数几艘大和同时挨胆汁时只有一艘躲（上面），没改。

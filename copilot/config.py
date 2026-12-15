@@ -262,7 +262,8 @@ class LeaseConfig(_Strict):
     macro_max_concurrent: int = Field(default=2, ge=0)
     # A unit carrying a channelled cast (a Battlecruiser's Yamato or Tactical Jump: CHANNELS in
     # copilot/lease/models.py), yours or a behavior's, is taken by no other behavior until it is
-    # out; an emergency (a dodge) still may (deviation 247)
+    # out; an emergency still may (deviation 247), but effect_dodge, the only one, does not ask
+    # for such a unit (deviation 296)
     keep_channels: bool = True
 
 
@@ -356,6 +357,13 @@ class EffectDodgeConfig(BehaviorConfig):
     margin: float = Field(default=0.5, ge=0.0)  # section 6: effect radius + unit radius + 0.5
     done_extra: float = Field(default=0.5, ge=0.0)  # done this far beyond the trigger edge
     min_flee: float = Field(default=1.0, gt=0.0)  # shortest move target
+    # Steven 2026-12-14 ("我们的大和怎么不会躲火蟑螂的攻击呢?", "三个都改"; deviation 296):
+    # flying units dodge too, the effects that hit air (threats.air_effects). A flyer flies
+    # straight out (no pathing), never into an enemy anti-air's range + air_margin it is not
+    # in already, if it can help it. Not a unit carrying a Yamato or a Tactical Jump (CHANNELS)
+    air: bool = True
+    air_margin: float = Field(default=1.0, ge=0.0)
+    air_skip: list[UnitName] = ["LIBERATORAG", "INTERCEPTOR"]  # sieged; the carrier's
 
 
 class LowHpRetreatConfig(BehaviorConfig):
@@ -1075,6 +1083,10 @@ class ThreatsConfig(_Strict):
     # Effect name -> radius used when the observation reports none (radius 0). Observed radius
     # wins otherwise: game data first (rule 3).
     effects: dict[EffectName, float] = {}
+    # Of those, the ones that hit flying units too: a flyer dodges only these (deviation 296; a
+    # name not in `effects` is no danger at all). No game data says what an effect hits: bile
+    # and storm measured (scenario air_dodge), the nuke 待核实 (the known game rules)
+    air_effects: list[EffectName] = []
     banelings: list[UnitName] = ["BANELING"]
     # Units the game data gives no weapon (burnysc2: range 0, weapon_cooldown -1), their range
     # (ground, air) for the flyers' rules: what an air unit of ours can shoot, the enemy's

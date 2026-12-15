@@ -6,7 +6,7 @@ try_acquire checks, in order (the first that fails rejects; numbers match the sp
   0. (added) the unit is ours, alive, and not an SCV that is constructing (S2: such an SCV
      ignored bot move commands); not carrying a channelled cast (a Yamato: CHANNELS), unless
      the request is an emergency or the cast is the requester's own lease (lease.keep_channels,
-     deviation 247)
+     deviation 247; effect_dodge, the only emergency, does not ask for such a unit: 296)
   1. the master switch and the behavior's switch are on
   2. not in HUMAN_COOLDOWN
   3. not in COOLDOWN, unless the request is an emergency or a cast (a one-step order that keeps
