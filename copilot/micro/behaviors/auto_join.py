@@ -92,10 +92,13 @@ Flying units (Steven, 2026-12-10; deviation 242), with `air`:
     the fight whose air range is longer than the flyer's longer range: thors, turrets and
     spores against banshees; vikings against a battlecruiser) unless the fight weighs even
     or winning
-  - the weighing: on our side our units that shoot only air or have no weapon in the data
-    count (the shared Strength leaves them out: it counts ground weapons) when they can shoot
-    an enemy within weigh_radius, idle flyers that would join too; on theirs such enemy units
-    when they can shoot one of ours counted there. Without such units the weighing is as before
+  - the weighing: on our side our units that shoot only air count (the shared Strength
+    leaves them out: it counts ground weapons) when they can shoot an enemy within
+    weigh_radius, idle flyers that would join too; on theirs such enemy units when they can
+    shoot one of ours counted there. Without such units the weighing is as before. A void ray
+    and a carrier (no weapon in the data) were weighed this way too until deviation 300; now
+    the shared Strength counts them by threats.weapon_ranges' ground range, as any ground
+    shooter
 """
 
 from __future__ import annotations
@@ -175,7 +178,7 @@ class AutoJoin(BehaviorBase):
         # a home_types unit sent to a fight -> where it stood (it walks back: home_types_return)
         self.posts: dict[int, Point] = {}
         self._back: dict[int, Point] = {}  # this step's: units sent back to their post
-        self._weights = Strength.of_config(cfg)  # how much a unit adds to a fight (shared)
+        self._weights = Strength.of_config(cfg, threats)  # how much a unit adds (shared)
         self.holding: set[int] = set()  # the human's last order to these was hold position
         self.moves: dict[int, Move] = {}  # unit -> your last order to it, when a move
         self.moved_hold_loops = seconds_to_loops(cfg.moved_hold_s)
@@ -491,8 +494,9 @@ class AutoJoin(BehaviorBase):
     ) -> bool:
         """A unit that shoots but the shared counting leaves out: army, with a weapon by the
         game data or threats.weapon_ranges, but none against ground in the data (a viking, a
-        corruptor, a phoenix, a void ray, a carrier); never an uncounted_types one (an
-        interceptor). `snap`: one of ours, alive in it."""
+        corruptor, a phoenix); never an uncounted_types one (an interceptor). A void ray and a
+        carrier are counted by the shared Strength since deviation 300 (counts: not here).
+        `snap`: one of ours, alive in it."""
         if not self.join.air or u.is_structure or u.type_name in non_army or u.ground_range > 0:
             return False
         if u.type_name in self._weights.uncounted or (snap is not None and not snap.alive(u.tag)):

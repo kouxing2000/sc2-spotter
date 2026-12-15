@@ -883,6 +883,27 @@ class KiteConfig(BehaviorConfig):
     air_skip: list[UnitName] = ["LIBERATORAG", "ORACLE", "BROODLORD"]
     # a flyer's step back enters no enemy anti-air's range + this it is not in now (edge)
     air_margin: float = Field(default=1.0, ge=0.0)
+    # Carriers (Steven, 2026-12-14: "我觉得航母才是最适合做放风筝的呀，打完就跑一下，防止母舰被  # noqa: RUF003
+    # 打", then "按这个做"; deviation 301). A carrier has no weapon in the data, so no cooldown
+    # for the rule above; its interceptors fight on while it stays within carrier_leash of their
+    # target. With interceptors out (ours within carrier_leash of it), an enemy it can shoot
+    # within carrier_leash, and an enemy anti-air within that one's air range + carrier_margin
+    # (edge to edge), none of them faster than it (speed_margin; Steven, 2026-12-15: "只躲比它
+    # 慢的防空": hydralisks outran it, scenario carrier_kite): a step back (back_step), never
+    # farther than carrier_leash - carrier_leash_margin from the nearest enemy it can shoot.
+    # Done when no anti-air is within air range + carrier_margin + carrier_release, a faster
+    # one is, its interceptors are back or no enemy is left within the leash (then your order
+    # again: restore prior)
+    carrier: bool = True
+    carrier_types: list[UnitName] = ["CARRIER"]
+    # center to center; scenario carrier_kite: the interceptors still hit at 14.85 and 15.49
+    carrier_leash: float = Field(default=14.0, gt=0.0)
+    carrier_margin: float = Field(default=1.0, ge=0.0)
+    carrier_leash_margin: float = Field(default=1.0, ge=0.0)
+    carrier_release: float = Field(default=2.0, ge=0.0)
+    # launch first: interceptors out and an enemy within its range this long before a step back
+    # (scenario carrier_kite: one launched every 6 loops, eight in 1.9 s; a MOVE stops it)
+    carrier_launch_s: float = Field(default=2.0, ge=0.0)
 
 
 class UnseenFireConfig(BehaviorConfig):
@@ -1076,8 +1097,9 @@ class ThreatsConfig(_Strict):
     # Units the game data gives no weapon (burnysc2: range 0, weapon_cooldown -1), their range
     # (ground, air) for the flyers' rules: what an air unit of ours can shoot, the enemy's
     # anti-air (copilot/micro/air.py; deviation 240). 待核实: the air_moving scenario found no
-    # weapon in the data for them (2026-12-10); a carrier's is its interceptors' launch range,
-    # a bunker's the marines inside (kite's bunker_range)
+    # weapon in the data for them (2026-12-10); a carrier's is its interceptors' launch range
+    # (verified 2026-12-15, scenario carrier_kite: it launches at an ultralisk 10.23 away center
+    # to center, 8 + its radius 1.25 + 1.0), a bunker's the marines inside (kite's bunker_range)
     weapon_ranges: dict[UnitName, tuple[float, float]] = {
         "VOIDRAY": (6.0, 6.0),
         "CARRIER": (8.0, 8.0),

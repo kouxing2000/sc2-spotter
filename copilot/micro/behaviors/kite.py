@@ -42,12 +42,35 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
   default  priority 45 (below every other micro behavior), at most 12 s, restore "prior" (the
            order the human gave goes on: an a-move)
 
+Carriers (Steven, 2026-12-14: "我觉得航母才是最适合做放风筝的呀，打完就跑一下，防止母舰被打", then
+"按这个做"; deviation 301), with `carrier`: a carrier has no weapon in the data (no cooldown to
+time a step by), but its interceptors fight on while it stays within `carrier_leash` of their
+target (measured: scenario carrier_kite). Its own rule, for `carrier_types`:
+  when     its interceptors are out (ours within carrier_leash of it) and an enemy it can shoot
+           within its range (8) + LAUNCH_SLACK, both for `carrier_launch_s` without a break
+           (it launches them one at a time, eight in 1.9 s, and a MOVE stops the launching:
+           scenario carrier_kite, one out when kite took it at once), an enemy it can shoot is
+           within carrier_leash (the fight; `targetable`, no interceptor), and an enemy anti-air
+           (copilot/micro/air.py: units, cannons, turrets, spores) is within its air range +
+           `carrier_margin` of it, edge to edge, and none of those is faster than it (the speed
+           rule above: its speed, data or seen, at most ours + speed_margin; Steven,
+           2026-12-15: "只躲比它慢的防空", after scenario carrier_kite: backing off from four
+           hydralisks, 3.15 to the carrier's 2.62, it took 154 damage and killed two in 25 s,
+           standing 41 and all four in 14 s; its interceptors hit less while it moves)
+  step     while one is: a move `back_step` away from those (back_point: never closer to one,
+           a clear flight), never farther than carrier_leash - `carrier_leash_margin` from the
+           nearest enemy it can shoot (center to center); none that far: no step. Otherwise no
+           command: it stays where it backed off to and the interceptors keep fighting
+  done     no anti-air within air range + carrier_margin + `carrier_release`, a faster one
+           there, its interceptors back (none within the leash), or no enemy it can shoot within
+           the leash; your order then goes on (restore prior)
+
 One command when the cycle turns (fired: back; ready: attack); a repeated one is not re-sent
 (the pipeline's reissue rule), so a unit gets about two commands per weapon cooldown. Leases do
 not count in rule 5's army share by default (`army_share`): kiting keeps the human's attack
 going, and four stalkers could not kite together otherwise. A human group order (3+ units) keeps
 the lease and is restored at the end; an order to 1-2 units takes them back (the lease rules).
-"""
+"""  # noqa: RUF002 (his words, with their full-width punctuation)
 
 from __future__ import annotations
 
@@ -61,6 +84,9 @@ from copilot.micro.geometry import add, away_from, edge, normalize, safe_point, 
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 ATTACK_ATTACK = AbilityId.ATTACK_ATTACK.value
+INTERCEPTOR = "INTERCEPTOR"  # a carrier's: ours out means it is fighting; never a leash target
+LAUNCH_SLACK = 0.5  # a carrier launches at an enemy within its range + this (edge to edge)
+LAUNCH_GAP_LOOPS = 8  # a carrier's launching seen again after this many loops: it starts over
 IMPLAUSIBLE = 2.5  # a "speed" over this times the data's is a blink or a teleport: not a speed
 IN_RANGE_SLACK = 0.1
 
@@ -82,6 +108,10 @@ class Kite(BehaviorBase):
         self.air = Air.of_config(threats)  # flyers' ranges and the enemy's anti-air
         self.fire_moving = frozenset(cfg.air_fire_moving)
         self.air_skip = frozenset(cfg.air_skip)
+        self.carrier_types = frozenset(cfg.carrier_types)
+        self.launch_loops = seconds_to_loops(cfg.carrier_launch_s)
+        # carrier -> (the loop it began launching, the loop it was last seen launching)
+        self.launching: dict[int, tuple[int, int]] = {}
 
     # ------------------------------------------------------------ what the enemy can do
 
@@ -168,6 +198,11 @@ class Kite(BehaviorBase):
             return []  # no fight anywhere (most steps of a game): nothing to look at
         found: list[tuple[float, LeaseRequest]] = []
         for unit in snap.own.values():
+            if self.is_carrier(unit, snap):
+                pressed = self.carrier_trigger(unit, snap)
+                if pressed is not None:
+                    found.append(pressed)
+                continue
             if not self.eligible(unit, snap):
                 continue
             threats = self.threats(unit, snap)
@@ -190,6 +225,8 @@ class Kite(BehaviorBase):
         return [request for _, request in found]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        if self.is_carrier(unit, snap):
+            return self.carrier_step(unit, snap)
         anchor = self.anchor.get(unit.tag)
         if anchor is None or anchor[1] != lease.start_loop:
             self.anchor[unit.tag] = (unit.position, lease.start_loop)
@@ -213,12 +250,100 @@ class Kite(BehaviorBase):
         return Command(ATTACK_ATTACK, target_tag=target.tag) if target is not None else None
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        if self.is_carrier(unit, snap):
+            return self.carrier_done(unit, snap)
         threats = self.threats(unit, snap)
         if not threats or not all(self.can_kite(unit, e, snap) for e in threats):
             return True
         if not any(self.targetable(e, snap) for e in threats):
             return True
         return self.beyond_leash(unit) and self.target_in_range(unit, snap) is None
+
+    # ------------------------------------------------------------ carriers (deviation 301)
+
+    def is_carrier(self, unit: UnitView, snap: Snapshot) -> bool:
+        return (
+            self.kite.carrier
+            and unit.type_name in self.carrier_types
+            and not unit.is_structure
+            and unit.build_progress >= 1.0
+            and snap.alive(unit.tag)
+        )
+
+    def interceptors_out(self, unit: UnitView, snap: Snapshot) -> bool:
+        reach = self.kite.carrier_leash
+        return any(
+            u.type_name == INTERCEPTOR and distance(u.position, unit.position) <= reach
+            for u in snap.own.values()
+        )
+
+    def carrier_target(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
+        """The nearest enemy it can shoot within the leash: its interceptors' fight."""
+        reach = self.kite.carrier_leash
+        close = [
+            e
+            for e in snap.enemies
+            if e.type_name != INTERCEPTOR
+            and self.targetable(e, snap)
+            and self.air.against(unit, e) > 0
+            and distance(e.position, unit.position) <= reach
+        ]
+        return min(close, key=lambda e: distance(e.position, unit.position), default=None)
+
+    def carrier_pressed(self, unit: UnitView, snap: Snapshot, extra: float = 0.0) -> list[UnitView]:
+        """Enemy anti-air within its air range + carrier_margin + extra of the carrier."""
+        reach = self.kite.carrier_margin + extra
+        return [a for a in self.air.anti_air(snap) if edge(unit, a) < self.air.air(a) + reach]
+
+    def outruns(self, unit: UnitView, e: UnitView, snap: Snapshot) -> bool:
+        """Faster than our unit (kite's speed rule: the data's or a seen speed)."""
+        return self.enemy_speed(e, snap) > unit.speed + self.kite.speed_margin
+
+    def launched(self, unit: UnitView, snap: Snapshot) -> bool:
+        """Interceptors out and an enemy it can shoot within its range + LAUNCH_SLACK, both for
+        carrier_launch_s without a break (a gap of LAUNCH_GAP_LOOPS: over again)."""
+        launching = self.interceptors_out(unit, snap) and any(
+            e.type_name != INTERCEPTOR
+            and self.targetable(e, snap)
+            and edge(unit, e) <= self.air.against(unit, e) + LAUNCH_SLACK
+            for e in snap.enemies
+            if self.air.against(unit, e) > 0
+        )
+        if not launching:
+            self.launching.pop(unit.tag, None)
+            return False
+        began, last = self.launching.get(unit.tag, (snap.loop, snap.loop))
+        if snap.loop - last > LAUNCH_GAP_LOOPS:
+            began = snap.loop
+        self.launching[unit.tag] = (began, snap.loop)
+        return snap.loop - began >= self.launch_loops
+
+    def carrier_trigger(self, unit: UnitView, snap: Snapshot) -> tuple[float, LeaseRequest] | None:
+        if not self.launched(unit, snap) or self.carrier_target(unit, snap) is None:
+            return None
+        pressed = self.carrier_pressed(unit, snap)
+        if not pressed or any(self.outruns(unit, a, snap) for a in pressed):
+            return None  # nothing near, or it cannot get away from one: it stands and fights
+        nearest = min(pressed, key=lambda a: edge(unit, a) - self.air.air(a))
+        reach = self.air.air(nearest)
+        reason = f"kite carrier: {nearest.type_name} air range {reach:g}, interceptors out"
+        return edge(unit, nearest) - reach, self.request(unit.tag, reason=reason)
+
+    def carrier_step(self, unit: UnitView, snap: Snapshot) -> Command | None:
+        target = self.carrier_target(unit, snap)
+        pressed = self.carrier_pressed(unit, snap)
+        if target is None or not pressed or any(self.outruns(unit, a, snap) for a in pressed):
+            return None  # it stays where it backed off to; the interceptors fight on
+        c = self.kite
+        within = (target.position, c.carrier_leash - c.carrier_leash_margin)
+        back = self.back_point(unit, pressed, snap, within=within)
+        return Command.move_to(back) if back is not None else None
+
+    def carrier_done(self, unit: UnitView, snap: Snapshot) -> bool:
+        if not self.interceptors_out(unit, snap) or self.carrier_target(unit, snap) is None:
+            return True
+        near = self.carrier_pressed(unit, snap, self.kite.carrier_release)
+        return not near or any(self.outruns(unit, a, snap) for a in near)
 
     # ------------------------------------------------------------ helpers
 
@@ -310,10 +435,17 @@ class Kite(BehaviorBase):
                 return True
         return False
 
-    def back_point(self, unit: UnitView, threats: list[UnitView], snap: Snapshot) -> Point | None:
+    def back_point(
+        self,
+        unit: UnitView,
+        threats: list[UnitView],
+        snap: Snapshot,
+        within: tuple[Point, float] | None = None,
+    ) -> Point | None:
         """A step away from the enemies (the closest count most), leaning toward the own army,
         never closer to any enemy than now; on pathable ground, or for a flyer a clear flight
-        (inside the map, into no anti-air's reach: copilot/micro/air.py)."""
+        (inside the map, into no anti-air's reach: copilot/micro/air.py). `within`: (a point,
+        a distance) the step may not end farther from (a carrier's leash)."""
         away = (0.0, 0.0)
         for e in threats:
             v = normalize(sub(unit.position, e.position))
@@ -344,6 +476,8 @@ class Kite(BehaviorBase):
         now = {e.tag: distance(e.position, unit.position) for e in threats}
 
         def accept(p: Point) -> bool:
+            if within is not None and distance(p, within[0]) > within[1]:
+                return False
             return all(distance(e.position, p) >= now[e.tag] - 0.25 for e in threats)
 
         if unit.is_flying:

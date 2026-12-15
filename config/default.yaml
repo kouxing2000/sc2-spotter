@@ -199,6 +199,17 @@ behaviors:
     air_fire_moving: [BATTLECRUISER, PHOENIX]  # fire on a MOVE (scenario air_moving): keep backing off while pressed
     air_skip: [LIBERATORAG, ORACLE, BROODLORD]  # sieged; the beam needs switching on; no cooldown in the observation
     air_margin: 1.0           # a flyer's step back enters no enemy anti-air's range + this
+    # Steven 2026-12-14 (deviation 301): carriers have no cooldown in the data; with interceptors
+    # out, an anti-air within its air range + carrier_margin, none faster than the carrier
+    # (2026-12-15: "只躲比它慢的防空"): step back, staying within carrier_leash -
+    # carrier_leash_margin of the nearest enemy (the interceptors fight on)
+    carrier: true
+    carrier_types: [CARRIER]
+    carrier_leash: 14.0       # interceptors fight on this far (center to center; carrier_kite: 14.85-15.49)
+    carrier_margin: 1.0       # step back while an anti-air is within its air range + this
+    carrier_leash_margin: 1.0 # never farther than carrier_leash - this from the nearest enemy
+    carrier_release: 2.0      # done once every anti-air is beyond its air range + margin + this
+    carrier_launch_s: 2.0     # launch first: interceptors out, an enemy in range this long (eight take 1.9 s)
   # Steven, 2026-11-25 ("Yes, add it"): our units shot by something we cannot see (mostly from
   # high ground we have no vision of) step out of its reach, the group near them too, then stay
   # there. Kite leaves those units alone. A unit you commanded after the fire began is yours.
@@ -731,7 +742,7 @@ threats:
   # low_hp_retreat, auto_join; deviation 240). Unverified (scenario air_moving: no weapon in the data)
   weapon_ranges:
     VOIDRAY: [6.0, 6.0]
-    CARRIER: [8.0, 8.0]       # its interceptors' launch range
+    CARRIER: [8.0, 8.0]       # launch range; verified: scenario carrier_kite, 10.23 = 8 + 1.25 + 1.0
     BUNKER: [6.0, 6.0]        # the marines inside (kite's bunker_range)
 
 # Steven, 2026-11-22: side buttons + chat. mouse5 turns the copilot on/off (kill switch),

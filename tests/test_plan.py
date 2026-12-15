@@ -314,6 +314,29 @@ def test_the_plan_and_auto_join_weigh_a_fight_at_home_alike() -> None:
     assert plan.ours == 100.0  # going out: the roach only
 
 
+def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
+    """Deviation 300: the game data gives a carrier and a void ray no weapon (range 0, as
+    UnitView has it); with threats.weapon_ranges (the pipeline's) they count for the plan, on
+    both sides. A viking (an air weapon in the data, none against ground) still does not."""
+    values = {"CARRIER": 600.0, "VOIDRAY": 400.0, "VIKINGFIGHTER": 225.0, "ROACH": 100.0}
+    carrier = unit(1, "CARRIER", pos=(30.0, 30.0), is_flying=True, health_max=300.0)
+    voidray = unit(2, "VOIDRAY", pos=(31.0, 30.0), is_flying=True, health_max=150.0)
+    viking = unit(3, "VIKINGFIGHTER", pos=(32.0, 30.0), is_flying=True, air_range=9.0)
+    enemy_carrier = unit(900, "CARRIER", pos=(60.0, 60.0), is_flying=True, health_max=300.0)
+    roach = unit(901, "ROACH", pos=(61.0, 60.0), ground_range=4.0, health_max=145.0)
+    snap = snap_at(100.0, [carrier, voidray, viking], [enemy_carrier, roach])
+    with_ranges = Strength.of_config(CFG.behaviors.auto_join, CFG.threats)
+    with_ranges.value_of = values.get
+    plan = game_plan()
+    plan.step(snap, with_ranges, {})
+    assert (plan.ours, plan.theirs) == (600.0 + 400.0, 600.0 + 100.0)
+    bare = Strength()  # no ranges: as before (a test's, rules.py's before the pipeline sets it)
+    bare.value_of = values.get
+    plan2 = game_plan()
+    plan2.step(snap, bare, {})
+    assert (plan2.ours, plan2.theirs) == (0.0, 100.0)
+
+
 def test_2v2_the_allys_home_and_the_allys_attack() -> None:
     plan, s = game_plan(), strength()
     ally_hall = unit(500, "COMMANDCENTER", pos=(20.0, 80.0), is_structure=True)

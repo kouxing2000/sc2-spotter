@@ -38,6 +38,8 @@ FEATURES = {
     "scout_run.watch": "behaviors.scout_run.after watch: stands outside their natural, says "
     "their army coming out (2026-12-07; home is the default the same item plays first)",
     "kite.air": "behaviors.kite.air: flyers kite too, on the move if they fire on it (240)",
+    "kite.carrier": "behaviors.kite.carrier: a carrier with its interceptors out backs off "
+    "slower anti-air, within the leash (deviation 301; carrier_kite)",
     "low_hp_retreat.air": "behaviors.low_hp_retreat.air: hurt flyers pull back off anti-air (241)",
     "low_hp_retreat.fire_back": "behaviors.low_hp_retreat.fire_back: a hurt ground unit fires "
     "one shot on the way back when ready and an enemy is in range, only runs below run_below "

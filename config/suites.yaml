@@ -82,6 +82,8 @@ lean:
             covers: [auto_deploy]
       - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join (2026-12-10; deviations 240-242)
         covers: [kite, kite.air, low_hp_retreat, low_hp_retreat.air, auto_join, auto_join.air]
+      - carrier_kite: scenario carrier_kite  # the leash measured; a carrier off a turret, on and off; hydralisks left alone (2026-12-15; deviation 301)
+        covers: [kite, kite.carrier]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons

@@ -123,6 +123,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
     ),
+    "carrier_kite": (
+        "scenarios.carrier_kite",
+        "carriers: the interceptors' launch range and leash (a measurement), kite's carrier "
+        "rule by a turret (on, off), faster hydralisks left alone (301); --matchup leash,turrets",
+    ),
     "air_micro": (
         "scenarios.air_micro",
         "flyers: phoenixes/vikings kite on and off, a hurt BC retreats firing, a hurt viking "

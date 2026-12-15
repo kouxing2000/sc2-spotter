@@ -234,6 +234,137 @@ def test_flyers_kite_leaves_alone() -> None:
     assert not off.eligible(p, snapshot([p], mutas))
 
 
+# ---------------------------------------------------------------- kite: carriers (301)
+
+
+def carrier(tag: int, pos: Point, **kw: Any) -> UnitView:
+    """No weapon in the data (UnitView: ranges 0, cooldown -1); threats.weapon_ranges 8/8."""
+    values = {"radius": 1.25, "health_max": 300.0, "speed": 2.62, **kw}
+    return flyer(tag, "CARRIER", pos, weapon_cooldown=-1.0, **values)
+
+
+def interceptor(tag: int, pos: Point) -> UnitView:
+    return flyer(tag, "INTERCEPTOR", pos, radius=0.25)
+
+
+def queen(tag: int, pos: Point) -> UnitView:
+    """Off creep: slower than a carrier (1.31), air range 7."""
+    values = {"ground_range": 5.0, "air_range": 7.0, "speed": 1.31, "radius": 0.875}
+    return unit(tag, "QUEEN", pos=pos, health_max=175.0, **values)
+
+
+def hydra(tag: int, pos: Point) -> UnitView:
+    """Faster than a carrier (3.15), air range 5."""
+    values = {"ground_range": 5.0, "air_range": 5.0, "speed": 3.15, "radius": 0.625}
+    return unit(tag, "HYDRALISK", pos=pos, health_max=90.0, **values)
+
+
+def ultra(tag: int, pos: Point) -> UnitView:
+    values = {"ground_range": 1.0, "speed": 4.13, "radius": 1.0}
+    return unit(tag, "ULTRALISK", pos=pos, health_max=500.0, **values)
+
+
+def launch(k: Kite, s: Snapshot) -> Snapshot:
+    """The steps before `s` for carrier_launch_s (2 s, every 2 loops): the carrier launched."""
+    for loop in range(s.loop - 46, s.loop, 2):
+        k.find_triggers(replace(s, loop=loop))
+    return s
+
+
+def test_a_carrier_with_interceptors_out_backs_off_slower_anti_air() -> None:
+    """Deviation 301: interceptors out, an enemy to shoot within the leash (14), a queen (off
+    creep: slower) within its air range 7 + carrier_margin 1 (edge to edge): a step back."""
+    k = kite()
+    c = carrier(1, (50.0, 50.0))
+    out = [interceptor(2, (55.0, 50.0))]
+    s = snapshot([c, *out], [queen(10, (58.0, 50.0))], loop=1000)  # edge 5.875 < 8
+    (request,) = k.find_triggers(launch(k, s))
+    assert request.tag == 1 and "QUEEN air range 7" in request.reason
+    command = k.step(c, kite_lease(1), s)
+    assert command is not None and command.ability_id == MOVE_MOVE
+    assert command.target_point is not None and command.target_point[0] < 50.0
+    assert not k.done(c, kite_lease(1), s)
+    # far enough (edge 8.375: beyond 7 + 1) it stays: no command, the interceptors fight on
+    far = snapshot([c, *out], [queen(10, (60.5, 50.0))])
+    assert k.find_triggers(far) == [] and k.step(c, kite_lease(1), far) is None
+    assert not k.done(c, kite_lease(1), far)  # within 7 + 1 + carrier_release 2
+    gone = snapshot([c, *out], [queen(10, (62.5, 50.0))])  # edge 10.375: released
+    assert k.done(c, kite_lease(1), gone)
+
+
+def test_a_carrier_launches_first() -> None:
+    """Scenario carrier_kite: it launches one interceptor every 6 loops, and a MOVE stops the
+    launching (taken at the first one out it had one out). So it backs off only after its
+    interceptors have been out, an enemy within its range, for carrier_launch_s (45 loops); a
+    break of more than 8 loops starts that over."""
+    k = kite()
+    c = carrier(1, (50.0, 50.0))
+    out = [interceptor(2, (55.0, 50.0))]
+    s = snapshot([c, *out], [queen(10, (58.0, 50.0))], loop=1000)
+
+    def at(loop: int) -> list[int]:
+        return [r.tag for r in k.find_triggers(replace(s, loop=loop))]
+
+    assert all(at(loop) == [] for loop in range(1000, 1044, 2))  # 1000-1042: launching
+    assert at(1054) == []  # 12 loops unseen: a break, over again from 1054
+    assert all(at(loop) == [] for loop in range(1056, 1099, 2))  # up to 44 loops
+    assert at(1100) == [1]  # 46 loops: launched
+    alone = snapshot([c], [queen(10, (58.0, 50.0))], loop=1102)  # they came back
+    assert k.find_triggers(alone) == [] and 1 not in k.launching
+
+
+def test_a_carrier_stands_against_faster_anti_air() -> None:
+    """Steven, 2026-12-15: "只躲比它慢的防空" (scenario carrier_kite: four hydralisks, 3.15 to
+    its 2.62, caught it as it backed off). A faster one near: no lease; one coming near ends
+    it."""
+    k = kite()
+    c = carrier(1, (50.0, 50.0))
+    out = [interceptor(2, (55.0, 50.0))]
+    fast = snapshot([c, *out], [hydra(10, (56.0, 50.0))], loop=1000)
+    assert k.find_triggers(launch(k, fast)) == []
+    both = snapshot([c, *out], [queen(10, (58.0, 50.0)), hydra(11, (57.0, 52.0))], loop=2000)
+    assert k.find_triggers(launch(k, both)) == [] and k.step(c, kite_lease(1), both) is None
+    assert k.done(c, kite_lease(1), both)
+
+
+def test_a_carrier_never_steps_beyond_its_leash() -> None:
+    """The step ends within carrier_leash - carrier_leash_margin of the nearest enemy it can
+    shoot; none does: no step."""
+    c = carrier(1, (50.0, 50.0))
+    out = [interceptor(2, (55.0, 50.0))]
+    s = snapshot([c, *out], [queen(10, (58.0, 50.0))])  # 8 east: the one to shoot, pressing
+    command = kite().step(c, kite_lease(1), s)  # the leash 14 (13): straight back, 10.5 from it
+    assert command is not None and command.target_point is not None
+    assert 10.0 <= distance(command.target_point, (58.0, 50.0)) <= 13.0
+    short = kite(carrier_leash=10.0)  # 9 at most: not straight back, a step aside
+    command = short.step(c, kite_lease(1), s)
+    assert command is not None and command.target_point is not None
+    assert 7.75 <= distance(command.target_point, (58.0, 50.0)) <= 9.0
+    shorter = kite(carrier_leash=8.5)  # 7.5: no step ends there without going closer
+    assert shorter.step(c, kite_lease(1), s) is None
+
+
+def test_a_carrier_is_left_alone_without_interceptors_out_or_switched_off() -> None:
+    k = kite()
+    c = carrier(1, (50.0, 50.0))
+    near = [queen(10, (58.0, 50.0))]
+    assert k.find_triggers(launch(k, snapshot([c], near, loop=1000))) == []  # none out
+    docked = [interceptor(2, (70.0, 50.0))]  # another carrier's, beyond the leash
+    assert k.find_triggers(launch(k, snapshot([c, *docked], near, loop=2000))) == []
+    out = [interceptor(2, (55.0, 50.0))]
+    assert k.done(c, kite_lease(1), snapshot([c], near))  # they came back: done
+    off = kite(carrier=False)
+    assert off.find_triggers(launch(off, snapshot([c, *out], near, loop=3000))) == []
+    # no anti-air: an ultralisk cannot shoot it
+    assert (
+        k.find_triggers(launch(k, snapshot([c, *out], [ultra(10, (54.0, 50.0))], loop=4000))) == []
+    )
+    # a missile turret is anti-air too (air range 7), and never faster
+    s = snapshot([c, *out], [ultra(10, (60.0, 50.0))], loop=5000)
+    s = structures(s, turret(30, (57.0, 50.0)))
+    assert [r.tag for r in k.find_triggers(launch(k, s))] == [1]
+
+
 # ---------------------------------------------------------------- low_hp_retreat (241)
 
 

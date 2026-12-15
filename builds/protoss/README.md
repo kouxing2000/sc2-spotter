@@ -23,6 +23,13 @@ More styles (2026-12-04, Steven: "我发现我们的战术种类还是有点过�
 | `carrier` | PvZ, PvP | skytoss (Spawning Tool, Ayzen): adept and stalker at home, void ray ~3:10, 2nd stargate ~3:40, fleet beacon ~4:00, two carriers ~4:45, third ~5:10 behind cannons |
 | `dtprism` | PvT, PvP | 6-gate DTs (Spawning Tool, daveod06): twilight ~2:15, robo, dark shrine ~3:00, warp prism to their main ~3:15, six gates, DTs warped at the prism ~4:30, charge |
 
+A late-game carrier style (2026-12-14, Steven: "我想玩一个航母的战术，可能一个可以 1V 好几个的",
+then "航母打大部队"):
+
+| key | matchup | what |
+| --- | --- | --- |
+| `masscarrier` | PvX | turtle skytoss (Spawning Tool 179316, Probe's beginner skytoss): `carrier`'s opening, then the third ~5:10 behind cannons and batteries, +1 air ~5:56, a third stargate ~7:02, +2 and the fourth nexus ~8:00, five stargates ~10:50; carriers nonstop; attack with eight carriers and +1 |
+
 Practice builds (兵种专练, same day: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点"): one unit early and all game, its `army` built around it, a `plan` that uses it:
 
 | key | matchup | what |

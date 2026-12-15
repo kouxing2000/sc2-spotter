@@ -237,7 +237,7 @@ class Copilot:
             if isinstance(behavior, BehaviorBase):
                 behavior.wire(self.services)
         # the coach's plan weighs the armies as auto_join weighs a fight (deviation 178)
-        self.coach.strength = Strength.of_config(cfg.behaviors.auto_join)
+        self.coach.strength = Strength.of_config(cfg.behaviors.auto_join, cfg.threats)
         self.coach.strength.value_of = self.services.value_of
         # remind mode's supply_soon reads auto_supply's look ahead and opening (deviation 171)
         supply = self.behaviors.get("auto_supply")
@@ -261,7 +261,7 @@ class Copilot:
         self.auto_group = AutoGroup(cfg.auto_group)
         # reinforcements for the Computer (copilot/reinforce.py, deviation 264), weighed as
         # auto_join and the plan weigh; the bot allows them in a person's game and sends them
-        reinforce_strength = Strength.of_config(cfg.behaviors.auto_join)
+        reinforce_strength = Strength.of_config(cfg.behaviors.auto_join, cfg.threats)
         reinforce_strength.value_of = self.services.value_of
         self.reinforce = Reinforce(
             cfg.reinforce,
