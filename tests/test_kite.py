@@ -44,7 +44,7 @@ def kite() -> Kite:
 
 def test_the_defaults_and_its_place_among_the_behaviors() -> None:
     c = CFG.behaviors.kite
-    assert c.priority == 45 and c.label == "AI-kite" and c.restore == "prior"
+    assert c.label == "AI-kite" and c.restore == "prior"  # its priority: among the others, below
     priorities = {b: CFG.behaviors.by_id()[b].priority for b in ("blink_back", "low_hp_retreat")}
     assert all(c.priority < p for p in priorities.values())  # below every other micro behavior
     assert c.priority > CFG.behaviors.auto_join.priority

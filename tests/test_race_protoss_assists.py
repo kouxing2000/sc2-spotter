@@ -117,7 +117,9 @@ def shield() -> AutoShield:
 
 
 def test_guardian_shield_when_ranged_units_shoot_the_army() -> None:
+    """The cast also goes into the summary."""
     s = shield()
+    assert s.report() == {"line": "auto_shield: 0 casts; 0 remind lines", "cast": 0, "lines": 0}
     first, now = shot(
         [sentry(10, (50.0, 50.0))], [marine(500, (55.0, 51.0)), marine(501, (55.5, 50.0))]
     )
@@ -126,6 +128,7 @@ def test_guardian_shield_when_ranged_units_shoot_the_army() -> None:
     assert request.tag == 10 and request.macro and not request.structure
     command = s.step(now.own[10], lease(10, s.id), now)
     assert command == Command(GUARDIAN)
+    assert s.report()["line"] == "auto_shield: 1 casts; 0 remind lines"
     _, again = shot(
         [sentry(10, (50.0, 50.0))], [marine(500, (55.0, 51.0)), marine(501, (55.5, 50.0))]
     )
@@ -311,18 +314,6 @@ def test_a_stalker_shot_ahead_of_the_sentry_counts() -> None:
     assert [r.tag for r in s.find_triggers(now)] == [10]  # 6 ahead: within hit_reach (6.5)
 
 
-def test_the_casts_go_into_the_summary() -> None:
-    s = shield()
-    assert s.report() == {"line": "auto_shield: 0 casts; 0 remind lines", "cast": 0, "lines": 0}
-    first, now = shot(
-        [sentry(10, (50.0, 50.0))], [marine(500, (55.0, 51.0)), marine(501, (55.5, 50.0))]
-    )
-    s.find_triggers(first)
-    s.find_triggers(now)
-    s.step(now.own[10], lease(10, s.id), now)
-    assert s.report()["line"] == "auto_shield: 1 casts; 0 remind lines"
-
-
 def test_the_spot_reads_dark_buildings_from_the_bot_itself() -> None:
     """A pylon that just died drops supply in the same step: the supply pylon's spot must
     already be the repower one (find_spot runs before bot_query; protoss_repower)."""
@@ -478,6 +469,8 @@ def test_a_shade_into_a_lost_fight_is_cancelled_a_safe_one_not() -> None:
     assert sorted(r.tag for r in s.find_triggers(there)) == [10, 11]  # 600 vs 250: cancel
     assert s.step(there.own[10], lease(10, s.id), there) == Command(CANCEL_SHIFT)
     assert s.step(there.own[10], lease(10, s.id), there) is None  # once a shade
+    line = "auto_shade: 1 casts; 0 remind lines; 2 shades"  # the shared line and the shades seen
+    assert s.report() == {"line": line, "cast": 1, "lines": 0, "shades": 2}
     # two roaches: 200 vs 250, not clearly lost: the shade goes on
     s = shades()
     s.find_triggers(born)
@@ -534,15 +527,3 @@ def test_the_four_casts_are_cast_behaviors_with_macro_leases() -> None:
         request = c.request(1)
         assert isinstance(c, CastBehavior) and not isinstance(c, MacroBase), c.id
         assert request.macro and request.share and not request.cast, c.id  # as before
-
-
-def test_the_shade_report_has_the_shared_line_and_the_shades_seen() -> None:
-    s = shades()
-    adepts = [adept(10, (30.0, 30.0)), adept(11, (30.5, 30.0))]
-    s.find_triggers(snapshot(at(adepts, [(30.0, 30.0), (30.5, 30.0)]), loop=100))
-    roaches = [unit(500 + i, "ROACH", (50.0 + i * 0.5, 30.0)) for i in range(6)]
-    there = snapshot(at(adepts, [(48.0, 30.0), (48.5, 30.0)]), roaches, loop=120)
-    s.find_triggers(there)
-    s.step(there.own[10], lease(10, s.id), there)
-    line = "auto_shade: 1 casts; 0 remind lines; 2 shades"
-    assert s.report() == {"line": line, "cast": 1, "lines": 0, "shades": 2}

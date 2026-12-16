@@ -68,6 +68,12 @@ def done_lease(behavior: str, tag: int, step: int) -> Lease:
 
 
 def test_the_skills_are_built_configured_named_and_switchable() -> None:
+    """Refactor batch 2 (2026-11-27): the three are CastBehaviors (copilot/micro/cast.py,
+    InstantCast) with the lease flags they had as MacroBase behaviors, each done the step after
+    its command."""
+    from copilot.macro.base import MacroBase
+    from copilot.micro.cast import CastBehavior
+
     built = Game().copilot.behaviors
     assert set(SKILLS) <= set(built)
     for skill in SKILLS:
@@ -83,6 +89,21 @@ def test_the_skills_are_built_configured_named_and_switchable() -> None:
     game.tick()
     modes = dict(game.copilot.switches.modes())
     assert [modes[s] for s in SKILLS] == ["remind", "off", "remind"]
+    # on the shared cast base
+    flags = {}
+    for skill in SKILLS:
+        b = built[skill]
+        assert isinstance(b, CastBehavior) and not isinstance(b, MacroBase)
+        flags[skill] = (b.macro, b.structures, b.cast_lease, b.in_army_share)
+    assert flags == {
+        "auto_mule": (True, True, False, True),
+        "auto_scan": (True, True, False, True),
+        "auto_stim": (True, False, True, True),
+    }
+    stim = AutoStim(SETTINGS.auto_stim, TERRAN)
+    s = stim_snap(*bio(3))
+    assert not stim.done(s.own[1], done_lease("auto_stim", 1, step=10), s)  # sent this step
+    assert stim.done(s.own[1], done_lease("auto_stim", 1, step=9), s)
 
 
 # ---------------------------------------------------------------- auto_mule
@@ -456,9 +477,13 @@ def test_a_cast_and_the_lease_below_end_together() -> None:
 # ---------------------------------------------------------------- a stim is not a hit
 
 
-def test_a_stim_is_not_unseen_fire_nor_a_reason_to_scan() -> None:
+def test_a_stim_is_not_unseen_fire_nor_a_reason_to_scan_nor_a_hit_for_auto_stim() -> None:
     """scenario terran_stim, 2026-11-26: the 10 life a stim costs, with the roaches beyond
-    their range + 2, read as unseen fire, and unseen_fire pulled the stimmed marines back."""
+    their range + 2, read as unseen fire, and unseen_fire pulled the stimmed marines back.
+
+    Refactor batch 2 (2026-11-27): auto_stim's DamageWatch skips a unit's own stim
+    (skip_self, deviation 184). One marine of three stimmed (by you), no enemy near: before, its
+    10 life read as a hit and the other two stimmed."""
     from copilot.micro.behaviors.unseen_fire import UnseenFire
 
     for stimmed, fires in ((True, 0), (False, 1)):
@@ -475,6 +500,18 @@ def test_a_stim_is_not_unseen_fire_nor_a_reason_to_scan() -> None:
             asks = scan.find_triggers(s)
         assert fire.stats["fires"] == fires * 3
         assert len(asks) == fires  # 30 lost together: a scan, unless it was the stim
+    # auto_stim
+    group = bio(3)
+    stim = AutoStim(SETTINGS.auto_stim, TERRAN)
+    assert stim.find_triggers(stim_snap(*group, loop=100)) == []
+    stimmed = replace(group[0], health_percentage=35 / 45, buffs=frozenset({"STIMPACK"}))
+    assert stim.find_triggers(stim_snap(stimmed, *group[1:], loop=102)) == []
+    # a hit with no stim still engages the group
+    hit = replace(group[0], health_percentage=35 / 45)
+    other = AutoStim(SETTINGS.auto_stim, TERRAN)
+    other.find_triggers(stim_snap(*group, loop=100))
+    asks = other.find_triggers(stim_snap(hit, *group[1:], loop=102))
+    assert sorted(a.tag for a in asks) == [1, 2, 3]
 
 
 def test_a_burrowed_enemy_counts_as_hidden() -> None:
@@ -492,30 +529,7 @@ def test_a_burrowed_enemy_counts_as_hidden() -> None:
 
 
 # ---------------------------------------------------------------- on the shared cast base
-
-
-def test_the_skills_are_instant_casts_with_the_lease_flags_they_had() -> None:
-    """Refactor batch 2 (2026-11-27): the three are CastBehaviors (copilot/micro/cast.py,
-    InstantCast) with the lease flags they had as MacroBase behaviors, each done the step after
-    its command."""
-    from copilot.macro.base import MacroBase
-    from copilot.micro.cast import CastBehavior
-
-    built = Game().copilot.behaviors
-    flags = {}
-    for skill in SKILLS:
-        b = built[skill]
-        assert isinstance(b, CastBehavior) and not isinstance(b, MacroBase)
-        flags[skill] = (b.macro, b.structures, b.cast_lease, b.in_army_share)
-    assert flags == {
-        "auto_mule": (True, True, False, True),
-        "auto_scan": (True, True, False, True),
-        "auto_stim": (True, False, True, True),
-    }
-    stim = AutoStim(SETTINGS.auto_stim, TERRAN)
-    s = stim_snap(*bio(3))
-    assert not stim.done(s.own[1], done_lease("auto_stim", 1, step=10), s)  # sent this step
-    assert stim.done(s.own[1], done_lease("auto_stim", 1, step=9), s)
+# (the three are CastBehaviors: test_the_skills_are_built_configured_named_and_switchable)
 
 
 def test_auto_scan_counts_no_hidden_enemy_as_a_seen_shooter() -> None:
@@ -547,20 +561,3 @@ def test_auto_scan_counts_no_hidden_enemy_as_a_seen_shooter() -> None:
     assert own.seen[801][4] == 200 and own.explained(hurt, s)
     own.remember(snapshot([hurt], [cloaked], loop=203 + seconds_to_loops(c.memory_s)))
     assert 801 not in own.seen
-
-
-def test_a_stim_of_ours_is_not_a_hit_for_auto_stim() -> None:
-    """Refactor batch 2 (2026-11-27): auto_stim's DamageWatch skips a unit's own stim
-    (skip_self, deviation 184). One marine of three stimmed (by you), no enemy near: before, its
-    10 life read as a hit and the other two stimmed."""
-    group = bio(3)
-    stim = AutoStim(SETTINGS.auto_stim, TERRAN)
-    assert stim.find_triggers(stim_snap(*group, loop=100)) == []
-    stimmed = replace(group[0], health_percentage=35 / 45, buffs=frozenset({"STIMPACK"}))
-    assert stim.find_triggers(stim_snap(stimmed, *group[1:], loop=102)) == []
-    # a hit with no stim still engages the group
-    hit = replace(group[0], health_percentage=35 / 45)
-    other = AutoStim(SETTINGS.auto_stim, TERRAN)
-    other.find_triggers(stim_snap(*group, loop=100))
-    asks = other.find_triggers(stim_snap(hit, *group[1:], loop=102))
-    assert sorted(a.tag for a in asks) == [1, 2, 3]

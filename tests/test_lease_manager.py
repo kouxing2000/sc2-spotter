@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import replace
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -70,19 +70,8 @@ ON = FakeSwitches()
 
 
 # ---------------------------------------------------------------- rule 0 (added)
-
-
-def test_rule0_rejects_missing_dead_structures_and_constructing_scvs() -> None:
-    m, _, _ = make()
-    units = [
-        *army(),
-        unit(50, "SCV", is_constructing=True),
-        unit(60, "BARRACKS", is_structure=True),
-    ]
-    snap = snapshot(units, dead=[2])
-    for tag, why in [(99, "not an own"), (2, "not an own"), (60, "not an own"), (50, "SCV")]:
-        decision = m.try_acquire(req(tag), snap, ON)
-        assert not decision.accepted and decision.rule == 0 and why in decision.why
+# Every rule-0 case is in one table: test_unorderable.py,
+# test_rule_0_leaves_out_what_cannot_take_an_order_or_move
 
 
 # ---------------------------------------------------------------- rule 1
@@ -149,8 +138,7 @@ def test_rule3_cooldown_blocks_unless_emergency() -> None:
 
 def test_rule4_min_human_quiet() -> None:
     m, _, _ = make()
-    quiet = CFG.behaviors.baneling_split.min_human_quiet_loops  # 400 ms -> 9 loops
-    assert quiet == 9
+    quiet = CFG.behaviors.baneling_split.min_human_quiet_loops  # 9 (test_baneling_split)
     m.note_human_command(1, 100)
     d = m.try_acquire(req(1, quiet=quiet), snapshot(army(), loop=100 + quiet), ON)
     assert not d.accepted and d.rule == 4
@@ -199,9 +187,11 @@ def uncapped(tag: int) -> LeaseRequest:
     return replace(req(tag, "effect_dodge", priority=100, emergency=True), capped=False)
 
 
-def test_rule5_an_uncapped_request_is_in_neither_cap() -> None:
+def test_rule5_an_uncapped_request_is_in_neither_cap_and_takes_no_room() -> None:
     """A battlecruiser and a viking under two biles (army 2 x 0.4 = 0.8: one lease) both dodge;
-    with max_concurrent 2, a nuke's twenty do; with no army at all (SCVs), every one does."""
+    with max_concurrent 2, a nuke's twenty do; with no army at all (SCVs), every one does.
+    And dodges take no room from the others, on or ended: half of an army of 20 dodging still
+    lets baneling_split take its 8 (20 x 0.4) of the other half, and max_concurrent's 2."""
     m, _, _ = make()
     snap = snapshot(army(2))
     assert [m.try_acquire(uncapped(t), snap, ON).accepted for t in (1, 2)] == [True, True]
@@ -212,11 +202,7 @@ def test_rule5_an_uncapped_request_is_in_neither_cap() -> None:
     workers = snapshot([unit(100 + i, "SCV") for i in range(5)])  # army 0: no capped lease
     assert m3.try_acquire(req(100), workers, ON).rule == 5
     assert all(m3.try_acquire(uncapped(100 + i), workers, ON).accepted for i in range(5))
-
-
-def test_rule5_uncapped_leases_count_in_neither_cap() -> None:
-    """Dodges take no room from the others, on or ended: half of an army of 20 dodging still
-    lets baneling_split take its 8 (20 x 0.4) of the other half, and max_concurrent's 2."""
+    # no room taken
     m, ledger, _ = make()
     snap = snapshot(army(20))
     assert all(m.try_acquire(uncapped(t), snap, ON).accepted for t in range(1, 11))
@@ -344,24 +330,28 @@ def test_unit_missing_from_snapshot_is_dead() -> None:
 # ---------------------------------------------------------------- invariant 3
 
 
-@pytest.mark.parametrize("step_loops", [1, 2, 4])
-@pytest.mark.parametrize("max_loops", [7, 27, 34, 45])
-@pytest.mark.parametrize("start_offset", [0, 1, 3])
-def test_invariant3_no_lease_outlasts_max_loops(
-    step_loops: int, max_loops: int, start_offset: int
-) -> None:
-    m, ledger, _ = make(step_loops=step_loops)
-    start = 100 + start_offset
-    m.try_acquire(req(1, max_loops=max_loops), snapshot(army(), loop=start), ON)
-    loop, ended = start, []
-    while not ended:
-        loop += step_loops
-        ended = m.tick(snapshot(army(), loop=loop), {"baneling_split": Never()}, ON, ledger)
-        assert loop - start <= max_loops or ended
-    (item,) = ended
-    assert item.reason is EndReason.TIMEOUT
-    assert item.loop - start <= max_loops
-    assert item.loop - start > max_loops - step_loops  # not cut much shorter than asked
+def test_invariant3_no_lease_outlasts_max_loops() -> None:
+    """Every step_loops x max_loops x start offset (was a 36-test grid): one TIMEOUT within
+    max_loops and not cut much shorter than asked. A failure lists every bad case."""
+    bad: list[str] = []
+    for step_loops, max_loops, start_offset in itertools.product(
+        (1, 2, 4), (7, 27, 34, 45), (0, 1, 3)
+    ):
+        case = f"step_loops {step_loops}, max_loops {max_loops}, start_offset {start_offset}"
+        m, ledger, _ = make(step_loops=step_loops)
+        start = 100 + start_offset
+        m.try_acquire(req(1, max_loops=max_loops), snapshot(army(), loop=start), ON)
+        loop, ended = start, []
+        while not ended and loop - start <= max_loops:
+            loop += step_loops
+            ended = m.tick(snapshot(army(), loop=loop), {"baneling_split": Never()}, ON, ledger)
+        if [item.reason for item in ended] != [EndReason.TIMEOUT]:
+            bad.append(f"{case}: ended {[item.reason for item in ended]} at +{loop - start}")
+            continue
+        held = ended[0].loop - start
+        if not max_loops - step_loops < held <= max_loops:
+            bad.append(f"{case}: held {held} loops")
+    assert not bad, "\n".join(bad)
 
 
 # ---------------------------------------------------------------- restore
@@ -475,29 +465,3 @@ def test_a_unit_taken_back_again_and_again_stays_yours_longer() -> None:
     assert m.human_cooldown(2, 100) == base  # per unit
     off = LeaseManager(make_config({"lease": {"takeback_backoff": False}}).lease)
     assert [off.human_cooldown(1, loop) for loop in (100, 300, 500)] == [base] * 3
-
-
-def test_no_lease_on_a_unit_warping_in_or_on_larva_for_micro() -> None:
-    """Test audit (2026-11-25): the game refused low_hp_retreat's and auto_join's orders to
-    zealots and stalkers still warping in (NotSupported), and effect_dodge's move of larva."""
-    from fakes import config as make_config
-    from fakes import snapshot, unit
-
-    from copilot.lease.manager import LeaseManager
-    from copilot.lease.models import LeaseRequest
-
-    m = LeaseManager(make_config().lease)
-    warping = unit(1, "STALKER", warping=True)
-    larva = unit(2, "LARVA")
-    ready = unit(3, "STALKER")
-    snap = snapshot([warping, larva, ready], army_count=10)
-    switches = SimpleNamespace(master=True, enabled=lambda b: True)
-
-    def review(tag: int, macro: bool = False) -> str:
-        req = LeaseRequest(tag, "low_hp_retreat", 60, 20, "keep", macro=macro)
-        return m._review(req, snap, switches).why  # type: ignore[arg-type]
-
-    assert review(1) == "not ready (warping in)"
-    assert review(2) == "cannot move"
-    assert review(2, macro=True) != "cannot move"  # a macro behavior morphs larva
-    assert review(3) not in ("not ready (warping in)", "cannot move")

@@ -238,15 +238,6 @@ def test_clearing_as_the_terran_rig_calls_it() -> None:
     assert asyncio.run(field.step(bot)) is True and len(bot.client.named("kill")) == 1
 
 
-def test_clearing_keep_map_leaves_the_map_shown() -> None:
-    bot = new_bot()
-    field = Clearing(keep_map=True)
-    run(field.start(bot))
-    bot.enemy_structures.append(hatchery(bot))
-    run(field.step(bot))
-    assert field.ready and len(bot.client.named("show_map")) == 1
-
-
 def test_clearing_with_creep_keeps_the_tumors_and_waits_for_the_creep() -> None:
     bot = new_bot()
     spots = [Point2((32.0, 32.0)), Point2((36.0, 32.0))]
@@ -285,9 +276,12 @@ def test_clearing_without_the_enemy_base_keeps_an_enemy_depot_instead() -> None:
     assert bot.client.named("kill") == [[1, 2, 3, 4]]  # their hatchery too; both depots stay
 
 
-def test_the_wrapper_passes_keep_map_and_creep_on() -> None:
+def test_keep_map_leaves_the_map_shown_and_the_wrapper_passes_it_and_creep_on() -> None:
     bot = new_bot()
+    field = Clearing(keep_map=True)
+    run(field.start(bot))
+    bot.enemy_structures.append(hatchery(bot))
+    run(field.step(bot))
+    assert field.ready and len(bot.client.named("show_map")) == 1
     a = arena(Inner(), keep_map=True, creep=[Point2((32.0, 32.0))])
     assert a.field.keep_map and a.field.creep == (Point2((32.0, 32.0)),)
-    run(a.on_start(bot))
-    assert len(bot.client.named("show_map")) == 1
