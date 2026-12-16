@@ -546,6 +546,9 @@ class Copilot:
                 line = chat_line(reminder.text, reminder.shown_keys or reminder.keys)
                 self._chat_out.append(line)
                 self.event("coach_chat", loop=snap.loop, text=line)
+        record, self.coach.map_record = self.coach.map_record, None
+        if record is not None:  # the bases this map gives us, the steps not on it (dev. 313)
+            self.event("map_bases", loop=snap.loop, **record)
         for build_step in self.coach.drain_completed():
             self.event(
                 "build_step",

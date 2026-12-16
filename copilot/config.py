@@ -1693,6 +1693,23 @@ class BuildingLostConfig(CoachRuleConfig):
     max_repeats: int = Field(default=2, ge=0)
 
 
+class MapBasesConfig(CoachRuleConfig):
+    """The bases this map gives us (Steven, 2026-12-15, masscarrier on Simple64: "最好根据地图来看。
+    本来就只有两矿, 你怎么让我开三基地、四基地啊? 能把地图的情况考虑进去吗?"; deviation 313;
+    copilot/coach/map_bases.py): our main and the map's bases nobody holds that are nearer our
+    start than any enemy start, read at the start. The build's steps past them (a third nexus on
+    a two-base map, a gas building past our geysers) are skipped silently and auto_step does not
+    make them; a step whose words name such a base says the item; bank_minerals says no "开分矿"
+    and expand_soon nothing once we hold them all; the plan's squads for our third or theirs go
+    to the natural, a phase whose words name such a base says its posture and squads only (or
+    is passed when it is the phase before it again, or waits for more townhalls than the map
+    has). Said once: "这张图只有两个矿, 后面的开矿步骤跳过, 钱多了就多造兵和科技". false: as
+    before (every build step, every line)."""
+
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # said once a game
+    priority: int = Field(default=60, ge=0, le=99)
+
+
 class PlanConfig(CoachRuleConfig):
     """The build's game plan (Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉
     我们什么时候该去进攻, 以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰?"; deviation 178):
@@ -1834,6 +1851,7 @@ class CoachConfig(_Strict):
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
     building_lost: BuildingLostConfig = BuildingLostConfig()
+    map_bases: MapBasesConfig = MapBasesConfig()
     plan: PlanConfig = PlanConfig()
     scout: ScoutConfig = ScoutConfig()
     gas_more: GasMoreConfig = GasMoreConfig()
@@ -1854,6 +1872,7 @@ class CoachConfig(_Strict):
 
     def rules(self) -> dict[str, CoachRuleConfig]:
         return {
+            "map_bases": self.map_bases,  # said once, at the start (deviation 313)
             "supply_blocked": self.supply_blocked,
             "money_taken": self.money_taken,
             "build_behind": self.build_behind,

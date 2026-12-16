@@ -296,9 +296,12 @@ def missing_prereq(coach: Coach, step: BuildStep, snap: Snapshot) -> str | None:
 
 def skipper(coach: Coach, auto_supply: bool) -> Callable[[BuildStep], bool]:
     """Build steps the coach leaves to auto_supply while it is on auto (Steven: auto supply
-    is enough): the race's supply building; not announced, counted as done."""
+    is enough): the race's supply building; and the steps for a base this map does not give us
+    (a third nexus on a two-base map: Coach._fit_map, deviation 313). Not announced, counted as
+    done; auto_step reads the same (the pipeline's peek)."""
     items = {coach.race.supply_item} if coach.race is not None else set()
-    return lambda step: auto_supply and step.item in items
+    off = coach._off_map
+    return lambda step: (auto_supply and step.item in items) or step.index in off
 
 
 def next_line(coach: Coach, status: BuildStatus, snap: Snapshot) -> str | None:

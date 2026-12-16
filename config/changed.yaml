@@ -155,6 +155,7 @@ paths:
   copilot/coach/scout.py: [coach.scout, scout_run]
   copilot/coach/rules_build.py: [coach, auto_step]  # the skipper auto_step's peek uses (pipeline.py)
   copilot/coach/rules_lost.py: coach.building_lost  # a key building lost (deviation 304)
+  copilot/coach/map_bases.py: [coach.map_bases, auto_step]  # the map's bases (deviation 313)
   "copilot/coach/rules_*.py": coach
   copilot/coach/spend.py: coach
   copilot/coach/upgrades.py: coach

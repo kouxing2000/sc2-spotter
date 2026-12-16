@@ -38,6 +38,13 @@ reminders:
   expand_other: "The expansion"
   building_lost: "{name} lost: build another"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
   building_lost_blocks: "{name} lost, {unit} needs it: build another"   # with the unit it stops
+  map_bases: "This map has only {count} bases for you: the build's later expansions are skipped; spend extra money on army and tech"   # once, the build plans more bases than the map has (Steven 2026-12-15; deviation 313)
+  map_base_3: "the third"   # the words for the Nth base: a build's words naming one the map does not have
+  map_base_4: "the fourth"
+  map_base_5: "the fifth"
+  map_base_6: "the sixth"
+  map_base_7: "the seventh"
+  map_base_8: "the eighth"
   repair: "A building is damaged: repair it"
   unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire (Steven 2026-11-25)
   unseen_fire: "Unseen enemies are shooting: pull back or get vision"

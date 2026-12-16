@@ -141,9 +141,14 @@ def team_snap(
 
 
 def said(
-    race: str, ally_at: list[tuple[float, float]], enemy_at: tuple[tuple[float, float], ...] = ()
+    race: str,
+    ally_at: list[tuple[float, float]],
+    enemy_at: tuple[tuple[float, float], ...] = (),
+    map_bases: bool = True,
 ) -> list[str]:
     c = coach(race)
+    off = c.cfg.map_bases.model_copy(update={"enabled": map_bases})  # deviation 313
+    c.cfg = c.cfg.model_copy(update={"map_bases": off})
     out: list[str] = []
     for t, contents in ((1.0, left(1500)), (2.0, left(500))):  # 12000, then 4000: 33%
         s = team_snap(race, ally_at, t, contents, enemy_at)
@@ -156,8 +161,13 @@ def test_expand_soon_in_a_team_game_only_with_a_free_base(race: str) -> None:
     line = [expand("expand_main", KEYS[race], race)]
     assert said(race, [ALLY_START]) == line  # 2v2, the natural free: as before
     assert said(race, [ALLY_START, NATURAL]) == []  # 2v2, the ally took the natural: nowhere
-    # 1v1 (no allies): unchanged, even with every base taken (an enemy at the natural too)
-    assert said(race, [], enemy_at=(NATURAL,)) == line
+    # 1v1 (no allies): the team rule does not apply, even with every base taken (an enemy at
+    # the natural too; with coach.map_bases off: as before) ...
+    assert said(race, [], enemy_at=(NATURAL,), map_bases=False) == line
+    # ... but the map's bases do (deviation 313): the enemy at the natural from the start, the
+    # map gives us the main only, and we hold it
+    assert said(race, [], enemy_at=(NATURAL,)) == []
+    assert said(race, []) == line  # the natural free: ours to take
     assert said(race, [ALLY_START], enemy_at=(NATURAL,)) == []  # the same, a team game
 
 

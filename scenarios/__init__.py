@@ -48,6 +48,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "a key building lost (any race, --race): said once, again per repeat_s, quiet once a new "
         "one is on its way; a supply building or one of two lost: nothing (deviation 304)",
     ),
+    "map_bases": (
+        "scenarios.map_bases",
+        "the bases the map gives us (any race, --race): Simple64, no third or fourth base said "
+        "or made, the map's line once; Simple96, the third said and made (deviation 313)",
+    ),
     "auto_step": (
         "scenarios.auto_step",
         "auto_step on, then off (any race, --race): the build's left-behind step made for you",

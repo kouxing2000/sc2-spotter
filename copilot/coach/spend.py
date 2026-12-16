@@ -13,7 +13,8 @@ may be said:
             "晶矿多了: 造圣堂文献馆, 高阶圣堂武士要用"
   upgrades  from upgrades_from_s, no building for the first upgrade chain the army uses
             (copilot/coach/upgrades.py): "晶矿多了: 造锻炉, 升攻防"
-  expand    every base full, no townhall on the way, a base free (team games), the townhall
+  expand    every base full, no townhall on the way, a base free (team games; any game: not
+            every base the map gives us held, Coach.no_base_left, deviation 313), the townhall
             paid for: "晶矿多了, 农民也满了: 开分矿". Full: Coach.workers_short, auto_worker's
             target and count when the pipeline gives them (a drying base at its need, the gas
             at auto_gas's plan), as worker_idle's (deviation 200). 2026-12-06 (deviation 206):
@@ -144,6 +145,8 @@ def expand(coach: Coach, snap: Snapshot) -> list[Advice]:
         return []  # auto_worker's target and count (deviation 206), as worker_idle's
     if snap.allies and free_bases_in(snap) == []:
         return []  # a team game with every base taken
+    if coach.no_base_left(snap):
+        return []  # every base this map gives us is ours (deviation 313): spend it otherwise
     cost = coach.facts.costs.get(item)
     minerals = coach.money_free[0] if coach.money_free is not None else snap.minerals
     if cost is not None and minerals < cost[0]:

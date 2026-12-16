@@ -42,6 +42,8 @@ FEATURES = {
     "coach.upgrade_next": "coach.upgrade_next: an idle upgrade building (!upgrade, 2026-11-30)",
     "coach.building_lost": "coach.building_lost: a key building lost, none left or coming: "
     '"兵营没了，补一个", again per repeat_s (Steven 2026-12-15; deviation 304)',
+    "coach.map_bases": "coach.map_bases: the bases the map gives us; the build's expansions "
+    "past them skipped, said once (Steven 2026-12-15; deviation 313)",
     "march.front_first": "behaviors.march.front_first: front-liners walk in front (2026-12-04)",
     "scout_run.watch": "behaviors.scout_run.after watch: stands outside their natural, says "
     "their army coming out (2026-12-07; home is the default the same item plays first)",

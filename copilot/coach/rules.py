@@ -40,6 +40,10 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    right after it for the same item at the same supply or time are said with it,
                    with how many: "下一步: 两个传送门" (Steven: "需要造两个或多个同样建筑的话,
                    这个也要提醒的")
+  map_bases        the bases this map gives us, read at the start (Steven, 2026-12-15:
+                   "本来就只有两矿, 你怎么让我开三基地、四基地啊?"; copilot/coach/map_bases.py,
+                   deviation 313): the build's steps past them counted as done, never said;
+                   once, "这张图只有两个矿, 后面的开矿步骤跳过, 钱多了就多造兵和科技"
 Priorities (section 8): supply_blocked > build_behind > supply_soon > the rest.
 
 Steven, 2026-11-22 (Phase 3 requirements in docs/progress.md):
@@ -68,7 +72,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from typing import Any
 
@@ -85,6 +89,13 @@ from copilot.coach import (
 from copilot.coach.build_tracker import BuildOrder, BuildStatus, BuildStep, BuildTracker
 from copilot.coach.economy import GasSoon
 from copilot.coach.facts import GameFacts, train_table
+from copilot.coach.map_bases import (
+    MapBases,
+    base_words,
+    names_missing,
+    off_map,
+    read_map_bases,
+)
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.plan import GamePlan, need_met, plan_items
 from copilot.coach.requirements import Needs, all_names
@@ -96,7 +107,8 @@ from copilot.config import CoachConfig, CoachRuleConfig, RaceConfig
 from copilot.control.switches import with_coach_rule
 from copilot.micro.strength import Strength
 from copilot.races.base import RaceProfile
-from copilot.snapshot import Point, Snapshot, UnitView
+from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.teams import TAKEN_WITHIN
 
 Line = tuple[str, str | None]  # words, hotkeys
 LINE_STEPS_KEPT = 32
@@ -256,6 +268,16 @@ class Coach:
         self._lost_kinds: dict[str, rules_lost.LostKind] = {}
         self._lost_now: tuple[str, float, str | None] | None = None
         self._kind_of: dict[str, str] = {}
+        # map_bases (deviation 313, map_bases.py): the bases this map gives us (read once, at the
+        # game's first snapshot; None: not read, switched off, or not known), the build's steps
+        # for a base it does not give us, the line said once (this evaluation's), and what was
+        # found for the pipeline's `map_bases` event (taken once)
+        self.map_bases: MapBases | None = None
+        self._map_read = False
+        self._off_map: frozenset[int] = frozenset()
+        self._map_line: Line | None = None
+        self._map_said = False
+        self.map_record: dict[str, Any] | None = None
         self.expansion = expansion_type(race) if race is not None else None
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
@@ -365,6 +387,8 @@ class Coach:
         if self.scout is not None:  # what was seen stays; the new build's timings
             self.scout.steps = build.scout if build is not None else ()
             self.scout.done = set()
+        self._off_map = frozenset()
+        self._fit_map()  # the new build on this map (deviation 313), when it is read
         self._next_eval = float("-inf")  # look at it on the next step
 
     def set_rule(self, rule: str, on: bool) -> None:
@@ -467,6 +491,8 @@ class Coach:
         """The rules, every `interval_s` of game time, highest priority first."""
         if self._first is None:
             self._first = snap
+        if not self._map_read:
+            self._read_map(snap)
         if self.race is None or snap.time < self._next_eval:
             return []
         self._next_eval = snap.time + self.cfg.interval_s
@@ -477,11 +503,11 @@ class Coach:
         if self.tracker is not None:
             rules_skip.bring_back(self, snap)  # skipped for want of a building that is there now
             self.status = self.tracker.update(snap, self._skipper(auto_supply))
-            self._completed.extend(self.status.completed)
+            self._note_completed(self.status)
             self._skip_line = self._check_skip(snap) if self.enabled else None
             if self._skip_line is not None:  # the next step is current from now
                 self.status = self.tracker.update(snap, self._skipper(auto_supply))
-                self._completed.extend(self.status.completed)
+                self._note_completed(self.status)
             self.next_line = self._next_line(self.status, snap)
         self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
         self._track_gas(snap)
@@ -502,6 +528,7 @@ class Coach:
         if not self.enabled:
             return []
         checks: dict[str, Callable[[Snapshot], Line | None]] = {
+            "map_bases": self._take_map_line,
             "supply_blocked": lambda s: (
                 self._supply_blocked_auto(s) if auto_supply else self._supply_blocked(s)
             ),
@@ -559,6 +586,92 @@ class Coach:
                 while len(self.line_steps) > LINE_STEPS_KEPT:
                     del self.line_steps[next(iter(self.line_steps))]
         return sorted(out, key=lambda r: -r.priority)
+
+    # ------------------------------------------------------------ the map's bases (deviation 313)
+
+    def _read_map(self, snap: Snapshot) -> None:
+        """The bases this map gives us, once, from the game's first snapshot (map_bases.py);
+        then the build, the plan and the scout fitted to them. coach.map_bases off: never."""
+        self._map_read = True
+        if self.race is None or not self.cfg.map_bases.enabled:
+            return
+        self.map_bases = read_map_bases(snap)
+        self._fit_map()
+
+    def _fit_map(self) -> None:
+        """The build's steps for a base the map does not give us (counted as done, never said:
+        the skipper), a step whose words name one (the item's name instead), the plan's squads
+        and phases, the scout's words; the line said once when a townhall step is not on it."""
+        bases, race, tracker, first = self.map_bases, self.race, self.tracker, self._first
+        if bases is None or race is None:
+            return
+        missing = names_missing(base_words(self.messages.reminders), bases.ours)
+        record: dict[str, Any] = {
+            "bases": bases.ours,
+            "geysers": bases.geysers,
+            "spots": [[round(x, 1), round(y, 1)] for x, y in bases.spots],
+        }
+        if tracker is not None and first is not None:
+            found = off_map(
+                tracker.order.steps,
+                lambda item: tracker.have(item, first),
+                race.townhalls,
+                race.gas_buildings,
+                bases,
+            )
+            self._off_map = found
+            before = tracker.order.steps
+            steps = tuple(
+                replace(s, say=self.messages.known_name(s.item) or s.label)
+                if s.index not in found and missing(s.say)
+                else s
+                for s in before
+            )
+            renamed = [
+                f"{s.index} {old.say} -> {s.say}"
+                for s, old in zip(steps, before, strict=True)
+                if s != old
+            ]
+            if renamed:
+                tracker.order = replace(tracker.order, steps=steps)
+            halls = any(s.index in found and s.item in race.townhalls for s in steps)
+            if halls and not self._map_said:
+                self._map_said = True
+                count = self.messages.numbers.get(bases.ours, str(bases.ours))
+                self._map_line = (self.messages.reminder("map_bases").format(count=count), None)
+            record.update(
+                build=tracker.order.key,
+                off_map=[f"{s.index} {s.item}" for s in steps if s.index in found],
+                renamed=renamed,
+            )
+        if self.plan is not None:
+            self.plan.fit_map(bases.ours, missing)
+            record["plan"] = [p.label for p in self.plan.phases]
+        self.map_record = record
+        if self.scout is not None:
+            self.scout.fit_map(bases.ours, missing)
+
+    def _take_map_line(self, snap: Snapshot) -> Line | None:
+        """map_bases: its line once ("这张图只有两个矿……"), with an ASCII note on screen."""
+        line, self._map_line = self._map_line, None
+        if line is not None and self.map_bases is not None:
+            self.show(f"Map: {self.map_bases.ours} bases for us, more skipped", snap.time)
+        return line
+
+    def no_base_left(self, snap: Snapshot) -> bool:
+        """We hold every base this map gives us (a townhall of ours at each; map_bases.py): no
+        "开分矿" from bank_minerals, no expand_soon. False when the map's bases are not read."""
+        bases, race = self.map_bases, self.race
+        if bases is None or race is None:
+            return False
+        halls = [u.position for u in snap.own.values() if u.type_name in race.townhalls]
+        held = sum(1 for p in bases.spots if any(distance(p, h) < TAKEN_WITHIN for h in halls))
+        return held >= bases.ours
+
+    def _note_completed(self, status: BuildStatus) -> None:
+        """The steps done in this update, for the `build_step` events; not those the map does
+        not give us (counted as done, never built: the `map_bases` event names them)."""
+        self._completed.extend(s for s in status.completed if s.index not in self._off_map)
 
     def _take_plan_line(self, snap: Snapshot) -> Line | None:
         """The plan's line of this evaluation, once (it keeps its own cooldowns)."""
@@ -882,6 +995,8 @@ class Coach:
             "key": self.tracker.order.key,
             # 2026-11-27: the steps left behind and skipped (rules_skip.py)
             "skipped": [self.tracker.order.steps[i].label for i in sorted(self.tracker.skipped)],
+            # the steps for a base this map does not give us (deviation 313)
+            "not_on_map": [self.tracker.order.steps[i].label for i in sorted(self._off_map)],
         }
 
     def wanted_units(self) -> set[str]:

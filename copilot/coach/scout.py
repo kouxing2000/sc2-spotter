@@ -34,7 +34,7 @@ attack for `rush_hold_s` unless our army is ahead (plan.early_above).
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from copilot.coach.plan import TOWNHALLS, Need, _when
@@ -201,6 +201,19 @@ class Scout:
         # True while a scout of scout_run reports what it sees itself (2026-12-07): the report
         # is not said, and what was seen then counts as said
         self.quiet: Callable[[], bool] | None = None
+
+    def fit_map(self, bases: int, names_missing: Callable[[str], bool]) -> None:
+        """The scouting words on a map that gives each side `bases` bases (copilot/coach/
+        map_bases.py, deviation 313): fewer than three, no look at their third (but the only
+        look); words of the build's that name a base the map does not give are made up."""
+
+        def fit(s: ScoutStep) -> ScoutStep:
+            look = s.look
+            if bases < 3 and "third" in look and len(look) > 1:
+                look = tuple(x for x in look if x != "third")
+            return replace(s, look=look, say="" if names_missing(s.say) else s.say)
+
+        self.steps = tuple(fit(s) for s in self.steps)
 
     # ------------------------------------------------------------ the step
 

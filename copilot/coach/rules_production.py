@@ -353,7 +353,9 @@ def energy_ready(coach: Coach, snap: Snapshot) -> Line | None:
 def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
     """A base running low on minerals (Steven, 2026-11-24, "主矿矿快干了"): expand now,
     once per base. Side effects only on what was seen (idempotent: the loop also calls it
-    while the rule waits); _fired marks the base told."""
+    while the rule waits); _fired marks the base told. Quiet while we hold every base the map
+    gives us (Coach.no_base_left, deviation 313: "主矿快挖完了, 该开分矿了" with the natural
+    taken on Simple64, runs/20261215-204223 at 7:49)."""
     coach._low_now = None
     race = coach.race
     if race is None:
@@ -367,6 +369,8 @@ def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
     expanding = any(
         fields[tag] and snap.own[tag].build_progress < 1.0 for tag in fields
     )  # a new townhall with its own fields is on the way
+    # every base this map gives us is ours (deviation 313): nowhere to expand, no nagging
+    no_base = coach.no_base_left(snap)
     for hall in finished:
         coach._base_number.setdefault(hall.tag, len(coach._base_number) + 1)
         left = minerals_left(snap, fields[hall.tag])
@@ -382,6 +386,8 @@ def expand_soon(coach: Coach, snap: Snapshot) -> Line | None:
         if expanding:
             coach.said_log.said("low", hall.tag, snap.time)  # already on it: nothing to say
             continue
+        if no_base:
+            continue  # not marked: said if a base of ours is lost while this one is low
         if snap.allies and free_bases_in(snap) == []:
             # a team game with every base taken (yours, the allies', the enemies' seen, or
             # nearer an enemy start): nowhere to expand, so no nagging; said once one is

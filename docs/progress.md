@@ -12200,3 +12200,45 @@ A 地板的单位在打没武器的建筑时，射程里出现有武器的敌人
 - 法师、雷、毒爆靠 `armed_types` 名单，名单外的新兵种（数据里没武器的）会当成没杀伤力。
 - 最多 8 秒一次，打一个血厚的建筑型敌人（例如满血的地刺）会放手一下再接（第一次 run 里放手后 0.5 秒又接上）。
 - 都是 debug 摆的小场景；真对局要 Steven 玩（`docs/manual-test.md` 新加的一节）。Steven 那局为什么看到航母打建筑，没查回放，待核实。
+## 这张图有几个矿，教练按图来（2026-12-15；偏差 313）
+
+Steven 在 Simple64 上用 masscarrier 打虫族（`runs/20261215-204223`，Simple64 每边只有主矿和分矿），教练一直让他开三矿四矿：“下一步：开三矿”（6:41）、“落后了：开三矿”（6:56）、bank_minerals 的“晶矿多了，农民也满了：开分矿”和“晶矿多了，先造开三矿”（5:17–7:21）、“先跳过开三矿”（7:41）、后来“下一步：开四矿”；5:10 作战计划说“开三矿了，光子炮、护盾充能器和航母守三矿：主力守三矿”，那时他只有两个基地。平均存着约 2000 晶矿。他说：“最好根据地图来看。本来就只有两矿，你怎么让我开三基地、四基地啊？能把地图的情况考虑进去吗？”。翻那局的 events 还有几处同样的毛病：两个基地时 expand_soon 说了“主矿快挖完了，该开分矿了”（7:51）和“分矿快挖完了”；第 5、6 个气矿（他已经有 4 个）被说成“下一步 / 落后了 / 先跳过两个气矿”；进攻阶段“主力打对面三矿”的点其实是我们自己的分矿（`read_map_points` 在 Simple64 上把对面的分矿当成我们的三矿、把我们的分矿当成对面的三矿）。
+
+**做了**（`copilot/coach/map_bases.py`，新文件；`copilot/coach/rules.py` 接上；配置 `coach.map_bases`）。三个种族一样，只是教练说话和 build 进度，不发命令。
+
+1. **这张图给我们几个矿**（`read_map_bases`）：开局第一个快照读一次。我们的主矿，加上 burnysc2 的 `expansion_locations_list`（快照的 `expansions`）里没人占、离我们出生点比离任何一个敌人出生点都近的矿（`copilot.teams.free_bases`，直线距离；代码里没有便宜的地面寻路距离，只有寻路网格）。Simple64：2 个（主矿 (28.5,60.5)、分矿 (62.5,64.5)）；Simple96：3 个（角上的三矿离我们 68.0、离对面 68.1，按直线算是我们的，差 0.06）。同时数这些矿边上 10 格内的气矿（Simple64 4 个，Simple96 6 个）。后来空出来的矿（对面的分矿）不算，按任务说明不在范围内。
+2. **build 里不在图上的步骤**（`off_map`）：基地（种族的 `townhalls`：人族含轨道、行星要塞，虫族含虫穴、主巢）的第几个（开局有的加上这一步的 count）超过这张图给的矿；气矿的第几个超过气矿数。这些步骤和 auto_supply 管的补给建筑一样，由 `rules_build.skipper` 当成做完：不当前、不说“下一步”“落后了”“钱够了”“先跳过”，不进 `build_step` 事件；pipeline 的 peek 用同一个 skipper，所以 auto_step 也不造。build 不删步骤（`same_run` 按下标往后看），只是跳过。masscarrier 在 Simple64 上跳过第 22、36、45 步（三、四、五矿星灵枢纽）和第 29、30、43、44 步（第 5–8 个气矿）。
+3. **以这种矿命名的步骤**：文字里有这张图没有的矿（`messages` 新加的 `map_base_3`…`map_base_8`：三矿…八矿；英文 the third…the eighth）就改说建筑名：“三矿护盾充能器”→“护盾充能器”、“四矿光子炮”→“光子炮”。
+4. **说一次**（规则 `map_bases`，优先级 60，冷却 0）：有基地步骤被跳过时，开局说一次“这张图只有两个矿，后面的开矿步骤跳过，钱多了就多造兵和科技”（英文 “This map has only two bases for you: the build's later expansions are skipped; spend extra money on army and tech”），屏幕 Make: 一行 `Map: 2 bases for us, more skipped`（ASCII）。没有被跳过的基地步骤就不说（build 本来只要两个矿）。
+5. **钱多了不说开分矿、主矿快挖完不说**（`Coach.no_base_left`）：这张图给我们的每个矿上都有我们的基地（6 格内）时，`spend.expand` 不出“开分矿”（bank_minerals 改说别的：科技、升级、“花钱”），expand_soon 不说也不记成说过（要是后来丢了一个矿，还能说）。只有一个基地、分矿空着时照常说。原来 1v1 不看空矿（只有团队局看），现在 1v1 也按这张图的矿看。
+6. **作战计划**（`GamePlan.fit_map`，只在开局、还没进任何阶段时）：图给的矿少于 3 个时，去 `our_third` / `enemy_third` 的小队改去 `our_natural` / `enemy_natural`；阶段文字说到没有的矿就只说姿态（标签 `Defend (2 bases here)`），小队自己的文字说到没有的矿就用拼出来的；改完和上一个阶段一样（姿态、小队、目标都一样）的阶段整个去掉，不说；等更多基地（`when: { NEXUS: 3 }`，pvtcarrier、sentryblink）的阶段永远到不了，也去掉（不然后面的阶段永远卡住）。masscarrier 在 Simple64 上剩“先守分矿”和“八个航母、空中攻击一级好了，进攻：主力打对面分矿”。
+7. **侦查**（`Scout.fit_map`）：图给的矿少于 3 个时，侦查步骤的 `look` 去掉 `third`（只剩它时留着）；文字说到没有的矿的用拼出来的。
+8. 事件 `map_bases`（每局一次，换 build 时再记一次）：矿数、气矿数、位置、build、跳过的步骤（`22 NEXUS`）、改名的步骤、计划剩下的阶段。build 摘要多一项 `not_on_map`。
+9. 配置 `coach.map_bases`（`enabled` true、`cooldown_s` 0、`priority` 60；`config/default.yaml`、`copilot/config.py` 的 `MapBasesConfig`，注释里有 Steven 的原话）。关掉就和以前一样。没加聊天开关，README 的功能表没变（`copilot docs --check` 过）。
+
+**场景** `uv run copilot scenario map_bases`（新的，`scenarios/map_bases.py`；`--race protoss`（默认）/ `terran` / `zerg`；无人值守，非 realtime；一条命令两局：Simple64 再 Simple96，各 75 游戏秒，墙钟约 28 秒一局，一共 61–67 秒）：对虫族 VeryEasy，auto_worker、auto_supply、auto_gas 关，auto_step 开（`wait_s` 3 秒），开局 debug 给钱。build：马上开分矿、0:20 开三矿、0:40 开四矿、190 人口一个后面的建筑；计划：先守分矿，0:25“开三矿了，守三矿”，0:50 打对面三矿。
+
+- Simple64：读到 2 个矿；0 秒“这张图只有两个矿……”一次；“下一步：开分矿”，3.8 秒“帮你造了开分矿”；没有一句提三矿四矿；结束时两个基地（auto_step 没造三矿），build 当前是最后那步；计划只剩“先守分矿”和打对面分矿（“进攻：主力打对面分矿”）；`map_bases` 事件一次（`off_map` 是 `1 NEXUS`、`2 NEXUS`）。
+- Simple96：读到 3 个矿；0 秒“这张图只有三个矿……”一次（四矿跳过）；10.2 秒“下一步：开三矿”，auto_step 造了三矿（人族 24.1 秒“帮你造了开三矿”；虫族 41.2 秒，中间说了“落后了：开三矿”和“晶矿多了，先造开三矿”，三矿在这张图上是对的；神族的探机走到三矿超过 auto_step 的 15 秒租约，租约到期后 39.1 秒还是放下了，所以没说“帮你造了”，这是 auto_step 原来的行为，和这次无关）；25.2 秒“开三矿了，守三矿：主力守三矿”；50.4 秒“进攻：主力打对面三矿”；没有一句提四矿；三个基地。
+
+三个种族都 PASS（这几个 run 在 worktree 的 `runs/` 里）：
+- 神族 `runs/scenario-map-bases-protoss-simple64-20261215-213707`、`runs/scenario-map-bases-protoss-simple96-20261215-213735`
+- 人族 `runs/scenario-map-bases-terran-simple64-20261215-213819`、`runs/scenario-map-bases-terran-simple96-20261215-213847`
+- 虫族 `runs/scenario-map-bases-zerg-simple64-20261215-213920`、`runs/scenario-map-bases-zerg-simple96-20261215-213949`
+
+lean 里加了 `map_bases`（神族，covers coach、coach.map_bases、auto_step），nightly 加了 `map_bases-terran`、`map_bases-zerg`。
+
+**单测** `tests/test_map_bases.py`（16 条）：Simple64 读到 2 个矿 4 个气矿、5 矿的图读到 5 个、开局被敌人占的矿不算；三矿四矿五矿的字；masscarrier 在 Simple64 上跳过三四五矿和第 5–8 个气矿、不说、改名、skipper（auto_step 的 peek）跳过、事件；三个种族两个矿的图上第三、四个基地和第 5 个气矿跳过、build 走完；矿多的图和以前一样；关掉和以前一样；masscarrier 的计划（5:10 那段去掉、打对面分矿）；pvtcarrier 等三个星灵枢纽的阶段去掉；单独说到三矿的阶段只说姿态、目标改分矿；三个种族占满两个矿时不出“开分矿”，只有一个基地或者图更大时出；三个种族占满两个矿时 expand_soon 不说；pipeline 记一次 `map_bases` 事件、auto_step 读到的步骤不是跳过的、说出来的没有三矿四矿。`tests/test_team_bases.py` 的 1v1 那条改了：敌人开局就在我们分矿上时，这张图只给我们主矿，现在不说（关掉 `coach.map_bases` 时和以前一样说）。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3095 个）。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/coach/rules.py`、`copilot/pipeline.py` 是核心），没跑整个 lean，用 `--only` 跑了教练的项目、auto_step、新场景、logcheck 和两个 sim：`copilot suite lean --only logcheck,coach,coach_steps,macro,drain-terran,afford,afford-protoss,plan,scout,hints,building_lost,map_bases,spend,auto_step,zerg_build,protoss_build,zerg_larva,scout_run,sim-t-tvz211,sim-p-sentryblink`（`runs/suite-lean-20261215-214159`）：17 项 PASS（map_bases 74 秒）；plan、auto_step 是 BUSY（别的 agent 的对局占着机器的两个游戏位，试了 20 次）；sim-t-tvz211 FAIL 在 6:40 游戏拒绝了 auto_deploy 的一条命令（`MustTargetUnit`：模拟玩家对一组单位下了没有目标的攻击，攻城坦克的租约结束时还原成它，被拒）。那局 Simple128 读到 4 个矿，tvz211 没有一步被跳过、没有改名、计划没变，和这次的改动无关；重跑（`runs/suite-lean-20261215-221923`）PASS。plan 和 auto_step 等机器空了再跑（`runs/suite-lean-20261215-223711`）都 PASS。这些对局的 `map_bases` 事件：Simple64 都是 2 个矿 4 个气矿，Simple128 4 个矿 8 个气矿；zerg_build 的 hgp 在 Simple64 上跳过了第 9 步（2:45 开三矿的孵化场），zerg_build 按自己的步骤表走，照样 PASS。
+
+**偏差 313**：设计里没有这条。规则（没人占、离我们比离敌人近、开局读一次、后来空出来的不算、说一次的那句话）是任务说明给的；直线距离（没有便宜的地面距离）、气矿按 10 格内数、文字里有“三矿”就改名、计划里去三矿的改分矿、和上一段一样的阶段去掉、等更多基地的阶段去掉、优先级 60 是我定的。
+
+### 已知问题、没做的
+
+- 直线距离：Simple96 的三矿离我们 68.0、离对面 68.1，差得很少；换一张斜的图可能算错一个。
+- 主矿里造的“三矿基地”（hellbanshee、libpractice、tvtmech、tvz211 的“主矿里造三矿基地”）和虫族的第三个孵化场（可能是主矿里的 macro hatch）在两个矿的图上也跳过；三矿升轨道一样跳过。
+- 2v2：盟友的分矿要是离我们比离敌人近，算成我们的（多算，不会少说）。
+- `read_map_points` 在 Simple64 上把对面的分矿当成我们的三矿，没改；只是计划在少于 3 个矿时不用三矿的点。盟友那条“打对面的矿”（`ENEMY_BASES`）还会看 `enemy_third`，只在团队局用。
+- 后来空出来的矿（打掉对面的分矿）不算。
+- **`copilot play` 1v1 默认就是 Simple64**（`game.map: Simple64`，启动窗口也把 Simple64 排第一）。今天选一个宏观 build（masscarrier、pvtcarrier、tvtstd……）在 Simple64 上，开局什么提醒都没有，只有教练这句“这张图只有两个矿……”。要不要在启动窗口或命令行选 build 时提醒“这个 build 要 N 个矿，这张图只有两个”、或者自动换 Simple96 / Simple128，等 Steven 定；这次只加了教练这句和 `map_bases` 事件，没改地图。

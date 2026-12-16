@@ -63,6 +63,8 @@ lean:
         covers: [coach, coach.production_more, coach.gas_more]
       - building_lost: scenario building_lost  # "兵营没了，补一个", again per repeat_s, quiet once one is coming (Steven 2026-12-15; deviation 304)
         covers: [coach, coach.building_lost]
+      - map_bases: scenario map_bases  # "本来就只有两矿，你怎么让我开三基地、四基地啊？": Simple64 no third, Simple96 the third (Steven 2026-12-15; deviation 313)
+        covers: [coach, coach.map_bases, auto_step]
       - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
         covers: [coach]
       - auto_step: scenario auto_step  # the build's step made for you, on and off (2026-11-27)
@@ -186,6 +188,10 @@ nightly:
         covers: [coach.building_lost]
       - building_lost-zerg: scenario building_lost --race zerg  # a spawning pool, the zerglings
         covers: [coach.building_lost]
+      - map_bases-terran: scenario map_bases --race terran  # command centers; the lean item plays Protoss
+        covers: [coach.map_bases]
+      - map_bases-zerg: scenario map_bases --race zerg  # hatcheries
+        covers: [coach.map_bases]
       - spend-terran: scenario spend --race terran  # the spend lean item plays Protoss
         covers: [coach]
       - spend-zerg: scenario spend --race zerg

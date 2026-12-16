@@ -19,7 +19,9 @@ A build file's `plan:` is a list of phases, in order (builds/protoss/README.md h
 TARGETS are worked out from the map at the start (read_map_points): our main, its ramp, our
 natural and third (the expansions nearest our main), the enemy's main (2v2: the nearest enemy
 start, copilot/teams.py), natural, third and main mineral line, the map's middle, and an ally's
-main.
+main. On a map that gives us fewer than three bases (Simple64; copilot/coach/map_bases.py,
+deviation 313) the thirds are the naturals and a phase about a base the map lacks is not said
+as written (GamePlan.fit_map).
 
 GamePlan.step (the coach, every interval_s) moves to the next phase once its `when` holds, and
 says it with the squads ("主力打对面分矿, 两个先知骚扰对面矿区"); `countdown_s` before a
@@ -45,7 +47,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from sc2.ids.unit_typeid import UnitTypeId
@@ -83,6 +85,9 @@ WHEN_NUMBERS = ("time", "supply", "army_supply")
 TOWNHALLS = frozenset(
     {"COMMANDCENTER", "ORBITALCOMMAND", "PLANETARYFORTRESS", "NEXUS", "HATCHERY", "LAIR", "HIVE"}
 )
+# a map that gives us fewer than three bases (copilot/coach/map_bases.py, deviation 313): a squad
+# sent to a third goes to the natural (our third on Simple64 was the enemy's natural, theirs ours)
+SECOND_BASE = {"our_third": "our_natural", "enemy_third": "enemy_natural"}
 FALL_BACK_AFTER_S = 10.0  # an attack this old before "fall back" is said (it has to move out)
 LOOK_S = 8.0  # a remembered enemy's last spot this close to one of ours, and it is not there: gone
 
@@ -258,6 +263,15 @@ def plan_items(phases: tuple[Phase, ...]) -> tuple[set[str], set[str]]:
     return units, upgrades
 
 
+def _same_orders(a: Phase, b: Phase) -> bool:
+    """The same posture and the same squads (who goes where), whatever the words."""
+
+    def orders(p: Phase) -> tuple[tuple[str, tuple[tuple[str, int], ...], bool, str], ...]:
+        return tuple((s.name, s.units, s.rest, s.target) for s in p.squads)
+
+    return a.posture == b.posture and orders(a) == orders(b)
+
+
 # ---------------------------------------------------------------- the map
 
 
@@ -374,6 +388,43 @@ class GamePlan:
     @property
     def ratio(self) -> float:
         return self.ours / self.theirs if self.theirs > 0 else float("inf")
+
+    # ------------------------------------------------------------ the map's bases
+
+    def fit_map(self, bases: int, names_missing: Callable[[str], bool]) -> None:
+        """The plan on a map that gives us `bases` bases (copilot/coach/map_bases.py, deviation
+        313), at the start (before a phase began). Fewer than three: a squad sent to our third
+        or theirs goes to the natural. A squad's own words that name a base the map does not
+        give (`names_missing`) are made up instead; a phase's say the posture ("防守: 主力守
+        分矿"). A phase that waits for more townhalls than the map gives, or that is then the
+        phase before it again, is passed (never said). Steven's game (runs/20261215-204223,
+        masscarrier on Simple64): "开三矿了, 光子炮、护盾充能器和航母守三矿: 主力守三矿" at 5:10
+        on two bases, and the army's target was the enemy's natural (the map's second nearest
+        base to our main), the attack's "对面三矿" our own natural."""
+        if self.at != 0:
+            return
+        kept: list[Phase] = []
+        for phase in self.phases:
+            if kept and any(
+                n.kind == "unit" and n.item in self.townhalls and n.value > bases
+                for n in phase.when
+            ):
+                continue  # its moment never comes on this map
+            squads = tuple(self._fit_squad(s, bases, names_missing) for s in phase.squads)
+            fitted = replace(phase, squads=squads)
+            if names_missing(phase.say):
+                label = f"{phase.posture.title()} ({bases} bases here)"
+                fitted = replace(fitted, say=self.posture_words(phase.posture), label=label)
+            if fitted != phase and kept and _same_orders(fitted, kept[-1]):
+                continue  # the phase before it again: nothing new to say
+            kept.append(fitted)
+        self.phases = tuple(kept)
+
+    @staticmethod
+    def _fit_squad(squad: Squad, bases: int, names_missing: Callable[[str], bool]) -> Squad:
+        target = SECOND_BASE.get(squad.target, squad.target) if bases < 3 else squad.target
+        say = "" if names_missing(squad.say) else squad.say
+        return replace(squad, target=target, say=say)
 
     # ------------------------------------------------------------ what holds
 

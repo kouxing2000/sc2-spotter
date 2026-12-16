@@ -37,6 +37,13 @@ reminders:
   expand_other: 分矿
   building_lost: "{name}没了，补一个"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
   building_lost_blocks: "{name}没了，{unit}出不来，补一个"   # with the unit it stops: 控制核心没了，追猎者出不来
+  map_bases: "这张图只有{count}个矿，后面的开矿步骤跳过，钱多了就多造兵和科技"   # once, the build plans more bases than the map has (Steven 2026-12-15; deviation 313)
+  map_base_3: 三矿   # the words for the Nth base: a build's words naming one the map does not have
+  map_base_4: 四矿
+  map_base_5: 五矿
+  map_base_6: 六矿
+  map_base_7: 七矿
+  map_base_8: 八矿
   repair: 有建筑受伤，记得修
   unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire (Steven 2026-11-25)
   unseen_fire: 有看不见的敌人在打，拉开或拿视野
