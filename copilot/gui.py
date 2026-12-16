@@ -12,9 +12,17 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 on a worker thread, then the cards show them
                                 (copilot/official_emblems.py; Steven, 2026-12-04)
   difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild); a meter for the level
+  mode                          1v1 ... 4v4, a mode with no map greyed; a team game's players in
+                                rows (race, difficulty, style). 2v2: the ally is the Computer or
+                                the copilot's teammate (`--teammate`); 2v3, 2v4: always the
+                                teammate. The teammate has only its race (terran, protoss, random:
+                                the mode's own); its difficulty and style are greyed (deviation
+                                346)
   map                           dropdown of the installed maps (copilot.launcher.installed_maps),
                                 with the map's own minimap and its start locations
-                                (copilot/map_preview.py)
+                                (copilot/map_preview.py); a team mode's maps only (1v2, 1v3: the
+                                ones you can hold; 2v2 with the teammate: those with a teammate
+                                version), the note saying how the start locations are given
   coach build                   dropdown: the matchup's first, then the race's builds with their
                                 one-line descriptions, then none
   display                       dropdown: how SC2 opens, as its own setting (saying what that is
@@ -26,9 +34,12 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
   Assists (the second tab)     each micro behavior on/off, each macro behavior off/remind/auto,
                                 the coach and auto_group on/off, read from the code and config
                                 (copilot/assists.py): the shared ones, and the chosen race's own
-                                (random: every race's); auto_group's three group numbers, a
-                                dropdown each with the free groups (not 9: the copilot's);
-                                Reset puts them back to the config's
+                                (random: every race's); with the coach's, the Computer's
+                                reinforcements, how much, and which of the coach's lines go to
+                                the chat (chat: steps / all / off); auto_group's three group
+                                numbers, a dropdown each with the free groups (not 9: the
+                                copilot's); one-key scouting's two choices; Reset puts them back
+                                to the config's
   Start                         runs `copilot play ...` (the line shown under the tabs; a changed
                                 assist is an `--assist id=value` there)
 
@@ -41,6 +52,10 @@ the game. Its output goes to runs/start-gui.log; the window reads that file ever
 blocking the Tk loop), shows the new lines, and when the process ends shows the result and the
 summary (summary.json in the run folder the game printed: runner.RUN_FOLDER_LINE).
 
+Everything a player can choose for a game is here, or on tests/test_window_covers.py's list of
+what is not and why (Steven, 2026-12-16: "你确保我们的游戏启动 UI 中，已经体现了我们新加的所有功能";
+deviation 346).
+
 Two languages (Steven, 2026-11-27): a 中文 / English switch beside the tabs (`copilot gui --lang
 en` to open in one). Every word is config/ui.<language>.yaml (copilot/ui_text.py), the build
 list shows each build's name and description in it, and the game's coach speaks it (`--lang` on
@@ -52,7 +67,7 @@ No console: the "SC2 Copilot" shortcut (`copilot gui --shortcut` makes it on the
 window; the game process gets a hidden one, which the voice's PowerShell inherits. The window's
 icon and the shortcut's: images/icon.png when there is one (the shortcut's made into
 runs/copilot-icon.ico; Steven, 2026-12-03: "加上"), else StarCraft II's.
-"""
+"""  # noqa: RUF002 (his words, with their full-width comma)
 
 from __future__ import annotations
 
@@ -84,7 +99,17 @@ from copilot.assists import (
     Catalog,
     catalog,
 )
-from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, allies_in, hotkey_label, opponents_in
+from copilot.config import (
+    RACE_NAMES,
+    RANDOM,
+    REPO_ROOT,
+    TEAMMATE_MODES,
+    TEAMMATE_RACES,
+    WITH_TEAMMATE,
+    allies_in,
+    hotkey_label,
+    opponents_in,
+)
 from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
     BG,
@@ -116,6 +141,7 @@ from copilot.images import (
 )
 from copilot.launcher import (
     AI_BUILDS,
+    ALONE,
     DIFFICULTIES,
     DRAWN,
     EMBLEMS,
@@ -213,13 +239,17 @@ FRAME_ACROSS_POINTS = 12
 ASSISTS_NOTE = ui_words("en")("gui_assists_note")  # config/ui.<language>.yaml
 # the switch: each language in its own words, whichever is shown
 LANGUAGE_BUTTONS = (("zh", "中文"), ("en", "English"))
-# one-key scouting's choices in words (config/ui.<language>.yaml); a key as written (Ctrl+E)
+# a choice's values in words (config/ui.<language>.yaml), by assist: one-key scouting's and
+# the chat's (deviation 346); a key as written (Ctrl+E), a percent as one (70%)
 CHOICE_WORDS = {
-    "home": "gui_scout_home",
-    "watch": "gui_scout_watch",
-    "loop": "gui_scout_loop",
-    "off": "gui_scout_key_off",
+    "scout_after": {"home": "gui_scout_home", "watch": "gui_scout_watch", "loop": "gui_scout_loop"},
+    "scout_key": {"off": "gui_scout_key_off"},
+    "chat": {"steps": "gui_chat_steps", "all": "gui_chat_all", "off": "gui_chat_off"},
 }
+# Who a 2v2's ally is (deviation 346): SC2's Computer or the copilot's teammate (`--teammate`;
+# game.allies[].controller's words), and the races the teammate plays (random: the mode's own)
+COMPUTER, TEAMMATE = "computer", "teammate"
+TEAMMATE_CHOICES = tuple(r for r in RACES if r in TEAMMATE_RACES or r == RANDOM)
 
 
 def window_icon(tk_module: Any) -> Any:
@@ -717,7 +747,8 @@ class LauncherWindow:
 
         self.difficulties = named(DIFFICULTIES, t)
         self.styles = named(AI_BUILDS, t)
-        self.map_entries = map_items(maps_for_mode(self.maps, first.mode), first.map, t)
+        shown = maps_for_mode(self.maps, first.mode, teammate=first.teammate)
+        self.map_entries = map_items(shown, first.map, t)
         self.builds = build_items(first.race, first.vs, library, cfg, first.mode, self.language)
         ttk.Frame(left, style="Panel.TFrame", height=pad).grid(row=4, column=0)
         self.labels: dict[str, Any] = {}  # each dropdown's label, by its English 1v1 text
@@ -739,6 +770,28 @@ class LauncherWindow:
             self._team_row(left, 7 + MAX_SLOTS + i, t("opponent", n=i + 2), first.more_opponents[i])
             for i in range(MAX_SLOTS)
         ]
+        # 2v2: the ally is the Computer or the copilot's teammate (deviation 346), at the end of
+        # its row; 2v3, 2v4 always the teammate (the row's title says so). The teammate button
+        # is greyed when no 2v2 map has its teammate version
+        self.teammate = tk.StringVar(value=TEAMMATE if first.teammate else COMPUTER)
+        self.teammate_maps = bool(maps_for_mode(self.maps, "2v2", teammate=True))
+        self.teammate_frame = ttk.Frame(self.ally_rows[0].frame, style="Panel.TFrame")
+        self.teammate_frame.grid(row=0, column=3, padx=(int(6 * u), 0))
+        self.teammate_buttons: dict[str, Any] = {}
+        for i, (value, key) in enumerate(
+            ((COMPUTER, "gui_ally_computer"), (TEAMMATE, "gui_ally_teammate"))
+        ):
+            button = ttk.Radiobutton(
+                self.teammate_frame,
+                text=t(key),
+                value=value,
+                variable=self.teammate,
+                style="Mode.Seg.Toolbutton",
+                takefocus=False,
+                command=self.refresh_teammate,
+            )
+            button.grid(row=0, column=i, sticky="ew")
+            self.teammate_buttons[value] = button
         self.build = self._dropdown(
             left, 13, t("gui_coach_build"), self.builds, first.build, key="Coach build"
         )
@@ -1013,7 +1066,7 @@ class LauncherWindow:
             self.assist_labels[assist.id] = name
             ident = ttk.Label(parent, text=assist.id, style="Small.TLabel")
             ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
-            texts = {v: self.choice_text(v) for v in assist.values}
+            texts = {v: self.choice_text(v, assist.id) for v in assist.values}
             box = ttk.Combobox(parent, state="readonly", width=20, values=list(texts.values()))
             box.set(texts.get(var.get(), var.get()))
             box.bind("<<ComboboxSelected>>", functools.partial(self.choice_picked, box, var, texts))
@@ -1167,6 +1220,7 @@ class LauncherWindow:
             language=self.language,
             display=self.display_entries[max(self.display_box.current(), 0)].value,
             screen=self.screen_entries[max(self.screen_box.current(), 0)].value,
+            teammate=self.teammate.get() == TEAMMATE,
         )
 
     def game_choices(self) -> Choices:
@@ -1230,15 +1284,7 @@ class LauncherWindow:
         self.mode_maps[self.shown_mode] = self.map_entries[max(self.map.current(), 0)].value
         self.mode_styles[self.shown_mode] = self.computer_styles()
         self.shown_mode = mode
-        maps = maps_for_mode(self.maps, mode)
-        names = [m.name for m in maps]
-        wanted = self.mode_maps.get(mode)
-        if wanted not in names:  # the config's map for a 1v1, else the mode's first
-            config_map = self.cfg.game.map
-            wanted = config_map if config_map in names else names[0] if names else config_map
-        self.map_entries = map_items(maps, wanted, self.words)
-        self.map.configure(values=[e.text for e in self.map_entries])
-        self.map.current(index_of(self.map_entries, wanted))
+        self.show_maps(self.mode_maps.get(mode))
         self.show_team()
         styles = self.mode_styles.get(mode)
         default = self.cfg.game.team_ai_builds.get(mode)  # 1v2, 1v3: Macro
@@ -1247,6 +1293,43 @@ class LauncherWindow:
         if styles is not None:
             self.show_computer_styles(styles)
         self.refresh_builds()  # a team mode may have its own default build (and the command)
+
+    def show_maps(self, wanted: str | None) -> None:
+        """The mode's maps in the list (a 2v2 with the teammate: those with a teammate
+        version), `wanted` chosen when it is one of them, else the config's map for a 1v1,
+        else the mode's first."""
+        mode = self.mode.get()
+        maps = maps_for_mode(self.maps, mode, teammate=self.teammate.get() == TEAMMATE)
+        names = [m.name for m in maps]
+        if wanted not in names:
+            config_map = self.cfg.game.map
+            wanted = config_map if config_map in names else names[0] if names else config_map
+        self.map_entries = map_items(maps, wanted, self.words)
+        self.map.configure(values=[e.text for e in self.map_entries])
+        self.map.current(index_of(self.map_entries, wanted))
+
+    def refresh_teammate(self) -> None:
+        """The 2v2 ally switched between the Computer and the copilot's teammate: its row, the
+        maps (the teammate's have a teammate version), the command."""
+        self.show_maps(self.map_entries[max(self.map.current(), 0)].value)
+        self.show_team()
+        self.refresh_command()
+
+    def has_teammate(self) -> bool:
+        """Is the ally the copilot's teammate (2v3, 2v4; a 2v2 when chosen)."""
+        mode = self.mode.get()
+        chosen = self.teammate.get() == TEAMMATE
+        return mode in TEAMMATE_MODES or (mode in WITH_TEAMMATE and chosen)
+
+    def set_teammate_inputs(self, enabled: bool) -> None:
+        """The teammate's difficulty and style greyed (it has none), and the 2v2 toggle's
+        buttons; the teammate one greyed without a teammate map."""
+        row = self.ally_rows[0]
+        for box in (row.difficulty, row.ai_build):
+            box.state(["disabled"] if self.has_teammate() or not enabled else ["!disabled"])
+        self.teammate_buttons[COMPUTER].state(["!disabled"] if enabled else ["disabled"])
+        mate = enabled and self.teammate_maps
+        self.teammate_buttons[TEAMMATE].state(["!disabled"] if mate else ["disabled"])
 
     def computer_styles(self) -> tuple[str, ...]:
         """The opponents' styles shown: the first opponent's (the 1v1 computer's), then the
@@ -1270,6 +1353,20 @@ class LauncherWindow:
             team_row.label.configure(text=t("your_ally") if allies == 1 else t("ally", n=i + 1))
         for i, team_row in enumerate(self.opponent_rows):
             team_row.show(i < more)
+        # the copilot's teammate (deviation 346): the toggle in a 2v2, the title in a 2v3, 2v4;
+        # only the races it plays
+        if mode in TEAMMATE_MODES:
+            self.ally_rows[0].label.configure(text=t("your_teammate"))
+        if mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES:
+            self.teammate_frame.grid()
+        else:
+            self.teammate_frame.grid_remove()
+        race_box = self.ally_rows[0].race
+        races = TEAMMATE_CHOICES if self.has_teammate() else RACES
+        race_box.configure(values=list(races))
+        if race_box.get() not in races:
+            race_box.set(RANDOM)
+        self.set_teammate_inputs(self.cards_enabled)
         team = mode != ONE_V_ONE
         self.size_log()
         self.titles["vs"].configure(text=t("gui_opponent_1") if team else t("gui_computer"))
@@ -1415,12 +1512,12 @@ class LauncherWindow:
             values = self.catalog.by_id()[assist_id].values
             box.configure(values=[v for v in values if v not in taken])
 
-    def choice_text(self, value: str) -> str:
-        """A choice in the window's words: 回家 / Go home; a key as people write it (Ctrl+E); a
-        percent (reinforce_percent) as one: 70%."""
+    def choice_text(self, value: str, assist_id: str = "") -> str:
+        """A choice in the window's words: 回家 / Go home, 每句都发 / Every line; a key as
+        people write it (Ctrl+E); a percent (reinforce_percent) as one: 70%."""
         if value.isdigit():
             return f"{value}%"
-        key = CHOICE_WORDS.get(value)
+        key = CHOICE_WORDS.get(assist_id, {}).get(value)
         return self.words(key) if key else hotkey_label(value)
 
     def choice_picked(self, box: Any, var: Any, texts: dict[str, str], *_: object) -> None:
@@ -1472,7 +1569,12 @@ class LauncherWindow:
         note = "\n".join(lines)
         if blank and preview is not None:
             note += f"\n{blank_text(preview, lang)}"
-        if self.mode.get() != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
+        mode = self.mode.get()
+        if mode in TEAMMATE_MODES:  # the map moves you and the teammate (deviation 330)
+            note += f"\n{t('teammate_starts')}"
+        elif mode in ALONE:  # the maps you can hold only (deviation 315)
+            note += f"\n{t('alone_maps')}"
+        elif mode != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
             note += f"\n{t('random_starts')}"
         if map_file(entry.value, self.images_dir).is_file():
             note += "\n" + t("gui_picture", name=entry.value)
@@ -1501,6 +1603,7 @@ class LauncherWindow:
             widget.state(["!disabled"] if enabled else ["disabled"])  # dropdowns stay readonly
         self.set_mode_buttons(enabled)
         self.cards_enabled = enabled
+        self.set_teammate_inputs(enabled)
         self.refresh_cards()
 
     def start(self) -> None:

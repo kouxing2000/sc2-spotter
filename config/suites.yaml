@@ -16,7 +16,7 @@ lean:
     - - logcheck: scenario logcheck
         covers: [logging, idle_worker]
       - coach: scenario coach
-        covers: [coach]
+        covers: [coach, chat]  # chat: voice.chat steps, the start window's choice (deviation 346)
       - cocontrol: scenario cocontrol
         covers: [auto_repair, takeback]
       - macro: scenario macro

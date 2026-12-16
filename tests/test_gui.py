@@ -698,6 +698,93 @@ def test_the_window_offers_the_team_modes_on_their_maps(
     assert again.map_entries[again.map.current()].value == "Flat64_2v2"
 
 
+def test_the_copilots_teammate_in_a_team_game(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deviation 346 (the start window's audit): a 2v2's ally is the Computer or the copilot's
+    teammate (`--teammate`: on the maps with a teammate version); 2v3 and 2v4 always the
+    teammate, which plays Terran or Protoss (random: the mode's own; Zerg was offered and the
+    game refused it). The teammate has no difficulty or style: greyed, not on the command."""
+    from copilot import launcher
+
+    for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2", "Slowdive_2v3"):
+        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
+    started: list[list[str]] = []
+
+    def start_game(argv: Sequence[str], log_path: Path) -> FakeRun:
+        started.append(list(argv))
+        return FakeRun(log_path, [None], [[]])
+
+    window = make_window(root, maps_dir, tmp_path, start_game=start_game)
+    assert not window.teammate_frame.winfo_manager()  # a 1v1: no ally
+    window.mode.set("2v2")
+    window.refresh_mode()
+    ally = window.ally_rows[0]
+    assert window.teammate_frame.winfo_manager() == "grid"
+    assert window.teammate.get() == gui.COMPUTER and not ally.difficulty.instate(["disabled"])
+    assert [e.value for e in window.map_entries] == ["Flat64_2v2", "Rust_2v2"]
+    ally.race.set("zerg")
+    window.refresh_command()
+    assert window.argv()[window.argv().index("--ally") + 1] == "zerg:Medium:Macro"
+
+    window.teammate_buttons[gui.TEAMMATE].invoke()
+    assert [e.value for e in window.map_entries] == ["Flat64_2v2"]  # has a teammate version
+    assert list(ally.race.cget("values")) == ["terran", "protoss", "random"]
+    assert ally.race.get() == "random"  # Zerg it does not play: the mode's own (Protoss)
+    assert ally.difficulty.instate(["disabled"]) and ally.ai_build.instate(["disabled"])
+    argv = window.argv()
+    assert argv[:6] == ["play", "--mode", "2v2", "--race", "terran", "--teammate"]
+    assert "--ally" not in argv and window.command.get() == command_line(argv)
+    assert "the copilot's teammate (protoss)" in window.choices().describe()
+    ally.race.set("terran")
+    window.refresh_command()
+    assert window.argv()[6:8] == ["--ally", "terran"]
+    window.start()
+    assert started[-1] == window.argv()
+    assert window.teammate_buttons[gui.COMPUTER].instate(["disabled"])  # while a game runs
+    window.finish(0)
+    assert ally.difficulty.instate(["disabled"])  # still the teammate's
+    assert not window.teammate_buttons[gui.COMPUTER].instate(["disabled"])
+    assert load_last(tmp_path / "last.json")["teammate"] is True
+    again = make_window(root, maps_dir, tmp_path)  # remembered
+    assert again.teammate.get() == gui.TEAMMATE and "--teammate" in again.argv()
+
+    window.mode.set("2v3")  # always the teammate: the row says so, no toggle
+    window.refresh_mode()
+    assert ally.label.cget("text") == "Teammate" and not window.teammate_frame.winfo_manager()
+    assert ally.difficulty.instate(["disabled"])
+    argv = window.argv()
+    assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "terran"
+    assert argv[argv.index("--vs") + 1].count(",") == 2  # three Computers
+    assert "neighboring starts" in str(window.map_note.cget("text"))
+    window.mode.set("2v2")
+    window.refresh_mode()
+    assert window.map_entries[window.map.current()].value == "Flat64_2v2"
+    window.teammate_buttons[gui.COMPUTER].invoke()  # back to the Computer: as before
+    assert [e.value for e in window.map_entries] == ["Flat64_2v2", "Rust_2v2"]
+    assert ally.label.cget("text") == "Your ally" and not ally.difficulty.instate(["disabled"])
+    assert list(ally.race.cget("values")) == ["terran", "protoss", "zerg", "random"]
+    assert "--teammate" not in window.argv()
+
+
+def test_no_teammate_map_greys_the_teammate(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No 2v2 map has its teammate version: the teammate cannot be chosen, and one remembered
+    from before plays with the Computer."""
+    from copilot import launcher
+
+    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
+    last = tmp_path / "last.json"
+    last.write_text('{"mode": "2v2", "teammate": true}', encoding="utf-8")
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.mode.get() == "2v2" and window.teammate.get() == gui.COMPUTER
+    assert window.teammate_buttons[gui.TEAMMATE].instate(["disabled"])
+    assert "--teammate" not in window.argv()
+
+
 # ---------------------------------------------------------------- how SC2 opens (2026-12-04)
 # ---------------------------------------------------------------- and on which screen (12-06)
 

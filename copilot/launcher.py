@@ -10,6 +10,11 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
   computer style   burnysc2's AIBuild: RandomBuild, Rush, Timing, Power, Macro, Air
   (team games)     your ally's and each opponent's race, difficulty and style; the first
                    opponent is the 1v1 computer (the build's matchup)
+  teammate         2v2: the ally is SC2's Computer or the copilot's teammate (`--teammate`,
+                   Protoss unless terran is chosen; only the maps with a teammate version,
+                   <map>_2v2_teammate); 2v3, 2v4: always the teammate, Terran unless protoss
+                   (deviation 330). The teammate has only a race: terran, protoss or random
+                   (the mode's own); no difficulty or style (deviation 346)
   map              the .SC2Map files installed under <SC2PATH>/Maps, at the two folder depths
                    burnysc2's maps.get searches (copilot.preflight.map_files)
   coach build      the matchup's default, a build of your race (`copilot builds`), or none
@@ -51,6 +56,9 @@ from copilot.config import (
     RANDOM,
     REPO_ROOT,
     TEAM_SIDES,
+    TEAMMATE_MODES,
+    TEAMMATE_RACES,
+    WITH_TEAMMATE,
     allies_in,
     opponents_in,
     players_in,
@@ -147,9 +155,22 @@ class Choices:
     display: str | None = None
     # which monitor, a game.screen value (`--screen`; copilot/screens.py); None: the config's
     screen: str | None = None
+    # 2v2: the ally is the copilot's teammate, not SC2's Computer (`--teammate`; deviation 346).
+    # 2v3 and 2v4 always have it (has_teammate)
+    teammate: bool = False
+
+    def has_teammate(self) -> bool:
+        """Is the ally the copilot's teammate: 2v3, 2v4 always, 2v2 when chosen."""
+        return self.mode in TEAMMATE_MODES or (self.mode in WITH_TEAMMATE and self.teammate)
 
     def team_allies(self) -> tuple[Slot, ...]:
         return self.allies[: allies_in(self.mode)] if self.mode in TEAM_SIDES else ()
+
+    def teammate_race(self) -> str | None:
+        """The teammate's race as --ally names it; None: the mode's own (random, or a race it
+        does not play: main.py picks Protoss in a 2v2, Terran in a 2v3, 2v4)."""
+        race = self.allies[0].race
+        return race if race in TEAMMATE_RACES else None
 
     def team_opponents(self) -> tuple[Slot, ...]:
         """Every opponent of this mode, the first (vs, difficulty, ai_build) first."""
@@ -170,7 +191,11 @@ class Choices:
             argv += ["--ai-build", self.ai_build, "--map", self.map]
         else:  # each player in full: RACE:DIFFICULTY:AIBUILD (main.py: --mode, --ally, --vs)
             argv = ["play", "--mode", self.mode, "--race", self.race]
-            if self.team_allies():  # 1v2, 1v3: none
+            if self.has_teammate():  # only its race (2v3, 2v4 imply --teammate)
+                argv += ["--teammate"] if self.mode not in TEAMMATE_MODES else []
+                race = self.teammate_race()
+                argv += ["--ally", race] if race else []
+            elif self.team_allies():  # 1v2, 1v3: none
                 argv += ["--ally", ",".join(a.spec() for a in self.team_allies())]
             argv += ["--vs", ",".join(o.spec() for o in self.team_opponents())]
             argv += ["--map", self.map]
@@ -206,6 +231,9 @@ class Choices:
             players = t("describe_alone", mode=self.mode, race=self.race, opponents=opponents)
         else:
             allies = ", ".join(a.describe() for a in self.team_allies())
+            if self.has_teammate():
+                default = "terran" if self.mode in TEAMMATE_MODES else "protoss"
+                allies = t("describe_teammate", race=self.teammate_race() or default)
             opponents = ", ".join(o.describe() for o in self.team_opponents())
             players = t(
                 "describe_team", mode=self.mode, race=self.race, allies=allies, opponents=opponents
@@ -282,17 +310,25 @@ def maps_for_mode(
     mode: str,
     starts: Callable[[MapEntry], int] | None = None,
     table: Table | None = None,
+    teammate: bool = False,
 ) -> list[MapEntry]:
     """1v1: every map but the team maps (on one, player 2 is our ally); a team mode: its team
     maps with a start location for every player. 1v2, 1v3 (Steven, 2026-12-15: a choke to
     hold, rocks in the way, or an island): the ones config/map_terrain.yaml says fit, in its
     order, then any it has not surveyed; one it found open is left out (`--map` still plays
-    it; the coach says so once). None of them fits: all, as before."""
+    it; the coach says so once). None of them fits: all, as before. A 2v2 with the copilot's
+    `teammate`: the ones whose teammate version is installed (<map>_2v2_teammate, which
+    `copilot play --teammate` plays; deviation 346)."""
     if mode == ONE_V_ONE:
         return [m for m in maps if team_mode(m) is None]
     count = starts or start_count
     players = players_in(mode)
     found = [m for m in maps if team_mode(m) == mode and count(m) >= players]
+    if teammate and mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES:  # 2v2 (2v3, 2v4: all are)
+        from copilot.teams import teammate_map
+
+        names = {m.name for m in maps}
+        found = [m for m in found if teammate_map(m.name) in names]
     if mode not in ALONE:
         return found
     if table is None:
@@ -391,6 +427,8 @@ def load_last(path: Path = LAST_PATH) -> dict[str, Any]:
     if not isinstance(data, dict):
         return {}
     out: dict[str, Any] = {str(k): v for k, v in data.items() if isinstance(v, str)}
+    if isinstance(data.get("teammate"), bool):  # 2v2's (deviation 346); older files: none
+        out["teammate"] = data["teammate"]
     assists = data.get("assists")
     if isinstance(assists, dict):
         out["assists"] = {str(k): v for k, v in assists.items() if isinstance(v, str)}
@@ -503,7 +541,8 @@ def initial_choices(
     options, else the config's (the mode: the last one when it can be played, else 1v1; the
     map: the config's when installed and of the mode, else the mode's first; the build: the
     matchup's; the assists: the last game's that are still assists, given `catalog`; the team
-    players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT). For the window
+    players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT; the 2v2 teammate: the last
+    game's when a 2v2 map has its teammate version, else off). For the window
     (copilot/gui.py). `modes`: available_modes(maps), when already known. The language:
     `language` (--lang), else the last one, else Windows' display language (system_language:
     a first start opens in the player's language, not always the config's Chinese), else the
@@ -514,7 +553,9 @@ def initial_choices(
     playable = modes if modes is not None else available_modes(maps)
     mode = last.get("mode")
     mode = mode if isinstance(mode, str) and playable.get(mode) else ONE_V_ONE
-    map_names = [m.name for m in maps_for_mode(maps, mode)]
+    # the 2v2 teammate, when a 2v2 map has its teammate version (deviation 346)
+    teammate = last.get("teammate") is True and bool(maps_for_mode(maps, "2v2", teammate=True))
+    map_names = [m.name for m in maps_for_mode(maps, mode, teammate=teammate)]
     map_default = game.map if game.map in map_names or not map_names else map_names[0]
     first = Choices(
         race=_pick(last.get("race"), RACES, game.race),
@@ -530,6 +571,7 @@ def initial_choices(
         or _pick(last.get("language"), LANGUAGES, system_language() or cfg.game.language),
         display=_pick(last.get("display"), DISPLAY_MODES, game.display_mode),
         screen=_screen(last.get("screen"), game.screen),
+        teammate=teammate,
     )
     builds = build_options(
         first.race, first.vs, library, cfg.default_builds(), cfg.coach.build, first.mode

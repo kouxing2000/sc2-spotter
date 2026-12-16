@@ -12846,3 +12846,65 @@ Steven 用 SC2 菜单里的“重新开始”时副驾报错、SC2 被关（`run
 - 2v3、2v4（有队友的局）没测：2v2 会话正在改 `copilot/teammate/*` 和 `copilot/team_maps.py`，写这段时 master 上还没有它的提交（master 是 6bde8c5）。代码上每局一个新的 `CopilotBot`，`Teammate` 也是新的；R1 测过 Slowdive_2v3 的 API 重开，图的脚本会重跑。等那边合进来以后跑 `copilot scenario restart --matchup 2v3`。
 - 菜单的“重新开始”只用关掉 websocket 模拟过，没在你点菜单的真实情况下看过那一行；也没做重连（菜单重开以后副驾还是跟不上，只是不再一屏 traceback）。
 - 1v3 的 API 重开 13.9 秒，比 R1 在 2v3 量的 8 秒慢，没查为什么。
+## 开局窗口：新功能都在窗口里（2026-12-16；偏差 346）
+
+Steven 2026-12-16：“你确保我们的游戏启动 UI 中，已经体现了我们新加的所有功能”。按 2026-12-10 以后的偏差（290–344）、`config/default.yaml` 和 `config/races/*.yaml` 里能选的、聊天命令，一项项对了开局窗口（`copilot/gui.py`）。窗口的辅助页是从代码读出来的（`copilot/assists.py` 的目录），所以有开关的微操、运营、教练规则自己就在；缺的是不在目录里的三样：2v2 的副驾队友、聊天发哪些话、2v3/2v4 那一行的队友。Steven 喜欢简单：没人在开局前改的设置不加控件，下表写了为什么。
+
+### 对照表
+
+| 功能 | 原来窗口里有吗 | 现在 | 为什么 |
+| --- | --- | --- | --- |
+| 先打有杀伤力的 `!armed`（armed_first，偏差 312、342） | 有：辅助页微操一行 | 不变 | 目录从代码读 |
+| 空军先打防空 `!aa`（air_focus，偏差 306、341） | 有 | 不变 | 同上 |
+| 航母放风筝（`behaviors.kite.carrier`，偏差 300、301） | 只有 kite 一行 | 不加 | kite 的子开关，关 kite 就关了；没人单独关它 |
+| 空中单位躲技能（`effect_dodge.air`，偏差 296） | 只有 effect_dodge 一行 | 不加 | 同上，子开关 |
+| 解放者不自动架（`macro.auto_deploy.units.LIBERATOR.auto: false`，偏差 297） | auto_deploy 一行（off/remind/auto） | 不加 | Steven 说“拿掉解放者”，是定下来的；要改是配置文件的事 |
+| 建筑不修在挨打的地方（偏差 295） | auto_supply、auto_step 各一行 | 不加 | 这两个的一部分，没有自己的开关 |
+| 接着造没造完的建筑（`auto_supply.finish_abandoned`、`auto_step.finish_abandoned`，偏差 299、303） | 同上 | 不加 | 子开关 |
+| 关键建筑没了提醒（`coach.building_lost`，偏差 304） | 没有单独一行，教练一行管着 | 不加 | 没有聊天开关，和另外 13 条没开关的教练规则（补人口、工人空闲……）一样，`!coach off` 关 |
+| 侦查只报新的（`coach.scout.report_new_only`，偏差 294） | 侦查一行 `!scout` | 不加 | 子设置 |
+| 补兵不设限制（偏差 314） | 有：补兵、补兵多少两行 | 说明改了：`docs/assists.yaml` 还写着“每局最多 3 次、隔 90 秒”，README 的功能表跟着错；改成“次数和间隔都不限（偏差 314 起）” | 生成的表跟着说明走 |
+| 这张图几个矿（`coach.map_bases`，偏差 313）、开阔图提醒（`coach.open_map`，偏差 315） | 教练一行管着 | 不加 | 没有聊天开关，同 building_lost |
+| 一打多只用守得住的图（偏差 315） | 有：1v2、1v3 的地图列表已经只列守得住的 | 地图旁边的说明原来是“出生点是随机的：盟友可能出生在地图另一边”（一打多没有盟友），改成“只列守得住的图：有路口、石头挡路或岛图” | 说明错了 |
+| carrierturtle、teamcarrier、masscarrier、pvtcarrier 等新 build（偏差 300、316） | 有：教练的开局列表按种族、对阵、模式列 | 不变；守卫测试查每个 build 至少在一个对阵的列表里 | |
+| 2v3、2v4（偏差 330–334） | 模式按钮有 | 盟友那一行原来叫“盟友”，种族可选虫族（游戏会拒绝：队友只打人族、神族），带难度和打法（命令里 `--ally random:Medium:Macro`，队友不用）；地图说明“盟友可能出生在地图另一边”不对。现在：行名“副驾的队友”，种族只有人族、神族、random（random 是人族），难度和打法灰掉，命令只带 `--ally 种族`；地图说明“地图开局时把你和队友挪到相邻、离电脑最远的出生点” | 窗口能拼出跑不了的命令 |
+| 2v2 的副驾队友（`--teammate`，T1） | 没有，只能命令行 | 2v2 盟友那一行最后加 **电脑 \| 副驾的队友**。选队友：地图只列有队友版（`<图>_2v2_teammate`）的；种族只有人族、神族、random（random 是神族）；难度和打法灰掉；命令带 `--teammate`。`runs/start-last.json` 多存一项 `teammate`；旧文件没有这一项就是电脑，记着队友但一张队友版的图都没有时也是电脑，按钮灰 | 命令行能选、窗口不能 |
+| 星空加速先加速关键路径（`auto_chrono.key_path`，偏差 340） | 星空加速一行有（神族），off/remind/auto 和聊天一样 | key_path 不加 | 子开关 |
+| 聊天只发 build 和作战计划（`voice.chat`，偏差 344） | 没有 | 辅助页教练那一组、“补兵多少”下面加 **发到聊天的话**：只发 build 和作战计划（默认 steps）、每句都发（all）、都不发（off）。命令行 `--assist chat=all` | Steven 刚说过聊天太多；这是三选一的模式，看情况会想换 |
+| 总开关 `!on` / `!off` | 没有 | 不加 | 游戏里的急停（鼠标侧键 5）；每局开局都是开着的 |
+| 语音 `!voice` | 没有 | 不加 | 游戏里静音（侧键 4）；每局开局都有声音 |
+| 队友主攻主防（`teammate.role`：auto / attack / defend） | 没有 | 不加 | auto：人族队友主防、神族队友主攻（偏差 332），就是 Steven 的“一个主防一个主攻”；要固定一种得改配置 |
+| `!army NAME`（部队比例） | 没有 | 不加 | 游戏里的命令，命令行也没有这个参数 |
+| 其余“几选一”的配置：`game.behavior_errors`、`telemetry.log_level`、`voice.keys_rate`、各行为的 `restore`、`macro.auto_repair.repair_structures`、`macro.auto_deploy.units.*.place`、对手的 `controller` | 没有 | 不加 | 按谁在跑定的（behavior_errors：你玩时隔离坏掉的行为、测试里报错）、调试用的、或者是行为自己的设计，一次定下就不动 |
+
+### 守卫测试
+
+新的 `tests/test_window_covers.py`，写法照 `tests/test_suite_covers.py`：能选的东西从代码里读，窗口有的从它的组成读，缺了又不在 `NOT_IN_WINDOW`（写着原因）里就失败：
+
+- 每个聊天开关（`names.py` 的 MICRO、MACRO、COACH_RULES，每个种族的 chat_words，加上 `parse_chat` 按名字认的 `!on`、`!voice`、`!coach`、`!group`、`!reinforce`）在辅助页有一行。
+- 配置里每个有两个以上值的 Literal（一个“模式”：`macro.*.mode`、`voice.chat`、`teammate.role`、种族自己的……）是某个辅助技能的配置键，或者对局页自己的（模式、语言、画面、2v2 的队友）。
+- `copilot play` 的每个参数在窗口拼出的命令里出现过（1v1 全选、2v2 电脑、2v2 队友、2v3）。
+- `--mode` 的每个值都有模式按钮；`copilot builds` 的每个 build 至少在一个对阵的列表里。
+- `NOT_IN_WINDOW` 的每一项是真的、而且还不在窗口里。
+
+改之前的代码（去掉 chat 一行、命令里去掉 `--teammate`）这两条会失败，脚本试过。
+
+### 截图
+
+`docs/media/gui-audit/`，中文，这台 Windows 10 上截的（不开游戏，不读 `runs/start-last.json`）。`before-*` 是 master 6bde8c5，`after-*` 是这次：`game-2v2`（改前）/ `game-2v2-mate`（改后，选了队友）、`game-2v3`、`game-1v2`、`assists-coach`。天梯图的小地图是暴雪的美术，截图里没画（框里是“没有预览”），Simple、Flat 的照画。
+
+### 别的
+
+- 辅助页的选择项文字改成按辅助技能分：原来 `off` 一律显示“不用探路键”，“发到聊天的话”的 off 要显示“都不发”。`scout_key` 的 off 存成配置的 null，`chat` 的 off 就是 `off`（`assists.OFF_IS_NONE`）。
+- lean 的 `coach` 项（`scenario coach`，按 `voice.chat_rules` 查聊天）的 covers 加了 `chat`：`test_suite_covers` 要每个辅助技能 id 都在 lean 里。
+
+### 检查
+
+- `ruff check .`：通过；`ruff format --check .`：458 个文件不用改；`mypy copilot spikes scenarios`：274 个文件没有问题；`copilot docs --check`：README 的功能表是最新的（补兵的说明、新的“发到聊天的话”一行）。
+- `pytest`（`SC2PATH` 指向空目录）：2849 个通过，70 秒。
+- `copilot suite lean --changed` 选的是整个 lean（`copilot/assists.py` 算 core）。这次改的只有窗口、开局前的选择和它们的命令；不选新东西时游戏的配置和以前一样。所以只跑了 covers 里加了 `chat` 的那一项：`copilot suite lean --only coach` PASS（`runs/suite-lean-20261216-130604`，27 秒，窗口模式）。
+
+### 没验证的
+
+- 没人从窗口开过 2v2 队友、2v3 的局：命令和命令行一样（单测比对 `play_argv`），游戏本身没在这次跑。
+- 2v2 那边的会话还在改队友（`copilot/teammate/*`、`copilot/team_maps.py`），这次都没碰；他们加的新选择（比如队友的种族、角色）要能在窗口里选，守卫测试会提醒。

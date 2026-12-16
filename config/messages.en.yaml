@@ -246,6 +246,7 @@ names:
   scout_key: "Scout key"
   reinforce: "Reinforcements"   # the Computer's reinforcements (deviation 264)
   reinforce_percent: "Reinforcements, % of your army"  # 50 | 70 | 100 | 120 | 150
+  chat: "Coach lines in the chat"  # steps | all | off (voice.chat; deviations 344, 346)
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

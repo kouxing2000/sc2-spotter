@@ -221,8 +221,8 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     offering the groups the other two do not have (never 9, the copilot's). One-key scouting
     (Steven, 2026-12-07: "make this configurable in option page"): what a scout does after its
     route and the scout key, a dropdown each in the window's words, as is how much the Computer
-    gets (2026-12-14). A choice is an --assist on the command line, remembered, restored,
-    reset, and in Chinese."""
+    gets (2026-12-14) and which of the coach's lines go to the chat (deviation 346). A choice is
+    an --assist on the command line, remembered, restored, reset, and in Chinese."""
     started: list[list[str]] = []
     window = make_window(root, maps_dir, tmp_path, start_game=recording(started))
     groups = window.group_boxes
@@ -234,9 +234,12 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     assert offered["buildings_group"] == ["0", "3", "4", "5", "6", "7", "8"]
     assert window.assist_labels["army_group"].cget("text") == "New army's group"
     boxes = window.choice_boxes
-    # how much the Computer gets (2026-12-14) is a dropdown too, in the coach's block
-    assert list(boxes) == ["reinforce_percent", "scout_after", "scout_key"]
-    assert [boxes[i].get() for i in boxes] == ["70%", "Go home", "Ctrl+E"]
+    # how much the Computer gets (2026-12-14) and what goes to the chat (deviation 346) are
+    # dropdowns too, in the coach's block
+    assert list(boxes) == ["reinforce_percent", "chat", "scout_after", "scout_key"]
+    assert [boxes[i].get() for i in boxes] == ["70%", "Build steps and plan", "Go home", "Ctrl+E"]
+    assert list(boxes["chat"].cget("values")) == ["Build steps and plan", "Every line", "None"]
+    assert window.assist_labels["chat"].cget("text") == "Coach lines in the chat"
     assert list(boxes["reinforce_percent"].cget("values")) == ["50%", "70%", "100%", "120%", "150%"]
     assert (
         window.assist_labels["reinforce_percent"].cget("text") == "Reinforcements, % of your army"
@@ -258,7 +261,11 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     assert window.assist_vars["scout_after"].get() == "watch"
     window.assist_vars["scout_key"].set("off")  # set from outside: the dropdown shows it
     assert boxes["scout_key"].get() == "No scout key"
+    boxes["chat"].set("None")  # the chat's off is "off", not the scout key's (deviation 346)
+    boxes["chat"].event_generate("<<ComboboxSelected>>")
+    assert window.assist_vars["chat"].get() == "off"
     chosen = {
+        "chat": "off",
         "army_group": "3",
         "exclude_group": "none",
         "scout_after": "watch",
@@ -266,12 +273,12 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     }
     # in the catalog's order, last on the command line
     given = [a for i, v in chosen.items() for a in ("--assist", f"{i}={v}")]
-    assert window.argv()[-8:] == given
+    assert window.argv()[-10:] == given
     assert window.assist_labels["army_group"].cget("style") == "Changed.TLabel"
     assert window.assist_labels["scout_after"].cget("style") == "Changed.TLabel"
-    assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists (4 changed)"
+    assert window.notebook.tab(gui.ASSISTS_TAB, "text") == "Assists (5 changed)"
     window.start()
-    assert started[0][-8:] == given
+    assert started[0][-10:] == given
     assert groups["army_group"].instate(["disabled"])  # not while a game runs
     assert boxes["scout_key"].instate(["disabled"])
     assert load_last(tmp_path / "last.json")["assists"] == chosen
@@ -280,13 +287,20 @@ def test_the_dropdowns_in_the_window(root: Any, maps_dir: Path, tmp_path: Path) 
     assert again.group_boxes["army_group"].get() == "3"
     assert again.choice_boxes["scout_after"].get() == "Watch their natural"
     assert again.choice_boxes["scout_key"].get() == "No scout key"
+    assert again.choice_boxes["chat"].get() == "None"
     chinese = switched(again, "zh")
     assert chinese.choice_boxes["scout_after"].get() == "在对面二矿外放哨"
     assert chinese.choice_boxes["scout_key"].get() == "不用探路键"
+    assert chinese.choice_boxes["chat"].get() == "都不发"
     assert chinese.assist_labels["scout_after"].cget("text") == "探路之后"
     chinese.reset_assists()
     assert [chinese.group_boxes[i].get() for i in groups] == ["2", "1", "4"]
-    assert [chinese.choice_boxes[i].get() for i in boxes] == ["70%", "回家", "Ctrl+E"]
+    assert [chinese.choice_boxes[i].get() for i in boxes] == [
+        "70%",
+        "只发 build 和作战计划",
+        "回家",
+        "Ctrl+E",
+    ]
     assert "--assist" not in chinese.argv()
 
 

@@ -300,6 +300,7 @@ def test_the_configs_choices_and_what_is_remembered(maps_dir: Path, tmp_path: Pa
         "language": "en",  # the coach's and the window's (the config's here)
         "display": "sc2",  # how SC2 opens (the config's here)
         "screen": "sc2",  # on which monitor (the config's here)
+        "teammate": False,  # a 2v2's ally is the Computer (deviation 346)
     }
     assert initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last)) == first
 

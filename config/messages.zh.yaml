@@ -248,6 +248,7 @@ names:
   scout_key: 探路键
   reinforce: 补兵                 # the Computer's reinforcements (deviation 264)
   reinforce_percent: 补兵多少       # 50 | 70 | 100 | 120 | 150 (percent of your army)
+  chat: 发到聊天的话               # steps | all | off (voice.chat; deviations 344, 346)
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
 numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")
 # Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for

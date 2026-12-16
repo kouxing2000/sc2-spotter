@@ -77,9 +77,10 @@ def test_kinds_values_order_and_words() -> None:
     ids = [a.id for a in CATALOG.assists]
     assert ids[: len(BEHAVIOR_IDS)] == list(BEHAVIOR_IDS)  # the usual order (!status)
     general = ["coach", *COACH_SWITCHES, "auto_group", "auto_group_buildings"]
-    assert ids[-len(general) - 7 : -7] == general
-    # the Computer's reinforcements and how much, in the coach's block (2026-12-14)
-    assert ids[-7:-5] == ["reinforce", "reinforce_percent"]
+    assert ids[-len(general) - 8 : -8] == general
+    # the Computer's reinforcements and how much, in the coach's block (2026-12-14), and what
+    # goes to the chat (deviation 346)
+    assert ids[-8:-5] == ["reinforce", "reinforce_percent", "chat"]
     assert by_id["reinforce"].values == ("off", "remind", "auto")
     assert ids[-5:-2] == ["army_group", "exclude_group", "buildings_group"]  # then the numbers
     assert ids[-2:] == ["scout_after", "scout_key"]  # the choices last (2026-12-07)
@@ -263,6 +264,19 @@ def test_no_two_numbers_share_a_group() -> None:
         CATALOG.apply(CFG, {"army_group": "3", "exclude_group": "3"})
 
 
+def test_the_chat_choice() -> None:
+    """Which of the coach's lines go to the team chat (voice.chat, deviation 344) from the
+    start window (deviation 346): VoiceConfig's own three, no chat word, its off a value (the
+    scout key's is the config's null)."""
+    chat = CATALOG.by_id()["chat"]
+    assert chat.kind == CHOICE and chat.word is None and chat.path == ("voice", "chat")
+    assert chat.values == ("steps", "all", "off") and chat.default("protoss") == "steps"
+    assert chat.name("terran") == "发到聊天的话"
+    assert CATALOG.overrides(CFG, {"chat": "off"}) == {"voice": {"chat": "off"}}
+    assert CATALOG.apply(CFG, parse(["chat=all"])).voice.chat == "all"
+    assert "chat" not in CATALOG.resolve({"all": "off"})  # all=off leaves the choices
+
+
 def test_the_scout_choices() -> None:
     """One-key scouting's choices (Steven, 2026-12-07: "make this configurable in option
     page"): what a scout does after its route and its key, set before the game (no chat word);
@@ -273,8 +287,13 @@ def test_the_scout_choices() -> None:
     assert after.values == ("home", "watch", "loop") and after.takes() == "home|watch|loop"
     assert key.values == ("ctrl+e", "f13", "f14", "f15", "f16", "off")
     assert after.default("zerg") == "home" and key.default("terran") == "ctrl+e" and key.shared
-    # reinforce_percent's is the coach's (2026-12-14), shown beside reinforce
-    assert [a.id for a in CATALOG.choices()] == ["reinforce_percent", "scout_after", "scout_key"]
+    # reinforce_percent's and chat's are the coach's (2026-12-14, deviation 346)
+    assert [a.id for a in CATALOG.choices()] == [
+        "reinforce_percent",
+        "chat",
+        "scout_after",
+        "scout_key",
+    ]
     assert after.name("terran") == "探路之后" and key.name("terran") == "探路键"
     changes = CATALOG.overrides(CFG, {"scout_after": "watch", "scout_key": "off"})
     assert changes == {"behaviors": {"scout_run": {"after": "watch"}}, "hotkeys": {"scout": None}}

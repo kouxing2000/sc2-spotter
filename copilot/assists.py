@@ -29,6 +29,9 @@ A new behavior shows up here (and in the window) once it is built and has its co
                                                      copilot's), all different (`clashes`)
   choice   reinforce.percent                         how much (reinforce_percent: 50|70|100|120|
                                                      150, REINFORCE_PERCENTS; with the coach's)
+           voice.chat                                which of the coach's lines go to the team
+                                                     chat too (chat: steps|all|off; with the
+                                                     coach's: deviations 344, 346)
            behaviors.scout_run.after, hotkeys.scout  one of a list (CHOICES; 2026-12-07, "make
                                                      this configurable in option page"): what a
                                                      scout does after its route (scout_after=
@@ -49,9 +52,16 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 
-from copilot.config import RACE_NAMES, RANDOM, SCOUT_AFTER, MacroBehaviorConfig, with_overrides
+from copilot.config import (
+    RACE_NAMES,
+    RANDOM,
+    SCOUT_AFTER,
+    MacroBehaviorConfig,
+    VoiceConfig,
+    with_overrides,
+)
 from copilot.control.chat import BEHAVIOR_WORDS, COACH_WORDS, MACRO_WORDS, MODES
 from copilot.control.names import first_words, shared_first
 from copilot.control.switches import COACH_SWITCHES, coach_rule_applies
@@ -93,8 +103,13 @@ MODED_GENERAL_IDS = frozenset(i for i, _, _ in MODED_GENERAL)
 # 100% 还是 120%"): one of a list, beside reinforce in the coach's block (COACH_CHOICE_IDS);
 # `!reinforce N` takes any N in game
 REINFORCE_PERCENTS = ("50", "70", "100", "120", "150")
+# Which of the coach's lines also go to the team chat (deviation 344; Steven, 2026-12-16: "也精
+# 简"): steps (the build's steps and the plan's calls: voice.chat_rules), all, off. In the
+# window with the coach's since deviation 346; no chat word
+CHAT_MODES: tuple[str, ...] = get_args(VoiceConfig.model_fields["chat"].annotation)
 COACH_CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("reinforce_percent", ("reinforce", "percent"), REINFORCE_PERCENTS),
+    ("chat", ("voice", "chat"), CHAT_MODES),
 )
 COACH_CHOICE_IDS = frozenset(i for i, _, _ in COACH_CHOICES)
 MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its switch turns it off)
@@ -106,11 +121,12 @@ MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its swit
 # --config file. A remembered f9 or ctrl+f9 (start-last.json) is not a choice any more: the
 # window starts on the default.
 SCOUT_KEYS = ("ctrl+e", "f13", "f14", "f15", "f16")
-# (id, its key in the config, its choices): one of a list (CHOICE); `off` is the config's null
+# (id, its key in the config, its choices): one of a list (CHOICE)
 CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("scout_after", ("behaviors", "scout_run", "after"), SCOUT_AFTER),
     ("scout_key", ("hotkeys", "scout"), (*SCOUT_KEYS, OFF)),
 )
+OFF_IS_NONE = frozenset({"scout_key"})  # its `off` is the config's null (chat's is "off")
 
 
 @dataclass(frozen=True)
@@ -271,7 +287,7 @@ class Catalog:
             if a.kind == NUMBER:
                 setting = None if value == NONE else int(value)
             elif a.kind == CHOICE:
-                setting = None if value == OFF else value
+                setting = None if value == OFF and a.id in OFF_IS_NONE else value
             else:
                 setting = value if a.kind == MACRO else value == ON
             _put(changes, a.path, setting)
