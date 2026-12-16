@@ -22,6 +22,7 @@ from copilot.control.chat import (
     COACH_WORDS,
     MACRO_WORDS,
     REINFORCE,
+    RESTART,
     SCOUT,
     ControlAction,
     hotkey_action,
@@ -99,6 +100,11 @@ class ControlHandler:
         words = race.chat_words if race is not None else {}
         self.macro_words = {**MACRO_WORDS, **words}  # a race adds its own (!chrono, !drone...)
         self._switch_queue: deque[tuple[str | None, bool]] = deque()
+        # !restart (deviation 347): allowed only in a game the runner can restart (copilot play,
+        # the start window's: the bot sets it at on_start); asked, the bot ends this game at its
+        # next step and the runner starts it again
+        self.restart_allowed = False
+        self.restart_wanted = False
 
     # ------------------------------------------------------------ the stage
 
@@ -182,6 +188,8 @@ class ControlHandler:
             self._send_scout(snap)
         elif action.kind == REINFORCE:
             on = self._reinforce(action, source, snap)
+        elif action.kind == RESTART:
+            on = self._restart()
         elif action.kind == "status":  # deviation 190: what is not on, and all in the chat
             on = self.switches.master
             lines = status_chat(self.messages, on, self.switch_list())
@@ -234,6 +242,21 @@ class ControlHandler:
             return mode != "off"
         say(reinforce.request(snap, source, action.amount), urgent=True)
         return None
+
+    def _restart(self) -> bool | None:
+        """!restart (Steven, 2026-12-16; deviation 347): "重新开始" said, and the game restarts
+        at the next step (CopilotBot.on_step, copilot/runner.py). Not in an unattended run
+        (scenarios, simtests, autotests, suites: nobody hears it) or a scenario a person plays
+        (the sandbox, the drill): "这局不能重开". Typed again before it restarted: nothing more."""
+        say = self.speaker().say
+        if not self.restart_allowed:
+            say(self.messages.reminder("restart_not_here"), urgent=True)
+            return False
+        if self.restart_wanted:
+            return None
+        self.restart_wanted = True
+        say(self.messages.reminder("restart"), urgent=True)
+        return True
 
     def _switch_coach_rule(self, rule: str, on: bool | None) -> bool | None:
         """!plan|!scout|!afford|!more|!gasmore|!skip|!upgrade on|off (deviation 190):

@@ -1438,3 +1438,18 @@ cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
 4. `!status`、`!help` 还在聊天里。
 
 **哪里不对告诉 Claude**：还是太多、少了你想看的（例如侦查、空闲生产也想在聊天里看）、空闲生产该说没说（建筑一直空着也没提醒）。当时在聊天里打 `!bug 聊天`，事后能按时间找到。
+
+## 【需人工】聊天里打 !restart 重开一局（2026-12-16）
+
+你要的 `!restart` 做好了（偏差 347）：在你自己玩的局里打 `!restart`，副驾存好这一局的录像和摘要，在同一个星际2里从头再来，接上一个新的副驾和新的记录文件夹。无人值守测过（`copilot scenario restart`：Simple64 两次重开约 6 秒，1v3 约 12 到 14 秒），但没人在键盘前看过。大约 5 分钟。
+
+```powershell
+uv run copilot play
+```
+
+1. 开局几秒后在聊天里打 `!restart`：听到“重新开始”，加载几秒，窗口不关，新的一局从头开始；屏幕左上的副驾状态又出来了。
+2. 新的一局里随便下几个命令、等副驾做点事（例如农民自动采矿），再打一次 `!restart`，第三局也一样。
+3. 打一局 1v2 或 1v3（开局窗口选，或 `uv run copilot play --mode 1v3`），里面打一次 `!restart`。
+4. （可选）按 F10 选菜单里的“重新开始”：现在不会再一屏 traceback，命令行只打一行 `SC2's menu Restart can't be followed; type !restart in the game chat next time`，语音也说，星际2关掉，开局窗口说没有结果、下次打 `!restart`。
+
+**告诉 Claude**：每次重开从打字到能操作大约几秒；有没有哪次没接上（副驾不说话、左上没有状态、命令行报错）；`runs\` 里每局一个文件夹，结果是 `Restarted`、有 `replay.SC2Replay` 的那几个。2v3、2v4 的队友局要等 2v2 那边的改动合进来以后再试（见偏差 347）。

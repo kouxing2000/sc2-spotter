@@ -1119,3 +1119,24 @@ def namespace(**kw: Any) -> argparse.Namespace:
         assist=None,
     )
     return argparse.Namespace(**{**base, **kw})
+
+
+def fake_play_games(monkeypatch: Any, run_game: Callable[..., Any]) -> None:
+    """copilot/runner.py's play_games (SC2 hosted, deviation 347) faked as burnysc2's run_game
+    was: `run_game(map_settings, players, realtime=, game_time_limit=, random_seed=)` once, for
+    the session's first game; players[0].ai is its CopilotBot. No SC2."""
+    from sc2 import maps
+
+    from copilot import runner
+
+    def play_games(session: runner.Session) -> None:
+        request = session.request
+        run_game(
+            maps.get(session.cfg.game.map),
+            session.players(),
+            realtime=request.realtime,
+            game_time_limit=request.game_time_limit,
+            random_seed=request.random_seed,
+        )
+
+    monkeypatch.setattr(runner, "play_games", play_games)

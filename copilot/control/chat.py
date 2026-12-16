@@ -28,6 +28,10 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
                                      (hotkeys.reinforce; copilot/reinforce.py, deviation 264)
   !reinforce off|remind|auto         its mode: remind asks after a won fight (English words
                                      only, as every command: Steven, 2026-12-14)
+  !restart                           this game again from the start on the same SC2, a new
+                                     copilot and run folder (Steven, 2026-12-16; deviation 347):
+                                     a game a person plays from `copilot play` or the start
+                                     window; unattended runs ignore it (copilot/runner.py)
 
 S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
 messages can carry leading spaces, so they are stripped.
@@ -53,12 +57,13 @@ MARK_WORDS = ("bug", "mark")
 SCOUT = "scout"  # the scout key's action, and `!scout` alone: the selection goes scouting
 REINFORCE = "reinforce"  # the hotkey's action and the kind; its chat words: REINFORCE_WORDS
 REINFORCE_WORDS = ("reinforce",)
+RESTART = "restart"  # !restart: the kind, and its word (deviation 347)
 
 
 @dataclass(frozen=True)
 class ControlAction:
     # master | behavior | mode | voice | coach | coach_rule | group | build | army | status |
-    # help | mark | scout (send the selection scouting) | reinforce | unknown
+    # help | mark | scout (send the selection scouting) | reinforce | restart | unknown
     kind: str
     target: str | None = None  # behavior id for "behavior"; the rule for "coach_rule"
     on: bool | None = None  # None: toggle (hotkeys)
@@ -86,6 +91,8 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
         return ControlAction(head)
     if head == SCOUT and not args:  # !scout on|off is the coach's rule (below)
         return ControlAction(SCOUT)
+    if head == RESTART and not args:
+        return ControlAction(RESTART)
     if head in REINFORCE_WORDS:  # !reinforce, !reinforce 90, !reinforce auto
         parsed = parse_args(args)
         if parsed is None:

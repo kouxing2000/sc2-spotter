@@ -1,6 +1,6 @@
 """A game you play stays open game.end_linger_s after SC2's result, so the game's own end screen
 stays up (Steven 2026-12-13, deviation 255; copilot/bot.py on_end): burnysc2 saves the replay,
-leaves and quits SC2 right after on_end. No SC2: burnysc2's run_game is faked to end the game as
+leaves and quits SC2 right after on_end. No SC2: the runner's play_games is faked to end the game as
 it does (SC2's result on the client, then on_end), and asyncio.sleep is recorded."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import config
+from fakes import config, fake_play_games
 from sc2.data import Result
 
 from copilot import bot as bot_module
@@ -71,14 +71,13 @@ def test_play_waits_and_the_tests_do_not(
 ) -> None:
     """Through the runner, as `copilot play`, the sandbox and the drill start a game
     (interactive) and as the autotest, the scenarios, simtest and the suites do (not)."""
-    import sc2.main
 
     def fake_run_game(map_settings: Any, players: list[Any], **_: Any) -> None:
         end(players[0].ai, {1: Result.Victory}, Result.Victory)
 
     monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
-    monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    fake_play_games(monkeypatch, fake_run_game)
     monkeypatch.setattr("sc2.maps.get", lambda name: name)
     cfg = config({"game": WINDOWED})
     played = runner.run_copilot_game(cfg, realtime=True, interactive=True, print_summary=False)

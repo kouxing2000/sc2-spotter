@@ -18,6 +18,13 @@ same attributes):
   raw_request              Client._execute : a RequestAction with UI actions (control groups)
   observation_in_range     wraps Client.observation (install): a game loop past a uint32 is
                            not asked for (an ended game's 2**32 - 1, below; deviation 216)
+  create_game, play_game   sc2.main's _setup_host_game and _play_game_ai: the runner hosts SC2
+                           itself in place of run_game, several games on one SC2 (!restart,
+                           deviation 347; spike R1)
+  restart_game             Client._execute(restart_game) and, when SC2 restarted it, the
+                           Client's state of the last game reset (_game_result, _debug_*)
+  sc2_still_running        SC2Process._process (a Popen) after the connection closed: SC2's
+                           menu Restart, or SC2 gone
 
 The unit protos (`unit._proto`) are read in several modules; they are not wrapped here.
 
@@ -309,3 +316,85 @@ async def raw_request(client: Any, **request: Any) -> Any:
     """One request sent as it is and SC2's response: burnysc2 has no public call for a
     RequestAction of UI actions (the ledger's control groups)."""
     return await client._execute(**request)
+
+
+# ---------------------------------------------------------------- hosting (copilot/runner.py)
+# burnysc2's run_game hosts one game and closes SC2 (sc2/main.py _host_game). The runner hosts
+# SC2 itself, as _host_game does, so that `!restart` can play the next game on the same SC2
+# (deviation 347; spike R1, docs/restart-spikes/README.md): these are _host_game's own steps.
+
+
+async def create_game(
+    server: Any, map_settings: Any, players: list[Any], realtime: bool, seed: int | None
+) -> Any:
+    """The game created on this SC2 (burnysc2's _setup_host_game): a Client to join it with.
+    RuntimeError when SC2 refuses it."""
+    from sc2.main import _setup_host_game
+
+    return await _setup_host_game(server, map_settings, players, realtime, seed)
+
+
+async def play_game(
+    client: Any, player_id: int, bot: Any, realtime: bool, game_time_limit: int | None
+) -> Any:
+    """One game's loop for `bot` on a joined client (burnysc2's _play_game_ai): on_start, every
+    step, on_end at the game's result. A restarted game runs a new bot through it again on
+    the same client (R1: as in a first game)."""
+    from sc2.main import _play_game_ai
+
+    return await _play_game_ai(client, player_id, bot, realtime, game_time_limit)
+
+
+async def restart_game(client: Any) -> dict[str, Any]:
+    """RequestRestartGame (sc2api.proto: "Single player only. Reinitializes the game with the
+    same player setup"; one API client and Computers count as single player, R1). Empty when
+    SC2 restarted it, and the Client's state of the last game is reset (reset_after_restart);
+    else what SC2 said: `error` (a ResponseRestartGame.Error name), `details`,
+    `need_hard_reset`. ProtocolError (burnysc2) when the response has an error of its own."""
+    from s2clientprotocol import sc2api_pb2 as sc_pb
+
+    response = await client._execute(restart_game=sc_pb.RequestRestartGame())
+    answer = response.restart_game
+    out: dict[str, Any] = {}
+    if answer.HasField("error"):
+        out["error"] = sc_pb.ResponseRestartGame.Error.Name(answer.error)
+    if answer.error_details:
+        out["details"] = answer.error_details
+    if answer.need_hard_reset:
+        out["need_hard_reset"] = True
+    if not out:
+        reset_after_restart(client)
+    return out
+
+
+def reset_after_restart(client: Any) -> None:
+    """What burnysc2's Client keeps from the last game (R1's reset_client): its result (set,
+    the next game would end at its first observation) and the debug drawings' state (a drawing
+    the same as the last one sent is not sent again)."""
+    client._game_result = None
+    client._debug_hash_tuple_last_iteration = (0, 0, 0, 0)
+    clear_debug_draws(client)
+
+
+def sc2_process(server: Any) -> Any:
+    """The SC2 process burnysc2 started for `server` (its Controller): a Popen, or None."""
+    return getattr(getattr(server, "_process", None), "_process", None)
+
+
+async def sc2_still_running(server: Any, wait_s: float = 2.0, every_s: float = 0.25) -> bool:
+    """After the connection to SC2 closed: is SC2 still running `wait_s` later? Yes after its
+    menu's Restart (Steven's runs/20261216-104423: no KILLED in the log); no when it was
+    closed or crashed (R1 `kill`: the same errors, the process gone)."""
+    import asyncio
+
+    process = sc2_process(server)
+    if process is None:
+        return False
+    waited = 0.0
+    while True:
+        if process.poll() is not None:
+            return False
+        if waited >= wait_s:
+            return True
+        await asyncio.sleep(every_s)
+        waited += every_s

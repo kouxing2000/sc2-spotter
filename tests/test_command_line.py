@@ -105,7 +105,8 @@ def played(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> Any:
     monkeypatch.setattr(runner, "run_copilot_game", fake_game)
     assert cli.main(argv) == 0
     ((cfg, kw),) = seen
-    assert kw == {"realtime": True, "interactive": True}
+    # !restart plays it again on the same SC2 (deviation 347)
+    assert kw == {"realtime": True, "interactive": True, "restartable": True}
     return cfg
 
 

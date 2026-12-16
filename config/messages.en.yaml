@@ -179,6 +179,11 @@ reminders:
   help_bug: "mark this moment"
   help_scout_send: "the units selected go scouting (as the scout key)"
   help_reinforce: "reinforcements for the Computer (N: percent of your army), or their mode"
+  help_restart: "this game again from the start (a game you play; unattended runs ignore it)"
+  # !restart (deviation 347): said, then the game starts again on the same StarCraft II
+  restart: "Restarting"
+  restart_not_here: "This game can't be restarted"
+  menu_restart: "The copilot can't follow the menu's Restart; next time type restart in the chat"
   # the Computer's reinforcements (copilot/reinforce.py, deviation 264)
   reinforce_ask: "Fight won! Give the Computer reinforcements for one more round? Type !reinforce"
   reinforce_sent: "The Computer got {value} worth of army, {percent} percent of yours, at {where}"

@@ -357,7 +357,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
     from copilot.runner import run_copilot_game
 
     cfg = spoken_language(_load(args))
-    outcome = run_copilot_game(cfg, realtime=True, interactive=True)
+    # !restart plays the game again on the same SC2, as often as typed (deviation 347): the
+    # last game's error is the exit code
+    outcome = run_copilot_game(cfg, realtime=True, interactive=True, restartable=True)
     return 1 if outcome.error else 0
 
 
@@ -856,7 +858,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="gas, money, drain, gas_plan: one race (default: each); join: the race played "
         "(default terran)",
     )
-    scenario.add_argument("--matchup", help="kite: one matchup (default: all)")
+    scenario.add_argument(
+        "--matchup", help="kite: one matchup (default: all); restart: the mode (default 1v1)"
+    )
     scenario.add_argument(
         "--realtime", action="store_true", help="building_group: in real time (default: not)"
     )

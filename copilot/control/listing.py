@@ -35,6 +35,7 @@ OTHER_COMMANDS = (
     ("!bug ...", "help_bug"),
     ("!scout", "help_scout_send"),
     ("!reinforce [N]|off|remind|auto", "help_reinforce"),
+    ("!restart", "help_restart"),  # says unattended runs ignore it (deviation 347)
 )
 
 

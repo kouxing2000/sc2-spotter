@@ -510,6 +510,9 @@ def outcome_of(code: int, run_dir: Path | None, language: str = "en") -> Outcome
             race = t("out_random", race=race)
         clock = game_clock(float(summary.get("game_seconds") or 0.0))
         result, error = summary.get("result"), str(summary.get("error") or "")
+        if summary.get("ended") == "menu_restart":  # runner.ENDED_MENU_RESTART (deviation 347)
+            headline = t("out_menu_restart", race=race, clock=clock)
+            return Outcome(code, headline, path, format_summary(summary))
         if result:
             said = t.table.get(f"result_{result}", str(result))
             headline = t("out_result", result=said, race=race, clock=clock)

@@ -230,6 +230,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.reinforce",
         "the Computer's reinforcements: a won fight, the ask, !reinforce at its main, the summary",
     ),
+    "restart": (
+        "scenarios.restart",
+        "!restart typed twice (API, then the fallback), a third game: folders, replays, the "
+        "copilot running after each, restart times (--matchup 1v2|1v3|2v3; deviation 347)",
+    ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
     "protoss_macro": (

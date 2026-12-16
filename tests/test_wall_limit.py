@@ -1,5 +1,5 @@
 """No single test longer than 3 minutes (Steven, 2026-11-23; copilot/wall_limit.py): one
-autotest game or one scenario command. No SC2: the clock and burnysc2's run_game are faked."""
+autotest game or one scenario command. No SC2: the clock and the runner's play_games are faked."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import config
+from fakes import config, fake_play_games
 
 from copilot import runner, wall_limit
 from copilot.autotest import fit_minutes
@@ -109,8 +109,6 @@ def test_a_person_playing_has_no_limit(clock: Clock) -> None:
 
 
 def fake_sc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, played: list[Any]) -> None:
-    import sc2.main
-
     def fake_run_game(map_settings: Any, players: list[Any], **_: Any) -> None:
         played.append(players[0].ai)
         if getattr(fake_run_game, "cap", False):
@@ -118,7 +116,7 @@ def fake_sc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, played: list[Any])
 
     monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
-    monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    fake_play_games(monkeypatch, fake_run_game)
     monkeypatch.setattr("sc2.maps.get", lambda name: name)
     fake_sc2.run_game = fake_run_game  # type: ignore[attr-defined]
 

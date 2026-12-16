@@ -148,6 +148,7 @@ Each switch has its own command, listed in the README's [feature tables](../READ
 | `!army list` / `!army NAME` | list / change the current build's army composition |
 | `!scout` | the units you have selected go scouting, as the scout key does; with a scouting unit selected, calls it back ([features.md](features.md#micro)). `!scout on\|off` is still the coach's scouting reminders |
 | `!reinforce` | reinforcements for the Computer ([below](#reinforcements-for-the-computer)): `!reinforce` sends the amount chosen at the start (70% of your army by default), `!reinforce 100` 100% this once (any amount); `!reinforce off\|remind\|auto` changes the mode |
+| `!restart` | this game again from the start ([below](#restarting-a-game)); only in a game you play, unattended runs ignore it |
 | `!status` | says which switches are off and which only remind, then "everything else is on"; sends every switch's state to the team chat |
 | `!help` | every command and what it controls, sent to the team chat (the voice says "The command list is in the chat") |
 | `!bug note` / `!mark note` | mark this moment: type it when you see the copilot do something wrong, with any note (Chinese works too, or none). The top left of the screen shows `Marked 3:12 (#1)` and the voice says "Marked"; the state at that moment goes into the log, and the post-game summary lists each mark's game time, to look up in the replay ([below](#finding-a-bug-mark-afterwards)) |
@@ -168,6 +169,14 @@ When you win the big fight, the Computer leaves soon after: with its army gone a
 - **When**: **remind** by default. After a won fight (in 60 s you killed 1500 or more of its army, lost under 60% of what you killed, it has under 30% of your army in sight, and yours is at least 2000) the voice asks, and you type `!reinforce`; at most one question every 90 s. **auto** sends them after a won fight; **off** never asks (`!reinforce` still works). Choose it on the start window's **Assists** tab, in the coach's group, or under `reinforce:` in [`config/default.yaml`](../config/default.yaml). No hotkey unless you set `hotkeys.reinforce` (`f13`, say).
 - **Limits**: none (Steven, 2026-12-15): as many as you like, any amount, one right after another; auto waits 90 s after one it sent. Only in a 1v1 game you play (`copilot play`, the start window), never in autotest, scenarios, simtest or suites. Once the Computer has left it is too late.
 - **Records**: the voice says how much and where, the team chat lists the units, the screen shows `AI-reinforce: 1425 (70%) at main` for a few seconds. The post-game summary has a `reinforce:` line (when, what, its value), and `events.jsonl` a `reinforce` event.
+
+### Restarting a game
+
+`!restart` in the chat plays this game again from the start, on the same StarCraft II (Steven, 2026-12-16). The voice says "Restarting"; the game you leave keeps its run folder, with its replay and summary (result `Restarted`), and the new game gets a new folder and a new copilot with the same settings (race, build, assists, teammate). It takes about 5 to 8 seconds on Simple64 and about 12 to 14 seconds against three Computers, until the new game's clock runs. Type it as often as you like.
+
+- Only in a game you play (`copilot play`, the start window). Scenarios, simtest, autotest and suites ignore it (`!help` says so); the sandbox and the drill say "This game can't be restarted".
+- The game restarts through the StarCraft II API (`RequestRestartGame`); when that fails, the copilot leaves the game and starts a new one on the same StarCraft II, which takes as long.
+- **Not StarCraft II's own menu Restart**: it cuts the copilot's connection, so the copilot cannot follow the new game. The copilot then ends with one line, `SC2's menu Restart can't be followed; type !restart in the game chat next time`; the voice says it, StarCraft II closes, the run folder keeps what was recorded, and the start window says the same. Use `!restart` instead.
 
 ## What each game records
 

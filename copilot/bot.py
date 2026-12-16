@@ -20,6 +20,7 @@ from sc2.bot_ai import BotAI
 from sc2.data import Attribute, Result
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
+from sc2.protocol import ConnectionAlreadyClosedError
 
 from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts, unit_values
@@ -40,6 +41,22 @@ from copilot.telemetry.runlog import RUN_LOG
 
 ALLY = 2  # Unit.alliance of an ally (copilot.teams.ALLY)
 MATE_LINE_AT = (0.005, 0.60)  # the teammate's status line on the screen (fractions)
+# what burnysc2 raises when the connection to SC2 has closed: its own on a receive, aiohttp's
+# ClientConnectionResetError (a ConnectionResetError) on a send (runs/20261216-104423)
+CONNECTION_CLOSED = (ConnectionAlreadyClosedError, ConnectionError)
+
+
+class RestartGame(BaseException):
+    """!restart (deviation 347): raised from on_step, it ends burnysc2's loop for this game
+    (_play_game_ai) and copilot/runner.py starts the game again. A BaseException: burnysc2's
+    `except Exception` around on_step (run_bot_iteration) would log it with a traceback."""
+
+
+class ConnectionLost(BaseException):
+    """The connection to SC2 closed during a step (its menu Restart, or SC2 gone): past
+    burnysc2's `except Exception` as RestartGame, so its traceback is not logged; the runner
+    looks whether SC2 still runs and says which (deviation 347). The error is its __cause__."""
+
 
 if TYPE_CHECKING:
     from sc2.unit_command import UnitCommand
@@ -51,7 +68,9 @@ class ScenarioHooks(Protocol):
     """A scenario may also set `micro_only = True`: the copilot runs only its micro behaviors
     (no macro, a silent coach), e.g. to test blink_back as Protoss before Protoss is supported;
     `reinforce = True`: the Computer's reinforcements work (copilot/reinforce.py), as in a
-    game a person plays (scenario reinforce)."""
+    game a person plays (scenario reinforce); `new_game_restarts`: the numbers of the restarts
+    (1 the first) that skip RequestRestartGame and take the runner's fallback, a new game on the
+    same SC2 (scenario restart; deviation 347)."""
 
     async def on_start(self, bot: CopilotBot) -> None: ...
 
@@ -71,11 +90,19 @@ class CopilotBot(BotAI):
         telemetry: Telemetry | None = None,
         scenario: ScenarioHooks | None = None,
         interactive: bool = False,
+        restartable: bool = False,
     ) -> None:
-        """`interactive`: a human plays (play, the drill): voice and hotkeys are on."""
+        """`interactive`: a human plays (play, the drill): voice and hotkeys are on.
+        `restartable`: `!restart` works (the runner can play the game again on this SC2:
+        copilot play, the start window's games, scenario restart; deviation 347)."""
         super().__init__()
         compat.install()  # ids newer than burnysc2's enums do not stop the game (deviation 77)
         self.interactive = interactive
+        self.restartable = restartable
+        # perf_counter: when !restart ended this game (RestartGame), and this bot's first step
+        # (the runner times a restart from the one to the other's)
+        self.restart_asked_at: float | None = None
+        self.first_step_at: float | None = None
         self.hotkeys: HotkeyListener | None = None
         self.cfg = cfg
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
@@ -204,6 +231,7 @@ class CopilotBot(BotAI):
         self.copilot.reinforce.allowed = self.interactive or bool(
             getattr(self.scenario, "reinforce", False)
         )
+        self.copilot.controls.restart_allowed = self.restartable  # !restart (deviation 347)
         if self.scenario is not None:
             await self.scenario.on_start(self)
         # Everything loaded so far (game data, config, builds) lives for the whole game: out of
@@ -213,7 +241,20 @@ class CopilotBot(BotAI):
         gc.freeze()
 
     async def on_step(self, iteration: int) -> None:
+        """!restart typed last step: RestartGame, before anything of this step. The connection
+        to SC2 closed during the step: ConnectionLost (deviation 347)."""
+        if self.copilot.controls.restart_wanted:
+            self.restart_asked_at = time.perf_counter()
+            raise RestartGame
+        try:
+            await self._step(iteration)
+        except CONNECTION_CLOSED as e:
+            raise ConnectionLost(f"{type(e).__name__}: {e}") from e
+
+    async def _step(self, iteration: int) -> None:
         self.steps += 1
+        if self.first_step_at is None:
+            self.first_step_at = time.perf_counter()
         RUN_LOG.game_time = self.time  # copilot.log's lines carry the game time
         if not self.interactive and wall_limit.over():  # Steven: no test longer than 3 min
             if not self.wall_capped:
@@ -414,29 +455,42 @@ class CopilotBot(BotAI):
             if query is not None:
                 await query(self)
 
-    def close(self) -> None:
-        """Stop the hotkey threads and any voice line; safe to call more than once."""
+    def close(self, keep_voice: bool = False) -> None:
+        """Stop the hotkey threads and any voice line; safe to call more than once.
+        `keep_voice`: the line playing is let finish (its own process): "重新开始" as the
+        game restarts, the menu Restart's line as SC2 closes (deviation 347)."""
         if self.hotkeys is not None:
             self.hotkeys.shutdown()
             self.hotkeys = None
-        self.copilot.speaker.close()
+        if not keep_voice:
+            self.copilot.speaker.close()
+
+    def connection_lost(self, text: str) -> None:
+        """The connection closed while SC2 still runs (its menu Restart, deviation 347): the
+        voice says why (menu_restart), an event says what the runner printed (`text`)."""
+        self.copilot.speaker.say(self.copilot.messages.reminder("menu_restart"), urgent=True)
+        loop = self.state.game_loop if self.steps else None
+        self.telemetry.emit("connection_lost", loop=loop, sc2_running=True, text=text)
 
     def end_linger_s(self) -> float:
         """How long SC2 stays open after the game's result before burnysc2 leaves it and quits
         SC2 (game.end_linger_s; Steven 2026-12-13, deviation 255): the game's own end screen
         stays up. A person's game only (play, the sandbox, the drill), and only when SC2 gave
         the result: not a game left on an error (burnysc2 then calls on_end with Defeat, the
-        game still on) or the wall limit."""
-        if not self.interactive or self.wall_capped:
+        game still on), the wall limit or !restart."""
+        if not self.interactive or self.wall_capped or self.restart_asked_at is not None:
             return 0.0
         if not compat.game_results(getattr(self, "client", None)):
             return 0.0
         return self.cfg.game.end_linger_s
 
     async def on_end(self, game_result: Result) -> None:
+        """burnysc2 calls it at the game's result; the runner at !restart (RestartGame, which
+        burnysc2 does not end a game for): "重新开始" then plays on (close keep_voice)."""
         self.result = game_result
         gc.unfreeze()  # the next game in this process (scenario --compare) frees this one's
-        self.close()
+        restarted = self.restart_asked_at is not None
+        self.close(keep_voice=restarted)
         linger = self.end_linger_s()
         if self.teammate is not None:
             self.telemetry.emit("teammate_end", **self.teammate.summary())
@@ -446,6 +500,7 @@ class CopilotBot(BotAI):
             game_time=round(self.time, 2),
             steps=self.steps,
             linger_s=linger,
+            restarted=restarted,
         )
         if linger > 0:  # burnysc2's end path, after the last step: no step waits on it
             text = f"{game_result.name}: SC2 stays open {linger:g} s (game.end_linger_s)"

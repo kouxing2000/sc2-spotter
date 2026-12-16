@@ -12799,3 +12799,50 @@ Steven 2026-12-16：“我觉得同时我们需要一个大而深度的测试评
   - A5：`spend` 的 `covers` 加 `coach.build_skip`、`coach.upgrade_next`（场景本来就判这两条），`NOT_IN_LEAN` 去掉它们。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 2805 个全过；lean 全量一次 74 项全过。
 - **发现但没改（产品代码，不在这次范围）**：航母在补拦截机时被 `air_focus` 或 `armed_first` 接管，接管前的命令是 `BUILD_INTERCEPTORS`（1042）；放手时照原样恢复，游戏回 `NotSupported`，这艘航母被所有行为躲开 10 秒（`refused_backoff`），你的 A 地板也没恢复。合局修好之前每局都出现（`runs/scenario-together-p-air-20261216-1009*` 到 `-1015*` 的 `events.jsonl`）；真实对局里航母打完一仗补拦截机时会碰到。
+
+## 聊天里打 !restart 重开一局（2026-12-16；偏差 347）
+
+Steven 用 SC2 菜单里的“重新开始”时副驾报错、SC2 被关（`runs/20261216-104423`）。spike R1（`docs/spike-results.md` 的“R1”）测到 API 重开能用，他说“做 !restart”。
+
+### 做了什么
+
+- **聊天命令 `!restart`**（`copilot/control/chat.py`、`commands.py`）：只在你自己玩的局里（`copilot play` 和开局窗口，`run_copilot_game(restartable=True)`）有用。语音说“重新开始”（英文 “Restarting”），下一步 `on_step` 一开始就结束这一局（`copilot/bot.py` 的 `RestartGame`，`BaseException`，所以 burnysc2 的 `except Exception` 不会把它当成错误打 traceback）。在同一局里再打一次不重复说。场景、simtest、autotest、suite 里打它只说“这局不能重开”，什么都不做（sandbox、drill 也是）；`!help` 那一行写着“无人值守的测试不理它”。
+- **自己的主持循环**（`copilot/runner.py` 的 `Session`）：不再用 burnysc2 的 `run_game`，而是一样的几步（SC2Process、ping、建局、`raw_affects_selection`、加入、玩、存录像、离开、退出），用 `copilot/compat.py` 新包的 `create_game`、`play_game`（burnysc2 的 `_setup_host_game`、`_play_game_ai`）。一局因为 `!restart` 结束时：
+  1. 存这一局的录像（`replay.SC2Replay`），调这一局副驾的 `on_end`（结果 `Undecided`，语音不掐断，没有赛后的等待），写这一局的摘要（结果 `Restarted`）和索引，和平常结束一样。
+  2. 开新的运行目录、新的 `CopilotBot`（设置不变：种族、build、辅助、队友；队友是 `CopilotBot` 里新建的，所以每局一个新的 `Teammate`，不用改 `copilot/teammate/*`）。
+  3. 发 `RequestRestartGame`（`compat.restart_game`；查过 `ResponseRestartGame` 的 `error`、`error_details`、`need_hard_reset`）。成功时把客户端的 `_game_result`、调试画的东西清掉（`compat.reset_after_restart`）。出错或 `need_hard_reset` 时退回 R1 的办法：离开这局，在同一个 SC2 里重新建局、加入。
+  4. 新一局的摘要多一个 `restart`：从哪一局来、第几次、`api` 还是 `new_game`、请求花了几秒（`response_s`）、到新副驾第一步几秒（`first_step_s`）；`events.jsonl` 有 `restart` 事件。命令行打 `[copilot] restarted in 6.1 s (RequestRestartGame)`。
+  - 开局窗口读最后一个 `run folder:` 行，所以赛后显示的是最后一局。`GameOutcome.earlier` 是前面那几局。
+- **菜单里的“重新开始”**：不做重连。连接断了（`ConnectionAlreadyClosedError` 或 `ConnectionError` 的子类，例如 `ClientConnectionResetError`；`on_step` 里断的包成 `ConnectionLost`）时，2 秒内看 SC2 进程还在不在：还在就是菜单重开（或者别的原因把连接关了但 SC2 没退），命令行只打一行 `[copilot] SC2's menu Restart can't be followed; type !restart in the game chat next time`，语音说“菜单里的重新开始副驾跟不上，下次在聊天里打 restart”，摘要里 `error` 是这句、`ended: menu_restart`，`events.jsonl` 有 `connection_lost`，录像之前的东西都留着；然后照旧关掉 SC2、退出码 1。开局窗口显示“没有结果：副驾跟不上星际2菜单里的‘重新开始’……下次在游戏聊天里打 !restart”。SC2 已经没了（关掉或崩溃）时和原来一样报原来的错误。
+- **配置**：没有新配置项。`!restart` 只在 `copilot play` 里能用，这是 Steven 的要求（无人值守的局不理它），不是开关；场景用 `new_game_restarts` 让第几次重开走退路。
+- **场景 `scenario restart`**（lean 里，`covers: [restart]`）：人族打很简单的虫族，不是实时（`--realtime` 是实时），`--matchup 1v2|1v3|2v3` 换成那个模式的图。第 1、2 局 8 游戏秒时机器人在聊天里打 `!restart`（和 Steven 一样，走同一条路：观察里的聊天 → 命令 → 下一步结束），第二次故意跳过 API 走退路，第 3 局打到 12 秒平局。检查每局的文件夹、摘要（Restarted、Restarted、Tie，没有错误）、录像、事件、配置、`copilot.log`、副驾跑起来了（步数、发出的指令和回显）、`!restart` 的 `control` 事件、`restart` 的方法和时间（不超过 25 秒）。
+
+### 时间
+
+| 局 | 模式 | 第 1 次（API） | 第 2 次（退路：同一个 SC2 开新局） | 墙钟 | 目录 |
+| --- | --- | --- | --- | --- | --- |
+| 非实时 | 1v1 Simple64 | 6.1 s 请求、6.6 s 到第一步 | 6.6 s、6.9 s | 41 s | `runs/scenario-restart-20261216-125406` … `125434` |
+| 非实时 | 1v3（三个电脑） | 13.9 s、14.5 s | 11.9 s、12.5 s | 70 s | `runs/scenario-restart-20261216-125506` … `125555` |
+| 实时 | 1v1 Simple64 | 5.4 s、5.7 s | 5.2 s、5.5 s | 60 s | `runs/scenario-restart-20261216-125625` … `125703` |
+
+（目录在这个 worktree 的 `runs/` 下。）从 `!restart` 被处理到 API 请求发出约 0.5 秒（存录像 0.06 秒、摘要、新副驾）；剩下是 SC2 重新加载。1v3 比 R1 的 2v3（约 8 秒）慢，没查原因。
+
+菜单重开无人值守点不了，用一个一次性的脚本在第 4 游戏秒关掉 websocket（R1 的 `drop`，SC2 还在）：命令行只有那一行，`copilot.log` 里没有 traceback，摘要 `ended: menu_restart`（`runs/drop-check-20261216-125743`，脚本不进 git）。
+
+### 测试
+
+- `tests/test_restart.py`（13 个）：`!restart` 的解析；无人值守时不理它（说“这局不能重开”，`control` 事件 `on: false`）；自己玩的局里说一次“重新开始”，再打不重复；`!help` 两种语言都有它和“无人值守”；`on_step` 抛 `RestartGame`、`on_end` 不掐语音不等；`on_step` 里断连包成 `ConnectionLost`；假的 SC2 上的主持循环：两次重开（第一次 API，第二次 API 回 `LaunchError` 走退路），三个目录、录像、摘要、客户端的 `_game_result` 和调试画的东西清掉、新客户端、ping 次数；场景的 `new_game_restarts`；菜单重开那一行（不打 traceback，语音、事件、摘要）；SC2 没了时报原来的错误；`sc2_still_running`；开局窗口的那句。
+- 原来直接替换 `sc2.main.run_game` 的测试（`test_end_linger`、`test_wall_limit`、`test_random_race`、`test_display`）改成替换 `runner.play_games`（`tests/fakes.py` 的 `fake_play_games`）；`test_display` 的“burnysc2 还按我们以为的方式传全屏参数”改成看 `Session.host`。
+
+### 检查
+
+- `ruff check .`：通过；`ruff format --check .`：459 个文件不用改；`mypy copilot spikes scenarios`：275 个文件没有问题；`copilot docs --check`：README 的功能表是最新的。
+- `pytest`（`SC2PATH` 指向空目录）：2853 个通过，80 秒。
+- `copilot suite lean --changed` 选的是整个 lean（`copilot/runner.py`、`bot.py`、`compat.py`、`copilot/control/*` 都是 core），所以只跑了一部分：`copilot suite lean --only logcheck,restart,sim-t-tvz211,reinforce,coach,cocontrol,macro`，7 个都 PASS（`runs/suite-lean-20261216-130136`，179 秒；`restart` 37 秒，两次重开 5.2、5.5 秒到第一步）。另外一局 2v2 带电脑盟友的 simtest（`--minutes 2`，`runs/simtest-terran-20261216-130520`，Tie、没有错误），看新的主持循环在有盟友的局里也照常。整个 lean 由协调的会话跑。
+
+### 没验证的
+
+- 没人在键盘前打过：实时、你自己打字、听到“重新开始”、开局窗口在重开以后显示的是最后一局（`docs/manual-test.md` 末尾）。
+- 2v3、2v4（有队友的局）没测：2v2 会话正在改 `copilot/teammate/*` 和 `copilot/team_maps.py`，写这段时 master 上还没有它的提交（master 是 6bde8c5）。代码上每局一个新的 `CopilotBot`，`Teammate` 也是新的；R1 测过 Slowdive_2v3 的 API 重开，图的脚本会重跑。等那边合进来以后跑 `copilot scenario restart --matchup 2v3`。
+- 菜单的“重新开始”只用关掉 websocket 模拟过，没在你点菜单的真实情况下看过那一行；也没做重连（菜单重开以后副驾还是跟不上，只是不再一屏 traceback）。
+- 1v3 的 API 重开 13.9 秒，比 R1 在 2v3 量的 8 秒慢，没查为什么。

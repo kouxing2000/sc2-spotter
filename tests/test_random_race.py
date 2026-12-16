@@ -1,6 +1,6 @@
 """`--race random` and `--ai-build`: what reaches burnysc2's Bot / Computer, the placeholder copilot
 until SC2 gives a race, the race taken at on_start, and autotest's thresholds for that race.
-No SC2: burnysc2's run_game is replaced by a fake that records its players."""
+No SC2: the runner's play_games is replaced by a fake that records its players."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import config
+from fakes import config, fake_play_games
 from sc2.data import AIBuild, Difficulty, Race
 
 from copilot import main as cli
@@ -157,8 +157,6 @@ def test_on_start_takes_the_race_before_anything_else() -> None:
 def test_the_runner_hands_burnysc2_random_and_the_ai_build(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    import sc2.main
-
     players: list[Any] = []
 
     def fake_run_game(map_settings: Any, game_players: list[Any], **_: Any) -> None:
@@ -166,7 +164,7 @@ def test_the_runner_hands_burnysc2_random_and_the_ai_build(
 
     monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
-    monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    fake_play_games(monkeypatch, fake_run_game)
     monkeypatch.setattr("sc2.maps.get", lambda name: name)
     cfg = with_overrides(RANDOM_CFG, {"game": {"opponent": {"race": "protoss", "ai_build": "Air"}}})
     outcome = runner.run_copilot_game(cfg, realtime=False, print_summary=False)

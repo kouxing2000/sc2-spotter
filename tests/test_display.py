@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import config
+from fakes import config, fake_play_games
 from pydantic import ValidationError
 
 from copilot import compat, display, runner, screens
@@ -233,21 +233,20 @@ def test_the_wrapper_sets_the_argument_while_the_game_starts(
 def test_burnysc2_still_builds_the_argument_where_the_wrapper_expects() -> None:
     """compat.display_mode relies on these lines of burnysc2 7.3: a burnysc2 update that
     changes them fails here, not silently in Steven's game."""
-    import sc2.main
     import sc2.sc2process
 
     process = inspect.getsource(sc2.sc2process.SC2Process)
     assert 'self._arguments: dict[str, str] = {"-displayMode": str(int(fullscreen))}' in process
     assert "for arg, value in self._arguments.items():" in process  # _launch: all of them
-    host = inspect.getsource(sc2.main._host_game)
+    # the runner starts SC2 itself (deviation 347), as burnysc2's _host_game did
+    host = inspect.getsource(runner.Session.host)
     assert "async with SC2Process(" in host and "fullscreen=players[0].fullscreen" in host
 
 
 @pytest.fixture
 def fake_burnysc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict[str, str]]:
-    """run_game faked as burnysc2's _host_game starts SC2: an SC2Process for the first player
-    (its __init__ burnysc2's display part only). The arguments each game started with."""
-    import sc2.main
+    """The runner's play_games faked as Session.host starts SC2: an SC2Process for the first
+    player (its __init__ burnysc2's display part only). The arguments each game started with."""
     from sc2.sc2process import SC2Process
 
     started: list[dict[str, str]] = []
@@ -257,7 +256,7 @@ def fake_burnysc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict[
         started.append(dict(process._arguments))
 
     monkeypatch.setattr(SC2Process, "__init__", burnysc2_init)
-    monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    fake_play_games(monkeypatch, fake_run_game)
     monkeypatch.setattr(screens, "monitors", lambda: MONITORS)  # never this computer's
     monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
@@ -397,7 +396,6 @@ def test_the_runner_moves_sc2s_window_only_for_a_chosen_monitor(
     is gone and game.screen_move false: sc2_window.for_game (tests/test_sc2_window.py)."""
     import sys
 
-    import sc2.main
     from sc2.sc2process import SC2Process
 
     from copilot import sc2_window
@@ -411,7 +409,7 @@ def test_the_runner_moves_sc2s_window_only_for_a_chosen_monitor(
         started = SC2Process(fullscreen=players[0].fullscreen)
         assert started._launch() is process  # as burnysc2's __aenter__ does
 
-    monkeypatch.setattr(sc2.main, "run_game", fake_run_game)
+    fake_play_games(monkeypatch, fake_run_game)
     handed: list[tuple[Any, str, str]] = []
 
     def start(self: sc2_window.WindowMover, launched: Any) -> None:

@@ -14,6 +14,8 @@ You and the copilot control the same side at the same time. The copilot takes ov
 
 Every unit the copilot has taken over gets a circle and a label, here `AI-dodge` under a Psionic Storm.
 
+**Restart**: `!restart` in the chat plays the game again from the start on the same StarCraft II, with a new copilot and a new run folder, in a few seconds; StarCraft II's own menu Restart cuts the copilot off, so use the chat word ([usage](usage.md#restarting-a-game)).
+
 ## Micro
 
 The README's animation shows micro in real time: a High Templar storms marines held in place and the copilot pulls each one out (`AI-dodge`), then banelings run in and it spreads the marines (`AI-split`). These are staged test scenes (`copilot scenario storm`, `copilot scenario banelings`) whose enemy units the test spawns.

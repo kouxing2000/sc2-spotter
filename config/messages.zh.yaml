@@ -178,6 +178,13 @@ reminders:
   help_bug: 记下这一刻
   help_scout_send: 选中的单位去探路（和探路键一样）
   help_reinforce: 给电脑补兵（N 是你兵力的百分之几），或者改补兵的模式
+  help_restart: 这一局从头再来（你自己玩的局；无人值守的测试不理它）
+  # !restart (deviation 347): said, then the game starts again on the same StarCraft II; in an
+  # unattended run or the sandbox and the drill restart_not_here. menu_restart: SC2's own menu
+  # Restart cut the copilot off (it cannot follow it), said as SC2 closes
+  restart: 重新开始
+  restart_not_here: 这局不能重开
+  menu_restart: 菜单里的重新开始副驾跟不上，下次在聊天里打 restart
   # the Computer's reinforcements (copilot/reinforce.py; Steven 2026-12-14: "给对手加一点兵，
   # 让他们能跟我们再来作战一次"; deviation 264)
   reinforce_ask: 打赢了！要给电脑补兵再打一波吗？敲 !reinforce
