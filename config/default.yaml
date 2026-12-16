@@ -243,6 +243,7 @@ behaviors:
     label: AI-aa
     army_radius: 12.0         # every army unit of ours this close flies: all air
     range_slack: 0.5          # an anti-air within our range + this
+    keep_slack: 3.0           # while it has the unit: an anti-air within our range + this keeps it, the next target when one dies (deviation 341)
     skip_types: [LIBERATORAG] # shoots only in its zone
     army_share: false         # not counted in lease.max_fraction: every carrier may switch at once
     refused_target_s: 10.0

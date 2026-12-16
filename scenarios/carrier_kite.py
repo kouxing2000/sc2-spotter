@@ -13,11 +13,17 @@ start, so a carrier fills its hangar at once. Each trial spawns one carrier, wai
           interceptor was out), `leash` (its distance at the last life lost after the MOVE),
           `out_most` (the most interceptors out at once), `hangar` (cargo used / max at the
           spawn and before the attack: whether docked interceptors show as cargo)
-  turrets an ultralisk held in place with a missile turret (air range 7, it never moves)
-          TURRET_AHEAD in front of it and TURRET_SIDE aside, the carrier TURRETS_GAP west; the
-          human attacks the ultralisk. Where the carrier stops to launch (range 8) it is in the
-          turret's range: kite on must back it out (the interceptors fight on), off it stays.
-          Kite on, off
+  turrets an ultralisk held in place, the carrier TURRETS_GAP west (out of the turret's range
+          while its hangar fills: 14 was in it, 7.2 away); a missile turret (air
+          range 7, radius 1.125, it never moves) TURRET_SIDE south of where the carrier stops to
+          launch at the ultralisk (LAUNCH, center to center, measured: 8 + 1.25 + 1.0) and 12
+          from the ultralisk: the carrier in its range (edge 3.6), the interceptors fighting
+          out of it. The human attacks the ultralisk. Kite on must back the carrier out (the
+          interceptors fight on), off it stays. Kite on, off. (Until deviation 341 the turret
+          stood 2 in front of the ultralisk and 2 aside: held where it was spawned, it shot the
+          interceptors, rebuilt at once by fast build, and the carrier 8.5 from it lost 8 on
+          and off; the runs that passed had the ultralisk walk about 1.5 before it was held, the
+          carrier 0.5 closer to the turret)
   hydras  HYDRAS hydralisks HYDRA_GAP east, attack-moving at the carrier every RETARGET_LOOPS;
           the human attack-moves the carrier at where they started. Kite on only: hydralisks
           are faster than a carrier (3.15 to 2.62), so kite must leave it alone (Steven,
@@ -26,10 +32,21 @@ start, so a carrier fills its hangar at once. Each trial spawns one carrier, wai
 Per trial: damage the carrier took, damage dealt, enemies killed, kite's leases of the carrier.
 LONGEST_S at most; over when one side is gone.
 
+The ultralisk is held in place from its spawn on, every step until the trial starts (then
+every HOLD_S): the computer gives a new unit an order of its own, and the ultralisk walked up
+to 5 map units in the 2 s the hangar fills, toward the carrier or away by the side we started
+on (deviation 341: starting top left, it came within the carrier's launch range with the turret
+behind it, out of the carrier's reach: 0 damage on and off; the leash's MOVE, 40 west of a
+carrier that had not moved, was off the map and refused). `drift`: how far it stood from where
+it was first seen when the trial started; over DRIFT_MAX, the trial is not OK (the setup did
+not hold). The leash's MOVE stays EDGE inside the playable area; one the game refused is not OK
+either.
+
 Verdict: FAIL when a trial did not finish; leash with no interceptor out, no damage or no
 leash measured (the test did not test); turrets when kite on never took the carrier, off took
-it, or on took as much damage as off; hydras when kite took the carrier. `--matchup leash`,
-`turrets` or `hydras`: only those kinds.
+it, or on took as much damage as off; hydras when kite took the carrier; any trial whose
+ultralisk drifted, or whose MOVE the game refused. `--matchup leash`, `turrets` or `hydras`:
+only those kinds.
 
 Value row: the carrier's damage taken next to the turret, on and off.
 """  # noqa: RUF002 (his words, with their full-width punctuation)
@@ -44,7 +61,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config
-from scenarios.common import spawn, vitality
+from scenarios.common import find_pathable, spawn, vitality
 from scenarios.trials import ArenaSetup, Plan, Spec, Trial, TrialRig, run_trials
 
 if TYPE_CHECKING:
@@ -60,14 +77,16 @@ CLEANUP_S = 1.0
 FILL_S = 2.0  # after the spawn: the hangar fills (fast build)
 LEASH_GAP = 12.0  # the ultralisk this far east of the carrier (center to center)
 MOVE_AFTER = 60.0  # the ultralisk's life + shields lost before the MOVE away
-FAR = 40.0  # the MOVE goes this far west
+FAR = 40.0  # the MOVE goes this far west (EDGE inside the playable area at most)
+EDGE = 2.0
+DRIFT_MAX = 1.0  # the ultralisk this far from its spot when the trial starts: not OK
 QUIET_S = 3.0  # leash: no life lost this long after the MOVE, beyond QUIET_DISTANCE: over
 QUIET_DISTANCE = 18.0
 LEASH_LONGEST_S = 30.0
 HOLD_S = 0.5
-TURRETS_GAP = 14.0  # the carrier this far west of the ultralisk (out of the turret's range)
-TURRET_AHEAD = 2.0  # the turret this far west of the ultralisk (toward the carrier)
-TURRET_SIDE = 2.0
+TURRETS_GAP = 19.0  # the carrier this far west of the ultralisk: edge 8.4 from the turret
+LAUNCH = 10.25  # where a carrier stops to launch at the ultralisk (center to center, measured)
+TURRET_SIDE = 6.0  # the turret this far south of that spot (edge 3.6 of its range 7)
 HYDRAS = 4
 HYDRA_GAP = 14.0
 RETARGET_LOOPS = 8
@@ -92,6 +111,9 @@ class CarrierTrial(Trial):
     last_life: float | None = None
     lease_starts: list[str] = field(default_factory=list)
     samples: list[list[float]] = field(default_factory=list)  # [loop, distance, life, out]
+    spot: tuple[float, float] | None = None  # where the ultralisk was first seen
+    drift: float = 0.0  # its distance from there when the trial started
+    move_result: list[str] = field(default_factory=list)  # the game's answer to the leash MOVE
     ok: bool = False
 
 
@@ -167,7 +189,7 @@ class CarrierSpec(Spec):
             await spawn(bot, U.CARRIER, Point2((here.x - LEASH_GAP / 2, here.y)))
         elif trial.kind == "turrets":
             await spawn(bot, U.ULTRALISK, here, own=False)
-            turret = Point2((here.x - TURRET_AHEAD, here.y + TURRET_SIDE))
+            turret = find_pathable(bot, Point2((here.x - LAUNCH, here.y - TURRET_SIDE)))
             await spawn(bot, U.MISSILETURRET, turret, own=False)
             await spawn(bot, U.CARRIER, Point2((here.x - TURRETS_GAP, here.y)))
         else:
@@ -195,6 +217,8 @@ class CarrierSpec(Spec):
         trial.hangar.append(self._cargo(carrier))
         if trial.kind != "hydras":
             target = rig.enemy_new(bot, U.ULTRALISK)[0]
+            if trial.spot is not None:
+                trial.drift = round(target.position.distance_to(Point2(trial.spot)), 2)
             trial.enemies = [target.tag]
             trial.theirs_life = {target.tag: vitality(target)}
             await rig.human.order([carrier.tag], AbilityId.ATTACK_ATTACK, target.tag)
@@ -207,6 +231,10 @@ class CarrierSpec(Spec):
         assert isinstance(trial, CarrierTrial)
         if t < 0:
             await self._clear_strays(rig, bot)
+            for e in rig.enemy_new(bot, U.ULTRALISK):
+                if trial.spot is None:
+                    trial.spot = (e.position.x, e.position.y)  # the game's spot for it
+                e.hold_position()  # every step from the spawn: the computer's order never lands
             return
         if trial.kind == "hydras" and not trial.enemies:
             fresh = rig.enemy_new(bot, U.HYDRALISK)
@@ -260,8 +288,10 @@ class CarrierSpec(Spec):
             first = trial.samples[0][2]
             if first - life >= MOVE_AFTER and rig.human is not None:
                 trial.moved_at = bot.time
-                west = Point2((carrier.position.x - FAR, carrier.position.y))
+                area = bot.game_info.playable_area
+                west = Point2((max(carrier.position.x - FAR, area.x + EDGE), carrier.position.y))
                 await rig.human.order([carrier.tag], AbilityId.MOVE_MOVE, west)
+                trial.move_result = list(rig.human.last_result)
         elif lost_now:
             trial.leash = round(d, 2)
             trial.last_damage_at = bot.time
@@ -331,13 +361,20 @@ class CarrierSpec(Spec):
         numbers |= {"damage_dealt": round(dealt, 1), "killed": float(killed)}
         taken = bool(trial.lease_starts)
         if trial.kind == "leash":
-            numbers |= {"launch": trial.launch, "leash": trial.leash}
+            numbers |= {"launch": trial.launch, "leash": trial.leash, "drift": trial.drift}
             trial.ok = bool(trial.out_most and trial.launch and trial.leash)
             trial.samples = trial.samples[:: max(1, len(trial.samples) // 80)]
         elif trial.kind == "turrets":
+            numbers["drift"] = trial.drift
             trial.ok = taken if trial.on else not taken
         else:
             trial.ok = not taken  # faster than the carrier: it stands and fights
+        if trial.drift > DRIFT_MAX:
+            trial.notes.append(f"the ultralisk stood {trial.drift:g} from its spot: not held")
+            trial.ok = False
+        if trial.move_result and any(r != "Success" for r in trial.move_result):
+            trial.notes.append(f"the leash MOVE was refused: {trial.move_result}")
+            trial.ok = False
         line = ", ".join(f"{k} {v:g}" for k, v in numbers.items())
         print(
             f"[carrier_kite]   {trial.kind} {'on' if trial.on else 'off'}: {line}; hangar "

@@ -614,6 +614,31 @@ def test_an_air_army_on_an_amove_shoots_anti_air_first() -> None:
     assert hit == Command(ATTACK, target_tag=20)  # an anti-air structure counts too
 
 
+def test_air_focus_keeps_the_unit_while_anti_air_is_within_keep_slack() -> None:
+    """Scenario air_focus, 2026-12-15 (deviation 341): once the marines in range died, the
+    others stood 0.1-0.7 beyond range + range_slack; the lease ended, your a-move came back and
+    the carriers shot the zealots in front first (13.6 s on, 13.3 s off). While it has the
+    unit, an anti-air within range + keep_slack keeps it and is the next target; a new lease
+    still needs one within range + range_slack."""
+    f = focus()
+    me = carrier(1, (50.0, 50.0), orders=amove())  # edge to a marine: distance - 1.625
+    front = zealot(10, (54.0, 50.0), health_percentage=0.2)
+    near = marine(11, (59.0, 50.0))  # edge 7.375: in range 8 + 0.5
+    beyond = marine(12, (60.5, 50.5), health_percentage=0.5)  # edge 8.89: within 8 + 3
+    assert f.step(me, lease("air_focus", 1), snapshot([me], [front, near, beyond])) == Command(
+        ATTACK, target_tag=11
+    )  # in range first, though the other has less life
+    left = snapshot([me], [front, beyond])  # the one it shot died
+    assert f.find_triggers(left) == []  # no new lease for it
+    assert not f.done(me, lease("air_focus", 1), left)
+    assert f.step(me, lease("air_focus", 1), left) == Command(ATTACK, target_tag=12)
+    assert focus(keep_slack=0.5).done(me, lease("air_focus", 1), left)  # as before 341
+    kept = snapshot([me], [front, replace(near, tag=13), beyond])  # another came in range
+    assert f.step(me, lease("air_focus", 1), kept) == Command(ATTACK, target_tag=12)  # kept
+    farther = replace(beyond, position=(63.0, 50.0))  # edge 11.375: past 8 + 3
+    assert f.done(me, lease("air_focus", 1), snapshot([me], [front, farther]))
+
+
 def test_air_focus_leaves_your_own_targets_moves_and_mixed_armies() -> None:
     f = focus()
     enemies = [zealot(10, (54.0, 50.0)), marine(11, (57.0, 50.0))]

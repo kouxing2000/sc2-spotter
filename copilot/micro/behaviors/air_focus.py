@@ -16,9 +16,15 @@
            a queen, a turret, a spore, a cannon; Air.anti_air) is in its range + `range_slack`
            and it can shoot that enemy (a viking only flyers)
   step     attack that enemy: the one in range with the least life + shields left (as kite
-           picks), kept while it lives and stays in range (a carrier's interceptors do not
-           change targets every step)
-  done     no such enemy in range, or a ground unit of ours came near (not all air)
+           picks), kept while it lives and stays within its range + `keep_slack` (a carrier's
+           interceptors do not change targets every step); when it dies, the next one: in range
+           first (least life), then one within range + `keep_slack` (it flies the last bit
+           itself to shoot it)
+  done     no such enemy within its range + `keep_slack`, or a ground unit of ours came near
+           (not all air). Not range_slack: the marines the first ones' deaths left 0.1-0.7
+           beyond it ended the lease, and your a-move, restored, went for the zealots in front
+           (scenario air_focus 2026-12-15, after deviation 312 restored it as an attack: the
+           marines died at 13.6 s on, 13.3 s off; deviation 341)
   kite     a flyer kite takes (it steps back while its weapon cools) shoots the same way when
            air_focus is on and the units near it are all air (Kite.wire: this behavior's
            `prefers`): kite keeps the unit, priority 45 over this behavior's 44
@@ -112,9 +118,13 @@ class AirFocus(BehaviorBase):
             and self.refused.get(e.tag, -1) < snap.loop
         )
 
-    def anti_air_in_range(self, unit: UnitView, snap: Snapshot) -> list[UnitView]:
-        """Enemies that can shoot air, in its range + range_slack, that it can shoot."""
-        slack = self.focus.range_slack
+    def anti_air_in_range(
+        self, unit: UnitView, snap: Snapshot, slack: float | None = None
+    ) -> list[UnitView]:
+        """Enemies that can shoot air, in its range + `slack` (range_slack by default), that it
+        can shoot."""
+        if slack is None:
+            slack = self.focus.range_slack
         out = []
         for a in self.air.anti_air(snap):
             ours = self.air.against(unit, a)
@@ -122,17 +132,29 @@ class AirFocus(BehaviorBase):
                 out.append(a)
         return out
 
-    def pick(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
-        """The one it was sent at while that is still in range, else the one with the least
-        life + shields left."""
-        close = self.anti_air_in_range(unit, snap)
+    def pick(self, unit: UnitView, snap: Snapshot, slack: float | None = None) -> UnitView | None:
+        """Among the anti-air within its range + `slack` (range_slack by default): the one it
+        was sent at while that is still there, else one in range (range_slack) before one
+        beyond, the least life + shields left first."""
+        close = self.anti_air_in_range(unit, snap, slack)
         if not close:
             return None
         kept = self.target.get(unit.tag)
         for a in close:
             if a.tag == kept:
                 return a
-        return min(close, key=lambda a: (a.hit_points, edge(unit, a), a.tag))
+        slack_in = self.focus.range_slack
+
+        def rank(a: UnitView) -> tuple[bool, float, float, int]:
+            at = edge(unit, a)
+            return (at > self.air.against(unit, a) + slack_in, a.hit_points, at, a.tag)
+
+        return min(close, key=rank)
+
+    @property
+    def keep_slack(self) -> float:
+        """While it has the unit: keep_slack, never less than range_slack (what started it)."""
+        return max(self.focus.keep_slack, self.focus.range_slack)
 
     def prefers(self, unit: UnitView, snap: Snapshot) -> bool:
         """Kite's flyer shoots anti-air first (Kite.target_in_range): ours near it all air."""
@@ -158,7 +180,7 @@ class AirFocus(BehaviorBase):
         return [request for _, request in found]
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        target = self.pick(unit, snap)
+        target = self.pick(unit, snap, self.keep_slack)
         if target is None:
             self.target.pop(unit.tag, None)
             return None
@@ -166,7 +188,8 @@ class AirFocus(BehaviorBase):
         return Command(ATTACK, target_tag=target.tag)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        if not self.anti_air_in_range(unit, snap) or not self.all_air(unit, snap):
+        keep = self.keep_slack
+        if not self.anti_air_in_range(unit, snap, keep) or not self.all_air(unit, snap):
             self.target.pop(unit.tag, None)
             return True
         return False

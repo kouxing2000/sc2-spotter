@@ -12304,3 +12304,56 @@ masscarrier 对虫族 Medium Macro，Simple96，seed 1，10.5 分钟：
 - 每个 build 只测了一个 seed。
 - 来源里写建筑不写物品的加速行（phoenix 4:20、carrier 的 “Action”“Pylon”）没标；以后来源页变了要重新对。
 - 不囤能量：关键建筑过几秒才开始造（例如研究还没开始）时，能量照样先给现在忙着的别的建筑。Steven 说“简单点”，这次没做预留。
+## air_focus 接手后接着打完；carrier_kite 两边出生都测得到（2026-12-15；偏差 341）
+
+master 07eb1e4 的 lean（`runs/suite-lean-20261215-225945`，71/74）里 air_focus、carrier_kite 两项 FAIL。
+
+### air_focus：偏差 312 以后开着和关着一样慢
+
+- 现象：`runs/scenario-air_focus-20261215-231802` 机枪兵开着 13.6 秒死光，关着 13.3 秒；312 以前（`-211539`）开着 3.8 秒。
+- 原因（这个 worktree 里加打印重跑，`runs/scenario-air_focus-20261215-232814`，开 13.7、关 13.1，FAIL）：两个航母接手后打射程里的机枪兵；射程里的死了以后，剩下的被挤到射程 + 0.5（`range_slack`）外 0.1–0.7（边到边 8.6–9.2）。`done` 说射程里没有防空了，放手，还回你的 A 地板，游戏马上挑最近的狂热者，狂热者死光才轮到机枪兵。不是“目标还活着就被放掉”，是“下一个目标稍微在射程外”。312 以前还回去的是 MOVE（偏差 108 的规则），航母往东飞，机枪兵照样很快死了，那是碰巧。312 把它还成 ATTACK 是对的，没动。
+- 改（`copilot/micro/behaviors/air_focus.py`）：新配置 `behaviors.air_focus.keep_slack: 3.0`。接手以后，射程 + 3 里还有它打得到的防空就不放手：原来的目标活着、还在这个范围里就一直打；死了换下一个，先挑射程 + 0.5 里的（血少的先），没有再挑射程 + 3 里的（航母自己往前飞一点就能放小飞机，速度 2.62，约一秒）。开始接手照旧要射程 + 0.5 里有防空；最多 8 秒、你的命令优先（第 4 条）、有地面兵就放手都不变。
+- 没加“目标活着但单位的命令被游戏换掉就重发”：几次打印里攻击命令一直在，没看到这种情况。
+- 之后：`runs/scenario-air_focus-20261215-233444`（出生在左上）开 3.8 秒（每个航母接手一次，72 帧，到机枪兵死光，一个狂热者没打），关 13.6 秒，PASS。下面 lean 那次是另一边。
+
+### 别的放手时还 A 地板的行为
+
+看了这次 lean 里的 run：armed_first（`runs/scenario-armed_first-20261215-231828`，航母和追猎都是地刺死了才 done，还 A 地板，PASS）、air_micro（`-231654`，没有航母、虚空）、carrier_kite 的风筝（见下）。没看到同样被还回去的 A 地板抵消的；没改。armed_first 也只看射程 + 0.5，但那是 312 定的规则（射程外一点的不管，游戏也不换）。
+
+### carrier_kite：我们出生在左上就 FAIL
+
+- 现象：`-214930`、`-231730` 都是出生在左上（对面主矿 (59.5, 27.5)）：0 条副驾命令、0 次接手；拴绳试验合成玩家的 MOVE 没落地，炮台两次航母都没掉血。过的 `-211507`、`-215756` 都在右下。
+- 原因（加打印；固定 seed 1 落在左上、seed 2 落在右下）：
+  1. 超大在 setup 里生，场景要到试验开始（t ≥ 0）才每 0.5 秒按住它；中间等航母装小飞机的 2 秒里，电脑给新兵下了自己的命令，超大走了 1.5–5.4 格，方向看我们出生在哪边。左上：往航母那边走，炮台那次走到了炮台前面，航母在离它 10.25 的地方放小飞机，离炮台 11.9，炮台打不到；右下：往北走 1.5 格，航母离炮台 7.96，炮台打它。
+  2. 拴绳的 MOVE 是航母往西 40 格。左上那边超大走过来了，航母没动，目标 x = -2，在地图外，游戏回 `Error`，航母一直站着打到超大死。右下那边航母往前飞了几格，x = 1.7，落地了。
+- 改（`scenarios/carrier_kite.py`）：
+  - 超大从出现起每一步按住（装小飞机的那 2 秒），开始后照旧每 0.5 秒。
+  - `drift`：试验开始时超大离它第一次出现的位置多远，超过 1 格这次试验不算 OK（摆的没按住）。生成时游戏会把它挪 1.4 格（要 (50, 46)，给 (51, 45)），所以从第一次看到的位置算。
+  - 拴绳的 MOVE 最远到可玩区域里面 2 格；游戏拒了也不算 OK。
+  - 按住以后，原来的炮台摆法两边都测不到东西：炮台在超大前面 2 格、旁边 2 格，航母离它 8.49（边到边 6.1，炮台射程 7、半径 1.125），可炮台去打小飞机（fast build 马上补齐），开关都只掉 8 血（`runs/scenario-carrier_kite-20261215-233617` 左上、`-233649` 右下：7.5–8.2，FAIL）。原来过的 run 靠的是超大自己走了 1.5 格，航母离炮台近了 0.5。现在：炮台在航母放小飞机的位置（离超大 10.25）往南 6 格，离超大约 12：航母在它射程里（边到边 3.6），小飞机围着超大打时在它射程外。航母从超大以西 19 格出发（原来 14 格，等装小飞机时就在炮台射程里，7.2，开始前就掉血）。
+- 能不能固定出生边：场景的 seed 是 `None`（SC2 自己随机），`copilot scenario` 没有 `--seed`；我临时把 seed 改成读环境变量跑了两边（没提交）。改完以后超大按住了、MOVE 在地图里，两边摆出来一样。
+
+| run | 出生 | 拴绳 leash | 炮台 开 | 炮台 关 | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| `-231730`（master，lean） | 左上 | 10.25（MOVE 没落地） | 0 | 0 | FAIL |
+| `-234128`（seed 1） | 左上 | 14.95，drift 0 | 掉 240.1，活着 | 450，死了 | PASS |
+| `-234159`（seed 2） | 右下 | 15.42，drift 0 | 掉 240.2，活着 | 450，死了 | PASS |
+| `-234832`（lean，不改 seed） | 左上 | 14.95，drift 0 | 掉 220，活着 | 450，死了 | PASS |
+| `-235013`（不改 seed） | 右下 | 14.95，drift 0 | 掉 219.1，活着 | 450，死了 | PASS |
+
+  （`-231730` 和 master 那几次在主目录的 `runs/`，其余在这个 worktree 的 `runs/`：合并后要的话得拷过去。）开着还掉 240：航母从西边飞过来时经过炮台射程，风筝要等小飞机出完再等 2 秒（`carrier_launch_s`）才接手，这一段开关一样。
+
+### 单测、配置、检查
+
+- `tests/test_air_micro.py` 加了 `test_air_focus_keeps_the_unit_while_anti_air_is_within_keep_slack`：射程里的先打（哪怕另一个血少）；它死了，射程 + 0.5 外、+ 3 里的那个不开始新的接手，但接着打、不放手；`keep_slack: 0.5` 时放手（312 时的样子）；原来的目标在就不换；+ 3 外放手。
+- 配置 `behaviors.air_focus.keep_slack`（`config/default.yaml`、`copilot/config.py` 的 `AirFocusConfig`）；比 `range_slack` 小时按 `range_slack` 算（`AirFocus.keep_slack`），不会一接手就放。没有新文件，`config/changed.yaml` 不用改（`--changed --dry-run`：air_focus、carrier_kite 加 smoke）。
+- ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3120 个）。
+- `copilot suite lean --only air_focus,carrier_kite,armed_first,air_micro,air_dodge,kite_amove,logcheck`（lean 里没有叫 `kite` 的项，风筝用 kite_amove）：`runs/suite-lean-20261215-234648`，7 个全 PASS，墙钟 184 秒。
+  - air_focus `runs/scenario-air_focus-20261215-234902`（出生在右下）：开 3.8 秒、关 13.3 秒，开着一个狂热者没打。和上面左上那次合起来两边都过了。
+  - carrier_kite `runs/scenario-carrier_kite-20261215-234832`（出生在左上，原来必 FAIL 的那边）：leash 14.95、drift 0；炮台开着掉 220、活着，关着 450、死了。
+  - armed_first `-234929`、air_micro `-234755`、kite_amove、air_dodge、logcheck PASS。
+
+### 没核实的、没做的
+
+- `keep_slack` 只在这个小场景里量过；真对局里航母追 3 格外的防空会不会追进别的防空，要 Steven 玩的时候看。风筝（45）在 air_focus 上面，有比航母慢的防空时还是风筝先拉开。
+- carrier_kite 现在每次还是随机一边，lean 里每次只测一边；两边都过是用临时改 seed 跑的，提交的代码（不改 seed）也两边各过了一次：lean 那次（左上）和 `runs/scenario-carrier_kite-20261215-235013`（右下，炮台开着掉 219.1、关着 450）。

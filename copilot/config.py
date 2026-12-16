@@ -1023,6 +1023,9 @@ class AirFocusConfig(BehaviorConfig):
 
     army_radius: float = Field(default=12.0, gt=0.0)  # every army unit of ours this close flies
     range_slack: float = Field(default=0.5, ge=0.0)  # an anti-air within our range + this
+    # while it has the unit: an anti-air within our range + this keeps the lease and is the
+    # next target when the one it shot dies (it flies the last bit itself; deviation 341)
+    keep_slack: float = Field(default=3.0, ge=0.0)
     skip_types: list[UnitName] = Field(default_factory=lambda: ["LIBERATORAG"])
     # rule 5's army share: every flyer of the fight may switch at once (as kite's army_share)
     army_share: bool = False
