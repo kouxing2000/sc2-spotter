@@ -345,33 +345,53 @@ def test_the_plan_forgets_the_same_enemies_as_before() -> None:
 
 
 class CoachBefore(Coach):
-    """suggest and army_count as they were: worked out again for each idle building."""
+    """suggest and army_count as they were: worked out again for each idle building. suggest's
+    choice is deviation 344's (the mix's unit whatever the money), without the memo."""
 
     def suggest(self, building: UnitView, snap: Snapshot) -> str | None:
         table = self.trains.get(building.type_name, {})
         have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
 
-        def can(unit: str) -> bool:
+        def possible(unit: str) -> bool:
             t = table.get(unit)
             return (
                 t is not None
                 and (not t.techlab or building.addon == "TECHLAB")
                 and (t.requires is None or t.requires in have)
-                and self._affordable(unit, snap)
             )
 
-        options = [u for u in self.army if can(u)]
-        if not options:
-            fallback = [u for u in self.settings.suggest.get(building.type_name, []) if can(u)]
-            return fallback[0] if fallback else None
+        mix = [u for u in self.army if u in table]
+        if not mix:
+            fallback = self.settings.suggest.get(building.type_name, [])
+            return next((u for u in fallback if possible(u) and self._affordable(u, snap)), None)
         counts = {u: self.army_count(u, snap) for u in self.army}
         total, weight = sum(counts.values()), sum(self.army.values())
 
+        def below(unit: str) -> float:
+            return self.army[unit] / weight * (total + 1) - counts[unit]
+
         def short(unit: str) -> tuple[float, int]:
             cost = self.facts.costs.get(unit, (0, 0))
-            return self.army[unit] / weight * (total + 1) - counts[unit], -(cost[0] + cost[1])
+            return below(unit), -(cost[0] + cost[1])
 
-        return max(options, key=short)
+        main = max(self.army[u] for u in mix)
+        ranked = sorted(
+            (u for u in mix if possible(u) and (below(u) > 0 or self.army[u] == main)),
+            key=short,
+            reverse=True,
+        )
+        if not ranked:
+            return None
+        if self._affordable(ranked[0], snap):
+            return ranked[0]
+        cost = self.facts.costs.get(ranked[0], (0, 0))
+        lacking = [i for i, now in enumerate((snap.minerals, snap.vespene)) if now < cost[i]]
+        for name in ranked[1:]:
+            other = self.facts.costs.get(name)
+            free = other is not None and all(other[i] == 0 for i in lacking)
+            if free and self._affordable(name, snap):
+                return name
+        return None
 
     def army_count(self, unit: str, snap: Snapshot) -> int:
         names = {unit, *self.aliases.get(unit, [])}

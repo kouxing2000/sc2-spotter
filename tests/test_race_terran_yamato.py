@@ -223,53 +223,56 @@ def test_guns_that_kill_the_target_first_are_not_a_hit() -> None:
         assert "0 hits seen (0 killed)" in b.report()["line"]
 
 
-def test_what_is_not_worth_a_yamato() -> None:
+def test_what_is_worth_a_yamato() -> None:
     """Marines and a stalker (below min_value 250); a Thor with 60 left (below min_left x 240);
     a Thor cloaked or invulnerable, or on a spot out of our vision; one beyond the reach (the
-    range 10 + walk 1, edge to edge). An immortal (375, not in `prefer`) is."""
-    cases = {
-        "cheap": (*marines(), foe(70, "STALKER", life=160.0)),
-        "almost dead": (foe(50, "THOR", health_percentage=0.15),),
-        "cloaked": (foe(50, "THOR", cloaked=True),),
-        "invulnerable": (foe(50, "THOR", invulnerable=True),),
-        "far": (foe(50, "THOR", (41.0 + 1.25 + 11.2 + 1.0, 50.0)),),
-    }
-    for name, enemies in cases.items():
-        game = yamato_game(bc(1), enemies=enemies)
-        assert steps(game, 1.0) == [], name
-    unseen = yamato_game(bc(1), enemies=(foe(50, "THOR"),))
-    unseen.enemy_unseen = {50}
-    assert steps(unseen, 1.0) == []
-    worth = yamato_game(bc(1), enemies=(foe(50, "IMMORTAL", life=200.0, shield=100.0),))
-    assert step(worth) == [(1, 50)]
-    near_edge = yamato_game(bc(1), enemies=(foe(50, "THOR", (41.0 + 1.25 + 10.9 + 1.0, 50.0)),))
-    assert step(near_edge) == [(1, 50)]  # 10.9 beyond the edges: it flies in 0.9
+    range 10 + walk 1, edge to edge). An immortal (375, not in `prefer`) is.
 
-
-def test_a_cheap_type_needs_its_value_and_half_a_yamato_left() -> None:
-    """Steven's game 20261210-134803 (deviation 253): Yamatos at ravagers (200) with 116-120
+    Steven's game 20261210-134803 (deviation 253): Yamatos at ravagers (200) with 116-120
     left, overseers (200), infestors with 82-90 left. A type not in `prefer` needs min_value
     250 and min_left_other x 240 = 120 left: a ravager at full life (120) and an overseer are
     not shot, a corruptor (250) at 200 is, at 110 it is not. An infestor (in `prefer`) keeps
-    min_left: at 90 it is shot (72 or more), at 60 not."""
-    cases = {
-        "ravager": (foe(50, "RAVAGER", life=120.0), False),
-        "overseer": (foe(50, "OVERSEER", life=200.0), False),
-        "corruptor": (foe(50, "CORRUPTOR", life=200.0), True),
-        "hurt corruptor": (foe(50, "CORRUPTOR", life=200.0, health_percentage=0.55), False),
-        "infestor at 90": (foe(50, "INFESTOR", life=90.0), True),
-        "infestor at 60": (foe(50, "INFESTOR", life=90.0, health_percentage=60.0 / 90.0), False),
+    min_left: at 90 it is shot (72 or more), at 60 not.
+
+    A second of steps a case: one Yamato at a target worth it, none at the others."""
+    cases: dict[str, tuple[tuple[UnitView, ...], bool]] = {
+        "cheap": ((*marines(), foe(70, "STALKER", life=160.0)), False),
+        "almost dead": ((foe(50, "THOR", health_percentage=0.15),), False),
+        "cloaked": ((foe(50, "THOR", cloaked=True),), False),
+        "invulnerable": ((foe(50, "THOR", invulnerable=True),), False),
+        "far": ((foe(50, "THOR", (41.0 + 1.25 + 11.2 + 1.0, 50.0)),), False),
+        "immortal": ((foe(50, "IMMORTAL", life=200.0, shield=100.0),), True),
+        # 10.9 beyond the edges: it flies in 0.9
+        "near the edge": ((foe(50, "THOR", (41.0 + 1.25 + 10.9 + 1.0, 50.0)),), True),
+        "ravager": ((foe(50, "RAVAGER", life=120.0),), False),
+        "overseer": ((foe(50, "OVERSEER", life=200.0),), False),
+        "corruptor": ((foe(50, "CORRUPTOR", life=200.0),), True),
+        "hurt corruptor": ((foe(50, "CORRUPTOR", life=200.0, health_percentage=0.55),), False),
+        "infestor at 90": ((foe(50, "INFESTOR", life=90.0),), True),
+        "infestor at 60": (
+            (foe(50, "INFESTOR", life=90.0, health_percentage=60.0 / 90.0),),
+            False,
+        ),
     }
-    for name, (enemy, shot) in cases.items():
-        game = yamato_game(bc(1), enemies=(enemy,))
-        assert steps(game, 1.0) == ([(1, 50)] if shot else []), name
+    bad: list[str] = []  # every row that went wrong, in one message
+    for name, (enemies, shot) in cases.items():
+        game = yamato_game(bc(1), enemies=enemies)
+        got = steps(game, 1.0)
+        if got != ([(1, 50)] if shot else []):
+            bad.append(f"{name}: {got}")
+    unseen = yamato_game(bc(1), enemies=(foe(50, "THOR"),))
+    unseen.enemy_unseen = {50}
+    if got := steps(unseen, 1.0):
+        bad.append(f"unseen: {got}")
     # the corruptor before the ravager, whatever is nearer: the ravager is not a target at all
     game = yamato_game(
         bc(1),
         bc(2, (41.0, 54.0)),
         enemies=(foe(50, "RAVAGER", life=120.0), foe(51, "CORRUPTOR", (50.0, 54.0), 200.0)),
     )
-    assert steps(game, 1.0) == [(2, 51)]
+    if (got := steps(game, 1.0)) != [(2, 51)]:
+        bad.append(f"corruptor before ravager: {got}")
+    assert not bad, "\n".join(bad)
 
 
 def test_the_research_and_the_game_s_list_decide() -> None:

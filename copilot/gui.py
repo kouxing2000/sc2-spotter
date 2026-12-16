@@ -827,7 +827,7 @@ class LauncherWindow:
         # how SC2 opens (Steven, 2026-12-04), beside Start: SC2's own setting (saying what that
         # is now, from its Variables.txt) or one of three; and on which screen (2026-12-06):
         # where SC2 keeps its window or a monitor. Lower than the button, so the window is no
-        # taller (tests/test_gui.py's screens)
+        # taller (tests/test_gui_assists_layout.py's screen sizes)
         display = ttk.Frame(start_row)
         display.grid(row=0, column=1, sticky="w", padx=(0, int(12 * u)))
         ttk.Label(display, text=t("gui_display"), style="Small.TLabel").grid(

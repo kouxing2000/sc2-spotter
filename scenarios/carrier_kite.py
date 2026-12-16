@@ -206,7 +206,9 @@ class CarrierSpec(Spec):
             trial.hangar.append(self._cargo(carriers[0]))
         if trial.kind != "hydras" and not rig.enemy_new(bot, U.ULTRALISK):
             return False
-        return t >= FILL_S
+        # t is game time: FILL_S from the setup (the test review, 2026-12-16: t >= FILL_S waited
+        # only in a game's first 2 s; a part after others fought with hangars still filling)
+        return t - trial.start >= FILL_S
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         assert isinstance(trial, CarrierTrial) and rig.human is not None

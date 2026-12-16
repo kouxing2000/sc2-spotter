@@ -51,24 +51,16 @@ def test_short_at_the_line_then_said_once_when_affordable(tmp_path: Path) -> Non
     first = said(coach, money(snap(hall(), 1.0), 50))
     assert [r.rule for r in first] == ["build_next"]
     assert run(coach, 1.5, 5.0, 100) == []  # still short: no line
-    lines = run(coach, 6.5, 2.0, 130)
-    assert [rule for _, rule in lines] == ["build_afford"]
+    (line,) = said(coach, money(snap(hall(), 6.5), 130))  # affordable: said at once
+    assert line.rule == "build_afford"
+    # build_next's words and keys
+    assert line.text == coach.messages.build_line("build_afford", "工程站")
+    assert line.keys == coach.hotkeys.get("ENGINEERINGBAY") and line.steps == (0,)
+    assert run(coach, 7.0, 1.5, 130) == []
     assert coach.make_line is not None and coach.make_line.startswith(
         "Can afford now: Engineering Bay"
     )
     assert run(coach, 8.5, 5.0, 200) == []  # once a step
-
-
-def test_the_afford_line_has_the_build_next_words_and_keys(tmp_path: Path) -> None:
-    coach = coach_for("terran", write_build(tmp_path, "terran", BAY), facts=FACTS)
-    said(coach, money(snap(hall(), 1.0), 50))
-    (line,) = [
-        r
-        for r in coach.step(money(snap(hall(), 3.0), 150), "auto", "auto")
-        if r.rule == "build_afford"
-    ]
-    assert line.text == coach.messages.build_line("build_afford", "工程站")
-    assert line.keys == coach.hotkeys.get("ENGINEERINGBAY") and line.steps == (0,)
 
 
 def test_affordable_from_the_start_is_said_twice_at_most_as_before(tmp_path: Path) -> None:

@@ -49,10 +49,15 @@ DEPLOYED = {
 }
 
 
-@pytest.mark.parametrize(("form", "base"), sorted(DEPLOYED.items()))
-def test_each_form_maps_back_to_its_unit(form: str, base: str) -> None:
-    assert base_form(form) == base and base_form(base) == base
-    assert form in forms(base) and forms(form)[0] == base
+def test_each_form_maps_back_to_its_unit() -> None:
+    """Every form that does not is named."""
+    wrong = [
+        form
+        for form, base in sorted(DEPLOYED.items())
+        if not (base_form(form) == base and base_form(base) == base)
+        or not (form in forms(base) and forms(form)[0] == base)
+    ]
+    assert wrong == []
 
 
 def test_every_name_is_burnysc2s_and_tech_alias_is_not_used() -> None:

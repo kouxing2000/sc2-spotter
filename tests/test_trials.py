@@ -320,6 +320,9 @@ class GameClient(Client):
     async def debug_upgrade(self) -> None:
         self.calls.append("upgrade")
 
+    async def debug_fast_build(self) -> None:
+        self.calls.append("fast_build")
+
     async def debug_show_map(self) -> None:
         self.calls.append("show_map")
         self.bot.all_enemy_units.extend(self.hidden)  # in sight from the next step
@@ -396,6 +399,7 @@ class Upgraded(Recorder):
     async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
         await bot.client.debug_tech_tree()
         await bot.client.debug_upgrade()
+        await bot.client.debug_fast_build()
 
 
 def play_together(together: Together, bot: Any, steps: int = 400) -> None:
@@ -434,15 +438,16 @@ def test_a_cheat_is_turned_on_once_and_a_part_after_it_must_ask_for_it() -> None
     bot = game_bot()
     parts = [
         Part("up", "x", Upgraded([(True, "")])),
-        Part("asks", "x", Part2(cheats=("tech_tree", "upgrade"))),
+        Part("asks", "x", Part2(cheats=("tech_tree", "upgrade", "fast_build"))),
         Part("unasked", "x", Recorder([(True, "")])),
     ]
     together = Together("g", parts)
     play_together(together, bot)
     reports = {r["part"]: r["verdict"] for r in together.close(None)}
-    assert bot.client.calls.count("upgrade") == 1 and bot.client.calls.count("tech_tree") == 1
+    assert [bot.client.calls.count(c) for c in ("upgrade", "tech_tree", "fast_build")] == [1, 1, 1]
     assert reports["up"] == "PASS" and reports["asks"] == "PASS"
-    assert reports["unasked"].startswith("FAIL: ran with debug_tech_tree, debug_upgrade on")
+    leaked = "debug_fast_build, debug_tech_tree, debug_upgrade"
+    assert reports["unasked"].startswith(f"FAIL: ran with {leaked} on")
 
 
 def test_a_part_that_raises_fails_and_the_next_still_plays() -> None:

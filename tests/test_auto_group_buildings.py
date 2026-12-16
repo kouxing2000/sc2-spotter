@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from fakes import Game, config, snapshot, unit
 from fakes_bot import SinkBot
-from pydantic import ValidationError
 from s2clientprotocol import error_pb2
 from sc2.ids.ability_id import AbilityId
 
@@ -51,16 +50,11 @@ def test_off_by_default_and_on_only_with_auto_group_and_a_group() -> None:
     assert off.buildings(snapshot([building(1, "BARRACKS")], time=5.0)) == ([], None)
 
 
-@pytest.mark.parametrize("taken", [1, 2, 9])
-def test_buildings_group_must_differ_from_the_others(taken: int) -> None:
-    with pytest.raises(ValidationError, match="buildings_group must differ"):
-        config({"auto_group": {"buildings_group": taken}})
-
-
 def test_another_group_and_its_label() -> None:
-    """The start window's buildings_group (2026-11-29): they go there, labelled with it."""
+    """The start window's buildings_group (2026-11-29): they go there, labelled with it. (That
+    it must differ from the other groups: test_auto_group's test_the_settings_are_checked.)"""
     cfg = config({"auto_group": {"buildings": True, "buildings_group": 6}}).auto_group
-    assert config().auto_group.building_label == "G4" and cfg.building_label == "G6"
+    assert cfg.building_label == "G6"
     actions, _ = AutoGroup(cfg).buildings(snapshot([building(1, "BARRACKS")], time=5.0))
     assert actions == [select(1), GroupAction("append", 6)]
     fixed = config({"auto_group": {"buildings_label": "PROD"}}).auto_group
@@ -175,31 +169,23 @@ def frame(group: AutoGroup, time: float, selected: tuple[int, ...]) -> tuple[lis
     return group.buildings(s)
 
 
-def test_the_buildings_wait_while_a_worker_is_selected_then_for_a_pause() -> None:
+def test_the_buildings_wait_while_a_worker_or_two_unit_types_are_selected_then_for_a_pause() -> (
+    None
+):
+    """A worker selected, then his Tab subgroup (deviation 236: a marine and a marauder), then
+    the pause rule: the same `_busy` as the army update's (its own tests: test_auto_group)."""
     group = AutoGroup(ON.auto_group)
-    for t in (10.0, 15.0, 20.0):  # he keeps an SCV selected (its build menu may be open)
+    for t in (10.0, 15.0):  # he keeps an SCV selected (its build menu may be open)
         assert frame(group, t, (SCV,)) == ([], None)
+    assert frame(group, 20.0, (7, MARAUDER)) == ([], None)  # two types: his Tab subgroup
     assert frame(group, 21.0, (CC,)) == ([], None)  # he just selected the CC: a hotkey may come
     assert frame(group, 23.9, (CC,)) == ([], None)
     actions, record = frame(group, 24.1, (CC,))  # 3 s with nothing more of his
     assert actions == [select(1), APPEND4]
-    assert record["waited_for"] == [PAUSE, WORKER] and record["waited_s"] == 14.1
+    assert record["waited_for"] == [TAB, PAUSE, WORKER] and record["waited_s"] == 14.1
     assert record["moment"] == "quiet" and record["selected_types"] == {"COMMANDCENTER": 1}
-    assert group.buildings_due.skipped == {WORKER: 3, PAUSE: 2}
-    assert group.buildings_due.waited == {WORKER: 1, PAUSE: 1}
-
-
-def test_the_buildings_wait_while_more_than_one_unit_type_is_selected() -> None:
-    """His Tab subgroup (deviation 236): marines and a marauder selected, nothing; the marine
-    alone (one subgroup), it goes."""
-    on = config({"auto_group": {"buildings": True, "quiet_s": 0}}).auto_group
-    group = AutoGroup(on)
-    assert frame(group, 10.0, (7, MARAUDER)) == ([], None)
-    assert group.buildings_due.skipped == {TAB: 1}
-    actions, record = frame(group, 11.0, (7,))
-    assert actions == [select(1), APPEND4] and record["waited_for"] == [TAB]
-    off = config({"auto_group": {"buildings": True, "quiet_s": 0, "wait_while_mixed": False}})
-    assert frame(AutoGroup(off.auto_group), 10.0, (7, MARAUDER))[0] == [select(1), APPEND4]
+    assert group.buildings_due.skipped == {WORKER: 2, TAB: 1, PAUSE: 2}
+    assert group.buildings_due.waited == {WORKER: 1, TAB: 1, PAUSE: 1}
 
 
 def test_the_buildings_go_right_after_his_command() -> None:
@@ -216,21 +202,7 @@ def test_the_buildings_go_right_after_his_command() -> None:
     assert actions == [select(2), APPEND4] and record["moment"] == "after_command"
 
 
-def test_the_summary_line_says_which_building_updates_waited() -> None:
-    from copilot.telemetry.summary import RunStats, format_summary
-
-    extra = {
-        "auto_group": {
-            "buildings_added": 5,
-            "buildings_waited_updates": {WORKER: 2, TAB: 1},
-            "wrapped": {"saved": 40},
-        }
-    }
-    text = format_summary(RunStats().summary(extra))
-    assert (
-        "auto group: 5 production buildings put in their group (updates that waited: mixed "
-        "selection 1, worker selected 2); 40 requests gave your selection back (saved 40)"
-    ) in text
+# (its summary line: test_auto_group's test_the_summary_lines)
 
 
 # ---------------------------------------------------------------- restore_for

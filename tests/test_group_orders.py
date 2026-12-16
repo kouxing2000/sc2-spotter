@@ -183,6 +183,17 @@ class _On:
 
 
 def test_group_order_keeps_helping_and_restores_the_group_order() -> None:
+    """Re-asserted exactly once: in the group order's own step, then the lease is no longer
+    "following": with `<=` it re-asserted again on the next step (an identical command
+    burnysc2 drops, so never echoed; Protoss session, 2026-11-23). The summary counts group
+    orders apart from take-backs."""
+    lease = Lease(1, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
+    lease.group_order_step = 10
+    assert lease.following_group_order()  # nothing sent since
+    lease.last_issued = IssuedCommand(1, Command(MOVE_MOVE, (1.0, 1.0)), 100, 9)
+    assert lease.following_group_order()  # sent before the group order
+    lease.last_issued = IssuedCommand(1, Command(MOVE_MOVE, (1.0, 1.0)), 102, 10)
+    assert not lease.following_group_order()  # re-asserted in the group order's step
     game = fight()
     game.tick()
     leased = set(game.copilot.manager.leases)
@@ -195,6 +206,10 @@ def test_group_order_keeps_helping_and_restores_the_group_order() -> None:
     assert len(game.telemetry.of("group_order_reassert")) == len(leased)
     assert [e for e in lease_releases(game) if e["reason"] == "human_override"] == []
     assert all(game.copilot.manager.state(t, game.loop) is TagState.LEASED for t in leased)
+    game.move_enemy(900, (52.3, 50.0))
+    game.tick()  # the next step: no second re-assert
+    reasserts = [e["tag"] for e in game.telemetry.of("group_order_reassert")]
+    assert sorted(reasserts) == sorted(leased)
     # The banelings are gone: each lease ends and puts its unit on the human's group order.
     game.enemies.clear()
     _, sent = game.tick()
@@ -202,6 +217,13 @@ def test_group_order_keeps_helping_and_restores_the_group_order() -> None:
     assert set(restores) == leased
     assert all(cmd == Command(SMART, target_point=GROUP_TARGET) for cmd in restores.values())
     assert {e["reason"] for e in lease_releases(game)} == {"done"}
+    summary = game.copilot.summary()
+    assert summary["group_orders_kept"] == 4
+    assert summary["group_order_reasserts"] == 4
+    assert summary["superseded_human_commands"] == 0
+    assert summary["behaviors"]["baneling_split"]["human_override_rate"] == 0.0
+    text = format_summary(summary)
+    assert "group orders that kept a lease: 4" in text and text.isascii()
 
 
 def test_group_order_does_not_hold_off_new_leases() -> None:
@@ -232,23 +254,6 @@ def test_two_unit_order_still_takes_back_with_the_cooldown() -> None:
             game.copilot.manager.state(tag, override_loop + HUMAN_COOLDOWN - 1)
             is TagState.HUMAN_COOLDOWN
         )
-
-
-def test_summary_counts_group_orders_apart() -> None:
-    game = fight()
-    game.tick()
-    game.move_enemy(900, (52.6, 50.0))
-    game.human_command(SMART, range(1, 8), GROUP_TARGET)
-    game.tick()
-    game.enemies.clear()
-    game.tick()
-    summary = game.copilot.summary()
-    assert summary["group_orders_kept"] == 4
-    assert summary["group_order_reasserts"] == 4
-    assert summary["superseded_human_commands"] == 0
-    assert summary["behaviors"]["baneling_split"]["human_override_rate"] == 0.0
-    text = format_summary(summary)
-    assert "group orders that kept a lease: 4" in text and text.isascii()
 
 
 def test_run_stats_split_superseded() -> None:
@@ -283,28 +288,3 @@ def test_drill_waves_go_watch_single_group() -> None:
     assert "ONE" in " ".join(drill_lines("fight", 2, 6))
     assert "ALL" in " ".join(drill_lines("fight", 4, 6))
     assert set(DRILL_TASKS) == {"watch", "single", "group"}
-
-
-def test_one_group_order_is_re_asserted_exactly_once() -> None:
-    """Re-asserted in the group order's own step, then the lease is no longer "following":
-    with `<=` it re-asserted again on the next step (an identical command burnysc2 drops, so
-    never echoed; Protoss session, 2026-11-23)."""
-    from copilot.lease.models import IssuedCommand, Lease
-
-    lease = Lease(1, "baneling_split", 90, 100, 27, OrderSnapshot(None), "prior")
-    lease.group_order_step = 10
-    assert lease.following_group_order()  # nothing sent since
-    lease.last_issued = IssuedCommand(1, Command(MOVE_MOVE, (1.0, 1.0)), 100, 9)
-    assert lease.following_group_order()  # sent before the group order
-    lease.last_issued = IssuedCommand(1, Command(MOVE_MOVE, (1.0, 1.0)), 102, 10)
-    assert not lease.following_group_order()  # re-asserted in the group order's step
-    game = fight()
-    game.tick()
-    leased = set(game.copilot.manager.leases)
-    game.move_enemy(900, (52.6, 50.0))
-    game.human_command(SMART, range(1, 8), GROUP_TARGET)
-    game.tick()
-    game.move_enemy(900, (52.3, 50.0))
-    game.tick()  # the next step: no second re-assert
-    reasserts = [e["tag"] for e in game.telemetry.of("group_order_reassert")]
-    assert sorted(reasserts) == sorted(leased)

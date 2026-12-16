@@ -722,6 +722,17 @@ def spread(runs: list[list[Item]], walls: Walls, n: int = 2) -> list[list[Item]]
     return [lane for lane in lanes if lane]
 
 
+def evened(suite: Suite, walls: Walls, only: set[str] | None = None) -> list[list[Item]]:
+    """A suite's run (test review, 2026-12-16): its commands (these items, when given) spread
+    over as many streams as it has, the longest first. Its lists as written are where each item
+    is listed, not the order it runs in: lean's two ended 190 s apart (1106 s and 916 s, the
+    newest runs before this). A suite of one stream runs as written."""
+    picked = [[i for i in s if only is None or i.name in only] for s in suite.streams]
+    if len(picked) < 2:
+        return picked
+    return spread([r for s in picked for r in runs_of(s)], walls, n=len(picked))
+
+
 def wall_s(streams: list[list[Item]], walls: Walls) -> float:
     """Start to end: the streams at once, the second STAGGER_S later."""
     ends = [i * STAGGER_S + sum(walls.of(r) for r in runs_of(s)) for i, s in enumerate(streams)]
@@ -890,13 +901,14 @@ def summary(m: Mapped) -> str:
 def plan(
     picked: Selection, suites: dict[str, Suite], walls: Walls
 ) -> tuple[list[list[Item]], list[str]]:
-    """The streams to run (none: nothing to run; the full lean: lean's own) and what to print."""
+    """The streams to run (none: nothing to run; the full lean: lean's, evened) and what to
+    print."""
     lean = suites["lean"]
     source = f"wall times of {len(walls.source)} earlier suite run(s)" + (
         f", the newest {walls.source[0]}" if walls.source else ": none found, guessed"
     )
     if picked.full:
-        streams = lean.streams
+        streams = evened(lean, walls)
         return streams, [
             "[changed] the full lean, as `copilot suite lean`, for: " + "; ".join(picked.full),
             f"[changed] {sum(len(s) for s in streams)} items, "
@@ -943,6 +955,6 @@ def run_changed(ref: str, dry_run: bool) -> int:
     refuse_if_set("suite lean --changed")
     lean, pool = suites["lean"], suites[POOL]
     if picked.full:
-        return run_suite(lean, preface=text)
+        return run_suite(lean, streams=streams, preface=text)
     chosen = Suite("lean-changed", lean.about, pool.streams, pool.strict)
     return run_suite(chosen, streams=streams, preface=text)

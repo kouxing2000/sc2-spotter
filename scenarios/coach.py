@@ -23,8 +23,10 @@ The voice is the real queue (copilot/coach/voice.py) with a fake process that "s
 while in game seconds, so priorities, the gap and the queue run as in a game. Checks: the game
 data the coach reads at the start (creation and research abilities, costs), every rule spoken
 at least once, the block warned at least 5 s ahead (G3), the steps done, the hotkeys said;
-the game chat (voice.chat, 2026-11-29): each line spoken in it once, each build step said once
-(coach.chat_next), nothing else, and SC2 shows every line sent.
+the game chat (voice.chat, 2026-11-29): each line spoken of voice.chat_rules' rules in it once
+(by default the build's steps and the plan's calls: build_behind here; deviation 344, Steven
+2026-12-16: "也精简"), each build step said once (coach.chat_next), nothing else (worker_idle,
+supply_soon... voice only), and SC2 shows every line sent.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
+from copilot.coach.voice import full_text
 from copilot.config import Config, with_overrides
 from scenarios.common import player
 from scenarios.recording import said_form, silent_voice
@@ -81,6 +84,7 @@ END_S = 55.0
 class Spoken:
     time: float
     text: str
+    rule: str | None = None  # the rule the line was said for (voice.chat_rules)
 
 
 @dataclass
@@ -95,6 +99,7 @@ class CoachScenario:
     # what the bot sent (game time, text): build steps (coach.chat_next), lines said (voice.chat)
     chat_sent: list[tuple[float, str]] = field(default_factory=list)
     language: str = "zh"  # game.language: the words want_lines() expects
+    rule_of: dict[str, str | None] = field(default_factory=dict)  # a line as said -> its rule
 
     async def on_start(self, bot: CopilotBot) -> None:
         self.bot = bot
@@ -106,7 +111,17 @@ class CoachScenario:
 
         bot.chat_send = recording  # type: ignore[method-assign]
 
-        bot.copilot.speaker = silent_voice(bot, lambda t, text: self.spoken.append(Spoken(t, text)))
+        voice = silent_voice(
+            bot, lambda t, text: self.spoken.append(Spoken(t, text, self.rule_of.get(text)))
+        )
+        real_say = voice.say
+
+        def say(text: str, urgent: bool = False, **kw: Any) -> bool:
+            self.rule_of[full_text(text, kw.get("keys"))] = kw.get("rule")
+            return real_say(text, urgent, **kw)
+
+        voice.say = say  # type: ignore[method-assign]
+        bot.copilot.speaker = voice
         facts = bot.copilot.coach.facts
         self.facts = {
             "creation": dict(facts.creation),
@@ -225,20 +240,27 @@ class CoachScenario:
         }
 
     def chat_problems(self, bot: CopilotBot, sent: list[str]) -> list[str]:
-        """voice.chat: the chat's lines other than build steps are the lines spoken, each once;
-        build steps once each time the coach said one (spoken or dropped, coach.chat_next)."""
+        """voice.chat: the chat's lines other than build steps are the lines spoken of its
+        chat_rules' rules (steps; all: every line), each once, and some line was voice only
+        (steps); build steps once each time the coach said one (spoken or dropped,
+        coach.chat_next)."""
+        voice = bot.cfg.voice
+        rules = set(voice.chat_rules) if voice.chat == "steps" else None
         prefix = bot.copilot.messages.reminder("build_next").split("{name}")[0]  # zh "下一步"
         said = [said_form(text) for text in sent]
         steps = sum(1 for text in said if text.startswith(prefix))
         others = Counter(text for text in said if not text.startswith(prefix))
-        spoken = [s.text for s in self.spoken if s.time < END_S - 1.0]  # as `sent`
-        heard = Counter(text for text in spoken if not text.startswith(prefix))
+        spoken = [s for s in self.spoken if s.time < END_S - 1.0]  # as `sent`
+        to_chat = [s for s in spoken if rules is None or s.rule in rules]
+        heard = Counter(s.text for s in to_chat if not s.text.startswith(prefix))
         step_lines = sum(bot.copilot.stats.coach_lines.get("build_next", Counter()).values())
         problems = []
         if others != heard or not heard:
             missing = sorted((heard - others).elements())
             extra = sorted((others - heard).elements())
             problems.append(f"chat vs voice: spoken not in chat {missing}, chat not spoken {extra}")
+        if rules is not None and len(to_chat) == len(spoken):
+            problems.append("chat: no line was voice only (voice.chat steps)")
         if steps != step_lines:
             problems.append(f"build steps in chat: {steps}, coach said {step_lines}")
         return problems

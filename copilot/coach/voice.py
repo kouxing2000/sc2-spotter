@@ -20,7 +20,8 @@ fast"): said after the words, each key on its own with a short pause, at `keys_r
 
 What happened to each line (started or why not) is kept for `drain_outcomes()`; the pipeline
 writes the coach's lines to telemetry from it (section 10: {loop, rule, text, spoken}), and
-sends each line that started to the game chat too (voice.chat; Steven, 2026-11-29).
+sends each line that started to the game chat too (voice.chat; Steven, 2026-11-29; since
+deviation 344 only the build's steps and the plan's calls by default: voice.chat_rules).
 
 Windows (S6, deviations 14-15): Windows PowerShell 5.1 runs one fixed System.Speech script given
 with -EncodedCommand; the text travels in an environment variable, so the command line never

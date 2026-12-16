@@ -44,6 +44,11 @@ from copilot import no_sc2 as no_sc2_env
 
 NO_SC2 = "pytest must not launch SC2; use copilot autotest / copilot scenario, or fake the runner"
 os.environ[no_sc2_env.ENV] = "1"  # the whole session, and every process it starts
+# pytest keeps each test module's assert-rewritten code in __pycache__ (gitignored) unless
+# writing bytecode is off. The Claude desktop app's shells set PYTHONDONTWRITEBYTECODE, and
+# every run there rewrote all the test modules again, in each worker: 23 s of collection
+# instead of 6 (test review, 2026-12-16). Here, before any test module is imported.
+sys.dont_write_bytecode = False
 STUCK_ENV = "SC2_COPILOT_STUCK_S"  # tests/test_processes.py checks the guard with 1 s
 # one test longer than this is stuck: its traceback, and the run ends
 STUCK_S = float(os.environ.get(STUCK_ENV) or 60.0)

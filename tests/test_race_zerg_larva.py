@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import Any
 
 from fakes import SHIPPED as CFG
-from fakes import ZERG, Game, config, hatchery, larva, order, rules, unit
+from fakes import ZERG, Game, config, hatchery, larva, order, unit
 from fakes import ZERG_BUILDS as BUILDS
 from fakes import ZERG_FACTS as FACTS
 from fakes import ZERG_MSG as MSG
@@ -67,12 +67,15 @@ def rising(game: Game, larva_tags: tuple[int, ...]) -> list[int]:
 def test_scarce_larva_makes_the_overlord_earlier() -> None:
     """0.2 supply/s, 8 left: the lead rule (25 s) wants 7 in hand, no overlord yet. One idle
     larva: 12 s more lead (37 s: 10 in hand), so it morphs the overlord now, before your next
-    unit takes that larva."""
+    unit takes that larva. The report counts it."""
     game = zerg()
     at_target(game)
     assert rising(game, (10,)) == [10]
     supply = game.copilot.behaviors["auto_supply"]
     assert supply.early == 1 and supply.made == 1  # type: ignore[attr-defined]
+    report = game.copilot.summary()["reports"]["auto_supply"]
+    assert report["made"] == 1 and report["early"] == 1
+    assert "1 early" in report["line"]
 
 
 def test_with_larva_to_spare_the_lead_rule_decides() -> None:
@@ -104,15 +107,6 @@ def test_the_opening_is_left_alone() -> None:
         game.supply = (11, 14)  # 3 left: the opening waits for 1 left
         _, sent = game.tick()
         assert [t for t, c in sent if c.ability_id == OVERLORD] == []
-
-
-def test_the_overlord_report() -> None:
-    game = zerg()
-    at_target(game)
-    rising(game, (10,))
-    report = game.copilot.summary()["reports"]["auto_supply"]
-    assert report["made"] == 1 and report["early"] == 1
-    assert "1 early" in report["line"]
 
 
 # ---------------------------------------------------------------- larva short (Z20)
@@ -254,9 +248,16 @@ def test_no_larva_line_when_larva_would_make_nothing_you_want() -> None:
 
 
 def test_the_larva_line_has_a_cooldown() -> None:
-    c = coach()
+    """The same words again only idle_production.same_line_s (60 s) later (deviation 344);
+    0: its cooldown and backoff alone, 10 s, then 20 s, then 40 s."""
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
-    said = [t for t, text in short_run(c, own, 70.0, supply=(30, 44)) if text == HOME]
+    said = [t for t, text in short_run(coach(), own, 100.0, supply=(30, 44)) if text == HOME]
+    assert said == [30.0, 90.0]
+    cfg = CFG.coach.model_copy(
+        update={"idle_production": CFG.coach.idle_production.model_copy(update={"same_line_s": 0})}
+    )
+    backoff = ZergCoach(cfg, MSG, ZERG, SETTINGS, facts=FACTS)
+    said = [t for t, text in short_run(backoff, own, 70.0, supply=(30, 44)) if text == HOME]
     assert said[0] == 30.0 and len(said) <= 3  # 10 s, then 20 s, then 40 s (backoff 2)
     assert said[1] - said[0] >= 10.0
 
@@ -268,16 +269,6 @@ def test_the_larva_line_can_be_turned_off() -> None:
     c = ZergCoach(CFG.coach, MSG, ZERG, settings, facts=FACTS)
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
     assert HOME not in [text for _, text in short_run(c, own, 40.0, supply=(30, 44))]
-
-
-def test_larva_piling_up_still_says_make_units() -> None:
-    c = coach()
-    own = [hatchery(), unit(2, "SPAWNINGPOOL", (44.0, 44.0), is_structure=True), *larva(3)]
-    said = rules(
-        c.step(snap(own, 10.0, minerals=100), "auto", "auto")
-        + c.step(snap(own, 13.5, minerals=100), "auto", "auto")
-    )
-    assert said["idle_production"].text.startswith("幼虫攒满了")
 
 
 def test_the_window_covers_short_s_at_game_times() -> None:

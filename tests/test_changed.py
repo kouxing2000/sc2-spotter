@@ -16,7 +16,7 @@ import pytest
 from copilot.config import REPO_ROOT, safe_load
 from copilot.main import main
 from scenarios import changed as ch
-from scenarios.suite import Item, load_suites
+from scenarios.suite import Item, Suite, load_suites
 from tests.test_suite_covers import FEATURES, TAGS, code_ids
 
 
@@ -144,7 +144,9 @@ def test_the_core_runs_the_full_lean(ctx: ch.Context) -> None:
     )
     assert picked.full == ["copilot/bot.py"]
     streams, lines = ch.plan(picked, load_suites(), ch.Walls())
-    assert streams == load_suites()["lean"].streams and "the full lean" in lines[0]
+    lean = load_suites()["lean"].streams
+    assert len(streams) == len(lean) and "the full lean" in lines[0]
+    assert sorted(i.name for s in streams for i in s) == sorted(i.name for s in lean for i in s)
 
 
 def test_a_file_no_rule_maps_runs_the_full_lean_and_is_named(ctx: ch.Context) -> None:
@@ -243,8 +245,9 @@ def test_suites_yaml_runs_the_items_added_or_changed(ctx: ch.Context) -> None:
 
 
 def test_a_sub_feature_no_lean_item_names_runs_its_ids_items(ctx: ch.Context) -> None:
-    hits = {i.name for i in ch.items_for("coach.build_skip", ctx)}
-    assert hits == {i.name for i in ch.items_for("coach", ctx)} and "spend" in hits
+    hits = {i.name for i in ch.items_for("air_focus.kite_too", ctx)}
+    assert hits == {i.name for i in ch.items_for("air_focus", ctx)} and "air_focus" in hits
+    assert [i.name for i in ch.items_for("coach.build_skip", ctx)] == ["spend"]  # named
     assert ch.items_for("army_group", ctx) == []
 
 
@@ -272,6 +275,18 @@ def test_the_commands_spread_longest_first() -> None:
     assert [i.name for i in lanes[0]] == ["a", "p", "q"]  # a 100, then g 40
     assert [i.name for i in lanes[1]] == ["b", "c"]  # 10 later: b 60, c 50
     assert ch.wall_s(lanes, walls) == 140.0  # 100 + 40; the other 10 + 60 + 50
+
+
+def test_a_suite_runs_evened_and_one_stream_as_written() -> None:
+    def item(name: str) -> Item:
+        return Item(name, ("scenario", name))
+
+    walls = ch.Walls(items={"a": 10, "b": 20, "c": 100, "d": 30})
+    two = Suite("t", "", [[item("a"), item("b"), item("c")], [item("d")]])
+    assert [[i.name for i in s] for s in ch.evened(two, walls)] == [["c"], ["d", "b", "a"]]
+    assert [[i.name for i in s] for s in ch.evened(two, walls, {"a", "d"})] == [["d"], ["a"]]
+    one = Suite("t", "", [[item("a"), item("c")]])
+    assert [[i.name for i in s] for s in ch.evened(one, walls)] == [["a", "c"]]
 
 
 def test_the_wall_times_come_from_the_newest_passing_runs(tmp_path: Path) -> None:

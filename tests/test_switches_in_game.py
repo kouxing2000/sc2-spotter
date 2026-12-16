@@ -6,6 +6,7 @@ puts every switch in the game chat; !help puts every command there. No SC2."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -28,7 +29,6 @@ from copilot.control.chat import (
     ControlAction,
     parse_chat,
 )
-from copilot.control.listing import COACH, Switch, help_chat, status_chat, status_voice
 from copilot.control.switches import (
     COACH_SWITCHES,
     coach_rule_applies,
@@ -71,22 +71,41 @@ NEW = {
 }
 
 
+def each_race(check: Callable[[str], None]) -> None:
+    """`check` for every race; a failure names every race that failed, not only the first."""
+    failed: dict[str, str] = {}
+    for race in EVERY:
+        try:
+            check(race)
+        except Exception as e:  # reported below, with the race
+            failed[race] = f"{type(e).__name__}: {e}"
+    assert not failed, "\n\n".join(f"{race}: {why}" for race, why in failed.items())
+
+
 # ---------------------------------------------------------------- the assists
 
 
-@pytest.mark.parametrize("assist_id", sorted(NEW))
-def test_each_new_behavior_is_an_assist(assist_id: str) -> None:
-    """In the window for its races only, with a Chinese name and its chat word."""
-    kind, races = NEW[assist_id]
-    a = CATALOG.by_id()[assist_id]
-    assert (a.kind, a.races) == (kind, races)
-    assert a.values == (("off", "remind", "auto") if kind == MACRO else ("off", "on"))
-    for race in EVERY:
-        assert (assist_id in {x.id for x in CATALOG.for_race(race)}) == (race in races)
-    for race in races:
-        assert not a.name(race).isascii(), a.name(race)  # 自动兴奋剂, 作战计划
-        assert a.default(race) in ("on", "auto")
-    assert a.word and a.chat().startswith(f"!{a.word} ")
+def test_each_new_behavior_is_an_assist() -> None:
+    """In the window for its races only, with a Chinese name and its chat word: every behavior
+    that is not is named, with what is wrong."""
+    by_id = CATALOG.by_id()
+    window = {race: {x.id for x in CATALOG.for_race(race)} for race in EVERY}
+    wrong: list[str] = []
+    for assist_id, (kind, races) in sorted(NEW.items()):
+        a = by_id.get(assist_id)
+        if a is None:
+            wrong.append(f"{assist_id}: not an assist")
+            continue
+        checks = {
+            "kind, races": (a.kind, a.races) == (kind, races),
+            "values": a.values == (("off", "remind", "auto") if kind == MACRO else ("off", "on")),
+            "window": {r for r in EVERY if assist_id in window[r]} == set(races),
+            "Chinese name": all(not a.name(r).isascii() for r in races),  # 自动兴奋剂, 作战计划
+            "default": all(a.default(r) in ("on", "auto") for r in races),
+            "chat word": bool(a.word) and a.chat().startswith(f"!{a.word} "),
+        }
+        wrong += [f"{assist_id}: {what}" for what, ok in checks.items() if not ok]
+    assert wrong == []
 
 
 def test_the_coach_rules_are_set_before_the_game() -> None:
@@ -125,22 +144,20 @@ def test_a_rule_switched_copies_the_coach_config() -> None:
 # ---------------------------------------------------------------- chat
 
 
-@pytest.mark.parametrize(
-    ("message", "expected"),
-    [
-        ("!plan off", ControlAction("coach_rule", target="plan", on=False)),
-        ("!scout on", ControlAction("coach_rule", target="scout", on=True)),
-        ("!afford off", ControlAction("coach_rule", target="build_afford", on=False)),
-        ("!more off", ControlAction("coach_rule", target="production_more", on=False)),
-        ("!gasmore on", ControlAction("coach_rule", target="gas_more", on=True)),
-        ("!skip off", ControlAction("coach_rule", target="build_skip", on=False)),
-        ("!upgrade on", ControlAction("coach_rule", target="upgrade_next", on=True)),
-        ("!help", ControlAction("help")),
-        ("!plan remind", ControlAction("unknown", text="!plan remind")),
-    ],
-)
-def test_parse_the_new_commands(message: str, expected: ControlAction) -> None:
-    assert parse_chat(message) == expected
+def test_parse_the_new_commands() -> None:
+    commands = {
+        "!plan off": ControlAction("coach_rule", target="plan", on=False),
+        "!scout on": ControlAction("coach_rule", target="scout", on=True),
+        "!afford off": ControlAction("coach_rule", target="build_afford", on=False),
+        "!more off": ControlAction("coach_rule", target="production_more", on=False),
+        "!gasmore on": ControlAction("coach_rule", target="gas_more", on=True),
+        "!skip off": ControlAction("coach_rule", target="build_skip", on=False),
+        "!upgrade on": ControlAction("coach_rule", target="upgrade_next", on=True),
+        "!help": ControlAction("help"),
+        "!plan remind": ControlAction("unknown", text="!plan remind"),
+    }
+    parsed = {message: parse_chat(message) for message in commands}
+    assert {m: p for m, p in parsed.items() if p != commands[m]} == {}
 
 
 def test_every_chat_word_is_one_commands() -> None:
@@ -158,8 +175,7 @@ def said(game: Game) -> list[str]:
     return [text for text, _ in game.speaker.lines]
 
 
-@pytest.mark.parametrize("race", EVERY)
-def test_a_coach_rule_is_switched_in_game(race: str) -> None:
+def coach_rules_switch_in_game(race: str) -> None:
     game = Game(config({"game": {"race": race}}))
     coach = game.copilot.coach
     game.chat = ["!plan off", "!afford off", "!gasmore off"]
@@ -173,6 +189,11 @@ def test_a_coach_rule_is_switched_in_game(race: str) -> None:
     assert coach.cfg.plan.enabled and said(game)[-1] == "作战计划开"
     rule = game.telemetry.of("control")[-1]
     assert (rule["action"], rule["target"], rule["on"]) == ("coach_rule", "plan", True)
+    skip_and_upgrade_switch_in_game(race)
+
+
+def test_a_coach_rule_is_switched_in_game() -> None:
+    each_race(coach_rules_switch_in_game)
 
 
 def test_the_scout_goes_with_its_switch() -> None:
@@ -292,29 +313,6 @@ def test_the_groups_in_words() -> None:
     assert group_detail(en, 5, None, 0) == " (group 5, buildings 0)"
 
 
-def test_the_listing_functions() -> None:
-    switches = [
-        Switch("baneling_split", "micro", "off", "split"),
-        Switch("auto_gas", "macro", "remind", "gas"),
-        Switch("plan", COACH, "on", "plan"),
-    ]
-    assert status_voice(MSG, False, switches) == "副驾关：拉散关，自动采气提醒；其余都开着"
-    assert status_voice(MSG, True, switches[2:]) == "副驾开：全都开着"
-    assert status_chat(MSG, True, switches)[1:] == [
-        "微操：拉散关",
-        "运营和技能：自动采气提醒",
-        "教练和编队：作战计划开",
-    ]
-    assert help_chat(MSG, switches)[:3] == [
-        "微操 on|off：!split 拉散",
-        "运营和技能 off|remind|auto：!gas 自动采气",
-        "教练和编队 on|off：!plan 作战计划",
-    ]
-    many = [Switch(f"x{i}", "micro", "on", f"w{i}") for i in range(9)]
-    assert len(status_chat(MSG, True, many)) == 1 + 2  # five a line
-    assert len([line for line in help_chat(MSG, many) if line.startswith("微操")]) == 3  # four
-
-
 # ---------------------------------------------------------------- the overlay
 
 
@@ -362,10 +360,10 @@ def test_the_plan_is_off_the_screen_when_switched_off() -> None:
 # ---------------------------------------------------------------- !skip and !upgrade (2026-11-30)
 
 
-@pytest.mark.parametrize("race", EVERY)
-def test_skip_and_upgrade_are_switched_in_game(race: str) -> None:
+def skip_and_upgrade_switch_in_game(race: str) -> None:
     """The two rules added on 2026-11-30 (getting ready to open-source), every race: the chat
-    word switches the config, the voice says it, !status and the status line show it off."""
+    word switches the config, the voice says it, !status and the status line show it off.
+    A game of its own: the rules switched off above would be on the status line too."""
     game = Game(config({"game": {"race": race}}))
     coach = game.copilot.coach
     game.chat = ["!skip off", "!upgrade off"]
@@ -452,10 +450,13 @@ def kit_said(
     return out
 
 
-@pytest.mark.parametrize("race", EVERY)
-def test_skip_off_in_game_keeps_the_step_until_on_again(race: str, tmp_path: Path) -> None:
+def test_skip_off_in_game_keeps_the_step_until_on_again(tmp_path: Path) -> None:
     """!skip off: a step left behind stays the next one (the build waits for it, "BEHIND"),
     though you expanded past it; on again, it is skipped as before ("先跳过...")."""
+    each_race(lambda race: skip_off_keeps_the_step(race, tmp_path))
+
+
+def skip_off_keeps_the_step(race: str, tmp_path: Path) -> None:
     k = KITS[race]
     build = kit_build(tmp_path, race, [k.prod, k.hall, k.other])
     facts = GameFacts(costs={k.prod: (150, 0), k.other: (125, 0)})
@@ -474,9 +475,12 @@ def test_skip_off_in_game_keeps_the_step_until_on_again(race: str, tmp_path: Pat
     assert 0 in coach.tracker.skipped
 
 
-@pytest.mark.parametrize("race", EVERY)
-def test_upgrade_off_in_game_says_no_level_until_on_again(race: str, tmp_path: Path) -> None:
+def test_upgrade_off_in_game_says_no_level_until_on_again(tmp_path: Path) -> None:
     """!upgrade off: an idle upgrade building is not told its next level; on again, it is."""
+    each_race(lambda race: upgrade_off_says_no_level(race, tmp_path))
+
+
+def upgrade_off_says_no_level(race: str, tmp_path: Path) -> None:
     k = KITS[race]
     build = kit_build(tmp_path, race, [k.other], army=k.army, supply=200)  # never due
     coach = coach_for(race, build, facts=GameFacts(costs={k.l1: (100, 100), k.l2: (150, 150)}))

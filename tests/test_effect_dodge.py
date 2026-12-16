@@ -24,16 +24,26 @@ STORM = "PSISTORMPERSISTENT"
 
 def test_its_request_from_the_config() -> None:
     """The shipped numbers: tests/test_config.py; here what the lease request makes of them."""
-    request = DODGE.request(1)
-    assert request.emergency and request.max_loops == 34 and request.min_human_quiet_loops == 0
+    request, c = DODGE.request(1), CFG.behaviors.effect_dodge
+    assert request.emergency and request.max_loops == c.max_loops
+    assert request.min_human_quiet_loops == c.min_human_quiet_loops
 
 
 def test_triggers_inside_radius_plus_unit_radius_plus_margin() -> None:
+    """The observed radius wins and 0 falls back to the config's; lurker spines are a zone at
+    every position of the line."""
     # storm 1.5 + marine 0.375 + margin 0.5 = 2.375
     inside = snapshot([unit(1, pos=(52.3, 50.0))], effects=[effect(STORM, (50.0, 50.0))])
     outside = snapshot([unit(1, pos=(52.4, 50.0))], effects=[effect(STORM, (50.0, 50.0))])
     assert [r.tag for r in DODGE.find_triggers(inside)] == [1]
     assert DODGE.find_triggers(outside) == []
+    big = snapshot([unit(1, pos=(53.0, 50.0))], effects=[effect(STORM, (50.0, 50.0), radius=2.5)])
+    assert len(DODGE.find_triggers(big)) == 1  # 2.5 + 0.375 + 0.5 > 3.0
+    unknown = snapshot([unit(1, pos=(52.3, 50.0))], effects=[effect(STORM, (50.0, 50.0), radius=0)])
+    assert len(DODGE.find_triggers(unknown)) == 1  # config 1.5 + 0.375 + 0.5 > 2.3
+    spines = effect("LURKERMP", (50.0, 50.0), (51.0, 50.0), (52.0, 50.0), radius=0.5)
+    on_line = snapshot([unit(1, pos=(52.0, 50.6))], effects=[spines])
+    assert len(DODGE.find_triggers(on_line)) == 1
 
 
 def test_ignores_own_unknown_and_structures() -> None:
@@ -45,13 +55,6 @@ def test_ignores_own_unknown_and_structures() -> None:
     )
     for snap in (own_storm, scan, depot):
         assert DODGE.find_triggers(snap) == []
-
-
-def test_observed_radius_wins_and_zero_falls_back_to_config() -> None:
-    big = snapshot([unit(1, pos=(53.0, 50.0))], effects=[effect(STORM, (50.0, 50.0), radius=2.5)])
-    assert len(DODGE.find_triggers(big)) == 1  # 2.5 + 0.375 + 0.5 > 3.0
-    unknown = snapshot([unit(1, pos=(52.3, 50.0))], effects=[effect(STORM, (50.0, 50.0), radius=0)])
-    assert len(DODGE.find_triggers(unknown)) == 1  # config 1.5 + 0.375 + 0.5 > 2.3
 
 
 def test_step_leaves_every_zone_including_a_second_storm() -> None:
@@ -73,12 +76,6 @@ def test_done_has_hysteresis_beyond_the_trigger_edge() -> None:
     assert not DODGE.done(just_out, LEASE, snapshot([just_out], effects=storm))
     assert DODGE.done(clear, LEASE, snapshot([clear], effects=storm))
     assert DODGE.done(clear, LEASE, snapshot([clear]))  # storm over
-
-
-def test_lurker_spines_are_a_zone_at_every_position() -> None:
-    spines = effect("LURKERMP", (50.0, 50.0), (51.0, 50.0), (52.0, 50.0), radius=0.5)
-    on_line = snapshot([unit(1, pos=(52.0, 50.6))], effects=[spines])
-    assert len(DODGE.find_triggers(on_line)) == 1
 
 
 def test_deepest_first_and_give_up_when_boxed_in() -> None:
@@ -245,14 +242,10 @@ def test_a_flyer_in_range_already_or_boxed_in_still_flies_out() -> None:
 
 
 # ---------------------------------------------------------------- no lease cap (deviation 298)
+# Steven 2026-12-15, "两个都修": a dodge is in neither of rule 5's caps by default
+# (behaviors.effect_dodge.capped: true puts it back in them; both cases in a game below).
 
 CAPPED = config({"behaviors": {"effect_dodge": {"capped": True}}})
-
-
-def test_its_request_is_in_no_lease_cap_unless_capped() -> None:
-    """Steven 2026-12-15, "两个都修": a dodge is in neither of rule 5's caps by default."""
-    assert not DODGE.request(1).capped
-    assert EffectDodge(CAPPED.behaviors.effect_dodge, CAPPED.threats).request(1).capped
 
 
 def dodging(cfg: Config, own: list[UnitView], effects: list[EffectView]) -> list[int]:

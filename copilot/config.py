@@ -1467,12 +1467,32 @@ class VoiceConfig(_Strict):
     max_queue_age_s: float = Field(default=5.0, gt=0.0)
     # Each line the voice says also goes to the team chat as it starts, in its language (Steven,
     # 2026-11-29: "有些时候我听不清楚"); a line the queue dropped does not. Build steps are
-    # coach.chat_next's (sent once, not again).
-    chat: bool = True
+    # coach.chat_next's (sent once, not again). Which lines (deviation 344; Steven, 2026-12-16,
+    # after a 2v3 game with 123 chat lines in 17 minutes: "也精简"): `steps`, those of the
+    # coach rules in chat_rules (the build's steps and the plan's calls), the rest voice only;
+    # `all`, every line (as before); `off`, none (chat_next's build steps still go).
+    # true / false (before deviation 344): all / off.
+    chat: Literal["steps", "all", "off"] = "steps"
+    chat_rules: tuple[str, ...] = (
+        "build_next",
+        "build_afford",
+        "build_behind",
+        "build_skip",
+        "build_prereq",
+        "plan",
+    )
     # game.language en: these instead of voice and windows_culture (copilot/coach/voice.py
     # for_language); no English voice installed: the coach speaks Chinese (main.py says so)
     voice_en: str = "Samantha"
     windows_culture_en: str = "en-US"
+
+    @field_validator("chat", mode="before")
+    @classmethod
+    def _chat(cls, v: Any) -> Any:
+        """true / false, as it was before deviation 344: all / off."""
+        if isinstance(v, bool):
+            return "all" if v else "off"
+        return v
 
 
 # ---------------------------------------------------------------- coach (section 8, Phase 3)
@@ -1560,6 +1580,11 @@ class IdleProductionConfig(CoachRuleConfig):
     # tech: no "工厂空闲: 造恶火", and it does not keep "all busy" from being said. False: all
     # of `suggest`, as before
     mix_only: bool = True
+    # Deviation 344 (runs/20261216-105245: "补到五个星门" 11 times in 3.5 minutes, 20 s apart;
+    # the coordinator, for Steven: "Don't repeat the same advice within its cooldown"): the same
+    # words again only this long after they were said, even when the line stopped in between
+    # (its backoff starts over then). 0: off
+    same_line_s: float = Field(default=60.0, ge=0.0)
     more: ProductionMoreConfig = ProductionMoreConfig()
 
 
@@ -2484,6 +2509,15 @@ class Config(_Strict):
                     LeaseConfig.model_validate(deep_merge(self.lease.model_dump(), race.lease))
             except ValueError as e:
                 raise ValueError(f"config/races/{name}.yaml: {e}") from e
+        return self
+
+    @model_validator(mode="after")
+    def _chat_rules(self) -> Config:
+        """voice.chat_rules names the coach's rules (deviation 344)."""
+        rules = self.coach.rules()
+        unknown = [r for r in self.voice.chat_rules if r not in rules]
+        if unknown:
+            raise ValueError(f"voice.chat_rules: not a coach rule: {unknown}; one of {list(rules)}")
         return self
 
     @property

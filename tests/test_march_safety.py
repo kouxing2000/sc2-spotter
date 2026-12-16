@@ -8,11 +8,10 @@ from typing import Any
 from fakes import GROUND, config, fighter, marine_enemy, safety, snapshot, unit
 
 from copilot.coach.messages import load_messages
-from copilot.control.chat import BEHAVIOR_WORDS, parse_chat
+from copilot.control.chat import parse_chat
 from copilot.lease.models import Command, IssuedCommand, Lease, OrderSnapshot
 from copilot.micro.behaviors.march import ATTACKS, Marcher
 from copilot.micro.behaviors.support_safety import HEAL
-from copilot.overlay.draw import SHORT_NAMES
 from copilot.snapshot import ObservedCommand, OrderView, Point, UnitView
 
 CFG = config()
@@ -48,8 +47,7 @@ def test_the_defaults_words_and_names() -> None:
     by = CFG.behaviors.by_id()
     assert m.priority < by["kite"].priority  # the lowest: anything else takes the unit first
     assert by["low_hp_retreat"].priority < s.priority < by["blink_back"].priority
-    assert BEHAVIOR_WORDS["march"] == "march" and BEHAVIOR_WORDS["safety"] == "support_safety"
-    assert SHORT_NAMES["march"] == "march" and SHORT_NAMES["support_safety"] == "safety"
+    # the chat words and short names: test_wiring.py
     action = parse_chat("!march off")
     assert action is not None and action.target == "march" and action.on is False
     msg = load_messages()

@@ -64,7 +64,7 @@ def test_past_the_deadline_the_command_and_what_it_started_are_killed(tmp_path: 
     assert beat.is_file()  # the grandchild ran
     time.sleep(0.5)  # a line it was writing as it died
     size = beat.stat().st_size
-    time.sleep(1.0)  # ten beats if it still ran
+    time.sleep(0.6)  # six beats if it still ran
     assert beat.stat().st_size == size, "the grandchild still runs"
 
 

@@ -8,6 +8,7 @@ where each rule kept its own dict or set:
   afford   build_afford's once per step
   ready    build_next's "好了" once per step
   low      expand_soon's once per base (also when you were expanding already)
+  line     each rule's words when last said (idle_production's same_line_s, deviation 344)
 A new build forgets its steps' kinds (Coach.set_build).
 """
 

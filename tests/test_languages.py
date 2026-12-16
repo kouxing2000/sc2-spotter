@@ -18,7 +18,7 @@ import pytest
 from copilot.coach.messages import Messages, load_messages, messages_file, plural, race_file
 from copilot.coach.voice import for_language, full_text
 from copilot.config import LANGUAGES, RACE_NAMES, load_config, safe_load
-from copilot.control.listing import Switch, help_chat, status_chat, status_voice
+from copilot.control.listing import COACH, Switch, help_chat, status_chat, status_voice
 from copilot.ui_text import ui_file, ui_words
 
 CJK = re.compile(r"[　-〿一-鿿＀-￯]")
@@ -80,10 +80,15 @@ def test_the_english_has_no_chinese(path: Path) -> None:
     assert chinese == {}
 
 
-@pytest.mark.parametrize("race", [None, *RACE_NAMES])
-def test_chinese_is_the_default(race: str | None) -> None:
-    assert load_messages(race=race) == load_messages(race=race, language="zh")
-    assert load_messages(race=race).language == "zh"
+def test_chinese_is_the_default() -> None:
+    """The shared lines and each race's: every one that is not Chinese by default is named."""
+    wrong = [
+        race
+        for race in (None, *RACE_NAMES)
+        if load_messages(race=race) != load_messages(race=race, language="zh")
+        or load_messages(race=race).language != "zh"
+    ]
+    assert wrong == []
     assert load_config().game.language == "zh"
 
 
@@ -127,7 +132,8 @@ def test_several_of_one_item() -> None:
 
 
 def test_status_and_help_in_each_language() -> None:
-    """!status and !help: the same switches, each language's punctuation and spacing."""
+    """!status and !help: the same switches, each language's punctuation and spacing; the
+    copilot off, a line for each kind, five switches a status line and four a help line."""
     switches = [
         Switch("baneling_split", "micro", "off", "split"),
         Switch("effect_dodge", "micro", "on", "dodge"),
@@ -143,6 +149,26 @@ def test_status_and_help_in_each_language() -> None:
     assert help_chat(zh, switches)[0] == "微操 on|off：!split 拉散，!dodge 躲技能"
     for line in help_chat(en, switches) + status_chat(en, False, switches):
         assert not CJK.search(line), line
+    kinds = [
+        Switch("baneling_split", "micro", "off", "split"),
+        Switch("auto_gas", "macro", "remind", "gas"),
+        Switch("plan", COACH, "on", "plan"),
+    ]
+    assert status_voice(zh, False, kinds) == "副驾关：拉散关，自动采气提醒；其余都开着"
+    assert status_voice(zh, True, kinds[2:]) == "副驾开：全都开着"
+    assert status_chat(zh, True, kinds)[1:] == [
+        "微操：拉散关",
+        "运营和技能：自动采气提醒",
+        "教练和编队：作战计划开",
+    ]
+    assert help_chat(zh, kinds)[:3] == [
+        "微操 on|off：!split 拉散",
+        "运营和技能 off|remind|auto：!gas 自动采气",
+        "教练和编队 on|off：!plan 作战计划",
+    ]
+    many = [Switch(f"x{i}", "micro", "on", f"w{i}") for i in range(9)]
+    assert len(status_chat(zh, True, many)) == 1 + 2  # five a line
+    assert len([line for line in help_chat(zh, many) if line.startswith("微操")]) == 3  # four
 
 
 def test_the_hotkeys_follow_the_words() -> None:
@@ -217,18 +243,20 @@ def build_id(build: Any) -> str:
 
 
 @pytest.mark.parametrize("build", repo_builds(), ids=build_id)
-def test_every_build_has_both_languages(build: Any) -> None:
-    """A name and a description of its own in each language (not the other's copied)."""
+def test_every_build_in_its_folder_and_both_languages(build: Any) -> None:
+    """Each build file, example or researched: in builds/<its race>/, with an army mix (what
+    idle production and larva become) and ASCII text for the screen (S4); a name and a
+    description of its own in each language (not the other's copied); in English it says no
+    Chinese; in Chinese it is as it was."""
+    assert Path(build.path).parent.name == build.race
+    assert build.army and build.description.isascii()
+    assert build.steps and all(step.label.isascii() for step in build.steps)
     names, descriptions = dict(build.names), dict(build.descriptions)
     assert set(names) == set(descriptions) == set(LANGUAGES)
     assert names["zh"] != names["en"] and descriptions["zh"] != descriptions["en"]
     assert CJK.search(names["zh"]) and CJK.search(descriptions["zh"])
     assert names["en"].isascii() and descriptions["en"].isascii()
     assert (build.name, build.description) == (names["zh"], descriptions["en"])  # as before
-
-
-@pytest.mark.parametrize("build", repo_builds(), ids=build_id)
-def test_a_build_in_english_says_no_chinese(build: Any) -> None:
     english = build.localized("en")
     said = [english.name, english.description]
     said += [s.say for s in english.steps] + [p.say for p in english.plan]
@@ -236,12 +264,7 @@ def test_a_build_in_english_says_no_chinese(build: Any) -> None:
     assert [t for t in said if CJK.search(t)] == []
     assert all(s.say for s in english.steps) and all(p.say for p in english.plan)
     assert english.language == "en" and english.localized("en") is english
-
-
-@pytest.mark.parametrize("build", repo_builds(), ids=build_id)
-def test_a_build_in_chinese_is_as_it_was(build: Any) -> None:
-    assert build.localized("zh") is build
-    assert build.language == "zh"
+    assert build.localized("zh") is build and build.language == "zh"
 
 
 def test_the_english_words_of_a_step() -> None:

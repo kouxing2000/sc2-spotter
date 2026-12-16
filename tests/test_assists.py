@@ -4,7 +4,6 @@ switch), `--assist` parsed and checked, the config changes it makes reaching a g
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -340,17 +339,3 @@ def test_copilot_play_takes_assist(monkeypatch: pytest.MonkeyPatch, capsys: Any)
     assert cli.main(["play", "--assist", "army_group=3", "--assist", "exclude_group=none"]) == 0
     (cfg,) = seen
     assert (cfg.auto_group.group, cfg.auto_group.exclude_group) == (3, None)
-
-
-def test_autotest_takes_assist_too(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from copilot import autotest
-
-    seen: list[Any] = []
-
-    def fake_autotest(cfg: Any, **kw: Any) -> list[Any]:
-        seen.append(cfg)
-        return [type("Report", (), {"ok": True})()]
-
-    monkeypatch.setattr(autotest, "run_autotest", fake_autotest)
-    assert cli.main(["autotest", "--fast", "--assist", "gas=off"]) == 0
-    assert seen[0].macro.auto_gas.mode == "off"

@@ -39,21 +39,15 @@ def fake_play(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 # ---------------------------------------------------------------- the config and the CLI
 
 
-def test_ai_build_is_checked_and_reaches_the_config(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert config().game.opponent.ai_build == "RandomBuild"  # config/default.yaml
-    seen = fake_play(monkeypatch)
-    assert cli.main(["play", "--ai-build", "Rush", "--vs", "protoss"]) == 0
-    assert seen[-1].game.opponent.ai_build == "Rush"  # a bad one: tests/test_cli.py
-
-
 def test_play_random_keeps_the_build_choice_for_later(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """And --ai-build reaches the config (a bad one: tests/test_cli.py)."""
+    assert config().game.opponent.ai_build == "RandomBuild"  # config/default.yaml
     seen = fake_play(monkeypatch)
-    assert cli.main(["play", "--race", "random"]) == 0
+    assert cli.main(["play", "--race", "random", "--ai-build", "Rush", "--vs", "protoss"]) == 0
     assert seen[-1].game.race == "random" and seen[-1].coach.build is None  # the matchup's
+    assert seen[-1].game.opponent.ai_build == "Rush"
     assert "race: random; build: the matchup's" in capsys.readouterr().out
     assert cli.main(["play", "--race", "random", "--build", "none"]) == 0
     assert seen[-1].coach.build == "none"
@@ -237,6 +231,7 @@ def test_a_probe_for_a_fixed_race_keeps_its_limits() -> None:
 
 
 def test_autotest_cli_passes_random_and_the_ai_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    """And --assist, as play does (tests/test_assists.py)."""
     from copilot import autotest
 
     seen: list[Any] = []
@@ -246,6 +241,8 @@ def test_autotest_cli_passes_random_and_the_ai_build(monkeypatch: pytest.MonkeyP
         return []
 
     monkeypatch.setattr(autotest, "run_autotest", fake_autotest)
-    assert cli.main(["autotest", "--race", "random", "--vs", "zerg", "--ai-build", "Rush"]) == 0
+    command = ["autotest", "--race", "random", "--vs", "zerg", "--ai-build", "Rush"]
+    assert cli.main([*command, "--fast", "--assist", "gas=off"]) == 0
     (cfg,) = seen
     assert cfg.game.race == "random" and cfg.game.opponent.ai_build == "Rush"
+    assert cfg.macro.auto_gas.mode == "off"

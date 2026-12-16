@@ -976,7 +976,15 @@ voice:
   min_gap_s: 2.5           # between line starts; on/off announcements interrupt instead
   queue_max: 3             # waiting lines; past this the oldest lowest-priority one goes
   max_queue_age_s: 5.0     # a line waiting longer than this is dropped (stale)
-  chat: true               # each line said also in the team chat as it starts (dropped ones: not)
+  # Lines said also go to the team chat as they start (dropped ones: not; Steven, 2026-11-29:
+  # "有些时候我听不清楚"). Steven, 2026-12-16, after his 2v3 game (123 chat lines in 17 minutes,
+  # the build's steps lost among them): "我前面想抱怨的就是 set unit value by tag life 这样的"
+  # (the teammate gate's debug lines), then of these: "也精简" (deviation 344). steps: only the
+  # lines of chat_rules' coach rules (the build's steps, the plan's attack / defend calls), the
+  # rest voice only; all: every line said, as before; off: none (coach.chat_next's steps still
+  # go). !status and !help answer in the chat whatever this is.
+  chat: steps
+  chat_rules: [build_next, build_afford, build_behind, build_skip, build_prereq, plan]
   voice_en: Samantha       # macOS, game.language en
   windows_culture_en: en-US
 coach:
@@ -1107,6 +1115,14 @@ coach:
     # 2026-12-06 (deviation 205): with army shares, only those that make a unit of the mix; the
     # others are tech (a bio build's factory: no "工厂空闲：造恶火", and "all busy" can be said)
     mix_only: true
+    # 2026-12-16 (deviation 344; runs/20261216-105245, 2v3 teamcarrier): "星门空闲：造虚空辉光舰" 10
+    # times, "造航母" 7, "造先知" once in turns, as the money went up and down, and "补到五个星门"
+    # 11 times in 3.5 minutes. Now one unit: of the mix's units the building makes, the one
+    # furthest below its share whatever the money (not a small share already met while the
+    # main unit waits for its tech), said once affordable; a cheaper one of the mix only if it
+    # needs none of what that one is short of. The number "补到N个" stays until there are N.
+    # The same words again only same_line_s after they were said, even if the line stopped.
+    same_line_s: 60.0
     # none idle the other way round (2026-11-26): every one busy short_s with min_minerals free
     # all along: "兵营都在忙，钱也攒着：再造一个兵营" (Zerg: its larva_short); bank_minerals quiet then
     # Steven, 2026-11-27 ("他没有说让我补到6个兵营啊"): it says how many to have ("传送门补到六个"):

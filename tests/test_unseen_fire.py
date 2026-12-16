@@ -9,10 +9,9 @@ from typing import Any
 import fakes
 from fakes import Game, config, effect, snapshot, unit
 
-from copilot.control.chat import BEHAVIOR_WORDS, parse_chat
+from copilot.control.chat import parse_chat
 from copilot.lease.models import MOVE_MOVE, Lease, OrderSnapshot
 from copilot.micro.behaviors.unseen_fire import NOTICE, NOTICE_HIGH, UnseenFire
-from copilot.overlay.draw import SHORT_NAMES
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
 CFG = config()
@@ -67,11 +66,11 @@ UP = roach(900, (50.0, 54.0))  # 4 north of the marine, on the cliff, out of our
 def test_the_defaults_and_its_place_among_the_behaviors() -> None:
     c = CFG.behaviors.unseen_fire
     by = CFG.behaviors.by_id()
-    assert c.enabled and c.restore == "keep" and c.label == "AI-unseen" and c.label.isascii()
+    assert c.enabled and c.restore == "keep" and c.label == "AI-unseen"
     assert by["kite"].priority < c.priority < by["low_hp_retreat"].priority
     assert c.priority < by["blink_back"].priority < by["baneling_split"].priority
     assert not c.army_share
-    assert BEHAVIOR_WORDS["unseen"] == "unseen_fire" and SHORT_NAMES["unseen_fire"] == "unseen"
+    # its chat word and short name: test_wiring.py
     action = parse_chat("!unseen off")
     assert action is not None and action.target == "unseen_fire" and action.on is False
 

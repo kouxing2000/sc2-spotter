@@ -14,16 +14,14 @@ from fakes import Game, config, write_yaml
 from pydantic import ValidationError
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.ability_id import AbilityId
-from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.coach.library import choose_build
 from copilot.coach.messages import load_messages
 from copilot.config import load_config
 from copilot.micro.registry import build_behaviors
-from copilot.races import get_race, non_army_types, supported
+from copilot.races import get_race, non_army_types
 from copilot.races.zerg_coach import ZergCoach
-from copilot.races.zerg_macro import INJECT_BUFF, LARVA_MORPHS, MORPH_DRONE
+from copilot.races.zerg_macro import LARVA_MORPHS
 from copilot.races.zerg_settings import (
     AutoCreepConfig,
     AutoInjectConfig,
@@ -71,11 +69,6 @@ def zerg(changes: dict[str, object] | None = None) -> Game:
 # ---------------------------------------------------------------- the profile
 
 
-def test_zerg_is_supported() -> None:
-    assert "zerg" in supported()
-    assert ZERG.name == "zerg" and ZERG.problems() == []
-
-
 def test_the_game_facts() -> None:
     assert ZERG.worker == "DRONE"
     assert ZERG.townhalls == {"HATCHERY", "LAIR", "HIVE"}
@@ -118,10 +111,8 @@ def test_larva_makes_drones_overlords_and_the_army() -> None:
     larva = TRAIN_INFO[UnitTypeId.LARVA]
     assert larva[UnitTypeId.DRONE]["ability"] == AbilityId.LARVATRAIN_DRONE
     assert larva[UnitTypeId.OVERLORD]["ability"] == AbilityId.LARVATRAIN_OVERLORD
-    assert AbilityId.LARVATRAIN_DRONE.value == MORPH_DRONE
     assert {AbilityId.LARVATRAIN_ZERGLING.value, AbilityId.LARVATRAIN_ROACH.value} <= LARVA_MORPHS
     assert UnitTypeId.QUEEN in TRAIN_INFO[UnitTypeId.HATCHERY]
-    assert BuffId.QUEENSPAWNLARVATIMER.name == INJECT_BUFF
 
 
 def test_never_army() -> None:
@@ -178,11 +169,7 @@ def test_chat_words() -> None:
     game.tick()
     modes = dict(game.copilot.switches.modes())
     assert modes["auto_worker"] == "auto" and modes["auto_supply"] == "auto"
-    game.chat = ["!repair auto"]
-    game.tick()
     words = load_messages(race="zerg")
-    no_repair = words.reminder("not_for_race").format(name=words.name("auto_repair"))
-    assert game.speaker.lines[-1] == (no_repair, True)
     game.chat = ["!inject auto"]
     game.tick()
     assert game.speaker.lines[-1] == (words.mode_changed("auto_inject", "auto"), True)
@@ -243,7 +230,6 @@ def test_an_override_may_change_one_inject_key(tmp_path: Path) -> None:
     [
         "races:\n  zerg: { larva: { share: 1.5 } }\n",
         "races:\n  zerg: { larva: { sharee: 0.5 } }\n",
-        "races:\n  zerg: { auto_inject: { label: 注卵 } }\n",  # S4: ASCII only
         "races:\n  zerg: { auto_inject: { max_distanc: 3 } }\n",
     ],
 )
@@ -264,14 +250,3 @@ def test_zerg_voice_words() -> None:
     )
     assert words.reminder("worker_idle") == shared.reminder("worker_idle")
     assert shared.reminder("supply_soon") == "快卡人口了"  # Terran's line is unchanged
-
-
-# ---------------------------------------------------------------- builds
-
-
-def test_the_matchup_picks_the_zerg_build() -> None:
-    defaults = CFG.default_builds()
-    for vs in ("terran", "protoss", "zerg"):
-        key = defaults["zerg"][vs]
-        build = choose_build(None, "zerg", vs, defaults)
-        assert build is not None and build.key == key

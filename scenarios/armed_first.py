@@ -254,7 +254,9 @@ class ArmedSpec(Spec):
         if len(ours) < count:
             return False
         trial.ours = sorted(u.tag for u in ours)
-        return t >= (FILL_S if trial.kind == "carriers" else 0.0)
+        # t is game time: FILL_S from the setup (the test review, 2026-12-16: t >= FILL_S waited
+        # only in a game's first 2 s; a part after others fought with hangars still filling)
+        return t - trial.start >= (FILL_S if trial.kind == "carriers" else 0.0)
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         assert isinstance(trial, ArmedTrial) and rig.human is not None

@@ -38,7 +38,7 @@ The README's animation shows micro in real time: a High Templar storms marines h
   - **The route**: their natural, then round their main (the mineral line, then three points 9 cells out, where their tech stands), then their two likely next bases. When their start is not known (a map with three or four starts), it checks the possible starts nearest first until it finds their base. Flyers fly straight.
   - **Safety**: move commands only, never an attack. Shot, it first runs straight away from the shooter for 1.5 seconds, then goes on without its targets near the shooter. Below half its life and shields it goes home, whatever comes after its route.
   - **Taking it back**: any order of yours to the unit takes it back (a group order too). The key again with the scouting unit selected calls it back: it stops where it is.
-  - **What it says** (voice and chat): "Scouting: 1 SCV" when it leaves; then what it saw, only what is new and at most every 4 seconds ("Scout: 2 bases, 2 gas, 1 Barracks, 1 Factory"); "Scouting done: ..." with all of it once the route is done (also in the summary after the game); "The scouting SCV is hurt, heading home" or "... is lost". The coach's own report ("Newly seen: ...") stays quiet while a scout is out.
+  - **What it says** (voice; in the chat too with `voice.chat: all`): "Scouting: 1 SCV" when it leaves; then what it saw, only what is new and at most every 4 seconds ("Scout: 2 bases, 2 gas, 1 Barracks, 1 Factory"); "Scouting done: ..." with all of it once the route is done (also in the summary after the game); "The scouting SCV is hurt, heading home" or "... is lost". The coach's own report ("Newly seen: ...") stays quiet while a scout is out.
   - **After the route** (`after`, on the start window's Assists tab): `home` (the default; a worker goes back to mining, anything else to your army, or to your ramp), `watch` (it stands 12 cells outside their natural, toward you, and says "Their army is moving out: 4 Marines"; shot there, it goes home), or `loop` (it goes round again, skipping where it was shot, until it dies or you take it back).
   - **The key** (`hotkeys.scout`, on the Assists tab): `Ctrl+E` by default, or `F13`-`F16`, or none (then `!scout` still works). Use a key StarCraft II does not use itself: the copilot hears the key, the game hears it too. `F9` alone opens StarCraft II's achievements panel, and so does `Ctrl+F9`, so the default is `Ctrl+E`; a combo fires only with exactly its modifiers held, once per press.
 
@@ -76,11 +76,11 @@ The README's animation shows micro in real time: a High Templar storms marines h
 
 ## Coach
 
-The coach speaks Mandarin or English and sends each line to the chat as well.
+The coach speaks Mandarin or English. Its instructions also go to the team chat: the build's steps ("Next", "Behind", "Money's ready", "Skip", "Build ... first") and the battle plan's calls; its other lines are voice only (Steven, 2026-12-16; `voice.chat: all` in the configuration sends every line, `off` none but the build's steps). `!status` and `!help` always answer in the chat.
 
 ![The coach's lines on the screen and in the chat](media/coach-en.png)
 
-The coach on the screen (`Next:`, `Make:`, `PLAN:`, `SCOUT:`) and in the chat; the StarCraft II client on this machine runs in Chinese, which is why the game's own labels, such as the chat's sender, are Chinese. The README's animation shows the coach during a Terran opening at twice real time: the build's next step with its hotkeys, what to make, the battle plan and scouting, while a simulated player builds and the copilot trains SCVs and supply.
+The coach on the screen (`Next:`, `Make:`, `PLAN:`, `SCOUT:`) and in the chat (taken before 2026-12-16, when every line went there); the StarCraft II client on this machine runs in Chinese, which is why the game's own labels, such as the chat's sender, are Chinese. The README's animation shows the coach during a Terran opening at twice real time: the build's next step with its hotkeys, what to make, the battle plan and scouting, while a simulated player builds and the copilot trains SCVs and supply.
 
 **Build reminders**:
 
@@ -89,6 +89,7 @@ The coach on the screen (`Next:`, `Make:`, `PLAN:`, `SCOUT:`) and in the chat; t
 - When the step needs a building you do not have yet (Blink needs a Twilight Council), it says "Build a Twilight Council first, Blink needs it" (on the screen `NEED Twilight Council`), at most twice for the same step.
 - For things researched or made in a building (Blink in the Twilight Council, Stimpack in the Tech Lab, Stalkers in a Gateway), while that building is still being made it says "Research Blink when the Twilight Council is done" (on the screen `AFTER Twilight Council`), which does not count as behind; once it is done, "Twilight Council is done: research Blink".
 - The hotkeys on the screen and in the chat include the building: `[Twilight Council: B]`; buildings made by workers stay `[V C]`.
+- An idle production building: "Stargate idle: make a Carrier". The unit is the build's army mix's, the one furthest below its share, whatever the money (not a Void Ray because a Carrier is not paid for yet, nor while the Fleet Beacon is coming); it is said once you can pay for it. The same words come again at most once a minute (`coach.idle_production.same_line_s`), and "build up to 5 Stargates" keeps its number until you have them (2026-12-16).
 
 **An open map, you alone** (2026-12-15): in a 1v2 or 1v3 on a map `config/map_terrain.yaml` found open (no narrow way out of the natural, no rocks in the way, no island), it says once, 5 seconds in, "Open map: no choke to hold, no rocks in the way. Hard alone against several". Not on a map that fits, and not on one the table does not have (`coach.open_map`).
 

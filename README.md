@@ -100,7 +100,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 
 ### Coach
 
-The coach follows a build order for your matchup (`uv run copilot builds` lists them; `!build KEY` switches in the game) and says each next step with its hotkeys; every line it speaks also goes to the chat. Each switch is `on` or `off`.
+The coach follows a build order for your matchup (`uv run copilot builds` lists them; `!build KEY` switches in the game) and says each next step with its hotkeys; the build's steps and the battle plan's calls also go to the chat, its other lines are voice only (`voice.chat: all` sends every line). Each switch is `on` or `off`.
 
 ![The coach during a Terran opening: the next build step on the screen and in the chat](docs/media/coach.gif)
 

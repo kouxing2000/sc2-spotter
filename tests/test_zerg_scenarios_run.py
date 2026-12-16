@@ -60,11 +60,8 @@ def test_the_game_and_the_fixed_fields(
     assert results["details"] == str(call["run_dir"] / "scenario.json")
 
 
-def test_a_game_error_is_a_fail_and_exit_1(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    calls = fake_games(monkeypatch, tmp_path, error="boom")
-    assert zerg_money.run(load_config()) == 1
-    results = json.loads((calls[0]["run_dir"] / "scenario.json").read_text(encoding="utf-8"))
-    assert (results["verdict"], results["game_error"]) == ("FAIL", "boom")
+# A game error is a FAIL and exit 1: run_scenario's, in
+# test_shared_scenarios_run.py::test_a_game_error_is_exit_1_and_never_a_pass.
 
 
 def test_zerg_larva_compare_plays_the_second_game_with_early_overlords_off(

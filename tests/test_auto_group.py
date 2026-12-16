@@ -13,7 +13,7 @@ from fakes import Game, config, snapshot, unit
 from pydantic import ValidationError
 
 from copilot.compat import FEATURE_LAYER, feature_layer_interface
-from copilot.config import LOOPS_PER_SECOND, AutoGroupConfig, load_config
+from copilot.config import LOOPS_PER_SECOND, AutoGroupConfig
 from copilot.control.auto_group import MIXED, PAUSE, TAB, WORKER, AutoGroup
 from copilot.lease.models import MOVE_MOVE, GroupAction
 from copilot.snapshot import Snapshot
@@ -211,14 +211,24 @@ def test_feature_layer_is_added_to_the_join_options_only_while_starting() -> Non
 @pytest.mark.parametrize(
     ("change", "message"),
     [
+        # the groups (and the buildings' group, test_auto_group_buildings) must differ
         ({"group": 9, "temp_group": 9}, "group and temp_group must differ"),
         ({"exclude_group": 2}, "exclude_group must differ"),
         ({"exclude_group": 9}, "exclude_group must differ"),
+        ({"buildings_group": 1}, "buildings_group must differ"),
+        ({"buildings_group": 2}, "buildings_group must differ"),
+        ({"buildings_group": 9}, "buildings_group must differ"),
+        # when (deviation 204)
+        ({"wait_while_selected": ["SCVV"]}, "SCVV"),
+        ({"wait_while_selected": ["SCV", "SCV"]}, "names a type twice"),
+        ({"quiet_s": 1.0, "after_command_s": 1.0}, "after_command_s must be shorter"),
+        ({"quiet_s": -1.0}, "greater than or equal"),
     ],
 )
-def test_the_groups_must_differ(change: dict[str, int], message: str) -> None:
+def test_the_settings_are_checked(change: dict[str, object], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         config({"auto_group": change})
+    config({"auto_group": {"quiet_s": 0, "after_command_s": 2.0}})  # no pause rule: any
 
 
 def test_the_defaults_are_his() -> None:
@@ -227,21 +237,43 @@ def test_the_defaults_are_his() -> None:
     assert config({"auto_group": {"exclude_group": 0}}).auto_group.exclude_group == 0  # the 0 key
 
 
-def test_summary_line() -> None:
+def test_the_summary_lines() -> None:
+    """The army update's counts, the updates that waited and why (deviation 204), and the
+    buildings' (test_auto_group_buildings) with the requests that gave his selection back."""
     from copilot.telemetry.summary import RunStats, format_summary
 
-    extra = {
-        "auto_group": {
-            "done": 12,
-            "skipped_steps": {"nothing selected": 40},
-            "selection_changed": 2,
-        }
-    }
-    text = format_summary(RunStats().summary(extra))
-    assert (
-        "auto group: army put in the group 12 times; steps waited (nothing selected 40); "
-        "your selection changed 2 times"
-    ) in text
+    cases = [
+        (
+            {"done": 12, "skipped_steps": {"nothing selected": 40}, "selection_changed": 2},
+            "auto group: army put in the group 12 times; steps waited (nothing selected 40); "
+            "your selection changed 2 times",
+        ),
+        (
+            {
+                "done": 9,
+                "skipped_steps": {WORKER: 40, PAUSE: 12},
+                "waited_updates": {WORKER: 2, PAUSE: 5},
+            },
+            "auto group: army put in the group 9 times; updates that waited (waiting for a "
+            "pause 5, worker selected 2); steps waited (waiting for a pause 12, worker "
+            "selected 40)",
+        ),
+        (
+            {
+                "buildings_added": 5,
+                "buildings_waited_updates": {WORKER: 2, TAB: 1},
+                "wrapped": {"saved": 40},
+            },
+            "auto group: 5 production buildings put in their group (updates that waited: mixed "
+            "selection 1, worker selected 2); 40 requests gave your selection back (saved 40)",
+        ),
+    ]
+    missing = [
+        line
+        for extra, line in cases
+        if line not in format_summary(RunStats().summary({"auto_group": extra}))
+    ]
+    assert not missing, missing
 
 
 def test_group_on_is_refused_when_the_game_has_no_feature_layer() -> None:
@@ -444,34 +476,6 @@ def test_his_command_through_the_pipeline_is_his_action() -> None:
     assert event["moment"] == "first" and event["waited_for"] == []
 
 
-def test_the_pause_rule_off_updates_at_any_step() -> None:
-    group = started(NO_PAUSE)
-    actions, record = group.step(snap(1, 2, time=12.5, selected=(1,)))
-    assert actions and record is not None and record["moment"] == "any"
-
-
-def test_the_when_defaults_are_the_yaml_s() -> None:
-    yaml = load_config().auto_group
-    for cfg in (yaml, AutoGroupConfig()):
-        assert cfg.wait_while_selected == ("SCV", "PROBE", "DRONE")
-        assert (cfg.quiet_s, cfg.after_command_s, cfg.min_interval_s) == (3.0, 0.5, 2.0)
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        ({"wait_while_selected": ["SCVV"]}, "SCVV"),
-        ({"wait_while_selected": ["SCV", "SCV"]}, "names a type twice"),
-        ({"quiet_s": 1.0, "after_command_s": 1.0}, "after_command_s must be shorter"),
-        ({"quiet_s": -1.0}, "greater than or equal"),
-    ],
-)
-def test_the_when_settings_are_checked(change: dict[str, object], message: str) -> None:
-    with pytest.raises(ValidationError, match=message):
-        config({"auto_group": change})
-    config({"auto_group": {"quiet_s": 0, "after_command_s": 2.0}})  # no pause rule: any
-
-
 # ------------------------------------------------- his Tab subgroup (2026-12-09, deviation 236)
 # Giving his selection back puts the Tab subgroup back to the first; the API neither shows nor
 # sets it, so no update while his selection holds more than one unit type.
@@ -523,25 +527,3 @@ def test_wait_while_mixed_off_is_the_old_way() -> None:
     group = AutoGroup(NO_PAUSE)
     group.wait_mixed = False
     assert group.step(mixed_snap(10.0, (1, 2, 3, MARAUDER)))[0] == PLAIN
-
-
-def test_the_mixed_default_is_on_in_the_yaml_too() -> None:
-    assert load_config().auto_group.wait_while_mixed is True
-    assert AutoGroupConfig().wait_while_mixed is True
-
-
-def test_summary_line_says_which_updates_waited() -> None:
-    from copilot.telemetry.summary import RunStats, format_summary
-
-    extra = {
-        "auto_group": {
-            "done": 9,
-            "skipped_steps": {WORKER: 40, PAUSE: 12},
-            "waited_updates": {WORKER: 2, PAUSE: 5},
-        }
-    }
-    text = format_summary(RunStats().summary(extra))
-    assert (
-        "auto group: army put in the group 9 times; updates that waited (waiting for a pause 5, "
-        "worker selected 2); steps waited (waiting for a pause 12, worker selected 40)"
-    ) in text
