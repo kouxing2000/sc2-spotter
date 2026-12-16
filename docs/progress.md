@@ -11852,3 +11852,39 @@ auto_step 替你造的建筑（你自己造的兵营、工厂也一样）SCV 死
 - 躲技能（effect_dodge）把正在造的 SCV 拉开超过 3 秒，也会派别人；它回来时原来那条造命令会怎样（游戏拒，还是也去接着造）没验证。
 - 看不见的敌人打死了 SCV、没打补给站：算安全，会再派一个过去，可能又被打死。“丢过建筑”那条只记建筑，不记 SCV。
 - 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md` 安全放置那节的第 4 条）。
+
+## 副驾自己放的半截建筑也接着造，你放的不管（2026-12-15；偏差 303）
+
+偏差 299 那节最后记的：auto_step 替你造的建筑，SCV 死了也停在半截；教练的 build 进度把在造的算“有了”（`BuildTracker.have`），auto_step 不会再造，也没人接着造。Steven 2026-12-15 被问到“SCV 死了的半截兵营要不要接着造”，答：“Only the copilot's”。
+
+**做了**（`copilot/macro/abandoned.py`，新文件；`copilot/macro/auto_step.py`、`copilot/macro/auto_supply.py`）。只管人族。
+
+1. **和偏差 299 共用一份代码**：判断没人造、安全不安全、派 SCV 右键接着造、被拒换人、2 秒没出现命令就结束 5 秒后再派，都从 auto_supply 搬到 `copilot/macro/abandoned.py`（`Finisher`、`safe_to_finish`、`worked_on`），auto_supply 和 auto_step 各有一个 `Finisher`。auto_supply 的行为没变：299 的 12 条单测只改了一行（`_resume_for` 现在是 `finisher.resume_for`），`SMART`、`TERRAN_BUILDS`、`RESUME_RETRY_S`、`TERRAN_WORKER` 照样能从 `auto_supply` 引；场景里补给站那三段的数字和 299 一样（见下面）。
+2. **怎么认得是 auto_step 自己放的**：auto_step 派 SCV 去造（建筑、气矿、基地）时，`step()` 记下这个东西的名字（`race.same_as`，例如 REFINERY 也认 REFINERYRICH）、位置（命令的点；气矿是那个气泉的位置）和发命令的时刻（`note_placing`）。之后每一步（`claim`）：在 `PLACED_WAIT_S`（45 秒）以内，那个位置 `SAME_SPOT`（1 格）以内出现一个这种类型、正在造的建筑，它的 tag 就记进 `placed`，从此按 tag 认，造完或者没了就删掉。45 秒里什么也没出现（命令被拒、SCV 半路死了）就忘掉这条记录。你放的建筑不会进 `placed`：auto_step 没有哪条命令指着它的位置；补给站也不会（auto_step 不造补给建筑，那是 auto_supply 的，299 已经管了）。
+3. **没人造、安全**：和 299 一样的判断（没有 SCV 的命令在它身上，进度 `macro.auto_step.abandoned_after_s` 3 秒没涨；它的位置 6 格内 60 秒没丢过建筑、看得见的敌人够不着、它自己 5 秒内没挨打；`macro.placement.safe: false` 也照样查），派最近的采矿 SCV（有不拿矿的用不拿的）右键它（`SMART`），游戏把命令变成 `TERRANBUILD_BARRACKS`、目标是这个兵营的 tag（场景里看到的），SCV 一开始造租约就结束（restore keep）。安全检查用建筑的半径当“一半大小”（auto_step 的建筑大小不一，SC2 量射程是从半径量的，比边长的一半稍大，保守）；auto_supply 照旧用 2×2 的一半。
+4. **“帮你造了”和每步的次数**：接着造不经过 build 步骤那条路：`tries`、`_ordered_at`、`made` 都不动，也不往 `helped` 里加，所以不算这一步多试一次，教练也不会再说一遍“帮你造了兵营”（那句在建筑放下、这一步算完成时已经说过一次）。赛后摘要那行有派过时多一句 `, N SCVs sent to finish its half-built ones`（`report()["resumes"]`）。
+5. **不安全**：不派人，也不另放一个（兵营比补给站贵），等安全了再派。这期间教练的 build 进度：半截的兵营是一个单位，那一步算完成，而且一直算（“有了单位就不再打开”），屏幕上 `Next:` 是下一步，教练不提这个兵营。**被打掉的话**（例如 auto_cancel 在它快被打爆时取消）：那一步还是算完成（build 进度的老规矩：被打掉的建筑不会让那一步重新打开，造完的兵营被打掉也一样），所以 auto_step 不会再放一个新的。这和任务说明里设想的“打掉以后 auto_step 照常再放一个”不一样；没改，要不要补造是另一件事，等 Steven 定。
+6. **你刚下过命令的 SCV 不拿**：租约管理器的规则 4（auto_step 的 `min_human_quiet_ms`，3000）；被拒的那个 5 秒内不再挑，下一步换一个。同一步里去接着造的 SCV 不会再被挑去造新的 build 步骤（`taken`）。只在 auto_step 是 auto 时管（`!step off` 时它整个不动，半截的也不管）。
+7. 配置 `macro.auto_step.finish_abandoned`（true；false 就是以前：半截的一直停着）、`abandoned_after_s`（3.0）（`config/default.yaml`、`copilot/config.py` 的 `AutoStepConfig`，注释里有 Steven 的原话）。`config/changed.yaml`：`copilot/macro/abandoned.py` 指到 `auto_supply.finish_abandoned` 和 `auto_step.finish_abandoned`；这两个键指到 `auto_step.finish_abandoned`。`config/suites.yaml`：lean 的 abandoned_depot 多 covers `auto_step.finish_abandoned`；`tests/test_suite_covers.py` 加了这个子功能。`Services.danger` 也接给了 auto_step（`tests/test_wiring.py` 查了）。
+
+**场景** `uv run copilot scenario abandoned_depot`（扩展的，`scenarios/abandoned_depot.py`；无人值守，非 realtime，墙钟 33–39 秒，以前 20–23 秒）。build 写到 `runs/`：0:30 一个兵营，别的没有（放在 0:30 而不是 12 人口：开局人口的建筑会让第一个补给站等它的钱，Z46）。auto_step 先关着，到第三段才开（`wait_s` 0、`late_s` 900：马上造）。六段接着跑，补给站那三段和 299 一样：
+
+- **off / on / unsafe**（补给站，299 的三段）：左上每次一样：关 10 秒 0.25 → 0.252、没人去；开 3.1 秒有 SCV 的 `TERRANBUILD_SUPPLYDEPOT` 在它身上，派 1 个，21.3 秒造完；不安全：没人去，新补给站在 (27,51)，离蟑螂 10.11（够得着的距离 7.625）。
+- **step_off**：auto_step 开、它的 `finish_abandoned` 关。它放下 build 的兵营（左上 (30.5,53.5)，在 `placed` 里），造到 25%（52.3 秒）时 debug 杀掉 SCV；10 秒后进度 0.251，没有 SCV 的命令在它身上，没造完。这一段 auto_step 下了 1 个命令（`made` 1），教练说了 1 次“帮你造了兵营”。
+- **step_on**：同一个兵营，打开 `finish_abandoned`：3.1 秒后有 SCV 的 `TERRANBUILD_BARRACKS` 在它身上，auto_step 派了 1 个，40.1 秒后造完；这一段 `made` 0、“帮你造了”0 次（不算新的一次、不再说）。
+- **human**：合成玩家（`scenarios/synthetic_human.py`，你的手）让一个采矿 SCV 在 (34.0,54.7) 造兵营（游戏回 `Success`，兵营在 (33.5,54.5)，不在 `placed` 里）；造到 25%（117.3 秒）时杀掉 SCV；10 秒后进度 0.251，没有 SCV 去，auto_step 一个也没派。
+- 两个出生点都 PASS：左上 `runs/scenario-abandoned_depot-20261215-185151`、`-185237`、`-185318`、`-185359`（四次数字一样）；右下 `-185434`（补给站 (61,34) 20.8 秒造完，兵营 (65.5,34.5) 3.1 秒派人、40.1 秒造完，你的兵营 (54.5,33.5) 没人管，不安全那段新补给站 (58,37)）。每局 ledger 6 条命令全有回声，没有被拒的。这几个 run 在 worktree 的 `runs/` 里。
+
+**单测** `tests/test_auto_step_finish.py`（15 条）：`SMART`、`TERRANBUILD_BARRACKS` / `REFINERY` 的建造命令和配置是真的；按位置、再按 tag 认自己的兵营，你的不认，造完就不管；气矿按气泉认，45 秒什么也没放下的命令忘掉；自己的半截兵营 3 秒没涨才派，派离得近、没拿矿的；右键只发一次，`tries`、`helped`、`made` 都不动，SCV 开始造租约就结束；SCV 的命令在它身上、进度在涨都不算；被拒换一个；命令一直没出现就结束，5 秒后再派；同一步接着造和新的 build 步骤不用同一个 SCV；你放的兵营从来不派；敌人够得着时不派、等着，走了就派；附近丢过建筑、自己刚挨打都不派，5 秒后派；`macro.placement.safe: false` 也照样查；`finish_abandoned: false` 不派（还认得）；神族、虫族不管。`tests/test_finish_abandoned.py`（299 的）全过。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3008 个）。`copilot suite lean --changed --dry-run` 挑了 16 项（不是整个 lean：`auto_supply.py` 的搬家带上了每个种族补人口的项目，加上 auto_step、abandoned_depot 和冒烟的三项），就跑了 `copilot suite lean --changed`（`runs/suite-lean-changed-20261215-185527`）：16 项全 PASS，448 秒（abandoned_depot 41 秒，auto_step 67 秒，safe_placement 36 秒，sim-t-tvz211 124 秒）。
+
+**偏差 303**：设计里没有这条。45 秒（`PLACED_WAIT_S`：去下一个分矿造基地是走得最远的）、1 格、用半径当一半大小是我定的；3 秒和 299 一样。
+
+### 已知问题、没做的
+
+- 被打掉的半截建筑：那一步还算完成，auto_step 不再放新的（上面第 5 条），等 Steven 定要不要补造。
+- 你自己把 SCV 从 auto_step 的兵营上拉走（不想造了），3 秒后副驾会派一个接着造（和 299 的补给站一样）。嫌烦就 `!step off` 或 `macro.auto_step.finish_abandoned: false`。
+- 按位置认：auto_step 的命令被拒以后 45 秒内你正好在同一个位置造同一种建筑，会被当成 auto_step 的（几乎不会）。
+- 场景只演了兵营：不安全的兵营、气矿、基地只有单测；SCV 右键半截的气矿和指挥中心游戏会不会接着造，没在游戏里验证。
+- 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md` 安全放置那节的第 4 条）。

@@ -25,10 +25,31 @@ CommandLedger (rule 4): a unit the human ordered within min_human_quiet_ms is le
 lease manager), and the human takes a lease back as usual. The coach says "帮你造了先知" once the
 step is done after its order (Coach.helpers), and "Copilot made: Oracle" on screen.
 remind: nothing of its own; the coach's build lines are the reminders.
+
+Its own half-built buildings (Steven, 2026-12-15, asked whether a half-built barracks whose SCV
+died should be finished: "Only the copilot's"; deviation 303; `finish_abandoned`), Terran only.
+A building whose SCV died stood half-built; the coach's build tracker counts it as there (an
+unfinished one is a unit: the step is done, and stays done), so auto_step never made it again
+and nobody finished it. Which buildings are its own: when it sends an SCV to build (a building,
+a gas building, a townhall), it notes the item and the spot (a gas building's: its geyser's);
+a structure of that type, being built, that stands within SAME_SPOT of that spot within
+PLACED_WAIT_S of the order is its own from then on, by its tag, until it is finished or gone. A
+building the human placed is never one (no order of auto_step's names its spot), nor one of
+auto_supply's. One of its own is abandoned and safe or not as in copilot/macro/abandoned.py
+(auto_supply's depots, deviation 299; its `abandoned_after_s`, 3 s):
+  safe     the nearest mining SCV (not carrying, if one is) right-clicks it (SMART) and builds
+           it on; the lease ends once the SCV builds. Not a try of the step and no "帮你造了"
+           again: the step was made when the building was placed
+  unsafe   left as it is, no other one placed (a barracks costs more than a depot), and
+           finished once it is safe again. Destroyed meanwhile (auto_cancel cancels one that is
+           dying): the build tracker keeps its step done (a destroyed building does not reopen
+           a step), so auto_step makes no other one, as for any building lost
+An SCV the human ordered within min_human_quiet_ms is not taken (the lease manager's rule 4).
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -39,7 +60,9 @@ from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.config import AutoStepConfig, seconds_to_loops
 from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.macro.abandoned import SAME_SPOT, TERRAN_WORKER, Finisher, safe_to_finish
 from copilot.macro.base import MacroBase, NextStep
+from copilot.macro.danger import Danger
 from copilot.micro.base import Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import Point, Snapshot, UnitView, distance
@@ -53,6 +76,9 @@ RETRY_S = 5.0
 LARVA = "LARVA"
 WARPGATE = "WARPGATE"
 GAS_BASE_RADIUS = 10.0  # a geyser this near a finished townhall is that base's
+# its own buildings (deviation 303): a structure placed at a spot it sent an SCV to within this
+# long of the order (the walk: a townhall at the next base is the farthest) is its own
+PLACED_WAIT_S = 45.0
 
 
 @dataclass(frozen=True)
@@ -89,9 +115,16 @@ class AutoStep(MacroBase):
         self.settle_loops = seconds_to_loops(ORDER_SETTLE_S)
         self.ask_after = 0  # the loop from which a spot may be asked for again (no_spot)
         self._loop = 0
+        # its own buildings (deviation 303): builder tag -> (the item's names, the spot, the loop
+        # of the order) until a structure stands there; then the structures' tags, unfinished
+        self._placing: dict[int, tuple[frozenset[str], Point, int]] = {}
+        self.placed: set[int] = set()
+        self.finisher = Finisher(TERRAN_WORKER)  # those abandoned, the SCVs sent to finish them
+        self.danger: Callable[[], Danger] | None = None  # wire(): Copilot.danger
 
     def wire(self, services: Services) -> None:
         self.build_step = services.build_step
+        self.danger = services.danger
 
     # ------------------------------------------------------------ what the step needs
 
@@ -115,10 +148,14 @@ class AutoStep(MacroBase):
             key=lambda u: u.tag,
         )
 
-    def builder(self, snap: Snapshot, spot: Point) -> UnitView | None:
-        """A mining worker (not carrying, when one is) nearest the spot."""
+    def builder(
+        self, snap: Snapshot, spot: Point, taken: set[int] | frozenset[int] = frozenset()
+    ) -> UnitView | None:
+        """A mining worker (not carrying, when one is) nearest the spot, not one in `taken`."""
         mining = [
-            u for u in self.workers(snap) if u.order and u.order.ability_id in self.race.mining_ids
+            u
+            for u in self.workers(snap)
+            if u.order and u.order.ability_id in self.race.mining_ids and u.tag not in taken
         ]
         mining = self.off_gas(mining, snap)
         pool = [u for u in mining if not u.is_carrying] or mining
@@ -141,7 +178,18 @@ class AutoStep(MacroBase):
         return self.build_step() if self.build_step is not None else None
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
+        """SCVs to finish its own abandoned buildings (deviation 303), then the build's step."""
         self._loop = snap.loop
+        self.claim(snap)
+        resume = self.resume_requests(snap) if self.finishes() else []
+        found = self.step_requests(snap, frozenset(r.tag for r in resume))
+        for request in found:  # an old resume's SCV (its lease ended otherwise) builds a step
+            self.finisher.resume_for.pop(request.tag, None)
+        return resume + found
+
+    def step_requests(self, snap: Snapshot, taken: frozenset[int]) -> list[LeaseRequest]:
+        """The build's step (the module docstring); not by a worker in `taken` (sent to finish a
+        building in this step)."""
         step = self.next_step()
         c = self.step_cfg
         stale = seconds_to_loops(c.max_duration_s) + self.settle_loops
@@ -162,7 +210,7 @@ class AutoStep(MacroBase):
         minerals, gas = self.budget.left(snap, self.id)
         if minerals < step.minerals or gas < step.vespene or step.supply_cost > snap.supply_left:
             return []
-        plan = self.plan(step, snap)
+        plan = self.plan(step, snap, taken)
         if plan is None:
             return []
         tag, command, structure, restore = plan
@@ -173,9 +221,12 @@ class AutoStep(MacroBase):
         request = self.request(tag, reason=f"the build's {step.item}, due {step.due_for_s:.0f} s")
         return [replace(request, structure=structure, restore=restore)]
 
-    def plan(self, step: NextStep, snap: Snapshot) -> tuple[int, Command, bool, Any] | None:
+    def plan(
+        self, step: NextStep, snap: Snapshot, taken: frozenset[int] = frozenset()
+    ) -> tuple[int, Command, bool, Any] | None:
         """(the tag to lease, its order, a building?, the restore) for the step, or None (not
-        now: nothing makes it, or the bot is still finding a spot)."""
+        now: nothing makes it, or the bot is still finding a spot). A builder is not one in
+        `taken`."""
         item = step.item
         if item in UpgradeId.__members__:
             return self.research_plan(item, snap)
@@ -195,7 +246,7 @@ class AutoStep(MacroBase):
             ability = info["ability"].value  # type: ignore[union-attr]
             m = maker.name
             if m == self.race.worker:
-                return self.building_plan(step, item, ability, snap)
+                return self.building_plan(step, item, ability, snap, taken)
             if m == LARVA:
                 free = self._commands
                 larva = sorted(
@@ -228,12 +279,17 @@ class AutoStep(MacroBase):
         return None
 
     def building_plan(
-        self, step: NextStep, item: str, ability: int, snap: Snapshot
+        self,
+        step: NextStep,
+        item: str,
+        ability: int,
+        snap: Snapshot,
+        taken: frozenset[int] = frozenset(),
     ) -> tuple[int, Command, bool, Any] | None:
         restore = "keep" if self.race.builder_stays else "prior"
         if item in self.race.gas_buildings:
             geyser = self.free_geyser(snap)
-            unit = self.builder(snap, geyser[1]) if geyser is not None else None
+            unit = self.builder(snap, geyser[1], taken) if geyser is not None else None
             if geyser is None or unit is None:
                 return None
             return unit.tag, Command(ability, target_tag=geyser[0]), False, restore
@@ -241,7 +297,7 @@ class AutoStep(MacroBase):
         spot = self.answered(step, item, how, ability)
         if spot is None:
             return None
-        unit = self.builder(snap, spot)
+        unit = self.builder(snap, spot, taken)
         if unit is None:
             return None
         self.spot = None  # used once
@@ -272,9 +328,82 @@ class AutoStep(MacroBase):
         self.wanted = None
         self.ask_after = loop + seconds_to_loops(ASK_AGAIN_S)
 
+    # ------------------------------------------------------------ its own buildings (303)
+
+    def finishes(self) -> bool:
+        """finish_abandoned is on and the race's worker builds all along (Terran's SCV)."""
+        return self.step_cfg.finish_abandoned and self.race.worker == TERRAN_WORKER
+
+    def note_placing(self, unit: UnitView, command: Command, item: str, snap: Snapshot) -> None:
+        """An SCV is sent to build `item` (Terran): the structure that stands at the order's
+        spot (a gas building's: its geyser's) will be auto_step's own."""
+        if unit.type_name != TERRAN_WORKER or item not in UnitTypeId.__members__:
+            return
+        spot = command.target_point
+        if spot is None and command.target_tag is not None:
+            spot = snap.geysers.get(command.target_tag)
+        if spot is not None:
+            self._placing[unit.tag] = (self.race.same_as(item), spot, snap.loop)
+
+    def claim(self, snap: Snapshot) -> None:
+        """A structure of a noted item, being built, within SAME_SPOT of its spot (within
+        PLACED_WAIT_S of the order) is auto_step's own from now on (`placed`), until it is
+        finished or gone. A noted order that placed nothing in that time is forgotten."""
+        wait = seconds_to_loops(PLACED_WAIT_S)
+        for builder, (names, spot, at) in list(self._placing.items()):
+            found = next(
+                (
+                    u
+                    for u in snap.own.values()
+                    if u.is_structure
+                    and u.type_name in names
+                    and u.build_progress < 1.0
+                    and distance(u.position, spot) < SAME_SPOT
+                ),
+                None,
+            )
+            if found is not None:
+                self.placed.add(found.tag)
+                del self._placing[builder]
+            elif snap.loop - at > wait:
+                del self._placing[builder]
+        own = snap.own
+        self.placed = {t for t in self.placed if t in own and own[t].build_progress < 1.0}
+
+    def abandoned(self, snap: Snapshot) -> list[UnitView]:
+        """This step's abandoned buildings of its own (copilot/macro/abandoned.py); which of
+        them are not safe is the finisher's `unsafe`. None while finishes() is off."""
+        f = self.finisher
+        if snap.loop == f.loop:
+            return f.abandoned
+        building = (
+            [snap.own[t] for t in sorted(self.placed) if snap.alive(t)] if self.finishes() else []
+        )
+        wait = self.step_cfg.abandoned_after_s
+        return f.scan(snap, building, wait, lambda u: self.safe(u, snap))
+
+    def safe(self, structure: UnitView, snap: Snapshot) -> bool:
+        """macro.placement's checks on its spot and not hit lately (abandoned.safe_to_finish),
+        for a building as wide as its radius (SC2 measures range from it; a little more than
+        half its side); safe when not wired (a test)."""
+        danger = self.danger() if self.danger is not None else None
+        return safe_to_finish(structure, snap, danger, structure.radius)
+
+    def resume_requests(self, snap: Snapshot) -> list[LeaseRequest]:
+        """A lease for the nearest mining SCV to each of its own safe abandoned buildings no SCV
+        was sent to within abandoned.RESUME_RETRY_S."""
+        self.abandoned(snap)
+        return self.finisher.requests(
+            snap,
+            lambda spot, taken: self.builder(snap, spot, taken),
+            lambda tag, reason: self.request(tag, reason=reason),
+        )
+
     # ------------------------------------------------------------ the lease
 
     def step(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
+        if unit.tag in self.finisher.resume_for:  # sent to finish its own building: SMART once,
+            return self.finisher.command(unit, lease)  # no try, no "帮你造了" (made already)
         if lease.last_issued is not None:
             return None
         command = self._commands.get(unit.tag)
@@ -286,9 +415,12 @@ class AutoStep(MacroBase):
         self.helped.append((index, item, snap.time))
         self.made += 1
         self.wanted = None
+        self.note_placing(unit, command, item, snap)
         return command
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
+        if unit.tag in self.finisher.resume_for:  # sent to finish its own building
+            return self.finisher.done(unit, lease, snap)
         issued = lease.last_issued
         if issued is None:
             return unit.tag not in self._commands  # nothing to send (cleared)
@@ -314,13 +446,19 @@ class AutoStep(MacroBase):
 
     def note_rejected(self, request: LeaseRequest, rule: int, loop: int) -> None:
         """The lease manager refused the unit (the human ordered it just now, it is leased...):
-        forget the order; the step is looked at again next time."""
+        forget the order; the step is looked at again next time. One sent to finish a building:
+        another SCV is picked next step (abandoned.Finisher.rejected)."""
+        if self.finisher.rejected(request.tag, loop):
+            return
         self._end(request.tag)
 
     def report(self) -> dict[str, Any]:
+        resumed = self.finisher.resumes
         return {
             "line": f"auto_step: {self.made} build steps made for you "
-            f"({len(self.tries)} steps tried)",
+            f"({len(self.tries)} steps tried)"
+            + (f", {resumed} SCVs sent to finish its half-built ones" if resumed else ""),
             "made": self.made,
             "steps": len(self.tries),
+            "resumes": resumed,
         }

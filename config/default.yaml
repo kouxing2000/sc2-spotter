@@ -552,6 +552,14 @@ macro:
     late_s: 90.0
     max_tries: 2
     placement_distance: 14.0
+    # Steven, 2026-12-15, asked whether a half-built barracks whose SCV died should be finished:
+    # "Only the copilot's" (deviation 303). Terran: a building auto_step placed itself (by its
+    # spot, then its tag) that no SCV builds and that has not risen for abandoned_after_s is
+    # abandoned. Safe (as for auto_supply's depots: macro.placement's checks, not hit lately):
+    # the nearest mining SCV finishes it. Not safe: left, no other one placed, finished once it
+    # is safe. A building you placed is never touched. false: as before (it sits half-built)
+    finish_abandoned: true
+    abandoned_after_s: 3.0
 
   auto_gas:
     mode: auto

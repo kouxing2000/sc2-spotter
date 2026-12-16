@@ -30,6 +30,8 @@ FEATURES = {
     "a visible enemy's reach, for auto_supply and auto_step (deviation 295)",
     "auto_supply.finish_abandoned": "macro.auto_supply.finish_abandoned: a Terran depot being "
     "built with no SCV is finished where safe, else not counted as on the way (deviation 299)",
+    "auto_step.finish_abandoned": "macro.auto_step.finish_abandoned: a Terran building auto_step "
+    "placed itself, being built with no SCV, is finished where safe; the human's never (303)",
     "idle_worker.balance": "a drying base's workers to another base (deviations 98, 99)",
     "coach.plan": "coach.plan: the build's game plan, when to defend or attack (deviation 178)",
     "coach.build_afford": "coach.build_afford: a step said again once affordable (deviation 179)",

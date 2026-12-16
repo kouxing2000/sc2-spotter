@@ -307,7 +307,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "abandoned_depot": (
         "scenarios.abandoned_depot",
         "plays Terran, fast: a depot's SCV killed mid-build; finish_abandoned off it sits, on an "
-        "SCV finishes it; near an enemy it is left and a new depot goes elsewhere (deviation 299)",
+        "SCV finishes it; near an enemy it is left and a new depot goes elsewhere (deviation 299); "
+        "auto_step's barracks the same, one the human placed is left alone (deviation 303)",
     ),
     "zerg_home": (
         "scenarios.zerg_home",

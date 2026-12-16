@@ -759,6 +759,14 @@ class AutoStepConfig(MacroBehaviorConfig):
     late_s: float = Field(default=90.0, ge=0.0)
     max_tries: int = Field(default=2, ge=1)
     placement_distance: float = Field(default=14.0, gt=0.0)
+    # Steven, 2026-12-15, asked whether a half-built barracks whose SCV died should be finished:
+    # "Only the copilot's" (deviation 303), Terran only: a building auto_step placed itself that
+    # no SCV builds for abandoned_after_s is abandoned. Safe (macro.placement's checks, as for
+    # auto_supply's depots): the nearest mining SCV is sent to finish it. Not safe: left, no
+    # other one placed, finished once safe. A building you placed is never touched. false: as
+    # before (it sits half-built)
+    finish_abandoned: bool = True
+    abandoned_after_s: float = Field(default=3.0, gt=0.0)
 
 
 class PlacementConfig(_Strict):

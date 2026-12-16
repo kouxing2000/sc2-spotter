@@ -158,7 +158,7 @@ def test_the_resume_is_a_right_click_and_ends_once_the_scv_builds() -> None:
     assert not s.done(walking, held, later)  # on its way
     building = builder_on(tag, 50)
     assert s.done(building, held, at(16.0, base(depot(), building)))
-    assert tag not in s._resume_for
+    assert tag not in s.finisher.resume_for
 
 
 def test_a_resume_that_never_shows_ends_and_is_asked_again_later() -> None:

@@ -74,8 +74,8 @@ class Services:
     tag_state: Callable[[int, int], TagState] | None = None  # (tag, loop) -> its state
     messages: Messages | None = None  # the coach's words, in the game's language
     # the copilot's buildings lost lately and the enemies in reach (Copilot.danger,
-    # copilot/macro/danger.py): auto_supply finishes an abandoned depot only where it is safe
-    # (deviation 299)
+    # copilot/macro/danger.py): auto_supply finishes an abandoned depot, auto_step one of its own
+    # half-built buildings, only where it is safe (deviations 299, 303)
     danger: Callable[[], Danger] | None = None
 
     def behavior(self, behavior_id: str) -> Behavior | None:

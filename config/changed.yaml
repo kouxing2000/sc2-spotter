@@ -133,6 +133,7 @@ paths:
   # macro
   copilot/macro/placement.py: [auto_supply, auto_step]  # the supply building's spot (bot.py answers for it), auto_step's spots
   copilot/macro/danger.py: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots (deviation 295), safe to finish (299); the pipeline keeps its memory
+  copilot/macro/abandoned.py: [auto_supply.finish_abandoned, auto_step.finish_abandoned]  # half-built ones finished: auto_supply's depots (299), auto_step's own (303)
   "copilot/macro/{id}.py": "{id}"
   "copilot/macro/**": core      # base.py, bases.py: every macro behavior
   # races: a cast or macro behavior per module
@@ -199,6 +200,8 @@ sections:
   macro.placement: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots (deviation 295), safe to finish an abandoned depot (299)
   macro.auto_supply.finish_abandoned: auto_supply.finish_abandoned  # deviation 299
   macro.auto_supply.abandoned_after_s: auto_supply.finish_abandoned
+  macro.auto_step.finish_abandoned: auto_step.finish_abandoned  # deviation 303
+  macro.auto_step.abandoned_after_s: auto_step.finish_abandoned
   "macro.{id}": "{id}"
   behaviors: core               # a key that is no behavior's
   macro: core
