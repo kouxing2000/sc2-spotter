@@ -12947,3 +12947,45 @@ Steven 在 master f959f36 上打 2v3 赢了（`runs/20261216-105245`，Slowdive_
 - 没做的：
   - 坦克死了以后，后面的坦克按 tag 排的位置会挪一格（`tank_spots` 按顺序分），又要收起来开过去。那局架起、收起这么多次，一部分是这个。没改。
   - 补给站那条没在长局里验证。
+
+## 选中的农民副驾不碰（2026-12-16；偏差 348）
+
+Steven 打 2v4（`runs/20261216-134841`）时说：“一个农民我还没选好要造什么，我的 B 或者 V 都已经被 cancel 了，好像被操控了一样”。查 `events.jsonl`：他用探机放下建筑以后，探机闲下来、还选着，idle_worker 就把它送回去采矿（主基地 145.3 秒放下、161.2 秒被拿走；水晶塔 193.7 → 207.1；星门 364.1 → 372.6）。给一个选中的单位发命令会把命令卡片重置，所以他打开的 B、V 菜单被关掉了。auto_supply、auto_gas 也会拿正在采矿的探机（这局 9 次、16 次），他选着的那个也可能被拿。auto_group 不是原因（这局 `buildings` 是关的，选着农民时它本来就等，偏差 204）。
+
+### 做了什么
+
+- **规则只有一处：`LeaseManager.leaves`**（`copilot/lease/manager.py`）。他选中的（`Snapshot.selected`，原始的 `is_selected`）己方农民，类型是 `BUILDING_WORKERS`（SCV、PROBE、DRONE，不含 MULE；`copilot/config.py`，`auto_group.wait_while_selected` 的默认值也改成用它），就是他的：
+  - 规则 0 拒绝任何行为对它的申请（“a worker he has selected”），所以没有行为能租到它。
+  - 已经租着它的行为：租约不结束（照常到时间、到 done），但他选着它的每一步，流水线不问这个行为的 `step`（`withholds`，`copilot/pipeline.py` 的 `_issue`），不发命令；租约结束时也不发恢复命令。他选了别的以后，租约还在的话照常接着发。
+  - 例外：`LeaseRequest.selected_ok`（行为的 `takes_selected`）。只有 scout_run 是 `True`：侦察键本来就是派他选中的兵，`!scout` 和侦察键照旧。
+  - 部队不受影响：选中的机枪兵、狂热者照样被躲毒爆、躲技能等微操接管。选中的农民现在也不躲毒爆、不躲技能（“没有行为能租到它”），这是按规则做的取舍，写进了手动测试里让 Steven 判断。
+- **挑农民的行为换下一个，不放弃**（`copilot/macro/base.py` 的 `left_alone`、`first_free`；`wire` 从 `Services.leaves` 拿到这个函数，所有覆盖了 `wire` 的 `MacroBase` 子类都补了 `super().wire(services)`）：
+  - idle_worker：选中的闲农民不申请，等他不选了再送（闲够 `idle_s` 的话下一步就送）；提前去新基地的、平衡人数时要挪的，也跳过选中的那个，挪下一个。
+  - auto_supply、auto_step 的 `builder`：按（是否带着矿、离位置多远）排序后取第一个没被选中的（和原来的挑法一样，只是跳过他选着的）。神族的 ProtossSupply 用的是同一个。
+  - auto_gas 的 `pick`（派去采气）和 `overfilled`（一个气上多了，派回去采矿）：同样排序后跳过选中的。
+  - auto_repair：护送修理和从矿上叫来修理的 SCV 跳过选中的；开自动修理的那一下（一个 toggle，也是命令）等他不选这个 SCV 了再开。
+  - 其他发命令的地方都查过：只有 `ledger.issue` 能发命令，调用处只有流水线的 `_issue`、租约管理器的恢复命令和队友（`copilot/teammate/teammate.py`，只给 2 号玩家的兵发，Steven 选不了队友的兵）。auto_group 本来就等（偏差 204）。
+- **群体命令**：Steven 之前要的“No, keep helping”（他框选建造的 SCV 和别的农民一起移动，副驾把建造命令再发一次）现在等他不选这些农民了再发，租约还在就发（auto_supply 的租约最长 8 秒）。
+- **配置**：`lease.leave_selected_workers: true`（默认开；写了 Steven 的原话），`false` 是原来的做法。
+- **记录**：每个行为放过一次就记一次（`left_alone`：`pick` 换了别的、`lease` 申请被拒、`wait` 租约这一步没发、`restore` 没发恢复命令）；同一个农民在他选着的这段时间里第一次被某个行为放过，`events.jsonl` 记 `selected_worker_left`（标签、类型、行为、哪一种、原因），他不选了记 `selected_worker_free`（哪些行为、多少秒）。摘要 `summary.json` 多一个 `selected_workers_left`（每个行为几次、各种几步），赛后文字多一行 `workers you had selected, left alone: idle_worker 1 times (pick 113 steps)`。
+
+### 测试
+
+- `tests/test_selected_worker.py`（12 个）：选中的闲 SCV 不被 idle_worker 拿，另一个被送去采矿，他不选了下一步就送，有 `selected_worker_left`、`selected_worker_free`；开关关掉照旧送；只有农民（不含 MULE、机枪兵）算；auto_supply 拿第二近的矿工；auto_gas 拿另外三个，关掉开关照旧拿最近的；群体命令后选着建造的 SCV 不重发，不选了重发一次；毒爆来时选中的机枪兵照样被接管、选中的 SCV 不被接管；已经被接管的 SCV 被选中以后不再收到命令、结束时不发恢复命令（关掉开关时它收到一次移动和一次恢复）；scout_run 的 `takes_selected`；三个种族里每个 `MacroBase` 都接上了 `manager.leaves`；摘要的那一行。
+- **场景 `scenario selected_worker`**（lean，`covers: [idle_worker, lease.leave_selected_workers]`）：神族打很简单的虫族，不是实时，auto_supply、auto_worker、auto_gas 关，auto_group 关（F1、F2 要用它的特征层）。造一个探机 P1 和一个狂热者，合成的人用 F1 选中 P1，有 100 矿时让 P1 造水晶塔（和 Steven 一样，原始命令，不走账本），再造一个闲着的探机 P2。P1 放下水晶塔后闲着、一直选着，10 秒内副驾不给它发命令、不租它；P2 被 idle_worker 送去采矿；然后 F2 选狂热者，P1 在 3 秒内被 idle_worker 送去采矿。
+  - 开着：PASS，`runs/scenario-selected_worker-20261216-142559`（这个 worktree 的 `runs/` 下，墙钟 22.5 秒）。P1 8.0 秒下命令，12.1 秒放下，一直选着到 22.2 秒，期间没有命令；P2 13.8 秒采矿；P1 22.3 秒采矿；idle_worker 放过 P1 113 步。
+  - 关掉开关（`--config` 一个 `lease: {leave_selected_workers: false}` 的覆盖文件）：FAIL 在 `untouched`，`runs/scenario-selected_worker-20261216-142630`：P1 放下水晶塔 1 秒后（13.2 秒，他下命令后 5 秒的 `min_human_quiet_ms` 刚过）就被 idle_worker 送去采矿，就是 Steven 那局的样子。
+  - 第一次跑（`runs/scenario-selected_worker-20261216-142509`）FAIL 是场景自己的错：把 P1 被选中之前（1.2 秒，刚造出来时 idle_worker 送它采矿）的命令也算进去了，改成从选中那一步开始算。
+
+### 检查
+
+- `ruff check .`：通过；`ruff format --check .`：462 个文件不用改；`mypy copilot spikes scenarios`：276 个文件没有问题；`copilot docs --check`：README 的功能表是最新的。
+- `pytest`（`SC2PATH` 指向空目录）：2876 个通过，82 秒。
+- `copilot suite lean --changed` 选的是整个 lean（`copilot/lease/*`、`pipeline.py`、`macro/base.py`、`micro/base.py`、`telemetry/*` 都是 core），所以只跑了一部分：`copilot suite lean --only logcheck,selected_worker,macro,protoss_macro,zerg_money,sim-t-tvz211,sim-p-sentryblink,scout_run,cocontrol`，9 个都 PASS（`runs/suite-lean-20261216-142800`，249 秒；selected_worker 27 秒，两个 simtest 各约 132 秒）。scout_run 是因为侦察键要能拿他选中的 SCV（`selected_ok`），cocontrol 是因为 auto_repair 和抢回。这几局的 `selected_workers_left` 都是空的（模拟的人不选农民）。整个 lean 由协调的会话跑。
+
+### 没验证的
+
+- 没人在键盘前试过：真的打开 B、V 菜单慢慢挑，菜单还会不会被别的东西关掉（`docs/manual-test.md` 末尾）。
+- `auto_group.buildings` 开着时（默认关），副驾每一步的命令都包在“存选择、发命令、还选择”里，还选择会把命令卡片重置，和这次的规则无关，选着农民也一样（见 `copilot/control/auto_group.py` 和 `copilot/lease/ledger.py` 的 SelectionWrap 说明）。
+- 选中的农民不躲毒爆、不躲技能，是照“没有行为能租它”做的；Steven 要是想让躲技能例外，改 `effect_dodge`、`baneling_split` 的 `takes_selected` 就行。
+- auto_step 的 `builder`（照 build 造建筑，虫族的工蜂变建筑也用它）和 auto_supply 的改法一样，但没有单独的单元测试或场景；auto_repair 的跳过也只有代码，没有单独的测试。

@@ -8,6 +8,8 @@ The details behind the feature tables in the [README](../README.md#features): wh
 
 You and the copilot control the same side at the same time. The copilot takes over a single unit for a moment, only when it has to, and hands it back the moment you give that unit an order. After you take a unit back, the copilot leaves it alone for 3 seconds; take it back again soon and the pause doubles (3, 6, 12 seconds). When two micro assists want the same unit, the order is: dodge spells, split against banelings, blink back, retreat.
 
+**A worker you have selected is yours**: while you have an SCV, probe or drone selected, the copilot sends it no command at all, so a build menu you have open (B, V) stays open. It does not send it back to mining or have it dodge; when it needs a worker for a depot, a pylon or gas it takes another one; once you select something else it carries on with this one too. Your army units are not affected: the micro assists still act on them while selected. The scout key is the one exception, since it sends the units you selected. Off: `lease.leave_selected_workers: false`.
+
 **On the screen**: units the copilot has taken over get a colored circle and a label (for example `AI-dodge`, `AI-split`); a line at the top left shows the copilot's state, with the build's next step below it. The build's next step is also sent to the team chat, in the coach's language. The text drawn on the game screen is always English (StarCraft II does not draw Chinese there).
 
 ![Marines taken over by the copilot, each with a circle and an AI-dodge label](media/dodge-storm.png)

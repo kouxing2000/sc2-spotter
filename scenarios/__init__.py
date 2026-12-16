@@ -181,6 +181,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "the scout key: an SCV scouts, reports, turns away when shot and mines after; a reaper "
         "watches their natural, says their army coming out, and is taken back",
     ),
+    "selected_worker": (
+        "scenarios.selected_worker",
+        "a probe you have selected is yours: it places your pylon and stays idle, untouched, "
+        "while another is sent to mine; let go, it is sent too (deviation 348)",
+    ),
     "kite_amove": (
         "scenarios.kite_amove",
         "kite under your attack-move: each kite command's echo, the raw order (idle|amove)",

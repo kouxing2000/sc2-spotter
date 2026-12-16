@@ -106,6 +106,7 @@ class AutoRepair(MacroBase):
     def wire(self, services: Services) -> None:
         """No repair that costs gas while there is none (test audit, 2026-11-25); how many SCVs
         by the build time (deviation 250)."""
+        super().wire(services)
         self.costs = services.cost_of
         self.build_time = services.build_time
 
@@ -263,13 +264,16 @@ class AutoRepair(MacroBase):
                 ),
                 key=lambda u: distance(u.position, target.position),
             )
-            picked: list[tuple[UnitView, RestoreMode]] = [(u, "keep") for u in escorts[:need]]
+            # an SCV he has selected is passed over for the next one (deviation 348)
+            picked: list[tuple[UnitView, RestoreMode]] = [
+                (u, "keep") for u in self.first_free(escorts, snap, need)
+            ]
             if len(picked) < need and mining and self.near_home(target, snap):
                 miners = sorted(
                     self.off_gas(mining, snap),
                     key=lambda u: (u.is_carrying, distance(u.position, target.position)),
                 )
-                picked += [(u, "prior") for u in miners[: need - len(picked)]]
+                picked += [(u, "prior") for u in self.first_free(miners, snap, need - len(picked))]
             reason = f"repair {target.type_name} {target.tag} at {target.health_percentage:.2f}"
             for scv, restore in picked:
                 self._planned[scv.tag] = target.tag
@@ -289,7 +293,7 @@ class AutoRepair(MacroBase):
         requests += [
             self.request(u.tag, reason="turn on repair autocast")
             for u in self.workers(snap)
-            if u.tag not in skip
+            if u.tag not in skip and not self.left_alone(u, snap)  # selected: later (348)
         ]
         return requests
 

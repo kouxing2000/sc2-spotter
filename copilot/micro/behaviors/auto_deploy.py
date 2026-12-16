@@ -315,6 +315,7 @@ class AutoDeploy(MacroBase):
     def wire(self, services: Services) -> None:
         """An observer (a wait_safe row) in danger is support_safety's, which takes it out
         of fire first ("挨打时先躲, 部署等它安全", 2026-11-26)."""
+        super().wire(services)
         safety = services.behavior("support_safety")
         if isinstance(safety, SupportSafety):
             self.unsafe = safety.exposed

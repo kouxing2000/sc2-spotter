@@ -285,6 +285,13 @@ def format_summary(summary: dict[str, Any]) -> str:
         )
         releases = ", ".join(f"{k} {v}" for k, v in sorted(b["releases"].items()))
         lines.append(f"    ended: {releases or 'none'}; over max_loops: {b['over_max_loops']}")
+    left = summary.get("selected_workers_left") or {}
+    if left:  # deviation 348: a worker you had selected was yours
+        rows = []
+        for behavior, row in sorted(left.items()):
+            steps = ", ".join(f"{k} {v}" for k, v in sorted(row.items()) if k != "times")
+            rows.append(f"{behavior} {row.get('times', 0)} times ({steps} steps)")
+        lines.append("  workers you had selected, left alone: " + "; ".join(rows))
     lines.extend(_coach_lines(summary))
     if summary.get("kill_switch_offs"):
         left = summary.get("kill_switch_leases_left", 0)

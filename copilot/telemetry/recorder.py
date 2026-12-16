@@ -225,6 +225,13 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
     rejections: dict[str, dict[str, int]] = {}
     for (behavior, rule), count in sorted(copilot.manager.rejections.items()):
         rejections.setdefault(behavior, {})[f"rule_{rule}"] = count
+    # workers he had selected that a behavior left alone (deviation 348): how many times (a
+    # worker and a selection of it), and the steps by what (pick, lease, wait, restore)
+    left: dict[str, dict[str, int]] = {
+        behavior: {"times": times} for behavior, times in sorted(copilot.manager.left_times.items())
+    }
+    for (behavior, what), steps in sorted(copilot.manager.left_alone.items()):
+        left.setdefault(behavior, {"times": 0})[what] = steps
     # Race hook: an auto_supply that picks its own spots sums them up (Protoss pylons)
     placement = copilot.hooks.placement
     auto_group = copilot.auto_group
@@ -234,6 +241,7 @@ def game_summary(copilot: Copilot) -> dict[str, Any]:
             "placement": placement.placement_summary() if placement is not None else None,
             "ledger": copilot.ledger.stats.as_dict(),
             "rejections_by_rule": rejections,
+            "selected_workers_left": left,
             "auto_supply_mode": copilot.switches.mode("auto_supply"),
             "behavior_errors": dict(copilot.behavior_errors),
             # the parts' total ms this game, the most first (rule 5: what makes a step slow)

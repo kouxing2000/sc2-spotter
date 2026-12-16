@@ -178,6 +178,7 @@ class AutoGas(MacroBase):
 
     def wire(self, services: Services) -> None:
         """What waits on gas, with the build's coming gas as a hint (deviation 163)."""
+        super().wire(services)
         self.demand = services.gas_soon
         self.watch = services.gas_wait
 
@@ -523,9 +524,9 @@ class AutoGas(MacroBase):
         # a base with miners gives its own (it waits for one to be free); only a base without
         # any takes the nearest from elsewhere
         pool = [u for u in (home or [u for u, _ in miners]) if self.free(u, snap, taken)]
-        if not pool:
-            return None
-        return min(pool, key=lambda u: (u.is_carrying, distance(u.position, gas.position), u.tag))
+        pool.sort(key=lambda u: (u.is_carrying, distance(u.position, gas.position), u.tag))
+        # one he has selected is his: the next one (deviation 348)
+        return next(iter(self.first_free(pool, snap)), None)
 
     def overfilled(
         self, snap: Snapshot, taken: set[int]
@@ -543,7 +544,7 @@ class AutoGas(MacroBase):
                 if g == gas.tag and t in snap.own and t not in taken and t not in self.last_human
             ]
             visible.sort(key=lambda u: (u.is_carrying, -distance(u.position, gas.position), u.tag))
-            out += [(u, gas, hall) for u in visible[:extra]]
+            out += [(u, gas, hall) for u in self.first_free(visible, snap, extra)]  # 348
         return out
 
     # ------------------------------------------------------------ the behavior

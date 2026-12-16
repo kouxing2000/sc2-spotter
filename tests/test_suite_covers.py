@@ -67,6 +67,9 @@ FEATURES = {
     "missing (deviation 250; terran_repair: a BC from 25% gets 4, repaired in about 15 s)",
     "lease.keep_channels": "lease.keep_channels: a unit casting a Yamato is taken by no other "
     "behavior (deviation 247; terran_yamato: each Yamato hits within 1.5 s of its order going)",
+    "lease.leave_selected_workers": "lease.leave_selected_workers: a worker he has selected is "
+    "his, no command to it (deviation 348; selected_worker: the probe that placed his pylon "
+    "stays idle and selected, another is sent to mine)",
 }
 
 # What kind of test an item is: not an id, allowed in `covers`.

@@ -242,6 +242,7 @@ class Copilot:
             messages=self.messages,
             danger=lambda: self.danger,  # made below; read when a behavior asks
             enabled=self.switches.enabled,
+            leaves=self.manager.leaves,  # a worker he has selected: pick another (348)
         )
         # each behavior takes what it needs (BehaviorBase.wire; a test's stand-in has none)
         for behavior in self.behaviors.values():
@@ -599,12 +600,13 @@ class Copilot:
 
     def _issue(self, snap: Snapshot) -> list[tuple[int, Command]]:
         """Stage 6: one command per active lease from its behavior, through the ledger (not
-        the same command again; a group order replaced it in the game: sent again)."""
+        the same command again; a group order replaced it in the game: sent again). Nothing to a
+        worker the human has selected (LeaseManager.withholds, deviation 348)."""
         issued_now: list[tuple[int, Command]] = []
         for lease in self.manager.active():
             unit = snap.own.get(lease.tag)
             behavior = self.behaviors.get(lease.behavior)
-            if unit is None or behavior is None:
+            if unit is None or behavior is None or self.manager.withholds(lease, snap):
                 continue
             command = self._guarded(lease.behavior, snap, None, behavior.step, unit, lease, snap)
             if command is None or self._repeats_last(command, lease):

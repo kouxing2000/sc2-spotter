@@ -122,6 +122,7 @@ class AutoQueens(MacroBase):
     def wire(self, services: Services) -> None:
         """follow_build (Z45): the build's current step, and auto_worker's rule for how long
         it keeps its minerals (Z39)."""
+        super().wire(services)
         self.build_step = services.build_step
         drones = services.behavior("auto_worker")
         self.drones = drones if isinstance(drones, AutoWorker) else None

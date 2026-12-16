@@ -123,6 +123,7 @@ class AutoStep(MacroBase):
         self.danger: Callable[[], Danger] | None = None  # wire(): Copilot.danger
 
     def wire(self, services: Services) -> None:
+        super().wire(services)
         self.build_step = services.build_step
         self.danger = services.danger
 
@@ -151,15 +152,16 @@ class AutoStep(MacroBase):
     def builder(
         self, snap: Snapshot, spot: Point, taken: set[int] | frozenset[int] = frozenset()
     ) -> UnitView | None:
-        """A mining worker (not carrying, when one is) nearest the spot, not one in `taken`."""
+        """A mining worker (not carrying, when one is) nearest the spot, not one in `taken`, nor
+        one he has selected (the next one then; deviation 348)."""
         mining = [
             u
             for u in self.workers(snap)
             if u.order and u.order.ability_id in self.race.mining_ids and u.tag not in taken
         ]
         mining = self.off_gas(mining, snap)
-        pool = [u for u in mining if not u.is_carrying] or mining
-        return min(pool, key=lambda u: distance(u.position, spot)) if pool else None
+        ranked = sorted(mining, key=lambda u: (u.is_carrying, distance(u.position, spot)))
+        return next(iter(self.first_free(ranked, snap)), None)
 
     def free_geyser(self, snap: Snapshot) -> tuple[int, Point] | None:
         halls = [u.position for u in self.townhalls(snap)]

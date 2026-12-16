@@ -172,6 +172,8 @@ lean:
         covers: [auto_deploy]
       - scout_run: scenario scout_run  # the scout key (2026-12-07): an SCV's route, report, shot and home; a reaper on watch, taken back
         covers: [scout_run, scout_after, scout_key, scout_run.watch, takeback]
+      - selected_worker: scenario selected_worker  # a probe he has selected is his: no command, another sent to mine (2026-12-16; deviation 348)
+        covers: [idle_worker, lease.leave_selected_workers]
 
 nightly:
   about: the lean suite, the other scenarios, the 27 builds' simtests and the 12 2v2 value games (not strict), about 67 minutes start to end (two games at a time; about 129 of games)

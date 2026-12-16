@@ -173,6 +173,7 @@ class AutoChrono(MacroBase):
         self.on_path: Counter[str] = Counter()  # by why (plan, chrono, build)
 
     def wire(self, services: Services) -> None:
+        super().wire(services)
         self.key_path = services.key_path
         self.build_time = services.build_time
         self.messages = services.messages

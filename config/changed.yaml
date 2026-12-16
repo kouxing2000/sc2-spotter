@@ -207,6 +207,7 @@ sections:
   game: core
   teammate: smoke              # the 2v2 teammate's settings (copilot/teammate/)
   lease.keep_channels: lease.keep_channels
+  lease.leave_selected_workers: lease.leave_selected_workers  # a worker he has selected (deviation 348)
   lease: core
   intent: core
   "behaviors.{id}": "{id}"
