@@ -12717,45 +12717,6 @@ Steven 在 master 上打 2v3（`runs/20261216-092116`，种子 9），1:02 退�
 - 检查：S10v 改之后 2v3（`-092835`）、2v4（`-093104`）都 PASS，集结点离基地 6–7.4 格，新农民去 7.0–7.6 格外的矿；出生点和改之前一样，种子表不变。模拟局 `copilot simtest --mode 2v3 --race protoss --vs random --difficulty Medium --minutes 3 --seed 4`（SC2 种子 9，`runs/simtest-protoss-20261216-093227`，墙钟 94 秒）：1:00 时 16 个农民 16 个在家采矿（Steven 那局 16 个里 13 个），之后气矿和分矿开了也都在家，3:00 时 24 个农民。
 - 1v2、1v3 的图不挪单位，没有这个问题。
 
-## 队友：聊天里不再刷 CHEAT 行，电脑的 AI 不再指挥队友的兵，补给站不再卡在 181（2026-12-16；偏差 345）
-
-Steven 在 master f959f36 上打 2v3 赢了（`runs/20261216-105245`，Slowdive_2v3，16:44）。他抱怨聊天里全是 “Set Unit Value By Tag ... life”，该给他的提示看不到（“其实我前面想抱怨的就是set unit valuevbytag life这样的”）。同一局还有三件事要查：`teammate_echo_missing` 193 个；13:00 以后队友停在 181/181 人口，晶矿从 9,000 涨到 20,000 没花；on_step p95 38 毫秒（预算 20）。
-
-- **门的信号**（spike S10w）：
-  - 原因：队友每次花钱前，copilot 用 `debug_set_unit_value` 改门标记的血量（S10p），SC2 每次在聊天里打一行 “CHEAT us: SetUnitValueByTag Life ...”，那局 159 次。
-  - 改：地图在 2 号出生点放一只看不见、点不到、不会动的小动物（Scantipede，生命上限 BANK_LIFE + 4，`bank_marker` 认作 "signal"）。copilot 给它下一个 STOP（经 CommandLedger，行为 `teammate:gate`），地图的触发器听到这个指令就开门 GATE_LOOPS 帧。银行触发器只倒数，不再读门的血量。原始指令不在聊天里打字（截图对比见 S10w）。
-  - 偏差：设计（S10p）的信号是 debug 请求，现在是单位指令。门标记（InvisibleTargetDummy）不接指令，加 stop 技能也不行，所以多了一个单位。
-  - GATE_LOOPS 4 → 5：指令的触发器在下指令那一帧就跑，比 debug 信号早一帧，copilot 下一步看到时只剩 2 帧。窗口长一帧（约 0.04 秒），Steven 在窗口里的下单能用队友的钱（漏洞和以前一样，S10p），也就长了这一帧。
-  - 规则没变：你花不了队友的钱（门关着时 2 → 1 的花钱权限关着）；你不到 400 晶矿时，队友借不到你的（`LEND_ABOVE`，地图自己管）。
-- **电脑的 AI 不再指挥队友的兵**（spike S10x）：
-  - 原因：2 号的战役 AI 会守家（S10e），也指挥队友的坦克，打起来就把坦克架起来。copilot 不知道，又把坦克开去自己的位置、收起来，那局坦克架起 288 次、收起 262 次。对 AI 刚架起的坦克下 MOVE 是 NotSupported，正在架起时下的 UNSIEGE 是 CantQueueThatOrder。
-  - 改：地图每 0.5 秒对 2 号除农民以外的单位调 `AISetUnitScriptControlled(u, true)`，AI 就不管它们了（S10x：八辆坦克 AI 架了 8 辆，这样以后 0 辆）。农民照旧归 AI：被打时还手，闲着的去采矿（S10e）。
-  - 偏差：以前 AI 会把闲着的兵派去守家（偏差 331 的已知问题那一条），现在只有队友自己的防守（plan 的 defend）。
-- **坦克的 MOVE 没有回声**（spike S10x）：
-  - 原因：游戏会扔掉一个单位已经有的同一个 MOVE，不回声。copilot 给自己的单位会跳过（`BurnySink` 的 SAME_ORDER），但看不到队友单位的指令；`_tanks` 每 TANK_REORDER_S（6 秒）把同一个 MOVE 再发一次，坦克还在路上，这个就丢了。那局的 185 个就是这些（常常一帧 9 到 20 个，是一批坦克一起重发）。另外 5 个 UNSIEGE 是 AI 架坦克那件事。
-  - 改：同一个 MOVE，只有坦克 TANK_REORDER_S 内没有再靠近 TANK_PROGRESS（1 格）时才重发（卡住了或指令真丢了）。其他指令照旧 6 秒。
-  - 另加：回声里点了队友单位、但对不上它发的指令的，记一条 `teammate_echo_other`。查这件事时用来确认没有别的指令替换了坦克的 MOVE，模拟局里只有三条基地集结。没回声的事件里也记下单位当时的类型和位置。
-- **13:00 以后不造补给站**：
-  - 原因：从 9:20 起，主基地周围离得最近的 24 个补给站位置（`_terran_spots` 只问前 24 个）每 6 秒问一次，全是 CantBuildLocationInvalid。那局 `placement:44` 1160 次、通过 134 次，最后一个补给站在 9:20。181 = 17 个补给站 + 3 个基地，人口满了，兵也造不了，钱就攒下来了。
-  - 改：一个位置失败 SPOT_FAILS（3）次就不再问，接着问下一批。主基地周围满了，就问它其他基地周围（7–12 格，避开那片矿）。全都不再问了，就全部重来（比如有架起的坦克挡着）。
-  - 只有单测，没在长局里试过：模拟局最长 6 分钟，到不了那里。
-- **on_step p95 38 毫秒**：
-  - 没找到哪个单独的毛病，是随单位数涨的。全局平均每步：snapshot 6.6 毫秒（其中你的单位 1.8、盟友的 1.7、矿 0.9、位置 0.8），队友 4.4，idle_worker 2.1，auto_worker 0.7，摆放查询 0.6，教练 0.5。
-  - p50 从开局的 6 毫秒涨到 11 分钟时 22、15 分钟时 25–34。15.8 分钟那 100 步：snapshot 11.7（你的单位 5.1：航母和它的拦截机都是单位；盟友的 3.0），队友 6.3，idle_worker 4.3，kite 1.4，教练 1.0。
-  - 6 分钟的 2v3 模拟局是 p95 16–18 毫秒。补给站那条修好以后，每 6 秒 24 个注定失败的摆放查询也少了。真要压下来，得做一次后期的 profile（snapshot 的逐单位开销、队友和 idle_worker），这里没做。
-- 还有一种系统行：“本地玩家采集的资源将平分给盟友”，是借钱开关（你过 400 晶矿时开、关）打的，那局 16 分钟里约 9 次。没改。
-- 地图：九张 `*_2v2_teammate` 和 `Slowdive_2v3`、`Slowdive_2v4` 已经重新生成。旧的图 `copilot` 不让打（`teams.map_problem`：“made before 2026-12-16 ... make it again with `copilot maps make-team ...`”），看脚本里有没有 `GATE_SIGNAL` 和 `ARMY_SCRIPT` 两行注释。**master f959f36 的代码配不上新图**：门打不开，队友的花钱指令都会被拒，要合了这次提交才行。
-- 检查：
-  - S10w、S10x 的结果见 `docs/spike-results.md`。
-  - 模拟局 2v3 种子 4、3 分钟（`runs/simtest-protoss-20261216-115002`）：队友和改之前一模一样，gate_signals 都是 28，聊天里没有 CHEAT 行。
-  - 模拟局 2v3 种子 1、6 分钟，同一个种子三次：
-    - `-115636`（只改了门）：没回声 8 个坦克 + 1 个气，2 个 CantQueueThatOrder。
-    - `-121623`（AI 不管兵）：10 个，没有拒绝。
-    - `-122657`（全改了）：0 个，每辆坦克一个 MOVE，44 个农民，86 人口，gate_signals 79（前两次 76）。
-  - 测试在 `tests/test_teammate.py`（信号单位、触发器、AI 那段、坦克只在不再靠近时重发）和 `tests/test_team_vs_more.py`（失败的位置不再问、其他基地周围、全都不问了就重来）。
-- 没做的：
-  - 坦克死了以后，后面的坦克按 tag 排的位置会挪一格（`tank_spots` 按顺序分），又要收起来开过去。那局架起、收起这么多次，一部分是这个。没改。
-  - 补给站那条没在长局里验证。
 ## 聊天只留 build 和作战计划；空闲生产只说一种兵、不重复（2026-12-16；偏差 344）
 
 Steven 打完 2v3（`runs/20261216-105245`，teamcarrier）说：“好像有很多 debug 信息，导致我看不清楚我应该收到的指令”。他后来说清楚：“我前面想抱怨的就是 set unit value by tag life 这样的”（队友的经济闸门的调试字，2v2 那边改），对其余的聊天说“也精简”。屏幕上的圈、标签、状态行、教练行都不动（他说“单位上的圈和字这种还好”）。
@@ -12838,3 +12799,43 @@ Steven 2026-12-16：“我觉得同时我们需要一个大而深度的测试评
   - A5：`spend` 的 `covers` 加 `coach.build_skip`、`coach.upgrade_next`（场景本来就判这两条），`NOT_IN_LEAN` 去掉它们。
 - **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 2805 个全过；lean 全量一次 74 项全过。
 - **发现但没改（产品代码，不在这次范围）**：航母在补拦截机时被 `air_focus` 或 `armed_first` 接管，接管前的命令是 `BUILD_INTERCEPTORS`（1042）；放手时照原样恢复，游戏回 `NotSupported`，这艘航母被所有行为躲开 10 秒（`refused_backoff`），你的 A 地板也没恢复。合局修好之前每局都出现（`runs/scenario-together-p-air-20261216-1009*` 到 `-1015*` 的 `events.jsonl`）；真实对局里航母打完一仗补拦截机时会碰到。
+
+## 队友：聊天里不再刷 CHEAT 行，电脑的 AI 不再指挥队友的兵，补给站不再卡在 181（2026-12-16；偏差 345）
+
+Steven 在 master f959f36 上打 2v3 赢了（`runs/20261216-105245`，Slowdive_2v3，16:44）。他抱怨聊天里全是 “Set Unit Value By Tag ... life”，该给他的提示看不到（“其实我前面想抱怨的就是set unit valuevbytag life这样的”）。同一局还有三件事要查：`teammate_echo_missing` 193 个；13:00 以后队友停在 181/181 人口，晶矿从 9,000 涨到 20,000 没花；on_step p95 38 毫秒（预算 20）。
+
+- **门的信号**（spike S10w）：
+  - 原因：队友每次花钱前，copilot 用 `debug_set_unit_value` 改门标记的血量（S10p），SC2 每次在聊天里打一行 “CHEAT us: SetUnitValueByTag Life ...”，那局 159 次。
+  - 改：地图在 2 号出生点放一只看不见、点不到、不会动的小动物（Scantipede，生命上限 BANK_LIFE + 4，`bank_marker` 认作 "signal"）。copilot 给它下一个 STOP（经 CommandLedger，行为 `teammate:gate`），地图的触发器听到这个指令就开门 GATE_LOOPS 帧。银行触发器只倒数，不再读门的血量。原始指令不在聊天里打字（截图对比见 S10w）。
+  - 偏差：设计（S10p）的信号是 debug 请求，现在是单位指令。门标记（InvisibleTargetDummy）不接指令，加 stop 技能也不行，所以多了一个单位。
+  - GATE_LOOPS 4 → 5：指令的触发器在下指令那一帧就跑，比 debug 信号早一帧，copilot 下一步看到时只剩 2 帧。窗口长一帧（约 0.04 秒），Steven 在窗口里的下单能用队友的钱（漏洞和以前一样，S10p），也就长了这一帧。
+  - 规则没变：你花不了队友的钱（门关着时 2 → 1 的花钱权限关着）；你不到 400 晶矿时，队友借不到你的（`LEND_ABOVE`，地图自己管）。
+- **电脑的 AI 不再指挥队友的兵**（spike S10x）：
+  - 原因：2 号的战役 AI 会守家（S10e），也指挥队友的坦克，打起来就把坦克架起来。copilot 不知道，又把坦克开去自己的位置、收起来，那局坦克架起 288 次、收起 262 次。对 AI 刚架起的坦克下 MOVE 是 NotSupported，正在架起时下的 UNSIEGE 是 CantQueueThatOrder。
+  - 改：地图每 0.5 秒对 2 号除农民以外的单位调 `AISetUnitScriptControlled(u, true)`，AI 就不管它们了（S10x：八辆坦克 AI 架了 8 辆，这样以后 0 辆）。农民照旧归 AI：被打时还手，闲着的去采矿（S10e）。
+  - 偏差：以前 AI 会把闲着的兵派去守家（偏差 331 的已知问题那一条），现在只有队友自己的防守（plan 的 defend）。
+- **坦克的 MOVE 没有回声**（spike S10x）：
+  - 原因：游戏会扔掉一个单位已经有的同一个 MOVE，不回声。copilot 给自己的单位会跳过（`BurnySink` 的 SAME_ORDER），但看不到队友单位的指令；`_tanks` 每 TANK_REORDER_S（6 秒）把同一个 MOVE 再发一次，坦克还在路上，这个就丢了。那局的 185 个就是这些（常常一帧 9 到 20 个，是一批坦克一起重发）。另外 5 个 UNSIEGE 是 AI 架坦克那件事。
+  - 改：同一个 MOVE，只有坦克 TANK_REORDER_S 内没有再靠近 TANK_PROGRESS（1 格）时才重发（卡住了或指令真丢了）。其他指令照旧 6 秒。
+  - 另加：回声里点了队友单位、但对不上它发的指令的，记一条 `teammate_echo_other`。查这件事时用来确认没有别的指令替换了坦克的 MOVE，模拟局里只有三条基地集结。没回声的事件里也记下单位当时的类型和位置。
+- **13:00 以后不造补给站**：
+  - 原因：从 9:20 起，主基地周围离得最近的 24 个补给站位置（`_terran_spots` 只问前 24 个）每 6 秒问一次，全是 CantBuildLocationInvalid。那局 `placement:44` 1160 次、通过 134 次，最后一个补给站在 9:20。181 = 17 个补给站 + 3 个基地，人口满了，兵也造不了，钱就攒下来了。
+  - 改：一个位置失败 SPOT_FAILS（3）次就不再问，接着问下一批。主基地周围满了，就问它其他基地周围（7–12 格，避开那片矿）。全都不再问了，就全部重来（比如有架起的坦克挡着）。
+  - 只有单测，没在长局里试过：模拟局最长 6 分钟，到不了那里。
+- **on_step p95 38 毫秒**：
+  - 没找到哪个单独的毛病，是随单位数涨的。全局平均每步：snapshot 6.6 毫秒（其中你的单位 1.8、盟友的 1.7、矿 0.9、位置 0.8），队友 4.4，idle_worker 2.1，auto_worker 0.7，摆放查询 0.6，教练 0.5。
+  - p50 从开局的 6 毫秒涨到 11 分钟时 22、15 分钟时 25–34。15.8 分钟那 100 步：snapshot 11.7（你的单位 5.1：航母和它的拦截机都是单位；盟友的 3.0），队友 6.3，idle_worker 4.3，kite 1.4，教练 1.0。
+  - 6 分钟的 2v3 模拟局是 p95 16–18 毫秒。补给站那条修好以后，每 6 秒 24 个注定失败的摆放查询也少了。真要压下来，得做一次后期的 profile（snapshot 的逐单位开销、队友和 idle_worker），这里没做。
+- 还有一种系统行：“本地玩家采集的资源将平分给盟友”，是借钱开关（你过 400 晶矿时开、关）打的，那局 16 分钟里约 9 次。没改。
+- 地图：九张 `*_2v2_teammate` 和 `Slowdive_2v3`、`Slowdive_2v4` 已经重新生成。旧的图 `copilot` 不让打（`teams.map_problem`：“made before 2026-12-16 ... make it again with `copilot maps make-team ...`”），看脚本里有没有 `GATE_SIGNAL` 和 `ARMY_SCRIPT` 两行注释。**master f959f36 的代码配不上新图**：门打不开，队友的花钱指令都会被拒，要合了这次提交才行。
+- 检查：
+  - S10w、S10x 的结果见 `docs/spike-results.md`。
+  - 模拟局 2v3 种子 4、3 分钟（`runs/simtest-protoss-20261216-115002`）：队友和改之前一模一样，gate_signals 都是 28，聊天里没有 CHEAT 行。
+  - 模拟局 2v3 种子 1、6 分钟，同一个种子三次：
+    - `-115636`（只改了门）：没回声 8 个坦克 + 1 个气，2 个 CantQueueThatOrder。
+    - `-121623`（AI 不管兵）：10 个，没有拒绝。
+    - `-122657`（全改了）：0 个，每辆坦克一个 MOVE，44 个农民，86 人口，gate_signals 79（前两次 76）。
+  - 测试在 `tests/test_teammate.py`（信号单位、触发器、AI 那段、坦克只在不再靠近时重发）和 `tests/test_team_vs_more.py`（失败的位置不再问、其他基地周围、全都不问了就重来）。
+- 没做的：
+  - 坦克死了以后，后面的坦克按 tag 排的位置会挪一格（`tank_spots` 按顺序分），又要收起来开过去。那局架起、收起这么多次，一部分是这个。没改。
+  - 补给站那条没在长局里验证。
