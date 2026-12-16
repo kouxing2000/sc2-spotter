@@ -184,6 +184,9 @@ class Coach:
             {k: list(v) for k, v in race.aliases.items()} if race is not None else {}
         )
         self.enabled = cfg.enabled and race is not None
+        # 1v2, 1v3 on a map config/map_terrain.yaml found open (the bot sets it; deviation 315)
+        self.open_map_now = False
+        self._open_map_said = False
         self.facts = facts if facts is not None else GameFacts()
         self.build = build
         self._first: Snapshot | None = None  # the game's first snapshot (start counts)
@@ -536,6 +539,7 @@ class Coach:
             "build_behind": self._build_behind,
             "build_skip": self._take_skip_line,
             "expand_soon": self._expand_soon,
+            "open_map": self._open_map,
             "building_lost": self._building_lost,
             "build_prereq": self._build_prereq,
             "supply_soon": lambda s: (
@@ -897,6 +901,15 @@ class Coach:
     def _building_lost(self, snap: Snapshot) -> Line | None:
         return rules_lost.building_lost(self, snap)
 
+    def _open_map(self, snap: Snapshot) -> Line | None:
+        """1v2, 1v3 on an open map (the bot sets `open_map_now` at the start; deviation 315):
+        once, after_s into the game."""
+        if not self.open_map_now or self._open_map_said:
+            return None
+        if snap.time < self.cfg.open_map.after_s:
+            return None
+        return self.messages.reminder("open_map"), None
+
     def gas_soon(self, snap: Snapshot, window_s: float, supply_rate: float) -> GasSoon | None:
         return economy.gas_soon(self, snap, window_s, supply_rate)
 
@@ -952,6 +965,9 @@ class Coach:
             return
         if rule == "building_lost":
             rules_lost.fired(self, snap)
+            return
+        if rule == "open_map":
+            self._open_map_said = True
             return
         step = self.status.current if self.status is not None else None
         if step is None:

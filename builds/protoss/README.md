@@ -32,6 +32,12 @@ then "航母打大部队"):
 | `pvtcarrier` | PvT | (2026-12-15, Steven: "三个 build……可以加") zuka's carrier and zealot macro (Spawning Tool 121421, patch 4.11): oracle and phoenix, fleet beacon and a second stargate ~4:10, carriers from ~4:57, third ~5:26, charge and +1 air ~7:10, eight gates, archons; attack with eight carriers and +1 |
 | `tempest` | PvZ | (same day) Harstem's tempest opening (Spawning Tool 150068, patch 4.11): two tempests harass ~4:44, void rays and flux vanes; ours from ~6:30: a mothership, more tempests, +2 air (no sourced build has a mothership) |
 
+For you alone against two or three computers (2026-12-15, Steven: "航母 1 打 3 到底是一个什么样的防守策略呀？……包括是不是要堵路口什么的？"):
+
+| key | matchup | what |
+| --- | --- | --- |
+| `carrierturtle` | 1v2, 1v3 | ours (no sourced build turtles against several; cannons before a stargate as in Spawning Tool 84641): a forge at ~1:25, two cannons and two batteries at the natural and a cannon in the main by ~2:30, two void rays hold, fleet beacon ~4:00, two then three stargates of carriers on two bases, the third after six carriers, out with twelve carriers and +2. A wall only where the natural has a choke (`config/map_terrain.yaml`: FearandFaithLE, RustBucketLE; Flat128 has none) |
+
 Practice builds (兵种专练, same day: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点"): one unit early and all game, its `army` built around it, a `plan` that uses it:
 
 | key | matchup | what |

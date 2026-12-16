@@ -77,6 +77,7 @@ from scenarios.sim_races import (
     TOWNHALLS,
     Hands,
     Sent,
+    base_of,
     is_swap,
     pending,
     raw_orders,
@@ -396,7 +397,10 @@ class SimPlayer:
             return await self.hands.research(UpgradeId[step.item])
         swap = is_swap(step)  # an add-on swap: whose add-on, from the build
         donor = swap_donor(self._steps, step) if swap else None
-        return await self.hands.make(UnitTypeId[step.item], swap=swap, donor=donor, fit=True)
+        base = base_of(step) if self.hands.race == "protoss" else None  # its words: where
+        return await self.hands.make(
+            UnitTypeId[step.item], swap=swap, donor=donor, fit=True, base=base
+        )
 
     async def _come_back(self, bot: CopilotBot) -> bool:
         """A skipped step the player comes back to: after the coach's line about it (and the

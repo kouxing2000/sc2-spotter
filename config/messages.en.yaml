@@ -45,6 +45,7 @@ reminders:
   map_base_6: "the sixth"
   map_base_7: "the seventh"
   map_base_8: "the eighth"
+  open_map: "Open map: no choke to hold, no rocks in the way. Hard alone against several"   # 1v2/1v3 on an open map (deviation 315)
   repair: "A building is damaged: repair it"
   unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire (Steven 2026-11-25)
   unseen_fire: "Unseen enemies are shooting: pull back or get vision"

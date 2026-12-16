@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from copilot.assists import Catalog
     from copilot.coach.library import Library
     from copilot.config import Config
+    from copilot.map_terrain import Table
 
 LAST_PATH = REPO_ROOT / "runs" / "start-last.json"
 # The window's own settings in it, not a game's choices: a game saved (save_last) keeps them.
@@ -273,16 +274,34 @@ def start_count(entry: MapEntry) -> int:
     return (preview.start_locations or 0) if preview is not None else 0
 
 
+ALONE = ("1v2", "1v3")  # you alone: the maps config/map_terrain.yaml says fit (deviation 315)
+
+
 def maps_for_mode(
-    maps: Sequence[MapEntry], mode: str, starts: Callable[[MapEntry], int] | None = None
+    maps: Sequence[MapEntry],
+    mode: str,
+    starts: Callable[[MapEntry], int] | None = None,
+    table: Table | None = None,
 ) -> list[MapEntry]:
     """1v1: every map but the team maps (on one, player 2 is our ally); a team mode: its team
-    maps with a start location for every player."""
+    maps with a start location for every player. 1v2, 1v3 (Steven, 2026-12-15: a choke to
+    hold, rocks in the way, or an island): the ones config/map_terrain.yaml says fit, in its
+    order, then any it has not surveyed; one it found open is left out (`--map` still plays
+    it; the coach says so once). None of them fits: all, as before."""
     if mode == ONE_V_ONE:
         return [m for m in maps if team_mode(m) is None]
     count = starts or start_count
     players = players_in(mode)
-    return [m for m in maps if team_mode(m) == mode and count(m) >= players]
+    found = [m for m in maps if team_mode(m) == mode and count(m) >= players]
+    if mode not in ALONE:
+        return found
+    if table is None:
+        from copilot.map_terrain import read_table
+
+        table = read_table()
+    fit = sorted((m for m in found if table.fits(m.name)), key=lambda m: table.order(m.name))
+    unknown = [m for m in found if table.fits(m.name) is None]
+    return fit + unknown if fit else found
 
 
 def available_modes(

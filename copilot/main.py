@@ -516,6 +516,75 @@ def _cmd_maps(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_maps_survey(args: argparse.Namespace) -> int:
+    """survey: each map's ground read from SC2 once (runs/map-survey/), measured
+    (copilot/map_terrain.py), the table saved in config/map_terrain.yaml and printed."""
+    from copilot.config import REPO_ROOT
+    from copilot.game_lock import DEFAULT_SLOTS, EXIT_BUSY, GameLockHeld
+    from copilot.map_preview import read_preview, start_points
+    from copilot.map_survey import SURVEY_DIR, survey
+    from copilot.map_terrain import Rules, load, measure, read_raw, row, save, with_starts
+    from copilot.team_maps import slots_problem
+
+    folder = preflight.maps_folder()
+    if folder is None:
+        print("no Maps folder", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    files = {f.stem: f for f in reversed(list(preflight.map_files(folder)))}
+    if args.maps:
+        names = list(args.maps)
+    else:
+        previews = {n: read_preview(f) for n, f in files.items() if f.parent.name != "Teams"}
+        names = [n for n, p in previews.items() if p is not None and (p.start_locations or 0) >= 3]
+    unknown = [n for n in names if n not in files]
+    if unknown:
+        print(f"no map {', '.join(unknown)} in {folder}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    out = REPO_ROOT / "runs" / SURVEY_DIR
+    missing = [n for n in names if args.again or not (out / f"{n}.json").exists()]
+    if missing:
+        preflight.require(names[0])
+        try:
+            survey(missing, out, DEFAULT_SLOTS)
+        except GameLockHeld as e:
+            print(f"[copilot] {e}", flush=True)
+            return EXIT_BUSY
+    rules = Rules()
+    rows = read_raw()
+    for name in sorted(names):
+        dump = out / f"{name}.json"
+        if not dump.exists():
+            print(f"  {name}: not read from SC2", flush=True)
+            continue
+        import mpyq
+
+        archive = mpyq.MPQArchive(str(files[name]), listfile=False)
+        objects = archive.read_file("Objects") or b""
+        terrain = with_starts(load(dump), start_points(objects))
+        info = archive.read_file("MapInfo") or b""
+        hosts = [k for k in ("1v2", "1v3") if slots_problem(name, info, k) is None]
+        rows[name] = row(measure(terrain), rules, hosts)
+    save(rows, rules)
+    print(_survey_table(rows))
+    return 0
+
+
+def _survey_table(rows: dict[str, dict[str, Any]]) -> str:
+    from copilot.map_terrain import rank
+
+    head = f"{'map':22s} {'starts':>6s} {'natural':>8s} {'main':>6s} {'near':>6s} {'rocks':>5s}"
+    lines = [head + "  verdict"]
+    for name in rank(rows):
+        r = rows[name]
+        show = lambda v: "-" if v is None else f"{v:.1f}"  # noqa: E731
+        verdict = ", ".join(r["fits"]) if r["fits"] else f"no: {r['not']}"
+        lines.append(
+            f"{name:22s} {r['starts']:>6d} {show(r['nat_width']):>8s} {show(r['main_width']):>6s} "
+            f"{show(r['near']):>6s} {r['rocks']:>2d}/{r['starts']:<2d}  {verdict}"
+        )
+    return "\n".join(lines)
+
+
 def _cmd_preflight(args: argparse.Namespace) -> int:
     return preflight.main()
 
@@ -815,6 +884,14 @@ def build_parser() -> argparse.ArgumentParser:
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
     make_team.add_argument("teams", choices=["2v2", "1v2", "1v3", "3v3", "4v4"], help="the teams")
     make_team.set_defaults(func=_cmd_maps)
+    survey = maps_sub.add_parser(
+        "survey",
+        help="each map's ground for 1v2/1v3: natural choke, rocks, island "
+        "(config/map_terrain.yaml; starts SC2 for maps not read yet)",
+    )
+    survey.add_argument("maps", nargs="*", help="these maps (default: every one with 3+ starts)")
+    survey.add_argument("--again", action="store_true", help="read the maps from SC2 again")
+    survey.set_defaults(func=_cmd_maps_survey)
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")
     spike.add_argument(
         "id",

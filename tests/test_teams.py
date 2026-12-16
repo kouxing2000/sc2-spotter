@@ -138,7 +138,7 @@ def test_the_command_line_lineup() -> None:
     spec = cli._load_unchecked(namespace(vs="terran:Hard:Air")).game
     assert (spec.opponent.difficulty, spec.opponent.ai_build) == ("Hard", "Air")
     three = cli._load_unchecked(namespace(mode="1v3", vs="zerg:Harder:Power,terran,protoss")).game
-    assert three.mode == "1v3" and three.map == "Flat128_1v3" and three.allies == []
+    assert three.mode == "1v3" and three.map == "FearandFaithLE_1v3" and three.allies == []
     assert [(o.race, o.difficulty) for o in three.opponents] == [
         ("zerg", "Harder"),
         ("terran", "Medium"),

@@ -35,6 +35,7 @@ Modeled on protoss_build.py and zerg_build.py, which stay as they are.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -84,6 +85,8 @@ RALLY = {
 }
 BASE_RADIUS = 10.0  # a mineral field or a mining worker this close to a townhall: its base
 GAS_BUILDINGS = frozenset({UnitTypeId.REFINERY, UnitTypeId.ASSIMILATOR, UnitTypeId.EXTRACTOR})
+TOWNHALL_NAMES = frozenset(t.name for t in TOWNHALLS)
+GAS_NAMES = frozenset(g.name for g in GAS_BUILDINGS)
 ADDON_MAKERS = frozenset({UnitTypeId.BARRACKS, UnitTypeId.FACTORY, UnitTypeId.STARPORT})
 # add-ons: not in TRAIN_INFO; the building that makes each and its build order
 ADDONS = {
@@ -144,6 +147,15 @@ NEED_NO_POWER = frozenset(
     {UnitTypeId.NEXUS, UnitTypeId.PYLON, UnitTypeId.ASSIMILATOR, UnitTypeId.ASSIMILATORRICH}
 )
 WORKER = {"terran": UnitTypeId.SCV, "protoss": UnitTypeId.PROBE, "zerg": UnitTypeId.DRONE}
+# where a Protoss step's words put its building (base_of): 1 the natural, 2 the third (our town
+# halls by distance from the main; the main is 0)
+BASE_WORDS = ((1, ("分矿", "二矿")), (2, ("三矿",)))
+BASE_WORDS_EN = re.compile(r"\b(?:at|by|on|in front of) the (natural|third)\b")
+BASE_EN = {"natural": 1, "third": 2}
+BASE_FRONT = 6  # its pylon this far from the town hall, away from the minerals
+BASE_POWER_REACH = 4  # a building at a base: this close to that pylon (power radius 6.5)
+POWER_REACH = 6  # then anywhere that pylon powers (radius 6.5)
+CHOKE_BACK = 4  # the natural's pylon this far inside its choke (a map with one)
 
 
 def has_ready(bot: CopilotBot, kind: UnitTypeId) -> bool:
@@ -241,6 +253,22 @@ def is_swap(step: BuildStep) -> bool:
     return step.label.lower().startswith("swap") or any(w in step.say for w in SWAP_WORDS)
 
 
+def base_of(step: BuildStep) -> int | None:
+    """Which of our bases a Protoss step's words put its building at, as Steven reads them:
+    1 the natural (分矿, 二矿, "at the natural"), 2 the third (三矿, "at the third"); None: the
+    main, as before. Town halls and gas buildings have their own place (the next expansion, a
+    free geyser). 2026-12-15, the 1v3 carrier turtle (`carrierturtle`): its cannons and
+    batteries are "分矿光子炮"; the player put every Protoss building by the main's pylon, so
+    the natural, where three computers come at 3:00, had none."""
+    if step.item in TOWNHALL_NAMES or step.item in GAS_NAMES:
+        return None
+    for base, words in BASE_WORDS:
+        if any(w in step.say for w in words):
+            return base
+    found = BASE_WORDS_EN.search(step.say_en.lower())
+    return BASE_EN[found.group(1)] if found else None
+
+
 def swap_donor(steps: Sequence[BuildStep], step: BuildStep) -> UnitTypeId | None:
     """Whose add-on a swap step takes, from the build: an earlier step of the same add-on
     (reactor, tech lab) on another building whose words say it is for this one (tvtmech's
@@ -334,6 +362,7 @@ class Hands:
         self._builds: list[Sent] = []  # worker build orders not shown yet
         self._bad: list[tuple[Point2, float]] = []  # spots of build orders not taken, when
         self.builds_not_taken = 0
+        self._choke: tuple[Point2, ...] | None = None  # our natural's choke (natural_choke)
 
     async def order(
         self, tags: list[int], ability: AbilityId, target: Any = None, queue: bool = False
@@ -351,8 +380,10 @@ class Hands:
         swap: bool = False,
         donor: UnitTypeId | None = None,
         fit: bool = False,
+        base: int | None = None,
     ) -> bool:
         """`at_home`: a townhall in the main, not at the next expansion (a macro hatchery).
+        `base`: a Protoss building at our natural or third (base_of, the step's words).
         A build step's: `swap`, an add-on step that is a swap (`is_swap`; `donor`: whose
         add-on, `swap_donor`); `fit`, a unit that needs a tech lab gets one first.
         True: an order went out (a worker's build: `sent`, done once `check` says so)."""
@@ -365,7 +396,7 @@ class Hands:
             self.why = "nothing makes it"
             return False
         if self.worker in makers:
-            return await self.build(item, at_home)
+            return await self.build(item, at_home, base)
         if UnitTypeId.LARVA in makers:
             return await self.from_larva(item)
         return await self.at_maker(item, makers, fit)
@@ -433,7 +464,9 @@ class Hands:
                 out.append(w)
         return out
 
-    async def build(self, item: UnitTypeId, at_home: bool = False) -> bool:
+    async def build(self, item: UnitTypeId, at_home: bool = False, base: int | None = None) -> bool:
+        """`base` (base_of): a Protoss building at our natural or third, by a pylon in front of
+        it; with none there yet, that pylon is ordered first (False: the step is not done)."""
         bot = self.bot
         info = TRAIN_INFO[self.worker].get(item)
         if info is None or not bot.can_afford(item):
@@ -458,9 +491,12 @@ class Hands:
                 return False
             target = spot = found
         else:
-            placed = await self.place(item)
+            hall = self.base_hall(base) if base is not None and self.race == "protoss" else None
+            placed = await (self.place(item) if hall is None else self.at_base(item, hall))
             if placed is None:
                 return False
+            if hall is not None and item not in NEED_NO_POWER and not self.powered_at(hall):
+                return await self.base_pylon(placed)  # placed: the pylon's spot
             target = spot = placed
         worker = self.mining_worker(spot)
         if worker is None:
@@ -574,6 +610,118 @@ class Hands:
             self.note(f"{item.name} at ({spot.x:.1f}, {spot.y:.1f}) on {what}: {instead}")
             return found
         return None
+
+    def base_hall(self, base: int) -> Unit | None:
+        """Our town hall `base` (base_of): 1 the nearest to the main but the main's own, 2 the
+        next; None while we have none there (then the main, as before)."""
+        bot = self.bot
+        start = bot.start_location
+        halls = sorted(
+            (h for h in bot.townhalls if h.distance_to(start) > SPOT * 5),
+            key=lambda h: h.distance_to(start),
+        )
+        return halls[base - 1] if len(halls) >= base else None
+
+    def front(self, hall: Unit) -> Point2:
+        """Where a base's pylon goes: the natural of a map with a choke there
+        (config/map_terrain.yaml, deviation 315): CHOKE_BACK inside the choke, so the cannons
+        hold it; else in front of the town hall, away from its minerals (toward the map center
+        without any)."""
+        choke = self.natural_choke(hall)
+        if choke is not None:
+            return choke.towards(hall.position, CHOKE_BACK)
+        return hall.position.towards(self.facing(hall), BASE_FRONT)
+
+    def facing(self, hall: Unit) -> Point2:
+        """Where a base's buildings face: its choke, else away from its minerals."""
+        bot = self.bot
+        choke = self.natural_choke(hall)
+        if choke is not None:
+            return choke
+        fields = bot.mineral_field.closer_than(BASE_RADIUS, hall)
+        if fields:
+            away = hall.position + (hall.position - fields.center)
+            if away.distance_to(hall.position) > 0.1:
+                return hall.position.towards(away, 2 * BASE_FRONT)
+        return hall.position.towards(bot.game_info.map_center, 2 * BASE_FRONT)
+
+    def natural_choke(self, hall: Unit) -> Point2 | None:
+        """Our natural's choke, when `hall` is the natural and the map has one there."""
+        if self._choke is None:
+            from copilot.map_terrain import read_table
+
+            name = str(getattr(getattr(getattr(self.bot, "cfg", None), "game", None), "map", ""))
+            start = self.bot.start_location
+            at = read_table().choke(name, (start.x, start.y)) if name else None
+            self._choke = (Point2(at),) if at is not None else ()
+        if not self._choke or self.base_hall(1) is not hall:
+            return None
+        return self._choke[0]
+
+    def base_pylons(self, hall: Unit) -> list[Point2]:
+        """The pylons by a base's front (any progress), and the ones ordered there."""
+        front = self.front(hall)
+        near = BASE_FRONT + BASE_POWER_REACH
+        stood = [p.position for p in self.bot.structures(UnitTypeId.PYLON).closer_than(near, front)]
+        ordered = [
+            s.spot
+            for s in self._builds
+            if s.item == UnitTypeId.PYLON and s.spot.distance_to(front) < near
+        ]
+        return stood + ordered
+
+    def powered_at(self, hall: Unit) -> bool:
+        """A finished pylon by the base's front."""
+        front = self.front(hall)
+        near = BASE_FRONT + BASE_POWER_REACH
+        return bool(self.bot.structures(UnitTypeId.PYLON).ready.closer_than(near, front))
+
+    async def at_base(self, item: UnitTypeId, hall: Unit) -> Point2 | None:
+        """Where at a base: by its finished pylon (within BASE_POWER_REACH: powered); none: the
+        pylon's own spot in front of it (build orders it then), None while one is on its way."""
+        bot = self.bot
+        pylons = bot.structures(UnitTypeId.PYLON).ready
+        front = self.front(hall)
+        near = BASE_FRONT + BASE_POWER_REACH
+        if item in NEED_NO_POWER or not self.powered_at(hall):
+            if item not in NEED_NO_POWER and self.base_pylons(hall):
+                self.why = "waiting for the pylon there"
+                return None
+            spot = await bot.find_placement(UnitTypeId.PYLON, near=front, max_distance=BASE_FRONT)
+            return spot if spot is not None and not self.avoided(spot) else None
+        pylon = pylons.closer_than(near, front).closest_to(front)
+        tries = (
+            (pylon.position.towards(self.facing(hall), 2), BASE_POWER_REACH),
+            (pylon.position, POWER_REACH),  # a narrow choke: anywhere the pylon powers
+        )
+        for near_at, reach in tries:
+            spot = await bot.find_placement(item, near=near_at, max_distance=reach)
+            if spot is not None and not self.avoided(spot):
+                return spot
+        self.why = "no room by the pylon there"
+        return None
+
+    async def base_pylon(self, spot: Point2) -> bool:
+        """The pylon a building at a base waits for, ordered by a mining worker; False either
+        way: the step is done only once its own building stands."""
+        bot = self.bot
+        info = TRAIN_INFO[self.worker][UnitTypeId.PYLON]
+        worker = self.mining_worker(spot)
+        if worker is None or not bot.can_afford(UnitTypeId.PYLON):
+            return False
+        ability = info["ability"]
+        assert isinstance(ability, AbilityId)
+        await self.order([worker.tag], ability, spot)
+        mineral = self.home_mineral()
+        if mineral is not None:
+            await self.order([worker.tag], GATHER[self.worker], mineral, queue=True)
+        before = frozenset(s.tag for s in bot.structures.closer_than(SPOT, spot))
+        self._builds.append(
+            Sent(UnitTypeId.PYLON, worker.tag, ability.value, spot, bot.time, before)
+        )
+        self.why = "a pylon there first"
+        self.note(f"a pylon at ({spot.x:.1f}, {spot.y:.1f}) for a building at a base")
+        return False
 
     def half_size(self, item: UnitTypeId) -> float:
         """Half the side of `item`'s footprint: the game data's (rule 3), else a 3x3's."""

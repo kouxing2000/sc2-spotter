@@ -36,6 +36,7 @@ OPTIONS = {
     "keytest": "--config --seconds",
     "maps": "",
     "maps make-team": "map teams",
+    "maps survey": "--again maps",  # the ground for you alone (2026-12-15; deviation 315)
     # --display: how SC2 opens, only where a person plays (2026-12-04); --screen: on which
     # monitor, where --display is (2026-12-06)
     "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "

@@ -100,14 +100,14 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 You alone against two or three computers.
 
 ```powershell
-uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # the map defaults to Flat128_1v3
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # the map defaults to FearandFaithLE_1v3
 uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
 ```
 
 - **Map**: `Maps\Teams\*_1v2` or `*_1v3`, made by `uv run copilot maps make-team MAP 1v3`. Its script makes the computers (players 2, 3, 4) allies of each other and all enemies of you (player 1). On a map with four start locations a 1v2 leaves one empty.
 - **Opponents**: `--vs` one per opponent, or one for all of them. `--ally` is refused. The computers play `Macro` (they build up before they attack) unless `--ai-build` or a `--vs` spec says otherwise (`game.team_ai_builds`; the start window sets them to `Macro` when you pick 1v2 or 1v3, and you can change them). In a simtest, masscarrier against three Medium computers lost at 8:35 against random builds and held to 14:00 against Macro.
-- **Maps**: the default is `Flat128_1v3` (four corners, far apart). The installed 4-player ladder maps are 2v2 maps: their starts come in pairs, so in a 1v3 a computer may start next to you.
-- **Build**: Protoss's default here is `masscarrier`, a late-game carrier build (`default_builds` in `config/races/protoss.yaml`); the other races use the first opponent's default.
+- **Maps**: only maps where one can hold against several: a narrow way out of the natural to wall or hold, rocks that block a way, or an island. `config/map_terrain.yaml` has each installed map's numbers (`uv run copilot maps survey` measures them from the game's grids: the natural's way out in cells, the nearest computer by ground). Two fit: `FearandFaithLE` (the natural's way out 4.7 cells wide, the nearest computer 166 away by ground; the default) and `RustBucketLE` (7.5; 70). The start window lists only those, best first; `--map` still plays any other, and then the coach says once that the map is open. Flat128 is open (41 cells); most ladder maps with 6 or 8 starts put a computer 20-35 away by ground; `OldSunTempleLE` has player slots for 2 only.
+- **Build**: Protoss's default here is `masscarrier`, a late-game carrier build (`default_builds` in `config/races/protoss.yaml`); the other races use the first opponent's default. `--build carrierturtle` turtles on two bases instead: cannons and batteries at the natural by 2:30 (inside its choke on a map that has one), void rays, carriers, the third after six carriers. In simtests against three Medium computers it lost less but had a smaller economy than masscarrier, so it is not the default ([progress.md](progress.md), deviation 316).
 - Result, coach and start locations as in 2v2.
 
 ## Chat commands

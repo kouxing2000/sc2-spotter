@@ -940,6 +940,9 @@ coach:
   # from bank_minerals and no expand_soon once we hold them all; the plan's third goes to the
   # natural. Said once: "这张图只有两个矿，后面的开矿步骤跳过，钱多了就多造兵和科技". false: as before.
   map_bases: { enabled: true, cooldown_s: 0.0, priority: 60 }
+  # Steven, 2026-12-15 (1v2, 1v3 want a choke to hold, rocks in the way, or an island; deviation
+  # 315): you alone on a map config/map_terrain.yaml found open: "这张图很开阔……" once, after_s in.
+  open_map: { enabled: true, cooldown_s: 5.0, priority: 67, after_s: 5.0 }
   # Steven, 2026-11-26 ("不会根据我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分";
   # "是龟缩防守还是主动骚扰?"): the build's plan: phases (defend / harass / attack, when,
   # squads; builds/protoss/README.md). Said when a phase begins and countdown_s before the next,

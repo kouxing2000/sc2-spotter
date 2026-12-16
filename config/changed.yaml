@@ -117,6 +117,10 @@ paths:
   copilot/ui_text.py: unit
   copilot/mpq.py: unit
   copilot/team_maps.py: unit
+  copilot/map_survey.py: unit   # `copilot maps survey` (deviation 315): no suite game
+  # the maps for you alone (deviation 315): the coach's open_map line, the sim's natural
+  copilot/map_terrain.py: [coach, simtest]
+  config/map_terrain.yaml: [coach, simtest]
   copilot/feature_tables.py: unit
   # the Computer's reinforcements (deviation 264): built in every game's pipeline but idle
   # unless a person plays (or its scenario asks), so its scenario and the smoke set

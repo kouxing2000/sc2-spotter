@@ -1,0 +1,108 @@
+# You alone against two or three computers (1v2, 1v3): turtle on two bases behind cannons and
+# batteries, void rays to hold, then carriers; the third once six carriers fly (Steven,
+# 2026-12-15: "航母 1 打 3 到底是一个什么样的防守策略呀？我们 Build 里面都有没有把它做得很好，
+# 包括是不是要堵路口什么的？", then "交给航母会话"). `masscarrier` is a 1v1 build: its nexus at
+# 1:35, a void ray at 3:11 and one battery are greedy when three computers come at ~3:00 (it lost
+# at 8:35 to three Medium computers on RhoskallianLE_1v3, no carrier made).
+# Ours: no sourced build turtles against several opponents (Spawning Tool, searched for "cannon",
+# "turtle", "FFE": cannon rushes and Terran/Zerg turtles only). The opening is ours, from the
+# plan Steven was given: a forge early, cannons and batteries at the natural by ~2:30, two bases
+# only until six carriers, spend on defense and stargates. Cannons before a stargate into
+# skytoss as in https://lotv.spawningtool.com/build/84641/ (zuka, "PvZ - Cannon rush Into
+# Macro", patch 4.7.1, 20 votes, 100%: a forge at 1:14, three cannons at 1:52, a stargate at
+# 3:34, a fleet beacon at 5:33, the third at 5:34); the carriers, +1 and +2 air weapons as
+# `masscarrier`'s source (https://lotv.spawningtool.com/build/179316/, Probe's beginner skytoss).
+# Where: "分矿" (the natural) and "三矿" (the third) in a step's words; the others in the main.
+# A wall only where the natural has a choke (config/map_terrain.yaml, deviation 315): the 1v2/1v3
+# maps (FearandFaithLE 4.7 cells, RustBucketLE 7.5) have one, and the cannons and batteries go 4
+# cells inside it; on an open map (Flat128) they ring the natural's pylon in front of the nexus.
+# Left out: probes (auto_worker), chrono boosts, the pylons (auto_supply; the simulated player
+# puts one at the natural for the cannons there, as you would).
+# `copilot play --mode 1v3 --build carrierturtle`. Format: see stargate.yaml.
+name:
+  zh: "神族：一打多航母龟缩，光子炮护盾守两矿，虚空先守，航母后出（1v2、1v3）"
+  en: "PvX 1v2/1v3: turtle carriers, cannons and batteries hold two bases"
+key: carrierturtle
+race: protoss
+vs: [zerg, terran, protoss]
+description:
+  zh: "一打二、一打三：锻炉早，2:30 前分矿有两个光子炮和两个护盾充能器，主矿一个光子炮；两个虚空先守，舰队航标 4:00，两到三个星门出航母，六个航母后开三矿；十二个航母加空中攻击二级才出门（我们自己的，开局参考 Spawning Tool 84641）"
+  en: "1v2, 1v3: an early forge, two cannons and two batteries at the natural by 2:30, a cannon in the main; two void rays hold, fleet beacon 4:00, two then three stargates of carriers, the third after six carriers; out with twelve carriers and +2 air (ours; opening after Spawning Tool 84641)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 17, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 19, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 19, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 20, item: PHOTONCANNON, say: 分矿光子炮，放在基地前面, say_en: "a photon cannon at the natural, in front of the nexus", label: Photon Cannon }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 22, item: PHOTONCANNON, say: 分矿第二个光子炮, say_en: "a second photon cannon at the natural", label: Photon Cannon }
+  - { supply: 23, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 24, item: SHIELDBATTERY, say: 分矿护盾充能器, say_en: "a shield battery at the natural", label: Shield Battery }
+  - { supply: 25, item: SHIELDBATTERY, say: 分矿第二个护盾充能器, say_en: "a second shield battery at the natural", label: Shield Battery }
+  - { supply: 26, item: PHOTONCANNON, say: 主矿光子炮, say_en: "a photon cannon in the main", label: Photon Cannon }
+  - { supply: 29, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 32, item: PHOTONCANNON, say: 分矿第三个光子炮, say_en: "a third photon cannon at the natural", label: Photon Cannon }
+  - { supply: 34, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 36, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 36, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 38, item: VOIDRAY, say: 第二个虚空辉光舰, label: Void Ray }
+  - { supply: 40, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 44, item: SHIELDBATTERY, say: 主矿护盾充能器, say_en: "a shield battery in the main", label: Shield Battery }
+  - { supply: 46, item: PHOTONCANNON, say: 分矿第四个光子炮, say_en: "a fourth photon cannon at the natural", label: Photon Cannon }
+  - { supply: 50, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 50, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 56, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
+  - { supply: 60, item: SHIELDBATTERY, say: 分矿第三个护盾充能器, say_en: "a third shield battery at the natural", label: Shield Battery }
+  - { supply: 62, item: STARGATE, say: 第三个星门, label: Stargate }
+  - { supply: 62, item: PHOTONCANNON, say: 主矿第二个光子炮, say_en: "a second photon cannon in the main", label: Photon Cannon }
+  - { supply: 68, item: CARRIER, say: 第三个航母, label: Carrier }
+  - { supply: 74, item: CARRIER, say: 第四个航母，之后星门一直出航母, say_en: "fourth carrier, then carriers from every stargate", label: Carrier }
+  - { supply: 96, item: NEXUS, say: 六个航母了，开三矿, say_en: "six carriers: take the third", label: 3rd Nexus }
+  - { supply: 96, item: PHOTONCANNON, say: 三矿光子炮, say_en: "a photon cannon at the third", label: Photon Cannon }
+  - { supply: 96, item: SHIELDBATTERY, say: 三矿护盾充能器, say_en: "a shield battery at the third", label: Shield Battery }
+  - { supply: 100, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
+  - { supply: 100, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
+  - { supply: 104, item: PROTOSSAIRWEAPONSLEVEL2, say: 空中攻击二级, label: Air Weapons 2 }
+  - { supply: 104, item: PHOTONCANNON, say: 三矿第二个光子炮, say_en: "a second photon cannon at the third", label: Photon Cannon }
+  - { supply: 120, item: STARGATE, say: 第四个星门, label: Stargate }
+  - { supply: 140, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
+  - { supply: 150, item: PROTOSSAIRARMORSLEVEL1, say: 空中护甲一级, label: Air Armor 1 }
+  - { supply: 160, item: STARGATE, say: 第五个星门, label: Stargate }
+# Carriers all game, a few void rays (the first two hold before the fleet beacon).
+army:
+  CARRIER: 8
+  VOIDRAY: 2
+armies:
+  carrier: { CARRIER: 8, VOIDRAY: 2 }
+  tempest: { CARRIER: 6, TEMPEST: 2, VOIDRAY: 2 }
+
+# The plan (format: builds/protoss/README.md). Ours: hold the natural behind the cannons until
+# six carriers, then the third under the fleet, out only with twelve carriers and +2 (three
+# computers' armies together are bigger than one's: masscarrier goes at eight and +1).
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 守分矿：光子炮和护盾充能器围着分矿放，分矿有路口就用建筑堵住
+    say_en: "Hold the natural: ring it with cannons and batteries; wall its choke if it has one"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { CARRIER: 6 }
+    label: Hold the third
+    say: 六个航母了，开三矿，航母守着
+    say_en: "Six Carriers: take the third, the fleet holds it"
+    squads:
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { CARRIER: 12, PROTOSSAIRWEAPONSLEVEL2: done }
+    label: Carrier fleet push
+    say: 十二个航母、空中攻击二级好了，打最近的一家
+    say_en: "Twelve Carriers and +2 air weapons: attack the nearest one"
+    squads:
+      - { name: main, units: rest, target: enemy_natural }
+
+# When to scout (format: builds/protoss/README.md). Ours.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [natural, army, proxy], source: "ours: a probe after the gateway, to see who comes early" }
