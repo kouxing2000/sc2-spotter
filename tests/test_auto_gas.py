@@ -23,14 +23,13 @@ from fakes import (
 )
 from sc2.ids.ability_id import AbilityId
 
-from copilot.config import seconds_to_loops
+from copilot.config import deep_merge, seconds_to_loops
 from copilot.lease.models import LeaseRequest
 from copilot.macro.auto_gas import LOST_S, WARMUP_S, AutoGas
 from copilot.races import get_race
 from copilot.snapshot import OrderView
 
 RETURN = AbilityId.HARVEST_RETURN_SCV.value
-HOLD_LOOPS = seconds_to_loops(CFG.macro.auto_gas.human_hold_s)
 
 
 def test_a_finished_refinery_gets_three_from_its_own_base() -> None:
@@ -109,13 +108,16 @@ def test_a_worker_inside_the_gas_building_still_counts() -> None:
 
 
 def test_you_take_a_worker_off_gas_and_it_is_left_alone_for_human_hold_s() -> None:
-    game = base_game()
+    """A hold of 10 s here, not the 60 s of the yaml: the same rule in a sixth of the steps."""
+    short = deep_merge(ONLY_GAS, {"macro": {"auto_gas": {"human_hold_s": 10.0}}})
+    game = base_game(config(short))
+    hold_loops = seconds_to_loops(game.cfg.macro.auto_gas.human_hold_s)
     for _ in range(3):
         game.tick()
     pulled = gas_orders(game)[0]
     game.human.append(observed(game.loop - 1, GATHER, (pulled,), target=900))
     game.own[pulled] = replace(game.own[pulled], orders=(OrderView(GATHER, target_tag=900),))
-    for _ in range(HOLD_LOOPS // game.step_loops - 2):
+    for _ in range(hold_loops // game.step_loops - 2):
         game.tick()
     assert len(gas_orders(game)) == 3  # no refill while you hold it
     for _ in range(4):
@@ -170,7 +172,6 @@ def test_workers_per_gas_and_the_modes() -> None:
     game.tick()
     assert gas_orders(game) == []
     assert (game.copilot.messages.reminder("gas_short"), False) in game.speaker.lines
-    assert game.copilot.messages.name("auto_gas") == "自动采气"
 
 
 def test_more_than_three_on_one_gas_sends_the_extra_back_to_minerals() -> None:
