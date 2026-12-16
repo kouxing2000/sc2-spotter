@@ -50,10 +50,17 @@ TEAM_SIDES: dict[str, tuple[int, int]] = {
     "1v2": (1, 2),
     "1v3": (1, 3),
     "2v2": (2, 2),
+    # you and the copilot's teammate against three or four Computers (Steven, 2026-12-15:
+    # "2 打多 ... 比如说 2 打 4"; deviation 330): the ally is always the teammate
+    "2v3": (2, 3),
+    "2v4": (2, 4),
     "3v3": (3, 3),
     "4v4": (4, 4),
 }
 TEAM_MODES = tuple(m for m in TEAM_SIDES if m != "1v1")  # default_builds keys beside the races
+TEAMMATE_MODES = ("2v3", "2v4")  # the ally is always the copilot's teammate (deviation 330)
+WITH_TEAMMATE = ("2v2", *TEAMMATE_MODES)  # the modes a teammate may play
+TEAMMATE_RACES = ("protoss", "terran")
 
 
 def allies_in(mode: str) -> int:
@@ -188,8 +195,17 @@ class OpponentConfig(_Strict):
         return v
 
 
+# game.team_seeds' default (spike S10u, runs/spikes/s10u-seeds-20261215-*, 3 game seconds a
+# seed): 2v3, every Computer more than 80 cells from both of us (4 of 23 seeds random, 2 of 20
+# set); 2v4, 4 Computers on 8 starts all across only 1 seed in 60 (random), 1 in 20 (set): also
+# the seeds with one at the far end of our side, 40-42 cells off (the 2v4 simtests with such a
+# start, seed 1: the teammate held a 12-unit attack, 44 SCVs at 5:30)
+TEAM_SEEDS: dict[str, dict[Literal["random", "set"], tuple[int, ...]]] = {
+    "Slowdive_2v3": {"random": (9, 12, 16, 17), "set": (5, 9)},
+    "Slowdive_2v4": {"random": (16, 1, 2, 4, 8, 12, 13), "set": (5, 7, 9, 10, 16, 19)},
+}
 # game.team_ai_builds' default (Steven, 2026-12-15, "默认 Macro")
-TEAM_AI_BUILDS = {"1v2": "Macro", "1v3": "Macro"}
+TEAM_AI_BUILDS = {"1v2": "Macro", "1v3": "Macro", "2v3": "Macro", "2v4": "Macro"}
 
 
 class GameConfig(_Strict):
@@ -198,14 +214,22 @@ class GameConfig(_Strict):
     # (2); 1v2, 1v3: no allies, 2 or 3 opponents (TEAM_SIDES); `opponent` is then the first
     # opponent (the coach's matchup and build). A team mode needs a team map
     # (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
-    mode: Literal["1v1", "1v2", "1v3", "2v2", "3v3", "4v4"] = "1v1"
+    mode: Literal["1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4"] = "1v1"
     opponent: OpponentConfig = OpponentConfig()
     allies: list[OpponentConfig] = Field(default_factory=list)
     opponents: list[OpponentConfig] = Field(default_factory=list)
     team_maps: dict[str, str] = Field(
         # 1v2, 1v3 on the big four-corner map (2026-12-15: masscarrier against three Medium
         # computers held to 14:00 on Flat128_1v3, lost at 8:35 on a 2v2 map with paired starts)
-        default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat128_1v2", "1v3": "Flat128_1v3"}
+        # 2v3, 2v4 on a 4v4 map whose mains come in pairs (deviation 330: the teammate is put
+        # in the other main of ours, team_maps.py)
+        default_factory=lambda: {
+            "2v2": "Flat64_2v2",
+            "1v2": "Flat128_1v2",
+            "1v3": "Flat128_1v3",
+            "2v3": "Slowdive_2v3",
+            "2v4": "Slowdive_2v4",
+        }
     )
     # The computers' style in a mode when none is given (--ai-build, a --vs spec): 1v2, 1v3
     # Macro (Steven, 2026-12-15, "默认 Macro": they build up before they attack; masscarrier vs
@@ -213,6 +237,18 @@ class GameConfig(_Strict):
     # Used by the command line (copilot/main.py) and the start window (it sets its computers to
     # it when it switches to the mode); `opponents` written in a config keep their own.
     team_ai_builds: dict[str, str] = Field(default_factory=lambda: dict(TEAM_AI_BUILDS))
+    # 2v3, 2v4: SC2's random seeds that start the Computers on the far side (2v4: one may be
+    # at the far end of ours, TEAM_SEEDS), per map and per the Computers' races: "random"
+    # (every one random) or "set" (every one's race set)
+    # (deviation 334, spike S10u: the seed and that fix the starts; our races, difficulty and
+    # style do not. A Computer cannot be moved, S10s, and one on our side of an eight-start
+    # map is next door). A game with no seed given takes one at random; none for the map and
+    # races (a mix of random and set): SC2's own random starts.
+    team_seeds: dict[str, dict[Literal["random", "set"], list[int]]] = Field(
+        default_factory=lambda: {
+            k: {r: list(s) for r, s in v.items()} for k, v in TEAM_SEEDS.items()
+        }
+    )
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)
@@ -279,6 +315,12 @@ class GameConfig(_Strict):
             opponents = [first] * size
         if len(opponents) != size:
             raise ValueError(f"game.opponents: {size} in {data['mode']}, not {len(opponents)}")
+        if mode in TEAMMATE_MODES:
+            # the ally is the teammate: Terran unless it names Protoss (deviation 330)
+            given = _as_dict(allies[0]) if allies else {}
+            race = given.get("race", "terran")
+            race = "terran" if race == RANDOM else race
+            allies = [{**given, "race": race, "controller": "teammate"}]
         if not allies:
             lead = _as_dict(opponents[0])
             allies = [{"race": RANDOM, "difficulty": lead.get("difficulty", "Medium")}] * n_allies
@@ -295,13 +337,15 @@ class GameConfig(_Strict):
                 "game.opponents: Computers only; the teammate is an ally (game.allies)"
             )
         if self.has_teammate:
-            if self.mode != "2v2":
-                raise ValueError(f"game.allies: a teammate only in 2v2, not {self.mode}")
-            race = self.allies[0].race
-            if race != "protoss":
+            if self.mode not in WITH_TEAMMATE:
                 raise ValueError(
-                    f"game.allies: the teammate plays protoss for now (Steven 2026-12-13: "
-                    f"队友先用神族), not {race}"
+                    f"game.allies: a teammate only in {', '.join(WITH_TEAMMATE)}, not {self.mode}"
+                )
+            race = self.allies[0].race
+            if race not in TEAMMATE_RACES:
+                raise ValueError(
+                    f"game.allies: the teammate plays {' or '.join(TEAMMATE_RACES)} (Steven "
+                    f"2026-12-13: 队友先用神族; 2026-12-15: 人族架坦克好防守), not {race}"
                 )
         return self
 
@@ -2206,6 +2250,11 @@ class TeammateArmyConfig(_Strict):
     retreat_below: float = Field(default=0.6, ge=0.0)  # ours worth less than this of theirs
     regroup_s: float = Field(default=25.0, ge=0.0)  # out of the fight this long after
     arrive_radius: float = Field(default=8.0, gt=0.0)  # a target this near: reached
+    # a defender (teammate.role) joins Steven's attack while his army out near a fight or an
+    # enemy base is worth this much of the enemies' there; it stays with it down to
+    # join_until, and goes home when his army does (deviation 332)
+    join_above: float = Field(default=1.2, ge=0.0)
+    join_until: float = Field(default=0.8, ge=0.0)
 
 
 class TeammateStep(_Strict):
@@ -2234,6 +2283,46 @@ def _teammate_opening() -> list[TeammateStep]:
     return [TeammateStep(supply=n, item=i) for n, i in steps]
 
 
+def _terran_opening() -> list[TeammateStep]:
+    """The defender's opening (deviation 331): builds/terran/tvzmech.yaml's first steps (depot,
+    barracks, refinery, the natural at 19) without the reaper and the orbitals, then a factory
+    with a tech lab for siege tanks and a bunker at the front."""
+    steps = [
+        (14, "SUPPLYDEPOT"),
+        (15, "BARRACKS"),
+        (16, "REFINERY"),
+        (19, "COMMANDCENTER"),
+        (20, "SUPPLYDEPOT"),
+        (21, "FACTORY"),
+        (22, "BUNKER"),
+        (23, "REFINERY"),
+        (25, "FACTORYTECHLAB"),
+        (27, "SUPPLYDEPOT"),
+    ]
+    return [TeammateStep(supply=n, item=i) for n, i in steps]
+
+
+class TeammateTerranConfig(_Strict):
+    """The teammate as Terran (2v3, 2v4: the defender; Steven, 2026-12-15: "人族架坦克好防守";
+    deviation 331): siege tanks with a bunker hold the front of its newest base; marines."""
+
+    opening: list[TeammateStep] = Field(default_factory=_terran_opening)
+    army_mix: dict[UnitName, float] = Field(
+        default_factory=lambda: {"MARINE": 2.0, "SIEGETANK": 1.0}
+    )
+    max_bases: int = Field(default=3, ge=1)
+    factories_per_base: float = Field(default=1.0, ge=0.0)  # each with a tech lab
+    barracks: int = Field(default=2, ge=1)  # after the opening, with minerals to spare
+    bunkers: int = Field(default=1, ge=0)  # at the front of its newest base
+    bunker_marines: int = Field(default=4, ge=0, le=4)
+    # an engineering bay, then a missile turret at each base, once enemy air is seen
+    turrets: bool = True
+    # tanks siege within this of their spot at the front; a threat farther than unsiege_at
+    # from the front and from the tank takes it out of siege mode to go there
+    siege_spot_radius: float = Field(default=2.5, gt=0.0)
+    unsiege_at: float = Field(default=16.0, gt=0.0)
+
+
 class TeammateConfig(_Strict):
     """The copilot's 2v2 teammate (copilot/teammate/; docs/2v2-proposal.md). On when
     game.allies[0].controller is teammate. T1: it plays its own Protoss game; it does not
@@ -2241,6 +2330,10 @@ class TeammateConfig(_Strict):
 
     # coach: 陪练, Steven's default (2026-12-13); carry and hands_off come later
     mode: Literal["coach"] = "coach"
+    # attack: it builds an army and attacks (2v2, T1); defend: it holds its bases and the
+    # front, and joins Steven's attack only while his army is out and winning (2v3, 2v4:
+    # "一个主防一个主攻"); auto: a Terran teammate defends, a Protoss one attacks (deviation 332)
+    role: Literal["auto", "attack", "defend"] = "auto"
     every_s: float = Field(default=0.5, gt=0.0)  # one macro look this often (game seconds)
     opening: list[TeammateStep] = Field(default_factory=_teammate_opening)
     workers_per_base: int = Field(default=16, ge=1)  # on minerals, each nexus
@@ -2266,6 +2359,7 @@ class TeammateConfig(_Strict):
     # 400
     borrow_above: int = Field(default=400, ge=0)
     army: TeammateArmyConfig = TeammateArmyConfig()
+    terran: TeammateTerranConfig = TeammateTerranConfig()  # what differs when it plays Terran
     # the overlay's label at its army (ASCII only: S4) and its color
     label: AsciiText = "MATE"
     color: tuple[int, int, int] = (120, 255, 160)

@@ -8,10 +8,19 @@ game:
   # ai_build: the computer's style (burnysc2 AIBuild): RandomBuild, Rush, Timing, Power,
   # Macro, Air. The start window (`copilot gui`) offers all of these; `copilot play --ai-build Rush`.
   opponent: { race: zerg, difficulty: Medium, ai_build: RandomBuild }
-  # The computers' style in 1v2 and 1v3 when --ai-build and --vs give none (Steven, 2026-12-15,
-  # "默认 Macro": they build up before they attack); the start window sets them to it for the
-  # mode. `opponents` written here keep their own.
-  team_ai_builds: { 1v2: Macro, 1v3: Macro }
+  # The computers' style in 1v2, 1v3, 2v3, 2v4 when --ai-build and --vs give none (Steven,
+  # 2026-12-15, "默认 Macro": they build up before they attack); the start window sets them to it for
+  # the mode. `opponents` written here keep their own.
+  team_ai_builds: { 1v2: Macro, 1v3: Macro, 2v3: Macro, 2v4: Macro }
+  # 2v3, 2v4: SC2's random seeds that start the Computers on the far side, per map and per the
+  # Computers' races: random (every one random) or set (every one's race set). Deviation 334,
+  # spike S10u: the seed and that fix the starts; our races, difficulty, style do not. 2v4: four
+  # all across is rare (1 seed in 60), so also seeds with one at the far end of our side, 40-42
+  # cells off. A game with no seed takes one at random, a simtest the --seed-th; none for the
+  # map and races (a mix of random and set): SC2's own random starts.
+  team_seeds:
+    Slowdive_2v3: { random: [9, 12, 16, 17], set: [5, 9] }
+    Slowdive_2v4: { random: [16, 1, 2, 4, 8, 12, 13], set: [5, 7, 9, 10, 16, 19] }
   map: Simple64
   save_replays: true
   # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),
@@ -59,6 +68,10 @@ game:
 # yet (T2-T4). Its line on the screen: MATE: <army phase> | probes N | supply U/C | bank M/G
 teammate:
   mode: coach               # 陪练 (Steven's default); carry and hands_off come later
+  # attack: builds an army and attacks (2v2); defend: holds its bases and the front, joins
+  # your attack only while your army is out and winning (2v3, 2v4); auto: Terran defends,
+  # Protoss attacks
+  role: auto
   every_s: 0.5              # one macro look this often (game seconds)
   # its opening: make item once its supply is at least supply. Three gateways on one base
   # before the natural: two AIs attack early in 2v2 (a 19 nexus lost the natural and most
@@ -97,6 +110,31 @@ teammate:
     retreat_below: 0.6      # its army worth less than this of theirs: back
     regroup_s: 25.0
     arrive_radius: 8.0
+    join_above: 1.2         # a defender joins your attack while your army there is worth this much of theirs
+    join_until: 0.8         # ... and stays with it down to this
+  # it as Terran (2v3, 2v4: the defender): tanks sieged at the front of its newest base, a
+  # bunker, marines; the opening from builds/terran/tvzmech.yaml without reaper and orbitals
+  terran:
+    opening:
+      - { supply: 14, item: SUPPLYDEPOT }
+      - { supply: 15, item: BARRACKS }
+      - { supply: 16, item: REFINERY }
+      - { supply: 19, item: COMMANDCENTER }
+      - { supply: 20, item: SUPPLYDEPOT }
+      - { supply: 21, item: FACTORY }
+      - { supply: 22, item: BUNKER }
+      - { supply: 23, item: REFINERY }
+      - { supply: 25, item: FACTORYTECHLAB }
+      - { supply: 27, item: SUPPLYDEPOT }
+    army_mix: { MARINE: 2.0, SIEGETANK: 1.0 }
+    max_bases: 3
+    factories_per_base: 1.0 # each with a tech lab
+    barracks: 2             # after the opening, with minerals to spare
+    bunkers: 1              # at the front of its newest base
+    bunker_marines: 4
+    turrets: true           # an engineering bay, then a turret a base, once enemy air is seen
+    siege_spot_radius: 2.5  # a tank sieges this near its spot at the front
+    unsiege_at: 16.0        # a threat this far from the front and the tank: unsiege, go there
   label: MATE               # its line on the screen (ASCII only: S4)
   color: [120, 255, 160]
 

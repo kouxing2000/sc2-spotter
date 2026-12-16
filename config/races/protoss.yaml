@@ -10,7 +10,8 @@
 # for 3gatestalker and 575 / 2275 and ~4000 for chargearchon (the vs-zerg default it replaced).
 default_builds:
   { zerg: chargearchon, terran: blinkcolossus, protoss: sentryblink, random: robo, 2v2: onebase,
-    1v2: masscarrier, 1v3: masscarrier }  # you alone: the late-game carriers (deviation 302)
+    1v2: masscarrier, 1v3: masscarrier,  # you alone: the late-game carriers (deviation 302)
+    2v3: teamcarrier, 2v4: teamcarrier }  # the teammate's tanks hold: greedier (deviation 333)
 
 # idle_production: the buildings it watches -> what to suggest when the build has no army
 # shares (the first the building can make and you can afford). Warp gates are idle as many as

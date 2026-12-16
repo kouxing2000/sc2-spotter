@@ -71,7 +71,12 @@ def test_alone_the_computers_build_up_first_unless_told() -> None:
     """Steven, 2026-12-15, "默认 Macro": on the command line, 1v2, 1v3 computers with no
     style of their own play Macro (game.team_ai_builds); a style given wins; 1v1 and 2v2 as
     before."""
-    assert config().game.team_ai_builds == {"1v2": "Macro", "1v3": "Macro"}
+    assert config().game.team_ai_builds == {
+        "1v2": "Macro",
+        "1v3": "Macro",
+        "2v3": "Macro",
+        "2v4": "Macro",
+    }
     assert cli._load_unchecked(namespace(vs="zerg")).game.opponent.ai_build == "RandomBuild"
     assert cli._load_unchecked(namespace(mode="2v2")).game.opponents[0].ai_build == "RandomBuild"
     three = cli._load_unchecked(namespace(mode="1v3", vs="zerg:Hard:Power,terran,protoss")).game

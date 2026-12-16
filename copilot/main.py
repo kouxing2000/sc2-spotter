@@ -83,19 +83,24 @@ from spikes import SPIKES
 
 Command = Callable[[argparse.Namespace], int]
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
-MODES = ("1v1", "1v2", "1v3", "2v2", "3v3", "4v4")
+MODES = ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4")
 MODE_HELP = (
-    "1v1 (default); 2v2, 1v2, 1v3: a team map (Maps/Teams/*_2v2, *_1v3...; 1v2 and 1v3: you "
-    "alone against two or three Computers); 3v3 and 4v4: no maps yet"
+    "1v1 (default); 2v2, 1v2, 1v3, 2v3, 2v4: a team map (Maps/Teams/*_2v2, *_1v3...; 1v2 and "
+    "1v3: you alone against two or three Computers; 2v3 and 2v4: you and the copilot's "
+    "teammate, Terran unless --ally protoss, against three or four); 3v3 and 4v4: no maps yet"
 )
 VS_HELP = (
     "computer race (zerg, terran, protoss, random), or RACE[:DIFFICULTY[:AIBUILD]]; "
     "a team mode: one per opponent, comma-separated (one: all of them)"
 )
-ALLY_HELP = "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race)"
+ALLY_HELP = (
+    "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race); "
+    "2v3, 2v4: the teammate's race, terran (default) or protoss"
+)
 TEAMMATE_HELP = (
     "2v2 (implied): the ally is the copilot's teammate, Protoss, on the teammate map "
-    "(Maps/Teams/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate)"
+    "(Maps/Teams/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate); 2v3 and 2v4 "
+    "always have it"
 )
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
 DIFFICULTY_HELP = (
@@ -212,11 +217,12 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's
     (the style: game.team_ai_builds' for the mode first: 1v2, 1v3 Macro);
     no --map: game.team_maps' map for the mode."""
-    from copilot.config import allies_in, opponents_in
+    from copilot.config import TEAMMATE_MODES, WITH_TEAMMATE, allies_in, opponents_in
     from copilot.teams import TeamError, parse_specs
 
     teammate = bool(getattr(args, "teammate", False))
     mode = getattr(args, "mode", None) or ("2v2" if teammate else cfg.game.mode)
+    teammate = teammate or mode in TEAMMATE_MODES  # 2v3, 2v4: always (deviation 330)
     difficulty = getattr(args, "difficulty", None)
     ai_build = getattr(args, "ai_build", None)
     vs_text = getattr(args, "vs", None)
@@ -224,8 +230,8 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if getattr(args, "mode", None) or teammate:
         out["mode"] = mode
-    if teammate and mode != "2v2":
-        raise TeamError(f"--teammate: only in 2v2, not {mode}")
+    if teammate and mode not in WITH_TEAMMATE:
+        raise TeamError(f"--teammate: only in {', '.join(WITH_TEAMMATE)}, not {mode}")
     if mode == "1v1":
         if ally_text:
             raise TeamError("--ally: only in a team game (--mode 2v2)")
@@ -267,8 +273,11 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         allies = [a.model_dump() for a in cfg.game.allies]
     if allies and len(allies) != n_allies:
         raise TeamError(f"--ally: {n_allies} in {mode}, not {len(allies)}")
-    if teammate:  # Protoss unless --ally names the race (the config refuses another: T1)
-        base = allies[0] if allies and ally_text else {"race": "protoss"}
+    if teammate:  # 2v2: Protoss, 2v3 and 2v4: Terran, unless --ally names the race
+        default = "terran" if mode in TEAMMATE_MODES else "protoss"
+        base = allies[0] if allies and ally_text else {"race": default}
+        if base.get("race") == "random":
+            base = {**base, "race": default}
         allies = [{**base, "controller": "teammate"}]
     out.update(mode=mode, opponents=opponents)
     if allies:
@@ -514,6 +523,7 @@ def _cmd_runs(args: argparse.Namespace) -> int:
 
 def _cmd_maps(args: argparse.Namespace) -> int:
     """make-team: a melee map copied with the teams' alliances in its script."""
+    from copilot.config import TEAMMATE_MODES
     from copilot.team_maps import TEAMS, make_team_map, sides
 
     folder = preflight.maps_folder()
@@ -527,7 +537,7 @@ def _cmd_maps(args: argparse.Namespace) -> int:
         print(f"could not make it: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     print(f"made {made}")
-    if args.teammate:
+    if args.teammate or args.teams in TEAMMATE_MODES:
         print(f"  player 2 is the copilot's teammate; play it with --teammate --map {made.stem}")
     else:
         print(f"  {sides(TEAMS[args.teams])}; play it with --map {made.stem}")
@@ -832,11 +842,14 @@ def build_parser() -> argparse.ArgumentParser:
         "make-team", help="copy a melee map into Maps/Teams with team alliances in its script"
     )
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
-    make_team.add_argument("teams", choices=["2v2", "1v2", "1v3", "3v3", "4v4"], help="the teams")
+    make_team.add_argument(
+        "teams", choices=["2v2", "1v2", "1v3", "2v3", "2v4", "3v3", "4v4"], help="the teams"
+    )
     make_team.add_argument(
         "--teammate",
         action="store_true",
-        help="2v2: player 2 is the copilot's teammate (Maps/Teams/MAP_2v2_teammate)",
+        help="2v2: player 2 is the copilot's teammate (Maps/Teams/MAP_2v2_teammate; 2v3 and "
+        "2v4 maps always are)",
     )
     make_team.set_defaults(func=_cmd_maps)
     spike = sub.add_parser("spike", help="run one Phase 0 spike (no id: list them)")

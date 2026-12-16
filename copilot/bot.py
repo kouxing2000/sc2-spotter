@@ -25,7 +25,7 @@ from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts, unit_values
 from copilot.coach.plan import read_map_points
 from copilot.coach.voice import Voice, for_language
-from copilot.config import RACE_NAMES, RANDOM, Config
+from copilot.config import RACE_NAMES, RANDOM, TEAMMATE_MODES, Config
 from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink, restore_for
 from copilot.macro import placement
@@ -146,6 +146,10 @@ class CopilotBot(BotAI):
     async def on_start(self) -> None:
         if self.requested_race == RANDOM:
             self.take_assigned_race()
+        if self.cfg.game.mode in TEAMMATE_MODES:  # the map may have moved us (deviation 330)
+            from copilot.teams import forget_own_start
+
+            forget_own_start(self)
         self.client.game_step = self.cfg.game.game_step
         self._builder.base = self._base_info()
         self.telemetry.emit(

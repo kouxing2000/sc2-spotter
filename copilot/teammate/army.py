@@ -31,6 +31,10 @@ low_hp_retreat, unseen_fire) gets real fights:
            tanks the copilot sieged at home, never came within arrive_radius, and nothing told
            it where the rest was
   gather   else: idle army to the rally (the natural, toward the map center)
+  hold     (the teammate as defender, `hold`; deviation 332) it never attacks on its own: it
+           attacks only while `join` (the ally's army is out and winning, copilot/teammate/
+           teammate.py), toward the enemy base nearest the ally's army, with attack_min_supply
+           or more, and comes back to the rally once `join` ends
 
 Orders go to every army unit when the plan changes (a new phase or target); otherwise only to
 idle units, so a unit the copilot is micro-managing in a fight is not taken back every look.
@@ -219,6 +223,8 @@ class ArmyBrain:
         ally_army: Point | None = None,
         buildings: Sequence[Point] = (),
         hunt: Sequence[Point] = (),
+        hold: bool = False,
+        join: bool = False,
     ) -> Plan:
         """What the army does now. `targets`: where the enemy may be (known town halls first,
         then the enemy starts); `ally_army`: the ally's army's center when it is out;
@@ -272,6 +278,11 @@ class ArmyBrain:
         ready = supply >= c.attack_supply or (
             c.attack_time_s is not None and t >= c.attack_time_s and supply >= c.attack_min_supply
         )
+        if hold:  # the defender: only with the ally's winning army (deviation 332)
+            ready = join and supply >= c.attack_min_supply
+            if self.phase == "attack" and not join:
+                self.phase, self.target = "gather", None
+                return self._plan("attack", rally, "gather", "back to hold: the ally went home")
         if self.phase == "gather" and ready and targets:
             self.phase, self.since = "attack", t
             self.target = self._pick(targets, ally_army or here)

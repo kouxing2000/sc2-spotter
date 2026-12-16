@@ -18,12 +18,19 @@ without SC2 (tests/test_teammate.py). copilot/teammate/teammate.py counts and ca
             its share first); stalkers need the core and gas
 No warp gate research in T1: gateways train their units (warp-ins need power fields and
 placement queries for each unit; later).
+
+Terran (deviation 331; `after_opening_terran`): the same opening, supply (depots), gas
+(refineries), worker and unit rules; after the opening a command center as above, a barracks
+and a factory if it has none, the bunkers at the front, a tech lab on each factory without
+one, two refineries a base from TERRAN_GAS_FROM workers (tanks need gas), factories up to
+factories_per_base a finished base and barracks up to `barracks` with minerals to spare, and
+once enemy air is seen an engineering bay and a missile turret a base.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from copilot.config import TeammateConfig, TeammateStep
 from copilot.teammate.army import produce_order
@@ -41,6 +48,11 @@ GAS_ENOUGH = 150
 # (Steven's first game, 2026-12-14)
 GAS_SAVE_FROM = 200
 GAS_RESUME_BELOW = 100
+GAS_ITEMS = frozenset({"ASSIMILATOR", "REFINERY"})
+HALL_ITEMS = frozenset({"NEXUS", "COMMANDCENTER"})
+TERRAN_GAS_FROM = 16  # tanks are 125 gas: the refineries come earlier
+TERRAN_GAS_ENOUGH = 300
+PRODUCTION_SPARE = 200  # minerals left over before another factory or barracks
 
 
 def gas_saving(gas: int, saving: bool) -> bool:
@@ -78,6 +90,11 @@ class Economy:
     bases_started: int = 0
     # bases it could take (copilot.teams.free_bases); 0: no nexus is wanted
     free_bases: int = 1
+    # each building it can make (copilot/teammate/kit.py): finished, building and ordered
+    # (`have`), finished (`ready`); the Terran rules read these
+    have: Mapping[str, int] = field(default_factory=dict)
+    ready: Mapping[str, int] = field(default_factory=dict)
+    air_seen: bool = False  # enemy air units seen this game (turrets)
 
 
 def supply_needed(e: Economy, cfg: TeammateConfig) -> bool:
@@ -98,8 +115,8 @@ def opening_step(steps: Sequence[TeammateStep], index: int, e: Economy) -> tuple
     skipped (the index moves past them)."""
     while index < len(steps):
         step = steps[index]
-        if (step.item == "ASSIMILATOR" and e.free_geysers == 0) or (
-            step.item == "NEXUS" and e.free_bases == 0
+        if (step.item in GAS_ITEMS and e.free_geysers == 0) or (
+            step.item in HALL_ITEMS and e.free_bases == 0
         ):
             index += 1
             continue
@@ -128,6 +145,44 @@ def after_opening(e: Economy, cfg: TeammateConfig) -> list[str]:
         out.append("ASSIMILATOR")
     if e.gateways < int(cfg.gateways_per_base * e.bases_ready) and e.minerals >= GATEWAY_SPARE:
         out.append("GATEWAY")
+    return out
+
+
+def after_opening_terran(e: Economy, cfg: TeammateConfig) -> list[str]:
+    """The Terran teammate's buildings now, most wanted first (deviation 331)."""
+    t = cfg.terran
+    have, ready = e.have, e.ready
+    out: list[str] = []
+    if supply_needed(e, cfg):
+        out.append("SUPPLYDEPOT")
+    full = e.mineral_room > 0 and e.mineral_workers >= cfg.expand_at * e.mineral_room
+    if e.bases < cfg.max_bases and e.bases == e.bases_ready and full and e.free_bases > 0:
+        out.append("COMMANDCENTER")
+    if have.get("BARRACKS", 0) == 0:
+        out.append("BARRACKS")
+    if have.get("FACTORY", 0) == 0 and ready.get("BARRACKS", 0):
+        out.append("FACTORY")
+    if have.get("BUNKER", 0) < t.bunkers and ready.get("BARRACKS", 0):
+        out.append("BUNKER")
+    if have.get("FACTORYTECHLAB", 0) < ready.get("FACTORY", 0):
+        out.append("FACTORYTECHLAB")
+    if t.turrets and e.air_seen:
+        if have.get("ENGINEERINGBAY", 0) == 0:
+            out.append("ENGINEERINGBAY")
+        elif ready.get("ENGINEERINGBAY", 0) and have.get("MISSILETURRET", 0) < e.bases_ready:
+            out.append("MISSILETURRET")
+    if (
+        e.free_geysers > 0
+        and e.assimilators < 2 * e.bases_ready
+        and e.workers >= TERRAN_GAS_FROM
+        and e.gas < TERRAN_GAS_ENOUGH
+    ):
+        out.append("REFINERY")
+    spare = e.minerals >= PRODUCTION_SPARE
+    if spare and have.get("FACTORY", 0) < int(t.factories_per_base * e.bases_ready):
+        out.append("FACTORY")
+    elif spare and have.get("BARRACKS", 0) < t.barracks:
+        out.append("BARRACKS")
     return out
 
 

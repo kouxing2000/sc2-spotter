@@ -3,13 +3,12 @@ its commands, without SC2."""
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import config
+from fakes import MELEE_SCRIPT, config, economy, namespace
 from fakes_bot import SinkBot as FakeBot
 from fakes_bot import fake_bot
 from pydantic import ValidationError
@@ -46,24 +45,6 @@ from copilot.teammate import plan as P
 from copilot.teammate.bank import Bank, allowance
 from copilot.teammate.teammate import Charge, Teammate, split_bank
 
-MELEE_SCRIPT = "\r\n".join(
-    [
-        'include "TriggerLibs/NativeLib"',
-        "void InitLibs () {",
-        "    libNtve_InitLib();",
-        "}",
-        "bool gt_MeleeInitialization_Func (bool testConds, bool runActions) {",
-        "    MeleeInitResources();",
-        "    MeleeInitUnits();",
-        "    MeleeInitAI();",
-        "    MeleeInitOptions();",
-        "    return true;",
-        "}",
-        "bool gt_Other_Func (bool testConds, bool runActions) {",
-        "    return true;",
-        "}",
-    ]
-)
 TEAMS = ((1, 2), (3, 4))
 MOVE = AbilityId.MOVE_MOVE.value
 
@@ -136,30 +117,6 @@ def test_it_may_spend_stevens_money_over_borrow_above() -> None:
 
 
 # ---------------------------------------------------------------- what it builds
-
-
-def economy(**kw: Any) -> P.Economy:
-    base: dict[str, Any] = dict(
-        t=60.0,
-        supply_used=16,
-        supply_cap=23,
-        minerals=0,
-        gas=0,
-        workers=16,
-        bases_ready=1,
-        bases=1,
-        pylons_coming=0,
-        gateways=1,
-        cores=0,
-        cores_ready=0,
-        assimilators=0,
-        assimilators_ready=0,
-        free_geysers=2,
-        producers=2,
-        mineral_workers=16,
-        mineral_room=16,
-    )
-    return P.Economy(**{**base, **kw})
 
 
 def test_the_worker_target_counts_a_whole_base() -> None:
@@ -332,7 +289,7 @@ def test_make_a_teammate_map(tmp_path: Path) -> None:
     assert "turns player 2's AI off" in str(teams.map_problem("2v2", made.stem, made))
     plain = make_team_map(source, "2v2", tmp_path)
     assert "needs a teammate map" in str(teams.map_problem("2v2", plain.stem, plain, teammate=True))
-    with pytest.raises(ValueError, match="a 2v2 map"):
+    with pytest.raises(ValueError, match="one of 2v2, 2v3, 2v4"):
         make_team_map(source, "3v3", tmp_path, teammate=True)
     assert teams.teammate_map("Flat64_2v2") == "Flat64_2v2_teammate"
     assert teams.teammate_map("Flat64_2v2_teammate") == "Flat64_2v2_teammate"
@@ -347,28 +304,10 @@ def test_the_teammate_in_the_config() -> None:
     )
     assert cfg.game.has_teammate and cfg.teammate.mode == "coach"  # 陪练: Steven's default
     assert not config({"game": {"mode": "2v2"}}).game.has_teammate
-    with pytest.raises(ValidationError, match="protoss for now"):
+    with pytest.raises(ValidationError, match="protoss or terran"):
         config({"game": {"mode": "2v2", "allies": [{"race": "zerg", "controller": "teammate"}]}})
     with pytest.raises(ValidationError, match="Computers only"):
         config({"game": {"opponent": {"race": "zerg", "controller": "teammate"}}})
-
-
-def namespace(**kw: Any) -> argparse.Namespace:
-    base = dict(
-        command="simtest",
-        race="terran",
-        vs=None,
-        mode=None,
-        ally=None,
-        teammate=False,
-        difficulty=None,
-        ai_build=None,
-        map=None,
-        config=None,
-        build=None,
-        assist=None,
-    )
-    return argparse.Namespace(**{**base, **kw})
 
 
 def test_the_command_line_teammate() -> None:
@@ -380,7 +319,7 @@ def test_the_command_line_teammate() -> None:
     assert chosen.map == "Yellowjacket_2v2_teammate"
     computer = cli._load_unchecked(namespace(mode="2v2", ally="terran")).game
     assert not computer.has_teammate and computer.map == "Flat64_2v2"
-    with pytest.raises(teams.TeamError, match="only in 2v2"):
+    with pytest.raises(teams.TeamError, match="only in 2v2, 2v3, 2v4"):
         cli._lineup_changes(namespace(teammate=True, mode="1v1"), config())
 
 
