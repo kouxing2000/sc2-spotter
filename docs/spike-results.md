@@ -593,3 +593,23 @@ Steven：“每次玩家好不容易攒了一大堆兵，A 过打过去赢了，
 - **补了兵它不退**：`--away 12 --c-spawn`（`-085554`）补的那波和我们打起来（我们 11 个兵剩 2 个），到 230 秒都没退。
 
 结论：要在打赢那一仗之后、它的家被拆光之前补；补的兵它会用来守家、还手，所以能“再打一仗”，但要你打过去，它不会反推。它退了就来不及了，所以默认在打赢后由教练问（Steven 选了“提醒”）。做成功能以后的场景：`copilot scenario reinforce`（`docs/progress.md` 偏差 264）。
+
+## R1 不关 SC2 重新开始一局（2026-12-16）
+
+Steven 在 `copilot play` 里用 SC2 自己菜单的“重新开始”（`runs/20261216-104423`）：SC2 断开了 API 连接，burnysc2 报 `ClientConnectionResetError`，kill switch 把 SC2 关了；用“离开”（`runs/20261216-092116`）时状态 in_game → launched，再报 “A game has not been started yet”。他问能不能无缝重开，选了“先做 spike”。脚本和英文结果在 `docs/restart-spikes/`（`r1_restart.py`、`r1_table.py`、`README.md`），证据在这个 worktree 的 `runs/spikes/r1-restart-*`，每次 25–110 秒墙钟（`menu --self-test` 有一次因为我把局数给多了，跑了 189 秒）。
+
+- **API 重开（RequestRestartGame）能用**：我们一个 API 客户端加电脑算单人局，Slowdive_2v3 带四个电脑也一样。18 次都成功（in_game、没有错误、`need_hard_reset` 为 false）。SC2 进程和窗口句柄不变，窗口没动过、没最小化；实时局重开后还是实时（每秒 22 个 game loop）。
+- **时间**（请求到新一局副驾第一步）：Simple64 约 5 秒（4.5–5.7），Slowdive_2v3 非实时 7.2–7.5 秒、实时 11.9–12.8 秒（响应 7.6–8.5 秒；这张图实时局开始后 SC2 还要停 3.6–4 秒才走钟，新开也一样）。对比重新启动 SC2：Simple64 15.4–17.3 秒，Slowdive_2v3 19.5–23.4 秒（你的两局 2v3 从建运行目录到 in_game 是 18.5、22.7 秒）。
+- **种子**：重开沿用建局时的种子，2v3 种子 9、1 每次出生点都一样；Simple64 不给种子时每次重开出生点会变。
+- **副驾能干净地重来**：同一个 burnysc2 Client 和 player id，每局一个新的 CopilotBot（`_play_game_ai` 放进循环）。真副驾 2v3（神族，实时）三局都一样：20 游戏秒 223 步，指令 5 发 5 回，没有行为报错，队友用银行标记；1v1 人族 13 发 13 回。重开不重新加入，加入时的界面选项还在（每次观察都有 `feature_layer_data`、`ui_data`，auto_group 要用）。要做的：重置 Client 的 `_game_result` 和调试绘制状态，自己调 `on_end`（关语音、热键，解冻 gc），每局新的运行目录、telemetry、summary；重开前存回放（0.06 秒，每个回放只有自己那一局）。
+- **同一个进程开新局（leave、create、join）**也行，时间一样（Simple64 5.6 秒，Slowdive_2v3 实时 12.1–12.6 秒），还能换种子或阵容。
+- **组队图**：Slowdive_2v3 种子 9、1，每次 API 重开和每次新局后地图脚本都重新跑了：我们的星灵枢纽在挪过去的位置（和第一局一样），队友在旁边，三个银行标记在、矿的那个 51 涨到 171–176（触发器在跑），队友的基地 1 秒时没有指令（战役 AI），农民集结点离枢纽 6 格，新探机在家采矿（7.4 格）。
+- **菜单的“重新开始”和“离开”**：无人值守的局没法点菜单（副驾不模拟键鼠），所以只有你的两份日志和下面的复现：
+  - “离开”：连接还在，回的状态是 launched；API 的 RequestLeaveGame 一样。
+  - “重新开始”：SC2 关掉连接（“Connection already closed”，然后 `ClientConnectionResetError`）。把 SC2 杀掉时报的是完全一样的两个错，所以光看错误分不出是重开还是 SC2 退出或崩溃。区别在 SC2 还在不在：杀掉以后 kill switch 打 `KILLED`（进程已经没了），你那局重开的日志里没有 `KILLED`（被关时 SC2 还在跑）。只有这一个样本。
+  - 局中断开后重连可以：我们自己关掉连接，SC2 马上接受新连接，状态 in_game，游戏一直在走，新连接能发指令，新的 bot 能接上，还能在新连接上 API 重开。
+  - **没核实**：菜单“重新开始”之后 SC2 接不接受新连接、重开的那局是不是 in_game。要你来跑一次（见 `docs/manual-test.md` 的“R1”）。
+- **建议**：
+  1. 做 `!restart`：走 RequestRestartGame（出错或 `need_hard_reset` 时退回同进程开新局）。1v1 约 5 秒、2v3 约 8 秒（12 秒开始走钟），窗口不关，副驾全新、自己的运行目录。要在 `copilot/runner.py` 里自己写主持循环代替 burnysc2 的 `run_game`，再加一个聊天词让 CopilotBot 结束这一局的循环。
+  2. 菜单“重新开始”：先跑上面那次人工检查。如果重开的局能在新连接上 in_game，连接断了且 2 秒后 SC2 还在就重连接上，和 `!restart` 一样快，不用重启；不行的话，只在 SC2 还在时重新启动（Simple64 16–17 秒，2v3 约 20–24 秒，窗口会关掉再开）。SC2 没了或“离开”（launched）照旧结束。
+  3. 什么都不做：菜单重开会报错、SC2 被关，你得自己再开一局（2v3 加载约 20–24 秒，再加你自己操作的时间）。

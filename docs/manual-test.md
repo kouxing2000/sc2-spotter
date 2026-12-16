@@ -1404,3 +1404,20 @@ cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
 4. **家被打时**：坦克架着打；别的基地被打，离得远的坦克会收起来过去。
 
 **告诉 Claude**：出生点对不对；队友守得住守不住（几分钟、被什么打掉的）；你觉得它该不该更积极（`teammate.army.join_above`，默认 1.2），坦克该不该也跟着进攻；teamcarrier 是不是太贪。当时在聊天里打 `!bug 队友`，事后能按时间找到。
+
+## 【需人工】R1：SC2 菜单里的“重新开始”之后副驾能不能接上（2026-12-16）
+
+你在 `copilot play` 里用菜单“重新开始”时副驾报错、SC2 被关（`runs/20261216-104423`）。spike R1（`docs/spike-results.md` 的“R1”，`docs/restart-spikes/README.md`）测到：副驾自己发 API 重开能用（1v1 约 5 秒、2v3 约 8 秒，窗口不关）；断开后重连也能用。只差一件无人值守测不了的事：菜单“重新开始”之后，SC2 还接不接受新连接、重开的那局能不能接上。这是一个 spike 脚本，不是副驾本身（它什么指令都不发），一局 Simple64，大约 3 分钟。在有 `docs\restart-spikes\` 的工作目录里跑：
+
+```powershell
+.venv\Scripts\python.exe docs\restart-spikes\r1_restart.py menu --games 5
+```
+
+1. 等游戏开始、命令行打出 `[r1 menu] attached`（别的会话的测试占着游戏锁时先等，命令行会打 `waiting for the game lock`）。
+2. 在聊天里打 `!restart`：这是 API 重开的原型。看画面：加载几秒、窗口不关，然后命令行又打出 `attached`。
+3. 按 F10，选“重新开始”。命令行打出一行 `[r1 menu] {...}`：`probe` 里 `status_final` 是 `in_game`、接着又打出 `attached`，就说明能接上。没接上的话脚本会结束、关掉 SC2，后面几步不用做了。
+4. 再“重新开始”一次。
+5. F10 选“离开”：脚本在同一个 SC2 里再开一局（命令行 `new game made after the Leave`）。
+6. 新的一局里再“重新开始”一次，脚本结束（关掉 SC2 也会结束）。
+
+**告诉 Claude**：运行目录 `runs\spikes\r1-restart-menu-<时间>`（命令行最后一行）；`!restart` 和菜单“重新开始”在画面上看起来各是什么样（有没有加载画面、大概几秒）；哪一步和上面说的不一样。
