@@ -337,9 +337,6 @@ def test_the_monitors_are_listed_when_not_given(
 
 
 def test_the_config_key() -> None:
-    from copilot.config import load_config
-
-    assert load_config().game.screen == SC2  # default.yaml: where SC2 keeps its window
     assert config({"game": {"screen": "display2"}}).game.screen == "DISPLAY2"
     assert config({"game": {"screen": "Primary"}}).game.screen == PRIMARY
     with pytest.raises(ValidationError, match="screen"):
@@ -359,6 +356,9 @@ def played_config(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> Any:
 
 
 def test_play_screen_reaches_the_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without --screen, default.yaml's: where SC2 keeps its window. autotest and simtest take
+    no --screen, as no --display: a game nobody plays has no screen of anyone's to take
+    (tests/test_command_line.py's option table)."""
     assert played_config(monkeypatch, ["play"]).game.screen == SC2
     for given, kept in (("primary", PRIMARY), ("\\\\.\\display2@-2560,0,2560x1440", LEFT.value)):
         assert played_config(monkeypatch, ["play", "--screen", given]).game.screen == kept
@@ -372,17 +372,6 @@ def test_a_wrong_screen_on_the_command_line(
     monkeypatch.setattr(runner, "run_copilot_game", lambda *a, **k: pytest.fail("started"))
     with pytest.raises(SystemExit) as exc:
         cli.main(["play", "--screen", "left"])
-    assert exc.value.code == 2 and "--screen" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("command", ["autotest", "simtest"])
-def test_unattended_commands_take_no_screen(
-    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Rejected where --display is: a game nobody plays has no screen of anyone's to take."""
-    monkeypatch.setattr(runner, "run_copilot_game", lambda *a, **k: pytest.fail("started"))
-    with pytest.raises(SystemExit) as exc:
-        cli.main([command, "--screen", "primary"])
     assert exc.value.code == 2 and "--screen" in capsys.readouterr().err
 
 
