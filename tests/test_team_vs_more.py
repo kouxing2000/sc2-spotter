@@ -90,6 +90,16 @@ def test_the_script_places_our_team_after_the_units() -> None:
     # to the old one's minerals, no income for 3 minutes)
     assert 'AbilityCommand(kind + "Harvest", 0)' in funcs and "gf_CopilotFieldNear(to)" in funcs
     assert funcs.count("{") == funcs.count("}")
+    # and the moved town hall's worker rally, which the melee start set to a mineral field at
+    # the old start (Steven's game 2026-12-16: each new probe walked off; spike S10v, whose
+    # API data names these are)
+    for kind, ability in (
+        ("Nexus", 'AbilityCommand("RallyNexus", 0)'),
+        ("CommandCenter", 'AbilityCommand("RallyCommand", 0)'),
+        ("Hatchery", 'AbilityCommand("RallyHatchery", 1)'),
+    ):
+        at = funcs.index(f'kind == "{kind}"')
+        assert ability in funcs[at : at + 200]
     # a 2v2 teammate map has no placing
     assert PLACE_CALL not in team_script(MELEE_SCRIPT, ((1, 2), (3, 4)), "2v2", True)
 

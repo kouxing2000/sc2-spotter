@@ -263,6 +263,25 @@ UNITS_ANCHOR = "MeleeInitUnits();"  # our team is placed after this line (2v3, 2
 PLACE_CALL = "gf_CopilotPlaceTeam();"
 # two start locations this near each other are neighbors (a pair for our team). The 4v4 ladder
 # maps' nearest starts are 21 to 35 apart
+# a town hall's worker rally (spike S10v: the API's link_name, link_index of RALLY_NEXUS,
+# RALLY_COMMANDCENTER, RALLY_HATCHERY_WORKERS)
+WORKER_RALLY = {"Nexus": ("RallyNexus", 0), "CommandCenter": ("RallyCommand", 0)}
+WORKER_RALLY["Hatchery"] = ("RallyHatchery", 1)
+
+
+def _rally_lines() -> list[str]:
+    """Galaxy: a moved town hall's worker rally to `field` (gf_CopilotMoveGroup's locals)."""
+    out: list[str] = []
+    for kind, (ability, index) in WORKER_RALLY.items():
+        out += [
+            f'        if (field != null && kind == "{kind}") {{',
+            "            UnitIssueOrder(u, OrderTargetingUnit("
+            f'AbilityCommand("{ability}", {index}), field), c_orderQueueReplace);',
+            "        }",
+        ]
+    return out
+
+
 PAIR_NEAR = 36.0
 
 
@@ -301,7 +320,10 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
         "    return best;",
         "}",
         "",
-        "// the melee start sent the workers to mine at the old start: mine at the new one",
+        "// the melee start sent the workers to mine at the old start, and set the town hall's",
+        "// worker rally to a mineral field there (each new worker walked off: Steven's game",
+        "// 2026-12-16, spike S10v): both to the new start's minerals. The data names and",
+        "// indexes are the API's (S10v: link_name, link_index)",
         "void gf_CopilotMoveGroup (unitgroup g, point from, point to) {",
         "    int i;",
         "    unit u;",
@@ -320,6 +342,7 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
         '            UnitIssueOrder(u, OrderTargetingUnit(AbilityCommand(kind + "Harvest", 0), '
         "field), c_orderQueueReplace);",
         "        }",
+        *_rally_lines(),
         "        i = i - 1;",
         "    }",
         "}",
