@@ -2012,10 +2012,11 @@ class ReinforceConfig(_Strict):
     # its army seen in the last enemy_memory_s counted); `!reinforce 90` asks 90% for once. The
     # start window offers 50 / 70 / 100 / 120 / 150 (assists.REINFORCE_PERCENTS)
     percent: int = Field(default=70, gt=0, le=300)
-    percent_min: int = Field(default=20, gt=0)  # what `!reinforce N` may ask
-    percent_max: int = Field(default=150, gt=0)
-    max_per_game: int = Field(default=3, ge=0)  # 0: no limit
-    cooldown_s: float = Field(default=90.0, ge=0.0)  # between two, game seconds
+    # Steven, 2026-12-15: "没必要加任何限制for reinforce" (deviation 314): no limits (0: none)
+    percent_min: int = Field(default=1, gt=0)  # what `!reinforce N` may ask
+    percent_max: int = Field(default=0, ge=0)  # 0: no cap
+    max_per_game: int = Field(default=0, ge=0)  # 0: no limit
+    cooldown_s: float = Field(default=0.0, ge=0.0)  # between two, game seconds
     min_army_value: float = Field(default=2000.0, ge=0.0)  # yours, before it asks or sends
     min_value: float = Field(default=400.0, ge=0.0)  # less than this to send: nothing sent
     # a won fight (remind / auto): in the last window_s you killed at least won_kill_min of its
@@ -2032,7 +2033,7 @@ class ReinforceConfig(_Strict):
     # where: an enemy town hall seen (or its start) farthest from your army, at least this far
     # from every unit of it (pushed further away when none is)
     min_distance: float = Field(default=25.0, ge=0.0)
-    max_units: int = Field(default=60, ge=1)
+    max_units: int = Field(default=0, ge=0)  # 0: no cap
     # what: the types the Computer showed this game (army only, by the value seen of each);
     # when it showed less than mix_seen_min, its race's mix (type -> weight)
     mix_seen_min: float = Field(default=600.0, ge=0.0)
@@ -2082,8 +2083,10 @@ class ReinforceConfig(_Strict):
 
     @model_validator(mode="after")
     def _percents(self) -> ReinforceConfig:
-        if not self.percent_min <= self.percent <= self.percent_max:
-            raise ValueError("reinforce: percent_min <= percent <= percent_max")
+        if self.percent < self.percent_min or (
+            self.percent_max and self.percent > self.percent_max
+        ):
+            raise ValueError("reinforce: percent_min <= percent <= percent_max (0: no max)")
         return self
 
 
