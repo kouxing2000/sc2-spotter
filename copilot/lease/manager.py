@@ -6,7 +6,8 @@ try_acquire checks, in order (the first that fails rejects; numbers match the sp
   0. (added) the unit is ours, alive, and not an SCV that is constructing (S2: such an SCV
      ignored bot move commands); not carrying a channelled cast (a Yamato: CHANNELS), unless
      the request is an emergency or the cast is the requester's own lease (lease.keep_channels,
-     deviation 247; effect_dodge, the only emergency, does not ask for such a unit: 296)
+     deviation 247; effect_dodge, the only emergency, does not ask for such a unit: 296); not a
+     worker the human has selected (below; deviation 348)
   1. the master switch and the behavior's switch are on
   2. not in HUMAN_COOLDOWN
   3. not in COOLDOWN, unless the request is an emergency or a cast (a one-step order that keeps
@@ -21,6 +22,17 @@ try_acquire checks, in order (the first that fails rejects; numbers match the sp
      ends PREEMPTED, sends nothing, and hands its `prior` to the new one
 A request the human asked for just now (LeaseRequest.asked: the scout key, 2026-12-07) skips 2,
 3 and 4: the key is his newest order to the unit.
+
+A worker he has selected (Steven, 2026-12-16; lease.leave_selected_workers, deviation 348): a
+worker that builds (BUILDING_WORKERS: SCV, Probe, Drone) in Snapshot.selected is his, as a
+command to a unit he has selected closes his open build menu. `leaves` is the one rule: rule 0
+refuses a request for it, a lease on it already sends it nothing more (the pipeline asks
+`withholds` before the behavior's step) and no restore at its end, and the macro behaviors ask
+it when they pick a worker, so they take another. Not for a request or lease that may
+(selected_ok: scout_run, whose key sends his selection). Each time is counted per behavior
+(`left_alone`, `left_times`: the summary), with an event the first time a behavior leaves it
+while he holds it (`selected_worker_left`) and one when he no longer does
+(`selected_worker_free`).
 
 Releasing: DONE / TIMEOUT / DISABLED send the restore command through the ledger while the lease
 is still active (it is the lease's last command), then the unit cools down. HUMAN_OVERRIDE sends
@@ -42,7 +54,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
-from copilot.config import LeaseConfig, seconds_to_loops
+from copilot.config import BUILDING_WORKERS, LOOPS_PER_SECOND, LeaseConfig, seconds_to_loops
 from copilot.lease.models import (
     ATTACK_ATTACK,
     CHANNELS,
@@ -219,6 +231,16 @@ class LeaseManager:
         self.refused_loops = seconds_to_loops(cfg.refused_backoff_s)
         # a cast lease's tag -> the lease it took over, given back when the cast ends (180)
         self._under: dict[int, Lease] = {}
+        # the workers left alone while he has them selected (deviation 348); none when off
+        self.hands_off_types = (
+            frozenset(BUILDING_WORKERS) if cfg.leave_selected_workers else frozenset()
+        )
+        # (behavior, what) -> steps it left one alone; what: "pick" (passed over for another),
+        # "lease" (a request refused), "wait" (its lease sent nothing), "restore" (none sent)
+        self.left_alone: Counter[tuple[str, str]] = Counter()
+        self.left_times: Counter[str] = Counter()  # behavior -> workers left alone (a selection)
+        # a worker left alone now -> (the loop it was first, the behaviors that left it)
+        self._left: dict[int, tuple[int, set[str]]] = {}
 
     def game_refused(
         self, tag: int, result: str, behavior: str, snap: Snapshot, ledger: Ledger
@@ -271,6 +293,54 @@ class LeaseManager:
 
     def active(self) -> list[Lease]:
         return sorted(self.leases.values(), key=lambda lease: (-lease.priority, lease.tag))
+
+    # ------------------------------------------------------------ a worker he has selected
+
+    def selected_worker(self, tag: int, snap: Snapshot) -> bool:
+        """An own worker that builds (BUILDING_WORKERS) the human has selected now, with
+        lease.leave_selected_workers on (deviation 348)."""
+        if not self.hands_off_types or tag not in snap.selected:
+            return False
+        unit = snap.own.get(tag)
+        return unit is not None and unit.type_name in self.hands_off_types
+
+    def leaves(
+        self, behavior: str, tag: int, snap: Snapshot, what: str = "pick", reason: str = ""
+    ) -> bool:
+        """True: `behavior` leaves this unit alone now, a worker he has selected (the module
+        docstring). Counted (`left_alone`, by `what`); the first time this behavior leaves it
+        while he holds it, a `selected_worker_left` event and one in `left_times`."""
+        if not self.selected_worker(tag, snap):
+            return False
+        self.left_alone[(behavior, what)] += 1
+        _, who = self._left.setdefault(tag, (snap.loop, set()))
+        if behavior not in who:
+            who.add(behavior)
+            self.left_times[behavior] += 1
+            self._on_event(
+                "selected_worker_left", loop=snap.loop, tag=tag,
+                unit_type=snap.own[tag].type_name, behavior=behavior, what=what, reason=reason,
+            )  # fmt: skip
+        return True
+
+    def withholds(self, lease: Lease, snap: Snapshot) -> bool:
+        """A lease on a worker he has selected since sends it nothing: its behavior's step is
+        not asked (it would count a command as sent) until he selects something else. Not a
+        lease that may (selected_ok: scout_run)."""
+        return not lease.selected_ok and self.leaves(
+            lease.behavior, lease.tag, snap, "wait", lease.reason
+        )
+
+    def _forget_left(self, snap: Snapshot) -> None:
+        """The workers left alone that he no longer has selected (or that died): a
+        `selected_worker_free` event with how long and by whom."""
+        for tag in [t for t in self._left if not self.selected_worker(t, snap)]:
+            since, who = self._left.pop(tag)
+            self._on_event(
+                "selected_worker_free", loop=snap.loop, tag=tag, behaviors=sorted(who),
+                seconds=round((snap.loop - since) / LOOPS_PER_SECOND, 1),
+                alive=tag in snap.own and tag not in snap.dead,
+            )  # fmt: skip
 
     # ------------------------------------------------------------ human
 
@@ -343,6 +413,7 @@ class LeaseManager:
     ) -> list[Ended]:
         """End leases whose unit died, whose behavior was switched off, that are done, or whose
         time is up (looking one step ahead)."""
+        self._forget_left(snap)
         ended = []
         todo = list(self.leases.values())
         for lease in todo:  # a lease given back by a cast that ended joins the list (G2)
@@ -378,6 +449,9 @@ class LeaseManager:
         gives_back = under is not None and reason in RESTORING_REASONS
         if reason in RESTORING_REASONS and not gives_back:  # the lease below restores, later
             command = restore_command(lease, snap, self.armed)
+            held = command is not None and not lease.selected_ok
+            if held and self.leaves(lease.behavior, tag, snap, "restore", lease.reason):
+                command = None  # a worker he has selected now: his (deviation 348)
             target = (
                 snap.positions.get(command.target_tag) if command and command.target_tag else None
             )
@@ -455,6 +529,7 @@ class LeaseManager:
             capped=req.capped,
             reason=req.reason,
             cast=req.cast,
+            selected_ok=req.selected_ok,
         )
         if rides_on is not None:
             self._on_event("lease_cast_over", loop=snap.loop, tag=req.tag, under=rides_on)
@@ -494,6 +569,8 @@ class LeaseManager:
                 return Decision(False, 0, "channelling a cast")
         if self._refused_until.get(tag, -1) > loop:
             return Decision(False, 0, "the game refused its last order: backing off")
+        if not req.selected_ok and self.leaves(req.behavior, tag, snap, "lease", req.reason):
+            return Decision(False, 0, "a worker he has selected")  # deviation 348
         if not (switches.master and switches.enabled(req.behavior)):
             return Decision(False, 1, "switched off")
         if self._human_cooldown_until.get(tag, -1) > loop and not req.asked:

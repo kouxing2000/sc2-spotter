@@ -172,6 +172,7 @@ class AutoSupply(MacroBase):
         start now (172), with its supply building's build time (170); the build's opening
         structure goes first (Z46, auto_worker's opening_keep); an abandoned depot is finished
         only where it is safe (299)."""
+        super().wire(services)
         self.danger = services.danger
         self.production = services.production_rate
         self.burst = services.idle_burst
@@ -405,16 +406,16 @@ class AutoSupply(MacroBase):
     def builder(
         self, snap: Snapshot, spot: Point, taken: set[int] | frozenset[int] = frozenset()
     ) -> UnitView | None:
-        """The mining worker nearest the spot, not carrying if one is (not one in `taken`)."""
+        """The mining worker nearest the spot, not carrying if one is (not one in `taken`, nor
+        one he has selected: the next one then; deviation 348)."""
         mining = [
             u
             for u in self.workers(snap)
             if u.order and u.order.ability_id in self.mining and u.tag not in taken
         ]
         mining = self.off_gas(mining, snap)
-        empty = [u for u in mining if not u.is_carrying]
-        pool = empty or mining
-        return min(pool, key=lambda u: distance(u.position, spot)) if pool else None
+        ranked = sorted(mining, key=lambda u: (u.is_carrying, distance(u.position, spot)))
+        return next(iter(self.first_free(ranked, snap)), None)
 
     def find_triggers(self, snap: Snapshot) -> list[LeaseRequest]:
         """SCVs to finish the abandoned depots (deviation 299), then a new supply building."""

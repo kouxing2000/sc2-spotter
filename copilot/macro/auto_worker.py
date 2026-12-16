@@ -105,6 +105,7 @@ class AutoWorker(MacroBase):
     def wire(self, services: Services) -> None:
         """The build's next step keeps its minerals for a while; a townhall being built
         counts by its build time (deviation 188); a step another assist makes itself."""
+        super().wire(services)
         self.build_step = services.build_step
         self.assist_mode = services.assist_mode
         self.build_time = services.build_time

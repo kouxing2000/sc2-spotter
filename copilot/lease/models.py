@@ -203,6 +203,9 @@ class LeaseRequest:
     # own take-back cooldown, the cooldown and his last command do not hold it back (rules 2,
     # 3 and 4). Every other rule holds.
     asked: bool = False
+    # It may take a worker the human has selected (lease.leave_selected_workers): the scout key
+    # sends the units he has selected, on purpose (scout_run; deviation 348)
+    selected_ok: bool = False
 
 
 @dataclass
@@ -229,6 +232,7 @@ class Lease:
     capped: bool = True  # LeaseRequest.capped: in rule 5's caps and counted in them
     reason: str = ""  # what triggered it (LeaseRequest.reason), for a `!bug` mark's state
     cast: bool = False  # LeaseRequest.cast
+    selected_ok: bool = False  # LeaseRequest.selected_ok: commands a worker he has selected too
 
     def following_group_order(self) -> bool:
         """The unit runs the human's group order and the bot has not re-asserted since.

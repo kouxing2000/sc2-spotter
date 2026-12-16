@@ -81,6 +81,10 @@ class Services:
     # half-built buildings, only where it is safe (deviations 299, 303)
     danger: Callable[[], Danger] | None = None
     enabled: Callable[[str], bool] | None = None  # a behavior's switch now (Switches.enabled)
+    # (behavior id, tag, snapshot) -> the copilot leaves that unit alone now, a worker he has
+    # selected (LeaseManager.leaves; lease.leave_selected_workers, deviation 348): the macro
+    # behaviors pick another worker
+    leaves: Callable[[str, int, Snapshot], bool] | None = None
 
     def behavior(self, behavior_id: str) -> Behavior | None:
         """Another behavior of this game by its id; None when it was not built."""
@@ -102,6 +106,9 @@ class BehaviorBase:
     # one-step casts that keep the unit's order (LeaseRequest.cast; Terran's stim, auto_deploy).
     # Not `cast`: a CastBehavior counts its casts in `self.cast` (copilot/micro/cast.py)
     cast_lease: bool = False
+    # it may take a worker the human has selected (LeaseRequest.selected_ok; scout_run: the key
+    # sends his selection, deviation 348)
+    takes_selected: bool = False
 
     def __init__(self, cfg: BehaviorConfig) -> None:
         self.cfg = cfg
@@ -143,6 +150,7 @@ class BehaviorBase:
             capped=self.in_lease_caps,
             cast=self.cast_lease,
             asked=asked,
+            selected_ok=self.takes_selected,
         )
 
 

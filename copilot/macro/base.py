@@ -14,12 +14,12 @@ The race's names (its worker, townhalls, supply building) come from its RaceProf
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from copilot.config import MacroBehaviorConfig
 from copilot.macro.bases import BaseMinerals
-from copilot.micro.base import ModedBehavior
+from copilot.micro.base import ModedBehavior, Services
 from copilot.races.base import RaceProfile
 from copilot.snapshot import WORKERS, Point, Snapshot, UnitView, distance
 
@@ -178,6 +178,12 @@ class MacroBase(ModedBehavior):
         # how many workers a gas building is counted for: auto_gas's plan (build_behaviors
         # gives every macro behavior auto_gas's `slots`); None: the game's ideal
         self.gas_slots: Callable[[UnitView, Snapshot], int] | None = None
+        # wire(): the lease manager's `leaves` (a worker he has selected; deviation 348)
+        self.leaves: Callable[[str, int, Snapshot], bool] | None = None
+
+    def wire(self, services: Services) -> None:
+        """A subclass that takes more calls this too (super().wire)."""
+        self.leaves = services.leaves
 
     def workers(self, snap: Snapshot) -> list[UnitView]:
         """The race's workers, alive and not inside a building being made."""
@@ -186,6 +192,24 @@ class MacroBase(ModedBehavior):
             for u in snap.own.values()
             if u.type_name in self.worker_types and snap.alive(u.tag) and not u.is_constructing
         ]
+
+    def left_alone(self, unit: UnitView, snap: Snapshot) -> bool:
+        """The copilot leaves this unit alone now (a worker he has selected; the lease manager
+        counts it for this behavior): pick another (deviation 348). False when not wired."""
+        return self.leaves is not None and self.leaves(self.id, unit.tag, snap)
+
+    def first_free(
+        self, units: Iterable[UnitView], snap: Snapshot, count: int = 1
+    ) -> list[UnitView]:
+        """The first `count` of `units`, in their order, not left alone (`left_alone`): a worker
+        he has selected is passed over for the next one, not given up on (deviation 348)."""
+        out: list[UnitView] = []
+        for u in units:
+            if len(out) >= count:
+                break
+            if not self.left_alone(u, snap):
+                out.append(u)
+        return out
 
     def off_gas(self, units: list[UnitView], snap: Snapshot) -> list[UnitView]:
         """Those not gathering gas, when there are any: a gas worker pulled away (a depot, a

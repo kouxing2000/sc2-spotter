@@ -171,6 +171,12 @@ lease:
   # behavior's, is taken by no other behavior until the cast is out; a dodge still may. Steven
   # 2026-12-10: a Yamato being cast is not interrupted (deviation 247)
   keep_channels: true
+  # A worker that builds (SCV, Probe, Drone; not the MULE) you have selected is yours: no
+  # behavior takes it, and a lease on it sends it nothing more (no restore either), until you
+  # select something else. Any command to a unit you have selected closes your open build menu.
+  # The scout key still sends it (you asked). Steven, 2026-12-16: "一个农民我还没选好要造什么，
+  # 我的 B 或者 V 都已经被 cancel 了，好像被操控了一样". false: the old way (deviation 348)
+  leave_selected_workers: true
 
 intent:
   # Signal B (order diffing) skips the first steps after a bot command (section 5: 2 frames).

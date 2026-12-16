@@ -192,6 +192,8 @@ class IdleWorker(MacroBase):
         self._track_building(snap)
         found = self.arrived_requests(snap)
         for unit in self.idle_workers(snap):
+            if self.left_alone(unit, snap):  # he has it selected: left idle until he does not
+                continue
             mineral = self.mineral_for(unit, snap)
             if mineral is not None:
                 found.append(self.request(unit.tag, reason=f"idle, to mineral {mineral}"))
@@ -248,6 +250,8 @@ class IdleWorker(MacroBase):
                 del self._arriving[tag]  # gone, or the worker has another order
                 continue
             if hall.build_progress >= 1.0:
+                if self.left_alone(unit, snap):  # selected: its gather once he lets it go
+                    continue
                 self._balance_to[tag] = hall_tag
                 out.append(self.request(tag, reason=f"pre-transfer: base {hall_tag} finished"))
                 continue
@@ -296,7 +300,7 @@ class IdleWorker(MacroBase):
             for _, _, tag, base, spot in sorted(movers, key=lambda m: m[:3]):
                 if room <= 0 or left <= 0:
                     break
-                if surplus[base] <= 0:
+                if surplus[base] <= 0 or self.left_alone(snap.own[tag], snap):  # selected: next
                     continue
                 surplus[base] -= 1
                 room -= 1
@@ -417,7 +421,7 @@ class IdleWorker(MacroBase):
                 and not self.parked(u.tag, snap)
             ]
             movers.sort(key=lambda u: (u.is_carrying, u.tag))
-            for unit in movers[: min(surplus, left)]:
+            for unit in self.first_free(movers, snap, min(surplus, left)):  # 348
                 if not room:
                     break
                 dest = max(room, key=lambda t: (room[t], -t))  # the base with the most room

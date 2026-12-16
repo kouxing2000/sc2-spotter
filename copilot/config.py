@@ -92,6 +92,11 @@ DisplayMode = Literal["sc2", "windowed", "fullscreen", "borderless"]
 
 # keep (Phase 2, macro behaviors): send nothing at the end, the unit carries on (mining, building).
 RestoreMode = Literal["prior", "idle", "hold", "keep"]
+# The workers that build (not the MULE). Any command to a unit he has selected resets its
+# command card, so an open build menu (B, V) closes: auto_group waits while he has one selected
+# (auto_group.wait_while_selected, deviation 204), and the copilot leaves one he has selected
+# alone (lease.leave_selected_workers, deviation 348).
+BUILDING_WORKERS: tuple[str, ...] = ("SCV", "PROBE", "DRONE")
 
 
 def seconds_to_loops(seconds: float) -> int:
@@ -393,6 +398,13 @@ class LeaseConfig(_Strict):
     # out; an emergency still may (deviation 247), but effect_dodge, the only one, does not ask
     # for such a unit (deviation 296)
     keep_channels: bool = True
+    # Steven, 2026-12-16: "一个农民我还没选好要造什么，我的 B 或者 V 都已经被 cancel 了，  # noqa: RUF003
+    # 好像被操控了一样". A command to a unit he has selected closes his open build menu:
+    # idle_worker sent the probe that had just placed his building back to mining. A worker
+    # that builds (BUILDING_WORKERS) he has selected is his: no behavior leases it, and a lease
+    # on it sends it nothing more (no restore either), until he selects something else; the
+    # scout key's scout_run still takes it (he asked). false: the old way (deviation 348)
+    leave_selected_workers: bool = True
 
 
 class IntentConfig(_Strict):
@@ -2036,7 +2048,7 @@ class AutoGroupConfig(_Strict):
     # Giving his selection back resets the command card, so an open build menu (B, V) or a
     # building's placement goes. No update while his selection holds one of these (the workers
     # that build; not the MULE): it waits until the selection changes. []: off (deviation 204)
-    wait_while_selected: tuple[UnitName, ...] = ("SCV", "PROBE", "DRONE")
+    wait_while_selected: tuple[UnitName, ...] = BUILDING_WORKERS
     # 2026-12-09 (deviation 236): giving his selection back also puts the Tab subgroup back to
     # the first one; the API neither shows nor sets it. No update while his selection holds
     # more than one unit type (with one there is one subgroup). false: the old way

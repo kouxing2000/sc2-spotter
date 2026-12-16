@@ -269,6 +269,9 @@ def key_of(kind: str, p: Point) -> str:
 class ScoutRun(BehaviorBase):
     id = "scout_run"
     in_army_share = False  # a scout is not the army's (a worker would find no room in it)
+    # the key sends the units he has selected: a worker of them too, and on its whole run
+    # (lease.leave_selected_workers leaves the others alone; deviation 348)
+    takes_selected = True
 
     def __init__(self, cfg: ScoutRunConfig) -> None:
         super().__init__(cfg)
