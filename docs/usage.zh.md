@@ -100,14 +100,14 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 你一个人，对两个或三个电脑。
 
 ```powershell
-uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地图默认 Flat128_1v3
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地图默认 FearandFaithLE_1v3
 uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
 ```
 
 - **地图**：`Maps\Teams\*_1v2` 或 `*_1v3`，由 `uv run copilot maps make-team 地图 1v3` 生成。它的脚本把电脑（2、3、4 号）设成彼此的盟友，都是你（1 号）的敌人。四个出生点的图打 1v2 会空一个。
 - **对手**：`--vs` 每个对手一个，或者一个代表全部。`--ally` 会被拒绝。电脑默认打 `Macro`（先发展再进攻），`--ai-build` 或 `--vs` 里写了别的就按写的（`game.team_ai_builds`；开局窗口选 1v2、1v3 时把电脑都设成 `Macro`，可以再改）。模拟局里 masscarrier 对三个 Medium，电脑随机打法 8:35 输，Macro 撑到 14:00。
-- **地图**：默认 `Flat128_1v3`（四个角，离得远）。装着的四人天梯图都是 2v2 图，出生点两两挨着，1v3 时可能有一个电脑就在你旁边。
-- **build**：神族在这里默认用 `masscarrier`，后期航母打法（`config/races/protoss.yaml` 的 `default_builds`）；别的种族用第一个对手的默认。
+- **地图**：只用一个人守得住的图：分矿出口窄、能堵能守，或者有石头挡路，或者是岛图。每张装着的图的数字在 `config/map_terrain.yaml`（`uv run copilot maps survey` 从游戏的格子量出来：分矿出口几格宽、最近的电脑走地面多远）。符合的有两张：`FearandFaithLE`（分矿出口 4.7 格宽，最近的电脑走地面 166 远；默认）和 `RustBucketLE`（7.5；70）。开局窗口只列这两张，好的在前；`--map` 还能打别的图，这时教练开局说一次这张图开阔。Flat128 是开阔图（41 格）；六人、八人的天梯图大多有电脑走地面 20–35 就到；`OldSunTempleLE` 只有两个玩家位。
+- **build**：神族在这里默认用 `masscarrier`，后期航母打法（`config/races/protoss.yaml` 的 `default_builds`）；别的种族用第一个对手的默认。`--build carrierturtle` 是两矿龟缩：2:30 前分矿有光子炮和护盾充能器（图上分矿有路口就放在路口里面），先虚空辉光舰，再航母，六个航母后开三矿。模拟局对三个 Medium 电脑，它损失少，但经济比 masscarrier 小，所以不是默认（`progress.md` 偏差 316）。
 - 结果、教练、起点和 2v2 一样。
 
 ## 聊天命令

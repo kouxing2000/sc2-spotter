@@ -1,0 +1,401 @@
+# Written by `copilot maps survey` (copilot/map_terrain.py; deviation 315): each
+# installed map's ground for you alone against two or three computers. fits: choke (the
+# natural's widest way out at most rules.choke_max), rocks (rocks block a way, every
+# start), island. not: why not (open; a computer next door). Widths in cells, near: the
+# nearest other start by ground, worst over our starts. The window lists the 1v2 and
+# 1v3 maps that fit, in this order; the coach says once when you play one that does not.
+rules: {choke_max: 9.5, rocks_shorter: 0.1, near_min: 60.0}
+maps:
+  FearandFaithLE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [176, 184]
+    nat_width: 4.7
+    main_width: 1.8
+    near: 165.7
+    rocks: 0
+    island: false
+    wall_cells: 29
+    fits: [choke]
+    not: ''
+    chokes:
+    - start: [25.5, 148.5]
+      at: [51.5, 124.5]
+    - start: [150.5, 23.5]
+      at: [124.5, 47.5]
+    - start: [25.5, 23.5]
+      at: [49.5, 49.5]
+    - start: [150.5, 148.5]
+      at: [126.5, 122.5]
+  RustBucketLE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [176, 208]
+    nat_width: 7.5
+    main_width: 9.0
+    near: 70.3
+    rocks: 2
+    island: false
+    wall_cells: 21
+    fits: [choke]
+    not: ''
+    chokes:
+    - start: [146.5, 72.5]
+      at: [113.5, 74.5]
+    - start: [52.5, 167.5]
+      at: [40.5, 158.5]
+    - start: [123.5, 28.5]
+      at: [135.5, 37.5]
+    - start: [29.5, 123.5]
+      at: [62.5, 121.5]
+  AugustineFallLE:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [224, 232]
+    nat_width: 19.0
+    main_width: 19.0
+    near: 30.4
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 30 away by ground
+    chokes: []
+  CanyonofTribulation:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [160, 216]
+    nat_width: 19.6
+    main_width: 19.6
+    near: 28.2
+    rocks: 3
+    island: false
+    wall_cells: 80
+    fits: []
+    not: a computer 28 away by ground
+    chokes: []
+  ConcordLE:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [256, 256]
+    nat_width: 19.0
+    main_width: 19.0
+    near: 29.4
+    rocks: 0
+    island: false
+    wall_cells: 25
+    fits: []
+    not: a computer 29 away by ground
+    chokes: []
+  FieldsofDeathCE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [192, 200]
+    nat_width: 18.7
+    main_width: 19.1
+    near: 26.8
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 27 away by ground
+    chokes: []
+  Flat128:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [152, 160]
+    nat_width: 41.0
+    main_width: 35.0
+    near: 101.8
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: open
+    chokes: []
+  Flat48:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [72, 80]
+    nat_width: 33.0
+    main_width: 33.0
+    near: 23.0
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 23 away by ground
+    chokes: []
+  Flat64:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [88, 96]
+    nat_width: 35.0
+    main_width: 35.0
+    near: 37.8
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 38 away by ground
+    chokes: []
+  Flat96:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [120, 128]
+    nat_width: 39.0
+    main_width: 35.0
+    near: 69.8
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: open
+    chokes: []
+  Floodplain:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [176, 256]
+    nat_width: 7.5
+    main_width: 18.8
+    near: 34.9
+    rocks: 0
+    island: false
+    wall_cells: 21
+    fits: []
+    not: a computer 35 away by ground
+    chokes: []
+  Megastructure:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [256, 216]
+    nat_width: 21.0
+    main_width: 21.4
+    near: 22.4
+    rocks: 0
+    island: false
+    wall_cells: 31
+    fits: []
+    not: a computer 22 away by ground
+    chokes: []
+  NewBedofChaosLE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [168, 208]
+    nat_width: 1.8
+    main_width: 18.0
+    near: 26.2
+    rocks: 0
+    island: false
+    wall_cells: 35
+    fits: []
+    not: a computer 26 away by ground
+    chokes: []
+  OldEstate:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [208, 224]
+    nat_width: 32.3
+    main_width: 32.3
+    near: 23.0
+    rocks: 2
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 23 away by ground
+    chokes: []
+  OldSunTempleLE:
+    starts: 4
+    hosts: []
+    size: [208, 216]
+    nat_width: 9.0
+    main_width: 7.9
+    near: 165.1
+    rocks: 0
+    island: false
+    wall_cells: 79
+    fits: []
+    not: player slots for 2 only
+    chokes: []
+  RadiatorLE:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [256, 256]
+    nat_width: 25.7
+    main_width: 31.2
+    near: 22.9
+    rocks: 0
+    island: false
+    wall_cells: 25
+    fits: []
+    not: a computer 23 away by ground
+    chokes: []
+  ReclamationLE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [192, 200]
+    nat_width: 15.1
+    main_width: 3.0
+    near: 61.5
+    rocks: 2
+    island: false
+    wall_cells: 81
+    fits: []
+    not: open
+    chokes: []
+  RhoskallianLE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [184, 192]
+    nat_width: 11.2
+    main_width: 11.2
+    near: 34.4
+    rocks: 0
+    island: false
+    wall_cells: 26
+    fits: []
+    not: a computer 34 away by ground
+    chokes: []
+  Riptide:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [248, 248]
+    nat_width: 17.4
+    main_width: 23.1
+    near: 19.8
+    rocks: 0
+    island: false
+    wall_cells: 75
+    fits: []
+    not: a computer 20 away by ground
+    chokes: []
+  SandstormCE:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [200, 224]
+    nat_width: 20.3
+    main_width: 20.3
+    near: 22.2
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 22 away by ground
+    chokes: []
+  SentinelCE:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [248, 256]
+    nat_width: 20.3
+    main_width: 20.3
+    near: 25.6
+    rocks: 0
+    island: false
+    wall_cells: 31
+    fits: []
+    not: a computer 26 away by ground
+    chokes: []
+  Slowdive:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [248, 256]
+    nat_width: 40.0
+    main_width: 40.0
+    near: 21.0
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 21 away by ground
+    chokes: []
+  TropicShores:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [200, 184]
+    nat_width: 24.6
+    main_width: 30.0
+    near: 25.4
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 25 away by ground
+    chokes: []
+  TuonelaLE:
+    starts: 8
+    hosts: [1v2, 1v3]
+    size: [256, 216]
+    nat_width: 14.2
+    main_width: 15.0
+    near: 27.0
+    rocks: 0
+    island: false
+    wall_cells: 37
+    fits: []
+    not: a computer 27 away by ground
+    chokes: []
+  Ujari:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [256, 256]
+    nat_width: 25.0
+    main_width: 28.7
+    near: 22.1
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 22 away by ground
+    chokes: []
+  UndercurrentLE:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [240, 232]
+    nat_width: 4.7
+    main_width: 24.5
+    near: 28.3
+    rocks: 0
+    island: false
+    wall_cells: 37
+    fits: []
+    not: a computer 28 away by ground
+    chokes: []
+  Voracity:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [176, 176]
+    nat_width: 23.1
+    main_width: 25.0
+    near: 25.4
+    rocks: 0
+    island: false
+    wall_cells: 81
+    fits: []
+    not: a computer 25 away by ground
+    chokes: []
+  WhitewaterLineLE:
+    starts: 6
+    hosts: [1v2, 1v3]
+    size: [192, 184]
+    nat_width: 20.3
+    main_width: 20.3
+    near: 19.8
+    rocks: 0
+    island: false
+    wall_cells: 26
+    fits: []
+    not: a computer 20 away by ground
+    chokes: []
+  Yellowjacket:
+    starts: 4
+    hosts: [1v2, 1v3]
+    size: [240, 248]
+    nat_width: 22.4
+    main_width: 22.4
+    near: 28.9
+    rocks: 0
+    island: false
+    wall_cells: 29
+    fits: []
+    not: a computer 29 away by ground
+    chokes: []

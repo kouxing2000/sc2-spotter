@@ -38,6 +38,7 @@ reminders:
   expand_other: "The expansion"
   building_lost: "{name} lost: build another"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
   building_lost_blocks: "{name} lost, {unit} needs it: build another"   # with the unit it stops
+  open_map: "Open map: no choke to hold, no rocks in the way. Hard alone against several"   # 1v2/1v3 on an open map (deviation 315)
   repair: "A building is damaged: repair it"
   unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire (Steven 2026-11-25)
   unseen_fire: "Unseen enemies are shooting: pull back or get vision"

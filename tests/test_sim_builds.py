@@ -17,7 +17,7 @@ from sc2.position import Point2
 
 from copilot.coach.build_tracker import BuildStep
 from scenarios.sim_profile import load_simtest
-from scenarios.sim_races import BAD_SPOT_S, BUILD_SHOW_S, GATHER, Hands, Sent
+from scenarios.sim_races import BAD_SPOT_S, BUILD_SHOW_S, GATHER, Hands, Sent, base_of
 from scenarios.simtest import SimPlayer
 
 START = Point2((20.5, 20.5))
@@ -38,6 +38,11 @@ class Group(list[Any]):
 
     def closest_to(self, p: Any) -> Any:
         return min(self, key=lambda u: u.position.distance_to(p))
+
+    @property
+    def center(self) -> Point2:
+        n = len(self)
+        return Point2((sum(u.position.x for u in self) / n, sum(u.position.y for u in self) / n))
 
     def find_by_tag(self, tag: int) -> Any:
         return next((u for u in self if u.tag == tag), None)
@@ -206,3 +211,74 @@ def test_the_step_is_done_once_its_building_shows_and_ordered_again_when_refused
     bot.structures.append(thing(300, UnitTypeId.BARRACKS, spot))
     assert not asyncio.run(player._build_step(bot, 0.25))
     assert r.steps_done == ["0:06 BARRACKS"] and player._index == 1 and r.steps_given_up == []
+
+
+# ---------------------------------------------------------------- where: the step's words
+
+
+def words(item: str, say: str, say_en: str = "") -> BuildStep:
+    return BuildStep(0, item, "unit", say, item.title(), supply=20, say_en=say_en)
+
+
+def test_a_steps_words_put_its_building_at_the_natural_or_the_third() -> None:
+    """2026-12-15, carrierturtle: "分矿光子炮" is at the natural, as Steven reads it."""
+    assert base_of(words("PHOTONCANNON", "分矿光子炮，放在基地前面")) == 1
+    assert base_of(words("SHIELDBATTERY", "分矿第二个护盾充能器")) == 1
+    assert base_of(words("SHIELDBATTERY", "三矿护盾充能器")) == 2
+    assert base_of(words("PHOTONCANNON", "炮", "a photon cannon at the third")) == 2
+    assert base_of(words("PHOTONCANNON", "主矿光子炮", "a photon cannon in the main")) is None
+    assert base_of(words("PHOTONCANNON", "第三个光子炮", "third Photon Cannon")) is None
+    assert base_of(words("NEXUS", "开分矿")) is None  # a town hall: the next expansion
+    assert base_of(words("ASSIMILATOR", "分矿气矿")) is None  # a free geyser
+
+
+NATURAL = Point2((40.5, 20.5))
+
+
+def natural_game() -> tuple[Hands, Any, list[tuple[int, AbilityId, Any]]]:
+    """Protoss with a forge and a natural whose minerals are east of it: its front is west."""
+    hands, bot, sent = game("protoss")
+    bot.structures.append(thing(102, UnitTypeId.FORGE, Point2((24.0, 34.0))))
+    natural = thing(103, UnitTypeId.NEXUS, NATURAL)
+    bot.structures.append(natural)
+    bot.townhalls.append(natural)
+    bot.mineral_field.append(thing(501, UnitTypeId.MINERALFIELD, Point2((47.0, 20.5))))
+
+    async def find_placement(item: Any, near: Point2, **_: Any) -> Point2:
+        p = Point2((round(near.x / 4) * 4 + 0.5, round(near.y / 4) * 4 + 0.5))
+        while any(s.position.distance_to(p) < 1 for s in bot.structures):
+            p = Point2((p.x, p.y + 4))  # taken: the next free one
+        return p
+
+    bot.find_placement = find_placement
+    return hands, bot, sent
+
+
+def test_a_cannon_at_the_natural_waits_for_a_pylon_there_then_stands_by_it() -> None:
+    hands, bot, sent = natural_game()
+    cannon = UnitTypeId.PHOTONCANNON
+    assert not asyncio.run(hands.make(cannon, base=1))  # not done: a pylon there first
+    assert hands.why == "a pylon there first" and hands.sent is None
+    (_, ability, pylon_spot), back = sent  # then back to mining (queued)
+    assert back[1] == GATHER[UnitTypeId.PROBE]
+    assert ability == AbilityId.PROTOSSBUILD_PYLON
+    assert pylon_spot.distance_to(NATURAL) < 7 and pylon_spot.x < NATURAL.x  # in front
+    sent.clear()
+    assert not asyncio.run(hands.make(cannon, base=1))  # on its way: no second pylon
+    assert hands.why == "waiting for the pylon there" and not sent
+    pylon = thing(300, UnitTypeId.PYLON, pylon_spot)
+    bot.structures.append(pylon)
+    pylon.is_ready = False
+    assert not asyncio.run(hands.make(cannon, base=1)) and not sent  # still building
+    pylon.is_ready = True
+    assert asyncio.run(hands.make(cannon, base=1))
+    assert hands.sent is not None and hands.sent.item == cannon
+    assert hands.sent.spot.distance_to(pylon_spot) <= 4  # powered, by the natural's pylon
+    assert sent[0][1] == AbilityId.PROTOSSBUILD_PHOTONCANNON
+
+
+def test_without_a_natural_yet_the_cannon_goes_in_the_main() -> None:
+    hands, bot, _ = game("protoss")
+    bot.structures.append(thing(102, UnitTypeId.FORGE, Point2((24.0, 34.0))))
+    assert asyncio.run(hands.make(UnitTypeId.PHOTONCANNON, base=1))
+    assert hands.sent is not None and hands.sent.spot.distance_to(START) < 15

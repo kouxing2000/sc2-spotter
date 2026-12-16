@@ -30,6 +30,7 @@ from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink, restore_for
 from copilot.macro import placement
 from copilot.macro.auto_supply import AutoSupply
+from copilot.map_terrain import open_for_alone
 from copilot.overlay.draw import draw
 from copilot.pipeline import Copilot
 from copilot.races import assigned
@@ -161,6 +162,7 @@ class CopilotBot(BotAI):
         self.telemetry.emit(
             "plan_targets", points={k: list(v) for k, v in coach.map_points.items()}
         )
+        coach.open_map_now = open_for_alone(self.cfg.game.mode, self.cfg.game.map)  # dev. 315
         self.telemetry.emit(
             "game_facts",
             creation=dict(facts.creation),

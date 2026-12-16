@@ -199,9 +199,15 @@ class GameConfig(_Strict):
     allies: list[OpponentConfig] = Field(default_factory=list)
     opponents: list[OpponentConfig] = Field(default_factory=list)
     team_maps: dict[str, str] = Field(
-        # 1v2, 1v3 on the big four-corner map (2026-12-15: masscarrier against three Medium
-        # computers held to 14:00 on Flat128_1v3, lost at 8:35 on a 2v2 map with paired starts)
-        default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat128_1v2", "1v3": "Flat128_1v3"}
+        # 1v2, 1v3: the map config/map_terrain.yaml puts first (deviation 315; Steven,
+        # 2026-12-15: a choke to hold, rocks in the way, or an island): FearandFaithLE, its
+        # natural's way out 4.7 cells wide (a 1v1 ladder natural: 3.5-9.2), the nearest
+        # computer 166 away by ground. Before: Flat128, open everywhere (41)
+        default_factory=lambda: {
+            "2v2": "Flat64_2v2",
+            "1v2": "FearandFaithLE_1v2",
+            "1v3": "FearandFaithLE_1v3",
+        }
     )
     # The computers' style in a mode when none is given (--ai-build, a --vs spec): 1v2, 1v3
     # Macro (Steven, 2026-12-15, "默认 Macro": they build up before they attack; masscarrier vs
@@ -1651,6 +1657,17 @@ class BuildPrereqConfig(CoachRuleConfig):
     repeat_after_s: float = Field(default=15.0, ge=0.0)
 
 
+class OpenMapConfig(CoachRuleConfig):
+    """You alone against two or three computers (1v2, 1v3) on a map config/map_terrain.yaml
+    found open: no choke at the natural to hold, no rocks in the way, no island (Steven,
+    2026-12-15: such maps are not for one against several; `--map` still plays one;
+    deviation 315). Said once, `after_s` into the game. Not on a map the table does not have."""
+
+    cooldown_s: float = Field(default=5.0, ge=0.0)
+    priority: int = Field(default=67, ge=0, le=99)
+    after_s: float = Field(default=5.0, ge=0.0)
+
+
 class BuildingLostConfig(CoachRuleConfig):
     """A key building of ours lost (Steven, 2026-12-15: "如果发现是一个关键建筑会影响我们出兵什么的,
     那我们需要 Copilot 提醒我们去把它 rebuild 出来呀"; auto_step does not rebuild it, "Leave it as
@@ -1814,6 +1831,7 @@ class CoachConfig(_Strict):
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
     building_lost: BuildingLostConfig = BuildingLostConfig()
+    open_map: OpenMapConfig = OpenMapConfig()
     plan: PlanConfig = PlanConfig()
     scout: ScoutConfig = ScoutConfig()
     gas_more: GasMoreConfig = GasMoreConfig()
@@ -1839,6 +1857,7 @@ class CoachConfig(_Strict):
             "build_behind": self.build_behind,
             "build_skip": self.build_skip,
             "expand_soon": self.expand_soon,
+            "open_map": self.open_map,
             "build_prereq": self.build_prereq,
             "supply_soon": self.supply_soon,
             "idle_production": self.idle_production,

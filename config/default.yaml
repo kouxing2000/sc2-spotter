@@ -905,6 +905,9 @@ coach:
   # build's steps to do or the army mix need; never a town hall, supply, gas, static defense).
   # Again every repeat_s while still missing, at most max_repeats more times.
   building_lost: { enabled: true, cooldown_s: 5.0, priority: 66, repeat_s: 45.0, max_repeats: 2 }
+  # Steven, 2026-12-15 (1v2, 1v3 want a choke to hold, rocks in the way, or an island; deviation
+  # 315): you alone on a map config/map_terrain.yaml found open: "这张图很开阔……" once, after_s in.
+  open_map: { enabled: true, cooldown_s: 5.0, priority: 67, after_s: 5.0 }
   # Steven, 2026-11-26 ("不会根据我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分";
   # "是龟缩防守还是主动骚扰?"): the build's plan: phases (defend / harass / attack, when,
   # squads; builds/protoss/README.md). Said when a phase begins and countdown_s before the next,
