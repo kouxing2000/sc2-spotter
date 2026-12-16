@@ -26,13 +26,13 @@ from copilot.lease.ledger import BurnySink, CommandLedger
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedError, OpenTerrain, SnapshotBuilder
 from copilot.team_maps import (
+    ARMY_SCRIPT,
     BANK_INIT,
     BANK_LIFE,
     DESELECT_INIT,
     GAS_OFF,
     GATE_LOOPS,
-    GATE_OPEN,
-    GATE_SEEN,
+    GATE_SIGNAL,
     LEND_ABOVE,
     NO_SPEND,
     TEAMMATE_MARKER,
@@ -102,8 +102,9 @@ def test_the_bank_markers_show_the_bank() -> None:
     bank.see_bank(None, None)  # a map without them: the estimate again
     assert bank.minerals() == 410
     assert bank_marker(BANK_LIFE + 1.0) == "minerals" and bank_marker(BANK_LIFE + 2) == "gas"
-    assert bank_marker(1500.0) is None and bank_marker(BANK_LIFE + 4) is None
+    assert bank_marker(1500.0) is None and bank_marker(BANK_LIFE + 5) is None
     assert bank_marker(BANK_LIFE + 3) == "gate"  # S10p
+    assert bank_marker(BANK_LIFE + 4) == "signal"  # S10w
 
 
 def test_it_may_spend_stevens_money_over_borrow_above() -> None:
@@ -233,22 +234,47 @@ def test_the_teammate_script() -> None:
     assert "    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > 400;" in lines
     assert "        PlayerSetAlliance(1, c_allianceIdSpend, 2, lend);" in lines
     # and Steven's orders may not use the teammate's money (S10p): closed after the second
-    # alliance block (which gives it, S10j), opened by the gate marker for GATE_LOOPS loops
+    # alliance block (which gives it, S10j), opened for GATE_LOOPS loops by a STOP to the
+    # signal unit (S10w; a debug request before, which printed a CHEAT line in the chat)
     no_spend = lines.index("    " + NO_SPEND)
     second = max(i for i, line in enumerate(lines) if "SetAllianceOneWay(2, 1," in line)
     assert no_spend > second and lines[no_spend + 1] == "    return true;"
-    gate = lines.index(
-        "    gate = UnitGetPropertyFixed(gv_copilotGate, c_unitPropLife, c_unitPropCurrent);"
-    )
-    assert lines[gate + 1 : gate + 4] == [
-        "    if (gate > 500.0) {",
-        "        gv_copilotOpen = 4;",
-        "        PlayerSetAlliance(2, c_allianceIdSpend, 1, true);",
+    opens = lines.index("bool gt_CopilotGate_Func (bool testConds, bool runActions) {")
+    assert lines[opens + 1 : opens + 3] == [
+        f"    gv_copilotOpen = {GATE_LOOPS};",
+        "    PlayerSetAlliance(2, c_allianceIdSpend, 1, true);",
     ]
+    assert (
+        "    TriggerAddEventUnitOrder(g, UnitRefFromUnit(gv_copilotSignal), "
+        'AbilityCommand("stop", 0));'
+    ) in lines
+    assert '    UnitCreate(1, "Scantipede", c_unitCreateIgnorePlacement, 2, ' in script
+    assert (
+        "    UnitSetPropertyFixed(gv_copilotSignal, c_unitPropLifeMax, IntToFixed(100000 + 4));"
+        in lines
+    )
+    # selectable (raw orders need it, S10h), the rest off; still and not drawn
+    signal = [line for line in lines if "gv_copilotSignal" in line]
+    assert not any("c_unitStateSelectable" in line for line in signal)
+    assert "    UnitSetState(gv_copilotSignal, c_unitStateCursorable, false);" in signal
+    assert "    UnitSetState(gv_copilotSignal, c_unitStateMoveSuppressed, true);" in signal
+    assert any("SetOpacity 0.000000" in line for line in signal)
+    assert GATE_SIGNAL in lines
+    # the campaign AI leaves its army alone, not its workers (S10x, S10e)
+    assert ARMY_SCRIPT in lines
+    assert '    trigger a = TriggerCreate("gt_CopilotArmy_Func");' in lines
+    assert "    TriggerAddEventTimePeriodic(a, 0.5, c_timeGame);" in lines
+    assert "            AISetUnitScriptControlled(u, true);" in lines
+    assert 'kind != "SCV" && kind != "Probe" && kind != "Drone"' in script
+    assert lines.index(
+        "bool gt_CopilotArmy_Func (bool testConds, bool runActions) {"
+    ) < lines.index("void gt_CopilotBank_Init () {")
+    # the bank trigger only counts the open loops down (no debug signal to look for)
+    assert "    if (gv_copilotOpen > 0) {" in lines and "fixed gate;" not in script
     assert "            PlayerSetAlliance(2, c_allianceIdSpend, 1, false);" in lines
     assert "    gv_copilotGate = gf_CopilotBankMarker(3);" in lines
     assert script.count("PlayerSetAlliance(") == 4
-    assert GATE_SEEN < GATE_OPEN and GATE_LOOPS >= 3
+    assert GATE_LOOPS >= 4  # 2 or 3 loops to the copilot's next look, then GATE_MIN_LOOPS
     assert 'UnitCreate(1, "InvisibleTargetDummy"' in script  # not a larva: S10m
     assert "PlayerGetPropertyInt(2, c_playerPropMinerals) + 1" in script
     assert lines.index("void gt_CopilotBank_Init () {") < lines.index(
@@ -282,9 +308,19 @@ def test_make_a_teammate_map(tmp_path: Path) -> None:
     made = make_team_map(source, "2v2", tmp_path, teammate=True)
     assert made == tmp_path / "Teams" / "Four_2v2_teammate.SC2Map"
     assert team_map_name("Four", "2v2") == "Four_2v2"
-    kind, _, mate = teams.read_team_map_full(made)
-    assert kind == "2v2" and mate
+    kind, _, mate, current = teams.read_team_map_full(made)
+    assert kind == "2v2" and mate and current
     assert teams.map_problem("2v2", made.stem, made, teammate=True) is None
+    # one made before the silent gate (its gate printed CHEAT lines, S10w) or before the AI
+    # left its army alone (S10x): made again
+    for marker in (GATE_SIGNAL, ARMY_SCRIPT):
+        files = mpq.read_all(made)
+        old = files["MapScript.galaxy"].decode("utf-8").replace(marker, "")
+        files["MapScript.galaxy"] = old.encode("utf-8")
+        stale = tmp_path / "Teams" / "Old_2v2_teammate.SC2Map"
+        mpq.write(stale, files)
+        problem = str(teams.map_problem("2v2", stale.stem, stale, teammate=True))
+        assert "copilot maps make-team Old 2v2 --teammate" in problem
     # a Computer ally on it would not play (its AI is off there)
     assert "turns player 2's AI off" in str(teams.map_problem("2v2", made.stem, made))
     plain = make_team_map(source, "2v2", tmp_path)
@@ -394,9 +430,11 @@ def test_the_bank_markers_are_no_unit_of_its_own() -> None:
     marker(bot, 3, BANK_LIFE + 1, 56)
     marker(bot, 4, BANK_LIFE + 2, 13)
     marker(bot, 5, BANK_LIFE + 3, 31)  # the gate: 3 loops open (S10p)
+    marker(bot, 6, BANK_LIFE + 4, 9)  # the signal unit (S10w)
     mine, bank, tags = split_bank(bot.all_units)
-    assert [u.tag for u in mine] == [2] and bank == {"minerals": 55, "gas": 12, "gate": 30}
-    assert tags == {"minerals": 3, "gas": 4, "gate": 5}
+    assert [u.tag for u in mine] == [2]
+    assert bank == {"minerals": 55, "gas": 12, "gate": 30, "signal": 8}
+    assert tags == {"minerals": 3, "gas": 4, "gate": 5, "signal": 6}
     assert [u.tag for u in teams.ally_units(bot)] == [2]
     assert split_bank(bot.all_units[:2]) == ([bot.all_units[1]], {}, {})
 
@@ -412,7 +450,7 @@ def test_its_spending_orders_wait_for_the_gate() -> None:
     maker = bot.all_units[-1]
     e = economy()
     assert mate.can_spend  # no gate on the map (older maps): spend as before
-    mate._loop, mate.gate, mate.gate_tag = 100, 0, 99
+    mate._loop, mate.gate, mate.signal_tag = 100, 0, 99
     assert not mate.can_spend
     assert not mate._train(maker, "PROBE", AbilityId.NEXUSTRAIN_PROBE, 50, 0, 1, e)
     assert mate.want_open and mate.stats["orders"] == 0 and not mate.charges
@@ -468,26 +506,33 @@ def test_it_waits_after_a_refusal_and_counts_what_it_borrows() -> None:
     assert mate.lent(bot) == (0, 0)
 
 
-def test_it_signals_the_gate_in_its_answer() -> None:
-    """answer sets the gate marker's life to GATE_OPEN when spending orders wait (S10p)."""
+def test_it_signals_the_gate_with_a_stop() -> None:
+    """Spending orders wait: a STOP to the signal unit through its ledger (S10w), not the debug
+    request that printed "CHEAT us: SetUnitValueByTag Life ..." in Steven's chat."""
     import asyncio
 
-    sent: list[tuple[list[int], int, float]] = []
+    sent: list[Any] = []
 
     class Client:
-        async def debug_set_unit_value(self, tags: list[int], kind: int, value: float) -> None:
-            sent.append((tags, kind, value))
+        async def debug_set_unit_value(self, *args: Any) -> None:
+            sent.append(args)
 
     bot = FakeBot()
     bot.client = Client()  # type: ignore[attr-defined]
     bot.time = 60.0  # type: ignore[attr-defined]
     mate = Teammate(config(), BurnySink(bot, ally=True))  # type: ignore[arg-type]
-    mate._loop, mate.gate, mate.gate_tag = 100, 0, 99
-    asyncio.run(mate.answer(bot))
-    assert sent == []  # nothing waits
+    marker(bot, 6, BANK_LIFE + 4, 1)
+    mate._loop, mate.gate, mate.signal_tag, mate.tags = 100, 0, 6, frozenset({6})
+    mate._signal_gate()
+    assert bot.done == []  # nothing waits
     mate.want_open = True
+    mate._signal_gate()
+    assert [(c.unit.tag, c.ability) for c in bot.done] == [(6, AbilityId.STOP_STOP)]
+    assert mate.stats["gate_signals"] == 1 and mate.ledger.stats.issued == 1
+    mate._signal_gate()
+    assert len(bot.done) == 1  # not again until GATE_RESIGNAL_LOOPS
     asyncio.run(mate.answer(bot))
-    assert sent == [([99], 2, float(GATE_OPEN))]  # life: the gate's signal
+    assert sent == []  # no debug request
 
 
 def test_a_base_whose_spot_keeps_failing_is_left_out() -> None:
@@ -534,3 +579,47 @@ def test_at_its_supply_cap_with_no_pylon_coming_it_is_blocked() -> None:
     assert not P.supply_blocked(economy(supply_used=15, supply_cap=15, pylons_coming=1))
     assert not P.supply_blocked(economy(supply_used=14, supply_cap=15, pylons_coming=0))
     assert not P.supply_blocked(economy(supply_used=200, supply_cap=200, pylons_coming=0))
+
+
+def test_a_tank_on_its_way_gets_its_move_once() -> None:
+    """S10x: the game drops a move a unit already has, with no echo, and the orders of the
+    teammate's units are not in the observation. In Steven's 2v3 game (2026-12-16) its
+    tanks' moves were sent again every TANK_REORDER_S while they drove to their spots, and
+    each went missing. A tank gets the same move again only once it stops coming nearer."""
+    from s2clientprotocol import common_pb2
+
+    from copilot.teammate.army import Plan
+    from copilot.teammate.teammate import TANK_REORDER_S, tank_spots
+
+    bot = FakeBot()
+    sink = BurnySink(bot, ally=True)  # type: ignore[arg-type]
+    mate = Teammate(config(), sink)
+    plan = Plan("", None, "gather", "", False)
+    mate.tags = frozenset({5})  # its units (the ledger's lease domain)
+    front = (40.0, 10.0)
+    spot = tank_spots(front, front, 1)[0]  # no town hall: around the front
+
+    def tank(x: float) -> Any:
+        proto = raw_pb2.Unit(
+            tag=5,
+            unit_type=UnitTypeId.SIEGETANK.value,
+            alliance=raw_pb2.Ally,
+            pos=common_pb2.Point(x=x, y=10.0),
+        )
+        bot.all_units[:] = [Unit(proto, bot)]  # type: ignore[arg-type]
+        sink.begin_frame()
+        return bot.all_units[0]
+
+    def step(t: float, x: float) -> int:
+        before = len(bot.done)
+        mate._loop = round(t * 22.4)
+        mate._tanks(t, [], [tank(x)], plan, front)
+        return len(bot.done) - before
+
+    assert step(0.0, 12.0) == 1  # its move
+    assert bot.done[0].ability == AbilityId.MOVE_MOVE
+    assert (bot.done[0].target.x, bot.done[0].target.y) == pytest.approx(spot)
+    assert step(TANK_REORDER_S, 30.0) == 0  # on its way: not again
+    assert step(2 * TANK_REORDER_S - 0.1, 30.5) == 0  # not nearer by a cell, not for long
+    assert step(2 * TANK_REORDER_S + 0.1, 30.5) == 1  # stuck TANK_REORDER_S: again
+    assert step(2 * TANK_REORDER_S + 1.0, 30.5) == 0

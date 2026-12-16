@@ -154,19 +154,23 @@ def read_kind(path: Path) -> str | None:
 
 def read_team_map(path: Path) -> tuple[str | None, bytes]:
     """The map file's team mode (else None) and its MapInfo (the player slots)."""
-    kind, info, _ = read_team_map_full(path)
+    kind, info, _, _ = read_team_map_full(path)
     return kind, info
 
 
-def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool]:
-    """The map file's team mode (else None), its MapInfo, and whether it is a teammate map
-    (copilot/team_maps.py: player 2 commanded by the copilot)."""
+def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
+    """The map file's team mode (else None), its MapInfo, whether it is a teammate map
+    (copilot/team_maps.py: player 2 commanded by the copilot) and whether it is current: its
+    gate opens on the signal unit's STOP (S10w; before 2026-12-16 on a debug request) and the
+    campaign AI leaves the teammate's army alone (S10x)."""
     from copilot import mpq
-    from copilot.team_maps import TEAMMATE_MARKER
+    from copilot.team_maps import ARMY_SCRIPT, GATE_SIGNAL, TEAMMATE_MARKER
 
     files = mpq.read_all(path)
     script = files.get("MapScript.galaxy", b"").decode("utf-8", "replace")
-    return team_map_kind(script), files.get("MapInfo", b""), TEAMMATE_MARKER in script
+    kind, info = team_map_kind(script), files.get("MapInfo", b"")
+    current = GATE_SIGNAL in script and ARMY_SCRIPT in script
+    return kind, info, TEAMMATE_MARKER in script, current
 
 
 def map_problem(
@@ -178,8 +182,10 @@ def map_problem(
     needs one that is not (its AI is off there)."""
     players = players_in(mode)
     in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
-    kind, map_info, is_teammate = (
-        read_team_map_full(map_path) if in_teams and map_path is not None else (None, b"", False)
+    kind, map_info, is_teammate, current = (
+        read_team_map_full(map_path)
+        if in_teams and map_path is not None
+        else (None, b"", False, False)
     )
     if mode == "1v1":
         if kind is not None:
@@ -208,6 +214,15 @@ def map_problem(
         return (
             f"the teammate needs a teammate map (Maps/{TEAM_FOLDER}/*_{mode}_teammate, made by "
             f"`copilot maps make-team Flat64 {mode} --teammate`); {map_name} is not one"
+        )
+    if teammate and not current:  # S10w, S10x
+        source = map_name.removesuffix("_teammate").rsplit("_", 1)[0]
+        flag = " --teammate" if mode == "2v2" else ""
+        return (
+            f"{map_name} was made before 2026-12-16: its gate prints a CHEAT line in the chat "
+            "for each of the teammate's purchases, and the computer's AI commands the "
+            "teammate's army too; make it again with "
+            f"`copilot maps make-team {source} {mode}{flag}`"
         )
     if is_teammate and not teammate:
         return (

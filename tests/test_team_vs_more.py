@@ -119,8 +119,8 @@ def test_make_a_2v3_map(tmp_path: Path) -> None:
     made = make_team_map(source, "2v3", tmp_path)  # always a teammate map
     assert made == tmp_path / "Teams" / "Eight_2v3.SC2Map"
     assert team_map_name("Eight", "2v4", teammate=True) == "Eight_2v4"
-    kind, _, mate = teams.read_team_map_full(made)
-    assert kind == "2v3" and mate
+    kind, _, mate, current = teams.read_team_map_full(made)
+    assert kind == "2v3" and mate and current
     assert teams.map_problem("2v3", made.stem, made, teammate=True) is None
     script = mpq.read_all(made)["MapScript.galaxy"].decode("utf-8")
     assert PLACE_CALL in script and "s[7] = Point(150.0, 20.0);" in script
@@ -328,3 +328,55 @@ def test_a_defender_attacks_only_with_the_allys_winning_army() -> None:
     # threats at a base: it defends, joining or not
     near = [Seen((22.0, 22.0), 100.0)]
     assert brain.decide(18.0, big, near, [HOME], RALLY, [ENEMY], hold=True).phase == "defend"
+
+
+def test_building_spots_that_keep_failing_are_left_out() -> None:
+    """Steven's 2v3 game (2026-12-16, runs/20261216-105245): from 9:20 on, the 24 nearest
+    depot spots all failed (CantBuildLocationInvalid) every 6 s, and the teammate sat at
+    181/181 supply with up to 20,000 minerals. A spot that failed SPOT_FAILS times is left
+    out, so the next ones are asked. When the main is full, the rings around its other bases
+    count too, minus their mining side. When every spot is left out, they all get asked again."""
+    from copilot.teammate.teammate import SPOT_FAILS, SPOTS_ASKED
+
+    main, natural = (50.5, 50.5), (50.5, 85.5)
+
+    def hall(p: tuple[float, float]) -> Any:
+        return SimpleNamespace(
+            type_id=UnitTypeId.COMMANDCENTER, is_ready=True, is_structure=True, position=Point2(p)
+        )
+
+    fields = [SimpleNamespace(position=Point2((main[0] + dx, main[1] - 7))) for dx in (-3, 0, 3)]
+    fields += [
+        SimpleNamespace(position=Point2((natural[0] + dx, natural[1] + 7))) for dx in (-3, 3)
+    ]
+    bot = SimpleNamespace(
+        mineral_field=fields, game_info=SimpleNamespace(map_center=Point2((99, 99)))
+    )
+    allies = [{"race": "terran", "controller": "teammate"}]
+    given = {"mode": "2v3", "allies": allies, "opponents": [{"race": "zerg"}] * 3}
+    mate = Teammate(
+        Config.model_validate(load_config(None).model_dump() | {"game": given}),
+        sink=None,  # type: ignore[arg-type]
+    )
+    mate.main, mate.away = main, (0.0, 1.0)  # its minerals below it
+    mine = [hall(main)]
+
+    first = mate._candidates(bot, "SUPPLYDEPOT", mine)
+    assert len(first) == SPOTS_ASKED
+    for s in first[:-1]:
+        mate.spot_fails[("SUPPLYDEPOT", (s.x, s.y))] = SPOT_FAILS
+    mate.spot_fails[("SUPPLYDEPOT", (first[-1].x, first[-1].y))] = SPOT_FAILS - 1
+    second = mate._candidates(bot, "SUPPLYDEPOT", mine)
+    assert second[0] == first[-1] and not set(second[1:]) & set(first)
+
+    by_main = mate._building_spots(bot, "SUPPLYDEPOT", mine, Point2(main))
+    both = mate._building_spots(bot, "SUPPLYDEPOT", [*mine, hall(natural)], Point2(main))
+    near = [s for s in both if s not in by_main]
+    assert near and all(math.dist((s.x, s.y), natural) <= 12.75 for s in near)  # whole cells
+    mining = [s for s in near if s.y - natural[1] >= 2 and math.dist((s.x, s.y), natural) <= 12]
+    assert mining == []  # not between the natural and its minerals
+
+    for s in by_main:
+        mate.spot_fails[("SUPPLYDEPOT", (s.x, s.y))] = SPOT_FAILS
+    assert mate._candidates(bot, "SUPPLYDEPOT", mine) == by_main[:SPOTS_ASKED]
+    assert not mate.spot_fails  # all asked again
