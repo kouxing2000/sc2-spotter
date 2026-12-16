@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -45,6 +46,7 @@ from copilot.snapshot import (
     Terrain,
     UnitView,
 )
+from copilot.teammate import plan as teammate_plan
 from copilot.telemetry.log import MemoryTelemetry
 
 SMART = 1  # a human right-click (S3)
@@ -1053,3 +1055,67 @@ def player_table(*users: int, before: bytes = b"IpaM'\x00\x00\x00" + bytes(40)) 
 
     rows = [row(0, 3), *(row(p, 1) for p in users), row(15, 4)]
     return before + len(rows).to_bytes(4, "little") + b"".join(rows) + bytes(30)
+
+
+# the teammate's tests (test_teammate.py, test_team_vs_more.py)
+# a melee map's MapScript.galaxy, cut down to what team_maps edits
+MELEE_SCRIPT = "\r\n".join(
+    [
+        'include "TriggerLibs/NativeLib"',
+        "void InitLibs () {",
+        "    libNtve_InitLib();",
+        "}",
+        "bool gt_MeleeInitialization_Func (bool testConds, bool runActions) {",
+        "    MeleeInitResources();",
+        "    MeleeInitUnits();",
+        "    MeleeInitAI();",
+        "    MeleeInitOptions();",
+        "    return true;",
+        "}",
+        "bool gt_Other_Func (bool testConds, bool runActions) {",
+        "    return true;",
+        "}",
+    ]
+)
+
+
+def economy(**kw: Any) -> teammate_plan.Economy:
+    base: dict[str, Any] = dict(
+        t=60.0,
+        supply_used=16,
+        supply_cap=23,
+        minerals=0,
+        gas=0,
+        workers=16,
+        bases_ready=1,
+        bases=1,
+        pylons_coming=0,
+        gateways=1,
+        cores=0,
+        cores_ready=0,
+        assimilators=0,
+        assimilators_ready=0,
+        free_geysers=2,
+        producers=2,
+        mineral_workers=16,
+        mineral_room=16,
+    )
+    return teammate_plan.Economy(**{**base, **kw})
+
+
+def namespace(**kw: Any) -> argparse.Namespace:
+    base = dict(
+        command="simtest",
+        race="terran",
+        vs=None,
+        mode=None,
+        ally=None,
+        teammate=False,
+        difficulty=None,
+        ai_build=None,
+        map=None,
+        config=None,
+        build=None,
+        assist=None,
+    )
+    return argparse.Namespace(**{**base, **kw})

@@ -209,7 +209,7 @@ def test_protoss_settings() -> None:
     # every opponent race, and 2v2's own (Steven 2026-11-25: no new base in a small 2v2); you
     # alone against two or three: the late-game carriers (deviation 302)
     races = {"zerg", "terran", "protoss", "random"}
-    assert set(SETTINGS.default_builds) == races | {"2v2", "1v2", "1v3"}
+    assert set(SETTINGS.default_builds) == races | {"2v2", "1v2", "1v3", "2v3", "2v4"}
     assert SETTINGS.default_builds["1v3"] == SETTINGS.default_builds["1v2"] == "masscarrier"
     assert "NEXUS" not in SETTINGS.casters  # a nexus's energy is auto_chrono's
     assert {"WARPGATE", "GATEWAY"} <= set(SETTINGS.suggest)

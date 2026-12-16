@@ -16,6 +16,7 @@ from dataclasses import fields as dataclass_fields
 from typing import TYPE_CHECKING, Any, Protocol
 
 from copilot.compat import unknown_unit
+from copilot.team_maps import bank_marker
 from copilot.teams import TOWNHALLS, enemy_start_points
 
 if TYPE_CHECKING:
@@ -755,6 +756,10 @@ class SnapshotBuilder:
         self._expansions: tuple[Point, ...] | None = None  # the map's bases, read once
         # ms per section of take() this game (the summary's step_parts_ms, "snapshot:own"...)
         self.laps: dict[str, float] = {}
+        # the 2v2 teammate's units (player 2, commanded by the copilot: copilot/teammate/):
+        # commands and refusals naming them are the teammate's own, never the human's, so the
+        # copilot's intent detection and ledger do not see them (the bot sets it each step)
+        self.foreign_tags: frozenset[int] = frozenset()
         from sc2.unit import Unit
 
         self._unit_class = Unit
@@ -799,6 +804,7 @@ class SnapshotBuilder:
             v
             for u in bot.all_units
             if getattr(u, "alliance", None) == ALLIANCE_ALLY
+            and bank_marker(getattr(u, "health_max", 0.0)) is None  # the teammate's (S10m)
             and not unknown_unit((v := view(u, False)).type_name)
         )
         lap("allies")
@@ -846,6 +852,7 @@ class SnapshotBuilder:
                 queue=c.queue_command,
             )
             for c in state.actions_unit_commands
+            if not (self.foreign_tags and any(t in self.foreign_tags for t in c.unit_tags))
         )
         lap("commands")
         effects = tuple(ev for e in state.effects if (ev := _effect_view(e)) is not None)
@@ -930,7 +937,14 @@ class SnapshotBuilder:
                 ObservedToggle(a.game_loop, a.ability_id, tuple(a.unit_tags))
                 for a in state.actions_toggle_autocast
             ),
-            errors=(*refused, *(_error_view(e) for e in state.action_errors)),
+            errors=(
+                *refused,
+                *(
+                    _error_view(e)
+                    for e in state.action_errors
+                    if int(e.unit_tag) not in self.foreign_tags
+                ),
+            ),
             mineral_fields=fields,
             snapshot_minerals=frozenset(snapshots),
             mineral_left=left,

@@ -110,14 +110,20 @@ def run_copilot_game(
     game.mode: copilot/teams.py), the machine-wide game lock (copilot/game_lock.py), then one
     game against the configured Computers (1v1: the opponent; 2v2: an ally and two; 1v2, 1v3:
     two or three)."""
-    from copilot.config import players_in
-    from copilot.teams import map_problem
+    from copilot.config import TEAMMATE_MODES, players_in
+    from copilot.teams import map_problem, team_seed
 
-    if players_in(cfg.game.mode) > 4:  # 3v3, 4v4: no map for them yet, whatever the map
+    if players_in(cfg.game.mode) > 4 and cfg.game.mode not in TEAMMATE_MODES:
+        # 3v3, 4v4: no map for them yet, whatever the map (2v3, 2v4: the 4v4 maps)
         problem = map_problem(cfg.game.mode, cfg.game.map, None)
     else:
         report = require(cfg.game.map)
-        problem = map_problem(cfg.game.mode, cfg.game.map, getattr(report, "map_path", None))
+        problem = map_problem(
+            cfg.game.mode,
+            cfg.game.map,
+            getattr(report, "map_path", None),
+            teammate=cfg.game.has_teammate,
+        )
     if problem is not None:
         print(f"[copilot] {problem}; not started", flush=True)
         raise SystemExit(EXIT_CONFIG_ERROR)
@@ -126,6 +132,8 @@ def run_copilot_game(
     # GameLockHeld: no game slot free on this machine; SC2 is not started. A person's game or
     # a realtime one (it measures step time) runs alone; unattended fast tests share slots.
     exclusive = interactive or realtime
+    if random_seed is None:  # 2v3, 2v4: a seed that starts the Computers on the far side
+        random_seed = team_seed(cfg.game)
     request = GameRequest(
         cfg,
         realtime,
@@ -159,6 +167,8 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     telemetry = JsonlTelemetry(run_dir / "events.jsonl")
     bot = CopilotBot(cfg, telemetry, request.scenario, interactive=request.interactive)
     print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
+    if request.random_seed is not None:
+        print(f"[copilot] SC2 seed {request.random_seed}", flush=True)
     display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
     screen = screen_for_game(cfg, request.interactive, display.mode)  # unattended: nothing sent
     # its window moved onto the chosen monitor once it shows, watched until the game has

@@ -125,6 +125,11 @@ paths:
   # the Computer's reinforcements (deviation 264): built in every game's pipeline but idle
   # unless a person plays (or its scenario asks), so its scenario and the smoke set
   copilot/reinforce.py: reinforce
+  # the 2v2 teammate (player 2, `--teammate`; copilot/teammate/): built only in a teammate game,
+  # which no suite item plays yet, so the smoke set (an import error stops every game). Its
+  # army brain is also the simulated player's (scenarios/sim_army.py re-exports it)
+  copilot/teammate/army.py: simtest
+  "copilot/teammate/**": smoke
   # micro: one module per behavior; helpers by who imports them
   "copilot/micro/behaviors/{id}.py": "{id}"
   copilot/micro/home.py: [auto_join, low_hp_retreat, auto_creep]  # a fight at home (zerg.py makes it for Zerg)
@@ -200,6 +205,7 @@ sections:
   game.screen_wait_s: smoke
   game.end_linger_s: smoke      # only a game a person plays stays open
   game: core
+  teammate: smoke              # the 2v2 teammate's settings (copilot/teammate/)
   lease.keep_channels: lease.keep_channels
   lease: core
   intent: core

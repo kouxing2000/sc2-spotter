@@ -35,12 +35,13 @@ coach (a free base for a hatchery) use them in their bot_query.
 
 from __future__ import annotations
 
+import random
 import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from copilot.config import GameConfig, players_in
+from copilot.config import TEAMMATE_MODES, GameConfig, players_in
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -107,6 +108,20 @@ def lineup_record(game: GameConfig) -> dict[str, Any]:
     }
 
 
+def team_seed(game: GameConfig, k: int | None = None) -> int | None:
+    """SC2's random seed for a 2v3 or 2v4 game: one of game.team_seeds for its map and the
+    Computers' races ("random": every one random, "set": every one's race set), the k-th (a
+    simtest's seed) or one at random; else None (SC2's own starts; deviation 334)."""
+    if game.mode not in TEAMMATE_MODES:
+        return None
+    randoms = [o.race == "random" for o in game.lineup()[1]]
+    for_map = game.team_seeds.get(game.map, {})
+    seeds = for_map.get("random") if all(randoms) else None if any(randoms) else for_map.get("set")
+    if not seeds:
+        return None
+    return seeds[k % len(seeds)] if k is not None else random.choice(seeds)
+
+
 def player_list(game: GameConfig, bot: Any) -> list[Human | Bot | Computer]:
     """[us, allies..., opponents...]: SC2 numbers them in this order (we are player 1), and a
     team map's script pairs them (1 and 2 against 3 and 4)."""
@@ -139,19 +154,33 @@ def read_kind(path: Path) -> str | None:
 
 def read_team_map(path: Path) -> tuple[str | None, bytes]:
     """The map file's team mode (else None) and its MapInfo (the player slots)."""
+    kind, info, _ = read_team_map_full(path)
+    return kind, info
+
+
+def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool]:
+    """The map file's team mode (else None), its MapInfo, and whether it is a teammate map
+    (copilot/team_maps.py: player 2 commanded by the copilot)."""
     from copilot import mpq
+    from copilot.team_maps import TEAMMATE_MARKER
 
     files = mpq.read_all(path)
     script = files.get("MapScript.galaxy", b"").decode("utf-8", "replace")
-    return team_map_kind(script), files.get("MapInfo", b"")
+    return team_map_kind(script), files.get("MapInfo", b""), TEAMMATE_MARKER in script
 
 
-def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
+def map_problem(
+    mode: str, map_name: str, map_path: Path | None, teammate: bool = False
+) -> str | None:
     """Why this mode cannot be played on this map (None: it can). Only maps in Maps/Teams/
-    are read: a melee map is never a team map."""
+    are read: a melee map is never a team map. `teammate`: the ally is the copilot's
+    teammate (game.allies[0].controller), which needs a teammate map; a Computer ally
+    needs one that is not (its AI is off there)."""
     players = players_in(mode)
     in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
-    kind, map_info = read_team_map(map_path) if in_teams and map_path is not None else (None, b"")
+    kind, map_info, is_teammate = (
+        read_team_map_full(map_path) if in_teams and map_path is not None else (None, b"", False)
+    )
     if mode == "1v1":
         if kind is not None:
             return (
@@ -159,7 +188,7 @@ def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
                 "our ally; play 1v1 on a melee map (Simple64...)"
             )
         return None
-    if players > 4:
+    if players > 4 and mode not in TEAMMATE_MODES:  # 2v3, 2v4: the 4v4 maps (deviation 330)
         return (
             f"{mode} needs a map with {players} start locations whose script sets the teams "
             f"(Maps/{TEAM_FOLDER}/*_{mode}); there is none yet (the installed maps have at most 4)"
@@ -175,7 +204,25 @@ def map_problem(mode: str, map_name: str, map_path: Path | None) -> str | None:
     problem = slots_problem(map_name, map_info, mode)  # a team map made before make-team checked
     if problem:
         return f"{problem}: make it from a map made for {players} players"
+    if teammate and not is_teammate:
+        return (
+            f"the teammate needs a teammate map (Maps/{TEAM_FOLDER}/*_{mode}_teammate, made by "
+            f"`copilot maps make-team Flat64 {mode} --teammate`); {map_name} is not one"
+        )
+    if is_teammate and not teammate:
+        return (
+            f"{map_name} is a teammate map: its script turns player 2's AI off, so a Computer "
+            f"ally would not play; use {map_name.removesuffix('_teammate')} or --teammate"
+        )
     return None
+
+
+def teammate_map(map_name: str) -> str:
+    """The teammate version of a 2v2 team map's name (Flat64_2v2 -> Flat64_2v2_teammate); a
+    name that already is one, or no 2v2 map, stays."""
+    if map_name.endswith("_2v2"):
+        return f"{map_name}_teammate"
+    return map_name
 
 
 # ---------------------------------------------------------------- where the enemies start
@@ -202,6 +249,22 @@ def enemy_starts(bot: BotAI) -> list[Point2]:
     return [Point2(p) for p in enemy_start_points(starts, ally_halls(bot))]
 
 
+def forget_own_start(bot: BotAI) -> bool:
+    """2v3, 2v4: the map may move our starting units to another start location (deviation
+    330, copilot/team_maps.py). burnysc2 takes our start from our town hall, but its enemy
+    starts are SC2's, which leave out only where SC2 put us: our new spot is dropped from them
+    (the old one is free or the teammate's). True if it was there."""
+    ours = bot.start_location
+    if ours is None:
+        return False
+    starts = list(bot.game_info.start_locations)
+    kept = [p for p in starts if p.distance_to(ours) > 3.0]
+    if len(kept) == len(starts):
+        return False
+    bot.game_info.start_locations = kept
+    return True
+
+
 # ---------------------------------------------------------------- allies
 
 
@@ -210,8 +273,15 @@ def point(p: Any) -> Point:
 
 
 def ally_units(bot: Any) -> list[Any]:
-    """The allies' units and buildings (none in a 1v1, nor from a bot stub without units)."""
-    return [u for u in getattr(bot, "all_units", ()) if u.alliance == ALLY]
+    """The allies' units and buildings (none in a 1v1, nor from a bot stub without units),
+    without a teammate map's bank markers (copilot/team_maps.py, S10m)."""
+    from copilot.team_maps import bank_marker
+
+    return [
+        u
+        for u in getattr(bot, "all_units", ())
+        if u.alliance == ALLY and bank_marker(getattr(u, "health_max", 0.0)) is None
+    ]
 
 
 def ally_halls(bot: Any) -> list[Point]:

@@ -25,8 +25,9 @@ REPO = Path(cli.__file__).resolve().parents[1]
 # Every command's options as they were before the parser was cleaned up (captured from it):
 # the same flags, none lost, none added by a shared parent where it was not before.
 OPTIONS = {
+    # --teammate: the 2v2 teammate (2026-12-13)
     "autotest": "--ai-build --ally --assist --build --config --difficulty --fast --games --lang "
-    "--map --minutes --mode --race --seed --vs",
+    "--map --minutes --mode --race --seed --teammate --vs",
     "builds": "--config",
     "docs": "--check",  # the README's feature tables (2026-12-01)
     "gui": "--config --lang --shortcut",
@@ -35,19 +36,19 @@ OPTIONS = {
     "integrate": "--apply --base --changed --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
-    "maps make-team": "map teams",
+    "maps make-team": "--teammate map teams",
     "maps survey": "--again maps",  # the ground for you alone (2026-12-15; deviation 315)
     # --display: how SC2 opens, only where a person plays (2026-12-04); --screen: on which
     # monitor, where --display is (2026-12-06)
     "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "
-    "--mode --race --screen --vs",
+    "--mode --race --screen --teammate --vs",
     "preflight": "",
     "runs": "--kind --last",
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
     "screens": "",  # the monitors and their --screen values (2026-12-06)
     "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --long --map "
-    "--minutes --mode --profile --race --seed --strict --vs",
+    "--minutes --mode --profile --race --seed --strict --teammate --vs",
     "spike": "id",
     "suite": "--changed --dry-run --only name",
 }

@@ -411,6 +411,8 @@ def test_each_mode_has_its_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch)
         "1v2": False,  # a 1v3 map is not a 1v2 one: its script makes players 2-4 allies
         "1v3": True,
         "2v2": True,
+        "2v3": False,  # deviation 330: an eight-start map (no _2v3 map here)
+        "2v4": False,
         "3v3": False,
         "4v4": False,
     }
@@ -423,6 +425,8 @@ def test_each_mode_has_its_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch)
         "1v2": False,
         "1v3": False,
         "2v2": False,
+        "2v3": False,
+        "2v4": False,
         "3v3": False,
         "4v4": False,
     }

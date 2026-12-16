@@ -1,0 +1,97 @@
+# 2v3 and 2v4 with the copilot's Terran teammate: you attack with carriers, it holds the front
+# with siege tanks (Steven, 2026-12-15: "人族架坦克好防守，我用航母", "一个主防一个主攻，比如说
+# 2 打 4"; deviation 333).
+# Source: `masscarrier` (Probe's skytoss, https://lotv.spawningtool.com/build/179316/, PvX,
+# 5.0.11, 162 votes), made greedier, ours: the teammate's tanks and bunker hold the way in, so
+# the natural's battery, the two cannons at ~4:45 and most later cannons are left out; the
+# nexus at 19, the third and fourth gas before the void ray, the fleet beacon and the third
+# nexus right after the second stargate (masscarrier: the third at 68), a third stargate at 60
+# (masscarrier: 108), +1 air weapons with the third stargate, the fourth nexus at 100
+# (masscarrier: 130). One battery and one cannon stay at the third, away from the teammate's
+# tanks (air and drops). The fleet moves out with six carriers and +1 (masscarrier: eight).
+# Written for 12 starting workers.
+# Carriers: the first four are steps; the rest is `army:` (a step counts living carriers, so
+# one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply).
+# `copilot play --mode 2v3 --build teamcarrier` (the default in 2v3 and 2v4 as Protoss).
+# Format: see stargate.yaml.
+name:
+  zh: "神族 2 打多：队友坦克守家，航母贪经济进攻（空军）"
+  en: "2v3/2v4 Protoss: the teammate's tanks hold, greedy carriers attack"
+key: teamcarrier
+race: protoss
+vs: [zerg, terran, protoss]
+description:
+  zh: "2 打 3、2 打 4：人族队友架坦克守路口，你早开三矿，三个星门出航母，空中攻击一级，六个航母进攻（Probe 的空军流改贪）"
+  en: "2v3, 2v4: the Terran teammate's tanks hold the way in; an early third, three stargates of carriers, +1 air weapons, attack with six carriers (Probe's skytoss, greedier)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 19, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 30, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 30, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 34, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 38, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 42, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 44, item: NEXUS, say: 队友守着路口，早开三矿, say_en: "your teammate holds the way in: take the third early", label: 3rd Nexus }
+  - { supply: 50, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 52, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 56, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 60, item: STARGATE, say: 第三个星门, label: Stargate }
+  - { supply: 62, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
+  - { supply: 62, item: SHIELDBATTERY, say: 三矿护盾充能器, say_en: "a shield battery at the third", label: Shield Battery }
+  - { supply: 64, item: PHOTONCANNON, say: 三矿光子炮, say_en: "a photon cannon at the third", label: Photon Cannon }
+  - { supply: 66, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
+  - { supply: 66, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
+  - { supply: 68, item: CARRIER, say: 第三个航母, label: Carrier }
+  - { supply: 74, item: CARRIER, say: 第四个航母，之后星门一直出航母, say_en: "fourth carrier, then carriers from every stargate", label: Carrier }
+  - { supply: 100, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
+  - { supply: 104, item: STARGATE, say: 第四个星门, label: Stargate }
+  - { supply: 110, item: PROTOSSAIRWEAPONSLEVEL2, say: 空中攻击二级, label: Air Weapons 2 }
+  - { supply: 110, item: ASSIMILATOR, say: 第七个气矿, label: Assimilator }
+  - { supply: 110, item: ASSIMILATOR, say: 第八个气矿, label: Assimilator }
+  - { supply: 130, item: STARGATE, say: 第五个星门, label: Stargate }
+  - { supply: 140, item: NEXUS, say: 开五矿, say_en: "take the fifth", label: 5th Nexus }
+# Carriers all game, the void ray that came first.
+army:
+  CARRIER: 10
+  VOIDRAY: 1
+armies:
+  carrier: { CARRIER: 10, VOIDRAY: 1 }
+  tempest: { CARRIER: 8, TEMPEST: 2, VOIDRAY: 1 }
+
+# The plan (format: builds/protoss/README.md). Ours: the natural, then the third, until six
+# carriers and +1 air weapons; then the fleet attacks (the teammate joins while it is winning:
+# teammate.army.join_above).
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，队友的坦克守路口
+    say_en: "Hold the natural; your teammate's tanks hold the way in"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { time: "4:30" }
+    label: Hold the third
+    say: 三矿开了，航母先守三矿
+    say_en: "The third is up: the Carriers hold it for now"
+    squads:
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { CARRIER: 6, PROTOSSAIRWEAPONSLEVEL1: done }
+    label: Carrier fleet push
+    say: 六个航母、空中攻击一级好了，进攻，队友守家
+    say_en: "Six Carriers and +1 air weapons: attack; your teammate holds home"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural, proxy], source: "ours: a probe after the gateway, as in masscarrier" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army, tech], source: "ours: as in masscarrier, the adept's shade looks at their natural and army" }

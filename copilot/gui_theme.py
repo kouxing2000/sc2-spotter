@@ -169,7 +169,9 @@ def apply_theme(root: Any) -> Any:
             bordercolor=BORDER,
             lightcolor=FIELD,
             darkcolor=FIELD,
-            padding=(9, 1),
+            # the modes narrower: eight of them on one line (2v3, 2v4: deviation 330) keep the
+            # window as wide as six did
+            padding=(5, 1) if value == "mode" else (9, 1),
             anchor="center",
             font=(FONT, 9),
         )
