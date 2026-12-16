@@ -84,43 +84,31 @@ def test_no_drones_at_the_target() -> None:
     assert morphs(sent, DRONE) == []
 
 
-def test_the_target_counts_extractors_and_eggs() -> None:
-    gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
-    game = zerg()
-    game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
-    game.minerals, game.supply = 500, (17, 30)
-    _, sent = game.tick()
-    assert morphs(sent, DRONE) == [10, 11]  # 16 + 3 = 19: 16 alive, 1 in an egg, 2 more
-
-
 def test_drones_inside_an_extractor_still_count() -> None:
     """Z28 (deviation 135): a drone inside an extractor is not in the observation (scenario
     drone_count); SC2's worker supply counts it (not the eggs). The old count, the drones seen,
-    trained past the target, as the shared auto_worker did (43 probes for 41, ec2ffe8)."""
+    trained past the target, as the shared auto_worker did (43 probes for 41, ec2ffe8).
 
-    def sent_with(supply_workers: float) -> list[int]:
+    Z36: the value report's worker production idle reads `worker_count` against `target`
+    (scenarios/simtest.py `_workers_enough`). Without it, it counted the drones seen and the
+    eggs: at the target with 2 inside the extractor, 17 of 19, short for the whole time."""
+
+    def extractor_game(supply_workers: float) -> Game:
         gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
         game = zerg()
         game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
         game.minerals, game.supply = 500, (19, 30)
         game.supply_workers = supply_workers
-        return morphs(game.tick()[1], DRONE)
+        return game
 
-    assert sent_with(18) == []  # 16 seen + 2 inside + 1 egg = 19: the target
+    def sent_with(supply_workers: float) -> list[int]:
+        return morphs(extractor_game(supply_workers).tick()[1], DRONE)
+
     assert sent_with(17) == [10]  # one inside: one more
     assert sent_with(16) == [10, 11]  # none inside: as before
-    assert sent_with(0) == [10, 11]  # no number from SC2 (the tests): the drones seen
-
-
-def test_the_value_report_counts_the_drones_as_auto_worker_does() -> None:
-    """Z36: the value report's worker production idle reads `worker_count` against `target`
-    (scenarios/simtest.py `_workers_enough`). Without it, it counted the drones seen and the
-    eggs: at the target with 2 inside the extractor, 17 of 19, short for the whole time."""
-    gas = unit(3, "EXTRACTOR", (45.0, 55.0), is_structure=True, ideal_harvesters=3)
-    game = zerg()
-    game.add(hatchery(), gas, *drones(16), egg(40, DRONE), *larva(10, 11, 12))
-    game.minerals, game.supply = 500, (19, 30)
-    game.supply_workers = 18  # 16 seen + 2 inside
+    # no number from SC2 (the tests): the drones seen; 16 + 3 = 19: 16 alive, 1 in an egg, 2 more
+    assert sent_with(0) == [10, 11]
+    game = extractor_game(18)  # 16 seen + 2 inside + 1 egg = 19: the target
     worker = game.copilot.behaviors["auto_worker"]
     snap, sent = game.tick()
     assert morphs(sent, DRONE) == []
@@ -780,16 +768,6 @@ def test_after_the_opening_it_keeps_ahead() -> None:
     assert morphs(game.tick()[1], OVERLORD) == []  # 4 + 8 on the way > 6
 
 
-def test_after_the_13_overlord_it_keeps_ahead_at_once() -> None:
-    """Z3: only the first overlord waits for 1 supply left; at cap 22 the rate rule applies
-    (late_supply_left 6), not the opening's one-at-a-time at 1 left. With a pool (queens and
-    units can take the supply): before one, Z38 below."""
-    game = zerg()
-    game.add(hatchery(), pool(), *drones(16), *larva(10, 11, 12))
-    game.minerals, game.supply = 500, (16, 22)
-    assert morphs(game.tick()[1], OVERLORD) == [10]
-
-
 def overlord_at(
     supply: tuple[int, int], tags: tuple[int, ...] = (10, 11, 12), **kw: Any
 ) -> list[int]:
@@ -810,7 +788,10 @@ def test_before_the_pool_an_overlord_waits_until_the_larva_could_fill_it() -> No
     assert overlord_at((13, 14), (10,)) == [10]  # the 13 overlord as before (Z3)
     off = {"races": {"zerg": {"larva": {"overlord_bound": False}}}}
     assert overlord_at((16, 22), changes=off) == [10]  # Z3's rule alone
-    assert overlord_at((16, 22), more=(pool(),)) == [10]  # a pool: Z3's rule alone
+    # a pool (queens and units can take the supply): Z3's rule alone. Only the first overlord
+    # waits for 1 supply left; at cap 22 the rate rule applies (late_supply_left 6), not the
+    # opening's one-at-a-time at 1 left
+    assert overlord_at((16, 22), more=(pool(),)) == [10]
 
 
 def test_a_hatchery_being_built_adds_its_larva_from_when_it_is_done() -> None:

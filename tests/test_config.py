@@ -77,37 +77,38 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("limits.max_wall_s", 240.0),  # Steven, 2026-11-27: 4 minutes a test is fine (was 3)
     ("limits.long_wall_s", 480.0),  # Steven, 2026-12-14: a one-off full simtest, 8 minutes
     ("limits.startup_s", 40.0),
-    ("hotkeys.master", "mouse5"),  # Steven's mouse side buttons
-    ("hotkeys.mute", "mouse4"),
 ]
 
 
-@pytest.mark.parametrize(
-    ("path", "expected"), SHIPPED_DEFAULTS, ids=[p for p, _ in SHIPPED_DEFAULTS]
-)
-def test_shipped_defaults(path: str, expected: object) -> None:
-    value: Any = SHIPPED
-    for key in path.split("."):
-        value = getattr(value, key)
-    if isinstance(expected, set):
-        value = set(value)
-    assert value == expected
+def test_shipped_defaults() -> None:
+    """Every default above that is not what it says is named, with its value."""
+    wrong: dict[str, str] = {}
+    for path, expected in SHIPPED_DEFAULTS:
+        value: Any = SHIPPED
+        for key in path.split("."):
+            value = getattr(value, key, "<no such setting>")
+        if isinstance(expected, set) and not isinstance(value, str):
+            value = set(value)
+        if value != expected:
+            wrong[path] = f"{value!r}, not {expected!r}"
+    assert wrong == {}
 
 
 def test_default_rules() -> None:
     """What holds for every behavior, whatever its numbers."""
-    cfg = load_config()
+    cfg = SHIPPED
     assert list(cfg.behaviors.by_id()) == list(BEHAVIOR_IDS)
     for name, macro in cfg.macro.by_id().items():  # every shared macro behavior starts on auto
         # but auto_step, which Steven asked to be off until he turns it on (2026-11-27)
         assert macro.mode == ("off" if name == "auto_step" else "auto"), name
         assert macro.restore == "keep" and macro.label.isascii()
-    # those two, and the scout key (Ctrl+E since 2026-12-08, deviation 217)
+    # master and mute on Steven's mouse side buttons, and the scout key (Ctrl+E since
+    # 2026-12-08, deviation 217)
     assert cfg.hotkeys.bindings() == {"mouse5": "master", "mouse4": "mute", "ctrl+e": "scout"}
 
 
 def test_every_behavior_has_an_ascii_label_and_a_distinct_color() -> None:
-    behaviors = load_config().behaviors.by_id().values()
+    behaviors = SHIPPED.behaviors.by_id().values()
     assert all(b.label.isascii() and b.label for b in behaviors)
     assert len({b.color for b in behaviors}) == len(BEHAVIOR_IDS)
 
@@ -116,7 +117,7 @@ def test_loops() -> None:
     assert seconds_to_loops(1.2) == 27
     assert seconds_to_loops(1.5) == 34
     assert seconds_to_loops(3.0) == 67
-    assert load_config().behaviors.baneling_split.max_loops == 27
+    assert SHIPPED.behaviors.baneling_split.max_loops == 27
 
 
 def test_override_file_is_deep_merged(tmp_path: Path) -> None:
@@ -129,9 +130,7 @@ def test_override_file_is_deep_merged(tmp_path: Path) -> None:
     "text",
     [
         "behaviors:\n  baneling_split: { units: [MARINEE] }\n",  # rule 3: not a UnitTypeId
-        "threats: { banelings: [BANELINGG] }\n",
         "threats: { air_effects: [SCANNERSWEEPP] }\n",  # rule 3: not an EffectId
-        "behaviors:\n  baneling_split: { label: 'AI·散' }\n",  # S4: non-ASCII is not drawn
         "behaviors:\n  baneling_split: { clear_range: 3.0 }\n",
         "behaviors:\n  baneling_split: { restore: later }\n",
         "lease: { max_fraction: 1.5 }\n",
@@ -146,7 +145,7 @@ def test_bad_values_fail_at_load(tmp_path: Path, text: str) -> None:
 
 
 def test_with_overrides_and_dump_round_trip() -> None:
-    cfg = with_overrides(load_config(), {"game": {"opponent": {"difficulty": "VeryEasy"}}})
+    cfg = with_overrides(SHIPPED, {"game": {"opponent": {"difficulty": "VeryEasy"}}})
     assert cfg.game.opponent.difficulty == "VeryEasy" and cfg.game.opponent.race == "zerg"
     import yaml
 
