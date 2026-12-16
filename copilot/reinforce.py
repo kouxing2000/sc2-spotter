@@ -208,10 +208,10 @@ class Reinforce:
         fight = self.weigh(snap)
         if not fight.won:
             return None
+        last = self._last_ask  # auto too: no cooldown_s now, and what it sent shows a step late
+        if last is not None and snap.time - last < self.cfg.ask_every_s:
+            return None
         if self.mode == "remind":
-            last = self._last_ask
-            if last is not None and snap.time - last < self.cfg.ask_every_s:
-                return None
             self._last_ask = snap.time
             self.asks += 1
             return self.messages.reminder("reinforce_ask")
@@ -241,7 +241,10 @@ class Reinforce:
             return why
         cfg = self.cfg
         asked = cfg.percent if percent is None else percent
-        ratio = min(max(asked, cfg.percent_min), cfg.percent_max) / 100.0
+        asked = max(asked, cfg.percent_min)
+        if cfg.percent_max:  # 0: no cap (deviation 314)
+            asked = min(asked, cfg.percent_max)
+        ratio = asked / 100.0
         spawn = self.plan(snap, ratio, source)
         if spawn is None:
             return self.messages.reminder("reinforce_enough")
@@ -326,8 +329,8 @@ class Reinforce:
             k = short[-1][1]
             count[k] += 1
             left -= self.value(k)
-        cap = self.cfg.max_units
-        while sum(count.values()) > cap:  # too many: one fewer of the most numerous
+        cap = self.cfg.max_units  # 0: no cap (deviation 314)
+        while cap and sum(count.values()) > cap:  # too many: one fewer of the most numerous
             k = max(count, key=lambda name: count[name])
             count[k] -= 1
         out = [(k, n) for k, n in count.items() if n > 0]

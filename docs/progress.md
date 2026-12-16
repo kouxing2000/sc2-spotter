@@ -12097,3 +12097,12 @@ auto_step 替你造的建筑（你自己造的兵营、工厂也一样）SCV 死
 - 同时没了两种，一句一句说（冷却 5 秒），先没的先说。
 - 没有聊天开关；嫌烦只能改配置 `coach.building_lost.enabled: false`。
 - 都是 debug 摆的小场景，真对局要 Steven 听（`docs/manual-test.md` 新加的“关键建筑没了，教练提醒补”）。
+
+## 补兵不设限制（2026-12-15；偏差 314）
+
+Steven 打航母局（`runs/20261215-204223`）时敲了 `!reinforce 120`（13:28）和 `!reinforce 200`（15:28），两次都被“刚补过，X 秒后再补”挡了；15:35 那次 200 补上了，但被压到 150%，而且两波都被“最多 60 个兵”截短（目标 14189 只补了 8875，13950 只补了 9250）。一局 3 次也用完了。他说：“没必要加任何限制for reinforce”。
+
+改动（`config/default.yaml` 和 `copilot/config.py` 的 `reinforce`）：`max_per_game: 0`（不限次数）、`cooldown_s: 0`（不限间隔）、`percent_min: 1`、`percent_max: 0`（0 = 不封顶）、`max_units: 0`（0 = 不限个数）。`copilot/reinforce.py`：`percent_max`、`max_units` 为 0 时不截。原来的限制都还能在配置里设回去（`test_the_limits`、`test_the_percent_asked_is_clamped` 用设回去的配置照旧测）。
+
+留下的：只在你自己玩的一对一里能用（这是哪种局能补，不是次数多少）；“自动”模式补完一次后等 `ask_every_s`（90 秒）再看，因为没有 cooldown 以后，补的兵要晚一步才出现，那一步里“打赢了”还成立，不等就会连补好几次（`test_auto_waits_ask_every_s_after_one_it_sent`）。开局窗口的默认百分比还是 50–150 里选，`percent` 本身上限 300 没动。新测试：`test_no_limits_by_default`（连敲 5 次都补）、`test_no_cap_on_the_percent_or_the_units_by_default`（300% 超过 60 个兵）。没有跑游戏：补兵只在有人玩的局里，Steven 下一局能看到。
+

@@ -1122,10 +1122,12 @@ limits:
 reinforce:
   mode: remind              # off | remind (the coach asks after a won fight) | auto (sends them)
   percent: 70               # its army then: this percent of yours (its army seen counted)
-  percent_min: 20           # what `!reinforce N` may ask
-  percent_max: 150
-  max_per_game: 3           # 0: no limit
-  cooldown_s: 90.0          # between two
+  # Steven, 2026-12-15: "没必要加任何限制for reinforce"; deviation 314: no count, no gap, no cap on
+  # the percent or the units (0: none). Auto still waits ask_every_s after one it sent
+  percent_min: 1            # what `!reinforce N` may ask
+  percent_max: 0            # 0: no cap
+  max_per_game: 0           # 0: no limit
+  cooldown_s: 0.0           # between two (0: none)
   min_army_value: 2000.0    # your army's minerals + gas before the coach asks or auto sends
   min_value: 400.0          # less to send than this: nothing (its army seen is enough)
   # a won fight: in window_s you killed won_kill_min and won_kill_share of your army's value of
@@ -1142,7 +1144,7 @@ reinforce:
   # where: behind the enemy town hall seen (or its start) farthest from your army, at least
   # this far from every unit of it
   min_distance: 25.0
-  max_units: 60
+  max_units: 0              # 0: no cap
   # what: the army types it showed this game, by the value seen of each; when that is under
   # mix_seen_min, its race's mix (type: share of the value). Its upgrades are its own
   mix_seen_min: 600.0

@@ -101,13 +101,15 @@ def test_its_words() -> None:
 
 
 def test_its_settings() -> None:
-    """Steven's answers (2026-12-14): remind, 70%, 3 a game 90 s apart; `off` in YAML is
-    False: the mode off."""
+    """Steven's answers (2026-12-14): remind, 70%; `off` in YAML is False: the mode off. No
+    limits (2026-12-15, "没必要加任何限制for reinforce"; deviation 314)."""
     cfg = ReinforceConfig()
-    assert (cfg.mode, cfg.percent, cfg.max_per_game, cfg.cooldown_s) == ("remind", 70, 3, 90)
+    assert (cfg.mode, cfg.percent, cfg.max_per_game, cfg.cooldown_s) == ("remind", 70, 0, 0)
+    assert (cfg.percent_max, cfg.max_units) == (0, 0)  # 0: no cap
     assert ReinforceConfig(mode=False).mode == "off"  # type: ignore[arg-type]
+    assert ReinforceConfig(percent=250).percent == 250
     with pytest.raises(ValidationError):
-        ReinforceConfig(percent=200)  # above percent_max
+        ReinforceConfig(percent=200, percent_max=150)  # above a percent_max set
     assert config().hotkeys.reinforce is None  # no key unless you give it one
 
 
@@ -219,11 +221,20 @@ def test_the_value_is_the_ratio_less_its_army() -> None:
 
 
 def test_the_percent_asked_is_clamped() -> None:
-    big = make()
+    limits = {"percent_min": 20, "percent_max": 150}
+    big = make(limits)
     big.request(snap(army(80), 60), "chat", percent=500)
-    small = make()
+    small = make(limits)
     small.request(snap(army(80), 60), "chat", percent=5)
     assert big.sent[0].ratio == 1.5 and small.sent[0].ratio == 0.2  # ratio_max, ratio_min
+
+
+def test_no_cap_on_the_percent_or_the_units_by_default() -> None:
+    """Deviation 314: `!reinforce 300` sends 300%, as many units as that takes."""
+    r = make()
+    r.request(snap(army(80), 60), "chat", percent=300)
+    (spawn,) = r.drain()
+    assert spawn.ratio == 3.0 and sum(n for _, n in spawn.units) > 60
 
 
 def test_enough_when_its_army_is_big() -> None:
@@ -288,8 +299,23 @@ def test_not_pushed_over_a_cliff() -> None:
 # ---------------------------------------------------------------- the limits
 
 
-def test_the_limits() -> None:
+def test_no_limits_by_default() -> None:
+    """Deviation 314: one after another, as many as you ask."""
     r = make()
+    for t in (100, 101, 102, 103, 104):
+        assert r.request(snap(army(60), t), "chat").startswith("给电脑补了")
+    assert len(r.sent) == 5
+
+
+def test_auto_waits_ask_every_s_after_one_it_sent() -> None:
+    """No cooldown_s now: auto is paced by ask_every_s (what it sent shows a step late)."""
+    r = make({"mode": "auto"})
+    assert won(r) is not None and len(r.sent) == 1
+    assert won(r, t=130) is None and len(r.sent) == 1  # within ask_every_s (90 s)
+
+
+def test_the_limits() -> None:
+    r = make({"max_per_game": 3, "cooldown_s": 90})
     s = snap(army(60), 100)
     assert r.request(s, "chat").startswith("给电脑补了")
     wait = r.request(snap(army(60), 130), "chat")

@@ -123,7 +123,7 @@ uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1
 | `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
 | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
 | `!scout` | 选中的单位去探路，和探路键一样；选着正在探路的单位时是收回（见 [features.zh.md](features.zh.md#微操)）。`!scout on\|off` 还是教练的侦查提醒 |
-| `!reinforce` | 给电脑补兵（[见下](#给电脑补兵)）：`!reinforce` 补开局选的那么多（默认你兵力的 70%），`!reinforce 100` 这一次补 100%（20–150）；`!reinforce off\|remind\|auto` 改模式 |
+| `!reinforce` | 给电脑补兵（[见下](#给电脑补兵)）：`!reinforce` 补开局选的那么多（默认你兵力的 70%），`!reinforce 100` 这一次补 100%（多少都行）；`!reinforce off\|remind\|auto` 改模式 |
 | `!status` | 语音说出关着的和只提醒的开关，最后说“其余都开着”；每个开关的状态发到队伍聊天里 |
 | `!help` | 所有命令和它们管什么，发到队伍聊天里（语音说“命令列表发在聊天里了”） |
 | `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（[见下](#bug-标记以后怎么找)） |
@@ -142,7 +142,7 @@ uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1
 - **补什么**：它出过的兵种，按它同一时间出过的最多数量配比；见得太少时按种族的默认配比（虫族蟑螂、刺蛇、跳虫、劫掠者，人族枪兵、掠夺者、坦克、医疗运输机，神族追猎、狂热者、不朽者、哨兵；`reinforce.mixes`）。
 - **补在哪**：电脑离你的兵最远的那个基地后面，离你的兵至少 25 格，不会刷在你脸上。补出来的兵归电脑的 AI，先守家，你打过去它会还手，不会自己反推过来。
 - **什么时候**：默认是 **提醒**。打赢一波（60 秒里杀掉它 1500 以上的兵、自己亏的不到杀掉的 60%、它看得到的兵剩不到你的 30%、你的兵至少 2000）以后，语音问“打赢了！要给电脑补兵再打一波吗？敲 !reinforce”，你敲了才补；最多 90 秒问一次。**自动**（auto）是打赢就补，**关**（off）是不问不补（`!reinforce` 照样能用）。命令只有英文的，和别的命令一样（中文在游戏里不好敲）。在开局窗口的 **辅助** 页、教练那一组里选，或者改 [`config/default.yaml`](../config/default.yaml) 的 `reinforce:`。热键默认没有，想要就在 `hotkeys.reinforce` 设一个（例如 `f13`）。
-- **限制**：一局最多 3 次，两次之间至少 90 秒；只在你自己玩的一对一里能用（`copilot play`、开局窗口），autotest、场景、simtest、suite 都不补。电脑一旦退出就补不了了，所以要趁它还有基地的时候补。
+- **限制**：没有（Steven，2026-12-15：“没必要加任何限制”）：补几次、补多少、隔多久都随你；“自动”补完一次后等 90 秒再看。只在你自己玩的一对一里能用（`copilot play`、开局窗口），autotest、场景、simtest、suite 都不补。电脑一旦退出就补不了了，所以要趁它还有基地的时候补。
 - **记录**：补的时候语音说补了多少、在哪，队伍聊天里列出补了哪些兵；屏幕左边显示几秒 `AI-reinforce: 1425 (70%) at main`。赛后摘要多一行 `reinforce:`（几点补的、补了什么、值多少），`events.jsonl` 里是 `reinforce` 事件。
 
 ## 每局的记录
