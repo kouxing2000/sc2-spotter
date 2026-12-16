@@ -136,7 +136,7 @@ def run_copilot_game(
     two or three), and each game `!restart` starts after it when `restartable` (the last
     game's outcome, the others in its `earlier`)."""
     from copilot.config import TEAMMATE_MODES, players_in
-    from copilot.teams import map_problem, team_seed
+    from copilot.teams import game_starts_risk, map_problem, starts_warning, team_seed
 
     if players_in(cfg.game.mode) > 4 and cfg.game.mode not in TEAMMATE_MODES:
         # 3v3, 4v4: no map for them yet, whatever the map (2v3, 2v4: the 4v4 maps)
@@ -159,6 +159,9 @@ def run_copilot_game(
     exclusive = interactive or realtime
     if random_seed is None:  # 2v3, 2v4: a seed that starts the Computers on the far side
         random_seed = team_seed(cfg.game)
+    risk = game_starts_risk(cfg.game)
+    if risk is not None:  # no checked seed: one may start on our side (deviation 349)
+        print(f"[copilot] {starts_warning(risk, cfg.game.mode, cfg.game.language)}", flush=True)
     request = GameRequest(
         cfg,
         realtime,

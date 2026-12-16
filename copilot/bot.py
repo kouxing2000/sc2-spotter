@@ -175,9 +175,10 @@ class CopilotBot(BotAI):
         if self.requested_race == RANDOM:
             self.take_assigned_race()
         if self.cfg.game.mode in TEAMMATE_MODES:  # the map may have moved us (deviation 330)
-            from copilot.teams import forget_own_start
+            from copilot.teams import forget_own_start, game_starts_risk
 
-            forget_own_start(self)
+            # a checked seed: every Computer across the map, none on our side (deviation 349)
+            forget_own_start(self, whole_side=game_starts_risk(self.cfg.game) is None)
         self.client.game_step = self.cfg.game.game_step
         self._builder.base = self._base_info()
         self.telemetry.emit(

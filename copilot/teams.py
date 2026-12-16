@@ -35,11 +35,12 @@ coach (a free base for a hatchery) use them in their bot_query.
 
 from __future__ import annotations
 
+import math
 import random
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from copilot.config import TEAMMATE_MODES, GameConfig, players_in
 
@@ -108,18 +109,61 @@ def lineup_record(game: GameConfig) -> dict[str, Any]:
     }
 
 
+def seed_kind(races: Sequence[str]) -> Literal["random", "set"] | None:
+    """Which of a map's team_seeds lists fits these Computers: "random" (every one random),
+    "set" (none random); None: a mix, which no list fits (SC2's random races and set ones
+    start in other places: spike S10u)."""
+    randoms = [r == "random" for r in races]
+    return "random" if all(randoms) else None if any(randoms) else "set"
+
+
+def checked_seeds(
+    mode: str, map_name: str, races: Sequence[str], team_seeds: Mapping[str, Any]
+) -> list[int]:
+    """2v3, 2v4: the map's seeds that start every one of these Computers across the map
+    (deviations 334, 349); [] for another mode, a mix of random and set races, or a map and
+    races with none checked."""
+    kind = seed_kind(races)
+    if mode not in TEAMMATE_MODES or kind is None:
+        return []
+    return list(team_seeds.get(map_name, {}).get(kind) or [])
+
+
 def team_seed(game: GameConfig, k: int | None = None) -> int | None:
     """SC2's random seed for a 2v3 or 2v4 game: one of game.team_seeds for its map and the
-    Computers' races ("random": every one random, "set": every one's race set), the k-th (a
-    simtest's seed) or one at random; else None (SC2's own starts; deviation 334)."""
-    if game.mode not in TEAMMATE_MODES:
-        return None
-    randoms = [o.race == "random" for o in game.lineup()[1]]
-    for_map = game.team_seeds.get(game.map, {})
-    seeds = for_map.get("random") if all(randoms) else None if any(randoms) else for_map.get("set")
+    Computers' races (`seed_kind`), the k-th (a simtest's seed) or one at random; else None
+    (SC2's own starts; deviation 334)."""
+    races = [o.race for o in game.lineup()[1]]
+    seeds = checked_seeds(game.mode, game.map, races, game.team_seeds)
     if not seeds:
         return None
     return seeds[k % len(seeds)] if k is not None else random.choice(seeds)
+
+
+def starts_risk(
+    mode: str, map_name: str, races: Sequence[str], team_seeds: Mapping[str, Any]
+) -> Literal["mixed", "unchecked"] | None:
+    """2v3, 2v4 (deviation 349): why a Computer may start on our side: "mixed" (random and set
+    races together: no seed list fits), "unchecked" (no seeds checked for the map and these
+    races); None: a checked seed starts them all across, or not a 2v3 or 2v4."""
+    if mode not in TEAMMATE_MODES:
+        return None
+    if seed_kind(races) is None:
+        return "mixed"
+    return None if checked_seeds(mode, map_name, races, team_seeds) else "unchecked"
+
+
+def game_starts_risk(game: GameConfig) -> Literal["mixed", "unchecked"] | None:
+    races = [o.race for o in game.lineup()[1]]
+    return starts_risk(game.mode, game.map, races, game.team_seeds)
+
+
+def starts_warning(risk: str, mode: str, language: str) -> str:
+    """The start window's and `copilot play`'s words for a starts_risk (config/ui.*.yaml)."""
+    from copilot.ui_text import ui_words
+
+    key = {"mixed": "starts_mixed", "unchecked": "starts_unchecked"}[risk]
+    return ui_words(language)(key, mode=mode)
 
 
 def player_list(game: GameConfig, bot: Any) -> list[Human | Bot | Computer]:
@@ -264,16 +308,32 @@ def enemy_starts(bot: BotAI) -> list[Point2]:
     return [Point2(p) for p in enemy_start_points(starts, ally_halls(bot))]
 
 
-def forget_own_start(bot: BotAI) -> bool:
+def far_side(ours: Point, starts: Sequence[Point]) -> list[Point]:
+    """The starts across the map from `ours`: those nearer the start farthest from ours than
+    to ours (a 4v4 map's two sides; Slowdive: one side's mains 21-53 apart, the sides 150 or
+    more)."""
+    if not starts:
+        return []
+    far = max(starts, key=lambda p: math.dist(p, ours))
+    return [p for p in starts if math.dist(p, far) < math.dist(p, ours)]
+
+
+def forget_own_start(bot: BotAI, whole_side: bool = False) -> bool:
     """2v3, 2v4: the map may move our starting units to another start location (deviation
     330, copilot/team_maps.py). burnysc2 takes our start from our town hall, but its enemy
     starts are SC2's, which leave out only where SC2 put us: our new spot is dropped from them
-    (the old one is free or the teammate's). True if it was there."""
+    (the old one is free or the teammate's). `whole_side` (a checked seed started every
+    Computer across the map, deviation 349): every start on our side too, so the enemy main,
+    the plan's targets and scouting never aim at an empty start next door. True if any was
+    dropped."""
     ours = bot.start_location
     if ours is None:
         return False
     starts = list(bot.game_info.start_locations)
     kept = [p for p in starts if p.distance_to(ours) > 3.0]
+    if whole_side:
+        across = far_side(point(ours), [point(p) for p in kept])
+        kept = [p for p in kept if point(p) in across]
     if len(kept) == len(starts):
         return False
     bot.game_info.start_locations = kept

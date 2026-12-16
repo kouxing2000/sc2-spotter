@@ -169,6 +169,108 @@ def test_a_2v3_game_takes_a_seed_with_the_computers_far() -> None:
     assert teams.team_seed(two) is None  # only 2v3, 2v4
 
 
+SLOWDIVE = [
+    (46.5, 173.5),
+    (84.5, 210.5),
+    (163.5, 37.5),
+    (201.5, 74.5),
+    (63.5, 210.5),
+    (184.5, 37.5),
+    (45.5, 195.5),
+    (202.5, 52.5),
+]
+
+
+def test_the_2v4_seeds_start_every_computer_across() -> None:
+    """Deviation 349 (Steven, 2026-12-16: "出生点位不公平"): the 2v4 seeds with one Computer at
+    the far end of our side (40-42 cells, deviation 334) are out of the default table; the
+    ones left start all four across (S10u, S10y)."""
+    from copilot.config import TEAM_SEEDS
+
+    one_on_our_side = {"random": {1, 2, 4, 8, 12, 13}, "set": {7, 9, 10, 16, 19}}
+    table = TEAM_SEEDS["Slowdive_2v4"]
+    assert 16 in table["random"] and 5 in table["set"]
+    for kind, seeds in one_on_our_side.items():
+        assert not seeds & set(table[kind]), kind
+    assert TEAM_SEEDS["Slowdive_2v3"] == {"random": (9, 12, 16, 17), "set": (5, 9)}
+
+
+def test_a_lineup_with_no_checked_seed_is_said() -> None:
+    """Deviation 349: random and set races together fit no seed list ("mixed"), a map without
+    one is "unchecked"; the warning in both languages. Not a 2v3 or 2v4: nothing to say."""
+    seeds = {"Slowdive_2v4": {"random": [16], "set": [5]}}
+    assert teams.seed_kind(["random"] * 4) == "random"
+    assert teams.seed_kind(["zerg", "terran", "zerg", "protoss"]) == "set"
+    assert teams.seed_kind(["zerg", "random", "zerg", "zerg"]) is None
+    assert teams.starts_risk("2v4", "Slowdive_2v4", ["random"] * 4, seeds) is None
+    assert teams.starts_risk("2v4", "Slowdive_2v4", ["zerg"] * 4, seeds) is None
+    mixed = ["random", "zerg", "random", "random"]
+    assert teams.starts_risk("2v4", "Slowdive_2v4", mixed, seeds) == "mixed"
+    assert teams.starts_risk("2v4", "Other_2v4", ["random"] * 4, seeds) == "unchecked"
+    assert teams.starts_risk("2v2", "Slowdive_2v4", mixed, seeds) is None
+    assert teams.checked_seeds("2v4", "Slowdive_2v4", mixed, seeds) == []
+    en = teams.starts_warning("mixed", "2v4", "en")
+    assert en.startswith("2v4:") and "your side" in en and "all random or all set" in en
+    zh = teams.starts_warning("mixed", "2v4", "zh")
+    assert zh.startswith("2v4：") and "你们这边" in zh and "都选随机或都指定" in zh
+    assert "你们这边" in teams.starts_warning("unchecked", "2v3", "zh")
+
+    def game(*races: str) -> Any:
+        given = {"mode": "2v4", "map": "Slowdive_2v4", "team_seeds": seeds}
+        given["opponents"] = [{"race": r, "difficulty": "Medium"} for r in races]
+        return config({"game": given}).game
+
+    assert teams.game_starts_risk(game("random", "random", "random", "random")) is None
+    assert teams.game_starts_risk(game("random", "zerg", "random", "random")) == "mixed"
+
+
+def test_copilot_play_says_when_no_checked_seed_fits(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Deviation 349: `copilot play` (the runner) says it in the game's language before the
+    game, and still starts it (here: up to the game lock)."""
+    from copilot import runner
+
+    class Locked(Exception):
+        pass
+
+    def lock(**_: Any) -> Any:
+        raise Locked
+
+    monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
+    monkeypatch.setattr(teams, "map_problem", lambda *_a, **_k: None)
+    monkeypatch.setattr(runner, "game_lock", lock)
+
+    def said(language: str, *races: str) -> str:
+        given = {"mode": "2v4", "map": "Slowdive_2v4", "language": language}
+        given["opponents"] = [{"race": r, "difficulty": "Medium"} for r in races]
+        with pytest.raises(Locked):
+            runner.run_copilot_game(config({"game": given}), realtime=False)
+        return capsys.readouterr().out
+
+    assert "mix random and set" in said("en", "random", "zerg", "random", "random")
+    assert "你们这边" in said("zh", "random", "zerg", "random", "random")
+    assert "your side" not in said("en", "random", "random", "random", "random")
+
+
+def test_with_a_checked_seed_no_start_on_our_side_is_an_enemys() -> None:
+    """Deviation 349: Steven's 2v4 (runs/20261216-134841) took the empty start next door
+    (202.5, 52.5) for the enemy main. With a checked seed every Computer is across the map: the
+    starts on our side are dropped too, and the enemy starts are the far side's. SC2's list
+    leaves out only where it put us (63.5, 210.5 here); the map moved us to (163.5, 37.5)."""
+    sc2 = [p for p in SLOWDIVE if p != (63.5, 210.5)]
+    assert teams.far_side((163.5, 37.5), sc2) == [(46.5, 173.5), (84.5, 210.5), (45.5, 195.5)]
+    assert teams.far_side((63.5, 210.5), []) == []
+    bot: Any = StartBot((163.5, 37.5), sc2)
+    assert teams.forget_own_start(bot, whole_side=True)
+    left = [(p.x, p.y) for p in bot.game_info.start_locations]
+    assert left == [(46.5, 173.5), (84.5, 210.5), (45.5, 195.5)]
+    mixed: Any = StartBot((163.5, 37.5), sc2)  # no checked seed: a Computer may be next door
+    assert teams.forget_own_start(mixed)
+    assert len(mixed.game_info.start_locations) == 6
+    assert (202.5, 52.5) in [(p.x, p.y) for p in mixed.game_info.start_locations]
+
+
 def test_its_kit_by_race() -> None:
     assert KITS == {"protoss": PROTOSS, "terran": TERRAN}
     assert TERRAN.worker == UnitTypeId.SCV and TERRAN.hall == "COMMANDCENTER"

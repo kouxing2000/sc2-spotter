@@ -23,6 +23,9 @@ no_team_map: "no team map yet"
 random_starts: "start locations are random: your ally may spawn across the map"
 # 2v3, 2v4 (deviation 330) and 1v2, 1v3 (deviation 315): how their start locations are given
 teammate_starts: "the map moves you and the teammate to neighboring starts, far from the computers"
+# 2v3, 2v4 with no checked seed (deviation 349, copilot/teams.py starts_risk): the window's map note and `copilot play`
+starts_mixed: "{mode}: the computers mix random and set races, and no checked seed fits that: SC2 places them, and one may start on your side. Make them all random or all set for checked starts, every computer across the map"
+starts_unchecked: "{mode}: no checked seeds for this map and these races yet: SC2 places the computers, and one may start on your side"
 alone_maps: "only the maps you can hold: a choke, rocks in the way or an island"
 # the coach build list
 build_none: "no build order (the coach still reminds: supply, idle workers...)"
