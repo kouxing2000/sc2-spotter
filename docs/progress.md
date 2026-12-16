@@ -11305,7 +11305,7 @@ Steven 2026-12-13 定了方案 B（队友先用神族、默认陪练、先避免
 - 对局：`runs/simtest-terran-20261213-231136`（7 分钟）、`runs/simtest-terran-20261213-231406`（12 分钟，胜）、`runs/simtest-terran-20261213-232729`（Yellowjacket，胜）、`runs/autotest/20261213-232318`（实时）。修账以前的几局：`runs/autotest/20261213-230205`、`-230448`、`-230755`（钱的查询，拒了 197 个）、`-230932`。
 - spike S10i：`docs/2v2-spikes/s10i_ally_build.py`，`runs/spikes/s10i-ally-build-20261213-224825`（`docs/spike-results.md`）。
 
-### Steven 打了两局以后（2026-12-14；偏差 264–272）
+### Steven 打了两局以后（2026-12-14；偏差 307–311、269–272）
 
 Steven 在 Flat64 上和队友打了两局（`runs/20261214-075736` 5:15 胜，`runs/20261214-080505` 5:47 胜），问：队友的探机怎么总是多、两个气矿上写的都是 6/3、自己钱不够怎么也花得出去、资源是不是共享的；能不能做成开关；队友能不能在他钱多时（“超过 400 就允许他花”）花他的钱。他说“Yes, go ahead”（开始修，并测 400 的办法）。spike S10j–S10m 的结论在 `docs/spike-results.md`。
 
@@ -11315,11 +11315,11 @@ Steven 在 Flat64 上和队友打了两局（`runs/20261214-075736` 5:15 胜，`
 - 6/3：S10k 证实 2 号剩下的战役 AI 往每个气矿放 3 个自己的探机。
 
 改了什么：
-- **264 队友读自己的钱，不再推算**：地图里两个 2 号的 `InvisibleTargetDummy`（看不见、选不上、无敌、不动），地图脚本每个游戏循环把它们的血设成 2 号的矿 + 1、气 + 1，血上限 100001、100002 用来认（`copilot/team_maps.py` 的 `BANK_FUNCS`、`bank_marker`；S10m）。队友每步读它们（`teammate.split_bank`），`Bank.see_bank` 以后 `minerals()`、`gas()` 就是这两个数；推算只留给没有标记的旧图。标记不算队友的单位，也不进副驾快照的 `allies`、`teams.ally_units`。理由：Steven 花它的钱它算不出来（S10l：从 Steven 的分数推也不准），读数不会错。放好的建筑，保留的钱晚 2 个循环再放（`RELEASE_AFTER_LOOPS`），免得标记还没扣、保留已经放了的那一步多算。Steven 花队友的钱这件事本身没变：副驾要靠 2 → 1 的花钱同盟花 2 号的钱（S10b），同一个同盟也让 Steven 的命令用 2 号的钱，关不掉。现在队友马上看到钱少了，不再按没有的钱下命令。
-- **265 2 号的 AI 不派探机采气**：`MeleeInitAI();` 后面加 `AISetGasPeonCountOverride(2, 城镇, 0);`，城镇 −1 到 3（`team_maps.GAS_OFF`；S10k 试了 −1 到 2）。
-- **266 队友可以花 Steven 超过 `teammate.borrow_above` 的钱**（新配置，默认 400，矿和气分开算，0 是从来不花）：地图在第二段同盟后面加 `PlayerSetAlliance(1, c_allianceIdSpend, 2, true);`（`team_maps.SPEND`；放早了会被第二段清掉，S10k）。游戏先用下命令那方自己的钱，不够的从同盟那边补，所以队友运营时把 Steven 的钱超过 400 的部分算进可用的钱（`bank.allowance`、`Teammate.lent`）。只在有标记时：推算偏高的话，游戏会悄悄扣 Steven 的钱。用了多少记在 `teammate_borrowed` 事件和摘要的 `borrowed_minerals`、`borrowed_gas`。
-- **267 农民目标只数已经开工的星灵枢纽**（`Economy.bases_started`）：原来只下了命令（探机还在路上）的也算，第一局分矿被拒 4 次，每次都按两个基地多训练了探机。
-- **268 气矿里的探机也算进探机数**：探机进了气矿就从观测里没了，队友每个基地少数 1–2 个，又多训练这么多。现在它的气矿名单上看不到的探机也算。
+- **307 队友读自己的钱，不再推算**：地图里两个 2 号的 `InvisibleTargetDummy`（看不见、选不上、无敌、不动），地图脚本每个游戏循环把它们的血设成 2 号的矿 + 1、气 + 1，血上限 100001、100002 用来认（`copilot/team_maps.py` 的 `BANK_FUNCS`、`bank_marker`；S10m）。队友每步读它们（`teammate.split_bank`），`Bank.see_bank` 以后 `minerals()`、`gas()` 就是这两个数；推算只留给没有标记的旧图。标记不算队友的单位，也不进副驾快照的 `allies`、`teams.ally_units`。理由：Steven 花它的钱它算不出来（S10l：从 Steven 的分数推也不准），读数不会错。放好的建筑，保留的钱晚 2 个循环再放（`RELEASE_AFTER_LOOPS`），免得标记还没扣、保留已经放了的那一步多算。Steven 花队友的钱这件事本身没变：副驾要靠 2 → 1 的花钱同盟花 2 号的钱（S10b），同一个同盟也让 Steven 的命令用 2 号的钱，关不掉。现在队友马上看到钱少了，不再按没有的钱下命令。
+- **308 2 号的 AI 不派探机采气**：`MeleeInitAI();` 后面加 `AISetGasPeonCountOverride(2, 城镇, 0);`，城镇 −1 到 3（`team_maps.GAS_OFF`；S10k 试了 −1 到 2）。
+- **309 队友可以花 Steven 超过 `teammate.borrow_above` 的钱**（新配置，默认 400，矿和气分开算，0 是从来不花）：地图在第二段同盟后面加 `PlayerSetAlliance(1, c_allianceIdSpend, 2, true);`（`team_maps.SPEND`；放早了会被第二段清掉，S10k）。游戏先用下命令那方自己的钱，不够的从同盟那边补，所以队友运营时把 Steven 的钱超过 400 的部分算进可用的钱（`bank.allowance`、`Teammate.lent`）。只在有标记时：推算偏高的话，游戏会悄悄扣 Steven 的钱。用了多少记在 `teammate_borrowed` 事件和摘要的 `borrowed_minerals`、`borrowed_gas`。
+- **310 农民目标只数已经开工的星灵枢纽**（`Economy.bases_started`）：原来只下了命令（探机还在路上）的也算，第一局分矿被拒 4 次，每次都按两个基地多训练了探机。
+- **311 气矿里的探机也算进探机数**：探机进了气矿就从观测里没了，队友每个基地少数 1–2 个，又多训练这么多。现在它的气矿名单上看不到的探机也算。
 - **269 被拒以后同一样东西等 `teammate.refused_wait_s`（新配置，4 秒）**：原来估算压到价格下面一趟，探机回来一趟就又够了，一秒里同一个水晶塔被拒 5 次。等的时候钱照样留着。
 - **270 造不了的东西钱也留着**：一样要造的东西钱够，但还没有位置（放置查询还没回）或没有空闲的探机时，原来这一轮不留它的钱，下面的兵就把它花了。现在和钱不够一样，留着它的钱、这一轮不再往下。
 - **271 找分矿放宽一步**：离自己主矿比离 Steven 和敌人的出生点都近的空基地一个都没有时，离 Steven 出生点更近的空基地也算（有人占了就不算）。还是没有，开局的分矿就跳过，开局以后也不要分矿（`Economy.free_bases`）。
@@ -11355,7 +11355,7 @@ Steven 第三局（2026-12-14，`runs/20261214-091150`，Flat64 对两个 Easy �
 Steven 看完第三局说：“我觉得我们最好当电脑队友。在他钱不多的时候，我们也不要借他的钱。比如说他不超过 400，我们就不借，也没法借，因为会影响他的科技发展”，又说“大家公平一点，我不能借你，你也别借我的低于400”。spike S10n、S10o 的结论在 `docs/spike-results.md`。
 
 改了什么：
-- **273 地图只在 Steven 的矿超过 400 时让队友花他的钱**（`team_maps.LEND_ABOVE`；替换偏差 266 的那行一直开着的 `SPEND`）：标记触发器每个循环看 1 号的矿，`> 400` 和上一个循环不一样时设 `PlayerSetAlliance(1, c_allianceIdSpend, 2, ...)`。开局是关的（第二段同盟会清掉它，S10k）。关着时队友自己的钱不够，游戏直接拒（NotEnoughMinerals），不会用 Steven 的。队友这边 `Teammate.lent` 在 Steven 的矿 ≤ 400 时是 0（气也是），`borrow_above` 小于 400 按 400 算，0 还是从来不借。理由：Steven 要“没法借”，不只是队友自己不借，所以放在地图里。
+- **273 地图只在 Steven 的矿超过 400 时让队友花他的钱**（`team_maps.LEND_ABOVE`；替换偏差 309 的那行一直开着的 `SPEND`）：标记触发器每个循环看 1 号的矿，`> 400` 和上一个循环不一样时设 `PlayerSetAlliance(1, c_allianceIdSpend, 2, ...)`。开局是关的（第二段同盟会清掉它，S10k）。关着时队友自己的钱不够，游戏直接拒（NotEnoughMinerals），不会用 Steven 的。队友这边 `Teammate.lent` 在 Steven 的矿 ≤ 400 时是 0（气也是），`borrow_above` 小于 400 按 400 算，0 还是从来不借。理由：Steven 要“没法借”，不只是队友自己不借，所以放在地图里。
   - 限制：开着时游戏不管借多少。队友只按超过 400 的部分算，但 Steven 同一刻也花钱时，一个命令还是可能把他拉到 400 以下一点。
 
 没做到的：**Steven 不能花队友的钱**（他说的“我不能借你”）。副驾给队友的单位下花钱的命令，要 2 → 1 的花钱权限；Steven 自己的钱不够时用队友的钱，也是这一条，游戏分不出是谁的命令。关掉它，队友连自己的钱都花不了，每个命令都被拒（CantSpend，S10n 第二次）。地图触发器按单位的主人逐个命令开关也不行：触发器在游戏扣完钱以后才跑（S10o）。还能试的办法：
