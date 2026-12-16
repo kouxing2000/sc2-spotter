@@ -1030,6 +1030,25 @@ class AirFocusConfig(BehaviorConfig):
     kite_too: bool = True  # a flyer kite takes shoots anti-air first too (Kite.target_in_range)
 
 
+class ArmedFirstConfig(BehaviorConfig):
+    """Steven, 2026-12-15 ("我觉得有时候好像我们的航母优先攻击那些没有杀伤力的建筑。比如说他们的
+    炮台，应该更优先攻击吧", "照这个改", then "这种打击顺序有可能不光是航母，可能稍微
+    common 一点"): a unit of ours on a harmless enemy switches to an armed one in range
+    (copilot/micro/behaviors/armed_first.py, deviation 312)."""  # noqa: RUF002 (his words)
+
+    range_slack: float = Field(default=0.5, ge=0.0)  # an armed enemy within our range + this
+    # no target while an armed enemy is in range this long: as on a harmless one (SC2 picks one
+    # in range within a few loops on its own)
+    no_target_s: float = Field(default=0.5, ge=0.0)
+    skip_types: list[UnitName] = Field(default_factory=lambda: ["LIBERATORAG"])
+    # enemies with no weapon in the game data that are armed all the same (casters, mines)
+    armed_types: list[UnitName] = Field(default_factory=list)
+    # in rule 5's caps (max_concurrent, the army share); false: in neither, as effect_dodge's
+    capped: bool = False
+    refused_target_s: float = Field(default=10.0, ge=0.0)  # as kite's
+    kite_too: bool = True  # kite's shot: an armed enemy before a harmless one (target_in_range)
+
+
 class UnseenFireConfig(BehaviorConfig):
     """Steven, 2026-11-25: "Yes, add it" to "Pull units back when unseen high ground shoots
     them?" (copilot/micro/behaviors/unseen_fire.py, deviation 106). Distances edge to edge."""
@@ -1205,6 +1224,7 @@ class BehaviorsConfig(_Strict):
     auto_join: AutoJoinConfig
     kite: KiteConfig
     air_focus: AirFocusConfig
+    armed_first: ArmedFirstConfig
     unseen_fire: UnseenFireConfig
     march: MarchConfig
     support_safety: SupportSafetyConfig

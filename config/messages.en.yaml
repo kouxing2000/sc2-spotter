@@ -202,6 +202,7 @@ names:
   auto_join: "Join fights"
   kite: "Kite"
   air_focus: "Air shoots anti-air first"
+  armed_first: "Armed enemies first"
   unseen_fire: "Dodge unseen fire"
   march: "Keep formation"
   support_safety: "Support safety"

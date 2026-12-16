@@ -145,9 +145,17 @@ def test_an_attack_restored_to_a_unit_with_no_weapon_is_a_move() -> None:
 
     mine = unit(1, "WIDOWMINE", weapon_cooldown=-1.0)  # the snapshot's -1: no weapon
     marine = unit(2, "MARINE", weapon_cooldown=0.0)
-    snap = snapshot([mine, marine])
+    carrier = unit(3, "CARRIER", weapon_cooldown=-1.0, is_flying=True)  # no weapon in the data
+    snap = snapshot([mine, marine, carrier])
     assert restore_command(lease(1), snap) == Command(MOVE_MOVE, target_point=(60.0, 60.0))
     assert restore_command(lease(2), snap) == Command(ATTACK_ATTACK, target_point=(60.0, 60.0))
+    # a carrier attacks all the same (threats.weapon_ranges, the pipeline's LeaseManager):
+    # its a-move stays an a-move (deviation 312; before, it flew on with a MOVE)
+    armed = frozenset(CFG.threats.weapon_ranges)
+    assert "CARRIER" in armed
+    attack = Command(ATTACK_ATTACK, target_point=(60.0, 60.0))
+    assert restore_command(lease(3), snap, armed) == attack
+    assert restore_command(lease(1), snap, armed) == Command(MOVE_MOVE, target_point=(60.0, 60.0))
 
 
 def test_unseen_fire_does_not_plan_a_pull_for_a_unit_in_stasis() -> None:

@@ -186,7 +186,12 @@ class Copilot:
         self.enemy_non_army = frozenset().union(
             *(non_army_types(o.race) for o in cfg.game.lineup()[1])
         )
-        self.manager = LeaseManager(cfg.lease, step_loops=cfg.game.game_step, on_event=self.event)
+        self.manager = LeaseManager(
+            cfg.lease,
+            step_loops=cfg.game.game_step,
+            on_event=self.event,
+            armed=cfg.threats.weapon_ranges,  # a carrier's a-move restored as an attack (312)
+        )
         self.ledger = CommandLedger(
             sink,
             self.manager.is_leased,

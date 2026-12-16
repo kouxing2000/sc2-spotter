@@ -28,6 +28,9 @@ kite:
 air_focus:
   en: "When every army unit near a flyer is in the air (carriers, void rays, Battlecruisers), it shoots the enemies in range that can shoot air first, the most hurt first. Only on your attack-move or with no order, never when you sent it at a unit."
   zh: "附近的部队全是空军时（航母、虚空、大和），先打射程里能防空的敌人，血少的先打。只在你 A 过去或没有命令时；你点了某个单位就不管。"
+armed_first:
+  en: "A unit hitting something harmless (an Evolution Chamber, an Extractor, an Overlord, eggs) switches to an enemy in range that can fight (a Spine Crawler, a Zergling), one that can hit it first, the most hurt first. A unit already on an armed enemy is left alone. Only on your attack-move or with no order."
+  zh: "打着没杀伤力的东西（进化腔、萃取场、王虫、虫卵）时，射程里有能打的敌人（脊针、跳虫）就换过去打，先打能打到它的，血少的先打。已经在打有武器的就不管。只在你 A 过去或没有命令时。"
 unseen_fire:
   en: "Pulls units out of range of an enemy they cannot see, usually one on high ground."
   zh: "被看不见的敌人（多半在高地上）打时，把兵拉出它的射程。"

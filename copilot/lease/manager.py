@@ -135,22 +135,31 @@ class Ended:
     restore: Command | None  # the command sent at the end, if any
 
 
-def restore_command(lease: Lease, snap: Snapshot) -> Command | None:
+def restore_command(
+    lease: Lease, snap: Snapshot, armed: frozenset[str] = frozenset()
+) -> Command | None:
     """The command that puts the unit back (section 4, restore strategies); queued behind
-    the unit's orders when the lease says so (`restore_queued`)."""
-    command = _restore(lease, snap)
+    the unit's orders when the lease says so (`restore_queued`). `armed`: unit types that
+    attack with no weapon in the game data (LeaseManager's `armed`)."""
+    command = _restore(lease, snap, armed)
     if command is not None and lease.restore_queued:
         return replace(command, queue=True)
     return command
 
 
-def _restore(lease: Lease, snap: Snapshot) -> Command | None:
+def _restore(lease: Lease, snap: Snapshot, armed: frozenset[str]) -> Command | None:
     """The restore, and an attack for a unit with no weapon given as a move to the same target:
     SC2 refuses ATTACK to one alone (NotSupported; a widow mine, simtest 2026-11-25), while your
-    group's attack-move just moves it (deviation 108)."""
+    group's attack-move just moves it (deviation 108). Not for a type in `armed` (a carrier, a
+    void ray: no weapon in the data, but they attack; their a-move came back as a MOVE, and
+    they flew on past the enemy: scenario armed_first, deviation 312)."""
     command = _restore_order(lease, snap)
     unit = snap.own.get(lease.tag)
-    no_weapon = unit is not None and unit.weapon_cooldown < 0  # own units: -1 (the snapshot)
+    no_weapon = (
+        unit is not None
+        and unit.weapon_cooldown < 0  # own units: -1 (the snapshot)
+        and unit.type_name not in armed
+    )
     if command is not None and command.ability_id == ATTACK_ATTACK and no_weapon:
         return replace(command, ability_id=MOVE_MOVE)
     return command
@@ -184,9 +193,16 @@ def _no_event(kind: str, /, **fields: Any) -> None:
 
 class LeaseManager:
     def __init__(
-        self, cfg: LeaseConfig, step_loops: int = 1, on_event: EventSink = _no_event
+        self,
+        cfg: LeaseConfig,
+        step_loops: int = 1,
+        on_event: EventSink = _no_event,
+        armed: Iterable[str] = (),
     ) -> None:
         self.cfg = cfg
+        # unit types that attack with no weapon in the game data (threats.weapon_ranges: a
+        # carrier, a void ray): a restored attack stays an attack (_restore; deviation 312)
+        self.armed = frozenset(armed)
         self.step_loops = max(1, step_loops)
         self._on_event = on_event
         self.leases: dict[int, Lease] = {}
@@ -361,7 +377,7 @@ class LeaseManager:
         under = self._under.pop(tag, None)
         gives_back = under is not None and reason in RESTORING_REASONS
         if reason in RESTORING_REASONS and not gives_back:  # the lease below restores, later
-            command = restore_command(lease, snap)
+            command = restore_command(lease, snap, self.armed)
             target = (
                 snap.positions.get(command.target_tag) if command and command.target_tag else None
             )

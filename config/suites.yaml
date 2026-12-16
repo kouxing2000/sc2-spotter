@@ -90,6 +90,8 @@ lean:
         covers: [kite, kite.carrier]
       - air_focus: scenario air_focus  # carriers past zealots at marines, on and off; an immortal with them: left alone (2026-12-15; deviation 306)
         covers: [air_focus]
+      - armed_first: scenario armed_first  # carriers, stalkers on an evolution chamber switch to the spine crawler beside it, on and off (2026-12-15; deviation 312)
+        covers: [armed_first]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons

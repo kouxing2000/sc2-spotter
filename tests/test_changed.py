@@ -221,6 +221,7 @@ def test_a_core_importer_makes_a_helper_core(ctx: ch.Context) -> None:
     targets = ch.by_import("copilot/micro/air.py", ctx, set())
     assert {t for t, _ in targets} == {
         "air_focus",
+        "armed_first",
         "auto_join",
         "kite",
         "low_hp_retreat",

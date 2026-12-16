@@ -247,6 +247,32 @@ behaviors:
     army_share: false         # not counted in lease.max_fraction: every carrier may switch at once
     refused_target_s: 10.0
     kite_too: true            # a flyer kite takes shoots anti-air first too
+  # Steven, 2026-12-15, after his carrier game ("我觉得有时候好像我们的航母优先攻击那些没有杀伤力的
+  # 建筑。比如说他们的炮台，应该更优先攻击吧，哪怕它们不能对空；当然，对空的更优先。", "照这个改", then
+  # "这种打击顺序有可能不光是航母，可能稍微 common 一点"; deviation 312): any army unit of ours on your
+  # a-move (or with no order) that hits a harmless enemy (no weapon: an evolution chamber, an
+  # extractor, an overlord, eggs) while an armed one it can shoot is in range attacks the armed
+  # one: one that can shoot it first, the least life first, until none is in range. Never one you
+  # sent at an enemy; never one already on an armed enemy (the game's choice). !armed on|off.
+  armed_first:
+    enabled: true
+    priority: 43              # below air_focus (44: anti-air first) and kite (45), above auto_join (40) and march (20)
+    max_duration_s: 8.0
+    min_human_quiet_ms: 400
+    restore: prior            # your a-move goes on
+    color: [190, 255, 60]
+    label: AI-armed
+    range_slack: 0.5          # an armed enemy within our range + this
+    no_target_s: 0.5          # no target, an armed enemy in range, this long: as on a harmless one
+    skip_types: [LIBERATORAG] # shoots only in its zone
+    # no weapon in the game data, armed all the same (casters, mines, banelings). Checked in the
+    # game (scenario armed_first's report, 2026-12-15, 5.0.17): all but HIGHTEMPLAR have none in
+    # the data (its weapon is there; listed anyway, harmless). Carriers, void rays, bunkers:
+    # threats.weapon_ranges
+    armed_types: [INFESTOR, HIGHTEMPLAR, VIPER, SWARMHOSTMP, DISRUPTOR, RAVEN, WIDOWMINE, BANELING, ORACLE, LURKERMP]
+    capped: false             # in no lease cap (as effect_dodge): a whole army may switch, kite and the rest keep their room
+    refused_target_s: 10.0
+    kite_too: true            # kite's (and retreat's) shot: an armed enemy before a harmless one
   # Steven, 2026-11-25 ("Yes, add it"): our units shot by something we cannot see (mostly from
   # high ground we have no vision of) step out of its reach, the group near them too, then stay
   # there. Kite leaves those units alone. A unit you commanded after the fire began is yours.

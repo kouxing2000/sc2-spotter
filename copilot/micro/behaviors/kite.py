@@ -28,7 +28,9 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            `defense_margin` (a bunker counts `bunker_range`; a flyer: anti-air structures'
            air range), or into enemies with more than `force_ratio` times the health we have
            near us. A flyer among ours all in the air, with air_focus on: an enemy that can
-           shoot air first, then the least health (deviation 306).
+           shoot air first, then the least health (deviation 306). With armed_first on (its
+           `kite_too`): an enemy with no weapon (larvae, eggs, an overlord) after an armed one
+           (deviation 312).
   done     no enemy near, or one that cannot be kited (it out-ranges or outruns us), or beyond
            the leash with nothing in range, or none near that we can shoot
   targets  only enemies we can shoot: not burrowed, not invulnerable (UnitView.invulnerable:
@@ -82,6 +84,7 @@ from copilot.lease.models import Command, Lease, LeaseRequest
 from copilot.micro.air import Air
 from copilot.micro.base import BehaviorBase, Services
 from copilot.micro.behaviors.air_focus import AirFocus
+from copilot.micro.behaviors.armed_first import ArmedFirst
 from copilot.micro.geometry import add, away_from, edge, normalize, safe_point, scale, sub
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
@@ -116,11 +119,15 @@ class Kite(BehaviorBase):
         self.launching: dict[int, tuple[int, int]] = {}
         # air_focus (deviation 306): a flyer among ours all in the air shoots anti-air first
         self.focus: AirFocus | None = None
+        # armed_first (deviation 312): an armed enemy before a harmless one
+        self.armed: ArmedFirst | None = None
         self.enabled = lambda behavior_id: True
 
     def wire(self, services: Services) -> None:
         focus = services.behavior(AirFocus.id)
         self.focus = focus if isinstance(focus, AirFocus) else None
+        armed = services.behavior(ArmedFirst.id)
+        self.armed = armed if isinstance(armed, ArmedFirst) else None
         if services.enabled is not None:
             self.enabled = services.enabled
 
@@ -395,11 +402,18 @@ class Kite(BehaviorBase):
         ]
         if not close:
             return None
-        if self.anti_air_first(unit, snap):  # air_focus on, ours near all air (306)
-            return min(
-                close, key=lambda e: (self.air.air(e) <= 0, e.hit_points, edge(unit, e), e.tag)
-            )
-        return min(close, key=lambda e: (e.hit_points, edge(unit, e), e.tag))
+        aa = self.anti_air_first(unit, snap)  # air_focus on, ours near all air (306)
+        armed = self.armed if self.armed is not None and self.enabled(self.armed.id) else None
+        return min(
+            close,
+            key=lambda e: (
+                aa and self.air.air(e) <= 0,
+                armed is not None and armed.ranks_last(e),  # armed_first on: harmless last (312)
+                e.hit_points,
+                edge(unit, e),
+                e.tag,
+            ),
+        )
 
     def anti_air_first(self, unit: UnitView, snap: Snapshot) -> bool:
         focus = self.focus

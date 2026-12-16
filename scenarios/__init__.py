@@ -143,6 +143,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "an all-air army shoots anti-air first (306): carriers a-moved past zealots at "
         "marines, on and off; with an immortal of ours, left alone; --matchup carriers,mixed",
     ),
+    "armed_first": (
+        "scenarios.armed_first",
+        "a unit on a harmless enemy switches to an armed one (312): carriers, stalkers a-moved "
+        "onto an evolution chamber, a spine crawler beside it, on and off; --matchup "
+        "carriers,ground",
+    ),
     "air_micro": (
         "scenarios.air_micro",
         "flyers: phoenixes/vikings kite on and off, a hurt BC retreats firing, a hurt viking "

@@ -14,6 +14,7 @@ from copilot.macro.base import Budget, MacroBase
 from copilot.macro.bases import BaseMinerals
 from copilot.micro.base import Behavior, ModedBehavior
 from copilot.micro.behaviors.air_focus import AirFocus
+from copilot.micro.behaviors.armed_first import ArmedFirst
 from copilot.micro.behaviors.auto_deploy import AutoDeploy
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.baneling_split import BanelingSplit
@@ -43,6 +44,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         AutoJoin(cfg.behaviors.auto_join, cfg.threats),
         kite,
         AirFocus(cfg.behaviors.air_focus, cfg.threats),  # kite's flyers shoot as it does
+        ArmedFirst(cfg.behaviors.armed_first, cfg.threats),  # kite shoots the armed first too
         UnseenFire(cfg.behaviors.unseen_fire),
         Marcher(cfg.behaviors.march),
         SupportSafety(cfg.behaviors.support_safety),

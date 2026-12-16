@@ -50,6 +50,8 @@ FEATURES = {
     "slower anti-air, within the leash (deviation 301; carrier_kite)",
     "air_focus.kite_too": "behaviors.air_focus.kite_too: a flyer kite takes shoots anti-air "
     "first too (deviation 306)",
+    "armed_first.kite_too": "behaviors.armed_first.kite_too: kite's (and retreat's) shot takes "
+    "an armed enemy before a harmless one (deviation 312)",
     "low_hp_retreat.air": "behaviors.low_hp_retreat.air: hurt flyers pull back off anti-air (241)",
     "low_hp_retreat.fire_back": "behaviors.low_hp_retreat.fire_back: a hurt ground unit fires "
     "one shot on the way back when ready and an enemy is in range, only runs below run_below "
@@ -82,6 +84,9 @@ NOT_IN_LEAN = {
     # test_a_kited_flyer_shoots_anti_air_first_while_air_focus_is_on); scenario air_focus
     # switches kite off to weigh air_focus alone
     "air_focus.kite_too": "unit tests only",
+    # kite's shot: an armed enemy before a harmless one (larvae, eggs); unit tests
+    # (tests/test_armed_first.py); scenario armed_first switches kite off to weigh it alone
+    "armed_first.kite_too": "unit tests only",
     # hold events do not say whether a hold was urgent, so no lean game is known to show it;
     # unit tests in tests/test_urgent_hold.py, and Phase 1's simtests when it came (f9aa72a:
     # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)

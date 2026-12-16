@@ -12106,3 +12106,97 @@ Steven 打航母局（`runs/20261215-204223`）时敲了 `!reinforce 120`（13:2
 
 留下的：只在你自己玩的一对一里能用（这是哪种局能补，不是次数多少）；“自动”模式补完一次后等 `ask_every_s`（90 秒）再看，因为没有 cooldown 以后，补的兵要晚一步才出现，那一步里“打赢了”还成立，不等就会连补好几次（`test_auto_waits_ask_every_s_after_one_it_sent`）。开局窗口的默认百分比还是 50–150 里选，`percent` 本身上限 300 没动。新测试：`test_no_limits_by_default`（连敲 5 次都补）、`test_no_cap_on_the_percent_or_the_units_by_default`（300% 超过 60 个兵）。没有跑游戏：补兵只在有人玩的局里，Steven 下一局能看到。
 
+## 先打有杀伤力的（2026-12-15；偏差 312）
+
+Steven 看完航母那局（`runs/20261215-204223`，神族 masscarrier 对虫族 Harder）说：“我觉得有时候好像我们的航母优先攻击那些没有杀伤力的建筑。比如说他们的炮台，应该更优先攻击吧，哪怕它们不能对空；当然，对空的更优先。”提的顺序是：先打防空，再打任何有武器的，最后才是没杀伤力的建筑；他说“照这个改”。后来又说“这种打击顺序有可能不光是航母，可能稍微 common 一点”，所以第二层对所有有武器的部队都做，地面空中都算。
+
+### 顺序
+
+1. 全空军、射程里有防空：照旧，`air_focus`（偏差 306，优先级 44）。
+2. 新行为 `armed_first`（`copilot/micro/behaviors/armed_first.py`；`!armed`，标签 `AI-armed`，颜色 (190, 255, 60)，优先级 43，默认开）。
+3. 其他情况不管，由游戏挑：单位已经在打有武器的敌人时不换，也不在有武器的敌人之间重挑。
+
+### armed_first 做什么
+
+- 谁：我们有武器的部队，武器按游戏数据，数据里没有的按 `threats.weapon_ranges`（航母、虚空、地堡）。地面空中都算。不含架起来的解放者（`skip_types`）和小飞机。
+- 什么时候：条件和 air_focus 一样，你最后给它的命令是 A 地板，或者你没给过它命令（`note_human_command`）；你点了目标的、让它走的不管。它现在的目标（攻击命令的 target tag）是没杀伤力的敌人，或者它没有目标已经 0.5 秒（`no_target_s`：游戏自己几帧内会挑一个，过了 0.5 秒还没有，就当它没在打）；射程 + 0.5（`range_slack`，边到边）里有它打得到的、有武器的敌人。
+- 没杀伤力：看得见的、没武器的敌方单位和建筑（不在 `armed_types` 里），还有没造好的建筑：进化腔、萃取场、孵化场、水晶塔、王虫、幼虫、虫卵、观察者、医疗运输机……
+- 有武器：有武器（或在 `armed_types` 里：法师、寡妇雷、毒爆，数据里没有武器）、造好了、不是农民（农民有武器，但不是 Steven 说的；`enemy_non_army`），而且能下攻击命令：没钻地、没隐形、不是无敌、在我们视野里、`refused_target_s`（10 秒）内游戏没拒过。农民和敌方小飞机两边都不算：不会为了它们换，打着它们时也不管。
+- 打谁：射程里它打得到的有武器的敌人，先挑能打到它的（地面兵挑能打地面的，空军挑能防空的），再挑别的；血加盾少的先打；目标活着、还在射程里就不换（除非来了能打到它的，而它现在打的打不到它）。
+- 结束：射程里没有它打得到的有武器的敌人了，放手，恢复你的 A 地板（restore prior）；最多 8 秒，到了放手，还在的话下一步再接。
+- 风筝：放风筝开枪（还有 low_hp_retreat 回撤路上开枪，都用 kite 的 `target_in_range`）时，这个行为开着就先打有武器的，没杀伤力的排最后（`kite_too`）。
+- `armed_types` 在游戏里查过（场景的报告，5.0.17）：INFESTOR、VIPER、SWARMHOSTMP、DISRUPTOR、RAVEN、WIDOWMINE、BANELING、ORACLE、LURKERMP 数据里没有武器；HIGHTEMPLAR 有（留在列表里，没影响）。
+
+### 第 1 层要不要并进来：不并
+
+air_focus 会在有武器的敌人之间重挑（航母在打狂热者，换去打机枪兵：air_focus 场景开着 3.9 秒打死机枪兵，关着 13.1 秒）；通用规则按要求从不在有武器的之间换。合并的话，要么丢掉这一点（air_focus 场景会回到 13 秒左右），要么让通用规则也在有武器的之间重挑（Steven 没要）。分成两层，各自都简单；两层同时开时，全空军且射程里有防空的单位归 air_focus（44 比 43 高，它能从 armed_first 手里拿走单位）。
+
+### 现在的目标从哪里读：攻击命令的 target tag
+
+A 地板的单位停下来打东西时，它的命令变成“攻击某个单位”，target tag 就是游戏替它挑的。场景里每 0.25 秒记一次：两个航母和四个追猎打进化腔时 tag 都是进化腔，接手后都是地刺，没有对不上的时候。航母的小飞机是自己飞的，所以多量了一项 `chamber_lost_after_switch`：所有航母都换到地刺以后 3 秒内进化腔掉的血，航母两次都是 -1.2（只是在回血），说明小飞机跟着航母换了目标。对航母来说这个 tag 可靠。
+
+### 游戏自己也会换（量到的，规格里没有）
+
+A 地板的单位在打没武器的建筑时，射程里出现有武器的敌人，游戏过一会儿自己会换：航母约 2.1 秒，被地刺打着的追猎约 0.5 秒（下面的“关”）。有武器的敌人在射程外，哪怕只差一点，游戏不换：`-213141`、`-213523` 两次 run 里一个航母离地刺 8.5（边到边，射程 8），关着 25 秒一直打进化腔。所以这个行为的效果是“马上换”（0.1–0.2 秒），不是“换不换”。射程外一点的它也不管（射程 + 0.5，那个航母在边上，也没接）。Steven 那局看到的是这 2 秒左右，还是炮台在射程外，还是别的（例如他点了建筑），没从回放里查，待核实。
+
+### 场景
+
+`uv run copilot scenario armed_first`（新的，`scenarios/armed_first.py`；`--matchup carriers` / `ground`；无人值守，非 realtime，arena，除了 armed_first 别的微操都关）。虫族建筑要在菌毯上（第一次 run 用 debug 在菌毯外摆进化腔，根本没出来，`runs/scenario-armed_first-20261215-212454`，0/4），所以每次试验都在对面主矿菌毯的边上：进化腔在菌毯边往里 2，我们的单位在外面 6（航母）/ 3.5（追猎），并排、往地刺那边偏 1，保证每个都在两者射程里；合成玩家把它们 A 到进化腔；全都在打进化腔（最多 4 秒）后，在旁边（再往里 1.5、侧面 3.5）摆一个地刺。地刺打得到追猎，打不到航母（Steven 那局的情形）。
+
+`--trials 2`，`runs/scenario-armed_first-20261215-213938`，PASS，墙钟 33.5 秒：
+
+| 试验 | 全都换到地刺 | 平均打进化腔 | 进化腔掉血 | 地刺死 | 我们掉血 | 接手 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 航母 开 1 | 0.1 秒 | 0.2 秒 | 68.9 | 7.1 秒 | 0 | 2 |
+| 航母 关 1 | 2.1 秒 | 2.1 秒 | 180.3 | 8.8 秒 | 0 | 0 |
+| 航母 开 2 | 0.2 秒 | 0.3 秒 | 76.9 | 7.3 秒 | 0 | 2 |
+| 航母 关 2 | 2.1 秒 | 2.2 秒 | 196.2 | 9.1 秒 | 0 | 0 |
+| 追猎 开 1 | 0.1 秒 | 0.2 秒 | 65.3 | 6.2 秒 | 147 | 4 |
+| 追猎 关 1 | 0.6 秒 | 0.4 秒 | 64.9 | 7.1 秒 | 147 | 0 |
+| 追猎 开 2 | 0.1 秒 | 0.2 秒 | 81.8 | 7.2 秒 | 147 | 4 |
+| 追猎 关 2 | 0.6 秒 | 0.5 秒 | 81.8 | 7.2 秒 | 147 | 0 |
+
+判定：没做完的试验、关着有接手、开着没接手或 3 秒内没全换过去，FAIL；航母开着地刺死得不比关着早，FAIL；追猎开着比关着晚 2 秒以上，FAIL（游戏自己对追猎就很快）。
+
+前几次 run：
+- `-213141`：航母离地刺太远（一个 8.5，一个 6.1），关着 25 秒都没全换，开着也只接了近的那个；追猎有一个在射程外。改了摆法。
+- 那次还看到航母接手 8 秒到时，还回去的命令是 MOVE（见下一节），改了。
+- `-213523`：同样的摆法，`--trials 2`，每 0.25 秒打印每个单位的目标 tag、距离和租约（上面“从哪里读”的依据）；追猎那一项判定 FAIL（开着 10.05 秒，关着 9.9 秒）。
+- `-213800`：还有第三种试验（追猎旁边放一个我们按住的狂热者当诱饵，让地刺打狂热者），数字和追猎那种一模一样：地刺还是打追猎。去掉了。
+
+### 顺带修的：租约结束时，航母、虚空的 A 地板被还成了 MOVE
+
+`copilot/lease/manager.py` 的 `_restore`：没有武器的单位（`weapon_cooldown` 为 -1）还回去的 ATTACK 改成 MOVE（偏差 108，寡妇雷单独收到 ATTACK 会被拒）。航母和虚空在游戏数据里也没有武器，所以所有行为（air_focus、风筝、air_micro、armed_first）放手时都把它们的 A 地板还成了 MOVE：航母直接飞过去，不打了。现在 `LeaseManager(armed=threats.weapon_ranges)`，这些类型照旧还 ATTACK；寡妇雷还是 MOVE。单测在 `tests/test_unorderable.py`（`test_an_attack_restored_to_a_unit_with_no_weapon_is_a_move` 加了航母）。
+
+### 开销、第 5 条、优先级
+
+- 每一步只在看得见有武器的敌人时过一遍我们的单位；在打有武器的、被更高优先级的行为拿着的、不是你 A 过去的，几次字典查询就跳过；有武器的敌人放进 8 格的网格，一个单位只看它附近的。
+- 量的：lean 的 sim-p-sentryblink（神族对神族 Medium Air，7 分钟，同一个 seed），`--assist ...,armed_first=off`（之前）和默认（之后）各跑一局：
+  - 之前 `runs/simtest-protoss-20261215-215429`：on_step p50 3.12 ms，p95 5.63 ms，max 10.07 ms（4716 步）；armed_first 合计 0.2 ms（关着）。
+  - 之后 `runs/simtest-protoss-20261215-214737`（`runs/suite-lean-20261215-214318` 里）：p50 3.23 ms，p95 6.54 ms，max 10.58 ms；armed_first 合计 50 ms，每步平均 0.011 ms，占全部的 0.23%。这局没有接手（对面是空军，没有打建筑的时候）。
+  - p95 差的 0.9 ms 不是它：各部分都慢了 5–8%（snapshot 7574 → 8198 ms，场景 5163 → 5521 ms），是机器上同时跑的游戏多了（协调者的整个 lean 也在跑）。
+  - 场景里（一直有地刺、进化腔、我们的兵）：`runs/scenario-armed_first-20261215-213938` 1022 步 armed_first 合计 69 ms，每步 0.068 ms；on_step p95 1.68 ms。
+- 优先级 43：风筝（45）、air_focus（44）、unseen_fire（48）、low_hp_retreat（50）、躲技能都在它上面，能从它手里拿走单位；它在 auto_join（40）、march（20）上面。
+- `capped: false`：不算进第 5 条的上限（`lease.max_concurrent`、`max_fraction`），和 effect_dodge 一样：一整支部队可以同时换目标，它的租约也不占风筝、low_hp_retreat、march 的名额。
+
+### 单测、配置、文档
+
+- `tests/test_armed_first.py`（8 条）：航母打进化腔换到地刺（不算上限）；先挑能打到它的、再挑血少的、目标保持、来了更好的种类才换；游戏挑的有武器的目标、你点的、你让走的、射程外的、农民、架起的解放者、风筝拿着的都不管；没杀伤力和有武器的分法（农民两边都不算、没造好的地刺没杀伤力、感染者靠 `armed_types`、王虫没杀伤力、钻地/隐形/看不见/小飞机/被拒过的不算）；没目标等 0.5 秒；读第一个攻击命令的目标；网格和逐个比较结果一样；风筝开枪时没杀伤力的排最后（开着时）。
+- 配置 `behaviors.armed_first`（`copilot/config.py` 的 `ArmedFirstConfig`），聊天 `!armed on|off`（`copilot/control/names.py`），中英文名字，README 的表、`docs/assists.yaml`、`docs/features(.zh).md`，`config/suites.yaml` 的 lean 加了 `armed_first`（在 air_focus 后面），`armed_first.kite_too` 只有单测（场景里风筝是关的），记在 `tests/test_suite_covers.py` 的 NOT_IN_LEAN。
+- `docs/manual-test.md` 加了“先打有杀伤力的”。
+
+### 检查
+
+- ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3087 个）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（`copilot/control/names.py`、`copilot/lease/manager.py`、`copilot/micro/registry.py`、`copilot/pipeline.py` 是核心），没跑整个 lean，用 `--only` 跑了空军的项目、新场景、logcheck 和神族的 sim：`copilot suite lean --only air_focus,armed_first,carrier_kite,air_micro,air_dodge,logcheck,sim-p-sentryblink`（`runs/suite-lean-20261215-214318`）：logcheck、air_dodge（t-arena）、air_micro、air_focus、armed_first、sim-p-sentryblink PASS；carrier_kite FAIL。
+- carrier_kite 的 FAIL（`runs/scenario-carrier_kite-20261215-214930`）不是这次改的：那局副驾一条命令都没发（ledger 0 条，没有租约，armed_first 是关的），风筝试验里合成玩家的 MOVE 没落地（航母一直站在 10.19 打到超大死），炮台那两次航母一点血没掉（炮台没打它）。这是唯一一次我们出生在左上（对面主矿在 (59.5, 27.5)）的 carrier_kite；之前几次都在另一边、都过。单独重跑落在原来那一边，PASS（`runs/scenario-carrier_kite-20261215-215756`：炮台开着掉 110.1，关着 450 死）。场景在那一边的摆法有问题，没查，待核实。
+- lean 里的 armed_first（`runs/scenario-armed_first-20261215-215400`，正好是另一边：对面主矿在 (59.5, 27.5)）PASS，墙钟 23.5 秒：航母开着 0.4 秒全换过去、地刺 7.3 秒死，关着 2.1 秒、9.0 秒；追猎开着 0.1 秒、7.0 秒，关着 0.6 秒、7.3 秒。on_step p95 1.32 ms。
+
+### 已知问题、没做的
+
+- 只管射程 + 0.5 里的；射程外一点的炮台、地刺不管（游戏也不换），不会为了它往前走。
+- 不在有武器的敌人之间重挑（按要求）；全空军时先打防空还是 air_focus。
+- 农民不算：A 进矿区，打着建筑时不会为了农民换，打着农民时也不会被换走。
+- 法师、雷、毒爆靠 `armed_types` 名单，名单外的新兵种（数据里没武器的）会当成没杀伤力。
+- 最多 8 秒一次，打一个血厚的建筑型敌人（例如满血的地刺）会放手一下再接（第一次 run 里放手后 0.5 秒又接上）。
+- 都是 debug 摆的小场景；真对局要 Steven 玩（`docs/manual-test.md` 新加的一节）。Steven 那局为什么看到航母打建筑，没查回放，待核实。
