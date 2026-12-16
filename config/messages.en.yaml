@@ -195,6 +195,7 @@ names:
   blink_back: "Blink back"
   auto_join: "Join fights"
   kite: "Kite"
+  air_focus: "Air shoots anti-air first"
   unseen_fire: "Dodge unseen fire"
   march: "Keep formation"
   support_safety: "Support safety"

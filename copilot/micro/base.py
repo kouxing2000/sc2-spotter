@@ -72,6 +72,7 @@ class Services:
     lease_of: Callable[[int], Lease | None] | None = None
     tag_state: Callable[[int, int], TagState] | None = None  # (tag, loop) -> its state
     messages: Messages | None = None  # the coach's words, in the game's language
+    enabled: Callable[[str], bool] | None = None  # a behavior's switch now (Switches.enabled)
 
     def behavior(self, behavior_id: str) -> Behavior | None:
         """Another behavior of this game by its id; None when it was not built."""

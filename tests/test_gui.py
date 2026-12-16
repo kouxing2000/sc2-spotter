@@ -1537,6 +1537,17 @@ def test_the_window_offers_a_1v3_alone(
     assert argv[:3] == ["play", "--mode", "1v3"] and "--ally" not in argv
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three opponents
     assert window.command.get() == command_line(argv)
+    # the computers build up first (game.team_ai_builds, "默认 Macro"); back in a 1v1 the
+    # computer's style is the one it had
+    assert argv[argv.index("--vs") + 1].split(",")[0].endswith(":Macro")
+    assert window.computer_styles() == ("Macro",) * 4
+    window.opponent_rows[0].ai_build.set("Rush")
+    window.mode.set("1v1")
+    window.refresh_mode()
+    assert window.computer_styles()[0] == "RandomBuild"
+    window.mode.set("1v3")
+    window.refresh_mode()
+    assert window.computer_styles()[:2] == ("Macro", "Rush")  # as left in the 1v3
 
 
 def test_a_remembered_2v2_opens_as_it_was(

@@ -128,6 +128,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "carriers: the interceptors' launch range and leash (a measurement), kite's carrier "
         "rule by a turret (on, off), faster hydralisks left alone (301); --matchup leash,turrets",
     ),
+    "air_focus": (
+        "scenarios.air_focus",
+        "an all-air army shoots anti-air first (305): carriers a-moved past zealots at "
+        "marines, on and off; with an immortal of ours, left alone; --matchup carriers,mixed",
+    ),
     "air_micro": (
         "scenarios.air_micro",
         "flyers: phoenixes/vikings kite on and off, a hurt BC retreats firing, a hurt viking "

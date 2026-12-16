@@ -219,7 +219,7 @@ def test_a_scenario_rig_runs_the_items_whose_scenarios_import_it(ctx: ch.Context
 
 def test_a_core_importer_makes_a_helper_core(ctx: ch.Context) -> None:
     targets = ch.by_import("copilot/micro/air.py", ctx, set())
-    assert {t for t, _ in targets} == {"auto_join", "kite", "low_hp_retreat"}
+    assert {t for t, _ in targets} == {"air_focus", "auto_join", "kite", "low_hp_retreat"}
     graph_paths, importers = ch.import_graph()
     assert "copilot.bot" in importers["copilot.macro.placement"]  # why placement is mapped
     assert graph_paths["copilot.micro.air"] == "copilot/micro/air.py"

@@ -625,6 +625,8 @@ class LauncherWindow:
             cfg, self.maps, library, last, self.catalog, self.modes, self.language
         )
         self.mode_maps: dict[str, str] = {}  # each mode's map chosen before, this time
+        # each mode's computers' styles shown before, this time (the first opponent's first)
+        self.mode_styles: dict[str, tuple[str, ...]] = {}
         self.shown_mode = first.mode  # the mode whose maps the list shows
 
         root.title(TITLE)
@@ -1217,11 +1219,13 @@ class LauncherWindow:
 
     def refresh_mode(self) -> None:
         """Another mode: its maps (the one chosen for it before, else its first), its players'
-        rows, the titles."""
+        rows, the titles, the computers' styles (the ones shown for it before, else the mode's
+        in game.team_ai_builds: 1v2, 1v3 Macro; else as they are)."""
         mode = self.mode.get()
         if mode == self.shown_mode:
             return
         self.mode_maps[self.shown_mode] = self.map_entries[max(self.map.current(), 0)].value
+        self.mode_styles[self.shown_mode] = self.computer_styles()
         self.shown_mode = mode
         maps = maps_for_mode(self.maps, mode)
         names = [m.name for m in maps]
@@ -1233,7 +1237,24 @@ class LauncherWindow:
         self.map.configure(values=[e.text for e in self.map_entries])
         self.map.current(index_of(self.map_entries, wanted))
         self.show_team()
+        styles = self.mode_styles.get(mode)
+        default = self.cfg.game.team_ai_builds.get(mode)  # 1v2, 1v3: Macro
+        if styles is None and default is not None:
+            styles = (default,) * (1 + len(self.opponent_rows))
+        if styles is not None:
+            self.show_computer_styles(styles)
         self.refresh_builds()  # a team mode may have its own default build (and the command)
+
+    def computer_styles(self) -> tuple[str, ...]:
+        """The opponents' styles shown: the first opponent's (the 1v1 computer's), then the
+        other opponents' rows'."""
+        first = self.styles[max(self.style.current(), 0)].value
+        return (first, *(row.ai_build.get() for row in self.opponent_rows))
+
+    def show_computer_styles(self, styles: Sequence[str]) -> None:
+        self.style.current(index_of(self.styles, styles[0]))
+        for row, style in zip(self.opponent_rows, styles[1:], strict=False):
+            row.ai_build.set(style)
 
     def show_team(self) -> None:
         """The rows of this mode's players (none in a 1v1) and the titles that name them."""

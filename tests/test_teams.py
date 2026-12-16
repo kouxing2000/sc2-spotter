@@ -67,6 +67,25 @@ def test_the_config_lineup() -> None:
     assert len(config({"game": {"mode": "1v2"}}).game.lineup()[1]) == 2
 
 
+def test_alone_the_computers_build_up_first_unless_told() -> None:
+    """Steven, 2026-12-15, "默认 Macro": on the command line, 1v2, 1v3 computers with no
+    style of their own play Macro (game.team_ai_builds); a style given wins; 1v1 and 2v2 as
+    before."""
+    assert config().game.team_ai_builds == {"1v2": "Macro", "1v3": "Macro"}
+    assert cli._load_unchecked(namespace(vs="zerg")).game.opponent.ai_build == "RandomBuild"
+    assert cli._load_unchecked(namespace(mode="2v2")).game.opponents[0].ai_build == "RandomBuild"
+    three = cli._load_unchecked(namespace(mode="1v3", vs="zerg:Hard:Power,terran,protoss")).game
+    assert [o.ai_build for o in three.opponents] == ["Power", "Macro", "Macro"]
+    rush = cli._load_unchecked(namespace(mode="1v3", vs="zerg", ai_build="Rush")).game
+    assert [o.ai_build for o in rush.opponents] == ["Rush"] * 3
+    plain = cli._load_unchecked(namespace(mode="1v2")).game
+    assert [o.ai_build for o in plain.opponents] == ["Macro"] * 2
+    with pytest.raises(ValidationError, match="not a team mode"):
+        config({"game": {"team_ai_builds": {"1v1": "Macro"}}})
+    with pytest.raises(ValidationError, match="unknown ai_build"):
+        config({"game": {"team_ai_builds": {"1v3": "Turtle"}}})
+
+
 @pytest.mark.parametrize(
     ("game", "says"),
     [

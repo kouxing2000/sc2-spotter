@@ -40,6 +40,7 @@ MICRO: tuple[Named, ...] = (
     Named("blink_back", ("blink",)),
     Named("auto_join", ("join",)),
     Named("kite", ("kite",)),
+    Named("air_focus", ("aa",)),  # an air army shoots anti-air first (deviation 305)
     Named("unseen_fire", ("unseen",)),
     Named("march", ("march",)),
     Named("support_safety", ("safety",)),

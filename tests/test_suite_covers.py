@@ -40,6 +40,8 @@ FEATURES = {
     "kite.air": "behaviors.kite.air: flyers kite too, on the move if they fire on it (240)",
     "kite.carrier": "behaviors.kite.carrier: a carrier with its interceptors out backs off "
     "slower anti-air, within the leash (deviation 301; carrier_kite)",
+    "air_focus.kite_too": "behaviors.air_focus.kite_too: a flyer kite takes shoots anti-air "
+    "first too (deviation 305)",
     "low_hp_retreat.air": "behaviors.low_hp_retreat.air: hurt flyers pull back off anti-air (241)",
     "low_hp_retreat.fire_back": "behaviors.low_hp_retreat.fire_back: a hurt ground unit fires "
     "one shot on the way back when ready and an enemy is in range, only runs below run_below "
@@ -66,6 +68,10 @@ TAGS = {
 
 # Deliberately in no lean item, and why (each must be a real id or feature, and not covered).
 NOT_IN_LEAN = {
+    # kite picks the target as air_focus does: unit tests (tests/test_air_micro.py,
+    # test_a_kited_flyer_shoots_anti_air_first_while_air_focus_is_on); scenario air_focus
+    # switches kite off to weigh air_focus alone
+    "air_focus.kite_too": "unit tests only",
     # hold events do not say whether a hold was urgent, so no lean game is known to show it;
     # unit tests in tests/test_urgent_hold.py, and Phase 1's simtests when it came (f9aa72a:
     # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)

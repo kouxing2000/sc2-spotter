@@ -53,6 +53,7 @@ class Strength:
         # threats.weapon_ranges' ground range, for a type the game data gives no weapon (a
         # carrier's interceptors, a void ray's beam: copilot/micro/air.py; deviation 300)
         self.ranges = {name: float(r[0]) for name, r in (ranges or {}).items()}
+        self.air_ranges = {name: float(r[1]) for name, r in (ranges or {}).items() if len(r) > 1}
         self.uncounted = expand(uncounted)
         self.unknown_value = unknown_value
         self.free_value = free_value
@@ -108,6 +109,20 @@ class Strength:
             return True
         return unit.air_range <= 0 and self.ranges.get(unit.type_name, 0.0) > 0
 
+    def shoots_air(self, unit: UnitView) -> bool:
+        """An air weapon in the game data, or, for a type with no weapon there at all, an air
+        range in `ranges` (a carrier, a void ray)."""
+        if unit.air_range > 0:
+            return True
+        return unit.ground_range <= 0 and self.air_ranges.get(unit.type_name, 0.0) > 0
+
+    def against_air(self, unit: UnitView) -> bool:
+        """One that adds to a fight against an army all in the air (deviation 304): it can
+        shoot air (a marine, a stalker, a hydralisk, a queen), or a support unit
+        (`support_types`: a medivac healing marines, a raven). Not a zealot, a zergling, a
+        tank, a roach, a worker."""
+        return self.shoots_air(unit) or unit.type_name in self.support
+
     def total(self, units: Iterable[UnitView], non_army: frozenset[str]) -> float:
         """The strength of the units that count."""
         return sum(self.of(u) for u in units if self.counts(u, non_army))
@@ -121,6 +136,12 @@ class Strength:
 
     def army_total(self, units: Iterable[UnitView], non_army: frozenset[str]) -> float:
         return sum(self.of(u) for u in units if self.army(u, non_army))
+
+    def all_air(self, units: Iterable[UnitView], non_army: frozenset[str]) -> bool:
+        """Our army going out is all flying (and there is one): carriers, void rays, BCs,
+        with medivacs or not."""
+        army = [u for u in units if self.army(u, non_army)]
+        return bool(army) and all(u.is_flying for u in army)
 
     # ------------------------------------------------------------ at home
 

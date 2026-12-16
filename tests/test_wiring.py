@@ -42,6 +42,7 @@ OLD_SHORT_NAMES = {
     "blink_back": "blink",
     "auto_join": "join",
     "kite": "kite",
+    "air_focus": "aa",  # 2026-12-15 (deviation 305)
     "unseen_fire": "unseen",
     "march": "march",
     "support_safety": "safety",
@@ -89,6 +90,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("blink", "blink_back"),
         ("join", "auto_join"),
         ("kite", "kite"),
+        ("aa", "air_focus"),
         ("unseen", "unseen_fire"),
         ("march", "march"),
         ("safety", "support_safety"),
@@ -114,7 +116,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("upgrade", "upgrade_next"),
     ]
     old_micro = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
-    old_micro += ("kite", "unseen_fire", "march", "support_safety", "scout_run")
+    old_micro += ("kite", "air_focus", "unseen_fire", "march", "support_safety", "scout_run")
     assert old_micro == BEHAVIOR_IDS
     old_macro = ("idle_worker", "auto_repair", "auto_supply", "auto_worker", "auto_gas")
     old_macro += ("auto_cancel", "auto_deploy", "auto_step")

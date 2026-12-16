@@ -354,6 +354,10 @@ class GamePlan:
         self.research_abilities: dict[int, str] = {}
         self.peak = 0.0  # our strength's most since the current attack began
         self.ours = self.theirs = 0.0  # our army going out, the enemy army remembered
+        # an enemy army remembered (theirs may be 0 even so: ours all air, none of theirs
+        # can shoot air; deviation 304); ours all air: theirs counts only Strength.against_air
+        self.seen = False
+        self.air_only = False
         self.home_ours = self.home_theirs = 0.0  # the fight at our base (_weigh_home)
         self.points: Mapping[str, Point] = {}
         self.screen: str | None = None
@@ -416,9 +420,17 @@ class GamePlan:
             for t, (u, at) in self._enemies.items()
             if t not in snap.dead and now - at <= keep and not gone(t, u)
         }
-        self.theirs = sum(strength.of(u) for u, _ in self._enemies.values())
+        remembered = [u for u, _ in self._enemies.values()]
+        self.seen = bool(remembered)
         # going out: no queen (even one auto_join sent to a fight at home), no building
         self.ours = strength.army_total(snap.own.values(), snap.non_army)
+        # ours all in the air: a zealot or a tank of theirs cannot fight it (deviation 304)
+        self.air_only = self.cfg.air_counts_anti_air and strength.all_air(
+            snap.own.values(), snap.non_army
+        )
+        if self.air_only:
+            remembered = [u for u in remembered if strength.against_air(u)]
+        self.theirs = sum(strength.of(u) for u in remembered)
         self._weigh_home(snap, strength)
 
     def _weigh_home(self, snap: Snapshot, strength: Strength) -> None:
@@ -537,7 +549,7 @@ class GamePlan:
     def _rushed(self, phase: Phase, snap: Snapshot) -> bool:
         """A harass or an attack waits while the scout's rush read holds, unless ours are
         clearly ahead of an army we saw (none seen: not ahead)."""
-        ahead = self.theirs > 0 and self.ratio >= self.cfg.early_above
+        ahead = self.seen and self.ratio >= self.cfg.early_above
         return phase.posture != "defend" and snap.time < self.rush_until and not ahead
 
     def _hold(self) -> tuple[str, str] | None:
@@ -595,7 +607,7 @@ class GamePlan:
             if (
                 attack_later
                 and self.at not in self._early
-                and self.theirs > 0
+                and self.seen
                 and self.ratio >= c.early_above
                 and snap.supply_army >= c.early_min_army_supply
             ):
@@ -684,8 +696,9 @@ class GamePlan:
                 text += f" ({s // 60}:{s % 60:02d})"
             if self.held:
                 text += f"  HOLD: army {self.ratio:.1f}x theirs"
-        if self.theirs > 0:
-            text += f"  [{self.ours:.0f} vs {self.theirs:.0f}]"
+        if self.seen:  # AA: theirs that can shoot our air army (deviation 304)
+            aa = " AA" if self.air_only else ""
+            text += f"  [{self.ours:.0f} vs {self.theirs:.0f}{aa}]"
         if self.home_theirs >= self.cfg.min_threat:  # home is attacked: the fight there
             text += f"  HOME {self.home_ours:.0f} vs {self.home_theirs:.0f}"
         return text

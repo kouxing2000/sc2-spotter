@@ -184,6 +184,10 @@ class OpponentConfig(_Strict):
         return v
 
 
+# game.team_ai_builds' default (Steven, 2026-12-15, "默认 Macro")
+TEAM_AI_BUILDS = {"1v2": "Macro", "1v3": "Macro"}
+
+
 class GameConfig(_Strict):
     race: RaceName = "terran"
     # 1v1: `opponent` (the Computer). 2v2: `allies` (1 Computer on our side) and `opponents`
@@ -199,6 +203,12 @@ class GameConfig(_Strict):
         # computers held to 14:00 on Flat128_1v3, lost at 8:35 on a 2v2 map with paired starts)
         default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat128_1v2", "1v3": "Flat128_1v3"}
     )
+    # The computers' style in a mode when none is given (--ai-build, a --vs spec): 1v2, 1v3
+    # Macro (Steven, 2026-12-15, "默认 Macro": they build up before they attack; masscarrier vs
+    # three Medium computers lost at 8:35 against random styles, held to 14:00 against Macro).
+    # Used by the command line (copilot/main.py) and the start window (it sets its computers to
+    # it when it switches to the mode); `opponents` written in a config keep their own.
+    team_ai_builds: dict[str, str] = Field(default_factory=lambda: dict(TEAM_AI_BUILDS))
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)
@@ -224,6 +234,16 @@ class GameConfig(_Strict):
     # (Steven 2026-12-13; deviation 255; copilot/bot.py on_end). 0: leave at once; unattended
     # games never wait
     end_linger_s: float = Field(default=5.0, ge=0.0, le=60.0)
+
+    @field_validator("team_ai_builds")
+    @classmethod
+    def _team_ai_builds(cls, v: dict[str, str]) -> dict[str, str]:
+        for mode, build in v.items():
+            if mode not in TEAM_SIDES or mode == "1v1":
+                raise ValueError(f"game.team_ai_builds: not a team mode: {mode!r}")
+            if build not in AIBuild.__members__:
+                raise ValueError(f"game.team_ai_builds: unknown ai_build {build!r}")
+        return v
 
     @model_validator(mode="before")
     @classmethod
@@ -939,6 +959,20 @@ class KiteConfig(BehaviorConfig):
     carrier_launch_s: float = Field(default=2.0, ge=0.0)
 
 
+class AirFocusConfig(BehaviorConfig):
+    """Steven, 2026-12-15 ("我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊",
+    then "新行为：全空军时自动点防空"): an army all in the air shoots the enemy's anti-air first
+    (copilot/micro/behaviors/air_focus.py, deviation 305)."""  # noqa: RUF002 (his words)
+
+    army_radius: float = Field(default=12.0, gt=0.0)  # every army unit of ours this close flies
+    range_slack: float = Field(default=0.5, ge=0.0)  # an anti-air within our range + this
+    skip_types: list[UnitName] = Field(default_factory=lambda: ["LIBERATORAG"])
+    # rule 5's army share: every flyer of the fight may switch at once (as kite's army_share)
+    army_share: bool = False
+    refused_target_s: float = Field(default=10.0, ge=0.0)  # as kite's
+    kite_too: bool = True  # a flyer kite takes shoots anti-air first too (Kite.target_in_range)
+
+
 class UnseenFireConfig(BehaviorConfig):
     """Steven, 2026-11-25: "Yes, add it" to "Pull units back when unseen high ground shoots
     them?" (copilot/micro/behaviors/unseen_fire.py, deviation 106). Distances edge to edge."""
@@ -1113,6 +1147,7 @@ class BehaviorsConfig(_Strict):
     blink_back: BlinkBackConfig
     auto_join: AutoJoinConfig
     kite: KiteConfig
+    air_focus: AirFocusConfig
     unseen_fire: UnseenFireConfig
     march: MarchConfig
     support_safety: SupportSafetyConfig
@@ -1577,6 +1612,10 @@ class PlanConfig(CoachRuleConfig):
     # before an attack: "可以提前打" when ours are early_above x theirs, with this much army
     early_above: float = Field(default=1.5, gt=0.0)
     early_min_army_supply: int = Field(default=20, ge=0)
+    # deviation 304 (Steven, 2026-12-15: the coach did not know ground units cannot hit carriers):
+    # our army going out all flying, theirs counts only what can shoot air and support units
+    # (Strength.against_air); seen but none of them can: ours are ahead
+    air_counts_anti_air: bool = True
     # in an attack: "撤回来, 补兵再打" when ours fell below retreat_below x theirs, or to
     # lost_share of the most we had since the attack began
     retreat_below: float = Field(default=0.6, gt=0.0)

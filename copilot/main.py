@@ -205,7 +205,8 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     """game.mode / opponent / opponents / allies / map from --mode, --vs, --ally,
     --difficulty, --ai-build (copilot/teams.py). 1v1: --vs is the opponent's race (or one
     spec), as before. A team mode: --vs a spec per opponent (one: all of them), --ally per
-    ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's;
+    ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's
+    (the style: game.team_ai_builds' for the mode first: 1v2, 1v3 Macro);
     no --map: game.team_maps' map for the mode."""
     from copilot.config import allies_in, opponents_in
     from copilot.teams import TeamError, parse_specs
@@ -237,7 +238,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     size, n_allies = opponents_in(mode), allies_in(mode)
     lead = cfg.game.opponent
     difficulty = difficulty or lead.difficulty
-    ai_build = ai_build or lead.ai_build
+    ai_build = ai_build or cfg.game.team_ai_builds.get(mode) or lead.ai_build
     same_mode = cfg.game.mode == mode
     opponents = parse_specs(vs_text, difficulty, ai_build)
     if len(opponents) == 1:

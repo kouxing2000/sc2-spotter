@@ -231,6 +231,7 @@ class Copilot:
             lease_of=self.manager.leases.get,
             tag_state=self.manager.state,
             messages=self.messages,
+            enabled=self.switches.enabled,
         )
         # each behavior takes what it needs (BehaviorBase.wire; a test's stand-in has none)
         for behavior in self.behaviors.values():

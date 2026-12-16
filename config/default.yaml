@@ -8,6 +8,10 @@ game:
   # ai_build: the computer's style (burnysc2 AIBuild): RandomBuild, Rush, Timing, Power,
   # Macro, Air. The start window (`copilot gui`) offers all of these; `copilot play --ai-build Rush`.
   opponent: { race: zerg, difficulty: Medium, ai_build: RandomBuild }
+  # The computers' style in 1v2 and 1v3 when --ai-build and --vs give none (Steven, 2026-12-15,
+  # "默认 Macro": they build up before they attack); the start window sets them to it for the
+  # mode. `opponents` written here keep their own.
+  team_ai_builds: { 1v2: Macro, 1v3: Macro }
   map: Simple64
   save_replays: true
   # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),
@@ -210,6 +214,24 @@ behaviors:
     carrier_leash_margin: 1.0 # never farther than carrier_leash - this from the nearest enemy
     carrier_release: 2.0      # done once every anti-air is beyond its air range + margin + this
     carrier_launch_s: 2.0     # launch first: interceptors out, an enemy in range this long (eight take 1.9 s)
+  # Steven, 2026-12-15 ("我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
+  # "新行为：全空军时自动点防空"; deviation 305): a flyer on your a-move (or with no order), with
+  # every army unit of ours near it in the air, attacks the enemy in its range that can shoot air
+  # (the least life first) until none is in range. Never one you sent at an enemy. !aa on|off.
+  air_focus:
+    enabled: true
+    priority: 44              # below kite (45: it keeps its flyers and shoots the same way), above auto_join
+    max_duration_s: 8.0
+    min_human_quiet_ms: 400
+    restore: prior            # your a-move goes on
+    color: [255, 60, 160]
+    label: AI-aa
+    army_radius: 12.0         # every army unit of ours this close flies: all air
+    range_slack: 0.5          # an anti-air within our range + this
+    skip_types: [LIBERATORAG] # shoots only in its zone
+    army_share: false         # not counted in lease.max_fraction: every carrier may switch at once
+    refused_target_s: 10.0
+    kite_too: true            # a flyer kite takes shoots anti-air first too
   # Steven, 2026-11-25 ("Yes, add it"): our units shot by something we cannot see (mostly from
   # high ground we have no vision of) step out of its reach, the group near them too, then stay
   # there. Kite leaves those units alone. A unit you commanded after the fire began is yours.
@@ -835,6 +857,10 @@ coach:
     hysteresis: 0.1          # ... until ours are hold_below + this
     early_above: 1.5         # "可以提前打" at this x theirs ...
     early_min_army_supply: 20  # ... with at least this much army
+    # our army going out all in the air (carriers, void rays, BCs...): their army counts only
+    # what can shoot air and support units (auto_join's support_types: a medivac, a raven); a
+    # zealot, a zergling, a tank do not (Steven, 2026-12-15; deviation 304)
+    air_counts_anti_air: true
     retreat_below: 0.6       # "撤回来，补兵再打" below this x theirs ...
     lost_share: 0.5          # ... or down to this share of the most since the attack began
     home_radius: 15.0        # an enemy army this close to a townhall of ours (or an ally's) ...

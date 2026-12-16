@@ -10,14 +10,16 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from fakes import config, lease, ling, snapshot, unit
+from fakes import config, lease, ling, order, snapshot, unit
 
 from copilot.lease.models import ATTACK_ATTACK, MOVE_MOVE, Command
 from copilot.micro.air import Air
+from copilot.micro.base import Services
+from copilot.micro.behaviors.air_focus import AirFocus
 from copilot.micro.behaviors.auto_join import AutoJoin
 from copilot.micro.behaviors.kite import Kite
 from copilot.micro.behaviors.low_hp_retreat import LowHpRetreat
-from copilot.snapshot import Point, Snapshot, UnitView, distance
+from copilot.snapshot import ObservedCommand, OrderView, Point, Snapshot, UnitView, distance
 
 CFG = config()
 ATTACK = ATTACK_ATTACK
@@ -570,3 +572,93 @@ def test_a_battlecruisers_own_orders_read_as_the_usual_ones() -> None:
 
     (view,) = _raw_orders([Order()])
     assert view.ability_id == MOVE_MOVE
+
+
+# ---------------------------------------------------------------- air_focus (deviation 305)
+
+
+def focus(**changes: Any) -> AirFocus:
+    cfg = config({"behaviors": {"air_focus": changes}}) if changes else CFG
+    return AirFocus(cfg.behaviors.air_focus, cfg.threats)
+
+
+def amove(point: Point = (80.0, 50.0)) -> tuple[OrderView, ...]:
+    return (order(ATTACK, point=point),)
+
+
+def zealot(tag: int, pos: Point, **kw: Any) -> UnitView:
+    values = {"ground_range": 0.1, "speed": 3.15, "health_max": 100.0, **kw}
+    return unit(tag, "ZEALOT", pos=pos, **values)
+
+
+def test_an_air_army_on_an_amove_shoots_anti_air_first() -> None:
+    """Steven, 2026-12-15: "我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
+    "新行为：全空军时自动点防空". Two carriers a-moved: past the zealot in front (no anti-air,
+    the least life), the marine with the least life left in range; kept while in range."""  # noqa: RUF002 (his words)
+    f = focus()
+    ours = [carrier(1, (50.0, 50.0), orders=amove()), carrier(2, (50.0, 53.0), orders=amove())]
+    front = zealot(10, (54.0, 50.0), health_percentage=0.2)
+    weak, strong = marine(11, (58.0, 51.0), health_percentage=0.5), marine(12, (57.0, 52.0))
+    snap = snapshot(ours, [front, weak, strong])
+    assert [r.tag for r in f.find_triggers(snap)] == [1, 2]
+    assert f.step(ours[0], lease("air_focus", 1), snap) == Command(ATTACK, target_tag=11)
+    weaker = replace(strong, health_percentage=0.1)
+    kept = snapshot(ours, [front, weak, weaker])
+    assert f.step(ours[0], lease("air_focus", 1), kept) == Command(ATTACK, target_tag=11)
+    assert not f.done(ours[0], lease("air_focus", 1), kept)
+    gone = snapshot(ours, [front, weaker])  # the first one died: the next
+    assert f.step(ours[0], lease("air_focus", 1), gone) == Command(ATTACK, target_tag=12)
+    assert f.done(ours[0], lease("air_focus", 1), snapshot(ours, [front]))  # none left
+    spore = unit(20, "SPORECRAWLER", pos=(57.0, 50.0), is_structure=True, air_range=7.0)
+    hit = f.step(ours[0], lease("air_focus", 1), structures(snapshot(ours, [front]), spore))
+    assert hit == Command(ATTACK, target_tag=20)  # an anti-air structure counts too
+
+
+def test_air_focus_leaves_your_own_targets_moves_and_mixed_armies() -> None:
+    f = focus()
+    enemies = [zealot(10, (54.0, 50.0)), marine(11, (57.0, 50.0))]
+
+    def triggered(*ours: UnitView) -> list[int]:
+        return [r.tag for r in f.find_triggers(snapshot(list(ours), enemies))]
+
+    assert triggered(carrier(1, (50.0, 50.0))) == [1]  # no order: fighting where it stands
+    picked = (order(ATTACK, target=10),)  # on your a-move it picked the zealot itself
+    f.note_human_command(1, ObservedCommand(90, ATTACK, (1,), target_point=(80.0, 50.0)), 90)
+    assert triggered(carrier(1, (50.0, 50.0), orders=picked)) == [1]
+    f.note_human_command(1, ObservedCommand(95, ATTACK, (1,), target_tag=10), 95)  # yours
+    assert triggered(carrier(1, (50.0, 50.0), orders=picked)) == []
+    f.note_human_command(1, ObservedCommand(97, MOVE_MOVE, (1,), target_point=(30.0, 50.0)), 97)
+    assert triggered(carrier(1, (50.0, 50.0), orders=amove())) == []  # you pulled it back
+    f.amoved.clear()
+    moved = (order(MOVE_MOVE, point=(30.0, 50.0)),)  # moving, no order of yours seen
+    assert triggered(carrier(1, (50.0, 50.0), orders=moved)) == []
+    stalker = unit(3, "STALKER", pos=(48.0, 52.0), ground_range=6.0, air_range=6.0)
+    assert triggered(carrier(1, (50.0, 50.0), orders=amove()), stalker) == []  # not all air
+    far_stalker = replace(stalker, position=(30.0, 50.0))  # beyond army_radius
+    assert triggered(carrier(1, (50.0, 50.0), orders=amove()), far_stalker) == [1]
+    assert triggered(carrier(1, (40.0, 50.0), orders=amove())) == []  # out of range
+    assert triggered(viking(1, (50.0, 50.0), orders=amove())) == []  # a viking: flyers only
+    ground_ours = carrier(1, (50.0, 50.0), orders=amove())
+    snap = snapshot([ground_ours, stalker], enemies)
+    assert f.done(ground_ours, lease("air_focus", 1), snap)  # a stalker came: as before
+
+
+def test_a_kited_flyer_shoots_anti_air_first_while_air_focus_is_on() -> None:
+    """Kite keeps its flyers (priority 45 over 44) and picks as air_focus does when it is on
+    and ours near are all air; off: the least health, as before."""
+    k, f = kite(), focus()
+    switches = {"air_focus": True}
+    k.wire(Services(behaviors={"air_focus": f}, enabled=lambda b: switches.get(b, False)))
+    me = banshee(1, (50.0, 50.0))
+    weak = zealot(10, (54.0, 50.0), health_percentage=0.1)
+    shooter = marine(11, (55.0, 50.0))
+    snap = snapshot([me], [weak, shooter])
+    assert k.target_in_range(me, snap) is not None
+    assert k.target_in_range(me, snap).tag == 11  # type: ignore[union-attr]
+    switches["air_focus"] = False
+    assert k.target_in_range(me, snap).tag == 10  # type: ignore[union-attr]
+    switches["air_focus"] = True
+    hellion = unit(2, "HELLION", pos=(48.0, 50.0), ground_range=5.0)
+    mixed = snapshot([me, hellion], [weak, shooter])
+    assert k.target_in_range(me, mixed).tag == 10  # type: ignore[union-attr]
+    assert kite().target_in_range(me, snap).tag == 10  # type: ignore[union-attr]  # not wired
