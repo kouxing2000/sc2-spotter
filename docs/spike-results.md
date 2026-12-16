@@ -566,6 +566,25 @@ Steven 在 master 上打 2v3（`runs/20261216-092116`，Slowdive_2v3，SC2 种�
 - 数据名：`RallyNexus` 0、`RallyCommand` 0、`RallyHatchery` 1（农民集结）、`GeneralRallyWorkers` 0；`ProbeHarvest`、`SCVHarvest`、`DroneHarvest` 0。
 - 改了以后（`team_maps.WORKER_RALLY`，地图脚本挪完基地就把它的农民集结点设到新出生点最近的那块矿；`copilot maps make-team Slowdive 2v3`、`2v4` 重新生成）：2v3（`-092835`）和 2v4（四个电脑，`-093104`）都 **PASS**，集结点离基地 6–7.4 格，新农民去 7.0–7.6 格外的矿。种子 9、1 的出生点和改之前一样，种子表不用重查。2v4 那几局没确认我们是不是被挪过（2v3 的种子 9、1 是挪过的）。
 
+### S10w 队友的“门”换一个不在聊天里打字的信号（2026-12-16，2v2、2v3、2v4）
+
+Steven 在 master f959f36 上打 2v3 赢了（`runs/20261216-105245`，16:44），但聊天里全是 “Set Unit Value By Tag ... life” 这样的行，该给他的提示看不到（“其实我前面想抱怨的就是set unit valuevbytag life这样的”）。那是门的信号（S10p、S10q）：队友每次花钱前，copilot 用 `debug_set_unit_value` 改门标记的血量，那局 159 次。脚本 `docs/2v2-spikes/s10w_silent_gate.py`：每种情况把 `Flat64_2v2_teammate` 改一张变体图（放 `Maps/Spikes/`，跑完删掉），一个 SC2 进程里每种一局，窗口模式，结束前给窗口截图（PrintWindow）。
+
+- **原因确认**（`runs/spikes/s10w-silent-gate-20261216-113805`）：每个 debug 请求在聊天里打一行 “CHEAT us: SetUnitValueByTag Life 1000.000000 <tag>”，第一次还多一行 “作弊后成就已禁用”（`selectable-debug.png`）。给单位下原始 STOP 指令什么都不打（`selectable-order.png`）。
+- 但门标记（InvisibleTargetDummy）不接指令：STOP 是 Error，没有指令事件；地图给它加上 stop 技能也不行（STOP Error，STOP_STOP、HOLD、MOVE NotSupported，`-114053`）。
+- 一只小动物 Scantipede 接：四种指令都 Success，每个 STOP 触发一次 `TriggerAddEventUnitOrder`（`-114053`）。设成不可选就 Error（和 S10h 一样）；可选、但看不见（透明、缩到 1%）、鼠标点不到（Cursorable 关）可以（`-114353` 的 hidden_selectable）。触发器只听 `AbilityCommand("stop", 0)`，所以 STOP、STOP_STOP 开门，HOLD、MOVE 不开。
+- 门的规则不变（`-114353`）：开着时队友的探机花自己的 50（O2）；门开着的那几帧里我们的 SCV 也能花它的钱（L，和 debug 信号一样的漏洞）；6 帧后 NotEnoughMinerals（X）。指令的触发器在下指令那一帧就跑，copilot 下一步看到时剩 2 帧（GATE_LOOPS 4；debug 信号那时看到 4），所以 GATE_LOOPS 改成 5。镜头对着盟友基地也看不到那只虫。
+- 改了以后的模拟局 `copilot simtest --mode 2v3 --race protoss --vs random --difficulty Medium --minutes 3 --seed 4`（`runs/simtest-protoss-20261216-115002`，SC2 种子 9）：队友和改之前（`-093227`）一模一样（28 个农民、31 人口、同样的建筑），gate_signals 两边都是 28，指令多 28 个（STOP），没有丢的回声。每 20 秒截一次窗口（`shots/`），1:21、3:01 两张聊天里只有教练的 [盟友] 行，没有 CHEAT 行。还剩一种系统行：“本地玩家采集的资源将平分给盟友”，是借钱开关（你过 400 晶矿时开、关）打的，Steven 那局 16 分钟里约 9 次。
+
+### S10x 队友坦克的指令为什么没有回声（2026-12-16，2v3）
+
+同一局（`runs/20261216-105245`）：`teammate_echo_missing` 193 个，185 个是坦克的 MOVE、5 个 UNSIEGE，常常一帧里 9 到 20 个；那局坦克 MOVE 1379 次、架起 288 次、收起 262 次。脚本 `docs/2v2-spikes/s10x_tank_echo.py`，`Flat64_2v2_teammate`，用 debug 给 2 号刷坦克。
+
+- 一开始猜坦克正在架起或收起时收到的指令被吞掉。不是（`-115433`）：正在架起时 MOVE 照样 Success、有回声；对已经架起或正在收起的坦克下 MOVE 是 NotSupported，请求当场就拒了（算拒绝，不算没回声）。
+- **2 号的战役 AI 会自己架坦克**（AIStart，S10b、S10e 说的“会守家”）：八辆坦克旁边放十只小狗，AI 把 8 辆都架起来了，我们之后的 MOVE 72、73 个 NotSupported（`-121144`、`-121229`）。地图每 0.5 秒对 2 号的单位调 `AISetGroupScriptControlled(..., true)` 以后，0 辆被架、0 个拒绝（`-121206`、`-121251`；两边小狗都被打死，地图的 4 个标记都在，说明脚本跑了）。
+- **一模一样的 MOVE 再下一次，游戏不回声**（`-122437`）：给正在开过去的坦克再下同一个点的 MOVE，Success、没有回声（两次都这样）；偏一格的 MOVE 有回声。copilot 给自己的单位会跳过这种（`BurnySink` 的 SAME_ORDER），但队友单位的指令我们看不到，`_tanks` 每 6 秒（TANK_REORDER_S）把同一个 MOVE 再发一次。模拟局 2v3 种子 1 的 6 分钟：`-121623`（AI 已经不管兵）10 个没回声，每辆新坦克两个，隔 6 秒，坦克照样开过去了。
+- 改了（地图让 AI 不管兵，`_tanks` 只在坦克不再靠近时才重发 MOVE）以后：`-122657` 没回声 0 个，每辆坦克一个 MOVE，也没有拒绝。
+
 ## S11 电脑什么时候投降、补的兵归不归它（2026-12-14，给电脑补兵）
 
 Steven：“每次玩家好不容易攒了一大堆兵，A 过打过去赢了，电脑很快就投降了……能不能给对手加一点兵”。补兵之前要知道两件事：电脑看什么决定退出（补兵来不来得及）；debug 刷给 2 号的兵，电脑的 AI 会不会用。脚本在 `docs/reinforce-spikes/`（没注册成 `copilot spike`，ruff、mypy 不查），都是窗口模式、无人值守，占游戏锁（另一个会话占着时每 15 秒重试，最多 10 分钟）。

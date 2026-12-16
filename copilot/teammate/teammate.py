@@ -56,7 +56,7 @@ from copilot.config import TEAMMATE_MODES, Config, TeammateConfig
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
-from copilot.team_maps import GATE_OPEN, LEND_ABOVE, bank_marker
+from copilot.team_maps import LEND_ABOVE, bank_marker
 from copilot.teammate import plan as P
 from copilot.teammate.army import ArmyBrain, Plan, Seen, army_orders, center
 from copilot.teammate.bank import Bank, allowance
@@ -85,6 +85,11 @@ GATE_RESIGNAL_LOOPS = 6
 # saved for it held every building after it (autotest 2026-12-14: a base on Flat64 failed
 # CantBuildTooCloseToResources all game, after Zerg took its natural)
 BASE_FAILS = 3
+# a building spot the placement query failed this often is left out, so the next ones get
+# asked: the 24 nearest depot spots all failed from 9:20 on in Steven's 2v3 game of
+# 2026-12-16 (runs/20261216-105245), and it sat at 181/181 supply with 20,000 minerals
+SPOT_FAILS = 3
+SPOTS_ASKED = 24  # spots asked for one item at a time
 QUERY_EVERY_S = 6.0  # placement spots asked again this often (things get built on them)
 ALLY_OUT = 25.0  # Steven's army this far from his town halls is out (ArmyBrain.ally_army)
 AIR_IGNORED = frozenset({"OVERLORD", "OVERLORDTRANSPORT", "OVERSEER", "OBSERVER"})  # no turret
@@ -213,10 +218,11 @@ class Teammate:
         self.own_look: tuple[int, int] = (0, 0)  # ... at the start of the look
         self.mine: list[Any] = []  # its units this step, the bank markers left out
         self.gate: int | None = None  # loops the map lets it spend its money; None: no gate
-        self.gate_tag: int | None = None
+        self.signal_tag: int | None = None  # the unit whose STOP opens the gate (S10w)
         self.want_open = False  # it has spending orders waiting for the gate
         self.signaled = -GATE_RESIGNAL_LOOPS  # the loop of its last signal
         self.base_fails: Counter[Point] = Counter()  # nexus spot -> placement queries failed
+        self.spot_fails: Counter[tuple[str, Point]] = Counter()  # (item, spot) -> failed
         self.next_transfer = 0.0
         self.next_tick = TICK_S
         self.constructing: dict[int, Point] = {}  # SCV tag -> the building it is building
@@ -225,8 +231,10 @@ class Teammate:
         self.air_seen = False
         self.joined = False  # (a defender) with Steven's attack now
         self.hold: Point | None = None  # (a defender) the front: tanks siege around it
-        # a tank's last order: ((ability, point), when)
+        # a tank's last order: ((ability, point), when); with a move, (its gap to the point,
+        # when the tank last came TANK_PROGRESS nearer)
         self.tank_orders: dict[int, tuple[tuple[int, Point | None], float]] = {}
+        self.tank_progress: dict[int, tuple[float, float]] = {}
         self._loop = 0
         self._step = 0
         self._bot: Any = None
@@ -244,6 +252,14 @@ class Teammate:
     def _ledger_event(self, kind: str, /, **fields: Any) -> None:
         if kind in ("command_refused", "command_send_failed", "command_dropped"):
             self.stats[kind] += 1
+        if kind == "echo_missing":  # the unit now: what the game did with it (S10x)
+            unit = next((u for u in self.mine if u.tag == fields.get("tag")), None)
+            if unit is not None:
+                fields["unit"] = {
+                    "type": _name(unit),
+                    "at": [round(c, 1) for c in _p(unit)],
+                    "progress": round(float(unit.build_progress), 2),
+                }
         self._emit(f"teammate_{kind}", **fields)
 
     def _issue(self, tag: int, command: Command, why: str) -> bool:
@@ -263,12 +279,14 @@ class Teammate:
         self.bank.see_bank(bank.get("minerals"), bank.get("gas"))
         gate = bank.get("gate")
         self.gate = None if gate is None else round(gate / 10)
-        self.gate_tag = marker_tags.get("gate")
+        self.signal_tag = marker_tags.get("signal")
         if self.want_open and self.gate is not None and self.can_spend:
             self.want_open = False
             self.next_macro = 0.0  # its look now, while the gate is open
         self.mine = mine
-        self.tags = frozenset(u.tag for u in mine)
+        # the signal unit is its too: its STOP goes through the ledger and echoes
+        signal = () if self.signal_tag is None else (self.signal_tag,)
+        self.tags = frozenset((*(u.tag for u in mine), *signal))
         self._observe(bot, mine)
         # probes seen carrying gas since the last tick: those not on its gas lists were sent
         # by someone else (Steven saw 6/3 on each assimilator, 2026-12-14)
@@ -284,6 +302,7 @@ class Teammate:
         if t >= self.next_army:
             self.next_army = t + self.cfg.army.every_s
             self._army(bot, t, mine)
+        self._signal_gate()
         if not self.checked and t >= CHECK_AT_S:
             self.checked = True
             self._emit("teammate_check", **self.summary())
@@ -312,16 +331,24 @@ class Teammate:
             if not any(t in self.tags for t in tags):
                 continue
             pos = c.target_world_space_pos
-            self.ledger.split(
-                ObservedCommand(
-                    game_loop=c.game_loop,
-                    ability_id=c.ability_id,
-                    unit_tags=tags,
-                    target_point=(pos.x, pos.y) if pos is not None else None,
-                    target_tag=c.target_unit_tag or None,
-                    queue=c.queue_command,
-                )
+            observed = ObservedCommand(
+                game_loop=c.game_loop,
+                ability_id=c.ability_id,
+                unit_tags=tags,
+                target_point=(pos.x, pos.y) if pos is not None else None,
+                target_tag=c.target_unit_tag or None,
+                queue=c.queue_command,
             )
+            other, _ = self.ledger.split(observed)
+            if other:  # a command for its units that it did not send (S10x)
+                self._emit(
+                    "teammate_echo_other",
+                    tags=sorted(other),
+                    ability=observed.ability_id,
+                    target=observed.target_point,
+                    target_tag=observed.target_tag,
+                    sent_loop=observed.game_loop,
+                )
         errors = list(self.inbox)
         self.inbox.clear()
         for e in bot.state.action_errors:
@@ -416,15 +443,24 @@ class Teammate:
         return False
 
     def gate_signal(self) -> int | None:
-        """The gate marker's tag when the copilot should signal now (answer sets its life to
-        GATE_OPEN): spending orders wait and no signal went out in the last few loops."""
-        if not self.want_open or self.gate_tag is None:
+        """The signal unit's tag when the copilot should signal now (step gives it a STOP):
+        spending orders wait and no signal went out in the last few loops. Until 2026-12-16
+        the signal was the gate marker's life set with the debug API, and SC2 printed a
+        "CHEAT ... SetUnitValueByTag" line in the chat for each (S10w)."""
+        if not self.want_open or self.signal_tag is None:
             return None
         if self._loop - self.signaled < GATE_RESIGNAL_LOOPS:
             return None
         self.signaled = self._loop
         self.stats["gate_signals"] += 1
-        return self.gate_tag
+        return self.signal_tag
+
+    def _signal_gate(self) -> None:
+        """Spending orders wait: a STOP to the signal unit, through the ledger; the map opens
+        the gate in this loop and prints nothing (S10w)."""
+        signal = self.gate_signal()
+        if signal is not None:
+            self._issue(signal, Command(AbilityId.STOP_STOP.value), "gate")
 
     def _refused(self, error: ObservedError) -> None:
         self.stats[f"refused:{error.result}"] += 1
@@ -992,6 +1028,16 @@ class Teammate:
         main = Point2(self.main)
         if item == self.kit.hall:
             return self._expansions(bot, mine)[:3]
+        every = self._building_spots(bot, item, mine, main)
+        spots = [s for s in every if self.spot_fails[(item, (s.x, s.y))] < SPOT_FAILS]
+        if every and not spots:  # all left out (a sieged tank on some?): all again
+            for s in every:
+                self.spot_fails.pop((item, (s.x, s.y)), None)
+            spots = every
+        return spots[:SPOTS_ASKED]
+
+    def _building_spots(self, bot: Any, item: str, mine: list[Any], main: Point2) -> list[Point2]:
+        """Every spot to try for a building that is not a base, best first."""
         if self.kit is TERRAN:
             return self._terran_spots(bot, item, mine, main)
         if item in self.kit.powered:
@@ -1003,7 +1049,7 @@ class Teammate:
                     s = Point2((pylon.position.x + dx, pylon.position.y + dy))
                     if self._clear_of_minerals(s, 6.0):
                         out.append(s)
-            return out[:24]
+            return out
         # pylons: rings around the main nexus, away from its minerals, spread out
         others = [_p(u) for u in mine if u.type_id == UnitTypeId.PYLON]
         others += [p.spot for p in self.pending if p.item == "PYLON"]
@@ -1019,13 +1065,17 @@ class Teammate:
                 out.append(s)
         center = bot.game_info.map_center
         out.sort(key=lambda s: s.distance_to(main) + 0.15 * s.distance_to(center))
-        return out[:24]
+        return out
 
     def _terran_spots(self, bot: Any, item: str, mine: list[Any], main: Point2) -> list[Point2]:
         """Spots for a Terran building: rings around its main (a bunker: around the front; a
         turret: beside each base's minerals), clear of its buildings, their add-ons' room and
-        the ones on the way, with a lane between (LANE)."""
+        the ones on the way, with a lane between (LANE). When its main is full, the rings
+        around its other bases (their mining side left free)."""
         whole = HALF.get(item, 1.5) == 1.0  # a 2x2 sits on whole numbers, a 3x3 on halves
+        others = [
+            line for line in self._mineral_lines(bot, mine) if _gap(line[0], (main.x, main.y)) > 3.0
+        ]
         origins: list[tuple[Point, list[tuple[float, int]]]]
         if item == "BUNKER":
             front = self._rally_point(bot, mine)
@@ -1034,6 +1084,7 @@ class Teammate:
             origins = [(m, [(2.0, 8), (3.5, 12)]) for m in self._mineral_sides(bot, mine)]
         else:
             origins = [((main.x, main.y), [(r, 16) for r in (7.0, 9.5, 12.0, 14.5, 17.0)])]
+            origins += [(h, [(r, 16) for r in (7.0, 9.5, 12.0)]) for h, _ in others]
         blocked = [_rect(_name(u), _p(u)) for u in mine if u.is_structure]
         blocked += [_rect(p.item, p.spot) for p in self.pending]
         out: list[Point2] = []
@@ -1047,8 +1098,8 @@ class Teammate:
                         if whole
                         else Point2((math.floor(x) + 0.5, math.floor(y) + 0.5))
                     )
-                    if item not in ("BUNKER", "MISSILETURRET") and not self._clear_of_minerals(
-                        s, 6.0
+                    if item not in ("BUNKER", "MISSILETURRET") and not (
+                        self._clear_of_minerals(s, 6.0) and _clear_of_lines(s, others, 6.0)
                     ):
                         continue
                     rect = _rect(item, (float(s.x), float(s.y)))
@@ -1058,10 +1109,17 @@ class Teammate:
         if item not in ("BUNKER", "MISSILETURRET"):
             center = bot.game_info.map_center
             out.sort(key=lambda s: s.distance_to(main) + 0.15 * s.distance_to(center))
-        return out[:24]
+        return out
 
     def _mineral_sides(self, bot: Any, mine: list[Any]) -> list[Point]:
         """Beside each finished base's minerals (a turret there sees the mining)."""
+        return [
+            ((h[0] + 2 * m[0]) / 3, (h[1] + 2 * m[1]) / 3)
+            for h, m in self._mineral_lines(bot, mine)
+        ]
+
+    def _mineral_lines(self, bot: Any, mine: list[Any]) -> list[tuple[Point, Point]]:
+        """(the base, the middle of its minerals) for each finished base with minerals."""
         out = []
         for hall in mine:
             if hall.type_id not in self.kit.halls or not hall.is_ready:
@@ -1072,7 +1130,7 @@ class Teammate:
                 continue
             mx = sum(f[0] for f in fields) / len(fields)
             my = sum(f[1] for f in fields) / len(fields)
-            out.append(((h[0] + 2 * mx) / 3, (h[1] + 2 * my) / 3))
+            out.append((h, (mx, my)))
         return out
 
     def _clear_of_minerals(self, s: Point2, keep: float) -> bool:
@@ -1112,9 +1170,6 @@ class Teammate:
         """The placement queries `step` queued: one request, every spot asked. (Not a money
         check: the query weighs player 1's bank, not player 2's: a try on 2026-12-13 raised the
         estimate 77 times to what player 1 had, and the game refused 197 orders.)"""
-        gate = self.gate_signal()
-        if gate is not None:  # the map opens the gate a loop later (S10p)
-            await bot.client.debug_set_unit_value([gate], 2, float(GATE_OPEN))
         t = float(bot.time)
         if not self.ask:  # (placement queries work with the gate closed: autotest 2026-12-14)
             return
@@ -1152,7 +1207,12 @@ class Teammate:
                 passed[item].append(s)
             elif r.result == 1:
                 self.stats["placement:no_addon_room"] += 1
-            elif item == self.kit.hall:
+            elif item != self.kit.hall:
+                key = (item, (s.x, s.y))
+                self.spot_fails[key] += 1
+                if self.spot_fails[key] == SPOT_FAILS:
+                    self.stats["spots_left_out"] += 1
+            else:
                 spot = (float(s.x), float(s.y))
                 self.base_fails[spot] += 1
                 if self.base_fails[spot] == BASE_FAILS:
@@ -1462,13 +1522,28 @@ class Teammate:
                 continue
             key = (command.ability_id, command.target_point)
             last = self.tank_orders.get(u.tag)
-            if last is not None and last[0] == key and t - last[1] < TANK_REORDER_S:
+            same = last is not None and last[0] == key
+            if same and command.ability_id == AbilityId.MOVE_MOVE.value and command.target_point:
+                # the game drops a move the tank already has, with no echo (S10x: our orders
+                # to its units are not in the observation): again only once it stops coming
+                # nearer (stuck, or the order lost)
+                gap = _gap(here, command.target_point)
+                best, since = self.tank_progress.get(u.tag, (gap, t))
+                if gap <= best - TANK_PROGRESS:
+                    best, since = gap, t
+                self.tank_progress[u.tag] = (best, since)
+                if t - since < TANK_REORDER_S:
+                    continue
+            elif same and last is not None and t - last[1] < TANK_REORDER_S:
                 continue
             if self._issue(u.tag, command, "tank"):
                 self.tank_orders[u.tag] = (key, t)
+                if command.ability_id == AbilityId.MOVE_MOVE.value and command.target_point:
+                    self.tank_progress[u.tag] = (_gap(here, command.target_point), t)
                 self.stats[TANK_STATS.get(command.ability_id, "tank_moves")] += 1
         alive = {u.tag for u in tanks}
         self.tank_orders = {k: v for k, v in self.tank_orders.items() if k in alive}
+        self.tank_progress = {k: v for k, v in self.tank_progress.items() if k in alive}
 
     def _rally_point(self, bot: Any, mine: list[Any]) -> Point:
         """Its newest town hall, out toward the map center by army.rally_out (a defender's
@@ -1530,6 +1605,7 @@ class Teammate:
 
 LANE = 1.0  # cells kept free between two Terran buildings (and an add-on's room)
 TANK_REORDER_S = 6.0  # a tank's same order again after this long (it did not take)
+TANK_PROGRESS = 1.0  # cells nearer its move's point: still on its way (no move again)
 # 2v3, 2v4: a start this near Steven's or its main is no enemy's (Slowdive: neighbors 21-23
 # apart; a Computer on our side in a 2v4 seed is 40-42 off, deviation 334)
 OUR_SIDE = 35.0
@@ -1577,6 +1653,18 @@ def tank_spots(front: Point, hall: Point, n: int) -> list[Point]:
         back = 3.0 + 3.0 * row
         out.append((front[0] - ux * back + px * side, front[1] - uy * back + py * side))
     return out
+
+
+def _clear_of_lines(s: Point2, lines: list[tuple[Point, Point]], keep: float) -> bool:
+    """Not between any of these bases and its minerals (as `_clear_of_minerals` for its main:
+    on the minerals' side, at least `keep` + 6 from the base)."""
+    for h, m in lines:
+        dx, dy = s.x - h[0], s.y - h[1]
+        ax, ay = h[0] - m[0], h[1] - m[1]
+        n = math.hypot(ax, ay) or 1.0
+        if (dx * ax + dy * ay) / n <= -2.0 and math.hypot(dx, dy) <= keep + 6.0:
+            return False
+    return True
 
 
 def _name(u: Any) -> str:

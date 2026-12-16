@@ -66,12 +66,19 @@ is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and
     both his and the copilot's: an order of his that his bank could not pay took the rest from
     the teammate's (S10j), and with it closed every order we give the teammate's units is
     refused (CantSpend, even with its own money; S10n). A trigger cannot switch it per order:
-    it runs after the game has charged the order (S10o). So a third marker is the gate: the
-    copilot sets its life to GATE_OPEN with the debug API, the bank trigger sees that a loop
-    later (the game applies the debug request with the next step), opens the permission for
-    GATE_LOOPS loops and writes 1 + 10 x the loops left into the marker's life, which the
-    teammate reads before it sends the orders (`Teammate.can_spend`). Steven's own orders can
-    still use the teammate's money inside those few loops
+    it runs after the game has charged the order (S10o). So the copilot gives the signal unit
+    (below) a STOP: a trigger on that order opens the permission for GATE_LOOPS loops, and
+    the bank trigger counts them down and writes 1 + 10 x the loops left into a third
+    marker's life, the gate, which the teammate reads before it sends the orders
+    (`Teammate.can_spend`). Steven's own orders can still use the teammate's money inside
+    those few loops. Until 2026-12-16 the signal was the gate marker's life set with the debug
+    API (S10p), and SC2 printed "CHEAT us: SetUnitValueByTag Life ..." in the chat for each
+    one (Steven: "其实我前面想抱怨的就是set unit valuevbytag life这样的"; spike S10w)
+  - the signal unit (S10w): a critter (SIGNAL_UNIT) of player 2 at its start, life max
+    BANK_LIFE + 4, invulnerable, still and drawn at opacity 0 and scale 0.01; every state off
+    but Selectable (an unselectable unit refuses raw orders: S10h, S10w), so the deselect
+    trigger keeps Steven from selecting it. The InvisibleTargetDummy has no ability (S10p),
+    and given "stop" with UnitAbilityAdd it still refused the order (Error, S10w)
   - two bank markers (S10m): InvisibleTargetDummy units of player 2 at its start, every state
     off (not selectable, targetable, ...; invulnerable), life max BANK_LIFE + 1 and + 2 (the
     gate above is + 3); a
@@ -137,13 +144,23 @@ GAS_OFF = tuple(
 # Steven's minerals over this: the teammate may spend his money (the map's own guard)
 LEND_ABOVE = 400
 BANK_LIFE = 100000  # a bank marker's life max: this + 1 (minerals), + 2 (gas) or + 3 (gate)
-BANK_KINDS = {1: "minerals", 2: "gas", 3: "gate"}
-# the gate (S10p): the copilot sets its life to GATE_OPEN; the map then lets it spend the
-# teammate's money for GATE_LOOPS game loops. The dummy regenerates (more than 0.5 a loop), so
-# the trigger reads anything over GATE_SEEN as the signal and writes its life back every loop
-GATE_OPEN = 1000
-GATE_SEEN = 500
-GATE_LOOPS = 4
+BANK_KINDS = {1: "minerals", 2: "gas", 3: "gate", 4: "signal"}
+# the gate (S10p, S10w): a STOP to the signal unit lets the copilot spend the teammate's money
+# for GATE_LOOPS game loops. The order's trigger runs in the loop of the order, so the
+# copilot's next look (2 or 3 loops later in realtime: the echo delays of Steven's game
+# 2026-12-16) sees 3 or 2 left, enough for Teammate.can_spend; the debug signal was seen a
+# loop later and opened 4
+GATE_LOOPS = 5
+SIGNAL_UNIT = "Scantipede"  # a critter: it takes stop, move and hold (S10w)
+GATE_SIGNAL = "// the gate opens on a STOP to the signal unit (spike S10w)"
+# player 2's campaign AI defends its base (S10e) with the teammate's army too: it sieged the
+# tanks the copilot then moved and unsieged (Steven's 2v3 game of 2026-12-16: 185 tank moves
+# the game dropped, 288 sieges, 262 unsieges). Every 0.5 s its units but workers become
+# script controlled, which the AI leaves alone (S10x: 8 of 8 tanks sieged by the AI, none so);
+# its workers stay its own (S10e: they fight back, idle ones go mining)
+ARMY_SCRIPT = "// the teammate's army is the copilot's alone (spike S10x)"
+ARMY_EVERY_S = 0.5
+WORKER_TYPES = ("SCV", "Probe", "Drone", "MULE")
 NO_SPEND = f"PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);"
 BANK_INIT = "gt_CopilotBank_Init();"
 _STATES_OFF = (
@@ -159,9 +176,12 @@ BANK_FUNCS = (
     "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m);",
     f"// player 2 may spend player 1's money only while player 1 has over {LEND_ABOVE} (S10n);",
     "// player 1 may spend player 2's money only for GATE_LOOPS loops after a signal (S10p)",
+    GATE_SIGNAL,
+    ARMY_SCRIPT,
     "unit gv_copilotBankMinerals;",
     "unit gv_copilotBankGas;",
     "unit gv_copilotGate;",
+    "unit gv_copilotSignal;",
     "bool gv_copilotLend;",
     "int gv_copilotOpen;",
     "",
@@ -179,7 +199,6 @@ BANK_FUNCS = (
     "",
     "bool gt_CopilotBank_Func (bool testConds, bool runActions) {",
     "    bool lend;",
-    "    fixed gate;",
     "    UnitSetPropertyFixed(gv_copilotBankMinerals, c_unitPropLife, "
     f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropMinerals) + 1));",
     "    UnitSetPropertyFixed(gv_copilotBankGas, c_unitPropLife, "
@@ -189,12 +208,7 @@ BANK_FUNCS = (
     "        gv_copilotLend = lend;",
     f"        PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, lend);",
     "    }",
-    "    gate = UnitGetPropertyFixed(gv_copilotGate, c_unitPropLife, c_unitPropCurrent);",
-    f"    if (gate > {GATE_SEEN}.0) {{",
-    f"        gv_copilotOpen = {GATE_LOOPS};",
-    f"        PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, true);",
-    "    }",
-    "    else if (gv_copilotOpen > 0) {",
+    "    if (gv_copilotOpen > 0) {",
     "        gv_copilotOpen = gv_copilotOpen - 1;",
     "        if (gv_copilotOpen == 0) {",
     f"            PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);",
@@ -205,20 +219,66 @@ BANK_FUNCS = (
     "    return true;",
     "}",
     "",
+    "bool gt_CopilotGate_Func (bool testConds, bool runActions) {",
+    f"    gv_copilotOpen = {GATE_LOOPS};",
+    f"    PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, true);",
+    "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, "
+    "IntToFixed(1 + 10 * gv_copilotOpen));",
+    "    return true;",
+    "}",
+    "",
+    "bool gt_CopilotArmy_Func (bool testConds, bool runActions) {",
+    "    unitgroup g;",
+    "    int i;",
+    "    unit u;",
+    "    string kind;",
+    f"    g = UnitGroup(null, {TEAMMATE_PLAYER}, RegionEntireMap(), UnitFilter(0, 0, 0, 0), 0);",
+    "    i = UnitGroupCount(g, c_unitCountAll);",
+    "    while (i > 0) {",
+    "        u = UnitGroupUnit(g, i);",
+    "        kind = UnitGetType(u);",
+    "        if (" + " && ".join(f'kind != "{w}"' for w in WORKER_TYPES) + ") {",
+    "            AISetUnitScriptControlled(u, true);",
+    "        }",
+    "        i = i - 1;",
+    "    }",
+    "    return true;",
+    "}",
+    "",
     "void gt_CopilotBank_Init () {",
     '    trigger t = TriggerCreate("gt_CopilotBank_Func");',
+    '    trigger g = TriggerCreate("gt_CopilotGate_Func");',
+    '    trigger a = TriggerCreate("gt_CopilotArmy_Func");',
     "    gv_copilotBankMinerals = gf_CopilotBankMarker(1);",
     "    gv_copilotBankGas = gf_CopilotBankMarker(2);",
     "    gv_copilotGate = gf_CopilotBankMarker(3);",
     "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, 1.0);",
+    f'    UnitCreate(1, "{SIGNAL_UNIT}", c_unitCreateIgnorePlacement, {TEAMMATE_PLAYER}, '
+    f"PlayerStartLocation({TEAMMATE_PLAYER}), 270.0);",
+    "    gv_copilotSignal = UnitLastCreated();",
+    f"    UnitSetPropertyFixed(gv_copilotSignal, c_unitPropLifeMax, IntToFixed({BANK_LIFE} + 4));",
+    "    UnitSetState(gv_copilotSignal, c_unitStateInvulnerable, true);",
+    *(
+        f"    UnitSetState(gv_copilotSignal, c_unitState{s}, false);"
+        for s in _STATES_OFF
+        if s != "Selectable"
+    ),
+    "    UnitSetState(gv_copilotSignal, c_unitStateMoveSuppressed, true);",
+    "    UnitSetState(gv_copilotSignal, c_unitStateFidget, false);",
+    '    libNtve_gf_SendActorMessageToUnit(gv_copilotSignal, "SetOpacity 0.000000 0.000000");',
+    '    libNtve_gf_SendActorMessageToUnit(gv_copilotSignal, "SetScale 0.010000");',
+    "    TriggerAddEventUnitOrder(g, UnitRefFromUnit(gv_copilotSignal), "
+    'AbilityCommand("stop", 0));',
     "    TriggerAddEventTimePeriodic(t, 0.0625, c_timeGame);  // every game loop",
+    f"    TriggerAddEventTimePeriodic(a, {ARMY_EVERY_S}, c_timeGame);",
     "}",
     "",
 )
 
 
 def bank_marker(health_max: float) -> str | None:
-    """ "minerals" or "gas" for a bank marker of a teammate map (its life max), else None."""
+    """ "minerals", "gas", "gate" or "signal" for a marker of a teammate map (its life max),
+    else None."""
     return BANK_KINDS.get(round(health_max) - BANK_LIFE)
 
 
