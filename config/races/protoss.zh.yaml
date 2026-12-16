@@ -1,7 +1,7 @@
 # Protoss voice words, merged onto config/messages.zh.yaml when you play Protoss.
 # Keys: energy, unit_names, names, reminders.
 names:
-  auto_chrono: 自动星空加速
+  auto_chrono: 星空加速           # its mode follows (!status: 星空加速提醒; deviation 340)
   auto_supply: 自动水晶塔
   auto_shield: 自动守护者护盾
   auto_feedback: 自动反馈
@@ -10,7 +10,9 @@ names:
   auto_prismatic: 自动棱光校准
 reminders:
   worker: 探机                         # the scout: 派探机
-  chrono_ready: 可以星空加速           # auto_chrono on remind
+  # auto_chrono on remind: the building it would boost and what for (deviation 340)
+  chrono_target: "星空加速{building}：{item}"
+  chrono_building: "星空加速{building}"    # what it makes has no words (a warp gate cooling down)
   guardian_shield: 开守护者护盾        # auto_shield on remind: the army is shot by ranged units
   feedback_ready: 可以反馈              # auto_feedback on remind: an enemy caster with energy in range
   beam_idle: 先知光束可以关了          # auto_beam on remind: the beam is on, nothing near
@@ -79,5 +81,9 @@ upgrade_names:
   DARKTEMPLARBLINKUPGRADE: 暗影跨步
   VOIDRAYSPEEDUPGRADE: 虚空辉光舰速度
   PHOENIXRANGEUPGRADE: 凤凰射程
+  # the rest a chrono target may research (auto_chrono's remind line, deviation 340)
+  GRAVITICDRIVE: 棱镜速度
+  OBSERVERGRAVITICBOOSTER: 观察者速度
+  TEMPESTGROUNDATTACKUPGRADE: 风暴战舰打建筑
   # other research the builds name (2026-12-04: a plan says these names, not the step's say)
   WARPGATERESEARCH: 折跃门科技

@@ -40,7 +40,9 @@ Checks (read from the game each step, before the pipeline; raw protos for orders
   saturation  at 3, 5 and 6 min no nexus more than SATURATION_SLACK over its ideal while
               another nexus has room (Steven, 2026-11-23: "I see there are 27/16 workers")
   idle        idle probe-seconds <= WORKER_IDLE_OK_S
-  chrono      Chrono Boost on something besides nexuses (research, production)
+  chrono      Chrono Boost on something besides nexuses (research, production), and some of
+              it on the key path (deviation 340: the build's warp gate research, oracle, +1,
+              charge; auto_chrono's own count)
   build       >= STEPS_OK of the build's non-pylon steps done
   ledger      refused 0 (echoes missing are reported: a kept group order is re-sent twice
               and SC2 does not echo the second, shared, reported 2026-11-23)
@@ -65,6 +67,7 @@ from sc2.position import Point2
 from copilot.coach.build_tracker import BuildStep
 from copilot.coach.library import load_library
 from copilot.config import Config, with_overrides
+from copilot.micro.hooks import Reports
 from copilot.runner import run_copilot_game, write_json
 from copilot.telemetry.refusals import unexpected
 from scenarios.synthetic_human import SyntheticHuman
@@ -130,6 +133,8 @@ class Results:
     nexuses: int = 0
     army_supply: float = 0.0
     chrono_types: dict[str, int] = field(default_factory=dict)  # type -> boosts seen
+    # auto_chrono's own count: its casts on the key path, by why (deviation 340)
+    chrono_key_path: dict[str, int] = field(default_factory=dict)
     acquires: dict[str, int] = field(default_factory=dict)
     human_overrides: dict[str, int] = field(default_factory=dict)
     group_orders_kept: int = 0
@@ -488,6 +493,9 @@ class ProtossBuildScenario:
         }
         r.group_orders_kept = stats.group_orders_kept
         r.nexuses = bot.townhalls.ready.amount
+        chrono = bot.copilot.behaviors.get("auto_chrono")
+        report: dict[str, Any] = chrono.report() if isinstance(chrono, Reports) else {}
+        r.chrono_key_path = dict(report.get("key_path", {}))
         r.army_supply = bot.supply_army
         r.steps_skipped += [f"- {s.item}" for s in self.steps[self.index :]]
         self.finished = True
@@ -510,6 +518,7 @@ class ProtossBuildScenario:
             "saturation": not r.oversaturated,
             "idle": r.worker_idle_s <= WORKER_IDLE_OK_S,
             "chrono_beyond_nexus": any(k != "NEXUS" for k in r.chrono_types),
+            "chrono_key_path": sum(r.chrono_key_path.values()) > 0,
             "build": done >= STEPS_OK,
         }
         r.supply_blocked_after_opening_s = round(r.supply_blocked_after_opening_s, 1)

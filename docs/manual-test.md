@@ -1344,3 +1344,16 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --diff
 5. 换 Simple96（`--map Simple96`）：开局说“这张图只有三个矿……”，三矿照常说，四矿、五矿不说。
 
 **哪里不对告诉 Claude**：还在说三矿四矿、两个矿没占满就不说开分矿、该说的步骤被跳过了、计划里的目标点不对。当时在聊天里打 `!bug 矿`，事后能按时间找到。
+
+## 【需人工】星空加速先加速关键路径、提醒说加速哪个（2026-12-15）
+
+你看了 masscarrier 那局（`runs/20261215-204223`：33 次加速，控制核心 15 次、星门 10 次、星灵枢纽 5 次、舰队航标 2 次）说的：“对开关分清楚是提醒还是自动帮忙加速，这种关键路径上的东西都可以用来加速”。现在 `!chrono`（开关改叫“星空加速”，`!status` 说“星空加速自动 / 提醒 / 关”）先加速 build 和作战计划等着的：作战计划下一阶段要的（masscarrier 的进攻：八个航母、空中攻击一级），build 里标了 `chrono: true` 的步骤（build 的来源在那一步放了星空加速：masscarrier 的使徒、虚空、前四个航母、空中攻击二级），再是 build 里别的还没造好的兵和研究（折跃门科技、闪烁、冲锋）；几个一起等时先加速最晚造好的；剩下的才按原来的固定顺序。`auto` 直接放，被加速的建筑上显示 `AI-chrono: Carrier`（为了什么）；`remind` 不放，只说“星空加速星门：航母”（屏幕上 `Chrono: Stargate (Carrier)`），最多 20 秒一次。只要原来的固定顺序：配置里 `races.protoss.auto_chrono.key_path: false`。详情和测的数字见 `docs/progress.md` 的“星空加速先加速关键路径”一节（偏差 340）。Claude 跑的是 simtest（无人值守，前后各一局同一个 seed），真对局要你来。
+
+打一局 masscarrier（例如 `uv run copilot play --race protoss --vs zerg --difficulty Harder --build masscarrier`）：
+1. 开局 `!chrono auto`（默认就是）：星门在造航母时，星空加速应该落在星门上，星门上出现 `AI-chrono: Carrier`，加速完就消失；控制核心在研究空中攻击一级、作战计划在等它时，也会加速它。
+2. 有关键的在等时，不会先去加速不在路径上的（例如 build 不出的兵）。
+3. 打 `!chrono remind`：不再自己放；有星灵枢纽有能量时，听到“星空加速星门：航母”或者“星空加速控制核心：空中攻击一级”，最多 20 秒一句；屏幕左上角是 `Chrono: Stargate (Carrier)`。
+4. 打 `!status`：读出来是“星空加速提醒”（不是“自动星空加速提醒”）；启动窗口的开关叫“星空加速”。
+5. `!chrono off`：什么都不说、不放。
+
+**哪里不对告诉 Claude**：加速了不该先加速的（关键的在等）、标签不对或者不消失、提醒说的建筑或东西不对、说得太烦。当时在聊天里打 `!bug 星空加速`，事后能按时间找到。

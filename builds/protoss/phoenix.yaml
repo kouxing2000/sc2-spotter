@@ -17,7 +17,7 @@
 # to the army: section, which asks the idle stargate for them: a step counts the phoenixes
 # alive, and lifting SCVs costs some (the adept build's simtest, 2026-12-04, sat behind on its
 # adept steps for that reason). The source says "Charge, Armor/Weapons": armor first is ours.
-# Left out: probes (auto_worker), chrono boosts, the pylons after 1:43, the fourth nexus at
+# Left out: probes and their chrono boosts (auto_worker), the pylons after 1:43, the fourth nexus at
 # ~7:20 ("if you are safe"). `copilot play --build phoenix`. Format: see stargate.yaml.
 name:
   zh: "专练：凤凰（神族打人族，Harstem）"
@@ -28,6 +28,8 @@ vs: [terran]
 description:
   zh: "兵种专练，凤凰：2:30 星门，3:15 起一直出凤凰（6:05 六个），抬农民、抓运输机，4:00 开三矿，冲锋，八门，机械台和机械研究所（Harstem，Spawning Tool）"
   en: "Practice: phoenixes. Stargate 2:30, phoenixes nonstop from 3:15 (6 by 6:05) to lift SCVs, third 4:00, charge, 8 gates, robo and bay (Harstem)"
+# chrono: true where the source's "(Chrono Boost)" line names a unit (deviation 340); its
+# 4:20 "Twilight Council (Chrono Boost), Forge (Chrono Boost)" names buildings, not the research.
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
@@ -36,12 +38,12 @@ steps:
   - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
   - { supply: 22, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 26, item: ADEPT, say: 第二个使徒, label: Adept }
   - { supply: 29, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 35, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 35, item: STALKER, say: 追猎者, label: Stalker }
-  - { supply: 38, item: PHOENIX, say: 凤凰, label: Phoenix }
+  - { supply: 38, item: PHOENIX, say: 凤凰, label: Phoenix, chrono: true }
   - { supply: 39, item: GATEWAY, say: 第二个传送门，堵口, say_en: "second Gateway, for the wall", label: Gateway }
   - { supply: 44, item: PHOENIX, say: 第二个凤凰，星门不要停, say_en: "second Phoenix; keep the Stargate busy", label: Phoenix }
   - { supply: 50, item: PHOENIX, say: 第三个凤凰, label: Phoenix }

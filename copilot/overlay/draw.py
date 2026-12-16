@@ -107,6 +107,19 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         client.debug_text_world(
             behavior.label, Point3((x, y, unit.height + LABEL_LIFT)), behavior.color, cfg.label_size
         )
+    # a behavior's text on units of ours, a while after its lease (auto_chrono's "AI-chrono:
+    # Carrier" on the building it boosted; deviation 340)
+    for behavior_id, shows in copilot.hooks.labels:
+        behavior = copilot.behaviors.get(behavior_id)
+        if behavior is None:
+            continue
+        for tag, words in shows.labels(snap):
+            unit = snap.own.get(tag)
+            if unit is None:
+                continue
+            x, y = unit.position
+            lift = Point3((x, y, unit.height + LABEL_LIFT))
+            client.debug_text_world(words, lift, behavior.color, cfg.label_size)
     group = copilot.auto_group
     for tag in group.marked:  # a production building auto_group just put in its group
         unit = snap.own.get(tag)

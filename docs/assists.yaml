@@ -107,8 +107,8 @@ auto_beam:
   en: "Turns an Oracle's beam off when it has had nothing to shoot for a while, to save energy."
   zh: "先知的光束一阵子没目标就关掉，省能量。"
 auto_chrono:
-  en: "Nexuses use Chrono Boost on busy buildings, research first."
-  zh: "星灵枢纽对忙着的建筑放星空加速，研究优先。"
+  en: "Nexuses use Chrono Boost on busy buildings, first on what the build and its plan wait for; on remind it says which building and what for."
+  zh: "星灵枢纽对忙着的建筑放星空加速，先加速 build 和作战计划等着的；提醒模式说加速哪个建筑、为了什么。"
 
 # Macro, Zerg
 auto_transfuse:

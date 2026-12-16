@@ -8,6 +8,8 @@ game: "it didn't tell me which army I should build"): an idle production buildin
 make the unit furthest below its share. Optional `armies:` holds other named mixes (bio, mech)
 to switch to in game (`!army mech`). Optional `plan:` says what the army is for, phase by phase:
 defend, harass or attack, when, and how to split it (copilot/coach/plan.py, deviation 178).
+A Protoss step may say `chrono: true` where the build's source chrono boosts it: auto_chrono
+boosts the building making it first (copilot/coach/key_path.py, deviation 340).
 
 Choosing builds (Steven, 2026-11-22: "how to select different 战术"): `key` is the short
 name typed in `--build` and `!build` (ASCII, the file name by default), `vs` the opponent
@@ -60,6 +62,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 
 from copilot.coach.facts import GameFacts
+from copilot.coach.key_path import BOOSTABLE, made_by
 from copilot.coach.plan import Phase, parse_plan
 from copilot.coach.scout import ScoutStep, parse_scouts
 from copilot.config import LANGUAGES, REPO_ROOT, safe_load
@@ -104,6 +107,8 @@ class BuildStep:
     time_s: float | None = None
     count: int = 1  # how many of `item` the steps up to and including this one ask for
     say_en: str = ""  # its English words (game.language en); else made from the label
+    # the build's source chrono boosts it: auto_chrono's key path ranks it first (deviation 340)
+    chrono: bool = False
 
     def english(self, ordinals: Mapping[int, str]) -> str:
         """The English words: say_en, else the label, with an ordinal where the Chinese counts
@@ -229,7 +234,7 @@ def load_build(path: str | Path) -> BuildOrder:
         where = f"{file}: step {i + 1}"
         if not isinstance(raw, dict):
             raise ValueError(f"{where}: must be a mapping")
-        unknown = sorted(set(raw) - {"supply", "time", "item", "say", "say_en", "label"})
+        unknown = sorted(set(raw) - {"supply", "time", "item", "say", "say_en", "label", "chrono"})
         if unknown:
             raise ValueError(f"{where}: unknown keys {unknown}")
         item = str(raw.get("item", ""))
@@ -254,8 +259,11 @@ def load_build(path: str | Path) -> BuildOrder:
         say_en = str(raw.get("say_en", "")).strip()
         if not say_en.isascii():
             raise ValueError(f"{where}: say_en must be English (ASCII), got {say_en!r}")
+        chrono = _chrono(raw.get("chrono", False), item, race, where)
         seen[item] += 1
-        steps.append(BuildStep(i, item, kind, say, label, supply, time_s, seen[item], say_en))
+        steps.append(
+            BuildStep(i, item, kind, say, label, supply, time_s, seen[item], say_en, chrono)
+        )
     shares = _shares(data.get("army") or {}, f"{file}: army")
     armies_raw = data.get("armies") or {}
     if not isinstance(armies_raw, dict):
@@ -291,6 +299,21 @@ def load_build(path: str | Path) -> BuildOrder:
         names=names,
         descriptions=descriptions,
     )
+
+
+def _chrono(raw: Any, item: str, race: str, where: str) -> bool:
+    """A step's `chrono:` (deviation 340): true or false; true only in a Protoss build, on a
+    unit or an upgrade a building Chrono Boost speeds makes (key_path.BOOSTABLE)."""
+    if not isinstance(raw, bool):
+        raise ValueError(f"{where}: chrono must be true or false, got {raw!r}")
+    if raw and race != "protoss":
+        raise ValueError(f"{where}: chrono: true is for Protoss builds (a nexus casts it)")
+    if raw and not made_by(item) & BOOSTABLE:
+        raise ValueError(
+            f"{where}: chrono: true needs a unit or an upgrade a building makes "
+            f"({sorted(BOOSTABLE)}), not {item}"
+        )
+    return raw
 
 
 def _languages(raw: Any, where: str) -> tuple[tuple[str, str], ...]:

@@ -28,17 +28,17 @@ steps:
   - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
-  - { supply: 22, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 22, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 25, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
-  - { supply: 26, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 26, item: ADEPT, say: 第二个使徒, label: Adept, chrono: true }
   - { supply: 29, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 30, item: GATEWAY, say: 第二个传送门, label: Gateway }
-  - { supply: 33, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 33, item: BLINKTECH, say: 闪烁, label: Blink, chrono: true }
   - { supply: 35, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
   - { supply: 35, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 41, item: STALKER, say: 追猎者, label: Stalker }
   - { supply: 41, item: STALKER, say: 第二个追猎者, label: Stalker }
-  - { supply: 46, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism }
+  - { supply: 46, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism, chrono: true }
   - { supply: 48, item: STALKER, say: 第三个追猎者, label: Stalker }
   - { supply: 60, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 62, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }

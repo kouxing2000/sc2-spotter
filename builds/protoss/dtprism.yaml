@@ -12,7 +12,7 @@
 # dark shrine at ~3:00 and a chrono'd warp prism at ~3:15 that flies to their main; gates 2-4 at
 # ~3:35, gases 3-4, gates 5-6 at ~4:10; charge at ~4:20 as insurance against detection. The DT
 # steps are ours: the source warps them in at the prism at ~4:30 but lists none (MostSinister's
-# makes three). Left out: probes (auto_worker), chrono boosts, the pylons at 4:00-4:15.
+# makes three). Left out: probes and their chrono boosts (auto_worker), the pylons at 4:00-4:15.
 # `copilot play --build dtprism`. Format: see stargate.yaml.
 name:
   zh: "神族打人族/神族：六门黑暗圣堂武士棱镜突袭（4:30）"
@@ -35,7 +35,7 @@ steps:
   - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 28, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
   - { supply: 34, item: DARKSHRINE, say: 黑暗圣坛, label: Dark Shrine }
-  - { supply: 38, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism }
+  - { supply: 38, item: WARPPRISM, say: 折跃棱镜, label: Warp Prism, chrono: true }
   - { supply: 40, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 42, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 42, item: GATEWAY, say: 第四个传送门, label: Gateway }
@@ -43,7 +43,7 @@ steps:
   - { supply: 43, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
   - { supply: 46, item: GATEWAY, say: 第五个传送门, label: Gateway }
   - { supply: 46, item: GATEWAY, say: 第六个传送门, label: Gateway }
-  - { supply: 47, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 47, item: CHARGE, say: 冲锋, label: Charge, chrono: true }
   - { supply: 48, item: DARKTEMPLAR, say: 黑暗圣堂武士, label: Dark Templar }
   - { supply: 48, item: DARKTEMPLAR, say: 第二个黑暗圣堂武士, label: Dark Templar }
   - { supply: 50, item: DARKTEMPLAR, say: 第三个黑暗圣堂武士, label: Dark Templar }

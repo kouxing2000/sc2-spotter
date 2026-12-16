@@ -31,16 +31,16 @@ steps:
   - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
   - { supply: 22, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
-  - { supply: 26, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 26, item: STALKER, say: 追猎者, label: Stalker, chrono: true }
   - { supply: 29, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 31, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 33, item: STALKER, say: 第二个追猎者, label: Stalker }
-  - { supply: 36, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 36, item: BLINKTECH, say: 闪烁, label: Blink, chrono: true }
   - { supply: 40, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
   - { supply: 40, item: GATEWAY, say: 第三个传送门, label: Gateway }
-  - { supply: 53, item: OBSERVER, say: 观察者, label: Observer }
+  - { supply: 53, item: OBSERVER, say: 观察者, label: Observer, chrono: true }
   - { supply: 54, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 62, item: FORGE, say: 锻炉, label: Forge }
@@ -48,7 +48,7 @@ steps:
   - { supply: 74, item: GATEWAY, say: 第四个传送门, label: Gateway }
   - { supply: 74, item: GATEWAY, say: 第五个传送门, label: Gateway }
   - { supply: 74, item: GATEWAY, say: 第六个传送门, label: Gateway }
-  - { supply: 81, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 81, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1, chrono: true }
   - { supply: 81, item: ROBOTICSBAY, say: 机械研究所, label: Robotics Bay }
   - { supply: 87, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
 # Blink stalkers and chargelots with colossi, an immortal, an observer and a warp prism.

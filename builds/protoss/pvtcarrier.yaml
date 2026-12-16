@@ -15,7 +15,7 @@
 # three cannons ~7:40, eight gateways and the templar archives ~9:03, archons, the fourth ~9:58.
 # Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
 # so one lost in a fight would hold the tracker back: adept, 2026-12-04).
-# Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply), the
+# Left out: probes and their chrono boosts (auto_worker), the pylons after the second (auto_supply), the
 # high templar and archons at 9:40 (in `army:`; ARCHON is not trained, two templar merge).
 # `copilot play --build pvtcarrier`. Format: see stargate.yaml.
 name:
@@ -35,21 +35,21 @@ steps:
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 26, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
   - { supply: 33, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
-  - { supply: 33, item: ORACLE, say: 先知，去侦查、打农民, say_en: "an Oracle: scout and hit the SCVs", label: Oracle }
+  - { supply: 33, item: ORACLE, say: 先知，去侦查、打农民, say_en: "an Oracle: scout and hit the SCVs", label: Oracle, chrono: true }
   - { supply: 44, item: PHOENIX, say: 凤凰, label: Phoenix }
   - { supply: 50, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
   - { supply: 50, item: STARGATE, say: 第二个星门, label: Stargate }
   - { supply: 54, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
   - { supply: 54, item: SHIELDBATTERY, say: 第二个护盾充能器, label: Shield Battery }
   - { supply: 54, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
-  - { supply: 58, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 58, item: CARRIER, say: 航母, label: Carrier, chrono: true }
   - { supply: 64, item: ZEALOT, say: 狂热者, label: Zealot }
-  - { supply: 72, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 72, item: CARRIER, say: 第二个航母, label: Carrier, chrono: true }
   - { supply: 72, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 78, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 78, item: GATEWAY, say: 第三个传送门, label: Gateway }
@@ -58,8 +58,8 @@ steps:
   - { supply: 82, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
   - { supply: 82, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 83, item: FORGE, say: 锻炉, label: Forge }
-  - { supply: 91, item: CHARGE, say: 狂热者冲锋, label: Charge }
-  - { supply: 94, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
+  - { supply: 91, item: CHARGE, say: 狂热者冲锋, label: Charge, chrono: true }
+  - { supply: 94, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1, chrono: true }
   - { supply: 104, item: PHOTONCANNON, say: 光子炮, label: Photon Cannon }
   - { supply: 104, item: PHOTONCANNON, say: 第二个光子炮, label: Photon Cannon }
   - { supply: 104, item: PHOTONCANNON, say: 第三个光子炮, label: Photon Cannon }

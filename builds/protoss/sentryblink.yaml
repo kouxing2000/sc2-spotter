@@ -38,7 +38,7 @@ steps:
   - { supply: 29, item: STALKER, say: 第三个追猎者, label: Stalker }
   - { supply: 33, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
   - { supply: 34, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
-  - { supply: 39, item: BLINKTECH, say: 闪烁, label: Blink }
+  - { supply: 39, item: BLINKTECH, say: 闪烁, label: Blink, chrono: true }
   - { supply: 39, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 50, item: ROBOTICSFACILITY, say: 机械台, label: Robotics Facility }
   - { supply: 53, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }

@@ -26,14 +26,14 @@ steps:
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 27, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
-  - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept, chrono: true }
   - { supply: 33, item: ADEPT, say: 第三个使徒, label: Adept }
-  - { supply: 37, item: ORACLE, say: 先知, label: Oracle }
+  - { supply: 37, item: ORACLE, say: 先知, label: Oracle, chrono: true }
   - { supply: 40, item: GATEWAY, say: 第二个传送门, label: Gateway }
-  - { supply: 42, item: ORACLE, say: 第二个先知, label: Oracle }
+  - { supply: 42, item: ORACLE, say: 第二个先知, label: Oracle, chrono: true }
   - { supply: 48, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 49, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 49, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
@@ -43,8 +43,8 @@ steps:
   - { supply: 59, item: GATEWAY, say: 第四个传送门, label: Gateway }
   - { supply: 60, item: GATEWAY, say: 第五个传送门, label: Gateway }
   - { supply: 60, item: GATEWAY, say: 第六个传送门, label: Gateway }
-  - { supply: 62, item: BLINKTECH, say: 闪烁, label: Blink }
-  - { supply: 62, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 62, item: BLINKTECH, say: 闪烁, label: Blink, chrono: true }
+  - { supply: 62, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1, chrono: true }
 # The 6:10 push: blink stalkers with two oracles (the adepts are the opening's, in the steps).
 army:
   STALKER: 8

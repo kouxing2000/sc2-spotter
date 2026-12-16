@@ -60,6 +60,9 @@ class Services:
     build_time: Callable[[str], float | None] | None = None  # game seconds
     # the build's current step with its cost (Copilot._build_step)
     build_step: Callable[[], NextStep | None] | None = None
+    # what the build and its plan's next phase wait for: unit or upgrade -> plan | chrono |
+    # build (Copilot._key_path, copilot/coach/key_path.py; auto_chrono, deviation 340)
+    key_path: Callable[[Snapshot], Mapping[str, str]] | None = None
     assist_mode: Callable[[str], str] | None = None  # a macro behavior's mode (off/remind/auto)
     # the coach's numbers: the gas the build wants soon and what waits on gas (auto_gas,
     # deviation 163); supply a second the production takes, and could start now (169, 172)

@@ -226,11 +226,12 @@ def test_protoss_settings() -> None:
 def test_pylon_wording_and_chrono_voice() -> None:
     assert MSG.reminder("supply_soon") == "快卡人口了，造水晶塔"
     assert MSG.reminder("supply_blocked") == "卡人口！造水晶塔"
-    assert MSG.reminder("chrono_ready") == "可以星空加速"
-    assert MSG.name("auto_chrono") == "自动星空加速" and MSG.name("auto_supply") == "自动水晶塔"
+    assert MSG.reminder("chrono_target") == "星空加速{building}：{item}"  # deviation 340
+    assert MSG.name("auto_chrono") == "星空加速" and MSG.name("auto_supply") == "自动水晶塔"
     assert MSG.unit_name("WARPGATE") == "折跃门"
     terran = load_messages(race="terran")  # the shared words stay for Terran
-    assert terran.reminder("supply_soon") == "快卡人口了" and "chrono_ready" not in terran.reminders
+    assert terran.reminder("supply_soon") == "快卡人口了"
+    assert "chrono_target" not in terran.reminders
 
 
 def test_auto_chrono_config_from_an_override_and_bad_names(tmp_path: Path) -> None:
@@ -373,10 +374,11 @@ def test_chrono_step_retargets_or_waits_and_is_done_next_step() -> None:
 def test_chrono_remind_once_per_cooldown() -> None:
     c = chrono()
     own = [nexus(orders=[OrderView(TRAIN_PROBE)])]
-    assert c.remind(snapshot(own, loop=100)) == "chrono_ready"
+    assert c.remind(snapshot(own, loop=100)) == "chrono_target"
+    assert c.words == "星空加速星灵枢纽：探机"  # the building and what for (deviation 340)
     assert c.remind(snapshot(own, loop=120)) is None  # within remind_cooldown_s (20 s)
     later = 100 + seconds_to_loops(SETTINGS.auto_chrono.remind_cooldown_s)
-    assert c.remind(snapshot(own, loop=later)) == "chrono_ready"
+    assert c.remind(snapshot(own, loop=later)) == "chrono_target"
     assert chrono().remind(snapshot([nexus()], loop=100)) is None  # nothing busy
 
 
@@ -496,7 +498,7 @@ def test_chrono_remind_mode_speaks_and_off_is_silent() -> None:
     for _ in range(3):
         _, sent = game.tick()
         assert not [c for _, c in sent if c.ability_id == CHRONO]
-    assert (MSG.reminder("chrono_ready"), False) in game.speaker.lines
+    assert ("星空加速星灵枢纽：探机", False) in game.speaker.lines  # deviation 340
     game.chat = ["!chrono off"]
     game.tick()
     before = len(game.speaker.lines)

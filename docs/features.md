@@ -63,6 +63,13 @@ The README's animation shows micro in real time: a High Templar storms marines h
 - **Auto cancel** (`!cancel`, all three races): cancels what is about to die before it is done: buildings in progress and Zerg cocoons. A building gives back 75% and a Zerg drone comes back; a cocoon gives back its unit. Research, units in training and upgrades such as Lair or Orbital Command are refunded by the game when the building dies, so they are not cancelled. On remind it says "Cancel it now!".
 - **Auto deploy** (`!deploy`, all three races): Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move, each kind at its own place. Liberators are left to you (Steven, 2026-12-14: where the circle goes is a tactical call; `macro.auto_deploy.units.LIBERATOR.auto`).
 - **Auto queens** (`!queens`): one Queen injecting per Hatchery, plus two for creep. **Auto creep** (`!creep`): the creep Queens place tumors, and the tumors spread. While a fight is at your base (as for join fights), no Queen is sent to place a tumor, and a Queen walking home attack-moves instead.
+- **Chrono boost** (`!chrono`, Protoss, label `AI-chrono`; Steven, 2026-12-15): a Nexus with 50 energy boosts a busy building, first what the build and its plan wait for (the key path):
+  - a building making what the plan's next phase needs (masscarrier's attack: eight Carriers and +1 air weapons), or a build step marked `chrono: true` (where the build's source chrono boosts it: masscarrier's Adept, Void Ray, first four Carriers and +2 air weapons);
+  - then any other unfinished unit or upgrade step of the build (Warp Gate research, the first Carrier, Blink, Charge);
+  - of several, the one whose item finishes latest; then the rest in a fixed order: research, Robotics Facilities and Stargates, Nexuses (probes), Warp Gates.
+  - Each Nexus that can cast takes the next building in that order, so nothing off the key path is boosted while a key-path building waits. Energy is not saved up for a key-path building that is boosted already.
+  - `auto` casts it and shows `AI-chrono: Carrier` (what for) on the boosted building while the boost lasts. `remind` casts nothing: it says which building and what for, "Chrono Boost the Stargate: Carrier", with `Chrono: Stargate (Carrier)` on the screen, at most every 20 seconds. `!status` says "Chrono boost remind".
+  - `races.protoss.auto_chrono.key_path: false` keeps only the fixed order (as before 2026-12-15).
 - **Auto scan** (`!scan`): scans for cloaked units and for unseen enemies on high ground.
 - **Auto oracle beam off** (`!beam`): turns the Oracle's beam off when it has no target; turning it on stays yours.
 - **Safe shades** (`!shade`): cancels an Adept's shade when it would lose the fight.

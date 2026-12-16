@@ -10,7 +10,7 @@
 # Idea: gate, nexus, core; two adepts (~2:10, ~2:35) and a stargate at ~2:20 for one void ray at
 # ~3:05; the twilight at ~3:25, gates 2-4 and resonating glaives at ~3:50; the third nexus at
 # ~4:05; adepts from every gate: 4 at ~4:20, 8 at ~4:45, 10 at ~5:05; then a robotics facility,
-# a forge and a shield battery by ~6:00. Left out: probes (auto_worker), chrono boosts, the
+# a forge and a shield battery by ~6:00. Left out: probes and their chrono boosts (auto_worker), the
 # pylons after the third, four sentries at ~5:35 (the army: section asks for two), and adepts
 # 5-10 as steps: a step counts the adepts alive, and harassing adepts die (simtest 2026-12-04:
 # with steps for 8, 9 and 10 adepts the tracker sat behind from 5:24 and the coach skipped two;
@@ -35,16 +35,16 @@ steps:
   - { supply: 21, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 26, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
-  - { supply: 33, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 33, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray, chrono: true }
   - { supply: 41, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 42, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 45, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 45, item: GATEWAY, say: 第四个传送门, label: Gateway }
-  - { supply: 45, item: ADEPTPIERCINGATTACK, say: 光刃, label: Resonating Glaives }
+  - { supply: 45, item: ADEPTPIERCINGATTACK, say: 光刃, label: Resonating Glaives, chrono: true }
   - { supply: 46, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 48, item: ADEPT, say: 第三个使徒，之后每个传送门一直出使徒, say_en: "third Adept; keep every gate making Adepts", label: Adept }
   - { supply: 48, item: ADEPT, say: 第四个使徒, label: Adept }

@@ -84,7 +84,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 | Auto prismatic alignment (`auto_prismatic`) | Void Rays turn on Prismatic Alignment against armored targets. | `!prismatic` | `auto` |
 | Auto guardian shield (`auto_shield`) | Sentries cast Guardian Shield when the army around them is shot by ranged units. | `!shield` | `auto` |
 | Auto oracle beam off (`auto_beam`) | Turns an Oracle's beam off when it has had nothing to shoot for a while, to save energy. | `!beam` | `auto` |
-| Auto chrono boost (`auto_chrono`) | Nexuses use Chrono Boost on busy buildings, research first. | `!chrono` | `auto` |
+| Chrono boost (`auto_chrono`) | Nexuses use Chrono Boost on busy buildings, first on what the build and its plan wait for; on remind it says which building and what for. | `!chrono` | `auto` |
 
 **Zerg**
 

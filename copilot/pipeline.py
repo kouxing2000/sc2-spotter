@@ -35,6 +35,7 @@ from typing import Any, TypeVar
 from copilot.coach import rules_build
 from copilot.coach.build_tracker import BuildOrder, BuildStatus
 from copilot.coach.facts import GameFacts
+from copilot.coach.key_path import key_items
 from copilot.coach.library import Library, choose_build, load_library
 from copilot.coach.messages import Messages, load_messages
 from copilot.coach.rules import Coach
@@ -229,6 +230,7 @@ class Copilot:
             cost_of=lambda name: self.facts.costs.get(name),
             build_time=lambda name: self.facts.times.get(name),
             build_step=self._build_step,
+            key_path=self._key_path,
             assist_mode=self.switches.mode,
             gas_soon=self.coach.gas_soon,
             gas_wait=self.coach.gas_wait,
@@ -377,6 +379,14 @@ class Copilot:
             supply_cost=self.facts.supply.get(step.item, 0.0) if step.kind == "unit" else 0.0,
             at_start=step.supply is not None and start is not None and step.supply <= start,
         )
+
+    def _key_path(self, snap: Snapshot) -> dict[str, str]:
+        """What the build and its plan's next phase wait for (copilot/coach/key_path.py;
+        auto_chrono, deviation 340): the coach's build and plan as the coach left them."""
+        plan = self.coach.plan
+        nxt = plan.at + 1 if plan is not None else 0
+        phase = plan.phases[nxt] if plan is not None and nxt < len(plan.phases) else None
+        return dict(key_items(self.coach.build, phase, snap))
 
     def _peek_status(self) -> BuildStatus | None:
         """The build's status in the last snapshot without the coach's update (BuildTracker
@@ -709,7 +719,10 @@ class Copilot:
                 continue
             key = self._guarded(behavior_id, snap, None, reminds.remind, snap)
             if key is not None:
-                self.speaker.say(self.messages.reminder(key), priority=50, rule=key)
+                # its own words for this line (auto_chrono: the building and what for), else
+                # the key's
+                words = self.hooks.words_of(behavior_id) or self.messages.reminder(key)
+                self.speaker.say(words, priority=50, rule=key)
                 screen = self.hooks.screen_of(behavior_id)  # its ASCII numbers (auto_gas)
                 if screen is not None:
                     self.coach.show(screen, snap.time)

@@ -25,6 +25,8 @@ FEATURES = {
     "auto_supply.money_hold": "macro.auto_supply.max_hold_s: money held for the supply building",
     "auto_supply.urgent_hold": "macro.auto_supply.urgent_hold: hold longer near a block (170)",
     "auto_supply.pylon_placement": "races.protoss.pylon_placement: spread pylons (deviation 100)",
+    "auto_chrono.key_path": "races.protoss.auto_chrono.key_path: what the build and its plan "
+    "wait for is boosted first (deviation 340; protoss_build's chrono_key_path check)",
     "auto_supply.repower": "races.protoss.repower: a pylon for unpowered buildings (deviation 103)",
     "auto_supply.safe_placement": "macro.placement.safe: no building near one lost lately or in "
     "a visible enemy's reach, for auto_supply and auto_step (deviation 295)",

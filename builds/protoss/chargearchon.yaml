@@ -29,21 +29,21 @@ steps:
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 22, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 22, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 28, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 29, item: STALKER, say: 追猎者, label: Stalker }
   - { supply: 37, item: ADEPT, say: 第二个使徒, label: Adept }
-  - { supply: 39, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 39, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray, chrono: true }
   - { supply: 45, item: GATEWAY, say: 第二个传送门, label: Gateway }
-  - { supply: 47, item: ORACLE, say: 先知, label: Oracle }
+  - { supply: 47, item: ORACLE, say: 先知, label: Oracle, chrono: true }
   - { supply: 53, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
   - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 55, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
   - { supply: 57, item: FORGE, say: 锻炉, label: Forge }
   - { supply: 57, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
-  - { supply: 61, item: CHARGE, say: 冲锋, label: Charge }
-  - { supply: 61, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 61, item: CHARGE, say: 冲锋, label: Charge, chrono: true }
+  - { supply: 61, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1, chrono: true }
   - { supply: 61, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 61, item: GATEWAY, say: 第四个传送门, label: Gateway }
   - { supply: 62, item: GATEWAY, say: 第五个传送门, label: Gateway }

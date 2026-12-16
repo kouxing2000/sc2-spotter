@@ -31,18 +31,18 @@ steps:
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
   - { supply: 30, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
-  - { supply: 33, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 33, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray, chrono: true }
   - { supply: 40, item: ADEPT, say: 第三个使徒, label: Adept }
   - { supply: 40, item: PYLON, say: 第三个水晶塔, label: Pylon }
   - { supply: 44, item: GATEWAY, say: 第二个传送门, label: Gateway }
   - { supply: 46, item: ORACLE, say: 先知, label: Oracle }
   - { supply: 51, item: PYLON, say: 第四个水晶塔, label: Pylon }
   - { supply: 53, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
-  - { supply: 53, item: VOIDRAY, say: 第二个虚空辉光舰, label: Void Ray }
+  - { supply: 53, item: VOIDRAY, say: 第二个虚空辉光舰, label: Void Ray, chrono: true }
   - { supply: 55, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 55, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
   - { supply: 63, item: STARGATE, say: 第二个星门, label: Stargate }
@@ -50,10 +50,10 @@ steps:
   - { supply: 71, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
   - { supply: 71, item: VOIDRAY, say: 第三个虚空辉光舰, label: Void Ray }
   - { supply: 81, item: VOIDRAY, say: 第四个虚空辉光舰, label: Void Ray }
-  - { supply: 83, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1 }
+  - { supply: 83, item: PROTOSSGROUNDWEAPONSLEVEL1, say: 地面攻击一级, label: Ground Weapons 1, chrono: true }
   - { supply: 90, item: GATEWAY, say: 第三个传送门, label: Gateway }
   - { supply: 90, item: GATEWAY, say: 第四个传送门, label: Gateway }
-  - { supply: 90, item: CHARGE, say: 冲锋, label: Charge }
+  - { supply: 90, item: CHARGE, say: 冲锋, label: Charge, chrono: true }
   - { supply: 90, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
   - { supply: 90, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
   - { supply: 95, item: TEMPLARARCHIVE, say: 圣堂文献馆, label: Templar Archives }
@@ -61,8 +61,8 @@ steps:
   - { supply: 99, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
   - { supply: 122, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
   - { supply: 122, item: STARGATE, say: 第三个星门, label: Stargate }
-  - { supply: 125, item: VOIDRAY, say: 第五个虚空辉光舰, label: Void Ray }
-  - { supply: 125, item: VOIDRAY, say: 第六个虚空辉光舰, label: Void Ray }
+  - { supply: 125, item: VOIDRAY, say: 第五个虚空辉光舰, label: Void Ray, chrono: true }
+  - { supply: 125, item: VOIDRAY, say: 第六个虚空辉光舰, label: Void Ray, chrono: true }
 # Void rays first, chargelots and storm with them (the source's army at ~8:00: void rays,
 # zealots, three high templar, two archons, an oracle). HIGHTEMPLAR's share is the ones kept for
 # storm; ARCHON is merged from them (idle warp gates are asked for High Templar).

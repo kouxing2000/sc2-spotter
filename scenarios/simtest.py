@@ -89,6 +89,7 @@ from scenarios.sim_tally import (
     expected,
     held_for_step,
     idle_why,
+    note_firsts,
     observe,
     report,
     totals,
@@ -139,6 +140,7 @@ class SimPlayer:
         self.hands: Hands | None = None
         self.finished = False
         self._next_think = 0.0
+        self._next_firsts = 0.0  # _firsts: once a game second
         self._next_produce = 0.0
         self._next_army = 0.0
         self._never_came = NeverCame()
@@ -925,6 +927,7 @@ class SimPlayer:
             return
         said, self._said = self._said, []
         self._heard_now += said
+        self._firsts(bot, snap)
         obs = observe(bot, snap, said, self._mode_of(bot), self._expected(bot), self._took_held_at)
         self._tally(bot, obs)
         obs.said = [rule for rule, _ in said]
@@ -933,6 +936,17 @@ class SimPlayer:
         for name, note in self.detectors.step(obs):
             mark = bot.copilot.mark(note, snap, source="simtest", detector=name)
             self.results.marks.append({"clock": mark["clock"], "detector": name, "note": note})
+
+    def _firsts(self, bot: CopilotBot, snap: Any) -> None:
+        """Results.firsts and plan_phases, once a game second (deviation 340's measurement)."""
+        t, r = bot.time, self.results
+        if t < self._next_firsts:
+            return
+        self._next_firsts = t + 1.0
+        note_firsts(r.firsts, t, snap)
+        plan = bot.copilot.coach.plan
+        if plan is not None and len(r.plan_phases) <= plan.at:
+            r.plan_phases.append([round(t, 1), plan.phase.label])
 
     def _mode_of(self, bot: CopilotBot) -> Callable[[str], str]:
         return lambda assist: self.mode(bot, assist)

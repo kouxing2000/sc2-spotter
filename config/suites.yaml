@@ -114,7 +114,7 @@ lean:
       - protoss_macro: scenario protoss_macro
         covers: [idle_worker, auto_supply, auto_worker, auto_chrono, coach]
       - protoss_build: scenario protoss_build
-        covers: [load, auto_supply, auto_worker, idle_worker, auto_chrono, coach]
+        covers: [load, auto_supply, auto_worker, idle_worker, auto_chrono, auto_chrono.key_path, coach]
       - zerg_queens: scenario zerg_queens
         covers: [auto_queens, auto_inject, auto_creep]
       - zerg_macro: scenario zerg_macro

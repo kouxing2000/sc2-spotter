@@ -24,7 +24,7 @@ suggest:
   STARGATE: [VOIDRAY, ORACLE]
 
 # energy_ready: none. A nexus's energy is auto_chrono's (it casts on auto; on remind it says
-# "可以星空加速"); a coach line as well would double it.
+# which building to boost and what for, "星空加速星门：航母"); a coach line as well would double it.
 casters: {}
 
 # Said with "next" and "make". SC2 Standard layout. All unverified: check each in the game
@@ -150,11 +150,17 @@ auto_chrono:
   restore: keep
   color: [160, 120, 255]
   label: AI-chrono
-  remind_cooldown_s: 20.0
+  remind_cooldown_s: 20.0    # remind: "星空加速星门：航母" (the building and what for) at most this often
   energy: 50.0               # one Chrono Boost (unverified)
   keep_energy: 0.0           # kept for Strategic Recall / Battery Overcharge; 0: chrono it all
+  # The key path first (Steven, 2026-12-15: "对开关分清楚是提醒还是自动帮忙加速，这种关键路径上的东西
+  # 都可以用来加速"; deviation 340): a busy building making what the plan's next phase waits for
+  # or a step marked `chrono: true`, then any other unfinished unit or upgrade step of the build;
+  # within each the item that finishes latest; then `targets` below. false: `targets` only.
+  key_path: true
   # Busy buildings to boost, most wanted first: research and tech, army, probes, warp gates
   # (only while every powered warp gate is on cooldown: the game cannot say which one is).
+  # With key_path, the order of what the build does not wait for.
   targets:
     - CYBERNETICSCORE
     - FORGE

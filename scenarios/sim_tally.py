@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 
+from copilot.snapshot import WORKERS
 from copilot.telemetry.refusals import unexpected
 from scenarios.sim_detectors import CoachLine, Observation
 from scenarios.sim_races import pending, raw_orders
@@ -116,9 +117,25 @@ class Results:
     idle_seen: list[dict[str, Any]] = field(default_factory=list)
     end_s: float | None = None
     notes: list[str] = field(default_factory=list)
+    # game seconds each upgrade was first researched and each unit type (no building, no
+    # worker) first out, and each plan phase began: [seconds, label] (auto_chrono's key path is
+    # measured by these, deviation 340)
+    firsts: dict[str, float] = field(default_factory=dict)
+    plan_phases: list[list[Any]] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- counting (pure)
+
+
+def note_firsts(firsts: dict[str, float], t: float, snap: Any) -> None:
+    """Results.firsts: each upgrade researched and each unit type out (finished; no building,
+    no worker) the first time it is seen, at `t` game seconds."""
+    for name in snap.upgrades:
+        firsts.setdefault(name, round(t, 1))
+    for u in snap.own.values():
+        if u.is_structure or u.build_progress < 1.0 or u.type_name in WORKERS:
+            continue
+        firsts.setdefault(u.type_name, round(t, 1))
 
 
 class Needs:

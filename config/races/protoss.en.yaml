@@ -1,7 +1,7 @@
 # Protoss voice words in English, merged onto config/messages.en.yaml when you play Protoss.
 # Keys: energy, unit_names, names, reminders.
 names:
-  auto_chrono: "Auto chrono boost"
+  auto_chrono: "Chrono boost"         # its mode follows (!status: "Chrono boost remind"; deviation 340)
   auto_supply: "Auto pylons"
   auto_shield: "Auto guardian shield"
   auto_feedback: "Auto feedback"
@@ -10,7 +10,9 @@ names:
   auto_prismatic: "Auto prismatic alignment"
 reminders:
   worker: "a Probe"
-  chrono_ready: "Chrono boost ready"           # auto_chrono on remind
+  # auto_chrono on remind: the building it would boost and what for (deviation 340)
+  chrono_target: "Chrono Boost the {building}: {item}"
+  chrono_building: "Chrono Boost the {building}"    # what it makes has no words
   guardian_shield: "Guardian Shield"        # auto_shield on remind: the army is shot by ranged units
   feedback_ready: "Feedback ready"              # auto_feedback on remind: an enemy caster with energy in range
   beam_idle: "You can turn the Oracle beam off"          # auto_beam on remind: the beam is on, nothing near
@@ -79,5 +81,9 @@ upgrade_names:
   DARKTEMPLARBLINKUPGRADE: "Shadow Stride"
   VOIDRAYSPEEDUPGRADE: "Flux Vanes"
   PHOENIXRANGEUPGRADE: "Anion Pulse-Crystals"
+  # the rest a chrono target may research (auto_chrono's remind line, deviation 340)
+  GRAVITICDRIVE: "Gravitic Drive"
+  OBSERVERGRAVITICBOOSTER: "Gravitic Boosters"
+  TEMPESTGROUNDATTACKUPGRADE: "Tectonic Destabilizers"
   # other research the builds name (2026-12-04)
   WARPGATERESEARCH: "Warp Gate Research"

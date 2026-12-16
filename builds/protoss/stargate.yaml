@@ -8,7 +8,8 @@
 # A step is done when you have as many of the item as the steps up to it ask for (on top of what
 # the game starts with), counting ones on the way. Upgrades: done once research starts.
 # While auto_supply is on auto, the copilot places the pylons: pylon steps are skipped. A gateway
-# that became a warp gate still counts as a gateway.
+# that became a warp gate still counts as a gateway. Optional `chrono: true` on a unit or upgrade
+# step: the build's source chrono boosts it (builds/protoss/README.md; this example has no source).
 name:
   zh: "神族打虫族：开矿星门先知（示例）"
   en: "PvZ: expand into a stargate oracle (example)"

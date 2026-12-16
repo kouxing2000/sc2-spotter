@@ -141,6 +141,18 @@ Besides the timings, for every build (none needed):
   A rush or a proxy holds the plan's harass and attack for 90 s, unless the army is clearly ahead.
 - Otherwise only what is new since the last report, at most every 60 s (`coach.scout.report_new_only`; Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): "又开了一个分矿" when more of their town halls stand off their start locations than were said, "新发现：感染深渊" for a building type seen the first time (by its form: a lair is a hatchery, a warp gate a gateway), both in one line when both are new. Never gas, supply, static defense (crawlers, cannons, turrets, bunkers, batteries) or a count; nothing new, nothing said. On screen: `SCOUT: seen 0:12 ago | nat 1:40 | new 9:39: Infestationpit`. `report_new_only: false` gives the old whole list each time ("看到了：两个气矿，已开分矿，一个兵营").
 
+## Chrono Boost on the key path: `chrono: true`
+
+Steven, 2026-12-15: "对开关分清楚是提醒还是自动帮忙加速，这种关键路径上的东西都可以用来加速" (deviation 340). auto_chrono (`!chrono off|remind|auto`) boosts first what the build and its plan wait for: what the plan's next phase needs (`when: { CARRIER: 8, PROTOSSAIRWEAPONSLEVEL1: done }`) and the steps marked `chrono: true`, then the build's other unit and upgrade steps not finished yet, then its fixed order (`config/races/protoss.yaml`, `auto_chrono.targets`). Details: `docs/features.md`, Macro.
+
+```yaml
+  - { supply: 54, item: CARRIER, say: 航母, label: Carrier, chrono: true }
+```
+
+- `chrono: true` (optional, Protoss only): the build's source chrono boosts this step. Only on a unit or an upgrade that a building Chrono Boost speeds makes (a Nexus, Gateway, Warp Gate, Robotics Facility, Stargate, Forge, Cybernetics Core, Twilight Council, Robotics Bay, Fleet Beacon, Templar Archives, Dark Shrine); checked when the file loads.
+- It counts until as many of the item are finished as the steps up to it ask for (the fourth carrier step: four carriers out), an upgrade until it is researched.
+- Filled in from each build's source (2026-12-15, Spawning Tool): a step is marked where the source's line says "Item (Chrono Boost)" and the item is one of our steps at the same supply. Left out: probes (no step: auto_worker), "Chrono Boost" lines that name no unit or upgrade (`carrier`'s "Action" and "Pylon", `phoenix`'s 4:20 "Twilight Council, Forge"), and the builds without a source or whose source has none (`3gatestalker`, `stargate`, `robo`, `blink`, `onebase`).
+
 ## Two languages (Steven, 2026-11-27)
 
 The coach speaks Chinese or English (game.language, `--lang en`, the window's 中文 / English).

@@ -12242,3 +12242,65 @@ lean 里加了 `map_bases`（神族，covers coach、coach.map_bases、auto_step
 - `read_map_points` 在 Simple64 上把对面的分矿当成我们的三矿，没改；只是计划在少于 3 个矿时不用三矿的点。盟友那条“打对面的矿”（`ENEMY_BASES`）还会看 `enemy_third`，只在团队局用。
 - 后来空出来的矿（打掉对面的分矿）不算。
 - **`copilot play` 1v1 默认就是 Simple64**（`game.map: Simple64`，启动窗口也把 Simple64 排第一）。今天选一个宏观 build（masscarrier、pvtcarrier、tvtstd……）在 Simple64 上，开局什么提醒都没有，只有教练这句“这张图只有两个矿……”。要不要在启动窗口或命令行选 build 时提醒“这个 build 要 N 个矿，这张图只有两个”、或者自动换 Simple96 / Simple128，等 Steven 定；这次只加了教练这句和 `map_bases` 事件，没改地图。
+
+## 星空加速先加速关键路径，提醒说加速哪个（2026-12-15；偏差 340）
+
+Steven 看了 masscarrier 那局（`runs/20261215-204223`：33 次加速，控制核心 15、星门 10、星灵枢纽 5、舰队航标 2），问副驾能不能“识别一些关键的路径或者技能，自动去加速，或者是提醒玩家去加速”，同意的做法是“对开关分清楚是提醒还是自动帮忙加速，这种关键路径上的东西都可以用来加速”。
+
+### 做了什么
+
+- `copilot/coach/key_path.py`（新）：build 和作战计划在等什么，和种族无关。`key_items(build, next_phase, snap)` 给每个物品一个理由：`plan`（作战计划下一阶段的 `when` 还没满足的兵和研究，例如 masscarrier 进攻的 `{ CARRIER: 8, PROTOSSAIRWEAPONSLEVEL1: done }`）、`chrono`（build 里标了 `chrono: true`、还没完成的步骤）、`build`（build 里别的还没完成的兵和研究步骤）。兵按造好的算（`unit_forms.base_form`，折跃棱镜两种形态都算），第 N 个同名步骤要 N 个造好；研究按研究完。建筑在造什么，用已装的 burnysc2 的 `TRAIN_INFO`、`RESEARCH_INFO` 反查命令的 ability（202 个，没有冲突；规则 3）。
+- `copilot/races/protoss_chrono.py`：`targets` 的排序改成三层：`plan` 和 `chrono` 一层，`build` 一层，其余按原来的 `targets` 固定顺序。同一层里先加速最晚造好的那个：剩余时间 = (1 − 进度) × 造这个东西要的时间；进度在 `bot_query` 里从原始 proto 的 `orders[0].progress` 读（`OrderView` 没有进度），时间用 `GameFacts`（`Services.build_time`）。每个能放的星灵枢纽按这个顺序各挑下一个，所以关键路径上有建筑在等时，不会先加速不在路径上的（第 4 条）；不为已经在加速的关键建筑多留能量，`keep_energy` 以外不囤。`races.protoss.auto_chrono.key_path: false` 回到原来的固定顺序（和 master 一样的排序）。
+- 接线：`Services.key_path`（`copilot/micro/base.py`）由 `Copilot._key_path` 给：教练的 build 和作战计划的下一阶段（`plan.at + 1`，最后一阶段时没有）。
+- build 文件的 `chrono: true`（`copilot/coach/build_tracker.py` 的 `BuildStep.chrono`）：只能是 true/false，只有神族 build 能写，物品必须是星空加速能加速的建筑造的兵或研究（`key_path.BOOSTABLE`），读 build 时检查。按每个 build 头上写的 Spawning Tool 来源填（2026-12-15 打开每一页对过人口和物品）：来源那一行写“物品 (Chrono Boost)”、又是我们同人口的步骤才标。masscarrier：7 使徒、12 虚空、18/21/23/26 航母、35 空中攻击二级（来源不加速空中攻击一级，也不加速折跃门科技）；3gateblink、adept、blinkcolossus、carrier、chargearchon、dtprism、oracleblink、phoenix、pvtcarrier、sentryblink、tempest、voidray 各按来源。没标的：探机（不是步骤，auto_worker 管）；carrier 来源的 “Action (Chrono Boost)”、“Pylon (Chrono Boost)” 两行，phoenix 来源 4:20 的 “Twilight Council (Chrono Boost), Forge (Chrono Boost)”（写的是建筑，不知道加速它们在造的什么）；3gatestalker 的来源没有加速；stargate、robo、blink、onebase 没有来源。格式写在 `builds/protoss/README.md`。
+- 提醒和自动分清楚：
+  - `auto` 放加速，被加速的建筑上画 `AI-chrono: Carrier`（ASCII，S4），加速期间一直在（`BOOSTED` buff，或者刚放的 `pending_s` 内）。新的 hook `ShowsLabels`（`copilot/micro/hooks.py`），`copilot/overlay/draw.py` 画。
+  - `remind` 不放，说加速哪个建筑、为了什么：“星空加速星门：航母”“星空加速控制核心：空中攻击一级”（英文 “Chrono Boost the Stargate: Carrier”），不知道在造什么时“星空加速折跃门”；屏幕上 `Chrono: Stargate (Carrier)`；`remind_cooldown_s`（20 秒）一次。原来的 `chrono_ready`（“可以星空加速”）换成 `chrono_target`、`chrono_building`。说的话由行为自己组好，经新的 hook `SaysWords` 交给 `Copilot._remind`（规则名还是 `chrono_target`，冷却和聊天照旧）。
+  - 开关名字：“自动星空加速” / “Auto chrono boost” 改成 “星空加速” / “Chrono boost”。`!status` 是名字加状态，原来读成“自动星空加速提醒”，现在是“星空加速提醒 / 自动 / 关”；启动窗口的开关也不再是“自动……”旁边选着“提醒”。
+- 赛后摘要 `auto_chrono` 一行：`22 casts, 16 on the key path (build 1, chrono 4, plan 11)`，还有按建筑种类的次数。
+- simtest 的 `simtest.json` 加了 `firsts`（每种研究完成、每种非建筑非农民的兵第一个造好的游戏时间）和 `plan_phases`（作战计划每一阶段开始的时间），前后对比用。
+
+### 测的（simtest，前后同一个 seed，之前 = 同一份代码加 `--config` 设 `key_path: false`）
+
+masscarrier 对虫族 Medium Macro，Simple96，seed 1，10.5 分钟：
+
+| | 之前 `runs/simtest-protoss-20261215-222922` | 之后 `runs/simtest-protoss-20261215-223304` | 差 |
+|---|---|---|---|
+| 第一个航母 | 6:30 | 6:04 | 早 26 秒 |
+| 空中攻击一级 | 8:45 | 8:39 | 早 6 秒 |
+| 作战计划进攻（Carrier fleet push） | 9:41.9 | 9:37.6 | 早 4.3 秒 |
+| 折跃门科技 | 3:57 | 4:00 | 晚 3 秒（来源不加速它，标了的虚空在前） |
+| 加速 | 22 次：星门 13、星灵枢纽 5、控制核心 4 | 22 次，16 次在关键路径上（plan 11、chrono 4、build 1）：星门 12、控制核心 5、星灵枢纽 4、传送门 1 | |
+| 墙钟 | 198 秒 | 214 秒 | |
+
+3gateblink 对人族 Medium Macro，Simple96，seed 50，6.5 分钟：
+
+| | 之前 `runs/simtest-protoss-20261215-223706` | 之后 `runs/simtest-protoss-20261215-223849` | 差 |
+|---|---|---|---|
+| 折跃门科技 | 3:40 | 3:40 | 0 |
+| 闪烁 | 5:14 | 5:10 | 早 4 秒 |
+| 第一个使徒 | 2:33 | 2:24 | 早 9 秒 |
+| 作战计划“Blink into their main” | 5:14.0 | 5:10.8 | 早 3 秒 |
+| 加速 | 12 次，星灵枢纽 8 | 11 次，3 次在关键路径上（plan 2、build 1），星灵枢纽 7 | |
+| 墙钟 | 96 秒 | 96 秒 | |
+
+每个 build 只跑了一个 seed，几秒的差可能是噪声；第一个航母早 26 秒是这次最明显的。3gateblink 里星灵枢纽有能量时关键建筑多半不忙（还没开始研究），加速大多还是给了星灵枢纽。
+
+### 单测、配置、lean
+
+- `tests/test_chrono_key_path.py`（13 条）：burnysc2 反查；作战计划下一阶段的兵和研究；build 步骤到造好为止、`chrono: true` 在前；读 build 时检查 `chrono`（类型、种族、物品）；已发 build 的标记；关键路径压过固定顺序、`key_path: false` 和没接线时是原来的顺序；层和最晚造好的先；只有一个星灵枢纽有能量时给关键的；`auto` 放、标签、摘要；`remind` 说建筑和为了什么（中英文）、冷却；游戏里 `remind` 说那句、`off` 什么都不说；管线给的 build 和作战计划；开关名字。`tests/test_race_protoss.py` 里 `chrono_ready` 的几条改成新的话。
+- 配置 `races.protoss.auto_chrono.key_path: true`（`config/races/protoss.yaml`，引 Steven 的话）。`config/changed.yaml`：`copilot/coach/key_path.py` → `auto_chrono.key_path`。
+- lean：`scenarios/protoss_build.py` 加了检查 `chrono_key_path`（auto_chrono 自己数的关键路径上的加速至少一次；stargate build 有折跃门科技、先知、空中攻击这些步骤），`config/suites.yaml` 的 protoss_build covers 加 `auto_chrono.key_path`，`tests/test_suite_covers.py` 的 FEATURES 加了它。
+- 文档：`docs/assists.yaml`（README 的表重新生成）、`docs/features(.zh).md` 运营一节、`builds/protoss/README.md`、`docs/manual-test.md` 加了一节。
+
+### 检查
+
+- ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3103 个）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（`copilot/pipeline.py`、`copilot/micro/base.py`、`copilot/micro/hooks.py`、`copilot/coach/build_tracker.py`、build 文件是核心），没跑整个 lean，用 `--only` 跑了神族的项目：`runs/suite-lean-20261215-224053`，logcheck、coach、protoss_macro、protoss_pylons、protoss_build、sim-p-sentryblink 6 个全 PASS（墙钟里含等游戏锁）。protoss_build（`runs/scenario-protoss_build-20261215-224823`，游戏墙钟 78 秒）：加速 9 次，5 次在关键路径上（build 3、plan 2），新检查 `chrono_key_path` 过。
+
+### 没核实的、没做的
+
+- 画面上的 `AI-chrono: Carrier` 标签、`remind` 的那句话和屏幕上那行只在单测里核过，真对局要 Steven 看（`docs/manual-test.md` 新加的一节）。
+- 每个 build 只测了一个 seed。
+- 来源里写建筑不写物品的加速行（phoenix 4:20、carrier 的 “Action”“Pylon”）没标；以后来源页变了要重新对。
+- 不囤能量：关键建筑过几秒才开始造（例如研究还没开始）时，能量照样先给现在忙着的别的建筑。Steven 说“简单点”，这次没做预留。

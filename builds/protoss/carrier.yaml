@@ -14,7 +14,7 @@
 # cannons; the third nexus at ~5:10 behind photon cannons; carriers from both stargates.
 # The two carrier steps are ours: the source lists none, but its supply goes from 52 (4:10) to 66
 # (4:45), two carriers' 12 supply on top of probes, as in Hawk's build (two carriers at 4:41).
-# Left out: probes (auto_worker), chrono boosts, a pylon at 5:11. The source has no warp gate
+# Left out: probes and their chrono boosts (auto_worker), a pylon at 5:11. The source has no warp gate
 # research (its gateway makes one adept and one stalker). `copilot play --build carrier`.
 # Format: see stargate.yaml.
 name:
@@ -26,6 +26,8 @@ vs: [zerg, protoss]
 description:
   zh: "神族空军：一个使徒一个追猎者守家，3:10 虚空辉光舰，3:40 第二个星门，4:00 舰队航标，约 4:45 两个航母，5:10 开三矿，光子炮守家（Spawning Tool）"
   en: "Skytoss: adept and stalker at home, void ray 3:10, 2nd stargate 3:40, fleet beacon 4:00, two carriers ~4:45, third 5:10, cannons (Spawning Tool)"
+# chrono: true where the source's "(Chrono Boost)" line names a unit (deviation 340); its
+# "Action (Chrono Boost)" and "Pylon (Chrono Boost)" lines name none, so nothing for them.
 steps:
   - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
   - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
@@ -34,11 +36,11 @@ steps:
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 22, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 26, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 26, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 27, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 30, item: STALKER, say: 追猎者, label: Stalker }
   - { supply: 33, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
-  - { supply: 41, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 41, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray, chrono: true }
   - { supply: 43, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 43, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
   - { supply: 47, item: STARGATE, say: 第二个星门, label: Stargate }

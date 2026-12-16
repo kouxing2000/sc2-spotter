@@ -18,6 +18,12 @@ guard. The hook is called on the behavior as it is then, so a test that replaces
   reporting()                               scout_run: a scout of its is out and says what it
                                             sees (the coach's scout is quiet meanwhile)
   screen                                    the ASCII line shown with its remind or notice
+  words                                     the words its remind says instead of the key's
+                                            line, read when it speaks (auto_chrono: the
+                                            building and what for, deviation 340)
+  labels(snap)                              [(tag, text)]: ASCII text the overlay shows on
+                                            those units of ours, in its color (auto_chrono:
+                                            "AI-chrono: Carrier" on the boosted building)
   money_short                               auto_supply: (occasion, item) for the coach
   placement_summary()                       auto_supply: its spots, for the summary
   report()                                  the summary's line for it (a dict)
@@ -47,8 +53,10 @@ __all__ = [
     "Reports",
     "SaysLines",
     "SaysMoneyShort",
+    "SaysWords",
     "ScoutsOut",
     "SendsScout",
+    "ShowsLabels",
     "ShowsScreen",
     "SumsPlacement",
 ]
@@ -110,6 +118,16 @@ class ShowsScreen(Protocol):
 
 
 @runtime_checkable
+class SaysWords(Protocol):
+    words: str | None  # read when its remind speaks: said instead of the key's line
+
+
+@runtime_checkable
+class ShowsLabels(Protocol):
+    def labels(self, snap: Snapshot) -> list[tuple[int, str]]: ...
+
+
+@runtime_checkable
 class SaysMoneyShort(Protocol):
     money_short: tuple[int, str] | None  # read each step
 
@@ -142,6 +160,8 @@ class Hooks:
     lines: tuple[tuple[str, SaysLines], ...] = ()
     scouting: tuple[tuple[str, ScoutsOut], ...] = ()
     screen: Mapping[str, ShowsScreen] = field(default_factory=dict)
+    words: Mapping[str, SaysWords] = field(default_factory=dict)
+    labels: tuple[tuple[str, ShowsLabels], ...] = ()
     report: tuple[tuple[str, Reports], ...] = ()
     money_short: SaysMoneyShort | None = None
     placement: SumsPlacement | None = None
@@ -159,10 +179,18 @@ class Hooks:
             lines=_having(behaviors, SaysLines),
             scouting=_having(behaviors, ScoutsOut),
             screen=dict(_having(behaviors, ShowsScreen)),
+            words=dict(_having(behaviors, SaysWords)),
+            labels=_having(behaviors, ShowsLabels),
             report=_having(behaviors, Reports),
             money_short=supply if isinstance(supply, SaysMoneyShort) else None,
             placement=supply if isinstance(supply, SumsPlacement) else None,
         )
+
+    def words_of(self, behavior_id: str) -> str | None:
+        """Its own words for the remind line it gives now, when it has them."""
+        says = self.words.get(behavior_id)
+        words = says.words if says is not None else None
+        return words if isinstance(words, str) and words else None
 
     def screen_of(self, behavior_id: str) -> str | None:
         """Its ASCII screen line now, when it has one."""

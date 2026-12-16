@@ -163,6 +163,7 @@ paths:
   copilot/coach/said.py: coach
   copilot/coach/requirements.py: coach
   copilot/coach/tell.py: [coach, auto_queens]
+  copilot/coach/key_path.py: auto_chrono.key_path  # what auto_chrono boosts first (deviation 340)
   "copilot/coach/**": core
 
   # scenarios/: the harness every item runs through is core; a scenario's module, its rig,

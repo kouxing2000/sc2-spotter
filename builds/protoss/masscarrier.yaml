@@ -18,7 +18,7 @@
 # so the steps go in order. Carriers: the first four are steps (to 5:45); the source's next eight
 # (6:32-8:18) are left to `army:` (an idle stargate is asked for a carrier): a step counts living
 # carriers, so one lost in a fight would hold the tracker back (adept, 2026-12-04).
-# Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply).
+# Left out: probes and their chrono boosts (auto_worker), the pylons after the second (auto_supply).
 # `copilot play --build masscarrier`. Format: see stargate.yaml.
 name:
   zh: "神族：航母龟缩后期，满人口航母打大部队（空军）"
@@ -37,26 +37,26 @@ steps:
   - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
   - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
   - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
-  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept, chrono: true }
   - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
   - { supply: 27, item: STARGATE, say: 星门, label: Stargate }
   - { supply: 28, item: STALKER, say: 追猎者, label: Stalker }
   - { supply: 32, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
-  - { supply: 37, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 37, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray, chrono: true }
   - { supply: 43, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
   - { supply: 43, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
   - { supply: 45, item: STARGATE, say: 第二个星门, label: Stargate }
   - { supply: 49, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
   - { supply: 52, item: FORGE, say: 锻炉, label: Forge }
-  - { supply: 54, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 54, item: CARRIER, say: 航母, label: Carrier, chrono: true }
   - { supply: 54, item: PHOTONCANNON, say: 光子炮, label: Photon Cannon }
   - { supply: 54, item: PHOTONCANNON, say: 第二个光子炮, label: Photon Cannon }
-  - { supply: 66, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 66, item: CARRIER, say: 第二个航母, label: Carrier, chrono: true }
   - { supply: 68, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
-  - { supply: 68, item: CARRIER, say: 第三个航母, label: Carrier }
+  - { supply: 68, item: CARRIER, say: 第三个航母, label: Carrier, chrono: true }
   - { supply: 68, item: SHIELDBATTERY, say: 三矿护盾充能器, say_en: "a shield battery at the third", label: Shield Battery }
   - { supply: 74, item: PHOTONCANNON, say: 三矿光子炮, say_en: "a photon cannon at the third", label: Photon Cannon }
-  - { supply: 80, item: CARRIER, say: 第四个航母，之后星门一直出航母, say_en: "fourth carrier, then carriers from every stargate", label: Carrier }
+  - { supply: 80, item: CARRIER, say: 第四个航母，之后星门一直出航母, say_en: "fourth carrier, then carriers from every stargate", label: Carrier, chrono: true }
   - { supply: 82, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
   - { supply: 84, item: PHOTONCANNON, say: 第四个光子炮, label: Photon Cannon }
   - { supply: 103, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
@@ -65,7 +65,7 @@ steps:
   - { supply: 111, item: PHOTONCANNON, say: 第五个光子炮, label: Photon Cannon }
   - { supply: 111, item: PHOTONCANNON, say: 第六个光子炮, label: Photon Cannon }
   - { supply: 111, item: SHIELDBATTERY, say: 第三个护盾充能器, label: Shield Battery }
-  - { supply: 130, item: PROTOSSAIRWEAPONSLEVEL2, say: 空中攻击二级, label: Air Weapons 2 }
+  - { supply: 130, item: PROTOSSAIRWEAPONSLEVEL2, say: 空中攻击二级, label: Air Weapons 2, chrono: true }
   - { supply: 130, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
   - { supply: 136, item: PHOTONCANNON, say: 四矿光子炮, say_en: "a photon cannon at the fourth", label: Photon Cannon }
   - { supply: 136, item: PHOTONCANNON, say: 第八个光子炮, label: Photon Cannon }
