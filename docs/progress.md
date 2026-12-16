@@ -11888,3 +11888,46 @@ auto_step 替你造的建筑（你自己造的兵营、工厂也一样）SCV 死
 - 按位置认：auto_step 的命令被拒以后 45 秒内你正好在同一个位置造同一种建筑，会被当成 auto_step 的（几乎不会）。
 - 场景只演了兵营：不安全的兵营、气矿、基地只有单测；SCV 右键半截的气矿和指挥中心游戏会不会接着造，没在游戏里验证。
 - 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md` 安全放置那节的第 4 条）。
+
+## 关键建筑没了，教练提醒补（2026-12-15；偏差 304）
+
+偏差 303 那节第 5 条记的：build 进度把一步算完成以后，那个建筑被打掉也不会重新打开（“有了单位就不再打开”），auto_step 不会再造一个。Steven 2026-12-15 先定 auto_step 不补（“Leave it as is”），接着说：“如果发现是一个关键建筑会影响我们出兵什么的，那我们需要 Copilot 提醒我们去把它 rebuild 出来呀”。
+
+**做了**（`copilot/coach/rules_lost.py`，新文件；`copilot/coach/rules.py` 接上；配置 `coach.building_lost`）。只是教练说话，不发命令；三个种族一样。
+
+1. **怎么算没了**：每次评估（0.5 秒）按“种类”看我们的单位：先取 base form（`copilot/unit_forms.py`：降下的补给站是补给站、飞起来的兵营是兵营），再按种族的 aliases（`RaceProfile.canonical`：折跃门是传送门、巨型螺旋塔是螺旋塔、主巢是孵化场）。有过一个**造好的**这种建筑，现在一个都没有（在造的也没有）：从这时算没了。在造的时候就被打掉的不算有过（auto_cancel 取消的也就不算）。放下一个新的（在造也算）就结束；以后再没了，从头再说。飞起来的兵营不管游戏把它标成不标成建筑都算还在（只有“有过”要求是造好的建筑）。
+2. **哪些算关键**（没了的那一刻定）。从来不算：基地（轨道、行星要塞、虫穴、主巢都是基地）、补给建筑、气矿、防御建筑（侦查用的 `DEFENSE`：地堡、导弹塔、光子炮、护盾电池、脊针、孢子……）、挂件。算：种族 `suggest` 里的造兵建筑（兵营、工厂、星港、传送门、机械台、星门；虫族的幼虫是基地出的，没有），或者在下面这些东西的需求链里的建筑（`copilot/coach/requirements.py` 的 `needs`：游戏数据的 tech requirement 加上谁造它，一路往下）：这局见过的我们的每种单位和建筑、build 还没做的步骤（没完成、没跳过）、部队配比（build 的 `army:`、`!army`）。“谁造它”按种类往下找：农民可以在指挥中心、轨道、行星要塞造，只有行星要塞要工程站；第一版每个都往下找，结果有 SCV 工程站就算关键（单测抓到的）。例子：追猎者要控制核心，跳虫和女王要血池，星港要工厂，二攻要军械库；造过光子炮时锻炉算关键，只为已经升完的攻防造的锻炉不算。典型的开局（场景外用单测的假快照看的）：人族兵营、工厂、星港；神族传送门、机械台、控制核心；虫族血池、蟑螂巢。
+3. **说什么**：“兵营没了，补一个”（带快捷键，语音在后面念）；不是造兵建筑的，说它卡住的兵：“控制核心没了，追猎者出不来，补一个”。卡住的兵：先看部队配比（占比大的先），再看我们现在有的兵（多的先），取第一个有名字、真被它卡住的（`stops`：只沿着缺了的那条链往下找；暮光议会还在时，控制核心没了不卡闪烁）；没有就说“控制核心没了，补一个”。造兵建筑不说兵（“兵营没了”就够了）。屏幕上 Make: 那一行：`Rebuild: Barracks [B B] (lost)`、`Rebuild: Cybernetics Core [B Y] (lost, Stalker needs it)`。英文：“Barracks lost: build another”、“Cybernetics Core lost, Stalker needs it: build another”。
+4. **再说几次**：还没补，`repeat_s`（45）秒后再说，最多再说 `max_repeats`（2）次（每种建筑、每次没了分开记，`SaidLog` 的 `lost`）。农民正走过去造时不说（它的命令是这种建筑的建造技能，游戏数据的 creation ability；为了认这条命令，农民能造的建筑都加进了 `wanted_units`，开局读游戏数据）。
+5. **不说的时候**：build 快到的下一步就是这种建筑，或者要它（`missing_prereq`，“先造……”说的就是它）时不说，听 build 那句（和 production_more 的“build 的步骤自己会说”一样）。不看钱、不看家里在不在打（任务说明：现有规则没有这类通用门槛就不加）。不在每分钟 6 句的上限里（不是 `capped`）。
+6. **优先级 66**：开分矿（65）、侦查（64）之上，作战计划（68）、快卡人口（70）、“先造……”（75）之下。冷却 5 秒（每种建筑自己的 45 秒才是主要的）。教练的规则按 `CoachConfig.rules()` 的顺序跑（说出来按优先级排），这条放在最后：同一次评估里别的规则也写 Make: 那一行时（场景第一次跑：bank_minerals 的 `Make: Supply Depot [B S] (tech)` 把 `Rebuild:` 盖掉了，`runs/scenario-building_lost-terran-20261215-193729`），留在屏幕上的是 `Rebuild:`。
+7. 配置 `coach.building_lost`（`enabled` true、`cooldown_s` 5、`priority` 66、`repeat_s` 45、`max_repeats` 2；`config/default.yaml`、`copilot/config.py` 的 `BuildingLostConfig`，注释里有 Steven 的原话）。没加聊天开关，所以 README 的功能表没变（`copilot docs --check` 通过）；要关改配置。`config/changed.yaml`：`copilot/coach/rules_lost.py` 指到 `coach.building_lost`，配置键走 `coach.{rule}`。`config/suites.yaml`：lean 加 `building_lost`（人族，`covers: [coach, coach.building_lost]`），nightly 加 `building_lost-protoss`、`building_lost-zerg`；`tests/test_suite_covers.py` 的 FEATURES 加了 `coach.building_lost`。`tests/test_coach.py` 的 `test_make_line_on_screen_for_a_while` 原来让兵营消失来测 Make: 一行留多久，现在兵营会说“没了”，改成兵营开始造兵。
+
+**场景** `uv run copilot scenario building_lost`（新的，`scenarios/building_lost.py`；`--race terran`（默认）/ `protoss` / `zerg`；无人值守，非 realtime，约 108 游戏秒，墙钟 30–31 秒）：对虫族 VeryEasy，auto_worker、auto_supply、auto_gas 关。开局 debug 摆两个关键建筑（两个兵营 / 两个控制核心加一个留着的传送门 / 两个血池）和不关键的（两个补给站 / 两个水晶塔 / 一个萃取场）；build 只有 190 人口的一步，部队配比是陆战队 / 追猎者 / 跳虫。
+
+- 4 秒：debug 杀掉所有不关键的和一个关键的：不说。
+- 12.1 秒：杀掉另一个：12.3 秒一句。
+- 57.3 秒（45 秒后）再说一次；60.4 秒 debug 放它要的（补给站、水晶塔；虫族不用），62.3 秒合成玩家（`scenarios/synthetic_human.py`，你的手）派最近的农民去造一个新的（游戏回 `Success`），64.8–65.4 秒新的放下。
+- 108 秒结束：第三句（本该在 102.3 秒）没说。
+
+三个种族都 PASS（这几个 run 在 worktree 的 `runs/` 里）：
+- 人族 `runs/scenario-building_lost-terran-20261215-193850`：“兵营没了，补一个 [B B]”，12.3 秒、57.3 秒，屏幕 `Rebuild: Barracks [B B] (lost)`。
+- 神族 `runs/scenario-building_lost-protoss-20261215-193931`：“控制核心没了，追猎者出不来，补一个 [B Y]”，12.3 秒、57.3 秒，屏幕 `Rebuild: Cybernetics Core [B Y] (lost, Stalker needs it)`。
+- 虫族 `runs/scenario-building_lost-zerg-20261215-194010`：“血池没了，跳虫出不来，补一个 [B S]”，12.3 秒、57.3 秒，屏幕 `Rebuild: Spawning Pool [B S] (lost, Zergling needs it)`。
+- 第一次（人族 `-193729`）FAIL 在屏幕那一条（见上面第 6 条），改了规则的顺序以后 PASS。
+
+**单测** `tests/test_building_lost.py`（29 条）：最后一个兵营没了说一次、每 45 秒再说、最多再两次，还剩一个不说；带快捷键，屏幕 `Rebuild:`；放下新的、农民走过去造都不再说；补了以后再没了从头说；在造时被打掉的不说；关掉不说；补给站、气矿、地堡、导弹塔、科技挂件、指挥中心、轨道不说；什么都不要的工程站不说，造过光子炮的锻炉说；build 还要二攻的军械库说；神族控制核心说追猎者（部队配比的，没有配比时现有的兵）；暮光议会还在时控制核心不卡闪烁；虫族血池说跳虫，没 build 时有女王就说女王；飞起来的兵营、折跃门、巨型螺旋塔不算没了（飞起来的兵营没标成建筑也一样）；build 下一步是它或者要它（“先造暮光议会”）时不说、build_prereq 说；挂件的名字是 burnysc2 的；三个种族农民能造的、可能关键的建筑在中英文里都有名字。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3037 个）。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/coach/rules.py` 是核心），没跑整个 lean，用 `--only` 跑了教练的项目、新场景、logcheck 和 sim-t-tvz211：`copilot suite lean --only coach,afford,afford-protoss,plan,scout,hints,building_lost,spend,coach_steps,logcheck,sim-t-tvz211`（`runs/suite-lean-20261215-194433`）11 项全 PASS，381 秒（building_lost 38 秒，coach_steps 148 秒，sim-t-tvz211 110 秒；sim-t-tvz211 里没有关键建筑没了，这句没说）。跑的中间改过一处（“还在”改成按所有单位算，为了飞起来的兵营），改完神族的场景重跑 PASS（`runs/scenario-building_lost-protoss-20261215-195119`）。
+
+**偏差 304**：设计里没有这条。关键的范围（造兵建筑加需求链、基地补给气矿防御挂件从来不算）、45 秒、再说两次是任务说明给的；优先级 66、只认造好过的、卡住的兵从部队配比和现有的兵里找、造兵建筑不说兵、build 那句在说时不说是我定的。
+
+### 已知问题、没做的
+
+- 只认造好过的：第一个兵营在造的时候就被打掉，不说（你看得见它没了）。
+- 关不关键在没了的那一刻定，之后换 build、`!army` 不重算。
+- 卡住的兵只看部队配比和现在有的兵，不看 build 以后要造的（不把建筑、升级当兵说）；升级不说（“出不来”说的是兵）。
+- 挂件（科技挂件、反应堆）不算：掠夺者要的科技挂件没了不说。
+- 同时没了两种，一句一句说（冷却 5 秒），先没的先说。
+- 没有聊天开关；嫌烦只能改配置 `coach.building_lost.enabled: false`。
+- 都是 debug 摆的小场景，真对局要 Steven 听（`docs/manual-test.md` 新加的“关键建筑没了，教练提醒补”）。

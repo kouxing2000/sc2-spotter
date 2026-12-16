@@ -865,6 +865,13 @@ coach:
   # to low_minerals when above 0): "主矿快挖完了，该开分矿了" once per base; not while a new
   # townhall with its own fields is being built. On screen: "Expand: main 3900 minerals left".
   expand_soon: { enabled: true, cooldown_s: 10.0, priority: 65, low_share: 0.4, low_minerals: 0 }
+  # Steven, 2026-12-15 ("如果发现是一个关键建筑会影响我们出兵什么的，那我们需要 Copilot 提醒我们去把它
+  # rebuild 出来呀"; auto_step leaves it, deviation 304): a key building lost, none left of its
+  # kind and none being built: "兵营没了，补一个", or with what it stops "控制核心没了，追猎者出不来，
+  # 补一个" (key: a production building of the race's suggest, or what something we made, the
+  # build's steps to do or the army mix need; never a town hall, supply, gas, static defense).
+  # Again every repeat_s while still missing, at most max_repeats more times.
+  building_lost: { enabled: true, cooldown_s: 5.0, priority: 66, repeat_s: 45.0, max_repeats: 2 }
   # Steven, 2026-11-26 ("不会根据我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分";
   # "是龟缩防守还是主动骚扰?"): the build's plan: phases (defend / harass / attack, when,
   # squads; builds/protoss/README.md). Said when a phase begins and countdown_s before the next,

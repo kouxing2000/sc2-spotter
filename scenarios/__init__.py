@@ -43,6 +43,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.hints",
         "two coach hints (any race, --race): production all busy, gas short with every gas full",
     ),
+    "building_lost": (
+        "scenarios.building_lost",
+        "a key building lost (any race, --race): said once, again per repeat_s, quiet once a new "
+        "one is on its way; a supply building or one of two lost: nothing (deviation 304)",
+    ),
     "auto_step": (
         "scenarios.auto_step",
         "auto_step on, then off (any race, --race): the build's left-behind step made for you",

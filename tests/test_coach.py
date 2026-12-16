@@ -580,9 +580,11 @@ def test_make_line_on_screen_for_a_while() -> None:
     coach.step(snap(units, t=1.0, minerals=500), "auto")
     coach.step(snap(units, t=5.0, minerals=500), "auto")
     assert coach.make_line == "Make: Marine [A] at Barracks"
-    coach.step(snap([busy_cc()], t=14.0, minerals=500), "auto")
+    # the barracks busy now (gone, it would be building_lost's "Rebuild: Barracks", dev. 304)
+    busy = [busy_cc(), structure(300, "BARRACKS", orders=(OrderView(TRAIN_MARINE),))]
+    coach.step(snap(busy, t=14.0, minerals=500), "auto")
     assert coach.make_line == "Make: Marine [A] at Barracks"
-    coach.step(snap([busy_cc()], t=15.5, minerals=500), "auto")
+    coach.step(snap(busy, t=15.5, minerals=500), "auto")
     assert coach.make_line is None
 
 

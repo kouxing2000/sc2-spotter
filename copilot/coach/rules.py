@@ -22,6 +22,10 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
   build_prereq     the current step (near or due) needs a building that is neither built nor
                    on the way: "先造暮光议会, 闪烁要用" (copilot/coach/requirements.py), at most
                    1 + max_repeats per step
+  building_lost    a key building lost, none of its kind left or being built (production, or
+                   what something we made, the build or the army needs): "兵营没了, 补一个",
+                   "控制核心没了, 追猎者出不来, 补一个", again every repeat_s, 1 + max_repeats at
+                   most (Steven, 2026-12-15; rules_lost.py, deviation 304)
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
   idle_production  a production building idle > idle_s and the cheapest unit affordable; with
                    army shares only one that makes a unit of the mix (deviation 205: a bio
@@ -71,6 +75,7 @@ from typing import Any
 from copilot.coach import (
     economy,
     rules_build,
+    rules_lost,
     rules_production,
     rules_skip,
     rules_supply,
@@ -243,6 +248,14 @@ class Coach:
         self._base_most: dict[int, int] = {}
         self._base_number: dict[int, int] = {}
         self._low_now: tuple[int, int] | None = None  # (base, minerals left)
+        # building_lost (deviation 304, rules_lost.py): the kinds we had a finished one of, every
+        # own type seen this game, the kinds lost now, the line this evaluation would say (kind,
+        # when it was lost, the unit it stops), each type's kind
+        self._had_kinds: set[str] = set()
+        self._seen_types: set[str] = set()
+        self._lost_kinds: dict[str, rules_lost.LostKind] = {}
+        self._lost_now: tuple[str, float, str | None] | None = None
+        self._kind_of: dict[str, str] = {}
         self.expansion = expansion_type(race) if race is not None else None
         self._idle_since: dict[int, float] = {}
         self._bank_since: float | None = None
@@ -472,6 +485,7 @@ class Coach:
             self.next_line = self._next_line(self.status, snap)
         self._track_busy(snap)  # deviation 187: after the build's status (gas_wait reads it)
         self._track_gas(snap)
+        rules_lost.track(self, snap)  # deviation 304: after the build's status (the steps to do)
         if snap.time > self._make_until:
             self.make_line = None
         if self.scout is not None:  # on screen even while the coach is quiet
@@ -495,6 +509,7 @@ class Coach:
             "build_behind": self._build_behind,
             "build_skip": self._take_skip_line,
             "expand_soon": self._expand_soon,
+            "building_lost": self._building_lost,
             "build_prereq": self._build_prereq,
             "supply_soon": lambda s: (
                 self._supply_soon_auto(s) if auto_supply else self._supply_soon(s)
@@ -766,6 +781,9 @@ class Coach:
     def _expand_soon(self, snap: Snapshot) -> Line | None:
         return rules_production.expand_soon(self, snap)
 
+    def _building_lost(self, snap: Snapshot) -> Line | None:
+        return rules_lost.building_lost(self, snap)
+
     def gas_soon(self, snap: Snapshot, window_s: float, supply_rate: float) -> GasSoon | None:
         return economy.gas_soon(self, snap, window_s, supply_rate)
 
@@ -818,6 +836,9 @@ class Coach:
         if rule == "money_taken" and self.money_short is not None:
             occasion = self.money_short[0]
             self.said_log.said("money", occasion, snap.time)
+            return
+        if rule == "building_lost":
+            rules_lost.fired(self, snap)
             return
         step = self.status.current if self.status is not None else None
         if step is None:
@@ -878,6 +899,7 @@ class Coach:
             names |= self.tracker.order.unit_items()
         if self.build is not None:
             names |= plan_items(self.build.plan)[0]
+        names |= rules_lost.wanted(self)  # building_lost: one on the way (deviation 304)
         # what the build steps need first (build_prereq): their creation ability, to see one
         # on the way, and the game's own tech requirement
         wanted = (

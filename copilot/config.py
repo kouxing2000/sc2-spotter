@@ -1561,6 +1561,28 @@ class BuildPrereqConfig(CoachRuleConfig):
     repeat_after_s: float = Field(default=15.0, ge=0.0)
 
 
+class BuildingLostConfig(CoachRuleConfig):
+    """A key building of ours lost (Steven, 2026-12-15: "如果发现是一个关键建筑会影响我们出兵什么的,
+    那我们需要 Copilot 提醒我们去把它 rebuild 出来呀"; auto_step does not rebuild it, "Leave it as
+    is"; deviation 304): we had a finished one of its kind (a lowered depot is a depot, a warp
+    gate a gateway, a flying barracks a barracks) and now have none, not one being built, not a
+    worker sent to build one. Key: a production building of the race's `suggest` (a barracks,
+    a gateway, a stargate...), or a building that something we made this game, the build's
+    steps still to do or the army mix needs (the game data's tech requirements: a cybernetics
+    core for stalkers, a spawning pool for zerglings and queens, a factory for a starport, an
+    armory). Never a town hall, a supply or gas building, static defense or an add-on.
+    "兵营没了, 补一个", or with the unit it stops (not for production: its units are plain)
+    "控制核心没了, 追猎者出不来, 补一个", with its hotkeys; "Rebuild: ..." on screen. Said again
+    every repeat_s while it is still missing, at most max_repeats more times; quiet while the
+    build's own line is about it (its next step is that building, or needs it first:
+    build_next, build_prereq)."""
+
+    cooldown_s: float = Field(default=5.0, ge=0.0)  # each lost kind keeps its own repeat_s
+    priority: int = Field(default=66, ge=0, le=99)
+    repeat_s: float = Field(default=45.0, ge=0.0)
+    max_repeats: int = Field(default=2, ge=0)
+
+
 class PlanConfig(CoachRuleConfig):
     """The build's game plan (Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉
     我们什么时候该去进攻, 以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰?"; deviation 178):
@@ -1697,6 +1719,7 @@ class CoachConfig(_Strict):
     upgrade_next: UpgradeNextConfig = UpgradeNextConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
+    building_lost: BuildingLostConfig = BuildingLostConfig()
     plan: PlanConfig = PlanConfig()
     scout: ScoutConfig = ScoutConfig()
     gas_more: GasMoreConfig = GasMoreConfig()
@@ -1734,6 +1757,9 @@ class CoachConfig(_Strict):
             "build_afford": self.build_afford,
             "plan": self.plan,
             "scout": self.scout,
+            # the coach's rules run in this order (what they say goes by priority): last, so
+            # its "Rebuild: ..." is the Make: line the evaluation leaves on screen (dev. 304)
+            "building_lost": self.building_lost,
         }
 
 
