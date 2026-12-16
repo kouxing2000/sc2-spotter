@@ -597,9 +597,11 @@ def run_trials(
 # ------------------------------------------------------------ several specs in one game
 
 BETWEEN_S = 1.0  # at most, after a part, for its units to be gone before the next begins
-# SC2's debug cheats turned on once a game (a second call turns control_enemy and tech_tree off
-# again, and takes upgrade to the next level)
-ONCE = ("debug_control_enemy", "debug_tech_tree", "debug_upgrade")
+# SC2's debug cheats turned on once a game (a second call turns control_enemy, tech_tree and
+# fast_build off again, and takes upgrade to the next level). fast_build since the test review
+# (2026-12-16): carrier_kite, air_focus and armed_first each turn it on for full hangars; in one
+# game air_focus turned it off again, its carriers came short and it failed once in three
+ONCE = ("debug_control_enemy", "debug_tech_tree", "debug_upgrade", "debug_fast_build")
 SwitchState = tuple[dict[str, Any], dict[str, bool], bool, bool]
 
 

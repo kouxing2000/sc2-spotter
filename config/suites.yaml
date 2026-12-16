@@ -1,6 +1,8 @@
 # copilot suite NAME (test audit, 2026-11-25; the coordinator's lists): each item is one copilot
 # command (the words after `copilot`), its own test under limits.max_wall_s. Streams run in
 # parallel (two game slots); an item that finds both slots busy (exit 4) waits and tries again.
+# A run spreads the commands over the streams, the longest first by their last wall times
+# (scenarios/changed.py's evened): the stream an item is listed in is not where it runs.
 # A simtest gets --strict (any mark fails it). Spikes are in no suite (they take no game lock):
 # run S1 and S7 after an SC2 patch or on a new machine, S3 by hand, S6 after voice or hotkey work,
 # S8 (teams; it takes a game slot) when there is a team map.
@@ -66,7 +68,7 @@ lean:
       - map_bases: scenario map_bases  # "本来就只有两矿，你怎么让我开三基地、四基地啊？": Simple64 no third, Simple96 the third (Steven 2026-12-15; deviation 313)
         covers: [coach, coach.map_bases, auto_step]
       - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
-        covers: [coach]
+        covers: [coach, coach.build_skip, coach.upgrade_next]
       - auto_step: scenario auto_step  # the build's step made for you, on and off (2026-11-27)
         covers: [auto_step]
       - group: scenario group
@@ -77,7 +79,7 @@ lean:
         covers: [auto_inject, takeback]
       - protoss_shield: scenario protoss_shield
         covers: [auto_shield]
-      - t-micro:  # Terran, micro only (march and its front line, support_safety, auto_deploy)
+      - t-micro:  # Terran, micro only (march and its front line, support_safety, auto_deploy, the flyers)
           - march: scenario march  # one trial on: the hellions and medivacs held to the thors (2026-11-26)
             covers: [march]
           - march_front: scenario march_front  # front_first on, off: the marauders walk in front of the marines (2026-12-04)
@@ -86,14 +88,15 @@ lean:
             covers: [support_safety]
           - terran_deploy: scenario terran_deploy  # micro only: tanks and mines re-deploy after your A-move
             covers: [auto_deploy]
-      - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join (2026-12-10; deviations 240-242)
-        covers: [kite, kite.air, low_hp_retreat, low_hp_retreat.air, auto_join, auto_join.air]
-      - carrier_kite: scenario carrier_kite  # the leash measured; a carrier off a turret, on and off; hydralisks left alone (2026-12-15; deviation 301)
-        covers: [kite, kite.carrier]
-      - air_focus: scenario air_focus  # carriers past zealots at marines, on and off; an immortal with them: left alone (2026-12-15; deviation 306)
-        covers: [air_focus]
-      - armed_first: scenario armed_first  # carriers, stalkers on an evolution chamber switch to the spine crawler beside it, on and off (2026-12-15; deviation 312)
-        covers: [armed_first]
+          - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join (2026-12-10; deviations 240-242; a part since the test review, 2026-12-16)
+            covers: [kite, kite.air, low_hp_retreat, low_hp_retreat.air, auto_join, auto_join.air]
+      - p-air:  # Protoss carriers, micro only (one game since the test review, 2026-12-16)
+          - carrier_kite: scenario carrier_kite  # the leash measured; a carrier off a turret, on and off; hydralisks left alone (2026-12-15; deviation 301)
+            covers: [kite, kite.carrier]
+          - air_focus: scenario air_focus  # carriers past zealots at marines, on and off; an immortal with them: left alone (2026-12-15; deviation 306)
+            covers: [air_focus]
+          - armed_first: scenario armed_first  # carriers, stalkers on an evolution chamber switch to the spine crawler beside it, on and off (2026-12-15; deviation 312)
+            covers: [armed_first]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons

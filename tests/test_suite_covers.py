@@ -96,18 +96,13 @@ NOT_IN_LEAN = {
     # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)
     "auto_supply.urgent_hold": "unit tests only",
     # auto_group's numbers from the start window (2026-11-29): config values, not behaviors.
-    # Unit tests (tests/test_assists.py, test_gui.py, test_launcher.py); the lean `group` item
-    # plays the config's (2, 1); `scenario group --assist army_group=3` was run by hand. The
-    # brief kept them out of config/suites.yaml ("scenario group 已经在 lean 里就行")
+    # Unit tests (tests/test_assists.py, test_gui_assists_layout.py, test_launcher.py); the
+    # lean `group` item plays the config's (2, 1); `scenario group --assist army_group=3` was
+    # run by hand. The brief kept them out of config/suites.yaml
+    # ("scenario group 已经在 lean 里就行")
     "army_group": "unit tests; lean group runs the default",
     "exclude_group": "unit tests; lean group runs the default",
     "buildings_group": "unit tests; lean building_group runs the default",
-    # !skip and !upgrade (2026-11-30, getting ready to open-source): the two rules got a switch
-    # of their own, so they are features now. The brief kept config/suites.yaml out (the main
-    # session decides which lean item names them); unit tests: tests/test_coach_spend.py (the
-    # rules) and tests/test_switches_in_game.py (the switches, every race)
-    "coach.build_skip": "unit tests; suites.yaml left to the main session",
-    "coach.upgrade_next": "unit tests; suites.yaml left to the main session",
 }
 
 

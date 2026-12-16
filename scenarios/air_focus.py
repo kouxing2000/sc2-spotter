@@ -156,7 +156,9 @@ class FocusSpec(Spec):
         if trial.kind == "mixed" and not rig.own_new(bot, U.IMMORTAL):
             return False
         trial.carriers = sorted(u.tag for u in carriers)
-        return t >= FILL_S
+        # t is game time: FILL_S from the setup (the test review, 2026-12-16: t >= FILL_S waited
+        # only in a game's first 2 s; a part after others fought with hangars still filling)
+        return t - trial.start >= FILL_S
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         assert isinstance(trial, FocusTrial) and rig.human is not None
