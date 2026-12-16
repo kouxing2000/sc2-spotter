@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from fakes import Game, unit
+from fakes import config as cached_config
 from sc2.ids.ability_id import AbilityId
 
 from copilot.coach.build_tracker import BuildOrder, BuildStep, load_build, parse_time
@@ -19,13 +20,13 @@ from copilot.coach.facts import GameFacts
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach, Reminder
 from copilot.coach.voice import full_text
-from copilot.config import load_config, with_overrides
+from copilot.config import with_overrides
 from copilot.pipeline import chat_line
 from copilot.races import get_race
 from copilot.snapshot import OrderView, Snapshot, UnitView
 from copilot.telemetry.summary import RunStats, format_summary
 
-CFG = load_config()
+CFG = cached_config()  # fakes' copy: the yaml is read once for the whole run
 TERRAN = get_race("terran")
 MSG = load_messages(race="terran")
 
@@ -276,7 +277,7 @@ def test_example_build_loads_and_counts_steps() -> None:
 def test_build_next_says_the_step_and_its_hotkeys_once() -> None:
     coach = make_coach(build=load_build(EXAMPLE))
     out = coach.step(snap(opening(), t=1.0, supply=(12, 15)), "remind")
-    assert Reminder("build_next", "下一步：补给站", 50, "B S") in out
+    assert Reminder("build_next", step_line("补给站"), 50, "B S") in out
     assert coach.next_line == "Next: Supply Depot [B S] @14"
     assert "build_next" not in fired(coach, snap(opening(), t=2.0, supply=(12, 15)))
 
@@ -305,7 +306,7 @@ def test_build_behind_after_fifteen_seconds_due() -> None:
     coach.step(snap(units, t=40.0, supply=(16, 23)), "auto")  # barracks due from 40 s
     assert "build_behind" not in fired(coach, snap(units, t=54.0, supply=(16, 23)), "auto")
     out = coach.step(snap(units, t=55.5, supply=(16, 23)), "auto")
-    assert Reminder("build_behind", "落后了：兵营", 80, "B B") in out
+    assert Reminder("build_behind", step_line("兵营", "build_behind"), 80, "B B") in out
     assert coach.next_line == "Next: Barracks [B B] @16  BEHIND"
     assert "build_behind" not in fired(coach, snap(units, t=60.0, supply=(16, 23)), "auto")
 

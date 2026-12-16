@@ -56,7 +56,7 @@ def held(m: Marcher, units: list[UnitView], **kw: Any) -> list[int]:
 
 def test_the_defaults_and_the_names() -> None:
     c = CFG.behaviors.march
-    assert c.front_first and c.front_gap == 2.0
+    assert c.front_first
     assert c.front_types == [
         "MARAUDER",
         "HELLIONTANK",

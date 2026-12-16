@@ -37,8 +37,12 @@ SC2_5_0_17 = {
 }
 
 
-def test_the_morph_by_its_name_not_the_creation_ability_or_burnysc2s_id() -> None:
-    assert baneling_morph(bot(SC2_5_0_17)).value == 4124
+def test_the_morph_by_its_name_not_the_creation_ability_or_burnysc2s_id_once_a_game() -> None:
+    game = bot(SC2_5_0_17)
+    assert baneling_morph(game).value == 4124
+    game.game_data.abilities.clear()  # the same game data: the cached answer
+    assert baneling_morph(game).value == 4124
+    assert baneling_morph(bot({})).value == 4121  # another game's data: looked up again
 
 
 def test_the_name_must_be_available() -> None:
@@ -54,14 +58,6 @@ def test_an_available_creation_ability_without_the_name() -> None:
 
 def test_burnysc2s_table_last() -> None:
     assert baneling_morph(bot({})) == AbilityId.MORPHTOBANELING_BANELING
-
-
-def test_once_a_game() -> None:
-    game = bot(SC2_5_0_17)
-    assert baneling_morph(game).value == 4124
-    game.game_data.abilities.clear()  # the same game data: the cached answer
-    assert baneling_morph(game).value == 4124
-    assert baneling_morph(bot({})).value == 4121  # another game's data: looked up again
 
 
 def test_the_simulated_player_sends_and_counts_it() -> None:

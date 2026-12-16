@@ -13,12 +13,7 @@ from copilot.preflight import EXIT_PREFLIGHT_FAILED
 
 @pytest.mark.parametrize(
     "argv",
-    [
-        ["play"],
-        ["play", "--vs", "protoss", "--difficulty", "Hard"],
-        ["scenario", "banelings"],
-        ["scenario", "banelings", "--compare"],
-    ],
+    [["play"], ["scenario", "banelings"]],  # every option of theirs: the same way to preflight
 )
 def test_fails_fast_without_sc2(
     argv: list[str],

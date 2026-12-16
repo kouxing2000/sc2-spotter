@@ -383,7 +383,7 @@ def test_your_own_deploy_or_undeploy_is_respected() -> None:
     hear(d, observed(99, AbilityId.BURROWUP.value, [2]), 100)
     for loop in (100, 100 + SETTLE * 2):
         assert run(d, snapshot([mine(2)], [roach(55.0)], loop=loop)) == {}
-    d = deployer()  # your next order ends it: deployed again where it gets to
+    d = deployer()  # your next order (to one unit alone) ends it: deployed where it gets to
     hear(d, observed(99, UNSIEGE, [1]), 100)
     run(d, snapshot([tank(1)], loop=100))
     hear(d, observed(120, MOVE_MOVE, [1], (60.0, 50.0)), 121)
@@ -465,14 +465,6 @@ def test_a_place_is_at_most_max_adjust_away_and_waits_for_the_army() -> None:
     assert run(d, snapshot(still_going, loop=300 + ARRIVE)) == {}  # a marine still on its way
     assert run(d, snapshot(still_going, loop=300 + SETTLE)) == {}  # up to 2 x settle_s
     assert set(run(d, snapshot(still_going, loop=300 + 2 * SETTLE))) == {1, 2, 3, 4}
-
-
-def test_an_order_to_one_unit_alone_deploys_it_where_it_stops() -> None:
-    d = deployer()
-    hear(d, observed(99, MOVE_MOVE, [1], (60.0, 50.0)), 100)
-    run(d, snapshot([tank(1, orders=(order(MOVE_MOVE, (60.0, 50.0)),))], loop=100))
-    assert run(d, snapshot([tank(1, (60.0, 50.0))], loop=200)) == {}
-    assert run(d, snapshot([tank(1, (60.0, 50.0))], loop=200 + SETTLE)) == {1: Command(SIEGE)}
 
 
 def test_a_point_deploy_takes_its_place_as_the_target() -> None:
@@ -687,8 +679,9 @@ def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
 
 # A row each race could add (docs/races/terran.md, "接口"); here for the test only: the Zerg
 # and Protoss sessions add their real rows to config/default.yaml
+# Terran's shipped row in a game: test_every_tank_deploys_in_one_step_in_no_lease_cap and
+# test_your_order_in_a_game_unsieges_and_goes.
 RACE_ROWS: dict[str, tuple[str, dict[str, Any]]] = {
-    "terran": ("SIEGETANK", {}),  # the shipped row
     "zerg": ("LURKERMP", {}),  # the shipped row (the Zerg session, Z42)
     "protoss": (
         "OBSERVER",
@@ -702,7 +695,7 @@ RACE_ROWS: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
-@pytest.mark.parametrize("race", ["terran", "zerg", "protoss"])
+@pytest.mark.parametrize("race", ["zerg", "protoss"])
 def test_every_race_deploys_its_rows_in_a_game(race: str) -> None:
     """agents.md (2026-11-26): a shared behavior is tested for each race. A unit of the table
     deploys once stopped, and undeploys for your far order, in a game of that race."""

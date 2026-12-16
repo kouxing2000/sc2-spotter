@@ -22,8 +22,6 @@ import tokenize
 from pathlib import Path
 
 import pytest
-from sc2.ids.ability_id import AbilityId
-from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot import lease as lease_package
@@ -32,11 +30,11 @@ from copilot.bot import CopilotBot
 from copilot.config import (
     RACE_NAMES,
     BehaviorConfig,
+    Config,
     MacroBehaviorConfig,
     load_config,
     with_overrides,
 )
-from copilot.lease import models
 from copilot.micro.base import ModedBehavior
 from copilot.micro.registry import build_behaviors
 from copilot.races import get_race
@@ -111,36 +109,21 @@ def test_code_lines_sees_code_after_a_docstring_closed_at_a_line_end(tmp_path: P
 # ---------------------------------------------------------------- rule 3
 
 
-def test_rule3_config_unit_names_exist() -> None:
-    cfg = load_config()
-    split = {n for names in cfg.behaviors.baneling_split.units.values() for n in names}
-    names = split | set(cfg.threats.banelings) | NON_ARMY_TYPES
-    assert names <= set(UnitTypeId.__members__)
-    assert set(cfg.threats.effects) <= set(EffectId.__members__)
+def test_rule3_non_army_unit_names_exist() -> None:
+    """The config's names are checked as it loads (UnitName, EffectName: baneling_split.units,
+    threats.banelings, threats.effects); the code's own list of units never army is not."""
+    assert set(UnitTypeId.__members__) >= NON_ARMY_TYPES
 
 
 def test_rule3_coach_names_exist() -> None:
-    """Coach config is checked when it loads; the messages file's unit keys are checked here."""
-    from sc2.ids.upgrade_id import UpgradeId
-
+    """Coach config is checked when it loads (hotkeys: ItemName; casters and suggest against the
+    lines: tests/test_races.py); the messages file's unit keys are checked here."""
     from copilot.coach.messages import load_messages
 
-    cfg = load_config()
-    known = set(UnitTypeId.__members__) | set(UpgradeId.__members__)
-    for race, settings in cfg.races.items():  # config/races/<race>.yaml and <race>.zh.yaml
+    units = set(UnitTypeId.__members__)
+    for race in RACE_NAMES:  # config/races/<race>.yaml and <race>.zh.yaml
         messages = load_messages(race=race)
-        assert set(messages.energy) | set(messages.unit_names) <= set(UnitTypeId.__members__)
-        assert set(settings.hotkeys) <= known
-        assert set(settings.casters) <= set(messages.energy)  # every caster has a line
-        assert set(settings.suggest) <= set(messages.unit_names)
-
-
-def test_rule3_ability_constants_are_the_named_abilities() -> None:
-    assert models.MOVE_MOVE == AbilityId.MOVE_MOVE.value == 16
-    assert AbilityId.STOP_STOP.value == models.STOP_STOP
-    assert AbilityId.HOLDPOSITION_HOLD.value == models.HOLDPOSITION_HOLD
-    assert AbilityId.ATTACK_ATTACK.value == models.ATTACK_ATTACK
-    assert AbilityId.SMART.value == 1  # what a human right-click is (S3)
+        assert set(messages.energy) | set(messages.unit_names) <= units, race
 
 
 def test_rule3_no_raw_enum_lookups_by_string_literal_outside_config() -> None:
@@ -221,16 +204,17 @@ def test_rule5_nothing_in_copilot_blocks() -> None:
     assert hits == []
 
 
-@pytest.mark.parametrize("part", ON_STEP_PATH)
-def test_rule5_on_step_path_writes_no_files(part: str) -> None:
-    target = PACKAGE / part
-    paths = [target] if target.is_file() else sorted(target.rglob("*.py"))
-    hits = [
-        f"{p.relative_to(PACKAGE)}:{n}"
-        for p in paths
-        for n, line in code_lines(p)
-        if FILE_WRITES.search(line)
-    ]
+def test_rule5_on_step_path_writes_no_files() -> None:
+    hits = []
+    for part in ON_STEP_PATH:
+        target = PACKAGE / part
+        paths = [target] if target.is_file() else sorted(target.rglob("*.py"))
+        hits += [
+            f"{p.relative_to(PACKAGE)}:{n}"
+            for p in paths
+            for n, line in code_lines(p)
+            if FILE_WRITES.search(line)
+        ]
     assert hits == []
 
 
@@ -268,6 +252,9 @@ REPO = PACKAGE.parent
 # ---------------------------------------------------------------- UTF-8
 
 TEXT_IO = frozenset({"open", "fdopen", "read_text", "write_text"})
+# a call by one of these names has the name in its source text: a file without one needs no
+# parse (2026-12-16: 55 of 274 files have one; parsing them all took about 3 s)
+TEXT_IO_NAMES = re.compile(r"\b(?:" + "|".join(sorted(TEXT_IO)) + r")\b")
 MODULES_TAKING_A_PATH = frozenset({"io", "codecs"})  # io.open(file, mode): mode is second
 
 
@@ -294,6 +281,8 @@ def _binary(call: ast.Call) -> bool:
 def without_encoding(source: str) -> list[int]:
     """Lines of read_text / write_text / open / fdopen calls that name no `encoding=`; binary
     modes ("rb", "wb", "ab") are exempt, and so is os.open (flags and a file descriptor)."""
+    if not TEXT_IO_NAMES.search(source):
+        return []
     lines = []
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.Call):
@@ -396,13 +385,22 @@ def _test_text() -> str:
     )
 
 
-@pytest.mark.parametrize("race", RACE_NAMES)
-def test_rule7_every_behavior_has_config_label_color_scenario_and_test(race: str) -> None:
-    """Built the way copilot/assists.py catalog() builds a race's game. Its scenario: a lean
-    item that runs a scenario (`copilot scenario NAME`) and has the id in its `covers`."""
-    cfg = with_overrides(load_config(), {"game": {"race": race}}).for_race()
+def test_rule7_every_behavior_has_config_label_color_scenario_and_test() -> None:
+    """Built the way copilot/assists.py catalog() builds a race's game, for every race (each
+    problem names its race). Its scenario: a lean item that runs a scenario (`copilot scenario
+    NAME`) and has the id in its `covers`."""
+    shipped, scenarios, tests = load_config(), _lean_scenarios(), _test_text()
+    problems = []
+    for race in RACE_NAMES:
+        problems += [f"{race}: {p}" for p in _rule7_problems(shipped, race, scenarios, tests)]
+    assert problems == []
+
+
+def _rule7_problems(
+    shipped: Config, race: str, scenarios: dict[str, list[str]], tests: str
+) -> list[str]:
+    cfg = with_overrides(shipped, {"game": {"race": race}}).for_race()
     behaviors = build_behaviors(cfg, get_race(race))
-    scenarios, tests = _lean_scenarios(), _test_text()
     problems = []
     for behavior_id, b in behaviors.items():
         if isinstance(b, ModedBehavior):
@@ -427,4 +425,4 @@ def test_rule7_every_behavior_has_config_label_color_scenario_and_test(race: str
     labels = [b.label for b in behaviors.values()]
     if len(set(labels)) != len(labels):
         problems.append(f"two behaviors share an overlay label: {sorted(labels)}")
-    assert problems == []
+    return problems

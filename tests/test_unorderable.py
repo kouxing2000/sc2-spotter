@@ -68,36 +68,72 @@ def test_the_buff_names_are_burnysc2s_and_the_games() -> None:
     assert game >= NO_ORDERS | ROOTED
 
 
-def test_rule_0_leaves_out_units_that_cannot_take_orders_or_move() -> None:
-    manager, _, _ = make()
+def test_rule_0_leaves_out_what_cannot_take_an_order_or_move() -> None:
+    """Rule 0, every case in one table (it was four tests, two in test_lease_manager.py):
+    - a unit missing, dead or a structure is no own living unit; an SCV that is constructing
+      is busy;
+    - test audit (2026-11-25): the game refused low_hp_retreat's and auto_join's orders to
+      zealots and stalkers still warping in (NotSupported), and effect_dodge's move of larva;
+      a macro behavior morphs larva;
+    - a sentry in stasis takes no order of any behavior; a fungaled marine cannot move, but
+      it may mine;
+    - a sieged tank (range 13) qualifies for kite and low_hp_retreat by range alone; their
+      step back would be refused like unseen_fire's moves to a widow mine. A burrowed roach
+      moves with Tunneling Claws.
+    Each row gets a manager of its own; a failure lists every row that went wrong."""
     sentry = unit(1, "SENTRY", buffs=frozenset({"ORACLESTASISTRAPTARGET"}))
     rooted = unit(2, "MARINE", buffs=frozenset({"FUNGALGROWTH"}))
-    snap = snapshot(army(sentry, rooted))
     assert not takes_orders(sentry) and takes_orders(rooted) and not can_move(rooted)
-    for behavior in ("unseen_fire", "kite", "low_hp_retreat", "auto_join", "effect_dodge"):
-        decision = manager.try_acquire(req(1, behavior), snap, ON)
-        assert not decision.accepted and decision.rule == 0 and "orders" in decision.why
-    assert not manager.try_acquire(req(1, "auto_supply", macro=True), snap, ON).accepted
-    assert manager.try_acquire(req(2), snap, ON).why == "rooted"
-    assert manager.try_acquire(req(2, "auto_gas", macro=True), snap, ON).accepted  # it may mine
-
-
-def test_no_micro_lease_for_a_mode_that_does_not_move() -> None:
-    """A sieged tank (range 13) qualifies for kite and low_hp_retreat by range alone; their
-    step back would be refused like unseen_fire's moves to a widow mine."""
-    manager, _, _ = make()
     units = [
-        unit(1, "SIEGETANKSIEGED"),
-        unit(2, "WIDOWMINEBURROWED"),
-        unit(3, "ZERGLINGBURROWED", is_burrowed=True),
-        unit(4, "ROACHBURROWED", is_burrowed=True),  # moves with Tunneling Claws
+        sentry,
+        rooted,
+        unit(3, "SIEGETANKSIEGED"),
+        unit(4, "WIDOWMINEBURROWED"),
+        unit(5, "ZERGLINGBURROWED", is_burrowed=True),
+        unit(6, "ROACHBURROWED", is_burrowed=True),
+        unit(7, "STALKER", warping=True),
+        unit(8, "LARVA"),
+        unit(11, "STALKER"),
+        unit(12, "SCV", is_constructing=True),
+        unit(13, "BARRACKS", is_structure=True),
+        unit(14, "MARINE"),  # dead this step
     ]
-    snap = snapshot(army(*units))
-    for tag in (1, 2, 3):
-        for behavior in ("kite", "low_hp_retreat", "effect_dodge"):
-            decision = manager.try_acquire(req(tag, behavior), snap, ON)
-            assert not decision.accepted and decision.why.startswith("cannot move"), (tag, behavior)
-    assert manager.try_acquire(req(4, "kite"), snap, ON).accepted
+    snap = snapshot(army(*units), dead=[14])
+    no_unit, no_orders, no_move = "not an own living unit", "cannot take orders", "cannot move"
+    micro = ("unseen_fire", "kite", "low_hp_retreat", "auto_join", "effect_dodge")
+    rows: list[tuple[int, str, bool, str | None]] = [  # tag, behavior, macro, why (None: taken)
+        (99, "baneling_split", False, no_unit),  # missing
+        (14, "baneling_split", False, no_unit),
+        (13, "baneling_split", False, no_unit),
+        (12, "baneling_split", False, "SCV is constructing"),
+        *[(1, behavior, False, no_orders) for behavior in micro],
+        (1, "auto_supply", True, no_orders),
+        (2, "unseen_fire", False, "rooted"),
+        (2, "auto_gas", True, None),
+        *[(3, behavior, False, no_move) for behavior in ("kite", "low_hp_retreat", "effect_dodge")],
+        *[(4, behavior, False, no_move) for behavior in ("kite", "low_hp_retreat", "effect_dodge")],
+        *[
+            (5, b, False, no_move + " (burrowed)")
+            for b in ("kite", "low_hp_retreat", "effect_dodge")
+        ],
+        (6, "kite", False, None),
+        (7, "low_hp_retreat", False, "not ready (warping in)"),
+        (7, "auto_join", False, "not ready (warping in)"),
+        (8, "effect_dodge", False, no_move),
+        (8, "low_hp_retreat", True, None),
+        (11, "low_hp_retreat", False, None),
+    ]
+    bad = []
+    for tag, behavior, macro, why in rows:
+        manager, _, _ = make()
+        decision = manager.try_acquire(req(tag, behavior, macro=macro), snap, ON)
+        if why is None and not decision.accepted:
+            bad.append(
+                f"{tag} {behavior} macro={macro}: refused, rule {decision.rule}: {decision.why}"
+            )
+        elif why is not None and (decision.accepted or (decision.rule, decision.why) != (0, why)):
+            bad.append(f"{tag} {behavior} macro={macro}: {decision} (expected rule 0: {why})")
+    assert not bad, "\n".join(bad)
 
 
 def test_a_unit_caught_mid_lease_ends_without_a_restore() -> None:

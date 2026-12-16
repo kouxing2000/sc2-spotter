@@ -33,7 +33,11 @@ from copilot.config import deep_merge, seconds_to_loops
 from copilot.macro.auto_gas import AutoGas
 from copilot.snapshot import OrderView
 
-CFG = config(ONLY_GAS)
+# The plan's rules are in game time (watch_s, min_change_s...), and its tests run a minute or
+# more of it: a step of 8 loops (0.36 s, game.game_step's most) is a quarter of the steps of
+# the default 2, well inside the 1 s the timings below allow.
+COARSE = deep_merge(ONLY_GAS, {"game": {"game_step": 8}})
+CFG = config(COARSE)
 GAS = CFG.macro.auto_gas
 MINERAL_FIELDS = {900, 901, 950}
 
@@ -54,8 +58,16 @@ def to_minerals(game: Any) -> list[int]:
 
 
 def run(game: Any, seconds: float) -> None:
-    for _ in range(int(seconds * 22.4 / game.step_loops)):
+    """Steps for `seconds` of game time. A step of 8 loops does not divide a second (22.4):
+    the part of a step left over is carried to the next run (game.due_loop), so a run of
+    one-second calls (spend, the flapping test) keeps to the clock."""
+    due = getattr(game, "due_loop", float(game.loop))
+    if abs(due - game.loop) > game.step_loops:  # stepped by game.tick() since: start afresh
+        due = float(game.loop)
+    due += seconds * 22.4
+    while game.loop + game.step_loops / 2 <= due:
         game.tick()
+    game.due_loop = due
 
 
 def filled(what: str | None = None, cfg: object = CFG) -> Any:
@@ -155,11 +167,17 @@ def test_the_army_mix_counts_its_production_buildings() -> None:
 # ---------------------------------------------------------------- the plan
 
 
-def test_gas_piling_up_takes_one_off_at_a_time() -> None:
+def test_gas_piling_up_takes_one_off_at_a_time_and_waiting_puts_one_back_at_a_time() -> None:
     """Steven: "如果发现气满了用不了了, 就少拖": the bank stays at bank_high or more, unspent,
     nothing waits, minerals are short: one worker less each min_change_s, down to 0, and
-    auto_worker no longer counts those places."""
+    auto_worker no longer counts those places.
+
+    Then Steven: "如果发现气矿总是不够用的, 就多拖": after a pile-up took them all off, something
+    waits on gas: one more each min_change_up_s (5 s; round 2, 2026-11-25: a Lair waited with
+    an extractor empty at one a 15 s), back to 3; the first not within min_change_s of the
+    last one taken off."""
     game = filled()
+    auto = auto_gas(game)
     game.vespene, game.minerals = GAS.bank_high + 100, 50
     changes = targets(game, GAS.watch_s + 3 * GAS.min_change_s + 5.0)
     assert [n for _, n in changes] == [3, 2, 1, 0]
@@ -167,7 +185,15 @@ def test_gas_piling_up_takes_one_off_at_a_time() -> None:
     assert all(b - a >= GAS.min_change_s - 1.0 for (a, _), (b, _) in pairwise(changes[1:]))
     assert len(to_minerals(game)) == 3
     snap = game.copilot.last_snapshot
-    assert auto_gas(game).slots(snap.own[REFINERY], snap) == 0
+    assert auto.slots(snap.own[REFINERY], snap) == 0
+    auto.watch = watching("Stalker")
+    game.vespene = 10
+    changes = targets(game, 3 * GAS.min_change_s + 15.0)
+    assert [n for _, n in changes] == [0, 1, 2, 3]
+    ups = [a for a, _ in changes[1:]]
+    assert all(b - a >= GAS.min_change_up_s - 1.0 for a, b in pairwise(ups))
+    assert ups[-1] - ups[0] < 2 * GAS.min_change_s  # faster than one a min_change_s
+    assert auto.gas_short and len(gas_orders(game)) == 6
 
 
 def test_no_pile_up_when_spent_minerals_plenty_or_the_build_wants_it() -> None:
@@ -186,26 +212,6 @@ def test_no_pile_up_when_spent_minerals_plenty_or_the_build_wants_it() -> None:
     game.vespene, game.minerals = GAS.bank_high + 100, 50
     run(game, GAS.watch_s + 5.0)
     assert auto_gas(game).target == {REFINERY: 3}
-
-
-def test_gas_waiting_puts_one_back_at_a_time() -> None:
-    """Steven: "如果发现气矿总是不够用的, 就多拖": after a pile-up took them all off, something
-    waits on gas: one more each min_change_up_s (5 s; round 2, 2026-11-25: a Lair waited with
-    an extractor empty at one a 15 s), back to 3; the first not within min_change_s of the
-    last one taken off."""
-    game = filled()
-    auto = auto_gas(game)
-    game.vespene, game.minerals = GAS.bank_high + 100, 50
-    run(game, GAS.watch_s + 3 * GAS.min_change_s + 5.0)
-    assert auto.target == {REFINERY: 0}
-    auto.watch = watching("Stalker")
-    game.vespene = 10
-    changes = targets(game, 3 * GAS.min_change_s + 15.0)
-    assert [n for _, n in changes] == [0, 1, 2, 3]
-    ups = [a for a, _ in changes[1:]]
-    assert all(b - a >= GAS.min_change_up_s - 1.0 for a, b in pairwise(ups))
-    assert ups[-1] - ups[0] < 2 * GAS.min_change_s  # faster than one a min_change_s
-    assert auto.gas_short and len(gas_orders(game)) == 6
 
 
 def test_a_worker_you_take_off_stays_off_while_gas_is_enough() -> None:
@@ -286,7 +292,7 @@ def test_with_nothing_to_watch_a_pile_up_takes_one_off_and_low_gas_puts_it_back(
 
 def test_off_is_the_old_way() -> None:
     gas_cfg = {"finished_grace_s": 0.0, "plan": False}
-    game = filled(cfg=config({**ONLY_GAS, "macro": {**ONLY_GAS["macro"], "auto_gas": gas_cfg}}))
+    game = filled(cfg=config(deep_merge(COARSE, {"macro": {"auto_gas": gas_cfg}})))
     game.vespene, game.minerals = 900, 0
     run(game, GAS.watch_s + 20.0)
     assert to_minerals(game) == [] and auto_gas(game).wanted(game.own[REFINERY]) == 3
@@ -310,7 +316,7 @@ def test_a_gas_building_being_built_counts_at_what_the_plan_will_give_it() -> No
     """Deviation 212: SC2 says 0 for a gas building being built; auto_worker counts it at what
     the plan gives a new one once done (workers_per_gas, here 2) while auto_gas acts, else the
     game's ideal then (3)."""
-    two = config(deep_merge(ONLY_GAS, {"macro": {"auto_gas": {"workers_per_gas": 2}}}))
+    two = config(deep_merge(COARSE, {"macro": {"auto_gas": {"workers_per_gas": 2}}}))
     game = base_game(two, progress=0.5, ideal=0)
     game.tick()
     auto, worker = auto_gas(game), game.copilot.behaviors["auto_worker"]
@@ -326,13 +332,13 @@ def test_a_gas_building_being_built_counts_at_what_the_plan_will_give_it() -> No
 
 def test_remind_says_it_both_ways_with_the_numbers_on_screen() -> None:
     gas_cfg = {"finished_grace_s": 0.0, "mode": "remind"}
-    game = base_game(config({**ONLY_GAS, "macro": {**ONLY_GAS["macro"], "auto_gas": gas_cfg}}))
+    game = base_game(config(deep_merge(COARSE, {"macro": {"auto_gas": gas_cfg}})))
     auto = auto_gas(game)
     auto.watch, auto.demand = watching("Stalker"), wanting(0)
     run(game, 12.0)
     said = [text for text, _ in game.speaker.lines]
     assert gas_orders(game) == []  # remind: it only talks
-    assert "气不够了，派农民去采气" in said
+    assert "气不够了，派农民去采气" in said  # gas_needed
     assert game.copilot.coach.make_line == "Gas: bank 0, waiting for Stalker, 0 on gas, short -> 3"
     # three on gas (you put them there), the bank piles up
     game.own.update(
@@ -345,7 +351,7 @@ def test_remind_says_it_both_ways_with_the_numbers_on_screen() -> None:
     game.vespene, game.minerals = GAS.bank_high + 100, 50
     run(game, GAS.watch_s + GAS.remind_cooldown_s + 2.0)
     said = [text for text, _ in game.speaker.lines]
-    assert "气太多了，可以拉几个去采矿" in said
+    assert "气太多了，可以拉几个去采矿" in said  # gas_plenty
 
 
 # ---------------------------------------------------------------- spending (deviation 176)
@@ -388,23 +394,18 @@ def test_gas_that_is_being_spent_is_not_taken_off() -> None:
     assert not auto_gas(game).gas_short
 
 
-def test_unused_gas_still_comes_off() -> None:
+def test_unused_gas_still_comes_off_and_a_burst_of_spending_brings_them_back() -> None:
     """Not back to hoarding (Steven: "如果发现气满了用不了了, 就少拖"): nothing spent, the
-    bank grows, minerals short: all three come off, one a min_change_s."""
-    game = filled()
-    game.vespene, game.minerals = 300, 50
-    changes = spend(game, GAS.watch_s + 3 * GAS.min_change_s + 5.0, 0.0)
-    assert [n for _, n in changes] == [3, 2, 1, 0]
+    bank grows, minerals short: all three come off, one a min_change_s.
 
-
-def test_a_burst_of_spending_brings_them_back_before_anything_waits() -> None:
-    """Zerg 2v2 2026-11-25: a roach wave spent 300 gas in 25 s with the extractor at 0/3,
+    Then Zerg 2v2 2026-11-25: a roach wave spent 300 gas in 25 s with the extractor at 0/3,
     and the plan waited for 30 % of 30 s of waiting. The bank would not last window_s at
     the recent pace (the last 30 s): one more, before it is empty and nothing waits yet."""
     game = filled()
     auto = auto_gas(game)
     game.vespene, game.minerals = 600, 50
-    spend(game, GAS.watch_s + 3 * GAS.min_change_s + 5.0, 0.0)
+    changes = spend(game, GAS.watch_s + 3 * GAS.min_change_s + 5.0, 0.0)
+    assert [n for _, n in changes] == [3, 2, 1, 0]
     assert auto.target == {REFINERY: 0}
     run(game, GAS.min_change_s)  # the last change long ago
     bank_at_first_up = None
@@ -417,9 +418,10 @@ def test_a_burst_of_spending_brings_them_back_before_anything_waits() -> None:
     assert auto.target[REFINERY] >= 2 and auto.waiting_for is None
 
 
-def test_waiting_brings_one_back_within_seconds() -> None:
+def test_waiting_brings_one_back_within_seconds_and_no_one_less_soon_after() -> None:
     """Something waits on gas: one more once it waited waiting_share of the last
-    short_watch_s, not of the whole watch_s."""
+    short_watch_s, not of the whole watch_s. Hysteresis: after one more, the bank piling up
+    again takes none off for up_hold_s."""
     game = filled()
     auto = auto_gas(game)
     game.vespene, game.minerals = GAS.bank_high + 100, 50
@@ -429,21 +431,9 @@ def test_waiting_brings_one_back_within_seconds() -> None:
     auto.watch = watching("Stalker")
     game.vespene = 10
     start = game.loop / 22.4
-    changes = targets(game, 8.0)
+    changes = targets(game, 6.0)
     assert changes and changes[0][1] == 0 and len(changes) >= 2
     assert changes[1][0] - start <= GAS.short_watch_s * GAS.waiting_share + 2.0
-
-
-def test_no_one_less_soon_after_one_more() -> None:
-    """Hysteresis: after one more, the bank piling up again takes none off for up_hold_s."""
-    game = filled()
-    auto = auto_gas(game)
-    game.vespene, game.minerals = GAS.bank_high + 100, 50
-    run(game, GAS.watch_s + 3 * GAS.min_change_s + 5.0)
-    run(game, GAS.min_change_s)
-    auto.watch = watching("Stalker")
-    game.vespene = 10
-    run(game, 6.0)
     assert auto.target[REFINERY] >= 1
     up = auto._up_at  # the loop of the last one more
     auto.watch = watching(None)  # nothing waits; the bank piles up again
@@ -456,7 +446,7 @@ def test_no_one_less_soon_after_one_more() -> None:
 
 
 def test_the_plan_needs_finished_gas() -> None:
-    game = base_game(progress=0.5)
+    game = base_game(CFG, progress=0.5)
     auto = auto_gas(game)
     auto.watch = watching("Stalker")
     run(game, 12.0)

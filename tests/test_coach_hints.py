@@ -65,7 +65,8 @@ def test_terran_all_production_busy_with_money_banked_says_build_another(tmp_pat
     assert more, rules_of(said)
     t, line = more[0]
     assert t >= 1.0 + coach.cfg.idle_production.more.short_s
-    assert line.text == "兵营都在忙，钱也攒着：再造一个兵营"  # two barracks: the kind most made
+    barracks = coach.messages.unit_name("BARRACKS")  # two barracks: the kind most made
+    assert line.text == coach.messages.reminder("production_more").format(name=barracks)
     assert line.keys == coach.hotkeys.get("BARRACKS")
     assert coach.make_line is not None and coach.make_line.startswith("Make: Barracks")
     assert "bank_minerals" not in rules_of(said)  # 700 banked all along: not "花钱" on top

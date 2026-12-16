@@ -246,7 +246,6 @@ def test_auto_chrono_config_from_an_override_and_bad_names(tmp_path: Path) -> No
     assert isinstance(behavior, AutoChrono) and behavior.chrono.keep_energy == 50
     for bad in (
         "races:\n  protoss:\n    auto_chrono: { targets: [NEXUSS] }\n",
-        "races:\n  protoss:\n    auto_chrono: { label: 星空 }\n",  # ASCII only (S4)
         "races:\n  protoss:\n    auto_chrono: { energy: 0 }\n",
         "races:\n  protoss:\n    auto_chrono: { chrono: 1 }\n",
     ):
@@ -506,12 +505,10 @@ def test_chrono_remind_mode_speaks_and_off_is_silent() -> None:
         _, sent = game.tick()
         assert not sent
     assert len(game.speaker.lines) == before
-    game.chat = ["!probe off", "!pylon remind", "!repair auto"]
+    game.chat = ["!probe off", "!pylon remind"]
     game.tick()
     assert game.copilot.switches.mode("auto_worker") == "off"
     assert game.copilot.switches.mode("auto_supply") == "remind"
-    no_repair = MSG.reminder("not_for_race").format(name=MSG.name("auto_repair"))
-    assert game.speaker.lines[-1] == (no_repair, True)
 
 
 # ---------------------------------------------------------------- warp gates

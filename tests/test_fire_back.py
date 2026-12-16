@@ -56,7 +56,7 @@ def step(r: LowHpRetreat, me: UnitView, *enemies: UnitView) -> Command | None:
 
 def test_the_defaults_and_the_switch_in_the_config() -> None:
     c = CFG.behaviors.low_hp_retreat
-    assert c.fire_back and c.run_below == 0.0 and c.hp_threshold == 0.35  # deviation 293
+    assert c.fire_back and c.run_below == 0.0  # deviation 293
     assert c.run_below < c.hp_threshold
     with pytest.raises(ValidationError):
         with_overrides(CFG, {"behaviors": {"low_hp_retreat": {"run_below": 0.4}}})

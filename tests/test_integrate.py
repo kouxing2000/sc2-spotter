@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -89,21 +90,6 @@ def run(repo: Path, tmp_path: Path, branches: list[str], **kw: object):  # type:
     )
 
 
-def test_a_clean_merge_is_checked_in_a_temporary_worktree_then_removed(
-    repo: Path, tmp_path: Path
-) -> None:
-    head = g(repo, "rev-parse", "HEAD")
-    report = run(repo, tmp_path, ["a", "b"])
-    assert report.ok and not report.applied
-    assert [s.name for s in report.steps] == ["merge", "ruff", "cleanup"]
-    assert report.tree and len(report.tree) == 40
-    assert not Path(report.worktree).exists()  # removed at the end
-    assert g(repo, "rev-parse", "HEAD") == head  # this checkout untouched without --apply
-    ruff_log = Path(report.steps[1].log).read_text(encoding="utf-8")
-    assert "all fine" in ruff_log and "exit 0" in ruff_log  # the whole output, kept
-    assert "tested tree: " + report.tree in table(report)
-
-
 def test_apply_makes_the_same_merges_here_and_the_tree_is_the_tested_one(
     repo: Path, tmp_path: Path
 ) -> None:
@@ -125,9 +111,7 @@ def test_keep_leaves_the_worktree_and_still_passes(repo: Path, tmp_path: Path) -
     assert report.steps[-1].name == "cleanup" and report.steps[-1].result == "left"
     assert report.ok and Path(report.worktree).exists()
     g(repo, "worktree", "remove", "--force", report.worktree)
-    failing = run(repo, tmp_path, ["a"], checks=FAIL, keep=True)
-    assert failing.steps[-1].result == "left" and not failing.ok  # a failed check still fails
-    g(repo, "worktree", "remove", "--force", failing.worktree)
+    # a failed check with --keep still fails: test_a_failing_check_is_not_applied
 
 
 def test_a_conflict_stops_names_the_files_and_leaves_the_worktree(
@@ -144,24 +128,41 @@ def test_a_conflict_stops_names_the_files_and_leaves_the_worktree(
 
 
 def test_a_failing_check_is_not_applied(repo: Path, tmp_path: Path) -> None:
+    """With --keep too: the worktree left, and a failed check still fails."""
     head = g(repo, "rev-parse", "HEAD")
-    report = run(repo, tmp_path, ["a"], checks=FAIL, apply=True)
+    report = run(repo, tmp_path, ["a"], checks=FAIL, apply=True, keep=True)
     assert not report.ok and not report.applied
-    assert [(s.name, s.result) for s in report.steps[1:3]] == [
+    assert [(s.name, s.result) for s in report.steps[1:]] == [
         ("pytest", "FAIL"),
         ("apply", "skipped"),
+        ("cleanup", "left"),
     ]
     assert "1 failed: test_x" in Path(report.steps[1].log).read_text(encoding="utf-8")
     assert g(repo, "rev-parse", "HEAD") == head
+    g(repo, "worktree", "remove", "--force", report.worktree)
 
 
-@pytest.mark.slow
-def test_a_check_past_its_deadline_is_a_timeout_and_not_applied(repo: Path, tmp_path: Path) -> None:
-    sleeps = (sys.executable, "-c", "import time; print('running', flush=True); time.sleep(60)")
+def test_a_check_past_its_deadline_is_a_timeout_and_not_applied(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check's deadline reaches run_until, and its None (killed past it) is a TIMEOUT that
+    is not applied. The kill itself, a real process and what it started:
+    tests/test_processes.py."""
+    import scenarios.integrate as integrate_module
+
+    deadlines: list[float | None] = []
+
+    def past_its_deadline(argv: object, *, timeout_s: float | None, out: Any, **_: object) -> None:
+        deadlines.append(timeout_s)
+        out.write("running\n")
+        return None
+
+    monkeypatch.setattr(integrate_module, "run_until", past_its_deadline)
+    sleeps = (sys.executable, "-c", "import time; time.sleep(60)")
     head = g(repo, "rev-parse", "HEAD")
     report = run(repo, tmp_path, ["a"], checks=[Check("pytest", sleeps, timeout_s=1.0)], apply=True)
     step = report.steps[1]
-    assert (step.name, step.result) == ("pytest", "TIMEOUT") and step.seconds < 20
+    assert (step.name, step.result) == ("pytest", "TIMEOUT") and deadlines == [1.0]
     assert not report.ok and report.steps[2].result == "skipped"  # not applied
     log = Path(step.log).read_text(encoding="utf-8")
     assert "running" in log and "TIMEOUT: past 1.0 s" in log
@@ -205,18 +206,27 @@ def test_master_is_tested_on_never_applied_to_and_no_unknown_branches(
     repo: Path, tmp_path: Path
 ) -> None:
     """master is the default --base (try-all is gone, 2026-12-01): the trial only reads it, in
-    the detached worktree; --apply onto it is refused before anything runs."""
+    the detached worktree (a clean merge checked there, then the worktree removed); --apply
+    onto it is refused before anything runs."""
     g(repo, "branch", "master")
     master = g(repo, "rev-parse", "master")
+    head = g(repo, "rev-parse", "HEAD")
     temp, logs = tmp_path / "temp", tmp_path / "logs"
     report = integrate(
         ["a"], "master", apply=True, repo=repo, checks=OK, temp_root=temp, logs_root=logs
     )
     assert report.steps[0].result == "refused" and "--apply onto master" in report.steps[0].detail
     assert not report.worktree and not report.applied
+    # a clean merge: checked in a temporary worktree, then removed
     report = integrate(["a", "b"], "master", repo=repo, checks=OK, temp_root=temp, logs_root=logs)
     assert report.ok and len(report.tree) == 40 and not report.applied
+    assert [s.name for s in report.steps] == ["merge", "ruff", "cleanup"]
+    assert not Path(report.worktree).exists()  # removed at the end
     assert g(repo, "rev-parse", "master") == master  # merged in the worktree, not on master
+    assert g(repo, "rev-parse", "HEAD") == head  # this checkout untouched without --apply
+    ruff_log = Path(report.steps[1].log).read_text(encoding="utf-8")
+    assert "all fine" in ruff_log and "exit 0" in ruff_log  # the whole output, kept
+    assert "tested tree: " + report.tree in table(report)
     report = run(repo, tmp_path, ["a", "no-such-branch"])
     assert report.steps[0].result == "refused" and "no-such-branch" in report.steps[0].detail
 

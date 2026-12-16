@@ -108,11 +108,12 @@ class Queue:
         self.now += seconds
 
 
-@pytest.mark.parametrize("race", RACES)
-def test_a_line_the_queue_drops_is_not_in_the_chat(race: str) -> None:
+def test_a_line_the_queue_drops_is_not_in_the_chat() -> None:
     """The real queue (min_gap 2.5 s, 3 waiting, 5 s old): what starts is in the chat as it
-    starts; queue_full, expired, muted and a process that could not start are not."""
-    game = Game(config({"game": {"race": race}, "voice": {"chat": "all"}}))
+    starts; queue_full, expired, muted and a process that could not start are not. The queue
+    and its lines are the same whatever the race: one race here. voice.chat all: every line
+    goes to the chat (the default, steps, keeps only the build's and the plan's)."""
+    game = Game(config({"voice": {"chat": "all"}}))
     queue = Queue(game, refuse_at=2)
     voice, chat = queue.voice, game.copilot.drain_chat
 

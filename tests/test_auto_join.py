@@ -34,31 +34,25 @@ def test_idle_units_near_a_fight_join_with_an_attack_move() -> None:
     assert command == Command(ATTACK_ATTACK, target_point=(60.0, 50.0))
 
 
-def test_banelings_are_no_reason_to_charge() -> None:
+def test_no_fight_no_join() -> None:
+    """Banelings are no reason to charge, an unarmed scout is no fight, and a zergling far
+    from all of ours is none. An enemy out of our vision is none either: kite_amove cliff
+    2026-11-25 (deviation 106): a roach shooting down from high ground we cannot see is in the
+    observation; attack-moving at it walked the marines unseen_fire had just pulled back
+    straight into its fire. Not a fight to join."""
     bane = UnitView(tag=901, type_name="BANELING", position=(60.0, 50.0), ground_range=0.25)
-    snap = snapshot([marine(90, (58.0, 50.0)), marine(1, (50.0, 50.0))], [bane])
-    assert JOIN.find_triggers(snap) == []
-
-
-def test_an_enemy_out_of_our_vision_is_no_fight_to_join() -> None:
-    """kite_amove cliff 2026-11-25 (deviation 106): a roach shooting down from high ground we
-    cannot see is in the observation; attack-moving at it walked the marines unseen_fire had
-    just pulled back straight into its fire. Not a fight to join."""
+    assert (
+        JOIN.find_triggers(snapshot([marine(90, (58.0, 50.0)), marine(1, (50.0, 50.0))], [bane]))
+        == []
+    )
+    overlord = UnitView(tag=902, type_name="OVERLORD", position=(55.0, 50.0), is_flying=True)
+    assert JOIN.find_triggers(snapshot([marine(1, (50.0, 50.0))], [overlord])) == []
+    quiet = snapshot([marine(1, (50.0, 50.0))], [ling(900, (90.0, 90.0))])  # far from all of ours
+    assert JOIN.find_triggers(quiet) == []
     roach = UnitView(tag=903, type_name="ROACH", position=(54.0, 50.0), ground_range=4.0)
     own = [marine(1, (50.0, 50.0))]
     assert len(JOIN.find_triggers(snapshot(own, [roach]))) == 1  # one we can see: join
     assert JOIN.find_triggers(snapshot(own, [roach], enemy_unseen=[903])) == []
-
-
-def test_an_unarmed_scout_is_no_fight() -> None:
-    overlord = UnitView(tag=902, type_name="OVERLORD", position=(55.0, 50.0), is_flying=True)
-    snap = snapshot([marine(1, (50.0, 50.0))], [overlord])
-    assert JOIN.find_triggers(snap) == []
-
-
-def test_no_fight_no_join() -> None:
-    quiet = snapshot([marine(1, (50.0, 50.0))], [ling(900, (90.0, 90.0))])  # far from all of ours
-    assert JOIN.find_triggers(quiet) == []
 
 
 def test_units_that_must_stay_are_left_alone() -> None:

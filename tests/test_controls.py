@@ -211,7 +211,12 @@ def test_ctrl_with_a_letter_is_named_by_its_virtual_key() -> None:
 @pytest.mark.skipif(sys.platform != "win32", reason="pynput's Windows key objects (vk names)")
 def test_the_listener_hears_pynputs_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     """The keyboard listener as started: pynput's own Key and KeyCode objects in its press and
-    release callbacks (a fake Listener class: no hook, no OS input)."""
+    release callbacks (a fake Listener class: no hook, no OS input).
+
+    Then the default scout key, Ctrl+E (2026-12-08, deviation 217), as pynput reports it on
+    Windows: E's virtual key 0x45 with the control character chr(5). Held, Windows repeats
+    both ctrl's and E's presses: one scout. E alone, or E still held after ctrl is let go,
+    sends none (E is SC2's: the MULE, a build key)."""
     from pynput import keyboard
 
     made: list[dict[str, Any]] = []
@@ -242,29 +247,8 @@ def test_the_listener_hears_pynputs_keys(monkeypatch: pytest.MonkeyPatch) -> Non
     press(keyboard.KeyCode(vk=0x41, char="a"), False)
     assert listener.drain() == ["scout", "split"]
     listener.shutdown()
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="pynput's Windows key objects (vk names)")
-def test_the_default_scout_key_ctrl_e_fires_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The default scout key, Ctrl+E (2026-12-08, deviation 217), as pynput reports it on
-    Windows: E's virtual key 0x45 with the control character chr(5). Held, Windows repeats
-    both ctrl's and E's presses: one scout. E alone, or E still held after ctrl is let go,
-    sends none (E is SC2's: the MULE, a build key)."""
-    from pynput import keyboard
-
-    made: list[dict[str, Any]] = []
-
-    class FakeListener:
-        def __init__(self, **callbacks: Any) -> None:
-            made.append(callbacks)
-
-        def start(self) -> None:
-            pass
-
-        def stop(self) -> None:
-            pass
-
-    monkeypatch.setattr(keyboard, "Listener", FakeListener)
+    # the default scout key, Ctrl+E
+    made.clear()
     listener = HotkeyListener(config().hotkeys)
     assert listener.bindings["ctrl+e"] == "scout"
     assert listener.start() == []
@@ -319,7 +303,7 @@ def test_kill_switch_ends_every_lease_in_the_same_frame() -> None:
     assert game.telemetry.of("switch")[-1]["behavior"] == "master"
 
 
-def test_hotkey_master_toggles_off_and_on() -> None:
+def test_hotkey_master_toggles_off_and_on_and_is_measured_for_the_summary() -> None:
     game = fight(started=True)
     game.hotkeys = ["master"]
     game.tick()
@@ -332,6 +316,13 @@ def test_hotkey_master_toggles_off_and_on() -> None:
         ("hotkey", "master", False),
         ("hotkey", "master", True),
     ]
+    # the summary counts the off only; the leases left in that frame
+    assert [e["leases_left"] for e in game.telemetry.of("kill_switch")] == [0]
+    summary = game.copilot.stats.summary()
+    assert summary["kill_switch_offs"] == 1 and summary["kill_switch_leases_left"] == 0
+    text = format_summary(summary)
+    assert "kill switch: turned off 1 times, leases left in that frame: 0" in text
+    assert "G2 FAIL" not in text
 
 
 def test_behavior_switch_by_chat_ends_only_that_behavior() -> None:
@@ -431,19 +422,5 @@ def test_keytest_cli(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(hotkeys, "run_keytest", fake)
     assert cli.main(["keytest", "--seconds", "5"]) == 0
-    bindings = {"mouse5": "master", "mouse4": "mute", "ctrl+e": "scout"}
-    assert seen == {"bindings": bindings, "seconds": 5.0}
-
-
-def test_kill_switch_is_measured_for_the_summary() -> None:
-    game = fight(started=True)
-    game.hotkeys = ["master"]
-    game.tick()
-    game.hotkeys = ["master"]
-    game.tick()  # back on: not counted
-    assert [e["leases_left"] for e in game.telemetry.of("kill_switch")] == [0]
-    summary = game.copilot.stats.summary()
-    assert summary["kill_switch_offs"] == 1 and summary["kill_switch_leases_left"] == 0
-    text = format_summary(summary)
-    assert "kill switch: turned off 1 times, leases left in that frame: 0" in text
-    assert "G2 FAIL" not in text
+    # the shipped bindings themselves: tests/test_config.py
+    assert seen == {"bindings": config().hotkeys.bindings(), "seconds": 5.0}

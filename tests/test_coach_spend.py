@@ -19,13 +19,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import building, coach_for, coach_snap, order, unit, worker
+from fakes import building, coach_for, coach_snap, config, order, unit, worker
 
 from copilot.coach.build_tracker import BuildOrder, load_build
 from copilot.coach.facts import GameFacts
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach, Reminder
-from copilot.config import load_config
 
 RACES = ("terran", "protoss", "zerg")
 TRAIN = 999  # an order's ability: busy (no rule reads which one)
@@ -122,15 +121,24 @@ def lines(
 
 
 def run(
-    coach: Coach, own: Any, start: float, end: float, rules: tuple[str, ...], **kw: Any
+    coach: Coach,
+    own: Any,
+    start: float,
+    end: float,
+    rules: tuple[str, ...],
+    every: float = 0.5,
+    **kw: Any,
 ) -> list[tuple[float, Reminder]]:
-    """`own`: the units, or a function of the time that gives them."""
+    """`own`: the units, or a function of the time that gives them. `every`: the coach's step
+    (2 s only through long stretches whose units and money do not change and where no time
+    or gap is asserted: what is said there still holds at the next step; a run whose times
+    are asserted is stepped at 0.5 s)."""
     out = []
     t = start
     while t < end:
         units = own(t) if callable(own) else own
         out += [(t, r) for r in lines(coach, units, t, **kw) if r.rule in rules]
-        t += 0.5
+        t += every
     return out
 
 
@@ -281,7 +289,7 @@ def test_waiting_for_a_building_on_the_way_does_not_count(race: str, tmp_path: P
         lab = building(12, r.lab, progress=0.5 if t < 120.0 else 1.0)
         return base(r, lab) + ([building(10, r.prod), building(11, r.prod)] if t >= 5.0 else [])
 
-    assert run(coach, own, 0.0, 179.0, ("build_skip",)) == []
+    assert run(coach, own, 0.0, 179.0, ("build_skip",), every=2.0) == []  # 120.0: a step
     skips = run(coach, own, 179.0, 182.0, ("build_skip",))
     assert len(skips) == 1 and 180.0 <= skips[0][0] <= 181.0
 
@@ -294,11 +302,12 @@ def test_a_slow_start_or_a_step_much_of_the_build_needs_is_kept(race: str, tmp_p
     r = R[race]
     facts = GameFacts(costs={r.prod: (150, 0), r.other: (125, 0)})
     slow = coach_for(race, moved_on_build(tmp_path, race), facts=facts)
-    assert run(slow, base(r), 0.0, 200.0, ("build_skip",), minerals=400) == []
+    assert run(slow, base(r), 0.0, 200.0, ("build_skip",), every=2.0, minerals=400) == []
     steps = [(12, r.prod, "生产")] + [(12, r.unit, f"兵{i}") for i in range(4)]
     needed = build_file(tmp_path, race, [*steps, (12, r.hall, "开矿"), (12, r.other, "别的")], {})
     coach = coach_for(race, needed, facts=facts)
-    assert run(coach, expanded(r), 0.0, 200.0, ("build_skip",), minerals=400) == []
+    rules = ("build_skip",)
+    assert run(coach, expanded(r), 0.0, 200.0, rules, every=2.0, minerals=400) == []
     assert coach.next_line is not None and coach.next_line.endswith("BEHIND")
 
 
@@ -307,7 +316,7 @@ def test_skip_off_keeps_the_step(tmp_path: Path) -> None:
     build = build_file(tmp_path, "terran", [(12, r.prod, "生产"), (12, r.other, "别的")], {})
     facts = GameFacts(costs={r.prod: (150, 0)})
     coach = coach_for("terran", build, {"build_skip": {"enabled": False}}, facts=facts)
-    assert run(coach, base(r), 0.0, 200.0, ("build_skip",), minerals=400) == []
+    assert run(coach, base(r), 0.0, 200.0, ("build_skip",), every=2.0, minerals=400) == []
     assert coach.next_line is not None and coach.next_line.endswith("BEHIND")
 
 
@@ -324,11 +333,13 @@ def upgrade_coach(
 
 
 @pytest.mark.parametrize("race", RACES)
-def test_an_idle_lab_is_told_the_next_level(race: str, tmp_path: Path) -> None:
+def test_an_idle_lab_is_told_the_next_level_twice_at_most(race: str, tmp_path: Path) -> None:
+    """At once, and once more a minute or more later; never a third time (up to 5:00)."""
     r = R[race]
     coach = upgrade_coach(race, tmp_path)
     own = base(r, building(12, r.lab), building(13, r.l2_needs))
-    said = run(coach, own, 0.0, 2.0, ("upgrade_next",), minerals=500, vespene=500, upgrades=(r.l1,))
+    money: dict[str, Any] = {"minerals": 500, "vespene": 500, "upgrades": (r.l1,)}
+    said = run(coach, own, 0.0, 2.0, ("upgrade_next",), **money)
     words = load_messages(race=race)
     assert len(said) == 1
     line = said[0][1]
@@ -337,6 +348,9 @@ def test_an_idle_lab_is_told_the_next_level(race: str, tmp_path: Path) -> None:
     )
     assert coach.make_line is not None and coach.make_line.startswith("Upgrade: ")
     assert coach.make_line.isascii()
+    said += run(coach, own, 2.0, 300.0, ("upgrade_next",), **money)
+    times = [t for t, _ in said]
+    assert len(times) == 2 and times[1] - times[0] >= 60.0
 
 
 @pytest.mark.parametrize("race", RACES)
@@ -382,22 +396,10 @@ def test_no_upgrade_line_when_busy_short_or_the_build_has_it(race: str, tmp_path
     assert run(has_it, idle, 0.0, 5.0, rules, minerals=500, vespene=500) == []
 
 
-@pytest.mark.parametrize("race", RACES)
-def test_an_upgrade_line_twice_at_most(race: str, tmp_path: Path) -> None:
-    r = R[race]
-    coach = upgrade_coach(race, tmp_path)
-    own = base(r, building(12, r.lab), building(13, r.l2_needs))
-    said = run(
-        coach, own, 0.0, 300.0, ("upgrade_next",), minerals=500, vespene=500, upgrades=(r.l1,)
-    )
-    times = [t for t, _ in said]
-    assert len(times) == 2 and times[1] - times[0] >= 60.0
-
-
 def test_every_chain_is_real_and_named_in_both_languages() -> None:
     from sc2.ids.upgrade_id import UpgradeId
 
-    cfg = load_config()
+    cfg = config()
     for race in RACES:
         chains = cfg.races[race].upgrades
         assert chains, race
@@ -489,6 +491,7 @@ def test_the_game_s_generic_tech_lab_is_the_one_on_its_maker(
         0.0,
         200.0,
         ("bank_minerals",),
+        every=2.0,
         minerals=800,
         income=100,
     )
@@ -500,6 +503,7 @@ def test_the_game_s_generic_tech_lab_is_the_one_on_its_maker(
         0.0,
         200.0,
         ("bank_minerals",),
+        every=2.0,
         minerals=800,
         income=100,
     )

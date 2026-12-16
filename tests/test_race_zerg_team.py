@@ -5,7 +5,9 @@ is fine"; copilot/teams.py, docs/races/zerg.md Z33), with a fake two-enemy layou
   hatchery there, and a base the ally took near you (40, 80).
 
 burnysc2's enemy_start_locations lists every start but yours, the ally's too; an ally's units
-are in all_units with alliance 2, in neither the copilot's own units nor its enemies.
+are in all_units with alliance 2, in neither the copilot's own units nor its enemies (the
+copilot takes enemy_units): safe_distance counts enemies only, so a tumor goes down next to an
+ally's units.
 """
 
 from __future__ import annotations
@@ -144,13 +146,6 @@ def test_an_allys_building_is_kept_off_like_yours() -> None:
     [(_, spot)] = tumors_sent(sent)
     keep = 1.0 + creep.creep_cfg.keep_off_structure
     assert distance(spot, free) >= keep and distance(spot, free) < keep + 6.0  # still near
-
-
-def test_an_allys_unit_is_no_threat() -> None:
-    """safe_distance counts enemies only: the snapshot's enemies never hold an ally's units
-    (the copilot takes enemy_units), so a tumor goes down next to them."""
-    snap = snapshot([hatchery(1)], [])
-    assert snap.enemies == ()
 
 
 def test_the_coachs_free_base_is_not_the_allys_nor_nearer_an_enemy() -> None:

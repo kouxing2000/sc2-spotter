@@ -154,13 +154,16 @@ def test_macro_cap_and_no_army_needed_keep_restores_nothing() -> None:
 
 
 def test_scv_the_human_parked_is_left_alone_for_human_park_s() -> None:
-    """Steven's game 2026-11-22: an SCV he moved to a build spot was pulled to mine."""
-    game = Game(NO_REPAIR)
+    """Steven's game 2026-11-22: an SCV he moved to a build spot was pulled to mine. (A park
+    of 10 s here, not the 60 s of the yaml: the same rule in a sixth of the steps.)"""
+    short = {"auto_repair": {"mode": "off"}, "idle_worker": {"human_park_s": 10.0}}
+    game = Game(config({"macro": short}))
     game.add(cc(), scv(1))
     game.mineral_fields = MINERALS
     game.human_command(1, [1], (40.0, 40.0))  # SMART on the ground: walk there
     game.own[1] = replace(game.own[1], orders=())  # arrived, waiting for the build order
-    park = seconds_to_loops(CFG.macro.idle_worker.human_park_s)
+    park = seconds_to_loops(game.cfg.macro.idle_worker.human_park_s)
+    assert park > IDLE_LOOPS  # parked: longer than an idle worker waits
     while game.loop < 100 + park - game.step_loops:
         _, sent = game.tick()
         assert not [c for _, c in sent if c.ability_id == HARVEST_GATHER_SCV]
@@ -212,18 +215,6 @@ def test_auto_supply_builds_once_then_waits() -> None:
     depot = unit(300, "SUPPLYDEPOT", is_structure=True, build_progress=0.4)
     assert supply.in_progress(supply_snap(left=2, own=[cc(), depot], loop=500))
     assert not supply.in_progress(supply_snap(left=2, loop=500))
-
-
-def test_auto_supply_done_once_constructing() -> None:
-    supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
-    held = lease("auto_supply")
-    from copilot.lease.models import IssuedCommand
-
-    held.last_issued = IssuedCommand(1, Command(TERRANBUILD_SUPPLYDEPOT, (34.0, 34.0)), 100, 10)
-    snap = supply_snap(left=2)
-    snap = snap.__class__(**{**snap.__dict__, "step": 11})
-    assert not supply.done(scv(1, gathering=True), held, snap)
-    assert supply.done(scv(1, is_constructing=True), held, snap)
 
 
 # auto_supply's remind mode is the coach's supply_soon / supply_blocked: tests/test_coach.py
@@ -663,7 +654,8 @@ def test_a_newly_trained_scv_goes_to_mine_at_once() -> None:
 
 def test_auto_supply_when_the_builder_leaves() -> None:
     """RaceProfile.builder_stays False (a probe places a pylon and is free): the lease ends once
-    the order is taken, restore prior (back to mining). Terran's SCV stays: unchanged above."""
+    the order is taken, restore prior (back to mining). Terran's SCV stays: done only once it
+    is constructing."""
     from copilot.lease.models import IssuedCommand
 
     leaves = replace(TERRAN, builder_stays=False)
@@ -699,6 +691,9 @@ def test_auto_supply_when_the_builder_leaves() -> None:
     assert never.done(idle, held(), at(12, 100 + settle, idle))  # refused: give the worker back
     stays = AutoSupply(CFG.macro.auto_supply, TERRAN)
     assert not stays.done(idle, held(), at(30, 140, idle))  # Terran: only once constructing
+    gathering, building = scv(1, gathering=True), scv(1, is_constructing=True)
+    assert not stays.done(gathering, held(), at(11, 100, gathering))
+    assert stays.done(building, held(), at(11, 100, building))
 
 
 # ---------------------------------------------------------------- the shared mineral budget
@@ -875,24 +870,37 @@ def test_a_full_main_sends_its_surplus_to_the_base_with_room() -> None:
     assert command is not None and command.target_tag in NATURAL_MINERALS
 
 
-def test_balancing_moves_the_surplus_only_down_to_ideal_and_never_past_the_room() -> None:
-    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
-    assert len(worker.find_triggers(balance_snap(two_bases(21, 4)))) == 4  # cap 4 of surplus 5
-    few_room = two_bases(22, 14)  # room for 2
-    assert len(worker.find_triggers(balance_snap(few_room))) == 2
-    capped = IdleWorker(CFG.macro.idle_worker.model_copy(update={"balance_per_step": 1}), TERRAN)
-    assert len(capped.find_triggers(balance_snap(two_bases(26, 0)))) == 1
-
-
-def test_no_transfer_when_the_bases_are_even_or_there_is_one_base() -> None:
-    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
-    assert worker.find_triggers(balance_snap(two_bases(18, 13))) == []  # within slack, room 3
-    assert worker.find_triggers(balance_snap(two_bases(16, 15))) == []
-    assert worker.find_triggers(balance_snap(two_bases(20, 16))) == []  # nowhere with room
+def test_how_many_the_main_sends_to_the_natural() -> None:
+    """Down to ideal and never past the room, balance_per_step at most; none when the bases are
+    even, nowhere has room or there is one base. Steven, 2026-11-23 ("not works for 2nd, 3rd
+    bases"): the main at 18/16 and the natural at 3/16 moved nothing (18 = ideal + slack).
+    With a base balance_min_room (4) short, the main sends its 2 extra; with room 3 it still
+    waits for the slack."""
+    table = [
+        # the main's miners, the natural's, idle_worker's changes, how many are sent
+        (21, 4, {}, 4),  # cap 4 of surplus 5
+        (22, 14, {}, 2),  # room for 2
+        (26, 0, {"balance_per_step": 1}, 1),
+        (18, 13, {}, 0),  # within slack, room 3
+        (16, 15, {}, 0),
+        (20, 16, {}, 0),  # nowhere with room
+        (22, 4, {"balance": False}, 0),
+        (18, 3, {}, 2),  # a new base takes the extra even within the slack
+        (17, 13, {}, 0),  # room 3 < 4
+        (18, 3, {"balance_min_room": 0}, 0),  # the old rule
+    ]
+    wrong = []
+    for main, natural, changes, sent in table:
+        worker = IdleWorker(CFG.macro.idle_worker.model_copy(update=changes), TERRAN)
+        requests = worker.find_triggers(balance_snap(two_bases(main, natural)))
+        reasons = [r.reason for r in requests]
+        if len(requests) != sent or not all(
+            f"{MAIN} {main}/16 to base {NATURAL}" in x for x in reasons
+        ):
+            wrong.append(f"{main}/{natural} {changes}: {len(requests)} sent, not {sent}: {reasons}")
+    assert not wrong, wrong
     one_base = [cc(MAIN, (30.0, 30.0), assigned=24), *miners_at(MAIN_MINERALS, 1, 24, 28.0)]
-    assert worker.find_triggers(balance_snap(one_base)) == []
-    off = IdleWorker(CFG.macro.idle_worker.model_copy(update={"balance": False}), TERRAN)
-    assert off.find_triggers(balance_snap(two_bases(22, 4))) == []
+    assert IdleWorker(CFG.macro.idle_worker, TERRAN).find_triggers(balance_snap(one_base)) == []
 
 
 def test_gas_workers_and_parked_workers_are_never_pulled() -> None:
@@ -947,21 +955,6 @@ def test_a_base_that_started_sending_goes_down_to_its_ideal() -> None:
     assert len(worker.find_triggers(balance_snap(two_bases(18, 4), loop=202))) == 2  # to 16
     assert worker.find_triggers(balance_snap(two_bases(16, 6), loop=204)) == []
     assert worker.find_triggers(balance_snap(two_bases(18, 13), loop=206)) == []  # within slack
-
-
-def test_a_new_base_takes_the_extra_even_within_the_slack() -> None:
-    """Steven, 2026-11-23 ("not works for 2nd, 3rd bases"): the main at 18/16 and the natural
-    at 3/16 moved nothing (18 = ideal + slack). With a base balance_min_room (4) short, the
-    main sends its 2 extra; with room 3 it still waits for the slack."""
-    worker = IdleWorker(CFG.macro.idle_worker, TERRAN)
-    requests = worker.find_triggers(balance_snap(two_bases(18, 3)))
-    assert len(requests) == 2 and all(
-        f"{MAIN} 18/16 to base {NATURAL}" in r.reason for r in requests
-    )
-    fresh = IdleWorker(CFG.macro.idle_worker, TERRAN)
-    assert fresh.find_triggers(balance_snap(two_bases(17, 13))) == []  # room 3 < 4
-    old = IdleWorker(CFG.macro.idle_worker.model_copy(update={"balance_min_room": 0}), TERRAN)
-    assert old.find_triggers(balance_snap(two_bases(18, 3))) == []  # the old rule
 
 
 def test_two_bases_over_by_as_much_do_not_crash() -> None:

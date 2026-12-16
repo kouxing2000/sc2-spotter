@@ -508,7 +508,9 @@ def _cmd_suite(args: argparse.Namespace) -> int:
     from copilot.no_sc2 import refuse_if_set
 
     refuse_if_set(f"suite {args.name}")  # its items would each refuse anyway (no_sc2.py)
-    return run_suite(chosen, only=only)
+    from scenarios.changed import evened, load_walls
+
+    return run_suite(chosen, streams=evened(chosen, load_walls(), only))
 
 
 def _cmd_runs(args: argparse.Namespace) -> int:

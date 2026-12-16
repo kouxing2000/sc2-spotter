@@ -17,7 +17,6 @@ from pydantic import ValidationError
 from sc2.dicts.unit_train_build_abilities import TRAIN_INFO
 from sc2.ids.unit_typeid import UnitTypeId
 
-from copilot.coach.build_tracker import BuildOrder
 from copilot.coach.library import load_library
 from copilot.coach.messages import load_messages
 from copilot.coach.rules import Coach
@@ -49,8 +48,9 @@ SUPPORTED = supported()  # the real races with a PROFILE: the contract checks ru
 REPO = Path(__file__).resolve().parents[1]
 
 
-def test_terran_is_supported() -> None:
-    assert "terran" in SUPPORTED
+def test_every_race_is_supported() -> None:
+    """Every race has its PROFILE now: none drops out of the contract checks below."""
+    assert list(RACE_NAMES) == SUPPORTED
 
 
 # ---------------------------------------------------------------- the contract
@@ -92,15 +92,6 @@ def test_settings_builds_and_voice_words_fit_together(race: str) -> None:
     assert set(settings.casters) <= set(messages.energy)  # every caster has a line
     for building, units in settings.suggest.items():  # said in idle_production's line
         assert {building, *units} <= set(messages.unit_names)
-
-
-@pytest.mark.parametrize("build", load_library().builds, ids=lambda b: f"{b.race}-{b.key}")
-def test_every_build_lives_in_its_race_folder(build: BuildOrder) -> None:
-    """Each build file, example or researched: in builds/<its race>/, with an army mix (what
-    idle production and larva become) and ASCII text for the screen (S4)."""
-    assert Path(build.path).parent.name == build.race
-    assert build.army and build.description.isascii()
-    assert build.steps and all(step.label.isascii() for step in build.steps)
 
 
 @pytest.mark.parametrize("race", SUPPORTED)
@@ -200,9 +191,7 @@ def test_a_race_override_applies_only_when_that_race_plays(tmp_path: Path) -> No
         "races:\n  orc: {}\n",
         "races:\n  terran: { macro: { auto_supply: { lead: 1 } } }\n",  # typo in an override
         "races:\n  terran: { behaviors: { baneling_split: { units: [MARINEE] } } }\n",
-        "races:\n  terran: { hotkeys: { MARINEE: A } }\n",
         "races:\n  terran: { default_builds: { orc: 211 } }\n",
-        "races:\n  terran: { labels: { MARINE: 陆战队 } }\n",  # S4: ASCII only
         "races:\n  terran: { plan: 1 }\n",
     ],
 )

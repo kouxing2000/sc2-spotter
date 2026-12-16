@@ -114,8 +114,10 @@ def test_every_unit_a_builds_plan_or_army_names_has_words(language: str) -> None
     """A build author needs no step whose say is just the unit's name: the plan's names come
     from config/races/<race>.<language>.yaml (or config/messages.<language>.yaml)."""
     missing = []
-    for build in load_library().builds:
-        messages = load_messages(race=build.race, language=language)
+    builds = load_library().builds
+    words = {race: load_messages(race=race, language=language) for race in {b.race for b in builds}}
+    for build in builds:
+        messages = words[build.race]
         for item in sorted(plan_and_army_items(build)):
             if not messages.known_name(item):
                 missing.append(f"{build.key}: {item}")

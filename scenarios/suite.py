@@ -3,10 +3,14 @@ audit, 2026-11-25; it replaces a script that lived in a scratchpad).
 
 Each item is one `copilot` command, run as its own process, so each takes its own game slot
 (copilot/game_lock.py) and keeps its own limits.max_wall_s. The suite's streams run in
-parallel, the second a few seconds after the first; an item that finds both slots busy (exit
-4) waits RETRY_S and tries again, up to MAX_TRIES. A simtest gets --strict. Each item's output
-goes to a log in runs/suite-<name>-<time>/; after it, the run folders it names are read for the
-game's refusals not on config/refusals.yaml (copilot/telemetry/refusals.py), which fail it.
+parallel, the second a few seconds after the first. `copilot suite NAME` spreads the commands
+over as many streams as the suite has, the longest first by their last wall times
+(scenarios/changed.py's evened; test review, 2026-12-16): the lists as written say how many
+streams and where an item is listed, not the order it runs in. An item that finds both slots
+busy (exit 4) waits RETRY_S and tries again, up to MAX_TRIES. A simtest gets --strict. Each
+item's output goes to a log in runs/suite-<name>-<time>/; after it, the run folders it names are
+read for the game's refusals not on config/refusals.yaml (copilot/telemetry/refusals.py), which
+fail it.
 
 Each try of an item may take limits.max_wall_s plus TIMEOUT_EXTRA_S (code audit, 2026-11-26: a
 game stuck while SC2 started held the whole suite); past that the command and the SC2 it

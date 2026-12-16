@@ -12781,3 +12781,21 @@ Steven 打完 2v3（`runs/20261216-105245`，teamcarrier）说：“好像有很
 - 没人在键盘前打过：聊天少了以后够不够、Steven 还想不想在聊天里看到侦查或空闲生产，要他打一局（`docs/manual-test.md` 末尾）。
 - 2v3 里“补到 N 个星门”的重复、换数字只有单测（模拟局里各只出现一次）。
 - 队友的 “Set Unit Value By Tag ... life” 调试字没动，是 2v2 会话的。
+## 测试精简第一批：不丢覆盖的 A1–A6（2026-12-16；偏差 343）
+
+Steven 2026-12-16：“我觉得同时我们需要一个大而深度的测试评估及优化。我不觉得我们现在的测试是紧凑的……”。第一阶段的报告是 `docs/test-review.md`；他批了 A 批（不丢覆盖的那批），B、C 和守则 7 的新写法还没定，这次都没动。
+
+- **pytest：3184 → 2805 个，墙钟 110–131 秒 → 74–85 秒。** 同一台机器、和 master 交替跑（master f959f36 的副本 3 次：120.7、130.8、110.3 秒；这个分支 4 次：84.6、76.3、74.2、78.0 秒，第一次是缓存冷的）。不加下面的缓存，只删改测试是 91–95 秒。
+  - A1：`tests/test_gui.py`（一个文件 95 秒，4 个进程按文件分，整轮不会短于它）拆成 `test_gui.py`、`test_gui_pictures.py`、`test_gui_assists_layout.py`，共用的放 `tests/fakes_gui.py`；最长的一个现在约 30–40 秒。
+  - A2：四块各删重复、合并参数化（合成一个测试时把每个失败的行都列出来，不在第一个就停）、去掉只复述 yaml 而别处已经钉住的值、在不比较时间的那段用粗步长。个数变化最大的：`test_languages` 182 → 81，`test_races` 87 → 36，`test_config` 68 → 15，`test_switches_in_game` 63 → 23，`test_lease_manager` 74 → 36。`test_gas_plan` 14 → 6 秒，`test_display` 26 → 12 秒。
+  - A6：`test_the_window_settles_whatever_its_size` 改成等到窗口 0.3 秒没变化（最多 5 秒），不再是固定等。
+  - 另加一条（量出来的，不在报告里）：Claude 桌面版的 shell 设了 `PYTHONDONTWRITEBYTECODE=1`，pytest 因此每轮都重写全部测试模块的 assert，每个进程收集要 23 秒（有缓存 6 秒）。`tests/conftest.py` 里设 `sys.dont_write_bytecode = False`，写进已经忽略的 `__pycache__/`。Steven 自己的终端没有这个变量，不受影响。
+  - 两个独立的审查子代理逐条对了删掉的断言：先找出 19 处其实没有别处覆盖或被削弱（比如 `test_auto_deploy` 里走远了的地雷再部署、神族的后撤、几个标签和中文文案、`test_race_zerg_queens` 的两条走回家、`test_command_line` 的两条代码审查守卫、窗口的三个屏幕尺寸），全部放回。
+- **lean：74 项不变，命令 54 → 51；全量一次 74 项全过，首尾 1136 秒（这个 worktree 的 `runs/suite-lean-20261216-111021`，基线 `suite-lean-20261216-084842` 是 1106 秒）。** 这 1136 秒里约 100 秒是两项在等游戏位：`banelings-zerg` 试了 3 次、`zerg_money` 4 次，每次隔 20 秒，位被套件外的游戏占着；去掉是约 1035 秒。两次都有的命令这次整体慢了约 5%（机器更忙），所以游戏秒 2135 没比 2022 少。合局本身省的：`p-air` 39 秒加 `t-micro` 多出的 14 秒，对原来四项的 117 秒，约 −64 游戏秒。
+  - A3：`copilot suite NAME` 和 `--changed` 的全量都按上几次的墙钟把命令分到两条流里，最长的先放（`scenarios/changed.py` 的 `evened`）；`suites.yaml` 里写在哪条流只是位置，不再是顺序。原来两条流差 190 秒（1106 和 916）。一条流的套件（realtime、investigate）照写的顺序。
+  - A4：`air_micro` 并进 `t-micro`；`carrier_kite`、`air_focus`、`armed_first` 合成新组 `p-air`。各跑 3 次：`t-micro` 56–61 秒全过；`p-air` 先是没过，查出场景框架的两个毛病，改了以后 47–48 秒三次全过（原来三局约 82 秒）：
+    - `debug_fast_build` 是开关，三个部分各调一次，第二个就把它关了。`scenarios/trials.py` 的 `ONCE` 加上它：一局只开一次，后面没要它的部分会报“从前面的部分带过来”。
+    - 三个场景的 `ready()` 拿 `t`（游戏时间）当“从摆兵起的秒数”比 `FILL_S`：单独跑时第一次试验恰好在开局 2 秒内，碰巧等了；合局里第二个部分 75 秒才开始，一秒都不等，航母舱没满就开打。改成 `t - trial.start >= FILL_S`。
+  - A5：`spend` 的 `covers` 加 `coach.build_skip`、`coach.upgrade_next`（场景本来就判这两条），`NOT_IN_LEAN` 去掉它们。
+- **检查**：`ruff check .`、`ruff format --check .`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 2805 个全过；lean 全量一次 74 项全过。
+- **发现但没改（产品代码，不在这次范围）**：航母在补拦截机时被 `air_focus` 或 `armed_first` 接管，接管前的命令是 `BUILD_INTERCEPTORS`（1042）；放手时照原样恢复，游戏回 `NotSupported`，这艘航母被所有行为躲开 10 秒（`refused_backoff`），你的 A 地板也没恢复。合局修好之前每局都出现（`runs/scenario-together-p-air-20261216-1009*` 到 `-1015*` 的 `events.jsonl`）；真实对局里航母打完一仗补拦截机时会碰到。
