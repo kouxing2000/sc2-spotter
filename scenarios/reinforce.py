@@ -12,7 +12,8 @@ game seconds:
                hatchery, at least min_distance from our army; their types from what we saw
                (roaches and zerglings); their value close to percent x ours - theirs. The map is
                then shown (debug_show_map) and the units counted there
-  again        refused: the cooldown (reinforce_wait)
+  again        refused: the cooldown (reinforce_wait; OVERRIDES sets cooldown_s 90, the
+               default has none since deviation 314)
   "!reinforce auto"  the mode changes
 
 Then the run folder: one `reinforce` event, summary.json's reports.reinforce (count 1, its
@@ -54,7 +55,13 @@ GAME_LIMIT_S = 60
 OVERRIDES: dict[str, Any] = {
     "game": {"race": "terran", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
     # small fight: lower thresholds (the defaults: S11a); ours is health-scaled after it
-    "reinforce": {"mode": "remind", "won_kill_min": 600, "min_army_value": 1500},
+    # cooldown_s: no gap by default (deviation 314); the scenario still checks the mechanism
+    "reinforce": {
+        "mode": "remind",
+        "won_kill_min": 600,
+        "min_army_value": 1500,
+        "cooldown_s": 90.0,
+    },
 }
 
 
