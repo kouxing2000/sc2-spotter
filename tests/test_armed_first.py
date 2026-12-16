@@ -261,3 +261,29 @@ def test_kite_shoots_an_armed_enemy_before_a_harmless_one_while_on() -> None:
     off = armed(kite_too=False)
     k2.wire(Services(behaviors={"armed_first": off}, enabled=lambda b: True))
     assert k2.target_in_range(me, snap).tag == 10  # type: ignore[union-attr]
+
+
+def test_it_keeps_the_unit_while_an_armed_enemy_is_within_keep_slack() -> None:
+    """Scenario armed_first, 2026-12-16 (deviation 342): a stalker sent at the spine let go when
+    the spine was just past its range + range_slack, and its a-move went back to the chamber.
+    Starting still needs range + range_slack; once it has the unit, range + keep_slack (3)
+    keeps it and it walks the last bit; past that, done."""
+    f = armed()
+    evo = chamber(20, (55.0, 50.0))
+    held = lease("armed_first", 1)
+
+    def at(gap: float) -> tuple[UnitView, Snapshot]:
+        """The stalker on the chamber, the spine `gap` from its edge."""
+        s = stalker(1, (50.0, 50.0), orders=on(20))
+        sp = spine(21, (50.0, 50.0 + gap + 0.625 + 1.0))
+        return s, with_structures(snapshot([s]), evo, sp)
+
+    s, snap = at(7.5)  # past range 6 + 0.5, within 6 + 3
+    assert tags(f, snap) == []  # does not start
+    assert not f.done(s, held, snap)  # but keeps it
+    assert f.step(s, held, snap) == Command(ATTACK, target_tag=21)
+    s, snap = at(9.5)  # past 6 + 3
+    assert f.done(s, held, snap)
+    s, snap = at(7.5)
+    assert not f.done(s, held, snap)
+    assert armed(keep_slack=0.0).done(s, held, snap)  # 0: as before, range_slack only

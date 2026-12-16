@@ -352,6 +352,7 @@ behaviors:
     color: [190, 255, 60]
     label: AI-armed
     range_slack: 0.5          # an armed enemy within our range + this
+    keep_slack: 3.0           # while it has the unit: an armed enemy within our range + this keeps it (deviation 342)
     no_target_s: 0.5          # no target, an armed enemy in range, this long: as on a harmless one
     skip_types: [LIBERATORAG] # shoots only in its zone
     # no weapon in the game data, armed all the same (casters, mines, banelings). Checked in the

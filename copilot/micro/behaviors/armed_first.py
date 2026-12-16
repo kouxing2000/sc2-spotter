@@ -29,10 +29,15 @@ is left alone: a unit on an armed enemy is never sent at another.
             attack can be ordered on: not burrowed, not cloaked, not invulnerable, in our vision,
             not refused by the game within `refused_target_s`. A worker with a weapon and an
             enemy interceptor (its carrier's) are neither: never sent at, never sent from
-  step      attack an armed enemy in range it can shoot: one that can shoot it first (a ground
-            unit: one that shoots ground; a flyer: anti-air), then any; the least life + shields
-            first; kept while it lives and stays in range (and none of a better kind came)
-  done      no armed enemy in range it can shoot; your a-move goes on (restore "prior")
+  step      attack an armed enemy it can shoot within its range + `keep_slack`: one that can
+            shoot it first (a ground unit: one that shoots ground; a flyer: anti-air), then one
+            in range + `range_slack`, then the least life + shields; kept while it lives and
+            stays within range + `keep_slack` (and none of a better kind came)
+  done      no armed enemy it can shoot within its range + `keep_slack` (3: an armed enemy just
+            past range + range_slack held it no longer, and your a-move went back to the harmless
+            one: scenario armed_first, 2026-12-16, a stalker on the evolution chamber for 3 s, the
+            spine dead at 10.2 s on against 7.3 s off; deviation 342, as air_focus's 341); your
+            a-move goes on (restore "prior")
   kite      kite's shot (and low_hp_retreat's on the way back, kite's target_in_range) takes an
             armed enemy before a harmless one while this behavior is on (`kite_too`)
   default   priority 43 (below kite 45 and air_focus 44, which take the unit over; above
@@ -158,9 +163,15 @@ class ArmedFirst(BehaviorBase):
         self._seen = (snap, seen)
         return seen
 
-    def armed_in_range(self, unit: UnitView, snap: Snapshot) -> list[UnitView]:
-        """Armed enemies it can shoot, within its range + range_slack."""
-        slack = self.first.range_slack
+    def keep_slack(self) -> float:
+        """While it has the unit: keep_slack, never less than range_slack (what started it)."""
+        return max(self.first.keep_slack, self.first.range_slack)
+
+    def armed_in_range(
+        self, unit: UnitView, snap: Snapshot, slack: float | None = None
+    ) -> list[UnitView]:
+        """Armed enemies it can shoot, within its range + `slack` (default range_slack)."""
+        slack = self.first.range_slack if slack is None else slack
         reach = self.air.best(unit) + slack
         out = []
         for e in self.enemies(snap).near(unit, reach):
@@ -174,13 +185,20 @@ class ArmedFirst(BehaviorBase):
         return self.air.against(e, unit) > 0
 
     def pick(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
-        """One that can shoot it first, then any; the least life + shields left. The one it was
-        sent at is kept while it is still in range and no better kind is."""
-        close = self.armed_in_range(unit, snap)
+        """Within its range + keep_slack: one that can shoot it first, then one in range +
+        range_slack, then the least life + shields left. The one it was sent at is kept while it
+        is still within range + keep_slack and no better kind is."""
+        close = self.armed_in_range(unit, snap, self.keep_slack())
         if not close:
             return None
+        near = self.first.range_slack
+
+        def far(e: UnitView) -> bool:
+            return edge(unit, e) > self.air.against(unit, e) + near
+
         best = min(
-            close, key=lambda e: (not self.threat(e, unit), e.hit_points, edge(unit, e), e.tag)
+            close,
+            key=lambda e: (not self.threat(e, unit), far(e), e.hit_points, edge(unit, e), e.tag),
         )
         kept = self.target.get(unit.tag)
         for e in close:
@@ -268,7 +286,7 @@ class ArmedFirst(BehaviorBase):
         return Command(ATTACK, target_tag=target.tag)
 
     def done(self, unit: UnitView, lease: Lease, snap: Snapshot) -> bool:
-        if not self.armed_in_range(unit, snap):
+        if not self.armed_in_range(unit, snap, self.keep_slack()):
             self.target.pop(unit.tag, None)
             return True
         return False

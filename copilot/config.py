@@ -1113,6 +1113,8 @@ class ArmedFirstConfig(BehaviorConfig):
     (copilot/micro/behaviors/armed_first.py, deviation 312)."""  # noqa: RUF002 (his words)
 
     range_slack: float = Field(default=0.5, ge=0.0)  # an armed enemy within our range + this
+    # while it has the unit: an armed enemy within our range + this keeps it (deviation 342)
+    keep_slack: float = Field(default=3.0, ge=0.0)
     # no target while an armed enemy is in range this long: as on a harmless one (SC2 picks one
     # in range within a few loops on its own)
     no_target_s: float = Field(default=0.5, ge=0.0)
