@@ -192,6 +192,9 @@ class LeaseRequest:
     macro: bool = False  # counted against lease.macro_max_concurrent, not rule 5's army share
     structure: bool = False  # may lease a building (auto_worker's townhalls)
     share: bool = True  # counted in rule 5's army share (lease.max_fraction); kite: no
+    # In rule 5's two caps (lease.max_concurrent, max_fraction) and counted in them. effect_dodge:
+    # no (Steven 2026-12-15, "两个都修"; deviation 298): every unit in a storm dodges at once
+    capped: bool = True
     # A one-step cast that keeps the unit's order (Terran's stim, siege; deviation 182): in no
     # lease cap, no cooldown after it, and a lease it takes over is put aside and given back
     # when it ends (kite's lease runs on after the stim)
@@ -223,6 +226,7 @@ class Lease:
     restore_queued: bool = False
     macro: bool = False
     share: bool = True  # counted in rule 5's army share
+    capped: bool = True  # LeaseRequest.capped: in rule 5's caps and counted in them
     reason: str = ""  # what triggered it (LeaseRequest.reason), for a `!bug` mark's state
     cast: bool = False  # LeaseRequest.cast
 

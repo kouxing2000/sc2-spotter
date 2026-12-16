@@ -36,6 +36,8 @@ reminders:
   expand_soon: "{base} is mining out: time to expand"   # Steven: a base running low on minerals
   expand_main: "The main"
   expand_other: "The expansion"
+  building_lost: "{name} lost: build another"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
+  building_lost_blocks: "{name} lost, {unit} needs it: build another"   # with the unit it stops
   repair: "A building is damaged: repair it"
   unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire (Steven 2026-11-25)
   unseen_fire: "Unseen enemies are shooting: pull back or get vision"
@@ -85,6 +87,10 @@ reminders:
   scout_gas: "gas"
   scout_natural_taken: "natural taken"
   scout_natural_empty: "no natural yet"
+  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  scout_new: "Newly seen: {what}"
+  scout_new_bases: "They expanded again: {what}"   # {what}: one base, two bases
+  scout_base: base
   # the scout key (scout_run; Steven, 2026-12-06/07)
   scout_run_sent: "Scouting: {what}"
   scout_run_back: "Scout called back: {what}"

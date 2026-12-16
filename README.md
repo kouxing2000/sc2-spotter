@@ -30,7 +30,7 @@ Each is `on` or `off`.
 
 | Name | What it does | Chat | Default |
 | --- | --- | --- | --- |
-| Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes. | `!dodge` | `on` |
+| Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes; flyers (a Battlecruiser, a Viking) out of storms, biles and nukes, never in the middle of a Tactical Jump or a Yamato. | `!dodge` | `on` |
 | Split (`baneling_split`) | Spreads your units when Banelings run in. | `!split` | `on` |
 | Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army, firing on the way when an enemy is already in range, at any life; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way). | `!retreat` | `on` |
 | Blink back (`blink_back`) | A Stalker low on health and out of shields blinks away (once Blink is researched). | `!blink` | `on` |
@@ -61,7 +61,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 | Auto workers / Auto drones (`auto_worker`) | Keeps training workers, up to what your bases can use. | `!scv` | `auto` |
 | Auto gas (`auto_gas`) | Puts workers on gas when a gas building is done, and adds or removes them as the build needs gas. | `!gas` | `auto` |
 | Auto cancel (`auto_cancel`) | Cancels a building or cocoon that is about to die before it is done, for the refund. | `!cancel` | `auto` |
-| Auto deploy (`auto_deploy`) | Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move. | `!deploy` | `auto` |
+| Auto deploy (`auto_deploy`) | Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move (Liberators stay yours). | `!deploy` | `auto` |
 | Auto build step (`auto_step`) | Makes the build's current step for you when it is left behind. | `!step` | `off` |
 
 **Terran**
@@ -109,7 +109,7 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 | --- | --- | --- | --- |
 | Coach (`coach`) | Voice and chat reminders about macro, and the build order's next step with its hotkeys. | `!coach` | `on` |
 | Battle plan (`plan`) | The build's battle plan: when to defend, harass or attack, and how to split the army. | `!plan` | `on` |
-| Scouting (`scout`) | When to scout and with what, a reminder when you have not looked for a while, and what was seen. | `!scout` | `on` |
+| Scouting (`scout`) | When to scout and with what, a reminder when you have not looked for a while, and what new was seen. | `!scout` | `on` |
 | Money ready reminder (`build_afford`) | Says a step again once you can pay for it: "Money's ready: Barracks". | `!afford` | `on` |
 | More production (`production_more`) | Every production building busy and money banking: "build another Barracks". (Terran, Protoss only.) | `!more` | `on` |
 | More gas (`gas_more`) | Gas short and every gas building full: "build another gas". | `!gasmore` | `on` |

@@ -46,6 +46,7 @@ from pydantic import BaseModel, Field
 from copilot.config import AutoSupplyConfig, seconds_to_loops
 from copilot.lease.models import LeaseRequest
 from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.placement import spot_check
 from copilot.micro.damage import enemy_army, near
 from copilot.races.base import RaceProfile
 from copilot.races.protoss_placement import (
@@ -206,12 +207,13 @@ class ProtossSupply(AutoSupply):
         cfg = self.placement_cfg
         spot: Point | None = None
         info: dict[str, Any] = {}
+        ok = spot_check(bot, self.race.supply_footprint / 2)  # safe spots (deviation 295)
         targets = self.repower_targets
         if self.repower.enabled and not targets and self.repower.after_s <= 0:
             targets = self.targets_now(bot)
         if self.repower.enabled and targets:
             spot, info = await repower_spot(
-                bot, targets, cfg, self.repower.margin, self.depots, self.reserved()
+                bot, targets, cfg, self.repower.margin, self.depots, self.reserved(), ok
             )
         self._repower_placement = spot is not None
         first = cfg.enabled and cfg.shared_first
@@ -223,7 +225,7 @@ class ProtossSupply(AutoSupply):
                 self._area = main_area(bot)  # static: once a game
             avoid = [p for p, n in self._tries.items() if n >= cfg.spot_tries]
             spot, info = await find_pylon_spot(
-                bot, near, cfg, self.depots, self.reserved(), self._area, avoid
+                bot, near, cfg, self.depots, self.reserved(), self._area, avoid, ok
             )
             info.update(area_cells=len(self._area), avoided=len(avoid))
         if spot is None:

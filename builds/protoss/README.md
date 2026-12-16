@@ -139,7 +139,7 @@ Besides the timings, for every build (none needed):
   - their natural seen taken by 2:30: "对面1:40就开了分矿，不像要早攻，可以按计划压制";
   - their natural seen empty after 2:30 with three barracks or gateways, or a spawning pool: "对面没开分矿，三个兵营：可能早期进攻，先守".
   A rush or a proxy holds the plan's harass and attack for 90 s, unless the army is clearly ahead.
-- Otherwise what it saw: "看到了：两个气矿，已开分矿，一个兵营". On screen: `SCOUT: seen 0:12 ago | nat 1:40 | gas 2 | 1 Barracks`.
+- Otherwise only what is new since the last report, at most every 60 s (`coach.scout.report_new_only`; Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): "又开了一个分矿" when more of their town halls stand off their start locations than were said, "新发现：感染深渊" for a building type seen the first time (by its form: a lair is a hatchery, a warp gate a gateway), both in one line when both are new. Never gas, supply, static defense (crawlers, cannons, turrets, bunkers, batteries) or a count; nothing new, nothing said. On screen: `SCOUT: seen 0:12 ago | nat 1:40 | new 9:39: Infestationpit`. `report_new_only: false` gives the old whole list each time ("看到了：两个气矿，已开分矿，一个兵营").
 
 ## Two languages (Steven, 2026-11-27)
 

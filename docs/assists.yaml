@@ -8,8 +8,8 @@
 
 # Micro (on / off)
 effect_dodge:
-  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes."
-  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围。"
+  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes; flyers (a Battlecruiser, a Viking) out of storms, biles and nukes, never in the middle of a Tactical Jump or a Yamato."
+  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围；空中单位（大和战舰、维京）也躲风暴、胆汁和核弹，战术跳跃和放大和炮的时候不动。"
 baneling_split:
   en: "Spreads your units when Banelings run in."
   zh: "毒爆虫冲过来时把兵散开。"
@@ -64,8 +64,8 @@ auto_cancel:
   en: "Cancels a building or cocoon that is about to die before it is done, for the refund."
   zh: "快被打爆、又来不及造好的建筑或茧，取消掉把钱拿回来。"
 auto_deploy:
-  en: "Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move."
-  zh: "坦克、寡妇雷、解放者、潜伏者这类停下来就架起来，要走时先收起来。"
+  en: "Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move (Liberators stay yours)."
+  zh: "坦克、寡妇雷、潜伏者这类停下来就架起来，要走时先收起来（解放者归你自己）。"
 auto_step:
   en: "Makes the build's current step for you when it is left behind."
   zh: "build 的这一步落下了，副驾替你做。"
@@ -132,8 +132,8 @@ plan:
   en: "The build's battle plan: when to defend, harass or attack, and how to split the army."
   zh: "build 的作战计划：什么时候防守、骚扰、进攻，部队怎么分。"
 scout:
-  en: "When to scout and with what, a reminder when you have not looked for a while, and what was seen."
-  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么。"
+  en: "When to scout and with what, a reminder when you have not looked for a while, and what new was seen."
+  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么新东西。"
 build_afford:
   en: "Says a step again once you can pay for it: \"Money's ready: Barracks\"."
   zh: "一步说的时候钱不够，钱够了再说一次：“钱够了：兵营”。"

@@ -329,7 +329,7 @@ def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
     with_ranges.value_of = values.get
     plan = game_plan()
     plan.step(snap, with_ranges, {})
-    # ours all in the air: their roach cannot shoot it, their carrier can (deviation 304)
+    # ours all in the air: their roach cannot shoot it, their carrier can (deviation 305)
     assert (plan.ours, plan.theirs) == (600.0 + 400.0, 600.0)
     bare = Strength()  # no ranges: as before (a test's, rules.py's before the pipeline sets it)
     bare.value_of = values.get
@@ -339,7 +339,7 @@ def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
 
 
 def test_an_air_army_counts_only_what_can_shoot_it() -> None:
-    """Deviation 304 (Steven, 2026-12-15, "教练算兵力时，还不知道没有防空的地面兵打不到航母"):
+    """Deviation 305 (Steven, 2026-12-15, "教练算兵力时，还不知道没有防空的地面兵打不到航母"):
     ours all flying, theirs counts what can shoot air and support units, not zealots; seen but
     none of them can: ours are ahead ("可以提前打"). A ground unit of ours, or the switch off:
     every unit, as before."""  # noqa: RUF002 (his words)

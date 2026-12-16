@@ -40,6 +40,11 @@ a second query tries spots "packed": no spacing and no room, every other rule ke
 still none, the shared placement decides, so this rule never causes a supply block. Each
 answer is a `pylon_spot` telemetry event with its tier: room or spaced (at `min_spacing`),
 closer (a lower spacing, `spacing` says which), packed, or shared.
+
+Safe spots (deviation 295, copilot/macro/danger.py): `is_safe` (placement.spot_check)
+turns away a spot near a building of ours lost lately or in a visible enemy's reach, in every
+tier and for a repower pylon, before the game is asked; none left: None, as when the game
+takes none.
 """
 
 from __future__ import annotations
@@ -217,10 +222,16 @@ def spaced(site: Site, spot: Point, cfg: PylonPlacementConfig, floor: float) -> 
     return gap
 
 
-def candidates(site: Site, near: Point, cfg: PylonPlacementConfig) -> list[Candidate]:
+def candidates(
+    site: Site,
+    near: Point,
+    cfg: PylonPlacementConfig,
+    is_safe: Callable[[Point], bool] | None = None,
+) -> list[Candidate]:
     """Spots by preference: for each spacing level from min_spacing down, those with room
     nearest to `near` first, then those without; at most `verify` of each. Stops once the top
-    level has `verify` spots with room (enough for one query)."""
+    level has `verify` spots with room (enough for one query). Only safe ones (`is_safe`,
+    deviation 295)."""
     shift = _grid_offset(site.pylon_half)
     r = cfg.search_radius
     cx, cy = round(near[0] - shift), round(near[1] - shift)
@@ -237,7 +248,7 @@ def candidates(site: Site, near: Point, cfg: PylonPlacementConfig) -> list[Candi
     top_room = buckets[levels[0]][0]
     for spot in spots:
         gap = spaced(site, spot, cfg, levels[-1])
-        if gap is None:
+        if gap is None or (is_safe is not None and not is_safe(spot)):
             continue
         level = next(lv for lv in levels if gap >= lv - EPS)
         room, other = buckets[level]
@@ -430,17 +441,19 @@ async def find_pylon_spot(
     reserved: list[Point],
     area: frozenset[Cell] | None = None,
     avoid: list[Point] | None = None,
+    is_safe: Callable[[Point], bool] | None = None,
 ) -> tuple[Point | None, dict[str, Any]]:
     """The spot (None: none by the rule) and what the `pylon_spot` event records. Tiers, each
     `verify` spots at most, best first: "room" (every rule), "spaced" (no gateway room), and,
     only if the game took none of those, "packed" (no spacing either; still in the main, out of
-    the mining area and the ramp's way, not hugging a building)."""
+    the mining area and the ramp's way, not hugging a building). Only spots `is_safe` takes
+    (the module docstring) are asked."""
     from sc2.ids.unit_typeid import UnitTypeId
     from sc2.position import Point2
 
     started = time.perf_counter()
     site = read_site(bot, cfg, pylon_types, reserved, area, avoid)
-    ranked = candidates(site, near, cfg)
+    ranked = candidates(site, near, cfg, is_safe)
     full = [c for c in ranked if c.spacing >= cfg.min_spacing - EPS]
     info: dict[str, Any] = {
         "near": (round(near[0], 1), round(near[1], 1)),
@@ -458,7 +471,9 @@ async def find_pylon_spot(
             packed = cfg.model_copy(
                 update={"min_spacing": 0.0, "min_spacing_floor": 0.0, "gateway_slots": 0}
             )
-            tiers.append([("packed", c) for c in candidates(site, near, packed)[: cfg.verify]])
+            tiers.append(
+                [("packed", c) for c in candidates(site, near, packed, is_safe)[: cfg.verify]]
+            )
         batch = tiers[i]
         if not batch:
             continue
@@ -494,12 +509,14 @@ async def repower_spot(
     margin: float,
     pylon_types: frozenset[str],
     reserved: list[Point],
+    is_safe: Callable[[Point], bool] | None = None,
 ) -> tuple[Point | None, dict[str, Any]]:
     """A pylon spot that powers again as many of `targets` (centers of buildings that lost
     their power) as it can: each within the power radius - `margin` of it. Buildable, on no
     structure, out of the mining area and the ramp's way (the spacing, the room and the main's
-    plateau do not count here: the buildings are where they are). The nearest to their middle of
-    those that cover the most; the first of the best `verify` the game accepts."""
+    plateau do not count here: the buildings are where they are), safe (`is_safe`). The nearest to
+    their middle of those that cover the most; the first of the best `verify` the game
+    accepts."""
     from sc2.ids.unit_typeid import UnitTypeId
     from sc2.position import Point2
 
@@ -522,6 +539,8 @@ async def repower_spot(
                 if cover == 0:
                     continue
                 if not all(site.usable(c) for c in footprint_cells(spot, site.pylon_half)):
+                    continue
+                if is_safe is not None and not is_safe(spot):
                     continue
                 scored.append((-cover, distance(spot, middle), spot))
     scored.sort()

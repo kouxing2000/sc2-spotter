@@ -238,8 +238,8 @@ def test_little_production_or_a_natural_reads_no_rush() -> None:
 # ------------------------------------------------------------ the report, the screen
 
 
-def test_a_look_is_reported_once_it_settles() -> None:
-    s = scout("terran", raw=[], report_settle_s=3.0)
+def test_a_look_is_reported_once_it_settles_the_whole_list_when_new_only_is_off() -> None:
+    s = scout("terran", raw=[], report_settle_s=3.0, report_new_only=False)
     seen = [
         building(1, "REFINERY", (104.0, 100.0)),
         building(2, "REFINERY", (96.0, 104.0)),
@@ -267,6 +267,152 @@ def test_the_screen_before_anything_is_seen() -> None:
     s = scout("zerg", raw=[])
     s.step(snap(10.0))
     assert s.screen == "SCOUT: not seen yet"
+
+
+# ------------------------------------------------------------ only what is new (deviation 294)
+# Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了" (runs/20261214-204641: the whole list
+# every 60 s, 5:07 to 18:40)
+
+
+def reports(s: Any, times: dict[float, list[UnitView]], end: float) -> list[tuple[float, str]]:
+    """Step `s` every second up to `end`, the buildings of `times` in sight at their time: the
+    reports said, (time, words)."""
+    out = []
+    for t in range(int(min(times)), int(end) + 1):
+        line = s.step(snap(float(t), theirs=times.get(float(t), [])))
+        if line is not None and line[0] == "report":
+            out.append((float(t), line[1]))
+    return out
+
+
+def test_stevens_game_says_each_new_building_type_once_and_nothing_else() -> None:
+    """The zerg buildings of runs/20261214-204641, first seen when its reports grew (5:07 their
+    natural and pool, then the roach warren, gas, evolution chamber and hydralisk den...; later
+    only more of the same, gas and crawlers): seven short lines, the last at 13:03."""
+    s = scout("terran", raw=[])
+    n = iter(range(100, 200))
+
+    def at(*kinds: str) -> list[UnitView]:
+        return [building(next(n), k, (100.0 + i, 95.0)) for i, k in enumerate(kinds)]
+
+    times = {
+        307.0: [
+            building(1, "HATCHERY", (100.0, 100.0)),
+            building(2, "HATCHERY", NATURAL),
+            *at("SPAWNINGPOOL"),
+        ],
+        399.0: at("ROACHWARREN"),
+        459.0: at("EXTRACTOR"),
+        519.0: at("EXTRACTOR", "EVOLUTIONCHAMBER", "HYDRALISKDEN"),
+        579.0: at("INFESTATIONPIT", "SPINECRAWLER"),
+        657.0: at("EVOLUTIONCHAMBER", "BANELINGNEST", "SPIRE"),
+        720.0: at("LURKERDENMP", "SPORECRAWLER"),
+        776.0: at("EXTRACTOR", "EVOLUTIONCHAMBER", "SPORECRAWLER", "ULTRALISKCAVERN"),
+        837.0: at("EXTRACTOR", "SPORECRAWLER", "SPORECRAWLER", "SPINECRAWLER", "SPINECRAWLER"),
+        900.0: at("ROACHWARREN"),
+        984.0: at("ROACHWARREN"),
+        1120.0: at("INFESTATIONPIT"),
+        1180.0: at("EXTRACTOR", "HYDRALISKDEN", "SPAWNINGPOOL"),
+        1252.0: at("SPORECRAWLER", "SPORECRAWLER", "SPINECRAWLER", "SPINECRAWLERUPROOTED"),
+    }
+    assert reports(s, times, 1300.0) == [
+        (310.0, "又开了一个分矿，新发现：血池"),
+        (402.0, "新发现：蟑螂巢"),
+        (522.0, "新发现：进化腔、刺蛇巢"),
+        (582.0, "新发现：感染深渊"),
+        (660.0, "新发现：毒爆巢、飞龙塔"),
+        (723.0, "新发现：潜伏者巢穴"),
+        (783.0, "新发现：雷兽窟"),  # seen at 12:56, 60 s after the last report
+    ]
+    assert s.screen is not None and s.screen.isascii()
+    assert "| new 13:03: Ultraliskcavern" in s.screen and "gas" not in s.screen
+
+
+def test_gas_supply_static_defense_and_counts_are_never_news() -> None:
+    s = scout("terran", raw=[])
+    seen = [
+        building(1, "REFINERY", (104.0, 100.0)),
+        building(2, "SUPPLYDEPOTLOWERED", (98.0, 95.0)),
+        building(3, "BUNKER", (96.0, 96.0)),
+        building(4, "MISSILETURRET", (97.0, 96.0)),
+        building(5, "COMMANDCENTER", (100.0, 100.0)),  # on their start: their main, no base
+    ]
+    assert reports(s, {200.0: seen}, 270.0) == []
+    rax = building(6, "BARRACKS", (100.0, 95.0))
+    assert reports(s, {300.0: [rax]}, 310.0) == [(303.0, "新发现：兵营")]
+    more = [building(7, "BARRACKSFLYING", (90.0, 80.0)), building(8, "SUPPLYDEPOT", (95.0, 80.0))]
+    assert reports(s, {400.0: more}, 480.0) == []  # a second barracks, lifted: a count
+
+
+def test_a_new_base_is_said_when_their_halls_off_the_start_grow() -> None:
+    s = scout("protoss", raw=[])
+    third = (60.0, 100.0)
+    seen = {
+        200.0: [nexus(1, (100.0, 100.0)), nexus(2, NATURAL)],  # seen after natural_by_s
+        300.0: [nexus(3, third), nexus(4, (40.0, 100.0))],
+        400.0: [building(5, "FORGE", (100.0, 95.0))],
+    }
+    assert reports(s, seen, 450.0) == [
+        (203.0, "又开了一个分矿"),
+        (303.0, "又开了两个分矿"),
+        (403.0, "新发现：锻炉"),
+    ]
+    s.step(snap(451.0, dead=[3]))  # their third killed, rebuilt: no more bases than said
+    assert reports(s, {500.0: [nexus(6, third)]}, 600.0) == []
+    assert reports(s, {700.0: [nexus(7, (40.0, 40.0))]}, 710.0) == [(703.0, "又开了一个分矿")]
+
+
+def test_a_command_center_floated_to_a_base_is_a_new_base() -> None:
+    s = scout("terran", raw=[])
+    assert reports(s, {200.0: [building(1, "COMMANDCENTER", (100.0, 100.0))]}, 210.0) == []
+    floated = building(1, "COMMANDCENTER", NATURAL)
+    assert reports(s, {300.0: [floated]}, 310.0) == [(303.0, "又开了一个分矿")]
+
+
+def test_the_reads_count_as_said() -> None:
+    proxy = scout("terran", raw=[])
+    rax = building(60, "BARRACKS", (35.0, 30.0))
+    assert (proxy.step(snap(70.0, theirs=[rax])) or ("",))[0] == "proxy"
+    assert reports(proxy, {71.0: [rax]}, 140.0) == []  # "发现对面的野兵营": no "新发现: 兵营"
+    early = scout("protoss", raw=[])
+    assert (early.step(snap(100.0, theirs=[nexus(51, NATURAL)])) or ("",))[0] == "natural"
+    assert reports(early, {101.0: [nexus(1, (100.0, 100.0))]}, 170.0) == []
+    rush = scout("terran", raw=[])
+    main = [building(70 + i, "BARRACKS", (100.0 + i, 95.0)) for i in range(3)]
+    rush.step(snap(140.0, theirs=main))
+    assert (rush.step(snap(160.0, sight=Sight(NATURAL))) or ("",))[0] == "rush"
+    assert reports(rush, {161.0: main}, 230.0) == []
+    hatch = scout("zerg", raw=[])
+    proxy_hatch = building(61, "HATCHERY", (35.0, 30.0))
+    assert (hatch.step(snap(80.0, theirs=[proxy_hatch])) or ("",))[0] == "proxy"
+    assert reports(hatch, {81.0: [proxy_hatch]}, 150.0) == []  # no "又开了一个分矿"
+
+
+def test_what_scout_run_said_counts_as_said() -> None:
+    s = scout("zerg", raw=[])
+    talking = True
+    s.quiet = lambda: talking
+    pool = building(1, "SPAWNINGPOOL", (100.0, 95.0))
+    assert reports(s, {200.0: [pool]}, 210.0) == []
+    talking = False
+    assert reports(s, {300.0: [pool, building(2, "ROACHWARREN", (101.0, 95.0))]}, 310.0) == [
+        (303.0, "新发现：蟑螂巢")
+    ]
+
+
+def test_only_what_is_new_in_english() -> None:
+    from copilot.coach.messages import load_messages
+    from copilot.coach.rules import all_unit_names
+
+    s = scout("protoss", raw=[])
+    s.messages = load_messages(race="protoss", language="en")
+    names = all_unit_names("en")
+    s.name_of = lambda t: names.get(t, t)
+    seen = [nexus(2, NATURAL), building(3, "GATEWAY", (100.0, 95.0))]
+    seen += [building(4, "CYBERNETICSCORE", (101.0, 95.0))]
+    assert reports(s, {200.0: seen}, 210.0) == [
+        (203.0, "They expanded again: one base, Newly seen: Gateway, Cybernetics Core")
+    ]
 
 
 # ------------------------------------------------------------ the coach

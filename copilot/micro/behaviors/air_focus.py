@@ -1,6 +1,6 @@
 """air_focus: an army all in the air shoots the enemy's anti-air first (Steven, 2026-12-15:
 "我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
-"新行为：全空军时自动点防空"). Deviation 305.
+"新行为：全空军时自动点防空"). Deviation 306.
 
   units    own flying army units with a weapon (the game data's, or `threats.weapon_ranges`: a
            carrier's interceptors, a void ray's beam; copilot/micro/air.py), not `skip_types`

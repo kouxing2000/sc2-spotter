@@ -42,6 +42,15 @@ UNBURROW = AbilityId.BURROWUP_WIDOWMINE.value
 SETTLE = seconds_to_loops(DEPLOY.settle_s)
 ARRIVE = seconds_to_loops(DEPLOY.arrive_s)
 TANK_ROW, MINE_ROW = DEPLOY.units[TANK], DEPLOY.units[MINE]
+# the liberator's row switched on (it is yours by default, deviation 297): its tests as before
+LIB_ON = DEPLOY.model_copy(
+    update={
+        "units": {
+            **DEPLOY.units,
+            "LIBERATOR": DEPLOY.units["LIBERATOR"].model_copy(update={"auto": True}),
+        }
+    }
+)
 
 
 def tank(tag: int = 1, pos: Point = (50.0, 50.0), sieged: bool = False, **kw: Any) -> UnitView:
@@ -569,20 +578,20 @@ def liberator(tag: int = 5, pos: Point = (50.0, 50.0), ground: bool = False, **k
 def test_the_liberator_row() -> None:
     """Steven, 2026-11-26: "人族好像也有一个飞机, 也有类似的特性" (the liberator's ground mode)."""
     assert LIB_ROW.deployed == LIBAG and LIB_ROW.at_spot and LIB_ROW.place == "ahead"
-    kind = deployer().kinds[LIB]
+    kind = deployer(LIB_ON).kinds[LIB]
     assert (kind.deploy, kind.undeploy) == (AG, AA) == (2558, 2560)
     assert {2554, 2556} <= kind.yours and {2554, 2556} <= kind.busy  # its morphs are yours too
     assert LIB_ROW.keep_for_air > LIB_ROW.cast_range > 0 and not LIB_ROW.air
 
 
 def test_a_liberator_sets_its_circle_before_it_when_it_stops() -> None:
-    d = deployer()
+    d = deployer(LIB_ON)
     lib = liberator(5, (50.0, 50.0))  # facing 0: +x (no enemy, no base in the snapshot)
     assert run(d, snapshot([lib], loop=100)) == {}
     ahead = (50.0 + LIB_ROW.offset, 50.0)
     assert run(d, snapshot([lib], loop=100 + SETTLE)) == {5: Command(AG, target_point=ahead)}
     assert d.zones[5] == ahead
-    d = deployer()  # toward a visible enemy within enemy_radius (beyond its reach + margin)
+    d = deployer(LIB_ON)  # toward a visible enemy within enemy_radius (beyond its reach + margin)
     far = unit(800, "ROACH", pos=(50.0, 64.5), ground_range=4.0, radius=0.625)
     run(d, snapshot([lib], [far], loop=100))
     out = run(d, snapshot([lib], [far], loop=100 + SETTLE))
@@ -590,22 +599,22 @@ def test_a_liberator_sets_its_circle_before_it_when_it_stops() -> None:
 
 
 def test_a_liberator_stays_in_air_mode_with_enemy_air_near() -> None:
-    d = deployer()
+    d = deployer(LIB_ON)
     lib = liberator(5, (50.0, 50.0))
     muta = mutalisk(57.0)  # within keep_for_air
     for loop in (100, 100 + SETTLE, 100 + 2 * SETTLE):
         assert run(d, snapshot([lib], [muta], loop=loop)) == {}, loop
     a_move = (order(ATTACK_ATTACK, (90.0, 50.0)),)
     on_way = [liberator(5, orders=a_move)]
-    assert run(deployer(), snapshot(on_way, [roach(58.0), muta])) == {}
+    assert run(deployer(LIB_ON), snapshot(on_way, [roach(58.0), muta])) == {}
     # no air near: its circle on the nearest ground enemy in reach
-    assert run(deployer(), snapshot(on_way, [roach(58.0)])) == {
+    assert run(deployer(LIB_ON), snapshot(on_way, [roach(58.0)])) == {
         5: Command(AG, target_point=(58.0, 50.0))
     }
 
 
 def test_your_far_order_lifts_a_liberator_and_it_circles_before_the_army() -> None:
-    d = deployer()
+    d = deployer(LIB_ON)
     target = (70.0, 50.0)
     walking = (order(ATTACK_ATTACK, target),)
     start = [liberator(5, ground=True), *(replace(m, orders=walking) for m in bio())]
@@ -620,7 +629,7 @@ def test_your_far_order_lifts_a_liberator_and_it_circles_before_the_army() -> No
 
 
 def test_your_own_liberator_morph_is_respected() -> None:
-    d = deployer()
+    d = deployer(LIB_ON)
     hear(d, observed(99, AbilityId.LIBERATORMORPHTOAA_LIBERATORAAMODE.value, [5]), 100)
     for loop in (100, 100 + 2 * SETTLE):
         assert run(d, snapshot([liberator(5)], loop=loop)) == {}
@@ -639,7 +648,7 @@ def test_march_may_pace_them_only_while_they_walk_your_order() -> None:
     from copilot.lease.manager import LeaseManager
     from copilot.lease.models import LeaseRequest
 
-    d = deployer()
+    d = deployer(LIB_ON)
     target = (80.0, 50.0)
     hellions = [unit(20 + i, "HELLION", (48.0, 45.0 + 2 * i), speed=5.95) for i in range(3)]
     sieged = [tank(1, sieged=True), tank(2, (50.0, 53.0), sieged=True)]
@@ -939,3 +948,12 @@ def test_your_far_order_uproots_crawlers_and_they_root_where_they_get_to() -> No
         1: Command(ROOT_SPINE, target_point=(70.0, 49.0)),
         2: Command(ROOT_SPORE, target_point=(70.0, 51.0)),
     }
+
+
+def test_the_liberator_is_yours_by_default() -> None:
+    """Steven, 2026-12-14 ("拿掉解放者"; deviation 297): never deployed or lifted by the copilot."""
+    assert not DEPLOY.units[LIB].auto and DEPLOY.units[TANK].auto and DEPLOY.units[MINE].auto
+    d = deployer()
+    assert LIB not in d.kinds and LIBAG not in d.deployed_types
+    stopped = liberator(5, (50.0, 50.0))
+    assert run(d, snapshot([stopped], loop=SETTLE + 10)) == {}

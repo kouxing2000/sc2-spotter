@@ -1,6 +1,6 @@
 """air_focus: an army all in the air shoots the enemy's anti-air first (Steven, 2026-12-15:
 "我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
-"新行为：全空军时自动点防空"; deviation 305).
+"新行为：全空军时自动点防空"; deviation 306).
 
 One game, unattended, not realtime, in the arena, every micro behavior off but air_focus
 (switched trial by trial). The bot plays Protoss and gets 5000 minerals and fast building

@@ -574,7 +574,7 @@ def test_a_battlecruisers_own_orders_read_as_the_usual_ones() -> None:
     assert view.ability_id == MOVE_MOVE
 
 
-# ---------------------------------------------------------------- air_focus (deviation 305)
+# ---------------------------------------------------------------- air_focus (deviation 306)
 
 
 def focus(**changes: Any) -> AirFocus:

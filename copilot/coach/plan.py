@@ -355,7 +355,7 @@ class GamePlan:
         self.peak = 0.0  # our strength's most since the current attack began
         self.ours = self.theirs = 0.0  # our army going out, the enemy army remembered
         # an enemy army remembered (theirs may be 0 even so: ours all air, none of theirs
-        # can shoot air; deviation 304); ours all air: theirs counts only Strength.against_air
+        # can shoot air; deviation 305); ours all air: theirs counts only Strength.against_air
         self.seen = False
         self.air_only = False
         self.home_ours = self.home_theirs = 0.0  # the fight at our base (_weigh_home)
@@ -424,7 +424,7 @@ class GamePlan:
         self.seen = bool(remembered)
         # going out: no queen (even one auto_join sent to a fight at home), no building
         self.ours = strength.army_total(snap.own.values(), snap.non_army)
-        # ours all in the air: a zealot or a tank of theirs cannot fight it (deviation 304)
+        # ours all in the air: a zealot or a tank of theirs cannot fight it (deviation 305)
         self.air_only = self.cfg.air_counts_anti_air and strength.all_air(
             snap.own.values(), snap.non_army
         )
@@ -696,7 +696,7 @@ class GamePlan:
                 text += f" ({s // 60}:{s % 60:02d})"
             if self.held:
                 text += f"  HOLD: army {self.ratio:.1f}x theirs"
-        if self.seen:  # AA: theirs that can shoot our air army (deviation 304)
+        if self.seen:  # AA: theirs that can shoot our air army (deviation 305)
             aa = " AA" if self.air_only else ""
             text += f"  [{self.ours:.0f} vs {self.theirs:.0f}{aa}]"
         if self.home_theirs >= self.cfg.min_threat:  # home is attacked: the fight there

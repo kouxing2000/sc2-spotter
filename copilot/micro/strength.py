@@ -117,7 +117,7 @@ class Strength:
         return unit.ground_range <= 0 and self.air_ranges.get(unit.type_name, 0.0) > 0
 
     def against_air(self, unit: UnitView) -> bool:
-        """One that adds to a fight against an army all in the air (deviation 304): it can
+        """One that adds to a fight against an army all in the air (deviation 305): it can
         shoot air (a marine, a stalker, a hydralisk, a queen), or a support unit
         (`support_types`: a medivac healing marines, a raven). Not a zealot, a zergling, a
         tank, a roach, a worker."""

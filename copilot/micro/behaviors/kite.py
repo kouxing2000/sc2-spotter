@@ -28,7 +28,7 @@ best "在我方兵少对方兵多的情况下" or against "近程的"). Deviatio
            `defense_margin` (a bunker counts `bunker_range`; a flyer: anti-air structures'
            air range), or into enemies with more than `force_ratio` times the health we have
            near us. A flyer among ours all in the air, with air_focus on: an enemy that can
-           shoot air first, then the least health (deviation 305).
+           shoot air first, then the least health (deviation 306).
   done     no enemy near, or one that cannot be kited (it out-ranges or outruns us), or beyond
            the leash with nothing in range, or none near that we can shoot
   targets  only enemies we can shoot: not burrowed, not invulnerable (UnitView.invulnerable:
@@ -114,7 +114,7 @@ class Kite(BehaviorBase):
         self.launch_loops = seconds_to_loops(cfg.carrier_launch_s)
         # carrier -> (the loop it began launching, the loop it was last seen launching)
         self.launching: dict[int, tuple[int, int]] = {}
-        # air_focus (deviation 305): a flyer among ours all in the air shoots anti-air first
+        # air_focus (deviation 306): a flyer among ours all in the air shoots anti-air first
         self.focus: AirFocus | None = None
         self.enabled = lambda behavior_id: True
 
@@ -395,7 +395,7 @@ class Kite(BehaviorBase):
         ]
         if not close:
             return None
-        if self.anti_air_first(unit, snap):  # air_focus on, ours near all air (305)
+        if self.anti_air_first(unit, snap):  # air_focus on, ours near all air (306)
             return min(
                 close, key=lambda e: (self.air.air(e) <= 0, e.hit_points, edge(unit, e), e.tag)
             )
