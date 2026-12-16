@@ -206,8 +206,11 @@ def test_protoss_macro_behaviors_and_modes() -> None:
 def test_protoss_settings() -> None:
     """Rules, not the shipped values (test_races checks that the builds and lines exist)."""
     assert isinstance(SETTINGS, ProtossConfig)
-    # every opponent race, and 2v2's own (Steven 2026-11-25: no new base in a small 2v2)
-    assert set(SETTINGS.default_builds) == {"zerg", "terran", "protoss", "random", "2v2"}
+    # every opponent race, and 2v2's own (Steven 2026-11-25: no new base in a small 2v2); you
+    # alone against two or three: the late-game carriers (deviation 302)
+    races = {"zerg", "terran", "protoss", "random"}
+    assert set(SETTINGS.default_builds) == races | {"2v2", "1v2", "1v3"}
+    assert SETTINGS.default_builds["1v3"] == SETTINGS.default_builds["1v2"] == "masscarrier"
     assert "NEXUS" not in SETTINGS.casters  # a nexus's energy is auto_chrono's
     assert {"WARPGATE", "GATEWAY"} <= set(SETTINGS.suggest)
     assert {"PYLON", "STALKER"} <= set(SETTINGS.hotkeys) and SETTINGS.labels["WARPGATE"].isascii()

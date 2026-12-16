@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from copilot.coach.messages import Messages
     from copilot.coach.rules import GasSoon
     from copilot.macro.base import NextStep
+    from copilot.macro.danger import Danger
 
 __all__ = ["Behavior", "BehaviorBase", "Command", "LeaseRequest", "ModedBehavior", "Services"]
 
@@ -72,6 +73,11 @@ class Services:
     lease_of: Callable[[int], Lease | None] | None = None
     tag_state: Callable[[int, int], TagState] | None = None  # (tag, loop) -> its state
     messages: Messages | None = None  # the coach's words, in the game's language
+    # the copilot's buildings lost lately and the enemies in reach (Copilot.danger,
+    # copilot/macro/danger.py): auto_supply finishes an abandoned depot, auto_step one of its own
+    # half-built buildings, only where it is safe (deviations 299, 303)
+    danger: Callable[[], Danger] | None = None
+    enabled: Callable[[str], bool] | None = None  # a behavior's switch now (Switches.enabled)
 
     def behavior(self, behavior_id: str) -> Behavior | None:
         """Another behavior of this game by its id; None when it was not built."""
@@ -87,6 +93,9 @@ class BehaviorBase:
     macro: bool = False
     structures: bool = False  # leases buildings (auto_worker), not units
     in_army_share: bool = True  # its leases count in rule 5's army share (kite: army_share)
+    # its leases are in rule 5's caps, max_concurrent and the army share (LeaseRequest.capped;
+    # effect_dodge: its `capped`, false by default, deviation 298)
+    in_lease_caps: bool = True
     # one-step casts that keep the unit's order (LeaseRequest.cast; Terran's stim, auto_deploy).
     # Not `cast`: a CastBehavior counts its casts in `self.cast` (copilot/micro/cast.py)
     cast_lease: bool = False
@@ -128,6 +137,7 @@ class BehaviorBase:
             macro=self.macro,
             structure=self.structures,
             share=self.in_army_share,
+            capped=self.in_lease_caps,
             cast=self.cast_lease,
             asked=asked,
         )

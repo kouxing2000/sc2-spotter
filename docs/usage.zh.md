@@ -13,8 +13,8 @@
 3. **电脑的打法**：RandomBuild（电脑自己挑）、Rush（早期压制）、Timing（时间点进攻）、Power（大部队强攻）、Macro（先发展经济）、Air（空军）。
 4. **地图**：`Maps` 里实际装了的地图，Simple64、Simple96、Simple128 在最前，Flat 和 Empty 这几张测试图在最后，后面标着“（测试）”。右边显示这张图自己的小地图（从 `.SC2Map` 文件里读出来的）、它在哪个文件夹、有几个出生点。测试图的小地图是一片纯色（编辑器存的时候没有地形），窗口在上面用绿点标出出生点；Empty128 一个出生点都没有，框里写“没有出生点”。
 5. **教练的开局**（build）：先是这个对阵的默认 build，然后是你这个种族的其他 build（每个后面跟一句说明，和 `uv run copilot builds` 列的一样），最后是 none（不跟 build，教练照样提醒补人口、空闲农民等）。换种族时列表跟着换；选 random 种族时只能选默认或 none，因为开局前还不知道是哪个种族。
-6. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）和 **一键探路**：探完以后做什么（回家、在对面二矿外放哨、一直绕圈）和探路键（Ctrl+E、F13–F16，或者不用；见 [features.zh.md](features.zh.md#微操)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
-7. **模式**（右上角）：1v1、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
+6. **辅助技能的开关**：在第二个标签页 **辅助** 里。左边是微操（各自 on / off）、教练和它的几项提醒、给电脑补兵（off / remind / auto，下面一行是补多少：50% / 70% / 100% / 120% / 150%，[见下](#给电脑补兵)）、自动编队（on / off），再下面是编队用的三个队号（见 [features.zh.md](features.zh.md#编队)）和 **一键探路**：探完以后做什么（回家、在对面二矿外放哨、一直绕圈）和探路键（Ctrl+E、F13–F16，或者不用；见 [features.zh.md](features.zh.md#微操)）；右边是运营（各自 off / remind / auto），下面是你这个种族自己的。选 random 时三个种族的都显示，SC2 给你哪个种族就用哪个的。每一行后面是游戏里切换它的聊天命令（例如 `!gas`）。改过的那一项名字变成蓝色，标签页标题写着改了几项（“辅助（改了 2 项）”）；**全部恢复默认** 全部回到配置里的默认值。列表是从代码和配置读出来的，以后新加的辅助技能会自己出现在这里。
+7. **模式**（右上角）：1v1、1v2、1v3、2v2、3v3、4v4。只有 `Maps\Teams\` 里有这个模式的队伍图（例如 `uv run copilot maps make-team Flat64 2v2` 生成的 `Flat64_2v2`，出生点够用）才能选，别的灰着，写着还没有队伍图。选 2v2 时：电脑那一栏变成“对手 1”（教练的 build 按它的种族选），下面多两行：你的盟友和对手 2，各自选种族、难度、打法，都可以 random；地图列表只剩 2v2 的队伍图，旁边写着出生点是随机的、盟友可能在对角。1v2、1v3 是你一个人打：没有盟友那几行，对手多一行或两行（[1v2、1v3](#1v21v3)）。1v1 和以前一样，1v1 的列表里也不会出现队伍图（在队伍图上 2 号玩家是盟友）。以前存的设置文件没有模式，就是 1v1。
 8. **语言**（标签页右边，语言 中文 | English）：窗口的字、build 的名字和说明、教练的语音和聊天、`!help`、`!status` 都换成这个语言。第一次打开时用 Windows 的显示语言（中文 Windows 是中文，其他是英文），以后用你上次选的。点一下窗口马上换。命令行是 `--lang zh|en`（`play`、`gui`、`autotest`、`simtest`、`scenario` 都认）。游戏画面上的字两种语言都是英文（中文画不出来，S4）。
 9. **画面**（**开始游戏** 右边）：星际2 用什么方式打开。“跟随星际2设置”（默认）按你上次在星际2自己的选项里设的打开，这一项写着现在是什么，例如“跟随星际2设置：全屏”。副驾从 `文档\StarCraft II\Variables.txt` 的 `displaymode` 读（只读，不改它）；没有这个文件或这一行时写着“跟随星际2设置：没找到，用窗口”，游戏用窗口打开。也可以选“窗口”“全屏”“无边框窗口”（也叫窗口化全屏）。和别的选择一样会记住；第一次是配置里的 `game.display_mode`（`sc2`）。命令行是 `--display sc2|windowed|fullscreen|borderless`（`play`，还有 `scenario sandbox`、`scenario banelings --drill`）。只有你自己玩的局这样打开：无人值守的（`autotest`、`scenario`、`simtest`、`suite`、`spike`）一律用窗口，`scenario sandbox --waves N` 不带 `--display` 时也用窗口。2026-12-04 以前每局都是窗口。
 10. **屏幕**（**画面** 右边）：星际2 在哪块显示器上打开。“跟随星际2设置”（默认）什么都不传给星际2，它在自己记住的位置打开（`Variables.txt` 里的 `windowx`、`windowy`，只读）；这个位置在你某块显示器上时，这一项写着是哪块，例如“跟随星际2设置：副屏（左）”。下面每块显示器一项：主显示器是“主屏 2880×1800”，别的写尺寸和在主屏哪一边，例如“副屏 2560×1440（左）”。尺寸是显示器自己的像素（笔记本屏 2880×1800、缩放 200%，不是 1440×900）。选了某块显示器，就给星际2传 `-windowx -windowy -windowwidth -windowheight`：窗口模式用它的工作区（屏幕去掉任务栏），全屏和无边框窗口用整块屏幕。无边框窗口时星际2不认这几个参数（还是在主屏上打开），所以它的窗口一出来，副驾就把它挪到选的那块屏上（原来是最大化的，挪过去再最大化）；输出里有一行说做了什么，例如 `[copilot] screen: moved SC2 from DISPLAY1 to DISPLAY2 (borderless: the screen -2560,0,2560x1440); now window -2560,0,2560x1440`，或者 `SC2 already on DISPLAY2 ..., not moved`。真全屏能不能这样挪还没验证。`game.screen_move: false` 关掉挪窗口。和别的选择一样会记住；下次那块显示器没接上，这一项回到“跟随星际2设置”。命令行是 `--screen 值`，凡是收 `--display` 的命令都收；`uv run copilot screens` 列出这些值，例如 `primary`、`DISPLAY2@-2560,0,2560x1440`（Windows 给显示器的名字，加上选它时的位置：Windows 给它换了编号，按位置找回；它挪了位置，按名字找回）。显示器不在了就退回 `sc2`，这局的输出里那一行会说。无人值守的局，还有不带 `--screen` 的 `scenario sandbox --waves N`，一律用 `sc2`。
@@ -47,8 +47,8 @@ uv run copilot images download               # --yes：不问；--overwrite：�
 | --- | --- | --- |
 | `--race` | `terran` `protoss` `zerg` `random` | `terran` |
 | `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
-| `--mode` | `1v1` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
-| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法` | 随机种族，难度同第一个对手 |
+| `--mode` | `1v1` `1v2` `1v3` `2v2`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
+| `--ally` | 2v2 时你这边的电脑，`种族:难度:打法`（1v2、1v3 没有） | 随机种族，难度同第一个对手 |
 | `--teammate` | （play、simtest、autotest）盟友是副驾的队友，不是电脑：等于 `--mode 2v2`、神族盟友、地图的队友版（[2v2](#2v2)）；还很早（T1） | 关 |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
@@ -104,6 +104,21 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
   uv run copilot simtest --teammate --vs zerg --difficulty Easy --minutes 7
   ```
 
+## 1v2、1v3
+
+你一个人，对两个或三个电脑。
+
+```powershell
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地图默认 Flat128_1v3
+uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
+```
+
+- **地图**：`Maps\Teams\*_1v2` 或 `*_1v3`，由 `uv run copilot maps make-team 地图 1v3` 生成。它的脚本把电脑（2、3、4 号）设成彼此的盟友，都是你（1 号）的敌人。四个出生点的图打 1v2 会空一个。
+- **对手**：`--vs` 每个对手一个，或者一个代表全部。`--ally` 会被拒绝。电脑默认打 `Macro`（先发展再进攻），`--ai-build` 或 `--vs` 里写了别的就按写的（`game.team_ai_builds`；开局窗口选 1v2、1v3 时把电脑都设成 `Macro`，可以再改）。模拟局里 masscarrier 对三个 Medium，电脑随机打法 8:35 输，Macro 撑到 14:00。
+- **地图**：默认 `Flat128_1v3`（四个角，离得远）。装着的四人天梯图都是 2v2 图，出生点两两挨着，1v3 时可能有一个电脑就在你旁边。
+- **build**：神族在这里默认用 `masscarrier`，后期航母打法（`config/races/protoss.yaml` 的 `default_builds`）；别的种族用第一个对手的默认。
+- 结果、教练、起点和 2v2 一样。
+
 ## 聊天命令
 
 在游戏聊天框里输入。只认以 `!` 开头的消息，见 [`copilot/control/chat.py`](../copilot/control/chat.py)。
@@ -117,6 +132,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 | `!build list` / `!build KEY` / `!build off` | 列出 build、换 build、不跟 build |
 | `!army list` / `!army NAME` | 列出 / 切换当前 build 的兵种配比 |
 | `!scout` | 选中的单位去探路，和探路键一样；选着正在探路的单位时是收回（见 [features.zh.md](features.zh.md#微操)）。`!scout on\|off` 还是教练的侦查提醒 |
+| `!reinforce` | 给电脑补兵（[见下](#给电脑补兵)）：`!reinforce` 补开局选的那么多（默认你兵力的 70%），`!reinforce 100` 这一次补 100%（20–150）；`!reinforce off\|remind\|auto` 改模式 |
 | `!status` | 语音说出关着的和只提醒的开关，最后说“其余都开着”；每个开关的状态发到队伍聊天里 |
 | `!help` | 所有命令和它们管什么，发到队伍聊天里（语音说“命令列表发在聊天里了”） |
 | `!bug 备注` / `!mark 备注` | 标记这一刻：看到副驾做错了什么就打，备注随便写（中文也行，也可以不写）。屏幕左上显示 `Marked 3:12 (#1)`，语音说“记下了”；这一刻的状态记进日志，赛后摘要列出每个标记的游戏时间，去录像里找（[见下](#bug-标记以后怎么找)） |
@@ -126,6 +142,17 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 **鼠标侧键**：前侧键（mouse5）开关整个副驾，后侧键（mouse4）静音。热键在 [`config/default.yaml`](../config/default.yaml) 的 `hotkeys:` 里改，可以换成键盘键（f1–f24、a–z、0–9），前面加 `ctrl`、`shift`、`alt` 就是组合键（`ctrl+e`：正好按着这几个修饰键才算，左右都行，按住不放只算一次）。`uv run copilot keytest` 显示每个键和组合键被认成什么名字。
 
 **探路键**：默认 `Ctrl+E`（`hotkeys.scout`；单按 `F9` 会打开星际2的成就面板，`Ctrl+F9` 也会）。游戏里选中一个或几个单位（比如一个工程车或一个死神）按一下，它们就去探路，你接着打，副驾边走边报看到了什么。给它们下任何命令就收回，选着它们再按一次也收回。换别的键（F13–F16）或者不用键，在开始窗口的 **辅助** 页里选，或者改 `hotkeys:`；要选 SC2 自己不用的键，因为游戏也会收到这个键。探完以后做什么也在同一页选（见 [features.zh.md](features.zh.md#微操)）。
+
+### 给电脑补兵
+
+攒了一大波兵 A 过去打赢了，电脑没过多久就退出（它的兵没了、你的兵压在它家门口，大约一分钟它就不声不响地离开，不打 gg）。补兵就是在它退出之前给它刷一波兵，让你再打一仗（Steven，2026-12-14）。
+
+- **补多少**：你现在的兵（晶矿加瓦斯，按剩下的血算；农民、建筑不算）的 70%，减去电脑看得到的兵。开局窗口 **辅助** 页、补兵下面那一行“补兵多少”可以选 50% / 70% / 100% / 120% / 150%（命令行 `--assist reinforce_percent=100`，配置 `reinforce.percent`）；游戏里 `!reinforce 90` 是这一次补 90%（20 到 150 都行）。只补兵，不补农民和建筑，所以它的经济还是打残的样子；不到 100% 这一波你应该还是打得过。
+- **补什么**：它出过的兵种，按它同一时间出过的最多数量配比；见得太少时按种族的默认配比（虫族蟑螂、刺蛇、跳虫、劫掠者，人族枪兵、掠夺者、坦克、医疗运输机，神族追猎、狂热者、不朽者、哨兵；`reinforce.mixes`）。
+- **补在哪**：电脑离你的兵最远的那个基地后面，离你的兵至少 25 格，不会刷在你脸上。补出来的兵归电脑的 AI，先守家，你打过去它会还手，不会自己反推过来。
+- **什么时候**：默认是 **提醒**。打赢一波（60 秒里杀掉它 1500 以上的兵、自己亏的不到杀掉的 60%、它看得到的兵剩不到你的 30%、你的兵至少 2000）以后，语音问“打赢了！要给电脑补兵再打一波吗？敲 !reinforce”，你敲了才补；最多 90 秒问一次。**自动**（auto）是打赢就补，**关**（off）是不问不补（`!reinforce` 照样能用）。命令只有英文的，和别的命令一样（中文在游戏里不好敲）。在开局窗口的 **辅助** 页、教练那一组里选，或者改 [`config/default.yaml`](../config/default.yaml) 的 `reinforce:`。热键默认没有，想要就在 `hotkeys.reinforce` 设一个（例如 `f13`）。
+- **限制**：一局最多 3 次，两次之间至少 90 秒；只在你自己玩的一对一里能用（`copilot play`、开局窗口），autotest、场景、simtest、suite 都不补。电脑一旦退出就补不了了，所以要趁它还有基地的时候补。
+- **记录**：补的时候语音说补了多少、在哪，队伍聊天里列出补了哪些兵；屏幕左边显示几秒 `AI-reinforce: 1425 (70%) at main`。赛后摘要多一行 `reinforce:`（几点补的、补了什么、值多少），`events.jsonl` 里是 `reinforce` 事件。
 
 ## 每局的记录
 
@@ -143,7 +170,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 
 ### 所有局的汇总
 
-每局结束时在 `runs\index.jsonl` 加一行（日期、命令、种族和对手、地图、build、改过的辅助技能、结果、时长、出错、被拒的指令、卡人口的时间、标记）。`uv run copilot runs` 列出最近 20 局，下面是合计：每个行为被你抢回的比例（超过 30% 标出来）、反复出现的错误、游戏拒绝的指令、卡人口的总时间、最近的标记。`--last 50` 看更多（0 是全部），`--kind play` 只看你自己打的局（不算 autotest 和场景）。
+每局结束时在 `runs\index.jsonl` 加一行（日期、命令、种族和对手、地图、build、改过的辅助技能、结果、时长、出错、被拒的指令、卡人口的时间、标记）。`uv run copilot runs` 列出最近 20 局，下面是合计：每个行为被你抢回的比例（超过 30% 标出来）、反复出现的错误、游戏拒绝的指令、卡人口的总时间、最近的标记。`--last 50` 看更多（0 是全部），`--kind play` 只看你自己打的局（不算 autotest 和场景）。给电脑补过兵的局，结果写成 `Victory+R`，合计里单算成 `Victory (reinforced)`，不和没补兵的胜局混在一起。
 
 开局前就出错（例如 preflight 时）没有这局的文件夹时，写在 `runs\crash-<时间>.log`。开局窗口自己的错误追加在 `runs\start-gui-error.log`。
 

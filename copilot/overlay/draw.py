@@ -37,6 +37,8 @@ NOTICE_POS = (0.01, 0.16)  # "Marked 3:12 (#1): ..." after a !bug (Copilot.notic
 PLAN_POS = (0.01, 0.20)
 # the scout (deviation 186): "SCOUT: seen 1:20 ago | nat 1:40 | gas 2 | 1 Barracks"
 SCOUT_POS = (0.01, 0.24)
+# the Computer's reinforcements (deviation 264): "AI-reinforce: 4200 (70%) at main", a while
+REINFORCE_POS = (0.01, 0.28)
 MARKER_LIFT = 0.5
 NOTICE_COLOR = (255, 255, 255)
 SHADOW_OFFSET = (0.0012, 0.0016)
@@ -140,6 +142,11 @@ def draw(client: Client, snap: Snapshot, copilot: Copilot, cfg: OverlayConfig) -
         (copilot.notice_line(snap.time), NOTICE_POS, NOTICE_COLOR),
         (plan.screen if plan is not None else None, PLAN_POS, coach.plan.color),
         (scout.screen if scout is not None else None, SCOUT_POS, coach.scout.color),
+        (
+            copilot.reinforce.notice_line(snap.time),
+            REINFORCE_POS,
+            copilot.cfg.reinforce.color,
+        ),
     ):
         if text:
             shadow = (pos[0] + SHADOW_OFFSET[0] * 1.5, pos[1] + SHADOW_OFFSET[1] * 1.5)

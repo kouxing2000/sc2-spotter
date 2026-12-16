@@ -394,6 +394,7 @@ def team_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch, starts: int = 4) 
     locations come from `starts`, not the (empty) files."""
     touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
     touch(maps_dir / "Teams" / "Flat64_3v3.SC2Map")
+    touch(maps_dir / "Teams" / "Flat64_1v3.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: starts)
 
 
@@ -404,12 +405,27 @@ def test_each_mode_has_its_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch)
     assert one == ["Simple64", "Loose", "Empty128", "Flat32"]  # no team map in a 1v1
     assert [m.name for m in maps_for_mode(maps, "2v2")] == ["Flat64_2v2"]
     assert maps_for_mode(maps, "3v3") == []  # 4 start locations: 3v3 needs 6
-    assert available_modes(maps) == {"1v1": True, "2v2": True, "3v3": False, "4v4": False}
+    assert [m.name for m in maps_for_mode(maps, "1v3")] == ["Flat64_1v3"]  # deviation 302
+    assert available_modes(maps) == {
+        "1v1": True,
+        "1v2": False,  # a 1v3 map is not a 1v2 one: its script makes players 2-4 allies
+        "1v3": True,
+        "2v2": True,
+        "3v3": False,
+        "4v4": False,
+    }
     six = maps_for_mode(maps, "3v3", starts=lambda entry: 6)
     assert [m.name for m in six] == ["Flat64_3v3"]
     loose = MapEntry("Flat64_2v2", "Melee")  # a _2v2 name outside Maps/Teams: a 1v1 map
     assert maps_for_mode([loose], "1v1") == [loose] and maps_for_mode([loose], "2v2") == []
-    assert available_modes([]) == {"1v1": True, "2v2": False, "3v3": False, "4v4": False}
+    assert available_modes([]) == {
+        "1v1": True,
+        "1v2": False,
+        "1v3": False,
+        "2v2": False,
+        "3v3": False,
+        "4v4": False,
+    }
 
 
 def test_the_command_in_every_mode() -> None:
@@ -449,6 +465,37 @@ def test_the_command_in_every_mode() -> None:
     argv = three.play_argv()
     assert argv[argv.index("--ally") + 1] == ",".join([DEFAULT_ALLY.spec()] * 2)
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three opponents
+    alone = Choices(  # deviation 302: you alone, the allies remembered but not used
+        "protoss",
+        "zerg",
+        "Harder",
+        "Power",
+        "Flat64_1v3",
+        "masscarrier",
+        mode="1v3",
+        allies=(Slot("terran", "Hard", "Macro"), DEFAULT_ALLY, DEFAULT_ALLY),
+        more_opponents=(Slot("terran", "Hard", "Air"), Slot("protoss", "Easy", "Macro")),
+    )
+    assert alone.team_allies() == ()
+    assert alone.play_argv() == [
+        "play",
+        "--mode",
+        "1v3",
+        "--race",
+        "protoss",
+        "--vs",
+        "zerg:Harder:Power,terran:Hard:Air,protoss:Easy:Macro",
+        "--map",
+        "Flat64_1v3",
+        "--build",
+        "masscarrier",
+    ]
+    assert alone.describe().startswith(
+        "1v3: protoss alone vs zerg Harder (Power), terran Hard (Air), protoss Easy (Macro) "
+        "on Flat64_1v3"
+    )
+    two = replace(alone, mode="1v2", map="Flat64_1v2")
+    assert two.play_argv()[two.play_argv().index("--vs") + 1] == "zerg:Harder:Power,terran:Hard:Air"
 
 
 def test_an_old_saved_file_is_a_1v1(

@@ -8,6 +8,10 @@ game:
   # ai_build: the computer's style (burnysc2 AIBuild): RandomBuild, Rush, Timing, Power,
   # Macro, Air. The start window (`copilot gui`) offers all of these; `copilot play --ai-build Rush`.
   opponent: { race: zerg, difficulty: Medium, ai_build: RandomBuild }
+  # The computers' style in 1v2 and 1v3 when --ai-build and --vs give none (Steven, 2026-12-15,
+  # "默认 Macro": they build up before they attack); the start window sets them to it for the
+  # mode. `opponents` written here keep their own.
+  team_ai_builds: { 1v2: Macro, 1v3: Macro }
   map: Simple64
   save_replays: true
   # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),
@@ -122,6 +126,7 @@ lease:
   group_order_min_units: 3
   # Macro leases (idle_worker, auto_repair, auto_supply) have their own cap; max_concurrent and
   # max_fraction count micro leases only (SCVs are not army, so the share would block them).
+  # A dodge is in neither and counted in neither (behaviors.effect_dodge.capped; deviation 298).
   macro_max_concurrent: 2
   # A unit carrying a channelled cast (a Battlecruiser's Yamato, Tactical Jump), yours or a
   # behavior's, is taken by no other behavior until the cast is out; a dodge still may. Steven
@@ -151,6 +156,20 @@ behaviors:
     margin: 0.5               # trigger: effect radius + unit radius + margin (section 6)
     done_extra: 0.5           # done when this much further out than the trigger edge
     min_flee: 1.0             # shortest move target
+    # Steven 2026-12-14 (deviation 296): "我们的大和怎么不会躲火蟑螂的攻击呢？", "三个都改".
+    # Flying units dodge too, the effects that hit air (threats.air_effects); not one carrying
+    # a Yamato or a Tactical Jump. false: ground units only, as before
+    air: true
+    air_margin: 1.0           # its way out enters no enemy anti-air's range + this it is not in, if it can
+    air_skip: [LIBERATORAG, INTERCEPTOR]  # sieged: it cannot move; the carrier's
+    # Steven 2026-12-15 (deviation 298): "两个都修". false: every unit in an effect dodges at
+    # once, in neither of rule 5's caps (lease.max_concurrent, max_fraction) and counted in
+    # neither. true: in both, as before (a battlecruiser and a viking under two biles: one dodged)
+    capped: false
+    # A ground unit's way out ends on no own ground unit standing there (idle, held, firing), if
+    # it can: with everyone out at once, the first held on the last ones' spots and those stopped
+    # short in the storm (deviation 298). false: any spot, as before
+    free_spot: true
   baneling_split:
     enabled: true
     priority: 90
@@ -192,6 +211,14 @@ behaviors:
     air_margin: 1.0           # the flight back stays this far outside enemy anti-air it is not in
     air_step: 4.0             # no clear line back: straight away from the anti-air this far at a time
     air_skip: [LIBERATORAG]   # sieged: it cannot move
+    # Steven 2026-12-14 (deviation 290, "让残血撤退的机枪兵边退边打"): a hurt ground unit fires
+    # on the way back when its weapon is ready and an enemy is already in its range (one shot at
+    # the weakest, never a step toward it, then on back). false: it only runs, as before
+    fire_back: true
+    # below this life it only runs (no shot). 0 (Steven 2026-12-14, "丢掉，试小改法"; deviation
+    # 293): it fires at any life; marines at 0.10 vs zerglings: 27 of 36 lost instead of 36,
+    # vs roaches 44% more damage, the same losses (was 0.15, deviation 291)
+    run_below: 0.0
   blink_back:
     enabled: true
     priority: 80
@@ -241,6 +268,35 @@ behaviors:
     air_fire_moving: [BATTLECRUISER, PHOENIX]  # fire on a MOVE (scenario air_moving): keep backing off while pressed
     air_skip: [LIBERATORAG, ORACLE, BROODLORD]  # sieged; the beam needs switching on; no cooldown in the observation
     air_margin: 1.0           # a flyer's step back enters no enemy anti-air's range + this
+    # Steven 2026-12-14 (deviation 301): carriers have no cooldown in the data; with interceptors
+    # out, an anti-air within its air range + carrier_margin, none faster than the carrier
+    # (2026-12-15: "只躲比它慢的防空"): step back, staying within carrier_leash -
+    # carrier_leash_margin of the nearest enemy (the interceptors fight on)
+    carrier: true
+    carrier_types: [CARRIER]
+    carrier_leash: 14.0       # interceptors fight on this far (center to center; carrier_kite: 14.85-15.49)
+    carrier_margin: 1.0       # step back while an anti-air is within its air range + this
+    carrier_leash_margin: 1.0 # never farther than carrier_leash - this from the nearest enemy
+    carrier_release: 2.0      # done once every anti-air is beyond its air range + margin + this
+    carrier_launch_s: 2.0     # launch first: interceptors out, an enemy in range this long (eight take 1.9 s)
+  # Steven, 2026-12-15 ("我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊", then
+  # "新行为：全空军时自动点防空"; deviation 306): a flyer on your a-move (or with no order), with
+  # every army unit of ours near it in the air, attacks the enemy in its range that can shoot air
+  # (the least life first) until none is in range. Never one you sent at an enemy. !aa on|off.
+  air_focus:
+    enabled: true
+    priority: 44              # below kite (45: it keeps its flyers and shoots the same way), above auto_join
+    max_duration_s: 8.0
+    min_human_quiet_ms: 400
+    restore: prior            # your a-move goes on
+    color: [255, 60, 160]
+    label: AI-aa
+    army_radius: 12.0         # every army unit of ours this close flies: all air
+    range_slack: 0.5          # an anti-air within our range + this
+    skip_types: [LIBERATORAG] # shoots only in its zone
+    army_share: false         # not counted in lease.max_fraction: every carrier may switch at once
+    refused_target_s: 10.0
+    kite_too: true            # a flyer kite takes shoots anti-air first too
   # Steven, 2026-11-25 ("Yes, add it"): our units shot by something we cannot see (mostly from
   # high ground we have no vision of) step out of its reach, the group near them too, then stay
   # there. Kite leaves those units alone. A unit you commanded after the fire began is yours.
@@ -501,6 +557,9 @@ macro:
     depot_supply: 8            # unverified
     base_offset: 7.0           # depot spot: this far from the start, away from ramp and minerals
     placement_distance: 12
+    # None placeable within placement_distance (12 depots filled it in r3-terran-111, 2026-12-14):
+    # a wider ring out to this, at the main's level and clear of its ramp (deviation 285)
+    placement_distance_max: 24
     # Steven ("预留的钱"): hold money as short as possible. Save up only when the supply building
     # can be paid within max_hold_s (0: always); SC2 takes the money when the worker gets the
     # build order, so nothing is held after that. On screen while held: "Save 100: Pylon"
@@ -519,6 +578,14 @@ macro:
     idle_burst: true           # look ahead: + what idle production could start with the bank (deviation 172)
     urgent_hold_max_s: 20.0
     urgent_walk_s: 3.0         # a builder's walk to the spot (an overlord: none)
+    # Steven, 2026-12-15: "两个都修" (deviation 299). Terran: a depot being built that no SCV
+    # builds (its SCV died or was pulled away) and that has not risen for abandoned_after_s is
+    # abandoned. Safe (macro.placement's checks: no building lost near it lately, no visible
+    # enemy in reach, not hit lately): the nearest mining SCV finishes it. Not safe: it does not
+    # count as on the way, so a new depot goes to a safe spot. false: as before (it counts, and
+    # sits half-built)
+    finish_abandoned: true
+    abandoned_after_s: 3.0
     # remind mode: the coach's supply_soon / supply_blocked speak (coach section below)
 
   # Steven, 2026-11-22 (after game 3): an idle command center trains an SCV, up to the target
@@ -568,6 +635,14 @@ macro:
     late_s: 90.0
     max_tries: 2
     placement_distance: 14.0
+    # Steven, 2026-12-15, asked whether a half-built barracks whose SCV died should be finished:
+    # "Only the copilot's" (deviation 303). Terran: a building auto_step placed itself (by its
+    # spot, then its tag) that no SCV builds and that has not risen for abandoned_after_s is
+    # abandoned. Safe (as for auto_supply's depots: macro.placement's checks, not hit lately):
+    # the nearest mining SCV finishes it. Not safe: left, no other one placed, finished once it
+    # is safe. A building you placed is never touched. false: as before (it sits half-built)
+    finish_abandoned: true
+    abandoned_after_s: 3.0
 
   auto_gas:
     mode: auto
@@ -700,6 +775,10 @@ macro:
         reach: 10.0            # on the way: ground enemies within the cast range + the circle's 5 (unverified)
         engage_margin: 2.0
         keep_for_air: 9.0      # enemy air this close: it stays in air mode (ground mode cannot shoot air)
+        # Steven, 2026-12-14: "可以自动架起的飞机，感觉很多时候架的都不是个位置啊。这种自动驾驶
+        # 反而丧失了灵活性"; "拿掉解放者" (deviation 297): where its circle goes is your call
+        # (a mineral line, a choke), so the copilot never deploys or lifts it. true: as before
+        auto: false
       # The coordinator, 2026-11-26: the observer's surveillance mode (it sees farther, cannot
       # move) on when it stops, off when you move it, on again where it gets to. No weapon
       # (reach 0): never on the way, only stopped. wait_safe: not while an enemy has it in
@@ -756,6 +835,22 @@ macro:
         engage: false
         reach: 7.0             # air (game data 7.0, scenario zerg_deploy)
         air: true
+  # Steven, 2026-12-14 ("如果我们的建筑能被敌人轻易打到，我们的农民却一直孜孜不倦地在同一个位置修
+  # 房子", then "三个都改"; deviation 295). His game: from 8:32 to 12:00 depots went to the same
+  # few spots again and again, each one shot while being built and cancelled by auto_cancel.
+  # Every spot the copilot picks for a building (auto_supply, auto_step, Protoss's pylons) keeps
+  # out of danger; no safe spot: auto_supply's wider ring, else it waits and asks again a moment
+  # later (never an unsafe spot). No behavior of its own: no mode.
+  placement:
+    safe: true                 # false: placed as before
+    avoid_lost_s: 60.0         # a building of ours lost (destroyed, or cancelled while dying) this recently...
+    # ...no new one within this of where it stood (0: off). The grid's pitch is 3 for a depot:
+    # 6 is that spot and the two rows of spots around it, and most ground weapons reach 4-7
+    # (roach 4, queen 5, ravager 6, spine crawler 7) from where they stood
+    avoid_radius: 6.0
+    # nor within reach of a visible enemy that hits ground: its range (the game data's; a
+    # ravager's bile too), its radius and the building's half (as SC2 measures range), and this
+    threat_margin: 2.0
 
 threats:
   # Enemy effects effect_dodge runs from: EffectId name -> fallback radius (unverified; the
@@ -765,12 +860,17 @@ threats:
     RAVAGERCORROSIVEBILECP: 0.5 # ravager corrosive bile, before it lands
     NUKEPERSISTENT: 8.0         # tactical nuke target
     LURKERMP: 0.5               # lurker spines (one position per spine segment)
+  # Of those, the ones that hit flying units too: flyers dodge only these (deviation 296). No
+  # game data says what an effect hits. Measured (scenario air_dodge): a bile and a storm hit a
+  # battlecruiser and a viking; lurker spines are ground only (the game data's LURKERMPBURROWED
+  # weapon: Ground), so not here. The nuke: the known game rules, 待核实
+  air_effects: [PSISTORMPERSISTENT, RAVAGERCORROSIVEBILECP, NUKEPERSISTENT]
   banelings: [BANELING]     # enemy unit types baneling_split runs from
   # (ground, air) ranges of units the game data gives no weapon, for the flyers' rules (kite,
   # low_hp_retreat, auto_join; deviation 240). Unverified (scenario air_moving: no weapon in the data)
   weapon_ranges:
     VOIDRAY: [6.0, 6.0]
-    CARRIER: [8.0, 8.0]       # its interceptors' launch range
+    CARRIER: [8.0, 8.0]       # launch range; verified: scenario carrier_kite, 10.23 = 8 + 1.25 + 1.0
     BUNKER: [6.0, 6.0]        # the marines inside (kite's bunker_range)
 
 # Steven, 2026-11-22: side buttons + chat. mouse5 turns the copilot on/off (kill switch),
@@ -792,6 +892,8 @@ hotkeys:
   # Ctrl+E (2026-12-08, deviation 217): F9 alone opens SC2's own achievements panel, and SC2
   # does so for Ctrl+F9 too ("CTRL+F9一样没有用，还像F9一样会触发任务窗口").
   scout: ctrl+e
+  # the Computer's reinforcements now, as `!reinforce` (copilot/reinforce.py, deviation 264); no key
+  reinforce: null
 # Voice (section 8): one line at a time, a queue of queue_max lines by priority, min_gap_s
 # between line starts; a higher-priority line interrupts the current one.
 # macOS: `say -v <voice> -r <rate>`. Windows: SAPI5 through PowerShell, first enabled voice of
@@ -846,6 +948,13 @@ coach:
   # to low_minerals when above 0): "主矿快挖完了，该开分矿了" once per base; not while a new
   # townhall with its own fields is being built. On screen: "Expand: main 3900 minerals left".
   expand_soon: { enabled: true, cooldown_s: 10.0, priority: 65, low_share: 0.4, low_minerals: 0 }
+  # Steven, 2026-12-15 ("如果发现是一个关键建筑会影响我们出兵什么的，那我们需要 Copilot 提醒我们去把它
+  # rebuild 出来呀"; auto_step leaves it, deviation 304): a key building lost, none left of its
+  # kind and none being built: "兵营没了，补一个", or with what it stops "控制核心没了，追猎者出不来，
+  # 补一个" (key: a production building of the race's suggest, or what something we made, the
+  # build's steps to do or the army mix need; never a town hall, supply, gas, static defense).
+  # Again every repeat_s while still missing, at most max_repeats more times.
+  building_lost: { enabled: true, cooldown_s: 5.0, priority: 66, repeat_s: 45.0, max_repeats: 2 }
   # Steven, 2026-11-26 ("不会根据我们的战术告诉我们什么时候该去进攻, 以及进攻部队大概怎么分";
   # "是龟缩防守还是主动骚扰?"): the build's plan: phases (defend / harass / attack, when,
   # squads; builds/protoss/README.md). Said when a phase begins and countdown_s before the next,
@@ -861,6 +970,10 @@ coach:
     hysteresis: 0.1          # ... until ours are hold_below + this
     early_above: 1.5         # "可以提前打" at this x theirs ...
     early_min_army_supply: 20  # ... with at least this much army
+    # our army going out all in the air (carriers, void rays, BCs...): their army counts only
+    # what can shoot air and support units (auto_join's support_types: a medivac, a raven); a
+    # zealot, a zergling, a tank do not (Steven, 2026-12-15; deviation 305)
+    air_counts_anti_air: true
     retreat_below: 0.6       # "撤回来，补兵再打" below this x theirs ...
     lost_share: 0.5          # ... or down to this share of the most since the attack began
     home_radius: 15.0        # an enemy army this close to a townhall of ours (or an ally's) ...
@@ -874,13 +987,19 @@ coach:
   # Steven, 2026-11-26 ("我觉得我们的Copilot也可以提醒一下去做侦查之类的"): the build's scout:
   # timings (who, when, what to look at; builds/protoss/README.md); "很久没看对面了，用观察者去看
   # 一眼" when no enemy building was in sight for stale_s; what a look saw, judged only where it
-  # is reliable, else reported. "SCOUT: ..." on screen. A rush or proxy read holds the plan.
+  # is reliable, else what is new reported. "SCOUT: ..." on screen. A rush or proxy read holds
+  # the plan.
   scout:
     enabled: true
     priority: 64
     stale_s: 150.0           # Steven: 2-3 minutes without seeing them
-    report_settle_s: 3.0     # a look's sightings pooled this long before "看到了：..."
+    report_settle_s: 3.0     # a look's sightings pooled this long before the report
     report_cooldown_s: 60.0
+    # Steven, 2026-12-14 ("前面那个发现敌方建筑的播报太烦人了"; deviation 294): the report says only
+    # what is new since the last one: "又开了一个分矿" (more town halls off their start locations
+    # than said), "新发现：感染深渊" (a building type first seen; never gas, supply, static
+    # defense or a count); nothing new: nothing. false: the whole list, "看到了：两个气矿，..."
+    report_new_only: true
     natural_by_s: 150.0      # their natural seen taken by 2:30: "不像要早攻，可以按计划压制"
     proxy_until_s: 300.0     # an enemy building nearer our main than theirs this early: a proxy
     rush_production: 3       # no natural after natural_by_s, production worth this: a rush
@@ -1029,11 +1148,61 @@ telemetry:
 # starting SC2 and leaving). Not for play (a person plays).
 limits:
   max_wall_s: 240.0         # 0: no limit (180 until 2026-11-27)
+  # Steven, 2026-12-14 ("Allow 8 minutes"): a one-off full simulated game (`copilot simtest
+  # --long`), run once to see how a whole game goes, may take this long; never a suite item
+  long_wall_s: 480.0
   startup_s: 40.0           # realtime autotest: 3.3 min games (a 2.5 min one took 173 s in all)
   # Steven ("同时跑两局"): unattended tests run up to this many SC2 games at once on this
   # machine; your own game (play, the window, sandbox, drill) and a realtime autotest take all
   # of them, so nothing runs next to them. 1: one game at a time.
   game_slots: 2
+
+# Reinforcements for the Computer (Steven, 2026-12-14: "针对现在的实力，给对手加一点兵，让他们能
+# 跟我们再来作战一次", "要确保还是能打得过，但是还能再玩会儿"; copilot/reinforce.py, deviation 264).
+# Only in a 1v1 you play (play, the start window); never autotest, scenario, simtest, suite.
+# Spike S11a (docs/spike-results.md): in 7 of your won games the Computer never typed gg; its
+# army was gone 30 s to 4 min before the end, and it left quietly once it had next to nothing
+# (S11b: with your army at its last hatchery, in about a minute). A spawned army is its AI's and
+# stops that (S11b), so they come right after a won fight, while it still has its bases.
+#   !reinforce [N]             now (N: percent of your army, for once); hotkeys.reinforce too
+#   !reinforce off|remind|auto the mode; the start window sets the first one
+# English words only (Steven, 2026-12-14: "在游戏里敲中文很别扭的，还是都统一支持英文好了").
+# Steven's choices (2026-12-14): remind, 70%, at most 3 a game, army only (no base, no workers);
+# the start window offers 50 / 70 / 100 / 120 / 150% ("可以让用户选是 70%、100% 还是 120%").
+reinforce:
+  mode: remind              # off | remind (the coach asks after a won fight) | auto (sends them)
+  percent: 70               # its army then: this percent of yours (its army seen counted)
+  percent_min: 20           # what `!reinforce N` may ask
+  percent_max: 150
+  max_per_game: 3           # 0: no limit
+  cooldown_s: 90.0          # between two
+  min_army_value: 2000.0    # your army's minerals + gas before the coach asks or auto sends
+  min_value: 400.0          # less to send than this: nothing (its army seen is enough)
+  # a won fight: in window_s you killed won_kill_min and won_kill_share of your army's value of
+  # its army (the score), lost at most won_trade of that; its army seen in the last
+  # enemy_memory_s is at most enemy_left_max of yours. On the 7 replays (S11a) it fires first
+  # 30-412 s before the end, while the Computer still had town halls and production
+  window_s: 60.0
+  won_kill_min: 1500.0
+  won_kill_share: 0.3
+  won_trade: 0.6
+  enemy_left_max: 0.3
+  enemy_memory_s: 20.0
+  ask_every_s: 90.0         # remind: the question at most this often
+  # where: behind the enemy town hall seen (or its start) farthest from your army, at least
+  # this far from every unit of it
+  min_distance: 25.0
+  max_units: 60
+  # what: the army types it showed this game, by the value seen of each; when that is under
+  # mix_seen_min, its race's mix (type: share of the value). Its upgrades are its own
+  mix_seen_min: 600.0
+  mixes:
+    zerg: { ROACH: 4.0, HYDRALISK: 3.0, ZERGLING: 2.0, RAVAGER: 1.0 }
+    terran: { MARINE: 4.0, MARAUDER: 3.0, SIEGETANK: 2.0, MEDIVAC: 1.0 }
+    protoss: { STALKER: 4.0, ZEALOT: 3.0, IMMORTAL: 2.0, SENTRY: 1.0 }
+  label: AI-reinforce       # the screen's line after one (ASCII: S4)
+  color: [255, 120, 60]
+  notice_s: 8.0
 
 # `copilot autotest` (Steven away, 2026-11-22): unattended games with the copilot alone; each
 # game's summary is checked against these. Calibrated on 3 realtime Terran games vs Medium

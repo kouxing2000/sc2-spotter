@@ -27,7 +27,18 @@ from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
-from copilot.assists import CHOICE, GENERAL, MACRO, MICRO, NUMBER, Assist, Catalog, catalog
+from copilot.assists import (
+    CHOICE,
+    COACH_CHOICE_IDS,
+    GENERAL,
+    MACRO,
+    MICRO,
+    MODED_GENERAL_IDS,
+    NUMBER,
+    Assist,
+    Catalog,
+    catalog,
+)
 from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, load_config, safe_load
 from copilot.control.switches import COACH_SWITCHES
 
@@ -102,8 +113,12 @@ def missing_descriptions(cat: Catalog, descriptions: Mapping[str, Mapping[str, s
 
 
 def block_of(assist: Assist) -> str:
-    if assist.kind in (MICRO, CHOICE):  # the CHOICEs: one-key scouting's
+    if assist.id in COACH_CHOICE_IDS:  # how much the Computer gets: beside reinforce
+        return "coach"
+    if assist.kind in (MICRO, CHOICE):  # the other CHOICEs: one-key scouting's
         return "micro"
+    if assist.id in MODED_GENERAL_IDS:  # the Computer's reinforcements: with the coach
+        return "coach"
     if assist.kind == MACRO:
         return "macro"
     if assist.kind == GENERAL and (assist.id == "coach" or assist.id in COACH_SWITCHES):

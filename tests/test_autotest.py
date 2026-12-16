@@ -332,14 +332,22 @@ def test_spawn_names_are_checked_and_a_race_sets_its_own(tmp_path: Path) -> None
 
 
 def test_only_autotest_spawns_units() -> None:
-    """`copilot play` never gets help: debug_create_unit is in copilot/ only in autotest.py."""
+    """`copilot play` never gets help: debug_create_unit is in copilot/ only in autotest.py,
+    and in bot.py for the Computer's reinforcements (deviation 264), which make units for the
+    other player only: never ours."""
     package = Path(__file__).resolve().parents[1] / "copilot"
     users = sorted(
         p.relative_to(package).as_posix()
         for p in package.rglob("*.py")
         if "debug_create_unit(" in p.read_text(encoding="utf-8")  # a call, not a mention
     )
-    assert users == ["autotest.py"]
+    assert users == ["autotest.py", "bot.py"]
+    bot = (package / "bot.py").read_text(encoding="utf-8")
+    assert bot.count("debug_create_unit(") == 1
+    method = bot[bot.index("async def _send_reinforcements") :]
+    method = method[: method.index("\n    async def ", 10)]
+    assert "debug_create_unit(" in method
+    assert "owner = 2 if self.player_id == 1 else 1" in method
 
 
 def test_a_team_game_judges_what_the_copilot_does_not_the_economy() -> None:

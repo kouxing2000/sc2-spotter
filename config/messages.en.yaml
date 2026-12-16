@@ -36,6 +36,8 @@ reminders:
   expand_soon: "{base} is mining out: time to expand"   # Steven: a base running low on minerals
   expand_main: "The main"
   expand_other: "The expansion"
+  building_lost: "{name} lost: build another"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
+  building_lost_blocks: "{name} lost, {unit} needs it: build another"   # with the unit it stops
   repair: "A building is damaged: repair it"
   unseen_fire_high: "Unseen enemies on the high ground: pull back or get vision"   # unseen_fire (Steven 2026-11-25)
   unseen_fire: "Unseen enemies are shooting: pull back or get vision"
@@ -85,6 +87,10 @@ reminders:
   scout_gas: "gas"
   scout_natural_taken: "natural taken"
   scout_natural_empty: "no natural yet"
+  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  scout_new: "Newly seen: {what}"
+  scout_new_bases: "They expanded again: {what}"   # {what}: one base, two bases
+  scout_base: base
   # the scout key (scout_run; Steven, 2026-12-06/07)
   scout_run_sent: "Scouting: {what}"
   scout_run_back: "Scout called back: {what}"
@@ -164,6 +170,17 @@ reminders:
   help_army: "change army"
   help_bug: "mark this moment"
   help_scout_send: "the units selected go scouting (as the scout key)"
+  help_reinforce: "reinforcements for the Computer (N: percent of your army), or their mode"
+  # the Computer's reinforcements (copilot/reinforce.py, deviation 264)
+  reinforce_ask: "Fight won! Give the Computer reinforcements for one more round? Type !reinforce"
+  reinforce_sent: "The Computer got {value} worth of army, {percent} percent of yours, at {where}"
+  reinforce_where_main: "its main"
+  reinforce_where_base: "its base"
+  reinforce_chat: "Reinforcements {value} ({percent}% of yours): {units}"
+  reinforce_not_here: "Reinforcements only in a 1v1 you play yourself"
+  reinforce_limit: "Already {count} reinforcements this game"
+  reinforce_wait: "Reinforced just now; again in {seconds} seconds"
+  reinforce_enough: "The Computer's army is big enough already"
   energy_ready: "Energy is full"
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "Next: {name}"
@@ -184,6 +201,7 @@ names:
   blink_back: "Blink back"
   auto_join: "Join fights"
   kite: "Kite"
+  air_focus: "Air shoots anti-air first"
   unseen_fire: "Dodge unseen fire"
   march: "Keep formation"
   support_safety: "Support safety"
@@ -212,6 +230,8 @@ names:
   scout_run: "One-key scout"       # the scout key (2026-12-07); its two choices in the start window:
   scout_after: "After scouting"    # home | watch | loop
   scout_key: "Scout key"
+  reinforce: "Reinforcements"   # the Computer's reinforcements (deviation 264)
+  reinforce_percent: "Reinforcements, % of your army"  # 50 | 70 | 100 | 120 | 150
 # Count words for several of one item ("two Gateways"); other counts are said as digits.
 numbers: { 1: one, 2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine, 10: ten }  # 1: the plan's squads ("one Oracle")
 # Buildings the build steps and their prerequisites name ("two Engineering Bays", "Build a Twilight Council first"), for

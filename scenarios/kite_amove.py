@@ -23,12 +23,21 @@ Every kite command the ledger sends is followed: the unit's raw order (from the 
 burnysc2's Unit.orders), its engaged target and weapon cooldown when it was sent and in the
 next observations; the raw unit commands naming that unit in the observations' actions; and
 how the ledger accounted for it (echoed, dropped, refused by the game, missing, or SAME_ORDER:
-not sent). A trial ends when one side is gone (then RESOLVE_S) or after TIMEOUT_S.
+not sent). An idle or amove fight is watched for FIGHT_S, or until one side is gone (then
+RESOLVE_S); one still going at FIGHT_S ends there, a whole trial like the others (deviation 286).
+How long the fight takes is the game's random draw: with the same units and orders the last
+death came 11.2-19.7 s in (24 trials, seeds 2-4, 2026-12-14), at 20.0 s in every run of the
+first idle trial with seed 1 since 11-27; with join played first in the game (t-arena --only
+join,kite_amove) trial 6 still had a marine and a roach at 20 s. An earlier part leaves nothing
+behind (its units die, the switches are restored), but SC2's random state and clock go on from
+where it left them. The old rule, a fight past 20 s fails, failed on that draw and said nothing
+about kite.
 
-Verdict: FAIL when a trial did not finish, when kite leased nothing in idle or amove, when kite
-attacked a target whose spot we cannot see, when a kite command went missing (sent, no echo,
-no reason), when unseen_fire pulled nobody back in cliff or acted in cliff_off, or when cliff
-lost more marines or took no less damage than cliff_off; otherwise PASS.
+Verdict: FAIL when a trial did not finish, when an idle or amove fight went nowhere (nobody on
+either side died in FIGHT_S: no fight, or kite stepping back forever), when kite leased nothing
+in idle or amove, when kite attacked a target whose spot we cannot see, when a kite command went
+missing (sent, no echo, no reason), when unseen_fire pulled nobody back in cliff or acted in
+cliff_off, or when cliff lost more marines or took no less damage than cliff_off; otherwise PASS.
 
 In the arena (scenarios/arena.py) on Simple64 as before (the cliff is the enemy's main): both
 bases gone, no macro, only the copilot's micro; the camera follows the marines to the cliff.
@@ -73,7 +82,7 @@ CLIFF_GAP = 3.5  # cliff: marines this far from the roaches' spot, one level dow
 CLIFF_DROP = 1.5  # ... at least this much lower (terrain z)
 CLIFF_S = 8.0  # cliff: the fight's length
 SETTLE_S = 1.0
-TIMEOUT_S = 20.0
+FIGHT_S = 20.0  # idle, amove: the fight is watched this long at most (the docstring)
 RESOLVE_S = 1.0
 CLEANUP_S = 1.0
 RETARGET_LOOPS = 8
@@ -277,7 +286,7 @@ class KiteAmoveTrial(Trial):
     own_lost: int | None = None
     enemy_lost: int | None = None
     leases: int = 0  # kite's, from the roaches' spawn
-    timed_out: bool = False
+    still_fighting: bool = False  # both sides still there at FIGHT_S
     fight_s: float = 0.0
     human_sent: int = 0
     unseen_leases: int = 0
@@ -329,10 +338,10 @@ class KiteAmoveSpec(Spec):
         self.last_hp: dict[int, float] = {}
         self._unseen_before = 0
         self.over = False
-        self.timed_out = False
+        self.still_fighting = False
 
     def game_limit_s(self) -> int:
-        per_trial = SETTLE_S + TIMEOUT_S + RESOLVE_S + CLEANUP_S + 2
+        per_trial = SETTLE_S + FIGHT_S + RESOLVE_S + CLEANUP_S + 2
         return int(30 + per_trial * len(self.plan))
 
     def _label(self) -> tuple[int, str] | None:
@@ -375,7 +384,7 @@ class KiteAmoveSpec(Spec):
         if strays:
             await bot.client.debug_kill_unit(strays)
         self.known = {u.tag for u in bot.all_units}
-        self.over = self.timed_out = False
+        self.over = self.still_fighting = False
         await bot.client.debug_create_unit([(OURS, N_OURS, ours_at, player(bot.player_id))])
 
     def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
@@ -426,11 +435,11 @@ class KiteAmoveSpec(Spec):
         over = bool(trial.theirs) and (not theirs or not mine)
         if over and self.resolving_since is None:
             self.resolving_since = now
-        # a trial already over (one side gone) waits out RESOLVE_S: not a timeout (the arena
-        # run, 2026-11-26: the last marine died at 19.1 s, the wait ran past TIMEOUT_S)
-        self.timed_out = self.resolving_since is None and t > TIMEOUT_S
+        # a trial already over (one side gone) waits out RESOLVE_S, past FIGHT_S too (the arena
+        # run, 2026-11-26: the last marine died at 19.1 s, the wait ran past it)
+        self.still_fighting = self.resolving_since is None and t > FIGHT_S
         resolved = self.resolving_since is not None and now - self.resolving_since >= RESOLVE_S
-        self.over = self.timed_out or resolved
+        self.over = self.still_fighting or resolved
 
     def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
         return self.over
@@ -450,7 +459,7 @@ class KiteAmoveSpec(Spec):
             ),
             1,
         )
-        trial.timed_out = self.timed_out
+        trial.still_fighting = self.still_fighting
         trial.fight_s = round(bot.time - rig.since, 1)
         sent = [s for s in self.watch.sends if s.trial == trial.index]
         print(
@@ -458,7 +467,7 @@ class KiteAmoveSpec(Spec):
             f"{trial.enemy_lost}/{len(trial.theirs)}, damage taken {trial.damage_taken:g}, kite "
             f"leases {trial.leases}, kite commands {len(sent)}, unseen_fire "
             f"{'on' if trial.unseen_on else 'off'} leases {trial.unseen_leases}, "
-            f"{trial.fight_s:g} s" + (", TIMED OUT" if trial.timed_out else ""),
+            f"{trial.fight_s:g} s" + (", still fighting" if trial.still_fighting else ""),
             flush=True,
         )
         return {"own_lost": float(trial.own_lost), "damage_taken": trial.damage_taken}
@@ -496,8 +505,9 @@ class KiteAmoveSpec(Spec):
         problems = []
         if len(done) != len(self.plan):
             problems.append(f"{len(done)} of {len(self.plan)} trials finished")
-        if any(t.timed_out for t in done):
-            problems.append("a trial timed out")
+        for t in done:
+            if t.kind not in CLIFFS and t.still_fighting and not t.own_lost and not t.enemy_lost:
+                problems.append(f"trial {t.index + 1} ({t.kind}): nobody died in {FIGHT_S:g} s")
         if self.no_cliff:
             problems.append("no cliff near the enemy's main: unseen_fire not tested")
         per = {}

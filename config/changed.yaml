@@ -1,0 +1,257 @@
+# copilot suite lean --changed [REF] (Steven, 2026-12-14: "做吧"): only the lean items a change
+# can affect (scenarios/changed.py). Each changed file is mapped by the first `paths` rule its
+# path matches; what it maps to:
+#   docs           nothing a game reads: no game items
+#   unit           only the unit tests (pytest) see it: no game items
+#   core           every game runs it: the full lean, exactly as `copilot suite lean`
+#   smoke          the smoke set below only
+#   ID             a behavior / assist / feature id or a tag of config/suites.yaml's `covers:`:
+#                  the lean items naming it (ID or ID.<feature>; a feature no lean item names:
+#                  its ID's), plus the smoke set
+#   scenario:NAME  the lean items that run `scenario NAME`, plus the smoke set
+# or how to look inside the file:
+#   by-section     a YAML config: its changed keys (a.b.c), each by the first `sections` rule
+#                  (by-section:races: config/races/<race>.yaml, its keys as races.<key>)
+#   by-model       Python with config models (copilot/config.py, the race settings): a changed
+#                  field or class maps by the config section the model is at (`sections`);
+#                  anything else in the file (a function, a constant, the imports): core
+#   by-symbol      Python mapped by its changed top-level names (`symbols` below; NAME[key] is
+#                  one entry of a dict literal)
+#   by-import      a helper: the lean items whose scenario is this module, and whatever the
+#                  modules importing it map to (a core importer makes it core)
+#   suite-items    config/suites.yaml: the items added or changed
+# A group of config/suites.yaml plays whole when one of its parts is picked (scenarios/changed.py:
+# a part's game depends on the parts before it).
+# A .py file whose code is unchanged (comments, docstrings) or a .yaml whose data is unchanged
+# (comments) runs nothing. A file no rule matches: the full lean, named (fail safe);
+# tests/test_changed.py fails when a tracked file or a key of default.yaml / races/*.yaml
+# matches no rule, or a rule names something unknown.
+# Patterns: * one path part, ** any parts, {name} one part (or part of one) used in the
+# targets; a rule whose target is then no known id is skipped (copilot/macro/base.py is no id).
+
+# Run with every pick that runs a game (not with the full lean, which has all but auto-terran).
+# Cheap, and each starts the bot the usual way and goes through most of the pipeline.
+smoke:
+  - logcheck      # about 22 s: the run's logs, marks and a behavior's error kept to itself
+  - auto-terran   # nightly's autotest --fast, about 45-60 s: a normal game start against the computer, the summary checked
+  - sim-t-tvz211  # about 113 s: the simulated player plays a build (macro, the coach, strict marks)
+
+paths:
+  # docs, pictures: nothing a game reads (docs/2v2-spikes/ too: scripts run by hand)
+  "docs/**": docs
+  "images/**": docs
+  "**/*.md": docs
+  "**/*.png": docs
+  "**/*.gif": docs
+  "**/*.jpg": docs
+  LICENSE: docs
+  ".github/ISSUE_TEMPLATE/**": docs
+  # only the unit tests see these
+  "tests/**": unit
+  ".github/**": unit            # CI
+  .gitignore: unit
+  .gitattributes: unit
+  config/changed.yaml: unit     # this file (tests/test_changed.py)
+  "config/ui.*.yaml": unit      # the start window's words
+  scenarios/changed.py: unit    # picks the items, plays no game
+  scenarios/integrate.py: unit  # the merge rig
+  spikes/__init__.py: smoke     # every copilot command imports SPIKES (copilot/main.py)
+  "spikes/**": unit             # no suite runs a spike (config/suites.yaml)
+  # every game
+  pyproject.toml: core
+  uv.lock: core
+  .python-version: core
+  "data/**": core               # the game's ids
+  # a build is followed by whoever plays it, decided as the game starts (default_builds,
+  # random): any coach or simtest item may play the one changed
+  "builds/**": core
+  config/refusals.yaml: core    # every item's verdict
+  config/default.yaml: by-section
+  "config/races/*.*.yaml": [coach, remind]  # names and voice lines (<race>.zh.yaml, .en)
+  "config/races/*.yaml": by-section:races
+  "config/messages.*.yaml": [coach, remind]
+  config/simtest.yaml: simtest
+  config/suites.yaml: suite-items
+
+  # copilot/: the shared core (Steven's list, 2026-12-14: the ledger, leases, the intent
+  # detector, the snapshot, the bot, the runner, compat, the config's loader, strength, the
+  # coach's core, the CLI)
+  copilot/__init__.py: core
+  copilot/bot.py: core
+  copilot/pipeline.py: core
+  copilot/runner.py: core
+  copilot/snapshot.py: core
+  copilot/compat.py: core
+  copilot/ids.py: core
+  copilot/unit_forms.py: core
+  copilot/main.py: core
+  copilot/assists.py: core
+  copilot/build_choice.py: core
+  copilot/teams.py: core
+  copilot/game_lock.py: core
+  copilot/wall_limit.py: core
+  copilot/no_sc2.py: core
+  copilot/exit_codes.py: core
+  copilot/preflight.py: core
+  copilot/spatial.py: by-import # which points are near (deviation 281): by who uses it
+  copilot/config.py: by-model   # a section's model maps as the section; the loader is core
+  "copilot/lease/**": core
+  "copilot/intent/**": core
+  copilot/control/auto_group.py: [auto_group, auto_group_buildings]
+  "copilot/control/**": core    # switches, chat commands, hotkeys: every game's Controls stage
+  copilot/telemetry/bases.py: smoke
+  copilot/telemetry/runs.py: smoke
+  "copilot/telemetry/**": core  # the logs and summaries every item is judged by
+  "copilot/overlay/**": smoke
+  copilot/display.py: smoke     # how SC2's window opens
+  copilot/screens.py: smoke
+  copilot/sc2_window.py: smoke
+  copilot/autotest.py: smoke    # its game is the smoke set's auto-terran
+  # the start window, maps made in code, the README tables: no suite game
+  copilot/gui.py: unit
+  copilot/gui_theme.py: unit
+  copilot/launcher.py: unit
+  copilot/images.py: unit
+  copilot/map_preview.py: unit
+  copilot/official_emblems.py: unit
+  copilot/ui_text.py: unit
+  copilot/mpq.py: unit
+  copilot/team_maps.py: unit
+  copilot/feature_tables.py: unit
+  # the Computer's reinforcements (deviation 264): built in every game's pipeline but idle
+  # unless a person plays (or its scenario asks), so its scenario and the smoke set
+  copilot/reinforce.py: reinforce
+  # the 2v2 teammate (player 2, `--teammate`; copilot/teammate/): built only in a teammate game,
+  # which no suite item plays yet, so the smoke set (an import error stops every game). Its
+  # army brain is also the simulated player's (scenarios/sim_army.py re-exports it)
+  copilot/teammate/army.py: simtest
+  "copilot/teammate/**": smoke
+  # micro: one module per behavior; helpers by who imports them
+  "copilot/micro/behaviors/{id}.py": "{id}"
+  copilot/micro/home.py: [auto_join, low_hp_retreat, auto_creep]  # a fight at home (zerg.py makes it for Zerg)
+  copilot/micro/air.py: by-import
+  copilot/micro/cast.py: by-import
+  copilot/micro/damage.py: by-import
+  copilot/micro/fire.py: by-import
+  copilot/micro/geometry.py: by-import
+  "copilot/micro/**": core      # base, registry, hooks, strength: every behavior
+  # macro
+  copilot/macro/placement.py: [auto_supply, auto_step]  # the supply building's spot (bot.py answers for it), auto_step's spots
+  copilot/macro/danger.py: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots (deviation 295), safe to finish (299); the pipeline keeps its memory
+  copilot/macro/abandoned.py: [auto_supply.finish_abandoned, auto_step.finish_abandoned]  # half-built ones finished: auto_supply's depots (299), auto_step's own (303)
+  "copilot/macro/{id}.py": "{id}"
+  "copilot/macro/**": core      # base.py, bases.py: every macro behavior
+  # races: a cast or macro behavior per module
+  copilot/races/protoss_supply.py: auto_supply
+  copilot/races/protoss_placement.py: auto_supply.pylon_placement
+  copilot/races/protoss_coach.py: coach
+  copilot/races/zerg_coach.py: coach
+  copilot/races/zerg_casts.py: [auto_bile, auto_transfuse]
+  copilot/races/terran_cast.py: by-import
+  "copilot/races/{race}_{name}.py": "auto_{name}"  # terran_yamato.py: auto_yamato
+  copilot/races/zerg_settings.py: by-model
+  copilot/races/terran.py: by-model  # its settings model by section; the race itself is core
+  copilot/races/protoss.py: by-model
+  copilot/races/zerg.py: by-model
+  "copilot/races/**": core      # base.py, __init__.py, protoss_warpgates.py, zerg_macro.py
+  # the coach: its rules by what they say; its core (rules.py, the build tracker and library,
+  # facts, messages, voice) is every game's
+  copilot/coach/plan.py: [coach, scout_run]   # the plan's map points: scout_run's route too
+  copilot/coach/scout.py: [coach.scout, scout_run]
+  copilot/coach/rules_build.py: [coach, auto_step]  # the skipper auto_step's peek uses (pipeline.py)
+  copilot/coach/rules_lost.py: coach.building_lost  # a key building lost (deviation 304)
+  "copilot/coach/rules_*.py": coach
+  copilot/coach/spend.py: coach
+  copilot/coach/upgrades.py: coach
+  copilot/coach/economy.py: coach
+  copilot/coach/said.py: coach
+  copilot/coach/requirements.py: coach
+  copilot/coach/tell.py: [coach, auto_queens]
+  "copilot/coach/**": core
+
+  # scenarios/: the harness every item runs through is core; a scenario's module, its rig,
+  # its data by who runs it
+  scenarios/__init__.py: by-symbol
+  scenarios/suite.py: core
+  scenarios/together.py: core
+  scenarios/trials.py: core
+  scenarios/common.py: core
+  scenarios/synthetic_human.py: core
+  scenarios/arena.py: core
+  scenarios/processes.py: core
+  "scenarios/afford_{race}.yaml": scenario:afford
+  "scenarios/{name}.yaml": "scenario:{name}"
+  "scenarios/*.py": by-import
+
+symbols:
+  scenarios/__init__.py:
+    "SCENARIOS[{name}]": "scenario:{name}"
+    INVESTIGATE: unit           # the lists `copilot scenario` prints
+    YOU: unit
+    GROUPS: unit
+
+# Config keys, dotted, first match; a rule covers the keys under it. config/races/<race>.yaml's
+# keys are races.<key> (copilot/config.py RaceConfig; the race's settings model).
+sections:
+  game.display_mode: smoke
+  game.screen: smoke
+  game.screen_move: smoke
+  game.screen_wait_s: smoke
+  game.end_linger_s: smoke      # only a game a person plays stays open
+  game: core
+  teammate: smoke              # the 2v2 teammate's settings (copilot/teammate/)
+  lease.keep_channels: lease.keep_channels
+  lease: core
+  intent: core
+  "behaviors.{id}": "{id}"
+  macro.placement: [auto_supply.safe_placement, auto_supply.finish_abandoned, auto_step]  # safe spots (deviation 295), safe to finish an abandoned depot (299)
+  macro.auto_supply.finish_abandoned: auto_supply.finish_abandoned  # deviation 299
+  macro.auto_supply.abandoned_after_s: auto_supply.finish_abandoned
+  macro.auto_step.finish_abandoned: auto_step.finish_abandoned  # deviation 303
+  macro.auto_step.abandoned_after_s: auto_step.finish_abandoned
+  "macro.{id}": "{id}"
+  behaviors: core               # a key that is no behavior's
+  macro: core
+  threats.effects: effect_dodge
+  threats.air_effects: effect_dodge
+  threats.banelings: [baneling_split, auto_join]
+  threats.weapon_ranges: [kite, low_hp_retreat, auto_join]
+  threats: core
+  hotkeys.scout: scout_key
+  hotkeys: smoke                # nobody presses a key in a suite game
+  voice: [coach, remind]
+  coach.idle_production.more: coach.production_more
+  "coach.{rule}": "coach.{rule}"
+  coach: coach
+  "auto_group.buildings_{key}": auto_group_buildings
+  auto_group.buildings: auto_group_buildings
+  auto_group: auto_group
+  reinforce: reinforce          # the Computer's reinforcements (deviation 264)
+  overlay: smoke
+  strategist: unit              # not built (enabled: false)
+  telemetry: logging
+  limits: core                  # every item's deadline
+  autotest: autotest
+  races.default_builds: core    # the build every game follows
+  races.labels: smoke           # names on screen
+  races.lease: core
+  races.suggest: coach
+  races.casters: coach
+  races.hotkeys: coach          # the keys the coach says
+  races.upgrades: coach
+  races.research: coach
+  races.production_spend: coach
+  races.unpowered_alert: coach
+  races.supply_warn: coach
+  races.larva_short: coach
+  races.warpgate_cooldowns: [auto_chrono, coach]
+  races.pylon_save_supply_left: auto_supply
+  races.pylon_placement: auto_supply.pylon_placement
+  races.repower: auto_supply.repower
+  races.early_overlords: auto_supply
+  races.larva: [auto_supply, auto_worker]
+  "races.behaviors.{id}": "{id}"
+  "races.macro.{id}": "{id}"
+  races.autotest: autotest
+  "races.{id}": "{id}"          # races.auto_yamato: auto_yamato
+  races: core

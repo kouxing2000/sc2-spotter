@@ -14,11 +14,16 @@ from typing import Any
 from fakes import Game, config, snapshot
 
 from copilot.coach.voice import Outcome, RecordingSpeaker
+from copilot.config import seconds_to_loops
 from copilot.control.commands import ControlHandler
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.placement import (
     ADDON_OFFSET,
+    ASK_AGAIN_S,
     MINING_REACH,
+    RAMP_CLEAR,
+    WIDER_SPOTS,
+    answer_supply,
     default_supply_spot,
     footprints,
     mining_lines,
@@ -38,6 +43,7 @@ TERRAN = get_race("terran")
 
 STAGES = [
     "supply",  # the recorder's supply count
+    "_danger",  # buildings lost (copilot/macro/danger.py)
     "_answers",
     "_intent",
     "controls",
@@ -210,3 +216,83 @@ def test_the_shared_spot_is_the_nearest_one_the_game_accepts() -> None:
         mining_lines(bot),  # type: ignore[arg-type]
     )
     assert len(bot.asked) == 1 and spot == expected[1]  # the first was refused
+
+
+class RingBot(PlacementBot):
+    """Every spot within `inner` of `near` refused (the first ring full), the rest placeable;
+    the ground west of `cliff_x` one level lower than the main (the start at 30, 30); the main
+    ramp's top at `ramp`."""
+
+    def __init__(self, near: Point, inner: float, cliff_x: float, ramp: Point) -> None:
+        super().__init__()
+        self.near, self.inner, self.cliff_x = near, inner, cliff_x
+        self.start_location = SimpleNamespace(x=30.0, y=30.0)
+        self.main_base_ramp = SimpleNamespace(top_center=SimpleNamespace(x=ramp[0], y=ramp[1]))
+
+    def get_terrain_z_height(self, p: Any) -> float:
+        return 8.0 if p.x < self.cliff_x else 10.0
+
+    async def can_place(self, building: Any, positions: list[Any]) -> list[bool]:
+        self.asked.append(positions)
+        return [math.dist((p.x, p.y), self.near) > self.inner for p in positions]
+
+
+def test_a_full_first_ring_sends_the_depot_to_the_wider_ring_in_the_main() -> None:
+    """r3-terran-111, 2026-12-14 (deviation 285): 12 depots filled the grid within 12 and no
+    depot came for the rest of the game. Then the ring out to placement_distance_max, one more
+    query: the main's level only, clear of the ramp's top, the nearest placeable."""
+    near: Point = (36.0, 22.0)
+    supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    reach, widest = supply.supply.placement_distance, supply.supply.placement_distance_max
+    assert widest > reach
+    cliff, ramp = near[0] - reach - 1, (near[0] + reach + 2, near[1])
+    bot = RingBot(near, reach, cliff, ramp)
+    spot = asyncio.run(default_supply_spot(bot, supply, near))  # type: ignore[arg-type]
+    assert spot is not None and len(bot.asked) == 2  # the first ring, then the wider one
+    asked = [(p.x, p.y) for p in bot.asked[1]]
+    assert spot == asked[0] and reach < math.dist(spot, near) <= widest  # the nearest
+    assert all(math.dist(p, near) > reach for p in asked)  # the first ring not asked again
+    assert all(p[0] >= cliff for p in asked)  # none below the main's cliff
+    assert all(math.dist(p, ramp) >= RAMP_CLEAR for p in asked)  # none by the ramp's top
+    taken = footprints(bot)  # type: ignore[arg-type]
+    grid = spaced_spots(near, 2, widest, taken, mining_lines(bot), beyond=reach, most=WIDER_SPOTS)  # type: ignore[arg-type]
+    assert any(p[0] < cliff for p in grid) and any(math.dist(p, ramp) < RAMP_CLEAR for p in grid)
+    assert len(grid) > len(asked) and len(grid) > 64  # more than one query of the first ring
+
+    narrow = CFG.macro.auto_supply.model_copy(update={"placement_distance_max": reach})
+    bot = RingBot(near, reach, cliff, ramp)
+    none = asyncio.run(default_supply_spot(bot, AutoSupply(narrow, TERRAN), near))  # type: ignore[arg-type]
+    assert none is None and len(bot.asked) == 1  # max not beyond the reach: no wider ring
+
+
+def test_no_supply_spot_anywhere_is_asked_again_a_moment_later() -> None:
+    """The same game asked 544 times in 49 s, every step, and found none each time."""
+    supply = AutoSupply(CFG.macro.auto_supply, TERRAN)
+    answers: list[Point | None] = [None, (60.0, 40.0)]
+    asked: list[Point] = []
+    events: list[dict[str, Any]] = []
+
+    async def shared(s: Any, near: Point) -> Point | None:
+        asked.append(near)
+        return answers[len(asked) - 1]
+
+    fake = SimpleNamespace(
+        copilot=SimpleNamespace(behaviors={"auto_supply": supply}),
+        depot_search_point=lambda s: (40.0, 40.0),
+        default_supply_spot=shared,
+        telemetry=SimpleNamespace(emit=lambda kind, **f: events.append(f)),
+        state=SimpleNamespace(game_loop=100),
+    )
+    supply.placement_wanted = True
+    asyncio.run(answer_supply(fake))  # type: ignore[arg-type]
+    wait = seconds_to_loops(ASK_AGAIN_S)
+    assert len(asked) == 1 and supply.placement is None and supply.ask_after == 100 + wait
+    for loop in (102, 100 + wait - 1):  # auto_supply still wants one: not asked meanwhile
+        fake.state.game_loop, supply.placement_wanted = loop, True
+        asyncio.run(answer_supply(fake))  # type: ignore[arg-type]
+    assert len(asked) == 1 and supply.placement_wanted
+    fake.state.game_loop = 100 + wait
+    asyncio.run(answer_supply(fake))  # type: ignore[arg-type]
+    assert len(asked) == 2 and supply.placement == (60.0, 40.0)
+    assert [e["spot"] for e in events] == [None, (60.0, 40.0)]
+    assert [e["wider"] for e in events] == [False, True]  # 20 from the search point: beyond 12

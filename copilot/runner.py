@@ -108,11 +108,12 @@ def run_copilot_game(
 ) -> GameOutcome:
     """Preflight (exit code 3 when SC2 or the map is missing; 2 when the map does not fit
     game.mode: copilot/teams.py), the machine-wide game lock (copilot/game_lock.py), then one
-    game against the configured Computers (1v1: the opponent; 2v2: an ally and two)."""
-    from copilot.config import TEAM_SIZES
+    game against the configured Computers (1v1: the opponent; 2v2: an ally and two; 1v2, 1v3:
+    two or three)."""
+    from copilot.config import players_in
     from copilot.teams import map_problem
 
-    if TEAM_SIZES[cfg.game.mode] > 2:  # 3v3, 4v4: no map for them yet, whatever the map
+    if players_in(cfg.game.mode) > 4:  # 3v3, 4v4: no map for them yet, whatever the map
         problem = map_problem(cfg.game.mode, cfg.game.map, None)
     else:
         report = require(cfg.game.map)

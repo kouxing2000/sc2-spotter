@@ -314,6 +314,71 @@ def test_the_plan_and_auto_join_weigh_a_fight_at_home_alike() -> None:
     assert plan.ours == 100.0  # going out: the roach only
 
 
+def test_carriers_and_void_rays_count_by_threats_weapon_ranges() -> None:
+    """Deviation 300: the game data gives a carrier and a void ray no weapon (range 0, as
+    UnitView has it); with threats.weapon_ranges (the pipeline's) they count for the plan, on
+    both sides. A viking (an air weapon in the data, none against ground) still does not."""
+    values = {"CARRIER": 600.0, "VOIDRAY": 400.0, "VIKINGFIGHTER": 225.0, "ROACH": 100.0}
+    carrier = unit(1, "CARRIER", pos=(30.0, 30.0), is_flying=True, health_max=300.0)
+    voidray = unit(2, "VOIDRAY", pos=(31.0, 30.0), is_flying=True, health_max=150.0)
+    viking = unit(3, "VIKINGFIGHTER", pos=(32.0, 30.0), is_flying=True, air_range=9.0)
+    enemy_carrier = unit(900, "CARRIER", pos=(60.0, 60.0), is_flying=True, health_max=300.0)
+    roach = unit(901, "ROACH", pos=(61.0, 60.0), ground_range=4.0, health_max=145.0)
+    snap = snap_at(100.0, [carrier, voidray, viking], [enemy_carrier, roach])
+    with_ranges = Strength.of_config(CFG.behaviors.auto_join, CFG.threats)
+    with_ranges.value_of = values.get
+    plan = game_plan()
+    plan.step(snap, with_ranges, {})
+    # ours all in the air: their roach cannot shoot it, their carrier can (deviation 305)
+    assert (plan.ours, plan.theirs) == (600.0 + 400.0, 600.0)
+    bare = Strength()  # no ranges: as before (a test's, rules.py's before the pipeline sets it)
+    bare.value_of = values.get
+    plan2 = game_plan()
+    plan2.step(snap, bare, {})
+    assert (plan2.ours, plan2.theirs) == (0.0, 100.0)
+
+
+def test_an_air_army_counts_only_what_can_shoot_it() -> None:
+    """Deviation 305 (Steven, 2026-12-15, "教练算兵力时，还不知道没有防空的地面兵打不到航母"):
+    ours all flying, theirs counts what can shoot air and support units, not zealots; seen but
+    none of them can: ours are ahead ("可以提前打"). A ground unit of ours, or the switch off:
+    every unit, as before."""  # noqa: RUF002 (his words)
+    values = {"CARRIER": 600.0, "ZEALOT": 100.0, "STALKER": 175.0, "MEDIVAC": 200.0}
+    s = Strength.of_config(CFG.behaviors.auto_join, CFG.threats)
+    s.value_of = values.get
+    carriers = [
+        unit(10 + i, "CARRIER", pos=(30.0, 30.0), is_flying=True, health_max=300.0)
+        for i in range(2)
+    ]
+    zealots = [
+        unit(900 + i, "ZEALOT", pos=(60.0, 60.0), ground_range=0.1, health_max=100.0)
+        for i in range(6)
+    ]
+    shooter = unit(910, "STALKER", pos=(61.0, 60.0), ground_range=6.0, air_range=6.0)
+    medivac = unit(911, "MEDIVAC", pos=(61.0, 61.0), is_flying=True, health_max=150.0)
+    plan = game_plan()
+    plan.step(snap_at(100.0, [nexus(), *carriers], [*zealots, shooter, medivac]), s, {})
+    assert plan.air_only and (plan.ours, plan.theirs) == (1200.0, 175.0 + 200.0)
+    assert plan.screen is not None and plan.screen.endswith("[1200 vs 375 AA]")
+    only_zealots = replace(snap_at(101.0, [nexus(), *carriers], zealots), supply_army=24)
+    ahead = game_plan()
+    assert ahead.step(only_zealots, s, {}) == ("early", MESSAGES.reminder("plan_early"))
+    assert ahead.seen and ahead.theirs == 0.0
+    mixed = game_plan()
+    ground = unit(20, "STALKER", pos=(30.0, 31.0), ground_range=6.0, air_range=6.0)
+    mixed.step(snap_at(100.0, [nexus(), *carriers, ground], zealots), s, {})
+    assert not mixed.air_only and mixed.theirs == 600.0
+    off = GamePlan(
+        parse_plan(RAW, "test"),
+        PLAN.model_copy(update={"air_counts_anti_air": False}),
+        MESSAGES,
+        MESSAGES.unit_name,
+        str.title,
+    )
+    off.step(snap_at(100.0, [nexus(), *carriers], zealots), s, {})
+    assert off.theirs == 600.0
+
+
 def test_2v2_the_allys_home_and_the_allys_attack() -> None:
     plan, s = game_plan(), strength()
     ally_hall = unit(500, "COMMANDCENTER", pos=(20.0, 80.0), is_structure=True)

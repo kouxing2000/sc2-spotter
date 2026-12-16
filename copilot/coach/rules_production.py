@@ -64,7 +64,12 @@ def idle_production(coach: Coach, snap: Snapshot) -> Line | None:
 def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
     """The unit this idle building should make now, or None when it can make nothing."""
     table = coach.trains.get(building.type_name, {})
-    have = {u.type_name for u in snap.own.values() if u.build_progress >= 1.0}
+    memo = coach.snap_memo(snap)  # the same for each idle building (deviation 281)
+    have = memo.get("finished_types")
+    if have is None:
+        have = memo["finished_types"] = {
+            u.type_name for u in snap.own.values() if u.build_progress >= 1.0
+        }
 
     def can(unit: str) -> bool:
         t = table.get(unit)
@@ -92,7 +97,12 @@ def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
 def army_count(coach: Coach, unit: str, snap: Snapshot) -> int:
     """Own units of this type (sieged tanks, burrowed mines count) plus those in production:
     an order with its train ability (burnysc2's table) or its creation ability (the game
-    data: a morph, e.g. the baneling cocoon carrying 4124, deviation 167)."""
+    data: a morph, e.g. the baneling cocoon carrying 4124, deviation 167). Once a snapshot
+    (Coach.snap_memo: suggest asks it for each idle building; deviation 281)."""
+    memo = coach.snap_memo(snap)
+    key = ("army_count", unit)
+    if key in memo:
+        return int(memo[key])
     names = {unit, *coach.aliases.get(unit, [])}
     abilities = {coach._train_ability.get(unit), coach.facts.creation.get(unit)} - {None}
     count = 0
@@ -101,6 +111,7 @@ def army_count(coach: Coach, unit: str, snap: Snapshot) -> int:
             count += 1
         if abilities:
             count += sum(1 for o in u.orders if o.ability_id in abilities)
+    memo[key] = count
     return count
 
 

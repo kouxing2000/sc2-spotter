@@ -8,14 +8,14 @@
 
 # Micro (on / off)
 effect_dodge:
-  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes."
-  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围。"
+  en: "Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes; flyers (a Battlecruiser, a Viking) out of storms, biles and nukes, never in the middle of a Tactical Jump or a Yamato."
+  zh: "把兵拉出灵能风暴、腐蚀胆汁、潜伏者的地刺和核弹的范围；空中单位（大和战舰、维京）也躲风暴、胆汁和核弹，战术跳跃和放大和炮的时候不动。"
 baneling_split:
   en: "Spreads your units when Banelings run in."
   zh: "毒爆虫冲过来时把兵散开。"
 low_hp_retreat:
-  en: "Pulls a badly hurt ranged unit back behind the army; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way)."
-  zh: "残血的远程兵退到部队后面；残血的空中单位绕开敌方对空飞回来（大和战舰边退边打）。"
+  en: "Pulls a badly hurt ranged unit back behind the army, firing on the way when an enemy is already in range, at any life; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way)."
+  zh: "残血的远程兵退到部队后面，敌人已在射程内就边退边打（血再少也打）；残血的空中单位绕开敌方对空飞回来（大和战舰边退边打）。"
 blink_back:
   en: "A Stalker low on health and out of shields blinks away (once Blink is researched)."
   zh: "没盾、血又少的追猎者闪烁走开（升了闪烁以后）。"
@@ -25,6 +25,9 @@ auto_join:
 kite:
   en: "Ranged units with the longer range shoot and step back, and chase when the enemy retreats. Flyers too; Battlecruisers and Phoenixes shoot as they back off."
   zh: "射程更远的远程兵打一下退一下，对方退了就追。空中单位也一样；大和战舰和凤凰边退边打。"
+air_focus:
+  en: "When every army unit near a flyer is in the air (carriers, void rays, Battlecruisers), it shoots the enemies in range that can shoot air first, the most hurt first. Only on your attack-move or with no order, never when you sent it at a unit."
+  zh: "附近的部队全是空军时（航母、虚空、大和），先打射程里能防空的敌人，血少的先打。只在你 A 过去或没有命令时；你点了某个单位就不管。"
 unseen_fire:
   en: "Pulls units out of range of an enemy they cannot see, usually one on high ground."
   zh: "被看不见的敌人（多半在高地上）打时，把兵拉出它的射程。"
@@ -61,8 +64,8 @@ auto_cancel:
   en: "Cancels a building or cocoon that is about to die before it is done, for the refund."
   zh: "快被打爆、又来不及造好的建筑或茧，取消掉把钱拿回来。"
 auto_deploy:
-  en: "Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move."
-  zh: "坦克、寡妇雷、解放者、潜伏者这类停下来就架起来，要走时先收起来。"
+  en: "Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move (Liberators stay yours)."
+  zh: "坦克、寡妇雷、潜伏者这类停下来就架起来，要走时先收起来（解放者归你自己）。"
 auto_step:
   en: "Makes the build's current step for you when it is left behind."
   zh: "build 的这一步落下了，副驾替你做。"
@@ -129,8 +132,8 @@ plan:
   en: "The build's battle plan: when to defend, harass or attack, and how to split the army."
   zh: "build 的作战计划：什么时候防守、骚扰、进攻，部队怎么分。"
 scout:
-  en: "When to scout and with what, a reminder when you have not looked for a while, and what was seen."
-  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么。"
+  en: "When to scout and with what, a reminder when you have not looked for a while, and what new was seen."
+  zh: "什么时候派谁去侦查，很久没看对面时提醒，看到了什么新东西。"
 build_afford:
   en: "Says a step again once you can pay for it: \"Money's ready: Barracks\"."
   zh: "一步说的时候钱不够，钱够了再说一次：“钱够了：兵营”。"
@@ -146,6 +149,13 @@ build_skip:
 upgrade_next:
   en: "An upgrade building is idle: says what to research next, or what to build first."
   zh: "升级建筑空着时说该升什么，缺建筑时说先造什么。"
+
+reinforce:
+  en: "Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; at most 3 a game, 90 s apart. Only in a 1v1 you play; the summary and copilot runs mark the game."
+  zh: "给电脑补兵，大仗打赢了还能再打一波：打赢一大仗后，“提醒”会问你（敲 !reinforce），“自动”直接补。默认补到你兵力的 70%（算上看到的电脑兵；下面的 reinforce_percent 改默认，!reinforce 90 是这一次补 90%），兵种照它这局出过的，出在它离你部队最远的基地后面；每局最多 3 次，至少隔 90 秒。只在你自己玩的一对一里有；赛后摘要和 copilot runs 会标出这局。"
+reinforce_percent:
+  en: "How much the Computer gets each time, as a percent of your army: 50, 70 (the default), 100, 120 or 150. Under 100 you should still win the next fight; over 100 it is a real fight. !reinforce N asks another N for once."
+  zh: "每次给电脑补多少，按你兵力的百分之几：50、70（默认）、100、120 或 150。不到 100 下一仗你应该还是打得过；超过 100 就是硬仗了。游戏里 !reinforce N 是这一次补 N%。"
 
 # Control groups
 auto_group:

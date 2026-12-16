@@ -23,6 +23,11 @@ Only messages starting with `!` count; everything else is ordinary chat and igno
   !bug <note> / !mark <note>         mark this moment: the note (any language) and the state
                                      then go in the log and the post-game summary (Steven,
                                      2026-11-24: to find what the copilot did wrong, later)
+  !reinforce [N]                     reinforcements for the Computer now: N percent of your
+                                     army (default reinforce.percent); the hotkey too
+                                     (hotkeys.reinforce; copilot/reinforce.py, deviation 264)
+  !reinforce off|remind|auto         its mode: remind asks after a won fight (English words
+                                     only, as every command: Steven, 2026-12-14)
 
 S5: the human's own messages arrive with the human's player id, and Chinese text arrives intact;
 messages can carry leading spaces, so they are stripped.
@@ -34,6 +39,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from copilot.control import names
+from copilot.reinforce import parse_args
 
 # chat word -> behavior id (and the hotkey action names in config/default.yaml); the words and
 # ids are copilot/control/names.py's
@@ -45,17 +51,20 @@ MODES = ("off", "remind", "auto")
 COACH_WORDS = names.words(names.COACH_RULES)
 MARK_WORDS = ("bug", "mark")
 SCOUT = "scout"  # the scout key's action, and `!scout` alone: the selection goes scouting
+REINFORCE = "reinforce"  # the hotkey's action and the kind; its chat words: REINFORCE_WORDS
+REINFORCE_WORDS = ("reinforce",)
 
 
 @dataclass(frozen=True)
 class ControlAction:
     # master | behavior | mode | voice | coach | coach_rule | group | build | army | status |
-    # help | mark | scout (send the selection scouting) | unknown
+    # help | mark | scout (send the selection scouting) | reinforce | unknown
     kind: str
     target: str | None = None  # behavior id for "behavior"; the rule for "coach_rule"
     on: bool | None = None  # None: toggle (hotkeys)
     text: str = ""  # the original message, for "unknown"; the note, as typed, for "mark"
-    mode: str | None = None  # for "mode": off | remind | auto
+    mode: str | None = None  # for "mode" (and "reinforce": its mode): off | remind | auto
+    amount: float | None = None  # "reinforce" now: the percent asked (None: the config's)
 
 
 def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> ControlAction | None:
@@ -77,6 +86,14 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
         return ControlAction(head)
     if head == SCOUT and not args:  # !scout on|off is the coach's rule (below)
         return ControlAction(SCOUT)
+    if head in REINFORCE_WORDS:  # !reinforce, !reinforce 90, !reinforce auto
+        parsed = parse_args(args)
+        if parsed is None:
+            return ControlAction("unknown", text=text)
+        what, percent = parsed
+        if what == "now":
+            return ControlAction(REINFORCE, amount=percent, text=text)
+        return ControlAction(REINFORCE, mode=what, text=text)
     if len(args) == 1 and head in ("build", "army"):
         return ControlAction(head, target=args[0], text=text)
     if len(args) == 1 and head in macro_words and args[0] in MODES:
@@ -97,9 +114,12 @@ def parse_chat(message: str, macro_words: Mapping[str, str] = MACRO_WORDS) -> Co
 
 
 def hotkey_action(action: str) -> ControlAction:
-    """A pressed hotkey (config action name) as a toggle; `scout` sends the selection."""
+    """A pressed hotkey (config action name) as a toggle; `scout` sends the selection,
+    `reinforce` the Computer's reinforcements."""
     if action == SCOUT:
         return ControlAction(SCOUT)
+    if action == REINFORCE:
+        return ControlAction(REINFORCE)
     if action == "master":
         return ControlAction("master")
     if action == "mute":

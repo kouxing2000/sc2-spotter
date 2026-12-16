@@ -35,10 +35,12 @@ reminders:
   expand_soon: "{base}快挖完了，该开分矿了"   # Steven: a base running low on minerals
   expand_main: 主矿
   expand_other: 分矿
+  building_lost: "{name}没了，补一个"   # a key building lost, none left (Steven 2026-12-15; deviation 304)
+  building_lost_blocks: "{name}没了，{unit}出不来，补一个"   # with the unit it stops: 控制核心没了，追猎者出不来
   repair: 有建筑受伤，记得修
   unseen_fire_high: 高地上有看不见的敌人，拉开或拿视野   # unseen_fire (Steven 2026-11-25)
   unseen_fire: 有看不见的敌人在打，拉开或拿视野
-  join_outnumbered: 敌人太多，别添油   # auto_join: a losing fight holds idle units back (Steven 2026-11-25)
+  join_outnumbered: 敌人太多，先别上，兵齐了再打   # auto_join: a losing fight holds idle units back (Steven 2026-11-25; 2026-12-14 "别添油是什么意思？": plain words)
   # the build's plan (copilot/coach/plan.py; Steven 2026-11-26: "什么时候该去进攻, 以及进攻部队大概怎么分")
   plan_hold: 兵力不够，先守，补兵再打
   plan_early: 兵力占优，可以提前打
@@ -84,6 +86,10 @@ reminders:
   scout_gas: 气矿
   scout_natural_taken: 已开分矿
   scout_natural_empty: 还没开分矿
+  # coach.scout.report_new_only (Steven 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): only what is new
+  scout_new: "新发现：{what}"
+  scout_new_bases: "又开了{what}"   # {what}: 一个分矿, 两个分矿
+  scout_base: 分矿
   # the scout key (scout_run; Steven, 2026-12-06/07: "设置某一个键，就能让这个兵去探路")
   scout_run_sent: "去探路：{what}"
   scout_run_back: "探路取消：{what}"
@@ -163,6 +169,18 @@ reminders:
   help_army: 换部队
   help_bug: 记下这一刻
   help_scout_send: 选中的单位去探路（和探路键一样）
+  help_reinforce: 给电脑补兵（N 是你兵力的百分之几），或者改补兵的模式
+  # the Computer's reinforcements (copilot/reinforce.py; Steven 2026-12-14: "给对手加一点兵，
+  # 让他们能跟我们再来作战一次"; deviation 264)
+  reinforce_ask: 打赢了！要给电脑补兵再打一波吗？敲 !reinforce
+  reinforce_sent: "给电脑补了{value}的兵，你兵力的百分之{percent}，在{where}"
+  reinforce_where_main: 它的主矿
+  reinforce_where_base: 它的基地
+  reinforce_chat: "补兵 {value}（你的{percent}%）：{units}"
+  reinforce_not_here: 只有你自己玩的一对一才能补兵
+  reinforce_limit: "这局已经补了{count}次了"
+  reinforce_wait: "刚补过，{seconds}秒后再补"
+  reinforce_enough: 电脑的兵已经够多了，不用补
   energy_ready: 能量满了
   # the hotkeys are said after these, slowly, one by one (Steven: say the hotkeys too)
   build_next: "下一步：{name}"
@@ -183,6 +201,7 @@ names:
   blink_back: 闪烁
   auto_join: 参战
   kite: 放风筝
+  air_focus: 空军先打防空
   unseen_fire: 躲看不见的火力
   march: 保持阵型
   support_safety: 辅助单位躲火力
@@ -211,6 +230,8 @@ names:
   scout_run: 一键探路             # the scout key (2026-12-07); its two choices in the start window:
   scout_after: 探路之后           # home | watch | loop
   scout_key: 探路键
+  reinforce: 补兵                 # the Computer's reinforcements (deviation 264)
+  reinforce_percent: 补兵多少       # 50 | 70 | 100 | 120 | 150 (percent of your army)
 # Count words for several of one item ("两个传送门"); other counts are said as digits.
 numbers: { 1: 一, 2: 两, 3: 三, 4: 四, 5: 五, 6: 六, 7: 七, 8: 八, 9: 九, 10: 十 }  # 1: the plan's squads ("一个先知")
 # Buildings the build steps and their prerequisites name ("两个工程站", "先造暮光议会"), for

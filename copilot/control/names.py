@@ -40,6 +40,7 @@ MICRO: tuple[Named, ...] = (
     Named("blink_back", ("blink",)),
     Named("auto_join", ("join",)),
     Named("kite", ("kite",)),
+    Named("air_focus", ("aa",)),  # an air army shoots anti-air first (deviation 306)
     Named("unseen_fire", ("unseen",)),
     Named("march", ("march",)),
     Named("support_safety", ("safety",)),
@@ -115,4 +116,5 @@ def short_names() -> dict[str, str]:
             out.setdefault(behavior_id, word)
     for behavior_id, word in first_words(words(COACH_RULES)).items():
         out.setdefault(behavior_id, word)
+    out.setdefault("reinforce", "reinforce")  # the Computer's reinforcements (deviation 264)
     return out

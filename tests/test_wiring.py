@@ -18,6 +18,7 @@ from copilot.control.names import first_words, shared_first
 from copilot.control.switches import BEHAVIOR_IDS, COACH_SWITCHES, MACRO_IDS
 from copilot.macro.auto_gas import AutoGas
 from copilot.macro.auto_repair import AutoRepair
+from copilot.macro.auto_step import AutoStep
 from copilot.macro.auto_supply import AutoSupply
 from copilot.macro.auto_worker import AutoWorker
 from copilot.micro.base import Services
@@ -42,6 +43,7 @@ OLD_SHORT_NAMES = {
     "blink_back": "blink",
     "auto_join": "join",
     "kite": "kite",
+    "air_focus": "aa",  # 2026-12-15 (deviation 306)
     "unseen_fire": "unseen",
     "march": "march",
     "support_safety": "safety",
@@ -76,6 +78,7 @@ OLD_SHORT_NAMES = {
     "gas_more": "gasmore",
     "build_skip": "skip",  # 2026-11-30
     "upgrade_next": "upgrade",
+    "reinforce": "reinforce",  # the Computer's reinforcements, 2026-12-14 (deviation 264)
 }
 
 
@@ -88,6 +91,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("blink", "blink_back"),
         ("join", "auto_join"),
         ("kite", "kite"),
+        ("aa", "air_focus"),
         ("unseen", "unseen_fire"),
         ("march", "march"),
         ("safety", "support_safety"),
@@ -113,7 +117,7 @@ def test_the_names_are_the_ones_written_by_hand_before() -> None:
         ("upgrade", "upgrade_next"),
     ]
     old_micro = ("effect_dodge", "baneling_split", "low_hp_retreat", "blink_back", "auto_join")
-    old_micro += ("kite", "unseen_fire", "march", "support_safety", "scout_run")
+    old_micro += ("kite", "air_focus", "unseen_fire", "march", "support_safety", "scout_run")
     assert old_micro == BEHAVIOR_IDS
     old_macro = ("idle_worker", "auto_repair", "auto_supply", "auto_worker", "auto_gas")
     old_macro += ("auto_cancel", "auto_deploy", "auto_step")
@@ -175,6 +179,12 @@ def test_every_race_is_wired_as_before(race: str) -> None:
     assert isinstance(gas, AutoGas)
     coach = game.copilot.coach
     assert supply.production == coach.production_rate and supply.burst == coach.idle_burst
+    # an abandoned depot is finished where the copilot's Danger finds it safe (deviation 299),
+    # and auto_step's own half-built buildings too (deviation 303)
+    assert supply.danger is not None and supply.danger() is game.copilot.danger
+    step = b["auto_step"]
+    assert isinstance(step, AutoStep)
+    assert step.danger is not None and step.danger() is game.copilot.danger
     assert coach.supply_ahead == supply.ahead and coach.supply_opening == supply.opening
     assert gas.demand == coach.gas_soon and gas.watch == coach.gas_wait
     assert worker.build_step == game.copilot._build_step

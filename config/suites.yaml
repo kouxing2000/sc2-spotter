@@ -23,15 +23,19 @@ lean:
         covers: [idle_worker, idle_worker.balance, auto_worker, coach]
       - banelings: scenario banelings --compare  # 5 trials a side: with 3 the gain swung 1.67-3.33 around the 2.0 line (2026-11-25)
         covers: [baneling_split]
-      - t-arena:  # Terran in the arena; storm last (it turns debug upgrades on)
+      - t-arena:  # Terran in the arena; storm and air_dodge last (they turn debug upgrades on)
           - lowhp: scenario lowhp
             covers: [low_hp_retreat]
           - join: scenario join
             covers: [auto_join]
           - kite_amove: scenario kite_amove
             covers: [kite, unseen_fire, auto_join]
+          - fire_back: scenario fire_back  # hurt marines fire on the way back, on and off; a close fight, a win; a drop below run_below (deviation 290)
+            covers: [low_hp_retreat, low_hp_retreat.fire_back]
           - storm: scenario storm
             covers: [effect_dodge]
+          - air_dodge: scenario air_dodge  # flyers dodge bile and storm, on and off; not a BC mid-jump or mid-Yamato (2026-12-14; deviation 296)
+            covers: [effect_dodge, effect_dodge.air, rule3]
       - p-arena:  # Protoss in the arena; blink last (debug upgrades)
           - join-protoss: scenario join --race protoss  # the fight check for every race (Steven 2026-11-25)
             covers: [auto_join]
@@ -45,6 +49,8 @@ lean:
             covers: [auto_prismatic]
           - blink: scenario blink
             covers: [blink_back]
+      - reinforce: scenario reinforce  # 给电脑补兵 after a won fight (Steven 2026-12-14; deviation 264)
+        covers: [reinforce, reinforce_percent]
       - afford: scenario afford  # "钱够了" (Steven 2026-11-26; deviation 179)
         covers: [coach, coach.build_afford]
       - afford-protoss: scenario afford --race protoss  # waits for a finished pylon (power)
@@ -55,6 +61,8 @@ lean:
         covers: [coach, coach.scout]
       - hints: scenario hints  # production all busy, another gas (2026-11-26; deviation 187)
         covers: [coach, coach.production_more, coach.gas_more]
+      - building_lost: scenario building_lost  # "兵营没了，补一个", again per repeat_s, quiet once one is coming (Steven 2026-12-15; deviation 304)
+        covers: [coach, coach.building_lost]
       - spend: scenario spend  # a step skipped, the next upgrade, what to spend on (2026-11-27)
         covers: [coach]
       - auto_step: scenario auto_step  # the build's step made for you, on and off (2026-11-27)
@@ -78,6 +86,10 @@ lean:
             covers: [auto_deploy]
       - air_micro: scenario air_micro  # flyers kite, pull back hurt (a BC firing), join (2026-12-10; deviations 240-242)
         covers: [kite, kite.air, low_hp_retreat, low_hp_retreat.air, auto_join, auto_join.air]
+      - carrier_kite: scenario carrier_kite  # the leash measured; a carrier off a turret, on and off; hydralisks left alone (2026-12-15; deviation 301)
+        covers: [kite, kite.carrier]
+      - air_focus: scenario air_focus  # carriers past zealots at marines, on and off; an immortal with them: left alone (2026-12-15; deviation 306)
+        covers: [air_focus]
       - protoss_repower: scenario protoss_repower
         covers: [auto_supply, auto_supply.repower, coach]
       - protoss_pylons: scenario protoss_pylons
@@ -107,6 +119,10 @@ lean:
         covers: [auto_supply, coach]
       - auto_cancel: scenario auto_cancel
         covers: [auto_cancel]
+      - safe_placement: scenario safe_placement  # no depot where the last ones were shot, on and off (2026-12-14; deviation 295)
+        covers: [auto_supply, auto_supply.safe_placement, auto_cancel]
+      - abandoned_depot: scenario abandoned_depot  # a depot's SCV killed mid-build: off it sits, on an SCV finishes it; near an enemy it is left and a new one placed (2026-12-15; deviation 299); auto_step's barracks the same, the human's left alone (303)
+        covers: [auto_supply, auto_supply.finish_abandoned, auto_step.finish_abandoned]
       - terran_repair: scenario terran_repair  # BCs: SCVs by the health missing, none mid-jump (2026-12-13; deviations 250-252)
         covers: [auto_repair, auto_repair.crew, rule3]
       - sim-p-sentryblink: simtest --race protoss --build sentryblink --vs protoss --difficulty Medium --ai-build Air --map Simple128 --seed 57 --profile sloppy --assist auto_supply=remind,auto_worker=remind,auto_gas=remind --minutes 7  # 7: as sim-t-tvz211
@@ -164,6 +180,10 @@ nightly:
         covers: [coach.production_more, coach.gas_more]
       - hints-zerg: scenario hints --race zerg
         covers: [coach.gas_more]
+      - building_lost-protoss: scenario building_lost --race protoss  # the line names the stalkers a lost cybernetics core stops
+        covers: [coach.building_lost]
+      - building_lost-zerg: scenario building_lost --race zerg  # a spawning pool, the zerglings
+        covers: [coach.building_lost]
       - spend-terran: scenario spend --race terran  # the spend lean item plays Protoss
         covers: [coach]
       - spend-zerg: scenario spend --race zerg
@@ -322,6 +342,8 @@ investigate:
         covers: [rule3]
       - air_moving: scenario air_moving  # which flyers fire on a MOVE (deviation 240)
         covers: [rule3, kite]
+      - perf_late: scenario perf_late  # where on_step's time goes in a late game (deviation 280)
+        covers: [load, auto_repair]
 
 realtime:
   about: realtime autotests (they take the whole machine); weekly or after an SC2 patch

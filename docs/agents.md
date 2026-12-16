@@ -43,7 +43,7 @@
 ## 测试的规矩（细节见 `CLAUDE.md`、`docs/test-audit.md`）
 
 - **时间**：单个测试不超过 3 分钟；两个游戏位，人玩的局独占机器。
-- **测试套件**：合并前跑 `copilot suite lean`（从头到尾约 17 分钟，两局同时跑；每个功能至少一项）；夜里可以跑 `nightly`。
+- **测试套件**：合并前跑 `copilot suite lean`（从头到尾约 17 分钟，两局同时跑；每个功能至少一项）；夜里可以跑 `nightly`。只想跑改动影响得到的那几项：`copilot suite lean --changed`（先加 `--dry-run` 看挑了哪些、为什么；`copilot integrate ... --changed` 同理），规则在 `config/changed.yaml`。
 - **模拟对局用严格模式**：有标记就算失败；游戏拒绝的命令只允许 `config/refusals.yaml` 里列的。
 - **pytest 的规矩**：全量输出不要用 `grep`/`head` 过滤，失败后马上 `--lf`，别让失败的测试名丢掉；任何测试都不许启动 SC2，包括另起的进程（11-23、11-25 各出过一次事）。
 - **检查本身也要查**：“什么都没测也能过”的检查当 bug 修。

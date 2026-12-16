@@ -42,8 +42,35 @@ OPPONENT_NAMES = (*RACE_NAMES, RANDOM)
 # game.mode -> players per side (Steven 2026-11-25: "can we support 2 V2 OR 3 V3 , OR 4V 4",
 # "start 2 v2 is fine"; copilot/teams.py). 3v3 and 4v4 are accepted and refused when a game
 # starts: no map has 6 or 8 start locations yet.
-TEAM_SIZES = {"1v1": 1, "2v2": 2, "3v3": 3, "4v4": 4}
-TEAM_MODES = tuple(m for m in TEAM_SIZES if m != "1v1")  # default_builds keys beside the races
+# Players on each side: ours (us and the Computers with us), theirs (Steven, 2026-11-25: "can we
+# support 2 V2 OR 3 V3 , OR 4V 4"; 2026-12-14, of a carrier style that takes on a bigger army:
+# "1v3 比如", then "都做": one of us against two or three Computers; deviation 302)
+TEAM_SIDES: dict[str, tuple[int, int]] = {
+    "1v1": (1, 1),
+    "1v2": (1, 2),
+    "1v3": (1, 3),
+    "2v2": (2, 2),
+    "3v3": (3, 3),
+    "4v4": (4, 4),
+}
+TEAM_MODES = tuple(m for m in TEAM_SIDES if m != "1v1")  # default_builds keys beside the races
+
+
+def allies_in(mode: str) -> int:
+    """The Computers on our side in this mode."""
+    return TEAM_SIDES[mode][0] - 1
+
+
+def opponents_in(mode: str) -> int:
+    """The Computers on theirs."""
+    return TEAM_SIDES[mode][1]
+
+
+def players_in(mode: str) -> int:
+    """Every player of the game, us included: the start locations its map needs."""
+    return sum(TEAM_SIDES[mode])
+
+
 LOOPS_PER_SECOND = 22.4
 # game.language (Steven, 2026-11-27: "将来可以支持中英文"): what the coach says and writes
 # (config/messages.<language>.yaml, config/races/<race>.<language>.yaml, the builds' words), the
@@ -161,16 +188,31 @@ class OpponentConfig(_Strict):
         return v
 
 
+# game.team_ai_builds' default (Steven, 2026-12-15, "默认 Macro")
+TEAM_AI_BUILDS = {"1v2": "Macro", "1v3": "Macro"}
+
+
 class GameConfig(_Strict):
     race: RaceName = "terran"
     # 1v1: `opponent` (the Computer). 2v2: `allies` (1 Computer on our side) and `opponents`
-    # (2); `opponent` is then the first opponent (the coach's matchup and build). A team mode
-    # needs a team map (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
-    mode: Literal["1v1", "2v2", "3v3", "4v4"] = "1v1"
+    # (2); 1v2, 1v3: no allies, 2 or 3 opponents (TEAM_SIDES); `opponent` is then the first
+    # opponent (the coach's matchup and build). A team mode needs a team map
+    # (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
+    mode: Literal["1v1", "1v2", "1v3", "2v2", "3v3", "4v4"] = "1v1"
     opponent: OpponentConfig = OpponentConfig()
     allies: list[OpponentConfig] = Field(default_factory=list)
     opponents: list[OpponentConfig] = Field(default_factory=list)
-    team_maps: dict[str, str] = Field(default_factory=lambda: {"2v2": "Flat64_2v2"})
+    team_maps: dict[str, str] = Field(
+        # 1v2, 1v3 on the big four-corner map (2026-12-15: masscarrier against three Medium
+        # computers held to 14:00 on Flat128_1v3, lost at 8:35 on a 2v2 map with paired starts)
+        default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat128_1v2", "1v3": "Flat128_1v3"}
+    )
+    # The computers' style in a mode when none is given (--ai-build, a --vs spec): 1v2, 1v3
+    # Macro (Steven, 2026-12-15, "默认 Macro": they build up before they attack; masscarrier vs
+    # three Medium computers lost at 8:35 against random styles, held to 14:00 against Macro).
+    # Used by the command line (copilot/main.py) and the start window (it sets its computers to
+    # it when it switches to the mode); `opponents` written in a config keep their own.
+    team_ai_builds: dict[str, str] = Field(default_factory=lambda: dict(TEAM_AI_BUILDS))
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)
@@ -197,22 +239,33 @@ class GameConfig(_Strict):
     # games never wait
     end_linger_s: float = Field(default=5.0, ge=0.0, le=60.0)
 
+    @field_validator("team_ai_builds")
+    @classmethod
+    def _team_ai_builds(cls, v: dict[str, str]) -> dict[str, str]:
+        for mode, build in v.items():
+            if mode not in TEAM_SIDES or mode == "1v1":
+                raise ValueError(f"game.team_ai_builds: not a team mode: {mode!r}")
+            if build not in AIBuild.__members__:
+                raise ValueError(f"game.team_ai_builds: unknown ai_build {build!r}")
+        return v
+
     @model_validator(mode="before")
     @classmethod
     def _lineup(cls, data: Any) -> Any:
         """1v1: `opponents` may name the one opponent (it becomes `opponent`); no allies.
-        A team mode: as many opponents as its size (none given: `opponent` for each) and one
-        fewer allies (none given: a random-race ally of the first opponent's difficulty);
-        `opponent` becomes the first opponent."""
+        A team mode: as many opponents as its side has (TEAM_SIDES; none given: `opponent` for
+        each) and allies for the rest of ours (none given: random-race allies of the first
+        opponent's difficulty; 1v2, 1v3: none); `opponent` becomes the first opponent."""
         if not isinstance(data, dict):
             return data
-        size = TEAM_SIZES.get(str(data.get("mode", "1v1")))
-        if size is None:
+        mode = str(data.get("mode", "1v1"))
+        if mode not in TEAM_SIDES:
             return data  # the field's own check names the mode
+        size, n_allies = opponents_in(mode), allies_in(mode)
         data = dict(data)
         opponents = list(data.get("opponents") or [])
         allies = list(data.get("allies") or [])
-        if size == 1:
+        if mode == "1v1":
             if allies:
                 raise ValueError("game.allies: a 1v1 game has none (game.mode: 2v2)")
             if len(opponents) > 1:
@@ -228,9 +281,9 @@ class GameConfig(_Strict):
             raise ValueError(f"game.opponents: {size} in {data['mode']}, not {len(opponents)}")
         if not allies:
             lead = _as_dict(opponents[0])
-            allies = [{"race": RANDOM, "difficulty": lead.get("difficulty", "Medium")}] * (size - 1)
-        if len(allies) != size - 1:
-            raise ValueError(f"game.allies: {size - 1} in {data['mode']}, not {len(allies)}")
+            allies = [{"race": RANDOM, "difficulty": lead.get("difficulty", "Medium")}] * n_allies
+        if len(allies) != n_allies:
+            raise ValueError(f"game.allies: {n_allies} in {data['mode']}, not {len(allies)}")
         data.update(opponents=opponents, allies=allies, opponent=opponents[0])
         return data
 
@@ -289,7 +342,8 @@ class LeaseConfig(_Strict):
     macro_max_concurrent: int = Field(default=2, ge=0)
     # A unit carrying a channelled cast (a Battlecruiser's Yamato or Tactical Jump: CHANNELS in
     # copilot/lease/models.py), yours or a behavior's, is taken by no other behavior until it is
-    # out; an emergency (a dodge) still may (deviation 247)
+    # out; an emergency still may (deviation 247), but effect_dodge, the only one, does not ask
+    # for such a unit (deviation 296)
     keep_channels: bool = True
 
 
@@ -383,6 +437,22 @@ class EffectDodgeConfig(BehaviorConfig):
     margin: float = Field(default=0.5, ge=0.0)  # section 6: effect radius + unit radius + 0.5
     done_extra: float = Field(default=0.5, ge=0.0)  # done this far beyond the trigger edge
     min_flee: float = Field(default=1.0, gt=0.0)  # shortest move target
+    # Steven 2026-12-14 ("我们的大和怎么不会躲火蟑螂的攻击呢?", "三个都改"; deviation 296):
+    # flying units dodge too, the effects that hit air (threats.air_effects). A flyer flies
+    # straight out (no pathing), never into an enemy anti-air's range + air_margin it is not
+    # in already, if it can help it. Not a unit carrying a Yamato or a Tactical Jump (CHANNELS)
+    air: bool = True
+    air_margin: float = Field(default=1.0, ge=0.0)
+    air_skip: list[UnitName] = ["LIBERATORAG", "INTERCEPTOR"]  # sieged; the carrier's
+    # Rule 5's caps (lease.max_concurrent, max_fraction) hold a dodge back: with a battlecruiser
+    # and a viking under two biles only one stepped out (deviation 296). Steven 2026-12-15,
+    # "两个都修" (deviation 298): false, the default, every unit in an effect dodges at once and
+    # its leases count in neither cap; true: in both, as before
+    capped: bool = False
+    # A ground unit's way out ends on no own ground unit that stands there (idle, held, firing)
+    # while a free spot exists: everyone dodging at once, the first out held on the spots of the
+    # last, who stopped short in the storm (scenario storm, deviation 298). false: as before
+    free_spot: bool = True
 
 
 class LowHpRetreatConfig(BehaviorConfig):
@@ -400,6 +470,18 @@ class LowHpRetreatConfig(BehaviorConfig):
     air_margin: float = Field(default=1.0, ge=0.0)
     air_step: float = Field(default=4.0, gt=0.0)
     air_skip: list[UnitName] = ["LIBERATORAG"]  # sieged: it cannot move
+    # Steven 2026-12-14 (deviation 290): a hurt ground unit fires on the way back, its weapon
+    # ready and an enemy already in its range (one shot, never a step toward it), while its
+    # life is at least run_below; below that it only runs. false: the run alone, as before
+    fire_back: bool = True
+    # below this life only the run (no shot); 0 since 2026-12-14 (deviation 293): at any life
+    run_below: float = Field(default=0.0, ge=0.0, lt=1.0)
+
+    @model_validator(mode="after")
+    def _run_below(self) -> LowHpRetreatConfig:
+        if self.run_below > self.hp_threshold:
+            raise ValueError("run_below above hp_threshold: no hurt unit would fire back")
+        return self
 
 
 class BlinkBackConfig(BehaviorConfig):
@@ -525,6 +607,9 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     depot_supply: int = Field(default=8, ge=1)  # supply one supply building gives, unverified
     base_offset: float = Field(default=7.0, gt=0.0)  # search near here, away from ramp+minerals
     placement_distance: int = Field(default=12, ge=1)
+    # none placeable within placement_distance: a wider ring in the main out to this (deviation
+    # 285; r3-terran-111 2026-12-14: 12 depots filled the 12, supply blocked); <= it: none
+    placement_distance_max: int = Field(default=24, ge=1)
     # Steven, 2026-11-24: hold money as short as possible (deviation 97). Save up for a supply
     # building only when it can be paid within max_hold_s (0: always), at income_per_worker_s
     # minerals a second per mining worker (scenario mineout: 0.90-0.93 with 1-2 on a field,
@@ -548,6 +633,13 @@ class AutoSupplyConfig(MacroBehaviorConfig):
     idle_burst: bool = True
     urgent_hold_max_s: float = Field(default=20.0, gt=0.0)
     urgent_walk_s: float = Field(default=3.0, ge=0.0)
+    # Steven, 2026-12-15 ("两个都修"; deviation 299), Terran only: a depot being built that no SCV
+    # builds (its SCV died or was pulled away) for abandoned_after_s is abandoned. Safe
+    # (macro.placement's checks): the nearest mining SCV is sent to finish it. Not safe: it is
+    # not counted as on the way, so a new depot goes to a safe spot. false: as before (a
+    # half-built depot counts as on the way, and nobody finishes it)
+    finish_abandoned: bool = True
+    abandoned_after_s: float = Field(default=3.0, gt=0.0)
 
 
 class AutoWorkerConfig(MacroBehaviorConfig):
@@ -684,6 +776,9 @@ class DeployUnitConfig(_Strict):
     cast_range: float = Field(default=0.0, ge=0.0)
     # enemy air within this: it stays mobile (a liberator's ground mode cannot shoot air); 0 off
     keep_for_air: float = Field(default=0.0, ge=0.0)
+    # False: the copilot never deploys or undeploys this kind; it is all yours (Steven,
+    # 2026-12-14, the liberator: "很多时候架的都不是个位置"; deviation 297)
+    auto: bool = True
     # other AbilityId names that are your deploy or undeploy of it too (the liberator's morphs)
     also: list[AbilityName] = []
     # it gets away first (the observer, the overseer): no deploy while an enemy has it in range
@@ -744,6 +839,31 @@ class AutoStepConfig(MacroBehaviorConfig):
     late_s: float = Field(default=90.0, ge=0.0)
     max_tries: int = Field(default=2, ge=1)
     placement_distance: float = Field(default=14.0, gt=0.0)
+    # Steven, 2026-12-15, asked whether a half-built barracks whose SCV died should be finished:
+    # "Only the copilot's" (deviation 303), Terran only: a building auto_step placed itself that
+    # no SCV builds for abandoned_after_s is abandoned. Safe (macro.placement's checks, as for
+    # auto_supply's depots): the nearest mining SCV is sent to finish it. Not safe: left, no
+    # other one placed, finished once safe. A building you placed is never touched. false: as
+    # before (it sits half-built)
+    finish_abandoned: bool = True
+    abandoned_after_s: float = Field(default=3.0, gt=0.0)
+
+
+class PlacementConfig(_Strict):
+    """Where the copilot puts a building (Steven, 2026-12-14: "如果我们的建筑能被敌人轻易打到,
+    我们的农民却一直孜孜不倦地在同一个位置修房子", then "三个都改"; deviation 295): every
+    automated spot (auto_supply, auto_step's buildings and townhall, Protoss's pylons:
+    copilot/macro/placement.py, copilot/macro/danger.py) keeps out of danger. Not within
+    `avoid_radius` of where a building of ours was lost (destroyed, or cancelled while dying)
+    in the last `avoid_lost_s` (0: that rule off); not within reach of a visible enemy that hits
+    ground (its range from the game data, a ravager's bile, plus both radii and
+    `threat_margin`). No safe spot: the wider ring (auto_supply), else wait and ask again; never
+    an unsafe one. `safe: false`: the placement as before (the scenario's off)."""
+
+    safe: bool = True
+    avoid_lost_s: float = Field(default=60.0, ge=0.0)
+    avoid_radius: float = Field(default=6.0, ge=0.0)
+    threat_margin: float = Field(default=2.0, ge=0.0)
 
 
 class MacroConfig(_Strict):
@@ -760,9 +880,14 @@ class MacroConfig(_Strict):
     auto_deploy: AutoDeployConfig
     # every race, off by default (Steven, 2026-11-27): copilot/macro/auto_step.py
     auto_step: AutoStepConfig
+    # no behavior: where the macro behaviors' buildings go (deviation 295)
+    placement: PlacementConfig
 
     def by_id(self) -> dict[str, MacroBehaviorConfig]:
-        return {name: getattr(self, name) for name in type(self).model_fields}
+        """The macro behaviors' sections (not `placement`, which is none)."""
+        fields = type(self).model_fields
+        sections = {name: getattr(self, name) for name in fields}
+        return {k: v for k, v in sections.items() if isinstance(v, MacroBehaviorConfig)}
 
 
 class AutoJoinConfig(BehaviorConfig):
@@ -895,6 +1020,41 @@ class KiteConfig(BehaviorConfig):
     air_skip: list[UnitName] = ["LIBERATORAG", "ORACLE", "BROODLORD"]
     # a flyer's step back enters no enemy anti-air's range + this it is not in now (edge)
     air_margin: float = Field(default=1.0, ge=0.0)
+    # Carriers (Steven, 2026-12-14: "我觉得航母才是最适合做放风筝的呀，打完就跑一下，防止母舰被  # noqa: RUF003
+    # 打", then "按这个做"; deviation 301). A carrier has no weapon in the data, so no cooldown
+    # for the rule above; its interceptors fight on while it stays within carrier_leash of their
+    # target. With interceptors out (ours within carrier_leash of it), an enemy it can shoot
+    # within carrier_leash, and an enemy anti-air within that one's air range + carrier_margin
+    # (edge to edge), none of them faster than it (speed_margin; Steven, 2026-12-15: "只躲比它
+    # 慢的防空": hydralisks outran it, scenario carrier_kite): a step back (back_step), never
+    # farther than carrier_leash - carrier_leash_margin from the nearest enemy it can shoot.
+    # Done when no anti-air is within air range + carrier_margin + carrier_release, a faster
+    # one is, its interceptors are back or no enemy is left within the leash (then your order
+    # again: restore prior)
+    carrier: bool = True
+    carrier_types: list[UnitName] = ["CARRIER"]
+    # center to center; scenario carrier_kite: the interceptors still hit at 14.85 and 15.49
+    carrier_leash: float = Field(default=14.0, gt=0.0)
+    carrier_margin: float = Field(default=1.0, ge=0.0)
+    carrier_leash_margin: float = Field(default=1.0, ge=0.0)
+    carrier_release: float = Field(default=2.0, ge=0.0)
+    # launch first: interceptors out and an enemy within its range this long before a step back
+    # (scenario carrier_kite: one launched every 6 loops, eight in 1.9 s; a MOVE stops it)
+    carrier_launch_s: float = Field(default=2.0, ge=0.0)
+
+
+class AirFocusConfig(BehaviorConfig):
+    """Steven, 2026-12-15 ("我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊",
+    then "新行为：全空军时自动点防空"): an army all in the air shoots the enemy's anti-air first
+    (copilot/micro/behaviors/air_focus.py, deviation 306)."""  # noqa: RUF002 (his words)
+
+    army_radius: float = Field(default=12.0, gt=0.0)  # every army unit of ours this close flies
+    range_slack: float = Field(default=0.5, ge=0.0)  # an anti-air within our range + this
+    skip_types: list[UnitName] = Field(default_factory=lambda: ["LIBERATORAG"])
+    # rule 5's army share: every flyer of the fight may switch at once (as kite's army_share)
+    army_share: bool = False
+    refused_target_s: float = Field(default=10.0, ge=0.0)  # as kite's
+    kite_too: bool = True  # a flyer kite takes shoots anti-air first too (Kite.target_in_range)
 
 
 class UnseenFireConfig(BehaviorConfig):
@@ -1071,6 +1231,7 @@ class BehaviorsConfig(_Strict):
     blink_back: BlinkBackConfig
     auto_join: AutoJoinConfig
     kite: KiteConfig
+    air_focus: AirFocusConfig
     unseen_fire: UnseenFireConfig
     march: MarchConfig
     support_safety: SupportSafetyConfig
@@ -1084,12 +1245,17 @@ class ThreatsConfig(_Strict):
     # Effect name -> radius used when the observation reports none (radius 0). Observed radius
     # wins otherwise: game data first (rule 3).
     effects: dict[EffectName, float] = {}
+    # Of those, the ones that hit flying units too: a flyer dodges only these (deviation 296; a
+    # name not in `effects` is no danger at all). No game data says what an effect hits: bile
+    # and storm measured (scenario air_dodge), the nuke 待核实 (the known game rules)
+    air_effects: list[EffectName] = []
     banelings: list[UnitName] = ["BANELING"]
     # Units the game data gives no weapon (burnysc2: range 0, weapon_cooldown -1), their range
     # (ground, air) for the flyers' rules: what an air unit of ours can shoot, the enemy's
     # anti-air (copilot/micro/air.py; deviation 240). 待核实: the air_moving scenario found no
-    # weapon in the data for them (2026-12-10); a carrier's is its interceptors' launch range,
-    # a bunker's the marines inside (kite's bunker_range)
+    # weapon in the data for them (2026-12-10); a carrier's is its interceptors' launch range
+    # (verified 2026-12-15, scenario carrier_kite: it launches at an ultralisk 10.23 away center
+    # to center, 8 + its radius 1.25 + 1.0), a bunker's the marines inside (kite's bunker_range)
     weapon_ranges: dict[UnitName, tuple[float, float]] = {
         "VOIDRAY": (6.0, 6.0),
         "CARRIER": (8.0, 8.0),
@@ -1181,8 +1347,13 @@ class HotkeysConfig(_Strict):
     # deviation 214): F9 alone opens SC2's own achievements panel, so Ctrl+F9; and SC2 opened
     # it for Ctrl+F9 too (2026-12-08, "other combined key, like ctrl+e?"; deviation 217)
     scout: str | None = "ctrl+e"
+    # reinforcements for the Computer now, as `!reinforce` (copilot/reinforce.py, deviation 264);
+    # no key by default
+    reinforce: str | None = None
 
-    @field_validator("master", "mute", "dodge", "split", "retreat", "blink", "join", "scout")
+    @field_validator(
+        "master", "mute", "dodge", "split", "retreat", "blink", "join", "scout", "reinforce"
+    )
     @classmethod
     def _name(cls, value: str | None) -> str | None:
         return None if value is None else hotkey_name(value)
@@ -1203,6 +1374,7 @@ class HotkeysConfig(_Strict):
             "blink": self.blink,
             "join": self.join,
             "scout": self.scout,
+            "reinforce": self.reinforce,
         }
 
     def bindings(self) -> dict[str, str]:
@@ -1506,6 +1678,28 @@ class BuildPrereqConfig(CoachRuleConfig):
     repeat_after_s: float = Field(default=15.0, ge=0.0)
 
 
+class BuildingLostConfig(CoachRuleConfig):
+    """A key building of ours lost (Steven, 2026-12-15: "如果发现是一个关键建筑会影响我们出兵什么的,
+    那我们需要 Copilot 提醒我们去把它 rebuild 出来呀"; auto_step does not rebuild it, "Leave it as
+    is"; deviation 304): we had a finished one of its kind (a lowered depot is a depot, a warp
+    gate a gateway, a flying barracks a barracks) and now have none, not one being built, not a
+    worker sent to build one. Key: a production building of the race's `suggest` (a barracks,
+    a gateway, a stargate...), or a building that something we made this game, the build's
+    steps still to do or the army mix needs (the game data's tech requirements: a cybernetics
+    core for stalkers, a spawning pool for zerglings and queens, a factory for a starport, an
+    armory). Never a town hall, a supply or gas building, static defense or an add-on.
+    "兵营没了, 补一个", or with the unit it stops (not for production: its units are plain)
+    "控制核心没了, 追猎者出不来, 补一个", with its hotkeys; "Rebuild: ..." on screen. Said again
+    every repeat_s while it is still missing, at most max_repeats more times; quiet while the
+    build's own line is about it (its next step is that building, or needs it first:
+    build_next, build_prereq)."""
+
+    cooldown_s: float = Field(default=5.0, ge=0.0)  # each lost kind keeps its own repeat_s
+    priority: int = Field(default=66, ge=0, le=99)
+    repeat_s: float = Field(default=45.0, ge=0.0)
+    max_repeats: int = Field(default=2, ge=0)
+
+
 class PlanConfig(CoachRuleConfig):
     """The build's game plan (Steven, 2026-11-26: "我发现我们的 Copilot 不会根据我们的战术告诉
     我们什么时候该去进攻, 以及进攻部队大概怎么分", "是龟缩防守还是主动骚扰?"; deviation 178):
@@ -1528,6 +1722,10 @@ class PlanConfig(CoachRuleConfig):
     # before an attack: "可以提前打" when ours are early_above x theirs, with this much army
     early_above: float = Field(default=1.5, gt=0.0)
     early_min_army_supply: int = Field(default=20, ge=0)
+    # deviation 305 (Steven, 2026-12-15: the coach did not know ground units cannot hit carriers):
+    # our army going out all flying, theirs counts only what can shoot air and support units
+    # (Strength.against_air); seen but none of them can: ours are ahead
+    air_counts_anti_air: bool = True
     # in an attack: "撤回来, 补兵再打" when ours fell below retreat_below x theirs, or to
     # lost_share of the most we had since the attack began
     retreat_below: float = Field(default=0.6, gt=0.0)
@@ -1574,13 +1772,20 @@ class ScoutConfig(CoachRuleConfig):
     `stale_s`, with what to look with (`lookers`, by race); what was seen, judged only where it
     is reliable (a proxy, their natural by `natural_by_s`, no natural with production worth
     `rush_production`), else reported (copilot/coach/scout.py). Advice only. A rush or a proxy
-    holds the plan's harass and attack for `rush_hold_s`."""
+    holds the plan's harass and attack for `rush_hold_s`.
+
+    `report_new_only` (Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"; deviation 294):
+    the report says only what is new since the last one, "又开了一个分矿" (more town halls off
+    their start locations than said) and "新发现: 感染深渊" (a building type first seen; no gas,
+    supply or static defense, never a count), nothing when nothing is new. False: the whole
+    list each time, "看到了: 两个气矿, 已开分矿, 一个兵营"."""
 
     cooldown_s: float = Field(default=0.0, ge=0.0)  # each kind of line keeps its own below
     priority: int = Field(default=64, ge=0, le=99)
     stale_s: float = Field(default=150.0, gt=0.0)  # Steven: "2-3 分钟" not seen
     report_settle_s: float = Field(default=3.0, ge=0.0)  # a look's sightings pooled this long
     report_cooldown_s: float = Field(default=60.0, ge=0.0)
+    report_new_only: bool = True  # Steven: "太烦人了": only what is new, once
     natural_by_s: float = Field(default=150.0, gt=0.0)  # their natural by 2:30: no early attack
     proxy_until_s: float = Field(default=300.0, ge=0.0)  # a building on our side this early
     rush_production: int = Field(default=3, ge=1)
@@ -1635,6 +1840,7 @@ class CoachConfig(_Strict):
     upgrade_next: UpgradeNextConfig = UpgradeNextConfig()
     money_taken: MoneyTakenConfig = MoneyTakenConfig()
     expand_soon: ExpandSoonConfig = ExpandSoonConfig()
+    building_lost: BuildingLostConfig = BuildingLostConfig()
     plan: PlanConfig = PlanConfig()
     scout: ScoutConfig = ScoutConfig()
     gas_more: GasMoreConfig = GasMoreConfig()
@@ -1672,6 +1878,9 @@ class CoachConfig(_Strict):
             "build_afford": self.build_afford,
             "plan": self.plan,
             "scout": self.scout,
+            # the coach's rules run in this order (what they say goes by priority): last, so
+            # its "Rebuild: ..." is the Make: line the evaluation leaves on screen (dev. 304)
+            "building_lost": self.building_lost,
         }
 
 
@@ -1777,6 +1986,9 @@ class LimitsConfig(_Strict):
     command with all its games."""
 
     max_wall_s: float = Field(default=240.0, ge=0.0)  # 0: no limit (180 until 2026-11-27)
+    # Steven, 2026-12-14 ("Allow 8 minutes"): a one-off full simulated game, run once to see how
+    # a whole game goes (`copilot simtest --long`), may take this long; never a suite item
+    long_wall_s: float = Field(default=480.0, ge=0.0)
     # A realtime autotest game also spends this long starting SC2 and leaving: its minutes
     # are cut to fit max_wall_s (5.0 min realtime would take about 5.5 min)
     startup_s: float = Field(default=40.0, ge=0.0)
@@ -1784,6 +1996,95 @@ class LimitsConfig(_Strict):
     # machine (copilot/game_lock.py); a person's game and a realtime autotest take all of them.
     # 1: one game at a time, as before.
     game_slots: int = Field(default=2, ge=1, le=4)
+
+
+ReinforceMode = Literal["off", "remind", "auto"]
+
+
+class ReinforceConfig(_Strict):
+    """Reinforcements for the Computer (Steven, 2026-12-14, "give the opponent a few more units,
+    for one more fight"; copilot/reinforce.py, deviation 264). A game a person plays only (play,
+    the start window); 1v1 only. `!reinforce [percent]` sends them now; on remind the
+    coach asks after a won fight, on auto it sends them then."""
+
+    mode: ReinforceMode = "remind"
+    # the Computer's army after it: this percent of yours (minerals + gas, as auto_join weighs;
+    # its army seen in the last enemy_memory_s counted); `!reinforce 90` asks 90% for once. The
+    # start window offers 50 / 70 / 100 / 120 / 150 (assists.REINFORCE_PERCENTS)
+    percent: int = Field(default=70, gt=0, le=300)
+    percent_min: int = Field(default=20, gt=0)  # what `!reinforce N` may ask
+    percent_max: int = Field(default=150, gt=0)
+    max_per_game: int = Field(default=3, ge=0)  # 0: no limit
+    cooldown_s: float = Field(default=90.0, ge=0.0)  # between two, game seconds
+    min_army_value: float = Field(default=2000.0, ge=0.0)  # yours, before it asks or sends
+    min_value: float = Field(default=400.0, ge=0.0)  # less than this to send: nothing sent
+    # a won fight (remind / auto): in the last window_s you killed at least won_kill_min of its
+    # army (the score's killed value) and won_kill_share of your army's value, and lost at
+    # most won_trade of what you killed; the Computer's army seen in the last enemy_memory_s
+    # is at most enemy_left_max of yours (S11a: its army is gone well before the end)
+    window_s: float = Field(default=60.0, gt=0.0)
+    won_kill_min: float = Field(default=1500.0, ge=0.0)
+    won_kill_share: float = Field(default=0.3, ge=0.0)
+    won_trade: float = Field(default=0.6, ge=0.0)
+    enemy_left_max: float = Field(default=0.3, ge=0.0)
+    enemy_memory_s: float = Field(default=20.0, ge=0.0)
+    ask_every_s: float = Field(default=90.0, ge=0.0)  # remind: ask again at most this often
+    # where: an enemy town hall seen (or its start) farthest from your army, at least this far
+    # from every unit of it (pushed further away when none is)
+    min_distance: float = Field(default=25.0, ge=0.0)
+    max_units: int = Field(default=60, ge=1)
+    # what: the types the Computer showed this game (army only, by the value seen of each);
+    # when it showed less than mix_seen_min, its race's mix (type -> weight)
+    mix_seen_min: float = Field(default=600.0, ge=0.0)
+    mixes: dict[RaceName, dict[UnitName, float]] = {
+        "zerg": {"ROACH": 4.0, "HYDRALISK": 3.0, "ZERGLING": 2.0, "RAVAGER": 1.0},
+        "terran": {"MARINE": 4.0, "MARAUDER": 3.0, "SIEGETANK": 2.0, "MEDIVAC": 1.0},
+        "protoss": {"STALKER": 4.0, "ZEALOT": 3.0, "IMMORTAL": 2.0, "SENTRY": 1.0},
+    }
+    # never sent, even when seen (they come with another unit, or are not army)
+    skip_types: list[UnitName] = [
+        "QUEEN",
+        "OVERLORD",
+        "OVERSEER",
+        "OVERLORDTRANSPORT",
+        "BROODLING",
+        "LOCUSTMP",
+        "LOCUSTMPFLYING",
+        "INTERCEPTOR",
+        "CHANGELING",
+        "CHANGELINGZEALOT",
+        "CHANGELINGMARINE",
+        "CHANGELINGMARINESHIELD",
+        "CHANGELINGZERGLING",
+        "CHANGELINGZERGLINGWINGS",
+        "MULE",
+        "AUTOTURRET",
+        "ADEPTPHASESHIFT",
+        "BANELINGCOCOON",
+        "RAVAGERCOCOON",
+        "BROODLORDCOCOON",
+        "LURKERMPEGG",
+        "TRANSPORTOVERLORDCOCOON",
+        "OVERLORDCOCOON",
+        "DISRUPTORPHASED",
+        "EGG",
+        "LARVA",
+    ]
+    # the overlay: "Reinforced 4200 (70%)" after one, in this color (S4: ASCII)
+    label: AsciiText = "AI-reinforce"
+    color: tuple[int, int, int] = (255, 120, 60)
+    notice_s: float = Field(default=8.0, ge=0.0)
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def _off(cls, v: Any) -> Any:
+        return "off" if v is None or v is False else v  # the start window's `off` is null
+
+    @model_validator(mode="after")
+    def _percents(self) -> ReinforceConfig:
+        if not self.percent_min <= self.percent <= self.percent_max:
+            raise ValueError("reinforce: percent_min <= percent <= percent_max")
+        return self
 
 
 class AutotestConfig(_Strict):
@@ -1984,6 +2285,7 @@ class Config(_Strict):
     telemetry: TelemetryConfig = TelemetryConfig()
     autotest: AutotestConfig = AutotestConfig()
     limits: LimitsConfig = LimitsConfig()
+    reinforce: ReinforceConfig = ReinforceConfig()
     # race -> its settings, from config/races/<race>.yaml (load_config reads them); each one is
     # validated by the race's own model (`SETTINGS` in copilot/races/<race>.py)
     races: dict[str, SerializeAsAny[RaceConfig]] = {}

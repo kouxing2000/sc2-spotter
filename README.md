@@ -20,7 +20,7 @@ What holds for every feature:
 - **`!bug`** in the chat marks a moment the copilot got wrong, to find later in the replay and the log.
 - **After each game**, a summary: how often each behavior stepped in and how often you took units back, supply-blocked time, how far the build got.
 - **Chinese or English**: the start window, the coach's voice and its chat lines.
-- Terran, Protoss and Zerg; 1v1, and 2v2 with a computer ally.
+- Terran, Protoss and Zerg; 1v1, 2v2 with a computer ally, and you alone against two or three computers (1v2, 1v3).
 
 ### Micro
 
@@ -30,12 +30,13 @@ Each is `on` or `off`.
 
 | Name | What it does | Chat | Default |
 | --- | --- | --- | --- |
-| Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes. | `!dodge` | `on` |
+| Dodge spells (`effect_dodge`) | Pulls units out of Psionic Storm, Corrosive Bile, Lurker spines and nukes; flyers (a Battlecruiser, a Viking) out of storms, biles and nukes, never in the middle of a Tactical Jump or a Yamato. | `!dodge` | `on` |
 | Split (`baneling_split`) | Spreads your units when Banelings run in. | `!split` | `on` |
-| Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way). | `!retreat` | `on` |
+| Retreat (`low_hp_retreat`) | Pulls a badly hurt ranged unit back behind the army, firing on the way when an enemy is already in range, at any life; a hurt flyer flies back clear of enemy anti-air (a Battlecruiser keeps firing on the way). | `!retreat` | `on` |
 | Blink back (`blink_back`) | A Stalker low on health and out of shields blinks away (once Blink is researched). | `!blink` | `on` |
 | Join fights (`auto_join`) | Idle army nearby joins a fight it can win, and stays out of a hopeless one; at your own base it always defends, and idle Queens join too. Armed flyers join a fight they can shoot into. | `!join` | `on` |
 | Kite (`kite`) | Ranged units with the longer range shoot and step back, and chase when the enemy retreats. Flyers too; Battlecruisers and Phoenixes shoot as they back off. | `!kite` | `on` |
+| Air shoots anti-air first (`air_focus`) | When every army unit near a flyer is in the air (carriers, void rays, Battlecruisers), it shoots the enemies in range that can shoot air first, the most hurt first. Only on your attack-move or with no order, never when you sent it at a unit. | `!aa` | `on` |
 | Dodge unseen fire (`unseen_fire`) | Pulls units out of range of an enemy they cannot see, usually one on high ground. | `!unseen` | `on` |
 | Keep formation (`march`) | On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, and support units follow behind. | `!march` | `on` |
 | Support safety (`support_safety`) | Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at. | `!safety` | `on` |
@@ -60,7 +61,7 @@ Each is `off`, `remind` (the coach tells you, you do it) or `auto` (the copilot 
 | Auto workers / Auto drones (`auto_worker`) | Keeps training workers, up to what your bases can use. | `!scv` | `auto` |
 | Auto gas (`auto_gas`) | Puts workers on gas when a gas building is done, and adds or removes them as the build needs gas. | `!gas` | `auto` |
 | Auto cancel (`auto_cancel`) | Cancels a building or cocoon that is about to die before it is done, for the refund. | `!cancel` | `auto` |
-| Auto deploy (`auto_deploy`) | Siege Tanks, Widow Mines, Liberators, Lurkers and the like set up when they stop and pack up before they move. | `!deploy` | `auto` |
+| Auto deploy (`auto_deploy`) | Siege Tanks, Widow Mines, Lurkers and the like set up when they stop and pack up before they move (Liberators stay yours). | `!deploy` | `auto` |
 | Auto build step (`auto_step`) | Makes the build's current step for you when it is left behind. | `!step` | `off` |
 
 **Terran**
@@ -108,12 +109,14 @@ The coach follows a build order for your matchup (`uv run copilot builds` lists 
 | --- | --- | --- | --- |
 | Coach (`coach`) | Voice and chat reminders about macro, and the build order's next step with its hotkeys. | `!coach` | `on` |
 | Battle plan (`plan`) | The build's battle plan: when to defend, harass or attack, and how to split the army. | `!plan` | `on` |
-| Scouting (`scout`) | When to scout and with what, a reminder when you have not looked for a while, and what was seen. | `!scout` | `on` |
+| Scouting (`scout`) | When to scout and with what, a reminder when you have not looked for a while, and what new was seen. | `!scout` | `on` |
 | Money ready reminder (`build_afford`) | Says a step again once you can pay for it: "Money's ready: Barracks". | `!afford` | `on` |
 | More production (`production_more`) | Every production building busy and money banking: "build another Barracks". (Terran, Protoss only.) | `!more` | `on` |
 | More gas (`gas_more`) | Gas short and every gas building full: "build another gas". | `!gasmore` | `on` |
 | Skip steps left behind (`build_skip`) | Skips a step far behind that you have moved past (off: the build waits for it). | `!skip` | `on` |
 | Upgrade reminders (`upgrade_next`) | An upgrade building is idle: says what to research next, or what to build first. | `!upgrade` | `on` |
+| Reinforcements (`reinforce`) | Reinforcements for the Computer, so a won fight is not the end: after a big fight you won, remind asks (type !reinforce), auto sends them. They come to 70% of your army by default (its army seen counted; reinforce_percent below, or !reinforce 90 for 90% once), of the units it showed this game, behind its base away from your army; at most 3 a game, 90 s apart. Only in a 1v1 you play; the summary and copilot runs mark the game. | `!reinforce` | `remind` |
+| Reinforcements, % of your army (`reinforce_percent`) | How much the Computer gets each time, as a percent of your army: 50, 70 (the default), 100, 120 or 150. Under 100 you should still win the next fight; over 100 it is a real fight. !reinforce N asks another N for once. One of `50`, `70`, `100`, `120`, `150`. | before the game | `70` |
 
 <!-- assists:coach:end -->
 
@@ -188,6 +191,7 @@ uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush
 uv run copilot play --race zerg --vs protoss --build roach
 uv run copilot play --assist auto_gas=off,join=off          # switches at the start
 uv run copilot play --mode 2v2 --ally protoss --vs zerg:Hard,terran
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # you alone against three
 uv run copilot runs                                         # your last 20 games
 ```
 

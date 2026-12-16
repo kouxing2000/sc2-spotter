@@ -73,8 +73,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from copilot.assists import GENERAL, MACRO, MICRO, NONE, Assist, Catalog, catalog
-from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, hotkey_label
+from copilot.assists import (
+    COACH_CHOICE_IDS,
+    GENERAL,
+    MACRO,
+    MICRO,
+    MODED_GENERAL_IDS,
+    NONE,
+    Assist,
+    Catalog,
+    catalog,
+)
+from copilot.config import RACE_NAMES, RANDOM, REPO_ROOT, allies_in, hotkey_label, opponents_in
 from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
     BG,
@@ -115,7 +125,6 @@ from copilot.launcher import (
     ONE_V_ONE,
     PICTURES,
     RACES,
-    TEAM_SIZES,
     Choices,
     MapEntry,
     Option,
@@ -616,6 +625,8 @@ class LauncherWindow:
             cfg, self.maps, library, last, self.catalog, self.modes, self.language
         )
         self.mode_maps: dict[str, str] = {}  # each mode's map chosen before, this time
+        # each mode's computers' styles shown before, this time (the first opponent's first)
+        self.mode_styles: dict[str, tuple[str, ...]] = {}
         self.shown_mode = first.mode  # the mode whose maps the list shows
 
         root.title(TITLE)
@@ -987,8 +998,40 @@ class LauncherWindow:
         for assist in [a for a in self.catalog.shared() if a.kind == MICRO]:
             add(left, row, assist)
             row += 1
+        # a dropdown in the window's words: one-key scouting's (2026-12-07, "make this
+        # configurable in option page") and how much the Computer gets (2026-12-14)
+        self.choice_boxes: dict[str, Any] = {}
+
+        def choice_row(parent: Any, row: int, assist: Assist) -> None:
+            value = saved.get(assist.id, assist.default(race))
+            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
+            name = ttk.Label(parent, text=assist.name(race), style="Panel.TLabel")
+            name.grid(row=row, column=0, sticky="w", pady=1)
+            self.assist_labels[assist.id] = name
+            ident = ttk.Label(parent, text=assist.id, style="Small.TLabel")
+            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
+            texts = {v: self.choice_text(v) for v in assist.values}
+            box = ttk.Combobox(parent, state="readonly", width=20, values=list(texts.values()))
+            box.set(texts.get(var.get(), var.get()))
+            box.bind("<<ComboboxSelected>>", functools.partial(self.choice_picked, box, var, texts))
+            var.trace_add("write", functools.partial(self.choice_shown, box, var, texts))
+            box.grid(row=row, column=2, columnspan=2, sticky="w", pady=1)
+            self.choice_boxes[assist.id] = box
+            inputs.append(box)
+
         row, _ = section(left, row, t("gui_coach_group"))
-        for assist in [a for a in self.catalog.assists if a.kind == GENERAL]:
+        # with the coach's: the Computer's reinforcements off / remind / auto (deviation 264),
+        # and how much (reinforce_percent) right below
+        coach_rows = [
+            a
+            for a in self.catalog.assists
+            if a.kind == GENERAL or a.id in MODED_GENERAL_IDS or a.id in COACH_CHOICE_IDS
+        ]
+        for assist in coach_rows:
+            if assist.id in COACH_CHOICE_IDS:
+                choice_row(left, row, assist)
+                row += 1
+                continue
             widgets = add(left, row, assist)
             if not assist.shared:  # in the coach's section, shown for its races (and random)
                 self.race_rows.append((assist.races, widgets))
@@ -1019,24 +1062,11 @@ class LauncherWindow:
         row += 1
         # one-key scouting (2026-12-07, "make this configurable in option page"): what a scout
         # does after its route and the key, a dropdown each in the window's language
-        self.choice_boxes: dict[str, Any] = {}
         row, _ = section(left, row, t("gui_scout"))
         for assist in self.catalog.choices():
-            value = saved.get(assist.id, assist.default(race))
-            var = self.assist_vars.setdefault(assist.id, tk.StringVar(value=value))
-            name = ttk.Label(left, text=assist.name(race), style="Panel.TLabel")
-            name.grid(row=row, column=0, sticky="w", pady=1)
-            self.assist_labels[assist.id] = name
-            ident = ttk.Label(left, text=assist.id, style="Small.TLabel")
-            ident.grid(row=row, column=1, sticky="w", padx=(int(6 * u), int(8 * u)))
-            texts = {v: self.choice_text(v) for v in assist.values}
-            box = ttk.Combobox(left, state="readonly", width=20, values=list(texts.values()))
-            box.set(texts.get(var.get(), var.get()))
-            box.bind("<<ComboboxSelected>>", functools.partial(self.choice_picked, box, var, texts))
-            var.trace_add("write", functools.partial(self.choice_shown, box, var, texts))
-            box.grid(row=row, column=2, columnspan=2, sticky="w", pady=1)
-            self.choice_boxes[assist.id] = box
-            inputs.append(box)
+            if assist.id in COACH_CHOICE_IDS:  # in the coach's block, above
+                continue
+            choice_row(left, row, assist)
             row += 1
         scout_note = ttk.Label(left, text=t("gui_scout_note"), style="Small.TLabel", justify="left")
         scout_note.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(2, 0))
@@ -1052,7 +1082,9 @@ class LauncherWindow:
         inputs.append(self.reset_button)
 
         row, _ = section(right, 0, t("gui_macro"))
-        for assist in [a for a in self.catalog.shared() if a.kind == MACRO]:
+        for assist in [
+            a for a in self.catalog.shared() if a.kind == MACRO and a.id not in MODED_GENERAL_IDS
+        ]:
             add(right, row, assist)
             row += 1
         for own_race in RACE_NAMES:
@@ -1187,11 +1219,13 @@ class LauncherWindow:
 
     def refresh_mode(self) -> None:
         """Another mode: its maps (the one chosen for it before, else its first), its players'
-        rows, the titles."""
+        rows, the titles, the computers' styles (the ones shown for it before, else the mode's
+        in game.team_ai_builds: 1v2, 1v3 Macro; else as they are)."""
         mode = self.mode.get()
         if mode == self.shown_mode:
             return
         self.mode_maps[self.shown_mode] = self.map_entries[max(self.map.current(), 0)].value
+        self.mode_styles[self.shown_mode] = self.computer_styles()
         self.shown_mode = mode
         maps = maps_for_mode(self.maps, mode)
         names = [m.name for m in maps]
@@ -1203,18 +1237,37 @@ class LauncherWindow:
         self.map.configure(values=[e.text for e in self.map_entries])
         self.map.current(index_of(self.map_entries, wanted))
         self.show_team()
+        styles = self.mode_styles.get(mode)
+        default = self.cfg.game.team_ai_builds.get(mode)  # 1v2, 1v3: Macro
+        if styles is None and default is not None:
+            styles = (default,) * (1 + len(self.opponent_rows))
+        if styles is not None:
+            self.show_computer_styles(styles)
         self.refresh_builds()  # a team mode may have its own default build (and the command)
+
+    def computer_styles(self) -> tuple[str, ...]:
+        """The opponents' styles shown: the first opponent's (the 1v1 computer's), then the
+        other opponents' rows'."""
+        first = self.styles[max(self.style.current(), 0)].value
+        return (first, *(row.ai_build.get() for row in self.opponent_rows))
+
+    def show_computer_styles(self, styles: Sequence[str]) -> None:
+        self.style.current(index_of(self.styles, styles[0]))
+        for row, style in zip(self.opponent_rows, styles[1:], strict=False):
+            row.ai_build.set(style)
 
     def show_team(self) -> None:
         """The rows of this mode's players (none in a 1v1) and the titles that name them."""
         t = self.words
-        others = TEAM_SIZES[self.mode.get()] - 1
+        mode = self.mode.get()
+        allies = allies_in(mode)  # 1v2, 1v3: none (deviation 302)
+        more = opponents_in(mode) - 1  # the opponents after the first
         for i, team_row in enumerate(self.ally_rows):
-            team_row.show(i < others)
-            team_row.label.configure(text=t("your_ally") if others == 1 else t("ally", n=i + 1))
+            team_row.show(i < allies)
+            team_row.label.configure(text=t("your_ally") if allies == 1 else t("ally", n=i + 1))
         for i, team_row in enumerate(self.opponent_rows):
-            team_row.show(i < others)
-        team = others > 0
+            team_row.show(i < more)
+        team = mode != ONE_V_ONE
         self.size_log()
         self.titles["vs"].configure(text=t("gui_opponent_1") if team else t("gui_computer"))
         difficulty = t("gui_its_difficulty") if team else t("gui_difficulty")
@@ -1232,7 +1285,7 @@ class LauncherWindow:
     def size_log(self) -> None:
         """The log's lines: one fewer in a team game (its rows' room), less `log_cut` (a
         short screen), never under LOG_MIN_LINES."""
-        team = TEAM_SIZES[self.mode.get()] > 1
+        team = self.mode.get() != ONE_V_ONE
         lines = LOG_LINES - (1 if team else 0) - self.log_cut
         self.log.configure(height=max(LOG_MIN_LINES, lines))
 
@@ -1360,7 +1413,10 @@ class LauncherWindow:
             box.configure(values=[v for v in values if v not in taken])
 
     def choice_text(self, value: str) -> str:
-        """A choice in the window's words: 回家 / Go home; a key as people write it (Ctrl+E)."""
+        """A choice in the window's words: 回家 / Go home; a key as people write it (Ctrl+E); a
+        percent (reinforce_percent) as one: 70%."""
+        if value.isdigit():
+            return f"{value}%"
         key = CHOICE_WORDS.get(value)
         return self.words(key) if key else hotkey_label(value)
 

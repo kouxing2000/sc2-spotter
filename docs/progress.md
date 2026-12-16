@@ -11396,3 +11396,869 @@ Steven 在上一节的三个办法里选了第一个：“Try the switch”。sp
   - `runs/s10r-20261214-112113`（没有 276）：194 次里 192 次 NotEnoughMinerals，2 次 Success（用了队友的钱，1%）。队友死锁，见 276。
   - `runs/s10r-20261214-112628`（有 276）：269 次里 265 次 NotEnoughMinerals，4 次 Success（1.5%，一共用了队友 200 矿）。队友正常：2:30 时 22 个探机、3 个传送门、控制核心、两个气，和快速局差不多（那边还借 Steven 的钱）。on_step p95 4.7 ms。
   - 漏的那几次正是队友花钱的时候：替身先用掉它的钱，它自己的命令就没钱了（一次是探机，回显没来）。真人不会每 0.25 秒没钱还下命令，实际会少得多。
+## 给电脑补兵（2026-12-14；偏差 264–268）
+
+Steven：“目前每次玩家好不容易攒了一大堆兵，A 过打过去赢了，电脑很快就投降了，感觉很不过瘾。我们能不能针对现在的实力，给对手加一点兵，让他们能跟我们再来作战一次？”又说：“给他把兵补多一点，但是还得控制一下，别多到现在玩家自己的兵打不过了，要确保还是能打得过，但是还能再玩会儿。”先跑了 spike S11（`docs/spike-results.md`）：电脑一声不响地退出，在兵早就没了、家快被拆光的时候；debug 刷给它的兵归它的 AI，守家、还手，不反推；补了兵它就不退。他选的（2026-12-14，四项都是推荐的）：默认 **提醒**；补你兵力的 **70%**；一局最多 **3 次**，隔 90 秒；**只补兵**，不补农民和建筑。后来又说：“可以让用户选是 70%、100% 还是 120%，就是让他输一个数字”，“我觉得不要用中文，在游戏里敲中文很别扭的，还是都统一支持英文好了”。
+
+### 补兵（偏差 264）
+
+- 新模块 `copilot/reinforce.py`（`Reinforce`），配置 `reinforce:`（`config/default.yaml`、`ReinforceConfig`）。
+- 每步记下分数里的击杀和损失（60 秒的窗口），以及看到的电脑的兵：20 秒没看到、死了、或者我们的兵就在旁边却没看到，就忘掉。
+- **打赢一波**的条件：我们的兵至少 `min_army_value` 2000；窗口里杀掉的至少 `won_kill_min` 1500，而且至少是我们兵力的 `won_kill_share` 30%；亏的不超过杀掉的 `won_trade` 60%；它看得到的兵不超过我们的 `enemy_left_max` 30%。
+- 打赢以后的三种模式：
+  - **remind**（提醒，默认）：教练问“打赢了！要给电脑补兵再打一波吗？敲 !reinforce”，最多 `ask_every_s` 90 秒一次。
+  - **auto**（自动）：直接补。
+  - **off**（关）：不问不补，但 `!reinforce` 照样能用。
+- **补多少**：`percent`（默认 70）% × 我们的兵 − 它看得到的兵。兵力按 `Strength` 算（和 auto_join 一样：晶矿加瓦斯，按剩的血；农民、女王这类守家的不算）。
+  - 不到 `min_value` 400 就不补，说“电脑的兵已经够多了”。
+  - 开局窗口选 50 / 70 / 100 / 120 / 150（`reinforce_percent`，偏差 268）。
+  - `!reinforce N` 是这一次 N%，夹在 `percent_min` 20 到 `percent_max` 150 之间。
+- **兵种**：它同一时间出过的每种兵的最多数量 × 价值；这个总数不到 `mix_seen_min` 600 时，用种族的默认配比（`mixes`）。
+  - 女王、领主、蛋、MULE 这类不补（`skip_types`，名字都在 burnysc2 里查过）。
+  - 先按份额取整，再按最大余数补到接近目标，最多 `max_units` 60 个。
+- **补在哪**：它的基地（看到的加上它的出生点）里离我们的兵最远的那个，往离开我们的方向退 5 格。
+  - 离我们的兵不到 `min_distance` 25 格就再往外推，推到悬崖或地图边、或者离基地超过 30 格为止。
+  - 最后找一个能站的点。在出生点叫“主矿”，别的叫“基地”。
+- **触发方式**：
+  - 聊天 `!reinforce`；`!reinforce 100`；`!reinforce off|remind|auto`。只认英文，和别的命令一样（Steven：中文在游戏里敲着别扭）。第一版的 `!补兵` 和 `关` / `提醒` / `自动` 去掉了，敲了说不认识这个命令。
+  - 热键 `hotkeys.reinforce`，默认没有。
+  - 开局窗口的 **辅助** 页，教练那一组：“补兵”三档，下面一行“补兵多少”。
+- **限制**：一局最多 `max_per_game` 3 次，两次之间 `cooldown_s` 90 秒，到了说为什么。
+  - 只在 1v1 里补，团队局不补。
+  - 只在你自己玩的局里能用（`interactive`：`play`、开局窗口、sandbox），或者场景自己说要（`ScenarioHooks.reinforce = True`）。autotest、scenario、simtest、suite 都不补，`!reinforce` 说“只有你自己玩的一对一才能补兵”。
+- **说什么、显示什么**：
+  - 语音说补了多少、你兵力的百分之几、在哪（`reinforce_sent`）。
+  - 队伍聊天列出每种兵和数量（`reinforce_chat`，单位名按游戏语言）。
+  - 屏幕左边 8 秒 `AI-reinforce: 1425 (70%) at main`（ASCII，S4；颜色 255,120,60）。
+- 管线：`Copilot._reinforce` 在教练之后、`_issue` 之前；问的那句经教练的语音队列，优先级 70。真正刷兵在 `CopilotBot._send_reinforcements`（`await:reinforce`，和发指令、聊天一样在 step 之后 await），不在 on_step 的计时里阻塞（规则 5）。
+- 自己定的小事：没有默认热键（侧键和 F13–F16 都有用处）；兵种跟着它出过的走，不是固定的；问的那句不说数字，补的时候再说。
+
+### 刷兵不经过 CommandLedger（偏差 265）
+
+规则 4 说发指令只能经过 `CommandLedger`。补兵用的是 `debug_create_unit`，没有经过它。理由：
+- ledger 管的是我们自己单位的指令：租约、回声、被你抢回、被游戏拒绝。刷兵不指挥任何单位，造的是对面的单位，游戏也不回声。放进 ledger 只会多出一条永远“没回声”的记录。
+- 所以单独记账：每次补兵一个 `reinforce` 事件（时间、来源、兵种和数量、价值、目标、两边兵力、比例、位置、离我们多远），一行进 `copilot.log`；赛后摘要和索引见偏差 267。
+
+整个 `copilot/` 里只有 `bot.py` 的 `_send_reinforcements` 一处调它，owner 写死成对面（`2 if self.player_id == 1 else 1`），并且只在 `allowed` 的局里。`tests/test_autotest.py::test_only_autotest_spawns_units` 原来要求只有 `autotest.py` 调 `debug_create_unit`，现在允许 `bot.py` 这一处，并检查它在那个方法里、owner 是对面。
+
+### 快照里加分数的击杀和损失（偏差 266）
+
+- `Snapshot.killed_army`、`lost_army`：分数的 `killed_minerals_army + killed_vespene_army`、`lost_minerals_army + lost_vespene_army`，没有分数时是 0。只有补兵用。
+- 它看得到的兵另记一份，没有用教练 `plan.py` 的 `_weigh`：教练那份是给计划用的，忘的规则不一样。补兵这份 20 秒没看到就忘，我们的兵在旁边却没看到也忘。
+
+### 补过兵的局单算（偏差 267）
+
+- 赛后摘要 `reports.reinforce`：模式、几次、总价值、问了几次、每次的记录，一行 `reinforce: 1 sent to the Computer (auto), 1425 minerals + gas in all: 0:17 1425 (70% of yours, chat: 9 ROACH, 21 ZERGLING); asked 1 times`。不能补的局（`allowed` 是 false）而且没补过时没有这一项。
+- `runs/index.jsonl` 每行多 `reinforced`（次数）和 `reinforce_value`。
+- `copilot runs` 的表里结果写成 `Victory+R`，合计里单算成 `Victory (reinforced)`，不和没补兵的胜局混在一起，教练以后按胜率比较时不会被带偏。
+
+### 辅助技能目录里不是行为的“三档”开关（偏差 268）
+
+补兵是 off / remind / auto 三档，和运营的那些一样，但它不是一个行为：不接管单位，没有 `ModedBehavior`。
+- 目录（`copilot/assists.py`）加了 `MODED_GENERAL`。它是 MACRO 那一类（三档、`!reinforce` 聊天词），但放在教练那一块：开局窗口左边、README 的教练表里。
+- `tests/test_assists.py` 的“每个造出来的行为都有开关”不把它算成行为。
+- 状态栏短名（`SHORT_NAMES`、`tests/test_wiring.py` 的手写表）加了 `reinforce`。
+- `!help` 里写成 `!reinforce [N]|off|remind|auto`；`!status` 里它的词也是 `reinforce`（英文局不能有中文）。
+- 补多少（`reinforce_percent`，配置 `reinforce.percent`，原来是 `ratio` 0.7）是一个 CHOICE，选项 50 / 70 / 100 / 120 / 150（`REINFORCE_PERCENTS`；`--config` 给了别的数时也在里面）。它不是探路那两项，放在教练那一块、补兵那一行下面（`COACH_CHOICES`）：开局窗口里是下拉框，显示成 “70%”；README 的教练表里；命令行 `--assist reinforce_percent=100`。没有聊天词：游戏里 `!reinforce N` 只管这一次。Steven 说“让他输一个数字”，窗口里给的是下拉框不是输入框：选不错，别的数用 `!reinforce N` 或配置。
+
+### 证据
+
+- spike S11a、S11b：`docs/spike-results.md` 的 S11，证据在这个 worktree 的 `runs/spikes/s11a-surrender-*`、`runs/spikes/s11b-spawned-*`。
+- 场景 `copilot scenario reinforce`（lean，`covers: [reinforce, reinforce_percent]`）：Simple64，人族对 VeryEasy 虫族，不是实时。
+  - 摆的仗：我们 20 枪兵、6 掠夺者、2 医疗运输机，对面 5 蟑螂、12 跳虫，刷在我们兵前面 6 格。小仗，所以门槛降了：`won_kill_min` 600、`min_army_value` 1500。
+  - 结果：16.5 秒问了一次（杀 700、亏 50，我们 2038）。17.6 秒敲 `!reinforce`，补了 9 蟑螂、21 跳虫，1425，目标 1436（70% × 2051 − 0）。地点是它的主矿，离我们的兵 26.4 格，兵种照它出过的。打开全图数，30 个都在。
+  - 19.8 秒再敲一次：“刚补过，88秒后再补”。`!reinforce auto` 改成 auto。
+  - 运行记录：事件一条 `reinforce`、一条 `reinforce_ask`；摘要的 `reports.reinforce` 次数 1、价值 1425；索引最后一行 `reinforced: 1`。
+  - PASS，墙钟 21.1 秒：`runs/scenario-reinforce-20261214-090845`（第一版，敲的 `!补兵`）；改成英文和 `percent` 以后同样的数，21.5 秒：`runs/scenario-reinforce-20261214-095344`。语音那句没说出来（`why: silent`），因为场景的语音本来就是静音。
+- 单测 `tests/test_reinforce.py`（28 条）：
+  - 命令的词（只认英文，`!补兵` 不认）；开局选的补多少（目录、`--assist`、120% 的目标）；配置默认值和 `off` 是 False；打赢的四种不算的情况、窗口过期；关、不允许、团队局。
+  - auto 自己补；兵种照见过的（女王不补）或种族的；数量接近目标、上限；目标 = 比例 × 我们 − 它的；百分比夹住；它的兵够多。
+  - 记忆的忘法；位置（主矿后面、另一个基地、门口往外推、不推下悬崖）；次数和冷却；补完不马上再问。
+  - 那几句话和摘要；经过管线（事件、聊天、语音）；热键；聊天改模式；不允许的局什么都不补；`!status` 里有它；索引的 `+R` 和合计。
+- 改了的单测：`test_assists.py`（目录顺序：教练、补兵、补兵多少、队号、选项）、`test_gui.py`（开局窗口的下拉框多了补兵多少）、`test_autotest.py`（偏差 265）、`test_wiring.py`（短名）。
+- `copilot suite lean`（第一版，`runs/suite-lean-20261214-091945`，65 项，1949 秒）：64 项过，`zerg_queens` 没过（spare_ok：备用的那个肿瘤没放）。不是这次改的：
+  - 这个场景没有固定随机种子，每局都不一样。没过的那局电脑打到了第三个基地，把那里的女王打死了，“家里有仗”让女王先不放肿瘤（give_way），备用肿瘤就没放。2026-12-01 的 nightly 也碰到过电脑打第三个基地。
+  - 这个分支单独再跑：第一次一样没过（又是家里有仗），后两次都过（备用肿瘤 3、2 个）。master 的代码（82b9487，临时检出）跑一次也过。
+  - 补兵在这个场景里不允许，`Reinforce.step` 第一行就返回。
+- `config/changed.yaml`（合进 master 的 `suite lean --changed` 以后）：`copilot/reinforce.py` 和配置的 `reinforce:` 都对到 `reinforce`（它的场景加 smoke 那几项）。这个分支改了 `bot.py`、`pipeline.py`、`snapshot.py`、`control/` 这些共用的核心，`--changed --dry-run` 照样挑整个 lean。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录跑 pytest。没有 push，没有合进 master。
+
+### 没验证的
+
+- 没有真人对局：问的时机、补的量（70%）打起来是不是“打得过，但能再玩会儿”，要 Steven 来（`docs/manual-test.md`“给电脑补兵”）。
+- “打赢一波”的门槛只在 Steven 赢的 7 局（虫族、人族电脑）的回放上扫过。输的局、打得难分难解的局没扫，可能问得太早或者不该问时问。
+- 它看得到的兵只算我们最近 20 秒看到的；它藏在雾里的兵不算，可能补多。
+- 神族、人族电脑拿到补的兵会怎么用没试，只试了虫族（S11b 和场景）；种族默认配比里的人族、神族那几种没在游戏里刷过。
+- Simple64 以外的地图：主矿在高地、岛矿时那个点能不能站、兵能不能走出来，没试（只检查能不能站）。
+- 热键没在游戏里按过；开局窗口的“补兵多少”只在单测里点过（Tk，假的开局），没在真窗口里看。
+- 补的兵不反推：要你打过去才有第二仗。反推（补完下令它进攻）没做，要的话另说。
+## lean 按改动挑测试（2026-12-14）
+
+Steven 问每次合并后能不能只跑改动影响得到的测试，不跑整个 lean（64 项，从头到尾约 15–16 分钟），说“做吧”。这是工具，不改游戏里的行为，没有偏差号。
+
+### 做了什么
+
+- `copilot suite lean --changed [REF]`（`scenarios/changed.py`）：看哪些文件改了，按 `config/changed.yaml` 把每个文件对到功能，挑出 `covers:` 里有这些功能的 lean 项，像 `--only` 那样跑。跑之前打印：改了的文件、每个文件对到什么、挑中的项和为什么、两路各跑什么、估计从头到尾多少秒。`--dry-run` 只打印不跑。
+- 跟什么比：默认是 REF（不写就是本地 `master`）和 HEAD 的合并基点，比到工作区（HEAD 加上没提交的改动，新文件也算）。不用 `origin/master`：合并都先进本地 master，push 要等 Steven，`origin/master` 常常落后好几次合并，跟它比几乎每次都是整个 lean。在会话自己的分支上就是这个分支的改动；在 `copilot integrate` 的临时副本里（从 master 分出来，再合进分支）就是合进来的那些。在 master 上本身只算没提交的，已经在 master 里的提交要写出来：`HEAD~1`、`A..B`、`A...B`、`C^!`（一个提交）。
+- 规则（`config/changed.yaml`，第一条对上的算）：
+  - 只有文档（`docs/`、`*.md`、图片）、只有单测（`tests/`）、开局窗口的文件、spike：不跑游戏，打印“nothing to run”，退出码 0。
+  - 一个功能的文件（一个行为、一个技能、一个运营模块，它的场景，它在 `config/default.yaml` 或 `config/races/*.yaml` 里的那一节，`copilot/config.py` 里它那个模型的字段）：`covers:` 里有这个功能的 lean 项，加上冒烟三项。YAML 按改了的键对（`behaviors.kite.margin` 对到 kite），`copilot/config.py` 和三个种族模块按改了的类和字段对到它在配置里的位置（`AutoRepairConfig.repairers_max` 是 `macro.auto_repair.repairers_max`，对到 auto_repair）。一个功能没有 lean 项写它时，用上一级的（`coach.build_skip` 用 coach 的）。
+  - 冒烟三项（每次挑到游戏都跑）：`logcheck`（约 22 秒，日志、标记、行为出错不连累别的）、nightly 里的 `auto-terran`（`autotest --fast`，约 60 秒，照常开一局打电脑，检查摘要）、`sim-t-tvz211`（约 113 秒，模拟玩家照 build 打一局，严格模式）。
+  - 共用核心，跑整个 lean：账本和租约、意图检测、snapshot、`bot.py`、`pipeline.py`、runner、`compat.py`、`main.py`、`config.py` 里模型以外的东西（加载、校验函数、常量、import）、`strength.py`、教练的核心（`rules.py`、build 的跟踪和库、facts、messages、voice）、遥测、场景的公共部分（`suite.py`、`together.py`、`trials.py`、`common.py`、`arena.py`、`synthetic_human.py`）、`pyproject.toml`、`uv.lock`、`data/`、`builds/`（谁按哪个 build 打是开局时才定的）、`config/refusals.yaml`，以及 YAML 里对不到功能的键（`lease`、`game`、`limits`、种族的 `lease`……）。
+  - 没有规则对得上的文件：整个 lean，并说出是哪个文件。
+  - 只改了注释或 docstring 的 `.py`、只改了注释的 `.yaml`：不跑。
+  - 场景文件和几个辅助模块看谁 import 它：`scenarios/terran_rig.py` 对到 import 它的那些人族场景；import 它的模块里有核心的，它也算核心。`scenarios/__init__.py` 按 `SCENARIOS` 里改了的那一条；`config/suites.yaml` 按加了或改了的项。
+- 一组（几项在一局里跑）只要挑中其中一项就整组跑。一组的几项在同一局里一个接一个，后面的结果会受前面的影响：t-arena 只跑 join 和 kite_amove（`--only join,kite_amove` 也是这样跑）时，kite_amove 两次都一样失败，第 6 个试验超时，游戏时间 116.88 秒；整组跑通过，游戏时间 108.04 秒，和以往每次 lean 一样（`runs/suite-lean-changed-20261214-100233`、`runs/scenario-together-t-arena-20261214-100623`、`-100633`）。整组多出来的几项只要几秒，一组的时间主要是开局。
+- 挑出来的命令按上次的墙钟时间分到两路，长的先放。估计时间来自最近的套件运行的 `summary.json`（这个 checkout 的 `runs/` 和主 checkout 的），每项取最近一次通过的时间，一组取整局减去各项。
+- `copilot integrate ... --changed`：临时副本里的套件那一步变成 `suite lean --changed <base 的提交>`。
+- `scenarios/suite.py`：`parse_suites`（从数据读套件，读改之前的 `suites.yaml` 用），`run_suite` 可以直接给两路的项，并把打印的内容写进运行文件夹的 `changed.txt`。
+
+### 证据
+
+- 单测 `tests/test_changed.py`（25 条）：每个进了 git 的文件都有规则对上；`config/default.yaml`、三个种族 YAML 的每一个键、配置模型的每一节都有 `sections` 规则；规则里写的名字都是真的 id、功能、标签或场景；冒烟 2–4 项、都开游戏；只有文档、只有单测不跑；一个功能（`copilot/macro/auto_repair.py`）只跑写着 auto_repair 的 lean 项加冒烟；核心（`bot.py`）整个 lean；没有规则的文件整个 lean 并点名；只改注释和 docstring 不跑；YAML 按节、种族 YAML 按 `races.` 节、`config.py` 按模型字段、`scenarios/__init__.py` 按条目、`suites.yaml` 按改了的项；场景的公共模块看谁 import；一组挑中一项就整组；两路分配和估计时间；REF 的几种写法；命令行不接受的组合；`integrate` 把 base 传给 `--changed`。
+- 五个提交的 `--dry-run`：
+  - `a03e504^!`（大和炮）：整个 lean，64 项、46 条命令、约 942 秒；因为 `copilot/intent/detector.py`、`copilot/lease/manager.py`、`copilot/lease/models.py`（`CHANNELS`）、`copilot/races/terran.py`（import、`PROFILE`、`macro_behaviors`）。不算这四个也要 24 项、约 479 秒：`terran.zh.yaml` / `terran.en.yaml` 的语音对到 coach 和 remind。
+  - `1000a08~..1000a08`（自动修理；master 上是 90d74e7，结果一样）：整个 lean；因为 `scenarios/synthetic_human.py`（每个试验场景都用的“人手”）和 `config/races/terran.yaml` 的 `lease.macro_max_concurrent`（每局人族的宏观租约）。`copilot/lease/models.py` 只改了注释，不算；`config.py` 的改动都在 `AutoRepairConfig` 里，对到 auto_repair。不算那两个就是 6 项、约 169 秒（terran_repair、cocontrol、macro 加冒烟）。
+  - `1143eee^!`（大和炮门槛、赢后多停）：整个 lean，因为 `copilot/bot.py`。`game.end_linger_s` 自己只算冒烟。不算 `bot.py` 就是 t-skills 整组加冒烟，约 139 秒。
+  - `671d0db^!`（2v2 提案和 spike 脚本，都在 `docs/` 下）：不跑。
+  - `df72d7c^!`（只有文档）：不跑。
+- 最近 70 个提交（不含合并提交）：22 个不跑，10 个挑一部分（约 2.5–7.5 分钟），38 个整个 lean（大多碰了 snapshot、账本、租约、遥测、`bot.py`、`main.py`、`assists.py`、教练核心或 `builds/`）。
+- 真跑一次（不是 `--dry-run`）：`copilot suite lean --changed 3a4ec16^!`（女王不单独去打必输的仗，只改了 auto_join 和它的一个配置）挑了 18 项、7 条命令：t-arena、p-arena、z-arena 三组整组，air_micro，加冒烟三项。18 项全过，从头到尾 190.1 秒（估计 191 秒），`runs/suite-lean-changed-20261214-100824`（打印的内容在 `changed.txt`）。整组跑之前那次只跑组里挑中的几项，8/9，kite_amove 失败（上面说的那次，`runs/suite-lean-changed-20261214-100233`）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2882 条全过（91 秒；`tests/test_command_line.py`、`tests/test_integrate.py` 记着各命令的选项，加了 `--changed`、`--dry-run`）。没有跑整个 lean，没有 push，没有合进 master。
+
+### 已知问题、没做的
+
+- `--only` 挑一组里的几项时还是只跑那几项，会碰到上面 kite_amove 那样的情况；`--only` 本来就是只跑点名的，没改，只记在这里。kite_amove 在另一种开局状态下有一个试验 20 秒打不完，没查原因。
+- 规则是人写的：`copilot/` 的功能模块按文件名对，几个辅助模块看谁 import 它。一个功能如果不经 import 影响另一个（比如通过 Snapshot 上的字段），规则看不出来；这种文件现在大多本来就算核心。
+- 只从 lean 里挑（加上冒烟里的 auto-terran）：只在 nightly 里的场景（`kite --compare` 等）改了，`--changed` 不跑它，打印“unit”。
+- `builds/` 一律整个 lean，比较保守。
+- 估计时间不算等游戏位（别的会话占着时会更长）。
+
+## 模拟玩家故意跳步不再随时序变化（2026-12-14）
+
+Steven 问 lean 里时过时不过的 `sim-p-sentryblink`（“查一下”）。它在 12-10 和 12-14 的完整 lean 里各没过一次，都是 `below_benchmark`：5:00 时 23 个农民（要 24）。
+
+- **原因**：没过的两局里，sloppy 模拟玩家在 3:10 故意跳过了第 10 步 NEXUS，过的局没跳。跳过后它先花钱出兵，分矿 5:04 才下，一矿满了就不再造农民（3:40 到 5:00 一直 23 个）。
+- **为什么时跳时不跳**：`Scheduler` 的所有选择（反应时间、每分钟的小错、跳不跳这一步）都从一个 `random.Random(seed)` 里依次抽。前面抽了几次取决于游戏的时序，所以同一个种子 57 抽到“跳”的步骤每局不一样。
+- **改法**：
+  - `Scheduler.skips(index)`：跳不跳只看种子和步骤号（`random.Random(f"{seed}/skip/{index}")`），不再从那串里抽。别的选择照旧。
+  - sloppy 的 `skip_never: [NEXUS, COMMANDCENTER, HATCHERY]`：开分矿不故意跳。按新算法种子 57 会跳两个 NEXUS、tvz211 会跳 COMMANDCENTER，跳过开分矿在 5:00 的农民基准下一定不过，这样的测试只能失败。其余步骤照旧按 15% 跳。
+  - 单测 `test_the_steps_skipped_do_not_depend_on_the_questions_before`。
+- **7 个 sloppy 模拟局都重跑了**：
+  - lean 里的 `sim-t-tvz211`、`sim-p-sentryblink` 都过（`runs/suite-lean-changed-20261214-114230`）；
+  - nightly 里的 `r3-*` 5 项过了 4 项（`runs/suite-nightly-20261214-114517`）。`r3-terran-111` 7:57 卡人口 8 秒（126 上限，STARPORT 等着）。新旧代码各单独重跑一次都过、都没卡人口，而且新代码两次跳的是同一步，所以这是另一个随时序变化的地方，跟这次改动无关，没有查。
+
+## 每帧耗时（2026-12-14；偏差 280–）
+
+Steven 的一局（`runs/20261210-134803`：人族 fastbc 对虫族 Harder，13:37，realtime，9151 步）摘要报 on_step p50 5.76 ms、p95 21.14 ms（超过 20 ms 的预算）、最大 27.94 ms。各部分的总耗时：auto_repair 25255 ms、snapshot 24125 ms、idle_worker 4152 ms、coach 2888 ms；到后期 auto_repair 一步最多 13.7 ms。Steven 说“先做每帧耗时”：找出时间花在哪，在不改变行为的前提下减少，每一处都要有单测证明同样的输入得到同样的输出，并量出省了多少。
+
+### 怎么量
+
+- 新场景 `copilot scenario perf_late`（`scenarios/perf_late.py`，investigate 套件，非 realtime，约 70 秒）：Simple96，人族对 VeryEasy 虫族，种子 7，build fastbc。第一步用 debug 摆出后期：两片矿 40 个农民、40 座建筑、5 BC 2 雷神 4 坦克等 40 个兵在地图中间，`debug_all_resources`；从第 6 秒起每 30 秒在兵前面刷一波虫子（24 狗、8 蟑螂、6 刺蛇……），每 6 秒把 BC、一个雷神、一辆坦克打到 40% 血（触发修理），每 30 秒打一次分矿基地。量游戏时间 8–150 秒的 1590 步。最多时我们 131 个单位（40 座建筑、55 个农民），敌人 47 个，比 Steven 那局后期还多。
+- 每步记 on_step 和各部分（行为、snapshot 各段、coach、overlay……）的毫秒数，报告每部分的平均、p95、最大，以及在最慢的 5% 步里的平均（是谁撑起了 p95）。
+- 同时记下每条指令（游戏帧、单位、行为、指令），算出摘要 `digest`。非 realtime、同一种子时整局是确定的（改之前跑两次，digest 一样），所以 digest 不变就说明决定完全没变。四次改动后的 digest 都是 `29efc0ac0c0934cd`，587 条指令。
+- `--matchup profile`：同样的局，用 cProfile 包住 `copilot.step` 和 `snapshot.take`，写 `profile.txt`（按自身时间和累计时间的前 60 个）和 `profile.prof`。
+
+### 时间花在哪、改了什么
+
+- **偏差 280，auto_repair**：`repair_requests` 里挑护送农民时，对每个空闲农民做 `u not in mining`（`mining` 是采矿农民的 UnitView 列表）。UnitView 是 31 个字段的冻结 dataclass，`in` 逐个字段比较，55 个农民对 45 个就要约 5 ms，每步一次，兵越多越慢。改成每步算一次采矿农民的 tag 集合，按 tag 判断。
+- **偏差 281，教练**：coach 每 0.5 秒评估一次，那一步要 6–10 ms（p95 是它）。
+  - 计划（`copilot/coach/plan.py` 的 `_weigh`）记着最近看到的敌军，看不见的敌人如果附近 8 格内有我们的单位就当已经不在了。原来每个看不见的敌人都量到我们每个单位（131 × 35，一次评估约 3000 次 `distance`）。新模块 `copilot/spatial.py` 的 `Near` 把我们的单位按格子分好（格子比半径大 1e-6），只量敌人所在格和周围 8 格里的，用的还是同一个 `distance()`，结果和全量扫描完全一样。
+  - `idle_production` 的 `suggest` 对每座空闲建筑都重新数一遍每种兵（`army_count` 扫所有单位）和“建好的建筑类型”。改成每个 snapshot 算一次（`Coach.snap_memo`：换了 snapshot 或 `set_facts` 就清掉）。
+- **偏差 282，snapshot**：每步把 burnysc2 的单位转成 UnitView，131 个单位约 2.4 ms。
+  - UnitView 的冻结 dataclass `__init__` 每个约 8 µs；`make_view` 直接用 slots 的描述符赋值（`object.__new__` 加每个字段的 `__set__`），得到的对象类型、相等、哈希都和 `UnitView(...)` 一样，仍然是冻结的，少一个字段就报错。
+  - 敌方建筑原来转了两次（全部一次、看得见的一次），现在一次。
+  - positions 和矿区（位置、余量、是否是快照）直接读 protobuf，不经过 burnysc2 的 `cached_property`。
+- **偏差 283，家里的仗**：`HomeFights.fighting`（auto_join 和虫族的 auto_creep 用）每步把每个敌军单位量到我们每个单位，同样换成 `Near`。
+
+### 前后对比（perf_late，种子 7，ms 一步）
+
+| 部分 | 改之前 平均 / p95 | 改之后 平均 / p95 |
+|---|---|---|
+| on_step（p50 / p95 / 最大） | 13.82 / 24.32 / 34.42 | 6.80 / 11.61 / 16.35 |
+| auto_repair | 6.70 / 13.16 | 0.52 / 0.84 |
+| snapshot（合计） | 3.45 / 4.68 | 2.85 / 3.85 |
+| 其中 snapshot:own | 2.43 / 3.37 | 2.02 / 2.83 |
+| 其中 snapshot:minerals | 0.31 / 0.53 | 0.23 / 0.40 |
+| 其中 snapshot:positions | 0.28 / 0.43 | 0.20 / 0.29 |
+| coach | 0.93 / 6.66 | 0.46 / 3.32 |
+| auto_join | 0.46 / 1.71 | 0.33 / 0.95 |
+| idle_worker（没改） | 0.50 / 0.69 | 0.50 / 0.68 |
+| low_hp_retreat（没改） | 0.28 / 0.94 | 0.27 / 0.94 |
+| auto_supply（没改） | 0.33 / 0.44 | 0.33 / 0.43 |
+
+每一步之后的 on_step p95：改之前 24.32（`runs/scenario-perf_late-20261214-134128`，FAIL）→ 280 之后 15.36（`-134644`）→ 281、282 之后 13.56（`-135434`）→ 283 之后 11.61（`-140953`）。四次的 digest 都是 `29efc0ac0c0934cd`。cProfile 的两次：`-134322`（改之前）、`-140356`（281、282 之后）。
+
+Steven 那局的 auto_repair 后期一步最多 13.7 ms，按场景里的比例（约 13 倍）会降到 1 ms 左右；再加上 snapshot、coach 省下的，估计那局的 p95 会在 12–14 ms。这是推算，没有重放那局。
+
+### 证据
+
+- 单测 `tests/test_step_cost.py`（8 条）：每一处都把改之前的代码原样留在测试里当参照，和新代码在同样的输入上比较。
+  - auto_repair：300 个按种子随机生成的后期 snapshot（两片矿、0–14 台机械、15% 的 BC 在跃迁、20–60 个农民各种指令、虫子、死掉的单位、各种钱），加上几种配置和已有的修理租约，比较挑中的农民、计划、没人修的。另一条检查这些 snapshot 确实够多样。
+  - `Near` 和全量扫描比：随机点、刚好在半径上的点、格子边界、负坐标。
+  - 计划：40 个种子，每个 30 步，两边兵都在动、敌人一半看得见、有死的，比较记着的敌人和双方兵力；它确实记住了很多也忘了很多。
+  - 教练：60 个种子 × 12 次评估，比较说的话、Make 那一行、每种兵的数目；`idle_production` 说了 50 次以上。
+  - `make_view` 和 `UnitView(...)`：每个字段都给值，相等、哈希、类型一样，冻结，少字段报错。
+  - snapshot：用真的 burnysc2 `Unit`（protobuf 造的，build 98745），比较 positions、矿区、快照矿、敌方建筑和 burnysc2 属性给的一样。
+  - 家里的仗：300 个后期 snapshot 加随机敌军（毒爆、看不见的也有），比较 fighting 和 any。
+  - 每条都做过变异检查：把新代码改坏一点（排序反过来、半径小 0.5、计数加 1），测试会失败。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2919 条全过（89 秒）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（snapshot 和 `coach/rules.py` 是核心），没有跑整个 lean，只跑了改到的行为的 lean 项：logcheck、sim-t-tvz211、terran_repair、cocontrol、macro、coach、plan、hints、afford、spend、air_micro、t-arena 和 z-arena 两组，19 项全过，从头到尾 416 秒（`runs/suite-lean-20261214-141449`）。
+
+### 已知问题、没做的
+
+- 数字和机器有关：同一台机器上没改的部分（auto_supply 等）两次之间也会差 10–15%，`-135434` 那次整体就慢一些。
+- 场景不是 Steven 那局：是 debug 摆出来的，比那局兵多、仗密；非 realtime，SC2 等我们算完，realtime 时 SC2 同时在跑，可能更慢一点。
+- 剩下最大的是 snapshot:own（约 2 ms，每个单位约 15 µs，大多是读 protobuf 和造 UnitView）。再省要跨步缓存没变的单位，比较复杂，没做。
+- idle_worker 每步三次按基地分矿区（`_mineral_bases`）、5 个行为各自的 `DamageWatch` 每步各扫一遍我们的单位，每处约 0.1–0.3 ms，没改。
+## 两个随时序变化的测试（2026-12-14；偏差 285–）
+
+Steven（“先做…那两个不稳定的测试”）：nightly 的 `r3-terran-111` 和 lean 的 `kite_amove`（t-arena 只跑一部分时）时过时不过。
+
+### r3-terran-111：主基地的补给站位置用完了（偏差 285）
+
+- **那局里发生了什么**（`runs/simtest-terran-20261214-114530`，nightly `runs/suite-nightly-20261214-114517`）：auto_supply 的补给站都放在搜索点（主基地起点往外 7，离开斜坡和矿）12 格以内的格子上（`placement_distance`），格距 3。这局放了 12 个（最后一个位置 6:54 找到），7:12（loop 9674）起每次找位置都是“没有”，一直到 8:00 问了 544 次（每一步都问，每次约 2 毫秒）。从 7:18 起一直留着 100 块钱等位置，7:50 到 126/126，7:57 标记卡人口 8 秒，这时银行 1038。不是农民、钱、被拒或者农民被杀：根本没有发出造补给站的命令。
+- 同样代码过了的两局：`-115846` 放了 15 个（最后一个 7:45，结束时上限 134），`-115639` 放了 12 个，兵少（结束时 102/126），用不到第 13 个。12 格以内一共 37 个格子，过了的那局用到的 (122, 38)、(122, 41)、(119, 41)、(125, 41)、(122, 44) 这局一直不能放，形状是一个 3x3 建筑加上它加挂件的位置，在 (121, 41) 附近；推断是模拟玩家的一个生产建筑（它在起点往地图中间 7 的地方附近找位置，两块地方挨着），哪局放在哪取决于它和补给站谁先下。这局的兵没怎么死（损失 0），人口涨得最快。
+- 不只这一局：288 个人族模拟局里，11-26 以后有 23 局（大多是 Simple96）在 6:51–9:22 之间出现过“找不到补给站位置”，那时已放了 11–17 个，都有卡人口的事件，只是大多没到标记的长度。人族满人口要 20 个左右，12 格以内放不下。
+- **改法**（`copilot/macro/placement.py`）：
+  - 12 格以内放不下时，再看 12 到 `placement_distance_max`（24）之间的一圈，还是同样的格子（间隔、矿路、加挂件的位置都一样），多问游戏一次。只要和起点同一层高的（地形高度差不超过 `LEVEL_GAP` 1.0：不放到主基地悬崖下面，Steven 说过补给站放主基地里），离主斜坡顶至少 `RAMP_CLEAR` 6（不堵斜坡）。近的先。12 格以内有位置时和以前完全一样。
+  - 哪儿都没有位置时，2 秒（`ASK_AGAIN_S`）后再问，不再每一步问（`AutoSupply.ask_after`）。
+  - `placement` 事件加了 `wider`：位置是不是外面那一圈的。
+  - 配置 `macro.auto_supply.placement_distance_max: 24`（`AutoSupplyConfig`），不大于 `placement_distance` 就是以前的样子。神族先用自己的水晶塔位置，回落到共用的那个时也有这一圈。
+- 单测（`tests/test_pipeline_parts.py`）：`test_a_full_first_ring_sends_the_depot_to_the_wider_ring_in_the_main`（里圈全被拒：第二次只问外圈，不问里圈，不问悬崖下和斜坡边，取最近的；`placement_distance_max` 不大于里圈就不问）；`test_no_supply_spot_anywhere_is_asked_again_a_moment_later`。
+- 场景：`macro` 加了第 7 部分 `ring`：把里圈每个空位放上导弹塔（和补给站一样 2x2，不加人口），再刷机枪兵到只剩 2 人口，副驾的下一个补给站必须在 12 格外、和起点同一层，25 秒以内。`runs/scenario-macro-20261214-134949`：Simple64 上放了 14 个导弹塔、59 个机枪兵，2.14 秒后补给站立在 (18, 63)，离搜索点 12.7，高度差 0；三个都在外圈（每次问 15–20 毫秒），整个场景 PASS，墙钟 38.6 秒。
+
+**偏差**：设计只说补给站放主基地里、离开斜坡。外圈的 24、同一层、离斜坡 6 是我定的。
+
+### kite_amove：打多久是随机的，20 秒就判失败（偏差 286）
+
+- **现象**：`--only join,kite_amove`（只玩 t-arena 的这两部分）两次第 6 个试验（amove）都超时，数字完全一样（游戏 116.88 秒）；整组（lowhp、join、kite_amove、storm）过，第 6 个试验 10.4 秒打完。
+- **前面那部分留下了什么**：查了，什么都没留下。两种跑法里 kite_amove 的种子都是 1（几部分的种子 None 和 1 不一致时用 1），开关一样（一样是 kite、low_hp_retreat、auto_join、unseen_fire 在接管），上一部分的单位都被杀了，镜头、作弊开关一样。不同的只有游戏本身接着往下走的状态：随机数用到了哪里、时钟。所以同样的跑法每次都一样，换一种跑法结果就变。kite_amove 放在一局的第一个（`--only kite_amove`，`runs/scenario-together-t-arena-20261214-133724`）和单独跑的数字一样。
+- **原因**：这个试验是 6 个机枪兵对 3 个蟑螂，一方死光（再等 1 秒）算结束，过了 20 秒算超时、判失败。一场打多久本来就在 20 秒上下：
+  - 不设上限、种子 2、3、4 各跑 idle 和 amove 各 4 次（`runs/scenario-kite_amove-seed2-20261214-133902`、`-seed3-...-133941`、`-seed4-...-134020`，草稿脚本，没进 git），24 次里最后一个死在 11.2–19.7 秒；
+  - 种子 1 单独跑，第一个试验（idle）11-27 以来每次都是 20.0 秒内死完（显示 21.1 秒），离判失败不到 0.1 秒；
+  - 先跑 join 时第 6 个试验到 20 秒还剩 1 个机枪兵对 1 个蟑螂。
+  - 尾巴长是因为最后几个兵都是残血（挨两下蟑螂剩 13/45，0.29）：low_hp_retreat 在敌人进到射程 +1（6）时拉它跑，跑到射程 +2 外停下，蟑螂追上来又跑，它们几乎不开火（机枪兵射程 5，打不到）。
+  所以“20 秒没分出胜负”测的是这局随机抽到什么，不是 kite。这个场景要看的是 kite 的命令有没有回声、kite 有没有接管、有没有打看不见的。
+- **改法**（`scenarios/kite_amove.py`）：idle 和 amove 一场最多看 `FIGHT_S`（20 秒，原来的 `TIMEOUT_S`），一方死光就提前结束；到 20 秒还在打就在那儿结束，算一个完整的试验，这 20 秒里 kite 的命令照样一条条查（这次第 6 个试验查了 166 条）。原来“超时”想防的是一场根本没打起来、或者 kite 一直后撤不打，现在直接查这个：idle、amove 里 20 秒内两边一个都没死，判失败（`trial N (amove): nobody died in 20 s`）。字段 `timed_out` 改名 `still_fighting`，打印 “still fighting”。悬崖的两种本来就是固定 8 秒，不变。
+- 单测：`tests/test_scenario_verdicts.py` 的 `test_kite_amove_judges_kite_not_how_long_the_fight_took`。
+
+**偏差**：没有。只改了测试怎么判。
+
+### 证据
+
+- r3-terran-111 用改了的代码跑 3 次（同样的命令，`--strict`），3 次都过，0 个标记，0 次卡人口事件，每次墙钟约 134 秒：
+  - `runs/simtest-terran-20261214-135559`：和没过的那局一样，里圈 (122, 38) 那块一直放不下，放了 11 个就满了；7:01（loop 9428）起三个补给站都在外圈：(131, 26)、(116, 47)、(131, 23)，每次找位置约 30 毫秒（两次询问）。结束时 114/126。就是那局的情形，这次没卡。
+  - `-135340`、`-135821`：里圈放了 14、15 个，没用到外圈，结束时 122/134。
+  这几个运行文件夹在这个 worktree 的 `runs/` 下。
+- t-arena：`suite lean --only join,kite_amove` 两次都 PASS（`runs/suite-lean-20261214-135137`、`-135220`，各约 41 秒），第 6 个试验和以前一模一样（5/6、2/3、166 条 kite 命令，20.1 秒 still fighting），游戏 116.88 秒；整组一次 PASS（`runs/scenario-together-t-arena-20261214-135309`，36.4 秒，kite_amove 游戏 108.04 秒，和以前一样）。
+- macro 加了第 7 部分 ring（把里圈放满，看下一个补给站是不是放到外圈、同一层）：`runs/scenario-macro-20261214-134949` PASS，放了 14 个导弹塔把里圈占满，补给站放在 (18, 63)，离搜索点 12.7，高度差 0，2.14 秒，墙钟 38.6 秒。
+- `copilot suite lean --changed` 挑了 17 项（14 条命令，不是整个 lean），17 项全过：`runs/suite-lean-changed-20261214-135650`，从头到尾 572 秒。zerg_build、sim-p-sentryblink、zerg_larva 的 tries 是 6、6、4，那是两个游戏位都被占着、等了再开（退出码 4），不是失败重跑；它们的墙钟（197、216、101 秒）也含等的时间。
+- 检查：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2914 条全过（91 秒）。
+
+### 已知问题、没做的
+
+- 外圈只看同一层：主基地真的放满了（24 格以内都没有）就还是找不到，不会放到分矿去。2 秒再问一次，钱照样留着。
+- low_hp_retreat 在只剩残血兵、对面一个射程更短的敌人时只会跑、不开火（上面 kite_amove 的尾巴）。这是行为的问题，这次没改，要不要让它这时改成放风筝，等 Steven 定。
+- `--only` 还是只跑点了名的部分；kite_amove 现在不管前面跑了什么都能判，所以没改 `--only`。
+
+## 残血撤退边退边打（2026-12-14；偏差 290–）
+
+Steven：“让残血撤退的机枪兵边退边打”。中间改过几版（先是 0.5 起退、两档；又加了看打不打得过、看是不是在挨打），最后 Steven 要简单的：起退照旧 0.35，退的路上武器好了、敌人已经在射程里就打一枪，血太少就只跑。0.5 起退和“严格的放风筝条件”写过，按最后的要求删掉了；看胜负、看挨打那两版没写。
+
+### 改法（偏差 290）
+
+- `copilot/micro/behaviors/low_hp_retreat.py`：触发、往哪退、什么时候结束都不变（血量低于 `hp_threshold` 0.35、敌人在射程 +1 以内接管；退到部队后面或医疗运输机那里；敌人都在射程 +2 外结束）。只改了每一步发什么：
+  - 血量不低于 `run_below`、是地面单位：武器好了（`weapon_cooldown` 不超过 kite 的 `ready_loops` 3 loops）、有敌人已经在射程里（边到边，比射程再近 `FIRE_INSIDE` 0.25），就对血最少的那个发一次攻击，只打一枪；武器在冷却、或者射程里没人，就照旧往后退。
+  - 绝不为了打往前走：射程外（包括射程减 0.25 到射程之间）的敌人不打，接着退。0.25 是因为一边退一边下命令，命令生效前机枪兵还会往后走约 0.28（速度 3.15，一步 2 loops）。这是代码里的常数，不进配置（Steven 说除了开关和 `run_below` 别的不加）。
+  - 血量低于 `run_below`：只跑，和以前一样。退的中途掉到线下，从下一步起就不打了。
+  - 选目标、被游戏拒绝的目标的记忆都用 kite 的（`Kite.target_in_range` 加了一个 `slack` 参数，默认和以前一样）；registry 把同一个 kite 交给 low_hp_retreat。
+  - 空中单位不打，照旧只跑（飞回来的路线要绕开对空）。会边飞边打的大和、凤凰本来就在退的时候开火，不变。地面上没有边走边打的单位。
+- 配置 `behaviors.low_hp_retreat.fire_back: true`（false 就是以前那样只跑）、`run_below: 0.15`；`run_below` 大于 `hp_threshold` 时配置报错。
+- auto_join 的 `min_health` 不动，还是 0.35，和起退一样：退完（租约结束、STOP 停下）还在 0.35 以下的兵，auto_join 不会再把它派回去，不会来回拉扯。kite 照旧可以接管它（kite 没改）。
+
+### run_below 选 0.15（偏差 291）
+
+用 `--matchup hurt18,lings18`、`run_below` 设成 0.15（所以 0.18 的兵会开枪），开和关各 6 次（`runs/scenario-fire_back-20261214-150225`）：
+- 6 个 0.18 血的机枪兵对 2 个蟑螂：两边都是 36 个全死，蟑螂 0 个死；打出的伤害开 107.2、关 65.8（每次平均）。
+- 6 个 0.18 血的机枪兵对 4 个跳虫：死的开 8/36、关 14/36；跳虫死 24/24 对 22/24；活下来的残血兵 28/36 对 22/36；打完 3.6 秒对 4.8 秒。
+0.18 时开枪没有多死兵，所以取范围里低的那头 0.15。0.15 以下（`run` 那一项，0.10 血）一枪不打。
+
+### 场景 fire_back
+
+`uv run copilot scenario fire_back [--trials N] [--matchup a,b]`，一局、无人值守、非 realtime，在 arena 里用 debug 摆。每个试验在地图中间刷我们的机枪兵、用 debug 把血量设好，再在 9 格外刷敌人 A 过来；一方死光（再等 1 秒）或 15 秒结束。默认一轮 hurt、hurt_mm、close、win 各开关一次，再 drop、run 各开一次，约 50 秒。
+- hurt：6 个 0.30 血的机枪兵对 2 个蟑螂；hurt_mm：对 3 个机枪兵；close：7 个满血机枪兵对 3 个蟑螂（kite_amove 那一仗多一个兵，6 个几乎总是输）；win：10 个对 2 个蟑螂。
+- drop：第一个开枪的机枪兵开枪后用 debug 把血设到 0.10，之后必须一枪不打、还在撤退的租约里；它在那之前被打死（0.30 的机枪兵挨一下蟑螂就死），就换下一个开枪的。
+- run：0.10 血，一枪不能打。
+- 判 FAIL：试验没跑完；有一枪是在 `run_below` 以下打的；hurt 开着一枪没打；run 打了；drop 没掉下去、掉下去后还开枪、或者不在撤退租约里。谁赢只报数（value rows），不判。
+- 写这个场景时修了计数：看不见的单位原来算成被打死，清场也漏掉它们，剩下的敌人在下一个试验里把刚刷出来的兵打了。现在死亡用 `state.dead_units`，清场杀掉这个试验刷出来的所有单位，看不看得见都杀。在那以前的几次（`-144702`、`-144743`、`-145426`、`-145658`）数字不能用。
+
+### 证据（开 = 默认，关 = `fire_back: false`）
+
+- **hurt**（6 个 0.30 血对 2 个蟑螂，开关各 13 次，`runs/scenario-fire_back-20261214-145847` 5 次、`-151151` 8 次）：打出的伤害开 92.7、关 60.4（每次平均，多 53%）；两边都是 78 个全死，蟑螂一个没死（2 个共 290 血，6 个残血兵打不死）；一场都约 8.9 秒。开着时每次打 6–19 枪（`-151151`）。
+- **hurt_mm**（对 3 个机枪兵，5 次，`-145847`）：伤害开 53.4、关 48.0。射程一样，敌人很少站在射程减 0.25 以内，几乎不开枪（每次 0–2 枪）。
+- **close**（7 个满血对 3 个蟑螂，开关各 18 次，`-150007` 6 次、`-150118` 12 次）：
+  - 死的机枪兵开 65/126、关 63/126；蟑螂死开 45/54、关 39/54；打出的伤害开 419、关 388。
+  - 15 秒时还没打完的开 7/18、关 14/18（关的时候残血兵一直跑不打，最后剩 1 个蟑螂拖着）。
+  - `-150118` 记了残血兵（掉到 0.35 以下的）活下来多少：开 16/57（28%），关 30/70（43%）。按个数算，死在残血状态的开 41、关 40，差不多；比例低是因为关的时候仗拖得长，掉到残血的兵更多。
+  - 另外 6 打 3（`-145847`，5 次）：死的开 27/30、关 23/30，蟑螂死 6 对 5。
+- **win**（10 个满血对 2 个蟑螂，开关各 13 次，`-145847`、`-151151`）：死的开 12/130、关 14/130；挨的伤害 74.8 对 80.5（每次平均）；打完约 5.1 对 5.3 秒。
+- **drop**、**run**：每次都对（drop 掉下去以后 0 枪、还在撤退租约里；run 0 枪）。
+- **lowhp --compare**（一个残血机枪兵挨打）：开 `runs/scenario-lowhp-20261214-151348` PASS，开着行为的 5 次都活、挨的伤害 0；关 `-151411` 也是 5 次都活、平均挨 2.4，有一次租约跑满 46/45、结束时离敌人更近，判 FAIL。这是旧行为本来就有的偶发（2026-11-26 “尺子”那一节里 m-lowhp 第 5 次也是 46/45），这次关掉 fire_back 正好碰上。
+- **kite_amove 和 t-arena 整组**（lowhp、join、kite_amove、fire_back、storm）：
+  - 开：`runs/scenario-together-t-arena-20261214-151504`、`-151542` 都 PASS（各约 34 秒，两次数字一模一样）。kite_amove 8 个试验死 6、6、0、2、6、6、0、4，第 6 个（amove）16.6 秒打完。
+  - 关：`-150949` PASS，kite_amove 死 6、6、1、4、6、6、1、5，第 6 个 10.4 秒。
+  - 只跑 join、kite_amove 两部分：开 `-151045` PASS（死 6、6、0、2、6、6、0、4，第 6 个 17.9 秒）；关 `-151111` PASS（死 6、6、1、2、6、5、0、3，第 6 个 20.1 秒还在打）。
+  - 结论：kite_amove 基本不变。idle、amove 那几场 6 打 3 两边都是全死；上一节说的尾巴（最后几个残血兵只跑不打）现在会开枪，第 6 个试验两种跑法都在 20 秒内打完。
+  - 第一次跑整组（`-150735`）fire_back 的 drop 判 FAIL：挑中的机枪兵在血量设下去以前被蟑螂打死了。改成换下一个开枪的以后，同样的局（数字一样）过了。
+- 其他碰到 low_hp_retreat 和 kite 的：`air_micro`（`runs/scenario-air_micro-20261214-151933`）、`zerg_lowhp`（`-152009`）、`kite --compare`（`-152033`）都 PASS。
+- 单测 `tests/test_fire_back.py`（11 条）：武器好了、敌人在射程里就打一枪，冷却中就退；`ready_loops` 的边界；打射程里血最少的；射程外（含最后 0.25）不打、往后退；`run_below` 以下只跑；开关关掉、没有 kite（单独的 LowHpRetreat）、空中单位都只跑；触发和结束不变；游戏拒绝过的目标两个行为都不打；registry 给的是同一个 kite；走一遍 pipeline：先一枪，再退，退完 0.35 以下的兵 auto_join 不派回去，旁边满血的照派。
+- 检查：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 2933 条全过（96 秒）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（`copilot/micro/registry.py` 是核心），没跑整个 lean，只跑了上面碰到 low_hp_retreat、kite 的场景。
+
+**偏差**：
+- 290：设计里 low_hp_retreat 只跑；现在地面单位退的路上会打（Steven 2026-12-14 要的）。`FIRE_INSIDE` 0.25、只管地面、用 kite 的选目标是我定的。
+- 291：`run_below` 0.15 是按上面的测量定的。
+
+### 已知问题、没做的
+
+- 对射程一样或更远的敌人（机枪兵、追猎者）几乎不开枪：它们很少站进射程减 0.25 以内。只有对射程短的（蟑螂、跳虫、狂热者）才明显。
+- close 那种势均力敌的仗，开着时残血兵活下来的比例低（28% 对 43%），死的总数差不多，蟑螂死得多、打得快。Steven 说过“除非数字显示残血兵死得更多”才加严格的放风筝条件；按个数算没有多死，所以没加。要不要加等 Steven 看了数字定。
+- 退完的兵停在原地（STOP）。auto_join 不派它（0.35 以下），kite 照旧可以接管。
+- 都是 debug 摆的小仗、非 realtime，真对局要 Steven 看（`docs/manual-test.md`）。
+
+## 一次性完整模拟局可以跑 8 分钟（2026-12-14）
+
+Steven 觉得模拟局里战斗“还没有看出来点眉目，就结束了”。原因是我只设了 10 和 12 分钟游戏时间（`--minutes`），不是 4 分钟上限：模拟局不按真实速度，10 分钟游戏约 2.7 分钟墙钟。他同意“Allow 8 minutes”，并说“战斗可以提前结束，根据情况”。
+
+- `copilot simtest --long`：这一局最多 `limits.long_wall_s`（480 秒）墙钟，不是 `max_wall_s`（240）。游戏一分胜负（电脑投降、我们输）就结束，8 分钟只是上限。
+- 只给在 Steven 试玩前跑一次、看一整局怎么走的模拟局用。套件里的项目仍然 4 分钟：`tests/test_suite.py` 检查 `config/suites.yaml` 里没有 `--long`。
+
+## 模拟玩家打到对方家里就不动了；运输机躲在家里（2026-12-14）
+
+Steven 看 `simtest --long` 的机枪兵局：“对方投降之后，我们这边也不进攻了，就死在那里”，“运输机就在那卡在一起，兵也卡在一起，为什么不进攻啊？”，“运输机从来都不动”“就躲在家里，躲在后方”。
+
+- **电脑没有投降**：`runs/simtest-terran-20261214-162442-2` 的回放从电脑那边看（`docs/reinforce-spikes/s11a_surrender_replay.py`，证据 `runs/spikes/s11a-surrender-simtest-terran-20261214-162442-2-*`）：15:38 起它的兵不到我们的 10%，到 22:39 还有 1 个孵化场、6 个建筑，没打字、没退出。那局到 8 分钟上限由我们离开（Defeat）。他看到的投降对话框是同时在跑的大和局（16:28 电脑退出，Victory）。电脑退出我们是抓得到的：`Client status changed to Status.ended`、`Result ... Victory`，之后测试局的窗口约 1.5 秒就关（他自己的局停 5 秒）。
+- **兵为什么停**：模拟玩家（`scenarios/sim_army.py`）判断“到了”用的是全军的中心，副驾在家里架起来的坦克和刚造出来的兵把中心拉在后面，于是一直“没到”，每 5 秒对站在原地的兵再下一次同一个 A 地板；而且它只认识敌人的出生点和见过的主基地，别的建筑不去找。改成：建筑目标打到没了为止；地点目标是离得最近的那个单位到了 `arrive_radius`、那里没有值钱的敌军（不算巢虫、幼虫）就算到了；然后去最近的已知敌方建筑，再去没看过的出生点，再去地图上别的矿点（不是我们和盟友的，`hunt`）。同一种子重跑 `runs/simtest-terran-20261214-164206`：拆完主基地去了别的分矿，15:06 电脑退出，Victory，墙钟 335 秒。
+- **运输机**：攻击时支援单位跟的是全部战斗单位的中心，同样被家里的坦克拉住。改成跟离目标最近的那一半战斗单位的中心（`front`）；“support ahead of the army”也按这个量。
+- 只改测试工具（模拟玩家），副驾的行为没变。`copilot suite lean --changed`：24 项全过（`runs/suite-lean-changed-20261214-164807`）。
+- 顺手：教练的“敌人太多，别添油”Steven 看不懂（“别添油是什么意思？”），改成“敌人太多，先别上，兵齐了再打”（`config/messages.zh.yaml` 的 `join_outnumbered`）。
+
+## 残血兵：“跑不掉就别跑”试过、丢了；血再少也边退边打（2026-12-14；偏差 292–293）
+
+起因：两局完整模拟局里 533 次残血撤退，99 次以兵死结束，都在开始撤退后 2 秒内（68 次在 0.5 秒内）。Steven：“如果血太少，撤退就没有必要了？……英勇的死其实有时候也是有价值的”，又说“那残血单位打不掉就别跑了，做”。
+
+### 偏差 292：“跑不掉就站着打”，做了，数字更差，没合并
+
+一个子代理在单独的分支上做了（提交 73e9764，没进 master）：有一个打得到它的敌人已经把它放在自己射程里、而且一下的伤害（游戏数据读的，蟑螂打机枪兵 16）不小于它剩下的血加护盾，就不撤，接着打。`fire_back` 场景开关对比（`runs/scenario-fire_back-20261214-170725`、`-170953`、`-171207`，从那个 worktree 拷过来了）：输赢一样，残血兵多死 4 个，残血兵打出的伤害少 14%（势均力敌那一仗少 32%，三次都是）。原因：撤的路上本来就在开枪（偏差 290），站着的兵一直在蟑螂射程里死得更快，跑的兵让蟑螂追或换目标；“跑不掉”的判断也粗（不看那个敌人在打谁、武器好没好）。Steven：“丢掉，试小改法”。分支删了，结论记在这里。
+
+### 偏差 293：`run_below` 0.15 → 0，血再少也边退边打
+
+小改法：以前血低于 15% 只跑不打（偏差 291），现在照样跑，武器好了、敌人已在射程里就开一枪。`fire_back` 加了 `hurt10`、`lings10`（6 个 0.10 血的机枪兵对 2 蟑螂 / 4 跳虫，不在默认计划里），配置文件把 `run_below` 设成 0 跑开和关（关 = 只跑，和以前 0.10 时一样）：
+
+| 仗 | 次数 | 死的机枪兵 打/只跑 | 杀的敌人 | 打出的伤害 |
+| --- | --- | --- | --- | --- |
+| hurt10（对 2 蟑螂） | 6 | 36/36 | 0/0 | 589/410 |
+| lings10（对 4 跳虫） | 6 | 27/36 | 23/14 | 827/669 |
+
+势均力敌（close，7 对 3 蟑螂）和稳赢（win），`run_below` 0 和 0.15 各跑一次比开着的那一半，合计 18 次：close 死 60 对 64、杀 51 对 47、伤害 7778 对 7458（两次里关着的那一半作对照：65 对 67，噪声在这个量级）；win 一样（6 对 6）。`runs/scenario-fire_back-20261214-203509`（0）、`-203509-2`（0.15）、`-203638`（0，close 12 轮）、`-203638-2`（0.15，close 12 轮）。
+
+所以默认 `run_below: 0.0`（`config/default.yaml`、`copilot/config.py`）。档位的机制还在：`drop`、`run` 两项在配置没有档位时自己设 `TIER_RUN_BELOW` 0.15，照旧检查“掉到档位下只跑不打”。`tests/test_fire_back.py` 加了“默认血再少也开枪”。
+
+Steven 接着说要分近战和远程。现在已经分了：残血撤退只管射程 4 以上的远程兵，近战兵（跳虫、狂热者）不撤；风筝只对近战或射程更短的敌人。数据也是这样：对跳虫边退边打活下来 9/36，对蟑螂跑不跑都全死。远程对射程更长的远程、近战对近战，先不加规则（理由见对话：撤的路上照样开枪，站着更差）。
+
+## 航母：后期航母 build、教练把航母算进兵力、航母放风筝（2026-12-14/15；偏差 300、301）
+
+Steven：“我想玩一个航母的战术，可能一个可以 1V 好几个的”；问清楚后是“航母打大部队”“1v3 比如”，选了“都做，先做航母战术”（1v3 模式见下一节）。偏差号从 300 起：master 已经用到 297，另外两个子代理的 worktree 还开着；合并时如有重号再改。
+
+### build：`masscarrier`
+
+已有的 `carrier`（2026-12-04，Ayzen 的天空神族，约 5:40 停，4 个航母进攻）是中期打法。新加 `builds/protoss/masscarrier.yaml`，打大部队的后期打法：Spawning Tool 179316（Probe，“Beginner Skytoss”，Kenosua，PvX，5.0.11，162 票 100%），和 187114（herpsherp）对过。49 步：二矿、两个星门、舰队航标、锻炉，三矿、四矿、五矿，各矿光子炮和护盾充能器，空中攻击一、二级，后来再加三个星门。兵种 航母 10 : 虚空 1；军队 `carrier`、`tempest`（加 2 个风暴）。计划：守二矿；5:10 守三矿（“开三矿了，光子炮、护盾充能器和航母守三矿”）；8 个航母、空攻一级好了进攻敌人三矿（“八个航母、空中攻击一级好了，进攻”）。枚举都在已装的 burnysc2 里查过（CARRIER、INTERCEPTOR、FLEETBEACON、SHIELDBATTERY、PROTOSSAIRWEAPONSLEVEL1/2、WARPGATERESEARCH、TEMPEST 等）。`builds/protoss/README.md` 加了一行。
+
+模拟局一次（风筝规则之前）：`copilot simtest --race protoss --build masscarrier --vs zerg --difficulty Harder --ai-build Power --map Simple96 --minutes 11 --long`，`runs/simtest-protoss-20261214-212107`：
+
+| 项 | 结果 |
+| --- | --- |
+| 结果 | 11:00 时间到，平局；墙钟 214 秒 |
+| build | 49 步做了 42 步（下一步是气矿）；模拟玩家放弃 1 步（10:30 的五矿） |
+| 时间 | 二矿 1:34，星门 2:36，虚空 3:33，第二星门 4:01，舰队航标 4:23，锻炉 4:34，航母 5:08 / 5:43 / 6:05 / 6:39，三矿 5:53，空攻一级 6:42，第三星门 8:17，空攻二级 9:30，四矿 9:53 |
+| 兵 | 航母 11、虚空 2 |
+| 教练 | 5:10 “开三矿了……”，5:44 “兵力占优，可以提前打”，10:05 进攻；约 8:02 一次“敌人太多，先别上” |
+| 指令 | 发 481，回 480，拒 0，丢 1（钱花掉了）；从没卡人口；on_step p95 10 ms |
+
+模拟玩家比原 build 慢 20–50 秒，和以前的 build 一样。
+
+### 偏差 300：教练、增援、自动加入把航母和虚空算进兵力
+
+游戏数据里航母和虚空没有武器（射程 0，冷却 -1）。`copilot/micro/strength.py` 只算对地射程大于 0 的单位和支援单位，所以教练的计划（打还是守）和增援把我们的航母、虚空当成 0：8 个航母也说兵力不够。改成：数据里没有对空武器、`threats.weapon_ranges` 里有对地射程的（航母 8、虚空 6）也算。auto_join 以前单独算这两样（`_air_only`），结果不变。`Strength.of_config` 多了 `threats` 参数，`pipeline.py` 的教练和增援、auto_join 都传进去。设计里没有这一条。单测 `tests/test_plan.py::test_carriers_and_void_rays_count_by_threats_weapon_ranges`。
+
+没做的（要 Steven 定）：教练按造价比兵力，不知道敌人一支没有防空的地面部队打不到航母。
+
+### 偏差 301：航母放风筝
+
+Steven：“风筝不碰航母 为啥呀？我觉得航母才是最适合做放风筝的呀，打完就跑一下，防止母舰被打呀”。规则讲给他后：“按这个做”。看了刺蛇的结果，选“只躲比它慢的防空”。又说“血少了，躲这个肯定有的哈”（有：`low_hp_retreat.air` 本来就管航母），“小飞机的损失不考虑”。
+
+规则（`kite`，`carrier: true`，`carrier_types: [CARRIER]`），全部成立才接手：
+
+- 先放完飞机：拦截机在外面、有它能打的敌人在射程 8 + 0.5 内，连续 `carrier_launch_s`（2 秒）。航母每 6 帧放一架，8 架 1.9 秒，移动命令会打断放飞机：第一次跑场景时风筝一接手只放出 1 架，25 秒只打了 4 点伤害。
+- `carrier_leash`（14，中心到中心）内有它能打的敌人。
+- 有敌方防空（单位、导弹塔、孢子、光子炮）在它的对空射程 + `carrier_margin`（1）内，边到边，而且没有一个比航母快（`speed_margin`，和别的兵种风筝同一条）。
+- 动作：往后退一步，落点离最近的、它能打的敌人不超过 `carrier_leash - carrier_leash_margin`（13）。退到这里拦截机还在打。
+- 结束：防空都在射程 + 1 + `carrier_release`（2）外，或有一个更快的到了附近，或拦截机回来了，或牵引距离内没敌人。结束后接着执行你原来的命令。
+
+航母在游戏数据里没有冷却，原来的风筝规则（武器冷却时退、好了打）用不上，所以单独写了这条。
+
+场景 `copilot scenario carrier_kite`（新，4 局，墙钟 20 秒，`runs/scenario-carrier_kite-20261215-*`；加进了 lean 套件 air_micro 后面，covers `kite`、`kite.carrier`）。“航母掉血”只算航母本体的血和盾，不算拦截机：
+
+| 局 | 航母掉血 | 航母 | 打出的伤害 | 说明 |
+| --- | --- | --- | --- | --- |
+| leash（测量，风筝关） | 0 | 活 | 123 | 放飞机的距离 10.23（中心到中心）= 8 + 航母半径 1.25 + 雷兽 1.0，所以射程 8 对，`threats.weapon_ranges` 的航母去掉“待核实”；航母往外走，拦截机到 14.85 和 15.49（两次）还在打，所以 `carrier_leash` 取 14 |
+| 导弹塔，风筝开 | 7.6 | 活 | 250（25 秒） | 先放完飞机，退出导弹塔射程，拦截机接着打 |
+| 导弹塔，风筝关 | 450 | 死 | 271（17 秒） | |
+| 4 个刺蛇，风筝开 | 42.8 | 活 | 4 个全杀（13 秒） | 刺蛇 3.15 比航母 2.62 快：风筝不接手 |
+
+速度那一条加之前，刺蛇局开和关的对比：退的那局掉 154 血、25 秒杀 2 个；不退的掉 41、14 秒杀 4 个。退也甩不开刺蛇，航母一动拦截机打得少。
+
+Steven 说“敌人默认应该打它的小飞机”：航母本体不在射程里时是这样；本体进了射程，敌人就打本体。导弹塔风筝关的那局，拦截机就在导弹塔旁边，导弹塔还是一直打航母，打到航母死。风筝要做的就是把本体挪出防空的射程。
+
+单测 `tests/test_air_micro.py`：慢的防空（不在菌毯上的女王）退、不出牵引距离、先放完飞机（中间断开超过 8 帧重新计时）、快的防空（刺蛇）不退、没有拦截机在外面或关掉时不管、导弹塔也算。新配置项在 `config/default.yaml` 的 `kite` 下：`carrier`、`carrier_types`、`carrier_leash`、`carrier_margin`、`carrier_leash_margin`、`carrier_release`、`carrier_launch_s`。
+
+## 1v2、1v3：一个人打两个、三个电脑（2026-12-15；偏差 302）
+
+Steven：“我想玩一个航母的战术，可能一个可以 1V 好几个的”，“1v3 比如”，问要不要加 1v3 模式时选“都做，先做航母战术”。
+
+- 模式：`--mode 1v2`、`--mode 1v3`，开局窗口的 MODE 也多了这两个。设计里只有 1v1 和 2v2（后来 3v3、4v4 只是接受、没有地图）。`config.TEAM_SIDES` 换掉了 `TEAM_SIZES`：每个模式两边各几个人（1v3 是 (1, 3)），`allies_in`、`opponents_in`、`players_in` 从它算。1v2、1v3 没有盟友：`--ally` 会被拒绝（“--ally: none in 1v3 (you alone against 3)”），开局窗口不显示盟友那几行，只多一到两行对手。
+- 地图：`copilot maps make-team MAP 1v3`（或 `1v2`）在 `Maps\Teams\MAP_1v3.SC2Map` 的脚本里把 2、3、4 号设成盟友（共享视野），都是 1 号（我们）的敌人。打印的那一行原来写死了“players 1 and 2 against 3 and 4”，现在按模式写（`team_maps.sides`：“player 1 alone against 2, 3 and 4”）。这台电脑上给 Flat64 和已有 2v2 版本的 8 张四人图（FearandFaithLE、FieldsofDeathCE、NewBedofChaosLE、ReclamationLE、RhoskallianLE、RustBucketLE、UndercurrentLE、Yellowjacket）各做了 `_1v2`、`_1v3`，读回 Flat64_1v3 的脚本核对过盟友和敌人。不写 `--map` 时用 `game.team_maps` 的 `Flat64_1v2`、`Flat64_1v3`。
+- build：神族在 1v2、1v3 默认 `masscarrier`（`config/races/protoss.yaml` 的 `default_builds`）；人族、虫族没有专门的，用第一个对手的默认。
+- 结果、教练、起点和 2v2 一样：一边没人了游戏就结束；对手种族不同时 build 和对阵按第一个对手。
+- 测试：`tests/test_teams.py`（配置和命令行的阵容、错误、玩家列表、描述）、`tests/test_team_maps.py`（1v3 的盟友和敌人、做图、`sides`）、`tests/test_launcher.py`（每个模式的地图、1v3 的命令和描述“1v3: protoss alone vs ...”）、`tests/test_gui.py`（1v3 时没有盟友行、两行对手）、`tests/test_race_protoss.py`。
+- 文档：README（两种语言）、`docs/usage(.zh).md` 新的“1v2、1v3”一节、`docs/setup(.zh).md`。
+- 两局模拟局（`copilot simtest --race protoss --build masscarrier --mode 1v3 --vs ... --map RhoskallianLE_1v3 --minutes 14 --long`）：模式本身通了（三个电脑、盟友和敌人对、结果和阵容写进摘要），masscarrier 在 1v3 里撑不住：
+
+| 对手 | 结果 | 墙钟 | 第一次被打 | build | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 虫、人、神 Medium（`runs/simtest-protoss-20261215-083128`） | 8:35 输 | 199 秒 | 3:01 | 13/49 步 | 4:02 时只有 1 使徒、1 追猎、1 虚空；农民 5:15 从 31 掉到 9；一个航母也没出 |
+| 虫、人、神 Easy（`runs/simtest-protoss-20261215-083527`） | 9:51 输 | 204 秒 | 2:56 | 13/49 步 | 主基地（星门在那里）5:00 前没了；之后模拟玩家攒到 2533 晶矿什么也不造：下一步等人口 43，又没有星门 |
+
+  这个 build 是 1v1 的贪开局（1:35 开分矿，3:33 才有第一个虚空），1v3 时三个电脑 3 分钟就来。模拟玩家只按 build 走、不会补防守，所以这两局只说明开局不够稳，不说明 Steven 自己打会怎样。1v3 要不要一个更稳的开局，由 Steven 定。
+- 和 `claude/2v2-teammate` 分支可能冲突：它也改了 `copilot/teams.py`、`copilot/team_maps.py`、`copilot/gui.py`、`copilot/config.py`。
+
+## 三个新 build、航母残血撤退、1v3 的对手和地图（2026-12-15）
+
+### 航母残血撤退：已经有了
+
+Steven：“航母本体受伤害，我觉得如果超过一定的比例，就要撤退。这个东西我不知道是属于风筝还是属于另外一个”。这属于“残血撤退”（`low_hp_retreat`，偏差 241 起就管有武器的飞行单位），不是风筝。它用 `threats.weapon_ranges` 认航母，护盾加血低于血量上限的 `hp_threshold`（0.35）就撤：航母 300 血 150 盾，低于 105 撤，也就是盾没了、血不到三分之一。问 Steven 要不要给航母单独早点撤，他选“保持 35%”。以前没有航母的单测，加了 `tests/test_air_micro.py::test_a_hurt_carrier_pulls_back_too`。实局里也见到了：下面 Macro 那局 8:33 一个航母血 0.33、盾 0，被拉回来。
+
+他又问“风筝的时候，是不是优先攻击那些稍微攻击距离远一点的？”：不是，风筝开枪打射程内血最少的（`kite.py` 的 `target_in_range`）。问他要不要改成先打射程远的，他选“保持血少的先打”。两处都没改代码。
+
+### 三个 build
+
+Steven：“三个 build（神族打人族的航母、人族机械化打虫族、风暴加母舰的后期） 可以加”。在 Spawning Tool 上找（它的 `query=` 参数不起作用，`name=` 才能按标题筛）。模拟局都是 `copilot simtest --race R --build KEY --vs RACE --difficulty Harder --ai-build Power --map Simple96 --minutes 11 --long`：
+
+| key | 来源 | 结果 | 墙钟 | build | 时间（模拟玩家） |
+| --- | --- | --- | --- | --- | --- |
+| `tvzmech`（人族打虫族） | 194356，JimPanzee，“TvZ 3cc into BC Mech”，5.0.11，16 票 100%（TvZ 机械化里票最多的）；对照 199087 | 10:50 赢（`runs/simtest-terran-20261215-184309`） | 190 秒 | 60/63 | 三矿 2:53，聚变核心 4:11，大和 5:02 / 6:12 / 7:17，军械库 6:37，坦克 7:13，载具攻击一级 7:38，进攻 9:32 |
+| `pvtcarrier`（神族打人族） | 121421，zuka，“PvT - Carrier & Zealot Macro”，4.11.0，32 票 96%（PvT 航母里没有 5.0.x 的）；对照 135403 | 11:00 平（`runs/simtest-protoss-20261215-184657`） | 167 秒 | 41/43 | 星门 2:45，先知 3:29，舰队航标 4:15，航母 5:08 / 5:32，三矿 5:46，冲锋 7:52，空攻一级 7:54；造了 10 个航母 |
+| `tempest`（神族打虫族，风暴战舰加母舰） | 150068，Harstem 的风暴战舰开局，4.11.0，22 票 100%，到 6:30；母舰以后是我们加的 | 11:00 平（`runs/simtest-protoss-20261215-185014`） | 188 秒 | 32/33 | 星门 2:42，先知 3:29，舰队航标 4:18，三矿 4:52，风暴战舰 5:04 / 5:19，空攻一级 5:43，虚空 5:58，光束加速 6:28，母舰 8:09，进攻 9:38，空攻二级 10:00；9:38 攒了 3105 晶矿（player_stalled） |
+
+- `tvzmech`：来源列了 4 个轨道，那时只有 3 个基地。第 4 个轨道被当成第四个基地，教练就跳过了“第四个基地”那一步（`tests/test_coach_steps.py` 发现的）。去掉了这一步。模拟局用的还是改之前的文件，模拟玩家放弃的就是这一步（“6:35 ORBITALCOMMAND (no maker free)”）。坦克那一阶段原来写 `when: {SIEGETANK: 2}`，架起来的坦克是另一种单位，不算（`tests/test_race_terran.py`），改成 6:20。Mag-Field Accelerator 没写进去：我们的人族研究表里没有，来源的录像是 2020 年的，5.0.17 里不一定有。
+- `tempest`：Spawning Tool 和其他地方都没找到同时有风暴战舰和母舰的 build（Liquipedia 返回 429）。6:30 以前按 150068（Harstem 的风暴战舰开局，kerimovich 抄录，4.11.0，22 票 100%）；母舰、更多风暴战舰、空攻二级是我们加的，文件里写明了。模拟玩家能从主基地造母舰。晶矿用不完：风暴战舰和虚空都吃气，来源后面靠传送门和狂热者花晶矿，我们换成了母舰和风暴战舰；要不要加回狂热者或光子炮，等 Steven 打过再说。
+- 枚举都在 burnysc2 里查过（CYCLONE、WIDOWMINE、THOR、FUSIONCORE、HIGHCAPACITYBARRELS、TERRANVEHICLEWEAPONSLEVEL1/2、TERRANVEHICLEANDSHIPARMORSLEVEL1/2、TEMPEST、MOTHERSHIP、VOIDRAYSPEEDUPGRADE、CHARGE、TEMPLARARCHIVE 等）。两个 build 的 README 各加了一行。
+
+### 1v3：对手晚点进攻、地图
+
+Steven：“一打三的测试，你是不是要考虑让敌人的策略不要那么早进攻？或者要求他们放地图，选那种地图上有路障的，或者选导矿地图 不是所有地图都适合1打3的”。
+
+- 对手：电脑的 build 选 Macro（先发展经济，晚点打）。同样三个 Medium、同一张图（RhoskallianLE_1v3），masscarrier：
+
+| 电脑的 build | 结果 | 墙钟 | 第一次被打 | build | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 随机（上一节） | 8:35 输 | 199 秒 | 3:01 | 13/49 | 没出航母 |
+| Macro（`runs/simtest-protoss-20261215-183931`） | 14:00 平（时间到） | 340 秒 | 3:15 | 46/49 | 四矿，14:00 人口 186/200、部队 116；造了 18 个航母；11:03 进攻；风筝接手航母 30 次（12:27 起），残血撤退拉回一个航母 |
+
+- 地图：装着的四人图（Ladder2026-2v2 的 9 张）都是 2v2 图，出生点两两挨着，1v3 时很可能有一个电脑就在旁边。Melee 包的 Flat48/64/96/128 是四个角。没有岛矿图。有没有路障没查（要读地图的地形）。给 Flat96、Flat128 做了 `_1v2`、`_1v3`。同样三个 Medium（随机打法）在 Flat128_1v3 上（`runs/simtest-protoss-20261215-184636`）：14:00 平（时间到），墙钟 297 秒，30/49 步，7 个航母、11 个虚空；8:00 丢了二矿，12:00 丢了三矿，之后一直被打、攒着钱（两次 player_stalled）。比 2v2 图上 8:35 输好，但不如 Macro 那局。所以 `game.team_maps` 的 1v2、1v3 默认改成 `Flat128_1v2`、`Flat128_1v3`（原来 Flat64，最小的四角图）；`docs/usage(.zh).md` 写了电脑选 Macro 会晚点打。
+- 电脑默认的打法没改（还是随机），开局窗口里每个电脑都能选 Macro。
+
+## 1v2/1v3 电脑默认 Macro；全空军时教练只算防空、空军先打防空（偏差 305、306，2026-12-15）
+
+合并 master 时改了号：master 的偏差 304 是“关键建筑没了，教练提醒补”，所以这里原来的 304、305 改成 305、306（提交 8db3d3a 的说明里还写着 304、305）。
+
+### 1v2、1v3 的电脑默认 Macro
+
+问 Steven “1v2、1v3 的电脑默认用 Macro 打法吗？”，他答“默认 Macro”。新配置 `game.team_ai_builds`（默认 `{1v2: Macro, 1v3: Macro}`）：
+
+- 命令行：`--mode 1v3` 时没写 `--ai-build`、`--vs` 里也没写打法的电脑用它（`copilot/main.py`）。写了的照写的。
+- 开局窗口：切到 1v2、1v3 时把电脑的打法都设成它；再改也行。切回 1v1 时恢复 1v1 原来的打法，再切回 1v3 时恢复 1v3 里改过的（`mode_styles`，和每个模式记住自己的地图一样）。
+- 配置里直接写 `game.mode: 1v3` 加 `opponents` 的不受影响：配置读进来时已经分不出哪个打法是写出来的、哪个是默认（`with_overrides` 把整个配置展开了），所以只在命令行和窗口里用。
+
+### 偏差 305：出门的部队全是空军时，教练只算能防空的
+
+Steven：“教练算兵力时，还不知道没有防空的地面兵打不到航母”，问他后选“要，全空军只算防空”。`coach.plan.air_counts_anti_air`（默认开）：
+
+- 出门的部队（`Strength.army`）都会飞时，对面只算能打空中的（游戏数据里有对空射程，或者 `threats.weapon_ranges` 的对空射程：航母、虚空）和辅助单位（`support_types`：医疗运输机、渡鸦……）。狂热者、跑狗、坦克、蟑螂、农民不算（`Strength.against_air`）。
+- 这样可能算出对面是 0：看到了敌人但没有一个能防空。原来“没看到敌人”和“对面 0”是一回事（`theirs > 0`），现在分开：`seen` 是记着的敌人部队不为空。看到了、对面 0，就算我们占优（“可以提前打”、侦查说有 rush 时也照样能出门）。
+- 屏幕上 `PLAN:` 一行最后写 `[我们 vs 对面 AA]`。
+- 家门口的仗（`_weigh_home`）没改：那里还有防御建筑和女王，规则不同。
+- 原来航母和虚空的那个单测（偏差 300）的对面从 700 变成 600：对面的蟑螂打不到我们的航母和虚空了。
+- 只有单测（`tests/test_plan.py::test_an_air_army_counts_only_what_can_shoot_it`），没有场景：这是教练的话，场景测的是副驾发的命令。
+
+### 偏差 306：全空军时自动点防空（`air_focus`，`!aa`）
+
+Steven：“我觉得如果我们都是空军的话，那我们应该优先打那些能防空的单位啊”，问他怎么做，他选“新行为：全空军时自动点防空”。`copilot/micro/behaviors/air_focus.py`：
+
+- 谁：有武器的飞行部队（航母、虚空也算，射程按 `threats.weapon_ranges`），不含架起来的解放者。
+- 什么时候：你最后给它的命令是 A 地板，或者你没给过它命令；附近 12 格（`army_radius`）内我们的部队全会飞；射程 + 0.5 内有能打空中的敌人（单位和防空建筑都算，`Air.anti_air`），而且它打得到（维京打不到地面）。
+- 做什么：打那个敌人，血少的先打，目标还在射程里就不换（航母的小飞机不会每一步换目标）。没有了、或者来了地面兵就放手，恢复你的 A 地板（restore prior）。
+- 优先级 44：在放风筝（45）下面，风筝拉着的飞行单位还归风筝，但风筝开枪时也先打防空（`kite_too`，Kite.wire 拿到 air_focus 和开关）。为此 `Services` 加了 `enabled`（`Switches.enabled`），风筝看 air_focus 开没开。不占第 5 条的部队份额（`army_share: false`），一群航母可以同时换目标。
+- 第一次场景跑出来开和关一样（两次都是 13 秒打死机枪兵）。原因：航母 A 过去后自己锁定了狂热者，它的命令就变成“攻击那个狂热者”，`air_focus` 以为是你点的，不接手，直到狂热者死光。改成看你的命令（`note_human_command` 钩子记下你最后给每个单位的命令是不是 A 地板），不看单位现在的命令。你没给过命令的（auto_join 派去的、站着自己打的）看它现在是不是在打。
+- 场景 `copilot scenario air_focus`（`config/suites.yaml` 的 lean，放在 carrier_kite 后面）：两个航母，前面四个狂热者，后面四个机枪兵，都站着不动、都在航母射程里，人 A 过去。墙钟 23 秒：
+
+| 试验 | 机枪兵死光 | 打死狂热者 | air_focus 接手 |
+| --- | --- | --- | --- |
+| 开 | 3.9 秒 | 0 | 4 次 |
+| 关 | 13.1 秒 | 4 | 0 |
+| 旁边有我们的不朽，开 | 10 秒内没死光（3 个） | 4 | 0（不是全空军） |
+
+  第一版场景让机枪兵 A 向航母，它们停下来打小飞机，一直在航母射程外，狂热者死了才进射程，开关一样；改成都站着不动。
+- 单测：`tests/test_air_micro.py` 的三个（A 过去打防空、你点的/拉走的/有地面兵的不管、风筝挑目标）。`air_focus.kite_too` 只有单测（场景里风筝是关的），记在 `tests/test_suite_covers.py` 的 NOT_IN_LEAN。
+- 颜色 (255, 60, 160)，标签 `AI-aa`；README 的表、`docs/assists.yaml`、`docs/features(.zh).md` 都加了。
+
+### 1v3 用新的默认跑了一局
+
+`copilot simtest --race protoss --build masscarrier --mode 1v3 --vs zerg,terran,protoss --minutes 14 --long`，不写 `--ai-build`、`--map`：地图是 Flat128_1v3，三个电脑都是 Medium Macro（`runs/simtest-protoss-20261215-193944`）。14:00 平（时间到），墙钟 389 秒，45/49 步，20 个航母、4 个虚空，三个矿一直在，14:00 在开第四个。air_focus 接手 105 次（航母 89、虚空 16），被模拟玩家的命令拿回 13%（放风筝 15%）。两个自动标记：10:08 一个航母 30 秒里被拿回 3 次（模拟玩家一直在重新下命令）；12:08 一次恢复命令被拒（MOVE 跟着一个单位，NotSupported，是租约结束时恢复的命令，不是 air_focus 发的攻击）。和前面几局比：
+
+| 地图 | 电脑的 build | 结果 | build | 航母 |
+| --- | --- | --- | --- | --- |
+| Rhoskallian（2v2 图） | 随机 | 8:35 输 | 13/49 | 0 |
+| Rhoskallian（2v2 图） | Macro | 14:00 平 | 46/49 | 18 |
+| Flat128 | 随机 | 14:00 平，丢了二矿、三矿 | 30/49 | 7 |
+| Flat128（现在的默认） | Macro（现在的默认） | 14:00 平，三矿都在 | 45/49 | 20 |
+## 解放者不再自动架起（2026-12-14；偏差 297）
+
+Steven 玩完 `runs/20261214-204641`（人族 fastbc 对虫族 Harder Power）后说：“我们人族那个可以自动架起的飞机，感觉很多时候架的都不是个位置啊。这种自动驾驶反而丧失了灵活性”，然后“拿掉解放者”。
+
+那一局的记录：自动收放把解放者架下去 8 次，5 次是“停下 2 秒就架”，3 次是“路上碰到敌人就架”；Steven 4 次下命令把它拉走，其中 2 次是刚被架下去马上又被他收起来（`undeploy: your order`）。坦克和寡妇雷那局没出问题。理由：坦克架在大部队后面、雷埋在前面有简单的规律；解放者的价值全在圈放在哪（农民线、路口、分矿），这是玩家的战术选择，副驾只会放在“部队前沿前 4 格”。架下去以后打不了空中、挪不了，放错比不放还差。
+
+改动：`macro.auto_deploy.units` 每一行多一个 `auto`（默认 true，`copilot/config.py` 的 `DeployUnitConfig`），解放者那一行 `auto: false`（`config/default.yaml`）。`auto: false` 的那种兵自动收放完全不碰：不架、不收、不调位置、不算进 `deployed_types`。行本身留着（射程、形态这些数据别的地方还要用），改回 true 就是原来的行为。场景 `terran_deploy` 照旧测解放者那一行，自己把 `auto` 打开；`tests/test_auto_deploy.py` 里解放者的几条测试用打开了的配置，另加 `test_the_liberator_is_yours_by_default`（默认停下来不架）。
+
+## 侦查汇报只说新的（2026-12-14；偏差 294）
+
+起因：Steven 那局（`runs/20261214-204641`，人族打虫族）教练的 `scout` 规则说了 14 次“看到了：……”（5:07 到 20:52），每 60 秒把见过的敌方建筑整串再念一遍，越念越长，最后是“看到了：五个气矿，已开分矿，六个孢子爬虫、五个脊针爬虫、三个进化腔……”。Steven：“前面那个发现敌方建筑的播报太烦人了”，三个改法都同意（“三个都改”）。
+
+### 偏差 294：`coach.scout.report_new_only`（默认开）
+
+- 只说上次汇报以后**新**看到的：
+  - 对面出生点以外落地的主基地比说过的多：“又开了一个分矿”（多两个：“又开了两个分矿”）。按主基地的 tag 记最后一次落地的位置，人族在家里造好再飞到分矿的指挥中心落地后也算。死了的不算；被打掉再在原处重建，总数没超过说过的，不说。
+  - 第一次看到的建筑种类：“新发现：感染深渊”。按形态归一（`base_form` 再加各族的 `canonical`：升起的兵营是兵营，折跃门是传送门，虫穴、主巢是孵化场，大飞龙塔是飞龙塔）。
+  - 两样都有就合成一句：“又开了一个分矿，新发现：血池”。
+- 气矿、补给站/水晶塔、主基地本身、防御建筑（脊针、孢子爬虫，光子炮台，护盾充能器，导弹塔，地堡，渡鸦的自动机枪塔，先知的静滞结界；`scout.py` 的 `DEFENSE`，名字在 burnysc2 里查过）都不算新东西；任何东西的数量都不说。没有新东西就什么也不说，也不占 60 秒冷却。
+- 判断照旧（野建筑、2:30 前开分矿、没开分矿又有很多兵营），话一个字没改；它们说过的算已经说过：野建筑那句点了名的种类，早攻那句的兵营，“对面1:40就开了分矿”算一个分矿，野孵化场不算分矿。一键探路正在报的时候照旧不说，看到的也算说过。探路的“探路：……”“探路完：……”和 build 的侦查提醒没动。
+- 冷却和沉淀照旧：新东西看到后停 3 秒（`report_settle_s`），两次汇报至少隔 60 秒（`report_cooldown_s`）；冷却中看到的新东西留到下一次。
+- 屏幕上 `SCOUT:` 那一行（只能 ASCII）跟着说的走：不再列气矿数和最多的三种建筑（那会儿多半是爬虫），改成最近一次说的，`SCOUT: seen 0:00 ago | new 1:10: +1 base, Factory`。`nat 1:40`、`no nat`、`RUSH?` 照旧。
+- 英文同样：“They expanded again: one base, Newly seen: Gateway, Cybernetics Core”。
+- `report_new_only: false` 回到原来每次报全部（“看到了：两个气矿，已开分矿，一个兵营”），屏幕也照旧。
+
+那局按同样的建筑出现顺序重放（`tests/test_scout.py` 的 `test_stevens_game_says_each_new_building_type_once_and_nothing_else`；每样建筑当作在它第一次出现在汇报里的那一刻才看到，真实的第一次可能更早，被冷却压着），14 句长的变成 7 句短的，13:03 以后不再说：
+
+| 时间 | 说的 |
+| --- | --- |
+| 5:10 | 又开了一个分矿，新发现：血池 |
+| 6:42 | 新发现：蟑螂巢 |
+| 8:42 | 新发现：进化腔、刺蛇巢 |
+| 9:42 | 新发现：感染深渊 |
+| 11:00 | 新发现：毒爆巢、飞龙塔 |
+| 12:03 | 新发现：潜伏者巢穴 |
+| 13:03 | 新发现：雷兽窟 |
+
+之后的第二、三个蟑螂巢、第二个感染深渊、第二个血池、更多的气矿和爬虫都是数量，不说。
+
+- 规则 7：配置 `coach.scout.report_new_only`（`config/default.yaml`、`copilot/config.py`，引 Steven 原话），话在 `config/messages.zh.yaml` / `messages.en.yaml` 的 `scout_new`、`scout_new_bases`、`scout_base`；新单测 7 个（那局重放、气矿/补给/防御/数量不算、分矿按数量、飞过去的指挥中心、判断算说过、一键探路算说过、英文），原来那个改成开关关着时的整串；场景 `scout`（lean 里）66 秒在我们主矿边上给对面放一个指挥中心、一个工厂、一个光子炮台，查“又开了一个分矿，新发现：工厂”恰好一次、在 6 秒内，兵营（野建筑那句已经说了）和炮台不说，屏幕上有 `| new `。`config/changed.yaml` 不用改（`coach.{rule}` 已经把新键映射到 `coach.scout`）。
+- 文档：`builds/protoss/README.md`、`docs/manual-test.md`、`docs/features.md`、`docs/features.zh.md`、`docs/assists.yaml`（`copilot docs` 重写了 README 的功能表）。
+- 跑了：`copilot scenario scout`（神族）PASS，墙钟 27 秒（`runs/scenario-scout-20261214-212705`）：10.2 秒侦查提醒，35.4、60.5 秒两次“很久没看对面了”，62.1 秒“发现对面的野兵营：可能要早攻，先守”，69.6 秒“又开了一个分矿，新发现：工厂”，屏幕 `SCOUT: seen 0:00 ago | new 1:10: +1 base, Factory | RUSH?`。`copilot suite lean --changed`：25 项全过（`runs/suite-lean-changed-20261214-212800`，scout 32 秒；几项的 tries 大于 1 是两个游戏位都被别的会话占着在等）。ruff check、ruff format --check、mypy、`copilot docs --check` 全过，SC2PATH 指向空目录 pytest 2948 个全过（有一次 `test_gui.py::test_the_window_settles_whatever_its_size` 没过，单跑和再跑整套都过，跟这次改动无关）。人族、虫族的 `scout --race` 不在 lean 里，没跑。
+## 空中单位躲技能（2026-12-14；偏差 296）
+
+Steven 看自己那局（`runs/20261214-204641`）问“我们的大和怎么不会躲火蟑螂的攻击呢？”，同意三项都改（“三个都改”：空中单位躲打得到空中的效果、跃迁和大和炮中不打断、飞的路线按空中单位走）。那局 effect_dodge 接管了 SCV 52 次、陆战队 7 次，大和一次也没有：`eligible()` 把所有空中单位都排除了，可是破坏者的腐蚀胆汁、灵能风暴、核弹都打得到空中。
+
+### 改了什么（偏差 296）
+
+`copilot/micro/behaviors/effect_dodge.py`：
+- **空中单位也躲**（`behaviors.effect_dodge.air: true`），只躲打得到空中的效果：`threats.air_effects`（风暴、胆汁、核弹），不躲潜伏者的地刺（只打地面）。`air: false` 和以前一样只管地面兵。`air_skip`：架起来的解放者（动不了，租约管理器也会拒绝）和航母的拦截机（归航母管）。
+- **往哪飞**：同样的角度（正背着效果中心，±30、±60、±90 度）和长度（1、1.5、2 倍），但飞直线、不看地面能不能走，只要在可玩区域里（`copilot/micro/air.py` 的 `Air.clear`，和放风筝、残血撤退的空中单位同一套）。先找不飞进本来不在的敌方对空射程 + `air_margin`（1 格）的点；每个点都会飞进去时，照样飞出去（胆汁、风暴是一定挨的，对空只是可能挨）。已经在打它的对空不挡路：躲一下只有 2–3 格，离它近一点没关系（残血撤退的“不靠近”规则在这里会让被包围的大和哪儿也去不了）。
+- **不打断引导中的施法**：第一个命令是大和炮（YAMATO_YAMATOGUN 401）或战术跳跃（EFFECT_TACTICALJUMP 2358，两个号在 burnysc2 里查过，就是 `copilot/lease/models.py` 的 `CHANNELS`）的单位不躲。租约管理器的 `keep_channels`（偏差 247）对紧急请求放行，而躲技能是唯一的紧急行为，所以在行为里自己挡（`manager.py` 和 `config.py` 那两处注释写上了）。理由：大和炮引导时下的命令只会排在炮后面（偏差 245 量过），躲不了，副驾却以为在躲；跳跃本身就是玩家在躲。
+- **别的空中施法**（渡鸦的技能、凤凰的引力束、蝰蛇的吞噬、腐化者的腐蚀喷射）和别的命令一样会被打断，躲完按 `restore: prior` 恢复原来的命令。没量过。
+- 配置（`config/default.yaml` 和 `copilot/config.py`，引了 Steven 的话）：`behaviors.effect_dodge.air`、`air_margin`、`air_skip`，`threats.air_effects`。`config/changed.yaml` 加 `threats.air_effects: effect_dodge`（不然改它会跑整个 lean）。
+
+**偏差**：规格第 6 节写的是“every own ground unit”。现在空中单位也躲，路线不按地面寻路。
+
+### 量到的（场景 air_dodge，规则 3）
+
+- 游戏数据：钻地潜伏者（LURKERMPBURROWED）的武器目标是 Ground，所以地刺不打空中，`air_effects` 不放 LURKERMP。观察里效果的半径：胆汁 0.5、风暴 1.5，和配置的备用值一样。
+- 胆汁打得到空中：躲技能关着时，大和和维京各挨一发，各掉 60。胆汁从出现到落地 1.43 秒（loop ÷ 22.4）。
+- 风暴打得到空中：一个风暴（只看到一个效果）在地图上 5.62 秒，站着不动的大和和维京各掉 109.6（比通常说的 80 多，没深究；HT 的能量设成正好 75，不会有第二个）。
+- 核弹没量（要幽灵、幽灵学院和核弹，摆起来麻烦），按已知规则写进 `air_effects`，配置里标了待核实。
+
+### 场景 `copilot scenario air_dodge`（新的，`scenarios/air_dodge.py`）
+
+人族、竞技场、不按真实速度，别的微操都关着；我方单位由合成玩家 hold position（只有副驾会动它们），敌方的施法单位也 hold：
+- **bile**（开、关，`--trials` 每边几次，最多 3）：大和和维京隔 3.5 格，两个破坏者在 8.5 格外，各朝一个的中心放胆汁。
+- **storm**（开、关）：大和和维京隔 1.5 格，高阶圣堂往两者中间放风暴（两个都在里面）。
+- **jump**（开）：合成玩家让大和战术跳跃到 12 格外，同一步破坏者朝大和放胆汁。
+- **yamato**（开）：合成玩家让大和对 9 格外的雷兽放大和炮（射程里、机枪打不到），同一步破坏者朝大和放胆汁。
+- 另外每次在 10 格外放 3 个站着的陆战队（见下面“规则 5 的份额”）。
+
+结果（`runs/scenario-air_dodge-20261214-213839`，墙钟 22.5 秒，游戏 43 秒；lean 里那次 `runs/scenario-together-t-arena-20261214-214637` 的 parts/air_dodge 数字一样，4.1 秒）：
+
+| 试验 | 躲技能 | 挨打的（共 2 个） | 掉血 大和 / 维京 |
+| --- | --- | --- | --- |
+| bile | 开 | 0 | 0 / 0 |
+| bile | 关 | 2 | 60 / 60 |
+| storm | 开 | 2 | 41.1 / 27.4 |
+| storm | 关 | 2 | 109.6 / 109.6 |
+
+- 风暴开着也掉了一些：风暴一出现就开始掉血，大和要飞约 3 格（离开要 1.9 秒左右）。
+- jump：大和带着跃迁命令的 60 多步里，有 16 步胆汁就在它身上（在躲技能的触发范围里），躲技能一步也没拿它；跳到离目标 0.0 格，没挨打。
+- yamato：带着大和炮命令的 25 步里有 16 步胆汁在它身上，躲技能一步也没拿它；炮打出去了（雷兽掉 239.7）。大和挨了这发胆汁（60）：胆汁 1.43 秒落地，引导要 2.3 秒，躲也躲不了（命令只会排在炮后面）。
+- 整局躲技能的命令没被游戏拒绝过。
+- **对照**：把引导的检查临时去掉跑一次（`runs/scenario-air_dodge-20261214-214001`，没提交）：躲技能在跃迁中、大和炮中各拿了大和 3 步，跳的落点偏了 1.37 格，场景 FAIL。所以这个场景测得出这条规则。
+- lean 加了一项：t-arena 组里 storm 后面（两个都开 debug 升级），covers `effect_dodge`、`effect_dodge.air`、`rule3`；`tests/test_suite_covers.py` 的 FEATURES 加 `effect_dodge.air`。
+
+### 发现：规则 5 的份额（没改）
+
+第一次跑场景时只有大和和维京两个兵（`runs/scenario-air_dodge-20261214-213455`）：规则 5 一次最多给军队的 40% 租约（2 × 0.4 = 0.8，只能 1 个），维京先躲，大和等维京的租约结束（24 loop 后）才开始躲，被胆汁打中；风暴那次维京等大和。真对局里军队大，一般不卡；但只有一两艘大和（快攻大和，SCV 不算军队）时，两发胆汁同时来，只有一艘会躲。要改就得动租约管理器（紧急的不算份额），或者让躲技能的请求不算份额（`share=False`）：前者是核心改动，后者也会让一群陆战队挨风暴时一次躲更多，都是行为上的变化，这次没做，请 Steven 决定。场景里加了 3 个站着的陆战队，份额够两个兵同时躲。
+
+### 另外看到
+
+- 大和飞出风暴要 1.9 秒左右，躲技能的租约最多 1.5 秒（`max_duration_s`）：到点先恢复原命令（hold），同一步又被接管、接着飞（事件里 timeout 后同一个 loop 就 acquire）。没改。
+
+### 证据
+
+- 单测 `tests/test_effect_dodge.py`（加了 7 条，8 个用例）：大和在胆汁、风暴、核弹里都触发，医疗运输机在风暴里触发，地刺上的大和不触发（同一处的陆战队触发）；地面全都走不了时陆战队没路、大和照样飞出去，落点离开胆汁范围、到了就算完；`air: false` 时只有地面兵躲；架起来的解放者、拦截机不躲；带着大和炮或战术跳跃命令的大和不触发，带着移动命令的触发；整条流水线（`Game`）里跃迁中的大和没有租约、没有命令，移动中的大和被躲技能接管；正背着的方向飞进刺蛇射程时换一个角度；已经在刺蛇射程里的不挡路，被一圈刺蛇围住时照样飞出去。原来的“空中单位不躲”那条改成只测自己的效果、扫描、建筑。`tests/test_config.py`：`air` 默认 true、`threats.air_effects` 三个名字、拼错的效果名加载失败。`tests/test_changed.py`：`copilot/micro/air.py` 现在也映射到 effect_dodge，t-arena 组多了 air_dodge。
+- `copilot suite lean --changed`：9 项全过（`runs/suite-lean-changed-20261214-214412`：auto-terran、logcheck、sim-t-tvz211、t-arena 一局 6 项）。
+- 检查：ruff check、ruff format --check、mypy copilot spikes scenarios、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过。`tests/test_gui.py::test_the_window_settles_whatever_its_size` 在别的 agent 开着几个 SC2 时失败过两次，机器空下来单独跑通过（和这次改动无关：GUI 没动）。
+- 文档：`docs/assists.yaml` 的 effect_dodge 一行加了空中单位（`copilot docs` 重写了 README 的表），`docs/features.md`、`docs/features.zh.md` 加了“躲技能”一条和它的空中单位小节，`docs/manual-test.md` 加了【需人工】一节。
+
+### 没验证的
+
+- 没有真人对局。
+- 核弹打不打空中没量（待核实）。
+- 别的空中施法被打断再恢复，没量。
+- 躲开对空的路线只在单测里看过：场景里没有对空单位（破坏者、高阶圣堂、雷兽都打不到空中）。
+- 规则 5 的份额：少数几艘大和同时挨胆汁时只有一艘躲（上面），没改。
+## 建筑不再修在挨打的地方（2026-12-14；偏差 295）
+
+Steven 看了自己那局（`runs/20261214-204641`，人族对虫族 Harder，Simple64）：“如果我们的建筑能被敌人轻易打到，我们的农民却一直孜孜不倦地在同一个位置修房子”，然后“三个都改”。那局 8:32–12:00 auto_supply 一直把补给站放在同几个位置（[27,54] 10 次、[27,51] 9 次、[24,54] 6 次……），每个都在造的时候挨打，auto_cancel 取消（“SUPPLYDEPOT dies in 0.9 s; cancel keeps 75”），下一个又放回原地，超过 15 轮；SCV 躲技能 52 次（多半是破坏者的胆汁）。
+
+**做了**（`copilot/macro/danger.py`，新文件；`copilot/macro/placement.py`、`copilot/races/protoss_placement.py`、`copilot/races/protoss_supply.py`、`copilot/pipeline.py`）：副驾自己放的每个建筑都先过一遍安全检查。
+
+1. **丢过建筑的地方**：最近 `macro.placement.avoid_lost_s`（60）秒里，我们有建筑在那里被打掉、或者快被打掉被 auto_cancel 取消，`avoid_radius`（6）格以内不放新的。“丢了”的认法：一个我们的建筑不见了（不在自己的单位里，或者在 `dead_units` 里），而且它不见以前 5 秒内掉过血（`HURT_S`）。被打掉的和 auto_cancel 取消的都算；没挨打时取消的、升空的人族建筑（同一个 tag 变成飞行的）、肿瘤不算。记忆归 pipeline（`Copilot.danger`），每一步都更新，不管哪个行为开着；每丢一个写一条 `building_lost` 事件。
+2. **敌人够得着的地方**：看得见的、能打地面的敌人（单位和防御建筑，农民不算），射程用游戏数据的地面射程（`threats.weapon_ranges` 有更大的就用那个），破坏者再算上腐蚀胆汁的施法距离（游戏数据，9），加上它的半径、`threat_margin`（2）和建筑的一半大小（SC2 量射程就是边到边）。
+3. **哪里用**：auto_supply 的补给站（第一圈和偏差 285 的外圈都查）、神族的水晶塔（`find_pylon_spot` 每一档，筛在截成 `verify` 个以前；给断电建筑补的 `repower_spot` 也查）、auto_step 替你造的建筑（`building_spot`）和新基地（下一个分矿不安全就是没位置，等）。气矿、折跃不查；你自己造的不管。
+4. **没有安全的位置**：补给站先去外圈（主矿高地上、离搜索点 24 以内）；外圈也没有就像没位置一样等，每 2 秒（`ASK_AGAIN_S`）再找，绝不退回不安全的位置。auto_step 没有外圈，3 秒后再问。`placement` 事件多了 `unsafe`：这次因为丢过建筑（`lost`）、因为敌人（`enemy`）筛掉了几个位置。
+5. **等的时候教练和钱**：auto_supply 想要补给站就一直用 Budget 拿着 100 矿（快卡人口时最多攒 `urgent_hold_max_s` 20 秒），屏幕上照旧是 `Save 100: Supply Depot`。auto 模式下教练的 `supply_soon` / `supply_blocked` 本来就不说（人族、神族；虫族的领主不用放位置），所以等的时候卡了人口也不出声，只有屏幕那一行。要不要让教练在“找不到安全位置”时说一句，等 Steven 定。
+6. 配置 `macro.placement`：`safe`（true；false 就是以前的放法，场景的“关”）、`avoid_lost_s`、`avoid_radius`、`threat_margin`（`config/default.yaml`、`copilot/config.py` 的 `PlacementConfig`，注释里有 Steven 的原话）。`config/changed.yaml`：`danger.py`、`macro.placement` 指到 `auto_supply.safe_placement` 和 `auto_step`；`placement.py` 也加了 `auto_step`（它本来就给 auto_step 找位置）。
+
+**场景** `uv run copilot scenario safe_placement`（无人值守，非 realtime，约 30 秒墙钟；lean 里的新项目，`covers: [auto_supply, auto_supply.safe_placement, auto_cancel]`）：人族对虫族 VeryEasy，debug 在出生点到补给站搜索点那条线上、搜索点再往外 3 格（主矿高地上）放一只敌方蟑螂，`debug_control_enemy` 让它原地 hold（它一动就再 hold，偏出 0.75 格就走回来）；离指挥中心够远（4 + 两个半径 = 7.4），够得着搜索点旁边那几个补给站位置，又不站在它们上面。只开 auto_supply 和 auto_cancel。先“开”40 秒再“关”75 秒（关的时候不看记忆，所以开在前面，顺序帮不了它），每段开头用医疗运输机（没有武器）和一个 SCV 把人口填到只剩 2：
+
+- 两个出生点都跑过，都 PASS，每局墙钟约 30 秒：
+  - 左上（搜索点 (26.7,53.8)）`runs/scenario-safe_placement-20261214-215942`（suite 里跑的）：开：放了 1 个，(33,54)，离蟑螂 7.79（够得着的距离是 5.5），造完，没有取消、没有丢 SCV。关：2.3 秒和 12.0 秒两次都放在 (27,54)，离蟑螂 3.34，两次都挨打被 auto_cancel 取消，丢了 2 个 SCV。
+  - 右下（搜索点 (61.2,34.3)）`-215807`、`-215843`（两次数字一样）：开：(55,34)，离蟑螂 7.66，造完。关：2.4 秒和 12.4 秒两次都在 (61,34)，离蟑螂 3.33，两次都被取消，丢 2 个 SCV。
+  - 开的那一段第一次找位置时因为敌人筛掉 15 个位置（`placement` 事件的 `unsafe`）。关的那一段之后没有第三轮：死的 SCV 空出 2 人口，剩 4，开局不到 3 不造。
+  - 蟑螂原来放在出生点外 8.5 格（离搜索点 1.5）：左上 `-215030` PASS，右下 `-215502`（lean `--only` 里那次）FAIL：关的时候第一个补给站被取消以后，蟑螂站在 (61,34) 上，游戏拒绝在那里造（`CantBuildLocationInvalid`），副驾每 2–3 秒派一次 SCV 都被拒，没有第二个补给站。所以挪到搜索点外 3 格。
+- 先试过光子炮（射程 7）：要离指挥中心够远（不然一直打指挥中心），在 Simple64 的主矿里放不下，不是掉到高地下面看不见（`-213804`），就是放到矿区边上打农民（`-214218`）；有一局（`-213535`）炮离指挥中心约 11，补给站在它射程里也造完了，多半是它一直在打指挥中心。所以换成射程 4 的蟑螂。蟑螂只 hold 一次不够：电脑也给它下命令，敌方单位的命令在观察里看不到，它追着 SCV 走了 12 格（`-214736`）；用机枪兵填人口的那局蟑螂被打死了（`-214846`，多半是机枪兵站在它射程外打的），所以换成医疗运输机。
+
+**单测** `tests/test_danger.py`（11 条）：两个施法名和配置项是真的；挨打被取消的补给站记 60 秒；没挨打取消的、挨打很久以后才没的、升空的、肿瘤不算，`dead_units` 里的算；射程 = 射程 + 半径 + 2（机枪兵、破坏者算胆汁 9、地堡 6），农民和领主不算；`SpotCheck` 的判断和计数；下一个补给站避开丢过的位置和够得着的破坏者；坦克盖住第一圈就用外圈，哪里都够得着就是 None、根本不问游戏，`safe: false` 照旧；外圈也避开丢过的位置；有脊针在下一个分矿旁边时 auto_step 等，走了就给位置；神族水晶塔每一档都查（包括截断以前筛）；走一遍 pipeline：记下丢的建筑、写 `building_lost`。`tests/test_pipeline_parts.py` 加了 `_danger` 这一段。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/pipeline.py`、`copilot/config.py` 的 `macro` 是核心），没跑整个 lean，只用 `--only` 跑了碰到放位置、补人口的项目和冒烟的几项：`copilot suite lean --only safe_placement,auto_cancel,macro,auto_step,protoss_repower,protoss_pylons,zerg_larva,sim-t-tvz211,logcheck`（`runs/suite-lean-20261214-215343`）8 项 PASS，safe_placement FAIL（上面说的蟑螂挡位置，改了场景）；改完 `copilot suite nightly --only safe_placement,auto-terran,opening_supply`（`runs/suite-nightly-20261214-215927`）3 项全 PASS。
+
+**偏差 295**：设计里没有这条，放位置只看能不能放。60 秒、6 格、多 2 格、“不见以前 5 秒内掉过血才算丢”都是我定的：网格间距 3，6 格是那个位置和周围两圈；大多数地面武器 4–7（蟑螂 4、女王 5、破坏者 6、脊针 7）。
+
+### 已知问题、没做的
+
+- 只看得见的敌人：在视野外打过来的（例如高地下面的破坏者扔胆汁）靠“丢过建筑”那条挡；胆汁落点（效果）本身不当威胁。
+- 丢过建筑的记忆不分是谁打的、敌人走没走，60 秒内那一块都不放；整个主矿都不安全时补给站就一直等（钱拿着），教练不说话（见上面第 5 条）。
+- 光子炮、地堡这种没电/空的也当威胁（保守）。
+- 顺便看到的（没改）：有一局（`-214603`）造补给站的 SCV 被打死，补给站停在半截，一直算“在造”，auto_supply 不再放新的，也不派人接着造。打得多的局可能因此卡人口。（2026-12-15 改了：见下面偏差 299 那节。）
+- 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md`）。
+
+## 躲技能不受规则 5 的份额限制（2026-12-15；偏差 298）
+
+偏差 296 发现：规则 5 一次最多给军队 40% 的微操租约，躲技能也算在里面，只有一艘大和、一架维京挨两发胆汁时（2 × 0.4 = 0.8，只能 1 个）一个躲、另一个等着挨打（`runs/scenario-air_dodge-20261214-213455`），场景只好在旁边放 3 个站着的陆战队凑份额。Steven：“两个都修”。
+
+### 新规则（偏差 298）
+
+**躲伤害效果（风暴、胆汁、核弹、潜伏者地刺）不受规则 5 的两个上限限制，也不算进去**：`lease.max_concurrent`（12）和 `lease.max_fraction`（0.4）都不查，别的行为数份额、数 12 个名额时也不数躲技能的租约。效果里的每个兵同一步一起躲；躲的时候、躲完以后，别的行为能拿的租约都和没有躲技能时一样多。
+
+- 做法：租约请求和租约多一个 `capped`（`copilot/lease/models.py` 的 `LeaseRequest.capped`、`Lease.capped`，默认 true），行为基类多一个 `in_lease_caps`（`copilot/micro/base.py`，默认 true），effect_dodge 按 `behaviors.effect_dodge.capped` 设（默认 false）。租约管理器的规则 5（`copilot/lease/manager.py`）：`capped=False` 的新租约和施法（cast，偏差 180）一样，两个上限都不查；数上限时只数 `capped` 的微操租约。抢别的行为的兵（规则 6）本来就不查规则 5，不变。
+- 为什么不是只让躲技能的请求 `share=False`（放风筝、unseen_fire 用的办法）：那只免掉 0.4 的份额，12 个的上限还在。核弹半径 8、一大团陆战队挨风暴，效果里的兵可以超过 12 个；躲的租约还会占别的行为的 12 个名额。施法已经是“不在任何上限里、也不算”，躲技能照着做，管理器里多两行，最简单，也和“每个兵都躲”一致。
+- `behaviors.effect_dodge.capped: true` 就是以前：两个上限都查、都算（`config/default.yaml`、`copilot/config.py` 引了 Steven 的话）。`config/changed.yaml` 不用加：`behaviors.{id}` 已经把它对到 effect_dodge。
+- **偏差**：规格第 4 节规则 5 是“防止 bot 接管整支军队”。现在躲技能可以同时接管效果里的所有兵，每个最多 1.5 秒（`max_duration_s`）。
+
+### 副作用：一起躲时，先出来的挡住后出来的（量的，补了 `free_spot`）
+
+先只改了上限，跑场景 storm（8 个陆战队，合成玩家让它们 hold，一个风暴打在中间；`--trials 8`，不按真实速度，每次约 25 秒墙钟），死的陆战队反而多了一倍：
+
+- 原因（临时在场景里每 4 步打印每个兵的位置、命令、租约看到的，没提交）：8 个一起躲，外圈的离边近，先出去，躲完恢复原来的 hold，停在离风暴中心 3.0–3.1 的一圈上；每个兵的落点都在这圈附近（触发边 + `done_extra` + 0.25）。中心那个最后出来，它的落点上正好站着一个 hold 的兵（例：落点 (46.16, 48.02)，那个兵在 (46.12, 48.16)，差 0.15），hold 的兵推不动，它停在离中心 2.35 的地方，还在风暴里，没有命令或者去打高阶圣堂（在射程里），1.5 秒到点再接管，落点还是那里，死了。限份额时最深的 4 个先走（按深度排），外圈的还在里面，没有这个问题。
+- 补救：`behaviors.effect_dodge.free_spot`（默认 true）：地面兵躲的落点不放在站着的自己的地面兵上（没有要去的点的：闲着、hold、在打一个单位的；离那个兵不到两个半径就算占了）；附近每个落点都占了，就和以前一样随便哪个（不会因为自己的兵挡着就不躲）。空中单位不管（飞的不挡）。`find_triggers` 判断“有没有路”时不看占没占（结果一样），只在 `step` 里挑落点时看。`false` 就是以前。这是我定的，不是 Steven 要的；不想要就设 false。
+
+### 量到的（之前 = `capped: true`，即以前的规则）
+
+场景 storm（`uv run copilot scenario storm --trials N`，每次 8 个陆战队，“挨打”每次都是 8/8：风暴一出现就覆盖所有人）：
+
+| 配置 | 次数 | 死的陆战队 | 平均掉血（8 个合计） | 运行 |
+| --- | --- | --- | --- | --- |
+| 以前（`capped: true`，没有空位检查） | 20 | 5 / 160 | 285.2 | `runs/scenario-storm-20261215-082358`、`-082529`、`-082808` |
+| 不限上限，没有空位检查 | 36 | 19 / 288 | 265.2 | `-082422`、`-082602`、`-082833`、`-082951`、`-083148` |
+| 不限上限 + 空位（现在的默认） | 24 | 0 / 192 | 239.0 | `-083500`、`-083529`、`-083556` |
+| 限上限 + 空位（对照） | 8 | 0 / 64 | 307.9 | `-083846` |
+
+- 现在的默认比以前：掉血少 16%，死的从 5 个到 0 个。空位检查单独就把死的去掉了（对照那行），不限上限再把掉血降下来（308 → 239）。
+- 以前限份额时第一步只有 4 个躲（8 × 0.4 = 3.2），现在第一步 8 个都躲（事件里第一步的 acquire 数）。
+- 这些运行都在 worktree 的 `runs/` 下（`.claude/worktrees/agent-a296c2d19e63544b9/runs/`）。`-082951`、`-083148` 是带临时打印的那两次（不按真实速度，打印不影响游戏）。
+
+场景 air_dodge（`--trials 3`，大和 + 维京，**不再放 3 个陆战队**；没有兵死）：
+
+| 试验 | 以前（`capped: true`）`runs/scenario-air_dodge-20261215-082255` | 现在 `runs/scenario-air_dodge-20261215-082330` |
+| --- | --- | --- |
+| bile 开：挨打的 / 掉血 | 1、1、1（每次大和躲了、维京挨 60） / 平均 60 | 0、0、0 / 0 |
+| bile 关 | 2 / 120（三次一样） | 2 / 120 |
+| storm 开 | 2 / 95.9（大和 41.1、维京 54.8） | 2 / 68.5（41.1、27.4） |
+| storm 关 | 2 / 219.2 | 2 / 219.2 |
+| 判定 | FAIL：bile hit a flyer with effect_dodge on: [1, 1, 1] | PASS |
+
+现在的数字和偏差 296 带着 3 个陆战队时一样（胆汁 0、风暴 68.5）。jump、yamato 两次和以前一样（跳跃中、放炮中都没被接管，跳到 0.0，雷兽掉 239.7）。
+
+### 场景、测试
+
+- `scenarios/air_dodge.py`：去掉 3 个站着的陆战队（`BYSTANDERS`）；大和和维京就是整支军队，`capped: true` 时 bile 开那项会 FAIL，所以这个场景测得出这条规则。墙钟：`--trials 3` 约 19 秒，lean 的默认 1 次更短。
+- `scenarios/storm.py`：每次多记挨打的（掉了至少 1 血的）、掉血合计（死的算它全部的血）、死的是哪几个（`dead`），在 `compare` 里有开 / 关的平均；只记不判（判定照旧看活下来的个数）。
+- 单测：`tests/test_lease_manager.py` 加 3 条：不限上限的请求两个上限都不查（军队 2 个时两个都租到；`max_concurrent` 2 时 20 个都租到；没有军队、只有 SCV 时也租到，限上限的请求在那里被拒）；不算进上限（20 个兵的军队里 10 个在躲，别的行为照样拿到 8 个，第 9 个被拒；躲完以后也一样；`max_concurrent` 2 时照样拿到 2 个）；`capped: true` 的躲技能和以前一样只租到一个。`tests/test_effect_dodge.py` 加 5 条：请求默认不限上限、`capped: true` 时限；整条流水线里大和和维京挨两发胆汁同一步都被接管（`capped: true` 时只有 1 个）；8 个陆战队挨风暴同一步全部被接管（`capped: true` 时 4 个）；落点不放在 hold 着的兵上，`free_spot: false` 时照旧，走着的兵不算占；每个落点都占了照样躲。`tests/test_config.py`：`capped` 默认 false、`free_spot` 默认 true。
+
+### 另外看到（没改，待核实）
+
+- 风暴打得比“半径 + 单位半径”远：离风暴中心 2.35–2.38 站着的陆战队还在掉血（风暴半径 1.5 + 陆战队 0.375 = 1.875），2.49 的不掉。躲技能的触发是 1.5 + 0.375 + `margin` 0.5 = 2.375，几乎没有余量：站在 2.38–2.45 的陆战队会挨打而不躲。没改 `margin`，要改得先量清楚风暴的实际伤害范围。
+- 到点（1.5 秒）还没出来的兵，同一步先恢复 hold、又被接管（偏差 296 也看到过；现在每次风暴约 2–3 次）。没有空位检查时，被挡住的兵偶尔因此触发一次信号 B（“target_point moved”，算成你抢回，3 秒不碰，5 次运行共 6 次）；有了空位检查的 4 次运行里一次也没有，没深究。
+
+### 检查
+
+- ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（2981 个）。
+- `copilot suite lean --changed --dry-run` 是整个 lean（`copilot/lease/manager.py`、`models.py`、`copilot/micro/base.py` 是核心），没跑整个 lean，只用 `--only` 跑了躲技能的两项、同一组的 t-arena、毒爆、冒烟的两项：`copilot suite lean --only lowhp,join,kite_amove,fire_back,storm,air_dodge,banelings,logcheck,sim-t-tvz211`（`runs/suite-lean-20261215-084344`）9 项全 PASS，约 220 秒。t-arena 一局里 air_dodge 4.2 秒（胆汁开 0 发、关 2 发，风暴开 68.5、关 219.2），storm 1.2 秒（8 个全活，掉 266.3）。
+## 没人造的补给站：安全就派人接着造，不安全就不算（2026-12-15；偏差 299）
+
+上一节最后记的：造补给站的 SCV 被打死（或者被拉走），补给站停在半截，auto_supply 一直把它算“在造”，既不放新的，也不派人接着造，打架时卡人口。Steven 2026-12-15：“两个都修”。
+
+**做了**（`copilot/macro/auto_supply.py`；`copilot/macro/danger.py` 加了 `hurt_lately`；`copilot/micro/base.py` 的 `Services.danger`，`copilot/pipeline.py` 接上 `Copilot.danger`）。只管人族：神族的建筑放下就自己造完，虫族的工蜂变成建筑。
+
+1. **怎么算没人造**（abandoned）：auto_supply 算的补给站（谁放的都算）在造，没有一个 SCV 的命令在它身上（新造的 SCV，命令是 `TERRANBUILD_SUPPLYDEPOT` 指着它的位置；接着造的，命令指着它的 tag；右键它正走过去的也算），而且它的进度 `abandoned_after_s`（3）秒没涨。burnysc2 的 `structures_without_construction_SCVs` 问的也是这两件事。
+2. **安全不安全**：用偏差 295 的检查（`Copilot.danger`）：它的位置 6 格内 60 秒里没丢过建筑，看得见的、能打地面的敌人够不着；另外它自己 5 秒（`danger.HURT_S`）内没掉过血（挡一下看不见的东西在打它，例如高地下面扔的胆汁）。`macro.placement.safe: false` 时也照样查：那个开关只管放在哪里（第一版跟着它关，safe_placement 关的那段一连派了 5 个 SCV 去蟑螂射程里的半截补给站，全被打死，见下面“检查”）。
+3. **安全**：还算“在造”；派离它最近的采矿 SCV（有不拿着矿的就用不拿的，和放新补给站挑人一样）右键它（`SMART`）。游戏当场把这个命令变成 `TERRANBUILD_SUPPLYDEPOT`、目标是这个补给站的 tag（场景里看到的），SCV 走过去接着造。SCV 一开始造租约就结束（restore keep，和新补给站一样，造完 idle_worker 送它回去采矿）；2 秒（`ORDER_SETTLE_S`）里命令一直没出现（被拒、被拿走）也结束，5 秒（`RESUME_RETRY_S`）后再派。
+4. **不安全**：不算“在造”，该补人口就照常放新的（偏差 295 放到安全的地方）；壳子不动（快被打爆时 auto_cancel 取消），等安全了再派人接着造。
+5. **你刚下过命令的 SCV 不拿**：租约管理器的规则 4（auto_supply 的 `min_human_quiet_ms`，3000）；被拒的那个 5 秒内不再挑，下一步换一个（`note_rejected`）。同一步里同一个 SCV 不会既去接着造又去放新的。
+6. 配置 `macro.auto_supply.finish_abandoned`（true；false 就是以前：半截的算在造，一直停着）、`abandoned_after_s`（3.0）（`config/default.yaml`、`copilot/config.py` 的 `AutoSupplyConfig`，注释里有 Steven 的原话）。`config/changed.yaml`：这两个键指到 `auto_supply.finish_abandoned`；`danger.py` 和 `macro.placement` 也加了它。
+
+**场景** `uv run copilot scenario abandoned_depot`（新的，`scenarios/abandoned_depot.py`；无人值守，非 realtime，墙钟 20–23 秒；lean 里的新项目，`covers: [auto_supply, auto_supply.finish_abandoned]`；`tests/test_suite_covers.py` 加了这个子功能）：人族对虫族 VeryEasy，只开 auto_supply。开局 12/15，它马上放一个补给站；造到 25% 时 debug 杀掉造它的 SCV。三段接着跑：
+
+- **关**（`finish_abandoned: false`）10 秒：进度 0.25 → 0.252（杀的那一步还涨了一点），没有 SCV 的命令在它身上，没造完：就是以前的样子。
+- **开**，同一个补给站：3.1 秒后有一个 SCV 的命令在它身上（`TERRANBUILD_SUPPLYDEPOT`），副驾一共派了 1 个，20.9–21.3 秒后造完。
+- **不安全**：5 个医疗运输机（没武器）把人口填到剩 2，auto_supply 放第二个补给站；造到 25% 时杀掉它的 SCV，在离它 6.5 的地方放一只原地 hold 的敌方蟑螂（打不到它：4 + 0.625 + 1 = 5.6；在副驾的“够得着”里：再加 `threat_margin` 2，7.6）。25 秒里没有 SCV 去它那里；6.0–6.6 秒后新补给站放在离蟑螂 9.6–10.1 的地方（剩 3 人口，壳子不算在造）。
+- 两个出生点都 PASS：左上 `runs/scenario-abandoned_depot-20261215-082851`、`-083044`、suite 里的 `-084627`（补给站 (27,54)，第二个 (24,54)，新的 (27,51)）；右下 `-083113`、suite 里的 `-083758`（(61,34)、(61,37)，新的 (58,34)）。右下第一次 `-082939` FAIL：蟑螂只在补给站往外 ±90° 里找位置，(61,37) 往外是主矿边，没找到，没放蟑螂（那一段反而又看到一次接着造：3.2 秒派人，21.9 秒造完）；改成绕一圈找、离出生点至少 9 以后 PASS。这几个 run 在 worktree 的 `runs/` 里。
+- 每局 ledger 4 条命令全有回声（`SMART` 的回声对得上，没被当成你的命令），没有被拒的。
+
+**单测** `tests/test_finish_abandoned.py`（12 条）：`SMART`、建造命令和配置是真的；没 SCV 的补给站 3 秒没涨才算，派离得近、没拿矿的那个；SCV 的命令指着它的位置或 tag、右键它走过去、进度在涨都不算；接着造是右键、只发一次，SCV 开始造租约就结束；命令一直没出现就结束，5 秒后再派；被拒的换一个；同一个 SCV 不会一步里两件事都做；敌人够得着时不派、不算在造、要放新的，敌人远一点就派、算在造；附近丢过建筑、自己刚挨打都不派，5 秒后派；`macro.placement.safe: false` 也照样查、不派；`finish_abandoned: false` 算在造、不放新的（原来的问题）；神族、虫族不管。`tests/test_wiring.py` 查 `Services.danger` 接上了。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/pipeline.py`、`copilot/micro/base.py` 是核心），没跑整个 lean，用 `--only` 跑了补人口、放位置的项目：
+- `copilot suite lean --only abandoned_depot,safe_placement,auto_cancel,macro,auto_step,sim-t-tvz211,logcheck,protoss_macro`（`runs/suite-lean-20261215-083547`）：6 项 PASS，两项 FAIL：
+  - safe_placement：关的那段（`macro.placement.safe: false`）第二个补给站放在 (27,54)，蟑螂打死 SCV 后，第一版的接着造跟着 `safe: false` 不查，一连派了 SCV 过去，丢了 5 个 SCV，补给站最后造完，只取消了 1 次（要 2 次）。改了两处：接着造不管 `macro.placement.safe` 都查；safe_placement 关的那段把 `finish_abandoned` 也关了（它演的是偏差 295、299 以前的 Steven 那局）。
+  - auto_cancel（虫族，没走改过的代码）：场景自己让工蜂造进化腔，游戏拒了（`CantBuildLocationInvalid`），开的那段没有建筑可取消。12-04 的 `scenario-auto_cancel-20261204-223820` 也这样 FAIL 过，是场景偶尔放不下。
+- 改完 `copilot suite lean --only safe_placement,auto_cancel,abandoned_depot`（`runs/suite-lean-20261215-084507`）3 项全 PASS（safe_placement 关的那段回到原来的数字：两次都在 (27,54)，两次都被取消，丢 2 个 SCV）；`copilot suite nightly --only auto-terran`（`runs/suite-nightly-20261215-084703`）PASS。第一轮 PASS 的那几项没在改完以后重跑（改的只是派人前多查一次，只会少派）。
+
+**偏差 299**：设计里没有这条。3 秒、5 秒再派、“自己 5 秒内掉过血也算不安全”是我定的：一个补给站造 21 秒，等 3 秒不多；躲技能把 SCV 拉开一般不到 3 秒。
+
+### auto_step 的建筑：同样的问题，没一起做
+
+auto_step 替你造的建筑（你自己造的兵营、工厂也一样）SCV 死了也停在半截：教练的 build 进度把在造的算“有了”（`BuildTracker.have`），auto_step 不会再造，也没人接着造。这次没一起做：判断没人造和安全的代码能直接用，但 auto_step 的租约是按 build 步骤记的（试了几次、“帮你造了”那句话），要接上得另开一条路；而且“谁的半截建筑该接着造”（只管 auto_step 下的，还是你造的也管）要 Steven 定。
+
+### 已知问题、没做的
+
+- 你自己把 SCV 从补给站上拉走（不想造了），3 秒后副驾会派一个 SCV 接着造；你拉走的那个去采矿了，3 秒后也可能被挑回去。人族很少故意停补给站；嫌烦就 `finish_abandoned: false`。
+- 躲技能（effect_dodge）把正在造的 SCV 拉开超过 3 秒，也会派别人；它回来时原来那条造命令会怎样（游戏拒，还是也去接着造）没验证。
+- 看不见的敌人打死了 SCV、没打补给站：算安全，会再派一个过去，可能又被打死。“丢过建筑”那条只记建筑，不记 SCV。
+- 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md` 安全放置那节的第 4 条）。
+
+## 副驾自己放的半截建筑也接着造，你放的不管（2026-12-15；偏差 303）
+
+偏差 299 那节最后记的：auto_step 替你造的建筑，SCV 死了也停在半截；教练的 build 进度把在造的算“有了”（`BuildTracker.have`），auto_step 不会再造，也没人接着造。Steven 2026-12-15 被问到“SCV 死了的半截兵营要不要接着造”，答：“Only the copilot's”。
+
+**做了**（`copilot/macro/abandoned.py`，新文件；`copilot/macro/auto_step.py`、`copilot/macro/auto_supply.py`）。只管人族。
+
+1. **和偏差 299 共用一份代码**：判断没人造、安全不安全、派 SCV 右键接着造、被拒换人、2 秒没出现命令就结束 5 秒后再派，都从 auto_supply 搬到 `copilot/macro/abandoned.py`（`Finisher`、`safe_to_finish`、`worked_on`），auto_supply 和 auto_step 各有一个 `Finisher`。auto_supply 的行为没变：299 的 12 条单测只改了一行（`_resume_for` 现在是 `finisher.resume_for`），`SMART`、`TERRAN_BUILDS`、`RESUME_RETRY_S`、`TERRAN_WORKER` 照样能从 `auto_supply` 引；场景里补给站那三段的数字和 299 一样（见下面）。
+2. **怎么认得是 auto_step 自己放的**：auto_step 派 SCV 去造（建筑、气矿、基地）时，`step()` 记下这个东西的名字（`race.same_as`，例如 REFINERY 也认 REFINERYRICH）、位置（命令的点；气矿是那个气泉的位置）和发命令的时刻（`note_placing`）。之后每一步（`claim`）：在 `PLACED_WAIT_S`（45 秒）以内，那个位置 `SAME_SPOT`（1 格）以内出现一个这种类型、正在造的建筑，它的 tag 就记进 `placed`，从此按 tag 认，造完或者没了就删掉。45 秒里什么也没出现（命令被拒、SCV 半路死了）就忘掉这条记录。你放的建筑不会进 `placed`：auto_step 没有哪条命令指着它的位置；补给站也不会（auto_step 不造补给建筑，那是 auto_supply 的，299 已经管了）。
+3. **没人造、安全**：和 299 一样的判断（没有 SCV 的命令在它身上，进度 `macro.auto_step.abandoned_after_s` 3 秒没涨；它的位置 6 格内 60 秒没丢过建筑、看得见的敌人够不着、它自己 5 秒内没挨打；`macro.placement.safe: false` 也照样查），派最近的采矿 SCV（有不拿矿的用不拿的）右键它（`SMART`），游戏把命令变成 `TERRANBUILD_BARRACKS`、目标是这个兵营的 tag（场景里看到的），SCV 一开始造租约就结束（restore keep）。安全检查用建筑的半径当“一半大小”（auto_step 的建筑大小不一，SC2 量射程是从半径量的，比边长的一半稍大，保守）；auto_supply 照旧用 2×2 的一半。
+4. **“帮你造了”和每步的次数**：接着造不经过 build 步骤那条路：`tries`、`_ordered_at`、`made` 都不动，也不往 `helped` 里加，所以不算这一步多试一次，教练也不会再说一遍“帮你造了兵营”（那句在建筑放下、这一步算完成时已经说过一次）。赛后摘要那行有派过时多一句 `, N SCVs sent to finish its half-built ones`（`report()["resumes"]`）。
+5. **不安全**：不派人，也不另放一个（兵营比补给站贵），等安全了再派。这期间教练的 build 进度：半截的兵营是一个单位，那一步算完成，而且一直算（“有了单位就不再打开”），屏幕上 `Next:` 是下一步，教练不提这个兵营。**被打掉的话**（例如 auto_cancel 在它快被打爆时取消）：那一步还是算完成（build 进度的老规矩：被打掉的建筑不会让那一步重新打开，造完的兵营被打掉也一样），所以 auto_step 不会再放一个新的。这和任务说明里设想的“打掉以后 auto_step 照常再放一个”不一样；没改，要不要补造是另一件事，等 Steven 定。
+6. **你刚下过命令的 SCV 不拿**：租约管理器的规则 4（auto_step 的 `min_human_quiet_ms`，3000）；被拒的那个 5 秒内不再挑，下一步换一个。同一步里去接着造的 SCV 不会再被挑去造新的 build 步骤（`taken`）。只在 auto_step 是 auto 时管（`!step off` 时它整个不动，半截的也不管）。
+7. 配置 `macro.auto_step.finish_abandoned`（true；false 就是以前：半截的一直停着）、`abandoned_after_s`（3.0）（`config/default.yaml`、`copilot/config.py` 的 `AutoStepConfig`，注释里有 Steven 的原话）。`config/changed.yaml`：`copilot/macro/abandoned.py` 指到 `auto_supply.finish_abandoned` 和 `auto_step.finish_abandoned`；这两个键指到 `auto_step.finish_abandoned`。`config/suites.yaml`：lean 的 abandoned_depot 多 covers `auto_step.finish_abandoned`；`tests/test_suite_covers.py` 加了这个子功能。`Services.danger` 也接给了 auto_step（`tests/test_wiring.py` 查了）。
+
+**场景** `uv run copilot scenario abandoned_depot`（扩展的，`scenarios/abandoned_depot.py`；无人值守，非 realtime，墙钟 33–39 秒，以前 20–23 秒）。build 写到 `runs/`：0:30 一个兵营，别的没有（放在 0:30 而不是 12 人口：开局人口的建筑会让第一个补给站等它的钱，Z46）。auto_step 先关着，到第三段才开（`wait_s` 0、`late_s` 900：马上造）。六段接着跑，补给站那三段和 299 一样：
+
+- **off / on / unsafe**（补给站，299 的三段）：左上每次一样：关 10 秒 0.25 → 0.252、没人去；开 3.1 秒有 SCV 的 `TERRANBUILD_SUPPLYDEPOT` 在它身上，派 1 个，21.3 秒造完；不安全：没人去，新补给站在 (27,51)，离蟑螂 10.11（够得着的距离 7.625）。
+- **step_off**：auto_step 开、它的 `finish_abandoned` 关。它放下 build 的兵营（左上 (30.5,53.5)，在 `placed` 里），造到 25%（52.3 秒）时 debug 杀掉 SCV；10 秒后进度 0.251，没有 SCV 的命令在它身上，没造完。这一段 auto_step 下了 1 个命令（`made` 1），教练说了 1 次“帮你造了兵营”。
+- **step_on**：同一个兵营，打开 `finish_abandoned`：3.1 秒后有 SCV 的 `TERRANBUILD_BARRACKS` 在它身上，auto_step 派了 1 个，40.1 秒后造完；这一段 `made` 0、“帮你造了”0 次（不算新的一次、不再说）。
+- **human**：合成玩家（`scenarios/synthetic_human.py`，你的手）让一个采矿 SCV 在 (34.0,54.7) 造兵营（游戏回 `Success`，兵营在 (33.5,54.5)，不在 `placed` 里）；造到 25%（117.3 秒）时杀掉 SCV；10 秒后进度 0.251，没有 SCV 去，auto_step 一个也没派。
+- 两个出生点都 PASS：左上 `runs/scenario-abandoned_depot-20261215-185151`、`-185237`、`-185318`、`-185359`（四次数字一样）；右下 `-185434`（补给站 (61,34) 20.8 秒造完，兵营 (65.5,34.5) 3.1 秒派人、40.1 秒造完，你的兵营 (54.5,33.5) 没人管，不安全那段新补给站 (58,37)）。每局 ledger 6 条命令全有回声，没有被拒的。这几个 run 在 worktree 的 `runs/` 里。
+
+**单测** `tests/test_auto_step_finish.py`（15 条）：`SMART`、`TERRANBUILD_BARRACKS` / `REFINERY` 的建造命令和配置是真的；按位置、再按 tag 认自己的兵营，你的不认，造完就不管；气矿按气泉认，45 秒什么也没放下的命令忘掉；自己的半截兵营 3 秒没涨才派，派离得近、没拿矿的；右键只发一次，`tries`、`helped`、`made` 都不动，SCV 开始造租约就结束；SCV 的命令在它身上、进度在涨都不算；被拒换一个；命令一直没出现就结束，5 秒后再派；同一步接着造和新的 build 步骤不用同一个 SCV；你放的兵营从来不派；敌人够得着时不派、等着，走了就派；附近丢过建筑、自己刚挨打都不派，5 秒后派；`macro.placement.safe: false` 也照样查；`finish_abandoned: false` 不派（还认得）；神族、虫族不管。`tests/test_finish_abandoned.py`（299 的）全过。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3008 个）。`copilot suite lean --changed --dry-run` 挑了 16 项（不是整个 lean：`auto_supply.py` 的搬家带上了每个种族补人口的项目，加上 auto_step、abandoned_depot 和冒烟的三项），就跑了 `copilot suite lean --changed`（`runs/suite-lean-changed-20261215-185527`）：16 项全 PASS，448 秒（abandoned_depot 41 秒，auto_step 67 秒，safe_placement 36 秒，sim-t-tvz211 124 秒）。
+
+**偏差 303**：设计里没有这条。45 秒（`PLACED_WAIT_S`：去下一个分矿造基地是走得最远的）、1 格、用半径当一半大小是我定的；3 秒和 299 一样。
+
+### 已知问题、没做的
+
+- 被打掉的半截建筑：那一步还算完成，auto_step 不再放新的（上面第 5 条），等 Steven 定要不要补造。
+- 你自己把 SCV 从 auto_step 的兵营上拉走（不想造了），3 秒后副驾会派一个接着造（和 299 的补给站一样）。嫌烦就 `!step off` 或 `macro.auto_step.finish_abandoned: false`。
+- 按位置认：auto_step 的命令被拒以后 45 秒内你正好在同一个位置造同一种建筑，会被当成 auto_step 的（几乎不会）。
+- 场景只演了兵营：不安全的兵营、气矿、基地只有单测；SCV 右键半截的气矿和指挥中心游戏会不会接着造，没在游戏里验证。
+- 都是 debug 摆的小场景，真对局要 Steven 看（`docs/manual-test.md` 安全放置那节的第 4 条）。
+
+## 关键建筑没了，教练提醒补（2026-12-15；偏差 304）
+
+偏差 303 那节第 5 条记的：build 进度把一步算完成以后，那个建筑被打掉也不会重新打开（“有了单位就不再打开”），auto_step 不会再造一个。Steven 2026-12-15 先定 auto_step 不补（“Leave it as is”），接着说：“如果发现是一个关键建筑会影响我们出兵什么的，那我们需要 Copilot 提醒我们去把它 rebuild 出来呀”。
+
+**做了**（`copilot/coach/rules_lost.py`，新文件；`copilot/coach/rules.py` 接上；配置 `coach.building_lost`）。只是教练说话，不发命令；三个种族一样。
+
+1. **怎么算没了**：每次评估（0.5 秒）按“种类”看我们的单位：先取 base form（`copilot/unit_forms.py`：降下的补给站是补给站、飞起来的兵营是兵营），再按种族的 aliases（`RaceProfile.canonical`：折跃门是传送门、巨型螺旋塔是螺旋塔、主巢是孵化场）。有过一个**造好的**这种建筑，现在一个都没有（在造的也没有）：从这时算没了。在造的时候就被打掉的不算有过（auto_cancel 取消的也就不算）。放下一个新的（在造也算）就结束；以后再没了，从头再说。飞起来的兵营不管游戏把它标成不标成建筑都算还在（只有“有过”要求是造好的建筑）。
+2. **哪些算关键**（没了的那一刻定）。从来不算：基地（轨道、行星要塞、虫穴、主巢都是基地）、补给建筑、气矿、防御建筑（侦查用的 `DEFENSE`：地堡、导弹塔、光子炮、护盾电池、脊针、孢子……）、挂件。算：种族 `suggest` 里的造兵建筑（兵营、工厂、星港、传送门、机械台、星门；虫族的幼虫是基地出的，没有），或者在下面这些东西的需求链里的建筑（`copilot/coach/requirements.py` 的 `needs`：游戏数据的 tech requirement 加上谁造它，一路往下）：这局见过的我们的每种单位和建筑、build 还没做的步骤（没完成、没跳过）、部队配比（build 的 `army:`、`!army`）。“谁造它”按种类往下找：农民可以在指挥中心、轨道、行星要塞造，只有行星要塞要工程站；第一版每个都往下找，结果有 SCV 工程站就算关键（单测抓到的）。例子：追猎者要控制核心，跳虫和女王要血池，星港要工厂，二攻要军械库；造过光子炮时锻炉算关键，只为已经升完的攻防造的锻炉不算。典型的开局（场景外用单测的假快照看的）：人族兵营、工厂、星港；神族传送门、机械台、控制核心；虫族血池、蟑螂巢。
+3. **说什么**：“兵营没了，补一个”（带快捷键，语音在后面念）；不是造兵建筑的，说它卡住的兵：“控制核心没了，追猎者出不来，补一个”。卡住的兵：先看部队配比（占比大的先），再看我们现在有的兵（多的先），取第一个有名字、真被它卡住的（`stops`：只沿着缺了的那条链往下找；暮光议会还在时，控制核心没了不卡闪烁）；没有就说“控制核心没了，补一个”。造兵建筑不说兵（“兵营没了”就够了）。屏幕上 Make: 那一行：`Rebuild: Barracks [B B] (lost)`、`Rebuild: Cybernetics Core [B Y] (lost, Stalker needs it)`。英文：“Barracks lost: build another”、“Cybernetics Core lost, Stalker needs it: build another”。
+4. **再说几次**：还没补，`repeat_s`（45）秒后再说，最多再说 `max_repeats`（2）次（每种建筑、每次没了分开记，`SaidLog` 的 `lost`）。农民正走过去造时不说（它的命令是这种建筑的建造技能，游戏数据的 creation ability；为了认这条命令，农民能造的建筑都加进了 `wanted_units`，开局读游戏数据）。
+5. **不说的时候**：build 快到的下一步就是这种建筑，或者要它（`missing_prereq`，“先造……”说的就是它）时不说，听 build 那句（和 production_more 的“build 的步骤自己会说”一样）。不看钱、不看家里在不在打（任务说明：现有规则没有这类通用门槛就不加）。不在每分钟 6 句的上限里（不是 `capped`）。
+6. **优先级 66**：开分矿（65）、侦查（64）之上，作战计划（68）、快卡人口（70）、“先造……”（75）之下。冷却 5 秒（每种建筑自己的 45 秒才是主要的）。教练的规则按 `CoachConfig.rules()` 的顺序跑（说出来按优先级排），这条放在最后：同一次评估里别的规则也写 Make: 那一行时（场景第一次跑：bank_minerals 的 `Make: Supply Depot [B S] (tech)` 把 `Rebuild:` 盖掉了，`runs/scenario-building_lost-terran-20261215-193729`），留在屏幕上的是 `Rebuild:`。
+7. 配置 `coach.building_lost`（`enabled` true、`cooldown_s` 5、`priority` 66、`repeat_s` 45、`max_repeats` 2；`config/default.yaml`、`copilot/config.py` 的 `BuildingLostConfig`，注释里有 Steven 的原话）。没加聊天开关，所以 README 的功能表没变（`copilot docs --check` 通过）；要关改配置。`config/changed.yaml`：`copilot/coach/rules_lost.py` 指到 `coach.building_lost`，配置键走 `coach.{rule}`。`config/suites.yaml`：lean 加 `building_lost`（人族，`covers: [coach, coach.building_lost]`），nightly 加 `building_lost-protoss`、`building_lost-zerg`；`tests/test_suite_covers.py` 的 FEATURES 加了 `coach.building_lost`。`tests/test_coach.py` 的 `test_make_line_on_screen_for_a_while` 原来让兵营消失来测 Make: 一行留多久，现在兵营会说“没了”，改成兵营开始造兵。
+
+**场景** `uv run copilot scenario building_lost`（新的，`scenarios/building_lost.py`；`--race terran`（默认）/ `protoss` / `zerg`；无人值守，非 realtime，约 108 游戏秒，墙钟 30–31 秒）：对虫族 VeryEasy，auto_worker、auto_supply、auto_gas 关。开局 debug 摆两个关键建筑（两个兵营 / 两个控制核心加一个留着的传送门 / 两个血池）和不关键的（两个补给站 / 两个水晶塔 / 一个萃取场）；build 只有 190 人口的一步，部队配比是陆战队 / 追猎者 / 跳虫。
+
+- 4 秒：debug 杀掉所有不关键的和一个关键的：不说。
+- 12.1 秒：杀掉另一个：12.3 秒一句。
+- 57.3 秒（45 秒后）再说一次；60.4 秒 debug 放它要的（补给站、水晶塔；虫族不用），62.3 秒合成玩家（`scenarios/synthetic_human.py`，你的手）派最近的农民去造一个新的（游戏回 `Success`），64.8–65.4 秒新的放下。
+- 108 秒结束：第三句（本该在 102.3 秒）没说。
+
+三个种族都 PASS（这几个 run 在 worktree 的 `runs/` 里）：
+- 人族 `runs/scenario-building_lost-terran-20261215-193850`：“兵营没了，补一个 [B B]”，12.3 秒、57.3 秒，屏幕 `Rebuild: Barracks [B B] (lost)`。
+- 神族 `runs/scenario-building_lost-protoss-20261215-193931`：“控制核心没了，追猎者出不来，补一个 [B Y]”，12.3 秒、57.3 秒，屏幕 `Rebuild: Cybernetics Core [B Y] (lost, Stalker needs it)`。
+- 虫族 `runs/scenario-building_lost-zerg-20261215-194010`：“血池没了，跳虫出不来，补一个 [B S]”，12.3 秒、57.3 秒，屏幕 `Rebuild: Spawning Pool [B S] (lost, Zergling needs it)`。
+- 第一次（人族 `-193729`）FAIL 在屏幕那一条（见上面第 6 条），改了规则的顺序以后 PASS。
+
+**单测** `tests/test_building_lost.py`（29 条）：最后一个兵营没了说一次、每 45 秒再说、最多再两次，还剩一个不说；带快捷键，屏幕 `Rebuild:`；放下新的、农民走过去造都不再说；补了以后再没了从头说；在造时被打掉的不说；关掉不说；补给站、气矿、地堡、导弹塔、科技挂件、指挥中心、轨道不说；什么都不要的工程站不说，造过光子炮的锻炉说；build 还要二攻的军械库说；神族控制核心说追猎者（部队配比的，没有配比时现有的兵）；暮光议会还在时控制核心不卡闪烁；虫族血池说跳虫，没 build 时有女王就说女王；飞起来的兵营、折跃门、巨型螺旋塔不算没了（飞起来的兵营没标成建筑也一样）；build 下一步是它或者要它（“先造暮光议会”）时不说、build_prereq 说；挂件的名字是 burnysc2 的；三个种族农民能造的、可能关键的建筑在中英文里都有名字。
+
+**检查**：ruff check、ruff format --check、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；SC2PATH 指向空目录，pytest 全过（3037 个）。`copilot suite lean --changed --dry-run` 是整个 lean（`copilot/coach/rules.py` 是核心），没跑整个 lean，用 `--only` 跑了教练的项目、新场景、logcheck 和 sim-t-tvz211：`copilot suite lean --only coach,afford,afford-protoss,plan,scout,hints,building_lost,spend,coach_steps,logcheck,sim-t-tvz211`（`runs/suite-lean-20261215-194433`）11 项全 PASS，381 秒（building_lost 38 秒，coach_steps 148 秒，sim-t-tvz211 110 秒；sim-t-tvz211 里没有关键建筑没了，这句没说）。跑的中间改过一处（“还在”改成按所有单位算，为了飞起来的兵营），改完神族的场景重跑 PASS（`runs/scenario-building_lost-protoss-20261215-195119`）。
+
+**偏差 304**：设计里没有这条。关键的范围（造兵建筑加需求链、基地补给气矿防御挂件从来不算）、45 秒、再说两次是任务说明给的；优先级 66、只认造好过的、卡住的兵从部队配比和现有的兵里找、造兵建筑不说兵、build 那句在说时不说是我定的。
+
+### 已知问题、没做的
+
+- 只认造好过的：第一个兵营在造的时候就被打掉，不说（你看得见它没了）。
+- 关不关键在没了的那一刻定，之后换 build、`!army` 不重算。
+- 卡住的兵只看部队配比和现在有的兵，不看 build 以后要造的（不把建筑、升级当兵说）；升级不说（“出不来”说的是兵）。
+- 挂件（科技挂件、反应堆）不算：掠夺者要的科技挂件没了不说。
+- 同时没了两种，一句一句说（冷却 5 秒），先没的先说。
+- 没有聊天开关；嫌烦只能改配置 `coach.building_lost.enabled: false`。
+- 都是 debug 摆的小场景，真对局要 Steven 听（`docs/manual-test.md` 新加的“关键建筑没了，教练提醒补”）。

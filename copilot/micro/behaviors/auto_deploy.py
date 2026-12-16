@@ -2,7 +2,8 @@
 your order to go somewhere, go there, and deploy again, each kind at its own place (Steven,
 2026-11-26; deviation 185). Shared by every race; the units are a table in config/default.yaml
 (`macro.auto_deploy.units`: Terran's siege tank, widow mine and liberator; Zerg and Protoss
-add theirs).
+add theirs). A row with `auto: false` is left to you: the liberator by default (Steven,
+2026-12-14, "拿掉解放者"; deviation 297).
 
   Steven: "有些兵种(比如寡妇雷和坦克), 默认都让它们埋地或者架起。但是如果我让它们往一个地方 A, 系统
   能自动帮我把它们收起来、移动, 然后再重新放下去吗? 我不想每次都手动收放", "其他有些类似的兵种也都
@@ -269,6 +270,8 @@ class AutoDeploy(MacroBase):
         self.deploy_cfg = cfg
         self.kinds: dict[str, Kind] = {}
         for mobile, row in cfg.units.items():
+            if not row.auto:  # all yours (the liberator by default, deviation 297)
+                continue
             kind = Kind.of(mobile, row)
             self.kinds[mobile] = kind
             self.kinds[row.deployed] = kind

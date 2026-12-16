@@ -42,6 +42,9 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("behaviors.effect_dodge.emergency", True),
     ("behaviors.effect_dodge.min_human_quiet_ms", 0),
     ("behaviors.effect_dodge.label", "AI-dodge"),
+    ("behaviors.effect_dodge.air", True),  # Steven, 2026-12-14: flyers dodge too (296)
+    ("behaviors.effect_dodge.capped", False),  # Steven, 2026-12-15: in no lease cap (298)
+    ("behaviors.effect_dodge.free_spot", True),  # its way out on no unit standing there (298)
     ("behaviors.baneling_split.priority", 90),
     ("behaviors.baneling_split.max_duration_s", 1.2),
     ("behaviors.baneling_split.restore", "prior"),
@@ -66,11 +69,13 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
         "threats.effects",
         {"PSISTORMPERSISTENT", "RAVAGERCORROSIVEBILECP", "NUKEPERSISTENT", "LURKERMP"},
     ),
+    ("threats.air_effects", {"PSISTORMPERSISTENT", "RAVAGERCORROSIVEBILECP", "NUKEPERSISTENT"}),
     ("overlay.enabled", True),
     ("intent.signal_b_unleased", False),
     ("macro.idle_worker.idle_s", 6.0),  # Steven: 3 s was too short
     ("macro.idle_worker.human_park_s", 60.0),
     ("limits.max_wall_s", 240.0),  # Steven, 2026-11-27: 4 minutes a test is fine (was 3)
+    ("limits.long_wall_s", 480.0),  # Steven, 2026-12-14: a one-off full simtest, 8 minutes
     ("limits.startup_s", 40.0),
     ("hotkeys.master", "mouse5"),  # Steven's mouse side buttons
     ("hotkeys.mute", "mouse4"),
@@ -125,6 +130,7 @@ def test_override_file_is_deep_merged(tmp_path: Path) -> None:
     [
         "behaviors:\n  baneling_split: { units: [MARINEE] }\n",  # rule 3: not a UnitTypeId
         "threats: { banelings: [BANELINGG] }\n",
+        "threats: { air_effects: [SCANNERSWEEPP] }\n",  # rule 3: not an EffectId
         "behaviors:\n  baneling_split: { label: 'AI·散' }\n",  # S4: non-ASCII is not drawn
         "behaviors:\n  baneling_split: { clear_range: 3.0 }\n",
         "behaviors:\n  baneling_split: { restore: later }\n",

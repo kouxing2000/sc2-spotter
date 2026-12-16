@@ -33,7 +33,7 @@ OPTIONS = {
     "gui": "--config --lang --shortcut",
     "images": "",
     "images download": "--overwrite --yes",  # the official race emblems (2026-12-04)
-    "integrate": "--apply --base --keep --only --suite branches",
+    "integrate": "--apply --base --changed --keep --only --suite branches",
     "keytest": "--config --seconds",
     "maps": "",
     "maps make-team": "--teammate map teams",
@@ -46,10 +46,10 @@ OPTIONS = {
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
     "screens": "",  # the monitors and their --screen values (2026-12-06)
-    "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --map --minutes "
-    "--mode --profile --race --seed --strict --teammate --vs",
+    "simtest": "--ai-build --ally --assist --build --config --difficulty --lang --long --map "
+    "--minutes --mode --profile --race --seed --strict --teammate --vs",
     "spike": "id",
-    "suite": "--only name",
+    "suite": "--changed --dry-run --only name",
 }
 
 

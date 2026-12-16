@@ -8,7 +8,9 @@ Each trial:
      Ravager for --effect bile), give it full energy, and order the spell at the marines' centroid
      (the opponent's unit, under debug_control_enemy)
   3. record the loop the effect is first observed, and the loop of the first effect_dodge command
-     the copilot sends after it; wait until the effect is gone, count survivors, clean up
+     the copilot sends after it; wait until the effect is gone, count survivors, clean up.
+     Also measured, not judged (deviation 298, every marine in the storm dodging at once): the
+     marines hit (lost at least HIT life since the cast) and their life lost together
 
 Pass (section 10: "触发后 4 帧内发出躲闪指令"): the effect appeared in every trial, the first dodge
 command went out within MAX_FRAMES steps of its first observation, and on average at least
@@ -40,7 +42,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config
-from scenarios.common import ENERGY, acquires, mean, player, spawn_spot
+from scenarios.common import ENERGY, acquires, mean, player, spawn_spot, vitality
 from scenarios.trials import Spec, Trial, TrialRig, alternating, run_trials
 
 if TYPE_CHECKING:
@@ -57,6 +59,7 @@ EFFECT_END_WAIT_S = 1.0
 CLEANUP_S = 1.0
 MAX_FRAMES = 4
 MIN_SURVIVORS = 6.0  # mean of 8, held marines; measured 2026-11-25, see docs/progress.md 173
+HIT = 1.0  # life lost that counts as a hit (as air_dodge)
 
 EFFECTS: dict[str, tuple[UnitTypeId, AbilityId, str]] = {
     "storm": (UnitTypeId.HIGHTEMPLAR, AbilityId.PSISTORM_PSISTORM, "PSISTORMPERSISTENT"),
@@ -74,7 +77,11 @@ class StormTrial(Trial):
     dodge_loop: int | None = None  # first effect_dodge command after it
     frames: float | None = None  # (dodge_loop - effect_loop) / game_step
     leases: int = 0  # effect_dodge's leases from the caster's spawn
+    life: dict[int, float] = field(default_factory=dict)  # the marines' life at the cast
+    hits: int | None = None  # marines that lost life (deviation 298: the side effect measured)
+    damage: float | None = None  # life they lost together (a dead one: all it had)
     survivors: int | None = None
+    dead: list[int] = field(default_factory=list)  # the marines that died (their tags)
     no_effect: bool = False
     held: bool = False  # the synthetic human put the marines on hold position
     action_errors: list[str] = field(default_factory=list)
@@ -184,6 +191,7 @@ class StormSpec(Spec):
                 if marines:
                     caster(self.ability, target=Point2.center([m.position for m in marines]))
                     trial.cast_loop = loop
+                    trial.life = {m.tag: vitality(m) for m in marines}
             for err in bot.state.action_errors:
                 trial.action_errors.append(str(err))
             if self._effect_present(bot):
@@ -209,19 +217,33 @@ class StormSpec(Spec):
 
     def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
         assert isinstance(trial, StormTrial)
-        alive = {u.tag for u in bot.units(UnitTypeId.MARINE)}
-        trial.survivors = sum(1 for tag in trial.marines if tag in alive)
+        alive = {u.tag: u for u in bot.units(UnitTypeId.MARINE)}
+        trial.dead = [tag for tag in trial.marines if tag not in alive]
+        trial.survivors = len(trial.marines) - len(trial.dead)
         trial.leases = acquires(bot, BEHAVIOR) - self._baseline
         if trial.effect_loop is not None and trial.dodge_loop is not None:
             trial.frames = round((trial.dodge_loop - trial.effect_loop) / bot.client.game_step, 2)
+        lost = [
+            max(0.0, before - (vitality(alive[tag]) if tag in alive else 0.0))
+            for tag, before in trial.life.items()
+        ]
+        trial.hits = sum(1 for x in lost if x >= HIT)
+        trial.damage = round(sum(lost), 1)
         print(
             f"[storm]   effect seen {trial.effect_loop}, first dodge {trial.dodge_loop}, "
-            f"frames {trial.frames}, leases {trial.leases}, survivors {trial.survivors}/{MARINES}"
+            f"frames {trial.frames}, leases {trial.leases}, survivors {trial.survivors}/{MARINES}, "
+            f"hit {trial.hits}, damage {trial.damage}"
             + (", NO EFFECT (cast failed)" if trial.no_effect else ""),
             flush=True,
         )
         # the on / off means count the trials with the effect only
-        return {} if trial.no_effect else {"survivors": float(trial.survivors)}
+        if trial.no_effect:
+            return {}
+        return {
+            "survivors": float(trial.survivors),
+            "hits": float(trial.hits),
+            "damage": trial.damage,
+        }
 
     async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         assert isinstance(trial, StormTrial)

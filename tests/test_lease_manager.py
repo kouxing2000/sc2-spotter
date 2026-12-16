@@ -194,6 +194,53 @@ def test_rule5_max_concurrent() -> None:
     assert [m.try_acquire(req(t), snap, ON).accepted for t in (1, 2, 3)] == [True, True, False]
 
 
+def uncapped(tag: int) -> LeaseRequest:
+    """effect_dodge's request (behaviors.effect_dodge.capped: false; deviation 298)."""
+    return replace(req(tag, "effect_dodge", priority=100, emergency=True), capped=False)
+
+
+def test_rule5_an_uncapped_request_is_in_neither_cap() -> None:
+    """A battlecruiser and a viking under two biles (army 2 x 0.4 = 0.8: one lease) both dodge;
+    with max_concurrent 2, a nuke's twenty do; with no army at all (SCVs), every one does."""
+    m, _, _ = make()
+    snap = snapshot(army(2))
+    assert [m.try_acquire(uncapped(t), snap, ON).accepted for t in (1, 2)] == [True, True]
+    m2, _, _ = make(max_concurrent=2)
+    snap = snapshot(army(40))
+    assert all(m2.try_acquire(uncapped(t), snap, ON).accepted for t in range(1, 21))
+    m3, _, _ = make()
+    workers = snapshot([unit(100 + i, "SCV") for i in range(5)])  # army 0: no capped lease
+    assert m3.try_acquire(req(100), workers, ON).rule == 5
+    assert all(m3.try_acquire(uncapped(100 + i), workers, ON).accepted for i in range(5))
+
+
+def test_rule5_uncapped_leases_count_in_neither_cap() -> None:
+    """Dodges take no room from the others, on or ended: half of an army of 20 dodging still
+    lets baneling_split take its 8 (20 x 0.4) of the other half, and max_concurrent's 2."""
+    m, ledger, _ = make()
+    snap = snapshot(army(20))
+    assert all(m.try_acquire(uncapped(t), snap, ON).accepted for t in range(1, 11))
+    assert all(not m.leases[t].capped for t in range(1, 11))
+    split = [m.try_acquire(req(t), snap, ON).accepted for t in range(11, 20)]
+    assert split == [True] * 8 + [False]
+    for t in range(1, 11):  # the dodges end: the share is as it was
+        m.release(t, EndReason.DONE, snap, ledger)
+    assert m.try_acquire(req(19), snap, ON).rule == 5
+    m2, _, _ = make(max_concurrent=2)
+    assert all(m2.try_acquire(uncapped(t), snap, ON).accepted for t in range(1, 6))
+    assert [m2.try_acquire(req(t), snap, ON).accepted for t in (6, 7, 8)] == [True, True, False]
+
+
+def test_rule5_a_capped_dodge_is_held_as_before() -> None:
+    """behaviors.effect_dodge.capped: true, the old rule: one of the two (deviation 296)."""
+    m, _, _ = make()
+    snap = snapshot(army(2))
+    capped = req(1, "effect_dodge", priority=100, emergency=True)
+    assert capped.capped and m.try_acquire(capped, snap, ON).accepted
+    d = m.try_acquire(replace(capped, tag=2), snap, ON)
+    assert not d.accepted and d.rule == 5
+
+
 def test_rule5_does_not_block_a_preemption_at_the_cap() -> None:
     m, _, _ = make()
     snap = snapshot(army(10))

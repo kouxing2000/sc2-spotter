@@ -1,0 +1,123 @@
+# Any matchup: turtle skytoss, carriers to the late game (Steven, 2026-12-14: "我想玩一个航母的战术，
+# 可能一个可以 1V 好几个的", then "航母打大部队", "1v3 比如"). `carrier` stops at ~5:40 and
+# attacks with four; this one sits on three, then four bases behind cannons and batteries, adds
+# stargates and air weapons, and moves out with a fleet.
+# Source: https://lotv.spawningtool.com/build/179316/ ("Probe Beginner Skytoss Build Order
+# (2023)", by Kenosua, Probe's build; PvX, patch 5.0.11 on the page, Aug 2023; 162 votes, 100%:
+# the top-rated skytoss build there that goes past 6:00). Cross-checked against
+# https://lotv.spawningtool.com/build/187114/ (Probe_SC2 Beginner Skytoss 2024, herpsherp, PvX,
+# 5.0.11, 78 votes: the same build to 7:53, with notes: the third "if confident, defend with
+# cannons, shield batteries", the battery and cannons at the third, +1 air attack at ~5:51, +2 at
+# ~7:53). Written for 12 starting workers (5.0.11 and 5.0.17 both start with 12).
+# Idea: gate, nexus, core; an adept, a stalker and a battery hold the natural; a stargate at
+# ~2:24 and a void ray at ~3:11; a second stargate ~3:38, the fleet beacon ~4:00, a forge ~4:10;
+# carriers from ~4:42 with two cannons; the third ~5:10 with a battery and cannons; +1 air
+# weapons ~5:56; a third stargate ~7:02; +2 ~8:00 and the fourth nexus ~8:01; more cannons and
+# batteries; the fifth nexus ~9:40; two more stargates ~10:50 (five).
+# The source's supply drops from 70 (the third nexus, 5:10) to 68 (5:30): the nexus step is at 68
+# so the steps go in order. Carriers: the first four are steps (to 5:45); the source's next eight
+# (6:32-8:18) are left to `army:` (an idle stargate is asked for a carrier): a step counts living
+# carriers, so one lost in a fight would hold the tracker back (adept, 2026-12-04).
+# Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply).
+# `copilot play --build masscarrier`. Format: see stargate.yaml.
+name:
+  zh: "神族：航母龟缩后期，满人口航母打大部队（空军）"
+  en: "PvX: turtle skytoss, mass carriers into the late game"
+key: masscarrier
+race: protoss
+vs: [zerg, terran, protoss]
+description:
+  zh: "神族空军后期：光子炮和护盾充能器守三矿四矿，三到五个星门一直出航母，空中攻击一二级，八个航母加空中攻击一级进攻（Spawning Tool，Probe）"
+  en: "Late-game skytoss: cannons and batteries hold three, then four bases, three to five stargates of carriers, +1 and +2 air weapons, attack with eight carriers and +1 (Spawning Tool, Probe)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 16, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 23, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 27, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 28, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 32, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 37, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 43, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 43, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 45, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 49, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 52, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 54, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 54, item: PHOTONCANNON, say: 光子炮, label: Photon Cannon }
+  - { supply: 54, item: PHOTONCANNON, say: 第二个光子炮, label: Photon Cannon }
+  - { supply: 66, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 68, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
+  - { supply: 68, item: CARRIER, say: 第三个航母, label: Carrier }
+  - { supply: 68, item: SHIELDBATTERY, say: 三矿护盾充能器, say_en: "a shield battery at the third", label: Shield Battery }
+  - { supply: 74, item: PHOTONCANNON, say: 三矿光子炮, say_en: "a photon cannon at the third", label: Photon Cannon }
+  - { supply: 80, item: CARRIER, say: 第四个航母，之后星门一直出航母, say_en: "fourth carrier, then carriers from every stargate", label: Carrier }
+  - { supply: 82, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
+  - { supply: 84, item: PHOTONCANNON, say: 第四个光子炮, label: Photon Cannon }
+  - { supply: 103, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
+  - { supply: 103, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
+  - { supply: 108, item: STARGATE, say: 第三个星门, label: Stargate }
+  - { supply: 111, item: PHOTONCANNON, say: 第五个光子炮, label: Photon Cannon }
+  - { supply: 111, item: PHOTONCANNON, say: 第六个光子炮, label: Photon Cannon }
+  - { supply: 111, item: SHIELDBATTERY, say: 第三个护盾充能器, label: Shield Battery }
+  - { supply: 130, item: PROTOSSAIRWEAPONSLEVEL2, say: 空中攻击二级, label: Air Weapons 2 }
+  - { supply: 130, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
+  - { supply: 136, item: PHOTONCANNON, say: 四矿光子炮, say_en: "a photon cannon at the fourth", label: Photon Cannon }
+  - { supply: 136, item: PHOTONCANNON, say: 第八个光子炮, label: Photon Cannon }
+  - { supply: 136, item: SHIELDBATTERY, say: 四矿护盾充能器, say_en: "a shield battery at the fourth", label: Shield Battery }
+  - { supply: 146, item: PHOTONCANNON, say: 第九个光子炮, label: Photon Cannon }
+  - { supply: 146, item: SHIELDBATTERY, say: 第五个护盾充能器, label: Shield Battery }
+  - { supply: 146, item: SHIELDBATTERY, say: 第六个护盾充能器, label: Shield Battery }
+  - { supply: 155, item: ASSIMILATOR, say: 第七个气矿, label: Assimilator }
+  - { supply: 155, item: ASSIMILATOR, say: 第八个气矿, label: Assimilator }
+  - { supply: 164, item: NEXUS, say: 开五矿, say_en: "take the fifth", label: 5th Nexus }
+  - { supply: 173, item: PHOTONCANNON, say: 第十个光子炮, label: Photon Cannon }
+  - { supply: 188, item: STARGATE, say: 第四个星门, label: Stargate }
+  - { supply: 188, item: STARGATE, say: 第五个星门, label: Stargate }
+# Carriers all game, the void ray that came first (the source makes nothing else from 4:42).
+army:
+  CARRIER: 10
+  VOIDRAY: 1
+# !army tempest: tempests with the carriers against brood lords or the other skytoss (ours: the
+# source has none).
+armies:
+  carrier: { CARRIER: 10, VOIDRAY: 1 }
+  tempest: { CARRIER: 8, TEMPEST: 2, VOIDRAY: 1 }
+
+# The plan (format: builds/protoss/README.md). The source's: the adept, the stalker and the
+# battery hold the natural, cannons from ~4:45, the third ~5:10 behind a battery and cannons
+# (187114: "defend w/ cannons, shield batteries"). Ours (the source names no attack): the fleet
+# moves out with eight carriers and +1 air weapons (the source has ten carriers by ~8:18; +1,
+# started ~5:56, is done ~8:05).
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { time: "5:10" }
+    label: Hold the third
+    say: 开三矿了，光子炮、护盾充能器和航母守三矿
+    say_en: "The third is up: hold it with cannons, batteries and Carriers"
+    squads:
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { CARRIER: 8, PROTOSSAIRWEAPONSLEVEL1: done }
+    label: Carrier fleet push
+    say: 八个航母、空中攻击一级好了，进攻
+    say_en: "Eight Carriers and +1 air weapons: attack"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+# When to scout, with what, what to look at (format: builds/protoss/README.md). ours: the source
+# names no scouting.
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural, proxy], source: "ours: a probe after the gateway, the usual look at their opening" }
+  - { who: adept, when: { ADEPT: 1 }, look: [natural, army, tech], source: "ours: as in `carrier`, the adept's shade looks at their natural and army" }

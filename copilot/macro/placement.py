@@ -14,6 +14,15 @@ spot free. The game answers which of them can be placed (one `can_place` query f
 the nearest one is taken. Spots of depots ordered but not yet started are auto_supply's
 `reserved`: they count as taken.
 
+The grid reaches `placement_distance` (12) from the search point; none placeable there, a wider
+ring out to `placement_distance_max` (24), one more query (deviation 285): only spots at the
+main's level (the start location's terrain height, give or take LEVEL_GAP: no depot below the
+cliff) and at least RAMP_CLEAR from the main ramp's top. 2026-12-14, r3-terran-111: the area
+within 12 held 12 depots (a building of the player's took 5 of the spots), from 7:12 every ask
+found none, money held from 7:18, supply blocked 8 s at 126 of 126; 23 Terran simtests since
+11-26 had run out the same way at 11 to 17 depots. No spot anywhere: the next ask ASK_AGAIN_S
+later (that game asked 544 times in 49 s, every step).
+
 Race hook: an auto_supply with an async `find_spot(bot, near)` (`FindsSpot`) picks its own spot
 (Protoss spreads its pylons: copilot/races/protoss_supply.py, protoss_placement.py) and may
 fall back to the shared one, `CopilotBot.default_supply_spot`.
@@ -24,6 +33,16 @@ point, its own size (the game data's footprint), the add-on spot of a barracks, 
 starport free too, a Protoss one within a finished pylon's power field; a townhall at the next
 expansion (burnysc2's get_next_expansion); a warp-in at a spot by a pylon with a warp gate whose
 warp-in the game offers now.
+
+Safe spots (deviation 295; Steven, 2026-12-14: "如果我们的建筑能被敌人轻易打到, 我们的农民却一直
+孜孜不倦地在同一个位置修房子"): every building spot above (the supply building's, both rings, a
+race's own, auto_step's building and townhall) is first put to the copilot's Danger
+(copilot/macro/danger.py, `spot_check`): none within macro.placement.avoid_radius of a building
+of ours lost in the last avoid_lost_s, none within reach of a visible enemy that hits ground.
+Those are not asked of the game. No safe spot in the first ring: the wider ring (its safe
+spots); none there either: None, asked again ASK_AGAIN_S later (auto_step: its own wait),
+never an unsafe spot. The placement event counts the spots turned away (`unsafe`). A warp-in is
+a unit, not a building: not checked.
 """
 
 from __future__ import annotations
@@ -31,9 +50,11 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from copilot.config import seconds_to_loops
 from copilot.macro.auto_supply import AutoSupply
+from copilot.macro.danger import GROUND_CASTS, Danger, SpotCheck
 from copilot.micro.geometry import add, normalize, scale, sub
 from copilot.snapshot import BaseInfo, Point
 
@@ -45,24 +66,37 @@ if TYPE_CHECKING:
 __all__ = [
     "ADDON_MAKERS",
     "ADDON_OFFSET",
+    "ASK_AGAIN_S",
+    "LEVEL_GAP",
     "MAX_SPOTS",
     "MINING_LANE",
     "MINING_REACH",
+    "RAMP_CLEAR",
     "SPOT_GAP",
+    "TOWNHALL_HALF",
+    "WIDER_SPOTS",
     "FindsSpot",
     "Footprint",
     "answer_placement",
     "answer_step",
     "building_spot",
+    "danger_of",
     "default_supply_spot",
+    "first_placeable",
     "footprints",
     "mining_lines",
     "search_point",
     "spaced_spots",
+    "spot_check",
+    "wider_ring",
 ]
 
 SPOT_GAP = 1.0  # cells of free ground around a supply building (the module docstring)
 MAX_SPOTS = 64  # candidate spots in one placement query, nearest first
+WIDER_SPOTS = 256  # the wider ring's query (24 cells at a pitch of 3: about 150 spots)
+LEVEL_GAP = 1.0  # terrain z: a wider ring's spot this far from the start location's is off the main
+RAMP_CLEAR = 6.0  # a wider ring's spot at least this far from the main ramp's top (no wall)
+ASK_AGAIN_S = 2.0  # no supply spot anywhere: the next ask this much later
 MINING_LANE = 1.5  # a spot this near the line from a townhall to its minerals is in the path
 MINING_REACH = 12.0  # a mineral field this near a townhall is its (the path to it is kept)
 # an add-on's spot: this far right and down of its building's center, 2x2 (burnysc2's
@@ -71,6 +105,7 @@ ADDON_OFFSET = (2.5, -0.5)
 ADDON_MAKERS = frozenset({"BARRACKS", "FACTORY", "STARPORT"})
 POWER_RADIUS = 6.5  # a pylon's power field (unverified: burnysc2's PSIONIC_MATRIX_RANGE is 6.5)
 NO_POWER = frozenset({"NEXUS", "PYLON", "ASSIMILATOR", "ASSIMILATORRICH"})
+TOWNHALL_HALF = 2.5  # a townhall's footprint is 5 x 5 (the safe-spot check of an expansion)
 
 Footprint = tuple[float, float, float]  # center x, y and half the side (a square)
 
@@ -100,11 +135,14 @@ def spaced_spots(
     taken: list[Footprint],
     mining: Sequence[tuple[Point, Point]] = (),
     gap: float = SPOT_GAP,
+    beyond: float = 0.0,
+    most: int = MAX_SPOTS,
 ) -> list[Point]:
     """Spots for a size x size building on a grid around `near` (pitch size + gap; centers on
     whole cells for an even size, half cells for an odd one, as the game places them), within
-    `reach`, nearest first, at most MAX_SPOTS: each at least `gap` cells from every `taken`
-    footprint and MINING_LANE plus its half from every (townhall, mineral) line in `mining`."""
+    `reach` and farther than `beyond` (a ring), nearest first, at most `most`: each at least
+    `gap` cells from every `taken` footprint and MINING_LANE plus its half from every
+    (townhall, mineral) line in `mining`."""
     half = size / 2
     offset = 0.0 if round(size) % 2 == 0 else 0.5
     cx = round(near[0] - offset) + offset
@@ -115,7 +153,8 @@ def spaced_spots(
     for i in range(-steps, steps + 1):
         for j in range(-steps, steps + 1):
             p = (cx + i * pitch, cy + j * pitch)
-            if math.dist(p, near) > reach:
+            d = math.dist(p, near)
+            if d > reach or (beyond > 0 and d <= beyond):
                 continue
             if any(max(abs(p[0] - x), abs(p[1] - y)) - half - h < gap for x, y, h in taken):
                 continue
@@ -123,7 +162,7 @@ def spaced_spots(
                 continue
             out.append(p)
     out.sort(key=lambda p: math.dist(p, near))
-    return out[:MAX_SPOTS]
+    return out[:most]
 
 
 def search_point(base: BaseInfo, center: Point, offset: float) -> Point:
@@ -176,18 +215,103 @@ def mining_lines(bot: BotAI) -> list[tuple[Point, Point]]:
 async def default_supply_spot(bot: BotAI, supply: AutoSupply, near: Point) -> Point | None:
     """The shared placement: the nearest spot on a grid around `near` that keeps a lane to
     every own structure, mineral field and geyser, stays out of the mining paths and the
-    add-on spots, is not `reserved` (depots ordered but not started yet), and that the game
-    says can be placed."""
-    from sc2.ids.unit_typeid import UnitTypeId
-    from sc2.position import Point2
-
+    add-on spots, is not `reserved` (depots ordered but not started yet), is safe (`spot_check`,
+    deviation 295) and that the game says can be placed; none within placement_distance: the
+    wider ring (`wider_ring`), its safe spots."""
     size = supply.race.supply_footprint  # a depot is 2x2
     taken = footprints(bot)
     taken += [(r[0], r[1], size / 2) for r in supply.reserved()]
-    spots = spaced_spots(near, size, supply.supply.placement_distance, taken, mining_lines(bot))
+    lines = mining_lines(bot)
+    cfg = supply.supply
+    check = spot_check(bot, size / 2)
+    spots = spaced_spots(near, size, cfg.placement_distance, taken, lines)
+    found = await first_placeable(bot, supply.race.supply_item, _safe(spots, check))
+    if found is not None or cfg.placement_distance_max <= cfg.placement_distance:
+        return found
+    ring = spaced_spots(
+        near,
+        size,
+        cfg.placement_distance_max,
+        taken,
+        lines,
+        beyond=cfg.placement_distance,
+        most=WIDER_SPOTS,
+    )
+    return await first_placeable(bot, supply.race.supply_item, _safe(wider_ring(bot, ring), check))
+
+
+def danger_of(bot: Any) -> Danger | None:
+    """The copilot's Danger while macro.placement.safe is on (None: off, or a test's bot
+    without a copilot). Its ground casts' ranges come from the game data the first time."""
+    danger = getattr(getattr(bot, "copilot", None), "danger", None)
+    if not isinstance(danger, Danger) or not danger.cfg.safe:
+        return None
+    if not danger.casts_read:
+        from sc2.ids.ability_id import AbilityId
+
+        from copilot.micro.cast import cast_range
+
+        danger.casts_read = True
+        for name, ability in GROUND_CASTS.items():
+            found = cast_range(bot, AbilityId[ability].value)
+            if found is not None:
+                danger.casts[name] = found
+    return danger
+
+
+def spot_check(bot: Any, half: float) -> SpotCheck | None:
+    """The judge of one query for a building `half` wide (copilot/macro/danger.py): the lost
+    spots and the enemies in this step's snapshot. None: no check (danger_of)."""
+    danger = danger_of(bot)
+    if danger is None:
+        return None
+    return danger.check(getattr(bot.copilot, "last_snapshot", None), half)
+
+
+def _safe(spots: list[Point], check: SpotCheck | None) -> list[Point]:
+    return spots if check is None else check.keep(spots)
+
+
+def _fresh_counts(bot: Any) -> Danger | None:
+    """A new query: the Danger's counts of spots turned away start from none."""
+    danger = danger_of(bot)
+    if danger is not None:
+        danger.fresh_counts()
+    return danger
+
+
+def _unsafe(danger: Danger | None) -> dict[str, int]:
+    """For the placement event: the spots turned away by reason ({} when none)."""
+    return dict(danger.counts) if danger is not None else {}
+
+
+def wider_ring(bot: BotAI, spots: list[Point]) -> list[Point]:
+    """The wider ring's spots in the main (the module docstring): at the start location's
+    level (terrain z within LEVEL_GAP) and RAMP_CLEAR or more from the main ramp's top."""
+    from sc2.position import Point2
+
+    level = bot.get_terrain_z_height(bot.start_location)
+    try:
+        top = bot.main_base_ramp.top_center
+        ramp: Point | None = (top.x, top.y)
+    except Exception:  # some maps have no ramp burnysc2 can find (bot._base_info)
+        ramp = None
+    return [
+        p
+        for p in spots
+        if abs(bot.get_terrain_z_height(Point2(p)) - level) <= LEVEL_GAP
+        and (ramp is None or math.dist(p, ramp) >= RAMP_CLEAR)
+    ]
+
+
+async def first_placeable(bot: BotAI, item: str, spots: list[Point]) -> Point | None:
+    """The first of `spots` the game says `item` can be placed at (one query for all)."""
+    from sc2.ids.unit_typeid import UnitTypeId
+    from sc2.position import Point2
+
     if not spots:
         return None
-    placeable = await bot.can_place(UnitTypeId[supply.race.supply_item], [Point2(p) for p in spots])
+    placeable = await bot.can_place(UnitTypeId[item], [Point2(p) for p in spots])
     return next((p for p, ok in zip(spots, placeable, strict=False) if ok), None)
 
 
@@ -200,32 +324,44 @@ async def answer_placement(bot: CopilotBot) -> None:
 async def answer_supply(bot: CopilotBot) -> None:
     """auto_supply's `placement_wanted`, answered after the pipeline: the race's `find_spot`
     when it has one, otherwise the shared `bot.default_supply_spot`, near
-    `bot.depot_search_point`; a `placement` event with the time it took. Read-only queries."""
+    `bot.depot_search_point`; a `placement` event with the time it took and the spots turned
+    away as unsafe (`unsafe`, deviation 295). Read-only queries. None found: not asked again
+    before ASK_AGAIN_S (`ask_after`)."""
     supply = bot.copilot.behaviors.get("auto_supply")
     if not isinstance(supply, AutoSupply) or not supply.placement_wanted:
         return
-    if supply.placement is not None:
+    if supply.placement is not None or bot.state.game_loop < supply.ask_after:
         return
     near = bot.depot_search_point(supply)
     started = time.perf_counter()
+    danger = _fresh_counts(bot)
+    own = isinstance(supply, FindsSpot)  # Protoss spreads its pylons: its own distances
     if isinstance(supply, FindsSpot):
         supply.placement = await supply.find_spot(bot, near)
     else:
         supply.placement = await bot.default_supply_spot(supply, near)
+    spot = supply.placement
     supply.placement_wanted = False
+    if spot is None:
+        supply.ask_after = bot.state.game_loop + seconds_to_loops(ASK_AGAIN_S)
+    reach = supply.supply.placement_distance
+    wider = not own and spot is not None and math.dist(spot, near) > reach
     bot.telemetry.emit(
         "placement",
         loop=bot.state.game_loop,
         near=near,
-        spot=supply.placement,
+        spot=spot,
+        wider=wider,  # the wider ring's (deviation 285)
+        unsafe=_unsafe(danger),  # spots turned away: {"lost": n, "enemy": m} (deviation 295)
         ms=round((time.perf_counter() - started) * 1000, 2),
     )
 
 
 async def answer_step(bot: CopilotBot) -> None:
     """auto_step's `wanted` (module docstring): its `spot` (and for a warp-in `spot_unit`), or
-    None, after which it waits a moment before it asks again; a `placement` event. Read-only
-    queries."""
+    None, after which it waits a moment before it asks again; a `placement` event (`unsafe`:
+    the spots turned away, deviation 295). Read-only queries. The next expansion while it is
+    not safe: None (it waits)."""
     from copilot.macro.auto_step import AutoStep
 
     step = bot.copilot.behaviors.get("auto_step")
@@ -233,10 +369,14 @@ async def answer_step(bot: CopilotBot) -> None:
         return
     want = step.wanted
     started = time.perf_counter()
+    danger = _fresh_counts(bot)
     unit: int | None = None
     if want.how == "expand":
         found = await bot.get_next_expansion()
         spot = (found.x, found.y) if found is not None else None
+        check = spot_check(bot, TOWNHALL_HALF)
+        if spot is not None and check is not None and not check(spot):
+            spot = None
     elif want.how == "warp":
         spot, unit = await warp_spot(bot, want.ability)
     else:
@@ -249,6 +389,7 @@ async def answer_step(bot: CopilotBot) -> None:
         loop=bot.state.game_loop,
         item=want.item,
         spot=spot,
+        unsafe=_unsafe(danger),
         ms=round((time.perf_counter() - started) * 1000, 2),
     )
 
@@ -263,8 +404,9 @@ def pylons(bot: BotAI) -> list[Point]:
 
 async def building_spot(bot: BotAI, item: str, reach: float) -> Point | None:
     """A spot for `item` on the grid with lanes (spaced_spots), its own size, near the depot
-    search point (Protoss: its pylons, each spot in one's power field); a production building
-    that takes an add-on keeps the add-on spot placeable too."""
+    search point (Protoss: its pylons, each spot in one's power field), safe (`spot_check`,
+    deviation 295); a production building that takes an add-on keeps the add-on spot
+    placeable too."""
     from sc2.ids.unit_typeid import UnitTypeId
     from sc2.position import Point2
 
@@ -290,6 +432,7 @@ async def building_spot(bot: BotAI, item: str, reach: float) -> Point | None:
         else:
             near = (bot.start_location.x, bot.start_location.y)
         spots = spaced_spots(near, size, reach, taken, lines)
+    spots = _safe(spots, spot_check(bot, size / 2))
     if not spots:
         return None
     placeable = await bot.can_place(type_id, [Point2(p) for p in spots])

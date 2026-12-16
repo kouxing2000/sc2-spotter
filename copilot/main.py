@@ -46,7 +46,8 @@ copilot suite [NAME] [--only ITEMS]    a named list of game tests (config/suites
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
                                        override rate per behavior, errors, refusals, marks
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
-                                       players 1 and 2 against 3 and 4 (copilot/team_maps.py)
+                                       players 1 and 2 against 3 and 4 (copilot/team_maps.py;
+                                       1v2, 1v3: player 1 alone against the rest)
 copilot spike [sN]                     Phase 0 spikes
 copilot integrate BRANCH [BRANCH ...] [--base master] [--suite lean|nightly|none] [--only ITEMS]
                   [--apply] [--keep]   merge the branches in a temporary worktree, run ruff,
@@ -82,11 +83,14 @@ from spikes import SPIKES
 
 Command = Callable[[argparse.Namespace], int]
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
-MODES = ("1v1", "2v2", "3v3", "4v4")
-MODE_HELP = "1v1 (default), 2v2 (a team map: Maps/Teams/*_2v2); 3v3 and 4v4: no maps yet"
+MODES = ("1v1", "1v2", "1v3", "2v2", "3v3", "4v4")
+MODE_HELP = (
+    "1v1 (default); 2v2, 1v2, 1v3: a team map (Maps/Teams/*_2v2, *_1v3...; 1v2 and 1v3: you "
+    "alone against two or three Computers); 3v3 and 4v4: no maps yet"
+)
 VS_HELP = (
     "computer race (zerg, terran, protoss, random), or RACE[:DIFFICULTY[:AIBUILD]]; "
-    "2v2: one per opponent, comma-separated (one: both)"
+    "a team mode: one per opponent, comma-separated (one: all of them)"
 )
 ALLY_HELP = "2v2: the Computer on your side, RACE[:DIFFICULTY[:AIBUILD]] (default: random race)"
 TEAMMATE_HELP = (
@@ -205,9 +209,10 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     """game.mode / opponent / opponents / allies / map from --mode, --vs, --ally,
     --difficulty, --ai-build (copilot/teams.py). 1v1: --vs is the opponent's race (or one
     spec), as before. A team mode: --vs a spec per opponent (one: all of them), --ally per
-    ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's;
+    ally; a missing part of a spec is --difficulty / --ai-build, else the config opponent's
+    (the style: game.team_ai_builds' for the mode first: 1v2, 1v3 Macro);
     no --map: game.team_maps' map for the mode."""
-    from copilot.config import TEAM_SIZES
+    from copilot.config import allies_in, opponents_in
     from copilot.teams import TeamError, parse_specs
 
     teammate = bool(getattr(args, "teammate", False))
@@ -237,10 +242,10 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         if opponent:
             out["opponent"] = opponent
         return out
-    size = TEAM_SIZES[mode]
+    size, n_allies = opponents_in(mode), allies_in(mode)
     lead = cfg.game.opponent
     difficulty = difficulty or lead.difficulty
-    ai_build = ai_build or lead.ai_build
+    ai_build = ai_build or cfg.game.team_ai_builds.get(mode) or lead.ai_build
     same_mode = cfg.game.mode == mode
     opponents = parse_specs(vs_text, difficulty, ai_build)
     if len(opponents) == 1:
@@ -254,12 +259,14 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     if len(opponents) != size:
         raise TeamError(f"--vs: {size} opponents in {mode}, not {len(opponents)}")
     allies = parse_specs(ally_text, difficulty, ai_build)
+    if allies and not n_allies:
+        raise TeamError(f"--ally: none in {mode} (you alone against {size})")
     if len(allies) == 1:
-        allies *= size - 1
+        allies *= n_allies
     if not allies and same_mode and cfg.game.allies:
         allies = [a.model_dump() for a in cfg.game.allies]
-    if allies and len(allies) != size - 1:
-        raise TeamError(f"--ally: {size - 1} in {mode}, not {len(allies)}")
+    if allies and len(allies) != n_allies:
+        raise TeamError(f"--ally: {n_allies} in {mode}, not {len(allies)}")
     if teammate:  # Protoss unless --ally names the race (the config refuses another: T1)
         base = allies[0] if allies and ally_text else {"race": "protoss"}
         allies = [{**base, "controller": "teammate"}]
@@ -475,6 +482,14 @@ def _cmd_suite(args: argparse.Namespace) -> int:
         print(f"[suite] no suite {args.name!r}; there are: {', '.join(suites)}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     chosen = suites[args.name]
+    if args.changed is not None or args.dry_run:
+        if args.changed is None or args.only or args.name != "lean":
+            print("[suite] --changed [REF] picks from lean alone, not with --only; --dry-run "
+                  "goes with --changed", file=sys.stderr)  # fmt: skip
+            return EXIT_CONFIG_ERROR
+        from scenarios.changed import run_changed  # git runs there (rule 5: not in copilot/)
+
+        return run_changed(args.changed, dry_run=args.dry_run)
     only = {n.strip() for n in args.only.split(",") if n.strip()} if args.only else None
     unknown = sorted((only or set()) - {i.name for s in chosen.streams for i in s})
     if unknown or only == set():  # nothing to run would pass as "0 of 0 passed"
@@ -499,7 +514,7 @@ def _cmd_runs(args: argparse.Namespace) -> int:
 
 def _cmd_maps(args: argparse.Namespace) -> int:
     """make-team: a melee map copied with the teams' alliances in its script."""
-    from copilot.team_maps import make_team_map
+    from copilot.team_maps import TEAMS, make_team_map, sides
 
     folder = preflight.maps_folder()
     source = preflight.find_map(folder, args.map) if folder is not None else None
@@ -515,7 +530,7 @@ def _cmd_maps(args: argparse.Namespace) -> int:
     if args.teammate:
         print(f"  player 2 is the copilot's teammate; play it with --teammate --map {made.stem}")
     else:
-        print(f"  players 1 and 2 against 3 and 4; play it with --map {made.stem}")
+        print(f"  {sides(TEAMS[args.teams])}; play it with --map {made.stem}")
     return 0
 
 
@@ -542,7 +557,9 @@ def _cmd_keytest(args: argparse.Namespace) -> int:
 def _cmd_integrate(args: argparse.Namespace) -> int:
     from scenarios.integrate import run as run_integrate  # the rig: subprocess, git
 
-    return run_integrate(args.branches, args.base, args.suite, args.only, args.apply, args.keep)
+    return run_integrate(
+        args.branches, args.base, args.suite, args.only, args.apply, args.keep, args.changed
+    )
 
 
 def _in_a_game_slot(command: Command) -> Command:
@@ -706,6 +723,11 @@ def build_parser() -> argparse.ArgumentParser:
     sim.add_argument(
         "--strict", action="store_true", help="any mark fails the run (exit 1; the suites use it)"
     )
+    sim.add_argument(
+        "--long",
+        action="store_true",
+        help="a one-off full game: limits.long_wall_s of wall time (8 min), not max_wall_s",
+    )
     sim.set_defaults(func=_in_a_game_slot(_cmd_simtest))
     builds = sub.add_parser(
         "builds", parents=[config], help="list the build orders and the matchup defaults"
@@ -764,6 +786,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     suite.add_argument("name", nargs="?", help="lean, nightly, investigate, realtime (none: list)")
     suite.add_argument("--only", help="just these items (comma list of item names)")
+    suite.add_argument(
+        "--changed",
+        nargs="?",
+        const="",
+        metavar="REF",
+        help="lean: only the items the changes can affect (config/changed.yaml): since the merge "
+        "base with REF (default master) to the working tree; or A..B, A...B, C^! (one commit)",
+    )
+    suite.add_argument(
+        "--dry-run", action="store_true", help="with --changed: print the pick and why, run nothing"
+    )
     suite.set_defaults(func=_cmd_suite)
     integrate = sub.add_parser(
         "integrate",
@@ -777,6 +810,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--suite", default="lean", choices=["lean", "nightly", "none"], help="games after pytest"
     )
     integrate.add_argument("--only", help="just these suite items (comma list)")
+    integrate.add_argument(
+        "--changed",
+        action="store_true",
+        help="lean: only the items the merged branches can affect (suite lean --changed BASE)",
+    )
     integrate.add_argument(
         "--apply", action="store_true", help="if all passed: the same merges in this checkout"
     )
@@ -794,7 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
         "make-team", help="copy a melee map into Maps/Teams with team alliances in its script"
     )
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
-    make_team.add_argument("teams", choices=["2v2", "3v3", "4v4"], help="the teams")
+    make_team.add_argument("teams", choices=["2v2", "1v2", "1v3", "3v3", "4v4"], help="the teams")
     make_team.add_argument(
         "--teammate",
         action="store_true",
@@ -866,7 +904,12 @@ def _cmd_simtest(args: argparse.Namespace) -> int:
     module = importlib.import_module("scenarios.simtest")
     return int(
         module.run_simtest(
-            cfg, profile=args.profile, seed=args.seed, minutes=args.minutes, strict=args.strict
+            cfg,
+            profile=args.profile,
+            seed=args.seed,
+            minutes=args.minutes,
+            strict=args.strict,
+            long=args.long,
         )
     )
 

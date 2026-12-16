@@ -1,0 +1,152 @@
+# TvZ: mech on three command centers into battlecruisers (Steven, 2026-12-15: "三个 build
+# (神族打人族的航母、人族机械化打虫族、风暴加母舰的后期) 可以加").
+# Source: https://lotv.spawningtool.com/build/194356/ ("TvZ 3cc into BC Mech", by JimPanzee,
+# TvZ Economic; patch 5.0.11 on the page, Jun 2025; 100% of 16 votes: the most voted TvZ mech
+# build on its listing). The page has no notes; its replay is from 2020 against a Very Easy AI.
+# Cross-checked against https://lotv.spawningtool.com/build/199087/ ("TvZ build order for
+# Terran Mech - first steps", CapitanKara, 5.0.11, Oct 2025, 100% of 14 votes: armories and an
+# engineering bay ~5:55, +1/+1 then +2, missile turrets at every base, constant tanks, hellions
+# deny creep, "at minute 9, launch a full attack"). Written for 12 starting workers.
+# Idea: reaper expand, a marine, the factory takes the barracks reactor for hellions in pairs,
+# a third CC ~2:40, starport, fusion core ~3:49 and the first battlecruiser ~4:40; two more
+# factories and two armories ~5:10-5:30, a second BC, Weapon Refit, tanks from ~6:18, +1
+# vehicle weapons and armor ~6:46, turrets, the fourth CC and a third BC ~7:34, cyclones and
+# widow mines from ~7:49, blue flame ~8:41, +2 ~9:22, thor and more CCs ~9:50.
+# Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
+# so one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# Left out: SCVs (auto_worker), the depots after the second (auto_supply), Mag-Field
+# Accelerator at 8:35 (not in config/races/terran.yaml's research, and the source's replay is
+# from 2020: it may not be in 5.0.17), the planetary fortress and the extra CCs after ~9:16,
+# and the source's fourth Orbital Command at 5:29 (three CCs then: the coach counted it as the
+# fourth base and skipped that step; tests/test_coach_steps.py).
+# The factory reactor swap is ours: the source's hellions come in pairs from 3:14 with no
+# factory reactor, so the factory takes the barracks reactor (as in `fastbc`).
+# `copilot play --build tvzmech`. Format: see 211.yaml.
+name:
+  zh: "人族打虫族：机械化，三基地恶火坦克飓风，大和（JimPanzee）"
+  en: "TvZ: 3-CC mech with hellions, tanks, cyclones and battlecruisers (JimPanzee)"
+key: tvzmech
+race: terran
+vs: [zerg]
+description:
+  zh: "人族打虫族 机械化：死神开分矿，反应堆成对出恶火，三基地，聚变核心 4:40 第一个大和，三个重工厂两个军械库，坦克、飓风、寡妇雷，载具攻防一二级，第九分钟全军进攻（Spawning Tool：JimPanzee）"
+  en: "TvZ mech: reaper expand, reactor hellions in pairs, 3rd CC, fusion core and first BC 4:40, 3 factories 2 armories, tanks, cyclones, mines, +1/+1 and +2, full attack ~9:00 (Spawning Tool: JimPanzee)"
+steps:
+  - { supply: 14, item: SUPPLYDEPOT, say: 补给站, label: Supply Depot }
+  - { supply: 15, item: BARRACKS, say: 兵营, label: Barracks }
+  - { supply: 16, item: REFINERY, say: 气矿, label: Refinery }
+  - { supply: 19, item: REAPER, say: 死神, label: Reaper }
+  - { supply: 19, item: ORBITALCOMMAND, say: 升轨道, label: Orbital Command }
+  - { supply: 20, item: COMMANDCENTER, say: 开分矿, say_en: "expand", label: Command Center }
+  - { supply: 20, item: SUPPLYDEPOT, say: 第二个补给站, label: Supply Depot }
+  - { supply: 20, item: MARINE, say: 一个陆战队, say_en: "a Marine", label: Marine }
+  - { supply: 23, item: FACTORY, say: 重工厂, label: Factory }
+  - { supply: 24, item: BARRACKSREACTOR, say: 兵营反应堆，给重工厂用, say_en: "Barracks Reactor, for the Factory", label: Barracks Reactor }
+  - { supply: 25, item: COMMANDCENTER, say: 第三个基地, say_en: "a third Command Center", label: 3rd CC }
+  - { supply: 26, item: ORBITALCOMMAND, say: 分矿升轨道, say_en: "Orbital Command at the natural", label: Orbital Command }
+  - { supply: 26, item: STARPORT, say: 星港, label: Starport }
+  - { supply: 27, item: REFINERY, say: 第二个气矿, label: Refinery }
+  - { supply: 27, item: FACTORYREACTOR, say: 重工厂换到反应堆上，成对出恶火, say_en: "swap the Factory onto the Reactor, Hellions in pairs", label: Swap Factory to Reactor }
+  - { supply: 27, item: HELLION, say: 恶火，去烧菌毯和农民, say_en: "Hellions: burn creep and drones", label: Hellion }
+  - { supply: 27, item: HELLION, say: 第二个恶火, label: Hellion }
+  - { supply: 35, item: REFINERY, say: 第三个气矿, label: Refinery }
+  - { supply: 41, item: FUSIONCORE, say: 聚变核心, label: Fusion Core }
+  - { supply: 41, item: ORBITALCOMMAND, say: 第三个基地升轨道, say_en: "Orbital Command on the third", label: Orbital Command }
+  - { supply: 42, item: STARPORTTECHLAB, say: 星港科技挂件, label: Starport Tech Lab }
+  - { supply: 45, item: REFINERY, say: 第四个气矿, label: Refinery }
+  - { supply: 57, item: BATTLECRUISER, say: 第一个大和, say_en: "the first Battlecruiser", label: Battlecruiser }
+  - { supply: 70, item: FACTORY, say: 第二个重工厂, label: Factory }
+  - { supply: 70, item: FACTORY, say: 第三个重工厂, label: Factory }
+  - { supply: 75, item: ARMORY, say: 军械库, label: Armory }
+  - { supply: 75, item: ARMORY, say: 第二个军械库, label: Armory }
+  - { supply: 80, item: REFINERY, say: 第五个气矿, label: Refinery }
+  - { supply: 80, item: REFINERY, say: 第六个气矿, label: Refinery }
+  - { supply: 82, item: BATTLECRUISER, say: 第二个大和, say_en: "the second Battlecruiser", label: Battlecruiser }
+  - { supply: 88, item: FACTORYTECHLAB, say: 重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 88, item: FACTORYTECHLAB, say: 第二个重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 91, item: BATTLECRUISERENABLESPECIALIZATIONS, say: 聚变核心研究大和炮, say_en: "research the Yamato Cannon at the Fusion Core", label: Weapon Refit (Yamato) }
+  - { supply: 91, item: SIEGETANK, say: 坦克, label: Siege Tank }
+  - { supply: 91, item: SIEGETANK, say: 第二个坦克, label: Siege Tank }
+  - { supply: 102, item: FACTORY, say: 第四个重工厂, label: Factory }
+  - { supply: 102, item: FACTORY, say: 第五个重工厂, label: Factory }
+  - { supply: 109, item: ENGINEERINGBAY, say: 工程站, label: Engineering Bay }
+  - { supply: 109, item: TERRANVEHICLEWEAPONSLEVEL1, say: 载具攻击一级, label: Vehicle Weapons 1 }
+  - { supply: 109, item: TERRANVEHICLEANDSHIPARMORSLEVEL1, say: 载具和飞船护甲一级, label: Vehicle and Ship Plating 1 }
+  - { supply: 117, item: FACTORYTECHLAB, say: 第三个重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 117, item: FACTORYTECHLAB, say: 第四个重工厂科技挂件, label: Factory Tech Lab }
+  - { supply: 119, item: MISSILETURRET, say: 导弹塔，每个矿区一个, say_en: "Missile Turrets, one at each mineral line", label: Missile Turret }
+  - { supply: 119, item: MISSILETURRET, say: 第二个导弹塔, label: Missile Turret }
+  - { supply: 119, item: MISSILETURRET, say: 第三个导弹塔, label: Missile Turret }
+  - { supply: 129, item: COMMANDCENTER, say: 第四个基地, say_en: "a fourth Command Center", label: 4th CC }
+  - { supply: 129, item: BATTLECRUISER, say: 第三个大和, say_en: "the third Battlecruiser", label: Battlecruiser }
+  - { supply: 136, item: CYCLONE, say: 飓风, label: Cyclone }
+  - { supply: 148, item: CYCLONE, say: 第二个飓风, label: Cyclone }
+  - { supply: 148, item: MISSILETURRET, say: 第四个导弹塔, label: Missile Turret }
+  - { supply: 148, item: MISSILETURRET, say: 第五个导弹塔, label: Missile Turret }
+  - { supply: 148, item: WIDOWMINE, say: 寡妇雷, label: Widow Mine }
+  - { supply: 148, item: WIDOWMINE, say: 第二个寡妇雷, label: Widow Mine }
+  - { supply: 152, item: SENSORTOWER, say: 感应塔, label: Sensor Tower }
+  - { supply: 152, item: FACTORY, say: 第六个重工厂, label: Factory }
+  - { supply: 152, item: FACTORY, say: 第七个重工厂, label: Factory }
+  - { supply: 152, item: FACTORY, say: 第八个重工厂, label: Factory }
+  - { supply: 160, item: HIGHCAPACITYBARRELS, say: 恶火蓝火, say_en: "Infernal Pre-Igniter (blue flame)", label: Infernal Pre-Igniter }
+  - { supply: 173, item: COMMANDCENTER, say: 第五个基地, say_en: "a fifth Command Center", label: 5th CC }
+  - { supply: 173, item: TERRANVEHICLEWEAPONSLEVEL2, say: 载具攻击二级, label: Vehicle Weapons 2 }
+  - { supply: 173, item: TERRANVEHICLEANDSHIPARMORSLEVEL2, say: 载具和飞船护甲二级, label: Vehicle and Ship Plating 2 }
+  - { supply: 182, item: THOR, say: 雷神, label: Thor }
+# What the source has around 9:50: about 12 hellions, 9 tanks, 6 cyclones, 3 battlecruisers,
+# 2 widow mines and a thor (its steps, units counted).
+army:
+  HELLION: 10
+  SIEGETANK: 8
+  CYCLONE: 5
+  BATTLECRUISER: 3
+  WIDOWMINE: 2
+  THOR: 2
+# !army hellbats (ours): hellbats instead of hellions against mass zerglings and banelings;
+# !army bc: more battlecruisers over the tanks; !army mech goes back to the one above.
+armies:
+  mech: { HELLION: 10, SIEGETANK: 8, CYCLONE: 5, BATTLECRUISER: 3, WIDOWMINE: 2, THOR: 2 }
+  hellbats: { HELLIONTANK: 10, SIEGETANK: 8, CYCLONE: 4, BATTLECRUISER: 3, THOR: 2 }
+  bc: { BATTLECRUISER: 6, SIEGETANK: 6, HELLION: 6, THOR: 2 }
+
+# The plan (format: builds/protoss/README.md). From the cross-check (199087: hellions deny creep,
+# turrets at every base, the full attack at minute 9); the source has no notes. The hellions'
+# run, the tanks' phase at ~6:20 (the source's first tanks ~6:18; a sieged tank is another type,
+# so not counted in `when`) and the attack's condition are ours: three battlecruisers and +1
+# vehicle weapons (the source's third BC ~7:37, +1 started ~6:46 is done ~9:25).
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，机械化前期不出门
+    say_en: "Hold the natural: mech does not move out early"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { HELLION: 2 }
+    label: Hellions burn creep
+    say: 两个恶火好了：去烧菌毯、打农民，虫族兵来了就回家
+    say_en: "Two Hellions: burn creep and drones, come home when their army comes"
+    squads:
+      - { name: hellions, units: { HELLION: 2 }, target: enemy_natural }
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { time: "6:20" }
+    label: Tanks hold the third
+    say: 坦克好了：架在三矿，每个矿区放导弹塔防飞龙
+    say_en: "Tanks are out: siege them at the third, a Missile Turret at every mineral line against mutas"
+    squads:
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { BATTLECRUISER: 3, TERRANVEHICLEWEAPONSLEVEL1: done }
+    label: Mech and BC push
+    say: 三个大和、载具攻击一级好了：坦克一步步往前架，大和跟着，推对面三矿
+    say_en: "Three Battlecruisers and +1 vehicle weapons: leapfrog the tanks forward, the BCs with them, to their third"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { BARRACKS: 1 }, look: [gas, natural, proxy], source: "ours: the barracks' SCV looks at their opening (pool first, hatch first, gas)" }
+  - { who: reaper, when: { REAPER: 1 }, look: [natural, army], source: "ours: the reaper looks at their natural and counts zerglings and queens" }
+  - { who: scan, when: { time: "5:30" }, look: [tech, army], source: "ours: a scan before the armories: a spire (mutas) or roach-ravager, to time the turrets" }

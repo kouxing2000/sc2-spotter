@@ -23,6 +23,15 @@ More styles (2026-12-04, Steven: "我发现我们的战术种类还是有点过�
 | `carrier` | PvZ, PvP | skytoss (Spawning Tool, Ayzen): adept and stalker at home, void ray ~3:10, 2nd stargate ~3:40, fleet beacon ~4:00, two carriers ~4:45, third ~5:10 behind cannons |
 | `dtprism` | PvT, PvP | 6-gate DTs (Spawning Tool, daveod06): twilight ~2:15, robo, dark shrine ~3:00, warp prism to their main ~3:15, six gates, DTs warped at the prism ~4:30, charge |
 
+A late-game carrier style (2026-12-14, Steven: "我想玩一个航母的战术，可能一个可以 1V 好几个的",
+then "航母打大部队"):
+
+| key | matchup | what |
+| --- | --- | --- |
+| `masscarrier` | PvX | turtle skytoss (Spawning Tool 179316, Probe's beginner skytoss): `carrier`'s opening, then the third ~5:10 behind cannons and batteries, +1 air ~5:56, a third stargate ~7:02, +2 and the fourth nexus ~8:00, five stargates ~10:50; carriers nonstop; attack with eight carriers and +1 |
+| `pvtcarrier` | PvT | (2026-12-15, Steven: "三个 build……可以加") zuka's carrier and zealot macro (Spawning Tool 121421, patch 4.11): oracle and phoenix, fleet beacon and a second stargate ~4:10, carriers from ~4:57, third ~5:26, charge and +1 air ~7:10, eight gates, archons; attack with eight carriers and +1 |
+| `tempest` | PvZ | (same day) Harstem's tempest opening (Spawning Tool 150068, patch 4.11): two tempests harass ~4:44, void rays and flux vanes; ours from ~6:30: a mothership, more tempests, +2 air (no sourced build has a mothership) |
+
 Practice builds (兵种专练, same day: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点"): one unit early and all game, its `army` built around it, a `plan` that uses it:
 
 | key | matchup | what |
@@ -130,7 +139,7 @@ Besides the timings, for every build (none needed):
   - their natural seen taken by 2:30: "对面1:40就开了分矿，不像要早攻，可以按计划压制";
   - their natural seen empty after 2:30 with three barracks or gateways, or a spawning pool: "对面没开分矿，三个兵营：可能早期进攻，先守".
   A rush or a proxy holds the plan's harass and attack for 90 s, unless the army is clearly ahead.
-- Otherwise what it saw: "看到了：两个气矿，已开分矿，一个兵营". On screen: `SCOUT: seen 0:12 ago | nat 1:40 | gas 2 | 1 Barracks`.
+- Otherwise only what is new since the last report, at most every 60 s (`coach.scout.report_new_only`; Steven, 2026-12-14: "前面那个发现敌方建筑的播报太烦人了"): "又开了一个分矿" when more of their town halls stand off their start locations than were said, "新发现：感染深渊" for a building type seen the first time (by its form: a lair is a hatchery, a warp gate a gateway), both in one line when both are new. Never gas, supply, static defense (crawlers, cannons, turrets, bunkers, batteries) or a count; nothing new, nothing said. On screen: `SCOUT: seen 0:12 ago | nat 1:40 | new 9:39: Infestationpit`. `report_new_only: false` gives the old whole list each time ("看到了：两个气矿，已开分矿，一个兵营").
 
 ## Two languages (Steven, 2026-11-27)
 

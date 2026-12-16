@@ -10,6 +10,7 @@ from scenarios.sim_army import (
     army_orders,
     center,
     count_mix,
+    front,
     produce_order,
     support_lead,
 )
@@ -144,11 +145,13 @@ def test_in_an_attack_support_units_move_to_the_fighters_instead_of_the_target()
     orders = army_orders(new, ours, support)
     assert orders[0] == Order("attack", ENEMY_MAIN, [0, 1, 2, 3])
     assert orders[1].kind == "move" and orders[1].units == [4]
-    assert orders[1].target == center(marines)  # with the marines, not at the enemy base
+    assert orders[1].target == front(ours, support, ENEMY_MAIN)  # the marines, not the base
+    assert distance_to(orders[1].target, center(marines)) < 1.0
     # a later look: only the idle ones; the medivac follows again, the busy marines are left
     busy = [Seen(s.position, s.value, s.supply, idle=False) for s in marines]
     later = Plan("attack", ENEMY_MAIN, "attack", "supply", everyone=False)
-    assert army_orders(later, [*busy, medivac], support) == [Order("move", center(busy), [4])]
+    body = front([*busy, medivac], support, ENEMY_MAIN)
+    assert army_orders(later, [*busy, medivac], support) == [Order("move", body, [4])]
     # no fighters: no order for it
     assert army_orders(new, [medivac], [True]) == []
     # a move (retreat, gather) takes everyone there, support units too
@@ -197,3 +200,67 @@ def test_a_support_unit_is_made_only_up_to_its_share() -> None:
     assert "OBSERVER" in produce_order(mix, {**have, "OBSERVER": 0.0}, 17.0, support)
     # 59 units: a share of 3, it has 2: a third
     assert "OBSERVER" in produce_order(mix, {**have, "OBSERVER": 2.0}, 60.0, support)
+
+
+def test_tanks_left_at_home_do_not_keep_the_army_from_moving_on() -> None:
+    """2026-12-14: tanks the copilot sieged at home pulled the army's center back, the start
+    was never "reached", and the army stood at the enemy main for 7 minutes."""
+    brain = ArmyBrain(CFG)
+    brain.decide(10.0, army(10), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    there = army(10, ENEMY_MAIN) + army(8, HOME)  # the center is far from ENEMY_MAIN
+    plan = brain.decide(60.0, there, [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    assert (plan.target, plan.phase, plan.everyone) == (OTHER, "attack", True)
+    assert plan.reason == "looking for their other bases"
+
+
+def test_a_known_building_is_attacked_until_it_is_gone_then_the_next() -> None:
+    brain = ArmyBrain(CFG)
+    evo, spore = (104.0, 100.0), (60.0, 100.0)
+    brain.decide(10.0, army(10), [], [HOME], RALLY, [ENEMY_MAIN], buildings=[ENEMY_MAIN, evo])
+    at = brain.decide(
+        40.0, army(10, ENEMY_MAIN), [], [HOME], RALLY, [ENEMY_MAIN], buildings=[ENEMY_MAIN, evo]
+    )
+    assert at.target == ENEMY_MAIN  # the hatchery still stands: keep at it
+    gone = brain.decide(
+        45.0, army(10, ENEMY_MAIN), [], [HOME], RALLY, [ENEMY_MAIN], buildings=[evo, spore]
+    )
+    assert gone.target == evo  # the nearest building left
+    last = brain.decide(50.0, army(10, evo), [], [HOME], RALLY, [ENEMY_MAIN], buildings=[spore])
+    assert last.target == spore
+
+
+def test_broodlings_do_not_hold_the_army_at_an_empty_base() -> None:
+    brain = ArmyBrain(CFG)
+    brain.decide(10.0, army(10), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    broodlings = [Seen((101.0, 101.0), 0.0) for _ in range(4)]
+    plan = brain.decide(
+        60.0, army(10, ENEMY_MAIN), broodlings, [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER]
+    )
+    assert plan.target == OTHER
+
+
+def test_every_base_looked_at_and_nothing_found_it_gathers() -> None:
+    brain = ArmyBrain(CFG)
+    brain.decide(10.0, army(10), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    brain.decide(60.0, army(10, ENEMY_MAIN), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    back = brain.decide(90.0, army(10, ENEMY_MAIN), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    assert back.target == OTHER  # not back to the start it has looked at
+    done = brain.decide(120.0, army(10, OTHER), [], [HOME], RALLY, [ENEMY_MAIN], hunt=[OTHER])
+    assert (done.phase, done.target) == ("gather", RALLY)
+
+
+def test_medivacs_go_with_the_front_not_with_tanks_left_at_home() -> None:
+    """Steven, 2026-12-14: "运输机从来都不动", "就躲在家里 躲在后方": the center of every fighter,
+    tanks sieged at home and units just made there too, kept the medivacs at home."""
+    out = army(10, at=(90.0, 90.0), idle=False)
+    home = army(10, at=HOME, idle=False)
+    medivac = Seen(HOME, 200.0, 2.0, idle=True)
+    ours = [*out, *home, medivac]
+    support = [False] * 20 + [True]
+    plan = Plan("attack", ENEMY_MAIN, "attack", "supply", everyone=False)
+    [order] = army_orders(plan, ours, support)
+    assert order.units == [20] and distance_to(order.target, (91.0, 90.0)) < 1.0
+
+
+def distance_to(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return float(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5)

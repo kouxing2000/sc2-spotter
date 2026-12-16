@@ -18,6 +18,9 @@ Players are numbered in the order burnysc2 lists them (we are player 1), so a li
 ally, enemy, enemy gives 2v2. Start locations stay random: there is no native that sets one
 (PlayerStartLocation only reads it), so our pair may start far apart on a four-corner map.
 
+1v2 and 1v3 (deviation 302): player 1 alone, players 2 and 3 (and 4) allies, every pair across
+enemies; a map with four start locations holds either (a 1v2 leaves one empty).
+
 3v3 and 4v4 need maps with 6 and 8 start locations (none in the Melee pack: Flat64, Flat96 and
 Flat128 have 4).
 
@@ -81,6 +84,9 @@ ALLY = "libNtve_ge_AllianceSetting_AllyWithSharedVision"
 ENEMY = "libNtve_ge_AllianceSetting_Enemy"
 TEAMS: dict[str, tuple[tuple[int, ...], ...]] = {
     "2v2": ((1, 2), (3, 4)),
+    # one of us against two or three Computers (Steven, 2026-12-14: "1v3 比如"; deviation 302)
+    "1v2": ((1,), (2, 3)),
+    "1v3": ((1,), (2, 3, 4)),
     "3v3": ((1, 2, 3), (4, 5, 6)),
     "4v4": ((1, 2, 3, 4), (5, 6, 7, 8)),
 }
@@ -203,6 +209,20 @@ def bank_marker(health_max: float) -> str | None:
 BEFORE = "MeleeInitResources();"  # the teams go in before this line
 AFTER = "MeleeInitOptions();"  # and again after this one
 TEAMS_FOLDER = "Teams"  # under Maps/: burnysc2 finds Maps/<folder>/<name>.SC2Map
+
+
+def sides(teams: Sequence[Sequence[int]]) -> str:
+    """'players 1 and 2 against 3 and 4', 'player 1 alone against 2, 3 and 4'."""
+
+    def names(team: Sequence[int]) -> str:
+        *rest, last = (str(p) for p in team)
+        return f"{', '.join(rest)} and {last}" if rest else last
+
+    first, *others = teams
+    against = " against ".join(names(t) for t in others)
+    if len(first) == 1:
+        return f"player {first[0]} alone against {against}"
+    return f"players {names(first)} against {against}"
 
 
 def alliance_lines(teams: Sequence[Sequence[int]], teammate: bool = False) -> list[str]:

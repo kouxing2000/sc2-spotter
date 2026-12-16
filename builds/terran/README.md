@@ -38,6 +38,7 @@ matchup's default:
 | --- | --- | --- |
 | `tvtmech` | terran | uThermal's mech: 2 gas 2 reapers, a tank sieged at the natural, ravens, 3rd CC in the main, turrets, vikings, 3 factories 2 armories by ~6:45 |
 | `fastbc` | any | Berry's fast battlecruisers: CC first, reactor hellions, starport and fusion core, first BC ~4:17, Yamato, 3rd CC, a second starport |
+| `tvzmech` | zerg | (2026-12-15, Steven: "三个 build……可以加") JimPanzee's 3-CC mech into BCs (Spawning Tool 194356): reactor hellions in pairs, fusion core and first BC ~4:40, 3 factories 2 armories ~5:30, tanks, +1/+1 ~6:46, cyclones and mines ~7:50, blue flame, +2; attack with three BCs and +1 vehicle weapons |
 | `reaperpractice` | terran, zerg | practice (专练): uThermal's 2-rax reapers (proxied in the source), 4 reapers harass, then the natural, tanks and vikings; reapers stay in the army mix |
 | `libpractice` | zerg | practice (专练): Wasa's hellion-liberator opener, the liberator sieged over the drones ~4:25, +1 stim bio, 2 more liberators ~7:00 |
 

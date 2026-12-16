@@ -125,6 +125,8 @@ class DeploySpec(TerranSpec):
     micro_off = (*OTHERS, "kite", "unseen_fire")
     feature_layer = True  # auto_group's feature layer: the synthetic human's F2
     arena = ArenaSetup(keep_map=True)  # a sieged tank shoots farther than it sees
+    # the liberator is yours by default (deviation 297); the scenario tests its row as before
+    overrides = {"macro": {"auto_deploy": {"units": {"LIBERATOR": {"auto": True}}}}}  # noqa: RUF012
 
     def __init__(self, trials: int, compare: bool) -> None:
         self.plan = [*alternating(trials, compare, MOVE, MOST), (True, WAY)]

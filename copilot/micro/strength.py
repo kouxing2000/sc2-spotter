@@ -2,8 +2,10 @@
 coach's plan compares the armies with it too, deviation 178).
 
 A unit counts (`counts`) when it can shoot ground (a sieged tank, a burrowed lurker; not a
-burrowed roach: no weapon while burrowed) or is a support unit (`support_types`: medivac, high
-templar, infestor, a burrowed mine...); a worker only when it was sent to attack (our own:
+burrowed roach: no weapon while burrowed; a type the game data gives no weapon at all by its
+ground range in `threats.weapon_ranges`: a carrier, a void ray, deviation 300) or is a support
+unit (`support_types`: medivac, high templar, infestor, a burrowed mine...); a worker only when
+it was sent to attack (our own:
 enemy orders are not seen); never a structure (enemy defenses are counted apart) or
 `uncounted_types` (an interceptor: its carrier's cost has it). How much (`of`): minerals + gas
 from the game data (GameFacts.values; a unit that costs nothing `free_value`, a type the data
@@ -24,7 +26,7 @@ Two ways to weigh our side (deviation 230: one implementation for auto_join and 
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from sc2.ids.ability_id import AbilityId
 
@@ -45,8 +47,13 @@ class Strength:
         free_value: float = 10.0,
         home_types: Iterable[str] = ("QUEEN",),
         count_defenses: bool = True,
+        ranges: Mapping[str, Sequence[float]] | None = None,
     ) -> None:
         self.support = expand(support)  # a base name: every form of it (copilot/unit_forms.py)
+        # threats.weapon_ranges' ground range, for a type the game data gives no weapon (a
+        # carrier's interceptors, a void ray's beam: copilot/micro/air.py; deviation 300)
+        self.ranges = {name: float(r[0]) for name, r in (ranges or {}).items()}
+        self.air_ranges = {name: float(r[1]) for name, r in (ranges or {}).items() if len(r) > 1}
         self.uncounted = expand(uncounted)
         self.unknown_value = unknown_value
         self.free_value = free_value
@@ -56,9 +63,9 @@ class Strength:
         self.value_of: Callable[[str], float | None] | None = None
 
     @classmethod
-    def of_config(cls, cfg: AutoJoinConfig) -> Strength:
+    def of_config(cls, cfg: AutoJoinConfig, threats: object | None = None) -> Strength:
         """auto_join's settings (behaviors.auto_join: support_types, uncounted_types,
-        home_types, count_defenses...)."""
+        home_types, count_defenses...) and `threats.weapon_ranges` (ThreatsConfig)."""
         return cls(
             cfg.support_types,
             cfg.uncounted_types,
@@ -66,6 +73,7 @@ class Strength:
             cfg.free_value,
             cfg.home_types,
             cfg.count_defenses,
+            getattr(threats, "weapon_ranges", None),
         )
 
     def of(self, unit: UnitView) -> float:
@@ -92,7 +100,28 @@ class Strength:
         if unit.type_name in non_army:
             order = unit.order
             return order is not None and order.ability_id in ATTACKS
-        return unit.ground_range > 0 or unit.type_name in self.support
+        return self.shoots_ground(unit) or unit.type_name in self.support
+
+    def shoots_ground(self, unit: UnitView) -> bool:
+        """A ground weapon in the game data, or, for a type with no weapon there at all,
+        a ground range in `ranges` (a carrier, a void ray)."""
+        if unit.ground_range > 0:
+            return True
+        return unit.air_range <= 0 and self.ranges.get(unit.type_name, 0.0) > 0
+
+    def shoots_air(self, unit: UnitView) -> bool:
+        """An air weapon in the game data, or, for a type with no weapon there at all, an air
+        range in `ranges` (a carrier, a void ray)."""
+        if unit.air_range > 0:
+            return True
+        return unit.ground_range <= 0 and self.air_ranges.get(unit.type_name, 0.0) > 0
+
+    def against_air(self, unit: UnitView) -> bool:
+        """One that adds to a fight against an army all in the air (deviation 305): it can
+        shoot air (a marine, a stalker, a hydralisk, a queen), or a support unit
+        (`support_types`: a medivac healing marines, a raven). Not a zealot, a zergling, a
+        tank, a roach, a worker."""
+        return self.shoots_air(unit) or unit.type_name in self.support
 
     def total(self, units: Iterable[UnitView], non_army: frozenset[str]) -> float:
         """The strength of the units that count."""
@@ -107,6 +136,12 @@ class Strength:
 
     def army_total(self, units: Iterable[UnitView], non_army: frozenset[str]) -> float:
         return sum(self.of(u) for u in units if self.army(u, non_army))
+
+    def all_air(self, units: Iterable[UnitView], non_army: frozenset[str]) -> bool:
+        """Our army going out is all flying (and there is one): carriers, void rays, BCs,
+        with medivacs or not."""
+        army = [u for u in units if self.army(u, non_army)]
+        return bool(army) and all(u.is_flying for u in army)
 
     # ------------------------------------------------------------ at home
 

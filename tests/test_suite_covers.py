@@ -26,6 +26,12 @@ FEATURES = {
     "auto_supply.urgent_hold": "macro.auto_supply.urgent_hold: hold longer near a block (170)",
     "auto_supply.pylon_placement": "races.protoss.pylon_placement: spread pylons (deviation 100)",
     "auto_supply.repower": "races.protoss.repower: a pylon for unpowered buildings (deviation 103)",
+    "auto_supply.safe_placement": "macro.placement.safe: no building near one lost lately or in "
+    "a visible enemy's reach, for auto_supply and auto_step (deviation 295)",
+    "auto_supply.finish_abandoned": "macro.auto_supply.finish_abandoned: a Terran depot being "
+    "built with no SCV is finished where safe, else not counted as on the way (deviation 299)",
+    "auto_step.finish_abandoned": "macro.auto_step.finish_abandoned: a Terran building auto_step "
+    "placed itself, being built with no SCV, is finished where safe; the human's never (303)",
     "idle_worker.balance": "a drying base's workers to another base (deviations 98, 99)",
     "coach.plan": "coach.plan: the build's game plan, when to defend or attack (deviation 178)",
     "coach.build_afford": "coach.build_afford: a step said again once affordable (deviation 179)",
@@ -34,12 +40,23 @@ FEATURES = {
     "coach.gas_more": "coach.gas_more: gas short, every gas building full (deviation 187)",
     "coach.build_skip": "coach.build_skip: a step left behind is skipped (!skip, 2026-11-30)",
     "coach.upgrade_next": "coach.upgrade_next: an idle upgrade building (!upgrade, 2026-11-30)",
+    "coach.building_lost": "coach.building_lost: a key building lost, none left or coming: "
+    '"兵营没了，补一个", again per repeat_s (Steven 2026-12-15; deviation 304)',
     "march.front_first": "behaviors.march.front_first: front-liners walk in front (2026-12-04)",
     "scout_run.watch": "behaviors.scout_run.after watch: stands outside their natural, says "
     "their army coming out (2026-12-07; home is the default the same item plays first)",
     "kite.air": "behaviors.kite.air: flyers kite too, on the move if they fire on it (240)",
+    "kite.carrier": "behaviors.kite.carrier: a carrier with its interceptors out backs off "
+    "slower anti-air, within the leash (deviation 301; carrier_kite)",
+    "air_focus.kite_too": "behaviors.air_focus.kite_too: a flyer kite takes shoots anti-air "
+    "first too (deviation 306)",
     "low_hp_retreat.air": "behaviors.low_hp_retreat.air: hurt flyers pull back off anti-air (241)",
+    "low_hp_retreat.fire_back": "behaviors.low_hp_retreat.fire_back: a hurt ground unit fires "
+    "one shot on the way back when ready and an enemy is in range, only runs below run_below "
+    "(deviation 290)",
     "auto_join.air": "behaviors.auto_join.air: idle flyers join a fight they can shoot (242)",
+    "effect_dodge.air": "behaviors.effect_dodge.air: flyers dodge the effects that hit air "
+    "(threats.air_effects), not mid-Yamato or mid-jump (deviation 296; air_dodge)",
     "auto_repair.crew": "macro.auto_repair.repairers_max, repair_target_s: SCVs by the health "
     "missing (deviation 250; terran_repair: a BC from 25% gets 4, repaired in about 15 s)",
     "lease.keep_channels": "lease.keep_channels: a unit casting a Yamato is taken by no other "
@@ -61,6 +78,10 @@ TAGS = {
 
 # Deliberately in no lean item, and why (each must be a real id or feature, and not covered).
 NOT_IN_LEAN = {
+    # kite picks the target as air_focus does: unit tests (tests/test_air_micro.py,
+    # test_a_kited_flyer_shoots_anti_air_first_while_air_focus_is_on); scenario air_focus
+    # switches kite off to weigh air_focus alone
+    "air_focus.kite_too": "unit tests only",
     # hold events do not say whether a hold was urgent, so no lean game is known to show it;
     # unit tests in tests/test_urgent_hold.py, and Phase 1's simtests when it came (f9aa72a:
     # hellbanshee seed 2, the 85-cap block 14.5 -> 5.5 s)

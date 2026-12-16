@@ -1,0 +1,126 @@
+# PvT: an oracle opener into two stargates of carriers, zealots and archons to spend the minerals
+# (Steven, 2026-12-15: "三个 build（神族打人族的航母、人族机械化打虫族、风暴加母舰的后期）可以加").
+# Source: https://lotv.spawningtool.com/build/121421/ ("PvT - Carrier & Zealot Macro ! (French
+# VOD)", by zuka, PvT Economic; patch 4.11.0 on the page, Apr 2020; 96% of 32 votes: the most
+# voted PvT carrier build there that goes past 7:00; no PvT carrier build there is on 5.0.x).
+# Its notes: easy to execute, strong on defense, good on close-position maps; rush the stargate
+# (adept, stargate, warp gate), adepts early, double stargate carriers once the oracle and the
+# phoenix are out, zealots and charge for the minerals; "a Mothership if possible" against a
+# timing attack. Cross-checked against https://lotv.spawningtool.com/build/135403/ ("PvT -
+# Carrier & Distru Macro", zuka, 4.11.0, 100% of 13 votes: void rays and carriers with a robo).
+# Patch 4.11.0 (the source); the local game is 5.0.17, also 12 starting workers.
+# Idea: gate, nexus ~1:24, core, two adepts, a stargate ~2:22, an oracle ~3:04 and a phoenix
+# ~3:34, the fleet beacon and a second stargate ~4:10, two batteries, carriers from ~4:57, the
+# third ~5:26, more gateways, the twilight council, a forge, charge and +1 air weapons ~7:10,
+# three cannons ~7:40, eight gateways and the templar archives ~9:03, archons, the fourth ~9:58.
+# Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
+# so one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply), the
+# high templar and archons at 9:40 (in `army:`; ARCHON is not trained, two templar merge).
+# `copilot play --build pvtcarrier`. Format: see stargate.yaml.
+name:
+  zh: "神族打人族：先知开局，双星门航母加狂热者执政官（zuka）"
+  en: "PvT: oracle opener, two stargates of carriers with zealots and archons (zuka)"
+key: pvtcarrier
+race: protoss
+vs: [terran]
+description:
+  zh: "神族打人族 航母：快星门出先知和凤凰，舰队航标双星门，4:57 第一个航母，三矿，狂热者冲锋，空中攻击一级，光子炮，八个传送门，执政官（Spawning Tool：zuka）"
+  en: "PvT carriers: fast stargate oracle and phoenix, fleet beacon and 2 stargates, first carrier 4:57, 3rd nexus, charge zealots, +1 air, cannons, 8 gates, archons (Spawning Tool: zuka)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 16, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 20, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 23, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 26, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 26, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 27, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 33, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 33, item: ORACLE, say: 先知，去侦查、打农民, say_en: "an Oracle: scout and hit the SCVs", label: Oracle }
+  - { supply: 44, item: PHOENIX, say: 凤凰, label: Phoenix }
+  - { supply: 50, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 50, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 54, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 54, item: SHIELDBATTERY, say: 第二个护盾充能器, label: Shield Battery }
+  - { supply: 54, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 58, item: CARRIER, say: 航母, label: Carrier }
+  - { supply: 64, item: ZEALOT, say: 狂热者, label: Zealot }
+  - { supply: 72, item: CARRIER, say: 第二个航母, label: Carrier }
+  - { supply: 72, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
+  - { supply: 78, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 78, item: GATEWAY, say: 第三个传送门, label: Gateway }
+  - { supply: 80, item: SHIELDBATTERY, say: 三矿护盾充能器, say_en: "a shield battery at the third", label: Shield Battery }
+  - { supply: 82, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
+  - { supply: 82, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
+  - { supply: 82, item: TWILIGHTCOUNCIL, say: 暮光议会, label: Twilight Council }
+  - { supply: 83, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 91, item: CHARGE, say: 狂热者冲锋, label: Charge }
+  - { supply: 94, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
+  - { supply: 104, item: PHOTONCANNON, say: 光子炮, label: Photon Cannon }
+  - { supply: 104, item: PHOTONCANNON, say: 第二个光子炮, label: Photon Cannon }
+  - { supply: 104, item: PHOTONCANNON, say: 第三个光子炮, label: Photon Cannon }
+  - { supply: 116, item: GATEWAY, say: 第四个传送门, label: Gateway }
+  - { supply: 116, item: GATEWAY, say: 第五个传送门, label: Gateway }
+  - { supply: 116, item: GATEWAY, say: 第六个传送门, label: Gateway }
+  - { supply: 116, item: GATEWAY, say: 第七个传送门, label: Gateway }
+  - { supply: 129, item: TEMPLARARCHIVE, say: 圣堂文献馆, label: Templar Archives }
+  - { supply: 129, item: GATEWAY, say: 第八个传送门, label: Gateway }
+  - { supply: 141, item: GATEWAY, say: 第九个传送门, label: Gateway }
+  - { supply: 149, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
+# What the source has around 10:00: 8 carriers, about 10 zealots, 3 archons, 6 adepts, the
+# oracle and the phoenix (its steps, units counted). ARCHON is not trained: two high templar
+# merge (HIGHTEMPLAR's share is the ones waiting to merge, as in `chargearchon`).
+army:
+  CARRIER: 8
+  ZEALOT: 10
+  ARCHON: 3
+  HIGHTEMPLAR: 1
+  ADEPT: 2
+# !army storm (ours): high templar with storm instead of archons against bio; !army carrier goes
+# back to the one above.
+armies:
+  carrier: { CARRIER: 8, ZEALOT: 10, ARCHON: 3, HIGHTEMPLAR: 1, ADEPT: 2 }
+  storm: { CARRIER: 8, ZEALOT: 10, HIGHTEMPLAR: 4, ARCHON: 1 }
+
+# The plan (format: builds/protoss/README.md). The source's: adepts and batteries hold early,
+# the oracle scouts and harasses, defense first. The oracle's run, holding the third and the
+# attack (8 carriers and +1 air weapons, as in `masscarrier`; the source's eighth carrier is
+# ~8:57, +1 started ~7:26) are ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿，使徒和护盾充能器守
+    say_en: "Hold the natural with the Adepts and the batteries"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { ORACLE: 1 }
+    label: Oracle harass
+    say: 先知好了：去对面看一眼，打几个农民，有导弹塔或维京就回来
+    say_en: "The Oracle: look at them, kill a few SCVs, come back at turrets or Vikings"
+    squads:
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
+  - posture: defend
+    when: { NEXUS: 3 }
+    label: Hold the third
+    say: 开三矿了：航母、狂热者和护盾充能器守三矿，人族打过来就在家里打
+    say_en: "The third is up: hold it with Carriers, Zealots and the battery; fight their push at home"
+    squads:
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { CARRIER: 8, PROTOSSAIRWEAPONSLEVEL1: done }
+    label: Carrier and zealot push
+    say: 八个航母、空中攻击一级好了：狂热者在前，航母跟着，进攻
+    say_en: "Eight Carriers and +1 air weapons: Zealots in front, Carriers behind, attack"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural, proxy], source: "ours: a probe after the gateway, the usual look at their opening" }
+  - { who: oracle, when: { ORACLE: 1 }, look: [natural, army, tech], source: "zuka (the source): the oracle opener scouts (and harasses)" }

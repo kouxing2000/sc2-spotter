@@ -25,13 +25,31 @@ enemy's anti-air: units with an air range, and turrets, spores, cannons, bunkers
 A flyer that fires on a MOVE (a battlecruiser, a phoenix: scenario air_moving) keeps shooting
 on the way back by itself.
 
+Firing on the way back (Steven, 2026-12-14: "让残血撤退的机枪兵边退边打", then "没血了" a
+unit runs "越快越好"; deviation 290), with `fire_back`, ground units only:
+  fire     life at or above `run_below` (and below hp_threshold: it is under the lease): each
+           step, its weapon ready (weapon_cooldown at most kite's `ready_loops`) and an enemy it
+           can shoot already in its range, FIRE_INSIDE inside it (kite's target: the least
+           health left, targetable, ground units): an attack on it, one shot; once the weapon
+           cools down (or no target in range) the move back, as above. Never a step toward an
+           enemy: one out of range is not attacked (FIRE_INSIDE: the unit goes on moving away
+           for the step the order takes to land). Nothing else is weighed: no kite safety rule
+  run      life below run_below: the move back alone, every step, as before (a unit that drops
+           under it mid-lease stops shooting at once). run_below is 0 by default since
+           2026-12-14 (deviation 293: firing at 0.10 lost fewer marines or did more damage)
+The trigger, the move back and done are as above. Without `fire_back` (or without kite's
+helpers: a test's bare LowHpRetreat) the run alone, as before 2026-12-14. Flyers: the run alone
+(their line back avoids anti-air; a battlecruiser or a phoenix fires on the move anyway).
+
 Ranges are edge to edge (center distance minus both radii), as SC2 measures weapon range.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from copilot.config import LowHpRetreatConfig, ThreatsConfig
-from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.lease.models import ATTACK_ATTACK, Command, Lease, LeaseRequest
 from copilot.micro.air import Air
 from copilot.micro.base import BehaviorBase
 from copilot.micro.geometry import (
@@ -47,16 +65,31 @@ from copilot.micro.geometry import (
 from copilot.micro.home import HALLS
 from copilot.snapshot import Point, Snapshot, UnitView, distance
 
+if TYPE_CHECKING:
+    from copilot.micro.behaviors.kite import Kite
+
 MEDIVAC = "MEDIVAC"
+# fire_back: the target this far inside our range (edge to edge). A retreating marine (3.15)
+# moves about 0.28 in a 2-loop step before the attack lands; a target past range would take a
+# step toward it (deviation 290)
+FIRE_INSIDE = 0.25
 FALLBACK_STEP = 3.0  # no army and no medivac: step straight away from the enemy this far
 
 
 class LowHpRetreat(BehaviorBase):
     id = "low_hp_retreat"
 
-    def __init__(self, cfg: LowHpRetreatConfig, threats: ThreatsConfig | None = None) -> None:
+    def __init__(
+        self,
+        cfg: LowHpRetreatConfig,
+        threats: ThreatsConfig | None = None,
+        kite: Kite | None = None,
+    ) -> None:
         super().__init__(cfg)
         self.retreat = cfg
+        # kite's helpers for the shot on the way back (its ready_loops, its target in range, the
+        # targets the game refused): the registry's own kite, shared
+        self.kite = kite
         # this step's (medivacs, ground army, the whole army: flyers back behind it)
         self._own: tuple[Snapshot, list[UnitView], list[UnitView], list[UnitView]] | None = None
         self.air = Air.of_config(threats)
@@ -163,6 +196,33 @@ class LowHpRetreat(BehaviorBase):
         away = away_from(unit.position, enemy.position, unit.facing)
         return self.air.fly_point(unit, away, c.air_step, snap, c.air_margin)
 
+    # ------------------------------------------------------------ fire_back (deviation 290)
+
+    def fights_back(self, unit: UnitView) -> bool:
+        """It may fire on the way back: fire_back on, kite's helpers there, a ground unit with
+        its life at least run_below."""
+        return (
+            self.retreat.fire_back
+            and self.kite is not None
+            and not unit.is_flying
+            and self.life(unit) >= self.retreat.run_below
+        )
+
+    def shot(self, unit: UnitView, snap: Snapshot) -> UnitView | None:
+        """The enemy to fire on this step on the way back, or None (the module docstring)."""
+        kite = self.kite
+        if kite is None or not self.fights_back(unit):
+            return None
+        if unit.weapon_cooldown < 0 or unit.weapon_cooldown > kite.kite.ready_loops:
+            return None
+        return kite.target_in_range(unit, snap, slack=-FIRE_INSIDE)
+
+    def note_refused_target(self, target: int, result: str, loop: int) -> None:
+        """The game refused a shot of ours for its target: kite's memory, so neither fires on it
+        for a while (the pipeline's hook)."""
+        if self.kite is not None:
+            self.kite.note_refused_target(target, result, loop)
+
     @staticmethod
     def life(unit: UnitView) -> float:
         """What it has left, the hull and its shields, as a share of its hull's maximum (the
@@ -184,6 +244,7 @@ class LowHpRetreat(BehaviorBase):
                 continue
             reason = f"hp {unit.health_percentage:.2f}"
             reason += f" + shields {unit.shield:.0f}" if unit.shield_max > 0 else ""
+            reason += ", fight back" if self.fights_back(unit) else ""
             found.append(
                 (life, self.request(unit.tag, reason=f"{reason}, {enemy.type_name} in range"))
             )
@@ -194,6 +255,9 @@ class LowHpRetreat(BehaviorBase):
         threats = self.threats_to(unit, snap)
         if not threats:
             return None
+        shot = self.shot(unit, snap)
+        if shot is not None:  # its weapon ready, a target in range: one shot, then on back
+            return Command(ATTACK_ATTACK, target_tag=shot.tag)
         enemy = min(threats, key=lambda e: edge(unit, e))
         target = self.move_target(unit, snap, enemy)
         return Command.move_to(target) if target is not None else None

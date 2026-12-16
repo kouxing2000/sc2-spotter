@@ -16,6 +16,9 @@ A new behavior shows up here (and in the window) once it is built and has its co
   macro    macro.<id>.mode                           (MacroConfig), or a MacroBehaviorConfig
            races.<race>.<id>.mode                    field of the race's settings (SETTINGS)
   general  coach.enabled, auto_group.enabled         (not behaviors: !coach, !group)
+           reinforce.mode                            off / remind / auto, as a macro one (the
+                                                     Computer's reinforcements: !reinforce;
+                                                     MODED_GENERAL, deviation 264)
            coach.<rule>.enabled                      the coach's rules switched on their own
                                                      (copilot/control/switches.py COACH_SWITCHES:
                                                      !plan, !scout, !afford, !more, !gasmore,
@@ -24,7 +27,9 @@ A new behavior shows up here (and in the window) once it is built and has its co
            .buildings_group                          (GROUP_NUMBERS: army_group=3, exclude_group=
                                                      none...): 0-9 but temp_group (9, the
                                                      copilot's), all different (`clashes`)
-  choice   behaviors.scout_run.after, hotkeys.scout  one of a list (CHOICES; 2026-12-07, "make
+  choice   reinforce.percent                         how much (reinforce_percent: 50|70|100|120|
+                                                     150, REINFORCE_PERCENTS; with the coach's)
+           behaviors.scout_run.after, hotkeys.scout  one of a list (CHOICES; 2026-12-07, "make
                                                      this configurable in option page"): what a
                                                      scout does after its route (scout_after=
                                                      home|watch|loop) and the scout key
@@ -79,6 +84,19 @@ GROUP_NUMBERS = (
     ("exclude_group", ("auto_group", "exclude_group")),  # yours: kept out of army_group
     ("buildings_group", ("auto_group", "buildings_group")),  # with auto_group_buildings on
 )
+# (id, its key in the config, chat word): off / remind / auto like a macro behavior, but no
+# behavior: the Computer's reinforcements (copilot/reinforce.py, deviation 264). The window and
+# the READMEs show it with the coach (English words only, as every command: 2026-12-14)
+MODED_GENERAL = (("reinforce", ("reinforce", "mode"), "reinforce"),)
+MODED_GENERAL_IDS = frozenset(i for i, _, _ in MODED_GENERAL)
+# How much the Computer gets, a percent of your army (Steven, 2026-12-14: "可以让用户选是 70%、
+# 100% 还是 120%"): one of a list, beside reinforce in the coach's block (COACH_CHOICE_IDS);
+# `!reinforce N` takes any N in game
+REINFORCE_PERCENTS = ("50", "70", "100", "120", "150")
+COACH_CHOICES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("reinforce_percent", ("reinforce", "percent"), REINFORCE_PERCENTS),
+)
+COACH_CHOICE_IDS = frozenset(i for i, _, _ in COACH_CHOICES)
 MAY_BE_NONE = ("exclude_group",)  # none: no group kept out (buildings: its switch turns it off)
 # The scout key's choices in the start window (2026-12-07; Steven: "F9 is okay, make the key
 # configurable"). F9 alone opens SC2's achievements panel (his test), so Ctrl+F9 ("加组合键
@@ -397,6 +415,34 @@ def catalog(cfg: Config, language: str | None = None) -> Catalog:
                 base=_text(_get(cfg, key)),
                 word=word,
                 names={RANDOM: shared_names.get(assist_id, "")},
+            )
+        )
+    for assist_id, key, word in MODED_GENERAL:
+        assists.append(
+            Assist(
+                id=assist_id,
+                kind=MACRO,
+                path=key,
+                races=tuple(RACE_NAMES),
+                defaults={r: str(_get(cfg, key)) for r in RACE_NAMES},
+                base=str(_get(cfg, key)),
+                word=word,
+                names={RANDOM: shared_names.get(assist_id, "")},
+            )
+        )
+    for assist_id, key, values in COACH_CHOICES:  # after the one they belong to
+        base = _choice_text(_get(cfg, key))
+        assists.append(
+            Assist(
+                id=assist_id,
+                kind=CHOICE,
+                path=key,
+                races=tuple(RACE_NAMES),
+                defaults={r: base for r in RACE_NAMES},
+                base=base,
+                word=None,  # set before the game; !reinforce N for once
+                names={RANDOM: shared_names.get(assist_id, "")},
+                choices=values if base in values else (*values, base),
             )
         )
     for assist_id, key in GROUP_NUMBERS:

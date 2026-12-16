@@ -365,7 +365,8 @@ class SimPlayer:
         if self._step_ready is not None and t < self._step_ready:
             return False
         stamp = f"{int(t // 60)}:{int(t % 60):02d} {step.item}"
-        if self._skip_decided.setdefault(step.index, self.sched.chance(self.profile.skip_step)):
+        skips = step.item not in self.profile.skip_never and self.sched.skips(step.index)
+        if self._skip_decided.setdefault(step.index, skips):
             r.steps_skipped.append(stamp)
             self._skipped[step.index] = t + self.profile.skip_return_s
             self._next_step()
@@ -831,6 +832,17 @@ class SimPlayer:
             if s.type_id.name in TOWNHALL_NAMES
         ]
         targets = known + [(p.x, p.y) for p in enemy_starts(bot)]
+        # every known enemy building (creep tumors are not: hidden, and a human does not chase
+        # them with the army), and the map's bases that are not ours or the ally's: where the
+        # army looks once nothing known is left (Steven, 2026-12-14: the army stood still)
+        buildings = [
+            (s.position.x, s.position.y)
+            for s in bot.enemy_structures
+            if not s.type_id.name.startswith("CREEPTUMOR")
+        ]
+        homes = [h.position for h in bot.townhalls] + [Point2(h) for h in ally_homes]
+        bases: list[Point2] = list(bot.expansion_locations_list)
+        hunt = [(p.x, p.y) for p in bases if all(p.distance_to(h) > HOME_BASE for h in homes)]
         rally = self._rally(bot)
         plan = self.brain.decide(
             t,
@@ -841,6 +853,8 @@ class SimPlayer:
             targets,
             ally_homes,
             ally_army,
+            buildings,
+            hunt,
         )
         r = self.results
         r.attacks, r.retreats, r.defends = (
@@ -994,6 +1008,7 @@ def production_room(bot: CopilotBot, race: str, c: Any) -> bool:
 
 ALLY = 2  # Unit.alliance
 ALLY_OUT = 25.0  # the ally's army this far from its bases: out (we attack with it)
+HOME_BASE = 6.0  # a base of the map this close to a town hall of ours or the ally's: not hunted
 
 
 def center_of(units: list[Seen]) -> tuple[float, float] | None:
@@ -1012,9 +1027,12 @@ def run_simtest(
     seed: int | None = None,
     minutes: float | None = None,
     strict: bool = False,
+    long: bool = False,
 ) -> int:
     """0: ran to the end; 1: an error, or with `strict` any mark (the suites: a fixed seed's
-    game with a finding fails; test audit, 2026-11-25)."""
+    game with a finding fails; test audit, 2026-11-25). `long`: a one-off full game, at most
+    limits.long_wall_s of wall time instead of max_wall_s (Steven, 2026-12-14: 8 minutes; it
+    still ends as soon as the game does)."""
     sim = load_simtest()
     profile = profile or sim.profile
     if profile not in sim.profiles:
@@ -1033,7 +1051,8 @@ def run_simtest(
         + f"{minutes:g} min, fast",
         flush=True,
     )
-    with wall_limit(cfg.limits.max_wall_s, "simtest"):
+    cap = cfg.limits.long_wall_s if long else cfg.limits.max_wall_s
+    with wall_limit(cap, "simtest (--long)" if long else "simtest"):
         outcome = run_copilot_game(
             cfg,
             realtime=False,

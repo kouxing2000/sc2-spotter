@@ -17,7 +17,15 @@ the way the human does, outside the ledger on purpose, so that the copilot sees 
 # The rest are regressions, in config/suites.yaml's lean or nightly suite
 # (tests/test_suite.py: every scenario is in one of the three).
 INVESTIGATE = frozenset(
-    {"mineout", "drone_count", "zerg_morphs", "cancel_refunds", "zerg_casts", "air_moving"}
+    {
+        "mineout",
+        "drone_count",
+        "zerg_morphs",
+        "cancel_refunds",
+        "zerg_casts",
+        "air_moving",
+        "perf_late",
+    }
 )
 YOU = frozenset({"sandbox"})
 #   groups       plays other scenarios: a suite's group of them in one game (scenarios/together.py;
@@ -34,6 +42,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "hints": (
         "scenarios.hints",
         "two coach hints (any race, --race): production all busy, gas short with every gas full",
+    ),
+    "building_lost": (
+        "scenarios.building_lost",
+        "a key building lost (any race, --race): said once, again per repeat_s, quiet once a new "
+        "one is on its way; a supply building or one of two lost: nothing (deviation 304)",
     ),
     "auto_step": (
         "scenarios.auto_step",
@@ -65,9 +78,19 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.storm",
         "enemy storm (or --effect bile) on idle marines; effect_dodge within 4 frames; --compare",
     ),
+    "air_dodge": (
+        "scenarios.air_dodge",
+        "a battlecruiser and a viking under biles and a storm, effect_dodge on and off; a BC "
+        "mid-jump and mid-Yamato under a bile is left alone (deviation 296)",
+    ),
     "lowhp": (
         "scenarios.lowhp",
         "a hurt marine under attack: low_hp_retreat backs it off; --compare: on/off, lived?",
+    ),
+    "fire_back": (
+        "scenarios.fire_back",
+        "hurt marines vs roaches: low_hp_retreat fires on the way back (a shot when ready and in "
+        "range), only runs below run_below; on/off, a close fight, a win, a drop into the run",
     ),
     "blink": (
         "scenarios.blink",
@@ -109,6 +132,16 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "kite": (
         "scenarios.kite",
         "stutter-step: --compare kite on/off; --matchup stalkers_lings|marines_zealots|... (all)",
+    ),
+    "carrier_kite": (
+        "scenarios.carrier_kite",
+        "carriers: the interceptors' launch range and leash (a measurement), kite's carrier "
+        "rule by a turret (on, off), faster hydralisks left alone (301); --matchup leash,turrets",
+    ),
+    "air_focus": (
+        "scenarios.air_focus",
+        "an all-air army shoots anti-air first (306): carriers a-moved past zealots at "
+        "marines, on and off; with an immortal of ours, left alone; --matchup carriers,mixed",
     ),
     "air_micro": (
         "scenarios.air_micro",
@@ -165,6 +198,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "scenarios.gas_plan",
         "auto_gas by the build's gas: zerg ling speed then off, back, your take-off; terran bank",
     ),
+    "perf_late": (
+        "scenarios.perf_late",
+        "where on_step's time goes in a late game (Terran, debug): per part mean/p95 a step, "
+        "the commands' digest; --matchup profile: cProfile (deviation 280)",
+    ),
     "mineout": (
         "scenarios.mineout",
         "Terran, long: 3 fields mined out at 1/2/3 SCVs each: mining rates, SC2's ideal per field",
@@ -176,6 +214,10 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "logcheck": (
         "scenarios.logcheck",
         "the logs, end to end: a !bug typed in chat, an injected error; copilot.log, the index",
+    ),
+    "reinforce": (
+        "scenarios.reinforce",
+        "the Computer's reinforcements: a won fight, the ask, !reinforce at its main, the summary",
     ),
     #
     # ---- Protoss scenarios: the Protoss session adds its entries below this line ----
@@ -271,6 +313,17 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "auto_cancel": (
         "scenarios.auto_cancel",
         "plays Zerg, fast: enemies at a building, a cocoon and research; auto_cancel on vs off",
+    ),
+    "safe_placement": (
+        "scenarios.safe_placement",
+        "plays Terran, fast: a held enemy roach covers the usual depot spots; macro.placement.safe "
+        "on builds out of its range, off rebuilds in range and auto_cancel cancels (deviation 295)",
+    ),
+    "abandoned_depot": (
+        "scenarios.abandoned_depot",
+        "plays Terran, fast: a depot's SCV killed mid-build; finish_abandoned off it sits, on an "
+        "SCV finishes it; near an enemy it is left and a new depot goes elsewhere (deviation 299); "
+        "auto_step's barracks the same, one the human placed is left alone (deviation 303)",
     ),
     "zerg_home": (
         "scenarios.zerg_home",
