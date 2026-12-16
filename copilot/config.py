@@ -205,11 +205,12 @@ class OpponentConfig(_Strict):
 # checked again on the maps of 2026-12-16, S10y). 2v3: 4 of 23 seeds random, 2 of 20 set. 2v4,
 # 4 Computers on 8 starts: 1 seed in 60 random, 1 in 33 set. The 2v4 seeds with one Computer at
 # the far end of our side (40-42 cells off; deviation 334) are out: Steven, 2026-12-16, "出生点
-# 位不公平" (deviation 349). More random 2v4 seeds: S10y's search (s10y_seed_search.py; 78:
-# the nearest Computer 193.8 cells off)
+# 位不公平" (deviation 349). 2v4 random 78-172: S10y's search of seeds 61-173
+# (s10y_seed_search.py; the four Computers 193.8-212.4 cells from both of us, the other 107
+# seeds one 21-42 cells off)
 TEAM_SEEDS: dict[str, dict[Literal["random", "set"], tuple[int, ...]]] = {
     "Slowdive_2v3": {"random": (9, 12, 16, 17), "set": (5, 9)},
-    "Slowdive_2v4": {"random": (16, 78), "set": (5,)},
+    "Slowdive_2v4": {"random": (16, 78, 123, 156, 162, 163, 172), "set": (5,)},
 }
 # game.team_ai_builds' default (Steven, 2026-12-15, "默认 Macro")
 TEAM_AI_BUILDS = {"1v2": "Macro", "1v3": "Macro", "2v3": "Macro", "2v4": "Macro"}

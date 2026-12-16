@@ -189,7 +189,7 @@ def test_the_2v4_seeds_start_every_computer_across() -> None:
 
     one_on_our_side = {"random": {1, 2, 4, 8, 12, 13}, "set": {7, 9, 10, 16, 19}}
     table = TEAM_SEEDS["Slowdive_2v4"]
-    assert 16 in table["random"] and 5 in table["set"]
+    assert table == {"random": (16, 78, 123, 156, 162, 163, 172), "set": (5,)}
     for kind, seeds in one_on_our_side.items():
         assert not seeds & set(table[kind]), kind
     assert TEAM_SEEDS["Slowdive_2v3"] == {"random": (9, 12, 16, 17), "set": (5, 9)}
