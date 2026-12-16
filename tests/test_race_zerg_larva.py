@@ -254,9 +254,16 @@ def test_no_larva_line_when_larva_would_make_nothing_you_want() -> None:
 
 
 def test_the_larva_line_has_a_cooldown() -> None:
-    c = coach()
+    """The same words again only idle_production.same_line_s (60 s) later (deviation 344);
+    0: its cooldown and backoff alone, 10 s, then 20 s, then 40 s."""
     own = [hatchery(buffs=frozenset({INJECT_BUFF})), POOL]
-    said = [t for t, text in short_run(c, own, 70.0, supply=(30, 44)) if text == HOME]
+    said = [t for t, text in short_run(coach(), own, 100.0, supply=(30, 44)) if text == HOME]
+    assert said == [30.0, 90.0]
+    cfg = CFG.coach.model_copy(
+        update={"idle_production": CFG.coach.idle_production.model_copy(update={"same_line_s": 0})}
+    )
+    backoff = ZergCoach(cfg, MSG, ZERG, SETTINGS, facts=FACTS)
+    said = [t for t, text in short_run(backoff, own, 70.0, supply=(30, 44)) if text == HOME]
     assert said[0] == 30.0 and len(said) <= 3  # 10 s, then 20 s, then 40 s (backoff 2)
     assert said[1] - said[0] >= 10.0
 

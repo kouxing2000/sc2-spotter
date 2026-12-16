@@ -100,7 +100,7 @@
 
 ### 教练
 
-教练按你这个对阵的 build order 走（`uv run copilot builds` 列出全部，游戏里 `!build KEY` 换），报下一步和快捷键；说的每句话也发到聊天框。每项是 `on` 或 `off`。
+教练按你这个对阵的 build order 走（`uv run copilot builds` 列出全部，游戏里 `!build KEY` 换），报下一步和快捷键；build 的步骤和作战计划的进攻、防守也发到聊天框，别的只念不发（`voice.chat: all` 每句都发）。每项是 `on` 或 `off`。
 
 ![人族开局时的教练：下一步显示在屏幕上，也发到聊天框](docs/media/coach.gif)
 

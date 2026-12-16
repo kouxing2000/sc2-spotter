@@ -12716,3 +12716,68 @@ Steven 在 master 上打 2v3（`runs/20261216-092116`，种子 9），1:02 退�
 - 改：地图脚本挪完基地，把它的农民集结点设到新出生点最近的那块矿（`team_maps.WORKER_RALLY`：`RallyNexus` 0、`RallyCommand` 0、`RallyHatchery` 1，都是 S10v 从 API 读到的数据名）。`Slowdive_2v3`、`Slowdive_2v4` 已重新生成。测试在 `tests/test_team_vs_more.py`（脚本里每种基地都有这条）。
 - 检查：S10v 改之后 2v3（`-092835`）、2v4（`-093104`）都 PASS，集结点离基地 6–7.4 格，新农民去 7.0–7.6 格外的矿；出生点和改之前一样，种子表不变。模拟局 `copilot simtest --mode 2v3 --race protoss --vs random --difficulty Medium --minutes 3 --seed 4`（SC2 种子 9，`runs/simtest-protoss-20261216-093227`，墙钟 94 秒）：1:00 时 16 个农民 16 个在家采矿（Steven 那局 16 个里 13 个），之后气矿和分矿开了也都在家，3:00 时 24 个农民。
 - 1v2、1v3 的图不挪单位，没有这个问题。
+
+## 聊天只留 build 和作战计划；空闲生产只说一种兵、不重复（2026-12-16；偏差 344）
+
+Steven 打完 2v3（`runs/20261216-105245`，teamcarrier）说：“好像有很多 debug 信息，导致我看不清楚我应该收到的指令”。他后来说清楚：“我前面想抱怨的就是 set unit value by tag life 这样的”（队友的经济闸门的调试字，2v2 那边改），对其余的聊天说“也精简”。屏幕上的圈、标签、状态行、教练行都不动（他说“单位上的圈和字这种还好”）。
+
+### 聊天
+
+- 那局 16.7 分钟进了 123 行（每分钟 7.4）：空闲生产 27、build 下一步 19、侦查 13、落后了 12、钱够了 10、棱光校准 8、作战计划 7、先跳过 6、钱多了 6、升级 5、“敌人太多先别上”4、开分矿 2、探路 4。
+- 改：`voice.chat` 从 true/false 变成 `steps | all | off`，默认 `steps`：只有 `voice.chat_rules` 里教练规则说的话进聊天，默认 `[build_next, build_afford, build_behind, build_skip, build_prereq, plan]`，即 build 的步骤（下一步、钱够了、落后了、先跳过、先造……）和作战计划的进攻、防守。别的照样念，不发。`all` 是原来的样子（每句都发），`off` 一句不发（`coach.chat_next` 的 build 步骤照发）。旧配置里的 `true` / `false` 当作 `all` / `off`。`chat_rules` 只能写教练的规则名，写错了启动时报错。
+- `build_prereq`（“先造暮光议会，闪烁要用”）不在 Steven 认可的那张单子上，是我加的：它说的是 build 这一步要先造什么，和“下一步”一类；那局没说过。不要就从 `chat_rules` 里去掉。
+- `!status`、`!help` 的回答照样发到聊天（不经过 `voice.chat`）。给电脑补兵的那行单位清单（`reinforce`，偏差 264）不是语音，也照发。
+- 那局按新规则算是 54 行（下一步 19、落后了 12、钱够了 10、作战计划 7、先跳过 6）。
+- 实现：`copilot/pipeline.py` 的 `_chat_spoken` 按 `Outcome.rule` 过滤；`copilot/config.py` 的 `VoiceConfig.chat`、`chat_rules` 和 `Config._chat_rules`。
+
+### 空闲生产（idle_production）
+
+- 那局星门空闲时“造虚空辉光舰”10 次、“造航母”7 次、“造先知”1 次轮着说；“补到五个星门”11 次、“补到六个星门”3 次。原因：
+  1. 选兵时只从**买得起**的里面挑：钱够航母说航母，不够就说虚空辉光舰；连虚空都不够，就退到种族的默认单子（`STARGATE: [VOIDRAY, ORACLE]`）说先知。舰队航标没好时也一直说虚空辉光舰（build 里那一个早就有了）。
+  2. “补到 N 个”的 N 按当时的收入算，收入一上一下，五个六个来回换。
+  3. 同一句每 20 秒一次：退避（backoff）在条件断开时从头算，而 production_more 每说一次就停 `short_s`（20 秒），这期间条件算断开，退避永远长不起来。
+- 改（`copilot/coach/rules_production.py`、`copilot/coach/rules.py`）：
+  1. 有部队比例时，在这个建筑能造（科技挂件、前置建筑够了）的比例里的兵中，选离比例最远的那种，**不看钱**；已经够比例、又不是这个建筑的主力（比例最大的）的不选，所以舰队航标没好时不说虚空辉光舰。钱够了才说；钱不够时，只有不花它缺的那种资源的便宜兵才说（掠夺者等气时说陆战队；等晶矿时什么都不说）。没有部队比例的 build 照旧（种族单子里第一个买得起的）。
+  2. “补到 N 个”说过一次以后，补到 N 个之前 N 不变（`Coach._more_said`）。
+  3. 同一句话（同一条规则、同样的字）说过以后 `coach.idle_production.same_line_s`（60 秒）内不再说，中间断开也不算重来。设 0 就是原来的退避。别的话（换了兵、换了数字）照旧按冷却。虫族的“幼虫不够了，家里补个孵化场”也是这条规则，也一样。
+- 行为变了的地方：没有科技挂件、比例里只有掠夺者的兵营，原来说陆战队，现在不说（等科技挂件）。
+
+### 测量：1v1 masscarrier 模拟局，前后同一个种子
+
+2v3 teamcarrier 太慢：`copilot simtest --mode 2v3 --race protoss --build teamcarrier --seed 7 --minutes 9`（改之前的代码，`runs/simtest-protoss-20261216-113503`）240 秒墙钟只跑到 6:02，航母还没出来，到上限退出。所以改用同一个部队比例（`CARRIER: 10, VOIDRAY: 1`）的 1v1 masscarrier：`copilot simtest --race protoss --build masscarrier --vs zerg --difficulty Medium --ai-build Macro --map Simple96 --seed 7 --minutes 10`。改之前用 f959f36 的代码（导出到临时目录跑的，跑完复制回来：`runs/simtest-protoss-20261216-114004-base-f959f36`，墙钟 222 秒，那时还有别的进程在跑）；改之后 `runs/simtest-protoss-20261216-114615`（墙钟 165 秒）。都是 10 游戏分钟，平局（时间到）。
+
+| | 改之前 | 改之后 |
+| --- | --- | --- |
+| 聊天行数（每分钟） | 67（6.7） | 43（4.3） |
+| build 下一步（chat_next） | 27 | 27 |
+| 钱够了 | 12 | 12 |
+| 空闲生产 | 12 | 0（只念） |
+| 侦查 | 5 | 0（只念） |
+| 升级 | 4 | 0（只念） |
+| 作战计划 | 3 | 3 |
+| 落后了 | 1 | 1 |
+| 这张图几个矿、棱光校准、敌人太多先别上 | 各 1 | 0（只念） |
+| **空闲生产说了几句** | 12：先知 6、虚空辉光舰 3、航母 2、补到五个星门 1 | 2：航母 1、补到六个星门 1 |
+
+- 改之前：3:26 第一个星门空着时说“造先知”（160 晶矿，虚空不够），之后先知、虚空、航母按钱轮着说。改之后：舰队航标好之前不说（build 的那个虚空辉光舰是 3:30 那一步，之后虚空已经够比例），6:50 说“造航母”，8:16 说“补到六个星门”。
+- 两局的兵不一样（改之前模拟玩家造了 3 个虚空辉光舰、9 个航母，改之后 4 个、6 个；第一个航母 5:15 和 5:32）。模拟玩家按比例自己挑兵，不照这句话造，分歧从哪来没查；“生产建筑空着、钱攒着”两局差不多（127 秒、132 秒）。
+- 没在 2v3 里量：那局空闲生产 32 句里 14 句是“补到 N 个星门”（8–14 分钟）；模拟局里它前后都只说了一次，重复和换数字只有单测。
+
+### 测试
+
+- `tests/test_voice_chat.py`：默认只发 build 和计划（三个种族）；`all`、`true`、`off`、`false`、自定 `chat_rules`；规则名写错报错；原来“每句都发”的几个改成显式 `chat: all`。
+- 新的 `tests/test_coach_idle_steady.py`（22 个）：有舰队航标时不管钱多少只说航母；舰队航标没好时不说够比例的虚空；比例还是选兵的依据（五个航母没有虚空时说虚空）；便宜兵只在不花缺的资源时说；同一句 60 秒内不重说（`same_line_s: 0` 时是原来的 4、23、33、53 秒）；别的话不受影响；“补到六个”在收入变成五个时还是六个，补到以后换新数字。这些测试在 f959f36 的代码上 14 个失败。
+- `tests/test_step_cost.py` 的参照代码（偏差 281 的“改快以后答案不变”）换成本偏差的选法（不带缓存）；`tests/test_race_zerg_larva.py` 的冷却测试改成 30、90 秒，原来的退避用 `same_line_s: 0` 测。
+- 场景 `scenario coach`：聊天检查改成按规则：`chat_rules` 里的规则念的话都在聊天里，各一次；还要有只念不发的（这一局的补农民、补人口……）。
+
+### 检查
+
+- `ruff check .`：通过；`ruff format --check .`：454 个文件不用改；`mypy copilot spikes scenarios`：274 个文件没有问题；`copilot docs --check`：README 的功能表是最新的。
+- `pytest`（`SC2PATH` 指向空目录）：3219 个通过，114 秒。
+- `copilot suite lean --changed` 选的是整个 lean（`copilot/coach/rules.py`、`copilot/pipeline.py`、`copilot/config.py` 顶层的校验都算 core），所以只跑了和教练、聊天有关的：`copilot suite lean --only coach,hints,spend,zerg_larva,protoss_macro,sim-t-tvz211,sim-p-sentryblink,logcheck`，8 个都 PASS（`runs/suite-lean-20261216-115811`，292 秒）。`scenario coach` 那局念了 15 句，聊天里 5 行（下一步三行、钱够了、落后了），补农民、快卡人口、花钱、兵营空闲、矿骡只念。
+
+### 没验证的
+
+- 没人在键盘前打过：聊天少了以后够不够、Steven 还想不想在聊天里看到侦查或空闲生产，要他打一局（`docs/manual-test.md` 末尾）。
+- 2v3 里“补到 N 个星门”的重复、换数字只有单测（模拟局里各只出现一次）。
+- 队友的 “Set Unit Value By Tag ... life” 调试字没动，是 2v2 会话的。

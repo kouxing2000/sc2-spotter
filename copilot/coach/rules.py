@@ -27,9 +27,10 @@ Rules (config `coach.<rule>`, lines in config/messages.zh.yaml `reminders`):
                    "控制核心没了, 追猎者出不来, 补一个", again every repeat_s, 1 + max_repeats at
                    most (Steven, 2026-12-15; rules_lost.py, deviation 304)
   supply_soon      supply left <= 3 early / 6 later, no supply building on the way
-  idle_production  a production building idle > idle_s and the cheapest unit affordable; with
-                   army shares only one that makes a unit of the mix (deviation 205: a bio
-                   build's factory is tech, rules_production.watched)
+  idle_production  a production building idle > idle_s and its unit affordable; with army
+                   shares only one that makes a unit of the mix (deviation 205: a bio build's
+                   factory is tech, rules_production.watched); the same words again only
+                   same_line_s after they were said (deviation 344)
   worker_idle      a townhall idle > idle_s and fewer workers than the target: auto_worker's
                    own target and count, so remind says what auto would train (a townhall
                    being built counts; deviation 200)
@@ -52,9 +53,10 @@ Steven, 2026-11-22 (Phase 3 requirements in docs/progress.md):
   - build_next / build_behind say the hotkeys too, from `coach.hotkeys`; the voice says them
     after the words, slowly, one by one (G3 game: "it is too fast")
   - idle_production says which unit to make (G3 game: "it didn't tell me which army I should
-    build"): of the units the idle building can make now (tech lab, required building,
-    affordable), the one furthest below its share in the build's `army:` (or `coach.army`);
-    without shares, the first of `idle_production.structures`. Also on screen: "Make: ..."
+    build"): of the units the idle building can make now (tech lab, required building), the
+    one furthest below its share in the build's `army:` (or `coach.army`), the money aside,
+    said once affordable (deviation 344: rules_production.suggest); without shares, the first
+    of the race's `suggest` it can make and afford. Also on screen: "Make: ..."
   - backoff (G3 game: 176 lines in 12 minutes): a reminder that keeps firing waits longer
     each time (`backoff`, up to `max_cooldown_s`) until its condition clears
   - a cap (game 3: up to 16 lines in a minute): the `capped` rules together say at most
@@ -235,6 +237,10 @@ class Coach:
         self._ever_busy: set[int] = set()  # production buildings seen making something
         self._more: str | None = None
         self._more_to: int | None = None  # how many of _more to have (said), None: one more
+        self._more_target: int | None = None  # how many to have, this evaluation
+        # (kind, how many to have) said last: the number kept until there are that many
+        # (deviation 344, production_more)
+        self._more_said: tuple[str, int] | None = None
         # (kind, how many to have, how many there are) while all busy and fewer (track_busy)
         self._more_kind: tuple[str, int, int] | None = None
         # 2026-11-27: a step left behind is skipped (rules_skip.py): each step's passed clock,
@@ -571,6 +577,8 @@ class Coach:
             if line is None:
                 self._streak.pop(rule, None)
                 continue
+            if self._said_lately(rule, line[0], snap.time):
+                continue  # the same words again too soon (deviation 344)
             if rule in capped:
                 if len(self._capped_times) >= self.cfg.max_per_min:
                     self.held_back += 1
@@ -578,6 +586,7 @@ class Coach:
                 self._capped_times.append(snap.time)
             self._last_fired[rule] = snap.time
             self._streak[rule] = self._streak.get(rule, 0) + 1
+            self.said_log.said("line", (rule, line[0]), snap.time)
             self._fired(rule, snap)
             if rule == "idle_production":
                 self._show_make(snap)
@@ -700,6 +709,14 @@ class Coach:
 
     def _ready(self, rule: str, now: float, c: CoachRuleConfig) -> bool:
         return now >= self._cooled_at(rule, c)
+
+    def _said_lately(self, rule: str, words: str, now: float) -> bool:
+        """These words of this rule were said less than its same_line_s ago (idle_production;
+        deviation 344): its cooldown and backoff start over each time its condition clears,
+        so "星门都在忙, 钱也攒着: 补到五个星门" came every 20 s (production_more is quiet for
+        short_s after each line), 11 times in 3.5 minutes (runs/20261216-105245)."""
+        wait = self.cfg.idle_production.same_line_s if rule == "idle_production" else 0.0
+        return now - self.said_log.last("line", (rule, words)) < wait
 
     def _cooled_at(self, rule: str, c: CoachRuleConfig) -> float:
         """When this rule's cooldown (with its backoff) lets it speak again."""
@@ -940,6 +957,8 @@ class Coach:
             self._more_at = snap.time
             if self._more is not None:
                 self._busy_since = snap.time  # again only after another short_s all busy
+                if self._more_target is not None:
+                    self._more_said = (self._more, self._more_target)
         if rule == "upgrade_next":
             upgrades.fired(self, snap)
             return

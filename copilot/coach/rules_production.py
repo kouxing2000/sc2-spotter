@@ -62,7 +62,18 @@ def idle_production(coach: Coach, snap: Snapshot) -> Line | None:
 
 
 def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
-    """The unit this idle building should make now, or None when it can make nothing."""
+    """The unit this idle building should make now, or None.
+
+    With army shares (the build's `army:`, `!army`), of the mix's units this building makes
+    (tech lab, required building): the one furthest below its share, the money aside, so the
+    line stays the same while the money comes and goes; not one already at or past its share
+    that is not the mix's main unit here (the biggest share), so no void ray while the carrier
+    build waits for its fleet beacon. Said once it is affordable; until then a cheaper unit of
+    the mix only when it needs none of what the first is short of (a marine while a marauder
+    waits for gas), else nothing. Deviation 344: runs/20261216-105245 (teamcarrier) said
+    "星门空闲: 造虚空辉光舰" 10 times, "造航母" 7 and "造先知" once in turns, as the minerals went
+    above or below a carrier's (the units it could afford picked from). Without army shares:
+    the first of the race's `suggest` it can make and afford, as before."""
     table = coach.trains.get(building.type_name, {})
     memo = coach.snap_memo(snap)  # the same for each idle building (deviation 281)
     have = memo.get("finished_types")
@@ -71,27 +82,50 @@ def suggest(coach: Coach, building: UnitView, snap: Snapshot) -> str | None:
             u.type_name for u in snap.own.values() if u.build_progress >= 1.0
         }
 
-    def can(unit: str) -> bool:
+    def possible(unit: str) -> bool:  # the money aside
         t = table.get(unit)
         return (
             t is not None
             and (not t.techlab or building.addon == "TECHLAB")
             and (t.requires is None or t.requires in have)
-            and coach._affordable(unit, snap)
         )
 
-    options = [u for u in coach.army if can(u)]
-    if not options:
-        fallback = [u for u in coach.settings.suggest.get(building.type_name, []) if can(u)]
-        return fallback[0] if fallback else None
+    mix = [u for u in coach.army if u in table]
+    if not mix:
+        fallback = coach.settings.suggest.get(building.type_name, [])
+        return next((u for u in fallback if possible(u) and coach._affordable(u, snap)), None)
     counts = {u: coach.army_count(u, snap) for u in coach.army}
     total, weight = sum(counts.values()), sum(coach.army.values())
 
+    def below(unit: str) -> float:  # how far below its share
+        return coach.army[unit] / weight * (total + 1) - counts[unit]
+
     def short(unit: str) -> tuple[float, int]:
         cost = coach.facts.costs.get(unit, (0, 0))
-        return coach.army[unit] / weight * (total + 1) - counts[unit], -(cost[0] + cost[1])
+        return below(unit), -(cost[0] + cost[1])
 
-    return max(options, key=short)
+    main = max(coach.army[u] for u in mix)
+    ranked = sorted(
+        (u for u in mix if possible(u) and (below(u) > 0 or coach.army[u] == main)),
+        key=short,
+        reverse=True,
+    )
+    if not ranked:
+        return None
+    first = ranked[0]
+    if coach._affordable(first, snap):
+        return first
+    cost = coach.facts.costs.get(first, (0, 0))
+    lacking = [i for i, have_now in enumerate((snap.minerals, snap.vespene)) if have_now < cost[i]]
+    for unit in ranked[1:]:
+        other = coach.facts.costs.get(unit)
+        if (
+            other is not None
+            and coach._affordable(unit, snap)
+            and all(other[i] == 0 for i in lacking)
+        ):
+            return unit
+    return None
 
 
 def army_count(coach: Coach, unit: str, snap: Snapshot) -> int:
@@ -172,7 +206,7 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
     """Every production building busy for short_s with money banked, fewer than their number
     (spend.production_target): "兵营都在忙, 钱也攒着: 补到六个兵营", or one more without a number
     ("再造一个兵营"). Not supply blocked, under 200, not while one is being built or the build's
-    step is one."""
+    step is one. The number said stays until there are that many (Coach._more_said)."""
     c = coach.cfg.idle_production.more
     since = coach._busy_since
     if not c.enabled or since is None or snap.time - since < c.short_s:
@@ -190,7 +224,13 @@ def production_more(coach: Coach, snap: Snapshot) -> Line | None:
     if step is not None and step.item in kinds:
         return None  # the build's own line
     building, target, have = coach._more_kind
+    said = coach._more_said
+    if said is not None and said[0] == building and have < said[1]:
+        # the number said last for this kind until there are that many (deviation 344: "补到六个
+        # 星门" and "补到五个星门" in turns, runs/20261216-105245, as the income went up and down)
+        target = said[1]
     coach._more = building
+    coach._more_target = target
     coach._more_to = target if target > have + 1 else None
     m = coach.messages
     name = m.unit_name(building)

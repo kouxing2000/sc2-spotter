@@ -648,12 +648,18 @@ class Copilot:
         goes to the game chat as it starts, in the voice's language, the keys in brackets as
         a build step's. Not: a line the queue dropped (the chat says what he heard); a build
         step chat_next sent when the coach said it; a line already going to the chat this
-        step (!status's first line)."""
-        if not self.cfg.voice.chat:
+        step (!status's first line). voice.chat steps (the default; deviation 344, Steven,
+        2026-12-16: "也精简"): only the lines of voice.chat_rules' coach rules, the rest voice
+        only; all: every line; off: none."""
+        mode = self.cfg.voice.chat
+        if mode == "off":
             return
+        rules = set(self.cfg.voice.chat_rules) if mode == "steps" else None
         for outcome in outcomes:
             if not outcome.spoken:
                 continue
+            if rules is not None and outcome.rule not in rules:
+                continue  # voice only
             if outcome.rule == "build_next" and self.cfg.coach.chat_next:
                 continue
             words = outcome.words if outcome.words is not None else outcome.text

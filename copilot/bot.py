@@ -378,9 +378,10 @@ class CopilotBot(BotAI):
         return await placement.default_supply_spot(self, supply, near)
 
     async def _send_chat(self) -> None:
-        """The copilot's lines to the game chat: the build steps (coach.chat_next), each line
-        the voice says (voice.chat), !status and !help (the on-screen line can only be ASCII,
-        S4). Team channel: only our side sees it."""
+        """The copilot's lines to the game chat: the build steps (coach.chat_next), the lines
+        the voice says that voice.chat sends (by default the build's steps and the plan's calls,
+        deviation 344), !status and !help (the on-screen line can only be ASCII, S4). Team
+        channel: only our side sees it."""
         for line in self.copilot.drain_chat():
             await self.chat_send(line, team_only=True)
 
