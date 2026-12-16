@@ -389,6 +389,20 @@ def test_a_hurt_flyer_pulls_back_from_anti_air() -> None:
     assert [x.tag for x in r.find_triggers(turret_only)] == [1]
 
 
+def test_a_hurt_carrier_pulls_back_too() -> None:
+    """Steven, 2026-12-15: "航母本体受伤害...超过一定的比例，就要撤退". low_hp_retreat already
+    takes a carrier (its range from threats.weapon_ranges): shields and hull below
+    hp_threshold (0.35) of the 300 hull, 105, with anti-air in reach."""  # noqa: RUF002 (his words)
+    r = retreat()
+    near = structures(
+        snapshot([carrier(1, (50.0, 50.0), health_percentage=0.3)], []), turret(30, (58.0, 50.0))
+    )
+    (request,) = r.find_triggers(near)
+    assert request.tag == 1 and "MISSILETURRET in range" in request.reason
+    shields_up = carrier(1, (50.0, 50.0), health_percentage=0.3, shield=150.0, shield_max=150.0)
+    assert r.find_triggers(structures(snapshot([shields_up], []), turret(30, (58.0, 50.0)))) == []
+
+
 def test_a_hurt_flyer_flies_behind_the_army_home_or_straight_away() -> None:
     r = retreat()
     me = hurt_viking()

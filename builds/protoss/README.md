@@ -29,6 +29,8 @@ then "航母打大部队"):
 | key | matchup | what |
 | --- | --- | --- |
 | `masscarrier` | PvX | turtle skytoss (Spawning Tool 179316, Probe's beginner skytoss): `carrier`'s opening, then the third ~5:10 behind cannons and batteries, +1 air ~5:56, a third stargate ~7:02, +2 and the fourth nexus ~8:00, five stargates ~10:50; carriers nonstop; attack with eight carriers and +1 |
+| `pvtcarrier` | PvT | (2026-12-15, Steven: "三个 build……可以加") zuka's carrier and zealot macro (Spawning Tool 121421, patch 4.11): oracle and phoenix, fleet beacon and a second stargate ~4:10, carriers from ~4:57, third ~5:26, charge and +1 air ~7:10, eight gates, archons; attack with eight carriers and +1 |
+| `tempest` | PvZ | (same day) Harstem's tempest opening (Spawning Tool 150068, patch 4.11): two tempests harass ~4:44, void rays and flux vanes; ours from ~6:30: a mothership, more tempests, +2 air (no sourced build has a mothership) |
 
 Practice builds (兵种专练, same day: "突出某一些兵种……有些玩家也许想把某个兵种练得更好一点"): one unit early and all game, its `army` built around it, a `plan` that uses it:
 

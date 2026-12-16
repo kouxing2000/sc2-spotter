@@ -100,12 +100,13 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 你一个人，对两个或三个电脑。
 
 ```powershell
-uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地图默认 Flat64_1v3
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地图默认 Flat128_1v3
 uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
 ```
 
 - **地图**：`Maps\Teams\*_1v2` 或 `*_1v3`，由 `uv run copilot maps make-team 地图 1v3` 生成。它的脚本把电脑（2、3、4 号）设成彼此的盟友，都是你（1 号）的敌人。四个出生点的图打 1v2 会空一个。
-- **对手**：`--vs` 每个对手一个，或者一个代表全部。`--ally` 会被拒绝。
+- **对手**：`--vs` 每个对手一个，或者一个代表全部。`--ally` 会被拒绝。电脑选 `Macro` 会晚点打：模拟局里 masscarrier 对三个 Medium，电脑随机打法 8:35 输，Macro 撑到 14:00（`--vs zerg:Medium:Macro,...`）。
+- **地图**：默认 `Flat128_1v3`（四个角，离得远）。装着的四人天梯图都是 2v2 图，出生点两两挨着，1v3 时可能有一个电脑就在你旁边。
 - **build**：神族在这里默认用 `masscarrier`，后期航母打法（`config/races/protoss.yaml` 的 `default_builds`）；别的种族用第一个对手的默认。
 - 结果、教练、起点和 2v2 一样。
 

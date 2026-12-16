@@ -1,0 +1,112 @@
+# PvZ: tempests and a mothership, skytoss into the late game (Steven, 2026-12-15: "三个 build
+# (神族打人族的航母、人族机械化打虫族、风暴加母舰的后期) 可以加").
+# Source, to ~6:30: https://lotv.spawningtool.com/build/150068/ ("TLHarstem (MaxPax Tempest
+# Build PvZ) Copy", by kerimovich, "From Harstem Youtube Guide. Harass with two tempest, then
+# void ray"; PvZ timing attack, patch 4.11.0 on the page, May 2021; 100% of 22 votes: the only
+# voted tempest build there with game times). No build on Spawning Tool's listings read on
+# 2026-12-15 has a mothership (tempest and mothership searched; Liquipedia refused, HTTP 429).
+# The source goes into high templar after ~6:31; here that is replaced by ours: the mothership,
+# more tempests from both stargates, +2 air weapons. Patch 4.11.0 (the source); the local game
+# is 5.0.17, also 12 starting workers.
+# Idea: gate, nexus ~1:12, two gases, core, a stalker, a stargate ~2:28, an adept, an oracle
+# ~3:09, the fleet beacon and a second stargate ~4:05, the third ~4:21, two tempests ~4:44 that
+# harass, a battery, +1 air weapons and a forge ~5:10, void rays from ~5:16, flux vanes ~5:36;
+# ours from ~6:30: the mothership, tempests and void rays, +2, the fourth ~7:33 (the source's).
+# Units: the first two of each kind are steps; the rest is `army:` (a step counts living units,
+# so one lost in a fight would hold the tracker back: adept, 2026-12-04).
+# Left out: probes (auto_worker), chrono boosts, the pylons after the second (auto_supply), the
+# source's gateways, templar archives, zealots and high templar after ~6:31.
+# `copilot play --build tempest`. Format: see stargate.yaml.
+name:
+  zh: "神族打虫族：风暴战舰骚扰，虚空辉光舰，母舰，空军后期（Harstem）"
+  en: "PvZ: tempest harass, void rays, a mothership, skytoss late game (Harstem)"
+key: tempest
+race: protoss
+vs: [zerg]
+description:
+  zh: "神族空军后期：快星门先知，舰队航标双星门，4:44 两个风暴战舰骚扰，虚空辉光舰和光束加速，母舰，风暴战舰越来越多，空中攻击一二级（Spawning Tool：Harstem 的开局，母舰以后是我们加的）"
+  en: "Skytoss late game: fast stargate oracle, fleet beacon and 2 stargates, 2 tempests harass at 4:44, void rays and flux vanes, a mothership, more tempests, +1 and +2 air (Spawning Tool: Harstem's opening; the mothership on is ours)"
+steps:
+  - { supply: 14, item: PYLON, say: 水晶塔, label: Pylon }
+  - { supply: 15, item: GATEWAY, say: 传送门, label: Gateway }
+  - { supply: 18, item: NEXUS, say: 开分矿, say_en: "expand", label: Nexus }
+  - { supply: 19, item: ASSIMILATOR, say: 气矿, label: Assimilator }
+  - { supply: 19, item: ASSIMILATOR, say: 第二个气矿, label: Assimilator }
+  - { supply: 20, item: CYBERNETICSCORE, say: 控制核心, label: Cybernetics Core }
+  - { supply: 21, item: PYLON, say: 第二个水晶塔, label: Pylon }
+  - { supply: 24, item: STALKER, say: 追猎者, label: Stalker }
+  - { supply: 27, item: STARGATE, say: 星门, label: Stargate }
+  - { supply: 28, item: ADEPT, say: 使徒, label: Adept }
+  - { supply: 32, item: WARPGATERESEARCH, say: 折跃门科技, label: Warp Gate Research }
+  - { supply: 37, item: ORACLE, say: 先知，去打农民, say_en: "an Oracle: hit the drones", label: Oracle }
+  - { supply: 41, item: GATEWAY, say: 第二个传送门, label: Gateway }
+  - { supply: 42, item: ASSIMILATOR, say: 第三个气矿, label: Assimilator }
+  - { supply: 42, item: ASSIMILATOR, say: 第四个气矿, label: Assimilator }
+  - { supply: 43, item: ADEPT, say: 第二个使徒, label: Adept }
+  - { supply: 51, item: FLEETBEACON, say: 舰队航标, label: Fleet Beacon }
+  - { supply: 51, item: STARGATE, say: 第二个星门, label: Stargate }
+  - { supply: 54, item: NEXUS, say: 开三矿, say_en: "take the third", label: 3rd Nexus }
+  - { supply: 57, item: TEMPEST, say: 风暴战舰, label: Tempest }
+  - { supply: 57, item: TEMPEST, say: 第二个风暴战舰, label: Tempest }
+  - { supply: 69, item: SHIELDBATTERY, say: 护盾充能器, label: Shield Battery }
+  - { supply: 71, item: PROTOSSAIRWEAPONSLEVEL1, say: 空中攻击一级, label: Air Weapons 1 }
+  - { supply: 71, item: FORGE, say: 锻炉, label: Forge }
+  - { supply: 72, item: VOIDRAY, say: 虚空辉光舰, label: Void Ray }
+  - { supply: 73, item: VOIDRAY, say: 第二个虚空辉光舰, label: Void Ray }
+  - { supply: 85, item: VOIDRAYSPEEDUPGRADE, say: 虚空辉光舰光束加速, say_en: "Flux Vanes", label: Flux Vanes }
+  - { supply: 88, item: ASSIMILATOR, say: 第五个气矿, label: Assimilator }
+  - { supply: 88, item: ASSIMILATOR, say: 第六个气矿, label: Assimilator }
+  # ours from here (the source goes into high templar)
+  - { supply: 105, item: MOTHERSHIP, say: 母舰，在主基地造, say_en: "the Mothership, from a Nexus", label: Mothership }
+  - { supply: 115, item: PROTOSSAIRWEAPONSLEVEL2, say: 空中攻击二级, label: Air Weapons 2 }
+  - { supply: 120, item: NEXUS, say: 开四矿, say_en: "take the fourth", label: 4th Nexus }
+  - { supply: 120, item: SHIELDBATTERY, say: 四矿护盾充能器, say_en: "a shield battery at the fourth", label: Shield Battery }
+# The source has 8 void rays and the two tempests by ~6:54; ours after that: tempests from the
+# stargates beside the void rays (and the mothership, a step).
+army:
+  TEMPEST: 6
+  VOIDRAY: 8
+# !army carrier (ours): carriers with the tempests against hydralisks and corruptors; !army
+# tempest goes back to the one above.
+armies:
+  tempest: { TEMPEST: 6, VOIDRAY: 8 }
+  carrier: { TEMPEST: 4, CARRIER: 4, VOIDRAY: 4 }
+
+# The plan (format: builds/protoss/README.md). The source's: "Harass with two tempest, then void
+# ray". The oracle's run, holding the third, the tempests' targets and the attack (the
+# mothership, four tempests, +1) are ours.
+plan:
+  - posture: defend
+    label: Hold the natural
+    say: 先守分矿
+    say_en: "Hold the natural"
+    squads:
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { ORACLE: 1 }
+    label: Oracle harass
+    say: 先知好了：去打农民，有孢子塔或皇后就回来
+    say_en: "The Oracle: hit the drones, come back at spores or queens"
+    squads:
+      - { name: oracle, units: { ORACLE: 1 }, target: enemy_mineral_line }
+      - { name: main, units: rest, target: our_natural }
+  - posture: harass
+    when: { TEMPEST: 2 }
+    label: Two tempests harass
+    say: 两个风暴战舰好了：从远处打对面的皇后和王虫，别靠近
+    say_en: "Two Tempests: shoot their queens and overlords from far away, do not get close"
+    squads:
+      - { name: tempests, units: { TEMPEST: 2 }, target: enemy_natural }
+      - { name: main, units: rest, target: our_third }
+  - posture: attack
+    when: { MOTHERSHIP: 1, TEMPEST: 4, PROTOSSAIRWEAPONSLEVEL1: done }
+    label: Mothership fleet push
+    say: 母舰、四个风暴战舰、空中攻击一级好了：一起进攻，风暴战舰在后面先打远的
+    say_en: "The Mothership, four Tempests and +1 air: attack together, the Tempests behind shooting first"
+    squads:
+      - { name: main, units: rest, target: enemy_third }
+
+# Scouting (format: builds/protoss/README.md, "Scouting"; the coach says each once when due).
+scout:
+  - { who: worker, when: { supply: 16 }, look: [gas, natural, proxy], source: "ours: a probe after the gateway, the usual look at their opening" }
+  - { who: oracle, when: { ORACLE: 1 }, look: [natural, army, tech], source: "ours: the oracle looks at their tech (a spire, roaches) on its way to the drones" }

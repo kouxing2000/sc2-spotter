@@ -195,7 +195,9 @@ class GameConfig(_Strict):
     allies: list[OpponentConfig] = Field(default_factory=list)
     opponents: list[OpponentConfig] = Field(default_factory=list)
     team_maps: dict[str, str] = Field(
-        default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat64_1v2", "1v3": "Flat64_1v3"}
+        # 1v2, 1v3 on the big four-corner map (2026-12-15: masscarrier against three Medium
+        # computers held to 14:00 on Flat128_1v3, lost at 8:35 on a 2v2 map with paired starts)
+        default_factory=lambda: {"2v2": "Flat64_2v2", "1v2": "Flat128_1v2", "1v3": "Flat128_1v3"}
     )
     map: str = "Simple64"
     save_replays: bool = True

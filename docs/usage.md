@@ -100,12 +100,13 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
 You alone against two or three computers.
 
 ```powershell
-uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # the map defaults to Flat64_1v3
+uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # the map defaults to Flat128_1v3
 uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
 ```
 
 - **Map**: `Maps\Teams\*_1v2` or `*_1v3`, made by `uv run copilot maps make-team MAP 1v3`. Its script makes the computers (players 2, 3, 4) allies of each other and all enemies of you (player 1). On a map with four start locations a 1v2 leaves one empty.
-- **Opponents**: `--vs` one per opponent, or one for all of them. `--ally` is refused.
+- **Opponents**: `--vs` one per opponent, or one for all of them. `--ally` is refused. Computers on `Macro` attack later: in a simtest, masscarrier against three Medium computers lost at 8:35 against random builds and held to 14:00 against Macro (`--vs zerg:Medium:Macro,...`).
+- **Maps**: the default is `Flat128_1v3` (four corners, far apart). The installed 4-player ladder maps are 2v2 maps: their starts come in pairs, so in a 1v3 a computer may start next to you.
 - **Build**: Protoss's default here is `masscarrier`, a late-game carrier build (`default_builds` in `config/races/protoss.yaml`); the other races use the first opponent's default.
 - Result, coach and start locations as in 2v2.
 

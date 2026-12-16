@@ -11677,3 +11677,39 @@ Steven：“我想玩一个航母的战术，可能一个可以 1V 好几个的�
 
   这个 build 是 1v1 的贪开局（1:35 开分矿，3:33 才有第一个虚空），1v3 时三个电脑 3 分钟就来。模拟玩家只按 build 走、不会补防守，所以这两局只说明开局不够稳，不说明 Steven 自己打会怎样。1v3 要不要一个更稳的开局，由 Steven 定。
 - 和 `claude/2v2-teammate` 分支可能冲突：它也改了 `copilot/teams.py`、`copilot/team_maps.py`、`copilot/gui.py`、`copilot/config.py`。
+
+## 三个新 build、航母残血撤退、1v3 的对手和地图（2026-12-15）
+
+### 航母残血撤退：已经有了
+
+Steven：“航母本体受伤害，我觉得如果超过一定的比例，就要撤退。这个东西我不知道是属于风筝还是属于另外一个”。这属于“残血撤退”（`low_hp_retreat`，偏差 241 起就管有武器的飞行单位），不是风筝。它用 `threats.weapon_ranges` 认航母，护盾加血低于血量上限的 `hp_threshold`（0.35）就撤：航母 300 血 150 盾，低于 105 撤，也就是盾没了、血不到三分之一。问 Steven 要不要给航母单独早点撤，他选“保持 35%”。以前没有航母的单测，加了 `tests/test_air_micro.py::test_a_hurt_carrier_pulls_back_too`。实局里也见到了：下面 Macro 那局 8:33 一个航母血 0.33、盾 0，被拉回来。
+
+他又问“风筝的时候，是不是优先攻击那些稍微攻击距离远一点的？”：不是，风筝开枪打射程内血最少的（`kite.py` 的 `target_in_range`）。问他要不要改成先打射程远的，他选“保持血少的先打”。两处都没改代码。
+
+### 三个 build
+
+Steven：“三个 build（神族打人族的航母、人族机械化打虫族、风暴加母舰的后期） 可以加”。在 Spawning Tool 上找（它的 `query=` 参数不起作用，`name=` 才能按标题筛）。模拟局都是 `copilot simtest --race R --build KEY --vs RACE --difficulty Harder --ai-build Power --map Simple96 --minutes 11 --long`：
+
+| key | 来源 | 结果 | 墙钟 | build | 时间（模拟玩家） |
+| --- | --- | --- | --- | --- | --- |
+| `tvzmech`（人族打虫族） | 194356，JimPanzee，“TvZ 3cc into BC Mech”，5.0.11，16 票 100%（TvZ 机械化里票最多的）；对照 199087 | 10:50 赢（`runs/simtest-terran-20261215-184309`） | 190 秒 | 60/63 | 三矿 2:53，聚变核心 4:11，大和 5:02 / 6:12 / 7:17，军械库 6:37，坦克 7:13，载具攻击一级 7:38，进攻 9:32 |
+| `pvtcarrier`（神族打人族） | 121421，zuka，“PvT - Carrier & Zealot Macro”，4.11.0，32 票 96%（PvT 航母里没有 5.0.x 的）；对照 135403 | 11:00 平（`runs/simtest-protoss-20261215-184657`） | 167 秒 | 41/43 | 星门 2:45，先知 3:29，舰队航标 4:15，航母 5:08 / 5:32，三矿 5:46，冲锋 7:52，空攻一级 7:54；造了 10 个航母 |
+| `tempest`（神族打虫族，风暴战舰加母舰） | 150068，Harstem 的风暴战舰开局，4.11.0，22 票 100%，到 6:30；母舰以后是我们加的 | 11:00 平（`runs/simtest-protoss-20261215-185014`） | 188 秒 | 32/33 | 星门 2:42，先知 3:29，舰队航标 4:18，三矿 4:52，风暴战舰 5:04 / 5:19，空攻一级 5:43，虚空 5:58，光束加速 6:28，母舰 8:09，进攻 9:38，空攻二级 10:00；9:38 攒了 3105 晶矿（player_stalled） |
+
+- `tvzmech`：来源列了 4 个轨道，那时只有 3 个基地。第 4 个轨道被当成第四个基地，教练就跳过了“第四个基地”那一步（`tests/test_coach_steps.py` 发现的）。去掉了这一步。模拟局用的还是改之前的文件，模拟玩家放弃的就是这一步（“6:35 ORBITALCOMMAND (no maker free)”）。坦克那一阶段原来写 `when: {SIEGETANK: 2}`，架起来的坦克是另一种单位，不算（`tests/test_race_terran.py`），改成 6:20。Mag-Field Accelerator 没写进去：我们的人族研究表里没有，来源的录像是 2020 年的，5.0.17 里不一定有。
+- `tempest`：Spawning Tool 和其他地方都没找到同时有风暴战舰和母舰的 build（Liquipedia 返回 429）。6:30 以前按 150068（Harstem 的风暴战舰开局，kerimovich 抄录，4.11.0，22 票 100%）；母舰、更多风暴战舰、空攻二级是我们加的，文件里写明了。模拟玩家能从主基地造母舰。晶矿用不完：风暴战舰和虚空都吃气，来源后面靠传送门和狂热者花晶矿，我们换成了母舰和风暴战舰；要不要加回狂热者或光子炮，等 Steven 打过再说。
+- 枚举都在 burnysc2 里查过（CYCLONE、WIDOWMINE、THOR、FUSIONCORE、HIGHCAPACITYBARRELS、TERRANVEHICLEWEAPONSLEVEL1/2、TERRANVEHICLEANDSHIPARMORSLEVEL1/2、TEMPEST、MOTHERSHIP、VOIDRAYSPEEDUPGRADE、CHARGE、TEMPLARARCHIVE 等）。两个 build 的 README 各加了一行。
+
+### 1v3：对手晚点进攻、地图
+
+Steven：“一打三的测试，你是不是要考虑让敌人的策略不要那么早进攻？或者要求他们放地图，选那种地图上有路障的，或者选导矿地图 不是所有地图都适合1打3的”。
+
+- 对手：电脑的 build 选 Macro（先发展经济，晚点打）。同样三个 Medium、同一张图（RhoskallianLE_1v3），masscarrier：
+
+| 电脑的 build | 结果 | 墙钟 | 第一次被打 | build | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 随机（上一节） | 8:35 输 | 199 秒 | 3:01 | 13/49 | 没出航母 |
+| Macro（`runs/simtest-protoss-20261215-183931`） | 14:00 平（时间到） | 340 秒 | 3:15 | 46/49 | 四矿，14:00 人口 186/200、部队 116；造了 18 个航母；11:03 进攻；风筝接手航母 30 次（12:27 起），残血撤退拉回一个航母 |
+
+- 地图：装着的四人图（Ladder2026-2v2 的 9 张）都是 2v2 图，出生点两两挨着，1v3 时很可能有一个电脑就在旁边。Melee 包的 Flat48/64/96/128 是四个角。没有岛矿图。有没有路障没查（要读地图的地形）。给 Flat96、Flat128 做了 `_1v2`、`_1v3`。同样三个 Medium（随机打法）在 Flat128_1v3 上（`runs/simtest-protoss-20261215-184636`）：14:00 平（时间到），墙钟 297 秒，30/49 步，7 个航母、11 个虚空；8:00 丢了二矿，12:00 丢了三矿，之后一直被打、攒着钱（两次 player_stalled）。比 2v2 图上 8:35 输好，但不如 Macro 那局。所以 `game.team_maps` 的 1v2、1v3 默认改成 `Flat128_1v2`、`Flat128_1v3`（原来 Flat64，最小的四角图）；`docs/usage(.zh).md` 写了电脑选 Macro 会晚点打。
+- 电脑默认的打法没改（还是随机），开局窗口里每个电脑都能选 Macro。
