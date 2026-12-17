@@ -1,5 +1,6 @@
-"""The window's look (copilot/gui.py): a dark theme for ttk, the header banner, the race cards
-and the difficulty meter, all drawn with Tk itself (no image files, no new dependency).
+"""The window's look (copilot/gui.py): a dark theme for ttk, the header banner, the race chips
+of each player's row, the difficulty meter and the hover tips, all drawn with Tk itself (no
+image files, no new dependency).
 
 The race emblems are simple shapes drawn here (a shield, a crystal, claw marks, a question
 mark) in each race's color, not Blizzard's artwork; a picture Steven puts in images/ (official
@@ -24,6 +25,10 @@ ACCENT_DARK = "#1d7fc0"
 LOG_BG = "#08121c"
 LOG_FG = "#cfe3f5"
 FONT = "Segoe UI"
+# the start window's two sides (deviation 352): ours in the accent blue, the enemy's red
+OURS = ACCENT
+ENEMY = "#ef6a5a"
+TIP_BG = "#0f2236"
 
 RACE_COLORS = {"terran": "#4f93e6", "protoss": "#e9bb34", "zerg": "#b35fe0", "random": "#9fb0c2"}
 # an assist's chosen value (copilot/assists.py): on / auto green, remind amber, off red
@@ -159,7 +164,8 @@ def apply_theme(root: Any) -> Any:
     )
     # an assist's values: one button each (radio buttons drawn as segments), the chosen one in
     # its value's color: On.Seg.Toolbutton, Remind.Seg.Toolbutton...
-    # Mode.Seg.Toolbutton: the start window's 1v1 / 2v2 ... in the accent color
+    # Mode.Seg.Toolbutton: the start window's switches (the 2v2 ally, the language, the race
+    # emblems) in the accent color
     for value, color in {**VALUE_COLORS, "mode": ACCENT}.items():
         name = f"{value.capitalize()}.Seg.Toolbutton"
         style.configure(
@@ -169,8 +175,7 @@ def apply_theme(root: Any) -> Any:
             bordercolor=BORDER,
             lightcolor=FIELD,
             darkcolor=FIELD,
-            # the modes narrower: eight of them on one line (2v3, 2v4: deviation 330) keep the
-            # window as wide as six did
+            # the switches narrower: the 2v2 ally's is a player's name (deviation 352)
             padding=(5, 1) if value == "mode" else (9, 1),
             anchor="center",
             font=(FONT, 9),
@@ -186,6 +191,27 @@ def apply_theme(root: Any) -> Any:
             foreground=[("selected", "#04121f"), ("disabled", MUTED), ("active", FG)],
             relief=[("selected", "flat"), ("!selected", "flat")],
         )
+    # the start window's side cards (deviation 352): each side's title in its color, the small
+    # column words over the computers' rows, a + (dim when it would change the map: it still
+    # works) and a x
+    style.configure("Ours.TLabel", background=PANEL, foreground=OURS, font=(FONT, 10, "bold"))
+    style.configure("Enemy.TLabel", background=PANEL, foreground=ENEMY, font=(FONT, 10, "bold"))
+    for name, color in (("Add.TButton", ACCENT), ("Switch.Add.TButton", MUTED)):
+        style.configure(name, foreground=color, padding=(8, 0), font=(FONT, 9, "bold"))
+        style.map(
+            name,
+            foreground=[("disabled", mix(MUTED, PANEL, 0.45)), ("active", "#ffffff")],
+            background=[("disabled", PANEL), ("pressed", ACCENT_DARK), ("active", "#24476d")],
+        )
+    style.configure("Remove.TButton", foreground=MUTED, padding=(6, 0), font=(FONT, 9))
+    style.map(
+        "Remove.TButton",
+        foreground=[("disabled", mix(MUTED, PANEL, 0.45)), ("active", "#ffffff")],
+        background=[("disabled", PANEL), ("pressed", mix(ENEMY, PANEL, 0.4)), ("active", ENEMY)],
+    )
+    # the folded command line's "Command >" (a small line that opens something)
+    style.configure("Fold.TLabel", background=BG, foreground=MUTED, font=(FONT, 8))
+    style.configure("FoldHover.TLabel", background=BG, foreground=ACCENT, font=(FONT, 8))
     style.configure("Changed.TLabel", background=PANEL, foreground=ACCENT)  # an assist changed
     style.configure("Small.TLabel", background=PANEL, foreground=MUTED, font=(FONT, 8))
     # a Small line that opens something: under the mouse it looks like a link
@@ -233,13 +259,16 @@ class Header:
         )
 
 
-class RaceCard:
-    """One clickable race tile: its emblem (or `pictures`: Steven's image as PhotoImages, as
-    it is and faded for a disabled card, while `show_picture`: the window's emblems switch)
-    and its name; the chosen one has a bright border."""
+class RaceChip:
+    """One small clickable race chip of a player's row (deviation 352): its emblem (or
+    `pictures`: Steven's image as PhotoImages, as it is and faded for a disabled chip, while
+    `show_picture`: the window's emblems switch) and its name; the chosen one in its race's
+    color. A disabled chip (a game runs, or a race this player does not play: the teammate's
+    Zerg) is faded. `width`: in points, its name in the window's language fitting."""
 
-    WIDTH, HEIGHT = 62, 56  # points
-    PICTURE = (44, 32)  # points: the box a picture is fitted to
+    HEIGHT = 19  # points
+    PICTURE = (16, 16)  # points: the box a picture is fitted to
+    ICON = 18  # points: the emblem's room at the left
 
     def __init__(
         self,
@@ -249,17 +278,18 @@ class RaceCard:
         on_click: Callable[[str], None],
         pictures: tuple[Any, Any] | None = None,
         name: str | None = None,
+        width: float = 60,
     ):
-        """`name`: the race's word under it (the window's language; "Terran" by default)."""
+        """`name`: the race's word on it (the window's language; "Terran" by default)."""
         import tkinter as tk
 
-        self.race, self.unit, self.pictures = race, unit, pictures
+        self.race, self.unit, self.pictures, self.width = race, unit, pictures, width
         self.name = name or race.capitalize()
         self.selected, self.enabled, self.hover = False, True, False
         self.show_picture = True  # its picture, when it has one; False: the drawn emblem
         self.canvas = tk.Canvas(
             parent,
-            width=int(self.WIDTH * unit),
+            width=int(width * unit),
             height=int(self.HEIGHT * unit),
             highlightthickness=0,
             bg=PANEL,
@@ -279,7 +309,7 @@ class RaceCard:
         self.draw()
 
     def set(self, selected: bool, enabled: bool, picture: bool = True) -> None:
-        """Chosen or not, clickable or not (a game runs), its picture or the drawn emblem."""
+        """Chosen or not, clickable or not, its picture or the drawn emblem."""
         self.selected, self.enabled, self.show_picture = selected, enabled, picture
         self.canvas.configure(cursor="hand2" if enabled else "arrow")
         self.draw()
@@ -287,26 +317,36 @@ class RaceCard:
     def draw(self) -> None:
         c, u = self.canvas, self.unit
         c.delete("all")
-        w, h = self.WIDTH * u, self.HEIGHT * u
+        w, h = self.width * u, self.HEIGHT * u
         color = RACE_COLORS[self.race]
         if not self.enabled:
-            color = mix(color, PANEL, 0.55)
-        fill = mix(PANEL, color, 0.22) if self.selected else FIELD
+            color = mix(color, PANEL, 0.6)
+        fill = mix(PANEL, color, 0.25) if self.selected else FIELD
         if self.hover and self.enabled and not self.selected:
-            fill = mix(FIELD, color, 0.12)
+            fill = mix(FIELD, color, 0.15)
         outline = color if self.selected else BORDER
-        thick = 2.5 * u if self.selected else 1 * u
+        thick = 1.6 * u if self.selected else 1 * u
         c.create_rectangle(
             thick, thick, w - thick, h - thick, fill=fill, outline=outline, width=thick
         )
+        middle = (self.ICON / 2 + 2) * u
         if self.pictures is not None and self.show_picture:
             image = self.pictures[0] if self.enabled else self.pictures[1]
-            c.create_image(w / 2, h * 0.40, image=image)
+            c.create_image(middle, h / 2, image=image)
         else:
-            emblem(c, self.race, w / 2, h * 0.42, h * 0.22, color, fill)
+            emblem(c, self.race, middle, h / 2, h * 0.27, color, fill)
         name_color = FG if self.selected and self.enabled else MUTED
+        if not self.enabled:
+            name_color = mix(MUTED, PANEL, 0.45)
         weight = "bold" if self.selected else "normal"
-        c.create_text(w / 2, h * 0.82, text=self.name, fill=name_color, font=(FONT, 10, weight))
+        c.create_text(
+            (self.ICON + 3) * u,
+            h / 2,
+            text=self.name,
+            anchor="w",
+            fill=name_color,
+            font=(FONT, 9, weight),
+        )
 
 
 def emblem(c: Any, race: str, x: float, y: float, r: float, color: str, back: str) -> None:
@@ -342,26 +382,88 @@ def emblem(c: Any, race: str, x: float, y: float, r: float, color: str, back: st
 
 
 class LevelMeter:
-    """Ten segments, one a difficulty level, lit up to the chosen one."""
+    """Ten segments, one a difficulty level, lit up to the chosen one. `cell`: points from one
+    segment to the next (the start window's rows: a narrow one)."""
 
-    def __init__(self, parent: Any, unit: float) -> None:
+    def __init__(self, parent: Any, unit: float, cell: float = 9) -> None:
         import tkinter as tk
 
-        self.unit = unit
+        self.unit, self.cell = unit, cell
         self.canvas = tk.Canvas(
-            parent, width=int(10 * 9 * unit), height=int(12 * unit), highlightthickness=0, bg=PANEL
+            parent,
+            width=int(10 * cell * unit),
+            height=int(12 * unit),
+            highlightthickness=0,
+            bg=PANEL,
         )
         self.level = 0
 
     def set(self, level: int) -> None:
         """`level`: 0 (VeryEasy) .. 9 (CheatInsane)."""
         self.level = level
-        c, u = self.canvas, self.unit
+        c, u, cell = self.canvas, self.unit, self.cell
         c.delete("all")
         for i, color in enumerate(LEVEL_COLORS):
             fill = color if i <= level else mix(FIELD, color, 0.12)
-            x = i * 9 * u
-            c.create_rectangle(x, 2 * u, x + 7 * u, 10 * u, fill=fill, width=0)
+            x = i * cell * u
+            c.create_rectangle(x, 2 * u, x + (cell - 2) * u, 10 * u, fill=fill, width=0)
+
+
+class Tip:
+    """A short line under a widget while the mouse is over it (why a + is greyed, what it
+    makes), after DELAY_MS; `text` "": none. Its own small window, ending at the widget's
+    right edge (the + and the x are at a card's right)."""
+
+    DELAY_MS = 350
+
+    def __init__(self, widget: Any, text: str = "") -> None:
+        self.widget, self.text = widget, text
+        self.top: Any = None
+        self.job: Any = None
+        widget.bind("<Enter>", lambda _e: self.enter(), add="+")
+        widget.bind("<Leave>", lambda _e: self.hide(), add="+")
+        widget.bind("<ButtonPress>", lambda _e: self.hide(), add="+")
+
+    def enter(self) -> None:
+        self.hide()
+        if self.text:
+            self.job = self.widget.after(self.DELAY_MS, self.show)
+
+    def show(self) -> None:
+        """At once (the tests, a screenshot); nothing without text."""
+        import tkinter as tk
+
+        self.job = None
+        if not self.text or self.top is not None or not self.widget.winfo_exists():
+            return
+        top = self.top = tk.Toplevel(self.widget)
+        top.wm_overrideredirect(True)
+        top.configure(background=BORDER)
+        unit = points(top)
+        tk.Label(
+            top,
+            text=self.text,
+            background=TIP_BG,
+            foreground=FG,
+            font=(FONT, 9),
+            justify="left",
+            wraplength=int(260 * unit),
+            padx=int(6 * unit),
+            pady=int(3 * unit),
+        ).pack(padx=1, pady=1)
+        top.update_idletasks()
+        w = self.widget
+        x = w.winfo_rootx() + w.winfo_width() - top.winfo_reqwidth()
+        y = w.winfo_rooty() + w.winfo_height() + int(2 * unit)
+        top.wm_geometry(f"+{max(0, x)}+{y}")
+
+    def hide(self) -> None:
+        if self.job is not None:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.top is not None:
+            self.top.destroy()
+            self.top = None
 
 
 class Scrolled:

@@ -168,7 +168,7 @@
 
 中文语音：在 Windows 的语言设置里添加“中文（简体）”，勾选“文本到语音转换”。装在别的位置、语音、更多地图、2v2 地图：[docs/setup.zh.md](docs/setup.zh.md)。
 
-副驾不带暴雪的官方种族图标。想在种族卡片上用它们，点卡片下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
+副驾不带暴雪的官方种族图标。想在种族按钮上用它们，点 **辅助** 页 **种族图案** 下面的 **从暴雪官网下载官方种族图标**（或者运行 `uv run copilot images download`）：从暴雪官网下载到你的电脑上，只供你自己用（[docs/usage.zh.md](docs/usage.zh.md#开局窗口)）。
 
 ## 游戏里
 
@@ -186,7 +186,7 @@
 
 ## 命令行
 
-开局窗口里的“等于命令”一行就是同一局的命令：
+开局窗口 **开始游戏** 下面 **命令 ▸** 点开的那一行就是同一局的命令：
 
 ```powershell
 uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush

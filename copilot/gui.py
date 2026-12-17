@@ -2,29 +2,41 @@
 this cmd, can you make it a real ui for me"). Tkinter from the standard library: no new
 dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
 
-  your race / computer's race   race cards: terran, protoss, zerg, random (copilot/gui_theme.py);
-                                EMBLEMS drawn | pictures above them switches every card between
-                                its drawn emblem and its picture in images/ (one click,
+  the players                   two cards (Steven, 2026-12-16, deviation 352: no mode buttons, a
+                                1v1 to start): OUR SIDE (blue) and the ENEMY SIDE, the computers
+                                (red), a row each player of the same shape: a name, small race
+                                chips (terran, protoss, zerg, random: the drawn emblems or the
+                                pictures in images/, copilot/gui_theme.py), then a computer's
+                                difficulty (with a meter) and style, dropdowns whose open list
+                                says what each one is (burnysc2's Difficulty, AIBuild). + in a
+                                card's title adds a player, x on an added row takes it away: the
+                                lineups TEAM_SIDES has with our side at most two (launcher.LINEUPS:
+                                1v1, 1v2, 1v3, 2v2, 2v3, 2v4). A + or x that cannot is greyed and
+                                says why on hover ("no map for 2v5"); one whose lineup the chosen
+                                map has not is dim and switches the map (launcher.lineup_step).
+                                The ally: in a 2v2 the Computer | Our teammate switch in its name's
+                                place (`--teammate`: on the maps with a teammate version); 2v3,
+                                2v4 always our teammate. The teammate plays terran, protoss or
+                                random (the lineup's own): Zerg greyed, no difficulty or style
+                                (the copilot plays it: deviation 346)
+  coach build                   its own box under the players: the matchup's first, then the
+                                race's builds with their one-line descriptions, then none
+  map                           the card on the right: one entry a base map with the lineups it
+                                has (FearandFaithLE — 1v1 1v2 1v3 2v2; launcher.map_atlas), only
+                                those of this lineup (1v2, 1v3: the ones you can hold; 2v2 with the
+                                teammate: those with a teammate version); the file of the lineup
+                                is what `--map` names (FearandFaithLE_2v2_teammate). Its own
+                                minimap and start locations (copilot/map_preview.py), the note
+                                saying how the start locations are given, and a line when a +, x
+                                or the ally switch moved to another map
+  race emblems                  on the Assists tab: drawn | pictures switches every race chip
+                                between its drawn emblem and its picture in images/ (one click,
                                 remembered; greyed with a hint to the folder when it has none);
-                                under them, while a Terran, Protoss or Zerg picture is missing,
+                                under it, while a Terran, Protoss or Zerg picture is missing,
                                 "Download the official emblems from Blizzard's site": a
                                 confirmation (Blizzard's art, for your own use), the download
-                                on a worker thread, then the cards show them
+                                on a worker thread, then the chips show them
                                 (copilot/official_emblems.py; Steven, 2026-12-04)
-  difficulty / computer's style dropdowns (burnysc2's Difficulty, AIBuild); a meter for the level
-  mode                          1v1 ... 4v4, a mode with no map greyed; a team game's players in
-                                rows (race, difficulty, style). 2v2: the ally is the Computer or
-                                the copilot's teammate (`--teammate`); 2v3, 2v4: always the
-                                teammate. The teammate has only its race (terran, protoss, random:
-                                the mode's own); its difficulty and style are greyed (deviation
-                                346)
-  map                           dropdown of the installed maps (copilot.launcher.installed_maps),
-                                with the map's own minimap and its start locations
-                                (copilot/map_preview.py); a team mode's maps only (1v2, 1v3: the
-                                ones you can hold; 2v2 with the teammate: those with a teammate
-                                version), the note saying how the start locations are given
-  coach build                   dropdown: the matchup's first, then the race's builds with their
-                                one-line descriptions, then none
   display                       dropdown: how SC2 opens, as its own setting (saying what that is
                                 now: Variables.txt), windowed, fullscreen or borderless
                                 (copilot/display.py; Steven, 2026-12-04)
@@ -40,8 +52,9 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 numbers, a dropdown each with the free groups (not 9: the
                                 copilot's); one-key scouting's two choices; Reset puts them back
                                 to the config's
-  Start                         runs `copilot play ...` (the line shown under the tabs; a changed
-                                assist is an `--assist id=value` there)
+  Start                         runs `copilot play ...` (the command, folded under Start until
+                                "Command >" opens it with Copy; a changed assist is an
+                                `--assist id=value` there)
 
 The choices and their defaults are copilot/launcher.py's; the last game's are kept in
 runs/start-last.json (the console menu, `copilot start`, is gone: Steven, 2026-11-30).
@@ -84,7 +97,7 @@ import threading
 import traceback
 import webbrowser
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -103,26 +116,28 @@ from copilot.config import (
     RACE_NAMES,
     RANDOM,
     REPO_ROOT,
+    TEAM_SIDES,
     TEAMMATE_MODES,
     TEAMMATE_RACES,
     WITH_TEAMMATE,
-    allies_in,
     hotkey_label,
-    opponents_in,
 )
 from copilot.display import SC2, sc2_monitor, sc2_setting
 from copilot.gui_theme import (
     BG,
     BORDER,
+    ENEMY,
     FIELD,
     FONT,
     LOG_BG,
     LOG_FG,
     MUTED,
+    OURS,
     Header,
     LevelMeter,
-    RaceCard,
+    RaceChip,
     Scrolled,
+    Tip,
     apply_theme,
     points,
 )
@@ -146,23 +161,25 @@ from copilot.launcher import (
     DRAWN,
     EMBLEMS,
     LAST_PATH,
-    MAX_SLOTS,
-    MODES,
+    LINEUPS,
     ONE_V_ONE,
+    OURS_FULL,
     PICTURES,
     RACES,
     Choices,
-    MapEntry,
+    MapGroup,
     Option,
     Slot,
-    available_modes,
+    Step,
     build_options,
     command_line,
     initial_choices,
     installed_maps,
     is_test_map,
+    lineup_step,
     load_last,
-    maps_for_mode,
+    map_atlas,
+    map_defaults,
     remember,
     remember_language,
     save_last,
@@ -225,7 +242,9 @@ WRAP_START = 400  # pixels: a wrapped label's wraplength until it is laid out (w
 # a wrapped label's text is this much narrower than the label (ttk's label margins: 4 pixels
 # at 100% and 200%), and never narrower than WRAP_LEAST
 WRAP_MARGIN, WRAP_LEAST = 8, 100
-PREVIEW_POINTS = 150  # the map preview's side
+PREVIEW_POINTS = (
+    140  # the map preview's side (150 until deviation 352: a team lineup's window too tall)
+)
 ASSISTS_TAB = 1  # the notebook's second tab (Game is 0)
 # fitting the screen (2026-11-30), in points: a tab and the log never shrink below these, a
 # wheel notch scrolls a tab this far, and the room Windows adds around the window (a 100%
@@ -250,6 +269,20 @@ CHOICE_WORDS = {
 # game.allies[].controller's words), and the races the teammate plays (random: the mode's own)
 COMPUTER, TEAMMATE = "computer", "teammate"
 TEAMMATE_CHOICES = tuple(r for r in RACES if r in TEAMMATE_RACES or r == RANDOM)
+# The Game tab's two side cards (deviation 352) and their rows, by the key of each row's race
+# chips in LauncherWindow.cards: you ("race"), the ally ("ally"), the enemies ("vs": the first,
+# the build's matchup, then "vs2"...)
+OURS_SIDE, ENEMY_SIDE = "ours", "enemy"
+YOU, ALLY = "race", "ally"
+ENEMY_KEYS = tuple(
+    "vs" if n == 1 else f"vs{n}" for n in range(1, max(TEAM_SIDES[m][1] for m in LINEUPS) + 1)
+)
+# a card's columns: name, race chips, difficulty, its meter, style, spare room, + and x
+NAME, CHIPS, LEVEL, METER, STYLE, SPARE, REMOVE = range(7)
+LEVEL_CHARS, STYLE_CHARS = 11, 11  # CheatInsane, RandomBuild: the longest values
+METER_CELL = 5  # points: a row's difficulty meter, one segment to the next
+MAP_CHARS = 22  # the map dropdown's field: a base map's name (its list says the lineups)
+BUILD_CHARS = 30  # the coach build dropdown's least width (it fills its box)
 
 
 def window_icon(tk_module: Any) -> Any:
@@ -269,8 +302,14 @@ def window_icon(tk_module: Any) -> Any:
 @dataclass(frozen=True)
 class Item:
     value: str  # what goes into Choices
-    text: str  # what the dropdown shows
+    text: str  # what the dropdown shows (in its open list, when `short` is the field's)
     note: str = field(default="", compare=False)  # the line under it (a build's description)
+    # what the field shows when its list says more (a difficulty: Medium; a map: its base name);
+    # "" for the dropdowns that show `text` in both
+    short: str = field(default="", compare=False)
+
+    def field_text(self) -> str:
+        return self.short or self.text
 
 
 def items(options: Sequence[Option]) -> list[Item]:
@@ -284,20 +323,63 @@ def items(options: Sequence[Option]) -> list[Item]:
 
 
 def named(values: Sequence[str], words: Words | None = None) -> list[Item]:
+    """A difficulty's or a style's entries: the value in the field, "value  -  its note" in the
+    open list (a player's row has room for the value only)."""
     t = words or ui_words("en")
-    return items([Option(v, t.note(v)) for v in values])
+    return [
+        replace(item, short=item.value) for item in items([Option(v, t.note(v)) for v in values])
+    ]
 
 
-def map_items(maps: Sequence[MapEntry], fallback: str, words: Words | None = None) -> list[Item]:
-    """The installed maps; none installed: only `fallback` (preflight will say what is missing)."""
+def lineups_text(group: MapGroup, words: Words | None = None) -> str:
+    """The lineups a base map has: "1v1 1v2 1v3 2v2 (+teammate)" (its teammate version)."""
     t = words or ui_words("en")
-    if not maps:
-        return [Item(fallback, t("gui_map_missing", name=fallback))]
+    return " ".join(
+        t("gui_2v2_teammate") if m == "2v2" and group.teammate is not None else m
+        for m in group.lineups()
+    )
+
+
+def map_items(
+    groups: Sequence[MapGroup],
+    mode: str,
+    fallback: str,
+    words: Words | None = None,
+    teammate: bool = False,
+) -> list[Item]:
+    """One entry a base map that has `mode` (deviation 352): its file for the lineup (what
+    `--map` takes: FearandFaithLE_2v2, the teammate's FearandFaithLE_2v2_teammate), its name in
+    the field and with the lineups it has in the open list ("FearandFaithLE — 1v1 1v2 1v3
+    2v2"); a test map marked. None: only `fallback` (preflight will say what is missing)."""
+    t = words or ui_words("en")
+    if not groups:
+        missing = t("gui_map_missing", name=fallback)
+        return [Item(fallback, missing, short=missing)]
     out = []
-    for m in maps:  # in installed_maps' order: the Simple maps first, the test maps last
-        label = t("gui_map_test", name=m.name) if is_test_map(m.name) else m.name
-        out.append(Item(m.name, f"{label}   (Maps/{m.folder})" if m.folder else label))
+    for group in groups:  # the lineup's order: the Simple maps first, the test maps last
+        entry = group.file(mode, teammate)
+        name = t("gui_map_test", name=group.base) if is_test_map(group.base) else group.base
+        text = t("gui_map_group", name=name, lineups=lineups_text(group, t))
+        out.append(Item(entry.name if entry else group.base, text, short=name))
     return out
+
+
+def chip_widths(root: Any, words: Words) -> dict[str, float]:
+    """Each race chip's width in points: its race's name in the window's language (bold, as
+    the chosen one) beside the emblem; the same in every row, so the rows' chips line up."""
+    import tkinter.font as tkfont
+
+    bold = tkfont.Font(root=root, family=FONT, size=9, weight="bold")
+    unit = points(root)
+    return {r: RaceChip.ICON + 3 + int(bold.measure(words.race(r))) / unit + 6 for r in RACES}
+
+
+def long_list(box: Any, texts: Sequence[str]) -> None:
+    """A dropdown's open list says each entry in full (LauncherWindow.open_list): Tk's list
+    shows the variable ttk::combobox::Values(<box>), which it fills with the field's values
+    as it opens."""
+    with contextlib.suppress(Exception):  # tk.TclError: closed in between
+        box.tk.call("set", f"ttk::combobox::Values({box})", tuple(texts))
 
 
 def build_items(
@@ -485,23 +567,44 @@ class GameRun:
 
 
 @dataclass(frozen=True)
-class TeamRow:
-    """One computer player's row in a team game (copilot.launcher.Slot)."""
+class PlayerRow:
+    """One player's row in a side card (deviation 352): its name, its race chips, and a
+    computer's difficulty (with its meter) and style (copilot.launcher.Slot); `remove`: the x
+    of a row added with + (`tip`: what it does, or why it cannot); `note`: the teammate's "the
+    copilot plays it" in the computer's place (the ally's row)."""
 
+    key: str  # its race chips' key in LauncherWindow.cards
+    name: Any  # the name's cell (the ally's: its label or the 2v2 switch)
     label: Any
-    frame: Any
-    race: Any
-    difficulty: Any
-    ai_build: Any
+    race: Any  # a tk.StringVar
+    chips: list[RaceChip]
+    strip: Any  # the chips' frame
+    difficulty: Any = None
+    ai_build: Any = None
+    meter: LevelMeter | None = None
+    remove: Any = None
+    tip: Tip | None = None
+    note: Any = None
 
     def slot(self) -> Slot:
         return Slot(self.race.get(), self.difficulty.get(), self.ai_build.get())
 
-    def show(self, shown: bool) -> None:
-        for widget in (self.label, self.frame):
-            if shown:
+    def set_slot(self, slot: Slot) -> None:
+        self.race.set(slot.race)
+        self.difficulty.set(slot.difficulty)
+        self.ai_build.set(slot.ai_build)
+
+    def show(self, shown: bool, computer: bool = True) -> None:
+        """Shown or hidden; `computer`: its difficulty and style (else the teammate's note)."""
+        machine = [self.difficulty, self.ai_build, self.meter.canvas if self.meter else None]
+        for widget, on in (
+            *((w, shown) for w in (self.name, self.strip, self.remove)),
+            *((w, shown and computer) for w in machine),
+            (self.note, shown and not computer),
+        ):
+            if widget is not None and on:
                 widget.grid()
-            else:
+            elif widget is not None:
                 widget.grid_remove()
 
 
@@ -629,6 +732,7 @@ class LauncherWindow:
         self.screen = screen or work_area
         self.fitted = False  # fit_to_screen has placed it (the last step of building it)
         self.log_cut = 0  # the log's lines given up for a short screen (trim_log)
+        self.settle_job: Any = None  # settle's after_idle, until it has run
 
         self.root, self.cfg, self.library = root, cfg, library
         self.images_dir, self.cache_dir = images_dir, cache_dir
@@ -645,9 +749,10 @@ class LauncherWindow:
         # the status line's word on a build that gave way, and the matchup it was said for
         self.swap_note: tuple[str, tuple[str, str]] | None = None
         self.maps = installed_maps(maps_dir)
-        self.modes = available_modes(self.maps)  # 1v1, and a team mode with a team map
+        self.atlas = map_atlas(self.maps)  # the maps by base map, each lineup's
+        self.map_defaults = map_defaults(cfg)  # each lineup's map when the chosen one has none
         last = last if last is not None else load_last(last_path)
-        first = initial_choices(cfg, self.maps, library, last, None, self.modes, language)
+        first = initial_choices(cfg, self.maps, library, last, None, self.atlas, language)
         self.language: str = first.language or cfg.game.language
         t = self.words = ui_words(self.language)
         same = assists is not None and assists.language == self.language
@@ -655,12 +760,13 @@ class LauncherWindow:
             assists if assists is not None and same else catalog(cfg, self.language)
         )
         first = initial_choices(
-            cfg, self.maps, library, last, self.catalog, self.modes, self.language
+            cfg, self.maps, library, last, self.catalog, self.atlas, self.language
         )
-        self.mode_maps: dict[str, str] = {}  # each mode's map chosen before, this time
-        # each mode's computers' styles shown before, this time (the first opponent's first)
+        # each lineup's computers' styles shown before, this time (the first opponent's first)
         self.mode_styles: dict[str, tuple[str, ...]] = {}
-        self.shown_mode = first.mode  # the mode whose maps the list shows
+        self.shown_mode = first.mode  # the lineup the rows and the map list show
+        # the allies of a 3v3 and 4v4 (no rows: not offered yet), kept as they were remembered
+        self.kept_allies = first.allies
 
         root.title(TITLE)
         apply_theme(root)
@@ -689,8 +795,8 @@ class LauncherWindow:
         header = Header(outer, u, t("gui_header"), self.logo)
         header.canvas.grid(row=0, column=0, sticky="ew")
 
-        # two tabs: the game (races, difficulty, build, map) and the assists, each a page that
-        # scrolls when the screen is too short for it
+        # two tabs: the game (the players, the coach's opening, the map) and the assists, each a
+        # page that scrolls when the screen is too short for it
         self.notebook = ttk.Notebook(outer)
         self.notebook.grid(row=1, column=0, sticky="nsew", padx=pad, pady=(pad, 0))
         game_page = Scrolled(
@@ -700,181 +806,44 @@ class LauncherWindow:
         body = game_page.inner
         body.columnconfigure(0, weight=1)
         self.notebook.add(game_page.frame, text=t("gui_tab_game"))
-        left = ttk.Frame(body, style="Panel.TFrame", padding=pad)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
-        left.columnconfigure(1, weight=1)
-        right = ttk.Frame(body, style="Panel.TFrame", padding=pad)
+        players = ttk.Frame(body)  # the two side cards and the coach's opening, one above another
+        players.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
+        players.columnconfigure(0, weight=1)
+        right = ttk.Frame(body, style="Panel.TFrame", padding=pad)  # the map
         right.grid(row=0, column=1, sticky="nsew")
 
-        # your race / the computer's: a card each (Steven's picture of the race when he has one)
+        # the race chips' pictures (Steven's picture of the race when he has one) or their drawn
+        # emblems (the emblems switch on the Assists tab; start-last.json): the pictures unless
+        # "drawn" is saved; no picture at all, drawn (the switch greyed)
         self.race_pictures: dict[str, tuple[Any, Any]] = {}
         self.load_race_pictures()
-        # the cards' pictures or their drawn emblems (the EMBLEMS switch; start-last.json): the
-        # pictures unless "drawn" is saved; no picture at all, drawn (the switch greyed)
         saved = last.get(EMBLEMS)
         self.emblems_wanted: str = saved if saved in (DRAWN, PICTURES) else PICTURES
         self.emblems = tk.StringVar(value=self.emblems_wanted if self.race_pictures else DRAWN)
         self.race = tk.StringVar(value=first.race)
         self.vs = tk.StringVar(value=first.vs)
-        self.mode = tk.StringVar(value=first.mode)
-        self.cards: dict[str, list[RaceCard]] = {}
+        self.mode = tk.StringVar(value=first.mode)  # the lineup the + and x make
+        self.teammate = tk.StringVar(value=TEAMMATE if first.teammate else COMPUTER)
+        self.cards: dict[str, list[RaceChip]] = {}
         self.cards_enabled = True
         self.inputs: list[Any] = []
+        # a dropdown's open list when it says more than its field (str(box) -> each entry's text)
+        self.lists: dict[str, list[str]] = {}
         self._language_switch(outer)
-        self.titles: dict[str, Any] = {}  # the section titles a team game renames
-        for row, (title, key, var) in enumerate(
-            ((t("gui_your_race"), "race", self.race), (t("gui_computer"), "vs", self.vs))
-        ):
-            self.titles[key] = ttk.Label(left, text=title, style="Section.TLabel")
-            self.titles[key].grid(
-                row=row * 2, column=0, columnspan=3, sticky="w", pady=(0 if row == 0 else pad, 2)
-            )
-            strip = ttk.Frame(left, style="Panel.TFrame")
-            strip.grid(row=row * 2 + 1, column=0, columnspan=3, sticky="w")
-            self.cards[key] = []
-            for i, race in enumerate(RACES):
-                card = RaceCard(
-                    strip,
-                    race,
-                    u,
-                    functools.partial(self.pick_race, var),
-                    self.race_pictures.get(race),
-                    name=t.race(race),
-                )
-                card.canvas.grid(row=0, column=i, padx=(0, int(6 * u)))
-                self.cards[key].append(card)
-        self._emblems_switch(left)
-
         self.difficulties = named(DIFFICULTIES, t)
         self.styles = named(AI_BUILDS, t)
-        shown = maps_for_mode(self.maps, first.mode, teammate=first.teammate)
-        self.map_entries = map_items(shown, first.map, t)
+        self.rows: dict[str, PlayerRow] = {}
+        self.races: dict[str, Any] = {}  # each row's race (a tk.StringVar), by its chips' key
+        self._side_cards(players, first)
         self.builds = build_items(first.race, first.vs, library, cfg, first.mode, self.language)
-        ttk.Frame(left, style="Panel.TFrame", height=pad).grid(row=4, column=0)
-        self.labels: dict[str, Any] = {}  # each dropdown's label, by its English 1v1 text
-        self.difficulty = self._dropdown(
-            left, 5, t("gui_difficulty"), self.difficulties, first.difficulty, key="Difficulty"
-        )
-        self.meter = LevelMeter(left, u)
-        self.meter.canvas.grid(row=5, column=2, sticky="w", padx=(int(8 * u), 0))
-        self.style = self._dropdown(
-            left, 6, t("gui_style"), self.styles, first.ai_build, key="Computer's style"
-        )
-        # a team game's other players (rows 7-12): shown for the mode, none in a 1v1, so a 1v1
-        # window is as it was; every row keeps its values (remembered in every mode)
-        self.ally_rows = [
-            self._team_row(left, 7 + i, t("ally", n=i + 1), first.allies[i])
-            for i in range(MAX_SLOTS)
-        ]
-        self.opponent_rows = [
-            self._team_row(left, 7 + MAX_SLOTS + i, t("opponent", n=i + 2), first.more_opponents[i])
-            for i in range(MAX_SLOTS)
-        ]
-        # 2v2: the ally is the Computer or the copilot's teammate (deviation 346), at the end of
-        # its row; 2v3, 2v4 always the teammate (the row's title says so). The teammate button
-        # is greyed when no 2v2 map has its teammate version
-        self.teammate = tk.StringVar(value=TEAMMATE if first.teammate else COMPUTER)
-        self.teammate_maps = bool(maps_for_mode(self.maps, "2v2", teammate=True))
-        self.teammate_frame = ttk.Frame(self.ally_rows[0].frame, style="Panel.TFrame")
-        self.teammate_frame.grid(row=0, column=3, padx=(int(6 * u), 0))
-        self.teammate_buttons: dict[str, Any] = {}
-        for i, (value, key) in enumerate(
-            ((COMPUTER, "gui_ally_computer"), (TEAMMATE, "gui_ally_teammate"))
-        ):
-            button = ttk.Radiobutton(
-                self.teammate_frame,
-                text=t(key),
-                value=value,
-                variable=self.teammate,
-                style="Mode.Seg.Toolbutton",
-                takefocus=False,
-                command=self.refresh_teammate,
-            )
-            button.grid(row=0, column=i, sticky="ew")
-            self.teammate_buttons[value] = button
-        self.build = self._dropdown(
-            left, 13, t("gui_coach_build"), self.builds, first.build, key="Coach build"
-        )
-        self.build_note = ttk.Label(left, style="Muted.TLabel")
-        self.build_note.grid(row=14, column=1, columnspan=2, sticky="ew", pady=(2, 0))
-        wrap_to(self.build_note)  # under the dropdown and the meter, as wide as both
-
-        # the mode first: 1v1, or a team game when there is a team map for it
-        mode_row = ttk.Frame(right, style="Panel.TFrame")  # MODE and its buttons on one line
-        mode_row.grid(row=0, column=0, sticky="w")
-        ttk.Label(mode_row, text=t("gui_mode"), style="Section.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, int(10 * u))
-        )
-        segments = ttk.Frame(mode_row, style="Panel.TFrame")
-        segments.grid(row=0, column=1, sticky="w")
-        self.mode_buttons: dict[str, Any] = {}
-        for i, mode in enumerate(MODES):
-            button = ttk.Radiobutton(
-                segments,
-                text=mode,
-                value=mode,
-                variable=self.mode,
-                style="Mode.Seg.Toolbutton",
-                takefocus=False,
-                command=self.refresh_mode,
-            )
-            button.grid(row=0, column=i, sticky="ew")
-            self.mode_buttons[mode] = button
-        missing = [m for m in MODES if not self.modes[m]]
-        self.mode_note = ttk.Label(
-            right,
-            text=t("gui_mode_note", modes=", ".join(missing), no_team_map=t("no_team_map"))
-            if missing
-            else "",
-            style="Small.TLabel",
-        )
-        self.mode_note.grid(row=1, column=0, sticky="w", pady=(2, int(6 * u)))
-
-        # the map: its own minimap, its name, its start locations
-        right_row = 2
-        ttk.Label(right, text=t("gui_map"), style="Section.TLabel").grid(
-            row=right_row, column=0, sticky="w"
-        )
-        self.preview_size = int(PREVIEW_POINTS * u)
-        self.preview = tk.Canvas(
-            right,
-            width=self.preview_size,
-            height=self.preview_size,
-            highlightthickness=0,
-            bg=FIELD,
-        )
-        self.preview.grid(row=right_row + 1, column=0, pady=(2, int(6 * u)))
-        self.map = ttk.Combobox(
-            right, state="readonly", width=22, values=[e.text for e in self.map_entries]
-        )
-        self.map.current(index_of(self.map_entries, first.map))
-        self.map.grid(row=right_row + 2, column=0, sticky="ew")
-        self.map.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
-        self.inputs.append(self.map)
-        self.map_title = ttk.Label(right, style="Title.TLabel")
-        self.map_title.grid(row=right_row + 3, column=0, sticky="w", pady=(int(6 * u), 0))
-        self.map_note = ttk.Label(right, style="Muted.TLabel")
-        self.map_note.grid(row=right_row + 4, column=0, sticky="ew")
-        wrap_to(self.map_note)  # as wide as the preview and the dropdown
+        self._coach_box(players, first)
+        self._map_card(right, first)
 
         self.inputs.extend(self._assists_tab(first))
 
-        # the same game as a command, and Start
-        command_row = ttk.Frame(outer, padding=(pad, int(8 * u), pad, 0))
-        command_row.grid(row=2, column=0, sticky="ew")
-        command_row.columnconfigure(1, weight=1)
-        ttk.Label(command_row, text=t("gui_same_as"), foreground=MUTED).grid(
-            row=0, column=0, padx=(0, int(8 * u))
-        )
-        self.command = tk.StringVar()
-        self.command_entry = ttk.Entry(command_row, textvariable=self.command, state="readonly")
-        self.command_entry.grid(row=0, column=1, sticky="ew")
-        ttk.Button(command_row, text=t("gui_copy"), command=self.copy_command).grid(
-            row=0, column=2, padx=(6, 0)
-        )
-
+        # Start, how SC2 opens and on which screen; under them the command, folded away
         start_row = ttk.Frame(outer, padding=(pad, int(10 * u), pad, 0))
-        start_row.grid(row=3, column=0, sticky="ew")
+        start_row.grid(row=2, column=0, sticky="ew")
         start_row.columnconfigure(2, weight=1)
         self.start_button: Any = ttk.Button(
             start_row, text=t("gui_start"), style="Start.TButton", command=self.start
@@ -924,10 +893,28 @@ class LauncherWindow:
         self.status_label.grid(row=0, column=2, sticky="ew")
         wrap_to(self.status_label)  # the row's width less Start and the display, screen
 
+        # the same game as a command (Steven, 2026-12-16: folded away): "Command >" opens it
+        # with Copy, "Command v" folds it again
+        command_row = ttk.Frame(outer, padding=(pad, int(4 * u), pad, 0))
+        command_row.grid(row=3, column=0, sticky="ew")
+        command_row.columnconfigure(1, weight=1)
+        self.command_open = True
+        self.command_fold = ttk.Label(command_row, style="Fold.TLabel", cursor="hand2")
+        self.command_fold.grid(row=0, column=0, sticky="w", padx=(0, int(8 * u)))
+        self.command_fold.bind("<Button-1>", lambda _e: self.fold_command(not self.command_open))
+        for event, style in (("<Enter>", "FoldHover.TLabel"), ("<Leave>", "Fold.TLabel")):
+            self.command_fold.bind(event, functools.partial(self.hover_fold, style))
+        self.command = tk.StringVar()
+        self.command_entry = ttk.Entry(command_row, textvariable=self.command, state="readonly")
+        self.command_entry.grid(row=0, column=1, sticky="ew")
+        self.copy_button = ttk.Button(command_row, text=t("gui_copy"), command=self.copy_command)
+        self.copy_button.grid(row=0, column=2, padx=(6, 0))
+        self.fold_command(False)
+
         self.headline = tk.StringVar(value=t("gui_intro"))
         self.headline_label = ttk.Label(outer, textvariable=self.headline, style="Headline.TLabel")
         self.headline_label.grid(
-            row=4, column=0, sticky="ew", padx=pad, pady=(int(8 * u), int(4 * u))
+            row=4, column=0, sticky="ew", padx=pad, pady=(int(6 * u), int(4 * u))
         )
         wrap_to(self.headline_label)
         log_frame = ttk.Frame(outer, padding=(pad, 0))
@@ -965,12 +952,14 @@ class LauncherWindow:
         self.folder_button.pack(side="left", padx=6)
         ttk.Button(actions, text=t("gui_open_log"), command=self.open_log).pack(side="left")
 
-        for var in (self.race, self.vs):
+        for var in (self.race, self.vs):  # the matchup: the build list follows it
             var.trace_add("write", lambda *_: self.refresh_builds())
+        for key, row in self.rows.items():  # the other players' races
+            if key not in (YOU, ENEMY_KEYS[0]):
+                row.race.trace_add("write", lambda *_: self.refresh_players())
         for var in self.assist_vars.values():
             var.trace_add("write", lambda *_: self.refresh_command())
-        self.show_team()
-        self.set_mode_buttons(True)
+        self.show_rows()
         self.refresh_builds()
         # the last game's build, when this matchup's list does not have it (start-last.json)
         offered = [e.value for e in self.builds]
@@ -1153,46 +1142,259 @@ class LauncherWindow:
                 widgets += add(right, row, assist)
                 row += 1
             self.race_sections[own_race] = widgets
+        self._emblems_switch(right, row)
         return inputs
 
-    def _dropdown(
-        self, parent: Any, row: int, label: str, entries: list[Item], value: str, key: str
-    ) -> Any:
-        """`key`: its label's key in self.labels (the English 1v1 text: show_team renames it)."""
+    # ------------------------------------------------------------ the Game tab (deviation 352)
+
+    def _side_cards(self, parent: Any, first: Choices) -> None:
+        """OUR SIDE (blue) and the ENEMY SIDE, the computers (red): a row each player, made for
+        the most players a lineup has (shown as the lineup has them, every row keeping its
+        choices); + in a card's title, x on each row added with it."""
+        import tkinter as tk
         from tkinter import ttk
 
-        self.labels[key] = ttk.Label(parent, text=label, style="Panel.TLabel")
-        self.labels[key].grid(row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3)
-        box = ttk.Combobox(parent, state="readonly", width=44, values=[e.text for e in entries])
+        u, t, pad = self.unit, self.words, int(10 * self.unit)
+        self.chip_widths = chip_widths(self.root, t)
+        self.side_cards: dict[str, Any] = {}
+        self.add_buttons: dict[str, Any] = {}
+        self.add_tips: dict[str, Tip] = {}
+        sides = (
+            (OURS_SIDE, t("gui_side_ours"), "Ours.TLabel", OURS),
+            (ENEMY_SIDE, t("gui_side_enemy"), "Enemy.TLabel", ENEMY),
+        )
+        for i, (side, title, style, color) in enumerate(sides):
+            card = ttk.Frame(parent, style="Panel.TFrame")
+            card.grid(row=i, column=0, sticky="ew", pady=(0 if i == 0 else int(6 * u), 0))
+            card.columnconfigure(1, weight=1)
+            tk.Frame(card, background=color, width=max(2, int(3 * u))).grid(
+                row=0, column=0, sticky="ns"
+            )
+            inner = ttk.Frame(card, style="Panel.TFrame", padding=(pad, int(6 * u), int(6 * u)))
+            inner.grid(row=0, column=1, sticky="nsew")
+            inner.columnconfigure(SPARE, weight=1)
+            ttk.Label(inner, text=title, style=style).grid(
+                row=0, column=NAME, columnspan=2, sticky="w", pady=(0, int(2 * u))
+            )
+            if side == ENEMY_SIDE:  # the computers' columns
+                for column, word in ((LEVEL, "gui_difficulty"), (STYLE, "gui_style")):
+                    ttk.Label(inner, text=t(word), style="Small.TLabel").grid(
+                        row=0, column=column, sticky="sw", padx=(int(6 * u), 0)
+                    )
+            add = ttk.Button(
+                inner,
+                text=t("gui_add"),
+                width=0,  # its text's width (the theme's buttons are 11 characters at least)
+                style="Add.TButton",
+                takefocus=False,
+                command=functools.partial(self.add_player, side),
+            )
+            # over the style column too (the words over it at its left): the x column as narrow
+            # as an x
+            add.grid(row=0, column=STYLE, columnspan=3, sticky="e", pady=(0, int(2 * u)))
+            self.add_buttons[side], self.add_tips[side] = add, Tip(add)
+            self.side_cards[side] = inner
+        ours, theirs = self.side_cards[OURS_SIDE], self.side_cards[ENEMY_SIDE]
+        self._player_row(ours, 1, YOU, t("gui_you"), self.race)
+        ally = self._player_row(ours, 2, ALLY, t("your_teammate"), None, first.allies[0])
+        # 2v2: who the ally is, in its name's place (deviation 346): the Computer or our teammate
+        # (greyed when no 2v2 map has its teammate version)
+        self.teammate_frame = ttk.Frame(ally.name, style="Panel.TFrame")
+        self.teammate_frame.grid(row=0, column=0, sticky="w")
+        self.teammate_buttons: dict[str, Any] = {}
+        for i, (value, key) in enumerate(
+            ((COMPUTER, "gui_ally_computer"), (TEAMMATE, "gui_ally_teammate"))
+        ):
+            button = ttk.Radiobutton(
+                self.teammate_frame,
+                text=t(key),
+                value=value,
+                variable=self.teammate,
+                style="Mode.Seg.Toolbutton",
+                takefocus=False,
+                command=self.refresh_teammate,
+            )
+            button.grid(row=0, column=i, sticky="ew")
+            self.teammate_buttons[value] = button
+        self.teammate_tip = Tip(self.teammate_buttons[TEAMMATE])
+        first_enemy = Slot(first.vs, first.difficulty, first.ai_build)
+        for i, key in enumerate(ENEMY_KEYS):
+            slot = first_enemy if i == 0 else first.more_opponents[i - 1]
+            var = self.vs if i == 0 else None
+            self._player_row(theirs, i + 1, key, t("opponent", n=i + 1), var, slot)
+        # how the lineup's maps place the players (refresh_map), under the enemies' rows
+        self.lineup_note = ttk.Label(theirs, style="Small.TLabel")
+        self.lineup_note.grid(
+            row=len(ENEMY_KEYS) + 1, column=NAME, columnspan=REMOVE + 1, sticky="ew", pady=(2, 0)
+        )
+        wrap_to(self.lineup_note)
+        enemy = self.rows[ENEMY_KEYS[0]]  # the first: the 1v1's computer, the build's matchup
+        self.difficulty, self.style, self.meter = enemy.difficulty, enemy.ai_build, enemy.meter
+        # every row's name as wide as the widest (the ally's switch too) with the gap after it
+        # (_player_row's padx, outside the cell): the two cards' columns line up in a 2v2 too
+        self.root.update_idletasks()
+        widest = max(int(row.name.winfo_reqwidth()) for row in self.rows.values())
+        for card in (ours, theirs):
+            card.columnconfigure(NAME, minsize=widest + int(6 * u))
+
+    def _player_row(
+        self,
+        parent: Any,
+        row: int,
+        key: str,
+        name: str,
+        var: Any = None,
+        slot: Slot | None = None,
+    ) -> PlayerRow:
+        """A player's row: its name, race chips on `var` (None: a new one, on `slot`'s race),
+        and with a `slot` a computer's difficulty, meter and style; every row but yours and the
+        first enemy's has a x (added with +)."""
+        import tkinter as tk
+        from tkinter import ttk
+
+        u, t, gap = self.unit, self.words, int(6 * self.unit)  # _side_cards' name minsize too
+        var = var if var is not None else tk.StringVar(value=slot.race if slot else RANDOM)
+        cell = ttk.Frame(parent, style="Panel.TFrame")
+        cell.grid(row=row, column=NAME, sticky="w", padx=(0, gap))
+        label = ttk.Label(cell, text=name, style="Panel.TLabel")
+        label.grid(row=0, column=0, sticky="w")
+        strip = ttk.Frame(parent, style="Panel.TFrame")
+        strip.grid(row=row, column=CHIPS, sticky="w", pady=int(2 * u))
+        chips = []
+        for i, race in enumerate(RACES):
+            chip = RaceChip(
+                strip,
+                race,
+                u,
+                functools.partial(self.pick_race, var),
+                self.race_pictures.get(race),
+                name=t.race(race),
+                width=self.chip_widths[race],
+            )
+            chip.canvas.grid(row=0, column=i, padx=(0, int(3 * u)))
+            chips.append(chip)
+        self.cards[key], self.races[key] = chips, var
+        level = style = meter = note = remove = tip = None
+        if slot is not None:
+            level = self._noted_box(parent, self.difficulties, slot.difficulty, LEVEL_CHARS)
+            level.grid(row=row, column=LEVEL, sticky="w", padx=(gap, 0))
+            meter = LevelMeter(parent, u, METER_CELL)
+            meter.canvas.grid(row=row, column=METER, sticky="w", padx=(int(5 * u), 0))
+            style = self._noted_box(parent, self.styles, slot.ai_build, STYLE_CHARS)
+            style.grid(row=row, column=STYLE, sticky="w", padx=(gap, 0))
+        if key == ALLY:  # the teammate's note in the computer's place
+            note = ttk.Label(parent, text=t("gui_mate_note"), style="Small.TLabel")
+            note.grid(row=row, column=LEVEL, columnspan=3, sticky="w", padx=(gap, 0))
+        if key not in (YOU, ENEMY_KEYS[0]):
+            remove = ttk.Button(
+                parent,
+                text="×",
+                width=0,  # as narrow as the x
+                style="Remove.TButton",
+                takefocus=False,
+                command=functools.partial(self.remove_player, key),
+            )
+            remove.grid(row=row, column=REMOVE, sticky="e", padx=(int(4 * u), 0))
+            tip = Tip(remove)
+        player = PlayerRow(
+            key, cell, label, var, chips, strip, level, style, meter, remove, tip, note
+        )
+        self.rows[key] = player
+        return player
+
+    def _noted_box(self, parent: Any, entries: list[Item], value: str, width: int) -> Any:
+        """A readonly dropdown of `entries`: each one's short text in the field, its full text
+        (with its note) in the open list (open_list)."""
+        from tkinter import ttk
+
+        box = ttk.Combobox(
+            parent, state="readonly", width=width, values=[e.field_text() for e in entries]
+        )
         box.current(index_of(entries, value))
-        box.grid(row=row, column=1, sticky="ew", pady=3)
+        self.lists[str(box)] = [e.text for e in entries]
+        box.configure(postcommand=functools.partial(self.open_list, box))
         box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
         self.inputs.append(box)
         return box
 
-    def _team_row(self, parent: Any, row: int, title: str, slot: Slot) -> TeamRow:
-        """A computer player of a team game: its race, difficulty and style, in one row."""
+    def open_list(self, box: Any, leftward: bool = False) -> None:
+        """A dropdown opening (its postcommand): its list says each entry in full, the field
+        only its short text, and is as wide as its longest line (Tk's own list is the field's
+        width: the style's postoffset widens it; `leftward`: towards the left, the map's at the
+        window's right edge). The lines go in once Tk has filled the list with the field's
+        texts (after_idle: Tk updates the idle tasks before it shows the list)."""
+        import tkinter.font as tkfont
         from tkinter import ttk
 
-        label = ttk.Label(parent, text=title, style="Panel.TLabel")
-        label.grid(row=row, column=0, sticky="w", padx=(0, int(10 * self.unit)), pady=3)
-        frame = ttk.Frame(parent, style="Panel.TFrame")
-        frame.grid(row=row, column=1, columnspan=2, sticky="w", pady=3)
-        boxes = []
-        for i, (values, value, width) in enumerate(
-            (
-                (RACES, slot.race, 9),
-                (DIFFICULTIES, slot.difficulty, 12),
-                (AI_BUILDS, slot.ai_build, 12),
-            )
-        ):
-            box = ttk.Combobox(frame, state="readonly", width=width, values=list(values))
-            box.current(list(values).index(value))
-            box.grid(row=0, column=i, padx=(0 if i == 0 else int(6 * self.unit), 0))
-            box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
-            self.inputs.append(box)
-            boxes.append(box)
-        return TeamRow(label, frame, boxes[0], boxes[1], boxes[2])
+        texts = self.lists.get(str(box))
+        if not texts:
+            return
+        listed = tkfont.Font(root=self.root, family=FONT, size=10)
+        need = max(int(listed.measure(text)) for text in texts) + int(14 * self.unit)
+        if len(texts) > int(box.cget("height") or 10):  # a scrollbar beside them
+            need += int(14 * self.unit)
+        extra = max(0, need - int(box.winfo_width()))
+        name = f"{'Left' if leftward else 'Right'}{extra}.TCombobox"
+        ttk.Style(self.root).configure(name, postoffset=(-extra if leftward else 0, 0, extra, 0))
+        box.configure(style=name)
+        box.after_idle(functools.partial(long_list, box, texts))
+
+    def _coach_box(self, parent: Any, first: Choices) -> None:
+        """The coach's opening in its own box under the players, its description under it."""
+        from tkinter import ttk
+
+        u, t, pad = self.unit, self.words, int(10 * self.unit)
+        box = ttk.Frame(parent, style="Panel.TFrame", padding=(pad, int(6 * u)))
+        box.grid(row=2, column=0, sticky="ew", pady=(int(6 * u), 0))
+        box.columnconfigure(1, weight=1)
+        ttk.Label(box, text=t("gui_coach_build"), style="Section.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, int(10 * u))
+        )
+        self.build = ttk.Combobox(
+            box, state="readonly", width=BUILD_CHARS, values=[e.text for e in self.builds]
+        )
+        self.build.current(index_of(self.builds, first.build))
+        self.build.grid(row=0, column=1, sticky="ew")
+        self.build.bind("<<ComboboxSelected>>", lambda _e: self.refresh_command())
+        self.inputs.append(self.build)
+        self.build_note = ttk.Label(box, style="Muted.TLabel")
+        self.build_note.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(int(4 * u), 0))
+        wrap_to(self.build_note)  # as wide as the box
+
+    def _map_card(self, right: Any, first: Choices) -> None:
+        """The map: this lineup's base maps, the chosen one's own minimap, the lineups it has,
+        its file and start locations, and a line when a + or x moved to another map."""
+        import tkinter as tk
+        from tkinter import ttk
+
+        u = self.unit
+        right.columnconfigure(0, weight=1)
+        self.map_heading = ttk.Label(right, style="Section.TLabel")
+        self.map_heading.grid(row=0, column=0, sticky="w")
+        self.preview_size = int(PREVIEW_POINTS * u)
+        self.preview = tk.Canvas(
+            right,
+            width=self.preview_size,
+            height=self.preview_size,
+            highlightthickness=0,
+            bg=FIELD,
+        )
+        self.preview.grid(row=1, column=0, pady=(2, int(6 * u)))
+        self.map = ttk.Combobox(right, state="readonly", width=MAP_CHARS)
+        self.map.configure(postcommand=functools.partial(self.open_list, self.map, True))
+        self.map.grid(row=2, column=0, sticky="ew")
+        self.map.bind("<<ComboboxSelected>>", lambda _e: self.map_picked())
+        self.inputs.append(self.map)
+        self.switched = ttk.Label(right, style="Offer.TLabel")  # "Switched to Slowdive: ..."
+        self.switched.grid(row=3, column=0, sticky="ew", pady=(int(4 * u), 0))
+        wrap_to(self.switched)
+        # its name is the dropdown's: the note right under it (the window must fit the screen)
+        self.map_note = ttk.Label(right, style="Muted.TLabel")
+        self.map_note.grid(row=4, column=0, sticky="ew", pady=(int(4 * u), 0))
+        wrap_to(self.map_note)  # as wide as the preview and the dropdown
+        self.shown_groups: list[MapGroup] = []
+        group = self.atlas.group_of(first.map)
+        self.show_maps(group.base if group is not None else None)
 
     # ------------------------------------------------------------ reading the widgets
 
@@ -1209,14 +1411,14 @@ class LauncherWindow:
         return Choices(
             race=race,
             vs=self.vs.get(),
-            difficulty=self.difficulties[self.difficulty.current()].value,
-            ai_build=self.styles[self.style.current()].value,
+            difficulty=self.difficulties[max(self.difficulty.current(), 0)].value,
+            ai_build=self.styles[max(self.style.current(), 0)].value,
             map=self.map_entries[max(self.map.current(), 0)].value,
             build=self.builds[max(self.build.current(), 0)].value,
             assists=assists,
             mode=self.mode.get(),
-            allies=tuple(r.slot() for r in self.ally_rows),
-            more_opponents=tuple(r.slot() for r in self.opponent_rows),
+            allies=(self.rows[ALLY].slot(), *self.kept_allies[1:]),
+            more_opponents=tuple(self.rows[key].slot() for key in ENEMY_KEYS[1:]),
             language=self.language,
             display=self.display_entries[max(self.display_box.current(), 0)].value,
             screen=self.screen_entries[max(self.screen_box.current(), 0)].value,
@@ -1231,18 +1433,30 @@ class LauncherWindow:
         return self.game_choices().play_argv(self.config)
 
     def pick_race(self, var: Any, race: str) -> None:
-        """A race card was clicked (nothing while a game runs)."""
-        if self.cards_enabled and var.get() != race:
-            var.set(race)  # its trace refreshes the builds and the cards
+        """A race chip was clicked (nothing while a game runs, nor on a race the player does
+        not play: the teammate's Zerg)."""
+        if not self.cards_enabled or var.get() == race:
+            return
+        if var is self.rows[ALLY].race and self.has_teammate() and race not in TEAMMATE_CHOICES:
+            return
+        var.set(race)  # its trace refreshes the chips (and the builds, for the matchup)
 
     def refresh_cards(self) -> None:
+        """Every row's chips: the chosen race, clickable, its picture or drawn emblem."""
         picture = self.emblems.get() == PICTURES  # a race without one stays drawn either way
-        for key, var in (("race", self.race), ("vs", self.vs)):
-            for card in self.cards[key]:
-                card.set(card.race == var.get(), self.cards_enabled, picture)
+        mate = self.has_teammate()
+        for key, row in self.rows.items():
+            for chip in row.chips:
+                plays = not (key == ALLY and mate and chip.race not in TEAMMATE_CHOICES)
+                chip.set(chip.race == row.race.get(), self.cards_enabled and plays, picture)
+
+    def refresh_players(self) -> None:
+        """Another player's race (not the matchup's): the chips and the command."""
+        self.refresh_cards()
+        self.refresh_command()
 
     def switch_emblems(self) -> None:
-        """The EMBLEMS switch was clicked: every race card at once, its picture from images/ or
+        """The emblems switch was clicked: every race chip at once, its picture from images/ or
         its drawn emblem, remembered for next time (start-last.json). Nothing without a
         picture (the switch is greyed then)."""
         if not self.race_pictures:
@@ -1255,12 +1469,12 @@ class LauncherWindow:
         self.refresh_cards()
 
     def load_race_pictures(self) -> None:
-        """Each race's picture in images/ fitted to a card, as it is and faded (a disabled
-        card); a race without one (or with one that cannot be read) is not in race_pictures."""
+        """Each race's picture in images/ fitted to a chip, as it is and faded (a disabled
+        chip); a race without one (or with one that cannot be read) is not in race_pictures."""
         import tkinter as tk
 
         u = self.unit
-        box = (int(RaceCard.PICTURE[0] * u), int(RaceCard.PICTURE[1] * u))
+        box = (int(RaceChip.PICTURE[0] * u), int(RaceChip.PICTURE[1] * u))
         self.race_pictures = {}
         for race in RACES:
             picture = fitted(race_file(race, self.images_dir), *box, cache=self.cache_dir)
@@ -1274,120 +1488,211 @@ class LauncherWindow:
         if self.images_dir.is_dir():
             self.open_path(self.images_dir)
 
-    def refresh_mode(self) -> None:
-        """Another mode: its maps (the one chosen for it before, else its first), its players'
-        rows, the titles, the computers' styles (the ones shown for it before, else the mode's
-        in game.team_ai_builds: 1v2, 1v3 Macro; else as they are)."""
-        mode = self.mode.get()
-        if mode == self.shown_mode:
-            return
-        self.mode_maps[self.shown_mode] = self.map_entries[max(self.map.current(), 0)].value
-        self.mode_styles[self.shown_mode] = self.computer_styles()
-        self.shown_mode = mode
-        self.show_maps(self.mode_maps.get(mode))
-        self.show_team()
-        styles = self.mode_styles.get(mode)
-        default = self.cfg.game.team_ai_builds.get(mode)  # 1v2, 1v3: Macro
-        if styles is None and default is not None:
-            styles = (default,) * (1 + len(self.opponent_rows))
-        if styles is not None:
-            self.show_computer_styles(styles)
-        self.refresh_builds()  # a team mode may have its own default build (and the command)
+    # ------------------------------------------------------------ the lineup: + and x
 
-    def show_maps(self, wanted: str | None) -> None:
-        """The mode's maps in the list (a 2v2 with the teammate: those with a teammate
-        version), `wanted` chosen when it is one of them, else the config's map for a 1v1,
-        else the mode's first."""
-        mode = self.mode.get()
-        maps = maps_for_mode(self.maps, mode, teammate=self.teammate.get() == TEAMMATE)
-        names = [m.name for m in maps]
-        if wanted not in names:
-            config_map = self.cfg.game.map
-            wanted = config_map if config_map in names else names[0] if names else config_map
-        self.map_entries = map_items(maps, wanted, self.words)
-        self.map.configure(values=[e.text for e in self.map_entries])
-        self.map.current(index_of(self.map_entries, wanted))
-
-    def refresh_teammate(self) -> None:
-        """The 2v2 ally switched between the Computer and the copilot's teammate: its row, the
-        maps (the teammate's have a teammate version), the command."""
-        self.show_maps(self.map_entries[max(self.map.current(), 0)].value)
-        self.show_team()
-        self.refresh_command()
+    def teammate_on(self) -> bool:
+        """The 2v2 switch is on our teammate (what a 2v2 would be; launcher.MapGroup.file)."""
+        return self.teammate.get() == TEAMMATE
 
     def has_teammate(self) -> bool:
         """Is the ally the copilot's teammate (2v3, 2v4; a 2v2 when chosen)."""
         mode = self.mode.get()
-        chosen = self.teammate.get() == TEAMMATE
-        return mode in TEAMMATE_MODES or (mode in WITH_TEAMMATE and chosen)
+        return mode in TEAMMATE_MODES or (mode in WITH_TEAMMATE and self.teammate_on())
+
+    def current_base(self) -> str | None:
+        """The base map chosen in the list."""
+        i = self.map.current()
+        return self.shown_groups[i].base if 0 <= i < len(self.shown_groups) else None
+
+    def step(self, ours: int, theirs: int) -> Step:
+        """What a + (1) or x (-1) on our side (`ours`) or the enemy's (`theirs`) would do."""
+        mode, mate, base = self.mode.get(), self.teammate_on(), self.current_base()
+        return lineup_step(self.atlas, mode, mate, base, ours, theirs, self.map_defaults)
+
+    def add_player(self, side: str) -> Step:
+        """+ in a side's card: one more player there, on a map that has the lineup (another
+        one is said in the map card)."""
+        done = self.step(1, 0) if side == OURS_SIDE else self.step(0, 1)
+        if done.allowed and self.cards_enabled:
+            self.mode.set(done.lineup)
+            self.refresh_mode()
+        return done
+
+    def remove_player(self, key: str) -> Step:
+        """x on a row added with +: the ally, or an enemy after the first; the enemies after it
+        move up a row and its choices go to the row the x hides (back with the next +)."""
+        done = self.step(-1, 0) if key == ALLY else self.step(0, -1)
+        if not (done.allowed and self.cards_enabled):
+            return done
+        self.mode_styles[self.mode.get()] = self.computer_styles()
+        if key != ALLY:
+            rows = [self.rows[k] for k in ENEMY_KEYS[1:]]
+            slots = [row.slot() for row in rows]
+            gone = slots.pop(ENEMY_KEYS.index(key) - 1)
+            slots.insert(TEAM_SIDES[self.mode.get()][1] - 2, gone)  # the last shown, hidden now
+            for row, slot in zip(rows, slots, strict=True):
+                row.set_slot(slot)
+        self.mode.set(done.lineup)
+        self.refresh_mode(keep=False)
+        return done
+
+    def refresh_mode(self, keep: bool = True) -> None:
+        """Another lineup (a + or x, or self.mode set): the map (the chosen base map when it
+        has the lineup, else the nearest that has, said in the map card), the rows, the
+        computers' styles (the ones shown for it before, else the lineup's in
+        game.team_ai_builds: 1v2, 1v3, 2v3, 2v4 Macro; else as they are), the builds.
+        `keep`: note the styles of the lineup it leaves (x noted them before its rows moved)."""
+        mode = self.mode.get()
+        if mode == self.shown_mode:
+            return
+        if keep:
+            self.mode_styles[self.shown_mode] = self.computer_styles()
+        self.shown_mode = mode
+        self.show_maps(self.current_base(), say=True)
+        self.show_rows()
+        styles = self.mode_styles.get(mode)
+        default = self.cfg.game.team_ai_builds.get(mode)  # 1v2, 1v3, 2v3, 2v4: Macro
+        if styles is None and default is not None:
+            styles = (default,) * len(ENEMY_KEYS)
+        if styles is not None:
+            self.show_computer_styles(styles)
+        self.refresh_builds()  # a team lineup may have its own default build (and the command)
+
+    def show_maps(self, wanted: str | None, say: bool = False) -> None:
+        """This lineup's base maps in the list (a 2v2 with the teammate: those with a teammate
+        version), `wanted` chosen when it has the lineup, else the nearest (Atlas.nearest: the
+        lineup's game.team_maps, a 1v1's game.map, else its first). `say`: a move to another
+        map is said under the list (the + or x that made it)."""
+        t, mode, mate = self.words, self.mode.get(), self.teammate_on()
+        shown = self.atlas.for_lineup(mode, mate)
+        group = self.atlas.nearest(mode, mate, wanted, self.map_defaults.get(mode))
+        self.shown_groups = shown
+        self.map_entries = map_items(shown, mode, self.cfg.game.map, t, mate)
+        self.map.configure(values=[e.field_text() for e in self.map_entries])
+        self.lists[str(self.map)] = [e.text for e in self.map_entries]
+        self.map.current(next((i for i, g in enumerate(shown) if g is group), 0))
+        self.map_heading.configure(text=t("gui_maps_for", mode=mode))
+        moved = ""
+        if say and wanted is not None and group is not None and group.base != wanted:
+            moved = t("gui_switched", map=group.base, old=wanted, mode=mode)
+        self.say_switched(moved)
+
+    def say_switched(self, text: str) -> None:
+        """The map card's line on the last map switch ("" hides it: no room taken)."""
+        self.switched.configure(text=text)
+        if text:
+            self.switched.grid()
+        else:
+            self.switched.grid_remove()
+
+    def map_picked(self) -> None:
+        """A map picked from the list: the last switch's line goes."""
+        self.say_switched("")
+        self.refresh_command()
+
+    def refresh_teammate(self) -> None:
+        """The 2v2 ally switched between the Computer and the copilot's teammate: the maps (the
+        teammate's have a teammate version; the chosen one without: the nearest with, said),
+        its row, the command."""
+        self.show_maps(self.current_base(), say=True)
+        self.show_rows()
+        self.refresh_command()
 
     def set_teammate_inputs(self, enabled: bool) -> None:
-        """The teammate's difficulty and style greyed (it has none), and the 2v2 toggle's
-        buttons; the teammate one greyed without a teammate map."""
-        row = self.ally_rows[0]
-        for box in (row.difficulty, row.ai_build):
-            box.state(["disabled"] if self.has_teammate() or not enabled else ["!disabled"])
+        """The 2v2 switch's buttons: the teammate's greyed without a teammate map (saying so
+        on hover)."""
+        mate_maps = self.atlas.playable("2v2", True)
         self.teammate_buttons[COMPUTER].state(["!disabled"] if enabled else ["disabled"])
-        mate = enabled and self.teammate_maps
-        self.teammate_buttons[TEAMMATE].state(["!disabled"] if mate else ["disabled"])
+        on = enabled and mate_maps
+        self.teammate_buttons[TEAMMATE].state(["!disabled"] if on else ["disabled"])
+        self.teammate_tip.text = "" if mate_maps else self.words("gui_no_mate_maps")
 
     def computer_styles(self) -> tuple[str, ...]:
-        """The opponents' styles shown: the first opponent's (the 1v1 computer's), then the
-        other opponents' rows'."""
-        first = self.styles[max(self.style.current(), 0)].value
-        return (first, *(row.ai_build.get() for row in self.opponent_rows))
+        """The enemies' styles shown: the first's (the 1v1 computer's), then the other rows'."""
+        return tuple(self.rows[key].ai_build.get() for key in ENEMY_KEYS)
 
     def show_computer_styles(self, styles: Sequence[str]) -> None:
-        self.style.current(index_of(self.styles, styles[0]))
-        for row, style in zip(self.opponent_rows, styles[1:], strict=False):
-            row.ai_build.set(style)
+        for key, style in zip(ENEMY_KEYS, styles, strict=False):
+            box = self.rows[key].ai_build
+            box.current(index_of(self.styles, style))
 
-    def show_team(self) -> None:
-        """The rows of this mode's players (none in a 1v1) and the titles that name them."""
-        t = self.words
-        mode = self.mode.get()
-        allies = allies_in(mode)  # 1v2, 1v3: none (deviation 302)
-        more = opponents_in(mode) - 1  # the opponents after the first
-        for i, team_row in enumerate(self.ally_rows):
-            team_row.show(i < allies)
-            team_row.label.configure(text=t("your_ally") if allies == 1 else t("ally", n=i + 1))
-        for i, team_row in enumerate(self.opponent_rows):
-            team_row.show(i < more)
-        # the copilot's teammate (deviation 346): the toggle in a 2v2, the title in a 2v3, 2v4;
-        # only the races it plays
-        if mode in TEAMMATE_MODES:
-            self.ally_rows[0].label.configure(text=t("your_teammate"))
-        if mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES:
+    def show_rows(self) -> None:
+        """This lineup's rows (the others hidden, keeping their choices), the ally's (who it
+        is), and each + and x."""
+        ours, theirs = TEAM_SIDES[self.mode.get()]
+        self.show_ally(ours > 1)
+        for i, key in enumerate(ENEMY_KEYS):
+            self.rows[key].show(i < theirs)
+        self.refresh_steps()
+        self.settle()
+
+    def show_ally(self, shown: bool) -> None:
+        """The ally's row: a 2v2's with the Computer | Our teammate switch in its name's place,
+        a 2v3's and 2v4's named our teammate; the teammate's races only (the lineup's own for
+        one it does not play), its note in the computer's place."""
+        mode, mate, row = self.mode.get(), self.has_teammate(), self.rows[ALLY]
+        if mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES:  # 2v2: the switch
             self.teammate_frame.grid()
+            row.label.grid_remove()
         else:
             self.teammate_frame.grid_remove()
-        race_box = self.ally_rows[0].race
-        races = TEAMMATE_CHOICES if self.has_teammate() else RACES
-        race_box.configure(values=list(races))
-        if race_box.get() not in races:
-            race_box.set(RANDOM)
+            row.label.grid()
+        row.show(shown, computer=not mate)
+        if mate and row.race.get() not in TEAMMATE_CHOICES:
+            row.race.set(RANDOM)
         self.set_teammate_inputs(self.cards_enabled)
-        team = mode != ONE_V_ONE
-        self.size_log()
-        self.titles["vs"].configure(text=t("gui_opponent_1") if team else t("gui_computer"))
-        difficulty = t("gui_its_difficulty") if team else t("gui_difficulty")
-        self.labels["Difficulty"].configure(text=difficulty)
-        self.labels["Computer's style"].configure(
-            text=t("gui_its_style") if team else t("gui_style")
-        )
-        if self.fitted:  # the team rows made the window taller: its bottom stays on the screen
-            self.keep_on_screen()
+        self.refresh_cards()
+
+    def refresh_steps(self) -> None:
+        """Each + and x: what it makes (on hover), dim when it moves to another map, greyed
+        when it cannot (why, on hover) or while a game runs."""
+        for side, change in ((OURS_SIDE, (1, 0)), (ENEMY_SIDE, (0, 1))):
+            self.show_step(self.add_buttons[side], self.add_tips[side], self.step(*change), True)
+        for key in (ALLY, *ENEMY_KEYS[1:]):
+            row = self.rows[key]
+            change = (-1, 0) if key == ALLY else (0, -1)
+            if row.remove is not None and row.tip is not None:
+                self.show_step(row.remove, row.tip, self.step(*change), False)
+
+    def show_step(self, button: Any, tip: Tip, done: Step, add: bool) -> None:
+        t = self.words
+        if done.why == OURS_FULL:
+            tip.text = t("gui_ours_full")
+        elif done.why:
+            tip.text = t("gui_no_map_for", mode=done.lineup)
+        elif done.switch_to is not None:
+            base = self.current_base() or ""
+            tip.text = t("gui_will_switch", map=base, mode=done.lineup, other=done.switch_to)
+        elif done.both:  # a 1v1's + on our side: an enemy too (an x: one fewer)
+            tip.text = t("gui_add_both" if add else "gui_remove_both", mode=done.lineup)
+        else:
+            tip.text = t("gui_add_tip" if add else "gui_remove_tip", mode=done.lineup)
+        on = self.cards_enabled and done.allowed
+        button.state(["!disabled"] if on else ["disabled"])
+        if add:
+            button.configure(style="Switch.Add.TButton" if done.switch_to else "Add.TButton")
+
+    def fold_command(self, opened: bool) -> None:
+        """The command line under Start: folded ("Command >") or open with Copy."""
+        self.command_open = opened
+        self.command_fold.configure(text=f"{self.words('gui_command')} {'▾' if opened else '▸'}")
+        for widget in (self.command_entry, self.copy_button):
+            if opened:
+                widget.grid()
+            else:
+                widget.grid_remove()
+        self.settle()
+
+    def hover_fold(self, style: str, _event: object = None) -> None:
+        self.command_fold.configure(style=style)
 
     def frame_room(self) -> tuple[int, int]:
         """Pixels the title bar and borders add around the window (across, down)."""
         return int(FRAME_ACROSS_POINTS * self.unit), int(FRAME_DOWN_POINTS * self.unit)
 
     def size_log(self) -> None:
-        """The log's lines: one fewer in a team game (its rows' room), less `log_cut` (a
-        short screen), never under LOG_MIN_LINES."""
-        team = self.mode.get() != ONE_V_ONE
-        lines = LOG_LINES - (1 if team else 0) - self.log_cut
-        self.log.configure(height=max(LOG_MIN_LINES, lines))
+        """The log's lines, less `log_cut` (a short screen), never under LOG_MIN_LINES."""
+        self.log.configure(height=max(LOG_MIN_LINES, LOG_LINES - self.log_cut))
 
     def fit_to_screen(self) -> None:
         """Never taller or wider than the desktop's free area (the screen less the taskbar):
@@ -1426,8 +1731,25 @@ class LauncherWindow:
         if over <= 0:
             return
         line = max(1, int(tkfont.Font(font=self.log.cget("font")).metrics("linespace")))
-        self.log_cut = min(LOG_LINES - LOG_MIN_LINES, -(-over // line))
+        self.log_cut = min(LOG_LINES - LOG_MIN_LINES, self.log_cut + -(-over // line))
         self.size_log()
+
+    def settle(self) -> None:
+        """Rows shown or hidden, the command opened or folded: once the window has laid itself
+        out again (its wrapped notes too, at idle), the log takes back its lines or gives some
+        up (trim_log) and the window stays on the screen."""
+        if self.fitted and self.settle_job is None:
+            self.settle_job = self.root.after_idle(self._settle)
+
+    def _settle(self) -> None:
+        self.settle_job = None
+        if self.replaced_by is not None or not self.log.winfo_exists():
+            return
+        self.root.update_idletasks()  # the wrapped labels' new widths, then their heights
+        self.log_cut = 0
+        self.size_log()
+        self.trim_log()
+        self.keep_on_screen()
 
     def keep_on_screen(self) -> None:
         """Moved up when it grew past the bottom of the free area."""
@@ -1442,11 +1764,6 @@ class LauncherWindow:
         bottom = top + height - self.frame_room()[1]
         if y + tall > bottom:
             root.geometry(f"+{x}+{max(top, bottom - tall)}")
-
-    def set_mode_buttons(self, enabled: bool) -> None:
-        """A mode with no map stays greyed out."""
-        for mode, button in self.mode_buttons.items():
-            button.state(["!disabled"] if enabled and self.modes[mode] else ["disabled"])
 
     def refresh_builds(self) -> None:
         """The build list follows the matchup; the chosen build stays when it is still offered."""
@@ -1474,8 +1791,11 @@ class LauncherWindow:
     def refresh_command(self) -> None:
         build = self.builds[max(self.build.current(), 0)]
         self.build_note.configure(text=build.note)
-        self.meter.set(max(self.difficulty.current(), 0))
+        for row in self.rows.values():
+            if row.meter is not None:
+                row.meter.set(max(row.difficulty.current(), 0))
         self.refresh_map()
+        self.refresh_steps()  # a + is dim or not by the map chosen
         self.refresh_assists()
         self.command.set(command_line(self.argv()))
 
@@ -1536,7 +1856,8 @@ class LauncherWindow:
             self.assist_vars[assist.id].set(assist.default(race))
 
     def refresh_map(self) -> None:
-        """The chosen map's minimap (read once, then kept), its name and start locations."""
+        """The chosen map's minimap (read once, then kept), the lineups it has, its file for
+        this lineup and its start locations."""
         entry = self.map_entries[max(self.map.current(), 0)]
         found = next((m for m in self.maps if m.name == entry.value), None)
         if entry.value not in self.previews:
@@ -1555,30 +1876,35 @@ class LauncherWindow:
         if blank and not starts:  # a blank test map with nothing to mark: say so
             c.create_text(size // 2, size // 2, text=self.words("gui_no_starts"), fill=MUTED)
         c.create_rectangle(1, 1, size - 1, size - 1, outline=BORDER)
-        self.map_title.configure(text=entry.value)
-        team = self.mode.get() != ONE_V_ONE
-        where = f"Maps/{found.folder}" if found and found.folder else "Maps"
-        t, lang = self.words, self.language
+        t, lang, mode = self.words, self.language, self.mode.get()
+        group = self.atlas.group_of(entry.value)
+        # the lineups it has, then its file for this lineup (what --map names)
+        lines = [t("gui_lineups", lineups=lineups_text(group, t))] if group is not None else []
         if found is None:
-            where = t("gui_not_installed")
-        # a team map: its folder is in the list already (the window must fit the screen)
-        if team and found:
-            lines = [players_text(starts, team, lang)]
+            lines.append(t("gui_not_installed"))
         else:
-            lines = [where, players_text(starts, language=lang)]
+            lines.append("/".join(("Maps", *([found.folder] if found.folder else []), found.name)))
+        lines.append(players_text(starts, mode != ONE_V_ONE, lang))
         note = "\n".join(lines)
         if blank and preview is not None:
             note += f"\n{blank_text(preview, lang)}"
-        mode = self.mode.get()
-        if mode in TEAMMATE_MODES:  # the map moves you and the teammate (deviation 330)
-            note += f"\n{t('teammate_starts')}"  # the computers across (deviation 349)
-        elif mode in ALONE:  # the maps you can hold only (deviation 315)
-            note += f"\n{t('alone_maps')}"
-        elif mode != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
-            note += f"\n{t('random_starts')}"
         if map_file(entry.value, self.images_dir).is_file():
             note += "\n" + t("gui_picture", name=entry.value)
         self.map_note.configure(text=note)
+        # how this lineup's maps place the players: under the enemies' rows, where there is
+        # room across (the map card is as narrow as its preview)
+        lineup = ""
+        if mode in TEAMMATE_MODES:  # the map moves you and the teammate (deviation 330)
+            lineup = t("teammate_starts")  # the computers across (deviation 349)
+        elif mode in ALONE:  # the maps you can hold only (deviation 315)
+            lineup = t("alone_maps")
+        elif mode != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
+            lineup = t("random_starts")
+        self.lineup_note.configure(text=lineup)
+        if lineup:
+            self.lineup_note.grid()
+        else:
+            self.lineup_note.grid_remove()
 
     def _preview_image(self, name: str, path: Path | None) -> tuple[Any, Preview | None]:
         """images/maps/<name>.png when Steven has one, else the map's own minimap, its start
@@ -1601,10 +1927,10 @@ class LauncherWindow:
     def set_inputs(self, enabled: bool) -> None:
         for widget in (*self.inputs, self.start_button):
             widget.state(["!disabled"] if enabled else ["disabled"])  # dropdowns stay readonly
-        self.set_mode_buttons(enabled)
         self.cards_enabled = enabled
         self.set_teammate_inputs(enabled)
         self.refresh_cards()
+        self.refresh_steps()  # + and x greyed while a game runs
 
     def start(self) -> None:
         if self.running is not None:
@@ -1706,19 +2032,20 @@ class LauncherWindow:
 
     # ------------------------------------------------------------ the race cards' emblems
 
-    def _emblems_switch(self, left: Any) -> None:
-        """EMBLEMS  drawn | pictures, at the right of YOUR RACE above the cards (Steven,
-        2026-12-03: "种族卡片上的图案一键切换"). Greyed when images/ has no race picture, and a
-        small line under the cards says which files to put there; a click on it opens the
-        folder. Above that line, the offer to download the official emblems (_emblems_offer).
-        Not one of the inputs: it may switch while a game runs."""
+    def _emblems_switch(self, panel: Any, row: int) -> None:
+        """RACE EMBLEMS  drawn | pictures, the last section of the Assists tab's right panel
+        (Steven, 2026-12-03: "种族卡片上的图案一键切换"; off the Game tab since 2026-12-16,
+        deviation 352): every race chip of the Game tab at once. Greyed when images/ has no
+        race picture, and a small line under it says which files to put there; a click on it
+        opens the folder. Above that line, the offer to download the official emblems
+        (_emblems_offer). Not one of the inputs: it may switch while a game runs."""
         from tkinter import ttk
 
-        u, t = self.unit, self.words
-        frame = ttk.Frame(left, style="Panel.TFrame")
-        frame.grid(row=0, column=0, columnspan=3, sticky="e", pady=(0, 2))
-        ttk.Label(frame, text=t("gui_emblems"), style="Small.TLabel").grid(
-            row=0, column=0, padx=(0, int(6 * u))
+        u, t, pad = self.unit, self.words, int(10 * self.unit)
+        frame = ttk.Frame(panel, style="Panel.TFrame")
+        frame.grid(row=row, column=0, columnspan=4, sticky="w", pady=(pad, 2))
+        ttk.Label(frame, text=t("gui_emblems"), style="Section.TLabel").grid(
+            row=0, column=0, padx=(0, int(10 * u))
         )
         self.emblems_buttons: dict[str, Any] = {}
         for i, (value, word) in enumerate(
@@ -1737,13 +2064,13 @@ class LauncherWindow:
             if not self.race_pictures:
                 button.state(["disabled"])
             self.emblems_buttons[value] = button
-        self._emblems_offer(left)
+        self._emblems_offer(panel, row + 1)
 
-    def _emblems_offer(self, left: Any) -> None:
-        """Under the cards, while images/ lacks a Terran, Protoss or Zerg picture: "Download the
-        official emblems from Blizzard's site" (Steven, 2026-12-04), in the accent color; and
-        with no race picture at all, the line naming the four files, which opens the folder.
-        Nothing when all three are there (random has no official emblem)."""
+    def _emblems_offer(self, panel: Any, row: int) -> None:
+        """Under the emblems switch, while images/ lacks a Terran, Protoss or Zerg picture:
+        "Download the official emblems from Blizzard's site" (Steven, 2026-12-04), in the
+        accent color; and with no race picture at all, the line naming the four files, which
+        opens the folder. Nothing when all three are there (random has no official emblem)."""
         from tkinter import ttk
 
         u, t = self.unit, self.words
@@ -1753,8 +2080,8 @@ class LauncherWindow:
         offer = any(race not in self.race_pictures for race in OFFICIAL_RACES)
         if not offer:
             return
-        box = ttk.Frame(left, style="Panel.TFrame")  # the panel's width (the cards' strip)
-        box.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(int(4 * u), int(2 * u)))
+        box = ttk.Frame(panel, style="Panel.TFrame")  # the panel's width
+        box.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(int(4 * u), int(2 * u)))
         box.columnconfigure(0, weight=1)
         link = ttk.Label(box, text=t("gui_official_offer"), style="Offer.TLabel", cursor="hand2")
         link.grid(row=0, column=0, sticky="ew")
@@ -1824,12 +2151,12 @@ class LauncherWindow:
             self.emblems_downloaded(result)
 
     def emblems_downloaded(self, done: Downloaded) -> None:
-        """The pictures are in images/: every card shows its own at once (no reopening), the
-        switch is on pictures and that is remembered; the line says what was saved."""
+        """The pictures are in images/: every race chip shows its own at once (no reopening),
+        the switch is on pictures and that is remembered; the line says what was saved."""
         self.load_race_pictures()
-        for cards in self.cards.values():
-            for card in cards:
-                card.pictures = self.race_pictures.get(card.race)
+        for chips in self.cards.values():
+            for chip in chips:
+                chip.pictures = self.race_pictures.get(chip.race)
         if self.race_pictures:
             for button in self.emblems_buttons.values():
                 button.state(["!disabled"])

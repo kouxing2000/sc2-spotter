@@ -1,6 +1,7 @@
 """`copilot gui` (copilot/gui.py), part two: Steven's own pictures in images/ on the window (the
-race cards, the window's icon and logo), the race cards' EMBLEMS switch (Steven, 2026-12-03:
-"种族卡片上的图案一键切换") and the official emblems' download (Steven, 2026-12-04: "one button
+race chips of every player's row, the window's icon and logo), the race emblems switch (Steven,
+2026-12-03: "种族卡片上的图案一键切换"; on the Assists tab since deviation 352) and the
+official emblems' download (Steven, 2026-12-04: "one button
 to let user agree to download and use it, we don't hardcode"; copilot/official_emblems.py, never
 the network here). The rest of the window: tests/test_gui.py and test_gui_assists_layout.py;
 the helpers and how the windows are built: tests/fakes_gui.py."""
@@ -68,7 +69,13 @@ def card_shows(card: Any) -> str:
 
 
 def every_card(window: LauncherWindow) -> dict[str, list[str]]:
+    """What each row's race chips show, by the row (race, ally, vs, vs2...)."""
     return {key: [card_shows(c) for c in cards] for key, cards in window.cards.items()}
+
+
+def everywhere(window: LauncherWindow, shows: list[str]) -> dict[str, list[str]]:
+    """every_card when every row's chips show `shows`."""
+    return dict.fromkeys(window.cards, shows)
 
 
 def shown(card: Any) -> list[str]:
@@ -83,7 +90,7 @@ def shown(card: Any) -> list[str]:
 def test_one_click_switches_every_race_card(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     """A race's picture replaces its drawn emblem, fitted to the card (one that is not a PNG is
     skipped: the emblem stays). Pictures by default when there are any; a click on drawn puts
-    the emblems on every card (yours and the computer's) at once, a click on pictures brings
+    the emblems on every chip (every player's row) at once, a click on pictures brings
     them back; a race with no picture stays drawn either way. Each click is kept in
     start-last.json at once. While a game runs the switch still works and the pictures fade
     with the cards."""
@@ -93,16 +100,16 @@ def test_one_click_switches_every_race_card(root: Any, maps_dir: Path, tmp_path:
     assert set(window.race_pictures) == {"terran", "protoss"}
     protoss = window.cards["race"][1]
     assert protoss.race == "protoss" and protoss.pictures is not None
-    assert protoss.pictures[0].width() <= int(gui.RaceCard.PICTURE[0] * window.unit)
+    assert protoss.pictures[0].width() <= int(gui.RaceChip.PICTURE[0] * window.unit)
     assert shown(protoss) == [str(protoss.pictures[0])]  # no game runs: not faded
     assert window.cards["race"][2].pictures is None  # zerg: drawn
     buttons = window.emblems_buttons
     assert window.emblems.get() == "pictures" and window.emblems_hint is None
     assert not any(b.instate(["disabled"]) for b in buttons.values())
     with_pictures = ["picture", "picture", "drawn", "drawn"]  # terran protoss zerg random
-    assert every_card(window) == {"race": with_pictures, "vs": with_pictures}
+    assert every_card(window) == everywhere(window, with_pictures)
     buttons["drawn"].invoke()  # what a click on it runs
-    assert every_card(window) == {"race": ["drawn"] * 4, "vs": ["drawn"] * 4}
+    assert every_card(window) == everywhere(window, ["drawn"] * 4)
     assert load_last(tmp_path / "last.json")["emblems"] == "drawn"
     terran = window.cards["race"][0]
     terran._hover(True)  # redrawn under the mouse: still drawn
@@ -110,7 +117,7 @@ def test_one_click_switches_every_race_card(root: Any, maps_dir: Path, tmp_path:
     window.pick_race(window.race, "protoss")  # another race: the cards stay drawn
     assert every_card(window)["race"] == ["drawn"] * 4
     buttons["pictures"].invoke()
-    assert every_card(window) == {"race": with_pictures, "vs": with_pictures}
+    assert every_card(window) == everywhere(window, with_pictures)
     assert load_last(tmp_path / "last.json")["emblems"] == "pictures"
     window.start()  # a game runs: the switch still works, the pictures fade with the cards
     assert not buttons["drawn"].instate(["disabled"])
@@ -164,12 +171,12 @@ def test_no_race_picture_greys_the_switch_and_offers_the_official_ones(
     assert not images_dir.exists()
     window = make_window(root, maps_dir, tmp_path)
     buttons = window.emblems_buttons
-    assert label_texts(buttons["drawn"].master) == ["EMBLEMS", "drawn", "pictures"]
+    assert label_texts(buttons["drawn"].master) == ["RACE EMBLEMS", "drawn", "pictures"]
     assert window.emblems.get() == "drawn"
     assert all(b.instate(["disabled"]) for b in buttons.values())
     buttons["pictures"].invoke()  # greyed: nothing
     assert window.emblems.get() == "drawn" and not (tmp_path / "last.json").exists()
-    assert every_card(window) == {"race": ["drawn"] * 4, "vs": ["drawn"] * 4}
+    assert every_card(window) == everywhere(window, ["drawn"] * 4)
     hint = window.emblems_hint
     assert hint is not None and str(hint.cget("cursor")) == "hand2"
     text = str(hint.cget("text"))
@@ -287,7 +294,7 @@ def test_a_download_puts_the_emblems_on_the_cards(
     assert stub.calls == [(tmp_path / "images", "official-emblems")]  # not the Tk thread
     assert not window.downloading
     pictures = ["picture", "picture", "picture", "drawn"]  # terran protoss zerg random
-    assert every_card(window) == {"race": pictures, "vs": pictures}
+    assert every_card(window) == everywhere(window, pictures)
     assert window.emblems.get() == "pictures"
     assert not any(b.instate(["disabled"]) for b in window.emblems_buttons.values())
     assert load_last(last)["emblems"] == "pictures"

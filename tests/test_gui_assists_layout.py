@@ -346,9 +346,10 @@ def bottom(widget: Any, root: Any) -> int:
 def test_the_window_fits_the_screen_and_start_stays_in_view(
     root: Any, maps_dir: Path, tmp_path: Path, scaling: Any, screen: str
 ) -> None:
-    """Never taller (or wider) than the free area with its title bar on; Same as, Start and
-    the buttons below the log always in view; what does not fit scrolls in its tab (at 200%
-    on an 1800-pixel screen the window asked for 2713 pixels and Start was cut off)."""
+    """Never taller (or wider) than the free area with its title bar on; Start, the folded
+    command under it and the buttons below the log always in view; what does not fit scrolls
+    in its tab (at 200% on an 1800-pixel screen the window asked for 2713 pixels and Start was
+    cut off)."""
     scale, (width, height) = SCREENS[screen]
     scaling(scale)
     window = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, width, height))
@@ -356,7 +357,7 @@ def test_the_window_fits_the_screen_and_start_stays_in_view(
     assert most_w <= width and most_h + window.frame_room()[1] <= height
     on_screen(root)
     assert root.winfo_width() <= most_w and root.winfo_height() <= most_h
-    for widget in (window.command_entry, window.start_button, window.summary_button):
+    for widget in (window.command_fold, window.start_button, window.summary_button):
         assert widget.winfo_viewable()
         assert 0 < bottom(widget, root) <= root.winfo_height(), widget
     game = window.pages[0]
@@ -369,10 +370,15 @@ def test_the_window_fits_the_screen_and_start_stays_in_view(
 def test_a_short_screen_takes_the_logs_lines_before_the_tabs(
     root: Any, maps_dir: Path, tmp_path: Path, scaling: Any
 ) -> None:
-    """1920x1080 at 125%: about a line too tall, so the log gives one up and the Game tab
+    """At 125%, a screen about a line too short for the window (1920x1080 was, until the Game
+    tab's side cards made it shorter: deviation 352): the log gives one up and the Game tab
     stays whole."""
     scaling(5 / 3)
-    window = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, 1920, 1030))
+    tall = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, 1920, 4000))
+    on_screen(root)
+    need = int(root.winfo_reqheight()) + tall.frame_room()[1]  # the whole log shown
+    root.withdraw()
+    window = make_window(root, maps_dir, tmp_path, screen=lambda _root: (0, 0, 1920, need - 8))
     on_screen(root)
     assert 0 < window.log_cut <= gui.LOG_LINES - gui.LOG_MIN_LINES
     assert int(window.log.cget("height")) == gui.LOG_LINES - window.log_cut
@@ -412,8 +418,8 @@ def test_the_assists_tab_scrolls_instead_of_making_the_window_taller(
 def test_a_team_game_keeps_the_window_on_the_screen(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The team rows make the window taller: if its bottom would go past the free area, it
-    moves up."""
+    """The + that makes a 2v2 makes the window taller: if its bottom would go past the free
+    area, it moves up (once it has laid itself out again: settle, at idle)."""
     from copilot import launcher
 
     touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
@@ -421,12 +427,45 @@ def test_a_team_game_keeps_the_window_on_the_screen(
     area = (0, 0, 1920, 1040)
     window = make_window(root, maps_dir, tmp_path, screen=lambda _root: area)
     root.geometry("+300+900")  # moved low by hand
-    window.mode.set("2v2")
-    window.refresh_mode()
+    window.add_player(gui.OURS_SIDE)
+    assert window.mode.get() == "2v2"
     root.update_idletasks()
     y = int(root.wm_geometry().rsplit("+", 1)[1])
     tall = min(int(root.winfo_reqheight()), int(root.wm_maxsize()[1]))
     assert y + tall + window.frame_room()[1] <= area[3]
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_a_2v4_fits_1920x1080_at_125_percent_without_a_scrollbar(
+    root: Any,
+    maps_dir: Path,
+    tmp_path: Path,
+    scaling: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    language: str,
+) -> None:
+    """Steven, 2026-12-16 (deviation 352): the most players the window has, a 2v4 made with the
+    + buttons (its six rows, the note on its start locations), on 1920x1080 at 125%: the Game
+    tab whole, no scrollbar; Start and the buttons in view."""
+    from copilot import launcher
+
+    for name in ("Flat64_2v2", "Slowdive_2v3", "Slowdive_2v4"):
+        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
+    scaling(5 / 3)
+    cfg = config({"game": {"language": language}})
+    window = make_window(root, maps_dir, tmp_path, cfg=cfg, screen=lambda _r: (0, 0, 1920, 1030))
+    on_screen(root)
+    for side in (gui.OURS_SIDE, gui.ENEMY_SIDE, gui.ENEMY_SIDE):
+        assert window.add_player(side).allowed
+    root.update()
+    assert window.mode.get() == "2v4"
+    assert len([r for r in window.rows.values() if r.strip.winfo_manager()]) == 6
+    game = window.pages[0]
+    assert game.fits() and not game.bar.winfo_ismapped()
+    for widget in (window.command_fold, window.start_button, window.summary_button):
+        assert widget.winfo_viewable()
+        assert 0 < bottom(widget, root) <= root.winfo_height(), widget
 
 
 # ---------------------------------------------------------------- a settled window (2026-12-08)

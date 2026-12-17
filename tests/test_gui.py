@@ -1,10 +1,11 @@
 """`copilot gui` (copilot/gui.py), part one: the dropdowns' entries, the game process and its
-output, what the window says when a game ends, the desktop shortcut, and the window's Game tab,
-team games, how SC2 opens and on which screen, and its two languages. The race pictures and the
-official emblems: tests/test_gui_pictures.py; the Assists tab and fitting the screen:
-tests/test_gui_assists_layout.py. Windows are built withdrawn, each test's in its own Toplevel
-on one Tk for the module (tests/fakes_gui.py); skipped where Tk cannot start. No SC2: games are
-fakes; the one real child is `copilot builds`."""
+output, what the window says when a game ends, the desktop shortcut, and the window's Game tab
+(the two side cards and their + and x, the maps by base map, the folded command:
+deviation 352), team games, how SC2 opens and on which screen, and its two languages. The
+race pictures and the official emblems: tests/test_gui_pictures.py; the Assists tab and
+fitting the screen: tests/test_gui_assists_layout.py. Windows are built withdrawn, each
+test's in its own Toplevel on one Tk for the module (tests/fakes_gui.py); skipped where Tk
+cannot start. No SC2: games are fakes; the one real child is `copilot builds`."""
 
 from __future__ import annotations
 
@@ -41,7 +42,15 @@ from copilot import gui
 from copilot import main as cli
 from copilot.config import REPO_ROOT
 from copilot.gui import GameRun, Item, LauncherWindow, outcome_of
-from copilot.launcher import DEFAULT_BUILD, NO_BUILD, Choices, MapEntry, command_line, load_last
+from copilot.launcher import (
+    DEFAULT_BUILD,
+    NO_BUILD,
+    Choices,
+    MapEntry,
+    command_line,
+    load_last,
+    map_atlas,
+)
 from copilot.runner import RUN_FOLDER_LINE
 from copilot.screens import Monitor, Rect
 
@@ -70,14 +79,33 @@ def maps_dir(tmp_path: Path) -> Path:
 
 
 def test_entries_show_the_value_and_its_note() -> None:
+    """A difficulty's or style's field shows its value (a player's row has room for no more),
+    its open list the value and its note. The maps: one entry a base map, its file for the
+    lineup as the value, its name in the field, with the lineups it has in the list."""
     difficulties = gui.named(("Medium", "CheatVision"))
     assert difficulties == [
         Item("Medium", "Medium"),
         Item("CheatVision", "CheatVision  -  cheats: sees the whole map"),
     ]
-    maps = gui.map_items([MapEntry("Simple64", "Melee"), MapEntry("Loose", "")], "x")
-    assert [m.text for m in maps] == ["Simple64   (Maps/Melee)", "Loose"]
-    assert gui.map_items([], "Simple64")[0].value == "Simple64"  # nothing installed
+    assert [d.field_text() for d in difficulties] == ["Medium", "CheatVision"]
+    maps = [
+        MapEntry("Simple64", "Melee"),
+        MapEntry("Flat64", "Melee"),
+        MapEntry("Flat64_2v2", "Teams"),
+        MapEntry("Flat64_2v2_teammate", "Teams"),
+    ]
+    atlas = map_atlas(maps, starts=lambda _entry: 4)
+    ones = gui.map_items(atlas.for_lineup("1v1"), "1v1", "x")
+    assert [(m.value, m.field_text()) for m in ones] == [
+        ("Simple64", "Simple64"),
+        ("Flat64", "Flat64 (test)"),
+    ]
+    assert [m.text for m in ones] == ["Simple64 — 1v1", "Flat64 (test) — 1v1 2v2 (+teammate)"]
+    twos = gui.map_items(atlas.for_lineup("2v2"), "2v2", "x")
+    assert [m.value for m in twos] == ["Flat64_2v2"]
+    mates = gui.map_items(atlas.for_lineup("2v2", True), "2v2", "x", teammate=True)
+    assert [m.value for m in mates] == ["Flat64_2v2_teammate"]  # what --map names
+    assert gui.map_items([], "1v1", "Simple64")[0].value == "Simple64"  # nothing installed
 
 
 def test_build_entries_follow_the_matchup() -> None:
@@ -580,12 +608,13 @@ def test_the_map_preview_shows_the_chosen_map(
         window.refresh_command()
         return str(window.map_note.cget("text"))
 
-    assert window.map_title.cget("text") == "Simple64"
+    assert window.map.get() == "Simple64"
     assert "start locations: unknown" in str(window.map_note.cget("text"))
     assert window.preview.find_withtag("all") and not images(window)  # "no preview"
     note = show("Flat32")
-    assert window.map_title.cget("text") == "Flat32" and len(images(window)) == 1
-    assert "Maps/Melee" in note and "4 start locations" in note
+    assert window.map.get() == "Flat32 (test)" and len(images(window)) == 1
+    assert "Maps/Melee/Flat32" in note and "4 start locations" in note
+    assert "lineups: 1v1" in note
     show("Simple64")
     show("Flat32")
     assert read == ["Simple64", "Flat32"]  # each read once
@@ -607,7 +636,7 @@ def test_the_map_preview_shows_the_chosen_map(
     assert texts == ["no start locations"] and "no start locations" in note
 
     note = show("Flat96")
-    assert window.map_title.cget("text") == "Flat96" and len(images(window)) == 1
+    assert window.map.get() == "Flat96 (test)" and len(images(window)) == 1
     assert "picture: images/maps/Flat96.png" in note
     image = window.preview.itemcget(images(window)[0], "image")
     assert root.tk.call("image", "width", image) == window.preview_size  # fitted, 3:2 kept
@@ -617,17 +646,23 @@ def test_the_map_preview_shows_the_chosen_map(
 # ---------------------------------------------------------------- team games (2026-11-25)
 
 
-def test_the_window_offers_the_team_modes_on_their_maps(
+def shown_rows(window: LauncherWindow) -> list[str]:
+    """The players' rows shown, by their race chips' key (race, ally, vs, vs2...)."""
+    return [key for key, row in window.rows.items() if row.strip.winfo_manager()]
+
+
+def test_the_side_cards_add_and_take_away_players(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The mode buttons (3v3 and 4v4 greyed out: no map; 1v2 too: a 1v3 map is not one), the
-    ally and the second opponent's rows only in a team game, the mode's maps, the command and
-    what is remembered; a remembered 2v2 opens as it was. Deviation 302: in a 1v3 you play
-    alone: no ally rows, the second and third opponents' rows."""
+    """Steven, 2026-12-16 (deviation 352): no mode buttons, a 1v1 to start; + in a side's card
+    adds a player, x takes an added one away, as far as the maps go. The lineup's rows, maps,
+    command and what is remembered; a remembered 2v2 opens as it was. A + whose lineup the
+    chosen map has not moves to the nearest map that has, and says so; deviation 302: in a 1v3
+    you play alone, three enemy rows."""
     from copilot import launcher
 
-    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
-    touch(maps_dir / "Teams" / "Flat64_1v3.SC2Map")
+    for name in ("Flat64_2v2", "Flat64_1v2", "Flat64_1v3"):
+        touch(maps_dir / "Teams" / f"{name}.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     started: list[list[str]] = []
 
@@ -638,45 +673,64 @@ def test_the_window_offers_the_team_modes_on_their_maps(
     window = make_window(root, maps_dir, tmp_path, start_game=start_game)
     one_v_one = window.argv()
     assert window.mode.get() == "1v1" and "--mode" not in one_v_one
-    assert "Flat64_2v2" not in [e.value for e in window.map_entries]  # a team map: not a 1v1
-    assert window.mode_buttons["3v3"].instate(["disabled"])
-    assert window.mode_buttons["1v2"].instate(["disabled"])
-    assert not window.mode_buttons["2v2"].instate(["disabled"])
-    assert not window.mode_buttons["1v3"].instate(["disabled"])
-    assert "3v3, 4v4: no team map yet" in str(window.mode_note.cget("text"))
-    assert not window.ally_rows[0].label.winfo_manager()  # hidden in a 1v1
-    window.mode.set("2v2")
-    window.refresh_mode()
+    assert [e.value for e in window.map_entries] == ["Simple64", "Flat32"]  # no team file
+    assert shown_rows(window) == ["race", "vs"]
+    assert window.rows["vs"].remove is None and window.rows["race"].remove is None
+    ours, theirs = window.add_buttons[gui.OURS_SIDE], window.add_buttons[gui.ENEMY_SIDE]
+    assert not ours.instate(["disabled"]) and ours.cget("style") == "Switch.Add.TButton"
+    assert window.add_tips[gui.OURS_SIDE].text == "Simple64 has no 2v2: switches to Flat64"
+
+    assert window.add_player(gui.OURS_SIDE).both  # a 1v1's + on our side: an enemy too
+    assert window.mode.get() == "2v2" and shown_rows(window) == ["race", "ally", "vs", "vs2"]
     assert [e.value for e in window.map_entries] == ["Flat64_2v2"]
-    assert window.ally_rows[0].label.winfo_manager() == "grid"
-    assert not window.ally_rows[1].label.winfo_manager()  # one ally in a 2v2
-    assert window.titles["vs"].cget("text") == "OPPONENT 1"
-    window.ally_rows[0].race.set("protoss")
-    window.opponent_rows[0].ai_build.set("Air")
+    assert window.switched.cget("text") == "Switched to Flat64: Simple64 has no 2v2"
+    assert window.teammate_frame.winfo_manager() == "grid"  # who the ally is, in its name's place
+    root.update_idletasks()  # the switch is the widest name: the chips still line up
+    lefts = {key: window.rows[key].strip.winfo_x() for key in ("race", "ally", "vs", "vs2")}
+    assert len(set(lefts.values())) == 1, lefts
+    assert ours.instate(["disabled"])  # our side has two at most
+    assert window.add_tips[gui.OURS_SIDE].text == "our side has two at most: no 3v3 or 4v4 yet"
+    assert theirs.instate(["disabled"]) and window.add_tips[gui.ENEMY_SIDE].text == (
+        "no map for 2v3"
+    )
+    assert window.rows["vs2"].remove.instate(["disabled"])  # no 2v1
+    window.rows["ally"].race.set("protoss")
+    window.rows["vs2"].ai_build.current(gui.index_of(window.styles, "Air"))
     window.refresh_command()
     argv = window.argv()
     assert argv[:5] == ["play", "--mode", "2v2", "--race", "terran"]
     assert argv[argv.index("--ally") + 1] == "protoss:Medium:Macro"
     assert argv[argv.index("--vs") + 1] == "zerg:Medium:RandomBuild,random:Medium:Air"
-    assert "start locations are random" in str(window.map_note.cget("text"))
+    assert argv[argv.index("--map") + 1] == "Flat64_2v2"
+    assert "start locations are random" in str(window.lineup_note.cget("text"))
     assert window.command.get() == command_line(argv)
     played = window.choices()
     window.start()  # remembered at Start; the fake launcher gets the 2v2 command
     assert started == [argv]
+    assert ours.instate(["disabled"]) and window.rows["ally"].remove.instate(["disabled"])
     saved = load_last(tmp_path / "last.json")
     assert saved["mode"] == "2v2" and saved["allies"][0]["race"] == "protoss"
-    window.finish(0)  # the game over: a fresh 1v1 and 1v3 as from a new window
-    window.mode.set("1v1")  # back: the 1v1's map again, the team rows hidden
-    window.refresh_mode()
-    assert window.map_entries[window.map.current()].value == "Simple64"
+    window.finish(0)
+
+    window.map_picked()  # a map picked from the list: the switch's line goes
+    assert not window.switched.winfo_manager()
+    assert window.remove_player("ally").lineup == "1v2"  # Flat64 has a 1v2: the map stays
+    assert window.mode.get() == "1v2" and shown_rows(window) == ["race", "vs", "vs2"]
+    assert window.map_entries[window.map.current()].value == "Flat64_1v2"
+    assert "only the maps you can hold" in str(window.lineup_note.cget("text"))
+    assert window.remove_player("vs2").lineup == "1v1"
+    assert window.map_entries[window.map.current()].value == "Simple64"  # game.map
+    assert window.switched.cget("text") == "Switched to Simple64: Flat64 has no 1v1"
+    assert not window.lineup_note.winfo_manager()  # a 1v1: nothing to say
     assert window.argv() == one_v_one
 
-    window.mode.set("1v3")
-    window.refresh_mode()
-    assert [e.value for e in window.map_entries] == ["Flat64_1v3"]
-    assert not any(row.label.winfo_manager() for row in window.ally_rows)
-    assert [bool(row.label.winfo_manager()) for row in window.opponent_rows] == [True, True, False]
-    window.refresh_command()
+    window.add_player(gui.ENEMY_SIDE)
+    window.add_player(gui.ENEMY_SIDE)
+    assert window.mode.get() == "1v3" and [e.value for e in window.map_entries] == ["Flat64_1v3"]
+    assert shown_rows(window) == ["race", "vs", "vs2", "vs3"]
+    assert theirs.instate(["disabled"]) and window.add_tips[gui.ENEMY_SIDE].text == (
+        "no map for 1v4"
+    )
     argv = window.argv()
     assert argv[:3] == ["play", "--mode", "1v3"] and "--ally" not in argv
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three opponents
@@ -685,26 +739,112 @@ def test_the_window_offers_the_team_modes_on_their_maps(
     # computer's style is the one it had
     assert argv[argv.index("--vs") + 1].split(",")[0].endswith(":Macro")
     assert window.computer_styles() == ("Macro",) * 4
-    window.opponent_rows[0].ai_build.set("Rush")
-    window.mode.set("1v1")
-    window.refresh_mode()
+    window.rows["vs2"].ai_build.current(gui.index_of(window.styles, "Rush"))
+    window.remove_player("vs3")
+    window.remove_player("vs2")
     assert window.computer_styles()[0] == "RandomBuild"
-    window.mode.set("1v3")
-    window.refresh_mode()
+    window.add_player(gui.ENEMY_SIDE)
+    window.add_player(gui.ENEMY_SIDE)
     assert window.computer_styles()[:2] == ("Macro", "Rush")  # as left in the 1v3
 
     again = make_window(root, maps_dir, tmp_path)  # the 2v2 played: as it was
     assert again.choices() == played
     assert again.map_entries[again.map.current()].value == "Flat64_2v2"
+    assert shown_rows(again) == ["race", "ally", "vs", "vs2"]
+
+
+def test_an_x_moves_the_later_enemies_up(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """x on the second of three enemies: the third takes its row, its choices go last and come
+    back with the next +."""
+    from copilot import launcher
+
+    touch(maps_dir / "Teams" / "Flat64_1v2.SC2Map")
+    touch(maps_dir / "Teams" / "Flat64_1v3.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
+    window = make_window(root, maps_dir, tmp_path)
+    window.add_player(gui.ENEMY_SIDE)
+    window.add_player(gui.ENEMY_SIDE)
+    window.rows["vs2"].race.set("protoss")
+    window.rows["vs3"].race.set("terran")
+    window.rows["vs3"].difficulty.current(gui.index_of(window.difficulties, "Hard"))
+    window.remove_player("vs2")
+    assert window.mode.get() == "1v2"
+    assert window.rows["vs2"].slot().race == "terran"  # the third moved up
+    assert window.rows["vs2"].slot().difficulty == "Hard"
+    window.add_player(gui.ENEMY_SIDE)
+    assert window.rows["vs3"].slot().race == "protoss"  # and the removed one comes back
+    assert window.argv()[window.argv().index("--vs") + 1].split(",")[1:] == [
+        "terran:Hard:Macro",
+        "protoss:Medium:Macro",
+    ]
+
+
+def test_a_plus_or_x_says_what_it_does(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Hovering a + or an x shows what it makes, why it cannot, or the map it moves to: a
+    small window under it, in the window's language, after a moment (Tip.show at once
+    here)."""
+    window = make_window(root, maps_dir, tmp_path)  # only 1v1 maps: no + can add
+    for side, lineup in ((gui.OURS_SIDE, "2v2"), (gui.ENEMY_SIDE, "1v2")):
+        button, tip = window.add_buttons[side], window.add_tips[side]
+        assert button.instate(["disabled"]) and tip.text == f"no map for {lineup}"
+        tip.show()
+        assert tip.top is not None
+        assert label_texts(tip.top) == [f"no map for {lineup}"]
+        tip.hide()
+        assert tip.top is None
+    assert window.add_player(gui.ENEMY_SIDE).why == "no_map"
+    assert window.mode.get() == "1v1"
+    chinese = switched(window, "zh")
+    assert chinese.add_tips[gui.ENEMY_SIDE].text == "没有 1v2 的地图"
+
+
+def test_the_command_is_folded_under_start(root: Any, maps_dir: Path, tmp_path: Path) -> None:
+    """Steven, 2026-12-16: the command line folded away under Start, "Command >" opens it with
+    Copy (the same command as always), a click again folds it."""
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.command_fold.cget("text") == "Command ▸"
+    assert not window.command_entry.winfo_manager() and not window.copy_button.winfo_manager()
+    window.fold_command(True)  # what a click on "Command >" runs
+    assert window.command_entry.winfo_manager() == "grid" and window.command_open
+    assert window.command_fold.cget("text") == "Command ▾"
+    assert window.command.get() == command_line(window.argv())
+    window.fold_command(False)
+    assert not window.command_entry.winfo_manager()
+
+
+def test_a_dropdowns_open_list_says_more_than_its_field(
+    root: Any, maps_dir: Path, tmp_path: Path
+) -> None:
+    """A row's difficulty shows "Hard", its open list "Hard  -  ..." with each level's note and
+    as wide as its longest line; the map's list says each base map's lineups."""
+    window = make_window(root, maps_dir, tmp_path)
+    root.update_idletasks()
+    box = window.difficulty
+    assert box.cget("values")[0] == "VeryEasy" and box.get() == "Medium"
+    window.open_list(box)  # its postcommand, as Tk runs it when it opens
+    root.update_idletasks()  # Tk fills the list, then the long lines go in
+    listed = root.tk.splitlist(root.tk.globalgetvar(f"ttk::combobox::Values({box})"))
+    assert list(listed) == [e.text for e in window.difficulties]
+    assert str(box.cget("style")).startswith("Right") and box.cget("style") != "TCombobox"
+    window.open_list(window.map, True)
+    root.update_idletasks()
+    maps = root.tk.splitlist(root.tk.globalgetvar(f"ttk::combobox::Values({window.map})"))
+    assert list(maps) == ["Simple64 — 1v1", "Flat32 (test) — 1v1"]
+    assert str(window.map.cget("style")).startswith("Left")
+    box.current(gui.index_of(window.difficulties, "Hard"))
+    assert box.get() == "Hard"
 
 
 def test_the_copilots_teammate_in_a_team_game(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Deviation 346 (the start window's audit): a 2v2's ally is the Computer or the copilot's
-    teammate (`--teammate`: on the maps with a teammate version); 2v3 and 2v4 always the
-    teammate, which plays Terran or Protoss (random: the mode's own; Zerg was offered and the
-    game refused it). The teammate has no difficulty or style: greyed, not on the command."""
+    teammate (`--teammate`: on the maps with a teammate version, whose file --map names since
+    deviation 352); 2v3 and 2v4 always the teammate, which plays Terran or Protoss (random: the
+    lineup's own; its Zerg chip greyed: the game refused it). The teammate has no difficulty or
+    style: none on its row (the copilot plays it), none on the command."""
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2", "Slowdive_2v3"):
@@ -717,24 +857,28 @@ def test_the_copilots_teammate_in_a_team_game(
         return FakeRun(log_path, [None], [[]])
 
     window = make_window(root, maps_dir, tmp_path, start_game=start_game)
-    assert not window.teammate_frame.winfo_manager()  # a 1v1: no ally
-    window.mode.set("2v2")
-    window.refresh_mode()
-    ally = window.ally_rows[0]
-    assert window.teammate_frame.winfo_manager() == "grid"
-    assert window.teammate.get() == gui.COMPUTER and not ally.difficulty.instate(["disabled"])
+    ally = window.rows["ally"]
+    assert not ally.strip.winfo_manager()  # a 1v1: no ally
+    window.add_player(gui.OURS_SIDE)
+    assert window.teammate_frame.winfo_manager() == "grid" and not ally.label.winfo_manager()
+    assert window.teammate.get() == gui.COMPUTER and ally.difficulty.winfo_manager() == "grid"
+    assert not ally.note.winfo_manager()
     assert [e.value for e in window.map_entries] == ["Flat64_2v2", "Rust_2v2"]
-    ally.race.set("zerg")
+    window.cards["ally"][2].click()  # Zerg
     window.refresh_command()
     assert window.argv()[window.argv().index("--ally") + 1] == "zerg:Medium:Macro"
 
     window.teammate_buttons[gui.TEAMMATE].invoke()
-    assert [e.value for e in window.map_entries] == ["Flat64_2v2"]  # has a teammate version
-    assert list(ally.race.cget("values")) == ["terran", "protoss", "random"]
-    assert ally.race.get() == "random"  # Zerg it does not play: the mode's own (Protoss)
-    assert ally.difficulty.instate(["disabled"]) and ally.ai_build.instate(["disabled"])
+    assert [e.value for e in window.map_entries] == ["Flat64_2v2_teammate"]  # its own file
+    assert [chip.enabled for chip in window.cards["ally"]] == [True, True, False, True]
+    assert ally.race.get() == "random"  # Zerg it does not play: the lineup's own (Protoss)
+    window.cards["ally"][2].click()  # a greyed chip does nothing
+    assert ally.race.get() == "random"
+    assert not ally.difficulty.winfo_manager() and not ally.ai_build.winfo_manager()
+    assert ally.note.winfo_manager() == "grid"  # "the copilot plays it: race only"
     argv = window.argv()
     assert argv[:6] == ["play", "--mode", "2v2", "--race", "terran", "--teammate"]
+    assert argv[argv.index("--map") + 1] == "Flat64_2v2_teammate"
     assert "--ally" not in argv and window.command.get() == command_line(argv)
     assert "our teammate (protoss)" in window.choices().describe()
     ally.race.set("terran")
@@ -744,35 +888,38 @@ def test_the_copilots_teammate_in_a_team_game(
     assert started[-1] == window.argv()
     assert window.teammate_buttons[gui.COMPUTER].instate(["disabled"])  # while a game runs
     window.finish(0)
-    assert ally.difficulty.instate(["disabled"])  # still the teammate's
+    assert not ally.difficulty.winfo_manager()  # still the teammate's
     assert not window.teammate_buttons[gui.COMPUTER].instate(["disabled"])
-    assert load_last(tmp_path / "last.json")["teammate"] is True
+    saved = load_last(tmp_path / "last.json")
+    assert saved["teammate"] is True and saved["map"] == "Flat64_2v2_teammate"
     again = make_window(root, maps_dir, tmp_path)  # remembered
     assert again.teammate.get() == gui.TEAMMATE and "--teammate" in again.argv()
+    assert again.map_entries[again.map.current()].value == "Flat64_2v2_teammate"
 
-    window.mode.set("2v3")  # always the teammate: the row says so, no toggle
-    window.refresh_mode()
+    window.add_player(gui.ENEMY_SIDE)  # 2v3: always the teammate, no switch
+    assert window.mode.get() == "2v3" and window.switched.cget("text") == (
+        "Switched to Slowdive: Flat64 has no 2v3"
+    )
     assert ally.label.cget("text") == "Teammate" and not window.teammate_frame.winfo_manager()
-    assert ally.difficulty.instate(["disabled"])
+    assert not ally.difficulty.winfo_manager()
     argv = window.argv()
     assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "terran"
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three Computers
-    assert "all the computers start there" in str(window.map_note.cget("text"))
-    window.mode.set("2v2")
-    window.refresh_mode()
-    assert window.map_entries[window.map.current()].value == "Flat64_2v2"
+    assert "all the computers start there" in str(window.lineup_note.cget("text"))
+    window.remove_player("vs3")  # back to the 2v2: the nearest map with a teammate version
+    assert window.map_entries[window.map.current()].value == "Flat64_2v2_teammate"
     window.teammate_buttons[gui.COMPUTER].invoke()  # back to the Computer: as before
     assert [e.value for e in window.map_entries] == ["Flat64_2v2", "Rust_2v2"]
-    assert ally.label.cget("text") == "Your ally" and not ally.difficulty.instate(["disabled"])
-    assert list(ally.race.cget("values")) == ["terran", "protoss", "zerg", "random"]
+    assert ally.difficulty.winfo_manager() == "grid" and not ally.note.winfo_manager()
+    assert all(chip.enabled for chip in window.cards["ally"])
     assert "--teammate" not in window.argv()
 
 
 def test_no_teammate_map_greys_the_teammate(
     root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No 2v2 map has its teammate version: the teammate cannot be chosen, and one remembered
-    from before plays with the Computer."""
+    """No 2v2 map has its teammate version: the teammate cannot be chosen (its button says why
+    on hover), and one remembered from before plays with the Computer."""
     from copilot import launcher
 
     touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
@@ -782,6 +929,7 @@ def test_no_teammate_map_greys_the_teammate(
     window = make_window(root, maps_dir, tmp_path)
     assert window.mode.get() == "2v2" and window.teammate.get() == gui.COMPUTER
     assert window.teammate_buttons[gui.TEAMMATE].instate(["disabled"])
+    assert "no 2v2 map has a teammate version" in window.teammate_tip.text
     assert "--teammate" not in window.argv()
 
 
@@ -892,20 +1040,21 @@ def test_a_remembered_screen_as_it_is_now(root: Any, maps_dir: Path, tmp_path: P
 
 def test_the_window_in_chinese(root: Any, maps_dir: Path, tmp_path: Path) -> None:
     """The config's language (zh, the default): the window's words, the build list's names and
-    descriptions, the assists' names, the race cards, the EMBLEMS switch and its line (Steven,
-    2026-12-03); the game is played in Chinese."""
+    descriptions, the assists' names, the race chips, the emblems switch and its line (Steven,
+    2026-12-03; on the Assists tab since deviation 352); the game is played in Chinese."""
     window = make_window(root, maps_dir, tmp_path, cfg=config())
     root.update_idletasks()
     texts = label_texts(root)
-    assert {"开始游戏", "教练的开局", "你的种族", "地图", "模式", "复制", "语言"} <= set(texts)
+    words = {"开始游戏", "教练的开局", "我方", "敌方（电脑）", "你", "对手 1", "难度", "打法"}
+    assert words | {"1v1 的地图", "+ 添加", "命令 ▸", "复制", "语言"} <= set(texts)
     assert window.notebook.tab(0, "text") == "对局"
-    assert window.cards["race"][0].name == "人族"
+    assert window.cards["race"][0].name == "人族" and window.cards["vs"][3].name == "随机"
     build = window.builds[window.build.current()]
     assert build.value == DEFAULT_BUILD and "hellbanshee" in build.text
     assert "人族打虫族" in build.text  # the matchup's build by its Chinese name
     assert "死神开矿" in str(window.build_note.cget("text"))  # and its Chinese description
     assert window.assist_labels["plan"].cget("text") == "作战计划"
-    assert label_texts(window.emblems_buttons["drawn"].master) == ["图案", "画的", "图片"]
+    assert label_texts(window.emblems_buttons["drawn"].master) == ["种族图案", "画的", "图片"]
     assert window.emblems_hint is not None  # no race picture here
     hint = str(window.emblems_hint.cget("text"))
     assert "terran.png" in hint and "images\\" in hint and not hint.isascii()
