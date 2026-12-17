@@ -40,12 +40,13 @@ from typing import Any
 from copilot import compat, sc2_window, wall_limit
 from copilot.bot import CONNECTION_CLOSED, ConnectionLost, CopilotBot, RestartGame, ScenarioHooks
 from copilot.compat import display_mode, feature_layer_interface, game_results, on_launch
-from copilot.config import REPO_ROOT, Config, dump_yaml
+from copilot.config import REPO_ROOT, TEAM_SIDES, Config, dump_yaml, players_in
 from copilot.display import for_game, screen_for_game
 from copilot.exit_codes import EXIT_CONFIG_ERROR
 from copilot.game_lock import game_lock
 from copilot.no_sc2 import refuse_if_set
 from copilot.preflight import require
+from copilot.start_pins import Pins
 from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.runlog import RUN_LOG
 from copilot.telemetry.summary import format_summary
@@ -135,8 +136,7 @@ def run_copilot_game(
     game against the configured Computers (1v1: the opponent; 2v2: an ally and two; 1v2, 1v3:
     two or three), and each game `!restart` starts after it when `restartable` (the last
     game's outcome, the others in its `earlier`)."""
-    from copilot.config import players_in
-    from copilot.teams import game_starts_risk, map_problem, starts_warning, team_seed
+    from copilot.teams import map_problem
 
     if players_in(cfg.game.mode) > 6:
         # 4v4: not played yet, whatever the map (deviation 357: 3v3 first)
@@ -157,11 +157,6 @@ def run_copilot_game(
     # GameLockHeld: no game slot free on this machine; SC2 is not started. A person's game or
     # a realtime one (it measures step time) runs alone; unattended fast tests share slots.
     exclusive = interactive or realtime
-    if random_seed is None:  # 3v3: a seed that starts the Computer allies on our side
-        random_seed = team_seed(cfg.game)
-    risk = game_starts_risk(cfg.game, random_seed)
-    if risk is not None:  # no checked seed: one may start on the wrong side (deviation 357)
-        print(f"[copilot] {starts_warning(risk, cfg.game.mode, cfg.game.language)}", flush=True)
     request = GameRequest(
         cfg,
         realtime,
@@ -204,6 +199,7 @@ class Session:
         self.game: Game | None = None
         self.restarts = 0
         self.dropped: str | None = None  # MENU_RESTART when the connection closed, SC2 running
+        self.pins: Pins | None = None  # a team game's start locations (deviation 359)
 
     # ------------------------------------------------------------ a game's folder
 
@@ -229,10 +225,6 @@ class Session:
             interactive=request.interactive,
             restartable=request.restartable,
         )
-        # 3v3 on a checked seed: every enemy across the map (deviation 357)
-        from copilot.teams import game_starts_risk
-
-        bot.checked_starts = game_starts_risk(cfg.game, request.random_seed) is None
         print(f"\n{RUN_FOLDER_LINE}{run_dir}", flush=True)
         if request.random_seed is not None:
             print(f"[copilot] SC2 seed {request.random_seed}", flush=True)
@@ -280,6 +272,8 @@ class Session:
             from copilot.teams import lineup_record
 
             summary.update(lineup_record(cfg.game))
+            if self.pins is not None:  # where each player started (deviation 359)
+                summary["start_pins"] = self.pins.record()
             results = game_results(getattr(bot, "client", None))
             if len(results) > 1 and not restarted:  # SC2's own (leaving: burnysc2 has ours)
                 summary["results_by_player"] = {str(k): v.name for k, v in results.items()}
@@ -373,13 +367,41 @@ class Session:
 
         request, bot = self.request, self.current().bot
         players = self.players()
+        game_map = maps.get(self.cfg.game.map)
+        if players_in(self.cfg.game.mode) > 2:  # a team game: every start pinned (deviation 359)
+            game_map = maps.Map(self._pin(game_map.path))
         client = await compat.create_game(
-            server, maps.get(self.cfg.game.map), players, request.realtime, request.random_seed
+            server, game_map, players, request.realtime, request.random_seed
         )
         client.save_replay_path = self.replay_path()  # leaving mid-game saves it (burnysc2)
         client.raw_affects_selection = bot.raw_affects_selection
         player_id = await client.join_game(players[0].name, players[0].race)
         return client, player_id
+
+    def _pin(self, team_map: Path) -> Path:
+        """The team map with every player's start location pinned, drawn from the game's seed
+        (a fresh one when none is given; a new game after !restart the next), written into the
+        run folder: the game is made from that copy and its replay opens while it is there
+        (copilot/start_pins.py, spike S10ad)."""
+        from copilot import start_pins
+
+        ours, theirs = TEAM_SIDES[self.cfg.game.mode]
+        seed = self.request.random_seed
+        seed = start_pins.new_seed() if seed is None else seed + self.restarts
+        self.pins = start_pins.launch(team_map, ours, theirs, self.current().run_dir, seed)
+        self._tell_pins()
+        return self.pins.copy
+
+    def _tell_pins(self) -> None:
+        """The pins to the game's bot (the enemies' starts: keep_enemy_starts), its events and
+        the console."""
+        if self.pins is None:
+            return
+        game = self.current()
+        game.bot.start_pins = self.pins
+        game.telemetry.emit("start_pins", **self.pins.record())
+        where = ", ".join(f"{k}: ({x:g}, {y:g})" for k, (x, y) in sorted(self.pins.players.items()))
+        print(f"[copilot] start locations (seed {self.pins.seed}): {where}", flush=True)
 
     async def _end(self, client: Any) -> None:
         """The game's end, as burnysc2's _host_game: the replay, the game left, SC2 quit."""
@@ -437,6 +459,7 @@ class Session:
         else:
             client.save_replay_path = self.replay_path()
             how["method"] = "api"
+            self._tell_pins()  # the same map: the same start locations
         how["response_s"] = round(time.perf_counter() - asked, 2)
         new.restart.update(how)
         new.telemetry.emit("restart", **new.restart)

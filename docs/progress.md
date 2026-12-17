@@ -13379,3 +13379,35 @@ Steven 2026-12-17：“为什么比如说我一打三，我能选的图都是四
   - Slowdive：我们在 (202.5, 52.5)，最近的敌人基地 169.8；Riptide：(165.5, 43.5)，160.1；Voracity：(18.5, 18.5)，164.5。都挪到了我们这边，副驾的敌人主基地和留下的敌人出生点都在对面，没有报错。
   - 每个电脑 16–17 个农民。第一次跑 Slowdive 判 FAIL：要求每个电脑至少两个建筑，一个电脑 64 秒时只有主基地；第二次 Voracity 的虫族 4 号也只有孵化场。所以改成至少一个建筑（主基地），场景的结果里加了每个电脑的主基地类型（看得出种族）。
 - **没做**：1v2 用六人、八人图（这次只做 1v3）；别的 13 张六人、八人图（有出生点分组，要先做 spike 解分组，再量对面的分矿）。
+
+## 组队局的出生点每局开局随机钉（2026-12-17；偏差 359）
+
+Steven 2026-12-17 看了 S10ac：“我在想，是不是我们每次启动游戏的时候，都可以把地图稍微修改一下，指定出生点。当然，这个指定也是在随机的情况下选择完再指定”，选了“每次开局现写”（Fresh each launch）。所有组队阵容（1v2、1v3、2v2、2v3、2v4、3v3）都这样。先做了 S10ad（绝对路径、回放、分组、写副本的时间）和 S10ae（队友的农民），没有挡路的（`docs/spike-results.md`）。
+
+- **开局**（`copilot/start_pins.py`，`copilot/runner.py` 的 `Session._pin`）：玩家多于两个时，开局前读队伍图（`Maps\Teams\<图>_<阵容>`），把它的出生点分成两边（`tied_sides`：每种分成两半的分法里，两半内部两两距离之和最小的；相差 1% 以内算平手，抽一个，对称的图两种分法都可能抽到），随机抽一边给我们，我们 1 到 n 号从这边抽，敌人从另一边抽（`seat`；对面不够时才放到我们这边：四个出生点的 1v3 有一个电脑在我们这边）。把每家的出生点 Id 写进 MapInfo 的玩家行（`start_loc`，S10ac），整张图用 zlib 第 1 级写到这局的运行目录（`<图>_<阵容>.SC2Map`，回放旁边），用这份副本的绝对路径开局。
+  - 种子：给了 `random_seed`（`--seed`、场景、simtest）就用它（`!restart` 以后的新局加上重开次数），所以测试可重复；没给就每局用 `SystemRandom` 抽一个。终端打 `[copilot] start locations (seed N): 1: (x, y), ...`，事件 `start_pins`，`summary.json` 的 `start_pins`（种子、每家位置、我们那一边、副本文件名、写的秒数）。API 的重开（同一张图）沿用同一组出生点。
+  - 写副本的时间：S10ad 0.23–0.41 秒（1.9–3.5 MB）；场景里 0.23–0.31 秒。原来 `mpq.write` 默认第 9 级，4 MB 的图要 1.74 秒，开局改用第 1 级（`start_pins.LAUNCH_LEVEL`），`maps make-team` 照旧第 9 级。
+- **回放**：回放里存的是副本的绝对路径，副本在就能打开，挪走就打不开（S10ad：“7 无法打开地图。”）。所以副本跟回放一起留在运行目录。
+  - **占地方**：每局一份，2–4 MB。主 checkout 的 `runs\` 现在 4542 个目录、1.1 GB（平均约 250 KB），里面带队名的约 20 个；照现在的玩法，100 局组队局约多 300–400 MB。没有清理规则（`runs\` 本来也没有），要不要加、怎么加由 Steven 定，Claude 没做。
+- **副驾**：钉了以后 SC2 给的出生点列表里是别的每一家的，盟友的也在（S10ac）。`teams.keep_enemy_starts`（代替 `forget_own_start`）只留离敌人钉的位置 3 格以内的，缺的补上；敌人主基地就是最近的敌人出生点（`enemy_main_start` 不再分模式）。人族队友的 `_expansions` 不再需要 `vs_more` 的过滤和 `OUR_SIDE`：我们这边的空出生点本来就不在敌人里了。
+- **去掉的**（钉了就用不着）：
+  - `copilot/team_maps.py`：`far_side_starts`、`FAR_EXTRA_STARTS`、`_start_list`、`far_alone_sides`（只在对面留出生点、在对面分矿上加出生点）；`place_funcs`、`PLACE_CALL`、`gf_CopilotFieldNear`、`WORKER_RALLY`、`PAIR_NEAR`（开局挪我们和队友，连同挪过去的农民和集结点的修正）。现在做的队伍图只加同盟（和队友图的银行、闸门、军队触发器），出生点和 MapInfo 跟原图一样。
+  - `copilot/config.py`：`TEAM_SEEDS`、`SEEDED_MODES`、`MOVED_MODES`、`FAR_ALONE`，`game.team_seeds`；`copilot/teams.py`：`checked_seeds`、`team_seed`、`seed_kind`、`seed_races`、`starts_risk`、`game_starts_risk`、`starts_warning`、`far_side`、`forget_own_start`。3v3 的电脑盟友直接钉在我们这边，种族随便选。
+  - 开局窗口的 `random_starts`、`teammate_starts`、`seeded_starts`、`starts_mixed`、`starts_unchecked` 几句换成一句 `pinned_starts`（“每局随机定出生点：我方都在地图一边，敌人都在另一边”），1v2、1v3 的 `alone_maps` 也改了。
+  - 场景 `team_3v3`、`far_1v3` 和 `tests/test_far_1v3.py` 换成 `pinned_starts`；simtest 不再查种子表。
+- **留下的**：
+  - `WORKERS_SCRIPT`（2v3、2v4、带队友的 3v3：军队触发器连农民也接管，偏差 350）。S10ae：钉了以后不接管，农民也不再跑到地图对面（新造的 4 个最后离基地 5–20 格；S10aa 是 66–93 格）；但主基地采完后 AI 把闲农民派去旁边空着的主基地（21 格），那里队友没占也不守。所以还是只让副驾派队友的闲农民。
+  - `seats_problem`（新）：`maps make-team` 拒绝这张图坐不下的阵容：我们这边放不下、或者敌人在对面放不下（四个出生点的 1v3 除外，图只能这样）。所以 2v4 只能用八人图。
+- **地图检查**（`teams.map_problem`）：脚本里还有挪人或对面出生点那套（`OLD_PLACEMENT`）的旧图，或 2026-12-16 以前的队友图，不让打，给出重新生成的命令。4v4 还是不做。
+- **地图**：16 张六人、八人天梯图（`Maps\Ladder2026-3v3`、`-4v4`，12 张有出生点分组）现在都能做（S10ad：钉的压过分组），已经生成在 `Maps\Teams`：每张 1v2、1v3、2v2（含队友版）、2v3、3v3（含队友版），八人图加 2v4。112 张，`Maps\Teams` 从 91 MB 到 262 MB。窗口里 1v2 24 张、1v3 18 张、2v2 25 张、2v3 16 张、2v4 7 张、3v3 16 张。
+  - **没重做的 7 张**：`Slowdive_2v3`、`Slowdive_2v4`、`Slowdive_3v3`、`Slowdive_3v3_teammate`、`Slowdive_1v3`、`Riptide_1v3`、`Voracity_1v3` 是旧做法（挪人）。master 上的 copilot 还在用它们，这个分支的不让打；新做的 master 又不认。合并以后重做：`copilot maps make-team Slowdive 2v3`、`... Slowdive 2v4`、`... Slowdive 3v3`、`... Slowdive 3v3 --teammate`、`... Slowdive 1v3`、`... Riptide 1v3`、`... Voracity 1v3`。在那之前这个分支的 2v3、2v4、3v3 默认图（Slowdive）会被拒绝。
+- **地图表**（`config/map_terrain.yaml`，偏差 315、358）：`far_1v3` 换成每张图都有的 `across`：每一种分边，每边的出生点只对另一边的量，最近的走地面多远（`measure_across`），不少于 `rules.far_min` 算 `far`。`Table.fits`：1v2（任何四个以上出生点的图），或六人、八人图的 1v3，`across` 是 `far` 就算守得住。整张表从 29 份存的 survey 重新算过。
+  - **`far_min` 重看**：Flat 几张 23–102（不行），CanyonofTribulation 120.4、Ujari 129.3，其余 162–219。120 刚好压在 Canyon 下面，重新量一次就可能掉出去；下一个空档在 129 和 162 之间。数还是 120，没改，Steven 没定过；要么 110（这两张算），要么 150（不算），由他定。
+- **偏差**：设计里没有开局改地图；队伍图不再在 `Maps\Teams` 里直接开，而是开它的副本。
+- **检查**：单测 `tests/test_start_pins.py`（玩家行的 `start_loc` 读写、分两边、`seat` 两边和可重复、开局副本、runner 的 `_pin`、场景的判定）、`tests/test_team_3v3.py`、`tests/test_team_vs_more.py`、`tests/test_map_terrain.py` 改成新做法。
+- 场景 `copilot scenario pinned_starts --matchup alone|teams|3v3`（nightly，`covers: [team_maps]`，后两组加 `teammate`）：每个阵容一局，不实时，40 游戏秒，1 秒开全图，3 秒记每家第一个基地，随机种族 Medium Macro 电脑，种子 1。查：每家在钉的位置（3 格内）、我们这边和对面、副驾的敌人出生点和敌人主基地、别的每家 38 秒时有基地和至少 13 个农民、副本 2 秒内写完而且跟回放一起留着、队友不碰电脑盟友的兵、没有报错。2026-12-17 全 PASS：
+  - `alone`（128 秒墙钟）：1v2 FearandFaithLE、1v3 FearandFaithLE（四个出生点：一个电脑在我们这边）、1v3 AugustineFallLE（有分组）。第一次跑 FearandFaith 1v3 判了 `enemy_main` FAIL：那张图四个出生点是正方形，隔壁的电脑和对面最近的一样远（直线 125），副驾取了隔壁的，场景取了对面的；改成两个都算，重跑 PASS。
+  - `teams`（130 秒）：2v2 Flat64（电脑盟友）、2v3 AugustineFallLE、2v4 ConcordLE（队友，都有分组）。
+  - `3v3`（92 秒）：TropicShores 带队友加电脑盟友、TuonelaLE 两个电脑盟友（有分组）。
+  - 写副本 0.03–0.31 秒。
+- 跑过 `ruff check`、`mypy copilot spikes scenarios`、`pytest`、`copilot docs --check`。

@@ -561,22 +561,23 @@ def _cmd_maps(args: argparse.Namespace) -> int:
 def _cmd_maps_survey(args: argparse.Namespace) -> int:
     """survey: each map's ground read from SC2 once (runs/map-survey/), measured
     (copilot/map_terrain.py), the table saved in config/map_terrain.yaml and printed."""
-    from copilot.config import FAR_ALONE, REPO_ROOT, players_in
+    from copilot.config import REPO_ROOT
     from copilot.game_lock import DEFAULT_SLOTS, EXIT_BUSY, GameLockHeld
     from copilot.map_preview import read_preview, start_points
     from copilot.map_survey import SURVEY_DIR, survey
     from copilot.map_terrain import (
         Rules,
-        far_row,
+        across_row,
         load,
         measure,
-        measure_far,
+        measure_across,
         read_raw,
         row,
         save,
         with_starts,
     )
-    from copilot.team_maps import far_alone_sides, slots_problem
+    from copilot.start_pins import tied_sides
+    from copilot.team_maps import slots_problem
 
     folder = preflight.maps_folder()
     if folder is None:
@@ -617,10 +618,10 @@ def _cmd_maps_survey(args: argparse.Namespace) -> int:
         info = archive.read_file("MapInfo") or b""
         hosts = [k for k in ("1v2", "1v3") if slots_problem(name, info, k) is None]
         rows[name] = row(measure(terrain), rules, hosts)
-        for mode in (m for m in FAR_ALONE if m in hosts):  # every computer across (358)
-            sides = far_alone_sides(points, name, players_in(mode))
-            if sides is not None:
-                rows[name][f"far_{mode}"] = far_row(measure_far(terrain, *sides), rules)
+        if hosts and len(points) >= 4:  # every computer across (deviation 359)
+            ids = dict(enumerate(points))
+            splits = [([ids[i] for i in a], [ids[i] for i in b]) for a, b in tied_sides(ids)]
+            rows[name]["across"] = across_row(measure_across(terrain, splits), rules)
     save(rows, rules)
     print(_survey_table(rows))
     return 0
@@ -635,9 +636,9 @@ def _survey_table(rows: dict[str, dict[str, Any]]) -> str:
         r = rows[name]
         show = lambda v: "-" if v is None else f"{v:.1f}"  # noqa: E731
         verdict = ", ".join(r["fits"]) if r["fits"] else f"no: {r['not']}"
-        far = r.get("far_1v3")
-        if far:  # deviation 358
-            verdict += f"; 1v3 across: {', '.join(far['fits']) or 'no: ' + far['not']}"
+        across = r.get("across")
+        if across:  # deviation 359
+            verdict += f"; across: {', '.join(across['fits']) or 'no: ' + across['not']}"
         lines.append(
             f"{name:22s} {r['starts']:>6d} {show(r['nat_width']):>8s} {show(r['main_width']):>6s} "
             f"{show(r['near']):>6s} {r['rocks']:>2d}/{r['starts']:<2d}  {verdict}"

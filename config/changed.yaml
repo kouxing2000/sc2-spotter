@@ -118,6 +118,9 @@ paths:
   copilot/ui_text.py: unit
   copilot/mpq.py: unit
   copilot/team_maps.py: unit
+  # each team game's start locations, pinned at launch (deviation 359): the runner imports it
+  # in every game, but no lean item plays a team game: the smoke set
+  copilot/start_pins.py: smoke
   copilot/map_survey.py: unit   # `copilot maps survey` (deviation 315): no suite game
   # the maps for you alone (deviation 315): the coach's open_map line, the sim's natural
   copilot/map_terrain.py: [coach, simtest]

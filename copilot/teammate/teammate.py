@@ -52,7 +52,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.compat import raw_request
-from copilot.config import MOVED_MODES, Config, TeammateConfig
+from copilot.config import Config, TeammateConfig
 from copilot.lease.ledger import CommandLedger, CommandSink
 from copilot.lease.models import Command
 from copilot.snapshot import ObservedCommand, ObservedError
@@ -184,7 +184,6 @@ class Teammate:
         race = cfg.game.allies[0].race if cfg.game.allies else "protoss"
         self.kit: Kit = KITS.get(race, PROTOSS)
         self.cfg = race_config(cfg.teammate, self.kit)
-        self.vs_more = cfg.game.mode in MOVED_MODES  # 2v3, 2v4, 3v3 (deviation 357)
         role = cfg.teammate.role
         self.defends = role == "defend" or (role == "auto" and self.kit is TERRAN)
         self._sink_emit: EventSink = emit or (lambda kind, **fields: None)
@@ -1166,12 +1165,9 @@ class Teammate:
         # not Steven's bases either: nearer its own main than his start and the enemies'
         enemies = [(p.x, p.y) for p in enemy_starts(bot)]
         steven = (bot.start_location.x, bot.start_location.y)
-        if self.vs_more:
-            # 2v3, 2v4, 3v3: SC2's list has every start not ours; the empty ones by us (Steven takes
-            # them as bases: it never expanded, first 2v3 simtest with seed 12) are no enemy's.
-            # One far along our side may be (2v4, deviation 334): OUR_SIDE
-            main = self.main
-            enemies = [e for e in enemies if min(_gap(e, main), _gap(e, steven)) > OUR_SIDE]
+        # a team game's enemy starts are the enemies' pinned ones (deviation 359): the empty
+        # starts by us (Steven takes them as bases; before, it never expanded: first 2v3 simtest
+        # with seed 12) are no longer in the list
         expansions = [e for e in expansions if self.base_fails[e] < BASE_FAILS]
         free = free_bases(expansions, taken, self.main, [*enemies, steven])
         if not free:
@@ -1766,9 +1762,6 @@ class Teammate:
 LANE = 1.0  # cells kept free between two Terran buildings (and an add-on's room)
 TANK_REORDER_S = 6.0  # a tank's same order again after this long (it did not take)
 TANK_PROGRESS = 1.0  # cells nearer its move's point: still on its way (no move again)
-# 2v3, 2v4: a start this near Steven's or its main is no enemy's (Slowdive: neighbors 21-23
-# apart; a Computer on our side in a 2v4 seed is 40-42 off, deviation 334)
-OUR_SIDE = 35.0
 # enemy ground units a tank out with the army does not siege for (deviation 351)
 SKIP_GROUND = frozenset({"LARVA", "EGG", "BROODLING", "CREEPTUMORBURROWED", "CREEPTUMOR"})
 TANK_STATS = {

@@ -714,7 +714,7 @@ def test_the_side_cards_add_and_take_away_players(
     assert argv[argv.index("--ally") + 1] == "protoss:Medium:Macro"
     assert argv[argv.index("--vs") + 1] == "zerg:Medium:RandomBuild,random:Medium:Air"
     assert argv[argv.index("--map") + 1] == "Flat64_2v2"
-    assert "start locations are random" in str(window.lineup_note.cget("text"))
+    assert "each game draws the start locations" in str(window.lineup_note.cget("text"))
     assert window.command.get() == command_line(argv)
     played = window.choices()
     window.start()  # remembered at Start; the fake launcher gets the 2v2 command
@@ -794,7 +794,7 @@ def test_a_3v3_has_two_ally_rows(
     assert "--teammate" in argv and argv[argv.index("--ally") + 1].startswith("random,zerg:")
     assert window.add_buttons[gui.OURS_SIDE].instate(["disabled"])
     assert window.add_tips[gui.OURS_SIDE].text == "our side has three at most: no 4v4 yet"
-    assert window.lineup_note.cget("text").startswith("3v3: a checked SC2 seed")
+    assert "every enemy on the other" in window.lineup_note.cget("text")  # pinned (dev. 359)
     window.teammate.set(gui.COMPUTER)  # the switch on the first ally: two Computers
     window.refresh_teammate()
     assert [e.value for e in window.map_entries] == ["Slowdive_3v3"]
@@ -964,7 +964,7 @@ def test_the_copilots_teammate_in_a_team_game(
     argv = window.argv()
     assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "terran"
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three Computers
-    assert "all the computers start there" in str(window.lineup_note.cget("text"))
+    assert "your side together on one side" in str(window.lineup_note.cget("text"))
     window.remove_player("vs3")  # back to the 2v2: the nearest map with a teammate version
     assert window.map_entries[window.map.current()].value == "Flat64_2v2_teammate"
     window.teammate_buttons[gui.COMPUTER].invoke()  # back to the Computer: as before

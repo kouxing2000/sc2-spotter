@@ -26,7 +26,7 @@ from copilot import compat, wall_limit
 from copilot.coach.facts import read_game_facts, unit_values
 from copilot.coach.plan import read_map_points
 from copilot.coach.voice import Voice, for_language
-from copilot.config import MOVED_MODES, RACE_NAMES, RANDOM, SEEDED_MODES, Config
+from copilot.config import RACE_NAMES, RANDOM, Config
 from copilot.control.hotkeys import HotkeyListener
 from copilot.lease.ledger import BurnySink, restore_for
 from copilot.macro import placement
@@ -61,6 +61,7 @@ class ConnectionLost(BaseException):
 if TYPE_CHECKING:
     from sc2.unit_command import UnitCommand
 
+    from copilot.start_pins import Pins
     from copilot.teammate.teammate import Teammate
 
 
@@ -103,8 +104,8 @@ class CopilotBot(BotAI):
         # (the runner times a restart from the one to the other's)
         self.restart_asked_at: float | None = None
         self.first_step_at: float | None = None
-        # 3v3: the game's seed is a checked one (the runner sets it; deviation 357)
-        self.checked_starts = False
+        # a team game's start locations, pinned at launch (the runner sets them; deviation 359)
+        self.start_pins: Pins | None = None
         self.hotkeys: HotkeyListener | None = None
         self.cfg = cfg
         self.telemetry: Telemetry = telemetry if telemetry is not None else NullTelemetry()
@@ -176,12 +177,10 @@ class CopilotBot(BotAI):
     async def on_start(self) -> None:
         if self.requested_race == RANDOM:
             self.take_assigned_race()
-        if self.cfg.game.mode in MOVED_MODES:  # the map may have moved us (deviations 330, 357)
-            from copilot.teams import forget_own_start
+        if self.start_pins is not None:  # a team game: only the enemies' starts (deviation 359)
+            from copilot.teams import keep_enemy_starts
 
-            # 3v3 on a checked seed: our side's empty starts are no enemy's (deviation 357)
-            whole = self.cfg.game.mode in SEEDED_MODES and self.checked_starts
-            forget_own_start(self, whole_side=whole)
+            keep_enemy_starts(self, self.start_pins.enemies())
         self.client.game_step = self.cfg.game.game_step
         self._builder.base = self._base_info()
         self.telemetry.emit(

@@ -17,11 +17,11 @@ from copilot.map_terrain import (
     Rules,
     Table,
     Terrain,
+    across_row,
     base_name,
     clearance,
-    far_row,
     measure,
-    measure_far,
+    measure_across,
     open_for_alone,
     rank,
     read_table,
@@ -159,36 +159,38 @@ def test_the_window_lists_the_maps_that_fit_first() -> None:
     assert [m.name for m in maps_for_mode(team[:1], "1v3", four, open_only)] == ["Flat128_1v3"]
 
 
-def test_a_1v3_with_every_computer_across_has_its_own_verdict() -> None:
-    """Deviation 358: a 1v3 on six or eight start locations has every computer across, so our
-    side's starts are measured against theirs only (measure_far) and fit `far` when the nearest
-    is at least rules.far_min by ground (far_1v3); the window lists it for 1v3, not for 1v2,
-    and the coach does not call it open."""
-    report = measure_far(terrain(walk(MAIN, RAMP, NATURAL, CHOKE, FAR)), STARTS[:1], STARTS[1:])
-    assert [s.start for s in report.starts] == [0] and report.points == STARTS[:1]
+def test_every_computer_across_has_its_own_verdict() -> None:
+    """Deviation 359: the launch pins our side on one side of the map and every enemy on the
+    other (which side is ours drawn), so each side's starts are measured against the other's
+    only (measure_across) and fit `far` when the nearest is at least rules.far_min by ground.
+    It counts for a 1v2 (two across: any map of four start locations or more) and a 1v3 on six
+    or eight (three across); not for a 1v3 on four, which has a computer on your side."""
+    report = measure_across(
+        terrain(walk(MAIN, RAMP, NATURAL, CHOKE, FAR)), [(STARTS[:1], STARTS[1:])]
+    )
+    assert report.points == (STARTS[0], STARTS[1], STARTS[2])  # each side's, against the other
     near = report.worst()["near"]
     assert 40.0 < near < 80.0  # our main to the nearer of theirs, by the ramp and the choke
-    assert far_row(report, Rules(far_min=near)) == {
-        "near": round(near, 1),
-        "fits": ["far"],
-        "not": "",
-    }
-    assert far_row(report, Rules())["not"] == f"a computer {near:.0f} away by ground"
+    line = across_row(report, Rules(far_min=near))
+    assert line == {"near": round(near, 1), "fits": ["far"], "not": ""}
+    assert across_row(report, Rules())["not"] == f"a computer {near:.0f} away by ground"
     assert Rules().far_min == 120.0
-    table = Table({"Slowdive": {"fits": [], "far_1v3": {"fits": ["far"]}}})
-    assert table.fits("Slowdive_1v3") is True and table.fits("Slowdive_1v2") is False
+    across = {"fits": ["far"]}
+    table = Table(
+        {
+            "Slowdive": {"starts": 8, "fits": [], "across": across},
+            "Flat": {"starts": 4, "fits": [], "across": across},
+        }
+    )
+    assert table.fits("Slowdive_1v3") is True and table.fits("Slowdive_1v2") is True
+    assert table.fits("Flat_1v2") is True and table.fits("Flat_1v3") is False  # one on ours
     assert not open_for_alone("1v3", "Slowdive_1v3", table)
-    assert open_for_alone("1v2", "Slowdive_1v2", table)
-    team = [
-        MapEntry(f"{n}_{m}", "Teams")
-        for n in ("Slowdive", "FearandFaithLE")
-        for m in ("1v2", "1v3")
-    ]
+    assert open_for_alone("1v3", "Flat_1v3", table)
+    team = [MapEntry(f"{n}_{m}", "Teams") for n in ("Flat", "Slowdive") for m in ("1v2", "1v3")]
     four = lambda entry: 4  # noqa: E731
-    fits = Table({**table.maps, "FearandFaithLE": {"fits": ["choke"]}})
-    shown = [m.name for m in maps_for_mode(team, "1v3", four, fits)]
-    assert shown == ["Slowdive_1v3", "FearandFaithLE_1v3"]  # in the table's order
-    assert [m.name for m in maps_for_mode(team, "1v2", four, fits)] == ["FearandFaithLE_1v2"]
+    assert [m.name for m in maps_for_mode(team, "1v3", four, table)] == ["Slowdive_1v3"]
+    shown = [m.name for m in maps_for_mode(team, "1v2", four, table)]
+    assert shown == ["Slowdive_1v2", "Flat_1v2"]  # in the table's order
 
 
 # ---------------------------------------------------------------- the coach's open_map line

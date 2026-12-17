@@ -697,6 +697,34 @@ Steven 问组队局（1v3、2v3、2v4、3v3）的出生点为什么这么难控�
   - `copilot/teams.py` 的 `forget_own_start` 要改成从敌人出生点里去掉盟友的：钉了以后 API 的列表里没有我们，但有盟友；
   - 可能也不用了，没测：S10aa 的“军队触发器连农民也接管”（队友的 AI 城镇就是它真正的出生点）。
 
+### S10ad 每次开局现写一份钉好出生点的图（2026-12-17，偏差 359）
+
+Steven 看了 S10ac 说：“我在想，是不是我们每次启动游戏的时候，都可以把地图稍微修改一下，指定出生点。当然，这个指定也是在随机的情况下选择完再指定”，选了“每次开局现写”（Fresh each launch）。开工前要先知道四件事：`RequestCreateGame` 收不收 `Maps/` 外面（运行目录里）的绝对路径；这样开的局，回放打不打得开，图挪走以后呢；MapInfo 里有出生点分组的 12 张天梯图（S10z：Concord 的 1v1 只用分组里的出生点）钉了以后听谁的；开局写一份副本要多久。
+
+脚本 `docs/2v2-spikes/s10ad_launch_copy.py`：一个 SC2 进程，每局 3 游戏秒，我们是 1 号（神族，只看，全图），其余是电脑（随机种族，Medium，Macro），种子 7。图从天梯原图加同盟（`team_maps.team_script`，谁都不挪）生成，再用 `copilot.start_pins` 写一份钉好的副本到运行目录：
+  - `slowdive`：Slowdive 2v4，出生点由 `start_pins.seat` 抽（种子 7）；没有分组。
+  - `concord`：ConcordLE 2v4（有分组），抽出来的 2、3 号对调（故意跟分组和两边对着干：一个敌人在我们这边，一个盟友在对面）。
+  - `augustine`：AugustineFallLE 1v3（六个出生点，有分组），2 号钉在我们这边空着的出生点。
+然后开 slowdive 的回放：先把图改名挪走开一次，再挪回来开一次。
+
+结果（`runs/spikes/s10ad-launch-20261217-104218`，63.2 秒墙钟，每局 10.9–16.5 秒）：
+- **绝对路径**：能开。burnysc2 的 `maps.Map(Path)` 原样传过去（日志 `Using absolute path`）。
+- **钉的出生点压过分组**：三局每家的第一个基地都正好在钉的位置上，包括 Concord 对调的 2、3 号和 Augustine 我们这边的 2 号。
+- **回放**：`replay.details` 里存的是副本的绝对路径（第 9 个字符串字段）。图挪走：`RequestStartReplay` 状态 1，错误“7 无法打开地图。”。图在：状态 4，`game_loop` 44，`map_name` Slowdive，`local_map_path` 是运行目录里的副本。所以副本要跟回放一起留着。
+- **写副本的时间**：zlib 第 1 级 0.23–0.41 秒（Slowdive 3.5 MB、Concord 2.0 MB、Augustine 1.9 MB）；第 9 级（`mpq.write` 原来的默认）一张 4 MB 的图 1.74 秒。开局用第 1 级（`start_pins.LAUNCH_LEVEL`）。
+- **结论**：每次开局现写可行，没有挡路的。脚本最后的打印在 cp1252 下遇到中文图名会崩（`result.json` 已经存好），后来改成只打 ASCII。
+
+### S10ae 钉了出生点以后，军队触发器还要不要接管队友的农民（2026-12-17，2v4，偏差 359）
+
+S10aa：2 号的战役 AI 把它看着造出来的闲农民派到它的城镇 `PlayerStartLocation(2)` 去采矿，那时地图脚本把 2 号挪过，城镇在地图对面，所以 2v3、2v4、带队友的 3v3 图的军队触发器连农民也接管（`WORKERS_SCRIPT`，偏差 350）。钉了出生点以后 2 号不挪，`PlayerStartLocation(2)` 就是它的基地。猜：可以像 2v2 那样把农民还给 AI。不假设，测。
+
+脚本 `docs/2v2-spikes/s10ae_pinned_workers.py`：S10aa 的测法（它的 Watcher 和 judge）搬到现做的 Slowdive 2v4 队伍图上（`make_team_map`，放运行目录），按开局的办法钉（`start_pins.seat`，种子 1：1、2 号一边，3–6 号另一边），SC2 种子 1；我们神族，2 号是人族 Medium Macro 电脑（队友的位置：战役 AI 开着，副驾不指挥），四个随机 Medium Macro。1 秒时把 2 号 3 个 SCV 往中间挪 14 格，再用 debug 给它造 4 个闲着的 SCV；16 秒起地图触发器把它基地 12 格内的矿都设成 25，很快采完；到 100 秒，每 2 秒记它每个 SCV 的位置。变体：`free`（2v2 的触发器：农民归 AI）、`taken`（现在的样子：农民也接管）。
+
+结果（`runs/spikes/s10ae-pinned-workers-20261217-111138`，81.6 秒墙钟）：
+- `free`：新造的 4 个 100 秒时离基地 5.4–20.4 格，16 个 SCV 没有一个在 25 格外。中间有时一两个在 25–27 格，位置 (58–59, 210–216)：那是旁边空着的主基地 (63.5, 210.5) 的矿，离它的基地 21 格。自己的矿采完了，AI 把闲农民派到最近的矿上。S10aa 原样那次是 65.7–93.4 格、往地图对面走。
+- `taken`：新造的 4 个离基地 5.9–14.6 格，从头到尾没有一个在 25 格外（没人派，闲着）。
+- **结论**：钉了出生点，农民不再跑到地图对面。但 AI 还会把农民派去它没占、也不守的空主基地，副驾的队友只管自己基地 12 格内的矿（偏差 350）。所以军队触发器继续连农民也接管，闲农民只由副驾派。
+
 ### S11a 回放 Steven 赢的 7 局，从电脑那边看（`s11a_surrender_replay.py`）
 
 - 做法：`RequestStartReplay(observed_player_id=2, disable_fog=True)` 回放 `runs/<局>/replay.SC2Replay`，每 22 帧记一次两边的农民、兵（个数、人口、`calculate_unit_value` 的价值）、基地、生产建筑、建筑种类、电脑的钱和人口、分数（击杀、损失）、聊天。一局回放 54–118 秒墙钟（上限 220 秒）。

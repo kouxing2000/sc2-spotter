@@ -91,7 +91,7 @@ uv run copilot autotest --fast --mode 2v2 --ally protoss:Medium --vs zerg,terran
   - 2v2 用普通地图（例如 Simple64）会被拒绝：SC2 会把它当混战打。
   - 1v1 用队伍地图也会被拒绝：它会把对手设成你的盟友。
   - 不写 `--map` 时用 `game.team_maps` 里的图。
-- **起点**：随机，你和盟友可能离得很远。
+- **起点**（所有组队阵容，2026-12-17 起，偏差 359；Steven：“每次启动游戏的时候……指定出生点。当然，这个指定也是在随机的情况下选择完再指定”）：每局随机定。地图的出生点分成两边（离得最近的两半；对称的图两种分法都可能抽到），随机抽一边给我们，你和盟友出生在这一边，敌人出生在另一边。游戏用队伍图的一份副本开，副本里写好了每家的出生点（每个玩家行的 `start_loc`，spike S10ac），存在这局的运行目录里、回放旁边：副本在，回放才打得开（spike S10ad）。终端打印 `[copilot] start locations (seed N): 1: (x, y), ...`，`summary.json` 的 `start_pins` 里也有。`--seed` 会抽出同样的出生点（SC2 的种子也一样）；不给就每局重新抽。
 - **结果**：按队伍算，你们两个一起赢或一起输。赛后摘要和 `runs\index.jsonl` 里有 `mode`、`allies`、`opponents`，还有每个玩家的结果。
 - **教练**：两个对手种族不同时，build 和对阵按第一个对手选，终端会写 `vs 2 races, the matchup of the first`。
 - 副驾怎么对待盟友：见 [features.zh.md](features.zh.md#2v2-的盟友)。
@@ -113,11 +113,11 @@ uv run copilot play --mode 1v3 --race protoss --vs zerg,terran,protoss   # 地�
 uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1v3 --long
 ```
 
-- **地图**：`Maps\Teams\*_1v2` 或 `*_1v3`，由 `uv run copilot maps make-team 地图 1v3` 生成。它的脚本把电脑（2、3、4 号）设成彼此的盟友，都是你（1 号）的敌人。四个出生点的图打 1v2 会空一个。
+- **地图**：`Maps\Teams\*_1v2` 或 `*_1v3`，由 `uv run copilot maps make-team 地图 1v3` 生成。它的脚本把电脑（2、3、4 号）设成彼此的盟友，都是你（1 号）的敌人。四个出生点的图打 1v2 会空一个，在你们这边；在那里打 1v3，有一个电脑出生在你们这边，因为对面只有两个出生点（六个、八个出生点的图电脑都出生在对面）。起点同 [2v2](#2v2)。
 - **对手**：`--vs` 每个对手一个，或者一个代表全部。`--ally` 会被拒绝。电脑默认打 `Macro`（先发展再进攻），`--ai-build` 或 `--vs` 里写了别的就按写的（`game.team_ai_builds`；开局窗口用 + 加到 1v2、1v3 时把电脑都设成 `Macro`，可以再改）。模拟局里 masscarrier 对三个 Medium，电脑随机打法 8:35 输，Macro 撑到 14:00。
-- **地图**：只用一个人守得住的图：分矿出口窄、能堵能守，或者有石头挡路，或者是岛图。每张装着的图的数字在 `config/map_terrain.yaml`（`uv run copilot maps survey` 从游戏的格子量出来：分矿出口几格宽、最近的电脑走地面多远）。符合的有两张：`FearandFaithLE`（分矿出口 4.7 格宽，最近的电脑走地面 166 远；默认）和 `RustBucketLE`（7.5；70）。开局窗口只列这两张，好的在前；`--map` 还能打别的图，这时教练开局说一次这张图开阔。Flat128 是开阔图（41 格）；`OldSunTempleLE` 只有两个玩家位。六人、八人的天梯图有电脑走地面 20–35 就到，只有三张按 2v3 的办法做（2026-12-17 起，偏差 358）：`Slowdive_1v3`、`Riptide_1v3`（八个出生点）和 `Voracity_1v3`（六个）的出生点都在对面（Voracity 第四个在对面一个分矿上），地图再把你挪到我们这边离电脑最远的出生点，电脑走地面 161–195 才到（表里的 `far_1v3`）。这三张分矿开阔，但电脑远，开局窗口列在上面两张后面，教练也不说这张图开阔。`copilot maps make-team 地图 1v3` 只有这三张会这样做；别的出生点多于四个的图会被拒绝（对面没量过，大多还有改不了的出生点分组）。
+- **地图**：只用一个人守得住的图：分矿出口窄、能堵能守，或者有石头挡路，或者是岛图。每张装着的图的数字在 `config/map_terrain.yaml`（`uv run copilot maps survey` 从游戏的格子量出来：分矿出口几格宽、最近的电脑走地面多远）。符合的有两张：`FearandFaithLE`（分矿出口 4.7 格宽，最近的电脑走地面 166 远；默认）和 `RustBucketLE`（7.5；70）。每局都把电脑全放到地图对面以后（偏差 359），你们这边的出生点离对面的走地面至少 120 的图也算（表里的 `across`，`rules.far_min`）：任何四个出生点以上的图打 1v2，六个、八个出生点的图打 1v3（四个的图有一个电脑在你们这边）。装着的天梯图对面都在 120–219 远（CanyonofTribulation 120.4，Ujari 129，其余 162 以上）；Flat 几张图 23–102。开局窗口列出符合的图，上面两张在前；`--map` 还能打别的图，这时教练开局说一次这张图开阔。`OldSunTempleLE` 只有两个玩家位。`copilot maps make-team 地图 1v3` 四个出生点以上的图都能做。
 - **build**：神族在这里默认用 `masscarrier`，后期航母打法（`config/races/protoss.yaml` 的 `default_builds`）；别的种族用第一个对手的默认。`--build carrierturtle` 是两矿龟缩：2:30 前分矿有光子炮和护盾充能器（图上分矿有路口就放在路口里面），先虚空辉光舰，再航母，六个航母后开三矿。模拟局对三个 Medium 电脑，它损失少，但经济比 masscarrier 小，所以不是默认（`progress.md` 偏差 316）。
-- 结果、教练、起点和 2v2 一样。
+- 结果、教练和 2v2 一样。
 
 ## 2v3、2v4
 
@@ -129,7 +129,7 @@ uv run copilot simtest --mode 2v4 --race protoss --vs random --difficulty Medium
 uv run copilot play --mode 2v3 --race terran --ally protoss            # 反过来
 ```
 
-- **地图**：`Maps\Teams\*_2v3` 或 `*_2v4`，由 `uv run copilot maps make-team Slowdive 2v3`（或 `2v4`）生成，总是队友图（没有 `_teammate` 后缀）。SC2 的出生点是随机的，电脑又挪不动（它的 AI 还在原来的出生点造房子），所以地图只留对面的出生点：Slowdive 对面的四个主基地，加上离它们最近的两个分矿（2v3 只要一个）。不管电脑选什么种族、SC2 用什么种子，电脑都出生在对面；有一两个可能出生在这样的分矿上，在那里像在主基地一样发展（spike S10z）。开局前地图脚本把你和队友挪到你们这边两个相邻的主基地（这边已经没有出生点了）。你的镜头从新基地开始，农民在新基地采矿。现在只能用 Slowdive 生成：对面的分矿是在这张图上量的。2026-12-16 以前生成的 2v3、2v4 图两边都有出生点，副驾不用它，会告诉你怎么重新生成。
+- **地图**：`Maps\Teams\*_2v3` 或 `*_2v4`，由 `uv run copilot maps make-team Slowdive 2v3`（或 `2v4`）生成，六个、八个出生点的图都能做（2v4 要八个：对面四个）。总是队友图（没有 `_teammate` 后缀）。每局把你和队友定在一边、电脑都定在另一边，同 [2v2](#2v2)；谁都不挪，电脑在自己出生的地方发展。2026-12-17 以前生成的 2v3、2v4 图开局后会挪你和队友（对面才有出生点），2026-12-16 21:30 以前的还会让 2 号自带的 AI 把队友闲着的 SCV 派到地图对面（偏差 350）。副驾两种都不用，会告诉你怎么重新生成。
 - **队友**（同 [2v2](#2v2)：你选不上它的兵；屏幕上显示 `MATE: ...`）：人族，补给站、兵营、气矿，19 人口开分矿，重工厂加科技挂件，最新基地门口一个地堡，攻城坦克在那里排成几排架起来，陆战队进地堡，其余跟着它；再多造重工厂和基地，看到敌人空军后造工程站、每个基地一个导弹塔（`teammate.terran`）。它守自己的基地，也守你的。你的部队出门、在敌人基地或在打仗、价值是那里敌人的 1.2 倍时（`teammate.army.join_above`），它跟你进攻；你的部队回家它也回家。人口到 190（`teammate.army.push_supply`）它自己进攻，出去的部队低于 60 人口（`teammate.army.push_until`）就回家再攒。两种进攻都是全军出动，坦克也去，只在门口留 4 辆（`teammate.terran.home_tanks`）。坦克收着走，地面上的敌人进了 13 格就地架起来，16 格内（`teammate.terran.unsiege_at`）没有敌人了再收起来接着走。它的基地或你的基地被打时，还是先回来守。屏幕上它那一行写 `attack (join)` 或 `attack (push)`。`--ally protoss` 是 2v2 的神族队友，它会自己进攻（`teammate.role`：`auto`、`attack`、`defend`）。
 - **build**：神族在这里默认 `teamcarrier`，比 `masscarrier` 贪：队友守路口，所以早开三矿、三个星门，六个航母加空中攻击一级就出门。你打人族（队友神族）时用第一个对手的对局 build。
 - **对手**：同 1v2、1v3（默认 `Macro`）。
@@ -145,11 +145,11 @@ uv run copilot play --mode 3v3 --race protoss --vs random               # 你和
 uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友神族，电脑盟友虫族
 ```
 
-- **地图**：`Maps\Teams\Slowdive_3v3`（两个电脑盟友）和 `Slowdive_3v3_teammate`（2 号是我们的队友），用 `uv run copilot maps make-team Slowdive 3v3` 和 `... 3v3 --teammate` 生成。跟 2v3、2v4 不一样，两边的出生点都留着：电脑盟友得出生在我们这边。
-- **谁出生在哪**：出生点是 SC2 随机给的，电脑又挪不动。所以开局用这张图查过的种子之一（`game.team_seeds`，spike S10ab）：这样电脑盟友在一边，三个敌人在另一边。队友那张图开局时脚本再把你和队友挪到电脑盟友那边两个相邻、离敌人最远的主基地。另一张图不挪你：它的种子本来就让你出生在盟友那边。种子表按种族分两份：电脑都随机，或者都指定种族。随机和指定混着选没有表：出生点由 SC2 随机给，可能有敌人出生在你们这边，`copilot play` 会提醒。用 `--seed` 给的种子不在表里，也一样提醒。
+- **地图**：`Maps\Teams\<图>_3v3`（两个电脑盟友）和 `<图>_3v3_teammate`（2 号是我们的队友），用 `uv run copilot maps make-team Slowdive 3v3` 和 `... 3v3 --teammate` 生成，六个、八个出生点的图都能做。
+- **谁出生在哪**：每局把你和盟友定在一边、三个敌人定在另一边，同 [2v2](#2v2)，电脑选什么种族都一样（2026-12-17 以前靠一张查过的 SC2 种子表，随机和指定种族混着选时没有表）。
 - **队友**：跟 [2v3、2v4](#2v32v4) 一样。它只指挥自己的单位，不碰电脑盟友的。
-- **副驾**：敌人主基地取地图对面最近的出生点；用查过的种子时，你们这边空着的出生点不当成敌人的。
-- **开局窗口**：我方的 + 能凑出 3v3（两行盟友，见开局窗口一节）；敌方几行下面有一行字提醒电脑的种族要么都随机、要么都指定。
+- **副驾**：SC2 告诉它别的每一家的出生点，盟友的也在里面；它只留敌人的（`keep_enemy_starts`），所以敌人主基地是最近的敌人出生点，在地图对面，你们这边空着的出生点不会当成敌人的。
+- **开局窗口**：我方的 + 能凑出 3v3（两行盟友，见开局窗口一节）。
 - **还没做**：4v4。
 ## 聊天命令
 

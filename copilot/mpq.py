@@ -82,9 +82,9 @@ def encrypt(data: bytes, key: int) -> bytes:
 Store = Callable[[bytes], tuple[bytes, int]]  # a file's contents -> stored bytes, block flags
 
 
-def single_unit(data: bytes) -> tuple[bytes, int]:
+def single_unit(data: bytes, level: int = 9) -> tuple[bytes, int]:
     """Whole, zlib-compressed when that is smaller (how this writes every file)."""
-    packed = bytes([ZLIB]) + zlib.compress(data, 9)
+    packed = bytes([ZLIB]) + zlib.compress(data, level)
     if len(packed) < len(data):
         return packed, FILE_EXISTS | FILE_SINGLE_UNIT | FILE_COMPRESS
     return data, FILE_EXISTS | FILE_SINGLE_UNIT
@@ -137,11 +137,12 @@ def pack(files: Mapping[str, bytes], store: Store = single_unit) -> bytes:
     )
 
 
-def write(path: Path, files: Mapping[str, bytes]) -> None:
-    """The archive at `path` (written whole, then renamed into place)."""
+def write(path: Path, files: Mapping[str, bytes], level: int = 9) -> None:
+    """The archive at `path` (written whole, then renamed into place). `level`: zlib's, 9 the
+    smallest; a team map's launch copy takes 1 (copilot/start_pins.py: 0.3 s, not 1.8)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(path.name + ".part")
-    partial.write_bytes(pack(files))
+    partial.write_bytes(pack(files, lambda data: single_unit(data, level)))
     partial.replace(path)
 
 

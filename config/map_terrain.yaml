@@ -4,8 +4,9 @@
 # start), island. not: why not (open; a computer next door). Widths in cells, near: the
 # nearest other start by ground, worst over our starts. The window lists the 1v2 and
 # 1v3 maps that fit, in this order; the coach says once when you play one that does not.
-# far_1v3 (deviation 358): a 1v3 with every computer across, our side's starts measured
-# against theirs only; it fits `far` when the nearest is at least rules.far_min.
+# across (deviation 359): every computer across the map (a 1v2; a 1v3 on six or eight
+# start locations), each side's starts measured against the other side's only; `far`
+# when the nearest is at least rules.far_min. Such a lineup fits either way.
 rules: {choke_max: 9.5, rocks_shorter: 0.1, near_min: 60.0, far_min: 120.0}
 maps:
   FearandFaithLE:
@@ -29,6 +30,10 @@ maps:
       at: [49.5, 49.5]
     - start: [150.5, 148.5]
       at: [126.5, 122.5]
+    across:
+      near: 165.7
+      fits: [far]
+      not: ''
   RustBucketLE:
     starts: 4
     hosts: [1v2, 1v3]
@@ -50,6 +55,10 @@ maps:
       at: [135.5, 37.5]
     - start: [29.5, 123.5]
       at: [62.5, 121.5]
+    across:
+      near: 162.1
+      fits: [far]
+      not: ''
   AugustineFallLE:
     starts: 6
     hosts: [1v2, 1v3]
@@ -63,6 +72,10 @@ maps:
     fits: []
     not: a computer 30 away by ground
     chokes: []
+    across:
+      near: 169.1
+      fits: [far]
+      not: ''
   CanyonofTribulation:
     starts: 6
     hosts: [1v2, 1v3]
@@ -76,6 +89,10 @@ maps:
     fits: []
     not: a computer 28 away by ground
     chokes: []
+    across:
+      near: 120.4
+      fits: [far]
+      not: ''
   ConcordLE:
     starts: 8
     hosts: [1v2, 1v3]
@@ -89,6 +106,10 @@ maps:
     fits: []
     not: a computer 29 away by ground
     chokes: []
+    across:
+      near: 219.2
+      fits: [far]
+      not: ''
   FieldsofDeathCE:
     starts: 4
     hosts: [1v2, 1v3]
@@ -102,6 +123,10 @@ maps:
     fits: []
     not: a computer 27 away by ground
     chokes: []
+    across:
+      near: 184.0
+      fits: [far]
+      not: ''
   Flat128:
     starts: 4
     hosts: [1v2, 1v3]
@@ -115,6 +140,10 @@ maps:
     fits: []
     not: open
     chokes: []
+    across:
+      near: 101.8
+      fits: []
+      not: a computer 102 away by ground
   Flat48:
     starts: 4
     hosts: [1v2, 1v3]
@@ -128,6 +157,10 @@ maps:
     fits: []
     not: a computer 23 away by ground
     chokes: []
+    across:
+      near: 23.0
+      fits: []
+      not: a computer 23 away by ground
   Flat64:
     starts: 4
     hosts: [1v2, 1v3]
@@ -141,6 +174,10 @@ maps:
     fits: []
     not: a computer 38 away by ground
     chokes: []
+    across:
+      near: 37.8
+      fits: []
+      not: a computer 38 away by ground
   Flat96:
     starts: 4
     hosts: [1v2, 1v3]
@@ -154,6 +191,10 @@ maps:
     fits: []
     not: open
     chokes: []
+    across:
+      near: 69.8
+      fits: []
+      not: a computer 70 away by ground
   Floodplain:
     starts: 8
     hosts: [1v2, 1v3]
@@ -167,6 +208,10 @@ maps:
     fits: []
     not: a computer 35 away by ground
     chokes: []
+    across:
+      near: 217.7
+      fits: [far]
+      not: ''
   Megastructure:
     starts: 6
     hosts: [1v2, 1v3]
@@ -180,6 +225,10 @@ maps:
     fits: []
     not: a computer 22 away by ground
     chokes: []
+    across:
+      near: 174.8
+      fits: [far]
+      not: ''
   NewBedofChaosLE:
     starts: 4
     hosts: [1v2, 1v3]
@@ -193,6 +242,10 @@ maps:
     fits: []
     not: a computer 26 away by ground
     chokes: []
+    across:
+      near: 186.7
+      fits: [far]
+      not: ''
   OldEstate:
     starts: 8
     hosts: [1v2, 1v3]
@@ -206,6 +259,10 @@ maps:
     fits: []
     not: a computer 23 away by ground
     chokes: []
+    across:
+      near: 174.7
+      fits: [far]
+      not: ''
   OldSunTempleLE:
     starts: 4
     hosts: []
@@ -232,6 +289,10 @@ maps:
     fits: []
     not: a computer 23 away by ground
     chokes: []
+    across:
+      near: 166.3
+      fits: [far]
+      not: ''
   ReclamationLE:
     starts: 4
     hosts: [1v2, 1v3]
@@ -245,6 +306,10 @@ maps:
     fits: []
     not: open
     chokes: []
+    across:
+      near: 175.4
+      fits: [far]
+      not: ''
   RhoskallianLE:
     starts: 4
     hosts: [1v2, 1v3]
@@ -258,6 +323,10 @@ maps:
     fits: []
     not: a computer 34 away by ground
     chokes: []
+    across:
+      near: 218.0
+      fits: [far]
+      not: ''
   Riptide:
     starts: 8
     hosts: [1v2, 1v3]
@@ -271,7 +340,7 @@ maps:
     fits: []
     not: a computer 20 away by ground
     chokes: []
-    far_1v3:
+    across:
       near: 192.8
       fits: [far]
       not: ''
@@ -288,6 +357,10 @@ maps:
     fits: []
     not: a computer 22 away by ground
     chokes: []
+    across:
+      near: 181.6
+      fits: [far]
+      not: ''
   SentinelCE:
     starts: 6
     hosts: [1v2, 1v3]
@@ -301,6 +374,10 @@ maps:
     fits: []
     not: a computer 26 away by ground
     chokes: []
+    across:
+      near: 174.2
+      fits: [far]
+      not: ''
   Slowdive:
     starts: 8
     hosts: [1v2, 1v3]
@@ -314,7 +391,7 @@ maps:
     fits: []
     not: a computer 21 away by ground
     chokes: []
-    far_1v3:
+    across:
       near: 195.0
       fits: [far]
       not: ''
@@ -331,6 +408,10 @@ maps:
     fits: []
     not: a computer 25 away by ground
     chokes: []
+    across:
+      near: 189.4
+      fits: [far]
+      not: ''
   TuonelaLE:
     starts: 8
     hosts: [1v2, 1v3]
@@ -344,6 +425,10 @@ maps:
     fits: []
     not: a computer 27 away by ground
     chokes: []
+    across:
+      near: 201.7
+      fits: [far]
+      not: ''
   Ujari:
     starts: 6
     hosts: [1v2, 1v3]
@@ -357,6 +442,10 @@ maps:
     fits: []
     not: a computer 22 away by ground
     chokes: []
+    across:
+      near: 129.3
+      fits: [far]
+      not: ''
   UndercurrentLE:
     starts: 4
     hosts: [1v2, 1v3]
@@ -370,6 +459,10 @@ maps:
     fits: []
     not: a computer 28 away by ground
     chokes: []
+    across:
+      near: 177.6
+      fits: [far]
+      not: ''
   Voracity:
     starts: 6
     hosts: [1v2, 1v3]
@@ -383,8 +476,8 @@ maps:
     fits: []
     not: a computer 25 away by ground
     chokes: []
-    far_1v3:
-      near: 161.1
+    across:
+      near: 174.0
       fits: [far]
       not: ''
   WhitewaterLineLE:
@@ -400,6 +493,10 @@ maps:
     fits: []
     not: a computer 20 away by ground
     chokes: []
+    across:
+      near: 205.4
+      fits: [far]
+      not: ''
   Yellowjacket:
     starts: 4
     hosts: [1v2, 1v3]
@@ -413,3 +510,7 @@ maps:
     fits: []
     not: a computer 29 away by ground
     chokes: []
+    across:
+      near: 184.8
+      fits: [far]
+      not: ''

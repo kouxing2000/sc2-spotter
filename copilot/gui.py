@@ -125,10 +125,8 @@ from copilot.config import (
     RACE_NAMES,
     RANDOM,
     REPO_ROOT,
-    SEEDED_MODES,
     TEAM_SIDES,
     TEAMMATE,
-    TEAMMATE_MODES,
     TEAMMATE_RACES,
     allies_in,
     hotkey_label,
@@ -2072,14 +2070,10 @@ class LauncherWindow:
         # how this lineup's maps place the players: under the enemies' rows, where there is
         # room across (the map card is as narrow as its preview)
         lineup = ""
-        if mode in TEAMMATE_MODES:  # the map moves you and the teammate (deviation 330)
-            lineup = t("teammate_starts")  # the computers across (deviation 349)
-        elif mode in SEEDED_MODES:  # checked seeds start the Computer allies (deviation 357)
-            lineup = t("seeded_starts")
-        elif mode in ALONE:  # the maps you can hold only (deviation 315)
+        if mode in ALONE:  # the maps you can hold only (deviation 315)
             lineup = t("alone_maps")
-        elif mode != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)
-            lineup = t("random_starts")
+        elif mode != ONE_V_ONE:  # every start pinned at launch (deviation 359)
+            lineup = t("pinned_starts")
         self.lineup_note.configure(text=lineup)
         if lineup:
             self.lineup_note.grid()
