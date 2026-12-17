@@ -40,6 +40,7 @@ from copilot.telemetry.summary import format_summary
 GATHER = AbilityId.HARVEST_GATHER_SCV.value
 DEPOT = AbilityId.TERRANBUILD_SUPPLYDEPOT.value
 MOVE = AbilityId.MOVE_MOVE.value
+AMOVE = AbilityId.ATTACK_ATTACK.value
 GROUP_POINT = (45.0, 40.0)
 MINERALS = {900: (25.0, 30.0), 901: (25.0, 32.0)}
 OFF = {"mode": "off"}
@@ -127,10 +128,8 @@ def test_auto_supply_takes_the_next_nearest_miner() -> None:
     assert [(e["tag"], e["behavior"], e["what"]) for e in left] == [(2, "auto_supply", "pick")]
 
 
-def test_his_group_order_on_the_selected_builder_is_answered_once_he_lets_go() -> None:
-    """Steven's group-order rule ("No, keep helping": the build order sent again; tests/
-    test_macro.py) waits while he has the builder selected: sent once he selects something
-    else, while the lease lasts (auto_supply: 8 s)."""
+def builder_game() -> tuple[Game, int]:
+    """auto_supply alone, three mining SCVs; the depot order sent and shown on its builder."""
     game = Game(cfg({"auto_supply": {"mode": "auto"}}))
     game.add(cc(), *(scv(t, (32.0 + t, 32.0), gathering=True) for t in (1, 2, 3)))
     game.minerals, game.supply, game.mineral_fields = 150, (12, 15), MINERALS
@@ -140,16 +139,42 @@ def test_his_group_order_on_the_selected_builder_is_answered_once_he_lets_go() -
     _, sent = game.tick()
     (builder,) = [t for t, c in sent if c.ability_id == DEPOT]
     game.tick()  # the order shows on the builder
-    for tag in (1, 2, 3):  # he box-selects the three and moves them
-        game.own[tag] = replace(game.own[tag], orders=(OrderView(MOVE, None, GROUP_POINT),))
-    game.human = [observed(game.loop, MOVE, [1, 2, 3], GROUP_POINT)]
+    return game, builder
+
+
+def group_order_on_the_three(game: Game, ability: int) -> None:
+    """He box-selects the three and gives them `ability` on GROUP_POINT."""
+    for tag in (1, 2, 3):
+        game.own[tag] = replace(game.own[tag], orders=(OrderView(ability, None, GROUP_POINT),))
+    game.human = [observed(game.loop, ability, [1, 2, 3], GROUP_POINT)]
     game.selected = {1, 2, 3}
+
+
+def test_his_group_amove_on_the_selected_builder_is_answered_once_he_lets_go() -> None:
+    """Steven's group-order rule ("No, keep helping": the build order sent again; tests/
+    test_macro.py; since deviation 355 for a group a-move on the ground only) waits while he
+    has the builder selected: sent once he selects something else, while the lease lasts
+    (auto_supply: 8 s)."""
+    game, builder = builder_game()
+    group_order_on_the_three(game, AMOVE)
     for _ in range(4):
         assert game.tick()[1] == []
     assert game.copilot.manager.leases[builder].behavior == "auto_supply"  # kept, waiting
     game.selected = set()
     _, sent = game.tick()
     assert sent == [(builder, Command(DEPOT, target_point=(34.0, 34.0)))]
+
+
+def test_his_group_move_takes_the_selected_builder_back() -> None:
+    """A group move is his at once (Steven, 2026-12-17, "Right-click gives back"; deviation
+    355): the builder's lease ends, and nothing is sent to the three while he holds them."""
+    game, builder = builder_game()
+    group_order_on_the_three(game, MOVE)
+    for _ in range(4):
+        assert all(tag not in (1, 2, 3) for tag, _ in game.tick()[1])
+    assert builder not in game.copilot.manager.leases
+    taken = game.telemetry.of("group_order_taken")
+    assert [(e["tag"], e["behavior"]) for e in taken] == [(builder, "auto_supply")]
 
 
 def test_auto_gas_takes_three_others() -> None:

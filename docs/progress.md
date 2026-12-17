@@ -13306,6 +13306,7 @@ Steven（2026-12-17）：“有时候怎么硬拉我的兵都拉不动。我的�
 - `tests/test_macro.py`：整组 A 地板时 SCV、探机照旧先造再跟他走；整组移动、右键时造的农民被抢回，另一个农民去造。
 - `tests/test_race_zerg_macro.py`、`tests/test_race_zerg_queens.py`：整组 A 地板保留注卵、菌毯的租约；整组移动抢回女王。
 - `tests/test_takeback.py`：四个共用任务、`heading` 认 A 地板的恢复、三个场景关掉抢回退避、larva 一轮先命令再腾地方。
+- `tests/test_selected_worker.py`：他选中造补给的 SCV 时整组 A 地板，副驾等他放开再重发造的指令（原来的测试用的是整组移动，改成 A 地板）；整组移动直接抢回，选中的三个都不发命令。
 - `tests/test_config.py`：新配置项的默认值、写错名字报错。
 
 **场景**（都无人值守、窗口模式，run 目录在这个 worktree 的 `runs\` 下）
@@ -13332,3 +13333,7 @@ Steven（2026-12-17）：“有时候怎么硬拉我的兵都拉不动。我的�
   - `hints`（`scenario-hints-terran-20261217-094154`，29 秒），整组采气；
   - `group`（`-094244`，30 秒），移动选中的兵。
 - 没跑：`protoss_build`、`zerg_build` 和模拟对局（sim）。它们的整组右键是把采矿的农民派去采气，那些农民没被租；现在只是多记一次规则 4。这几个场景都长。
+
+**检查**（rebase 到 master 0d88d2b 以后）：`ruff check`、`ruff format --check`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过，pytest 2940 个全过（81 秒）。
+
+**没做的**：没在 Steven 的对局里看过。下次他玩时可以看摘要里的 “group orders that took a lease back”：他右键拉兵，副驾应该当场放手。
