@@ -1442,6 +1442,22 @@ cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
 
 **告诉 Claude**：你进攻的时候它的坦克有没有跟上、到了有没有架起来；门口是不是还留着几辆；它满人口以后有没有自己出去推、推完有没有回家；坦克走在路上会不会堵住你的部队或者走散。
 
+## 【需人工】3v3：你 + 队友 + 电脑盟友，或你 + 两个电脑盟友（2026-12-17，偏差 355）
+
+你选了“两个 3v3 先做”。地图是 Slowdive（`Slowdive_3v3_teammate`、`Slowdive_3v3`，已经生成在 `Maps\Teams`）。电脑挪不动，所以开局用查过的种子，让电脑盟友在你们这边、三个敌人在对面；带队友那张图把你和队友挪到电脑盟友旁边，另一张把你挪到两个电脑盟友那边。开局窗口还没有 3v3（等加号菜单能选两种盟友，偏差 353），先用命令行。代码在分支 `claude/2v2-teammate`，在它的工作目录里跑：
+
+```powershell
+.venv\Scripts\copilot.exe play --mode 3v3 --teammate --race protoss --vs random --difficulty Medium
+```
+
+```powershell
+.venv\Scripts\copilot.exe play --mode 3v3 --race protoss --vs random --difficulty Medium
+```
+
+（第一条：你、人族队友、一个随机电脑盟友；第二条：你和两个随机电脑盟友。电脑都选随机或都指定种族才有查过的种子；混着选会打印一行提醒，出生点就是 SC2 随机给的。）详情见 `docs/progress.md` 的偏差 355。
+
+**告诉 Claude**：开局你是不是跟盟友在同一边、敌人都在对面；电脑盟友打得正不正常（造兵、扩张、进攻）；队友会不会去指挥电脑盟友的兵（应该不会）；副驾指的敌人基地对不对。
+
 ## 【需人工】R1：SC2 菜单里的“重新开始”之后副驾能不能接上（2026-12-16）
 
 你在 `copilot play` 里用菜单“重新开始”时副驾报错、SC2 被关（`runs/20261216-104423`）。spike R1（`docs/spike-results.md` 的“R1”，`docs/restart-spikes/README.md`）测到：副驾自己发 API 重开能用（1v1 约 5 秒、2v3 约 8 秒，窗口不关）；断开后重连也能用。只差一件无人值守测不了的事：菜单“重新开始”之后，SC2 还接不接受新连接、重开的那局能不能接上。这是一个 spike 脚本，不是副驾本身（它什么指令都不发），一局 Simple64，大约 3 分钟。在有 `docs\restart-spikes\` 的工作目录里跑：

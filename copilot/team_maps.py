@@ -107,7 +107,7 @@ from itertools import combinations
 from pathlib import Path
 
 from copilot import mpq
-from copilot.config import TEAMMATE_MODES, WITH_TEAMMATE
+from copilot.config import MOVED_MODES, TEAMMATE_MODES, WITH_TEAMMATE
 from copilot.map_preview import (
     PLAYER_ROW,
     POSITION,
@@ -389,16 +389,102 @@ def _rally_lines() -> list[str]:
 PAIR_NEAR = 36.0
 
 
-def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
+def place_funcs(
+    starts: Sequence[tuple[float, float]], first_enemy: int = 3, mate: bool = True
+) -> list[str]:
     """Galaxy (deviation 330): our team to the two neighboring start locations (PAIR_NEAR)
-    that no Computer has, farthest from the nearest Computer's start; we keep ours and the
-    teammate its own when that is as good. No such pair: the teammate to the free start
+    that no Computer has, farthest from the nearest enemy's start (players `first_enemy` on;
+    3v3: 4, the Computer ally, player 3, only takes its start: deviation 355); we keep ours and
+    the teammate its own when that is as good. No such pair: the teammate to the free start
     nearest ours, if that is nearer than its own. Player 1's camera follows it. A Computer is
-    never moved (spike S10s)."""
+    never moved (spike S10s). Not `mate` (3v3 with two Computer allies, players 2 and 3): we
+    alone, to the free start farthest from the nearest enemy (PLACE_ONE_MARKER). 2v3 and 2v4
+    (`first_enemy` 3) carry FAR_STARTS_MARKER."""
+    if not mate:
+        return [*_place_helpers(), *_place_one(starts, first_enemy)]
+    n = len(starts)
+    head = [FAR_STARTS_MARKER] if first_enemy == 3 else []
+    return [*head, PAIR_MARKER, *_place_helpers(), *_place_pair(starts, first_enemy, n)]
+
+
+PAIR_MARKER = "// our team's starts: the free pair farthest from the Computers (copilot.team_maps)"
+PLACE_ONE_MARKER = (
+    "// our start: the free one farthest from the enemies, by our Computer allies "
+    "(copilot.team_maps)"
+)
+
+
+def _place_one(starts: Sequence[tuple[float, float]], first_enemy: int) -> list[str]:
+    """gf_CopilotPlaceTeam for player 1 alone: every other player's start is taken (2 and 3 are
+    Computer allies), the enemies' (`first_enemy` on) measured."""
     n = len(starts)
     out = [
-        FAR_STARTS_MARKER,
-        "// our team's starts: the free pair farthest from the Computers (copilot.team_maps)",
+        PLACE_ONE_MARKER,
+        "void gf_CopilotPlaceTeam () {",
+        f"    point[{n}] s;",
+        f"    bool[{n}] free;",
+        f"    fixed[{n}] safe;",
+        "    int i;",
+        "    int p;",
+        "    int bi;",
+        "    fixed d;",
+        "    fixed score;",
+        "    fixed best;",
+        "    point ours;",
+        "    unitgroup g1;",
+        "    ours = PlayerStartLocation(1);",
+    ]
+    out += [f"    s[{i}] = Point({x:.1f}, {y:.1f});" for i, (x, y) in enumerate(starts)]
+    out += [
+        "    i = 0;",
+        f"    while (i < {n}) {{",
+        "        free[i] = true;",
+        "        safe[i] = 1000.0;",
+        "        p = 2;",
+        "        while (p <= 15) {",
+        "            if (PlayerStatus(p) == c_playerStatusActive) {",
+        "                d = DistanceBetweenPoints(PlayerStartLocation(p), s[i]);",
+        "                if (d < 2.0) {",
+        "                    free[i] = false;",
+        "                }",
+        f"                if (p >= {first_enemy} && d < safe[i]) {{",
+        "                    safe[i] = d;",
+        "                }",
+        "            }",
+        "            p = p + 1;",
+        "        }",
+        "        i = i + 1;",
+        "    }",
+        "    best = -1.0;",
+        "    bi = -1;",
+        "    i = 0;",
+        f"    while (i < {n}) {{",
+        "        if (free[i]) {",
+        "            score = safe[i];",
+        "            if (DistanceBetweenPoints(s[i], ours) < 2.0) {",
+        "                score = score + 0.5;",
+        "            }",
+        "            if (score > best) {",
+        "                best = score;",
+        "                bi = i;",
+        "            }",
+        "        }",
+        "        i = i + 1;",
+        "    }",
+        "    g1 = UnitGroup(null, 1, RegionEntireMap(), UnitFilter(0, 0, 0, 0), 0);",
+        "    if (bi >= 0 && DistanceBetweenPoints(s[bi], ours) > 2.0) {",
+        "        gf_CopilotMoveGroup(g1, ours, s[bi]);",
+        "        CameraPan(1, s[bi], 0.0, -1, 10.0, false);",
+        "    }",
+        "}",
+        "",
+    ]
+    return out
+
+
+def _place_helpers() -> list[str]:
+    """gf_CopilotFieldNear and gf_CopilotMoveGroup, which both placings use."""
+    return [
         "unit gf_CopilotFieldNear (point p) {",
         "    unitgroup g;",
         "    int i;",
@@ -452,6 +538,12 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
         "    }",
         "}",
         "",
+    ]
+
+
+def _place_pair(starts: Sequence[tuple[float, float]], first_enemy: int, n: int) -> list[str]:
+    """gf_CopilotPlaceTeam for us and the teammate (place_funcs)."""
+    out = [
         "void gf_CopilotPlaceTeam () {",
         f"    point[{n}] s;",
         f"    bool[{n}] free;",
@@ -484,7 +576,9 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
         "                if (d < 2.0) {",
         "                    free[i] = false;",
         "                }",
-        "                if (d < safe[i]) {",
+        "                if (d < safe[i]) {"
+        if first_enemy == 3
+        else f"                if (p >= {first_enemy} && d < safe[i]) {{",
         "                    safe[i] = d;",
         "                }",
         "            }",
@@ -573,7 +667,7 @@ def team_script(
         if script.count(anchor) != 1:
             raise ValueError(f"{SCRIPT}: expected one {anchor} (the melee initialization)")
     lines = script.split(newline)
-    if teammate and sum(1 for line in lines if line.startswith(FUNC_ANCHOR)) != 1:
+    if (teammate or starts) and sum(1 for line in lines if line.startswith(FUNC_ANCHOR)) != 1:
         raise ValueError(f"{SCRIPT}: expected one {FUNC_ANCHOR} (the melee initialization)")
     out = []
     for line in lines:
@@ -596,7 +690,10 @@ def team_script(
             out += [line, indent + PLACE_CALL]
         elif teammate and line.startswith(FUNC_ANCHOR):
             bank = bank_funcs(workers=bool(starts))  # 2v3, 2v4: the workers too (S10aa)
-            out += [*DESELECT_FUNCS, *bank, *(place_funcs(starts) if starts else []), line]
+            place = place_funcs(starts, len(teams[0]) + 1) if starts else []
+            out += [*DESELECT_FUNCS, *bank, *place, line]
+        elif starts and line.startswith(FUNC_ANCHOR):  # 3v3, two Computer allies: we alone
+            out += [*place_funcs(starts, len(teams[0]) + 1, mate=False), line]
         else:
             out.append(line)
     return newline.join(out)
@@ -755,8 +852,13 @@ def make_team_map(source: Path, kind: str, maps_dir: Path, teammate: bool = Fals
     if SCRIPT not in files:
         raise ValueError(f"{source.stem}: no {SCRIPT}")
     script = files[SCRIPT].decode("utf-8")
-    # 2v3, 2v4: every start location on the far side; the script keeps the source's
-    objects = far_side_starts(files, source.stem, players) if kind in TEAMMATE_MODES else []
+    # 2v3, 2v4: every start location on the far side; the script keeps the source's. 3v3: the
+    # source's, where the script moves us (and the teammate) next to the Computer allies
+    objects: list[Point] = []
+    if kind in TEAMMATE_MODES:
+        objects = far_side_starts(files, source.stem, players)
+    elif kind in MOVED_MODES:
+        objects = start_points(files.get("Objects", b""))
     files[SCRIPT] = team_script(script, teams, kind, teammate, objects).encode("utf-8")
     target = maps_dir / TEAMS_FOLDER / f"{team_map_name(source.stem, kind, teammate)}.SC2Map"
     mpq.write(target, files)

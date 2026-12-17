@@ -217,6 +217,8 @@ nightly:
         covers: [idle_worker, idle_worker.balance]
       - teammate_attack: scenario teammate_attack  # the Terran teammate goes with your attack, tanks too but the home ones, comes back, and pushes on its own near max (Steven 2026-12-16: "跟我打+满人口自己推"; deviation 351)
         covers: [teammate]
+      - team_3v3: scenario team_3v3  # 3v3: you + teammate + a computer ally, and you + two computer allies, against three; checked seeds put the allies on our side (2026-12-17; deviation 355)
+        covers: [teammate]
       - teammate_dry: scenario teammate_dry  # 2v4: the teammate's main mined out, its idle SCVs mine at its natural, none walks across the map (2026-12-16; deviation 350)
         covers: [teammate]
       - zerg_lowhp: scenario zerg_lowhp

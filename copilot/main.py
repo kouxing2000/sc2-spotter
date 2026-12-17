@@ -265,6 +265,7 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
     if len(opponents) != size:
         raise TeamError(f"--vs: {size} opponents in {mode}, not {len(opponents)}")
     allies = parse_specs(ally_text, difficulty, ai_build)
+    given = len(allies)  # 3v3 with the teammate: one names its race, two its and the Computer's
     if allies and not n_allies:
         raise TeamError(f"--ally: none in {mode} (you alone against {size})")
     if len(allies) == 1:
@@ -273,12 +274,18 @@ def _lineup_changes(args: argparse.Namespace, cfg: Any) -> dict[str, Any]:
         allies = [a.model_dump() for a in cfg.game.allies]
     if allies and len(allies) != n_allies:
         raise TeamError(f"--ally: {n_allies} in {mode}, not {len(allies)}")
-    if teammate:  # 2v2: Protoss, 2v3 and 2v4: Terran, unless --ally names the race
-        default = "terran" if mode in TEAMMATE_MODES else "protoss"
+    if teammate:  # 2v2: Protoss, 2v3, 2v4 and 3v3: Terran, unless --ally names the race
+        default = "protoss" if mode == "2v2" else "terran"
         base = allies[0] if allies and ally_text else {"race": default}
         if base.get("race") == "random":
             base = {**base, "race": default}
-        allies = [{**base, "controller": "teammate"}]
+        # 3v3 (deviation 355): the teammate is player 2, the other allies Computers: as --ally
+        # names them (its second spec on), as saved, or random ones
+        if (ally_text and given > 1) or (not ally_text and allies):
+            computers = [{**a, "controller": "computer"} for a in allies[1:]]
+        else:
+            computers = [{"race": "random", "difficulty": difficulty}] * (n_allies - 1)
+        allies = [{**base, "controller": "teammate"}, *computers]
     out.update(mode=mode, opponents=opponents)
     if allies:
         out["allies"] = allies
@@ -541,10 +548,13 @@ def _cmd_maps(args: argparse.Namespace) -> int:
         print(f"could not make it: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     print(f"made {made}")
+    mode = "" if args.teams == "2v2" else f"--mode {args.teams} "  # --teammate alone: 2v2
     if args.teammate or args.teams in TEAMMATE_MODES:
-        print(f"  player 2 is the copilot's teammate; play it with --teammate --map {made.stem}")
+        print(
+            f"  player 2 is the copilot's teammate; play it with {mode}--teammate --map {made.stem}"
+        )
     else:
-        print(f"  {sides(TEAMS[args.teams])}; play it with --map {made.stem}")
+        print(f"  {sides(TEAMS[args.teams])}; play it with {mode}--map {made.stem}")
     return 0
 
 

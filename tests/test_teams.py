@@ -242,8 +242,8 @@ def test_the_map_a_mode_needs(tmp_path: Path) -> None:
     assert "free-for-all" in str(teams.map_problem("2v2", "Simple64", melee))
     assert "a melee map" in str(teams.map_problem("2v2", "Flat64", plain))
     assert "makes player 2, the opponent, our ally" in str(teams.map_problem("1v1", "x", two))
-    assert "none yet" in str(teams.map_problem("3v3", "Flat64_2v2", two))
-    assert "8 start locations" in str(teams.map_problem("4v4", "x", None))
+    assert "is a 2v2 team map" in str(teams.map_problem("3v3", "Flat64_2v2", two))
+    assert "not played yet" in str(teams.map_problem("4v4", "x", None))  # deviation 355
 
 
 def test_a_team_map_without_slots_for_everyone_is_refused_before_sc2(tmp_path: Path) -> None:
@@ -261,11 +261,11 @@ def test_a_team_map_without_slots_for_everyone_is_refused_before_sc2(tmp_path: P
 
 def test_the_runner_refuses_before_sc2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def no_preflight(name: str) -> None:
-        raise AssertionError("3v3 is refused before the preflight")
+        raise AssertionError("4v4 is refused before the preflight")
 
     monkeypatch.setattr(runner, "require", no_preflight)
     with pytest.raises(SystemExit) as exc:
-        runner.run_copilot_game(config({"game": {"mode": "3v3"}}), realtime=False)
+        runner.run_copilot_game(config({"game": {"mode": "4v4"}}), realtime=False)
     assert exc.value.code == runner.EXIT_CONFIG_ERROR
     melee = team_map(tmp_path / "Melee", "Simple64.SC2Map", None)
     monkeypatch.setattr(runner, "require", lambda name: SimpleNamespace(map_path=melee))

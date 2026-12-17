@@ -345,6 +345,12 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "the Terran teammate joins Steven's attack with its tanks (but the home ones), comes "
         "home after, and pushes on its own near max supply (deviation 351)",
     ),
+    "team_3v3": (
+        "scenarios.team_3v3",
+        "3v3 on Slowdive, one short game per lineup on a checked seed: you, the teammate and a "
+        "Computer ally, then you and two Computer allies; allies on our side, enemies across, the "
+        "teammate commands only its own units (deviation 355)",
+    ),
     "teammate_dry": (
         "scenarios.teammate_dry",
         "2v4: the teammate's main mined out, idle SCVs made there: none walks across the map, "

@@ -47,7 +47,7 @@ uv run copilot images download               # --yes：不问；--overwrite：�
 | --- | --- | --- |
 | `--race` | `terran` `protoss` `zerg` `random` | `terran` |
 | `--vs` | `terran` `protoss` `zerg` `random`，或 `种族:难度:打法`（例如 `zerg:Hard:Rush`）；2v2 时每个对手一个，用逗号分开 | `zerg` |
-| `--mode` | `1v1` `1v2` `1v3` `2v2` `2v3` `2v4`（`3v3` `4v4` 还没有地图，会被拒绝） | `1v1` |
+| `--mode` | `1v1` `1v2` `1v3` `2v2` `2v3` `2v4` `3v3`（[3v3](#3v3)；`4v4` 暂时会被拒绝） | `1v1` |
 | `--ally` | 2v2 时你这边的电脑，`种族:难度:打法`（1v2、1v3 没有；2v3、2v4 是队友的种族，`terran` 或 `protoss`） | 随机种族，难度同第一个对手（2v3、2v4：`terran`） |
 | `--teammate` | （play、simtest、autotest）盟友是我们的队友，不是电脑：等于 `--mode 2v2`、神族盟友（`--ally terran` 是人族）、地图的队友版（[2v2](#2v2)）；还很早（T1）。2v3、2v4 总是带队友。开局窗口：2v2 盟友那一行的 **我们的队友** | 关 |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
@@ -134,6 +134,22 @@ uv run copilot play --mode 2v3 --race terran --ally protoss            # 反过�
 - **build**：神族在这里默认 `teamcarrier`，比 `masscarrier` 贪：队友守路口，所以早开三矿、三个星门，六个航母加空中攻击一级就出门。你打人族（队友神族）时用第一个对手的对局 build。
 - **对手**：同 1v2、1v3（默认 `Macro`）。
 
+
+## 3v3
+
+你和两个盟友打三个电脑，地图是 Slowdive（Steven 2026-12-17：“两个 3v3 先做”；偏差 355）。盟友可以是我们的队友加一个电脑，也可以是两个电脑。
+
+```powershell
+uv run copilot play --mode 3v3 --teammate --race protoss --vs random    # 你、队友（人族）和一个电脑盟友
+uv run copilot play --mode 3v3 --race protoss --vs random               # 你和两个电脑盟友
+uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友神族，电脑盟友虫族
+```
+
+- **地图**：`Maps\Teams\Slowdive_3v3`（两个电脑盟友）和 `Slowdive_3v3_teammate`（2 号是我们的队友），用 `uv run copilot maps make-team Slowdive 3v3` 和 `... 3v3 --teammate` 生成。跟 2v3、2v4 不一样，两边的出生点都留着：电脑盟友得出生在我们这边。
+- **谁出生在哪**：出生点是 SC2 随机给的，电脑又挪不动。所以开局用这张图查过的种子之一（`game.team_seeds`，spike S10ab）：这样电脑盟友在一边，三个敌人在另一边。队友那张图开局时脚本再把你和队友挪到电脑盟友那边两个相邻、离敌人最远的主基地。另一张图不挪你：它的种子本来就让你出生在盟友那边。种子表按种族分两份：电脑都随机，或者都指定种族。随机和指定混着选没有表：出生点由 SC2 随机给，可能有敌人出生在你们这边，`copilot play` 会提醒。用 `--seed` 给的种子不在表里，也一样提醒。
+- **队友**：跟 [2v3、2v4](#2v32v4) 一样。它只指挥自己的单位，不碰电脑盟友的。
+- **副驾**：敌人主基地取地图对面最近的出生点；用查过的种子时，你们这边空着的出生点不当成敌人的。
+- **还没做**：开局窗口要等加号菜单能选两种盟友（偏差 353）以后才有 3v3；4v4。
 ## 聊天命令
 
 在游戏聊天框里输入。只认以 `!` 开头的消息，见 [`copilot/control/chat.py`](../copilot/control/chat.py)。

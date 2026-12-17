@@ -47,8 +47,8 @@ This is what the start window runs in the end (the line **Command ▸** unfolds)
 | --- | --- | --- |
 | `--race` | `terran` `protoss` `zerg` `random` | `terran` |
 | `--vs` | `terran` `protoss` `zerg` `random`, or `race:difficulty:style` (for example `zerg:Hard:Rush`); in 2v2 one per opponent, separated by commas | `zerg` |
-| `--mode` | `1v1` `1v2` `1v3` `2v2` `2v3` `2v4` (`3v3` and `4v4` have no maps yet and are refused) | `1v1` |
-| `--ally` | your computer ally in 2v2, `race:difficulty:style` (none in 1v2, 1v3; in 2v3 and 2v4 the teammate's race, `terran` or `protoss`) | a random race, the first opponent's difficulty (2v3, 2v4: `terran`) |
+| `--mode` | `1v1` `1v2` `1v3` `2v2` `2v3` `2v4` `3v3` ([3v3](#3v3); `4v4` is refused for now) | `1v1` |
+| `--ally` | your computer ally in 2v2, `race:difficulty:style` (none in 1v2, 1v3; in 2v3 and 2v4 the teammate's race, `terran` or `protoss`; in 3v3 with `--teammate` the first is the teammate's race, the second the computer ally's) | a random race, the first opponent's difficulty (2v3, 2v4, 3v3's teammate: `terran`) |
 | `--teammate` | (play, simtest, autotest) the ally is our teammate, not the computer: means `--mode 2v2`, a Protoss ally (`--ally terran`: Terran) and the map's teammate version ([2v2](#2v2)); early (T1). 2v3 and 2v4 always have it. In the start window: **Copilot's teammate** on the 2v2 ally row | off |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
@@ -133,6 +133,22 @@ uv run copilot play --mode 2v3 --race terran --ally protoss            # the oth
 - **The teammate** (as in [2v2](#2v2): you cannot select its units; `MATE: ...` on the screen): Terran, a depot, barracks, refinery, the natural at 19, a factory with a tech lab, a bunker in front of its newest base, siege tanks sieged there in rows, marines in the bunker and the rest with it, more factories and command centers, an engineering bay and a turret a base once it sees enemy air (`teammate.terran`). It defends its bases and yours. It joins your attack while your army is out at an enemy base or fight and worth 1.2 times the enemies there (`teammate.army.join_above`), and goes home when your army does. At 190 supply (`teammate.army.push_supply`) it attacks on its own, and comes home to rebuild once its army out is below 60 supply (`teammate.army.push_until`). Either way its whole army goes, siege tanks too, except 4 that stay at the front (`teammate.terran.home_tanks`). The tanks drive unsieged, siege where an enemy on the ground comes within 13, and unsiege again once none is within 16 (`teammate.terran.unsiege_at`). An attack on its bases or yours still brings it home first. Its line on the screen says `attack (join)` or `attack (push)`. `--ally protoss` gives the 2v2 Protoss teammate, which attacks on its own (`teammate.role`: `auto`, `attack`, `defend`).
 - **Build**: Protoss's default here is `teamcarrier`, a greedier `masscarrier`: the teammate holds the way in, so the early third, three stargates, and the fleet moves out with six carriers and +1 air weapons. As Terran (the teammate Protoss) the first opponent's matchup build is used.
 - **Opponents**: as in 1v2 and 1v3 (`Macro` unless you say otherwise).
+
+## 3v3
+
+You and two allies against three computers on Slowdive (Steven, 2026-12-17: "Both 3v3s first"; deviation 355). The allies are either our teammate and a computer, or two computers.
+
+```powershell
+uv run copilot play --mode 3v3 --teammate --race protoss --vs random    # you, the teammate (Terran) and a computer ally
+uv run copilot play --mode 3v3 --race protoss --vs random               # you and two computer allies
+uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # the teammate Protoss, the computer ally Zerg
+```
+
+- **Maps**: `Maps\Teams\Slowdive_3v3` (two computer allies) and `Slowdive_3v3_teammate` (our teammate is player 2), made by `uv run copilot maps make-team Slowdive 3v3` and `... 3v3 --teammate`. Unlike 2v3 and 2v4, both sides keep their start locations: a computer ally must start on our side.
+- **Where everyone starts**: SC2 gives the start locations at random, and a computer cannot be moved. So the game takes one of the seeds checked for the map (`game.team_seeds`, spike S10ab): SC2 then puts the computer allies on one side and the three enemies on the other. On the teammate's map, the script then moves you and the teammate to two neighboring mains on the computer ally's side, the farthest from the enemies. On the other map you are not moved: its seeds also start you on your allies' side. The seed lists are per race choice: all computers random, or all set. A mix of random and set races has no list: SC2 places everyone and an enemy may start on your side, and `copilot play` says so. A seed you give with `--seed` that is not on the list gets the same warning.
+- **The teammate**: as in [2v3, 2v4](#2v3-2v4). It commands only its own units, never the computer ally's.
+- **The copilot**: the enemy main is the nearest start across the map, and on a checked seed the empty starts on your side are not taken for enemy ones.
+- **Not yet**: the start window offers 3v3 once its + menu has both kinds of ally (deviation 353); 4v4.
 
 ## Chat commands
 

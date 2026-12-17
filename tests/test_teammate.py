@@ -326,8 +326,8 @@ def test_make_a_teammate_map(tmp_path: Path) -> None:
     assert "turns player 2's AI off" in str(teams.map_problem("2v2", made.stem, made))
     plain = make_team_map(source, "2v2", tmp_path)
     assert "needs a teammate map" in str(teams.map_problem("2v2", plain.stem, plain, teammate=True))
-    with pytest.raises(ValueError, match="one of 2v2, 2v3, 2v4"):
-        make_team_map(source, "3v3", tmp_path, teammate=True)
+    with pytest.raises(ValueError, match="one of 2v2, 2v3, 2v4, 3v3"):
+        make_team_map(source, "1v3", tmp_path, teammate=True)
     assert teams.teammate_map("Flat64_2v2") == "Flat64_2v2_teammate"
     assert teams.teammate_map("Flat64_2v2_teammate") == "Flat64_2v2_teammate"
 
@@ -363,8 +363,10 @@ def test_the_command_line_teammate() -> None:
 # ---------------------------------------------------------------- its commands
 
 
-def add(bot: FakeBot, tag: int, alliance: int) -> None:
-    proto = raw_pb2.Unit(tag=tag, unit_type=UnitTypeId.ZEALOT.value, alliance=alliance)
+def add(bot: FakeBot, tag: int, alliance: int, owner: int | None = None) -> None:
+    """A zealot; an ally's is player 2's (the teammate's) unless `owner` says."""
+    owner = owner if owner is not None else 2 if alliance == raw_pb2.Ally else 0
+    proto = raw_pb2.Unit(tag=tag, unit_type=UnitTypeId.ZEALOT.value, alliance=alliance, owner=owner)
     bot.all_units.append(Unit(proto, bot))  # type: ignore[arg-type]
 
 
@@ -417,6 +419,7 @@ def marker(bot: FakeBot, tag: int, life_max: float, life: float) -> None:
         tag=tag,
         unit_type=UnitTypeId.INVISIBLETARGETDUMMY.value,
         alliance=raw_pb2.Ally,
+        owner=2,
         health_max=life_max,
         health=life,
     )
@@ -672,10 +675,12 @@ class Base:
         self.next_tag += 1
         field = kind == UnitTypeId.MINERALFIELD
         alliance = fields.pop("alliance", raw_pb2.Neutral if field else raw_pb2.Ally)
+        owner = fields.pop("owner", 2 if alliance == raw_pb2.Ally else 1)  # 2: the teammate
         proto = raw_pb2.Unit(
             tag=self.next_tag,
             unit_type=kind.value,
             alliance=alliance,
+            owner=owner,
             pos=common_pb2.Point(x=x, y=y),
             build_progress=1.0,
             mineral_contents=900 if field else 0,
@@ -685,7 +690,7 @@ class Base:
         self.bot.all_units.append(unit)  # a field too: an order's target (the sink looks there)
         if field:
             self.bot.mineral_field.append(unit)  # type: ignore[attr-defined]
-        if alliance == raw_pb2.Ally:
+        if alliance == raw_pb2.Ally and owner == 2:
             self.mate.tags = self.mate.tags | {unit.tag}
         return unit
 
@@ -695,7 +700,7 @@ class Base:
         self.bot.all_units.remove(field)
 
     def mine(self) -> list[Any]:
-        return [u for u in self.bot.all_units if u.alliance == raw_pb2.Ally]
+        return [u for u in self.bot.all_units if u.alliance == raw_pb2.Ally and u.owner_id == 2]
 
     def sent(self) -> list[tuple[int, AbilityId, int | None]]:
         """(unit, ability, target tag) of what went to the game."""
@@ -723,6 +728,29 @@ def test_a_dry_base_sends_its_workers_on_to_the_next_one() -> None:
     for field in list(b.bot.mineral_field):  # type: ignore[attr-defined]
         b.gone(field)
     assert b.mate._field_near(b.bot, scv) is None  # every base dry: nowhere to go
+
+
+def test_a_computer_allys_units_are_not_its_own() -> None:
+    """3v3 (deviation 355): player 3 is a Computer ally, an ally to us as player 2 is. Its units
+    are not the teammate's to command, its town halls not the teammate's to mine at; the
+    copilot still counts them among the allies (enemy starts, creep)."""
+    bot = FakeBot()
+    add(bot, 1, raw_pb2.Self)
+    add(bot, 2, raw_pb2.Ally)  # the teammate's
+    add(bot, 3, raw_pb2.Ally, owner=3)  # the Computer ally's
+    marker(bot, 4, BANK_LIFE + 1, 56)
+    mine, bank, _ = split_bank(bot.all_units)
+    assert [u.tag for u in mine] == [2] and bank == {"minerals": 55}
+    assert [u.tag for u in teams.ally_units(bot)] == [2, 3]
+    b = Base()
+    b.add(UnitTypeId.COMMANDCENTER, 100.0, 100.0, owner=3)  # the Computer ally's main
+    b.add(UnitTypeId.MINERALFIELD, 100.0, 106.0)
+    b.add(UnitTypeId.COMMANDCENTER, 140.0, 100.0)  # the teammate's, farther off
+    far = b.add(UnitTypeId.MINERALFIELD, 140.0, 106.0)
+    scv = b.add(UnitTypeId.SCV, 101.0, 100.0)
+    assert b.mate._field_near(b.bot, scv) == far.tag
+    assert {u.owner_id for u in b.mine()} == {2} and len(b.mine()) == 2
+    assert not b.mate.owns(b.bot.all_units[0].tag)  # its town hall: no lease, no command
 
 
 def test_an_idle_worker_by_its_refinery_is_idle() -> None:
