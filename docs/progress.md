@@ -13334,6 +13334,6 @@ Steven（2026-12-17）：“有时候怎么硬拉我的兵都拉不动。我的�
   - `group`（`-094244`，30 秒），移动选中的兵。
 - 没跑：`protoss_build`、`zerg_build` 和模拟对局（sim）。它们的整组右键是把采矿的农民派去采气，那些农民没被租；现在只是多记一次规则 4。这几个场景都长。
 
-**检查**（rebase 到 master 0d88d2b 以后）：`ruff check`、`ruff format --check`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过，pytest 2940 个全过（81 秒）。
+**检查**（rebase 到 master 4ea2c93，偏差 356 以后）：`ruff check`、`ruff format --check`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过，pytest 2953 个全过（117 秒）。场景是在 rebase 以前跑的。
 
 **没做的**：没在 Steven 的对局里看过。下次他玩时可以看摘要里的 “group orders that took a lease back”：他右键拉兵，副驾应该当场放手。
