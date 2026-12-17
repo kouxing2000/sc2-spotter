@@ -4,7 +4,9 @@
 # start), island. not: why not (open; a computer next door). Widths in cells, near: the
 # nearest other start by ground, worst over our starts. The window lists the 1v2 and
 # 1v3 maps that fit, in this order; the coach says once when you play one that does not.
-rules: {choke_max: 9.5, rocks_shorter: 0.1, near_min: 60.0}
+# far_1v3 (deviation 358): a 1v3 with every computer across, our side's starts measured
+# against theirs only; it fits `far` when the nearest is at least rules.far_min.
+rules: {choke_max: 9.5, rocks_shorter: 0.1, near_min: 60.0, far_min: 120.0}
 maps:
   FearandFaithLE:
     starts: 4
@@ -269,6 +271,10 @@ maps:
     fits: []
     not: a computer 20 away by ground
     chokes: []
+    far_1v3:
+      near: 192.8
+      fits: [far]
+      not: ''
   SandstormCE:
     starts: 6
     hosts: [1v2, 1v3]
@@ -308,6 +314,10 @@ maps:
     fits: []
     not: a computer 21 away by ground
     chokes: []
+    far_1v3:
+      near: 195.0
+      fits: [far]
+      not: ''
   TropicShores:
     starts: 8
     hosts: [1v2, 1v3]
@@ -373,6 +383,10 @@ maps:
     fits: []
     not: a computer 25 away by ground
     chokes: []
+    far_1v3:
+      near: 161.1
+      fits: [far]
+      not: ''
   WhitewaterLineLE:
     starts: 6
     hosts: [1v2, 1v3]

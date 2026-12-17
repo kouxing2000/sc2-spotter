@@ -43,7 +43,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from copilot.config import MOVED_MODES, SEEDED_MODES, TEAMMATE_MODES, GameConfig, players_in
+from copilot.config import (
+    FAR_ALONE,
+    MOVED_MODES,
+    SEEDED_MODES,
+    TEAMMATE_MODES,
+    GameConfig,
+    players_in,
+)
 
 if TYPE_CHECKING:
     from sc2.bot_ai import BotAI
@@ -152,7 +159,8 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
     gate opens on the signal unit's STOP (S10w; before 2026-12-16 on a debug request) and the
     campaign AI leaves the teammate's army alone (S10x); a 2v3 or 2v4 map's start locations are
     all on the far side (deviation 349) and the campaign AI leaves its workers alone too
-    (deviation 350)."""
+    (deviation 350); a 1v3 map with more start locations than players has them all on the far
+    side and moves player 1 (deviation 358)."""
     from copilot import mpq
     from copilot.team_maps import (
         ARMY_SCRIPT,
@@ -163,6 +171,7 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
         PLACE_ONE_MARKER,
         TEAMMATE_MARKER,
         WORKERS_SCRIPT,
+        start_points,
     )
 
     files = mpq.read_all(path)
@@ -175,6 +184,10 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
         mate = TEAMMATE_MARKER in script  # next to the Computer allies (deviation 357)
         placed = PLACE_CALL in script and (PAIR_MARKER if mate else PLACE_ONE_MARKER) in script
         current = placed and (not mate or (current and WORKERS_SCRIPT in script))
+    elif kind in FAR_ALONE:  # 1v3: four start locations, or all across and we are moved (358)
+        few = len(start_points(files.get("Objects", b""))) <= players_in(kind)
+        far = FAR_STARTS_MARKER in script and PLACE_CALL in script and PLACE_ONE_MARKER in script
+        current = few or far
     return kind, info, TEAMMATE_MARKER in script, current
 
 
@@ -242,6 +255,13 @@ def map_problem(
             f"{map_name} was made before 2026-12-17 10:00 (deviation 357): it does not move you "
             "next to your Computer allies; make it again with "
             f"`copilot maps make-team {source} {mode}`"
+        )
+    if mode in FAR_ALONE and not current:  # deviation 358
+        source = map_name.rsplit("_", 1)[0]
+        return (
+            f"{map_name} was made before deviation 358 (2026-12-17) from a map with more "
+            "start locations than players: a computer may start next to you; make it again "
+            f"with `copilot maps make-team {source} {mode}`"
         )
     if is_teammate and not teammate:
         return (

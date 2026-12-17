@@ -351,6 +351,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "Computer ally, then you and two Computer allies; allies on our side, enemies across, the "
         "teammate commands only its own units (deviation 357)",
     ),
+    "far_1v3": (
+        "scenarios.far_1v3",
+        "1v3 on the 6- and 8-player maps (Slowdive, Riptide, Voracity), one short game each: "
+        "every computer starts across, the map moves you to our side (deviation 358)",
+    ),
     "teammate_dry": (
         "scenarios.teammate_dry",
         "2v4: the teammate's main mined out, idle SCVs made there: none walks across the map, "

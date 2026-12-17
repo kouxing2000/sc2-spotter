@@ -13225,3 +13225,16 @@ Steven 2026-12-17：“添加队友的时候能不能有两种队友？一种是
 - 没人在键盘前点过（`docs/manual-test.md` 末尾），尤其是键盘、焦点和点菜单外面：Tk 的 `grab_set` 和 `focus_force` 在 Steven 的桌面上的样子，单测和截图都碰不到（截图时它们被换成了空的）。
 - 菜单在 125% 缩放、他的屏幕上会不会挡住什么，只在截图里看过（截图约 200% DPI）。
 - 没开过游戏：每个阵容的命令和以前一样（单测比对），游戏本身这次没跑。
+
+## 1v3 的六人、八人图：Slowdive、Riptide、Voracity（2026-12-17；偏差 358）
+
+Steven 2026-12-17：“为什么比如说我一打三，我能选的图都是四人图？为什么不能让我多选个六人图或者八人图？”原来的 1v3 图都是四人图做的；六人、八人的天梯图出生点分两边，电脑常出生在你隔壁，所以偏差 315 的表里它们都是“不行：电脑就在隔壁”，窗口不列。先查了 16 张图：只有 Slowdive、Riptide（八个出生点）、Voracity（六个）的 MapInfo 没有出生点分组，别的 13 张有，`far_side_starts` 改不了（S10z 只解了一半）。Steven 选了“先做三张”。
+
+- **地图**（`copilot maps make-team Slowdive 1v3`，Riptide、Voracity 一样，已经生成在 `Maps\Teams`）：跟 2v3、2v4 一样（偏差 330、349），出生点都放在对面（`far_side_starts`）：八人图对面四个正好四个人；Voracity 对面三个，在对面一个分矿上加一个（`FAR_EXTRA_STARTS`）。脚本开局只挪你（`place_funcs(mate=False)`，3v3 两个电脑盟友那套，这里 2–4 号都是敌人），挪到我们这边离电脑最远的出生点，脚本里有 `FAR_STARTS_MARKER`。四人图的 1v3 不变；出生点多于四个、对面没量过的图（Concord 等）`make-team` 拒绝。
+  - 对面加的出生点：Riptide (40.5, 186.5)、(90.5, 181.5)，Voracity (157.5, 106.5)、(106.5, 156.5)，都是对面主基地旁边的分矿（22–26 格），离我们的主基地 140–170 格。从 `copilot maps survey` 存的 `runs/map-survey/<图>.json` 里的扩张点取的（burnysc2 的 expansion_locations），没开游戏；Slowdive 用这个办法取出来的跟 S10z 在游戏里量的一样。
+- **地图表**（`config/map_terrain.yaml`，偏差 315）：这三张有了 `far_1v3`：我们这边每个出生点只对对面的出生点量（`measure_far`），最近的电脑走地面 Slowdive 195.0、Riptide 192.8、Voracity 161.1 格。新规则 `far_min` 120：不少于这么远就算“far”，有没有路口都算守得住（这个数是我定的：FearandFaithLE 靠路口算合适，最近 166；隔壁的图 26–38）。`Table.fits` 遇到 `_1v3` 先看 `far_1v3`，所以窗口的 1v3 地图列表有这三张（排在 FearandFaithLE、RustBucketLE 后面），教练也不说“这张图很开阔”；1v2 照旧。表只重写了这三行，别的没动。
+- **地图检查**：1v3 图出生点多于四个又没有对面那套脚本（偏差 358 以前做的）`map_problem` 不让打，给出重新生成的命令。
+- **副驾**：不用改。出生点都在对面，SC2 给的出生点列表只剩三个电脑的（我们原来那个它本来就不列），敌人主基地就在对面。
+- 窗口的 1v3 说明（`alone_maps`）加了一句：六人、八人图上电脑都出生在对面。
+- **偏差**：设计里没有挪 1v3 的玩家；`far_min` 是新加的“守得住”理由，Steven 没定过。
+- 检查：单测 `tests/test_far_1v3.py`（八人图做出来的 1v3：只剩对面四个出生点、只挪 1 号、2–4 号都是敌人、能打；以前做的和没量过的图被拒绝；四人图不变；两边的出生点）、`tests/test_map_terrain.py`（`measure_far`、`far_row`、`far_1v3` 让窗口列出 1v3 不列 1v2、教练不说开阔）。

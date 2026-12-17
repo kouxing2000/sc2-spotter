@@ -21,6 +21,10 @@ starts in pairs), so every start is measured as ours, every other one as a compu
   wall       buildable cells within WALL_REACH of the natural's narrowest point (a wall needs
              room for buildings)
 Per map, the worst start of ours decides (`MapReport.worst`): you cannot choose it.
+
+A 1v3 on a map with six or eight start locations has every computer across (deviation 358,
+copilot/team_maps.py): its own verdict (`far_1v3`) measures our side's starts against the far
+side's only, and fits `far` when the nearest computer is at least rules.far_min by ground.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ import heapq
 import json
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -351,8 +355,10 @@ def natural_of(
     return best[1] if best else None
 
 
-def measure(terrain: Terrain, nat_zone: float = 25.0, main_zone: float = 20.0) -> MapReport:
-    """Every start as ours (see the module's docstring)."""
+def measure(
+    terrain: Terrain, nat_zone: float = 25.0, main_zone: float = 20.0, first_only: bool = False
+) -> MapReport:
+    """Every start as ours (see the module's docstring); `first_only`: the first start alone."""
     rocks = rock_cells(terrain.pathable.shape, terrain.rocks)
     opened = terrain.pathable | rocks
     grids = {
@@ -381,6 +387,8 @@ def measure(terrain: Terrain, nat_zone: float = 25.0, main_zone: float = 20.0) -
                 if widest_exit is not None and widest_exit.at is not None:
                     wall = buildable_near(terrain.buildable, widest_exit.at, WALL_REACH)
         reports.append(StartReport(i, natural, tuple(nat_exits), tuple(main_exits), wall))
+        if first_only:
+            break
     h, w = terrain.pathable.shape
     return MapReport(terrain.name, tuple(reports), len(terrain.rocks), (w, h), terrain.starts)
 
@@ -404,6 +412,10 @@ class Rules:
     choke_max: float = 9.5
     rocks_shorter: float = 0.1  # rocks block a way: without them a way is this much shorter
     near_min: float = 60.0  # a computer nearer than this by ground: next door, no map for it
+    # 1v3 with every computer across (deviation 358): the nearest this far by ground fits, choke
+    # or not. Mine: FearandFaithLE, the 4-start map that fits by its choke, has it at 166; the
+    # ones next door 26 to 38
+    far_min: float = 120.0
 
 
 def with_starts(terrain: Terrain, points: Sequence[tuple[float, float]]) -> Terrain:
@@ -437,6 +449,28 @@ def verdict(report: MapReport, rules: Rules) -> tuple[list[str], str]:
     if report.starts and all(s.rocks_block(rules.rocks_shorter) for s in report.starts):
         why.append("rocks")
     return why, "" if why else "open"
+
+
+def measure_far(
+    terrain: Terrain, ours: Sequence[tuple[float, float]], theirs: Sequence[tuple[float, float]]
+) -> MapReport:
+    """A 1v3 with every computer across (deviation 358): each of `ours` (our side's starts,
+    where the map moves you) against `theirs` (the computers' starts) only."""
+    reports = []
+    for k, o in enumerate(ours):
+        report = measure(replace(terrain, starts=(o, *theirs)), first_only=True)
+        reports += [replace(r, start=k) for r in report.starts]
+    h, w = terrain.pathable.shape
+    return MapReport(terrain.name, tuple(reports), len(terrain.rocks), (w, h), tuple(ours))
+
+
+def far_row(report: MapReport, rules: Rules) -> dict[str, Any]:
+    """A map's `far_1v3` (deviation 358): the nearest computer by ground from our side, and
+    whether that is far enough."""
+    near = report.worst()["near"]
+    fits = ["far"] if near >= rules.far_min else []
+    against = "" if fits else f"a computer {near:.0f} away by ground"
+    return {"near": round(float(near), 1) if near < INF else None, "fits": fits, "not": against}
 
 
 def row(report: MapReport, rules: Rules, hosts: Sequence[str] = ("1v2", "1v3")) -> dict[str, Any]:
@@ -492,12 +526,15 @@ def save(rows: dict[str, dict[str, Any]], rules: Rules, path: Path = TABLE) -> N
         "# start), island. not: why not (open; a computer next door). Widths in cells, near: the\n"
         "# nearest other start by ground, worst over our starts. The window lists the 1v2 and\n"
         "# 1v3 maps that fit, in this order; the coach says once when you play one that does not.\n"
+        "# far_1v3 (deviation 358): a 1v3 with every computer across, our side's starts measured\n"
+        "# against theirs only; it fits `far` when the nearest is at least rules.far_min.\n"
     )
     body = {
         "rules": {
             "choke_max": rules.choke_max,
             "rocks_shorter": rules.rocks_shorter,
             "near_min": rules.near_min,
+            "far_min": rules.far_min,
         },
         "maps": {name: rows[name] for name in rank(rows)},
     }
@@ -513,9 +550,12 @@ class Table:
 
     def fits(self, name: str) -> bool | None:
         """`name` (a team map's base name: FearandFaithLE for FearandFaithLE_1v3) fits; None:
-        not surveyed."""
+        not surveyed. A 1v3 with every computer across (`far_1v3`, deviation 358): its own."""
         row = self.maps.get(base_name(name))
-        return None if row is None else bool(row.get("fits"))
+        if row is None:
+            return None
+        far = row.get("far_1v3") if name.endswith("_1v3") else None
+        return bool((far if isinstance(far, dict) else row).get("fits"))
 
     def order(self, name: str) -> int:
         names = list(self.maps)

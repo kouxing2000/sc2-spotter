@@ -85,6 +85,8 @@ TAGS = {
     "unknown_ids": "unit types burnysc2 lacks do not stop the game (copilot/compat.py; xelnaga)",
     "restart": "!restart: the game again on the same SC2, a new copilot each game (deviation 347)",
     "teammate": "the copilot plays player 2, the teammate (copilot/teammate/; deviation 350)",
+    "team_maps": "a team map's start locations and whom its script moves (copilot/team_maps.py; "
+    "deviations 330, 349, 358)",
 }
 
 # Deliberately in no lean item, and why (each must be a real id or feature, and not covered).

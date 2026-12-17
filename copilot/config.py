@@ -86,6 +86,11 @@ WITH_TEAMMATE = tuple(m for m, kinds in LINEUP_ALLIES.items() if TEAMMATE in kin
 # the modes whose map moves us and the teammate next to each other (deviation 330), so the
 # campaign AI must leave the teammate's workers alone too (deviation 350)
 MOVED_MODES = (*TEAMMATE_MODES, "3v3")
+# you alone against three on a map with more start locations than players (6 and 8: the 3v3 and
+# 4v4 ladder maps; Steven, 2026-12-17, "为什么不能让我多选个六人图或者八人图"; deviation 358): every
+# start location on the far side (FAR_EXTRA_STARTS) and the map moves you to our side, as in a
+# 2v3 (deviations 330, 349). On four start locations a 1v3 map is as it was (deviation 302)
+FAR_ALONE = ("1v3",)
 # the modes whose Computer allies need a checked seed to start on our side (a Computer cannot be
 # moved: spikes S10s, S10y; deviation 357): game.team_seeds
 SEEDED_MODES = ("3v3",)

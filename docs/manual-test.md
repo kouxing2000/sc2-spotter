@@ -1444,7 +1444,7 @@ cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
 
 ## 【需人工】3v3：你 + 队友 + 电脑盟友，或你 + 两个电脑盟友（2026-12-17，偏差 357）
 
-你选了“两个 3v3 先做”。地图是 Slowdive（`Slowdive_3v3_teammate`、`Slowdive_3v3`，已经生成在 `Maps\Teams`）。电脑挪不动，所以开局用查过的种子，让电脑盟友在你们这边、三个敌人在对面；带队友那张图把你和队友挪到电脑盟友旁边，另一张把你挪到两个电脑盟友那边。开局窗口还没有 3v3（等加号菜单能选两种盟友，偏差 353），先用命令行。代码在分支 `claude/2v2-teammate`，在它的工作目录里跑：
+你选了“两个 3v3 先做”。地图是 Slowdive（`Slowdive_3v3_teammate`、`Slowdive_3v3`，已经生成在 `Maps\Teams`）。电脑挪不动，所以开局用查过的种子，让电脑盟友在你们这边、三个敌人在对面；带队友那张图把你和队友挪到电脑盟友旁边，另一张把你挪到两个电脑盟友那边。开局窗口里我方的 + 加到三个人就是 3v3（第一个盟友有电脑 | 我们的队友开关），也可以用命令行。代码在分支 `claude/2v2-teammate`，在它的工作目录里跑：
 
 ```powershell
 .venv\Scripts\copilot.exe play --mode 3v3 --teammate --race protoss --vs random --difficulty Medium
@@ -1457,6 +1457,16 @@ cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
 （第一条：你、人族队友、一个随机电脑盟友；第二条：你和两个随机电脑盟友。电脑都选随机或都指定种族才有查过的种子；混着选会打印一行提醒，出生点就是 SC2 随机给的。）详情见 `docs/progress.md` 的偏差 357。
 
 **告诉 Claude**：开局你是不是跟盟友在同一边、敌人都在对面；电脑盟友打得正不正常（造兵、扩张、进攻）；队友会不会去指挥电脑盟友的兵（应该不会）；副驾指的敌人基地对不对。
+
+## 【需人工】1v3 的六人、八人图（2026-12-17，偏差 358）
+
+你问一打三为什么只能选四人图。现在有三张：`Slowdive_1v3`、`Riptide_1v3`（八人图）、`Voracity_1v3`（六人图），已经生成在 `Maps\Teams`。出生点都放在对面（Voracity 的第四个在对面一个分矿上），地图开局把你挪到我们这边离电脑最远的出生点。开局窗口 1v3 的地图列表里，它们排在 FearandFaithLE、RustBucketLE 后面。也可以用命令行（分支 `claude/2v2-teammate` 的工作目录）：
+
+```powershell
+.venv\Scripts\copilot.exe play --mode 1v3 --race protoss --vs random --difficulty Medium --map Slowdive_1v3
+```
+
+**告诉 Claude**：开局你是不是在一边、三个电脑都在对面；这几张图分矿开阔，一个人守不守得住；还想要哪些六人、八人图（别的 13 张大多有出生点分组，要先做一个 spike）。
 
 ## 【需人工】R1：SC2 菜单里的“重新开始”之后副驾能不能接上（2026-12-16）
 

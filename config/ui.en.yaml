@@ -26,7 +26,7 @@ seeded_starts: "3v3: a checked SC2 seed starts the Computer allies on our side a
 # 3v3 with no checked seed (deviation 357, copilot/teams.py starts_risk): `copilot play`
 starts_mixed: "{mode}: the computers mix random and set races, and no checked seed fits that: SC2 places them, and an enemy may start on your side. Make them all random or all set for checked starts"
 starts_unchecked: "{mode}: no checked seed for this map, these races and this seed: SC2 places the computers, and an enemy may start on your side"
-alone_maps: "only the maps you can hold: a choke, rocks in the way or an island"
+alone_maps: "only the maps you can hold: a choke, rocks in the way or an island; on a 6- or 8-player map (1v3) every computer starts across the map"
 # the coach build list
 build_none: "no build order (the coach still reminds: supply, idle workers...)"
 build_random: "the matchup's build for the race SC2 gives you"
