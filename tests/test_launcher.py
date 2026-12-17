@@ -17,19 +17,32 @@ from sc2.data import AIBuild, Difficulty
 from copilot import launcher
 from copilot import main as cli
 from copilot.coach.library import load_library
+from copilot.config import (
+    COMPUTER,
+    LINEUP_ALLIES,
+    MAX_TEAMMATES,
+    TEAM_SIDES,
+    TEAMMATE,
+    TEAMMATE_MODES,
+    WITH_TEAMMATE,
+)
 from copilot.launcher import (
     DEFAULT_ALLY,
     DEFAULT_BUILD,
     DEFAULT_OPPONENT,
+    KIND_REFUSED,
     LINEUPS,
     MAX_OURS,
     NO_BUILD,
     NO_MAP,
+    NO_MATE_MAP,
+    ONE_TEAMMATE,
     OURS_FULL,
     Choices,
     MapEntry,
     Slot,
     Step,
+    ally_kind,
     available_modes,
     build_options,
     command_line,
@@ -37,6 +50,7 @@ from copilot.launcher import (
     installed_maps,
     is_teammate_version,
     is_test_map,
+    kind_chosen,
     lineup_step,
     load_last,
     map_atlas,
@@ -639,9 +653,12 @@ def test_plus_and_x_follow_the_maps() -> None:
 
     assert step("1v1", "FearandFaithLE", 0, 1) == Step("1v2")  # the map has it: stays
     assert step("1v1", "Simple64", 0, 1) == Step("1v2", switch_to="FearandFaithLE")
-    assert step("1v1", "Simple64", 1, 0) == Step("2v2", switch_to="Flat64", both=True)
+    # (no kind: as the 2v2 switch is; Step.kind: who the ally is then)
+    assert step("1v1", "Simple64", 1, 0) == Step(
+        "2v2", switch_to="Flat64", both=True, kind=COMPUTER
+    )
     assert step("1v3", "FearandFaithLE", 0, 1) == Step("1v4", NO_MAP)
-    assert step("1v3", "FearandFaithLE", 1, 0) == Step("2v3", switch_to="Slowdive")
+    assert step("1v3", "FearandFaithLE", 1, 0) == Step("2v3", switch_to="Slowdive", kind=TEAMMATE)
     assert step("2v2", "Flat64", 1, 0) == Step("3v3", OURS_FULL)
     assert step("2v2", "Flat64", 0, -1) == Step("2v1", NO_MAP)
     # Flat64 is open ground: not a 1v2 map (deviation 315), so the ally's x moves the map
@@ -650,14 +667,120 @@ def test_plus_and_x_follow_the_maps() -> None:
     assert step("2v4", "Slowdive", 0, 1) == Step("2v5", NO_MAP)
     # no 1v4 (a lineup of none): the ally's x takes an enemy with it, as the tip says
     assert step("2v4", "Slowdive", -1, 0) == Step("1v3", switch_to="FearandFaithLE", both=True)
-    assert step("2v4", "Slowdive", 0, -1) == Step("2v3")
-    assert step("2v3", "Slowdive", 0, -1, mate=True) == Step("2v2", switch_to="Flat64")
+    assert step("2v4", "Slowdive", 0, -1) == Step("2v3", kind=TEAMMATE)
+    assert step("2v3", "Slowdive", 0, -1, mate=True) == Step(
+        "2v2", switch_to="Flat64", kind=TEAMMATE
+    )
     # no 1v2 map: the ally's x takes an enemy with it (else a 2v2 could not get back)
     plain = [m for m in INSTALLED if "1v2" not in m.name]
     assert lineup_step(atlas_of(plain), "2v2", False, "Flat64", -1, 0, DEFAULTS) == Step(
         "1v1", both=True
     )  # Flat64 has its 1v1: the map stays
     assert not Step("2v5", NO_MAP).allowed and Step("2v2").allowed
+
+
+def test_who_the_ally_is_by_lineup() -> None:
+    """Deviation 353: the kinds of ally each lineup takes are one table (config.LINEUP_ALLIES);
+    TEAMMATE_MODES and WITH_TEAMMATE, which the game and its config check read, are made of it
+    and say what they said before. A 2v2's ally is the one chosen, a 2v3's and 2v4's always
+    the teammate, a 3v3's a Computer (no teammate there yet); none in 1v1, 1v2, 1v3."""
+    assert TEAMMATE_MODES == ("2v3", "2v4") and WITH_TEAMMATE == ("2v2", "2v3", "2v4")
+    assert MAX_TEAMMATES == 1
+    assert set(LINEUP_ALLIES) == {m for m, (ours, _) in TEAM_SIDES.items() if ours > 1}
+    assert [ally_kind("2v2", mate) for mate in (True, False)] == [TEAMMATE, COMPUTER]
+    assert [ally_kind("2v3", mate) for mate in (True, False)] == [TEAMMATE, TEAMMATE]
+    assert ally_kind("3v3", True) == COMPUTER and ally_kind("1v3", True) is None
+    assert [m for m in TEAM_SIDES if kind_chosen(m)] == ["2v2"]
+    for mode in TEAM_SIDES:  # Choices.has_teammate as before the table
+        for mate in (True, False):
+            before = mode in ("2v3", "2v4") or (mode == "2v2" and mate)
+            assert (
+                Choices(
+                    "terran", "zerg", "Hard", "Rush", "x", mode=mode, teammate=mate
+                ).has_teammate()
+                == before
+            )
+
+
+def test_our_sides_plus_adds_a_kind_of_ally() -> None:
+    """Steven, 2026-12-17 (deviation 353): our side's + adds our teammate (the copilot's, one at
+    most) or a Computer ally. Each kind makes the lineup it makes with that ally, on a map that
+    has it (a 2v2 with our teammate: a map with a teammate version), or says why it cannot:
+    our side full, no map, or a lineup that does not take it (2v3, 2v4: a Computer ally would
+    start among the enemies)."""
+    atlas = atlas_of()
+
+    def add(
+        mode: str, base: str, kind: str, mate: bool = False, found: launcher.Atlas = atlas
+    ) -> Step:
+        return lineup_step(found, mode, mate, base, 1, 0, DEFAULTS, kind)
+
+    assert add("1v1", "FearandFaithLE", TEAMMATE) == Step("2v2", both=True, kind=TEAMMATE)
+    assert add("1v1", "Simple64", TEAMMATE) == Step(
+        "2v2", switch_to="Flat64", both=True, kind=TEAMMATE
+    )
+    assert add("1v1", "Simple64", COMPUTER, mate=True) == Step(
+        "2v2", switch_to="Flat64", both=True, kind=COMPUTER
+    )  # the kind picked, whatever the 2v2 switch said before
+    assert add("1v2", "FearandFaithLE", COMPUTER) == Step("2v2", kind=COMPUTER)
+    assert add("1v3", "FearandFaithLE", TEAMMATE) == Step(
+        "2v3", switch_to="Slowdive", kind=TEAMMATE
+    )
+    assert add("1v3", "FearandFaithLE", COMPUTER) == Step("2v3", KIND_REFUSED)
+    for mate in (True, False):
+        assert add("2v2", "Flat64", TEAMMATE, mate) == Step("3v3", OURS_FULL)
+        assert add("2v2", "Flat64", COMPUTER, mate) == Step("3v3", OURS_FULL)
+    # Rust has a 2v2 but no teammate version: our teammate moves to a map with one
+    rust = atlas_of([*INSTALLED, MapEntry("Rust_2v2", "Teams")])
+    assert add("1v1", "Rust", TEAMMATE, found=rust).switch_to == "Flat64"
+    assert add("1v1", "Rust", COMPUTER, found=rust) == Step("2v2", both=True, kind=COMPUTER)
+    plain = atlas_of([m for m in INSTALLED if not m.name.endswith("_teammate")])
+    assert add("1v1", "Flat64", TEAMMATE, found=plain) == Step("2v2", NO_MATE_MAP)
+    assert add("1v1", "Flat64", COMPUTER, found=plain).allowed
+    assert add("1v3", "Flat64", TEAMMATE, found=plain).allowed  # 2v3 maps are the teammate's
+    alone = atlas_of([m for m in INSTALLED if "2v2" not in m.name])
+    assert add("1v1", "Flat64", TEAMMATE, found=alone) == Step("2v2", NO_MAP)
+    assert add("1v1", "Flat64", COMPUTER, found=alone) == Step("2v2", NO_MAP)
+
+
+def test_the_ally_keeps_its_kind_where_the_lineup_takes_it() -> None:
+    """An enemy's + or x: the ally stays what it is where the new lineup takes it with a map
+    (Step.kind), else it is the lineup's: a 2v2's Computer in a 2v3 is our teammate, and back
+    in the 2v2 the switch's kind again; our teammate picked into a 2v3 with no 2v2 teammate
+    map is a Computer back in the 2v2 (the x is not greyed)."""
+    atlas = atlas_of()
+
+    def enemy(mode: str, base: str, theirs: int, mate: bool, found: launcher.Atlas = atlas) -> Step:
+        return lineup_step(found, mode, mate, base, 0, theirs, DEFAULTS)
+
+    assert enemy("2v2", "Flat64", 1, False) == Step("2v3", switch_to="Slowdive", kind=TEAMMATE)
+    assert enemy("2v3", "Slowdive", -1, False).kind == COMPUTER
+    assert enemy("2v3", "Slowdive", -1, True).kind == TEAMMATE
+    plain = atlas_of([m for m in INSTALLED if not m.name.endswith("_teammate")])
+    assert enemy("2v3", "Slowdive", -1, True, plain) == Step(
+        "2v2", switch_to="Flat64", kind=COMPUTER
+    )
+    assert enemy("1v2", "FearandFaithLE", 1, True) == Step("1v3")  # no ally: no kind
+
+
+def test_more_allies_are_mostly_a_change_of_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Our side larger than two (3v3: you, our teammate and a Computer) needs its maps, MAX_OURS
+    and the lineup's kinds in config.LINEUP_ALLIES: then the + offers both, and our teammate
+    only while our side has none (MAX_TEAMMATES)."""
+    monkeypatch.setattr(launcher, "MAX_OURS", 3)
+    monkeypatch.setattr(launcher, "LINEUPS", (*LINEUPS, "3v3"))
+    monkeypatch.setattr(launcher, "LINEUP_ALLIES", {**LINEUP_ALLIES, "3v3": (TEAMMATE, COMPUTER)})
+    atlas = atlas_of([*INSTALLED, MapEntry("Flat64_3v3", "Teams")])
+
+    def add(kind: str, mate: bool) -> Step:
+        return lineup_step(atlas, "2v2", mate, "Flat64", 1, 0, DEFAULTS, kind)
+
+    assert add(TEAMMATE, True) == Step("3v3", ONE_TEAMMATE)
+    assert add(COMPUTER, True) == Step("3v3", both=True, kind=COMPUTER)
+    assert add(TEAMMATE, False) == Step("3v3", both=True, kind=TEAMMATE)
+    assert lineup_step(atlas, "2v3", True, "Slowdive", 1, 0, DEFAULTS, TEAMMATE).why == (
+        ONE_TEAMMATE  # 2v3's ally is always the teammate
+    )
 
 
 def test_a_saved_choice_opens_on_the_new_rows(tmp_path: Path) -> None:

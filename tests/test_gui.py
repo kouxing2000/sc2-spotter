@@ -687,7 +687,10 @@ def test_the_side_cards_add_and_take_away_players(
     assert window.rows["vs"].remove is None and window.rows["race"].remove is None
     ours, theirs = window.add_buttons[gui.OURS_SIDE], window.add_buttons[gui.ENEMY_SIDE]
     assert not ours.instate(["disabled"]) and ours.cget("style") == "Switch.Add.TButton"
-    assert window.add_tips[gui.OURS_SIDE].text == "Simple64 has no 2v2: switches to Flat64"
+    window.open_ally_menu()  # deviation 353: what it does is in its menu
+    computer = window.ally_menu.items[1]
+    assert computer.note.endswith("\nSimple64 has no 2v2: switches to Flat64")
+    window.ally_menu.close()
 
     assert window.add_player(gui.OURS_SIDE).both  # a 1v1's + on our side: an enemy too
     assert window.mode.get() == "2v2" and shown_rows(window) == ["race", "ally", "vs", "vs2"]
@@ -909,7 +912,7 @@ def test_the_copilots_teammate_in_a_team_game(
     assert window.mode.get() == "2v3" and window.switched.cget("text") == (
         "Switched to Slowdive: Flat64 has no 2v3"
     )
-    assert ally.label.cget("text") == "Teammate" and not window.teammate_frame.winfo_manager()
+    assert ally.label.cget("text") == "Our teammate" and not window.teammate_frame.winfo_manager()
     assert not ally.difficulty.winfo_manager()
     argv = window.argv()
     assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "terran"
@@ -940,6 +943,168 @@ def test_no_teammate_map_greys_the_teammate(
     assert window.teammate_buttons[gui.TEAMMATE].instate(["disabled"])
     assert "no 2v2 map has a teammate version" in window.teammate_tip.text
     assert "--teammate" not in window.argv()
+
+
+# ---------------------------------------------------------------- two kinds of ally (353)
+
+
+def menu_texts(window: LauncherWindow) -> list[tuple[str, str, bool]]:
+    """Our side's + menu as it is open: each entry's name, note and whether it can be picked."""
+    return [(item.text, item.note, item.enabled) for item in window.ally_menu.items]
+
+
+def test_our_sides_plus_offers_two_kinds_of_ally(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Steven, 2026-12-17 (deviation 353): our side's + opens a small menu, Our teammate (the
+    copilot's) and Computer ally, each saying what it makes and the map it moves to; a pick
+    adds that kind (the 2v2 switch shows it), a 2v2 with our teammate on its teammate version.
+    The menu: the first entry marked, Up and Down move the mark, Enter picks, Escape or a
+    click elsewhere closes it, a second click on the + too. Its commands are the ones the
+    2v2 switch made before."""
+    from copilot import launcher
+
+    for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2"):
+        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
+    window = make_window(root, maps_dir, tmp_path)
+    plus, menu = window.add_buttons[gui.OURS_SIDE], window.ally_menu
+    assert not plus.instate(["disabled"]) and str(plus.cget("takefocus")) in ("1", "True")
+    assert window.add_tips[gui.OURS_SIDE].text == ""  # the menu says what each does
+    assert set(plus.bind()) >= {"<Key-Return>", "<Key-Down>"}
+    window.open_ally_menu()  # what a click on the + runs
+    assert menu.opened and not menu.top.winfo_ismapped()  # built, not shown: a hidden window
+    switch = "\nSimple64 has no 2v2{}: switches to Flat64"
+    assert menu_texts(window) == [
+        ("Our teammate", "makes it 2v2 (one more enemy too)" + switch.format(" (+teammate)"), True),
+        ("Computer ally", "makes it 2v2 (one more enemy too)" + switch.format(""), True),
+    ]
+    keys = set(menu.top.bind())
+    assert {"<Key-Escape>", "<Key-Up>", "<Key-Down>", "<Key-Return>", "<Key-space>"} <= keys
+    assert menu.current == 0
+    menu.move(1)
+    assert menu.current == 1
+    menu.move(1)  # round to the first
+    assert menu.current == 0
+    menu.close()  # Escape
+    assert not menu.opened and window.mode.get() == "1v1"
+
+    window.open_ally_menu()
+    menu.pick()  # Enter on Our teammate
+    assert not menu.opened and window.mode.get() == "2v2"
+    assert window.teammate.get() == gui.TEAMMATE and window.has_teammate()
+    assert window.map_entries[window.map.current()].value == "Flat64_2v2_teammate"
+    assert window.switched.cget("text") == "Switched to Flat64: Simple64 has no 2v2 (+teammate)"
+    teammate = window.argv()
+    assert teammate[:6] == ["play", "--mode", "2v2", "--race", "terran", "--teammate"]
+    before = make_window(root, maps_dir, tmp_path)  # deviation 352's way: + then the switch
+    before.add_player(gui.OURS_SIDE)
+    before.teammate_buttons[gui.TEAMMATE].invoke()
+    assert before.argv() == teammate
+    assert plus.instate(["disabled"])  # our side full: as before, no menu
+    window.open_ally_menu()
+    assert not menu.opened
+
+    window.remove_player("ally")
+    window.open_ally_menu()
+    menu.pick(1)  # a click on Computer ally
+    assert window.mode.get() == "2v2" and window.teammate.get() == gui.COMPUTER
+    argv = window.argv()
+    assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "random:Medium:Macro"
+    assert argv[argv.index("--map") + 1] == "Flat64_2v2"
+
+    window.remove_player("ally")
+    window.open_ally_menu()
+    menu.top.event_generate("<ButtonPress-1>", rootx=-50, rooty=-50)  # a click elsewhere
+    assert not menu.opened
+    window.open_ally_menu()  # the click was on the +: it stays closed
+    assert not menu.opened and window.mode.get() == "1v1"
+
+
+def test_a_kind_of_ally_that_cannot_says_why(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kind that cannot be added stays in the menu, greyed, its note saying why: 2v3 and 2v4
+    take only our teammate (their maps put a Computer ally among the enemies), a 2v2 with our
+    teammate needs a map's teammate version. No kind at all: the + greyed, its hover line
+    saying why for each. The ally's row says who it is; an enemy's + or x that changes the
+    ally's kind says so; our teammate picked into a 2v3 is ours back in the 2v2."""
+    from copilot import launcher
+    from copilot.gui_theme import FG
+
+    teams = maps_dir / "Teams"
+    for name in ("Flat64_1v2", "Flat64_1v3", "Flat64_2v2", "Flat64_2v2_teammate", "Slowdive_2v3"):
+        touch(teams / f"{name}.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
+    window = make_window(root, maps_dir, tmp_path)
+    menu = window.ally_menu
+    window.add_player(gui.ENEMY_SIDE)
+    window.add_player(gui.ENEMY_SIDE)
+    assert window.mode.get() == "1v3"
+    window.open_ally_menu()
+    refused = "2v3 maps take only our teammate: a Computer ally would start among the enemies"
+    assert menu_texts(window) == [
+        ("Our teammate", "makes it 2v3\nFlat64 has no 2v3: switches to Slowdive", True),
+        ("Computer ally", refused, False),
+    ]
+    assert menu.lines[0][1].cget("foreground") == FG != menu.lines[1][1].cget("foreground")
+    menu.move(1)  # one to pick: the mark stays on it
+    assert menu.current == 0
+    menu.pick(1)  # greyed: nothing
+    assert menu.opened and window.mode.get() == "1v3"
+    menu.pick()
+    ally = window.rows["ally"]
+    assert window.mode.get() == "2v3" and ally.label.cget("text") == "Our teammate"
+    assert ally.label.winfo_manager() == "grid" and not window.teammate_frame.winfo_manager()
+    tip = window.rows["vs3"].tip
+    assert tip is not None and tip.text == "Slowdive has no 2v2 (+teammate): switches to Flat64"
+    window.teammate.set(gui.COMPUTER)  # had the 2v2 been the Computer's: it says so
+    window.refresh_steps()
+    assert tip.text == "Slowdive has no 2v2: switches to Flat64 (the ally becomes a Computer ally)"
+    window.remove_player("vs3")
+    assert window.mode.get() == "2v2" and not window.has_teammate()
+    assert window.add_tips[gui.ENEMY_SIDE].text == (
+        "Flat64 has no 2v3: switches to Slowdive (the ally becomes our teammate)"
+    )
+
+    (teams / "Flat64_2v2_teammate.SC2Map").unlink()  # no teammate version
+    plain = make_window(root, maps_dir, tmp_path)
+    plain.open_ally_menu()
+    assert menu_texts(plain)[0] == ("Our teammate", plain.words("gui_no_mate_maps"), False)
+    assert plain.ally_menu.current == 1  # the first that can be picked
+
+    (teams / "Slowdive_2v3.SC2Map").unlink()  # no 2v3 map: neither kind from a 1v3
+    again = make_window(root, maps_dir, tmp_path)
+    again.add_player(gui.ENEMY_SIDE)
+    again.add_player(gui.ENEMY_SIDE)
+    plus = again.add_buttons[gui.OURS_SIDE]
+    assert plus.instate(["disabled"]) and again.add_tips[gui.OURS_SIDE].text == (
+        f"Our teammate: no map for 2v3\nComputer ally: {refused}"
+    )
+    again.open_ally_menu()
+    assert not again.ally_menu.opened
+    chinese = switched(again, "zh")
+    assert chinese.add_tips[gui.OURS_SIDE].text == (
+        "我们的队友：没有 2v3 的地图\n"
+        "电脑队友：2v3 的地图只能带我们的队友：电脑队友会出生在敌人中间"
+    )
+
+
+def test_a_running_game_closes_the_menu(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Start: every + and x greyed, our side's menu closed (and not opened again)."""
+    from copilot import launcher
+
+    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
+    window = make_window(root, maps_dir, tmp_path)
+    window.open_ally_menu()
+    assert window.ally_menu.opened
+    window.start()
+    assert not window.ally_menu.opened and window.add_buttons[gui.OURS_SIDE].instate(["disabled"])
+    window.open_ally_menu()
+    assert not window.ally_menu.opened
 
 
 # ---------------------------------------------------------------- how SC2 opens (2026-12-04)

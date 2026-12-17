@@ -13147,3 +13147,53 @@ Steven：“我们 Copilot 的图标能不能稍微在 StarCraft 图标的基础
 - **版权**：仓库里不放这张图。它是每次打开窗口、建快捷方式时，从用户自己装的游戏图标现画的，和以前直接用游戏图标一样；`runs\` 不进 git。
 - **单测**：新加 `tests/test_app_icon.py` 5 个（离圆章远的地方变成金色、不透明；金色保留明暗顺序和透明度；圆章中心是绿、头梁和耳罩是白、边是深色；图标透明的地方圆章照样不透明、角上照样透明；32 像素和 2:1 的图出来都是 256 的正方形）。改了 `tests/test_gui_pictures.py` 的窗口图标测试（游戏图标变金、圆章是绿的）和 `tests/test_gui.py` 的快捷方式测试（读得到游戏图标时写 ico，里面是金色；读不到、写不了时指向游戏）。
 - **没做的**：Steven 桌面上的快捷方式没动，要他自己再运行一次 `uv run copilot gui --shortcut`（`docs/manual-test.md`）。窗口没在他的屏幕上打开过。
+## 开局窗口：我方的 + 可以加两种队友（2026-12-17；偏差 353）
+
+Steven 2026-12-17：“添加队友的时候能不能有两种队友？一种是 Copilot 控制的队友，当然这个好像应该只能有一个。还有一种是普通电脑队友。”他同意先只改窗口、只用现在的阵容（1v1、1v2、1v3、2v2、2v3、2v4）。`copilot play` 的参数、`--ally` / `--teammate` 的解析、地图、游戏里的行为都没改；`runs/start-last.json` 的格式没变。
+
+### 做了什么
+
+- **我方的 + 打开一个小菜单**（`copilot/gui_theme.py` 的 `PopMenu`、`MenuItem`；`copilot/gui.py` 的 `open_ally_menu`、`ally_items`）：两项，**我们的队友**（副驾控制的，`copilot/teammate/`）和 **电脑队友**（SC2 的电脑）。每一项名字下面一行小字：能选的写变成什么（“变成 2v2（敌方也多一个）”），要换图时再一行“Simple64 没有 2v2（可带队友）：会换成 Flat64”；选不了的名字是灰的，小字写为什么。菜单贴在 + 下面、右边对齐，至少和 + 一样宽。Esc、点菜单外面、再点一下 + 都关掉；上下键（Tab、Shift+Tab 也行）在能选的项之间移动，回车、空格选中；我方的 + 现在能用 Tab 走到，空格、回车、下键打开菜单。敌方的 + 不变（直接加一个电脑）。
+- **哪种队友能加，按数据**（`copilot/config.py`）：`LINEUP_ALLIES` 写每个阵容的盟友能是哪种（2v2：我们的队友或电脑；2v3、2v4：只能是我们的队友；3v3、4v4：只能是电脑，和现在的游戏一样），`MAX_TEAMMATES = 1`（副驾只控制一个队友）。原来的 `TEAMMATE_MODES`（2v3、2v4）和 `WITH_TEAMMATE`（2v2、2v3、2v4）改成从 `LINEUP_ALLIES` 算出来，值不变（有测试）。以后加 3v3（例如一个我们的队友加一个电脑）主要是改这两个数据和 `MAX_OURS`、`LINEUPS`：`tests/test_launcher.py` 的 `test_more_allies_are_mostly_a_change_of_data` 用 monkeypatch 试过 3v3 的菜单。
+- **`lineup_step` 多了 `kind`**（`copilot/launcher.py`）：我方 + 要加的那种（菜单的选择；`None` 是 2v2 开关上的那种，敌方的 +、× 用它）。新的原因：`ONE_TEAMMATE`（已经有 `MAX_TEAMMATES` 个我们的队友；现在我方最多两人，先碰到 `OURS_FULL`，所以现在的阵容里碰不到，只在 3v3 的测试里出现）、`KIND_REFUSED`（这个阵容不收这种盟友：1v3 加电脑队友是 2v3，2v3 的图把电脑都放在对面）、`NO_MATE_MAP`（这个阵容有图，但没有队友版）。`Step` 多了 `kind`：加完以后盟友是哪种。新函数 `ally_kind`、`kind_chosen`、`teammates_in`、`ally_options`、`ally_fit`。
+- **四个例子**：1v1 + 我们的队友 → 2v2 带队友（要 `_2v2_teammate` 的图，Simple64 会换成 Flat64）；1v1 + 电脑队友 → 2v2 电脑；1v3 + 我们的队友 → 2v3（换成 Slowdive）；1v3 + 电脑队友 → 灰的，“2v3 的地图只能带我们的队友：电脑队友会出生在敌人中间”。
+- **+ 什么时候是灰的**：两种都加不了时 + 灰着，小框写为什么（原因一样就一句，例如“我方最多两人：3v3、4v4 还不支持”；不一样就一种一行，“我们的队友：……”“电脑队友：……”）。能打开菜单时 + 没有小框（菜单自己说）。两种能加的都要换图时 + 用淡一点的样式，和 352 一样。
+- **加出来的盟友是哪种**：2v2 盟友那一行的 **电脑 | 我们的队友** 开关在你选的那种上，还能在这里换；2v3、2v4 那一行写“我们的队友”（英文的 `your_teammate` 从 “Teammate” 改成 “Our teammate”，和菜单一样）。
+- **敌方的 +、× 换了盟友的种类时说一声**：2v2 盟友是电脑时敌方的 + 到 2v3，小框末尾加“（盟友会是我们的队友）”；反过来“（盟友会是电脑队友）”。从菜单选我们的队友加成 2v3，开关也记成“我们的队友”，去掉一个对手回到 2v2 时还是我们的队友；敌方的 + 从 2v2 电脑到 2v3、再 × 回 2v2，盟友回到电脑（开关没动）。
+- **地图那一行的字**：“换成了 Flat64：Simple64 没有 2v2（可带队友）”——要队友版的图时写“（可带队友）”（`gui_mate_lineup`，代替原来只给 2v2 用的 `gui_2v2_teammate`，地图下拉框里的阵容也用它）。
+- **文字**（`config/ui.*.yaml`）：加 11 个（两种队友的名字、“变成 …”、原因三个、“盟友会是 …”两个、`gui_kind_why`、`gui_mate_lineup`），去掉 `gui_2v2_teammate`。
+- **文档**：`docs/usage.md`、`docs/usage.zh.md` 开局窗口一节的 + 和队友两段、`--teammate` 那一行；`docs/manual-test.md` 末尾的【需人工】一节。
+
+### 测试
+
+- `tests/test_launcher.py`：`test_who_the_ally_is_by_lineup`（`ally_kind`、`kind_chosen`、`LINEUP_ALLIES` 和算出来的 `TEAMMATE_MODES`、`WITH_TEAMMATE`）；`test_our_sides_plus_adds_a_kind_of_ally`（四个例子、`KIND_REFUSED`、`NO_MATE_MAP`、换图）；`test_the_ally_keeps_its_kind_where_the_lineup_takes_it`（敌方 +、× 时 `Step.kind`）；`test_more_allies_are_mostly_a_change_of_data`（3v3 和 `ONE_TEAMMATE`）；原来 `test_plus_and_x_follow_the_maps` 的期望加上 `kind`。
+- `tests/test_gui.py`：`test_our_sides_plus_offers_two_kinds_of_ally`（菜单的两项和小字、键盘绑定、上下移动、选中、点外面关掉、再点 + 关掉；选我们的队友是 `Flat64_2v2_teammate`、换图那一行；命令和 352 的做法（加盟友再拨开关）一模一样；选电脑队友是 `--ally random:Medium:Macro`）；`test_a_kind_of_ally_that_cannot_says_why`（1v3 的电脑队友灰着和原因、颜色；敌方 +、× 的“盟友会是 …”；没有队友版的图；两种都不行时 + 灰着，中英文各一句）；`test_a_running_game_closes_the_menu`。352 的 `test_the_side_cards_add_and_take_away_players` 改成打开菜单看小字。
+- 键盘事件：Tk 不把 `event_generate` 的按键送给没显示、没焦点的窗口（试过），所以单测直接调菜单的 `move`、`pick`、`close`，再检查按键都绑上了；点外面用 `event_generate("<ButtonPress-1>")` 测。
+
+### 截图
+
+`docs/media/gui-redesign/`，做法和 352 一样（窗口全透明、点不到、不抢焦点：这次还把 `focus_force`、`grab_set` 换成空的；地图用照这台机器装的图名做的空文件夹；不开游戏，不读也不改 `runs/start-last.json`）：`zh-1v1-ally-menu`、`en-1v1-ally-menu`（菜单开着，两项都能选，Simple64 会换成 Flat64）、`zh-1v3-ally-menu`、`en-1v3-ally-menu`（电脑队友灰着，写着原因）、`zh-2v2-picked-teammate`（从菜单选我们的队友：开关、只选种族、换图那一行写“（可带队友）”）、`zh-2v2-picked-computer`（从菜单选电脑队友；和 352 的 `zh-2v2-computer` 一个像素都不差，说明结果和原来的做法一样）。第一版的菜单底色和卡片一样（`PANEL`），灰的那项和卡片分不开，改成下拉框的底色（`FIELD`）。
+
+### 检查
+
+CHECKS_PLACEHOLDER
+
+### 自己定的
+
+- 菜单是自己画的（`PopMenu`），不是 Tk 的 `tk.Menu`：Windows 上 `tk.Menu.post` 会卡住直到菜单关掉，单测测不了，也没法每项下面写一行小字、换颜色。
+- 每一项的原因直接写在菜单里（灰的也写），不靠鼠标悬停。能选的也写变成什么、换不换图。
+- 能打开菜单时 + 没有小框；两种都不行时才有小框，原因不一样时一种一行。+ 的淡样式只在能加的每一种都要换图时用。
+- 我方最多两人比“我们的队友只能有一个”先说，所以现在的阵容里看不到 `ONE_TEAMMATE`（只有 3v3 的测试里有）。
+- 我方的 + 能用 Tab 走到（原来 + 和 × 都不能），空格、回车、下键打开菜单。敌方的 + 和 × 还是不能用 Tab 走到，和 352 一样。
+- 从菜单选我们的队友加成 2v3 时，2v2 的开关也记成我们的队友，所以回到 2v2 还是我们的队友。352 的规矩“2v2 的开关不自动换”只有一个例外：回到 2v2 时一张队友版的图都没有，盟友是电脑（开关跟着变）。
+- 2v2 的开关留着（“电脑 | 我们的队友”），可以在那一行换。
+- `gui_2v2_teammate` 换成通用的 `gui_mate_lineup`（“{mode}（可带队友）”），换图的两行字也用它。
+- `LINEUP_ALLIES` 里 3v3、4v4 写成只能是电脑，和现在的游戏一样（窗口里没有它们）。
+- 菜单底色用下拉框的 `FIELD`，亮的那一项用按钮的悬停色。
+- 窗口不在屏幕上显示时（单测）菜单不显示出来，只建好。
+
+### 没验证的
+
+- 没人在键盘前点过（`docs/manual-test.md` 末尾），尤其是键盘、焦点和点菜单外面：Tk 的 `grab_set` 和 `focus_force` 在 Steven 的桌面上的样子，单测和截图都碰不到（截图时它们被换成了空的）。
+- 菜单在 125% 缩放、他的屏幕上会不会挡住什么，只在截图里看过（截图约 200% DPI）。
+- 没开过游戏：每个阵容的命令和以前一样（单测比对），游戏本身这次没跑。

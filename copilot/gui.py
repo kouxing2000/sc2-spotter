@@ -14,11 +14,16 @@ dependency (uv's CPython 3.12.16 here has Tk 8.6.15).
                                 1v1, 1v2, 1v3, 2v2, 2v3, 2v4). A + or x that cannot is greyed and
                                 says why on hover ("no map for 2v5"); one whose lineup the chosen
                                 map has not is dim and switches the map (launcher.lineup_step).
-                                The ally: in a 2v2 the Computer | Our teammate switch in its name's
-                                place (`--teammate`: on the maps with a teammate version); 2v3,
-                                2v4 always our teammate. The teammate plays terran, protoss or
-                                random (the lineup's own): Zerg greyed, no difficulty or style
-                                (the copilot plays it: deviation 346)
+                                Our side's + opens a small menu (Steven, 2026-12-17, deviation
+                                353): Our teammate (the copilot's, one at most) or a Computer
+                                ally, each saying what it makes and the map it moves to, or
+                                greyed with why not (2v3, 2v4 take only our teammate:
+                                config.LINEUP_ALLIES); gui_theme.PopMenu. The ally: in a 2v2 the
+                                Computer | Our teammate switch in its name's place (`--teammate`:
+                                on the maps with a teammate version); 2v3, 2v4 always our
+                                teammate. The teammate plays terran, protoss or random (the
+                                lineup's own): Zerg greyed, no difficulty or style (the copilot
+                                plays it: deviation 346)
   coach build                   its own box under the players: the matchup's first, then the
                                 race's builds with their one-line descriptions, then none
   map                           the card on the right: one entry a base map with the lineups it
@@ -115,13 +120,15 @@ from copilot.assists import (
     catalog,
 )
 from copilot.config import (
+    ALLY_KINDS,
+    COMPUTER,
     RACE_NAMES,
     RANDOM,
     REPO_ROOT,
     TEAM_SIDES,
+    TEAMMATE,
     TEAMMATE_MODES,
     TEAMMATE_RACES,
-    WITH_TEAMMATE,
     hotkey_label,
 )
 from copilot.display import SC2, sc2_monitor, sc2_setting
@@ -137,6 +144,8 @@ from copilot.gui_theme import (
     OURS,
     Header,
     LevelMeter,
+    MenuItem,
+    PopMenu,
     RaceChip,
     Scrolled,
     Tip,
@@ -162,8 +171,11 @@ from copilot.launcher import (
     DIFFICULTIES,
     DRAWN,
     EMBLEMS,
+    KIND_REFUSED,
     LAST_PATH,
     LINEUPS,
+    NO_MATE_MAP,
+    ONE_TEAMMATE,
     ONE_V_ONE,
     OURS_FULL,
     PICTURES,
@@ -173,15 +185,18 @@ from copilot.launcher import (
     Option,
     Slot,
     Step,
+    ally_kind,
     build_options,
     command_line,
     initial_choices,
     installed_maps,
     is_test_map,
+    kind_chosen,
     lineup_step,
     load_last,
     map_atlas,
     map_defaults,
+    needs_teammate_version,
     remember,
     remember_language,
     save_last,
@@ -267,10 +282,15 @@ CHOICE_WORDS = {
     "scout_key": {"off": "gui_scout_key_off"},
     "chat": {"steps": "gui_chat_steps", "all": "gui_chat_all", "off": "gui_chat_off"},
 }
-# Who a 2v2's ally is (deviation 346): SC2's Computer or the copilot's teammate (`--teammate`;
-# game.allies[].controller's words), and the races the teammate plays (random: the mode's own)
-COMPUTER, TEAMMATE = "computer", "teammate"
+# Who the ally is (deviation 346): SC2's Computer or the copilot's teammate (`--teammate`;
+# config.COMPUTER, TEAMMATE: game.allies[].controller's words), and the races the teammate
+# plays (random: the mode's own). Our side's + offers each kind (config.ALLY_KINDS, deviation
+# 353): their words in its menu, what a + or x says when it changes the ally's kind, and why
+# a lineup does not take one (launcher.KIND_REFUSED)
 TEAMMATE_CHOICES = tuple(r for r in RACES if r in TEAMMATE_RACES or r == RANDOM)
+KIND_WORDS = {TEAMMATE: "gui_kind_teammate", COMPUTER: "gui_kind_computer"}
+KIND_BECOMES = {TEAMMATE: "gui_ally_becomes_teammate", COMPUTER: "gui_ally_becomes_computer"}
+KIND_REFUSED_WORDS = {TEAMMATE: "gui_refused_teammate", COMPUTER: "gui_refused_computer"}
 # The Game tab's two side cards (deviation 352) and their rows, by the key of each row's race
 # chips in LauncherWindow.cards: you ("race"), the ally ("ally"), the enemies ("vs": the first,
 # the build's matchup, then "vs2"...)
@@ -337,7 +357,7 @@ def lineups_text(group: MapGroup, words: Words | None = None) -> str:
     """The lineups a base map has: "1v1 1v2 1v3 2v2 (+teammate)" (its teammate version)."""
     t = words or ui_words("en")
     return " ".join(
-        t("gui_2v2_teammate") if m == "2v2" and group.teammate is not None else m
+        t("gui_mate_lineup", mode=m) if m == "2v2" and group.teammate is not None else m
         for m in group.lineups()
     )
 
@@ -1188,19 +1208,26 @@ class LauncherWindow:
                     ttk.Label(inner, text=t(word), style="Small.TLabel").grid(
                         row=0, column=column, sticky="sw", padx=(int(6 * u), 0)
                     )
+            # our side's + opens a menu of the kinds of ally (deviation 353), the Tab key reaches
+            # it; the enemies' adds a Computer at once
+            ours = side == OURS_SIDE
             add = ttk.Button(
                 inner,
                 text=t("gui_add"),
                 width=0,  # its text's width (the theme's buttons are 11 characters at least)
                 style="Add.TButton",
-                takefocus=False,
-                command=functools.partial(self.add_player, side),
+                takefocus=ours,
+                command=self.open_ally_menu if ours else functools.partial(self.add_player, side),
             )
             # over the style column too (the words over it at its left): the x column as narrow
             # as an x
             add.grid(row=0, column=STYLE, columnspan=3, sticky="e", pady=(0, int(2 * u)))
             self.add_buttons[side], self.add_tips[side] = add, Tip(add)
             self.side_cards[side] = inner
+        ours_add = self.add_buttons[OURS_SIDE]
+        self.ally_menu = PopMenu(ours_add, u)
+        for key in ("<Return>", "<KP_Enter>", "<Down>"):  # Space presses it, as any button
+            ours_add.bind(key, lambda _e: self.open_ally_menu())
         ours, theirs = self.side_cards[OURS_SIDE], self.side_cards[ENEMY_SIDE]
         self._player_row(ours, 1, YOU, t("gui_you"), self.race)
         ally = self._player_row(ours, 2, ALLY, t("your_teammate"), None, first.allies[0])
@@ -1503,24 +1530,30 @@ class LauncherWindow:
 
     def has_teammate(self) -> bool:
         """Is the ally the copilot's teammate (2v3, 2v4; a 2v2 when chosen)."""
-        mode = self.mode.get()
-        return mode in TEAMMATE_MODES or (mode in WITH_TEAMMATE and self.teammate_on())
+        return ally_kind(self.mode.get(), self.teammate_on()) == TEAMMATE
 
     def current_base(self) -> str | None:
         """The base map chosen in the list."""
         i = self.map.current()
         return self.shown_groups[i].base if 0 <= i < len(self.shown_groups) else None
 
-    def step(self, ours: int, theirs: int) -> Step:
-        """What a + (1) or x (-1) on our side (`ours`) or the enemy's (`theirs`) would do."""
+    def step(self, ours: int, theirs: int, kind: str | None = None) -> Step:
+        """What a + (1) or x (-1) on our side (`ours`) or the enemy's (`theirs`) would do;
+        `kind`: who our side's + adds (its menu: config.TEAMMATE or COMPUTER)."""
         mode, mate, base = self.mode.get(), self.teammate_on(), self.current_base()
-        return lineup_step(self.atlas, mode, mate, base, ours, theirs, self.map_defaults)
+        return lineup_step(self.atlas, mode, mate, base, ours, theirs, self.map_defaults, kind)
 
-    def add_player(self, side: str) -> Step:
+    def ally_steps(self) -> dict[str, Step]:
+        """What our side's + would do with each kind of ally (its menu, deviation 353)."""
+        return {kind: self.step(1, 0, kind) for kind in ALLY_KINDS}
+
+    def add_player(self, side: str, kind: str | None = None) -> Step:
         """+ in a side's card: one more player there, on a map that has the lineup (another
-        one is said in the map card)."""
-        done = self.step(1, 0) if side == OURS_SIDE else self.step(0, 1)
+        one is said in the map card); our side's: the `kind` of ally its menu picked (None: as
+        the 2v2 switch is), which the switch shows from then on."""
+        done = self.step(1, 0, kind) if side == OURS_SIDE else self.step(0, 1)
         if done.allowed and self.cards_enabled:
+            self.keep_kind(done, kind)
             self.mode.set(done.lineup)
             self.refresh_mode()
         return done
@@ -1539,9 +1572,79 @@ class LauncherWindow:
             slots.insert(TEAM_SIDES[self.mode.get()][1] - 2, gone)  # the last shown, hidden now
             for row, slot in zip(rows, slots, strict=True):
                 row.set_slot(slot)
+        self.keep_kind(done)
         self.mode.set(done.lineup)
         self.refresh_mode(keep=False)
         return done
+
+    def keep_kind(self, done: Step, picked: str | None = None) -> None:
+        """The 2v2 switch after a step: the kind our side's menu `picked` (into a 2v3 too: back
+        in a 2v2 the ally is still ours), else the kind of the new lineup's ally where it is
+        yours to choose (a 2v2 left with no teammate map: the Computer); else as it was."""
+        if picked is None and done.kind is not None and kind_chosen(done.lineup):
+            picked = done.kind
+        if picked is not None:
+            self.teammate.set(picked)
+
+    def open_ally_menu(self) -> None:
+        """Our side's + (a click, Space, Enter or Down on it): a small menu of the kinds of
+        ally (deviation 353), our teammate (the copilot's: one at most) and a Computer ally,
+        each saying what it makes or, greyed, why it cannot; a pick adds that kind. A second
+        click on the + closes it."""
+        menu, button = self.ally_menu, self.add_buttons[OURS_SIDE]
+        if menu.opened or menu.just_closed():
+            menu.close()
+            return
+        if not self.cards_enabled or button.instate(["disabled"]):
+            return
+        menu.show(self.ally_items())
+
+    def ally_items(self) -> list[MenuItem]:
+        """The menu's entries: each kind of ally, what it makes (and the map it moves to) or
+        why it cannot."""
+        t = self.words
+        return [
+            MenuItem(
+                t(KIND_WORDS[kind]),
+                self.kind_note(step, kind),
+                step.allowed,
+                functools.partial(self.add_player, OURS_SIDE, kind),
+            )
+            for kind, step in self.ally_steps().items()
+        ]
+
+    def kind_note(self, step: Step, kind: str) -> str:
+        """A menu entry's note: the lineup it makes (a 1v1's: an enemy more too), and the map
+        it moves to; or why it cannot."""
+        t = self.words
+        if not step.allowed:
+            return self.why_text(step, kind)
+        note = t("gui_kind_makes_both" if step.both else "gui_kind_makes", mode=step.lineup)
+        if step.switch_to is not None:
+            mode = self.lineup_name(step.lineup, kind == TEAMMATE)
+            base = self.current_base() or ""
+            note += "\n" + t("gui_will_switch", map=base, mode=mode, other=step.switch_to)
+        return note
+
+    def lineup_name(self, mode: str, mate: bool) -> str:
+        """A lineup in a sentence: a 2v2 with our teammate, which plays a map's teammate
+        version, as one ("2v2 (+teammate)")."""
+        return (
+            self.words("gui_mate_lineup", mode=mode) if needs_teammate_version(mode, mate) else mode
+        )
+
+    def why_text(self, step: Step, kind: str | None = None) -> str:
+        """Why a + or x cannot, in the window's words (`kind`: the ally our side's + adds)."""
+        t = self.words
+        if step.why == OURS_FULL:
+            return t("gui_ours_full")
+        if step.why == ONE_TEAMMATE:
+            return t("gui_one_teammate")
+        if step.why == KIND_REFUSED and kind is not None:
+            return t(KIND_REFUSED_WORDS[kind], mode=step.lineup)
+        if step.why == NO_MATE_MAP:
+            return t("gui_no_mate_maps")
+        return t("gui_no_map_for", mode=step.lineup)
 
     def refresh_mode(self, keep: bool = True) -> None:
         """Another lineup (a + or x, or self.mode set): the map (the chosen base map when it
@@ -1581,7 +1684,8 @@ class LauncherWindow:
         self.map_heading.configure(text=t("gui_maps_for", mode=mode))
         moved = ""
         if say and wanted is not None and group is not None and group.base != wanted:
-            moved = t("gui_switched", map=group.base, old=wanted, mode=mode)
+            named = self.lineup_name(mode, mate)  # 2v2 (+teammate): the teammate version
+            moved = t("gui_switched", map=group.base, old=wanted, mode=named)
         self.say_switched(moved)
 
     def say_switched(self, text: str) -> None:
@@ -1634,11 +1738,12 @@ class LauncherWindow:
         self.settle()
 
     def show_ally(self, shown: bool) -> None:
-        """The ally's row: a 2v2's with the Computer | Our teammate switch in its name's place,
-        a 2v3's and 2v4's named our teammate; the teammate's races only (the lineup's own for
-        one it does not play), its note in the computer's place."""
+        """The ally's row says who it is: a 2v2's the Computer | Our teammate switch in its
+        name's place (the kind is yours to choose), a 2v3's and 2v4's "our teammate"; the
+        teammate's races only (the lineup's own for one it does not play), its note in the
+        computer's place."""
         mode, mate, row = self.mode.get(), self.has_teammate(), self.rows[ALLY]
-        if mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES:  # 2v2: the switch
+        if kind_chosen(mode):  # 2v2: the switch
             self.teammate_frame.grid()
             row.label.grid_remove()
         else:
@@ -1651,29 +1756,60 @@ class LauncherWindow:
         self.refresh_cards()
 
     def refresh_steps(self) -> None:
-        """Each + and x: what it makes (on hover), dim when it moves to another map, greyed
-        when it cannot (why, on hover) or while a game runs."""
-        for side, change in ((OURS_SIDE, (1, 0)), (ENEMY_SIDE, (0, 1))):
-            self.show_step(self.add_buttons[side], self.add_tips[side], self.step(*change), True)
+        """Each + and x: what it makes (on hover; our side's +: in its menu), dim when it
+        moves to another map, greyed when it cannot (why, on hover) or while a game runs."""
+        self.show_ally_add(self.ally_steps())
+        self.show_step(
+            self.add_buttons[ENEMY_SIDE], self.add_tips[ENEMY_SIDE], self.step(0, 1), True
+        )
         for key in (ALLY, *ENEMY_KEYS[1:]):
             row = self.rows[key]
             change = (-1, 0) if key == ALLY else (0, -1)
             if row.remove is not None and row.tip is not None:
                 self.show_step(row.remove, row.tip, self.step(*change), False)
 
+    def show_ally_add(self, steps: dict[str, Step]) -> None:
+        """Our side's +: it opens its menu while some kind of ally can be added (dim when every
+        one that can moves to another map; no hover line: the menu says what each makes);
+        greyed when none can, saying why (each kind's reason when they differ)."""
+        t = self.words
+        button, tip = self.add_buttons[OURS_SIDE], self.add_tips[OURS_SIDE]
+        able = [step for step in steps.values() if step.allowed]
+        on = self.cards_enabled and bool(able)
+        button.state(["!disabled"] if on else ["disabled"])
+        dim = bool(able) and all(step.switch_to is not None for step in able)
+        button.configure(style="Switch.Add.TButton" if dim else "Add.TButton")
+        reasons = {kind: self.why_text(step, kind) for kind, step in steps.items()}
+        if able:
+            tip.text = ""
+        elif len(set(reasons.values())) == 1:
+            tip.text = next(iter(reasons.values()))
+        else:
+            tip.text = "\n".join(
+                t("gui_kind_why", kind=t(KIND_WORDS[kind]), why=why)
+                for kind, why in reasons.items()
+            )
+        if not on:
+            self.ally_menu.close()
+
     def show_step(self, button: Any, tip: Tip, done: Step, add: bool) -> None:
         t = self.words
-        if done.why == OURS_FULL:
-            tip.text = t("gui_ours_full")
-        elif done.why:
-            tip.text = t("gui_no_map_for", mode=done.lineup)
+        if done.why:
+            tip.text = self.why_text(done)
         elif done.switch_to is not None:
-            base = self.current_base() or ""
-            tip.text = t("gui_will_switch", map=base, mode=done.lineup, other=done.switch_to)
+            base, mode = (
+                self.current_base() or "",
+                self.lineup_name(done.lineup, done.kind == TEAMMATE),
+            )
+            tip.text = t("gui_will_switch", map=base, mode=mode, other=done.switch_to)
         elif done.both:  # a 1v1's + on our side: an enemy too (an x: one fewer)
             tip.text = t("gui_add_both" if add else "gui_remove_both", mode=done.lineup)
         else:
             tip.text = t("gui_add_tip" if add else "gui_remove_tip", mode=done.lineup)
+        # the ally's kind changes with the lineup (a 2v2's Computer in a 2v3: our teammate)
+        now = ally_kind(self.mode.get(), self.teammate_on())
+        if done.allowed and done.kind is not None and now is not None and done.kind != now:
+            tip.text += t(KIND_BECOMES[done.kind])
         on = self.cards_enabled and done.allowed
         button.state(["!disabled"] if on else ["disabled"])
         if add:

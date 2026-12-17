@@ -58,8 +58,29 @@ TEAM_SIDES: dict[str, tuple[int, int]] = {
     "4v4": (4, 4),
 }
 TEAM_MODES = tuple(m for m in TEAM_SIDES if m != "1v1")  # default_builds keys beside the races
-TEAMMATE_MODES = ("2v3", "2v4")  # the ally is always the copilot's teammate (deviation 330)
-WITH_TEAMMATE = ("2v2", *TEAMMATE_MODES)  # the modes a teammate may play
+# Who stands beside you on our side (deviation 353; Steven, 2026-12-17:
+# "添加队友的时候能不能有两种队友？一种是 Copilot 控制的队友，当然这个好像应该只能有一个。  # noqa: RUF003 (his words)
+# 还有一种是普通电脑队友"): the copilot's teammate (copilot/teammate/) and SC2's Computer,
+# game.allies[].controller's words
+TEAMMATE, COMPUTER = "teammate", "computer"
+ALLY_KINDS = (TEAMMATE, COMPUTER)
+MAX_TEAMMATES = 1  # the copilot plays one teammate: one of ours at most, the others Computers
+# The kinds of ally each team lineup takes, the start window's + offers (copilot/launcher.py's
+# lineup_step) and TEAMMATE_MODES, WITH_TEAMMATE are made of: a 2v2 either; 2v3 and 2v4 only the
+# teammate (deviation 330: their maps have no start location on our side but ours and the
+# teammate's, deviation 349, so a Computer ally would start among the enemies); 3v3 and 4v4
+# Computers (no teammate there yet). A lineup with no allies (1v1, 1v2, 1v3) is not here.
+LINEUP_ALLIES: dict[str, tuple[str, ...]] = {
+    "2v2": (TEAMMATE, COMPUTER),
+    "2v3": (TEAMMATE,),
+    "2v4": (TEAMMATE,),
+    "3v3": (COMPUTER,),
+    "4v4": (COMPUTER,),
+}
+# the ally is always the copilot's teammate (deviation 330): 2v3, 2v4
+TEAMMATE_MODES = tuple(m for m, kinds in LINEUP_ALLIES.items() if kinds == (TEAMMATE,))
+# the modes a teammate may play: 2v2, 2v3, 2v4
+WITH_TEAMMATE = tuple(m for m, kinds in LINEUP_ALLIES.items() if TEAMMATE in kinds)
 TEAMMATE_RACES = ("protoss", "terran")
 
 

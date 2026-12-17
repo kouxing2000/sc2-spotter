@@ -16,7 +16,10 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
                    Protoss unless terran is chosen; only the maps with a teammate version,
                    <map>_2v2_teammate); 2v3, 2v4: always the teammate, Terran unless protoss
                    (deviation 330). The teammate has only a race: terran, protoss or random
-                   (the mode's own); no difficulty or style (deviation 346)
+                   (the mode's own); no difficulty or style (deviation 346). The kinds each
+                   lineup takes are config.LINEUP_ALLIES, one teammate at most (MAX_TEAMMATES):
+                   our side's + adds the kind picked in its menu (lineup_step's `kind`,
+                   deviation 353)
   map              the .SC2Map files installed under <SC2PATH>/Maps, at the two folder depths
                    burnysc2's maps.get searches (copilot.preflight.map_files), by base map
                    (map_atlas: FearandFaithLE and its _1v2, _1v3, _2v2, _2v2_teammate); the
@@ -54,12 +57,16 @@ from typing import TYPE_CHECKING, Any
 from sc2.data import AIBuild, Difficulty
 
 from copilot.config import (
+    COMPUTER,
     DISPLAY_MODES,
     LANGUAGES,
+    LINEUP_ALLIES,
+    MAX_TEAMMATES,
     RACE_NAMES,
     RANDOM,
     REPO_ROOT,
     TEAM_SIDES,
+    TEAMMATE,
     TEAMMATE_MODES,
     TEAMMATE_RACES,
     WITH_TEAMMATE,
@@ -110,6 +117,27 @@ LINEUPS = tuple(m for m, (ours, _) in TEAM_SIDES.items() if ours <= MAX_OURS)
 def lineup(ours: int, theirs: int) -> str:
     """The lineup of `ours` against `theirs`: 2v3. Not always one TEAM_SIDES has (2v1, 1v4)."""
     return f"{ours}v{theirs}"
+
+
+def ally_kind(mode: str, teammate: bool) -> str | None:
+    """Who the ally of `mode` is (config.LINEUP_ALLIES, deviation 353): the kind chosen
+    (`teammate`: the copilot's, else SC2's Computer: the 2v2 switch) when the lineup takes it,
+    else the one it takes (2v3, 2v4: the teammate); None: no ally (1v1, 1v2, 1v3)."""
+    kinds = LINEUP_ALLIES.get(mode, ())
+    chosen = TEAMMATE if teammate else COMPUTER
+    return chosen if chosen in kinds else (kinds[0] if kinds else None)
+
+
+def kind_chosen(mode: str) -> bool:
+    """Is the ally's kind yours to choose in `mode` (a 2v2: the switch on its row), not the
+    lineup's (2v3, 2v4: always the teammate)."""
+    return len(LINEUP_ALLIES.get(mode, ())) > 1
+
+
+def teammates_in(mode: str, teammate: bool) -> int:
+    """The copilot's teammates on our side in `mode` (its one ally, when that is the
+    teammate: no lineup of the window has more than one ally yet)."""
+    return 1 if ally_kind(mode, teammate) == TEAMMATE else 0
 
 
 @dataclass(frozen=True)
@@ -176,7 +204,7 @@ class Choices:
 
     def has_teammate(self) -> bool:
         """Is the ally the copilot's teammate: 2v3, 2v4 always, 2v2 when chosen."""
-        return self.mode in TEAMMATE_MODES or (self.mode in WITH_TEAMMATE and self.teammate)
+        return ally_kind(self.mode, self.teammate) == TEAMMATE
 
     def team_allies(self) -> tuple[Slot, ...]:
         return self.allies[: allies_in(self.mode)] if self.mode in TEAM_SIDES else ()
@@ -489,24 +517,53 @@ def map_atlas(
 # What a + or x of the window would do (deviation 352): why it cannot
 NO_MAP = "no_map"  # no such lineup (2v1, 1v4), or no installed map has it
 OURS_FULL = "ours_full"  # our side has MAX_OURS already
+# our side's + adds a kind of ally (deviation 353): why that kind cannot be added
+ONE_TEAMMATE = "one_teammate"  # our side has config.MAX_TEAMMATES of the copilot's already
+KIND_REFUSED = "kind_refused"  # the lineup does not take it (config.LINEUP_ALLIES: 2v3, 2v4 no
+# Computer ally: it would start among the enemies)
+NO_MATE_MAP = "no_mate_map"  # a 2v2 with the teammate: no 2v2 map has its teammate version
 
 
 @dataclass(frozen=True)
 class Step:
-    """A + or x of the start window: the lineup it makes; `why` it cannot (NO_MAP, OURS_FULL;
-    "" when it can); `switch_to`: the base map it moves to when the chosen one has no such
-    lineup (None: the map stays); `both`: a + on our side that adds an enemy too (1v1 to
-    2v2: no lineup has more of us than of them), or an x of the ally that takes one away (2v2
-    to 1v1, when no map has a 1v2)."""
+    """A + or x of the start window: the lineup it makes; `why` it cannot (NO_MAP, OURS_FULL,
+    ONE_TEAMMATE, KIND_REFUSED, NO_MATE_MAP; "" when it can); `switch_to`: the base map it
+    moves to when the chosen one has no such lineup (None: the map stays); `both`: a + on our
+    side that adds an enemy too (1v1 to 2v2: no lineup has more of us than of them), or an x
+    of the ally that takes one away (2v2 to 1v1, when no map has a 1v2); `kind`: who the ally
+    is in the lineup it makes (config.TEAMMATE, COMPUTER; None: no ally)."""
 
     lineup: str
     why: str = ""
     switch_to: str | None = None
     both: bool = False
+    kind: str | None = None
 
     @property
     def allowed(self) -> bool:
         return not self.why
+
+
+def ally_options(mode: str, chosen: str, picked: bool = False) -> tuple[str | None, ...]:
+    """The kinds the ally of `mode` may be, the first a map plays being the one it is: `chosen`
+    first when the lineup takes it (config.LINEUP_ALLIES), then its others (a 2v2 back from a
+    2v3 with no teammate map: the Computer), or only `chosen` when it was `picked` (our side's
+    +: that kind or none); (None,): no ally."""
+    kinds = LINEUP_ALLIES.get(mode, ())
+    if not kinds:
+        return (None,)
+    if picked:
+        return (chosen,) if chosen in kinds else ()
+    return (chosen, *(k for k in kinds if k != chosen)) if chosen in kinds else kinds
+
+
+def ally_fit(atlas: Atlas, mode: str, chosen: str, picked: bool = False) -> tuple[bool, str | None]:
+    """Whether a map plays `mode` with an ally it may have (ally_options), and who that ally
+    is (None: no ally)."""
+    for kind in ally_options(mode, chosen, picked):
+        if atlas.playable(mode, kind == TEAMMATE):
+            return True, kind
+    return False, None
 
 
 def lineup_step(
@@ -517,17 +574,25 @@ def lineup_step(
     ours: int,
     theirs: int,
     defaults: Mapping[str, str],
+    kind: str | None = None,
 ) -> Step:
     """+ or x from `mode` on base map `base`: our side changed by `ours`, the enemies by
     `theirs` (+1, -1 or 0); one more of us never makes fewer enemies than us (1v1 to 2v2:
     `both`), one fewer takes enemies away too while no map has the lineup (2v2 to 1v1 without
-    a 1v2 map: `both`). Our side more than MAX_OURS: OURS_FULL. A lineup TEAM_SIDES does
-    not have (2v1, 1v4), or none of the maps has: NO_MAP. Else it can; when `base` has no such
-    lineup, it switches to the nearest map that has (Atlas.nearest: the lineup's `defaults`
-    entry, game.team_maps' or a 1v1's game.map, else its first). `teammate`: a 2v2's ally is
-    the copilot's teammate (only the maps with a teammate version)."""
+    a 1v2 map: `both`). `teammate`: the 2v2 switch is on the copilot's teammate; `kind`: who our
+    side's + adds (config.TEAMMATE, COMPUTER: its menu, deviation 353; None: the switch's).
+    Our side more than MAX_OURS: OURS_FULL; a teammate while our side has MAX_TEAMMATES of
+    them: ONE_TEAMMATE. A lineup TEAM_SIDES does not have (2v1, 1v4): NO_MAP; one that does
+    not take the kind added (config.LINEUP_ALLIES: a Computer in 2v3): KIND_REFUSED; none of
+    the maps has it: NO_MAP (a 2v2 with the teammate when the 2v2 maps have no teammate
+    version: NO_MATE_MAP). Else it can; when `base` has no such lineup, it switches to the
+    nearest map that has (Atlas.nearest: the lineup's `defaults` entry, game.team_maps' or a
+    1v1's game.map, else its first). The ally keeps its kind where the new lineup takes it
+    with a map, else it is the lineup's (2v2 to 2v3: the teammate): Step.kind."""
     now_ours, now_theirs = TEAM_SIDES[mode]
     new_ours, new_theirs = now_ours + ours, now_theirs + theirs
+    picked = kind is not None and ours > 0
+    chosen = kind if picked and kind is not None else TEAMMATE if teammate else COMPUTER
     if ours > 0:  # never fewer enemies than us: a 1v1's + on our side is a 2v2
         new_theirs = max(new_theirs, new_ours)
     elif ours < 0:  # the ally gone: an enemy fewer too when no map has one more (2v2 to 1v1)
@@ -535,7 +600,8 @@ def lineup_step(
             (
                 n
                 for n in range(new_theirs, max(new_ours, 1) - 1, -1)
-                if lineup(new_ours, n) in LINEUPS and atlas.playable(lineup(new_ours, n), teammate)
+                if lineup(new_ours, n) in LINEUPS
+                and ally_fit(atlas, lineup(new_ours, n), chosen)[0]
             ),
             new_theirs,
         )
@@ -543,13 +609,22 @@ def lineup_step(
     both = new_theirs != now_theirs + theirs
     if new_ours > MAX_OURS:
         return Step(target, OURS_FULL)
-    if target not in LINEUPS or not atlas.playable(target, teammate):
+    if picked and chosen == TEAMMATE and teammates_in(mode, teammate) >= MAX_TEAMMATES:
+        return Step(target, ONE_TEAMMATE)
+    if target not in LINEUPS:
         return Step(target, NO_MAP)
+    if not ally_options(target, chosen, picked):
+        return Step(target, KIND_REFUSED)
+    found, who = ally_fit(atlas, target, chosen, picked)
+    if not found:
+        mate_only = picked and needs_teammate_version(target, chosen == TEAMMATE)
+        return Step(target, NO_MATE_MAP if mate_only and atlas.playable(target) else NO_MAP)
+    mate = who == TEAMMATE
     here = atlas.groups.get(base or "")
-    if here is not None and here.has(target, teammate):
-        return Step(target, both=both)
-    near = atlas.nearest(target, teammate, None, defaults.get(target))
-    return Step(target, switch_to=near.base if near is not None else None, both=both)
+    if here is not None and here.has(target, mate):
+        return Step(target, both=both, kind=who)
+    near = atlas.nearest(target, mate, None, defaults.get(target))
+    return Step(target, switch_to=near.base if near is not None else None, both=both, kind=who)
 
 
 def map_defaults(cfg: Config) -> dict[str, str]:
