@@ -34,6 +34,7 @@ LATE_S = 170.0  # a 3-minute simtest's replay ends at 180 s
 WORKERS = {45, 84, 104, 116, 268}  # SCV, PROBE, DRONE, DRONEBURROWED, MULE (burnysc2 values)
 FAR = 80.0  # across the map is 150 or more on Slowdive; one side 21-53
 EXTRAS = [list(p) for p in FAR_EXTRA_STARTS["Slowdive"]]
+RACES = {59: "protoss", 18: "terran", 86: "zerg"}  # NEXUS, COMMANDCENTER, HATCHERY
 
 
 class Observer(BotAI):
@@ -41,6 +42,7 @@ class Observer(BotAI):
         super().__init__()
         self.player = player
         self.halls: dict[int, list[float]] = {}
+        self.races: dict[int, str] = {}
         self.late: dict[int, dict[str, int]] = {}
 
     def _prepare_start(  # type: ignore[no-untyped-def]
@@ -60,6 +62,7 @@ class Observer(BotAI):
             for u in units:
                 if u.unit_type in HALLS and u.owner not in self.halls:
                     self.halls[u.owner] = [u.pos.x, u.pos.y]
+                    self.races[u.owner] = RACES.get(u.unit_type, "?")
         if loop >= LATE_S * 22.4:
             for u in units:
                 if not 1 <= u.owner <= 8 or u.build_progress < 1.0:
@@ -76,6 +79,7 @@ def main() -> None:
     run = Path(sys.argv[1]).resolve()
     t0 = time.monotonic()
     halls: dict[int, list[float]] = {}
+    races: dict[int, str] = {}
     late: dict[int, dict[str, int]] = {}
     ends = []
     for player in (1, 3):
@@ -87,6 +91,7 @@ def main() -> None:
             lock.__exit__(None, None, None)
         team = (1, 2) if player == 1 else range(3, 9)  # what each side sees of its own team
         halls.update({p: h for p, h in ai.halls.items() if p in team})
+        races.update({p: r for p, r in ai.races.items() if p in team})
         late.update({p: r for p, r in ai.late.items() if p in team})
     targets: dict[str, list[float]] = {}
     for line in (run / "events.jsonl").read_text(encoding="utf-8").splitlines():
@@ -100,6 +105,7 @@ def main() -> None:
         if pid > 2 and us and ally:
             computers[pid] = {
                 "at": at,
+                "race": races.get(pid),
                 "start": "expansion" if at in EXTRAS else "main",
                 "from_us": round(math.dist(at, us), 1),
                 "from_ally": round(math.dist(at, ally), 1),
