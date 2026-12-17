@@ -53,7 +53,7 @@ toward any goal and waits at the nearest hatchery, as before.
 How: a queen's lease sends BUILD_CREEPTUMOR_QUEEN at the spot (or MOVE home) once; done when a
 tumor stands there (or she is home), or her order was shown and is gone, or it never showed
 within ORDER_SETTLE_S, or the game refused it (that spot is then never chosen again:
-REFUSED_KEEP_OFF). Your group order to the walking queen keeps the lease and her command is
+REFUSED_KEEP_OFF). Your group a-move with the walking queen keeps the lease and her command is
 sent again (as auto_inject). A tumor's lease sends BUILD_CREEPTUMOR_TUMOR once and is done on
 the next step; the tumor is spent then (one spread each), unless the game refused it (then
 tried again later).
@@ -633,7 +633,7 @@ class AutoCreep(MacroBase):
         return Command(TUMOR_BY_QUEEN, target_point=job.spot)
 
     def reassert(self, unit: UnitView, lease: Lease) -> Command | None:
-        """Your group order to the walking queen kept the lease: send her command again."""
+        """Your group a-move with the walking queen kept the lease: send her command again."""
         issued = lease.last_issued
         if issued is None or issued.command.target_point is None:
             return None

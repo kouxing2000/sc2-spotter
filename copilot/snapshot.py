@@ -207,6 +207,13 @@ class ObservedCommand:
     target_tag: int | None = None
     queue: bool = False
 
+    @property
+    def target_kind(self) -> str:
+        """Where it was given: "unit", "point" or "none" (stop, hold)."""
+        if self.target_tag is not None:
+            return "unit"
+        return "point" if self.target_point is not None else "none"
+
 
 @dataclass(frozen=True, slots=True)
 class ObservedToggle:

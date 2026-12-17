@@ -31,19 +31,26 @@ their human commands, and natural order changes (auto-acquire, mining) would rea
 
 Selecting units is not a command (S3: selection produces no action), so it never counts.
 
-Group orders (Steven, 2026-11-22, "No, keep helping"): a human command to at least
-`group_min_units` living own units (box select, control group) is not a take-back. Leased
-units in it are reported in `group_kept` so their lease runs on and restores that order at the
-end; unleased units in it are not reported at all (no take-back, no rule-4 quiet time). A
-command to fewer
-units takes back as before. While a leased unit follows a group order the bot has not
-re-asserted over yet, signal B leaves it alone. `group_min_units` 0 turns this off.
+Group orders: a human command to at least `group_min_units` living own units (box select,
+control group) is a group order. Only an a-move on the ground keeps leases (`keeps`: an
+ability of `group_keeps`, lease.group_order_keeps, with a point and no target unit; Steven,
+2026-11-22, "No, keep helping", narrowed 2026-12-17, "Right-click gives back"; deviation 355).
+Leased units in it are reported in `group_kept` so their lease runs on and restores that
+a-move at the end; unleased units in it are not reported at all (no take-back, no rule-4 quiet
+time). Any other group order (a right-click, a move, an attack on a unit, stop, hold, patrol, an
+ability) takes its units back as an order to one unit does: in `tags`, signal A, and the leased
+ones also in `group_taken` (telemetry: `group_order_taken`). His right-clicks to 13 void rays
+had kept air_focus's leases for up to 8 s (runs/20261217-083840). A command to fewer units
+takes back as before. While a leased unit follows a group a-move the bot has not re-asserted
+over yet, signal B leaves it alone. `group_min_units` 0 turns group orders off.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+
+from sc2.ids.ability_id import AbilityId
 
 from copilot.config import IntentConfig
 from copilot.lease.ledger import CommandLedger
@@ -52,6 +59,8 @@ from copilot.snapshot import ObservedCommand, Snapshot, UnitView, distance
 
 SIGNAL_A = "A"
 SIGNAL_B = "B"
+# lease.group_order_keeps' default: an attack (ATTACK_ATTACK, or the general ATTACK), on the ground
+AMOVE = frozenset({ATTACK_ATTACK, AbilityId.ATTACK.value})
 
 
 def group_size(observed: ObservedCommand, snap: Snapshot) -> int:
@@ -67,8 +76,11 @@ class Detection:
     # Leased units that went idle short of the bot's target or auto-acquired: re-send.
     stalled: set[int] = field(default_factory=set)
     human_commands: list[ObservedCommand] = field(default_factory=list)
-    # Leased units in a human group order: tag -> the latest such order (lease keeps running).
+    # Leased units in a human group a-move: tag -> the latest such order (lease keeps running).
     group_kept: dict[int, ObservedCommand] = field(default_factory=dict)
+    # Leased units taken back by a group order that does not keep (a right-click, a move...):
+    # tag -> that order (they are in `tags` too); not those an order to them alone took back
+    group_taken: dict[int, ObservedCommand] = field(default_factory=dict)
     # Human commands the game executed before a bot command to the same unit in the same
     # window: the bot's command overwrote the human's. (tag, human loop, bot loop, deliberate):
     # deliberate when it was a group order on a leased unit (the lease re-asserts on purpose),
@@ -77,10 +89,17 @@ class Detection:
 
 
 class IntentDetector:
-    def __init__(self, cfg: IntentConfig, ledger: CommandLedger, group_min_units: int = 0) -> None:
+    def __init__(
+        self,
+        cfg: IntentConfig,
+        ledger: CommandLedger,
+        group_min_units: int = 0,
+        group_keeps: Iterable[int] = AMOVE,
+    ) -> None:
         self.cfg = cfg
         self.ledger = ledger
         self.group_min_units = group_min_units
+        self.group_keeps = frozenset(group_keeps)  # AbilityId values (general ones)
         self._last_orders: dict[int, tuple[int, int | None, tuple[float, float] | None] | None] = {}
 
     def is_group(self, observed: ObservedCommand, snap: Snapshot) -> bool:
@@ -88,11 +107,21 @@ class IntentDetector:
         died (G1 drill rerun: 3-tag right-clicks with one living marine read as group orders)."""
         return 0 < self.group_min_units <= group_size(observed, snap)
 
+    def keeps(self, observed: ObservedCommand) -> bool:
+        """A group order of this kind keeps the leases of the leased units in it: an a-move on
+        the ground (group_keeps, on a point, no target unit; deviation 355)."""
+        return (
+            general(observed.ability_id) in self.group_keeps
+            and observed.target_tag is None
+            and observed.target_point is not None
+        )
+
     def detect(self, snap: Snapshot, leases: Mapping[int, Lease]) -> Detection:
         result = Detection()
         echo_loops: dict[int, int] = {}
         human_loops: dict[int, int] = {}
         group_tags: set[int] = set()
+        alone: set[int] = set()  # units an order to fewer than group_min_units reached
         for observed in snap.commands:
             human, echo = self.ledger.split(observed, snap.positions)
             for tag in echo:
@@ -102,19 +131,32 @@ class IntentDetector:
                 continue
             result.human_commands.append(observed)
             group = self.is_group(observed, snap)
-            if group:
+            kept = group and self.keeps(observed)
+            if kept:
                 group_tags |= mine
             for tag in mine:
                 human_loops[tag] = max(human_loops.get(tag, observed.game_loop), observed.game_loop)
+                if kept:
+                    if tag in leases:
+                        latest = result.group_kept.get(tag)
+                        if latest is None or observed.game_loop >= latest.game_loop:
+                            result.group_kept[tag] = observed
+                    continue
+                result.tags.add(tag)  # his: a take-back, as an order to one unit
+                result.sources.setdefault(tag, SIGNAL_A)
                 if not group:
-                    result.tags.add(tag)
-                    result.sources.setdefault(tag, SIGNAL_A)
+                    alone.add(tag)
                 elif tag in leases:
-                    latest = result.group_kept.get(tag)
+                    latest = result.group_taken.get(tag)
                     if latest is None or observed.game_loop >= latest.game_loop:
-                        result.group_kept[tag] = observed
-        for tag in result.tags:  # a direct order in the same step wins over a group order
+                        result.group_taken[tag] = observed
+        for tag in result.tags:  # an order that takes back in the same step wins over an a-move
             result.group_kept.pop(tag, None)
+        for tag in alone:  # taken back by an order to it alone: no group take-back to report
+            result.group_taken.pop(tag, None)
+        for tag, observed in result.group_taken.items():
+            units, kind = group_size(observed, snap), observed.target_kind
+            result.details[tag] = f"group of {units}: ability {observed.ability_id} on {kind}"
         for tag, human_loop in human_loops.items():
             bot_loop = echo_loops.get(tag)
             if bot_loop is not None and bot_loop > human_loop:

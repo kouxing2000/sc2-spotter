@@ -605,16 +605,31 @@ def test_a_queen_you_ordered_is_yours_for_a_while() -> None:
         raise AssertionError("no tumor after human_hold_s")
 
 
-def test_your_group_order_keeps_the_creep_lease() -> None:
+def test_your_group_amove_keeps_the_creep_lease() -> None:
     lings = [unit(40, "ZERGLING", (54.0, 58.0)), unit(41, "ZERGLING", (54.0, 59.0))]
     game = creep_game(queen(31, (48.0, 56.0)), *lings)
     [(_, spot)] = tumors_sent(game.tick()[1])
     game.tick()
-    game.human_command(MOVE, [31, 40, 41], (40.0, 60.0))
+    game.human_command(AbilityId.ATTACK_ATTACK.value, [31, 40, 41], (40.0, 60.0))
     _, sent = game.tick()
     assert tumors_sent(sent) == [(31, spot)]  # sent again
     assert game.copilot.manager.leases[31].behavior == "auto_creep"
     assert game.copilot.stats.group_order_reasserts == 1
+
+
+def test_your_group_move_takes_the_creep_queen_back() -> None:
+    """Deviation 355 (Steven, 2026-12-17, "Right-click gives back"): a group move is his, as
+    an order to her alone; no tumor sent again."""
+    lings = [unit(40, "ZERGLING", (54.0, 58.0)), unit(41, "ZERGLING", (54.0, 59.0))]
+    game = creep_game(queen(31, (48.0, 56.0)), *lings)
+    game.tick()
+    game.tick()
+    game.human_command(MOVE, [31, 40, 41], (40.0, 60.0))
+    _, sent = game.tick()
+    assert tumors_sent(sent) == [] and 31 not in game.copilot.manager.leases
+    stats = game.copilot.stats
+    assert stats.releases["auto_creep"]["human_override"] == 1
+    assert stats.group_order_takebacks == 1 and stats.group_order_reasserts == 0
 
 
 def test_you_take_the_creep_queen_back() -> None:
@@ -984,12 +999,12 @@ def test_a_creep_queen_you_moved_is_not_walked_back() -> None:
         assert sent_with(game.tick()[1], MOVE) == []
 
 
-def test_your_group_order_keeps_the_walk_back() -> None:
+def test_your_group_amove_keeps_the_walk_back() -> None:
     lings = [unit(40, "ZERGLING", (62.0, 52.0)), unit(41, "ZERGLING", (62.0, 53.0))]
     game = creep_game(queen(31, (61.0, 50.0), energy=3.0), *lings)
     game.tick()
     game.tick()
-    game.human_command(MOVE, [31, 40, 41], (70.0, 60.0))
+    game.human_command(AbilityId.ATTACK_ATTACK.value, [31, 40, 41], (70.0, 60.0))
     _, sent = game.tick()
     assert [(t, c.target_point) for t, c in sent_with(sent, MOVE) if t == 31] == [
         (31, (54.0, 50.0))

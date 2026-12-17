@@ -56,6 +56,8 @@ class RunStats:
         self.superseded_group = 0  # deliberate: a lease re-asserted over a group order
         self.group_orders_kept = 0
         self.group_order_reasserts = 0
+        # leases a group order that is not an a-move took back (deviation 355)
+        self.group_order_takebacks = 0
         self.step_ms: list[float] = []
         # Supply blocks: does auto_supply keep up? (Steven, G2). Below 200, while something
         # waits for supply (deviation 213: an idle production building, larva or a townhall
@@ -91,6 +93,8 @@ class RunStats:
             self.group_orders_kept += 1
         elif kind == "group_order_reassert":
             self.group_order_reasserts += 1
+        elif kind == "group_order_taken":
+            self.group_order_takebacks += 1
         elif kind == "ui_error":
             self.ui_errors += 1
         elif kind == "coach":
@@ -200,6 +204,7 @@ class RunStats:
             "superseded_group_orders": self.superseded_group,
             "group_orders_kept": self.group_orders_kept,
             "group_order_reasserts": self.group_order_reasserts,
+            "group_order_takebacks": self.group_order_takebacks,
             "on_step_ms": percentiles(self.step_ms),
             "supply_blocked_s": round(self.supply_blocked_loops / LOOPS_PER_SECOND, 1),
             "supply_blocks": self.supply_blocks,
@@ -383,8 +388,14 @@ def format_summary(summary: dict[str, Any]) -> str:
     if summary.get("group_orders_kept"):
         lines.append(
             f"  group orders that kept a lease: {summary['group_orders_kept']} "
-            f"(bot re-sent its command {summary.get('group_order_reasserts', 0)} times, "
+            f"(your a-moves on the ground; bot re-sent its command "
+            f"{summary.get('group_order_reasserts', 0)} times, "
             f"{summary.get('superseded_group_orders', 0)} more by timing; on purpose)"
+        )
+    if summary.get("group_order_takebacks"):  # deviation 355
+        lines.append(
+            f"  group orders that took a lease back: {summary['group_order_takebacks']} "
+            "(right-click, move, stop...: yours at once, as an order to one unit)"
         )
     if summary.get("superseded_human_commands"):
         lines.append(

@@ -35,6 +35,8 @@ SHIPPED_DEFAULTS: list[tuple[str, object]] = [
     ("lease.human_cooldown_s", 3.0),
     ("lease.ledger_match_loops", 8),
     ("lease.group_order_min_units", 3),
+    # Steven, 2026-12-17, "Right-click gives back": only a group a-move keeps a lease (355)
+    ("lease.group_order_keeps", ["ATTACK_ATTACK", "ATTACK"]),
     ("lease.macro_max_concurrent", 2),
     ("behaviors.effect_dodge.priority", 100),
     ("behaviors.effect_dodge.max_duration_s", 1.5),
@@ -135,6 +137,7 @@ def test_override_file_is_deep_merged(tmp_path: Path) -> None:
         "behaviors:\n  baneling_split: { restore: later }\n",
         "lease: { max_fraction: 1.5 }\n",
         "lease: { max_concurent: 3 }\n",  # typo: unknown keys are errors
+        "lease: { group_order_keeps: [ATTACK_MOVE] }\n",  # rule 3: not an AbilityId
         "game: { opponent: { difficulty: Impossible } }\n",
         "game: { game_step: 0 }\n",
     ],

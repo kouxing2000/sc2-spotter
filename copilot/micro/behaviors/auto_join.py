@@ -28,7 +28,8 @@ Never moved:
   - units the human gave any order within `min_human_quiet_ms` (rule 4): placed on purpose
   - units the human moved away from a fight (a move, a right-click on the ground, taking it
     farther from the nearest enemy army unit) within `moved_hold_s`, a group order too: rule
-    4's quiet time leaves group orders out, so a retreat ended with the units idle at home,
+    4's quiet time left group orders out (since deviation 355 only a group a-move), so a
+    retreat ended with the units idle at home,
     the enemy following, and auto_join attack-moving them straight back in (Protoss 2v2
     simtests, 2026-11-25: the copilot side killed 350 to the 2250 it killed with the copilot
     off). A move toward the fight is a plain order (rule 4).
@@ -226,7 +227,7 @@ class AutoJoin(BehaviorBase):
             self.holding.discard(tag)
         self.posts.pop(tag, None)  # yours now: it stays where you put it
         to = observed.target_point if observed.ability_id in (MOVE_MOVE, SMART) else None
-        if to is not None:  # a group order too: rule 4's quiet time leaves those out
+        if to is not None:  # a group order too: rule 4's quiet time is shorter than the hold
             self.moves[tag] = Move(loop, to)
         else:
             self.moves.pop(tag, None)

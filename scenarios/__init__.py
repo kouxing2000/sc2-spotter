@@ -128,7 +128,8 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     ),
     "cocontrol": (
         "scenarios.cocontrol",
-        "a synthetic human takes back a lease: single, group order, selection, unleased unit",
+        "a synthetic human takes back a lease: single, group move (takes back), group a-move "
+        "(kept), selection, unleased unit",
     ),
     "expand": (
         "scenarios.expand",
@@ -146,7 +147,9 @@ SCENARIOS: dict[str, tuple[str, str]] = {
     "air_focus": (
         "scenarios.air_focus",
         "an all-air army shoots anti-air first (306): carriers a-moved past zealots at "
-        "marines, on and off; with an immortal of ours, left alone; --matchup carriers,mixed",
+        "marines, on and off; with an immortal of ours, left alone; void rays: a group a-move "
+        "keeps the help, a group right-click takes them back (355); --matchup "
+        "carriers,mixed,group",
     ),
     "armed_first": (
         "scenarios.armed_first",

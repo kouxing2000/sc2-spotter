@@ -182,9 +182,9 @@ When you win the big fight, the Computer leaves soon after: with its army gone a
 
 Each game's evidence is written to `runs\<time>\` (`runs\` is not in git):
 
-- `summary.json`: the post-game summary (how often each behavior took over, how often you took the unit back, the time supply blocked, how far the build got, the race you played), also printed in the terminal at the end. Supply blocked counts only while something is really waiting for supply: an idle production building or larva, or an idle townhall while workers are short; a unit still in production at the cap is not a block. The time at the cap either way is `supply_capped_s` (games from before 2026-12-07 counted that as blocked).
+- `summary.json`: the post-game summary (how often each behavior took over, how often you took the unit back, by a group order too, the time supply blocked, how far the build got, the race you played), also printed in the terminal at the end. Supply blocked counts only while something is really waiting for supply: an idle production building or larva, or an idle townhall while workers are short; a unit still in production at the cap is not a block. The time at the cap either way is `supply_capped_s` (games from before 2026-12-07 counted that as blocked).
 - `replay.SC2Replay`: the replay; StarCraft II can open it (the game version has to be the one it was recorded with). Missing after an error or Ctrl+C.
-- `events.jsonl`: one line per event (takeovers, handbacks, voice lines, command echoes, a `state` line every 5 seconds with the economy and the takeovers, and the `mark` of each `!bug`).
+- `events.jsonl`: one line per event (takeovers, handbacks, your orders that took a unit back (`group_order_taken` for an order to a group), voice lines, command echoes, a `state` line every 5 seconds with the economy and the takeovers, and the `mark` of each `!bug`).
 - `copilot.log`: every line the game printed in the terminal (the copilot's and burnysc2's), plus every error's traceback, each line starting with the clock time and the game time (`20:28:31.002  3:14 out | ...`), in UTF-8. When you report a problem, attach this file together with `summary.json` (see the [bug report template](../.github/ISSUE_TEMPLATE/bug_report.md)). The last line of the post-game summary is its path.
 - `config.snapshot.yaml`: the configuration the game used.
 

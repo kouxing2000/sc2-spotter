@@ -180,14 +180,15 @@ DRILL_TEXT: dict[str, dict[str, list[str]]] = {
             "its circle must vanish at once (yours for 3 s).",
         ],
     },
-    "group": {
+    "group": {  # only an a-move on the ground keeps the help (deviation 355)
         "settle": [
             "This wave: box-select ALL marines now and wait.",
-            "When circles show: right-click or A-move the whole group.",
+            "When circles show: A-move the whole group (A, click the ground).",
         ],
         "fight": [
-            "Right-click or A-move ALL marines now:",
+            "A-move ALL marines now (A, click the ground):",
             "circles stay briefly, then they follow your order.",
+            "(A right-click takes them all back at once.)",
         ],
     },
 }

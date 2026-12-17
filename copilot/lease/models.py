@@ -219,8 +219,9 @@ class Lease:
     restore: RestoreMode
     unit_type: str = ""
     last_issued: IssuedCommand | None = None
-    # Step of the latest human group order this lease ran through (it replaced `prior`); until
-    # the bot re-sends its own command the unit follows that order (signal B must not fire).
+    # Step of the latest human group order this lease ran through (it replaced `prior`; only a
+    # group a-move on the ground keeps a lease, deviation 355); until the bot re-sends its own
+    # command the unit follows that order (signal B must not fire).
     group_order_step: int | None = None
     group_orders: int = 0
     resend: bool = False  # send the behavior's next command even if it repeats the last one

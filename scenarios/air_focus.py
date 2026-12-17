@@ -16,13 +16,26 @@ range only once the zealots were dead, on and off alike.)
             range; off, the zealots in front first
   mixed     with an immortal of ours beside the carriers (a ground unit in the fight: not all
             air; it lives through the marines' fire), air_focus on: it must not take a carrier
+  group     your group orders to the flyers air_focus holds (Steven, 2026-12-17: his void rays
+            would not follow his right-clicks, "有时候怎么硬拉我的兵都拉不动", then "Right-click
+            gives back"; deviation 355). VOIDRAYS void rays (a group: >= 3), GROUP_MARINES
+            marines GROUP_MARINE_GAP east, in range, no zealots; air_focus on. The human a-moves
+            them east; once air_focus leases at least GROUP_LEASED of them he a-moves them
+            again (a group a-move on the ground): the leases stay, group_order_kept for each,
+            the bot re-sends its attack, they still shoot the marines AMOVE_WATCH_S later. Then
+            he right-clicks them RETREAT_BY west, CLICKS times CLICK_EVERY_S apart (13:05 in
+            runs/20261217-083840): every lease ends human_override within RELEASE_STEPS steps
+            of the first, in HUMAN_COOLDOWN, a group take-back each; no lease on any of them
+            for CLICK_WATCH_S after the first click (the clicks and their cooldowns); they head
+            west and are RETREATED west of where they were
 
 Per trial: when the last marine died (`marines_dead_s`, LONGEST_S when some lived), marines
 and zealots killed, the damage the carriers took, air_focus's leases. LONGEST_S at most; over
 RESOLVE_S after the marines or the carriers are gone.
 
 Verdict: FAIL when a trial did not finish; carriers on with no lease, off with one, or on not
-faster to kill the marines than off; mixed with a lease. `--matchup carriers` or `mixed`.
+faster to kill the marines than off; mixed with a lease; group with a check failed.
+`--matchup carriers`, `mixed` or `group`.
 
 Value row: seconds until the marines were dead, on and off.
 """  # noqa: RUF002 (his words, with their full-width punctuation)
@@ -37,7 +50,9 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from copilot.config import Config
+from copilot.lease.models import TagState
 from scenarios.common import spawn, vitality
+from scenarios.takeback import RELEASE_STEPS
 from scenarios.trials import ArenaSetup, Plan, Spec, Trial, TrialRig, run_trials
 
 if TYPE_CHECKING:
@@ -47,8 +62,8 @@ if TYPE_CHECKING:
 
 U = UnitTypeId
 BEHAVIOR = "air_focus"
-KINDS = ("carriers", "mixed")
-COMPARED = ("carriers",)  # on and off; mixed on only
+KINDS = ("carriers", "mixed", "group")
+COMPARED = ("carriers",)  # on and off; mixed and group on only
 SETTLE_S = 1.0
 CLEANUP_S = 1.0
 FILL_S = 2.0  # after the spawn: the hangars fill (fast build)
@@ -65,6 +80,22 @@ MIXED_LONGEST_S = 10.0  # long enough for the marines to be in range: a lease wo
 RESOLVE_S = 1.0
 STRAY_RADIUS = 30.0  # the computer's own units this close to the arena are removed
 TRIAL_ENEMIES = frozenset({U.ZEALOT, U.MARINE})
+# group (deviation 355)
+VOIDRAYS = 4  # a group order: >= lease.group_order_min_units (3)
+GROUP_MARINES = 6  # enough to live through the a-move and the first right-click
+GROUP_MARINE_GAP = 5.0  # east of the void rays: in their range (6) at once
+GROUP_LEASED = 3  # air_focus leases at least this many before the human's group a-move
+LEASE_WAIT_S = 3.0
+AMOVE_WATCH_S = 0.5  # after the group a-move: still leased, shooting the marines
+RETREAT_BY = 14.0  # the right-click's point: this far west of the void rays
+CLICKS = 3  # right-clicks, as Steven's repeated ones
+CLICK_EVERY_S = 0.5
+CLICK_SPREAD = (0.0, 1.0, -1.0)  # each click's point this far north of the first (_click)
+CLICK_WATCH_S = 3.6  # after the first right-click: past its human_cooldown_s (3 s)
+RETREATED = 5.0  # each living void ray at least this far west of where it was at the click
+HEADING_NEAR = 3.0  # its order's point this close to the first click's (CLICK_SPREAD): heading
+ARRIVED_NEAR = 4.0  # or it stands this close to it: there (a group stops spread out; run 2)
+GROUP_LONGEST_S = LEASE_WAIT_S + AMOVE_WATCH_S + CLICK_WATCH_S + 3.0
 
 
 @dataclass
@@ -76,6 +107,22 @@ class FocusTrial(Trial):
     marines_dead_at: float | None = None
     lease_starts: list[str] = field(default_factory=list)
     ok: bool = False
+    # group (deviation 355)
+    rays: list[int] = field(default_factory=list)
+    amove_at: float | None = None  # game time of the human's second group a-move
+    kept: list[int] = field(default_factory=list)  # leased by air_focus at that a-move
+    base: dict[str, int] = field(default_factory=dict)  # the counters at the a-move
+    click_at: float | None = None  # game time of the first right-click
+    clicked: list[int] = field(default_factory=list)  # leased at the first right-click
+    clicks: int = 0
+    click_base: dict[str, int] = field(default_factory=dict)  # the counters at the click
+    from_x: dict[int, float] = field(default_factory=dict)  # x of each at the click
+    steps_since_click: int = 0
+    release_steps: int | None = None
+    leased_again: list[str] = field(default_factory=list)  # leases on them after the release
+    seen: set[int] = field(default_factory=set)  # loops of his orders the copilot saw (clicks)
+    checks: dict[str, bool] = field(default_factory=dict)
+    extra: dict[str, float] = field(default_factory=dict)  # numbers seen along the way
 
 
 class FocusSpec(Spec):
@@ -98,9 +145,10 @@ class FocusSpec(Spec):
         self.spawned = False
         self.over = False
         self.resolving_since: float | None = None
+        self._click_loop = 0  # group: the game loop of the first right-click
 
     def game_limit_s(self) -> int:
-        per = SETTLE_S + FILL_S + LONGEST_S + RESOLVE_S + CLEANUP_S + 3
+        per = SETTLE_S + FILL_S + max(LONGEST_S, GROUP_LONGEST_S) + RESOLVE_S + CLEANUP_S + 3
         return int(40 + per * len(self.plan))
 
     async def on_start(self, rig: TrialRig, bot: CopilotBot) -> None:
@@ -140,6 +188,9 @@ class FocusSpec(Spec):
         self.over, self.resolving_since, self.spawned = False, None, False
         here = rig.center
         west = Point2((here.x - ZEALOT_GAP / 2, here.y))
+        if trial.kind == "group":
+            await spawn(bot, U.VOIDRAY, west, count=VOIDRAYS)
+            return
         await spawn(bot, U.CARRIER, west, count=CARRIERS)
         if trial.kind == "mixed":
             await spawn(bot, U.IMMORTAL, Point2((west.x, west.y - IMMORTAL_SIDE)))
@@ -150,6 +201,10 @@ class FocusSpec(Spec):
 
     def ready(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
         assert isinstance(trial, FocusTrial)
+        if trial.kind == "group":
+            rays = rig.own_new(bot, U.VOIDRAY)
+            trial.rays = sorted(u.tag for u in rays)
+            return len(rays) >= VOIDRAYS and t - trial.start >= SETTLE_S
         carriers = rig.own_new(bot, U.CARRIER)
         if len(carriers) < CARRIERS:
             return False
@@ -162,6 +217,12 @@ class FocusSpec(Spec):
 
     async def start(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         assert isinstance(trial, FocusTrial) and rig.human is not None
+        if trial.kind == "group":
+            east = self._east(rig, GROUP_MARINE_GAP)
+            await spawn(bot, U.MARINE, east, count=GROUP_MARINES, own=False)
+            trial.own = list(trial.rays)
+            await rig.human.order(trial.rays, AbilityId.ATTACK_ATTACK, self._east(rig, FAR))
+            return
         await spawn(bot, U.ZEALOT, self._east(rig, ZEALOT_GAP), count=ZEALOTS, own=False)
         await spawn(bot, U.MARINE, self._east(rig, MARINE_GAP), count=MARINES, own=False)
         carriers = self._alive(bot, trial.carriers, own=True)
@@ -175,6 +236,9 @@ class FocusSpec(Spec):
         assert isinstance(trial, FocusTrial)
         await self._clear_strays(rig, bot)
         if t < 0:
+            return
+        if trial.kind == "group":
+            await self._act_group(rig, bot, trial, t)
             return
         if not self.spawned:
             marines, zealots = rig.enemy_new(bot, U.MARINE), rig.enemy_new(bot, U.ZEALOT)
@@ -201,8 +265,138 @@ class FocusSpec(Spec):
         resolved = self.resolving_since is not None and bot.time - self.resolving_since >= RESOLVE_S
         self.over = resolved or t >= longest
 
-    def _leases(self, bot: CopilotBot, trial: FocusTrial) -> None:
-        for tag in trial.carriers:
+    # ------------------------------------------------------------ group (deviation 355)
+
+    @staticmethod
+    def _counters(bot: CopilotBot) -> dict[str, int]:
+        stats = bot.copilot.stats
+        return {
+            "overrides": stats.releases[BEHAVIOR]["human_override"],
+            "kept": stats.group_orders_kept,
+            "reasserts": stats.group_order_reasserts,
+            "takebacks": stats.group_order_takebacks,
+        }
+
+    @staticmethod
+    def _focused(bot: CopilotBot) -> set[int]:
+        return {t for t, lease in bot.copilot.manager.leases.items() if lease.behavior == BEHAVIOR}
+
+    async def _act_group(self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial, t: float) -> None:
+        """The group kind's steps (the module docstring): wait for the leases, a-move again,
+        then right-click west CLICKS times, watching the leases every step."""
+        assert rig.human is not None
+        if not self.spawned:
+            marines = rig.enemy_new(bot, U.MARINE)
+            if len(marines) < GROUP_MARINES:
+                return
+            trial.marines = sorted(u.tag for u in marines)
+            trial.enemies = list(trial.marines)
+            self.spawned = True
+        self._leases(bot, trial, trial.rays)
+        if bot.time - self.held_at >= HOLD_S:
+            self.held_at = bot.time
+            for e in self._alive(bot, trial.marines, own=False):
+                e.hold_position()
+        focused = self._focused(bot) & set(trial.rays)
+        if trial.amove_at is None:
+            if len(focused) >= GROUP_LEASED:  # the help is on: a-move them again (A, ground)
+                trial.kept, trial.base = sorted(focused), self._counters(bot)
+                trial.amove_at = bot.time
+                await rig.human.order(trial.rays, AbilityId.ATTACK_ATTACK, self._east(rig, FAR))
+            elif t >= LEASE_WAIT_S:
+                trial.notes.append(f"air_focus leased {len(focused)} of {VOIDRAYS}")
+                self.over = True
+            return
+        if trial.click_at is None:
+            if bot.time - trial.amove_at >= AMOVE_WATCH_S:
+                self._amove_checks(bot, trial, focused)
+                trial.clicked, trial.click_base = sorted(focused), self._counters(bot)
+                trial.from_x = {u.tag: u.position.x for u in self._alive(bot, trial.rays, True)}
+                trial.click_at, self._click_loop = bot.time, bot.state.game_loop
+                await self._click(rig, bot, trial)
+            return
+        await self._watch_click(rig, bot, trial, focused)
+
+    def _amove_checks(self, bot: CopilotBot, trial: FocusTrial, focused: set[int]) -> None:
+        """AMOVE_WATCH_S after the group a-move: the leases it reached are on, kept as group
+        orders, the bot sent its attack again, and they shoot the marines."""
+        delta = {k: v - trial.base[k] for k, v in self._counters(bot).items()}
+        kept = set(trial.kept)
+        alive = {u.tag for u in self._alive(bot, trial.rays, own=True)}
+        c = trial.checks
+        c["amove_kept_the_leases"] = (kept & alive) <= focused and delta["overrides"] == 0
+        c["amove_group_order_kept"] = delta["kept"] >= len(kept)
+        c["amove_bot_resent"] = delta["reasserts"] >= 1
+        c["amove_no_group_take_back"] = delta["takebacks"] == 0
+        marines = set(trial.marines)
+        on_marines = [
+            u.tag
+            for u in self._alive(bot, trial.rays, own=True)
+            if u.tag in focused and _target_tag(u) in marines
+        ]
+        trial.extra["on_marines_after_amove"] = float(len(on_marines))
+        c["amove_shoots_the_marines"] = len(on_marines) >= 1
+
+    async def _click(self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial) -> None:
+        """A right-click west, each a little off the last: SC2 does not report a repeat of the
+        same order (run 1, 2026-12-17: one of the three seen), and his clicks differ too."""
+        assert rig.human is not None and rig.center is not None
+        off = CLICK_SPREAD[trial.clicks % len(CLICK_SPREAD)]
+        west = Point2((rig.center.x - ZEALOT_GAP / 2 - RETREAT_BY, rig.center.y + off))
+        await rig.human.right_click(trial.rays, west)
+        trial.clicks += 1
+
+    async def _watch_click(
+        self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial, focused: set[int]
+    ) -> None:
+        """Every step after the first right-click: the release, the cooldown, no lease again;
+        the next right-clicks; at CLICK_WATCH_S the checks."""
+        assert trial.click_at is not None
+        manager, loop = bot.copilot.manager, bot.state.game_loop
+        trial.steps_since_click += 1
+        seen = manager.last_human_loop.get(trial.rays[0])
+        if seen is not None and seen >= self._click_loop:
+            trial.seen.add(seen)  # one of the clicks, as the copilot saw it (rule 4's note)
+        held = set(manager.leases) & set(trial.rays)
+        if trial.release_steps is None:
+            if not held:
+                trial.release_steps = trial.steps_since_click
+                cooling = [manager.state(t, loop) is TagState.HUMAN_COOLDOWN for t in trial.clicked]
+                trial.checks["in_human_cooldown"] = bool(cooling) and all(cooling)
+        else:
+            for tag in sorted(held):
+                trial.leased_again.append(f"{tag}:{manager.leases[tag].behavior}")
+        since = bot.time - trial.click_at
+        if trial.clicks < CLICKS and since >= trial.clicks * CLICK_EVERY_S:
+            await self._click(rig, bot, trial)
+        if since >= CLICK_WATCH_S:
+            self._click_checks(rig, bot, trial)
+            self.over = True
+
+    def _click_checks(self, rig: TrialRig, bot: CopilotBot, trial: FocusTrial) -> None:
+        assert rig.center is not None
+        c = trial.checks
+        delta = {k: v - trial.click_base[k] for k, v in self._counters(bot).items()}
+        steps = trial.release_steps
+        c["clicked_while_leased"] = len(trial.clicked) >= GROUP_LEASED
+        c["released_at_once"] = steps is not None and steps <= RELEASE_STEPS
+        c.setdefault("in_human_cooldown", False)
+        c["one_override_each"] = delta["overrides"] == len(trial.clicked)
+        c["group_take_backs"] = delta["takebacks"] == len(trial.clicked)
+        c["no_group_order_kept"] = delta["kept"] == 0 and delta["reasserts"] == 0
+        c["not_leased_again"] = not trial.leased_again
+        c["every_click_seen"] = len(trial.seen) == CLICKS
+        west = Point2((rig.center.x - ZEALOT_GAP / 2 - RETREAT_BY, rig.center.y))
+        rays = self._alive(bot, trial.rays, own=True)
+        back = [trial.from_x[u.tag] - u.position.x for u in rays if u.tag in trial.from_x]
+        heading = [_heading(u, west) for u in rays]
+        trial.extra["least_retreat"] = round(min(back), 1) if back else 0.0
+        trial.extra["heading_west"] = float(sum(heading))
+        c["all_retreated"] = bool(back) and min(back) >= RETREATED
+        c["heading_west"] = bool(heading) and all(heading)
+
+    def _leases(self, bot: CopilotBot, trial: FocusTrial, tags: list[int] | None = None) -> None:
+        for tag in trial.carriers if tags is None else tags:
             lease = bot.copilot.manager.leases.get(tag)
             if lease is not None and lease.behavior == BEHAVIOR:
                 key = f"{tag}@{lease.start_loop}"
@@ -210,10 +404,15 @@ class FocusSpec(Spec):
                     trial.lease_starts.append(key)
 
     def done(self, rig: TrialRig, bot: CopilotBot, trial: Trial, t: float) -> bool:
+        if trial.kind == "group" and t >= GROUP_LONGEST_S:
+            trial.notes.append(f"did not finish in {GROUP_LONGEST_S:g} s")
+            return True
         return self.over
 
     def measure(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> dict[str, float]:
         assert isinstance(trial, FocusTrial)
+        if trial.kind == "group":
+            return self._measure_group(bot, trial)
         carriers = self._alive(bot, trial.carriers, own=True)
         left = sum(vitality(c) for c in carriers)
         marines_left = len(self._alive(bot, trial.marines, own=False))
@@ -245,6 +444,28 @@ class FocusSpec(Spec):
         )
         return numbers
 
+    def _measure_group(self, bot: CopilotBot, trial: FocusTrial) -> dict[str, float]:
+        numbers: dict[str, float] = {
+            "leased_at_amove": float(len(trial.kept)),
+            "leased_at_click": float(len(trial.clicked)),
+            "release_steps": float(trial.release_steps or -1),
+            "clicks": float(trial.clicks),
+            "clicks_seen": float(len(trial.seen)),
+            "leased_again": float(len(trial.leased_again)),
+            "rays_lived": float(len(self._alive(bot, trial.rays, own=True))),
+            "leases": float(len(trial.lease_starts)),
+            **trial.extra,
+        }
+        failed = [k for k, ok in trial.checks.items() if not ok]
+        trial.ok = bool(trial.checks) and not failed and not trial.notes
+        line = ", ".join(f"{k} {v:g}" for k, v in numbers.items())
+        print(
+            f"[air_focus]   group on: {line}"
+            f"{'' if trial.ok else f'; NOT OK {failed} {trial.notes}'}",
+            flush=True,
+        )
+        return numbers
+
     async def cleanup(self, rig: TrialRig, bot: CopilotBot, trial: Trial) -> None:
         await rig.kill_new(bot)  # ours and theirs, what is left of them
 
@@ -257,7 +478,9 @@ class FocusSpec(Spec):
             problems.append(f"{len(done)} of {len(self.plan)} trials measured")
         for t in done:
             if not t.ok:
-                problems.append(f"trial {t.index + 1} ({t.kind} {'on' if t.on else 'off'})")
+                failed = [k for k, ok in t.checks.items() if not ok] + t.notes
+                what = f" {failed}" if failed else ""
+                problems.append(f"trial {t.index + 1} ({t.kind} {'on' if t.on else 'off'}){what}")
         on = rig.side("marines_dead_s", True, "carriers")
         off = rig.side("marines_dead_s", False, "carriers")
         if on is not None and off is not None and on >= off:
@@ -269,6 +492,8 @@ class FocusSpec(Spec):
         for t in rig.trials:
             if isinstance(t, FocusTrial) and t.measures:
                 out[f"{t.kind} {'on' if t.on else 'off'}"] = dict(t.measures)
+                if t.checks:
+                    out[f"{t.kind} checks"] = dict(t.checks)
         return {"trials": out}
 
     def value_rows(self, rig: TrialRig) -> list[dict[str, Any]]:
@@ -297,3 +522,21 @@ def run(cfg: Config, *, trials: int = 1, matchup: str | None = None, **_: object
         print(e, flush=True)
         return 2
     return run_trials(cfg, played)
+
+
+def _target_tag(unit: Unit) -> int | None:
+    """The target unit of its first order, if any."""
+    orders = unit._proto.orders
+    if not orders or not orders[0].HasField("target_unit_tag"):
+        return None
+    return int(orders[0].target_unit_tag)
+
+
+def _heading(unit: Unit, point: Point2) -> bool:
+    """Its first order is on a point near `point` (the right-clicks: a move there), or it
+    stands near it already (run 2, 2026-12-17: one of four stopped 2+ cells off the point)."""
+    orders = unit._proto.orders
+    if orders and orders[0].HasField("target_world_space_pos"):
+        p = orders[0].target_world_space_pos
+        return Point2((p.x, p.y)).distance_to(point) <= HEADING_NEAR
+    return not orders and unit.distance_to(point) <= ARRIVED_NEAR

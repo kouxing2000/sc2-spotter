@@ -12,9 +12,13 @@ auto_inject's queen walking to inject. While it runs, the synthetic human
             unit stay in HUMAN_COOLDOWN for lease.human_cooldown_s (3 s, within
             COOLDOWN_SLACK_S), and nothing may lease it before.
   group     moves the unit and two others (`group_others`) at once (>= lease.group_order_min_units,
-            3). The lease must stay, the bot re-send its order, and when the lease ends the unit
-            must head for the human's point (the race's `check_task`; `restore`: the rig watches
-            for that after the check)
+            3): his, as an order to one unit (Steven, 2026-12-17, "Right-click gives back";
+            deviation 355). single's checks, and the take-back is a group one
+            (group_order_takebacks +1), no lease kept.
+  amove     attack-moves the unit and the two others to the same point (an a-move on the ground,
+            the one group order that keeps a lease). The lease must stay, the bot re-send its
+            order, and when the lease ends the unit must head for the human's point (the race's
+            `check_task`; `restore`: the rig watches for that after the check)
   select    selection only (UI): select army, recall group 2 (auto_group's), select idle workers.
             No override, no group order.
   the race's fourth task (`fourth`):
@@ -25,12 +29,15 @@ auto_inject's queen walking to inject. While it runs, the synthetic human
 A trial, as the rig runs it: `start_trial` (the race readies the lease: damage the command
 center, remove the last pylon, send the queen back out) -> wait_lease (until `holder` has a
 lease that began in the trial, at most `lease_wait_s`) -> act (after `act_after_s`) -> check
-(every step `_watch`; after `check_s[task]` the checks) -> restore (group, `restore`: the lease
+(every step `_watch`; after `check_s[task]` the checks) -> restore (amove, `restore`: the lease
 ends within `lease_end_wait_s`, then the unit heads for the point within HEADING_WAIT_S) -> end
 (`wait_lease_end`: until no lease holds the unit, at most END_WAIT_S) -> settle (SETTLE_S, the
 cooldowns clear) -> the next trial. Each trial reports the counters (human overrides, group
-orders kept, the bot's re-sends, superseded human commands; the race's `extra_counters`) as
-deltas over the trial.
+orders kept, group take-backs, the bot's re-sends, superseded human commands; the race's
+`extra_counters`) as deltas over the trial.
+
+Each race's run turns lease.takeback_backoff off: single and group take the same unit back
+within takeback_window_s, and the second cooldown would be 6 s (deviation 171, its own tests).
 """
 
 from __future__ import annotations
@@ -51,12 +58,15 @@ if TYPE_CHECKING:
     from copilot.bot import CopilotBot
     from copilot.runner import GameOutcome
 
-TASKS = ("single", "group", "select")  # and the race's fourth
+TASKS = ("single", "group", "amove", "select")  # and the race's fourth
+TAKEN = ("single", "group")  # tasks that take the unit back: the shared checks
+NO_BACKOFF = {"lease": {"takeback_backoff": False}}  # the module docstring
 RELEASE_STEPS = 3  # the order's echo comes back the next step; a little slack
 COOLDOWN_SLACK_S = 0.3
 SETTLE_S = 3.5  # cooldowns clear before the next trial
 END_WAIT_S = 5.0  # wait_lease_end: at most this for the lease to end after the trial
-HEADING_NEAR = 1.5  # a move this close to the human's point: the group order is back
+HEADING_NEAR = 1.5  # a move this close to the human's point: the group a-move is back
+HEADING = (AbilityId.MOVE_MOVE.value, AbilityId.ATTACK_ATTACK.value)  # its order (a restore)
 ARRIVED = 2.5  # ... or the unit is this close to it
 HEADING_WAIT_S = 2.5  # restore: after the lease ends, at most this for the unit to head there
 LOOPS_PER_S = 22.4
@@ -89,7 +99,7 @@ class TakebackDrill:
     act_after_s: ClassVar[float]
     check_s: ClassVar[dict[str, float]]
     point_offset: ClassVar[float]  # the human's point: from the start toward the map's middle
-    restore: ClassVar[bool] = False  # group: watch the restore after the check
+    restore: ClassVar[bool] = False  # amove: watch the restore after the check
     lease_end_wait_s: ClassVar[float] = END_WAIT_S
     not_ended_note: ClassVar[str] = ""
     wait_lease_end: ClassVar[bool] = False  # after a trial: until no lease holds the unit
@@ -147,7 +157,7 @@ class TakebackDrill:
         raise NotImplementedError
 
     def group_others(self, bot: CopilotBot, tag: int) -> list[int]:
-        """group: the two units ordered with it (two miners by default)."""
+        """group, amove: the two units ordered with it (two miners by default)."""
         return self.miners(bot, {tag})[:2]
 
     async def act_other(self, bot: CopilotBot, trial: Trial) -> bool:
@@ -161,7 +171,7 @@ class TakebackDrill:
         """At the check, before every task's checks (Protoss: was the pylon placed)."""
 
     async def check_task(self, bot: CopilotBot, trial: Trial, delta: dict[str, int]) -> None:
-        """The checks of group, select and unleased (single's are shared)."""
+        """The checks of amove, select and unleased (single's and group's are shared)."""
         raise NotImplementedError
 
     async def checked(self, bot: CopilotBot, trial: Trial) -> None:
@@ -183,6 +193,7 @@ class TakebackDrill:
         return {
             "human_overrides": stats.releases[self.behavior]["human_override"],
             "group_orders_kept": stats.group_orders_kept,
+            "group_order_takebacks": stats.group_order_takebacks,
             "group_order_reasserts": stats.group_order_reasserts,
             "superseded": stats.superseded,
             **self.extra_counters(bot),
@@ -215,7 +226,8 @@ class TakebackDrill:
         if unit is None:
             return False
         target = first_target_point(unit)
-        moving = order_ids(unit)[:1] == [AbilityId.MOVE_MOVE.value] and target is not None
+        first = order_ids(unit)[:1]
+        moving = bool(first) and first[0] in HEADING  # a move or an a-move (the restore)
         if moving and target is not None and target.distance_to(self.point) < HEADING_NEAR:
             return True
         return unit.distance_to(self.point) < ARRIVED
@@ -310,9 +322,12 @@ class TakebackDrill:
         trial.order_loop = bot.state.game_loop
         if trial.task == "single":
             await self.take_back(bot, tag)
-        elif trial.task == "group":
+        elif trial.task == "group":  # a group move: his at once (deviation 355)
             trial.others = self.group_others(bot, tag)
             await human.move([tag, *trial.others], self.point)
+        elif trial.task == "amove":  # a group a-move on the ground: the lease keeps helping
+            trial.others = self.group_others(bot, tag)
+            await human.order([tag, *trial.others], AbilityId.ATTACK_ATTACK, self.point)
         elif trial.task == "select":
             await human.select_army()
             await human.recall_group(bot.cfg.auto_group.group)
@@ -335,7 +350,7 @@ class TakebackDrill:
             self._release_loop = loop
             self._release_time = bot.time
             trial.values["release_steps"] = self._steps
-        if trial.task == "single" and self._release_loop is not None:
+        if trial.task in TAKEN and self._release_loop is not None:
             cooling = manager.state(tag, loop) is TagState.HUMAN_COOLDOWN
             if cooling and tag in manager.leases:
                 self._leased_early = True
@@ -348,12 +363,15 @@ class TakebackDrill:
     async def _check(self, bot: CopilotBot, trial: Trial) -> None:
         delta = trial.counters = self.delta(bot)
         self.measure(bot, trial)
-        if trial.task == "single":
+        if trial.task in TAKEN:
             self._single_checks(bot, trial, delta)
         else:
             await self.check_task(bot, trial, delta)
+        if trial.task == "group":  # a group take-back, not a kept group order (355)
+            trial.checks["group_take_back"] = delta["group_order_takebacks"] == 1
+            trial.checks["no_group_order_kept"] = delta["group_orders_kept"] == 0
         await self.checked(bot, trial)
-        if trial.task == "group" and self.restore and trial.checks.get("lease_kept"):
+        if trial.task == "amove" and self.restore and trial.checks.get("lease_kept"):
             self.phase, self.since = "restore", bot.time
             return
         await self._end_trial(bot, trial)
@@ -373,7 +391,7 @@ class TakebackDrill:
         c["not_leased_in_cooldown"] = not self._leased_early
 
     async def _watch_restore(self, bot: CopilotBot, trial: Trial) -> None:
-        """group: the lease ends (at most lease_end_wait_s), then the unit heads for the point
+        """amove: the lease ends (at most lease_end_wait_s), then the unit heads for the point
         (at most HEADING_WAIT_S)."""
         t, tag = bot.time, trial.unit
         if self._lease_end_time is None:
@@ -401,7 +419,8 @@ class TakebackDrill:
         print(
             f"[{self.name}] trial {trial.index} {trial.task}: {'PASS' if trial.ok else 'FAIL'}"
             f" {failed or ''} human overrides {c['human_overrides']}, group orders kept "
-            f"{c['group_orders_kept']}, bot re-sends {c['group_order_reasserts']}, "
+            f"{c['group_orders_kept']}, group take-backs {c['group_order_takebacks']}, "
+            f"bot re-sends {c['group_order_reasserts']}, "
             f"superseded {c['superseded']} {trial.values}",
             flush=True,
         )

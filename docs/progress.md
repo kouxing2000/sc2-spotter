@@ -13256,3 +13256,79 @@ Steven 2026-12-17：“还有一点我不记得我们强调过：如果有血少
 - 回放只看到 953 秒（96/107），后面 11 次（航母加虚空）没看到。
 - 航母、虚空算进 march 以后，空军整队 A 很远时快的虚空会被拉在航母前面 3 格以内（这是 march 本来的规则，以前对空军没生效）。他的这局里，航母加虚空一起 A 到 20 格以外又没敌人的情况回放里没看到。
 - 改的是所有种族的 march（三族共用），只在场景里跑了人族玩家带神族追猎者；虫族、人族的真实对局没跑。
+## 整组右键、移动马上抢回，只有 A 地板接着帮（2026-12-17；偏差 355）
+
+Steven（2026-12-17）：“有时候怎么硬拉我的兵都拉不动。我的虚空辉光舰有一段时间硬拉拉不动”，接着：“我记得我们最大的原则就是你不能影响用户啊”。他定的规则是 “Right-click gives back”。
+
+**证据**（`runs/20261217-083840`，神族，一局里 193 条整组命令：ATTACK_ATTACK 132 条、SMART 61 条）：
+
+- 13:05–13:16 他右键（SMART，ability 1）13 艘虚空辉光舰约 26 次，air_focus 每次都保留租约（`group_order_kept`）并重发它的攻击（`group_order_reassert`），一直到 8 秒的上限。13:08 air_focus 又租了一批，又是 8 秒。8:26 有一艘也这样被按住 8 秒。
+- 整局 58 个虚空辉光舰的租约在他的整组命令以后还在跑：从他第一条命令算起平均 2.9 秒，最长 7.9 秒。
+- 被保留的整组命令按（命令，行为）数：SMART/air_focus 231、ATTACK/air_focus 116、SMART/armed_first 43、ATTACK/armed_first 25，另有 low_hp_retreat 6+5、auto_prismatic 3。
+- 旧规则来自偏差第 35 条（2026-11-22，“No, keep helping”）：整组命令一律不抢回，租约接着跑，结束时把他的命令还给兵。右键也算在里面，所以他右键拉走的兵被副驾按住。
+
+**新规则**
+
+- 整组命令（≥ `lease.group_order_min_units` 个活着的兵，默认 3）里，只有 A 地板（ATTACK_ATTACK 或 ATTACK，有目标点、没有目标单位）保留租约、接着帮：和以前一样 `group_order_kept`、`group_order_reassert`，租约结束时把他的 A 还给兵。
+- 别的整组命令都和只给一个兵的命令一样马上抢回：右键（点地板或点单位）、移动、A 一个单位、停、原地不动、巡逻、技能。租约以 `human_override` 结束，不恢复，进 HUMAN_COOLDOWN（3 秒，抢回退避照旧），规则 4 记作他的命令（`note_human_command`，没被租的兵也记；以前整组命令对没被租的兵什么都不记），这一步的指令被 ledger 拦下。
+- 配置：`lease.group_order_keeps`（默认 `[ATTACK_ATTACK, ATTACK]`，AbilityId 名字，按 `general()` 比较；`[]` 表示整组命令都抢回）。`group_order_min_units` 意思不变（0 关掉整组命令的特殊处理）。
+- 遥测：
+  - 新事件 `group_order_taken`（每个被整组命令结束的租约一条：tag、behavior、ability、target 是 point / unit / none、几个兵、命令里几个 tag、queue）。
+  - 抢回的 release 事件 `signal_detail` 写成 “group of N: ability A on point”。
+  - `human_command` 事件加了 `keeps`（这条整组命令保不保留租约）和 `target`。
+  - 赛后摘要：`group_order_takebacks`，终端一行 “group orders that took a lease back: N (right-click, move, stop...: yours at once, as an order to one unit)”；“group orders that kept a lease” 那一行改成写明是 A 地板。
+
+**决定（我做的）**
+
+- 同一步里既有抢回的命令又有 A 地板，抢回的赢（和以前单个命令赢整组命令一样）。同一个兵同一步收到几条，抢回的事件只记最后一条。
+- A 地板必须有目标点：A 一个单位（ATTACK 带目标单位）算抢回，Steven 的原话是“只有 A 地板”。
+- 造东西的农民（auto_supply、zerg_macro）：不加特殊处理，人赢。整组右键或移动结束造补给的租约（human_override），预留在 ORDER_SETTLE_S 以后放掉，下一个造的是另一个在采矿的农民（他命令过的不在采矿；选中的农民按偏差 348 跳过），规则 4（auto_supply 的 `min_human_quiet_ms` 3000）和 HUMAN_COOLDOWN 都不让它再碰这个农民。虫族女王的注卵、铺菌毯的租约也一样直接放手。整组 A 地板时照旧：重发造的指令（或注卵），放下以后跟他的 A 走。
+- 偏差 351 的队友、gui、launcher 没动。
+
+**改了的地方**
+
+- `copilot/intent/detector.py`（`keeps`、`group_taken`、`AMOVE`）、`copilot/lease/manager.py`（`human_override` 的 `groups`、`group_order_taken` 事件）、`copilot/pipeline.py`、`copilot/config.py` 和 `config/default.yaml`（`group_order_keeps`）、`copilot/snapshot.py`（`ObservedCommand.target_kind`）、`copilot/telemetry/recorder.py`、`copilot/telemetry/summary.py`。
+- 注释跟着改：kite、unseen_fire、auto_join、scout_run、auto_supply、zerg_macro、zerg_creep。
+- 场景：
+  - `scenarios/takeback.py`（cocontrol、protoss_cocontrol、zerg_cocontrol 共用）：`group` 改成整组移动，查的和 `single` 一样（马上放手、1 次 override、3 秒冷却、冷却里不再租），再加 `group_take_back`（`group_order_takebacks` +1）、`no_group_order_kept`；新加的 `amove` 是整组 A 地板，查以前 `group` 查的那些（租约保留、重发、结束后朝他的点走）。`single` 和 `group` 在 30 秒里抢回同一个兵，所以三个场景都关掉 `lease.takeback_backoff`（不然第二次冷却是 6 秒；退避有自己的单测）。
+  - `scenarios/air_focus.py` 新加 `group`（`--matchup group`）：4 艘虚空辉光舰、6 个陆战队在射程内。合成人类先 A 过去，air_focus 租到至少 3 艘以后再整组 A 一次：租约保留、`group_order_kept`、重发、还在打陆战队。0.5 秒以后整组右键往西 14 格，每 0.5 秒一次共 3 次（13:05 的样子）：几步之内全部 `human_override`、在 HUMAN_COOLDOWN、每艘一个 `group_order_taken`、3.6 秒里没有再被租、往西走了至少 5 格。
+  - `scenarios/banelings.py` 的练习文字：第 5、6 波改成整组 A 地板，并说右键会全部抢回。
+- 文档：`docs/features.md`、`docs/features.zh.md`（新的“整组的命令”一段）、`docs/usage.md`、`docs/usage.zh.md`（摘要和事件里的整组抢回）、`docs/races/zerg.md`、`docs/manual-test.md`（练习 A 的第 5、6 波和要记的行）。
+
+**单测**
+
+- `tests/test_group_orders.py` 重写（30 个）：
+  - 检测器：整组 A 地板保留；整组右键（地板、单位）、移动、A 一个单位、停、原地不动、巡逻、闪烁都抢回；`group_order_keeps: []` 都抢回；同一步抢回的赢。
+  - 管理器：整组抢回发 `group_order_taken`、进 HUMAN_COOLDOWN、记规则 4。
+  - 管线：A 地板接着帮并恢复他的 A；右键、移动、A 一个单位、停都马上抢回，7 个兵都记规则 4，之后 4 步不再租，摘要有那一行。
+  - 13:05 的样子：4 艘虚空辉光舰，每两步右键一次共 40 步，全部抢回，冷却里和冷却以后都没有再租；之后整组 A 地板，air_focus 又租上，再 A 一次就保留。
+  - air_focus 场景的 `group` 在计划里、失败的检查写进结论。
+- `tests/test_macro.py`：整组 A 地板时 SCV、探机照旧先造再跟他走；整组移动、右键时造的农民被抢回，另一个农民去造。
+- `tests/test_race_zerg_macro.py`、`tests/test_race_zerg_queens.py`：整组 A 地板保留注卵、菌毯的租约；整组移动抢回女王。
+- `tests/test_takeback.py`：四个共用任务、`heading` 认 A 地板的恢复、三个场景关掉抢回退避、larva 一轮先命令再腾地方。
+- `tests/test_config.py`：新配置项的默认值、写错名字报错。
+
+**场景**（都无人值守、窗口模式，run 目录在这个 worktree 的 `runs\` 下）
+
+- `air_focus --matchup group`：
+  - 第 1 次 PASS（`scenario-air_focus-20261217-092732`）。但 3 次右键只看到 1 次：SC2 不报重复的同一条命令。改成每次的点偏一点（`CLICK_SPREAD`），加了 `every_click_seen` 检查。
+  - 第 2 次 FAIL（`-092838`）：`heading_west` 3/4，有一艘到了以后停在离点 2 格以外（一组兵到了会散开）。改成按命令的点 3 格以内，或者没有命令、站在 4 格以内。
+  - 第 3 次 PASS（`-092917`），20.7 秒墙钟：
+    - 4 艘都租上，A 地板保留 4 个；0.5 秒后 4 艘都在打陆战队。
+    - 右键后 2 步全部放手，3 次右键都看到了，3.6 秒里没有再被租。
+    - 4 艘都往西走了至少 12.3 格。
+    - 摘要：kept 4、reasserts 4、took back 4。
+- `air_focus`（全部 4 轮）PASS（`scenario-air_focus-20261217-092947`），26.6 秒墙钟。carriers 开 3.7 秒打完陆战队、关 13.7 秒；mixed 没有租约；group 同上。
+- `cocontrol` PASS（`scenario-cocontrol-20261217-093446`），29 秒墙钟、41.7 秒游戏时间：
+  - group：1 次 override、1 次整组抢回，2 步放手，冷却 2.95 秒。
+  - amove：保留，重发 1 次，0.09 秒后朝他的点走。
+- `protoss_cocontrol` PASS（`scenario-protoss_cocontrol-20261217-093514`），28 秒墙钟。group 同上；amove 保留，重发 1 次，水晶塔放下了，0.09 秒后朝他的点走。ledger 15 发 15 回、0 拒。
+- `zerg_cocontrol`：
+  - 第 1 次 FAIL（`-093542`）：larva 一轮 `resumed`，其余 4 轮 PASS。不是整组命令的问题：多了 amove 一轮，larva 晚了约 30 秒，又多注了一次卵。场景先腾出 12 个工蜂的位置再让人动手，16 只幼虫当场就补满了，人等到下一只幼虫，暂停过后没东西可补。
+  - 改成人变异的同一步再腾位置（`_room_for_drones` 挪到 `act_other` 里，加了单测）。
+  - 第 2 次 PASS（`-094014`），43 秒墙钟、112.7 秒游戏时间：larva 暂停后 0.13 秒接着补。
+- 另外跑了合成人类会下整组命令的 3 个场景，都 PASS：
+  - `join`（`-094115`，28 秒），撤退是一次整组移动；
+  - `hints`（`scenario-hints-terran-20261217-094154`，29 秒），整组采气；
+  - `group`（`-094244`，30 秒），移动选中的兵。
+- 没跑：`protoss_build`、`zerg_build` 和模拟对局（sim）。它们的整组右键是把采矿的农民派去采气，那些农民没被租；现在只是多记一次规则 4。这几个场景都长。

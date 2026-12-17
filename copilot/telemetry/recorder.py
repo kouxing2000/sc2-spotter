@@ -100,9 +100,13 @@ class StepRecorder:
         detection: Detection,
         snap: Snapshot,
         is_group: Callable[[ObservedCommand, Snapshot], bool],
+        keeps: Callable[[ObservedCommand], bool] | None = None,
     ) -> None:
-        """The human's orders this step, and the bot's that replaced one of them."""
+        """The human's orders this step, and the bot's that replaced one of them. `group`: to
+        group_order_min_units or more; `keeps`: a group order that keeps leases (an a-move on the
+        ground; deviation 355), any other group order takes back."""
         for observed in detection.human_commands:
+            group = is_group(observed, snap)
             self.event(
                 "human_command",
                 loop=snap.loop,
@@ -110,7 +114,9 @@ class StepRecorder:
                 ability=observed.ability_id,
                 tags=[t for t in observed.unit_tags if t in snap.own],
                 queue=observed.queue,
-                group=is_group(observed, snap),
+                group=group,
+                keeps=group and keeps is not None and keeps(observed),
+                target=observed.target_kind,
             )
         for tag, human_loop, bot_loop, deliberate in detection.superseded:
             self.event(

@@ -30,6 +30,7 @@ OVERLORD = AbilityId.LARVATRAIN_OVERLORD.value
 LINGS = AbilityId.LARVATRAIN_ZERGLING.value
 INJECT = AbilityId.EFFECT_INJECTLARVA.value
 MOVE = AbilityId.MOVE_MOVE.value
+AMOVE = AbilityId.ATTACK_ATTACK.value
 HALL: Point = (50.0, 50.0)
 MINERAL = 900
 
@@ -465,7 +466,8 @@ def test_a_human_move_does_not_pause_it() -> None:
 
 def test_your_group_morph_is_not_replayed_on_a_larva_lease() -> None:
     """Review: your morph of 3 selected larva reached a larva the copilot had just morphed (a
-    one-step lease): the lease ends without sending your morph to it again."""
+    one-step lease): the lease ends without sending your morph to it again. Since deviation 355
+    a group morph (no a-move) takes the larva back, as a morph of it alone does."""
     game = zerg()
     game.add(hatchery(), *drones(10), *larva(10, 11, 12))
     game.minerals, game.supply = 50, (10, 30)
@@ -473,8 +475,23 @@ def test_your_group_morph_is_not_replayed_on_a_larva_lease() -> None:
     game.human_command(LINGS, [10, 11, 12])
     _, sent = game.tick()
     assert sent == []  # no zergling morph from the copilot, no new drone (paused: Z4)
-    assert game.copilot.stats.group_orders_kept == 1
-    assert game.copilot.stats.releases["auto_worker"]["done"] == 1
+    stats = game.copilot.stats
+    assert stats.group_orders_kept == 0 and stats.group_order_takebacks == 1
+    assert stats.releases["auto_worker"]["human_override"] == 1
+
+
+def test_a_group_order_on_a_larva_lease_is_not_replayed() -> None:
+    """morph_done: an a-move kept through the larva's one-step lease (the lease keeps it) is
+    not sent to it at the end: it is an egg now."""
+    game = zerg()
+    game.add(hatchery(), *drones(10), *larva(10, 11, 12))
+    game.minerals, game.supply = 50, (10, 30)
+    assert morphs(game.tick()[1], DRONE) == [10]
+    game.human_command(AbilityId.ATTACK_ATTACK.value, [10, 11, 12], (45.0, 45.0))
+    _, sent = game.tick()
+    assert [t for t, _ in sent if t == 10] == []
+    stats = game.copilot.stats
+    assert stats.group_orders_kept == 1 and stats.releases["auto_worker"]["done"] == 1
 
 
 def test_a_larva_you_just_commanded_is_not_offered() -> None:
@@ -875,14 +892,15 @@ def test_the_lease_ends_when_the_cast_is_done() -> None:
     assert inject.find_triggers(snap) == []  # just sent: no second inject before the buff
 
 
-def test_your_group_order_keeps_the_inject() -> None:
-    """Steven's "No, keep helping": a box-move of the walking queen with two zerglings keeps
-    the lease, the inject is sent again, and she follows your order once it lands."""
+def test_your_group_amove_keeps_the_inject() -> None:
+    """Steven's "No, keep helping" (since deviation 355 for an a-move on the ground): an
+    a-move of the walking queen with two zerglings keeps the lease, the inject is sent again,
+    and she follows your a-move once it lands."""
     lings = [unit(40, "ZERGLING", (54.0, 50.0)), unit(41, "ZERGLING", (54.0, 51.0))]
     game = inject_game(hatchery(), queen(), *lings)
     game.tick()
     game.tick()
-    game.human_command(MOVE, [30, 40, 41], (40.0, 40.0))
+    game.human_command(AMOVE, [30, 40, 41], (40.0, 40.0))
     _, sent = game.tick()
     assert injects(sent) == [(30, 1)]  # sent again
     stats = game.copilot.stats
@@ -891,8 +909,27 @@ def test_your_group_order_keeps_the_inject() -> None:
     game.own[1] = hatchery(buffs=frozenset({INJECT_BUFF}))  # it landed
     _, sent = game.tick()
     assert 30 not in game.copilot.manager.leases
-    assert [(c.ability_id, c.target_point) for t, c in sent if t == 30] == [(MOVE, (40.0, 40.0))]
+    assert [(c.ability_id, c.target_point) for t, c in sent if t == 30] == [(AMOVE, (40.0, 40.0))]
     assert stats.releases["auto_inject"].get("human_override", 0) == 0
+
+
+def test_your_group_move_takes_the_inject_queen_back() -> None:
+    """Deviation 355 (Steven, 2026-12-17, "Right-click gives back"): a box-move of the walking
+    queen with two zerglings is his, as a move of her alone: no inject sent again, nothing
+    restored, hers for human_cooldown_s."""
+    lings = [unit(40, "ZERGLING", (54.0, 50.0)), unit(41, "ZERGLING", (54.0, 51.0))]
+    game = inject_game(hatchery(), queen(), *lings)
+    game.tick()
+    game.tick()
+    game.human_command(MOVE, [30, 40, 41], (40.0, 40.0))
+    _, sent = game.tick()
+    assert injects(sent) == [] and 30 not in game.copilot.manager.leases
+    stats = game.copilot.stats
+    assert stats.releases["auto_inject"]["human_override"] == 1
+    assert stats.group_order_takebacks == 1 and stats.group_orders_kept == 0
+    for _ in range(4):
+        _, sent = game.tick()
+        assert injects(sent) == [] and 30 not in game.copilot.manager.leases
 
 
 def test_a_new_inject_lease_does_not_trust_an_old_order() -> None:

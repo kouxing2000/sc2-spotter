@@ -30,8 +30,9 @@ no auto_repair. Each is a MacroBase: mode off / remind / auto, macro leases, the
                own hatchery, or the nearest finished hatchery (lair, hive) within
                `max_distance` that has no inject queen of its own, when it has no inject
                running (its QUEENSPAWNLARVATIMER buff) and none on the way. One queen per
-               hatchery. Your group order to the walking queen keeps the lease: the inject is
-               sent again, and she follows your order once it lands ("No, keep helping").
+               hatchery. Your group a-move with the walking queen keeps the lease: the inject
+               is sent again, and she follows your a-move once it lands ("No, keep helping");
+               any other group order takes her back (deviation 355).
                A queen QueenRoles fetched to a hatchery out of reach (below) is walked there
                when she is idle, not yours within auto_creep's human_hold_s: one move to
                WALK_TO from it, a lease of one step (Z31); then she injects as above.
@@ -793,10 +794,11 @@ class AutoInject(MacroBase):
         return Command(INJECT, target_tag=hall)
 
     def reassert(self, unit: UnitView, lease: Lease, snap: Snapshot) -> Command | None:
-        """You box-moved the walking queen with others (>= group_order_min_units): the lease is
-        kept (Steven: "No, keep helping"), so the inject is sent again; she follows your group
-        order once it lands (the lease's restore). As auto_supply does for its builder
-        (b6395a4; review 2026-11-23: without this the inject was dropped)."""
+        """You a-moved the walking queen with others (>= group_order_min_units): the lease is
+        kept (Steven: "No, keep helping"), so the inject is sent again; she follows your a-move
+        once it lands (the lease's restore). A box-move takes her back (deviation 355). As
+        auto_supply does for its builder (b6395a4; review 2026-11-23: without this the inject
+        was dropped)."""
         issued = lease.last_issued
         hall = issued.command.target_tag if issued is not None else None
         if issued is None or hall is None or hall not in snap.own:

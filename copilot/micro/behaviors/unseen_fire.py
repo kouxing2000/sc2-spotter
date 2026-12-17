@@ -27,8 +27,9 @@ low_hp_retreat pulls out the ones about to die. Deviation 106.
            the leash; or you commanded the unit since its fire began
   you      a unit you commanded after its fire began is yours until that fire stops (you are
            sending it up the ramp). A command older than the fire is helped as everywhere (a
-           group order of 3+ keeps the lease, Steven 2026-11-22 "No, keep helping"); one that
-           comes during the lease ends it, and restore "keep" gives the unit your order back
+           group a-move of 3+ keeps the lease, Steven 2026-11-22 "No, keep helping"; any other
+           order takes it back, deviation 355); one that comes during the lease ends it, and
+           restore "keep" gives the unit your order back
   coach    one line when a fire begins, at most every `notice_cooldown_s` (spoken through the
            coach's queue, ASCII on screen): config/messages.zh.yaml `unseen_fire_high` (high
            ground: "there is an enemy we cannot see up there, pull back or get vision"), else
@@ -331,7 +332,7 @@ class UnseenFire(BehaviorBase):
         if pull is None or pull.created != lease.start_loop:
             return True
         if self.last_human.get(unit.tag, -1) > lease.start_loop:
-            return True  # you commanded it during the lease (a group order): yours again
+            return True  # you commanded it during the lease (a group a-move): yours again
         if distance(unit.position, pull.start) > self.fire_cfg.leash:
             return True
         fire = self.fires.get(unit.tag)

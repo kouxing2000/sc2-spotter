@@ -1,6 +1,6 @@
 """protoss_cocontrol: the take-back drills of `scenario cocontrol`, as Protoss, unattended, with
 the synthetic human (deviation 72; docs/races/protoss.md). Plays Protoss with a few stalkers. The
-rig and the four tasks are scenarios/takeback.py's.
+rig and the five tasks are scenarios/takeback.py's.
 
 Protoss has no repair lease; the lease here is auto_supply's: a probe walking to place a pylon.
 It is short (the probe places it and is free: the lease ends once the order is taken, restore
@@ -9,11 +9,13 @@ removes the unfinished pylons of the trial before (debug kill), so supply is low
 copilot sends the next probe. The synthetic human:
 
   single    right-clicks the walking probe onto a mineral field.
-  group     moves the walking probe and two miners. No override, group_orders_kept +1, the bot
-            re-sends the pylon order (group_order_reasserts +1); the probe must place the pylon,
-            and when the lease ends it must get the group order back (restore) within
-            RESTORE_WAIT_S of the lease's end, inside the check: it heads for the human's point,
-            not back to mining.
+  group     moves the walking probe and two miners: his at once, as single (deviation 355:
+            human_override, the 3 s cooldown, group_order_takebacks +1, nothing kept).
+  amove     attack-moves the walking probe and two miners to the same point. No override,
+            group_orders_kept +1, the bot re-sends the pylon order (group_order_reasserts +1);
+            the probe must place the pylon, and when the lease ends it must get the a-move back
+            (restore) within RESTORE_WAIT_S of the lease's end, inside the check: it heads for
+            the human's point, not back to mining.
   select    selection only (select army: the stalkers, recall group 2, select idle workers).
             No override, no group order; the probe places the pylon.
   unleased  moves a miner nobody leases. No override of the walking probe, and that miner must
@@ -33,7 +35,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 
 from copilot.config import Config
 from scenarios.common import player
-from scenarios.takeback import TakebackDrill, Trial, run_drill
+from scenarios.takeback import NO_BACKOFF, TakebackDrill, Trial, run_drill
 
 if TYPE_CHECKING:
     from copilot.bot import CopilotBot
@@ -51,7 +53,8 @@ class ProtossCoControlScenario(TakebackDrill):
     act_after_s = 0.4  # into the lease: the probe is still walking
     check_s: ClassVar[dict[str, float]] = {
         "single": 4.0,
-        "group": 6.0,
+        "group": 4.0,  # as single: the 3 s cooldown ends within it
+        "amove": 6.0,
         "select": 4.0,
         "unleased": 5.5,
     }
@@ -102,9 +105,9 @@ class ProtossCoControlScenario(TakebackDrill):
         await self.human.right_click([tag], mineral.tag)
 
     def watch_more(self, bot: CopilotBot, trial: Trial) -> None:
-        """group: once the lease went, how soon the probe heads for the human's point."""
+        """amove: once the lease went, how soon the probe heads for the human's point."""
         released = self._release_time
-        if trial.task != "group" or released is None or "heading_after_s" in trial.values:
+        if trial.task != "amove" or released is None or "heading_after_s" in trial.values:
             return
         if bot.units.find_by_tag(trial.unit or -1) is not None and self.heading(bot, trial.unit):
             trial.values["heading_after_s"] = round(bot.time - released, 2)
@@ -114,7 +117,7 @@ class ProtossCoControlScenario(TakebackDrill):
 
     async def check_task(self, bot: CopilotBot, trial: Trial, delta: dict[str, int]) -> None:
         c, placed = trial.checks, bool(trial.values.get("pylon_placed"))
-        if trial.task == "group":
+        if trial.task == "amove":
             c["no_override"] = delta["human_overrides"] == 0
             c["group_order_kept"] = delta["group_orders_kept"] >= 1
             c["bot_resent"] = delta["group_order_reasserts"] >= 1
@@ -133,7 +136,7 @@ class ProtossCoControlScenario(TakebackDrill):
 
 
 def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
-    """`--trials N`: N rounds of the four tasks. The ledger is reported, not a pass check: a kept
+    """`--trials N`: N rounds of the five tasks. The ledger is reported, not a pass check: a kept
     group order is re-sent twice and SC2 does not echo the second (shared, reported 2026-11-23;
     docs/races/protoss.md)."""
     drill = ProtossCoControlScenario(max(1, trials))
@@ -141,6 +144,7 @@ def run(cfg: Config, *, trials: int = 1, **_: object) -> int:
         "game": {"race": "protoss", "opponent": {"race": "zerg", "difficulty": "VeryEasy"}},
         "macro": {"auto_worker": {"mode": "off"}},
         "races": {"protoss": {"auto_chrono": {"mode": "off"}}},
+        **NO_BACKOFF,
     }
     limit = int(30 + 25 * len(drill.plan))
     return run_drill(cfg, drill, overrides, limit, extra={"ledger": "ledger"})

@@ -392,13 +392,21 @@ class Game:
     def move_enemy(self, tag: int, pos: Point) -> None:
         self.enemies[tag] = replace(self.enemies[tag], position=pos)
 
-    def human_command(self, ability: int, tags: Iterable[int], point: Point | None = None) -> None:
-        """The human commands units; it shows up in the next step's observation."""
+    def human_command(
+        self,
+        ability: int,
+        tags: Iterable[int],
+        point: Point | None = None,
+        target: int | None = None,
+    ) -> None:
+        """The human commands units (on a point, on a unit `target`, or neither); it shows
+        up in the next step's observation."""
         tags = tuple(tags)
-        self.human.append(observed(self.loop - 1, ability, tags, point))
+        self.human.append(observed(self.loop - 1, ability, tags, point, target))
         for tag in tags:
             if tag in self.own:
-                self.own[tag] = replace(self.own[tag], orders=(order(ability, point),))
+                orders = () if ability == STOP_STOP else (order(ability, point, target),)
+                self.own[tag] = replace(self.own[tag], orders=orders)
 
     def kill(self, tag: int) -> None:
         self.dead.add(tag)

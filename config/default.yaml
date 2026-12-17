@@ -151,11 +151,18 @@ lease:
   # A behavior's new command is not re-sent while it matches the last one sent (same ability,
   # target point within this distance). Keeps signal B usable and the echo stream small.
   reissue_min_distance: 1.0
-  # A human command to at least this many living units at once (box select, control group) does not
-  # take leased units back: the lease runs on, re-sends its own command, and restores that
-  # group order at the end. Fewer units: an instant take-back with human_cooldown_s, as before.
-  # 0 turns it off (every command takes back). Steven, 2026-11-22: "No, keep helping".
+  # A human command to at least this many living units at once (box select, control group) is a
+  # group order. Fewer units: an instant take-back with human_cooldown_s. 0: every command takes
+  # back. Steven, 2026-11-22: "No, keep helping".
   group_order_min_units: 3
+  # The group orders that do not take leased units back: these abilities given on the ground (a
+  # point, not a unit), his a-move ("A" then a click on the ground). The lease runs on, re-sends
+  # its own command, and restores that a-move at the end. Every other group order (a right-click,
+  # a move, an attack on a unit he picked, stop, hold, patrol, an ability) takes the leased units
+  # back at once, as an order to one unit does: human_cooldown_s, and it counts as his command.
+  # Steven, 2026-12-17: "Right-click gives back" (his void rays would not follow his right-clicks
+  # for up to 8 s; deviation 355). []: every group order takes back. AbilityId names.
+  group_order_keeps: [ATTACK_ATTACK, ATTACK]
   # Macro leases (idle_worker, auto_repair, auto_supply) have their own cap; max_concurrent and
   # max_fraction count micro leases only (SCVs are not army, so the share would block them).
   # A dodge is in neither and counted in neither (behaviors.effect_dodge.capped; deviation 298).

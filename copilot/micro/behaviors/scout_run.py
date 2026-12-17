@@ -389,7 +389,8 @@ class ScoutRun(BehaviorBase):
 
     def note_human_command(self, tag: int, observed: ObservedCommand, loop: int) -> None:
         """Any order of his to a scouting unit (a group order too) takes it back: the run ends
-        (his order is carried out; a group order is the lease's restore)."""
+        (his order is carried out; a group a-move is the lease's restore, any other group order
+        takes the lease back: deviation 355)."""
         run = self.runs.get(tag)
         if run is None or observed.game_loop < run.start_loop:
             return

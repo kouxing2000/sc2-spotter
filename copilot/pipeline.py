@@ -7,7 +7,7 @@ handled before any new takeover:
     where the copilot's buildings must not go, copilot/macro/danger.py, deviation 295), then
     SC2's answers to the last step's commands (`_answers`: orders refused)
   2 `_intent`: IntentDetector -> LeaseManager.human_override (take-backs) and
-    keep_through_group_order (group orders keep the lease); the behaviors' human-order hooks
+    keep_through_group_order (a group a-move keeps the lease); the behaviors' human-order hooks
   3 Controls: queued switches, chat commands, hotkeys (copilot/control/commands.py)
   4 `_tick`: LeaseManager.tick (ends leases, sends restores)
   5 `_acquire`: find_triggers / try_acquire
@@ -201,7 +201,10 @@ class Copilot:
             keep_recent=cfg.telemetry.mark_commands,
         )
         self.detector = IntentDetector(
-            cfg.intent, self.ledger, group_min_units=cfg.lease.group_order_min_units
+            cfg.intent,
+            self.ledger,
+            group_min_units=cfg.lease.group_order_min_units,
+            group_keeps=cfg.lease.group_order_keep_ids,
         )
         if build is None and cfg.coach.build:
             build = choose_build(cfg.coach.build, cfg.game.race, cfg.game.opponent.race, {})
@@ -447,14 +450,15 @@ class Copilot:
 
     def _intent(self, snap: Snapshot) -> StepReport:
         """Stage 2: the human's orders this step take their units back (human_override), and
-        the behaviors that listen hear of them; a group order keeps its leases."""
+        the behaviors that listen hear of them; a group a-move on the ground keeps its leases
+        (any other group order takes back: deviation 355)."""
         started = time.perf_counter()
         detection = self.detector.detect(snap, self.manager.leases)
         self.add_part_ms("detect", started)
         report = StepReport(detection)
-        self.recorder.detection(detection, snap, self.detector.is_group)
+        self.recorder.detection(detection, snap, self.detector.is_group, self.detector.keeps)
         report.overridden = self.manager.human_override(
-            detection.tags, snap, detection.sources, detection.details
+            detection.tags, snap, detection.sources, detection.details, detection.group_taken
         )
         self.ledger.block(detection.tags)
         for toggle in snap.toggles:

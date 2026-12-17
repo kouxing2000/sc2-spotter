@@ -71,8 +71,9 @@ target (measured: scenario carrier_kite). Its own rule, for `carrier_types`:
 One command when the cycle turns (fired: back; ready: attack); a repeated one is not re-sent
 (the pipeline's reissue rule), so a unit gets about two commands per weapon cooldown. Leases do
 not count in rule 5's army share by default (`army_share`): kiting keeps the human's attack
-going, and four stalkers could not kite together otherwise. A human group order (3+ units) keeps
-the lease and is restored at the end; an order to 1-2 units takes them back (the lease rules).
+going, and four stalkers could not kite together otherwise. A human group a-move on the ground
+(3+ units) keeps the lease and is restored at the end; any other order takes them back, a group
+right-click or move too (the lease rules; deviation 355).
 """  # noqa: RUF002 (his words, with their full-width punctuation)
 
 from __future__ import annotations

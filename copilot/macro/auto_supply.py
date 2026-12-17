@@ -61,11 +61,15 @@ lease once the order is taken (the building stands unfinished at the spot, or th
 build order is gone after it was seen, or never showed within ORDER_SETTLE_S), restore "prior":
 back to mining. A race whose supply is made differently (larva) subclasses this in its module.
 
-A human group order on the builder (Steven's rule: "No, keep helping"; 2026-11-23, the Protoss
-session's protoss_cocontrol): the lease is kept, the build order is sent again, and the lease is
-not done until the building is placed. Then the group order is restored: a probe follows it at
-once; an SCV, which must stay for the whole build, gets it queued behind the build and goes
-when the depot is done (not back to mining).
+A human group a-move on the ground with the builder in it (Steven's rule: "No, keep helping";
+2026-11-23, the Protoss session's protoss_cocontrol): the lease is kept, the build order is sent
+again, and the lease is not done until the building is placed. Then the a-move is restored: a
+probe follows it at once; an SCV, which must stay for the whole build, gets it queued behind the
+build and goes when the depot is done (not back to mining). Any other group order with the
+builder in it (a right-click, a move: Steven, 2026-12-17, "Right-click gives back"; deviation
+355) takes it back, as an order to it alone: the lease ends, the worker is his, and the depot is
+asked for again once the order is given up (ORDER_SETTLE_S); the next builder is another mining
+worker (a worker he has selected is passed over: deviation 348).
 
 Abandoned depots (Steven, 2026-12-15: "两个都修"; deviation 299; `finish_abandoned`), Terran
 only: a Protoss building finishes alone, a Zerg drone becomes the building. A depot being built
@@ -527,9 +531,9 @@ class AutoSupply(MacroBase):
         return Command(self.build_ability, target_point=spot)
 
     def reassert(self, unit: UnitView, lease: Lease) -> Command | None:
-        """A human group order (>= group_order_min_units) took the builder along: the lease
-        is kept (Steven: "No, keep helping"), so send the same build order again; the group
-        order is restored when the lease ends. The builder finishes placing the building
+        """A human group a-move (>= group_order_min_units) took the builder along: the lease
+        is kept (Steven: "No, keep helping"), so send the same build order again; the a-move is
+        restored when the lease ends. The builder finishes placing the building
         first, then follows it: a probe at once, an SCV (builder_stays) only once the depot
         is done (the restore is queued behind the build)."""
         self._order_seen.discard(unit.tag)  # the human's order replaced it: watch it anew

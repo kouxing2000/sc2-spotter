@@ -388,6 +388,13 @@ class LeaseConfig(_Strict):
     ledger_match_loops: int = Field(default=8, ge=0)
     reissue_min_distance: float = Field(default=1.0, ge=0.0)
     group_order_min_units: int = Field(default=3, ge=0)  # 0 = every human command takes back
+    # The group orders that keep the leases of the leased units in them (Steven, 2026-12-17,
+    # "Right-click gives back"; deviation 355): these abilities given on the ground (a point,
+    # not a unit), his a-move. Any other group order (a right-click, a move, an attack on a
+    # unit, stop, hold, patrol, an ability) takes them back, as an order to one unit does.
+    # [] = every group order takes back. AbilityId names (rule 3), compared by the general
+    # ability (a Battlecruiser's ATTACK_BATTLECRUISER is ATTACK_ATTACK).
+    group_order_keeps: list[AbilityName] = ["ATTACK_ATTACK", "ATTACK"]
     # Macro leases (SCVs: idle_worker, auto_repair, auto_supply) have their own cap; rule 5's
     # army share counts only micro leases (workers are not army, so it would block them all).
     macro_max_concurrent: int = Field(default=2, ge=0)
@@ -403,6 +410,11 @@ class LeaseConfig(_Strict):
     # on it sends it nothing more (no restore either), until he selects something else; the
     # scout key's scout_run still takes it (he asked). false: the old way (deviation 348)
     leave_selected_workers: bool = True
+
+    @property
+    def group_order_keep_ids(self) -> frozenset[int]:
+        """group_order_keeps as AbilityId values."""
+        return frozenset(AbilityId[name].value for name in self.group_order_keeps)
 
 
 class IntentConfig(_Strict):

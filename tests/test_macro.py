@@ -763,26 +763,29 @@ SPOT = (34.0, 34.0)
 GROUP_POINT = (45.0, 40.0)
 BUILD = Command(TERRANBUILD_SUPPLYDEPOT, target_point=SPOT)
 MOVE = AbilityId.MOVE_MOVE.value
+AMOVE = AbilityId.ATTACK_ATTACK.value
 
 
-def group_order(game: Game) -> list[tuple[int, Command]]:
-    """The human moves the builder and two miners at once (3 units: a group order)."""
+def group_order(game: Game, ability: int = AMOVE) -> list[tuple[int, Command]]:
+    """The human orders the builder and two miners at once (3 units: a group order), an a-move
+    on the ground by default (the one group order that keeps a lease: deviation 355)."""
     from fakes import observed
 
     for tag in (1, 2, 3):
-        game.own[tag] = replace(game.own[tag], orders=(OrderView(MOVE, None, GROUP_POINT),))
-    game.human = [observed(game.loop, MOVE, [1, 2, 3], GROUP_POINT)]
+        game.own[tag] = replace(game.own[tag], orders=(OrderView(ability, None, GROUP_POINT),))
+    game.human = [observed(game.loop, ability, [1, 2, 3], GROUP_POINT)]
     _, sent = game.tick()
     return sent
 
 
 @pytest.mark.parametrize("builder_stays", [True, False])
-def test_a_group_order_keeps_the_builder_on_its_build_order(
+def test_a_group_amove_keeps_the_builder_on_its_build_order(
     monkeypatch: pytest.MonkeyPatch, builder_stays: bool
 ) -> None:
-    """Steven's rule ("No, keep helping"): the lease is kept and the build order sent again;
-    it is not done while the building is not placed (the Protoss session's protoss_cocontrol:
-    the probe followed the move and the lease ended)."""
+    """Steven's rule ("No, keep helping"; since deviation 355 only for an a-move on the
+    ground): the lease is kept and the build order sent again; it is not done while the
+    building is not placed (the Protoss session's protoss_cocontrol: the probe followed the
+    move and the lease ended)."""
     game, builder = builder_game(monkeypatch, builder_stays)
     sent = group_order(game)
     assert (builder, BUILD) in sent  # the same build order again, at once
@@ -800,8 +803,8 @@ def test_a_group_order_keeps_the_builder_on_its_build_order(
     assert overrides == []
 
 
-def test_an_scv_builds_then_follows_the_group_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Terran: the SCV stays for the whole build; the group order is queued behind it, so it
+def test_an_scv_builds_then_follows_the_group_amove(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Terran: the SCV stays for the whole build; the group a-move is queued behind it, so it
     goes there when the depot is done (not back to mining)."""
     game, builder = builder_game(monkeypatch, builder_stays=True)
     group_order(game)
@@ -812,21 +815,56 @@ def test_an_scv_builds_then_follows_the_group_order(monkeypatch: pytest.MonkeyPa
         is_constructing=True,
     )
     _, sent = game.tick()
-    assert (builder, Command(MOVE, target_point=GROUP_POINT, queue=True)) in sent
+    assert (builder, Command(AMOVE, target_point=GROUP_POINT, queue=True)) in sent
     assert builder not in game.copilot.manager.leases
 
 
-def test_a_probe_places_then_follows_the_group_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    """builder_stays False: once the building stands, the group order at once (restore prior
-    is that group order now)."""
+def test_a_probe_places_then_follows_the_group_amove(monkeypatch: pytest.MonkeyPatch) -> None:
+    """builder_stays False: once the building stands, the group a-move at once (restore prior
+    is that a-move now)."""
     game, builder = builder_game(monkeypatch, builder_stays=False)
     group_order(game)
     game.tick()
     game.own[builder] = replace(game.own[builder], orders=())  # placed it, free again
     game.add(unit(300, "SUPPLYDEPOT", pos=SPOT, is_structure=True, build_progress=0.05))
     _, sent = game.tick()
-    assert (builder, Command(MOVE, target_point=GROUP_POINT)) in sent
+    assert (builder, Command(AMOVE, target_point=GROUP_POINT)) in sent
     assert builder not in game.copilot.manager.leases
+
+
+@pytest.mark.parametrize("ability", [MOVE, AbilityId.SMART.value])
+def test_a_group_move_takes_the_builder_back_and_another_one_builds(
+    monkeypatch: pytest.MonkeyPatch, ability: int
+) -> None:
+    """Deviation 355 (Steven, 2026-12-17, "Right-click gives back"): a group move or
+    right-click with the builder in it takes it back, as an order to it alone: the build order
+    is not sent again, it is his for human_cooldown_s. auto_supply drops it: once the order is
+    given up (ORDER_SETTLE_S) the spot is free and another miner, one he did not order, builds."""
+    from copilot.lease.models import TagState
+
+    game, builder = builder_game(monkeypatch, builder_stays=True)
+    game.add(scv(4, (36.0, 33.0), gathering=True))  # a miner he did not order
+    sent = group_order(game, ability)
+    assert sent == []  # no build order again, no restore
+    manager = game.copilot.manager
+    assert builder not in manager.leases
+    assert manager.state(builder, game.loop) is TagState.HUMAN_COOLDOWN
+    ended = [e for e in game.telemetry.of("lease") if e.get("reason") == "human_override"]
+    assert [e["tag"] for e in ended] == [builder]
+    assert [e["tag"] for e in game.telemetry.of("group_order_taken")] == [builder]
+    assert game.telemetry.of("group_order_kept") == []
+    supply = game.copilot.behaviors["auto_supply"]
+    assert isinstance(supply, AutoSupply)
+    new: list[int] = []
+    for _ in range(40):  # the bot answers placement_wanted after the step
+        if supply.placement is None and supply.placement_wanted:
+            supply.placement = SPOT
+        _, sent = game.tick()
+        new = [t for t, c in sent if c.ability_id == TERRANBUILD_SUPPLYDEPOT]
+        if new:
+            break
+        assert all(t not in (1, 2, 3) for t, _ in sent)  # nothing to the ones he ordered
+    assert new == [4]
 
 
 # ---------------------------------------------------------------- balancing bases (27/16)

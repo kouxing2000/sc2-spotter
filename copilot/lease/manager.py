@@ -39,9 +39,12 @@ is still active (it is the lease's last command), then the unit cools down. HUMA
 nothing (the human's command is the newest intent) and starts HUMAN_COOLDOWN. UNIT_DIED sends
 nothing.
 
-Group orders (Steven, 2026-11-22): a leased unit in a human order to many units keeps its lease
-(`keep_through_group_order`): no HUMAN_COOLDOWN, and the group order replaces `prior`, so the
-restore at the end puts the unit on the human's newest order instead of its pre-lease one.
+Group orders (Steven, 2026-11-22; narrowed 2026-12-17, deviation 355): a leased unit in a human
+a-move on the ground to many units keeps its lease (`keep_through_group_order`): no
+HUMAN_COOLDOWN, and the a-move replaces `prior`, so the restore at the end puts the unit on the
+human's newest order instead of its pre-lease one. Any other group order (a right-click, a move,
+an attack on a unit, stop...) is a take-back like an order to one unit (`human_override`, with
+a `group_order_taken` event for each lease it ended).
 
 Timeouts look one step ahead: a lease is ended on the last tick before its deadline would pass,
 so with ticks every `step_loops` no lease lasts longer than `max_loops` (invariant 3).
@@ -354,8 +357,11 @@ class LeaseManager:
         snap: Snapshot,
         sources: Mapping[int, str] | None = None,
         details: Mapping[int, str] | None = None,
+        groups: Mapping[int, ObservedCommand] | None = None,
     ) -> list[Ended]:
-        """The human commanded these units: end their leases at once, without restoring."""
+        """The human commanded these units: end their leases at once, without restoring.
+        `groups`: the units a group order took back (not an a-move: deviation 355), tag -> that
+        order; a `group_order_taken` event for each lease it ended."""
         ended = []
         for tag in tags:
             self.note_human_command(tag, snap.loop)
@@ -368,6 +374,14 @@ class LeaseManager:
             self._emit_release(
                 item, signal=(sources or {}).get(tag, ""), detail=(details or {}).get(tag, "")
             )
+            group = (groups or {}).get(tag)
+            if group is not None:
+                self._on_event(
+                    "group_order_taken", loop=snap.loop, game_loop=group.game_loop, tag=tag,
+                    behavior=lease.behavior, ability=group.ability_id, target=group.target_kind,
+                    units=sum(1 for t in group.unit_tags if snap.alive(t)),
+                    tags_in_command=len(group.unit_tags), queue=group.queue,
+                )  # fmt: skip
             ended.append(item)
             under = self._under.pop(tag, None)  # the lease a cast rode on is taken back too
             if under is not None:
@@ -375,8 +389,8 @@ class LeaseManager:
         return ended
 
     def keep_through_group_order(self, tag: int, observed: ObservedCommand, snap: Snapshot) -> bool:
-        """A human group order reached a leased unit: the lease runs on and will restore that
-        order. Returns False if the unit is not leased."""
+        """A human group a-move on the ground reached a leased unit: the lease runs on and will
+        restore that order. Returns False if the unit is not leased."""
         lease = self.leases.get(tag)
         if lease is None:
             return False
