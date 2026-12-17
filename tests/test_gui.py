@@ -700,8 +700,8 @@ def test_the_side_cards_add_and_take_away_players(
     root.update_idletasks()  # the switch is the widest name: the chips still line up
     lefts = {key: window.rows[key].strip.winfo_x() for key in ("race", "ally", "vs", "vs2")}
     assert len(set(lefts.values())) == 1, lefts
-    assert ours.instate(["disabled"])  # our side has two at most
-    assert window.add_tips[gui.OURS_SIDE].text == "our side has two at most: no 3v3 or 4v4 yet"
+    assert ours.instate(["disabled"])  # no 3v3 map here (deviation 357)
+    assert window.add_tips[gui.OURS_SIDE].text == "no map for 3v3"
     assert theirs.instate(["disabled"]) and window.add_tips[gui.ENEMY_SIDE].text == (
         "no map for 2v3"
     )
@@ -763,6 +763,53 @@ def test_the_side_cards_add_and_take_away_players(
     assert again.choices() == played
     assert again.map_entries[again.map.current()].value == "Flat64_2v2"
     assert shown_rows(again) == ["race", "ally", "vs", "vs2"]
+
+
+def test_a_3v3_has_two_ally_rows(
+    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deviation 357: our side's + makes a 3v3 from a 2v2 or 2v3: two ally rows, the first with
+    the 2v2's switch (our teammate or a Computer), the second a Computer. Our teammate added
+    beside a Computer ally comes first, the Computer moves down; a Computer added keeps our
+    teammate first. An x of the Computer leaves a 2v3 with our teammate, an x of our teammate
+    a 2v2 with the Computer, moved up."""
+    from copilot import launcher
+
+    for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Slowdive_2v3", "Slowdive_3v3"):
+        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+    touch(maps_dir / "Teams" / "Slowdive_3v3_teammate.SC2Map")
+    monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
+    window = make_window(root, maps_dir, tmp_path)
+    assert window.add_player(gui.OURS_SIDE, gui.COMPUTER).allowed
+    assert window.mode.get() == "2v2" and not window.has_teammate()
+    assert "ally2" not in shown_rows(window)
+    window.rows["ally"].race.set("zerg")
+    assert window.add_player(gui.OURS_SIDE, gui.TEAMMATE).allowed
+    assert window.mode.get() == "3v3" and window.has_teammate()
+    assert shown_rows(window) == ["race", "ally", "ally2", "vs", "vs2", "vs3"]
+    assert window.rows["ally2"].race.get() == "zerg"  # the Computer, moved down
+    assert window.rows["ally"].race.get() == "random"  # our teammate: no Zerg
+    assert [e.value for e in window.map_entries] == ["Slowdive_3v3_teammate"]
+    argv = window.argv()
+    assert "--teammate" in argv and argv[argv.index("--ally") + 1].startswith("random,zerg:")
+    assert window.add_buttons[gui.OURS_SIDE].instate(["disabled"])
+    assert window.add_tips[gui.OURS_SIDE].text == "our side has three at most: no 4v4 yet"
+    assert window.lineup_note.cget("text").startswith("3v3: a checked SC2 seed")
+    window.teammate.set(gui.COMPUTER)  # the switch on the first ally: two Computers
+    window.refresh_teammate()
+    assert [e.value for e in window.map_entries] == ["Slowdive_3v3"]
+    assert "--teammate" not in window.argv()
+    window.teammate.set(gui.TEAMMATE)
+    window.refresh_teammate()
+    assert window.remove_player("ally2").lineup == "2v3"  # our teammate left
+    assert window.mode.get() == "2v3" and window.has_teammate()
+    assert window.add_player(gui.OURS_SIDE, gui.COMPUTER).allowed  # our teammate stays first
+    assert window.mode.get() == "3v3" and window.teammate.get() == gui.TEAMMATE
+    assert window.rows["ally2"].remove.instate(["!disabled"])
+    assert window.remove_player("ally").both  # the Computer left: a 2v2, one enemy fewer
+    assert window.mode.get() == "2v2" and window.teammate.get() == gui.COMPUTER
+    assert window.rows["ally"].race.get() == "zerg"  # moved up
+    assert shown_rows(window) == ["race", "ally", "vs", "vs2"]
 
 
 def test_an_x_moves_the_later_enemies_up(

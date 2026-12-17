@@ -94,8 +94,8 @@ NOT_IN_WINDOW = {
     "macro.auto_repair.repair_structures": "which buildings SCVs repair: the config's",
     "macro.auto_deploy.units.*.place": "where each unit sets up: the config's",
     # lineups (`--mode`) the side cards do not make (deviation 352)
-    "3v3": "our side has two at most for now (Steven, 2026-12-16); --mode 3v3 still plays it",
-    "4v4": "our side has two at most for now (Steven, 2026-12-16); --mode 4v4 still plays it",
+    "4v4": "our side has three at most (Steven, 2026-12-17: 3v3 first; deviation 357); "
+    "--mode 4v4 is refused too",
 }
 
 
