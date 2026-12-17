@@ -736,7 +736,7 @@ def test_the_copilots_teammate_in_a_team_game(
     argv = window.argv()
     assert argv[:6] == ["play", "--mode", "2v2", "--race", "terran", "--teammate"]
     assert "--ally" not in argv and window.command.get() == command_line(argv)
-    assert "the copilot's teammate (protoss)" in window.choices().describe()
+    assert "our teammate (protoss)" in window.choices().describe()
     ally.race.set("terran")
     window.refresh_command()
     assert window.argv()[6:8] == ["--ally", "terran"]

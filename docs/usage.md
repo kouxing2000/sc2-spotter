@@ -49,7 +49,7 @@ This is what the start window runs in the end (its "Same as" line). Arguments yo
 | `--vs` | `terran` `protoss` `zerg` `random`, or `race:difficulty:style` (for example `zerg:Hard:Rush`); in 2v2 one per opponent, separated by commas | `zerg` |
 | `--mode` | `1v1` `1v2` `1v3` `2v2` `2v3` `2v4` (`3v3` and `4v4` have no maps yet and are refused) | `1v1` |
 | `--ally` | your computer ally in 2v2, `race:difficulty:style` (none in 1v2, 1v3; in 2v3 and 2v4 the teammate's race, `terran` or `protoss`) | a random race, the first opponent's difficulty (2v3, 2v4: `terran`) |
-| `--teammate` | (play, simtest, autotest) the ally is the copilot's teammate, not the computer: means `--mode 2v2`, a Protoss ally (`--ally terran`: Terran) and the map's teammate version ([2v2](#2v2)); early (T1). 2v3 and 2v4 always have it. In the start window: **Copilot's teammate** on the 2v2 ally row | off |
+| `--teammate` | (play, simtest, autotest) the ally is our teammate, not the computer: means `--mode 2v2`, a Protoss ally (`--ally terran`: Terran) and the map's teammate version ([2v2](#2v2)); early (T1). 2v3 and 2v4 always have it. In the start window: **Copilot's teammate** on the 2v2 ally row | off |
 | `--difficulty` | `VeryEasy` `Easy` `Medium` `MediumHard` `Hard` `Harder` `VeryHard` `CheatVision` `CheatMoney` `CheatInsane` | `Medium` |
 | `--ai-build` | `RandomBuild` `Rush` `Timing` `Power` `Macro` `Air` | `RandomBuild` |
 | `--map` | the file name of any map in `Maps` (without `.SC2Map`) | `Simple64` |
@@ -121,7 +121,7 @@ uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1
 
 ## 2v3, 2v4
 
-You and the copilot's teammate against three or four computers (Steven, 2026-12-15: "一个主防一个主攻"). The teammate is Terran and defends; you attack.
+You and your teammate against three or four computers (Steven, 2026-12-15: "一个主防一个主攻"). The teammate is Terran and defends; you attack.
 
 ```powershell
 uv run copilot play --mode 2v3 --race protoss --vs random              # the map defaults to Slowdive_2v3
