@@ -35,6 +35,26 @@ Front (`front_first`; Steven, 2026-12-04: "让 Copilot 每次自动把那些重�
       zealots too); support units, flying fighters and deployed units as before. With no
       front-liner or no other ground fighter in the march, it is as before.
 
+Hurt (`hurt_back`; Steven, 2026-12-17: "如果有血少的单位和血多的单位在A过去的时候，永远倾向于
+      把血少的放后面"; deviation 356) a fighter (not a support unit) whose life and shields are
+      below `hurt_ratio` (0.5) of the most it can have is hurt, until they are back at
+      `healed_ratio` (0.6). With hurt and healthy fighters in it, a group is mixed (8 carriers, 3
+      of them hurt) and a hurt one's line is at most `hurt_behind` (3) behind the healthy
+      fighters' front: of its layer (a flyer behind the healthy flyers, a ground unit behind the
+      healthy ground units; none there: the healthy ones' front). One `slack` past it waits where
+      it stands and follows once the line has come by, as front_first's others: never a walk
+      back through the army. The core's front is then its healthy units' (a hurt one waiting
+      must not hold the front, and the fast held to it, back); a hurt front-liner is no front
+      line. When the whole core is hurt it sets the pace and is not held (the healthy, faster,
+      walk ahead of it anyway, up to `lead`; held behind them as well, it and they would wait
+      for each other). All hurt or none: as before. The fight is not march's: once the march
+      ends low_hp_retreat and the rest take the hurt as ever.
+
+Units  own army units: a support unit, or one with a weapon. The game data gives a void ray and
+      a carrier none (copilot/micro/air.py): `threats.weapon_ranges` arms them, here and for the
+      enemy that ends a march (deviation 356: march had never paced Steven's carriers and void
+      rays, 0 of his 107 attack-moves to 6 or more of them on 2026-12-17).
+
 Deployed  a unit of `deployed_types` (sieged tank, burrowed mine, liberator in defender mode,
       burrowed lurker, phasing prism, observer or overseer in its fixed mode) or burrowed is
       not of the march while so: not counted for `min_units`, not of its core or its front,
@@ -56,13 +76,14 @@ of the micro from the army. priority 20, the lowest: any other behavior takes th
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from sc2.ids.ability_id import AbilityId
 
-from copilot.config import MarchConfig
+from copilot.config import MarchConfig, ThreatsConfig
 from copilot.lease.models import Command, Lease, LeaseRequest
+from copilot.micro.air import Air
 from copilot.micro.base import BehaviorBase, Services
 from copilot.micro.behaviors.auto_deploy import AutoDeploy
 from copilot.snapshot import WORKERS, ObservedCommand, Point, Snapshot, UnitView, distance
@@ -83,16 +104,20 @@ class March:
     over: bool = False
     sent: dict[int, Point] = field(default_factory=dict)  # leased unit -> its last line point
     waiting: set[int] = field(default_factory=set)  # stopped for the front line to pass
+    # this step's Pace (state() is asked by done, find_triggers and each leased unit's step)
+    cached: tuple[Snapshot, Pace | None] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
 class Pace:
-    """A march this step: its units alive, the core's front, and the front-liners' front when
-    the others keep behind it (front_first; None: not this march, or not now)."""
+    """A march this step: its units alive, the core's front, the front-liners' front when
+    the others keep behind it (front_first; None: not this march, or not now), and the hurt
+    units held behind the healthy ones, each with its line (the docstring's Hurt)."""
 
     units: list[UnitView]
     front: float
     first: float | None = None
+    behind: Mapping[int, float] = field(default_factory=dict)
 
 
 def _unit(v: Point) -> Point | None:
@@ -107,14 +132,17 @@ def along(p: Point, m: March) -> float:
 class Marcher(BehaviorBase):
     id = "march"
 
-    def __init__(self, cfg: MarchConfig) -> None:
+    def __init__(self, cfg: MarchConfig, threats: ThreatsConfig | None = None) -> None:
         super().__init__(cfg)
         self.march = cfg
         self.in_army_share = False
+        self.air = Air.of_config(threats)  # a void ray's, a carrier's weapon (the data has none)
         self.support = frozenset(cfg.support_types)
         self.deployed_types = frozenset(cfg.deployed_types)
         self.front_types = frozenset(cfg.front_types)
         self.front_first = cfg.front_first  # the scenario march_front turns it off a trial
+        self.hurt_back = cfg.hurt_back  # the scenario march_hurt turns it off a trial
+        self._hurt: set[int] = set()  # units hurt now (the hysteresis: hurt until healed_ratio)
         # (tag, loop) -> auto_deploy has it (AutoDeploy.holding; wire())
         self.deploy_holds: Callable[[int, int], bool] | None = None
         self.marches: list[March] = []
@@ -123,6 +151,7 @@ class Marcher(BehaviorBase):
         self.started = 0  # marches this game (the summary's report)
         self.paced: set[int] = set()  # units paced this game
         self.let_pass: set[int] = set()  # units that waited for the front line this game
+        self.hurt_held: set[int] = set()  # hurt units held behind the healthy this game
 
     def wire(self, services: Services) -> None:
         """auto_deploy's units are left to it (deploy beats march, 2026-11-26)."""
@@ -179,7 +208,7 @@ class Marcher(BehaviorBase):
             return not u.is_structure
         if u.is_structure or u.type_name in snap.non_army or u.type_name in WORKERS:
             return False
-        return u.ground_range > 0 or u.air_range > 0
+        return self.air.armed(u)  # a void ray, a carrier: by threats.weapon_ranges
 
     def deployed(self, u: UnitView, loop: int) -> bool:
         """Sieged, burrowed, phasing, a fixed mode, or auto_deploy has it: deploy's, not of
@@ -216,11 +245,61 @@ class Marcher(BehaviorBase):
     def mixed(self, units: list[UnitView]) -> bool:
         if any(u.type_name in self.support for u in units) or self.front_and_rest(units):
             return True
+        if self.hurt_tags(units):  # hurt and healthy: the hurt go behind
+            return True
         core = {u.tag for u in self.core(units)}
         return any(u.tag not in core for u in units)
 
-    def line(self, u: UnitView, pace: Pace) -> float:
-        """How far along the march this unit may be."""
+    # ------------------------------------------------------------ the hurt (deviation 356)
+
+    def hurt(self, u: UnitView) -> bool:
+        """Life and shields below hurt_ratio of the most it can have; once hurt, until they are
+        back at healed_ratio (the hull's share alone when the maximum is unknown)."""
+        most = u.health_max + u.shield_max
+        share = u.hit_points / most if most > 0 else u.health_percentage
+        if share < self.march.hurt_ratio or (
+            u.tag in self._hurt and share < self.march.healed_ratio
+        ):
+            self._hurt.add(u.tag)
+            return True
+        self._hurt.discard(u.tag)
+        return False
+
+    def hurt_tags(self, units: list[UnitView]) -> set[int]:
+        """The hurt fighters (not support units) of a group with healthy fighters too; all hurt
+        or none: none (as before)."""
+        if not self.hurt_back:
+            return set()
+        fighters = [u for u in units if u.type_name not in self.support]
+        hurt = {u.tag for u in fighters if self.hurt(u)}
+        return hurt if len(hurt) < len(fighters) else set()
+
+    def held_behind(
+        self, units: list[UnitView], core: list[UnitView], hurt: set[int], m: March
+    ) -> dict[int, float]:
+        """Each hurt unit held behind the healthy: its line, hurt_behind behind the healthy
+        fighters' front of its layer (none there: of all). A core all hurt sets the pace: not
+        held (the docstring's Hurt)."""
+        if not hurt:
+            return {}
+        healthy = [u for u in units if u.tag not in hurt and u.type_name not in self.support]
+        fronts: dict[bool, float] = {}
+        for u in healthy:
+            a = along(u.position, m)
+            fronts[u.is_flying] = max(a, fronts.get(u.is_flying, a))
+        anywhere = max(fronts.values())
+        pace_setters = set() if any(u.tag not in hurt for u in core) else {u.tag for u in core}
+        gap = self.march.hurt_behind
+        return {
+            u.tag: fronts.get(u.is_flying, anywhere) - gap
+            for u in units
+            if u.tag in hurt and u.tag not in pace_setters
+        }
+
+    # ------------------------------------------------------------ the lines
+
+    def paced_line(self, u: UnitView, pace: Pace) -> float:
+        """Its line without the hurt rule."""
         if u.type_name in self.support:
             return pace.front - self.march.support_behind
         most = pace.front + self.march.lead
@@ -228,9 +307,21 @@ class Marcher(BehaviorBase):
             return min(most, pace.first - self.march.front_gap)
         return most
 
+    def line(self, u: UnitView, pace: Pace) -> float:
+        """How far along the march this unit may be."""
+        line = self.paced_line(u, pace)
+        behind = pace.behind.get(u.tag)
+        return line if behind is None else min(line, behind)
+
     def waits(self, u: UnitView, pace: Pace) -> bool:
-        """Past its line, it waits for the front line to pass (front_first's others)."""
-        return pace.first is not None and self.behind_front(u)
+        """Past its line, it waits for the line to come by (front_first's others; a hurt unit
+        held behind the healthy)."""
+        return (pace.first is not None and self.behind_front(u)) or u.tag in pace.behind
+
+    def held_hurt(self, u: UnitView, pace: Pace) -> bool:
+        """The hurt rule is what holds it (its line is behind the paced one)."""
+        behind = pace.behind.get(u.tag)
+        return behind is not None and behind < self.paced_line(u, pace)
 
     def place(self, u: UnitView, m: March, allowed: float) -> Point:
         """Its place on the line: back along the march from where it is."""
@@ -238,7 +329,14 @@ class Marcher(BehaviorBase):
         return (u.position[0] - m.direction[0] * back, u.position[1] - m.direction[1] * back)
 
     def state(self, m: March, snap: Snapshot) -> Pace | None:
-        """The march's units alive and its fronts, or None when it is over."""
+        """The march's units alive and its fronts, or None when it is over (once a step)."""
+        if m.cached is not None and m.cached[0] is snap:
+            return m.cached[1]
+        pace = self._state(m, snap)
+        m.cached = (snap, pace)
+        return pace
+
+    def _state(self, m: March, snap: Snapshot) -> Pace | None:
         c = self.march
         units = [
             snap.own[t]
@@ -247,19 +345,24 @@ class Marcher(BehaviorBase):
         ]
         if len(units) < 2 or snap.loop - m.loop > self.cfg.max_loops:
             return None
-        foes = [e for e in snap.enemies if e.ground_range > 0 or e.air_range > 0]
+        foes = [e for e in snap.enemies if self.air.armed(e)]  # their void rays, carriers too
         foes += list(snap.enemy_defense)
         r = c.engage_radius
         core = self.core(units)
         if any(distance(e.position, u.position) <= r for e in foes for u in core):
             return None  # a fight at the front: everyone free, the micro takes over
-        front = max(along(u.position, m) for u in core)
+        hurt = self.hurt_tags(units)
+        pacing = [u for u in core if u.tag not in hurt] or core  # the hurt set no front
+        front = max(along(u.position, m) for u in pacing)
         if along(m.target, m) - front <= c.arrive_radius:
             return None
         first = None
         if self.front_and_rest(units):
-            first = max(along(u.position, m) for u in units if self.front_liner(u))
-        return Pace(units, front, first)
+            liners = [
+                along(u.position, m) for u in units if self.front_liner(u) and u.tag not in hurt
+            ]
+            first = max(liners) if liners else None  # hurt front-liners are no front line
+        return Pace(units, front, first, self.held_behind(units, core, hurt, m))
 
     # ------------------------------------------------------------ Behavior
 
@@ -276,8 +379,12 @@ class Marcher(BehaviorBase):
                     continue
                 ahead = along(u.position, m) - self.line(u, pace)
                 if ahead > self.march.slack:
-                    out.append(self.request(u.tag, reason=f"{ahead:.1f} past its line"))
+                    why = f"{ahead:.1f} past its line"
+                    why += ", hurt: behind the healthy" if self.held_hurt(u, pace) else ""
+                    out.append(self.request(u.tag, reason=why))
         self.marches = [m for m in self.marches if not m.over or m.sent]
+        if self._hurt:
+            self._hurt.intersection_update(snap.own)  # the dead and gone
         return out
 
     def _march_of(self, tag: int) -> March | None:
@@ -292,14 +399,18 @@ class Marcher(BehaviorBase):
             m.over = True
             return None
         ahead = along(unit.position, m) - self.line(unit, pace)
-        if self.waits(unit, pace):  # the front line walks past it (the docstring's Front)
+        hurt = self.held_hurt(unit, pace)
+        if hurt:
+            self.hurt_held.add(unit.tag)
+        if self.waits(unit, pace):  # the line walks past it (the docstring's Front, Hurt)
             if unit.tag in m.waiting and ahead > 0:
                 return None  # not passed yet
             if unit.tag not in m.waiting and ahead > self.march.slack:
                 m.waiting.add(unit.tag)
                 m.sent[unit.tag] = unit.position
                 self.paced.add(unit.tag)
-                self.let_pass.add(unit.tag)
+                if not hurt:
+                    self.let_pass.add(unit.tag)
                 return Command.halt()
         passed = unit.tag in m.waiting  # the line came by: on with it at once
         m.waiting.discard(unit.tag)
@@ -329,11 +440,17 @@ class Marcher(BehaviorBase):
     def report(self) -> dict[str, int | str]:
         """The summary's line (Copilot.reports)."""
         line = f"march: {self.started} attack-moves paced, {len(self.paced)} units held back"
+        notes = []
         if self.let_pass:
-            line += f" ({len(self.let_pass)} let the front line pass)"
+            notes.append(f"{len(self.let_pass)} let the front line pass")
+        if self.hurt_held:
+            notes.append(f"{len(self.hurt_held)} hurt kept behind the healthy")
+        if notes:
+            line += f" ({', '.join(notes)})"
         return {
             "marches": self.started,
             "paced": len(self.paced),
             "let_pass": len(self.let_pass),
+            "hurt_held": len(self.hurt_held),
             "line": line,
         }

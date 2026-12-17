@@ -35,8 +35,8 @@ unseen_fire:
   en: "Pulls units out of range of an enemy they cannot see, usually one on high ground."
   zh: "被看不见的敌人（多半在高地上）打时，把兵拉出它的射程。"
 march:
-  en: "On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, and support units follow behind."
-  zh: "A 很远时，掠夺者、狂热者这类前排走在最前面，快的兵不跑到慢的前面太远，辅助单位跟在后面。"
+  en: "On a long attack-move, front-liners such as Marauders and Zealots walk in front, fast units stay with the slow core, hurt units keep behind the healthy ones, and support units follow behind."
+  zh: "A 很远时，掠夺者、狂热者这类前排走在最前面，快的兵不跑到慢的前面太远，血少的跟在血多的后面，辅助单位跟在后面。"
 support_safety:
   en: "Medivacs, Warp Prisms, Observers and the like fall back behind the army when shot at."
   zh: "医疗运输机、棱镜、观察者这类辅助单位挨打时退到部队后面。"

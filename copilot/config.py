@@ -1231,6 +1231,14 @@ class MarchConfig(BehaviorConfig):
         "ROACH",
         "ULTRALISK",
     ]
+    # Steven, 2026-12-17 ("如果有血少的单位和血多的单位在A过去的时候，永远倾向于把血少的放后面"):  # noqa: RUF003
+    # a hurt fighter keeps hurt_behind behind the healthy fighters' front (deviation 356).
+    # Hurt: life + shields below hurt_ratio of the most it can have; healthy again at
+    # healed_ratio (a unit at the edge does not flip back and forth)
+    hurt_back: bool = True
+    hurt_ratio: float = Field(default=0.5, gt=0.0, lt=1.0)
+    healed_ratio: float = Field(default=0.6, gt=0.0, le=1.0)
+    hurt_behind: float = Field(default=3.0, ge=0.0)
 
     @model_validator(mode="after")
     def _front_can_get_ahead(self) -> MarchConfig:
@@ -1238,6 +1246,8 @@ class MarchConfig(BehaviorConfig):
         # `lead` at most: a bigger gap would hold both for the whole march
         if self.front_gap > self.lead:
             raise ValueError(f"front_gap ({self.front_gap}) must not be more than lead")
+        if self.healed_ratio < self.hurt_ratio:
+            raise ValueError(f"healed_ratio ({self.healed_ratio}) must not be less than hurt_ratio")
         return self
 
 

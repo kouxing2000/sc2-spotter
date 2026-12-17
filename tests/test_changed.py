@@ -228,6 +228,7 @@ def test_a_core_importer_makes_a_helper_core(ctx: ch.Context) -> None:
         "kite",
         "low_hp_retreat",
         "effect_dodge",
+        "march",  # its void rays and carriers: armed by weapon_ranges (deviation 356)
     }
     graph_paths, importers = ch.import_graph()
     assert "copilot.bot" in importers["copilot.macro.placement"]  # why placement is mapped

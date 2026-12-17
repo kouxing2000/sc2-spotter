@@ -172,6 +172,11 @@ SCENARIOS: dict[str, tuple[str, str]] = {
         "march's front line, front_first on then off: marines ahead of marauders let them pass "
         "(--race protoss: stalkers, zealots); who is ahead at contact, the walk's time",
     ),
+    "march_hurt": (
+        "scenarios.march_hurt",
+        "march's hurt rule, hurt_back on then off: 3 hurt stalkers ahead of 5 healthy keep "
+        "behind them on the walk; where the hurt are mid-walk and at contact, the walk's time",
+    ),
     "support_safety": (
         "scenarios.support_safety",
         "medivacs in the enemy's reach with nothing to do get out of fire; --compare",

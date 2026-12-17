@@ -47,6 +47,8 @@ FEATURES = {
     "coach.map_bases": "coach.map_bases: the bases the map gives us; the build's expansions "
     "past them skipped, said once (Steven 2026-12-15; deviation 313)",
     "march.front_first": "behaviors.march.front_first: front-liners walk in front (2026-12-04)",
+    "march.hurt_back": "behaviors.march.hurt_back: hurt units keep behind the healthy on the "
+    "walk (2026-12-17; deviation 356; march_hurt)",
     "scout_run.watch": "behaviors.scout_run.after watch: stands outside their natural, says "
     "their army coming out (2026-12-07; home is the default the same item plays first)",
     "kite.air": "behaviors.kite.air: flyers kite too, on the move if they fire on it (240)",

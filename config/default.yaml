@@ -430,6 +430,18 @@ behaviors:
     front_gap: 2.0            # 2 = slack 1 + about the radii of a front-liner and another
                               # (marauder + marine 0.94, zealot + stalker 1.13): held before level
     front_types: [MARAUDER, HELLIONTANK, THOR, THORAP, ZEALOT, IMMORTAL, ARCHON, ROACH, ULTRALISK]
+    # Steven, 2026-12-17: "如果有血少的单位和血多的单位在A过去的时候，永远倾向于把血少的放后面"
+    # (deviation 356). With hurt and healthy fighters in it, a march is mixed (8 carriers, 3
+    # hurt, too); a hurt one keeps hurt_behind behind the healthy ones' front (flyers behind
+    # the healthy flyers, ground behind the healthy ground; none there: behind the others).
+    # One past that waits where it stands and follows once the line has come by, as
+    # front_first's others: never walked back through the army. A hurt front-liner is no front
+    # line. When every unit of the slowest kind is hurt they set the pace: not held (the faster
+    # healthy ones walk ahead of them anyway, up to lead). In a fight nothing changes.
+    hurt_back: true
+    hurt_ratio: 0.5           # life + shields below this share of the most it can have: hurt
+    healed_ratio: 0.6         # a hurt one is healthy again at this (no flipping at the edge)
+    hurt_behind: 3.0          # behind the healthy ones' front by this
   # Steven, 2026-11-26: "没有战斗力的运输机就在那瞎被别人打，他们怎么不知道躲一点啊？" A support unit
   # under fire with no job there goes behind the army (support_safety.py). !safety on|off.
   support_safety:

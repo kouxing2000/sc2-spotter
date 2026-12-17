@@ -46,7 +46,7 @@ def build_behaviors(cfg: Config, race: RaceProfile | None) -> dict[str, Behavior
         AirFocus(cfg.behaviors.air_focus, cfg.threats),  # kite's flyers shoot as it does
         ArmedFirst(cfg.behaviors.armed_first, cfg.threats),  # kite shoots the armed first too
         UnseenFire(cfg.behaviors.unseen_fire),
-        Marcher(cfg.behaviors.march),
+        Marcher(cfg.behaviors.march, cfg.threats),  # a void ray, a carrier: armed
         SupportSafety(cfg.behaviors.support_safety),
         ScoutRun(cfg.behaviors.scout_run),
     ]
