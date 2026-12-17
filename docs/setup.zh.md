@@ -70,9 +70,9 @@ uv run copilot preflight
 uv run copilot gui --shortcut
 ```
 
-桌面上会多一个 “SC2 Copilot” 快捷方式（图标是星际争霸 II 的，或者你自己的 [`images\icon.png`](../images/README.md)）。双击它打开开局窗口，不会出现黑色的命令行窗口；可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。
+桌面上会多一个 “SC2 Copilot” 快捷方式（图标是副驾的：星际争霸 II 的图标改成金色，右下角一个绿底耳机圆章；或者你自己的 [`images\icon.png`](../images/README.md)）。双击它打开开局窗口，不会出现黑色的命令行窗口；可以拖到任务栏或开始菜单固定。它运行的是 `uvw.exe run --directory <仓库> pythonw -m copilot.main gui`（uv 自带的无窗口版本）；仓库换了位置就再运行一次上面那条。
 
-快捷方式不能直接用 PNG，这条命令会把 `icon.png` 转成 `runs\copilot-icon.ico`。换了 `icon.png` 就再运行一次。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
+快捷方式不能直接用 PNG，这条命令会把图标（`icon.png`，或者副驾的）写成 `runs\copilot-icon.ico`。换了 `icon.png` 就再运行一次。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
 
 窗口怎么用：[usage.zh.md](usage.zh.md#开局窗口)。
 

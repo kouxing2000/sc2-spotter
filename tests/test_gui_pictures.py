@@ -410,9 +410,11 @@ def test_the_confirmation_says_whose_pictures_they_are(root: Any, tmp_path: Path
 
 
 def test_the_windows_icon_and_logo(root: Any, maps_dir: Path, tmp_path: Path) -> None:
-    """images/icon.png first (padded to a square, its 2:1 kept), else StarCraft II's icon
-    (an unreadable icon.png; a missing one takes the same way: copilot.images.own_icon,
-    tests/test_images.py), else the drawn one and no logo."""
+    """images/icon.png first (padded to a square, its 2:1 kept), else the copilot's icon drawn
+    from StarCraft II's (an unreadable icon.png; a missing one takes the same way:
+    copilot.images.own_icon, tests/test_images.py): gold, with the green headset badge
+    (tests/test_app_icon.py), else the drawn crosshair and no logo."""
+    from copilot.app_icon import BADGE_X, BADGE_Y
     from copilot.images import Picture
 
     def green() -> Picture:
@@ -431,10 +433,14 @@ def test_the_windows_icon_and_logo(root: Any, maps_dir: Path, tmp_path: Path) ->
     assert not big.transparency_get(0, 128) and big.transparency_get(128, 255)
     logo = int(gui.Header.LOGO_POINTS * window.unit)
     assert (window.logo.width(), window.logo.height()) == (logo, round(logo / 2))
-    png.write_bytes(b"not a png")  # unreadable: StarCraft II's icon
+    png.write_bytes(b"not a png")  # unreadable: the copilot's, drawn from StarCraft II's icon
     game = make_window(root, maps_dir, tmp_path, game_icon=green)
     assert [i.width() for i in game.icons] == [256, 64, 32]
-    assert middle(game.icons[0]) == (20, 200, 20) and middle(game.logo) == (20, 200, 20)
+    for image in (game.icons[0], game.logo):
+        r, g, b = middle(image)
+        assert r > g > b and r > 150  # the green game icon made gold
+    badge = tuple(game.icons[0].get(int(BADGE_X), int(BADGE_Y)))
+    assert badge[1] > badge[0] and badge[1] > badge[2]  # the badge's green
     png.unlink()
     plain = make_window(root, maps_dir, tmp_path)  # no game icon either: the drawn one
     assert plain.logo is None and len(plain.icons) == 1

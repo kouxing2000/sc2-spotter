@@ -5,7 +5,8 @@ image files, no new dependency).
 The race emblems are simple shapes drawn here (a shield, a crystal, claw marks, a question
 mark) in each race's color, not Blizzard's artwork; a picture Steven puts in images/ (official
 art he chose, copilot/images.py) takes an emblem's place while the window's emblems switch says
-pictures, and the header shows StarCraft II's own icon from his install. Sizes are in points
+pictures, and the header shows the copilot's icon, drawn from StarCraft II's in his install
+(copilot/app_icon.py). Sizes are in points
 (`unit` = pixels per point), so the window keeps its proportions on a scaled (Retina) display.
 """
 

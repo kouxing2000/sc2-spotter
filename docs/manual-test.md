@@ -629,7 +629,7 @@ Steven 说命令行菜单不好用（"I don't like this cmd, can you make it a r
    - 1v1 时 Coach build 只列针对所选电脑种族的（2026-11-27，看 build 文件的 `vs:`）。人族对虫族时列表里有 hellbanshee；先选上它，再把 COMPUTER 换成神族：列表里没有 hellbanshee 了，选中的换回第一项（这个对阵的默认 build），状态行写着 `Build hellbanshee is not one for terran vs protoss: the matchup's build instead.`。电脑选 Random 时只列标了 random 的（人族是 211、2v2rax）。2v2 不过滤，和原来一样。
    - Difficulty 旁边的色块：选 Hard 亮到橙色，选 CheatInsane 全亮。
    - 看起来怎么样（颜色、字的大小、窗口在屏幕上放不放得下），告诉 Claude。
-   - 标题栏、任务栏和顶上横幅左边应该是星际争霸 II 的图标。
+   - 标题栏、任务栏和顶上横幅左边应该是副驾的图标（2026-12-17 起：金色的星际争霸 II 图标，右下角绿色耳机圆章）。
    - **Assists** 标签页：左边微操和教练、自动编队，右边运营；人族只显示 TERRAN ONLY，换成虫族就换成 ZERG ONLY，random 三个都显示。点一个开关（例如采气点 `off`）：名字变蓝，标签页标题变成 `Assists (1 changed)`，“Same as” 最后多了 `--assist auto_gas=off`。点 **Reset to defaults** 全部回到默认。关掉窗口再打开，改过的还在。窗口在 200% 缩放下整个放得下（Game 和 Assists 两页都看一下）。
    - 开一局，采气设成 `off`：自己造一个气矿，副驾不往里派农民（只有造它的那个农民在采）；游戏里打 `!gas auto`，几秒内补到 3 个。
    - 官方图片（可选）：照 `images\README.md` 放几张 PNG（例如 `images\zerg.png`、`images\maps\Simple64.png`），重新打开窗口：对应的卡片和地图预览换成你的图片；游戏进行中卡片上的图片变淡。放一个不是 PNG 的文件（例如改了扩展名的 JPG）：窗口照样打开，那一项还是原来的图案。
@@ -1537,3 +1537,17 @@ uv run copilot gui
 9. （可选）按 **开始游戏** 打一局你常打的阵容，看命令和以前一样（命令行的参数一个没改）。
 
 **哪里不对告诉 Claude**：哪一步的样子和上面说的不一样；字太挤、按钮太小、颜色看不清；你的屏幕上哪个阵容要滚或者窗口太宽。这台机器 1920×1080、缩放 125% 量过（2v4 中文 1192×933 像素、英文 1319×958，都放得下），你的屏幕不一样的话告诉我分辨率和缩放。
+
+## 【需人工】副驾自己的图标（2026-12-17，偏差 354）
+
+你选的 E（金色的星际争霸 II 图标，右下角绿底白色耳机圆章）做好了。窗口一打开就用上；桌面快捷方式要你自己再建一次（我不动你的桌面）。大约 1 分钟：
+
+```powershell
+uv run copilot gui --shortcut
+```
+
+1. 桌面上的 “SC2 Copilot” 换成金色加耳机的图标。还是旧的话，运行 `ie4uinit.exe -show`，或者注销再登录（Windows 会缓存快捷方式的图标）。
+2. 双击打开：标题栏、任务栏、顶上横幅左边都是新图标；和星际争霸 II 本身的图标并排时分得开。
+3. 任务栏上固定过旧快捷方式的话，取消固定，再把新的拖上去。
+
+`images\icon.png` 放了自己的图时还是用你的图。哪里看着不对（圆章太大、16 像素看不清、颜色不好看）告诉 Claude。

@@ -13,9 +13,10 @@ burnysc2).
 
 Any size; transparent PNGs keep their transparency. A file that cannot be read is skipped (the
 drawn emblem or the minimap stays). A scaled picture is kept in runs/image-cache/, so a big PNG
-is decoded once. Without icon.png the icon is `StarCraft II.exe`'s in the install preflight
-finds, through Windows (PrivateExtractIconsW). The shortcut cannot show a PNG: `write_ico` makes
-a Windows .ico of PNG entries (Vista and later read those).
+is decoded once. Without icon.png the icon is the copilot's (copilot/app_icon.py), drawn from
+`StarCraft II.exe`'s in the install preflight finds, read through Windows (PrivateExtractIconsW).
+The shortcut cannot show a PNG: `write_ico` makes a Windows .ico of PNG entries (Vista and later
+read those).
 """
 
 from __future__ import annotations
@@ -293,7 +294,7 @@ def icon_file(folder: Path = IMAGES_DIR) -> Path:
 
 def own_icon(folder: Path = IMAGES_DIR, cache: Path = CACHE_DIR) -> Picture | None:
     """images/icon.png fitted to ICON_SIZE (the shape kept); None when there is none or it
-    cannot be read (then StarCraft II's icon, as before)."""
+    cannot be read (then the copilot's, drawn from StarCraft II's: copilot/app_icon.py)."""
     return fitted(icon_file(folder), ICON_SIZE, cache=cache)
 
 

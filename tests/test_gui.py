@@ -284,12 +284,12 @@ def own_pictures(tmp_path: Path) -> dict[str, Path]:
     }
 
 
-def test_the_shortcut_icon_is_icon_png_else_the_game(
+def test_the_shortcut_icon_is_icon_png_else_the_copilots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The .ico itself is checked entry by entry in tests/test_images.py."""
     from copilot import preflight
-    from copilot.images import ICO_SIZES, read_png
+    from copilot.images import ICO_SIZES, Picture, read_png
 
     uvw = touch(tmp_path / "bin" / "uvw.exe")
     game = touch(tmp_path / "sc2" / "StarCraft II.exe")
@@ -301,7 +301,14 @@ def test_the_shortcut_icon_is_icon_png_else_the_game(
     def icon() -> str:
         return gui.shortcut_settings(uvw, **own)["LNK_ICON"]
 
-    assert icon() == f"{game},0" and not ico.exists()  # no icon.png: as before
+    assert icon() == f"{game},0" and not ico.exists()  # no icon.png, no game icon read
+    green = Picture(256, 256, bytes([20, 200, 20, 255]) * 65536)
+    monkeypatch.setattr(gui, "exe_icon", lambda exe: green if exe == game else None)
+    assert icon() == f"{ico},0"  # the copilot's, drawn from the game's (deviation 354)
+    drawn = read_png(ico.read_bytes()[struct.unpack("<I", ico.read_bytes()[18:22])[0] :])
+    r, g, b, _ = drawn.array()[60, 60]
+    assert r > g > b  # gold
+    ico.unlink()
     png.parent.mkdir()
     png.write_bytes(a_picture(300, 120).png())
     assert icon() == f"{ico},0"
@@ -309,11 +316,13 @@ def test_the_shortcut_icon_is_icon_png_else_the_game(
     assert struct.unpack("<HHH", data[:6]) == (0, 1, len(ICO_SIZES))
     (offset,) = struct.unpack("<I", data[18:22])  # the first entry: 256 x 256 (size bytes 0)
     assert data[6:8] == b"\x00\x00" and read_png(data[offset:]).width == 256
-    png.write_bytes(b"not a png")  # unreadable: the game's icon again
-    assert icon() == f"{game},0"
+    png.write_bytes(b"not a png")  # unreadable: the copilot's again
+    assert icon() == f"{ico},0" and read_png(ico.read_bytes()[offset:]).width == 256
     png.write_bytes(a_picture().png())
     own["ico"] = touch(tmp_path / "a-file") / "copilot-icon.ico"  # its folder is a file
-    assert icon() == f"{game},0"  # the .ico cannot be written: the game's icon
+    assert icon() == f"{game},0"  # the .ico cannot be written: the game's own icon
+    monkeypatch.setattr(gui, "exe_icon", lambda exe: None)
+    assert icon() == f"{game},0"
     game.unlink()
     assert icon() == str(uvw)  # no game either: uv's
 

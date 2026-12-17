@@ -79,7 +79,8 @@ No console: the "SC2 Copilot" shortcut (`copilot gui --shortcut` makes it on the
 `uvw.exe run --directory <repo> pythonw -m copilot.main gui`. uvw and pythonw open no console
 window; the game process gets a hidden one, which the voice's PowerShell inherits. The window's
 icon and the shortcut's: images/icon.png when there is one (the shortcut's made into
-runs/copilot-icon.ico; Steven, 2026-12-03: "加上"), else StarCraft II's.
+runs/copilot-icon.ico; Steven, 2026-12-03: "加上"), else the copilot's own, drawn from StarCraft
+II's (gold, with a headset badge: copilot/app_icon.py, deviation 354).
 """  # noqa: RUF002 (his words, with their full-width comma)
 
 from __future__ import annotations
@@ -101,6 +102,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from copilot.app_icon import copilot_icon
 from copilot.assists import (
     COACH_CHOICE_IDS,
     GENERAL,
@@ -692,8 +694,9 @@ class LauncherWindow:
         sc2_screen: Callable[[Sequence[Monitor]], Monitor | None] | None = None,
     ) -> None:
         """`images_dir`: Steven's pictures (copilot/images.py); its icon.png is the window's
-        icon, else `game_icon`: the StarCraft II icon (default: from StarCraft II.exe in the
-        install), else a drawn one; `fetch_emblems`: what the offer under the race cards runs
+        icon, else the copilot's drawn from `game_icon`: the StarCraft II icon (default: from
+        StarCraft II.exe in the install; copilot/app_icon.py), else a drawn crosshair;
+        `fetch_emblems`: what the offer under the race cards runs
         on its worker thread (default: copilot.official_emblems.download, into `images_dir`;
         tests pass their own, never the network); `assists`: the assists of `cfg`
         (default: read from it, copilot/assists.py). `language`: --lang (else the last one,
@@ -772,8 +775,12 @@ class LauncherWindow:
         apply_theme(root)
         u = self.unit = points(root)
         # Tk drops an image nobody refers to: every PhotoImage shown is kept on self
-        # the window, the taskbar, the header: images/icon.png, else StarCraft II's own icon
-        icon = own_icon(images_dir, cache_dir) or (game_icon or (lambda: exe_icon(game_exe())))()
+        # the window, the taskbar, the header: images/icon.png, else the copilot's (StarCraft
+        # II's own icon, gold, with the headset badge)
+        icon = own_icon(images_dir, cache_dir)
+        if icon is None:
+            game = (game_icon or (lambda: exe_icon(game_exe())))()
+            icon = None if game is None else copilot_icon(game)
         if icon is not None:
             self.icons = [photo(tk, icon.square(n)) for n in (256, 64, 32)]
             self.logo: Any = photo(tk, icon.fit(int(Header.LOGO_POINTS * u)))
@@ -2463,20 +2470,18 @@ def uvw_path() -> Path | None:
 def shortcut_icon(
     uvw: Path, images_dir: Path = IMAGES_DIR, cache_dir: Path = CACHE_DIR, ico: Path = SHORTCUT_ICO
 ) -> str:
-    """The shortcut's IconLocation: images/icon.png made into `ico` (a .lnk cannot show a PNG),
-    else StarCraft II.exe's icon, else uvw's."""
-    from copilot.preflight import current_layout, resolve_root
-
-    own = own_icon(images_dir, cache_dir)
-    if own is not None:
-        with contextlib.suppress(OSError):  # not written: the game's icon, as without one
-            return f"{write_ico(own, ico)},0"
-    layout = current_layout()
-    if layout is not None:
-        game = resolve_root(os.environ, layout)[0] / "StarCraft II.exe"
-        if game.is_file():
-            return f"{game},0"
-    return str(uvw)
+    """The shortcut's IconLocation: images/icon.png, else the copilot's icon drawn from
+    StarCraft II.exe's (copilot/app_icon.py), made into `ico` (a .lnk cannot show a PNG); when
+    neither can be had or written, StarCraft II.exe's own icon, else uvw's."""
+    game = game_exe()
+    picture = own_icon(images_dir, cache_dir)
+    if picture is None and game is not None:
+        drawn = exe_icon(game)
+        picture = None if drawn is None else copilot_icon(drawn)
+    if picture is not None:
+        with contextlib.suppress(OSError):  # not written: the game's own icon
+            return f"{write_ico(picture, ico)},0"
+    return f"{game},0" if game is not None else str(uvw)
 
 
 def shortcut_settings(
@@ -2507,7 +2512,8 @@ def make_shortcut(
     ico: Path = SHORTCUT_ICO,
 ) -> Path:
     """`SC2 Copilot.lnk` on the desktop (or in `folder`); returns its path. Its icon is
-    images/icon.png when there is one (written to `ico`), else StarCraft II's."""
+    images/icon.png when there is one, else the copilot's drawn from StarCraft II's (either
+    written to `ico`), else StarCraft II's own."""
     uvw = uvw_path()
     if uvw is None:
         raise FileNotFoundError("uvw.exe not found in ~/.local/bin or on PATH (it comes with uv)")
