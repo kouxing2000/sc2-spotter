@@ -1269,6 +1269,21 @@ limits:
   # of them, so nothing runs next to them. 1: one game at a time.
   game_slots: 2
 
+# Old replays and map copies out of runs/ (deviation 360; copilot/telemetry/prune.py). Steven,
+# 2026-12-17: "回放没有那么重要，我觉得第二天就可以删掉了，除非你自己觉得测试需要。我觉得我们可以留最近 5
+# 个回放以及对应的地图，其他都没有必要保留。" Each game, before SC2 starts, deletes *.SC2Replay and
+# *.SC2Map files under runs/ and nothing else (events.jsonl, summaries, logs stay):
+# - your games (runs\<time>: play and the start window; sandbox-<time>; drill-<name>-<time>):
+#   all but the newest keep_replays that have one, the game starting counted; a kept game's
+#   map copy in an earlier folder (one !restart began again on the same map) stays with it;
+# - everything else (scenario-*, simtest-*, suite-*, autotest\, spikes\, any depth): the ones
+#   last written more than test_replay_hours ago.
+# `copilot runs prune [--dry-run]` does the same by hand.
+runs:
+  prune: true               # false: games leave runs\ alone (`copilot runs prune` still prunes)
+  keep_replays: 5           # 0: only the game starting keeps its replay
+  test_replay_hours: 24     # at least 1: other sessions' tests run at the same time
+
 # Reinforcements for the Computer (Steven, 2026-12-14: "针对现在的实力，给对手加一点兵，让他们能
 # 跟我们再来作战一次", "要确保还是能打得过，但是还能再玩会儿"; copilot/reinforce.py, deviation 264).
 # Only in a 1v1 you play (play, the start window); never autotest, scenario, simtest, suite.

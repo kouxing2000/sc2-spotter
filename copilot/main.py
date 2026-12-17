@@ -45,6 +45,9 @@ copilot suite [NAME] [--only ITEMS]    a named list of game tests (config/suites
                                        list them), each item with a deadline (scenarios/suite.py)
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
                                        override rate per behavior, errors, refusals, marks
+copilot runs prune [--dry-run]         old replays and map copies out of runs/ now, as each
+                                       game's start does (config `runs`; your newest 5 games
+                                       keep theirs, the rest's go after 24 h)
 copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/Pinned/MAP_2v2.SC2Map,
                                        players 1 and 2 against 3 and 4 (copilot/team_maps.py;
                                        1v2, 1v3: player 1 alone against the rest)
@@ -525,11 +528,32 @@ def _cmd_suite(args: argparse.Namespace) -> int:
 def _cmd_runs(args: argparse.Namespace) -> int:
     from copilot.telemetry import runs as index
 
+    if args.action == "prune":
+        return _prune_runs(dry_run=args.dry_run)
+    if args.dry_run:
+        print("--dry-run goes with prune: copilot runs prune --dry-run", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
     records = index.load_runs()
     if args.kind:
         records = [r for r in records if r.get("kind") == args.kind]
     print(index.format_runs(records[-args.last :] if args.last > 0 else records))
     return 0
+
+
+def _prune_runs(*, dry_run: bool) -> int:
+    """`copilot runs prune [--dry-run]`: old replays and map copies out of runs/ now, by the
+    rules each game's start follows (copilot/telemetry/prune.py; deviation 360), with
+    config/default.yaml's `runs` numbers (runs.prune off or not: you asked). Every folder is
+    opened, the ones a game's start passes over too."""
+    from copilot import runner
+    from copilot.config import load_config
+    from copilot.telemetry.prune import prune, report
+
+    settings = load_config().runs
+    keep, hours = settings.keep_replays, settings.test_replay_hours
+    done = prune(runner.RUNS_DIR, keep, hours, dry_run=dry_run, full=True)
+    print("\n".join(report(done, runner.RUNS_DIR, keep, hours)), flush=True)
+    return 1 if done.failed else 0
 
 
 def _cmd_maps(args: argparse.Namespace) -> int:
@@ -939,8 +963,18 @@ def build_parser() -> argparse.ArgumentParser:
     runs = sub.add_parser(
         "runs", help="the last games (runs/index.jsonl): a table and totals across them"
     )
+    runs.add_argument(
+        "action",
+        nargs="?",
+        choices=["prune"],
+        help="prune: delete old replays and map copies now, as each game's start does (the "
+        "config's runs section)",
+    )
     runs.add_argument("--last", type=int, default=20, help="how many games (0: all; default 20)")
     runs.add_argument("--kind", help="only these: play, autotest or scenario")
+    runs.add_argument(
+        "--dry-run", action="store_true", help="with prune: say what would go, delete nothing"
+    )
     runs.set_defaults(func=_cmd_runs)
     maps = sub.add_parser("maps", help="maps made in code (copilot/team_maps.py)")
     maps_sub = maps.add_subparsers(dest="maps_command", required=True)

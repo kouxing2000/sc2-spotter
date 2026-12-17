@@ -101,6 +101,7 @@ paths:
   "copilot/control/**": core    # switches, chat commands, hotkeys: every game's Controls stage
   copilot/telemetry/bases.py: smoke
   copilot/telemetry/runs.py: smoke
+  copilot/telemetry/prune.py: smoke  # old replays out of runs/ as a game starts (deviation 360)
   "copilot/telemetry/**": core  # the logs and summaries every item is judged by
   "copilot/overlay/**": smoke
   copilot/display.py: smoke     # how SC2's window opens
@@ -242,6 +243,7 @@ sections:
   strategist: unit              # not built (enabled: false)
   telemetry: logging
   limits: core                  # every item's deadline
+  runs: smoke                   # old replays out of runs/ as a game starts (deviation 360)
   autotest: autotest
   races.default_builds: core    # the build every game follows
   races.labels: smoke           # names on screen

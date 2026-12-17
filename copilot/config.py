@@ -2171,6 +2171,21 @@ class LimitsConfig(_Strict):
     game_slots: int = Field(default=2, ge=1, le=4)
 
 
+class RunsConfig(_Strict):
+    """Old replays and map copies out of runs/ as each game starts (deviation 360; Steven,
+    2026-12-17: "第二天就可以删掉", "留最近 5 个回放以及对应的地图"; copilot/telemetry/prune.py).
+    Only *.SC2Replay and *.SC2Map files are deleted."""
+
+    # false: games leave runs/ alone (`copilot runs prune` still prunes when you run it)
+    prune: bool = True
+    # your games (play, the start window, the sandbox, the drill): the newest this many that
+    # hold a replay or map copy keep them, the game starting counted; 0: only that game's
+    keep_replays: int = Field(default=5, ge=0)
+    # everything else under runs/ (tests, spikes): a replay or map copy older than this goes;
+    # at least an hour, since other sessions' tests run at the same time
+    test_replay_hours: float = Field(default=24.0, ge=1.0)
+
+
 ReinforceMode = Literal["off", "remind", "auto"]
 
 
@@ -2521,6 +2536,7 @@ class Config(_Strict):
     telemetry: TelemetryConfig = TelemetryConfig()
     autotest: AutotestConfig = AutotestConfig()
     limits: LimitsConfig = LimitsConfig()
+    runs: RunsConfig = RunsConfig()
     reinforce: ReinforceConfig = ReinforceConfig()
     # race -> its settings, from config/races/<race>.yaml (load_config reads them); each one is
     # validated by the race's own model (`SETTINGS` in copilot/races/<race>.py)

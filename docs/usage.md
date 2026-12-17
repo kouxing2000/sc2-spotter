@@ -71,6 +71,7 @@ uv run copilot play --race zerg --assist creep=remind,coach=off       # creep on
 uv run copilot play --assist army_group=3                            # new units go to group 3 (default 2)
 uv run copilot builds                                                # every build, and each matchup's default
 uv run copilot runs                                                  # the last 20 games and their totals
+uv run copilot runs prune --dry-run                                  # old replays and map copies that would be deleted now
 uv run copilot screens                                               # your monitors and their --screen values
 uv run copilot play --display borderless --screen primary            # borderless on the primary monitor
 ```
@@ -204,6 +205,8 @@ Each game's evidence is written to `runs\<time>\` (`runs\` is not in git):
 - `events.jsonl`: one line per event (takeovers, handbacks, your orders that took a unit back (`group_order_taken` for an order to a group), voice lines, command echoes, a `state` line every 5 seconds with the economy and the takeovers, and the `mark` of each `!bug`).
 - `copilot.log`: every line the game printed in the terminal (the copilot's and burnysc2's), plus every error's traceback, each line starting with the clock time and the game time (`20:28:31.002  3:14 out | ...`), in UTF-8. When you report a problem, attach this file together with `summary.json` (see the [bug report template](../.github/ISSUE_TEMPLATE/bug_report.md)). The last line of the post-game summary is its path.
 - `config.snapshot.yaml`: the configuration the game used.
+
+**Old replays are deleted** as each game starts, before StarCraft II opens (Steven, 2026-12-17; `runs` in `config/default.yaml`). Your 5 newest games (`copilot play`, the start window, the sandbox, the drill), the one starting included, keep their `replay.SC2Replay` and a team game's map copy (`<map>_<lineup>.SC2Map`, which the replay needs to open); older ones lose those two files. Tests' replays and map copies go after 24 hours. Nothing else is deleted: the folders, `summary.json`, `events.jsonl` and `copilot.log` stay. The terminal then says `[copilot] removed N old replays and M map copies (X MB)`. `uv run copilot runs prune --dry-run` shows what would go now, `uv run copilot runs prune` deletes it; `runs: {prune: false}` in a `--config` file keeps everything.
 
 ### Finding a `!bug` mark afterwards
 

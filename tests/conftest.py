@@ -13,6 +13,8 @@
   refuses with it there, before the machine's real game slots (copilot/no_sc2.py). In this
   process the two guards above do it, so `no_sc2.in_process_guard` is set here (tests drive
   main() with faked runners).
+- No test prunes this checkout's own runs/ (deviation 360: the replays there are real ones):
+  copilot/telemetry/prune.py's `prune` fails the test when its root is REPO/runs.
 - `@pytest.mark.slow`: a test that starts a real process (about a second each). They run by
   default; `pytest -m "not slow"` leaves them out.
 - No test hangs the run (code audit, 2026-11-26): one that takes longer than STUCK_S, setup and
@@ -128,3 +130,17 @@ def no_sc2(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sc2.main, "run_game", refuse)
     monkeypatch.setattr(sc2.sc2process.SC2Process, "__init__", refuse)
     monkeypatch.setattr(no_sc2_env, "in_process_guard", True)  # children: the variable
+
+
+@pytest.fixture(autouse=True)
+def own_runs_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    from copilot.telemetry import prune
+
+    real = prune.prune
+
+    def guarded(root: Path, *args: Any, **kwargs: Any) -> Any:
+        if Path(root).resolve() == (REPO / "runs").resolve():
+            pytest.fail("a test pruned this checkout's runs/; give it a runs folder in tmp_path")
+        return real(root, *args, **kwargs)
+
+    monkeypatch.setattr(prune, "prune", guarded)

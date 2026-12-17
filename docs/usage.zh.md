@@ -71,6 +71,7 @@ uv run copilot play --race zerg --assist creep=remind,coach=off       # 铺军�
 uv run copilot play --assist army_group=3                            # 新兵编进 3 队（默认 2）
 uv run copilot builds                                                # 列出所有 build 和每个对阵的默认
 uv run copilot runs                                                  # 最近 20 局和它们的合计
+uv run copilot runs prune --dry-run                                  # 现在会删掉的旧回放和地图副本
 uv run copilot screens                                               # 你的显示器和 --screen 的值
 uv run copilot play --display borderless --screen primary            # 在主显示器上用无边框窗口
 ```
@@ -204,6 +205,8 @@ uv run copilot play --mode 3v3 --teammate --ally protoss,zerg           # 队友
 - `events.jsonl`：逐条事件（接管、交还、你抢回兵的命令（整组的命令是 `group_order_taken`）、语音、指令回声，每 5 秒一次的经济和接管情况 `state`，`!bug` 的标记 `mark`）。
 - `copilot.log`：这局终端里显示过的每一行（副驾的、burnysc2 的），加上每一个出错的 traceback，每行前面是时间和游戏时间（`20:28:31.002  3:14 out | ...`），UTF-8。报问题时把这个文件和 `summary.json` 一起附上（见[问题报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)）。赛后摘要最后一行是它的路径。
 - `config.snapshot.yaml`：这局用的配置。
+
+**旧回放会删掉**：每局开局、星际2打开以前删（Steven，2026-12-17；`config/default.yaml` 的 `runs`）。你自己打的局（`copilot play`、开局窗口、sandbox、drill）最新的 5 局（算上正要开的这局）留着 `replay.SC2Replay` 和组队局的地图副本（`<图>_<阵容>.SC2Map`，回放要它才打得开），更早的删掉这两种文件。测试的回放和地图副本过 24 小时删。别的都不删：文件夹、`summary.json`、`events.jsonl`、`copilot.log` 都留着。删了的话终端打一行 `[copilot] removed N old replays and M map copies (X MB)`。`uv run copilot runs prune --dry-run` 看现在会删哪些，`uv run copilot runs prune` 现在就删；在 `--config` 文件里写 `runs: {prune: false}` 就全留着。
 
 ### `!bug` 标记以后怎么找
 

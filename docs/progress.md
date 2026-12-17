@@ -13415,3 +13415,26 @@ Steven 2026-12-17 看了 S10ac：“我在想，是不是我们每次启动游�
   - 图挪进 `Pinned` 以后三组重跑，全 PASS：`alone` 130 秒、`teams` 125 秒、`3v3` 95 秒（带队友那局换成默认的 `Slowdive_3v3_teammate`，`Pinned` 里新做的）；写副本 0.02–0.39 秒。跑完 master 的 47 张 `Maps\Teams\*` sha256 跟开工前一样。
   - 写副本 0.03–0.31 秒。
 - 跑过 `ruff check`、`mypy copilot spikes scenarios`、`pytest`、`copilot docs --check`。
+
+## 旧回放和地图副本开局时自动清理（2026-12-17；偏差 360）
+
+Steven 2026-12-17：“回放没有那么重要，我觉得第二天就可以删掉了，除非你自己觉得测试需要。我觉得我们可以留最近 5 个回放以及对应的地图，其他都没有必要保留。”偏差 359 以后每局组队局都在运行目录里写一份 2–4 MB 的地图副本，`runs\` 本来就没有清理。
+
+- **规则**（`copilot/telemetry/prune.py`，配置 `runs`）：
+  - **你自己打的局**：`runs\` 下直接用时间命名的目录 `<YYYYMMDD-HHMMSS>[-N]`（`copilot play`、开局窗口），还有 `sandbox-<时间>`、`drill-<名字>-<时间>`（sandbox 和 banelings `--drill`，也是人玩的局）。协调会话以为 sandbox 和 drill 也是纯时间名；查了 `runner.new_run_dir` 和这两个场景，它们带前缀，就把这两种前缀也算进来（`PERSON_RUN`）。`sandbox-fast-*` 这种老测试目录不算。里面有回放或地图副本的，按名字里的时间（再按 `-N`）取最新的 `keep_replays` 个，正要开的这局算一个；更早的删掉 `*.SC2Replay` 和 `*.SC2Map`。没有回放的局（出错、Ctrl+C）不算数。
+  - **`!restart` 的地图副本**：同一张图上用 RequestRestartGame 重开的局，自己的目录里没有地图副本，副本在开头那局的目录里（`summary.json` 的 `restart.from` 和 `start_pins.map_copy`）。留下的局顺着 `restart.from` 往回找，找到的副本也留着，不然回放打不开；那局自己的回放照删。
+  - **其他**（scenario-*、simtest-*、suite-*、autotest\、spikes\，任意深度，也包括 `runs\` 下直接放的文件）：最后写入超过 `test_replay_hours` 小时的 `*.SC2Replay`、`*.SC2Map` 删掉。最少 1 小时（配置校验，代码里也取 1 小时以上）：别的会话的测试同时在跑。
+  - **只删这两种文件**：不删文件夹，不删别的文件（events.jsonl、summary.json、scenario.json、copilot.log、截图），不跟符号链接和联接点出 `runs\`，不碰正要开的这局的目录（开局时它还没有回放，照样挡着），根目录不叫 `runs` 就不动（星际2 的 `Maps\` 碰不到）。删不掉的（占用、只读）跳过并计数，已经没了的（别的开局先删了）不算。
+- **什么时候**：`runner._run_locked` 打开第一局的运行目录以后、启动星际2以前。所有开局都经过这里（play、开局窗口、sandbox、drill、场景、simtest、autotest、suite）；spike 用自己的 harness，不经过，但它们的文件按 24 小时规则在别的开局时清。这一步在游戏锁里面，你玩的局独占锁，所以你打的时候别的开局不会来删你这局的东西。删了东西就打一行 `[copilot] removed N old replays and M map copies (X MB)`（有删不掉的再加 `; K could not be deleted`），这局的 `events.jsonl` 记一条 `runs_pruned`（个数、MB、删不掉的、留下的局、秒数）。出任何错只打一行 `[copilot] old replays not cleaned up: ...`，游戏照开。`!restart` 不再清（同一次启动）。
+- **配置**（`config/default.yaml` 的 `runs`，注释里有 Steven 的原话）：`prune: true`（false：开局不清，`copilot runs prune` 手动照样清）、`keep_replays: 5`（0：只留正要开的这局）、`test_replay_hours: 24`。
+- **命令**：`copilot runs prune [--dry-run]`，按同样的规则，每个目录都打开（不用下面的记录），打印删了（或会删）多少、按规则分开的数、留下的你的局、打开了几个目录、花了几秒；有删不掉的退出码 1。`copilot runs` 别的用法不变，`--dry-run` 不带 `prune` 退出码 2。
+- **速度**：主 checkout 的 `runs\` 有 6,478 个目录、约 34,000 个文件，全部打开一遍 0.74–0.95 秒，不够“远低于一秒”，而且一直在长。所以记下做完的运行目录（`runs\prune-state.json`）：名字里有时间、这个时间超过一天、下面没有留下的回放、地图副本或链接，以后开局就不再打开（`copilot runs prune` 照样全开，并重写记录）。名字里没有时间的目录（autotest\、spikes\、scratch\）每次都打开；运行目录的回放和副本都在开局后几分钟内写，所以超过一天的运行目录不会再有新的。
+  - 先试过按目录的修改时间判断（只记“一小时没变、没有回放的叶子目录”）：单测里往这样的目录新建一个文件以后，父目录列出来的子目录时间还是旧的（`os.stat` 才是新的），这台 NTFS 上靠不住；每个目录都 `os.stat` 要 51 微秒一个，6,500 个 0.33 秒，省不了多少。所以改成按名字里的时间。代价：以后有人往一个超过一天的运行目录里手动放回放，开局看不到，`copilot runs prune` 能看到。
+  - 删不掉的文件所在的目录（和它上面的）不记，下次再看。
+  - 只读量过（主 checkout，dry run）：没有记录时 0.74–0.95 秒打开 6,478 个目录；有记录以后（在内存里模拟下一次开局）0.11–0.12 秒打开 720 个。删一个文件约 0.26 毫秒（在临时目录量的），所以合并以后主 checkout 第一次开局多花约 2 秒（打开全部加删约 4,100 个文件），以后每局约 0.1 秒。合并以后手动跑一次 `copilot runs prune`，这 2 秒就不落在开局上。
+- **主 checkout 的 dry run**（2026-12-17，只读，`prune(..., dry_run=True, full=True)`，没写记录）：会删 4,119 个回放、0 个地图副本，共 60.3 MB（`runs\` 里一共 4,497 个回放 75 MB、26 个地图副本 56 MB）。
+  - 你的局：35 个有回放（`<时间>` 24 个、sandbox 5 个、drill 6 个），留最新 5 个：`20261217-083840`、`20261216-194747`、`20261216-105245`、`20261216-094048`、`20261215-204223`（`20261216-134841`、`-104423`、`-092116` 没有回放，不算数）。更早的 30 个回放，1.0 MB。
+  - 其他：4,089 个回放，59.3 MB。26 个地图副本都是今天偏差 359 的场景和 spike 写的，不到 24 小时，这次不删，明天开局删。
+- **守则 7**：这是整理 `runs\` 的杂事，不是游戏里的行为，不发指令、不在 `on_step` 里跑，所以没有场景，也没有画面上的标注和标签；配置项（带默认值）和单测有。`config/changed.yaml`：`copilot/telemetry/prune.py` 和 `runs` 这一节都算 `smoke`（每局开局都跑它）。
+- **测试**：`tests/test_prune.py` 20 个：哪些目录算你的局（`runner.new_run_dir` 的前缀）；最新 5 个、`-N`、不看文件新旧、正要开的局算一个而且不碰、`keep_replays: 0`、测试开局时你的 5 个都留；`!restart` 的地图副本隔两层照样留；24 小时规则任意深度、扩展名大小写、别的文件和文件夹不删、最少 1 小时、嵌套的当前目录不碰；dry run 不删不写；根目录名、联接点不跟、删不掉的跳过；做完的目录不再打开、删不掉的目录下次再看；`at_launch` 的一行和事件、关掉、出错不挡游戏；runner 在星际2 启动前清；`copilot runs prune [--dry-run]`；配置校验。`tests/conftest.py` 加了一道：测试里 `prune` 的根是这个 checkout 自己的 `runs\` 就直接失败。`tests/test_command_line.py` 的 runs 选项表加了 `--dry-run` 和 `action`。
+- **检查**：`ruff check`、`ruff format --check`、`mypy copilot spikes scenarios`、`copilot docs --check` 都过；pytest 全部 2986 个过（119 秒，当时没有星际2在跑）。没有开星际2，主 checkout 的 `runs\` 只做了只读的 dry run。

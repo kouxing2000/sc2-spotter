@@ -43,7 +43,7 @@ OPTIONS = {
     "play": "--ai-build --ally --assist --build --config --difficulty --display --lang --map "
     "--mode --race --screen --teammate --vs",
     "preflight": "",
-    "runs": "--kind --last",
+    "runs": "--dry-run --kind --last action",  # prune [--dry-run]: old replays (deviation 360)
     "scenario": "--assist --compare --config --display --drill --effect --gap --lang --matchup "
     "--race --realtime --screen --trials --waves name",
     "screens": "",  # the monitors and their --screen values (2026-12-06)

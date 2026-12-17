@@ -3,7 +3,9 @@
 Run folder (section 10): `runs/<YYYYMMDD-HHMMSS>/` for `play`, `runs/scenario-<name>-<time>/`
 for scenarios, each with events.jsonl, replay.SC2Replay, config.snapshot.yaml, summary.json
 and copilot.log (the console's lines and every traceback: copilot/telemetry/runlog.py). Each
-game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py).
+game also adds a line to runs/index.jsonl (`copilot runs`: copilot/telemetry/runs.py). As each
+launch opens its first game's folder, before SC2 starts, old replays and map copies go from
+runs/ (runs.prune; copilot/telemetry/prune.py, deviation 360).
 
 How SC2 opens (copilot/display.py): a person's game (`interactive`: play, the sandbox, the drill)
 as game.display_mode says, on the monitor game.screen names (copilot/screens.py), and the
@@ -47,6 +49,7 @@ from copilot.game_lock import game_lock
 from copilot.no_sc2 import refuse_if_set
 from copilot.preflight import require, team_map_file
 from copilot.start_pins import Pins
+from copilot.telemetry import prune
 from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.runlog import RUN_LOG
 from copilot.telemetry.summary import format_summary
@@ -491,6 +494,9 @@ def _run_locked(request: GameRequest) -> GameOutcome:
     first = session.open_game()
     if first is None:  # a test out of time starts no further game
         return session.done[-1]
+    # old replays and map copies out of runs/, before SC2 starts (deviation 360); this game's
+    # folder never touched
+    prune.at_launch(cfg.runs, RUNS_DIR, first.run_dir, first.telemetry)
     display = for_game(cfg, request.interactive)  # unattended: windowed, nothing said
     screen = screen_for_game(cfg, request.interactive, display.mode)  # unattended: nothing sent
     # its window moved onto the chosen monitor once it shows, watched until the game has
