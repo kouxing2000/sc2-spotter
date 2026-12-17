@@ -1264,11 +1264,10 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --buil
 
 ## 【需人工】2v2 队友 T1：和队友一起打一局（2026-12-13）
 
-T1 做完了：副驾替你打 2 号盟友（神族），自己运营、出兵、守家（也守你的家）、兵够了去打；还不配合你、不说话。详情见 `docs/progress.md` 的“2v2 队友 T1”一节（偏差 256–263），提案第 11 节。代码在分支 `claude/2v2-teammate`，还没合进 master，所以要在它的工作目录里跑：
+T1 做完了：副驾替你打 2 号盟友（神族），自己运营、出兵、守家（也守你的家）、兵够了去打；还不配合你、不说话。详情见 `docs/progress.md` 的“2v2 队友 T1”一节（偏差 256–263），提案第 11 节。代码当时在分支 `claude/2v2-teammate`，现在已经合进 master，在仓库目录里跑：
 
 ```powershell
-cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
-.venv\Scripts\copilot.exe play --teammate --vs zerg --difficulty Easy
+uv run copilot play --teammate --vs zerg --difficulty Easy
 ```
 
 （地图默认 `Flat64_2v2_teammate`；`--map Yellowjacket_2v2` 等天梯图也可以，会自动用它的队友版。）
@@ -1403,11 +1402,10 @@ C:\Users\<you>\.local\bin\uv.exe run copilot play --race terran --vs zerg --diff
 
 ## 【需人工】2v3、2v4：你主攻航母，人族队友架坦克主防（2026-12-15）
 
-你说的“2 打多……我和人族，人族架坦克好防守，我用航母……一个主防一个主攻，比如说 2 打 4”。详情见 `docs/progress.md` 的“2v3、2v4”一节（偏差 330–333）。代码在分支 `claude/2v2-teammate`，要在它的工作目录里跑：
+你说的“2 打多……我和人族，人族架坦克好防守，我用航母……一个主防一个主攻，比如说 2 打 4”。详情见 `docs/progress.md` 的“2v3、2v4”一节（偏差 330–333）。代码当时在分支 `claude/2v2-teammate`，现在已经合进 master，在仓库目录里跑：
 
 ```powershell
-cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
-.venv\Scripts\copilot.exe play --mode 2v3 --race protoss --vs random --difficulty Medium
+uv run copilot play --mode 2v3 --race protoss --vs random --difficulty Medium
 ```
 
 （地图默认 `Slowdive_2v3`，2v4 是 `--mode 2v4`、`Slowdive_2v4`；build 默认 `teamcarrier`。开局窗口里模式多了 2v3、2v4，盟友那一行就是队友，只看种族。）

@@ -10244,7 +10244,7 @@ Steven：“我发现我们的战术种类还是有点过于少啊。你能在�
 Steven：“我们现在启动游戏的时候，每次都是窗口模式。能不能记住我以前的模式，或者是在启动菜单里让用户重新选一下？”原因：burnysc2 每次都给星际2传 `-displayMode 0`（窗口），只有第一个玩家 `fullscreen` 时传 1；副驾从来没设，所以不管他在星际2里怎么设，都是窗口。
 
 - **配置** `game.display_mode`：`sc2`（默认）| `windowed` | `fullscreen` | `borderless`（`copilot/config.py` 的 `DISPLAY_MODES`，别的值配置检查时拒掉）。
-- **`sc2`**（`copilot/display.py`）：用 Windows 的“文档”已知文件夹（`SHGetKnownFolderPath`，文档挪过或在 OneDrive 上也对；取不到退回 `~\Documents`），读 `StarCraft II\Variables.txt` 最后一行 `displaymode=`，0–2 就原样传给星际2；没有文件、读不了、没有这行、不是 0–2、不是 Windows，都用窗口。只读，不写（守则 6）。这台机器上是 `C:\Users\flash\Documents\StarCraft II\Variables.txt`，`displaymode=1`。
+- **`sc2`**（`copilot/display.py`）：用 Windows 的“文档”已知文件夹（`SHGetKnownFolderPath`，文档挪过或在 OneDrive 上也对；取不到退回 `~\Documents`），读 `StarCraft II\Variables.txt` 最后一行 `displaymode=`，0–2 就原样传给星际2；没有文件、读不了、没有这行、不是 0–2、不是 Windows，都用窗口。只读，不写（守则 6）。这台机器上是 `C:\Users\<you>\Documents\StarCraft II\Variables.txt`，`displaymode=1`。
 - **怎么传给星际2**：`copilot/compat.py` 的 `display_mode(number)`，开局时临时包一下 burnysc2 的 `SC2Process.__init__`，构造完把 `_arguments["-displayMode"]` 改成 0/1/2（burnysc2 的 `fullscreen` 是 bool，说不出 2）；0 不包，和以前一样。没有 `_arguments`（burnysc2 改了）就打印一行说没设成，照样开局；`tests/test_display.py` 查 burnysc2 源码里还有这几处。
 - **数字待核实**：0 = 窗口没有疑问；1、2 没找到暴雪的文档，论坛说 1 = “窗口化（全屏）”即无边框、2 = 全屏，代码先这么写（`NUMBERS`）。`sc2` 模式原样传他自己的数，不受这个影响。`docs/manual-test.md` 新加【需人工】一节请 Steven 每项开一局看；反了只改 `NUMBERS` 一行。
 - **只管有人玩的局**：runner 的 `interactive` 局（`play`、sandbox、毒爆 drill）按设置开，输出里一行 `[copilot] display: borderless (-displayMode 1; SC2's own setting, displaymode=1 in ...)`；无人值守的（autotest、scenario、simtest、suite、spike）一律窗口，不管配置，也不打印。`scenario sandbox --waves`（试跑）没给 `--display` 也用窗口。
