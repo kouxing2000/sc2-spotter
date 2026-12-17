@@ -1,17 +1,22 @@
 """The window's look (copilot/gui.py): a dark theme for ttk, the header banner, the race chips
-of each player's row, the difficulty meter and the hover tips, all drawn with Tk itself (no
-image files, no new dependency).
+of each player's row, the difficulty meter, the hover tips and the small menu of our side's +
+(PopMenu), all drawn with Tk itself (no image files, no new dependency).
 
 The race emblems are simple shapes drawn here (a shield, a crystal, claw marks, a question
 mark) in each race's color, not Blizzard's artwork; a picture Steven puts in images/ (official
 art he chose, copilot/images.py) takes an emblem's place while the window's emblems switch says
-pictures, and the header shows StarCraft II's own icon from his install. Sizes are in points
+pictures, and the header shows the copilot's icon, drawn from StarCraft II's in his install
+(copilot/app_icon.py). Sizes are in points
 (`unit` = pixels per point), so the window keeps its proportions on a scaled (Retina) display.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+import functools
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 BG = "#0b1724"  # the window
@@ -464,6 +469,202 @@ class Tip:
         if self.top is not None:
             self.top.destroy()
             self.top = None
+
+
+@dataclass(frozen=True)
+class MenuItem:
+    """One entry of a PopMenu: its name and a small note under it, what it does or (`enabled`
+    False: greyed, still shown) why it cannot; `command`: what picking it runs."""
+
+    text: str
+    note: str = ""
+    enabled: bool = True
+    command: Callable[[], object] | None = None
+
+
+class PopMenu:
+    """A small menu under a widget (our side's +: which kind of ally it adds, deviation 353):
+    its own borderless window in the theme's colors, an entry a line with its note under it in
+    small letters, what it does or, the entry greyed, why it cannot (in its own text, so it is
+    always seen, not only on hover). The first entry that can be picked is marked: Up and Down
+    (Tab, Shift+Tab) move the mark over those, Enter or Space picks it as a click does; Escape,
+    a click anywhere else in the window (the menu holds Tk's grab) or the window losing the
+    focus closes it, the focus back on the widget. For a widget not on the screen (a window
+    built withdrawn: the tests) the menu is built but not shown."""
+
+    HOVER = "#24476d"  # TButton's active background
+    WRAP_POINTS = 250  # a note's longest line
+    CLOSED_MS = 250  # a click that closed it (on its own +) does not open it again at once
+
+    def __init__(self, widget: Any, unit: float) -> None:
+        self.widget, self.unit = widget, unit
+        self.top: Any = None
+        self.items: list[MenuItem] = []
+        self.lines: list[tuple[Any, Any, Any]] = []  # each entry's frame, name and note labels
+        self.current: int | None = None  # the marked entry
+        self.closed_at = 0.0  # time.monotonic() when a click elsewhere or lost focus closed it
+
+    @property
+    def opened(self) -> bool:
+        return self.top is not None
+
+    def just_closed(self) -> bool:
+        return time.monotonic() - self.closed_at < self.CLOSED_MS / 1000
+
+    def show(self, items: Sequence[MenuItem]) -> None:
+        import tkinter as tk
+
+        self.close()
+        u = self.unit
+        self.items = list(items)
+        top = self.top = tk.Toplevel(self.widget)
+        top.withdraw()
+        top.wm_overrideredirect(True)
+        top.configure(background=BORDER)
+        box = tk.Frame(top, background=FIELD, pady=int(3 * u))
+        box.pack(padx=1, pady=1, fill="both")
+        self.lines = []
+        for i, item in enumerate(self.items):
+            line = tk.Frame(box, background=FIELD, padx=int(10 * u), pady=int(4 * u))
+            line.pack(fill="x")
+            name = tk.Label(line, text=item.text, font=(FONT, 10), anchor="w", justify="left")
+            name.pack(fill="x")
+            note = tk.Label(
+                line,
+                text=item.note,
+                font=(FONT, 8),
+                anchor="w",
+                justify="left",
+                wraplength=int(self.WRAP_POINTS * u),
+            )
+            if item.note:
+                note.pack(fill="x")
+            for widget in (line, name, note):
+                widget.configure(cursor="hand2" if item.enabled else "arrow")
+                widget.bind("<Enter>", functools.partial(self._hover, i))
+                widget.bind("<ButtonRelease-1>", functools.partial(self._click, i))
+            self.lines.append((line, name, note))
+        actions: tuple[tuple[tuple[str, ...], Callable[[], None]], ...] = (
+            (("<Escape>",), self.close),
+            (("<Down>", "<Tab>"), functools.partial(self.move, 1)),
+            (("<Up>", "<Shift-Tab>"), functools.partial(self.move, -1)),
+            (("<Return>", "<KP_Enter>", "<space>"), self.pick),
+        )
+        for keys, action in actions:
+            for key in keys:
+                top.bind(key, functools.partial(self._key, action))
+        top.bind("<ButtonPress>", self._press)
+        top.bind("<FocusOut>", self._focus_out)
+        self.current = next((i for i, item in enumerate(self.items) if item.enabled), None)
+        self.paint()
+        top.update_idletasks()
+        w = self.widget
+        width = max(int(top.winfo_reqwidth()), int(w.winfo_width()))
+        x = int(w.winfo_rootx()) + int(w.winfo_width()) - width
+        y = int(w.winfo_rooty()) + int(w.winfo_height()) + int(2 * u)
+        top.wm_geometry(f"{width}x{int(top.winfo_reqheight())}+{max(0, x)}+{y}")
+        if w.winfo_viewable():  # opened by a click or a key on the widget: the app is in front
+            top.deiconify()
+            top.lift()
+            top.focus_force()  # a borderless window: the keys come to it only with the focus
+            # a click elsewhere in the window comes to the menu (another grab holding the app:
+            # Escape and the lost focus still close it)
+            with contextlib.suppress(tk.TclError):
+                top.grab_set()
+
+    def paint(self) -> None:
+        """Each entry in its colors: the marked one lit, a greyed one faded (its note, why it
+        cannot, readable)."""
+        for i, (line, name, note) in enumerate(self.lines):
+            item = self.items[i]
+            back = self.HOVER if i == self.current else FIELD
+            ink = FG if item.enabled else mix(MUTED, FIELD, 0.4)
+            for widget in (line, name, note):
+                widget.configure(background=back)
+            name.configure(foreground=ink)
+            note.configure(foreground=MUTED)
+
+    def move(self, step: int) -> None:
+        """The mark to the next (`step` 1) or previous (-1) entry that can be picked."""
+        able = [i for i, item in enumerate(self.items) if item.enabled]
+        if not able:
+            return
+        here = able.index(self.current) if self.current in able else -1 if step > 0 else 0
+        self.current = able[(here + step) % len(able)]
+        self.paint()
+
+    def pick(self, index: int | None = None) -> None:
+        """The entry (the marked one by default) picked: the menu closes, then its command."""
+        i = self.current if index is None else index
+        if i is None or not 0 <= i < len(self.items) or not self.items[i].enabled:
+            return
+        command = self.items[i].command
+        self.close()
+        if command is not None:
+            command()
+
+    def close(self, back: bool = True) -> None:
+        """Closed; `back`: the focus, when the menu had it, back on the widget (Escape, a
+        pick)."""
+        top, self.top = self.top, None
+        self.lines, self.current = [], None
+        if top is None or not top.winfo_exists():
+            return
+        had = self._holds_focus(top)
+        top.grab_release()
+        top.destroy()
+        if back and had and self.widget.winfo_exists():
+            self.widget.focus_set()
+
+    @staticmethod
+    def _key(action: Callable[[], None], _event: object = None) -> str:
+        action()
+        return "break"  # Tab moves the mark, not the window's focus
+
+    def _hover(self, index: int, _event: object = None) -> None:
+        if self.items[index].enabled and index != self.current:
+            self.current = index
+            self.paint()
+
+    def _click(self, index: int, event: Any) -> str:
+        """A click released on an entry: picked when the pointer is still on it."""
+        line = self.lines[index][0] if index < len(self.lines) else None
+        if line is not None and self._inside(line, event.x_root, event.y_root):
+            self.pick(index)
+        return "break"
+
+    def _press(self, event: Any) -> None:
+        """A click anywhere (the grab brings the window's to the menu): outside it, closed."""
+        if self.top is not None and not self._inside(self.top, event.x_root, event.y_root):
+            self.closed_at = time.monotonic()
+            self.close(back=False)
+
+    def _focus_out(self, event: Any) -> None:
+        if self.top is not None and event.widget is self.top:
+            self.top.after_idle(self._lost)
+
+    def _lost(self) -> None:
+        """Another window has the focus (Alt+Tab, a click on another program): closed."""
+        top = self.top
+        if top is not None and top.winfo_exists() and not self._holds_focus(top):
+            self.closed_at = time.monotonic()
+            self.close(back=False)
+
+    @staticmethod
+    def _holds_focus(top: Any) -> bool:
+        """Is the keyboard's focus in `top` (None: another program has it)."""
+        try:
+            focus = top.focus_get()
+        except (KeyError, RuntimeError):  # a widget Tk made itself (a dropdown's list)
+            return False
+        return focus is not None and (focus is top or str(focus).startswith(f"{top}."))
+
+    @staticmethod
+    def _inside(widget: Any, x: int, y: int) -> bool:
+        left, top = int(widget.winfo_rootx()), int(widget.winfo_rooty())
+        return left <= x < left + int(widget.winfo_width()) and top <= y < top + int(
+            widget.winfo_height()
+        )
 
 
 class Scrolled:

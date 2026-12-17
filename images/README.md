@@ -8,7 +8,7 @@
 | --- | --- |
 | `terran.png`、`protoss.png`、`zerg.png`、`random.png` | 种族卡片上，换掉画出来的图案 |
 | `maps\<地图名>.png`，例如 `maps\Simple64.png` | 右边的地图预览，换掉地图自己的小地图 |
-| `icon.png` | 窗口标题栏、顶上横幅和任务栏的图标，还有桌面快捷方式的图标，换掉星际争霸 II 的图标 |
+| `icon.png` | 窗口标题栏、顶上横幅和任务栏的图标，还有桌面快捷方式的图标，换掉副驾的图标 |
 
 - 只认 PNG。网上下载的是 JPG 或 WebP 的话，用“画图”打开，另存为 PNG。
 - 多大都行，窗口会按比例缩小；带透明背景的 PNG 会保留透明。
@@ -17,9 +17,9 @@
 - “你的种族”右边的“图案 画的 | 图片”（英文窗口是 “EMBLEMS drawn | pictures”）点一下，所有卡片在画的图案和这里的图片之间切换，选择记在 `runs\start-last.json`；默认用图片。这里一张种族图片都没有时开关是灰的，卡片下面那行小字点一下就打开这个文件夹。
 - 缩小后的图存在 `runs\image-cache\`，删掉也没关系，下次会重新生成。
 
-没有 `icon.png`（或者读不了）时，窗口、任务栏和快捷方式用星际争霸 II 自己的图标，是从你装的 `StarCraft II.exe` 里读出来的。不是正方形的 `icon.png` 按比例缩小，空出来的地方透明。
+没有 `icon.png`（或者读不了）时，窗口、任务栏和快捷方式用副驾自己的图标：从你装的 `StarCraft II.exe` 里读出星际争霸 II 的图标，改成金色，右下角加一个绿底白色耳机的圆章（`copilot/app_icon.py`）。仓库里不存这张图，每次打开窗口、建快捷方式时现画。不是正方形的 `icon.png` 按比例缩小，空出来的地方透明。
 
-快捷方式不能直接用 PNG：`uv run copilot gui --shortcut` 会把 `icon.png` 转成 `runs\copilot-icon.ico` 再用。换了 `icon.png`，窗口重新打开就用上了，快捷方式要再运行一次这条命令。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
+快捷方式不能直接用 PNG：`uv run copilot gui --shortcut` 会把图标（`icon.png`，或者副驾的）写成 `runs\copilot-icon.ico` 再用。换了 `icon.png`，窗口重新打开就用上了，快捷方式要再运行一次这条命令。Windows 资源管理器会缓存快捷方式的图标：桌面上还是旧图的话，运行 `ie4uinit.exe -show`，或者注销再登录。
 
 ## 官方种族图标
 

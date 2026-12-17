@@ -65,10 +65,22 @@ gui_will_switch: "{map} 没有 {mode}：会换成 {other}"
 gui_switched: "换成了 {map}：{old} 没有 {mode}"
 gui_mate_note: "副驾来打：只选种族"
 gui_no_mate_maps: "没有带队友版的 2v2 地图（Maps\\Teams\\<图>_2v2_teammate）"
+# our side's + opens a small menu of the kinds of ally (deviation 353): each says what it makes
+# (the map it moves to under it) or why it cannot; a + or x that changes the ally's kind says so
+gui_kind_teammate: "我们的队友"
+gui_kind_computer: "电脑队友"
+gui_kind_makes: "变成 {mode}"
+gui_kind_makes_both: "变成 {mode}（敌方也多一个）"
+gui_kind_why: "{kind}：{why}"
+gui_one_teammate: "我们的队友只能有一个：副驾只控制一个"
+gui_refused_computer: "{mode} 的地图只能带我们的队友：电脑队友会出生在敌人中间"
+gui_refused_teammate: "{mode} 还不能带我们的队友"
+gui_ally_becomes_teammate: "（盟友会是我们的队友）"
+gui_ally_becomes_computer: "（盟友会是电脑队友）"
 # the map card: one entry a base map, with the lineups it has
 gui_maps_for: "{mode} 的地图"
 gui_map_group: "{name} — {lineups}"
-gui_2v2_teammate: "2v2（可带队友）"
+gui_mate_lineup: "{mode}（可带队友）"
 gui_lineups: "能打：{lineups}"
 # the command line under START GAME, folded away until clicked
 gui_command: "命令"

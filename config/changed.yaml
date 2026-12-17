@@ -110,6 +110,7 @@ paths:
   # the start window, maps made in code, the README tables: no suite game
   copilot/gui.py: unit
   copilot/gui_theme.py: unit
+  copilot/app_icon.py: unit
   copilot/launcher.py: unit
   copilot/images.py: unit
   copilot/map_preview.py: unit
