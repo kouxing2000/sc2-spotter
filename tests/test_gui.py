@@ -757,7 +757,7 @@ def test_the_copilots_teammate_in_a_team_game(
     argv = window.argv()
     assert "--teammate" not in argv and argv[argv.index("--ally") + 1] == "terran"
     assert argv[argv.index("--vs") + 1].count(",") == 2  # three Computers
-    assert "neighboring starts" in str(window.map_note.cget("text"))
+    assert "all the computers start there" in str(window.map_note.cget("text"))
     window.mode.set("2v2")
     window.refresh_mode()
     assert window.map_entries[window.map.current()].value == "Flat64_2v2"
@@ -766,36 +766,6 @@ def test_the_copilots_teammate_in_a_team_game(
     assert ally.label.cget("text") == "Your ally" and not ally.difficulty.instate(["disabled"])
     assert list(ally.race.cget("values")) == ["terran", "protoss", "zerg", "random"]
     assert "--teammate" not in window.argv()
-
-
-def test_a_team_lineup_with_no_checked_seed_says_so(
-    root: Any, maps_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Deviation 349: a 2v3 or 2v4 game takes a checked seed (every Computer across the map)
-    only when the Computers are all random or all set; a mix gets SC2's own starts, and the
-    map note says a Computer may start on your side, and what to choose instead. The game is
-    not held back."""
-    from copilot import launcher
-
-    touch(maps_dir / "Teams" / "Slowdive_2v3.SC2Map")
-    monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
-    window = make_window(root, maps_dir, tmp_path)
-    window.mode.set("2v3")
-    window.refresh_mode()
-
-    def note() -> str:
-        window.refresh_command()
-        return str(window.map_note.cget("text"))
-
-    window.vs.set("random")
-    assert {o.race for o in window.choices().team_opponents()} == {"random"}
-    assert "neighboring starts" in note() and "your side" not in note()  # all random
-    window.vs.set("zerg")  # zerg and two random: a mix
-    assert "mix random and set races" in note() and "all random or all set" in note()
-    assert not window.start_button.instate(["disabled"])  # said, not refused
-    for row, race in zip(window.opponent_rows[:2], ("terran", "zerg"), strict=True):
-        row.race.set(race)
-    assert "your side" not in note()  # all set: the 2v3 set seeds
 
 
 def test_no_teammate_map_greys_the_teammate(

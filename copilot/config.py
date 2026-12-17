@@ -200,18 +200,6 @@ class OpponentConfig(_Strict):
         return v
 
 
-# game.team_seeds' default: only seeds that start every Computer more than 80 cells from both
-# of us, across the map (spike S10u, runs/spikes/s10u-seeds-20261215-*, 3 game seconds a seed;
-# checked again on the maps of 2026-12-16, S10y). 2v3: 4 of 23 seeds random, 2 of 20 set. 2v4,
-# 4 Computers on 8 starts: 1 seed in 60 random, 1 in 33 set. The 2v4 seeds with one Computer at
-# the far end of our side (40-42 cells off; deviation 334) are out: Steven, 2026-12-16, "出生点
-# 位不公平" (deviation 349). 2v4 random 78-172: S10y's search of seeds 61-173
-# (s10y_seed_search.py; the four Computers 193.8-212.4 cells from both of us, the other 107
-# seeds one 21-42 cells off)
-TEAM_SEEDS: dict[str, dict[Literal["random", "set"], tuple[int, ...]]] = {
-    "Slowdive_2v3": {"random": (9, 12, 16, 17), "set": (5, 9)},
-    "Slowdive_2v4": {"random": (16, 78, 123, 156, 162, 163, 172), "set": (5,)},
-}
 # game.team_ai_builds' default (Steven, 2026-12-15, "默认 Macro")
 TEAM_AI_BUILDS = {"1v2": "Macro", "1v3": "Macro", "2v3": "Macro", "2v4": "Macro"}
 
@@ -247,18 +235,6 @@ class GameConfig(_Strict):
     # Used by the command line (copilot/main.py) and the start window (it sets its computers to
     # it when it switches to the mode); `opponents` written in a config keep their own.
     team_ai_builds: dict[str, str] = Field(default_factory=lambda: dict(TEAM_AI_BUILDS))
-    # 2v3, 2v4: SC2's random seeds that start every Computer across the map (TEAM_SEEDS), per
-    # map and per the Computers' races: "random" (every one random) or "set" (every one's race
-    # set) (deviation 334, spike S10u: the seed and that fix the starts; our races, difficulty
-    # and style do not. A Computer cannot be moved, S10s and S10y, and one on our side of an
-    # eight-start map is next door). A game with no seed given takes one at random; none for
-    # the map and races (a mix of random and set): SC2's own random starts, and the start
-    # window and `copilot play` say a Computer may start on our side (deviation 349).
-    team_seeds: dict[str, dict[Literal["random", "set"], list[int]]] = Field(
-        default_factory=lambda: {
-            k: {r: list(s) for r, s in v.items()} for k, v in TEAM_SEEDS.items()
-        }
-    )
     map: str = "Simple64"
     save_replays: bool = True
     game_step: int = Field(default=2, ge=1, le=8)

@@ -454,10 +454,8 @@ class Setup:
             self.cfg = _load(parsed)
             self.map_name = self.cfg.game.map
             self.race = Race[self.cfg.game.race.capitalize()]
-            if self.seed is None:
-                from copilot.teams import team_seed
-
-                self.seed = team_seed(self.cfg.game)
+            # 2v3, 2v4: the team_seeds table went in deviation 349 (every start on the far
+            # side): SC2's own seed when none is given
         else:
             self.map_name = args.map
             self.race = Race.Protoss

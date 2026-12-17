@@ -12,16 +12,6 @@ game:
   # 2026-12-15, "默认 Macro": they build up before they attack); the start window sets them to it for
   # the mode. `opponents` written here keep their own.
   team_ai_builds: { 1v2: Macro, 1v3: Macro, 2v3: Macro, 2v4: Macro }
-  # 2v3, 2v4: SC2's random seeds that start every Computer across the map, per map and per the
-  # Computers' races: random (every one random) or set (every one's race set). Deviation 334,
-  # spike S10u: the seed and that fix the starts; our races, difficulty, style do not. 2v4: four
-  # all across is rare (random: 7 seeds in 173); the seeds with one Computer on our side are
-  # out (deviation 349, Steven: unfair). A game with no seed takes one at random, a simtest the
-  # --seed-th; none for the map and races (a mix of random and set): SC2's own random starts,
-  # and the start window and `copilot play` say a Computer may start on our side.
-  team_seeds:
-    Slowdive_2v3: { random: [9, 12, 16, 17], set: [5, 9] }
-    Slowdive_2v4: { random: [16, 78, 123, 156, 162, 163, 172], set: [5] }
   map: Simple64
   save_replays: true
   # Loops between observations in realtime. S7: 4 -> 182 ms per step, 2 -> 91 ms (p95 97 ms),

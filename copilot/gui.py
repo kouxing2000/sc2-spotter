@@ -180,7 +180,6 @@ from copilot.official_emblems import download as download_emblems
 from copilot.screens import Monitor
 from copilot.screens import find as find_screen
 from copilot.screens import monitors as list_monitors
-from copilot.teams import starts_risk, starts_warning
 from copilot.ui_text import Words, ui_words
 
 if TYPE_CHECKING:
@@ -1572,11 +1571,7 @@ class LauncherWindow:
             note += f"\n{blank_text(preview, lang)}"
         mode = self.mode.get()
         if mode in TEAMMATE_MODES:  # the map moves you and the teammate (deviation 330)
-            note += f"\n{t('teammate_starts')}"
-            races = [o.race for o in self.choices().team_opponents()]
-            risk = starts_risk(mode, entry.value, races, self.cfg.game.team_seeds)
-            if risk is not None:  # no checked seed: one may start on your side (deviation 349)
-                note += f"\n{starts_warning(risk, mode, lang)}"
+            note += f"\n{t('teammate_starts')}"  # the computers across (deviation 349)
         elif mode in ALONE:  # the maps you can hold only (deviation 315)
             note += f"\n{t('alone_maps')}"
         elif mode != ONE_V_ONE:  # the API cannot fix them (copilot/team_maps.py)

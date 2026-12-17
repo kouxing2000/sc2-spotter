@@ -5,12 +5,13 @@ defender's army (hold, join), without SC2."""
 from __future__ import annotations
 
 import math
+import struct
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import MELEE_SCRIPT, config, economy, namespace
+from fakes import MELEE_SCRIPT, config, economy, namespace, player_table
 from pydantic import ValidationError
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
@@ -19,10 +20,15 @@ from sc2.position import Point2
 from copilot import main as cli
 from copilot import mpq, teams
 from copilot.config import TEAM_SIDES, TEAMMATE_MODES, Config, TeammateConfig, load_config
+from copilot.map_preview import player_table as player_table_at
+from copilot.map_preview import start_points
 from copilot.team_maps import (
+    FAR_EXTRA_STARTS,
+    FAR_STARTS_MARKER,
     PAIR_NEAR,
     PLACE_CALL,
     TEAMS,
+    far_side_starts,
     make_team_map,
     place_funcs,
     team_map_name,
@@ -104,28 +110,146 @@ def test_the_script_places_our_team_after_the_units() -> None:
     assert PLACE_CALL not in team_script(MELEE_SCRIPT, ((1, 2), (3, 4)), "2v2", True)
 
 
+# Maps/Ladder2026-4v4/Slowdive.SC2Map's start locations, in its Objects' order
+SLOWDIVE = [
+    (46.5, 173.5),
+    (84.5, 210.5),
+    (163.5, 37.5),
+    (201.5, 74.5),
+    (63.5, 210.5),
+    (184.5, 37.5),
+    (45.5, 195.5),
+    (202.5, 52.5),
+]
+
+# Slowdive's start locations' object ids (Maps/Ladder2026-4v4/Slowdive.SC2Map), in SLOWDIVE's
+# order (its Objects' and MapInfo's)
+SLOWDIVE_IDS = [
+    414617346,
+    1361603107,
+    1719166011,
+    823518724,
+    1407610606,
+    1892268691,
+    1861873176,
+    956521652,
+]
+FAR_MAINS = [(46.5, 173.5), (84.5, 210.5), (63.5, 210.5), (45.5, 195.5)]
+OUR_MAINS = [(163.5, 37.5), (201.5, 74.5), (184.5, 37.5), (202.5, 52.5)]
+TAIL = b"after the start block"
+
+
+def eight_files(groups: bool = False) -> dict[str, bytes]:
+    """A source map shaped like Slowdive: its eight start locations in Objects (one line each,
+    as the editor writes them) and in MapInfo after the player table (players 1-8): the ids,
+    the pair bits, four zero counts (`groups`: one start group), then the rest."""
+    lines = "".join(
+        f'    <ObjectPoint Id="{i}" Position="{x},{y},0" Scale="1,1,1" Type="StartLoc" '
+        f'Name="Start Location {k:03d}" Color="0,0,0,0"/>\r\n'
+        for k, (i, (x, y)) in enumerate(zip(SLOWDIVE_IDS, SLOWDIVE, strict=True))
+    )
+    unit = '    <ObjectUnit Id="7" Position="40,40,0" UnitType="MineralField"/>\r\n'
+    objects = f'<PlacedObjects Version="27">\r\n{unit}{lines}</PlacedObjects>\r\n'
+    table = player_table(*range(1, 9))[:-30]
+    starts = struct.pack("<9I", 8, *SLOWDIVE_IDS) + struct.pack("<II", 8, 36)
+    starts += (0b101100010011011000011100001).to_bytes(5, "little")
+    counts = struct.pack("<4I", 1 if groups else 0, 0, 0, 0)
+    return {
+        "MapScript.galaxy": MELEE_SCRIPT.encode(),
+        "Objects": objects.encode(),
+        "MapInfo": table + starts + counts + TAIL,
+    }
+
+
+def map_info_starts(map_info: bytes) -> tuple[list[int], bytes]:
+    """The start list's ids and what follows the list (the pair block on)."""
+    at, rows = player_table_at(map_info) or (0, 0)
+    pos = at + 4 + rows * 23
+    (n,) = struct.unpack_from("<I", map_info, pos)
+    return list(struct.unpack_from(f"<{n}I", map_info, pos + 4)), map_info[pos + 4 + 4 * n :]
+
+
+def test_every_start_location_goes_to_the_far_side() -> None:
+    """Deviation 349, spike S10z: SC2 deals the start locations at random over all the
+    players, so a 2v4 map has only the far side's: its four mains and its two expansions
+    nearest them (FAR_EXTRA_STARTS), a 2v3 map the first of those. Our side's go, in Objects
+    and in MapInfo's start list (the ids, in order, then the new ones; the pair bits cleared,
+    the rest kept). The script still gets the source's eight (place_funcs moves us there)."""
+    for players, extras in (
+        (6, FAR_EXTRA_STARTS["Slowdive"]),
+        (5, FAR_EXTRA_STARTS["Slowdive"][:1]),
+    ):
+        files = eight_files()
+        kept = far_side_starts(files, "Slowdive", players)
+        assert kept == SLOWDIVE
+        assert start_points(files["Objects"]) == [*FAR_MAINS, *extras]
+        assert b'\r\n    <ObjectPoint Id="1500000001" Position="110.5,202.5,0"' in files["Objects"]
+        assert b'Id="1719166011"' not in files["Objects"]  # (163.5, 37.5): ours
+        assert b"MineralField" in files["Objects"] and files["Objects"].endswith(
+            b"</PlacedObjects>\r\n"
+        )
+        ids, after = map_info_starts(files["MapInfo"])
+        far_ids = [414617346, 1361603107, 1407610606, 1861873176]
+        assert ids == [*far_ids, *range(1500000001, 1500000001 + len(extras))]
+        pairs = players * (players + 1) // 2
+        assert (
+            after == struct.pack("<II", players, pairs) + bytes((pairs + 7) // 8) + bytes(16) + TAIL
+        )
+    assert FAR_EXTRA_STARTS["Slowdive"] == ((110.5, 202.5), (67.5, 155.5))
+    for x, y in FAR_EXTRA_STARTS["Slowdive"]:  # 27-28 cells from a far main, 150+ from ours
+        assert min(math.dist((x, y), m) for m in FAR_MAINS) < 28.0
+        assert min(math.dist((x, y), m) for m in OUR_MAINS) > 150.0
+
+
+def test_a_map_the_rewrite_does_not_know_is_refused() -> None:
+    """No far-side starts measured (S10z measured Slowdive's), too many players for them, or a
+    MapInfo with start groups (Concord and four other 4v4 maps): ValueError, no map."""
+    with pytest.raises(ValueError, match="ConcordLE: no far-side start locations"):
+        far_side_starts(eight_files(), "ConcordLE", 6)
+    with pytest.raises(ValueError, match="7 players need 3 more"):
+        far_side_starts(eight_files(), "Slowdive", 7)
+    with pytest.raises(ValueError, match="start groups"):
+        far_side_starts(eight_files(groups=True), "Slowdive", 6)
+    files = eight_files()
+    files["MapInfo"] = files["MapInfo"].replace(struct.pack("<I", SLOWDIVE_IDS[0]), bytes(4))
+    with pytest.raises(ValueError, match="start list does not read"):
+        far_side_starts(files, "Slowdive", 6)
+
+
 def test_make_a_2v3_map(tmp_path: Path) -> None:
-    source = tmp_path / "Ladder" / "Eight.SC2Map"
-    objects = "".join(
-        f'<ObjectPoint Id="{i}" Position="{10 + 20 * i},{20},0" Type="StartLoc"/>' for i in range(8)
-    )
-    mpq.write(
-        source,
-        {
-            "MapScript.galaxy": MELEE_SCRIPT.encode(),
-            "Objects": f"<PlacedObjects>{objects}</PlacedObjects>".encode(),
-        },
-    )
+    source = tmp_path / "Ladder" / "Slowdive.SC2Map"
+    mpq.write(source, eight_files())
     made = make_team_map(source, "2v3", tmp_path)  # always a teammate map
-    assert made == tmp_path / "Teams" / "Eight_2v3.SC2Map"
+    assert made == tmp_path / "Teams" / "Slowdive_2v3.SC2Map"
     assert team_map_name("Eight", "2v4", teammate=True) == "Eight_2v4"
     kind, _, mate, current = teams.read_team_map_full(made)
     assert kind == "2v3" and mate and current
     assert teams.map_problem("2v3", made.stem, made, teammate=True) is None
-    script = mpq.read_all(made)["MapScript.galaxy"].decode("utf-8")
-    assert PLACE_CALL in script and "s[7] = Point(150.0, 20.0);" in script
+    files = mpq.read_all(made)
+    script = files["MapScript.galaxy"].decode("utf-8")
+    assert PLACE_CALL in script and "s[7] = Point(202.5, 52.5);" in script
+    assert FAR_STARTS_MARKER in script
+    assert start_points(files["Objects"]) == [*FAR_MAINS, (110.5, 202.5)]
     with pytest.raises(ValueError, match="2v2, 2v3, 2v4"):
         make_team_map(source, "3v3", tmp_path, teammate=True)
+    other = tmp_path / "Ladder" / "Eight.SC2Map"
+    mpq.write(other, eight_files())
+    with pytest.raises(ValueError, match="no far-side start locations"):
+        make_team_map(other, "2v4", tmp_path)
+    assert not (tmp_path / "Teams" / "Eight_2v4.SC2Map").exists()
+
+
+def test_a_2v3_map_made_before_the_far_starts_is_refused(tmp_path: Path) -> None:
+    """Deviation 349: a 2v3 or 2v4 map made before has start locations on both sides, so a
+    Computer may start on ours: map_problem says to make it again."""
+    made = tmp_path / "Teams" / "Slowdive_2v4.SC2Map"
+    script = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True, SLOWDIVE)
+    mpq.write(made, {"MapScript.galaxy": script.replace(FAR_STARTS_MARKER, "").encode()})
+    problem = teams.map_problem("2v4", made.stem, made, teammate=True)
+    assert problem is not None and "made before 2026-12-16 (deviation 349)" in problem
+    assert "`copilot maps make-team Slowdive 2v4`" in problem
+    mpq.write(made, {"MapScript.galaxy": script.encode()})
+    assert teams.map_problem("2v4", made.stem, made, teammate=True) is None
 
 
 class StartBot:
@@ -145,130 +269,13 @@ def test_our_moved_start_is_no_enemy_start() -> None:
 # ---------------------------------------------------------------- the Terran teammate
 
 
-def test_a_2v3_game_takes_a_seed_with_the_computers_far() -> None:
-    """Deviation 334: SC2's seed and the Computers' races (random or set) fix the starts (spike
-    S10u); a 2v3 or 2v4 game with no seed takes one of the map's team_seeds, a simtest the
-    seed-th."""
-    seeds = {"Slowdive_2v3": {"random": [7, 11, 13], "set": [5]}}
-
-    def game(**kw: Any) -> Any:
-        given = {"mode": "2v3", "map": "Slowdive_2v3", "team_seeds": seeds, **kw}
-        return config({"game": given}).game
-
-    def vs(*races: str) -> list[dict[str, str]]:
-        return [{"race": r, "difficulty": "Medium"} for r in races]
-
-    randoms = game(opponents=vs("random", "random", "random"))
-    assert teams.team_seed(randoms) in (7, 11, 13)
-    assert [teams.team_seed(randoms, k) for k in (0, 1, 2, 3)] == [7, 11, 13, 7]
-    assert teams.team_seed(game(opponents=vs("zerg", "terran", "zerg")), 4) == 5
-    assert teams.team_seed(game(opponents=vs("zerg", "random", "zerg"))) is None  # a mix
-    other = game(map="Other_2v3", opponents=vs("random", "random", "random"))
-    assert teams.team_seed(other) is None  # no list for the map: SC2's own starts
-    two = game(mode="2v2", opponents=vs("random", "random"))
-    assert teams.team_seed(two) is None  # only 2v3, 2v4
-
-
-SLOWDIVE = [
-    (46.5, 173.5),
-    (84.5, 210.5),
-    (163.5, 37.5),
-    (201.5, 74.5),
-    (63.5, 210.5),
-    (184.5, 37.5),
-    (45.5, 195.5),
-    (202.5, 52.5),
-]
-
-
-def test_the_2v4_seeds_start_every_computer_across() -> None:
-    """Deviation 349 (Steven, 2026-12-16: "出生点位不公平"): the 2v4 seeds with one Computer at
-    the far end of our side (40-42 cells, deviation 334) are out of the default table; the
-    ones left start all four across (S10u, S10y)."""
-    from copilot.config import TEAM_SEEDS
-
-    one_on_our_side = {"random": {1, 2, 4, 8, 12, 13}, "set": {7, 9, 10, 16, 19}}
-    table = TEAM_SEEDS["Slowdive_2v4"]
-    assert table == {"random": (16, 78, 123, 156, 162, 163, 172), "set": (5,)}
-    for kind, seeds in one_on_our_side.items():
-        assert not seeds & set(table[kind]), kind
-    assert TEAM_SEEDS["Slowdive_2v3"] == {"random": (9, 12, 16, 17), "set": (5, 9)}
-
-
-def test_a_lineup_with_no_checked_seed_is_said() -> None:
-    """Deviation 349: random and set races together fit no seed list ("mixed"), a map without
-    one is "unchecked"; the warning in both languages. Not a 2v3 or 2v4: nothing to say."""
-    seeds = {"Slowdive_2v4": {"random": [16], "set": [5]}}
-    assert teams.seed_kind(["random"] * 4) == "random"
-    assert teams.seed_kind(["zerg", "terran", "zerg", "protoss"]) == "set"
-    assert teams.seed_kind(["zerg", "random", "zerg", "zerg"]) is None
-    assert teams.starts_risk("2v4", "Slowdive_2v4", ["random"] * 4, seeds) is None
-    assert teams.starts_risk("2v4", "Slowdive_2v4", ["zerg"] * 4, seeds) is None
-    mixed = ["random", "zerg", "random", "random"]
-    assert teams.starts_risk("2v4", "Slowdive_2v4", mixed, seeds) == "mixed"
-    assert teams.starts_risk("2v4", "Other_2v4", ["random"] * 4, seeds) == "unchecked"
-    assert teams.starts_risk("2v2", "Slowdive_2v4", mixed, seeds) is None
-    assert teams.checked_seeds("2v4", "Slowdive_2v4", mixed, seeds) == []
-    en = teams.starts_warning("mixed", "2v4", "en")
-    assert en.startswith("2v4:") and "your side" in en and "all random or all set" in en
-    zh = teams.starts_warning("mixed", "2v4", "zh")
-    assert zh.startswith("2v4：") and "你们这边" in zh and "都选随机或都指定" in zh
-    assert "你们这边" in teams.starts_warning("unchecked", "2v3", "zh")
-
-    def game(*races: str) -> Any:
-        given = {"mode": "2v4", "map": "Slowdive_2v4", "team_seeds": seeds}
-        given["opponents"] = [{"race": r, "difficulty": "Medium"} for r in races]
-        return config({"game": given}).game
-
-    assert teams.game_starts_risk(game("random", "random", "random", "random")) is None
-    assert teams.game_starts_risk(game("random", "zerg", "random", "random")) == "mixed"
-
-
-def test_copilot_play_says_when_no_checked_seed_fits(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Deviation 349: `copilot play` (the runner) says it in the game's language before the
-    game, and still starts it (here: up to the game lock)."""
-    from copilot import runner
-
-    class Locked(Exception):
-        pass
-
-    def lock(**_: Any) -> Any:
-        raise Locked
-
-    monkeypatch.setattr(runner, "require", lambda *_a, **_k: None)
-    monkeypatch.setattr(teams, "map_problem", lambda *_a, **_k: None)
-    monkeypatch.setattr(runner, "game_lock", lock)
-
-    def said(language: str, *races: str) -> str:
-        given = {"mode": "2v4", "map": "Slowdive_2v4", "language": language}
-        given["opponents"] = [{"race": r, "difficulty": "Medium"} for r in races]
-        with pytest.raises(Locked):
-            runner.run_copilot_game(config({"game": given}), realtime=False)
-        return capsys.readouterr().out
-
-    assert "mix random and set" in said("en", "random", "zerg", "random", "random")
-    assert "你们这边" in said("zh", "random", "zerg", "random", "random")
-    assert "your side" not in said("en", "random", "random", "random", "random")
-
-
-def test_with_a_checked_seed_no_start_on_our_side_is_an_enemys() -> None:
-    """Deviation 349: Steven's 2v4 (runs/20261216-134841) took the empty start next door
-    (202.5, 52.5) for the enemy main. With a checked seed every Computer is across the map: the
-    starts on our side are dropped too, and the enemy starts are the far side's. SC2's list
-    leaves out only where it put us (63.5, 210.5 here); the map moved us to (163.5, 37.5)."""
+def test_the_far_side_of_a_4v4_map() -> None:
+    """Deviation 349: the starts across the map from ours (the plan's enemy main,
+    enemy_main_start). SC2's list leaves out only where it put us (63.5, 210.5 here); the map
+    moved us to (163.5, 37.5)."""
     sc2 = [p for p in SLOWDIVE if p != (63.5, 210.5)]
     assert teams.far_side((163.5, 37.5), sc2) == [(46.5, 173.5), (84.5, 210.5), (45.5, 195.5)]
     assert teams.far_side((63.5, 210.5), []) == []
-    bot: Any = StartBot((163.5, 37.5), sc2)
-    assert teams.forget_own_start(bot, whole_side=True)
-    left = [(p.x, p.y) for p in bot.game_info.start_locations]
-    assert left == [(46.5, 173.5), (84.5, 210.5), (45.5, 195.5)]
-    mixed: Any = StartBot((163.5, 37.5), sc2)  # no checked seed: a Computer may be next door
-    assert teams.forget_own_start(mixed)
-    assert len(mixed.game_info.start_locations) == 6
-    assert (202.5, 52.5) in [(p.x, p.y) for p in mixed.game_info.start_locations]
 
 
 def test_its_kit_by_race() -> None:

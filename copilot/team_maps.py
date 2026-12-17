@@ -27,14 +27,22 @@ Flat128 have 4).
 2v3 and 2v4 (deviation 330; Steven, 2026-12-15: "2 打多 ... 比如说 2 打 4"): players 1 and 2
 against 3 to 5 or 3 to 6, always with the teammate (a teammate map, named <source>_2v3 with no
 suffix), on a map with eight start locations (the 4v4 ladder maps; a 2v4 on six would leave no
-free start). Start locations stay random, and a Computer whose starting units were moved keeps
-building at its old start location (spike S10s: its buildings 41 to 43 cells from its moved
-town hall, workers stuck at 17, a Zerg built nothing), so the Computers stay where SC2 put
-them. Our team is moved instead, after MeleeInitUnits, before any AI starts (place_funcs; the
-start locations are written into the script from the map's Objects): to the two neighboring
-start locations no Computer has, farthest from the nearest Computer. burnysc2 takes our start
-from our town hall; copilot.teams.forget_own_start drops our new spot from its enemy starts.
-Computers may still start on our side of the map (spike S10t).
+free start). A Computer whose starting units were moved keeps building at its old start
+location (spike S10s: its buildings 41 to 43 cells from its moved town hall, workers stuck at
+17, a Zerg built nothing), so the Computers stay where SC2 put them. Our team is moved instead,
+after MeleeInitUnits, before any AI starts (place_funcs; the source map's start locations are
+written into the script): to the two neighboring start locations no Computer has, farthest
+from the nearest Computer. burnysc2 takes our start from our town hall;
+copilot.teams.forget_own_start drops our new spot from its enemy starts.
+Every start location is on the far side (deviation 349, spike S10z; Steven, 2026-12-16, "出生点
+位不公平", then "照这个做"): SC2 deals the start locations at random over all the players, and
+neither the API nor the map can give one to a player (spike S10z), so `far_side_starts` takes
+our side's out of the copy's Objects and MapInfo and adds start locations at the far side's
+expansions until every player has one (FAR_EXTRA_STARTS: 2v3 one, 2v4 two). Every Computer
+then starts across, whatever its race and SC2's seed; one or two may start at such an
+expansion (27-28 cells from a far main) and build there as at a main (S10z). place_funcs moves
+us and the teammate to our side's mains, which no longer have start locations. Before, SC2
+put a Computer on our side about one game in 35 (S10u, S10y).
 
 Teammate maps (2v2 teammate, docs/2v2-proposal.md; `make_team_map(..., teammate=True)`, CLI
 `copilot maps make-team MAP 2v2 --teammate`, Maps/Teams/<source>_2v2_teammate.SC2Map): player 2
@@ -91,13 +99,23 @@ is no map for a Computer ally (that ally would sit idle).
 
 from __future__ import annotations
 
+import math
+import re
+import struct
 from collections.abc import Sequence
 from itertools import combinations
 from pathlib import Path
 
 from copilot import mpq
 from copilot.config import TEAMMATE_MODES, WITH_TEAMMATE
-from copilot.map_preview import player_slots, start_points
+from copilot.map_preview import (
+    PLAYER_ROW,
+    POSITION,
+    Point,
+    player_slots,
+    player_table,
+    start_points,
+)
 
 SCRIPT = "MapScript.galaxy"
 ALLY = "libNtve_ge_AllianceSetting_AllyWithSharedVision"
@@ -353,6 +371,7 @@ def place_funcs(starts: Sequence[tuple[float, float]]) -> list[str]:
     never moved (spike S10s)."""
     n = len(starts)
     out = [
+        FAR_STARTS_MARKER,
         "// our team's starts: the free pair farthest from the Computers (copilot.team_maps)",
         "unit gf_CopilotFieldNear (point p) {",
         "    unitgroup g;",
@@ -556,6 +575,112 @@ def team_script(
     return newline.join(out)
 
 
+# 2v3, 2v4 (deviation 349, spike S10z): start locations to add on the far side, per source map,
+# in the order they are needed. A town hall's place (burnysc2's expansion_locations in the game,
+# runs/spikes/s10z-map-game-20261216-162039): Slowdive's two expansions nearest its far mains,
+# 27.2 and 27.7 cells off them, 157 and 152 from our mains. The far side is the one with these
+FAR_EXTRA_STARTS: dict[str, tuple[tuple[float, float], ...]] = {
+    "Slowdive": ((110.5, 202.5), (67.5, 155.5)),
+}
+FAR_STARTS_MARKER = "// every start location is on the far side (copilot.team_maps, S10z)"
+START_TAG = re.compile(rb'[ \t]*<ObjectPoint\b[^>]*\bType="StartLoc"[^>]*>[ \t]*(?:\r?\n)?')
+OBJECT_ID = re.compile(rb'\bId="(\d+)"')
+FIRST_NEW_ID = 1500000001  # the added start locations' object ids (the first ones not in use)
+
+
+def far_side_starts(files: dict[str, bytes], source_stem: str, players: int) -> list[Point]:
+    """2v3, 2v4: every start location on the far side (the module's docstring). Changes
+    `files`' Objects (our side's StartLoc points out, FAR_EXTRA_STARTS' in) and MapInfo (its
+    start list: the same ids; the pair bits that follow it cleared, as in S10z's games).
+    ValueError: no far-side starts measured for the map, or a MapInfo this cannot rewrite (one
+    with start groups). Returns the source's start locations, for place_funcs."""
+    extras = FAR_EXTRA_STARTS.get(source_stem)
+    if extras is None:
+        known = ", ".join(FAR_EXTRA_STARTS)
+        raise ValueError(
+            f"{source_stem}: no far-side start locations measured for it (spike S10z); "
+            f"a 2v3 or 2v4 map is made from {known}"
+        )
+    objects = files.get("Objects", b"")
+    tags = START_TAG.findall(objects)
+    starts = [_tag_point(t) for t in tags]
+    across = max(starts, key=lambda p: math.dist(p, extras[0]))  # a start of ours
+    ours = [p for p in starts if math.dist(p, across) < math.dist(p, extras[0])]
+    need = players - (len(starts) - len(ours))
+    if need > len(extras):
+        raise ValueError(f"{source_stem}: {players} players need {need} more far-side starts")
+    added = list(extras[: max(need, 0)])
+    nl = b"\r\n" if b"\r\n" in objects else b"\n"
+    new_ids = []
+    next_id = FIRST_NEW_ID
+    for _ in added:
+        while b'Id="%d"' % next_id in objects:
+            next_id += 1
+        new_ids.append(next_id)
+        next_id += 1
+    kept_ids = [_tag_id(t) for t, p in zip(tags, starts, strict=True) if p not in ours]
+    lines = b"".join(
+        b'    <ObjectPoint Id="%d" Position="%s,%s,0" Scale="1,1,1" Type="StartLoc" '
+        b'Name="Start Location %03d" Color="0,0,0,0"/>%s'
+        % (i, _num(x), _num(y), len(starts) + k + 1, nl)
+        for k, (i, (x, y)) in enumerate(zip(new_ids, added, strict=True))
+    )
+    cut = START_TAG.sub(lambda m: b"" if _tag_point(m.group(0)) in ours else m.group(0), objects)
+    end = cut.rindex(b"</PlacedObjects>")
+    files["Objects"] = cut[:end] + lines + cut[end:]
+    if "MapInfo" in files:
+        files["MapInfo"] = _start_list(files["MapInfo"], source_stem, kept_ids, new_ids)
+    return starts
+
+
+def _tag_point(tag: bytes) -> Point:
+    found = POSITION.search(tag)
+    if found is None:
+        raise ValueError(f"a start location with no position: {tag[:80]!r}")
+    return float(found.group(1)), float(found.group(2))
+
+
+def _tag_id(tag: bytes) -> int:
+    found = OBJECT_ID.search(tag)
+    if found is None:
+        raise ValueError(f"a start location with no id: {tag[:80]!r}")
+    return int(found.group(1))
+
+
+def _num(v: float) -> bytes:
+    return f"{v:g}".encode()
+
+
+def _start_list(map_info: bytes, name: str, kept: list[int], added: list[int]) -> bytes:
+    """MapInfo whose start list is `kept` (ids it has) and `added`. After the player table: the
+    count and the start locations' object ids, the count again, the number of pair bits
+    (n(n+1)/2) and the bits (their meaning is not known; S10z's games ran with them cleared),
+    then four zero counts on a map with no start groups (Slowdive; Concord and four others
+    list groups there, which this does not rewrite)."""
+    table = player_table(map_info)
+    if table is None:
+        raise ValueError(f"{name}: MapInfo's player table does not read")
+    at, rows = table
+    pos = at + 4 + rows * PLAYER_ROW
+    try:
+        (n,) = struct.unpack_from("<I", map_info, pos)
+        old = struct.unpack_from(f"<{n}I", map_info, pos + 4)
+        bits_at = pos + 4 + 4 * n
+        n2, nb = struct.unpack_from("<II", map_info, bits_at)
+    except struct.error as e:
+        raise ValueError(f"{name}: MapInfo's start list does not read") from e
+    rest = bits_at + 8 + (nb + 7) // 8
+    if n2 != n or nb != n * (n + 1) // 2 or not set(kept) <= set(old) or set(added) & set(old):
+        raise ValueError(f"{name}: MapInfo's start list does not read")
+    ids = kept + added
+    if map_info[rest : rest + 16] != bytes(16):
+        raise ValueError(f"{name}: MapInfo has start groups (spike S10z): not rewritten")
+    m = len(ids)
+    pairs = m * (m + 1) // 2
+    block = struct.pack(f"<I{m}I", m, *ids) + struct.pack("<II", m, pairs)
+    return map_info[:pos] + block + bytes((pairs + 7) // 8) + map_info[rest:]
+
+
 def team_map_name(source_stem: str, kind: str, teammate: bool = False) -> str:
     """Maps/Teams/<this>.SC2Map: <source>_2v2, or <source>_2v2_teammate; 2v3 and 2v4 are
     always teammate maps and have no suffix (<source>_2v3)."""
@@ -603,7 +728,8 @@ def make_team_map(source: Path, kind: str, maps_dir: Path, teammate: bool = Fals
     if SCRIPT not in files:
         raise ValueError(f"{source.stem}: no {SCRIPT}")
     script = files[SCRIPT].decode("utf-8")
-    objects = start_points(files.get("Objects", b"")) if kind in TEAMMATE_MODES else []
+    # 2v3, 2v4: every start location on the far side; the script keeps the source's
+    objects = far_side_starts(files, source.stem, players) if kind in TEAMMATE_MODES else []
     files[SCRIPT] = team_script(script, teams, kind, teammate, objects).encode("utf-8")
     target = maps_dir / TEAMS_FOLDER / f"{team_map_name(source.stem, kind, teammate)}.SC2Map"
     mpq.write(target, files)

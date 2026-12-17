@@ -222,6 +222,17 @@ def player_slots(map_info: bytes) -> list[int] | None:
     2026-11-27 that fits, and the slots are the maps' own (1v1 maps 1-2, 2v2 1-4, 3v3 1-6, 4v4
     1-8). Old Sun Temple LE is a 1v1 map with 4 start locations ("one close spawn is
     disabled"): slots 1 and 2 only, so a 2v2 there has no players 3 and 4."""
+    table = player_table(map_info)
+    if table is None:
+        return None
+    at, count = table
+    rows = [map_info[at + 4 + i * PLAYER_ROW : at + 6 + i * PLAYER_ROW] for i in range(count)]
+    return [r[0] for r in rows if r[1] == USER]
+
+
+def player_table(map_info: bytes) -> tuple[int, int] | None:
+    """Where MapInfo's player table starts (its count) and its row count; None unless exactly
+    one place fits (player_slots). The start locations' ids follow it (team_maps)."""
     found = []
     for at in range(8, len(map_info) - 4):
         (count,) = struct.unpack_from("<I", map_info, at)
@@ -233,7 +244,7 @@ def player_slots(map_info: bytes) -> list[int] | None:
         if rows[0] != bytes([0, NEUTRAL]) or rows[-1] != bytes([15, HOSTILE]):
             continue
         if ids == sorted(set(ids)) and all(1 <= r[1] <= 4 for r in rows):
-            found.append([r[0] for r in rows if r[1] == USER])
+            found.append((at, count))
     return found[0] if len(found) == 1 else None
 
 

@@ -338,7 +338,7 @@ def test_the_game_speaks_its_build_in_its_language() -> None:
 
 # ---------------------------------------------------------------- the window
 
-UI_CODE = ("launcher.py", "gui.py", "map_preview.py", "teams.py")  # teams: starts_warning
+UI_CODE = ("launcher.py", "gui.py", "map_preview.py")
 # t("key"), words(...), self.words(...), ui_words(lang)(...): not ui_words("en"), which names a
 # language
 UI_CALL = re.compile(

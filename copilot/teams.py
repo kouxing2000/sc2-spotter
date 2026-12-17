@@ -21,7 +21,8 @@ team map in 1v1 (its script would make the opponent, player 2, our ally). Our re
 team's: SC2 ends the game when a side is gone, and Victory or Defeat is the same for both of a
 pair (S8).
 
-Start locations are random. `enemy_starts` is the other start locations without the allies'
+Start locations are random (2v3, 2v4: every one on the far side, copilot/team_maps.py).
+`enemy_starts` is the other start locations without the allies'
 (their town halls are seen from the start: shared vision); `nearest_enemy_start` the closest
 of those to a point. 1v1: the one enemy start, as before.
 
@@ -36,11 +37,10 @@ coach (a free base for a hatchery) use them in their bot_query.
 from __future__ import annotations
 
 import math
-import random
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from copilot.config import TEAMMATE_MODES, GameConfig, players_in
 
@@ -109,63 +109,6 @@ def lineup_record(game: GameConfig) -> dict[str, Any]:
     }
 
 
-def seed_kind(races: Sequence[str]) -> Literal["random", "set"] | None:
-    """Which of a map's team_seeds lists fits these Computers: "random" (every one random),
-    "set" (none random); None: a mix, which no list fits (SC2's random races and set ones
-    start in other places: spike S10u)."""
-    randoms = [r == "random" for r in races]
-    return "random" if all(randoms) else None if any(randoms) else "set"
-
-
-def checked_seeds(
-    mode: str, map_name: str, races: Sequence[str], team_seeds: Mapping[str, Any]
-) -> list[int]:
-    """2v3, 2v4: the map's seeds that start every one of these Computers across the map
-    (deviations 334, 349); [] for another mode, a mix of random and set races, or a map and
-    races with none checked."""
-    kind = seed_kind(races)
-    if mode not in TEAMMATE_MODES or kind is None:
-        return []
-    return list(team_seeds.get(map_name, {}).get(kind) or [])
-
-
-def team_seed(game: GameConfig, k: int | None = None) -> int | None:
-    """SC2's random seed for a 2v3 or 2v4 game: one of game.team_seeds for its map and the
-    Computers' races (`seed_kind`), the k-th (a simtest's seed) or one at random; else None
-    (SC2's own starts; deviation 334)."""
-    races = [o.race for o in game.lineup()[1]]
-    seeds = checked_seeds(game.mode, game.map, races, game.team_seeds)
-    if not seeds:
-        return None
-    return seeds[k % len(seeds)] if k is not None else random.choice(seeds)
-
-
-def starts_risk(
-    mode: str, map_name: str, races: Sequence[str], team_seeds: Mapping[str, Any]
-) -> Literal["mixed", "unchecked"] | None:
-    """2v3, 2v4 (deviation 349): why a Computer may start on our side: "mixed" (random and set
-    races together: no seed list fits), "unchecked" (no seeds checked for the map and these
-    races); None: a checked seed starts them all across, or not a 2v3 or 2v4."""
-    if mode not in TEAMMATE_MODES:
-        return None
-    if seed_kind(races) is None:
-        return "mixed"
-    return None if checked_seeds(mode, map_name, races, team_seeds) else "unchecked"
-
-
-def game_starts_risk(game: GameConfig) -> Literal["mixed", "unchecked"] | None:
-    races = [o.race for o in game.lineup()[1]]
-    return starts_risk(game.mode, game.map, races, game.team_seeds)
-
-
-def starts_warning(risk: str, mode: str, language: str) -> str:
-    """The start window's and `copilot play`'s words for a starts_risk (config/ui.*.yaml)."""
-    from copilot.ui_text import ui_words
-
-    key = {"mixed": "starts_mixed", "unchecked": "starts_unchecked"}[risk]
-    return ui_words(language)(key, mode=mode)
-
-
 def player_list(game: GameConfig, bot: Any) -> list[Human | Bot | Computer]:
     """[us, allies..., opponents...]: SC2 numbers them in this order (we are player 1), and a
     team map's script pairs them (1 and 2 against 3 and 4)."""
@@ -206,14 +149,17 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
     """The map file's team mode (else None), its MapInfo, whether it is a teammate map
     (copilot/team_maps.py: player 2 commanded by the copilot) and whether it is current: its
     gate opens on the signal unit's STOP (S10w; before 2026-12-16 on a debug request) and the
-    campaign AI leaves the teammate's army alone (S10x)."""
+    campaign AI leaves the teammate's army alone (S10x); a 2v3 or 2v4 map's start locations are
+    all on the far side (deviation 349)."""
     from copilot import mpq
-    from copilot.team_maps import ARMY_SCRIPT, GATE_SIGNAL, TEAMMATE_MARKER
+    from copilot.team_maps import ARMY_SCRIPT, FAR_STARTS_MARKER, GATE_SIGNAL, TEAMMATE_MARKER
 
     files = mpq.read_all(path)
     script = files.get("MapScript.galaxy", b"").decode("utf-8", "replace")
     kind, info = team_map_kind(script), files.get("MapInfo", b"")
     current = GATE_SIGNAL in script and ARMY_SCRIPT in script
+    if kind in TEAMMATE_MODES:  # 2v3, 2v4: every start location on the far side (deviation 349)
+        current = current and FAR_STARTS_MARKER in script
     return kind, info, TEAMMATE_MARKER in script, current
 
 
@@ -258,6 +204,13 @@ def map_problem(
         return (
             f"the teammate needs a teammate map (Maps/{TEAM_FOLDER}/*_{mode}_teammate, made by "
             f"`copilot maps make-team Flat64 {mode} --teammate`); {map_name} is not one"
+        )
+    if teammate and not current and mode in TEAMMATE_MODES:  # deviation 349
+        source = map_name.rsplit("_", 1)[0]
+        return (
+            f"{map_name} was made before 2026-12-16 (deviation 349): it has start locations on "
+            "both sides, so a computer may start on yours; make it again with "
+            f"`copilot maps make-team {source} {mode}`"
         )
     if teammate and not current:  # S10w, S10x
         source = map_name.removesuffix("_teammate").rsplit("_", 1)[0]
@@ -318,22 +271,17 @@ def far_side(ours: Point, starts: Sequence[Point]) -> list[Point]:
     return [p for p in starts if math.dist(p, far) < math.dist(p, ours)]
 
 
-def forget_own_start(bot: BotAI, whole_side: bool = False) -> bool:
-    """2v3, 2v4: the map may move our starting units to another start location (deviation
-    330, copilot/team_maps.py). burnysc2 takes our start from our town hall, but its enemy
-    starts are SC2's, which leave out only where SC2 put us: our new spot is dropped from them
-    (the old one is free or the teammate's). `whole_side` (a checked seed started every
-    Computer across the map, deviation 349): every start on our side too, so the enemy main,
-    the plan's targets and scouting never aim at an empty start next door. True if any was
-    dropped."""
+def forget_own_start(bot: BotAI) -> bool:
+    """2v3, 2v4: the map moves our starting units to our side (deviation 330,
+    copilot/team_maps.py). burnysc2 takes our start from our town hall, but its enemy starts are
+    SC2's, which leave out only where SC2 put us: our new spot is dropped from them if it is
+    there (on a map made before deviation 349 it can be; since then our side has no start
+    location). True if it was there."""
     ours = bot.start_location
     if ours is None:
         return False
     starts = list(bot.game_info.start_locations)
     kept = [p for p in starts if p.distance_to(ours) > 3.0]
-    if whole_side:
-        across = far_side(point(ours), [point(p) for p in kept])
-        kept = [p for p in kept if point(p) in across]
     if len(kept) == len(starts):
         return False
     bot.game_info.start_locations = kept
@@ -459,10 +407,10 @@ def nearest_enemy_start(bot: BotAI, point: Point2 | Point) -> Point2 | None:
 
 def enemy_main_start(bot: Any) -> Point2 | None:
     """The plan's enemy main: the enemy start nearest our main. 2v3, 2v4 (deviation 349): the
-    nearest across the map. Our side has room for at most two Computers besides our pair, so
-    the far side always has the rest; one on our side (a lineup with no checked seed) is
-    still in the enemy starts the scout looks at, but the next start on our side is as likely
-    empty (Steven's 2v4, runs/20261216-134841: (202.5, 52.5), the teammate's old start)."""
+    nearest across the map. Every start location is there since deviation 349, and SC2's
+    list still has the far start the teammate left; on a map made before, an empty start on
+    our side could be taken for it (Steven's 2v4, runs/20261216-134841: (202.5, 52.5), the
+    teammate's old start)."""
     ours = bot.start_location
     if ours is None:
         return None

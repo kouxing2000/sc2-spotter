@@ -21,11 +21,8 @@ note_Macro: "先发展经济，打后期"
 note_Air: "出空军"
 no_team_map: "还没有组队地图"
 random_starts: "出生点是随机的：盟友可能出生在地图另一边"
-# 2v3, 2v4 (deviation 330) and 1v2, 1v3 (deviation 315): how their start locations are given
-teammate_starts: "地图开局时把你和队友挪到相邻、离电脑最远的出生点"
-# 2v3、2v4 没有查过的种子（偏差 349，copilot/teams.py 的 starts_risk）：窗口的地图说明和 `copilot play`
-starts_mixed: "{mode}：电脑有随机也有指定种族，没有查过的种子能用：出生点由星际2随机给，可能有电脑出生在你们这边。电脑都选随机或都指定种族，就用查过的出生点，电脑都在对面"
-starts_unchecked: "{mode}：这张图和这些种族还没有查过的种子：出生点由星际2随机给，可能有电脑出生在你们这边"
+# 2v3, 2v4 (deviations 330, 349) and 1v2, 1v3 (deviation 315): how their start locations are given
+teammate_starts: "出生点都在地图对面：电脑全在那边出生，开局时地图把你和队友挪到这边两个相邻的主基地"
 alone_maps: "只列守得住的图：有路口、石头挡路或岛图"
 # the coach build list
 build_none: "不跟开局（教练照样提醒：人口、空闲农民……）"
