@@ -13176,7 +13176,9 @@ Steven 2026-12-17：“添加队友的时候能不能有两种队友？一种是
 
 ### 检查
 
-CHECKS_PLACEHOLDER
+- `ruff check .`：通过；`ruff format --check .`：466 个文件不用改；`mypy copilot spikes scenarios`：279 个文件没有问题；`copilot docs --check`：README 的功能表是最新的（都在合进偏差 354 以后跑的）。
+- `pytest`（`SC2PATH` 指向空目录）：合进偏差 354 之前全跑过一次，2908 个通过、1 个没过（`test_rules_static` 把菜单的 `open()` 方法当成没写 `encoding` 的打开文件，方法改名成 `show` 以后过了）。合进 354 以后 Steven 的 SC2 开着，只跑了改到的几个文件：`test_launcher`、`test_languages`、`test_window_covers`、`test_rules_static`、`test_app_icon` 159 个通过；`test_gui`、`test_gui_pictures` 45 个通过（3 个没跑：会在屏幕上弹小框的 `test_a_plus_or_x_says_what_it_does`，起子进程的 `test_game_run_starts_a_real_child`，做快捷方式的 `test_a_real_shortcut_in_a_folder`）。全量的 pytest 等他打完再跑。
+- 不开游戏：只改了窗口，`copilot play` 的命令和参数不变。
 
 ### 自己定的
 
