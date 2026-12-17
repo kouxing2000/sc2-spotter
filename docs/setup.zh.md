@@ -91,10 +91,10 @@ burnysc2 只在两层里找地图：`Maps\<名字>.SC2Map` 和 `Maps\<文件夹>
 uv run copilot maps make-team Flat64 2v2
 ```
 
-复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Flat64_2v2.SC2Map`（原图不动）。出生点是随机的。
+复制 Flat64，在它的地图脚本里把 1、2 号玩家设成盟友（共享视野）、3、4 号设成盟友、两队互为敌人，写到 `Maps\Teams\Pinned\Flat64_2v2.SC2Map`（原图不动）。每局用它的一份副本开局，副本里写好了每家随机抽的出生点（偏差 359），所以队伍图放在 `Pinned` 里，burnysc2 不去那里找。2026-12-17 以前做的队伍图直接放在 `Maps\Teams`：它们的脚本会挪玩家，这个版本的副驾不读（以前的副驾还在用）。
 
 - 副驾可以在上面打 2v2（`--mode 2v2`，见 [usage.zh.md](usage.zh.md#2v2)）；开局窗口里用 + 加到 2v2 就是它。
 - spike S8 也用它：`uv run python -m spikes.s8_teams --map Flat64_2v2`。
-- 加 `--teammate` 生成队友版 `Maps\Teams\Flat64_2v2_teammate.SC2Map`，给副驾的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉副驾（两个看不见的 2 号标记单位）。更新里改了这些时（最近一次 2026-12-14）要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
+- 加 `--teammate` 生成队友版 `Maps\Teams\Pinned\Flat64_2v2_teammate.SC2Map`，给副驾的 2v2 队友用（play、simtest、autotest 的 `--teammate`，见 [usage.zh.md](usage.zh.md#2v2)）。它的脚本还把 2 号的控制和花钱单向交给 1 号、让 2 号能花 1 号的钱（队友只花超过 `teammate.borrow_above` 的）、不让 2 号自己的电脑 AI 打也不让它派探机采气、让你选不上 2 号的单位，并把 2 号的钱告诉副驾（两个看不见的 2 号标记单位）。更新里改了这些时（最近一次 2026-12-14）要重新生成队友图。电脑盟友在这张图上不会打，队友也只在这种图上打。
 - 3v3、4v4 要 6 个、8 个出生点的图，Melee 包里没有。
 - `uv run copilot maps make-team Flat64 1v3`（或 `1v2`）：你是 1 号，一个人对其他人，他们互为盟友。2026-12-15 在这台电脑上给 Flat64 和有 2v2 版本的 8 张四人图都做了。

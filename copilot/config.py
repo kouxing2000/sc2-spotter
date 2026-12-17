@@ -232,7 +232,7 @@ class GameConfig(_Strict):
     # 1v1: `opponent` (the Computer). 2v2: `allies` (1 Computer on our side) and `opponents`
     # (2); 1v2, 1v3: no allies, 2 or 3 opponents (TEAM_SIDES); `opponent` is then the first
     # opponent (the coach's matchup and build). A team mode needs a team map
-    # (Maps/Teams/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
+    # (Maps/Teams/Pinned/<map>_<mode>, copilot/teams.py; `team_maps`: the default).
     mode: Literal["1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4"] = "1v1"
     opponent: OpponentConfig = OpponentConfig()
     allies: list[OpponentConfig] = Field(default_factory=list)

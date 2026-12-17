@@ -45,7 +45,7 @@ copilot suite [NAME] [--only ITEMS]    a named list of game tests (config/suites
                                        list them), each item with a deadline (scenarios/suite.py)
 copilot runs [--last 20] [--kind play]  the last games (runs/index.jsonl) and their totals:
                                        override rate per behavior, errors, refusals, marks
-copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/MAP_2v2.SC2Map,
+copilot maps make-team MAP 2v2         a team map made in code: Maps/Teams/Pinned/MAP_2v2.SC2Map,
                                        players 1 and 2 against 3 and 4 (copilot/team_maps.py;
                                        1v2, 1v3: player 1 alone against the rest)
 copilot spike [sN]                     Phase 0 spikes
@@ -85,8 +85,8 @@ Command = Callable[[argparse.Namespace], int]
 COMPARE_TRIALS = 5  # section 10: "各跑 5 次" (all trials in one game: about 35 s)
 MODES = ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4", "3v3", "4v4")
 MODE_HELP = (
-    "1v1 (default); 2v2, 1v2, 1v3, 2v3, 2v4: a team map (Maps/Teams/*_2v2, *_1v3...; 1v2 and "
-    "1v3: you alone against two or three Computers; 2v3 and 2v4: you and the copilot's "
+    "1v1 (default); 2v2, 1v2, 1v3, 2v3, 2v4: a team map (Maps/Teams/Pinned/*_2v2, *_1v3...; "
+    "1v2 and 1v3: you alone against two or three Computers; 2v3 and 2v4: you and the copilot's "
     "teammate, Terran unless --ally protoss, against three or four); 3v3 and 4v4: no maps yet"
 )
 VS_HELP = (
@@ -99,7 +99,7 @@ ALLY_HELP = (
 )
 TEAMMATE_HELP = (
     "2v2 (implied): the ally is the copilot's teammate, Protoss, on the teammate map "
-    "(Maps/Teams/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate); 2v3 and 2v4 "
+    "(Maps/Teams/Pinned/*_2v2_teammate: copilot maps make-team MAP 2v2 --teammate); 2v3 and 2v4 "
     "always have it"
 )
 # burnysc2 7.3's Difficulty and AIBuild names (tests/test_launcher.py checks them)
@@ -587,7 +587,9 @@ def _cmd_maps_survey(args: argparse.Namespace) -> int:
     if args.maps:
         names = list(args.maps)
     else:
-        previews = {n: read_preview(f) for n, f in files.items() if f.parent.name != "Teams"}
+        previews = {
+            n: read_preview(f) for n, f in files.items() if not preflight.is_team_map_file(f)
+        }
         names = [n for n, p in previews.items() if p is not None and (p.start_locations or 0) >= 3]
     unknown = [n for n in names if n not in files]
     if unknown:
@@ -943,7 +945,8 @@ def build_parser() -> argparse.ArgumentParser:
     maps = sub.add_parser("maps", help="maps made in code (copilot/team_maps.py)")
     maps_sub = maps.add_subparsers(dest="maps_command", required=True)
     make_team = maps_sub.add_parser(
-        "make-team", help="copy a melee map into Maps/Teams with team alliances in its script"
+        "make-team",
+        help="copy a melee map into Maps/Teams/Pinned with team alliances in its script",
     )
     make_team.add_argument("map", help="a melee map with enough start locations, e.g. Flat64")
     make_team.add_argument(
@@ -952,7 +955,7 @@ def build_parser() -> argparse.ArgumentParser:
     make_team.add_argument(
         "--teammate",
         action="store_true",
-        help="2v2: player 2 is the copilot's teammate (Maps/Teams/MAP_2v2_teammate; 2v3 and "
+        help="2v2: player 2 is the copilot's teammate (Maps/Teams/Pinned/MAP_2v2_teammate; 2v3 and "
         "2v4 maps always are)",
     )
     make_team.set_defaults(func=_cmd_maps)

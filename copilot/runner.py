@@ -45,7 +45,7 @@ from copilot.display import for_game, screen_for_game
 from copilot.exit_codes import EXIT_CONFIG_ERROR
 from copilot.game_lock import game_lock
 from copilot.no_sc2 import refuse_if_set
-from copilot.preflight import require
+from copilot.preflight import require, team_map_file
 from copilot.start_pins import Pins
 from copilot.telemetry.log import JsonlTelemetry
 from copilot.telemetry.runlog import RUN_LOG
@@ -367,9 +367,10 @@ class Session:
 
         request, bot = self.request, self.current().bot
         players = self.players()
-        game_map = maps.get(self.cfg.game.map)
         if players_in(self.cfg.game.mode) > 2:  # a team game: every start pinned (deviation 359)
-            game_map = maps.Map(self._pin(game_map.path))
+            game_map = maps.Map(self._pin(team_map_file(self.cfg.game.map)))
+        else:
+            game_map = maps.get(self.cfg.game.map)
         client = await compat.create_game(
             server, game_map, players, request.realtime, request.random_seed
         )

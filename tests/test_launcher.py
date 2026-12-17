@@ -418,9 +418,9 @@ def test_a_remembered_f9_scout_key_is_dropped() -> None:
 def team_maps(maps_dir: Path, monkeypatch: pytest.MonkeyPatch, starts: int = 4) -> None:
     """Maps/Teams with a 2v2 map (and a 3v3 one that has too few start locations); the start
     locations come from `starts`, not the (empty) files."""
-    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
-    touch(maps_dir / "Teams" / "Flat64_3v3.SC2Map")
-    touch(maps_dir / "Teams" / "Flat64_1v3.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_2v2.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_3v3.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_1v3.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: starts)
 
 
@@ -583,11 +583,14 @@ INSTALLED = [
     MapEntry("Flat64", "Melee"),
     MapEntry("FearandFaithLE", "Ladder2026-2v2"),
     MapEntry("Slowdive", "Ladder2026-4v4"),
-    *(MapEntry(f"FearandFaithLE_{m}", "Teams") for m in ("1v2", "1v3", "2v2", "2v2_teammate")),
-    *(MapEntry(f"Flat64_{m}", "Teams") for m in ("1v2", "1v3", "2v2", "2v2_teammate")),
-    MapEntry("Flat96_1v2", "Teams"),
-    MapEntry("Slowdive_2v3", "Teams"),
-    MapEntry("Slowdive_2v4", "Teams"),
+    *(
+        MapEntry(f"FearandFaithLE_{m}", "Teams/Pinned")
+        for m in ("1v2", "1v3", "2v2", "2v2_teammate")
+    ),
+    *(MapEntry(f"Flat64_{m}", "Teams/Pinned") for m in ("1v2", "1v3", "2v2", "2v2_teammate")),
+    MapEntry("Flat96_1v2", "Teams/Pinned"),
+    MapEntry("Slowdive_2v3", "Teams/Pinned"),
+    MapEntry("Slowdive_2v4", "Teams/Pinned"),
 ]
 DEFAULTS = map_defaults(CFG)  # game.team_maps and game.map
 
@@ -606,12 +609,12 @@ def test_the_lineups_the_window_makes() -> None:
 
 
 def test_a_file_is_a_version_of_its_base_map() -> None:
-    assert map_base(MapEntry("FearandFaithLE_2v2_teammate", "Teams")) == "FearandFaithLE"
-    assert map_base(MapEntry("Slowdive_2v4", "Teams")) == "Slowdive"
+    assert map_base(MapEntry("FearandFaithLE_2v2_teammate", "Teams/Pinned")) == "FearandFaithLE"
+    assert map_base(MapEntry("Slowdive_2v4", "Teams/Pinned")) == "Slowdive"
     assert map_base(MapEntry("FearandFaithLE", "Ladder2026-2v2")) == "FearandFaithLE"
     assert map_base(MapEntry("Flat64_2v2", "Melee")) == "Flat64_2v2"  # not in Teams: its own
-    assert is_teammate_version(MapEntry("Flat64_2v2_teammate", "Teams"))
-    assert not is_teammate_version(MapEntry("Flat64_2v2", "Teams"))
+    assert is_teammate_version(MapEntry("Flat64_2v2_teammate", "Teams/Pinned"))
+    assert not is_teammate_version(MapEntry("Flat64_2v2", "Teams/Pinned"))
     assert not is_teammate_version(MapEntry("my_teammate", "Melee"))
     # a teammate version is no 1v1 map (before deviation 352 the window listed them)
     ones = [m.name for m in maps_for_mode(INSTALLED, "1v1")]
@@ -735,7 +738,7 @@ def test_our_sides_plus_adds_a_kind_of_ally() -> None:
         assert add("2v2", "Flat64", COMPUTER, mate) == Step("3v3", NO_MAP)
     assert add("2v2", "Flat64", TEAMMATE, False) == Step("3v3", NO_MAP)
     # Rust has a 2v2 but no teammate version: our teammate moves to a map with one
-    rust = atlas_of([*INSTALLED, MapEntry("Rust_2v2", "Teams")])
+    rust = atlas_of([*INSTALLED, MapEntry("Rust_2v2", "Teams/Pinned")])
     assert add("1v1", "Rust", TEAMMATE, found=rust).switch_to == "Flat64"
     assert add("1v1", "Rust", COMPUTER, found=rust) == Step("2v2", both=True, kind=COMPUTER)
     plain = atlas_of([m for m in INSTALLED if not m.name.endswith("_teammate")])
@@ -767,7 +770,10 @@ def test_the_ally_keeps_its_kind_where_the_lineup_takes_it() -> None:
     assert enemy("1v2", "FearandFaithLE", 1, True) == Step("1v3")  # no ally: no kind
 
 
-THREE = [MapEntry("Slowdive_3v3", "Teams"), MapEntry("Slowdive_3v3_teammate", "Teams")]
+THREE = [
+    MapEntry("Slowdive_3v3", "Teams/Pinned"),
+    MapEntry("Slowdive_3v3_teammate", "Teams/Pinned"),
+]
 
 
 def test_a_3v3_from_our_sides_plus_and_x() -> None:

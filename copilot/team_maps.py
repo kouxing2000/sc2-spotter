@@ -5,7 +5,7 @@ The API has no team setting and SC2 plays a melee map's players free-for-all (sp
 Blizzard's 2010 maps with team lobby variants played free-for-all too), so the teams have to be
 set by the map itself. `make_team_map` copies a melee map (the original is never changed),
 adds to its MapScript.galaxy, at map init, the alliances of the teams (players 1 and 2 against
-3 and 4 for 2v2), and writes the copy as a packed .SC2Map (copilot/mpq.py) into Maps/Teams/.
+3 and 4 for 2v2), and writes the copy as a packed .SC2Map (copilot/mpq.py) into Maps/Teams/Pinned/.
 
 The script calls NativeLib's `libNtve_gf_SetAlliance(source, target, setting)`, which sets both
 directions, with `libNtve_ge_AllianceSetting_AllyWithSharedVision` (chat, help, passive,
@@ -32,8 +32,8 @@ suffix); a 2v4 needs eight start locations (four across), a 2v3 six. 3v3: player
 against 4 to 6, with the teammate as player 2 or two Computer allies (deviation 357).
 
 Teammate maps (2v2 teammate, docs/2v2-proposal.md; `make_team_map(..., teammate=True)`, CLI
-`copilot maps make-team MAP 2v2 --teammate`, Maps/Teams/<source>_2v2_teammate.SC2Map): player 2
-is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and S10h:
+`copilot maps make-team MAP 2v2 --teammate`, Maps/Teams/Pinned/<source>_2v2_teammate.SC2Map):
+player 2 is the copilot's teammate, a Computer slot the copilot commands. Spikes S10b and S10h:
   - player 2 gives player 1 one way `AllyWithSharedVisionControlAndSpending` and player 1 gives
     player 2 one way `AllyWithSharedVision` (two-way spending let player 2's melee AI spend
     player 1's money)
@@ -307,7 +307,7 @@ def bank_marker(health_max: float) -> str | None:
 
 BEFORE = "MeleeInitResources();"  # the teams go in before this line
 AFTER = "MeleeInitOptions();"  # and again after this one
-TEAMS_FOLDER = "Teams"  # under Maps/: burnysc2 finds Maps/<folder>/<name>.SC2Map
+TEAMS_FOLDER = "Teams/Pinned"  # under Maps/: copilot.preflight.TEAM_MAPS (deviation 359)
 
 
 def sides(teams: Sequence[Sequence[int]]) -> str:
@@ -391,7 +391,7 @@ def team_script(
 
 
 def team_map_name(source_stem: str, kind: str, teammate: bool = False) -> str:
-    """Maps/Teams/<this>.SC2Map: <source>_2v2, or <source>_2v2_teammate; 2v3 and 2v4 are
+    """Maps/Teams/Pinned/<this>.SC2Map: <source>_2v2, or <source>_2v2_teammate; 2v3 and 2v4 are
     always teammate maps and have no suffix (<source>_2v3)."""
     if teammate and kind not in TEAMMATE_MODES:
         return f"{source_stem}_{kind}_{TEAMMATE}"
@@ -434,7 +434,7 @@ def seats_problem(name: str, starts: dict[int, Point], kind: str) -> str | None:
 
 
 def make_team_map(source: Path, kind: str, maps_dir: Path, teammate: bool = False) -> Path:
-    """Maps/Teams/<source>_<kind>.SC2Map (`teammate`: <source>_<kind>_teammate) from a melee
+    """Maps/Teams/Pinned/<source>_<kind>.SC2Map (`teammate`: <source>_<kind>_teammate) from a melee
     map whose start locations seat the lineup (seats_problem); read back and compared before it
     counts. Returns its path. The start locations stay the source's: each launch pins every
     player on one (copilot/start_pins.py)."""

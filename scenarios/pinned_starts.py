@@ -62,7 +62,7 @@ GAMES: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("2v4", "ConcordLE_2v4", "teammate"),  # eight, start groups
     ),
     "3v3": (
-        ("3v3", "TropicShores_3v3_teammate", "teammate+computer"),
+        ("3v3", "Slowdive_3v3_teammate", "teammate+computer"),
         ("3v3", "TuonelaLE_3v3", "computers"),  # eight, start groups
     ),
 }

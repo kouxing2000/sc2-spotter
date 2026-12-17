@@ -71,7 +71,7 @@ def test_the_3v3_maps_keep_the_start_locations_and_move_nobody(tmp_path: Path) -
     source = tmp_path / "Ladder" / "Slowdive.SC2Map"
     mpq.write(source, eight_files())
     made = make_team_map(source, "3v3", tmp_path, teammate=True)
-    assert made == tmp_path / "Teams" / "Slowdive_3v3_teammate.SC2Map"
+    assert made == tmp_path / "Teams" / "Pinned" / "Slowdive_3v3_teammate.SC2Map"
     files = mpq.read_all(made)
     script = files["MapScript.galaxy"].decode("utf-8")
     assert WORKERS_SCRIPT in script and not any(old in script for old in OLD_PLACEMENT)
@@ -99,13 +99,13 @@ def test_a_map_that_moves_players_is_made_again(tmp_path: Path) -> None:
     command that makes it again."""
     alone = team_script(MELEE_SCRIPT, TEAMS["3v3"], "3v3")
     for i, old in enumerate(OLD_PLACEMENT):
-        path = tmp_path / "Teams" / f"Old{i}_3v3.SC2Map"
+        path = tmp_path / "Teams" / "Pinned" / f"Old{i}_3v3.SC2Map"
         mpq.write(path, {"MapScript.galaxy": (alone + "\n" + old).encode()})
         assert not teams.read_team_map_full(path)[3]
         problem = teams.map_problem("3v3", path.stem, path)
         assert problem is not None and f"`copilot maps make-team Old{i} 3v3`" in problem
     mate = team_script(MELEE_SCRIPT, TEAMS["3v3"], "3v3", True)
-    path = tmp_path / "Teams" / "Mate_3v3_teammate.SC2Map"  # its workers taken by its AI
+    path = tmp_path / "Teams" / "Pinned" / "Mate_3v3_teammate.SC2Map"  # its workers taken by its AI
     mpq.write(path, {"MapScript.galaxy": mate.replace(WORKERS_SCRIPT, "").encode()})
     problem = teams.map_problem("3v3", path.stem, path, teammate=True)
     assert problem is not None and "`copilot maps make-team Mate 3v3 --teammate`" in problem

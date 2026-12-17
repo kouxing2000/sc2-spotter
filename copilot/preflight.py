@@ -124,16 +124,48 @@ def _maps_dir(root: Path) -> Path:
     return root / "maps" if "maps" in names else root / "Maps"
 
 
+# The team maps (deviation 359): Maps/Teams/Pinned/<name>.SC2Map. A team game is made from a
+# copy of one with every start location pinned, in the run folder (copilot/start_pins.py), so
+# burnysc2's maps.get need not find it there; and the copilot before deviation 359 does not
+# look there. The team maps right in Maps/Teams are that copilot's (their scripts move
+# players), left as they are for it and not read here.
+TEAM_MAPS = "Teams/Pinned"
+OLD_TEAM_MAPS = "Teams"
+
+
+def is_team_map_file(path: Path) -> bool:
+    """A file in Maps/Teams/Pinned/."""
+    return path.parent.parts[-2:] == tuple(TEAM_MAPS.split("/"))
+
+
 def map_files(maps_dir: Path) -> Iterator[Path]:
     """Every .SC2Map at the two folder depths burnysc2's ``maps.get`` searches (``Maps/X`` and
-    ``Maps/<folder>/X``), in the order find_map takes them; deeper files cannot be loaded."""
+    ``Maps/<folder>/X``) but the old team maps in Maps/Teams, then the team maps in
+    Maps/Teams/Pinned (TEAM_MAPS), in the order find_map takes them; other files deeper
+    cannot be loaded."""
     for entry in sorted(maps_dir.iterdir()):
         if entry.is_dir():
+            if entry.name == OLD_TEAM_MAPS:
+                continue
             for f in sorted(entry.iterdir()):
                 if f.is_file() and f.suffix == ".SC2Map":
                     yield f
         elif entry.is_file() and entry.suffix == ".SC2Map":
             yield entry
+    team_maps = maps_dir / TEAM_MAPS
+    if team_maps.is_dir():
+        for f in sorted(team_maps.iterdir()):
+            if f.is_file() and f.suffix == ".SC2Map":
+                yield f
+
+
+def team_map_file(name: str, maps_dir: Path | None = None) -> Path:
+    """Maps/Teams/Pinned/<name>.SC2Map, the team map a team game pins (deviation 359)."""
+    folder = maps_folder() if maps_dir is None else maps_dir
+    path = None if folder is None else folder / TEAM_MAPS / f"{name}.SC2Map"
+    if path is None or not path.is_file():
+        raise FileNotFoundError(f"no team map {name} in Maps/{TEAM_MAPS}")
+    return path
 
 
 def find_map(maps_dir: Path, name: str) -> Path | None:
@@ -260,7 +292,8 @@ def run_checks(
     if found is None:
         return fail(
             f"map {map_name}",
-            f"no {map_name}.SC2Map in {maps_dir} or its direct subfolders",
+            f"no {map_name}.SC2Map in {maps_dir} or its direct subfolders (team maps: "
+            f"{TEAM_MAPS}, made by `copilot maps make-team`)",
             _install_maps_fix(root, layout),
         )
     checks.append(Check(f"map {map_name}", True, str(found)))

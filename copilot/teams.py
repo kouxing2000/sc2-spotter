@@ -11,7 +11,7 @@ fine"): the lineup, the map it needs, and where the enemies start.
                        part: --difficulty / --ai-build, else the config's)
 
 The API has no team setting (spike S8): the teams come from the map's script, a team map made
-by `copilot maps make-team MAP 2v2` (copilot/team_maps.py) in Maps/Teams/. It makes players 1
+by `copilot maps make-team MAP 2v2` (copilot/team_maps.py) in Maps/Teams/Pinned/. It makes players 1
 and 2 allies with shared vision, 3 and 4 allies, the two pairs enemies; burnysc2 numbers the
 players in list order and we come first, so the list is [us, ally, enemy, enemy]
 (`player_list`). 1v2 and 1v3 (`make-team MAP 1v3`): players 2 and 3 (and 4) allies, all
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from copilot.snapshot import Snapshot
 
 Point = tuple[float, float]
-TEAM_FOLDER = "Teams"
+TEAM_FOLDER = "Teams/Pinned"  # copilot.preflight.TEAM_MAPS (deviation 359)
 MARKER = re.compile(r"// Teams (\d+v\d+) \(copilot\.team_maps\)")
 NEAR_START = 12.0  # an allied town hall this close to a start location started there
 
@@ -176,12 +176,12 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
 def map_problem(
     mode: str, map_name: str, map_path: Path | None, teammate: bool = False
 ) -> str | None:
-    """Why this mode cannot be played on this map (None: it can). Only maps in Maps/Teams/
+    """Why this mode cannot be played on this map (None: it can). Only maps in Maps/Teams/Pinned/
     are read: a melee map is never a team map. `teammate`: the ally is the copilot's
     teammate (game.allies[0].controller), which needs a teammate map; a Computer ally
     needs one that is not (its AI is off there)."""
     players = players_in(mode)
-    in_teams = map_path is not None and map_path.parent.name == TEAM_FOLDER
+    in_teams = map_path is not None and map_path.parent.parts[-2:] == tuple(TEAM_FOLDER.split("/"))
     kind, map_info, is_teammate, current = (
         read_team_map_full(map_path)
         if in_teams and map_path is not None

@@ -422,7 +422,7 @@ def test_a_team_game_keeps_the_window_on_the_screen(
     area, it moves up (once it has laid itself out again: settle, at idle)."""
     from copilot import launcher
 
-    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_2v2.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     area = (0, 0, 1920, 1040)
     window = make_window(root, maps_dir, tmp_path, screen=lambda _root: area)
@@ -450,7 +450,7 @@ def test_a_2v4_fits_1920x1080_at_125_percent_without_a_scrollbar(
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Slowdive_2v3", "Slowdive_2v4"):
-        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+        touch(maps_dir / "Teams" / "Pinned" / f"{name}.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
     scaling(5 / 3)
     cfg = config({"game": {"language": language}})

@@ -95,7 +95,7 @@ def test_make_a_2v3_map(tmp_path: Path) -> None:
     source = tmp_path / "Ladder" / "Slowdive.SC2Map"
     mpq.write(source, eight_files())
     made = make_team_map(source, "2v3", tmp_path)  # always a teammate map
-    assert made == tmp_path / "Teams" / "Slowdive_2v3.SC2Map"
+    assert made == tmp_path / "Teams" / "Pinned" / "Slowdive_2v3.SC2Map"
     assert team_map_name("Eight", "2v4", teammate=True) == "Eight_2v4"
     kind, _, mate, current = teams.read_team_map_full(made)
     assert kind == "2v3" and mate and current
@@ -117,7 +117,7 @@ def test_a_2v3_map_made_before_is_refused(tmp_path: Path) -> None:
     """A 2v3 or 2v4 map made before deviation 359 moves us and the teammate (its start
     locations all on the far side); before deviation 350 player 2's campaign AI sent the
     teammate's idle SCVs across the map. map_problem says to make it again."""
-    made = tmp_path / "Teams" / "Slowdive_2v4.SC2Map"
+    made = tmp_path / "Teams" / "Pinned" / "Slowdive_2v4.SC2Map"
     script = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True)
     for old in (script + OLD_PLACEMENT[0], script.replace(WORKERS_SCRIPT, "")):
         mpq.write(made, {"MapScript.galaxy": old.encode()})

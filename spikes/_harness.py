@@ -268,7 +268,8 @@ def run_spike(
     try:
         with _slot(game_slot, bot.spike_id):
             run_game(
-                maps.get(map_name),
+                # preflight's file: Maps/Teams/Pinned too (deviation 359), which maps.get misses
+                maps.Map(report.map_path) if report.map_path else maps.get(map_name),
                 lineup,
                 realtime=realtime,
                 save_replay_as=str(run_dir / "replay.SC2Replay"),

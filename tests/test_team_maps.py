@@ -1,7 +1,7 @@
 """Team maps made in code (copilot/mpq.py, copilot/team_maps.py; Steven, 2026-11-25: 2v2): the
 MPQ writer reads back with mpyq, what the map editor writes (sectors) reads back, the teams'
 alliances go into the melee script, and `copilot maps make-team` writes
-Maps/Teams/<map>_<teams>.SC2Map. No SC2 (spike S8 plays it)."""
+Maps/Teams/Pinned/<map>_<teams>.SC2Map. No SC2 (spike S8 plays it)."""
 
 from __future__ import annotations
 
@@ -227,7 +227,7 @@ def test_make_team_map(tmp_path: Path) -> None:
     source = melee_map(tmp_path)
     before = source.read_bytes()
     made = make_team_map(source, "2v2", tmp_path)
-    assert made == tmp_path / "Teams" / "Four_2v2.SC2Map"
+    assert made == tmp_path / "Teams" / "Pinned" / "Four_2v2.SC2Map"
     assert source.read_bytes() == before  # the original is never changed
     old, new = mpq.read_all(source), mpq.read_all(made)
     assert [n for n in old if old[n] != new[n]] == ["MapScript.galaxy"]
@@ -240,7 +240,7 @@ def test_make_team_map(tmp_path: Path) -> None:
         alone = mpq.read_all(make_team_map(source, kind, tmp_path))["MapScript.galaxy"]
         assert b"libNtve_gf_SetAlliance(2, 3, " in alone
         assert b"libNtve_gf_SetAlliance(1, 2, " in alone
-    assert (tmp_path / "Teams" / "Four_1v3.SC2Map").is_file()
+    assert (tmp_path / "Teams" / "Pinned" / "Four_1v3.SC2Map").is_file()
 
 
 def test_the_map_needs_a_player_slot_for_everyone(tmp_path: Path) -> None:
@@ -255,7 +255,7 @@ def test_the_map_needs_a_player_slot_for_everyone(tmp_path: Path) -> None:
         "Four has player slots for players 1, 2 only (a map for 2, whatever its start"
         " locations); 2v2 needs players 3, 4 too"
     )
-    assert not (tmp_path / "Teams" / "Four_2v2.SC2Map").exists()
+    assert not (tmp_path / "Teams" / "Pinned" / "Four_2v2.SC2Map").exists()
     mpq.write(source, {**files, "MapInfo": player_table(1, 2, 3, 4)})
     assert make_team_map(source, "2v2", tmp_path).is_file()
 
@@ -266,7 +266,7 @@ def test_copilot_maps_make_team(
     melee_map(tmp_path / "Maps")
     monkeypatch.setattr(preflight, "maps_folder", lambda *a, **k: tmp_path / "Maps")
     assert cli.main(["maps", "make-team", "Four", "2v2"]) == 0
-    assert (tmp_path / "Maps" / "Teams" / "Four_2v2.SC2Map").is_file()
+    assert (tmp_path / "Maps" / "Teams" / "Pinned" / "Four_2v2.SC2Map").is_file()
     assert "--map Four_2v2" in capsys.readouterr().out
     assert cli.main(["maps", "make-team", "Nowhere", "2v2"]) == cli.EXIT_CONFIG_ERROR
     assert cli.main(["maps", "make-team", "Four", "3v3"]) == cli.EXIT_CONFIG_ERROR
@@ -292,7 +292,7 @@ def test_make_team_from_a_map_the_editor_wrote(
     editor_map(maps, "Jacket", sectors())
     monkeypatch.setattr(preflight, "maps_folder", lambda *a, **k: maps)
     assert cli.main(["maps", "make-team", "Jacket", "2v2"]) == 0
-    made = mpq.read_all(maps / "Teams" / "Jacket_2v2.SC2Map")
+    made = mpq.read_all(maps / "Teams" / "Pinned" / "Jacket_2v2.SC2Map")
     assert made["Shot.jpg"] == PHOTO and b"SetAlliance" in made["MapScript.galaxy"]
     # the script compressed some other way (a photo would be stored as it is: it does not shrink)
     odd = sectors(lambda c: b"\x12" + zlib.compress(c), only=MELEE_SCRIPT.encode())
@@ -302,7 +302,7 @@ def test_make_team_from_a_map_the_editor_wrote(
     err = capsys.readouterr().err
     says = "Odd.SC2Map: MapScript.galaxy sector 0 is compressed with 0x12 (LZMA)"
     assert f"could not make it: {says}" in err
-    assert not (maps / "Teams" / "Odd_2v2.SC2Map").exists()
+    assert not (maps / "Teams" / "Pinned" / "Odd_2v2.SC2Map").exists()
 
 
 FLAT64 = Path("C:/Program Files (x86)/StarCraft II/Maps/Melee/Flat64.SC2Map")

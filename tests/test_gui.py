@@ -91,8 +91,8 @@ def test_entries_show_the_value_and_its_note() -> None:
     maps = [
         MapEntry("Simple64", "Melee"),
         MapEntry("Flat64", "Melee"),
-        MapEntry("Flat64_2v2", "Teams"),
-        MapEntry("Flat64_2v2_teammate", "Teams"),
+        MapEntry("Flat64_2v2", "Teams/Pinned"),
+        MapEntry("Flat64_2v2_teammate", "Teams/Pinned"),
     ]
     atlas = map_atlas(maps, starts=lambda _entry: 4)
     ones = gui.map_items(atlas.for_lineup("1v1"), "1v1", "x")
@@ -671,7 +671,7 @@ def test_the_side_cards_add_and_take_away_players(
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_1v2", "Flat64_1v3"):
-        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+        touch(maps_dir / "Teams" / "Pinned" / f"{name}.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     started: list[list[str]] = []
 
@@ -776,8 +776,8 @@ def test_a_3v3_has_two_ally_rows(
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Slowdive_2v3", "Slowdive_3v3"):
-        touch(maps_dir / "Teams" / f"{name}.SC2Map")
-    touch(maps_dir / "Teams" / "Slowdive_3v3_teammate.SC2Map")
+        touch(maps_dir / "Teams" / "Pinned" / f"{name}.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Slowdive_3v3_teammate.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
     window = make_window(root, maps_dir, tmp_path)
     assert window.add_player(gui.OURS_SIDE, gui.COMPUTER).allowed
@@ -819,8 +819,8 @@ def test_an_x_moves_the_later_enemies_up(
     back with the next +."""
     from copilot import launcher
 
-    touch(maps_dir / "Teams" / "Flat64_1v2.SC2Map")
-    touch(maps_dir / "Teams" / "Flat64_1v3.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_1v2.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_1v3.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     window = make_window(root, maps_dir, tmp_path)
     window.add_player(gui.ENEMY_SIDE)
@@ -907,7 +907,7 @@ def test_the_copilots_teammate_in_a_team_game(
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2", "Slowdive_2v3"):
-        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+        touch(maps_dir / "Teams" / "Pinned" / f"{name}.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
     started: list[list[str]] = []
 
@@ -981,7 +981,7 @@ def test_no_teammate_map_greys_the_teammate(
     on hover), and one remembered from before plays with the Computer."""
     from copilot import launcher
 
-    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_2v2.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     last = tmp_path / "last.json"
     last.write_text('{"mode": "2v2", "teammate": true}', encoding="utf-8")
@@ -1012,7 +1012,7 @@ def test_our_sides_plus_offers_two_kinds_of_ally(
     from copilot import launcher
 
     for name in ("Flat64_2v2", "Flat64_2v2_teammate", "Rust_2v2"):
-        touch(maps_dir / "Teams" / f"{name}.SC2Map")
+        touch(maps_dir / "Teams" / "Pinned" / f"{name}.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     window = make_window(root, maps_dir, tmp_path)
     plus, menu = window.add_buttons[gui.OURS_SIDE], window.ally_menu
@@ -1079,7 +1079,7 @@ def test_a_kind_of_ally_that_cannot_says_why(
     from copilot import launcher
     from copilot.gui_theme import FG
 
-    teams = maps_dir / "Teams"
+    teams = maps_dir / "Teams" / "Pinned"
     for name in ("Flat64_1v2", "Flat64_1v3", "Flat64_2v2", "Flat64_2v2_teammate", "Slowdive_2v3"):
         touch(teams / f"{name}.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 8)
@@ -1143,7 +1143,7 @@ def test_a_running_game_closes_the_menu(
     """Start: every + and x greyed, our side's menu closed (and not opened again)."""
     from copilot import launcher
 
-    touch(maps_dir / "Teams" / "Flat64_2v2.SC2Map")
+    touch(maps_dir / "Teams" / "Pinned" / "Flat64_2v2.SC2Map")
     monkeypatch.setattr(launcher, "start_count", lambda entry: 4)
     window = make_window(root, maps_dir, tmp_path)
     window.open_ally_menu()

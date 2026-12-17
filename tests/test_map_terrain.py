@@ -149,7 +149,7 @@ def test_the_window_lists_the_maps_that_fit_first() -> None:
         }
     )
     team = [
-        MapEntry(f"{n}_1v3", "Teams")
+        MapEntry(f"{n}_1v3", "Teams/Pinned")
         for n in ("Flat128", "RustBucketLE", "NewMap", "FearandFaithLE")
     ]
     four = lambda entry: 4  # noqa: E731
@@ -186,7 +186,9 @@ def test_every_computer_across_has_its_own_verdict() -> None:
     assert table.fits("Flat_1v2") is True and table.fits("Flat_1v3") is False  # one on ours
     assert not open_for_alone("1v3", "Slowdive_1v3", table)
     assert open_for_alone("1v3", "Flat_1v3", table)
-    team = [MapEntry(f"{n}_{m}", "Teams") for n in ("Flat", "Slowdive") for m in ("1v2", "1v3")]
+    team = [
+        MapEntry(f"{n}_{m}", "Teams/Pinned") for n in ("Flat", "Slowdive") for m in ("1v2", "1v3")
+    ]
     four = lambda entry: 4  # noqa: E731
     assert [m.name for m in maps_for_mode(team, "1v3", four, table)] == ["Slowdive_1v3"]
     shown = [m.name for m in maps_for_mode(team, "1v2", four, table)]

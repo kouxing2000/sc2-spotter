@@ -307,7 +307,7 @@ def test_make_a_teammate_map(tmp_path: Path) -> None:
         },
     )
     made = make_team_map(source, "2v2", tmp_path, teammate=True)
-    assert made == tmp_path / "Teams" / "Four_2v2_teammate.SC2Map"
+    assert made == tmp_path / "Teams" / "Pinned" / "Four_2v2_teammate.SC2Map"
     assert team_map_name("Four", "2v2") == "Four_2v2"
     kind, _, mate, current = teams.read_team_map_full(made)
     assert kind == "2v2" and mate and current
@@ -318,7 +318,7 @@ def test_make_a_teammate_map(tmp_path: Path) -> None:
         files = mpq.read_all(made)
         old = files["MapScript.galaxy"].decode("utf-8").replace(marker, "")
         files["MapScript.galaxy"] = old.encode("utf-8")
-        stale = tmp_path / "Teams" / "Old_2v2_teammate.SC2Map"
+        stale = tmp_path / "Teams" / "Pinned" / "Old_2v2_teammate.SC2Map"
         mpq.write(stale, files)
         problem = str(teams.map_problem("2v2", stale.stem, stale, teammate=True))
         assert "copilot maps make-team Old 2v2 --teammate" in problem

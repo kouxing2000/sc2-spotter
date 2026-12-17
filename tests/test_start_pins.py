@@ -99,7 +99,7 @@ def test_the_launch_copy_in_the_run_folder(tmp_path: Path) -> None:
     """launch: the team map with the pins drawn, in the run folder under its name (the game
     is made from it; its replay opens while it is there: spike S10ad), zlib level 1 (0.3 s for
     a 4 MB map, not 1.8 s); the record summary.json keeps."""
-    team = tmp_path / "Maps" / "Teams" / "Slowdive_2v4.SC2Map"
+    team = tmp_path / "Maps" / "Teams" / "Pinned" / "Slowdive_2v4.SC2Map"
     mpq.write(team, eight_files())
     run = tmp_path / "runs" / "one"
     run.mkdir(parents=True)
@@ -124,7 +124,7 @@ def test_the_runner_makes_a_team_game_from_the_pinned_copy(tmp_path: Path) -> No
     the next), the copy in the run folder, the pins to the bot, its events and the console."""
     from copilot.runner import Session
 
-    team = tmp_path / "Teams" / "Slowdive_3v3.SC2Map"
+    team = tmp_path / "Teams" / "Pinned" / "Slowdive_3v3.SC2Map"
     mpq.write(team, eight_files())
     emitted: list[tuple[str, dict[str, Any]]] = []
     bot = SimpleNamespace(start_pins=None)
@@ -180,3 +180,32 @@ def test_the_scenario_checks_each_player_on_its_pin(tmp_path: Path) -> None:
     assert failed == "FAIL: pinned, enemy_starts, all_play"
     hooks.pins["starts"] = 6  # room for all three across: none on our side
     assert "sides" in S.judge(S.check(hooks, tmp_path, "Four_1v3"))
+
+
+def test_the_team_maps_live_where_the_earlier_copilot_does_not_look(tmp_path: Path) -> None:
+    """Maps/Teams/Pinned: this copilot lists and plays its team maps there and skips the
+    earlier copilot's right in Maps/Teams (their scripts move players), which stay as they are
+    for it; that copilot and burnysc2's maps.get look two folders deep only, so not in Pinned."""
+    from copilot.launcher import installed_maps, team_mode
+    from copilot.preflight import TEAM_MAPS, find_map, is_team_map_file, map_files, team_map_file
+    from copilot.team_maps import make_team_map
+
+    maps = tmp_path / "Maps"
+    for rel in ("Melee/Simple64", "Teams/Slowdive_2v3", "Teams/Pinned/Slowdive_2v3"):
+        (maps / f"{rel}.SC2Map").parent.mkdir(parents=True, exist_ok=True)
+        (maps / f"{rel}.SC2Map").write_bytes(b"")
+    files = list(map_files(maps))
+    assert files == [maps / "Melee" / "Simple64.SC2Map", maps / TEAM_MAPS / "Slowdive_2v3.SC2Map"]
+    assert find_map(maps, "Slowdive_2v3") == maps / "Teams" / "Pinned" / "Slowdive_2v3.SC2Map"
+    assert is_team_map_file(files[1]) and not is_team_map_file(files[0])
+    entries = {e.name: e for e in installed_maps(maps)}
+    assert entries["Slowdive_2v3"].folder == "Teams/Pinned"
+    assert team_mode(entries["Slowdive_2v3"]) == "2v3"
+    assert team_map_file("Slowdive_2v3", maps) == files[1]
+    with pytest.raises(FileNotFoundError, match="no team map Slowdive_2v4 in Maps/Teams/Pinned"):
+        team_map_file("Slowdive_2v4", maps)
+    two_deep = [p for d in maps.iterdir() if d.is_dir() for p in d.iterdir() if p.is_file()]
+    assert maps / "Teams" / "Pinned" / "Slowdive_2v3.SC2Map" not in two_deep  # maps.get's view
+    source = maps / "Ladder" / "Slowdive.SC2Map"
+    mpq.write(source, eight_files())
+    assert make_team_map(source, "2v4", maps).parent == maps / "Teams" / "Pinned"

@@ -1480,7 +1480,7 @@ cd C:\Users\flash\workspaces\git\sc2_assist\.claude\worktrees\2v2-teammate
 
 ## 【需人工】组队局的出生点每局随机钉（2026-12-17，偏差 359）
 
-你说“我在想，是不是我们每次启动游戏的时候，都可以把地图稍微修改一下，指定出生点。当然，这个指定也是在随机的情况下选择完再指定”，选了“每次开局现写”。现在所有组队阵容（1v2、1v3、2v2、2v3、2v4、3v3）每局开局前随机抽：地图的出生点分成两边，抽一边给你们，你和盟友在这边，敌人都在那边；再把写好出生点的队伍图存一份到这局的运行目录（回放旁边），用它开局。谁都不挪，电脑盟友也直接出生在你们这边，种族随便选。终端第一行写 `[copilot] start locations (seed N): 1: (x, y), ...`。六人、八人图（Concord、Tuonela、Augustine 等 16 张）现在都能打 1v2、1v3、2v3、3v3，八人图还能打 2v4，已经生成在 `Maps\Teams`。详情见 `docs/progress.md` 的偏差 359。代码在分支 `claude/2v2-teammate`，在它的工作目录里跑：
+你说“我在想，是不是我们每次启动游戏的时候，都可以把地图稍微修改一下，指定出生点。当然，这个指定也是在随机的情况下选择完再指定”，选了“每次开局现写”。现在所有组队阵容（1v2、1v3、2v2、2v3、2v4、3v3）每局开局前随机抽：地图的出生点分成两边，抽一边给你们，你和盟友在这边，敌人都在那边；再把写好出生点的队伍图存一份到这局的运行目录（回放旁边），用它开局。谁都不挪，电脑盟友也直接出生在你们这边，种族随便选。终端第一行写 `[copilot] start locations (seed N): 1: (x, y), ...`。六人、八人图（Concord、Tuonela、Augustine 等 16 张）现在都能打 1v2、1v3、2v2、2v3、3v3，八人图还能打 2v4。这个版本的队伍图都在 `Maps\Teams\Pinned`（已经生成好）；直接放在 `Maps\Teams` 的是主 checkout 用的旧图，没动，主 checkout 照常能打。详情见 `docs/progress.md` 的偏差 359。代码在分支 `claude/2v2-teammate`，在它的工作目录里跑：
 
 ```powershell
 .venv\Scripts\copilot.exe play --mode 3v3 --race protoss --vs random,zerg,terran --ally zerg,protoss --difficulty Medium --map TuonelaLE_3v3

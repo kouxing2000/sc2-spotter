@@ -13384,7 +13384,7 @@ Steven 2026-12-17：“为什么比如说我一打三，我能选的图都是四
 
 Steven 2026-12-17 看了 S10ac：“我在想，是不是我们每次启动游戏的时候，都可以把地图稍微修改一下，指定出生点。当然，这个指定也是在随机的情况下选择完再指定”，选了“每次开局现写”（Fresh each launch）。所有组队阵容（1v2、1v3、2v2、2v3、2v4、3v3）都这样。先做了 S10ad（绝对路径、回放、分组、写副本的时间）和 S10ae（队友的农民），没有挡路的（`docs/spike-results.md`）。
 
-- **开局**（`copilot/start_pins.py`，`copilot/runner.py` 的 `Session._pin`）：玩家多于两个时，开局前读队伍图（`Maps\Teams\<图>_<阵容>`），把它的出生点分成两边（`tied_sides`：每种分成两半的分法里，两半内部两两距离之和最小的；相差 1% 以内算平手，抽一个，对称的图两种分法都可能抽到），随机抽一边给我们，我们 1 到 n 号从这边抽，敌人从另一边抽（`seat`；对面不够时才放到我们这边：四个出生点的 1v3 有一个电脑在我们这边）。把每家的出生点 Id 写进 MapInfo 的玩家行（`start_loc`，S10ac），整张图用 zlib 第 1 级写到这局的运行目录（`<图>_<阵容>.SC2Map`，回放旁边），用这份副本的绝对路径开局。
+- **开局**（`copilot/start_pins.py`，`copilot/runner.py` 的 `Session._pin`）：玩家多于两个时，开局前读队伍图（`Maps\Teams\Pinned\<图>_<阵容>`，见下面“放哪”），把它的出生点分成两边（`tied_sides`：每种分成两半的分法里，两半内部两两距离之和最小的；相差 1% 以内算平手，抽一个，对称的图两种分法都可能抽到），随机抽一边给我们，我们 1 到 n 号从这边抽，敌人从另一边抽（`seat`；对面不够时才放到我们这边：四个出生点的 1v3 有一个电脑在我们这边）。把每家的出生点 Id 写进 MapInfo 的玩家行（`start_loc`，S10ac），整张图用 zlib 第 1 级写到这局的运行目录（`<图>_<阵容>.SC2Map`，回放旁边），用这份副本的绝对路径开局。
   - 种子：给了 `random_seed`（`--seed`、场景、simtest）就用它（`!restart` 以后的新局加上重开次数），所以测试可重复；没给就每局用 `SystemRandom` 抽一个。终端打 `[copilot] start locations (seed N): 1: (x, y), ...`，事件 `start_pins`，`summary.json` 的 `start_pins`（种子、每家位置、我们那一边、副本文件名、写的秒数）。API 的重开（同一张图）沿用同一组出生点。
   - 写副本的时间：S10ad 0.23–0.41 秒（1.9–3.5 MB）；场景里 0.23–0.31 秒。原来 `mpq.write` 默认第 9 级，4 MB 的图要 1.74 秒，开局改用第 1 级（`start_pins.LAUNCH_LEVEL`），`maps make-team` 照旧第 9 级。
 - **回放**：回放里存的是副本的绝对路径，副本在就能打开，挪走就打不开（S10ad：“7 无法打开地图。”）。所以副本跟回放一起留在运行目录。
@@ -13399,8 +13399,11 @@ Steven 2026-12-17 看了 S10ac：“我在想，是不是我们每次启动游�
   - `WORKERS_SCRIPT`（2v3、2v4、带队友的 3v3：军队触发器连农民也接管，偏差 350）。S10ae：钉了以后不接管，农民也不再跑到地图对面（新造的 4 个最后离基地 5–20 格；S10aa 是 66–93 格）；但主基地采完后 AI 把闲农民派去旁边空着的主基地（21 格），那里队友没占也不守。所以还是只让副驾派队友的闲农民。
   - `seats_problem`（新）：`maps make-team` 拒绝这张图坐不下的阵容：我们这边放不下、或者敌人在对面放不下（四个出生点的 1v3 除外，图只能这样）。所以 2v4 只能用八人图。
 - **地图检查**（`teams.map_problem`）：脚本里还有挪人或对面出生点那套（`OLD_PLACEMENT`）的旧图，或 2026-12-16 以前的队友图，不让打，给出重新生成的命令。4v4 还是不做。
-- **地图**：16 张六人、八人天梯图（`Maps\Ladder2026-3v3`、`-4v4`，12 张有出生点分组）现在都能做（S10ad：钉的压过分组），已经生成在 `Maps\Teams`：每张 1v2、1v3、2v2（含队友版）、2v3、3v3（含队友版），八人图加 2v4。112 张，`Maps\Teams` 从 91 MB 到 262 MB。窗口里 1v2 24 张、1v3 18 张、2v2 25 张、2v3 16 张、2v4 7 张、3v3 16 张。
-  - **没重做的 7 张**：`Slowdive_2v3`、`Slowdive_2v4`、`Slowdive_3v3`、`Slowdive_3v3_teammate`、`Slowdive_1v3`、`Riptide_1v3`、`Voracity_1v3` 是旧做法（挪人）。master 上的 copilot 还在用它们，这个分支的不让打；新做的 master 又不认。合并以后重做：`copilot maps make-team Slowdive 2v3`、`... Slowdive 2v4`、`... Slowdive 3v3`、`... Slowdive 3v3 --teammate`、`... Slowdive 1v3`、`... Riptide 1v3`、`... Voracity 1v3`。在那之前这个分支的 2v3、2v4、3v3 默认图（Slowdive）会被拒绝。
+- **放哪**（协调会话转达，2026-12-17：merge 要 Steven 亲口同意，他又在主 checkout 打 1v3、2v3、2v4，master 的图一晚上也不能坏）：这个版本的队伍图都放在 `Maps\Teams\Pinned\`（`preflight.TEAM_MAPS`）。master 的 copilot 和 burnysc2 的 `maps.get` 都只看 `Maps` 下两层，看不到这里；这个版本反过来不读直接放在 `Maps\Teams` 的旧图（它们的脚本挪人），也不把它们当 1v1 图列。`maps make-team` 写到 `Pinned`，开局用 `preflight.team_map_file` 找，spike 的 `_harness` 改用 preflight 找到的路径。master 的 47 张 `Maps\Teams\*` 一个字节都没动：开工前记了 sha256，做图和跑场景以后都对过。
+  - 我先把 112 张新图直接做进了 `Maps\Teams`（11:05–11:20），协调会话提醒后挪进了 `Pinned`；那段时间 master 的窗口能看到它们（大多数 master 不让打）。
+  - 合并以后 `Maps\Teams` 里的旧图就没人用了，删不删、怎么删是另一步，由协调会话问 Steven。
+  - 开局直接从天梯原图现做（不要队伍图）也想过：窗口、`--map` 的图名、配置的默认图都按队伍图的名字来，改动大，这次没做。
+- **地图**：`Maps\Teams\Pinned` 里 159 张，262 MB：master 那 47 张的阵容用新做法重做了一遍（四人图的 1v2、1v3、2v2 和队友版，Slowdive 的 1v3、2v3、2v4、3v3 和队友版，Riptide、Voracity 的 1v3）；16 张六人、八人天梯图（`Maps\Ladder2026-3v3`、`-4v4`，12 张有出生点分组：S10ad，钉的压过分组）每张 1v2、1v3、2v2（含队友版）、2v3、3v3（含队友版），八人图加 2v4。窗口里 1v2 24 张、1v3 18 张、2v2 25 张、2v3 16 张、2v4 7 张、3v3 16 张，没有一张被拒绝。
 - **地图表**（`config/map_terrain.yaml`，偏差 315、358）：`far_1v3` 换成每张图都有的 `across`：每一种分边，每边的出生点只对另一边的量，最近的走地面多远（`measure_across`），不少于 `rules.far_min` 算 `far`。`Table.fits`：1v2（任何四个以上出生点的图），或六人、八人图的 1v3，`across` 是 `far` 就算守得住。整张表从 29 份存的 survey 重新算过。
   - **`far_min` 重看**：Flat 几张 23–102（不行），CanyonofTribulation 120.4、Ujari 129.3，其余 162–219。120 刚好压在 Canyon 下面，重新量一次就可能掉出去；下一个空档在 129 和 162 之间。数还是 120，没改，Steven 没定过；要么 110（这两张算），要么 150（不算），由他定。
 - **偏差**：设计里没有开局改地图；队伍图不再在 `Maps\Teams` 里直接开，而是开它的副本。
@@ -13409,5 +13412,6 @@ Steven 2026-12-17 看了 S10ac：“我在想，是不是我们每次启动游�
   - `alone`（128 秒墙钟）：1v2 FearandFaithLE、1v3 FearandFaithLE（四个出生点：一个电脑在我们这边）、1v3 AugustineFallLE（有分组）。第一次跑 FearandFaith 1v3 判了 `enemy_main` FAIL：那张图四个出生点是正方形，隔壁的电脑和对面最近的一样远（直线 125），副驾取了隔壁的，场景取了对面的；改成两个都算，重跑 PASS。
   - `teams`（130 秒）：2v2 Flat64（电脑盟友）、2v3 AugustineFallLE、2v4 ConcordLE（队友，都有分组）。
   - `3v3`（92 秒）：TropicShores 带队友加电脑盟友、TuonelaLE 两个电脑盟友（有分组）。
+  - 图挪进 `Pinned` 以后三组重跑，全 PASS：`alone` 130 秒、`teams` 125 秒、`3v3` 95 秒（带队友那局换成默认的 `Slowdive_3v3_teammate`，`Pinned` 里新做的）；写副本 0.02–0.39 秒。跑完 master 的 47 张 `Maps\Teams\*` sha256 跟开工前一样。
   - 写副本 0.03–0.31 秒。
 - 跑过 `ruff check`、`mypy copilot spikes scenarios`、`pytest`、`copilot docs --check`。

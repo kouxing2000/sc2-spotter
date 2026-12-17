@@ -3,8 +3,9 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
 
   mode             the lineup: 1v1 | 1v2 | 1v3 | 2v2 | 2v3 | 2v4 | 3v3 (LINEUPS: the
                    window's + and x make them, our side three at most; `--mode 4v4` only on
-                   the command line, deviations 352, 357), one only when a map has it (Maps/Teams,
-                   copilot maps make-team: lineup_step says why not, or the map it moves to).
+                   the command line, deviations 352, 357), one only when a map has it
+                   (Maps/Teams/Pinned, copilot maps make-team: lineup_step says why not, or the
+                   map it moves to).
                    1v2, 1v3: you alone against two or three computers (deviation 302)
   your race        terran | protoss | zerg | random (SC2 picks when the game starts)
   computer race    terran | protoss | zerg | random
@@ -100,13 +101,14 @@ DIFFICULTIES = tuple(Difficulty.__members__)  # burnysc2 7.3: VeryEasy (1) ... C
 AI_BUILDS = tuple(AIBuild.__members__)  # RandomBuild, Rush, Timing, Power, Macro, Air
 
 # Team games (Steven, 2026-11-25: "等我们有了多对多的地图之后，我们的菜单可能也要升级一下，能支持  # noqa: RUF003 (his words)
-# 这些地图"). A team mode needs a team map: Maps/Teams/<name>_<mode>.SC2Map (copilot/team_maps.py)
-# with a start location for every player. On one, player 2 is our ally: a 1v1 never uses it.
+# 这些地图"). A team mode needs a team map: Maps/Teams/Pinned/<name>_<mode>.SC2Map
+# (copilot/team_maps.py) with a start location for every player. On one, player 2 is our ally:
+# a 1v1 never uses it.
 ONE_V_ONE = "1v1"
 MODES = tuple(TEAM_SIDES)  # 1v1, 1v2, 1v3 (deviation 302), 2v2, 3v3, 4v4
-TEAMS_FOLDER = "Teams"  # copilot.team_maps.TEAMS_FOLDER
+TEAMS_FOLDER = "Teams/Pinned"  # copilot.preflight.TEAM_MAPS (deviation 359)
 TEAM_MAP_NAME = re.compile(r".+_(\dv\d)")
-TEAMMATE_SUFFIX = "_teammate"  # Maps/Teams/<map>_2v2_teammate: copilot.teams.teammate_map
+TEAMMATE_SUFFIX = "_teammate"  # Maps/Teams/Pinned/<map>_2v2_teammate: copilot.teams.teammate_map
 MAX_SLOTS = 3  # 4v4: three allies, and three opponents after the first
 # The lineups the start window builds with + and x (Steven, 2026-12-16, deviation 352): our side
 # at most three (3v3 since deviation 357: you, our teammate or a Computer, and a Computer; 4v4 is
@@ -335,13 +337,13 @@ def installed_maps(maps_dir: Path | None) -> list[MapEntry]:
     for path in map_files(maps_dir):
         if path.stem not in seen:
             seen.add(path.stem)
-            folder = path.parent.name if path.parent != maps_dir else ""
+            folder = path.parent.relative_to(maps_dir).as_posix() if path.parent != maps_dir else ""
             out.append(MapEntry(path.stem, folder, path))
     return sorted(out, key=map_order)
 
 
 def team_mode(entry: MapEntry) -> str | None:
-    """The mode of a team map (Maps/Teams/<name>_2v2.SC2Map), else None."""
+    """The mode of a team map (Maps/Teams/Pinned/<name>_2v2.SC2Map), else None."""
     found = TEAM_MAP_NAME.fullmatch(entry.name)
     if entry.folder != TEAMS_FOLDER or found is None or found.group(1) not in TEAM_SIDES:
         return None
@@ -349,7 +351,7 @@ def team_mode(entry: MapEntry) -> str | None:
 
 
 def is_teammate_version(entry: MapEntry) -> bool:
-    """Maps/Teams/<map>_2v2_teammate, <map>_3v3_teammate: the map `copilot play --teammate`
+    """Maps/Teams/Pinned/<map>_2v2_teammate, <map>_3v3_teammate: the map `copilot play --teammate`
     plays (deviations 346, 357); not a map of its own, so not a 1v1 one either."""
     stem = entry.name.removesuffix(TEAMMATE_SUFFIX)
     mode = team_mode(MapEntry(stem, entry.folder))
@@ -432,7 +434,7 @@ def needs_teammate_version(mode: str, teammate: bool) -> bool:
 @dataclass(frozen=True, eq=False)
 class MapGroup:
     """A base map and its files the window can play: the plain map (a 1v1) and its team
-    versions in Maps/Teams (<base>_1v2, <base>_2v2 and its teammate version...)."""
+    versions in Maps/Teams/Pinned (<base>_1v2, <base>_2v2 and its teammate version...)."""
 
     base: str
     files: Mapping[str, MapEntry]  # lineup -> its file, as maps_for_mode lists it
