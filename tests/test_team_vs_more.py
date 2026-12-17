@@ -23,11 +23,13 @@ from copilot.config import TEAM_SIDES, TEAMMATE_MODES, Config, TeammateConfig, l
 from copilot.map_preview import player_table as player_table_at
 from copilot.map_preview import start_points
 from copilot.team_maps import (
+    ARMY_SCRIPT,
     FAR_EXTRA_STARTS,
     FAR_STARTS_MARKER,
     PAIR_NEAR,
     PLACE_CALL,
     TEAMS,
+    WORKERS_SCRIPT,
     far_side_starts,
     make_team_map,
     place_funcs,
@@ -241,15 +243,34 @@ def test_make_a_2v3_map(tmp_path: Path) -> None:
 
 def test_a_2v3_map_made_before_the_far_starts_is_refused(tmp_path: Path) -> None:
     """Deviation 349: a 2v3 or 2v4 map made before has start locations on both sides, so a
-    Computer may start on ours: map_problem says to make it again."""
+    Computer may start on ours; deviation 350: before that, player 2's campaign AI sent the
+    teammate's idle SCVs across the map. map_problem says to make it again."""
     made = tmp_path / "Teams" / "Slowdive_2v4.SC2Map"
     script = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True, SLOWDIVE)
-    mpq.write(made, {"MapScript.galaxy": script.replace(FAR_STARTS_MARKER, "").encode()})
-    problem = teams.map_problem("2v4", made.stem, made, teammate=True)
-    assert problem is not None and "made before 2026-12-16 (deviation 349)" in problem
-    assert "`copilot maps make-team Slowdive 2v4`" in problem
+    for marker in (FAR_STARTS_MARKER, WORKERS_SCRIPT):
+        mpq.write(made, {"MapScript.galaxy": script.replace(marker, "").encode()})
+        problem = teams.map_problem("2v4", made.stem, made, teammate=True)
+        assert problem is not None and "(deviations 349, 350)" in problem
+        assert "`copilot maps make-team Slowdive 2v4`" in problem
     mpq.write(made, {"MapScript.galaxy": script.encode()})
     assert teams.map_problem("2v4", made.stem, made, teammate=True) is None
+
+
+def test_the_campaign_ai_leaves_the_teammates_workers_alone_on_a_2v4_map() -> None:
+    """Spike S10aa: player 2's campaign AI sent an idle SCV it had seen made to mine at its
+    start, across the map once place_funcs had moved player 2 (Steven's 2v4, 2026-12-16: up to
+    22 at a time). On a 2v3 or 2v4 map the army trigger takes every unit of player 2, workers
+    too; a 2v2 teammate map (player 2 not moved) keeps its workers out, as before."""
+    four = team_script(MELEE_SCRIPT, ((1, 2), (3, 4, 5, 6)), "2v4", True, SLOWDIVE)
+    lines = four.split("\r\n")
+    assert WORKERS_SCRIPT in lines and ARMY_SCRIPT in lines
+    army = lines.index("bool gt_CopilotArmy_Func (bool testConds, bool runActions) {")
+    loop = lines[army : lines.index("    return true;", army)]
+    assert "        AISetUnitScriptControlled(u, true);" in loop
+    assert not any('kind != "SCV"' in line for line in loop)
+    assert "    TriggerAddEventTimePeriodic(a, 0.5, c_timeGame);" in lines
+    two = team_script(MELEE_SCRIPT, ((1, 2), (3, 4)), "2v2", True)
+    assert WORKERS_SCRIPT not in two and 'kind != "SCV" && kind != "Probe"' in two
 
 
 class StartBot:
@@ -437,6 +458,46 @@ def test_a_defender_attacks_only_with_the_allys_winning_army() -> None:
     # threats at a base: it defends, joining or not
     near = [Seen((22.0, 22.0), 100.0)]
     assert brain.decide(18.0, big, near, [HOME], RALLY, [ENEMY], hold=True).phase == "defend"
+
+
+def test_a_defender_pushes_on_its_own_near_max() -> None:
+    """Deviation 351 (Steven, 2026-12-16: "跟我打+满人口自己推"): his 2v4 ended at 200/200
+    with 47 tanks, every one sieged at home. From push_supply of supply used it attacks on its
+    own, until its army out is below push_until; then home to rebuild. A threat at a base still
+    comes first, and a lost fight still sends it back (retreat)."""
+    from copilot.teammate.army import pushing
+
+    assert not pushing(False, 189, 150, 190, 60)  # not near max yet
+    assert pushing(False, 190, 150, 190, 60)
+    assert not pushing(False, 195, 40, 190, 60)  # near max on workers alone: no army to push
+    assert pushing(True, 150, 61, 190, 60)  # once out, it stays out as supply drops
+    assert not pushing(True, 150, 59, 190, 60)  # below push_until: home
+    cfg = ArmyConfig(attack_supply=10, attack_time_s=None, attack_min_supply=6, regroup_s=5)
+    brain = ArmyBrain(cfg)
+    big = army(20)
+    go = brain.decide(10.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert (go.phase, go.target) == ("attack", ENEMY) and "push near max" in go.reason
+    near = [Seen((22.0, 22.0), 100.0)]  # a threat at its base: defend, pushing or not
+    assert brain.decide(12.0, big, near, [HOME], RALLY, [ENEMY], hold=True, push=True).phase == (
+        "defend"
+    )
+    again = brain.decide(14.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert again.phase == "attack"
+    there = army(4, (98.0, 98.0))  # losing at the target: back, the regroup, then out again
+    strong = [Seen((100.0, 100.0), 1000.0)]  # 400 < retreat_below 0.6 of 1000
+    lost = brain.decide(16.0, there, strong, [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert lost.phase == "retreat"
+    assert brain.decide(18.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True).phase == (
+        "retreat"
+    )
+    out = brain.decide(22.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=True)
+    assert out.phase == "attack"
+    home = brain.decide(24.0, big, [], [HOME], RALLY, [ENEMY], hold=True, push=False)
+    assert (home.phase, home.target) == ("gather", RALLY) and "rebuild" in home.reason
+    joined = brain.decide(
+        26.0, big, [], [HOME], RALLY, [ENEMY], [], (90.0, 90.0), hold=True, join=True
+    )
+    assert joined.phase == "attack" and "with the ally" in joined.reason
 
 
 def test_building_spots_that_keep_failing_are_left_out() -> None:

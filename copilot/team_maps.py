@@ -179,6 +179,13 @@ GATE_SIGNAL = "// the gate opens on a STOP to the signal unit (spike S10w)"
 ARMY_SCRIPT = "// the teammate's army is the copilot's alone (spike S10x)"
 ARMY_EVERY_S = 0.5
 WORKER_TYPES = ("SCV", "Probe", "Drone", "MULE")
+# 2v3, 2v4 (deviation 350, spike S10aa): its workers too. The campaign AI sends an idle worker
+# it has seen made to mine at its town, PlayerStartLocation(2): where SC2 put player 2 before
+# place_funcs moved it, across the map since every start is there (deviation 349). In Steven's
+# 2v4 of 2026-12-16 up to 22 SCVs mined the far main's fields once its own bases ran dry. A
+# map script cannot move that town (S10aa: AIDeclareTown, AISetMainTown, AIHarvest changed
+# nothing); left alone, idle workers are the copilot's to send (copilot/teammate/teammate.py)
+WORKERS_SCRIPT = "// the teammate's workers are the copilot's too (spike S10aa)"
 NO_SPEND = f"PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);"
 BANK_INIT = "gt_CopilotBank_Init();"
 _STATES_OFF = (
@@ -190,108 +197,127 @@ _STATES_OFF = (
     "StatusBar",
     "Radarable",
 )
-BANK_FUNCS = (
-    "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m);",
-    f"// player 2 may spend player 1's money only while player 1 has over {LEND_ABOVE} (S10n);",
-    "// player 1 may spend player 2's money only for GATE_LOOPS loops after a signal (S10p)",
-    GATE_SIGNAL,
-    ARMY_SCRIPT,
-    "unit gv_copilotBankMinerals;",
-    "unit gv_copilotBankGas;",
-    "unit gv_copilotGate;",
-    "unit gv_copilotSignal;",
-    "bool gv_copilotLend;",
-    "int gv_copilotOpen;",
-    "",
-    "unit gf_CopilotBankMarker (int k) {",
-    "    unit u;",
-    f'    UnitCreate(1, "InvisibleTargetDummy", c_unitCreateIgnorePlacement, {TEAMMATE_PLAYER}, '
-    f"PlayerStartLocation({TEAMMATE_PLAYER}), 270.0);",
-    "    u = UnitLastCreated();",
-    f"    UnitSetPropertyFixed(u, c_unitPropLifeMax, IntToFixed({BANK_LIFE} + k));",
-    "    UnitSetState(u, c_unitStateInvulnerable, true);",
-    *(f"    UnitSetState(u, c_unitState{s}, false);" for s in _STATES_OFF),
-    "    UnitSetState(u, c_unitStateMoveSuppressed, true);",
-    "    return u;",
-    "}",
-    "",
-    "bool gt_CopilotBank_Func (bool testConds, bool runActions) {",
-    "    bool lend;",
-    "    UnitSetPropertyFixed(gv_copilotBankMinerals, c_unitPropLife, "
-    f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropMinerals) + 1));",
-    "    UnitSetPropertyFixed(gv_copilotBankGas, c_unitPropLife, "
-    f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropVespene) + 1));",
-    f"    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > {LEND_ABOVE};",
-    "    if (lend != gv_copilotLend) {",
-    "        gv_copilotLend = lend;",
-    f"        PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, lend);",
-    "    }",
-    "    if (gv_copilotOpen > 0) {",
-    "        gv_copilotOpen = gv_copilotOpen - 1;",
-    "        if (gv_copilotOpen == 0) {",
-    f"            PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);",
-    "        }",
-    "    }",
-    "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, "
-    "IntToFixed(1 + 10 * gv_copilotOpen));",
-    "    return true;",
-    "}",
-    "",
-    "bool gt_CopilotGate_Func (bool testConds, bool runActions) {",
-    f"    gv_copilotOpen = {GATE_LOOPS};",
-    f"    PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, true);",
-    "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, "
-    "IntToFixed(1 + 10 * gv_copilotOpen));",
-    "    return true;",
-    "}",
-    "",
-    "bool gt_CopilotArmy_Func (bool testConds, bool runActions) {",
-    "    unitgroup g;",
-    "    int i;",
-    "    unit u;",
-    "    string kind;",
-    f"    g = UnitGroup(null, {TEAMMATE_PLAYER}, RegionEntireMap(), UnitFilter(0, 0, 0, 0), 0);",
-    "    i = UnitGroupCount(g, c_unitCountAll);",
-    "    while (i > 0) {",
-    "        u = UnitGroupUnit(g, i);",
-    "        kind = UnitGetType(u);",
-    "        if (" + " && ".join(f'kind != "{w}"' for w in WORKER_TYPES) + ") {",
-    "            AISetUnitScriptControlled(u, true);",
-    "        }",
-    "        i = i - 1;",
-    "    }",
-    "    return true;",
-    "}",
-    "",
-    "void gt_CopilotBank_Init () {",
-    '    trigger t = TriggerCreate("gt_CopilotBank_Func");',
-    '    trigger g = TriggerCreate("gt_CopilotGate_Func");',
-    '    trigger a = TriggerCreate("gt_CopilotArmy_Func");',
-    "    gv_copilotBankMinerals = gf_CopilotBankMarker(1);",
-    "    gv_copilotBankGas = gf_CopilotBankMarker(2);",
-    "    gv_copilotGate = gf_CopilotBankMarker(3);",
-    "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, 1.0);",
-    f'    UnitCreate(1, "{SIGNAL_UNIT}", c_unitCreateIgnorePlacement, {TEAMMATE_PLAYER}, '
-    f"PlayerStartLocation({TEAMMATE_PLAYER}), 270.0);",
-    "    gv_copilotSignal = UnitLastCreated();",
-    f"    UnitSetPropertyFixed(gv_copilotSignal, c_unitPropLifeMax, IntToFixed({BANK_LIFE} + 4));",
-    "    UnitSetState(gv_copilotSignal, c_unitStateInvulnerable, true);",
-    *(
-        f"    UnitSetState(gv_copilotSignal, c_unitState{s}, false);"
-        for s in _STATES_OFF
-        if s != "Selectable"
-    ),
-    "    UnitSetState(gv_copilotSignal, c_unitStateMoveSuppressed, true);",
-    "    UnitSetState(gv_copilotSignal, c_unitStateFidget, false);",
-    '    libNtve_gf_SendActorMessageToUnit(gv_copilotSignal, "SetOpacity 0.000000 0.000000");',
-    '    libNtve_gf_SendActorMessageToUnit(gv_copilotSignal, "SetScale 0.010000");',
-    "    TriggerAddEventUnitOrder(g, UnitRefFromUnit(gv_copilotSignal), "
-    'AbilityCommand("stop", 0));',
-    "    TriggerAddEventTimePeriodic(t, 0.0625, c_timeGame);  // every game loop",
-    f"    TriggerAddEventTimePeriodic(a, {ARMY_EVERY_S}, c_timeGame);",
-    "}",
-    "",
-)
+
+
+def bank_funcs(workers: bool = False) -> tuple[str, ...]:
+    """The teammate map's functions: the bank markers (S10m), the gate (S10p, S10w) and the
+    army trigger (S10x); with `workers` (2v3, 2v4: WORKERS_SCRIPT) that trigger takes the
+    workers too."""
+    if workers:
+        control: tuple[str, ...] = ("        AISetUnitScriptControlled(u, true);",)
+    else:
+        control = (
+            "        if (" + " && ".join(f'kind != "{w}"' for w in WORKER_TYPES) + ") {",
+            "            AISetUnitScriptControlled(u, true);",
+            "        }",
+        )
+    return (
+        "// player 2's minerals and gas + 1 in the life of two markers the API shows (spike S10m);",
+        f"// player 2 may spend player 1's money only while player 1 has over {LEND_ABOVE} (S10n);",
+        "// player 1 may spend player 2's money only for GATE_LOOPS loops after a signal (S10p)",
+        GATE_SIGNAL,
+        ARMY_SCRIPT,
+        *((WORKERS_SCRIPT,) if workers else ()),
+        "unit gv_copilotBankMinerals;",
+        "unit gv_copilotBankGas;",
+        "unit gv_copilotGate;",
+        "unit gv_copilotSignal;",
+        "bool gv_copilotLend;",
+        "int gv_copilotOpen;",
+        "",
+        "unit gf_CopilotBankMarker (int k) {",
+        "    unit u;",
+        '    UnitCreate(1, "InvisibleTargetDummy", c_unitCreateIgnorePlacement, '
+        f"{TEAMMATE_PLAYER}, "
+        f"PlayerStartLocation({TEAMMATE_PLAYER}), 270.0);",
+        "    u = UnitLastCreated();",
+        f"    UnitSetPropertyFixed(u, c_unitPropLifeMax, IntToFixed({BANK_LIFE} + k));",
+        "    UnitSetState(u, c_unitStateInvulnerable, true);",
+        *(f"    UnitSetState(u, c_unitState{s}, false);" for s in _STATES_OFF),
+        "    UnitSetState(u, c_unitStateMoveSuppressed, true);",
+        "    return u;",
+        "}",
+        "",
+        "bool gt_CopilotBank_Func (bool testConds, bool runActions) {",
+        "    bool lend;",
+        "    UnitSetPropertyFixed(gv_copilotBankMinerals, c_unitPropLife, "
+        f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropMinerals) + 1));",
+        "    UnitSetPropertyFixed(gv_copilotBankGas, c_unitPropLife, "
+        f"IntToFixed(PlayerGetPropertyInt({TEAMMATE_PLAYER}, c_playerPropVespene) + 1));",
+        f"    lend = PlayerGetPropertyInt(1, c_playerPropMinerals) > {LEND_ABOVE};",
+        "    if (lend != gv_copilotLend) {",
+        "        gv_copilotLend = lend;",
+        f"        PlayerSetAlliance(1, c_allianceIdSpend, {TEAMMATE_PLAYER}, lend);",
+        "    }",
+        "    if (gv_copilotOpen > 0) {",
+        "        gv_copilotOpen = gv_copilotOpen - 1;",
+        "        if (gv_copilotOpen == 0) {",
+        f"            PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, false);",
+        "        }",
+        "    }",
+        "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, "
+        "IntToFixed(1 + 10 * gv_copilotOpen));",
+        "    return true;",
+        "}",
+        "",
+        "bool gt_CopilotGate_Func (bool testConds, bool runActions) {",
+        f"    gv_copilotOpen = {GATE_LOOPS};",
+        f"    PlayerSetAlliance({TEAMMATE_PLAYER}, c_allianceIdSpend, 1, true);",
+        "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, "
+        "IntToFixed(1 + 10 * gv_copilotOpen));",
+        "    return true;",
+        "}",
+        "",
+        "bool gt_CopilotArmy_Func (bool testConds, bool runActions) {",
+        "    unitgroup g;",
+        "    int i;",
+        "    unit u;",
+        "    string kind;",
+        f"    g = UnitGroup(null, {TEAMMATE_PLAYER}, RegionEntireMap(), "
+        "UnitFilter(0, 0, 0, 0), 0);",
+        "    i = UnitGroupCount(g, c_unitCountAll);",
+        "    while (i > 0) {",
+        "        u = UnitGroupUnit(g, i);",
+        "        kind = UnitGetType(u);",
+        *control,
+        "        i = i - 1;",
+        "    }",
+        "    return true;",
+        "}",
+        "",
+        "void gt_CopilotBank_Init () {",
+        '    trigger t = TriggerCreate("gt_CopilotBank_Func");',
+        '    trigger g = TriggerCreate("gt_CopilotGate_Func");',
+        '    trigger a = TriggerCreate("gt_CopilotArmy_Func");',
+        "    gv_copilotBankMinerals = gf_CopilotBankMarker(1);",
+        "    gv_copilotBankGas = gf_CopilotBankMarker(2);",
+        "    gv_copilotGate = gf_CopilotBankMarker(3);",
+        "    UnitSetPropertyFixed(gv_copilotGate, c_unitPropLife, 1.0);",
+        f'    UnitCreate(1, "{SIGNAL_UNIT}", c_unitCreateIgnorePlacement, {TEAMMATE_PLAYER}, '
+        f"PlayerStartLocation({TEAMMATE_PLAYER}), 270.0);",
+        "    gv_copilotSignal = UnitLastCreated();",
+        "    UnitSetPropertyFixed(gv_copilotSignal, c_unitPropLifeMax, "
+        f"IntToFixed({BANK_LIFE} + 4));",
+        "    UnitSetState(gv_copilotSignal, c_unitStateInvulnerable, true);",
+        *(
+            f"    UnitSetState(gv_copilotSignal, c_unitState{s}, false);"
+            for s in _STATES_OFF
+            if s != "Selectable"
+        ),
+        "    UnitSetState(gv_copilotSignal, c_unitStateMoveSuppressed, true);",
+        "    UnitSetState(gv_copilotSignal, c_unitStateFidget, false);",
+        '    libNtve_gf_SendActorMessageToUnit(gv_copilotSignal, "SetOpacity 0.000000 0.000000");',
+        '    libNtve_gf_SendActorMessageToUnit(gv_copilotSignal, "SetScale 0.010000");',
+        "    TriggerAddEventUnitOrder(g, UnitRefFromUnit(gv_copilotSignal), "
+        'AbilityCommand("stop", 0));',
+        "    TriggerAddEventTimePeriodic(t, 0.0625, c_timeGame);  // every game loop",
+        f"    TriggerAddEventTimePeriodic(a, {ARMY_EVERY_S}, c_timeGame);",
+        "}",
+        "",
+    )
+
+
+BANK_FUNCS = bank_funcs()
 
 
 def bank_marker(health_max: float) -> str | None:
@@ -569,7 +595,8 @@ def team_script(
         elif starts and line.strip() == UNITS_ANCHOR:
             out += [line, indent + PLACE_CALL]
         elif teammate and line.startswith(FUNC_ANCHOR):
-            out += [*DESELECT_FUNCS, *BANK_FUNCS, *(place_funcs(starts) if starts else []), line]
+            bank = bank_funcs(workers=bool(starts))  # 2v3, 2v4: the workers too (S10aa)
+            out += [*DESELECT_FUNCS, *bank, *(place_funcs(starts) if starts else []), line]
         else:
             out.append(line)
     return newline.join(out)

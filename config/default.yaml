@@ -103,6 +103,8 @@ teammate:
     arrive_radius: 8.0
     join_above: 1.2         # a defender joins your attack while your army there is worth this much of theirs
     join_until: 0.8         # ... and stays with it down to this
+    push_supply: 190.0      # a defender attacks on its own from this supply (near max) ...
+    push_until: 60.0        # ... until its army out is below this supply: home to rebuild
   # it as Terran (2v3, 2v4: the defender): tanks sieged at the front of its newest base, a
   # bunker, marines; the opening from builds/terran/tvzmech.yaml without reaper and orbitals
   terran:
@@ -126,6 +128,7 @@ teammate:
     turrets: true           # an engineering bay, then a turret a base, once enemy air is seen
     siege_spot_radius: 2.5  # a tank sieges this near its spot at the front
     unsiege_at: 16.0        # a threat this far from the front and the tank: unsiege, go there
+    home_tanks: 4           # out with the army (a join or a push): this many tanks stay at the front
   label: MATE               # its line on the screen (ASCII only: S4)
   color: [120, 255, 160]
 

@@ -121,7 +121,7 @@ uv run copilot simtest --race protoss --mode 1v3 --vs zerg --map RhoskallianLE_1
 
 ## 2v3、2v4
 
-你和队友打三个或四个电脑（Steven，2026-12-15：“一个主防一个主攻”）。队友是人族，主防；你主攻。
+你和队友打三个或四个电脑（Steven，2026-12-15：“一个主防一个主攻”）。队友是人族，主防；你主攻。它跟你一起进攻，人口快满时自己推（2026-12-16：“跟我打+满人口自己推”）。
 
 ```powershell
 uv run copilot play --mode 2v3 --race protoss --vs random              # 地图默认 Slowdive_2v3
@@ -130,7 +130,7 @@ uv run copilot play --mode 2v3 --race terran --ally protoss            # 反过�
 ```
 
 - **地图**：`Maps\Teams\*_2v3` 或 `*_2v4`，由 `uv run copilot maps make-team Slowdive 2v3`（或 `2v4`）生成，总是队友图（没有 `_teammate` 后缀）。SC2 的出生点是随机的，电脑又挪不动（它的 AI 还在原来的出生点造房子），所以地图只留对面的出生点：Slowdive 对面的四个主基地，加上离它们最近的两个分矿（2v3 只要一个）。不管电脑选什么种族、SC2 用什么种子，电脑都出生在对面；有一两个可能出生在这样的分矿上，在那里像在主基地一样发展（spike S10z）。开局前地图脚本把你和队友挪到你们这边两个相邻的主基地（这边已经没有出生点了）。你的镜头从新基地开始，农民在新基地采矿。现在只能用 Slowdive 生成：对面的分矿是在这张图上量的。2026-12-16 以前生成的 2v3、2v4 图两边都有出生点，副驾不用它，会告诉你怎么重新生成。
-- **队友**（同 [2v2](#2v2)：你选不上它的兵；屏幕上显示 `MATE: ...`）：人族，补给站、兵营、气矿，19 人口开分矿，重工厂加科技挂件，最新基地门口一个地堡，攻城坦克在那里排成几排架起来，陆战队进地堡，其余跟着它；再多造重工厂和基地，看到敌人空军后造工程站、每个基地一个导弹塔（`teammate.terran`）。它守自己的基地，也守你的。只有你的部队出门、在敌人基地或在打仗、价值是那里敌人的 1.2 倍时（`teammate.army.join_above`），它才跟你进攻；你的部队回家它也回家。它的坦克不离开门口，除非去守别的基地。`--ally protoss` 是 2v2 的神族队友，它会自己进攻（`teammate.role`：`auto`、`attack`、`defend`）。
+- **队友**（同 [2v2](#2v2)：你选不上它的兵；屏幕上显示 `MATE: ...`）：人族，补给站、兵营、气矿，19 人口开分矿，重工厂加科技挂件，最新基地门口一个地堡，攻城坦克在那里排成几排架起来，陆战队进地堡，其余跟着它；再多造重工厂和基地，看到敌人空军后造工程站、每个基地一个导弹塔（`teammate.terran`）。它守自己的基地，也守你的。你的部队出门、在敌人基地或在打仗、价值是那里敌人的 1.2 倍时（`teammate.army.join_above`），它跟你进攻；你的部队回家它也回家。人口到 190（`teammate.army.push_supply`）它自己进攻，出去的部队低于 60 人口（`teammate.army.push_until`）就回家再攒。两种进攻都是全军出动，坦克也去，只在门口留 4 辆（`teammate.terran.home_tanks`）。坦克收着走，地面上的敌人进了 13 格就地架起来，16 格内（`teammate.terran.unsiege_at`）没有敌人了再收起来接着走。它的基地或你的基地被打时，还是先回来守。屏幕上它那一行写 `attack (join)` 或 `attack (push)`。`--ally protoss` 是 2v2 的神族队友，它会自己进攻（`teammate.role`：`auto`、`attack`、`defend`）。
 - **build**：神族在这里默认 `teamcarrier`，比 `masscarrier` 贪：队友守路口，所以早开三矿、三个星门，六个航母加空中攻击一级就出门。你打人族（队友神族）时用第一个对手的对局 build。
 - **对手**：同 1v2、1v3（默认 `Macro`）。
 

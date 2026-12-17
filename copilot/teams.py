@@ -150,16 +150,23 @@ def read_team_map_full(path: Path) -> tuple[str | None, bytes, bool, bool]:
     (copilot/team_maps.py: player 2 commanded by the copilot) and whether it is current: its
     gate opens on the signal unit's STOP (S10w; before 2026-12-16 on a debug request) and the
     campaign AI leaves the teammate's army alone (S10x); a 2v3 or 2v4 map's start locations are
-    all on the far side (deviation 349)."""
+    all on the far side (deviation 349) and the campaign AI leaves its workers alone too
+    (deviation 350)."""
     from copilot import mpq
-    from copilot.team_maps import ARMY_SCRIPT, FAR_STARTS_MARKER, GATE_SIGNAL, TEAMMATE_MARKER
+    from copilot.team_maps import (
+        ARMY_SCRIPT,
+        FAR_STARTS_MARKER,
+        GATE_SIGNAL,
+        TEAMMATE_MARKER,
+        WORKERS_SCRIPT,
+    )
 
     files = mpq.read_all(path)
     script = files.get("MapScript.galaxy", b"").decode("utf-8", "replace")
     kind, info = team_map_kind(script), files.get("MapInfo", b"")
     current = GATE_SIGNAL in script and ARMY_SCRIPT in script
-    if kind in TEAMMATE_MODES:  # 2v3, 2v4: every start location on the far side (deviation 349)
-        current = current and FAR_STARTS_MARKER in script
+    if kind in TEAMMATE_MODES:  # 2v3, 2v4: every start on the far side, its workers left alone
+        current = current and FAR_STARTS_MARKER in script and WORKERS_SCRIPT in script
     return kind, info, TEAMMATE_MARKER in script, current
 
 
@@ -205,12 +212,12 @@ def map_problem(
             f"the teammate needs a teammate map (Maps/{TEAM_FOLDER}/*_{mode}_teammate, made by "
             f"`copilot maps make-team Flat64 {mode} --teammate`); {map_name} is not one"
         )
-    if teammate and not current and mode in TEAMMATE_MODES:  # deviation 349
+    if teammate and not current and mode in TEAMMATE_MODES:  # deviations 349, 350
         source = map_name.rsplit("_", 1)[0]
         return (
-            f"{map_name} was made before 2026-12-16 (deviation 349): it has start locations on "
-            "both sides, so a computer may start on yours; make it again with "
-            f"`copilot maps make-team {source} {mode}`"
+            f"{map_name} was made before 2026-12-16 21:30 (deviations 349, 350): a computer may "
+            "start on your side, or the teammate's SCVs walk across the map to mine; make it "
+            f"again with `copilot maps make-team {source} {mode}`"
         )
     if teammate and not current:  # S10w, S10x
         source = map_name.removesuffix("_teammate").rsplit("_", 1)[0]
