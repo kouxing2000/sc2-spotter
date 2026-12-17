@@ -967,6 +967,14 @@ Steven 在 Battle.net 建房间、进多人模式时下载的图，主会话从 
   - 能用的：FearandFaithLE_2v2、NewBedofChaosLE_2v2、ReclamationLE_2v2、RustBucketLE_2v2、RhoskallianLE_2v2，以及 MPQ 修好以后重新做的 Yellowjacket_2v2、FieldsofDeathCE_2v2、UndercurrentLE_2v2（2026-11-27 各跑一局 `autotest --fast --mode 2v2`，人族 2v2rax，都 PASS，每局约 2 分钟：`runsutotest61127-120502`、`-120700`、`-120856`）。
   - OldSunTempleLE 其实是 1v1 图（4 个出生点、2 个玩家位），做不成 2v2。`Maps\Teams\OldSunTempleLE_2v2.SC2Map` 是以前做坏的，现在开局前就会被拒绝，可以删掉。
 - 在这些图上打一局，看：自动补给站的位置、分矿和分农民是不是正常。这些以前只在 Melee 图和 2019 年的天梯图上测过。
+
+## 新地图：AI Arena 的 1v1 图（2026-12-16）
+
+Battle.net 里建不了房间（官方、天梯地图列表都是空的），2v2–4v4 的图网上也找不到，Steven 同意下 AI Arena（机器人天梯）的图。主会话从 aiarena.net 每个赛季的地图列表里每张图取最新版，共 42 张（213 MB），放进 `Maps\AIArena`。2019 年已有的 Acropolis、Ephemeron、Thunderbird 和微操图没下。42 张都只依赖虚空之遗，都是 1v1（LastFantasyAIE 有 3 个出生点）。
+
+- 每张跑了一局 `autotest --fast --minutes 3`，种族轮流（人族、神族、虫族，前两张是虫族），42 张都 PASS，每局 52–66 秒：没有被拒的指令，补给没卡过，2 分钟时都是 16 个农民。
+- 开局窗口里直接选，或者 `--map PylonAIE_v4`。图名带 AIE 的是 AI Arena 为机器人改过的天梯图版本。
+
 ## 中文 / English（2026-11-27）
 
 - 开局窗口右上角的“语言 中文 | English”：点一下，窗口马上换语言并记住（`runs/start-last.json`），已经选好的种族、地图不变。用英文打一局，听教练是不是英文（Windows 自带的 Microsoft David 语音），build 的提醒是不是 “Next: Barracks, B B”；游戏画面上的字两种语言都是英文。
