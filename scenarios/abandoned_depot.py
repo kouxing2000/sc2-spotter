@@ -354,8 +354,14 @@ class AbandonedDepotScenario:
 
     @staticmethod
     def _on(worker: Unit, building: Unit) -> bool:
-        """The worker's order is on this building: its tag, or a point at its spot."""
+        """The worker's order is on this building: its tag, or a point at its spot. A plain
+        move is not: no resume is one, and the game gives them on its own (2026-12-16 lean: the
+        step trial's SCV, idle next to the unsafe trial's shell, had a MOVE to it 0.4 s in with
+        no lease or command from the copilot, most likely pushed off the shell's spot, and
+        failed "nobody sent")."""
         for o in worker.orders:
+            if o.ability.id == AbilityId.MOVE:
+                continue
             target = o.target
             if target == building.tag:
                 return True
