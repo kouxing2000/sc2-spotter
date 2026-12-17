@@ -482,3 +482,26 @@ def test_building_spots_that_keep_failing_are_left_out() -> None:
         mate.spot_fails[("SUPPLYDEPOT", (s.x, s.y))] = SPOT_FAILS
     assert mate._candidates(bot, "SUPPLYDEPOT", mine) == by_main[:SPOTS_ASKED]
     assert not mate.spot_fails  # all asked again
+
+
+def test_the_enemy_main_is_across_the_map() -> None:
+    """Deviation 349: in a 2v3 or 2v4 the plan's enemy main is the nearest start across the
+    map, also with no checked seed (our side's starts kept for the scout): the next start on
+    our side may be empty (Steven's 2v4: (202.5, 52.5), the teammate's old start). A 2v2 keeps
+    the nearest."""
+    from sc2.position import Point2
+
+    sc2 = [p for p in SLOWDIVE if p != (63.5, 210.5)]
+
+    def bot(mode: str) -> Any:
+        b: Any = StartBot((163.5, 37.5), sc2)
+        b.enemy_start_locations = [Point2(p) for p in sc2 if p != (163.5, 37.5)]
+        b.cfg = config({"game": {"mode": mode}})
+        return b
+
+    assert teams.enemy_main_start(bot("2v4")) == Point2((46.5, 173.5))
+    assert teams.enemy_main_start(bot("2v3")) == Point2((46.5, 173.5))
+    assert teams.enemy_main_start(bot("2v2")) == Point2((184.5, 37.5))  # next door
+    no_cfg: Any = bot("2v4")
+    del no_cfg.cfg
+    assert teams.enemy_main_start(no_cfg) == Point2((184.5, 37.5))

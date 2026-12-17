@@ -278,8 +278,9 @@ def _same_orders(a: Phase, b: Phase) -> bool:
 def read_map_points(bot: BotAI) -> dict[str, Point]:
     """TARGETS from the map at the start: the expansions nearest each main are its natural
     and third (straight distance); the enemy main is the nearest enemy start (2v2: the allies'
-    starts left out, copilot/teams.py); its mineral line the middle of the fields near it."""
-    from copilot.teams import ALLY, enemy_starts, nearest_enemy_start
+    starts left out; 2v3, 2v4: across the map; copilot/teams.py); its mineral line the middle
+    of the fields near it."""
+    from copilot.teams import ALLY, enemy_main_start, enemy_starts
     from copilot.teams import TOWNHALLS as HALLS
 
     def pt(p: Any) -> Point:
@@ -298,7 +299,7 @@ def read_map_points(bot: BotAI) -> dict[str, Point]:
     ]
     for i, p in enumerate(enemy_starts(bot), 1):  # the scout's proxies (2v2: both)
         out[f"enemy_start_{i}"] = pt(p)
-    enemy = nearest_enemy_start(bot, bot.start_location)
+    enemy = enemy_main_start(bot)  # 2v3, 2v4: across the map (deviation 349)
     for side, main in (("our", ours), ("enemy", pt(enemy) if enemy is not None else None)):
         if main is None:
             continue

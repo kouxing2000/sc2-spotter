@@ -457,6 +457,26 @@ def nearest_enemy_start(bot: BotAI, point: Point2 | Point) -> Point2 | None:
     return min(starts, key=lambda p: (p.x - x) ** 2 + (p.y - y) ** 2)
 
 
+def enemy_main_start(bot: Any) -> Point2 | None:
+    """The plan's enemy main: the enemy start nearest our main. 2v3, 2v4 (deviation 349): the
+    nearest across the map. Our side has room for at most two Computers besides our pair, so
+    the far side always has the rest; one on our side (a lineup with no checked seed) is
+    still in the enemy starts the scout looks at, but the next start on our side is as likely
+    empty (Steven's 2v4, runs/20261216-134841: (202.5, 52.5), the teammate's old start)."""
+    ours = bot.start_location
+    if ours is None:
+        return None
+    cfg = getattr(bot, "cfg", None)
+    if cfg is None or cfg.game.mode not in TEAMMATE_MODES:
+        return nearest_enemy_start(bot, ours)
+    starts = enemy_starts(bot)
+    across = far_side(point(ours), [point(p) for p in starts])
+    starts = [p for p in starts if point(p) in across] or starts
+    if not starts:
+        return None
+    return min(starts, key=lambda p: (p.x - ours.x) ** 2 + (p.y - ours.y) ** 2)
+
+
 ALLY = 2  # Unit.alliance (s2clientprotocol Alliance.Ally)
 TOWNHALLS = frozenset(
     {
