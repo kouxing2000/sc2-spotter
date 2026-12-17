@@ -14,8 +14,9 @@ is read from where the code keeps it, the window's from what it is built of:
                   (GAME_TAB)
   play's options  every option of `copilot play` -> in the command the window starts
                   (Choices.play_argv)
-  modes, builds   every `--mode` (main.py) -> a mode button (launcher.MODES); every build of
-                  `copilot builds` -> the coach build list of some matchup (build_options)
+  lineups, builds every `--mode` (main.py) -> a lineup the Game tab's + and x make
+                  (launcher.LINEUPS: deviation 352); every build of `copilot builds` -> the
+                  coach build list of some lineup's matchup (build_options)
 
 Something deliberately not in the window goes into NOT_IN_WINDOW with the reason: what nobody
 switches (Steven prefers simple rules: no control for it), what is a test's, or what is set in
@@ -41,7 +42,7 @@ from copilot.config import RACE_NAMES, load_config
 from copilot.control import names
 from copilot.control.chat import parse_chat
 from copilot.launcher import (
-    MODES,
+    LINEUPS,
     RACES,
     Choices,
     Slot,
@@ -63,8 +64,9 @@ GENERAL_SWITCHES = {
     "reinforce": ("reinforce", "reinforce"),  # !reinforce off|remind|auto
 }
 
-# The Game tab's own config keys (not assists): the mode buttons, the language switch, the
-# display dropdown; the 2v2 teammate toggle (game.allies[].controller, `--teammate`)
+# The Game tab's own config keys (not assists): the lineup (the side cards' + and x), the
+# language switch, the display dropdown; the 2v2 teammate switch (game.allies[].controller,
+# `--teammate`)
 GAME_TAB = {
     "game.mode",
     "game.language",
@@ -91,6 +93,9 @@ NOT_IN_WINDOW = {
     "races.*.*.restore": "what a unit does after a lease: each behavior's own design",
     "macro.auto_repair.repair_structures": "which buildings SCVs repair: the config's",
     "macro.auto_deploy.units.*.place": "where each unit sets up: the config's",
+    # lineups (`--mode`) the side cards do not make (deviation 352)
+    "3v3": "our side has two at most for now (Steven, 2026-12-16); --mode 3v3 still plays it",
+    "4v4": "our side has two at most for now (Steven, 2026-12-16); --mode 4v4 still plays it",
 }
 
 
@@ -200,7 +205,7 @@ def offered_builds() -> set[str]:
         o.value
         for race in RACES
         for vs in RACES
-        for mode in MODES
+        for mode in LINEUPS
         for o in build_options(race, vs, library, cfg.default_builds(), None, mode)
     }
 
@@ -253,7 +258,8 @@ def test_every_option_of_play_is_in_the_windows_command() -> None:
 
 
 def test_every_mode_and_build_the_command_line_takes_is_offered() -> None:
-    assert set(cli_modes()) <= set(MODES), set(cli_modes()) - set(MODES)
+    missing_lineups = not_listed(set(cli_modes()) - set(LINEUPS))
+    assert not missing_lineups, f"--mode takes {missing_lineups}: no + and x make it"
     library = load_library()
     builds = {b.key for b in library.builds}
     assert {"carrierturtle", "teamcarrier", "masscarrier"} <= builds
@@ -267,9 +273,10 @@ def test_the_exceptions_are_real_and_still_needed() -> None:
         | set(config_modes(CFG, type(CFG)))
         | play_options()
         | {b.key for b in load_library().builds}
+        | set(cli_modes())
     )
     unknown = [n for n in NOT_IN_WINDOW if not any(fnmatch.fnmatchcase(r, n) for r in real)]
     assert not unknown, f"NOT_IN_WINDOW names nothing real: {unknown}"
-    shown = window_keys() | {a.id for a in CATALOG.assists} | window_options()
+    shown = window_keys() | {a.id for a in CATALOG.assists} | window_options() | set(LINEUPS)
     stale = [n for n in NOT_IN_WINDOW if n in shown]
     assert not stale, f"in the window now, take them out of NOT_IN_WINDOW: {stale}"

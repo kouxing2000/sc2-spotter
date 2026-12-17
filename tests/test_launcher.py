@@ -1,7 +1,8 @@
 """The choices of a game (copilot/launcher.py) that the start window (copilot/gui.py) offers:
-the installed maps, the builds offered, the remembered choices, team modes and the `copilot
-play` command they make. The console menu (`copilot start`) is gone (Steven, 2026-11-30: "we
-don't need command start option"); the window's own tests: tests/test_gui.py. No SC2."""
+the installed maps (by base map, deviation 352), the builds offered, the remembered choices,
+team lineups (what the side cards' + and x do) and the `copilot play` command they make. The
+console menu (`copilot start`) is gone (Steven, 2026-11-30: "we don't need command start
+option"); the window's own tests: tests/test_gui.py. No SC2."""
 
 from __future__ import annotations
 
@@ -20,17 +21,27 @@ from copilot.launcher import (
     DEFAULT_ALLY,
     DEFAULT_BUILD,
     DEFAULT_OPPONENT,
+    LINEUPS,
+    MAX_OURS,
     NO_BUILD,
+    NO_MAP,
+    OURS_FULL,
     Choices,
     MapEntry,
     Slot,
+    Step,
     available_modes,
     build_options,
     command_line,
     initial_choices,
     installed_maps,
+    is_teammate_version,
     is_test_map,
+    lineup_step,
     load_last,
+    map_atlas,
+    map_base,
+    map_defaults,
     maps_for_mode,
     save_last,
     swapped_build,
@@ -547,6 +558,176 @@ def test_without_a_team_map_a_remembered_2v2_is_a_1v1(maps_dir: Path, tmp_path: 
     save_last(Choices("terran", "zerg", "Hard", "Rush", "Flat64_2v2", mode="2v2"), last)
     first = initial_choices(CFG, installed_maps(maps_dir), LIBRARY, load_last(last))
     assert first.mode == "1v1" and first.map == "Simple64"
+
+
+# ---------------------------------------------------------------- the side cards' lineups (352)
+
+# Steven's installed maps (2026-12-16), by name: each base map's plain version (a 1v1) and its
+# team versions in Maps/Teams
+INSTALLED = [
+    MapEntry("Simple64", "Melee"),
+    MapEntry("Flat64", "Melee"),
+    MapEntry("FearandFaithLE", "Ladder2026-2v2"),
+    MapEntry("Slowdive", "Ladder2026-4v4"),
+    *(MapEntry(f"FearandFaithLE_{m}", "Teams") for m in ("1v2", "1v3", "2v2", "2v2_teammate")),
+    *(MapEntry(f"Flat64_{m}", "Teams") for m in ("1v2", "1v3", "2v2", "2v2_teammate")),
+    MapEntry("Flat96_1v2", "Teams"),
+    MapEntry("Slowdive_2v3", "Teams"),
+    MapEntry("Slowdive_2v4", "Teams"),
+]
+DEFAULTS = map_defaults(CFG)  # game.team_maps and game.map
+
+
+def atlas_of(maps: list[MapEntry] = INSTALLED) -> launcher.Atlas:
+    return map_atlas(maps, starts=lambda entry: 8)
+
+
+def test_the_lineups_the_window_makes() -> None:
+    """Our side two at most for now (Steven, 2026-12-16: no 3v3 or 4v4), the enemies as many
+    as TEAM_SIDES has with that side: three alone, four with a teammate."""
+    assert MAX_OURS == 2
+    assert LINEUPS == ("1v1", "1v2", "1v3", "2v2", "2v3", "2v4")
+    assert DEFAULTS["1v1"] == "Simple64" and DEFAULTS["2v4"] == "Slowdive_2v4"
+
+
+def test_a_file_is_a_version_of_its_base_map() -> None:
+    assert map_base(MapEntry("FearandFaithLE_2v2_teammate", "Teams")) == "FearandFaithLE"
+    assert map_base(MapEntry("Slowdive_2v4", "Teams")) == "Slowdive"
+    assert map_base(MapEntry("FearandFaithLE", "Ladder2026-2v2")) == "FearandFaithLE"
+    assert map_base(MapEntry("Flat64_2v2", "Melee")) == "Flat64_2v2"  # not in Teams: its own
+    assert is_teammate_version(MapEntry("Flat64_2v2_teammate", "Teams"))
+    assert not is_teammate_version(MapEntry("Flat64_2v2", "Teams"))
+    assert not is_teammate_version(MapEntry("my_teammate", "Melee"))
+    # a teammate version is no 1v1 map (before deviation 352 the window listed them)
+    ones = [m.name for m in maps_for_mode(INSTALLED, "1v1")]
+    assert ones == ["Simple64", "Flat64", "FearandFaithLE", "Slowdive"]
+
+
+def test_the_maps_by_base_map() -> None:
+    """One group a base map with the lineups it has; each lineup's list only the base maps
+    that have it (a 2v2 with the teammate: those with a teammate version); the file of a
+    lineup is what --map names."""
+    atlas = atlas_of()
+    fear = atlas.groups["FearandFaithLE"]
+    assert fear.lineups() == ("1v1", "1v2", "1v3", "2v2")
+    assert fear.file("2v2").name == "FearandFaithLE_2v2"  # type: ignore[union-attr]
+    assert fear.file("2v2", teammate=True).name == "FearandFaithLE_2v2_teammate"  # type: ignore[union-attr]
+    assert fear.file("2v3") is None
+    assert atlas.groups["Slowdive"].lineups() == ("1v1", "2v3", "2v4")
+    assert "Flat96" not in atlas.groups  # open ground, not one you can hold alone (deviation 315)
+    assert [g.base for g in atlas.for_lineup("2v4")] == ["Slowdive"]
+    assert [g.base for g in atlas.for_lineup("2v2", True)] == ["FearandFaithLE", "Flat64"]
+    without = [m for m in INSTALLED if m.name != "Flat64_2v2_teammate"]
+    assert [g.base for g in atlas_of(without).for_lineup("2v2", True)] == ["FearandFaithLE"]
+    assert atlas.group_of("Flat64_2v2_teammate") is atlas.groups["Flat64"]
+    assert atlas.group_of("Nowhere") is None and atlas.group_of(None) is None
+    assert not atlas.playable("3v3") and atlas.playable("2v3")
+    # the nearest map for a lineup: the chosen one, else the lineup's default, else its first
+    assert atlas.nearest("2v2", False, "Flat64", DEFAULTS.get("2v2")).base == "Flat64"  # type: ignore[union-attr]
+    assert atlas.nearest("2v3", False, "Flat64", DEFAULTS.get("2v3")).base == "Slowdive"  # type: ignore[union-attr]
+    assert atlas.nearest("1v2", False, "Simple64", None).base == "FearandFaithLE"  # type: ignore[union-attr]
+    assert atlas.nearest("3v3", False, None, None) is None
+
+
+def test_plus_and_x_follow_the_maps() -> None:
+    """What each + and x does (lineup_step): the lineup it makes, why it cannot, the map it
+    moves to."""
+    atlas = atlas_of()
+
+    def step(mode: str, base: str, ours: int, theirs: int, mate: bool = False) -> Step:
+        return lineup_step(atlas, mode, mate, base, ours, theirs, DEFAULTS)
+
+    assert step("1v1", "FearandFaithLE", 0, 1) == Step("1v2")  # the map has it: stays
+    assert step("1v1", "Simple64", 0, 1) == Step("1v2", switch_to="FearandFaithLE")
+    assert step("1v1", "Simple64", 1, 0) == Step("2v2", switch_to="Flat64", both=True)
+    assert step("1v3", "FearandFaithLE", 0, 1) == Step("1v4", NO_MAP)
+    assert step("1v3", "FearandFaithLE", 1, 0) == Step("2v3", switch_to="Slowdive")
+    assert step("2v2", "Flat64", 1, 0) == Step("3v3", OURS_FULL)
+    assert step("2v2", "Flat64", 0, -1) == Step("2v1", NO_MAP)
+    # Flat64 is open ground: not a 1v2 map (deviation 315), so the ally's x moves the map
+    assert step("2v2", "Flat64", -1, 0) == Step("1v2", switch_to="FearandFaithLE")
+    assert step("2v2", "FearandFaithLE", -1, 0) == Step("1v2")
+    assert step("2v4", "Slowdive", 0, 1) == Step("2v5", NO_MAP)
+    # no 1v4 (a lineup of none): the ally's x takes an enemy with it, as the tip says
+    assert step("2v4", "Slowdive", -1, 0) == Step("1v3", switch_to="FearandFaithLE", both=True)
+    assert step("2v4", "Slowdive", 0, -1) == Step("2v3")
+    assert step("2v3", "Slowdive", 0, -1, mate=True) == Step("2v2", switch_to="Flat64")
+    # no 1v2 map: the ally's x takes an enemy with it (else a 2v2 could not get back)
+    plain = [m for m in INSTALLED if "1v2" not in m.name]
+    assert lineup_step(atlas_of(plain), "2v2", False, "Flat64", -1, 0, DEFAULTS) == Step(
+        "1v1", both=True
+    )  # Flat64 has its 1v1: the map stays
+    assert not Step("2v5", NO_MAP).allowed and Step("2v2").allowed
+
+
+def test_a_saved_choice_opens_on_the_new_rows(tmp_path: Path) -> None:
+    """runs/start-last.json keeps its keys (mode is the lineup): Steven's 2v4 opens as it
+    was; a file without a mode is a 1v1; a 3v3 (no rows for it) a 1v1; a 2v2 with the teammate
+    plays its map's teammate version, and one saved with that file plays the plain one with
+    the Computer."""
+    maps, last = INSTALLED, tmp_path / "last.json"
+    atlas = atlas_of()
+
+    def opened(saved: dict[str, object]) -> Choices:
+        last.write_text(json.dumps(saved), encoding="utf-8")
+        return initial_choices(CFG, maps, LIBRARY, load_last(last), atlas=atlas)
+
+    steven = {
+        "race": "terran", "vs": "zerg", "difficulty": "Hard", "ai_build": "Macro",
+        "map": "Slowdive_2v4", "mode": "2v4", "teammate": False,
+        "allies": [{"race": "protoss", "difficulty": "Medium", "ai_build": "Macro"}],
+        "more_opponents": [{"race": "protoss", "difficulty": "Hard", "ai_build": "Macro"}] * 3,
+    }  # fmt: skip
+    first = opened(steven)
+    assert (first.mode, first.map, first.allies[0].race) == ("2v4", "Slowdive_2v4", "protoss")
+    assert first.play_argv()[:3] == ["play", "--mode", "2v4"]
+    assert opened({"race": "zerg", "map": "Flat64"}).mode == "1v1"
+    three = opened({**steven, "mode": "3v3", "map": "Slowdive"})
+    assert (three.mode, three.map) == ("1v1", "Slowdive")  # its base map's 1v1
+    mate = opened({**steven, "mode": "2v2", "map": "Flat64_2v2", "teammate": True})
+    assert (mate.mode, mate.map, mate.teammate) == ("2v2", "Flat64_2v2_teammate", True)
+    computer = opened({**steven, "mode": "2v2", "map": "Flat64_2v2_teammate"})
+    assert (computer.map, computer.teammate) == ("Flat64_2v2", False)
+    other = opened({**steven, "mode": "2v3", "map": "FearandFaithLE_2v2"})
+    assert other.map == "Slowdive_2v3"  # the base map has no 2v3: the lineup's default
+
+
+def test_the_command_for_each_lineup() -> None:
+    """The window's game in every lineup it makes: the same `copilot play` as ever."""
+    allies = (Slot("protoss", "Medium", "Macro"), DEFAULT_ALLY, DEFAULT_ALLY)
+    more = (Slot("random", "Easy", "Air"), Slot("terran", "Hard", "Macro"), DEFAULT_OPPONENT)
+    base = Choices("terran", "zerg", "Hard", "Rush", "Simple64", allies=allies)
+    games = {
+        "1v1": base,
+        "1v2": replace(base, mode="1v2", map="FearandFaithLE_1v2", more_opponents=more),
+        "1v3": replace(base, mode="1v3", map="FearandFaithLE_1v3", more_opponents=more),
+        "2v2": replace(base, mode="2v2", map="Flat64_2v2", more_opponents=more),
+        "2v2+": replace(
+            base, mode="2v2", map="Flat64_2v2_teammate", more_opponents=more, teammate=True
+        ),
+        "2v3": replace(base, mode="2v3", map="Slowdive_2v3", more_opponents=more),
+        "2v4": replace(base, mode="2v4", map="Slowdive_2v4", more_opponents=more),
+    }
+    argv = {name: " ".join(game.play_argv()) for name, game in games.items()}
+    assert argv == {
+        "1v1": "play --race terran --vs zerg --difficulty Hard --ai-build Rush --map Simple64",
+        "1v2": "play --mode 1v2 --race terran --vs zerg:Hard:Rush,random:Easy:Air "
+        "--map FearandFaithLE_1v2",
+        "1v3": "play --mode 1v3 --race terran --vs zerg:Hard:Rush,random:Easy:Air,"
+        "terran:Hard:Macro --map FearandFaithLE_1v3",
+        "2v2": "play --mode 2v2 --race terran --ally protoss:Medium:Macro "
+        "--vs zerg:Hard:Rush,random:Easy:Air --map Flat64_2v2",
+        "2v2+": "play --mode 2v2 --race terran --teammate --ally protoss "
+        "--vs zerg:Hard:Rush,random:Easy:Air --map Flat64_2v2_teammate",
+        "2v3": "play --mode 2v3 --race terran --ally protoss --vs zerg:Hard:Rush,"
+        "random:Easy:Air,terran:Hard:Macro --map Slowdive_2v3",
+        "2v4": "play --mode 2v4 --race terran --ally protoss --vs zerg:Hard:Rush,"
+        "random:Easy:Air,terran:Hard:Macro,random:Medium:RandomBuild --map Slowdive_2v4",
+    }
+    # main.py takes a teammate version's name as it is (copilot.teams.teammate_map)
+    from copilot.teams import teammate_map
+
+    assert teammate_map("Flat64_2v2_teammate") == teammate_map("Flat64_2v2")
 
 
 # ---------------------------------------------------------------- how SC2 opens (2026-12-04)

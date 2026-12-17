@@ -168,7 +168,7 @@ You need Windows (developed and tested on Windows 10), StarCraft II (the free ve
 
 For the Chinese voice, add "Chinese (Simplified)" with text-to-speech in Windows' language settings. Other install folders, voices, more maps and 2v2 maps: [docs/setup.md](docs/setup.md).
 
-Blizzard's official race emblems do not come with the copilot. To show them on the race cards, click **Download the official emblems from Blizzard's site** under the cards (or run `uv run copilot images download`): they are downloaded from Blizzard's site to your computer, for your own use ([docs/usage.md](docs/usage.md#the-start-window)).
+Blizzard's official race emblems do not come with the copilot. To show them on the race buttons, click **Download the official emblems from Blizzard's site** under **RACE EMBLEMS** on the **Assists** tab (or run `uv run copilot images download`): they are downloaded from Blizzard's site to your computer, for your own use ([docs/usage.md](docs/usage.md#the-start-window)).
 
 ## In the game
 
@@ -186,7 +186,7 @@ Every command, including `!build`, `!army` and `!voice`: [docs/usage.md](docs/us
 
 ## Command line
 
-The start window's "Same as" line is the same game as a command:
+The start window's command line (**Command ▸** under **START GAME**) is the same game as a command:
 
 ```powershell
 uv run copilot play --race protoss --vs terran --difficulty Hard --ai-build Rush

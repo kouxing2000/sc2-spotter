@@ -1,9 +1,11 @@
 """What a game against the computer is made of, for the start window (`copilot gui`,
 copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-11-23):
 
-  mode             1v1 | 1v2 | 1v3 | 2v2 | 3v3 | 4v4: a team mode only when a team map is
-                   installed (Maps/Teams, copilot maps make-team); without one, "no team map
-                   yet". 1v2, 1v3: you alone against two or three computers (deviation 302)
+  mode             the lineup: 1v1 | 1v2 | 1v3 | 2v2 | 2v3 | 2v4 (LINEUPS: the window's +
+                   and x make them, our side two at most; `--mode 3v3`, `4v4` only on the
+                   command line, deviation 352), one only when a map has it (Maps/Teams,
+                   copilot maps make-team: lineup_step says why not, or the map it moves to).
+                   1v2, 1v3: you alone against two or three computers (deviation 302)
   your race        terran | protoss | zerg | random (SC2 picks when the game starts)
   computer race    terran | protoss | zerg | random
   difficulty       burnysc2's Difficulty: VeryEasy ... VeryHard, CheatVision ... CheatInsane
@@ -16,7 +18,9 @@ copilot/gui.py), so nobody has to remember `copilot play`'s flags (Steven, 2026-
                    (deviation 330). The teammate has only a race: terran, protoss or random
                    (the mode's own); no difficulty or style (deviation 346)
   map              the .SC2Map files installed under <SC2PATH>/Maps, at the two folder depths
-                   burnysc2's maps.get searches (copilot.preflight.map_files)
+                   burnysc2's maps.get searches (copilot.preflight.map_files), by base map
+                   (map_atlas: FearandFaithLE and its _1v2, _1v3, _2v2, _2v2_teammate); the
+                   lineup's file is what --map names
   coach build      the matchup's default, a build of your race (`copilot builds`), or none
   assists          each micro behavior on/off, each macro behavior off/remind/auto, the coach,
                    its rules, auto_group, and auto_group's group numbers 0-8, all different
@@ -31,7 +35,7 @@ Each choice starts on the last game's (runs/start-last.json, UTF-8; runs/ is not
 under AppData), else the config's (initial_choices). The game is a `copilot play` command
 (Choices.play_argv, command_line: the window shows it), which takes the machine's game lock. The
 language (zh | en, Steven 2026-11-27) is remembered with the rest and is the coach's too
-(`--lang` on the play command). So is what the race cards show (EMBLEMS: drawn | pictures),
+(`--lang` on the play command). So is what the race chips show (emblems: drawn | pictures),
 a setting of the window's that no game changes.
 
 There was also a console menu, `copilot start` and start.cmd; Steven, 2026-11-30: "we don't
@@ -94,7 +98,18 @@ ONE_V_ONE = "1v1"
 MODES = tuple(TEAM_SIDES)  # 1v1, 1v2, 1v3 (deviation 302), 2v2, 3v3, 4v4
 TEAMS_FOLDER = "Teams"  # copilot.team_maps.TEAMS_FOLDER
 TEAM_MAP_NAME = re.compile(r".+_(\dv\d)")
+TEAMMATE_SUFFIX = "_teammate"  # Maps/Teams/<map>_2v2_teammate: copilot.teams.teammate_map
 MAX_SLOTS = 3  # 4v4: three allies, and three opponents after the first
+# The lineups the start window builds with + and x (Steven, 2026-12-16, deviation 352): our side
+# at most two for now (you and one more: 3v3 and 4v4 are not supported yet), the enemies as many
+# as TEAM_SIDES has with that side (three when you are alone, four with a teammate)
+MAX_OURS = 2
+LINEUPS = tuple(m for m, (ours, _) in TEAM_SIDES.items() if ours <= MAX_OURS)
+
+
+def lineup(ours: int, theirs: int) -> str:
+    """The lineup of `ours` against `theirs`: 2v3. Not always one TEAM_SIDES has (2v1, 1v4)."""
+    return f"{ours}v{theirs}"
 
 
 @dataclass(frozen=True)
@@ -294,6 +309,22 @@ def team_mode(entry: MapEntry) -> str | None:
     return found.group(1)
 
 
+def is_teammate_version(entry: MapEntry) -> bool:
+    """Maps/Teams/<map>_2v2_teammate: the 2v2 map `copilot play --teammate` plays (deviation
+    346); not a map of its own, so not a 1v1 one either."""
+    stem = entry.name.removesuffix(TEAMMATE_SUFFIX)
+    return stem != entry.name and team_mode(MapEntry(stem, entry.folder)) == "2v2"
+
+
+def map_base(entry: MapEntry) -> str:
+    """The base map a file is a version of: a team map's name without _<mode> (and _teammate),
+    FearandFaithLE_2v2_teammate -> FearandFaithLE; any other map is its own (FearandFaithLE in
+    Maps/Ladder2026-2v2, played as a 1v1)."""
+    stem = entry.name.removesuffix(TEAMMATE_SUFFIX) if is_teammate_version(entry) else entry.name
+    mode = team_mode(MapEntry(stem, entry.folder))
+    return stem[: -len(mode) - 1] if mode is not None else stem
+
+
 def start_count(entry: MapEntry) -> int:
     """The map's start locations, read from the file (0: unreadable)."""
     from copilot.map_preview import read_preview
@@ -318,9 +349,10 @@ def maps_for_mode(
     order, then any it has not surveyed; one it found open is left out (`--map` still plays
     it; the coach says so once). None of them fits: all, as before. A 2v2 with the copilot's
     `teammate`: the ones whose teammate version is installed (<map>_2v2_teammate, which
-    `copilot play --teammate` plays; deviation 346)."""
+    `copilot play --teammate` plays; deviation 346). A teammate version is no 1v1 map
+    (deviation 352)."""
     if mode == ONE_V_ONE:
-        return [m for m in maps if team_mode(m) is None]
+        return [m for m in maps if team_mode(m) is None and not is_teammate_version(m)]
     count = starts or start_count
     players = players_in(mode)
     found = [m for m in maps if team_mode(m) == mode and count(m) >= players]
@@ -345,6 +377,184 @@ def available_modes(
 ) -> dict[str, bool]:
     """Each mode, and whether it can be played here (1v1 always; a team mode: a map for it)."""
     return {mode: mode == ONE_V_ONE or bool(maps_for_mode(maps, mode, starts)) for mode in MODES}
+
+
+# ---------------------------------------------------------------- maps by base map (deviation 352)
+
+
+def needs_teammate_version(mode: str, teammate: bool) -> bool:
+    """A 2v2 with the copilot's teammate plays the map's teammate version (<map>_2v2_teammate);
+    2v3 and 2v4 always have the teammate on their own files."""
+    return teammate and mode in WITH_TEAMMATE and mode not in TEAMMATE_MODES
+
+
+@dataclass(frozen=True, eq=False)
+class MapGroup:
+    """A base map and its files the window can play: the plain map (a 1v1) and its team
+    versions in Maps/Teams (<base>_1v2, <base>_2v2 and its teammate version...)."""
+
+    base: str
+    files: Mapping[str, MapEntry]  # lineup -> its file, as maps_for_mode lists it
+    teammate: MapEntry | None = None  # <base>_2v2_teammate, when installed
+
+    def lineups(self) -> tuple[str, ...]:
+        return tuple(m for m in LINEUPS if m in self.files)
+
+    def file(self, mode: str, teammate: bool = False) -> MapEntry | None:
+        """The file `--map` names for `mode` (a 2v2 with the teammate: its teammate version)."""
+        if needs_teammate_version(mode, teammate):
+            return self.teammate if mode in self.files else None
+        return self.files.get(mode)
+
+    def has(self, mode: str, teammate: bool = False) -> bool:
+        return self.file(mode, teammate) is not None
+
+
+@dataclass(frozen=True, eq=False)
+class Atlas:
+    """The installed maps by base map (the start window's list: one entry a base map), each
+    lineup's in maps_for_mode's order (1v2, 1v3: config/map_terrain.yaml's)."""
+
+    groups: Mapping[str, MapGroup]
+    order: Mapping[str, tuple[str, ...]]  # lineup -> its base maps
+    names: Mapping[str, str]  # every file's name -> its base map
+
+    def for_lineup(self, mode: str, teammate: bool = False) -> list[MapGroup]:
+        return [
+            self.groups[b] for b in self.order.get(mode, ()) if self.groups[b].has(mode, teammate)
+        ]
+
+    def playable(self, mode: str, teammate: bool = False) -> bool:
+        return bool(self.for_lineup(mode, teammate))
+
+    def group_of(self, name: object) -> MapGroup | None:
+        """The base map a file name (start-last.json's map, game.team_maps') belongs to."""
+        base = self.names.get(name) if isinstance(name, str) else None
+        return self.groups[base] if base is not None else None
+
+    def nearest(
+        self, mode: str, teammate: bool, current: str | None, default: str | None
+    ) -> MapGroup | None:
+        """The map for `mode`: the `current` base map when it has it, else the lineup's default
+        (a file name: game.team_maps', a 1v1's game.map) when installed and fitting, else the
+        lineup's first; None: no map has it."""
+        for group in (self.groups.get(current or ""), self.group_of(default)):
+            if group is not None and group.has(mode, teammate):
+                return group
+        shown = self.for_lineup(mode, teammate)
+        return shown[0] if shown else None
+
+
+def map_atlas(
+    maps: Sequence[MapEntry],
+    starts: Callable[[MapEntry], int] | None = None,
+    table: Table | None = None,
+) -> Atlas:
+    """The maps of every lineup (maps_for_mode: each file's start locations read once), by
+    base map; a base map's 2v2 with its teammate version beside it."""
+    count = starts or start_count
+    read: dict[str, int] = {}
+
+    def once(entry: MapEntry) -> int:
+        if entry.name not in read:
+            read[entry.name] = count(entry)
+        return read[entry.name]
+
+    if table is None:  # 1v2, 1v3: the maps you can hold (read once, not for each)
+        from copilot.map_terrain import read_table
+
+        table = read_table()
+    files: dict[str, dict[str, MapEntry]] = {}
+    order: dict[str, tuple[str, ...]] = {}
+    for mode in LINEUPS:
+        bases: list[str] = []
+        for entry in maps_for_mode(maps, mode, once, table):
+            base = map_base(entry)
+            if mode not in files.setdefault(base, {}):  # two files of one base: the first
+                files[base][mode] = entry
+                bases.append(base)
+        order[mode] = tuple(bases)
+    by_name = {m.name: m for m in maps}
+    groups: dict[str, MapGroup] = {}
+    names: dict[str, str] = {}
+    for base, found in files.items():
+        two = found.get("2v2")
+        mate = by_name.get(f"{two.name}{TEAMMATE_SUFFIX}") if two is not None else None
+        groups[base] = MapGroup(base, found, mate)
+        for entry in (*found.values(), *([mate] if mate is not None else [])):
+            names[entry.name] = base
+    return Atlas(groups, order, names)
+
+
+# What a + or x of the window would do (deviation 352): why it cannot
+NO_MAP = "no_map"  # no such lineup (2v1, 1v4), or no installed map has it
+OURS_FULL = "ours_full"  # our side has MAX_OURS already
+
+
+@dataclass(frozen=True)
+class Step:
+    """A + or x of the start window: the lineup it makes; `why` it cannot (NO_MAP, OURS_FULL;
+    "" when it can); `switch_to`: the base map it moves to when the chosen one has no such
+    lineup (None: the map stays); `both`: a + on our side that adds an enemy too (1v1 to
+    2v2: no lineup has more of us than of them), or an x of the ally that takes one away (2v2
+    to 1v1, when no map has a 1v2)."""
+
+    lineup: str
+    why: str = ""
+    switch_to: str | None = None
+    both: bool = False
+
+    @property
+    def allowed(self) -> bool:
+        return not self.why
+
+
+def lineup_step(
+    atlas: Atlas,
+    mode: str,
+    teammate: bool,
+    base: str | None,
+    ours: int,
+    theirs: int,
+    defaults: Mapping[str, str],
+) -> Step:
+    """+ or x from `mode` on base map `base`: our side changed by `ours`, the enemies by
+    `theirs` (+1, -1 or 0); one more of us never makes fewer enemies than us (1v1 to 2v2:
+    `both`), one fewer takes enemies away too while no map has the lineup (2v2 to 1v1 without
+    a 1v2 map: `both`). Our side more than MAX_OURS: OURS_FULL. A lineup TEAM_SIDES does
+    not have (2v1, 1v4), or none of the maps has: NO_MAP. Else it can; when `base` has no such
+    lineup, it switches to the nearest map that has (Atlas.nearest: the lineup's `defaults`
+    entry, game.team_maps' or a 1v1's game.map, else its first). `teammate`: a 2v2's ally is
+    the copilot's teammate (only the maps with a teammate version)."""
+    now_ours, now_theirs = TEAM_SIDES[mode]
+    new_ours, new_theirs = now_ours + ours, now_theirs + theirs
+    if ours > 0:  # never fewer enemies than us: a 1v1's + on our side is a 2v2
+        new_theirs = max(new_theirs, new_ours)
+    elif ours < 0:  # the ally gone: an enemy fewer too when no map has one more (2v2 to 1v1)
+        new_theirs = next(
+            (
+                n
+                for n in range(new_theirs, max(new_ours, 1) - 1, -1)
+                if lineup(new_ours, n) in LINEUPS and atlas.playable(lineup(new_ours, n), teammate)
+            ),
+            new_theirs,
+        )
+    target = lineup(new_ours, new_theirs)
+    both = new_theirs != now_theirs + theirs
+    if new_ours > MAX_OURS:
+        return Step(target, OURS_FULL)
+    if target not in LINEUPS or not atlas.playable(target, teammate):
+        return Step(target, NO_MAP)
+    here = atlas.groups.get(base or "")
+    if here is not None and here.has(target, teammate):
+        return Step(target, both=both)
+    near = atlas.nearest(target, teammate, None, defaults.get(target))
+    return Step(target, switch_to=near.base if near is not None else None, both=both)
+
+
+def map_defaults(cfg: Config) -> dict[str, str]:
+    """Each lineup's map when the chosen one has none: game.team_maps, a 1v1's game.map."""
+    return {ONE_V_ONE: cfg.game.map, **cfg.game.team_maps}
 
 
 def build_options(
@@ -534,35 +744,41 @@ def initial_choices(
     library: Library,
     last: Mapping[str, Any],
     catalog: Catalog | None = None,
-    modes: Mapping[str, bool] | None = None,
+    atlas: Atlas | None = None,
     language: str | None = None,
 ) -> Choices:
     """What each question starts on: the last game's value where it is still one of the
-    options, else the config's (the mode: the last one when it can be played, else 1v1; the
-    map: the config's when installed and of the mode, else the mode's first; the build: the
-    matchup's; the assists: the last game's that are still assists, given `catalog`; the team
-    players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT; the 2v2 teammate: the last
-    game's when a 2v2 map has its teammate version, else off). For the window
-    (copilot/gui.py). `modes`: available_modes(maps), when already known. The language:
+    options, else the config's (the lineup, `mode`: the last one when the window builds it
+    (LINEUPS: no 3v3, 4v4) and a map has it, else 1v1; the map: the last one's base map in
+    this lineup (its file: FearandFaithLE_2v2 saved, the teammate's FearandFaithLE_2v2_teammate
+    played), else the lineup's default (game.team_maps, a 1v1's game.map) when installed, else
+    its first; the build: the matchup's; the assists: the last game's that are still assists,
+    given `catalog`; the team players: the last ones, else DEFAULT_ALLY / DEFAULT_OPPONENT;
+    the 2v2 teammate: the last game's when a 2v2 map has its teammate version, else off). For
+    the window (copilot/gui.py). `atlas`: map_atlas(maps), when already made. The language:
     `language` (--lang), else the last one, else Windows' display language (system_language:
     a first start opens in the player's language, not always the config's Chinese), else the
     config's. The display and the screen: the last ones, else the config's
     (game.display_mode, game.screen); which monitor a screen is, the window works out
-    (copilot/gui.py)."""
+    (copilot/gui.py). runs/start-last.json keeps the keys it always had (saved_form): an old
+    one opens as it was, a file from before team games as a 1v1."""
     game, them = cfg.game, cfg.game.opponent
-    playable = modes if modes is not None else available_modes(maps)
-    mode = last.get("mode")
-    mode = mode if isinstance(mode, str) and playable.get(mode) else ONE_V_ONE
+    found = atlas if atlas is not None else map_atlas(maps)
     # the 2v2 teammate, when a 2v2 map has its teammate version (deviation 346)
-    teammate = last.get("teammate") is True and bool(maps_for_mode(maps, "2v2", teammate=True))
-    map_names = [m.name for m in maps_for_mode(maps, mode, teammate=teammate)]
-    map_default = game.map if game.map in map_names or not map_names else map_names[0]
+    teammate = last.get("teammate") is True and found.playable("2v2", True)
+    mode = last.get("mode")
+    if not (isinstance(mode, str) and mode in LINEUPS and found.playable(mode, teammate)):
+        mode = ONE_V_ONE
+    group = found.group_of(last.get("map"))
+    if group is None or not group.has(mode, teammate):
+        group = found.nearest(mode, teammate, None, map_defaults(cfg).get(mode))
+    entry = group.file(mode, teammate) if group is not None else None
     first = Choices(
         race=_pick(last.get("race"), RACES, game.race),
         vs=_pick(last.get("vs"), RACES, them.race),
         difficulty=_pick(last.get("difficulty"), DIFFICULTIES, them.difficulty),
         ai_build=_pick(last.get("ai_build"), AI_BUILDS, them.ai_build),
-        map=_pick(last.get("map"), map_names, map_default),
+        map=entry.name if entry is not None else game.map,
         assists=remembered_assists(last, catalog),
         mode=mode,
         allies=remembered_slots(last.get("allies"), DEFAULT_ALLIES),
